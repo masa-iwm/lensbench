@@ -18,7 +18,9 @@ use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{section, small_edit, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
-pub(crate) use crate::swap_insert::{insert_row, insert_row_ops};
+#[cfg(test)]
+pub(crate) use crate::swap_insert::insert_row;
+pub(crate) use crate::swap_insert::insert_row_ops;
 use crate::theme;
 use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 

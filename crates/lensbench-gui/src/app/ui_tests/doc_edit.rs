@@ -10,7 +10,7 @@ fn face_ops_match_the_combination_edit() {
     let _g = serial();
     let r = root();
     let mut native = 0;
-    let (mut ends, mut state_gaps, mut docs, mut splits) = (0, 0, 0, 0);
+    let (mut ends, mut state_gaps, mut docs, mut splits, mut bs, mut back) = (0, 0, 0, 0, 0, 0);
     for (f, state) in [
         ("P3_fold", None),
         ("P5_triplet_blocks", None),
@@ -23,9 +23,27 @@ fn face_ops_match_the_combination_edit() {
         ("P17_zoom_three_groups", None),
         ("P19_tube_cage", None),
         ("P20_mach_zehnder", None),
+        // 往路を戻って BS の口 D へ出る系（状態で経路を変える）
+        ("P16_twyman_green", None),
+        ("P16_twyman_green", Some("test arm")),
+        ("P16_twyman_green", Some("reference arm")),
+        ("P21_dispersion_balance", None),
+        ("P26_arm_stops", None),
+        ("P26_arm_stops", Some("test arm")),
+        ("P26_arm_stops", Some("reference arm")),
+        // 合成の系: BS の口の先の群と状態
+        ("syn3", None),
+        ("syn3", Some("x")),
     ] {
+        let file = if f.starts_with("syn") {
+            r.join(format!(
+                "crates/lensbench-combo/tests/data/doc_edit/{f}.json"
+            ))
+        } else {
+            r.join(format!("examples/projects/{f}.json"))
+        };
         let mut h = harness(Args {
-            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            open: Some(file),
             glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
             lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
             ..Args::default()
@@ -50,6 +68,16 @@ fn face_ops_match_the_combination_edit() {
         let st = combo.active_state();
         let rows = core.d.sys.ld_rows.clone();
         assert!(rows.len() > 2, "{f}");
+        // 往路を戻って口 D へ出る分岐した BS（後の間隔は D の先の頭の空気。組合せは出る口の先に書いていた）
+        let on_path = match st {
+            Some(n) => t.with_state(n).unwrap(),
+            None => t.clone(),
+        };
+        let back_d: Vec<String> = lensbench_project::rows::rows(&on_path)
+            .into_iter()
+            .filter(|r| r.back_to_d)
+            .map(|r| r.id)
+            .collect();
         let kind = |k: usize| {
             use lensbench_combo::block_read::BlockRead;
             lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
@@ -89,27 +117,14 @@ fn face_ops_match_the_combination_edit() {
                 let new = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) {
                     Some(ops) => ops.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops)),
                     None => {
-                        // ブロックの操作にならない当て先は文書の写しに当てる。残るのは分岐した BS の面・後の空気だけ
+                        // ブロックの操作にならない当て先は文書の写しに当てる
                         let own = &core.d.doc.gui_view().sys_own;
                         let locked = |id: &str| core.d.doc.gui_view().is_locked(id);
                         let sd = lensbench_combo::doc_edit::face_doc(
                             &t, &m.ids, st, own, &locked, &writes,
                         );
                         let Some(sd) = sd else {
-                            let nested = |k: &usize| {
-                                let b =
-                                    lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k]);
-                                matches!(b, Some(lensbench_project::Block::Splitter { spec, .. }) if !spec.ports.is_empty())
-                            };
-                            assert!(
-                                writes.iter().any(|w| match w {
-                                    FaceWrite::Face { k, .. } | FaceWrite::Gap { k, .. } =>
-                                        nested(k),
-                                    _ => false,
-                                }),
-                                "{f} {st:?} surface {j} {key}: {writes:?} falls back"
-                            );
-                            continue;
+                            panic!("{f} {st:?} surface {j} {key}: {writes:?} falls back");
                         };
                         // 自分の系の値を使う状態は見え方（文書の gui は比べない）
                         if let (Ok(sd), Ok(_)) = (&sd, &old) {
@@ -121,6 +136,25 @@ fn face_ops_match_the_combination_edit() {
                         sd.map(|sd| sd.doc())
                     }
                 };
+                let to_d = writes.iter().find_map(|w| match w {
+                    FaceWrite::Gap { k, t: x } if back_d.contains(&m.ids[*k]) => Some((k, *x)),
+                    _ => None,
+                });
+                if let Some((k, x)) = to_d {
+                    let q = new.expect("the gap after the BS");
+                    let d = match lensbench_combo::doc_edit::find_block(&q.blocks, &m.ids[*k]) {
+                        Some(lensbench_project::Block::Splitter { spec, .. }) => {
+                            match spec.ports.d.first() {
+                                Some(lensbench_project::Block::Air { t, .. }) => Some(*t),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    assert_eq!(d, Some(x), "{f} {st:?} surface {j} {key}={value}");
+                    back += 1;
+                    continue;
+                }
                 let new = new.map(|p| serde_json::to_value(p).unwrap());
                 match (old, new) {
                     (Ok(mut a), Ok(mut b)) => {
@@ -135,6 +169,13 @@ fn face_ops_match_the_combination_edit() {
                                 .any(|w| matches!(w, FaceWrite::Reshape { .. })),
                         );
                         native += 1;
+                        bs += usize::from(writes.iter().any(|w| match w {
+                            FaceWrite::Face { k, .. } | FaceWrite::Gap { k, .. } => {
+                                lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k])
+                                    .is_some_and(|b| matches!(b, lensbench_project::Block::Splitter { spec, .. } if !spec.ports.is_empty()))
+                            }
+                            _ => false,
+                        }));
                         ends +=
                             usize::from(writes.iter().any(|w| matches!(w, FaceWrite::End { .. })));
                         state_gaps += usize::from(
@@ -153,6 +194,10 @@ fn face_ops_match_the_combination_edit() {
     assert!(ends > 20 && state_gaps > 0, "{ends} {state_gaps}");
     // 物体距離・前の絞りの後の間隔・要素の分け直しは文書の写しで
     assert!(docs > 20 && splits > 1, "{docs} {splits}");
+    // 分岐した BS の面と、口の先の頭の空気も操作になる
+    assert!(bs > 5, "{bs}");
+    // 往路を戻って D へ出る BS の後の間隔は D の先の頭の空気に書く（P16・P26 の状態ごと）
+    assert!(back >= 5, "{back}");
 }
 
 /// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正と組合せが前・後に戻る
@@ -929,8 +974,8 @@ fn mechanics_field_edits_the_document() {
     assert_eq!(truth(&mut h), t0);
 }
 
-/// Web 版の別の窓は文書を自分では変えない: 窓が当てようとした操作・組合せの写しは元のタブへ送る形になり、
-/// 元のタブで当たる
+/// Web 版の別の窓は文書を自分では変えない: 窓が当てようとした操作は 1 つずつ元のタブへ送る形になり、元のタブで
+/// 当たる
 #[test]
 fn a_follower_window_forwards_document_edits() {
     use super::super::copy_panel::Fwd;
@@ -952,10 +997,13 @@ fn a_follower_window_forwards_document_edits() {
         fields: Map::from_iter([("name".to_string(), json!("forwarded"))]),
     };
     c.apply_doc_ops(std::slice::from_ref(&name)).unwrap();
-    // 組合せの写しの変更（組合せの窓・レンズデータの欄の道）
-    let mut a = c.d.doc.combo().clone();
-    a.sys.mechanics.pop();
-    c.apply_combo(a).unwrap();
+    // 2 つ目の操作: 機構部品を 1 つ外す
+    let mut mech = serde_json::to_value(&t0.mechanics).unwrap();
+    mech.as_array_mut().unwrap().pop();
+    let fewer = lensbench_project::doc_ops::DocOp::SetProject {
+        fields: Map::from_iter([("mechanics".to_string(), mech)]),
+    };
+    c.apply_doc_ops(std::slice::from_ref(&fewer)).unwrap();
     assert_eq!(
         c.d.doc.truth(),
         Some(t0),

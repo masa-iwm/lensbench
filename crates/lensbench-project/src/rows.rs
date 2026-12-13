@@ -41,6 +41,8 @@ pub struct Row {
     pub air: Option<Air>,
     /// 前の空気のうち、ほかの行の後ろの空気でないもの（最初の行の前の空気、BS の口 D の先の頭の空気）
     pub lead: Option<Air>,
+    /// 分岐のある BS: 出る口の先で往路を戻り、BS を通って口 D へ出る（BS の範囲の最後の間隔は D の先の頭の空気）
+    pub back_to_d: bool,
 }
 
 impl Row {
@@ -136,6 +138,7 @@ impl Walker {
             groups: groups.to_vec(),
             air: None,
             lead: self.lead.take(),
+            back_to_d: false,
         });
     }
 
@@ -214,6 +217,7 @@ impl Walker {
                         // B から戻る: 透過で A・反射で D。C から戻る: 透過で D・反射で A
                         let l = self.letter(spec.arm == crate::splitter::Arm::R);
                         if (port == 0) == (l == 'R') {
+                            self.out[k].back_to_d = true;
                             self.open = None;
                             self.lead = None;
                             let mut d = 0;

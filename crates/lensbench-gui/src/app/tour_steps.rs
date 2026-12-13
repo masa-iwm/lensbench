@@ -469,7 +469,6 @@ impl App {
             v["project"] = proj;
             v["top"] = json!(sw.top);
             sw.running = true;
-            self.c.d.swap_ids = self.c.d.doc.view().ids();
             self.c.calc(Tag::Swap, v);
         }
     }

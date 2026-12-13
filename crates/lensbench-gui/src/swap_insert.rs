@@ -4,11 +4,14 @@ use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
 
-use crate::combo::{Combo, ElemKind, Pick};
+#[cfg(test)]
+use crate::combo::Combo;
+use crate::combo::{ElemKind, Pick};
 use crate::i18n::trf;
 
-/// 結果の行の組を文書に入れる操作（[`insert_row`] と同じ: 玉をカタログの玉のブロックに置き換え（`replace_block`）、
-/// 変数の間隔 dK.t を空気に書く）。入れられなければ理由。文書の並びが組合せの形（要素と空気が交互）でなければ None
+/// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
+/// （`replace_block`）、変数の間隔 dK.t を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い
+/// ブロックの後の id の無い空気）なら None
 pub(crate) fn insert_row_ops(
     t: &lensbench_project::Project,
     row: &SwapResult,
@@ -146,7 +149,8 @@ pub(crate) fn insert_row_ops(
 }
 
 /// 結果の行の組を組合せに入れる（玉の型番・向き、変数の間隔 dK.t）。`ids` は回したときの組合せの id。
-/// 入れられなければ理由
+/// 入れられなければ理由（前の当て方。試験で [`insert_row_ops`] と比べる）
+#[cfg(test)]
 pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Result<(), String> {
     let mut n = c.clone();
     for l in &row.lenses {

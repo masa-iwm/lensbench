@@ -762,15 +762,11 @@ impl Core {
         }
     }
 
-    /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）。写したときに正が無かった（組合せが
-    /// 文書に書けなかった）か、途中の段が組合せの写しの道（[`Core::apply_combo`]）で正を失っていれば、m の組合せを
-    /// 丸ごと当て直す
+    /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）。写したときか今の正が無い（組合せが
+    /// 文書に書けない。文書の操作は当たっていない）なら戻せない
     pub(super) fn back_to_doc(&mut self, m: crate::combo_doc::DocMark) -> Result<(), String> {
-        let Some(t) = m.truth else {
-            return self.apply_combo(m.combo);
-        };
-        let Some(now) = self.d.doc.truth() else {
-            return self.apply_combo(m.combo);
+        let (Some(t), Some(now)) = (m.truth, self.d.doc.truth()) else {
+            return Err(tr("The combination can't be written as a project").into());
         };
         let ops = lensbench_project::doc_ops::diff(&now, &t)?;
         self.apply_doc_view(&ops, m.view)

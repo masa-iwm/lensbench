@@ -89,13 +89,13 @@ impl Edited {
         }
     }
 
-    /// id のブロックの写し（群・分岐した BS は中の並びを持つので扱わない）
+    /// id のブロックの写し（群は中の並びを持つので扱わない。分岐した BS は口の先の並びごと写す）
     fn pick(&mut self, p: &Project, id: &str) -> Option<&mut Pick> {
         if let Some(i) = self.order.iter().position(|x| x == id) {
             return Some(&mut self.picks[i].1);
         }
         let b = find_block(&p.blocks, id)?;
-        if nested(b) {
+        if matches!(b, Block::Group { .. }) {
             return None;
         }
         let pk = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
@@ -109,7 +109,11 @@ impl Edited {
         let mut out = Vec::new();
         for (id, (before, pk)) in self.order.into_iter().zip(self.picks) {
             let a = serde_json::to_value(&before).ok()?;
-            let b = serde_json::to_value(pk.out_block(&id)).ok()?;
+            let mut b = serde_json::to_value(pk.out_block(&id)).ok()?;
+            // 分岐した BS の要素は口の先の並びを持たない（組合せは並びで持つ）。口の先はそのまま
+            if nested_bs(&before) {
+                b["ports"] = a["ports"].clone();
+            }
             let fields = changed(&a, &b)?;
             if !fields.is_empty() {
                 out.push(DocOp::SetBlock { block: id, fields });
@@ -160,8 +164,19 @@ pub fn face_ops(
                     return Some(Err(e));
                 }
             }
-            // 要素の後の空気。状態を選んでいれば状態の値（名前の無い空気には「要素の id_air」の名前を付ける）
-            FaceWrite::Gap { k, t } => airs.extend(air_ops(p, ids.get(*k)?, state, Some(*t))?),
+            // 要素の後の空気。状態を選んでいれば状態の値（名前の無い空気には「要素の id_air」の名前を付ける）。
+            // 分岐した BS は経路が出る口の先の頭の空気
+            FaceWrite::Gap { k, t } => {
+                let id = ids.get(*k)?;
+                if nested_bs(find_block(&p.blocks, id)?) {
+                    match port_head_ops(p, id, state, *t)? {
+                        Ok(o) => airs.extend(o),
+                        Err(e) => return Some(Err(e)),
+                    }
+                } else {
+                    airs.extend(air_ops(p, id, state, Some(*t))?);
+                }
+            }
             // 物体面・像面の面の値（物体面の厚さ＝物体距離は状態の系の値と絡むので前の当て方に回す）
             FaceWrite::End {
                 image, j, fields, ..
@@ -329,6 +344,35 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
         fields: f,
     });
     Some(ops)
+}
+
+/// 分岐した BS id の後の間隔（面の表の BS の範囲の最後の間隔）を t にする操作: 経路（状態 state を選んでいればその
+/// 状態の経路）が出る口の先の頭の空気。出る口の先で往路を戻って口 D へ出るなら D の先の頭の空気（表に出ている間隔。
+/// 組合せは出る口の先に書いていた）。口の先の頭の空気は状態ごとの値を持たない
+fn port_head_ops(
+    p: &Project,
+    id: &str,
+    state: Option<&str>,
+    t: f64,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let q;
+    let at = match state {
+        Some(n) => {
+            q = p.with_state(n).ok()?;
+            &q
+        }
+        None => p,
+    };
+    let r = lensbench_project::rows::rows(at)
+        .into_iter()
+        .find(|r| r.id == id)?;
+    let port = if r.back_to_d { 2 } else { r.port? };
+    let e = crate::port_edit::PortEdit::Air {
+        bs: id.to_string(),
+        port,
+        t,
+    };
+    crate::port_edit::port_ops(p, &e)
 }
 
 fn one(k: &str, v: f64) -> Map<String, Value> {

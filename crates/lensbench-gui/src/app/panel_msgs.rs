@@ -128,7 +128,6 @@ impl Core {
                 }
                 v["project"] = sp::combo_project(self.d.doc.combo()).0;
                 v["top"] = json!(self.d.p.swap.top);
-                self.d.swap_ids = self.d.doc.view().ids();
                 self.d.p.swap.running = true;
                 self.d.p.swap.result = None;
                 self.d.p.swap.error = None;
@@ -147,19 +146,13 @@ impl Core {
                     return;
                 };
                 let before = self.d.doc.mark();
-                // 文書の操作にして当てる（文書の並びが組合せの形でなければ組合せに当てる）
-                let ops = self
-                    .d
-                    .doc
-                    .truth()
-                    .and_then(|t| sp::insert_row_ops(&t, &row));
-                let r = match ops {
-                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                    None => {
-                        let mut c = self.d.doc.combo().clone();
-                        sp::insert_row(&mut c, &self.d.swap_ids, &row)
-                            .and_then(|()| self.apply_combo(c))
-                    }
+                // 文書の操作にして当てる（正が無い・置く先の空気が前のブロックで指せない形は断る）
+                let r = match self.d.doc.truth() {
+                    None => Err(tr("The combination can't be written as a project").to_string()),
+                    Some(t) => match sp::insert_row_ops(&t, &row) {
+                        Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+                        None => Err(tr("This value cannot be changed here").to_string()),
+                    },
                 };
                 match r {
                     Ok(()) => {

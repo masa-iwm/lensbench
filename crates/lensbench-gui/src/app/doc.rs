@@ -69,7 +69,6 @@ pub(super) struct Doc {
     pub(super) last_set: Option<web_time::Instant>,
     /// 今の誤りの文への案内（誤りの文、案内と符号）。文が変われば出さない
     pub(super) status_hint: Option<(String, String)>,
-    pub(super) swap_ids: Vec<String>,
     /// 結果・系の概要を受け取った回数（Web 版の別のタブに送り直す目安）
     pub(super) rev: u64,
     /// [`Core::param_sys`] の写し（rev が変わったときだけ作り直す）
@@ -157,7 +156,6 @@ impl Doc {
             docs: Default::default(),
             combo_census: None,
             last_set: None,
-            swap_ids: Vec::new(),
             rev: 0,
             param_sys_cache: Default::default(),
             field_labels_cache: Default::default(),

@@ -1,4 +1,4 @@
-//! 多重構成の表の編集（[`McEdit`]）: 文書の操作にして当て、できなければ組合せに当てる
+//! 多重構成の表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
 
 use super::{apply_picks, picks, Cx, FaceNow, Item, Val, View};
 use crate::combo::Combo;
@@ -14,8 +14,8 @@ pub(crate) type EditOps = (
     Option<GuiView>,
 );
 
-/// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当て（[`McEdit::ops`]）、操作に
-/// できなければ組合せに当てる（[`McEdit::apply_combo`]）
+/// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当てる（[`McEdit::ops`]）。組合せに
+/// 当てる前の当て方（[`McEdit::apply_combo`]）は、写しの差の操作を作るのと照合に使う
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum McEdit {
     /// 行の、状態（None は基本）の値
@@ -241,9 +241,17 @@ impl McEdit {
         if let McEdit::WithPicks(n, rows) = self {
             return Some(Ok(with_picks_ops(t, c, n, rows)?));
         }
-        // ピックアップのある表は、状態の列の編集だけを組合せの写しに当てて（ピックアップの先も当てて）差を操作に
-        // する（基本の列の編集はピックアップの先の状態も変わる）
-        if picks::any(c) || t.states.iter().any(|s| !s.picks.is_empty()) {
+        // ピックアップのある表は、状態の列の値の編集だけを組合せの写しに当てて（ピックアップの先も当てて）差を
+        // 操作にする（基本の列の編集はピックアップの先の状態も変わる）。状態の列を足す・動かす・消す・名前を変える
+        // のは文書の状態の操作がピックアップの元・先も一緒に写す・消す・付け替える（組合せと同じ）
+        let column = matches!(
+            self,
+            McEdit::AddState { .. }
+                | McEdit::MoveState(..)
+                | McEdit::RemoveState(_)
+                | McEdit::RenameState(..)
+        );
+        if !column && (picks::any(c) || t.states.iter().any(|s| !s.picks.is_empty())) {
             return match self {
                 McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) | McEdit::Pick(_, n, _) => {
                     self.named_cell_ops(t, c, n, view, now)
@@ -303,7 +311,7 @@ impl McEdit {
         Some(Ok((ops, None, None)))
     }
 
-    /// 行を足す・消す: 組合せの写しに当て、状態ごとの差を操作にする（状態が無ければ足す編集は組合せの道）
+    /// 行を足す・消す: 組合せの写しに当て、状態ごとの差を操作にする（状態が無ければ None で、呼ぶ側は断る）
     fn rows_ops(
         &self,
         t: &lensbench_project::Project,

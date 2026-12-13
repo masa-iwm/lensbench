@@ -21,12 +21,11 @@ pub(crate) fn checking() -> bool {
     !SKIP_ROUND_TRIP.with(std::cell::Cell::get)
 }
 
-/// 前の文書に戻すための写し: 正・見え方と、正を失っていたときに当て直す組合せ（`Core::back_to_doc`）
+/// 前の文書に戻すための写し: 正と見え方（`Core::back_to_doc`）。正が無ければ戻せない
 #[derive(Clone, Default)]
 pub(crate) struct DocMark {
     pub truth: Option<lensbench_project::Project>,
     pub view: crate::gui_view::GuiView,
-    pub combo: Combo,
 }
 
 /// 組合せと、カタログから足すときの位置
@@ -103,28 +102,10 @@ impl Snap {
 }
 
 impl ComboDoc {
-    /// 組合せ（文書の正の見え方）。変えるのは文書の操作（[`ComboDoc::apply_ops`]）・写しからの差（`Core::apply_combo`）・
-    /// 置き換え（[`ComboDoc::replace`]）だけ
+    /// 組合せ（文書の正の見え方）。変えるのは文書の操作（[`ComboDoc::apply_ops`]。組合せを合わせられない操作なら
+    /// 当てた文書から作り直す）と置き換え（[`ComboDoc::replace`]）だけ
     pub(crate) fn combo(&self) -> &Combo {
         &self.combo_
-    }
-
-    /// 下書き: 組合せを書き換えるウィジェット f を組合せに描き、組合せを描く前に戻す。変えたら（前, 後）も返す
-    /// （呼び手が文書の操作にして当てる、`app::edit::stage`）
-    pub(crate) fn draft<R>(
-        &mut self,
-        f: impl FnOnce(&mut Combo) -> R,
-    ) -> (R, Option<(Combo, Combo)>) {
-        let before = self.combo_.clone();
-        let r = f(&mut self.combo_);
-        (r, self.undraft(before))
-    }
-
-    fn undraft(&mut self, before: Combo) -> Option<(Combo, Combo)> {
-        (before != self.combo_).then(|| {
-            let after = std::mem::replace(&mut self.combo_, before.clone());
-            (before, after)
-        })
     }
 
     /// 試験だけ: 組合せを直接書く（次の [`ComboDoc::sync`] が差の操作にして正に当てる）
@@ -246,7 +227,6 @@ impl ComboDoc {
         DocMark {
             truth: self.truth(),
             view: self.gui_view.clone(),
-            combo: self.combo_.clone(),
         }
     }
 

@@ -113,44 +113,6 @@ impl Core {
         }
     }
 
-    /// 窓が描いた組合せの写し a を、正との差の操作で当てる（組合せを直接置かない）。文書が同じなら見え方だけを
-    /// 替える。組合せが文書に書けない（正が無い）ときだけ組合せをそのまま置く
-    pub(super) fn apply_combo(&mut self, mut a: Combo) -> Result<(), String> {
-        if a == *self.d.doc.combo() {
-            return Ok(());
-        }
-        // Web 版の別の窓は元のタブへ送る（[`Core::apply_doc_ops_to`] と同じ）
-        if self.d.popup_doc.copies.follower {
-            let e = super::edit::Edit::between(self.d.doc.combo(), &a);
-            self.msgs.extend(e.map(Msg::Edit));
-            return Ok(());
-        }
-        let Some(t) = self.d.doc.truth() else {
-            self.d.doc.replace(a);
-            return Ok(());
-        };
-        // 正に合わせるときと同じ整え（[`crate::combo_doc::ComboDoc::sync`]）
-        a.freeze_ids();
-        a.follow_base_edits(&t);
-        let q = match super::doc_file::doc_of(&a) {
-            Ok(q) => q,
-            Err(_) => {
-                self.d.doc.replace(a);
-                return Ok(());
-            }
-        };
-        let ops = lensbench_project::doc_ops::diff(&t, &q)?;
-        if ops.is_empty() {
-            self.d.doc.set_truth(a, t);
-            return Ok(());
-        }
-        // 組合せは正から合わせる（写しの組合せの、文書に出ない値は持ち込まない）。見え方は写しのもの
-        let view = crate::gui_view::GuiView::of(&a);
-        self.d
-            .doc
-            .apply_ops(&ops, None, &self.d.work, |c| view.apply_to(c))
-    }
-
     /// 場の文書 p（プロジェクトの JSON）の組合せ（GUI だけの見る状態（ロック・品名・状態など）は今の組合せから
     /// 引き継ぐ）。文書が無い・組合せで書けない・changed で GUI の最後に組んだ文書と同じなら None
     pub(super) fn doc_combo(&self, p: &Value, changed: bool) -> Option<Combo> {

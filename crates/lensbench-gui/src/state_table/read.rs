@@ -554,6 +554,7 @@ impl McRead for McDoc {
             groups: Vec::new(),
             air: None,
             lead: None,
+            back_to_d: false,
         };
         Some(lensbench_combo::row_view::label(&r))
     }

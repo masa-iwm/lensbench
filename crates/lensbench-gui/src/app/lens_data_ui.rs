@@ -332,20 +332,15 @@ impl Core {
                     ok = false;
                     self.fail(x);
                 }
+                // 正が無い・操作にできない形（文書に id の無い行）は断る。開いた文書の要素はいつも id を持つ
                 None => {
-                    let (faces, cbs) = (self.face_index(), self.face_index_of(true));
-                    let rows = &self.d.sys.ld_rows;
-                    let now = |f: &crate::state_table::Face| -> Option<Value> {
-                        face_now(rows, &faces, &cbs, f)
+                    ok = false;
+                    let why = if self.d.doc.truth().is_some() {
+                        tr("This value cannot be changed here")
+                    } else {
+                        tr("The combination can't be written as a project")
                     };
-                    let view = &self.d.p.states;
-                    let (_, ch) = self.d.doc.draft(|c| e.apply_combo(c, view, &now));
-                    if let Some((_, after)) = ch {
-                        if let Err(why) = self.apply_combo(after) {
-                            ok = false;
-                            self.fail(format!("{}: {why}", tr("The change could not be applied")));
-                        }
-                    }
+                    self.fail(format!("{}: {why}", tr("The change could not be applied")));
                 }
             }
         }
@@ -444,7 +439,7 @@ impl Core {
 
     /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_combo::doc_edit::face_ops`]）。
     /// ブロックの操作にならない当て先（物体距離・前の絞りの後の間隔・要素の分け直し）は正の写しに当てた差で
-    /// （[`lensbench_combo::doc_edit::face_doc`]）。どちらにもできない形（分岐した BS の面・後の空気）は組合せの写しに
+    /// （[`lensbench_combo::doc_edit::face_doc`]）。どちらにもできない形は断る
     pub(super) fn apply_writes(
         &mut self,
         t: &lensbench_project::Project,
@@ -461,9 +456,7 @@ impl Core {
         if let Some(sd) = face_doc(t, &m.ids, state, &v.sys_own, &locked, &writes) {
             return sd.and_then(|sd| self.apply_sys_doc(&sd));
         }
-        let mut c = self.d.doc.combo().clone();
-        writes.into_iter().try_for_each(|w| c.apply_face_write(w))?;
-        self.apply_combo(c)
+        Err(tr("This value cannot be changed here").into())
     }
 
     /// 像面までの空気（経路の最後の要素の後の間隔、状態を選んでいれば状態の値）を t にする。文書の操作で当てる
