@@ -252,7 +252,7 @@ enum Cmd {
         /// Folders to search for glass catalogs (used to find lens focal lengths)
         #[arg(long = "glass-dir")]
         glass_dir: Vec<PathBuf>,
-        /// Item kinds (lens, mirror, splitter, polarizer, waveplate, window, filter, prism, other; more than one allowed)
+        /// Item kinds (lens, mirror, splitter, polarizer, waveplate, window, filter, prism, camera, source, other; more than one allowed)
         #[arg(long, num_args = 1)]
         kind: Vec<String>,
         /// Maker (contains; case, spaces and symbols are ignored)
@@ -261,7 +261,7 @@ enum Cmd {
         /// Words in the part number, description, tags or specs (separated by spaces, all must be present)
         #[arg(long, default_value = "")]
         text: String,
-        /// Spec conditions (more than one allowed, all must hold): `name` (present), `name=value` (numbers equal, range specs contain, strings contain), `name=a..b`, `name>=value`, `<=`, `>`, `<` (range specs by overlap). E.g. `wavelength_nm=633`, `extinction_ratio>=1000`
+        /// Spec conditions (more than one allowed, all must hold): `name` (present), `name=value` (numbers equal, range specs contain, strings contain), `name=a..b`, `name>=value`, `<=`, `>`, `<` (range specs by overlap). For cameras also `qe@<nm>` (the QE at that wavelength from the QE curve, a single-point QE only at its wavelength; `qe_r@`, `qe_g@`, `qe_b@` for color). E.g. `wavelength_nm=633`, `extinction_ratio>=1000`, `qe@633>0.5`
         #[arg(long, num_args = 1)]
         spec: Vec<String>,
         /// Only mechanical parts (tubes, mounts, cage plates) that hold an element of diameter [mm]: holding diameter at least the diameter and no more than 0.25 mm larger

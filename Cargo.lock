@@ -3211,6 +3211,7 @@ name = "lensbench-py"
 version = "0.24.0-dev"
 dependencies = [
  "lensbench-analysis",
+ "lensbench-catalog",
  "lensbench-core",
  "lensbench-design",
  "lensbench-engine",

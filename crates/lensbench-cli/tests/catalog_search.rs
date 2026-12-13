@@ -299,3 +299,44 @@ fn cli_search_json_file() {
     ]);
     assert!(!ok && out.contains("P25_delay_line.json"), "{out}");
 }
+
+/// カメラ・光源の品: catalog-search は品の中身の仕様と波長ごとの量子効率で絞り、serve の lenses（GUI の一覧）には並べない
+#[test]
+fn camera_and_source_items() {
+    let (ok, out) = cli(&[
+        "catalog-search",
+        "examples/lenses/LBD",
+        "--kind",
+        "camera",
+        "--spec",
+        "qe@633>0.5",
+        "--spec",
+        "filter=mono",
+        "--json",
+    ]);
+    assert!(ok, "{out}");
+    let v: Value = serde_json::from_str(&out).unwrap();
+    // 1 点だけの量子効率（CAM-2M-SPEC、525 nm）は 633 nm では当たらない
+    assert_eq!(parts(&v), ["CAM-5M-GE", "CAM-5M-U3"]);
+    let r = &v["lenses"][0];
+    assert_eq!(r["placeable"], false);
+    assert_eq!(r["sensor"]["pixels"], json!([2448, 2048]));
+    assert_eq!(r["specs"]["interface"], "GigE");
+    let (ok, out) = cli(&[
+        "catalog-search",
+        "examples/lenses/LBD",
+        "--kind",
+        "source",
+        "--spec",
+        "power_mw>=10",
+        "--json",
+    ]);
+    assert!(ok, "{out}");
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(parts(&v), ["LED-530", "SLD-840"]);
+    let p = json!({ "lens_catalogs": [root().join("examples/lenses/LBD")] });
+    let v = lensbench_engine::Session::new()
+        .browse("lenses", &p)
+        .unwrap();
+    assert!(parts(&v).is_empty(), "{v}");
+}

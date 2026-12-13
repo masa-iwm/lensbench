@@ -1,4 +1,6 @@
-//! ズーム軌跡とカタログレンズの差し替え探索の Python 側。
+//! ズーム軌跡とカタログレンズの差し替え探索、カタログの検索（[`catalog`]）の Python 側。
+
+mod catalog;
 
 use crate::errors::{type_err, value_err};
 use std::path::PathBuf;
@@ -186,5 +188,5 @@ fn swap_search<'py>(
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(zoom, m)?)?;
     m.add_function(wrap_pyfunction!(swap_search, m)?)?;
-    Ok(())
+    catalog::register(m)
 }

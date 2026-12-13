@@ -62,6 +62,31 @@
       ],
       "type": "string"
     },
+    "BayerOrder": {
+      "description": "ベイヤーの並び（左上の 2×2 を上の行の左・右、下の行の左・右の順に）",
+      "enum": [
+        "RGGB",
+        "BGGR",
+        "GRBG",
+        "GBRG"
+      ],
+      "type": "string"
+    },
+    "BeamProfile": {
+      "description": "平行光の断面の強度の分布（[`Collimated::profile`]）",
+      "oneOf": [
+        {
+          "const": "gaussian",
+          "description": "ガウス形",
+          "type": "string"
+        },
+        {
+          "const": "flat",
+          "description": "径の中で一様",
+          "type": "string"
+        }
+      ]
+    },
     "Binary2": {
       "description": "Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）",
       "properties": {
@@ -1313,6 +1338,217 @@
       },
       "type": "object"
     },
+    "CameraItem": {
+      "additionalProperties": false,
+      "description": "カメラの品（品の欄 `camera`）",
+      "properties": {
+        "cover_glass": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoverGlass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "センサの前のカバーガラス"
+        },
+        "datasheet": {
+          "description": "EMVA 1288 のデータシートの URL",
+          "type": "string"
+        },
+        "flange_back_mm": {
+          "description": "フランジバック [mm]（マウントの面からセンサの面まで、空気中の長さ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "housing_mm": {
+          "description": "筐体の外形 [幅, 高さ, 奥行き] [mm]",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "mode": {
+          "description": "既定のモード（`modes` が 2 つ以上なら要る）",
+          "type": "string"
+        },
+        "modes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CameraMode"
+          },
+          "description": "測った条件ごとの値の組（名前 → 値。名前は自由、例 \"12bit\"）。省略でセンサの雑音・飽和は分からない",
+          "type": "object"
+        },
+        "mount": {
+          "description": "レンズのマウント（例 \"C\"、\"CS\"、\"M12\"）",
+          "type": "string"
+        },
+        "sensor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SensorSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "センサ（カタログの `sensors` に無いときに品に書く）。`sensor_model` とどちらか 1 つ"
+        },
+        "sensor_model": {
+          "description": "センサの型番（カタログ全体の `sensors` の名前）。`sensor` とどちらか 1 つ",
+          "type": "string"
+        },
+        "shutter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shutter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "シャッターの方式"
+        }
+      },
+      "type": "object"
+    },
+    "CameraMode": {
+      "additionalProperties": false,
+      "description": "カメラの測った条件ごとの値の組（[`CameraItem::modes`] の値）。`full_well`・`read_noise`・`bits` は選んだモードから\nプロジェクトのセンサにそのまま入る。ほかは品の性質として持つだけ（雑音の計算には今は入れない）",
+      "properties": {
+        "bits": {
+          "description": "AD 変換のビット数（画素の形式）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dark_current_e_s": {
+          "description": "暗電流 [e⁻/s]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dsnu_e": {
+          "description": "暗時の固定パターン雑音 DSNU [e⁻]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dynamic_range_db": {
+          "description": "ダイナミックレンジ [dB]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/ModeFrom",
+          "description": "値の出どころ"
+        },
+        "full_well": {
+          "description": "飽和の電子数 [e⁻]（EMVA 1288 の飽和容量）",
+          "format": "double",
+          "type": "number"
+        },
+        "gain": {
+          "description": "ゲインの設定（データシートの書き方の文字。省略可）",
+          "type": "string"
+        },
+        "k_dn_per_e": {
+          "description": "系のゲイン K [DN/e⁻]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "prnu_pct": {
+          "description": "感度の不均一 PRNU [%]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "qe_at": {
+          "description": "EMVA 1288 の量子効率の 1 点 [波長 µm, QE]",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "read_noise": {
+          "description": "読み出し雑音 [e⁻ rms]（EMVA 1288 の暗時の時間雑音）",
+          "format": "double",
+          "type": "number"
+        },
+        "snr_max_db": {
+          "description": "最大の SN 比 [dB]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature_c": {
+          "description": "測ったときの温度 [°C]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "threshold_e": {
+          "description": "感度の閾値 [e⁻]（EMVA 1288 の absolute sensitivity threshold）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "bits",
+        "from",
+        "full_well",
+        "read_noise"
+      ],
+      "type": "object"
+    },
+    "CatalogQe": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Qe",
+          "description": "モノクロ・偏光のセンサ: 数か表"
+        },
+        {
+          "$ref": "#/$defs/RgbQe",
+          "description": "カラー: R・G・B の表"
+        }
+      ],
+      "description": "カタログのセンサの量子効率（[`SensorSpec::qe`]）"
+    },
     "CoatSpec": {
       "description": "プロジェクト・カタログの `coatings` の 1 つ",
       "oneOf": [
@@ -1633,6 +1869,45 @@
         }
       ]
     },
+    "Collimated": {
+      "additionalProperties": false,
+      "description": "平行光の出方（[`Emission::Collimated`]）",
+      "properties": {
+        "diameter_mm": {
+          "description": "光束の径 [mm]（ガウスは 1/e² の径、平らなら縁の径）",
+          "format": "double",
+          "type": "number"
+        },
+        "profile": {
+          "$ref": "#/$defs/BeamProfile",
+          "default": "gaussian",
+          "description": "断面の強度の分布（既定 gaussian）"
+        }
+      },
+      "required": [
+        "diameter_mm"
+      ],
+      "type": "object"
+    },
+    "CoverGlass": {
+      "additionalProperties": false,
+      "description": "センサの前のカバーガラス（[`CameraItem::cover_glass`]）",
+      "properties": {
+        "glass": {
+          "description": "ガラス（ガラスのカタログの名前。分からなければ空）",
+          "type": "string"
+        },
+        "thickness_mm": {
+          "description": "厚さ [mm]",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "thickness_mm"
+      ],
+      "type": "object"
+    },
     "CylFresnel": {
       "description": "Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}",
       "properties": {
@@ -1660,6 +1935,73 @@
         "k",
         "coef"
       ],
+      "type": "object"
+    },
+    "Emission": {
+      "description": "光源の出方（[`LightSource::emission`]）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "ファイバーの端（ガウス形の遠視野）。有限の物体の物点に置く",
+          "properties": {
+            "fiber": {
+              "$ref": "#/$defs/Fiber"
+            }
+          },
+          "required": [
+            "fiber"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "点光源（物点に置く。有限の物体だけ）",
+          "properties": {
+            "point": {
+              "$ref": "#/$defs/PointLaw"
+            }
+          },
+          "required": [
+            "point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "平行光（無限遠の物体だけ）。光束の中心は主光線",
+          "properties": {
+            "collimated": {
+              "$ref": "#/$defs/Collimated"
+            }
+          },
+          "required": [
+            "collimated"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Fiber": {
+      "additionalProperties": false,
+      "description": "ファイバーの端の出方（[`Emission::Fiber`]）: `na` か `mfd_um` のどちらか一方",
+      "properties": {
+        "mfd_um": {
+          "description": "モードフィールド径 [µm]（1/e² の径）。遠視野の半角の sin は波長ごとに λ/(π w₀)、w₀ は径の半分",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "na": {
+          "description": "遠視野の強度が 1/e² になる半角の sin",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "FileLens": {
@@ -2261,6 +2603,16 @@
           "type": "string"
         },
         {
+          "const": "camera",
+          "description": "カメラ（センサと測った値。品の欄 `camera`）",
+          "type": "string"
+        },
+        {
+          "const": "source",
+          "description": "光源（スペクトルと出方。品の欄 `light`）",
+          "type": "string"
+        },
+        {
           "const": "spacer",
           "description": "間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）",
           "type": "string"
@@ -2338,6 +2690,113 @@
           "type": "object"
         }
       ]
+    },
+    "LightClass": {
+      "description": "光源の種類（[`LightItem::class`]）",
+      "oneOf": [
+        {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "sld",
+          "description": "スーパールミネッセントダイオード",
+          "type": "string"
+        },
+        {
+          "const": "led",
+          "description": "LED",
+          "type": "string"
+        },
+        {
+          "const": "laser",
+          "description": "レーザー（半導体・ガス・固体）",
+          "type": "string"
+        },
+        {
+          "const": "fiber_laser",
+          "description": "ファイバーレーザー・ファイバー出力の広帯域光源",
+          "type": "string"
+        },
+        {
+          "const": "lamp",
+          "description": "ランプ（ハロゲン・キセノンなど）",
+          "type": "string"
+        }
+      ]
+    },
+    "LightItem": {
+      "additionalProperties": false,
+      "description": "光源の品（品の欄 `light`。`source` は品の出典の欄なので別の名前）",
+      "properties": {
+        "class": {
+          "$ref": "#/$defs/LightClass",
+          "description": "種類"
+        },
+        "connector": {
+          "description": "コネクタ（例 \"FC/APC\"）",
+          "type": "string"
+        },
+        "emission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Emission"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "出方（プロジェクトの光源と同じ形）"
+        },
+        "fiber": {
+          "description": "出力のファイバー（型の名前）",
+          "type": "string"
+        },
+        "polarization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LightPolarization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "偏光"
+        },
+        "power_max_w": {
+          "description": "最大の出力 [W]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spectrum": {
+          "$ref": "#/$defs/Spectrum",
+          "description": "スペクトル（プロジェクトの光源と同じ形: ガウスか表）"
+        },
+        "spectrum_from": {
+          "$ref": "#/$defs/SpectrumFrom",
+          "description": "スペクトルの出どころ"
+        }
+      },
+      "required": [
+        "class",
+        "spectrum",
+        "spectrum_from"
+      ],
+      "type": "object"
+    },
+    "LightPolarization": {
+      "description": "光源の偏光",
+      "enum": [
+        "unpolarized",
+        "linear",
+        "circular"
+      ],
+      "type": "string"
     },
     "MechOutline": {
       "description": "機構部品の簡易外形の形",
@@ -2447,6 +2906,21 @@
         }
       ],
       "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。\n数を文字列で書いた名前（`\"1.5\"`・`\"1.5,60\"`）は誤り（数か `{n, v}` で書く）"
+    },
+    "ModeFrom": {
+      "description": "モードの値の出どころ（[`CameraMode::from`]）",
+      "oneOf": [
+        {
+          "const": "emva1288",
+          "description": "EMVA 1288 のデータシート",
+          "type": "string"
+        },
+        {
+          "const": "spec_sheet",
+          "description": "仕様の表（EMVA 1288 でない）",
+          "type": "string"
+        }
+      ]
     },
     "ModelGlass": {
       "additionalProperties": false,
@@ -2634,6 +3108,13 @@
       ],
       "description": "画素の大きさ（[`Sensor::pixel_um`]）: 正方形なら数 1 つ、長方形なら [x, y]"
     },
+    "PlainFilter": {
+      "description": "フィルタなし",
+      "enum": [
+        "mono"
+      ],
+      "type": "string"
+    },
     "Plate": {
       "additionalProperties": false,
       "description": "波長板の複屈折材の板",
@@ -2682,6 +3163,52 @@
       "required": [
         "material",
         "thickness_mm"
+      ],
+      "type": "object"
+    },
+    "PointLaw": {
+      "description": "点光源の放射強度の角度の分布（[`Emission::Point`]）",
+      "oneOf": [
+        {
+          "const": "isotropic",
+          "description": "どの向きにも同じ強さ（全立体角 4π に出す）",
+          "type": "string"
+        },
+        {
+          "const": "lambertian",
+          "description": "ランバート（強度が cos θ、前の半球に出す）",
+          "type": "string"
+        }
+      ]
+    },
+    "PolarizerFilter": {
+      "additionalProperties": false,
+      "description": "偏光センサの偏光子（[`SensorFilter::Polarizer`]）",
+      "properties": {
+        "extinction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Qe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で分からない"
+        },
+        "layout": {
+          "description": "2×2 の超画素の偏光子の角度 [deg]（上の行の左・右、下の行の左・右）",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "layout"
       ],
       "type": "object"
     },
@@ -2782,6 +3309,121 @@
       ],
       "description": "量子効率（[`Sensor::qe`]）: 波長によらない数か、表 `[[波長 µm, QE], …]`（間は線形の補間）"
     },
+    "QeFrom": {
+      "description": "量子効率の出どころ（[`SensorSpec::qe_from`]）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "メーカーが数で出している曲線",
+          "properties": {
+            "vendor_table": {
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "description": "数を取った所",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "vendor_table"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた",
+          "properties": {
+            "same_sensor": {
+              "additionalProperties": false,
+              "properties": {
+                "scaled_at_um": {
+                  "description": "合わせた波長 [µm]",
+                  "format": "double",
+                  "type": "number"
+                },
+                "sensor": {
+                  "description": "形を写した元のセンサ（そのカタログの `sensors` の名前）",
+                  "type": "string"
+                },
+                "vendor": {
+                  "description": "形を写した元のメーカー",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "vendor",
+                "sensor",
+                "scaled_at_um"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "same_sensor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "グラフを読み取った",
+          "properties": {
+            "digitized": {
+              "additionalProperties": false,
+              "properties": {
+                "error": {
+                  "description": "読み取りの見込みの誤差（量子効率の絶対値、例 0.02）",
+                  "format": "double",
+                  "type": "number"
+                },
+                "url": {
+                  "description": "元の図",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "error"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "digitized"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "1 つの波長の値だけ（`qe` は数）",
+          "properties": {
+            "single_point": {
+              "additionalProperties": false,
+              "properties": {
+                "um": {
+                  "description": "測った波長 [µm]",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "um"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "single_point"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Ref": {
       "anyOf": [
         {
@@ -2855,6 +3497,54 @@
         "reverse"
       ],
       "type": "string"
+    },
+    "RgbQe": {
+      "additionalProperties": false,
+      "description": "カラーのセンサの量子効率（[`CatalogQe::Rgb`]）",
+      "properties": {
+        "b": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "g": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "r": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "r",
+        "g",
+        "b"
+      ],
+      "type": "object"
     },
     "RightUse": {
       "description": "直角プリズムの使い方",
@@ -3029,6 +3719,81 @@
       ],
       "type": "object"
     },
+    "SensorFilter": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlainFilter",
+          "description": "フィルタなし（`\"mono\"`）"
+        },
+        {
+          "description": "カラー（ベイヤーの並び）",
+          "properties": {
+            "bayer": {
+              "$ref": "#/$defs/BayerOrder",
+              "description": "左上の 2×2 の並び"
+            }
+          },
+          "required": [
+            "bayer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "偏光センサ（2×2 の超画素の偏光子）",
+          "properties": {
+            "polarizer": {
+              "$ref": "#/$defs/PolarizerFilter",
+              "description": "偏光子の並びと消光比"
+            }
+          },
+          "required": [
+            "polarizer"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "画素の上のフィルタ（[`SensorSpec::filter`]）"
+    },
+    "SensorSpec": {
+      "additionalProperties": false,
+      "description": "センサ（カタログ全体の `sensors` の値、または品の `camera.sensor`）",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/SensorFilter",
+          "description": "画素の上の色・偏光のフィルタ（省略でモノクロ）"
+        },
+        "pixel_um": {
+          "$ref": "#/$defs/PixelPitch",
+          "description": "画素の大きさ [µm]（数か [x, y]）"
+        },
+        "pixels": {
+          "description": "画素の数 [x, y]",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "qe": {
+          "$ref": "#/$defs/CatalogQe",
+          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`"
+        },
+        "qe_from": {
+          "$ref": "#/$defs/QeFrom",
+          "description": "量子効率の出どころ"
+        }
+      },
+      "required": [
+        "pixel_um",
+        "pixels",
+        "qe",
+        "qe_from"
+      ],
+      "type": "object"
+    },
     "Sgrin": {
       "description": "Gradient 5 の分散（SGRIN.DAT の組）",
       "properties": {
@@ -3143,6 +3908,14 @@
         }
       ]
     },
+    "Shutter": {
+      "description": "シャッターの方式",
+      "enum": [
+        "global",
+        "rolling"
+      ],
+      "type": "string"
+    },
     "SolveWhat": {
       "description": "ソルブを外す量",
       "oneOf": [
@@ -3154,6 +3927,125 @@
         {
           "const": "c",
           "description": "曲率",
+          "type": "string"
+        }
+      ]
+    },
+    "Spectrum": {
+      "description": "光源のスペクトルの形（[`LightSource::spectrum`]）。光量の計算はシステムの波長の点で重みを取り、和を 1 にする\n（システムの波長の点が求積の点）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "ガウス形（中心と半値全幅 [µm]）",
+          "properties": {
+            "gaussian": {
+              "additionalProperties": false,
+              "properties": {
+                "center_um": {
+                  "description": "中心の波長 [µm]",
+                  "format": "double",
+                  "type": "number"
+                },
+                "fwhm_um": {
+                  "description": "半値全幅 [µm]",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "center_um",
+                "fwhm_um"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "gaussian"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "表 `[[波長 µm, 重み], …]`（波長の順。間は線形に補間し、外は 0）",
+          "properties": {
+            "table": {
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "table"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SpectrumFrom": {
+      "description": "スペクトルの出どころ（[`LightItem::spectrum_from`]）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "メーカーが数で出しているスペクトル",
+          "properties": {
+            "vendor_table": {
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "description": "数を取った所",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "vendor_table"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "グラフを読み取った",
+          "properties": {
+            "digitized": {
+              "additionalProperties": false,
+              "properties": {
+                "error": {
+                  "description": "読み取りの見込みの誤差（ピークを 1 とした相対の値）",
+                  "format": "double",
+                  "type": "number"
+                },
+                "url": {
+                  "description": "元の図",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "error"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "digitized"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "gaussian_approx",
+          "description": "仕様の中心と幅からのガウス近似（`spectrum` はガウス形）",
           "type": "string"
         }
       ]
@@ -4362,6 +5254,17 @@
           "$ref": "#/$defs/CadLinks",
           "description": "CAD データ（STEP・図面）の公式 URL"
         },
+        "camera": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameraItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "カメラ（センサ・測った条件ごとの値・マウント）。種類 `camera` の品だけで、面・機構の寸法と一緒には持てない"
+        },
         "checked": {
           "description": "仕様を確かめた日（YYYY-MM-DD）",
           "type": "string"
@@ -4404,6 +5307,17 @@
             }
           ],
           "description": "品の種類（一覧の分類。省略時はブロックから: 鏡・BS のブロック 1 つならそれ、ほかは玉）"
+        },
+        "light": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LightItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "光源（スペクトル・最大の出力・出方）。種類 `source` の品だけで、面・機構の寸法と一緒には持てない"
         },
         "mech": {
           "anyOf": [
@@ -4786,6 +5700,13 @@
         "$ref": "#/$defs/Overlay"
       },
       "description": "同じメーカーのほかのカタログの品へ足す仕様・リンク: 型番のパターン（`*`・`?`）→ 中身",
+      "type": "object"
+    },
+    "sensors": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SensorSpec"
+      },
+      "description": "カメラの品が使うセンサ（センサの型番 → 画素・画素数・フィルタ・量子効率と出どころ）。品の `camera.sensor_model`\nに名前を書く。同じセンサの機種違いは量子効率を写さずにここを引く",
       "type": "object"
     },
     "url_template": {

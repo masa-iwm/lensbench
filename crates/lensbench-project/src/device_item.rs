@@ -1,0 +1,786 @@
+//! カタログのカメラと光源の品（ユーザーカタログの形の一部）。
+//!
+//! - カメラ（[`CameraItem`]、品の欄 `camera`）: センサ（[`SensorSpec`]。カタログ全体の `sensors` を型番
+//!   `sensor_model` で引くか、品に書く）と、測った条件ごとの値の組 `modes`（[`CameraMode`]、EMVA 1288 の値）、
+//!   マウント・フランジバック・カバーガラス・筐体
+//! - 光源（[`LightItem`]、品の欄 `light`）: スペクトル（プロジェクトの光源と同じ形）とその出どころ、最大のパワー、出方
+//!
+//! 品の値は「品の性質」だけで、露光・モード・出すパワーは置いたプロジェクトの側が持つ。品からプロジェクトの
+//! センサの形（[`crate::light::Sensor`]）を作るのは [`crate::UserCatalog::camera_sensor`]。
+
+use crate::light::{check_table, interp, Emission, PixelPitch, Qe, Sensor, Spectrum};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// センサ（カタログ全体の `sensors` の値、または品の `camera.sensor`）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SensorSpec {
+    /// 画素の大きさ [µm]（数か [x, y]）
+    pub pixel_um: PixelPitch,
+    /// 画素の数 [x, y]
+    pub pixels: [u32; 2],
+    /// 画素の上の色・偏光のフィルタ（省略でモノクロ）
+    #[serde(default, skip_serializing_if = "SensorFilter::is_mono")]
+    pub filter: SensorFilter,
+    /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は
+    /// `{"r": 表, "g": 表, "b": 表}`
+    pub qe: CatalogQe,
+    /// 量子効率の出どころ
+    pub qe_from: QeFrom,
+}
+
+/// 画素の上のフィルタ（[`SensorSpec::filter`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SensorFilter {
+    /// フィルタなし（`"mono"`）
+    Plain(PlainFilter),
+    /// カラー（ベイヤーの並び）
+    Bayer {
+        /// 左上の 2×2 の並び
+        bayer: BayerOrder,
+    },
+    /// 偏光センサ（2×2 の超画素の偏光子）
+    Polarizer {
+        /// 偏光子の並びと消光比
+        polarizer: PolarizerFilter,
+    },
+}
+
+impl Default for SensorFilter {
+    fn default() -> Self {
+        SensorFilter::Plain(PlainFilter::Mono)
+    }
+}
+
+impl SensorFilter {
+    pub fn is_mono(&self) -> bool {
+        matches!(self, SensorFilter::Plain(PlainFilter::Mono))
+    }
+    /// 一覧・検索での名前（`mono`・`bayer`・`polarizer`）
+    pub fn name(&self) -> &'static str {
+        match self {
+            SensorFilter::Plain(PlainFilter::Mono) => "mono",
+            SensorFilter::Bayer { .. } => "bayer",
+            SensorFilter::Polarizer { .. } => "polarizer",
+        }
+    }
+}
+
+/// フィルタなし
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlainFilter {
+    Mono,
+}
+
+/// ベイヤーの並び（左上の 2×2 を上の行の左・右、下の行の左・右の順に）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum BayerOrder {
+    RGGB,
+    BGGR,
+    GRBG,
+    GBRG,
+}
+
+/// 偏光センサの偏光子（[`SensorFilter::Polarizer`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PolarizerFilter {
+    /// 2×2 の超画素の偏光子の角度 [deg]（上の行の左・右、下の行の左・右）
+    pub layout: [f64; 4],
+    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で分からない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extinction: Option<Qe>,
+}
+
+/// カタログのセンサの量子効率（[`SensorSpec::qe`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum CatalogQe {
+    /// モノクロ・偏光のセンサ: 数か表
+    One(Qe),
+    /// カラー: R・G・B の表
+    Rgb(RgbQe),
+}
+
+/// カラーのセンサの量子効率（[`CatalogQe::Rgb`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RgbQe {
+    pub r: Vec<[f64; 2]>,
+    pub g: Vec<[f64; 2]>,
+    pub b: Vec<[f64; 2]>,
+}
+
+/// カラーのセンサの色（[`crate::UserCatalog::camera_sensor`] で 1 本の量子効率を選ぶ）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    R,
+    G,
+    B,
+}
+
+impl Channel {
+    pub fn parse(s: &str) -> Option<Channel> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "r" => Some(Channel::R),
+            "g" => Some(Channel::G),
+            "b" => Some(Channel::B),
+            _ => None,
+        }
+    }
+}
+
+/// 色の名前（モノクロ・偏光は空）と量子効率の表（[`CatalogQe::tables`]）
+pub type ChannelTable<'a> = (&'static str, &'a [[f64; 2]]);
+
+impl CatalogQe {
+    /// 色 channel の量子効率（モノクロ・偏光は channel なし、カラーは channel が要る）
+    pub fn pick(&self, channel: Option<Channel>) -> Result<Qe, String> {
+        match (self, channel) {
+            (CatalogQe::One(q), None) => Ok(q.clone()),
+            (CatalogQe::One(_), Some(_)) => {
+                Err("channel is only for a color (bayer) sensor".into())
+            }
+            (CatalogQe::Rgb(_), None) => {
+                Err("a color (bayer) sensor needs a channel (r, g or b)".into())
+            }
+            (CatalogQe::Rgb(t), Some(c)) => Ok(Qe::Table(
+                match c {
+                    Channel::R => &t.r,
+                    Channel::G => &t.g,
+                    Channel::B => &t.b,
+                }
+                .clone(),
+            )),
+        }
+    }
+
+    /// 色ごとの表（名前、表）。モノクロ・偏光は名前が空。数の量子効率は None
+    pub fn tables(&self) -> Option<Vec<ChannelTable<'_>>> {
+        match self {
+            CatalogQe::One(Qe::Flat(_)) => None,
+            CatalogQe::One(Qe::Table(t)) => Some(vec![("", t)]),
+            CatalogQe::Rgb(t) => Some(vec![("r", &t.r), ("g", &t.g), ("b", &t.b)]),
+        }
+    }
+
+    /// 量子効率の最大（色があれば色の中の最大）と、その波長 [µm]（数なら None）
+    pub fn peak(&self) -> (f64, Option<f64>) {
+        match self.tables() {
+            None => match self {
+                CatalogQe::One(Qe::Flat(q)) => (*q, None),
+                _ => (f64::NAN, None),
+            },
+            Some(ts) => ts.iter().flat_map(|(_, t)| t.iter()).fold(
+                (f64::NEG_INFINITY, None),
+                |(q, l), r| {
+                    if r[1] > q {
+                        (r[1], Some(r[0]))
+                    } else {
+                        (q, l)
+                    }
+                },
+            ),
+        }
+    }
+}
+
+/// 量子効率の出どころ（[`SensorSpec::qe_from`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum QeFrom {
+    /// メーカーが数で出している曲線
+    VendorTable {
+        /// 数を取った所
+        url: String,
+    },
+    /// 同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた
+    SameSensor {
+        /// 形を写した元のメーカー
+        vendor: String,
+        /// 形を写した元のセンサ（そのカタログの `sensors` の名前）
+        sensor: String,
+        /// 合わせた波長 [µm]
+        scaled_at_um: f64,
+    },
+    /// グラフを読み取った
+    Digitized {
+        /// 元の図
+        url: String,
+        /// 読み取りの見込みの誤差（量子効率の絶対値、例 0.02）
+        error: f64,
+    },
+    /// 1 つの波長の値だけ（`qe` は数）
+    SinglePoint {
+        /// 測った波長 [µm]
+        um: f64,
+    },
+}
+
+impl QeFrom {
+    /// 一覧・検索での名前
+    pub fn name(&self) -> &'static str {
+        match self {
+            QeFrom::VendorTable { .. } => "vendor_table",
+            QeFrom::SameSensor { .. } => "same_sensor",
+            QeFrom::Digitized { .. } => "digitized",
+            QeFrom::SinglePoint { .. } => "single_point",
+        }
+    }
+
+    /// 解析に出す注意（メーカーの数の曲線でないとき）
+    pub fn note(&self) -> Option<String> {
+        match self {
+            QeFrom::VendorTable { .. } => None,
+            QeFrom::SameSensor {
+                vendor,
+                sensor,
+                scaled_at_um,
+            } => Some(format!(
+                "the QE curve is the shape of {vendor} {sensor} scaled at {scaled_at_um} µm"
+            )),
+            QeFrom::Digitized { error, .. } => Some(format!(
+                "the QE curve is read from a graph (about ±{error} in QE)"
+            )),
+            QeFrom::SinglePoint { um } => Some(format!(
+                "the QE is a single value measured at {um} µm (taken as flat)"
+            )),
+        }
+    }
+}
+
+impl SensorSpec {
+    /// 値の誤り
+    pub fn check(&self) -> Result<(), String> {
+        let p = match self.pixel_um {
+            PixelPitch::Square(p) => [p; 2],
+            PixelPitch::Rect(r) => r,
+        };
+        if !p.iter().all(|x| *x > 0.0 && x.is_finite()) {
+            return Err("sensor pixel_um must be more than 0".into());
+        }
+        if self.pixels[0] == 0 || self.pixels[1] == 0 {
+            return Err("sensor pixels must be 1 or more".into());
+        }
+        let qe_table = |t: &[[f64; 2]], what: &str| -> Result<(), String> {
+            check_table(t, what)?;
+            match t.iter().find(|r| r[1] > 1.0) {
+                Some(r) => Err(format!("{what}: the QE {} at {} µm is above 1", r[1], r[0])),
+                None => Ok(()),
+            }
+        };
+        match (&self.qe, &self.filter) {
+            (CatalogQe::One(Qe::Flat(q)), _) => {
+                if !(*q >= 0.0 && *q <= 1.0) {
+                    return Err(format!("sensor qe {q} (0 to 1)"));
+                }
+                if !matches!(self.qe_from, QeFrom::SinglePoint { .. }) {
+                    return Err("a single qe value needs qe_from single_point".into());
+                }
+            }
+            (CatalogQe::One(Qe::Table(t)), _) => qe_table(t, "sensor qe table")?,
+            (CatalogQe::Rgb(t), SensorFilter::Bayer { .. }) => {
+                qe_table(&t.r, "sensor qe r")?;
+                qe_table(&t.g, "sensor qe g")?;
+                qe_table(&t.b, "sensor qe b")?;
+            }
+            (CatalogQe::Rgb(_), _) => {
+                return Err("qe r, g and b are for a color (bayer) sensor".into())
+            }
+        }
+        if matches!(self.filter, SensorFilter::Bayer { .. })
+            && !matches!(self.qe, CatalogQe::Rgb(_))
+        {
+            return Err("a color (bayer) sensor needs qe r, g and b".into());
+        }
+        if matches!(self.qe_from, QeFrom::SinglePoint { .. })
+            && !matches!(self.qe, CatalogQe::One(Qe::Flat(_)))
+        {
+            return Err("qe_from single_point needs a single qe value".into());
+        }
+        match &self.qe_from {
+            QeFrom::SameSensor {
+                scaled_at_um: l, ..
+            }
+            | QeFrom::SinglePoint { um: l }
+                if !(*l > 0.0 && l.is_finite()) =>
+            {
+                return Err(format!("qe_from wavelength {l} µm (more than 0)"));
+            }
+            QeFrom::Digitized { error, .. } if !(*error >= 0.0 && error.is_finite()) => {
+                return Err(format!("qe_from digitized error {error} (0 or more)"));
+            }
+            _ => {}
+        }
+        if let SensorFilter::Polarizer { polarizer } = &self.filter {
+            match &polarizer.extinction {
+                Some(Qe::Flat(e)) if !(*e >= 1.0 && e.is_finite()) => {
+                    return Err(format!("polarizer extinction {e} (1 or more)"));
+                }
+                Some(Qe::Table(t)) => {
+                    check_table(t, "polarizer extinction table")?;
+                    if let Some(r) = t.iter().find(|r| r[1] < 1.0) {
+                        return Err(format!(
+                            "polarizer extinction {} at {} µm (1 or more)",
+                            r[1], r[0]
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// センサの面の対角 [mm]
+    pub fn diagonal_mm(&self) -> f64 {
+        let p = match self.pixel_um {
+            PixelPitch::Square(p) => [p; 2],
+            PixelPitch::Rect(r) => r,
+        };
+        let w = p[0] * 1e-3 * self.pixels[0] as f64;
+        let h = p[1] * 1e-3 * self.pixels[1] as f64;
+        w.hypot(h)
+    }
+}
+
+/// カメラの測った条件ごとの値の組（[`CameraItem::modes`] の値）。`full_well`・`read_noise`・`bits` は選んだモードから
+/// プロジェクトのセンサにそのまま入る。ほかは品の性質として持つだけ（雑音の計算には今は入れない）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CameraMode {
+    /// AD 変換のビット数（画素の形式）
+    pub bits: u32,
+    /// ゲインの設定（データシートの書き方の文字。省略可）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub gain: String,
+    /// 値の出どころ
+    pub from: ModeFrom,
+    /// 飽和の電子数 [e⁻]（EMVA 1288 の飽和容量）
+    pub full_well: f64,
+    /// 読み出し雑音 [e⁻ rms]（EMVA 1288 の暗時の時間雑音）
+    pub read_noise: f64,
+    /// 系のゲイン K [DN/e⁻]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub k_dn_per_e: Option<f64>,
+    /// 暗電流 [e⁻/s]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark_current_e_s: Option<f64>,
+    /// 暗時の固定パターン雑音 DSNU [e⁻]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dsnu_e: Option<f64>,
+    /// 感度の不均一 PRNU [%]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prnu_pct: Option<f64>,
+    /// EMVA 1288 の量子効率の 1 点 [波長 µm, QE]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qe_at: Option<[f64; 2]>,
+    /// 最大の SN 比 [dB]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snr_max_db: Option<f64>,
+    /// ダイナミックレンジ [dB]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dynamic_range_db: Option<f64>,
+    /// 感度の閾値 [e⁻]（EMVA 1288 の absolute sensitivity threshold）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold_e: Option<f64>,
+    /// 測ったときの温度 [°C]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature_c: Option<f64>,
+}
+
+/// モードの値の出どころ（[`CameraMode::from`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ModeFrom {
+    /// EMVA 1288 のデータシート
+    Emva1288,
+    /// 仕様の表（EMVA 1288 でない）
+    SpecSheet,
+}
+
+impl CameraMode {
+    fn check(&self) -> Result<(), String> {
+        if self.bits == 0 || self.bits > 32 {
+            return Err(format!("bits {} (1 to 32)", self.bits));
+        }
+        if !(self.full_well > 0.0 && self.full_well.is_finite()) {
+            return Err(format!("full_well {} (more than 0)", self.full_well));
+        }
+        if !(self.read_noise >= 0.0 && self.read_noise.is_finite()) {
+            return Err(format!("read_noise {} (0 or more)", self.read_noise));
+        }
+        let nonneg = [
+            ("k_dn_per_e", self.k_dn_per_e),
+            ("dark_current_e_s", self.dark_current_e_s),
+            ("dsnu_e", self.dsnu_e),
+            ("prnu_pct", self.prnu_pct),
+            ("threshold_e", self.threshold_e),
+        ];
+        for (k, v) in nonneg {
+            if let Some(v) = v {
+                if !(v >= 0.0 && v.is_finite()) {
+                    return Err(format!("{k} {v} (0 or more)"));
+                }
+            }
+        }
+        if let Some([l, q]) = self.qe_at {
+            if !(l > 0.0 && l.is_finite()) || !(0.0..=1.0).contains(&q) {
+                return Err(format!(
+                    "qe_at [{l}, {q}] (a wavelength more than 0 and a QE of 0 to 1)"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// シャッターの方式
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Shutter {
+    Global,
+    Rolling,
+}
+
+/// センサの前のカバーガラス（[`CameraItem::cover_glass`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoverGlass {
+    /// 厚さ [mm]
+    pub thickness_mm: f64,
+    /// ガラス（ガラスのカタログの名前。分からなければ空）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub glass: String,
+}
+
+/// カメラの品（品の欄 `camera`）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CameraItem {
+    /// センサの型番（カタログ全体の `sensors` の名前）。`sensor` とどちらか 1 つ
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sensor_model: String,
+    /// センサ（カタログの `sensors` に無いときに品に書く）。`sensor_model` とどちらか 1 つ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor: Option<SensorSpec>,
+    /// 測った条件ごとの値の組（名前 → 値。名前は自由、例 "12bit"）。省略でセンサの雑音・飽和は分からない
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: BTreeMap<String, CameraMode>,
+    /// 既定のモード（`modes` が 2 つ以上なら要る）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mode: String,
+    /// EMVA 1288 のデータシートの URL
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub datasheet: String,
+    /// レンズのマウント（例 "C"、"CS"、"M12"）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mount: String,
+    /// フランジバック [mm]（マウントの面からセンサの面まで、空気中の長さ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flange_back_mm: Option<f64>,
+    /// センサの前のカバーガラス
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_glass: Option<CoverGlass>,
+    /// 筐体の外形 [幅, 高さ, 奥行き] [mm]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub housing_mm: Option<[f64; 3]>,
+    /// シャッターの方式
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shutter: Option<Shutter>,
+}
+
+impl CameraItem {
+    /// 値の誤り（センサは sensors で引いたもの）
+    pub fn check(&self, sensors: &BTreeMap<String, SensorSpec>) -> Result<(), String> {
+        let s = self.sensor_spec(sensors)?;
+        s.check()?;
+        for (k, m) in &self.modes {
+            m.check().map_err(|e| format!("mode {k}: {e}"))?;
+        }
+        if !self.mode.is_empty() && !self.modes.contains_key(&self.mode) {
+            return Err(format!("mode {}: no such mode in modes", self.mode));
+        }
+        if self.mode.is_empty() && self.modes.len() > 1 {
+            return Err("give the default mode (two or more modes)".into());
+        }
+        if let Some(f) = self.flange_back_mm {
+            if !(f > 0.0 && f.is_finite()) {
+                return Err(format!("flange_back_mm {f} (more than 0)"));
+            }
+        }
+        if let Some(c) = &self.cover_glass {
+            if !(c.thickness_mm > 0.0 && c.thickness_mm.is_finite()) {
+                return Err(format!(
+                    "cover_glass thickness_mm {} (more than 0)",
+                    c.thickness_mm
+                ));
+            }
+        }
+        if let Some(h) = self.housing_mm {
+            if !h.iter().all(|x| *x > 0.0 && x.is_finite()) {
+                return Err("housing_mm must be more than 0".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// センサ（`sensor_model` なら sensors から、無ければ品の `sensor`）
+    pub fn sensor_spec<'a>(
+        &'a self,
+        sensors: &'a BTreeMap<String, SensorSpec>,
+    ) -> Result<&'a SensorSpec, String> {
+        match (self.sensor_model.is_empty(), &self.sensor) {
+            (false, Some(_)) => Err("give one of sensor_model and sensor".into()),
+            (true, None) => Err("a camera needs sensor_model or sensor".into()),
+            (true, Some(s)) => Ok(s),
+            (false, None) => sensors.get(&self.sensor_model).ok_or_else(|| {
+                format!(
+                    "sensor_model {}: no such sensor in the catalog's sensors",
+                    self.sensor_model
+                )
+            }),
+        }
+    }
+
+    /// モード（name、省略で既定のモード）。モードが無ければ None
+    pub fn mode_of(&self, name: Option<&str>) -> Result<Option<(&str, &CameraMode)>, String> {
+        let name = match name {
+            Some(n) => n,
+            None if !self.mode.is_empty() => self.mode.as_str(),
+            None => match self.modes.keys().next() {
+                Some(k) => k.as_str(),
+                None => return Ok(None),
+            },
+        };
+        match self.modes.get_key_value(name) {
+            Some((k, m)) => Ok(Some((k.as_str(), m))),
+            None => Err(format!("mode {name}: no such mode (modes: {})", {
+                let ks: Vec<&str> = self.modes.keys().map(String::as_str).collect();
+                if ks.is_empty() {
+                    "none".to_string()
+                } else {
+                    ks.join(", ")
+                }
+            })),
+        }
+    }
+
+    /// プロジェクトのセンサの形（モード mode、色 channel）と注意
+    pub fn sensor(
+        &self,
+        sensors: &BTreeMap<String, SensorSpec>,
+        mode: Option<&str>,
+        channel: Option<Channel>,
+    ) -> Result<(Sensor, Vec<String>), String> {
+        let s = self.sensor_spec(sensors)?;
+        let qe = s.qe.pick(channel)?;
+        let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
+        let mut out = Sensor {
+            pixel_um: s.pixel_um,
+            pixels: s.pixels,
+            qe,
+            full_well: 0.0,
+            read_noise: 0.0,
+            bits: 0,
+        };
+        match self.mode_of(mode)? {
+            Some((_, m)) => {
+                out.full_well = m.full_well;
+                out.read_noise = m.read_noise;
+                out.bits = m.bits;
+                notes.extend(qe_at_note(&out, m));
+            }
+            None => notes.push(
+                "the camera has no modes: the sensor has no full well, read noise or AD conversion"
+                    .into(),
+            ),
+        }
+        out.check()?;
+        Ok((out, notes))
+    }
+}
+
+/// EMVA 1288 の量子効率の 1 点と、表のその波長の値が 0.05 より離れていれば注意（写し間違いの見つけ。曲線と 1 点は
+/// 測り方が違うので誤りにはしない）
+fn qe_at_note(s: &Sensor, m: &CameraMode) -> Option<String> {
+    let [l, q] = m.qe_at?;
+    let Qe::Table(t) = &s.qe else { return None };
+    match interp(t, l) {
+        Some(v) if (v - q).abs() > 0.05 => Some(format!(
+            "the QE curve gives {v:.3} at {l} µm, while the EMVA 1288 value is {q}"
+        )),
+        Some(_) => None,
+        None => Some(format!(
+            "the EMVA 1288 QE wavelength {l} µm is outside the QE curve"
+        )),
+    }
+}
+
+/// 光源の種類（[`LightItem::class`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LightClass {
+    /// スーパールミネッセントダイオード
+    Sld,
+    /// LED
+    Led,
+    /// レーザー（半導体・ガス・固体）
+    Laser,
+    /// ファイバーレーザー・ファイバー出力の広帯域光源
+    FiberLaser,
+    /// ランプ（ハロゲン・キセノンなど）
+    Lamp,
+    Other,
+}
+
+impl LightClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LightClass::Sld => "sld",
+            LightClass::Led => "led",
+            LightClass::Laser => "laser",
+            LightClass::FiberLaser => "fiber_laser",
+            LightClass::Lamp => "lamp",
+            LightClass::Other => "other",
+        }
+    }
+}
+
+/// スペクトルの出どころ（[`LightItem::spectrum_from`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum SpectrumFrom {
+    /// メーカーが数で出しているスペクトル
+    VendorTable {
+        /// 数を取った所
+        url: String,
+    },
+    /// グラフを読み取った
+    Digitized {
+        /// 元の図
+        url: String,
+        /// 読み取りの見込みの誤差（ピークを 1 とした相対の値）
+        error: f64,
+    },
+    /// 仕様の中心と幅からのガウス近似（`spectrum` はガウス形）
+    GaussianApprox,
+}
+
+impl SpectrumFrom {
+    pub fn name(&self) -> &'static str {
+        match self {
+            SpectrumFrom::VendorTable { .. } => "vendor_table",
+            SpectrumFrom::Digitized { .. } => "digitized",
+            SpectrumFrom::GaussianApprox => "gaussian_approx",
+        }
+    }
+}
+
+/// 光源の偏光
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LightPolarization {
+    Unpolarized,
+    Linear,
+    Circular,
+}
+
+/// 光源の品（品の欄 `light`。`source` は品の出典の欄なので別の名前）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LightItem {
+    /// 種類
+    pub class: LightClass,
+    /// スペクトル（プロジェクトの光源と同じ形: ガウスか表）
+    pub spectrum: Spectrum,
+    /// スペクトルの出どころ
+    pub spectrum_from: SpectrumFrom,
+    /// 最大の出力 [W]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_max_w: Option<f64>,
+    /// 出方（プロジェクトの光源と同じ形）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emission: Option<Emission>,
+    /// 出力のファイバー（型の名前）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fiber: String,
+    /// コネクタ（例 "FC/APC"）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub connector: String,
+    /// 偏光
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarization: Option<LightPolarization>,
+}
+
+impl LightItem {
+    /// 値の誤り
+    pub fn check(&self) -> Result<(), String> {
+        self.spectrum.check()?;
+        if matches!(self.spectrum_from, SpectrumFrom::GaussianApprox)
+            && !matches!(self.spectrum, Spectrum::Gaussian { .. })
+        {
+            return Err("spectrum_from gaussian_approx needs a gaussian spectrum".into());
+        }
+        if let SpectrumFrom::Digitized { error, .. } = self.spectrum_from {
+            if !(error >= 0.0 && error.is_finite()) {
+                return Err(format!("spectrum_from digitized error {error} (0 or more)"));
+            }
+        }
+        if let Some(p) = self.power_max_w {
+            if !(p > 0.0 && p.is_finite()) {
+                return Err(format!("power_max_w {p} (more than 0)"));
+            }
+        }
+        if let Some(e) = &self.emission {
+            e.check()?;
+        }
+        Ok(())
+    }
+
+    /// 中心の波長と半値全幅 [µm]（表は重みの重心と、半分の値を超える範囲の幅）
+    pub fn center_fwhm_um(&self) -> (f64, f64) {
+        match &self.spectrum {
+            Spectrum::Gaussian { center_um, fwhm_um } => (*center_um, *fwhm_um),
+            Spectrum::Table(t) => {
+                let (mut sw, mut sl) = (0.0, 0.0);
+                for w in t.windows(2) {
+                    let (dl, m) = (w[1][0] - w[0][0], 0.5 * (w[0][1] + w[1][1]));
+                    sw += m * dl;
+                    sl += m * dl * 0.5 * (w[0][0] + w[1][0]);
+                }
+                let center = if sw > 0.0 {
+                    sl / sw
+                } else {
+                    t.first().map_or(f64::NAN, |r| r[0])
+                };
+                let peak = t.iter().map(|r| r[1]).fold(0.0, f64::max);
+                let half = 0.5 * peak;
+                // 半分の値を横切る点（線形の補間）の外側の 2 点の間
+                let cross =
+                    |a: [f64; 2], b: [f64; 2]| a[0] + (half - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+                let mut lo = f64::NAN;
+                let mut hi = f64::NAN;
+                for w in t.windows(2) {
+                    let (a, b) = (w[0], w[1]);
+                    if a[1] < half && b[1] >= half && lo.is_nan() {
+                        lo = cross(a, b);
+                    }
+                    if a[1] >= half && b[1] < half {
+                        hi = cross(a, b);
+                    }
+                }
+                let first = t.first().map_or(f64::NAN, |r| r[0]);
+                let last = t.last().map_or(f64::NAN, |r| r[0]);
+                let lo = if lo.is_nan() { first } else { lo };
+                let hi = if hi.is_nan() { last } else { hi };
+                (center, hi - lo)
+            }
+        }
+    }
+}

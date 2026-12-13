@@ -38,6 +38,10 @@ pub enum ItemKind {
     Mount,
     /// ケージのロッド
     Rod,
+    /// カメラ（センサと測った値。品の欄 `camera`）
+    Camera,
+    /// 光源（スペクトルと出方。品の欄 `light`）
+    Source,
     /// 間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）
     Spacer,
     /// 止め輪（チューブ・マウントの中で玉を押さえる）
@@ -64,6 +68,8 @@ impl ItemKind {
             ItemKind::CagePlate => "cage_plate",
             ItemKind::Mount => "mount",
             ItemKind::Rod => "rod",
+            ItemKind::Camera => "camera",
+            ItemKind::Source => "source",
             ItemKind::Spacer => "spacer",
             ItemKind::RetainingRing => "retaining_ring",
             ItemKind::Adapter => "adapter",
@@ -83,7 +89,7 @@ impl ItemKind {
                 | ItemKind::Adapter
         )
     }
-    pub const ALL: [ItemKind; 16] = [
+    pub const ALL: [ItemKind; 18] = [
         ItemKind::Lens,
         ItemKind::Mirror,
         ItemKind::Splitter,
@@ -92,6 +98,8 @@ impl ItemKind {
         ItemKind::Window,
         ItemKind::Filter,
         ItemKind::Prism,
+        ItemKind::Camera,
+        ItemKind::Source,
         ItemKind::Tube,
         ItemKind::CagePlate,
         ItemKind::Mount,
@@ -147,6 +155,38 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     ("inner_diameter", "mm", "機構の内径・保持径"),
     ("rod_spacing", "mm", "ケージのロッドの間隔"),
     ("price", "", "価格（通貨つきの文字列）"),
+    // カメラ（品の欄 camera から作る。specs に書けばそちらが先）
+    ("pixel_um", "µm", "画素の大きさ（長方形なら [x, y]）"),
+    ("pixels_x", "", "横の画素の数"),
+    ("pixels_y", "", "縦の画素の数"),
+    ("megapixels", "", "画素の数（百万）"),
+    ("sensor_model", "", "センサの型番"),
+    ("filter", "", "画素の上のフィルタ（mono・bayer・polarizer）"),
+    ("sensor_diag_mm", "mm", "センサの面の対角"),
+    ("qe_peak", "", "量子効率の最大（0〜1）"),
+    (
+        "qe_from",
+        "",
+        "量子効率の出どころ（vendor_table・same_sensor・digitized・single_point）",
+    ),
+    ("full_well", "e-", "飽和の電子数（既定のモード）"),
+    ("read_noise", "e-", "読み出し雑音（既定のモード）"),
+    ("bits", "", "AD 変換のビット数（モードの最大）"),
+    ("shutter", "", "シャッター（global・rolling）"),
+    // 光源（品の欄 light から作る。wavelength_nm は中心）
+    ("fwhm_nm", "nm", "スペクトルの半値全幅"),
+    ("power_mw", "mW", "最大の出力"),
+    (
+        "class",
+        "",
+        "光源の種類（sld・led・laser・fiber_laser・lamp・other）",
+    ),
+    ("fiber", "", "出力のファイバー"),
+    (
+        "spectrum_from",
+        "",
+        "スペクトルの出どころ（vendor_table・digitized・gaussian_approx）",
+    ),
 ];
 
 /// 名前の決まった仕様の単位（無い名前は空）

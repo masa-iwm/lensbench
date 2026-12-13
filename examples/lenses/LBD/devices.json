@@ -1,0 +1,729 @@
+{
+  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.24/user-catalog.schema.json",
+  "version": 1,
+  "vendor": "LB",
+  "url_template": "https://example.com/lb/{part}",
+  "sensors": {
+    "LB-S5M": {
+      "pixel_um": 3.45,
+      "pixels": [
+        2448,
+        2048
+      ],
+      "qe": [
+        [
+          0.35,
+          0.411
+        ],
+        [
+          0.4,
+          0.537
+        ],
+        [
+          0.45,
+          0.645
+        ],
+        [
+          0.5,
+          0.709
+        ],
+        [
+          0.55,
+          0.715
+        ],
+        [
+          0.6,
+          0.661
+        ],
+        [
+          0.65,
+          0.561
+        ],
+        [
+          0.7,
+          0.437
+        ],
+        [
+          0.75,
+          0.312
+        ],
+        [
+          0.8,
+          0.204
+        ],
+        [
+          0.85,
+          0.122
+        ],
+        [
+          0.9,
+          0.067
+        ],
+        [
+          0.95,
+          0.034
+        ],
+        [
+          1.0,
+          0.016
+        ],
+        [
+          1.05,
+          0.007
+        ]
+      ],
+      "qe_from": {
+        "vendor_table": {
+          "url": "https://example.com/lb/sensors/S5M"
+        }
+      }
+    },
+    "LB-S5C": {
+      "pixel_um": 3.45,
+      "pixels": [
+        2448,
+        2048
+      ],
+      "filter": {
+        "bayer": "RGGB"
+      },
+      "qe": {
+        "r": [
+          [
+            0.35,
+            0.0
+          ],
+          [
+            0.4,
+            0.0
+          ],
+          [
+            0.45,
+            0.003
+          ],
+          [
+            0.5,
+            0.049
+          ],
+          [
+            0.55,
+            0.268
+          ],
+          [
+            0.6,
+            0.539
+          ],
+          [
+            0.65,
+            0.399
+          ],
+          [
+            0.7,
+            0.109
+          ],
+          [
+            0.75,
+            0.011
+          ],
+          [
+            0.8,
+            0.0
+          ],
+          [
+            0.85,
+            0.0
+          ],
+          [
+            0.9,
+            0.0
+          ],
+          [
+            0.95,
+            0.0
+          ],
+          [
+            1.0,
+            0.0
+          ],
+          [
+            1.05,
+            0.0
+          ]
+        ],
+        "g": [
+          [
+            0.35,
+            0.001
+          ],
+          [
+            0.4,
+            0.021
+          ],
+          [
+            0.45,
+            0.172
+          ],
+          [
+            0.5,
+            0.518
+          ],
+          [
+            0.55,
+            0.572
+          ],
+          [
+            0.6,
+            0.233
+          ],
+          [
+            0.65,
+            0.035
+          ],
+          [
+            0.7,
+            0.002
+          ],
+          [
+            0.75,
+            0.0
+          ],
+          [
+            0.8,
+            0.0
+          ],
+          [
+            0.85,
+            0.0
+          ],
+          [
+            0.9,
+            0.0
+          ],
+          [
+            0.95,
+            0.0
+          ],
+          [
+            1.0,
+            0.0
+          ],
+          [
+            1.05,
+            0.0
+          ]
+        ],
+        "b": [
+          [
+            0.35,
+            0.011
+          ],
+          [
+            0.4,
+            0.162
+          ],
+          [
+            0.45,
+            0.485
+          ],
+          [
+            0.5,
+            0.303
+          ],
+          [
+            0.55,
+            0.04
+          ],
+          [
+            0.6,
+            0.001
+          ],
+          [
+            0.65,
+            0.0
+          ],
+          [
+            0.7,
+            0.0
+          ],
+          [
+            0.75,
+            0.0
+          ],
+          [
+            0.8,
+            0.0
+          ],
+          [
+            0.85,
+            0.0
+          ],
+          [
+            0.9,
+            0.0
+          ],
+          [
+            0.95,
+            0.0
+          ],
+          [
+            1.0,
+            0.0
+          ],
+          [
+            1.05,
+            0.0
+          ]
+        ]
+      },
+      "qe_from": {
+        "digitized": {
+          "url": "https://example.com/lb/sensors/S5C/qe.png",
+          "error": 0.03
+        }
+      }
+    },
+    "LB-S5P": {
+      "pixel_um": 3.45,
+      "pixels": [
+        2448,
+        2048
+      ],
+      "filter": {
+        "polarizer": {
+          "layout": [
+            90,
+            45,
+            135,
+            0
+          ],
+          "extinction": [
+            [
+              0.45,
+              120
+            ],
+            [
+              0.55,
+              300
+            ],
+            [
+              0.7,
+              200
+            ]
+          ]
+        }
+      },
+      "qe": [
+        [
+          0.35,
+          0.342
+        ],
+        [
+          0.4,
+          0.448
+        ],
+        [
+          0.45,
+          0.538
+        ],
+        [
+          0.5,
+          0.591
+        ],
+        [
+          0.55,
+          0.596
+        ],
+        [
+          0.6,
+          0.551
+        ],
+        [
+          0.65,
+          0.468
+        ],
+        [
+          0.7,
+          0.364
+        ],
+        [
+          0.75,
+          0.26
+        ],
+        [
+          0.8,
+          0.17
+        ],
+        [
+          0.85,
+          0.102
+        ],
+        [
+          0.9,
+          0.056
+        ],
+        [
+          0.95,
+          0.028
+        ],
+        [
+          1.0,
+          0.013
+        ],
+        [
+          1.05,
+          0.006
+        ]
+      ],
+      "qe_from": {
+        "same_sensor": {
+          "vendor": "LB",
+          "sensor": "LB-S5M",
+          "scaled_at_um": 0.525
+        }
+      }
+    },
+    "LB-S1M": {
+      "pixel_um": 5.86,
+      "pixels": [
+        1920,
+        1200
+      ],
+      "qe": 0.65,
+      "qe_from": {
+        "single_point": {
+          "um": 0.525
+        }
+      }
+    }
+  },
+  "items": {
+    "CAM-5M-GE": {
+      "kind": "camera",
+      "title": "5 MP モノクロ GigE",
+      "description": "見本の架空のカメラ（5 MP モノクロ GigE）",
+      "source": "架空の EMVA 1288 のデータシート",
+      "checked": "2026-12-13",
+      "camera": {
+        "sensor_model": "LB-S5M",
+        "modes": {
+          "8bit": {
+            "bits": 8,
+            "from": "emva1288",
+            "full_well": 10200,
+            "read_noise": 2.4,
+            "k_dn_per_e": 0.025,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.7
+            ],
+            "snr_max_db": 40.1,
+            "dynamic_range_db": 72.6,
+            "threshold_e": 2.9,
+            "temperature_c": 35
+          },
+          "12bit": {
+            "bits": 12,
+            "from": "emva1288",
+            "full_well": 10500,
+            "read_noise": 2.2,
+            "k_dn_per_e": 0.39,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.7
+            ],
+            "snr_max_db": 40.2,
+            "dynamic_range_db": 73.6,
+            "threshold_e": 2.7,
+            "temperature_c": 35
+          }
+        },
+        "mode": "12bit",
+        "datasheet": "https://example.com/lb/emva/CAM-5M-GE.pdf",
+        "mount": "C",
+        "flange_back_mm": 17.526,
+        "cover_glass": {
+          "thickness_mm": 0.5,
+          "glass": "N-BK7"
+        },
+        "housing_mm": [
+          29,
+          29,
+          42
+        ],
+        "shutter": "global"
+      },
+      "specs": {
+        "interface": "GigE"
+      }
+    },
+    "CAM-5M-U3": {
+      "kind": "camera",
+      "title": "5 MP モノクロ USB3（同じセンサの機種違い）",
+      "description": "見本の架空のカメラ（5 MP モノクロ USB3（同じセンサの機種違い））",
+      "source": "架空の EMVA 1288 のデータシート",
+      "checked": "2026-12-13",
+      "camera": {
+        "sensor_model": "LB-S5M",
+        "modes": {
+          "8bit": {
+            "bits": 8,
+            "from": "emva1288",
+            "full_well": 10200,
+            "read_noise": 2.4,
+            "k_dn_per_e": 0.025,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.7
+            ],
+            "snr_max_db": 40.1,
+            "dynamic_range_db": 72.6,
+            "threshold_e": 2.9,
+            "temperature_c": 35
+          },
+          "12bit": {
+            "bits": 12,
+            "from": "emva1288",
+            "full_well": 10500,
+            "read_noise": 2.2,
+            "k_dn_per_e": 0.39,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.7
+            ],
+            "snr_max_db": 40.2,
+            "dynamic_range_db": 73.6,
+            "threshold_e": 2.7,
+            "temperature_c": 35
+          }
+        },
+        "mode": "12bit",
+        "datasheet": "https://example.com/lb/emva/CAM-5M-U3.pdf",
+        "mount": "C",
+        "flange_back_mm": 17.526,
+        "cover_glass": {
+          "thickness_mm": 0.5,
+          "glass": "N-BK7"
+        },
+        "housing_mm": [
+          29,
+          29,
+          42
+        ],
+        "shutter": "global"
+      },
+      "specs": {
+        "interface": "USB3"
+      }
+    },
+    "CAM-5C-GE": {
+      "kind": "camera",
+      "title": "5 MP カラー GigE",
+      "description": "見本の架空のカラーカメラ",
+      "camera": {
+        "sensor_model": "LB-S5C",
+        "modes": {
+          "12bit": {
+            "bits": 12,
+            "from": "emva1288",
+            "full_well": 10000,
+            "read_noise": 2.5,
+            "k_dn_per_e": 0.4,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.6
+            ],
+            "snr_max_db": 40.0,
+            "dynamic_range_db": 72.0,
+            "threshold_e": 3.0,
+            "temperature_c": 35
+          }
+        },
+        "mount": "C",
+        "flange_back_mm": 17.526,
+        "cover_glass": {
+          "thickness_mm": 0.5,
+          "glass": "N-BK7"
+        },
+        "housing_mm": [
+          29,
+          29,
+          42
+        ],
+        "shutter": "global"
+      },
+      "specs": {
+        "interface": "GigE"
+      }
+    },
+    "CAM-5P-GE": {
+      "kind": "camera",
+      "title": "5 MP 偏光 GigE",
+      "description": "見本の架空のカメラ（偏光センサ）",
+      "camera": {
+        "sensor_model": "LB-S5P",
+        "modes": {
+          "12bit": {
+            "bits": 12,
+            "from": "emva1288",
+            "full_well": 10300,
+            "read_noise": 2.3,
+            "k_dn_per_e": 0.4,
+            "dark_current_e_s": 1.2,
+            "dsnu_e": 0.8,
+            "prnu_pct": 0.5,
+            "qe_at": [
+              0.525,
+              0.6
+            ],
+            "snr_max_db": 40.1,
+            "dynamic_range_db": 73.0,
+            "threshold_e": 2.8,
+            "temperature_c": 35
+          }
+        },
+        "mount": "C",
+        "flange_back_mm": 17.526,
+        "cover_glass": {
+          "thickness_mm": 0.5,
+          "glass": "N-BK7"
+        },
+        "housing_mm": [
+          29,
+          29,
+          42
+        ],
+        "shutter": "global"
+      },
+      "specs": {
+        "interface": "GigE"
+      }
+    },
+    "CAM-2M-SPEC": {
+      "kind": "camera",
+      "title": "2 MP モノクロ（仕様の表だけ）",
+      "description": "見本の架空のカメラ（EMVA 1288 の無い品）",
+      "camera": {
+        "sensor_model": "LB-S1M",
+        "modes": {
+          "12bit": {
+            "bits": 12,
+            "from": "spec_sheet",
+            "full_well": 32000,
+            "read_noise": 7.0
+          }
+        },
+        "mount": "C"
+      }
+    },
+    "SLD-840": {
+      "kind": "source",
+      "title": "SLD 840 nm 20 mW",
+      "description": "見本の架空の SLD（ファイバー出力）",
+      "light": {
+        "class": "sld",
+        "spectrum": {
+          "table": [
+            [
+              0.79,
+              0.01
+            ],
+            [
+              0.81,
+              0.2
+            ],
+            [
+              0.825,
+              0.7
+            ],
+            [
+              0.84,
+              1.0
+            ],
+            [
+              0.855,
+              0.7
+            ],
+            [
+              0.87,
+              0.2
+            ],
+            [
+              0.89,
+              0.01
+            ]
+          ]
+        },
+        "spectrum_from": {
+          "vendor_table": {
+            "url": "https://example.com/lb/SLD-840/spectrum.csv"
+          }
+        },
+        "power_max_w": 0.02,
+        "emission": {
+          "fiber": {
+            "mfd_um": 5.0
+          }
+        },
+        "fiber": "SM800",
+        "connector": "FC/APC",
+        "polarization": "unpolarized"
+      }
+    },
+    "LED-530": {
+      "kind": "source",
+      "title": "LED 530 nm",
+      "description": "見本の架空の LED（仕様の中心と幅からのガウス近似）",
+      "light": {
+        "class": "led",
+        "spectrum": {
+          "gaussian": {
+            "center_um": 0.53,
+            "fwhm_um": 0.033
+          }
+        },
+        "spectrum_from": "gaussian_approx",
+        "power_max_w": 0.5,
+        "emission": {
+          "point": "lambertian"
+        }
+      }
+    },
+    "LD-633": {
+      "kind": "source",
+      "title": "レーザー 633 nm 5 mW",
+      "description": "見本の架空の平行光のレーザー",
+      "light": {
+        "class": "laser",
+        "spectrum": {
+          "gaussian": {
+            "center_um": 0.633,
+            "fwhm_um": 0.001
+          }
+        },
+        "spectrum_from": "gaussian_approx",
+        "power_max_w": 0.005,
+        "emission": {
+          "collimated": {
+            "diameter_mm": 0.8
+          }
+        },
+        "polarization": "linear"
+      }
+    }
+  }
+}

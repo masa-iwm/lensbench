@@ -187,7 +187,7 @@ impl Spectrum {
         }
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         match self {
             Spectrum::Gaussian { center_um, fwhm_um } => {
                 if !(*center_um > 0.0 && center_um.is_finite()) {
@@ -204,7 +204,7 @@ impl Spectrum {
 }
 
 /// 表 t（[x, y] の並び）の線形の補間。範囲の外は None
-fn interp(t: &[[f64; 2]], x: f64) -> Option<f64> {
+pub fn interp(t: &[[f64; 2]], x: f64) -> Option<f64> {
     let (first, last) = (t.first()?, t.last()?);
     if x < first[0] || x > last[0] {
         return None;
@@ -221,7 +221,7 @@ fn interp(t: &[[f64; 2]], x: f64) -> Option<f64> {
 }
 
 /// 波長の表（[µm, 値]）の誤り: 空・波長が増えない・値が負か数でない
-fn check_table(t: &[[f64; 2]], what: &str) -> Result<(), String> {
+pub(crate) fn check_table(t: &[[f64; 2]], what: &str) -> Result<(), String> {
     if t.is_empty() {
         return Err(format!("{what} is empty"));
     }
@@ -339,7 +339,7 @@ impl Emission {
         }
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         match self {
             Emission::Fiber(f) => match (f.na, f.mfd_um) {
                 (Some(na), None) if na > 0.0 && na <= 1.0 => Ok(()),

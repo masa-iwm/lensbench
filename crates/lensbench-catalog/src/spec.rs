@@ -193,6 +193,8 @@ pub struct CatalogRow {
     pub specs: std::collections::BTreeMap<String, SpecValue>,
     /// 検索の文字列（メーカー・型番・説明・タグ・ガラス・仕様の文字列を改行でつないで小文字に）
     pub text: String,
+    /// カメラの量子効率（行の `qe`。色の名前 → 表か数。[`crate::device::qe_row`]）。カメラでなければ null
+    pub qe: Value,
 }
 
 impl CatalogRow {
@@ -235,6 +237,7 @@ impl CatalogRow {
             hold_max: row["mech"]["holds"]["max_diameter"].as_f64().unwrap_or(0.0),
             specs,
             text: text.to_lowercase(),
+            qe: row["qe"].clone(),
         }
     }
 
@@ -263,6 +266,7 @@ pub enum Op {
 /// - 名前と値は最初に現れる演算子で割る（`damage_threshold=>10 J/cm2` は `=` で割り、値は `>10 J/cm2`）
 /// - `名前=a..b`: 数なら a〜b の中、範囲の仕様なら [a, b] を全部含む
 /// - `名前>=値`・`<=`・`>`・`<`: 数で比べる。範囲の仕様は重なりで（`>=v` は上限が v 以上、`<=v` は下限が v 以下）
+/// - カメラの `qe@波長 nm`（カラーは `qe_r@`・`qe_g@`・`qe_b@`）: 量子効率の表をその波長で補間した数（表の外の品は外れる）
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpecFilter {
     pub name: String,
@@ -326,8 +330,23 @@ impl SpecFilter {
 
     /// 行がこの条件に合うか
     pub fn matches(&self, row: &CatalogRow) -> bool {
-        let Some(v) = row.spec(&self.name) else {
-            return false;
+        // 波長ごとの量子効率（`qe@633` など）は、行の量子効率の表から補間した数で比べる
+        let at;
+        let v = match crate::device::parse_qe_name(&self.name) {
+            Some((ch, l)) => match crate::device::qe_at(&row.qe, &ch, l) {
+                Some(q) => {
+                    at = SpecValue::Num {
+                        value: q,
+                        text: q.to_string(),
+                    };
+                    &at
+                }
+                None => return false,
+            },
+            None => match row.spec(&self.name) {
+                Some(v) => v,
+                None => return false,
+            },
         };
         if self.op == Op::Has {
             return true;

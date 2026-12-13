@@ -2091,10 +2091,10 @@ Search catalog items	カタログの製品を探す
 Filter the items of lens catalogs (ZMF, .zmx, lensbench .json) by kind, maker, words and specs. Specs are the items' `specs` in .json plus those added by `overlay` and `url_template` in a .json of the same maker (efl, diameter and thickness can also be compared with the listed values)	レンズカタログ（ZMF・.zmx・lensbench 形式の .json）の製品を、種類・メーカー・語・仕様で絞り込む。仕様は .json の製品の `specs` と、同じメーカーの .json の `overlay`・`url_template` で追加したもの（efl・diameter・thickness は一覧の値でも比べられる）
 Lens catalogs (files or folders, more than one allowed)	レンズカタログ（ファイル・フォルダ、複数可）
 Folders to search for glass catalogs (used to find lens focal lengths)	硝材カタログを探すフォルダ（レンズの焦点距離を求めるのに使う）
-Item kinds (lens, mirror, splitter, polarizer, waveplate, window, filter, prism, other; more than one allowed)	製品の種類（lens・mirror・splitter・polarizer・waveplate・window・filter・prism・other、複数可）
+Item kinds (lens, mirror, splitter, polarizer, waveplate, window, filter, prism, camera, source, other; more than one allowed)	製品の種類（lens・mirror・splitter・polarizer・waveplate・window・filter・prism・camera・source・other、複数可）
 Maker (contains; case, spaces and symbols are ignored)	メーカー（含む。大文字小文字・空白・記号は無視）
 Words in the part number, description, tags or specs (separated by spaces, all must be present)	型番・説明・タグ・仕様に含む語（空白で区切るとすべて含む）
-Spec conditions (more than one allowed, all must hold): `name` (present), `name=value` (numbers equal, range specs contain, strings contain), `name=a..b`, `name>=value`, `<=`, `>`, `<` (range specs by overlap). E.g. `wavelength_nm=633`, `extinction_ratio>=1000`	仕様の条件（複数可、すべて満たす）: `名前`（ある）、`名前=値`（数は一致、範囲の仕様は含む、文字列は含む）、`名前=a..b`、`名前>=値`・`<=`・`>`・`<`（範囲の仕様は重なりで）。例 `wavelength_nm=633`・`extinction_ratio>=1000`
+Spec conditions (more than one allowed, all must hold): `name` (present), `name=value` (numbers equal, range specs contain, strings contain), `name=a..b`, `name>=value`, `<=`, `>`, `<` (range specs by overlap). For cameras also `qe@<nm>` (the QE at that wavelength from the QE curve, a single-point QE only at its wavelength; `qe_r@`, `qe_g@`, `qe_b@` for color). E.g. `wavelength_nm=633`, `extinction_ratio>=1000`, `qe@633>0.5`	仕様の条件（複数可、すべて満たす）: `名前`（ある）、`名前=値`（数は一致、範囲の仕様は含む、文字列は含む）、`名前=a..b`、`名前>=値`・`<=`・`>`・`<`（範囲の仕様は重なりで）。カメラは `qe@<nm>`（量子効率の曲線のその波長の値。1 点だけの量子効率は測った波長だけ。カラーは `qe_r@`・`qe_g@`・`qe_b@`）も。例 `wavelength_nm=633`・`extinction_ratio>=1000`・`qe@633>0.5`
 Only mechanical parts (tubes, mounts, cage plates) that hold an element of diameter [mm]: holding diameter at least the diameter and no more than 0.25 mm larger	径 [mm] の光学素子が入る機構部品（チューブ・マウント・ケージプレート）だけ: 保持径が径以上、径 + 0.25 mm 以下
 List the specs with fixed names	名前の決まった仕様の一覧を出す
 Measure an item's STEP (.step, .stp)	製品の STEP（.step・.stp）を測る
@@ -3910,3 +3910,47 @@ source {who}: from_beam: no beam {}	光源 {who}: from_beam: 光束 {} はあり
 coating file {} was not found; the system file was saved with it	コーティングのファイル {} が見つかりません（システムファイルはこのファイルで保存されています）
 coating file {} differs from when the system file was saved; the values are computed from the current file	コーティングのファイル {} がシステムファイルを保存したときと違います。値は今のファイルで求めます
 coating file {} was saved with the system file, but the system does not read it now	コーティングのファイル {} はシステムファイルの保存時に使っていましたが、今のシステムは読みません
+# カタログのカメラと光源の品
+both a camera and a light source	カメラと光源の両方があります
+a camera or light source with surfaces, mechanism dimensions, a frame or missing values	カメラ・光源の品に面・機構の寸法・枠・足りない値があります
+kind {} for a {}	種類 {} が {} の品に付いています
+kind {} needs {}	種類 {} には {} が必要です
+import {v} {p}: a camera or light source is not placed as a block	インポート {v} {p}: カメラ・光源はブロックとして置けません
+channel is only for a color (bayer) sensor	channel はカラー（ベイヤー）のセンサだけに使えます
+a color (bayer) sensor needs a channel (r, g or b)	カラー（ベイヤー）のセンサには channel（r・g・b）が必要です
+a single qe value needs qe_from single_point	qe が数 1 つのときは qe_from を single_point にしてください
+qe r, g and b are for a color (bayer) sensor	qe の r・g・b はカラー（ベイヤー）のセンサだけに使えます
+a color (bayer) sensor needs qe r, g and b	カラー（ベイヤー）のセンサには qe の r・g・b が必要です
+qe_from single_point needs a single qe value	qe_from が single_point のときは qe を数 1 つにしてください
+qe_from wavelength {l} µm (more than 0)	qe_from の波長 {l} µm（0 より大きい値）
+qe_from digitized error {error} (0 or more)	qe_from の digitized の error {error}（0 以上）
+polarizer extinction {e} (1 or more)	偏光子の消光比 {e}（1 以上）
+polarizer extinction {} at {} µm (1 or more)	偏光子の消光比 {}（{} µm、1 以上）
+bits {} (1 to 32)	bits {}（1〜32）
+full_well {} (more than 0)	full_well {}（0 より大きい値）
+read_noise {} (0 or more)	read_noise {}（0 以上）
+{k} {v} (0 or more)	{k} {v}（0 以上）
+qe_at [{l}, {q}] (a wavelength more than 0 and a QE of 0 to 1)	qe_at [{l}, {q}]（波長は 0 より大きい値、QE は 0〜1）
+give the default mode (two or more modes)	デフォルトのモード mode を指定してください（モードが 2 つ以上あります）
+flange_back_mm {f} (more than 0)	flange_back_mm {f}（0 より大きい値）
+cover_glass thickness_mm {} (more than 0)	cover_glass の thickness_mm {}（0 より大きい値）
+housing_mm must be more than 0	housing_mm は 0 より大きい値にしてください
+give one of sensor_model and sensor	sensor_model と sensor のどちらか一方を指定してください
+a camera needs sensor_model or sensor	カメラには sensor_model か sensor が必要です
+sensor_model {}: no such sensor in the catalog's sensors	sensor_model {}: カタログの sensors にそのセンサがありません
+mode {}: no such mode in modes	モード {}: modes にそのモードがありません
+mode {name}: no such mode (modes: {})	モード {name}: そのモードがありません（モード: {}）
+the camera has no modes: the sensor has no full well, read noise or AD conversion	カメラにモードがありません。センサの飽和・読み出し雑音・AD 変換は無しになります
+the QE curve is the shape of {vendor} {sensor} scaled at {scaled_at_um} µm	量子効率の曲線は {vendor} {sensor} の形を {scaled_at_um} µm で合わせたものです
+the QE curve is read from a graph (about ±{error} in QE)	量子効率の曲線はグラフから読み取ったものです（量子効率で ±{error} 程度）
+the QE is a single value measured at {um} µm (taken as flat)	量子効率は {um} µm で測った値 1 つです（波長によらない値として使います）
+the QE curve gives {v:.3} at {l} µm, while the EMVA 1288 value is {q}	量子効率の曲線は {l} µm で {v:.3} ですが、EMVA 1288 の値は {q} です
+the EMVA 1288 QE wavelength {l} µm is outside the QE curve	EMVA 1288 の量子効率の波長 {l} µm が量子効率の曲線の外です
+{item}: no such item in the catalog	{item}: カタログにその品がありません
+{item}: not a camera	{item}: カメラの品ではありません
+spectrum_from gaussian_approx needs a gaussian spectrum	spectrum_from が gaussian_approx のときはスペクトルをガウス形にしてください
+spectrum_from digitized error {error} (0 or more)	spectrum_from の digitized の error {error}（0 以上）
+power_max_w {p} (more than 0)	power_max_w {p}（0 より大きい値）
+unknown item kind {k}	知らない品の種類 {k}
+{what}: the QE {} at {} µm is above 1	{what}: QE {} が {} µm で 1 を超えています
+channel {c} (r, g or b)	channel {c}（r・g・b）

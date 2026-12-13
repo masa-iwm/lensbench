@@ -25,6 +25,8 @@ OUT = HERE / "lensbench.pyi"
 # Rust の型が Any になるもの・意味の決まっているものの上書き。キーは "関数" か "クラス.メソッド"、
 # 値は {"引数名": "型", "return": "型"}
 OVERRIDES: dict[str, dict[str, str]] = {
+    "catalog_search": {"return": "list[dict[str, Any]]"},
+    "camera_sensor": {"return": "dict[str, Any]"},
     "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
     "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
     "trace_many": {"systems": "Sequence[System]", "record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
@@ -191,7 +193,7 @@ def rust_fns() -> tuple[dict[str, dict], dict[str, str]]:
     """(キー → {args: {名前: Rust 型}, ret: Rust 型}, Rust の構造体名 → Python のクラス名)"""
     fns: dict[str, dict] = {}
     classes: dict[str, str] = {}
-    for p in sorted(SRC.glob("*.rs")):
+    for p in sorted(SRC.rglob("*.rs")):
         t = p.read_text(encoding="utf-8")
         t = re.sub(r"//[^\n]*", "", t)
         for m in re.finditer(r'#\[pyclass\([^)]*name\s*=\s*"(\w+)"[^)]*\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?struct\s+(\w+)', t):

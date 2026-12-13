@@ -365,6 +365,26 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （向き・経路・寸法は組合せで変えられる）。プリズムのブロック 1 つだけの項目はプリズムの品（一覧の種類 `prism`、プロジェクトではプリズムのブロックの `source` で引く）。ほかの項目は玉として取り込み（`source.user`）で参照する。例: `examples/lenses/LBP/parts.json`
   gzip で圧縮した `.json.gz` もそのまま読む（同じ名前の `.json` があればそちら）。プロジェクトなどで `x.json` を指していて `x.json.gz`
   だけがあるときも、それを読む（リリースのカタログは .json.gz で配る）。
+- カタログのカメラと光源: 種類 `camera` の品は欄 `camera`、`source` の品は欄 `light` を持つ（面・機構の寸法とは一緒に持てない。
+  `source` は品の出典の欄なので光源は `light`）。例: `examples/lenses/LBD/devices.json`
+  - センサはカタログ全体の `sensors`（センサの型番 → `pixel_um`・`pixels`・`filter`・`qe`・`qe_from`）に書き、品は `camera.sensor_model`
+    で引く（`sensors` に無いセンサは品の `camera.sensor` に同じ形で書く。両方は誤り）。`filter` は `mono`（既定）・`{"bayer": "RGGB"}`
+    （`qe` は `{"r": 表, "g": 表, "b": 表}`）・`{"polarizer": {"layout": [90, 45, 135, 0], "extinction": 数か表}}`
+  - `qe_from`（必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
+    （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
+    量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
+  - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（`emva1288` か `spec_sheet`）・`full_well`（飽和容量）・
+    `read_noise`（暗時の時間雑音）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・
+    `dynamic_range_db`・`threshold_e`・`temperature_c`）と既定のモード `camera.mode`（2 つ以上なら要る）。プロジェクトのセンサには
+    選んだモードの `full_well`・`read_noise`・`bits` が入る（ほかは今は持つだけ）。`qe_at` が量子効率の曲線と 0.05 より違えば注意
+  - ほかに `camera` の `datasheet`・`mount`・`flange_back_mm`・`cover_glass`（`thickness_mm`・`glass`）・`housing_mm`・`shutter`
+  - `light`: `class`（`sld`・`led`・`laser`・`fiber_laser`・`lamp`・`other`）・`spectrum`（光源 `sources` と同じ形）・`spectrum_from`
+    （`vendor_table`・`digitized`・`gaussian_approx`）・`power_max_w`・`emission`（光源と同じ形）・`fiber`・`connector`・`polarization`
+  - 検索（`catalog-search`・serve の `catalog_search`。GUI のカタログと serve の `lenses` にはまだ並べない）は品の中身から仕様を作る（カメラ `pixel_um`・`pixels_x`・`pixels_y`・`megapixels`・
+    `sensor_model`・`filter`・`sensor_diag_mm`・`qe_peak`・`qe_from`・`full_well`・`read_noise`・`bits`・`mount`・`shutter`、光源
+    `wavelength_nm`（中心）・`fwhm_nm`・`power_mw`・`class`・`fiber`・`spectrum_from`。`specs` に書いた値が先）。波長ごとの量子効率は
+    `qe@633>0.5`（カラーは `qe_r@`・`qe_g@`・`qe_b@`）で絞れる。1 点だけの量子効率（`single_point`）は測った波長の `qe@` だけに当たる。長方形の画素の `pixel_um` は [x, y] で、範囲の仕様として比べる（`pixel_um<=3` は小さい方の辺が 3 µm 以下）。Python は `lensbench.catalog_search`・`lensbench.camera_sensor`
+  - プロジェクトから品を参照する口（検出器の `sensor`・光源 `sources` の `catalog`）はまだ無い。ブロックとして置くと誤り
 
 ## 偏光子・波長板・複屈折材
 
@@ -561,8 +581,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 ## カタログの品の種類・未完の品
 
-- カタログの品の種類・仕様・リンク: 項目に `kind`（lens・mirror・splitter・polarizer・waveplate・window・filter・prism・other、
-  省略時はブロックから）、`url`（製品ページ）、`specs`（名前 → 数・[下限, 上限]・文字列。名前の決まったものは
+- カタログの品の種類・仕様・リンク: 項目に `kind`（lens・mirror・splitter・polarizer・waveplate・window・filter・prism・camera・source・other、
+  省略時はブロックから。camera・source は品の欄 `camera`・`light` から決まる。下の「カタログのカメラと光源」）、`url`（製品ページ）、`specs`（名前 → 数・[下限, 上限]・文字列。名前の決まったものは
   `lensbench catalog-search x --list-specs`: wavelength_nm・diameter・thickness・coating・split_ratio・extinction_ratio・retardance・wedge・flatness など）、
   `tags`、出典 `source`・確認日 `checked`。カタログ全体の `url_template`（`{part}` を型番に）と `overlay`（型番のパターン `*`・`?` → `specs`・`url`・
   `tags`・`description`・`kind`）は、同じメーカー（大文字小文字・空白・記号は無視）のほかのカタログの品（ZMF・.zmx の玉など）にも当てる。

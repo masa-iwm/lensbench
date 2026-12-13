@@ -25,6 +25,9 @@
 
 ### 変更履歴
 
+- **4.3**: 足したもの: カタログの検索 `lensbench.catalog_search(lens_catalogs, kinds=None, vendor="", text="", specs=None, glass_dirs=None)`
+  （CLI の `catalog-search` と同じ条件。品の dict の list）と、カタログのカメラの品からプロジェクトのセンサの形を作る
+  `lensbench.camera_sensor(catalog, part, mode=None, channel=None)`（`{"sensor": …, "notes": […]}`。[プロジェクトファイル](project-file.md) の「カタログのカメラと光源」）
 - **4.2**: 足したもの: 解析のメソッド `System.power_budget`（プロジェクトの光源の光量の通し計算。プロジェクトのファイルからは
   `System.run_file(path, "power-budget")`。CLI の `power-budget`・serve の解析 `power-budget` と同じ）、`System.curvature_centers` の
   引数 `height`（実光線で求める）、`System.range_check`（範囲の検査。プロジェクトのファイルの範囲・機構の干渉・ケラレを

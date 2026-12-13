@@ -1991,6 +1991,22 @@ def analyses() -> list[Any]:
     """
 
 
+def camera_sensor(catalog: _StrPath, part: str, mode: str | None = None, channel: str | None = None) -> dict[str, Any]:
+    """The sensor of a camera item in a lensbench catalog file (.json), in the form of a project's sensor (pixel_um, pixels, qe,
+    full_well, read_noise, bits) for the mode (the item's default mode if omitted) and, for a color sensor, the channel
+    ("r", "g" or "b"). Returns a dict of sensor and notes (where the QE curve comes from, a QE that differs from the EMVA 1288 value)
+    """
+
+
+def catalog_search(lens_catalogs: Sequence[_StrPath], kinds: Sequence[str] | None = None, vendor: str = "", text: str = "", specs: Sequence[str] | None = None, glass_dirs: Sequence[_StrPath] | None = None) -> list[dict[str, Any]]:
+    """Search catalog items (as the CLI catalog-search): lens_catalogs are lens catalogs (files or folders), kinds are item kinds
+    ("lens", "mirror", …, "camera", "source"; all if omitted), vendor is contained in the maker (case, spaces and symbols are ignored),
+    text are words that must all be in the part number, description, tags or specs, and specs are spec conditions such as
+    "wavelength_nm=633" or, for cameras, "qe@633>0.5". glass_dirs are where to find the glasses (for lens focal lengths).
+    Returns the list of item dicts (vendor, part, category, specs, url, and for cameras camera, sensor and qe, for light sources light)
+    """
+
+
 def coating_catalogs() -> dict[str, list[str]]:
     """Registered coating catalogs: {catalog name: [coating names]}"""
 

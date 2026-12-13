@@ -28,6 +28,10 @@ pub struct UserCatalog {
     /// 取り込んだ .zmx の膜ファイル）が無ければ、展開した系の膜ファイルになる。あって品の膜がそこに無ければ注意
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub coating_file: String,
+    /// カメラの品が使うセンサ（センサの型番 → 画素・画素数・フィルタ・量子効率と出どころ）。品の `camera.sensor_model`
+    /// に名前を書く。同じセンサの機種違いは量子効率を写さずにここを引く
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sensors: BTreeMap<String, crate::device_item::SensorSpec>,
 }
 
 impl Default for UserCatalog {
@@ -40,6 +44,7 @@ impl Default for UserCatalog {
             overlay: BTreeMap::new(),
             coatings: BTreeMap::new(),
             coating_file: String::new(),
+            sensors: BTreeMap::new(),
         }
     }
 }
@@ -88,6 +93,10 @@ pub enum ItemBody {
     /// 未完の品（足りない値 `thickness`・`diameter`）。配置できず、品ページの仕様表か STEP で補ってから使う
     /// （[`catalog_fill`]）
     Incomplete { missing: Vec<String> },
+    /// カメラ（ブロックとしては置かない）
+    Camera(crate::device_item::CameraItem),
+    /// 光源（ブロックとしては置かない）
+    Light(crate::device_item::LightItem),
 }
 
 impl Default for ItemBody {
@@ -162,6 +171,12 @@ pub struct RawItem {
     /// として並べ、品ページの仕様表か STEP で補ってから使う（[`catalog_fill`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,
+    /// カメラ（センサ・測った条件ごとの値・マウント）。種類 `camera` の品だけで、面・機構の寸法と一緒には持てない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<crate::device_item::CameraItem>,
+    /// 光源（スペクトル・最大の出力・出方）。種類 `source` の品だけで、面・機構の寸法と一緒には持てない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<crate::device_item::LightItem>,
     /// 品の名前（一覧のページの見出しなど）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
@@ -183,33 +198,78 @@ impl TryFrom<RawItem> for UserItem {
         if r.frame_reversed && r.frame.is_none() {
             return bad("frame_reversed without a frame");
         }
-        let body = match (r.mech, r.blocks.is_empty()) {
-            (Some(_), false) => {
-                return bad("both surfaces (blocks) and mechanism dimensions (mech)")
+        let device = match (r.camera, r.light) {
+            (Some(_), Some(_)) => return bad("both a camera and a light source"),
+            (Some(c), None) => Some((ItemBody::Camera(c), catalog_spec::ItemKind::Camera)),
+            (None, Some(l)) => Some((ItemBody::Light(l), catalog_spec::ItemKind::Source)),
+            (None, None) => None,
+        };
+        if let Some((_, k)) = &device {
+            if !r.blocks.is_empty()
+                || r.mech.is_some()
+                || r.frame.is_some()
+                || !r.missing.is_empty()
+            {
+                return bad(
+                    "a camera or light source with surfaces, mechanism dimensions, a frame or missing values",
+                );
             }
-            (Some(_), true) if r.frame.is_some() => return bad("a frame on a mechanical part"),
-            (Some(_), true) if !r.missing.is_empty() => {
-                return bad("missing values on a mechanical part")
+            if r.kind.is_some_and(|x| x != *k) {
+                return Err(format!(
+                    "kind {} for a {}",
+                    r.kind.map_or("", |x| x.as_str()),
+                    k.as_str()
+                ));
             }
-            (Some(m), true) => ItemBody::Mech(m),
-            (None, false) if !r.missing.is_empty() => {
-                return bad("missing values on an item with surfaces")
+        } else if let Some(k @ (catalog_spec::ItemKind::Camera | catalog_spec::ItemKind::Source)) =
+            r.kind
+        {
+            return Err(format!(
+                "kind {} needs {}",
+                k.as_str(),
+                if k == catalog_spec::ItemKind::Camera {
+                    "camera"
+                } else {
+                    "light"
+                }
+            ));
+        }
+        let kind = device.as_ref().map(|(_, k)| *k).or(r.kind);
+        let body = if let Some((b, _)) = device {
+            b
+        } else {
+            match (r.mech, r.blocks.is_empty()) {
+                (Some(_), false) => {
+                    return bad("both surfaces (blocks) and mechanism dimensions (mech)")
+                }
+                (Some(_), true) if r.frame.is_some() => return bad("a frame on a mechanical part"),
+                (Some(_), true) if !r.missing.is_empty() => {
+                    return bad("missing values on a mechanical part")
+                }
+                (Some(m), true) => ItemBody::Mech(m),
+                (None, false) if !r.missing.is_empty() => {
+                    return bad("missing values on an item with surfaces")
+                }
+                (None, true) if r.frame.is_some() => {
+                    return bad("a frame without surfaces (blocks)")
+                }
+                (None, true) if !r.missing.is_empty() => {
+                    ItemBody::Incomplete { missing: r.missing }
+                }
+                (None, _) => ItemBody::Optic {
+                    blocks: r.blocks,
+                    frame: r.frame.map(|spec| Frame {
+                        spec,
+                        reversed: r.frame_reversed,
+                    }),
+                },
             }
-            (None, true) if r.frame.is_some() => return bad("a frame without surfaces (blocks)"),
-            (None, true) if !r.missing.is_empty() => ItemBody::Incomplete { missing: r.missing },
-            (None, _) => ItemBody::Optic {
-                blocks: r.blocks,
-                frame: r.frame.map(|spec| Frame {
-                    spec,
-                    reversed: r.frame_reversed,
-                }),
-            },
         };
         Ok(UserItem {
             description: r.description,
             glass_catalogs: r.glass_catalogs,
             body,
-            kind: r.kind,
+            kind,
             url: r.url,
             cad: r.cad,
             specs: r.specs,
@@ -249,6 +309,8 @@ impl From<UserItem> for RawItem {
             }
             ItemBody::Mech(m) => r.mech = Some(m),
             ItemBody::Incomplete { missing } => r.missing = missing,
+            ItemBody::Camera(c) => r.camera = Some(c),
+            ItemBody::Light(l) => r.light = Some(l),
         }
         r
     }
@@ -309,6 +371,20 @@ impl UserItem {
         match &self.body {
             ItemBody::Incomplete { missing } => missing,
             _ => &[],
+        }
+    }
+    /// カメラの品
+    pub fn camera(&self) -> Option<&crate::device_item::CameraItem> {
+        match &self.body {
+            ItemBody::Camera(c) => Some(c),
+            _ => None,
+        }
+    }
+    /// 光源の品
+    pub fn light(&self) -> Option<&crate::device_item::LightItem> {
+        match &self.body {
+            ItemBody::Light(l) => Some(l),
+            _ => None,
         }
     }
     /// 未完の品（足りない値があり、面も機構の寸法も無い）か
@@ -605,7 +681,7 @@ pub struct MechOn {
 impl UserCatalog {
     /// JSON から読む。品の欄の組み合わせも確かめる（[`UserItem`]）。組み合わせの誤りは `items.<名前>: <理由>`
     pub fn from_json(txt: &str) -> lensbench_core::Result<UserCatalog> {
-        serde_json::from_str(txt).map_err(|e| {
+        let cat: UserCatalog = serde_json::from_str(txt).map_err(|e| {
             // どの品の誤りかを探す（serde_json の誤りには道が付かない）
             let v: serde_json::Value = serde_json::from_str(txt).unwrap_or_default();
             let named = v["items"].as_object().and_then(|m| {
@@ -621,7 +697,40 @@ impl UserCatalog {
             let e = named.unwrap_or_else(|| e.to_string());
             let hint = crate::OLD_FORMAT_HINT;
             lensbench_core::Error::Invalid(format!("user catalog: {e} ({hint})"))
-        })
+        })?;
+        cat.check_devices()
+            .map_err(|e| lensbench_core::Error::Invalid(format!("user catalog: {e}")))?;
+        Ok(cat)
+    }
+    /// センサ・カメラ・光源の値の誤り（`sensors.<名前>: <理由>`・`items.<名前>: <理由>`）
+    pub fn check_devices(&self) -> Result<(), String> {
+        for (k, s) in &self.sensors {
+            s.check().map_err(|e| format!("sensors.{k}: {e}"))?;
+        }
+        for (k, it) in &self.items {
+            match &it.body {
+                ItemBody::Camera(c) => c.check(&self.sensors),
+                ItemBody::Light(l) => l.check(),
+                _ => Ok(()),
+            }
+            .map_err(|e| format!("items.{k}: {e}"))?;
+        }
+        Ok(())
+    }
+    /// カメラの品 item から、プロジェクトのセンサの形（モード mode、省略で既定。カラーは色 channel）と注意
+    pub fn camera_sensor(
+        &self,
+        item: &str,
+        mode: Option<&str>,
+        channel: Option<crate::device_item::Channel>,
+    ) -> lensbench_core::Result<(crate::light::Sensor, Vec<String>)> {
+        let it = self
+            .items
+            .get(item)
+            .ok_or_else(|| format!("{item}: no such item in the catalog"))?;
+        let c = it.camera().ok_or_else(|| format!("{item}: not a camera"))?;
+        Ok(c.sensor(&self.sensors, mode, channel)
+            .map_err(|e| format!("{item}: {e}"))?)
     }
     /// ユーザーカタログの JSON（先頭に `$schema` を付ける）
     pub fn to_json(&self) -> String {

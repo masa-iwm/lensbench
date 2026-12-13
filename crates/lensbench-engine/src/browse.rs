@@ -514,7 +514,7 @@ fn user_items(
     // 読んだファイルの記録（一覧のキャッシュの読み直しの判定）はスレッドごとなので、品ごとに取って戻す
     let items: Vec<_> = cat.items.iter().collect();
     let rows = lensbench_core::par::map(&items, |&(name, it)| {
-        vfs::recording(|| user_item_row(&abs, &vendor, name, it, glass_dirs, lens_cat))
+        vfs::recording(|| user_item_row(&abs, &vendor, name, it, &cat, glass_dirs, lens_cat))
     });
     let rows = rows
         .into_iter()
@@ -526,12 +526,61 @@ fn user_items(
     (rows, Some(cat))
 }
 
+/// カメラ・光源の品の行（[`user_item_row`]）: 種類・品の中身（`camera`・`light`、カメラは引いたセンサ `sensor` と
+/// 量子効率 `qe`）・品の中身から作った仕様
+fn device_row(
+    row: &mut Value,
+    it: &lensbench_project::UserItem,
+    cat: &lensbench_project::UserCatalog,
+) {
+    use lensbench_catalog::device;
+    let (kind, mut specs) = match (it.camera(), it.light()) {
+        (Some(c), _) => {
+            row["camera"] = json!(c);
+            if let Ok(s) = c.sensor_spec(&cat.sensors) {
+                row["sensor"] = json!(s);
+            }
+            if let Some(q) = device::qe_row(c, &cat.sensors) {
+                row["qe"] = q;
+            }
+            ("camera", device::camera_specs(c, &cat.sensors))
+        }
+        (None, Some(l)) => {
+            row["light"] = json!(l);
+            ("source", device::light_specs(l))
+        }
+        (None, None) => return,
+    };
+    for (k, v) in &it.specs {
+        specs.insert(k.clone(), v.clone());
+    }
+    let m = row.as_object_mut().expect("rows are JSON objects");
+    m.extend(
+        json!({
+            "kind": kind, "category": kind, "mirror": false, "efl": Value::Null,
+            "diameter": Value::Null, "thickness": Value::Null,
+            "elements": 0, "pieces": 0, "glasses": [], "placeable": false,
+            "specs": specs,
+        })
+        .as_object()
+        .expect("an object literal")
+        .clone(),
+    );
+    if !it.title.is_empty() {
+        row["title"] = json!(it.title);
+    }
+    if !it.notes.is_empty() {
+        row["notes"] = json!(it.notes);
+    }
+}
+
 /// lensbench 形式のカタログの品 1 つの行
 fn user_item_row(
     abs: &std::path::Path,
     vendor: &str,
     name: &str,
     it: &lensbench_project::UserItem,
+    cat: &lensbench_project::UserCatalog,
     glass_dirs: &[PathBuf],
     lens_cat: &LensCatalog,
 ) -> Value {
@@ -593,6 +642,11 @@ fn user_item_row(
         if !it.notes.is_empty() {
             row["notes"] = json!(it.notes);
         }
+        return row;
+    }
+    // カメラ・光源: 面が無く、ブロックとしては置かない。品の中身から仕様を作る（specs に書いた値が先）
+    if it.camera().is_some() || it.light().is_some() {
+        device_row(&mut row, it, cat);
         return row;
     }
     let summary = match (it.mech(), it.blocks()) {

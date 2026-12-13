@@ -586,3 +586,163 @@ fn registered_lens_items_import_by_vendor_and_part() {
     let e = mk(r#"{"catalog": {"vendor": "LB", "part": "SL-999"}}"#).unwrap_err();
     assert!(e.to_string().contains("no such item"), "{e}");
 }
+
+/// 見本のカメラ・光源のカタログ（examples/lenses/LBD/devices.json）
+fn devices() -> UserCatalog {
+    UserCatalog::load(&root().join("examples/lenses/LBD/devices.json")).unwrap()
+}
+
+#[test]
+fn camera_items_give_the_project_sensor_of_the_mode() {
+    let c = devices();
+    let (s, notes) = c.camera_sensor("CAM-5M-GE", None, None).unwrap();
+    // 既定のモード 12bit の飽和・雑音・ビット数、センサは sensors の LB-S5M から
+    assert_eq!((s.full_well, s.read_noise, s.bits), (10500.0, 2.2, 12));
+    assert_eq!(s.pixels, [2448, 2048]);
+    assert!(notes.is_empty(), "{notes:?}");
+    let (s8, _) = c.camera_sensor("CAM-5M-GE", Some("8bit"), None).unwrap();
+    assert_eq!((s8.bits, s8.read_noise), (8, 2.4));
+    // 同じセンサの機種違いは同じ量子効率
+    let (u3, _) = c.camera_sensor("CAM-5M-U3", None, None).unwrap();
+    assert_eq!(u3.qe, s.qe);
+    let e = c
+        .camera_sensor("CAM-5M-GE", Some("10bit"), None)
+        .unwrap_err();
+    assert!(e.to_string().contains("no such mode"), "{e}");
+    // カラーは色が要る
+    let e = c.camera_sensor("CAM-5C-GE", None, None).unwrap_err();
+    assert!(e.to_string().contains("needs a channel"), "{e}");
+    let (g, notes) = c
+        .camera_sensor(
+            "CAM-5C-GE",
+            None,
+            Some(lensbench_project::device_item::Channel::G),
+        )
+        .unwrap();
+    assert!(g.qe_at(0.53).unwrap() > 0.5);
+    assert!(
+        notes.iter().any(|n| n.contains("read from a graph")),
+        "{notes:?}"
+    );
+    // 1 点だけの量子効率は注意つきで数のまま
+    let (one, notes) = c.camera_sensor("CAM-2M-SPEC", None, None).unwrap();
+    assert_eq!(one.qe_at(0.9).unwrap(), 0.65);
+    assert!(
+        notes.iter().any(|n| n.contains("single value")),
+        "{notes:?}"
+    );
+    assert!(c.camera_sensor("SLD-840", None, None).is_err());
+}
+
+#[test]
+fn camera_qe_far_from_the_emva_point_is_noted() {
+    let mut c = devices();
+    let Some(lensbench_project::device_item::CameraItem { modes, .. }) = c
+        .items
+        .get_mut("CAM-5M-GE")
+        .and_then(|i| match &mut i.body {
+            lensbench_project::ItemBody::Camera(cam) => Some(cam),
+            _ => None,
+        })
+    else {
+        panic!("a camera")
+    };
+    modes.get_mut("12bit").unwrap().qe_at = Some([0.525, 0.5]);
+    let (_, notes) = c.camera_sensor("CAM-5M-GE", None, None).unwrap();
+    assert!(
+        notes.iter().any(|n| n.contains("EMVA 1288 value is 0.5")),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn camera_and_source_items_are_checked_when_read() {
+    let bad = |items: &str, sensors: &str| {
+        UserCatalog::from_json(&format!(r#"{{"sensors": {sensors}, "items": {items}}}"#))
+            .unwrap_err()
+            .to_string()
+    };
+    let s = r#"{"S": {"pixel_um": 3.45, "pixels": [10, 10], "qe": [[0.4, 0.5], [0.7, 0.6]], "qe_from": {"vendor_table": {"url": "u"}}}}"#;
+    let mode = r#"{"bits": 12, "from": "emva1288", "full_well": 1000, "read_noise": 2}"#;
+    let e = bad(r#"{"C": {"camera": {"sensor_model": "T"}}}"#, s);
+    assert!(e.contains("items.C") && e.contains("no such sensor"), "{e}");
+    let e = bad(
+        &format!(
+            r#"{{"C": {{"camera": {{"sensor_model": "S", "sensor": {}}}}}}}"#,
+            &s[6..s.len() - 1]
+        ),
+        s,
+    );
+    assert!(e.contains("one of sensor_model and sensor"), "{e}");
+    let e = bad(
+        &format!(
+            r#"{{"C": {{"camera": {{"sensor_model": "S", "modes": {{"a": {mode}, "b": {mode}}}}}}}}}"#
+        ),
+        s,
+    );
+    assert!(e.contains("default mode"), "{e}");
+    let e = bad(
+        r#"{"C": {"kind": "lens", "camera": {"sensor_model": "S"}}}"#,
+        s,
+    );
+    assert!(e.contains("kind lens for a camera"), "{e}");
+    let e = bad(r#"{"C": {"kind": "camera"}}"#, s);
+    assert!(e.contains("kind camera needs camera"), "{e}");
+    let e = bad(
+        r#"{"C": {"camera": {"sensor_model": "S"}, "mech": {"length": 10, "outer_diameter": 25}}}"#,
+        s,
+    );
+    assert!(e.contains("a camera or light source with"), "{e}");
+    // 1 つの数の量子効率は single_point だけ、カラーは r・g・b
+    let e = bad(
+        "{}",
+        r#"{"S": {"pixel_um": 3.45, "pixels": [10, 10], "qe": 0.5, "qe_from": {"vendor_table": {"url": "u"}}}}"#,
+    );
+    assert!(e.contains("sensors.S") && e.contains("single_point"), "{e}");
+    let e = bad(
+        "{}",
+        r#"{"S": {"pixel_um": 3.45, "pixels": [10, 10], "filter": {"bayer": "RGGB"}, "qe": [[0.5, 0.5]], "qe_from": {"vendor_table": {"url": "u"}}}}"#,
+    );
+    assert!(e.contains("r, g and b"), "{e}");
+    let e = bad(
+        r#"{"L": {"light": {"class": "led", "spectrum": {"table": [[0.5, 1]]}, "spectrum_from": "gaussian_approx"}}}"#,
+        "{}",
+    );
+    assert!(e.contains("gaussian_approx needs a gaussian"), "{e}");
+    let e = bad(
+        r#"{"L": {"light": {"class": "led", "spectrum": {"gaussian": {"center_um": 0.5, "fwhm_um": 0.03}}, "spectrum_from": "gaussian_approx", "power_max_w": 0}}}"#,
+        "{}",
+    );
+    assert!(e.contains("power_max_w 0"), "{e}");
+    // 見本は読めて、書き戻しても同じ
+    let c = devices();
+    let again = UserCatalog::from_json(&c.to_json()).unwrap();
+    assert_eq!(again.to_json(), c.to_json());
+    assert_eq!(
+        c.items["SLD-840"].kind,
+        Some(lensbench_project::catalog_spec::ItemKind::Source)
+    );
+    let (center, fwhm) = c.items["SLD-840"].light().unwrap().center_fwhm_um();
+    assert!(
+        (center - 0.84).abs() < 1e-3 && (fwhm - 0.0414).abs() < 2e-3,
+        "{center} {fwhm}"
+    );
+}
+
+#[test]
+fn camera_items_are_not_placed_as_blocks() {
+    let lbd = root().join("examples/lenses/LBD");
+    let reg = lensbench_project::Registered::load(std::slice::from_ref(&lbd)).unwrap();
+    let s = format!(
+        r#"{{"format": "lensbench-project", "format_version": 2, "name": "c", {HEAD}
+        "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 5}},
+          {{"type": "import", "id": "C", "source": {{"catalog": {{"vendor": "LB", "part": "CAM-5M-GE"}}}}}}]}}"#
+    );
+    let p: Project = serde_json::from_str(&s).unwrap();
+    let e = Env {
+        catalog: Some(&reg),
+        ..env_at(&root())
+    };
+    let err = expand(&p, &e, &ExpandOpts::default()).unwrap_err();
+    assert!(err.to_string().contains("not placed as a block"), "{err}");
+}

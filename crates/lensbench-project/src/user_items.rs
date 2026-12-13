@@ -41,6 +41,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 .with_code(lensbench_core::error::code::LENS_NOT_FOUND)
             })?;
         let item = &item;
+        if it.camera().is_some() || it.light().is_some() {
+            let (v, p) = src.name();
+            return Err(format!(
+                "import {v} {p}: a camera or light source is not placed as a block"
+            )
+            .into());
+        }
         let key = Loading {
             file: lensbench_core::vfs::canonicalize(&path).unwrap_or_else(|_| path.clone()),
             item: Some(item.clone()),
