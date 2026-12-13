@@ -32,7 +32,7 @@ fn opened_examples_are_not_dirty() {
     let _g = serial();
     let r = root();
     for f in ["P3_fold", "P9_catalog_three", "P17_zoom_three_groups"] {
-        let mut h = harness(Args {
+        let mut h = harness_quiet(Args {
             open: Some(r.join(format!("examples/projects/{f}.json"))),
             glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
             lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],

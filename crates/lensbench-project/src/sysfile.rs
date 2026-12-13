@@ -458,7 +458,6 @@ pub fn save_notes(s: &System) -> Vec<String> {
     crate::sysfile_v2::catalogs::unverified(s)
 }
 
-/// 絶対パス t を、絶対パスのフォルダ dir からの相対パスにする（根が違えば t のまま）
 /// 相対パスを `/` 区切りの文字列に（Windows で書いた系ファイルを Linux・Web 版でも読めるように。Windows は `/` も読む）。
 /// 絶対パスはそのまま
 fn slashed(p: &Path) -> String {
@@ -471,6 +470,7 @@ fn slashed(p: &Path) -> String {
         .join("/")
 }
 
+/// 絶対パス t を、絶対パスのフォルダ dir からの相対パスにする（根が違えば t のまま）
 fn relative_to(t: &Path, dir: &Path) -> PathBuf {
     use std::path::Component;
     if !t.is_absolute() {

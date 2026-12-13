@@ -132,7 +132,7 @@ fn face_edit_undoes_and_redoes() {
         ("P6_states_focus_group", Some("near")),
         ("P20_mach_zehnder", None),
     ] {
-        let mut h = harness(Args {
+        let mut h = harness_quiet(Args {
             open: Some(r.join(format!("examples/projects/{f}.json"))),
             glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
             lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
@@ -383,20 +383,11 @@ fn table_edits_go_through_document_ops() {
     use crate::state_table::{Item, McEdit, SysQ, Val};
     let _g = serial();
     let r = root();
-    let mut h = harness(Args {
+    let mut h = harness_quiet(Args {
         open: Some(r.join("examples/projects/P6_states_focus_group.json")),
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()
     });
-    settle(&mut h);
-    // この試験が見るのは文書の操作で、解析の結果ではない。解析のパネルを閉じる（開いたままだと、`no L3` の状態に戻るたびに
-    // 重い MTF を回し直し、CPU を取り合う公開の CI では settle の 30 秒を超える）
-    h.state_mut()
-        .c
-        .d
-        .lay
-        .dock
-        .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
     let c = h.state().c.d.doc.combo().clone();

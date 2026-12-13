@@ -54,6 +54,31 @@ fn harness(args: Args) -> Harness<'static, App> {
     h
 }
 
+/// [`harness`] と同じだが、解析のパネルを閉じてから最初の計算を待つ。文書・表・操作だけを見る試験用
+/// （開いたままだと、公開の CI の遅い機械で重い MTF などを回し続け、`settle` の上限に近づく）
+fn harness_quiet(args: Args) -> Harness<'static, App> {
+    let mut h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 820.0))
+        .with_max_steps(1000)
+        .build_eframe(move |cc| App::new(cc, args));
+    i18n::set(i18n::Lang::En);
+    close_analyses(&mut h);
+    settle(&mut h);
+    h
+}
+
+/// 解析のパネルをすべて閉じる
+fn close_analyses(h: &mut Harness<'static, App>) {
+    h.state_mut()
+        .c
+        .d
+        .lay
+        .dock
+        .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
+    h.run_steps(1);
+}
+
 /// 計算と下書きの要求が片付くまでフレームを回す（30 秒で諦める。Windows の CI の機械は遅く、初回の MTF・波面の計算で
 /// 10 秒を越えることがあった）
 fn settle(h: &mut Harness<'static, App>) {

@@ -222,7 +222,7 @@ fn semi_cell(d: &mut Drive, j: usize) {
 /// プロジェクトの object_distance・object・image に入り、保存して開き直しても残る
 #[test]
 fn flow_lens_data_object_image() {
-    let mut d = Drive::new(
+    let mut d = Drive::quiet(
         "object and image rows",
         open("examples/projects/P5_triplet_blocks.json"),
     );

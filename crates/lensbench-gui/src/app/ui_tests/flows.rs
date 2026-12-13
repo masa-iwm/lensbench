@@ -38,6 +38,15 @@ struct Drive {
 
 impl Drive {
     fn new(flow: &'static str, args: Args) -> Drive {
+        Drive::start(flow, args, false)
+    }
+
+    /// 解析のパネルを閉じて始める（表・操作だけを見る筋書き用。解析を回さないので、遅い機械でも settle が間に合う）
+    fn quiet(flow: &'static str, args: Args) -> Drive {
+        Drive::start(flow, args, true)
+    }
+
+    fn start(flow: &'static str, args: Args, quiet: bool) -> Drive {
         // App の試験は 1 つずつ（serve の系・言語はプロセスで 1 つ）
         let g = crate::serve_lock();
         let h = Harness::builder()
@@ -47,6 +56,9 @@ impl Drive {
             .build_eframe(move |cc| App::new(cc, args));
         i18n::set(i18n::Lang::En);
         let mut d = Drive { h, flow, _g: g };
+        if quiet {
+            close_analyses(&mut d.h);
+        }
         d.settle();
         d
     }
