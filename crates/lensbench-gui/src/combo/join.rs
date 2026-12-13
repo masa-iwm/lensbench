@@ -5,7 +5,6 @@ use egui::{Color32, RichText, Ui};
 
 use super::{num, ElemKind, Pick};
 use crate::i18n::tr;
-pub(crate) use lensbench_combo::combo::join::splitter_ids;
 use lensbench_combo::combo::join::{at_values, clear_at, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
@@ -51,8 +50,9 @@ pub(super) fn join_fields(ui: &mut Ui, p: &mut Pick, ids: &[String], k: usize, w
     });
 }
 
-/// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。足したら true（合流は並びの最後に 1 つだけ）
-pub(super) fn add_menu(ui: &mut Ui, picks: &mut lensbench_combo::combo::Elems, bs_ids: &[String]) {
+/// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。選んだ要素（合流は並びの最後に 1 つだけで、並びが合流か分岐した
+/// BS で終わる ends なら選べない）
+pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Pick> {
     for kind in [
         ElemKind::Lens,
         ElemKind::Plate,
@@ -72,12 +72,10 @@ pub(super) fn add_menu(ui: &mut Ui, picks: &mut lensbench_combo::combo::Elems, b
                     ..e.mirror()
                 });
             }
-            let at = picks.len() - usize::from(picks.last().is_some_and(Pick::is_join));
-            picks.insert(at, e);
             ui.close();
+            return Some(e);
         }
     }
-    let ends = picks.last().is_some_and(|p| p.is_join() || p.is_branched());
     if ui
         .add_enabled(
             !ends && !bs_ids.is_empty(),
@@ -88,9 +86,10 @@ pub(super) fn add_menu(ui: &mut Ui, picks: &mut lensbench_combo::combo::Elems, b
         ))
         .clicked()
     {
-        picks.push(Pick::join(&bs_ids[0], "d"));
         ui.close();
+        return Some(Pick::join(&bs_ids[0], "d"));
     }
+    None
 }
 
 /// BS を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]、文書を
@@ -151,6 +150,7 @@ pub(crate) fn take_at_request(ctx: &egui::Context) -> Option<String> {
 mod tests {
     use super::*;
     use crate::combo::Combo;
+    use lensbench_combo::combo::join::splitter_ids;
 
     /// 足した合流の要素は、ファイルの合流のブロックと同じに書く（見本 P20 の反射の腕の合流を外して足し直す）
     #[test]

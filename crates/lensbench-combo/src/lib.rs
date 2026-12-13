@@ -20,6 +20,7 @@ pub mod elem_doc;
 pub mod face_edit;
 pub mod fig_edit;
 pub mod i18n;
+pub mod port_edit;
 pub mod row_view;
 pub mod sys_doc;
 pub mod sys_parts;

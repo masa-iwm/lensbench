@@ -1,6 +1,7 @@
 //! BS の残りの欄（形ごとの欄・面ごとの膜）と口 B・C・D の先の並び
 
 use super::*;
+use lensbench_combo::port_edit::PortEdit;
 
 /// BS の残りの項目（形ごとの欄・面ごとの膜）を要素 id の下書き p に。coats は選べる膜の名前
 pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Pick, id: &str, coats: &[String], weak: Color32) {
@@ -79,67 +80,119 @@ pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Pick, id: &str, coats: &[String], w
     p.set_bs(&b);
 }
 
-/// 分岐の欄と、口 B・C・D の先の並び（組合せの写しの場所 loc の BS に）
-pub(crate) fn bs_ports(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
-    let Some(p) = combo.get(loc) else {
-        return;
+/// 分岐の欄と、口 B・C・D の先の並び（文書 t の BS id を描き、変えたら編集）
+pub(crate) fn bs_ports(
+    ui: &mut Ui,
+    t: &lensbench_project::Project,
+    id: &str,
+    weak: Color32,
+) -> Option<PortEdit> {
+    use lensbench_project::Block;
+    let Some(Block::Splitter { spec, .. }) = lensbench_combo::doc_edit::find_block(&t.blocks, id)
+    else {
+        return None;
     };
-    let mut branched = p.is_branched();
+    let mut edit = None;
+    let mut branched = !spec.ports.is_empty();
     ui.horizontal_wrapped(|ui| {
         if ui
             .checkbox(&mut branched, tr("Elements beyond ports (branch)"))
             .on_hover_text(tr("Place elements beyond port B (transmitted), C (reflected) and D (reflection of light returning from B), e.g. interferometer arms. The BS becomes the last in its row and the elements after it move beyond the current port"))
             .changed()
         {
-            combo.set_branched(loc, branched);
+            edit = Some(PortEdit::Branch {
+                bs: id.to_string(),
+                on: branched,
+            });
         }
     });
-    let bs_ids = join::splitter_ids(combo);
-    let Some(p) = combo.get_mut(loc) else {
-        return;
-    };
-    if !p.is_branched() {
-        return;
+    if spec.ports.is_empty() {
+        return edit;
     }
+    let bs_ids: Vec<String> = lensbench_combo::beam_doc::elem_types(t)
+        .into_iter()
+        .filter(|(_, ty)| ty == "splitter")
+        .map(|(id, _)| id)
+        .collect();
     let names = [
         tr("Beyond port B (transmitted)"),
         tr("Beyond port C (reflected)"),
         tr("Beyond port D (returning reflection)"),
     ];
-    let mut del: Option<(usize, usize)> = None;
+    let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
     for (port, name) in names.iter().enumerate() {
-        let b = &mut p.ports_mut()[port];
+        let list = ports[port];
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label(RichText::new(*name).color(weak));
+            let air0 = match list.first() {
+                Some(Block::Air { t, .. }) => *t,
+                _ => 0.0,
+            };
+            let mut air = air0;
             ui.add(
-                crate::widgets::Num::new(b.air_mut())
+                crate::widgets::Num::new(&mut air)
                     .range(0.0..=1e5)
                     .max_decimals(4)
                     .prefix(format!("{} ", tr("air")))
                     .suffix(" mm"),
             )
             .on_hover_text(tr("From the port to the first element (to the image plane if there is none)")).labelled_by(lbl.id);
-            for (j, e) in b.elems().iter().enumerate() {
+            if air != air0 {
+                edit = Some(PortEdit::Air {
+                    bs: id.to_string(),
+                    port,
+                    t: air,
+                });
+            }
+            for b in list.iter().filter(|b| !matches!(b, Block::Air { .. })) {
                 ui.label("→");
-                let mut l = e.label();
-                if e.kind() == ElemKind::Mirror && e.mirror().back {
-                    l = trf("{} (returns)", &[&l]);
-                }
+                let l = port_label(b);
                 // 札は名前だけで、消すのは隣の ✖（札を押して消してしまわない）
                 ui.label(&l);
                 let x = ui.small_button("✖").accessible_name(trf("Remove {}", &[&l]));
-                if x.on_hover_text(tr("Remove")).clicked() {
-                    del = Some((port, j));
+                if x.on_hover_text(tr("Remove")).clicked() && !b.id().is_empty() {
+                    edit = Some(PortEdit::Remove {
+                        bs: id.to_string(),
+                        port,
+                        id: b.id().to_string(),
+                    });
                 }
             }
-            crate::widgets::menu::menu_button(ui, "＋", |ui| join::add_menu(ui, b.elem_list_mut(), &bs_ids))
-            .response
-            .on_hover_text(tr(
-                "Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)",
-            ));
+            let back = matches!(list.last(), Some(Block::Mirror { back: true, .. }));
+            let r = ui.add_enabled_ui(!back, |ui| {
+                crate::widgets::menu::menu_button(ui, "＋", |ui| {
+                    join::add_menu(ui, lensbench_combo::port_edit::ends(list), &bs_ids)
+                })
+            });
+            if let Some(pick) = r.inner.inner.flatten() {
+                edit = Some(PortEdit::Add {
+                    bs: id.to_string(),
+                    port,
+                    pick: Box::new(pick),
+                });
+            }
+            r.response.on_hover_text(if back {
+                tr("The row ends with a mirror that sends the light back, so nothing can follow it")
+            } else {
+                tr("Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)")
+            });
         });
     }
-    if let Some((port, j)) = del {
-        p.ports_mut()[port].elem_list_mut().remove(j);
+    edit
+}
+
+/// 口の先の要素の札（往路を戻る鏡は「戻る」を添える）
+fn port_label(b: &lensbench_project::Block) -> String {
+    let v = serde_json::to_value(b).unwrap_or_default();
+    let mut p = match Pick::of_block(&v) {
+        Ok(p) => p,
+        Err(_) => return b.id().to_string(),
+    };
+    *p.id_mut() = b.id().to_string();
+    let l = p.label();
+    if matches!(b, lensbench_project::Block::Mirror { back: true, .. }) {
+        trf("{} (returns)", &[&l])
+    } else {
+        l
     }
 }

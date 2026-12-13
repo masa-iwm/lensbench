@@ -279,6 +279,8 @@ pub(crate) enum FigAct {
     Edit(lensbench_combo::fig_edit::FigEdit),
     /// 経路の k 番目の要素のロックを切り替える（見え方）
     Lock(usize),
+    /// BS の分岐の欄の編集
+    Port(lensbench_combo::port_edit::PortEdit),
     /// 文書の操作そのもの（光束・仕上げの窓。作れなければ誤り）
     Doc(Result<Vec<lensbench_project::doc_ops::DocOp>, String>),
 }

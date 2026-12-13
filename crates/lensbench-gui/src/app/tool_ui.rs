@@ -557,6 +557,18 @@ impl Core {
                     self.apply_doc_ops(&ops)
                 }
             }),
+            crate::combo::FigAct::Port(e) => {
+                use lensbench_combo::port_edit::{port_on_combo, port_ops};
+                match self.d.doc.truth().and_then(|t| port_ops(&t, &e)) {
+                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+                    // 操作にできない形（群の中の BS の分岐をやめる）は前と同じく組合せの写しで
+                    None => {
+                        let mut c = self.d.doc.combo().clone();
+                        port_on_combo(&mut c, &e);
+                        self.apply_combo(c)
+                    }
+                }
+            }
             crate::combo::FigAct::Edit(e) => {
                 let t = self.d.doc.truth();
                 let st = self.d.doc.gui_view().state.clone();

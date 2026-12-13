@@ -1261,3 +1261,85 @@ fn bs_and_join_drafts_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// BS の分岐の欄（口の先の空気・足す・消す・分岐をやめる）は文書の操作で当て、元に戻せる（組合せの写しを通らない）
+#[test]
+fn bs_port_edits_go_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::combo::{ElemKind, Pick};
+    use lensbench_combo::port_edit::{port_ops, PortEdit};
+    use lensbench_project::Block;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P16_twyman_green.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let bs = "BS".to_string();
+    let ports = |h: &mut Harness<'static, App>| {
+        let t = h.state_mut().c.d.doc.truth().unwrap();
+        match lensbench_combo::doc_edit::find_block(&t.blocks, "BS") {
+            Some(Block::Splitter { spec, .. }) => spec.ports.clone(),
+            _ => panic!("BS"),
+        }
+    };
+    let edits = [
+        PortEdit::Air {
+            bs: bs.clone(),
+            port: 2,
+            t: 12.5,
+        },
+        PortEdit::Add {
+            bs: bs.clone(),
+            port: 2,
+            pick: Box::new(Pick::new(ElemKind::Lens)),
+        },
+        PortEdit::Remove {
+            bs: bs.clone(),
+            port: 0,
+            id: "TEST".into(),
+        },
+        PortEdit::Branch {
+            bs: bs.clone(),
+            on: false,
+        },
+    ];
+    for (k, e) in edits.iter().enumerate() {
+        // どれも操作にできる形
+        let t = h.state_mut().c.d.doc.truth().unwrap();
+        assert!(matches!(port_ops(&t, e), Some(Ok(_))), "{k}");
+        h.state_mut().c.apply_fig(FigAct::Port(e.clone()));
+        settle(&mut h);
+        assert_eq!(
+            h.state().test_state()["status_error"],
+            false,
+            "{k} {}",
+            h.state().test_state()["status"]
+        );
+        let p = ports(&mut h);
+        match k {
+            0 => assert!(matches!(p.d.first(), Some(Block::Air { t, .. }) if *t == 12.5)),
+            1 => assert!(matches!(p.d.get(1), Some(Block::Lens { .. }))),
+            2 => assert!(p.b.iter().all(|b| b.id() != "TEST")),
+            _ => assert!(p.is_empty()),
+        }
+    }
+    // 分岐をやめると、口 B の先が BS の後の並びになる
+    assert!(h
+        .state()
+        .c
+        .d
+        .doc
+        .combo()
+        .ids()
+        .iter()
+        .any(|x| x == "M_TEST"));
+    for _ in 0..edits.len() {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

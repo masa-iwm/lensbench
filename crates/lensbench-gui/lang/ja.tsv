@@ -726,6 +726,7 @@ Transmit T / reflect R at each BS in the order passed (missing letters use each 
 Wedge x	ウェッジ x
 Wedge y	ウェッジ y
 Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)	このポートの先の最後に要素を追加（図で選択して設定するには、経路をこのポートへ）
+The row ends with a mirror that sends the light back, so nothing can follow it	光を戻すミラーで終わっているため、この後には追加できません
 Other faces' coating	ほかの面のコーティング
 Cube	キューブ
 Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating	キューブの面 a（A のポート）・b（B）・c（C）・d（D）のコーティング。空ならほかの面のコーティング

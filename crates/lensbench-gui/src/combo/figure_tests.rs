@@ -249,6 +249,7 @@ impl Fig {
                                     p.set_locked(!p.locked());
                                 }
                             }
+                            FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
                             FigAct::Doc(_) => {}
                         }
                     }
@@ -262,6 +263,7 @@ impl Fig {
                                 p.set_locked(!p.locked());
                             }
                         }
+                        FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
                         FigAct::Doc(_) => {}
                     }
                 }
