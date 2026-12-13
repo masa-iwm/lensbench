@@ -1343,3 +1343,135 @@ fn bs_port_edits_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 上の並び（状態を選ぶ・足す・消す、群の役割・移動、BS の経路）は文書の操作と見え方で当て、元に戻せる（組合せの
+/// 写しを通らない）
+#[test]
+fn state_group_and_path_bar_goes_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::bar_edit::BarEdit;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let shift = |h: &mut Harness<'static, App>, st: Option<&str>| -> serde_json::Value {
+        let v = serde_json::to_value(h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+        match st {
+            None => v["blocks"][0]["shift"].clone(),
+            Some(n) => v["states"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["name"] == n)
+                .map(|s| s["set"]["front"]["shift"].clone())
+                .unwrap_or_default(),
+        }
+    };
+    let acts = [
+        FigAct::Bar(BarEdit::GroupRole {
+            group: "front".into(),
+            role: "zoom".into(),
+        }),
+        FigAct::Bar(BarEdit::GroupShift {
+            group: "front".into(),
+            state: None,
+            x: 0.25,
+        }),
+        FigAct::State(Some("near".into())),
+        FigAct::Bar(BarEdit::GroupShift {
+            group: "front".into(),
+            state: Some("near".into()),
+            x: -0.75,
+        }),
+        FigAct::Bar(BarEdit::AddState("extra".into())),
+        FigAct::State(Some("extra".into())),
+        FigAct::Bar(BarEdit::RemoveState("no L3".into())),
+        FigAct::State(None),
+    ];
+    for (k, a) in acts.into_iter().enumerate() {
+        h.state_mut().c.apply_fig(a);
+        settle(&mut h);
+        assert_eq!(
+            h.state().test_state()["status_error"],
+            false,
+            "{k} {}",
+            h.state().test_state()["status"]
+        );
+    }
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let v = serde_json::to_value(&t).unwrap();
+    assert_eq!(v["blocks"][0]["role"], "zoom");
+    assert_eq!(shift(&mut h, None), 0.25);
+    assert_eq!(shift(&mut h, Some("near")), -0.75);
+    assert_eq!(shift(&mut h, Some("far")), 0.3);
+    assert_eq!(
+        lensbench_combo::bar_edit::state_names(&t),
+        ["far", "near", "extra"]
+    );
+    // 選んだ状態は見え方で、組合せも従う
+    assert_eq!(h.state().c.d.doc.gui_view().state, None);
+    h.state_mut()
+        .c
+        .apply_fig(FigAct::State(Some("near".into())));
+    settle(&mut h);
+    assert_eq!(h.state().c.d.doc.combo().active_state(), Some("near"));
+    // 元に戻すの段は文書の操作と、状態を選ぶ見え方の変更
+    for _ in 0..9 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}
+
+/// BS の経路は基本・状態の経路を文書の操作で変え、選んでいた要素を新しい経路の中で選び直す
+#[test]
+fn path_bar_goes_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::bar_edit::BarEdit;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P16_twyman_green.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    // 試しの腕の要素を選んで、経路を参照の腕に変えると選びが外れる
+    let k = h
+        .state()
+        .c
+        .d
+        .doc
+        .view()
+        .ids()
+        .iter()
+        .position(|x| x == "TEST");
+    h.state_mut().c.d.p.combo_view.select(k.expect("TEST"));
+    h.state_mut().c.apply_fig(FigAct::Bar(BarEdit::Path {
+        state: None,
+        path: Some("RT".into()),
+    }));
+    settle(&mut h);
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    assert_eq!(t.path.as_deref(), Some("RT"));
+    assert!(h.state().c.d.doc.view().ids().iter().all(|x| x != "TEST"));
+    assert_eq!(h.state().c.d.p.combo_view.sel(), None);
+    h.state_mut().c.apply_fig(FigAct::Bar(BarEdit::Path {
+        state: Some("reference arm".into()),
+        path: None,
+    }));
+    settle(&mut h);
+    let v = serde_json::to_value(h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+    assert_eq!(v["states"][1]["system"]["path"], serde_json::Value::Null);
+    for _ in 0..2 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

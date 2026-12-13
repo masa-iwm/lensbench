@@ -46,7 +46,7 @@ fn port_mut(p: &mut Ports, port: usize) -> Option<&mut Vec<Block>> {
     }
 }
 
-/// 編集 e を文書 p の操作にする。操作にできない形（群の中の BS の分岐を作る）は None
+/// 編集 e を文書 p の操作にする。操作にできない形（群の中の BS の分岐を作る・やめる）は None
 pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>> {
     match e {
         PortEdit::Branch { bs, on } => branch_ops(p, bs, *on),

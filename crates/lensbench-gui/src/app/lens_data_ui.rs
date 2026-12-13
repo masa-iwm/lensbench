@@ -183,15 +183,16 @@ impl Core {
                 .show(&mut bottom, |ui| {
                     if let Some(name) = &view {
                         match ids.iter().position(|i| i == name) {
-                            // 要素の欄は文書の下書きに、BS の分岐の欄は文書に描き、群の欄は写しに描く（[`Core::apply_elem`]・[`Core::apply_fig`]）
+                            // 要素の欄は文書の下書きに描き、BS の分岐・群の欄は編集を返す（[`Core::apply_elem`]・[`Core::apply_fig`]）
                             Some(k) => {
-                                let mut c = self.d.doc.combo().clone();
                                 let doc =
                                     self.d.doc.truth_ref().map(|t| (t, self.d.doc.gui_view()));
-                                match combo::block_settings(ui, &mut c, doc, name, k) {
+                                let r =
+                                    combo::block_settings(ui, self.d.doc.combo(), doc, name, k);
+                                match r {
                                     (Some(ch), _) => self.apply_elem(ch),
-                                    (None, Some(e)) => self.apply_fig(combo::FigAct::Port(e)),
-                                    (None, None) => self.apply_local(c),
+                                    (None, Some(a)) => self.apply_fig(a),
+                                    (None, None) => {}
                                 }
                             }
                             None => {

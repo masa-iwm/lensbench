@@ -173,21 +173,18 @@ pub(crate) fn element_settings(
 }
 
 /// 面の表で選んだ要素 k（ブロック）の設定。図の下の欄と同じで、置き方（偏心 x・y、傾き x・y・z）まで全部出す。
-/// 要素の欄の下書きの変更と、BS の分岐の欄の編集を返す
+/// 要素の欄の下書きの変更と、BS の分岐・群の欄の編集（[`Core::apply_fig`] で当てる）を返す
 pub(crate) fn block_settings(
     ui: &mut Ui,
-    combo: &mut Combo,
+    combo: &Combo,
     doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
     id: &str,
     k: usize,
-) -> (
-    Option<ElemChange>,
-    Option<lensbench_combo::port_edit::PortEdit>,
-) {
+) -> (Option<ElemChange>, Option<FigAct>) {
     let last = k + 1 == combo.chain().len();
     let ch = elem_doc_ui(ui, doc, id, k, last, Detail::Full, |_, _| {});
-    let port = elem_extras(ui, combo, doc.map(|d| d.0), id, k, Detail::Full);
-    (ch, port)
+    let a = elem_extras(ui, combo, doc.map(|d| d.0), id, k, Detail::Full);
+    (ch, a)
 }
 
 /// 要素 id（経路の k 番目）の欄を文書の下書きに描き、変えたら（前, 後）の下書き。下書きにできない要素は断り書き
@@ -209,16 +206,16 @@ pub(super) fn elem_doc_ui(
     (d != before).then_some((before, d))
 }
 
-/// 要素 id（経路の k 番目）の欄のうち BS の分岐と口の先の並び（文書 t に描き、変えたら編集）と、群の役割・移動
-/// （Full だけ、組合せの写しに）
+/// 要素 id（経路の k 番目）の欄のうち BS の分岐と口の先の並び（文書 t に描く）と、群の役割・移動（Full だけ）。
+/// 変えたら編集
 pub(super) fn elem_extras(
     ui: &mut Ui,
-    combo: &mut Combo,
+    combo: &Combo,
     t: Option<&lensbench_project::Project>,
     id: &str,
     k: usize,
     detail: Detail,
-) -> Option<lensbench_combo::port_edit::PortEdit> {
+) -> Option<FigAct> {
     let step = combo.chain().get(k).cloned()?;
     let weak = theme::weak_text(ui.visuals());
     let p = combo.get(&step.loc)?;
@@ -227,12 +224,18 @@ pub(super) fn elem_extras(
     if let (ElemKind::Splitter, Some(t)) = (p.kind(), t) {
         edit = ui
             .add_enabled_ui(!locked, |ui| bs_ports(ui, t, id, weak))
-            .inner;
+            .inner
+            .map(FigAct::Port);
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
     let g = combo.group_path(&step.loc);
     if detail == Detail::Full && !g.is_empty() {
-        ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)));
+        if let Some(e) = ui
+            .horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)))
+            .inner
+        {
+            edit = Some(FigAct::Bar(e));
+        }
     }
     edit
 }
@@ -373,8 +376,8 @@ pub(super) fn editor(
             remove = true;
         }
     });
-    if let Some(e) = elem_extras(ui, combo, doc.map(|d| d.0), &id, k, Detail::Compact) {
-        view.edits.push(FigAct::Port(e));
+    if let Some(a) = elem_extras(ui, combo, doc.map(|d| d.0), &id, k, Detail::Compact) {
+        view.edits.push(a);
     }
     if save {
         view.save = Some(k);

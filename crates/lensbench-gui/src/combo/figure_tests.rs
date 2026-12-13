@@ -250,6 +250,8 @@ impl Fig {
                                 }
                             }
                             FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
+                            FigAct::Bar(e) => lensbench_combo::bar_edit::bar_on_combo(combo, &e),
+                            FigAct::State(st) => combo.state = st,
                             FigAct::Doc(_) => {}
                         }
                     }
@@ -264,6 +266,8 @@ impl Fig {
                             }
                         }
                         FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
+                        FigAct::Bar(e) => lensbench_combo::bar_edit::bar_on_combo(combo, &e),
+                        FigAct::State(st) => combo.state = st,
                         FigAct::Doc(_) => {}
                     }
                 }

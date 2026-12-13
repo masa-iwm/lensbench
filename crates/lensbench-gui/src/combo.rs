@@ -33,6 +33,7 @@ use custom_lens::semi_edit;
 use figure::figure;
 #[cfg(test)]
 use figure::{cube_of_prism, inside};
+use lensbench_combo::bar_edit::BarEdit;
 use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
 
@@ -281,6 +282,10 @@ pub(crate) enum FigAct {
     Lock(usize),
     /// BS の分岐の欄の編集
     Port(lensbench_combo::port_edit::PortEdit),
+    /// 上の並び（状態を足す・消す、群、経路）の編集
+    Bar(BarEdit),
+    /// 状態を選ぶ（見え方、None は基本）
+    State(Option<String>),
     /// 文書の操作そのもの（光束・仕上げの窓。作れなければ誤り）
     Doc(Result<Vec<lensbench_project::doc_ops::DocOp>, String>),
 }
@@ -509,6 +514,12 @@ impl View {
         std::mem::take(&mut self.moved)
     }
 
+    /// 経路を変えた後に選び直す（選んだ寸法は外す。k が None なら要素の選択も）
+    pub(crate) fn reselect(&mut self, k: Option<usize>) {
+        self.set_sel(k);
+        self.dim = None;
+    }
+
     /// 要素 k を選ぶ
     pub(crate) fn select(&mut self, k: usize) {
         self.set_sel(Some(k));
@@ -617,11 +628,9 @@ pub(crate) fn ui(
         {
             act = Some(Act::Focus);
         }
-        // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（無ければ外す）
-        let sel_id = view.sel.and_then(|k| combo.ids().get(k).cloned());
-        if path_select(ui, combo, paths) {
-            view.set_sel(sel_id.and_then(|id| combo.ids().iter().position(|x| *x == id)));
-            view.dim = None;
+        // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（当てた後に `Core::apply_fig` が）
+        if let Some(e) = path_select(ui, combo, paths) {
+            view.edits.push(FigAct::Bar(e));
         }
         // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
         // 文書の正を描き、変えたら文書の操作（正が無ければ出さない）
@@ -660,7 +669,10 @@ pub(crate) fn ui(
     }
     if !combo.elems().is_empty() {
         ui.horizontal_wrapped(|ui| states_ui(ui, combo, views, view, weak));
-        ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, None));
+        let g = ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, None));
+        if let Some(e) = g.inner {
+            view.edits.push(FigAct::Bar(e));
+        }
     }
     ui.separator();
     if combo.elems().is_empty() {
@@ -1107,16 +1119,22 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
 }
 
 /// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。
-/// only はその群だけ（面の表の要素の設定: 要素の入っている群）
-fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[String]>) {
+/// only はその群だけ（面の表の要素の設定: 要素の入っている群）。変えたら編集（文書の操作にする）
+fn groups_ui(
+    ui: &mut Ui,
+    combo: &Combo,
+    weak: Color32,
+    only: Option<&[String]>,
+) -> Option<BarEdit> {
     let mut names = combo.group_names();
     if let Some(o) = only {
         names.retain(|n| o.contains(n));
     }
     if names.is_empty() {
-        return;
+        return None;
     }
     let st = combo.active_state().map(str::to_string);
+    let mut edit = None;
     ui.label(RichText::new(tr("Group")).small().color(weak));
     for n in names {
         let Some(gi) = combo.groups().iter().position(|d| d.name == n) else {
@@ -1127,15 +1145,15 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
             continue;
         };
         ui.label(RichText::new(&n).strong());
-        // 変えたときだけ組合せに書く（毎フレーム要素の並びを写さない）
         let mut role = d.role.clone();
         role_combo(ui, ("g_role", n.as_str()), &mut role);
-        let cur = state_shift.unwrap_or(d.shift);
         if role != d.role {
-            if let Some(d) = combo.group_at_mut(gi) {
-                d.role = role;
-            }
+            edit = Some(BarEdit::GroupRole {
+                group: n.clone(),
+                role,
+            });
         }
+        let cur = state_shift.unwrap_or(d.shift);
         let mut x = cur;
         ui.add(
             crate::widgets::Num::new(&mut x)
@@ -1147,30 +1165,29 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
             "Positive along the light. Added to the gap before and subtracted from the gap after",
         ));
         if x != cur {
-            match st.as_deref() {
-                Some(s) => combo.set_group_state_shift(gi, s, Some(x)),
-                None => {
-                    if let Some(d) = combo.group_at_mut(gi) {
-                        d.shift = x;
-                    }
-                }
-            }
+            edit = Some(BarEdit::GroupShift {
+                group: n.clone(),
+                state: st.clone(),
+                x,
+            });
         }
         ui.add_space(8.0);
     }
+    edit
 }
 
 /// 状態（多重構成に当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
 /// 後の空気（図の寸法・要素の設定）はその状態の値を変える
-fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View, weak: Color32) {
+fn states_ui(ui: &mut Ui, combo: &Combo, views: &ViewCache, view: &mut View, weak: Color32) {
     let lbl = ui.label(RichText::new(tr("State")).small().color(weak));
     let cur = combo.active_state().map(str::to_string);
+    let mut sel = cur.clone();
     egui::ComboBox::from_id_salt("combo_state")
         .selected_text(cur.clone().unwrap_or_else(|| tr("Base").into()))
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut combo.state, None, tr("Base"));
+            ui.selectable_value(&mut sel, None, tr("Base"));
             for n in combo.state_list() {
-                ui.selectable_value(&mut combo.state, Some(n.clone()), n);
+                ui.selectable_value(&mut sel, Some(n.clone()), n);
             }
         })
         .response
@@ -1178,6 +1195,10 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
         .on_hover_text(tr(
             "Each state can change element ON/OFF, following air, decenter and tilt, the BS path and system settings (aperture, fields, wavelengths, object distance and so on), e.g. inserting a measurement system or zooming. Base is the system with no state selected",
         ));
+    // 選ぶのは見え方、足す・消すは文書の操作（呼ぶ側が `Core::apply_fig` で当てる）
+    if sel != cur {
+        view.edits.push(FigAct::State(sel));
+    }
     let r = ui
         .add(
             egui::TextEdit::singleline(&mut view.new_state)
@@ -1192,8 +1213,9 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
         .add_enabled(ok, egui::Button::new(tr("+ State")))
         .clicked();
     if ok && (add || enter) {
-        combo.push_state(&name);
-        combo.state = Some(name);
+        view.edits
+            .push(FigAct::Bar(BarEdit::AddState(name.clone())));
+        view.edits.push(FigAct::State(Some(name)));
         view.new_state.clear();
     }
     if let Some(n) = cur {
@@ -1202,7 +1224,8 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
             .on_hover_text(trf("Delete state {}", &[&n]))
             .clicked()
         {
-            combo.remove_state(&n);
+            view.edits.push(FigAct::Bar(BarEdit::RemoveState(n)));
+            view.edits.push(FigAct::State(None));
         }
     }
     // OFF の要素は図に出ないので、ここから選ぶ（ON に戻すなど）

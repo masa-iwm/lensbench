@@ -561,13 +561,40 @@ impl Core {
                 use lensbench_combo::port_edit::{port_on_combo, port_ops};
                 match self.d.doc.truth().and_then(|t| port_ops(&t, &e)) {
                     Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                    // 操作にできない形（群の中の BS の分岐をやめる）は前と同じく組合せの写しで
+                    // 操作にできない形（群の中の BS の分岐を作る・やめる）は前と同じく組合せの写しで
                     None => {
                         let mut c = self.d.doc.combo().clone();
                         port_on_combo(&mut c, &e);
                         self.apply_combo(c)
                     }
                 }
+            }
+            crate::combo::FigAct::State(st) => {
+                let mut v = self.d.doc.gui_view().clone();
+                v.state = st;
+                self.apply_doc_view(&[], v)
+            }
+            crate::combo::FigAct::Bar(e) => {
+                use lensbench_combo::bar_edit::{bar_ops, BarEdit};
+                // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（無ければ外す）
+                let path = matches!(e, BarEdit::Path { .. });
+                let sel = self
+                    .d
+                    .p
+                    .combo_view
+                    .sel()
+                    .and_then(|k| self.d.doc.view().ids().get(k).cloned());
+                let ops = match self.d.doc.truth_ref() {
+                    Some(t) => bar_ops(t, &e),
+                    None => return,
+                };
+                let r = self.apply_doc_ops(&ops);
+                if path && r.is_ok() {
+                    let k =
+                        sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
+                    self.d.p.combo_view.reselect(k);
+                }
+                r
             }
             crate::combo::FigAct::Edit(e) => {
                 let t = self.d.doc.truth();

@@ -5,6 +5,7 @@
 //! [`i18n::install`] で渡す（渡さなければ英語）
 #![allow(clippy::unwrap_used, clippy::panic)] // GUI から移したコード（試験の外の unwrap は GUI と同じく許す）
 
+pub mod bar_edit;
 pub mod beam_doc;
 pub mod block_read;
 pub mod combo;

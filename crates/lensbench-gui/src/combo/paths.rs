@@ -3,14 +3,14 @@
 use super::*;
 use lensbench_combo::sys_parts::SysParts;
 
-/// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら true
-pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> bool {
+/// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら編集（文書の操作にする）
+pub(super) fn path_select(ui: &mut Ui, combo: &Combo, paths: &[String]) -> Option<BarEdit> {
     let any_bs = combo
         .all()
         .iter()
         .any(|l| combo.get(l).is_some_and(|p| p.kind() == ElemKind::Splitter));
     if !any_bs {
-        return false;
+        return None;
     }
     let st = combo.active_state().map(str::to_string);
     let base = combo.path().to_string();
@@ -55,8 +55,10 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
                 .on_hover_text(trf("Drop the path changed in state {}", &[n]))
                 .clicked()
             {
-                combo.set_state_path(n, None);
-                return true;
+                return Some(BarEdit::Path {
+                    state: Some(n.clone()),
+                    path: None,
+                });
             }
         } else {
             ui.label(
@@ -67,14 +69,8 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
             .on_hover_text(trf("Changing it makes a path for state {} only", &[n]));
         }
     }
-    if path == was {
-        return false;
-    }
-    match st {
-        Some(n) => {
-            combo.set_state_path(&n, Some(path));
-        }
-        None => combo.set_path(&path),
-    }
-    true
+    (path != was).then_some(BarEdit::Path {
+        state: st,
+        path: Some(path),
+    })
 }
