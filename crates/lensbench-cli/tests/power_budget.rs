@@ -251,7 +251,11 @@ fn nsc_file(name: &str) -> String {
 
 /// 手で追える系から ids のブロックとカメラを外して nsc を回す
 fn nsc_without(name: &str, ids: &[&str]) -> (bool, Value, String) {
-    let mut v = hand_system();
+    nsc_of(name, hand_system(), ids)
+}
+
+/// プロジェクト v から ids のブロックとカメラを外して nsc を回す
+fn nsc_of(name: &str, mut v: Value, ids: &[&str]) -> (bool, Value, String) {
     let blocks = v["blocks"].as_array_mut().unwrap();
     blocks.retain(|b| !ids.iter().any(|i| b["id"] == *i) && b["type"] != "camera");
     let f = nsc_file(name);
@@ -261,27 +265,66 @@ fn nsc_without(name: &str, ids: &[&str]) -> (bool, Value, String) {
 }
 
 #[test]
-fn nsc_rejects_coatings_between_air() {
-    // 空気と空気の間の膜（ND）と理想の BS は非順次の場面の物にならない。黙って全部通す（検出が power-budget の
-    // 10・2・20 倍）のでなく誤りにする
-    for (name, out, what) in [
-        ("nsc-nd", &["L", "BS"][..], "ND1"),
-        ("nsc-bs", &["L", "ND"][..], "BS"),
-        ("nsc-ndbs", &["L"][..], "ND1"),
+fn nsc_counts_coatings_between_air() {
+    // 空気と空気の間の膜（ND）と理想の BS の分ける面は、厚さ 0 の板として非順次の場面に入り、膜の R・T で分かれる。
+    // 前は場面の物にならず、黙って全部通した（検出が power-budget の 10・2・20 倍）。BS の通る経路の検出器のパワーは
+    // power-budget の像面の値と同じ（膜の無い系は開口に入る分）。BS の反射の経路の像面も同じだけ受ける
+    let p0 = 0.01 * (1.0 - (-0.5f64).exp());
+    for (name, out, k, n) in [
+        ("nsc-air", &["L", "ND", "BS"][..], 1.0, 1),
+        ("nsc-nd", &["L", "BS"][..], 0.1, 1),
+        ("nsc-bs", &["L", "ND"][..], 0.5, 2),
+        ("nsc-ndbs", &["L"][..], 0.05, 2),
     ] {
         let (ok, r, err) = nsc_without(name, out);
-        assert!(!ok, "{name}: {r}");
-        assert!(
-            err.contains("between air and air") && err.contains(what),
-            "{name}: {err}"
-        );
+        assert!(ok, "{name}: {err}");
+        assert_eq!(r["warnings"], json!([]), "{name}");
+        let dets = r["detectors"].as_array().unwrap();
+        assert_eq!(dets.len(), n, "{name}");
+        for d in dets {
+            let p = d["power_w"].as_f64().unwrap();
+            assert!(close(p, p0 * k, 1e-9), "{name}: {p} {}", p0 * k);
+        }
+        // 収支は閉じる（ND の反射は外へ出る）
+        let b = &r["budget"];
+        let sum: f64 = [
+            "detected_w",
+            "absorbed_w",
+            "escaped_w",
+            "discarded_w",
+            "truncated_w",
+        ]
+        .iter()
+        .map(|x| b[x].as_f64().unwrap())
+        .sum();
+        assert!(close(sum, p0, 1e-9), "{name}: {b}");
+        let (ok, v, err) = run(&[
+            "power-budget",
+            &nsc_file(name),
+            "--glass-dir",
+            "tests/glass",
+            "--json",
+        ]);
+        assert!(ok, "{name}: {err}");
+        let rows = v["beams"][0]["rows"].as_array().unwrap();
+        let img = rows.iter().find(|x| x["at"] == "image").unwrap();
+        let pb = img["power_w"].as_f64().unwrap();
+        let det = dets[0]["power_w"].as_f64().unwrap();
+        assert!(close(det, pb, 1e-9), "{name}: nsc {det}, power-budget {pb}");
     }
+    // 開口を書いた ND の面（場面では絞り）は、開口の中で膜が効く
+    let mut v = hand_system();
+    v["blocks"][2]["surfaces"][0]["aperture"] = json!({"type": "circular", "max": 5});
+    let (ok, r, err) = nsc_of("nsc-nd-ap", v, &["L", "BS"]);
+    assert!(ok, "{err}");
+    let p = r["detectors"][0]["power_w"].as_f64().unwrap();
+    assert!(close(p, p0 * 0.1, 1e-9), "{p}");
 }
 
 #[test]
 fn nsc_takes_the_source_power() {
-    // 理想レンズと空気の間の ND・理想の BS（非順次で扱えない）を外した手で追える系: 非順次の光源のパワーは、光源の
-    // うち開口に入る分
+    // 理想レンズ（非順次で扱えない）と ND・理想の BS を外した手で追える系: 非順次の光源のパワーは、光源のうち
+    // 開口に入る分
     let (ok, r, err) = nsc_without("nsc", &["L", "ND", "BS"]);
     assert!(ok, "{err}");
     let p = &nsc_file("nsc");

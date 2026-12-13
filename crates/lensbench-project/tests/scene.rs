@@ -280,7 +280,8 @@ fn a_turn_is_the_lens_face() {
 }
 
 /// 理想の BS（厚みなし）の分ける面は、反射する経路では働きのある面として場面に入る（前は空気中のダミー面として外れ、
-/// 鏡のように光を折る面が図に無かった）。通る経路の同じ面はダミー面のまま。半径を持てば開口（Stop）
+/// 鏡のように光を折る面が図に無かった）。通る経路の同じ面（分岐比の膜のダミー面）も同じ面にまとまる（非順次で
+/// 分岐比の分だけ通す）。半径を持てば開口（Stop）
 #[test]
 fn an_ideal_splitter_face_is_in_the_scene() {
     let p = project(
@@ -317,10 +318,14 @@ fn an_ideal_splitter_face_is_in_the_scene() {
     let j = (1..x.1.system.surfaces.len())
         .find(|&j| x.1.system.surfaces[j].is_mirror())
         .unwrap();
-    assert_eq!(
-        sc.face_of(i, j),
-        Some(sc.faces.iter().position(|g| std::ptr::eq(g, f)).unwrap())
-    );
+    let k = sc.faces.iter().position(|g| std::ptr::eq(g, f)).unwrap();
+    assert_eq!(sc.face_of(i, j), Some(k));
+    let t = &xs[1 - i].1.system;
+    let jt = (1..t.surfaces.len())
+        .find(|&j| t.surfaces[j].comment == "BS split")
+        .unwrap();
+    assert_eq!(sc.face_of(1 - i, jt), Some(k));
+    assert!(f.coat.starts_with("I."), "{}", f.coat);
 }
 
 /// 機構部品は壁の面を持つ物になる

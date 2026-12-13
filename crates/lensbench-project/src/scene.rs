@@ -7,7 +7,8 @@
 //!   面の形はクリア半径＋チップゾーン（[`System::flat_from`]）まで、その外は玉の半径（[`System::lens_radius`]）まで
 //!   平らな輪、側面は玉の半径の円柱。2 面の軸がそろわない区間（偏心した玉）と、円でない開口の面（BS のキューブ）の
 //!   区間は縁を作らない（[`Object::closed`] が false）
-//! - 空気中の鏡は鏡、空気中で開口を持つ面と絞りは絞り、像面は検出器、理想レンズなど空気中の働きのある面は面にする
+//! - 空気中の鏡は鏡、空気中で開口を持つ面と絞りは絞り、像面は検出器、理想レンズなど空気中の働きのある面と、空気中の
+//!   膜の面（ND・理想の BS の分ける面。厚さ 0 の板）は面にする
 //! - 機構部品（系の `mechanics`）は、部品の座標の輪ごとの内壁・外壁の円柱と端の輪
 //!
 //! 面の名前は、展開の面の出どころ（[`SurfOrigin::face`]）の [`FaceId`]。まとめた面はどの名前・どの系の面から来たかを
@@ -32,7 +33,7 @@ pub enum ObjectKind {
     Mirror,
     /// 空気中の開口（絞り・遮光板）。開口の外は遮る
     Stop,
-    /// 空気中の働きのある面（理想レンズ・Jones 面・理想の BS の分ける面など）
+    /// 空気中の働きのある面（理想レンズ・Jones 面、膜の面（ND・理想の BS の分ける面）など）
     Plane,
     /// 検出器（像面）
     Detector,
@@ -187,8 +188,8 @@ fn sides(d: &Surface, md: &(Material, Material)) -> (Material, Material) {
     (before, after)
 }
 
-/// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中のダミー面は物ではない（None）。空気どうしの
-/// 部分反射（理想の BS の分ける面）は働きのある面
+/// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中の膜の無いダミー面は物ではない（None）。空気中の
+/// 膜の面（ND など）と空気どうしの部分反射（理想の BS の分ける面）は、厚さ 0 の板として働きのある面
 fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<ObjectKind> {
     let d = &s.surfaces[j];
     let partial = d.is_mirror() && d.reflect.is_some();
@@ -202,9 +203,9 @@ fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<
         ObjectKind::Stop
     } else if !matches!(d.action(), lensbench_core::action::Action::Refract) && !partial {
         ObjectKind::Plane
-    } else if partial {
-        // 空気どうしの部分反射（理想の BS の分ける面）: 反射で光の向きを変えるので物（通る側の経路では空気中の
-        // ダミー面のまま。反射の経路の面と同じ所に重なる）
+    } else if partial || !d.coat.is_empty() {
+        // 空気中の膜の面: 膜の R・T で反射・透過・吸収する厚さ 0 の板。理想の BS の分ける面は、通る経路では膜の
+        // ダミー面、反射の経路では部分反射の面で、同じ所の 1 つの面にまとまる
         ObjectKind::Plane
     } else {
         return None;
@@ -218,27 +219,6 @@ pub(crate) fn is_object(s: &System, j: usize) -> bool {
     }
     let (before, after) = sides(&s.surfaces[j], &media(s)[j]);
     kind_of(s, j, &before, &after).is_some()
-}
-
-/// 系 s の面のうち、膜を書いた空気と空気の間の面で、場面が膜を効かせないもの（ダミー面・空気どうしの部分反射＝理想の
-/// BS（場面では働きのある面）・絞り）。非順次の追跡はこの膜（ND・BS の分岐比）を扱えないので誤りにする
-pub fn air_coated(s: &System) -> Vec<usize> {
-    let md = media(s);
-    (1..s.image().min(s.surfaces.len()))
-        .filter(|&j| {
-            let d = &s.surfaces[j];
-            if !counts(s, j) || d.coat.is_empty() {
-                return false;
-            }
-            let (before, after) = sides(d, &md[j]);
-            before.is_air()
-                && after.is_air()
-                && (matches!(
-                    kind_of(s, j, &before, &after),
-                    None | Some(ObjectKind::Stop)
-                ) || (d.is_mirror() && d.reflect.is_some()))
-        })
-        .collect()
 }
 
 /// 面が光学面として場面に入るか（物体面・無視・座標ブレークを除く）
@@ -356,7 +336,7 @@ impl Scene {
                 dir = [0, 1, 2].map(|i| dir[i] - 2.0 * along * n[i]);
             }
             let (before, after) = sides(d, &md[j]);
-            // 空気中のダミー面: 物ではない
+            // 空気中の膜の無いダミー面: 物ではない
             let Some(kind) = kind_of(s, j, &before, &after) else {
                 continue;
             };

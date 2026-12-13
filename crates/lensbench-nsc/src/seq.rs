@@ -13,14 +13,13 @@ pub fn same_events(a: &[(usize, EventKind)], b: &[(usize, EventKind)]) -> bool {
             .all(|(x, y)| x.0 == y.0 && x.1.folded() == y.1.folded())
 }
 
-/// 非順次で出来事にならない面（絞り、ガラスの中の働きの無い面）か
+/// 非順次で出来事にならない面（膜の無い絞り、ガラスの中の働きの無い面）か
 fn silent(sc: &Scene, f: usize) -> bool {
     let face = &sc.faces[f];
     let kind = sc.objects[face.object].kind;
-    kind == ObjectKind::Stop
-        || (kind == ObjectKind::Lens
-            && face.minus.label() == face.plus.label()
-            && face.coat.is_empty())
+    face.coat.is_empty()
+        && (kind == ObjectKind::Stop
+            || (kind == ObjectKind::Lens && face.minus.label() == face.plus.label()))
 }
 
 /// 順次の経路 path を、面の対応 to_face（系の面 → 場面の面）で場面の面の出来事の列に（非順次で出来事にならない面と

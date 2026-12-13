@@ -340,13 +340,13 @@ pub struct NscResult {
 }
 
 /// 面の働き
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 enum Role {
     /// 媒質の境界（屈折・反射・全反射）
     Boundary,
     /// 鏡（両側で反射）
     Mirror,
-    /// 空気中の開口（開口の外で吸収）
+    /// 空気中の開口（開口の外で吸収。膜があれば開口の中は膜の境界）
     Stop,
     /// 検出器（[`Tracer::detectors`] の番号と、数える側: 0 = −z 側から、1 = +z 側から）
     Detector(usize, usize),
@@ -489,22 +489,6 @@ impl<'a> Tracer<'a> {
         if px == 0 || py == 0 || px * py > 16_000_000 {
             invalid!("nsc: detector pixels {px} × {py}");
         }
-        // 空気と空気の間の膜（ND・理想の BS の分岐比）は場面の物にならず、黙って全部通ってしまう
-        for (si, sy) in systems.iter().enumerate() {
-            if let Some(&j) = lensbench_project::scene::air_coated(sy).first() {
-                let d = &sy.surfaces[j];
-                let what = if d.comment.is_empty() {
-                    format!("surface {j}")
-                } else {
-                    format!("surface {j} ({})", d.comment)
-                };
-                invalid!(
-                    "nsc: {what} of {} has the coating {} between air and air (an ND filter or an ideal beam splitter), which the non-sequential trace doesn't handle",
-                    sc.systems[si],
-                    d.coat
-                );
-            }
-        }
         let wl = s0.wavelengths[w];
         let mut nmap = HashMap::new();
         indices(systems, w, &mut nmap);
@@ -551,19 +535,25 @@ impl<'a> Tracer<'a> {
             });
             let (role, bound) = match obj.kind {
                 ObjectKind::Detector => {
-                    // 像面の半直径（決まっていなければ、その系の面の半直径の最大）
-                    let sy = f
-                        .refs
-                        .first()
-                        .map_or(s0, |r| systems.get(r.system).copied().unwrap_or(s0));
-                    let semi = surf
-                        .map(|d| d.semi)
-                        .filter(|&v| v > 0.0)
-                        .unwrap_or_else(|| sy.surfaces.iter().map(|d| d.semi).fold(0.0, f64::max));
+                    // 像面の半直径。決まっていなければ、その系の視野の光線（主光線と瞳の縁）が像面に着く高さの最大
+                    // （自動の半直径と同じ求め方）。系の面の半直径の最大にはしない: 口の大きい部品があるだけで
+                    // 大きくなり、折り返しの系では像面の位置を横切る途中の光束を受けてしまう
+                    let semi = match opts.detector.half {
+                        Some(_) => 0.0,
+                        None => surf
+                            .map(|d| d.semi)
+                            .filter(|&v| v > 0.0)
+                            .unwrap_or_else(|| {
+                                let (sy, j) = f.refs.first().map_or((s0, s0.image()), |r| {
+                                    (systems.get(r.system).copied().unwrap_or(s0), r.surf)
+                                });
+                                sy.ray_heights().get(j).copied().flatten().unwrap_or(0.0)
+                            }),
+                    };
                     let [hx, hy] = opts.detector.half.unwrap_or([semi, semi]);
                     if !(hx > 0.0 && hy > 0.0 && hx.is_finite() && hy.is_finite()) {
                         if opts.detector.half.is_none() {
-                            invalid!("nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})");
+                            invalid!("nsc: the image surface has no semi-diameter and no ray of the fields reaches it, so give the detector half widths (half) ({lab})");
                         }
                         invalid!("nsc: detector half widths {hx} × {hy} mm ({lab})");
                     }
@@ -577,7 +567,10 @@ impl<'a> Tracer<'a> {
                             .count();
                         (m % 2) ^ usize::from(r.flipped)
                     });
-                    (Role::Detector(detectors.len() - 1, front), Bound::Rect { hx, hy })
+                    (
+                        Role::Detector(detectors.len() - 1, front),
+                        Bound::Rect { hx, hy },
+                    )
                 }
                 ObjectKind::Stop => {
                     // 遮る板の外径: 絞りの面の固定した機械半径、無ければ来た系の面の半直径・機械半径の最大
@@ -597,10 +590,10 @@ impl<'a> Tracer<'a> {
                     (Role::Stop, Bound::Disc { r })
                 }
                 ObjectKind::Mech => (Role::Wall, Bound::Extent),
-                ObjectKind::Plane => invalid!(
-                    "nsc: {lab} is an ideal lens or a Jones surface, which the non-sequential trace doesn't handle"
-                ),
-                _ if finishes[i].as_ref().is_some_and(|f| f.edge && f.reflect.is_some()) => {
+                _ if finishes[i]
+                    .as_ref()
+                    .is_some_and(|f| f.edge && f.reflect.is_some()) =>
+                {
                     (Role::Wall, Bound::Extent)
                 }
                 _ if mirror => (Role::Mirror, Bound::Extent),
@@ -619,9 +612,10 @@ impl<'a> Tracer<'a> {
             };
             let mut t_if = [None, None];
             let mut r_if = [None, None];
+            // 膜のある絞り（ND の面に開口を書いたものなど）は、開口の中で膜の境界になる
             let boundary = match role {
                 Role::Boundary => true,
-                Role::Detector(..) => !f.coat.is_empty(),
+                Role::Detector(..) | Role::Stop => !f.coat.is_empty(),
                 _ => false,
             };
             for s in 0..2 {
@@ -640,6 +634,9 @@ impl<'a> Tracer<'a> {
             }
             if fin.scatter.is_some() && matches!(role, Role::Detector(..) | Role::Pass) {
                 invalid!("nsc: {lab}: a detector or a surface without an action can't scatter");
+            }
+            if fin.scatter.is_some() && matches!(role, Role::Stop) && boundary {
+                invalid!("nsc: {lab}: a stop with a coating can't scatter (the finish would also scatter the light through the opening)");
             }
             let scatter = match &fin.scatter {
                 Some(sc) => Some((
@@ -847,9 +844,14 @@ impl<'a> Tracer<'a> {
                 pw = p2;
             }
             s.p = q;
+            // 膜のある絞りの開口の中は膜の境界
+            let role = match fd.role {
+                Role::Stop if fd.t_if[side].is_some() && self.stop_open(face, &h) => Role::Boundary,
+                r => r,
+            };
             // 素通りする面（働きの無い面・開いた絞り・検出器の裏）は、同じ点で通った面を全部除く（同じ所に重なった
             // 面の間を行き来しない）。ほかの出来事の後はその面だけ
-            let passing = match fd.role {
+            let passing = match role {
                 Role::Pass => true,
                 Role::Stop => self.stop_open(face, &h),
                 Role::Detector(_, front) => side != front,
@@ -874,7 +876,7 @@ impl<'a> Tracer<'a> {
                 p: q,
                 power,
             };
-            match fd.role {
+            match role {
                 Role::Pass => {
                     stack.push(s);
                 }

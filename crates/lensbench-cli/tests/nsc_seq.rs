@@ -165,3 +165,22 @@ fn round_trip_ghost_rows_are_ghosts() {
     assert_eq!(back["sequential"]["kind"], "none", "{back}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 遅延線（P25、像面の大きさを書いていない折り返しの系）: 既定の検出器は像面に着く光束の大きさで、像面の位置を
+/// 横切る途中の光束（V ブロックの 1 回目の反射の後）を受けない。前は系の面の半直径の最大（V ブロックの口、半幅
+/// 22.4 mm）で、1 位が順次の系に無い鏡 2 回の経路（パワー 1）になっていた。1 位は順次の系（反射 6 回、N-BK7 の
+/// 裸の面 2 回の透過）
+#[test]
+fn delay_line_detector_takes_the_image_beam() {
+    let mut a = vec!["nsc", "examples/projects/P25_delay_line.json"];
+    a.extend(OPTS);
+    let v = run(&a);
+    let d = &v["detectors"][0];
+    let h = d["half_mm"][0].as_f64().unwrap();
+    assert!(h > 1.0 && h < 3.0, "{d}");
+    let r = &v["paths"][0];
+    assert_eq!(r["sequential"]["kind"], "system", "{r}");
+    assert_eq!(r["reflections"], 6, "{r}");
+    let p = r["power_w"].as_f64().unwrap();
+    assert!((p - 0.917873).abs() < 1e-5, "{p}");
+}

@@ -673,6 +673,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             let mut s = Surface {
                 ap: f.ap,
                 semi: f.semi,
+                // 大きさを書かない理想の BS の面は光線から（非順次の場面の板の大きさにもなる）
+                semi_auto: f.semi <= 0.0,
                 coat: c,
                 comment: format!("{} {}", info.id, if k == si { "split" } else { "face" }),
                 ..Default::default()
