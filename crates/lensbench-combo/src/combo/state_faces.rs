@@ -336,3 +336,57 @@ impl Combo {
         }
     }
 }
+
+/// 文書 p の状態 n の、要素 id の面 surface の値 field を value にする操作（None は基本の値に戻す）。状態の並びが
+/// 無ければ基本の並びから始め、基本と同じ並びになれば状態の並びをやめる（[`Combo::set_state_edit`]・
+/// [`Combo::clear_state_edit`] と同じ並び）。面を持たない要素・文書に無い要素は None
+pub fn state_face_ops(
+    p: &lensbench_project::Project,
+    n: &str,
+    id: &str,
+    surface: usize,
+    field: &str,
+    value: Option<Value>,
+) -> Option<Vec<lensbench_project::doc_ops::DocOp>> {
+    use lensbench_project::doc_ops::DocOp;
+    let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
+    b.faces()?;
+    let pk = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+    let base = pk.edits();
+    let st = p.states.iter().find(|s| s.name == n)?;
+    let own = st.set.get(id).and_then(|m| m.get("surface_edits"));
+    let mut list = match (own, &value) {
+        (Some(v), _) => items_of(v),
+        (None, Some(_)) => base.clone(),
+        // 状態の並びが無ければ基本の値のまま
+        (None, None) => return Some(Vec::new()),
+    };
+    list.retain(|e| !(e.surface == surface && e.field == field));
+    match value {
+        Some(value) => list.push(SurfEdit {
+            surface,
+            field: field.into(),
+            value,
+        }),
+        None => list.extend(
+            base.iter()
+                .find(|e| e.surface == surface && e.field == field)
+                .cloned(),
+        ),
+    }
+    let v = if same_items(&list, &base) {
+        Value::Null
+    } else {
+        crate::combo_tree::edits_json(&list)
+    };
+    if v.is_null() && own.is_none() {
+        return Some(Vec::new());
+    }
+    let mut f = serde_json::Map::new();
+    f.insert("surface_edits".into(), v);
+    Some(vec![DocOp::SetState {
+        state: n.to_string(),
+        block: Some(id.to_string()),
+        fields: f,
+    }])
+}

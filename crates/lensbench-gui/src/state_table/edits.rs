@@ -232,7 +232,7 @@ impl McEdit {
     ) -> Option<Result<EditOps, String>> {
         use lensbench_combo::doc_edit as de;
         use lensbench_project::doc_ops::DocOp;
-        if let Some(r) = self.cell_ops(t, c, gv) {
+        if let Some(r) = self.cell_ops(t, c, gv, view, now) {
             return Some(r.map(|(ops, v)| (ops, None, v)));
         }
         if let McEdit::WithPicks(n, rows) = self {

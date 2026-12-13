@@ -3,7 +3,7 @@
 //! （[`ElemDoc`]）の操作、群・取り込みの中の群の移動と基本の絞りはブロックの操作で書く。ピックアップは文書が状態を
 //! 当てるときに当てるので、ピックアップの先へ値を書かない
 
-use super::{Item, McEdit, SysQ, Val};
+use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
 use crate::combo::Combo;
 use crate::gui_view::GuiView;
 use crate::sysset::{ApertureKind, Choice};
@@ -19,13 +19,15 @@ use serde_json::{Map, Value};
 pub(super) type CellOps = (Vec<DocOp>, Option<GuiView>);
 
 impl McEdit {
-    /// セルの編集を文書 t の操作にする（gv は今の見え方、c は群の番号を名前に引くため）。まだ直に書かない行・
-    /// 文書に id の無い要素は None（呼ぶ側は前の当て方へ）
+    /// セルの編集を文書 t の操作にする（gv は今の見え方、c は群の番号を名前に引くため、view と now は面の値の
+    /// 基本の値を読むため）。まだ直に書かない行・文書に id の無い要素は None（呼ぶ側は前の当て方へ）
     pub(super) fn cell_ops(
         &self,
         t: &Project,
         c: &Combo,
         gv: &GuiView,
+        view: &View,
+        now: FaceNow,
     ) -> Option<Result<CellOps, String>> {
         let (it, st, v) = match self {
             McEdit::Set(it, st, v) => (it, st.as_deref(), Some(v)),
@@ -52,6 +54,7 @@ impl McEdit {
             Item::Shift(g) => shift_ops(t, c, *g, st, v),
             Item::ZShift(id, g) => zshift_ops(t, id, *g, st, v),
             Item::Stop if st.is_none() => stop_ops(t, v?),
+            Item::Face(f) => face_ops(t, gv, f, st, v, view, now),
             _ => None,
         }
     }
@@ -256,4 +259,61 @@ fn stop_ops(t: &Project, v: &Val) -> Option<Result<CellOps, String>> {
     }
     let ops = lensbench_combo::doc_edit::stop_ops(t, at)?;
     Some(Ok((ops, None)))
+}
+
+/// 要素の面の値の行: 基本は要素のブロックの写しに書き（[`ElemDoc::ops`]）、状態は状態の面の上書きの並び
+/// （[`lensbench_combo::combo::state_face_ops`]）。ロックした要素は変えない。並びの値（非球面係数など）の 1 つの番号を
+/// やめるのは、その番号だけ基本の値に戻す（状態の上書きは並びごと）
+fn face_ops(
+    t: &Project,
+    gv: &GuiView,
+    f: &Face,
+    st: Option<&str>,
+    v: Option<&Val>,
+    view: &View,
+    now: FaceNow,
+) -> Option<Result<CellOps, String>> {
+    use lensbench_combo::combo::state_face_ops;
+    let none = || Some(Ok((Vec::new(), None)));
+    find_block(&t.blocks, &f.id)?.faces()?;
+    let d = McDoc::of(t, gv.state.as_deref(), &gv.sys_own);
+    let raw = |st: Option<&str>| f.raw(&d, st, now, &view.base_cache);
+    let Some(v) = v else {
+        let n = st?;
+        let one = match f.idx {
+            Some(i) => match (d.face(&f.id, n, f.surf, &f.field), raw(None)) {
+                (Some(Value::Array(mut a)), Some(Value::Array(b))) => {
+                    if i < a.len() {
+                        a[i] = b.get(i).cloned().unwrap_or(Value::from(0.0));
+                    }
+                    (a != b).then_some(Value::Array(a))
+                }
+                _ => None,
+            },
+            None => None,
+        };
+        let ops = state_face_ops(t, n, &f.id, f.surf, &f.field, one)?;
+        return Some(Ok((ops, None)));
+    };
+    if gv.is_locked(&f.id) {
+        return none();
+    }
+    let Some(x) = face_json(&f.field, v, f.idx, raw(st).as_ref()) else {
+        return none();
+    };
+    match st {
+        Some(n) => Some(Ok((
+            state_face_ops(t, n, &f.id, f.surf, &f.field, Some(x))?,
+            None,
+        ))),
+        None => {
+            let before = ElemDoc::read(t, None, &f.id)?;
+            let mut e = before.clone();
+            // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
+            if e.pick.write_face(f.surf, &f.field, x).is_err() {
+                return none();
+            }
+            Some(e.ops(&before, t, None).map(|ops| (ops, None)))
+        }
+    }
 }

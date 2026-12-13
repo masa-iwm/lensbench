@@ -15,7 +15,7 @@ fn table_edits_match_the_combination() {
     names.sort();
     let none = |_: &Face| None;
     let view = View::default();
-    let (mut same, mut skipped) = (0, 0);
+    let (mut same, mut skipped, mut faces) = (0, 0, 0);
     for f in names {
         let v: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
@@ -67,6 +67,21 @@ fn table_edits_match_the_combination() {
             }
             edits.push(McEdit::Clear(Item::On(id.clone()), s1.clone()));
             edits.push(McEdit::Clear(Item::Air(id.clone()), s1.clone()));
+            // 面の値（基本の列は要素のブロック、状態の列は状態の面の上書きの並び）
+            let face = |surf, field: &str, idx| {
+                Item::Face(Face {
+                    id: id.clone(),
+                    surf,
+                    field: field.into(),
+                    idx,
+                })
+            };
+            for st in [None, Some(s0.clone())] {
+                edits.push(McEdit::Set(face(0, "r", None), st.clone(), Val::Num(123.0)));
+                edits.push(McEdit::Set(face(1, "k", None), st.clone(), Val::Num(-0.5)));
+                edits.push(McEdit::Set(face(0, "semi", None), st, Val::Num(4.5)));
+            }
+            edits.push(McEdit::Clear(face(0, "r", None), s1.clone()));
         }
         // 状態の列のほかの行（系の値・面の値・絞り・置き方・構成・経路）: 今の値を少し変える・やめる
         let cx = Cx {
@@ -174,6 +189,10 @@ fn table_edits_match_the_combination() {
                 (Ok(x), Ok(y)) => {
                     assert_eq!(x, y, "{f} {e:?}");
                     same += 1;
+                    faces += usize::from(matches!(
+                        e,
+                        McEdit::Set(Item::Face(_), ..) | McEdit::Clear(Item::Face(_), _)
+                    ));
                 }
                 (Err(_), Err(_)) => {}
                 // 光束が当てる状態を消す・光束と同じ名前にするのは、組合せは通すが操作は断る
@@ -182,6 +201,55 @@ fn table_edits_match_the_combination() {
             }
         }
     }
-    eprintln!("same {same} skipped {skipped}");
+    eprintln!("same {same} skipped {skipped} faces {faces}");
     assert!(same > 100, "{same} {skipped}");
+}
+
+/// 並びの値（非球面係数）の番号ごとの面のセル: 状態の列で番号 1・2 を変え、1 つずつやめると、ほかの番号が残る間は
+/// 状態の並びを残し、全部やめると基本の値に戻る。どの段も文書の操作が組合せに当てて書き出した文書と同じ
+#[test]
+fn asphere_index_cells_match_the_combination() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let v: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("P6_states_focus_group.json")).unwrap(),
+    )
+    .unwrap();
+    let mut c = Combo::from_project(&v, &dir).unwrap();
+    c.freeze_ids();
+    let mut p = c.to_project().unwrap();
+    let view = View::default();
+    // 今の系の基本の非球面係数（3 つとも 0）
+    let now = |f: &Face| (f.field == "asph").then(|| json!([0.0, 0.0, 0.0]));
+    let face = |idx| {
+        Item::Face(Face {
+            id: "L1".into(),
+            surf: 0,
+            field: "asph".into(),
+            idx: Some(idx),
+        })
+    };
+    let n = "near".to_string();
+    let edits = [
+        McEdit::Set(face(1), Some(n.clone()), Val::Num(1e-5)),
+        McEdit::Set(face(2), Some(n.clone()), Val::Num(-2e-7)),
+        McEdit::Clear(face(1), n.clone()),
+        McEdit::Clear(face(2), n.clone()),
+    ];
+    for (k, e) in edits.iter().enumerate() {
+        let c = Combo::from_project(&serde_json::to_value(&p).unwrap(), &dir).unwrap();
+        let gv = crate::gui_view::GuiView::of(&c);
+        let Some(Ok((ops, ..))) = e.ops(&p, &c, &gv, &view, &now) else {
+            panic!("no ops {e:?}");
+        };
+        let mut old = c.clone();
+        e.apply_combo(&mut old, &view, &now);
+        let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
+        let x = serde_json::to_value(old.to_project().unwrap()).unwrap();
+        assert_eq!(x, serde_json::to_value(&q).unwrap(), "{e:?}");
+        let own = q.states.iter().find(|s| s.name == n).unwrap().set.get("L1");
+        let list = own.and_then(|m| m.get("surface_edits"));
+        // 番号 1 をやめた後も番号 2 が残り、全部やめると状態の並びは無い
+        assert_eq!(list.is_some(), k < 3, "{e:?} {list:?}");
+        p = q;
+    }
 }

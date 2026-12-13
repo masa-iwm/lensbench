@@ -43,6 +43,7 @@ pub mod raw;
 pub mod state_elem;
 mod state_faces;
 pub use state_elem::F64Mut;
+pub use state_faces::state_face_ops;
 pub mod state_set;
 pub mod state_sys;
 pub mod states;
