@@ -1,7 +1,6 @@
 //! 状態の系の値（プロジェクトの `states[].system`）: 状態はプロジェクトの形のまま持ち、GUI の欄はそのつど基本の値に
 //! 当てた見え方（[`SysSnap`]）を作って読み書きする。持つのは基本と違う項目だけ
 
-use super::Combo;
 use crate::sys_parts::SysParts;
 use crate::sysset::SysSnap;
 use serde_json::{json, Map, Value};
@@ -30,7 +29,7 @@ impl SysSnap {
 
     /// ファイルに書く形の項目（物体が無限遠ならテレセントリックは書かない＝なし）
     pub fn file_items(&self) -> Map<String, Value> {
-        let mut t = Combo::default();
+        let mut t = crate::sys_doc::SysDoc::blank();
         t.apply_snap(self);
         let mut v = json!({});
         t.put_settings(&mut v);
@@ -53,7 +52,7 @@ impl SysSnap {
 
 /// 基本の値 base に、状態の `system` の系の値の項目を当てた値。読めなければ誤り
 pub(crate) fn snap_of(base: &SysSnap, sys: &Map<String, Value>) -> Result<SysSnap, String> {
-    let mut t = Combo::default();
+    let mut t = crate::sys_doc::SysDoc::blank();
     t.apply_snap(base);
     let mut v = json!({});
     t.put_settings(&mut v);

@@ -7,8 +7,13 @@
 use lensbench_project::MediumSpec;
 use serde::{Deserialize, Serialize};
 
-use super::{Combo, Pick};
-use crate::combo_tree::{Branch, Loc};
+#[cfg(feature = "combination")]
+use super::Combo;
+use super::Pick;
+#[cfg(feature = "combination")]
+use crate::combo_tree::Branch;
+#[cfg(feature = "combination")]
+use crate::combo_tree::Loc;
 
 /// 新しい要素の後の空気の初めの値 [mm]
 pub const NEW_AIR: f64 = 5.0;
@@ -87,6 +92,7 @@ impl Pick {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Branch {
     /// 口の最初の空気（無ければ 0）
     pub(crate) fn lead_t(&self) -> f64 {
@@ -94,6 +100,7 @@ impl Branch {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 loc の要素の後の空気（状態 st の値。状態に値が無ければ基本の値）
     pub fn air_at(&self, loc: &[usize], st: Option<&str>) -> f64 {
@@ -101,6 +108,7 @@ impl Combo {
     }
 
     /// 場所 loc の要素の後の空気を変える口（状態 st なら状態の値を作る）
+    #[cfg(feature = "combination")]
     pub fn air_at_mut(&mut self, loc: &[usize], st: Option<&str>) -> Option<super::F64Mut<'_>> {
         self.air_mut_in(loc, st)
     }
@@ -225,6 +233,7 @@ impl Combo {
     }
 
     /// 要素と、その後の空気の並びだけを決めた組合せ（ほかは既定）
+    #[cfg(feature = "combination")]
     pub fn with_elems_air(v: Vec<(Pick, f64)>) -> Combo {
         let mut c = Combo::default();
         c.set_elems_air(v);

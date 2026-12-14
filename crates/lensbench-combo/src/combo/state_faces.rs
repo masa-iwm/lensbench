@@ -3,6 +3,7 @@
 //! [`Combo::follow_base_edits`] で状態の並びの受け継いだ項目を合わせる
 
 use super::*;
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 
 /// 値が同じか（数は 1 と 1.0 を同じに）
@@ -40,6 +41,7 @@ fn same_items(a: &[SurfEdit], b: &[SurfEdit]) -> bool {
             .all(|e| same(find(b, e.surface, &e.field), Some(&e.value)))
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の、状態 n で使う面の上書きの並び（状態が持つ丸ごとの並び。持たなければ None）
     pub fn edits_in(&self, l: &[usize], n: &str) -> Option<Vec<SurfEdit>> {

@@ -475,8 +475,8 @@ pub(crate) struct GlassFilter {
     pub vd: Range,
 }
 
-pub(crate) use crate::combo::Combo;
 #[cfg(test)]
+pub(crate) use crate::combo::Combo;
 use crate::combo::Pick;
 pub(crate) use crate::combo_doc::ComboDoc;
 
@@ -740,16 +740,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         let (reversed, z) = negative_preview_focus(r.efl, t, r.curv);
         p.set_reversed(reversed != p.reversed());
         let stop_gap = 2.0;
-        let c = {
-            let mut c0 = Combo::with_elems(vec![p]);
-            c0.set_air_after(0, f);
-            c0.name = format!("{} {}", r.vendor, r.part);
-            c0.set_lead_dia((r.diameter * 0.6).max(0.5));
-            *c0.stop_gap_mut() = stop_gap;
-            c0.sys.object_distance = Some(-(stop_gap + z));
-            c0
-        };
-        return c.project();
+        return one_elem_doc(r, &p, stop_gap, f, Some(-(stop_gap + z)));
     }
     // 傾けた素子（45° の鏡など）は光軸方向にも広がるので、絞りを素子の手前の端より前に置き、
     // 像面も素子の端より外に置く（絞りが素子に重なり、光線が絞りより前で折れて見えるのを避ける）
@@ -770,15 +761,39 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     if tilt > 0.0 {
         air = air.max(half * tilt.cos() + 10.0);
     }
-    let c = {
-        let mut c0 = Combo::with_elems(vec![p]);
-        c0.set_air_after(0, air);
-        c0.name = format!("{} {}", r.vendor, r.part);
-        c0.set_lead_dia((r.diameter * 0.6).max(0.5));
-        *c0.stop_gap_mut() = stop_gap;
-        c0
+    one_elem_doc(r, &p, stop_gap, air, None)
+}
+
+/// 要素 p を 1 つ置く文書（新しい文書の系の値で、入射瞳径は玉の径の 6 割。前の絞りから stop_gap、要素の後の空気は
+/// air、物体距離は obj）
+fn one_elem_doc(r: &LensRow, p: &Pick, stop_gap: f64, air: f64, obj: Option<f64>) -> Value {
+    use lensbench_project::Block;
+    let mut q = lensbench_combo::doc_open::empty();
+    q.name = format!("{} {}", r.vendor, r.part);
+    let d = (r.diameter * 0.6).max(0.5);
+    q.aperture.value = d;
+    q.object_distance = obj;
+    let id = lensbench_combo::fig_edit::new_id(&q, p);
+    let air_block = |t| Block::Air {
+        id: String::new(),
+        t,
+        medium: None,
     };
-    c.project()
+    q.blocks = vec![
+        Block::Stop {
+            id: String::new(),
+            semi: d / 2.0,
+            aperture: None,
+            scatter: None,
+            reflectance: None,
+            place: Default::default(),
+            faces: Default::default(),
+        },
+        air_block(stop_gap),
+        p.out_block(&id),
+        air_block(air),
+    ];
+    serde_json::to_value(q).unwrap_or_default()
 }
 
 /// 機構部品の置く要素・保持する要素の id が今の要素に無いか（空は面 1・保持なしで、無いとは言わない）

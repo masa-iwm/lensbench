@@ -6,6 +6,7 @@
 
 use crate::combo::Pick;
 use crate::face_edit::FaceWrite;
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
@@ -393,6 +394,7 @@ fn one(k: &str, v: f64) -> Map<String, Value> {
     m
 }
 
+#[cfg(feature = "combination")]
 impl crate::combo::Combo {
     /// 文書の操作 ops を当てた文書 q に、組合せを合わせる（変わった要素と空気だけを q から作り直す）。合わせられない
     /// 操作（並びの形・状態・系の値を変えるもの）があれば false で、呼ぶ側は q から組合せを作り直す。false のとき

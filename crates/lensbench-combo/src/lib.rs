@@ -3,6 +3,9 @@
 //!
 //! GUI のクレートから分けた（serve の場が組合せを文書として持てるように）。文言の和訳の表は GUI が持ち、
 //! [`i18n::install`] で渡す（渡さなければ英語）
+//!
+//! 組合せ（`combo::Combo`）と、それを読み書きする前の当て方は feature `combination` の中だけにある。文書の操作を
+//! 前の当て方と照合する試験だけが使い（このクレートと GUI の試験）、本番のコードは組合せを作らない
 #![allow(clippy::unwrap_used, clippy::panic)] // GUI から移したコード（試験の外の unwrap は GUI と同じく許す）
 
 pub mod bar_edit;

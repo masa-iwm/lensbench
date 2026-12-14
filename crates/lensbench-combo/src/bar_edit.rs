@@ -5,7 +5,9 @@ use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
+#[cfg(feature = "combination")]
 use crate::combo::Combo;
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 
 /// 上の並びの編集 1 つ
@@ -127,6 +129,7 @@ pub fn state_names(p: &Project) -> Vec<String> {
 }
 
 /// 編集 e を組合せ c に当てる（前の当て方。照合の試験に）
+#[cfg(feature = "combination")]
 pub fn bar_on_combo(c: &mut Combo, e: &BarEdit) {
     match e {
         BarEdit::AddState(n) => c.push_state(n),

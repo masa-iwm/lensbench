@@ -2,11 +2,15 @@
 //! 仕上げはプロジェクトと同じく面の行・面の上書き・絞り・玉の縁・機構部品の項目に持ち、一覧
 //! （[`lensbench_project::finish_json`] の形）は読むたびに集めた見え方
 
+#[cfg(feature = "combination")]
 use serde_json::{json, Value};
 
+#[cfg(feature = "combination")]
 use super::Combo;
+#[cfg(feature = "combination")]
 use crate::combo_tree::Loc;
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 要素のブロック（id 付き）と機構部品を、プロジェクトの JSON の形で並べたもの（仕上げの行き来に使う）
     fn finish_doc(&self) -> (Vec<Loc>, Value) {

@@ -104,6 +104,7 @@ pub(super) fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
     })
 }
 
+#[cfg(test)]
 fn list<'a>(c: &'a Combo, owner: &Option<Id>) -> Option<&'a Vec<McPick>> {
     match owner {
         None => Some(&c.mc_picks),
@@ -123,6 +124,7 @@ fn list_mut<'a>(c: &'a mut Combo, owner: &Option<Id>) -> Option<&'a mut Vec<McPi
 }
 
 /// 状態 to の行 it のピックアップ
+#[cfg(test)]
 pub(super) fn pick_of<'a>(c: &'a Combo, it: &Item, to: &str) -> Option<&'a McPick> {
     let (loc, key) = key_of(it);
     list(c, &loc)?.iter().find(|m| m.key == key && m.to == to)
@@ -294,6 +296,7 @@ pub(crate) fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
 }
 
 /// 保存の形: 順位の順に（要素の id（組合せの行は None）, 行の名前）
+#[cfg(test)]
 pub(crate) fn order_json(c: &Combo) -> Vec<(Option<String>, String)> {
     let mut v: Vec<(u32, Option<String>, String)> = c
         .mc_rank
@@ -370,6 +373,7 @@ pub(super) fn shift_comment_order(c: &mut Combo, k: usize) {
 }
 
 /// ピックアップのある行（表に出す）
+#[cfg(test)]
 pub(super) fn rows(c: &Combo) -> Vec<Item> {
     let mut out: Vec<Item> = c
         .mc_picks

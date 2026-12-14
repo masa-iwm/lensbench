@@ -1,9 +1,13 @@
 //! 状態のブロックの値（プロジェクトの `states[].set`）: ブロックの id → 項目 → 値を、プロジェクトの形のまま持つ
 
+#[cfg(feature = "combination")]
 use super::Combo;
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
+#[cfg(feature = "combination")]
 use serde_json::{Map, Value};
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 状態 n のブロック id の項目 k の値
     pub fn state_item(&self, n: &str, id: &str, k: &str) -> Option<&Value> {
@@ -66,6 +70,7 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 群 g（[`Combo::groups`] の番号）の状態 n の移動
     pub fn group_state_shift(&self, g: usize, n: &str) -> Option<f64> {

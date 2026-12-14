@@ -4,12 +4,20 @@
 //! 状態の値を書くとき、要素・空気の id を固める（[`Pick::id`]・空気の id）。固めた id が無ければ状態の値も無い
 //! （自動の id は要素を足す・消すと変わるので、値の鍵にしない）
 
+#[cfg(feature = "combination")]
 use super::air::first_mut;
-use super::{place_fields, Combo, ElemKind, Pick, StatePlace};
+#[cfg(feature = "combination")]
+use super::Combo;
+use super::{place_fields, ElemKind, Pick, StatePlace};
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 use serde_json::{json, Map, Value};
-use std::ops::{Deref, DerefMut};
+#[cfg(feature = "combination")]
+use std::ops::Deref;
+#[cfg(feature = "combination")]
+use std::ops::DerefMut;
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の状態の値の id（固めた id。空なら状態の値も無い）
     pub fn elem_key(&self, l: &[usize]) -> Option<&str> {
@@ -46,6 +54,7 @@ impl Combo {
     }
 
     /// 空気の名前（[`Combo::air_name`]）を引く表。要素の id とほかの id の集まりを 1 度だけ作る
+    #[cfg(feature = "combination")]
     pub fn air_names(&self) -> AirNames<'_> {
         AirNames {
             c: self,
@@ -116,6 +125,7 @@ impl Combo {
 }
 
 /// ON/OFF
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の状態 st での ON/OFF
     pub fn on_in(&self, l: &[usize], st: Option<&str>) -> bool {
@@ -141,6 +151,7 @@ impl Combo {
 }
 
 /// 置き方（偏心・傾き。鏡は傾きの欄）
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の状態 n の偏心・傾き（状態の値が無ければ None）
     pub fn state_place(&self, l: &[usize], n: &str) -> Option<StatePlace> {
@@ -244,6 +255,7 @@ pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static st
     }
 }
 
+#[cfg(feature = "combination")]
 /// 書き出す状態の値の表: 要素 p（id）の状態の値 m のうち、今の種類で書ける項目（取り込みの構成は今の出どころに
 /// 当て直す）
 pub(crate) fn elem_out(p: &Pick, id: &str, m: &Map<String, Value>) -> Map<String, Value> {
@@ -329,6 +341,7 @@ impl Pick {
 }
 
 /// .zmx の取り込みの構成の番号
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の取り込みの、状態 n でのマルチコンフィグの番号（出どころが構成の番号だけ違うときだけ。無ければ None）
     pub fn state_config(&self, l: &[usize], n: &str) -> Option<usize> {
@@ -377,6 +390,7 @@ pub(crate) fn config_of(p: &Pick, src: &Value) -> Option<usize> {
 }
 
 /// 空気の厚さ
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の後の k 番目の空気の、状態 n の厚さ（状態の値が無ければ None）
     pub fn state_air_k(&self, l: &[usize], k: usize, n: &str) -> Option<f64> {
@@ -546,9 +560,11 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 写しの要素の場所、重なった要素の id、重なった後の空気（番号と id）
 type Copied = (Vec<usize>, Option<String>, Vec<(usize, String)>);
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// どの状態でも、id from の状態の値を id to にも写す
     fn copy_state_id(&mut self, from: &str, to: &str) {
@@ -560,12 +576,14 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 状態の値を書く厚さの口（[`Combo::gap`]・[`Combo::air_at_mut`]）。状態の値なら、離すときに状態の表へ書く
 pub enum F64Mut<'a> {
     Plain(&'a mut f64),
     State(StateF64<'a>),
 }
 
+#[cfg(feature = "combination")]
 /// 状態 n の id の項目 k の値。離すときに書く
 pub struct StateF64<'a> {
     c: &'a mut Combo,
@@ -575,8 +593,10 @@ pub struct StateF64<'a> {
     v: f64,
 }
 
+#[cfg(feature = "combination")]
 impl<'a> StateF64<'a> {
     /// 状態 n の id の項目 k（無ければ base で作る）
+    #[cfg(feature = "combination")]
     pub(crate) fn new(c: &'a mut Combo, n: &str, id: String, k: &'static str, base: f64) -> Self {
         let v = c
             .state_item(n, &id, k)
@@ -592,6 +612,7 @@ impl<'a> StateF64<'a> {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Drop for StateF64<'_> {
     fn drop(&mut self) {
         let (n, id, k, v) = (self.n.clone(), self.id.clone(), self.k, self.v);
@@ -599,6 +620,7 @@ impl Drop for StateF64<'_> {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Deref for F64Mut<'_> {
     type Target = f64;
     fn deref(&self) -> &f64 {
@@ -609,6 +631,7 @@ impl Deref for F64Mut<'_> {
     }
 }
 
+#[cfg(feature = "combination")]
 impl DerefMut for F64Mut<'_> {
     fn deref_mut(&mut self) -> &mut f64 {
         match self {
@@ -618,8 +641,10 @@ impl DerefMut for F64Mut<'_> {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の後の最初の空気を変える口（状態 st なら状態の値。無ければ基本の値で作る）
+    #[cfg(feature = "combination")]
     pub fn air_mut_in(&mut self, l: &[usize], st: Option<&str>) -> Option<F64Mut<'_>> {
         match st {
             Some(n) => {
@@ -634,6 +659,7 @@ impl Combo {
     }
 
     /// BS（場所 l）の口 k の先の最初の空気を変える口（状態の値は id のある空気だけ）
+    #[cfg(feature = "combination")]
     pub fn lead_mut_in(&mut self, l: &[usize], k: usize, st: Option<&str>) -> Option<F64Mut<'_>> {
         let id = self.lead_air_id(l, k).to_string();
         match st.filter(|_| !id.is_empty()) {
@@ -650,6 +676,7 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 空気の名前の表（[`Combo::air_names`]）
 pub struct AirNames<'a> {
     c: &'a Combo,
@@ -659,6 +686,7 @@ pub struct AirNames<'a> {
     taken: std::collections::BTreeSet<String>,
 }
 
+#[cfg(feature = "combination")]
 impl AirNames<'_> {
     /// 場所 l の要素の後の k 番目の空気の id（[`Combo::air_name`]）
     pub fn name(&self, l: &[usize], k: usize) -> Option<String> {

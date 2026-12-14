@@ -41,6 +41,11 @@ impl SysDoc {
         }
     }
 
+    /// 新しい文書の系の値（ブロック・状態の無い既定の系）。系の値を読み書きする規則（[`SysParts`]）を当てる台
+    pub fn blank() -> SysDoc {
+        SysDoc::new(&crate::combo::default_sys(), None, &BTreeSet::new())
+    }
+
     /// 書いた文書（視野の条件は下書きが読めれば下書きから、読めない間は前の文書のまま。開口が EPD なら前の絞りの
     /// 半径は入射瞳径の半分。組合せと同じ）
     pub fn doc(&self) -> Project {
@@ -69,7 +74,7 @@ impl SysDoc {
 }
 
 /// 文書の視野の条件を窓の下書きにする（組合せの読み方と同じ）
-fn draft_of(s: Option<FieldSolveSpec>) -> FieldSolve {
+pub(crate) fn draft_of(s: Option<FieldSolveSpec>) -> FieldSolve {
     match s {
         Some(FieldSolveSpec::Position { surface }) => FieldSolve {
             cond: SolveCond::Position,

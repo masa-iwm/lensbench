@@ -137,3 +137,5 @@ winresource = "0.1"
 egui_kittest = { version = "0.38", features = ["eframe"] }
 # Web 版の書き出しのメニューの形式を書き出しの側と突き合わせる
 lensbench-export = { path = "../lensbench-export" }
+# 文書の操作を前の当て方（組合せ）と照合する試験（段 5d-3e-5e で期待値に替えて消す）
+lensbench-combo = { path = "../lensbench-combo", features = ["combination"] }

@@ -3,14 +3,19 @@
 //! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す（[`Combo::project`]）。
 //! 要素のブロックの id（= 玉・群の名前）で、レイアウト図の玉と組合せの要素を結ぶ。画面（図・欄）は GUI のクレート
 
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+#[cfg(feature = "combination")]
 use crate::combo_tree::Loc;
 pub use crate::combo_tree::{Branch, Gap};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
+#[cfg(feature = "combination")]
+use crate::i18n::trf;
+#[cfg(feature = "combination")]
 use crate::sysset::{ApertureKind, FieldSolve};
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
@@ -42,6 +47,7 @@ pub mod raw;
 #[doc(hidden)]
 pub mod state_elem;
 mod state_faces;
+#[cfg(feature = "combination")]
 pub use state_elem::F64Mut;
 pub use state_faces::state_face_ops;
 pub mod state_set;
@@ -614,6 +620,7 @@ pub struct StatePlace {
 
 /// 組合せ（要素の並びと、系の条件。系の設定は [`crate::sysset`]）
 #[derive(Debug, Clone, PartialEq)]
+#[cfg(feature = "combination")]
 pub struct Combo {
     pub name: String,
     /// 要素の並び（群は群のノードの入れ子）
@@ -654,7 +661,7 @@ pub struct Combo {
 pub const STOP_SEMI: f64 = 2.5;
 
 /// 新しい組合せの系の値（EPD 5 mm、F・d・C 線、視野 0・1・2 度、SCHOTT）
-fn default_sys() -> lensbench_project::Project {
+pub(crate) fn default_sys() -> lensbench_project::Project {
     serde_json::from_value(json!({
         "wavelengths": [{"um": 0.4861327}, {"um": 0.5875618}, {"um": 0.6562725}],
         "primary": 2,
@@ -665,6 +672,7 @@ fn default_sys() -> lensbench_project::Project {
     .expect("default system values")
 }
 
+#[cfg(feature = "combination")]
 /// 半径 semi の id の無い絞りのブロック
 fn lead_stop_block(semi: f64) -> lensbench_project::Block {
     lensbench_project::Block::Stop {
@@ -678,6 +686,7 @@ fn lead_stop_block(semi: f64) -> lensbench_project::Block {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Default for Combo {
     fn default() -> Self {
         Combo {
@@ -699,6 +708,7 @@ impl Default for Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 要素の数（分岐の先も）・状態の数・面の上書きの数（消す操作の後に「Ctrl+Z で戻す」を出す）
     pub fn census(&self) -> [usize; 3] {

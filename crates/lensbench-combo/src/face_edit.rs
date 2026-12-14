@@ -3,7 +3,9 @@
 //! 系の面の番号から要素と要素の面を引くのに、組んだ系の面の表の要るところ（[`FaceAt`]）と、要素のブロックの面の範囲
 //! （serve の `blocks`）を使う。
 
-use crate::combo::{Combo, ElemKind};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::ElemKind;
 use crate::i18n::tr;
 use serde_json::{Map, Value};
 
@@ -354,6 +356,7 @@ impl FaceMap {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 経路に沿った要素の種類（[`FaceMap::route`] の kind）
     pub fn elem_kind_at(&self, k: usize) -> Option<ElemKind> {

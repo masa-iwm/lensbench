@@ -6,7 +6,10 @@ use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::{Combo, ElemKind, Pick};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::{ElemKind, Pick};
+#[cfg(feature = "combination")]
 use crate::combo_tree::Gap;
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
 use crate::elem_doc::ElemDoc;
@@ -448,6 +451,7 @@ fn stop_gap(p: &Project, t: f64) -> Option<Result<Vec<DocOp>, String>> {
 }
 
 /// 図の縦の偏心 d と傾き a を組合せに足す（GUI の `View::nudge` と同じ）
+#[cfg(feature = "combination")]
 fn nudge(c: &mut Combo, k: usize, vert: usize, xz: bool, d: f64, a: f64) {
     let Some(l) = c.chain().get(k).map(|s| s.loc.clone()) else {
         return;
@@ -477,6 +481,7 @@ fn nudge(c: &mut Combo, k: usize, vert: usize, xz: bool, d: f64, a: f64) {
 }
 
 /// 組合せの写しに同じ編集を当てる（前の当て方。照合の試験だけ、5d-3e で消す）
+#[cfg(feature = "combination")]
 pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
     match e {
         FigEdit::Gap { k: None, t } => *c.stop_gap_mut() = *t,
@@ -574,6 +579,7 @@ pub fn drag_from_doc(
 }
 
 /// 図のドラッグの始めの値の前の読み方（組合せから。照合の試験だけ、5d-3e で消す）
+#[cfg(feature = "combination")]
 pub fn drag_from(c: &Combo, k: usize, vert: usize) -> Option<(Gaps, f64)> {
     let s = c.chain().get(k)?.clone();
     let gaps = (

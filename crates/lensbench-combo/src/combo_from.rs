@@ -10,9 +10,15 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::Air;
-use crate::combo::{Combo, ElemKind, Elems, GroupNode, Node, Pick, SurfKind, SurfRow};
-use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
-use lensbench_project::{Block, FieldSolveSpec, FieldsSpec, Project};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::{ElemKind, Elems, GroupNode, Node, Pick, SurfKind, SurfRow};
+use crate::sysset::ApertureKind;
+#[cfg(feature = "combination")]
+use crate::sysset::{FieldSolve, SolveCond};
+#[cfg(feature = "combination")]
+use lensbench_project::FieldSolveSpec;
+use lensbench_project::{Block, FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
 
@@ -177,51 +183,51 @@ pub fn zmx_doc(
     glass_dirs: &[PathBuf],
     lens_catalogs: &[PathBuf],
 ) -> Result<(Project, Vec<crate::combo::McComment>), OpenErr> {
-    {
-        // 組合せの系は一時のフォルダに書いて読むので、パスは作業フォルダから絶対にしておく
-        let f = &absolute(f);
-        let o = lensbench_project::open::OpenSpec {
-            glass_dirs,
-            lens_catalogs,
+    // 組合せの系は一時のフォルダに書いて読むので、パスは作業フォルダから絶対にしておく
+    let f = &absolute(f);
+    let o = lensbench_project::open::OpenSpec {
+        glass_dirs,
+        lens_catalogs,
+        cfg: 1,
+        ..Default::default()
+    };
+    let s = lensbench_project::open::open(f, &o)
+        .map_err(load_err)?
+        .system;
+    // 多重構成の .zmx は構成ごとの系（表で書けない構成も、ファイルの構成ごとに読む）
+    let is_zmx = f.extension().is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
+    let cfgs = if is_zmx {
+        let lo = lensbench_formats::zmx::LoadOptions {
             cfg: 1,
+            catalog_dirs: glass_dirs.to_vec(),
             ..Default::default()
         };
-        let s = lensbench_project::open::open(f, &o)
-            .map_err(load_err)?
-            .system;
-        // 多重構成の .zmx は構成ごとの系（表で書けない構成も、ファイルの構成ごとに読む）
-        let is_zmx = f.extension().is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
-        let cfgs = if is_zmx {
-            let lo = lensbench_formats::zmx::LoadOptions {
-                cfg: 1,
-                catalog_dirs: glass_dirs.to_vec(),
-                ..Default::default()
-            };
-            load_each_config(f, &lo)?
-        } else {
-            match s.configs().map(|c| c.n) {
-                Some(n) => (1..=n)
-                    .map(|k| {
-                        s.config(k).map_err(|e| OpenErr::Load {
-                            text: format!("configuration {k} of {n}: {e}"),
-                            config: Some(k),
-                        })
+        load_each_config(f, &lo)?
+    } else {
+        match s.configs().map(|c| c.n) {
+            Some(n) => (1..=n)
+                .map(|k| {
+                    s.config(k).map_err(|e| OpenErr::Load {
+                        text: format!("configuration {k} of {n}: {e}"),
+                        config: Some(k),
                     })
-                    .collect::<Result<_, _>>()?,
-                None => vec![s.clone()],
-            }
-        };
-        let mut q = written(f, &s, &cfgs, glass_dirs).map_err(OpenErr::Combo)?;
-        let mut comments = Vec::new();
-        if is_zmx && cfgs.len() > 1 {
-            comments = zmx_text_rows_into(&mut q, f, cfgs.len());
+                })
+                .collect::<Result<_, _>>()?,
+            None => vec![s.clone()],
         }
-        Ok((q, comments))
+    };
+    let mut q = written(f, &s, &cfgs, glass_dirs).map_err(OpenErr::Combo)?;
+    let mut comments = Vec::new();
+    if is_zmx && cfgs.len() > 1 {
+        comments = zmx_text_rows_into(&mut q, f, cfgs.len());
     }
+    Ok((q, comments))
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// .zmx・システムファイルの組合せ（[`zmx_doc`] の文書から作り、コメント行を持つ。前の当て方との照合だけが使う）
+    #[cfg(feature = "combination")]
     pub fn from_zmx(
         f: &Path,
         glass_dirs: &[PathBuf],
@@ -242,63 +248,63 @@ fn written(
     cfgs: &[lensbench_core::System],
     glass_dirs: &[PathBuf],
 ) -> R<Project> {
-    {
-        // ブロックのパスはファイルの名前だけ（プロジェクトの相対パスはフォルダ base から）
-        let name = f.file_name().ok_or("no file name")?.to_string_lossy();
-        let p = lensbench_project::zmx_project(cfgs, &name)?;
-        let base = f.parent().unwrap_or(Path::new(""));
-        // 書ける .zmx は要素に分ける（変更は中身へ）。書けなければ .zmx をまるごと取り込む
-        // 多重構成は構成 1 で分け、構成ごとの違いを状態の値に（書けなければ構成の番号を状態で変える取り込み）
-        let c = if cfgs.len() == 1 {
-            crate::combo_split::split(s, &p, base, glass_dirs)
-        } else {
-            crate::combo_split::split_configs(cfgs, &p, base, glass_dirs)
-        };
-        if let Some(q) = c {
-            return Ok(q);
-        }
-        let q = lensbench_project::Project::from_json(&p.to_string())?;
-        let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
-        let names: Vec<Option<String>> = if cfgs.len() == 1 {
-            vec![None]
-        } else {
-            q.state_names()
-                .into_iter()
-                .map(|n| Some(n.to_string()))
-                .collect()
-        };
-        // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（多重構成の .zmx は構成の数の 2 乗の読み直しになっていた）
-        let cache = lensbench_project::SourceCache::default();
-        if cfgs.len() > 1 {
-            // 構成ごとの系はもう読んである（[`load_each_config`]）。展開のガラスのフォルダが読んだときと違えば
-            // 展開は読み直すので、下の検査はガラスの解決の違いも拾う
-            for (k, sk) in cfgs.iter().enumerate() {
-                cache.put_file(f, k + 1, glass_dirs, sk);
-            }
-        }
-        let opts = lensbench_project::ExpandOpts {
-            cache: Some(&cache),
-            ..Default::default()
-        };
-        for (sk, n) in cfgs.iter().zip(&names) {
-            let qk = match n {
-                Some(n) => q.with_state(n)?,
-                None => q.clone(),
-            };
-            let t = lensbench_project::expand(&qk, &env, &opts)
-                .map_err(|e| e.to_string())?
-                .system;
-            lensbench_project::same_system(sk, &t).map_err(|e| match n {
-                Some(n) => format!("{n}: {e}"),
-                None => e.to_string(),
-            })?;
-        }
-        crate::doc_open::open(&p, base)
+    // ブロックのパスはファイルの名前だけ（プロジェクトの相対パスはフォルダ base から）
+    let name = f.file_name().ok_or("no file name")?.to_string_lossy();
+    let p = lensbench_project::zmx_project(cfgs, &name)?;
+    let base = f.parent().unwrap_or(Path::new(""));
+    // 書ける .zmx は要素に分ける（変更は中身へ）。書けなければ .zmx をまるごと取り込む
+    // 多重構成は構成 1 で分け、構成ごとの違いを状態の値に（書けなければ構成の番号を状態で変える取り込み）
+    let c = if cfgs.len() == 1 {
+        crate::combo_split::split(s, &p, base, glass_dirs)
+    } else {
+        crate::combo_split::split_configs(cfgs, &p, base, glass_dirs)
+    };
+    if let Some(q) = c {
+        return Ok(q);
     }
+    let q = lensbench_project::Project::from_json(&p.to_string())?;
+    let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
+    let names: Vec<Option<String>> = if cfgs.len() == 1 {
+        vec![None]
+    } else {
+        q.state_names()
+            .into_iter()
+            .map(|n| Some(n.to_string()))
+            .collect()
+    };
+    // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（多重構成の .zmx は構成の数の 2 乗の読み直しになっていた）
+    let cache = lensbench_project::SourceCache::default();
+    if cfgs.len() > 1 {
+        // 構成ごとの系はもう読んである（[`load_each_config`]）。展開のガラスのフォルダが読んだときと違えば
+        // 展開は読み直すので、下の検査はガラスの解決の違いも拾う
+        for (k, sk) in cfgs.iter().enumerate() {
+            cache.put_file(f, k + 1, glass_dirs, sk);
+        }
+    }
+    let opts = lensbench_project::ExpandOpts {
+        cache: Some(&cache),
+        ..Default::default()
+    };
+    for (sk, n) in cfgs.iter().zip(&names) {
+        let qk = match n {
+            Some(n) => q.with_state(n)?,
+            None => q.clone(),
+        };
+        let t = lensbench_project::expand(&qk, &env, &opts)
+            .map_err(|e| e.to_string())?
+            .system;
+        lensbench_project::same_system(sk, &t).map_err(|e| match n {
+            Some(n) => format!("{n}: {e}"),
+            None => e.to_string(),
+        })?;
+    }
+    crate::doc_open::open(&p, base)
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// プロジェクトの JSON（`gui` は見ない）を組合せにする。相対パスは base から。組合せで同じ系を書けなければ誤り
+    #[cfg(feature = "combination")]
     pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
         let v = prepare(v, base);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない
@@ -361,6 +367,7 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 系の値: ブロック・状態・機構部品・GUI の欄・設計の欄を除いたプロジェクト（名前・経路は組合せの欄）
 fn sys_of(p: &Project) -> Project {
     let mut s = p.clone();
@@ -488,27 +495,34 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 /// 系の値（波長・開口・視野・物体距離など）を v から c へ
 /// 基本の系の値 base の上に、プロジェクトの系の値の JSON v（`put_settings` の形）を読んだもの
 pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sysset::SysSnap> {
-    let mut t = Combo::default();
+    let mut t = crate::sys_doc::SysDoc::blank();
     t.apply_snap(base);
     // 系の値の項目だけのプロジェクトとして型で読む（項目ごとに読み分けない）
     let mut v = v.clone();
     v["blocks"] = json!([]);
     let p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
-    t.sys.wavelengths = p.wavelengths;
-    t.sys.primary = p.primary;
-    t.sys.aperture = p.aperture;
-    if t.sys.aperture.kind == ApertureKind::Float {
-        t.sys.aperture.value = 0.0;
+    let sys = t.sys_mut();
+    sys.wavelengths = p.wavelengths;
+    sys.primary = p.primary;
+    sys.aperture = p.aperture;
+    if sys.aperture.kind == ApertureKind::Float {
+        sys.aperture.value = 0.0;
     }
-    t.sys.object_distance = p.object_distance;
-    t.sys.telecentric = p.telecentric;
-    t.sys.aiming = p.aiming;
-    settings(&mut t, &p.fields);
+    sys.object_distance = p.object_distance;
+    sys.telecentric = p.telecentric;
+    sys.aiming = p.aiming;
+    // 視野の条件の面は下書きの文字で持つ（系の値には持たない）
+    sys.fields = FieldsSpec {
+        solve: None,
+        ..p.fields.clone()
+    };
+    t.field_solve = crate::sys_doc::draft_of(p.fields.solve);
     t.set_afocal(p.afocal.then_some(p.afocal_unit));
     Ok(t.snap())
 }
 
 /// 視野の条件の面は下書きの文字で持つ（系の値には持たない）
+#[cfg(feature = "combination")]
 fn settings(c: &mut Combo, fs: &FieldsSpec) {
     c.sys.fields = FieldsSpec {
         solve: None,
@@ -894,6 +908,7 @@ pub(crate) fn row(x: &Value) -> SurfRow {
     r
 }
 
+#[cfg(feature = "combination")]
 /// 要素（分岐の先も）を id で
 fn find<'a>(ps: &'a mut Elems, id: &str) -> Option<&'a mut Pick> {
     for p in ps {
@@ -909,6 +924,7 @@ fn find<'a>(ps: &'a mut Elems, id: &str) -> Option<&'a mut Pick> {
     None
 }
 
+#[cfg(feature = "combination")]
 /// .zmx の取り込みの中の群 id の、状態の値の id（id の無い群は名前を id に固める）
 fn freeze_zgroup(ps: &mut Elems, id: &str) -> Option<String> {
     for p in ps {
@@ -931,6 +947,7 @@ fn freeze_zgroup(ps: &mut Elems, id: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "combination")]
 /// id の空気（要素の後・BS の口の先）
 fn find_air<'a>(ps: &'a mut Elems, id: &str) -> Option<&'a mut Air> {
     for p in ps {
@@ -950,6 +967,7 @@ fn find_air<'a>(ps: &'a mut Elems, id: &str) -> Option<&'a mut Air> {
 }
 
 /// 状態（要素の ON/OFF・置き方、空気、群の移動、系の値、BS の経路）
+#[cfg(feature = "combination")]
 fn states(c: &mut Combo, p: &Project) -> R<()> {
     let base = c.snap();
     for st in &p.states {

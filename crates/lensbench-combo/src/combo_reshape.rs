@@ -2,13 +2,18 @@
 //! 面の並びの面に硝材を入れると自作の玉に分け、自作の玉の中の硝材を外すと面の並び・2 つの玉に分け直す。
 //! 系（光線の通り方）は変えず、要素の分け方だけを変える
 
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
+#[cfg(feature = "combination")]
 use crate::combo::air::first_mut;
-use crate::combo::{Combo, ElemKind, Pick, SurfKind, SurfRow};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::{ElemKind, Pick, SurfKind, SurfRow};
+#[cfg(feature = "combination")]
 use crate::combo_tree::Gap;
 use crate::i18n::tr;
 use lensbench_project::{Block, Project};
@@ -17,6 +22,7 @@ use serde_json::Value;
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
 type Part = (ElemKind, Range<usize>);
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 経路の at 番目に、平面 1 枚の面の並びを足す（後の空気は 0。前の要素の後の空気はそのまま）。足した番号
     pub fn insert_plane(&mut self, at: usize) -> usize {

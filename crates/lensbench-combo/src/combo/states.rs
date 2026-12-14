@@ -1,6 +1,7 @@
 //! 状態（多重構成の構成に当たる）を足す・写す・名前を変える・消す（状態の表・配置のパネルから）
 
 use super::*;
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
 
 /// 状態の名前 → 値の表の、状態 from の値を to にも（from が無ければ to を外す）
@@ -92,6 +93,7 @@ impl McPick {
     }
 }
 
+#[cfg(feature = "combination")]
 /// ピックアップの状態の名前を変える・消す・写す
 fn picks_rename(v: &mut [McPick], from: &str, to: &str) {
     for m in v {
@@ -104,6 +106,7 @@ fn picks_rename(v: &mut [McPick], from: &str, to: &str) {
     }
 }
 
+#[cfg(feature = "combination")]
 fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
     let add: Vec<McPick> = v
         .iter()
@@ -118,6 +121,7 @@ fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
 }
 
 impl Pick {
+    #[cfg(feature = "combination")]
     /// [`Pick::drop_stale_edits`] が何かを変えるか（読むだけ。変えないなら要素の並びに書きに行かない）
     pub(crate) fn stale_edits_would_change(&self, states: usize) -> bool {
         let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
@@ -132,6 +136,7 @@ impl Pick {
         self.edits_for != self.surf_sig()
     }
 
+    #[cfg(feature = "combination")]
     /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す（外したら Some）。
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす。states は状態の面の上書き・
     /// 絞りの数（外すのは [`Combo::drop_stale_edits`]）
@@ -196,6 +201,7 @@ impl Pick {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// ピックアップの並びの全部（組合せ・要素）に f を当てる
     pub fn each_pick_list(&mut self, f: &mut dyn FnMut(&mut Vec<McPick>)) {
@@ -420,8 +426,10 @@ pub fn remap_index_rank(
     });
 }
 
+#[cfg(feature = "combination")]
 impl super::Combo {
     /// 群の並びを変える操作 f の後、群を番号で指す行（群の移動 `shift:g`）を今の番号へ付け替える（消えた群の行は外す）
+    #[cfg(feature = "combination")]
     pub fn keep_group_rows<T>(&mut self, f: impl FnOnce(&mut super::Combo) -> T) -> T {
         let before: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
         let r = f(self);

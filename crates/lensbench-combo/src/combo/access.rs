@@ -6,7 +6,9 @@ use crate::block_read::BlockRead;
 
 use std::collections::BTreeMap;
 
-use super::{Branch, Combo, ElemKind, Elems, McPick, Pick, SurfEdit};
+#[cfg(feature = "combination")]
+use super::Combo;
+use super::{Branch, ElemKind, Elems, McPick, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 use serde_json::Value;
 
@@ -133,8 +135,10 @@ impl Pick {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 要素の並びだけを決めた組合せ（ほかは既定）
+    #[cfg(feature = "combination")]
     pub fn with_elems(picks: Vec<Pick>) -> Combo {
         Combo {
             picks: Elems::from(picks).into(),

@@ -6,7 +6,9 @@ use lensbench_project::splitter::{Arm, Ports};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::{Combo, Pick};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::Pick;
 use crate::fig_edit::new_id;
 
 /// 分岐を作ったときの、既定でない口の先の頭の空気 [mm]（組合せの `Branch::default` と同じ）
@@ -404,6 +406,7 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
 }
 
 /// 編集 e を組合せ c に当てる（前の当て方。照合の試験に）
+#[cfg(feature = "combination")]
 pub fn port_on_combo(c: &mut Combo, e: &PortEdit) {
     let bs = match e {
         PortEdit::Branch { bs, .. }

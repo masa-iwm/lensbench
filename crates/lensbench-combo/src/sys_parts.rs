@@ -2,7 +2,9 @@
 //! 下書きを足したもの（[`crate::sys_doc::SysDoc`]）が同じ規則で読み書きする（段 5d で組合せを消すまで 2 つ）
 
 use crate::combo::state_sys::{snap_of, SNAP_KEYS};
-use crate::combo::{Combo, DetectorBlock};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::DetectorBlock;
 use crate::fmt_num;
 use crate::i18n::{tr, trf};
 use crate::sysset::{
@@ -526,6 +528,7 @@ pub trait SysHead {
     fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut lensbench_project::edit_ops::SurfaceOp));
 }
 
+#[cfg(feature = "combination")]
 impl SysHead for Combo {
     fn lead_stop(&self) -> bool {
         Combo::lead_stop(self)
@@ -579,6 +582,7 @@ impl SysHead for Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl SysParts for Combo {
     fn sys(&self) -> &Project {
         &self.sys
@@ -633,7 +637,7 @@ fn settings_of(sys: &Project, fs: &FieldSolve) -> Result<Project, String> {
         .filter(|c| !c.is_empty())
         .collect();
     if s.glass_catalogs.is_empty() {
-        s.glass_catalogs = Combo::default().sys.glass_catalogs;
+        s.glass_catalogs = crate::combo::default_sys().glass_catalogs;
     }
     if s.aperture.kind == ApertureKind::Float {
         s.aperture.value = 0.0;

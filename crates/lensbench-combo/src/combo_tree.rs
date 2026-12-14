@@ -6,12 +6,18 @@
 //! [`Branch`] を持つ。図・キー・面の表は「今の経路に沿った要素の並び」を番号で扱う（分岐が無ければ
 //! 最上位の並びそのもの）。
 
+#[cfg(feature = "combination")]
 use crate::sys_parts::SysParts;
+#[cfg(feature = "combination")]
 use lensbench_project::Block;
 
 use serde_json::{json, Value};
 
-use crate::combo::{Air, Combo, ElemKind, Elems, GroupNode, Node, Pick};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+use crate::combo::{Air, ElemKind, Elems, Pick};
+#[cfg(feature = "combination")]
+use crate::combo::{GroupNode, Node};
 
 /// BS の口の先の並び
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +66,7 @@ pub struct Step {
     pub after: Option<Gap>,
 }
 
+#[cfg(feature = "combination")]
 enum Flow {
     /// 並びの終わりまで進んだ
     On,
@@ -74,6 +81,7 @@ impl Pick {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 経路の文字（T・R）。足りなければ BS の既定
 fn next_letter(letters: &mut std::vec::IntoIter<char>, p: &Pick) -> char {
     letters
@@ -81,6 +89,7 @@ fn next_letter(letters: &mut std::vec::IntoIter<char>, p: &Pick) -> char {
         .unwrap_or(if p.bs().arm_r { 'R' } else { 'T' })
 }
 
+#[cfg(feature = "combination")]
 fn walk(
     list: &Elems,
     prefix: &[usize],
@@ -165,6 +174,7 @@ pub struct ChainView<'a> {
     pub elems: Vec<&'a Pick>,
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 場所の並び（場所の長さは偶数: 番号と口の組の並び）
     pub fn list_at(&self, prefix: &[usize]) -> Option<&Elems> {
@@ -318,6 +328,7 @@ impl Combo {
     }
 
     /// 間隔を変える。要素の後の空気は、状態を選んでいればその状態の値（無ければ作る）
+    #[cfg(feature = "combination")]
     pub fn gap(&mut self, g: &Gap) -> Option<crate::combo::F64Mut<'_>> {
         use crate::combo::F64Mut;
         let st = self.active_state().map(str::to_string);
@@ -352,12 +363,14 @@ impl Combo {
     }
 
     /// 経路に沿った k 番目の要素の後の間隔
+    #[cfg(feature = "combination")]
     pub fn gap_after(&mut self, k: usize) -> Option<crate::combo::F64Mut<'_>> {
         let g = self.chain().get(k)?.after.clone()?;
         self.gap(&g)
     }
 
     /// 像面までの空気（経路の最後の要素の後。最上位の往路を戻る鏡なら、戻った後の空気）
+    #[cfg(feature = "combination")]
     pub fn image_gap(&mut self) -> Option<crate::combo::F64Mut<'_>> {
         let last = self.chain().pop()?;
         match last.after {
@@ -446,6 +459,7 @@ impl Combo {
     /// 変わらない。前に要素を足しても後の要素の id はずれない）
     /// 共有で持つ大きい欄（要素の並び・状態）が other と同じ中身なら、other と同じ中身を指す。組合せを作り直して
     /// 中身が同じだったとき、次からの比べで中を見ないため
+    #[cfg(feature = "combination")]
     pub fn share_with(&mut self, other: &Combo) {
         self.picks.unify(&other.picks);
         self.states.unify(&other.states);
@@ -679,9 +693,11 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 例: Twyman-Green 干渉計（examples の P16 と同じ並び。通し確認・テスト）。絞り → キューブ BS、
     /// 口 B の先に試験レンズと往路を戻る鏡、口 C の先に参照の鏡、口 D の先は像面まで 50 mm
+    #[cfg(feature = "combination")]
     pub fn twyman_green() -> Combo {
         let mut c = Combo {
             name: "Twyman-Green".into(),
@@ -734,6 +750,7 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Pick {
     /// 後の空気のブロック（状態の値を持つ空気は id を固めてある）
     fn air_blocks(&self) -> Vec<Block> {
@@ -741,6 +758,7 @@ impl Pick {
     }
 }
 
+#[cfg(feature = "combination")]
 /// 木からブロックを作るときの共通の値
 struct Cx<'a> {
     id_of: &'a dyn Fn(&[usize]) -> String,
@@ -822,6 +840,7 @@ pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
     )
 }
 
+#[cfg(feature = "combination")]
 /// 並び list のブロックを out へ（群は群のブロックに、入れ子も）。群の最後の要素の後の空気のうち、群の
 /// [`GroupNode::tail_air`] 個は群の中で、ほかは群の後
 fn go(
@@ -835,6 +854,7 @@ fn go(
     emit(list, prefix, &mut i, cx, used, out);
 }
 
+#[cfg(feature = "combination")]
 /// 並びのノードを out へ。i は並びの中の要素の番号（群をまたいで数える）。out の終わりにある、最後の要素の
 /// 後の空気の数と、並びが終わった（分岐のある BS・合流の後は書かない）かを返す
 fn emit(
@@ -903,6 +923,7 @@ fn emit(
     (trailing, false)
 }
 
+#[cfg(feature = "combination")]
 /// 群のブロック（中のブロック inner）
 pub(crate) fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
     Block::Group {

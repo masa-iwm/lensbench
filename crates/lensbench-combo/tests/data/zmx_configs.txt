@@ -1,0 +1,31 @@
+mich: surfaces:S1 air lens:L1 air surfaces:S2 air mirror:M1 air surfaces:S3 air lens:L2 air surfaces:S4 air lens:L3 air surfaces:S5 air mirror:M2 air surfaces:S6 air lens:L4 air lens:L5 air mirror:M3 air surfaces:S7 air surfaces:S8 air mirror:M4 air lens:L6 air lens:L7 air mirror:M5 air surfaces:S9 air surfaces:S10 air mirror:M6 air lens:L8 air surfaces:S11 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits L5.surface_edits M1.surface_edits M2.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits S5.surface_edits S6.surface_edits
+  Config 3: L1.surface_edits L2.surface_edits L6.surface_edits L7.surface_edits M1.surface_edits M3.surface_edits M4.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits S7.surface_edits S8.surface_edits
+  Config 4: L1.surface_edits L2.surface_edits L8.surface_edits M1.surface_edits M5.surface_edits M6.surface_edits S10.surface_edits S11.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits S9.surface_edits
+p6: lens:L1 air lens:L2 air:L2_air surfaces:S1 air:S1_air lens:L3 air lens:L4 air
+  Config 1:
+  Config 2: L2_air.t L3.surface_edits L4.surface_edits
+  Config 3: L2_air.t L3.surface_edits S1_air.t
+tg: surfaces:S1 air lens:L1 air lens:L2 air mirror:M1 air lens:L3 air lens:L4 air surfaces:S2 air lens:L5 air lens:L6 air mirror:M2 air lens:L7 air lens:L8 air mirror:M3 air surfaces:S3 air surfaces:S4 air lens:L9 air mirror:M4 air lens:L10 air lens:L11 air mirror:M5 air surfaces:S5 air surfaces:S6 air lens:L12 air mirror:M6 air lens:L13 air lens:L14 air surfaces:S7 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits L5.surface_edits L6.surface_edits L7.surface_edits L8.surface_edits M1.surface_edits M2.surface_edits S2.surface_edits
+  Config 3: L1.surface_edits L10.surface_edits L11.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits L9.surface_edits M1.surface_edits M3.surface_edits M4.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits
+  Config 4: L1.surface_edits L12.surface_edits L13.surface_edits L14.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits M1.surface_edits M5.surface_edits M6.surface_edits S2.surface_edits S5.surface_edits S6.surface_edits S7.surface_edits
+p7: lens:L1 air:L1_air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air surfaces:S3 air lens:L4 air surfaces:S4 air surfaces:S5 air lens:L5 air surfaces:S6 air
+  Config 1:
+  Config 2: L1_air.t L2.surface_edits L3.surface_edits L4.surface_edits L5.surface_edits S1.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits S5.surface_edits+stop S6.surface_edits
+p16: surfaces:S1 air lens:L1 air lens:L2 air mirror:M1 air lens:L3 air lens:L4 air surfaces:S2 air lens:L5 air lens:L6 air mirror:M2 air lens:L7 air lens:L8 air mirror:M3 air surfaces:S3 air surfaces:S4 air mirror:M4 air lens:L9 air mirror:M5 air surfaces:S5 air surfaces:S6 air mirror:M6 air lens:L10 air surfaces:S7 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits L5.surface_edits L6.surface_edits L7.surface_edits L8.surface_edits M1.surface_edits M2.surface_edits S2.surface_edits
+  Config 3: L1.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits L9.surface_edits M1.surface_edits M3.surface_edits M4.surface_edits S2.surface_edits S3.surface_edits S4.surface_edits
+  Config 4: L1.surface_edits L10.surface_edits L2.surface_edits L3.surface_edits L4.surface_edits M1.surface_edits M5.surface_edits M6.surface_edits S2.surface_edits S5.surface_edits S6.surface_edits S7.surface_edits
+cube: surfaces:S1 air lens:L1 air lens:L2 air mirror:M1 air surfaces:S2 air surfaces:S3 air lens:L3 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits M1.surface_edits S2.surface_edits S3.surface_edits
+plate: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air mirror:M1 air surfaces:S4 air lens:L3 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits M1.surface_edits S3.surface_edits S4.surface_edits
+plate_back: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air mirror:M1 air surfaces:S4 air surfaces:S5 air surfaces:S6 air lens:L3 air
+  Config 1:
+  Config 2: L1.surface_edits L2.surface_edits L3.surface_edits M1.surface_edits S3.surface_edits S4.surface_edits S5.surface_edits S6.surface_edits

@@ -1,9 +1,15 @@
 //! 組合せの群: 名前の一覧・欄の補完の候補と、レンズデータの表から群にする・群を解除する操作。
 //! 群は要素の並び（[`crate::combo::Elems`]）の中の群のノード（入れ子も）で持つ。群は BS の 1 つの腕（同じ並び）の中に閉じる
 
-use crate::combo::{Combo, GroupNode, Node};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+#[cfg(feature = "combination")]
+use crate::combo::{GroupNode, Node};
+#[cfg(feature = "combination")]
 use crate::combo_tree::Loc;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
+#[cfg(feature = "combination")]
+use crate::i18n::trf;
 
 /// 欄の文字（外から内を `/` で区切る）を群の道に
 pub fn group_path_of(text: &str) -> Vec<String> {
@@ -24,6 +30,7 @@ pub(crate) fn name_ok(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 全部の群（最上位の並びから、BS の口の先も。入れ子は外の群の後に内の群）
     pub fn groups(&self) -> Vec<&GroupNode> {

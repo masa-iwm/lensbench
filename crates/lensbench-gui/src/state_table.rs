@@ -11,8 +11,11 @@ use lensbench_combo::sys_parts::SysParts;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+#[cfg(test)]
 use crate::combo::{Combo, ElemKind, Pick};
-use crate::combo_tree::{Loc, CB_FIELD};
+#[cfg(test)]
+use crate::combo_tree::Loc;
+use crate::combo_tree::CB_FIELD;
 use crate::i18n::{tr, trf};
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use crate::theme;
@@ -486,6 +489,7 @@ fn stop_label(c: &dyn McRead, at: &Option<(Id, usize)>) -> String {
     }
 }
 
+#[cfg(test)]
 fn place_get(c: &Combo, l: &[usize], st: Option<&str>, k: usize) -> f64 {
     let pl = c.place_in(l, st);
     if k < 2 {
@@ -497,6 +501,7 @@ fn place_get(c: &Combo, l: &[usize], st: Option<&str>, k: usize) -> f64 {
 
 impl Item {
     /// 行の要素の場所（要素の行でない・要素が無ければ None）
+    #[cfg(test)]
     fn at(&self, c: &Combo) -> Option<Loc> {
         c.loc_of(self.id()?)
     }

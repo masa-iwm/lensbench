@@ -1,12 +1,14 @@
 //! レンズデータの表の物体面・像面の行（プロジェクトの `object`・`image` と物体距離）を変える。規則は系の値の
 //! 読み書き（[`SysParts`]・[`SysHead`]）の上にあり、組合せと文書の写し（[`crate::sys_doc::SysDoc`]）で同じ
 
+#[cfg(feature = "combination")]
 use super::Combo;
 use crate::i18n::tr;
 use crate::sys_parts::{SysHead, SysParts};
 use lensbench_project::edit_spec::EndSurf;
 use serde_json::{Map, Value};
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// [`end_fields`]
     pub fn end_fields(

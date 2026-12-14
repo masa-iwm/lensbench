@@ -101,6 +101,7 @@ fn place_ks(mirror: bool, placed: bool) -> &'static [usize] {
 
 /// 組合せの読み口。表は読まない（表は [`McDoc`]）。組合せの状態のピックアップを行に移す
 /// [`super::picks::from_states`] と、文書の読み口との照合が使う（組合せと一緒に消す）
+#[cfg(test)]
 impl McRead for Combo {
     fn on(&self, id: &str, st: Option<&str>) -> Option<bool> {
         let l = self.loc_of(id)?;

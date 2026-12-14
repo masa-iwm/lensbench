@@ -8,7 +8,10 @@ use lensbench_core::system::AfocalUnit;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::combo::{Combo, ElemKind, Pick};
+#[cfg(feature = "combination")]
+use crate::combo::Combo;
+#[cfg(feature = "combination")]
+use crate::combo::{ElemKind, Pick};
 use crate::i18n::tr;
 
 #[doc(hidden)]
@@ -230,7 +233,7 @@ pub struct SysSnap {
 
 impl Default for SysSnap {
     fn default() -> Self {
-        Combo::default().snap()
+        crate::sys_doc::SysDoc::blank().snap()
     }
 }
 
@@ -247,6 +250,7 @@ pub enum StopAt {
     Off,
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     pub fn stop_at(&self) -> StopAt {
         // 今の経路が通る要素（往復で 2 度通る要素は 1 つ）。番号は分岐の先も含めた [`Combo::all`] の順。展開と同じく、

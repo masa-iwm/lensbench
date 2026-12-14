@@ -579,6 +579,7 @@ fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）と状態の面の上書き・絞りも
     /// 合わせる
@@ -653,6 +654,7 @@ impl Combo {
     }
 }
 
+#[cfg(feature = "combination")]
 impl Combo {
     /// 要素（分岐の先も）の前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき）
     pub fn bake_edits(&mut self) {

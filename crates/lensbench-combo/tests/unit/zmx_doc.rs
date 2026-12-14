@@ -90,3 +90,83 @@ fn zmx_files_open_as_the_expected_documents() {
         );
     }
 }
+
+/// 多重構成の .zmx（`tests/bs_configs`）は構成ごとの状態「Config k」を持つ文書になる。どれも構成 1 で要素に分け、
+/// 構成の違い（面・座標ブレークの無視や値・鏡の無視）は状態の値に。文書の形は期待値と同じで、状態 k を展開した系は
+/// 構成 k の系と同じ
+#[test]
+fn multi_config_zmx_opens_with_states() {
+    let root = root();
+    // tests/bs_configs の .zmx はガラスのカタログ LBSCH（試験の SCHOTT.AGF と同じもの）を使う
+    let lb = std::env::temp_dir().join(format!("lb_combo_lbsch_{}", std::process::id()));
+    std::fs::create_dir_all(&lb).unwrap();
+    std::fs::copy(root.join("tests/glass/SCHOTT.AGF"), lb.join("LBSCH.AGF")).unwrap();
+    let gd = vec![root.join("tests/glass"), lb.clone()];
+    let mut got = String::new();
+    for name in [
+        "mich",
+        "p6",
+        "tg",
+        "p7",
+        "p16",
+        "cube",
+        "plate",
+        "plate_back",
+    ] {
+        let f = root.join(format!("tests/bs_configs/{name}.zmx"));
+        let lo = lensbench_formats::zmx::LoadOptions {
+            cfg: 1,
+            catalog_dirs: gd.clone(),
+            ..Default::default()
+        };
+        let all = lensbench_formats::zmx::load_configs(&f, &lo, &[]).unwrap();
+        let (q, _) = zmx_doc(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let names: Vec<String> = (1..=all.len()).map(|k| format!("Config {k}")).collect();
+        let states: Vec<&str> = q.states.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(states, names, "{name}");
+        got.push_str(&format!("{name}: {}\n", outline(&q.blocks)));
+        // 状態ごとに値を書く要素の id と項目
+        for s in &q.states {
+            let set = serde_json::to_value(&s.set).unwrap();
+            let items: Vec<String> = set
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(id, v)| {
+                    let ks: Vec<&str> = v
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(k, _)| k.as_str())
+                        .collect();
+                    format!(" {id}.{}", ks.join("+"))
+                })
+                .collect();
+            got.push_str(&format!("  {}:{}\n", s.name, items.concat()));
+        }
+        let env = lensbench_project::Env::in_dir(f.parent().unwrap(), &gd, None);
+        for (sk, n) in all.iter().zip(&names) {
+            let t = lensbench_project::expand(&q.with_state(n).unwrap(), &env, &Default::default())
+                .unwrap_or_else(|e| panic!("{name} {n}: {e}"))
+                .system;
+            lensbench_project::same_system(sk, &t).unwrap_or_else(|e| panic!("{name} {n}: {e}"));
+        }
+        if name == "p7" {
+            // p7 は構成で座標ブレークの無視が変わる（状態の座標ブレークの上書き）
+            let v = serde_json::to_string(&q.states).unwrap();
+            assert!(v.contains("\"coordinate_break\""), "{name}: {v}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&lb);
+    let want =
+        std::fs::read_to_string(root.join("crates/lensbench-combo/tests/data/zmx_configs.txt"))
+            .unwrap_or_default();
+    if got != want {
+        let at = std::env::temp_dir().join("zmx_configs.txt");
+        std::fs::write(&at, &got).unwrap();
+        panic!(
+            "the documents differ from tests/data/zmx_configs.txt (now: {})",
+            at.display()
+        );
+    }
+}
