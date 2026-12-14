@@ -1,40 +1,69 @@
-//! 多重構成の表の編集を文書の操作で当てた文書と、前の当て方（組合せに当てて書き出す）との照合
+//! 多重構成の表の編集を文書の操作で当てた文書を期待値（[`crate::expect`]、前の当て方＝組合せに当てて書き出したのと
+//! 同じだった結果から作った）と比べる
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
+use lensbench_project::Project;
 
-/// 表の編集（列の足す・写す・動かす・名前・消す、ON/OFF・後の空気・群の移動のセル）を文書の操作で当てた文書が、
-/// 組合せに当てて書き出した文書と同じ（例題の全部、状態が無い例題は状態を 2 つ足して）
-#[test]
-fn table_edits_match_the_combination() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
+/// 例題の名前（拡張子なし、名前の順）
+fn example_names() -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(crate::expect::root().join("examples/projects"))
         .unwrap()
         .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
         .collect();
     names.sort();
+    names
+}
+
+/// 例題 f を開いた文書（開けなければ None）。states なら状態の無い文書に状態を 2 つ足す
+fn opened(f: &str, states: bool) -> Option<Project> {
+    let dir = crate::expect::root().join("examples/projects");
+    let v: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).ok()?).ok()?;
+    let mut p = lensbench_combo::doc_open::open(&v, &dir).ok()?;
+    if states && p.states.is_empty() {
+        use lensbench_project::doc_ops::{apply, DocOp};
+        let add = |state: &str, from: Option<&str>| DocOp::AddState {
+            state: state.into(),
+            from: from.map(str::to_string),
+            after: None,
+        };
+        p = apply(
+            &p,
+            &[add("Config 1", None), add("Config 2", Some("Config 1"))],
+        )
+        .ok()?;
+    }
+    Some(p)
+}
+
+/// 文書 p の見え方と表の読み口
+fn read_of(p: &Project) -> (crate::gui_view::GuiView, McDoc) {
+    let v = serde_json::to_value(p).unwrap();
+    let gv = crate::combo_doc::DocMark::of_file(&v)
+        .map(|m| m.view)
+        .unwrap_or_default();
+    let d = McDoc::of(p, gv.state.as_deref(), &gv.sys_own);
+    (gv, d)
+}
+
+/// 文書 p の要素 id のブロックが面を持つ
+fn has_faces(p: &Project, id: &str) -> bool {
+    lensbench_project::doc_ops::find_block(&p.blocks, id).is_some_and(|b| b.faces().is_some())
+}
+
+/// 表の編集（列の足す・写す・動かす・名前・消す、ON/OFF・後の空気・群の移動のセル）を文書の操作で当てた文書が
+/// 期待値と同じ（例題の全部、状態が無い例題は状態を 2 つ足して）
+#[test]
+fn table_edits_match_the_expected_documents() {
     let none = |_: &Face| None;
     let view = View::default();
     let (mut same, mut skipped, mut faces) = (0, 0, 0);
-    for f in names {
-        let v: Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        if c.state_count() == 0 {
-            c.add_state("Config 1", None);
-            c.add_state("Config 2", Some("Config 1"));
-        }
-        let Ok(p) = c.to_project() else { continue };
-        // 組合せは文書に出ない値（基本と同じ状態の BS の経路など）を持つので、文書から作り直して比べる
-        let Ok(mut c) = Combo::from_project(&serde_json::to_value(&p).unwrap(), &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let states = c.state_list();
+    let mut ex = crate::expect::Expect::new("table_edits");
+    for f in example_names() {
+        let Some(p) = opened(&f, true) else { continue };
+        let (gv, c) = read_of(&p);
+        ex.line(format_args!("{f} doc"), crate::expect::digest(&p));
+        let states = c.states();
         let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
         let mut edits = vec![
             McEdit::AddState {
@@ -52,11 +81,11 @@ fn table_edits_match_the_combination() {
             McEdit::RemoveState(s1.clone()),
             McEdit::RenameState(s0.clone(), "renamed".into()),
         ];
-        for (l, id) in c.ids_all() {
-            let Some(pk) = c.get(&l) else { continue };
+        for el in c.elems() {
+            let id = el.id;
             for st in [None, Some(s0.clone()), Some(s1.clone())] {
-                if pk.kind().has_on() {
-                    let on = !c.on_in(&l, st.as_deref());
+                if el.on {
+                    let on = !c.on(&id, st.as_deref()).unwrap_or(true);
                     edits.push(McEdit::Set(Item::On(id.clone()), st.clone(), Val::Bool(on)));
                 }
                 edits.push(McEdit::Set(
@@ -83,7 +112,7 @@ fn table_edits_match_the_combination() {
             }
             edits.push(McEdit::Clear(face(0, "r", None), s1.clone()));
             // 状態の絞りを要素の面に移す
-            if pk.out_block(&id).faces().is_some() {
+            if has_faces(&p, &id) {
                 for i in [0, 1] {
                     let at = Val::Stop(Some((id.clone(), i)));
                     edits.push(McEdit::Set(Item::Stop, Some(s0.clone()), at));
@@ -91,10 +120,7 @@ fn table_edits_match_the_combination() {
             }
         }
         // 状態の絞りを基本の絞りに戻す・やめる
-        if let Some(b) = c
-            .base_stop()
-            .and_then(|(l, i)| Some((c.get(&l)?.id().to_string(), i)))
-        {
+        if let Some(b) = c.stop(None) {
             edits.push(McEdit::Set(
                 Item::Stop,
                 Some(s0.clone()),
@@ -148,94 +174,40 @@ fn table_edits_match_the_combination() {
             edits.push(McEdit::Clear(Item::Shift(g), s1.clone()));
         }
         // 基本の絞りを要素の面へ（自動で置く絞りからも）: 面を持つ要素ごとに最初の面
-        for (l, id) in c.ids_all() {
-            if c.get(&l)
-                .is_some_and(|p| p.out_block(&id).faces().is_some())
-            {
-                edits.push(McEdit::Set(Item::Stop, None, Val::Stop(Some((id, 0)))));
+        for el in c.elems() {
+            if has_faces(&p, &el.id) {
+                edits.push(McEdit::Set(Item::Stop, None, Val::Stop(Some((el.id, 0)))));
             }
         }
         for e in edits {
-            let gv = crate::gui_view::GuiView::of(&c);
             let Some(ops) = e.ops(&p, &c, &gv, &view, &none) else {
+                ex.line(format_args!("{f} {e:?}"), "skipped");
                 skipped += 1;
                 continue;
             };
-            let mut old = c.clone();
-            e.apply_combo(&mut old, &view, &none);
-            let x = old.to_project().map(|q| serde_json::to_value(q).unwrap());
             let y = ops
                 .and_then(|(ops, ..)| lensbench_project::doc_ops::apply(&p, &ops))
-                .map(|q| serde_json::to_value(q).unwrap())
-                .map(|mut y| {
-                    // 基本の経路を変えても文書は状態の経路を残す（組合せは基本と同じになった状態の経路を書かない）
-                    if matches!(e, McEdit::Set(Item::Path, None, _)) {
-                        let base = y["path"].clone();
-                        for s in y["states"].as_array_mut().into_iter().flatten() {
-                            if let Some(m) = s.get_mut("system").and_then(Value::as_object_mut) {
-                                m.retain(|k, v| k != "path" || *v != base);
-                                if m.is_empty() {
-                                    s.as_object_mut().unwrap().remove("system");
-                                }
-                            }
-                        }
-                    }
-                    y
-                });
-            match (x, y) {
-                // 先頭に自動で置く絞りの出し入れ: 組合せは覚えた前の絞りの間隔に戻し、文書は物体から最初の要素までの
-                // 長さを変えない（絞りの後の空気と先頭の空気を入れ替える）。先頭の id の無い絞り・空気のほかは同じ
-                (Ok(mut x), Ok(mut y))
-                    if x != y && matches!(e, McEdit::Set(Item::Stop, None, _)) =>
-                {
-                    let head = |v: &mut Value| {
-                        let bs = v["blocks"].as_array_mut().unwrap();
-                        let n = bs
-                            .iter()
-                            .take_while(|b| {
-                                (b["type"] == "stop" || b["type"] == "air") && b.get("id").is_none()
-                            })
-                            .count();
-                        bs.drain(..n).collect::<Vec<_>>()
-                    };
-                    let (hx, hy) = (head(&mut x), head(&mut y));
-                    assert_eq!(x, y, "{f} {e:?}");
-                    // 自動の絞りにしたときは文書の先頭が絞り
-                    if matches!(e, McEdit::Set(_, _, Val::Stop(None))) {
-                        assert!(hx[0]["type"] == "stop" && hy[0]["type"] == "stop", "{f}");
-                    }
-                }
-                (Ok(x), Ok(y)) => {
-                    assert_eq!(x, y, "{f} {e:?}");
-                    same += 1;
-                    faces += usize::from(matches!(
-                        e,
-                        McEdit::Set(Item::Face(_), ..) | McEdit::Clear(Item::Face(_), _)
-                    ));
-                }
-                (Err(_), Err(_)) => {}
-                // 光束が当てる状態を消す・光束と同じ名前にするのは、組合せは通すが操作は断る
-                (Ok(_), Err(e2)) if e2.contains("beam") => {}
-                (x, y) => panic!("{f} {e:?}: {:?} / {:?}", x.err(), y.err()),
+                .map(|q| serde_json::to_value(q).unwrap());
+            ex.line(format_args!("{f} {e:?}"), crate::expect::outcome(&y));
+            if y.is_ok() {
+                same += 1;
+                faces += usize::from(matches!(
+                    e,
+                    McEdit::Set(Item::Face(_), ..) | McEdit::Clear(Item::Face(_), _)
+                ));
             }
         }
     }
     eprintln!("same {same} skipped {skipped} faces {faces}");
     assert!(same > 100, "{same} {skipped}");
+    ex.check();
 }
 
 /// 並びの値（非球面係数）の番号ごとの面のセル: 状態の列で番号 1・2 を変え、1 つずつやめると、ほかの番号が残る間は
-/// 状態の並びを残し、全部やめると基本の値に戻る。どの段も文書の操作が組合せに当てて書き出した文書と同じ
+/// 状態の並びを残し、全部やめると基本の値に戻る。どの段も文書が期待値と同じ
 #[test]
-fn asphere_index_cells_match_the_combination() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let v: Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("P6_states_focus_group.json")).unwrap(),
-    )
-    .unwrap();
-    let mut c = Combo::from_project(&v, &dir).unwrap();
-    c.freeze_ids();
-    let mut p = c.to_project().unwrap();
+fn asphere_index_cells_match_the_expected_documents() {
+    let mut p = opened("P6_states_focus_group", false).unwrap();
     let view = View::default();
     // 今の系の基本の非球面係数（3 つとも 0）
     let now = |f: &Face| (f.field == "asph").then(|| json!([0.0, 0.0, 0.0]));
@@ -248,6 +220,8 @@ fn asphere_index_cells_match_the_combination() {
         })
     };
     let n = "near".to_string();
+    let mut ex = crate::expect::Expect::new("asphere_cells");
+    ex.line("doc", crate::expect::digest(&p));
     let edits = [
         McEdit::Set(face(1), Some(n.clone()), Val::Num(1e-5)),
         McEdit::Set(face(2), Some(n.clone()), Val::Num(-2e-7)),
@@ -255,35 +229,26 @@ fn asphere_index_cells_match_the_combination() {
         McEdit::Clear(face(2), n.clone()),
     ];
     for (k, e) in edits.iter().enumerate() {
-        let c = Combo::from_project(&serde_json::to_value(&p).unwrap(), &dir).unwrap();
-        let gv = crate::gui_view::GuiView::of(&c);
+        let (gv, c) = read_of(&p);
         let Some(Ok((ops, ..))) = e.ops(&p, &c, &gv, &view, &now) else {
             panic!("no ops {e:?}");
         };
-        let mut old = c.clone();
-        e.apply_combo(&mut old, &view, &now);
         let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
-        let x = serde_json::to_value(old.to_project().unwrap()).unwrap();
-        assert_eq!(x, serde_json::to_value(&q).unwrap(), "{e:?}");
+        ex.line(format_args!("{e:?}"), crate::expect::digest(&q));
         let own = q.states.iter().find(|s| s.name == n).unwrap().set.get("L1");
         let list = own.and_then(|m| m.get("surface_edits"));
         // 番号 1 をやめた後も番号 2 が残り、全部やめると状態の並びは無い
         assert_eq!(list.is_some(), k < 3, "{e:?} {list:?}");
         p = q;
     }
+    ex.check();
 }
 
-/// ピックアップを置く・やめる・行を足す・消すを文書の操作で当てた文書が、組合せに当てて書き出した文書と表の上で
-/// 同じ（どの行もどの状態も同じ値に読め、状態のピックアップが同じ。組合せはピックアップの値を状態の値に書いて
-/// 持つが、文書は状態を当てるときに当てるので、書いた値は比べない）
+/// ピックアップを置く・やめる・行を足す・消すを文書の操作で当てた文書が、表の上で期待値と同じ（どの行もどの状態の
+/// 値も、状態のピックアップも。期待値は前の当て方＝組合せに当てて書き出した文書と表の上で同じだった結果から作った。
+/// 組合せはピックアップの値を状態の値に書いて持つが、文書は状態を当てるときに当てるので、書いた値は比べない）
 #[test]
-fn pick_and_row_edits_match_the_combination() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
+fn pick_and_row_edits_match_the_expected_values() {
     let none = |_: &Face| None;
     let view = View::default();
     let cx = Cx {
@@ -291,38 +256,25 @@ fn pick_and_row_edits_match_the_combination() {
         cache: &view.base_cache,
     };
     let (mut direct, mut other) = (0, 0);
-    for f in names {
-        let v: Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+    let mut ex = crate::expect::Expect::new("pick_and_row_edits");
+    for f in example_names() {
+        let Some(plain_doc) = opened(&f, false) else {
             continue;
         };
-        c.freeze_ids();
-        let plain = c.state_count() == 0;
-        if plain {
-            c.add_state("Config 1", None);
-            c.add_state("Config 2", Some("Config 1"));
-        }
-        let Ok(p0) = c.to_project() else { continue };
-        let rebuild = |p: &lensbench_project::Project| {
-            let mut c = Combo::from_project(&serde_json::to_value(p).unwrap(), &dir).ok()?;
-            c.freeze_ids();
-            Some(c)
-        };
-        let Some(c) = rebuild(&p0) else { continue };
-        let states = c.state_list();
+        let plain = plain_doc.states.is_empty();
+        let Some(p0) = opened(&f, true) else { continue };
+        let (_, c) = read_of(&p0);
+        ex.line(format_args!("{f} doc"), crate::expect::digest(&p0));
+        let states = c.states();
         let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
         let mut rows: Vec<Item> = items(&c, true, &[])
             .into_iter()
             .filter(|it| picks::pickable(&c, it) && !matches!(it, Item::Comment(_)))
             .collect();
-        for (l, id) in c.ids_all() {
-            if c.get(&l)
-                .is_some_and(|pk| pk.out_block(&id).faces().is_some())
-            {
+        for el in c.elems() {
+            if has_faces(&p0, &el.id) {
                 rows.push(Item::Face(Face {
-                    id,
+                    id: el.id,
                     surf: 0,
                     field: "r".into(),
                     idx: None,
@@ -332,18 +284,26 @@ fn pick_and_row_edits_match_the_combination() {
         let pick = |it: &Item, from: &str, k, o| {
             McEdit::Pick(it.clone(), s1.clone(), Some((picks::Src::conf(from), k, o)))
         };
-        let mut seqs = Vec::new();
+        let mut seqs: Vec<(String, Vec<McEdit>)> = Vec::new();
         for it in &rows {
-            seqs.push(vec![pick(it, &s0, 2.0, 0.25)]);
-            seqs.push(vec![
-                pick(it, "", 1.0, 0.5),
-                McEdit::Pick(it.clone(), s1.clone(), None),
-            ]);
-            seqs.push(vec![
-                pick(it, &s0, 1.0, 0.0),
-                McEdit::RemoveRows(vec![it.clone()]),
-            ]);
-            seqs.push(vec![McEdit::RemoveRows(vec![it.clone()])]);
+            let key = format!("{f} {it:?}");
+            let at = seqs.len();
+            seqs.push((String::new(), vec![pick(it, &s0, 2.0, 0.25)]));
+            seqs.push((
+                String::new(),
+                vec![
+                    pick(it, "", 1.0, 0.5),
+                    McEdit::Pick(it.clone(), s1.clone(), None),
+                ],
+            ));
+            seqs.push((
+                String::new(),
+                vec![
+                    pick(it, &s0, 1.0, 0.0),
+                    McEdit::RemoveRows(vec![it.clone()]),
+                ],
+            ));
+            seqs.push((String::new(), vec![McEdit::RemoveRows(vec![it.clone()])]));
             // 別の行を元にする（同じ要素の行か系の値の行。空気の行は元の空気にも id を付ける）
             for r in rows.iter().filter(|r| *r != it) {
                 if let Some(row) = picks::row_key(&c, it, r).filter(|k| !k.is_empty()) {
@@ -351,42 +311,41 @@ fn pick_and_row_edits_match_the_combination() {
                         from: s0.clone(),
                         row,
                     };
-                    seqs.push(vec![McEdit::Pick(
-                        it.clone(),
-                        s1.clone(),
-                        Some((src, 1.5, 0.125)),
-                    )]);
+                    seqs.push((
+                        String::new(),
+                        vec![McEdit::Pick(
+                            it.clone(),
+                            s1.clone(),
+                            Some((src, 1.5, 0.125)),
+                        )],
+                    ));
                 }
             }
-            seqs.push(vec![McEdit::AddRow(it.clone())]);
+            seqs.push((String::new(), vec![McEdit::AddRow(it.clone())]));
+            for s in &mut seqs[at..] {
+                s.0.clone_from(&key);
+            }
         }
         // 状態の無い系に行を足すと構成を 2 つ足す
         if plain {
-            if let Ok(mut p) = Combo::from_project(&v, &dir) {
-                p.freeze_ids();
-                let it = rows.iter().find(|it| matches!(it, Item::Face(_)));
-                if let (Some(it), Ok(q)) = (it, p.to_project()) {
-                    let e = McEdit::AddRow(it.clone());
-                    let gv = crate::gui_view::GuiView::of(&p);
-                    let (ops, nv) = e.ops(&q, &p, &gv, &view, &none).unwrap().unwrap();
-                    let mut old = p.clone();
-                    e.apply_combo(&mut old, &view, &none);
-                    let x = old.to_project().unwrap();
-                    let y = lensbench_project::doc_ops::apply(&q, &ops).unwrap();
-                    assert_eq!(x.states.len(), y.states.len(), "{f}");
-                    assert_eq!(nv.unwrap().state, old.state, "{f}");
-                }
+            let q = plain_doc;
+            let it = rows.iter().find(|it| matches!(it, Item::Face(_)));
+            if let Some(it) = it {
+                let e = McEdit::AddRow(it.clone());
+                let (gv, d) = read_of(&q);
+                let (ops, nv) = e.ops(&q, &d, &gv, &view, &none).unwrap().unwrap();
+                let y = lensbench_project::doc_ops::apply(&q, &ops).unwrap();
+                ex.line(
+                    format_args!("{f} plain {e:?}"),
+                    format_args!("{} {:?}", y.states.len(), nv.unwrap().state),
+                );
             }
         }
-        for seq in seqs {
-            let (mut old, mut p) = (c.clone(), p0.clone());
+        for (key, seq) in seqs {
+            let mut p = p0.clone();
             let mut ok = true;
             for e in &seq {
-                let Some(cd) = rebuild(&p) else {
-                    ok = false;
-                    break;
-                };
-                let gv = crate::gui_view::GuiView::of(&cd);
+                let (gv, cd) = read_of(&p);
                 match e.ops(&p, &cd, &gv, &view, &none) {
                     Some(Ok((ops, _))) => {
                         direct += 1;
@@ -400,15 +359,11 @@ fn pick_and_row_edits_match_the_combination() {
                     }
                     Some(Err(x)) => panic!("{f} {e:?}: {x}"),
                 }
-                e.apply_combo(&mut old, &view, &none);
             }
             if !ok {
+                ex.part(&key, format_args!("{seq:?}"), "skipped");
                 continue;
             }
-            // 組合せの行のピックアップは書き出しに足す（保存と同じ）
-            let mut xv = old.project();
-            picks::to_states(&old, &mut xv);
-            let x: lensbench_project::Project = serde_json::from_value(xv).unwrap();
             let picks_of = |q: &lensbench_project::Project| -> Vec<(String, Vec<String>)> {
                 q.states
                     .iter()
@@ -423,25 +378,20 @@ fn pick_and_row_edits_match_the_combination() {
                     })
                     .collect()
             };
-            assert_eq!(picks_of(&x), picks_of(&p), "{f} {seq:?}");
             let none_set = Default::default();
-            let (dx, dy) = (
-                McDoc::of(&x, None, &none_set),
-                McDoc::of(&p, None, &none_set),
-            );
-            for it in items(&old, true, &[]).iter().chain(&rows) {
+            let dy = McDoc::of(&p, None, &none_set);
+            let mut got = format!("{:?}", picks_of(&p));
+            for it in items(&dy, true, &[]).iter().chain(&rows) {
                 for st in std::iter::once(None).chain(states.iter().map(|n| Some(n.as_str()))) {
-                    assert_eq!(
-                        it.shown(&dx, st, &cx),
-                        it.shown(&dy, st, &cx),
-                        "{f} {seq:?} {it:?} {st:?}"
-                    );
+                    got.push_str(&format!(" {it:?} {st:?} {:?}", it.shown(&dy, st, &cx)));
                 }
             }
+            ex.part(&key, format_args!("{seq:?}"), crate::expect::digest(&got));
         }
     }
     eprintln!("direct {direct} other {other}");
     assert!(direct > 100, "{direct} {other}");
+    ex.check();
 }
 
 /// ピックアップつきで構成を足す（WithPicks）は、空気を置けない空気の行（往路を戻る鏡・口の先に要素を持つ BS）を

@@ -1,0 +1,5 @@
+doc: 281f13034a1a5446
+Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), Some("near"), Num(1e-5)): 7fc9ead8b782a804
+Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), Some("near"), Num(-2e-7)): 394593351506f8bc
+Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), "near"): f0c14a06cae7894b
+Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), "near"): 281f13034a1a5446

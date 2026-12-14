@@ -705,13 +705,22 @@ impl McRead for McDoc {
     }
 
     fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)> {
-        self.base
-            .states
-            .iter()
-            .filter_map(|s| s.set.get(id)?.get("surface_edits")?.as_array())
-            .flatten()
-            .flat_map(|e| lensbench_combo::combo_tree::edit_items(e).unwrap_or_default())
-            .collect()
+        // 状態の並びは基本の並びから始めるので、基本と同じ値は状態が変えた値でない（[`McRead::face`] と同じ）
+        let mut out = Vec::new();
+        for s in &self.base.states {
+            let Some(list) = s
+                .set
+                .get(id)
+                .and_then(|m| m.get("surface_edits")?.as_array())
+            else {
+                continue;
+            };
+            let items = list
+                .iter()
+                .flat_map(|e| lensbench_combo::combo_tree::edit_items(e).unwrap_or_default());
+            out.extend(items.filter(|(k, f, _)| self.face(id, &s.name, *k, f).is_some()));
+        }
+        out
     }
 
     fn pick_rows(&self) -> Vec<Item> {
@@ -882,8 +891,33 @@ fn first_stop(blocks: &[Block]) -> Option<(Id, usize)> {
 mod tests {
     use super::*;
 
-    /// 表の読み口は組合せと文書で同じ答え: 例題の全部（状態が無い例題は 2 つ足す）で、最後の状態の要素の値
-    /// （ON/OFF・後の空気・構成・偏心と傾き・取り込みの群の移動）を変えてから、基本と各状態の全部の要素の値を比べる
+    /// 並び bs（群・BS の口の先も）で要素 id のすぐ後が空気のブロック（群の最後の要素は群の後）
+    pub(super) fn air_follows(bs: &[Block], id: &str) -> bool {
+        fn walk(bs: &[Block], id: &str, after: Option<&Block>) -> Option<bool> {
+            for (i, b) in bs.iter().enumerate() {
+                let next = bs.get(i + 1).or(after.filter(|_| i + 1 == bs.len()));
+                if b.id() == id {
+                    return Some(matches!(next, Some(Block::Air { .. })));
+                }
+                let found = match b {
+                    Block::Group { blocks, .. } => walk(blocks, id, next),
+                    Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                        .into_iter()
+                        .find_map(|l| walk(l, id, None)),
+                    _ => None,
+                };
+                if found.is_some() {
+                    return found;
+                }
+            }
+            None
+        }
+        walk(bs, id, None).unwrap_or(false)
+    }
+
+    /// 表の読み口の答えが期待値（[`crate::expect`]、前の読み方＝組合せと同じだった答えから作った）と同じ: 例題の
+    /// 全部（状態が無い例題は 2 つ足す）で、最後の状態の要素の値（ON/OFF・後の空気・構成・偏心と傾き・取り込みの群の
+    /// 移動）・面の値・絞り・ピックアップを表の編集で書き、ロックを見え方に置いてから、基本と各状態の全部の要素の値を読む
     #[test]
     fn table_reads_match_the_document() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
@@ -900,30 +934,58 @@ mod tests {
         };
         let (mut files, mut vals, mut faces, mut stops, mut rows, mut lists, mut picks) =
             (0, 0, 0, 0, 0, 0, 0);
+        let mut ex = crate::expect::Expect::new("table_reads");
         for f in names {
             let v: Value = serde_json::from_str(
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            let Ok(mut p) = lensbench_combo::doc_open::open(&v, &dir) else {
                 continue;
             };
-            c.freeze_ids();
-            if c.state_count() == 0 {
-                c.add_state("Config 1", None);
-                c.add_state("Config 2", Some("Config 1"));
+            let added = p.states.is_empty();
+            if added {
+                use lensbench_project::doc_ops::{apply, DocOp};
+                let add = |state: &str, from: Option<&str>| DocOp::AddState {
+                    state: state.into(),
+                    from: from.map(str::to_string),
+                    after: None,
+                };
+                p = apply(
+                    &p,
+                    &[add("Config 1", None), add("Config 2", Some("Config 1"))],
+                )
+                .unwrap();
             }
-            let states = c.state_list();
+            let mut gv = GuiView::default();
+            // 表の編集を文書の操作で当てる（当てられなければそのまま）
+            let edit = |p: &mut Project, gv: &mut GuiView, e: McEdit| {
+                let d = McDoc::of(p, gv.state.as_deref(), &gv.sys_own);
+                let view = crate::state_table::View::default();
+                if let Some(Ok((ops, v))) = e.ops(p, &d, gv, &view, &none) {
+                    if let Ok(q) = lensbench_project::doc_ops::apply(p, &ops) {
+                        *p = q;
+                        if let Some(v) = v {
+                            *gv = v;
+                        }
+                    }
+                }
+            };
+            let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
             let last = states.last().cloned();
-            for it in items(&c, true, &[]) {
-                // 空気のブロックが無い要素（往路を戻る鏡・分岐のある BS など）の後の空気は、組合せは無い id に書き、
-                // 文書は読めない（表を文書に描くときは空気を作る操作にする）
-                let bs = it.at(&c).is_some_and(|l| {
-                    !c.has_air_at(&l) || c.get(&l).is_some_and(|p| p.is_branched())
-                });
+            // 空気のブロックが無い要素（往路を戻る鏡など）と分岐のある BS の後の空気は書かない
+            let no_air = |p: &Project, _: &McDoc, id: &str| {
+                !air_follows(&p.blocks, id)
+                    || matches!(
+                        lensbench_project::doc_ops::find_block(&p.blocks, id),
+                        Some(Block::Splitter { spec, .. }) if !spec.ports.is_empty()
+                    )
+            };
+            let d0 = McDoc::of(&p, None, &gv.sys_own);
+            for it in items(&d0, true, &[]) {
                 let v = match &it {
                     Item::On(_) => Val::Bool(false),
-                    Item::Air(_) if bs => continue,
+                    Item::Air(id) if no_air(&p, &d0, id) => continue,
                     Item::Air(_) => Val::Num(6.25),
                     Item::Config(_) => Val::Int(2),
                     Item::Place(_, k) => Val::Num(0.1 * (*k + 1) as f64),
@@ -932,12 +994,12 @@ mod tests {
                     Item::Sys(SysQ::ObjDist) => Val::Num(777.0),
                     _ => continue,
                 };
-                it.set(&mut c, last.as_deref(), v, &cx);
+                edit(&mut p, &mut gv, McEdit::Set(it, last.clone(), v));
             }
             // 面の値: 面の並びを持つ最初の要素の面 0 の曲率半径
-            let face = c.ids_all().into_iter().find_map(|(l, id)| {
-                let p = c.get(&l)?;
-                (!p.locked() && p.kind() == ElemKind::Lens).then_some(id)
+            let face = d0.elems().into_iter().map(|e| e.id).find(|id| {
+                lensbench_project::doc_ops::find_block(&p.blocks, id)
+                    .is_some_and(|b| b.elem_kind() == ElemKind::Lens)
             });
             if let Some(id) = &face {
                 let it = Item::Face(Face {
@@ -946,133 +1008,124 @@ mod tests {
                     field: "r".into(),
                     idx: None,
                 });
-                it.set(&mut c, last.as_deref(), Val::Num(55.0), &cx);
+                edit(
+                    &mut p,
+                    &mut gv,
+                    McEdit::Set(it, last.clone(), Val::Num(55.0)),
+                );
                 // 絞りもその要素の面 1 に
                 let stop = Val::Stop(Some((id.clone(), 1)));
-                Item::Stop.set(&mut c, last.as_deref(), stop, &cx);
+                edit(&mut p, &mut gv, McEdit::Set(Item::Stop, last.clone(), stop));
             }
             // ピックアップ（行が出る）: 系の値と、空気のある最後の要素の後の空気
+            let d1 = McDoc::of(&p, None, &gv.sys_own);
             let picked: Vec<Item> = std::iter::once(Item::Sys(SysQ::Wave(0)))
-                .chain(c.ids_all().into_iter().rev().find_map(|(l, id)| {
-                    let p = c.get(&l)?;
-                    (c.has_air_at(&l) && !p.is_branched()).then_some(Item::Air(id))
-                }))
+                .chain(
+                    d1.elems()
+                        .into_iter()
+                        .rev()
+                        .find(|e| !no_air(&p, &d1, &e.id))
+                        .map(|e| Item::Air(e.id)),
+                )
                 .collect();
             if let Some(n) = &last {
-                for it in &picked {
-                    picks::set_pick(&mut c, it, n, &picks::Src::conf(""), 1.0, 0.5);
+                // 表の行の順に（整数の欄＝主の波長も整数のまま写る）
+                let src = picks::Src::conf("");
+                let mut all: Vec<(Item, f64)> = picked.iter().map(|it| (it.clone(), 0.5)).collect();
+                all.insert(1, (Item::Sys(SysQ::Primary), 0.0));
+                for (it, o) in all {
+                    let e = McEdit::Pick(it, n.clone(), Some((src.clone(), 1.0, o)));
+                    edit(&mut p, &mut gv, e);
                     picks += 1;
                 }
-                // 整数の欄（主の波長）も整数のまま写る
-                picks::set_pick(
-                    &mut c,
-                    &Item::Sys(SysQ::Primary),
-                    n,
-                    &picks::Src::conf(""),
-                    1.0,
-                    0.0,
-                );
-                picks += 1;
-                picks::apply(&mut c, &cx);
             }
-            // ロック（見え方）: 最初の要素の中身と位置、2 つ目の要素の中身だけ
-            for (k, (l, _)) in c.ids_all().into_iter().take(2).enumerate() {
-                if let Some(p) = c.get_mut(&l) {
-                    p.set_locked(true);
-                    p.set_lock_place(k == 0);
-                }
+            // 見え方: 足した状態は最後の状態を今の状態に。ロックは最初の要素の中身と位置、2 つ目の要素の中身だけ
+            if added {
+                gv.state.clone_from(&last);
             }
-            // 保存の形（ピックアップは状態の picks に）
-            let mut v = c.project();
-            picks::to_states(&c, &mut v);
-            let Ok(p) = serde_json::from_value::<Project>(v) else {
-                continue;
-            };
-            let d = McDoc::of(&p, c.active_state(), c.sys_own()).with_view(&GuiView::of(&c));
-            assert_eq!(McRead::elems(&c), d.elems(), "elems {f}");
+            for (k, e) in d1.elems().into_iter().take(2).enumerate() {
+                gv.set_lock(&e.id, true, k == 0);
+            }
+            let d = McDoc::of(&p, gv.state.as_deref(), &gv.sys_own).with_view(&gv);
+            ex.line(
+                format_args!("{f} doc"),
+                format_args!(
+                    "{} {}",
+                    crate::expect::digest_sorted(&p),
+                    crate::expect::digest(&gv)
+                ),
+            );
+            let mut got = format!("{:?}", d.elems());
             let sts: Vec<Option<&str>> = std::iter::once(None)
                 .chain(states.iter().map(|s| Some(s.as_str())))
                 .collect();
-            for (l, id) in c.ids_all() {
-                let Some(e) = c.get(&l) else { continue };
+            for e in d.elems() {
+                let id = e.id;
                 for st in &sts {
-                    let at = format!("{f} {id} {st:?}");
-                    assert_eq!(McRead::on(&c, &id, *st), d.on(&id, *st), "on {at}");
-                    if e.kind() != ElemKind::Splitter {
-                        assert_eq!(McRead::air(&c, &id, *st), d.air(&id, *st), "air {at}");
-                    }
-                    assert_eq!(McRead::locked(&c, &id), d.locked(&id), "locked {at}");
-                    assert_eq!(McRead::fixed(&c, &id), d.fixed(&id), "fixed {at}");
-                    if e.kind() != ElemKind::Splitter {
-                        assert_eq!(McRead::air_id(&c, &id), d.air_id(&id), "air id {at}");
-                    }
-                    assert_eq!(
-                        McRead::config(&c, &id, *st),
+                    got.push_str(&format!(
+                        "|{id} {st:?} {:?} {:?} {} {} {:?} {:?} {:?} {:?}",
+                        d.on(&id, *st),
+                        d.air(&id, *st),
+                        d.locked(&id),
+                        d.fixed(&id),
+                        d.air_id(&id),
                         d.config(&id, *st),
-                        "config {at}"
-                    );
-                    for k in 0..5 {
-                        if let Some(x) = McRead::place(&c, &id, *st, k) {
-                            assert_eq!(Some(x), d.place(&id, *st, k), "place {k} {at}");
-                        }
-                    }
-                    for g in 0..e.zgroups().len() {
-                        assert_eq!(
-                            McRead::zshift(&c, &id, g, *st),
-                            d.zshift(&id, g, *st),
-                            "zshift {g} {at}"
-                        );
-                    }
+                        (0..5).map(|k| d.place(&id, *st, k)).collect::<Vec<_>>(),
+                        (0..4).map(|g| d.zshift(&id, g, *st)).collect::<Vec<_>>(),
+                    ));
                     vals += 1;
                 }
             }
             for st in &sts {
-                let at = format!("{f} {st:?}");
-                assert_eq!(McRead::sys_at(&c, *st), d.sys_at(*st), "snap {at}");
-                assert_eq!(McRead::stop(&c, *st), d.stop(*st), "stop {at}");
-                stops += McRead::stop(&c, *st).is_some() as usize;
-                assert_eq!(McRead::path_at(&c, *st), d.path_at(*st), "path {at}");
-                if let Some(n) = st {
-                    assert_eq!(McRead::has_more(&c, n), d.has_more(n), "more {at}");
-                }
-                for g in c.groups() {
-                    let x = McRead::group_shift(&c, &g.name, *st);
-                    assert_eq!(x, d.group_shift(&g.name, *st), "group {} {at}", g.name);
-                }
+                stops += d.stop(*st).is_some() as usize;
+                got.push_str(&format!(
+                    "|{st:?} {:?} {:?} {:?} {:?} {:?}",
+                    d.sys_at(*st),
+                    d.stop(*st),
+                    d.path_at(*st),
+                    st.map(|n| d.has_more(n)),
+                    d.groups()
+                        .iter()
+                        .map(|g| d.group_shift(g, *st))
+                        .collect::<Vec<_>>(),
+                ));
             }
             // 表の行の並び（状態が変えた行だけと全部）
             for all in [false, true] {
-                let rows = items(&c, all, &[]);
-                assert_eq!(rows, items(&d, all, &[]), "items {all} {f}");
+                let rows = items(&d, all, &[]);
+                got.push_str(&format!("|{all} {rows:?}"));
                 assert!(picked.iter().all(|it| rows.contains(it)), "picked {f}");
                 lists += 1;
             }
             // 表の行の値・名前・状態が変えているか（表が読む口）
-            for it in items(&c, true, &[]) {
-                assert_eq!(it.label(&c), it.label(&d), "label {f} {it:?}");
-                assert_eq!(it.locked(&c), it.locked(&d), "row lock {f} {it:?}");
-                assert_eq!(it.range_key(&c), it.range_key(&d), "range {f} {it:?}");
+            for it in items(&d, true, &[]) {
+                got.push_str(&format!(
+                    "|{it:?} {:?} {} {:?}",
+                    it.label(&d),
+                    it.locked(&d),
+                    it.range_key(&d)
+                ));
                 for st in &sts {
-                    let at = format!("{f} {it:?} {st:?}");
-                    assert_eq!(it.get(&c, *st, &cx), it.get(&d, *st, &cx), "get {at}");
+                    got.push_str(&format!(" {:?}", it.get(&d, *st, &cx)));
                 }
                 for n in &states {
-                    assert_eq!(McRead::own(&c, &it, n), d.own(&it, n), "own {f} {it:?} {n}");
+                    got.push_str(&format!(" {}", d.own(&it, n)));
                     rows += 1;
                 }
             }
-            for it in items(&c, true, &[]) {
+            for it in items(&d, true, &[]) {
                 if let Item::Face(fc) = &it {
                     for n in &states {
-                        let at = format!("{f} {fc:?} {n}");
-                        let x = McRead::face(&c, &fc.id, n, fc.surf, &fc.field);
-                        assert_eq!(x, d.face(&fc.id, n, fc.surf, &fc.field), "face {at}");
+                        let x = d.face(&fc.id, n, fc.surf, &fc.field);
+                        got.push_str(&format!(" {x:?}"));
                         faces += x.is_some() as usize;
                     }
                 }
             }
+            ex.line(format_args!("{f} reads"), crate::expect::digest(&got));
             files += 1;
         }
+        ex.check();
         assert!(
             files >= 25
                 && vals >= 230
@@ -1089,9 +1142,19 @@ mod tests {
 #[cfg(test)]
 mod doc_tests {
     use super::*;
-    use crate::combo_doc::ComboDoc;
+    use crate::combo_doc::{ComboDoc, DocMark};
 
-    /// GUI の表は文書の正から読む: 版が同じ間は同じ読み口を使い、編集で版が進むと作り直す。行は組合せと同じ
+    /// 例題 f（`examples/projects`、拡張子なし）を開いた GUI の文書
+    fn opened(v: &Value, dir: &std::path::Path) -> Option<ComboDoc> {
+        let p = lensbench_combo::doc_open::open(v, dir).ok()?;
+        Some(ComboDoc::of_mark(DocMark {
+            truth: Some(p),
+            view: GuiView::default(),
+            raw: None,
+        }))
+    }
+
+    /// GUI の表は文書の正から読む: 版が同じ間は同じ読み口を使い、編集で版が進むと作り直す
     #[test]
     fn the_table_reads_the_document_of_the_gui() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
@@ -1099,23 +1162,21 @@ mod doc_tests {
             &std::fs::read_to_string(dir.join("P6_states_focus_group.json")).unwrap(),
         )
         .unwrap();
-        let mut doc = ComboDoc::new(Combo::from_project(&v, &dir).unwrap());
-        doc.sync();
+        let mut doc = opened(&v, &dir).unwrap();
         let a = doc.mc_doc().expect("the document");
         assert!(std::rc::Rc::ptr_eq(&a, &doc.mc_doc().unwrap()));
         assert!(!items(&*a, false, &[]).is_empty());
-        assert_eq!(items(&*a, true, &[]), items(doc.combo(), true, &[]));
         // 状態を変える編集で版が進むと読み直す
-        let n = doc.combo().state_list()[0].clone();
-        let id = doc.combo().ids_all()[0].1.clone();
+        let n = a.states()[0].clone();
+        let id = a.elems()[0].id.clone();
+        let e = McEdit::Set(Item::Air(id.clone()), Some(n.clone()), Val::Num(12.5));
+        let t = doc.truth().unwrap();
         let none = |_: &Face| None;
-        let cache = HashMap::new();
-        let cx = Cx {
-            now: &none,
-            cache: &cache,
+        let view = crate::state_table::View::default();
+        let Some(Ok((ops, _))) = e.ops(&t, &*a, doc.gui_view(), &view, &none) else {
+            panic!("no ops");
         };
-        Item::Air(id.clone()).set(doc.combo_mut(), Some(&n), Val::Num(12.5), &cx);
-        doc.sync();
+        doc.apply_ops(&ops, None, std::path::Path::new("")).unwrap();
         let b = doc.mc_doc().unwrap();
         assert!(!std::rc::Rc::ptr_eq(&a, &b));
         assert_eq!(b.air(&id, Some(&n)), Some(12.5));
@@ -1123,10 +1184,9 @@ mod doc_tests {
     }
 
     /// 組合せの欄が文書から読む値（設定の要約・作れない設定の説明・間隔環を置ける空気・保持する要素の径）が、
-    /// 例題の全部で組合せから読んだものと同じ
+    /// 例題の全部で期待値（前の読み方＝組合せから読んだものと同じだった値から作った）と同じ
     #[test]
-    fn combination_list_reads_match_the_combination() {
-        use lensbench_combo::sys_parts::SysParts;
+    fn combination_list_reads_match_the_expected_values() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
         let mut names: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -1134,51 +1194,43 @@ mod doc_tests {
             .collect();
         names.sort();
         let (mut files, mut airs, mut held) = (0, 0, 0);
+        let mut ex = crate::expect::Expect::new("combination_list_reads");
         for f in names {
             let v: Value = serde_json::from_str(
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let Ok(c) = Combo::from_project(&v, &dir) else {
+            let Some(doc) = opened(&v, &dir) else {
                 continue;
             };
-            let mut doc = ComboDoc::new(c);
-            doc.sync();
             let (Some(md), Some(t)) = (doc.mc_doc(), doc.truth_ref()) else {
                 continue;
             };
-            let c = doc.combo();
-            assert_eq!(md.sys().settings_summary(), c.settings_summary(), "{f}");
-            assert_eq!(md.sys().settings_problems(), c.settings_problems(), "{f}");
-            let ca: Vec<String> = c.air_ids().into_iter().map(|x| x.1).collect();
-            assert_eq!(md.air_ids(), ca, "{f}");
-            assert_eq!(t.name, c.name, "{f}");
-            assert_eq!(t.mechanics, c.sys.mechanics, "{f}");
-            // 保持する要素の径（カタログの品は一覧が無いので None、自作の玉は面の半径）は組合せの要素の図の半径と同じ
             let ds = crate::catalog::held_diameters_for_tests(t);
-            for (m, d) in t.mechanics.iter().zip(&ds) {
-                let Some(p) = m
-                    .holds
-                    .first()
-                    .and_then(|id| c.loc_of(id))
-                    .and_then(|l| c.get(&l))
-                else {
-                    assert_eq!(*d, None, "{f}");
-                    continue;
-                };
-                let want = (p.kind() != crate::combo::ElemKind::Catalog
-                    && p.mirror_source().is_none())
-                .then(|| 2.0 * p.drawn_semi())
-                .filter(|d| d.is_finite() && *d > 0.0);
-                assert_eq!(*d, want, "{f} {}", m.name);
-                held += 1;
-            }
-            // 間隔環を置ける空気は、要素の後の最初の空気を全部含む
+            // 要素を保持する機構部品（カタログの品は径の一覧が無いので None）
+            held += (t.mechanics.iter())
+                .filter(|m| {
+                    m.holds.first().is_some_and(|id| {
+                        lensbench_project::doc_ops::find_block(&t.blocks, id).is_some()
+                    })
+                })
+                .count();
             let sp = md.spacer_airs();
-            assert!(ca.iter().all(|a| sp.contains(a)), "{f}: {ca:?} {sp:?}");
+            // 間隔環を置ける空気は、要素の後の最初の空気を全部含む
+            assert!(md.air_ids().iter().all(|a| sp.contains(a)), "{f}");
+            airs += md.air_ids().len();
+            let got = format!(
+                "{:?} {:?} {:?} {:?} {:?}",
+                md.sys().settings_summary(),
+                md.sys().settings_problems(),
+                md.air_ids(),
+                ds,
+                sp
+            );
+            ex.line(&f, crate::expect::digest(&got));
             files += 1;
-            airs += ca.len();
         }
+        ex.check();
         assert!(
             files >= 20 && airs >= 10 && held >= 3,
             "{files} {airs} {held}"
@@ -1203,12 +1255,41 @@ mod doc_tests {
             ]
         });
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
-        let c = Combo::from_project(&v, &dir).unwrap_or_else(|e| panic!("{e}"));
-        let mut doc = ComboDoc::new(c);
-        doc.sync();
+        let doc = opened(&v, &dir).expect("the document");
         let md = doc.mc_doc().expect("document");
         assert_eq!(md.spacer_airs(), ["a1", "a2"]);
         assert!(!md.air_ids().iter().any(|a| a == "a2"));
+    }
+
+    /// 状態の面の上書きの並びは基本の並びから始まるので、基本と同じ値（ここでは半径の上書きと一緒に写った基本の
+    /// 有効半径）は状態が変えた値でなく、表の行に出ない（前は出ていた）
+    #[test]
+    fn state_faces_equal_to_the_base_are_not_rows() {
+        let p: Project = serde_json::from_value(serde_json::json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 10},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [
+                {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50}]},
+                 "surface_edits": [{"surface": 0, "set": {"semi": 5.2}}]},
+                {"type": "air", "t": 40}
+            ],
+            "states": [
+                {"name": "A"},
+                {"name": "B", "set": {"L1": {"surface_edits": [
+                    {"surface": 0, "set": {"semi": 5.2}},
+                    {"surface": 0, "set": {"radius": 60}}
+                ]}}}
+            ]
+        }))
+        .unwrap();
+        let md = McDoc::of(&p, None, &Default::default());
+        assert_eq!(md.surf_edits("L1"), [(0, "r".to_string(), json!(60.0))]);
+        let faces: Vec<String> = super::super::faces::face_items(&md, "L1")
+            .into_iter()
+            .map(|f| f.field)
+            .collect();
+        assert_eq!(faces, ["r"]);
     }
 }
 
@@ -1234,36 +1315,45 @@ mod air_tests {
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            let Ok(mut t) = lensbench_combo::doc_open::open(&v, &dir) else {
                 continue;
             };
-            c.freeze_ids();
-            if c.state_count() == 0 {
-                c.add_state("Config 1", None);
+            if t.states.is_empty() {
+                let op = lensbench_project::doc_ops::DocOp::AddState {
+                    state: "Config 1".into(),
+                    from: None,
+                    after: None,
+                };
+                t = lensbench_project::doc_ops::apply(&t, &[op]).unwrap();
             }
-            let st = c.state_list().last().cloned().unwrap();
-            let Ok(t) = c.to_project() else { continue };
-            for (l, id) in c.ids_all() {
-                let Some(p) = c.get(&l) else { continue };
-                // 往路を戻る鏡・口へのつなぎの後には空気を置けない
-                let v = p.block("");
-                let back = (v["type"] == "mirror" && v["back"] == true) || v["type"] == "join";
-                if p.is_branched() || p.id() != id || back {
+            let st = t.states.last().unwrap().name.clone();
+            let gv = crate::gui_view::GuiView::default();
+            let c = McDoc::of(&t, None, &gv.sys_own);
+            for el in c.elems() {
+                let id = el.id;
+                // 往路を戻る鏡・口へのつなぎ・分岐した BS の後には空気を置けない
+                let b = lensbench_project::doc_ops::find_block(&t.blocks, &id).unwrap();
+                let skip = match b {
+                    Block::Mirror { back, .. } => *back,
+                    Block::Join { .. } => true,
+                    Block::Splitter { spec, .. } => !spec.ports.is_empty(),
+                    _ => false,
+                };
+                if skip {
                     continue;
                 }
                 for (s, x) in [(None, 3.5), (Some(st.clone()), 6.25)] {
                     let e = McEdit::Set(Item::Air(id.clone()), s.clone(), Val::Num(x));
                     let at = format!("{f} {id} {s:?}");
-                    let gv = crate::gui_view::GuiView::of(&c);
                     let Some(Ok((ops, ..))) = e.ops(&t, &c, &gv, &view, &none) else {
                         panic!("no ops {at}");
                     };
                     let q = lensbench_project::doc_ops::apply(&t, &ops).unwrap();
                     q.with_state(&st).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-                    let d = McDoc::of(&q, None, c.sys_own());
+                    let d = McDoc::of(&q, None, &gv.sys_own);
                     assert_eq!(d.air(&id, s.as_deref()), Some(x), "{at}");
                     n += 1;
-                    bare += !c.has_air_at(&l) as usize;
+                    bare += !super::tests::air_follows(&t.blocks, &id) as usize;
                 }
             }
         }
