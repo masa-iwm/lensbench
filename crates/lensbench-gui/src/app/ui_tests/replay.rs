@@ -7,7 +7,7 @@ use lensbench_project::doc_ops::DocOp;
 /// 経路の要素 k の後の空気（基本の値）を dt だけ変える操作（図の寸法と同じ）
 fn air_ops(d: &ComboDoc, k: usize, dt: f64) -> Vec<DocOp> {
     use lensbench_combo::fig_edit::{fig_ops, FigEdit};
-    let t = d.truth_ref().unwrap();
+    let t = d.truth_ref();
     let now = crate::doc_view::DocView::build(t, None, d.gui_view())
         .air(k)
         .unwrap();
@@ -26,7 +26,7 @@ fn air_ops(d: &ComboDoc, k: usize, dt: f64) -> Vec<DocOp> {
 /// 経路の要素 k の偏心（基本の値）を d だけ動かす操作（要素の欄と同じ）
 fn decenter_ops(d: &ComboDoc, k: usize, dd: [f64; 2]) -> Vec<DocOp> {
     use lensbench_combo::elem_doc::ElemDoc;
-    let t = d.truth_ref().unwrap();
+    let t = d.truth_ref();
     let id = d.view().ids()[k].clone();
     let before = ElemDoc::read(t, None, &id).unwrap();
     let mut after = before.clone();
@@ -48,7 +48,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     };
     let mut h = harness(args());
     let app = h.state_mut();
-    let truth = |app: &mut App| serde_json::to_value(app.c.d.doc.truth().unwrap()).unwrap();
+    let truth = |app: &mut App| serde_json::to_value(app.c.d.doc.truth()).unwrap();
     let start = truth(app);
     assert!(app.update(Msg::Record).is_empty());
     assert!(app.c.rec.is_some());
@@ -131,7 +131,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     let mut moved = ComboDoc::of_mark(end.clone());
     let ops = air_ops(&moved, 0, 1.0);
     moved.apply_ops(&ops, None).unwrap();
-    let moved_doc = serde_json::to_value(moved.truth().unwrap()).unwrap();
+    let moved_doc = serde_json::to_value(moved.truth()).unwrap();
     let read = |v: &Value| serde_json::from_value::<lensbench_project::Project>(v.clone()).unwrap();
     let ops = lensbench_project::doc_ops::diff(&read(&end_doc), &read(&moved_doc)).unwrap();
     let mut noop = record::Record::new(Some(&read(&moved_doc)));

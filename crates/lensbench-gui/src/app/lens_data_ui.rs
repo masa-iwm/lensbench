@@ -38,14 +38,9 @@ impl Core {
                         air: 0.0,
                         split: false,
                     };
-                    let r = match self.d.doc.truth_ref() {
-                        Some(t) => fig_ops(t, None, &e)
-                            .ok_or_else(|| tr("This value cannot be changed here").to_string())
-                            .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
-                        None => {
-                            Err(tr("The combination can't be written as a project").to_string())
-                        }
-                    };
+                    let r = fig_ops(self.d.doc.truth_ref(), None, &e)
+                        .ok_or_else(|| tr("This value cannot be changed here").to_string())
+                        .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)));
                     if let Err(why) = r {
                         self.fail(format!("{}: {why}", tr("The change could not be applied")));
                     }
@@ -149,11 +144,7 @@ impl Core {
             pass_to(j, col).is_ok_and(|r| ld_combo::overridden(rows, &spans, &base_edits, r, col))
         };
         // 群（要素の名前と同じ名前は群にしない）と、解除で消える役割・移動
-        let states = self
-            .d
-            .doc
-            .truth_ref()
-            .map_or(&[][..], |p| p.states.as_slice());
+        let states = self.d.doc.truth_ref().states.as_slice();
         let mut groups: Vec<(String, Option<String>)> = Vec::new();
         for g in self.d.doc.view().groups() {
             if ids.contains(&g.id) || groups.iter().any(|(n, _)| *n == g.id) {
@@ -163,12 +154,9 @@ impl Core {
             groups.push((g.id.clone(), lost));
         }
         let coats = self.d.p.ld.coats.clone();
-        let macros: Vec<String> = self
-            .d
-            .doc
-            .truth_ref()
-            .map(|p| p.macros.iter().map(|m| m.name.clone()).collect())
-            .unwrap_or_default();
+        let macros: Vec<String> = (self.d.doc.truth_ref().macros.iter())
+            .map(|m| m.name.clone())
+            .collect();
         let ctx = lens_data::Ctx {
             macros: &macros,
             groups: &groups,
@@ -222,8 +210,8 @@ impl Core {
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）
     pub(super) fn cycle_config(&mut self, back: bool) {
-        let names: Vec<String> = (self.d.doc.truth_ref().into_iter())
-            .flat_map(|p| p.states.iter().map(|s| s.name.clone()))
+        let names: Vec<String> = (self.d.doc.truth_ref().states.iter())
+            .map(|s| s.name.clone())
             .collect();
         let n = names.len();
         if n < 2 {
@@ -262,31 +250,26 @@ impl Core {
         };
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
-        // 表の行と値は文書の正から読む（版が進むまで作り直さない）。正が無ければ理由だけ
-        let Some(mc) = self.d.doc.mc_doc() else {
-            ui.label(tr("The combination can't be written as a project"));
-            return;
-        };
+        // 表の行と値は文書の正から読む（版が進むまで作り直さない）
+        let mc = self.d.doc.mc_doc();
         let st = &mut self.d.p.states;
         crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges);
         let _ = self.apply_mc_edits();
     }
 
     /// 多重構成の表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
-    /// 操作にできない編集と正が無いときは断る。どれも当たったか（当たらなければ理由を出してある）
+    /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;
         for e in std::mem::take(&mut self.d.p.states.pending) {
             // 編集ごとに読み直す（前の編集で版が進む）
             let mc = self.d.doc.mc_doc();
-            if let Some(d) = &mc {
-                if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), &**d) {
-                    if let Err(x) = self.apply_doc_view(&ops, v) {
-                        ok = false;
-                        self.fail(x);
-                    }
-                    continue;
+            if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), &*mc) {
+                if let Err(x) = self.apply_doc_view(&ops, v) {
+                    ok = false;
+                    self.fail(x);
                 }
+                continue;
             }
             let ops = {
                 let (faces, cbs) = (self.face_index(), self.face_index_of(true));
@@ -294,22 +277,15 @@ impl Core {
                 let now = |f: &crate::state_table::Face| -> Option<Value> {
                     face_now(rows, &faces, &cbs, f)
                 };
-                match (self.d.doc.truth(), &mc) {
-                    (Some(t), Some(d)) => {
-                        e.ops(&t, &**d, self.d.doc.gui_view(), &self.d.p.states, &now)
-                    }
-                    _ => None,
-                }
+                let t = self.d.doc.truth();
+                e.ops(&t, &*mc, self.d.doc.gui_view(), &self.d.p.states, &now)
             };
             match ops {
                 Some(Ok((ops, None))) if ops.is_empty() => {}
                 Some(Ok((ops, v))) => {
                     // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に。系の値の
                     // セルは「状態だけの系の値を使う」の印も
-                    let v = v.or_else(|| {
-                        let d = mc.as_deref()?;
-                        e.view_after(self.d.doc.gui_view(), d)
-                    });
+                    let v = v.or_else(|| e.view_after(self.d.doc.gui_view(), &*mc));
                     let r = match v {
                         Some(v) => self.apply_doc_view(&ops, v),
                         None => self.apply_doc_ops(&ops),
@@ -323,14 +299,10 @@ impl Core {
                     ok = false;
                     self.fail(x);
                 }
-                // 正が無い・操作にできない形（文書に id の無い行）は断る。開いた文書の要素はいつも id を持つ
+                // 操作にできない形（文書に id の無い行）は断る。開いた文書の要素はいつも id を持つ
                 None => {
                     ok = false;
-                    let why = if self.d.doc.truth().is_some() {
-                        tr("This value cannot be changed here")
-                    } else {
-                        tr("The combination can't be written as a project")
-                    };
+                    let why = tr("This value cannot be changed here");
                     self.fail(format!("{}: {why}", tr("The change could not be applied")));
                 }
             }
@@ -395,10 +367,7 @@ impl Core {
         let m = self.face_map(spans);
         let rows = &self.d.sys.ld_rows;
         let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
-        let Some(t) = self.d.doc.truth() else {
-            self.fail(tr("The combination can't be written as a project"));
-            return;
-        };
+        let t = self.d.doc.truth();
         let kind = |k: usize| {
             use lensbench_combo::block_read::BlockRead;
             lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
@@ -452,11 +421,7 @@ impl Core {
     /// 置く。状態を選んでいて空気が無いときは断る。前の当て方は組合せが状態の値を作っていた）
     pub(super) fn set_image_gap(&mut self, t: f64) -> Result<(), String> {
         use lensbench_project::Block;
-        let truth = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let truth = self.d.doc.truth();
         let rs = lensbench_project::rows::rows(&truth);
         let Some(last) = rs.last() else {
             return Ok(());
@@ -544,10 +509,7 @@ impl Core {
         value: Value,
     ) -> bool {
         let m = self.face_map(spans);
-        let Some(t) = self.d.doc.truth() else {
-            self.fail(tr("The combination can't be written as a project"));
-            return false;
-        };
+        let t = self.d.doc.truth();
         let kind = |k: usize| {
             use lensbench_combo::block_read::BlockRead;
             lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())

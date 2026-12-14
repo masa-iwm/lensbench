@@ -17,23 +17,21 @@ impl Core {
         let units: Vec<String> = self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect();
         // 要素の後の空気の厚さは、要素の面の範囲の最後の面（置き方の戻りの座標ブレークを含む）の厚さ
         let mut airs = vec![None; n];
-        let mut moves = Vec::new();
-        if let Some(t) = self.d.doc.truth_ref() {
-            let spans = lens_data::elem_spans(
-                &view.span_ids(),
-                &self.d.sys.elem_blocks,
-                view.lead_stop,
-                rows,
-            );
-            for (a, span) in air_names(t, &view.rows).into_iter().zip(spans) {
-                if let (Some([_, b]), Some(a)) = (span, a) {
-                    if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
-                        *x = Some(a);
-                    }
+        let t = self.d.doc.truth_ref();
+        let spans = lens_data::elem_spans(
+            &view.span_ids(),
+            &self.d.sys.elem_blocks,
+            view.lead_stop,
+            rows,
+        );
+        for (a, span) in air_names(t, &view.rows).into_iter().zip(spans) {
+            if let (Some([_, b]), Some(a)) = (span, a) {
+                if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
+                    *x = Some(a);
                 }
             }
-            moves = doc_moves(t, view.groups(), &units);
         }
+        let moves = doc_moves(t, view.groups(), &units);
         crate::param_pick::Sys {
             surfs: rows
                 .iter()
@@ -65,9 +63,7 @@ impl Core {
                 v.name = b;
             }
         }
-        let Some(t) = self.d.doc.truth() else {
-            return;
-        };
+        let t = self.d.doc.truth();
         let wanted: Vec<&str> = (self.d.p.opt.vars.iter())
             .filter_map(|v| v.name.trim().strip_suffix(".t"))
             .collect();
@@ -220,11 +216,7 @@ impl Core {
                 )),
             }
         }
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = self.d.doc.truth();
         let (q, undo) = motion_doc(&t, &moves)?;
         // 正との差の操作で当てる
         let ops = lensbench_project::doc_ops::diff(&t, &q)?;
@@ -236,9 +228,7 @@ impl Core {
 
     /// [`Core::apply_motions`] の前の置き方に戻す
     pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
-        let Some(t) = self.d.doc.truth() else {
-            return;
-        };
+        let t = self.d.doc.truth();
         let mut q = t.clone();
         for (id, pl) in undo {
             if let Some(p) = lensbench_project::find_block_mut(&mut q.blocks, id)

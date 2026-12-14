@@ -53,7 +53,7 @@ impl Drive {
 
     /// 要素 id のブロック（基本の値）
     fn block_of(&self, id: &str) -> serde_json::Value {
-        let t = self.app().c.d.doc.truth_ref().expect("doc");
+        let t = self.app().c.d.doc.truth_ref();
         lensbench_combo::doc_edit::pick_in(t, id)
             .expect("element")
             .block_json()
@@ -67,7 +67,7 @@ fn flow_combo_join() {
     let before = d.app().c.d.doc.project_now();
     d.choose("Path", 0, "RT");
     assert_eq!(
-        d.app().c.d.doc.truth_ref().unwrap().path.as_deref(),
+        d.app().c.d.doc.truth_ref().path.as_deref(),
         Some("RT"),
         "[join] the path was not set"
     );
@@ -95,7 +95,7 @@ fn flow_combo_join_add() {
     d.select_element("BS1");
     // BS1 の反射の腕（口 C の先）の要素
     let arm = |d: &Drive| {
-        let t = d.app().c.d.doc.truth_ref().expect("doc");
+        let t = d.app().c.d.doc.truth_ref();
         let b = serde_json::to_value(
             lensbench_project::doc_ops::find_block(&t.blocks, "BS1").expect("BS1"),
         )
@@ -161,16 +161,12 @@ fn flow_combo_bs_global() {
 #[test]
 fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
-    let lenses = lensbench_combo::beam_doc::lens_ids(d.app().c.d.doc.truth_ref().expect("doc"));
+    let lenses = lensbench_combo::beam_doc::lens_ids(d.app().c.d.doc.truth_ref());
     assert!(lenses.len() >= 2, "{lenses:?}");
     d.press("Beams");
     d.press("+ Add a beam");
     d.choose("Turn back at", 0, &lenses[1]);
-    let turn = |d: &Drive| {
-        d.app().c.d.doc.truth_ref().expect("doc").beams[0]
-            .turn
-            .clone()
-    };
+    let turn = |d: &Drive| d.app().c.d.doc.truth_ref().beams[0].turn.clone();
     assert_eq!(turn(&d).len(), 1, "[beam turns] the turn was not set");
     d.press_in_row("+", "Turn back at");
     assert_eq!(
@@ -199,7 +195,7 @@ fn flow_glass_template() {
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
-    let g = d.app().c.d.doc.truth_ref().unwrap().glass_template;
+    let g = d.app().c.d.doc.truth_ref().glass_template;
     assert!(
         g.enabled && g.check[0] && g.max[0] == 2.5,
         "[glass template] {g:?}"
@@ -231,7 +227,7 @@ fn flow_zpl_macros() {
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
     d.click_at(r.center());
     d.type_enter("SOLVERETURN (");
-    let src = d.app().c.d.doc.truth_ref().unwrap().macros[0]
+    let src = d.app().c.d.doc.truth_ref().macros[0]
         .source
         .as_str()
         .to_string();
@@ -254,7 +250,7 @@ fn flow_copy_system_table_coating() {
     d.expect("Copied", "the table coating TB is not marked as copied");
     let x = d.nth_rect("Overwrite", 0);
     d.click_at(x.center());
-    let c = &d.app().c.d.doc.truth_ref().unwrap().coatings;
+    let c = &d.app().c.d.doc.truth_ref().coatings;
     assert!(
         matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows, .. } if !rows.is_empty()),
         "[copy table coating] {:?}",

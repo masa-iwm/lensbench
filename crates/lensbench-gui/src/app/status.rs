@@ -289,8 +289,8 @@ impl Core {
         if same && !shown {
             return true;
         }
-        let problems = self.d.doc.mc_doc().map(|m| m.sys().settings_problems());
-        let Some(why) = problems.into_iter().flatten().next() else {
+        let problems = self.d.doc.mc_doc().sys().settings_problems();
+        let Some(why) = problems.into_iter().next() else {
             if shown {
                 self.d.status = Status::default();
             }

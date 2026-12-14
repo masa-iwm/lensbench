@@ -69,11 +69,7 @@ fn peek_file(
                 mc_comments,
                 ..Default::default()
             };
-            let m = crate::combo_doc::DocMark {
-                truth: Some(truth),
-                view,
-                raw: None,
-            };
+            let m = crate::combo_doc::DocMark { truth, view };
             out["doc"] = m.file();
         }
         Err(e) => {
@@ -369,7 +365,7 @@ fn opened_doc_matches_the_expected_documents() {
             return "refused".into();
         };
         let mut d = ComboDoc::default();
-        d.open(m, std::path::Path::new("")).unwrap();
+        d.open(m).unwrap();
         let got = d.mark_ref();
         crate::expect::digest(&serde_json::json!([got.file(), got.view.to_map()]))
     };
@@ -406,8 +402,8 @@ fn opened_doc_matches_the_expected_documents() {
         let at = name(f);
         let doc = v
             .get("doc")
-            .map(|d| DocMark::of_stored(d.clone()))
-            .ok_or_else(String::new);
+            .ok_or_else(String::new)
+            .and_then(DocMark::of_file);
         let line = opened(doc);
         ex.line(&at, &line);
         if is_zmx {

@@ -54,7 +54,7 @@ fn face_ops_match_the_expected_documents() {
             pick_state(&mut h, state);
         }
         let core = &mut h.state_mut().c;
-        let t = core.d.doc.truth().expect("truth");
+        let t = core.d.doc.truth();
         let view = core.d.doc.view();
         let spans = lens_data::elem_spans(
             &view.span_ids(),
@@ -482,10 +482,10 @@ fn table_edits_go_through_document_ops() {
         let before = h.state_mut().c.d.doc.project();
         // 操作にできる編集（ピックアップの無い表）
         let d = &mut h.state_mut().c.d.doc;
-        let t = d.truth().unwrap();
+        let t = d.truth();
         let view = crate::state_table::View::default();
         assert!(
-            e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &|_| None)
+            e.ops(&t, &*d.mc_doc(), d.gui_view(), &view, &|_| None)
                 .is_some(),
             "{e:?}"
         );
@@ -551,11 +551,11 @@ fn table_picks_go_through_document_ops() {
     let mut seen = Vec::new();
     for e in edits {
         let d = &mut h.state_mut().c.d.doc;
-        let t = d.truth().unwrap();
+        let t = d.truth();
         let view = crate::state_table::View::default();
         assert!(
             matches!(
-                e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &|_| None),
+                e.ops(&t, &*d.mc_doc(), d.gui_view(), &view, &|_| None),
                 Some(Ok(_))
             ),
             "{e:?}"
@@ -634,12 +634,12 @@ fn table_rows_go_through_document_ops() {
     let mut seen = Vec::new();
     for e in edits {
         let d = &mut h.state_mut().c.d.doc;
-        let t = d.truth().unwrap();
+        let t = d.truth();
         let view = crate::state_table::View::default();
         let now = |_: &Face| Some(json!(25.0));
         assert!(
             matches!(
-                e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &now),
+                e.ops(&t, &*d.mc_doc(), d.gui_view(), &view, &now),
                 Some(Ok(_))
             ),
             "{e:?}"
@@ -715,7 +715,7 @@ fn system_settings_go_through_document_ops() {
         let view0 = h.state().c.d.doc.gui_view().clone();
         let d = &mut h.state_mut().c.d.doc;
         let v = d.gui_view().clone();
-        let mut sd = SysDoc::new(&d.truth().unwrap(), v.state.as_deref(), &v.sys_own);
+        let mut sd = SysDoc::new(&d.truth(), v.state.as_deref(), &v.sys_own);
         e(&mut sd);
         h.state_mut().c.apply_sys_doc(&sd).unwrap();
         settle(&mut h);
@@ -759,7 +759,7 @@ fn element_drafts_go_through_document_ops() {
     fn draft(h: &Harness<'static, App>) -> lensbench_combo::elem_doc::ElemDoc {
         let d = &h.state().c.d.doc;
         let k = d.view().ids().iter().position(|x| x == "L3").expect("L3");
-        crate::combo::element::draft_of(d.truth_ref().unwrap(), d.gui_view(), "L3", k, false)
+        crate::combo::element::draft_of(d.truth_ref(), d.gui_view(), "L3", k, false)
             .expect("draft")
             .0
     }
@@ -820,13 +820,9 @@ fn figure_keys_go_through_document_ops() {
         .iter()
         .position(|x| x == "L3")
         .expect("L3");
-    let (from, dec) = lensbench_combo::fig_edit::drag_from_doc(
-        h.state().c.d.doc.truth_ref().unwrap(),
-        None,
-        k,
-        1,
-    )
-    .unwrap();
+    let (from, dec) =
+        lensbench_combo::fig_edit::drag_from_doc(h.state().c.d.doc.truth_ref(), None, k, 1)
+            .unwrap();
     let acts = [
         FigAct::Edit(FigEdit::Gap {
             k: Some(k),
@@ -855,7 +851,7 @@ fn figure_keys_go_through_document_ops() {
         let before = h.state_mut().c.d.doc.project();
         // 前と同じく組合せの写しで当てる形ではない
         if let FigAct::Edit(e) = a {
-            let t = h.state_mut().c.d.doc.truth().unwrap();
+            let t = h.state_mut().c.d.doc.truth();
             assert!(
                 lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
                 "{i}"
@@ -891,7 +887,7 @@ fn refused_batch_restores_the_document() {
     });
     settle(&mut h);
     let truth = |h: &mut Harness<'static, App>| {
-        serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap()
+        serde_json::to_value(h.state_mut().c.d.doc.truth()).unwrap()
     };
     let (p0, t0) = (h.state_mut().c.d.doc.project(), truth(&mut h));
     let rows = h.state().c.d.sys.ld_rows.len();
@@ -933,12 +929,12 @@ fn mechanics_field_edits_the_document() {
     });
     settle(&mut h);
     let truth = |h: &mut Harness<'static, App>| {
-        serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap()
+        serde_json::to_value(h.state_mut().c.d.doc.truth()).unwrap()
     };
     let t0 = truth(&mut h);
     let n = t0["mechanics"].as_array().map_or(0, Vec::len);
     assert!(n >= 2, "{t0}");
-    let mut ms = h.state().c.d.doc.truth_ref().unwrap().mechanics.clone();
+    let mut ms = h.state().c.d.doc.truth_ref().mechanics.clone();
     ms.pop();
     h.state_mut().c.on_catalog(crate::catalog::Action::Edit(
         crate::catalog::ComboEdit::Mechanics(ms),
@@ -973,7 +969,7 @@ fn a_follower_window_forwards_document_edits() {
     let c = &mut h.state_mut().c;
     c.d.popup_doc.copies.follower = true;
     c.msgs.clear();
-    let t0 = c.d.doc.truth().expect("truth");
+    let t0 = c.d.doc.truth();
     let name = lensbench_project::doc_ops::DocOp::SetProject {
         fields: Map::from_iter([("name".to_string(), json!("forwarded"))]),
     };
@@ -985,23 +981,19 @@ fn a_follower_window_forwards_document_edits() {
         fields: Map::from_iter([("mechanics".to_string(), mech)]),
     };
     c.apply_doc_ops(std::slice::from_ref(&fewer)).unwrap();
-    assert_eq!(
-        c.d.doc.truth(),
-        Some(t0),
-        "the follower changed its own document"
-    );
+    assert_eq!(c.d.doc.truth(), t0, "the follower changed its own document");
     let fwd: Vec<Fwd> = c.msgs.iter().filter_map(Fwd::from_msg).collect();
     assert_eq!(fwd.len(), 2, "{:?}", c.msgs);
     // 元のタブが受けると当たる
     let mut m = harness(args());
     settle(&mut m);
-    let n = m.state().c.d.doc.truth_ref().unwrap().mechanics.len();
+    let n = m.state().c.d.doc.truth_ref().mechanics.len();
     for f in fwd {
         let f: Fwd = serde_json::from_value(serde_json::to_value(f).unwrap()).unwrap();
         m.state_mut().c.msgs.push(f.into_msg().expect("a message"));
     }
     settle(&mut m);
-    let t = m.state_mut().c.d.doc.truth().unwrap();
+    let t = m.state_mut().c.d.doc.truth();
     assert_eq!((t.name.as_str(), t.mechanics.len()), ("forwarded", n - 1));
 }
 
@@ -1044,7 +1036,7 @@ fn element_buttons_go_through_document_ops() {
     ];
     for (i, e) in acts.iter().enumerate() {
         let before = h.state_mut().c.d.doc.project();
-        let t = h.state_mut().c.d.doc.truth().unwrap();
+        let t = h.state_mut().c.d.doc.truth();
         // 前と同じく組合せの写しで当てる形ではない
         assert!(
             lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
@@ -1135,7 +1127,7 @@ fn beams_and_finishes_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     let lens = lens_ids(&t)[0].clone();
     let face = lensbench_project::edit_ops::BlockFace {
         block: lens.clone(),
@@ -1156,7 +1148,7 @@ fn beams_and_finishes_go_through_document_ops() {
     });
     h.state_mut().c.apply_fig(FigAct::Doc(beam_ops(&t, &beams)));
     settle(&mut h);
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     assert_eq!(t.beams, beams);
     let mut list = finishes(&t).unwrap();
     // 縁の仕上げは面 0 で指す
@@ -1170,7 +1162,7 @@ fn beams_and_finishes_go_through_document_ops() {
     h.state_mut().c.apply_fig(FigAct::Doc(Ok(ops)));
     settle(&mut h);
     assert_eq!(h.state().test_state()["status_error"], false);
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     assert_eq!(finishes(&t).unwrap(), list);
     for _ in 0..2 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -1192,7 +1184,7 @@ fn bs_and_join_drafts_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let join = lensbench_combo::beam_doc::elem_types(h.state().c.d.doc.truth_ref().unwrap())
+    let join = lensbench_combo::beam_doc::elem_types(h.state().c.d.doc.truth_ref())
         .into_iter()
         .find(|(_, ty)| ty == "join")
         .expect("join")
@@ -1200,7 +1192,7 @@ fn bs_and_join_drafts_go_through_document_ops() {
     fn draft(h: &Harness<'static, App>, id: &str) -> lensbench_combo::elem_doc::ElemDoc {
         let d = &h.state().c.d.doc;
         let k = d.view().ids().iter().position(|x| x == id).unwrap_or(0);
-        crate::combo::element::draft_of(d.truth_ref().unwrap(), d.gui_view(), id, k, false)
+        crate::combo::element::draft_of(d.truth_ref(), d.gui_view(), id, k, false)
             .expect("draft")
             .0
     }
@@ -1238,7 +1230,7 @@ fn bs_and_join_drafts_go_through_document_ops() {
     assert_eq!(d0.pick.join_target(), Some(("BS2".into(), "d".into())));
     let mut d = d0.clone();
     d.pick.set_join("BS2", "a");
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     let ops = d.ops(&d0, &t, None).unwrap();
     assert!(
         matches!(&ops[..], [lensbench_project::doc_ops::DocOp::SetBlock { block, .. }] if *block == join),
@@ -1275,7 +1267,7 @@ fn bs_port_edits_go_through_document_ops() {
     let p0 = h.state_mut().c.d.doc.project();
     let bs = "BS".to_string();
     let ports = |h: &mut Harness<'static, App>| {
-        let t = h.state_mut().c.d.doc.truth().unwrap();
+        let t = h.state_mut().c.d.doc.truth();
         match lensbench_combo::doc_edit::find_block(&t.blocks, "BS") {
             Some(Block::Splitter { spec, .. }) => spec.ports.clone(),
             _ => panic!("BS"),
@@ -1304,7 +1296,7 @@ fn bs_port_edits_go_through_document_ops() {
     ];
     for (k, e) in edits.iter().enumerate() {
         // どれも操作にできる形
-        let t = h.state_mut().c.d.doc.truth().unwrap();
+        let t = h.state_mut().c.d.doc.truth();
         assert!(matches!(port_ops(&t, e), Some(Ok(_))), "{k}");
         h.state_mut().c.apply_fig(FigAct::Port(e.clone()));
         settle(&mut h);
@@ -1347,7 +1339,7 @@ fn state_group_and_path_bar_goes_through_document_ops() {
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
     let shift = |h: &mut Harness<'static, App>, st: Option<&str>| -> serde_json::Value {
-        let v = serde_json::to_value(h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+        let v = serde_json::to_value(h.state_mut().c.d.doc.truth()).unwrap();
         match st {
             None => v["blocks"][0]["shift"].clone(),
             Some(n) => v["states"]
@@ -1390,7 +1382,7 @@ fn state_group_and_path_bar_goes_through_document_ops() {
             h.state().test_state()["status"]
         );
     }
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     let v = serde_json::to_value(&t).unwrap();
     assert_eq!(v["blocks"][0]["role"], "zoom");
     assert_eq!(shift(&mut h, None), 0.25);
@@ -1445,7 +1437,7 @@ fn path_bar_goes_through_document_ops() {
         path: Some("RT".into()),
     }));
     settle(&mut h);
-    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let t = h.state_mut().c.d.doc.truth();
     assert_eq!(t.path.as_deref(), Some("RT"));
     assert!(h.state().c.d.doc.view().ids().iter().all(|x| x != "TEST"));
     assert_eq!(h.state().c.d.p.combo_view.sel(), None);
@@ -1454,7 +1446,7 @@ fn path_bar_goes_through_document_ops() {
         path: None,
     }));
     settle(&mut h);
-    let v = serde_json::to_value(h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+    let v = serde_json::to_value(h.state_mut().c.d.doc.truth()).unwrap();
     assert_eq!(v["states"][1]["system"]["path"], serde_json::Value::Null);
     for _ in 0..2 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);

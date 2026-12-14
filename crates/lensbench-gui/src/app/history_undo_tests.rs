@@ -56,7 +56,7 @@ fn undo_steps_restore_each_document() {
             for e in picks {
                 let id = id.clone();
                 changes.push(Box::new(move |d| {
-                    let t = d.truth().unwrap();
+                    let t = d.truth();
                     let st = d.gui_view().state.clone();
                     let Some(before) = ElemDoc::read(&t, st.as_deref(), &id) else {
                         return;
@@ -92,12 +92,7 @@ fn undo_steps_restore_each_document() {
                 })
             }));
         }
-        let first = d
-            .truth_ref()
-            .unwrap()
-            .states
-            .first()
-            .map(|s| s.name.clone());
+        let first = d.truth_ref().states.first().map(|s| s.name.clone());
         if let Some(s) = first {
             let t = s.clone();
             changes.push(Box::new(move |d| view(d, |v| v.state = Some(t.clone()))));
@@ -117,10 +112,7 @@ fn undo_steps_restore_each_document() {
         }));
         let now = |d: &mut ComboDoc| {
             let m = d.mark();
-            (
-                m.truth.map(|p| serde_json::to_value(p).unwrap()),
-                m.view.to_map(),
-            )
+            (serde_json::to_value(m.truth).unwrap(), m.view.to_map())
         };
         let mut docs = vec![now(&mut d)];
         for e in &changes {
@@ -134,12 +126,12 @@ fn undo_steps_restore_each_document() {
         let n = docs.len() - 1;
         assert_eq!(h.hist.len(true), n, "{f}");
         for k in (0..n).rev() {
-            let (moved, err) = h.step(&mut d, work, true, 1);
+            let (moved, err) = h.step(&mut d, true, 1);
             assert!(moved == 1 && err.is_none(), "{f} undo {k}: {err:?}");
             assert_eq!(now(&mut d), docs[k], "{f} undo to {k}");
             steps += 1;
         }
-        let (moved, err) = h.step(&mut d, work, false, n);
+        let (moved, err) = h.step(&mut d, false, n);
         assert!(moved == n && err.is_none(), "{f} redo: {err:?}");
         assert_eq!(now(&mut d), docs[n], "{f} redo");
     }
@@ -168,7 +160,6 @@ fn undo_step_speed() {
     let mut h = ComboHist::default();
     h.track(&mut d, (false, None));
     let n = 20;
-    let w = Path::new(".");
     let (mut commit, mut back, mut fwd) = (0.0, 0.0, 0.0);
     let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
     for k in 0..n {
@@ -185,10 +176,10 @@ fn undo_step_speed() {
         h.commit(&mut d);
         commit += ms(t);
         let t = std::time::Instant::now();
-        assert_eq!(h.step(&mut d, w, true, 1).0, 1);
+        assert_eq!(h.step(&mut d, true, 1).0, 1);
         back += ms(t);
         let t = std::time::Instant::now();
-        assert_eq!(h.step(&mut d, w, false, 1).0, 1);
+        assert_eq!(h.step(&mut d, false, 1).0, 1);
         fwd += ms(t);
     }
     let k = n as f64;

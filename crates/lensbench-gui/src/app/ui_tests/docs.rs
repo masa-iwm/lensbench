@@ -1139,3 +1139,27 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
     let _ = std::fs::remove_dir_all(&dir);
     lensbench_engine::session::global().set_gui(None);
 }
+
+/// 下書きの Worker が返した開く文書が読めなければ開かない: 今の文書・保存先はそのままで、理由を出す（空の文書にすると
+/// 保存先がそのファイルになり、保存で利用者のファイルを空のプロジェクトで上書きする）
+#[test]
+fn unreadable_opened_doc_is_refused() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let before = (
+        h.state().c.d.doc.truth_ref().clone(),
+        h.state().c.d.loc.doc_path.clone(),
+    );
+    let f = root().join("examples/projects/P8_catalog_two.json");
+    let v = json!({ "doc": { "blocks": "not a list" } });
+    h.state_mut().c.open_doc_peeked(&f, Some(&v));
+    let app = h.state();
+    assert!(app.c.d.doc.truth_ref() == &before.0, "the document changed");
+    assert_eq!(app.c.d.loc.doc_path, before.1);
+    assert_eq!(
+        app.test_state()["status_error"],
+        true,
+        "{}",
+        app.test_state()
+    );
+}

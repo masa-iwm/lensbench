@@ -220,7 +220,7 @@ pub(super) struct Recording {
 
 /// 文書の正（組合せの変更を当ててから。組合せが空なら None）
 fn truth(doc: &mut crate::combo_doc::ComboDoc) -> Option<Project> {
-    (!doc.view().is_empty()).then(|| doc.truth()).flatten()
+    (!doc.view().is_empty()).then(|| doc.truth())
 }
 
 /// 空の組合せの文書（記録を始めたときに組合せが空だったときの前の文書）

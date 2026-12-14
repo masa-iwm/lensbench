@@ -100,7 +100,7 @@ impl Edited {
         }
     }
 
-    /// id のブロックの写し（群は中の並びを持つので扱わない。分岐した BS は口の先の並びごと写す）
+    /// id のブロックの写し（群は中の並びを持つので扱わない。分岐した BS の口の先の並びは写しが持ったまま書き戻す）
     fn pick(&mut self, p: &Project, id: &str) -> Option<&mut Pick> {
         if let Some(i) = self.order.iter().position(|x| x == id) {
             return Some(&mut self.picks[i].1);
@@ -120,11 +120,7 @@ impl Edited {
         let mut out = Vec::new();
         for (id, (before, pk)) in self.order.into_iter().zip(self.picks) {
             let a = serde_json::to_value(&before).ok()?;
-            let mut b = serde_json::to_value(pk.out_block(&id)).ok()?;
-            // 分岐した BS の要素は口の先の並びを持たない（組合せは並びで持つ）。口の先はそのまま
-            if nested_bs(&before) {
-                b["ports"] = a["ports"].clone();
-            }
+            let b = serde_json::to_value(pk.out_block(&id)).ok()?;
             let fields = changed(&a, &b)?;
             if !fields.is_empty() {
                 out.push(DocOp::SetBlock { block: id, fields });

@@ -24,7 +24,7 @@ fn swap_panel_puts_a_pair_into_the_ideal_lens() {
     });
     settle(&mut h);
     // 理想レンズ L が差し替えの所に選べる
-    let (sent, cands) = crate::swap_panel::doc_project(h.state().c.d.doc.truth_ref().unwrap());
+    let (sent, cands) = crate::swap_panel::doc_project(h.state().c.d.doc.truth_ref());
     assert!(
         cands.blocks.iter().any(|b| b.0 == "L"),
         "{:?}",
@@ -60,7 +60,7 @@ fn swap_panel_puts_a_pair_into_the_ideal_lens() {
         .push(Msg::Swap(crate::swap_panel::Action::Insert(0)));
     settle(&mut h);
     assert!(h.state().c.d.p.swap.inserted == Some(0));
-    let got = h.state_mut().c.d.doc.truth().expect("truth");
+    let got = h.state_mut().c.d.doc.truth();
     // swap --write と同じ: GUI が送ったプロジェクトと設定で回し、同じ組を入れたプロジェクト
     let cat = LensCatalog::load(&[lenses.join("LB")], &[&ZmxFileSource]).unwrap();
     let env = Env {

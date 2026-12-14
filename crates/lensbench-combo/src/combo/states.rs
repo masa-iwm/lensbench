@@ -1,4 +1,4 @@
-//! 状態（多重構成の構成に当たる）を足す・写す・名前を変える・消す（状態の表・配置のパネルから）
+//! 多重構成の表のピックアップとコメント行（状態は多重構成の構成に当たる）
 
 use super::*;
 
@@ -25,5 +25,3 @@ pub struct McComment {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<String, String>,
 }
-
-impl McPick {}

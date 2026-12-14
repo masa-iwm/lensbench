@@ -18,11 +18,7 @@ pub(crate) fn opened(
         .and_then(Value::as_object)
         .map(crate::gui_view::GuiView::from_map)
         .unwrap_or_default();
-    Ok(crate::combo_doc::DocMark {
-        truth: Some(truth),
-        view,
-        raw: None,
-    })
+    Ok(crate::combo_doc::DocMark { truth, view })
 }
 
 #[cfg(test)]
@@ -44,7 +40,7 @@ mod tests {
         let mut v = serde_json::to_value(crate::combo::lens_doc(2.5, 5.0, &[5.0, 5.0])).unwrap();
         v["states"] = json!([{"name": "A"}, {"name": "B", "picks": picks}]);
         let mut cd = crate::combo_doc::ComboDoc::of_json(&v, std::path::Path::new(""));
-        let t = serde_json::to_value(cd.truth().unwrap()).unwrap();
+        let t = serde_json::to_value(cd.truth()).unwrap();
         let b = t["states"]
             .as_array()
             .unwrap()

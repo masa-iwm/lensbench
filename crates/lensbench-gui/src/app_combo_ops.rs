@@ -36,11 +36,7 @@ impl Core {
         use crate::catalog::ComboEdit as E;
         use lensbench_combo::doc_edit as de;
         let ids = self.d.doc.view().span_ids();
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = self.d.doc.truth();
         let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
         let ops = match &e {
             E::Name(n) => Some(vec![lensbench_project::doc_ops::DocOp::SetProject {
@@ -79,11 +75,7 @@ impl Core {
             )),
             None => None,
         };
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = self.d.doc.truth();
         let ops =
             lensbench_combo::doc_edit::stop_ops(&t, at.as_ref().map(|(id, i)| (id.as_str(), *i)))
                 .ok_or_else(outside)?;
@@ -137,7 +129,7 @@ impl Core {
                             _ => false,
                         })
                     }
-                    let lead = self.d.doc.truth_ref().is_some_and(|t| !has_stop(&t.blocks));
+                    let lead = !has_stop(&self.d.doc.truth_ref().blocks);
                     match self.combo_face(spans, j) {
                         Some((k, i)) => {
                             if self.d.doc.view().kind(k) == combo::ElemKind::Stop {
@@ -195,11 +187,7 @@ impl Core {
             tr("Surfaces can be added or removed only in a custom lens or a surface list")
                 .to_string()
         };
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = self.d.doc.truth();
         let at = if after { j.saturating_sub(1) } else { j };
         let view = self.d.doc.view();
         let editable = |k: usize| {
@@ -264,11 +252,7 @@ impl Core {
     /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素は
     /// 変えない
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = self.d.doc.truth();
         let (ops, locked) = lensbench_combo::doc_edit::write_back_ops(&t, v)?;
         let changed = !ops.is_empty();
         if changed {

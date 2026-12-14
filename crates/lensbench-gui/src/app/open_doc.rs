@@ -31,12 +31,9 @@ impl Core {
     /// [`Self::open_doc`] の続き。v は下書きの Worker の `doc_peek` の答え（{gui, blocks}。.zmx・読めない
     /// ファイルは None）
     pub(super) fn open_doc_peeked(&mut self, p: &Path, v: Option<&Value>) {
-        // ファイルから作った開く文書（doc_peek の doc。見え方を戻し、面の上書きを中身へ入れた保存の形）
-        let made = |v: &Value| {
-            v.get("doc")
-                .cloned()
-                .map(crate::combo_doc::DocMark::of_stored)
-        };
+        // ファイルから作った開く文書（doc_peek の doc。見え方を戻し、面の上書きを中身へ入れた保存の形）。
+        // 読めない文書は開かずに理由を出す（空の文書にすると、保存で元のファイルを空で上書きする）
+        let made = |v: &Value| v.get("doc").map(crate::combo_doc::DocMark::of_file);
         let name = p
             .file_name()
             .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into());
@@ -46,10 +43,7 @@ impl Core {
             self.d.docs.opening = self.push_doc(trf("Open {}", &[&name]));
         }
         if let Some(m) = v.and_then(made) {
-            // 相対パスの元は doc_peek と同じく絶対パスのファイルのフォルダ
-            let abs = crate::combo_from::absolute(p);
-            let work = abs.parent().unwrap_or(Path::new("")).to_path_buf();
-            if let Err(e) = self.d.doc.open(m, &work) {
+            if let Err(e) = m.and_then(|m| self.d.doc.open(m)) {
                 self.revert_open();
                 return self.fail(trf(
                     "{} can't be opened (it can't be written as a combination: {})",
@@ -132,7 +126,7 @@ impl Core {
         let v: Value = serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
         let base = p.parent().unwrap_or(Path::new(""));
         let m = doc_file::opened(&v, base, None)?;
-        self.d.doc.open(m, base)?;
+        self.d.doc.open(m)?;
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
         self.d.p.combo_view = combo::View::default();

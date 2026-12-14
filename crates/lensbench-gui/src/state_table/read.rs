@@ -941,9 +941,8 @@ mod doc_tests {
     fn opened(v: &Value, dir: &std::path::Path) -> Option<ComboDoc> {
         let p = lensbench_combo::doc_open::open(v, dir).ok()?;
         Some(ComboDoc::of_mark(DocMark {
-            truth: Some(p),
+            truth: p,
             view: GuiView::default(),
-            raw: None,
         }))
     }
 
@@ -956,21 +955,21 @@ mod doc_tests {
         )
         .unwrap();
         let mut doc = opened(&v, &dir).unwrap();
-        let a = doc.mc_doc().expect("the document");
-        assert!(std::rc::Rc::ptr_eq(&a, &doc.mc_doc().unwrap()));
+        let a = doc.mc_doc();
+        assert!(std::rc::Rc::ptr_eq(&a, &doc.mc_doc()));
         assert!(!items(&*a, false, &[]).is_empty());
         // 状態を変える編集で版が進むと読み直す
         let n = a.states()[0].clone();
         let id = a.elems()[0].id.clone();
         let e = McEdit::Set(Item::Air(id.clone()), Some(n.clone()), Val::Num(12.5));
-        let t = doc.truth().unwrap();
+        let t = doc.truth();
         let none = |_: &Face| None;
         let view = crate::state_table::View::default();
         let Some(Ok((ops, _))) = e.ops(&t, &*a, doc.gui_view(), &view, &none) else {
             panic!("no ops");
         };
         doc.apply_ops(&ops, None).unwrap();
-        let b = doc.mc_doc().unwrap();
+        let b = doc.mc_doc();
         assert!(!std::rc::Rc::ptr_eq(&a, &b));
         assert_eq!(b.air(&id, Some(&n)), Some(12.5));
         assert!(items(&*b, false, &[]).contains(&Item::Air(id)));
@@ -996,9 +995,7 @@ mod doc_tests {
             let Some(doc) = opened(&v, &dir) else {
                 continue;
             };
-            let (Some(md), Some(t)) = (doc.mc_doc(), doc.truth_ref()) else {
-                continue;
-            };
+            let (md, t) = (doc.mc_doc(), doc.truth_ref());
             let ds = crate::catalog::held_diameters_for_tests(t);
             // 要素を保持する機構部品（カタログの品は径の一覧が無いので None）
             held += (t.mechanics.iter())
@@ -1049,7 +1046,7 @@ mod doc_tests {
         });
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
         let doc = opened(&v, &dir).expect("the document");
-        let md = doc.mc_doc().expect("document");
+        let md = doc.mc_doc();
         assert_eq!(md.spacer_airs(), ["a1", "a2"]);
         assert!(!md.air_ids().iter().any(|a| a == "a2"));
     }

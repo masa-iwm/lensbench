@@ -25,10 +25,10 @@ pub(crate) struct ViewCache {
 }
 
 impl ViewCache {
-    /// 文書の正 p と見え方 v の行。版の行（[`ViewCache::put`]）があればそれを使い、無ければ（正が無い）空
+    /// 文書の正 p と見え方 v の行。版の行（[`ViewCache::put`]）があればそれを使い、無ければ作る
     pub(crate) fn get(
         &self,
-        p: Option<&lensbench_project::Project>,
+        p: &lensbench_project::Project,
         v: &crate::gui_view::GuiView,
     ) -> std::rc::Rc<DocView> {
         let mut x = self.view.borrow_mut();
@@ -36,10 +36,7 @@ impl ViewCache {
         match &*x {
             Some(d) if d.rev == rev => d.clone(),
             _ => {
-                let mut d = match p {
-                    Some(p) => DocView::build(p, v.state.as_deref(), v),
-                    None => DocView::default(),
-                };
+                let mut d = DocView::build(p, v.state.as_deref(), v);
                 d.rev = rev;
                 let d = std::rc::Rc::new(d);
                 *x = Some(d.clone());
@@ -516,7 +513,7 @@ mod tests {
             for edit in 0..3 {
                 let a = doc.view();
                 assert!(std::rc::Rc::ptr_eq(&a, &doc.view()), "{f}");
-                let t = doc.truth().unwrap();
+                let t = doc.truth();
                 let g = doc.gui_view().clone();
                 let b = DocView::build(&t, g.state.as_deref(), &g);
                 assert_eq!(a.ids(), b.ids(), "{f}");
@@ -600,19 +597,13 @@ mod tests {
             }
             let doc0 = ComboDoc::of_json(&v, base);
             let states: Vec<Option<String>> = std::iter::once(None)
-                .chain(
-                    doc0.truth_ref()
-                        .unwrap()
-                        .states
-                        .iter()
-                        .map(|s| Some(s.name.clone())),
-                )
+                .chain(doc0.truth_ref().states.iter().map(|s| Some(s.name.clone())))
                 .collect();
             for st in states {
                 let mut doc = ComboDoc::of_mark(doc0.mark_ref());
                 view(&mut doc, |v| v.state = st.clone());
                 let w = doc.view();
-                let win = doc.win(&w).unwrap_or_else(|| panic!("{f:?} no document"));
+                let win = doc.win(&w);
                 let groups: Vec<_> = w
                     .groups()
                     .iter()

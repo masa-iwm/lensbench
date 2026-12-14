@@ -181,12 +181,7 @@ impl Core {
         if items.is_empty() {
             return;
         }
-        let parts = self
-            .d
-            .doc
-            .truth_ref()
-            .map(|p| p.parts.clone())
-            .unwrap_or_default();
+        let parts = self.d.doc.truth_ref().parts.clone();
         let mut new: Option<Vec<PartInfo>> = None;
         let mut bad = None;
         egui::CollapsingHeader::new(tr("Prices and notes"))

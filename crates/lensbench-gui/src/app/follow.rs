@@ -81,17 +81,14 @@ impl Core {
     /// serve の場の文書 m を今の文書にする: 正との差を操作にして当てる（見え方は今のまま）。操作にできなければ、
     /// m をそのまま置く
     pub(super) fn adopt_mark(&mut self, m: crate::combo_doc::DocMark) {
-        let ops = match (self.d.doc.truth(), &m.truth) {
-            (Some(t), Some(q)) => lensbench_project::doc_ops::diff(&t, q).ok(),
-            _ => None,
-        };
+        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.truth).ok();
         let done = match ops {
             Some(ops) if ops.is_empty() => true,
             Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
             None => false,
         };
         if !done {
-            if let Err(e) = self.d.doc.put_mark(m, &self.d.work) {
+            if let Err(e) = self.d.doc.put_mark(m) {
                 self.fail(e);
             }
         }
@@ -112,11 +109,7 @@ impl Core {
         let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
         // 開くのと同じく、id を付けた文書にする
         let truth = lensbench_combo::doc_open::open(p, &self.d.work).ok()?;
-        Some(crate::combo_doc::DocMark {
-            truth: Some(truth),
-            view,
-            raw: None,
-        })
+        Some(crate::combo_doc::DocMark { truth, view })
     }
 }
 

@@ -46,7 +46,7 @@ fn lens_edit(
     let d = &h.state().c.d.doc;
     let v = d.view();
     let k = (0..v.len()).rposition(|k| v.kind(k) == combo::ElemKind::Lens)?;
-    let own = state_own(d.truth_ref()?, n, &v.ids()[k]);
+    let own = state_own(d.truth_ref(), n, &v.ids()[k]);
     own.into_iter()
         .find(|e| e.0 == surface && e.1 == field)
         .map(|e| e.2)
@@ -305,7 +305,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     };
     // 面の上書き（状態で変えたものか基本のもの）のある要素の、状態ごとの変えた上書きと基本の上書き
     let lens_states = |h: &Harness<'static, App>| {
-        let p = h.state().c.d.doc.truth_ref()?;
+        let p = h.state().c.d.doc.truth_ref();
         let names: Vec<&str> = p.states.iter().map(|s| s.name.as_str()).collect();
         let ids = h.state().c.d.doc.view().ids();
         let id = ids.iter().find(|id| {

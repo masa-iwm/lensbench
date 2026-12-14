@@ -511,7 +511,7 @@ impl App {
                 let fails = self.c.fails;
                 // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
                 // 文書（正）と見え方で比べる（組合せの形の違いを変わったと見ない）
-                let now = |c: &Core| (c.d.doc.truth_ref().cloned(), c.d.doc.gui_view().clone());
+                let now = |c: &Core| (c.d.doc.truth_ref().clone(), c.d.doc.gui_view().clone());
                 let before = matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| now(&self.c));
                 self.update_state(*m);
                 if self.c.fails == fails && before.is_some_and(|b| b == now(&self.c)) {

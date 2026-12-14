@@ -56,10 +56,8 @@ pub(super) fn replace_ui(
             })
         }
         RowKind::Mech => {
-            let name = crate::combo::mech::selected(ui.ctx()).filter(|n| {
-                doc.truth_ref()
-                    .is_some_and(|t| t.mechanics.iter().any(|m| &m.name == n))
-            })?;
+            let name = crate::combo::mech::selected(ui.ctx())
+                .filter(|n| doc.truth_ref().mechanics.iter().any(|m| &m.name == n))?;
             let b = ui
                 .button(trf("⇄ Replace {}", &[&name]))
                 .on_hover_text(tr("Replaces the item of the mechanical part selected in the layout figure (or in the mechanical parts list) with this part. Placement, held elements, seat, connection and reversal are kept (undo with Ctrl+Z)"));
@@ -70,13 +68,17 @@ pub(super) fn replace_ui(
                 edits.push(e);
                 // 保持する要素が新しい品の保持径に入らなければ一言（欄の「品を変える…」の ⚠ と同じ判定。保持する
                 // 要素は差し替えで変わらないので、今の文書で見る）
-                let d = doc.truth_ref().and_then(|t| {
-                    let k = t.mechanics.iter().position(|m| m.name == name)?;
-                    mech_rows::held_diameters(t, lenses)
-                        .get(k)
-                        .copied()
-                        .flatten()
-                });
+                let p = doc.truth_ref();
+                let d = p
+                    .mechanics
+                    .iter()
+                    .position(|m| m.name == name)
+                    .and_then(|k| {
+                        mech_rows::held_diameters(p, lenses)
+                            .get(k)
+                            .copied()
+                            .flatten()
+                    });
                 if d.is_some_and(|d| !lensbench_catalog::spec::fits_row(&r.raw, d)) {
                     t.push_str(" ⚠ ");
                     t.push_str(tr("The held element does not fit the holding diameter"));

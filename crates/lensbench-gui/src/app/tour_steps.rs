@@ -156,9 +156,7 @@ impl App {
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 // 1 枚目の後の空気の寸法を、その場で書き換えるところ
                 let rows = self.c.d.doc.view();
-                if let Some(w) = self.c.d.doc.win(&rows) {
-                    self.c.d.p.combo_view.start_edit(w, 0);
-                }
+                self.c.d.p.combo_view.start_edit(self.c.d.doc.win(&rows), 0);
             }
             Step::Layout3d => {
                 // 3D 表示: 2 枚目を選んだまま
@@ -332,10 +330,8 @@ impl App {
         if !self.c.d.doc.view().rows.is_empty() {
             let w = lensbench_combo::face_edit::FaceWrite::Gap { k: 0, t: 3.0 };
             let m = self.c.face_map(&[]);
-            let r = match self.c.d.doc.truth() {
-                Some(t) => self.c.apply_writes(&t, &m, vec![w]),
-                None => Err(tr("The combination can't be written as a project").to_string()),
-            };
+            let t = self.c.d.doc.truth();
+            let r = self.c.apply_writes(&t, &m, vec![w]);
             if let Err(e) = r {
                 self.c.fail(e);
             }
@@ -445,10 +441,7 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = match self.c.d.doc.truth_ref() {
-            Some(t) => crate::swap_panel::doc_project(t),
-            None => return self.c.fail("文書が無い"),
-        };
+        let (proj, cands) = crate::swap_panel::doc_project(self.c.d.doc.truth_ref());
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
@@ -667,10 +660,8 @@ impl App {
             &lensbench_project::Project,
         ) -> Result<Vec<lensbench_project::doc_ops::DocOp>, String>,
     ) {
-        let r = match self.c.d.doc.truth() {
-            Some(t) => f(&t).and_then(|ops| self.c.apply_doc_ops(&ops)),
-            None => Err(tr("The combination can't be written as a project").to_string()),
-        };
+        let t = self.c.d.doc.truth();
+        let r = f(&t).and_then(|ops| self.c.apply_doc_ops(&ops));
         if let Err(e) = r {
             self.c.fail(e);
         }

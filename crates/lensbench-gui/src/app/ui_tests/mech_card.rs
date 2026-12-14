@@ -90,7 +90,7 @@ fn spacer_gap_survives_the_combination() {
     });
     settle(&mut h);
     assert_eq!(h.state().test_state()["system"], true);
-    let t = h.state().c.d.doc.truth_ref().unwrap().clone();
+    let t = h.state().c.d.doc.truth_ref().clone();
     let spacer = t
         .mechanics
         .iter()
@@ -110,6 +110,6 @@ fn spacer_gap_survives_the_combination() {
         }
     }
     assert!(any(&serde_json::to_value(&t.blocks).unwrap(), &has));
-    let t = h.state_mut().c.d.doc.truth().expect("truth");
+    let t = h.state_mut().c.d.doc.truth();
     assert!(t.mechanics.iter().any(|m| m.gap.as_deref() == Some("d")));
 }

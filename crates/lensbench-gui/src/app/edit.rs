@@ -15,12 +15,12 @@ pub(crate) struct Edit {
 }
 
 impl Edit {
-    /// 文書の写し a から b への書き換え。同じか、正が無くて差にできなければ None
+    /// 文書の写し a から b への書き換え。同じか、差にできなければ None
     pub(crate) fn of_marks(
         a: &crate::combo_doc::DocMark,
         b: &crate::combo_doc::DocMark,
     ) -> Option<Edit> {
-        let (p, q) = (a.truth.as_ref()?, b.truth.as_ref()?);
+        let (p, q) = (&a.truth, &b.truth);
         let ops = lensbench_project::doc_ops::diff(p, q).ok()?;
         let view = (a.view != b.view).then(|| b.view.clone());
         (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
@@ -188,7 +188,7 @@ mod tests {
             ta += t.elapsed().as_secs_f64();
         }
         let mut d = changed(&doc, |d| set_c2(d, 99.0));
-        let (pa, pb) = (doc.truth().unwrap(), d.truth().unwrap());
+        let (pa, pb) = (doc.truth(), d.truth());
         let rows = |p: &lensbench_project::Project| {
             crate::doc_view::DocView::build(p, None, &GuiView::default())
         };

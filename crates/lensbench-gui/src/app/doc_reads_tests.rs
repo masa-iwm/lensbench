@@ -106,12 +106,13 @@ fn docs() -> Vec<(String, ComboDoc)> {
             for st in states {
                 let mut view = crate::gui_view::GuiView::default();
                 view.state.clone_from(&st);
-                let d = ComboDoc::of_mark(DocMark {
-                    truth: Some(p.clone()),
+                let mut d = ComboDoc::default();
+                if d.put_mark(DocMark {
+                    truth: p.clone(),
                     view,
-                    raw: None,
-                });
-                if d.truth_ref().is_some() {
+                })
+                .is_ok()
+                {
                     out.push((format!("{name} {tag} {st:?}"), d));
                 }
             }
@@ -139,7 +140,7 @@ fn test_documents_match_the_expected_documents() {
             short(&name),
             format_args!(
                 "{} {}",
-                crate::expect::digest(d.truth_ref().unwrap()),
+                crate::expect::digest(d.truth_ref()),
                 crate::expect::digest(d.gui_view())
             ),
         );
@@ -151,7 +152,7 @@ fn test_documents_match_the_expected_documents() {
 fn swap_project_matches_the_expected_values() {
     let mut ex = crate::expect::Expect::new("doc_reads_swap");
     for (name, d) in docs() {
-        let (p1, c1) = crate::swap_panel::doc_project(d.truth_ref().unwrap());
+        let (p1, c1) = crate::swap_panel::doc_project(d.truth_ref());
         let got = format!(
             "{p1:?} {:?} {:?} {:?} {:?}",
             c1.blocks, c1.gaps, c1.base, c1.states
@@ -165,7 +166,7 @@ fn swap_project_matches_the_expected_values() {
 fn variable_names_match_the_expected_values() {
     let mut ex = crate::expect::Expect::new("doc_reads_variables");
     for (name, d) in docs() {
-        let t = d.truth_ref().unwrap();
+        let t = d.truth_ref();
         let view = d.view();
         // 経路の要素の後の空気の名前
         let airs = super::var_sys::air_names(t, &view.rows);
@@ -189,7 +190,7 @@ fn variable_names_match_the_expected_values() {
 fn glass_reads_match_the_expected_values() {
     let mut ex = crate::expect::Expect::new("doc_reads_glass");
     for (name, d) in docs() {
-        let mc = d.mc_doc().unwrap();
+        let mc = d.mc_doc();
         let mut got = format!("{:?}", mc.states());
         let view = d.view();
         for r in &view.rows {
@@ -219,7 +220,7 @@ fn census_matches_the_expected_values() {
     let mut ex = crate::expect::Expect::new("doc_reads_census");
     for (name, d) in docs() {
         ex.line(short(&name), format_args!("{:?}", d.census()));
-        let v = serde_json::to_value(d.truth_ref().unwrap()).unwrap();
+        let v = serde_json::to_value(d.truth_ref()).unwrap();
         detectors += usize::from(v.to_string().contains("\"camera\""));
     }
     assert!(detectors > 0);

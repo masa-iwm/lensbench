@@ -43,7 +43,7 @@ fn flow_multi_config_cell() {
         "[multi-config] the combination did not change"
     );
     // 状態の値（群の移動・系の値）
-    let states = serde_json::to_string(&doc.truth_ref().unwrap().states).unwrap();
+    let states = serde_json::to_string(&doc.truth_ref().states).unwrap();
     assert!(states.contains("0.55"), "[multi-config] {states}");
     assert_eq!(
         d.app().test_state()["status_error"],
@@ -131,7 +131,7 @@ fn flow_macro_solve() {
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
     d.type_into("Macro name", 0, "FOCUS");
-    assert_eq!(d.app().c.d.doc.truth_ref().unwrap().macros[0].name, "FOCUS");
+    assert_eq!(d.app().c.d.doc.truth_ref().macros[0].name, "FOCUS");
     assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
 }
 
@@ -218,17 +218,14 @@ fn flow_lens_data_object_image() {
         l == "Surface 0 Thickness"
     });
     d.type_cell("250");
-    assert_eq!(
-        d.app().c.d.doc.truth_ref().unwrap().object_distance,
-        Some(250.0)
-    );
+    assert_eq!(d.app().c.d.doc.truth_ref().object_distance, Some(250.0));
     assert_eq!(d.app().c.d.sys.ld_rows[0].t, 250.0);
     // 厚さの升から → で材料の升へ（キーボードだけで）
     d.h.key_press(egui::Key::ArrowRight);
     d.h.run_steps(2);
     d.type_cell("1.333,55.8");
     assert!(
-        d.app().c.d.doc.truth_ref().unwrap().object.is_some(),
+        d.app().c.d.doc.truth_ref().object.is_some(),
         "{}",
         d.app().test_state()
     );
@@ -265,7 +262,7 @@ fn flow_lens_data_object_image() {
     d.h.run_steps(1);
     assert_eq!(d.app().c.d.p.ld.cur, Some((0, lens_data::Col::T)));
     d.type_cell("Infinity");
-    assert_eq!(d.app().c.d.doc.truth_ref().unwrap().object_distance, None);
+    assert_eq!(d.app().c.d.doc.truth_ref().object_distance, None);
     assert!(d.app().c.d.sys.ld_rows[0].t.is_infinite());
     d.type_cell("250");
     // 保存して開き直す
@@ -314,7 +311,7 @@ fn flow_multi_config_out_of_range() {
     d.settle();
     let ranges = d.app().c.d.doc.ranges().to_vec();
     assert_eq!(ranges.len(), 1, "{}", d.app().test_state());
-    let t = d.app().c.d.doc.truth_ref().unwrap();
+    let t = d.app().c.d.doc.truth_ref();
     let near = t.states.iter().find(|s| s.name == "near").expect("near");
     let shift = near.set["front"]["shift"].as_f64().expect("near shift");
     assert!(!ranges[0].contains(shift), "{shift}");

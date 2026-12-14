@@ -41,7 +41,7 @@ pub(super) struct ComboHist {
     pub(super) sent: Vec<Step>,
 }
 
-/// 段の一方の側（落ち着いた文書）: 文書の正と見え方（正が無ければ組合せの JSON）、段の名前に使う行
+/// 段の一方の側（落ち着いた文書）: 文書の正と見え方、段の名前に使う行
 #[derive(Clone)]
 pub(super) struct Side {
     mark: crate::combo_doc::DocMark,
@@ -53,21 +53,22 @@ impl Side {
     fn of(d: &mut crate::combo_doc::ComboDoc) -> Side {
         let mark = d.mark();
         // 名前の行は基本の文書から（今の状態を替えただけで要素の変更に見えない）
-        let rows = std::rc::Rc::new(match &mark.truth {
-            Some(p) => crate::doc_view::DocView::build(p, None, d.gui_view()),
-            None => crate::doc_view::DocView::default(),
-        });
+        let rows = std::rc::Rc::new(crate::doc_view::DocView::build(
+            &mark.truth,
+            None,
+            d.gui_view(),
+        ));
         Side { mark, rows }
     }
 
-    /// 文書 d の今の側と同じ（正と見え方。正が無ければ組合せの JSON と見え方）
+    /// 文書 d の今の側と同じ（正と見え方）
     fn is(&self, d: &crate::combo_doc::ComboDoc) -> bool {
         d.is_at(&self.mark)
     }
 
-    /// 文書 d をこの側にする（work は相対パスの元）
-    fn put(self, d: &mut crate::combo_doc::ComboDoc, work: &Path) -> Result<(), String> {
-        d.put_mark(self.mark, work)
+    /// 文書 d をこの側にする
+    fn put(self, d: &mut crate::combo_doc::ComboDoc) -> Result<(), String> {
+        d.put_mark(self.mark)
     }
 }
 
@@ -82,7 +83,7 @@ pub(super) enum Undo {
         from: Box<crate::gui_view::GuiView>,
         /// 試験だけ: 向こう側・今いる側の正（戻した正が同じかを見る）
         #[cfg(test)]
-        truths: Box<[Option<lensbench_project::Project>; 2]>,
+        truths: Box<[lensbench_project::Project; 2]>,
     },
     /// 前後の片方が差の操作にできない段（向こう側の写し。当てると今の側と入れ替える）
     Snap(Box<Side>),
@@ -91,12 +92,7 @@ pub(super) enum Undo {
 impl Undo {
     /// a から b に変えた後の、a に戻す段
     fn between(a: &Side, b: &Side) -> Undo {
-        let ops = a
-            .mark
-            .truth
-            .as_ref()
-            .zip(b.mark.truth.as_ref())
-            .and_then(|(da, db)| lensbench_project::doc_ops::diff(db, da).ok());
+        let ops = lensbench_project::doc_ops::diff(&b.mark.truth, &a.mark.truth).ok();
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
@@ -111,7 +107,7 @@ impl Undo {
 
     /// 文書 doc に当てて段の向こう側へ移る（当てられなければ誤り、文書は変えない）。当てた段は逆向きになり、
     /// そのまま反対の段に積める
-    fn apply(&mut self, doc: &mut crate::combo_doc::ComboDoc, work: &Path) -> Result<(), String> {
+    fn apply(&mut self, doc: &mut crate::combo_doc::ComboDoc) -> Result<(), String> {
         let Undo::Ops {
             ops,
             to,
@@ -122,7 +118,7 @@ impl Undo {
         else {
             let Undo::Snap(x) = self else { unreachable!() };
             let now = Side::of(doc);
-            std::mem::replace(&mut **x, now).put(doc, work)?;
+            std::mem::replace(&mut **x, now).put(doc)?;
             return Ok(());
         };
         let prev = Side::of(doc);
@@ -131,12 +127,10 @@ impl Undo {
         // 試験だけ: 戻した正は段を積んだときの正と同じ
         #[cfg(test)]
         assert!(
-            doc.truth_ref() == truths[0].as_ref(),
+            *doc.truth_ref() == truths[0],
             "undo doesn't restore the document: {ops:?}"
         );
-        let back = t
-            .zip(doc.truth())
-            .and_then(|(t, q)| lensbench_project::doc_ops::diff(&q, &t).ok());
+        let back = lensbench_project::doc_ops::diff(doc.truth_ref(), &t).ok();
         match back {
             Some(back) => {
                 *ops = back;
@@ -338,7 +332,7 @@ impl ComboHist {
             return;
         };
         let what = hist_names::describe_docs(
-            [last.mark.truth.as_ref(), cur.mark.truth.as_ref()],
+            [Some(&last.mark.truth), Some(&cur.mark.truth)],
             [&last.rows, &cur.rows],
             kind,
         );
@@ -395,17 +389,16 @@ impl ComboHist {
         self.hist.labels(back).cloned().collect()
     }
 
-    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す（doc に当てる、work は相対パスの元）。動かした段の数と
+    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す（doc に当てる）。動かした段の数と
     /// 当てられなかった誤り（組み直すと、残った変更を一番上の段の名前で serve に積む）
     pub(super) fn step(
         &mut self,
         doc: &mut crate::combo_doc::ComboDoc,
-        work: &Path,
         back: bool,
         n: usize,
     ) -> (usize, Option<String>) {
         self.commit(doc);
-        let r = walk(&mut self.hist, doc, work, back, n);
+        let r = walk(&mut self.hist, doc, back, n);
         if r.0 > 0 {
             self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
             self.settle(doc);
@@ -418,11 +411,10 @@ impl ComboHist {
     pub(super) fn step_base(
         &mut self,
         doc: &mut crate::combo_doc::ComboDoc,
-        work: &Path,
         back: bool,
         n: usize,
     ) -> (usize, Option<String>) {
-        let r = walk(&mut self.base, doc, work, back, n);
+        let r = walk(&mut self.base, doc, back, n);
         if r.0 > 0 {
             self.serve_keep = false;
             self.serve_step = None;
@@ -464,7 +456,6 @@ impl ComboHist {
 fn walk(
     h: &mut History<Undo, Step>,
     doc: &mut crate::combo_doc::ComboDoc,
-    work: &Path,
     back: bool,
     n: usize,
 ) -> (usize, Option<String>) {
@@ -473,7 +464,7 @@ fn walk(
         let Some((mut x, what)) = h.pop(back) else {
             break;
         };
-        if let Err(e) = x.apply(doc, work) {
+        if let Err(e) = x.apply(doc) {
             h.pass(!back, (x, what));
             return (moved, Some(e));
         }
@@ -597,7 +588,7 @@ impl Core {
 
     /// 写しの文書の欄（系の要約・ファイルを除く）を戻す
     fn apply_snap(&mut self, n: NewSnap) -> (Option<Value>, Option<PathBuf>) {
-        if let Err(e) = self.d.doc.put_mark(n.combo, &self.d.work) {
+        if let Err(e) = self.d.doc.put_mark(n.combo) {
             self.fail(e);
         }
         self.d.combo_hist = n.combo_hist;
@@ -759,14 +750,10 @@ impl Core {
             return;
         }
         let (moved, err) = if layer == 0 {
-            self.d
-                .combo_hist
-                .step(&mut self.d.doc, &self.d.work, back, n.min(k))
+            self.d.combo_hist.step(&mut self.d.doc, back, n.min(k))
         } else {
             self.d.serve_hist.clear();
-            self.d
-                .combo_hist
-                .step_base(&mut self.d.doc, &self.d.work, back, n.min(k))
+            self.d.combo_hist.step_base(&mut self.d.doc, back, n.min(k))
         };
         if let Some(e) = err {
             self.info(trf("Can't undo or redo this step: {}", &[&e]));
@@ -816,7 +803,7 @@ impl Core {
         };
         // 戻した段の文書をそのまま正と組合せにする（段は文書の写しなので、差の操作にしない。組合せは前に作った
         // ものなので、作り直すと文書に出ない値（空気の id の残りなど）が変わる）
-        if let Err(e) = self.d.doc.put_mark(m, &self.d.work) {
+        if let Err(e) = self.d.doc.put_mark(m) {
             self.fail(e);
             return;
         }
@@ -847,9 +834,8 @@ mod tests {
         let set = |d: &mut ComboDoc, name: &str| {
             d.edit_truth(|p| p.name = name.into());
         };
-        let w = Path::new("");
         let step =
-            |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, w, back, n).0 > 0;
+            |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, back, n).0 > 0;
         d.sync();
         let name0 = d.name().to_string();
         h.track(&mut d, (false, None));
@@ -944,14 +930,13 @@ mod tests {
         let id = d.view().ids()[0].clone();
         let mut v = d.gui_view().clone();
         v.set_lock(&id, true, false);
-        let w = Path::new("");
         d.apply_ops(&[], Some(&v)).unwrap();
         assert!(d.gui_view().is_locked(&id));
         h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
-        assert!(h.step(&mut d, w, true, 1).0 > 0);
+        assert!(h.step(&mut d, true, 1).0 > 0);
         assert!(!d.gui_view().is_locked(&id));
-        assert!(h.step(&mut d, w, false, 1).0 > 0);
+        assert!(h.step(&mut d, false, 1).0 > 0);
         assert!(d.gui_view().is_locked(&id));
     }
 

@@ -126,9 +126,7 @@ impl Core {
                 if count {
                     v["count_only"] = json!(true);
                 }
-                let Some(t) = self.d.doc.truth_ref() else {
-                    return self.fail(tr("The combination can't be written as a project"));
-                };
+                let t = self.d.doc.truth_ref();
                 v["project"] = sp::doc_project(t).0;
                 v["top"] = json!(self.d.p.swap.top);
                 self.d.p.swap.running = true;
@@ -149,13 +147,10 @@ impl Core {
                     return;
                 };
                 let before = self.d.doc.mark();
-                // 文書の操作にして当てる（正が無い・置く先の空気が前のブロックで指せない形は断る）
-                let r = match self.d.doc.truth() {
-                    None => Err(tr("The combination can't be written as a project").to_string()),
-                    Some(t) => match sp::insert_row_ops(&t, &row) {
-                        Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                        None => Err(tr("This value cannot be changed here").to_string()),
-                    },
+                // 文書の操作にして当てる（置く先の空気が前のブロックで指せない形は断る）
+                let r = match sp::insert_row_ops(&self.d.doc.truth(), &row) {
+                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+                    None => Err(tr("This value cannot be changed here").to_string()),
                 };
                 match r {
                     Ok(()) => {
@@ -410,8 +405,13 @@ impl Core {
                         return;
                     }
                     let id = self.d.doc.view().span_ids().get(k).cloned();
-                    let ops = self.d.doc.truth().zip(id).and_then(|(t, id)| {
-                        lensbench_combo::doc_edit::drop_override(&t, &id, i, names)
+                    let ops = id.and_then(|id| {
+                        lensbench_combo::doc_edit::drop_override(
+                            self.d.doc.truth_ref(),
+                            &id,
+                            i,
+                            names,
+                        )
                     });
                     let Some(ops) = ops else {
                         self.fail(tr("This value cannot be changed here"));
@@ -455,15 +455,16 @@ impl Core {
                     self.fail(tr("Select whole elements to make a group"));
                     return;
                 };
-                let r =
-                    self.d.doc.truth().ok_or_else(|| {
-                        tr("The combination can't be written as a project").to_string()
-                    });
-                let r = r.and_then(|t| {
+                let r = {
                     let ids = self.d.doc.view().span_ids();
                     let id = |k: usize| ids.get(k).cloned().unwrap_or_default();
-                    lensbench_combo::doc_edit::group_ops(&t, &id(a), &id(b), &name)
-                });
+                    lensbench_combo::doc_edit::group_ops(
+                        self.d.doc.truth_ref(),
+                        &id(a),
+                        &id(b),
+                        &name,
+                    )
+                };
                 match r.and_then(|ops| self.apply_doc_ops(&ops)) {
                     Err(e) => self.fail(e),
                     Ok(()) if !self.s.auto_build => {
@@ -474,11 +475,7 @@ impl Core {
                 }
             }
             Act::Ungroup(name) => {
-                let ops = self
-                    .d
-                    .doc
-                    .truth()
-                    .and_then(|t| lensbench_combo::doc_edit::ungroup_ops(&t, &name));
+                let ops = lensbench_combo::doc_edit::ungroup_ops(self.d.doc.truth_ref(), &name);
                 let r = match ops {
                     Some(ops) => self.apply_doc_ops(&ops),
                     None => Err(trf("{} is not a group of the combination", &[&name])),

@@ -571,7 +571,7 @@ pub(crate) const STOP_GAP: usize = usize::MAX;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
-    w: Option<Win>,
+    w: Win,
     data: Option<&LayoutData>,
     view: &mut View,
     auto: &mut bool,
@@ -583,11 +583,7 @@ pub(crate) fn ui(
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
-    // 窓は文書の正を描く（正が無ければ理由だけ。多重構成の表と同じ）
-    let Some(w) = w else {
-        ui.label(tr("The combination can't be written as a project"));
-        return None;
-    };
+    // 窓は文書の正を描く
     // 要素のパレット: 足すものは 1 つのメニューに（図の高さを取らない）
     const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
     let mut zmx_start = [false; 2];

@@ -2275,7 +2275,7 @@ fn sample_combos_open() {
         lensbench_project::Project::from_json(&txt).unwrap();
         let v: Value = serde_json::from_str(&txt).unwrap();
         let m = doc_file::opened(&v, &dir, None).unwrap_or_else(|e| panic!("{f:?}: {e}"));
-        let p = m.truth.as_ref().unwrap();
+        let p = &m.truth;
         let sd = lensbench_combo::sys_doc::SysDoc::new(p, None, &Default::default());
         assert!(sd.settings_problems().is_empty(), "{f:?}");
         let rows = crate::doc_view::DocView::build(p, None, &m.view);

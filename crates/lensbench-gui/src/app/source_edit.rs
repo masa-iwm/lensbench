@@ -215,9 +215,7 @@ impl Core {
     /// 光量の通し計算のパネルの「光源」の欄（プロジェクトの `sources` と、光束ごとの光源）
     pub(super) fn source_edit_ui(&mut self, ui: &mut Ui, id: u64) {
         // 文書の正から読む（組合せは光源を持たない）。読めなければ欄を出さない
-        let Some(p) = self.d.doc.truth() else {
-            return;
-        };
+        let p = self.d.doc.truth();
         let cur = Lights::of(&p);
         let mut new: Option<Result<Lights, String>> = None;
         egui::CollapsingHeader::new(tr("Light sources"))

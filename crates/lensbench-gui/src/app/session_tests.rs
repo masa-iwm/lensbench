@@ -17,7 +17,6 @@ fn gar17_settings_and_session_are_separate() {
     )
     .unwrap();
     ses.combo = d.mark_ref();
-    assert!(ses.combo.truth.is_some());
     let t = ron::to_string(&ses).unwrap();
     let back: Session = ron::from_str(&t).unwrap();
     assert_eq!(back.combo.file(), ses.combo.file());

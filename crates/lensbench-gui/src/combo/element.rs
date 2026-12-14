@@ -176,14 +176,10 @@ pub(crate) fn element_settings(
 /// 要素の欄の下書きの変更と、BS の分岐・群の欄の編集（[`Core::apply_fig`] で当てる）を返す
 pub(crate) fn block_settings(
     ui: &mut Ui,
-    w: Option<Win>,
+    w: Win,
     id: &str,
     k: usize,
 ) -> (Option<ElemChange>, Option<FigAct>) {
-    let Some(w) = w else {
-        ui.weak(tr("This element can't be edited here"));
-        return (None, None);
-    };
     let last = k + 1 == w.len();
     let ch = elem_doc_ui(ui, w, id, k, last, Detail::Full, |_, _| {});
     let a = elem_extras(ui, w, id, k, Detail::Full);

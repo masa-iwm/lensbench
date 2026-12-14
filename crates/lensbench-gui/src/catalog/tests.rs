@@ -259,7 +259,7 @@ fn mech_group_and_fit_filters() {
     flush(&mut b, &mut d);
     b.add_mech_for(&d, &rows[2], &rows[0]);
     flush(&mut b, &mut d);
-    let mp = &d.truth_ref().unwrap().mechanics[0];
+    let mp = &d.truth_ref().mechanics[0];
     assert_eq!(
         (mp.at(), mp.holds.clone(), mp.seat),
         ("L25", vec!["L25".to_string()], true)
@@ -268,7 +268,7 @@ fn mech_group_and_fit_filters() {
     d.insert_after = Some(0);
     b.add_pick(&d, &rows[2]);
     flush(&mut b, &mut d);
-    let mp = &d.truth_ref().unwrap().mechanics[1];
+    let mp = &d.truth_ref().mechanics[1];
     assert_eq!(
         (mp.at(), mp.holds.is_empty(), mp.seat),
         ("L12", true, false)
@@ -294,7 +294,7 @@ fn catalog_mech_becomes_mechanics() {
     b.add_pick(&d, &rows[0]);
     flush(&mut b, &mut d);
     assert_eq!(d.view().len(), 2);
-    let m = &d.truth_ref().unwrap().mechanics[0];
+    let m = &d.truth_ref().mechanics[0];
     assert_eq!((m.item(), m.at()), ("SM1L10", "B"));
     d.edit_truth(|p| p.mechanics[0].holds = vec!["A".into()]);
     let p = d.project_now();

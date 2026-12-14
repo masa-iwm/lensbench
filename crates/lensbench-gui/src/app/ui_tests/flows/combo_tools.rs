@@ -7,7 +7,7 @@ use lensbench_combo::sys_parts::SysParts;
 #[test]
 fn flow_combo_beams() {
     let mut d = Drive::new("beams", open("examples/projects/P5_triplet_blocks.json"));
-    let beams = |d: &Drive| d.app().c.d.doc.truth_ref().expect("doc").beams.clone();
+    let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
     assert!(beams(&d).is_empty());
     d.press("Beams");
     d.press("+ Add a beam");
@@ -58,8 +58,7 @@ fn flow_combo_beams() {
 fn flow_combo_finishes() {
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
     let fin = |d: &Drive| {
-        lensbench_combo::beam_doc::finishes(d.app().c.d.doc.truth_ref().expect("doc"))
-            .expect("finishes")
+        lensbench_combo::beam_doc::finishes(d.app().c.d.doc.truth_ref()).expect("finishes")
     };
     assert!(fin(&d).is_empty());
     d.press("Finishes");
@@ -91,7 +90,7 @@ fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
     d.type_into("State name", 0, "wide");
     let doc = &d.app().c.d.doc;
-    let states = &doc.truth_ref().unwrap().states;
+    let states = &doc.truth_ref().states;
     assert!(
         states.iter().any(|s| s.name == "wide"),
         "[states] {states:?}"
@@ -113,7 +112,7 @@ fn flow_combo_states() {
 #[test]
 fn flow_arm_stops_rebuild() {
     let mut d = Drive::new("arm stops", open("examples/projects/P26_arm_stops.json"));
-    let probs = |d: &Drive| d.app().c.d.doc.mc_doc().unwrap().sys().settings_problems();
+    let probs = |d: &Drive| d.app().c.d.doc.mc_doc().sys().settings_problems();
     let probs0 = probs(&d);
     assert!(probs0.is_empty(), "[arm stops] {probs0:?}");
     for st in ["reference arm", "test arm"] {
@@ -182,11 +181,8 @@ fn flow_mech_parts() {
         open("examples/projects/P19_tube_cage.json"),
     );
     d.press_role("Catalog", egui::accesskit::Role::Tab);
-    let name = d.app().c.d.doc.truth_ref().unwrap().mechanics[0]
-        .name
-        .clone();
-    let item =
-        crate::combo::MechExt::item(&d.app().c.d.doc.truth_ref().unwrap().mechanics[0]).to_string();
+    let name = d.app().c.d.doc.truth_ref().mechanics[0].name.clone();
+    let item = crate::combo::MechExt::item(&d.app().c.d.doc.truth_ref().mechanics[0]).to_string();
     d.press(&item);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
@@ -195,7 +191,7 @@ fn flow_mech_parts() {
     );
     let gen = d.app().c.d.sys_gen;
     d.type_into("z", 0, "1.5");
-    let m = &d.app().c.d.doc.truth_ref().unwrap().mechanics[0];
+    let m = &d.app().c.d.doc.truth_ref().mechanics[0];
     assert_eq!(m.offset[2], 1.5, "[mechanical parts] {:?}", m.offset);
     assert!(
         d.app().c.d.sys_gen > gen,

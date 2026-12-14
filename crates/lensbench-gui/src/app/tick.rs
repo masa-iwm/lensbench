@@ -67,11 +67,6 @@ impl App {
                 focus = f.map(|f| egui::Id::unique(("copy-window", *id, f)));
             }
         }
-        // 組合せがプロジェクトとして読めない（文書の操作で当てられない）ことは理由ごとに 1 回知らせる
-        if let Some(e) = self.c.d.doc.new_truth_err() {
-            let t = tr("The combination can't be written as a project");
-            self.c.fail(format!("{t}: {e}"));
-        }
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
         let census = self.c.d.doc.census();
         if let Some(prev) = self.c.d.combo_census.replace(census) {
@@ -227,9 +222,7 @@ impl App {
         let Some(id) = combo::join::take_at_request(ctx) else {
             return;
         };
-        let Some(t) = self.c.d.doc.truth() else {
-            return;
-        };
+        let t = self.c.d.doc.truth();
         let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
         let glass = paths(&self.c.s.glass_dirs);
         let cat = lensbench_project::Registered::load(&paths(&self.c.s.lens_catalogs()));
@@ -266,16 +259,15 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = match self.c.d.doc.truth_ref() {
-                    Some(t) => combo::beams::add_stray(t, path, turn).and_then(|(name, ops)| {
+                let r = combo::beams::add_stray(self.c.d.doc.truth_ref(), path, turn).and_then(
+                    |(name, ops)| {
                         let added = !ops.is_empty();
                         if added {
                             self.c.apply_doc_ops(&ops)?;
                         }
                         Ok((name, added))
-                    }),
-                    None => Err(tr("The combination can't be written as a project").to_string()),
-                };
+                    },
+                );
                 match r {
                     Ok((name, true)) => self.c.info(trf("Added the beam {}", &[&name])),
                     Ok((name, false)) => self

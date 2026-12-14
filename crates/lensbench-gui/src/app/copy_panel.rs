@@ -392,7 +392,7 @@ impl CopySync {
                 Some(e) => json!({ "seq": rev, "from": r, "edit": e }),
                 // 版だけ進んで中身は同じ: 窓の版を進める（空の書き換え）
                 None if doc.is_at(m) => json!({ "seq": rev, "from": r, "edit": {} }),
-                // 違うのに書き換えにできない（正の無い文書）: 全部を送り直す
+                // 違うのに書き換えにできない（差が操作にならない）: 全部を送り直す
                 None => full(rev, &now),
             },
             None => full(rev, &now),
@@ -451,7 +451,7 @@ impl CopyRecv {
         let seq = v["seq"].as_u64();
         if !v["full"].is_null() {
             let full = crate::combo_doc::DocMark::of_file(&v["full"]);
-            return match full.and_then(|m| doc.put_mark(m, Path::new(""))) {
+            return match full.and_then(|m| doc.put_mark(m)) {
                 Ok(()) => {
                     self.rev = seq;
                     true

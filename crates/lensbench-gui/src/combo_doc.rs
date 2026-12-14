@@ -6,22 +6,23 @@ use crate::combo::MechExt;
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(crate) struct DocMark {
-    pub truth: Option<lensbench_project::Project>,
+    pub truth: lensbench_project::Project,
     pub view: crate::gui_view::GuiView,
-    /// 正が無いときだけ: 組合せのプロジェクトの JSON
-    pub raw: Option<Box<serde_json::Value>>,
+}
+
+impl Default for DocMark {
+    /// 空の文書
+    fn default() -> Self {
+        DocMark::empty()
+    }
 }
 
 impl DocMark {
-    /// 保存するプロジェクト: 正（無ければ組合せの JSON）と見え方（`gui.view`、空なら書かない）
+    /// 保存するプロジェクト: 正と見え方（`gui.view`、空なら書かない）
     pub(crate) fn file(&self) -> serde_json::Value {
-        let mut v = match (&self.truth, &self.raw) {
-            (Some(p), _) => serde_json::to_value(p).unwrap_or_default(),
-            (_, Some(v)) => (**v).clone(),
-            _ => return serde_json::Value::Null,
-        };
+        let mut v = serde_json::to_value(&self.truth).unwrap_or_default();
         let view = self.view.to_map();
         if !view.is_empty() && v.is_object() {
             v["gui"] = serde_json::json!({ "view": view });
@@ -42,31 +43,20 @@ impl DocMark {
                     .map(crate::gui_view::GuiView::from_map)
             })
             .unwrap_or_default();
-        Ok(DocMark {
-            truth: Some(p),
-            view,
-            raw: None,
-        })
+        Ok(DocMark { truth: p, view })
     }
 
-    /// 保存するプロジェクトの形 v の写し。正として読めなければ正なし（v をそのまま持つ）
+    /// 空の文書（[`lensbench_combo::doc_open::empty`]、見え方は既定）の写し
+    pub(crate) fn empty() -> DocMark {
+        DocMark {
+            truth: lensbench_combo::doc_open::empty(),
+            view: Default::default(),
+        }
+    }
+
+    /// 保存するプロジェクトの形 v の写し。読めなければ空の文書（作業の保存が壊れていても起動する）
     pub(crate) fn of_stored(v: serde_json::Value) -> DocMark {
-        DocMark::of_file(&v).unwrap_or_else(|_| {
-            let view = v
-                .pointer("/gui/view")
-                .and_then(serde_json::Value::as_object)
-                .map(crate::gui_view::GuiView::from_map)
-                .unwrap_or_default();
-            let mut raw = v;
-            if let Some(o) = raw.as_object_mut() {
-                o.remove("gui");
-            }
-            DocMark {
-                truth: None,
-                view,
-                raw: (!raw.is_null()).then(|| Box::new(raw)),
-            }
-        })
+        DocMark::of_file(&v).unwrap_or_else(|_| DocMark::empty())
     }
 
     /// 写しの中のファイルのパスを f で書き換える（ポータブルの作業の保存の相対パス）。膜ファイルの名前は検索
@@ -81,15 +71,10 @@ impl DocMark {
         };
         let map =
             |v: &mut serde_json::Value| lensbench_project::doc_ops::map_paths(v, &g, &|_| false);
-        if let Some(t) = &mut self.truth {
-            let mut v = serde_json::to_value(&*t).unwrap_or_default();
-            map(&mut v);
-            if let Ok(q) = serde_json::from_value(v) {
-                *t = q;
-            }
-        }
-        if let Some(v) = &mut self.raw {
-            map(v);
+        let mut v = serde_json::to_value(&self.truth).unwrap_or_default();
+        map(&mut v);
+        if let Ok(q) = serde_json::from_value(v) {
+            self.truth = q;
         }
     }
 }
@@ -137,16 +122,10 @@ pub(crate) struct ComboDoc {
     pub rev: u64,
     /// 文書の行（版が進んだら作り直す、[`ComboDoc::view`]）
     pub views: ViewCache,
-    /// 文書の正（型つきのプロジェクト）。None は開いた組合せがプロジェクトとして読めない（`raw` がその JSON）
-    truth: Option<lensbench_project::Project>,
-    /// 正が無いときの組合せのプロジェクトの JSON（系を組む・保存に使う）
-    raw: Option<Box<serde_json::Value>>,
-    /// 組合せを正にできなかった理由（組合せがプロジェクトとして読めない）
-    pub truth_err: Option<String>,
+    /// 文書の正（型つきのプロジェクト）
+    truth: lensbench_project::Project,
     /// 見え方（ロック・今の状態・表のコメント行と行の順・状態だけの値の印）
     gui_view: crate::gui_view::GuiView,
-    /// 画面に出した [`ComboDoc::truth_err`]（同じ理由を毎画面出さない）
-    told_err: Option<String>,
     /// 数えた版と [`ComboDoc::census`]（毎画面数え直さない）
     census_at: std::cell::Cell<Option<(u64, [usize; 3])>>,
 }
@@ -194,7 +173,7 @@ impl Snap {
         self.mark.as_ref()
     }
 
-    /// doc の今の文書と同じか（正と見え方。正が無ければ写した版と同じか）。比べた版のままなら前の答えを返す
+    /// doc の今の文書と同じか（正と見え方）。比べた版のままなら前の答えを返す
     pub(crate) fn same(&self, doc: &ComboDoc) -> bool {
         if let Some((rev, same)) = self.seen_at.get() {
             if rev == doc.rev {
@@ -215,11 +194,8 @@ impl ComboDoc {
             refocus: false,
             rev: 0,
             views: ViewCache::default(),
-            truth: None,
-            raw: None,
-            truth_err: None,
+            truth: lensbench_combo::doc_open::empty(),
             gui_view: Default::default(),
-            told_err: None,
             census_at: Default::default(),
         }
     }
@@ -230,12 +206,12 @@ impl ComboDoc {
             .expect("the empty document");
     }
 
-    /// 別の文書 m を開いた: 前の文書との差を操作にしない。work は相対パスの元
-    pub(crate) fn open(&mut self, m: DocMark, work: &std::path::Path) -> Result<(), String> {
-        self.put_mark(m, work)
+    /// 別の文書 m を開いた: 前の文書との差を操作にしない
+    pub(crate) fn open(&mut self, m: DocMark) -> Result<(), String> {
+        self.put_mark(m)
     }
 
-    /// 文書の正の JSON。正が無ければ（開いた組合せがプロジェクトとして読めない）その組合せの JSON
+    /// 文書の正の JSON
     pub(crate) fn project(&mut self) -> serde_json::Value {
         self.sync();
         self.project_now()
@@ -243,11 +219,7 @@ impl ComboDoc {
 
     /// [`ComboDoc::project`]（前の [`ComboDoc::sync`] のまま）
     pub(crate) fn project_now(&self) -> serde_json::Value {
-        match (&self.truth, &self.raw) {
-            (Some(p), _) if self.truth_err.is_none() => serde_json::to_value(p).unwrap_or_default(),
-            (_, Some(v)) => (**v).clone(),
-            _ => serde_json::Value::Null,
-        }
+        serde_json::to_value(&self.truth).unwrap_or_default()
     }
 
     /// 保存するプロジェクト: 文書の正と見え方（`gui.view`、空なら書かない）
@@ -256,61 +228,40 @@ impl ComboDoc {
         self.mark_ref().file()
     }
 
-    /// 写し m の文書（作業の保存から戻す）。正も組合せの JSON も無い・読めない写しは空の文書
+    /// 写し m の文書（作業の保存から戻す）。見え方を当てられなければ空の文書（作業の保存が壊れていても起動する）
     pub(crate) fn of_mark(m: DocMark) -> Self {
         let mut d = ComboDoc::default();
-        if m.truth.is_some() || m.raw.is_some() {
-            // 読めなければ空の文書のまま（作業の保存が壊れていても起動する）
-            let _ = d.put_mark(m, std::path::Path::new(""));
-        }
+        let _ = d.put_mark(m);
         d
     }
 
     /// 系の名前
     pub(crate) fn name(&self) -> &str {
-        match (&self.truth, &self.raw) {
-            (Some(p), _) => &p.name,
-            (_, Some(v)) => v["name"].as_str().unwrap_or_default(),
-            _ => "",
-        }
+        &self.truth.name
     }
 
-    /// 文書の正（組合せの変更を当ててから）。組合せがプロジェクトとして読めなければ None
-    pub(crate) fn truth(&mut self) -> Option<lensbench_project::Project> {
+    /// 文書の正の写し
+    pub(crate) fn truth(&mut self) -> lensbench_project::Project {
         self.sync();
-        self.truth.clone().filter(|_| self.truth_err.is_none())
+        self.truth.clone()
     }
 
-    /// 文書の正を借りる（前の [`ComboDoc::sync`] のもの。毎画面描く窓が写さずに読む）。正が無い・組合せが
-    /// プロジェクトとして読めないときは None
-    pub(crate) fn truth_ref(&self) -> Option<&lensbench_project::Project> {
-        self.truth.as_ref().filter(|_| self.truth_err.is_none())
+    /// 文書の正を借りる（前の [`ComboDoc::sync`] のもの。毎画面描く窓が写さずに読む）
+    pub(crate) fn truth_ref(&self) -> &lensbench_project::Project {
+        &self.truth
     }
 
     /// 動かす量の範囲（文書の正の `ranges`。毎フレーム描く表から呼ぶので、組み直しも写しもしない）
     pub(crate) fn ranges(&self) -> &[lensbench_project::ranges::Range] {
-        match &self.truth {
-            Some(p) => &p.ranges,
-            None => &[],
-        }
+        &self.truth.ranges
     }
 
-    /// まだ画面に出していない、正に当てられない理由（[`ComboDoc::truth_err`]。同じ理由は 1 回だけ）
-    pub(crate) fn new_truth_err(&mut self) -> Option<String> {
-        if self.truth_err == self.told_err {
-            return None;
-        }
-        self.told_err.clone_from(&self.truth_err);
-        self.truth_err.clone()
-    }
-
-    /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）。正が無ければ None
-    pub(crate) fn mc_doc(&self) -> Option<std::rc::Rc<crate::state_table::McDoc>> {
-        let t = self.truth.as_ref().filter(|_| self.truth_err.is_none())?;
-        let v = &self.gui_view;
-        Some(self.views.mc(self.rev, || {
+    /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）
+    pub(crate) fn mc_doc(&self) -> std::rc::Rc<crate::state_table::McDoc> {
+        let (t, v) = (&self.truth, &self.gui_view);
+        self.views.mc(self.rev, || {
             crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own).with_view(v)
-        }))
+        })
     }
 
     /// 今の文書に戻すための写し（[`DocMark`]）
@@ -322,36 +273,19 @@ impl ComboDoc {
     /// [`ComboDoc::mark`]（前の [`ComboDoc::sync`] のまま）
     pub(crate) fn mark_ref(&self) -> DocMark {
         DocMark {
-            truth: self.truth_ref().cloned(),
+            truth: self.truth.clone(),
             view: self.gui_view.clone(),
-            raw: self
-                .truth_ref()
-                .is_none()
-                .then(|| self.raw.clone())
-                .flatten(),
         }
     }
 
-    /// 今の文書が写し m と同じ（正と見え方。正が無ければ組合せの JSON と見え方）
+    /// 今の文書が写し m と同じ（正と見え方）
     pub(crate) fn is_at(&self, m: &DocMark) -> bool {
-        let same = match (&m.truth, self.truth_ref()) {
-            (Some(a), Some(b)) => a == b,
-            (None, None) => m.raw.is_some() && m.raw == self.raw,
-            _ => false,
-        };
-        same && m.view == self.gui_view
+        m.truth == self.truth && m.view == self.gui_view
     }
 
-    /// 文書を写し m にする（正が無い写しは組合せの JSON から開き直す。work は相対パスの元）
-    pub(crate) fn put_mark(&mut self, m: DocMark, work: &std::path::Path) -> Result<(), String> {
-        match (m.truth, m.raw) {
-            (Some(q), _) => self.put_doc(q, &m.view),
-            (None, Some(v)) => {
-                let q = lensbench_combo::doc_open::open(&v, work)?;
-                self.put_doc(q, &m.view)
-            }
-            (None, None) => Err("no document".into()),
-        }
+    /// 文書を写し m にする
+    pub(crate) fn put_mark(&mut self, m: DocMark) -> Result<(), String> {
+        self.put_doc(m.truth, &m.view)
     }
 
     /// 文書の要素・状態・面の上書きと面の操作の数（消す操作の後に戻し方を出す）
@@ -380,9 +314,7 @@ impl ComboDoc {
                 return n;
             }
         }
-        let Some(p) = self.truth_ref() else {
-            return [0; 3];
-        };
+        let p = &self.truth;
         let mut n = [0, p.states.len(), 0];
         if let Ok(v) = serde_json::to_value(&p.blocks) {
             walk(&v, true, &mut n);
@@ -398,30 +330,26 @@ impl ComboDoc {
 
     /// 文書の行（今の正から。版が前に作ったときと同じなら作り直さない）
     pub(crate) fn view(&self) -> std::rc::Rc<DocView> {
-        self.views.get(self.truth_ref(), &self.gui_view)
+        self.views.get(&self.truth, &self.gui_view)
     }
 
-    /// 組合せの窓が読む文書（正・見え方と行 rows＝[`ComboDoc::view`]）。正が無ければ None
-    pub(crate) fn win<'a>(&'a self, rows: &'a DocView) -> Option<crate::combo::Win<'a>> {
-        Some(crate::combo::Win {
-            p: self.truth_ref()?,
+    /// 組合せの窓が読む文書（正・見え方と行 rows＝[`ComboDoc::view`]）
+    pub(crate) fn win<'a>(&'a self, rows: &'a DocView) -> crate::combo::Win<'a> {
+        crate::combo::Win {
+            p: &self.truth,
             v: &self.gui_view,
             rows,
-        })
+        }
     }
 
     /// 文書を正 truth と見え方 view にする。版を進め、画面の行も正から作る
     fn set_doc(&mut self, truth: lensbench_project::Project, view: crate::gui_view::GuiView) {
         self.gui_view = view;
         self.rev += 1;
-        self.truth = Some(truth);
-        self.raw = None;
-        self.truth_err = None;
-        if let Some(t) = &self.truth {
-            let v = &self.gui_view;
-            let x = crate::doc_view::DocView::build(t, v.state.as_deref(), v);
-            self.views.put(self.rev, x);
-        }
+        self.truth = truth;
+        let v = &self.gui_view;
+        let x = crate::doc_view::DocView::build(&self.truth, v.state.as_deref(), v);
+        self.views.put(self.rev, x);
         self.views.set_rev(self.rev);
     }
 
@@ -432,9 +360,7 @@ impl ComboDoc {
         ops: &[lensbench_project::doc_ops::DocOp],
         view: Option<&crate::gui_view::GuiView>,
     ) -> Result<(), String> {
-        let t = self.truth().ok_or_else(|| {
-            crate::i18n::tr("The combination can't be written as a project").to_string()
-        })?;
+        let t = self.truth();
         let (q, v) = match view {
             Some(v) => v.apply_with(t, ops, false)?,
             None => self.gui_view.apply_with(t, ops, true)?,
@@ -464,7 +390,7 @@ impl ComboDoc {
     /// できない・当たらないなら panic
     #[cfg(test)]
     pub(crate) fn edit_truth(&mut self, f: impl FnOnce(&mut lensbench_project::Project)) {
-        let t = self.truth().expect("a document");
+        let t = self.truth();
         let mut d = t.clone();
         f(&mut d);
         let ops = lensbench_project::doc_ops::diff(&t, &d).unwrap_or_else(|e| panic!("{e}"));
@@ -489,7 +415,7 @@ impl ComboDoc {
     /// 試験だけ: 並びの要素の読み口（id の順）
     #[cfg(test)]
     pub(crate) fn picks(&self) -> Vec<crate::combo::Pick> {
-        let t = self.truth_ref().expect("a document");
+        let t = self.truth_ref();
         let ids = self.view().ids();
         ids.iter()
             .filter_map(|id| lensbench_combo::doc_edit::pick_in(t, id))
@@ -500,7 +426,7 @@ impl ComboDoc {
     #[cfg(test)]
     pub(crate) fn lead_dia(&self) -> f64 {
         let v = self.view();
-        2.0 * self.win(&v).expect("a document").lead_semi()
+        2.0 * self.win(&v).lead_semi()
     }
 
     /// 試験だけ: 前の絞りの径を d に（開口が EPD なら入射瞳径、文書の操作で）
@@ -518,7 +444,7 @@ impl ComboDoc {
     #[cfg(test)]
     pub(crate) fn set_stop_gap(&mut self, t: f64) {
         use lensbench_combo::fig_edit::{fig_ops, FigEdit};
-        let p = self.truth().expect("a document");
+        let p = self.truth();
         let st = self.gui_view.state.clone();
         let ops = fig_ops(&p, st.as_deref(), &FigEdit::Gap { k: None, t })
             .expect("a stop gap")
@@ -532,7 +458,7 @@ impl ComboDoc {
     pub(crate) fn of_json(v: &serde_json::Value, work: &std::path::Path) -> Self {
         let m = crate::app::doc_file::opened(v, work, None).unwrap_or_else(|e| panic!("{e}"));
         let mut d = ComboDoc::blank();
-        d.open(m, work).unwrap_or_else(|e| panic!("{e}"));
+        d.open(m).unwrap_or_else(|e| panic!("{e}"));
         d
     }
 
@@ -686,20 +612,18 @@ impl ComboDoc {
 
     /// 文書の機構部品の並び
     fn mechanics(&self) -> Vec<crate::combo::MechPlacement> {
-        self.truth_ref()
-            .map(|p| p.mechanics.clone())
-            .unwrap_or_default()
+        self.truth.mechanics.clone()
     }
 
     /// 経路の k 番目の要素（文書の基本のブロックと後の空気から。状態は当てない）
     fn pick_at(&self, k: usize) -> Option<crate::combo::Pick> {
         let id = self.view().span_ids().get(k).cloned()?;
-        lensbench_combo::doc_edit::pick_in(self.truth_ref()?, &id)
+        lensbench_combo::doc_edit::pick_in(&self.truth, &id)
     }
 
     /// カタログの編集 e の文書の操作（今の正に当てる形）と、足した要素の id（当てた後に選ぶ）。玉を足すのは図の編集
     /// （[`lensbench_combo::fig_edit::fig_ops`] を当てた文書に順に積む）、機構部品は並びの差、差し替えは要素の
-    /// ブロックの置き換え（`replace_block`、id を型番から付け直すなら `rename_block`）。正が無い・操作にできない形は断る
+    /// ブロックの置き換え（`replace_block`、id を型番から付け直すなら `rename_block`）。操作にできない形は断る
     pub(crate) fn cat_ops(
         &self,
         e: &CatEdit,
@@ -707,9 +631,7 @@ impl ComboDoc {
         use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
         use lensbench_project::doc_ops::{apply, diff, DocOp};
         let cant = || tr("This value cannot be changed here").to_string();
-        let t = self
-            .truth_ref()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let t = &self.truth;
         match e {
             CatEdit::Fig { edits, .. } => {
                 let st = self.gui_view.state.as_deref();
@@ -783,7 +705,7 @@ mod tests {
 
     /// 要素 id のブロックの JSON
     fn block(d: &ComboDoc, id: &str) -> serde_json::Value {
-        let b = lensbench_project::doc_ops::find_block(&d.truth_ref().unwrap().blocks, id);
+        let b = lensbench_project::doc_ops::find_block(&d.truth_ref().blocks, id);
         serde_json::to_value(b.expect("block")).unwrap()
     }
 
@@ -820,7 +742,7 @@ mod tests {
                 .clone(),
         }];
         d.apply_ops(&ops, None).unwrap();
-        let t = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let t = serde_json::to_value(d.truth()).unwrap();
         let es = &t["states"][0]["set"]["L1"]["surface_edits"];
         assert_eq!(
             es,
@@ -843,7 +765,7 @@ mod tests {
         .unwrap();
         v["states"] = json!([{"name": "S", "set": {"A1": {"t": 7.0}}}]);
         let mut d = ComboDoc::of_json(&v, std::path::Path::new(""));
-        let set0 = serde_json::to_value(d.truth().unwrap()).unwrap()["states"][0]["set"].clone();
+        let set0 = serde_json::to_value(d.truth()).unwrap()["states"][0]["set"].clone();
         let pick = crate::combo::Pick::new(crate::combo::ElemKind::Plate);
         d.apply_cat(CatEdit::Fig {
             edits: vec![FigEdit::Insert {
@@ -857,7 +779,7 @@ mod tests {
         let ids = d.view().ids();
         assert_eq!(ids.len(), 2);
         assert_eq!(ids[1], "L1", "{ids:?}");
-        let t1 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let t1 = serde_json::to_value(d.truth()).unwrap();
         assert_eq!(t1["states"][0]["set"], set0);
         // 型番の差し替え
         let row = |part: &str| LensRow {
@@ -871,12 +793,12 @@ mod tests {
         d.insert_after = None;
         let e = d.add_row(&row("AAA"), &[]);
         d.apply_cat(e);
-        let t2 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let t2 = serde_json::to_value(d.truth()).unwrap();
         assert!(t2.to_string().contains("\"id\":\"AAA\""), "{t2}");
         let k = d.view().len() - 1;
         let (_, e) = d.replace_row(k, &row("BBB")).unwrap();
         d.apply_cat(e);
-        let t3 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let t3 = serde_json::to_value(d.truth()).unwrap();
         assert!(t3.to_string().contains("\"id\":\"BBB\""), "{t3}");
         assert!(!t3.to_string().contains("\"id\":\"AAA\""), "{t3}");
     }
@@ -981,7 +903,7 @@ mod tests {
         hand["mechanics"][0]["source"] = json!({ "user": { "path": cat_s, "item": "TUBE-25-50" } });
         let want = ComboDoc::of_json(&hand, &dir);
         assert_eq!(d.project_now(), want.project_now());
-        let m = &d.truth_ref().unwrap().mechanics[0];
+        let m = &d.truth_ref().mechanics[0];
         assert_eq!((m.at(), m.holds.clone()), ("stop", vec!["L1".to_string()]));
         // 差し替えた文書で系ができる（保持する L1 はユーザーカタログの品になった）
         let f = tmp.join("p.json");

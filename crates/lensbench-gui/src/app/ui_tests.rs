@@ -445,7 +445,7 @@ fn ctrl_a_selects_rows_in_the_table() {
     });
     let state = |h: &Harness<'static, App>| h.state().c.d.doc.gui_view().state.clone();
     assert!(
-        h.state().c.d.doc.truth_ref().unwrap().states.len() >= 2,
+        h.state().c.d.doc.truth_ref().states.len() >= 2,
         "{}",
         h.state().test_state()
     );
@@ -679,7 +679,7 @@ fn nested_group_rows_keep_their_height() {
     settle(&mut h);
     let app = h.state_mut();
     let mut want = app.c.d.doc.copy();
-    let t = want.truth().unwrap();
+    let t = want.truth();
     let ids = want.view().ids();
     assert!(ids.len() >= 3, "{ids:?}");
     let ops = lensbench_combo::doc_edit::group_ops(&t, &ids[0], &ids[2], "G1").expect("group");
@@ -975,7 +975,7 @@ fn the_own_values_mark_survives_app_edits() {
     let app = h.state_mut();
     // 状態が自分の系の値を持つか、使うと決めた印がある
     let own = |d: &crate::combo_doc::ComboDoc, n: &str| {
-        let t = d.truth_ref().unwrap();
+        let t = d.truth_ref();
         let has = t.states.iter().any(|s| s.name == n && !s.system.is_empty());
         has || d.gui_view().sys_own.contains(n)
     };
@@ -984,7 +984,6 @@ fn the_own_values_mark_survives_app_edits() {
         .d
         .doc
         .truth_ref()
-        .unwrap()
         .states
         .iter()
         .map(|s| s.name.clone())
@@ -1145,12 +1144,12 @@ fn sysset_wave_and_field_cells_edit() {
     press(&mut h, p);
     let p = center(&h, 1, "Wavelength");
     edit(&mut h, p, "0.5");
-    let w = h.state().c.d.doc.truth_ref().unwrap().wavelengths.clone();
+    let w = h.state().c.d.doc.truth_ref().wavelengths.clone();
     assert!((w[0].um - 0.5).abs() < 1e-9, "{w:?}");
     // 視野の表（2 行目の y）
     let p = center(&h, 2, "y [");
     edit(&mut h, p, "3");
-    let f = h.state().c.d.doc.truth_ref().unwrap().fields.clone();
+    let f = h.state().c.d.doc.truth_ref().fields.clone();
     assert!(format!("{f:?}").contains("3.0"), "{f:?}");
 }
 
@@ -1297,7 +1296,7 @@ fn pickup_on_a_return_face_of_a_double_pass() {
     settle(&mut h);
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let t = h.state().c.d.doc.truth_ref().unwrap();
+    let t = h.state().c.d.doc.truth_ref();
     let l = lensbench_combo::doc_edit::pick_in(t, "L").unwrap();
     assert!(
         l.ops().iter().any(|o| matches!(o, SurfaceOp::AddPickup(q)
@@ -1409,7 +1408,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
                 _ => {}
             }
         }
-        let t = h.state().c.d.doc.truth_ref().unwrap();
+        let t = h.state().c.d.doc.truth_ref();
         let mut ids = Vec::new();
         joins(&serde_json::to_value(&t.blocks).unwrap(), &mut ids);
         ids.iter()

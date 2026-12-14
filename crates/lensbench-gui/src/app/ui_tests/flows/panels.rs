@@ -187,7 +187,7 @@ fn flow_bom_prices() {
     d.type_into("Note", 0, "spare");
     d.type_into("Price", 1, "40");
     d.type_into("Currency", 1, "USD");
-    let parts = d.app().c.d.doc.truth_ref().unwrap().parts.clone();
+    let parts = d.app().c.d.doc.truth_ref().parts.clone();
     assert_eq!(parts.len(), 2, "[bom prices] {parts:?}");
     let (l1, tube) = (&parts[0], &parts[1]);
     assert_eq!(
@@ -231,7 +231,7 @@ fn flow_bom_prices() {
     );
     // 価格を消すと、ほかの値は残る
     d.type_into("Price", 0, "");
-    let parts = &d.app().c.d.doc.truth_ref().unwrap().parts;
+    let parts = &d.app().c.d.doc.truth_ref().parts;
     assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
 }
 
@@ -255,14 +255,7 @@ fn flow_power_budget_sources() {
     d.type_into("Center [µm]", 0, "0.6");
     d.choose("Emission", 0, "Point source");
     rest(&mut d);
-    let src =
-        d.h.state_mut()
-            .c
-            .d
-            .doc
-            .truth()
-            .map(|p| p.sources)
-            .unwrap_or_default();
+    let src = d.h.state_mut().c.d.doc.truth().sources;
     assert_eq!(src.len(), 1, "{src:?}");
     let s = &src[0];
     assert_eq!((s.id.as_str(), s.power_w), ("S1", Some(0.002)), "{s:?}");
@@ -288,8 +281,8 @@ fn flow_power_budget_sources() {
         .unwrap_or_default();
     assert_eq!(v["beams"][0]["source_power_w"], 0.002, "{v}");
     d.press("Remove");
-    let n = d.h.state_mut().c.d.doc.truth().map(|p| p.sources.len());
-    assert_eq!(n, Some(0));
+    let n = d.h.state_mut().c.d.doc.truth().sources.len();
+    assert_eq!(n, 0);
 }
 
 /// 面のデータ: 足す → 計算される → 設定で面を変える → 計算し直す
@@ -334,11 +327,11 @@ fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
     d.menu(&["Panels", "System settings"]);
     d.press("F d C");
-    let w = &d.app().c.d.doc.truth_ref().unwrap().wavelengths;
+    let w = &d.app().c.d.doc.truth_ref().wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
     let doc = &d.app().c.d.doc;
-    let ap = &doc.truth_ref().unwrap().aperture;
+    let ap = &doc.truth_ref().aperture;
     assert!(
         ap.value == 4.5,
         "[system settings] {ap:?} {}",
@@ -363,12 +356,8 @@ fn flow_system_settings_camera() {
     d.press("Exposure");
     d.type_into("exposure_target_e", 0, "8000");
     let last = |d: &mut Drive| {
-        d.h.state_mut()
-            .c
-            .d
-            .doc
-            .truth()
-            .and_then(|p| serde_json::to_value(p).ok())
+        serde_json::to_value(d.h.state_mut().c.d.doc.truth())
+            .ok()
             .and_then(|v| v["blocks"].as_array().and_then(|b| b.last().cloned()))
             .unwrap_or_default()
     };
@@ -453,7 +442,7 @@ fn flow_optimize_block_vars() {
         [format!("{id}:{i}.r"), format!("{air}.t")],
         "[optimize vars]"
     );
-    let blocks = serde_json::to_string(&d.app().c.d.doc.truth_ref().unwrap().blocks).unwrap();
+    let blocks = serde_json::to_string(&d.app().c.d.doc.truth_ref().blocks).unwrap();
     assert!(
         blocks.contains(&format!("{{\"type\":\"air\",\"id\":{}", json!(air))),
         "[optimize vars] the air id was not fixed"
@@ -470,7 +459,7 @@ fn flow_optimize_block_vars() {
         .iter()
         .find(|(m, place, _)| {
             *place && {
-                let t = d.app().c.d.doc.truth_ref().unwrap();
+                let t = d.app().c.d.doc.truth_ref();
                 lensbench_combo::doc_edit::pick_in(t, m)
                     .is_some_and(|p| p.base_place().tilt == [0.0; 3])
             }
@@ -478,7 +467,7 @@ fn flow_optimize_block_vars() {
         .cloned()
         .expect("a movable element");
     let place = |d: &Drive| {
-        let t = d.app().c.d.doc.truth_ref().unwrap();
+        let t = d.app().c.d.doc.truth_ref();
         lensbench_combo::doc_edit::pick_in(t, &mv)
             .unwrap()
             .base_place()
@@ -822,8 +811,7 @@ fn flow_sysset_coating_tables() {
 fn flow_system_settings_draws_on_the_document() {
     let mut d = Drive::new("system settings doc", open(P6));
     d.menu(&["Panels", "System settings"]);
-    let truth =
-        |d: &mut Drive| serde_json::to_value(d.h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+    let truth = |d: &mut Drive| serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap();
     let t0 = truth(&mut d);
     let (rev, mut sd) = d
         .app()

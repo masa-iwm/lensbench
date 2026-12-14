@@ -379,7 +379,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.get_by_label("⇄ Replace L1").click_accesskit();
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
-    let t = h.state().doc.truth_ref().unwrap();
+    let t = h.state().doc.truth_ref();
     let p = lensbench_combo::doc_edit::pick_in(t, "L1").unwrap();
     assert_eq!(
         (p.part_no(), h.state().doc.view().ids()[k].as_str()),
@@ -393,7 +393,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     h.get_by_label("⇄ Replace tube").click_accesskit();
     h.run_steps(2);
-    let m = &h.state().doc.truth_ref().unwrap().mechanics[0];
+    let m = &h.state().doc.truth_ref().mechanics[0];
     assert_eq!((m.item(), m.at()), ("CP-30", "stop"));
     assert_eq!(h.state().acts, ["notice", "notice"]);
 }

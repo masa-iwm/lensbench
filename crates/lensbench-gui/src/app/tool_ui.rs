@@ -125,9 +125,7 @@ impl Core {
             ));
             return;
         }
-        let Some(t) = self.d.doc.truth_ref() else {
-            return self.no_doc_ui(ui);
-        };
+        let t = self.d.doc.truth_ref();
         let (_, mut cands) = sp::doc_project(t);
         let progress = if self.d.p.swap.running {
             ui.ctx()
@@ -270,9 +268,7 @@ impl Core {
     ) -> Option<()> {
         use crate::optim_panel::GlassUndo;
         use crate::state_table::McRead;
-        let names = (self.d.doc.mc_doc())
-            .map(|m| m.states())
-            .unwrap_or_default();
+        let names = self.d.doc.mc_doc().states();
         // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &self.d.doc.gui_view().state) {
             _ if names.is_empty() => Vec::new(),
@@ -316,7 +312,7 @@ impl Core {
                 return None;
             };
             // 前の面に書いた状態の上書きの後の文書から読む
-            let mc = self.d.doc.mc_doc()?;
+            let mc = self.d.doc.mc_doc();
             let id = view.rows.get(k)?.id.clone();
             let own = |n: &str| mc.face(&id, n, face, "material");
             // 基本の .zmx の構成（取り込みは状態に従わない基本の番号、.zmx の玉はブロックの構成）
@@ -444,24 +440,21 @@ impl Core {
         writes: &[(String, Option<Value>)],
     ) -> Result<String, String> {
         use lensbench_combo::combo::state_face_ops;
-        let ops = (!id.is_empty())
-            .then(|| self.d.doc.truth())
-            .flatten()
-            .and_then(|t| {
-                let mut doc = t;
-                let mut all = Vec::new();
-                for (n, v) in writes {
-                    let ops = state_face_ops(&doc, n, id, face, "material", v.clone())?;
-                    if !ops.is_empty() {
-                        doc = match lensbench_project::doc_ops::apply(&doc, &ops) {
-                            Ok(d) => d,
-                            Err(e) => return Some(Err(e)),
-                        };
-                        all.extend(ops);
-                    }
+        let ops = (!id.is_empty()).then(|| self.d.doc.truth()).and_then(|t| {
+            let mut doc = t;
+            let mut all = Vec::new();
+            for (n, v) in writes {
+                let ops = state_face_ops(&doc, n, id, face, "material", v.clone())?;
+                if !ops.is_empty() {
+                    doc = match lensbench_project::doc_ops::apply(&doc, &ops) {
+                        Ok(d) => d,
+                        Err(e) => return Some(Err(e)),
+                    };
+                    all.extend(ops);
                 }
-                Some(Ok(all))
-            });
+            }
+            Some(Ok(all))
+        });
         if let Some(ops) = ops {
             self.apply_doc_ops(&ops?)?;
             return Ok(id.to_string());
@@ -469,24 +462,10 @@ impl Core {
         Err(tr("This value cannot be changed here").to_string())
     }
 
-    /// 組合せがプロジェクトとして読めない: 当てる文書が無いので、窓の代わりに理由だけを出す
-    fn no_doc_ui(&self, ui: &mut Ui) {
-        let t = tr("The combination can't be written as a project");
-        let e = self.d.doc.truth_err.clone().unwrap_or_default();
-        ui.label(RichText::new(format!("{t}: {e}")).color(ui.visuals().warn_fg_color));
-        ui.weak(tr(
-            "Undo (Ctrl+Z) to go back to the last combination that could be written",
-        ));
-    }
-
     /// 組合せの系の設定
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
-        if self.d.doc.truth_ref().is_some() {
-            self.sysset_doc_ui(ui);
-        } else {
-            self.no_doc_ui(ui);
-        }
+        self.sysset_doc_ui(ui);
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
                 Tag::Coatings,
@@ -502,9 +481,7 @@ impl Core {
     fn sysset_doc_ui(&mut self, ui: &mut Ui) {
         use lensbench_combo::sys_doc::SysDoc;
         let rev = self.d.doc.rev;
-        let Some(t) = self.d.doc.truth_ref() else {
-            return;
-        };
+        let t = self.d.doc.truth_ref();
         let v = self.d.doc.gui_view();
         let mut sd = match self.d.p.sys_doc.take() {
             Some((r, sd)) if r == rev => sd,
@@ -541,9 +518,7 @@ impl Core {
         &mut self,
         sd: &lensbench_combo::sys_doc::SysDoc,
     ) -> Result<(), String> {
-        let Some(t) = self.d.doc.truth_ref() else {
-            return Ok(());
-        };
+        let t = self.d.doc.truth_ref();
         let ops = lensbench_project::doc_ops::diff(t, &sd.doc())?;
         let mut v = self.d.doc.gui_view().clone();
         v.sys_own.clone_from(&sd.sys_own);
@@ -561,11 +536,10 @@ impl Core {
         }
     }
 
-    /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で。正が無ければ（組合せが文書に書けない）当てずに理由を出す
+    /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
         use lensbench_combo::combo::Pick;
         use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
-        let unwritable = || tr("The combination can't be written as a project").to_string();
         let cant = || tr("This value cannot be changed here").to_string();
         let e = match a {
             crate::combo::FigAct::Lock(k) => {
@@ -584,13 +558,12 @@ impl Core {
                     self.apply_doc_ops(&ops)
                 }
             }),
-            crate::combo::FigAct::Port(e) => match self.d.doc.truth_ref() {
-                // 当てる先が無い（BS が無い）編集は断る
-                Some(t) => lensbench_combo::port_edit::port_ops(t, &e)
+            // 当てる先が無い（BS が無い）編集は断る
+            crate::combo::FigAct::Port(e) => {
+                lensbench_combo::port_edit::port_ops(self.d.doc.truth_ref(), &e)
                     .ok_or_else(cant)
-                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
-                None => Err(unwritable()),
-            },
+                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)))
+            }
             crate::combo::FigAct::State(st) => {
                 let mut v = self.d.doc.gui_view().clone();
                 v.state = st;
@@ -606,10 +579,7 @@ impl Core {
                     .combo_view
                     .sel()
                     .and_then(|k| self.d.doc.view().ids().get(k).cloned());
-                let ops = match self.d.doc.truth_ref() {
-                    Some(t) => bar_ops(t, &e),
-                    None => return,
-                };
+                let ops = bar_ops(self.d.doc.truth_ref(), &e);
                 let r = self.apply_doc_ops(&ops);
                 if path && r.is_ok() {
                     let k =
@@ -623,20 +593,18 @@ impl Core {
                 let st = self.d.doc.gui_view().state.clone();
                 // 足した・入れ替えた要素は、当てた後に id で選び直す
                 let sel = match &e {
-                    FigEdit::Insert { pick, .. } => t.as_ref().map(|t| new_id(t, pick)),
-                    FigEdit::MakeStop => t
-                        .as_ref()
-                        .map(|t| new_id(t, &Pick::new(lensbench_combo::combo::ElemKind::Stop))),
+                    FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
+                    FigEdit::MakeStop => Some(new_id(
+                        &t,
+                        &Pick::new(lensbench_combo::combo::ElemKind::Stop),
+                    )),
                     FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
                     _ => None,
                 };
                 // 当てる先が無い（行が無い・間隔の無い所）編集は断る
-                let r = match t {
-                    Some(t) => fig_ops(&t, st.as_deref(), &e)
-                        .ok_or_else(cant)
-                        .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
-                    None => Err(unwritable()),
-                };
+                let r = fig_ops(&t, st.as_deref(), &e)
+                    .ok_or_else(cant)
+                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)));
                 if let (Ok(()), Some(id)) = (&r, sel) {
                     let k = self.d.doc.view().ids().iter().position(|x| *x == id);
                     if let Some(k) = k {
@@ -675,9 +643,7 @@ impl Core {
 
     /// 要素の欄で変えた下書き（前, 後）を当てる: 中身・状態の値・空気・群の道は文書の操作で、ロックは見え方で
     pub(super) fn apply_elem(&mut self, (before, after): crate::combo::ElemChange) {
-        let Some(t) = self.d.doc.truth() else {
-            return;
-        };
+        let t = self.d.doc.truth();
         let mut v = self.d.doc.gui_view().clone();
         let r = after.ops(&before, &t, v.state.as_deref()).and_then(|ops| {
             let id = &after.id;
@@ -689,13 +655,9 @@ impl Core {
         }
     }
 
-    /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）。写したときか今の正が無い（組合せが
-    /// 文書に書けない。文書の操作は当たっていない）なら戻せない
+    /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）
     pub(super) fn back_to_doc(&mut self, m: crate::combo_doc::DocMark) -> Result<(), String> {
-        let (Some(t), Some(now)) = (m.truth, self.d.doc.truth()) else {
-            return Err(tr("The combination can't be written as a project").into());
-        };
-        let ops = lensbench_project::doc_ops::diff(&now, &t)?;
+        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.truth)?;
         self.apply_doc_view(&ops, m.view)
     }
 

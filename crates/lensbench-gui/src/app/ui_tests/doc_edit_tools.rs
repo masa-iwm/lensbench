@@ -52,7 +52,7 @@ fn image_gap_goes_through_document_ops() {
         }
         let core = &mut h.state_mut().c;
         let got = core.set_image_gap(123.25).map(|()| {
-            let mut v = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            let mut v = serde_json::to_value(core.d.doc.truth()).unwrap();
             v.as_object_mut().unwrap().remove("gui");
             v
         });
@@ -83,7 +83,7 @@ fn motions_go_through_document_ops() {
         });
         settle(&mut h);
         let core = &mut h.state_mut().c;
-        let t0 = core.d.doc.truth().expect("truth");
+        let t0 = core.d.doc.truth();
         let mut names = lensbench_combo::beam_doc::elem_ids(&t0);
         names.extend(crate::expect::group_ids(&t0));
         for id in names {
@@ -97,11 +97,11 @@ fn motions_go_through_document_ops() {
             let got = core.apply_motions(&vals);
             match got {
                 Ok((_, undo)) => {
-                    let mut b = serde_json::to_value(core.d.doc.truth().unwrap()).unwrap();
+                    let mut b = serde_json::to_value(core.d.doc.truth()).unwrap();
                     b.as_object_mut().unwrap().remove("gui");
                     ex.line(format_args!("{f} {id}"), crate::expect::digest(&b));
                     core.undo_motions(&undo);
-                    assert_eq!(core.d.doc.truth().unwrap(), t0, "{f} {id} undo");
+                    assert_eq!(core.d.doc.truth(), t0, "{f} {id} undo");
                     n += 1;
                 }
                 Err(_) => ex.line(format_args!("{f} {id}"), "refused"),
@@ -195,14 +195,13 @@ fn table_view_edits_match_the_expected_documents() {
         let n = edits.len();
         for e in edits {
             let core = &mut h.state_mut().c;
-            assert!(core.d.doc.truth().is_some(), "{f}");
             core.d.p.states.pending.push(e.clone());
             core.apply_mc_edits();
             settle(&mut h);
             let st = h.state().test_state();
             assert_eq!(st["status_error"], false, "{f} {e:?} {}", st["status"]);
             let core = &mut h.state_mut().c;
-            let new = strip(serde_json::to_value(core.d.doc.truth().unwrap()).unwrap());
+            let new = strip(serde_json::to_value(core.d.doc.truth()).unwrap());
             ex.line(
                 format_args!("{f} {e:?}"),
                 format_args!(
@@ -283,7 +282,7 @@ fn config_row_goes_through_the_table_edit() {
     core.apply_mc_edits();
     settle(&mut h);
     let core = &h.state().c;
-    let read = core.d.doc.mc_doc().expect("the document");
+    let read = core.d.doc.mc_doc();
     let mut got = vec![Item::On("L3".into()), it.clone()];
     crate::state_table::picks::sort_rows(&crate::state_table::McRead::order(&*read), &mut got);
     assert_eq!(got, order);
@@ -354,7 +353,7 @@ fn face_picks_follow_the_base_value() {
     settle(&mut h);
     let want = r0 * 1.5 * 2.0 + 1.0;
     let core = &mut h.state_mut().c;
-    let read = core.d.doc.mc_doc().expect("the document");
+    let read = core.d.doc.mc_doc();
     let (faces, ld) = (core.face_index(), core.d.sys.ld_rows.clone());
     let now = |f: &Face| -> Option<Value> {
         let j = *faces.get(&(f.id.clone(), f.surf))?;
@@ -367,12 +366,12 @@ fn face_picks_follow_the_base_value() {
     }
     // 構成の列の編集は文書の操作で当たる
     let e = McEdit::Set(Item::On("L3".into()), Some("near".into()), Val::Bool(false));
-    let t = core.d.doc.truth().unwrap();
+    let t = core.d.doc.truth();
     assert!(
         matches!(
             e.ops(
                 &t,
-                &*core.d.doc.mc_doc().unwrap(),
+                &*core.d.doc.mc_doc(),
                 core.d.doc.gui_view(),
                 &core.d.p.states,
                 &now
@@ -413,12 +412,12 @@ fn glass_state_writes_go_through_document_ops() {
         settle(&mut h);
         let core = &mut h.state_mut().c;
         let ids = core.d.doc.view().span_ids();
-        let states: Vec<String> = (core.d.doc.truth_ref().expect("truth").states.iter())
+        let states: Vec<String> = (core.d.doc.truth_ref().states.iter())
             .map(|s| s.name.clone())
             .collect();
         for id in ids.iter().filter(|x| !x.is_empty()) {
             for st in &states {
-                let t0 = core.d.doc.truth().expect("truth");
+                let t0 = core.d.doc.truth();
                 // 状態の面 0 の材料の上書き（ガラスの置き換えの元に戻すが書き戻す値）
                 let before = t0
                     .states
@@ -438,7 +437,7 @@ fn glass_state_writes_go_through_document_ops() {
                     .map(|(_, _, v)| v);
                 let w = [(st.clone(), Some(json!("N-SF5")))];
                 let got = core.state_materials(id, 0, &w);
-                let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+                let mut new = serde_json::to_value(core.d.doc.truth()).unwrap();
                 new.as_object_mut().unwrap().remove("gui");
                 // 面の無い要素（絞り・BS など）は書かない
                 let mut was = serde_json::to_value(&t0).unwrap();
@@ -456,7 +455,7 @@ fn glass_state_writes_go_through_document_ops() {
                     state: st.clone(),
                     old: before,
                 }]);
-                let back = core.d.doc.truth().expect("truth");
+                let back = core.d.doc.truth();
                 assert_eq!(
                     serde_json::to_value(&back).unwrap(),
                     serde_json::to_value(&t0).unwrap(),
@@ -530,7 +529,7 @@ fn catalog_edits_go_through_document_ops() {
                 (true, None) => core.d.doc.add_row(&mech, &[]),
                 (false, _) => core.d.doc.add_row(&lens, &[]),
             };
-            let t0 = core.d.doc.truth().expect("truth");
+            let t0 = core.d.doc.truth();
             replaced += usize::from(matches!(e, CatEdit::Replace(..)));
             let fails = core.fails;
             core.apply_cat(e);
@@ -538,14 +537,14 @@ fn catalog_edits_go_through_document_ops() {
                 ex.line(format_args!("{f} {at:?} {repl}"), "refused");
                 continue;
             }
-            let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            let mut new = serde_json::to_value(core.d.doc.truth()).unwrap();
             new.as_object_mut().unwrap().remove("gui");
             ex.line(
                 format_args!("{f} {at:?} {repl}"),
                 crate::expect::digest(&new),
             );
             core.back_to_doc(mark).expect(f);
-            let back = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            let back = serde_json::to_value(core.d.doc.truth()).unwrap();
             assert_eq!(back, serde_json::to_value(&t0).unwrap(), "{f} {at:?} back");
             n += 1;
         }
@@ -577,8 +576,7 @@ fn image_plane_and_group_edges_go_through_document_ops() {
         settle(&mut h);
         let p0 = h.state_mut().c.d.doc.project();
         let now = |h: &mut Harness<'static, App>| {
-            let mut v =
-                serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap();
+            let mut v = serde_json::to_value(h.state_mut().c.d.doc.truth()).unwrap();
             v.as_object_mut().unwrap().remove("gui");
             v
         };
