@@ -296,10 +296,13 @@ mod tests {
         let zmx = root.join("tests/refs/A0/system.zmx");
         let p = json!({ "wavelengths": [{ "um": 0.5875618 }], "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "import", "id": "zmx", "source": {"file": {"path": zmx.display().to_string()}}, "stop": 4 }, { "type": "air", "t": 0 }] });
-        let mut c = combo::Combo::from_project(&p, &root).unwrap();
-        assert_eq!(c.elems()[0].kind(), combo::ElemKind::ZmxRange);
-        let solves = |c: &combo::Combo| {
-            let t = lensbench_project::Project::from_json(&c.project().to_string())
+        // 要素は文書の .zmx の取り込みのブロック（開いた文書のまま）
+        let z0 = combo::Pick::of_block(&p["blocks"][0]).unwrap();
+        assert_eq!(z0.kind(), combo::ElemKind::ZmxRange);
+        let solves = |z: &combo::Pick| {
+            let mut q = p.clone();
+            q["blocks"][0] = z.block("zmx");
+            let t = lensbench_project::Project::from_json(&q.to_string())
                 .and_then(|q| {
                     lensbench_project::expand(
                         &q,
@@ -312,12 +315,13 @@ mod tests {
                 .unwrap();
             t.solves.iter().map(|q| q.surf).collect::<Vec<_>>()
         };
+        let mut c = z0.clone();
         assert_eq!(solves(&c), [7]);
         // 面 7 は要素の面 6
-        surface_ops::drop_solve(c.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
+        surface_ops::drop_solve(c.ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
-        let back = combo::Combo::from_project(&c.project(), &root).unwrap();
-        assert_eq!(back.elems()[0].ops(), c.elems()[0].ops());
+        let back = combo::Pick::of_block(&c.block("zmx")).unwrap();
+        assert_eq!(back.ops(), c.ops());
         // 元のソルブが出ている面に置き直して外すと、1 回で外れる（外す操作は残る）
         let add = || SolveOp {
             surface: BlockRef::Sys(Ref::Index(6)),
@@ -327,21 +331,21 @@ mod tests {
             param: None,
             macro_ref: None,
         };
-        let mut d = combo::Combo::from_project(&p, &root).unwrap();
-        surface_ops::put_solve(d.elem_mut(0).ops_mut().unwrap(), add(), true);
-        assert_eq!(d.elems()[0].ops().len(), 2);
+        let mut d = z0.clone();
+        surface_ops::put_solve(d.ops_mut().unwrap(), add(), true);
+        assert_eq!(d.ops().len(), 2);
         assert_eq!(solves(&d), [7]);
-        surface_ops::drop_solve(d.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
+        surface_ops::drop_solve(d.ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&d), Vec::<usize>::new());
         // 外したあとに置いて外しても同じ
-        surface_ops::put_solve(c.elem_mut(0).ops_mut().unwrap(), add(), false);
+        surface_ops::put_solve(c.ops_mut().unwrap(), add(), false);
         assert_eq!(solves(&c), [7]);
-        surface_ops::drop_solve(c.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
+        surface_ops::drop_solve(c.ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
-        assert_eq!(c.elems()[0].ops().len(), 1);
+        assert_eq!(c.ops().len(), 1);
         // 外したあとにピックアップも外す操作を置ける（同じ面・量の操作は 1 つ）
-        surface_ops::drop_pickup(c.elem_mut(0).ops_mut().unwrap(), 6, "t".into());
-        surface_ops::drop_pickup(c.elem_mut(0).ops_mut().unwrap(), 6, "t".into());
-        assert_eq!(c.elems()[0].ops().len(), 2);
+        surface_ops::drop_pickup(c.ops_mut().unwrap(), 6, "t".into());
+        surface_ops::drop_pickup(c.ops_mut().unwrap(), 6, "t".into());
+        assert_eq!(c.ops().len(), 2);
     }
 }

@@ -66,22 +66,6 @@ impl Step {
     }
 }
 
-/// 組合せ a から b への変更の段（試験用。文書と行を作って [`describe_docs`]）
-#[cfg(test)]
-pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
-    let side = |c: &Combo| {
-        let p = doc_file::doc_of(c).ok();
-        let v = crate::gui_view::GuiView::of(c);
-        let rows = p
-            .as_ref()
-            .map(|p| crate::doc_view::DocView::build(p, None, &v))
-            .unwrap_or_default();
-        (p, rows)
-    };
-    let ((pa, ra), (pb, rb)) = (side(a), side(b));
-    describe_docs([pa.as_ref(), pb.as_ref()], [&ra, &rb], kind)
-}
-
 /// 文書 docs[0] から docs[1] への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。
 /// rows は前後の文書の行（要素の名前と番号）。文書が無ければ（プロジェクトとして書けない）行の出し入れだけ
 pub(crate) fn describe_docs(
@@ -460,30 +444,40 @@ pub(in crate::app) fn msg_kind(msg: &Msg) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gui_view::GuiView;
 
-    fn sample() -> Combo {
-        let mut c = Combo::default();
-        c.insert_plane(0);
-        c.insert_plane(1);
-        // 画面の組合せは id を固めてある（[`crate::combo_doc::ComboDoc::sync`]）
-        c.freeze_ids();
-        c
+    /// 前の絞りと玉 L1・L2（後の空気は 1 mm）
+    fn sample() -> Value {
+        serde_json::to_value(crate::combo::lens_doc(2.5, 5.0, &[1.0, 1.0])).unwrap()
+    }
+
+    /// 文書 a（見え方 va）から b（vb）への段
+    fn describe(a: &Value, va: &GuiView, b: &Value, vb: &GuiView, kind: Option<&str>) -> Step {
+        let side = |v: &Value, view: &GuiView| {
+            let p: Project = serde_json::from_value(v.clone()).unwrap();
+            let rows = crate::doc_view::DocView::build(&p, None, view);
+            (p, rows)
+        };
+        let ((pa, ra), (pb, rb)) = (side(a, va), side(b, vb));
+        describe_docs([Some(&pa), Some(&pb)], [&ra, &rb], kind)
     }
 
     /// 段の名前: 系の値・要素の値・面の上書きは「何: 前 → 後」、変わった所が多いと「ほか N か所」、操作の種類を頭に
     #[test]
     fn steps_name_what_changed() {
+        let v0 = GuiView::default();
+        let d = |a: &Value, b: &Value, kind| describe(a, &v0, b, &v0, kind);
         let a = sample();
         let mut b = a.clone();
-        b.sys.wavelengths[0].um = 0.6563;
-        let s = describe(&a, &b, None);
+        b["wavelengths"][0]["um"] = json!(0.6563);
+        let s = d(&a, &b, None);
         assert!(
             s.title.contains("Wavelength 1") && s.title.contains("→ 0.6563"),
             "{s:?}"
         );
         let mut b = a.clone();
-        b.set_air_after(1, 12.5);
-        let s = describe(&a, &b, Some("Optimize"));
+        b["blocks"][5]["t"] = json!(12.5);
+        let s = d(&a, &b, Some("Optimize"));
         assert!(s.title.starts_with("Optimize: Element 2 ("), "{s:?}");
         assert!(
             s.title.ends_with("air: 1 → 12.5") || s.title.contains("→ 12.5"),
@@ -491,57 +485,47 @@ mod tests {
         );
         // 面の上書き（面の表・多重構成の表の面の行）
         let mut b = a.clone();
-        b.elem_mut(0).with_edits(|v| {
-            v.push(crate::combo::SurfEdit {
-                surface: 0,
-                field: "t".into(),
-                value: json!(6.0),
-            })
-        });
-        let s = describe(&a, &b, None);
+        b["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": {"t": 6.0}}]);
+        let s = d(&a, &b, None);
         assert!(s.title.contains("surface 1 thickness: — → 6"), "{s:?}");
         let mut c = b.clone();
-        c.elem_mut(0).with_edits(|v| v[0].value = json!(7.0));
-        let s = describe(&b, &c, None);
+        c["blocks"][2]["surface_edits"][0]["set"]["t"] = json!(7.0);
+        let s = d(&b, &c, None);
         assert!(s.title.contains("surface 1 thickness: 6 → 7"), "{s:?}");
         // 群の中の要素も、群をまたいで数えた要素の番号で
         let mut g = a.clone();
-        let n = g.elems().len();
-        g.make_group(&[vec![n - 2], vec![n - 1]], "G1")
-            .expect("group");
+        let bl = g["blocks"].as_array().unwrap().clone();
+        g["blocks"] = json!([bl[0], bl[1], {"type": "group", "id": "G1",
+            "blocks": [bl[2], bl[3], bl[4]]}, bl[5]]);
         let mut h = g.clone();
-        h.elem_mut(n - 1).with_edits(|v| {
-            v.push(crate::combo::SurfEdit {
-                surface: 0,
-                field: "t".into(),
-                value: json!(6.0),
-            })
-        });
-        let s = describe(&g, &h, None);
+        h["blocks"][2]["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": {"t": 6.0}}]);
+        let s = d(&g, &h, None);
         assert!(
-            s.title.starts_with(&format!("Element {n} ("))
-                && s.title.contains("surface 1 thickness: — → 6"),
+            s.title.starts_with("Element 2 (") && s.title.contains("surface 1 thickness: — → 6"),
             "{s:?}"
         );
         // 多くの所: 1 行目＋ほか、中身は全部
         let mut b = a.clone();
-        b.sys.wavelengths[0].um = 0.5;
-        b.sys.fields.points[1][1] = 9.0;
-        b.set_lead_dia(3.0);
-        let s = describe(&a, &b, None);
+        b["wavelengths"][0]["um"] = json!(0.5);
+        b["fields"]["points"][1][1] = json!(9.0);
+        b["aperture"]["value"] = json!(3.0);
+        let s = d(&a, &b, None);
         assert_eq!(s.details.len(), 3, "{s:?}");
         assert!(s.title.contains("2 more"), "{s:?}");
         assert!(s.tip().lines().count() == 4);
         // ロックだけ変えたら、その要素の変更
-        let mut b = a.clone();
-        b.elem_mut(1).set_locked(true);
-        assert!(describe(&a, &b, None)
+        let mut v1 = GuiView::default();
+        v1.set_lock("L2", true, false);
+        assert!(describe(&a, &v0, &a, &v1, None)
             .title
             .starts_with("Change element 2 ("));
         // 要素の追加・削除は今までの名前
         let mut b = a.clone();
-        b.insert_plane(2);
-        assert!(describe(&a, &b, None).title.starts_with("Add element"));
+        b["blocks"].as_array_mut().unwrap().extend([
+            crate::combo::test_lens("L3"),
+            json!({"type": "air", "t": 1.0}),
+        ]);
+        assert!(d(&a, &b, None).title.starts_with("Add element"));
         assert!(Step::new("x", Vec::new()).age().contains('s'));
     }
 }

@@ -146,7 +146,7 @@ impl SysParts for SysDoc {
     }
     fn stop_at(&self) -> StopAt {
         // 今の状態の経路の上の行（往復で 2 度通るブロックは 1 つ）。面を絞りにした要素があればそれを、無ければ
-        // 絞りの要素を数える（組合せの [`crate::combo::Combo::stop_at`] と同じ。番号は経路の行の順）
+        // 絞りの要素を数える（番号は経路の行の順）
         let q = match self.active_state() {
             Some(n) => self.doc().with_state(n).unwrap_or_else(|_| self.doc()),
             None => self.doc(),

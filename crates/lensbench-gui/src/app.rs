@@ -6,8 +6,6 @@
 
 mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
-#[cfg(test)]
-use lensbench_combo::sys_parts::SysParts;
 mod doc;
 pub(crate) mod doc_file;
 mod doc_loc;
@@ -85,8 +83,6 @@ use crate::argform;
 use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
 use crate::combo;
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::combo_doc::Snap;
 use crate::figures;
 use crate::i18n::{self, n_, tr, trf, Lang};
@@ -2259,97 +2255,35 @@ fn docs_urls() {
     assert!(!docs_url("gui.html").contains("//gui"));
 }
 
-/// 見本の組合せ（examples/combos。Web 版の「見本」に出る）
-#[cfg(test)]
-fn sample_combos() -> Vec<(&'static str, Combo)> {
-    use crate::sysset::{ApertureKind, FieldKind, FieldPt};
-    use combo::{ElemKind, Pick};
-    let cat = |part: &str, air: f64, reversed: bool| {
-        let mut p = Pick::new_catalog("LB", part);
-        p.set_locked(true);
-        p.set_reversed(reversed);
-        (p, air)
-    };
-    let mut c1 = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.name = "C1 二枚のカタログレンズ".into();
-        c0.set_lead_dia(8.0);
-        *c0.stop_gap_mut() = 5.0;
-        c0.set_fields(&[0.0, 2.0, 4.0].map(FieldPt::y));
-        c0
-    };
-    c1.set_elems_air(vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)]);
-    let mut c2 = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.name = "C2 折り曲げ鏡の後の玉".into();
-        c0.set_lead_dia(8.0);
-        *c0.stop_gap_mut() = 10.0;
-        c0.set_fields(&[0.0, 2.0, 3.0].map(FieldPt::y));
-        c0
-    };
-    let mut m = Pick::new(ElemKind::Mirror);
-    m.set_semi(10.0);
-    c2.set_elems_air(vec![(m, 20.0), cat("BCX-50", 45.0, false)]);
-    let mut c3 = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.name = "C3 絞りを挟む 3 枚（有限物体）".into();
-        c0.set_aperture_kind(ApertureKind::Na);
-        c0.sys.aperture.value = 0.04;
-        c0.sys.fields.kind = FieldKind::ObjectHeight;
-        c0.set_fields(&[0.0, 3.0, 6.0].map(FieldPt::y));
-        c0.sys.object_distance = Some(100.0);
-        c0
-    };
-    let mut st = Pick::new(ElemKind::Stop);
-    st.set_semi(5.0);
-    c3.set_elems_air(vec![
-        cat("BCX-50", 6.0, false),
-        cat("BCC-32", 4.0, true),
-        (st, 4.0),
-        cat("MEN-75", 60.0, false),
-    ]);
-    vec![
-        ("C1_catalog_two", c1),
-        ("C2_fold_mirror", c2),
-        ("C3_stop_inside", c3),
-    ]
-}
-
-/// examples/combos の見本は sample_combos から作ったもの（作り直すには LENSBENCH_UPDATE_SAMPLES=1 で cargo test）
+/// examples/combos の見本（Web 版の「見本」に出る）は開ける文書で、系の設定に問題が無く、カタログの玉はロックしてある
 #[test]
-fn sample_combos_are_up_to_date() {
+fn sample_combos_open() {
+    use lensbench_combo::sys_parts::SysParts;
     let dir = std::path::PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/combos"
     ));
-    let update = std::env::var_os("LENSBENCH_UPDATE_SAMPLES").is_some();
-    for (name, c) in sample_combos() {
-        assert!(c.settings_problems().is_empty(), "{name}");
-        let want =
-            lensbench_project::schema::pretty_with_schema(&doc_file::project_file(&c), "project")
-                + "\n";
-        let p = dir.join(format!("{name}.json"));
-        if update {
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(&p, &want).unwrap();
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 3, "{files:?}");
+    for f in files {
+        let txt = std::fs::read_to_string(&f).unwrap();
+        lensbench_project::Project::from_json(&txt).unwrap();
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        let m = doc_file::opened(&v, &dir, None).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+        let p = m.truth.as_ref().unwrap();
+        let sd = lensbench_combo::sys_doc::SysDoc::new(p, None, &Default::default());
+        assert!(sd.settings_problems().is_empty(), "{f:?}");
+        let rows = crate::doc_view::DocView::build(p, None, &m.view);
+        for k in 0..rows.len() {
+            if rows.catalog_part(k).is_some() {
+                assert!(rows.locked(k), "{f:?} {k}");
+            }
         }
-        let got = std::fs::read_to_string(&p)
-            .unwrap_or_default()
-            .replace("\r\n", "\n");
-        assert_eq!(
-            got, want,
-            "{name}: examples/combos が古い。LENSBENCH_UPDATE_SAMPLES=1 cargo test -p lensbench-gui sample_combos で作り直す"
-        );
-        lensbench_project::Project::from_json(&got).unwrap();
-        // 開くとブロックから同じ組合せ（ロックも）に戻る
-        let v: Value = serde_json::from_str(&got).unwrap();
-        let mut back = Combo::from_project(&v, &dir).unwrap();
-        doc_file::apply_view(&mut back, v.get("gui"));
-        for i in 0..back.elems().len() {
-            back.elem_mut(i).id_mut().clear();
-            back.set_air_id_at(&[i], "");
-        }
-        assert_eq!(back, c, "{name}");
     }
 }
 

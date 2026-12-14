@@ -1,22 +1,14 @@
 //! 組合せ: 要素（カタログの玉・自作の玉・平板・鏡・絞り・ビームスプリッター・.zmx の玉）の並びと系の条件。
 //!
-//! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す（[`Combo::project`]）。
+//! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す。
 //! 要素のブロックの id（= 玉・群の名前）で、レイアウト図の玉と組合せの要素を結ぶ。画面（図・欄）は GUI のクレート
 
-#[cfg(feature = "combination")]
-use crate::sys_parts::SysParts;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-#[cfg(feature = "combination")]
-use crate::combo_tree::Loc;
 pub use crate::combo_tree::{Branch, Gap};
 use crate::i18n::tr;
-#[cfg(feature = "combination")]
-use crate::i18n::trf;
-#[cfg(feature = "combination")]
-use crate::sysset::{ApertureKind, FieldSolve};
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
@@ -47,8 +39,6 @@ pub mod raw;
 #[doc(hidden)]
 pub mod state_elem;
 mod state_faces;
-#[cfg(feature = "combination")]
-pub use state_elem::F64Mut;
 pub use state_faces::state_face_ops;
 pub mod state_set;
 pub mod state_sys;
@@ -364,7 +354,7 @@ pub struct Pick {
     pub(crate) block: lensbench_project::Block,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     pub(crate) mc_picks: Vec<McPick>,
-    /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。組合せの行は [`Combo::mc_rank`]）
+    /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。）
     pub(crate) mc_rank: BTreeMap<String, u32>,
     /// 分岐した BS の口 B（透過）・C（反射）・D（B から戻る光の反射）の先（3 つ。空は分岐なし。分岐した BS は並びの最後）
     pub(crate) ports: Vec<Branch>,
@@ -400,7 +390,7 @@ impl Default for Pick {
 }
 
 impl Pick {
-    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
+    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける）
     pub fn id(&self) -> &str {
         self.block.id()
     }
@@ -610,51 +600,12 @@ impl Pick {
     }
 }
 
-/// 状態ごとの偏心 [mm]・傾き [deg]（[`Combo::state_place`]）
+/// 状態ごとの偏心 [mm]・傾き [deg]
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct StatePlace {
     pub decenter: [f64; 2],
     pub tilt: [f64; 3],
-}
-
-/// 組合せ（要素の並びと、系の条件。系の設定は [`crate::sysset`]）
-#[derive(Debug, Clone, PartialEq)]
-#[cfg(feature = "combination")]
-pub struct Combo {
-    pub name: String,
-    /// 要素の並び（群は群のノードの入れ子）
-    pub(crate) picks: crate::shared::Shared<Elems>,
-    /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く、id の無い絞りのブロック）。半径は開口が EPD なら使わず、
-    /// 入射瞳径の半分（[`Combo::lead_semi`]）。開口の形・散乱・反射率もプロジェクトと同じ型で持つ
-    pub(crate) lead_stop: lensbench_project::Block,
-    /// 前の絞りから最初の要素までの空気（id の無い空気のブロック）
-    pub(crate) stop_air: Air,
-    /// 条件で定める視野の条件（面の欄は打った文字のまま持つ下書き。書き出すときに読む）
-    pub field_solve: FieldSolve,
-    /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
-    /// プロジェクトの形のまま持つ。面の上書き・絞りも set の `surface_edits`・`stop`、[`Combo::edits_in`]）。系の値は基本と違う項目だけを持つ
-    /// （[`Combo::state_snap`]）
-    pub(crate) states: crate::shared::Shared<Vec<lensbench_project::State>>,
-    /// 今の状態（None は基本）
-    pub state: Option<String>,
-    /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだ状態（まだ基本と同じ値のものも。見え方として
-    /// `gui.view.sys_own` に保存）
-    pub(crate) sys_own: std::collections::BTreeSet<String>,
-    /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
-    pub mc_picks: Vec<McPick>,
-    /// 多重構成の表のコメント行（OpticStudio の MCOM。プロジェクトの `gui.view.mc_comments` に保存）
-    pub mc_comments: Vec<McComment>,
-    /// 多重構成の表で並べ替えた組合せの行の順位（要素の行は [`Pick::mc_rank`]。`gui.view.mc_order` に保存）
-    pub mc_rank: BTreeMap<String, u32>,
-    /// 最後に置く検出器（拡張の検出器のブロック。プロジェクトの最後のブロックをそのまま持つ）
-    pub detector: Option<DetectorBlock>,
-    /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の id の無い空気のブロック、
-    /// 往路を戻る鏡は復路でも通る）
-    pub(crate) front_air: Option<Air>,
-    /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
-    /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
-    pub sys: lensbench_project::Project,
 }
 
 /// 前の絞りの半径の既定 [mm]。開口が EPD のときは使わないので、この値にそろえる（同じ系の組合せが等しく見える）
@@ -670,439 +621,6 @@ pub(crate) fn default_sys() -> lensbench_project::Project {
         "blocks": []
     }))
     .expect("default system values")
-}
-
-#[cfg(feature = "combination")]
-/// 半径 semi の id の無い絞りのブロック
-fn lead_stop_block(semi: f64) -> lensbench_project::Block {
-    lensbench_project::Block::Stop {
-        id: String::new(),
-        semi,
-        aperture: None,
-        scatter: None,
-        reflectance: None,
-        place: Default::default(),
-        faces: Default::default(),
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Default for Combo {
-    fn default() -> Self {
-        Combo {
-            name: tr("Catalog lens combination").into(),
-            picks: Elems::default().into(),
-            lead_stop: lead_stop_block(STOP_SEMI),
-            stop_air: Air::new(2.0),
-            field_solve: FieldSolve::default(),
-            states: Vec::new().into(),
-            state: None,
-            sys_own: Default::default(),
-            mc_picks: Vec::new(),
-            mc_comments: Vec::new(),
-            mc_rank: BTreeMap::new(),
-            detector: None,
-            front_air: None,
-            sys: default_sys(),
-        }
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 要素の数（分岐の先も）・状態の数・面の上書きの数（消す操作の後に「Ctrl+Z で戻す」を出す）
-    pub fn census(&self) -> [usize; 3] {
-        fn walk(ps: &Elems, n: &mut [usize; 3]) {
-            for p in ps {
-                n[0] += 1;
-                n[2] += p.edits().len() + p.ops().len();
-                for b in &p.ports {
-                    walk(&b.picks, n);
-                }
-            }
-        }
-        let mut n = [0, self.states.len(), 0];
-        walk(&self.picks, &mut n);
-        n
-    }
-
-    /// 面の並びが変わった要素（分岐の先も）の面の上書き（状態の面の上書き・絞りも）を外す。外した数
-    pub fn drop_stale_edits(&mut self) -> usize {
-        let mut n = 0;
-        for l in self.all() {
-            let id = self.elem_key(&l).unwrap_or_default().to_string();
-            let states = self.edits_count_in_states(&l);
-            if !self
-                .get(&l)
-                .is_some_and(|p| p.stale_edits_would_change(states))
-            {
-                continue;
-            }
-            let Some(k) = self.get_mut(&l).and_then(|p| p.drop_stale_edits(states)) else {
-                continue;
-            };
-            n += k;
-            for s in &mut self.states {
-                if let Some(m) = s.set.get_mut(&id) {
-                    m.remove("surface_edits");
-                    m.remove("stop");
-                    if m.is_empty() {
-                        s.set.remove(&id);
-                    }
-                }
-            }
-        }
-        n
-    }
-
-    /// 要素（分岐の先も）の .zmx・ユーザーカタログのファイルのパスを f で変える（設定の相対パス）
-    pub fn map_paths(&mut self, f: &impl Fn(&str) -> String) {
-        fn walk(ps: &mut Elems, f: &impl Fn(&str) -> String) {
-            for p in ps {
-                if !p.source_file().is_empty() {
-                    p.set_source_file(f(p.source_file()));
-                }
-                for b in p.ports.iter_mut() {
-                    walk(&mut b.picks, f);
-                }
-            }
-        }
-        walk(&mut self.picks, f);
-        // 機構部品のカタログ
-        for m in &mut self.sys.mechanics {
-            if let Some(lensbench_project::PartSource::User(u)) = &mut m.source {
-                if !u.path.is_empty() {
-                    u.path = f(&u.path);
-                }
-            }
-        }
-    }
-
-    /// 前の絞りの半径 [mm]（開口が EPD なら入射瞳径の半分）
-    pub fn lead_semi(&self) -> f64 {
-        match self.sys.aperture.kind {
-            ApertureKind::Epd => self.sys.aperture.value / 2.0,
-            _ => self.stop_semi(),
-        }
-    }
-
-    /// 前の絞りのブロックの半径 [mm]（開口が EPD なら使わない。[`Combo::lead_semi`]）
-    pub fn stop_semi(&self) -> f64 {
-        match &self.lead_stop {
-            lensbench_project::Block::Stop { semi, .. } => *semi,
-            _ => 0.0,
-        }
-    }
-
-    pub fn set_stop_semi(&mut self, r: f64) {
-        if let lensbench_project::Block::Stop { semi, .. } = &mut self.lead_stop {
-            *semi = r;
-        }
-    }
-
-    /// 前の絞りから最初の要素まで [mm]
-    pub fn stop_gap(&self) -> f64 {
-        self.stop_air.t
-    }
-
-    pub fn stop_gap_mut(&mut self) -> &mut f64 {
-        &mut self.stop_air.t
-    }
-
-    /// 最初の要素の前の空気 [mm]（前の絞りが無いとき。無ければ None）
-    pub fn front_air(&self) -> Option<f64> {
-        self.front_air.as_ref().map(|a| a.t)
-    }
-
-    /// 最初の要素の前の空気を t に（None で消す。あれば id・媒質は保つ）
-    pub fn set_front_air(&mut self, t: Option<f64>) {
-        match t {
-            Some(t) => self.front_air.get_or_insert_with(Air::default).t = t,
-            None => self.front_air = None,
-        }
-    }
-
-    /// 見えていない最初の要素の前の値を既定に戻す（前の絞りがあれば先頭の空気を、無ければ前の絞りとその後の空気を）。
-    /// 文書に出ない値を組合せが覚えないため（文書から作った組合せと同じになる）
-    pub fn drop_hidden_lead(&mut self) {
-        if self.lead_stop() {
-            self.front_air = None;
-        } else {
-            self.lead_stop = lead_stop_block(STOP_SEMI);
-            self.stop_air = Air::new(2.0);
-        }
-    }
-
-    /// 前の絞りの径 [mm]（開口が EPD なら入射瞳径）
-    pub fn lead_dia(&self) -> f64 {
-        2.0 * self.lead_semi()
-    }
-
-    /// 前の絞りの径を d [mm] に（開口が EPD なら入射瞳径）
-    pub fn set_lead_dia(&mut self, d: f64) {
-        match self.sys.aperture.kind {
-            ApertureKind::Epd => self.sys.aperture.value = d,
-            _ => self.set_stop_semi(d / 2.0),
-        }
-    }
-
-    /// 開口の種類を k に（値のある種類に替えたら初めの値。EPD から替えたら前の絞りの径は入射瞳径のまま）
-    pub fn set_aperture_kind(&mut self, k: ApertureKind) {
-        if k == self.sys.aperture.kind {
-            return;
-        }
-        let dia = 2.0 * self.lead_semi();
-        self.sys.aperture.kind = k;
-        self.sys.aperture.value = match k {
-            ApertureKind::Epd => dia,
-            ApertureKind::Float => 0.0,
-            k => crate::sysset::ApertureField::initial(k),
-        };
-        self.set_stop_semi(if k == ApertureKind::Epd {
-            STOP_SEMI
-        } else {
-            dia / 2.0
-        });
-    }
-
-    /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
-    pub fn lead_stop(&self) -> bool {
-        // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
-        let mut any = false;
-        self.each_pick(&mut |p| {
-            any |= p.is_stop() || p.stop().is_some();
-        });
-        !any
-    }
-
-    /// 絞りにした要素の面（要素の場所、要素の面の番号）
-    pub fn stop_face(&self) -> Option<(Loc, usize)> {
-        self.all().into_iter().find_map(|l| {
-            let i = self.get(&l)?.stop()?;
-            Some((l.clone(), i))
-        })
-    }
-
-    /// 絞りを場所 loc の要素の面 i に（None なら要素の面の絞りをやめ、絞りの要素か前の絞りに戻す）
-    pub fn set_stop_face(&mut self, at: Option<(Loc, usize)>) {
-        for l in self.all() {
-            if let Some(p) = self.get_mut(&l) {
-                p.set_stop(None);
-            }
-        }
-        if let Some((l, i)) = at {
-            if let Some(p) = self.get_mut(&l) {
-                p.set_stop(Some(i));
-            }
-        }
-    }
-
-    /// 今の経路に沿った要素のブロックの id（= 玉・群の名前、[`Combo::ids_all`]）
-    pub fn ids(&self) -> Vec<String> {
-        let mut all: BTreeMap<Loc, String> = self.ids_all().into_iter().collect();
-        self.chain()
-            .iter()
-            .map(|s| all.remove(&s.loc).unwrap_or_default())
-            .collect()
-    }
-
-    /// 型つきのプロジェクトにする（[`Combo::project`] を型で読む。文字にはしない）。系の欄が読めない値
-    /// （打ちかけの条件の面など）なら誤り
-    pub fn to_project(&self) -> Result<lensbench_project::Project, String> {
-        let mut p = self.settings_project()?;
-        // 形式の印と版は Project::to_json と同じ（読む側が確かめる）
-        p.format = Some(lensbench_project::PROJECT_FORMAT.into());
-        p.format_version = Some(lensbench_project::PROJECT_FORMAT_VERSION);
-        p.name = self.name.clone();
-        (p.blocks, p.states) = self.blocks_and_states();
-        let path: String = self
-            .path()
-            .chars()
-            .map(|c| c.to_ascii_uppercase())
-            .filter(|c| matches!(c, 'T' | 'R'))
-            .collect();
-        p.path = (!path.is_empty()).then_some(path);
-        p.mechanics = self.sys.mechanics.iter().map(MechExt::out).collect();
-        Ok(p)
-    }
-
-    /// プロジェクトファイル（JSON）にする。系にできない（視野の条件の面が読めない）ときは、その項目を除いた形
-    pub fn project(&self) -> Value {
-        match self.to_project() {
-            Ok(p) => serde_json::to_value(p).unwrap_or_default(),
-            Err(_) => {
-                let mut t = self.clone();
-                t.field_solve = Default::default();
-                t.sys.fields.kind = lensbench_core::system::FieldKind::Angle;
-                let mut v = t
-                    .to_project()
-                    .map_or(Value::Null, |p| serde_json::to_value(p).unwrap_or_default());
-                v["fields"]["type"] = json!("solve");
-                v
-            }
-        }
-    }
-
-    /// 場所 loc の要素（id）の、状態ごとの値（文書に書く形）を states（状態の名前と set）に足す。要素の値・後の空気・
-    /// 分岐した BS の口の空気
-    fn elem_states_out(
-        &self,
-        loc: &[usize],
-        id: &str,
-        states: &mut [(String, serde_json::Map<String, Value>)],
-    ) {
-        let Some(p) = self.get(loc) else { return };
-        let faces = (self.has_state_stop() || self.has_state_faces(loc))
-            && p.out_block(id).faces().is_some();
-        let own = p.id() == id;
-        for (n, set) in states.iter_mut() {
-            if let Some(m) = self.state_block(n, id).filter(|_| own) {
-                let e = state_elem::elem_out(p, id, m);
-                if !e.is_empty() {
-                    set.insert(id.to_string(), Value::Object(e));
-                }
-            }
-            for a in p.after.iter().filter(|a| !a.id.is_empty()) {
-                if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
-                    set.insert(a.id.clone(), Value::Object(m.clone()));
-                }
-            }
-            if faces {
-                self.state_faces(p, n, id, set);
-            }
-            for a in p
-                .ports
-                .iter()
-                .filter(|_| p.is_branched())
-                .flat_map(|b| &b.lead)
-                .filter(|a| !a.id.is_empty())
-            {
-                if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
-                    set.insert(a.id.clone(), Value::Object(m.clone()));
-                }
-            }
-        }
-    }
-
-    /// 場所 loc の要素の、状態 n の値（文書の状態の `set` に書く形。要素・後の空気・BS の口の空気の id ごと）
-    pub fn elem_state_doc(&self, loc: &[usize], n: &str) -> serde_json::Map<String, Value> {
-        let Some(id) = self.ids_all().into_iter().find(|x| x.0 == loc).map(|x| x.1) else {
-            return serde_json::Map::new();
-        };
-        let mut st = [(n.to_string(), serde_json::Map::new())];
-        self.elem_states_out(loc, &id, &mut st);
-        let [(_, m)] = st;
-        m
-    }
-
-    /// ブロックの並びと状態（[`Combo::to_project`]）
-    fn blocks_and_states(&self) -> (Vec<lensbench_project::Block>, Vec<lensbench_project::State>) {
-        let mut blocks = Vec::new();
-        if self.lead_stop() {
-            let mut stop = self.lead_stop.clone();
-            if let lensbench_project::Block::Stop { semi, .. } = &mut stop {
-                *semi = self.lead_semi();
-            }
-            blocks.push(stop);
-            blocks.push(self.stop_air.block());
-        } else if let Some(a) = &self.front_air {
-            blocks.push(a.block());
-        }
-        let grouped = self.blocks(&mut blocks);
-        // 状態
-        let mut states: Vec<(String, serde_json::Map<String, Value>)> = self
-            .states
-            .iter()
-            .map(|s| (s.name.clone(), serde_json::Map::new()))
-            .collect();
-        for (loc, id) in self.ids_all() {
-            self.elem_states_out(&loc, &id, &mut states);
-        }
-        for g in self
-            .all()
-            .iter()
-            .filter_map(|l| self.get(l))
-            .flat_map(Pick::zgroups)
-        {
-            for (n, set) in states.iter_mut() {
-                if let Some(m) = self.state_block(n, g.key()).filter(|_| !g.key().is_empty()) {
-                    set.insert(g.key().to_string(), Value::Object(m.clone()));
-                }
-            }
-        }
-        // 群の移動・ON/OFF・偏心・傾き
-        for d in self
-            .groups()
-            .into_iter()
-            .filter(|d| grouped.contains(&d.name))
-        {
-            for (n, set) in states.iter_mut() {
-                if let Some(m) = self.state_block(n, &d.name) {
-                    set.insert(d.name.clone(), Value::Object(m.clone()));
-                }
-            }
-        }
-        // 検出器は最後のブロック（前の空気が検出器までの距離）
-        if let Some(d) = &self.detector {
-            blocks.push(lensbench_project::Block::Detector(d.clone()));
-        }
-        let states = states
-            .into_iter()
-            .map(|(name, set)| lensbench_project::State {
-                system: self.state_project(&name),
-                picks: self.state_picks(&name).to_vec(),
-                set: set
-                    .into_iter()
-                    .filter_map(|(k, v)| match v {
-                        Value::Object(m) => Some((k, m)),
-                        _ => None,
-                    })
-                    .collect(),
-                name,
-            })
-            .collect();
-        (blocks, states)
-    }
-
-    /// 今の状態（名前が states にあるときだけ）
-    pub fn active_state(&self) -> Option<&str> {
-        self.state.as_deref().filter(|n| self.has_state(n))
-    }
-
-    /// 要素と系の玉の対応に使う id（今の状態で OFF の要素は空。[`LayoutData::spans_for`]）
-    pub fn span_ids(&self) -> Vec<String> {
-        let st = self.active_state();
-        self.ids()
-            .into_iter()
-            .zip(self.chain())
-            .map(|(id, s)| {
-                if self.on_in(&s.loc, st) {
-                    id
-                } else {
-                    String::new()
-                }
-            })
-            .collect()
-    }
-
-    /// 経路に沿った要素 k を光軸に沿って d [mm] 動かす（前の間隔を d 増やし、後の間隔を d 減らす）
-    pub fn shift(&mut self, k: usize, d: f64) {
-        let Some(s) = self.chain().get(k).cloned() else {
-            return;
-        };
-        if let Some(g) = &s.before {
-            if let Some(mut v) = self.gap(g) {
-                *v = if *g == Gap::Stop {
-                    (*v + d).max(0.0)
-                } else {
-                    *v + d
-                };
-            }
-        }
-        if let Some(mut v) = s.after.as_ref().and_then(|g| self.gap(g)) {
-            *v -= d;
-        }
-    }
 }
 
 /// 置き方（偏心・傾き）の欄を持つ種類

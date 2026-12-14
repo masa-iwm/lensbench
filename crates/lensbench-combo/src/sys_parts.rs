@@ -1,9 +1,7 @@
-//! 系の値（開口・視野・波長・物体など）と状態の系の値の読み書き。組合せ（[`Combo`]）と、文書の正の写しに系の窓の
-//! 下書きを足したもの（[`crate::sys_doc::SysDoc`]）が同じ規則で読み書きする（段 5d で組合せを消すまで 2 つ）
+//! 系の値（開口・視野・波長・物体など）と状態の系の値の読み書きの規則。文書の正の写しに系の窓の下書きを足したもの
+//! （[`crate::sys_doc::SysDoc`]）が読み書きする
 
 use crate::combo::state_sys::{snap_of, SNAP_KEYS};
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
 use crate::combo::DetectorBlock;
 use crate::fmt_num;
 use crate::i18n::{tr, trf};
@@ -76,7 +74,7 @@ pub trait SysParts {
         self.set_afocal(s.afocal);
     }
 
-    /// 視野の点（[`Combo::sys`] の `fields` の点・重み・ケラレ係数）
+    /// 視野の点（系の値の `fields` の点・重み・ケラレ係数）
     fn fields(&self) -> Vec<FieldPt> {
         let f = &self.sys().fields;
         f.points
@@ -129,7 +127,7 @@ pub trait SysParts {
         self.sys_mut().afocal_unit = u.unwrap_or_default();
     }
 
-    /// プロジェクトの系の値（[`Combo::sys`] を書く形にそろえ、視野の条件の下書きを読んだもの。ブロック・状態は
+    /// プロジェクトの系の値（系の値を書く形にそろえ、視野の条件の下書きを読んだもの。ブロック・状態は
     /// 含まない）。視野が条件で決まる（solve）のに条件の面の下書きが読めなければ誤り
     fn settings_project(&self) -> Result<Project, String> {
         settings_of(self.sys(), self.field_solve())
@@ -526,101 +524,6 @@ pub trait SysHead {
     fn each_op(&self, f: &mut dyn FnMut(&lensbench_project::edit_ops::SurfaceOp));
     /// 要素の面の操作を全部書き換える（マクロの名前・番号を付け替える）
     fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut lensbench_project::edit_ops::SurfaceOp));
-}
-
-#[cfg(feature = "combination")]
-impl SysHead for Combo {
-    fn lead_stop(&self) -> bool {
-        Combo::lead_stop(self)
-    }
-    fn stop_semi(&self) -> f64 {
-        Combo::stop_semi(self)
-    }
-    fn set_stop_semi(&mut self, r: f64) {
-        Combo::set_stop_semi(self, r);
-    }
-    fn stop_gap(&self) -> f64 {
-        Combo::stop_gap(self)
-    }
-    fn set_stop_gap(&mut self, t: f64) {
-        *self.stop_gap_mut() = t;
-    }
-    fn front_air(&self) -> Option<f64> {
-        Combo::front_air(self)
-    }
-    fn set_front_air(&mut self, t: Option<f64>) {
-        Combo::set_front_air(self, t);
-    }
-    fn make_stop_element(&mut self) -> Option<usize> {
-        Combo::make_stop_element(self)
-    }
-    fn stop_label(&self, k: usize) -> String {
-        self.all()
-            .get(k)
-            .and_then(|l| self.get(l))
-            .map(|p| p.label())
-            .unwrap_or_default()
-    }
-    fn set_detector(&mut self, d: Option<DetectorBlock>) {
-        self.detector = d;
-    }
-    fn active_state(&self) -> Option<&str> {
-        Combo::active_state(self)
-    }
-    fn each_op(&self, f: &mut dyn FnMut(&lensbench_project::edit_ops::SurfaceOp)) {
-        for o in self.elems().iter().flat_map(|p| p.ops()) {
-            f(o);
-        }
-    }
-    fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut lensbench_project::edit_ops::SurfaceOp)) {
-        for o in self
-            .elems_mut()
-            .flat_map(|p| p.ops_mut().into_iter().flatten())
-        {
-            f(o);
-        }
-    }
-}
-
-#[cfg(feature = "combination")]
-impl SysParts for Combo {
-    fn sys(&self) -> &Project {
-        &self.sys
-    }
-    fn sys_mut(&mut self) -> &mut Project {
-        &mut self.sys
-    }
-    fn field_solve(&self) -> &FieldSolve {
-        &self.field_solve
-    }
-    fn field_solve_mut(&mut self) -> &mut FieldSolve {
-        &mut self.field_solve
-    }
-    fn states(&self) -> &[State] {
-        &self.states
-    }
-    fn states_mut(&mut self) -> &mut Vec<State> {
-        &mut self.states
-    }
-    fn sys_own(&self) -> &BTreeSet<String> {
-        &self.sys_own
-    }
-    fn sys_own_mut(&mut self) -> &mut BTreeSet<String> {
-        &mut self.sys_own
-    }
-    fn detector(&self) -> Option<&DetectorBlock> {
-        self.detector.as_ref()
-    }
-    fn detector_blocked(&self) -> Option<&'static str> {
-        let p = self.elems().last()?;
-        blocked_after(p.is_branched(), p.is_join())
-    }
-    fn lead_semi(&self) -> f64 {
-        Combo::lead_semi(self)
-    }
-    fn stop_at(&self) -> StopAt {
-        Combo::stop_at(self)
-    }
 }
 
 /// 系の値 sys を書く形にそろえ、視野の条件の下書き fs を読んだもの（[`SysParts::settings_project`]）

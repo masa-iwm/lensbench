@@ -8,26 +8,6 @@ use serde_json::{json, Value};
 use super::{ElemKind, Pick};
 use crate::i18n::trf;
 
-/// ブロックを [`Pick::block`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
-/// 直接書き、組合せの欄から書き直さない）
-pub fn holds_block(kind: ElemKind) -> bool {
-    matches!(
-        kind,
-        ElemKind::Raw
-            | ElemKind::Stop
-            | ElemKind::Aperture
-            | ElemKind::Mirror
-            | ElemKind::Lens
-            | ElemKind::Plate
-            | ElemKind::Catalog
-            | ElemKind::Zmx
-            | ElemKind::ZmxRange
-            | ElemKind::Surfaces
-            | ElemKind::Splitter
-            | ElemKind::Prism
-    )
-}
-
 /// 既定の要素（カタログの玉）の空のブロック
 pub fn empty_catalog() -> Block {
     Block::Lens {

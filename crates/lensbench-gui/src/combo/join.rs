@@ -149,10 +149,8 @@ pub(crate) fn take_at_request(ctx: &egui::Context) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::Combo;
-    use lensbench_combo::combo::join::splitter_ids;
 
-    /// 足した合流の要素は、ファイルの合流のブロックと同じに書く（見本 P20 の反射の腕の合流を外して足し直す）
+    /// 足した合流の要素は、ファイルの合流のブロックと同じに書く（見本 P20 の反射の腕の合流）
     #[test]
     fn added_join_writes_the_join_block() {
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -160,16 +158,10 @@ mod tests {
             &std::fs::read_to_string(root.join("examples/projects/P20_mach_zehnder.json")).unwrap(),
         )
         .unwrap();
-        let c = Combo::from_project(&v, &root).unwrap();
-        assert_eq!(splitter_ids(&c), ["BS1", "BS2"]);
-        let want = c.project();
-        let mut d = c.clone();
-        let arm = d.elem_mut(0).ports_mut()[1].elem_list_mut();
-        let j = arm
-            .remove(arm.len() - 1)
-            .expect("the join ends the reflected arm");
+        let arm = v["blocks"][2]["ports"]["c"].as_array().unwrap();
+        let file = arm.last().expect("the join ends the reflected arm");
+        let j = Pick::of_block(file).unwrap();
         assert!(j.is_join() && j.label() == "Join BS2 port D");
-        arm.push(Pick::join("BS2", "d"));
-        assert_eq!(d.project(), want);
+        assert_eq!(Pick::join("BS2", "d").block(""), *file);
     }
 }

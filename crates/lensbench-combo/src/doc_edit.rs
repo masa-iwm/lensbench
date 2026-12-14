@@ -6,8 +6,6 @@
 
 use crate::combo::Pick;
 use crate::face_edit::FaceWrite;
-#[cfg(feature = "combination")]
-use crate::sys_parts::SysParts;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 use serde_json::{Map, Value};
@@ -288,7 +286,7 @@ pub fn drop_override(p: &Project, id: &str, surface: usize, fields: &[&str]) -> 
 }
 
 /// 要素 id の後の空気に id を付ける操作（付いていれば無し）と空気の id。名前は「要素の id_air」で、ほかの id と
-/// 重なれば `#2`… を付ける（組合せの `Combo::freeze_air` と同じ）。空気が無ければ置く。操作にできなければ None
+/// 重なれば `#2`… を付ける。空気が無ければ置く。操作にできなければ None
 pub fn name_air_ops(p: &Project, id: &str) -> Option<(Vec<DocOp>, String)> {
     let b = find_block(&p.blocks, id)?;
     if nested(b) {
@@ -392,151 +390,6 @@ fn one(k: &str, v: f64) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert(k.into(), Value::from(v));
     m
-}
-
-#[cfg(feature = "combination")]
-impl crate::combo::Combo {
-    /// 文書の操作 ops を当てた文書 q に、組合せを合わせる（変わった要素と空気だけを q から作り直す）。合わせられない
-    /// 操作（並びの形・状態・系の値を変えるもの）があれば false で、呼ぶ側は q から組合せを作り直す。false のとき
-    /// 組合せは途中まで変わっている
-    pub fn follow_doc(&mut self, q: &Project, ops: &[DocOp]) -> bool {
-        use crate::combo::Air;
-        // 要素の id → 場所（操作ごとに木をなめない。並びの形を変える操作は来ないので 1 度だけ作る）
-        let locs: std::collections::HashMap<String, crate::combo_tree::Loc> = self
-            .all()
-            .into_iter()
-            .filter_map(|l| Some((self.get(&l)?.id().to_string(), l)))
-            .collect();
-        for op in ops {
-            match op {
-                DocOp::SetBlock { block, fields } => {
-                    // 基本の面の上書きを変えると状態の上書きも動く（状態は作り直す）
-                    if fields.contains_key("surface_edits") && !q.states.is_empty() {
-                        return false;
-                    }
-                    let Some(b) = find_block(&q.blocks, block) else {
-                        return false;
-                    };
-                    if matches!(b, Block::Air { .. }) {
-                        let Some(a) = self.named_air_mut(block) else {
-                            return false;
-                        };
-                        let Some(x) = Air::of_block(b) else {
-                            return false;
-                        };
-                        *a = x;
-                        continue;
-                    }
-                    if nested(b) {
-                        return false;
-                    }
-                    let Ok(new) = serde_json::to_value(b)
-                        .map_err(|e| e.to_string())
-                        .and_then(|v| Pick::of_block(&v))
-                    else {
-                        return false;
-                    };
-                    let Some(p) = locs.get(block).and_then(|l| self.get_mut(l)) else {
-                        return false;
-                    };
-                    p.kind = new.kind;
-                    p.vendor = new.vendor;
-                    p.part = new.part;
-                    p.block = new.block;
-                }
-                DocOp::SetAir {
-                    after: Some(id), ..
-                } => {
-                    let Some((Some(b), _)) = air_after(&q.blocks, id) else {
-                        return false;
-                    };
-                    let (Some(p), Some(x)) =
-                        (locs.get(id).and_then(|l| self.get_mut(l)), Air::of_block(b))
-                    else {
-                        return false;
-                    };
-                    match p.after.first_mut() {
-                        Some(a) if a.id.is_empty() => *a = x,
-                        _ => return false,
-                    }
-                }
-                DocOp::SetAir { after: None, .. } => {
-                    let (true, Some(Some(x))) =
-                        (self.lead_stop(), q.blocks.get(1).map(Air::of_block))
-                    else {
-                        return false;
-                    };
-                    self.stop_air = x;
-                }
-                // 状態の値のうち、組合せが書いたまま持つ項目（要素の ON/OFF・空気の厚さ・群の移動）
-                DocOp::SetState {
-                    state,
-                    block: Some(id),
-                    fields,
-                } if fields
-                    .keys()
-                    .all(|k| ["on", "t", "shift"].contains(&k.as_str()))
-                    && self.state_ref(state).is_some() =>
-                {
-                    for (k, v) in fields {
-                        self.set_state_item(state, id, k, Some(v.clone()).filter(|v| !v.is_null()));
-                    }
-                }
-                // 状態（列）を足す・動かす・名前を変える・消す。組合せの見え方の値（コメント行・ピックアップの行）も
-                DocOp::AddState { state, from, after } => {
-                    if !self.add_state(state, from.as_deref()) {
-                        return false;
-                    }
-                    if let Some(a) = after.as_deref().filter(|a| Some(*a) != from.as_deref()) {
-                        self.place_state_after(state, a);
-                    }
-                }
-                DocOp::MoveState { state, after } => match after {
-                    Some(a) => self.place_state_after(state, a),
-                    None => self.place_state_first(state),
-                },
-                DocOp::RenameState { state, to } => {
-                    if self.rename_state(state, to).is_err() {
-                        return false;
-                    }
-                    self.sys.beams = q.beams.clone();
-                }
-                DocOp::RemoveState { state } => self.remove_state(state),
-                // 系の名前だけ（名前の欄は 1 文字ごとに当てるので、組合せを作り直さない）
-                DocOp::SetProject { fields }
-                    if fields.len() == 1 && fields.contains_key("name") =>
-                {
-                    self.name = q.name.clone();
-                }
-                _ => return false,
-            }
-        }
-        true
-    }
-
-    /// id のある空気（要素の後・BS の口の先の頭）
-    fn named_air_mut(&mut self, id: &str) -> Option<&mut crate::combo::Air> {
-        fn walk<'x>(
-            ps: &'x mut crate::combo::Elems,
-            id: &str,
-        ) -> Option<&'x mut crate::combo::Air> {
-            for p in ps.iter_mut() {
-                if let Some(a) = p.after.iter_mut().find(|a| a.id == id) {
-                    return Some(a);
-                }
-                for b in p.ports.iter_mut() {
-                    if let Some(a) = b.lead.iter_mut().find(|a| a.id == id) {
-                        return Some(a);
-                    }
-                    if let Some(a) = walk(&mut b.picks, id) {
-                        return Some(a);
-                    }
-                }
-            }
-            None
-        }
-        walk(&mut self.picks, id)
-    }
 }
 
 /// 並び blocks の中で id のブロックのある並び（群・BS の口の先も）

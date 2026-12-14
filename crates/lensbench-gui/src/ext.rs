@@ -436,17 +436,19 @@ mod tests {
         let mut vals =
             std::collections::BTreeMap::from([("mla.pitch".to_string(), "0.3".to_string())]);
         let v = detector_json("testdet", &vals).unwrap().unwrap();
-        let mut c = crate::combo::Combo::with_elems(Vec::new());
+        use lensbench_combo::sys_parts::SysHead;
+        let mut c = lensbench_combo::sys_doc::SysDoc::new(
+            &crate::combo::lens_doc(2.5, 5.0, &[5.0]),
+            None,
+            &Default::default(),
+        );
         let mut d = crate::combo::new_detector("testdet");
         d.params = v.as_object().unwrap().clone();
-        c.detector = Some(d);
-        let p = c.project();
+        c.set_detector(Some(d.clone()));
+        let p = serde_json::to_value(c.doc()).unwrap();
         let last = p["blocks"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last, json!({"type": "testdet", "mla": {"pitch": 0.3}}));
-        assert_eq!(
-            crate::argform::flatten(&json!(c.detector.unwrap().params)),
-            vals
-        );
+        assert_eq!(crate::argform::flatten(&json!(d.params)), vals);
         vals.insert("detector.bits".into(), "x".into());
         assert!(detector_json("testdet", &vals).unwrap().is_err());
     }

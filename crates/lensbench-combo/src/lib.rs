@@ -4,8 +4,8 @@
 //! GUI のクレートから分けた（serve の場が組合せを文書として持てるように）。文言の和訳の表は GUI が持ち、
 //! [`i18n::install`] で渡す（渡さなければ英語）
 //!
-//! 組合せ（`combo::Combo`）と、それを読み書きする前の当て方は feature `combination` の中だけにある。文書の操作を
-//! 前の当て方と照合する試験だけが使い（このクレートと GUI の試験）、本番のコードは組合せを作らない
+//! 正は文書（`lensbench_project::Project`）で、編集は文書の操作（`doc_ops`）にする。要素の欄・図の差し込み・面の
+//! 書き込みは、文書のブロックの写し（`combo::Pick`）に書いて操作にする
 #![allow(clippy::unwrap_used, clippy::panic)] // GUI から移したコード（試験の外の unwrap は GUI と同じく許す）
 
 pub mod bar_edit;

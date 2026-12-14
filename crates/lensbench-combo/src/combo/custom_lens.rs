@@ -122,11 +122,6 @@ impl Pick {
         }
         self.set_lens_rows(&rows);
     }
-
-    /// 自作の玉・平板の半直径（最初の面）
-    pub fn lens_semi(&self) -> f64 {
-        self.lens_rows().first().map_or(0.0, |r| r.semi)
-    }
 }
 
 /// 新しい自作の玉・平板（平板は厚さ 3 mm の平行平板）

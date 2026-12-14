@@ -1,13 +1,10 @@
 //! 組合せの要素を読み書きする口。
 //!
-//! GUI は Combo・Pick の欄を直に触らず、ここのメソッドを使う。段 2b〜3c で欄が Block の木・状態に移っても、
-//! 呼ぶ側は変えずに中身だけを入れ替える。`Pick` の欄は crate の中だけで見える
+//! GUI は `Pick` の欄を直に触らず、ここのメソッドを使う。`Pick` の欄は crate の中だけで見える
 use crate::block_read::BlockRead;
 
 use std::collections::BTreeMap;
 
-#[cfg(feature = "combination")]
-use super::Combo;
 use super::{Branch, ElemKind, Elems, McPick, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 use serde_json::Value;
@@ -120,85 +117,11 @@ impl Pick {
             f.stop = v;
         }
     }
-
-    /// 品名（カタログの鏡・平板など、ブロックに品名を持たない要素の）
-    pub fn set_vendor_part(&mut self, vendor: &str, part: &str) {
-        self.vendor = vendor.to_string();
-        self.part = part.to_string();
-    }
-
-    /// 品名を付けた要素（作ってから並びに入れる前に使う）
-    pub fn with_part(mut self, vendor: &str, part: &str) -> Self {
-        self.vendor = vendor.to_string();
-        self.part = part.to_string();
-        self
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 要素の並びだけを決めた組合せ（ほかは既定）
-    pub fn with_elems(picks: Vec<Pick>) -> Combo {
-        Combo {
-            picks: Elems::from(picks).into(),
-            ..Default::default()
-        }
-    }
-
-    /// 最上位の要素の並び（BS の口の先は [`Pick::ports`]）
-    pub fn elems(&self) -> &Elems {
-        &self.picks
-    }
-
-    pub fn elems_mut(&mut self) -> std::vec::IntoIter<&mut Pick> {
-        self.picks.iter_mut()
-    }
-
-    pub fn elem_mut(&mut self, i: usize) -> &mut Pick {
-        &mut self.picks[i]
-    }
-
-    /// 最後に足して、その番号を返す
-    pub fn push_elem(&mut self, p: Pick) -> usize {
-        self.picks.push(p);
-        self.picks.len() - 1
-    }
-
-    pub fn insert_elem(&mut self, i: usize, p: Pick) {
-        self.picks.insert(i, p);
-    }
-
-    pub fn remove_elem(&mut self, i: usize) -> Pick {
-        self.keep_group_rows(|c| c.picks.remove(i).expect("要素の番号"))
-    }
-
-    pub fn set_elems(&mut self, v: Vec<Pick>) {
-        self.picks = Elems::from(v).into();
-    }
-
-    /// 要素を全部（群はほどく）
-    pub fn take_elems(&mut self) -> Vec<Pick> {
-        std::mem::take(&mut *self.picks).into_picks()
-    }
-
-    /// 最上位の並びそのもの（並びを受ける関数に渡すとき）
-    pub fn elem_list_mut(&mut self) -> &mut Elems {
-        &mut self.picks
-    }
 }
 
 impl Branch {
     /// 口の先の要素の並び
     pub fn elems(&self) -> &Elems {
         &self.picks
-    }
-
-    pub fn elem_list_mut(&mut self) -> &mut Elems {
-        &mut self.picks
-    }
-
-    /// 口から最初の要素までの空気 [mm]
-    pub fn air_mut(&mut self) -> &mut f64 {
-        &mut crate::combo::air::first_mut(&mut self.lead).t
     }
 }

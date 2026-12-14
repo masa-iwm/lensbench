@@ -91,15 +91,6 @@ impl Pick {
         }
     }
 
-    /// 群 g の基本の移動を x [mm] に（取り込みでない・群が無ければ何もしない）
-    pub fn set_zgroup_shift(&mut self, g: usize, x: f64) {
-        if let Block::Import { groups, .. } = &mut self.block {
-            if let Some(z) = groups.get_mut(g) {
-                z.shift = x;
-            }
-        }
-    }
-
     /// 玉モードの群を gs に（同じ id の群、無ければ同じ番号の群の基本の移動・置き方・面の上書きは残す。
     /// 取り込みでなければ何もしない）
     pub fn set_zgroups(&mut self, gs: &[ZGroup]) {

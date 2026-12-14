@@ -1,5 +1,5 @@
 //! 状態で変えた系の値（[`super::SysSnap`] との差）。状態はプロジェクトの形（`states[].system`）で持ち、これは基本の値を
-//! 変えたときに状態の値を付いていかせる計算（[`crate::combo::Combo::base_sys_changed`]）の中だけで使う
+//! 変えたときに状態の値を付いていかせる計算の中だけで使う
 
 use std::collections::BTreeMap;
 

@@ -4,18 +4,6 @@
 
 use super::*;
 
-/// 組合せを書くプロジェクト（ブロックと `gui.view`）
-#[cfg(test)]
-pub(crate) fn project_file(c: &Combo) -> Value {
-    let mut v = c.project();
-    crate::state_table::picks_to_states(c, &mut v);
-    let view = view_of(c);
-    if !view.is_empty() {
-        v["gui"] = json!({ "view": view });
-    }
-    v
-}
-
 /// 開くプロジェクトの JSON v（相対パスは base から）の文書の写し: 文書の形（[`lensbench_combo::doc_open::open`]）と、
 /// ファイルの見え方 gui（`gui` の欄、無ければ v の `gui`）。読めない・組合せで書けなかった形なら誤り
 pub(crate) fn opened(
@@ -37,147 +25,33 @@ pub(crate) fn opened(
     })
 }
 
-/// 組合せの文書（型つきのプロジェクト。多重構成の表の行は状態のピックアップに戻す）
-#[cfg(test)]
-pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
-    let rows = !c.mc_picks.is_empty()
-        || c.all()
-            .iter()
-            .any(|l| c.get(l).is_some_and(|p| !p.mc_picks().is_empty()));
-    if !rows {
-        return c.to_project();
-    }
-    let mut v = c.project();
-    crate::state_table::picks_to_states(c, &mut v);
-    serde_json::from_value(v).map_err(|e| e.to_string())
-}
-
-/// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び・状態だけの値を使うと選んだ状態）
-#[cfg(test)]
-pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
-    crate::gui_view::GuiView::of(c).to_map()
-}
-
-/// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
-#[cfg(test)]
-pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
-    // 状態のピックアップ（states[].picks）を表の行に戻す
-    crate::state_table::picks_from_states(c);
-    if let Some(view) = gui.and_then(|g| g.get("view")).and_then(Value::as_object) {
-        set_view(c, view);
-    }
-}
-
-/// 組合せの見え方を view（[`view_of`] の形）にする。view に無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）
-#[cfg(test)]
-pub(crate) fn set_view(c: &mut Combo, view: &Map<String, Value>) {
-    crate::gui_view::GuiView::from_map(view).apply_to(c);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_combo::sys_parts::SysParts;
 
-    /// 保存の形からブロックで組合せに戻すと、見る状態も戻る
+    /// プロジェクトの状態のピックアップ（states[].picks）は、ほかの要素の行を元にするものも含めて、画面の文書の
+    /// 正（serve・操作の記録が読む）にそのまま入る
     #[test]
-    fn view_round_trip() {
-        let mut c = Combo::default();
-        let mut a = combo::Pick::new(combo::ElemKind::Plate);
-        a.set_locked(true);
-        let mut b = combo::Pick::catalog_mirror(lensbench_project::PartSource::Catalog(
-            lensbench_project::PartRef {
-                vendor: "TH".into(),
-                part: "CM254-100".into(),
-            },
-        ));
-        b.set_lock_place(true);
-        c.set_elems(vec![a, b]);
-        c.set_state_names(&["near"]);
-        c.state = Some("near".into());
-        // 状態だけの値を使うと選んだ（まだ基本と同じ値の）状態も残る
-        c.set_state_has_sys("near", true);
-        c.mc_rank = [("stop".to_string(), 0), ("comment:0".to_string(), 1)].into();
-        *c.elem_mut(1).mc_rank_mut() = [("air".to_string(), 2)].into();
-        let v = project_file(&c);
-        assert!(v.pointer("/gui/combo").is_none());
-        // GUI が書くプロジェクトファイルにも形式の印と版が付く
-        assert_eq!(v["format"], lensbench_project::PROJECT_FORMAT);
-        assert_eq!(
-            v["format_version"],
-            lensbench_project::PROJECT_FORMAT_VERSION
-        );
-        let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
-        apply_view(&mut d, v.get("gui"));
-        assert_eq!(
-            d.elems()
-                .iter()
-                .map(|p| (p.locked(), p.lock_place()))
-                .collect::<Vec<_>>(),
-            [(true, false), (false, true)]
-        );
-        assert_eq!(
-            (d.elems()[1].part_vendor(), d.elems()[1].part_no()),
-            ("TH", "CM254-100")
-        );
-        assert_eq!(d.state.as_deref(), Some("near"));
-        assert!(d.state_has_sys("near"));
-        // 多重構成の表で入れ替えた行の並びも戻る
-        assert_eq!(d.mc_rank, c.mc_rank);
-        assert_eq!(d.elems()[1].mc_rank(), c.elems()[1].mc_rank());
-    }
-
-    /// プロジェクトの状態のピックアップ（states[].picks）は多重構成の行のピックアップになり、保存で状態に戻る。
-    /// 行にできないもの（ほかの要素の行を元にするもの）も組合せに残って戻る
-    #[test]
-    fn state_picks_round_trip() {
-        let c = {
-            let mut c0 = Combo::with_elems(vec![
-                combo::Pick::new(combo::ElemKind::Plate),
-                combo::Pick::new(combo::ElemKind::Plate),
-            ]);
-            c0.set_state_names(&["A", "B"]);
-            c0
-        };
-        let mut v = project_file(&c);
-        let ids: Vec<String> = v["blocks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|b| b["type"] == "lens")
-            .filter_map(|b| b["id"].as_str().map(str::to_string))
-            .collect();
-        let (id, id2) = (ids[0].clone(), ids[1].clone());
+    fn state_picks_stay_in_the_document() {
         let picks = json!([
-            {"to": {"block": id, "item": "decenter/1"}, "from": "A", "scale": 2.0},
-            {"to": {"block": id, "surface": 1, "field": "radius"}, "offset": 0.5},
+            {"to": {"block": "L1", "item": "decenter/1"}, "from": "A", "scale": 2.0},
+            {"to": {"block": "L1", "surface": 1, "field": "radius"}, "offset": 0.5},
             {"to": {"system": "wavelengths/0/um"}, "from": "A"},
             {"to": {"system": "fields/weights/0"}, "from": "A"},
-            {"to": {"block": id2, "surface": 1, "field": "radius"}, "src": {"block": id, "surface": 1, "field": "radius"}},
-            {"to": {"system": "wavelengths/1/um"}, "src": {"block": id, "item": "decenter/0"}}
+            {"to": {"block": "L2", "surface": 1, "field": "radius"}, "src": {"block": "L1", "surface": 1, "field": "radius"}},
+            {"to": {"system": "wavelengths/1/um"}, "src": {"block": "L1", "item": "decenter/0"}}
         ]);
-        let st = v["states"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .find(|s| s["name"] == "B")
-            .unwrap();
-        st["picks"] = picks.clone();
-        let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
-        apply_view(&mut d, None);
-        assert_eq!(d.mc_picks.len(), 2);
-        assert_eq!(d.elems()[0].mc_picks().len(), 2);
-        // ほかの要素の行を元にするもの（2 つ）は組合せに残る
-        assert_eq!(d.state_picks("B").len(), 2);
-        let w = project_file(&d);
-        let got = w["states"]
+        let mut v = serde_json::to_value(crate::combo::lens_doc(2.5, 5.0, &[5.0, 5.0])).unwrap();
+        v["states"] = json!([{"name": "A"}, {"name": "B", "picks": picks}]);
+        let mut cd = crate::combo_doc::ComboDoc::of_json(&v, std::path::Path::new(""));
+        let t = serde_json::to_value(cd.truth().unwrap()).unwrap();
+        let b = t["states"]
             .as_array()
             .unwrap()
             .iter()
             .find(|s| s["name"] == "B")
-            .unwrap()["picks"]
-            .clone();
-        let mut got: Vec<String> = got
+            .unwrap();
+        let mut got: Vec<String> = b["picks"]
             .as_array()
             .unwrap()
             .iter()
@@ -191,101 +65,6 @@ mod tests {
             .collect();
         got.sort();
         want.sort();
-        assert_eq!(got, want);
-        assert!(w.pointer("/gui/view/mc_picks").is_none(), "{w}");
-        // 文書（正）にも表の行が状態のピックアップとして入る
-        let doc = serde_json::to_value(doc_of(&d).unwrap()).unwrap();
-        let b = doc["states"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["name"] == "B")
-            .unwrap();
-        assert_eq!(b["picks"].as_array().map(Vec::len), Some(6), "{doc}");
-        // 画面の文書の正（serve・操作の記録が読む）も同じ（前は表の行を落としていた）
-        let mut cd = crate::combo_doc::ComboDoc::of_json(&v, std::path::Path::new(""));
-        let t = serde_json::to_value(cd.truth().unwrap()).unwrap();
-        let b = t["states"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["name"] == "B")
-            .unwrap();
-        assert_eq!(b["picks"].as_array().map(Vec::len), Some(6), "{t}");
-    }
-
-    /// 要素の種類ごとに、保存の形に書いて開き直すと元の組合せに戻る（id は付く）
-    #[test]
-    fn each_kind_round_trips() {
-        use combo::{ApShape, ElemKind, Pick};
-        let mut picks = Vec::new();
-        // 後の空気を 2 mm にする要素の番号
-        let mut short = Vec::new();
-        for k in [
-            ElemKind::Lens,
-            ElemKind::Plate,
-            ElemKind::Mirror,
-            ElemKind::Stop,
-            ElemKind::Surfaces,
-        ] {
-            picks.push(Pick::new(k));
-        }
-        for (i, ap) in [
-            ApShape::Circle,
-            ApShape::Rect,
-            ApShape::Ellipse,
-            ApShape::Obscuration,
-            ApShape::Spider,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            // 形ごとに使う欄だけ変える（ほかの形の欄はブロックに書かない）
-            let mut p = Pick::new(ElemKind::Aperture);
-            let mut a = combo::ApData {
-                shape: ap,
-                ..combo::ApData::DEFAULT
-            };
-            let mut semi = 0.0;
-            match ap {
-                ApShape::Circle | ApShape::Obscuration => (semi, a.min) = (3.0 + i as f64, 1.0),
-                ApShape::Rect | ApShape::Ellipse => a.half = [2.0 + i as f64, 1.5],
-                ApShape::Spider => (semi, a.spider_width, a.spider_arms) = (6.0, 0.4, 3),
-            }
-            p.set_ap(a, semi, [0.5, -0.25]);
-            short.push(picks.len());
-            picks.push(p);
-        }
-        // OFF の開口（詰める・空気で残す）
-        for off_air in [false, true] {
-            let mut p = Pick::new(ElemKind::Aperture);
-            p.set_on(false);
-            p.set_off_air(off_air);
-            p.set_ap(p.ap(), p.ap_semi(), [0.3, 0.0]);
-            picks.push(p);
-        }
-        let mut cat = Pick::catalog_mirror(lensbench_project::PartSource::Catalog(
-            lensbench_project::PartRef {
-                vendor: "TH".into(),
-                part: "CM254-100".into(),
-            },
-        ));
-        cat.set_locked(true);
-        picks.push(cat);
-        let mut c = Combo::with_elems(picks);
-        for i in short {
-            c.set_air_after(i, 2.0);
-        }
-        let v = project_file(&c);
-        let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
-        apply_view(&mut d, v.get("gui"));
-        for i in 0..d.elems().len() {
-            d.elem_mut(i).id_mut().clear();
-            d.set_air_id_at(&[i], "");
-        }
-        for (k, (a, b)) in c.elems().iter().zip(d.elems()).enumerate() {
-            assert_eq!(a, b, "{k}");
-        }
-        assert_eq!(c, d);
+        assert_eq!(got, want, "{t}");
     }
 }

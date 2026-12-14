@@ -1,26 +1,10 @@
 //! レンズデータの表の物体面・像面の行（プロジェクトの `object`・`image` と物体距離）を変える。規則は系の値の
 //! 読み書き（[`SysParts`]・[`SysHead`]）の上にあり、組合せと文書の写し（[`crate::sys_doc::SysDoc`]）で同じ
 
-#[cfg(feature = "combination")]
-use super::Combo;
 use crate::i18n::tr;
 use crate::sys_parts::{SysHead, SysParts};
 use lensbench_project::edit_spec::EndSurf;
 use serde_json::{Map, Value};
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// [`end_fields`]
-    pub fn end_fields(
-        &mut self,
-        image: bool,
-        j: usize,
-        row_t: f64,
-        fields: Map<String, Value>,
-    ) -> Result<(), String> {
-        end_fields(self, image, j, row_t, fields)
-    }
-}
 
 /// 組んだ系の物体面（j = 0）・像面（image）の値 fields を c に当てる。物体面の厚さ（row_t は今の系の値）は物体距離
 /// （今の状態が自分の系の値を持てばその状態の値）。当てられなければ誤りで、c は変えない

@@ -2,35 +2,14 @@
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
 //! 値は要素の面・玉の縁・機構部品にあるまま持ち、一覧（[`FinishSpec`]）は組合せが集めた見え方
 
+use crate::i18n::{tr, trf};
+use crate::theme;
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
 use lensbench_project::Project;
-#[cfg(test)]
-use serde_json::Value;
-
-#[cfg(test)]
-use super::super::Combo;
-use crate::i18n::{tr, trf};
-use crate::theme;
-
-/// 組合せの仕上げ（無ければ空）。読めない値は誤り
-#[cfg(test)]
-pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
-    serde_json::from_value(Value::Array(c.finishes())).map_err(|e| e.to_string())
-}
-
-/// 試験だけ: 仕上げを組合せに書く（要素の面・玉の縁・機構部品に。書けない項目は捨てる）
-#[cfg(test)]
-pub(crate) fn set_finishes(c: &mut Combo, v: &[FinishSpec]) {
-    let list = v
-        .iter()
-        .map(|f| serde_json::to_value(f).unwrap_or(Value::Null))
-        .collect();
-    c.set_finishes(list);
-}
 
 /// 仕上げの対象の種類
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -476,13 +455,17 @@ fn row(ui: &mut Ui, i: usize, f: &mut FinishSpec, ch: &Choices) {
 mod tests {
     use super::*;
 
-    /// 仕上げは組合せでは一覧で持ち、プロジェクトでは面の行・機構部品の項目に書いて読み戻せる。誤りは一覧に出る
+    /// 仕上げは窓では一覧で持ち、文書では面の行・機構部品の項目に書いて読み戻せる。誤りは一覧に出る
     #[test]
     fn finishes_round_trip_through_the_project() {
+        use lensbench_combo::beam_doc::finish_ops;
+        use lensbench_project::doc_ops::apply;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
         let txt = std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap();
-        let mut c = Combo::from_project(&serde_json::from_str(&txt).unwrap(), &dir).unwrap();
-        assert!(finishes_of(&c).unwrap().is_empty());
+        let p0 =
+            lensbench_combo::doc_open::open(&serde_json::from_str(&txt).unwrap(), &dir).unwrap();
+        assert!(now(&p0).is_empty());
+        let put = |p: &Project, v: &[FinishSpec]| apply(p, &finish_ops(p, v).unwrap().0).unwrap();
         let v = vec![
             FinishSpec {
                 face: Some(face("L1".into())),
@@ -495,8 +478,8 @@ mod tests {
                 ..Default::default()
             },
         ];
-        set_finishes(&mut c, &v);
-        let p = c.project();
+        let c = put(&p0, &v);
+        let p = serde_json::to_value(&c).unwrap();
         assert!(p.get("finishes").is_none());
         let l1 = p["blocks"]
             .as_array()
@@ -506,8 +489,7 @@ mod tests {
             .unwrap();
         assert_eq!(l1["source"]["surfaces"][0]["scatter"]["model"], "lambert");
         assert_eq!(p["mechanics"][0]["reflectance"], 0.05);
-        let back = Combo::from_project(&p, &dir).unwrap();
-        assert_eq!(finishes_of(&back).unwrap(), v);
+        assert_eq!(now(&c), v);
         assert!(problems(&v).is_empty(), "{:?}", problems(&v));
         let mut bad = v.clone();
         bad[0].scatter = Some(Scatter::lambert(2.0));
@@ -522,26 +504,15 @@ mod tests {
         // 偏光を失うかは既定と違うときだけ書く
         let mut d = v.clone();
         d[0].scatter.as_mut().unwrap().depolarize = Some(false);
-        set_finishes(&mut c, &d);
-        let p = c.project();
-        assert_eq!(
-            finishes_of(&Combo::from_project(&p, &dir).unwrap()).unwrap(),
-            d
-        );
-        set_finishes(&mut c, &[]);
-        assert!(c.finishes().is_empty());
-        assert!(
-            finishes_of(&Combo::from_project(&c.project(), &dir).unwrap())
-                .unwrap()
-                .is_empty()
-        );
+        let c = put(&c, &d);
+        assert_eq!(now(&c), d);
+        let c = put(&c, &[]);
+        assert!(now(&c).is_empty());
     }
 
     /// 玉 1 枚の文書
     pub(super) fn one_lens() -> Project {
-        let mut c = Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]);
-        c.freeze_ids();
-        c.to_project().unwrap()
+        crate::combo::lens_doc(2.5, 5.0, &[5.0])
     }
 
     fn now(p: &Project) -> Vec<FinishSpec> {

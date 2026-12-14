@@ -226,7 +226,7 @@ fn problem(src: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::Combo;
+    use lensbench_combo::sys_doc::SysDoc;
     use lensbench_project::edit_spec::{BlockRef, MacroSolveOp, SolveOp};
 
     #[test]
@@ -239,10 +239,8 @@ mod tests {
         );
     }
 
-    fn combo() -> Combo {
-        let mut c = Combo::default();
-        add_macro(&mut c);
-        add_macro(&mut c);
+    /// マクロ 2 つと、2 つ目のマクロを名前と番号で指すソルブを持つ玉の文書の系の値
+    fn combo() -> SysDoc {
         let mut p = crate::combo::Pick::default();
         let at = BlockRef::Sys(Ref::Index(1));
         p.ops_mut().unwrap().push(SurfaceOp::AddSolve(SolveOp {
@@ -260,8 +258,21 @@ mod tests {
                 macro_ref: Ref::Index(1),
                 what: "k".into(),
             }));
-        c.push_elem(p);
+        let doc = crate::combo::test_doc(
+            serde_json::json!({"type": "epd", "value": 5.0}),
+            vec![p.block("L1"), serde_json::json!({"type": "air", "t": 5.0})],
+        );
+        let mut c = SysDoc::new(&doc, None, &Default::default());
+        add_macro(&mut c);
+        add_macro(&mut c);
         c
+    }
+
+    /// 要素の面の操作（文書の順）
+    fn ops(c: &SysDoc) -> Vec<SurfaceOp> {
+        let mut v = Vec::new();
+        c.each_op(&mut |o| v.push(o.clone()));
+        v
     }
 
     /// 名前は MACRO1・MACRO2 と空いたものを付け、名前を変えるとソルブの指す名前も変わる。同じ名前は断る
@@ -275,7 +286,7 @@ mod tests {
         assert!(rename_macro(&mut c, 1, "").is_err());
         rename_macro(&mut c, 1, "FOCUS").unwrap();
         assert_eq!(c.sys().macros[1].name, "FOCUS");
-        assert!(matches!(&c.elems()[0].ops()[0], SurfaceOp::AddSolve(s)
+        assert!(matches!(&ops(&c)[0], SurfaceOp::AddSolve(s)
             if s.macro_ref == Some(Ref::Name("FOCUS".into()))));
         assert_eq!(uses(&c, 1, "FOCUS"), 2);
     }
@@ -287,7 +298,7 @@ mod tests {
         assert!(!remove_macro(&mut c, 1));
         assert!(remove_macro(&mut c, 0));
         assert_eq!(c.sys().macros.len(), 1);
-        assert!(matches!(&c.elems()[0].ops()[1], SurfaceOp::AddMacroSolve(m)
+        assert!(matches!(&ops(&c)[1], SurfaceOp::AddMacroSolve(m)
             if m.macro_ref == Ref::Index(0)));
         assert_eq!(uses(&c, 0, "MACRO2"), 2);
     }

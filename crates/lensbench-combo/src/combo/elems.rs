@@ -42,26 +42,6 @@ impl GroupNode {
     pub fn items(&self) -> &Elems {
         &self.items
     }
-
-    /// 中身の無い群の見出し（名前・役割・移動・置き方・空気の数）
-    fn head(&self) -> GroupNode {
-        GroupNode {
-            items: Elems::default(),
-            ..self.clone_head()
-        }
-    }
-
-    fn clone_head(&self) -> GroupNode {
-        GroupNode {
-            name: self.name.clone(),
-            role: self.role.clone(),
-            shift: self.shift,
-            place: self.place.clone(),
-            tail_air: self.tail_air,
-            label: self.label.clone(),
-            items: Elems::default(),
-        }
-    }
 }
 
 impl From<Vec<Pick>> for Elems {
@@ -278,21 +258,6 @@ impl Elems {
         self.0.extend(nodes);
     }
 
-    /// 全部の要素（群をほどいて）
-    pub fn into_picks(self) -> Vec<Pick> {
-        let mut v = Vec::new();
-        fn go(e: Elems, v: &mut Vec<Pick>) {
-            for n in e.0 {
-                match n {
-                    Node::Elem(p) => v.push(*p),
-                    Node::Group(g) => go(g.items, v),
-                }
-            }
-        }
-        go(self, &mut v);
-        v
-    }
-
     /// i 番目の要素が入っている群（外から内）
     pub fn groups_of(&self, i: usize) -> Vec<&GroupNode> {
         let mut out = Vec::new();
@@ -425,61 +390,6 @@ impl Elems {
         };
         ja == 0 && jb + 1 == last_len
     }
-
-    /// 要素ごとの群の道を変えて組み直す: 群の道が `paths` のとおりになるよう、続く同じ名前の要素を群にする
-    /// （同じ名前の群は最初の続きだけ）。群の見出し（役割・移動など）は名前で引き継ぐ
-    pub fn regroup(&mut self, paths: &[Vec<String>]) {
-        let mut heads: Vec<GroupNode> = Vec::new();
-        self.each_group(&mut |g| heads.push(g.head()));
-        let picks = std::mem::take(self).into_picks();
-        let parts: Vec<(Pick, &[String])> = picks
-            .into_iter()
-            .zip(
-                paths
-                    .iter()
-                    .map(Vec::as_slice)
-                    .chain(std::iter::repeat(&[][..])),
-            )
-            .collect();
-        let mut used = std::collections::BTreeSet::new();
-        *self = build(parts, 0, &heads, &mut used);
-    }
-}
-
-/// 群の道の段 depth で、続く同じ名前の要素を群にする（同じ名前の群は最初の続きだけ）
-fn build(
-    parts: Vec<(Pick, &[String])>,
-    depth: usize,
-    heads: &[GroupNode],
-    used: &mut std::collections::BTreeSet<String>,
-) -> Elems {
-    let mut out = Elems::default();
-    let mut parts = parts.into_iter().peekable();
-    while let Some((p, path)) = parts.next() {
-        let Some(g) = path.get(depth).cloned() else {
-            out.push(p);
-            continue;
-        };
-        let mut run = vec![(p, path)];
-        while let Some(x) = parts.next_if(|x| x.1.get(depth) == Some(&g)) {
-            run.push(x);
-        }
-        let items = build(run, depth + 1, heads, used);
-        if used.insert(g.clone()) {
-            let head = heads
-                .iter()
-                .find(|h| h.name == g)
-                .map(GroupNode::clone_head)
-                .unwrap_or_else(|| GroupNode {
-                    name: g,
-                    ..Default::default()
-                });
-            out.0.push(Node::Group(GroupNode { items, ..head }));
-        } else {
-            out.0.extend(items.0);
-        }
-    }
-    out
 }
 
 impl std::ops::Index<usize> for Elems {

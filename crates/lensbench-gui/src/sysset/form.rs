@@ -1,6 +1,6 @@
 //! 系の設定の共通の欄。
 //!
-//! 組合せの設定（[`Combo`]）を [`SysForm`] に移して欄で描き、描いた後に元へ書き戻す。組合せにしかない項目は
+//! 文書の系の値（`SysDoc`）を [`SysForm`] に移して欄で描き、描いた後に元へ書き戻す。系の窓にしかない項目は
 //! [`Extra`] で差し込む。
 //! 共通の項目: 開口の種類と値・エイミング・アフォーカル・テレセントリック・浮動開口・視野（種類・正規化・点・重み・
 //! ケラレ係数）・波長（重み・主波長・既定の組）・環境（温度・気圧・屈折率の補正）。
@@ -373,27 +373,32 @@ fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::Combo;
+    use lensbench_combo::sys_doc::SysDoc;
+    use serde_json::json;
+
+    /// 前の絞り（半径 semi）だけの文書の系の値
+    fn lead_only(aperture: serde_json::Value, semi: f64) -> SysDoc {
+        let doc = crate::combo::test_doc(
+            aperture,
+            vec![
+                json!({"type": "stop", "semi": semi}),
+                json!({"type": "air", "t": 5.0}),
+            ],
+        );
+        SysDoc::new(&doc, None, &Default::default())
+    }
 
     #[test]
     fn combo_round_trips() {
-        let c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.set_afocal(Some(AfocalUnit::Degrees));
-            c0.set_aperture_kind(ApertureKind::Float);
-            c0.set_lead_dia(3.0);
-            c0
-        };
+        let mut c = lead_only(json!({"type": "float", "value": 0.0}), 1.5);
+        c.set_afocal(Some(AfocalUnit::Degrees));
         let f = SysForm::of_combo(&c);
+        assert_eq!(f.epd, 3.0);
         let mut t = c.clone();
         f.apply_to(&mut t);
         assert_eq!(t, c);
         // 種類を変えて戻しても入射瞳径は残る（EPD 10 → F 値 → EPD。前の絞りの径が入射瞳径を覚えている）
-        let mut c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.set_lead_dia(10.0);
-            c0
-        };
+        let mut c = lead_only(json!({"type": "epd", "value": 10.0}), 5.0);
         let mut f = SysForm::of_combo(&c);
         f.aperture = ApertureKind::FNum;
         f.ap_value = 5.0;
@@ -401,14 +406,18 @@ mod tests {
         let mut f = SysForm::of_combo(&c);
         f.aperture = ApertureKind::Epd;
         f.apply_to(&mut c);
-        assert_eq!((c.lead_dia(), c.sys.aperture.value), (10.0, 10.0));
+        assert_eq!(
+            (2.0 * SysParts::lead_semi(&c), c.sys().aperture.value),
+            (10.0, 10.0)
+        );
         // ケラレ係数の求め方はプロジェクトの vig_interp（既定の連続は書かない）
+        let doc = |c: &SysDoc| serde_json::to_value(c.doc()).unwrap();
         let mut f = SysForm::of_combo(&c);
         f.vig_os = true;
         f.apply_to(&mut c);
-        assert_eq!(c.project()["vig_interp"], "opticstudio");
+        assert_eq!(doc(&c)["vig_interp"], "opticstudio");
         f.vig_os = false;
         f.apply_to(&mut c);
-        assert!(c.project().get("vig_interp").is_none());
+        assert!(doc(&c).get("vig_interp").is_none());
     }
 }

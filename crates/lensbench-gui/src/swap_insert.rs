@@ -4,8 +4,6 @@ use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
 
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::combo::{ElemKind, Pick};
 use crate::i18n::trf;
 
@@ -146,72 +144,6 @@ pub(crate) fn insert_row_ops(
     }
     ops.extend(lens_ops);
     Some(Ok(ops))
-}
-
-/// 結果の行の組を組合せに入れる（玉の型番・向き、変数の間隔 dK.t）。`ids` は回したときの組合せの id。
-/// 入れられなければ理由（前の当て方。試験で [`insert_row_ops`] と比べる）
-#[cfg(test)]
-pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Result<(), String> {
-    let mut n = c.clone();
-    for l in &row.lenses {
-        let b = &l.block;
-        if l.second.is_some() {
-            return Err(trf(
-                "{} is a pair of lenses, which can only be put into a combination of blocks (use swap --write)",
-                &[&b],
-            ));
-        }
-        let k = ids
-            .iter()
-            .position(|x| x == b)
-            .filter(|&k| k < n.elems().len())
-            .ok_or_else(|| {
-                trf(
-                    "{} is not in the combination (run again after changing the combination)",
-                    &[&b],
-                )
-            })?;
-        if lensbench_design::swap::is_ideal_lens(&n.elems()[k].out_block(b)) {
-            return Err(trf(
-                "{} is an ideal lens, which can only be put into a combination of blocks (use swap --write)",
-                &[&b],
-            ));
-        }
-        // カタログの玉に替える。前の玉のファイル（.zmx・ユーザーカタログ）・面の上書き・面の操作は持ち越さない
-        let pk = n.elem_mut(k);
-        let cat = Pick::new_catalog(&l.vendor, &l.part);
-        let old = pk.clone();
-        *pk = pk.retyped(ElemKind::Catalog);
-        pk.set_block(cat.typed_block().clone());
-        // 置き方・ON/OFF・前面の絞りはブロックの中なので、新しいブロックへ移す
-        pk.keep_place(&old);
-        pk.set_reversed(l.reversed);
-        pk.set_stop_front(old.stop_front());
-    }
-    // 間隔の名前（回したときと同じ付け方）
-    let gaps = lensbench_project::swap_gaps(&mut c.project());
-    for v in row.fit.iter().flat_map(|f| &f.vars) {
-        let name = &v.name;
-        let x = v.x.unwrap_or(f64::NAN);
-        let k = name
-            .strip_suffix(".t")
-            .and_then(|s| gaps.iter().find(|(_, id)| id == s))
-            .map(|(k, _)| *k)
-            .filter(|&k| k <= n.elems().len() && x.is_finite())
-            .ok_or_else(|| {
-                trf(
-                    "Variable {} cannot be put into the combination (only gaps dK.t)",
-                    &[&name],
-                )
-            })?;
-        if k == 0 {
-            *n.stop_gap_mut() = x;
-        } else {
-            n.set_air_after(k - 1, x);
-        }
-    }
-    *c = n;
-    Ok(())
 }
 
 #[cfg(test)]

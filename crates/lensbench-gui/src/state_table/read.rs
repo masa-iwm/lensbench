@@ -1,5 +1,4 @@
-//! 多重構成の表が読む値の口（[`McRead`]）。組合せ（[`Combo`]）と文書（[`McDoc`]、文書の正と状態を当てた写し）で
-//! 同じ答えになる。表の行の読み方（[`Item::get`] など）はこの口だけを読む
+//! 多重構成の表が読む値の口（[`McRead`]）。文書（[`McDoc`]、文書の正と状態を当てた写し）が答える。表の行の読み方（[`Item::get`] など）はこの口だけを読む
 
 use super::*;
 use crate::combo::{McComment, McPick};
@@ -36,7 +35,7 @@ pub(crate) trait McRead {
     fn groups(&self) -> Vec<String>;
     /// コメント行 k
     fn comment(&self, k: usize) -> Option<McComment>;
-    /// 行の並び（保存の形、[`super::picks::order_json`]）
+    /// 行の並び（保存の形、見え方の `mc_order`）
     fn order(&self) -> Vec<(Option<String>, String)>;
     /// 状態 n の行 it のピックアップ
     fn pick(&self, it: &Item, n: &str) -> Option<McPick>;
@@ -96,212 +95,6 @@ fn place_ks(mirror: bool, placed: bool) -> &'static [usize] {
         (false, _) => &[],
         (true, true) => &[2, 3],
         (true, false) => &[0, 1, 2, 3, 4],
-    }
-}
-
-/// 組合せの読み口。表は読まない（表は [`McDoc`]）。組合せの状態のピックアップを行に移す
-/// [`super::picks::from_states`] と、文書の読み口との照合が使う（組合せと一緒に消す）
-#[cfg(test)]
-impl McRead for Combo {
-    fn on(&self, id: &str, st: Option<&str>) -> Option<bool> {
-        let l = self.loc_of(id)?;
-        self.get(&l)?;
-        Some(self.on_in(&l, st))
-    }
-
-    fn air(&self, id: &str, st: Option<&str>) -> Option<f64> {
-        let l = self.loc_of(id)?;
-        self.get(&l)?;
-        Some(self.air_at(&l, st))
-    }
-
-    fn config(&self, id: &str, st: Option<&str>) -> Option<usize> {
-        let l = self.loc_of(id)?;
-        (self.get(&l)?.kind() == ElemKind::ZmxRange).then(|| self.config_in(&l, st))
-    }
-
-    fn place(&self, id: &str, st: Option<&str>, k: usize) -> Option<f64> {
-        let l = self.loc_of(id)?;
-        self.get(&l)?
-            .has_state_place()
-            .then(|| place_get(self, &l, st, k))
-    }
-
-    fn zshift(&self, id: &str, g: usize, st: Option<&str>) -> Option<f64> {
-        let l = self.loc_of(id)?;
-        let base = self.get(&l)?.zgroup_shift(g)?;
-        Some(
-            st.and_then(|n| self.zgroup_state_shift(&l, g, n))
-                .unwrap_or(base),
-        )
-    }
-
-    fn own(&self, it: &Item, n: &str) -> bool {
-        let at = it.at(self).unwrap_or_default();
-        let l = &at;
-        match it {
-            Item::Sys(q) => self
-                .state_snap(n)
-                .is_some_and(|s| q.get(&s) != q.get(&SysParts::snap(self))),
-            Item::Stop => self
-                .all()
-                .iter()
-                .any(|l| self.state_stops(l).contains_key(n)),
-            Item::Face(f) => self.state_edit(l, n, f.surf, &f.field).is_some(),
-            Item::On(_) => self.state_on(l, n).is_some(),
-            Item::Air(_) => self.state_air(l, n).is_some(),
-            Item::Config(_) => self.state_config(l, n).is_some(),
-            Item::Place(_, _) => self.state_place(l, n).is_some(),
-            Item::Shift(g) => self.group_state_shift(*g, n).is_some(),
-            Item::ZShift(_, g) => self.zgroup_state_shift(l, *g, n).is_some(),
-            // 基本と同じ経路は文書に書かない（書き出すと落ちる）ので、変えていないとする
-            Item::Path => self
-                .state_path(n)
-                .is_some_and(|p| p != SysParts::path(self)),
-            Item::Comment(k) => self
-                .mc_comments
-                .get(*k)
-                .is_some_and(|m| m.values.contains_key(n)),
-        }
-    }
-
-    fn has(&self, id: &str) -> bool {
-        self.loc_of(id).is_some_and(|l| self.get(&l).is_some())
-    }
-
-    fn label(&self, id: &str) -> Option<String> {
-        Some(self.get(&self.loc_of(id)?)?.label())
-    }
-
-    fn zgroup_key(&self, id: &str, g: usize) -> Option<String> {
-        let p = self.get(&self.loc_of(id)?)?;
-        Some(p.zgroups().get(g)?.key().to_string())
-    }
-
-    fn face_base(&self, id: &str, surf: usize, field: &str) -> Option<Value> {
-        self.get(&self.loc_of(id)?)?.base_edit(surf, field)
-    }
-
-    fn active(&self) -> Option<String> {
-        self.active_state().map(str::to_string)
-    }
-
-    fn groups(&self) -> Vec<String> {
-        Combo::groups(self)
-            .into_iter()
-            .map(|g| g.name.clone())
-            .collect()
-    }
-
-    fn comment(&self, k: usize) -> Option<McComment> {
-        self.mc_comments.get(k).cloned()
-    }
-
-    fn order(&self) -> Vec<(Option<String>, String)> {
-        super::picks::order_json(self)
-    }
-
-    fn pick(&self, it: &Item, n: &str) -> Option<McPick> {
-        super::picks::pick_of(self, it, n).cloned()
-    }
-
-    fn sys_at(&self, st: Option<&str>) -> SysSnap {
-        snap_in(self, st)
-    }
-
-    fn stop(&self, st: Option<&str>) -> Option<(Id, usize)> {
-        let (l, i) = self.stop_in(st)?;
-        Some((self.id_at(&l)?, i))
-    }
-
-    fn path_at(&self, st: Option<&str>) -> String {
-        st.and_then(|n| self.state_path(n))
-            .unwrap_or_else(|| SysParts::path(self).to_string())
-    }
-
-    fn group_shift(&self, g: &str, st: Option<&str>) -> Option<f64> {
-        let k = self.groups().iter().position(|d| d.name == g)?;
-        let base = self.groups()[k].shift;
-        Some(
-            st.and_then(|n| self.group_state_shift(k, n))
-                .unwrap_or(base),
-        )
-    }
-
-    fn face(&self, id: &str, n: &str, surf: usize, field: &str) -> Option<Value> {
-        self.state_edit(&self.loc_of(id)?, n, surf, field)
-    }
-
-    fn states(&self) -> Vec<String> {
-        self.state_list()
-    }
-
-    fn elems(&self) -> Vec<McElem> {
-        self.ids_all()
-            .into_iter()
-            .filter_map(|(l, id)| {
-                let p = self.get(&l)?;
-                let k = p.kind();
-                Some(McElem {
-                    id,
-                    on: k.has_on(),
-                    range: k == ElemKind::ZmxRange,
-                    place: place_ks(k == ElemKind::Mirror, p.has_state_place()),
-                    zgroups: p.zgroups().len(),
-                    menu: !matches!(k, ElemKind::Splitter | ElemKind::Aperture),
-                })
-            })
-            .collect()
-    }
-
-    fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)> {
-        let Some(l) = self.loc_of(id) else {
-            return Vec::new();
-        };
-        self.state_edits(&l)
-            .values()
-            .flatten()
-            .map(|e| (e.surface, e.field.clone(), e.value.clone()))
-            .collect()
-    }
-
-    fn pick_rows(&self) -> Vec<Item> {
-        picks::rows(self)
-    }
-
-    fn group_role(&self, g: usize) -> bool {
-        Combo::groups(self)
-            .get(g)
-            .is_some_and(|d| !d.role.is_empty())
-    }
-
-    fn comment_count(&self) -> usize {
-        self.mc_comments.len()
-    }
-
-    fn air_owner(&self, air: &str) -> Option<Id> {
-        let l = self.all().into_iter().find(|l| self.air_id_at(l) == air)?;
-        self.id_at(&l)
-    }
-
-    fn air_id(&self, id: &str) -> Option<Id> {
-        self.air_key(&self.loc_of(id)?, 0).map(str::to_string)
-    }
-
-    fn locked(&self, id: &str) -> bool {
-        self.loc_of(id)
-            .and_then(|l| self.get(&l))
-            .is_some_and(|p| p.locked())
-    }
-
-    fn fixed(&self, id: &str) -> bool {
-        self.loc_of(id)
-            .and_then(|l| self.get(&l))
-            .is_some_and(Pick::fixed)
-    }
-
-    fn has_more(&self, n: &str) -> bool {
-        self.has_state_more(n)
     }
 }
 
@@ -999,7 +792,7 @@ mod tests {
             // 面の値: 面の並びを持つ最初の要素の面 0 の曲率半径
             let face = d0.elems().into_iter().map(|e| e.id).find(|id| {
                 lensbench_project::doc_ops::find_block(&p.blocks, id)
-                    .is_some_and(|b| b.elem_kind() == ElemKind::Lens)
+                    .is_some_and(|b| b.elem_kind() == crate::combo::ElemKind::Lens)
             });
             if let Some(id) = &face {
                 let it = Item::Face(Face {

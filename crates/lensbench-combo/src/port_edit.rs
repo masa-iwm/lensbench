@@ -6,8 +6,6 @@ use lensbench_project::splitter::{Arm, Ports};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
 use crate::combo::Pick;
 use crate::fig_edit::new_id;
 
@@ -306,7 +304,7 @@ fn contains(b: &Block, id: &str) -> bool {
         .any(|x| x.id() == id || contains(x, id))
 }
 
-/// 分岐を作る・やめる操作（[`Combo::set_branched`] と同じ形）
+/// 分岐を作る・やめる操作
 fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, String>> {
     let ports = ports_of(p, bs)?;
     if ports.is_empty() != on {
@@ -403,48 +401,4 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
         ops.extend(d);
         ops
     }))
-}
-
-/// 編集 e を組合せ c に当てる（前の当て方。照合の試験に）
-#[cfg(feature = "combination")]
-pub fn port_on_combo(c: &mut Combo, e: &PortEdit) {
-    let bs = match e {
-        PortEdit::Branch { bs, .. }
-        | PortEdit::Air { bs, .. }
-        | PortEdit::Add { bs, .. }
-        | PortEdit::Remove { bs, .. } => bs,
-    };
-    let Some(loc) = c.loc_of(bs) else {
-        return;
-    };
-    if let PortEdit::Branch { on, .. } = e {
-        c.set_branched(&loc, *on);
-        return;
-    }
-    let Some(b) = c.get_mut(&loc) else {
-        return;
-    };
-    match e {
-        PortEdit::Air { port, t, .. } => {
-            if let Some(x) = b.ports_mut().get_mut(*port) {
-                *x.air_mut() = *t;
-            }
-        }
-        PortEdit::Add { port, pick, .. } => {
-            if let Some(x) = b.ports_mut().get_mut(*port) {
-                let l = x.elem_list_mut();
-                let at = l.len() - usize::from(l.last().is_some_and(Pick::is_join));
-                l.insert(at, (**pick).clone());
-            }
-        }
-        PortEdit::Remove { port, id, .. } => {
-            if let Some(x) = b.ports_mut().get_mut(*port) {
-                let l = x.elem_list_mut();
-                if let Some(j) = l.iter().position(|p| p.id() == id) {
-                    l.remove(j);
-                }
-            }
-        }
-        PortEdit::Branch { .. } => {}
-    }
 }

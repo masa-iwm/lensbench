@@ -1,28 +1,13 @@
 //! 光束の組（プロジェクトの `beams`）の一覧と、足す・消す・変える欄（組合せの道具の列の「光束」）。
-//! 値は組合せの系の設定（`Combo::sys` の `beams`）にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
+//! 値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::{Beam, BeamRole, Project};
 
-#[cfg(test)]
-use super::Combo;
-
 pub(crate) mod finishes;
 use crate::i18n::{tr, trf};
 use crate::theme;
-
-/// 試験だけ: 組合せの光束（無ければ空）
-#[cfg(test)]
-pub(crate) fn beams_of(c: &Combo) -> Result<Vec<Beam>, String> {
-    Ok(c.sys.beams.clone())
-}
-
-/// 試験だけ: 光束を組合せに書く
-#[cfg(test)]
-pub(crate) fn set_beams(c: &mut Combo, v: &[Beam]) {
-    c.sys.beams = v.to_vec();
-}
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
 /// 経路の文字・折り返す面のブロック）。has_state は状態の名前があるか
@@ -424,13 +409,12 @@ fn next_turn(last: &BlockFace, n: usize, lenses: &[String]) -> BlockFace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_combo::sys_parts::SysParts;
 
-    /// 光束はプロジェクトの形のまま持ち、組合せのプロジェクトに書いて読み戻せる。誤りは一覧に出る
+    /// 光束はプロジェクトの形のまま持ち、文書に書いて読み戻せる。誤りは一覧に出る
     #[test]
     fn beams_round_trip_through_the_project() {
-        let mut c = Combo::default();
-        assert!(beams_of(&c).unwrap().is_empty());
+        let mut c = crate::combo::lens_doc(2.5, 5.0, &[5.0]);
+        assert!(c.beams.is_empty());
         let v = vec![
             Beam {
                 name: "test".into(),
@@ -457,24 +441,24 @@ mod tests {
                 analyze: false,
             },
         ];
-        set_beams(&mut c, &v);
-        let p = c.project();
+        c.beams = v.clone();
+        let p = serde_json::to_value(&c).unwrap();
         assert_eq!(
             p["beams"][1]["turn"],
             serde_json::json!({"block": "L1", "surface": 1})
         );
         let e: Vec<lensbench_project::Beam> = serde_json::from_value(p["beams"].clone()).unwrap();
-        assert_eq!(e, c.sys.beams);
-        let has = |n: &str| c.has_state(n);
+        assert_eq!(e, c.beams);
+        let has = |n: &str| c.states.iter().any(|s| s.name == n);
         assert!(problems(has, &v).is_empty());
         let mut bad = v.clone();
         bad[1].name = "test".into();
         bad[0].state = Some("near".into());
         let p = problems(has, &bad);
         assert_eq!(p.len(), 2, "{p:?}");
-        set_beams(&mut c, &[]);
-        assert!(c.sys.beams.is_empty() && c.project().get("beams").is_none());
-        assert_eq!(new_name(|n| c.has_state(n), &v), "beam1");
+        c.beams.clear();
+        assert!(serde_json::to_value(&c).unwrap().get("beams").is_none());
+        assert_eq!(new_name(has, &v), "beam1");
     }
 
     /// 非順次の表から足す迷光の光束: 名前は stray1…、同じ光束は二度足さない

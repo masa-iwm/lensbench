@@ -1,8 +1,6 @@
 //! 状態（多重構成の構成に当たる）を足す・写す・名前を変える・消す（状態の表・配置のパネルから）
 
 use super::*;
-#[cfg(feature = "combination")]
-use crate::sys_parts::SysParts;
 
 /// 状態の名前 → 値の表の、状態 from の値を to にも（from が無ければ to を外す）
 fn copy_key<V: Clone>(m: &mut BTreeMap<String, V>, from: &str, to: &str) {
@@ -46,11 +44,6 @@ pub struct McComment {
     pub values: BTreeMap<String, String>,
 }
 
-/// 面の値の行の名前の面の番号（座標ブレークの行は None）
-fn key_surf(k: &str) -> Option<usize> {
-    key_surf_of(k, false)
-}
-
 /// 面の値の行の名前の、cb なら座標ブレークの行の座標ブレークの番号、でなければ面の行の面の番号
 fn key_surf_of(k: &str, cb: bool) -> Option<usize> {
     let (i, field) = k.strip_prefix("face:")?.split_once(':')?;
@@ -69,11 +62,6 @@ fn key_with_surf(k: &str, i: usize) -> String {
 }
 
 impl McPick {
-    /// 面の値の行（先か元）なら要素の面の番号（先を先に）
-    pub fn face_surf(&self) -> Option<usize> {
-        key_surf(&self.key).or_else(|| key_surf(&self.row))
-    }
-
     /// 先・元の面の値の行の面の番号を map で付け替える（無くなった面があれば false）
     fn map_face_surf(&mut self, map: &dyn Fn(usize) -> Option<usize>) -> bool {
         self.map_key_surf(map, false)
@@ -93,94 +81,7 @@ impl McPick {
     }
 }
 
-#[cfg(feature = "combination")]
-/// ピックアップの状態の名前を変える・消す・写す
-fn picks_rename(v: &mut [McPick], from: &str, to: &str) {
-    for m in v {
-        if m.to == from {
-            m.to = to.to_string();
-        }
-        if m.from == from {
-            m.from = to.to_string();
-        }
-    }
-}
-
-#[cfg(feature = "combination")]
-fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
-    let add: Vec<McPick> = v
-        .iter()
-        .filter(|m| m.to == from)
-        .map(|m| McPick {
-            to: to.to_string(),
-            ..m.clone()
-        })
-        .collect();
-    v.retain(|m| m.to != to);
-    v.extend(add);
-}
-
 impl Pick {
-    #[cfg(feature = "combination")]
-    /// [`Pick::drop_stale_edits`] が何かを変えるか（読むだけ。変えないなら要素の並びに書きに行かない）
-    pub(crate) fn stale_edits_would_change(&self, states: usize) -> bool {
-        let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
-        if !self.has_edits()
-            && !stale_stop
-            && self.ops().is_empty()
-            && states == 0
-            && !self.mc_picks.iter().any(|m| m.face_surf().is_some())
-        {
-            return !self.edits_for.is_empty();
-        }
-        self.edits_for != self.surf_sig()
-    }
-
-    #[cfg(feature = "combination")]
-    /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す（外したら Some）。
-    /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす。states は状態の面の上書き・
-    /// 絞りの数（外すのは [`Combo::drop_stale_edits`]）
-    pub(crate) fn drop_stale_edits(&mut self, states: usize) -> Option<usize> {
-        // 前面（0）・.zmx の絞りの面は面の数が変わっても同じ面を指す
-        let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
-        if !self.has_edits()
-            && !stale_stop
-            && self.ops().is_empty()
-            && states == 0
-            && !self.mc_picks.iter().any(|m| m.face_surf().is_some())
-        {
-            self.edits_for.clear();
-            return None;
-        }
-        let sig = self.surf_sig();
-        if self.edits_for.is_empty() {
-            self.edits_for = sig;
-            return None;
-        }
-        if self.edits_for == sig {
-            return None;
-        }
-        let n = self.edits().len()
-            + self.ops().len()
-            + usize::from(stale_stop)
-            + states
-            + self
-                .mc_picks
-                .iter()
-                .filter(|m| m.face_surf().is_some())
-                .count();
-        self.set_edits(&[]);
-        if let Some(o) = self.ops_mut() {
-            o.clear();
-        }
-        if stale_stop {
-            self.set_stop(None);
-        }
-        self.mc_picks.retain(|m| m.face_surf().is_none());
-        self.edits_for.clear();
-        Some(n)
-    }
-
     /// 面の番号を map で付け替える（ピックアップの面の行）
     pub fn shift_face_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         self.mc_picks.retain_mut(|m| m.map_face_surf(map));
@@ -198,166 +99,6 @@ impl Pick {
     pub fn shift_cb_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         self.mc_picks.retain_mut(|m| m.map_key_surf(map, true));
         self.shift_rank_surf(map, true);
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// ピックアップの並びの全部（組合せ・要素）に f を当てる
-    pub fn each_pick_list(&mut self, f: &mut dyn FnMut(&mut Vec<McPick>)) {
-        for l in self.all() {
-            if let Some(p) = self.get_mut(&l) {
-                f(&mut p.mc_picks);
-            }
-        }
-        f(&mut self.mc_picks);
-    }
-
-    /// 状態ごとの値の表の全部に f を当てる（状態の名前 → 値の表）
-    fn each_state_map(&mut self, f: &mut dyn FnMut(&mut dyn StateMap)) {
-        for m in &mut self.mc_comments {
-            f(&mut m.values);
-        }
-    }
-
-    /// 状態 name を足す（名前が空・同じ名前があれば何もしない）。from があればその状態の値を写す
-    /// （OpticStudio の構成の挿入と同じく、今の構成の写し）。足した状態を今の状態にする。足したか
-    pub fn add_state(&mut self, name: &str, from: Option<&str>) -> bool {
-        let name = name.trim();
-        if name.is_empty() || self.has_state(name) {
-            return false;
-        }
-        if let Some(f) = from.filter(|f| self.has_state(f)) {
-            let f = f.to_string();
-            self.each_state_map(&mut |m| m.copy(&f, name));
-            self.each_pick_list(&mut |v| picks_copy(v, &f, name));
-            let at = self
-                .states
-                .iter()
-                .position(|s| s.name == f)
-                .map_or(self.states.len(), |i| i + 1);
-            let mut st = self.states[at - 1].clone();
-            st.name = name.to_string();
-            self.states.insert(at, st);
-            if self.sys_own.contains(&f) {
-                self.sys_own.insert(name.to_string());
-            }
-        } else {
-            self.states.push(lensbench_project::State {
-                name: name.to_string(),
-                ..Default::default()
-            });
-        }
-        self.state = Some(name.to_string());
-        true
-    }
-
-    /// 状態 n を消す（状態ごとの値も）。今の状態なら基本に
-    pub fn remove_state(&mut self, n: &str) {
-        self.states.retain(|s| s.name != n);
-        self.sys_own.remove(n);
-        self.each_state_map(&mut |m| m.remove(n));
-        self.each_pick_list(&mut |v| v.retain(|m| m.to != n && m.from != n));
-        if self.state.as_deref() == Some(n) {
-            self.state = None;
-        }
-    }
-
-    /// 状態 from の名前を to にする（空・同じ名前があれば誤り）
-    pub fn rename_state(&mut self, from: &str, to: &str) -> Result<(), String> {
-        let to = to.trim();
-        if to.is_empty() {
-            return Err(tr("The state name is empty").into());
-        }
-        if to == from {
-            return Ok(());
-        }
-        if self.has_state(to) {
-            return Err(trf("There is already a state named {}", &[&to]));
-        }
-        let Some(i) = self.states.iter().position(|s| s.name == from) else {
-            return Err(trf("No state {}", &[&from]));
-        };
-        self.states[i].name = to.to_string();
-        for s in &mut self.states {
-            for p in &mut s.picks {
-                if p.from == from {
-                    p.from = to.to_string();
-                }
-            }
-        }
-        if self.sys_own.remove(from) {
-            self.sys_own.insert(to.to_string());
-        }
-        self.each_state_map(&mut |m| m.rename(from, to));
-        self.each_pick_list(&mut |v| picks_rename(v, from, to));
-        if self.state.as_deref() == Some(from) {
-            self.state = Some(to.to_string());
-        }
-        Ok(())
-    }
-
-    /// 基本の絞り（要素の場所と要素の面の番号）。None は先頭に自動で置く絞り
-    pub fn base_stop(&self) -> Option<(Loc, usize)> {
-        self.stop_face().or_else(|| {
-            self.all()
-                .into_iter()
-                .find(|l| self.get(l).is_some_and(Pick::is_stop))
-                .map(|l| (l, 0))
-        })
-    }
-
-    /// 状態 n の名前の写しに使える名前（「n 2」「n 3」…で、まだ無いもの）
-    /// 状態 n を d だけ動かす（列の入れ替え。状態は名前で指すので値・ピックアップはそのまま）。動かしたか
-    pub fn move_state(&mut self, n: &str, d: isize) -> bool {
-        let Some(i) = self.states.iter().position(|s| s.name == n) else {
-            return false;
-        };
-        let j = i as isize + d;
-        if j < 0 || j as usize >= self.states.len() {
-            return false;
-        }
-        let s = self.states.remove(i);
-        self.states.insert(j as usize, s);
-        true
-    }
-
-    /// 状態 n を最初（いちばん左）に置く
-    pub fn place_state_first(&mut self, n: &str) {
-        if let Some(i) = self.states.iter().position(|s| s.name == n) {
-            let s = self.states.remove(i);
-            self.states.insert(0, s);
-        }
-    }
-
-    /// 状態 n を状態 after のすぐ右に置く
-    pub fn place_state_after(&mut self, n: &str, after: &str) {
-        if let Some(i) = self.states.iter().position(|s| s.name == n) {
-            let s = self.states.remove(i);
-            let at = self
-                .states
-                .iter()
-                .position(|x| x.name == after)
-                .map_or(self.states.len(), |k| k + 1);
-            self.states.insert(at, s);
-        }
-    }
-
-    /// 「Config N」の形の空いた名前
-    pub fn next_config_name(&self) -> String {
-        let name = format!("Config {}", self.states.len() + 1);
-        if self.has_state(&name) {
-            self.free_state_name(&name)
-        } else {
-            name
-        }
-    }
-
-    pub fn free_state_name(&self, base: &str) -> String {
-        (2..)
-            .map(|k| format!("{base} {k}"))
-            .find(|s| !self.has_state(s))
-            .unwrap_or_default()
     }
 }
 
@@ -424,29 +165,4 @@ pub fn remap_index_rank(
     remap_rank(m, &|k| {
         index_of(k, head).map(|i| map(i).map(|j| format!("{head}:{j}")))
     });
-}
-
-#[cfg(feature = "combination")]
-impl super::Combo {
-    /// 群の並びを変える操作 f の後、群を番号で指す行（群の移動 `shift:g`）を今の番号へ付け替える（消えた群の行は外す）
-    pub fn keep_group_rows<T>(&mut self, f: impl FnOnce(&mut super::Combo) -> T) -> T {
-        let before: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
-        let r = f(self);
-        let after: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
-        if before != after {
-            let map = |i: usize| {
-                before
-                    .get(i)
-                    .and_then(|n| after.iter().position(|x| x == n))
-            };
-            remap_index_picks(&mut self.mc_picks, "shift", &map);
-            remap_index_rank(&mut self.mc_rank, "shift", &map);
-            for l in self.all() {
-                if let Some(p) = self.get_mut(&l) {
-                    remap_index_picks(&mut p.mc_picks, "shift", &map);
-                }
-            }
-        }
-        r
-    }
 }

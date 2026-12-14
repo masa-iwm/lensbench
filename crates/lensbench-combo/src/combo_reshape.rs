@@ -2,19 +2,11 @@
 //! 面の並びの面に硝材を入れると自作の玉に分け、自作の玉の中の硝材を外すと面の並び・2 つの玉に分け直す。
 //! 系（光線の通り方）は変えず、要素の分け方だけを変える
 
-#[cfg(feature = "combination")]
-use crate::sys_parts::SysParts;
 use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-#[cfg(feature = "combination")]
-use crate::combo::air::first_mut;
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
 use crate::combo::{ElemKind, Pick, SurfKind, SurfRow};
-#[cfg(feature = "combination")]
-use crate::combo_tree::Gap;
 use crate::i18n::tr;
 use lensbench_project::{Block, Project};
 use serde_json::Value;
@@ -22,168 +14,7 @@ use serde_json::Value;
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
 type Part = (ElemKind, Range<usize>);
 
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 経路の at 番目に、平面 1 枚の面の並びを足す（後の空気は 0。前の要素の後の空気はそのまま）。足した番号
-    pub fn insert_plane(&mut self, at: usize) -> usize {
-        self.insert_chain_with(at, Pick::new(ElemKind::Surfaces), 0.0, false)
-    }
-
-    /// 経路の k 番目の 1 面の面の並びを外す。間隔（面の厚さと後の空気）は前の要素の後の空気（先頭なら前の絞りから
-    /// の間隔）に足すので、後の要素の位置は変わらない
-    pub fn remove_plane(&mut self, k: usize) -> Result<(), String> {
-        let ploc = self.chain().get(k).ok_or_else(outside)?.loc.clone();
-        let p = self.el(k).ok_or_else(outside)?;
-        if p.locked {
-            return Err(tr("A locked element cannot be changed").into());
-        }
-        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + self.air_sum_in(&ploc, None);
-        let id = self.ids().get(k).cloned().unwrap_or_default();
-        let referred = self
-            .all()
-            .iter()
-            .filter_map(|l| self.get(l))
-            .flat_map(|q| q.ops().iter())
-            .any(|o| refers_to(o, &id))
-            || self.sys.glrs.as_ref().is_some_and(
-                |g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()),
-            );
-        if referred || !p.ops().is_empty() {
-            return Err(tr("This surface has a stop, solve or pickup; remove them first").into());
-        }
-        // OFF にできる面の並びは、外すと状態ごとの並びが変わるので外さない
-        if !p.on() || self.has_state_on(&ploc) || self.has_state_faces(&ploc) {
-            return Err(tr(
-                "This surface list is turned off in some states, so it cannot be removed",
-            )
-            .into());
-        }
-        let rows_t = p.surf_rows().iter().map(|r| r.t).sum::<f64>();
-        let plane = p.clone();
-        let before = k
-            .checked_sub(1)
-            .map(|b| self.chain().get(b).and_then(|x| x.after.clone()));
-        match before {
-            // 前の要素の後の空気: 状態ごとの後の空気にも、その状態での面の並びの間隔を足す
-            Some(Some(Gap::Air(l))) => {
-                let names: Vec<String> = self
-                    .state_names()
-                    .map(str::to_string)
-                    .filter(|n| {
-                        self.state_air(&l, n).is_some()
-                            || (0..plane.after.len()).any(|j| self.state_air_k(&ploc, j, n).is_some())
-                    })
-                    .collect();
-                let vals: Vec<(String, f64)> = names
-                    .into_iter()
-                    .map(|n| {
-                        let v = self.air_at(&l, Some(&n)) + rows_t + self.air_sum_in(&ploc, Some(&n));
-                        (n, v)
-                    })
-                    .collect();
-                for (n, v) in vals {
-                    self.set_state_air(&l, &n, Some(v));
-                }
-                let q = self.get_mut(&l).ok_or_else(outside)?;
-                first_mut(&mut q.after).t += gap;
-            }
-            // 状態ごとの値を持てない間隔（前の絞りから・BS の口の最初・最初の空気）
-            _ if self.state_names().any(|n| {
-                (0..plane.after.len()).any(|j| self.state_air_k(&ploc, j, n).is_some())
-            }) =>
-            {
-                return Err(tr(
-                    "This surface list has spacings for states, and the spacing before it cannot hold them, so it cannot be removed",
-                )
-                .into())
-            }
-            Some(Some(Gap::Lead(l, port))) => {
-                let b = self
-                    .get_mut(&l)
-                    .and_then(|q| q.ports.get_mut(port))
-                    .ok_or_else(outside)?;
-                first_mut(&mut b.lead).t += gap;
-            }
-            Some(Some(Gap::Stop)) => *self.stop_gap_mut() += gap,
-            Some(None) => return Err(outside()),
-            None if self.lead_stop() => *self.stop_gap_mut() += gap,
-            None => self.front_air.get_or_insert_with(Default::default).t += gap,
-        }
-        self.remove_chain(k);
-        Ok(())
-    }
-
-    /// 経路の k 番目の面の並びの面 rel（座標ブレークを除く）の後を硝材 glass にして、その面と次の面を自作の玉に
-    /// 分ける。次の面が無ければ平面の出口を足す（後の空気がガラスになり、後の要素の位置は変わらない）
-    pub fn glass_into_surfaces(&mut self, k: usize, rel: usize, glass: &str) -> Result<(), String> {
-        let (rows, parts) = into_surfaces(self.el(k).ok_or_else(outside)?, rel, glass)?;
-        self.reshape(k, rows, parts)
-    }
-
-    /// 経路の k 番目の自作の玉の面 rel の後の硝材を外して（空気に）、玉をその前後に分ける。ガラスの無い部分は
-    /// 面の並びになる。最後の面の後は要素の後の空気なので、ここでは扱わない
-    pub fn glass_out_of_lens(&mut self, k: usize, rel: usize) -> Result<(), String> {
-        let (rows, parts) = out_of_lens(self.el(k).ok_or_else(outside)?, rel)?;
-        self.reshape(k, rows, parts)
-    }
-
-    /// 経路の k 番目の要素を、面の行 rows（厚さは次の面までの間隔）を parts に分けた要素に置き換える。最初の部分が id・ロックなどを引き継ぎ、
-    /// この要素の面の上書き・操作は分けた先の面へ移す。ほかの要素から面を指されている・置き方や状態を持つ要素は分けない
-    fn reshape(&mut self, k: usize, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<(), String> {
-        let ids = self.ids();
-        let id = ids.get(k).cloned().unwrap_or_default();
-        let ploc = self.chain().get(k).ok_or_else(outside)?.loc.clone();
-        let p = self.el(k).ok_or_else(outside)?.clone();
-        let moved = p.decenter() != [0.0; 2]
-            || p.tilt() != [0.0; 3]
-            || self.has_state_on(&ploc)
-            || self.has_state_air(&ploc)
-            || p.after.len() > 1
-            || self.has_state_place_values(&ploc)
-            || self.has_state_faces(&ploc)
-            || !self.group_path(&ploc).is_empty()
-            || !p.on()
-            || p.mirror().back;
-        if p.locked {
-            return Err(tr("A locked element cannot be changed").into());
-        }
-        let referred = self
-            .all()
-            .iter()
-            .filter_map(|l| self.get(l))
-            .flat_map(|q| q.ops().iter())
-            .any(|o| refers_to(o, &id))
-            || self
-                .sys
-                .glrs
-                .as_ref()
-                .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()))
-            || solve_refers(&self.sys.fields, &id)
-            // 機構部品は要素の id と面の番号で置くので、面が別の要素へ移るとずれる
-            || self
-                .sys
-                .mechanics
-                .iter()
-                .any(|m| crate::combo::MechExt::at(m) == id || m.holds.contains(&id));
-        if moved || referred {
-            return Err(tr(
-                "This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists",
-            )
-            .into());
-        }
-        let out = split(&p, rows, parts)?;
-        let s = self.chain().get(k).cloned().ok_or_else(outside)?;
-        let (&i, pre) = s.loc.split_last().ok_or_else(outside)?;
-        let l = self.list_at_mut(pre).ok_or_else(outside)?;
-        l.remove(i);
-        for p in out.into_iter().rev() {
-            l.insert(i, p);
-        }
-        Ok(())
-    }
-}
-
-/// 面の並び p の面 rel の後を硝材 glass にした面の行と分け方（[`Combo::glass_into_surfaces`]）
+/// 面の並び p の面 rel の後を硝材 glass にした面の行と分け方
 fn into_surfaces(p: &Pick, rel: usize, glass: &str) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
     let mut rows = p.surf_rows();
@@ -215,7 +46,7 @@ fn into_surfaces(p: &Pick, rel: usize, glass: &str) -> Result<(Vec<SurfRow>, Vec
     Ok((rows, parts))
 }
 
-/// 自作の玉 p の面 rel の後の硝材を外した面の行と分け方（[`Combo::glass_out_of_lens`]）
+/// 自作の玉 p の面 rel の後の硝材を外した面の行と分け方
 fn out_of_lens(p: &Pick, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     if p.reversed() {
         return Err(tr("Unreverse the lens first to change its glass to air").into());
@@ -416,8 +247,8 @@ fn for_each_own_ref(o: &mut SurfaceOp, f: &mut dyn FnMut(&mut BlockRef)) {
 }
 
 /// 文書 p の面の並び・自作の玉 id の面 rel（座標ブレークを除く）の後を硝材 glass にした（空なら空気にした）、要素を
-/// 分け直した文書（規則は [`Combo::glass_into_surfaces`]・[`Combo::glass_out_of_lens`] と同じ。分けた後の部分の
-/// id は組合せと同じ決め方）。locked はロックした要素。分けられなければ理由の誤り、要素が無ければ None
+/// 分け直した文書（分けた後の部分の id は
+/// [`crate::fig_edit::new_id`] と同じ決め方）。locked はロックした要素。分けられなければ理由の誤り、要素が無ければ None
 pub fn reshape_doc(
     p: &Project,
     id: &str,

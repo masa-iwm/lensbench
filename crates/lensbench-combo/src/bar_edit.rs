@@ -5,11 +5,6 @@ use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
-#[cfg(feature = "combination")]
-use crate::sys_parts::SysParts;
-
 /// 上の並びの編集 1 つ
 #[derive(Debug, Clone, PartialEq)]
 pub enum BarEdit {
@@ -126,41 +121,4 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
 /// 文書 p の状態の名前（並びの順）
 pub fn state_names(p: &Project) -> Vec<String> {
     p.states.iter().map(|s| s.name.clone()).collect()
-}
-
-/// 編集 e を組合せ c に当てる（前の当て方。照合の試験に）
-#[cfg(feature = "combination")]
-pub fn bar_on_combo(c: &mut Combo, e: &BarEdit) {
-    match e {
-        BarEdit::AddState(n) => c.push_state(n),
-        BarEdit::RemoveState(n) => c.remove_state(n),
-        BarEdit::Path { state: None, path } => c.set_path(path.as_deref().unwrap_or_default()),
-        BarEdit::Path {
-            state: Some(n),
-            path,
-        } => c.set_state_path(n, path.clone()),
-        BarEdit::GroupRole { group, role } => {
-            if let Some(g) = c.group_mut(group) {
-                g.role = role.clone();
-            }
-        }
-        BarEdit::GroupShift {
-            group,
-            state: None,
-            x,
-        } => {
-            if let Some(g) = c.group_mut(group) {
-                g.shift = *x;
-            }
-        }
-        BarEdit::GroupShift {
-            group,
-            state: Some(n),
-            x,
-        } => {
-            if let Some(gi) = c.groups().iter().position(|g| g.name == *group) {
-                c.set_group_state_shift(gi, n, Some(*x));
-            }
-        }
-    }
 }

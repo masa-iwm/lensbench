@@ -535,7 +535,7 @@ impl Core {
         ld_combo::face_of(&self.d.sys.ld_rows, spans, j)
     }
 
-    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（[`lensbench_combo::combo::Combo::system_face`]）。当てられなければ知らせて false
+    /// 組合せの系の面 j の値 key を、組合せの要素に当てる。当てられなければ知らせて false
     pub(super) fn combo_surface_edit(
         &mut self,
         spans: &[Option<[usize; 2]>],

@@ -3,8 +3,6 @@
 //! 系の面の番号から要素と要素の面を引くのに、組んだ系の面の表の要るところ（[`FaceAt`]）と、要素のブロックの面の範囲
 //! （serve の `blocks`）を使う。
 
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
 use crate::combo::ElemKind;
 use crate::i18n::tr;
 use serde_json::{Map, Value};
@@ -62,7 +60,7 @@ pub struct FaceMap {
     pub rows: Vec<FaceAt>,
     /// 経路に沿った要素ごとの往路の面の範囲（[`crate::combo::spans_in`]）
     pub spans: Vec<Option<[usize; 2]>>,
-    /// 要素のブロックの id（[`Combo::span_ids`]）
+    /// 要素のブロックの id
     pub ids: Vec<String>,
     /// serve の `blocks` の往路・復路の範囲
     pub fwd: Vec<(String, Vec<[usize; 2]>)>,
@@ -173,8 +171,7 @@ pub struct FaceEdit {
     pub notes: Vec<String>,
 }
 
-/// 面の表の値の変更の当て先（[`FaceMap::route`]。組合せに当てるのは [`Combo::apply_face_write`]、文書の操作に
-/// するのは [`crate::doc_edit::face_ops`]）
+/// 面の表の値の変更の当て先（[`FaceMap::route`]。文書の操作にするのは [`crate::doc_edit::face_ops`]）
 #[derive(Debug, Clone, PartialEq)]
 pub enum FaceWrite {
     /// 物体面（image でない）・像面の値。row_t は今の系の物体面の厚さ
@@ -353,51 +350,5 @@ impl FaceMap {
             return Err(tr("A glass change that splits an element must be made alone (change the other values separately)").into());
         }
         Ok(())
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 経路に沿った要素の種類（[`FaceMap::route`] の kind）
-    pub fn elem_kind_at(&self, k: usize) -> Option<ElemKind> {
-        self.el(k).map(|p| p.kind)
-    }
-
-    /// 当て先 w を組合せに当てる。当てられなければ誤り（途中まで変えていることがあるので、呼ぶ側は写しに当てる）
-    pub fn apply_face_write(&mut self, w: FaceWrite) -> Result<(), String> {
-        let cannot = || tr("This value cannot be changed here").to_string();
-        match w {
-            FaceWrite::End {
-                image,
-                j,
-                row_t,
-                fields,
-            } => self.end_fields(image, j, row_t, fields)?,
-            FaceWrite::StopGap(x) => *self.stop_gap_mut() = x,
-            FaceWrite::Gap { k, t } => *self.gap_after(k).ok_or_else(cannot)? = t,
-            FaceWrite::Reshape { k, rel, glass } if glass.is_empty() => {
-                self.glass_out_of_lens(k, rel)?
-            }
-            FaceWrite::Reshape { k, rel, glass } => self.glass_into_surfaces(k, rel, &glass)?,
-            FaceWrite::Face { k, rel, key, value } => {
-                if let Some(p) = self.el_mut(k) {
-                    p.write_face(rel, &key, value)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（[`FaceMap::write_of`] と [`Combo::apply_face_write`]）。
-    /// 往路の 2 回目以降・復路の行の写し替えとソルブの確かめはしない
-    pub fn system_face(
-        &mut self,
-        m: &FaceMap,
-        j: usize,
-        key: &str,
-        value: Value,
-    ) -> Result<(), String> {
-        let w = m.write_of(j, key, value, &|k| self.elem_kind_at(k))?;
-        self.apply_face_write(w)
     }
 }

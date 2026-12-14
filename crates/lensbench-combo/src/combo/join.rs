@@ -3,10 +3,6 @@
 use lensbench_project::Block;
 use serde_json::{json, Value};
 
-#[cfg(feature = "combination")]
-use super::Combo;
-#[cfg(feature = "combination")]
-use super::ElemKind;
 use super::Pick;
 
 /// 合流の口（BS の口 A・B・C・D）
@@ -45,17 +41,6 @@ pub fn clear_at(p: &mut Pick) {
     if let Block::Splitter { spec, .. } = &mut p.block {
         spec.at = None;
     }
-}
-
-/// 組合せの BS の id（木の順）
-#[cfg(feature = "combination")]
-pub fn splitter_ids(combo: &Combo) -> Vec<String> {
-    combo
-        .ids_all()
-        .into_iter()
-        .filter(|(l, _)| combo.get(l).is_some_and(|p| p.kind == ElemKind::Splitter))
-        .map(|(_, id)| id)
-        .collect()
 }
 
 /// BS の `at`（大域の座標の置き方）の JSON の値: [原点 x・y・z, 傾き x・y・z]

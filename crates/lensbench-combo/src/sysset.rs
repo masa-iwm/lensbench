@@ -1,17 +1,11 @@
-//! 系の設定: 組合せの開口・視野・波長と重み・エイミング・物体距離・絞りの位置・アフォーカルなど。
+//! 系の設定: 文書の開口・視野・波長と重み・エイミング・物体距離・絞りの位置・アフォーカルなど。
 //!
-//! 値は [`Combo`] が持ち、[`Combo::project`] でプロジェクトファイル（lensbench-project）の項目にする。
-//! 名前（serde）はプロジェクトファイルと同じ。
+//! 値はプロジェクトファイル（lensbench-project）の項目で、名前（serde）はプロジェクトファイルと同じ。
 
 use crate::sys_parts::SysParts;
 use lensbench_core::system::AfocalUnit;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
-#[cfg(feature = "combination")]
-use crate::combo::{ElemKind, Pick};
 use crate::i18n::tr;
 
 #[doc(hidden)]
@@ -242,76 +236,10 @@ impl Default for SysSnap {
 pub enum StopAt {
     /// 絞りの要素が無く、最初の要素の前に置く
     Lead,
-    /// k 番目（[`Combo::all`] の順、0 始まり）の絞りの要素
+    /// k 番目（経路の行の順、0 始まり）の絞りの要素
     Pick(usize),
     /// 今の経路に絞りの要素が 2 つ以上（系を作れない）
     Many(Vec<usize>),
     /// 絞りの要素はほかの経路（BS の別の腕）にだけあり、今の経路に無い（系を作れない）
     Off,
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    pub fn stop_at(&self) -> StopAt {
-        // 今の経路が通る要素（往復で 2 度通る要素は 1 つ）。番号は分岐の先も含めた [`Combo::all`] の順。展開と同じく、
-        // 面を絞りにした要素（stop: i）があればそれを数え（絞りの要素は絞りでない面になる）、無ければ絞りの要素を数える
-        // 経路は今の状態のもの（状態が `system.path` を持てばそれ、無ければ基本の経路。系を組むときと同じ）
-        let all = self.all();
-        let path = self.active_state().and_then(|n| self.state_path(n));
-        let mut on_path: Vec<usize> = Vec::new();
-        for st in self.chain_on(path.as_deref().unwrap_or(self.path())) {
-            if let Some(k) = all.iter().position(|l| *l == st.loc) {
-                if !on_path.contains(&k) {
-                    on_path.push(k);
-                }
-            }
-        }
-        on_path.sort_unstable();
-        let of = |f: &dyn Fn(&Pick) -> bool| -> Vec<usize> {
-            on_path
-                .iter()
-                .copied()
-                .filter(|&k| self.get(&all[k]).is_some_and(f))
-                .collect()
-        };
-        let ops = of(&|p| p.stop().is_some());
-        let ks = if ops.is_empty() {
-            of(&Pick::is_stop)
-        } else {
-            ops
-        };
-        match ks.as_slice() {
-            [] if self.lead_stop() => StopAt::Lead,
-            [] => StopAt::Off,
-            [k] => StopAt::Pick(*k),
-            _ => StopAt::Many(ks),
-        }
-    }
-
-    /// 前に自動で置いている絞りを、並びの先頭の「絞り」の要素にする（間隔・径はそのまま）
-    pub fn make_stop_element(&mut self) -> Option<usize> {
-        if !self.lead_stop() {
-            return None;
-        }
-        // 前の絞りのブロックと後の空気をそのまま要素に（開口の形・空気の媒質も落とさない）
-        let mut p = Pick::new(ElemKind::Stop);
-        p.set_block(self.lead_stop.clone());
-        p.set_semi(self.lead_semi());
-        p.after = vec![self.stop_air.clone()];
-        self.picks.insert(0, p);
-        Some(0)
-    }
-}
-
-/// プロジェクトの JSON の `afocal`・`afocal_unit` の単位（アフォーカルでなければ None）
-pub fn afocal_of(v: &Value) -> Result<Option<lensbench_core::system::AfocalUnit>, String> {
-    if v.get("afocal") != Some(&Value::Bool(true)) {
-        return Ok(None);
-    }
-    match v.get("afocal_unit") {
-        Some(x) => serde_json::from_value(x.clone())
-            .map_err(|e| format!("afocal_unit: {e}"))
-            .map(Some),
-        None => Ok(Some(Default::default())),
-    }
 }

@@ -15,15 +15,6 @@ impl<T> Shared<T> {
     }
 }
 
-impl<T: PartialEq> Shared<T> {
-    /// 中身が other と同じなら、other と同じ中身を指す（次からの比べで中を見ない）
-    pub fn unify(&mut self, other: &Self) {
-        if !Arc::ptr_eq(&self.0, &other.0) && *self.0 == *other.0 {
-            self.0 = Arc::clone(&other.0);
-        }
-    }
-}
-
 impl<T> Clone for Shared<T> {
     fn clone(&self) -> Self {
         Shared(Arc::clone(&self.0))

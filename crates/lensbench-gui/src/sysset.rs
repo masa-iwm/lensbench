@@ -1,7 +1,6 @@
-//! 系の設定: 組合せの開口・視野・波長と重み・エイミング・物体距離・絞りの位置・アフォーカルなど。
+//! 系の設定: 文書の開口・視野・波長と重み・エイミング・物体距離・絞りの位置・アフォーカルなど。
 //!
-//! 値は [`Combo`] が持ち、[`Combo::project`] でプロジェクトファイル（lensbench-project）の項目にする。
-//! 名前（serde）はプロジェクトファイルと同じ。
+//! 値はプロジェクトファイル（lensbench-project）の項目で、名前（serde）はプロジェクトファイルと同じ。
 
 use egui::{Color32, RichText, Ui};
 use lensbench_combo::sys_parts::SysParts;
@@ -536,33 +535,63 @@ const PRESETS: &[(&str, &[f64])] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::Combo;
-    use crate::combo::{ElemKind, Pick};
-    use serde_json::json;
+    use crate::combo::{test_doc, test_lens, ElemKind, Pick};
+    use lensbench_combo::sys_doc::SysDoc;
+    use serde_json::{json, Value};
+
+    /// 開口 aperture・ブロック blocks の文書の系の値（基本の状態）
+    fn sys_of(aperture: Value, blocks: Vec<Value>) -> SysDoc {
+        SysDoc::new(&test_doc(aperture, blocks), None, &Default::default())
+    }
+
+    /// 前の絞り（半径 semi、間隔 gap）と玉 L1、後の空気 t
+    fn lead_lens(semi: f64, gap: f64, t: f64) -> Vec<Value> {
+        vec![
+            json!({"type": "stop", "semi": semi}),
+            json!({"type": "air", "t": gap}),
+            test_lens("L1"),
+            json!({"type": "air", "t": t}),
+        ]
+    }
+
+    fn epd(v: f64) -> Value {
+        json!({"type": "epd", "value": v})
+    }
+
+    /// 書いた文書の JSON
+    fn doc_json(d: &SysDoc) -> Value {
+        serde_json::to_value(d.doc()).unwrap()
+    }
+
+    /// 欄で開口の種類を k に（窓と同じ: 値のある種類は初めの値、入射瞳径は残す）
+    fn set_aperture_kind(d: &mut SysDoc, k: ApertureKind) {
+        let mut f = form::SysForm::of_combo(d);
+        f.aperture = k;
+        if k.has_value() && k != ApertureKind::Epd {
+            f.ap_value = ApertureField::initial(k);
+        }
+        f.apply_to(d);
+    }
 
     #[test]
     fn settings_go_to_the_project() {
-        let mut c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.sys.aperture = lensbench_project::ApertureSpec {
-                kind: ApertureKind::FNum,
-                value: 4.0,
-            };
-            c0.sys.fields.kind = FieldKind::ObjectHeight;
-            c0.set_fields(&[FieldPt::xyw(1.0, 2.0, 0.5)]);
-            c0.sys.wavelengths = vec![Wave {
-                um: 0.6,
-                weight: 2.0,
-            }];
-            c0.sys.primary = 3;
-            c0.sys.object_distance = Some(50.0);
-            c0.sys.telecentric = true;
-            c0.sys.aiming = Aiming::Real;
-            c0.set_afocal(Some(lensbench_core::system::AfocalUnit::ArcSeconds));
-            c0
+        let mut c = sys_of(epd(5.0), lead_lens(2.5, 5.0, 5.0));
+        c.sys_mut().aperture = lensbench_project::ApertureSpec {
+            kind: ApertureKind::FNum,
+            value: 4.0,
         };
-        c.push_elem(Pick::new(ElemKind::Lens));
-        let p = c.project();
+        c.sys_mut().fields.kind = FieldKind::ObjectHeight;
+        c.set_fields(&[FieldPt::xyw(1.0, 2.0, 0.5)]);
+        c.sys_mut().wavelengths = vec![Wave {
+            um: 0.6,
+            weight: 2.0,
+        }];
+        c.sys_mut().primary = 3;
+        c.sys_mut().object_distance = Some(50.0);
+        c.sys_mut().telecentric = true;
+        c.sys_mut().aiming = Aiming::Real;
+        c.set_afocal(Some(lensbench_core::system::AfocalUnit::ArcSeconds));
+        let p = serde_json::to_value(c.settings_project().unwrap()).unwrap();
         assert_eq!(p["aperture"], json!({"type": "fnum", "value": 4.0}));
         assert_eq!(p["fields"]["type"], "object_height");
         assert_eq!(p["fields"]["points"], json!([[1.0, 2.0]]));
@@ -578,8 +607,8 @@ mod tests {
             .settings_problems()
             .iter()
             .any(|s| s.contains("telecentric")));
-        // 既定の組合せは項目を増やさない
-        let d = Combo::default().project();
+        // 新しい文書の系の値は項目を増やさない
+        let d = serde_json::to_value(SysDoc::blank().settings_project().unwrap()).unwrap();
         for k in ["object_distance", "telecentric", "aiming", "afocal"] {
             assert!(d.get(k).is_none(), "{k}");
         }
@@ -589,18 +618,15 @@ mod tests {
 
     #[test]
     fn solve_field_and_float() {
-        let c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.set_aperture_kind(ApertureKind::Float);
-            c0.sys.fields.kind = FieldKind::Solve;
-            c0.field_solve = FieldSolve {
-                cond: SolveCond::DirSum,
-                s1: "L1:0".into(),
-                s2: "L1:1:back".into(),
-            };
-            c0
+        let mut c = sys_of(epd(5.0), lead_lens(2.5, 5.0, 5.0));
+        set_aperture_kind(&mut c, ApertureKind::Float);
+        c.sys_mut().fields.kind = FieldKind::Solve;
+        *c.field_solve_mut() = FieldSolve {
+            cond: SolveCond::DirSum,
+            s1: "L1:0".into(),
+            s2: "L1:1:back".into(),
         };
-        let p = c.project();
+        let p = doc_json(&c);
         assert_eq!(p["aperture"]["type"], "float");
         assert_eq!(p["blocks"][0]["semi"], 2.5);
         assert_eq!(
@@ -615,19 +641,13 @@ mod tests {
     #[test]
     fn stop_diameter_goes_through_the_form() {
         let ui_ = |u: &mut Ui, sd: &mut SysWin| ui(u, sd, &[], &mut SysTables::default());
-        let c = {
-            let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-            c0.sys.aperture = lensbench_project::ApertureSpec {
-                kind: ApertureKind::FNum,
-                value: 4.0,
-            };
-            c0.set_lead_dia(8.0);
-            c0
-        };
-        assert!(c.lead_stop());
+        let doc = test_doc(
+            json!({"type": "fnum", "value": 4.0}),
+            lead_lens(4.0, 5.0, 5.0),
+        );
         // 窓は文書の写しに描く
-        let doc = crate::app::doc_file::doc_of(&c).unwrap();
-        let mut sd = lensbench_combo::sys_doc::SysDoc::new(&doc, None, &Default::default());
+        let mut sd = SysDoc::new(&doc, None, &Default::default());
+        assert!(sd.lead_stop());
         let before = sd.clone();
         let ctx = egui::Context::default();
         let _ = ctx.run_ui(Default::default(), |root| {
@@ -636,6 +656,7 @@ mod tests {
         assert_eq!(sd, before);
         assert_eq!(sd.doc(), doc);
         let mut f = form::SysForm::of_combo(&sd);
+        assert_eq!(f.epd, 8.0);
         f.epd = 6.0;
         f.apply_to(&mut sd);
         assert_eq!(
@@ -650,26 +671,25 @@ mod tests {
 
     #[test]
     fn lead_stop_becomes_an_element() {
-        let mut c = {
-            let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-            c0.set_lead_dia(6.0);
-            *c0.stop_gap_mut() = 3.0;
-            c0
-        };
+        let mut blocks = lead_lens(3.0, 3.0, 5.0);
+        let mut c = sys_of(epd(6.0), blocks.clone());
         assert_eq!(c.stop_at(), StopAt::Lead);
-        let before = c.project()["blocks"].clone();
+        let before = doc_json(&c)["blocks"].clone();
         assert_eq!(c.make_stop_element(), Some(0));
         assert_eq!(c.stop_at(), StopAt::Pick(0));
         assert_eq!(c.make_stop_element(), None);
         // 作る系は同じ（絞り・空気・玉の並び）
-        let after = c.project()["blocks"].clone();
+        let after = doc_json(&c)["blocks"].clone();
         assert_eq!(before[0]["semi"], after[0]["semi"]);
         assert_eq!(before[1], after[1]);
         assert_eq!(
             before.as_array().unwrap().len(),
             after.as_array().unwrap().len()
         );
-        c.push_elem(Pick::new(ElemKind::Stop));
+        // 絞りの要素が 2 つ
+        blocks[0]["id"] = json!("S1");
+        blocks.push(json!({"type": "stop", "id": "S2", "semi": 3.0}));
+        let c = sys_of(epd(6.0), blocks);
         assert!(matches!(c.stop_at(), StopAt::Many(_)));
         assert!(!c.settings_problems().is_empty());
     }
@@ -683,7 +703,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lensbench-stopfront-{}", std::process::id()));
         lensbench_core::vfs::create_dir_all(&dir).unwrap();
         let f = dir.join("combo.json");
-        let mut c = Combo::default();
         let a = Pick::new(ElemKind::Lens);
         let mut b = Pick::new(ElemKind::Lens);
         b.set_custom(&crate::combo::CustomLens {
@@ -691,11 +710,17 @@ mod tests {
             ..b.custom()
         });
         b.set_stop_front(true);
-        c.set_elems_air(vec![(a, 10.0), (b, 40.0)]);
+        let blocks = vec![
+            a.block("L1"),
+            json!({"type": "air", "t": 10.0}),
+            b.block("L2"),
+            json!({"type": "air", "t": 40.0}),
+        ];
+        let mut c = sys_of(epd(5.0), blocks);
         assert_eq!(c.stop_at(), StopAt::Pick(1));
         assert!(!c.lead_stop());
-        c.sys.glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
-        let p = c.project();
+        c.sys_mut().glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
+        let p = doc_json(&c);
         assert_eq!(p["glass_catalogs"], json!(["OHARA", "SCHOTT"]));
         let bl = p["blocks"].as_array().unwrap();
         assert_eq!(bl[0]["type"], "lens");
@@ -729,14 +754,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lensbench-sysset-{}", std::process::id()));
         lensbench_core::vfs::create_dir_all(&dir).unwrap();
         let f = dir.join("combo.json");
-        let build = |c: &Combo| {
-            lensbench_core::vfs::write(&f, c.project().to_string()).unwrap();
+        let build = |c: &SysDoc| {
+            lensbench_core::vfs::write(&f, doc_json(c).to_string()).unwrap();
             let load = json!({ "file": f.display().to_string(), "glass_dirs": [glass] });
             lensbench_engine::Session::new().preview_layout(&load, &json!({}))
         };
-        let mut base = Combo::default();
-        let lens = Pick::new(ElemKind::Lens);
-        base.push_elem_air(lens, 45.0);
+        let base = sys_of(epd(5.0), lead_lens(2.5, 5.0, 45.0));
         let mut n = 0;
         for &ap in ApertureKind::ALL {
             for fk in [
@@ -748,10 +771,10 @@ mod tests {
                 for obj in [None, Some(80.0)] {
                     for &aim in Aiming::ALL {
                         let mut c = base.clone();
-                        c.set_aperture_kind(ap);
-                        c.sys.fields.kind = fk;
-                        c.sys.object_distance = obj;
-                        c.sys.aiming = aim;
+                        set_aperture_kind(&mut c, ap);
+                        c.sys_mut().fields.kind = fk;
+                        c.sys_mut().object_distance = obj;
+                        c.sys_mut().aiming = aim;
                         if fk != FieldKind::Angle {
                             c.set_fields(&[0.0, 0.5, 1.0].map(FieldPt::y));
                         }
@@ -771,20 +794,20 @@ mod tests {
         let mut f = c.fields();
         f[1].w = 2.0;
         c.set_fields(&f);
-        c.sys.wavelengths[0].weight = 0.5;
+        c.sys_mut().wavelengths[0].weight = 0.5;
         c.set_afocal(Some(lensbench_core::system::AfocalUnit::Milliradians));
         assert!(build(&c).is_ok());
         c.set_afocal(None);
-        c.sys.object_distance = Some(80.0);
-        c.sys.telecentric = true;
-        c.sys.aperture = lensbench_project::ApertureSpec {
+        c.sys_mut().object_distance = Some(80.0);
+        c.sys_mut().telecentric = true;
+        c.sys_mut().aperture = lensbench_project::ApertureSpec {
             kind: ApertureKind::Na,
             value: 0.05,
         };
-        c.sys.fields.kind = FieldKind::ObjectHeight;
+        c.sys_mut().fields.kind = FieldKind::ObjectHeight;
         assert!(c.settings_problems().is_empty());
         assert!(build(&c).is_ok(), "{:?}", build(&c).err());
-        c.set_aperture_kind(ApertureKind::FNum);
+        set_aperture_kind(&mut c, ApertureKind::FNum);
         assert!(!c.settings_problems().is_empty());
         assert!(build(&c).is_err());
         std::fs::remove_dir_all(&dir).ok();
@@ -795,30 +818,30 @@ mod tests {
     fn stops_are_counted_on_the_path() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let f = root.join("examples/projects/P26_arm_stops.json");
-        let mut v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let mut c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
-        let at = |c: &Combo, k: usize| c.get(&c.all()[k]).map(|p| p.id().to_string());
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let open = |v: &Value| lensbench_combo::doc_open::open(v, f.parent().unwrap()).unwrap();
+        let p = open(&v);
         // 状態が経路を持つ（test arm は TR、reference arm は RT）。基本の経路は TR のまま
         let mut seen = Vec::new();
         for st in ["test arm", "reference arm"] {
-            c.state = Some(st.into());
+            let c = SysDoc::new(&p, Some(st), &Default::default());
             let StopAt::Pick(k) = c.stop_at() else {
                 panic!("{st}: {:?}", c.stop_at());
             };
             assert!(c.settings_problems().is_empty(), "{st}");
-            seen.push(at(&c, k));
+            let q = p.with_state(st).unwrap();
+            seen.push(lensbench_project::rows::rows(&q)[k].id.clone());
         }
-        assert_eq!(c.path(), "TR");
-        assert_eq!(seen, [Some("STOP_TEST".into()), Some("STOP_REF".into())]);
+        assert_eq!(SysDoc::new(&p, None, &Default::default()).path(), "TR");
+        assert_eq!(seen, ["STOP_TEST", "STOP_REF"]);
         // 参照の腕（口 c）の絞りを消す: 参照の腕の状態だけ作れない
         let arm = v["blocks"][1]["ports"]["c"].as_array_mut().unwrap();
         arm.retain(|b| b["type"] != "stop");
-        let mut c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
+        let p = open(&v);
+        let c = SysDoc::new(&p, Some("test arm"), &Default::default());
         assert!(!c.lead_stop());
-        c.state = Some("test arm".into());
         assert!(matches!(c.stop_at(), StopAt::Pick(_)));
-        c.state = Some("reference arm".into());
+        let c = SysDoc::new(&p, Some("reference arm"), &Default::default());
         assert_eq!(c.stop_at(), StopAt::Off);
         assert!(!c.settings_problems().is_empty());
     }

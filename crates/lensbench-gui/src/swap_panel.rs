@@ -13,15 +13,11 @@ use serde_json::{json, Value};
 
 use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::combo::ElemKind;
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{section, small_edit, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
-#[cfg(test)]
-pub(crate) use crate::swap_insert::insert_row;
 pub(crate) use crate::swap_insert::insert_row_ops;
 use crate::theme;
 use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
@@ -419,43 +415,6 @@ pub(crate) fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
         let ideal = kind == ElemKind::Surfaces && lensbench_design::swap::is_ideal_lens(&r.block);
         if (kind == ElemKind::Catalog && r.block.item_source().is_none()) || ideal {
             cands.blocks.push((r.id.clone(), row_view::label(r)));
-        }
-    }
-    (p, cands)
-}
-
-/// 前の当て方（照合の試験だけ）: 組合せのプロジェクトの空気に id（d0・d1…）を付けたもの、玉の候補、間隔の候補
-#[cfg(test)]
-pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
-    let mut p = c.project();
-    let ids = c.ids();
-    let mut cands = Cands {
-        ..Default::default()
-    };
-    // 間隔の名前は CLI の swap と同じ付け方（lensbench_project::swap_gaps）。保存した design.swap をそのまま CLI で回せる
-    let n = c.elems().len();
-    for (k, id) in lensbench_project::swap_gaps(&mut p) {
-        if k > n {
-            continue;
-        }
-        if let Some(t) = air_t(&p, &id) {
-            cands.base.push((format!("{id}.t"), t));
-        }
-        let desc = if k == 0 {
-            tr("Stop → first element").to_string()
-        } else if k == n {
-            trf("{} → image", &[&ids[k - 1]])
-        } else {
-            trf("after {}", &[&ids[k - 1]])
-        };
-        cands.gaps.push((id, desc));
-    }
-    for (pk, id) in c.elems().iter().zip(&ids) {
-        // カタログの玉と理想レンズ（1 面だけの paraxial の面の要素）
-        let ideal = pk.kind() == ElemKind::Surfaces
-            && lensbench_design::swap::is_ideal_lens(&pk.out_block(id));
-        if (pk.kind() == ElemKind::Catalog && !pk.is_user_item()) || ideal {
-            cands.blocks.push((id.clone(), pk.label()));
         }
     }
     (p, cands)
@@ -1145,10 +1104,46 @@ mod tests {
         assert!(p.set_spec(&json!({"starts": [{"d1.t": "x"}]})).is_err());
     }
 
+    /// 前の絞り（間隔 5）と要素 picks（id・後の空気 5）の文書
+    fn elems_doc(picks: &[(&str, Pick)]) -> lensbench_project::Project {
+        let mut blocks = vec![
+            json!({"type": "stop", "semi": 2.5}),
+            json!({"type": "air", "t": 5.0}),
+        ];
+        for (id, p) in picks {
+            blocks.push(p.block(id));
+            blocks.push(json!({"type": "air", "t": 5.0}));
+        }
+        crate::combo::test_doc(json!({"type": "epd", "value": 5.0}), blocks)
+    }
+
+    /// 行 row を文書の操作で入れた文書
+    fn put_row(
+        t: &lensbench_project::Project,
+        row: &SwapResult,
+    ) -> Result<lensbench_project::Project, String> {
+        insert_row_ops(t, row)
+            .expect("the document has ids to point at")
+            .and_then(|ops| lensbench_project::doc_ops::apply(t, &ops))
+    }
+
+    /// 文書の行 k の要素と後の空気
+    fn elem_at(q: &lensbench_project::Project, k: usize) -> (Pick, Option<f64>) {
+        let rows = crate::doc_view::DocView::build(q, None, &Default::default());
+        let id = &rows.ids()[k];
+        (
+            lensbench_combo::doc_edit::pick_in(q, id).unwrap(),
+            rows.air(k),
+        )
+    }
+
     #[test]
     fn combo_ids_and_insert() {
-        let c = Combo::with_elems(vec![cat("LB", "PCX-100"), cat("LB", "ACH-45")]);
-        let (p, cands) = combo_project(&c);
+        let c = elems_doc(&[
+            ("PCX-100", cat("LB", "PCX-100")),
+            ("ACH-45", cat("LB", "ACH-45")),
+        ]);
+        let (p, cands) = doc_project(&c);
         let airs: Vec<&str> = p["blocks"]
             .as_array()
             .unwrap()
@@ -1156,36 +1151,23 @@ mod tests {
             .filter(|b| b["type"] == "air")
             .map(|b| b["id"].as_str().unwrap())
             .collect();
-        let lead = c.lead_stop();
-        assert_eq!(
-            airs,
-            if lead {
-                vec!["d0", "d1", "d2"]
-            } else {
-                vec!["d1", "d2"]
-            }
-        );
+        assert_eq!(airs, ["d0", "d1", "d2"]);
         assert_eq!(cands.blocks.len(), 2);
         assert_eq!(cands.gaps.last().unwrap().0, "d2");
-        let ids = c.ids();
         let row = swap_row(json!({
-            "lenses": [{"block": ids[1], "vendor": "LB", "part": "BCX-50", "reversed": true}],
+            "lenses": [{"block": "ACH-45", "vendor": "LB", "part": "BCX-50", "reversed": true}],
             "vars": [{"name": "d1.t", "param": "", "x": 7.5}, {"name": "d2.t", "param": "", "x": 40.0}],
         }));
-        same_as_ops(&c, &ids, &row);
-        let mut d = c.clone();
-        insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.elems()[1].part_no(), "BCX-50");
-        assert!(d.elems()[1].reversed());
-        assert_eq!(d.air_after(0), 7.5);
-        assert_eq!(d.air_after(1), 40.0);
-        // 入れられない変数なら何も変えない
+        let d = put_row(&c, &row).unwrap();
+        let (b, air) = elem_at(&d, 1);
+        assert_eq!(b.part_no(), "BCX-50");
+        assert!(b.reversed());
+        assert_eq!(air, Some(40.0));
+        assert_eq!(elem_at(&d, 0).1, Some(7.5));
+        // 入れられない変数なら入れない
         let bad =
             swap_row(json!({"lenses": [], "vars": [{"name": "G2.shift", "param": "", "x": 1.0}]}));
-        same_as_ops(&c, &ids, &bad);
-        let mut e = c.clone();
-        assert!(insert_row(&mut e, &ids, &bad).is_err());
-        assert_eq!(e.air_after(0), 5.0);
+        assert!(put_row(&c, &bad).is_err());
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
         let mut z = Pick::new_zmx_lens("a.zmx", 2);
         z.set_stop_front(true);
@@ -1193,20 +1175,19 @@ mod tests {
         z.set_tilt([1.0, 0.0, 0.0]);
         z.set_on(false);
         z.set_off_air(true);
-        let mut c = Combo::with_elems(vec![z, cat("LB", "ACH-45")]);
-        c.set_air_after(0, 3.0);
-        let ids = c.ids();
+        let mut c = elems_doc(&[("Z1", z), ("ACH-45", cat("LB", "ACH-45"))]);
+        let mut v = serde_json::to_value(&c).unwrap();
+        v["blocks"][3]["t"] = json!(3.0);
+        c = serde_json::from_value(v).unwrap();
         let row = swap_row(json!({
-            "lenses": [{"block": ids[0], "vendor": "LB", "part": "BCX-50", "reversed": false}],
+            "lenses": [{"block": "Z1", "vendor": "LB", "part": "BCX-50", "reversed": false}],
             "vars": [],
         }));
-        same_as_ops(&c, &ids, &row);
-        let mut d = c.clone();
-        insert_row(&mut d, &ids, &row).unwrap();
-        let p = &d.elems()[0];
+        let d = put_row(&c, &row).unwrap();
+        let (p, air) = elem_at(&d, 0);
         assert_eq!(
-            (p.kind(), p.user_file(), d.air_after(0)),
-            (ElemKind::Catalog, "", 3.0)
+            (p.kind(), p.user_file(), air),
+            (ElemKind::Catalog, "", Some(3.0))
         );
         assert!(p.stop_front());
         assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [1.0, 0.0, 0.0]));
@@ -1221,68 +1202,46 @@ mod tests {
     #[test]
     fn combo_stop_element_counts() {
         // 要素の絞りがあっても d1 は 1 つ目の要素の後、d3 は像面の前
-        let c = Combo::with_elems(vec![
-            cat("LB", "PCX-100"),
-            Pick::new(ElemKind::Stop),
-            cat("LB", "ACH-45"),
+        let ids = ["PCX-100", "S1", "ACH-45"];
+        let c = elems_doc(&[
+            (ids[0], cat("LB", "PCX-100")),
+            (ids[1], Pick::new(ElemKind::Stop)),
+            (ids[2], cat("LB", "ACH-45")),
         ]);
-        let (p, cands) = combo_project(&c);
-        let ids = c.ids();
+        let (p, cands) = doc_project(&c);
         let bs = p["blocks"].as_array().unwrap();
-        let off = if c.lead_stop() { 2 } else { 0 };
         for k in 1..=3 {
-            assert_eq!(bs[off + 2 * k - 1]["type"], "air");
-            assert_eq!(bs[off + 2 * k - 1]["id"], json!(format!("d{k}")));
-            assert_eq!(bs[off + 2 * k - 2]["id"], json!(ids[k - 1]));
+            assert_eq!(bs[2 + 2 * k - 1]["type"], "air");
+            assert_eq!(bs[2 + 2 * k - 1]["id"], json!(format!("d{k}")));
+            assert_eq!(bs[2 + 2 * k - 2]["id"], json!(ids[k - 1]));
         }
         let last = cands.gaps.last().unwrap();
         assert_eq!(last.0, "d3");
-        assert!(last.1.contains(&ids[2]), "{}", last.1);
-        let mut d = c.clone();
+        assert!(last.1.contains(ids[2]), "{}", last.1);
         let row =
             swap_row(json!({"lenses": [], "vars": [{"name": "d2.t", "param": "", "x": 4.0}]}));
-        same_as_ops(&c, &ids, &row);
-        insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.air_after(1), 4.0);
+        let d = put_row(&c, &row).unwrap();
+        assert_eq!(elem_at(&d, 1).1, Some(4.0));
     }
 
     #[test]
     fn insert_into_group() {
         // 群の中の玉の差し替えも入る（文書の操作でも入れ子の玉を探す）
-        let mut c = Combo::with_elems(vec![
-            cat("LB", "PCX-100"),
-            cat("LB", "ACH-45"),
-            cat("LB", "PCX-50"),
+        let c = elems_doc(&[
+            ("PCX-100", cat("LB", "PCX-100")),
+            ("ACH-45", cat("LB", "ACH-45")),
+            ("PCX-50", cat("LB", "PCX-50")),
         ]);
-        c.make_group(&[vec![1], vec![2]], "G1").unwrap();
-        let ids = c.ids();
+        let mut v = serde_json::to_value(&c).unwrap();
+        let bl = v["blocks"].as_array().unwrap().clone();
+        v["blocks"] = json!([bl[0], bl[1], bl[2], bl[3],
+            {"type": "group", "id": "G1", "blocks": [bl[4], bl[5], bl[6]]}, bl[7]]);
+        let c: lensbench_project::Project = serde_json::from_value(v).unwrap();
         let row = swap_row(json!({
-            "lenses": [{"block": ids[1], "vendor": "LB", "part": "BCX-50", "reversed": true}],
+            "lenses": [{"block": "ACH-45", "vendor": "LB", "part": "BCX-50", "reversed": true}],
             "vars": [],
         }));
-        same_as_ops(&c, &ids, &row);
-        let mut d = c.clone();
-        insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.elems()[1].part_no(), "BCX-50");
-    }
-
-    /// 文書の操作（[`insert_row_ops`]）で入れた文書が、組合せに入れて書き出した文書と同じ（断るときは両方）。
-    /// GUI の組合せは id を固めている（固めないと組合せはカタログの品の id を新しい型番から付け直す）
-    fn same_as_ops(c: &Combo, ids: &[String], row: &SwapResult) {
-        let mut c = c.clone();
-        c.freeze_ids();
-        let mut old = c.clone();
-        let o = insert_row(&mut old, ids, row)
-            .map(|()| serde_json::to_value(old.to_project().unwrap()).unwrap());
-        let t = c.to_project().unwrap();
-        let n = insert_row_ops(&t, row)
-            .expect("the document is in the combination's shape")
-            .and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops))
-            .map(|q| serde_json::to_value(q).unwrap());
-        match (o, n) {
-            (Ok(a), Ok(b)) => assert_eq!(a, b),
-            (Err(a), Err(b)) => assert_eq!(a, b),
-            (a, b) => panic!("{a:?} / {b:?}"),
-        }
+        let d = put_row(&c, &row).unwrap();
+        assert_eq!(elem_at(&d, 1).0.part_no(), "BCX-50");
     }
 }

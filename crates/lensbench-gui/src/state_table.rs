@@ -1,7 +1,7 @@
 //! 組合せの状態の表（OpticStudio の多重構成のエディタに当たる表）。列 = 基本と状態（構成）、行 = 状態で変えられる値:
 //! 系の値（波長・波長の重み・主波長・開口の種類と値・視野の種類・視野・物体距離）、要素の ON/OFF・後の空気・偏心と傾き・
 //! .zmx の取り込みの構成・群の移動・BS の経路、要素の面の値（曲率半径・厚さ・円錐係数・非球面係数・半直径・無視・材料など、
-//! 状態の面の上書き [`Pick::state_edits`]）。状態の列のセルを変えるとその状態の値になり、右クリックの「基本の値に戻す」で
+//! 状態の面の上書き）。状態の列のセルを変えるとその状態の値になり、右クリックの「基本の値に戻す」で
 //! 外れる。行は「+ 行」で足し（面の行は面の表の右クリックからも）、行の名前の右クリックで消す。構成（状態）は列の見出しの
 //! 右クリックで写して足す・名前を変える・消す
 
@@ -11,10 +11,6 @@ use lensbench_combo::sys_parts::SysParts;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-#[cfg(test)]
-use crate::combo::{Combo, ElemKind, Pick};
-#[cfg(test)]
-use crate::combo_tree::Loc;
 use crate::combo_tree::CB_FIELD;
 use crate::i18n::{tr, trf};
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
@@ -30,10 +26,6 @@ mod sheet_view;
 pub(crate) use edits::McEdit;
 use faces::face_items;
 pub(crate) use picks::zgroup_removed;
-#[cfg(test)]
-pub(crate) use picks::{
-    from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
-};
 use read::McElem;
 pub(crate) use read::{McDoc, McRead};
 
@@ -62,7 +54,7 @@ pub(crate) struct View {
 /// （[`lensbench_core::edit::SURF_FIELDS`]）、idx は並びの値（asph）の何番目か
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Face {
-    /// 要素のブロックの id（[`Combo::ids_all`]）
+    /// 要素のブロックの id
     pub id: Id,
     pub surf: usize,
     pub field: String,
@@ -98,7 +90,7 @@ pub(crate) enum SysQ {
     Telecentric,
 }
 
-/// 行の値を持つ要素（ブロックの id、[`Combo::ids_all`]）。要素を足しても消しても同じ要素を指す
+/// 行の値を持つ要素（ブロックの id）。要素を足しても消しても同じ要素を指す
 pub(crate) type Id = String;
 
 /// 表の 1 行が指す値
@@ -120,7 +112,7 @@ pub(crate) enum Item {
     ZShift(Id, usize),
     /// BS の経路
     Path,
-    /// コメント行（[`Combo::mc_comments`] の番号。OpticStudio の MCOM）
+    /// コメント行（見え方の `mc_comments` の番号。OpticStudio の MCOM）
     Comment(usize),
 }
 
@@ -487,23 +479,7 @@ fn stop_label(c: &dyn McRead, at: &Option<(Id, usize)>) -> String {
     }
 }
 
-#[cfg(test)]
-fn place_get(c: &Combo, l: &[usize], st: Option<&str>, k: usize) -> f64 {
-    let pl = c.place_in(l, st);
-    if k < 2 {
-        pl.decenter[k]
-    } else {
-        pl.tilt[k - 2]
-    }
-}
-
 impl Item {
-    /// 行の要素の場所（要素の行でない・要素が無ければ None）
-    #[cfg(test)]
-    fn at(&self, c: &Combo) -> Option<Loc> {
-        c.loc_of(self.id()?)
-    }
-
     fn label(&self, c: &dyn McRead) -> String {
         let el = || el_name(c, self.id().unwrap_or_default());
         match self {
@@ -1088,7 +1064,6 @@ fn rename_ui(ui: &mut Ui, c: &dyn McRead, view: &mut View) {
     if r.lost_focus() {
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             let (from, to) = (from.clone(), to.trim().to_string());
-            // 確かめは組合せの名前を変えるときと同じ（Combo::rename_state）
             if to.is_empty() {
                 view.rename_err = Some(tr("The state name is empty").into());
             } else if to != from && c.states().contains(&to) {

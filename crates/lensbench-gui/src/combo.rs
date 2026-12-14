@@ -1589,7 +1589,7 @@ fn kind_fields(
 /// 面の並びの面の並びと種類。半径・コーニック・厚さ・ガラス・半直径はレンズデータの表で編集し、
 /// ここでは面の種類・足す・消すと、偏光子・波長板・Jones・座標ブレークの値（表の列に無いもの）だけを出す
 /// 面の並びの行の表。行を足す・消す・種類（座標ブレークとほかの面）を変えたら、この要素の上書き・操作の番号を
-/// 付け替えて、その付け替えを返す（ほかの要素からの参照は呼ぶ側が [`Combo::shift_row_refs`] で）
+/// 付け替えて、その付け替えを返す（ほかの要素からの参照は呼ぶ側が文書の操作で）
 fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<write_face::RowRemap> {
     let mut rows = p.surf_rows();
     let n = rows.len();

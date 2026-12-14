@@ -7,11 +7,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::combo::McComment;
-#[cfg(test)]
-use lensbench_combo::sys_parts::SysParts;
 
 /// 見え方。JSON は保存の `gui.view` の形（空の項目は書かない）
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -37,27 +33,6 @@ pub(crate) struct GuiView {
 }
 
 impl GuiView {
-    /// 組合せの見え方
-    #[cfg(test)]
-    pub(crate) fn of(c: &Combo) -> GuiView {
-        let mut v = GuiView::default();
-        for (loc, id) in c.ids_all() {
-            let Some(p) = c.get(&loc) else { continue };
-            if p.locked() {
-                v.locked.push(id.clone());
-            }
-            if p.lock_place() {
-                v.lock_place.push(id);
-            }
-        }
-        // 組合せに無い状態の名前は持たない（読み手は今の状態として使う）
-        v.state = c.active_state().map(str::to_string);
-        v.mc_comments.clone_from(&c.mc_comments);
-        v.mc_order = crate::state_table::order_json(c);
-        v.sys_own.clone_from(c.sys_own());
-        v
-    }
-
     /// ロックの並びを文書 q の要素の順にそろえる（ロックを付け外しした順で、同じ見え方が違って見えない）
     fn order_by(&mut self, q: &lensbench_project::Project) {
         fn walk(bs: &Value, out: &mut Vec<String>) {
@@ -180,34 +155,6 @@ impl GuiView {
         }
     }
 
-    /// 組合せの見え方をこれにする。無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）。組合せに無い要素・状態は捨てる
-    #[cfg(test)]
-    pub(crate) fn apply_to(&self, c: &mut Combo) {
-        c.mc_comments.clone_from(&self.mc_comments);
-        c.mc_rank.clear();
-        for loc in c.all() {
-            if let Some(p) = c.get_mut(&loc) {
-                p.mc_rank_mut().clear();
-            }
-        }
-        crate::state_table::order_from_json(c, &self.mc_order);
-        for (loc, id) in c.ids_all() {
-            let (l, pl) = (self.is_locked(&id), self.place_locked(&id));
-            if let Some(p) = c.get_mut(&loc) {
-                p.set_locked(l);
-                p.set_lock_place(pl);
-            }
-        }
-        c.state = self.state.clone().filter(|s| c.has_state(s));
-        let own = self
-            .sys_own
-            .iter()
-            .filter(|s| c.has_state(s))
-            .cloned()
-            .collect();
-        c.set_sys_own(own);
-    }
-
     /// 要素 id のロックと位置のロックを変える（要素の順は保たず、足すのは最後）
     pub(crate) fn set_lock(&mut self, id: &str, locked: bool, place: bool) {
         for (v, on) in [(&mut self.locked, locked), (&mut self.lock_place, place)] {
@@ -252,16 +199,5 @@ mod tests {
         );
         assert_eq!(GuiView::from_map(&m), v);
         assert!(GuiView::default().to_map().is_empty());
-    }
-
-    /// 組合せに無い状態を指していても、見え方の今の状態は基本（読み手は前の `active_state` と同じ値を読む）
-    #[test]
-    fn the_view_drops_a_state_the_combination_lacks() {
-        let mut c = Combo::default();
-        c.set_state_names(&["S"]);
-        c.state = Some("S".into());
-        assert_eq!(GuiView::of(&c).state.as_deref(), Some("S"));
-        c.state = Some("gone".into());
-        assert_eq!(GuiView::of(&c).state, None);
     }
 }

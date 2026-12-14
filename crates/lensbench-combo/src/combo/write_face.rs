@@ -545,7 +545,7 @@ impl Pick {
     }
 
     /// この要素の面・座標ブレークの番号を m で付け替える（上書き・ピックアップ・絞り・自分の面の操作）。
-    /// ほかの要素からの参照は [`Combo::shift_block_refs`]・[`Combo::shift_block_cb_refs`]
+    /// ほかの要素からの参照は文書の操作（`renumber_surfaces`）が付け替える
     pub fn shift_rows(&mut self, m: &RowRemap) {
         self.shift_faces(&|i| m.face_of(i));
         let remap = |v: &mut Vec<SurfEdit>| {
@@ -576,96 +576,5 @@ fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
         SurfaceOp::RemoveSolve { surface, .. } => f(surface),
         SurfaceOp::RemoveMacroSolve { surface, .. } => f(surface),
         SurfaceOp::RemovePickup { dst, .. } => f(dst),
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）と状態の面の上書き・絞りも
-    /// 合わせる
-    pub fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
-        fn walk(ps: &mut Elems, f: &dyn Fn(&mut BlockRef) -> bool) {
-            for p in ps {
-                if let Some(o) = p.ops_mut() {
-                    o.retain_mut(|o| map_refs(o, f));
-                }
-                for b in p.ports.iter_mut() {
-                    walk(&mut b.picks, f);
-                }
-            }
-        }
-        let f = |r: &mut BlockRef| match r {
-            BlockRef::Block(b) if b.block == id && !b.coordbrk => {
-                map(b.surface).map(|j| b.surface = j).is_some()
-            }
-            _ => true,
-        };
-        walk(&mut self.picks, &f);
-        self.shift_glrs(id, false, map);
-        self.shift_state_faces(id, false, map);
-    }
-
-    /// 大域座標の基準の面（`glrs` の {"block": id, "surface": i}、cb なら座標ブレーク）を map で付け替える。
-    /// 面が無くなれば基準を既定（面 1）に戻す
-    fn shift_glrs(&mut self, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) {
-        let Some(lensbench_project::SurfAt::Block(g)) = self.sys.glrs.as_mut() else {
-            return;
-        };
-        if g.block != id || g.coordbrk != cb {
-            return;
-        }
-        match map(g.surface) {
-            Some(j) => g.surface = j,
-            None => self.sys.glrs = None,
-        }
-    }
-
-    /// 要素 id の座標ブレークを map で付け替えたとき、操作の座標ブレークの参照（coordbrk のブロックの面、自分のも）
-    /// と状態の座標ブレークの上書きも合わせる
-    pub fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
-        fn walk(ps: &mut Elems, f: &dyn Fn(&mut BlockRef) -> bool) {
-            for p in ps {
-                if let Some(o) = p.ops_mut() {
-                    o.retain_mut(|o| map_refs(o, f));
-                }
-                for b in p.ports.iter_mut() {
-                    walk(&mut b.picks, f);
-                }
-            }
-        }
-        let f = |r: &mut BlockRef| match r {
-            BlockRef::Block(b) if b.block == id && b.coordbrk => {
-                map(b.surface).map(|j| b.surface = j).is_some()
-            }
-            _ => true,
-        };
-        walk(&mut self.picks, &f);
-        self.shift_glrs(id, true, map);
-        self.shift_state_faces(id, true, map);
-    }
-
-    /// 要素 id の行を m で付け替えたとき、ほかの要素からの面・座標ブレークの参照を合わせる
-    pub fn shift_row_refs(&mut self, id: &str, m: &RowRemap) {
-        if id.is_empty() || m.is_identity() {
-            return;
-        }
-        self.shift_block_refs(id, &|i| m.face_of(i));
-        self.shift_block_cb_refs(id, &|i| m.cb_of(i));
-    }
-}
-
-#[cfg(feature = "combination")]
-impl Combo {
-    /// 要素（分岐の先も）の前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき）
-    pub fn bake_edits(&mut self) {
-        fn walk(ps: &mut Elems) {
-            for p in ps {
-                p.bake_edits();
-                for b in p.ports.iter_mut() {
-                    walk(&mut b.picks);
-                }
-            }
-        }
-        walk(&mut self.picks);
     }
 }

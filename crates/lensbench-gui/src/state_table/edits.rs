@@ -44,8 +44,7 @@ pub(crate) enum McEdit {
 }
 
 impl McEdit {
-    /// 状態の列を足す・消す・名前を変える編集の後の見え方（[`Combo::add_state`]・`remove_state`・`rename_state` と
-    /// 同じく、足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
+    /// 状態の列を足す・消す・名前を変える編集の後の見え方（足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
     /// ない編集は None
     pub(crate) fn view_after(&self, v: &GuiView, c: &dyn McRead) -> Option<GuiView> {
         let mut v = v.clone();

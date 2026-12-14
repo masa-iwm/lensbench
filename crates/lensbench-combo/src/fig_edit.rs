@@ -6,11 +6,7 @@ use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-#[cfg(feature = "combination")]
-use crate::combo::Combo;
 use crate::combo::{ElemKind, Pick};
-#[cfg(feature = "combination")]
-use crate::combo_tree::Gap;
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
 use crate::elem_doc::ElemDoc;
 use crate::port_edit::{port_ops, PortEdit};
@@ -450,114 +446,6 @@ fn stop_gap(p: &Project, t: f64) -> Option<Result<Vec<DocOp>, String>> {
     }]))
 }
 
-/// 図の縦の偏心 d と傾き a を組合せに足す（GUI の `View::nudge` と同じ）
-#[cfg(feature = "combination")]
-fn nudge(c: &mut Combo, k: usize, vert: usize, xz: bool, d: f64, a: f64) {
-    let Some(l) = c.chain().get(k).map(|s| s.loc.clone()) else {
-        return;
-    };
-    let st = c.active_state().map(str::to_string);
-    let Some(p) = c.get_mut(&l) else {
-        return;
-    };
-    if p.kind() == ElemKind::Aperture {
-        let mut dec = p.ap_dec();
-        dec[vert] += d;
-        p.set_ap(p.ap(), p.ap_semi(), dec);
-        return;
-    }
-    let mut pl = c.place_in(&l, st.as_deref());
-    if a != 0.0 {
-        if xz {
-            pl.tilt[1] -= a;
-        } else {
-            pl.tilt[0] += a;
-        }
-    }
-    if d != 0.0 {
-        pl.decenter[vert] += d;
-    }
-    c.set_place(&l, st.as_deref(), pl);
-}
-
-/// 組合せの写しに同じ編集を当てる（前の当て方。照合の試験だけ、5d-3e で消す）
-#[cfg(feature = "combination")]
-pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
-    match e {
-        FigEdit::Gap { k: None, t } => *c.stop_gap_mut() = *t,
-        FigEdit::Gap { k: Some(k), t } => {
-            if let Some(mut v) = c.gap_after(*k) {
-                *v = *t;
-            }
-        }
-        FigEdit::Shift { k, d } => c.shift(*k, *d),
-        FigEdit::Nudge { k, vert, xz, d, a } => nudge(c, *k, *vert, *xz, *d, *a),
-        FigEdit::Reverse(k) => {
-            if let Some(p) = c.el_mut(*k) {
-                let r = p.reversed();
-                p.set_reversed(!r);
-            }
-        }
-        FigEdit::Flip(k) => {
-            if let Some(p) = c.el_mut(*k) {
-                p.edit_bs(|b| b.bs_flip = !b.bs_flip);
-            }
-        }
-        FigEdit::Remove(k) => c.remove_chain(*k),
-        FigEdit::Drag { k, from, d } => {
-            let Some(s) = c.chain().get(*k).cloned() else {
-                return;
-            };
-            if let (Some(g), Some(v0)) = (&s.before, from.0) {
-                if let Some(mut v) = c.gap(g) {
-                    *v = if *g == Gap::Stop {
-                        (v0 + d).max(0.0)
-                    } else {
-                        v0 + d
-                    };
-                }
-            }
-            if let (Some(g), Some(v0)) = (&s.after, from.1) {
-                if let Some(mut v) = c.gap(g) {
-                    *v = v0 - d;
-                }
-            }
-        }
-        FigEdit::Swap { k, dir } => {
-            c.swap_chain(*k, *dir);
-        }
-        FigEdit::Insert {
-            at,
-            pick,
-            air,
-            split,
-        } => {
-            c.insert_chain_with(*at, (**pick).clone(), *air, *split);
-        }
-        FigEdit::MakeStop => {
-            c.make_stop_element();
-        }
-        FigEdit::Decenter { k, vert, from, d } => {
-            let Some(l) = c.chain().get(*k).map(|s| s.loc.clone()) else {
-                return;
-            };
-            let st = c.active_state().map(str::to_string);
-            let Some(p) = c.get_mut(&l) else {
-                return;
-            };
-            if p.kind() == ElemKind::Aperture {
-                let mut dec = p.ap_dec();
-                dec[*vert] = from + d;
-                p.set_ap(p.ap(), p.ap_semi(), dec);
-                return;
-            }
-            let mut pl = c.place_in(&l, st.as_deref());
-            pl.decenter[*vert] = from + d;
-            c.set_place(&l, st.as_deref(), pl);
-        }
-    }
-}
-
 /// 図のドラッグの始めの値: 行 k の前と後の間隔（[`FigEdit::Drag`] の from）と、偏心 vert（[`FigEdit::Decenter`]
 /// の from。開口・遮蔽は面の開口の偏心）。文書 p の状態 state の値（[`fig_ops`] が当てる所と同じ所を読む）
 pub fn drag_from_doc(
@@ -574,23 +462,6 @@ pub fn drag_from_doc(
         d.pick.ap_dec()[vert]
     } else {
         d.es.place.decenter[vert]
-    };
-    Some((gaps, dec))
-}
-
-/// 図のドラッグの始めの値の前の読み方（組合せから。照合の試験だけ、5d-3e で消す）
-#[cfg(feature = "combination")]
-pub fn drag_from(c: &Combo, k: usize, vert: usize) -> Option<(Gaps, f64)> {
-    let s = c.chain().get(k)?.clone();
-    let gaps = (
-        s.before.as_ref().and_then(|g| c.gap_val(g)),
-        s.after.as_ref().and_then(|g| c.gap_val(g)),
-    );
-    let p = c.get(&s.loc)?;
-    let dec = if p.kind() == ElemKind::Aperture {
-        p.ap_dec()[vert]
-    } else {
-        c.place_in(&s.loc, c.active_state()).decenter[vert]
     };
     Some((gaps, dec))
 }

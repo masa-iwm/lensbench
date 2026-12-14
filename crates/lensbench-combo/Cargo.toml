@@ -33,7 +33,3 @@ lensbench-engine = { path = "../lensbench-engine" }
 [[test]]
 name = "it"
 path = "tests/it.rs"
-
-[features]
-# 組合せ（`combo::Combo`）。GUI の試験の、文書の操作との照合だけが使う（段 5d-3e-5e で照合を期待値に替えて消す）
-combination = []
