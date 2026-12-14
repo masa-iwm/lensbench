@@ -167,6 +167,16 @@ impl GuiView {
         }
     }
 
+    /// 要素 ids の中身もロックした見え方（位置のロックは今のまま）
+    pub(crate) fn locking(&self, ids: &[String]) -> GuiView {
+        let mut v = self.clone();
+        for id in ids {
+            let place = v.place_locked(id);
+            v.set_lock(id, true, place);
+        }
+        v
+    }
+
     /// 要素 id をロックしたか
     pub(crate) fn is_locked(&self, id: &str) -> bool {
         self.locked.iter().any(|x| x == id)

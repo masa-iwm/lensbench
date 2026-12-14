@@ -404,7 +404,7 @@ fn negative_preview_orientation() {
 fn coat_goes_to_block() {
     let mut r = lens("X", "M", f64::NAN, 25.4);
     (r.kind, r.mirror) = (RowKind::Mirror, Some((0.0, 0.0)));
-    let (p, _) = pick_from(&r);
+    let (p, ..) = pick_from(&r);
     assert_eq!(p.block("M1")["source"]["catalog"]["part"], "M");
     // BS の中身は品から（欄は品の値、ブロックは出どころだけ）
     let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -492,12 +492,12 @@ fn catalog_prism_row_and_detach() {
     let cat = root.join("examples/lenses/LBP/parts.json");
     let mut r = lens("X", "RAP-10", f64::NAN, 10.0);
     r.kind = RowKind::Prism;
-    let (p, _) = pick_from(&r);
+    let (p, ..) = pick_from(&r);
     assert_eq!(p.kind(), crate::combo::ElemKind::Prism);
     assert_eq!(p.block("PR1")["source"]["catalog"]["part"], "RAP-10");
     // 登録されていないファイルの行はファイルの項目
     r.source = Some(cat.display().to_string());
-    let (p, _) = pick_from(&r);
+    let (p, ..) = pick_from(&r);
     assert_eq!(
         p.block("PR1")["source"]["user"]["item"],
         "RAP-10",

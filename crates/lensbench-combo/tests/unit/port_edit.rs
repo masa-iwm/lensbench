@@ -75,6 +75,7 @@ fn port_ops_give_the_expected_documents() {
                     edits.push(PortEdit::Add {
                         bs: id.clone(),
                         port,
+                        air: pick.kind().new_air(),
                         pick: Box::new(pick),
                     });
                 }

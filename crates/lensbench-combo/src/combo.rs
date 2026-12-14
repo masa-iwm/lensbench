@@ -340,17 +340,9 @@ pub struct Pick {
     pub(crate) kind: ElemKind,
     pub(crate) vendor: String,
     pub(crate) part: String,
-    /// この要素の後の空気のブロックの並び（最後の要素では像面まで。無ければ空気なし）
-    pub(crate) after: Vec<Air>,
-    /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
-    pub(crate) locked: bool,
-    /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
-    pub(crate) lock_place: bool,
     /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     pub(crate) block: lensbench_project::Block,
-    /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
-    pub(crate) edits_for: String,
 }
 
 /// 要素の面の値の上書き（面は要素の面のうち座標ブレークを除いた番号）
@@ -367,12 +359,8 @@ impl Default for Pick {
             kind: ElemKind::Catalog,
             vendor: String::new(),
             part: String::new(),
-            after: vec![Air::new(NEW_AIR)],
-            locked: false,
-            lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
             block: raw::empty_catalog(),
-            edits_for: String::new(),
         }
     }
 }
@@ -385,34 +373,6 @@ impl Pick {
 
     pub fn id_mut(&mut self) -> &mut String {
         self.block.id_mut()
-    }
-
-    /// 面の上書き（edits・ops）の面番号を決める並びの印。種類・元（型番・ファイル・何番目の玉・構成・範囲）・
-    /// 反転・面の並びの種類が変わると変わる
-    pub fn surf_sig(&self) -> String {
-        let rows = match self.kind {
-            ElemKind::Lens | ElemKind::Plate => self.lens_rows(),
-            _ => self.surf_rows(),
-        };
-        let kinds: Vec<SurfKind> = rows.iter().map(|r| r.kind).collect();
-        format!(
-            "{:?}|{}|{}|{}|{}|{}|{:?}|{}|{:?}|{:?}",
-            self.kind,
-            self.part_vendor(),
-            self.part_no(),
-            self.source_file(),
-            self.zmx_lens_no(),
-            self.zmx_config(),
-            self.range(),
-            self.reversed(),
-            self.bs().form,
-            kinds
-        )
-    }
-
-    /// 位置もロックしている（図・キーで動かせず、偏心・傾き・後の空気も変えられない）
-    pub fn fixed(&self) -> bool {
-        self.locked && self.lock_place
     }
 
     /// 前面を絞りにできる要素（玉のブロックになるもの。ユーザーカタログの項目は群なので除く）
@@ -452,7 +412,6 @@ impl Pick {
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
             kind,
-            after: vec![Air::new(kind.new_air())],
             ..Pick::default()
         };
         match kind {

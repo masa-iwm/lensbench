@@ -177,12 +177,6 @@ impl Pick {
             }
         }
         self.set_edits(&keep);
-        // 面の数え方の印（自作の玉は面の表にすると変わる）
-        self.edits_for = if keep.is_empty() && self.ops().is_empty() {
-            String::new()
-        } else {
-            self.surf_sig()
-        };
     }
 
     /// 中身（種類ごとの欄）に書く。書けたか
@@ -458,10 +452,6 @@ impl Pick {
         };
         if let Some(o) = self.ops_mut() {
             o.retain_mut(|o| map_refs(o, &own));
-        }
-        // 面の数え方の印も今の並びに（印が古いと、開いたときに上書きを外してしまう）
-        if !self.edits_for.is_empty() {
-            self.edits_for = self.surf_sig();
         }
     }
 }

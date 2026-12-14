@@ -601,10 +601,16 @@ impl Core {
                     FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
                     _ => None,
                 };
+                // カタログの玉を足したら中身をロックする（見え方）
+                let locks: Vec<String> = match &e {
+                    FigEdit::Insert { lock: true, .. } => sel.iter().cloned().collect(),
+                    _ => Vec::new(),
+                };
+                let v = self.d.doc.gui_view().locking(&locks);
                 // 当てる先が無い（行が無い・間隔の無い所）編集は断る
                 let r = fig_ops(&t, st.as_deref(), &e)
                     .ok_or_else(cant)
-                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)));
+                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_view(&ops, v)));
                 if let (Ok(()), Some(id)) = (&r, sel) {
                     let k = self.d.doc.view().ids().iter().position(|x| *x == id);
                     if let Some(k) = k {
@@ -623,8 +629,9 @@ impl Core {
     /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: crate::combo_doc::CatEdit) {
         use crate::combo_doc::CatEdit;
-        let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel)| {
-            self.apply_doc_ops(&ops)?;
+        let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel, locks)| {
+            let v = self.d.doc.gui_view().locking(&locks);
+            self.apply_doc_view(&ops, v)?;
             let k = sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
             if let Some(k) = k {
                 self.d.p.combo_view.select(k);
@@ -647,7 +654,7 @@ impl Core {
         let mut v = self.d.doc.gui_view().clone();
         let r = after.ops(&before, &t, v.state.as_deref()).and_then(|ops| {
             let id = &after.id;
-            v.set_lock(id, after.pick.locked(), after.pick.lock_place());
+            v.set_lock(id, after.locked, after.lock_place);
             self.apply_doc_view(&ops, v)
         });
         if let Err(e) = r {

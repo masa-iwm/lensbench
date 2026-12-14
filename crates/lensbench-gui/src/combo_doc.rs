@@ -525,7 +525,7 @@ impl ComboDoc {
         let view = self.view();
         let n = view.len();
         let at = after.map_or(n, |k| k + 1);
-        let (pick, air) = pick_from(r);
+        let (pick, air, lock) = pick_from(r);
         let mut edits = Vec::new();
         // 最後に足す: 前の最後の要素の後（像面までだった空気）は小さな間隔にし、足した玉の後の空気は系ができたら
         // 近軸の焦点まで（2 枚目で像面が遠くに残って像が崩れない）。間に入れるときは前の空気を半分ずつ分ける
@@ -544,6 +544,7 @@ impl ComboDoc {
             pick: Box::new(pick),
             air,
             split: !last,
+            lock,
         });
         CatEdit::Fig {
             edits,
@@ -551,6 +552,13 @@ impl ComboDoc {
         }
     }
 }
+
+/// カタログの編集の文書の操作、足した要素の id（選ぶ）、中身をロックする要素の id（[`ComboDoc::cat_ops`]）
+pub(crate) type CatOps = (
+    Vec<lensbench_project::doc_ops::DocOp>,
+    Option<String>,
+    Vec<String>,
+);
 
 /// カタログのパネルから組合せへの編集（GUI が文書の操作にして当てる、`Core::apply_cat`）
 #[derive(Clone, Debug)]
@@ -574,7 +582,7 @@ impl ComboDoc {
             .pick_at(k)
             .filter(|p| p.is_lens_like())
             .ok_or_else(|| tr("Only a lens can be replaced with a catalog lens").to_string())?;
-        let (new, _) = pick_from(r);
+        let (new, ..) = pick_from(r);
         if !new.is_lens_like() || r.kind != RowKind::Lens {
             return Err(tr("Only a catalog lens can replace a lens").into());
         }
@@ -621,13 +629,11 @@ impl ComboDoc {
         lensbench_combo::doc_edit::pick_in(&self.truth, &id)
     }
 
-    /// カタログの編集 e の文書の操作（今の正に当てる形）と、足した要素の id（当てた後に選ぶ）。玉を足すのは図の編集
-    /// （[`lensbench_combo::fig_edit::fig_ops`] を当てた文書に順に積む）、機構部品は並びの差、差し替えは要素の
-    /// ブロックの置き換え（`replace_block`、id を型番から付け直すなら `rename_block`）。操作にできない形は断る
-    pub(crate) fn cat_ops(
-        &self,
-        e: &CatEdit,
-    ) -> Result<(Vec<lensbench_project::doc_ops::DocOp>, Option<String>), String> {
+    /// カタログの編集 e の文書の操作（今の正に当てる形）、足した要素の id（当てた後に選ぶ）と、当てた後に中身を
+    /// ロックする要素の id（カタログの玉、見え方）。玉を足すのは図の編集（[`lensbench_combo::fig_edit::fig_ops`] を
+    /// 当てた文書に順に積む）、機構部品は並びの差、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から
+    /// 付け直すなら `rename_block`）。操作にできない形は断る
+    pub(crate) fn cat_ops(&self, e: &CatEdit) -> Result<CatOps, String> {
         use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
         use lensbench_project::doc_ops::{apply, diff, DocOp};
         let cant = || tr("This value cannot be changed here").to_string();
@@ -639,18 +645,24 @@ impl ComboDoc {
                     FigEdit::Insert { pick, .. } => Some(new_id(t, pick)),
                     _ => None,
                 });
-                let (mut d, mut all) = (t.clone(), Vec::new());
+                let (mut d, mut all, mut locks) = (t.clone(), Vec::new(), Vec::new());
                 for e in edits {
+                    if let FigEdit::Insert {
+                        pick, lock: true, ..
+                    } = e
+                    {
+                        locks.push(new_id(&d, pick));
+                    }
                     let ops = fig_ops(&d, st, e).ok_or_else(cant)??;
                     d = apply(&d, &ops)?;
                     all.extend(ops);
                 }
-                Ok((all, sel))
+                Ok((all, sel, locks))
             }
             CatEdit::Mechanics(ms) => {
                 let mut d = t.clone();
                 d.mechanics.clone_from(ms);
-                Ok((diff(t, &d)?, None))
+                Ok((diff(t, &d)?, None, Vec::new()))
             }
             CatEdit::Replace(k, p) => {
                 // id の無い要素（開いた文書の要素はいつも id を持つ）は断る
@@ -663,14 +675,19 @@ impl ComboDoc {
                     with: Box::new(p.out_block(&id)),
                 }];
                 // 型番を id にしていた玉は、新しい品の型番（使われていれば `型番#2`…）に付け直す
-                if p.id().is_empty() && p.part_no() != id {
+                if p.id().is_empty() && lensbench_combo::fig_edit::part_id(p.part_no()) != id {
                     let d = apply(t, &ops)?;
                     let to = new_id(&d, p);
                     if to != id {
-                        ops.push(DocOp::RenameBlock { block: id, to });
+                        ops.push(DocOp::RenameBlock {
+                            block: id.clone(),
+                            to,
+                        });
                     }
                 }
-                Ok((ops, None))
+                // 差し替えた先はカタログの玉なので中身をロックする（位置のロックは元のまま。見え方は操作の前に当てる
+                // ので前の id で、付け直した id に付いていく）
+                Ok((ops, None, vec![id]))
             }
         }
     }
@@ -679,8 +696,10 @@ impl ComboDoc {
     /// （続けて足すとその後ろへ）。当てられなければ panic
     #[cfg(test)]
     pub(crate) fn apply_cat(&mut self, e: CatEdit) {
-        let (ops, sel) = self.cat_ops(&e).unwrap_or_else(|e| panic!("{e}"));
-        self.apply_ops(&ops, None).unwrap_or_else(|e| panic!("{e}"));
+        let (ops, sel, locks) = self.cat_ops(&e).unwrap_or_else(|e| panic!("{e}"));
+        let v = self.gui_view.locking(&locks);
+        self.apply_ops(&ops, Some(&v))
+            .unwrap_or_else(|e| panic!("{e}"));
         if let Some(k) = sel.and_then(|id| self.view().ids().iter().position(|x| *x == id)) {
             self.insert_after = Some(k);
         }
@@ -773,6 +792,7 @@ mod tests {
                 pick: Box::new(pick),
                 air: 5.0,
                 split: true,
+                lock: false,
             }],
             refocus: false,
         });
@@ -801,6 +821,69 @@ mod tests {
         let t3 = serde_json::to_value(d.truth()).unwrap();
         assert!(t3.to_string().contains("\"id\":\"BBB\""), "{t3}");
         assert!(!t3.to_string().contains("\"id\":\"AAA\""), "{t3}");
+    }
+
+    /// カタログの玉は足すと中身がロックされ（見え方）、差し替えた先もロック（位置のロックは元のまま）。カタログでない
+    /// 要素はロックしない
+    #[test]
+    fn catalog_lenses_come_locked() {
+        use lensbench_combo::fig_edit::FigEdit;
+        let row = |part: &str| LensRow {
+            vendor: "V".into(),
+            part: part.into(),
+            efl: 50.0,
+            diameter: 25.4,
+            thickness: 3.0,
+            ..Default::default()
+        };
+        let mut d = ComboDoc::default();
+        let e = d.add_row(&row("AAA"), &[]);
+        d.apply_cat(e);
+        assert!(d.gui_view().is_locked("AAA"), "{:?}", d.gui_view());
+        assert!(!d.gui_view().place_locked("AAA"));
+        // 中身のロックを外し位置だけロックして差し替えると、中身はロックし位置のロックは残る
+        let mut v = d.gui_view().clone();
+        v.set_lock("AAA", false, true);
+        d.apply_ops(&[], Some(&v)).unwrap();
+        let (_, e) = d.replace_row(0, &row("BBB")).unwrap();
+        d.apply_cat(e);
+        assert!(d.gui_view().is_locked("BBB"), "{:?}", d.gui_view());
+        assert!(d.gui_view().place_locked("BBB"));
+        assert!(!d.gui_view().is_locked("AAA"));
+        d.apply_cat(CatEdit::Fig {
+            edits: vec![FigEdit::Insert {
+                at: 0,
+                pick: Box::new(crate::combo::Pick::new(crate::combo::ElemKind::Plate)),
+                air: 5.0,
+                split: true,
+                lock: false,
+            }],
+            refocus: false,
+        });
+        assert_eq!(d.gui_view().locked, vec!["BBB".to_string()]);
+    }
+
+    /// 型番に `/`・`:` を含む品も、型番から付いた id（`-` に替えたもの）なら差し替えで新しい型番の id に付け直す
+    #[test]
+    fn swapping_renames_ids_made_from_part_numbers() {
+        let row = |part: &str| LensRow {
+            vendor: "V".into(),
+            part: part.into(),
+            efl: 50.0,
+            diameter: 25.4,
+            thickness: 3.0,
+            ..Default::default()
+        };
+        let mut d = ComboDoc::default();
+        let e = d.add_row(&row("AB/12"), &[]);
+        d.apply_cat(e);
+        assert_eq!(d.view().ids(), vec!["AB-12".to_string()]);
+        let (_, e) = d.replace_row(0, &row("CD:3")).unwrap();
+        d.apply_cat(e);
+        assert_eq!(d.view().ids(), vec!["CD-3".to_string()]);
+        let p = lensbench_combo::doc_edit::pick_in(d.truth_ref(), "CD-3").unwrap();
+        let q = p.replaced_by(crate::catalog::pick_from(&row("EF/4")).0);
+        assert_eq!(q.id(), "", "the id is made again from the new part");
     }
 
     /// カタログの玉を最後に足すと、前の最後の玉の後（像面までだった空気）は 5 mm になり、像面は系ができたら近軸の

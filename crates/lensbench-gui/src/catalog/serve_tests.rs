@@ -146,7 +146,7 @@ fn json_catalog_parts_build() {
         // 空の文書（前の絞りの径 5）の後ろへ順に足す
         let mut d = ComboDoc::default();
         for p in &parts {
-            let (q, air) = pick_from(&row(p));
+            let (q, air, lock) = pick_from(&row(p));
             let at = d.view().len();
             d.apply_cat(crate::combo_doc::CatEdit::Fig {
                 edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
@@ -154,6 +154,7 @@ fn json_catalog_parts_build() {
                     pick: Box::new(q),
                     air,
                     split: false,
+                    lock,
                 }],
                 refocus: false,
             });

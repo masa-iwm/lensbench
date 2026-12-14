@@ -489,7 +489,12 @@ impl Core {
                     }
                 }
             }
-            Act::DropPick { after, pick, air } => {
+            Act::DropPick {
+                after,
+                pick,
+                air,
+                lock,
+            } => {
                 // 面 after を持つ要素の後（要素の外の面なら、その面より前の要素の後）
                 let at = spans
                     .iter()
@@ -501,6 +506,7 @@ impl Core {
                         pick,
                         air,
                         split: true,
+                        lock,
                     },
                 ));
             }

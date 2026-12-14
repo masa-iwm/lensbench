@@ -87,6 +87,7 @@ fn fig_ops_give_the_expected_documents() {
                         pick: Box::new(Pick::new(kind)),
                         air: 7.5,
                         split,
+                        lock: false,
                     });
                 }
             }
@@ -136,6 +137,7 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
             pick: Box::new(Pick::new(kind)),
             air,
             split,
+            lock: false,
         };
         let q = apply(&p, &fig_ops(&p, None, &e).unwrap().unwrap()).unwrap();
         assert!(matches!(
@@ -145,4 +147,14 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
         ex.line(format!("{kind:?}"), outcome(&Ok(q)));
     }
     ex.check();
+}
+
+/// カタログの品の id は型番から付け、id に使えない `/`・`:` は `-` に、前後の空白は外す（足した文書が読める）
+#[test]
+fn catalog_ids_avoid_bad_characters() {
+    let p = lensbench_combo::doc_open::empty();
+    let id = |part: &str| lensbench_combo::fig_edit::new_id(&p, &Pick::new_catalog("V", part));
+    assert_eq!(id("AC254-050-A"), "AC254-050-A");
+    assert_eq!(id(" LA1/2:B "), "LA1-2-B");
+    assert_eq!(id("  "), ElemKind::Catalog.prefix().to_string() + "1");
 }

@@ -107,6 +107,7 @@ fn remove_plane_ops_give_the_expected_documents() {
                 pick: Box::new(Pick::new(ElemKind::Surfaces)),
                 air: 1.5,
                 split: false,
+                lock: false,
             };
             let Some(Ok(ops)) = fig_ops(&p0, None, &e) else {
                 ex.line(format!("{f} at {at}"), "no insert");

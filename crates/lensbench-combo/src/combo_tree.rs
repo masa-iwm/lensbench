@@ -17,6 +17,16 @@ pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
         (None, Some(i)) => (i as usize, true),
         _ => return Err("surface_edits: surface or coordinate_break".into()),
     };
+    let set = e["set"].as_object().cloned().unwrap_or_default();
+    set_items(i, cb, &set)
+}
+
+/// 面 i（cb なら座標ブレーク i）の上書きの `set` を (面, GUI の欄の名前, 値) に開く（[`edit_items`]）
+pub(crate) fn set_items(
+    i: usize,
+    cb: bool,
+    set: &serde_json::Map<String, Value>,
+) -> Result<Vec<(usize, String, Value)>, String> {
     let name = |k: &str| {
         if cb {
             format!("{CB_FIELD}{k}")
@@ -24,9 +34,8 @@ pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
             k.to_string()
         }
     };
-    let set = e["set"].as_object().cloned().unwrap_or_default();
     let mut out = Vec::new();
-    for (k, v) in &set {
+    for (k, v) in set {
         if matches!(k.as_str(), "semi" | "mech") {
             out.push((
                 i,

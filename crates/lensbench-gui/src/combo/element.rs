@@ -43,8 +43,8 @@ pub(crate) fn draft_of(
 ) -> Option<(ElemDoc, ElemCx)> {
     let st = v.state.clone();
     let mut d = ElemDoc::read(t, st.as_deref(), id)?;
-    *d.pick.locked_mut() = v.is_locked(id);
-    *d.pick.lock_place_mut() = v.place_locked(id);
+    d.locked = v.is_locked(id);
+    d.lock_place = v.place_locked(id);
     let cx = ElemCx {
         k,
         last,
@@ -79,11 +79,11 @@ pub(crate) fn element_settings(
         ui.label(RichText::new(format!("{}. {}", k + 1, p.label())).strong());
         ui.label(RichText::new(p.kind().label()).color(weak));
         head(ui, p);
-        ui.checkbox(p.locked_mut(), tr("Lock")).on_hover_text(tr(
+        ui.checkbox(&mut d.locked, tr("Lock")).on_hover_text(tr(
             "A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)",
         ));
-        if p.locked() {
-            ui.checkbox(p.lock_place_mut(), tr("Position too")).on_hover_text(tr(
+        if d.locked {
+            ui.checkbox(&mut d.lock_place, tr("Position too")).on_hover_text(tr(
                 "Also lock the position (drag, keys, decenter, tilt) and the air after",
             ));
         }
@@ -97,7 +97,7 @@ pub(crate) fn element_settings(
                 .color(ui.visuals().warn_fg_color),
             );
             if ui
-                .add_enabled(!p.locked(), egui::Button::new(tr("Revert")))
+                .add_enabled(!d.locked, egui::Button::new(tr("Revert")))
                 .on_hover_text(tr(
                     "Drop the values changed in the surface table (including stop, solves and pickups)",
                 ))
@@ -111,7 +111,7 @@ pub(crate) fn element_settings(
         }
     });
     // ロックは中身（種類ごとの欄・面・反転）だけを止める。位置・後の空気は「位置も」で止める。ON/OFF はいつも変えられる
-    let locked = p.locked();
+    let locked = d.locked;
     let mut remap = None;
     ui.add_enabled_ui(!locked, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -135,7 +135,7 @@ pub(crate) fn element_settings(
         }
     });
     let (air, medium) = (&mut d.air, &mut d.medium);
-    ui.add_enabled_ui(!p.fixed(), |ui| {
+    ui.add_enabled_ui(!(d.locked && d.lock_place), |ui| {
         ui.horizontal_wrapped(|ui| {
             if place_fields(p.kind()) {
                 match detail {

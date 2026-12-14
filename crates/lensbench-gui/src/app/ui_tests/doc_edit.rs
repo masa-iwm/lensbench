@@ -768,7 +768,7 @@ fn element_drafts_go_through_document_ops() {
         |d| d.es.place.decenter[1] = 0.2,
         |d| d.air = 44.0,
         |d| d.group = vec!["back".into()],
-        |d| *d.pick.locked_mut() = true,
+        |d| d.locked = true,
         |d| d.es.on = !d.es.on,
     ];
     for (k, e) in edits.iter().enumerate() {
@@ -1023,12 +1023,14 @@ fn element_buttons_go_through_document_ops() {
             pick: Box::new(Pick::new(ElemKind::Plate)),
             air: 4.0,
             split: true,
+            lock: false,
         },
         FigEdit::Insert {
             at: 99,
             pick: Box::new(Pick::new(ElemKind::Lens)),
             air: 5.0,
             split: false,
+            lock: false,
         },
         FigEdit::Swap { k: 0, dir: 1 },
         FigEdit::Remove(1),
@@ -1283,6 +1285,7 @@ fn bs_port_edits_go_through_document_ops() {
             bs: bs.clone(),
             port: 2,
             pick: Box::new(Pick::new(ElemKind::Lens)),
+            air: ElemKind::Lens.new_air(),
         },
         PortEdit::Remove {
             bs: bs.clone(),

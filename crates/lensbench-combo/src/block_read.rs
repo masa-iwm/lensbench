@@ -97,11 +97,11 @@ impl BlockRead for Block {
         let Some(f) = self.faces().filter(|f| !f.surface_edits.is_empty()) else {
             return Vec::new();
         };
-        let v = serde_json::to_value(&f.surface_edits).unwrap_or_default();
-        v.as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|e| crate::combo_tree::edit_items(e).unwrap_or_default())
+        f.surface_edits
+            .iter()
+            .flat_map(|e| {
+                crate::combo_tree::set_items(e.surface, e.coordbrk, &e.set).unwrap_or_default()
+            })
             .map(|(surface, field, value)| SurfEdit {
                 surface,
                 field,

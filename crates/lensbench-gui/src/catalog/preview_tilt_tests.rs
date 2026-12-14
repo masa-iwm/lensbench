@@ -54,12 +54,12 @@ fn catalog_lens_locked_by_default() {
         pieces: 1,
         ..Default::default()
     };
-    assert!(pick_from(&lens).0.locked());
+    assert!(pick_from(&lens).2);
     let mirror = LensRow {
         mirror: Some((f64::INFINITY, 0.0)),
         ..lens
     };
-    assert!(!pick_from(&mirror).0.locked());
+    assert!(!pick_from(&mirror).2);
 }
 
 /// 足す要素の後の空気の初めの値: カタログの玉は焦点距離、鏡は 20、BS は 10（焦点距離に依らない）

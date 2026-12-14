@@ -41,14 +41,11 @@ macro_rules! ref_field {
 impl Pick {
     copy_field! {
         kind, set_kind, kind_mut, kind: ElemKind;
-        locked, set_locked, locked_mut, locked: bool;
-        lock_place, set_lock_place, lock_place_mut, lock_place: bool;
     }
 
     ref_field! {
         vendor, vendor_mut, vendor: String;
         part, part_mut, part: String;
-        edits_for, edits_for_mut, edits_for: String;
         typed_block, typed_block_mut, block: lensbench_project::Block;
     }
 

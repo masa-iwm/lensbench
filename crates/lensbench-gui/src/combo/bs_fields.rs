@@ -168,6 +168,7 @@ pub(crate) fn bs_ports(
                 edit = Some(PortEdit::Add {
                     bs: id.to_string(),
                     port,
+                    air: pick.kind().new_air(),
                     pick: Box::new(pick),
                 });
             }

@@ -615,6 +615,7 @@ pub(super) fn row_end(
                     after: j,
                     pick: Box::new(p.0.clone()),
                     air: p.1,
+                    lock: p.2,
                 });
             }
         }

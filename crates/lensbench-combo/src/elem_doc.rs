@@ -43,6 +43,11 @@ pub struct ElemDoc {
     pub group: Vec<String>,
     /// 面の並びの行を足した・消した・種類を変えたときの面の番号の付け替え（ほかの所の参照を合わせる）
     pub remap: Option<crate::combo::write_face::RowRemap>,
+    /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる。見え方（`gui.view.locked`）の
+    /// 写しで、[`ElemDoc::ops`] の操作には出ない（[`ElemDoc::read`] は外した形で読み、見え方を持つ側が置く）
+    pub locked: bool,
+    /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない（`gui.view.lock_place`）
+    pub lock_place: bool,
 }
 
 impl ElemDoc {
@@ -118,6 +123,8 @@ impl ElemDoc {
             medium,
             group: group_path(&p.blocks, id).unwrap_or_default(),
             remap: None,
+            locked: false,
+            lock_place: false,
         })
     }
 

@@ -37,6 +37,7 @@ impl Core {
                         pick: Box::new(Pick::new(ElemKind::Surfaces)),
                         air: 0.0,
                         split: false,
+                        lock: false,
                     };
                     let r = fig_ops(self.d.doc.truth_ref(), None, &e)
                         .ok_or_else(|| tr("This value cannot be changed here").to_string())

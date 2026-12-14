@@ -46,12 +46,14 @@ pub enum FigEdit {
     /// 行 k を同じ並びの前（dir < 0）・後の要素と、後の空気ごと入れ替える（図の下の ◀ ▶）
     Swap { k: usize, dir: i32 },
     /// 行 at の前（at が行の数以上なら最後の行の後）に要素 pick を後の空気 air で差し込む。split なら前の空気を
-    /// 半分ずつ分ける（＋足す・カタログの行を落とす）
+    /// 半分ずつ分ける（＋足す・カタログの行を落とす）。lock なら足した要素をロックする（カタログの玉。ロックは
+    /// 見え方の `gui.view.locked` なので [`fig_ops`] の操作には出ず、当てる側が見え方に置く）
     Insert {
         at: usize,
         pick: Box<Pick>,
         air: f64,
         split: bool,
+        lock: bool,
     },
     /// 前の絞り（先頭の id の無い絞り）を、後の空気ごと先頭の要素にする
     MakeStop,
@@ -186,12 +188,19 @@ pub fn fig_ops(
             pick,
             air,
             split,
+            ..
         } => insert_ops(p, &rs, state, *at, pick, *air, *split),
         FigEdit::MakeStop => Some(Ok(make_stop_ops(p).unwrap_or_default())),
     }
 }
 
-/// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。組合せの `ids_all` と同じ）
+/// 型番 part から作る id の元（[`new_id`] がカタログの品に付ける id の頭）。型番の `/`・`:` は id に使えない
+/// （`project.bad_id`）ので `-` に、前後の空白は外す。差し替えで id を付け直すかの判定もこれと比べる
+pub fn part_id(part: &str) -> String {
+    part.trim().replace(['/', ':'], "-")
+}
+
+/// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。型番の `/`・`:` は `-` に）
 pub fn new_id(p: &Project, pick: &Pick) -> String {
     let mut taken = std::collections::BTreeSet::new();
     fn walk<'x>(bs: &'x [Block], out: &mut std::collections::BTreeSet<&'x str>) {
@@ -209,9 +218,10 @@ pub fn new_id(p: &Project, pick: &Pick) -> String {
         }
     }
     walk(&p.blocks, &mut taken);
-    let catalog = pick.kind() == ElemKind::Catalog;
-    let base = if catalog && !pick.part_no().is_empty() {
-        pick.part_no().to_string()
+    let part = part_id(pick.part_no());
+    let catalog = pick.kind() == ElemKind::Catalog && !part.is_empty();
+    let base = if catalog {
+        part
     } else {
         pick.kind().prefix().to_string()
     };
@@ -303,15 +313,14 @@ fn insert_ops(
             inner.and_then(|i| port_of(p, &path[i].1))
         };
         if let Some((bs, port)) = port {
-            let mut pk = pick.clone();
-            pk.after = vec![crate::combo::Air::new(new_air)];
             return Some(
                 port_ops(
                     &q,
                     &PortEdit::Add {
                         bs,
                         port,
-                        pick: Box::new(pk),
+                        pick: Box::new(pick.clone()),
+                        air: new_air,
                     },
                 )?
                 .map(|o| {

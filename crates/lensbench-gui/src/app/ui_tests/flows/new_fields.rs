@@ -289,6 +289,7 @@ fn flow_catalog_bs_detach() {
                     pick: Box::new(p),
                     air: 10.0,
                     split: false,
+                    lock: false,
                 }],
                 refocus: false,
             });
@@ -342,6 +343,7 @@ fn flow_prism_fields() {
                     pick: Box::new(p),
                     air: 10.0,
                     split: false,
+                    lock: false,
                 }],
                 refocus: false,
             });
@@ -401,6 +403,7 @@ fn flow_catalog_prism_detach() {
                     pick: Box::new(p),
                     air: 10.0,
                     split: false,
+                    lock: false,
                 }],
                 refocus: false,
             });

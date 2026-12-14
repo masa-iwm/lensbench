@@ -303,8 +303,8 @@ struct Drag0 {
     last: (f64, f64),
 }
 
-/// カタログの行をレイアウト図へドラッグするときの荷物
-pub(crate) struct DropPick(pub Pick, pub f64);
+/// カタログの行をレイアウト図へドラッグするときの荷物（要素、後の空気の初めの値、足したらロックするか）
+pub(crate) struct DropPick(pub Pick, pub f64, pub bool);
 
 impl View {
     /// 要素 k の図の上の真ん中（試験の筋書きがポインタで押す）
@@ -387,14 +387,15 @@ impl View {
         }
     }
 
-    /// 経路の at 番目の前に要素 p（後の空気 air）を差し込む編集を積む。間に入れるときは前の空気を半分ずつ分ける
-    /// （カタログの行を落とす）。足した要素は呼ぶ側が当てた後に選ぶ（`Core::apply_fig`）
-    fn insert_at(&mut self, at: usize, p: Pick, air: f64) {
+    /// 経路の at 番目の前に要素 p（後の空気 air、lock ならロックして）を差し込む編集を積む。間に入れるときは前の
+    /// 空気を半分ずつ分ける（カタログの行を落とす）。足した要素は呼ぶ側が当てた後に選ぶ（`Core::apply_fig`）
+    fn insert_at(&mut self, at: usize, p: Pick, air: f64, lock: bool) {
         self.push(FigEdit::Insert {
             at,
             pick: Box::new(p),
             air,
             split: true,
+            lock,
         });
     }
 
@@ -409,6 +410,7 @@ impl View {
             pick: Box::new(p),
             air,
             split: false,
+            lock: false,
         });
     }
 
@@ -692,7 +694,7 @@ pub(crate) fn ui(
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
         if let Some(p) = r.dnd_release_payload::<DropPick>() {
-            view.insert_at(0, p.0.clone(), p.1);
+            view.insert_at(0, p.0.clone(), p.1, p.2);
         } else if r.dnd_hover_payload::<DropPick>().is_some() {
             ui.painter().rect_stroke(
                 r.rect,
@@ -775,7 +777,7 @@ pub(crate) fn ui(
         }
         if let Some(p) = resp.dnd_release_payload::<DropPick>() {
             let at = drop_index(view, q, w.len());
-            view.insert_at(at, p.0.clone(), p.1);
+            view.insert_at(at, p.0.clone(), p.1, p.2);
         }
     }
     let opened = egui::ScrollArea::both()

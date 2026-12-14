@@ -720,7 +720,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         }
         return v;
     }
-    let (mut p, _) = pick_from(r);
+    let (mut p, ..) = pick_from(r);
     let mut air = if r.efl.is_finite() && r.efl.abs() > 1e-3 {
         r.efl.abs()
     } else {
@@ -1356,8 +1356,8 @@ impl Browser {
                         // レイアウト図へドラッグして差し込む
                         // 機構部品は要素でないので図・表へは落とさない（ダブルクリック・「組合せに足す」で機構部品に足す）
                         if resp.drag_started() && r.placeable() && r.kind != RowKind::Mech {
-                            let (p, air) = pick_from(r);
-                            let drop = crate::combo::DropPick(p, air);
+                            let (p, air, lock) = pick_from(r);
+                            let drop = crate::combo::DropPick(p, air, lock);
                             egui::DragAndDrop::set_payload(&resp.ctx, drop);
                             clicked = Some(i);
                         }

@@ -21,11 +21,12 @@ pub enum PortEdit {
     /// 口の先の頭の空気（口から最初の要素まで）を t mm に（空気が無ければ足す）
     Air { bs: String, port: usize, t: f64 },
     /// 口の先の並びの最後（合流があればその前。最後が分岐した BS なら、その既定の口の先の頭）に要素 pick を、後の
-    /// 空気ごと足す
+    /// 空気 air mm ごと足す（合流は後の空気を持たない）
     Add {
         bs: String,
         port: usize,
         pick: Box<Pick>,
+        air: f64,
     },
     /// 口の先の要素 id を後の空気ごと消す
     Remove { bs: String, port: usize, id: String },
@@ -59,7 +60,12 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             }
             Some(set_ports(bs, &ports))
         }
-        PortEdit::Add { bs, port, pick } => {
+        PortEdit::Add {
+            bs,
+            port,
+            pick,
+            air,
+        } => {
             let mut ports = ports_of(p, bs)?;
             // 並びの最後が分岐した BS なら、その既定の口の先の頭（頭の空気の後）へ（組合せの `normalize` と同じく、分岐
             // した BS の後の要素は口の先の頭へ移る）
@@ -96,7 +102,7 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             let mut add = vec![pick.out_block(&id)];
             // 合流は並びの終わりで、後の空気を持たない
             if !pick.is_join() {
-                add.extend(pick.after.iter().map(|a| a.block()));
+                add.push(crate::combo::Air::new(*air).block());
             }
             list.splice(at..at, add);
             Some(set_ports(bs, &ports))

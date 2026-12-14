@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-use crate::combo::{ElemKind, Pick, SurfKind, SurfRow};
+use crate::combo::{Air, ElemKind, Pick, SurfKind, SurfRow};
 use crate::i18n::tr;
 use lensbench_project::{Block, Project};
 use serde_json::Value;
@@ -14,12 +14,17 @@ use serde_json::Value;
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
 type Part = (ElemKind, Range<usize>);
 
-/// 面の並び p の面 rel の後を硝材 glass にした面の行と分け方
-fn into_surfaces(p: &Pick, rel: usize, glass: &str) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
+/// 面の並び p（後の空気の厚さ air）の面 rel の後を硝材 glass にした面の行と分け方
+fn into_surfaces(
+    p: &Pick,
+    air: f64,
+    rel: usize,
+    glass: &str,
+) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
     let mut rows = p.surf_rows();
     let n = rows.len();
-    rows[n - 1].t += p.after.first().map_or(0.0, |a| a.t);
+    rows[n - 1].t += air;
     let i = nth_face(&rows, rel).ok_or_else(outside)?;
     let std = |r: &SurfRow| r.kind == SurfKind::Standard;
     if !std(&rows[i]) || rows.get(i + 1).is_some_and(|r| !std(r)) {
@@ -46,8 +51,8 @@ fn into_surfaces(p: &Pick, rel: usize, glass: &str) -> Result<(Vec<SurfRow>, Vec
     Ok((rows, parts))
 }
 
-/// 自作の玉 p の面 rel の後の硝材を外した面の行と分け方
-fn out_of_lens(p: &Pick, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
+/// 自作の玉 p（後の空気の厚さ air）の面 rel の後の硝材を外した面の行と分け方
+fn out_of_lens(p: &Pick, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     if p.reversed() {
         return Err(tr("Unreverse the lens first to change its glass to air").into());
     }
@@ -57,7 +62,7 @@ fn out_of_lens(p: &Pick, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String
         return Err(outside());
     }
     // 玉の最後の面の厚さは使わないので、要素の後の空気にする
-    rows[n - 1].t = p.after.first().map_or(0.0, |a| a.t);
+    rows[n - 1].t = air;
     rows[rel].glass.clear();
     let kind = |r: &[SurfRow]| {
         if r.len() >= 2 && r[..r.len() - 1].iter().any(|x| !x.glass.is_empty()) {
@@ -74,9 +79,14 @@ fn out_of_lens(p: &Pick, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String
     Ok((rows, parts))
 }
 
-/// 要素 p（後の空気も）を、面の行 rows（厚さは次の面までの間隔）を parts に分けた要素にする。最初の部分が id・
-/// ロックなどを引き継ぎ、p の面の上書き・操作は分けた先の面へ移す
-fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, String> {
+/// 要素 p（後の空気の並び after）を、面の行 rows（厚さは次の面までの間隔）を parts に分けた要素と後の空気に
+/// する。最初の部分が id と後の空気（id・媒質）を引き継ぎ、p の面の上書き・操作は分けた先の面へ移す
+fn split(
+    p: &Pick,
+    after: &[Air],
+    rows: Vec<SurfRow>,
+    parts: Vec<Part>,
+) -> Result<Vec<(Pick, Vec<Air>)>, String> {
     // 元の面（座標ブレークを除く番号）→ (部分, 部分の中の面)
     let mut face_of = Vec::new();
     for (pi, part) in parts.iter().enumerate() {
@@ -88,7 +98,7 @@ fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, St
             }
         }
     }
-    let mut out: Vec<Pick> = parts
+    let mut out: Vec<(Pick, Vec<Air>)> = parts
         .iter()
         .enumerate()
         .map(|(pi, part)| {
@@ -107,8 +117,16 @@ fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, St
             q.set_block(Pick::new(part.0).block);
             // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
             let mut rs = rows[part.1.clone()].to_vec();
-            // 最後の面の後の間隔は要素の後の空気
-            q.set_air(rs.last().map_or(0.0, |r| r.t));
+            // 最後の面の後の間隔は要素の後の空気（最初の部分は元の空気の id・媒質のまま。空気が無く間隔も 0 なら
+            // 作らない）
+            let t = rs.last().map_or(0.0, |r| r.t);
+            let mut airs = if pi == 0 { after.to_vec() } else { Vec::new() };
+            if t != 0.0 || !airs.is_empty() || pi > 0 {
+                if airs.is_empty() {
+                    airs.push(Air::default());
+                }
+                airs[0].t = t;
+            }
             if let Some(r) = rs.last_mut() {
                 r.t = 0.0;
             }
@@ -131,13 +149,7 @@ fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, St
             } else {
                 q.set_surf_rows(&rs);
             }
-            if pi > 0 {
-                if let Some(a) = q.after.first_mut() {
-                    a.id.clear();
-                }
-            }
-            q.edits_for.clear();
-            q
+            (q, airs)
         })
         .collect();
     // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）
@@ -150,12 +162,12 @@ fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, St
         let &(pi, f) = face_of.get(e.surface).ok_or_else(outside)?;
         let mut e = e.clone();
         e.surface = f;
-        out[pi].with_edits(|v| v.push(e));
+        out[pi].0.with_edits(|v| v.push(e));
     }
     // 絞りの面も分けた先の面へ
     if let Some(i) = p.stop() {
         let &(pi, f) = face_of.get(i).ok_or_else(outside)?;
-        out[pi].set_stop(Some(f));
+        out[pi].0.set_stop(Some(f));
     }
     for o in p.ops() {
         let mut o = o.clone();
@@ -173,7 +185,7 @@ fn split(p: &Pick, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<Vec<Pick>, St
             }
         });
         match part {
-            Some(pi) if ok => out[pi].ops_mut().ok_or_else(outside)?.push(o),
+            Some(pi) if ok => out[pi].0.ops_mut().ok_or_else(outside)?.push(o),
             _ => {
                 return Err(tr(
                     "A solve or pickup links surfaces that would be in different elements, so the element cannot be split",
@@ -264,17 +276,18 @@ pub fn reshape_doc(
         .iter()
         .take_while(|x| matches!(x, Block::Air { .. }))
         .count();
-    let mut pk = Pick::of_block(&serde_json::to_value(&b).ok()?).ok()?;
-    pk.after = list[i + 1..i + 1 + airs]
+    let pk = Pick::of_block(&serde_json::to_value(&b).ok()?).ok()?;
+    let after: Vec<Air> = list[i + 1..i + 1 + airs]
         .iter()
-        .filter_map(crate::combo::Air::of_block)
+        .filter_map(Air::of_block)
         .collect();
-    let air_id = pk.after.first().map(|a| a.id.clone()).unwrap_or_default();
+    let air_id = after.first().map(|a| a.id.clone()).unwrap_or_default();
+    let air_t = after.first().map_or(0.0, |a| a.t);
     // 組合せと同じく硝材で分ける（空なら玉の中を空気に）
     let shaped = if glass.is_empty() {
-        out_of_lens(&pk, rel)
+        out_of_lens(&pk, air_t, rel)
     } else {
-        into_surfaces(&pk, rel, glass)
+        into_surfaces(&pk, air_t, rel, glass)
     };
     let (rows, parts) = match shaped {
         Ok(x) => x,
@@ -320,7 +333,7 @@ pub fn reshape_doc(
         )
         .into()));
     }
-    let out = match split(&pk, rows, parts) {
+    let out = match split(&pk, &after, rows, parts) {
         Ok(x) => x,
         Err(e) => return Some(Err(e)),
     };
@@ -329,12 +342,12 @@ pub fn reshape_doc(
     list.drain(i..i + 1 + airs);
     let mut at = i;
     let mut later = Vec::new();
-    for (n, part) in out.iter().enumerate() {
+    for (n, (part, after)) in out.iter().enumerate() {
         if n > 0 {
             later.push((at, part));
         }
         list.insert(at, part.out_block(if n == 0 { id } else { "" }));
-        for a in &part.after {
+        for a in after {
             at += 1;
             list.insert(at, a.block());
         }

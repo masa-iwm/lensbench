@@ -4,15 +4,10 @@ use super::*;
 use lensbench_project::{Block, OffMode};
 
 impl Pick {
-    /// 種類を変えた要素。置き方・後の空気・ON/OFF・状態ごとの値・id・ロックは残し、種類ごとの欄は新しい種類の
-    /// 既定にする（前の種類のファイル・面・上書きなどを持ち越さない）
+    /// 種類を変えた要素。置き方・ON/OFF・id は残し、種類ごとの欄は新しい種類の既定にする（前の種類のファイル・
+    /// 面・上書きなどを持ち越さない）
     pub fn retyped(&self, kind: ElemKind) -> Pick {
-        let mut p = Pick {
-            after: self.after.clone(),
-            locked: self.locked,
-            lock_place: self.lock_place,
-            ..Pick::new(kind)
-        };
+        let mut p = Pick::new(kind);
         *p.id_mut() = self.id().to_string();
         p.keep_place(self);
         p
@@ -35,21 +30,17 @@ impl Pick {
     }
 
     /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
-    /// 置き方・後の空気・ON/OFF・状態ごとの値・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
-    /// 反転は新しい品が反転できるときだけ残す。id が前の型番そのものなら、新しい型番から付け直す（空いていれば
+    /// 置き方・ON/OFF・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
+    /// 反転は新しい品が反転できるときだけ残す。id が前の型番から作った id（[`crate::fig_edit::part_id`]）そのものなら、新しい型番から付け直す（空いていれば
     /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
     pub fn replaced_by(&self, new: Pick) -> Pick {
         let keep = self.retyped(new.kind);
-        let id = if !keep.id().is_empty() && keep.id() == self.part_no() {
+        let id = if !keep.id().is_empty() && keep.id() == crate::fig_edit::part_id(self.part_no()) {
             String::new()
         } else {
             keep.id().to_string()
         };
-        let mut p = Pick {
-            after: keep.after,
-            lock_place: keep.lock_place,
-            ..new
-        };
+        let mut p = new;
         *p.id_mut() = id;
         p.keep_place(self);
         p.set_stop_front(self.stop_front());

@@ -461,6 +461,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
         pick: Box::new(Pick::new(ElemKind::Lens)),
         air: 5.0,
         split: false,
+        lock: false,
     }))
     .unwrap();
     let ed = lensbench_project::expand(&w.p, &env, &Default::default()).unwrap();
