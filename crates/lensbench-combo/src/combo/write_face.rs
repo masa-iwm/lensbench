@@ -451,7 +451,6 @@ impl Pick {
             })
         };
         self.with_edits(|v| remap(v));
-        self.shift_face_picks(map);
         self.set_stop(self.stop().and_then(map));
         let own = |r: &mut BlockRef| match r {
             BlockRef::Sys(Ref::Index(i)) => map(*i).map(|j| *i = j).is_some(),
@@ -563,7 +562,6 @@ impl Pick {
             })
         };
         self.with_edits(|v| remap(v));
-        self.shift_cb_picks(&|i| m.cb_of(i));
     }
 }
 

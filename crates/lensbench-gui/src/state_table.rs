@@ -25,7 +25,6 @@ mod read;
 mod sheet_view;
 pub(crate) use edits::McEdit;
 use faces::face_items;
-pub(crate) use picks::zgroup_removed;
 use read::McElem;
 pub(crate) use read::{McDoc, McRead};
 

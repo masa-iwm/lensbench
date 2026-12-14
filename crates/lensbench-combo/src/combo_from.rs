@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::combo::Air;
-use crate::combo::{ElemKind, Elems, GroupNode, Node, Pick, SurfKind, SurfRow};
+use crate::combo::{ElemKind, Pick, SurfKind, SurfRow};
 use crate::sysset::ApertureKind;
 use lensbench_project::{Block, FieldsSpec, Project};
 
@@ -414,113 +413,11 @@ pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sy
     Ok(t.snap())
 }
 
-/// ブロックの並びを要素の並びにする（群は群のノード、分岐のある BS は口の先）。branch は BS の口の先の並び。
-/// names は読んだ群の名前（同じ名前の群を見つけ、id の無い群の名前と重ならないように）
-fn list(bs: &[Block], branch: bool, names: &mut Vec<String>) -> R<Elems> {
-    let e = Elems(items(bs, names)?);
-    let n = e.len();
-    for (k, p) in e.iter().enumerate() {
-        // 後に何も置けない要素: 分岐のある BS・合流（並びの最後）と、口の先の往路を戻る鏡（BS へ戻る）
-        let last = p.is_branched() || p.is_join();
-        let back = branch && p.kind == ElemKind::Mirror && p.mirror().back;
-        if (last || back) && (!p.after.is_empty() || k + 1 != n) {
-            return Err(if back {
-                let m = p.id();
-                format!(
-                    "mirror {m} goes back in a BS branch, so it must be the last block of the branch"
-                )
-            } else if p.is_join() {
-                "blocks after a join".to_string()
-            } else {
-                "blocks after a branched splitter".to_string()
-            });
-        }
-    }
-    Ok(e)
-}
-
 /// 種類 kind の要素で、ブロック b（id も）を持つもの
 fn held(kind: ElemKind, b: &Block) -> Pick {
     let mut p = Pick::new(kind);
     p.block = b.clone();
     p
-}
-
-/// ノードの並びの最後の要素（群の中も）
-fn last_pick(v: &mut [Node]) -> Option<&mut Pick> {
-    match v.last_mut()? {
-        Node::Elem(p) => Some(p),
-        Node::Group(g) => g.items.last_mut(),
-    }
-}
-
-/// 要素のノード（後の空気は続く空気のブロックから）
-fn elem_node(mut p: Pick) -> Node {
-    p.after.clear();
-    Node::Elem(Box::new(p))
-}
-
-/// ブロックの並びをノードの並びに（空気は前の要素の後の空気、群は群のノード）
-fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
-    let mut out: Vec<Node> = Vec::new();
-    for b in bs {
-        match b {
-            Block::Air { .. } => {
-                let last = last_pick(&mut out).ok_or("air before the first element")?;
-                last.after.extend(Air::of_block(b));
-            }
-            Block::Group {
-                id,
-                name: label,
-                role,
-                shift,
-                blocks,
-                place,
-                faces,
-            } => {
-                // id の無い群（文書を開くときに振る。ブロック 1 つから作るときだけ残る）は、ほかの群と重ならない名前
-                let name = if id.is_empty() {
-                    (1..)
-                        .map(|k| format!("G{k}"))
-                        .find(|n| !names.contains(n))
-                        .expect("名前")
-                } else {
-                    id.clone()
-                };
-                // 群の欄で書けない群（同じ名前、群自身の面の上書き・操作・絞り）は、群のブロックをそのまま持つ要素
-                let mut inner_names = names.clone();
-                inner_names.push(name.clone());
-                let inner = (*faces == Default::default() && !names.contains(&name))
-                    .then(|| items(blocks, &mut inner_names).ok())
-                    .flatten()
-                    .filter(|inner| !Elems(inner.clone()).is_empty());
-                let Some(inner) = inner else {
-                    out.push(elem_node(held(ElemKind::Raw, b)));
-                    continue;
-                };
-                *names = inner_names;
-                out.push(Node::Group(GroupNode {
-                    name,
-                    role: serde_json::to_value(role)
-                        .ok()
-                        .and_then(|r| r.as_str().map(str::to_string))
-                        .unwrap_or_default(),
-                    shift: *shift,
-                    place: place.clone(),
-                    // この群のブロックの並びの終わりの空気（内の群の中の空気は内の群が数える）
-                    tail_air: blocks
-                        .iter()
-                        .rev()
-                        .take_while(|x| matches!(x, Block::Air { .. }))
-                        .count(),
-                    label: label.clone(),
-                    items: Elems(inner),
-                }));
-            }
-            _ => out.push(elem_node(elem_or_raw(b, names)?)),
-        }
-    }
-    Ok(out)
 }
 
 /// 分岐のある BS のブロック（口の先 ports を持つ）
@@ -532,12 +429,12 @@ impl Pick {
     /// 要素のブロック 1 つ（[`Pick::out_block`] の JSON）の要素。欄で書けなければブロックをそのまま持つ要素
     pub fn of_block(b: &Value) -> R<Pick> {
         let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
-        elem_or_raw(&b, &mut Vec::new())
+        elem_or_raw(&b)
     }
 }
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
-fn elem_or_raw(b: &Block, names: &mut Vec<String>) -> R<Pick> {
+fn elem_or_raw(b: &Block) -> R<Pick> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す
     let mut b = b.clone();
     let es = b
@@ -549,7 +446,7 @@ fn elem_or_raw(b: &Block, names: &mut Vec<String>) -> R<Pick> {
         let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
         crate::combo_tree::edit_items(&v)?;
     }
-    let mut p = elem_or_raw_inner(&b, names)?;
+    let mut p = elem_or_raw_inner(&b)?;
     if !es.is_empty() {
         match p.block.faces_mut() {
             Some(f) => f.surface_edits = es,
@@ -559,7 +456,7 @@ fn elem_or_raw(b: &Block, names: &mut Vec<String>) -> R<Pick> {
     Ok(p)
 }
 
-fn elem_or_raw_inner(b: &Block, names: &mut Vec<String>) -> R<Pick> {
+fn elem_or_raw_inner(b: &Block) -> R<Pick> {
     // 欄の値を書き戻したブロックが元と同じか（id は比べない）
     let same = |p: &Pick| -> bool {
         let one = |v: Value| -> Option<Value> {
@@ -573,18 +470,15 @@ fn elem_or_raw_inner(b: &Block, names: &mut Vec<String>) -> R<Pick> {
         let a = one(serde_json::to_value(b).unwrap_or_default());
         a.is_some() && a == one(p.block(""))
     };
-    let branched = matches!(b, Block::Splitter { spec, .. } if !spec.ports.is_empty());
-    match elem(b, names) {
-        // 分岐した BS は口の先を並びで持つので、ブロック 1 つでは比べない（全体で比べる）
+    match elem(b) {
+        // BS は欄で書けない項目もブロックに残して持つ（口の先の並びもブロックの `ports` のまま）
         Ok(p) if p.kind == ElemKind::Splitter || same(&p) => Ok(p),
-        // 分岐のある BS はそのまま持てない（後に要素を置けない。口の先は並びで持つ）
-        r if branched => r,
         _ => Ok(held(ElemKind::Raw, b)),
     }
 }
 
 /// 要素のブロック 1 つ
-fn elem(b: &Block, names: &mut Vec<String>) -> R<Pick> {
+fn elem(b: &Block) -> R<Pick> {
     use lensbench_project::{ImportSource, LensSource};
     Ok(match b {
         Block::Lens { source, .. } => match source {
@@ -650,27 +544,7 @@ fn elem(b: &Block, names: &mut Vec<String>) -> R<Pick> {
             p.set_surf_rows(&rows);
             p
         }
-        Block::Splitter { spec, .. } => {
-            // 口の先は並びで持つ（ON/OFF・置き方は要素の値へ）
-            let mut p = held(ElemKind::Splitter, b);
-            if let Block::Splitter { spec: s, .. } = &mut p.block {
-                s.ports = Default::default();
-            }
-            if !spec.ports.is_empty() {
-                let ports = &spec.ports;
-                p.ports = vec![Default::default(); 3];
-                for (k, a) in [&ports.b, &ports.c, &ports.d].into_iter().enumerate() {
-                    // 口の先の頭の空気（無い・続く形もそのまま）
-                    let n = a
-                        .iter()
-                        .take_while(|x| matches!(x, Block::Air { .. }))
-                        .count();
-                    p.ports[k].lead = a[..n].iter().filter_map(Air::of_block).collect();
-                    p.ports[k].picks = list(&a[n..], true, names)?;
-                }
-            }
-            p
-        }
+        Block::Splitter { .. } => held(ElemKind::Splitter, b),
         Block::Group { .. }
         | Block::Join { .. }
         | Block::Air { .. }

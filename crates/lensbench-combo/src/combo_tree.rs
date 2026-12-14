@@ -1,68 +1,9 @@
-//! 組合せの分岐: BS の口 B・C・D の先の要素の並び（分岐の木）、BS を通る順の経路、
-//! 今の経路に沿った要素の並び。
-//!
-//! 組合せの要素は木になる。最上位の並びの BS が分岐を持つと、
-//! その BS は並びの最後に置き、口 B（透過）・C（反射）・D（B から戻る光の反射）の先にそれぞれの並び
-//! [`Branch`] を持つ。図・キー・面の表は「今の経路に沿った要素の並び」を番号で扱う（分岐が無ければ
-//! 最上位の並びそのもの）。
+//! BS の口の名前と、面の上書きの項目の名前
 
 use serde_json::{json, Value};
 
-use crate::combo::{Air, ElemKind, Elems, Pick};
-
-/// BS の口の先の並び
-#[derive(Debug, Clone, PartialEq)]
-pub struct Branch {
-    /// BS の口から最初の要素までの空気のブロックの並び（要素が無ければ像面まで）
-    pub(crate) lead: Vec<Air>,
-    pub(crate) picks: Elems,
-}
-
-impl Default for Branch {
-    fn default() -> Self {
-        Branch {
-            lead: vec![Air::new(20.0)],
-            picks: Elems::default(),
-        }
-    }
-}
-
-/// 口の名前（[`Pick::ports`] の番号の順）
+/// 口の名前（口の先の並びの番号 0・1・2 の順）
 pub const PORTS: [&str; 3] = ["B", "C", "D"];
-
-/// 要素の場所: 並びの中の番号と口の番号（0 = B, 1 = C, 2 = D）を交互に並べる。
-/// `[i]` は最上位の i 番目、`[i, p, j]` は最上位の i 番目の BS の口 p の先の j 番目
-pub type Loc = Vec<usize>;
-
-/// 間隔（空気）の場所
-#[derive(Debug, Clone, PartialEq)]
-pub enum Gap {
-    /// 前の絞りから最初の要素まで
-    Stop,
-    /// 要素の後の空気
-    Air(Loc),
-    /// BS（場所）の口の先の最初の空気
-    Lead(Loc, usize),
-}
-
-/// 今の経路に沿った要素の 1 つ
-#[derive(Debug, Clone, PartialEq)]
-pub struct Step {
-    pub loc: Loc,
-    /// BS: 光が出る口（0 = B, 1 = C）
-    pub port: Option<usize>,
-    /// 前の間隔（無ければ動かしても前は変えない）
-    pub before: Option<Gap>,
-    /// 後の間隔（往路を戻る鏡は無し）
-    pub after: Option<Gap>,
-}
-
-impl Pick {
-    /// 分岐を持つ BS
-    pub fn is_branched(&self) -> bool {
-        self.kind == ElemKind::Splitter && !self.ports.is_empty()
-    }
-}
 
 /// 座標ブレークの面の上書きの項目の名前の頭（surface は要素の座標ブレークだけを数えた番号。プロジェクトの
 /// surface_edits の coordbrk）

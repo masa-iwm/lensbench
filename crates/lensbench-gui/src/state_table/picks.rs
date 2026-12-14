@@ -179,8 +179,6 @@ pub(super) fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: 
     true
 }
 
-pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
-
 /// 行を並び order（保存の形、見え方の `mc_order`）の順に並べる（並びに無い行は元の順で後ろ）
 pub(crate) fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
     let rank: HashMap<(Option<&str>, &str), usize> = order
@@ -334,15 +332,4 @@ pub(super) fn pick_row(c: &dyn McRead, pk: &StatePick) -> Option<(Option<Id>, It
         }
     };
     Some((owner, it, row))
-}
-
-/// 取り込みの群 i を消した後: 群の移動の行は群を番号で指すので、後ろの群の番号を詰める（消した群のピックアップは外す）
-pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
-    let map = |j: usize| match j.cmp(&i) {
-        std::cmp::Ordering::Less => Some(j),
-        std::cmp::Ordering::Equal => None,
-        std::cmp::Ordering::Greater => Some(j - 1),
-    };
-    remap_index_picks(p.mc_picks_mut(), "zshift", &map);
-    remap_index_rank(p.mc_rank_mut(), "zshift", &map);
 }

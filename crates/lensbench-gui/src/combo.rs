@@ -1097,7 +1097,6 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
     }
     if let Some(i) = remove {
         gs.remove(i);
-        crate::state_table::zgroup_removed(p, i);
     }
     if ui.small_button(tr("+ Group")).clicked() {
         let from = gs.last().map_or(p.range()[0].max(1), |g| g.to + 1);

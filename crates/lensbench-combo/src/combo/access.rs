@@ -3,9 +3,7 @@
 //! GUI は `Pick` の欄を直に触らず、ここのメソッドを使う。`Pick` の欄は crate の中だけで見える
 use crate::block_read::BlockRead;
 
-use std::collections::BTreeMap;
-
-use super::{Branch, ElemKind, Elems, McPick, Pick, SurfEdit};
+use super::{ElemKind, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 use serde_json::Value;
 
@@ -51,9 +49,6 @@ impl Pick {
         vendor, vendor_mut, vendor: String;
         part, part_mut, part: String;
         edits_for, edits_for_mut, edits_for: String;
-        ports, ports_mut, ports: Vec<Branch>;
-        mc_picks, mc_picks_mut, mc_picks: Vec<McPick>;
-        mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;
     }
 
@@ -116,12 +111,5 @@ impl Pick {
         if let Some(f) = self.block.faces_mut() {
             f.stop = v;
         }
-    }
-}
-
-impl Branch {
-    /// 口の先の要素の並び
-    pub fn elems(&self) -> &Elems {
-        &self.picks
     }
 }

@@ -2,7 +2,6 @@
 
 use super::*;
 pub use crate::polarizer::{PlateSpec, PolarizerSpec, WaveplateSpec};
-use crate::state_picks::patch;
 use lensbench_core::error::{code, Error};
 use lensbench_core::system::{GlassTemplate, InputPolarization};
 
@@ -1224,15 +1223,6 @@ impl Project {
 
 /// 状態で変えられないブロックの項目
 pub(crate) const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
-
-impl Block {
-    /// 状態の set でこのブロックの項目 k を値 v に変えられるか（読むときと同じ確かめ）
-    pub fn takes_state_value(&self, k: &str, v: &Value) -> bool {
-        let mut b = self.clone();
-        let fields = Map::from_iter([(k.to_string(), v.clone())]);
-        patch(&mut b, &fields, &STATE_FIXED, "", |k| k.to_string()).is_ok()
-    }
-}
 
 /// id を持つブロック・群（.zmx の取り込みの群も）
 pub(crate) enum NodeMut<'x> {

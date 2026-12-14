@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-pub use crate::combo_tree::{Branch, Gap};
 use crate::i18n::tr;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
@@ -24,8 +23,6 @@ pub use catalog_elem::catalog_vendor;
 pub mod custom_lens;
 mod detector;
 mod element;
-pub mod elems;
-pub use elems::{Elems, GroupNode, Node};
 pub mod end_face;
 mod finishes;
 pub mod join;
@@ -54,7 +51,7 @@ pub use custom_lens::CustomLens;
 pub use detector::{nest, new_detector, DetectorBlock};
 pub use mech::{MechExt, MechPlacement};
 pub use mirror::MirrorData;
-pub use states::{remap_index_picks, remap_index_rank, remap_rank, McComment, McPick, StateMap};
+pub use states::{McComment, McPick};
 pub use zgroup::ZGroup;
 pub use zmx_info::zmx_stop_info;
 
@@ -352,12 +349,6 @@ pub struct Pick {
     /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     pub(crate) block: lensbench_project::Block,
-    /// 多重構成のピックアップ（この要素の行。[`McPick`]）
-    pub(crate) mc_picks: Vec<McPick>,
-    /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。）
-    pub(crate) mc_rank: BTreeMap<String, u32>,
-    /// 分岐した BS の口 B（透過）・C（反射）・D（B から戻る光の反射）の先（3 つ。空は分岐なし。分岐した BS は並びの最後）
-    pub(crate) ports: Vec<Branch>,
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
     pub(crate) edits_for: String,
 }
@@ -381,9 +372,6 @@ impl Default for Pick {
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
             block: raw::empty_catalog(),
-            ports: Vec::new(),
-            mc_picks: Vec::new(),
-            mc_rank: BTreeMap::new(),
             edits_for: String::new(),
         }
     }

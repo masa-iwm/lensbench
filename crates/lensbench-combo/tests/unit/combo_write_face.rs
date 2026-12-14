@@ -497,14 +497,6 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
             value: json!(true),
         },
     ]);
-    *p.mc_picks_mut() = vec![McPick {
-        key: format!("face:1:{}", cbf("ignore")),
-        to: "A".into(),
-        from: "B".into(),
-        row: String::new(),
-        scale: 1.0,
-        offset: 0.0,
-    }];
     let op: SurfaceOp = serde_json::from_value(json!({ "op": "add_pickup",
         "dst": { "block": "S", "surface": 1, "coordbrk": true },
         "src": { "block": "S", "surface": 0, "coordbrk": true }, "what": "p1" }))
@@ -518,7 +510,6 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     p.shift_rows(&m);
     assert_eq!(p.base_edit(1, "t"), Some(json!(3.0)));
     assert_eq!(p.base_edit(0, &cbf("ignore")), Some(json!(true)));
-    assert_eq!(p.mc_picks()[0].key, format!("face:0:{}", cbf("ignore")));
 }
 
 /// 面の付け替え（`refs::renumber_faces`）で、大域座標の基準の面（glrs）も付いていく。消した面なら既定に戻す
