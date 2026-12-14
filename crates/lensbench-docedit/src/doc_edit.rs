@@ -681,7 +681,25 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
         Block::Air { t, .. } => *t,
         _ => 0.0,
     };
-    let rows_t = surfaces.iter().map(|s| s.t).sum::<f64>();
+    // 面の厚さは面の上書き（`surface_edits` の `t`、最後のもの。読み込みが数だけを通す）があればそれ。並びの最後の面の
+    // 厚さは中身に書けず上書きのまま残る（`bake_edits`）
+    let (mut n_face, mut n_cb) = (0, 0);
+    let rows_t = surfaces
+        .iter()
+        .map(|s| {
+            let cb = s.coordinate_break.is_some();
+            let n = if cb { &mut n_cb } else { &mut n_face };
+            let at = *n;
+            *n += 1;
+            faces
+                .surface_edits
+                .iter()
+                .rev()
+                .filter(|e| e.surface == at && e.coordbrk == cb)
+                .find_map(|e| e.set.get("t"))
+                .map_or(s.t, |t| t.as_f64().unwrap_or(s.t))
+        })
+        .sum::<f64>();
     let airs = &rows.items[k].airs;
     let gap = rows_t + airs.iter().map(air_t).sum::<f64>();
     // 足す先の空気: 前の行の後の空気、最初の行なら並びの頭の空気（どちらも無ければ足す）

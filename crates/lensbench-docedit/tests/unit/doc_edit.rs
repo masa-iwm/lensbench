@@ -221,3 +221,45 @@ fn remove_and_swap_ops_give_the_expected_documents() {
     assert!(ex.len() >= 121, "{}", ex.len());
     ex.check();
 }
+
+/// 面の上書きで厚さを持つ平面（並びの最後の面の `t` は中身に書けず `surface_edits` に残る）を外しても、展開した系の
+/// 長さは変わらない（前は中身の `t` だけを前の空気に足し、上書きの厚さを落としていた）
+#[test]
+fn remove_plane_keeps_the_edited_thickness() {
+    use lensbench_docedit::doc_edit::{plane_ops, remove_plane_ops};
+    let p = docs(&["examples/projects"], &[])
+        .into_iter()
+        .find(|(f, _)| f == "P5_triplet_blocks")
+        .unwrap()
+        .1;
+    // 2 つ目の要素の前（物体が無限遠なので、最初の要素の前の長さは系に出ない）
+    let second = chain(&p)
+        .into_iter()
+        .filter(|(id, _)| !id.is_empty())
+        .nth(1)
+        .unwrap()
+        .0;
+    let (ops, s) = plane_ops(&p, &second).unwrap();
+    let mut q = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+    let b = q["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|b| b["id"] == s.as_str())
+        .unwrap();
+    b["surface_edits"] = serde_json::json!([{"surface": 0, "set": {"t": 7.0}}]);
+    let q = lensbench_project::Project::from_json(&q.to_string()).unwrap();
+    let env = lensbench_project::Env::default();
+    let len = |p: &lensbench_project::Project| -> f64 {
+        let s = lensbench_project::expand(p, &env, &Default::default())
+            .unwrap()
+            .system;
+        s.surfaces
+            .iter()
+            .map(|f| f.t)
+            .filter(|t| t.is_finite())
+            .sum()
+    };
+    let r = apply(&q, &remove_plane_ops(&q, &s).unwrap().unwrap()).unwrap();
+    assert!((len(&q) - len(&r)).abs() < 1e-9, "{} {}", len(&q), len(&r));
+}
