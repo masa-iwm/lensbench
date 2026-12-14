@@ -555,7 +555,7 @@ impl Core {
         NewSnap {
             combo: {
                 let m = self.d.doc.mark();
-                self.d.doc.replace(Combo::default());
+                self.d.doc.clear();
                 m
             },
             combo_hist: std::mem::take(&mut self.d.combo_hist),

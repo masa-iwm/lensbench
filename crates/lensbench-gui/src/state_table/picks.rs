@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::combo::McPick;
+#[cfg(test)]
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
 use std::collections::BTreeSet;
@@ -108,6 +109,7 @@ fn list<'a>(c: &'a Combo, owner: &Option<Id>) -> Option<&'a Vec<McPick>> {
     }
 }
 
+#[cfg(test)]
 fn list_mut<'a>(c: &'a mut Combo, owner: &Option<Id>) -> Option<&'a mut Vec<McPick>> {
     match owner {
         None => Some(&mut c.mc_picks),
@@ -310,6 +312,7 @@ pub(crate) fn order_json(c: &Combo) -> Vec<(Option<String>, String)> {
 }
 
 /// [`order_json`] の形から順位を戻す（無い要素の行は捨てる）
+#[cfg(test)]
 pub(crate) fn order_from_json(c: &mut Combo, v: &[(Option<String>, String)]) {
     let ids: HashMap<String, Loc> = c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
     for (r, (id, key)) in v.iter().enumerate() {
@@ -699,6 +702,7 @@ pub(super) fn pick_row(c: &dyn McRead, pk: &StatePick) -> Option<(Option<Id>, It
 
 /// 組合せが持つ状態のピックアップ（[`Combo::state_picks`]）のうち、組合せの行にできるものを行のピックアップにする
 /// （行にできないものは組合せに残り、書き出しで状態に戻る）
+#[cfg(test)]
 pub(crate) fn from_states(c: &mut Combo) {
     let all = c.take_state_picks();
     for (st, picks) in all {

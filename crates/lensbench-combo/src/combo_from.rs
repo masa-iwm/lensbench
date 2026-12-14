@@ -369,7 +369,7 @@ pub fn prepare(v: &Value, base: &Path) -> Value {
     v
 }
 
-fn move_state_off(v: &mut Value) {
+pub(crate) fn move_state_off(v: &mut Value) {
     let Some(sts) = v["states"].as_array().cloned() else {
         return;
     };

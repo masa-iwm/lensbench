@@ -17,6 +17,7 @@ pub mod combo_tree;
 pub mod shared;
 
 pub mod doc_edit;
+pub mod doc_open;
 pub mod elem_doc;
 pub mod face_edit;
 pub mod fig_edit;

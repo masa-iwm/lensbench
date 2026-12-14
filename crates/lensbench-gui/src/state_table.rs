@@ -26,10 +26,9 @@ mod read;
 mod sheet_view;
 pub(crate) use edits::McEdit;
 use faces::face_items;
-pub(crate) use picks::{
-    from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
-    zgroup_removed,
-};
+#[cfg(test)]
+pub(crate) use picks::{from_states as picks_from_states, order_from_json};
+pub(crate) use picks::{order_json, to_states as picks_to_states, zgroup_removed};
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
 use read::McElem;

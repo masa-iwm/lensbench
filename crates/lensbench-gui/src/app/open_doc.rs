@@ -131,8 +131,7 @@ impl Core {
         let b = lensbench_core::vfs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let v: Value = serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
         let base = p.parent().unwrap_or(Path::new(""));
-        let c = combo::Combo::from_project(&v, base)?;
-        let m = doc_file::opened(&c, v.get("gui"))?;
+        let m = doc_file::opened(&v, base, None)?;
         self.d.doc.open(m, base)?;
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();

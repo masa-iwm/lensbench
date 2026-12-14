@@ -2,7 +2,9 @@
 //! 組合せは [`crate::app`] の Core が持つ
 
 use crate::catalog::{pick_from, LensRow, RowKind};
-use crate::combo::{Combo, MechExt};
+#[cfg(test)]
+use crate::combo::Combo;
+use crate::combo::MechExt;
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
 #[cfg(test)]
@@ -63,26 +65,6 @@ impl DocMark {
             view,
             raw: None,
         })
-    }
-
-    /// 組合せ c（ファイル・見本から作った）の文書の写し: id を固め、正（書けなければ c のプロジェクトの JSON）と
-    /// c の見え方。組合せから文書にする所はここと [`ComboDoc::replace`] だけ
-    pub(crate) fn of_combo(mut c: Combo) -> DocMark {
-        c.freeze_ids();
-        c.drop_hidden_lead();
-        let view = crate::gui_view::GuiView::of(&c);
-        match crate::app::doc_file::doc_of(&c) {
-            Ok(t) => DocMark {
-                truth: Some(t),
-                view,
-                raw: None,
-            },
-            Err(_) => DocMark {
-                truth: None,
-                view,
-                raw: Some(Box::new(c.project())),
-            },
-        }
     }
 
     /// 保存するプロジェクトの形 v の写し。正として読めなければ正なし（v をそのまま持つ）
@@ -207,7 +189,9 @@ pub(crate) struct ComboDoc {
 impl Default for ComboDoc {
     /// 空の文書
     fn default() -> Self {
-        ComboDoc::new(Combo::default())
+        let mut d = ComboDoc::blank();
+        d.clear();
+        d
     }
 }
 
@@ -278,9 +262,17 @@ impl ComboDoc {
         self.touched = true;
     }
 
-    /// 組合せ combo の文書（開く・見本を置く。組合せはここで文書にして持たない）
+    /// 試験だけ: 組合せ combo の文書（組合せはここで文書にする）
+    #[cfg(test)]
     pub(crate) fn new(combo: Combo) -> Self {
-        let mut d = ComboDoc {
+        let mut d = ComboDoc::blank();
+        d.replace(combo);
+        d
+    }
+
+    /// 何も置いていない文書（置く前だけ）
+    fn blank() -> Self {
+        ComboDoc {
             #[cfg(test)]
             combo_: Combo::default(),
             insert_after: None,
@@ -297,9 +289,17 @@ impl ComboDoc {
             gui_view: Default::default(),
             told_err: None,
             census_at: Default::default(),
-        };
-        d.replace(combo);
-        d
+        }
+    }
+
+    /// 文書を空の文書（[`lensbench_combo::doc_open::empty`]、見え方は既定）にする
+    pub(crate) fn clear(&mut self) {
+        self.put_doc(
+            lensbench_combo::doc_open::empty(),
+            &Default::default(),
+            std::path::Path::new(""),
+        )
+        .expect("the empty document");
     }
 
     /// 別の文書 m を開いた: 前の文書との差を操作にしない。work は相対パスの元
@@ -468,10 +468,8 @@ impl ComboDoc {
         match (m.truth, m.raw) {
             (Some(q), _) => self.put_doc(q, &m.view, work),
             (None, Some(v)) => {
-                let mut c = Combo::from_project(&v, work)?;
-                m.view.apply_to(&mut c);
-                self.replace(c);
-                Ok(())
+                let q = lensbench_combo::doc_open::open(&v, work)?;
+                self.put_doc(q, &m.view, work)
             }
             (None, None) => Err("no document".into()),
         }
@@ -533,8 +531,9 @@ impl ComboDoc {
         })
     }
 
-    /// 文書を丸ごと組合せ c のもの（正は c の文書、見え方は c の見え方）にする: 開く・見本を置く。正にできなければ
+    /// 試験だけ: 文書を丸ごと組合せ c のもの（正は c の文書、見え方は c の見え方）にする。正にできなければ
     /// 正なし（c のプロジェクトの JSON を持つ）
+    #[cfg(test)]
     pub(crate) fn replace(&mut self, mut c: Combo) {
         c.freeze_ids();
         c.drop_hidden_lead();
@@ -890,6 +889,15 @@ impl ComboDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 空の文書は空の組合せの文書と同じ（保存の形と見え方）
+    #[test]
+    fn the_empty_document_is_the_empty_combination() {
+        let d = ComboDoc::default();
+        let want = ComboDoc::new(Combo::default());
+        assert_eq!(d.mark_ref().file(), want.mark_ref().file());
+        assert!(d.gui_view() == want.gui_view());
+    }
 
     /// 組合せがプロジェクトとして読めない理由は、理由ごとに 1 回だけ画面に出す
     #[test]

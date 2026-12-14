@@ -110,10 +110,13 @@ impl Core {
         // 前に組んだ文書なら、そのときの見え方
         let made = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref());
         let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
-        // 開くのと同じく、組合せを通して id を付けた文書にする
-        let mut c = Combo::from_project(p, &self.d.work).ok()?;
-        view.apply_to(&mut c);
-        Some(crate::combo_doc::DocMark::of_combo(c))
+        // 開くのと同じく、id を付けた文書にする
+        let truth = lensbench_combo::doc_open::open(p, &self.d.work).ok()?;
+        Some(crate::combo_doc::DocMark {
+            truth: Some(truth),
+            view,
+            raw: None,
+        })
     }
 }
 

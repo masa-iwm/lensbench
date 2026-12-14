@@ -177,6 +177,7 @@ impl GuiView {
     }
 
     /// 組合せの見え方をこれにする。無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）。組合せに無い要素・状態は捨てる
+    #[cfg(test)]
     pub(crate) fn apply_to(&self, c: &mut Combo) {
         c.mc_comments.clone_from(&self.mc_comments);
         c.mc_rank.clear();

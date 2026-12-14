@@ -1,0 +1,85 @@
+{
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "Catalog lens combination",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.4861327
+  },
+  {
+   "um": 0.5875618
+  },
+  {
+   "um": 0.6562725
+  }
+ ],
+ "primary": 2,
+ "aperture": {
+  "type": "epd",
+  "value": 10.0
+ },
+ "fields": {
+  "type": "angle",
+  "points": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.0,
+    2.0
+   ]
+  ]
+ },
+ "blocks": [
+  {
+   "type": "stop",
+   "semi": 5.0
+  },
+  {
+   "type": "air",
+   "t": 2.0
+  },
+  {
+   "type": "lens",
+   "id": "L1",
+   "source": {
+    "surfaces": [
+     {
+      "radius": 50.0,
+      "semi": 12.7,
+      "t": 5.0,
+      "medium": "N-BK7"
+     },
+     {
+      "semi": 12.7
+     }
+    ]
+   }
+  },
+  {
+   "type": "air",
+   "t": 40.0
+  },
+  {
+   "type": "surfaces",
+   "id": "S1",
+   "surfaces": [
+    {
+     "semi": 12.7
+    }
+   ]
+  },
+  {
+   "type": "air",
+   "t": 0.0
+  }
+ ]
+}

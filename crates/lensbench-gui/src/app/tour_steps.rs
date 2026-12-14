@@ -1,7 +1,6 @@
 //! 通し確認（--tour）の各段の操作（app.rs から分けた）
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 impl App {
     /// 通し確認を 1 フレーム進める
@@ -583,19 +582,9 @@ impl App {
 
     /// 通し確認の段 Interferometer
     fn tour_interferometer(&mut self, ctx: &egui::Context) {
-        // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ
-        let mut c = combo::Combo::twyman_green();
-        c.set_path("TR");
-        c.sys.object_distance = Some(100.0);
-        c.sys.fields.kind = crate::sysset::FieldKind::ObjectHeight;
-        c.set_fields(&[0.0, 0.5].map(crate::sysset::FieldPt::y));
-        c.sys.aperture = lensbench_project::ApertureSpec {
-            kind: crate::sysset::ApertureKind::Na,
-            value: 0.02,
-        };
-        c.sys.wavelengths = vec![crate::sysset::Wave::um(0.6328)];
-        c.sys.primary = 1;
-        self.c.d.doc.replace(c);
+        // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ。物体高 0・0.5 mm、
+        // NA 0.02、波長 0.6328 µm
+        self.tour_sample(include_str!("tour_docs/twyman_green.json"), None);
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる
         self.c.d.overlay.items = ["TR", "RR"]
             .map(|x| ("paths", x.to_string(), true))
@@ -634,27 +623,35 @@ impl App {
 
     /// 通し確認の段 FreeEdit
     fn tour_free_edit(&mut self, ctx: &egui::Context) {
-        // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足す
-        let mut c = combo::Combo::with_elems(Vec::new());
-        c.sys.aperture.value = 10.0;
-        c.insert_plane(0);
-        let mut rows = c.elems()[0].surf_rows();
-        rows[0].radius = 50.0;
-        c.elem_mut(0).set_surf_rows(&rows);
-        c.set_air_after(0, 5.0);
-        if let Err(e) = c.glass_into_surfaces(0, 0, "N-BK7") {
-            self.c.fail(e);
-        }
-        if let Some(mut v) = c.gap_after(0) {
-            *v = 40.0;
-        }
-        c.insert_plane(1);
-        self.c.d.doc.replace(c);
+        // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足した文書
+        self.tour_sample(
+            include_str!("tour_docs/free_edit.json"),
+            Some(tr("Catalog lens combination")),
+        );
         self.c.d.overlay.items.clear();
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.c.d.p.combo_view.select(0);
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
+    }
+
+    /// 通し確認の段の見本の文書 json（name があれば系の名前をそれに）を置く
+    fn tour_sample(&mut self, json: &str, name: Option<&str>) {
+        let q = lensbench_project::Project::from_json(json).map(|mut q| {
+            if let Some(n) = name {
+                q.name = n.to_string();
+            }
+            q
+        });
+        let r = q.map_err(|e| e.to_string()).and_then(|q| {
+            self.c
+                .d
+                .doc
+                .put_doc(q, &Default::default(), std::path::Path::new(""))
+        });
+        if let Err(e) = r {
+            self.c.fail(e);
+        }
     }
 
     /// 通し確認の段の文書の書き換え f を、正の写しに当てて差の操作で当てる

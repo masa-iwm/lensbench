@@ -28,20 +28,29 @@ pub(crate) mod stored {
     }
 }
 
-/// 開くファイルから作った組合せ c を、開く文書の写しにする: 保存の形で作り直し、ファイルの見え方 gui（`gui` の欄。
-/// 無ければ c の見え方のまま）を戻し、面の並びが変わった要素の上書きを外して、面の上書きを中身へ入れる（入れる前を
-/// 持つと、開いただけで未保存になる）。保存の形から作り直せなければ誤り
-pub(crate) fn opened(c: &Combo, gui: Option<&Value>) -> Result<crate::combo_doc::DocMark, String> {
-    let v = project_file(c);
-    let mut c = Combo::from_project(&v, Path::new(""))?;
-    apply_view(&mut c, v.get("gui"));
-    apply_view(&mut c, gui);
-    c.drop_stale_edits();
-    c.bake_edits();
-    Ok(crate::combo_doc::DocMark::of_combo(c))
+/// 開くプロジェクトの JSON v（相対パスは base から）の文書の写し: 文書の形（[`lensbench_combo::doc_open::open`]）と、
+/// ファイルの見え方 gui（`gui` の欄、無ければ v の `gui`）。読めない・組合せで書けなかった形なら誤り
+pub(crate) fn opened(
+    v: &Value,
+    base: &Path,
+    gui: Option<&Value>,
+) -> Result<crate::combo_doc::DocMark, String> {
+    let truth = lensbench_combo::doc_open::open(v, base)?;
+    let view = gui
+        .or_else(|| v.get("gui"))
+        .and_then(|g| g.get("view"))
+        .and_then(Value::as_object)
+        .map(crate::gui_view::GuiView::from_map)
+        .unwrap_or_default();
+    Ok(crate::combo_doc::DocMark {
+        truth: Some(truth),
+        view,
+        raw: None,
+    })
 }
 
 /// 組合せの文書（型つきのプロジェクト。多重構成の表の行は状態のピックアップに戻す）
+#[cfg(test)]
 pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
     let rows = !c.mc_picks.is_empty()
         || c.all()
@@ -61,6 +70,7 @@ pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
 }
 
 /// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
+#[cfg(test)]
 pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     // 状態のピックアップ（states[].picks）を表の行に戻す
     crate::state_table::picks_from_states(c);
@@ -70,6 +80,7 @@ pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
 }
 
 /// 組合せの見え方を view（[`view_of`] の形）にする。view に無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）
+#[cfg(test)]
 pub(crate) fn set_view(c: &mut Combo, view: &Map<String, Value>) {
     crate::gui_view::GuiView::from_map(view).apply_to(c);
 }

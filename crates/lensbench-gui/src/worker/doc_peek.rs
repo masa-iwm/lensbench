@@ -40,8 +40,8 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         let abs = crate::combo_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         let gui = v.get("gui").filter(|g| !g.is_null());
-        match crate::combo::Combo::from_project(&v, base) {
-            Ok(c) => put_doc(&c, gui, &mut out),
+        match crate::app::doc_file::opened(&v, base, gui) {
+            Ok(m) => out["doc"] = m.file(),
             Err(e) => {
                 // 読めないプロジェクト（stage が load）は、開く側が系として読んで誤りを出す
                 let load = lensbench_project::Project::from_json(&v.to_string()).is_err();
@@ -53,9 +53,10 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// ファイルから作った組合せ c を開く文書（[`crate::app::doc_file::opened`]）にして out の doc に（保存の形）
-fn put_doc(c: &crate::combo::Combo, gui: Option<&Value>, out: &mut Value) {
-    match crate::app::doc_file::opened(c, gui) {
+/// .zmx から作った組合せ c を開く文書（[`crate::app::doc_file::opened`]）にして out の doc に（保存の形）
+fn put_doc(c: &crate::combo::Combo, out: &mut Value) {
+    let v = crate::app::doc_file::project_file(c);
+    match crate::app::doc_file::opened(&v, std::path::Path::new(""), None) {
         Ok(m) => out["doc"] = m.file(),
         Err(e) => {
             out["stage"] = Value::from("combo");
@@ -75,7 +76,7 @@ fn peek_file(
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
     match crate::combo::Combo::from_zmx(path, glass_dirs, lens_catalogs) {
-        Ok(c) => put_doc(&c, None, out),
+        Ok(c) => put_doc(&c, out),
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
@@ -357,11 +358,29 @@ fn zmx_with_unreadable_second_config_names_it() {
 }
 
 /// 開く文書（doc）は前の開き方（組合せを保存の形から作り直し、見え方を戻し、面の上書きを中身へ入れて文書にする）と
-/// 同じ文書と見え方: 例題のプロジェクトの全部と照合の .zmx の全部
+/// 同じ文書と見え方: 例題のプロジェクトの全部と照合の .zmx の全部。プロジェクトは変えた形（絞りを外す・頭に空気を足す・
+/// 要素の id を外す・開口を EPD に）も、前の開き方が断るものは断り、開くものは同じ文書になる
 #[cfg(test)]
 #[test]
 fn opened_doc_matches_the_combination_path() {
     use crate::combo::Combo;
+    use crate::combo_doc::{ComboDoc, DocMark};
+    // 前の開き方
+    let old = |c: &Combo, gui: Option<&Value>| {
+        let mut c =
+            crate::app::doc_file::stored::read(&crate::app::doc_file::project_file(c)).unwrap();
+        crate::app::doc_file::apply_view(&mut c, gui);
+        c.drop_stale_edits();
+        c.bake_edits();
+        ComboDoc::new(c).mark_ref()
+    };
+    let same = |m: DocMark, want: DocMark, at: &str| {
+        let mut d = ComboDoc::default();
+        d.open(m, std::path::Path::new("")).unwrap();
+        let got = d.mark_ref();
+        assert_eq!(got.file(), want.file(), "{at}");
+        assert!(got.view == want.view, "{at}");
+    };
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let glass = root.join("tests/glass").display().to_string();
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(root.join("examples/projects"))
@@ -377,42 +396,97 @@ fn opened_doc_matches_the_combination_path() {
     }
     files.retain(|f| f.is_file());
     files.sort();
-    let (mut json, mut zmx) = (0, 0);
+    let (mut json, mut zmx, mut varied) = (0, 0, 0);
     for f in &files {
         let v = doc_peek(
             &serde_json::json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
         )
         .unwrap();
         let is_zmx = v["zmx"] == true;
-        let c = if is_zmx {
-            Combo::from_zmx(f, &[glass.clone().into()], &[]).ok()
-        } else {
-            let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-            let abs = crate::combo_from::absolute(f);
-            Combo::from_project(&p, abs.parent().unwrap()).ok()
-        };
-        let Some(c) = c else {
-            assert!(v.get("doc").is_none(), "{}", f.display());
+        let at = f.display().to_string();
+        if is_zmx {
+            let Ok(c) = Combo::from_zmx(f, &[glass.clone().into()], &[]) else {
+                assert!(v.get("doc").is_none(), "{at}");
+                continue;
+            };
+            same(DocMark::of_stored(v["doc"].clone()), old(&c, None), &at);
+            zmx += 1;
+            continue;
+        }
+        let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+        let abs = crate::combo_from::absolute(f);
+        let base = abs.parent().unwrap();
+        let Ok(c) = Combo::from_project(&p, base) else {
+            assert!(v.get("doc").is_none(), "{at}");
             continue;
         };
-        // 前の開き方
-        let mut c =
-            crate::app::doc_file::stored::read(&crate::app::doc_file::project_file(&c)).unwrap();
-        crate::app::doc_file::apply_view(&mut c, v.get("gui"));
-        c.drop_stale_edits();
-        c.bake_edits();
-        let want = crate::combo_doc::ComboDoc::new(c).mark_ref();
-        let m = crate::combo_doc::DocMark::of_stored(v["doc"].clone());
-        let mut d = crate::combo_doc::ComboDoc::default();
-        d.open(m, std::path::Path::new("")).unwrap();
-        let got = d.mark_ref();
-        assert_eq!(got.file(), want.file(), "{}", f.display());
-        assert!(got.view == want.view, "{}", f.display());
-        if is_zmx {
-            zmx += 1;
-        } else {
-            json += 1;
+        same(
+            DocMark::of_stored(v["doc"].clone()),
+            old(&c, v.get("gui")),
+            &at,
+        );
+        json += 1;
+        // 変えた形
+        let blocks = |p: &Value, f: &dyn Fn(&mut Vec<Value>)| {
+            let mut q = p.clone();
+            if let Some(bs) = q["blocks"].as_array_mut() {
+                f(bs);
+            }
+            q
+        };
+        let air = |t: f64| serde_json::json!({ "type": "air", "t": t });
+        let no_stop = blocks(&p, &|bs| bs.retain(|b| b["type"] != "stop"));
+        let mut vars = vec![
+            ("no stop", no_stop.clone()),
+            (
+                "no stop, air first",
+                blocks(&no_stop, &|bs| bs.insert(0, air(7.0))),
+            ),
+            (
+                "two airs first",
+                blocks(&p, &|bs| {
+                    bs.splice(0..0, [air(3.0), air(7.0)]).for_each(drop)
+                }),
+            ),
+        ];
+        let mut epd = p.clone();
+        epd["aperture"] = serde_json::json!({ "type": "epd", "value": 3.0 });
+        vars.push(("epd", epd));
+        // 要素の id を外す（状態・合流・ピックアップが id で指さない例題だけ）
+        let txt = p.to_string();
+        if p["states"].as_array().is_none_or(Vec::is_empty)
+            && !["\"join\"", "\"splitter\"", "picks"]
+                .iter()
+                .any(|k| txt.contains(k))
+        {
+            fn strip(bs: &mut Value) {
+                for b in bs.as_array_mut().into_iter().flatten() {
+                    if b["type"] != "group" && b["type"] != "air" {
+                        b.as_object_mut().map(|o| o.remove("id"));
+                    }
+                    for k in lensbench_project::BLOCK_LISTS {
+                        if let Some(s) = b.pointer_mut(k) {
+                            strip(s);
+                        }
+                    }
+                }
+            }
+            let mut q = p.clone();
+            strip(&mut q["blocks"]);
+            vars.push(("no ids", q));
+        }
+        for (tag, q) in vars {
+            let at = format!("{at} ({tag})");
+            let got = crate::app::doc_file::opened(&q, base, None);
+            match Combo::from_project(&q, base) {
+                Ok(c) => same(got.unwrap(), old(&c, None), &at),
+                Err(_) => assert!(got.is_err(), "{at}"),
+            }
+            varied += 1;
         }
     }
-    assert!(json > 20 && zmx > 20, "{json} {zmx}");
+    assert!(
+        json > 20 && zmx > 20 && varied > 100,
+        "{json} {zmx} {varied}"
+    );
 }

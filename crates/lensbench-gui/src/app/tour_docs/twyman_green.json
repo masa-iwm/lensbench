@@ -1,0 +1,113 @@
+{
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "Twyman-Green",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.6328
+  }
+ ],
+ "primary": 1,
+ "aperture": {
+  "type": "na",
+  "value": 0.02
+ },
+ "fields": {
+  "type": "object_height",
+  "points": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ]
+  ]
+ },
+ "object_distance": 100.0,
+ "blocks": [
+  {
+   "type": "stop",
+   "id": "STO1",
+   "semi": 3.0
+  },
+  {
+   "type": "air",
+   "t": 20.0
+  },
+  {
+   "type": "splitter",
+   "id": "BS1",
+   "size": 20.0,
+   "glass": "N-BK7",
+   "angle": [
+    45.0,
+    0.0
+   ],
+   "ratio": 0.5,
+   "ports": {
+    "b": [
+     {
+      "type": "air",
+      "t": 30.0
+     },
+     {
+      "type": "lens",
+      "id": "L1",
+      "source": {
+       "surfaces": [
+        {
+         "radius": 60.0,
+         "semi": 10.0,
+         "t": 5.0,
+         "medium": "N-BK7"
+        },
+        {
+         "radius": -60.0,
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 40.0
+     },
+     {
+      "type": "mirror",
+      "id": "M1",
+      "surface": {
+       "semi": 12.7
+      },
+      "back": true
+     }
+    ],
+    "c": [
+     {
+      "type": "air",
+      "t": 75.0
+     },
+     {
+      "type": "mirror",
+      "id": "M2",
+      "surface": {
+       "semi": 12.7
+      },
+      "back": true
+     }
+    ],
+    "d": [
+     {
+      "type": "air",
+      "t": 50.0
+     }
+    ]
+   }
+  }
+ ],
+ "path": "TR"
+}
