@@ -292,7 +292,7 @@ impl Core {
     /// 今の文書の開いていた様子（作業の保存。パネルの並び・設定・レンズデータの見せ方も）
     pub(super) fn doc_session(&self) -> Session {
         Session {
-            combo: self.d.doc.session_combo(),
+            combo: self.d.doc.mark_ref(),
             layout: Some(self.d.lay.clone()),
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,
@@ -314,7 +314,7 @@ impl Core {
                 .doc_from
                 .as_ref()
                 .map(|p| p.display().to_string()),
-            saved: self.d.loc.saved_combo.get().map(|m| m.session_combo()),
+            saved: self.d.loc.saved_combo.get().cloned(),
         }
     }
 

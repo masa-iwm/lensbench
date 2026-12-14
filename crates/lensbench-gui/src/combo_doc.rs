@@ -65,9 +65,86 @@ impl DocMark {
         })
     }
 
-    /// 作業の保存に書く組合せ（[`DocMark::file`] から作る。読めなければ空）
+    /// 保存するプロジェクトの形 v の写し。正として読めなければ正なし（v をそのまま持つ）
+    pub(crate) fn of_stored(v: serde_json::Value) -> DocMark {
+        DocMark::of_file(&v).unwrap_or_else(|_| {
+            let view = v
+                .pointer("/gui/view")
+                .and_then(serde_json::Value::as_object)
+                .map(crate::gui_view::GuiView::from_map)
+                .unwrap_or_default();
+            let mut raw = v;
+            if let Some(o) = raw.as_object_mut() {
+                o.remove("gui");
+            }
+            DocMark {
+                truth: None,
+                view,
+                raw: (!raw.is_null()).then(|| Box::new(raw)),
+            }
+        })
+    }
+
+    /// 写しの中のファイルのパスを f で書き換える（ポータブルの作業の保存の相対パス）。膜ファイルの名前は検索
+    /// フォルダから引くので変えない。`%`・`$` で始まる名前（フォルダの印）と空の名前もそのまま
+    pub(crate) fn map_paths(&mut self, f: &dyn Fn(&str) -> String) {
+        let g = |p: &str| {
+            if p.is_empty() || p.starts_with(['%', '$']) {
+                p.to_string()
+            } else {
+                f(p)
+            }
+        };
+        let map =
+            |v: &mut serde_json::Value| lensbench_project::doc_ops::map_paths(v, &g, &|_| false);
+        if let Some(t) = &mut self.truth {
+            let mut v = serde_json::to_value(&*t).unwrap_or_default();
+            map(&mut v);
+            if let Ok(q) = serde_json::from_value(v) {
+                *t = q;
+            }
+        }
+        if let Some(v) = &mut self.raw {
+            map(v);
+        }
+    }
+
+    /// 作業の保存の組合せ（試験だけ。[`DocMark::file`] から作る。読めなければ空）
+    #[cfg(test)]
     pub(crate) fn session_combo(&self) -> Combo {
         crate::app::doc_file::stored::read(&self.file()).unwrap_or_default()
+    }
+}
+
+/// 作業の保存（`Session`）の文書: 保存するプロジェクトの形（[`DocMark::file`]）で書き、読む
+pub(crate) mod stored_mark {
+    use super::DocMark;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(crate) fn serialize<S: Serializer>(m: &DocMark, s: S) -> Result<S::Ok, S::Error> {
+        m.file().serialize(s)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<DocMark, D::Error> {
+        Ok(DocMark::of_stored(serde_json::Value::deserialize(d)?))
+    }
+
+    /// [`stored_mark`] の Option 版
+    pub(crate) mod opt {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            m: &Option<DocMark>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            m.as_ref().map(DocMark::file).serialize(s)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<DocMark>, D::Error> {
+            Ok(Option::<serde_json::Value>::deserialize(d)?.map(DocMark::of_stored))
+        }
     }
 }
 
@@ -231,9 +308,20 @@ impl ComboDoc {
         self.mark_ref().file()
     }
 
-    /// 作業の保存に書く組合せ（保存するプロジェクトから作る）
+    /// 試験だけ: 作業の保存の組合せ（保存するプロジェクトから作る）
+    #[cfg(test)]
     pub(crate) fn session_combo(&self) -> Combo {
         self.mark_ref().session_combo()
+    }
+
+    /// 写し m の文書（作業の保存から戻す）。正も組合せの JSON も無い・読めない写しは空の文書
+    pub(crate) fn of_mark(m: DocMark) -> Self {
+        let mut d = ComboDoc::default();
+        if m.truth.is_some() || m.raw.is_some() {
+            // 読めなければ空の文書のまま（作業の保存が壊れていても起動する）
+            let _ = d.put_mark(m, std::path::Path::new(""));
+        }
+        d
     }
 
     /// 系の名前
@@ -369,13 +457,6 @@ impl ComboDoc {
         }
     }
 
-    /// 文書から作った読むだけの組合せ（版ごとに 1 回作る）。組合せの形でしか読めない残りの読み手（差し替えの
-    /// パネル・最適化の変数・ガラスの置き換え・構成の行を足す）だけが使う。5d-3e-5 で読み手ごと文書に移して消す
-    pub(crate) fn read_combo(&self) -> std::rc::Rc<Combo> {
-        self.views
-            .combo(self.rev, || self.mark_ref().session_combo())
-    }
-
     /// 文書の要素・状態・面の上書きと面の操作の数（消す操作の後に戻し方を出す）
     pub(crate) fn census(&self) -> [usize; 3] {
         fn walk(bs: &serde_json::Value, top: bool, n: &mut [usize; 3]) {
@@ -383,7 +464,8 @@ impl ComboDoc {
                 let ty = b["type"].as_str().unwrap_or_default();
                 let lead =
                     top && i == 0 && ty == "stop" && b["id"].as_str().unwrap_or("").is_empty();
-                if !matches!(ty, "air" | "group") && !lead {
+                // 要素だけ（空気・群・検出器・系の入射の絞りは数えない）
+                if lensbench_combo::beam_doc::ELEMS.contains(&ty) && !lead {
                     n[0] += 1;
                     for k in ["surface_edits", "surface_ops"] {
                         n[2] += b[k].as_array().map_or(0, Vec::len);

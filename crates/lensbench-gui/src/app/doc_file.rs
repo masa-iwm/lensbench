@@ -19,36 +19,12 @@ pub(crate) fn project_file(c: &Combo) -> Value {
 /// 直列化は持たない。読めない（前の版の形など）ときは空の組合せ
 pub(crate) mod stored {
     use super::*;
-    use serde::{Deserializer, Serializer};
-
-    pub(crate) fn serialize<S: Serializer>(c: &Combo, s: S) -> Result<S::Ok, S::Error> {
-        project_file(c).serialize(s)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Combo, D::Error> {
-        Ok(read(&Value::deserialize(d)?).unwrap_or_default())
-    }
 
     /// 書いた形 v から組合せに戻す（見え方も）
     pub(crate) fn read(v: &Value) -> Option<Combo> {
         let mut c = Combo::from_project(v, Path::new("")).ok()?;
         apply_view(&mut c, v.get("gui"));
         Some(c)
-    }
-
-    /// [`stored`] の Option 版
-    pub(crate) mod opt {
-        use super::*;
-
-        pub(crate) fn serialize<S: Serializer>(c: &Option<Combo>, s: S) -> Result<S::Ok, S::Error> {
-            c.as_ref().map(project_file).serialize(s)
-        }
-
-        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-            d: D,
-        ) -> Result<Option<Combo>, D::Error> {
-            Ok(Option::<Value>::deserialize(d)?.and_then(|v| read(&v)))
-        }
     }
 }
 

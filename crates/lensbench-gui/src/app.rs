@@ -48,6 +48,8 @@ mod bom_edit;
 mod calc_panel;
 mod compare;
 mod copy_panel;
+#[cfg(test)]
+mod doc_reads_tests;
 mod follow;
 mod glass_ask;
 mod lens_data_ui;
@@ -193,8 +195,8 @@ impl Default for Settings {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Session {
-    #[serde(with = "doc_file::stored")]
-    pub combo: Combo,
+    #[serde(with = "crate::combo_doc::stored_mark")]
+    pub combo: crate::combo_doc::DocMark,
     /// 今の並び
     pub layout: Option<Layout>,
     /// 系のパネルで見るパラメータ（3.t、G1.shift など）
@@ -225,9 +227,9 @@ pub(crate) struct Session {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        with = "doc_file::stored::opt"
+        with = "crate::combo_doc::stored_mark::opt"
     )]
-    pub saved: Option<Combo>,
+    pub saved: Option<crate::combo_doc::DocMark>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -237,7 +239,7 @@ fn is_zero(n: &usize) -> bool {
 impl Default for Session {
     fn default() -> Self {
         Session {
-            combo: Combo::default(),
+            combo: crate::combo_doc::ComboDoc::default().mark_ref(),
             layout: None,
             params: Vec::new(),
             view_plane: ViewPlane::Yz,
@@ -265,9 +267,9 @@ impl Session {
 
     /// 組合せのパスを書き換える（ほかのタブの文書も）
     fn map_combo_paths(&mut self, f: &dyn Fn(&str) -> String) {
-        self.combo.map_paths(&|p: &str| f(p));
+        self.combo.map_paths(f);
         if let Some(c) = &mut self.saved {
-            c.map_paths(&|p: &str| f(p));
+            c.map_paths(f);
         }
         for p in [&mut self.doc_path, &mut self.doc_from]
             .into_iter()
@@ -2492,45 +2494,4 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
 }
 
 #[cfg(test)]
-mod session_tests {
-    use super::*;
-
-    /// 好みと開いていた様子は別の値: 好みに組合せ・並びが入らず、Session は読み直して同じ
-    #[test]
-    fn gar17_settings_and_session_are_separate() {
-        let mut ses = Session {
-            params: vec!["1.t".into()],
-            view_plane: ViewPlane::Xz,
-            ..Session::default()
-        };
-        ses.combo.insert_plane(0);
-        // 画面の組合せは id を固めてある
-        ses.combo.freeze_ids();
-        let t = ron::to_string(&ses).unwrap();
-        let back: Session = ron::from_str(&t).unwrap();
-        assert_eq!(back.combo, ses.combo);
-        assert_eq!(back.params, ses.params);
-        assert_eq!(back.view_plane, ViewPlane::Xz);
-        let st = ron::to_string(&Settings::default()).unwrap();
-        for k in ["combo", "layout:", "params", "panels", "locked", "ld_tree"] {
-            assert!(!st.contains(k), "{k} in {st}");
-        }
-    }
-
-    /// 前の版の設定（好みと様子が 1 つの値）を Session として読める（一度だけの読み替え）
-    #[test]
-    fn gar17_old_settings_read_as_session() {
-        let ses = Session {
-            params: vec!["G1.shift".into()],
-            ld_tree: false,
-            ..Session::default()
-        };
-        // 前の版の形: 好みの欄と様子の欄が同じ構造体に並ぶ（eframe は RON の構造体で書く）
-        let a = ron::to_string(&Settings::default()).unwrap();
-        let b = ron::to_string(&ses).unwrap();
-        let old = format!("({},{})", &a[1..a.len() - 1], &b[1..b.len() - 1]);
-        let back: Session = ron::from_str(&old).unwrap();
-        assert_eq!(back.params, ses.params);
-        assert!(!back.ld_tree);
-    }
-}
+mod session_tests;

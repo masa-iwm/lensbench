@@ -446,7 +446,10 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = crate::swap_panel::combo_project(&self.c.d.doc.read_combo());
+        let (proj, cands) = match self.c.d.doc.truth_ref() {
+            Some(t) => crate::swap_panel::doc_project(t),
+            None => return self.c.fail("文書が無い"),
+        };
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks

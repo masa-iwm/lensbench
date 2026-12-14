@@ -17,9 +17,8 @@ mod macros;
 /// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-combo）
 pub(crate) use lensbench_combo::sysset::*;
 
-/// 系の設定の窓が描くもの（組合せか文書の写し [`lensbench_combo::sys_doc::SysDoc`]）
-pub(crate) trait SysWin: SysParts + SysHead + Clone + PartialEq {}
-impl<T: SysParts + SysHead + Clone + PartialEq> SysWin for T {}
+/// 系の設定の窓が描く文書の写し
+type SysWin = lensbench_combo::sys_doc::SysDoc;
 
 /// 浮動開口の欄の説明
 pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)";
@@ -159,7 +158,7 @@ struct DetectorDraft {
     err: Option<String>,
 }
 
-pub(crate) fn ui<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
+pub(crate) fn ui(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let Some(n) = c.active_state().map(str::to_string) else {
         base_body(ui, c, cats, tables);
         return;
@@ -198,7 +197,7 @@ pub(crate) fn ui<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mu
 }
 
 /// 基本の値の欄。状態の値のうち基本と同じものは付いていき、視野・波長を足す・消す・入れ替えたら状態で変えた点も同じ点に付いていく
-fn base_body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
+fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let before = c.any_state_sys().then(|| c.snap());
     body(ui, c, cats, tables);
     if let Some(b) = before {
@@ -207,9 +206,9 @@ fn base_body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut Sy
 }
 
 /// 組合せだけの項目（絞りの径と位置・物体・最初の空気）を共通の欄に差し込む
-struct ComboExtra<'a, C>(&'a mut C);
+struct ComboExtra<'a>(&'a mut SysWin);
 
-impl<C: SysWin> form::Extra for ComboExtra<'_, C> {
+impl form::Extra for ComboExtra<'_> {
     fn aperture_rows(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
         let c = &*self.0;
         // 前に自動で置く絞りの径（EPD は入射瞳径の欄が兼ねる。絞りが要素なら要素の半径）
@@ -333,7 +332,7 @@ impl<C: SysWin> form::Extra for ComboExtra<'_, C> {
     }
 }
 
-fn body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
+fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
     let mut f = form::SysForm::of_combo(c);
@@ -611,11 +610,12 @@ mod tests {
         );
     }
 
-    /// 先頭に自動で置く絞りの径（入射瞳径以外の種類）は欄の値 f.epd で変え、apply_to で組合せに残る。
-    /// 何も変えないフレームでは組合せは変わらない
+    /// 先頭に自動で置く絞りの径（入射瞳径以外の種類）は欄の値 f.epd で変え、apply_to で文書の写しに残る。
+    /// 何も変えないフレームでは写しは変わらない
     #[test]
     fn stop_diameter_goes_through_the_form() {
-        let mut c = {
+        let ui_ = |u: &mut Ui, sd: &mut SysWin| ui(u, sd, &[], &mut SysTables::default());
+        let c = {
             let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
             c0.sys.aperture = lensbench_project::ApertureSpec {
                 kind: ApertureKind::FNum,
@@ -625,19 +625,26 @@ mod tests {
             c0
         };
         assert!(c.lead_stop());
-        let before = c.clone();
+        // 窓は文書の写しに描く
+        let doc = crate::app::doc_file::doc_of(&c).unwrap();
+        let mut sd = lensbench_combo::sys_doc::SysDoc::new(&doc, None, &Default::default());
+        let before = sd.clone();
         let ctx = egui::Context::default();
         let _ = ctx.run_ui(Default::default(), |root| {
-            egui::CentralPanel::default()
-                .show(root, |ui| body(ui, &mut c, &[], &mut SysTables::default()));
+            egui::CentralPanel::default().show(root, |ui| ui_(ui, &mut sd));
         });
-        assert_eq!(c, before);
-        let mut f = form::SysForm::of_combo(&c);
+        assert_eq!(sd, before);
+        assert_eq!(sd.doc(), doc);
+        let mut f = form::SysForm::of_combo(&sd);
         f.epd = 6.0;
-        f.apply_to(&mut c);
+        f.apply_to(&mut sd);
         assert_eq!(
-            (c.lead_dia(), c.sys.aperture.value, c.sys.aperture.kind),
-            (6.0, 4.0, ApertureKind::FNum)
+            (
+                sd.stop_semi(),
+                sd.sys().aperture.value,
+                sd.sys().aperture.kind
+            ),
+            (3.0, 4.0, ApertureKind::FNum)
         );
     }
 

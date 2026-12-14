@@ -100,7 +100,7 @@ impl Doc {
         status: Status,
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
-        let doc = crate::combo_doc::ComboDoc::new(std::mem::take(&mut ses.combo));
+        let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
         let mut lay = ses
             .layout
             .take()
@@ -142,9 +142,7 @@ impl Doc {
                 built_combo,
                 doc_path,
                 doc_from,
-                saved_combo: saved.map_or_else(Snap::default, |c| {
-                    Snap::of_mark(crate::combo_doc::ComboDoc::new(c).mark_ref())
-                }),
+                saved_combo: saved.map_or_else(Snap::default, Snap::of_mark),
                 ..Default::default()
             },
             work,

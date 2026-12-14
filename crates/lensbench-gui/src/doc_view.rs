@@ -4,7 +4,9 @@
 //! 行はブロックの木から毎回作る見え方で、組合せが変わったときだけ作り直す（[`crate::combo_doc::ComboDoc::view`]）。
 //! 状態を選んでいれば、その状態を当てたブロックから作る。経路は組合せの経路（要素の番号を組合せと合わせる）
 
-use crate::combo::{Combo, ElemKind};
+#[cfg(test)]
+use crate::combo::Combo;
+use crate::combo::ElemKind;
 #[cfg(test)]
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::rows::{self, Row};
@@ -24,8 +26,6 @@ pub(crate) struct ViewCache {
     rev: std::cell::Cell<u64>,
     /// 多重構成の表が読む文書と、作ったときの版（[`ViewCache::mc`]）
     mc: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::state_table::McDoc>)>>,
-    /// 文書から作った読むだけの組合せと、作ったときの版（[`ViewCache::combo`]）
-    combo: std::cell::RefCell<Option<(u64, std::rc::Rc<Combo>)>>,
 }
 
 impl ViewCache {
@@ -59,19 +59,6 @@ impl ViewCache {
         make: impl FnOnce() -> crate::state_table::McDoc,
     ) -> std::rc::Rc<crate::state_table::McDoc> {
         let mut m = self.mc.borrow_mut();
-        match &*m {
-            Some((r, x)) if *r == rev => x.clone(),
-            _ => {
-                let x = std::rc::Rc::new(make());
-                *m = Some((rev, x.clone()));
-                x
-            }
-        }
-    }
-
-    /// 版 rev の読むだけの組合せ（版が進むまで作り直さない）
-    pub(crate) fn combo(&self, rev: u64, make: impl FnOnce() -> Combo) -> std::rc::Rc<Combo> {
-        let mut m = self.combo.borrow_mut();
         match &*m {
             Some((r, x)) if *r == rev => x.clone(),
             _ => {

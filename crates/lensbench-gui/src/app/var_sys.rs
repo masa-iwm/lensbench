@@ -6,53 +6,34 @@ use super::*;
 impl Core {
     pub(super) fn build_param_sys(&self) -> crate::param_pick::Sys {
         let rows = &self.d.sys.ld_rows;
-        let c = &self.d.doc.read_combo();
         let n = rows.len();
-        let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
         let mut faces = vec![None; n];
         for ((id, i), j) in self.face_index() {
             if let Some(f) = faces.get_mut(j) {
                 *f = Some((id, i));
             }
         }
+        let view = self.d.doc.view();
+        let units: Vec<String> = self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect();
         // 要素の後の空気の厚さは、要素の面の範囲の最後の面（置き方の戻りの座標ブレークを含む）の厚さ
         let mut airs = vec![None; n];
-        let view = self.d.doc.view();
-        let spans = lens_data::elem_spans(
-            &view.span_ids(),
-            &self.d.sys.elem_blocks,
-            view.lead_stop,
-            rows,
-        );
-        let air_names = c.air_names();
-        for (step, span) in c.chain().iter().zip(spans) {
-            if let (Some([_, b]), Some(a)) = (span, air_names.name(&step.loc, 0)) {
-                if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
-                    *x = Some(a);
+        let mut moves = Vec::new();
+        if let Some(t) = self.d.doc.truth_ref() {
+            let spans = lens_data::elem_spans(
+                &view.span_ids(),
+                &self.d.sys.elem_blocks,
+                view.lead_stop,
+                rows,
+            );
+            for (a, span) in air_names(t, &view.rows).into_iter().zip(spans) {
+                if let (Some([_, b]), Some(a)) = (span, a) {
+                    if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
+                        *x = Some(a);
+                    }
                 }
             }
+            moves = doc_moves(t, view.groups(), &units);
         }
-        let units: Vec<String> = self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect();
-        // 構成で値が変わる動きは候補に出さない（当てるときに断る値）
-        let mut moves: Vec<(String, bool, bool)> = ids
-            .iter()
-            .filter(|(l, id)| units.contains(id) && !c.has_state_place_values(l))
-            .map(|(_, id)| (id.clone(), true, false))
-            .collect();
-        moves.sort();
-        moves.extend(
-            c.groups()
-                .into_iter()
-                .enumerate()
-                .filter(|(_, g)| units.contains(&g.name))
-                .map(|(i, g)| {
-                    let place = c.state_item_count(&g.name, "decenter")
-                        + c.state_item_count(&g.name, "tilt")
-                        == 0;
-                    (g.name.clone(), place, !c.group_has_state_shift(i))
-                })
-                .filter(|(_, place, shift)| *place || *shift),
-        );
         crate::param_pick::Sys {
             surfs: rows
                 .iter()
@@ -73,7 +54,7 @@ impl Core {
     }
 
     /// 最適化の変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
-    /// （固めると組合せが変わり、系を作り直す）
+    /// （固めると文書が変わり、系を作り直す）
     pub(super) fn sync_var_names(&mut self) {
         let sys = self.param_sys();
         if sys.faces.is_empty() {
@@ -84,35 +65,32 @@ impl Core {
                 v.name = b;
             }
         }
-        let c = &self.d.doc.read_combo();
-        let mut freeze = Vec::new();
-        let air_names = c.air_names();
-        for v in &self.d.p.opt.vars {
-            let Some(air) = v.name.trim().strip_suffix(".t") else {
-                continue;
-            };
-            for l in c.chain().into_iter().map(|s| s.loc) {
-                if c.air_key(&l, 0).is_none() && air_names.name(&l, 0).as_deref() == Some(air) {
-                    freeze.extend(c.id_at(&l));
-                }
-            }
-        }
-        if freeze.is_empty() {
-            return;
-        }
-        // 空気に id を付ける文書の操作で（名前は組合せと同じ「要素の id_air」）
         let Some(t) = self.d.doc.truth() else {
             return;
         };
-        let ops: Option<Vec<_>> = freeze
-            .iter()
-            .map(|id| lensbench_combo::doc_edit::name_air_ops(&t, id).map(|x| x.0))
+        let wanted: Vec<&str> = (self.d.p.opt.vars.iter())
+            .filter_map(|v| v.name.trim().strip_suffix(".t"))
             .collect();
-        let r = match ops {
-            Some(ops) => self.apply_doc_ops(&ops.concat()),
-            None => Err(tr("This value cannot be changed here").to_string()),
-        };
-        if let Err(e) = r {
+        // 経路の要素の後の id の無い空気のうち、変数の名前（「要素の id_air」）のものに id を付ける
+        let view = self.d.doc.view();
+        let mut ops = Vec::new();
+        for r in &view.rows {
+            if r.air.as_ref().is_some_and(|a| !a.id.is_empty()) {
+                continue;
+            }
+            match lensbench_combo::doc_edit::name_air_ops(&t, &r.id) {
+                Some((o, name)) if wanted.contains(&name.as_str()) => ops.extend(o),
+                Some(_) => {}
+                None if wanted.contains(&air_name_of(&t, &r.id).as_str()) => {
+                    return self.fail(tr("This value cannot be changed here"));
+                }
+                None => {}
+            }
+        }
+        if ops.is_empty() {
+            return;
+        }
+        if let Err(e) = self.apply_doc_ops(&ops) {
             return self.fail(e);
         }
         if !self.s.auto_build {
@@ -122,6 +100,99 @@ impl Core {
             }
         }
     }
+}
+
+/// 要素 id の後の id の無い空気に付ける名前（「要素の id_air」、ほかの id と重なれば `#2`…）
+fn air_name_of(t: &lensbench_project::Project, id: &str) -> String {
+    let taken = serde_json::to_value(t)
+        .map(|v| lensbench_project::refs::ids(&v))
+        .unwrap_or_default();
+    next_air_name(&taken, id)
+}
+
+/// 要素 id の後の空気の名前の候補のうち、taken に無い最初のもの（[`lensbench_combo::doc_edit::name_air_ops`] と同じ）
+fn next_air_name(taken: &std::collections::BTreeSet<String>, id: &str) -> String {
+    let base = format!("{id}_air");
+    std::iter::once(base.clone())
+        .chain((2..).map(|j| format!("{base}#{j}")))
+        .find(|x| !taken.contains(x))
+        .unwrap_or(base)
+}
+
+/// 文書 t の行 rows（経路の順）の後の空気の名前: id があればその id、無ければ付ける名前（[`next_air_name`]）
+pub(crate) fn air_names(
+    t: &lensbench_project::Project,
+    rows: &[lensbench_project::rows::Row],
+) -> Vec<Option<String>> {
+    let taken = serde_json::to_value(t)
+        .map(|v| lensbench_project::refs::ids(&v))
+        .unwrap_or_default();
+    rows.iter()
+        .map(|r| match &r.air {
+            Some(a) if !a.id.is_empty() => Some(a.id.clone()),
+            _ => Some(next_air_name(&taken, &r.id)),
+        })
+        .collect()
+}
+
+/// 最適化で動かせる要素と群（units の名前のもの）: (名前, 置き方を動かせる, 群の移動を動かせる)。構成で値が
+/// 変わる動きは候補に出さない（当てるときに断る値）。要素は名前の順、群は木の順（groups）
+pub(crate) fn doc_moves(
+    t: &lensbench_project::Project,
+    groups: &[crate::doc_view::DocGroup],
+    units: &[String],
+) -> Vec<(String, bool, bool)> {
+    use lensbench_project::Block;
+    // ブロック id の項目 k を値に持つ状態の数
+    let count = |id: &str, k: &str| {
+        (t.states.iter())
+            .filter(|s| s.set.get(id).is_some_and(|m| m.contains_key(k)))
+            .count()
+    };
+    fn walk<'a>(bs: &'a [Block], out: &mut Vec<&'a Block>) {
+        for b in bs {
+            match b {
+                Block::Group { blocks, .. } => walk(blocks, out),
+                Block::Air { .. } => {}
+                Block::Splitter { spec, .. } => {
+                    out.push(b);
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(l, out);
+                    }
+                }
+                // 検出器は要素でない（系の検出器）
+                _ if lensbench_combo::beam_doc::ELEMS.contains(&b.type_name()) => out.push(b),
+                _ => {}
+            }
+        }
+    }
+    let mut elems = Vec::new();
+    walk(&t.blocks, &mut elems);
+    let mut moves: Vec<(String, bool, bool)> = elems
+        .into_iter()
+        .filter(|b| units.iter().any(|u| u == b.id()))
+        .filter(|b| {
+            // 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡は置き方の tilt。ほかは decenter・tilt）
+            let keys: &[&str] = match b {
+                Block::Mirror { .. } => &["fold", "tilt"],
+                _ => &["decenter", "tilt"],
+            };
+            keys.iter().all(|k| count(b.id(), k) == 0)
+        })
+        .map(|b| (b.id().to_string(), true, false))
+        .collect();
+    moves.sort();
+    moves.extend(
+        groups
+            .iter()
+            .filter(|g| units.contains(&g.id))
+            .map(|g| {
+                let place = count(&g.id, "decenter") + count(&g.id, "tilt") == 0;
+                (g.id.clone(), place, count(&g.id, "shift") == 0)
+            })
+            .filter(|(_, place, shift)| *place || *shift),
+    );
+    moves
 }
 
 /// 玉・群の動き（偏心 x・y、傾き x・y・z と群の移動）

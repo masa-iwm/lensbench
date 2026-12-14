@@ -126,7 +126,10 @@ impl Core {
                 if count {
                     v["count_only"] = json!(true);
                 }
-                v["project"] = sp::combo_project(&self.d.doc.read_combo()).0;
+                let Some(t) = self.d.doc.truth_ref() else {
+                    return self.fail(tr("The combination can't be written as a project"));
+                };
+                v["project"] = sp::doc_project(t).0;
                 v["top"] = json!(self.d.p.swap.top);
                 self.d.p.swap.running = true;
                 self.d.p.swap.result = None;

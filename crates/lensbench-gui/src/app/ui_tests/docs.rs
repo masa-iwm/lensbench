@@ -197,8 +197,8 @@ fn tabs_are_kept_in_the_session() {
     assert_eq!(back.others.len(), 1);
     // 作業の状態はプロジェクトと gui.view の形で書く（同じ文書に戻る）
     assert_eq!(
-        crate::app::doc_file::project_file(&back.others[0].combo),
-        crate::app::doc_file::project_file(h.state().c.doc_by_id(0).unwrap().doc.combo())
+        back.others[0].combo.file(),
+        h.state().c.doc_by_id(0).unwrap().doc.mark_ref().file()
     );
     // タブが 1 つなら書式は前の版と同じ（others・at を書かない）
     let one = ron::to_string(&Session::default()).unwrap();

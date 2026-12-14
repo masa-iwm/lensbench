@@ -5,7 +5,7 @@
 //! 走っている間は [`lensbench_engine::swap_progress`] で進み具合を読み、止めるのは
 //! [`lensbench_engine::swap_cancel`]。
 //!
-//! 組合せの系では、空気に id を付けたプロジェクト（[`combo_project`]）を serve に渡す: 絞りの後の空気が `d0`、
+//! 組合せの系では、空気に id を付けたプロジェクト（[`doc_project`]）を serve に渡す: 絞りの後の空気が `d0`、
 //! 要素 k（1 始まり）の後の空気が `dk`。
 
 use egui::{RichText, Ui};
@@ -13,7 +13,9 @@ use serde_json::{json, Value};
 
 use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
-use crate::combo::{Combo, ElemKind};
+#[cfg(test)]
+use crate::combo::Combo;
+use crate::combo::ElemKind;
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{section, small_edit, term_rows, terms_json, terms_ui, text_of, TermRow};
@@ -376,7 +378,54 @@ fn air_t(p: &Value, id: &str) -> Option<f64> {
     p["blocks"].as_array()?.iter().find(|b| b["id"] == id)?["t"].as_f64()
 }
 
-/// 組合せのプロジェクトの空気に id（d0・d1…）を付けたもの、玉の候補、間隔の候補
+/// 文書の正 t の JSON の空気に id（d0・d1…）を付けたもの、玉の候補（最上位の並びのカタログの玉と理想レンズ）、
+/// 間隔の候補、状態の名前
+pub(crate) fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
+    use lensbench_combo::row_view;
+    let mut p = serde_json::to_value(t).unwrap_or_default();
+    // 最上位の並び（BS の口の先でない）の経路の行
+    let rows: Vec<_> = lensbench_project::rows::rows(t)
+        .into_iter()
+        .take_while(|r| {
+            !r.node
+                .0
+                .iter()
+                .any(|s| matches!(s, lensbench_project::NodeStep::Arm(..)))
+        })
+        .collect();
+    let mut cands = Cands {
+        states: t.states.iter().map(|s| s.name.clone()).collect(),
+        ..Default::default()
+    };
+    let n = rows.len();
+    for (k, id) in lensbench_project::swap_gaps(&mut p) {
+        if k > n {
+            continue;
+        }
+        if let Some(x) = air_t(&p, &id) {
+            cands.base.push((format!("{id}.t"), x));
+        }
+        let desc = if k == 0 {
+            tr("Stop → first element").to_string()
+        } else if k == n {
+            trf("{} → image", &[&rows[k - 1].id])
+        } else {
+            trf("after {}", &[&rows[k - 1].id])
+        };
+        cands.gaps.push((id, desc));
+    }
+    for r in &rows {
+        let kind = row_view::kind(&r.block);
+        let ideal = kind == ElemKind::Surfaces && lensbench_design::swap::is_ideal_lens(&r.block);
+        if (kind == ElemKind::Catalog && r.block.item_source().is_none()) || ideal {
+            cands.blocks.push((r.id.clone(), row_view::label(r)));
+        }
+    }
+    (p, cands)
+}
+
+/// 前の当て方（照合の試験だけ）: 組合せのプロジェクトの空気に id（d0・d1…）を付けたもの、玉の候補、間隔の候補
+#[cfg(test)]
 pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
     let mut p = c.project();
     let ids = c.ids();

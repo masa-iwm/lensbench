@@ -543,12 +543,23 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
 /// 相対パスを base からの絶対パスにする（別のフォルダに書き直して読むとき。`%`・`$` で始まる名前はそのまま）。
 /// 膜ファイルは材料の検索フォルダからも引くので、base に無い名前はそのまま（展開のときに検索フォルダで探す）
 pub fn absolutize(v: &mut Value, base: &std::path::Path) {
+    let abs = |p: &str| {
+        if std::path::Path::new(p).is_relative() && !p.starts_with(['%', '$']) && !p.is_empty() {
+            base.join(p).display().to_string()
+        } else {
+            p.to_string()
+        }
+    };
+    map_paths(v, &abs, &|p| lensbench_core::vfs::exists(base.join(p)));
+}
+
+/// プロジェクトの JSON の中のファイルのパス（[`absolutize`] と同じ所）を f で書き換える。膜ファイル `coating_file`
+/// は coat_file が true を返す名前だけ（検索フォルダで引く名前を書き換えない）。f は空の名前・`%`・`$` で始まる
+/// 名前・絶対パスにも呼ぶ（振り分けは f の側で）
+pub fn map_paths(v: &mut Value, f: &dyn Fn(&str) -> String, coat_file: &dyn Fn(&str) -> bool) {
     let abs = |x: &mut Value| {
         if let Some(p) = x.as_str() {
-            if std::path::Path::new(p).is_relative() && !p.starts_with(['%', '$']) && !p.is_empty()
-            {
-                *x = Value::from(base.join(p).display().to_string());
-            }
+            *x = Value::from(f(p));
         }
     };
     fn walk(bs: &mut Value, abs: &dyn Fn(&mut Value)) {
@@ -597,9 +608,7 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
             abs(x);
         }
         if let Some(x) = o.get_mut("coating_file") {
-            if x.as_str()
-                .is_some_and(|p| lensbench_core::vfs::exists(base.join(p)))
-            {
+            if x.as_str().is_some_and(coat_file) {
                 abs(x);
             }
         }

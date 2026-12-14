@@ -7,8 +7,8 @@ use lensbench_project::finish::FinishSpec;
 use lensbench_project::{Beam, Block, Project};
 use serde_json::{Map, Value};
 
-/// 要素のブロックの種類（[`lensbench_project::Block`] の空気・群・検出器のほか）
-const ELEMS: [&str; 9] = [
+/// 要素のブロックの `type`（[`lensbench_project::Block`] の空気・群・検出器のほか）
+pub const ELEMS: [&str; 9] = [
     "lens", "stop", "mirror", "surfaces", "import", "splitter", "prism", "join", "pass",
 ];
 

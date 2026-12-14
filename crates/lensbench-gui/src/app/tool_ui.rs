@@ -1,7 +1,6 @@
 //! 最適化・ズーム・公差・差し替え・系の設定のパネル（app.rs から分けた）
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 impl Core {
     /// 最適化
@@ -126,9 +125,10 @@ impl Core {
             ));
             return;
         }
-        let (_, mut cands) = sp::combo_project(&self.d.doc.read_combo());
-        // 同時に評価できる状態
-        cands.states = self.d.doc.read_combo().state_list();
+        let Some(t) = self.d.doc.truth_ref() else {
+            return self.no_doc_ui(ui);
+        };
+        let (_, mut cands) = sp::doc_project(t);
         let progress = if self.d.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
@@ -269,10 +269,13 @@ impl Core {
         undo: &mut Vec<crate::optim_panel::GlassUndo>,
     ) -> Option<()> {
         use crate::optim_panel::GlassUndo;
-        let c = &self.d.doc.read_combo();
-        // 問題の構成の状態（状態の無い組合せ・基本を開いて構成を並べなかったときは面の材料だけ）
-        let probs: Vec<String> = match (states, &c.state) {
-            _ if c.state_count() == 0 => Vec::new(),
+        use crate::state_table::McRead;
+        let names = (self.d.doc.mc_doc())
+            .map(|m| m.states())
+            .unwrap_or_default();
+        // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
+        let probs: Vec<String> = match (states, &self.d.doc.gui_view().state) {
+            _ if names.is_empty() => Vec::new(),
             ([], None) => Vec::new(),
             ([], Some(n)) => vec![n.clone()],
             _ => states.to_vec(),
@@ -303,7 +306,7 @@ impl Core {
                 .iter()
                 .zip(&g.per)
                 .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| self.d.doc.read_combo().has_state(n))
+                .filter(|(n, _, _)| names.contains(n))
                 .collect();
             if hits.is_empty() {
                 continue;
@@ -312,21 +315,25 @@ impl Core {
                 self.fail(tr("This value cannot be changed here"));
                 return None;
             };
-            let c = &self.d.doc.read_combo();
-            let loc = c.chain().get(k)?.loc.clone();
-            let p = c.get(&loc)?;
-            let own = |n: &str| c.state_edit(&loc, n, face, "material");
+            // 前の面に書いた状態の上書きの後の文書から読む
+            let mc = self.d.doc.mc_doc()?;
+            let id = view.rows.get(k)?.id.clone();
+            let own = |n: &str| mc.face(&id, n, face, "material");
+            // 基本の .zmx の構成（取り込みは状態に従わない基本の番号、.zmx の玉はブロックの構成）
+            let zmx = mc
+                .config(&id, None)
+                .unwrap_or_else(|| zmx_lens_config(&view.rows[k].block));
             // 面の材料に従う状態と、その .zmx の構成
-            let users: Vec<(String, usize)> = c
-                .state_names()
+            let users: Vec<(String, usize)> = names
+                .iter()
                 .filter(|n| own(n).is_none())
-                .map(|n| (n.to_string(), c.config_in(&loc, Some(n))))
+                .map(|n| (n.clone(), mc.config(&id, Some(n)).unwrap_or(zmx)))
                 .collect();
             let hits: Vec<(String, String, String)> = hits
                 .into_iter()
                 .map(|(n, a, b)| (n.clone(), a.clone(), b.clone()))
                 .collect();
-            let plan = crate::optim_panel::plan_glass(&users, &hits, p.zmx_config(), states_only);
+            let plan = crate::optim_panel::plan_glass(&users, &hits, zmx, states_only);
             if plan.base_kept {
                 kept.push(j);
             }
@@ -336,7 +343,6 @@ impl Core {
                 base_old.push((j, from));
             }
             if !plan.writes.is_empty() {
-                let id = ids.get(k).cloned().unwrap_or_default();
                 let writes: Vec<(String, Option<Value>)> = plan
                     .writes
                     .iter()
@@ -463,19 +469,23 @@ impl Core {
         Err(tr("This value cannot be changed here").to_string())
     }
 
+    /// 組合せがプロジェクトとして読めない: 当てる文書が無いので、窓の代わりに理由だけを出す
+    fn no_doc_ui(&self, ui: &mut Ui) {
+        let t = tr("The combination can't be written as a project");
+        let e = self.d.doc.truth_err.clone().unwrap_or_default();
+        ui.label(RichText::new(format!("{t}: {e}")).color(ui.visuals().warn_fg_color));
+        ui.weak(tr(
+            "Undo (Ctrl+Z) to go back to the last combination that could be written",
+        ));
+    }
+
     /// 組合せの系の設定
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
         if self.d.doc.truth_ref().is_some() {
             self.sysset_doc_ui(ui);
         } else {
-            // 組合せがプロジェクトとして読めない: 当てる文書が無いので、理由だけを出す
-            let t = tr("The combination can't be written as a project");
-            let e = self.d.doc.truth_err.clone().unwrap_or_default();
-            ui.label(RichText::new(format!("{t}: {e}")).color(ui.visuals().warn_fg_color));
-            ui.weak(tr(
-                "Undo (Ctrl+Z) to go back to the last combination that could be written",
-            ));
+            self.no_doc_ui(ui);
         }
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
@@ -788,5 +798,16 @@ impl Core {
             return Ok(());
         }
         self.d.doc.apply_ops(ops, Some(&v), &self.d.work)
+    }
+}
+
+/// .zmx の玉のブロックの構成の番号（1 始まり。ほかのブロックは 1）
+pub(super) fn zmx_lens_config(b: &lensbench_project::Block) -> usize {
+    match b {
+        lensbench_project::Block::Lens {
+            source: lensbench_project::LensSource::Zmx { config, .. },
+            ..
+        } => (*config).max(1),
+        _ => 1,
     }
 }
