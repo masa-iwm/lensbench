@@ -1,0 +1,200 @@
+P10_catalog_four AddState("New"): 0169b64144cc407c
+P10_catalog_four Path { state: None, path: Some("TR") }: a65a6c50b5026786
+P10_catalog_four Path { state: None, path: Some("") }: 5cbee0ea358c4437
+P11_flat_double_pass AddState("New"): 62cf457ee51f47df
+P11_flat_double_pass Path { state: None, path: Some("TR") }: d5046903c8009d8d
+P11_flat_double_pass Path { state: None, path: Some("") }: 32704436c34243d0
+P12_tilted_flat_double_pass AddState("New"): a09b13311e8847b2
+P12_tilted_flat_double_pass Path { state: None, path: Some("TR") }: e7750fcdebf99378
+P12_tilted_flat_double_pass Path { state: None, path: Some("") }: ccff45c5ac876829
+P13_spherical_fold AddState("New"): b85dc0c67d4a74bb
+P13_spherical_fold Path { state: None, path: Some("TR") }: a3c735e8ba511961
+P13_spherical_fold Path { state: None, path: Some("") }: ce59ae95c75108dc
+P14_tilted_spherical_double_pass AddState("New"): 079ee5fa613a73fb
+P14_tilted_spherical_double_pass Path { state: None, path: Some("TR") }: a233dc1025510f21
+P14_tilted_spherical_double_pass Path { state: None, path: Some("") }: b964892698a0e69c
+P16_twyman_green AddState("New"): 0853538b455bbc0a
+P16_twyman_green Path { state: None, path: Some("TR") }: 4e5ce2a2f4fdc539
+P16_twyman_green Path { state: None, path: Some("") }: 01ab0f2b15f78a84
+P16_twyman_green RemoveState("test arm"): dca5e30549c285aa
+P16_twyman_green Path { state: Some("test arm"), path: Some("R") }: 65ad2da4e1910065
+P16_twyman_green Path { state: Some("test arm"), path: Some("TR") }: 4e5ce2a2f4fdc539
+P16_twyman_green Path { state: Some("test arm"), path: None }: 4e5ce2a2f4fdc539
+P16_twyman_green RemoveState("reference arm"): c39adfbb0e1b814f
+P16_twyman_green Path { state: None, path: Some("RT") }: a2b5b7ee48cf90a9
+P16_twyman_green Path { state: Some("reference arm"), path: Some("R") }: 41ebadce13870749
+P16_twyman_green Path { state: Some("reference arm"), path: Some("TR") }: 733a5ddda57c31b5
+P16_twyman_green Path { state: Some("reference arm"), path: None }: 733a5ddda57c31b5
+P17_zoom_three_groups AddState("New"): 8d051ca6d5b46a63
+P17_zoom_three_groups Path { state: None, path: Some("TR") }: 993d6806074ebb19
+P17_zoom_three_groups Path { state: None, path: Some("") }: 93f86031af672f64
+P17_zoom_three_groups RemoveState("wide"): c549a1a9c8782625
+P17_zoom_three_groups Path { state: Some("wide"), path: Some("R") }: 55adf94227869b78
+P17_zoom_three_groups Path { state: Some("wide"), path: Some("") }: 93f86031af672f64
+P17_zoom_three_groups Path { state: Some("wide"), path: None }: 93f86031af672f64
+P17_zoom_three_groups RemoveState("mid"): 9850f17beaa5bb44
+P17_zoom_three_groups Path { state: Some("mid"), path: Some("R") }: 5494d23f5b98e058
+P17_zoom_three_groups Path { state: Some("mid"), path: Some("") }: 93f86031af672f64
+P17_zoom_three_groups Path { state: Some("mid"), path: None }: 93f86031af672f64
+P17_zoom_three_groups RemoveState("tele"): 2d780a8fffcf14fa
+P17_zoom_three_groups Path { state: Some("tele"), path: Some("R") }: f255799925785fa0
+P17_zoom_three_groups Path { state: Some("tele"), path: Some("") }: 93f86031af672f64
+P17_zoom_three_groups Path { state: Some("tele"), path: None }: 93f86031af672f64
+P17_zoom_three_groups GroupRole { group: "G2", role: "zoom" }: 93f86031af672f64
+P17_zoom_three_groups GroupRole { group: "G2", role: "fixed" }: 979e582b2e0c0217
+P17_zoom_three_groups GroupRole { group: "G2", role: "" }: 08e0517d6f41dff7
+P17_zoom_three_groups GroupShift { group: "G2", state: None, x: 1.5 }: e7a28323aff422ac
+P17_zoom_three_groups GroupShift { group: "G2", state: Some("wide"), x: 1.5 }: d97edf6bb67b97dc
+P17_zoom_three_groups GroupShift { group: "G2", state: Some("mid"), x: 1.5 }: 82d7968205c4a28a
+P17_zoom_three_groups GroupShift { group: "G2", state: Some("tele"), x: 1.5 }: 4bc103ac8ff34eb1
+P17_zoom_three_groups GroupRole { group: "G3", role: "zoom" }: 93f86031af672f64
+P17_zoom_three_groups GroupRole { group: "G3", role: "fixed" }: b62301c9875044e5
+P17_zoom_three_groups GroupRole { group: "G3", role: "" }: 5150ae416c3c01d5
+P17_zoom_three_groups GroupShift { group: "G3", state: None, x: 1.5 }: 380954eed14b83cc
+P17_zoom_three_groups GroupShift { group: "G3", state: Some("wide"), x: 1.5 }: 208153da536d3f4c
+P17_zoom_three_groups GroupShift { group: "G3", state: Some("mid"), x: 1.5 }: 38ac154aba5b2746
+P17_zoom_three_groups GroupShift { group: "G3", state: Some("tele"), x: 1.5 }: ffc23837f67819cf
+P18_swap_two AddState("New"): b664b7726ee9b23a
+P18_swap_two Path { state: None, path: Some("TR") }: f125776822e67cd0
+P18_swap_two Path { state: None, path: Some("") }: 4541915c5972ced1
+P19_tube_cage AddState("New"): a222748b84422026
+P19_tube_cage Path { state: None, path: Some("TR") }: b0640abe6bc0765c
+P19_tube_cage Path { state: None, path: Some("") }: a0ae478160a5325b
+P1_tilted AddState("New"): 5c1cfc8d47b82fb7
+P1_tilted Path { state: None, path: Some("TR") }: 554a51c87f60b8b5
+P1_tilted Path { state: None, path: Some("") }: 0fe0ed37f48ba748
+P20_mach_zehnder AddState("New"): 3de839c9e12c63eb
+P20_mach_zehnder Path { state: None, path: Some("TR") }: 9b8300306d78e9a5
+P20_mach_zehnder Path { state: None, path: Some("") }: 37b4727dcfe1fb56
+P21_dispersion_balance AddState("New"): 02afa6311725353e
+P21_dispersion_balance Path { state: None, path: Some("TR") }: 5486a8c5c6ef9bfc
+P21_dispersion_balance Path { state: None, path: Some("") }: 49ba97f68624882f
+P22_swap_ideal_pair AddState("New"): b5434b8c652447a3
+P22_swap_ideal_pair Path { state: None, path: Some("TR") }: 027eda4be9b98b39
+P22_swap_ideal_pair Path { state: None, path: Some("") }: 41f42d919fc13084
+P23_stage_ranges AddState("New"): 4994b76e9a8f536d
+P23_stage_ranges Path { state: None, path: Some("TR") }: 512ad6168b543ca3
+P23_stage_ranges Path { state: None, path: Some("") }: ab0697b587c5c15e
+P23_stage_ranges RemoveState("home"): 866d8a5ab6338744
+P23_stage_ranges Path { state: Some("home"), path: Some("R") }: 7d0e6a4b61a3f35a
+P23_stage_ranges Path { state: Some("home"), path: Some("") }: ab0697b587c5c15e
+P23_stage_ranges Path { state: Some("home"), path: None }: ab0697b587c5c15e
+P23_stage_ranges RemoveState("far"): 72c600a29a155fbe
+P23_stage_ranges Path { state: Some("far"), path: Some("R") }: 1d051754ab09bb82
+P23_stage_ranges Path { state: Some("far"), path: Some("") }: ab0697b587c5c15e
+P23_stage_ranges Path { state: Some("far"), path: None }: ab0697b587c5c15e
+P23_stage_ranges RemoveState("pushed"): 2acb8c95827064ae
+P23_stage_ranges Path { state: Some("pushed"), path: Some("R") }: f1d56d6125dcd28a
+P23_stage_ranges Path { state: Some("pushed"), path: Some("") }: ab0697b587c5c15e
+P23_stage_ranges Path { state: Some("pushed"), path: None }: ab0697b587c5c15e
+P24_tube_spacer AddState("New"): 082e93dcbe56ea1b
+P24_tube_spacer Path { state: None, path: Some("TR") }: 368672996445baf5
+P24_tube_spacer Path { state: None, path: Some("") }: 6521fe79f7c1b3be
+P25_delay_line AddState("New"): 97e04cda7c81f499
+P25_delay_line Path { state: None, path: Some("TR") }: 14227952ece1bf1d
+P25_delay_line Path { state: None, path: Some("") }: 3275ff51ff7de518
+P25_delay_line RemoveState("home"): 8e7a687f52ef9b42
+P25_delay_line Path { state: Some("home"), path: Some("R") }: 58eaa75ff256d468
+P25_delay_line Path { state: Some("home"), path: Some("") }: 3275ff51ff7de518
+P25_delay_line Path { state: Some("home"), path: None }: 3275ff51ff7de518
+P25_delay_line RemoveState("far"): 0b68c67c897a5f70
+P25_delay_line Path { state: Some("far"), path: Some("R") }: 2c6b9451ff61d1e8
+P25_delay_line Path { state: Some("far"), path: Some("") }: 3275ff51ff7de518
+P25_delay_line Path { state: Some("far"), path: None }: 3275ff51ff7de518
+P26_arm_stops AddState("New"): c539bd0b51f31d70
+P26_arm_stops Path { state: None, path: Some("TR") }: 46390d5cb121d31f
+P26_arm_stops Path { state: None, path: Some("") }: 30983009a0165932
+P26_arm_stops RemoveState("test arm"): 48018cecc7776c64
+P26_arm_stops Path { state: Some("test arm"), path: Some("R") }: 03b8ec476e1c1a7b
+P26_arm_stops Path { state: Some("test arm"), path: Some("TR") }: 46390d5cb121d31f
+P26_arm_stops Path { state: Some("test arm"), path: None }: 46390d5cb121d31f
+P26_arm_stops RemoveState("reference arm"): 198e6e5b018ade61
+P26_arm_stops Path { state: None, path: Some("RT") }: de2f5fcfba6c15c3
+P26_arm_stops Path { state: Some("reference arm"), path: Some("R") }: a67810418ad6f833
+P26_arm_stops Path { state: Some("reference arm"), path: Some("TR") }: fd6081de1048e21f
+P26_arm_stops Path { state: Some("reference arm"), path: None }: fd6081de1048e21f
+P27_power_budget AddState("New"): a4f9afb9ec74f300
+P27_power_budget Path { state: None, path: Some("TR") }: 1efa1c2966087026
+P27_power_budget Path { state: None, path: Some("") }: 9960cd2cc71d855f
+P2_off_air AddState("New"): 7847c0d78e8029c4
+P2_off_air Path { state: None, path: Some("TR") }: 6d9a101dd7bc71be
+P2_off_air Path { state: None, path: Some("") }: 3cdc3ff1a11f71bf
+P3_fold AddState("New"): 4390c8aaea3902dc
+P3_fold Path { state: None, path: Some("TR") }: 431f06916f950726
+P3_fold Path { state: None, path: Some("") }: c3ab7acdcfe9a957
+P4_double_pass AddState("New"): 83f9aefc5dab0899
+P4_double_pass Path { state: None, path: Some("TR") }: ef739493643caa4b
+P4_double_pass Path { state: None, path: Some("") }: d9655269938d6e56
+P5_triplet_blocks AddState("New"): 9726295a0e006395
+P5_triplet_blocks Path { state: None, path: Some("TR") }: e3354061265c985f
+P5_triplet_blocks Path { state: None, path: Some("") }: 7d71394bebe8f372
+P6_states_focus_group AddState("New"): 1838c1c5e975ffad
+P6_states_focus_group Path { state: None, path: Some("TR") }: a0a992e04f1af41b
+P6_states_focus_group Path { state: None, path: Some("") }: 281f13034a1a5446
+P6_states_focus_group RemoveState("far"): 4624233c1fac6fb7
+P6_states_focus_group Path { state: Some("far"), path: Some("R") }: 1c914eab1b37ed0d
+P6_states_focus_group Path { state: Some("far"), path: Some("") }: 281f13034a1a5446
+P6_states_focus_group Path { state: Some("far"), path: None }: 281f13034a1a5446
+P6_states_focus_group RemoveState("near"): a8ea06d7a88325a6
+P6_states_focus_group Path { state: Some("near"), path: Some("R") }: 4296a7c2e7259071
+P6_states_focus_group Path { state: Some("near"), path: Some("") }: 281f13034a1a5446
+P6_states_focus_group Path { state: Some("near"), path: None }: 281f13034a1a5446
+P6_states_focus_group RemoveState("no L3"): d32c1417edf07ca6
+P6_states_focus_group Path { state: Some("no L3"), path: Some("R") }: 22e2de925b21d772
+P6_states_focus_group Path { state: Some("no L3"), path: Some("") }: 281f13034a1a5446
+P6_states_focus_group Path { state: Some("no L3"), path: None }: 281f13034a1a5446
+P6_states_focus_group GroupRole { group: "front", role: "zoom" }: 8b69643c738e060f
+P6_states_focus_group GroupRole { group: "front", role: "fixed" }: 90d8ab777f8f769c
+P6_states_focus_group GroupRole { group: "front", role: "" }: 292bef334ccd2472
+P6_states_focus_group GroupShift { group: "front", state: None, x: 1.5 }: aa941f3890e2b3fe
+P6_states_focus_group GroupShift { group: "front", state: Some("far"), x: 1.5 }: cd6165558ac787e7
+P6_states_focus_group GroupShift { group: "front", state: Some("near"), x: 1.5 }: 5f9f89ae204ebf27
+P6_states_focus_group GroupShift { group: "front", state: Some("no L3"), x: 1.5 }: 2aad39811a48ba07
+P7_zmx_groups AddState("New"): f8ba9399a985489c
+P7_zmx_groups Path { state: None, path: Some("TR") }: 328ae2020ee33a68
+P7_zmx_groups Path { state: None, path: Some("") }: 3cd205e32247b7b9
+P7_zmx_groups RemoveState("g2 forward"): 4d59d840555e97a8
+P7_zmx_groups Path { state: Some("g2 forward"), path: Some("R") }: 6913fd0ed36b1729
+P7_zmx_groups Path { state: Some("g2 forward"), path: Some("") }: 3cd205e32247b7b9
+P7_zmx_groups Path { state: Some("g2 forward"), path: None }: 3cd205e32247b7b9
+P7_zmx_groups RemoveState("g2 tilted"): cebe348d86fa6751
+P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("R") }: 433eddbb1fbf9609
+P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("") }: 3cd205e32247b7b9
+P7_zmx_groups Path { state: Some("g2 tilted"), path: None }: 3cd205e32247b7b9
+P8_catalog_two AddState("New"): 51822756d66602f0
+P8_catalog_two Path { state: None, path: Some("TR") }: 2781bed53478b752
+P8_catalog_two Path { state: None, path: Some("") }: f7e0b2ca77eba31b
+P9_catalog_three AddState("New"): d351abe356fa5c4d
+P9_catalog_three Path { state: None, path: Some("TR") }: 74f9a53e8b5bb467
+P9_catalog_three Path { state: None, path: Some("") }: 2d2c2bbf0e23f14a
+cube_R AddState("New"): e6b1433cdca87a2b
+cube_R Path { state: None, path: Some("TR") }: 42905e310ea1ca00
+cube_R Path { state: None, path: Some("") }: 7d2ac6f06b6f41a1
+cube_T AddState("New"): c51b3b25b14c909f
+cube_T Path { state: None, path: Some("TR") }: 17450eae71058a5e
+cube_T Path { state: None, path: Some("") }: 682d62a3684c50df
+mich_RT AddState("New"): b99b7537e0db1f76
+mich_RT Path { state: None, path: Some("TR") }: 6043d9ec4b97ffe5
+mich_RT Path { state: None, path: Some("") }: 52aee6fce2b98998
+mich_TR AddState("New"): e995068dc3d59f4a
+mich_TR Path { state: None, path: Some("TR") }: 928203b5dc2d37d9
+mich_TR Path { state: None, path: Some("") }: 3889c8b307f48024
+plate_R AddState("New"): 63f2da10f043dcb3
+plate_R Path { state: None, path: Some("TR") }: f90e09f0feac2398
+plate_R Path { state: None, path: Some("") }: 33565cd6ae0db349
+plate_T AddState("New"): b0a93cc44c77e2eb
+plate_T Path { state: None, path: Some("TR") }: 554f283cc5708fe2
+plate_T Path { state: None, path: Some("") }: 444311c7205f700b
+plate_back_R AddState("New"): 85b3fd8371617d9c
+plate_back_R Path { state: None, path: Some("TR") }: c6d1881cb992981d
+plate_back_R Path { state: None, path: Some("") }: 83f09a7e67b22580
+tg_TR AddState("New"): ec0a0c05d45473a2
+tg_TR Path { state: None, path: Some("TR") }: b3f1767febc9b3b1
+tg_TR Path { state: None, path: Some("") }: 751559f078ef2d0c
+bs_in_group AddState("New"): 4553be33319d5591
+bs_in_group Path { state: None, path: Some("TR") }: 5685f81613a0f2c2
+bs_in_group Path { state: None, path: Some("") }: e521e516eb6d836b
+bs_in_group GroupRole { group: "GB", role: "zoom" }: f82bc4fd4e49845d
+bs_in_group GroupRole { group: "GB", role: "fixed" }: 1ac675957c456972
+bs_in_group GroupRole { group: "GB", role: "" }: 6fd94a4b20cb1f92
+bs_in_group GroupShift { group: "GB", state: None, x: 1.5 }: 7f8a25385f498516

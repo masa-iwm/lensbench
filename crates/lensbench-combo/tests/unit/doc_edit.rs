@@ -1,309 +1,144 @@
-//! `lensbench_combo::doc_edit` の試験: 群にする・解く操作が、組合せの群の操作と同じ文書になる
+//! `lensbench_combo::doc_edit` の試験: 群にする・解く、面を足す・消す、平面を置く・外す、絞りの面、要素を外す・
+//! 入れ替える操作の結果の文書が期待値（`tests/data/expect/`。組合せに当てた前の当て方と同じだったもの）と同じ
 
-use lensbench_combo::combo::Combo;
+use super::expect::{chain, docs, group_names, outcome, with_synthetic as synthetic, Expect};
 use lensbench_combo::doc_edit::{group_ops, ungroup_ops};
 use lensbench_project::doc_ops::apply;
 
-fn open(name: &str) -> Combo {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let f = dir.join(format!("{name}.json"));
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-    let mut c = Combo::from_project(&v, &dir).unwrap();
-    c.freeze_ids();
-    c
+fn applied(
+    p: &lensbench_project::Project,
+    ops: Option<Vec<lensbench_project::doc_ops::DocOp>>,
+) -> String {
+    match ops {
+        None => "none".into(),
+        Some(ops) => outcome(&apply(p, &ops)),
+    }
 }
 
-/// 例題（dir）と合成の系（`tests/data/doc_edit`）の名前とファイル
-fn with_synthetic(dir: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
-    let syn = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/doc_edit");
-    let mut out: Vec<_> = [dir, syn.as_path()]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(d).unwrap())
-        .filter_map(|e| {
-            let p = e.ok()?.path();
-            Some((p.file_stem()?.to_str()?.to_string(), p))
-        })
-        .filter(|(_, p)| p.extension().is_some_and(|x| x == "json"))
-        .collect();
-    out.sort();
-    out
-}
-
-fn json(c: &Combo) -> serde_json::Value {
-    serde_json::to_value(c.to_project().unwrap()).unwrap()
-}
-
-/// 経路に沿った要素の連続した範囲ごとに群にする操作が、組合せの群にする操作と同じ文書になる（断るときは両方）。
-/// 群を解く操作も同じ
+/// 経路に沿った要素の連続した範囲（3 つまで）を群にする・群を解く操作の結果が期待値と同じ
 #[test]
-fn group_ops_match_the_combination() {
-    let mut same = 0;
-    for f in [
-        "P5_triplet_blocks",
-        "P8_catalog_two",
-        "P9_catalog_three",
-        "P17_zoom_three_groups",
-        "P3_fold",
-        "P20_mach_zehnder",
-    ] {
-        let c = open(f);
-        let p = c.to_project().unwrap();
-        let chain = c.chain();
-        let ids = c.span_ids();
-        let n = chain.len().min(ids.len());
+fn group_ops_give_the_expected_documents() {
+    let mut ex = Expect::new("group_ops");
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        if ![
+            "P5_triplet_blocks",
+            "P8_catalog_two",
+            "P9_catalog_three",
+            "P17_zoom_three_groups",
+            "P3_fold",
+            "P20_mach_zehnder",
+        ]
+        .contains(&f.as_str())
+        {
+            continue;
+        }
+        let ids: Vec<String> = chain(&p).into_iter().map(|(id, _)| id).collect();
+        let n = ids.len();
         for a in 0..n {
             for b in a..n.min(a + 3) {
-                let locs: Vec<_> = (a..=b).map(|k| chain[k].loc.clone()).collect();
-                let mut old = c.clone();
-                let o = old.make_group(&locs, "GX").map(|()| json(&old));
-                let new = group_ops(&p, &ids[a], &ids[b], "GX")
-                    .and_then(|ops| apply(&p, &ops))
-                    .map(|q| serde_json::to_value(q).unwrap());
-                match (o, new) {
-                    (Ok(x), Ok(y)) => {
-                        assert_eq!(x, y, "{f} group {a}..={b}");
-                        same += 1;
-                    }
-                    (Err(_), Err(_)) => {}
-                    (x, y) => panic!("{f} group {a}..={b}: {:?} / {:?}", x.err(), y.err()),
-                }
+                let r = group_ops(&p, &ids[a], &ids[b], "GX").and_then(|ops| apply(&p, &ops));
+                ex.line(format!("{f} group {a}..={b}"), outcome(&r));
             }
         }
-        for g in c.group_names() {
-            let mut old = c.clone();
-            let o = old.ungroup(&g).map(|()| json(&old));
-            let Some(ops) = ungroup_ops(&p, &g) else {
-                continue;
-            };
-            let new = apply(&p, &ops).map(|q| serde_json::to_value(q).unwrap());
-            assert_eq!(o.ok(), new.ok(), "{f} ungroup {g}");
-            same += 1;
+        for g in group_names(&p) {
+            ex.line(format!("{f} ungroup {g}"), applied(&p, ungroup_ops(&p, &g)));
         }
     }
-    assert!(same > 20, "{same}");
+    assert!(ex.len() > 40, "{}", ex.len());
+    ex.check();
 }
 
-/// 要素の面を足す・消す操作が、組合せで面を足す・消して番号を付け替えたのと同じ文書になる（断るときは両方）
+/// 要素（玉・面の並び）の面を足す・消す操作の結果が期待値と同じ
 #[test]
-fn face_count_ops_match_the_combination() {
+fn face_count_ops_give_the_expected_documents() {
     use lensbench_combo::combo::ElemKind;
     use lensbench_combo::doc_edit::face_count_ops;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut same = 0;
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
-    for f in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let Ok(p) = c.to_project() else { continue };
-        let ids = c.span_ids();
-        for (k, id) in ids.iter().enumerate() {
-            let Some(e) = c.el(k) else { continue };
-            // id の無い要素は文書の操作で指せない（GUI は前の当て方に回す）
+    let mut ex = Expect::new("face_count_ops");
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        for (id, e) in chain(&p) {
             if id.is_empty() || !matches!(e.kind(), ElemKind::Lens | ElemKind::Surfaces) {
                 continue;
             }
             let n = e.lens_rows().len().max(e.surf_rows().len());
             for remove in [false, true] {
                 for pos in 0..n + usize::from(!remove) {
-                    let mut old = c.clone();
-                    let r = old.el_mut(k).unwrap().clone();
-                    let mut el = r;
-                    let o = if remove {
-                        el.delete_face(pos)
-                    } else {
-                        el.insert_face(pos)
-                    };
-                    let o = o.map(|()| {
-                        *old.el_mut(k).unwrap() = el;
-                        if remove {
-                            old.shift_block_refs(id, &|x| {
-                                (x != pos).then(|| x - usize::from(x > pos))
-                            });
-                        } else {
-                            old.shift_block_refs(id, &|x| Some(if x >= pos { x + 1 } else { x }));
-                        }
-                        json(&old)
-                    });
-                    let new = face_count_ops(&p, id, pos, remove)
-                        .and_then(|ops| apply(&p, &ops))
-                        .map(|q| serde_json::to_value(q).unwrap());
-                    match (o, new) {
-                        // 機構部品・視野・光束の折り返し・MC の並びの面の参照は、前の当て方では付け替えなかった
-                        // （操作では付け替える。lensbench-project の試験で見る）
-                        (Ok(_), Err(e)) if e.contains("is named by") => {}
-                        (Ok(mut x), Ok(mut y)) => {
-                            for v in [&mut x, &mut y] {
-                                v.as_object_mut().unwrap().remove("mechanics");
-                            }
-                            if x != y {
-                                panic!(
-                                    "{f} {id} remove={remove} {pos}: {}",
-                                    first_diff(&x, &y, String::new())
-                                );
-                            }
-                            same += 1;
-                        }
-                        (Err(_), Err(_)) => {}
-                        (x, y) => panic!(
-                            "{f} {id} remove={remove} {pos}: {:?} / {:?}",
-                            x.err(),
-                            y.err()
-                        ),
-                    }
+                    let r = face_count_ops(&p, &id, pos, remove).and_then(|ops| apply(&p, &ops));
+                    ex.line(format!("{f} {id} remove={remove} {pos}"), outcome(&r));
                 }
             }
         }
     }
-    assert!(same > 30, "{same}");
+    assert!(ex.len() > 30, "{}", ex.len());
+    ex.check();
 }
 
-fn first_diff(a: &serde_json::Value, b: &serde_json::Value, at: String) -> String {
-    use serde_json::Value as V;
-    match (a, b) {
-        (V::Object(x), V::Object(y)) => {
-            for k in x.keys().chain(y.keys()) {
-                match (x.get(k), y.get(k)) {
-                    (Some(p), Some(q)) if p == q => {}
-                    (Some(p), Some(q)) => return first_diff(p, q, format!("{at}.{k}")),
-                    (p, q) => return format!("{at}.{k}: {p:?} / {q:?}"),
-                }
-            }
-            String::new()
-        }
-        (V::Array(x), V::Array(y)) if x.len() == y.len() => {
-            for (i, (p, q)) in x.iter().zip(y).enumerate() {
-                if p != q {
-                    return first_diff(p, q, format!("{at}[{i}]"));
-                }
-            }
-            String::new()
-        }
-        _ => format!("{at}: {a} / {b}"),
-    }
-}
-
-/// 要素の前に平面 1 枚の面の並びを置く操作が、組合せの insert_plane と同じ文書になる
+/// 要素の前・像面の前に平面 1 枚の面の並びを置く操作の結果が期待値と同じ
 #[test]
-fn plane_ops_match_the_combination() {
-    use lensbench_combo::doc_edit::plane_ops;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
-    let mut same = 0;
-    for f in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let Ok(p) = c.to_project() else { continue };
-        for (k, id) in c.span_ids().iter().enumerate() {
-            if id.is_empty() {
-                continue;
-            }
-            let mut old = c.clone();
-            old.insert_plane(k);
-            old.freeze_ids();
-            let (ops, _) = plane_ops(&p, id).unwrap_or_else(|| panic!("{f} {id}"));
-            let new = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
-            let x = json(&old);
-            if x != new {
-                panic!("{f} before {id}: {}", first_diff(&x, &new, String::new()));
-            }
-            same += 1;
+fn plane_ops_give_the_expected_documents() {
+    use lensbench_combo::doc_edit::{plane_end_ops, plane_ops};
+    let mut ex = Expect::new("plane_ops");
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        let ids: Vec<String> = chain(&p).into_iter().map(|(id, _)| id).collect();
+        for id in ids.iter().filter(|id| !id.is_empty()) {
+            let (ops, s) = plane_ops(&p, id).unwrap_or_else(|| panic!("{f} {id}"));
+            ex.line(format!("{f} before {id} ({s})"), outcome(&apply(&p, &ops)));
         }
-        // 像面の前（経路の最後の要素の後）
-        if c.span_ids().is_empty() {
-            continue;
+        if !ids.is_empty() {
+            let (ops, s) = plane_end_ops(&p).unwrap_or_else(|| panic!("{f} end"));
+            ex.line(format!("{f} at the end ({s})"), outcome(&apply(&p, &ops)));
         }
-        let mut old = c.clone();
-        old.insert_plane(c.span_ids().len());
-        old.freeze_ids();
-        let (ops, _) =
-            lensbench_combo::doc_edit::plane_end_ops(&p).unwrap_or_else(|| panic!("{f} end"));
-        let new = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
-        let x = json(&old);
-        if x != new {
-            panic!("{f} at the end: {}", first_diff(&x, &new, String::new()));
-        }
-        same += 1;
     }
-    assert!(same > 30, "{same}");
+    assert!(ex.len() > 30, "{}", ex.len());
+    ex.check();
 }
 
-/// 1 面の面の並びを外す操作が、組合せの remove_plane と同じ文書になる（断るときは両方）。例題の要素の前ごとに
-/// 後の空気 1.5 の平面を置いてから、その平面と例題にある 1 面の並びを外す
+/// 例題と合成の系の要素の前ごとに後の空気 1.5 の平面を置いてから、その平面と系にある 1 面の並びを外す操作の結果が
+/// 期待値と同じ。断る形（固定した要素、状態で外す要素、ほかの面の操作が指す要素）は理由
 #[test]
-fn remove_plane_ops_match_the_combination() {
+fn remove_plane_ops_give_the_expected_documents() {
     use lensbench_combo::combo::{ElemKind, Pick};
     use lensbench_combo::doc_edit::remove_plane_ops;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    // 例題と、状態・入れ子の群・BS の口の先の群を持つ合成の系（相対パスは例題の場所から）
-    let names = with_synthetic(&dir);
-    let (mut same, mut refused) = (0, 0);
-    for (f, file) in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let Ok(mut c0) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c0.freeze_ids();
-        for at in 0..=c0.span_ids().len() {
-            let mut c = c0.clone();
-            c.insert_chain_with(at, Pick::new(ElemKind::Surfaces), 1.5, false);
-            c.freeze_ids();
-            let Ok(p) = c.to_project() else { continue };
-            for (k, id) in c.span_ids().iter().enumerate() {
-                let one = c
-                    .el(k)
-                    .is_some_and(|e| e.kind() == ElemKind::Surfaces && e.surf_count() == 1);
-                if id.is_empty() || !one {
+    use lensbench_combo::fig_edit::{fig_ops, FigEdit};
+    let mut ex = Expect::new("remove_plane_ops");
+    for (f, p0) in synthetic() {
+        for at in 0..=chain(&p0).len() {
+            let e = FigEdit::Insert {
+                at,
+                pick: Box::new(Pick::new(ElemKind::Surfaces)),
+                air: 1.5,
+                split: false,
+            };
+            let Some(Ok(ops)) = fig_ops(&p0, None, &e) else {
+                ex.line(format!("{f} at {at}"), "no insert");
+                continue;
+            };
+            let Ok(p) = apply(&p0, &ops) else {
+                ex.line(format!("{f} at {at}"), "no insert");
+                continue;
+            };
+            for (id, e) in chain(&p) {
+                if id.is_empty() || e.kind() != ElemKind::Surfaces || e.surf_count() != 1 {
                     continue;
                 }
-                let mut old = c.clone();
-                let o = old.remove_plane(k).map(|()| json(&old));
-                // 群・BS の口の先頭・後の空気に id のある形も操作になる（組合せに回す形は無い）
-                let new = remove_plane_ops(&p, id).unwrap_or_else(|| panic!("{f} at {at} {id}"));
-                let new = new
-                    .and_then(|ops| apply(&p, &ops))
-                    .map(|q| serde_json::to_value(q).unwrap());
-                match (o, new) {
-                    (Ok(x), Ok(y)) => {
-                        if x != y {
-                            panic!(
-                                "{f} at {at} remove {id}: {}",
-                                first_diff(&x, &y, String::new())
-                            );
-                        }
-                        same += 1;
-                    }
-                    (Err(_), Err(_)) => refused += 1,
-                    (x, y) => panic!("{f} at {at} remove {id}: {:?} / {:?}", x.err(), y.err()),
-                }
+                let r = remove_plane_ops(&p, &id)
+                    .unwrap_or_else(|| panic!("{f} at {at} {id}"))
+                    .and_then(|ops| apply(&p, &ops));
+                ex.line(format!("{f} at {at} remove {id}"), outcome(&r));
             }
         }
     }
-    eprintln!("remove_plane same {same} refused {refused}");
-    // 合成の系の、後の空気に状態の値があり前の空気に id の無い形（前の空気に「要素の id_air」を付ける）も同じ
-    assert!(same >= 169, "{same} {refused}");
-    // 断る形: 固定した要素、状態で外す要素、ほかの面の操作が指す要素
-    let c = open("P5_triplet_blocks");
-    let p = c.to_project().unwrap();
-    let first = c.span_ids().into_iter().find(|id| !id.is_empty()).unwrap();
+    assert!(ex.len() >= 169, "{}", ex.len());
+    ex.check();
+    let p = docs(&["examples/projects"], &[])
+        .into_iter()
+        .find(|(f, _)| f == "P5_triplet_blocks")
+        .unwrap()
+        .1;
+    let first = chain(&p)
+        .into_iter()
+        .find(|(id, _)| !id.is_empty())
+        .unwrap()
+        .0;
     let (ops, s) = lensbench_combo::doc_edit::plane_ops(&p, &first).unwrap();
     let q = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
     let refuse = |w: serde_json::Value, want: &str| {
@@ -322,174 +157,66 @@ fn remove_plane_ops_match_the_combination() {
     refuse(w, "stop, solve or pickup");
 }
 
-/// 絞りを要素の面にする・やめる操作が、組合せの set_stop_face と同じ文書になる。前の絞りが出入りする形は
-/// `set_lead` で、先頭の空気（前の絞りの後の空気）の厚さを保つ（組合せの set_stop_face は覚えた値・既定の値で置く
-/// ので、先頭のほかが同じことを見る）
+/// 絞りを要素の面にする・やめる操作の結果が期待値と同じ。前の絞りが出入りする形は、先頭の空気（前の絞りの後の
+/// 空気）の厚さを保つ
 #[test]
-fn stop_ops_match_the_combination() {
+fn stop_ops_give_the_expected_documents() {
     use lensbench_combo::doc_edit::stop_ops;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
-    let (mut same, mut skipped, mut leads) = (0, 0, 0);
-    for f in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let Ok(p) = c.to_project() else { continue };
-        let chain = c.chain();
-        let mut cases: Vec<Option<(usize, usize)>> = vec![None];
-        for (k, id) in c.span_ids().iter().enumerate() {
-            let Some(e) = c.el(k) else { continue };
+    let mut ex = Expect::new("stop_ops");
+    let mut leads = 0;
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        let mut cases: Vec<Option<(String, usize)>> = vec![None];
+        for (id, e) in chain(&p) {
             if id.is_empty() || e.is_stop() {
                 continue;
             }
             let n = e.lens_rows().len().max(e.surf_rows().len());
-            cases.extend((0..n).map(|i| Some((k, i))));
+            cases.extend((0..n).map(|i| Some((id.clone(), i))));
         }
-        let ids = c.span_ids();
+        let head_t = |q: &lensbench_project::Project| {
+            let n = usize::from(lensbench_project::rows::lead_stop(q));
+            match q.blocks.get(n) {
+                Some(lensbench_project::Block::Air { id, t, .. }) if id.is_empty() => *t,
+                _ => 0.0,
+            }
+        };
         for case in cases {
-            let mut old = c.clone();
-            old.set_stop_face(case.map(|(k, i)| (chain[k].loc.clone(), i)));
-            let Some(ops) = stop_ops(&p, case.map(|(k, i)| (ids[k].as_str(), i))) else {
-                skipped += 1;
-                continue;
-            };
-            let mut x = json(&old);
-            let mut y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
-            if old.lead_stop() != c.lead_stop() {
-                // 先頭（前の絞りと後の空気、または先頭の空気）を外して比べ、先頭の空気の厚さは前と同じ
-                let head = |v: &mut serde_json::Value| -> f64 {
-                    let b = v["blocks"].as_array_mut().unwrap();
-                    let bare = |x: &serde_json::Value| x["id"].as_str().unwrap_or("").is_empty();
-                    let n = match b.first() {
-                        Some(x) if x["type"] == "stop" && bare(x) => 2,
-                        Some(x) if x["type"] == "air" && bare(x) => 1,
-                        _ => 0,
-                    };
-                    let t = b[..n]
-                        .last()
-                        .map_or(0.0, |a| a["t"].as_f64().unwrap_or(0.0));
-                    b.drain(..n);
-                    t
-                };
-                let t0 = head(&mut serde_json::to_value(&p).unwrap());
-                head(&mut x);
-                assert_eq!(head(&mut y), t0, "{f} {case:?}");
-                assert_eq!(
-                    old.lead_stop(),
-                    lensbench_project::rows::lead_stop(&apply(&p, &ops).unwrap()),
-                    "{f} {case:?}"
-                );
+            let ops = stop_ops(&p, case.as_ref().map(|(id, i)| (id.as_str(), *i)))
+                .unwrap_or_else(|| panic!("{f} {case:?}"));
+            let q = apply(&p, &ops).unwrap();
+            if lensbench_project::rows::lead_stop(&q) != lensbench_project::rows::lead_stop(&p) {
+                assert_eq!(head_t(&q), head_t(&p), "{f} {case:?}");
                 leads += 1;
             }
-            if x != y {
-                panic!("{f} {case:?}: {}", first_diff(&x, &y, String::new()));
-            }
-            same += 1;
+            ex.line(format!("{f} {case:?}"), outcome(&Ok(q)));
         }
     }
-    // 全部が操作になる（前の絞りが出入りする形は 17 通り）
-    assert!(
-        same >= 50 && leads >= 17 && skipped == 0,
-        "{same} {leads} {skipped}"
-    );
+    assert!(ex.len() >= 50 && leads >= 17, "{} {leads}", ex.len());
+    ex.check();
 }
 
-/// 要素を外す・前後と入れ替える操作が、組合せの remove_chain・swap_chain と同じ文書になる（群の端の要素も）
+/// 要素を外す・前後と入れ替える操作の結果が期待値と同じ（群の端の要素も）
 #[test]
-fn remove_and_swap_ops_match_the_combination() {
+fn remove_and_swap_ops_give_the_expected_documents() {
     use lensbench_combo::doc_edit::{remove_elem_ops, swap_ops};
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    // 例題と、状態・入れ子の群・BS の口の先の群を持つ合成の系（相対パスは例題の場所から）
-    let names = with_synthetic(&dir);
-    let (mut same, mut skipped) = (0, 0);
-    for (f, file) in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let Ok(p) = c.to_project() else { continue };
-        for (k, id) in c.span_ids().iter().enumerate() {
+    let mut ex = Expect::new("remove_and_swap_ops");
+    for (f, p) in synthetic() {
+        for (id, _) in chain(&p) {
             if id.is_empty() {
                 continue;
             }
-            let mut cases: Vec<(i32, Option<Vec<lensbench_project::doc_ops::DocOp>>)> =
-                vec![(0, remove_elem_ops(&p, id))];
+            ex.line(
+                format!("{f} {id} remove"),
+                applied(&p, remove_elem_ops(&p, &id)),
+            );
             for d in [-1, 1] {
-                if c.can_swap(k, d) {
-                    cases.push((d, swap_ops(&p, id, d)));
-                }
-            }
-            for (d, ops) in cases {
-                let mut old = c.clone();
-                if d == 0 {
-                    old.remove_chain(k);
-                } else {
-                    old.swap_chain(k, d);
-                }
-                // 群の端も行の並びで操作になる（組合せに回す形は無い）
-                let ops = ops.unwrap_or_else(|| panic!("{f} {id} {d}: no ops"));
-                // 絞りを全部持つ要素（腕ごとに絞りを置いた BS）を外すと、組合せは前に自動の絞りを置くが、文書には
-                // 絞りが無くなる（系として組めない）。比べない
-                if d == 0 && old.lead_stop() && !c.lead_stop() {
-                    skipped += 1;
-                    continue;
-                }
-                // 組合せはカタログの品の id を型番から付け直す（同じ型番が 1 つになると `#2` が外れる）が、
-                // 操作は id を変えない（ほかから指す id が切れない）。比べるときは `#n` を外す
-                fn bare(v: &mut serde_json::Value) {
-                    match v {
-                        serde_json::Value::String(s) => {
-                            if let Some((a, b)) = s.rsplit_once('#') {
-                                if b.chars().all(|c| c.is_ascii_digit()) {
-                                    *s = a.to_string();
-                                }
-                            }
-                        }
-                        serde_json::Value::Array(a) => a.iter_mut().for_each(bare),
-                        serde_json::Value::Object(o) => o.values_mut().for_each(bare),
-                        _ => {}
-                    }
-                }
-                // 外した要素を指す機構部品の on・holds は、組合せは残す（切れた参照）が操作は消す。比べから外す
-                let norm = |q: lensbench_project::Project| {
-                    let mut v = serde_json::to_value(q).unwrap();
-                    bare(&mut v);
-                    if d == 0 {
-                        v.as_object_mut().unwrap().remove("mechanics");
-                    }
-                    v
-                };
-                let y = apply(&p, &ops).map(norm);
-                let x = old.to_project().map(norm);
-                match (x, y) {
-                    (Ok(x), Ok(y)) => {
-                        if x != y {
-                            panic!("{f} {id} {d}: {}", first_diff(&x, &y, String::new()));
-                        }
-                        same += 1;
-                    }
-                    (Err(_), Err(_)) => {}
-                    // 往路を戻る鏡を BS の腕の最後から動かす入れ替えは、組合せは並べてしまうが文書として読めない。
-                    // 操作は断る
-                    (Ok(_), Err(e)) if e.contains("must be the last block") => {}
-                    // 合流・視野の条件が指すブロックを外すのも、組合せは切れた参照のまま並べるが操作は断る
-                    (Ok(_), Err(e)) if d == 0 && e.contains("reference") => {}
-                    (x, y) => panic!("{f} {id} {d}: {:?} / {:?}", x.err(), y.err()),
-                }
+                ex.line(
+                    format!("{f} {id} swap {d}"),
+                    applied(&p, swap_ops(&p, &id, d)),
+                );
             }
         }
     }
-    // 群の端の外す・入れ替えが 12 通り（PR 前は組合せに回していた）
-    assert!(same >= 121, "{same} {skipped}");
+    assert!(ex.len() >= 121, "{}", ex.len());
+    ex.check();
 }

@@ -227,7 +227,6 @@ pub fn zmx_doc(
 #[cfg(feature = "combination")]
 impl Combo {
     /// .zmx・システムファイルの組合せ（[`zmx_doc`] の文書から作り、コメント行を持つ。前の当て方との照合だけが使う）
-    #[cfg(feature = "combination")]
     pub fn from_zmx(
         f: &Path,
         glass_dirs: &[PathBuf],
@@ -304,7 +303,6 @@ fn written(
 #[cfg(feature = "combination")]
 impl Combo {
     /// プロジェクトの JSON（`gui` は見ない）を組合せにする。相対パスは base から。組合せで同じ系を書けなければ誤り
-    #[cfg(feature = "combination")]
     pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
         let v = prepare(v, base);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない

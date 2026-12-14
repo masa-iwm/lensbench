@@ -108,7 +108,6 @@ impl Combo {
     }
 
     /// 場所 loc の要素の後の空気を変える口（状態 st なら状態の値を作る）
-    #[cfg(feature = "combination")]
     pub fn air_at_mut(&mut self, loc: &[usize], st: Option<&str>) -> Option<super::F64Mut<'_>> {
         self.air_mut_in(loc, st)
     }
@@ -233,7 +232,6 @@ impl Combo {
     }
 
     /// 要素と、その後の空気の並びだけを決めた組合せ（ほかは既定）
-    #[cfg(feature = "combination")]
     pub fn with_elems_air(v: Vec<(Pick, f64)>) -> Combo {
         let mut c = Combo::default();
         c.set_elems_air(v);

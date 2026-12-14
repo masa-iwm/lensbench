@@ -54,7 +54,6 @@ impl Combo {
     }
 
     /// 空気の名前（[`Combo::air_name`]）を引く表。要素の id とほかの id の集まりを 1 度だけ作る
-    #[cfg(feature = "combination")]
     pub fn air_names(&self) -> AirNames<'_> {
         AirNames {
             c: self,
@@ -596,7 +595,6 @@ pub struct StateF64<'a> {
 #[cfg(feature = "combination")]
 impl<'a> StateF64<'a> {
     /// 状態 n の id の項目 k（無ければ base で作る）
-    #[cfg(feature = "combination")]
     pub(crate) fn new(c: &'a mut Combo, n: &str, id: String, k: &'static str, base: f64) -> Self {
         let v = c
             .state_item(n, &id, k)
@@ -644,7 +642,6 @@ impl DerefMut for F64Mut<'_> {
 #[cfg(feature = "combination")]
 impl Combo {
     /// 場所 l の要素の後の最初の空気を変える口（状態 st なら状態の値。無ければ基本の値で作る）
-    #[cfg(feature = "combination")]
     pub fn air_mut_in(&mut self, l: &[usize], st: Option<&str>) -> Option<F64Mut<'_>> {
         match st {
             Some(n) => {
@@ -659,7 +656,6 @@ impl Combo {
     }
 
     /// BS（場所 l）の口 k の先の最初の空気を変える口（状態の値は id のある空気だけ）
-    #[cfg(feature = "combination")]
     pub fn lead_mut_in(&mut self, l: &[usize], k: usize, st: Option<&str>) -> Option<F64Mut<'_>> {
         let id = self.lead_air_id(l, k).to_string();
         match st.filter(|_| !id.is_empty()) {

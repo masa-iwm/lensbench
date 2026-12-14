@@ -328,7 +328,6 @@ impl Combo {
     }
 
     /// 間隔を変える。要素の後の空気は、状態を選んでいればその状態の値（無ければ作る）
-    #[cfg(feature = "combination")]
     pub fn gap(&mut self, g: &Gap) -> Option<crate::combo::F64Mut<'_>> {
         use crate::combo::F64Mut;
         let st = self.active_state().map(str::to_string);
@@ -363,14 +362,12 @@ impl Combo {
     }
 
     /// 経路に沿った k 番目の要素の後の間隔
-    #[cfg(feature = "combination")]
     pub fn gap_after(&mut self, k: usize) -> Option<crate::combo::F64Mut<'_>> {
         let g = self.chain().get(k)?.after.clone()?;
         self.gap(&g)
     }
 
     /// 像面までの空気（経路の最後の要素の後。最上位の往路を戻る鏡なら、戻った後の空気）
-    #[cfg(feature = "combination")]
     pub fn image_gap(&mut self) -> Option<crate::combo::F64Mut<'_>> {
         let last = self.chain().pop()?;
         match last.after {
@@ -459,7 +456,6 @@ impl Combo {
     /// 変わらない。前に要素を足しても後の要素の id はずれない）
     /// 共有で持つ大きい欄（要素の並び・状態）が other と同じ中身なら、other と同じ中身を指す。組合せを作り直して
     /// 中身が同じだったとき、次からの比べで中を見ないため
-    #[cfg(feature = "combination")]
     pub fn share_with(&mut self, other: &Combo) {
         self.picks.unify(&other.picks);
         self.states.unify(&other.states);
@@ -697,7 +693,6 @@ impl Combo {
 impl Combo {
     /// 例: Twyman-Green 干渉計（examples の P16 と同じ並び。通し確認・テスト）。絞り → キューブ BS、
     /// 口 B の先に試験レンズと往路を戻る鏡、口 C の先に参照の鏡、口 D の先は像面まで 50 mm
-    #[cfg(feature = "combination")]
     pub fn twyman_green() -> Combo {
         let mut c = Combo {
             name: "Twyman-Green".into(),

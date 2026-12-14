@@ -16,6 +16,7 @@ mod doc_edit;
 mod doc_open;
 mod doc_round_speed;
 mod elem_doc;
+mod expect;
 mod face_edit;
 mod fig_edit;
 mod port_edit;

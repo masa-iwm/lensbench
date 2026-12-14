@@ -138,7 +138,6 @@ impl Pick {
 #[cfg(feature = "combination")]
 impl Combo {
     /// 要素の並びだけを決めた組合せ（ほかは既定）
-    #[cfg(feature = "combination")]
     pub fn with_elems(picks: Vec<Pick>) -> Combo {
         Combo {
             picks: Elems::from(picks).into(),

@@ -1,0 +1,350 @@
+P10_catalog_four elements: PCX-100 ACH-45 STO1 ACH-45-2 BCX-50
+P10_catalog_four lenses: PCX-100 ACH-45 ACH-45-2 BCX-50
+P10_catalog_four finishes: 09612b07b5ecb5a5
+P10_catalog_four beams more: cd2097c1d13dbb45
+P10_catalog_four beams fewer: 5cbee0ea358c4437
+P10_catalog_four beams none: 5cbee0ea358c4437
+P10_catalog_four finishes add list: 99fdec62fd0c2fd0
+P10_catalog_four finishes add: c1ff707b4e3f51a3
+P10_catalog_four finishes clear list: 09612b07b5ecb5a5
+P10_catalog_four finishes clear: 5cbee0ea358c4437
+P11_flat_double_pass elements: ACH-45 M1
+P11_flat_double_pass lenses: ACH-45
+P11_flat_double_pass finishes: 09612b07b5ecb5a5
+P11_flat_double_pass beams more: 7e6faf2706f4aa43
+P11_flat_double_pass beams fewer: 32704436c34243d0
+P11_flat_double_pass beams none: 32704436c34243d0
+P11_flat_double_pass finishes add list: 02ce0edf62fb2538
+P11_flat_double_pass finishes add: 0988523db887a2fa
+P11_flat_double_pass finishes clear list: 09612b07b5ecb5a5
+P11_flat_double_pass finishes clear: 32704436c34243d0
+P12_tilted_flat_double_pass elements: ACH-45 M1
+P12_tilted_flat_double_pass lenses: ACH-45
+P12_tilted_flat_double_pass finishes: 09612b07b5ecb5a5
+P12_tilted_flat_double_pass beams more: 7e20c92d1bb5d996
+P12_tilted_flat_double_pass beams fewer: ccff45c5ac876829
+P12_tilted_flat_double_pass beams none: ccff45c5ac876829
+P12_tilted_flat_double_pass finishes add list: 02ce0edf62fb2538
+P12_tilted_flat_double_pass finishes add: abff535ccb6afe5f
+P12_tilted_flat_double_pass finishes clear list: 09612b07b5ecb5a5
+P12_tilted_flat_double_pass finishes clear: ccff45c5ac876829
+P13_spherical_fold elements: M1 MEN-75
+P13_spherical_fold lenses: MEN-75
+P13_spherical_fold finishes: 09612b07b5ecb5a5
+P13_spherical_fold beams more: 92f38848bebc4d52
+P13_spherical_fold beams fewer: ce59ae95c75108dc
+P13_spherical_fold beams none: ce59ae95c75108dc
+P13_spherical_fold finishes add list: 48e2b9a3f29f230d
+P13_spherical_fold finishes add: 46ae62bf4b0a0aa8
+P13_spherical_fold finishes clear list: 09612b07b5ecb5a5
+P13_spherical_fold finishes clear: ce59ae95c75108dc
+P14_tilted_spherical_double_pass elements: BCX-50 M1
+P14_tilted_spherical_double_pass lenses: BCX-50
+P14_tilted_spherical_double_pass finishes: 09612b07b5ecb5a5
+P14_tilted_spherical_double_pass beams more: 79d17716662b7768
+P14_tilted_spherical_double_pass beams fewer: b964892698a0e69c
+P14_tilted_spherical_double_pass beams none: b964892698a0e69c
+P14_tilted_spherical_double_pass finishes add list: 54665624bf228816
+P14_tilted_spherical_double_pass finishes add: ea9292877495195e
+P14_tilted_spherical_double_pass finishes clear list: 09612b07b5ecb5a5
+P14_tilted_spherical_double_pass finishes clear: b964892698a0e69c
+P16_twyman_green elements: BS TEST M_TEST M_REF
+P16_twyman_green lenses: TEST
+P16_twyman_green finishes: 09612b07b5ecb5a5
+P16_twyman_green beams more: 2d3a789349b89e09
+P16_twyman_green beams fewer: 4e5ce2a2f4fdc539
+P16_twyman_green beams none: 4e5ce2a2f4fdc539
+P16_twyman_green finishes add list: 5a051111d4b07145
+P16_twyman_green finishes add: e40e9bd2478bb794
+P16_twyman_green finishes clear list: 09612b07b5ecb5a5
+P16_twyman_green finishes clear: 4e5ce2a2f4fdc539
+P17_zoom_three_groups elements: STO1 G1 L1 L2
+P17_zoom_three_groups lenses: G1 L1 L2
+P17_zoom_three_groups finishes: 09612b07b5ecb5a5
+P17_zoom_three_groups beams more: 986605ce7533a10b
+P17_zoom_three_groups beams fewer: 93f86031af672f64
+P17_zoom_three_groups beams none: 93f86031af672f64
+P17_zoom_three_groups finishes add list: e33befbc1b0e8fb3
+P17_zoom_three_groups finishes add: 163b70222f512d5c
+P17_zoom_three_groups finishes clear list: 09612b07b5ecb5a5
+P17_zoom_three_groups finishes clear: 93f86031af672f64
+P18_swap_two elements: A B
+P18_swap_two lenses: A B
+P18_swap_two finishes: 09612b07b5ecb5a5
+P18_swap_two beams more: 9e58da991207f08d
+P18_swap_two beams fewer: 4541915c5972ced1
+P18_swap_two beams none: 4541915c5972ced1
+P18_swap_two finishes add list: d157da4e5b789404
+P18_swap_two finishes add: 34a077d3c523e92d
+P18_swap_two finishes clear list: 09612b07b5ecb5a5
+P18_swap_two finishes clear: 4541915c5972ced1
+P19_tube_cage elements: stop L1
+P19_tube_cage lenses: L1
+P19_tube_cage finishes: 09612b07b5ecb5a5
+P19_tube_cage beams more: d656fdc15c2c6fb5
+P19_tube_cage beams fewer: a0ae478160a5325b
+P19_tube_cage beams none: a0ae478160a5325b
+P19_tube_cage finishes add list: 74d99bb32945c17c
+P19_tube_cage finishes add: 14ed25d1d5e5534e
+P19_tube_cage finishes clear list: 09612b07b5ecb5a5
+P19_tube_cage finishes clear: a0ae478160a5325b
+P1_tilted elements: L
+P1_tilted lenses: L
+P1_tilted finishes: 09612b07b5ecb5a5
+P1_tilted beams more: 1aaf70920663d66b
+P1_tilted beams fewer: 0fe0ed37f48ba748
+P1_tilted beams none: 0fe0ed37f48ba748
+P1_tilted finishes add list: 66439d913ec13318
+P1_tilted finishes add: 6eb965e841bf144c
+P1_tilted finishes clear list: 09612b07b5ecb5a5
+P1_tilted finishes clear: 0fe0ed37f48ba748
+P20_mach_zehnder elements: BS1 M1 BS2 M2 B1
+P20_mach_zehnder lenses: 
+P20_mach_zehnder finishes: 09612b07b5ecb5a5
+P20_mach_zehnder beams more: 579364fbc7abf985
+P20_mach_zehnder beams fewer: e2ec36275a6a78d0
+P20_mach_zehnder beams none: dae32cae8be312c3
+P20_mach_zehnder finishes add list: 09612b07b5ecb5a5
+P20_mach_zehnder finishes add: 37b4727dcfe1fb56
+P20_mach_zehnder finishes clear list: 09612b07b5ecb5a5
+P20_mach_zehnder finishes clear: 37b4727dcfe1fb56
+P21_dispersion_balance elements: BS1 LENS M1 BS2 P1 P2 M2 B1
+P21_dispersion_balance lenses: LENS P1 P2
+P21_dispersion_balance finishes: 09612b07b5ecb5a5
+P21_dispersion_balance beams more: 5127be4c04ac4d64
+P21_dispersion_balance beams fewer: 40d696146163e58f
+P21_dispersion_balance beams none: f1e26a109d4a0a8c
+P21_dispersion_balance finishes add list: 94dcbc71aab1a0a1
+P21_dispersion_balance finishes add: 4adc810a2d2c5786
+P21_dispersion_balance finishes clear list: 09612b07b5ecb5a5
+P21_dispersion_balance finishes clear: 49ba97f68624882f
+P22_swap_ideal_pair elements: L
+P22_swap_ideal_pair lenses: 
+P22_swap_ideal_pair finishes: 09612b07b5ecb5a5
+P22_swap_ideal_pair beams more: 8048c8069968730b
+P22_swap_ideal_pair beams fewer: 41f42d919fc13084
+P22_swap_ideal_pair beams none: 41f42d919fc13084
+P22_swap_ideal_pair finishes add list: 395ef526891fa098
+P22_swap_ideal_pair finishes add: 5775697a347a2d21
+P22_swap_ideal_pair finishes clear list: 09612b07b5ecb5a5
+P22_swap_ideal_pair finishes clear: 41f42d919fc13084
+P23_stage_ranges elements: stop L1
+P23_stage_ranges lenses: L1
+P23_stage_ranges finishes: 09612b07b5ecb5a5
+P23_stage_ranges beams more: b5f16902c1423f28
+P23_stage_ranges beams fewer: ab0697b587c5c15e
+P23_stage_ranges beams none: ab0697b587c5c15e
+P23_stage_ranges finishes add list: 74d99bb32945c17c
+P23_stage_ranges finishes add: f4287bebed046bd9
+P23_stage_ranges finishes clear list: 09612b07b5ecb5a5
+P23_stage_ranges finishes clear: ab0697b587c5c15e
+P24_tube_spacer elements: L1 L2
+P24_tube_spacer lenses: L1 L2
+P24_tube_spacer finishes: 09612b07b5ecb5a5
+P24_tube_spacer beams more: 49040758369b1464
+P24_tube_spacer beams fewer: 6521fe79f7c1b3be
+P24_tube_spacer beams none: 6521fe79f7c1b3be
+P24_tube_spacer finishes add list: 2053cd3012a79879
+P24_tube_spacer finishes add: a70ea99de59131ef
+P24_tube_spacer finishes clear list: 09612b07b5ecb5a5
+P24_tube_spacer finishes clear: 6521fe79f7c1b3be
+P25_delay_line elements: STO1 V1 R1 B1
+P25_delay_line lenses: 
+P25_delay_line finishes: 09612b07b5ecb5a5
+P25_delay_line beams more: f521175188b382f5
+P25_delay_line beams fewer: 3275ff51ff7de518
+P25_delay_line beams none: 3275ff51ff7de518
+P25_delay_line finishes add list: d9a9b24c4e568d5f
+P25_delay_line finishes add: 1814ba7545ff6701
+P25_delay_line finishes clear list: 09612b07b5ecb5a5
+P25_delay_line finishes clear: 3275ff51ff7de518
+P26_arm_stops elements: BS STOP_TEST TEST M_TEST STOP_REF M_REF
+P26_arm_stops lenses: TEST
+P26_arm_stops finishes: 09612b07b5ecb5a5
+P26_arm_stops beams more: b3f6b859e0ec02d7
+P26_arm_stops beams fewer: 46390d5cb121d31f
+P26_arm_stops beams none: 46390d5cb121d31f
+P26_arm_stops finishes add list: 5a051111d4b07145
+P26_arm_stops finishes add: f2b75485cfbfda74
+P26_arm_stops finishes clear list: 09612b07b5ecb5a5
+P26_arm_stops finishes clear: 46390d5cb121d31f
+P27_power_budget elements: ND BS L
+P27_power_budget lenses: 
+P27_power_budget finishes: 09612b07b5ecb5a5
+P27_power_budget beams more: 32c75b5e187c3678
+P27_power_budget beams fewer: 9960cd2cc71d855f
+P27_power_budget beams none: 9960cd2cc71d855f
+P27_power_budget finishes add list: 792b72d67b3b0fca
+P27_power_budget finishes add: 47cedc24cfaa4bbe
+P27_power_budget finishes clear list: 09612b07b5ecb5a5
+P27_power_budget finishes clear: 9960cd2cc71d855f
+P2_off_air elements: L L2
+P2_off_air lenses: L L2
+P2_off_air finishes: 09612b07b5ecb5a5
+P2_off_air beams more: ecc4df4a0a3f20ea
+P2_off_air beams fewer: 3cdc3ff1a11f71bf
+P2_off_air beams none: 3cdc3ff1a11f71bf
+P2_off_air finishes add list: 66439d913ec13318
+P2_off_air finishes add: b9cf8a66d8db619f
+P2_off_air finishes clear list: 09612b07b5ecb5a5
+P2_off_air finishes clear: 3cdc3ff1a11f71bf
+P3_fold elements: M1 L
+P3_fold lenses: L
+P3_fold finishes: 09612b07b5ecb5a5
+P3_fold beams more: 1b8c746b12b297f2
+P3_fold beams fewer: c3ab7acdcfe9a957
+P3_fold beams none: c3ab7acdcfe9a957
+P3_fold finishes add list: fbeea198cdcde752
+P3_fold finishes add: e16b3aaa322771df
+P3_fold finishes clear list: 09612b07b5ecb5a5
+P3_fold finishes clear: c3ab7acdcfe9a957
+P4_double_pass elements: L M1
+P4_double_pass lenses: L
+P4_double_pass finishes: 09612b07b5ecb5a5
+P4_double_pass beams more: c30e0d31099af0cd
+P4_double_pass beams fewer: d9655269938d6e56
+P4_double_pass beams none: d9655269938d6e56
+P4_double_pass finishes add list: 66439d913ec13318
+P4_double_pass finishes add: 108434d3e65ff942
+P4_double_pass finishes clear list: 09612b07b5ecb5a5
+P4_double_pass finishes clear: d9655269938d6e56
+P5_triplet_blocks elements: Z1 L2 STO1 Z2
+P5_triplet_blocks lenses: Z1 L2 Z2
+P5_triplet_blocks finishes: 09612b07b5ecb5a5
+P5_triplet_blocks beams more: dd3e3317ace1e7e6
+P5_triplet_blocks beams fewer: 7d71394bebe8f372
+P5_triplet_blocks beams none: 7d71394bebe8f372
+P5_triplet_blocks finishes add list: db38e19b683a3a1a
+P5_triplet_blocks finishes add: c11e6a1d04005b1e
+P5_triplet_blocks finishes clear list: 09612b07b5ecb5a5
+P5_triplet_blocks finishes clear: 7d71394bebe8f372
+P6_states_focus_group elements: L1 L2 STO1 L3
+P6_states_focus_group lenses: L1 L2 L3
+P6_states_focus_group finishes: 09612b07b5ecb5a5
+P6_states_focus_group beams more: 0d85bfb6f273543a
+P6_states_focus_group beams fewer: 281f13034a1a5446
+P6_states_focus_group beams none: 281f13034a1a5446
+P6_states_focus_group finishes add list: 51533678d09042c6
+P6_states_focus_group finishes add: 9cf8aefd1fadb71a
+P6_states_focus_group finishes clear list: 09612b07b5ecb5a5
+P6_states_focus_group finishes clear: 281f13034a1a5446
+P7_zmx_groups elements: A0
+P7_zmx_groups lenses: 
+P7_zmx_groups finishes: 09612b07b5ecb5a5
+P7_zmx_groups beams more: 220ea137e8c58257
+P7_zmx_groups beams fewer: 3cd205e32247b7b9
+P7_zmx_groups beams none: 3cd205e32247b7b9
+P7_zmx_groups finishes add list: 4fe069f3740a1541
+P7_zmx_groups finishes add: fb482338a665bb9a
+P7_zmx_groups finishes clear list: 09612b07b5ecb5a5
+P7_zmx_groups finishes clear: 3cd205e32247b7b9
+P8_catalog_two elements: PCX-100 ACH-45
+P8_catalog_two lenses: PCX-100 ACH-45
+P8_catalog_two finishes: 09612b07b5ecb5a5
+P8_catalog_two beams more: 689a6723e8cfab49
+P8_catalog_two beams fewer: f7e0b2ca77eba31b
+P8_catalog_two beams none: f7e0b2ca77eba31b
+P8_catalog_two finishes add list: 99fdec62fd0c2fd0
+P8_catalog_two finishes add: 5e6af60f7cc4637f
+P8_catalog_two finishes clear list: 09612b07b5ecb5a5
+P8_catalog_two finishes clear: f7e0b2ca77eba31b
+P9_catalog_three elements: BCX-50 BCC-32 STO1 MEN-75
+P9_catalog_three lenses: BCX-50 BCC-32 MEN-75
+P9_catalog_three finishes: 09612b07b5ecb5a5
+P9_catalog_three beams more: 173fc1c562b29586
+P9_catalog_three beams fewer: 2d2c2bbf0e23f14a
+P9_catalog_three beams none: 2d2c2bbf0e23f14a
+P9_catalog_three finishes add list: 54665624bf228816
+P9_catalog_three finishes add: c97894bc978084c6
+P9_catalog_three finishes clear list: 09612b07b5ecb5a5
+P9_catalog_three finishes clear: 2d2c2bbf0e23f14a
+cube_R elements: BS L1
+cube_R lenses: L1
+cube_R finishes: 09612b07b5ecb5a5
+cube_R beams more: ddff49b15a707c60
+cube_R beams fewer: bf796ca431b95f92
+cube_R beams none: bf796ca431b95f92
+cube_R finishes add list: 7a8bae6c9392c744
+cube_R finishes add: 4b1ede1c0a082a1f
+cube_R finishes clear list: 09612b07b5ecb5a5
+cube_R finishes clear: bf796ca431b95f92
+cube_T elements: BS L1
+cube_T lenses: L1
+cube_T finishes: 09612b07b5ecb5a5
+cube_T beams more: 7ce6b528474a227c
+cube_T beams fewer: 952d2573befb6bc6
+cube_T beams none: 952d2573befb6bc6
+cube_T finishes add list: 7a8bae6c9392c744
+cube_T finishes add: e36e2cc21655e81f
+cube_T finishes clear list: 09612b07b5ecb5a5
+cube_T finishes clear: 952d2573befb6bc6
+mich_RT elements: BS M1 M2 L1
+mich_RT lenses: L1
+mich_RT finishes: 09612b07b5ecb5a5
+mich_RT beams more: 1cd5f988660851ef
+mich_RT beams fewer: 3a28b3fa7a341899
+mich_RT beams none: 3a28b3fa7a341899
+mich_RT finishes add list: 7a8bae6c9392c744
+mich_RT finishes add: fd0ce2ee65de05d0
+mich_RT finishes clear list: 09612b07b5ecb5a5
+mich_RT finishes clear: 3a28b3fa7a341899
+mich_TR elements: BS M1 M2 L1
+mich_TR lenses: L1
+mich_TR finishes: 09612b07b5ecb5a5
+mich_TR beams more: 65e59d72b0081b2f
+mich_TR beams fewer: 928203b5dc2d37d9
+mich_TR beams none: 928203b5dc2d37d9
+mich_TR finishes add list: 7a8bae6c9392c744
+mich_TR finishes add: 447589e700452f9c
+mich_TR finishes clear list: 09612b07b5ecb5a5
+mich_TR finishes clear: 928203b5dc2d37d9
+plate_R elements: BS L1
+plate_R lenses: L1
+plate_R finishes: 09612b07b5ecb5a5
+plate_R beams more: 0f7f6a8ed2082b48
+plate_R beams fewer: 70ed486b8ce7c85a
+plate_R beams none: 70ed486b8ce7c85a
+plate_R finishes add list: 7a8bae6c9392c744
+plate_R finishes add: e4d90cb59fd73227
+plate_R finishes clear list: 09612b07b5ecb5a5
+plate_R finishes clear: 70ed486b8ce7c85a
+plate_T elements: BS L1
+plate_T lenses: L1
+plate_T finishes: 09612b07b5ecb5a5
+plate_T beams more: a4eee049dccfa420
+plate_T beams fewer: b6f1b37123435a52
+plate_T beams none: b6f1b37123435a52
+plate_T finishes add list: 7a8bae6c9392c744
+plate_T finishes add: 23e173d1a9486143
+plate_T finishes clear list: 09612b07b5ecb5a5
+plate_T finishes clear: b6f1b37123435a52
+plate_back_R elements: BS L1
+plate_back_R lenses: L1
+plate_back_R finishes: 09612b07b5ecb5a5
+plate_back_R beams more: 85298e579373573b
+plate_back_R beams fewer: 5104118483ca7b3d
+plate_back_R beams none: 5104118483ca7b3d
+plate_back_R finishes add list: 7a8bae6c9392c744
+plate_back_R finishes add: 2297fc85ac907130
+plate_back_R finishes clear list: 09612b07b5ecb5a5
+plate_back_R finishes clear: 5104118483ca7b3d
+tg_TR elements: BS L1 M1
+tg_TR lenses: L1
+tg_TR finishes: 09612b07b5ecb5a5
+tg_TR beams more: dc5ddfd97da8c9c7
+tg_TR beams fewer: b3f1767febc9b3b1
+tg_TR beams none: b3f1767febc9b3b1
+tg_TR finishes add list: 7a8bae6c9392c744
+tg_TR finishes add: af6372d892115e28
+tg_TR finishes clear list: 09612b07b5ecb5a5
+tg_TR finishes clear: b3f1767febc9b3b1
+bs_in_group elements: BS M1 M2 L1
+bs_in_group lenses: L1
+bs_in_group finishes: 09612b07b5ecb5a5
+bs_in_group beams more: b4337a2a59a03c60
+bs_in_group beams fewer: 6fd94a4b20cb1f92
+bs_in_group beams none: 6fd94a4b20cb1f92
+bs_in_group finishes add list: 7a8bae6c9392c744
+bs_in_group finishes add: 4ed7c4be9240cf0f
+bs_in_group finishes clear list: 09612b07b5ecb5a5
+bs_in_group finishes clear: 6fd94a4b20cb1f92

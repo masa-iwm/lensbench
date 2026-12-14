@@ -1,111 +1,55 @@
-//! 文書の行（`lensbench_project::rows`）が、組合せの経路に沿った要素の並び（`Combo::chain`）と同じになる
+//! 文書の行（`lensbench_project::rows`）の試験: examples と tests のブロックのプロジェクト・.zmx の行（id・種類・
+//! 名前・図の半径・口・ON・後ろと前の空気、状態ごとにも）が期待値（`tests/data/expect/rows.txt`。組合せの経路に沿った
+//! 要素の並びと同じだったもの）と同じ
 
+use super::expect::{digest, open_file, root, Expect};
 use lensbench_combo::block_read::BlockRead;
-use lensbench_combo::combo::{Combo, ElemKind};
-use lensbench_combo::combo_tree::Gap;
+use lensbench_combo::combo::ElemKind;
 use lensbench_combo::row_view;
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::rows::rows;
 use lensbench_project::Project;
 
-fn root() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// 組合せ c の行が、組合せの経路と同じ（id・口・ON・後ろの空気）。状態ごとにも
-fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
-    let p = Project::from_json(&c.project().to_string()).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let ids = c.ids();
-    let chain = c.chain();
+/// 文書 p の行の要約（状態ごとに 1 行）
+fn summary(p: &Project, name: &str, ex: &mut Expect) {
     let mut states: Vec<Option<&str>> = vec![None];
-    states.extend(c.state_names().map(Some));
+    states.extend(p.state_names().into_iter().map(Some));
     for st in states {
         let q = match st {
             Some(n) => p.with_state(n).unwrap(),
             None => p.clone(),
         };
-        // 経路を変える状態は、組合せの経路（状態の経路を見ない）と比べない
-        if q.path != p.path {
-            continue;
-        }
-        let r = rows(&q);
-        let got: Vec<&str> = r.iter().map(|x| x.id.as_str()).collect();
-        if got != ids {
-            bad.push(format!("{name} {st:?}: id") + &format!(": {:?} != {:?}", got, ids));
-            return;
-        }
-        for (k, (s, x)) in chain.iter().zip(&r).enumerate() {
-            let pk = c.get(&s.loc).unwrap();
-            if pk.kind() != ElemKind::Raw {
-                let (a, b) = (row_view::kind(&x.block), pk.kind());
-                if a != b {
-                    bad.push(format!("{name} {k} {}: kind {a:?} != {b:?}", x.id));
-                    return;
-                }
-                // 図の要素の半径（面を JSON の行にせず読む）が、面の行の半直径の最大と同じ
-                if matches!(a, ElemKind::Lens | ElemKind::Plate) {
+        let r: Vec<String> = rows(&q)
+            .iter()
+            .map(|x| {
+                let kind = row_view::kind(&x.block);
+                let semi = if matches!(kind, ElemKind::Lens | ElemKind::Plate) {
+                    // 図の要素の半径（面を JSON の行にせず読む）は、面の行の半直径の最大
                     let rs = x
                         .block
                         .lens_rows()
                         .iter()
                         .map(|r| r.semi)
                         .fold(0.0, f64::max);
-                    if x.block.drawn_semi() != rs {
-                        bad.push(format!(
-                            "{name} {k} {}: semi {} != {rs}",
-                            x.id,
-                            x.block.drawn_semi()
-                        ));
-                        return;
-                    }
-                }
-                let (a, b) = (row_view::label(x), pk.label().trim().to_string());
-                if a != b {
-                    bad.push(format!("{name} {k} {}: label {a:?} != {b:?}", x.id));
-                    return;
-                }
-            }
-            if x.port != s.port {
-                bad.push(
-                    format!("{name} {st:?} {k}: port") + &format!(": {:?} != {:?}", x.port, s.port),
-                );
-                return;
-            }
-            if x.on() != c.on_in(&s.loc, st) {
-                bad.push(
-                    format!("{name} {st:?} {k}: on")
-                        + &format!(": {:?} != {:?}", x.on(), c.on_in(&s.loc, st)),
-                );
-                return;
-            }
-            let want = match &s.after {
-                // 空気のブロックが無い（要素の後に空気が無い形）: 行にも空気が無い
-                Some(Gap::Air(l)) if !c.has_air_at(l) => None,
-                Some(Gap::Air(l)) => Some(c.air_at(l, st)),
-                Some(Gap::Lead(l, port)) => c.lead_air(l, *port),
-                Some(Gap::Stop) | None => None,
-            };
-            if x.air_t() != want {
-                bad.push(
-                    format!("{name} {st:?} {k} {}: air", x.id)
-                        + &format!(": {:?} != {:?}", x.air_t(), want),
-                );
-                return;
-            }
-            let lead = match &s.before {
-                Some(Gap::Lead(l, 2)) => c.lead_air(l, 2),
-                Some(Gap::Stop) => Some(c.stop_gap()),
-                None if k == 0 => c.front_air(),
-                _ => None,
-            };
-            if x.lead.as_ref().map(|a| a.t) != lead {
-                bad.push(
-                    format!("{name} {st:?} {k}: lead")
-                        + &format!(": {:?} != {:?}", x.lead.as_ref().map(|a| a.t), lead),
-                );
-                return;
-            }
-        }
+                    assert_eq!(x.block.drawn_semi(), rs, "{name} {}", x.id);
+                    Some(rs)
+                } else {
+                    None
+                };
+                format!(
+                    "{} {kind:?} {:?} {semi:?} {:?} {} {:?} {:?}",
+                    x.id,
+                    row_view::label(x),
+                    x.port,
+                    x.on(),
+                    x.air_t(),
+                    x.lead.as_ref().map(|a| a.t)
+                )
+            })
+            .collect();
+        ex.line(
+            format!("{name} {st:?}"),
+            format!("{} {}", r.len(), digest(&r)),
+        );
     }
 }
 
@@ -120,16 +64,22 @@ fn files(dir: &std::path::Path, ext: &str, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// examples と tests のブロックのプロジェクト・.zmx を組合せにして、行が経路と同じ
+/// examples と tests のブロックのプロジェクト・.zmx を開いた文書の行が期待値と同じ
 #[test]
-fn rows_follow_the_combo_chain() {
+fn rows_give_the_expected_chain() {
     let gd = vec![root().join("tests/glass")];
     let mut js = Vec::new();
     files(&root().join("examples"), "json", &mut js);
     files(&root().join("tests"), "json", &mut js);
     js.sort();
-    let mut n = 0;
-    let mut bad = Vec::new();
+    let mut ex = Expect::new("rows");
+    let name = |f: &std::path::Path| {
+        f.strip_prefix(root())
+            .unwrap_or(f)
+            .display()
+            .to_string()
+            .replace('\\', "/")
+    };
     for f in &js {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(
             &std::fs::read_to_string(f).unwrap_or_default(),
@@ -139,31 +89,19 @@ fn rows_follow_the_combo_chain() {
         if v.get("blocks").is_none() {
             continue;
         }
-        let Ok(c) = Combo::from_project(&v, f.parent().unwrap()) else {
-            continue;
-        };
-        same_rows(
-            &c,
-            &f.strip_prefix(root()).unwrap_or(f).display().to_string(),
-            &mut bad,
-        );
-        n += 1;
+        let Some(p) = open_file(f) else { continue };
+        summary(&p, &name(f), &mut ex);
     }
     let mut zs = Vec::new();
     files(&root().join("tests/refs"), "zmx", &mut zs);
     files(&root().join("examples"), "zmx", &mut zs);
     zs.sort();
     for f in &zs {
-        let Ok(c) = Combo::from_zmx(f, &gd, &[]) else {
+        let Ok((p, _)) = lensbench_combo::combo_from::zmx_doc(f, &gd, &[]) else {
             continue;
         };
-        same_rows(
-            &c,
-            &f.strip_prefix(root()).unwrap_or(f).display().to_string(),
-            &mut bad,
-        );
-        n += 1;
+        summary(&p, &name(f), &mut ex);
     }
-    assert!(bad.is_empty(), "{bad:#?}");
-    assert!(n >= 70, "{n}");
+    assert!(ex.len() >= 70, "{}", ex.len());
+    ex.check();
 }

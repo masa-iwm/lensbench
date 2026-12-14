@@ -429,7 +429,6 @@ pub fn remap_index_rank(
 #[cfg(feature = "combination")]
 impl super::Combo {
     /// 群の並びを変える操作 f の後、群を番号で指す行（群の移動 `shift:g`）を今の番号へ付け替える（消えた群の行は外す）
-    #[cfg(feature = "combination")]
     pub fn keep_group_rows<T>(&mut self, f: impl FnOnce(&mut super::Combo) -> T) -> T {
         let before: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
         let r = f(self);

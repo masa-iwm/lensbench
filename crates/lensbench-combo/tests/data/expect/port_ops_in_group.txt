@@ -1,0 +1,7 @@
+in group 0: d799a5cc9b3531ab
+in group 1: ce61df5322ea2c83
+in group 2: 2c9bee01c03b020c
+in group 3: fba63517e998b8dc
+group of the splitter only: 362cf48bc879436b
+unbranch 0: 9949ca856bc49807
+unbranch 1: 23cfabdc1349c906

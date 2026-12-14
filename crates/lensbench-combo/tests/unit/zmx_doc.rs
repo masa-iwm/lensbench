@@ -162,7 +162,7 @@ fn multi_config_zmx_opens_with_states() {
         std::fs::read_to_string(root.join("crates/lensbench-combo/tests/data/zmx_configs.txt"))
             .unwrap_or_default();
     if got != want {
-        let at = std::env::temp_dir().join("zmx_configs.txt");
+        let at = std::env::temp_dir().join(format!("zmx_configs_{}.txt", std::process::id()));
         std::fs::write(&at, &got).unwrap();
         panic!(
             "the documents differ from tests/data/zmx_configs.txt (now: {})",
