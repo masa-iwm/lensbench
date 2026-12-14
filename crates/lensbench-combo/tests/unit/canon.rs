@@ -76,6 +76,19 @@ pub(super) fn canon(v: &Value) -> R<Value> {
     if let Some(bs) = v.get_mut("blocks") {
         drop_zero_air(bs);
     }
+    // 最初の要素の前に続く空気（頭の id の無い絞りの後）は、媒質が同じで id が 1 つまでなら 1 つの空気と同じ
+    if let Some(a) = v.get_mut("blocks").and_then(Value::as_array_mut) {
+        let s = usize::from(a.first().is_some_and(|b| b["type"] == "stop" && no_id(b)));
+        let n = a.iter().skip(s).take_while(|b| b["type"] == "air").count();
+        let run = &a[s.min(a.len())..s + n];
+        let same = run.iter().all(|b| b.get("medium") == run[0].get("medium"));
+        if n >= 2 && same && run.iter().filter(|b| !no_id(b)).count() <= 1 {
+            let t: f64 = run.iter().map(|b| f(&b["t"], 0.0)).sum();
+            let mut air = run.iter().find(|b| !no_id(b)).unwrap_or(&run[0]).clone();
+            air["t"] = json!(t);
+            a.splice(s..s + n, [air]);
+        }
+    }
     let p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
     let mut v = serde_json::to_value(&p).map_err(|e| e.to_string())?;
     // 状態の波長の重みは省くと 1（系の波長と同じ）。状態の視野の重みが全部 1 なら書かないのと同じ
@@ -313,26 +326,158 @@ fn leading_runs_of_air_open_without_loss() {
     }
 }
 
-/// 前の絞りが無く、最初の要素の前に空気が続く形は開かない（空気を 1 つにする案内で断る。黙って落とさない）
+/// 前の絞りが無くても、最初の要素の前に続く空気は 1 つにまとめて開く。まとめられない並び（媒質の違う空気）は、
+/// 絞りが無ければ断る（前の絞りを置くとき先頭の空気を外すので）。ブロックの外から指される空気はまとめない
 #[test]
-fn leading_runs_of_air_without_a_lead_stop_are_refused() {
+fn leading_runs_of_air_without_a_lead_stop_open() {
     let air = |t: f64| json!({"type": "air", "t": t});
     let lens = json!({"type": "lens", "id": "L1", "source": {"surfaces": [
         {"radius": 20, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -20, "semi": 5}]}});
-    let stop = json!({"type": "stop", "semi": 2});
+    let stop = json!({"type": "stop", "id": "S", "semi": 2});
+    let mut water = air(2.0);
+    water["medium"] = json!(1.33);
+    let mut named = air(2.0);
+    named["id"] = json!("A");
+    let sys = |blocks: Vec<Value>| {
+        json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4}, "blocks": blocks})
+    };
+    let dir = std::env::temp_dir();
+    let open = |v: &Value| lensbench_combo::doc_open::open(v, &dir);
+    // 絞りが前にある並び: 開いた文書は元と同じ（比べる形で）
     for blocks in [
-        vec![air(5.0), air(2.0), lens.clone(), air(10.0)],
-        vec![air(5.0), air(2.0), stop, air(10.0), lens.clone(), air(10.0)],
+        vec![
+            air(5.0),
+            air(2.0),
+            stop.clone(),
+            air(10.0),
+            lens.clone(),
+            air(10.0),
+        ],
+        vec![
+            air(5.0),
+            named.clone(),
+            stop.clone(),
+            air(10.0),
+            lens.clone(),
+            air(10.0),
+        ],
     ] {
-        let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
-            "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
-        let e = lensbench_combo::doc_open::open(&v, &std::env::temp_dir())
-            .err()
-            .unwrap_or_else(|| panic!("{} opened", v["blocks"]));
+        let v = sys(blocks);
+        let d = open(&v).unwrap_or_else(|e| panic!("{}: {e}", v["blocks"]));
+        let d = serde_json::to_value(&d).unwrap();
+        let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
         assert!(
-            e.to_string()
-                .contains("only one air before the first element"),
-            "{e}"
+            a == b,
+            "{}: {}",
+            v["blocks"],
+            lensbench_combo::combo_from::first_diff(&a, &b, "")
         );
+        assert_eq!(d["blocks"][0]["t"], json!(7.0), "{d}");
+    }
+    // 絞りの無い並び: まとめてから前の絞りを置く
+    let d = open(&sys(vec![air(5.0), air(2.0), lens.clone(), air(10.0)])).unwrap();
+    assert_eq!(
+        d.blocks
+            .iter()
+            .filter(|b| matches!(b, lensbench_project::Block::Air { .. }))
+            .count(),
+        2
+    );
+    // 媒質の違う空気は、絞りが無ければ断る。絞りがあれば変えずに開く
+    let e = open(&sys(vec![air(5.0), water.clone(), lens.clone(), air(10.0)])).unwrap_err();
+    assert!(e.contains("can't be joined"), "{e}");
+    let v = sys(vec![
+        air(5.0),
+        water,
+        stop.clone(),
+        air(10.0),
+        lens.clone(),
+        air(10.0),
+    ]);
+    let d = serde_json::to_value(open(&v).unwrap()).unwrap();
+    assert_eq!(d["blocks"][1]["medium"], json!(1.33), "{d}");
+    // 状態・設計の変数が指す空気はまとめない
+    let base = sys(vec![air(5.0), named, stop, air(10.0), lens, air(10.0)]);
+    let mut v = base.clone();
+    v["states"] = json!([{"name": "near", "set": {"A": {"t": 3}}}]);
+    let mut w = base;
+    w["design"] = json!({"swap": {"vars": ["A.t=1:3"]}});
+    for v in [v, w] {
+        let d = serde_json::to_value(open(&v).unwrap()).unwrap();
+        assert_eq!(d["blocks"][1]["id"], json!("A"), "{d}");
+    }
+}
+
+/// 絞りの無いプロジェクトを開いた文書は、展開した系が元（絞りを最初の面にしたもの）と同じ（物体から各面までの距離と
+/// 絞りの位置。前は先頭の空気を外して絞りを 2 mm 前に置いていた）
+#[test]
+fn opening_without_a_stop_keeps_the_system() {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let env = lensbench_project::Env {
+        step_files: None,
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    };
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": r, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -r, "semi": 5}]}})
+    };
+    // 物体から: (面の頂点の z, 曲率) と、絞りの z
+    let shape = |p: &Project| {
+        let s = lensbench_project::expand(p, &env, &Default::default())
+            .unwrap()
+            .system;
+        let mut z = 0.0;
+        let mut faces = Vec::new();
+        let mut stop = None;
+        for f in &s.surfaces[1..] {
+            let at = z + s.surfaces[0].t;
+            if f.c != 0.0 {
+                faces.push(((at * 1e9).round() as i64, (f.c * 1e12).round() as i64));
+            }
+            if f.stop {
+                stop = Some((at * 1e9).round() as i64);
+            }
+            z += f.t;
+        }
+        (faces, stop)
+    };
+    for od in [json!(100.0), Value::Null] {
+        let mut v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "air", "t": 7}, lens("A", 20.0), {"type": "air", "t": 4}, lens("B", 30.0),
+                {"type": "air", "t": 50}]});
+        if !od.is_null() {
+            v["object_distance"] = od.clone();
+        }
+        // 元の系: 絞りの無い系は展開できないので、絞りを最初の面にしたもの（.zmx の取り込みなどの仮の絞りと同じ）
+        let mut w = v.clone();
+        w["blocks"][1]["stop"] = json!(0);
+        let a = Project::from_json(&w.to_string()).unwrap();
+        let b = lensbench_combo::doc_open::open(&v, &root).unwrap();
+        if od.is_null() {
+            // 無限遠: 物体の面の厚さは比べられないので、最初の面からの距離で
+            let (fa, sa) = shape(&a);
+            let (fb, sb) = shape(&b);
+            let rel = |f: &[(i64, i64)], s: Option<i64>| {
+                let z0 = f[0].0;
+                (
+                    f.iter()
+                        .map(|(z, c)| (z.saturating_sub(z0), *c))
+                        .collect::<Vec<_>>(),
+                    s.map(|s| s.saturating_sub(z0)),
+                )
+            };
+            assert_eq!(rel(&fa, sa), rel(&fb, sb));
+        } else {
+            assert_eq!(
+                shape(&a),
+                shape(&b),
+                "{}",
+                serde_json::to_value(&b).unwrap()["blocks"]
+            );
+        }
     }
 }

@@ -21,15 +21,26 @@ fn lens(id: Option<&str>) -> Value {
     b
 }
 
-/// 絞りが無ければ前の絞り（EPD なら入射瞳径の半分）と空気 2 mm を頭に。先頭の id の無い空気はそれに替わる
+/// 絞りが無ければ前の絞り（EPD なら入射瞳径の半分）と空気 0 を最初の要素の頂点に（展開の仮の絞りと同じ所）。先頭の
+/// id の無い空気は外し、物体が有限の距離なら物体距離（状態の分も）に足す。媒質のある先頭の空気は残す
 #[test]
 fn a_document_without_a_stop_gets_the_lead_stop() {
     let got =
         blocks(json!([{ "type": "air", "t": 7 }, lens(Some("A")), { "type": "air", "t": 9 }]))
             .unwrap();
-    let want = json!([{ "type": "stop", "semi": 2.0 }, { "type": "air", "t": 2.0 }, lens(Some("A")),
+    let want = json!([{ "type": "stop", "semi": 2.0 }, { "type": "air", "t": 0.0 }, lens(Some("A")),
                       { "type": "air", "t": 9.0 }]);
     assert_eq!(got, norm(want));
+    let p = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "object_distance": 100, "states": [{ "name": "near", "system": { "object_distance": 50 } }],
+        "blocks": [{ "type": "air", "t": 7 }, lens(Some("A")), { "type": "air", "t": 9 }] });
+    let q = open(&p, Path::new("")).unwrap();
+    assert_eq!(q.object_distance, Some(107.0));
+    assert_eq!(q.states[0].system["object_distance"], json!(57.0));
+    let got = blocks(json!([{ "type": "air", "t": 7, "medium": 1.33 }, lens(Some("A"))])).unwrap();
+    assert_eq!(got[0]["t"], 7.0, "{got}");
+    assert_eq!(got[1]["type"], "stop", "{got}");
+    assert_eq!(got[2]["t"], 0.0, "{got}");
     // 絞りがあれば足さない（先頭の空気もそのまま）
     let got = blocks(json!([{ "type": "air", "t": 7 }, { "type": "stop", "id": "S", "semi": 1 }]))
         .unwrap();
@@ -63,9 +74,11 @@ fn elements_next_to_each_other_get_a_zero_air() {
 /// 組合せで書けなかった形は前と同じく断る
 #[test]
 fn shapes_the_combination_could_not_write_are_refused() {
-    let two_airs =
-        blocks(json!([{ "type": "air", "t": 1 }, { "type": "air", "t": 2 }, lens(Some("A"))]));
-    assert!(two_airs.unwrap_err().contains("only one air"));
+    let two_airs = blocks(
+        json!([{ "type": "air", "t": 1 }, { "type": "air", "t": 2, "medium": 1.33 },
+                                 lens(Some("A"))]),
+    );
+    assert!(two_airs.unwrap_err().contains("can't be joined"));
     let bs = json!({ "type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7",
                      "ports": { "b": [{ "type": "air", "t": 5 }, lens(Some("B1"))] } });
     let after = blocks(

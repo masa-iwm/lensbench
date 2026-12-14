@@ -1,147 +1,147 @@
 examples/projects/P10_catalog_four.json: 40e8ecd6af4fb911
-examples/projects/P10_catalog_four.json (no stop): f90a055187be3b61
-examples/projects/P10_catalog_four.json (no stop, air first): f90a055187be3b61
-examples/projects/P10_catalog_four.json (two airs first): refused
+examples/projects/P10_catalog_four.json (no stop): b58c7daab56bc54f
+examples/projects/P10_catalog_four.json (no stop, air first): b58c7daab56bc54f
+examples/projects/P10_catalog_four.json (two airs first): cf2487c672218a90
 examples/projects/P10_catalog_four.json (epd): c7f5f46999c1cf16
 examples/projects/P10_catalog_four.json (no ids): e453545824d76953
 examples/projects/P11_flat_double_pass.json: 0f0f5ada15794ede
 examples/projects/P11_flat_double_pass.json (no stop): 0f0f5ada15794ede
-examples/projects/P11_flat_double_pass.json (no stop, air first): refused
-examples/projects/P11_flat_double_pass.json (two airs first): refused
+examples/projects/P11_flat_double_pass.json (no stop, air first): e4a362de124f0f3c
+examples/projects/P11_flat_double_pass.json (two airs first): d89e7d287a8500e1
 examples/projects/P11_flat_double_pass.json (epd): c0575974b8ba9711
 examples/projects/P11_flat_double_pass.json (no ids): 0f0f5ada15794ede
 examples/projects/P12_tilted_flat_double_pass.json: 8d94fac8cf70390b
 examples/projects/P12_tilted_flat_double_pass.json (no stop): 8d94fac8cf70390b
-examples/projects/P12_tilted_flat_double_pass.json (no stop, air first): refused
-examples/projects/P12_tilted_flat_double_pass.json (two airs first): refused
+examples/projects/P12_tilted_flat_double_pass.json (no stop, air first): 0d5b588908e4dccd
+examples/projects/P12_tilted_flat_double_pass.json (two airs first): 37c8702999cb3dc8
 examples/projects/P12_tilted_flat_double_pass.json (epd): 0238bb810fe5ef3c
 examples/projects/P12_tilted_flat_double_pass.json (no ids): 8d94fac8cf70390b
 examples/projects/P13_spherical_fold.json: 7de34f200557a44c
-examples/projects/P13_spherical_fold.json (no stop): 532263a13f780e82
-examples/projects/P13_spherical_fold.json (no stop, air first): refused
-examples/projects/P13_spherical_fold.json (two airs first): refused
+examples/projects/P13_spherical_fold.json (no stop): 7bc282f5bbc37458
+examples/projects/P13_spherical_fold.json (no stop, air first): 7bc282f5bbc37458
+examples/projects/P13_spherical_fold.json (two airs first): f571e82542b5181b
 examples/projects/P13_spherical_fold.json (epd): 84df1d83225d666b
 examples/projects/P13_spherical_fold.json (no ids): 7de34f200557a44c
 examples/projects/P14_tilted_spherical_double_pass.json: 358f825f2b3f9cf8
 examples/projects/P14_tilted_spherical_double_pass.json (no stop): 358f825f2b3f9cf8
-examples/projects/P14_tilted_spherical_double_pass.json (no stop, air first): refused
-examples/projects/P14_tilted_spherical_double_pass.json (two airs first): refused
+examples/projects/P14_tilted_spherical_double_pass.json (no stop, air first): 1e19e19ee3f3c4a1
+examples/projects/P14_tilted_spherical_double_pass.json (two airs first): 4edd44b4d343ba11
 examples/projects/P14_tilted_spherical_double_pass.json (epd): aac4e2e26b2f1756
 examples/projects/P14_tilted_spherical_double_pass.json (no ids): 358f825f2b3f9cf8
 examples/projects/P16_twyman_green.json: cc550cbe7089b579
-examples/projects/P16_twyman_green.json (no stop): cae8c550afffb35f
-examples/projects/P16_twyman_green.json (no stop, air first): refused
-examples/projects/P16_twyman_green.json (two airs first): refused
+examples/projects/P16_twyman_green.json (no stop): fda883946e24ee93
+examples/projects/P16_twyman_green.json (no stop, air first): 79fd493cbe5466f2
+examples/projects/P16_twyman_green.json (two airs first): ec078d44e5eea67e
 examples/projects/P16_twyman_green.json (epd): 5af1bd0ebc29eb98
 examples/projects/P17_zoom_three_groups.json: 74cf09eef45a313e
-examples/projects/P17_zoom_three_groups.json (no stop): 113ef58ade8165b3
-examples/projects/P17_zoom_three_groups.json (no stop, air first): refused
-examples/projects/P17_zoom_three_groups.json (two airs first): refused
+examples/projects/P17_zoom_three_groups.json (no stop): ec346d4bbd3ab1a1
+examples/projects/P17_zoom_three_groups.json (no stop, air first): ec346d4bbd3ab1a1
+examples/projects/P17_zoom_three_groups.json (two airs first): 4cc5d8c73480eb2b
 examples/projects/P17_zoom_three_groups.json (epd): cf505f3d1a6ff2b9
 examples/projects/P18_swap_two.json: 5422e1b4c521e9ef
-examples/projects/P18_swap_two.json (no stop): 746c0dea2d3c6094
-examples/projects/P18_swap_two.json (no stop, air first): refused
-examples/projects/P18_swap_two.json (two airs first): refused
+examples/projects/P18_swap_two.json (no stop): c0b3dd71bf731c1e
+examples/projects/P18_swap_two.json (no stop, air first): c0b3dd71bf731c1e
+examples/projects/P18_swap_two.json (two airs first): 862ef4b0bf8423f6
 examples/projects/P18_swap_two.json (epd): dd6af4e926a6d5c8
 examples/projects/P18_swap_two.json (no ids): 667360b05669f84f
 examples/projects/P19_tube_cage.json: fbd3bcef9e75b669
-examples/projects/P19_tube_cage.json (no stop): da8633b0b385d472
-examples/projects/P19_tube_cage.json (no stop, air first): refused
-examples/projects/P19_tube_cage.json (two airs first): refused
+examples/projects/P19_tube_cage.json (no stop): a74374fd91f20600
+examples/projects/P19_tube_cage.json (no stop, air first): a74374fd91f20600
+examples/projects/P19_tube_cage.json (two airs first): e73e34c15bb3f726
 examples/projects/P19_tube_cage.json (epd): b000c6ef0a4831ad
 examples/projects/P19_tube_cage.json (no ids): a207487818ff3718
 examples/projects/P1_tilted.json: 62a48558b52fb662
-examples/projects/P1_tilted.json (no stop): 49d63f90f0716814
-examples/projects/P1_tilted.json (no stop, air first): refused
-examples/projects/P1_tilted.json (two airs first): refused
+examples/projects/P1_tilted.json (no stop): dee0800f5463e04a
+examples/projects/P1_tilted.json (no stop, air first): dee0800f5463e04a
+examples/projects/P1_tilted.json (two airs first): ffffd2e3de32de83
 examples/projects/P1_tilted.json (epd): 8c07a51be72b35d9
 examples/projects/P1_tilted.json (no ids): 673052764b58276d
 examples/projects/P20_mach_zehnder.json: 4c295f185b466a4a
-examples/projects/P20_mach_zehnder.json (no stop): a9611b09d42b3cea
-examples/projects/P20_mach_zehnder.json (no stop, air first): refused
-examples/projects/P20_mach_zehnder.json (two airs first): refused
+examples/projects/P20_mach_zehnder.json (no stop): abbb47884fffe094
+examples/projects/P20_mach_zehnder.json (no stop, air first): abbb47884fffe094
+examples/projects/P20_mach_zehnder.json (two airs first): ffc1130fcafc39b9
 examples/projects/P20_mach_zehnder.json (epd): 6254bfeefbc98507
 examples/projects/P21_dispersion_balance.json: 7758052068e28ba7
-examples/projects/P21_dispersion_balance.json (no stop): 4453b97872de558b
-examples/projects/P21_dispersion_balance.json (no stop, air first): refused
-examples/projects/P21_dispersion_balance.json (two airs first): refused
+examples/projects/P21_dispersion_balance.json (no stop): 7ac4016dd5953481
+examples/projects/P21_dispersion_balance.json (no stop, air first): 7ac4016dd5953481
+examples/projects/P21_dispersion_balance.json (two airs first): 2a0fffc21ea7fcfa
 examples/projects/P21_dispersion_balance.json (epd): 7b45f061efddd298
 examples/projects/P22_swap_ideal_pair.json: 8f85e6a69d68f0f2
-examples/projects/P22_swap_ideal_pair.json (no stop): 94c9741dc96f0d41
-examples/projects/P22_swap_ideal_pair.json (no stop, air first): refused
-examples/projects/P22_swap_ideal_pair.json (two airs first): refused
+examples/projects/P22_swap_ideal_pair.json (no stop): eaeb4976e649ec33
+examples/projects/P22_swap_ideal_pair.json (no stop, air first): eaeb4976e649ec33
+examples/projects/P22_swap_ideal_pair.json (two airs first): 0cda6f98d7eef9af
 examples/projects/P22_swap_ideal_pair.json (epd): 2eb6043761b44ec1
 examples/projects/P22_swap_ideal_pair.json (no ids): 0ccdf6787f511eb0
 examples/projects/P23_stage_ranges.json: 26a848fbc1772258
-examples/projects/P23_stage_ranges.json (no stop): 871e822f790345b1
-examples/projects/P23_stage_ranges.json (no stop, air first): refused
-examples/projects/P23_stage_ranges.json (two airs first): refused
+examples/projects/P23_stage_ranges.json (no stop): 4816e17f76f7461f
+examples/projects/P23_stage_ranges.json (no stop, air first): 4816e17f76f7461f
+examples/projects/P23_stage_ranges.json (two airs first): c7f89a098b585d49
 examples/projects/P23_stage_ranges.json (epd): 27a264eab8c96e78
 examples/projects/P24_tube_spacer.json: c915859abdeaaae8
-examples/projects/P24_tube_spacer.json (no stop): 36355bcbf5939571
-examples/projects/P24_tube_spacer.json (no stop, air first): refused
-examples/projects/P24_tube_spacer.json (two airs first): refused
+examples/projects/P24_tube_spacer.json (no stop): 0083df6d56c98dfb
+examples/projects/P24_tube_spacer.json (no stop, air first): 0083df6d56c98dfb
+examples/projects/P24_tube_spacer.json (two airs first): 5636610c1eeb72d7
 examples/projects/P24_tube_spacer.json (epd): ba1a0d6996ba0771
 examples/projects/P24_tube_spacer.json (no ids): ef2dac72ca07bddf
 examples/projects/P25_delay_line.json: 13098d8f7253ce22
-examples/projects/P25_delay_line.json (no stop): refused
+examples/projects/P25_delay_line.json (no stop): 3b6bd3370fb4a034
 examples/projects/P25_delay_line.json (no stop, air first): refused
-examples/projects/P25_delay_line.json (two airs first): refused
+examples/projects/P25_delay_line.json (two airs first): f9581bbfb4b6e549
 examples/projects/P25_delay_line.json (epd): f212132986e9523d
 examples/projects/P26_arm_stops.json: 020014d73f596e81
 examples/projects/P26_arm_stops.json (no stop): 020014d73f596e81
-examples/projects/P26_arm_stops.json (no stop, air first): refused
-examples/projects/P26_arm_stops.json (two airs first): refused
+examples/projects/P26_arm_stops.json (no stop, air first): c315d4ed12294200
+examples/projects/P26_arm_stops.json (two airs first): e22e2d1f25e544d0
 examples/projects/P26_arm_stops.json (epd): 73936e36b5a4ca2e
 examples/projects/P27_power_budget.json: 3305cc6beec75667
-examples/projects/P27_power_budget.json (no stop): dd2899e9407bef68
-examples/projects/P27_power_budget.json (no stop, air first): refused
-examples/projects/P27_power_budget.json (two airs first): refused
+examples/projects/P27_power_budget.json (no stop): 3ef2a0cc4fdbb4d2
+examples/projects/P27_power_budget.json (no stop, air first): be09ec2a41fb4753
+examples/projects/P27_power_budget.json (two airs first): 9c9b28cdf4a625cc
 examples/projects/P27_power_budget.json (epd): 978644cf3be35e65
 examples/projects/P2_off_air.json: 2162127fb4cc3b57
-examples/projects/P2_off_air.json (no stop): 432ba1b94a58eaac
-examples/projects/P2_off_air.json (no stop, air first): refused
-examples/projects/P2_off_air.json (two airs first): refused
+examples/projects/P2_off_air.json (no stop): e5bf34b284e68e1a
+examples/projects/P2_off_air.json (no stop, air first): e5bf34b284e68e1a
+examples/projects/P2_off_air.json (two airs first): 8e2e18051d1eee44
 examples/projects/P2_off_air.json (epd): 5005768cfcd10d66
 examples/projects/P2_off_air.json (no ids): e225e03807ad8d28
 examples/projects/P3_fold.json: 2a1c10a9cf87d469
-examples/projects/P3_fold.json (no stop): 5629a13f852ddecc
-examples/projects/P3_fold.json (no stop, air first): refused
-examples/projects/P3_fold.json (two airs first): refused
+examples/projects/P3_fold.json (no stop): 002a9d66f67d45ca
+examples/projects/P3_fold.json (no stop, air first): 002a9d66f67d45ca
+examples/projects/P3_fold.json (two airs first): a36b106aaf39938c
 examples/projects/P3_fold.json (epd): 1c7fc7405514784a
 examples/projects/P3_fold.json (no ids): 2972ee59a346ad28
 examples/projects/P4_double_pass.json: 4ab1a4e8d1d1b8d4
-examples/projects/P4_double_pass.json (no stop): 550b746b9a1431d5
-examples/projects/P4_double_pass.json (no stop, air first): refused
-examples/projects/P4_double_pass.json (two airs first): refused
+examples/projects/P4_double_pass.json (no stop): b338d55aceaaebf1
+examples/projects/P4_double_pass.json (no stop, air first): 1bbc048844894aa0
+examples/projects/P4_double_pass.json (two airs first): a47be075a459138f
 examples/projects/P4_double_pass.json (epd): 5974d0b3a129aa88
 examples/projects/P4_double_pass.json (no ids): 8a72c2c720c32edf
 examples/projects/P5_triplet_blocks.json: abdca47a273b7b78
-examples/projects/P5_triplet_blocks.json (no stop): 6e7df9da92fc7b39
-examples/projects/P5_triplet_blocks.json (no stop, air first): 6e7df9da92fc7b39
-examples/projects/P5_triplet_blocks.json (two airs first): refused
+examples/projects/P5_triplet_blocks.json (no stop): 8c969ce935a7f763
+examples/projects/P5_triplet_blocks.json (no stop, air first): 8c969ce935a7f763
+examples/projects/P5_triplet_blocks.json (two airs first): dd7f168120bbbe8d
 examples/projects/P5_triplet_blocks.json (epd): 6111d28af4435ca0
 examples/projects/P5_triplet_blocks.json (no ids): 44973efd038ea3c1
 examples/projects/P6_states_focus_group.json: ca7f3b703ce6cec0
-examples/projects/P6_states_focus_group.json (no stop): 49b9f3bf5c441ab1
-examples/projects/P6_states_focus_group.json (no stop, air first): 49b9f3bf5c441ab1
-examples/projects/P6_states_focus_group.json (two airs first): refused
+examples/projects/P6_states_focus_group.json (no stop): fae261e10d2af707
+examples/projects/P6_states_focus_group.json (no stop, air first): 5e701db18198e1aa
+examples/projects/P6_states_focus_group.json (two airs first): 72515d0db24dabaf
 examples/projects/P6_states_focus_group.json (epd): e7c99ab89a7ba28e
 examples/projects/P7_zmx_groups.json: d88f99be982a61ff
 examples/projects/P7_zmx_groups.json (no stop): d88f99be982a61ff
 examples/projects/P7_zmx_groups.json (no stop, air first): b49215b4be7f46a8
-examples/projects/P7_zmx_groups.json (two airs first): refused
+examples/projects/P7_zmx_groups.json (two airs first): b2b88daf4b4ce1de
 examples/projects/P7_zmx_groups.json (epd): afd3407dd5227d09
 examples/projects/P8_catalog_two.json: c831f72129e61c8d
-examples/projects/P8_catalog_two.json (no stop): 38c12a03d3152ac0
-examples/projects/P8_catalog_two.json (no stop, air first): refused
-examples/projects/P8_catalog_two.json (two airs first): refused
+examples/projects/P8_catalog_two.json (no stop): a06f5ab42a08279a
+examples/projects/P8_catalog_two.json (no stop, air first): a06f5ab42a08279a
+examples/projects/P8_catalog_two.json (two airs first): 75c3aca0cd83ec42
 examples/projects/P8_catalog_two.json (epd): 5c6bc0572cec9216
 examples/projects/P8_catalog_two.json (no ids): c831f72129e61c8d
 examples/projects/P9_catalog_three.json: cdcba48bfe647a18
-examples/projects/P9_catalog_three.json (no stop): f7483b527acdbda2
-examples/projects/P9_catalog_three.json (no stop, air first): f7483b527acdbda2
-examples/projects/P9_catalog_three.json (two airs first): refused
+examples/projects/P9_catalog_three.json (no stop): e706dfef0929f508
+examples/projects/P9_catalog_three.json (no stop, air first): e220d1a588bfb819
+examples/projects/P9_catalog_three.json (two airs first): 8c5fd19ab2aad9c1
 examples/projects/P9_catalog_three.json (epd): bd60b0145ec993e3
 examples/projects/P9_catalog_three.json (no ids): cdcba48bfe647a18
 tests/refs/A0/system.zmx: 124379c56da16dc0

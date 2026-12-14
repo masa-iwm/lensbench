@@ -2,7 +2,132 @@
 
 use super::*;
 
+/// 名前を付け替える長い計算のパネル
+const TOOL_KINDS: [Kind; 4] = [Kind::Optimize, Kind::Tolerance, Kind::Swap, Kind::Zoom];
+/// 覚えておく名前の段の数
+const NAME_STEPS: usize = 50;
+
+/// パネルの設定（[`TOOL_KINDS`] の順）
+type NamePanels = [Option<Value>; 4];
+
+/// パネルの変数の名前を付け替えた 1 段: 前と後の文書の正とパネルの設定
+pub(super) struct NameStep {
+    before: (lensbench_project::Project, NamePanels),
+    after: (lensbench_project::Project, NamePanels),
+}
+
 impl Core {
+    /// 長い計算のパネル（最適化・公差・差し替え探索・ズーム）の設定
+    fn name_panels(&self) -> NamePanels {
+        TOOL_KINDS.map(|k| self.d.p.tool_set(&k))
+    }
+
+    fn put_name_panels(&mut self, v: &NamePanels) {
+        for (k, x) in TOOL_KINDS.iter().zip(v) {
+            if let Some(x) = x {
+                self.d.p.set_tool_set(k, x);
+            }
+        }
+    }
+
+    /// 文書で当てた id の変更・面の番号の付け替え（[`crate::combo_doc::ComboDoc::renames`]）を、長い計算のパネルの
+    /// 設定の変数の名前と id に当てる。無くなった面の変数は外して知らせる。付け替えた前後の文書とパネルを段
+    /// （[`NameStep`]）に覚え、元に戻す・やり直す（文書の写し・差の操作で戻るので付け替えの操作が来ない）で文書が
+    /// 段の前・後になったらパネルもその側に戻す
+    pub(super) fn follow_names(&mut self) {
+        use lensbench_project::doc_ops::{surface_map, DocOp};
+        use lensbench_project::var_refs::{map_names, rename_name, renumber_name};
+        let ops = std::mem::take(&mut self.d.doc.renames);
+        let from = self.d.doc.renames_from.take();
+        // Web 版の別の窓のパネルは元のタブの写し（元のタブが付け替えて送る）
+        if self.d.popup_doc.copies.follower {
+            return;
+        }
+        let rev = self.d.doc.rev;
+        if self.d.name_rev != Some(rev) && !self.d.name_steps.is_empty() {
+            self.d.name_rev = Some(rev);
+            if let Some(v) = self.name_step_side() {
+                self.put_name_panels(&v);
+                return;
+            }
+        }
+        let Some(from) = from.filter(|_| !ops.is_empty()) else {
+            return;
+        };
+        let before = self.name_panels();
+        let mut gone = Vec::new();
+        for (kind, x) in TOOL_KINDS.iter().zip(&before) {
+            let Some(mut v) = x.clone() else {
+                continue;
+            };
+            for op in &ops {
+                match op {
+                    DocOp::RenameBlock { block, to } => {
+                        map_names(&mut v, &|s| rename_name(s, block, to).map(Some));
+                    }
+                    DocOp::RenumberSurfaces {
+                        block, at, remove, ..
+                    } => {
+                        let map = surface_map(*at, *remove);
+                        gone.extend(map_names(&mut v, &|s| renumber_name(s, block, &map)));
+                    }
+                    _ => {}
+                }
+            }
+            if Some(&v) != x.as_ref() {
+                self.d.p.set_tool_set(kind, &v);
+            }
+        }
+        let after = self.name_panels();
+        self.d.name_rev = Some(self.d.doc.rev);
+        if after != before {
+            let steps = &mut self.d.name_steps;
+            steps.push(NameStep {
+                before: (from, before),
+                after: (self.d.doc.truth_ref().clone(), after),
+            });
+            let over = steps.len().saturating_sub(NAME_STEPS);
+            steps.drain(..over);
+        }
+        if !gone.is_empty() {
+            let mut seen = std::collections::BTreeSet::new();
+            gone.retain(|g| seen.insert(g.clone()));
+            self.info(trf(
+                "Removed the variables of the removed surface: {}",
+                &[&gone.join(", ")],
+            ));
+        }
+    }
+
+    /// 元に戻す・やり直すで文書が名前の段の前・後の側になったときの、パネルの設定（パネルが段の反対側のままのとき
+    /// だけ。段を続けて戻す・進めるのもたどる）。パネルを書き換えた後は合わせない
+    fn name_step_side(&self) -> Option<NamePanels> {
+        let truth = self.d.doc.truth_ref();
+        let steps = &self.d.name_steps;
+        let now = self.name_panels();
+        // 戻す向き: 新しい段から
+        let mut p = now.clone();
+        for s in steps.iter().rev() {
+            if p == s.after.1 {
+                p = s.before.1.clone();
+                if *truth == s.before.0 {
+                    return Some(p);
+                }
+            }
+        }
+        // 進める向き: 古い段から
+        let mut p = now;
+        for s in steps {
+            if p == s.before.1 {
+                p = s.after.1.clone();
+                if *truth == s.after.0 {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+
     /// serve の場の版が、この GUI の知らない変更で進んだら場の文書を頼む（同じプロセスの serve の外からの
     /// set・edit・doc_edit。返事は [`Core::followed`]）。組合せを組んでいるときだけ
     pub(super) fn follow_serve(&mut self) {

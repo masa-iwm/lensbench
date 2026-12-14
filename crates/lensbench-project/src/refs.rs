@@ -7,6 +7,7 @@
 //!   `surface_ops`（状態の `system`・`set` の中も）
 //! - 機構部品の `on.block`・`holds`
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
+//! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]）
 
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -229,6 +230,9 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
     }
     walk(&mut v["blocks"], from, to);
     rename(v, from, to);
+    if let Some(d) = v.get_mut("design") {
+        crate::var_refs::rename_vars(d, from, to);
+    }
     Ok(())
 }
 
@@ -368,8 +372,8 @@ pub fn ids_in(b: &Value) -> BTreeSet<String> {
 /// ブロック `id` の面（座標ブレークを除く番号）を map で付け替えたときに、その面を指す所を合わせる: 面の参照
 /// `{"block": id, "surface": i}`（座標ブレークの参照は除く。ほかのブロックと `id` 自身の `surface_ops`、`glrs`、
 /// 視野の条件、光束の `turn`、機構部品の `on`、状態のピックアップと `system`・`set` の中）、状態の `set[id]` の
-/// `surface_edits`、`gui.view.mc_order` の面の行（`face:i:欄`）。無くなった面を指す `surface_ops`・ピックアップ・
-/// `turn` の項目と状態の上書きは外し、`glrs` は既定に戻す。視野の条件・機構部品が無くなった面を指していれば誤り。
+/// `surface_edits`、`gui.view.mc_order` の面の行（`face:i:欄`）、設計の変数の名前（`id:i.種類`）。無くなった面を指す
+/// `surface_ops`・ピックアップ・`turn`・設計の変数の項目と状態の上書きは外し、`glrs` は既定に戻す。視野の条件・機構部品が無くなった面を指していれば誤り。
 /// ブロック `id` の中身（面の行・自分の `surface_edits`・`stop`・`surface_ops` の自分の面の番号）は変えない。
 /// cb なら座標ブレーク（座標ブレークだけを数えた番号）を指す所（`coordbrk` の参照・状態の座標ブレークの上書き・
 /// `mc_order` の座標ブレークの行）を同じように付け替える
@@ -509,6 +513,12 @@ pub fn renumber_faces(
                     }
                 });
             }
+        }
+    }
+    // 設計の変数の面の番号（座標ブレークを数えない）。無くなった面の変数は外す
+    if !cb {
+        if let Some(d) = v.get_mut("design") {
+            crate::var_refs::renumber_vars(d, id, map);
         }
     }
     if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {

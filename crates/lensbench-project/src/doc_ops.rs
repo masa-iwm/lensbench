@@ -484,16 +484,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if find(blocks, block).is_none() {
                 return Err(format!("no block {block}"));
             }
-            let (at, remove) = (*at, *remove);
-            let map = move |i: usize| -> Option<usize> {
-                match (remove, i.cmp(&at)) {
-                    (_, std::cmp::Ordering::Less) => Some(i),
-                    (false, _) => Some(i + 1),
-                    (true, std::cmp::Ordering::Equal) => None,
-                    (true, std::cmp::Ordering::Greater) => Some(i - 1),
-                }
-            };
-            crate::refs::renumber_faces(v, block, *coordbrk, &map)?;
+            crate::refs::renumber_faces(v, block, *coordbrk, &surface_map(*at, *remove))?;
         }
         DocOp::Ungroup { group } => {
             let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;
@@ -536,6 +527,16 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// `renumber_surfaces` の面の番号の付け替え: 面 at の前に面を足す（remove なら面 at を消す。消えた面は None）
+pub fn surface_map(at: usize, remove: bool) -> impl Fn(usize) -> Option<usize> {
+    move |i: usize| match (remove, i.cmp(&at)) {
+        (_, std::cmp::Ordering::Less) => Some(i),
+        (false, _) => Some(i + 1),
+        (true, std::cmp::Ordering::Equal) => None,
+        (true, std::cmp::Ordering::Greater) => Some(i - 1),
+    }
 }
 
 /// プロジェクトの JSON の中のファイルのパス（.zmx の玉・取り込み、ユーザーカタログ、機構部品のカタログ、膜の実測表

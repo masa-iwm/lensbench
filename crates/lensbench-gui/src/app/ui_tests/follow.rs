@@ -288,3 +288,110 @@ fn serve_gui_opens_the_served_file_with_a_missing_lens_folder() {
     assert_eq!(app.c.s.lens_dirs.len(), 2);
     lensbench_engine::global().set_gui(None);
 }
+
+/// 文書で要素の id を変える・面を足す・消すと、パネルの変数の名前が付いて来る（無くなった面の変数は外れる）
+#[test]
+fn panel_variables_follow_renamed_blocks_and_renumbered_faces() {
+    use lensbench_project::doc_ops::DocOp;
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    let id = h.state().c.d.doc.view().ids()[0].clone();
+    let names = |h: &Harness<'static, App>| -> Vec<String> {
+        let app = h.state();
+        app.c.d.p.opt.vars.iter().map(|v| v.name.clone()).collect()
+    };
+    {
+        let app = h.state_mut();
+        for n in ["0.c", "1.c"] {
+            app.c.d.p.opt.vars.push(crate::optim_panel::VarRow {
+                name: format!("{id}:{n}"),
+                ..Default::default()
+            });
+        }
+        app.c.d.p.swap.slots.push(crate::swap_panel::SlotRow {
+            block: id.clone(),
+            ..Default::default()
+        });
+        let ops = [DocOp::RenameBlock {
+            block: id.clone(),
+            to: "M".into(),
+        }];
+        app.c.apply_doc_ops(&ops).unwrap();
+    }
+    settle(&mut h);
+    assert_eq!(names(&h), ["M:0.c", "M:1.c"]);
+    assert_eq!(h.state().c.d.p.swap.slots[0].block, "M");
+    {
+        let ops = [DocOp::RenumberSurfaces {
+            block: "M".into(),
+            at: 0,
+            remove: true,
+            coordbrk: false,
+        }];
+        h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    }
+    settle(&mut h);
+    assert_eq!(names(&h), ["M:0.c"]);
+    assert!(
+        h.state().c.d.status.text.contains("M:0.c"),
+        "{}",
+        h.state().c.d.status.text
+    );
+}
+
+/// 面を消す変更を元に戻す・やり直すと、パネルの変数の名前も前・後に戻る（元に戻す段は差の操作で、面の番号の
+/// 付け替えの操作が来ない）。消えた面の変数も戻る
+#[test]
+fn panel_variables_follow_undo_of_face_removal() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    let id = h.state().c.d.doc.view().ids()[0].clone();
+    let names = |h: &Harness<'static, App>| -> Vec<String> {
+        h.state()
+            .c
+            .d
+            .p
+            .opt
+            .vars
+            .iter()
+            .map(|v| v.name.clone())
+            .collect()
+    };
+    let faces = |h: &mut Harness<'static, App>, pos: usize, remove: bool| {
+        let p = h.state().c.d.doc.truth_ref().clone();
+        let ops = lensbench_combo::doc_edit::face_count_ops(&p, &id, pos, remove).unwrap();
+        h.state_mut().c.apply_doc_ops(&ops).unwrap();
+        settle(h);
+    };
+    faces(&mut h, 0, false);
+    {
+        let app = h.state_mut();
+        for n in ["0.c", "1.c"] {
+            app.c.d.p.opt.vars.push(crate::optim_panel::VarRow {
+                name: format!("{id}:{n}"),
+                ..Default::default()
+            });
+        }
+    }
+    let p0 = h.state_mut().c.d.doc.project();
+    faces(&mut h, 0, true);
+    let p1 = h.state_mut().c.d.doc.project();
+    assert_eq!(names(&h), [format!("{id}:0.c")]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p0, "undo");
+    assert_eq!(names(&h), [format!("{id}:0.c"), format!("{id}:1.c")]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p1, "redo");
+    assert_eq!(names(&h), [format!("{id}:0.c")]);
+    // 戻した後にパネルを書き換えたら、段に合わせて上書きしない
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    h.state_mut().c.d.p.opt.vars.clear();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    settle(&mut h);
+    assert!(names(&h).is_empty(), "{:?}", names(&h));
+}

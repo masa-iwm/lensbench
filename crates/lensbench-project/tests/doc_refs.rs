@@ -511,3 +511,38 @@ fn renumber_surfaces_moves_coordinate_break_references() {
         json!([["L2", "face:1:radius"]])
     );
 }
+
+/// 設計の設定の変数の名前: id の変更と面の番号の付け替えに付いて来る。無くなった面の変数は外れる（座標ブレークの
+/// 付け替えでは変えない）
+#[test]
+fn design_variables_follow_renames_and_renumbering() {
+    let mut d = doc();
+    d["design"] = json!({
+        "optimize": {"vars": [{"name": "L1:0.c"}, {"name": "L1:1.c", "lo": -0.1}, {"name": "L1.decenter/0"},
+            {"name": "A1.t"}, {"name": "L2:0.c"}]},
+        "swap": {"slots": [{"block": "L1"}], "vars": ["L1:1.k=-1:0"]}
+    });
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let run =
+        |o: Value| serde_json::to_value(apply(&p, &ops(o)).unwrap()).unwrap()["design"].clone();
+    let v = run(json!([{"op": "rename_block", "block": "L1", "to": "M"}]));
+    assert_eq!(
+        v,
+        json!({
+            "optimize": {"vars": [{"name": "M:0.c"}, {"name": "M:1.c", "lo": -0.1}, {"name": "M.decenter/0"},
+                {"name": "A1.t"}, {"name": "L2:0.c"}]},
+            "swap": {"slots": [{"block": "M"}], "vars": ["M:1.k=-1:0"]}
+        })
+    );
+    let v = run(json!([{"op": "renumber_surfaces", "block": "L1", "at": 1}]));
+    assert_eq!(v["optimize"]["vars"][1]["name"], "L1:2.c");
+    assert_eq!(v["swap"]["vars"], json!(["L1:2.k=-1:0"]));
+    assert_eq!(v["optimize"]["vars"][0]["name"], "L1:0.c");
+    let v = run(json!([{"op": "renumber_surfaces", "block": "L1", "at": 0, "remove": true}]));
+    assert_eq!(
+        v["optimize"]["vars"],
+        json!([{"name": "L1:0.c", "lo": -0.1}, {"name": "L1.decenter/0"}, {"name": "A1.t"}, {"name": "L2:0.c"}])
+    );
+    let v = run(json!([{"op": "renumber_surfaces", "block": "L1", "at": 0, "coordbrk": true}]));
+    assert_eq!(v, d["design"]);
+}

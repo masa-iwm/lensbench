@@ -1424,6 +1424,7 @@ A number ≥ 0 (Esc to cancel)	0 以上の数（Esc でキャンセル）
 Flip the splitting surface of the BS	BS の分割面の向きを逆に
 {} must be at least {}	{} は {} 以上
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
+Removed the variables of the removed surface: {}	消えた面の変数を外しました: {}
 Added {} to the optimization variables	{} を最適化の変数に追加した
 Cannot open {}: glass {} is not in the catalogs.	{} を開けません: 硝材 {} がカタログにありません。
 ● Unsaved changes (Ctrl+S to save)	● 保存していない変更がある（Ctrl+S で保存）

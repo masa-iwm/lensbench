@@ -128,6 +128,11 @@ pub(crate) struct ComboDoc {
     gui_view: crate::gui_view::GuiView,
     /// 数えた版と [`ComboDoc::census`]（毎画面数え直さない）
     census_at: std::cell::Cell<Option<(u64, [usize; 3])>>,
+    /// 当てた操作のうち、パネルの設定の変数の名前を付け替えるもの（id の変更・面の番号の付け替え）。
+    /// `Core::follow_names` が取り出してパネルに当てる
+    pub renames: Vec<lensbench_project::doc_ops::DocOp>,
+    /// renames を積み始める前の正（パネルの名前の段の前の側）
+    pub renames_from: Option<lensbench_project::Project>,
 }
 
 impl Default for ComboDoc {
@@ -197,6 +202,8 @@ impl ComboDoc {
             truth: lensbench_combo::doc_open::empty(),
             gui_view: Default::default(),
             census_at: Default::default(),
+            renames: Vec::new(),
+            renames_from: None,
         }
     }
 
@@ -360,12 +367,32 @@ impl ComboDoc {
         ops: &[lensbench_project::doc_ops::DocOp],
         view: Option<&crate::gui_view::GuiView>,
     ) -> Result<(), String> {
+        use lensbench_project::doc_ops::DocOp;
+        let renames: Vec<DocOp> = ops
+            .iter()
+            .filter(|o| {
+                matches!(
+                    o,
+                    DocOp::RenameBlock { .. }
+                        | DocOp::RenumberSurfaces {
+                            coordbrk: false,
+                            ..
+                        }
+                )
+            })
+            .cloned()
+            .collect();
         let t = self.truth();
+        let from = (!renames.is_empty() && self.renames_from.is_none()).then(|| t.clone());
         let (q, v) = match view {
             Some(v) => v.apply_with(t, ops, false)?,
             None => self.gui_view.apply_with(t, ops, true)?,
         };
         self.set_doc(q, v);
+        if from.is_some() {
+            self.renames_from = from;
+        }
+        self.renames.extend(renames);
         Ok(())
     }
 

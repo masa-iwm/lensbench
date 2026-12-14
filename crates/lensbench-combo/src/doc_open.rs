@@ -23,11 +23,12 @@ pub fn open(v: &Value, base: &Path) -> R<Project> {
     let mut p = Project::from_json(&v.to_string()).map_err(|e| e.to_string())?;
     // 開いた文書の群は必ず id を持つ（文書の操作が id で指す）
     lensbench_project::name_groups(&mut p.blocks);
-    // パネルの設定（`design`）は文書でなく GUI のパネルが持つ。形式の印と版は書くときいつも付ける
-    p.design = Default::default();
+    // パネルの設定（`design`）は文書でなく GUI のパネルが持つ（空気をまとめるとき、その変数が指す空気かは見る）。
+    // 形式の印と版は書くときいつも付ける
+    let design = serde_json::to_value(std::mem::take(&mut p.design)).map_err(|e| e.to_string())?;
     p.format = Some(lensbench_project::PROJECT_FORMAT.into());
     p.format_version = Some(lensbench_project::PROJECT_FORMAT_VERSION);
-    lead(&mut p)?;
+    lead(&mut p, &design)?;
     fill_air(&mut p.blocks);
     check_list(top_elems(&p), false)?;
     check_states(&p)?;
@@ -64,39 +65,109 @@ fn prepare(v: &Value, base: &Path) -> Value {
     v
 }
 
-/// 前の絞り: 絞り（絞りのブロック・絞りにした面）が無ければ、先頭の id の無い空気を外して前の絞り（半径の既定、EPD なら
-/// 入射瞳径の半分）と空気 2 mm を頭に置く。前の絞りの後の空気・先頭の空気のほかに空気が続けば誤り
-fn lead(p: &mut Project) -> R<()> {
+/// 前の絞り: 絞り（絞りのブロック・絞りにした面）が無ければ、前の絞り（半径の既定、EPD なら入射瞳径の半分）と空気 0 を
+/// 最初の要素の頂点に置く（展開が絞りの無い系で仮の絞りにする最初の面と同じ所）。先頭の id の無い空気は、物体が有限の
+/// 距離なら物体距離（状態の物体距離も）に足して外す（展開は先頭の空気を物体の面の厚さに足すので同じ系。無限遠なら効かない）。媒質のある先頭の
+/// 空気は外さず、その後に絞りを置く。その前に、最初の要素の前に続く空気を 1 つにまとめる（[`join_head_airs`]）
+fn lead(p: &mut Project, design: &Value) -> R<()> {
+    join_head_airs(p, design)?;
+    if has_stop(&p.blocks) {
+        return Ok(());
+    }
     let epd = p.aperture.kind == crate::sysset::ApertureKind::Epd;
-    let mut k = if lead_at_head(p) { 2 } else { 0 };
-    let front = k == 0 && matches!(p.blocks.first(), Some(Block::Air { id, .. }) if id.is_empty());
-    if front {
-        k = 1;
-    }
-    if matches!(p.blocks.get(k), Some(Block::Air { .. })) {
-        return Err(
-            "the combination holds only one air before the first element \
-                    (join the airs before it into one block)"
-                .into(),
-        );
-    }
-    if !has_stop(&p.blocks) {
-        if front {
+    let mut at = 0;
+    if let Some(Block::Air { id, t, medium }) = p.blocks.first() {
+        if id.is_empty() && medium.is_none() {
+            let t = *t;
+            if let Some(d) = &mut p.object_distance {
+                *d += t;
+            }
+            // 状態の物体距離も同じに
+            for st in &mut p.states {
+                if let Some(d) = st.system.get_mut("object_distance") {
+                    if let Some(x) = d.as_f64() {
+                        *d = json!(x + t);
+                    }
+                }
+            }
             p.blocks.remove(0);
-        }
-        let semi = if epd {
-            p.aperture.value / 2.0
         } else {
-            STOP_SEMI
-        };
-        let stop = json!({ "type": "stop", "semi": semi });
-        let air = json!({ "type": "air", "t": 2.0 });
-        p.blocks
-            .insert(0, serde_json::from_value(stop).expect("stop"));
-        p.blocks
-            .insert(1, serde_json::from_value(air).expect("air"));
+            at = 1;
+        }
     }
+    let semi = if epd {
+        p.aperture.value / 2.0
+    } else {
+        STOP_SEMI
+    };
+    let stop = json!({ "type": "stop", "semi": semi });
+    let air = json!({ "type": "air", "t": 0.0 });
+    p.blocks
+        .insert(at, serde_json::from_value(stop).expect("stop"));
+    p.blocks
+        .insert(at + 1, serde_json::from_value(air).expect("air"));
     Ok(())
+}
+
+/// 最初の要素の前（頭の id の無い絞りがあればその後）に続く空気を 1 つにまとめる（行は最初の要素の前に空気を 1 つ
+/// だけ持つ）。まとめるのは媒質の同じ空気で、id を持つのは 1 つまで。id のある空気はブロックの外（状態・視野の条件・
+/// 光束・設計の変数など）から指されていないものだけ（指されなければ厚さを足しても同じ系。まとめた空気がその id を持つ）。
+/// まとめられない並びはそのまま（文書は変えない）。ただし絞りが無いとき頭の並びは誤り（前の絞りを置くとき先頭の空気を
+/// 外すので）
+fn join_head_airs(p: &mut Project, design: &Value) -> R<()> {
+    let bs = &p.blocks;
+    let s = usize::from(matches!(bs.first(), Some(Block::Stop { id, .. }) if id.is_empty()));
+    let n = bs[s.min(bs.len())..]
+        .iter()
+        .take_while(|b| matches!(b, Block::Air { .. }))
+        .count();
+    if n < 2 {
+        return Ok(());
+    }
+    let mut sum = 0.0;
+    let mut named = Vec::new();
+    let mut media = Vec::new();
+    for (k, b) in bs[s..s + n].iter().enumerate() {
+        if let Block::Air { id, t, medium } = b {
+            sum += t;
+            media.push(medium.clone());
+            if !id.is_empty() {
+                named.push((k, id.clone()));
+            }
+        }
+    }
+    let keep = match &named[..] {
+        _ if media.iter().any(|m| *m != media[0]) => None,
+        [] => Some(0),
+        [(k, id)] if !named_outside(p, design, id) => Some(*k),
+        _ => None,
+    };
+    let Some(keep) = keep else {
+        return if s == 1 || has_stop(&p.blocks) {
+            Ok(())
+        } else {
+            Err(
+                "airs that can't be joined (ids or different media) follow each other before \
+                 the first element (join them into one block or put a stop before them)"
+                    .into(),
+            )
+        };
+    };
+    let mut air = p.blocks.drain(s..s + n).nth(keep).expect("an air");
+    if let Block::Air { t, .. } = &mut air {
+        *t = sum;
+    }
+    p.blocks.insert(s, air);
+    Ok(())
+}
+
+/// id がブロックの並びの外（状態・視野の条件・光束・機構部品など、設計の設定 design の変数の名前 `id.t`）から
+/// 指されているか
+fn named_outside(p: &Project, design: &Value, id: &str) -> bool {
+    let mut v = serde_json::to_value(p).expect("a project");
+    v["blocks"] = Value::Null;
+    v.to_string().contains(&Value::from(id).to_string())
+        || lensbench_project::var_refs::names_block(design, id)
 }
 
 /// 絞り（絞りのブロックか絞りにした面）の要素が並び bs（群の中・BS の口の先も。ブロックのまま持つ群の中は見ない）に

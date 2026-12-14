@@ -53,6 +53,8 @@ impl App {
             }
         }
         self.take_replies(ctx);
+        // 文書の id・面の番号の付け替えをパネルの変数の名前に
+        self.c.follow_names();
         // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
         if self.c.d.popup_doc.copies.follower {
             self.c.d.doc.sync();

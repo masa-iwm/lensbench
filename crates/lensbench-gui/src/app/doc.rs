@@ -32,6 +32,10 @@ pub(super) struct Doc {
     pub(super) following: bool,
     /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
     pub(super) serve_hist: history::ServeHist,
+    /// パネルの変数の名前を付け替えた段（元に戻す・やり直すでパネルを文書に合わせる、[`Core::follow_names`]）
+    pub(super) name_steps: Vec<follow::NameStep>,
+    /// 名前の段と比べた文書の版
+    pub(super) name_rev: Option<u64>,
     /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
     pub(super) pending_undo: Option<(bool, usize)>,
     pub(super) status: Status,
@@ -134,6 +138,8 @@ impl Doc {
             load_stale: false,
             following: false,
             serve_hist: Default::default(),
+            name_steps: Vec::new(),
+            name_rev: None,
             pending_undo: None,
             status,
             status_err: None,
