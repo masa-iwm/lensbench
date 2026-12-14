@@ -56,7 +56,8 @@ fn a_later_reversed_lens_takes_the_earlier_prescription() {
 /// 同じ処方の玉を裏返して置いた .zmx は、後の玉が前の玉の処方の裏返し（Reverse）の要素に分かれる
 #[test]
 fn a_zmx_with_a_flipped_copy_opens_as_the_same_lens_reversed() {
-    use lensbench_combo::combo::{Combo, ElemKind};
+    use super::doc_look::{kinds, picks};
+    use lensbench_combo::combo::ElemKind;
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("lb_gui_rev_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
@@ -74,20 +75,14 @@ SURF 5\n  TYPE STANDARD\n  CURV -0.02\n  DISZ 40\n  DIAM 8 0 0 0 1 \"\"\n\
 SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     )
     .unwrap();
-    let r = Combo::from_zmx(&f, &[root.join("tests/glass")], &[]);
+    let r = lensbench_combo::combo_from::zmx_doc(&f, &[root.join("tests/glass")], &[]);
     std::fs::remove_dir_all(&tmp).ok();
-    let c = r.unwrap();
-    let lenses: Vec<_> = c
-        .elems()
-        .iter()
+    let c = r.unwrap().0;
+    let lenses: Vec<_> = picks(&c)
+        .into_iter()
         .filter(|p| p.kind() == ElemKind::Lens)
         .collect();
-    assert_eq!(
-        lenses.len(),
-        2,
-        "{:?}",
-        c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
-    );
+    assert_eq!(lenses.len(), 2, "{:?}", kinds(&c));
     assert!(!lenses[0].reversed());
     assert!(lenses[1].reversed());
     assert_eq!(lenses[0].lens_rows(), lenses[1].lens_rows());

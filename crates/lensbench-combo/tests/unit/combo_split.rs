@@ -1,15 +1,19 @@
 //! `lensbench_combo::combo_split` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 mod tests {
-    use lensbench_combo::sys_parts::SysParts;
     use lensbench_core::solves::SolveKind;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
+    use super::super::doc_look::{
+        elems, has_state_sys, kinds, picks, put, split_up, state_air, state_edit, state_item, zmx,
+        Elem,
+    };
+    use lensbench_combo::combo::ElemKind;
     use lensbench_combo::combo::SurfKind;
-    use lensbench_combo::combo::{Combo, ElemKind};
     use lensbench_combo::combo_split::*;
     use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
+    use lensbench_project::Project;
     use serde_json::{json, Value};
 
     fn root() -> PathBuf {
@@ -20,8 +24,8 @@ mod tests {
     #[test]
     fn a0_splits_into_elements() {
         let glass = vec![root().join("tests/glass")];
-        let c = Combo::from_zmx(&root().join("tests/refs/A0/system.zmx"), &glass, &[]).unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+        let c = zmx(&root().join("tests/refs/A0/system.zmx"), &glass);
+        let kinds: Vec<ElemKind> = kinds(&c);
         assert_eq!(
             kinds,
             [
@@ -32,20 +36,19 @@ mod tests {
                 ElemKind::Surfaces
             ]
         );
-        let l3 = &c.elems()[3];
+        let mut l3 = picks(&c).swap_remove(3);
         assert!(
             l3.ops().iter().any(|o| matches!(o, SurfaceOp::AddSolve(q) if q.surface == BlockRef::Sys(lensbench_project::edit_ops::Ref::Index(1)))),
             "{:?}",
             l3.ops()
         );
         // 外すと要素の操作が消える（上書きにならない）
-        let mut c = c;
         lensbench_project::surface_ops::drop_solve(
-            c.elem_mut(3).ops_mut().unwrap(),
+            l3.ops_mut().unwrap(),
             1,
             lensbench_project::edit_ops::SolveWhat::T,
         );
-        assert!(c.elems()[3].ops().is_empty());
+        assert!(l3.ops().is_empty());
     }
 
     /// 条件で定める視野（solve）の .zmx も要素に分かれ、条件の面は分けたブロックの面（物体面・像面はそのまま）
@@ -102,16 +105,10 @@ mod tests {
         let glass = vec![root().join("tests/glass")];
         for d in ["G3", "Z2"] {
             let f = root().join(format!("tests/refs/{d}/system.zmx"));
-            let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
-            assert!(
-                !c.elems()
-                    .iter()
-                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-                "{d}"
-            );
-            let m: Vec<&lensbench_combo::combo::Pick> = c
-                .elems()
-                .iter()
+            let c = zmx(&f, &glass);
+            assert!(split_up(&c), "{d}");
+            let m: Vec<lensbench_combo::combo::Pick> = picks(&c)
+                .into_iter()
                 .filter(|p| p.kind() == ElemKind::Mirror)
                 .collect();
             assert_eq!(m.len(), 1, "{d}");
@@ -136,10 +133,10 @@ mod tests {
             if !f.is_file() {
                 continue;
             }
-            let Ok(c) = Combo::from_zmx(&f, &glass, &[]) else {
+            let Ok((c, _)) = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]) else {
                 continue;
             };
-            let split = !c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange);
+            let split = !picks(&c).iter().any(|p| p.kind() == ElemKind::ZmxRange);
             n[usize::from(split)] += 1;
             eprintln!("{} {}", f.display(), if split { "split" } else { "import" });
         }
@@ -164,19 +161,14 @@ mod tests {
             "tests/opd_solve/o4.zmx",
             "tests/opd_solve/o4z.zmx",
         ] {
-            let c = Combo::from_zmx(&root().join(f), &glass, &[]).unwrap();
-            assert!(
-                !c.elems()
-                    .iter()
-                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-                "{f}"
-            );
+            let c = zmx(&root().join(f), &glass);
+            assert!(split_up(&c), "{f}");
         }
-        let c = Combo::from_zmx(&root().join("tests/splitter/cube_T.zmx"), &glass, &[]).unwrap();
+        let c = zmx(&root().join("tests/splitter/cube_T.zmx"), &glass);
         // .zmx のフォルダの膜ファイルは、組合せでは絶対パス（組合せは作業用のフォルダで系を作る）
         let cof = root().join("tests/splitter/LBBS.DAT").display().to_string();
-        assert_eq!(c.sys.coating_file.as_deref(), Some(cof.as_str()));
-        let v = c.project();
+        assert_eq!(c.coating_file.as_deref(), Some(cof.as_str()));
+        let v = serde_json::to_value(&c).unwrap();
         assert_eq!(v["coating_file"], cof);
         let lens = v["blocks"]
             .as_array()
@@ -218,18 +210,12 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
+        let c = zmx(&f, &glass);
         std::fs::remove_dir_all(&tmp).ok();
-        assert!(
-            !c.elems()
-                .iter()
-                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-            "{:?}",
-            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
-        );
-        assert_eq!(c.sys.macros.len(), 2);
+        assert!(split_up(&c), "{:?}", kinds(&c));
+        assert_eq!(c.macros.len(), 2);
         // マクロのファイルを消した後もプロジェクトから開け、ソルブが解ける。ソルブはマクロを名前で指す
-        let v = c.project();
+        let v = serde_json::to_value(&c).unwrap();
         let t = v.to_string();
         assert!(
             t.contains(r#""macro":"LBMIRR""#) && t.contains(r#""macro":"LBCONI""#),
@@ -265,16 +251,10 @@ mod tests {
         let f = tmp.join("cube_T.zmx");
         std::fs::copy(root().join("tests/splitter/cube_T.zmx"), &f).unwrap();
         let glass = vec![root().join("tests/glass"), root().join("tests/splitter")];
-        let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
+        let c = zmx(&f, &glass);
         std::fs::remove_dir_all(&tmp).ok();
-        assert!(
-            !c.elems()
-                .iter()
-                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-            "{:?}",
-            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
-        );
-        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
+        assert!(split_up(&c), "{:?}", kinds(&c));
+        assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
         // 検索フォルダが相対パス（設定のフォルダ・ポータブル設定）でも絶対パスを残さない。試験は crate のフォルダで回る。
         // 直す前は "/…/crates/lensbench-combo/../../tests/splitter/LBBS.DAT"
         std::fs::create_dir_all(&tmp).unwrap();
@@ -283,9 +263,9 @@ mod tests {
             PathBuf::from("../../tests/glass"),
             PathBuf::from("../../tests/splitter"),
         ];
-        let c = Combo::from_zmx(&f, &rel, &[]).unwrap();
+        let c = zmx(&f, &rel);
         std::fs::remove_dir_all(&tmp).ok();
-        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
+        assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
     }
 
     /// 多重構成の .zmx（ズームのように間隔・曲率・厚さ・材料・波長・絞りの面を構成で変える）は、構成 1 で
@@ -319,36 +299,31 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = Combo::from_zmx(&f, &glass, &[]);
+        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
-        let c = r.unwrap();
-        assert!(
-            !c.elems()
-                .iter()
-                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-            "{:?}",
-            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
-        );
+        let (c, comments) = r.unwrap();
+        assert!(split_up(&c), "{:?}", kinds(&c));
         // LTTL は構成（状態）の名前
-        assert_eq!(c.state_list(), ["m=-1.1000 D=7.9", "Tele"]);
+        assert_eq!(c.state_names(), ["m=-1.1000 D=7.9", "Tele"]);
         let n = "Tele";
         // 玉 1 の後の空気・玉 1 の厚さ・玉 2 の曲率と材料は状態の値。絞りは面 S2 へ移る
-        let (l1, l2, s2) = (&c.elems()[1], &c.elems()[3], &c.elems()[2]);
+        let e = elems(&c);
+        let (l1, l2, s2) = (&e[1].pick, &e[3].pick, &e[2].pick);
         assert_eq!(
             (l1.kind(), s2.kind(), l2.kind()),
             (ElemKind::Lens, ElemKind::Surfaces, ElemKind::Lens)
         );
-        assert_eq!(c.state_air(&[1], n), Some(12.0));
-        assert_eq!(c.state_edit(&[1], n, 0, "t"), Some(json!(5.0)));
-        assert_eq!(c.state_edit(&[3], n, 0, "r"), Some(json!(50.0)));
-        assert_eq!(c.state_edit(&[3], n, 0, "material"), Some(json!("F2")));
-        assert_eq!(c.state_stops(&[2]).get(n), Some(&0));
-        assert!(c.state_has_sys(n));
-        assert!(!c.state_has_sys("m=-1.1000 D=7.9"));
+        assert_eq!(state_air(&c, &e[1], n), Some(12.0));
+        assert_eq!(state_edit(&c, &e[1], n, 0, "t"), Some(json!(5.0)));
+        assert_eq!(state_edit(&c, &e[3], n, 0, "r"), Some(json!(50.0)));
+        assert_eq!(state_edit(&c, &e[3], n, 0, "material"), Some(json!("F2")));
+        assert_eq!(state_item(&c, n, &e[2].id, "stop"), Some(&json!(0)));
+        assert!(has_state_sys(&c, n));
+        assert!(!has_state_sys(&c, "m=-1.1000 D=7.9"));
         // MCOM はコメント行（構成ごとの文。空白を含む文も）
-        assert_eq!(c.mc_comments.len(), 1);
-        assert_eq!(c.mc_comments[0].values["m=-1.1000 D=7.9"], "wide");
-        assert_eq!(c.mc_comments[0].values["Tele"], "tele  end");
+        assert_eq!(comments.len(), 1);
+        assert_eq!(comments[0].values["m=-1.1000 D=7.9"], "wide");
+        assert_eq!(comments[0].values["Tele"], "tele  end");
     }
 
     /// 鏡の後の面（裏返して書く面）を構成で変える多重構成の .zmx も要素に分かれ、鏡の後の間隔・面の値が状態の値になる
@@ -376,10 +351,10 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = Combo::from_zmx(&f, &glass, &[]);
+        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+        let kinds: Vec<ElemKind> = kinds(&c);
         assert!(
             !kinds
                 .iter()
@@ -387,17 +362,19 @@ mod tests {
             "{kinds:?}"
         );
         let n = "Config 2";
-        let m = c
-            .elems()
+        let m = picks(&c)
             .iter()
             .position(|p| p.kind() == ElemKind::Mirror)
             .unwrap();
         // 鏡の後の空気と、鏡の後の玉の面の上書きは光の進む向きの符号（系の値は符号が逆）
-        assert_eq!(c.state_air(&[m], n), Some(15.0));
-        let l = &c.elems()[m + 1];
+        assert_eq!(state_air(&c, &elems(&c)[m], n), Some(15.0));
+        let l = &picks(&c)[m + 1].clone();
         assert_eq!(l.kind(), ElemKind::Lens);
-        assert_eq!(c.state_air(&[m + 1], n), Some(35.0));
-        assert_eq!(c.state_edit(&[m + 1], n, 0, "r"), Some(json!(40.0)));
+        assert_eq!(state_air(&c, &elems(&c)[m + 1], n), Some(35.0));
+        assert_eq!(
+            state_edit(&c, &elems(&c)[m + 1], n, 0, "r"),
+            Some(json!(40.0))
+        );
     }
 
     /// 座標ブレークの値のピックアップ（P0 の傾けて戻す座標ブレーク）は、座標ブレークの番号で指す操作にして要素に分ける
@@ -406,14 +383,9 @@ mod tests {
         let glass = vec![root().join("tests/glass")];
         for n in ["expanded", "template"] {
             let f = root().join(format!("tests/projects/P0/{n}.zmx"));
-            let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
-            assert!(
-                !c.elems()
-                    .iter()
-                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
-                "{n}"
-            );
-            let cb_pick = c.elems().iter().flat_map(|p| p.ops()).any(|o| {
+            let c = zmx(&f, &glass);
+            assert!(split_up(&c), "{n}");
+            let cb_pick = picks(&c).iter().flat_map(|p| p.ops()).any(|o| {
                 matches!(o, SurfaceOp::AddPickup(q)
                     if matches!(&q.dst, BlockRef::Block(b) if b.coordbrk)
                         && matches!(&q.src, BlockRef::Block(b) if b.coordbrk))
@@ -442,31 +414,26 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = Combo::from_zmx(&f, &glass, &[]);
+        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
-        let mut c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
-        assert!(
-            !kinds
-                .iter()
-                .any(|k| matches!(k, ElemKind::ZmxRange | ElemKind::Raw)),
-            "{kinds:?}"
-        );
+        let c = r.unwrap();
+        assert!(split_up(&c), "{:?}", kinds(&c));
         // 玉の中の座標ブレークは座標ブレークの行（開口を持つ）で、面に数えない。その後の面を変えると系のその面が変わる
-        let l = c
-            .elems()
-            .iter()
-            .position(|p| p.kind() == ElemKind::Lens)
+        let Elem {
+            id, pick: mut lens, ..
+        } = elems(&c)
+            .into_iter()
+            .find(|e| e.pick.kind() == ElemKind::Lens)
             .unwrap();
-        let rows: Vec<SurfKind> = c.elems()[l].lens_rows().iter().map(|r| r.kind).collect();
+        let rows: Vec<SurfKind> = lens.lens_rows().iter().map(|r| r.kind).collect();
         assert_eq!(
             rows,
             [SurfKind::Standard, SurfKind::Coordbrk, SurfKind::Standard],
             "{rows:?}"
         );
-        assert!(c.elems()[l].lens_rows()[1].more.contains_key("aperture"));
-        c.elem_mut(l).write_face(1, "r", json!(-80.0)).unwrap();
-        let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        assert!(lens.lens_rows()[1].more.contains_key("aperture"));
+        lens.write_face(1, "r", json!(-80.0)).unwrap();
+        let q = put(&c, &id, &lens);
         let s = lensbench_project::expand(
             &q,
             &lensbench_project::Env::in_dir(&root(), &glass, None),
@@ -519,17 +486,23 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = Combo::from_zmx(&f, &glass, &[]);
+        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+        let kinds: Vec<ElemKind> = kinds(&c);
         assert_eq!(kinds, [ElemKind::Surfaces, ElemKind::Lens], "{kinds:?}");
-        let l = &c.elems()[1];
+        let l = &picks(&c)[1].clone();
         assert_eq!(l.base_edit(0, "mech"), Some(json!(9.0)));
         assert_eq!(l.base_edit(1, "chip"), None);
-        let n = &c.state_list()[1];
-        assert_eq!(c.state_edit(&[1], n, 0, "mech"), Some(json!(10.0)));
-        assert_eq!(c.state_edit(&[1], n, 1, "chip"), Some(json!(0.5)));
+        let n = &c.state_names()[1];
+        assert_eq!(
+            state_edit(&c, &elems(&c)[1], n, 0, "mech"),
+            Some(json!(10.0))
+        );
+        assert_eq!(
+            state_edit(&c, &elems(&c)[1], n, 1, "chip"),
+            Some(json!(0.5))
+        );
     }
 
     /// ダブルパスの .zmx（鏡で折り返して同じ玉を戻る）は、往きの玉と「往路を戻る」鏡の組合せになる（split の中で元の系と
@@ -538,15 +511,11 @@ mod tests {
     #[test]
     fn a_double_pass_zmx_splits_into_the_forward_lens_and_a_returning_mirror() {
         let glass = vec![root().join("tests/glass")];
-        let open = |f: &str| {
-            Combo::from_zmx(&root().join("tests/double_pass").join(f), &glass, &[]).unwrap()
-        };
-        let kinds = |c: &Combo| c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>();
-        let mirror = |c: &Combo| {
-            c.elems()
-                .iter()
+        let open = |f: &str| zmx(&root().join("tests/double_pass").join(f), &glass);
+        let mirror = |c: &Project| {
+            picks(c)
+                .into_iter()
                 .find(|p| p.kind() == ElemKind::Mirror)
-                .cloned()
                 .unwrap()
         };
         for (f, tilt) in [
@@ -562,7 +531,7 @@ mod tests {
             assert_eq!(m.mirror_tilt(), tilt, "{f}");
             // 戻りの面へのピックアップは往路を戻る鏡が受け持つので、操作に残らない
             assert!(
-                !c.elems()
+                !picks(&c)
                     .iter()
                     .any(|p| p.ops().iter().any(|o| matches!(o, SurfaceOp::AddPickup(_)))),
                 "{f}"
@@ -585,8 +554,8 @@ mod tests {
             [ElemKind::Surfaces, ElemKind::Lens, ElemKind::Mirror]
         );
         assert!(mirror(&c).mirror().back);
-        assert_eq!(c.elems()[1].tilt(), [1.5, -0.7, 3.0]);
-        assert_eq!(c.elems()[1].decenter(), [0.2, -0.1]);
+        assert_eq!(picks(&c)[1].tilt(), [1.5, -0.7, 3.0]);
+        assert_eq!(picks(&c)[1].decenter(), [0.2, -0.1]);
     }
 
     /// 公差: 往路を戻る鏡にまとめた系では玉は往復で 1 つで、玉の公差の組が往きと戻りに同じ誤差を入れる（曲率・厚さ・
@@ -655,21 +624,22 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = Combo::from_zmx(&f, &glass, &[]);
+        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+        let kinds: Vec<ElemKind> = kinds(&c);
         assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror], "{kinds:?}");
-        assert!(c.elems()[1].mirror().back);
-        assert_eq!(c.state_air(&[0], "Config 2"), Some(25.0));
-        assert_eq!(c.state_air(&[1], "Config 2"), None);
+        assert!(picks(&c)[1].mirror().back);
+        assert_eq!(state_air(&c, &elems(&c)[0], "Config 2"), Some(25.0));
+        assert_eq!(state_air(&c, &elems(&c)[1], "Config 2"), None);
     }
 }
 mod back_solve_tests {
 
     use std::path::PathBuf;
 
-    use lensbench_combo::combo::{Combo, ElemKind};
+    use super::super::doc_look::{kinds, picks, zmx};
+    use lensbench_combo::combo::ElemKind;
     // 往路を戻る鏡にまとめるダブルパスの、戻りの面のソルブ
 
     use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
@@ -680,21 +650,17 @@ mod back_solve_tests {
     fn a_solve_on_a_return_face_folds_into_the_returning_mirror() {
         let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
         let glass = vec![root.join("tests/glass")];
-        let c = Combo::from_zmx(
-            &root.join("tests/double_pass/return_solve.zmx"),
-            &glass,
-            &[],
-        )
-        .unwrap();
-        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+        let c = zmx(&root.join("tests/double_pass/return_solve.zmx"), &glass);
+        let kinds: Vec<ElemKind> = kinds(&c);
         assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror], "{kinds:?}");
-        assert!(c.elems()[1].mirror().back);
-        let solves: Vec<&SurfaceOp> = c.elems()[0]
+        assert!(picks(&c)[1].mirror().back);
+        let e = picks(&c);
+        let solves: Vec<&SurfaceOp> = e[0]
             .ops()
             .iter()
             .filter(|o| matches!(o, SurfaceOp::AddSolve(_)))
             .collect();
-        assert_eq!(solves.len(), 1, "{:?}", c.elems()[0].ops());
+        assert_eq!(solves.len(), 1, "{:?}", e[0].ops());
         let SurfaceOp::AddSolve(q) = solves[0] else {
             unreachable!()
         };
@@ -713,22 +679,22 @@ mod back_solve_tests {
         let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
         let glass = vec![root.join("tests/glass")];
         for (f, tilt) in [("os_dp_singlet.zmx", 2.0), ("os_dp_return_solve.zmx", 0.0)] {
-            let c = Combo::from_zmx(&root.join("tests/double_pass").join(f), &glass, &[]).unwrap();
-            let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
+            let c = zmx(&root.join("tests/double_pass").join(f), &glass);
+            let kinds: Vec<ElemKind> = kinds(&c);
             assert_eq!(
                 kinds,
                 [ElemKind::Lens, ElemKind::Mirror, ElemKind::Surfaces],
                 "{f}"
             );
-            assert!(c.elems()[1].mirror().back, "{f}");
-            assert_eq!(c.elems()[1].mirror_tilt()[0], tilt, "{f}");
+            assert!(picks(&c)[1].mirror().back, "{f}");
+            assert_eq!(picks(&c)[1].mirror_tilt()[0], tilt, "{f}");
             assert!(
-                c.elems()[2]
+                picks(&c)[2]
                     .ops()
                     .iter()
                     .any(|o| matches!(o, SurfaceOp::AddSolve(_))),
                 "{f}: {:?}",
-                c.elems()[2].ops()
+                picks(&c)[2].ops()
             );
         }
     }

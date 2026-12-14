@@ -3014,7 +3014,6 @@ dependencies = [
 name = "lensbench-combo"
 version = "0.24.0-dev"
 dependencies = [
- "lensbench-combo",
  "lensbench-core",
  "lensbench-design",
  "lensbench-engine",

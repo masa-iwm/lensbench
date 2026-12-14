@@ -513,7 +513,31 @@ pub fn reshape_doc(
         let x = crate::fig_edit::new_id(&q, part);
         set_id(&mut list_of_mut(&mut q.blocks, id)?[k], &x);
     }
+    // 状態の値を今のブロックが受けなければ断る（黙って外すと、その状態が別の系で計算される）
+    if !state_values_taken(&q, id) {
+        return Some(Err(tr(
+            "This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists",
+        )
+        .into()));
+    }
     Some(Ok(q))
+}
+
+/// 状態がブロック id に書いた値を、今のブロックがすべて受けるか（玉を面の並びにした後の反転は受けない）
+fn state_values_taken(q: &Project, id: &str) -> bool {
+    q.states.iter().all(|s| {
+        s.set.get(id).is_none_or(|m| {
+            let mut probe = q.clone();
+            // with_state は光束の名前を先に引くので、光束は外してこの状態だけを当てる
+            probe.beams.clear();
+            probe.states = vec![lensbench_project::State {
+                name: s.name.clone(),
+                set: [(id.to_string(), m.clone())].into_iter().collect(),
+                ..Default::default()
+            }];
+            probe.with_state(&s.name).is_ok()
+        })
+    })
 }
 
 /// 並び blocks の中で id のブロックのある並び（群・BS の口の先も）

@@ -26,8 +26,6 @@ serde = { version = "1", features = ["derive"] }
 web-time = "1"
 
 [dev-dependencies]
-# 試験は組合せ（feature `combination`）との照合も見る
-lensbench-combo = { path = ".", features = ["combination"] }
 # 試験で組合せのプロジェクトを展開・下書きのレイアウトにする
 lensbench-design = { path = "../lensbench-design" }
 lensbench-engine = { path = "../lensbench-engine" }
@@ -37,5 +35,5 @@ name = "it"
 path = "tests/it.rs"
 
 [features]
-# 組合せ（`combo::Combo`）。文書の操作との照合の試験だけが使う（段 5d-3e-5e で照合を期待値に替えて消す）
+# 組合せ（`combo::Combo`）。GUI の試験の、文書の操作との照合だけが使う（段 5d-3e-5e で照合を期待値に替えて消す）
 combination = []

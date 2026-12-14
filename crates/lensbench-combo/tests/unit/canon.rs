@@ -1,4 +1,4 @@
-//! 組合せが元のプロジェクトを落とさずに持つかの確かめ（試験だけ）。比べる形は型（`Project`）を通して既定を埋め、
+//! 開いた文書（[`lensbench_combo::doc_open::open`]）が元のプロジェクトを落とさないかの確かめ。比べる形は型（`Project`）を通して既定を埋め、
 //! 意味の同じ書き方をそろえたもの
 
 use lensbench_project::Project;
@@ -17,7 +17,7 @@ fn f(v: &Value, d: f64) -> f64 {
 
 /// 比べる形: 型（[`Project`]）を通して既定を埋め、意味の同じ書き方をそろえる。要素のブロックの id は比べない（元の id を
 /// 要素に残すので同じになる。元で重なった id は組合せが付け直す）。状態・面の上書きなどが指す id は残る
-fn canon(v: &Value) -> R<Value> {
+pub(super) fn canon(v: &Value) -> R<Value> {
     let mut v = v.clone();
     // ブロックの基本の面の上書き（id を外す前に集める）
     fn base_edits(bs: &Value, out: &mut BTreeMap<String, Vec<Value>>) {
@@ -225,8 +225,7 @@ fn canon(v: &Value) -> R<Value> {
     Ok(v)
 }
 
-/// 読めるプロジェクトは全部組合せとして開き、組合せから書いたプロジェクトは元と同じ（比べる形で）。
-/// 前は開くたびにこの比べをして、違えば組合せにしなかった
+/// 読めるプロジェクトは全部開け、開いた文書は元と同じ（比べる形で）
 #[test]
 fn every_readable_project_opens_without_loss() {
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -252,10 +251,11 @@ fn every_readable_project_opens_without_loss() {
             if v.get("blocks").is_none() || Project::from_json(&txt).is_err() {
                 continue;
             }
-            let c = lensbench_combo::combo::Combo::from_project(&v, &dir)
+            let d = lensbench_combo::doc_open::open(&v, &dir)
                 .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
             let v = lensbench_combo::combo_from::prepare(&v, &dir);
-            let (a, b) = (canon(&v).unwrap(), canon(&c.project()).unwrap());
+            let d = serde_json::to_value(&d).unwrap();
+            let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
             assert!(
                 a == b,
                 "{}: {}",
@@ -300,9 +300,10 @@ fn leading_runs_of_air_open_without_loss() {
         blocks.push(air(10.0));
         let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
             "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
-        let c = lensbench_combo::combo::Combo::from_project(&v, &dir)
+        let d = lensbench_combo::doc_open::open(&v, &dir)
             .unwrap_or_else(|e| panic!("{}: {e}", v["blocks"]));
-        let (a, b) = (canon(&v).unwrap(), canon(&c.project()).unwrap());
+        let d = serde_json::to_value(&d).unwrap();
+        let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
         assert!(
             a == b,
             "{}: {}",
@@ -312,7 +313,7 @@ fn leading_runs_of_air_open_without_loss() {
     }
 }
 
-/// 前の絞りが無く、最初の要素の前に空気が続く形は、組合せが持てない（空気を 1 つにする案内で断る。黙って落とさない）
+/// 前の絞りが無く、最初の要素の前に空気が続く形は開かない（空気を 1 つにする案内で断る。黙って落とさない）
 #[test]
 fn leading_runs_of_air_without_a_lead_stop_are_refused() {
     let air = |t: f64| json!({"type": "air", "t": t});
@@ -325,7 +326,7 @@ fn leading_runs_of_air_without_a_lead_stop_are_refused() {
     ] {
         let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
             "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
-        let e = lensbench_combo::combo::Combo::from_project(&v, &std::env::temp_dir())
+        let e = lensbench_combo::doc_open::open(&v, &std::env::temp_dir())
             .err()
             .unwrap_or_else(|| panic!("{} opened", v["blocks"]));
         assert!(

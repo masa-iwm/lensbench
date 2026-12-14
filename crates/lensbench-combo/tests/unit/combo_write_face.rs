@@ -1,9 +1,8 @@
-//! `lensbench_combo::combo::write_face` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_combo::combo::write_face`（要素の欄 `Pick` の面の値の書き込み）の試験
 
 use lensbench_combo::combo::*;
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use lensbench_combo::combo::write_face::*;
 
@@ -79,8 +78,7 @@ fn same_system_as_override() {
         ..Default::default()
     };
     let sys = |p: &Pick| {
-        let c = Combo::with_elems(vec![p.clone()]);
-        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let pr = super::doc_look::doc_of(&[("L1", p, "", 0.0)], json!([]));
         let s = lensbench_project::expand(
             &pr,
             &env,
@@ -192,8 +190,7 @@ fn row_mirror_takes_overrides() {
         assert_eq!(a.mirror_semi(), m.mirror_semi(), "{key}");
         assert!(a.block("M")["surface"]["irregular"].is_object(), "{key}");
         // 上書きは展開した系の鏡に効く
-        let c = Combo::with_elems(vec![a]);
-        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let pr = super::doc_look::doc_of(&[("M1", &a, "", 0.0)], json!([]));
         let env = lensbench_project::Env::default();
         let s = lensbench_project::expand(&pr, &env, &Default::default())
             .unwrap()
@@ -231,8 +228,7 @@ fn insert_and_delete_faces() {
         ..Default::default()
     };
     let sys = |p: &Pick| {
-        let c = Combo::with_elems(vec![p.clone()]);
-        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let pr = super::doc_look::doc_of(&[("L1", p, "", 0.0)], json!([]));
         lensbench_project::expand(
             &pr,
             &env,
@@ -330,32 +326,37 @@ fn faces_shift_with_insert_and_delete() {
     p.set_lens_rows(&rows);
     p.set_edit(2, "coating", json!("AR"));
     p.set_stop(Some(2));
-    *p.edits_for_mut() = p.surf_sig();
     let mut other = Pick::new(ElemKind::Lens);
     other.ops_mut().unwrap().push(
         serde_json::from_value(json!({ "op": "add_pickup",
             "dst": 0, "src": { "block": "L1", "surface": 2 }, "what": "c" }))
         .unwrap(),
     );
-    let mut c = Combo::with_elems(vec![p, other]);
-    c.elem_mut(0).insert_face(1).unwrap();
-    c.shift_block_refs("L1", &|x| Some(if x >= 1 { x + 1 } else { x }));
-    let p = &c.elems()[0];
-    assert_eq!(p.edits()[0].surface, 3);
-    assert_eq!(p.stop(), Some(3));
-    assert_eq!(*p.edits_for(), p.surf_sig());
-    let src = |c: &Combo| match &c.elems()[1].ops()[0] {
+    // 面 1 の前に面を足す: 要素の上書き・絞りと、ほかの要素からのピックアップの番号がずれる
+    let pr = super::doc_look::doc_of(&[("L1", &p, "", 5.0), ("L2", &other, "", 0.0)], json!([]));
+    let at = |pr: &lensbench_project::Project, ops: Vec<lensbench_project::doc_ops::DocOp>| {
+        lensbench_project::doc_ops::apply(pr, &ops).unwrap()
+    };
+    let q = at(
+        &pr,
+        lensbench_combo::doc_edit::face_count_ops(&pr, "L1", 1, false).unwrap(),
+    );
+    let e = super::doc_look::picks(&q);
+    assert_eq!(e[0].edits()[0].surface, 3);
+    assert_eq!(e[0].stop(), Some(3));
+    let src = |e: &[Pick]| match &e[1].ops()[0] {
         SurfaceOp::AddPickup(o) => o.src.clone(),
         _ => unreachable!(),
     };
-    assert!(matches!(src(&c), BlockRef::Block(b) if b.surface == 3));
-    // 印の合った上書きは、開き直しても外れない
-    assert_eq!(c.drop_stale_edits(), 0);
+    assert!(matches!(src(&e), BlockRef::Block(b) if b.surface == 3));
     // 消した面の分は外れる
-    c.elem_mut(0).delete_face(3).unwrap();
-    c.shift_block_refs("L1", &|x| (x != 3).then(|| x - usize::from(x > 3)));
-    assert!(c.elems()[0].edits().is_empty() && c.elems()[0].stop().is_none());
-    assert!(c.elems()[1].ops().is_empty());
+    let q = at(
+        &q,
+        lensbench_combo::doc_edit::face_count_ops(&q, "L1", 3, true).unwrap(),
+    );
+    let e = super::doc_look::picks(&q);
+    assert!(e[0].edits().is_empty() && e[0].stop().is_none());
+    assert!(e[1].ops().is_empty());
 }
 
 /// 玉の端に足すと、端の面の膜の上書きは新しい端の面へ移る（中に足したときは番号がずれるだけ）
@@ -509,86 +510,44 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
         "src": { "block": "S", "surface": 0, "coordbrk": true }, "what": "p1" }))
     .unwrap();
     *p.ops_mut().unwrap() = vec![op];
-    let mut c = Combo::default();
-    c.push_elem(p);
-    c.set_state_names(&["A", "B"]);
-    c.set_state_edit(&[0], "A", 0, &cbf("ignore"), json!(true));
-    c.set_state_edit(&[0], "A", 1, "t", json!(4.0));
-    // 行 1（座標ブレーク 0）を消す: 座標ブレーク 1 → 0、座標ブレーク 0 の上書き・ピックアップの元は外れる
+    // 行 1（座標ブレーク 0）を消す: 座標ブレーク 1 → 0、座標ブレーク 0 の上書きは外れる（状態の上書き・ほかの所の
+    // 参照の付け替えは文書の操作 `elem_doc::renumber_ops`。試験は elem_doc の期待値）
     let m = RowRemap::of(&old, &[false, false, true], &|r| {
         (r != 1).then(|| r - usize::from(r > 1))
     });
-    c.elem_mut(0).shift_rows(&m);
-    c.shift_row_refs("S", &m);
-    let p = &c.elems()[0];
+    p.shift_rows(&m);
     assert_eq!(p.base_edit(1, "t"), Some(json!(3.0)));
     assert_eq!(p.base_edit(0, &cbf("ignore")), Some(json!(true)));
-    assert_eq!(c.state_edit(&[0], "A", 0, &cbf("ignore")), None);
-    assert_eq!(c.state_edit(&[0], "A", 1, "t"), Some(json!(4.0)));
     assert_eq!(p.mc_picks()[0].key, format!("face:0:{}", cbf("ignore")));
-    // 元の座標ブレークが無くなったピックアップの操作は外す
-    assert!(p.ops().is_empty());
 }
 
-/// 要素の面を付け替えると、大域座標の基準の面（glrs）も付いていく。消した面なら既定に戻す
+/// 面の付け替え（`refs::renumber_faces`）で、大域座標の基準の面（glrs）も付いていく。消した面なら既定に戻す
 #[test]
 fn glrs_follows_face_shifts() {
-    let mut c = Combo::default();
-    c.sys.glrs = Some(
-        serde_json::from_value::<lensbench_project::SurfAt>(json!({ "block": "S", "surface": 1 }))
-            .unwrap(),
-    );
-    c.shift_block_refs("T", &|x| Some(x + 1));
-    assert_eq!(
-        c.sys.glrs,
-        Some(
-            serde_json::from_value::<lensbench_project::SurfAt>(
-                json!({ "block": "S", "surface": 1 })
-            )
-            .unwrap()
-        )
-    );
-    c.shift_block_refs("S", &|x| Some(if x >= 1 { x + 1 } else { x }));
-    assert_eq!(
-        c.sys.glrs,
-        Some(
-            serde_json::from_value::<lensbench_project::SurfAt>(
-                json!({ "block": "S", "surface": 2 })
-            )
-            .unwrap()
-        )
-    );
+    use lensbench_project::refs::renumber_faces;
+    let at = |v: Value| serde_json::from_value::<lensbench_project::SurfAt>(v).unwrap();
+    let mut v = json!({ "glrs": { "block": "S", "surface": 1 } });
+    let glrs = |v: &Value| v.get("glrs").map(|g| at(g.clone()));
+    renumber_faces(&mut v, "T", false, &|x| Some(x + 1)).unwrap();
+    assert_eq!(glrs(&v), Some(at(json!({ "block": "S", "surface": 1 }))));
+    renumber_faces(&mut v, "S", false, &|x| {
+        Some(if x >= 1 { x + 1 } else { x })
+    })
+    .unwrap();
+    assert_eq!(glrs(&v), Some(at(json!({ "block": "S", "surface": 2 }))));
     // 座標ブレークの付け替えは面の基準を動かさない
-    c.shift_block_cb_refs("S", &|_| None);
+    renumber_faces(&mut v, "S", true, &|_| None).unwrap();
+    assert_eq!(glrs(&v), Some(at(json!({ "block": "S", "surface": 2 }))));
+    let mut v = json!({ "glrs": { "block": "S", "surface": 0, "coordbrk": true } });
+    renumber_faces(&mut v, "S", true, &|x| Some(x + 1)).unwrap();
     assert_eq!(
-        c.sys.glrs,
-        Some(
-            serde_json::from_value::<lensbench_project::SurfAt>(
-                json!({ "block": "S", "surface": 2 })
-            )
-            .unwrap()
-        )
+        glrs(&v),
+        Some(at(json!({ "block": "S", "surface": 1, "coordbrk": true })))
     );
-    c.sys.glrs = Some(
-        serde_json::from_value::<lensbench_project::SurfAt>(
-            json!({ "block": "S", "surface": 0, "coordbrk": true }),
-        )
-        .unwrap(),
-    );
-    c.shift_block_cb_refs("S", &|x| Some(x + 1));
-    assert_eq!(
-        c.sys.glrs,
-        Some(
-            serde_json::from_value::<lensbench_project::SurfAt>(
-                json!({ "block": "S", "surface": 1, "coordbrk": true })
-            )
-            .unwrap()
-        )
-    );
-    c.shift_block_refs("S", &|_| None);
-    assert!(c.sys.glrs.is_some());
-    c.shift_block_cb_refs("S", &|_| None);
-    assert_eq!(c.sys.glrs, None);
+    renumber_faces(&mut v, "S", false, &|_| None).unwrap();
+    assert!(glrs(&v).is_some());
+    renumber_faces(&mut v, "S", true, &|_| None).unwrap();
+    assert_eq!(glrs(&v), None);
 }
 
 /// 中身を変えない要素（カタログの玉）の面の種類は、上書きで書ける種類だけ変えられ、書けない種類は誤りで何も変えない
