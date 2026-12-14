@@ -592,30 +592,3 @@ impl Item {
         })
     }
 }
-
-/// 試験だけ: 表の値の変更（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
-#[cfg(test)]
-pub(super) fn flush(
-    c: &mut Combo,
-    rows: &[Row],
-    acts: Vec<Act>,
-    now: FaceNow,
-    cache: &HashMap<Face, Value>,
-) {
-    let cx = Cx { now, cache };
-    for a in acts {
-        match &a {
-            Act::Set(r, st, v) => {
-                if let Row::It(it) = &rows[*r] {
-                    it.set(c, st.as_deref(), v.clone(), &cx);
-                }
-            }
-            Act::Clear(r, n) => {
-                if let Row::It(it) = &rows[*r] {
-                    it.clear_cx(c, n, &cx);
-                }
-            }
-            _ => {}
-        }
-    }
-}

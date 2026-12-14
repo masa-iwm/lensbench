@@ -1,355 +1,415 @@
-//! 状態の表（多重構成の表）の試験
+//! 状態の表（多重構成の表）の試験。系は文書（[`lensbench_combo::doc_open::open`]）で作り、表の編集は窓と同じく
+//! [`McEdit`] を文書の操作と見え方にして当て、表の読み口 [`McDoc`] で読む
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
+use crate::gui_view::GuiView;
+use lensbench_project::Project;
 
-impl Item {
-    /// 状態 n で値を変えているか（組合せから読む）
-    fn own(&self, c: &Combo, n: &str) -> bool {
-        McRead::own(c, self, n)
+/// 平行平板の要素（厚さ 3 mm）
+fn plate(id: &str) -> Value {
+    json!({"type": "lens", "id": id, "source": {"surfaces": [{"t": 3, "medium": "N-BK7"}, {}]}})
+}
+
+/// 両凸の玉
+fn lens(id: &str) -> Value {
+    json!({"type": "lens", "id": id, "source": {"surfaces": [
+        {"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50}]}})
+}
+
+/// 1 面の面の並び
+fn plane(id: &str) -> Value {
+    json!({"type": "surfaces", "id": id, "surfaces": [{}]})
+}
+
+fn air(id: &str, t: f64) -> Value {
+    json!({"type": "air", "id": id, "t": t})
+}
+
+/// 値の無い面の今の値
+fn none(_: &Face) -> Option<Value> {
+    None
+}
+
+/// 試験の文書: 正と見え方と表の窓の状態
+struct Doc {
+    p: Project,
+    gv: GuiView,
+    view: View,
+}
+
+impl Doc {
+    /// ブロック blocks（波長 2 つ・EPD 10 mm）に状態 states を足した、開いた文書
+    fn new(blocks: Vec<Value>, states: &[&str]) -> Doc {
+        let v = json!({
+            "wavelengths": [{"um": 0.55}, {"um": 0.65}],
+            "aperture": {"type": "epd", "value": 10},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": blocks,
+        });
+        Doc::open(&v, states)
+    }
+
+    /// 文書の JSON v（相対パスは見本のフォルダから）を開き、状態 states を足す
+    fn open(v: &Value, states: &[&str]) -> Doc {
+        let dir = crate::expect::root().join("examples/projects");
+        let p = lensbench_combo::doc_open::open(v, &dir).unwrap_or_else(|e| panic!("{e}"));
+        let mut d = Doc {
+            p,
+            gv: GuiView::default(),
+            view: View::default(),
+        };
+        let ops: Vec<_> = states
+            .iter()
+            .map(|n| lensbench_project::doc_ops::DocOp::AddState {
+                state: n.to_string(),
+                from: None,
+                after: None,
+            })
+            .collect();
+        d.p = lensbench_project::doc_ops::apply(&d.p, &ops).unwrap();
+        d
+    }
+
+    /// 表の読み口（窓が読むのと同じ）
+    fn read(&self) -> McDoc {
+        McDoc::of(&self.p, self.gv.state.as_deref(), &self.gv.sys_own).with_view(&self.gv)
+    }
+
+    /// 表の編集を当てる（窓の当てる側 `apply_mc_edits` と同じ順: 見え方の編集、文書の操作と返った見え方、
+    /// 状態の列の編集の後の見え方）
+    fn edit_now(&mut self, e: McEdit, now: FaceNow) -> Result<(), String> {
+        let d = self.read();
+        if let Some((ops, v)) = e.view_edit(&self.gv, &d) {
+            return self.put(&ops, Some(v));
+        }
+        match e.ops(&self.p, &d, &self.gv, &self.view, now) {
+            Some(Ok((ops, v))) => {
+                let v = v.or_else(|| e.view_after(&self.gv, &d));
+                self.put(&ops, v)
+            }
+            Some(Err(x)) => Err(x),
+            None => Err(format!("{e:?} is not a document operation")),
+        }
+    }
+
+    /// 面の今の値の無い表の編集（当たらなければ落とす）
+    fn edit(&mut self, e: McEdit) {
+        let s = format!("{e:?}");
+        self.edit_now(e, &none)
+            .unwrap_or_else(|x| panic!("{s}: {x}"));
+    }
+
+    /// 行 it の、状態 st（None は基本）の値を v に
+    fn set(&mut self, it: &Item, st: Option<&str>, v: Val) {
+        self.edit(McEdit::Set(it.clone(), st.map(str::to_string), v));
+    }
+
+    /// 状態 to の行 it を、元 src × scale ＋ offset のピックアップに
+    fn pick(&mut self, it: &Item, to: &str, src: picks::Src, scale: f64, offset: f64) {
+        self.edit(McEdit::Pick(
+            it.clone(),
+            to.into(),
+            Some((src, scale, offset)),
+        ));
+    }
+
+    fn put(
+        &mut self,
+        ops: &[lensbench_project::doc_ops::DocOp],
+        v: Option<GuiView>,
+    ) -> Result<(), String> {
+        let (q, v) = match v {
+            Some(v) => v.apply_with(self.p.clone(), ops, false)?,
+            None => self.gv.apply_with(self.p.clone(), ops, true)?,
+        };
+        self.p = q;
+        self.gv = v;
+        Ok(())
+    }
+
+    /// 状態 n の名前の並び
+    fn states(&self) -> Vec<String> {
+        self.p.states.iter().map(|s| s.name.clone()).collect()
+    }
+
+    /// 状態 n の
+    fn state(&self, n: &str) -> &lensbench_project::State {
+        self.p.states.iter().find(|s| s.name == n).expect("state")
+    }
+
+    /// 状態 n が書いた、要素 id の面 surf の値 field（状態の面の上書きの並びの最後の値。基本と同じ値も）
+    fn state_face(&self, n: &str, id: &str, surf: usize, field: &str) -> Option<Value> {
+        let list = self
+            .state(n)
+            .set
+            .get(id)?
+            .get("surface_edits")?
+            .as_array()?;
+        list.iter()
+            .flat_map(|x| lensbench_combo::combo_tree::edit_items(x).unwrap_or_default())
+            .rfind(|(s, f, _)| *s == surf && f == field)
+            .map(|x| x.2)
     }
 }
 
-/// 場所 l の要素の id（表の行の鍵）
-fn at(c: &Combo, l: &[usize]) -> String {
-    c.id_at(l).expect("要素")
+impl Item {
+    /// 状態 n で値を変えているか
+    fn own_in(&self, d: &Doc, n: &str) -> bool {
+        McRead::own(&d.read(), self, n)
+    }
+
+    /// 状態 st の表に出す値（ピックアップは元の行の今の値から）
+    fn val(&self, d: &Doc, st: Option<&str>, now: FaceNow) -> Option<Val> {
+        shown_value(&d.read(), self, st, &d.view, now)
+    }
+}
+
+fn face(id: &str, surf: usize, field: &str) -> Item {
+    Item::Face(Face {
+        id: id.into(),
+        surf,
+        field: field.into(),
+        idx: None,
+    })
 }
 
 /// 状態で変えた値の行だけを出し、状態の列のセルを変えるとその状態の値、基本に戻すと外れる
 #[test]
 fn rows_follow_state_values() {
-    let mut c = Combo::default();
-    c.push_elem(Pick::new_zmx_range("a.zmx"));
-    c.push_elem(Pick::new(ElemKind::Plate));
-    c.set_state_names(&["Config 1", "Config 2"]);
-    assert!(items(&c, false, &[]).is_empty());
-    c.set_state_config(&[0], "Config 2", Some(2));
-    let rows = items(&c, false, &[]);
-    assert_eq!(rows, vec![Item::Config(at(&c, &[0]))]);
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
-    rows[0].set(&mut c, Some("Config 1"), Val::Int(1), &cx);
-    assert!(rows[0].own(&c, "Config 1"));
-    assert_eq!(c.config_in(&[0], Some("Config 2")), 2);
-    rows[0].clear(&mut c, "Config 2");
-    assert_eq!(c.config_in(&[0], Some("Config 2")), 1);
+    let z = json!({"type": "import", "id": "Z",
+        "source": {"file": {"path": "../../tests/refs/A0/system.zmx"}}});
+    let mut d = Doc::new(
+        vec![z, air("Za", 5.0), plate("P"), air("Pa", 10.0)],
+        &["Config 1", "Config 2"],
+    );
+    assert!(items(&d.read(), false, &[]).is_empty());
+    let cf = Item::Config("Z".into());
+    d.set(&cf, Some("Config 2"), Val::Int(2));
+    assert_eq!(items(&d.read(), false, &[]), vec![cf.clone()]);
+    d.set(&cf, Some("Config 1"), Val::Int(1));
+    assert_eq!(d.read().config("Z", Some("Config 2")), Some(2));
+    d.edit(McEdit::Clear(cf.clone(), "Config 2".into()));
+    assert_eq!(d.read().config("Z", Some("Config 2")), Some(1));
     // 全部: 要素の ON/OFF・後の空気・構成
-    let all = items(&c, true, &[]);
-    assert!(all.contains(&Item::On(at(&c, &[1]))) && all.contains(&Item::Air(at(&c, &[1]))));
-    Item::Air(at(&c, &[1])).set(&mut c, Some("Config 2"), Val::Num(7.0), &cx);
-    assert_eq!(c.air_at(&[1], Some("Config 2")), 7.0);
-    assert_eq!(c.air_at(&[1], None), c.air_after(1));
+    let all = items(&d.read(), true, &[]);
+    assert!(all.contains(&Item::On("P".into())) && all.contains(&Item::Air("P".into())));
+    d.set(&Item::Air("P".into()), Some("Config 2"), Val::Num(7.0));
+    assert_eq!(d.read().air("P", Some("Config 2")), Some(7.0));
+    assert_eq!(d.read().air("P", None), Some(10.0));
 }
 
 /// 系の値の行: 状態の列を変えるとその状態の系の値になり、基本に戻すと（ほかに違いが無ければ）状態の系の値は外れる
 #[test]
 fn system_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    assert!(!items(&c, false, &[])
+    let mut d = Doc::new(Vec::new(), &["A", "B"]);
+    assert!(!items(&d.read(), false, &[])
         .iter()
         .any(|i| matches!(i, Item::Sys(_))));
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
     let w2 = Item::Sys(SysQ::Wave(1));
-    w2.set(&mut c, Some("A"), Val::Num(0.55), &cx);
-    assert_eq!(c.state_snap("A").unwrap().waves[1].um, 0.55);
-    assert!(w2.own(&c, "A") && !w2.own(&c, "B"));
-    assert!(items(&c, false, &[]).contains(&w2));
-    assert_eq!(
-        w2.get(&c, Some("B"), &cx),
-        Some(Val::Num(c.sys.wavelengths[1].um))
-    );
+    d.set(&w2, Some("A"), Val::Num(0.55));
+    assert_eq!(d.read().sys_at(Some("A")).waves[1].um, 0.55);
+    assert!(w2.own_in(&d, "A") && !w2.own_in(&d, "B"));
+    assert!(items(&d.read(), false, &[]).contains(&w2));
+    assert_eq!(w2.val(&d, Some("B"), &none), Some(Val::Num(0.65)));
     // 開口の種類を F 値にすると初めの値
     let at = Item::Sys(SysQ::ApType);
-    at.set(&mut c, Some("B"), Val::Choice(1, &AP_KEYS), &cx);
-    assert_eq!(c.state_snap("B").unwrap().aperture.kind, ApertureKind::FNum);
+    d.set(&at, Some("B"), Val::Choice(1, &AP_KEYS));
+    assert_eq!(d.read().sys_at(Some("B")).aperture.kind, ApertureKind::FNum);
     assert_eq!(
-        Item::Sys(SysQ::ApValue).get(&c, Some("B"), &cx),
+        Item::Sys(SysQ::ApValue).val(&d, Some("B"), &none),
         Some(Val::Num(5.0))
     );
     // 物体距離
     let od = Item::Sys(SysQ::ObjDist);
-    od.set(&mut c, Some("A"), Val::Text("100".into()), &cx);
-    assert_eq!(c.state_snap("A").unwrap().object_distance, Some(100.0));
-    w2.clear(&mut c, "A");
-    od.clear(&mut c, "A");
-    assert!(!c.state_has_sys("A"));
+    d.set(&od, Some("A"), Val::Text("100".into()));
+    assert_eq!(d.read().sys_at(Some("A")).object_distance, Some(100.0));
+    d.edit(McEdit::Clear(w2.clone(), "A".into()));
+    d.edit(McEdit::Clear(od, "A".into()));
+    assert!(d.state("A").system.is_empty(), "{:?}", d.state("A").system);
     // 基本を変える
-    w2.set(&mut c, None, Val::Num(0.6), &cx);
-    assert_eq!(c.sys.wavelengths[1].um, 0.6);
+    d.set(&w2, None, Val::Num(0.6));
+    assert_eq!(d.p.wavelengths[1].um, 0.6);
 }
 
 /// 面の行: 足すと全部の状態に今の値が入り、状態の列を変えるとその状態だけ、行を消すと上書きが外れる
 #[test]
 fn face_rows() {
-    let mut c = Combo::default();
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let mut view = View::default();
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &[]);
     let now = |f: &Face| match f.field.as_str() {
         "t" => Some(json!(3.0)),
         "asph" => Some(json!([])),
         _ => None,
     };
-    let f = Face {
-        id: at(&c, &[0]),
-        surf: 0,
-        field: "t".into(),
-        idx: None,
-    };
+    let it = face("P", 0, "t");
     // 状態が無ければ構成 2 つを足す
-    add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
-    assert_eq!(c.state_list(), ["Config 1", "Config 2"]);
-    assert_eq!(c.state_edit(&[0], "Config 2", 0, "t"), Some(json!(3.0)));
-    let it = Item::Face(f.clone());
-    assert!(items(&c, false, &view.pinned).contains(&it));
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
+    d.edit_now(McEdit::AddRow(it.clone()), &now).unwrap();
+    d.view.pinned.push(it.clone());
+    assert_eq!(d.states(), ["Config 1", "Config 2"]);
+    assert_eq!(d.state_face("Config 2", "P", 0, "t"), Some(json!(3.0)));
+    assert!(items(&d.read(), false, &d.view.pinned).contains(&it));
+    let set = |d: &mut Doc, it: &Item, st: &str, v: f64| {
+        let e = McEdit::Set(it.clone(), Some(st.into()), Val::Num(v));
+        d.edit_now(e, &now).unwrap();
     };
-    it.set(&mut c, Some("Config 2"), Val::Num(5.0), &cx);
-    assert_eq!(it.get(&c, Some("Config 2"), &cx), Some(Val::Num(5.0)));
-    assert_eq!(it.get(&c, Some("Config 1"), &cx), Some(Val::Num(3.0)));
-    assert_eq!(c.edits_in(&[0], "Config 2").unwrap()[0].value, json!(5.0));
+    set(&mut d, &it, "Config 2", 5.0);
+    assert_eq!(it.val(&d, Some("Config 2"), &now), Some(Val::Num(5.0)));
+    assert_eq!(it.val(&d, Some("Config 1"), &now), Some(Val::Num(3.0)));
+    assert_eq!(d.state_face("Config 2", "P", 0, "t"), Some(json!(5.0)));
     // 並びの値（非球面）は番号の所だけ変える
-    let a = Item::Face(Face {
-        field: "asph".into(),
-        idx: Some(1),
-        ..f.clone()
-    });
-    a.set(&mut c, Some("Config 1"), Val::Num(-2e-5), &cx);
+    let asph = |k| {
+        Item::Face(Face {
+            id: "P".into(),
+            surf: 0,
+            field: "asph".into(),
+            idx: Some(k),
+        })
+    };
+    let a = asph(1);
+    set(&mut d, &a, "Config 1", -2e-5);
     assert_eq!(
-        c.state_edit(&[0], "Config 1", 0, "asph"),
+        d.state_face("Config 1", "P", 0, "asph"),
         Some(json!([0.0, -2e-5]))
     );
-    assert!(items(&c, false, &[]).contains(&a));
+    assert!(items(&d.read(), false, &[]).contains(&a));
     // 1 つの番号の行を基本に戻す・消すと、ほかの番号の状態の値は残る
-    let a2 = Item::Face(Face {
-        field: "asph".into(),
-        idx: Some(2),
-        ..f.clone()
-    });
-    a2.set(&mut c, Some("Config 1"), Val::Num(3e-7), &cx);
-    a2.clear_cx(&mut c, "Config 1", &cx);
+    let a2 = asph(2);
+    set(&mut d, &a2, "Config 1", 3e-7);
+    d.edit_now(McEdit::Clear(a2.clone(), "Config 1".into()), &now)
+        .unwrap();
     assert_eq!(
-        c.state_edit(&[0], "Config 1", 0, "asph"),
+        d.state_face("Config 1", "P", 0, "asph"),
         Some(json!([0.0, -2e-5, 0.0]))
     );
-    remove_row(&mut c, &mut view, &a2, &now);
-    assert!(c.state_edit(&[0], "Config 1", 0, "asph").is_some());
-    remove_row(&mut c, &mut view, &it, &now);
-    assert!(c.state_edit(&[0], "Config 2", 0, "t").is_none());
-    assert!(!items(&c, false, &view.pinned).contains(&it));
-    // 面の並びが変わると状態の上書きも外れる
-    {
-        let v = !c.elems()[0].reversed();
-        c.elem_mut(0).set_reversed(v);
-    }
-    assert!(c.drop_stale_edits() > 0);
-    assert!(c.state_edits(&[0]).is_empty());
+    d.edit_now(McEdit::RemoveRows(vec![a2]), &now).unwrap();
+    assert!(d.state_face("Config 1", "P", 0, "asph").is_some());
+    d.edit_now(McEdit::RemoveRows(vec![it.clone()]), &now)
+        .unwrap();
+    d.view.pinned.clear();
+    assert!(d.state_face("Config 2", "P", 0, "t").is_none());
+    assert!(!items(&d.read(), false, &d.view.pinned).contains(&it));
 }
 
 /// 今の状態が上書きしている値は基本の値として読まない
 #[test]
 fn current_state_value_is_not_base() {
     // 今の状態 A が t を 5 に上書きし、今の系の t は 5（基本は 3 だが覚えていない）
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0.state = Some("A".into());
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    c.set_state_edit(&[0], "A", 0, "t", json!(5.0));
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    d.edit(McEdit::Current(Some("A".into())));
     let now = |f: &Face| (f.field == "t").then(|| json!(5.0));
-    let f = Face {
-        id: at(&c, &[0]),
-        surf: 0,
-        field: "t".into(),
-        idx: None,
-    };
-    let mut view = View::default();
-    add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
+    let t = face("P", 0, "t");
+    d.edit_now(
+        McEdit::Set(t.clone(), Some("A".into()), Val::Num(5.0)),
+        &now,
+    )
+    .unwrap();
+    d.edit_now(McEdit::AddRow(t.clone()), &now).unwrap();
     // 基本が分からないので B には値を入れない
-    assert_eq!(c.state_edit(&[0], "B", 0, "t"), None);
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    assert_eq!(
-        Item::Face(f.clone()).get(&c, Some("B"), &cx),
-        Some(Val::Unknown)
-    );
+    assert_eq!(d.state_face("B", "P", 0, "t"), None);
+    assert_eq!(t.val(&d, Some("B"), &now), Some(Val::Unknown));
     // 覚えた基本の値があればそれを入れる
-    view.base_cache.insert(f.clone(), json!(3.0));
-    add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
-    assert_eq!(c.state_edit(&[0], "B", 0, "t"), Some(json!(3.0)));
+    let Item::Face(f) = &t else { unreachable!() };
+    d.view.base_cache.insert(f.clone(), json!(3.0));
+    d.edit_now(McEdit::AddRow(t.clone()), &now).unwrap();
+    assert_eq!(d.state_face("B", "P", 0, "t"), Some(json!(3.0)));
     // ロックした要素の面の値は変えない
-    c.elem_mut(0).set_locked(true);
-    let k = Face {
-        field: "k".into(),
-        ..f
-    };
-    add_row(&mut c, &mut view, Item::Face(k.clone()), &now);
-    Item::Face(k).set(&mut c, Some("B"), Val::Num(-1.0), &cx);
-    assert_eq!(c.state_edit(&[0], "B", 0, "k"), None);
+    d.gv.set_lock("P", true, false);
+    let k = face("P", 0, "k");
+    assert!(!row_addable(&d.read(), &k));
+    let r = d.edit_now(McEdit::Set(k, Some("B".into()), Val::Num(-1.0)), &now);
+    assert!(
+        r.is_err() || d.state_face("B", "P", 0, "k").is_none(),
+        "{r:?}"
+    );
+    assert_eq!(d.state_face("B", "P", 0, "k"), None);
 }
 
 /// 絞りの面・テレセントリックの行
 #[test]
 fn stop_tele_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
-    let stop = Some((at(&c, &[0]), 1));
-    Item::Stop.set(&mut c, Some("A"), Val::Stop(stop.clone()), &cx);
-    assert!(Item::Stop.own(&c, "A"));
-    assert_eq!(Item::Stop.get(&c, Some("A"), &cx), Some(Val::Stop(stop)));
-    assert!(items(&c, false, &[]).contains(&Item::Stop));
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A"]);
+    let stop = Some(("P".to_string(), 1));
+    d.set(&Item::Stop, Some("A"), Val::Stop(stop.clone()));
+    assert!(Item::Stop.own_in(&d, "A"));
+    assert_eq!(Item::Stop.val(&d, Some("A"), &none), Some(Val::Stop(stop)));
+    assert!(items(&d.read(), false, &[]).contains(&Item::Stop));
     // 基本と同じ絞りにすると状態の値は外れる
-    let base = c.base_stop().map(|(l, i)| (at(&c, &l), i));
-    Item::Stop.set(&mut c, Some("A"), Val::Stop(base), &cx);
-    assert!(!Item::Stop.own(&c, "A"));
+    let base = d.read().stop(None);
+    d.set(&Item::Stop, Some("A"), Val::Stop(base));
+    assert!(!Item::Stop.own_in(&d, "A"));
+    // テレセントリックは物体が有限の距離のときだけ書く
+    d.set(&Item::Sys(SysQ::ObjDist), None, Val::Text("1000".into()));
     let tele = Item::Sys(SysQ::Telecentric);
-    tele.set(&mut c, Some("A"), Val::Bool(true), &cx);
-    assert!(c.state_snap("A").unwrap().telecentric && !c.sys.telecentric);
+    d.set(&tele, Some("A"), Val::Bool(true));
+    assert!(d.read().sys_at(Some("A")).telecentric && !d.read().sys_at(None).telecentric);
 }
 
 /// ピックアップ: 状態 B の値を A の値 × 倍率 ＋ オフセットに保ち、状態の名前を変える・消すと付いていく
 #[test]
 fn config_pickups() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    let air = Item::Air(at(&c, &[0]));
-    picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 1.0);
-    air.set(&mut c, Some("A"), Val::Num(3.0), &cx);
-    assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.air_at(&[0], Some("B")), 7.0);
-    assert!(!picks::apply(&mut c, &cx), "変わらなければ書かない");
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let air = Item::Air("P".into());
+    d.pick(&air, "B", picks::Src::conf("A"), 2.0, 1.0);
+    d.set(&air, Some("A"), Val::Num(3.0));
+    assert_eq!(d.read().air("P", Some("B")), Some(7.0));
     // 面の値・システムの値も（基本から）
-    let t = Item::Face(Face {
-        id: at(&c, &[0]),
-        surf: 0,
-        field: "t".into(),
-        idx: None,
-    });
-    picks::set_pick(&mut c, &t, "A", &picks::Src::conf(""), 1.0, 0.5);
+    let t = face("P", 0, "t");
+    d.pick(&t, "A", picks::Src::conf(""), 1.0, 0.5);
+    let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
     let w = Item::Sys(SysQ::Wave(0));
-    picks::set_pick(&mut c, &w, "B", &picks::Src::conf("A"), 1.0, 0.0);
-    w.set(&mut c, Some("A"), Val::Num(0.6), &cx);
-    picks::apply(&mut c, &cx);
-    assert_eq!(c.state_edit(&[0], "A", 0, "t"), Some(json!(3.5)));
-    assert_eq!(w.get(&c, Some("B"), &cx), Some(Val::Num(0.6)));
+    d.pick(&w, "B", picks::Src::conf("A"), 1.0, 0.0);
+    d.set(&w, Some("A"), Val::Num(0.6));
+    assert_eq!(t.val(&d, Some("A"), &now), Some(Val::Num(3.5)));
+    assert_eq!(w.val(&d, Some("B"), &none), Some(Val::Num(0.6)));
     // ピックアップのある行は値が基本と同じでも出す
-    assert!(items(&c, false, &[]).contains(&w));
+    assert!(items(&d.read(), false, &[]).contains(&w));
     // 行の名前と行は行き来できる
-    for it in [&air, &t, &w, &Item::Stop, &Item::Place(at(&c, &[0]), 3)] {
+    for it in [&air, &t, &w, &Item::Stop, &Item::Place("P".into(), 3)] {
         let (loc, key) = picks::key_of(it);
         assert_eq!(picks::item_of(loc.as_deref(), &key).as_ref(), Some(it));
     }
-    // 保存の形: 状態のピックアップは状態の picks に（状態の値を持つ空気は id を固めてあるので、空気の行も書ける）
-    let mut v = c.project();
-    picks::to_states(&c, &mut v);
-    let id = c.ids_all()[0].1.clone();
-    let air_id = format!("{id}_air");
-    let sts = v["states"].as_array().unwrap();
-    let picks_of = |n: &str| sts.iter().find(|s| s["name"] == n).unwrap()["picks"].clone();
+    // 文書の形: 状態のピックアップは状態の picks に（空気の行は空気のブロックの t）
+    let picks_of = |d: &Doc, n: &str| serde_json::to_value(&d.state(n).picks).unwrap();
     assert_eq!(
-        picks_of("B"),
-        json!([{"to": {"system": "wavelengths/0/um"}, "from": "A"},
-            {"to": {"block": air_id, "item": "t"}, "from": "A", "scale": 2.0, "offset": 1.0}])
+        picks_of(&d, "B"),
+        json!([{"to": {"block": "Pa", "item": "t"}, "from": "A", "scale": 2.0, "offset": 1.0},
+            {"to": {"system": "wavelengths/0/um"}, "from": "A"}])
     );
     assert_eq!(
-        picks_of("A"),
-        json!([{"to": {"block": id, "surface": 0, "field": "t"}, "offset": 0.5}])
+        picks_of(&d, "A"),
+        json!([{"to": {"block": "P", "surface": 0, "field": "t"}, "offset": 0.5}])
     );
-    let mut d = c.clone();
-    d.mc_picks.clear();
-    d.elem_mut(0).mc_picks_mut().clear();
-    for s in sts {
-        if let Some(a) = s.get("picks") {
-            d.set_state_picks(
-                s["name"].as_str().unwrap(),
-                serde_json::from_value(a.clone()).unwrap(),
-            );
-        }
-    }
-    picks::from_states(&mut d);
-    let sorted = |c: &Combo| {
-        let mut a: Vec<String> = c
-            .mc_picks
-            .iter()
-            .chain(c.elems()[0].mc_picks())
-            .map(|m| format!("{m:?}"))
-            .collect();
-        a.sort();
-        a
-    };
-    assert_eq!(sorted(&d), sorted(&c));
-    assert!(d.state_names().all(|n| d.state_picks(n).is_empty()));
     // 名前を変える・消す
-    c.rename_state("A", "C").unwrap();
-    assert_eq!(picks::pick_of(&c, &air, "B").unwrap().from, "C");
-    assert_eq!(picks::pick_of(&c, &t, "C").unwrap().from, "");
-    c.remove_state("C");
-    assert!(picks::pick_of(&c, &air, "B").is_none());
-    assert!(c.mc_picks.is_empty());
+    d.edit(McEdit::RenameState("A".into(), "C".into()));
+    assert_eq!(d.read().pick(&air, "B").unwrap().from, "C");
+    assert_eq!(d.read().pick(&t, "C").unwrap().from, "");
+    d.edit(McEdit::RemoveState("C".into()));
+    assert!(d.read().pick(&air, "B").is_none());
+    assert!(d.p.states.iter().all(|s| s.picks.is_empty()));
 }
 
 /// 構成をピックアップで足す・基本の値で足す・入れ替える
 #[test]
 fn insert_and_move_configs() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    c.set_state_air(&[0], "A", Some(9.0));
-    let air = Item::Air(at(&c, &[0]));
-    let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
-    assert_eq!(c.state_list(), ["A", n.as_str(), "B"]);
-    assert_eq!(c.air_at(&[0], Some(&n)), 9.0);
-    assert_eq!(picks::pick_of(&c, &air, &n).unwrap().from, "A");
-    let m = c.next_config_name();
-    c.add_state(&m, None);
-    c.place_state_after(&m, "A");
-    assert_eq!(c.state_list()[1], m);
-    assert!(c.move_state("B", -1));
-    assert!(!c.move_state("A", -1));
-    assert_eq!(c.state_names().last(), Some(n.as_str()));
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let air = Item::Air("P".into());
+    d.set(&air, Some("A"), Val::Num(9.0));
+    d.edit(McEdit::WithPicks("A".into(), vec![air.clone()]));
+    let n = "A 2".to_string();
+    assert_eq!(d.states(), ["A", n.as_str(), "B"]);
+    assert_eq!(d.read().air("P", Some(&n)), Some(9.0));
+    assert_eq!(d.read().pick(&air, &n).unwrap().from, "A");
+    let m = next_config_name(&d.read());
+    d.edit(McEdit::AddState {
+        name: m.clone(),
+        from: None,
+        after: Some("A".into()),
+    });
+    assert_eq!(d.states()[1], m);
+    d.edit(McEdit::MoveState("B".into(), -1));
+    let before = d.states();
+    d.edit(McEdit::MoveState("A".into(), -1));
+    assert_eq!(d.states(), before, "the first column stays");
+    assert_eq!(d.states().last(), Some(&n));
 }
 
 /// 開口の最大の半径: 基本の開口が分かるときだけ、無いか円形・遮蔽の最大の半径を変える
@@ -386,53 +446,29 @@ fn aperture_max_radius() {
     );
 }
 
-/// 書けないピックアップ（主波長の範囲の外など）は当てても変えたことにしない
+/// 書けないピックアップ（主波長の範囲の外）でも、状態に系の値の写しを作らず、表は元の値を読む
 #[test]
 fn unwritable_pickup_is_not_a_change() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
-    let w = Item::Sys(SysQ::Wave(0));
-    picks::set_pick(&mut c, &w, "A", &picks::Src::conf(""), 0.0, 0.0);
+    let mut d = Doc::new(Vec::new(), &["A"]);
     let p = Item::Sys(SysQ::Primary);
-    picks::set_pick(&mut c, &p, "A", &picks::Src::conf(""), 0.0, 50.0);
-    picks::apply(&mut c, &cx);
-    assert!(!picks::apply(&mut c, &cx));
-    // 書けない主波長のピックアップでシステムの値の写しを作らない
-    let mut d = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    picks::set_pick(&mut d, &p, "A", &picks::Src::conf(""), 0.0, 50.0);
-    picks::apply(&mut d, &cx);
-    assert!(!d.any_state_sys());
+    d.pick(&p, "A", picks::Src::conf(""), 0.0, 50.0);
+    assert!(d.state("A").system.is_empty(), "{:?}", d.state("A").system);
+    assert_eq!(
+        d.read().sys_at(Some("A")).primary,
+        d.read().sys_at(None).primary
+    );
 }
 
 /// 表の部品で描く状態の表: セルの種類・打った文字の読み方・空にすると基本へ・ピックアップは書けない・行の入れ替え
 #[test]
 fn sheet_cells_and_set() {
     use crate::widgets::sheet::{Kind, Sheet};
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let none = |_: &Face| None;
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
     let cache = HashMap::new();
-    let air = Item::Air(at(&c, &[0]));
+    let air = Item::Air("P".into());
     let tele = Item::Sys(SysQ::Telecentric);
     let ap = Item::Sys(SysQ::ApType);
-    picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 0.0);
+    d.pick(&air, "B", picks::Src::conf("A"), 2.0, 0.0);
     let rows: Vec<sheet_view::Row> = [&air, &tele, &ap]
         .into_iter()
         .cloned()
@@ -454,34 +490,54 @@ fn sheet_cells_and_set() {
             }
         };
     }
-    // 書いた値（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
-    let flush = |c: &mut Combo, acts: Vec<sheet_view::Act>| {
-        sheet_view::flush(c, &rows, acts, &none, &cache);
+    // 書いた値（Set・Clear）を文書に当てる（表を描いた後に当てる側がすることの代わり）
+    let flush = |d: &mut Doc, acts: Vec<sheet_view::Act>| {
+        for a in acts {
+            match a {
+                sheet_view::Act::Set(r, st, v) => {
+                    let sheet_view::Row::It(it) = &rows[r] else {
+                        continue;
+                    };
+                    d.edit(McEdit::Set(it.clone(), st, v));
+                }
+                sheet_view::Act::Clear(r, n) => {
+                    let sheet_view::Row::It(it) = &rows[r] else {
+                        continue;
+                    };
+                    d.edit(McEdit::Clear(it.clone(), n));
+                }
+                _ => {}
+            }
+        }
     };
-    let sh = mk!(&c);
+    let r = d.read();
+    let sh = mk!(&r);
     assert_eq!(sh.cols(), 4);
     assert!(sh.cell(0, 0).ro.is_some());
     assert!(matches!(sh.cell(0, 2).kind, Kind::Num { .. }));
     assert_eq!(sh.cell(1, 2).kind, Kind::Bool);
     assert!(matches!(sh.cell(2, 2).kind, Kind::List { .. }));
-    let mut sh = mk!(&c);
+    let mut sh = mk!(&r);
     sh.set(0, 2, "4").unwrap();
     let a = sh.acts.take();
-    flush(&mut c, a);
-    let mut sh = mk!(&c);
+    flush(&mut d, a);
+    let r = d.read();
+    let mut sh = mk!(&r);
     assert!(sh.cell(0, 2).mark);
     assert!(sh.set(0, 2, "x").is_err());
     assert!(sh.set(2, 2, "nope").is_err());
     sh.set(2, 2, "fnum").unwrap();
     let a = sh.acts.take();
-    flush(&mut c, a);
-    let mut sh = mk!(&c);
+    flush(&mut d, a);
+    let r = d.read();
+    let mut sh = mk!(&r);
     // 受け付けない値は理由を返す（黙って捨てない）
     assert!(sh.set(1, 2, "maybe").is_err());
     sh.set(1, 2, "0").unwrap();
     let a = sh.acts.take();
-    flush(&mut c, a);
-    let mut sh = mk!(&c);
+    flush(&mut d, a);
+    let r = d.read();
+    let mut sh = mk!(&r);
     // inf は読めるが、無限大は面の曲率半径だけ（空気の厚みは誤り）
     assert!(sh.set(0, 2, "inf").is_err());
     assert!(sh.set(0, 2, "-1").is_err());
@@ -490,28 +546,25 @@ fn sheet_cells_and_set() {
     // 空にすると基本の値
     sh.set(0, 2, "").unwrap();
     let a = sh.acts.take();
-    flush(&mut c, a);
-    let mut sh = mk!(&c);
+    flush(&mut d, a);
+    let r = d.read();
+    let mut sh = mk!(&r);
     assert!(!sh.cell(0, 2).mark);
     assert!(sh.swap(0));
     assert!(matches!(sh.acts.borrow()[0], sheet_view::Act::Swap(0)));
-    assert!(c.state_snap("A").unwrap().aperture.kind == ApertureKind::FNum);
+    assert_eq!(d.read().sys_at(Some("A")).aperture.kind, ApertureKind::FNum);
 }
 
 /// 構成の列だけを見出しのドラッグで動かせ、最後の空の行に書いた名前の行を足す（表にある行・知らない名前は足さない）
 #[test]
 fn sheet_move_cols_and_add_rows() {
     use crate::widgets::sheet::Sheet;
-    let c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    let none = |_: &Face| None;
+    let d = Doc::new(Vec::new(), &["A", "B"]);
+    let r = d.read();
     let cache = HashMap::new();
     let tele = Item::Sys(SysQ::Telecentric);
     let mut sh = sheet_view::McSheet {
-        read: &c,
+        read: &r,
         rows: vec![sheet_view::Row::It(tele.clone())],
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -549,46 +602,40 @@ fn sheet_move_cols_and_add_rows() {
 #[test]
 fn sheet_keys_reach_state_values() {
     let _g = crate::serve_lock();
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    c.set_state_air(&[0], "A", Some(7.0));
-    let mut view = View::default();
-    let none = |_: &Face| None;
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A"]);
+    d.set(&Item::Air("P".into()), Some("A"), Val::Num(7.0));
     let ctx = egui::Context::default();
     let mut t = 0.0;
-    let mut frame =
-        |c: &mut Combo, view: &mut View, events: Vec<egui::Event>, mods: egui::Modifiers| {
-            t += 0.05;
-            let raw = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(900.0, 500.0),
-                )),
-                time: Some(t),
-                // egui 0.37 から修飾キーは RawInput の欄でなく出来事で渡す
-                events: std::iter::once(egui::Event::ModifiersChanged(mods))
-                    .chain(events)
-                    .collect(),
-                ..Default::default()
-            };
-            let _ = ctx.run_ui(raw, |root| {
-                egui::CentralPanel::default().show(root, |ui| {
-                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[]);
-                });
-            });
-            // 当てる側の代わりに、表の編集を組合せに当てる
-            for e in std::mem::take(&mut view.pending) {
-                e.apply_combo(c, view, &none);
-            }
+    let mut frame = |d: &mut Doc, events: Vec<egui::Event>, mods: egui::Modifiers| {
+        t += 0.05;
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 500.0),
+            )),
+            time: Some(t),
+            // egui 0.37 から修飾キーは RawInput の欄でなく出来事で渡す
+            events: std::iter::once(egui::Event::ModifiersChanged(mods))
+                .chain(events)
+                .collect(),
+            ..Default::default()
         };
-    frame(&mut c, &mut view, vec![], Default::default());
-    frame(&mut c, &mut view, vec![], Default::default());
+        let r = d.read();
+        let view = &mut d.view;
+        let _ = ctx.run_ui(raw, |root| {
+            egui::CentralPanel::default().show(root, |ui| {
+                super::ui(ui, &r, view, &none, &[], &|_, _, _| None, &[]);
+            });
+        });
+        // 当てる側の代わりに、表の編集を文書に当てる
+        for e in std::mem::take(&mut d.view.pending) {
+            d.edit(e);
+        }
+    };
+    frame(&mut d, vec![], Default::default());
+    frame(&mut d, vec![], Default::default());
     // 空気の行の A の列（行 1、列 3: 値の名前・基本・A）のセルを選ぶ
-    view.sheet.select(0, 2);
+    d.view.sheet.select(0, 2);
     let key = |k: egui::Key, m: egui::Modifiers| egui::Event::Key {
         key: k,
         physical_key: None,
@@ -597,444 +644,277 @@ fn sheet_keys_reach_state_values() {
         modifiers: m,
     };
     frame(
-        &mut c,
-        &mut view,
+        &mut d,
         vec![key(egui::Key::ArrowUp, egui::Modifiers::ALT)],
         egui::Modifiers::ALT,
     );
-    frame(&mut c, &mut view, vec![], Default::default());
-    assert_eq!(c.air_at(&[0], Some("A")), 7.1);
+    frame(&mut d, vec![], Default::default());
+    assert_eq!(d.read().air("P", Some("A")), Some(7.1));
 }
 
 /// 別の行からのピックアップ（OpticStudio の構成のピックアップの行）: 同じ構成の同じ要素の行・組合せの行（系の値）を元にでき、
 /// 面の番号を付け替えると元の面の行も付いていく。ほかの要素の行は元にできない
 #[test]
 fn pickups_from_another_row() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    let id0 = at(&c, &[0]);
-    let face = |surf: usize, field: &str| {
-        Item::Face(Face {
-            id: id0.clone(),
-            surf,
-            field: field.into(),
-            idx: None,
-        })
-    };
-    let (t0, air) = (face(0, "t"), Item::Air(at(&c, &[0])));
-    let w = Item::Sys(SysQ::Wave(0));
-    assert_eq!(picks::row_key(&c, &t0, &air).as_deref(), Some("air"));
-    assert_eq!(picks::row_key(&c, &t0, &w).as_deref(), Some("sys:wave:0"));
-    assert_eq!(picks::row_key(&c, &t0, &t0).as_deref(), Some(""));
-    assert_eq!(picks::row_key(&c, &t0, &Item::Air(at(&c, &[1]))), None);
-    // 構成 A の厚さ = 構成 A の後の空気 × 0.5
-    air.set(&mut c, Some("A"), Val::Num(4.0), &cx);
-    let src = picks::Src {
-        from: "A".into(),
-        row: "air".into(),
-    };
-    picks::set_pick(&mut c, &t0, "A", &src, 0.5, 0.0);
-    // 構成 B の後の空気 = 構成 B の波長 1 × 10
-    let wb = w.get(&c, Some("B"), &cx);
-    let Some(Val::Num(um)) = wb else {
-        panic!("{wb:?}")
-    };
-    let src = picks::Src {
-        from: "B".into(),
-        row: "sys:wave:0".into(),
-    };
-    picks::set_pick(&mut c, &air, "B", &src, 10.0, 0.0);
-    assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.state_edit(&[0], "A", 0, "t"), Some(json!(2.0)));
-    assert_eq!(c.air_at(&[0], Some("B")), um * 10.0);
-    // 保存して戻しても同じ（状態の値を持つ空気は id があるので、状態の picks に書いて読む）
-    let mut v = c.project();
-    picks::to_states(&c, &mut v);
-    let mut d = c.clone();
-    d.mc_picks.clear();
-    d.elem_mut(0).mc_picks_mut().clear();
-    for s in v["states"].as_array().unwrap() {
-        if let Some(a) = s.get("picks") {
-            d.set_state_picks(
-                s["name"].as_str().unwrap(),
-                serde_json::from_value(a.clone()).unwrap(),
-            );
-        }
-    }
-    picks::from_states(&mut d);
-    assert_eq!(d, c);
-    // 面の番号の付け替え: 先も元も付いていき、元の面が無くなればピックアップを外す
-    let k1 = face(1, "k");
-    let src = picks::Src {
-        from: "A".into(),
-        row: "face:0:t".into(),
-    };
-    picks::set_pick(&mut c, &k1, "B", &src, 1.0, 0.0);
-    c.elem_mut(0).shift_face_picks(&|i| Some(i + 1));
-    let m = picks::pick_of(&c, &face(2, "k"), "B").unwrap();
-    assert_eq!(m.row, "face:1:t");
-    assert!(picks::pick_of(&c, &face(1, "t"), "A").is_some());
-    c.elem_mut(0).shift_face_picks(&|i| (i != 1).then_some(i));
-    assert!(picks::pick_of(&c, &face(2, "k"), "B").is_none());
-    assert_eq!(
-        c.elems()[0].mc_picks().len(),
-        1,
-        "{:?}",
-        c.elems()[0].mc_picks()
+    let mut d = Doc::new(
+        vec![plate("P"), air("Pa", 10.0), plate("Q"), air("Qa", 10.0)],
+        &["A", "B"],
     );
+    let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
+    let (t0, air) = (face("P", 0, "t"), Item::Air("P".into()));
+    let w = Item::Sys(SysQ::Wave(0));
+    let r = d.read();
+    assert_eq!(picks::row_key(&r, &t0, &air).as_deref(), Some("air"));
+    assert_eq!(picks::row_key(&r, &t0, &w).as_deref(), Some("sys:wave:0"));
+    assert_eq!(picks::row_key(&r, &t0, &t0).as_deref(), Some(""));
+    assert_eq!(picks::row_key(&r, &t0, &Item::Air("Q".into())), None);
+    // 構成 A の厚さ = 構成 A の後の空気 × 0.5
+    d.set(&air, Some("A"), Val::Num(4.0));
+    let src = |from: &str, row: &str| picks::Src {
+        from: from.into(),
+        row: row.into(),
+    };
+    d.pick(&t0, "A", src("A", "air"), 0.5, 0.0);
+    // 構成 B の後の空気 = 構成 B の波長 1 × 10
+    let um = d.read().sys_at(Some("B")).waves[0].um;
+    d.pick(&air, "B", src("B", "sys:wave:0"), 10.0, 0.0);
+    assert_eq!(t0.val(&d, Some("A"), &now), Some(Val::Num(2.0)));
+    assert_eq!(d.read().air("P", Some("B")), Some(um * 10.0));
+    // 文書の形: 元の行は src
+    let b = serde_json::to_value(&d.state("B").picks).unwrap();
+    assert_eq!(
+        b,
+        json!([{"to": {"block": "Pa", "item": "t"}, "from": "B",
+            "src": {"system": "wavelengths/0/um"}, "scale": 10.0}])
+    );
+    // 面の番号の付け替え: 先も元も付いていき、元の面が無くなればピックアップを外す
+    let k1 = face("P", 1, "k");
+    d.pick(&k1, "B", src("A", "face:0:t"), 1.0, 0.0);
+    let renumber = |d: &mut Doc, at: usize, remove: bool| {
+        let op = lensbench_project::doc_ops::DocOp::RenumberSurfaces {
+            block: "P".into(),
+            at,
+            remove,
+            coordbrk: false,
+        };
+        d.put(&[op], None).unwrap();
+    };
+    renumber(&mut d, 0, false);
+    let m = d.read().pick(&face("P", 2, "k"), "B").unwrap();
+    assert_eq!(m.row, "face:1:t");
+    assert!(d.read().pick(&face("P", 1, "t"), "A").is_some());
+    renumber(&mut d, 1, true);
+    assert!(d.read().pick(&face("P", 2, "k"), "B").is_none());
+    let left: Vec<_> =
+        d.p.states
+            .iter()
+            .flat_map(|s| s.picks.iter())
+            .filter(|p| p.to.block() == Some("P"))
+            .collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 /// 行・「+ 行」の欄の要素の名前はプロジェクトの id を頭に付けて見分けられる
 #[test]
 fn element_names_have_ids() {
-    let mut c = Combo::default();
-    c.push_elem(Pick::new(ElemKind::Lens));
-    c.push_elem(Pick::new(ElemKind::Lens));
-    let (a, b) = (el_name(&c, &at(&c, &[0])), el_name(&c, &at(&c, &[1])));
-    assert_ne!(a, b);
-    let ids = c.ids_all();
-    assert!(
-        a.starts_with(&ids[0].1) && b.starts_with(&ids[1].1),
-        "{a} {b}"
+    let d = Doc::new(
+        vec![lens("L1"), air("a1", 5.0), lens("L2"), air("a2", 5.0)],
+        &[],
     );
+    let r = d.read();
+    let (a, b) = (el_name(&r, "L1"), el_name(&r, "L2"));
+    assert_ne!(a, b);
+    assert!(a.starts_with("L1") && b.starts_with("L2"), "{a} {b}");
 }
 
-/// 輪になるピックアップ（構成 A の厚さ ← A の空気 × 2、A の空気 ← A の厚さ × 2 など）は元に選べず、前の版で作った輪は
-/// 当てない（当てるたびに値が増えない）
+/// 輪になるピックアップ（構成 A の厚さ ← A の空気 × 2、A の空気 ← A の厚さ × 2 など）は元に選べない。文書に直に
+/// 書いた輪（空気の項目が面の欄を元にする）は、状態を当てるときに断る（当てるたびに値が増えない）
 #[test]
 fn looped_pickups_are_not_applied() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.push_elem(Pick::new(ElemKind::Plate));
-    let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    let t0 = Item::Face(Face {
-        id: at(&c, &[0]),
-        surf: 0,
-        field: "t".into(),
-        idx: None,
-    });
-    let air = Item::Air(at(&c, &[0]));
-    air.set(&mut c, Some("A"), Val::Num(4.0), &cx);
-    let src = picks::Src {
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let t0 = face("P", 0, "t");
+    let air = Item::Air("P".into());
+    d.set(&air, Some("A"), Val::Num(4.0));
+    let src = |row: &str| picks::Src {
         from: "A".into(),
-        row: "air".into(),
+        row: row.into(),
     };
-    picks::set_pick(&mut c, &t0, "A", &src, 2.0, 0.0);
+    d.pick(&t0, "A", src("air"), 2.0, 0.0);
     // 自分自身・逆向きは輪
-    assert!(picks::would_loop(&c, &t0, "A", &t0, "A"));
-    assert!(picks::would_loop(&c, &air, "A", &t0, "A"));
-    assert!(!picks::would_loop(&c, &air, "B", &t0, "A"));
-    assert!(!picks::would_loop(&c, &air, "A", &t0, ""));
-    // 前の版で作った輪（直に書く）は当てない
-    let src = picks::Src {
-        from: "A".into(),
-        row: "face:0:t".into(),
-    };
-    picks::set_pick(&mut c, &air, "A", &src, 2.0, 0.0);
-    picks::apply(&mut c, &cx);
-    let a = c.air_at(&[0], Some("A"));
-    picks::apply(&mut c, &cx);
-    assert_eq!(c.air_at(&[0], Some("A")), a);
-    assert_eq!(a, 4.0);
+    let r = d.read();
+    assert!(picks::would_loop(&r, &t0, "A", &t0, "A"));
+    assert!(picks::would_loop(&r, &air, "A", &t0, "A"));
+    assert!(!picks::would_loop(&r, &air, "B", &t0, "A"));
+    assert!(!picks::would_loop(&r, &air, "A", &t0, ""));
+    // 文書に直に書いた輪は断る
+    let mut p = d.p.clone();
+    let a = p.states.iter_mut().find(|s| s.name == "A").unwrap();
+    a.picks.push(
+        serde_json::from_value(json!({"to": {"block": "Pa", "item": "t"}, "from": "A",
+            "src": {"block": "P", "surface": 0, "field": "t"}, "scale": 2.0}))
+        .unwrap(),
+    );
+    d.p = p;
+    assert!(d.p.with_state("A").is_err());
 }
 
 /// コメント行（MCOM）: 構成ごとに文を持ち、基本と同じ文は状態の値にしない。構成の名前を変える・写す・消すと付いていき、
 /// 行を消すと後ろのコメント行の番号を詰める。コメント行はピックアップを持たない
 #[test]
 fn comment_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    c.mc_comments.push(Default::default());
-    c.mc_comments.push(Default::default());
-    let now = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
+    let mut d = Doc::new(Vec::new(), &["A", "B"]);
+    d.edit(McEdit::AddComment);
+    d.edit(McEdit::AddComment);
     let (a, b) = (Item::Comment(0), Item::Comment(1));
-    assert!(items(&c, false, &[]).contains(&a) && items(&c, false, &[]).contains(&b));
-    b.set(&mut c, None, Val::Text("note".into()), &cx);
-    b.set(&mut c, Some("A"), Val::Text("wide".into()), &cx);
-    b.set(&mut c, Some("B"), Val::Text("note".into()), &cx);
-    assert_eq!(b.get(&c, Some("A"), &cx), Some(Val::Text("wide".into())));
-    assert_eq!(b.get(&c, Some("B"), &cx), Some(Val::Text("note".into())));
-    assert!(b.own(&c, "A") && !b.own(&c, "B"));
-    c.rename_state("A", "W").unwrap();
-    assert_eq!(c.mc_comments[1].values["W"], "wide");
-    c.add_state("W2", Some("W"));
-    assert_eq!(c.mc_comments[1].values["W2"], "wide");
-    c.remove_state("W2");
-    assert!(!c.mc_comments[1].values.contains_key("W2"));
+    let rows = items(&d.read(), false, &[]);
+    assert!(rows.contains(&a) && rows.contains(&b));
+    d.set(&b, None, Val::Text("note".into()));
+    d.set(&b, Some("A"), Val::Text("wide".into()));
+    d.set(&b, Some("B"), Val::Text("note".into()));
+    assert_eq!(b.val(&d, Some("A"), &none), Some(Val::Text("wide".into())));
+    assert_eq!(b.val(&d, Some("B"), &none), Some(Val::Text("note".into())));
+    assert!(b.own_in(&d, "A") && !b.own_in(&d, "B"));
+    d.edit(McEdit::RenameState("A".into(), "W".into()));
+    assert_eq!(d.gv.mc_comments[1].values["W"], "wide");
+    d.edit(McEdit::AddState {
+        name: "W2".into(),
+        from: Some("W".into()),
+        after: None,
+    });
+    assert_eq!(d.gv.mc_comments[1].values["W2"], "wide");
+    d.edit(McEdit::RemoveState("W2".into()));
+    assert!(!d.gv.mc_comments[1].values.contains_key("W2"));
     // コメント行・絞りの面の行はピックアップを持たず、元にもならない（プロジェクトの値の住所で書けない）
-    assert!(!picks::pickable(&c, &a) && !picks::pickable(&c, &Item::Stop));
-    assert_eq!(picks::row_key(&c, &a, &a), None);
+    let r = d.read();
+    assert!(!picks::pickable(&r, &a) && !picks::pickable(&r, &Item::Stop));
+    assert_eq!(picks::row_key(&r, &a, &a), None);
     assert_eq!(
-        picks::row_key(&c, &Item::Air("P1".into()), &Item::Stop),
+        picks::row_key(&r, &Item::Air("P1".into()), &Item::Stop),
         None
     );
     // 行を消すと詰まる
-    let mut view = View::default();
-    remove_row(&mut c, &mut view, &a, &now);
-    assert_eq!(c.mc_comments.len(), 1);
-    assert_eq!(c.mc_comments[0].values["W"], "wide");
+    d.edit(McEdit::RemoveComments(vec![0]));
+    assert_eq!(d.gv.mc_comments.len(), 1);
+    assert_eq!(d.gv.mc_comments[0].values["W"], "wide");
     let (loc, key) = picks::key_of(&Item::Comment(0));
     assert_eq!(picks::item_of(loc.as_deref(), &key), Some(Item::Comment(0)));
+}
+
+/// コメント行 c0・c1・c2 を足した文書
+fn three_comments() -> Doc {
+    let mut d = Doc::new(Vec::new(), &["A"]);
+    for (k, t) in ["c0", "c1", "c2"].into_iter().enumerate() {
+        d.edit(McEdit::AddComment);
+        d.set(&Item::Comment(k), None, Val::Text(t.into()));
+    }
+    d
 }
 
 /// コメント行を 2 行まとめて消すと、選んだ 2 行が消える（番号が詰まっても別の行を消さない）
 #[test]
 fn remove_several_comment_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let now = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    for t in ["c0", "c1", "c2"] {
-        c.mc_comments.push(Default::default());
-        let k = c.mc_comments.len() - 1;
-        Item::Comment(k).set(&mut c, None, Val::Text(t.into()), &cx);
-    }
-    let view = View::default();
+    let mut d = three_comments();
     // 表の 0・1 行目を消す（窓が作る編集）
-    McEdit::RemoveComments(vec![0, 1]).apply_combo(&mut c, &view, &now);
-    assert_eq!(c.mc_comments.len(), 1);
+    d.edit(McEdit::RemoveComments(vec![0, 1]));
+    assert_eq!(d.gv.mc_comments.len(), 1);
     assert_eq!(
-        Item::Comment(0).get(&c, None, &cx),
+        Item::Comment(0).val(&d, None, &none),
         Some(Val::Text("c2".into()))
     );
 }
 
-/// 群の番号で指すピックアップと並びは、番号の付け替えで追い、消えた番号は外す
+/// 入れ替えた行の並びは見え方に残り、コメント行を消すと後ろの番号が詰まる
 #[test]
-fn remap_group_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let pk = |k: &str, r: &str| crate::combo::McPick {
-        key: k.into(),
-        to: "A".into(),
-        from: "A".into(),
-        row: r.into(),
-        scale: 1.0,
-        offset: 0.0,
-    };
-    c.mc_picks = vec![
-        pk("shift:0", "shift:2"),
-        pk("shift:2", "shift:1"),
-        pk("shift:1", "stop"),
-    ];
-    c.mc_rank = [
-        ("shift:2".to_string(), 0),
-        ("shift:1".to_string(), 1),
-        ("stop".to_string(), 2),
-    ]
-    .into();
-    // 群 1 を消した（0→0、1→なし、2→1）
-    let map = |i: usize| match i {
-        0 => Some(0),
-        1 => None,
-        n => Some(n - 1),
-    };
-    remap_index_picks(&mut c.mc_picks, "shift", &map);
-    remap_index_rank(&mut c.mc_rank, "shift", &map);
-    let got: Vec<(&str, &str)> = c
-        .mc_picks
-        .iter()
-        .map(|m| (m.key.as_str(), m.row.as_str()))
-        .collect();
-    assert_eq!(got, [("shift:0", "shift:1")]);
-    assert_eq!(
-        c.mc_rank,
-        [("shift:1".to_string(), 0), ("stop".to_string(), 2)].into()
-    );
-}
-
-/// 入れ替えた行の並びは組合せに残り、コメント行を消すと後ろの番号が詰まる
-#[test]
-fn row_order_is_kept_in_combo() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let now = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    for t in ["c0", "c1", "c2"] {
-        c.mc_comments.push(Default::default());
-        let k = c.mc_comments.len() - 1;
-        Item::Comment(k).set(&mut c, None, Val::Text(t.into()), &cx);
-    }
+fn row_order_is_kept_in_the_view() {
+    let mut d = three_comments();
     let rows: Vec<Item> = vec![Item::Comment(2), Item::Comment(0), Item::Comment(1)];
-    picks::set_order(&mut c, &rows);
+    d.edit(McEdit::Order(rows.clone()));
     let mut r: Vec<Item> = (0..3).map(Item::Comment).collect();
-    picks::sort_rows(&picks::order_json(&c), &mut r);
+    picks::sort_rows(&d.read().order(), &mut r);
     assert_eq!(r, rows);
-    let mut view = View::default();
-    remove_row(&mut c, &mut view, &Item::Comment(0), &now);
+    d.edit(McEdit::RemoveComments(vec![0]));
     let mut r: Vec<Item> = (0..2).map(Item::Comment).collect();
-    picks::sort_rows(&picks::order_json(&c), &mut r);
+    picks::sort_rows(&d.read().order(), &mut r);
     assert_eq!(r, [Item::Comment(1), Item::Comment(0)]);
 }
 
 /// 状態は変えた系の値だけを持ち、あとから基本のほかの値を変えると状態にも届く
 #[test]
 fn state_keeps_only_changed_system_values() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
+    let mut d = Doc::new(Vec::new(), &["A"]);
     let w1 = Item::Sys(SysQ::Wave(0));
-    w1.set(&mut c, Some("A"), Val::Num(0.7), &cx);
+    d.set(&w1, Some("A"), Val::Num(0.7));
     // 基本の開口の値と 2 番目の波長を変える
-    Item::Sys(SysQ::ApValue).set(&mut c, None, Val::Num(3.0), &cx);
-    Item::Sys(SysQ::Wave(1)).set(&mut c, None, Val::Num(0.6), &cx);
-    let s = c.state_snap("A").unwrap();
+    d.set(&Item::Sys(SysQ::ApValue), None, Val::Num(3.0));
+    d.set(&Item::Sys(SysQ::Wave(1)), None, Val::Num(0.6));
+    let s = d.read().sys_at(Some("A"));
     assert_eq!(
         (s.waves[0].um, s.waves[1].um, s.aperture.value),
         (0.7, 0.6, 3.0)
     );
     // 状態で変えた値として出るのは波長 1 だけ
-    let own: Vec<Item> = items(&c, false, &[])
+    let own: Vec<Item> = items(&d.read(), false, &[])
         .into_iter()
-        .filter(|i| matches!(i, Item::Sys(_)) && i.own(&c, "A"))
+        .filter(|i| matches!(i, Item::Sys(_)) && i.own_in(&d, "A"))
         .collect();
     assert_eq!(own, std::slice::from_ref(&w1));
-    // 状態で波長を減らし、基本で足しても状態の数はそのまま
-    let mut s = c.state_snap("A").unwrap();
-    s.waves.truncate(1);
-    c.set_state_snap("A", &s);
-    c.sys.wavelengths.push(crate::sysset::Wave::um(0.8));
-    assert_eq!(c.state_snap("A").unwrap().waves.len(), 1);
-    // 状態で足した波長は、基本で減らしても残る
-    let mut s = c.state_snap("A").unwrap();
-    s.waves = vec![crate::sysset::Wave::um(0.7), crate::sysset::Wave::um(0.9)];
-    c.set_state_snap("A", &s);
-    c.sys.wavelengths.truncate(1);
-    let w: Vec<f64> = c
-        .state_snap("A")
-        .unwrap()
-        .waves
-        .iter()
-        .map(|w| w.um)
-        .collect();
-    assert_eq!(w, [0.7, 0.9]);
 }
 
 /// 無限大を受けるのは面の曲率半径だけ（厚み・円錐係数などは誤り）
 #[test]
 fn infinite_only_for_radius() {
-    let face = |field: &str| {
-        Item::Face(Face {
-            id: "P1".into(),
-            surf: 0,
-            field: field.into(),
-            idx: None,
-        })
-    };
     let inf = Val::Num(f64::INFINITY);
-    assert!(sheet_view::check(&face("r"), &inf, "r").is_ok());
-    assert!(sheet_view::check(&face("r"), &Val::Num(f64::NEG_INFINITY), "r").is_ok());
+    assert!(sheet_view::check(&face("P1", 0, "r"), &inf, "r").is_ok());
+    assert!(sheet_view::check(&face("P1", 0, "r"), &Val::Num(f64::NEG_INFINITY), "r").is_ok());
     for f in ["t", "k", "semi"] {
-        assert!(sheet_view::check(&face(f), &inf, f).is_err(), "{f}");
+        assert!(
+            sheet_view::check(&face("P1", 0, f), &inf, f).is_err(),
+            "{f}"
+        );
     }
 }
 
-/// 要素の行の順位は要素が持ち、面を足す・消すと面の番号に付いていく
+/// 要素の行の並びは見え方が持ち、面を足す・消すと面の番号に付いていく
 #[test]
-fn row_rank_follows_face_numbers() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-        c0.set_state_names(&["A"]);
-        c0
+fn row_order_follows_face_numbers() {
+    let mut d = Doc::new(vec![lens("L1"), air("a1", 5.0)], &["A"]);
+    let f = |surf| face("L1", surf, "r");
+    d.edit(McEdit::Order(vec![f(1), Item::Stop, f(0)]));
+    let renumber = |d: &mut Doc, at: usize, remove: bool| {
+        let op = lensbench_project::doc_ops::DocOp::RenumberSurfaces {
+            block: "L1".into(),
+            at,
+            remove,
+            coordbrk: false,
+        };
+        d.put(&[op], None).unwrap();
     };
-    let id0 = at(&c, &[0]);
-    let face = |surf: usize| {
-        Item::Face(Face {
-            id: id0.clone(),
-            surf,
-            field: "r".into(),
-            idx: None,
-        })
-    };
-    picks::set_order(&mut c, &[face(1), Item::Stop, face(0)]);
-    c.elem_mut(0).shift_faces(&|i| Some(i + 1));
-    let mut r = vec![Item::Stop, face(1), face(2)];
-    picks::sort_rows(&picks::order_json(&c), &mut r);
-    assert_eq!(r, [face(2), Item::Stop, face(1)]);
-    // 消した面の行の順位は外れる
-    c.elem_mut(0).shift_faces(&|i| (i != 2).then_some(i));
-    assert_eq!(c.elems()[0].mc_rank().len(), 1);
+    renumber(&mut d, 0, false);
+    let mut r = vec![Item::Stop, f(1), f(2)];
+    picks::sort_rows(&d.read().order(), &mut r);
+    assert_eq!(r, [f(2), Item::Stop, f(1)]);
+    // 消した面の行は並びから外れる
+    renumber(&mut d, 2, true);
+    let faces = d
+        .read()
+        .order()
+        .into_iter()
+        .filter(|(id, _)| id.as_deref() == Some("L1"))
+        .count();
+    assert_eq!(faces, 1, "{:?}", d.read().order());
 }
 
 /// 入れ替えた並びのコメント行をまとめて消しても、選んだ行が消える（番号の大きい順に消す）
 #[test]
 fn remove_reordered_comment_rows() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    let now = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &now,
-        cache: &cache,
-    };
-    for t in ["c0", "c1", "c2"] {
-        c.mc_comments.push(Default::default());
-        let k = c.mc_comments.len() - 1;
-        Item::Comment(k).set(&mut c, None, Val::Text(t.into()), &cx);
-    }
+    let mut d = three_comments();
     let rows = vec![Item::Comment(1), Item::Comment(0), Item::Comment(2)];
-    picks::set_order(&mut c, &rows);
-    let view = View::default();
+    d.edit(McEdit::Order(rows));
     // 表の 0・1 行目（コメント行 1・0）を消す（窓が作る編集。番号の大きい順に消す）
-    McEdit::RemoveComments(vec![1, 0]).apply_combo(&mut c, &view, &now);
-    assert_eq!(c.mc_comments.len(), 1);
+    d.edit(McEdit::RemoveComments(vec![1, 0]));
+    assert_eq!(d.gv.mc_comments.len(), 1);
     assert_eq!(
-        Item::Comment(0).get(&c, None, &cx),
+        Item::Comment(0).val(&d, None, &none),
         Some(Val::Text("c2".into()))
     );
 }
@@ -1086,15 +966,11 @@ fn zmx_ops_filter_and_add() {
     assert_eq!(op(&Item::Place(l.clone(), 0)), None);
 
     // 最後の空の行: 演算子名（大小を問わない）で絞り、演算子と番号で足す
-    let c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A", "B"]);
-        c0
-    };
-    let none = |_: &Face| None;
+    let d = Doc::new(Vec::new(), &["A", "B"]);
+    let r = d.read();
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
-        read: &c,
+        read: &r,
         rows: Vec::new(),
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -1132,22 +1008,16 @@ fn zmx_ops_filter_and_add() {
 #[test]
 fn zmx_op_thic_of_last_surface_adds_air() {
     use crate::widgets::sheet::Sheet;
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_state_names(&["A"]);
-        c0
-    };
-    c.insert_plane(0);
-    let l = at(&c, &[0]);
+    let d = Doc::new(vec![plane("S"), air("Sa", 0.0)], &["A"]);
+    let r = d.read();
     // 要素の面 0・1 は系の面 1・2
     let now = |f: &Face| (f.surf < 2 && !f.field.starts_with(CB_FIELD)).then(|| json!(1.0));
-    let l2 = l.clone();
-    let surf_no = move |id: &str, i: usize, cb: bool| -> Option<usize> {
-        (id == l2 && !cb && i < 2).then_some(i + 1)
+    let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
+        (id == "S" && !cb && i < 2).then_some(i + 1)
     };
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
-        read: &c,
+        read: &r,
         rows: Vec::new(),
         cols: vec![None, Some("A".into())],
         now: &now,
@@ -1164,7 +1034,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     sh.add_row("thic 1").unwrap();
     let acts = sh.acts.borrow();
     assert!(
-        matches!(&acts[0], sheet_view::Act::Add(Some(Item::Air(x))) if *x == l),
+        matches!(&acts[0], sheet_view::Act::Add(Some(Item::Air(x))) if x == "S"),
         "{acts:?}"
     );
     assert!(
@@ -1174,40 +1044,33 @@ fn zmx_op_thic_of_last_surface_adds_air() {
 }
 
 /// 群の移動と視野の重みのピックアップもプロジェクトの状態のピックアップに書け（群のブロックの `shift`・系の
-/// `fields/weights/i`）、プロジェクトで状態を当てても同じ値になる。保存して開き直すと行のピックアップに戻る
+/// `fields/weights/i`）、プロジェクトで状態を当てても同じ値になる。表は行のピックアップとして読む
 #[test]
 fn group_shift_and_field_weight_picks_go_to_states() {
-    let mut c = Combo::with_elems((0..3).map(|_| Pick::new(ElemKind::Plate)).collect());
-    c.make_group(&[vec![1], vec![2]], "G1").unwrap();
-    c.set_state_names(&["A", "B"]);
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
-    let (sh, fw) = (Item::Shift(0), Item::Sys(SysQ::FieldW(0)));
-    sh.set(&mut c, Some("A"), Val::Num(2.0), &cx);
-    fw.set(&mut c, Some("A"), Val::Num(4.0), &cx);
-    picks::set_pick(&mut c, &sh, "B", &picks::Src::conf("A"), 1.0, 0.5);
-    picks::set_pick(&mut c, &fw, "B", &picks::Src::conf("A"), 0.5, 0.0);
-    assert!(picks::apply(&mut c, &cx));
-    assert_eq!(sh.get(&c, Some("B"), &cx), Some(Val::Num(2.5)));
-    assert_eq!(fw.get(&c, Some("B"), &cx), Some(Val::Num(2.0)));
-    let mut v = c.project();
-    picks::to_states(&c, &mut v);
-    let st = v["states"]
-        .as_array()
-        .unwrap()
+    let g = json!({"type": "group", "id": "G1", "name": "G1",
+        "blocks": [plate("P2"), air("a2", 5.0), plate("P3")]});
+    let mut d = Doc::new(
+        vec![plate("P1"), air("a1", 5.0), g, air("a3", 5.0)],
+        &["A", "B"],
+    );
+    let gi = d
+        .read()
+        .groups()
         .iter()
-        .find(|s| s["name"] == "B")
-        .unwrap()
-        .clone();
-    let mut got: Vec<String> = st["picks"]
-        .as_array()
-        .unwrap()
+        .position(|g| g == "G1")
+        .expect("G1");
+    let (sh, fw) = (Item::Shift(gi), Item::Sys(SysQ::FieldW(0)));
+    d.set(&sh, Some("A"), Val::Num(2.0));
+    d.set(&fw, Some("A"), Val::Num(4.0));
+    d.pick(&sh, "B", picks::Src::conf("A"), 1.0, 0.5);
+    d.pick(&fw, "B", picks::Src::conf("A"), 0.5, 0.0);
+    assert_eq!(sh.val(&d, Some("B"), &none), Some(Val::Num(2.5)));
+    assert_eq!(fw.val(&d, Some("B"), &none), Some(Val::Num(2.0)));
+    let mut got: Vec<String> = d
+        .state("B")
+        .picks
         .iter()
-        .map(Value::to_string)
+        .map(|p| serde_json::to_value(p).unwrap().to_string())
         .collect();
     got.sort();
     let mut want: Vec<String> = [
@@ -1220,17 +1083,11 @@ fn group_shift_and_field_weight_picks_go_to_states() {
     want.sort();
     assert_eq!(got, want);
     // プロジェクトで状態 B を当てる: 状態の値を消しても、ピックアップが状態 A から同じ値を作る
-    let mut bare = v.clone();
-    let sb = bare["states"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|s| s["name"] == "B")
-        .unwrap();
-    sb.as_object_mut().unwrap().remove("set");
-    sb.as_object_mut().unwrap().remove("system");
-    let p = lensbench_project::Project::from_json(&bare.to_string()).unwrap();
-    let q = serde_json::to_value(p.with_state("B").unwrap()).unwrap();
+    let mut bare = d.p.clone();
+    let b = bare.states.iter_mut().find(|s| s.name == "B").unwrap();
+    b.set.clear();
+    b.system.clear();
+    let q = serde_json::to_value(bare.with_state("B").unwrap()).unwrap();
     assert_eq!(q["fields"]["weights"][0], json!(2.0), "{}", q["fields"]);
     fn find<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
         v.as_array()?.iter().find_map(|b| {
@@ -1242,14 +1099,9 @@ fn group_shift_and_field_weight_picks_go_to_states() {
         })
     }
     assert_eq!(find(&q["blocks"], "G1").unwrap()["shift"], json!(2.5));
-    // 開き直すと行のピックアップに戻る
-    let mut d = c.clone();
-    d.mc_picks.clear();
-    d.set_state_picks("B", serde_json::from_value(st["picks"].clone()).unwrap());
-    picks::from_states(&mut d);
-    assert!(picks::pick_of(&d, &sh, "B").is_some());
-    assert!(picks::pick_of(&d, &fw, "B").is_some());
-    assert!(d.state_picks("B").is_empty());
+    // 表は行のピックアップとして読む
+    let r = d.read();
+    assert!(r.pick(&sh, "B").is_some() && r.pick(&fw, "B").is_some());
 }
 
 /// 動かす量の範囲（ranges）の外の値のセルに注意を出す: 見本 P6 の群 front の移動を −0.3〜0.5、物体距離を 1000 以上に
@@ -1258,12 +1110,13 @@ fn group_shift_and_field_weight_picks_go_to_states() {
 fn out_of_range_cells_warn() {
     use crate::widgets::sheet::Sheet;
     use lensbench_project::ranges::Range;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let root = crate::expect::root().join("examples/projects");
     let v: Value = serde_json::from_str(
         &std::fs::read_to_string(root.join("P6_states_focus_group.json")).unwrap(),
     )
     .unwrap();
-    let c = Combo::from_project(&v, &root).unwrap();
+    let d = Doc::open(&v, &[]);
+    let r = d.read();
     let ranges = vec![
         Range {
             value: "front.shift".into(),
@@ -1276,33 +1129,22 @@ fn out_of_range_cells_warn() {
             max: None,
         },
     ];
-    let g = c
-        .groups()
-        .iter()
-        .position(|g| g.name == "front")
-        .expect("front");
+    let g = r.groups().iter().position(|g| g == "front").expect("front");
     let rows = [
         Item::Shift(g),
         Item::Sys(SysQ::ObjDist),
         Item::Sys(SysQ::Telecentric),
     ];
     let cols: Vec<Option<String>> = std::iter::once(None)
-        .chain(c.state_list().into_iter().map(Some))
+        .chain(r.states().into_iter().map(Some))
         .collect();
-    let near = 1 + cols
-        .iter()
-        .position(|x| x.as_deref() == Some("near"))
-        .unwrap();
-    let far = 1 + cols
-        .iter()
-        .position(|x| x.as_deref() == Some("far"))
-        .unwrap();
-    let none = |_: &Face| None;
+    let col = |n: &str| 1 + cols.iter().position(|x| x.as_deref() == Some(n)).unwrap();
+    let (near, far) = (col("near"), col("far"));
     let cache = HashMap::new();
     let sh = sheet_view::McSheet {
-        read: &c,
+        read: &r,
         rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
-        cols,
+        cols: cols.clone(),
         now: &none,
         cache: &cache,
         stops: &[],
@@ -1327,51 +1169,42 @@ fn out_of_range_cells_warn() {
 /// 状態の値
 #[test]
 fn zgroup_shift_base_column_sets_the_group() {
-    let mut c = Combo::default();
-    let p = Pick::held(
-        ElemKind::ZmxRange,
-        &serde_json::json!({"type": "import", "id": "Z", "source": {"file": {"path": ""}},
-            "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}),
-    )
-    .unwrap();
-    c.push_elem(p);
-    c.set_state_names(&["A"]);
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
-    };
-    let it = Item::ZShift(at(&c, &[0]), 0);
-    it.set(&mut c, None, Val::Num(2.5), &cx);
-    assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
-    assert_eq!(it.get(&c, None, &cx), Some(Val::Num(2.5)));
+    let z = json!({"type": "import", "id": "Z",
+        "source": {"file": {"path": "../../tests/refs/A0/system.zmx"}},
+        "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]});
+    let mut d = Doc::new(vec![z, air("Za", 5.0)], &["A"]);
+    let it = Item::ZShift("Z".into(), 0);
+    d.set(&it, None, Val::Num(2.5));
+    assert_eq!(d.read().zshift("Z", 0, None), Some(2.5));
+    assert_eq!(it.val(&d, None, &none), Some(Val::Num(2.5)));
     // 状態の列はその状態の値で、基本は変えない
-    it.set(&mut c, Some("A"), Val::Num(4.0), &cx);
-    assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
-    assert_eq!(it.get(&c, Some("A"), &cx), Some(Val::Num(4.0)));
+    d.set(&it, Some("A"), Val::Num(4.0));
+    assert_eq!(d.read().zshift("Z", 0, None), Some(2.5));
+    assert_eq!(it.val(&d, Some("A"), &none), Some(Val::Num(4.0)));
 }
 
 /// 表の行は要素をブロックの id で指す: 前に要素を足しても、足した行・値は同じ要素のまま
 #[test]
 fn rows_follow_the_element_by_id() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Plate), Pick::new(ElemKind::Plate)]);
-    c.set_state_names(&["A"]);
-    c.freeze_ids();
-    let none = |_: &Face| None;
-    let cache = HashMap::new();
-    let cx = Cx {
-        now: &none,
-        cache: &cache,
+    let mut d = Doc::new(
+        vec![plate("P1"), air("a1", 5.0), plate("P2"), air("a2", 5.0)],
+        &["A"],
+    );
+    let air = Item::Air("P2".into());
+    d.set(&air, Some("A"), Val::Num(7.0));
+    let pinned = [Item::On("P2".into())];
+    // 先頭に 1 面の面の並びを足す
+    let op = lensbench_project::doc_ops::DocOp::InsertBlock {
+        block: Box::new(serde_json::from_value(plane("S")).unwrap()),
+        after: None,
+        before: Some("P1".into()),
+        into: None,
     };
-    let air = Item::Air(at(&c, &[1]));
-    air.set(&mut c, Some("A"), Val::Num(7.0), &cx);
-    let pinned = [Item::On(at(&c, &[1]))];
-    c.insert_plane(0);
-    assert_eq!(at(&c, &[2]), *air.id().unwrap(), "後ろへずれた要素の id");
-    assert_eq!(air.get(&c, Some("A"), &cx), Some(Val::Num(7.0)));
-    assert!(air.own(&c, "A"));
-    let rows = items(&c, false, &pinned);
+    d.put(&[op], None).unwrap();
+    assert_eq!(d.read().elems()[0].id, "S", "{:?}", d.read().elems());
+    assert_eq!(air.val(&d, Some("A"), &none), Some(Val::Num(7.0)));
+    assert!(air.own_in(&d, "A"));
+    let rows = items(&d.read(), false, &pinned);
     assert!(rows.contains(&air) && rows.contains(&pinned[0]), "{rows:?}");
-    assert!(air.label(&c).starts_with(air.id().unwrap()));
+    assert!(air.label(&d.read()).starts_with("P2"));
 }

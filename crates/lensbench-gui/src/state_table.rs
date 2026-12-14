@@ -34,8 +34,6 @@ pub(crate) use picks::zgroup_removed;
 pub(crate) use picks::{
     from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
 };
-#[cfg(test)]
-use picks::{remap_index_picks, remap_index_rank};
 use read::McElem;
 pub(crate) use read::{McDoc, McRead};
 
@@ -506,15 +504,6 @@ impl Item {
         c.loc_of(self.id()?)
     }
 
-    /// 要素の行なら要素の場所（要素が無ければ None）、要素の行でなければ空の場所
-    #[cfg(test)]
-    fn at_or_none(&self, c: &Combo) -> Option<Loc> {
-        match self.id() {
-            Some(id) => c.loc_of(id),
-            None => Some(Vec::new()),
-        }
-    }
-
     fn label(&self, c: &dyn McRead) -> String {
         let el = || el_name(c, self.id().unwrap_or_default());
         match self {
@@ -640,176 +629,6 @@ impl Item {
             _ => false,
         }
     }
-
-    /// 状態 st（None は基本）の値を v に
-    #[cfg(test)]
-    fn set(&self, c: &mut Combo, st: Option<&str>, v: Val, cx: &Cx) {
-        // 要素の行の要素が無ければ何もしない
-        let Some(at) = self.at_or_none(c) else { return };
-        let l = &at;
-        let key = st.map(str::to_string);
-        match (self, v) {
-            // 基本の開口の種類は前の絞りの径も付いていく（EPD から替えても絞りの径は同じ）
-            (Item::Sys(SysQ::ApType), Val::Choice(i, _)) if st.is_none() => {
-                if let Some(&k) = ApertureKind::ALL.get(i) {
-                    c.set_aperture_kind(k);
-                }
-            }
-            (Item::Sys(q), v) => q.write(c, st, Some(&v)),
-            (Item::Stop, Val::Stop(at)) => {
-                let at = match at {
-                    Some((id, i)) => match c.loc_of(&id) {
-                        Some(l) => Some((l, i)),
-                        None => return,
-                    },
-                    None => None,
-                };
-                match st {
-                    Some(n) if at == c.base_stop() => c.set_state_stop(n, None),
-                    Some(n) => c.set_state_stop(n, at),
-                    None => c.set_stop_face(at),
-                }
-            }
-            (Item::Face(f), v) => {
-                if c.get(l).is_none_or(|p| p.locked()) {
-                    return;
-                }
-                let old = f.raw(c, st, cx.now, cx.cache);
-                let Some(x) = face_json(&f.field, &v, f.idx, old.as_ref()) else {
-                    return;
-                };
-                if let Some(n) = st {
-                    c.set_state_edit(l, n, f.surf, &f.field, x);
-                } else if let Some(p) = c.get_mut(l) {
-                    // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
-                    let _ = p.write_face(f.surf, &f.field, x);
-                }
-            }
-            (Item::On(_), Val::Bool(b)) => match key {
-                Some(n) => c.set_state_on(l, &n, Some(b)),
-                None => {
-                    if let Some(p) = c.get_mut(l) {
-                        p.set_on(b);
-                    }
-                }
-            },
-            (Item::Air(_), Val::Num(x)) => {
-                if let Some(mut v) = c.air_at_mut(l, st) {
-                    *v = x.max(0.0);
-                }
-            }
-            (Item::Config(_), Val::Int(k)) => {
-                let k = k.max(1);
-                match key {
-                    Some(n) => c.set_state_config(l, &n, Some(k)),
-                    None => {
-                        if let Some(p) = c.get_mut(l) {
-                            p.set_zmx_config(k);
-                        }
-                    }
-                }
-            }
-            (Item::Place(_, k), Val::Num(x)) => {
-                if c.get(l).is_some() {
-                    let mut pl = c.place_in(l, st);
-                    if *k < 2 {
-                        pl.decenter[*k] = x;
-                    } else {
-                        pl.tilt[*k - 2] = x;
-                    }
-                    c.set_place(l, st, pl);
-                }
-            }
-            (Item::Shift(g), Val::Num(x)) => match key {
-                Some(n) => c.set_group_state_shift(*g, &n, Some(x)),
-                None => {
-                    if let Some(g) = c.group_at_mut(*g) {
-                        g.shift = x;
-                    }
-                }
-            },
-            (Item::ZShift(_, g), Val::Num(x)) => match key {
-                Some(n) => c.set_zgroup_state_shift(l, *g, &n, Some(x)),
-                None => {
-                    if let Some(p) = c.get_mut(l) {
-                        p.set_zgroup_shift(*g, x);
-                    }
-                }
-            },
-            (Item::Path, Val::Text(t)) => match key {
-                Some(n) => {
-                    c.set_state_path(&n, Some(t));
-                }
-                None => c.set_path(&t),
-            },
-            (Item::Comment(k), Val::Text(t)) => {
-                if let Some(m) = c.mc_comments.get_mut(*k) {
-                    match key {
-                        // 基本と同じ文は状態の値にしない
-                        Some(n) if t == m.base => {
-                            m.values.remove(&n);
-                        }
-                        Some(n) => {
-                            m.values.insert(n, t);
-                        }
-                        None => m.base = t,
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// 状態 n で変えた値をやめる。並びの値（非球面係数など）の 1 つの番号の行は、その番号だけ基本の値に戻す
-    /// （状態の上書きは並びごとなので、ほかの番号の状態の値は残す）
-    #[cfg(test)]
-    fn clear_cx(&self, c: &mut Combo, n: &str, cx: &Cx) {
-        if let Item::Face(f @ Face { idx: Some(i), .. }) = self {
-            let Some(at) = c.loc_of(&f.id) else { return };
-            let l = &at;
-            let base = f.raw(c, None, cx.now, cx.cache);
-            let own = c.state_edit(l, n, f.surf, &f.field);
-            if let (Some(Value::Array(mut a)), Some(Value::Array(b))) = (own, base) {
-                let bi = b.get(*i).cloned().unwrap_or(json!(0.0));
-                if *i < a.len() {
-                    a[*i] = bi;
-                }
-                if a == b {
-                    c.clear_state_edit(l, n, f.surf, &f.field);
-                } else {
-                    c.set_state_edit(l, n, f.surf, &f.field, Value::Array(a));
-                }
-                return;
-            }
-        }
-        self.clear(c, n);
-    }
-
-    /// 状態 n で変えた値をやめる（基本の値に戻す）
-    #[cfg(test)]
-    fn clear(&self, c: &mut Combo, n: &str) {
-        let Some(at) = self.at_or_none(c) else { return };
-        let l = &at;
-        match self {
-            Item::Sys(q) => q.write(c, Some(n), None),
-            Item::Face(f) => c.clear_state_edit(l, n, f.surf, &f.field),
-            Item::Stop => c.set_state_stop(n, None),
-            Item::On(_) => c.set_state_on(l, n, None),
-            Item::Air(_) => c.set_state_air(l, n, None),
-            Item::Config(_) => c.set_state_config(l, n, None),
-            Item::Place(_, _) => c.set_state_place(l, n, None),
-            Item::Shift(g) => c.set_group_state_shift(*g, n, None),
-            Item::ZShift(_, g) => c.set_zgroup_state_shift(l, *g, n, None),
-            Item::Path => {
-                c.set_state_path(n, None);
-            }
-            Item::Comment(k) => {
-                if let Some(m) = c.mc_comments.get_mut(*k) {
-                    m.values.remove(n);
-                }
-            }
-        }
-    }
 }
 
 /// 状態で変えた面の行の表示（試験用。言語の設定によらず英語の名前）
@@ -892,19 +711,6 @@ fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
     out
 }
 
-/// 行を足す: どの状態も今の値（状態の値・無ければ基本の値）を持つ行にする（OpticStudio で行を足したときと同じ）。
-/// 状態が無ければ構成を 2 つ（Config 1・Config 2）足す
-#[cfg(test)]
-pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
-    if !row_addable(c, &it) {
-        return;
-    }
-    add_row_values(c, &it, &view.base_cache, now);
-    if !view.pinned.contains(&it) {
-        view.pinned.push(it);
-    }
-}
-
 /// 行を足せるか（ロックした要素の面の値は変えない）
 fn row_addable(c: &dyn McRead, it: &Item) -> bool {
     match it {
@@ -929,61 +735,6 @@ fn next_config_name(c: &dyn McRead) -> String {
         free_state_name(c, &name)
     } else {
         name
-    }
-}
-
-/// [`add_row`] の組合せの値の側（見え方の足した行は呼ぶ側）
-#[cfg(test)]
-pub(crate) fn add_row_values(c: &mut Combo, it: &Item, cache: &HashMap<Face, Value>, now: FaceNow) {
-    if c.state_count() == 0 {
-        c.add_state("Config 1", None);
-        c.add_state("Config 2", Some("Config 1"));
-    }
-    if let Some((f, l)) = match it {
-        Item::Face(f) => c.loc_of(&f.id).map(|l| (f, l)),
-        _ => None,
-    } {
-        let cx = Cx { now, cache };
-        for n in c.state_list() {
-            let key = Face {
-                idx: None,
-                ..f.clone()
-            };
-            if let Some(v) = key.raw(c, Some(&n), cx.now, cx.cache) {
-                if c.state_edit(&l, &n, f.surf, &f.field).is_none() {
-                    c.set_state_edit(&l, &n, f.surf, &f.field, v);
-                }
-            }
-        }
-    }
-}
-
-/// 行を組合せの上で消す（試験用。窓は [`McEdit::RemoveRows`]・[`McEdit::RemoveComments`]）
-#[cfg(test)]
-fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
-    remove_row_values(c, it, &view.base_cache, now);
-    view.pinned.retain(|x| x != it);
-}
-
-/// 行を消す: どの状態の値も基本の値に戻す（コメント行は行ごと消す）。組合せの側（見え方の足した行は呼ぶ側）
-#[cfg(test)]
-pub(crate) fn remove_row_values(
-    c: &mut Combo,
-    it: &Item,
-    cache: &HashMap<Face, Value>,
-    now: FaceNow,
-) {
-    picks::remove_row_picks(c, it);
-    if let Item::Comment(k) = it {
-        if *k < c.mc_comments.len() {
-            c.mc_comments.remove(*k);
-            picks::shift_comment_order(c, *k);
-        }
-        return;
-    }
-    let cx = Cx { now, cache };
-    for n in c.state_list() {
-        it.clear_cx(c, &n, &cx);
     }
 }
 
@@ -1069,16 +820,6 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
         }
         view.pending.push(McEdit::AddRow(it));
     }
-}
-
-/// コメントの行を組合せに足す（状態が無ければ構成を 2 つ足す）
-#[cfg(test)]
-pub(super) fn add_comment(c: &mut Combo) {
-    if c.state_count() == 0 {
-        c.add_state("Config 1", None);
-        c.add_state("Config 2", Some("Config 1"));
-    }
-    c.mc_comments.push(Default::default());
 }
 
 /// 要素 l の面ごとの値の欄（面は今の系から読めた面。読めなければ番号を打つ）。選んだ面の値を add へ
@@ -1358,12 +1099,6 @@ fn rename_ui(ui: &mut Ui, c: &dyn McRead, view: &mut View) {
         }
         view.renaming = None;
     }
-}
-
-/// ピックアップを全部当てる（値を変えたあと）。変えたか
-#[cfg(test)]
-pub(crate) fn apply_picks(c: &mut Combo, cache: &HashMap<Face, Value>, now: FaceNow) -> bool {
-    picks::apply(c, &Cx { now, cache })
 }
 
 /// ピックアップの操作: (元の構成（空は基本）, 倍率, オフセット)。None はやめる

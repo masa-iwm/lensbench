@@ -1,10 +1,6 @@
 //! 多重構成の表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
 
-#[cfg(test)]
-use super::{apply_picks, Cx};
 use super::{picks, FaceNow, Item, McRead, Val, View};
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::gui_view::GuiView;
 
 /// 編集の文書の操作と、変わった見え方
@@ -48,53 +44,6 @@ pub(crate) enum McEdit {
 }
 
 impl McEdit {
-    /// 組合せに当てる（前の当て方）。値を変えたらピックアップの先にも当てる
-    #[cfg(test)]
-    pub(crate) fn apply_combo(&self, c: &mut Combo, view: &View, now: FaceNow) {
-        let cx = Cx {
-            now,
-            cache: &view.base_cache,
-        };
-        match self {
-            McEdit::Set(it, st, v) => it.set(c, st.as_deref(), v.clone(), &cx),
-            McEdit::Clear(it, n) => it.clear_cx(c, n, &cx),
-            McEdit::AddState { name, from, after } => {
-                c.add_state(name, from.as_deref());
-                if let Some(a) = after.as_deref().filter(|a| Some(*a) != from.as_deref()) {
-                    c.place_state_after(name, a);
-                }
-            }
-            McEdit::MoveState(n, d) => {
-                c.move_state(n, *d);
-            }
-            McEdit::RemoveState(n) => c.remove_state(n),
-            McEdit::RenameState(a, b) => {
-                let _ = c.rename_state(a, b);
-            }
-            McEdit::Pick(it, n, a) => pick_combo(c, it, n, a),
-            McEdit::AddRow(it) => super::add_row_values(c, it, &view.base_cache, now),
-            McEdit::RemoveRows(its) => {
-                for it in its {
-                    super::remove_row_values(c, it, &view.base_cache, now);
-                }
-            }
-            McEdit::Current(s) => c.state.clone_from(s),
-            McEdit::AddComment => super::add_comment(c),
-            McEdit::RemoveComments(ks) => {
-                let mut ks = ks.clone();
-                ks.sort_unstable_by(|a, b| b.cmp(a));
-                for k in ks {
-                    super::remove_row_values(c, &Item::Comment(k), &view.base_cache, now);
-                }
-            }
-            McEdit::Order(rows) => picks::set_order(c, rows),
-            McEdit::WithPicks(n, rows) => {
-                picks::add_state_with_picks(c, n, rows);
-            }
-        }
-        apply_picks(c, &view.base_cache, now);
-    }
-
     /// 状態の列を足す・消す・名前を変える編集の後の見え方（[`Combo::add_state`]・`remove_state`・`rename_state` と
     /// 同じく、足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
     /// ない編集は None
@@ -265,14 +214,5 @@ impl McEdit {
             _ => return None,
         };
         Some(Ok((ops, None)))
-    }
-}
-
-/// ピックアップを組合せに置く・外す
-#[cfg(test)]
-fn pick_combo(c: &mut Combo, it: &Item, n: &str, a: &Option<(picks::Src, f64, f64)>) {
-    match a {
-        Some((src, k, o)) => picks::set_pick(c, it, n, src, *k, *o),
-        None => picks::remove_pick(c, it, n),
     }
 }

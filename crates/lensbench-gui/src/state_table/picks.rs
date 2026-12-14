@@ -148,32 +148,6 @@ impl Src {
     }
 }
 
-/// 状態 to の行 it を、元 src の値 × scale ＋ offset にする（前のピックアップは置き換える）
-#[cfg(test)]
-pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64, offset: f64) {
-    let (loc, key) = key_of(it);
-    // 空気の行はプロジェクトの空気の id で指すので、先と元の空気の id を固める
-    let from = (!src.row.is_empty())
-        .then(|| row_item(loc.as_deref(), &src.row))
-        .flatten();
-    for r in std::iter::once(it).chain(from.as_ref()) {
-        if let Some(l) = matches!(r, Item::Air(_)).then(|| r.at(c)).flatten() {
-            c.freeze_air(&l, 0);
-        }
-    }
-    if let Some(v) = list_mut(c, &loc) {
-        v.retain(|m| !(m.key == key && m.to == to));
-        v.push(McPick {
-            key,
-            to: to.to_string(),
-            from: src.from.clone(),
-            row: src.row.clone(),
-            scale,
-            offset,
-        });
-    }
-}
-
 /// 行 it がピックアップを持てるか（プロジェクトの値の住所で書けない行: 絞りの面・座標ブレークの面の値・コメント行・
 /// id の無い群の移動は持てない）
 pub(super) fn pickable(c: &dyn McRead, it: &Item) -> bool {
@@ -235,50 +209,7 @@ pub(super) fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: 
     true
 }
 
-/// 状態 to の行 it のピックアップをやめる（値はそのまま）
-#[cfg(test)]
-pub(super) fn remove_pick(c: &mut Combo, it: &Item, to: &str) {
-    let (loc, key) = key_of(it);
-    if let Some(v) = list_mut(c, &loc) {
-        v.retain(|m| !(m.key == key && m.to == to));
-    }
-}
-
-/// 行 it のピックアップを全部やめる（行を消すとき）
-#[cfg(test)]
-pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
-    let (loc, key) = key_of(it);
-    if let Some(v) = list_mut(c, &loc) {
-        v.retain(|m| m.key != key);
-    }
-}
-
 pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
-
-/// 表の今の並び rows を行の順位にする（前の順位は全部捨てる）
-#[cfg(test)]
-pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
-    c.mc_rank.clear();
-    for l in c.all() {
-        if let Some(p) = c.get_mut(&l) {
-            p.mc_rank_mut().clear();
-        }
-    }
-    let locs: HashMap<String, Loc> = c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
-    for (r, it) in rows.iter().enumerate() {
-        let (owner, key) = key_of(it);
-        let m = match &owner {
-            None => Some(&mut c.mc_rank),
-            Some(id) => locs
-                .get(id)
-                .and_then(|l| c.get_mut(l))
-                .map(|p| p.mc_rank_mut()),
-        };
-        if let Some(m) = m {
-            m.insert(key, r as u32);
-        }
-    }
-}
 
 /// 行を並び order（保存の形、[`order_json`]）の順に並べる（並びに無い行は元の順で後ろ）
 pub(crate) fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
@@ -362,16 +293,6 @@ pub(super) fn comment_removed(
         .collect()
 }
 
-/// コメント行 k を消したとき、後ろのコメント行の順位の番号を詰める
-#[cfg(test)]
-pub(super) fn shift_comment_order(c: &mut Combo, k: usize) {
-    remap_index_rank(&mut c.mc_rank, "comment", &|j| match j.cmp(&k) {
-        std::cmp::Ordering::Less => Some(j),
-        std::cmp::Ordering::Equal => None,
-        std::cmp::Ordering::Greater => Some(j - 1),
-    });
-}
-
 /// ピックアップのある行（表に出す）
 #[cfg(test)]
 pub(super) fn rows(c: &Combo) -> Vec<Item> {
@@ -400,74 +321,6 @@ pub(super) fn picked(m: &McPick, v: Val) -> Option<Val> {
         Val::Unknown => None,
         v => Some(v),
     }
-}
-
-/// ピックアップを全部当てる（ピックアップの先からのピックアップもあるので、変わらなくなるまで数回）。変えたか
-#[cfg(test)]
-pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
-    let mut all: Vec<(Option<Id>, McPick)> = c.mc_picks.iter().map(|m| (None, m.clone())).collect();
-    for (l, id) in c.ids_all() {
-        if let Some(p) = c.get(&l) {
-            all.extend(p.mc_picks().iter().map(|m| (Some(id.clone()), m.clone())));
-        }
-    }
-    let mut changed = false;
-    // 1 回りで連なりが 1 段は進むので、ピックアップの数 + 1 回りで端まで届く（並びの順に依らない）
-    for _ in 0..=all.len() {
-        let mut any = false;
-        for (loc, m) in &all {
-            let Some(it) = item_of(loc.as_deref(), &m.key) else {
-                continue;
-            };
-            if !c.has_state(&m.to) || it.locked(c) {
-                continue;
-            }
-            let from = (!m.from.is_empty()).then_some(m.from.as_str());
-            let Some(src) = src_item(loc.as_deref(), m) else {
-                continue;
-            };
-            // 輪になったピックアップ（前の版で作ったものなど）は当てない
-            if would_loop(c, &it, &m.to, &src, &m.from) {
-                continue;
-            }
-            let Some(v) = src.get(c, from, cx).and_then(|v| picked(m, v)) else {
-                continue;
-            };
-            let before = it.get(c, Some(&m.to), cx);
-            if before.as_ref() != Some(&v) {
-                // 書けない値（範囲の外・読めない基本の値など）もあるので、読み直して変わったときだけ変えたとする
-                // 書けなかったときは書く前に戻す（システムの値の写しなどを残さない）
-                let saved = c.clone();
-                it.set(c, Some(&m.to), v, cx);
-                if it.get(c, Some(&m.to), cx) == before {
-                    *c = saved;
-                } else {
-                    any = true;
-                }
-            }
-        }
-        if !any {
-            break;
-        }
-        changed = true;
-    }
-    changed
-}
-
-/// 状態 from を写し、どの行も from のピックアップにした状態を from の右に足す（OpticStudio の
-/// Insert Config with Pickups）。足した状態の名前
-#[cfg(test)]
-pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> Option<String> {
-    let name = c.free_state_name(from);
-    if !c.add_state(&name, Some(from)) {
-        return None;
-    }
-    for it in rows {
-        if !it.locked(c) && pickable(c, it) {
-            set_pick(c, it, &name, &Src::conf(from), 1.0, 0.0);
-        }
-    }
-    Some(name)
 }
 
 /// 組合せの行のピックアップを、v（組合せの書き出し）のプロジェクトの状態のピックアップ（`states[].picks`）に書く。
