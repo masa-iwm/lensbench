@@ -403,10 +403,7 @@ impl App {
                     let c = &mut self.c;
                     if v["combo"].is_object() {
                         // 届いた組合せは本の窓の文書の写し: 写しに当て、文書ごと置き換える
-                        let mut copy = c.d.doc.combo().clone();
-                        if c.d.popup_doc.copies.recv.combo(&mut copy, &v["combo"]) {
-                            c.d.doc.replace(copy);
-                        } else {
+                        if !c.d.popup_doc.copies.recv.combo(&mut c.d.doc, &v["combo"]) {
                             recopy = true;
                         }
                     }

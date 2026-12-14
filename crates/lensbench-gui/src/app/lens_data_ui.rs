@@ -2,7 +2,6 @@
 
 use super::*;
 use lensbench_combo::face_edit::{FaceAt, FaceMap};
-use lensbench_combo::sys_parts::SysParts;
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
@@ -150,28 +149,26 @@ impl Core {
             pass_to(j, col).is_ok_and(|r| ld_combo::overridden(rows, &spans, &base_edits, r, col))
         };
         // 群（要素の名前と同じ名前は群にしない）と、解除で消える役割・移動
-        let groups: Vec<(String, Option<String>)> = self
+        let states = self
             .d
             .doc
-            .combo()
-            .group_names()
-            .into_iter()
-            .filter(|g| !ids.contains(g))
-            .map(|g| {
-                let lost = self.d.doc.combo().group_settings(&g);
-                (g, lost)
-            })
-            .collect();
+            .truth_ref()
+            .map_or(&[][..], |p| p.states.as_slice());
+        let mut groups: Vec<(String, Option<String>)> = Vec::new();
+        for g in self.d.doc.view().groups() {
+            if ids.contains(&g.id) || groups.iter().any(|(n, _)| *n == g.id) {
+                continue;
+            }
+            let lost = group_settings(g, states);
+            groups.push((g.id.clone(), lost));
+        }
         let coats = self.d.p.ld.coats.clone();
         let macros: Vec<String> = self
             .d
             .doc
-            .combo()
-            .sys
-            .macros
-            .iter()
-            .map(|m| m.name.clone())
-            .collect();
+            .truth_ref()
+            .map(|p| p.macros.iter().map(|m| m.name.clone()).collect())
+            .unwrap_or_default();
         let ctx = lens_data::Ctx {
             macros: &macros,
             groups: &groups,
@@ -225,21 +222,22 @@ impl Core {
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）
     pub(super) fn cycle_config(&mut self, back: bool) {
-        let c = self.d.doc.combo();
-        let n = c.state_count();
+        let names: Vec<String> = (self.d.doc.truth_ref().into_iter())
+            .flat_map(|p| p.states.iter().map(|s| s.name.clone()))
+            .collect();
+        let n = names.len();
         if n < 2 {
             return;
         }
-        let now = c
-            .active_state()
-            .and_then(|a| c.state_names().position(|s| s == a))
+        let now = (self.d.doc.gui_view().state.as_deref())
+            .and_then(|a| names.iter().position(|s| s == a))
             .unwrap_or(0);
         let k = if back {
             (now + n - 1) % n
         } else {
             (now + 1) % n
         };
-        let name = c.state_list()[k].clone();
+        let name = names[k].clone();
         let mut v = self.d.doc.gui_view().clone();
         v.state = Some(name.clone());
         if let Err(e) = self.apply_doc_view(&[], v) {
@@ -314,7 +312,7 @@ impl Core {
                     });
                     let r = match v {
                         Some(v) => self.apply_doc_view(&ops, v),
-                        None => self.apply_doc_ops_to(&ops, None),
+                        None => self.apply_doc_ops(&ops),
                     };
                     if let Err(x) = r {
                         ok = false;
@@ -356,11 +354,9 @@ impl Core {
         let lead = view.lead_stop;
         let live = view.span_ids();
         let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
-        let c = &self.d.doc.combo();
-        let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
-        for (step, span) in c.chain().iter().zip(spans) {
+        for (k, span) in spans.into_iter().enumerate() {
             let Some([a, b]) = span else { continue };
-            let Some(id) = ids.get(&step.loc) else {
+            let Some(id) = live.get(k).filter(|id| !id.is_empty()) else {
                 continue;
             };
             let mut js: Vec<usize> = (a..=b)
@@ -368,14 +364,13 @@ impl Core {
                 .collect();
             // 偏心・傾きを付けた要素の入口・戻りの座標ブレークは要素の面ではない（要素の座標ブレークの番号に数えない）。
             // 鏡の座標ブレークは傾きのものだけ
-            let p = c.get(&step.loc);
-            if cb && p.is_some_and(|p| p.kind() == crate::combo::ElemKind::Mirror) {
+            if cb && view.kind(k) == crate::combo::ElemKind::Mirror {
                 continue;
             }
-            let moved = p.is_some_and(|p| {
-                let pl = c.place_in(&step.loc, c.active_state());
-                p.has_state_place() && pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0)
-            });
+            // 行のブロックは今の状態を当てたもの
+            let moved = (view.rows.get(k).and_then(|r| r.block.place()))
+                .filter(|_| lensbench_combo::combo::place_fields(view.kind(k)))
+                .is_some_and(|pl| pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0));
             if cb && moved {
                 if js.len() < 2 {
                     continue;
@@ -583,4 +578,26 @@ fn face_now(
     };
     let j = *map.get(&(f.id.clone(), f.surf))?;
     ld_combo::face_value(rows.get(j)?, field)
+}
+
+/// 群 g を解除すると消える役割・移動（状態の移動も。状態の並び states から数える）
+fn group_settings(
+    g: &crate::doc_view::DocGroup,
+    states: &[lensbench_project::State],
+) -> Option<String> {
+    let mut v: Vec<String> = Vec::new();
+    if !g.role.is_empty() {
+        v.push(trf("role {}", &[&g.role]));
+    }
+    if g.shift != 0.0 {
+        v.push(trf("shift {} mm", &[&g.shift]));
+    }
+    let k = states
+        .iter()
+        .filter(|s| s.set.get(&g.id).is_some_and(|x| x.get("shift").is_some()))
+        .count();
+    if k > 0 {
+        v.push(trf("shift in {} states", &[&k]));
+    }
+    (!v.is_empty()).then(|| v.join(", "))
 }

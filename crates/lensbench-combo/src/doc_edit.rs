@@ -41,6 +41,18 @@ pub(crate) fn nested(b: &Block) -> bool {
     }
 }
 
+/// 文書 p の要素 id の基本のブロック（状態は当てない）と後の空気（群の最後の要素は群の後の空気。組合せの要素の形）。
+/// 無い・要素にできなければ None
+pub fn pick_in(p: &Project, id: &str) -> Option<Pick> {
+    let b = find_block(&p.blocks, id)?;
+    let mut x = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+    x.after = match air_after(&p.blocks, id) {
+        Some((Some(a), _)) => crate::combo::Air::of_block(a).into_iter().collect(),
+        _ => Vec::new(),
+    };
+    Some(x)
+}
+
 /// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
 pub(crate) type AirAfter<'x> = (Option<&'x Block>, &'x str);
 

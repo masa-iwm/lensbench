@@ -47,11 +47,11 @@ impl Core {
             doc_file::apply_view(&mut c, v.and_then(|v| v.get("gui")));
             c.drop_stale_edits();
             c.bake_edits();
-            self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
             if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }
             self.d.doc.open(c);
+            self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
             self.d.p.combo_view = combo::View::default();
@@ -64,15 +64,8 @@ impl Core {
                 self.build_combo(p);
             }
             // 要素に分けられなかった .zmx は、.zmx を読む要素 1 つで開く。保存したプロジェクトはその .zmx を使う
-            if from_zmx
-                && self
-                    .d
-                    .doc
-                    .combo()
-                    .elems()
-                    .iter()
-                    .any(|q| q.kind() == combo::ElemKind::ZmxRange)
-            {
+            let rows = self.d.doc.view();
+            if from_zmx && (0..rows.len()).any(|k| rows.kind(k) == combo::ElemKind::ZmxRange) {
                 self.info(trf(
                     "{} can't be split into elements, so it opens as one element that reads the .zmx (a saved project needs the .zmx)",
                     &[&name],
@@ -132,8 +125,8 @@ impl Core {
         let mut c = combo::Combo::from_project(&v, base)?;
         c.drop_stale_edits();
         c.bake_edits();
-        self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
         self.d.doc.open(c);
+        self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
         self.d.p.combo_view = combo::View::default();
         self.d.loc.doc_path = Some(p.to_path_buf());

@@ -822,8 +822,7 @@ impl Core {
         let name: String = self
             .d
             .doc
-            .combo()
-            .name
+            .name()
             .chars()
             .map(|c| {
                 if c.is_alphanumeric() || c == '-' || c == '_' {
@@ -842,7 +841,7 @@ impl Core {
             }
         ));
         // 失敗しても同じ組合せを毎フレーム書き直さない
-        self.d.loc.built_combo = Snap::new(Some(self.d.doc.combo().clone()));
+        self.d.loc.built_combo = Snap::of(&self.d.doc);
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -854,7 +853,7 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                self.d.loc.remember(&project, self.d.doc.combo());
+                self.d.loc.remember(&project, self.d.doc.gui_view());
                 self.d.loc.built = Some(project);
                 self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
@@ -895,7 +894,7 @@ impl Core {
                     .map(|x| x.to_string_lossy().into_owned())
                     .filter(|x| !x.is_empty())
                     .or_else(|| {
-                        let n = self.d.doc.combo().name.trim();
+                        let n = self.d.doc.name().trim();
                         (!n.is_empty()).then(|| n.to_string())
                     })
                     .unwrap_or_else(|| "project".into());
@@ -1181,7 +1180,7 @@ impl Core {
             .p
             .combo_view
             .sel()
-            .filter(|&k| k < self.d.doc.combo().len());
+            .filter(|&k| k < self.d.doc.view().len());
         self.browser.lens_hide.clone_from(&self.s.lens_hide);
         // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());

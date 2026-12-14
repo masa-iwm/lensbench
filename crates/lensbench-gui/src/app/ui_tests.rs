@@ -985,7 +985,7 @@ fn surface_type_change_undoes_in_one_step() {
     let j = 3;
     let typ0 = h.state().c.d.sys.ld_rows[j].typ.clone();
     assert_ne!(typ0, "EVENASPH");
-    let c0 = h.state().c.d.doc.combo().clone();
+    let c0 = h.state().c.d.doc.mark_ref();
     let depth0 = h.state().c.undo_list(true).len();
     h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
         j,
@@ -994,7 +994,7 @@ fn surface_type_change_undoes_in_one_step() {
     }));
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
-    let c1 = h.state().c.d.doc.combo().clone();
+    let c1 = h.state().c.d.doc.mark_ref();
     assert_eq!(
         h.state().c.undo_list(true).len(),
         depth0 + 1,
@@ -1007,11 +1007,11 @@ fn surface_type_change_undoes_in_one_step() {
     assert!(top.tip().contains("EVENASPH"), "{top:?}");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
-    assert_eq!(*h.state().c.d.doc.combo(), c0, "{}", h.state().test_state());
+    assert!(h.state().c.d.doc.is_at(&c0), "{}", h.state().test_state());
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, typ0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
-    assert_eq!(*h.state().c.d.doc.combo(), c1, "{}", h.state().test_state());
+    assert!(h.state().c.d.doc.is_at(&c1), "{}", h.state().test_state());
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
 }
 

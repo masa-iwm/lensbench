@@ -54,6 +54,107 @@ impl GuiView {
         v
     }
 
+    /// ロックの並びを文書 q の要素の順にそろえる（ロックを付け外しした順で、同じ見え方が違って見えない）
+    fn order_by(&mut self, q: &lensbench_project::Project) {
+        fn walk(bs: &Value, out: &mut Vec<String>) {
+            for b in bs.as_array().into_iter().flatten() {
+                if let Some(id) = b["id"].as_str().filter(|s| !s.is_empty()) {
+                    out.push(id.to_string());
+                }
+                for k in lensbench_project::BLOCK_LISTS {
+                    if let Some(sub) = b.pointer(k) {
+                        walk(sub, out);
+                    }
+                }
+            }
+        }
+        let mut ids = Vec::new();
+        if let Ok(v) = serde_json::to_value(&q.blocks) {
+            walk(&v, &mut ids);
+        }
+        let at = |x: &String| ids.iter().position(|i| i == x).unwrap_or(usize::MAX);
+        for v in [&mut self.locked, &mut self.lock_place] {
+            v.sort_by_key(at);
+            v.dedup();
+        }
+    }
+
+    /// 文書 t（見え方を持たない正）に操作 ops を当てた文書と、この見え方をそれに合わせたもの。要素を指す所
+    /// （ロック・表の行の順）は文書の操作が `gui.view` と一緒に直す（id を変える・消す・面の番号を付け替える）。
+    /// states なら状態の操作（名前を変える・消す・足す）にも合わせる（足した状態を今の状態にし、写した元の状態の
+    /// コメント行の値と「状態だけの値」の印を写す）。最後に文書に無い状態を落とす
+    pub(crate) fn apply_with(
+        &self,
+        mut t: lensbench_project::Project,
+        ops: &[lensbench_project::doc_ops::DocOp],
+        states: bool,
+    ) -> Result<(lensbench_project::Project, GuiView), String> {
+        use lensbench_project::doc_ops::DocOp;
+        t.gui = Some(serde_json::json!({ "view": self.to_map() }));
+        let mut q = lensbench_project::doc_ops::apply(&t, ops)?;
+        let mut v = q
+            .gui
+            .take()
+            .and_then(|g| {
+                g.get("view")
+                    .and_then(Value::as_object)
+                    .map(GuiView::from_map)
+            })
+            .unwrap_or_default();
+        if states {
+            for op in ops {
+                match op {
+                    DocOp::RenameState { state, to } => {
+                        if v.state.as_deref() == Some(state.as_str()) {
+                            v.state = Some(to.clone());
+                        }
+                        if v.sys_own.remove(state) {
+                            v.sys_own.insert(to.clone());
+                        }
+                        for m in &mut v.mc_comments {
+                            if let Some(x) = m.values.remove(state) {
+                                m.values.insert(to.clone(), x);
+                            }
+                        }
+                    }
+                    DocOp::RemoveState { state } => {
+                        if v.state.as_deref() == Some(state.as_str()) {
+                            v.state = None;
+                        }
+                        v.sys_own.remove(state);
+                        for m in &mut v.mc_comments {
+                            m.values.remove(state);
+                        }
+                    }
+                    DocOp::AddState { state, from, .. } => {
+                        if let Some(f) = from
+                            .as_deref()
+                            .filter(|f| q.states.iter().any(|s| s.name == *f))
+                        {
+                            if v.sys_own.contains(f) {
+                                v.sys_own.insert(state.clone());
+                            }
+                            for m in &mut v.mc_comments {
+                                if let Some(x) = m.values.get(f).cloned() {
+                                    m.values.insert(state.clone(), x);
+                                }
+                            }
+                        }
+                        v.state = Some(state.clone());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let has = |s: &str| q.states.iter().any(|x| x.name == s);
+        v.state = v.state.filter(|s| has(s));
+        v.sys_own.retain(|s| has(s));
+        if v.locked != self.locked || v.lock_place != self.lock_place {
+            v.order_by(&q);
+        }
+        Ok((q, v))
+    }
+
     /// 保存の形（`gui.view` の JSON）から。読めない項目は既定
     pub(crate) fn from_map(m: &Map<String, Value>) -> GuiView {
         let get = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);

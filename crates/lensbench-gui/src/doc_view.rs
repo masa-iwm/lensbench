@@ -24,22 +24,30 @@ pub(crate) struct ViewCache {
     rev: std::cell::Cell<u64>,
     /// 多重構成の表が読む文書と、作ったときの版（[`ViewCache::mc`]）
     mc: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::state_table::McDoc>)>>,
+    /// 文書から作った読むだけの組合せと、作ったときの版（[`ViewCache::combo`]）
+    combo: std::cell::RefCell<Option<(u64, std::rc::Rc<Combo>)>>,
 }
 
 impl ViewCache {
-    /// 組合せ c の行。版の行（[`ViewCache::put`]）があれば、経路の要素の数と前の絞りの有無が同じ間はそれを使う。
-    /// 無いか違えば（同じ画面の中で並びを変えた後）、組合せの文書から作る
-    pub(crate) fn get(&self, c: &Combo) -> std::rc::Rc<DocView> {
-        let mut v = self.view.borrow_mut();
+    /// 文書の正 p と見え方 v の行。版の行（[`ViewCache::put`]）があればそれを使い、無ければ（正が無い）空
+    pub(crate) fn get(
+        &self,
+        p: Option<&lensbench_project::Project>,
+        v: &crate::gui_view::GuiView,
+    ) -> std::rc::Rc<DocView> {
+        let mut x = self.view.borrow_mut();
         let rev = self.rev.get();
-        match &*v {
-            Some(x) if x.rev == rev && x.len() == c.len() && x.lead_stop == c.lead_stop() => {
-                x.clone()
-            }
+        match &*x {
+            Some(d) if d.rev == rev => d.clone(),
             _ => {
-                let x = std::rc::Rc::new(DocView::of_combo(c, rev));
-                *v = Some(x.clone());
-                x
+                let mut d = match p {
+                    Some(p) => DocView::build(p, v.state.as_deref(), v),
+                    None => DocView::default(),
+                };
+                d.rev = rev;
+                let d = std::rc::Rc::new(d);
+                *x = Some(d.clone());
+                d
             }
         }
     }
@@ -51,6 +59,19 @@ impl ViewCache {
         make: impl FnOnce() -> crate::state_table::McDoc,
     ) -> std::rc::Rc<crate::state_table::McDoc> {
         let mut m = self.mc.borrow_mut();
+        match &*m {
+            Some((r, x)) if *r == rev => x.clone(),
+            _ => {
+                let x = std::rc::Rc::new(make());
+                *m = Some((rev, x.clone()));
+                x
+            }
+        }
+    }
+
+    /// 版 rev の読むだけの組合せ（版が進むまで作り直さない）
+    pub(crate) fn combo(&self, rev: u64, make: impl FnOnce() -> Combo) -> std::rc::Rc<Combo> {
+        let mut m = self.combo.borrow_mut();
         match &*m {
             Some((r, x)) if *r == rev => x.clone(),
             _ => {
@@ -277,6 +298,7 @@ impl DocView {
     }
 
     /// 組合せ c の文書から作る（文書の正がまだ無い・同じ画面の中で並びを変えた後）
+    #[cfg(test)]
     fn of_combo(c: &Combo, rev: u64) -> DocView {
         let mut x = match crate::app::doc_file::doc_of(c) {
             Ok(p) => DocView::build(&p, c.active_state(), &crate::gui_view::GuiView::of(c)),

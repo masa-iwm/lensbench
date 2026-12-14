@@ -15,7 +15,19 @@ pub(crate) struct Edit {
 }
 
 impl Edit {
-    /// a から b への書き換え。同じか、文書にも見え方にも出ない違いだけなら None
+    /// 文書の写し a から b への書き換え。同じか、正が無くて差にできなければ None
+    pub(crate) fn of_marks(
+        a: &crate::combo_doc::DocMark,
+        b: &crate::combo_doc::DocMark,
+    ) -> Option<Edit> {
+        let (p, q) = (a.truth.as_ref()?, b.truth.as_ref()?);
+        let ops = lensbench_project::doc_ops::diff(p, q).ok()?;
+        let view = (a.view != b.view).then(|| b.view.clone());
+        (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
+    }
+
+    /// 試験だけ: 組合せ a から b への書き換え。同じか、文書にも見え方にも出ない違いだけなら None
+    #[cfg(test)]
     pub(crate) fn between(a: &Combo, b: &Combo) -> Option<Edit> {
         if a == b {
             return None;
@@ -29,8 +41,9 @@ impl Edit {
         (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
     }
 
-    /// 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
+    /// 試験だけ: 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
     /// 当てられなければ何も変えずに誤りを返す
+    #[cfg(test)]
     pub(crate) fn apply(&self, c: &mut Combo, base: &Path) -> Result<(), String> {
         let mut next = if self.ops.is_empty() {
             c.clone()

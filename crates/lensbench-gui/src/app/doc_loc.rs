@@ -16,13 +16,12 @@ pub(super) struct DocLoc {
     pub(super) combo_path: Option<PathBuf>,
     /// 最後に組合せから作ったプロジェクト
     pub(super) built: Option<Value>,
-    /// 組合せから作ったプロジェクト（型で読み直した形）とその組合せ（新しい順、[`MADE_MAX`] まで）。serve の段から
-    /// 戻った・追った文書が前に作ったものなら、その組合せに戻す（プロジェクトから組合せを作り直すと、組合せだけが
-    /// 持つ値（面の上書きの印など）が落ちる）
-    pub(super) made: std::collections::VecDeque<(Value, Combo)>,
-    /// 最後に系を作った組合せ（今の組合せと違えば作り直す）
+    /// 組んだプロジェクト（型で読み直した形）とそのときの見え方（新しい順、[`MADE_MAX`] まで）。serve の段から
+    /// 戻った・追った文書が前に組んだものなら、その見え方に戻す
+    pub(super) made: std::collections::VecDeque<(Value, crate::gui_view::GuiView)>,
+    /// 最後に系を作った文書（今の文書と違えば作り直す）
     pub(super) built_combo: crate::combo_doc::Snap,
-    /// 最後に保存した・開いた組合せ（今の組合せと違えば未保存の変更あり）
+    /// 最後に保存した・開いた文書（今の文書と違えば未保存の変更あり）
     pub(super) saved_combo: crate::combo_doc::Snap,
 }
 
@@ -30,13 +29,13 @@ pub(super) struct DocLoc {
 pub(super) const MADE_MAX: usize = 100;
 
 impl DocLoc {
-    /// 組合せ c から作ったプロジェクト project を覚える
-    pub(super) fn remember(&mut self, project: &Value, c: &Combo) {
+    /// 見え方 view の文書から組んだプロジェクト project を覚える
+    pub(super) fn remember(&mut self, project: &Value, view: &crate::gui_view::GuiView) {
         let Some(k) = super::follow::norm(project) else {
             return;
         };
         self.made.retain(|(x, _)| *x != k);
-        self.made.push_front((k, c.clone()));
+        self.made.push_front((k, view.clone()));
         self.made.truncate(MADE_MAX);
     }
 

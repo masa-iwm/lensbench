@@ -149,7 +149,7 @@ impl App {
             }
             Step::Combo => self.tour_combo(),
             Step::Build => {
-                let p = self.c.d.doc.combo().project();
+                let p = self.c.d.doc.project();
                 self.c.build_combo(p);
             }
             Step::Layout => {
@@ -231,7 +231,7 @@ impl App {
         if let Err(e) = self.c.apply_doc_view(&[], v) {
             self.c.fail(e);
         }
-        let p = self.c.d.doc.combo().project();
+        let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
     }
@@ -255,7 +255,7 @@ impl App {
                 },
             );
         });
-        let p = self.c.d.doc.combo().project();
+        let p = self.c.d.doc.project();
         self.c.build_combo(p);
         crate::coat_defs::focus(ctx);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
@@ -357,7 +357,7 @@ impl App {
         if let Some(Some([a, _])) = spans.first().copied() {
             self.c.combo_surface_edit(&spans, a, "semi", json!(6.0));
             if !self.c.s.auto_build {
-                let p = self.c.d.doc.combo().project();
+                let p = self.c.d.doc.project();
                 self.c.build_combo(p);
             }
         }
@@ -446,7 +446,7 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = crate::swap_panel::combo_project(self.c.d.doc.combo());
+        let (proj, cands) = crate::swap_panel::combo_project(&self.c.d.doc.read_combo());
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
@@ -459,7 +459,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let n = self.c.d.doc.combo().elems().len();
+        let n = self.c.d.doc.view().len();
         sw.vars = [(1, "0.5"), (n, "1")]
             .iter()
             .map(|(k, lo)| crate::swap_panel::VarRow {
@@ -496,7 +496,7 @@ impl App {
         self.c.on_swap(crate::swap_panel::Action::Insert(0));
         // 自動で組み直さない設定では on_swap が組み直している
         if self.c.fails == fails && self.c.s.auto_build {
-            let p = self.c.d.doc.combo().project();
+            let p = self.c.d.doc.project();
             self.c.build_combo(p);
         }
     }
@@ -600,7 +600,7 @@ impl App {
         self.c.s.rays.fields = vec![1];
         self.c.s.rays.fan = "cross".into();
         self.c.rays_open = true;
-        let p = self.c.d.doc.combo().project();
+        let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.c.d.p.combo_view.select(1);
         self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
@@ -648,7 +648,7 @@ impl App {
         c.insert_plane(1);
         self.c.d.doc.replace(c);
         self.c.d.overlay.items.clear();
-        let p = self.c.d.doc.combo().project();
+        let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.c.d.p.combo_view.select(0);
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));

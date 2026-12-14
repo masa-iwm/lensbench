@@ -7,16 +7,13 @@ impl Browser {
     pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
         let mut act = None;
         let mut edit = None;
-        // 名前・設定の要約・機構部品は文書の正から読む（組合せがプロジェクトとして読めないときは名前と要約だけ
-        // 組合せから）
+        // 名前・設定の要約・機構部品は文書の正から読む（正が無ければ名前だけ）
         let md = doc.mc_doc();
-        let truth = doc.truth_ref();
-        let c = doc.combo();
         let (summary, problems) = match &md {
             Some(m) => (m.sys().settings_summary(), m.sys().settings_problems()),
-            None => (c.settings_summary(), c.settings_problems()),
+            None => (String::new(), Vec::new()),
         };
-        let name0 = truth.map_or(&c.name, |t| &t.name);
+        let name0 = doc.name().to_string();
         ui.heading(tr("Combination"));
         ui.label(tr("Double-click a row in the list (or \"Add to combination\") to add it right after the element selected in the layout figure (or at the end). The list is in the order light travels (indented rows are behind a BS branch)."));
         ui.horizontal(|ui| {
@@ -128,7 +125,9 @@ impl Browser {
                             ui.end_row();
                         }
                     });
-                if let (Some(t), Some(md)) = (truth.filter(|t| !t.mechanics.is_empty()), &md) {
+                if let (Some(t), Some(md)) =
+                    (doc.truth_ref().filter(|t| !t.mechanics.is_empty()), &md)
+                {
                     ui.separator();
                     let held = mech_rows::held_diameters(t, &self.lenses);
                     // 保持する要素（id のあるもの）と、間隔環を置ける空気（id のあるもの）
@@ -162,7 +161,7 @@ impl Browser {
                 .on_hover_text(tr("Writes a project file (.json) and loads it"))
                 .clicked()
             {
-                act = Some(Action::Build(c.project()));
+                act = Some(Action::Build(doc.project_now()));
             }
             if ui
                 .add_enabled(!w.is_empty(), egui::Button::new(tr("Clear")))

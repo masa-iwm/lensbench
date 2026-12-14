@@ -157,7 +157,7 @@ fn flow_lens_data_fill_selected_rows() {
         "fill selected rows",
         open("examples/projects/P5_triplet_blocks.json"),
     );
-    let c0 = d.app().c.d.doc.combo().clone();
+    let c0 = d.app().c.d.doc.mark_ref();
     let depth0 = d.app().c.undo_list(true).len();
     semi_cell(&mut d, 3);
     for _ in 0..2 {
@@ -181,7 +181,7 @@ fn flow_lens_data_fill_selected_rows() {
     );
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
-    assert_eq!(*d.app().c.d.doc.combo(), c0, "{}", d.app().test_state());
+    assert!(d.app().c.d.doc.is_at(&c0), "{}", d.app().test_state());
     // 貼り付け（1 つの値を選んだ 3 行へ）も 1 段
     semi_cell(&mut d, 3);
     for _ in 0..2 {
@@ -196,7 +196,7 @@ fn flow_lens_data_fill_selected_rows() {
     }
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
-    assert_eq!(*d.app().c.d.doc.combo(), c0, "{}", d.app().test_state());
+    assert!(d.app().c.d.doc.is_at(&c0), "{}", d.app().test_state());
 }
 
 /// 面 j のクリア半径の升を今のセルにする（厚さの升を押して → で。右の列は押す前に横に送られないことがある）

@@ -37,8 +37,7 @@ impl Core {
         if let Some(r) = v["rev"].as_u64() {
             self.d.follow_rev = r;
         }
-        let built = self.d.loc.built_combo.get();
-        if self.busy_core() || built != Some(self.d.doc.combo()) {
+        if self.busy_core() || !self.d.loc.built_combo.same(&self.d.doc) {
             return;
         }
         // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）
@@ -48,12 +47,12 @@ impl Core {
             ));
             return;
         }
-        let Some(c) = self.doc_combo(&v["project"], true) else {
+        let Some(m) = self.doc_mark(&v["project"], true) else {
             return;
         };
         self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.kind = Some(tr("From serve"));
-        self.adopt_project(&v["project"], c);
+        self.adopt_mark(m);
         // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）
         self.d.combo_hist.serve_step = None;
         self.d.combo_hist.from_serve = true;
@@ -66,56 +65,41 @@ impl Core {
         }
     }
 
-    /// 文書の操作を正に当て、組合せを当てた文書から作り直す（GUI だけの見る状態は今の組合せから引き継ぐ）。
-    /// 正は当てた文書のまま（組合せとの差を取り直さない）
+    /// 文書の操作を正に当てる（見え方は今の見え方を操作に合わせる）
     pub(super) fn apply_doc_ops(
         &mut self,
         ops: &[lensbench_project::doc_ops::DocOp],
-    ) -> Result<(), String> {
-        self.apply_doc_ops_to(ops, None)
-    }
-
-    /// [`Core::apply_doc_ops`]。next は窓が同じ編集を当てた組合せ（あれば合わせる代わりに使う）
-    pub(super) fn apply_doc_ops_to(
-        &mut self,
-        ops: &[lensbench_project::doc_ops::DocOp],
-        next: Option<Combo>,
     ) -> Result<(), String> {
         // Web 版の別の窓は文書を自分では変えず、操作を元のタブへ送る（当てた結果が写しで戻る）
         if self.d.popup_doc.copies.follower {
             self.msgs.push(Msg::DocOps(ops.to_vec()));
             return Ok(());
         }
-        self.d.doc.apply_ops(ops, next, &self.d.work, |_| {})
+        self.d.doc.apply_ops(ops, None, &self.d.work)
     }
 
-    /// serve の場の文書 p（プロジェクトの JSON）を今の文書にする: 正との差を操作にして当てる（組合せは正から
-    /// 合わせ、見え方は今のまま）。操作にできなければ、p から作った組合せ c をそのまま置く
-    pub(super) fn adopt_project(&mut self, p: &Value, c: Combo) {
-        let ops = match (
-            self.d.doc.truth(),
-            lensbench_project::Project::from_json(&p.to_string()),
-        ) {
-            (Some(t), Ok(q)) => lensbench_project::doc_ops::diff(&t, &q).ok(),
+    /// serve の場の文書 m を今の文書にする: 正との差を操作にして当てる（見え方は今のまま）。操作にできなければ、
+    /// m をそのまま置く
+    pub(super) fn adopt_mark(&mut self, m: crate::combo_doc::DocMark) {
+        let ops = match (self.d.doc.truth(), &m.truth) {
+            (Some(t), Some(q)) => lensbench_project::doc_ops::diff(&t, q).ok(),
             _ => None,
         };
         let done = match ops {
             Some(ops) if ops.is_empty() => true,
-            Some(ops) => self
-                .d
-                .doc
-                .apply_ops(&ops, None, &self.d.work, |_| {})
-                .is_ok(),
+            Some(ops) => self.d.doc.apply_ops(&ops, None, &self.d.work).is_ok(),
             None => false,
         };
         if !done {
-            self.d.doc.replace(c);
+            if let Err(e) = self.d.doc.put_mark(m, &self.d.work) {
+                self.fail(e);
+            }
         }
     }
 
-    /// 場の文書 p（プロジェクトの JSON）の組合せ（GUI だけの見る状態（ロック・品名・状態など）は今の組合せから
-    /// 引き継ぐ）。文書が無い・組合せで書けない・changed で GUI の最後に組んだ文書と同じなら None
-    pub(super) fn doc_combo(&self, p: &Value, changed: bool) -> Option<Combo> {
+    /// 場の文書 p（プロジェクトの JSON）の写し（見え方は前にその文書を組んだときのもの、無ければ今のもの）。
+    /// 文書が無い・組合せで書けない・changed で GUI の最後に組んだ文書と同じなら None
+    pub(super) fn doc_mark(&self, p: &Value, changed: bool) -> Option<crate::combo_doc::DocMark> {
         if p.is_null() {
             return None;
         }
@@ -123,14 +107,13 @@ impl Core {
         if changed && k == self.d.loc.built.as_ref().and_then(norm) {
             return None;
         }
-        // 前に作った文書なら、その組合せ
-        if let Some((_, c)) = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref()) {
-            return Some(c.clone());
-        }
+        // 前に組んだ文書なら、そのときの見え方
+        let made = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref());
+        let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
+        // 開くのと同じく、組合せを通して id を付けた文書にする
         let mut c = Combo::from_project(p, &self.d.work).ok()?;
-        let view = super::doc_file::project_file(self.d.doc.combo());
-        super::doc_file::apply_view(&mut c, view.get("gui"));
-        Some(c)
+        view.apply_to(&mut c);
+        Some(crate::combo_doc::ComboDoc::new(c).mark_ref())
     }
 }
 

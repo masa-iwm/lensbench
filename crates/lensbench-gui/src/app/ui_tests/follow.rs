@@ -24,7 +24,7 @@ fn gui_follows_combination_changed_through_serve() {
         "{}",
         app.test_state()
     );
-    assert_eq!(app.c.d.loc.built_combo.get(), Some(app.c.d.doc.combo()));
+    assert!(app.c.d.loc.built_combo.same(&app.c.d.doc));
     // serve の set も文書に書き戻り、GUI が追う（絞りの後の間隔）
     lensbench_engine::global()
         .call(
@@ -153,9 +153,8 @@ fn gui_changes_go_to_serve_history() {
     *h.state_mut().c.d.doc.combo_mut().stop_gap_mut() = gap + 2.0;
     settle(&mut h);
     let st = h.state();
-    assert_eq!(
-        st.c.d.loc.built_combo.get(),
-        Some(st.c.d.doc.combo()),
+    assert!(
+        st.c.d.loc.built_combo.same(&st.c.d.doc),
         "{}",
         st.test_state()
     );

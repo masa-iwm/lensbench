@@ -73,7 +73,7 @@ impl App {
             self.c.fail(format!("{t}: {e}"));
         }
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
-        let census = self.c.d.doc.combo().census();
+        let census = self.c.d.doc.census();
         if let Some(prev) = self.c.d.combo_census.replace(census) {
             let lost: Vec<String> = [
                 (prev[0].saturating_sub(census[0]), tr("{} elements")),
@@ -502,7 +502,7 @@ impl App {
                 c.d.popup_doc
                     .copies
                     .sync
-                    .combo_for(id, c.d.doc.rev, c.d.doc.combo())
+                    .combo_for(id, c.d.doc.rev, &c.d.doc)
             {
                 t.send_copy(id, &json!({ "combo": v }));
             }

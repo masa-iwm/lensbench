@@ -126,7 +126,7 @@ impl Core {
                 if count {
                     v["count_only"] = json!(true);
                 }
-                v["project"] = sp::combo_project(self.d.doc.combo()).0;
+                v["project"] = sp::combo_project(&self.d.doc.read_combo()).0;
                 v["top"] = json!(self.d.p.swap.top);
                 self.d.p.swap.running = true;
                 self.d.p.swap.result = None;
@@ -209,7 +209,10 @@ impl Core {
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
             combo::Act::Catalog => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
-            combo::Act::Build => self.build_combo(self.d.doc.combo().project()),
+            combo::Act::Build => {
+                let p = self.d.doc.project();
+                self.build_combo(p)
+            }
             combo::Act::Focus => self.request_focus(),
             combo::Act::SaveToCatalog(k) => {
                 self.p.cat_save.open_for(k, &self.d.doc);
@@ -362,17 +365,17 @@ impl Core {
                     ));
                     return;
                 };
-                let Some(loc) = self.d.doc.combo().chain().get(k).map(|s| s.loc.clone()) else {
+                let Some(id) = self.d.doc.view().span_ids().get(k).cloned() else {
                     return;
                 };
                 // ロックした要素の面の値は構成で変えない（add_row も足さない）
-                if self.d.doc.combo().get(&loc).is_some_and(|p| p.locked()) {
+                if self.d.doc.gui_view().is_locked(&id) {
                     self.fail(tr("A locked element cannot be changed"));
                     return;
                 }
-                let Some(id) = self.d.doc.combo().id_at(&loc) else {
+                if id.is_empty() {
                     return;
-                };
+                }
                 let it = crate::state_table::Item::Face(crate::state_table::Face {
                     id,
                     surf: i,

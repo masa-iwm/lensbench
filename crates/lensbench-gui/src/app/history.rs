@@ -43,15 +43,11 @@ pub(super) struct ComboHist {
     pub(super) sent: Vec<Step>,
 }
 
-/// 段の一方の側（落ち着いた文書）: 文書の正と見え方、段の名前に使う行。正が無ければ（組合せがプロジェクトとして
-/// 書けない）組合せの写し
+/// 段の一方の側（落ち着いた文書）: 文書の正と見え方（正が無ければ組合せの JSON）、段の名前に使う行
 #[derive(Clone)]
 pub(super) struct Side {
-    doc: Option<lensbench_project::Project>,
-    view: crate::gui_view::GuiView,
+    mark: crate::combo_doc::DocMark,
     rows: std::rc::Rc<crate::doc_view::DocView>,
-    /// 正が無いときだけ: 組合せ
-    snap: Option<Box<Combo>>,
     /// 試験だけ: 組合せ（戻した組合せが同じかを見る）
     #[cfg(test)]
     combo: Box<Combo>,
@@ -60,41 +56,28 @@ pub(super) struct Side {
 impl Side {
     /// 文書の今の側（組合せの変更を当ててから）
     fn of(d: &mut crate::combo_doc::ComboDoc) -> Side {
-        let doc = d.truth();
+        let mark = d.mark();
         // 名前の行は基本の文書から（今の状態を替えただけで要素の変更に見えない）
-        let rows = std::rc::Rc::new(match &doc {
+        let rows = std::rc::Rc::new(match &mark.truth {
             Some(p) => crate::doc_view::DocView::build(p, None, d.gui_view()),
             None => crate::doc_view::DocView::default(),
         });
         Side {
-            snap: doc.is_none().then(|| Box::new(d.combo().clone())),
-            doc,
+            mark,
             rows,
-            view: d.gui_view().clone(),
             #[cfg(test)]
             combo: Box::new(d.combo().clone()),
         }
     }
 
-    /// 文書 d の今の側と同じ（正と見え方。正が無ければ組合せ）
+    /// 文書 d の今の側と同じ（正と見え方。正が無ければ組合せの JSON と見え方）
     fn is(&self, d: &crate::combo_doc::ComboDoc) -> bool {
-        match (&self.doc, d.truth_ref()) {
-            (Some(a), Some(b)) => a == b && self.view == *d.gui_view(),
-            (None, None) => self.snap.as_deref() == Some(d.combo()),
-            _ => false,
-        }
+        d.is_at(&self.mark)
     }
 
     /// 文書 d をこの側にする（work は相対パスの元）
     fn put(self, d: &mut crate::combo_doc::ComboDoc, work: &Path) -> Result<(), String> {
-        match (self.doc, self.snap) {
-            (Some(q), _) => d.put_doc(q, &self.view, work),
-            (None, Some(c)) => {
-                d.replace(*c);
-                Ok(())
-            }
-            (None, None) => Err("no document".into()),
-        }
+        d.put_mark(self.mark, work)
     }
 }
 
@@ -119,15 +102,16 @@ impl Undo {
     /// a から b に変えた後の、a に戻す段
     fn between(a: &Side, b: &Side) -> Undo {
         let ops = a
-            .doc
+            .mark
+            .truth
             .as_ref()
-            .zip(b.doc.as_ref())
+            .zip(b.mark.truth.as_ref())
             .and_then(|(da, db)| lensbench_project::doc_ops::diff(db, da).ok());
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
-                to: Box::new(a.view.clone()),
-                from: Box::new(b.view.clone()),
+                to: Box::new(a.mark.view.clone()),
+                from: Box::new(b.mark.view.clone()),
                 #[cfg(test)]
                 combos: Box::new([(*a.combo).clone(), (*b.combo).clone()]),
             },
@@ -152,8 +136,8 @@ impl Undo {
             return Ok(());
         };
         let prev = Side::of(doc);
-        let t = prev.doc.clone();
-        doc.apply_ops(ops, None, work, |c| to.apply_to(c))?;
+        let t = prev.mark.truth.clone();
+        doc.apply_ops(ops, Some(to), work)?;
         // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
         #[cfg(test)]
         if crate::combo_doc::checking() {
@@ -307,7 +291,7 @@ pub(super) fn serve_step_title(l: &Value) -> String {
 
 /// 文書の写し（新規・開くの前の状態。戻すときに当てる）
 pub(super) struct NewSnap {
-    combo: Combo,
+    combo: crate::combo_doc::DocMark,
     combo_hist: ComboHist,
     file: Option<PathBuf>,
     summary: Option<Value>,
@@ -397,7 +381,7 @@ impl ComboHist {
             return;
         };
         let what = hist_names::describe_docs(
-            [last.doc.as_ref(), cur.doc.as_ref()],
+            [last.mark.truth.as_ref(), cur.mark.truth.as_ref()],
             [&last.rows, &cur.rows],
             kind,
         );
@@ -547,8 +531,8 @@ fn walk(
 pub(super) struct DocHist {
     /// 前の文書の写し。段の名前は新規・開くなど
     hist: History<NewSnap, Step>,
-    /// 文書の段を戻した・やり直した直後の組合せ（組合せを変えたら、やり直す段は使わない）
-    at: Option<Combo>,
+    /// 文書の段を戻した・やり直した直後の文書（文書を変えたら、やり直す段は使わない）
+    at: Option<crate::combo_doc::Snap>,
     /// 開くの前に段を積み、まだ読めていない（読めなければ前の文書に戻す）
     pub(super) opening: bool,
 }
@@ -570,9 +554,9 @@ impl Core {
     fn take_snap(&mut self) -> NewSnap {
         NewSnap {
             combo: {
-                let c = self.d.doc.combo().clone();
+                let m = self.d.doc.mark();
                 self.d.doc.replace(Combo::default());
-                c
+                m
             },
             combo_hist: std::mem::take(&mut self.d.combo_hist),
             file: self.d.loc.file.take(),
@@ -656,7 +640,9 @@ impl Core {
 
     /// 写しの文書の欄（系の要約・ファイルを除く）を戻す
     fn apply_snap(&mut self, n: NewSnap) -> (Option<Value>, Option<PathBuf>) {
-        self.d.doc.replace(n.combo);
+        if let Err(e) = self.d.doc.put_mark(n.combo, &self.d.work) {
+            self.fail(e);
+        }
         self.d.combo_hist = n.combo_hist;
         // serve の段は今の文書のもの: 戻した文書は serve の段を空から
         self.d.combo_hist.serve_keep = false;
@@ -708,7 +694,7 @@ impl Core {
         let cur = self.take_snap();
         self.d.docs.hist.pass(back, (cur, label));
         self.restore_doc(snap, was_empty);
-        self.d.docs.at = Some(self.d.doc.combo().clone());
+        self.d.docs.at = Some(crate::combo_doc::Snap::of(&self.d.doc));
         self.info(tr(if back { "Undone" } else { "Redone" }));
         true
     }
@@ -716,12 +702,7 @@ impl Core {
     /// 文書を替えた段をやり直せるか（戻した後に組合せを変えていない）
     fn doc_redo_ok(&self) -> bool {
         !self.d.docs.hist.is_empty(false)
-            && self
-                .d
-                .docs
-                .at
-                .as_ref()
-                .is_none_or(|c| *c == *self.d.doc.combo())
+            && self.d.docs.at.as_ref().is_none_or(|c| c.same(&self.d.doc))
     }
 
     /// 元に戻す（back）・やり直すことができるか
@@ -858,10 +839,7 @@ impl Core {
             self.d.pending_undo = None;
             return;
         }
-        if self.busy_core()
-            || self.d.load_stale
-            || self.d.loc.built_combo.get() != Some(self.d.doc.combo())
-        {
+        if self.busy_core() || self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc) {
             return;
         }
         self.d.pending_undo = None;
@@ -872,7 +850,7 @@ impl Core {
     /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
     /// そのまま）
     pub(super) fn undone(&mut self, v: &Value, back: bool) {
-        let Some(c) = self.doc_combo(&v["project"], false) else {
+        let Some(m) = self.doc_mark(&v["project"], false) else {
             // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
             self.info(tr(
                 "Undone through serve to a system that is not this combination; the window keeps the combination",
@@ -881,7 +859,10 @@ impl Core {
         };
         // 戻した段の文書をそのまま正と組合せにする（段は文書の写しなので、差の操作にしない。組合せは前に作った
         // ものなので、作り直すと文書に出ない値（空気の id の残りなど）が変わる）
-        self.d.doc.replace(c);
+        if let Err(e) = self.d.doc.put_mark(m, &self.d.work) {
+            self.fail(e);
+            return;
+        }
         self.d.combo_hist.adopt(&mut self.d.doc);
         {
             let p = self.d.doc.project();
@@ -1006,7 +987,7 @@ mod tests {
         let mut v = d.gui_view().clone();
         v.set_lock(&id, true, false);
         let w = Path::new("");
-        d.apply_ops(&[], None, w, |c| v.apply_to(c)).unwrap();
+        d.apply_ops(&[], Some(&v), w).unwrap();
         assert!(d.gui_view().is_locked(&id));
         h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
@@ -1022,7 +1003,7 @@ mod tests {
         use crate::combo_doc::{ComboDoc, Snap};
         let mut d = ComboDoc::default();
         d.sync();
-        let s = Snap::new(Some(d.combo().clone()));
+        let s = Snap::of(&d);
         assert!(s.same(&d));
         let name0 = d.combo().name.clone();
         d.combo_mut().name = "changed".into();

@@ -286,9 +286,9 @@ impl CatSave {
                 tr("Rebuild the system of the combination before saving (automatic rebuild or ▶ Build system)"),
             );
         }
+        let view = doc.view();
         let edits: usize = (self.from..=self.to)
-            .filter_map(|k| doc.combo().el(k))
-            .map(|p| p.edits().len())
+            .map(|k| view.base_edits(k).len())
             .sum();
         if edits > 0 {
             ui.label(

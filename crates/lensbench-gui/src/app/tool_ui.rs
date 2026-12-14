@@ -126,9 +126,9 @@ impl Core {
             ));
             return;
         }
-        let (_, mut cands) = sp::combo_project(self.d.doc.combo());
+        let (_, mut cands) = sp::combo_project(&self.d.doc.read_combo());
         // 同時に評価できる状態
-        cands.states = self.d.doc.combo().state_list();
+        cands.states = self.d.doc.read_combo().state_list();
         let progress = if self.d.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
@@ -269,7 +269,7 @@ impl Core {
         undo: &mut Vec<crate::optim_panel::GlassUndo>,
     ) -> Option<()> {
         use crate::optim_panel::GlassUndo;
-        let c = &self.d.doc.combo();
+        let c = &self.d.doc.read_combo();
         // 問題の構成の状態（状態の無い組合せ・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &c.state) {
             _ if c.state_count() == 0 => Vec::new(),
@@ -303,7 +303,7 @@ impl Core {
                 .iter()
                 .zip(&g.per)
                 .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| self.d.doc.combo().has_state(n))
+                .filter(|(n, _, _)| self.d.doc.read_combo().has_state(n))
                 .collect();
             if hits.is_empty() {
                 continue;
@@ -312,18 +312,15 @@ impl Core {
                 self.fail(tr("This value cannot be changed here"));
                 return None;
             };
-            let loc = self.d.doc.combo().chain().get(k)?.loc.clone();
-            let c = &self.d.doc.combo();
+            let c = &self.d.doc.read_combo();
+            let loc = c.chain().get(k)?.loc.clone();
             let p = c.get(&loc)?;
             let own = |n: &str| c.state_edit(&loc, n, face, "material");
             // 面の材料に従う状態と、その .zmx の構成
-            let users: Vec<(String, usize)> = self
-                .d
-                .doc
-                .combo()
+            let users: Vec<(String, usize)> = c
                 .state_names()
                 .filter(|n| own(n).is_none())
-                .map(|n| (n.to_string(), self.d.doc.combo().config_in(&loc, Some(n))))
+                .map(|n| (n.to_string(), c.config_in(&loc, Some(n))))
                 .collect();
             let hits: Vec<(String, String, String)> = hits
                 .into_iter()
@@ -790,8 +787,6 @@ impl Core {
             }));
             return Ok(());
         }
-        self.d
-            .doc
-            .apply_ops(ops, None, &self.d.work, |c| v.apply_to(c))
+        self.d.doc.apply_ops(ops, Some(&v), &self.d.work)
     }
 }

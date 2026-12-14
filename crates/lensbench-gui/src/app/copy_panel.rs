@@ -11,7 +11,6 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 /// 組合せの写しも要るパネルか（解析・ズーム・最適化・公差のパネルは系の写しだけで描ける）。どのパネルも別の窓は
 /// 元のタブの写しを持って自分で描き、長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）
@@ -349,8 +348,8 @@ pub(super) struct Copies {
 /// 元のタブ: 別の窓ごとに送った組合せと履歴
 #[derive(Default)]
 pub(super) struct CopySync {
-    /// 窓 id → 送った組合せの版（[`crate::combo_doc::ComboDoc::rev`]）と中身
-    combo: HashMap<u64, (u64, Combo)>,
+    /// 窓 id → 送った文書の版（[`crate::combo_doc::ComboDoc::rev`]）と中身
+    combo: HashMap<u64, (u64, crate::combo_doc::DocMark)>,
     /// 窓 id → 送った履歴
     hist: HashMap<u64, HistCopy>,
     /// 窓 id → 送った（窓から受けた）見え方
@@ -376,21 +375,29 @@ impl CopySync {
         self.tool.restart(id);
     }
 
-    /// 窓 id に送る組合せ（版 rev の combo）。前に送った版と同じなら None。前に送っていれば変わった所だけ
+    /// 窓 id に送る文書（版 rev の doc）。前に送った版と同じなら None。前に送っていれば変わった所だけ
     /// （`from` は前に送った版）、でなければ全部
-    pub(super) fn combo_for(&mut self, id: u64, rev: u64, combo: &Combo) -> Option<Value> {
-        let v = match self.combo.get(&id) {
+    pub(super) fn combo_for(
+        &mut self,
+        id: u64,
+        rev: u64,
+        doc: &crate::combo_doc::ComboDoc,
+    ) -> Option<Value> {
+        let now = match self.combo.get(&id) {
             Some((r, _)) if *r == rev => return None,
-            Some((r, c)) => match super::edit::Edit::between(c, combo) {
+            _ => doc.mark_ref(),
+        };
+        let v = match self.combo.get(&id) {
+            Some((r, m)) => match super::edit::Edit::of_marks(m, &now) {
                 Some(e) => json!({ "seq": rev, "from": r, "edit": e }),
                 // 版だけ進んで中身は同じ: 窓の版を進める（空の書き換え）
-                None if c == combo => json!({ "seq": rev, "from": r, "edit": {} }),
-                // 違うのに書き換えにできない（文書にできない組合せ）: 全部を送り直す
-                None => full(rev, combo),
+                None if doc.is_at(m) => json!({ "seq": rev, "from": r, "edit": {} }),
+                // 違うのに書き換えにできない（正の無い文書）: 全部を送り直す
+                None => full(rev, &now),
             },
-            None => full(rev, combo),
+            None => full(rev, &now),
         };
-        self.combo.insert(id, (rev, combo.clone()));
+        self.combo.insert(id, (rev, now));
         Some(v)
     }
 
@@ -415,9 +422,9 @@ impl CopySync {
     }
 }
 
-/// 組合せの全部の写し（プロジェクトと `gui.view`、文書に出ない「状態だけの値を使う」の印）
-fn full(rev: u64, combo: &Combo) -> Value {
-    json!({ "seq": rev, "full": super::doc_file::project_file(combo), "sys_own": combo.sys_own() })
+/// 文書の全部の写し（プロジェクトと `gui.view`）
+fn full(rev: u64, m: &crate::combo_doc::DocMark) -> Value {
+    json!({ "seq": rev, "full": m.file() })
 }
 
 /// 別の窓: 受けた組合せの写し
@@ -439,18 +446,13 @@ impl CopyRecv {
         self.rev.is_some()
     }
 
-    /// 組合せの写し v を combo に当てる。前の写しと続かない・当てられないなら false（全部を送り直してもらう）
-    pub(super) fn combo(&mut self, combo: &mut Combo, v: &Value) -> bool {
+    /// 文書の写し v を doc に当てる。前の写しと続かない・当てられないなら false（全部を送り直してもらう）
+    pub(super) fn combo(&mut self, doc: &mut crate::combo_doc::ComboDoc, v: &Value) -> bool {
         let seq = v["seq"].as_u64();
         if !v["full"].is_null() {
-            let full = Combo::from_project(&v["full"], Path::new("")).map(|mut c| {
-                super::doc_file::apply_view(&mut c, v["full"].get("gui"));
-                c.set_sys_own(serde_json::from_value(v["sys_own"].clone()).unwrap_or_default());
-                c
-            });
-            return match full {
-                Ok(c) => {
-                    *combo = c;
+            let full = crate::combo_doc::DocMark::of_file(&v["full"]);
+            return match full.and_then(|m| doc.put_mark(m, Path::new(""))) {
+                Ok(()) => {
                     self.rev = seq;
                     true
                 }
@@ -462,7 +464,13 @@ impl CopyRecv {
         }
         let e = serde_json::from_value::<super::edit::Edit>(v["edit"].clone());
         match (self.rev, v["from"].as_u64(), e) {
-            (Some(r), Some(from), Ok(e)) if r == from && e.apply(combo, Path::new("")).is_ok() => {
+            (Some(r), Some(from), Ok(e))
+                if r == from
+                    && (e.ops.is_empty() && e.view.is_none()
+                        || doc
+                            .apply_ops(&e.ops, e.view.as_ref(), Path::new(""))
+                            .is_ok()) =>
+            {
                 self.rev = seq;
                 true
             }
@@ -562,30 +570,38 @@ mod tests {
         c.set_state_names(&["S"]);
         c.set_state_has_sys("S", true);
         c.freeze_ids();
-        let mut win = Combo::default();
-        let v = sync.combo_for(7, 1, &c).unwrap();
+        let mut d = crate::combo_doc::ComboDoc::new(c);
+        let mut win = crate::combo_doc::ComboDoc::default();
+        let same =
+            |w: &crate::combo_doc::ComboDoc, d: &crate::combo_doc::ComboDoc| w.is_at(&d.mark_ref());
+        let v = sync.combo_for(7, 1, &d).unwrap();
         assert!(v["full"].is_object());
         assert!(recv.combo(&mut win, &v));
-        assert_eq!(win, c);
-        assert_eq!(sync.combo_for(7, 1, &c), None);
-        *c.stop_gap_mut() = 2.0;
-        let v = sync.combo_for(7, 2, &c).unwrap();
+        assert!(same(&win, &d));
+        assert!(win.gui_view().sys_own.contains("S"));
+        assert_eq!(sync.combo_for(7, 1, &d), None);
+        let gap = |d: &mut crate::combo_doc::ComboDoc, t: f64| {
+            *d.combo_mut().stop_gap_mut() = t;
+            d.sync();
+        };
+        gap(&mut d, 2.0);
+        let v = sync.combo_for(7, 2, &d).unwrap();
         assert!(v["full"].is_null() && v["edit"].is_object());
         assert!(recv.combo(&mut win, &v));
-        assert_eq!(win, c);
+        assert!(same(&win, &d));
         // 版だけ進んだ: 空の書き換えで窓の版を合わせる
-        let v = sync.combo_for(7, 3, &c).unwrap();
+        let v = sync.combo_for(7, 3, &d).unwrap();
         assert!(recv.combo(&mut win, &v));
         // 間の写しが抜けた: 断る（全部を送り直してもらう）
-        *c.stop_gap_mut() = 4.0;
-        let _lost = sync.combo_for(7, 4, &c).unwrap();
-        *c.stop_gap_mut() = 5.0;
-        let v = sync.combo_for(7, 5, &c).unwrap();
+        gap(&mut d, 4.0);
+        let _lost = sync.combo_for(7, 4, &d).unwrap();
+        gap(&mut d, 5.0);
+        let v = sync.combo_for(7, 5, &d).unwrap();
         assert!(!recv.combo(&mut win, &v));
         sync.restart(7);
-        let v = sync.combo_for(7, 5, &c).unwrap();
+        let v = sync.combo_for(7, 5, &d).unwrap();
         assert!(recv.combo(&mut win, &v));
-        assert_eq!(win, c);
+        assert!(same(&win, &d));
     }
 
     /// 見え方は変わったときだけ、窓から受けたものは送り返さない

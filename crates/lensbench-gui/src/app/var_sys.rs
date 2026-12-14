@@ -6,7 +6,7 @@ use super::*;
 impl Core {
     pub(super) fn build_param_sys(&self) -> crate::param_pick::Sys {
         let rows = &self.d.sys.ld_rows;
-        let c = &self.d.doc.combo();
+        let c = &self.d.doc.read_combo();
         let n = rows.len();
         let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
         let mut faces = vec![None; n];
@@ -84,7 +84,7 @@ impl Core {
                 v.name = b;
             }
         }
-        let c = &self.d.doc.combo();
+        let c = &self.d.doc.read_combo();
         let mut freeze = Vec::new();
         let air_names = c.air_names();
         for v in &self.d.p.opt.vars {
