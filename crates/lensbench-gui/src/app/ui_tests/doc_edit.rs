@@ -1,16 +1,17 @@
-//! レンズデータの表の値の変更を文書の操作にする口（[`lensbench_combo::doc_edit::face_ops`]）が、前の当て方（組合せに
-//! 当てて文書にする）と同じ文書になる
+//! GUI の編集が文書の操作で当たる。結果の文書は期待値（[`crate::expect`]、前の当て方＝組合せに当てて文書にしたのと
+//! 同じだった結果から作った）と比べる
 
 use super::*;
 use lensbench_combo::face_edit::FaceWrite;
 
-/// 面の表の行ごと・値ごとに、操作にした変更と組合せに当てた変更が同じ文書になり、当てられない変更はどちらも断る
+/// 面の表の行ごと・値ごとに、操作にした変更の文書が期待値と同じ（当てられない変更は断る）
 #[test]
-fn face_ops_match_the_combination_edit() {
+fn face_ops_match_the_expected_documents() {
     let _g = serial();
     let r = root();
     let mut native = 0;
     let (mut ends, mut state_gaps, mut docs, mut splits, mut bs, mut back) = (0, 0, 0, 0, 0, 0);
+    let mut ex = crate::expect::Expect::new("face_ops");
     for (f, state) in [
         ("P3_fold", None),
         ("P5_triplet_blocks", None),
@@ -49,10 +50,8 @@ fn face_ops_match_the_combination_edit() {
             ..Args::default()
         });
         settle(&mut h);
-        if let Some(s) = state {
-            h.state_mut().c.d.doc.combo_mut().state = Some(s.into());
-            h.run_steps(1);
-            settle(&mut h);
+        if state.is_some() {
+            pick_state(&mut h, state);
         }
         let core = &mut h.state_mut().c;
         let t = core.d.doc.truth().expect("truth");
@@ -64,8 +63,8 @@ fn face_ops_match_the_combination_edit() {
             &core.d.sys.ld_rows,
         );
         let m = core.face_map(&spans);
-        let combo = core.d.doc.combo().clone();
-        let st = combo.active_state();
+        let st_name = core.d.doc.gui_view().state.clone();
+        let st = st_name.as_deref();
         let rows = core.d.sys.ld_rows.clone();
         assert!(rows.len() > 2, "{f}");
         // 往路を戻って口 D へ出る分岐した BS（後の間隔は D の先の頭の空気。組合せは出る口の先に書いていた）
@@ -104,15 +103,6 @@ fn face_ops_match_the_combination_edit() {
                 let Ok((writes, _)) = m.route(j, fields, &|_, _| None, &kind) else {
                     continue;
                 };
-                let mut c = combo.clone();
-                let old = writes
-                    .iter()
-                    .try_for_each(|w| c.apply_face_write(w.clone()))
-                    .map(|()| {
-                        c.freeze_ids();
-                        c.follow_base_edits(&t);
-                        serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap()
-                    });
                 let mut via_doc = false;
                 let new = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) {
                     Some(ops) => ops.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops)),
@@ -126,11 +116,6 @@ fn face_ops_match_the_combination_edit() {
                         let Some(sd) = sd else {
                             panic!("{f} {st:?} surface {j} {key}: {writes:?} falls back");
                         };
-                        // 自分の系の値を使う状態は見え方（文書の gui は比べない）
-                        if let (Ok(sd), Ok(_)) = (&sd, &old) {
-                            use lensbench_combo::sys_parts::SysParts;
-                            assert_eq!(&sd.sys_own, c.sys_own(), "{f} {st:?} surface {j} {key}");
-                        }
                         docs += 1;
                         via_doc = true;
                         sd.map(|sd| sd.doc())
@@ -152,39 +137,42 @@ fn face_ops_match_the_combination_edit() {
                         _ => None,
                     };
                     assert_eq!(d, Some(x), "{f} {st:?} surface {j} {key}={value}");
+                    ex.line(
+                        format_args!("{f} {st:?} surface {j} {key}={value} back"),
+                        crate::expect::digest(&q),
+                    );
                     back += 1;
                     continue;
                 }
-                let new = new.map(|p| serde_json::to_value(p).unwrap());
-                match (old, new) {
-                    (Ok(mut a), Ok(mut b)) => {
-                        if via_doc {
-                            a.as_object_mut().unwrap().remove("gui");
-                            b.as_object_mut().unwrap().remove("gui");
-                        }
-                        assert_eq!(a, b, "{f} {st:?} surface {j} {key}={value}");
-                        splits += usize::from(
-                            writes
-                                .iter()
-                                .any(|w| matches!(w, FaceWrite::Reshape { .. })),
-                        );
-                        native += 1;
-                        bs += usize::from(writes.iter().any(|w| match w {
+                let new = new.map(|p| {
+                    let mut b = serde_json::to_value(p).unwrap();
+                    if via_doc {
+                        b.as_object_mut().unwrap().remove("gui");
+                    }
+                    b
+                });
+                ex.line(
+                    format_args!("{f} {st:?} surface {j} {key}={value}"),
+                    crate::expect::outcome(&new),
+                );
+                if new.is_ok() {
+                    splits += usize::from(
+                        writes
+                            .iter()
+                            .any(|w| matches!(w, FaceWrite::Reshape { .. })),
+                    );
+                    native += 1;
+                    bs += usize::from(writes.iter().any(|w| match w {
                             FaceWrite::Face { k, .. } | FaceWrite::Gap { k, .. } => {
                                 lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k])
                                     .is_some_and(|b| matches!(b, lensbench_project::Block::Splitter { spec, .. } if !spec.ports.is_empty()))
                             }
                             _ => false,
                         }));
-                        ends +=
-                            usize::from(writes.iter().any(|w| matches!(w, FaceWrite::End { .. })));
-                        state_gaps += usize::from(
-                            st.is_some()
-                                && writes.iter().any(|w| matches!(w, FaceWrite::Gap { .. })),
-                        );
-                    }
-                    (Err(_), Err(_)) => {}
-                    (a, b) => panic!("{f} {st:?} surface {j} {key}={value}: {a:?} / {b:?}"),
+                    ends += usize::from(writes.iter().any(|w| matches!(w, FaceWrite::End { .. })));
+                    state_gaps += usize::from(
+                        st.is_some() && writes.iter().any(|w| matches!(w, FaceWrite::Gap { .. })),
+                    );
                 }
             }
         }
@@ -198,9 +186,10 @@ fn face_ops_match_the_combination_edit() {
     assert!(bs > 5, "{bs}");
     // 往路を戻って D へ出る BS の後の間隔は D の先の頭の空気に書く（P16・P26 の状態ごと）
     assert!(back >= 5, "{back}");
+    ex.check();
 }
 
-/// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正と組合せが前・後に戻る
+/// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正が前・後に戻る
 #[test]
 fn face_edit_undoes_and_redoes() {
     let _g = serial();
@@ -216,10 +205,8 @@ fn face_edit_undoes_and_redoes() {
             ..Args::default()
         });
         settle(&mut h);
-        if let Some(s) = state {
-            h.state_mut().c.d.doc.combo_mut().state = Some(s.into());
-            h.run_steps(1);
-            settle(&mut h);
+        if state.is_some() {
+            pick_state(&mut h, state);
         }
         // 要素の中の面の半径と、要素の最後の面の厚さ（後の空気）
         let core = &h.state().c;
@@ -244,7 +231,6 @@ fn face_edit_undoes_and_redoes() {
             edits.insert(0, (s[0], lens_data::Col::R, json!(rows[s[0]].r * 1.2)));
         }
         for (j, col, value) in edits {
-            let c0 = h.state().c.d.doc.combo().clone();
             let p0 = h.state_mut().c.d.doc.project();
             let depth0 = h.state().c.undo_list(true).len();
             h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
@@ -253,7 +239,6 @@ fn face_edit_undoes_and_redoes() {
                 value: value.clone(),
             }));
             settle(&mut h);
-            let c1 = h.state().c.d.doc.combo().clone();
             let p1 = h.state_mut().c.d.doc.project();
             assert_ne!(p0, p1, "{f} surface {j} {col:?}={value}");
             assert_eq!(
@@ -263,11 +248,9 @@ fn face_edit_undoes_and_redoes() {
             );
             h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
             settle(&mut h);
-            assert_eq!(*h.state().c.d.doc.combo(), c0, "{f} surface {j}: undo");
             assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} surface {j}: undo");
             h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
             settle(&mut h);
-            assert_eq!(*h.state().c.d.doc.combo(), c1, "{f} surface {j}: redo");
             assert_eq!(h.state_mut().c.d.doc.project(), p1, "{f} surface {j}: redo");
         }
     }
@@ -467,13 +450,8 @@ fn table_edits_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let c = h.state().c.d.doc.combo().clone();
-    let l3 = c
-        .all()
-        .into_iter()
-        .find(|l| c.get(l).is_some_and(|p| p.id() == "L3"))
-        .and_then(|l| c.id_at(&l))
-        .expect("L3");
+    assert!(h.state().c.d.doc.view().ids().iter().any(|x| x == "L3"));
+    let l3 = "L3".to_string();
     let edits = [
         McEdit::Set(Item::Shift(0), Some("near".into()), Val::Num(0.7)),
         McEdit::Set(Item::On(l3.clone()), Some("far".into()), Val::Bool(false)),
@@ -507,7 +485,7 @@ fn table_edits_go_through_document_ops() {
         let t = d.truth().unwrap();
         let view = crate::state_table::View::default();
         assert!(
-            e.ops(&t, d.combo(), d.gui_view(), &view, &|_| None)
+            e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &|_| None)
                 .is_some(),
             "{e:?}"
         );
@@ -577,7 +555,7 @@ fn table_picks_go_through_document_ops() {
         let view = crate::state_table::View::default();
         assert!(
             matches!(
-                e.ops(&t, d.combo(), d.gui_view(), &view, &|_| None),
+                e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &|_| None),
                 Some(Ok(_))
             ),
             "{e:?}"
@@ -660,7 +638,10 @@ fn table_rows_go_through_document_ops() {
         let view = crate::state_table::View::default();
         let now = |_: &Face| Some(json!(25.0));
         assert!(
-            matches!(e.ops(&t, d.combo(), d.gui_view(), &view, &now), Some(Ok(_))),
+            matches!(
+                e.ops(&t, &*d.mc_doc().unwrap(), d.gui_view(), &view, &now),
+                Some(Ok(_))
+            ),
             "{e:?}"
         );
         h.state_mut().c.d.p.states.pending.push(e.clone());
@@ -800,11 +781,6 @@ fn element_drafts_go_through_document_ops() {
         assert_eq!(h.state().test_state()["status_error"], false, "{k}");
         if k == 3 {
             assert!(h.state().c.d.doc.gui_view().is_locked("L3"));
-            let c = h.state().c.d.doc.combo();
-            assert!(c
-                .all()
-                .iter()
-                .any(|l| c.get(l).is_some_and(|p| p.id() == "L3" && p.locked())));
         } else {
             assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
         }
@@ -844,8 +820,13 @@ fn figure_keys_go_through_document_ops() {
         .iter()
         .position(|x| x == "L3")
         .expect("L3");
-    let (from, dec) =
-        lensbench_combo::fig_edit::drag_from(h.state().c.d.doc.combo(), k, 1).unwrap();
+    let (from, dec) = lensbench_combo::fig_edit::drag_from_doc(
+        h.state().c.d.doc.truth_ref().unwrap(),
+        None,
+        k,
+        1,
+    )
+    .unwrap();
     let acts = [
         FigAct::Edit(FigEdit::Gap {
             k: Some(k),
@@ -957,7 +938,7 @@ fn mechanics_field_edits_the_document() {
     let t0 = truth(&mut h);
     let n = t0["mechanics"].as_array().map_or(0, Vec::len);
     assert!(n >= 2, "{t0}");
-    let mut ms = h.state().c.d.doc.combo().sys.mechanics.clone();
+    let mut ms = h.state().c.d.doc.truth_ref().unwrap().mechanics.clone();
     ms.pop();
     h.state_mut().c.on_catalog(crate::catalog::Action::Edit(
         crate::catalog::ComboEdit::Mechanics(ms),
@@ -1014,7 +995,7 @@ fn a_follower_window_forwards_document_edits() {
     // 元のタブが受けると当たる
     let mut m = harness(args());
     settle(&mut m);
-    let n = m.state().c.d.doc.combo().sys.mechanics.len();
+    let n = m.state().c.d.doc.truth_ref().unwrap().mechanics.len();
     for f in fwd {
         let f: Fwd = serde_json::from_value(serde_json::to_value(f).unwrap()).unwrap();
         m.state_mut().c.msgs.push(f.into_msg().expect("a message"));
@@ -1107,14 +1088,14 @@ fn figure_gap_edits_survive_the_selected_dimension_field() {
     });
     settle(&mut h);
     let gap = |h: &Harness<'static, App>, g: usize| {
-        let c = h.state().c.d.doc.combo();
+        let v = h.state().c.d.doc.view();
         if g == STOP_GAP {
-            Some(c.stop_gap())
+            v.stop_gap()
         } else {
-            c.gap_after_val(g)
+            v.gap_after(g)
         }
     };
-    assert!(h.state().c.d.doc.combo().lead_stop());
+    assert!(h.state().c.d.doc.view().lead_stop);
     for g in [0, STOP_GAP] {
         let v = gap(&h, g).expect("gap");
         let view = &mut h.state_mut().c.d.p.combo_view;
@@ -1191,9 +1172,6 @@ fn beams_and_finishes_go_through_document_ops() {
     assert_eq!(h.state().test_state()["status_error"], false);
     let t = h.state_mut().c.d.doc.truth().unwrap();
     assert_eq!(finishes(&t).unwrap(), list);
-    // 組合せも文書に合わせて変わる
-    let c = h.state().c.d.doc.combo();
-    assert_eq!(c.sys.beams, beams);
     for _ in 0..2 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
@@ -1345,15 +1323,7 @@ fn bs_port_edits_go_through_document_ops() {
         }
     }
     // 分岐をやめると、口 B の先が BS の後の並びになる
-    assert!(h
-        .state()
-        .c
-        .d
-        .doc
-        .combo()
-        .ids()
-        .iter()
-        .any(|x| x == "M_TEST"));
+    assert!(h.state().c.d.doc.view().ids().iter().any(|x| x == "M_TEST"));
     for _ in 0..edits.len() {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
@@ -1436,7 +1406,7 @@ fn state_group_and_path_bar_goes_through_document_ops() {
         .c
         .apply_fig(FigAct::State(Some("near".into())));
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo().active_state(), Some("near"));
+    assert_eq!(h.state().c.d.doc.gui_view().state.as_deref(), Some("near"));
     // 元に戻すの段は文書の操作と、状態を選ぶ見え方の変更
     for _ in 0..9 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);

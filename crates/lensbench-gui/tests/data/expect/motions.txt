@@ -1,0 +1,15 @@
+P5_triplet_blocks Z1: 0d65af5c80d83219
+P5_triplet_blocks L2: dce3e81166d19f26
+P5_triplet_blocks STO1: refused
+P5_triplet_blocks Z2: 3a7690a85fd945bd
+P6_states_focus_group L1: 7217594b63b241dd
+P6_states_focus_group L2: 0c62f98044637a19
+P6_states_focus_group STO1: refused
+P6_states_focus_group L3: e56b877921ead5df
+P6_states_focus_group front: 83aba5fb7cd2bc1d
+P17_zoom_three_groups STO1: refused
+P17_zoom_three_groups G1: ef2ccfa5331c5919
+P17_zoom_three_groups L1: f42973403e300817
+P17_zoom_three_groups L2: 87b113ee675ab017
+P17_zoom_three_groups G2: 42fc6ae80dcebbcb
+P17_zoom_three_groups G3: 074ad57617d795c3

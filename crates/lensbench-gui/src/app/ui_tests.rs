@@ -103,6 +103,15 @@ fn settle(h: &mut Harness<'static, App>) {
     }
 }
 
+/// 今の状態を選ぶ（見え方の編集）。要求が片付くまで回す
+fn pick_state(h: &mut Harness<'static, App>, s: Option<&str>) {
+    let mut v = h.state().c.d.doc.gui_view().clone();
+    v.state = s.map(str::to_string);
+    h.state_mut().c.apply_doc_view(&[], v).expect("state");
+    h.run_steps(1);
+    settle(h);
+}
+
 /// 文言で探して押し、要求が片付くまで回す
 fn click(h: &mut Harness<'static, App>, label: &str) {
     h.get_by_label(label).click_accesskit();

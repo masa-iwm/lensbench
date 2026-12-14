@@ -1,15 +1,15 @@
-//! 道具（焦点合わせ・最適化の玉と群の動き）の編集が文書の操作で当たり、前の当て方（組合せに当てて文書にする）と
-//! 同じ文書になる
+//! 道具（焦点合わせ・最適化の玉と群の動き・ガラスの置き換え・カタログ・表）の編集が文書の操作で当たる。結果の文書は
+//! 期待値（[`crate::expect`]、前の当て方＝組合せに当てて文書にしたのと同じだった結果から作った）と比べる
 
 use super::*;
 
-/// 像面を近軸の焦点に合わせる（像面までの空気）は文書の操作で当たり、前の当て方（組合せの像面までの空気）と同じ
-/// 文書になる
+/// 像面を近軸の焦点に合わせる（像面までの空気）は文書の操作で当たり、期待値の文書になる
 #[test]
 fn image_gap_goes_through_document_ops() {
     let _g = serial();
     let r = root();
     let mut n = 0;
+    let mut ex = crate::expect::Expect::new("image_gap");
     // 群の最後の往路を戻る鏡（像面までの空気は群の後ろ）
     let dir = std::env::temp_dir().join(format!("lb-image-gap-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -47,41 +47,29 @@ fn image_gap_goes_through_document_ops() {
             ..Args::default()
         });
         settle(&mut h);
-        if let Some(s) = state {
-            h.state_mut().c.d.doc.combo_mut().state = Some(s.into());
-            h.run_steps(1);
-            settle(&mut h);
+        if state.is_some() {
+            pick_state(&mut h, state);
         }
         let core = &mut h.state_mut().c;
-        let t = core.d.doc.truth().expect("truth");
-        let mut c = core.d.doc.combo().clone();
-        {
-            let Some(mut g) = c.image_gap() else {
-                continue;
-            };
-            *g = 123.25;
-        }
-        c.freeze_ids();
-        c.follow_base_edits(&t);
-        let mut old = serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap();
-        core.set_image_gap(123.25).expect(f);
-        let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
-        for v in [&mut old, &mut new] {
+        let got = core.set_image_gap(123.25).map(|()| {
+            let mut v = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
             v.as_object_mut().unwrap().remove("gui");
-        }
-        assert_eq!(old, new, "{f} {state:?}");
-        n += 1;
+            v
+        });
+        ex.line(format_args!("{f} {state:?}"), crate::expect::outcome(&got));
+        n += usize::from(got.is_ok());
     }
     assert!(n > 6, "{n}");
+    ex.check();
 }
 
-/// 最適化の玉・群の動きは文書の操作で当たり、組合せの要素・群の置き方に足したときと同じ文書になる。元に戻すと前の
-/// 文書に戻る
+/// 最適化の玉・群の動きは文書の操作で当たり、期待値の文書になる（動かせない要素・群は断る）。元に戻すと前の文書に戻る
 #[test]
 fn motions_go_through_document_ops() {
     let _g = serial();
     let r = root();
     let mut n = 0;
+    let mut ex = crate::expect::Expect::new("motions");
     for f in [
         "P5_triplet_blocks",
         "P6_states_focus_group",
@@ -96,41 +84,10 @@ fn motions_go_through_document_ops() {
         settle(&mut h);
         let core = &mut h.state_mut().c;
         let t0 = core.d.doc.truth().expect("truth");
-        let c0 = core.d.doc.combo().clone();
-        let mut names: Vec<String> = c0.ids_all().into_iter().map(|(_, id)| id).collect();
-        names.extend(c0.groups().iter().map(|g| g.name.clone()));
+        let mut names = lensbench_combo::beam_doc::elem_ids(&t0);
+        names.extend(crate::expect::group_ids(&t0));
         for id in names {
             let d = [0.1, -0.2, 0.5, 0.0, 1.0];
-            // 前の当て方: 組合せの要素・群の置き方に足す
-            let mut c = c0.clone();
-            let old = match c.ids_all().into_iter().find(|(_, x)| *x == id) {
-                Some((l, _)) => {
-                    let p = c.get(&l).unwrap();
-                    let ok = p.has_state_place()
-                        && p.kind() != combo::ElemKind::Mirror
-                        && !c.has_state_place_values(&l);
-                    let o = p.base_place();
-                    let base = lensbench_project::Place {
-                        decenter: o.decenter,
-                        tilt: o.tilt,
-                        ..Default::default()
-                    };
-                    let new = base.moved_by(d).filter(|_| ok);
-                    new.map(|new| {
-                        c.get_mut(&l).unwrap().set_base_place(combo::StatePlace {
-                            decenter: new.decenter,
-                            tilt: new.tilt,
-                        })
-                    })
-                }
-                None => {
-                    let g = c.groups().iter().position(|g| g.name == id).unwrap();
-                    let ok =
-                        c.state_item_count(&id, "decenter") + c.state_item_count(&id, "tilt") == 0;
-                    let new = c.groups()[g].place.moved_by(d).filter(|_| ok);
-                    new.map(|new| c.group_at_mut(g).unwrap().place = new)
-                }
-            };
             let vals: Vec<(String, f64)> =
                 ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"]
                     .iter()
@@ -138,33 +95,27 @@ fn motions_go_through_document_ops() {
                     .map(|(k, x)| (format!("{id}.{k}"), x))
                     .collect();
             let got = core.apply_motions(&vals);
-            match (old, got) {
-                (Some(()), Ok((_, undo))) => {
-                    c.freeze_ids();
-                    c.follow_base_edits(&t0);
-                    let mut a =
-                        serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap();
+            match got {
+                Ok((_, undo)) => {
                     let mut b = serde_json::to_value(core.d.doc.truth().unwrap()).unwrap();
-                    for v in [&mut a, &mut b] {
-                        v.as_object_mut().unwrap().remove("gui");
-                    }
-                    assert_eq!(a, b, "{f} {id}");
+                    b.as_object_mut().unwrap().remove("gui");
+                    ex.line(format_args!("{f} {id}"), crate::expect::digest(&b));
                     core.undo_motions(&undo);
                     assert_eq!(core.d.doc.truth().unwrap(), t0, "{f} {id} undo");
                     n += 1;
                 }
-                (None, Err(_)) => {}
-                (a, b) => panic!("{f} {id}: {a:?} / {b:?}"),
+                Err(_) => ex.line(format_args!("{f} {id}"), "refused"),
             }
         }
     }
     assert!(n > 5, "{n}");
+    ex.check();
 }
 
 /// 多重構成の表の見え方の編集（今の状態・コメント行・行の並び）とピックアップつきの構成を足す編集は、文書の操作と
-/// 見え方で当たり、前の当て方（組合せに当てる）と同じ文書と見え方になる。元に戻すと前の文書に戻る
+/// 見え方で当たり、期待値の文書と見え方になる。元に戻すと前の文書に戻る
 #[test]
-fn table_view_edits_match_the_combo_path() {
+fn table_view_edits_match_the_expected_documents() {
     use crate::state_table::{Item, McEdit, Val};
     let _g = serial();
     let r = root();
@@ -231,6 +182,7 @@ fn table_view_edits_match_the_combo_path() {
         v.as_object_mut().unwrap().remove("gui");
         v
     };
+    let mut ex = crate::expect::Expect::new("table_view_edits");
     for (f, edits) in cases {
         let mut h = harness(Args {
             open: Some(r.join(format!("examples/projects/{f}.json"))),
@@ -244,13 +196,6 @@ fn table_view_edits_match_the_combo_path() {
         for e in edits {
             let core = &mut h.state_mut().c;
             assert!(core.d.doc.truth().is_some(), "{f}");
-            // 前の当て方: 組合せの写しに当てる
-            let mut c = core.d.doc.combo().clone();
-            e.apply_combo(&mut c, &core.d.p.states, &|_| None);
-            c.freeze_ids();
-            let old =
-                strip(serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap());
-            let old_view = crate::gui_view::GuiView::of(&c);
             core.d.p.states.pending.push(e.clone());
             core.apply_mc_edits();
             settle(&mut h);
@@ -258,8 +203,14 @@ fn table_view_edits_match_the_combo_path() {
             assert_eq!(st["status_error"], false, "{f} {e:?} {}", st["status"]);
             let core = &mut h.state_mut().c;
             let new = strip(serde_json::to_value(core.d.doc.truth().unwrap()).unwrap());
-            assert_eq!(old, new, "{f} {e:?}");
-            assert_eq!(&old_view, core.d.doc.gui_view(), "{f} {e:?}");
+            ex.line(
+                format_args!("{f} {e:?}"),
+                format_args!(
+                    "{} {}",
+                    crate::expect::digest(&new),
+                    crate::expect::digest(core.d.doc.gui_view())
+                ),
+            );
         }
         for _ in 0..n {
             h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -267,6 +218,7 @@ fn table_view_edits_match_the_combo_path() {
         }
         assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f}");
     }
+    ex.check();
 }
 
 /// レンズデータの表の「多重構成の行にする」は表の「+ 行」と同じ編集（文書の操作）で、どの状態も今の値を持つ面の行を
@@ -298,16 +250,6 @@ fn config_row_goes_through_the_table_edit() {
         .find(|s| rows[s[0]].r.is_finite() && rows[s[0]].r != 0.0)
         .map(|s| s[0])
         .expect("a curved surface");
-    // 前の当て方: 組合せの写しに行を足す
-    let core = &mut h.state_mut().c;
-    let faces = core.face_index();
-    let ld = core.d.sys.ld_rows.clone();
-    let now = |f: &crate::state_table::Face| -> Option<Value> {
-        let j = *faces.get(&(f.id.clone(), f.surf))?;
-        crate::app::ld_combo::face_value(ld.get(j)?, &f.field)
-    };
-    let mut c = core.d.doc.combo().clone();
-    let mut v = core.d.p.states.clone();
     h.state_mut()
         .update(Msg::LensData(lens_data::Act::ConfigRow {
             j,
@@ -326,16 +268,15 @@ fn config_row_goes_through_the_table_edit() {
         .cloned()
         .expect("a pinned row");
     assert!(matches!(it, Item::Face(_)), "{it:?}");
-    crate::state_table::add_row(&mut c, &mut v, it.clone(), &now);
-    c.freeze_ids();
     let strip = |mut v: Value| {
         v.as_object_mut().unwrap().remove("gui");
         v
     };
-    let old = strip(serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap());
     let p1 = core.d.doc.project();
     assert_ne!(p0, p1);
-    assert_eq!(old, strip(p1));
+    let mut ex = crate::expect::Expect::new("config_row");
+    ex.line(format_args!("{it:?}"), crate::expect::digest(&strip(p1)));
+    ex.check();
     // 並びを変えると、表は文書の見え方の順に行を並べる
     let order = vec![it.clone(), Item::On("L3".into())];
     core.d.p.states.pending.push(McEdit::Order(order.clone()));
@@ -431,7 +372,7 @@ fn face_picks_follow_the_base_value() {
         matches!(
             e.ops(
                 &t,
-                core.d.doc.combo(),
+                &*core.d.doc.mc_doc().unwrap(),
                 core.d.doc.gui_view(),
                 &core.d.p.states,
                 &now
@@ -446,13 +387,14 @@ fn face_picks_follow_the_base_value() {
     assert!((r1 - want).abs() < 1e-9, "{r1} {want}");
 }
 
-/// ガラスの置き換えの状態の材料の上書きは文書の操作で当たり、前の当て方（組合せの状態の面の上書き）と同じ文書に
-/// なる。前の値に戻すと前の文書に戻る
+/// ガラスの置き換えの状態の材料の上書きは文書の操作で当たり、期待値の文書になる（面の無い要素は書かない）。前の値に
+/// 戻すと前の文書に戻る
 #[test]
 fn glass_state_writes_go_through_document_ops() {
     let _g = serial();
     let r = root();
     let mut n = 0;
+    let mut ex = crate::expect::Expect::new("glass_state_writes");
     for f in [
         "P6_states_focus_group",
         "P7_zmx_groups",
@@ -471,33 +413,42 @@ fn glass_state_writes_go_through_document_ops() {
         settle(&mut h);
         let core = &mut h.state_mut().c;
         let ids = core.d.doc.view().span_ids();
-        let chain = core.d.doc.combo().chain();
-        let states: Vec<String> = core.d.doc.combo().state_names().map(String::from).collect();
-        for (k, s) in chain.iter().enumerate() {
-            let Some(id) = ids.get(k).filter(|x| !x.is_empty()) else {
-                continue;
-            };
+        let states: Vec<String> = (core.d.doc.truth_ref().expect("truth").states.iter())
+            .map(|s| s.name.clone())
+            .collect();
+        for id in ids.iter().filter(|x| !x.is_empty()) {
             for st in &states {
                 let t0 = core.d.doc.truth().expect("truth");
-                let before = core.d.doc.combo().state_edit(&s.loc, st, 0, "material");
-                let mut c = core.d.doc.combo().clone();
-                c.set_state_edit(&s.loc, st, 0, "material", json!("N-SF5"));
-                // 面の無い要素（絞り・BS など）は前の当て方でも書かない
-                if c == *core.d.doc.combo() {
-                    continue;
-                }
-                c.freeze_ids();
-                c.follow_base_edits(&t0);
-                let mut old =
-                    serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap();
+                // 状態の面 0 の材料の上書き（ガラスの置き換えの元に戻すが書き戻す値）
+                let before = t0
+                    .states
+                    .iter()
+                    .find(|s| s.name == *st)
+                    .and_then(|s| {
+                        s.set
+                            .get(id.as_str())?
+                            .get("surface_edits")?
+                            .as_array()
+                            .cloned()
+                    })
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|e| lensbench_combo::combo_tree::edit_items(&e).unwrap_or_default())
+                    .find(|(k, field, _)| *k == 0 && field == "material")
+                    .map(|(_, _, v)| v);
                 let w = [(st.clone(), Some(json!("N-SF5")))];
-                let got = core.state_materials(id, 0, &w).expect(f);
-                assert_eq!(got, *id, "{f}");
+                let got = core.state_materials(id, 0, &w);
                 let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
-                for v in [&mut old, &mut new] {
-                    v.as_object_mut().unwrap().remove("gui");
-                }
-                assert_eq!(old, new, "{f} {id} {st}");
+                new.as_object_mut().unwrap().remove("gui");
+                // 面の無い要素（絞り・BS など）は書かない
+                let mut was = serde_json::to_value(&t0).unwrap();
+                was.as_object_mut().unwrap().remove("gui");
+                let Some(got) = got.ok().filter(|_| new != was) else {
+                    ex.line(format_args!("{f} {id} {st}"), "refused");
+                    continue;
+                };
+                assert_eq!(got, *id, "{f}");
+                ex.line(format_args!("{f} {id} {st}"), crate::expect::digest(&new));
                 // ガラスの置き換えの元に戻すの道で戻す
                 core.undo_glass(&[crate::optim_panel::GlassUndo::State {
                     id: got,
@@ -516,10 +467,11 @@ fn glass_state_writes_go_through_document_ops() {
         }
     }
     assert!(n > 10, "{n}");
+    ex.check();
 }
 
 /// カタログのパネルの編集（選んだ要素の後・最後に玉を足す、玉を差し替える、機構部品を足す）は文書の操作で当たり、
-/// 前の当て方（組合せに直接）と同じ文書になる
+/// 期待値の文書になる
 #[test]
 fn catalog_edits_go_through_document_ops() {
     use crate::catalog::{LensRow, RowKind};
@@ -545,6 +497,7 @@ fn catalog_edits_go_through_document_ops() {
         ..Default::default()
     };
     let (mut n, mut replaced) = (0, 0);
+    let mut ex = crate::expect::Expect::new("catalog_edits");
     for f in [
         "P3_fold",
         "P5_triplet_blocks",
@@ -563,7 +516,7 @@ fn catalog_edits_go_through_document_ops() {
         });
         settle(&mut h);
         let core = &mut h.state_mut().c;
-        let len = core.d.doc.combo().len();
+        let len = core.d.doc.view().span_ids().len();
         let mut cases: Vec<(Option<usize>, bool)> = vec![(None, false), (None, true)];
         cases.extend((0..len).flat_map(|k| [(Some(k), false), (Some(k), true)]));
         for (at, repl) in cases {
@@ -578,33 +531,19 @@ fn catalog_edits_go_through_document_ops() {
                 (false, _) => core.d.doc.add_row(&lens, &[]),
             };
             let t0 = core.d.doc.truth().expect("truth");
-            let mut c = core.d.doc.combo().clone();
-            match &e {
-                CatEdit::Fig { edits, .. } => {
-                    for x in edits {
-                        lensbench_combo::fig_edit::fig_on_combo(&mut c, x);
-                    }
-                }
-                CatEdit::Mechanics(ms) => c.sys.mechanics = ms.clone(),
-                CatEdit::Replace(k, p) => {
-                    *c.el_mut(*k).unwrap() = (**p).clone();
-                    replaced += 1;
-                }
-            }
-            c.freeze_ids();
-            c.follow_base_edits(&t0);
-            let Ok(old) = crate::app::doc_file::doc_of(&c) else {
-                continue;
-            };
+            replaced += usize::from(matches!(e, CatEdit::Replace(..)));
             let fails = core.fails;
             core.apply_cat(e);
-            assert_eq!(core.fails, fails, "{f} {at:?} {repl}");
-            let mut old = serde_json::to_value(old).unwrap();
-            let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
-            for v in [&mut old, &mut new] {
-                v.as_object_mut().unwrap().remove("gui");
+            if core.fails != fails {
+                ex.line(format_args!("{f} {at:?} {repl}"), "refused");
+                continue;
             }
-            assert_eq!(old, new, "{f} {at:?} {repl}");
+            let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            new.as_object_mut().unwrap().remove("gui");
+            ex.line(
+                format_args!("{f} {at:?} {repl}"),
+                crate::expect::digest(&new),
+            );
             core.back_to_doc(mark).expect(f);
             let back = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
             assert_eq!(back, serde_json::to_value(&t0).unwrap(), "{f} {at:?} back");
@@ -612,16 +551,18 @@ fn catalog_edits_go_through_document_ops() {
         }
     }
     assert!(n > 40 && replaced > 5, "{n} {replaced}");
+    ex.check();
 }
 
 /// 像面の行に面を足す（経路の最後の要素の後の平面）と、群の端の要素を外す・入れ替える組合せの欄の編集は文書の操作で
-/// 当たり、前の当て方（組合せの insert_plane・remove_chain・swap_chain）と同じ文書になる。元に戻すと前の文書
+/// 当たり、期待値の文書になる（外せない・入れ替えられない所は断る）。元に戻すと前の文書
 #[test]
 fn image_plane_and_group_edges_go_through_document_ops() {
     use crate::catalog::ComboEdit as E;
     let _g = serial();
     let r = root();
     let mut n = 0;
+    let mut ex = crate::expect::Expect::new("image_plane_and_group_edges");
     for f in [
         "P17_zoom_three_groups",
         "P6_states_focus_group",
@@ -635,11 +576,6 @@ fn image_plane_and_group_edges_go_through_document_ops() {
         });
         settle(&mut h);
         let p0 = h.state_mut().c.d.doc.project();
-        let doc = |c: &crate::combo::Combo| {
-            let mut v = serde_json::to_value(crate::app::doc_file::doc_of(c).unwrap()).unwrap();
-            v.as_object_mut().unwrap().remove("gui");
-            v
-        };
         let now = |h: &mut Harness<'static, App>| {
             let mut v =
                 serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap();
@@ -647,16 +583,16 @@ fn image_plane_and_group_edges_go_through_document_ops() {
             v
         };
         // 像面の行の前に足す
-        let mut old = h.state().c.d.doc.combo().clone();
-        old.insert_plane(old.chain().len());
-        old.freeze_ids();
         let last = h.state().c.d.sys.ld_rows.len() - 1;
         h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
             json!({"op": "insert_surface", "at": last}),
         ])));
         settle(&mut h);
         assert_eq!(h.state().test_state()["status_error"], false, "{f}");
-        assert_eq!(now(&mut h), doc(&old), "{f} image plane");
+        ex.line(
+            format_args!("{f} image plane"),
+            crate::expect::digest(&now(&mut h)),
+        );
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
         assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} undo");
@@ -669,22 +605,16 @@ fn image_plane_and_group_edges_go_through_document_ops() {
                 continue;
             }
             for (e, d) in [(E::Remove(k), 0), (E::Swap(k, -1), -1), (E::Swap(k, 1), 1)] {
-                let c0 = h.state().c.d.doc.combo().clone();
-                if d != 0 && !c0.can_swap(k, d) {
-                    continue;
-                }
-                let mut old = c0.clone();
-                if d == 0 {
-                    old.remove_chain(k);
-                } else {
-                    old.swap_chain(k, d);
-                }
-                old.freeze_ids();
                 let r = h.state_mut().c.combo_edit(e);
                 settle(&mut h);
                 if r.is_ok() {
-                    assert_eq!(now(&mut h), doc(&old), "{f} {k} {d}");
+                    ex.line(
+                        format_args!("{f} {k} {d}"),
+                        crate::expect::digest(&now(&mut h)),
+                    );
                     n += 1;
+                } else {
+                    ex.line(format_args!("{f} {k} {d}"), "refused");
                 }
                 h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
                 settle(&mut h);
@@ -693,4 +623,5 @@ fn image_plane_and_group_edges_go_through_document_ops() {
         }
     }
     assert!(n >= 6, "{n}");
+    ex.check();
 }

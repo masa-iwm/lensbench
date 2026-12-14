@@ -22,6 +22,8 @@ use lensbench_combo::{combo_from, combo_groups};
 mod combo_tree;
 mod crash;
 mod doc_view;
+#[cfg(test)]
+mod expect;
 mod export_table;
 pub mod ext;
 mod figure_view;

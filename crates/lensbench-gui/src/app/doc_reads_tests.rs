@@ -1,16 +1,15 @@
-//! 文書から読む差し替えのパネル・最適化の変数・ガラスの置き換えの読み口と、消した後の戻し方の数え方が、前の読み方（文書から作った組合せ）と
-//! 同じ答え: 例題の全部と合成の系（状態・入れ子の群・BS の口の先の群）で、状態を足し、要素の置き方・群の移動・
-//! 面の材料を状態に書いてから比べる
+//! 文書から読む差し替えのパネル・最適化の変数・ガラスの置き換えの読み口と、消した後の戻し方の数え方の答えが期待値
+//! （[`crate::expect`]、前の読み方＝文書から作った組合せと同じだった答えから作った）と同じ: 例題の全部と合成の系
+//! （状態・入れ子の群・BS の口の先の群）で、状態を足し、要素の置き方・群の移動・面の材料を状態に書いてから
 
-use crate::combo::Combo;
-use crate::combo_doc::ComboDoc;
-use crate::state_table::McRead;
-use lensbench_combo::sys_parts::SysParts;
+use crate::combo_doc::{ComboDoc, DocMark};
+use crate::state_table::{Face, Item, McDoc, McEdit, McRead, Val};
+use lensbench_project::Project;
 use serde_json::Value;
 
-/// 例題と合成の系の (名前, JSON, 相対パスの元)
-fn systems() -> Vec<(String, Value, std::path::PathBuf)> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+/// 例題と合成の系の (名前, 開いた文書)
+fn systems() -> Vec<(String, Project)> {
+    let root = crate::expect::root();
     let mut out = Vec::new();
     for dir in [
         root.join("examples/projects"),
@@ -24,49 +23,96 @@ fn systems() -> Vec<(String, Value, std::path::PathBuf)> {
         names.sort();
         for p in names {
             let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-            out.push((p.display().to_string(), v, dir.clone()));
+            if let Ok(d) = lensbench_combo::doc_open::open(&v, &dir) {
+                out.push((p.display().to_string(), d));
+            }
         }
     }
     out
 }
 
-/// 組合せ c に状態を足し（無ければ 2 つ）、最後の状態に 1 つ目の要素の偏心・最初の群の移動・各要素の面 0 の材料を書く
-fn with_state_values(mut c: Combo) -> Combo {
-    c.freeze_ids();
-    if c.state_count() == 0 {
-        c.add_state("Config 1", None);
-        c.add_state("Config 2", Some("Config 1"));
+/// 表の編集 e を文書 p に当てる（当てられなければそのまま）
+fn edit(p: &mut Project, e: McEdit) {
+    let view = crate::state_table::View::default();
+    let gv = crate::gui_view::GuiView::default();
+    let read = McDoc::of(p, None, &gv.sys_own);
+    if let Some(Ok((ops, _))) = e.ops(p, &read, &gv, &view, &|_| None) {
+        if let Ok(q) = lensbench_project::doc_ops::apply(p, &ops) {
+            *p = q;
+        }
     }
-    let last = c.state_list().last().cloned().unwrap();
-    if let Some((_, id)) = c.ids_all().first().cloned() {
-        c.set_state_item(&last, &id, "decenter", Some(serde_json::json!([0.25, 0.0])));
-    }
-    if !c.groups().is_empty() {
-        c.set_group_state_shift(0, &last, Some(1.5));
-    }
-    for s in c.chain() {
-        c.set_state_edit(&s.loc, &last, 0, "material", Value::from("N-BK7"));
-    }
-    c
 }
 
-/// 文書 d と、その組合せ（試験だけが持つ、文書から作ったもの）
+/// 文書 p に状態を足し（無ければ 2 つ）、最後の状態に 1 つ目の要素の偏心・最初の群の移動・基本の経路の要素の面 0 の
+/// 材料を書く
+fn with_state_values(mut p: Project) -> Project {
+    if p.states.is_empty() {
+        for (name, from) in [("Config 1", None), ("Config 2", Some("Config 1"))] {
+            edit(
+                &mut p,
+                McEdit::AddState {
+                    name: name.into(),
+                    from: from.map(str::to_string),
+                    after: from.map(str::to_string),
+                },
+            );
+        }
+    }
+    let last = p.states.last().map(|s| s.name.clone());
+    if let (Some(id), Some(n)) = (lensbench_combo::beam_doc::elem_ids(&p).first(), &last) {
+        let op = lensbench_project::doc_ops::DocOp::SetState {
+            state: n.clone(),
+            block: Some(id.clone()),
+            fields: serde_json::json!({"decenter": [0.25, 0.0]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        };
+        p = lensbench_project::doc_ops::apply(&p, &[op]).unwrap();
+    }
+    if !crate::expect::group_ids(&p).is_empty() {
+        edit(
+            &mut p,
+            McEdit::Set(Item::Shift(0), last.clone(), Val::Num(1.5)),
+        );
+    }
+    let ids: Vec<String> = lensbench_project::rows::rows(&p)
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    for id in ids {
+        let face = Item::Face(Face {
+            id,
+            surf: 0,
+            field: "material".into(),
+            idx: None,
+        });
+        edit(
+            &mut p,
+            McEdit::Set(face, last.clone(), Val::Text("N-BK7".into())),
+        );
+    }
+    p
+}
+
+/// 文書 d（基本と、状態を選んだもの）
 fn docs() -> Vec<(String, ComboDoc)> {
     let mut out = Vec::new();
-    for (name, v, dir) in systems() {
-        let Ok(c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        for c in [c.clone(), with_state_values(c)] {
+    for (name, p) in systems() {
+        for (tag, p) in [("plain", p.clone()), ("valued", with_state_values(p))] {
             let states: Vec<Option<String>> = std::iter::once(None)
-                .chain(c.state_list().into_iter().map(Some))
+                .chain(p.states.iter().map(|s| Some(s.name.clone())))
                 .collect();
             for st in states {
-                let mut c = c.clone();
-                c.state = st.clone();
-                let d = ComboDoc::new(c);
+                let mut view = crate::gui_view::GuiView::default();
+                view.state.clone_from(&st);
+                let d = ComboDoc::of_mark(DocMark {
+                    truth: Some(p.clone()),
+                    view,
+                    raw: None,
+                });
                 if d.truth_ref().is_some() {
-                    out.push((format!("{name} {st:?}"), d));
+                    out.push((format!("{name} {tag} {st:?}"), d));
                 }
             }
         }
@@ -75,111 +121,107 @@ fn docs() -> Vec<(String, ComboDoc)> {
     out
 }
 
+/// 名前（リポジトリの根から）
+fn short(name: &str) -> String {
+    let i = name
+        .rfind("examples")
+        .or_else(|| name.rfind("crates"))
+        .unwrap_or(0);
+    name[i..].replace('\\', "/")
+}
+
+/// 文書の指紋（試験の系の作り方が前と同じ）
 #[test]
-fn swap_project_matches_the_combination() {
+fn test_documents_match_the_expected_documents() {
+    let mut ex = crate::expect::Expect::new("doc_reads_docs");
     for (name, d) in docs() {
-        let (p0, c0) = crate::swap_panel::combo_project(d.combo());
-        let (p1, c1) = crate::swap_panel::doc_project(d.truth_ref().unwrap());
-        assert_eq!(p0, p1, "{name}");
-        assert_eq!(c0.blocks, c1.blocks, "{name}");
-        assert_eq!(c0.gaps, c1.gaps, "{name}");
-        assert_eq!(c0.base, c1.base, "{name}");
-        assert_eq!(c1.states, d.combo().state_list(), "{name}");
+        ex.line(
+            short(&name),
+            format_args!(
+                "{} {}",
+                crate::expect::digest(d.truth_ref().unwrap()),
+                crate::expect::digest(d.gui_view())
+            ),
+        );
     }
+    ex.check();
 }
 
 #[test]
-fn variable_names_match_the_combination() {
-    let (mut airs, mut moves) = (0, 0);
+fn swap_project_matches_the_expected_values() {
+    let mut ex = crate::expect::Expect::new("doc_reads_swap");
     for (name, d) in docs() {
-        let c = d.combo();
+        let (p1, c1) = crate::swap_panel::doc_project(d.truth_ref().unwrap());
+        let got = format!(
+            "{p1:?} {:?} {:?} {:?} {:?}",
+            c1.blocks, c1.gaps, c1.base, c1.states
+        );
+        ex.line(short(&name), crate::expect::digest(&got));
+    }
+    ex.check();
+}
+
+#[test]
+fn variable_names_match_the_expected_values() {
+    let mut ex = crate::expect::Expect::new("doc_reads_variables");
+    for (name, d) in docs() {
         let t = d.truth_ref().unwrap();
         let view = d.view();
         // 経路の要素の後の空気の名前
-        let names = c.air_names();
-        let before: Vec<Option<String>> = c.chain().iter().map(|s| names.name(&s.loc, 0)).collect();
-        assert_eq!(super::var_sys::air_names(t, &view.rows), before, "{name}");
-        airs += before.len();
-        // 動かせる要素と群（名前を全部 units に）
-        let mut units: Vec<String> = c.ids_all().into_iter().map(|x| x.1).collect();
-        units.extend(c.groups().iter().map(|g| g.name.clone()));
-        // 文書のほかのブロック（検出器・空気）の id も入れる: 要素でないものは候補に出ない
+        let airs = super::var_sys::air_names(t, &view.rows);
+        ex.line(
+            format_args!("{} airs", short(&name)),
+            crate::expect::digest(&format!("{airs:?}")),
+        );
+        // 動かせる要素と群（文書のブロックの id を全部 units に。要素でないものは候補に出ない）
         let v = serde_json::to_value(t).unwrap();
-        units.extend(lensbench_project::refs::ids(&v));
-        let ids: Vec<(crate::combo_tree::Loc, String)> = c.ids_all();
-        let mut want: Vec<(String, bool, bool)> = ids
-            .iter()
-            .filter(|(l, id)| units.contains(id) && !c.has_state_place_values(l))
-            .map(|(_, id)| (id.clone(), true, false))
-            .collect();
-        want.sort();
-        want.extend(
-            c.groups()
-                .into_iter()
-                .enumerate()
-                .map(|(i, g)| {
-                    let place = c.state_item_count(&g.name, "decenter")
-                        + c.state_item_count(&g.name, "tilt")
-                        == 0;
-                    (g.name.clone(), place, !c.group_has_state_shift(i))
-                })
-                .filter(|(_, place, shift)| *place || *shift),
+        let units: Vec<String> = lensbench_project::refs::ids(&v).into_iter().collect();
+        let moves = super::var_sys::doc_moves(t, view.groups(), &units);
+        ex.line(
+            format_args!("{} moves", short(&name)),
+            crate::expect::digest(&format!("{moves:?}")),
         );
-        assert_eq!(
-            super::var_sys::doc_moves(t, view.groups(), &units),
-            want,
-            "{name}"
-        );
-        moves += want.len();
     }
-    assert!(airs > 300 && moves > 300, "{airs} {moves}");
+    ex.check();
 }
 
 #[test]
-fn glass_reads_match_the_combination() {
-    let (mut faces, mut configs) = (0, 0);
+fn glass_reads_match_the_expected_values() {
+    let mut ex = crate::expect::Expect::new("doc_reads_glass");
     for (name, d) in docs() {
-        let c = d.combo();
         let mc = d.mc_doc().unwrap();
-        assert_eq!(mc.states(), c.state_list(), "{name}");
+        let mut got = format!("{:?}", mc.states());
         let view = d.view();
-        for (s, r) in c.chain().iter().zip(&view.rows) {
-            let p = c.get(&s.loc).unwrap();
+        for r in &view.rows {
             let zmx = mc
                 .config(&r.id, None)
                 .unwrap_or_else(|| super::tool_ui::zmx_lens_config(&r.block));
-            assert_eq!(zmx, p.zmx_config(), "{name} {}", r.id);
-            for n in c.state_names() {
-                assert_eq!(
-                    mc.config(&r.id, Some(n)).unwrap_or(zmx),
-                    c.config_in(&s.loc, Some(n)),
-                    "{name} {} {n}",
-                    r.id
-                );
-                configs += 1;
+            got.push_str(&format!(" {} {zmx}", r.id));
+            for n in mc.states() {
+                got.push_str(&format!(
+                    " {n}:{}",
+                    mc.config(&r.id, Some(&n)).unwrap_or(zmx)
+                ));
                 for f in 0..3 {
-                    assert_eq!(
-                        mc.face(&r.id, n, f, "material"),
-                        c.state_edit(&s.loc, n, f, "material"),
-                        "{name} {} {n} {f}",
-                        r.id
-                    );
-                    faces += 1;
+                    got.push_str(&format!(" {:?}", mc.face(&r.id, &n, f, "material")));
                 }
             }
         }
+        ex.line(short(&name), crate::expect::digest(&got));
     }
-    assert!(faces > 1000 && configs > 300, "{faces} {configs}");
+    ex.check();
 }
 
-/// 消す操作の後の戻し方の知らせが数える要素・状態・面の上書きの数は、組合せの数え方と同じ（検出器は要素に数えない）
+/// 消す操作の後の戻し方の知らせが数える要素・状態・面の上書きの数（検出器は要素に数えない）
 #[test]
-fn census_matches_the_combination() {
+fn census_matches_the_expected_values() {
     let mut detectors = 0;
+    let mut ex = crate::expect::Expect::new("doc_reads_census");
     for (name, d) in docs() {
-        assert_eq!(d.census(), d.combo().census(), "{name}");
+        ex.line(short(&name), format_args!("{:?}", d.census()));
         let v = serde_json::to_value(d.truth_ref().unwrap()).unwrap();
         detectors += usize::from(v.to_string().contains("\"camera\""));
     }
     assert!(detectors > 0);
+    ex.check();
 }
