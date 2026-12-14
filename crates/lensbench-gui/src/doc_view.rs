@@ -4,11 +4,7 @@
 //! 行はブロックの木から毎回作る見え方で、組合せが変わったときだけ作り直す（[`crate::combo_doc::ComboDoc::view`]）。
 //! 状態を選んでいれば、その状態を当てたブロックから作る。経路は組合せの経路（要素の番号を組合せと合わせる）
 
-#[cfg(test)]
-use crate::combo::Combo;
 use crate::combo::ElemKind;
-#[cfg(test)]
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::rows::{self, Row};
 
 /// 文書の行の写し（組合せと別に借りられるよう、文書と別の値）。組合せの版（[`ComboDoc::sync`] が画面ごとに 1 回
@@ -284,17 +280,6 @@ impl DocView {
         }
     }
 
-    /// 組合せ c の文書から作る（文書の正がまだ無い・同じ画面の中で並びを変えた後）
-    #[cfg(test)]
-    fn of_combo(c: &Combo, rev: u64) -> DocView {
-        let mut x = match crate::app::doc_file::doc_of(c) {
-            Ok(p) => DocView::build(&p, c.active_state(), &crate::gui_view::GuiView::of(c)),
-            Err(_) => DocView::default(),
-        };
-        x.rev = rev;
-        x
-    }
-
     pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }
@@ -509,8 +494,14 @@ mod tests {
     use super::*;
     use crate::combo_doc::ComboDoc;
 
-    /// 画面の行は、開いた後と変えた後に文書の正から作る（組合せの文書を書き直して読まない）。作った行は、組合せの
-    /// 文書から作った行と同じ（今の状態・ロックも）
+    /// 文書 d の見え方を f で変える
+    fn view(d: &mut ComboDoc, f: impl FnOnce(&mut crate::gui_view::GuiView)) {
+        let mut v = d.gui_view().clone();
+        f(&mut v);
+        d.apply_ops(&[], Some(&v)).unwrap();
+    }
+
+    /// 画面の行は、開いた後と変えた後に文書の正と見え方から作る（今の状態・ロックも）。同じ版のうちは置いた行のまま
     #[test]
     fn rows_come_from_the_document() {
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -521,15 +512,13 @@ mod tests {
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let mut c = Combo::from_project(&v, &dir).unwrap();
-            crate::app::doc_file::apply_view(&mut c, v.get("gui"));
-            let mut doc = ComboDoc::new(c);
-            doc.sync();
+            let mut doc = ComboDoc::of_json(&v, &dir);
             for edit in 0..3 {
                 let a = doc.view();
-                // 同じ版のうちは置いた行のまま（作り直さない）
                 assert!(std::rc::Rc::ptr_eq(&a, &doc.view()), "{f}");
-                let b = DocView::of_combo(doc.combo(), 0);
+                let t = doc.truth().unwrap();
+                let g = doc.gui_view().clone();
+                let b = DocView::build(&t, g.state.as_deref(), &g);
                 assert_eq!(a.ids(), b.ids(), "{f}");
                 assert_eq!(a.labels, b.labels, "{f}");
                 assert_eq!(a.kinds, b.kinds, "{f}");
@@ -539,17 +528,18 @@ mod tests {
                     "{f}"
                 );
                 assert_eq!(a.lead_stop, b.lead_stop, "{f}");
-                // 面の上書きの印は基本のブロックの上書き（今の状態を選んでいても）
-                let elems = doc.combo().chain_view().elems;
-                for (k, p) in elems.iter().enumerate() {
-                    assert_eq!(a.base_edits(k), p.edits().as_slice(), "{f} {k}");
-                }
-                // 変える: 状態を切り替える・最初の要素をロックする
+                // 変える: 状態を切り替える・要素をロックする
                 match edit {
-                    0 => doc.combo_mut().state = doc.combo_mut().state_list().first().cloned(),
-                    _ => doc.combo_mut().elem_mut(edit - 1).set_locked(true),
+                    0 => {
+                        let s = t.states.first().map(|s| s.name.clone());
+                        view(&mut doc, |v| v.state = s);
+                    }
+                    _ => {
+                        let id = a.ids()[edit - 1].clone();
+                        view(&mut doc, |v| v.set_lock(&id, true, false));
+                        assert!(doc.view().locked(edit - 1), "{f}");
+                    }
                 }
-                doc.sync();
                 n += 1;
             }
         }
@@ -559,32 +549,35 @@ mod tests {
     /// 状態で面の上書きを変えても、行の基本の上書き（レンズデータの表の印）は基本のブロックのもの
     #[test]
     fn base_edits_ignore_state_edits() {
-        use lensbench_combo::combo::{ElemKind, Pick};
         use serde_json::json;
-        let mut c = Combo::default();
-        c.push_elem(Pick::new(ElemKind::Plate));
-        c.set_state_names(&["A"]);
-        c.elem_mut(0).set_edit(0, "k", json!(-0.5));
-        c.freeze_ids();
-        c.set_state_edit(&[0], "A", 0, "r", json!(40.0));
-        let mut doc = ComboDoc::new(c);
-        doc.sync();
-        let base = doc.view().base_edits(0).to_vec();
-        doc.combo_mut().state = Some("A".into());
-        doc.sync();
+        let mut l = crate::combo::test_lens("L1");
+        l["surface_edits"] = json!([{"surface": 0, "set": {"conic": -0.5}}]);
+        let mut v = serde_json::to_value(crate::combo::test_doc(
+            json!({"type": "epd", "value": 5.0}),
+            vec![l, json!({"type": "air", "t": 5.0})],
+        ))
+        .unwrap();
+        v["states"] = json!([{"name": "A", "set": {"L1": {"surface_edits": [
+            {"surface": 0, "set": {"conic": -0.5, "radius": 40.0}}]}}}]);
+        let mut doc = ComboDoc::of_json(&v, std::path::Path::new(""));
+        let k = doc.view().ids().iter().position(|x| x == "L1").unwrap();
+        let base = doc.view().base_edits(k).to_vec();
+        view(&mut doc, |v| v.state = Some("A".into()));
         let v = doc.view();
-        assert_eq!(v.base_edits(0), base.as_slice());
+        assert_eq!(v.base_edits(k), base.as_slice());
         assert_eq!(base.len(), 1);
         // 行のブロック（状態を当てたもの）は状態の上書きも持つ
         use lensbench_combo::block_read::BlockRead;
-        assert_eq!(v.rows[0].block.edits().len(), 2);
+        assert_eq!(v.rows[k].block.edits().len(), 2);
     }
 
     /// 組合せの窓が読む行の値（反転・分岐・深さ・後ろの空気・入れ替えられるか・寸法・口の先の場所・群・BS の有無・
-    /// 面の並びの行の数・前の絞りの半径・状態と経路）は、組合せから読んだ値と同じ。例題全部と、そのそれぞれの状態で
+    /// 面の並びの行の数・前の絞りの半径・状態と経路）。例題全部と、そのそれぞれの状態で、期待値（組合せから読んだ値と
+    /// 同じだった値）と比べる
     #[test]
-    fn window_rows_match_the_combination() {
-        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    fn window_rows_match_the_expected_values() {
+        use serde_json::json;
+        let root = crate::expect::root();
         let dir = root.join("examples/projects");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -594,100 +587,84 @@ mod tests {
         files.sort();
         // 群の中に分岐した BS を置いた系（群の順と口の先の場所）
         files.push(root.join("crates/lensbench-combo/tests/data/bs_in_group.json"));
+        let mut ex = crate::expect::Expect::new("window_rows");
         let (mut rows, mut swaps, mut airs, mut branched) = (0, 0, 0, 0);
-        let (mut wheres, mut grouped, mut group_lists) = (0, 0, 0);
+        let (mut wheres, mut grouped, mut group_lists, mut edited) = (0, 0, 0, 0);
         for f in &files {
+            let name = f.file_stem().unwrap().to_string_lossy().into_owned();
             let v: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-            let Ok(mut c) = Combo::from_project(&v, f.parent().unwrap()) else {
+            let base = f.parent().unwrap();
+            if crate::app::doc_file::opened(&v, base, None).is_err() {
                 continue;
-            };
-            crate::app::doc_file::apply_view(&mut c, v.get("gui"));
+            }
+            let doc0 = ComboDoc::of_json(&v, base);
             let states: Vec<Option<String>> = std::iter::once(None)
-                .chain(c.state_list().into_iter().map(Some))
+                .chain(
+                    doc0.truth_ref()
+                        .unwrap()
+                        .states
+                        .iter()
+                        .map(|s| Some(s.name.clone())),
+                )
                 .collect();
             for st in states {
-                let mut c = c.clone();
-                c.state = st.clone();
-                let mut doc = ComboDoc::new(c);
-                doc.sync();
-                let (c, w) = (doc.combo(), doc.view());
-                let chain = c.chain();
-                assert_eq!(w.len(), chain.len(), "{f:?} {st:?}");
+                let mut doc = ComboDoc::of_mark(doc0.mark_ref());
+                view(&mut doc, |v| v.state = st.clone());
+                let w = doc.view();
                 let win = doc.win(&w).unwrap_or_else(|| panic!("{f:?} no document"));
-                // 上の並び: 群（名前・役割・移動・状態の移動）・状態・経路・BS の有無・面の並びの行の数
-                let gs: Vec<_> = c.groups().into_iter().cloned().collect();
-                let names = c.group_names();
-                let doc_names: Vec<String> = w.groups().iter().map(|g| g.id.clone()).collect();
-                assert_eq!(doc_names, names, "{f:?} {st:?} groups");
-                for (i, n) in names.iter().enumerate() {
-                    let gi = gs.iter().position(|d| &d.name == n).unwrap();
-                    let d = &w.groups()[i];
-                    assert_eq!(
-                        (&d.role, d.shift),
-                        (&gs[gi].role, gs[gi].shift),
-                        "{f:?} {n}"
-                    );
-                    let ss = st.as_deref().and_then(|s| c.group_state_shift(gi, s));
-                    assert_eq!(st.as_ref().and(d.state_shift), ss, "{f:?} {st:?} {n}");
-                }
-                group_lists += usize::from(!names.is_empty());
-                let states: Vec<String> = win.p.states.iter().map(|s| s.name.clone()).collect();
-                assert_eq!(states, c.state_list(), "{f:?}");
-                assert_eq!(win.state(), c.active_state(), "{f:?}");
-                assert_eq!(win.p.path.clone().unwrap_or_default(), c.path(), "{f:?}");
-                let any_bs = c
-                    .all()
+                let groups: Vec<_> = w
+                    .groups()
                     .iter()
-                    .any(|l| c.get(l).is_some_and(|p| p.kind() == ElemKind::Splitter));
-                assert_eq!(w.has_bs(), any_bs, "{f:?}");
-                let surf_rows = c
-                    .all()
-                    .iter()
-                    .filter_map(|l| c.get(l))
-                    .filter(|p| p.kind() == ElemKind::Surfaces)
-                    .map(|p| p.surf_count() + 1)
-                    .max()
-                    .unwrap_or(0);
-                assert_eq!(w.surf_rows(), surf_rows, "{f:?}");
-                if c.lead_stop() {
-                    assert_eq!(w.stop_gap(), Some(c.stop_gap()), "{f:?} {st:?}");
-                }
-                assert_eq!(win.lead_semi(), c.lead_semi(), "{f:?}");
-                for (k, step) in chain.iter().enumerate() {
-                    let at = format!("{f:?} {st:?} row {k}");
-                    let p = c.get(&step.loc).unwrap();
-                    let lens =
-                        matches!(p.kind(), ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx);
-                    assert_eq!(w.reversible(k), lens && !p.is_user_item(), "{at}");
-                    assert_eq!(w.reversed(k), p.reversed(), "{at}");
-                    assert_eq!(w.branched(k), p.is_branched(), "{at}");
-                    assert_eq!(w.depth(k) * 2, step.loc.len() - 1, "{at}");
-                    let air = matches!(step.after, Some(crate::combo_tree::Gap::Air(_)))
-                        .then(|| c.air_at(&step.loc, c.active_state()));
-                    assert_eq!(w.air(k), air, "{at}");
-                    assert_eq!(w.gap_after(k), c.gap_after_val(k), "{at} gap");
-                    assert_eq!(w.where_label(k), c.where_label(&step.loc), "{at} where");
-                    assert_eq!(w.group_path(k), c.group_path(&step.loc).as_slice(), "{at}");
+                    .map(|d| json!([d.id, d.role, d.shift, d.state_shift]))
+                    .collect();
+                group_lists += usize::from(!groups.is_empty());
+                let states: Vec<&str> = win.p.states.iter().map(|s| s.name.as_str()).collect();
+                let mut out = vec![json!({
+                    "groups": groups,
+                    "states": states,
+                    "state": win.state(),
+                    "path": win.p.path,
+                    "has_bs": w.has_bs(),
+                    "surf_rows": w.surf_rows(),
+                    "stop_gap": w.stop_gap(),
+                    "lead_semi": win.lead_semi(),
+                })];
+                for k in 0..w.len() {
+                    out.push(json!([
+                        w.reversible(k),
+                        w.reversed(k),
+                        w.branched(k),
+                        w.depth(k),
+                        w.air(k),
+                        w.gap_after(k),
+                        w.where_label(k),
+                        w.group_path(k),
+                        w.can_swap(k, -1),
+                        w.can_swap(k, 1),
+                        format!("{:?}", w.base_edits(k)),
+                    ]));
+                    edited += usize::from(!w.base_edits(k).is_empty());
                     wheres += usize::from(!w.where_label(k).is_empty());
                     grouped += usize::from(!w.group_path(k).is_empty());
                     for d in [-1, 1] {
-                        assert_eq!(w.can_swap(k, d), c.can_swap(k, d), "{at} swap {d}");
                         swaps += usize::from(w.can_swap(k, d));
                     }
-                    airs += usize::from(air.is_some());
-                    branched += usize::from(p.is_branched());
+                    airs += usize::from(w.air(k).is_some());
+                    branched += usize::from(w.branched(k));
                     rows += 1;
                 }
+                ex.line(format!("{name} {st:?}"), crate::expect::digest(&out));
             }
         }
+        ex.check();
         assert!(
             rows >= 100 && swaps >= 100 && airs >= 80 && branched >= 5,
             "{rows} {swaps} {airs} {branched}"
         );
         assert!(
-            wheres >= 5 && grouped >= 10 && group_lists >= 3,
-            "{wheres} {grouped} {group_lists}"
+            wheres >= 5 && grouped >= 10 && group_lists >= 3 && edited >= 1,
+            "{wheres} {grouped} {group_lists} {edited}"
         );
     }
 }

@@ -78,7 +78,7 @@ impl TestWin {
         Ok(())
     }
 
-    /// 図・キーの編集を当てる（当てる先の無い編集は断る）
+    /// 図・キーの編集を当てる（当てる先の無い編集は断る）。`Core::apply_fig` と違い、足した要素を選び直しはしない
     pub(crate) fn apply(&mut self, a: FigAct) -> Result<(), String> {
         let cant = || "no document operation".to_string();
         match a {
@@ -127,6 +127,12 @@ impl TestWin {
     /// 寸法 g の今の値
     pub(crate) fn gap(&self, g: usize) -> Option<f64> {
         self.win().gap(g)
+    }
+
+    /// 要素 id のブロックの JSON の項目 key
+    pub(crate) fn item(&self, id: &str, key: &str) -> serde_json::Value {
+        let b = lensbench_project::doc_ops::find_block(&self.p.blocks, id).expect("block");
+        serde_json::to_value(b).unwrap()[key].clone()
     }
 }
 

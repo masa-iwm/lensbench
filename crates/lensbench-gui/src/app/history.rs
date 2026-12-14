@@ -5,8 +5,6 @@
 //! （戻す・やり直す）と前後の見え方で持ち（[`Undo`]）、戻すときは操作を文書に当てて組合せを合わせる
 
 use super::*;
-#[cfg(test)]
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_core::history::History;
 use lensbench_project::doc_ops::DocOp;
 
@@ -48,9 +46,6 @@ pub(super) struct ComboHist {
 pub(super) struct Side {
     mark: crate::combo_doc::DocMark,
     rows: std::rc::Rc<crate::doc_view::DocView>,
-    /// 試験だけ: 組合せ（戻した組合せが同じかを見る）
-    #[cfg(test)]
-    combo: Box<Combo>,
 }
 
 impl Side {
@@ -62,12 +57,7 @@ impl Side {
             Some(p) => crate::doc_view::DocView::build(p, None, d.gui_view()),
             None => crate::doc_view::DocView::default(),
         });
-        Side {
-            mark,
-            rows,
-            #[cfg(test)]
-            combo: Box::new(d.combo().clone()),
-        }
+        Side { mark, rows }
     }
 
     /// 文書 d の今の側と同じ（正と見え方。正が無ければ組合せの JSON と見え方）
@@ -90,9 +80,9 @@ pub(super) enum Undo {
         ops: Vec<DocOp>,
         to: Box<crate::gui_view::GuiView>,
         from: Box<crate::gui_view::GuiView>,
-        /// 試験だけ: 向こう側・今いる側の組合せ（戻した組合せが同じかを見る）
+        /// 試験だけ: 向こう側・今いる側の正（戻した正が同じかを見る）
         #[cfg(test)]
-        combos: Box<[Combo; 2]>,
+        truths: Box<[Option<lensbench_project::Project>; 2]>,
     },
     /// 前後の片方が差の操作にできない段（向こう側の写し。当てると今の側と入れ替える）
     Snap(Box<Side>),
@@ -113,7 +103,7 @@ impl Undo {
                 to: Box::new(a.mark.view.clone()),
                 from: Box::new(b.mark.view.clone()),
                 #[cfg(test)]
-                combos: Box::new([(*a.combo).clone(), (*b.combo).clone()]),
+                truths: Box::new([a.mark.truth.clone(), b.mark.truth.clone()]),
             },
             None => Undo::Snap(Box::new(a.clone())),
         }
@@ -127,7 +117,7 @@ impl Undo {
             to,
             from,
             #[cfg(test)]
-            combos,
+            truths,
         } = self
         else {
             let Undo::Snap(x) = self else { unreachable!() };
@@ -137,12 +127,13 @@ impl Undo {
         };
         let prev = Side::of(doc);
         let t = prev.mark.truth.clone();
-        doc.apply_ops(ops, Some(to), work)?;
-        // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
+        doc.apply_ops(ops, Some(to))?;
+        // 試験だけ: 戻した正は段を積んだときの正と同じ
         #[cfg(test)]
-        if crate::combo_doc::checking() {
-            same_combo(doc.combo(), &combos[0], ops);
-        }
+        assert!(
+            doc.truth_ref() == truths[0].as_ref(),
+            "undo doesn't restore the document: {ops:?}"
+        );
         let back = t
             .zip(doc.truth())
             .and_then(|(t, q)| lensbench_project::doc_ops::diff(&q, &t).ok());
@@ -151,45 +142,11 @@ impl Undo {
                 *ops = back;
                 std::mem::swap(to, from);
                 #[cfg(test)]
-                combos.swap(0, 1);
+                truths.swap(0, 1);
             }
             None => *self = Undo::Snap(Box::new(prev)),
         }
         Ok(())
-    }
-}
-
-/// 試験だけ: 元に戻した組合せ x が段を積んだときの組合せ y と同じ。面の上書きの印と、基本と同じ状態の BS の経路
-/// （書いたままの値。文書には出ない）、見えていない前の絞り・先頭の空気（[`Combo::drop_hidden_lead`]）は比べない
-#[cfg(test)]
-fn same_combo(x: &Combo, y: &Combo, ops: &[DocOp]) {
-    let strip = |c: &Combo| {
-        let mut c = c.clone();
-        c.drop_hidden_lead();
-        for l in c.all() {
-            if let Some(p) = c.get_mut(&l) {
-                p.edits_for_mut().clear();
-            }
-        }
-        let names: Vec<String> = c.state_names().map(str::to_string).collect();
-        for n in names {
-            if !c.state_project(&n).contains_key("path") {
-                c.set_state_path(&n, None);
-            }
-        }
-        c
-    };
-    let (x, y) = (strip(x), strip(y));
-    if x != y {
-        let (x, y) = (format!("{x:#?}"), format!("{y:#?}"));
-        let d: Vec<_> = x
-            .lines()
-            .zip(y.lines())
-            .enumerate()
-            .filter(|(_, (a, b))| a != b)
-            .take(6)
-            .collect();
-        panic!("undo doesn't restore the combination: {ops:?}\n{d:#?}");
     }
 }
 
@@ -888,14 +845,13 @@ mod tests {
         // 版は文書が画面ごとに進める（ここでは変えるたびに sync）
         let mut d = ComboDoc::default();
         let set = |d: &mut ComboDoc, name: &str| {
-            d.combo_mut().name = name.into();
-            d.sync();
+            d.edit_truth(|p| p.name = name.into());
         };
         let w = Path::new("");
         let step =
             |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, w, back, n).0 > 0;
         d.sync();
-        let name0 = d.combo().name.clone();
+        let name0 = d.name().to_string();
         h.track(&mut d, (false, None));
         assert!(!h.can(&d, true));
         set(&mut d, "a");
@@ -919,24 +875,24 @@ mod tests {
             h.list(true)[0]
         );
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo().name, "ab");
+        assert_eq!(d.name(), "ab");
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo().name, name0);
+        assert_eq!(d.name(), name0);
         assert!(!step(&mut h, &mut d, true, 1));
         assert!(step(&mut h, &mut d, false, 1));
-        assert_eq!(d.combo().name, "ab");
+        assert_eq!(d.name(), "ab");
         h.track(&mut d, (false, None));
         assert!(h.can(&d, true));
         set(&mut d, "y");
         h.track(&mut d, (false, None));
         assert!(!h.can(&d, false));
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo().name, "ab");
+        assert_eq!(d.name(), "ab");
         // まとめて 2 段戻す
         assert!(step(&mut h, &mut d, true, 2));
-        assert_eq!(d.combo().name, name0);
+        assert_eq!(d.name(), name0);
         assert!(step(&mut h, &mut d, false, 2));
-        assert_eq!(d.combo().name, "y");
+        assert_eq!(d.name(), "y");
     }
 
     /// 段は時間では区切らない: 欄に入力している間は 1 段のまま、別の欄へ移るか欄を離れたら区切る。
@@ -947,8 +903,7 @@ mod tests {
         let mut h = ComboHist::default();
         let mut d = ComboDoc::default();
         let set = |d: &mut ComboDoc, name: &str| {
-            d.combo_mut().name = name.into();
-            d.sync();
+            d.edit_truth(|p| p.name = name.into());
         };
         let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
         d.sync();
@@ -969,7 +924,7 @@ mod tests {
         assert_eq!(h.hist.len(true), 1);
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 1);
-        d.combo_mut().name = "x".into();
+        d.edit_truth(|p| p.name = "x".into());
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 2);
     }
@@ -978,16 +933,19 @@ mod tests {
     #[test]
     fn view_only_change_is_a_step() {
         use crate::combo_doc::ComboDoc;
-        let mut c = Combo::default();
-        c.insert_plane(0);
-        let mut d = ComboDoc::new(c);
+        let mut d = ComboDoc::default();
+        d.put_doc(
+            crate::combo::lens_doc(2.5, 2.0, &[5.0]),
+            &Default::default(),
+        )
+        .unwrap();
         let mut h = ComboHist::default();
         h.track(&mut d, (false, None));
         let id = d.view().ids()[0].clone();
         let mut v = d.gui_view().clone();
         v.set_lock(&id, true, false);
         let w = Path::new("");
-        d.apply_ops(&[], Some(&v), w).unwrap();
+        d.apply_ops(&[], Some(&v)).unwrap();
         assert!(d.gui_view().is_locked(&id));
         h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
@@ -1005,12 +963,10 @@ mod tests {
         d.sync();
         let s = Snap::of(&d);
         assert!(s.same(&d));
-        let name0 = d.combo().name.clone();
-        d.combo_mut().name = "changed".into();
-        d.sync();
+        let name0 = d.name().to_string();
+        d.edit_truth(|p| p.name = "changed".into());
         assert!(!s.same(&d));
-        d.combo_mut().name = name0;
-        d.sync();
+        d.edit_truth(|p| p.name = name0);
         assert!(s.same(&d));
         assert!(!Snap::default().same(&d));
     }

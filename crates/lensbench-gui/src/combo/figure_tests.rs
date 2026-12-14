@@ -267,12 +267,6 @@ impl Fig {
         }]);
     }
 
-    /// 要素 id のブロックの JSON の項目 key
-    fn item(&self, id: &str, key: &str) -> Value {
-        let b = lensbench_project::doc_ops::find_block(&self.w.p.blocks, id).expect("block");
-        serde_json::to_value(b).unwrap()[key].clone()
-    }
-
     fn mid(&self, k: usize) -> Pos2 {
         self.view.mids[k].unwrap()
     }
@@ -452,16 +446,16 @@ fn figure_keys() {
     f.key(Key::ArrowRight, Modifiers::SHIFT);
     assert!(close(f.w.gap(0), g0 + 1.09));
     f.key(Key::ArrowUp, none);
-    assert!((f.item("L2", "decenter")[1].as_f64().unwrap() - 0.1).abs() < 1e-9);
+    assert!((f.w.item("L2", "decenter")[1].as_f64().unwrap() - 0.1).abs() < 1e-9);
     f.key(Key::ArrowUp, Modifiers::SHIFT);
-    assert!((f.item("L2", "tilt")[0].as_f64().unwrap() - 1.0).abs() < 1e-9);
+    assert!((f.w.item("L2", "tilt")[0].as_f64().unwrap() - 1.0).abs() < 1e-9);
     f.key(Key::R, none);
-    assert!(f.item("L2", "reversed") == json!(true));
+    assert!(f.w.item("L2", "reversed") == json!(true));
     // ロックした要素は裏返さない（動かすのはできる）
     f.key(Key::L, Modifiers::COMMAND);
     assert!(f.w.v.is_locked("L2"));
     f.key(Key::R, none);
-    assert!(f.item("L2", "reversed") == json!(true));
+    assert!(f.w.item("L2", "reversed") == json!(true));
     f.key(Key::L, Modifiers::COMMAND);
     f.key(Key::Escape, none);
     assert_eq!(f.view.sel, None);

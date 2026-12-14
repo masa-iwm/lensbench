@@ -90,15 +90,26 @@ fn spacer_gap_survives_the_combination() {
     });
     settle(&mut h);
     assert_eq!(h.state().test_state()["system"], true);
-    let combo = h.state().c.d.doc.combo().clone();
-    let spacer = combo
-        .sys
+    let t = h.state().c.d.doc.truth_ref().unwrap().clone();
+    let spacer = t
         .mechanics
         .iter()
         .find(|m| m.gap.is_some())
         .expect("the spacer");
     assert_eq!(spacer.gap.as_deref(), Some("d"));
-    assert!(combo.air_ids().iter().any(|x| x.1 == "d"));
+    let air_d = serde_json::json!({"type": "air", "id": "d"});
+    let has = |v: &serde_json::Value| {
+        v.as_object()
+            .is_some_and(|o| o.get("type") == air_d.get("type") && o.get("id") == air_d.get("id"))
+    };
+    fn any(v: &serde_json::Value, f: &dyn Fn(&serde_json::Value) -> bool) -> bool {
+        f(v) || match v {
+            serde_json::Value::Array(a) => a.iter().any(|x| any(x, f)),
+            serde_json::Value::Object(o) => o.values().any(|x| any(x, f)),
+            _ => false,
+        }
+    }
+    assert!(any(&serde_json::to_value(&t.blocks).unwrap(), &has));
     let t = h.state_mut().c.d.doc.truth().expect("truth");
     assert!(t.mechanics.iter().any(|m| m.gap.as_deref() == Some("d")));
 }

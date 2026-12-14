@@ -1,14 +1,13 @@
 //! 組合せの道具の列（レイアウトのパネルの上の帯）の窓: 光束・仕上げ
 
 use super::*;
-use crate::combo::beams::{self, finishes};
 use lensbench_combo::sys_parts::SysParts;
 
 /// 光束: 開く → 足す → 役割を選ぶ → 窓は開いたまま、もう 1 つ足せる → 閉じる。組合せの光束に入る
 #[test]
 fn flow_combo_beams() {
     let mut d = Drive::new("beams", open("examples/projects/P5_triplet_blocks.json"));
-    let beams = |d: &Drive| beams::beams_of(d.app().c.d.doc.combo()).expect("beams");
+    let beams = |d: &Drive| d.app().c.d.doc.truth_ref().expect("doc").beams.clone();
     assert!(beams(&d).is_empty());
     d.press("Beams");
     d.press("+ Add a beam");
@@ -58,7 +57,10 @@ fn flow_combo_beams() {
 #[test]
 fn flow_combo_finishes() {
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
-    let fin = |d: &Drive| finishes::finishes_of(d.app().c.d.doc.combo()).expect("finishes");
+    let fin = |d: &Drive| {
+        lensbench_combo::beam_doc::finishes(d.app().c.d.doc.truth_ref().expect("doc"))
+            .expect("finishes")
+    };
     assert!(fin(&d).is_empty());
     d.press("Finishes");
     d.press("+ Add a finish");
@@ -88,12 +90,20 @@ fn flow_combo_finishes() {
 fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
     d.type_into("State name", 0, "wide");
-    let c = &d.app().c.d.doc.combo();
-    assert!(c.has_state("wide"), "[states] {:?}", c.state_list());
-    assert_eq!(c.state.as_deref(), Some("wide"), "[states] not selected");
+    let doc = &d.app().c.d.doc;
+    let states = &doc.truth_ref().unwrap().states;
+    assert!(
+        states.iter().any(|s| s.name == "wide"),
+        "[states] {states:?}"
+    );
+    assert_eq!(
+        doc.gui_view().state.as_deref(),
+        Some("wide"),
+        "[states] not selected"
+    );
     d.choose("State", 0, "Base");
     assert_eq!(
-        d.app().c.d.doc.combo().state,
+        d.app().c.d.doc.gui_view().state,
         None,
         "[states] Base was not chosen"
     );
@@ -103,18 +113,18 @@ fn flow_combo_states() {
 #[test]
 fn flow_arm_stops_rebuild() {
     let mut d = Drive::new("arm stops", open("examples/projects/P26_arm_stops.json"));
-    let probs = d.app().c.d.doc.combo().settings_problems();
-    assert!(probs.is_empty(), "[arm stops] {probs:?}");
+    let probs = |d: &Drive| d.app().c.d.doc.mc_doc().unwrap().sys().settings_problems();
+    let probs0 = probs(&d);
+    assert!(probs0.is_empty(), "[arm stops] {probs0:?}");
     for st in ["reference arm", "test arm"] {
         let gen = d.app().c.d.sys_gen;
         d.choose("State", 0, st);
-        let c = &d.app().c.d.doc.combo();
-        assert_eq!(c.state.as_deref(), Some(st), "[arm stops] not selected");
-        assert!(
-            c.settings_problems().is_empty(),
-            "[arm stops] {st}: {:?}",
-            c.settings_problems()
+        assert_eq!(
+            d.app().c.d.doc.gui_view().state.as_deref(),
+            Some(st),
+            "[arm stops] not selected"
         );
+        assert!(probs(&d).is_empty(), "[arm stops] {st}: {:?}", probs(&d));
         assert!(
             d.app().c.d.sys_gen > gen,
             "[arm stops] {st}: the system was not rebuilt"
@@ -172,8 +182,11 @@ fn flow_mech_parts() {
         open("examples/projects/P19_tube_cage.json"),
     );
     d.press_role("Catalog", egui::accesskit::Role::Tab);
-    let name = d.app().c.d.doc.combo().sys.mechanics[0].name.clone();
-    let item = crate::combo::MechExt::item(&d.app().c.d.doc.combo().sys.mechanics[0]).to_string();
+    let name = d.app().c.d.doc.truth_ref().unwrap().mechanics[0]
+        .name
+        .clone();
+    let item =
+        crate::combo::MechExt::item(&d.app().c.d.doc.truth_ref().unwrap().mechanics[0]).to_string();
     d.press(&item);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
@@ -182,7 +195,7 @@ fn flow_mech_parts() {
     );
     let gen = d.app().c.d.sys_gen;
     d.type_into("z", 0, "1.5");
-    let m = &d.app().c.d.doc.combo().sys.mechanics[0];
+    let m = &d.app().c.d.doc.truth_ref().unwrap().mechanics[0];
     assert_eq!(m.offset[2], 1.5, "[mechanical parts] {:?}", m.offset);
     assert!(
         d.app().c.d.sys_gen > gen,

@@ -356,31 +356,32 @@ fn zmx_with_unreadable_second_config_names_it() {
     );
 }
 
-/// 開く文書（doc）は前の開き方（組合せを保存の形から作り直し、見え方を戻し、面の上書きを中身へ入れて文書にする）と
-/// 同じ文書と見え方: 例題のプロジェクトの全部と照合の .zmx の全部。プロジェクトは変えた形（絞りを外す・頭に空気を足す・
-/// 要素の id を外す・開口を EPD に）も、前の開き方が断るものは断り、開くものは同じ文書になる
+/// 開く文書（doc）を期待値（前の開き方＝組合せを保存の形から作り直し、見え方を戻し、面の上書きを中身へ入れて文書に
+/// したものと同じだった文書と見え方）と比べる: 例題のプロジェクトの全部と照合の .zmx の全部。プロジェクトは変えた形
+/// （絞りを外す・頭に空気を足す・要素の id を外す・開口を EPD に）も、断るものは断る
 #[cfg(test)]
 #[test]
-fn opened_doc_matches_the_combination_path() {
-    use crate::combo::Combo;
+fn opened_doc_matches_the_expected_documents() {
     use crate::combo_doc::{ComboDoc, DocMark};
-    // 前の開き方
-    let old = |c: &Combo, gui: Option<&Value>| {
-        let mut c =
-            crate::app::doc_file::stored::read(&crate::app::doc_file::project_file(c)).unwrap();
-        crate::app::doc_file::apply_view(&mut c, gui);
-        c.drop_stale_edits();
-        c.bake_edits();
-        ComboDoc::new(c).mark_ref()
-    };
-    let same = |m: DocMark, want: DocMark, at: &str| {
+    // 開いた文書（正と見え方）の指紋
+    let opened = |m: Result<DocMark, String>| -> String {
+        let Ok(m) = m else {
+            return "refused".into();
+        };
         let mut d = ComboDoc::default();
         d.open(m, std::path::Path::new("")).unwrap();
         let got = d.mark_ref();
-        assert_eq!(got.file(), want.file(), "{at}");
-        assert!(got.view == want.view, "{at}");
+        crate::expect::digest(&serde_json::json!([got.file(), got.view.to_map()]))
     };
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut ex = crate::expect::Expect::new("opened_docs");
+    let root = crate::expect::root();
+    let name = |f: &std::path::Path| {
+        f.strip_prefix(&root)
+            .unwrap_or(f)
+            .display()
+            .to_string()
+            .replace('\\', "/")
+    };
     let glass = root.join("tests/glass").display().to_string();
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(root.join("examples/projects"))
         .unwrap()
@@ -402,28 +403,23 @@ fn opened_doc_matches_the_combination_path() {
         )
         .unwrap();
         let is_zmx = v["zmx"] == true;
-        let at = f.display().to_string();
+        let at = name(f);
+        let doc = v
+            .get("doc")
+            .map(|d| DocMark::of_stored(d.clone()))
+            .ok_or_else(String::new);
+        let line = opened(doc);
+        ex.line(&at, &line);
         if is_zmx {
-            let Ok(c) = Combo::from_zmx(f, &[glass.clone().into()], &[]) else {
-                assert!(v.get("doc").is_none(), "{at}");
-                continue;
-            };
-            same(DocMark::of_stored(v["doc"].clone()), old(&c, None), &at);
-            zmx += 1;
+            zmx += usize::from(line != "refused");
             continue;
         }
         let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
         let abs = crate::combo_from::absolute(f);
         let base = abs.parent().unwrap();
-        let Ok(c) = Combo::from_project(&p, base) else {
-            assert!(v.get("doc").is_none(), "{at}");
+        if line == "refused" {
             continue;
-        };
-        same(
-            DocMark::of_stored(v["doc"].clone()),
-            old(&c, v.get("gui")),
-            &at,
-        );
+        }
         json += 1;
         // 変えた形
         let blocks = |p: &Value, f: &dyn Fn(&mut Vec<Value>)| {
@@ -476,14 +472,11 @@ fn opened_doc_matches_the_combination_path() {
         }
         for (tag, q) in vars {
             let at = format!("{at} ({tag})");
-            let got = crate::app::doc_file::opened(&q, base, None);
-            match Combo::from_project(&q, base) {
-                Ok(c) => same(got.unwrap(), old(&c, None), &at),
-                Err(_) => assert!(got.is_err(), "{at}"),
-            }
+            ex.line(&at, opened(crate::app::doc_file::opened(&q, base, None)));
             varied += 1;
         }
     }
+    ex.check();
     assert!(
         json > 20 && zmx > 20 && varied > 100,
         "{json} {zmx} {varied}"

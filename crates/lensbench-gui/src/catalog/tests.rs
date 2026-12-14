@@ -76,10 +76,9 @@ fn add_pick_goes_after_selected() {
     }
     d.insert_after = None;
     let order = |d: &ComboDoc| {
-        d.combo()
-            .elems()
-            .iter()
-            .map(|p| p.part_no().to_string())
+        let v = d.view();
+        (0..v.len())
+            .map(|k| v.catalog_part(k).map_or("", |(_, p)| p).to_string())
             .collect::<Vec<_>>()
     };
     assert_eq!(order(&d), ["A", "B", "C"]);
@@ -105,10 +104,9 @@ fn catalog_mirror_becomes_mirror_block() {
     let mut d = ComboDoc::default();
     b.add_pick(&d, &rows[0]);
     flush(&mut b, &mut d);
-    let p = &d.combo().elems()[0];
-    assert_eq!(p.kind(), crate::combo::ElemKind::Mirror);
-    assert_eq!(p.label(), "TL CM254-100");
-    let blocks = d.combo().project()["blocks"].clone();
+    assert_eq!(d.view().kind(0), crate::combo::ElemKind::Mirror);
+    assert_eq!(d.view().label(0), "TL CM254-100");
+    let blocks = d.project_now()["blocks"].clone();
     let m = blocks
         .as_array()
         .unwrap()
@@ -261,7 +259,7 @@ fn mech_group_and_fit_filters() {
     flush(&mut b, &mut d);
     b.add_mech_for(&d, &rows[2], &rows[0]);
     flush(&mut b, &mut d);
-    let mp = &d.combo().sys.mechanics[0];
+    let mp = &d.truth_ref().unwrap().mechanics[0];
     assert_eq!(
         (mp.at(), mp.holds.clone(), mp.seat),
         ("L25", vec!["L25".to_string()], true)
@@ -270,7 +268,7 @@ fn mech_group_and_fit_filters() {
     d.insert_after = Some(0);
     b.add_pick(&d, &rows[2]);
     flush(&mut b, &mut d);
-    let mp = &d.combo().sys.mechanics[1];
+    let mp = &d.truth_ref().unwrap().mechanics[1];
     assert_eq!(
         (mp.at(), mp.holds.is_empty(), mp.seat),
         ("L12", true, false)
@@ -295,11 +293,11 @@ fn catalog_mech_becomes_mechanics() {
     d.insert_after = Some(1);
     b.add_pick(&d, &rows[0]);
     flush(&mut b, &mut d);
-    assert_eq!(d.combo().elems().len(), 2);
-    let m = &mut d.combo_mut().sys.mechanics[0];
+    assert_eq!(d.view().len(), 2);
+    let m = &d.truth_ref().unwrap().mechanics[0];
     assert_eq!((m.item(), m.at()), ("SM1L10", "B"));
-    m.holds = vec!["A".into()];
-    let p = d.combo().project();
+    d.edit_truth(|p| p.mechanics[0].holds = vec!["A".into()]);
+    let p = d.project_now();
     let j = &p["mechanics"][0];
     assert_eq!(
         j["source"],
@@ -309,9 +307,11 @@ fn catalog_mech_becomes_mechanics() {
     assert_eq!(j["on"], json!({ "block": "B" }));
     assert_eq!(j["holds"], json!(["A"]));
     // 置く要素が空なら on を書かない（系の最初の面）、保持なしなら holds は出さない
-    d.combo_mut().sys.mechanics[0].set_on("", 0);
-    d.combo_mut().sys.mechanics[0].holds.clear();
-    let j = &d.combo().project()["mechanics"][0];
+    d.edit_truth(|p| {
+        p.mechanics[0].set_on("", 0);
+        p.mechanics[0].holds.clear();
+    });
+    let j = &d.project_now()["mechanics"][0];
     assert!(j.get("on").is_none());
     assert!(j.get("holds").is_none());
     // 消した要素の id は古い id
@@ -371,20 +371,17 @@ fn glass_filter() {
     assert_eq!(filter_glasses(&rows, &q), vec![0, 2]);
 }
 
+/// 同じ品を 2 つ足すと、id は型番と `型番#2`
 #[test]
 fn project_ids_are_unique() {
-    let mut c = Combo::default();
+    let mut b = Browser::default();
+    let mut d = ComboDoc::default();
     for _ in 0..2 {
-        c.push_elem_air(Pick::new_catalog("LB", "PCX-100"), 10.0);
+        d.insert_after = None;
+        b.add_pick(&d, &lens("LB", "PCX-100", 100.0, 25.4));
+        flush(&mut b, &mut d);
     }
-    c.elem_mut(1).set_reversed(true);
-    let p = c.project();
-    let b = p["blocks"].as_array().unwrap();
-    assert_eq!(b.len(), 6);
-    assert_eq!(b[2]["id"], "PCX-100");
-    assert_eq!(b[4]["id"], "PCX-100#2");
-    assert_eq!(b[4]["reversed"], true);
-    assert_eq!(b[0]["semi"], 2.5);
+    assert_eq!(d.view().ids(), ["PCX-100", "PCX-100#2"]);
 }
 
 /// 負の単レンズは曲率の強い面を後ろ（平行光の出る側）へ向ける
@@ -440,10 +437,15 @@ fn detached_splitter_expands_the_same() {
         ..Default::default()
     };
     let sys = |p: &crate::combo::Pick| {
-        let mut c = crate::combo::Combo::default();
-        c.push_elem_air(crate::combo::Pick::new(crate::combo::ElemKind::Lens), 20.0);
-        c.push_elem_air(p.clone(), 10.0);
-        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let pr = crate::combo::test_doc(
+            json!({"type": "epd", "value": 5.0}),
+            vec![
+                crate::combo::test_lens("L1"),
+                json!({"type": "air", "t": 20.0}),
+                p.block("P1"),
+                json!({"type": "air", "t": 10.0}),
+            ],
+        );
         let s = lensbench_project::expand(&pr, &env, &Default::default())
             .unwrap()
             .system;
@@ -510,10 +512,15 @@ fn catalog_prism_row_and_detach() {
         ..Default::default()
     };
     let sys = |p: &crate::combo::Pick| {
-        let mut c = crate::combo::Combo::default();
-        c.push_elem_air(crate::combo::Pick::new(crate::combo::ElemKind::Lens), 20.0);
-        c.push_elem_air(p.clone(), 10.0);
-        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let pr = crate::combo::test_doc(
+            json!({"type": "epd", "value": 5.0}),
+            vec![
+                crate::combo::test_lens("L1"),
+                json!({"type": "air", "t": 20.0}),
+                p.block("P1"),
+                json!({"type": "air", "t": 10.0}),
+            ],
+        );
         let s = lensbench_project::expand(&pr, &env, &Default::default())
             .unwrap()
             .system;
@@ -534,7 +541,7 @@ fn catalog_prism_row_and_detach() {
     assert!(q.detach_prism().is_err());
 }
 
-/// 試験だけ: パネルが返した編集を組合せに当てる（GUI は文書の操作で当てる、`Core::apply_cat`）
+/// 試験だけ: パネルが返した編集を文書に当てる（GUI と同じ操作、[`ComboDoc::apply_cat`]）
 fn flush(b: &mut Browser, d: &mut ComboDoc) {
     for e in std::mem::take(&mut b.edits) {
         d.apply_cat(e);

@@ -124,12 +124,6 @@ fn two_lenses() -> TestWin {
     TestWin::new(lens_doc(2.5, 2.0, &[5.0, 5.0]))
 }
 
-/// 要素 id のブロックの JSON の項目 key
-fn block_item(w: &TestWin, id: &str, key: &str) -> Value {
-    let b = lensbench_project::doc_ops::find_block(&w.p.blocks, id).expect("block");
-    serde_json::to_value(b).unwrap()[key].clone()
-}
-
 /// xz 面の図: plane で縦が x と分かり、矢印・ドラッグの偏心・傾きは x の向き
 #[test]
 fn xz_plane_moves_x() {
@@ -142,7 +136,7 @@ fn xz_plane_moves_x() {
     };
     v.nudge_key(0, 0.5, 2.0);
     w.take(&mut v);
-    let place = |w: &TestWin| (block_item(w, "L1", "decenter"), block_item(w, "L1", "tilt"));
+    let place = |w: &TestWin| (w.item("L1", "decenter"), w.item("L1", "tilt"));
     assert_eq!(place(&w), (json!([0.5, 0.0]), json!([0.0, -2.0, 0.0])));
     let mut v = View::default();
     v.nudge_key(0, 0.5, 2.0);
@@ -282,7 +276,8 @@ fn multi_surface_blocks_build() {
     let p = doc(&z);
     let proj = serde_json::to_value(&p).unwrap();
     let b = proj["blocks"].as_array().unwrap();
-    // .zmx の絞りを使うので、前に自動の絞りは無い
+    // 範囲に絞りのある .zmx の取り込みを前の絞りなしで並べた文書: doc_open::open は前の絞りを足さずに開く
+    // （取り込みの絞りを使う）
     assert!(!has_lead(&p));
     let lens = &b[0]["source"]["surfaces"];
     assert_eq!(lens.as_array().unwrap().len(), 3);
@@ -606,4 +601,24 @@ fn gap_keys_see_edits_of_the_same_frame() {
     v.gap_by(w.win(), 0, 0.5);
     w.take(&mut v);
     assert!((w.gap(0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
+}
+
+/// 図の＋足すで足した要素の後の空気は種類の初めの値（`ElemKind::new_air`）。空の文書に種類ごとに 1 つ
+#[test]
+fn inserted_elements_start_with_their_kind_air() {
+    use crate::combo::{ElemKind, Pick};
+    for k in [
+        ElemKind::Mirror,
+        ElemKind::ZmxRange,
+        ElemKind::Stop,
+        ElemKind::Splitter,
+        ElemKind::Aperture,
+        ElemKind::Lens,
+    ] {
+        let mut w = TestWin::new(lensbench_combo::doc_open::empty());
+        let mut v = View::default();
+        v.insert(w.win(), Pick::new(k));
+        w.take(&mut v);
+        assert_eq!(w.win().rows.air(0), Some(k.new_air()), "{k:?}");
+    }
 }

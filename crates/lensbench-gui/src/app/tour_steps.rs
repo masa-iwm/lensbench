@@ -643,12 +643,9 @@ impl App {
             }
             q
         });
-        let r = q.map_err(|e| e.to_string()).and_then(|q| {
-            self.c
-                .d
-                .doc
-                .put_doc(q, &Default::default(), std::path::Path::new(""))
-        });
+        let r = q
+            .map_err(|e| e.to_string())
+            .and_then(|q| self.c.d.doc.put_doc(q, &Default::default()));
         if let Err(e) = r {
             self.c.fail(e);
         }

@@ -84,20 +84,6 @@ fn catalog_rows_start_with_their_kind_air() {
         ..lens
     };
     assert_eq!(pick_from(&bs).1, 10.0);
-    // 要素を足すメニューの種類ごとの値（Pick::new と同じ）
-    use crate::combo::{ElemKind, Pick};
-    for k in [
-        ElemKind::Mirror,
-        ElemKind::ZmxRange,
-        ElemKind::Stop,
-        ElemKind::Splitter,
-        ElemKind::Aperture,
-        ElemKind::Lens,
-    ] {
-        let mut c = crate::combo::Combo::default();
-        c.push_elem(Pick::new(k));
-        assert_eq!(c.air_after(0), k.new_air(), "{k:?}");
-    }
 }
 
 /// 45° の平板 BS（径 25.4、厚さ 1）のプレビュー: 板は前後に径 × sin45° 広がるので、絞りは板の手前の端より前、

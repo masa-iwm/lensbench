@@ -63,7 +63,7 @@ fn two_tabs_keep_their_own_system_results_and_edits() {
     let first = h.state().c.d.id;
     let (sys_a, res_a, combo_a) = {
         let app = h.state();
-        (sys(app), results(&app.c.d), app.c.d.doc.combo().clone())
+        (sys(app), results(&app.c.d), app.c.d.doc.mark_ref())
     };
     assert!(!res_a.is_empty(), "{}", h.state().test_state());
 
@@ -90,15 +90,15 @@ fn two_tabs_keep_their_own_system_results_and_edits() {
 
     // 2 つ目の文書を編集しても、1 つ目の文書の組合せ・結果は変わらない
     let app = h.state_mut();
-    let mut want = app.c.d.doc.combo().clone();
+    let mut want = app.c.d.doc.copy();
     want.set_lead_dia(want.lead_dia() + 1.0);
-    if let Some(e) = edit::Edit::between(app.c.d.doc.combo(), &want) {
+    if let Some(e) = edit::Edit::between(&app.c.d.doc, &want) {
         app.c.msgs.push(Msg::Edit(e));
     }
     settle(&mut h);
     let a = h.state().c.doc_by_id(first).unwrap();
     assert_eq!(results(a), res_a);
-    assert_eq!(*a.doc.combo(), combo_a);
+    assert!(a.doc.is_at(&combo_a));
 
     // 切り替えると 1 つ目の文書の系・結果のまま
     doc_act(&mut h, DocAct::Switch(first));
@@ -162,7 +162,7 @@ fn closing_a_tab_drops_its_session() {
     let c = &h.state().c;
     assert_eq!(c.doc_count(), 1);
     assert_ne!(c.d.id, first);
-    assert!(c.d.doc.combo().elems().is_empty());
+    assert!(c.d.doc.view().is_empty());
 }
 
 /// 作業の保存にほかのタブの文書が入り、前の版の書式（ほかのタブが無い）も読める。開き直すと同じ並び
@@ -619,14 +619,9 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
         settle(&mut h);
         h.state_mut().c.msgs.push(Msg::FocusImage);
         settle(&mut h);
-        h.state_mut()
-            .c
-            .d
-            .doc
-            .combo_mut()
-            .image_gap()
-            .map(|v| *v)
-            .unwrap()
+        // 最後の要素の後（像面まで）の空気
+        let v = h.state().c.d.doc.view();
+        v.air(v.len() - 1).unwrap()
     };
     let t = focus(c0());
     assert!((t - 3.6210503856779552).abs() < 1e-6, "{t}");

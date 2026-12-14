@@ -2,6 +2,40 @@
 
 use super::*;
 
+/// 文書 p の要素 id の面の上書き（要素の面の番号・項目・値、表が読む形）。n が None なら基本のブロック、
+/// Some なら状態 n の値
+fn face_edits(
+    p: &lensbench_project::Project,
+    n: Option<&str>,
+    id: &str,
+) -> Vec<(usize, String, serde_json::Value)> {
+    use lensbench_combo::block_read::BlockRead;
+    // 状態を当てたブロック（表・欄が読む行）
+    let v = crate::doc_view::DocView::build(p, n, &Default::default());
+    let Some(k) = v.ids().iter().position(|x| x == id) else {
+        return Vec::new();
+    };
+    v.rows[k]
+        .block
+        .edits()
+        .into_iter()
+        .map(|x| (x.surface, x.field, x.value))
+        .collect()
+}
+
+/// 状態 n で変えた（基本と違う）要素 id の面の上書き
+fn state_own(
+    p: &lensbench_project::Project,
+    n: &str,
+    id: &str,
+) -> Vec<(usize, String, serde_json::Value)> {
+    let base = face_edits(p, None, id);
+    face_edits(p, Some(n), id)
+        .into_iter()
+        .filter(|e| !base.contains(e))
+        .collect()
+}
+
 /// 最後の玉の、状態 n で変えた面 surface の値 field
 fn lens_edit(
     h: &Harness<'static, App>,
@@ -9,12 +43,13 @@ fn lens_edit(
     surface: usize,
     field: &str,
 ) -> Option<serde_json::Value> {
-    let c = &h.state().c.d.doc.combo();
-    let k = c
-        .elems()
-        .iter()
-        .rposition(|p| p.kind() == combo::ElemKind::Lens)?;
-    c.state_edit(&[k], n, surface, field)
+    let d = &h.state().c.d.doc;
+    let v = d.view();
+    let k = (0..v.len()).rposition(|k| v.kind(k) == combo::ElemKind::Lens)?;
+    let own = state_own(d.truth_ref()?, n, &v.ids()[k]);
+    own.into_iter()
+        .find(|e| e.0 == surface && e.1 == field)
+        .map(|e| e.2)
 }
 
 /// ガラスの置き換えの「システムに反映」は、多重構成の材料の行（状態の材料の上書き）も書き換える。上書きの無い状態が
@@ -108,9 +143,12 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態 Tele を開いて構成を並べずに置き換えた: Tele の上書きだけ替え、面の材料（Wide）はそのまま
-    h.state_mut().c.d.doc.combo_mut().state = Some("Tele".into());
-    h.state_mut().c.d.doc.sync();
-    let p = h.state().c.d.doc.combo().project();
+    h.state_mut()
+        .c
+        .d
+        .doc
+        .edit_view(|v| v.state = Some("Tele".into()));
+    let p = h.state().c.d.doc.project_now();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "F2");
@@ -124,9 +162,8 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     apply(&mut h, one, &[]);
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-LAK9");
-    h.state_mut().c.d.doc.combo_mut().state = None;
-    h.state_mut().c.d.doc.sync();
-    let p = h.state().c.d.doc.combo().project();
+    h.state_mut().c.d.doc.edit_view(|v| v.state = None);
+    let p = h.state().c.d.doc.project_now();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
@@ -266,13 +303,21 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         configs: Some(vec![cfg]),
         ..Default::default()
     };
+    // 面の上書き（状態で変えたものか基本のもの）のある要素の、状態ごとの変えた上書きと基本の上書き
     let lens_states = |h: &Harness<'static, App>| {
-        let c = &h.state().c.d.doc.combo();
-        let l = c
-            .all()
-            .into_iter()
-            .find(|l| !c.state_edits(l).is_empty() || c.get(l).is_some_and(|p| p.has_edits()))?;
-        Some((c.state_edits(&l), c.get(&l)?.edits()))
+        let p = h.state().c.d.doc.truth_ref()?;
+        let names: Vec<&str> = p.states.iter().map(|s| s.name.as_str()).collect();
+        let ids = h.state().c.d.doc.view().ids();
+        let id = ids.iter().find(|id| {
+            !face_edits(p, None, id).is_empty()
+                || names.iter().any(|n| !state_own(p, n, id).is_empty())
+        })?;
+        let states: std::collections::BTreeMap<String, _> = names
+            .iter()
+            .map(|n| (n.to_string(), state_own(p, n, id)))
+            .filter(|(_, e)| !e.is_empty())
+            .collect();
+        Some((states, face_edits(p, None, id)))
     };
     for (n, cfgs) in [(2, vec!["Wide", "Tele"]), (3, vec!["Wide", "Tele"])] {
         let f = tmp.join(format!("ignr{n}.zmx"));
@@ -284,16 +329,8 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         });
         let st = h.state().test_state();
         assert_eq!(st["status_error"], false, "{st}");
-        let kinds: Vec<_> = h
-            .state()
-            .c
-            .d
-            .doc
-            .combo()
-            .elems()
-            .iter()
-            .map(|p| p.kind())
-            .collect();
+        let v = h.state().c.d.doc.view();
+        let kinds: Vec<_> = (0..v.len()).map(|k| v.kind(k)).collect();
         assert!(kinds.contains(&combo::ElemKind::ZmxRange), "{kinds:?}");
         let res = OptimizeView {
             glass: Some(GlassView {
@@ -321,20 +358,20 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         let mat = |n: &str| {
             states
                 .get(n)
-                .and_then(|v| v.iter().find(|e| e.field == "material"))
-                .map(|e| e.value.clone())
+                .and_then(|v| v.iter().find(|e| e.1 == "material"))
+                .map(|e| e.2.clone())
         };
         assert_eq!(mat("Tele"), Some(json!("N-LAK9")), "{states:?}");
         if n == 2 {
             // 基本の系（構成 1）も N-SK16、Wide は面の材料に従う
             assert_eq!(mat("Wide"), None, "{states:?}");
-            assert!(base.iter().any(|e| e.field == "material"), "{base:?}");
+            assert!(base.iter().any(|e| e.1 == "material"), "{base:?}");
             assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
         } else {
             // 構成 3（Far）の前の硝材が分からないので、基本の系は替えず状態の上書きだけ
             assert_eq!(mat("Wide"), Some(json!("N-SK16")), "{states:?}");
             assert_eq!(mat("Far"), None, "{states:?}");
-            assert!(!base.iter().any(|e| e.field == "material"), "{base:?}");
+            assert!(!base.iter().any(|e| e.1 == "material"), "{base:?}");
             assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
             let log = &h.state().c.status_log;
             assert!(

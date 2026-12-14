@@ -338,8 +338,8 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap())
             .unwrap();
-    let combo = crate::combo::Combo::from_project(&v, &dir).unwrap();
-    let k = combo.ids().iter().position(|x| x == "L1").unwrap();
+    let doc = ComboDoc::of_json(&v, &dir);
+    let k = doc.view().ids().iter().position(|x| x == "L1").unwrap();
     let cat = ex.join("lenses/LBP/parts.json").display().to_string();
     let mut b = Browser::default();
     let mut sl = lens("LB", "SL-254-50", 50.0);
@@ -353,8 +353,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     };
     b.set_lenses(vec![sl, cp]);
     b.lens_sel = Some(0);
-    let mut doc = ComboDoc::new(combo);
-    doc.sync();
+    let mut doc = doc;
     doc.insert_after = Some(k);
     let mut h = Harness::builder()
         .allow_missing_glyphs()
@@ -380,8 +379,12 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.get_by_label("⇄ Replace L1").click_accesskit();
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
-    let p = h.state().doc.combo().el(k).unwrap().clone();
-    assert_eq!((p.part_no(), p.id()), ("SL-254-50", "L1"));
+    let t = h.state().doc.truth_ref().unwrap();
+    let p = lensbench_combo::doc_edit::pick_in(t, "L1").unwrap();
+    assert_eq!(
+        (p.part_no(), h.state().doc.view().ids()[k].as_str()),
+        ("SL-254-50", "L1")
+    );
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
     h.state_mut().b.lens_sel = Some(1);
     h.run_steps(2);
@@ -390,7 +393,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     h.get_by_label("⇄ Replace tube").click_accesskit();
     h.run_steps(2);
-    let m = &h.state().doc.combo().sys.mechanics[0];
+    let m = &h.state().doc.truth_ref().unwrap().mechanics[0];
     assert_eq!((m.item(), m.at()), ("CP-30", "stop"));
     assert_eq!(h.state().acts, ["notice", "notice"]);
 }
@@ -434,7 +437,6 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap())
             .unwrap();
-    let combo = crate::combo::Combo::from_project(&v, &dir).unwrap();
     let row = |hold: f64, src: Option<&str>| LensRow {
         part: "T-X".into(),
         source: src.map(str::to_string),
@@ -462,15 +464,7 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
                         st.0.apply_cat(e);
                     }
                 },
-                (
-                    {
-                        let mut d = ComboDoc::new(combo.clone());
-                        d.sync();
-                        d
-                    },
-                    r,
-                    None,
-                ),
+                (ComboDoc::of_json(&v, &dir), r, None),
             );
         h.run_steps(2);
         h.get_by_label("⇄ Replace tube").click_accesskit();
@@ -485,23 +479,16 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
 
 #[test]
 fn held_diameter_of_a_stop_is_its_block_semi() {
-    use crate::combo::{Combo, ElemKind, Pick};
-    let mut c = Combo::default();
-    let mut st = Pick::new(ElemKind::Stop);
-    st.set_semi(4.0);
-    c.push_elem(st);
-    let ids = c.ids();
-    let id = c
-        .ids_all()
-        .into_iter()
-        .map(|x| x.1)
-        .find(|i| ids.contains(i))
-        .unwrap();
-    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "", "");
-    m.holds = vec![id];
-    c.sys.mechanics.push(m);
-    assert_eq!(
-        mech_rows::held_diameters(&c.to_project().unwrap(), &[]),
-        [Some(8.0)]
+    let p = crate::combo::test_doc(
+        json!({"type": "epd", "value": 5.0}),
+        vec![
+            json!({"type": "stop", "id": "S1", "semi": 4.0}),
+            json!({"type": "air", "t": 5.0}),
+        ],
     );
+    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "", "");
+    m.holds = vec!["S1".into()];
+    let mut p = p;
+    p.mechanics.push(m);
+    assert_eq!(mech_rows::held_diameters(&p, &[]), [Some(8.0)]);
 }

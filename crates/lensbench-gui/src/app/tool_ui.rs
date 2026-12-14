@@ -651,57 +651,11 @@ impl Core {
         }
     }
 
-    /// カタログのパネルの編集を当てる: 玉を足すのは図の編集（[`Core::apply_fig`]、足した要素を選ぶ）、機構部品は
-    /// 並びの差の操作、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から付け直すなら
-    /// `rename_block`）
+    /// カタログのパネルの編集を当てる（[`crate::combo_doc::ComboDoc::cat_ops`] の操作を 1 回で、元に戻すの段も 1 つ）。
+    /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: crate::combo_doc::CatEdit) {
         use crate::combo_doc::CatEdit;
-        match e {
-            CatEdit::Fig { edits, refocus } => {
-                if !self.apply_figs(edits) {
-                    return;
-                }
-                if refocus {
-                    self.d.doc.refocus = true;
-                }
-            }
-            CatEdit::Mechanics(ms) => {
-                if let Err(e) = self.combo_edit(crate::catalog::ComboEdit::Mechanics(ms)) {
-                    self.fail(e);
-                }
-            }
-            CatEdit::Replace(k, p) => {
-                if let Err(e) = self.replace_elem(k, *p) {
-                    self.fail(format!("{}: {e}", tr("The change could not be applied")));
-                }
-            }
-        }
-    }
-
-    /// 図の編集の並び edits を全部当てるか、何も当てない: 当てた文書に順に積んだ操作を 1 回で当てる（元に戻すの段も
-    /// 1 つ）。足した要素は id で選ぶ。当てたら true
-    fn apply_figs(&mut self, edits: Vec<lensbench_combo::fig_edit::FigEdit>) -> bool {
-        use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
-        let st = self.d.doc.gui_view().state.clone();
-        let seq = match self.d.doc.truth() {
-            Some(t) => {
-                let sel = edits.iter().find_map(|e| match e {
-                    FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
-                    _ => None,
-                });
-                let (mut d, mut all) = (t, Vec::new());
-                let r = edits.iter().try_for_each(|e| {
-                    let ops = fig_ops(&d, st.as_deref(), e)
-                        .ok_or_else(|| tr("This value cannot be changed here").to_string())??;
-                    d = lensbench_project::doc_ops::apply(&d, &ops)?;
-                    all.extend(ops);
-                    Ok(())
-                });
-                r.map(|()| (all, sel))
-            }
-            None => Err(tr("The combination can't be written as a project").to_string()),
-        };
-        let r = seq.and_then(|(ops, sel)| {
+        let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel)| {
             self.apply_doc_ops(&ops)?;
             let k = sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
             if let Some(k) = k {
@@ -710,47 +664,13 @@ impl Core {
             Ok(())
         });
         match r {
-            Ok(()) => true,
-            Err(e) => {
-                self.fail(format!("{}: {e}", tr("The change could not be applied")));
-                false
+            Ok(()) => {
+                if let CatEdit::Fig { refocus: true, .. } = e {
+                    self.d.doc.refocus = true;
+                }
             }
+            Err(e) => self.fail(format!("{}: {e}", tr("The change could not be applied"))),
         }
-    }
-
-    /// 経路の k 番目の要素を p に差し替える（[`crate::combo_doc::CatEdit::Replace`]）
-    pub(super) fn replace_elem(
-        &mut self,
-        k: usize,
-        p: lensbench_combo::combo::Pick,
-    ) -> Result<(), String> {
-        use lensbench_project::doc_ops::{apply, DocOp};
-        let id = self
-            .d
-            .doc
-            .view()
-            .span_ids()
-            .get(k)
-            .cloned()
-            .unwrap_or_default();
-        // id の無い要素（開いた文書の要素はいつも id を持つ）・正が無いときは断る
-        let t = self.d.doc.truth().filter(|_| !id.is_empty());
-        let Some(t) = t else {
-            return Err(tr("This value cannot be changed here").to_string());
-        };
-        let mut ops = vec![DocOp::ReplaceBlock {
-            block: id.clone(),
-            with: Box::new(p.out_block(&id)),
-        }];
-        // 型番を id にしていた玉は、新しい品の型番（使われていれば `型番#2`…）に付け直す
-        if p.id().is_empty() && p.part_no() != id {
-            let d = apply(&t, &ops)?;
-            let to = lensbench_combo::fig_edit::new_id(&d, &p);
-            if to != id {
-                ops.push(DocOp::RenameBlock { block: id, to });
-            }
-        }
-        self.apply_doc_ops(&ops)
     }
 
     /// 要素の欄で変えた下書き（前, 後）を当てる: 中身・状態の値・空気・群の道は文書の操作で、ロックは見え方で
@@ -797,7 +717,7 @@ impl Core {
             }));
             return Ok(());
         }
-        self.d.doc.apply_ops(ops, Some(&v), &self.d.work)
+        self.d.doc.apply_ops(ops, Some(&v))
     }
 }
 

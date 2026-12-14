@@ -1176,7 +1176,7 @@ mod doc_tests {
         let Some(Ok((ops, _))) = e.ops(&t, &*a, doc.gui_view(), &view, &none) else {
             panic!("no ops");
         };
-        doc.apply_ops(&ops, None, std::path::Path::new("")).unwrap();
+        doc.apply_ops(&ops, None).unwrap();
         let b = doc.mc_doc().unwrap();
         assert!(!std::rc::Rc::ptr_eq(&a, &b));
         assert_eq!(b.air(&id, Some(&n)), Some(12.5));

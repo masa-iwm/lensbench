@@ -75,7 +75,7 @@ impl Core {
             self.msgs.push(Msg::DocOps(ops.to_vec()));
             return Ok(());
         }
-        self.d.doc.apply_ops(ops, None, &self.d.work)
+        self.d.doc.apply_ops(ops, None)
     }
 
     /// serve の場の文書 m を今の文書にする: 正との差を操作にして当てる（見え方は今のまま）。操作にできなければ、
@@ -87,7 +87,7 @@ impl Core {
         };
         let done = match ops {
             Some(ops) if ops.is_empty() => true,
-            Some(ops) => self.d.doc.apply_ops(&ops, None, &self.d.work).is_ok(),
+            Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
             None => false,
         };
         if !done {

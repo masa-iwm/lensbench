@@ -16,19 +16,6 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     v
 }
 
-/// 試験だけ: 保存の形（[`project_file`]）から組合せに戻す（前の開き方・作業の保存との照合）
-#[cfg(test)]
-pub(crate) mod stored {
-    use super::*;
-
-    /// 書いた形 v から組合せに戻す（見え方も）
-    pub(crate) fn read(v: &Value) -> Option<Combo> {
-        let mut c = Combo::from_project(v, Path::new("")).ok()?;
-        apply_view(&mut c, v.get("gui"));
-        Some(c)
-    }
-}
-
 /// 開くプロジェクトの JSON v（相対パスは base から）の文書の写し: 文書の形（[`lensbench_combo::doc_open::open`]）と、
 /// ファイルの見え方 gui（`gui` の欄、無ければ v の `gui`）。読めない・組合せで書けなかった形なら誤り
 pub(crate) fn opened(
@@ -216,7 +203,7 @@ mod tests {
             .unwrap();
         assert_eq!(b["picks"].as_array().map(Vec::len), Some(6), "{doc}");
         // 画面の文書の正（serve・操作の記録が読む）も同じ（前は表の行を落としていた）
-        let mut cd = crate::combo_doc::ComboDoc::new(d.clone());
+        let mut cd = crate::combo_doc::ComboDoc::of_json(&v, std::path::Path::new(""));
         let t = serde_json::to_value(cd.truth().unwrap()).unwrap();
         let b = t["states"]
             .as_array()

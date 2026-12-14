@@ -10,9 +10,13 @@ fn gar17_settings_and_session_are_separate() {
         view_plane: ViewPlane::Xz,
         ..Session::default()
     };
-    let mut c = Combo::default();
-    c.insert_plane(0);
-    ses.combo = crate::combo_doc::ComboDoc::new(c).mark_ref();
+    let mut d = crate::combo_doc::ComboDoc::default();
+    d.put_doc(
+        crate::combo::lens_doc(2.5, 2.0, &[5.0]),
+        &Default::default(),
+    )
+    .unwrap();
+    ses.combo = d.mark_ref();
     assert!(ses.combo.truth.is_some());
     let t = ron::to_string(&ses).unwrap();
     let back: Session = ron::from_str(&t).unwrap();

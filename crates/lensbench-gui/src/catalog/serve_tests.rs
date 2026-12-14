@@ -35,11 +35,11 @@ fn combo_loads_through_serve_api() {
     for e in std::mem::take(&mut b.edits) {
         d.apply_cat(e);
     }
-    assert_eq!(d.combo().air_after(0), (pcx.efl * 1e3).round() / 1e3);
+    assert_eq!(d.view().air(0), Some((pcx.efl * 1e3).round() / 1e3));
     let dir = std::env::temp_dir().join(format!("lensbench-gui-test-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();
     let f = dir.join("combo.json");
-    lensbench_core::vfs::write(&f, d.combo().project().to_string()).unwrap();
+    lensbench_core::vfs::write(&f, d.project_now().to_string()).unwrap();
     let s = call(
         "load",
         json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lb] }),
@@ -63,8 +63,11 @@ fn combo_loads_through_serve_api() {
     let t = crate::combo::paraxial_focus(&card).unwrap();
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
-    d.combo_mut().set_air_after(0, t);
-    lensbench_core::vfs::write(&f, d.combo().project().to_string()).unwrap();
+    d.apply_cat(crate::combo_doc::CatEdit::Fig {
+        edits: vec![lensbench_combo::fig_edit::FigEdit::Gap { k: Some(0), t }],
+        refocus: false,
+    });
+    lensbench_core::vfs::write(&f, d.project_now().to_string()).unwrap();
     call(
         "load",
         json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lb] }),
@@ -140,18 +143,22 @@ fn json_catalog_parts_build() {
         vec!["SL-254-50", "PM-254"],
         vec!["CM-254-100"],
     ] {
-        let mut c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.set_lead_dia(5.0);
-            c0
-        };
+        // 空の文書（前の絞りの径 5）の後ろへ順に足す
+        let mut d = ComboDoc::default();
         for p in &parts {
-            {
-                let (q, air) = pick_from(&row(p));
-                c.push_elem_air(q, air);
-            }
+            let (q, air) = pick_from(&row(p));
+            let at = d.view().len();
+            d.apply_cat(crate::combo_doc::CatEdit::Fig {
+                edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
+                    at,
+                    pick: Box::new(q),
+                    air,
+                    split: false,
+                }],
+                refocus: false,
+            });
         }
-        let pr = c.project();
+        let pr = d.project_now();
         let b = pr["blocks"].as_array().unwrap();
         if parts[1..].contains(&"BSP-254") {
             // 中身は品から引く（ブロックは出どころだけ）

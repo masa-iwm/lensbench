@@ -1185,7 +1185,7 @@ mod tests {
         assert!(r.is_incomplete() && !r.placeable());
         b.add_pick(&d, &r);
         assert!(b.edits.is_empty());
-        assert_eq!(d.combo().len(), 0);
+        assert!(d.view().is_empty());
         assert_eq!(b.fill_req.as_ref().map(|x| x.part.as_str()), Some("F-1"));
     }
 }

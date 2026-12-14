@@ -187,7 +187,7 @@ fn flow_bom_prices() {
     d.type_into("Note", 0, "spare");
     d.type_into("Price", 1, "40");
     d.type_into("Currency", 1, "USD");
-    let parts = d.app().c.d.doc.combo().sys.parts.clone();
+    let parts = d.app().c.d.doc.truth_ref().unwrap().parts.clone();
     assert_eq!(parts.len(), 2, "[bom prices] {parts:?}");
     let (l1, tube) = (&parts[0], &parts[1]);
     assert_eq!(
@@ -231,7 +231,7 @@ fn flow_bom_prices() {
     );
     // 価格を消すと、ほかの値は残る
     d.type_into("Price", 0, "");
-    let parts = &d.app().c.d.doc.combo().sys.parts;
+    let parts = &d.app().c.d.doc.truth_ref().unwrap().parts;
     assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
 }
 
@@ -334,15 +334,15 @@ fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
     d.menu(&["Panels", "System settings"]);
     d.press("F d C");
-    let w = &d.app().c.d.doc.combo().sys.wavelengths;
+    let w = &d.app().c.d.doc.truth_ref().unwrap().wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
-    let c = &d.app().c.d.doc.combo();
+    let doc = &d.app().c.d.doc;
+    let ap = &doc.truth_ref().unwrap().aperture;
     assert!(
-        c.sys.aperture.value == 4.5,
-        "[system settings] {:?} {}",
-        c.sys.aperture,
-        c.lead_dia()
+        ap.value == 4.5,
+        "[system settings] {ap:?} {}",
+        doc.lead_dia()
     );
     d.expect("F d C", "the panel closed");
 }
@@ -453,11 +453,9 @@ fn flow_optimize_block_vars() {
         [format!("{id}:{i}.r"), format!("{air}.t")],
         "[optimize vars]"
     );
-    let c = &d.app().c.d.doc.combo();
+    let blocks = serde_json::to_string(&d.app().c.d.doc.truth_ref().unwrap().blocks).unwrap();
     assert!(
-        c.chain()
-            .iter()
-            .any(|s| c.air_key(&s.loc, 0) == Some(air.as_str())),
+        blocks.contains(&format!("{{\"type\":\"air\",\"id\":{}", json!(air))),
         "[optimize vars] the air id was not fixed"
     );
     // 住所の名前の値を当てる: 面の半径・空気の厚さ・要素の偏心
@@ -472,30 +470,27 @@ fn flow_optimize_block_vars() {
         .iter()
         .find(|(m, place, _)| {
             *place && {
-                let c = &d.app().c.d.doc.combo();
-                c.ids_all()
-                    .into_iter()
-                    .find(|x| x.1 == *m)
-                    .is_some_and(|(l, _)| c.get(&l).unwrap().base_place().tilt == [0.0; 3])
+                let t = d.app().c.d.doc.truth_ref().unwrap();
+                lensbench_combo::doc_edit::pick_in(t, m)
+                    .is_some_and(|p| p.base_place().tilt == [0.0; 3])
             }
         })
         .cloned()
         .expect("a movable element");
-    let loc = |d: &Drive| {
-        let c = &d.app().c.d.doc.combo();
-        c.ids_all().into_iter().find(|x| x.1 == mv).unwrap().0
+    let place = |d: &Drive| {
+        let t = d.app().c.d.doc.truth_ref().unwrap();
+        lensbench_combo::doc_edit::pick_in(t, &mv)
+            .unwrap()
+            .base_place()
     };
-    let before = {
-        let c = &d.app().c.d.doc.combo();
-        c.get(&loc(&d)).unwrap().base_place()
-    };
+    let before = place(&d);
     let ok = d.h.state_mut().c.apply_values(&[
         (format!("{mv}.decenter/1"), 0.25),
         (format!("{mv}.tilt/0"), 1.5),
     ]);
     assert!(ok, "[optimize vars] {}", d.app().c.d.status.text);
     d.settle();
-    let after = d.app().c.d.doc.combo().get(&loc(&d)).unwrap().base_place();
+    let after = place(&d);
     assert!(
         (after.decenter[1] - before.decenter[1] - 0.25).abs() < 1e-12,
         "{after:?}"
@@ -503,10 +498,7 @@ fn flow_optimize_block_vars() {
     assert!((after.tilt[0] - 1.5).abs() < 1e-12, "{after:?}");
     let undo = d.app().c.d.p.opt.undo_place.clone().expect("undo");
     d.h.state_mut().c.undo_motions(&undo);
-    assert_eq!(
-        d.app().c.d.doc.combo().get(&loc(&d)).unwrap().base_place(),
-        before
-    );
+    assert_eq!(place(&d), before);
     d.expect("Evaluate", "the panel closed");
 }
 

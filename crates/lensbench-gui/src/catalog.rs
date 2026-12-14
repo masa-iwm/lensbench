@@ -475,8 +475,6 @@ pub(crate) struct GlassFilter {
     pub vd: Range,
 }
 
-#[cfg(test)]
-pub(crate) use crate::combo::Combo;
 use crate::combo::Pick;
 pub(crate) use crate::combo_doc::ComboDoc;
 

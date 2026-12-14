@@ -1,7 +1,6 @@
 //! 表の操作: レンズデータ・多重構成
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 const P6: &str = "examples/projects/P6_states_focus_group.json";
 
@@ -9,18 +8,17 @@ const P6: &str = "examples/projects/P6_states_focus_group.json";
 #[test]
 fn flow_lens_data_cell() {
     let mut d = Drive::new("lens data", open(P6));
-    let before = d.app().c.d.doc.combo().clone();
+    let before = d.app().c.d.doc.mark_ref();
     let gen = d.app().c.d.sys_gen;
     d.press_where("the thickness of surface 4", |l| l == "Surface 4 Thickness");
     d.type_cell("7.25");
     let c = &d.app().c;
     assert!(
-        *c.d.doc.combo() != before,
+        !c.d.doc.is_at(&before),
         "[lens data] the combination did not change"
     );
-    let air: Vec<f64> = (0..c.d.doc.combo().elems().len())
-        .map(|i| c.d.doc.combo().air_after(i))
-        .collect();
+    let v = c.d.doc.view();
+    let air: Vec<f64> = (0..v.len()).filter_map(|i| v.air(i)).collect();
     assert!(air.contains(&7.25), "[lens data] {air:?}");
     assert!(c.d.sys_gen > gen, "[lens data] the system was not rebuilt");
     assert_eq!(
@@ -36,26 +34,17 @@ fn flow_lens_data_cell() {
 fn flow_multi_config_cell() {
     let mut d = Drive::new("multi-config", open(P6));
     d.press_role("Multi-Config", egui::accesskit::Role::Tab);
-    let before = d.app().c.d.doc.combo().clone();
+    let before = d.app().c.d.doc.mark_ref();
     d.press_where("row 1 of far", |l| l == "Row 1 far");
     d.type_cell("0.55");
-    let c = d.app().c.d.doc.combo();
+    let doc = &d.app().c.d.doc;
     assert!(
-        *c != before,
+        !doc.is_at(&before),
         "[multi-config] the combination did not change"
     );
-    assert!(
-        format!(
-            "{:?} {:?}",
-            c.groups(),
-            c.state_names()
-                .map(|n| c.state_system(n))
-                .collect::<Vec<_>>()
-        )
-        .contains("0.55"),
-        "[multi-config] {:?}",
-        c.groups()
-    );
+    // 状態の値（群の移動・系の値）
+    let states = serde_json::to_string(&doc.truth_ref().unwrap().states).unwrap();
+    assert!(states.contains("0.55"), "[multi-config] {states}");
     assert_eq!(
         d.app().test_state()["status_error"],
         false,
@@ -70,11 +59,12 @@ fn flow_multi_config_cell() {
 fn flow_macro_solve() {
     use lensbench_project::edit_spec::{Ref, SurfaceOp};
     let mut d = Drive::new("macro solve", open(P6));
-    d.h.state_mut().c.d.doc.combo_mut().sys.macros =
-        vec![lensbench_core::zpl_solve::Macro::unparsed(
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        p.macros = vec![lensbench_core::zpl_solve::Macro::unparsed(
             "M1",
             "SOLVERETURN 3",
-        )];
+        )]
+    });
     d.h.run_steps(2);
     d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
     d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
@@ -87,14 +77,11 @@ fn flow_macro_solve() {
             .c
             .d
             .doc
-            .combo()
-            .elems()
+            .picks()
             .iter()
-            .flat_map(|p| p.ops())
+            .flat_map(|p| p.ops().to_vec())
             .find_map(|o| match o {
-                SurfaceOp::AddSolve(s) if s.kind.as_deref() == Some("macro_thick") => {
-                    s.macro_ref.clone()
-                }
+                SurfaceOp::AddSolve(s) if s.kind.as_deref() == Some("macro_thick") => s.macro_ref,
                 _ => None,
             })
     };
@@ -116,10 +103,9 @@ fn flow_macro_solve() {
             .c
             .d
             .doc
-            .combo()
-            .elems()
+            .picks()
             .iter()
-            .flat_map(|p| p.ops())
+            .flat_map(|p| p.ops().to_vec())
             .filter(|o| matches!(o, SurfaceOp::AddMacroSolve(m) if m.what == "semi"))
             .count()
     };
@@ -145,7 +131,7 @@ fn flow_macro_solve() {
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
     d.type_into("Macro name", 0, "FOCUS");
-    assert_eq!(d.app().c.d.doc.combo().sys.macros[0].name, "FOCUS");
+    assert_eq!(d.app().c.d.doc.truth_ref().unwrap().macros[0].name, "FOCUS");
     assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
 }
 
@@ -232,14 +218,17 @@ fn flow_lens_data_object_image() {
         l == "Surface 0 Thickness"
     });
     d.type_cell("250");
-    assert_eq!(d.app().c.d.doc.combo().sys.object_distance, Some(250.0));
+    assert_eq!(
+        d.app().c.d.doc.truth_ref().unwrap().object_distance,
+        Some(250.0)
+    );
     assert_eq!(d.app().c.d.sys.ld_rows[0].t, 250.0);
     // 厚さの升から → で材料の升へ（キーボードだけで）
     d.h.key_press(egui::Key::ArrowRight);
     d.h.run_steps(2);
     d.type_cell("1.333,55.8");
     assert!(
-        d.app().c.d.doc.combo().sys.object.is_some(),
+        d.app().c.d.doc.truth_ref().unwrap().object.is_some(),
         "{}",
         d.app().test_state()
     );
@@ -276,7 +265,7 @@ fn flow_lens_data_object_image() {
     d.h.run_steps(1);
     assert_eq!(d.app().c.d.p.ld.cur, Some((0, lens_data::Col::T)));
     d.type_cell("Infinity");
-    assert_eq!(d.app().c.d.doc.combo().sys.object_distance, None);
+    assert_eq!(d.app().c.d.doc.truth_ref().unwrap().object_distance, None);
     assert!(d.app().c.d.sys.ld_rows[0].t.is_infinite());
     d.type_cell("250");
     // 保存して開き直す
@@ -325,13 +314,9 @@ fn flow_multi_config_out_of_range() {
     d.settle();
     let ranges = d.app().c.d.doc.ranges().to_vec();
     assert_eq!(ranges.len(), 1, "{}", d.app().test_state());
-    let c = d.app().c.d.doc.combo();
-    let g = c
-        .groups()
-        .iter()
-        .position(|g| g.name == "front")
-        .expect("front");
-    let shift = c.group_state_shift(g, "near").expect("near shift");
+    let t = d.app().c.d.doc.truth_ref().unwrap();
+    let near = t.states.iter().find(|s| s.name == "near").expect("near");
+    let shift = near.set["front"]["shift"].as_f64().expect("near shift");
     assert!(!ranges[0].contains(shift), "{shift}");
     d.expect("Row 1 near", "the multi-config table is not shown");
 }

@@ -31,8 +31,12 @@ fn coating_column_gets_the_coatings_of_the_system() {
     let bad = std::env::temp_dir().join(format!("lb_gui_bad_coat_{}", std::process::id()));
     std::fs::create_dir_all(&bad).unwrap();
     let cof = bad.join("NO_SUCH.DAT").to_string_lossy().into_owned();
-    h.state_mut().c.d.doc.combo_mut().sys.coating_file = Some(cof);
-    let p = h.state().c.d.doc.combo().project();
+    h.state_mut()
+        .c
+        .d
+        .doc
+        .edit_truth(|p| p.coating_file = Some(cof));
+    let p = h.state().c.d.doc.project_now();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     h.state_mut()

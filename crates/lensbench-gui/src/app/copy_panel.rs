@@ -467,9 +467,7 @@ impl CopyRecv {
             (Some(r), Some(from), Ok(e))
                 if r == from
                     && (e.ops.is_empty() && e.view.is_none()
-                        || doc
-                            .apply_ops(&e.ops, e.view.as_ref(), Path::new(""))
-                            .is_ok()) =>
+                        || doc.apply_ops(&e.ops, e.view.as_ref()).is_ok()) =>
             {
                 self.rev = seq;
                 true
@@ -486,19 +484,34 @@ impl CopyRecv {
 mod tests {
     use super::*;
 
-    fn sample() -> Combo {
-        let mut c = Combo::default();
-        c.insert_plane(0);
-        c.insert_plane(1);
-        c
+    use crate::combo_doc::ComboDoc;
+
+    /// 前の絞りと玉 2 枚の文書
+    fn sample() -> ComboDoc {
+        let mut d = ComboDoc::default();
+        d.put_doc(
+            crate::combo::lens_doc(2.5, 2.0, &[5.0, 5.0]),
+            &Default::default(),
+        )
+        .unwrap();
+        d
+    }
+
+    /// 前の絞りの後の間隔を t に（文書の操作で）
+    fn gap(d: &mut ComboDoc, t: f64) {
+        d.edit_truth(|p| {
+            let mut b = serde_json::to_value(&p.blocks).unwrap();
+            b[1]["t"] = json!(t);
+            p.blocks = serde_json::from_value(b).unwrap();
+        });
     }
 
     /// 送る操作は JSON を通しても同じ操作に戻る。文書を変えない操作は送らない
     #[test]
     fn fwd_round_trips_and_keeps_local_ops() {
         let a = sample();
-        let mut b = a.clone();
-        *b.stop_gap_mut() = 3.5;
+        let mut b = ComboDoc::of_mark(a.mark_ref());
+        gap(&mut b, 3.5);
         let e = super::super::edit::Edit::between(&a, &b).unwrap();
         let msgs = [
             Msg::Edit(e),
@@ -565,25 +578,25 @@ mod tests {
     fn combo_copy_sends_edits_after_the_first() {
         let mut sync = CopySync::default();
         let mut recv = CopyRecv::default();
-        // 元のタブの組合せは id を固めてある（[`crate::combo_doc::ComboDoc::sync`]）
-        let mut c = sample();
-        c.set_state_names(&["S"]);
-        c.set_state_has_sys("S", true);
-        c.freeze_ids();
-        let mut d = crate::combo_doc::ComboDoc::new(c);
-        let mut win = crate::combo_doc::ComboDoc::default();
-        let same =
-            |w: &crate::combo_doc::ComboDoc, d: &crate::combo_doc::ComboDoc| w.is_at(&d.mark_ref());
+        let mut d = sample();
+        let add = [lensbench_project::doc_ops::DocOp::AddState {
+            state: "S".into(),
+            from: None,
+            after: None,
+        }];
+        d.apply_ops(&add, None).unwrap();
+        let mut v = d.gui_view().clone();
+        v.state = None;
+        v.sys_own.insert("S".into());
+        d.apply_ops(&[], Some(&v)).unwrap();
+        let mut win = ComboDoc::default();
+        let same = |w: &ComboDoc, d: &ComboDoc| w.is_at(&d.mark_ref());
         let v = sync.combo_for(7, 1, &d).unwrap();
         assert!(v["full"].is_object());
         assert!(recv.combo(&mut win, &v));
         assert!(same(&win, &d));
         assert!(win.gui_view().sys_own.contains("S"));
         assert_eq!(sync.combo_for(7, 1, &d), None);
-        let gap = |d: &mut crate::combo_doc::ComboDoc, t: f64| {
-            *d.combo_mut().stop_gap_mut() = t;
-            d.sync();
-        };
         gap(&mut d, 2.0);
         let v = sync.combo_for(7, 2, &d).unwrap();
         assert!(v["full"].is_null() && v["edit"].is_object());

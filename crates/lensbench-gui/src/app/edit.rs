@@ -26,70 +26,69 @@ impl Edit {
         (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
     }
 
-    /// 試験だけ: 組合せ a から b への書き換え。同じか、文書にも見え方にも出ない違いだけなら None
+    /// 試験だけ: 文書 a から b への書き換え（[`Edit::of_marks`]）
     #[cfg(test)]
-    pub(crate) fn between(a: &Combo, b: &Combo) -> Option<Edit> {
-        if a == b {
-            return None;
-        }
-        let ops = match (doc_file::doc_of(a), doc_file::doc_of(b)) {
-            (Ok(p), Ok(q)) => lensbench_project::doc_ops::diff(&p, &q).ok()?,
-            _ => return None,
-        };
-        let view = GuiView::of(b);
-        let view = (view != GuiView::of(a)).then_some(view);
-        (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
+    pub(crate) fn between(
+        a: &crate::combo_doc::ComboDoc,
+        b: &crate::combo_doc::ComboDoc,
+    ) -> Option<Edit> {
+        Edit::of_marks(&a.mark_ref(), &b.mark_ref())
     }
 
-    /// 試験だけ: 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
-    /// 当てられなければ何も変えずに誤りを返す
+    /// 試験だけ: 文書 d に当てる（見え方が無ければ今の見え方を操作に合わせる）。当てられなければ何も変えずに誤り
     #[cfg(test)]
-    pub(crate) fn apply(&self, c: &mut Combo, base: &Path) -> Result<(), String> {
-        let mut next = if self.ops.is_empty() {
-            c.clone()
-        } else {
-            let p = lensbench_project::doc_ops::apply(&doc_file::doc_of(c)?, &self.ops)?;
-            let v = serde_json::to_value(&p).map_err(|e| e.to_string())?;
-            let mut n = Combo::from_project(&v, base)?;
-            doc_file::apply_view(&mut n, None);
-            n
-        };
-        self.view
-            .clone()
-            .unwrap_or_else(|| GuiView::of(c))
-            .apply_to(&mut next);
-        *c = next;
-        Ok(())
+    pub(crate) fn apply(&self, d: &mut crate::combo_doc::ComboDoc) -> Result<(), String> {
+        d.apply_ops(&self.ops, self.view.as_ref())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_combo::sys_parts::SysParts;
+    use crate::combo_doc::ComboDoc;
 
-    fn sample() -> Combo {
-        let mut c = Combo::default();
-        c.insert_plane(0);
-        c.insert_plane(1);
-        c
+    /// 玉 2 枚の文書
+    fn sample() -> ComboDoc {
+        let mut d = ComboDoc::default();
+        d.put_doc(
+            crate::combo::lens_doc(2.5, 2.0, &[5.0, 5.0]),
+            &GuiView::default(),
+        )
+        .unwrap();
+        d
+    }
+
+    /// 文書 d の写しを f で書き換えた文書
+    fn changed(d: &ComboDoc, f: impl FnOnce(&mut ComboDoc)) -> ComboDoc {
+        let mut b = ComboDoc::of_mark(d.mark_ref());
+        f(&mut b);
+        b
     }
 
     /// 書き換えは文書の操作で、当てると同じ文書になる。JSON を通しても同じ
     #[test]
     fn edit_is_doc_ops_and_reapplies() {
         let a = sample();
-        let mut b = a.clone();
-        b.set_lead_dia(7.5);
-        b.sys.fields.points[1][1] = 3.0;
-        b.remove_elem(0);
-        b.sys.wavelengths.push(crate::sysset::Wave::um(0.7));
+        let b = changed(&a, |b| {
+            b.edit_truth(|p| {
+                p.aperture.value = 7.5;
+                p.fields.points[1][1] = 3.0;
+                p.wavelengths.push(p.wavelengths[0]);
+                p.wavelengths.last_mut().unwrap().um = 0.7;
+            });
+            let id = b.view().ids()[0].clone();
+            let ops = [DocOp::RemoveBlock {
+                block: id,
+                air: true,
+            }];
+            b.apply_ops(&ops, None).unwrap();
+        });
         let e = Edit::between(&a, &b).expect("changed");
         assert!(!e.ops.is_empty() && e.view.is_none(), "{e:?}");
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
-        let mut c = a.clone();
-        e.apply(&mut c, Path::new("")).unwrap();
-        assert_eq!(c.project(), b.project());
+        let mut c = ComboDoc::of_mark(a.mark_ref());
+        e.apply(&mut c).unwrap();
+        assert_eq!(c.project_now(), b.project_now());
         assert!(Edit::between(&a, &a).is_none());
     }
 
@@ -97,31 +96,43 @@ mod tests {
     #[test]
     fn a_view_only_edit_carries_the_view() {
         let a = sample();
-        let mut b = a.clone();
-        b.elem_mut(0).set_locked(true);
+        let id = a.view().ids()[0].clone();
+        let b = changed(&a, |b| {
+            let mut v = b.gui_view().clone();
+            v.set_lock(&id, true, false);
+            b.apply_ops(&[], Some(&v)).unwrap();
+        });
         let e = Edit::between(&a, &b).expect("changed");
         assert!(e.ops.is_empty(), "{e:?}");
-        let mut c = a.clone();
-        e.apply(&mut c, Path::new("")).unwrap();
-        assert!(c.elems()[0].locked());
+        let mut c = ComboDoc::of_mark(a.mark_ref());
+        e.apply(&mut c).unwrap();
+        assert!(c.view().locked(0));
     }
 
-    /// 文書にも見え方にも出ない「状態だけの値を使う」の印も運ぶ
+    /// 文書に出ない「状態だけの値を使う」の印も運ぶ
     #[test]
     fn the_own_values_mark_travels_with_the_edit() {
-        let mut a = sample();
-        a.set_state_names(&["S"]);
-        a.freeze_ids();
-        let mut b = a.clone();
-        b.set_state_has_sys("S", true);
+        let a = changed(&sample(), |a| {
+            let ops = [DocOp::AddState {
+                state: "S".into(),
+                from: None,
+                after: None,
+            }];
+            a.apply_ops(&ops, None).unwrap();
+        });
+        let b = changed(&a, |b| {
+            let mut v = b.gui_view().clone();
+            v.sys_own.insert("S".into());
+            b.apply_ops(&[], Some(&v)).unwrap();
+        });
         let e = Edit::between(&a, &b).expect("changed");
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
-        let mut c = a.clone();
-        e.apply(&mut c, Path::new("")).unwrap();
-        assert!(c.state_has_sys("S"));
+        let mut c = ComboDoc::of_mark(a.mark_ref());
+        e.apply(&mut c).unwrap();
+        assert!(c.gui_view().sys_own.contains("S"));
     }
 
-    /// 当てられない操作は誤りで、組合せは変えない
+    /// 当てられない操作は誤りで、文書は変えない
     #[test]
     fn an_edit_to_a_missing_block_is_refused() {
         let a = sample();
@@ -132,102 +143,56 @@ mod tests {
             }],
             view: None,
         };
-        let mut c = a.clone();
-        assert!(e.apply(&mut c, Path::new("")).is_err());
-        assert_eq!(c, a);
+        let mut c = ComboDoc::of_mark(a.mark_ref());
+        assert!(e.apply(&mut c).is_err());
+        assert!(c.is_at(&a.mark_ref()));
     }
 
-    /// 欄の書き換え 1 回（下書きと比べる → 当てる → 正に当てる）の時間。249 面・16 構成。
+    /// 欄の書き換え 1 回（写しとの差 → 当てる → 段の名前）の時間。249 面・16 構成。
     /// 時間は環境で変わるので普段は回さない:
     /// `cargo test --release -p lensbench-gui --lib -- --ignored edit_speed --nocapture`
     #[test]
     #[ignore]
     fn edit_speed() {
-        use crate::combo::{ElemKind, Pick};
-        let mut c = Combo::default();
-        for _ in 0..124 {
-            c.push_elem(Pick::new(ElemKind::Plate));
+        use serde_json::json;
+        let airs = vec![5.0; 124];
+        let mut v = serde_json::to_value(crate::combo::lens_doc(2.5, 2.0, &airs)).unwrap();
+        let mut n = 0;
+        for b in v["blocks"].as_array_mut().unwrap() {
+            if b["type"] == "air" {
+                b["id"] = json!(format!("A{n}"));
+                n += 1;
+            }
         }
-        let names: Vec<String> = (1..=16).map(|i| format!("C{i}")).collect();
-        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        c.set_state_names(&refs);
-        for (i, n) in names.iter().enumerate() {
-            c.set_state_air(&[i * 7], n, Some(3.0 + i as f64));
-        }
-        crate::combo_doc::SKIP_ROUND_TRIP.with(|s| s.set(true));
-        let mut doc = crate::combo_doc::ComboDoc::new(c);
-        doc.sync();
+        v["states"] = (1..=16usize)
+            .map(|i| json!({"name": format!("C{i}"), "set": {format!("A{}", i * 7): {"t": 3.0 + i as f64}}}))
+            .collect();
+        let mut doc = ComboDoc::of_json(&v, Path::new(""));
         let n = 20;
-        // 毎フレームの写しと比べ（欄 1 つの stage と sync の比べ）
-        let t = web_time::Instant::now();
-        for _ in 0..n {
-            let b = doc.combo().clone();
-            assert!(b == *doc.combo());
-        }
-        println!(
-            "clone+eq {:.3} ms",
-            t.elapsed().as_secs_f64() * 1e3 / n as f64
-        );
-        let t0 = doc_file::doc_of(doc.combo()).unwrap();
-        let t = web_time::Instant::now();
-        for _ in 0..n {
-            let _ = doc_file::doc_of(doc.combo()).unwrap();
-        }
-        println!(
-            "doc_of {:.3} ms",
-            t.elapsed().as_secs_f64() * 1e3 / n as f64
-        );
-        let mut d = doc.combo().clone();
-        d.set_state_air(&[3], "C2", Some(10.0));
-        let p1 = doc_file::doc_of(&d).unwrap();
-        let t = web_time::Instant::now();
-        for _ in 0..n {
-            let _ = lensbench_project::doc_ops::diff_applied(&t0, &p1).unwrap();
-        }
-        println!(
-            "diff_applied {:.3} ms",
-            t.elapsed().as_secs_f64() * 1e3 / n as f64
-        );
-        let t = web_time::Instant::now();
-        for _ in 0..n {
-            let mut x = d.clone();
-            x.freeze_ids();
-            x.follow_base_edits(&t0);
-        }
-        println!(
-            "freeze+follow {:.3} ms",
-            t.elapsed().as_secs_f64() * 1e3 / n as f64
-        );
-        let (mut tb, mut ta, mut ts) = (0.0, 0.0, 0.0);
+        let ms = |x: f64| x * 1e3 / n as f64;
+        let set_c2 = |d: &mut ComboDoc, t: f64| {
+            d.edit_truth(|p| {
+                let s = p.states.iter_mut().find(|s| s.name == "C2").unwrap();
+                s.set
+                    .insert("A3".into(), json!({ "t": t }).as_object().unwrap().clone());
+            })
+        };
+        let (mut tb, mut ta) = (0.0, 0.0);
         for k in 0..n {
-            let mut d = doc.combo().clone();
-            d.set_state_air(&[3], "C2", Some(10.0 + k as f64));
+            let d = changed(&doc, |d| set_c2(d, 10.0 + k as f64));
             let t = web_time::Instant::now();
-            let e = Edit::between(doc.combo(), &d).unwrap();
+            let e = Edit::between(&doc, &d).unwrap();
             tb += t.elapsed().as_secs_f64();
             let t = web_time::Instant::now();
-            e.apply(doc.combo_mut(), Path::new("")).unwrap();
+            e.apply(&mut doc).unwrap();
             ta += t.elapsed().as_secs_f64();
-            let t = web_time::Instant::now();
-            doc.sync();
-            ts += t.elapsed().as_secs_f64();
         }
-        let ms = |x: f64| x * 1e3 / n as f64;
-        let mut d = doc.combo().clone();
-        d.set_state_air(&[3], "C2", Some(99.0));
-        let t = web_time::Instant::now();
-        for _ in 0..n {
-            let _ = super::super::history::hist_names::describe(doc.combo(), &d, None);
-        }
-        println!("describe {:.2} ms", ms(t.elapsed().as_secs_f64()));
-        let (pa, pb) = (
-            doc_file::doc_of(doc.combo()).unwrap(),
-            doc_file::doc_of(&d).unwrap(),
-        );
-        let rows = |p: &lensbench_project::Project, c: &Combo| {
-            crate::doc_view::DocView::build(p, c.active_state(), &GuiView::of(c))
+        let mut d = changed(&doc, |d| set_c2(d, 99.0));
+        let (pa, pb) = (doc.truth().unwrap(), d.truth().unwrap());
+        let rows = |p: &lensbench_project::Project| {
+            crate::doc_view::DocView::build(p, None, &GuiView::default())
         };
-        let (ra, rb) = (rows(&pa, doc.combo()), rows(&pb, &d));
+        let (ra, rb) = (rows(&pa), rows(&pb));
         let t = web_time::Instant::now();
         for _ in 0..n {
             let _ = super::super::history::hist_names::describe_docs(
@@ -238,11 +203,10 @@ mod tests {
         }
         println!("describe with docs {:.2} ms", ms(t.elapsed().as_secs_f64()));
         println!(
-            "between {:.2} ms, apply {:.2} ms, sync {:.2} ms, total {:.2} ms",
+            "between {:.2} ms, apply {:.2} ms, total {:.2} ms",
             ms(tb),
             ms(ta),
-            ms(ts),
-            ms(tb + ta + ts)
+            ms(tb + ta)
         );
     }
 }
