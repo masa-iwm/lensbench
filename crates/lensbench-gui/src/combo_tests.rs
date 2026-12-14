@@ -1,74 +1,7 @@
 //! [`crate::combo`] の試験
 
 use super::*;
-use crate::sysset::{Aiming, Wave};
-use lensbench_combo::sys_parts::SysParts;
 use serde_json::json;
-
-/// ポータブル保存の相対パス: 機構部品のカタログのパスも写す
-#[test]
-fn map_paths_covers_mechanics() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.sys.mechanics = vec![lensbench_combo::combo::mech::new_mech(
-            "M",
-            "",
-            "/a/items/tl.json",
-            "TL",
-        )];
-        c0
-    };
-    c.map_paths(&|p: &str| p.replace("/a/", ""));
-    assert_eq!(
-        crate::combo::MechExt::catalog(&c.sys.mechanics[0]),
-        "items/tl.json"
-    );
-}
-
-#[test]
-fn ids_and_blocks() {
-    let mut c = Combo::default();
-    let cat = Pick::new_catalog("LB", "PCX-100");
-    c.set_elems(vec![
-        cat.clone(),
-        cat,
-        Pick::new(ElemKind::Lens),
-        Pick::new(ElemKind::Mirror),
-        Pick::new(ElemKind::Lens),
-        Pick::new(ElemKind::Splitter),
-    ]);
-    assert_eq!(
-        c.ids(),
-        vec!["PCX-100", "PCX-100#2", "L1", "M1", "L2", "BS1"]
-    );
-    let p = c.project();
-    let b = p["blocks"].as_array().unwrap();
-    // 前の絞り・空気 + 要素ごとにブロックと空気
-    assert_eq!(b.len(), 2 + 2 * 6);
-    assert_eq!(b[6]["source"]["surfaces"][0]["medium"], "N-BK7");
-    assert_eq!(b[8]["type"], "mirror");
-    assert_eq!(b[8]["fold"], json!([45.0, 0.0]));
-    assert_eq!(b[12]["type"], "splitter");
-    assert_eq!(b[12]["angle"], json!([45.0, 0.0]));
-    c.elem_mut(5).edit_bs(|b| b.bs_flip = true);
-    assert_eq!(c.project()["blocks"][12]["angle"], json!([-45.0, 0.0]));
-    // 絞りの要素があれば前の絞りは置かない
-    c.insert_elem(0, Pick::new(ElemKind::Stop));
-    assert_eq!(c.project()["blocks"][0]["type"], "stop");
-    assert_eq!(c.project()["blocks"][0]["id"], "STO1");
-}
-
-/// 間に差し込むと前の空気を半分ずつ分け、後ろに足すときは分けない
-#[test]
-fn insert_pick_splits_air() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    c.set_air_after(0, 10.0);
-    let p = Pick::new(ElemKind::Plate);
-    assert_eq!(c.insert_chain(1, p.clone(), 7.0), 1);
-    assert_eq!((c.air_after(0), c.air_after(1)), (5.0, 5.0));
-    assert_eq!(c.insert_chain(99, p, 7.0), 3);
-    assert_eq!(c.air_after(3), 7.0);
-}
 
 /// 矢印キー: 光軸が斜め 45° でも ← → だけが光軸に沿い、↑ ↓ は偏心
 #[test]
@@ -99,17 +32,6 @@ fn focus_distance() {
 }
 
 #[test]
-fn shift_keeps_total() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    c.set_air_after(0, 10.0);
-    c.set_air_after(1, 20.0);
-    c.shift(1, 2.0);
-    assert_eq!((c.air_after(0), c.air_after(1)), (12.0, 18.0));
-    c.shift(0, 1.0);
-    assert_eq!((c.stop_gap(), c.air_after(0)), (3.0, 11.0));
-}
-
-#[test]
 fn point_in_polygon() {
     let sq = [
         Pos2::new(0.0, 0.0),
@@ -121,347 +43,6 @@ fn point_in_polygon() {
     assert!(!inside(&sq, Pos2::new(1.5, 0.5)));
 }
 
-#[test]
-fn surface_edits_follow_the_element() {
-    let mut c = Combo::default();
-    let mut a = Pick::new(ElemKind::Lens);
-    a.set_edit(1, "r", json!(-40.0));
-    a.set_edit(1, "r", json!(-30.0));
-    a.set_edit(0, "semi", json!(8.0));
-    c.set_elems(vec![Pick::new(ElemKind::Lens), a]);
-    // 要素のブロックの surface_edits に
-    let edits_of = |v: &Value, id: &str| {
-        v["blocks"]
-            .as_array()
-            .and_then(|a| a.iter().find(|b| b["id"] == id))
-            .map(|b| b["surface_edits"].clone())
-            .unwrap_or_default()
-    };
-    let v = c.project();
-    assert_eq!(
-        edits_of(&v, "L2"),
-        json!([
-            {"surface": 1, "set": {"radius": -30.0}},
-            {"surface": 0, "set": {"semi": 8.0}},
-        ])
-    );
-    assert_eq!(edits_of(&v, "L1"), Value::Null);
-    // 前に要素を足して id が変わっても、上書きは同じ要素に付いて行く
-    c.insert_elem(0, Pick::new(ElemKind::Lens));
-    assert_eq!(edits_of(&c.project(), "L3")[0]["surface"], 1);
-    // 上書きが無ければ書かない
-    c.elem_mut(2).set_edits(&[]);
-    assert_eq!(edits_of(&c.project(), "L3"), Value::Null);
-}
-/// 面の数・順・元が変わったら、面番号の上書き（edits・ops）を外す。値だけの変更では残す
-#[test]
-fn stale_surface_edits_are_dropped() {
-    let mut c = Combo::default();
-    let mut a = Pick::new(ElemKind::Surfaces);
-    a.set_surf_rows(&[SurfRow::default(), SurfRow::default(), SurfRow::default()]);
-    a.set_edit(1, "r", json!(-40.0));
-    a.set_stop(Some(2));
-    c.set_elems(vec![a]);
-    // 印の無い上書き（前の保存）は今の並びのものとみなす
-    assert_eq!(c.drop_stale_edits(), 0);
-    assert!(!c.elems()[0].edits_for().is_empty());
-    // 値だけ変える（面の数・種類は同じ）: 残す
-    let mut rows = c.elems()[0].surf_rows();
-    rows[0].radius = 12.0;
-    c.elem_mut(0).set_surf_rows(&rows);
-    assert_eq!(c.drop_stale_edits(), 0);
-    assert_eq!(c.elems()[0].edits().len(), 1);
-    // 面を足す: 番号がずれるので外す
-    rows.insert(1, SurfRow::default());
-    c.elem_mut(0).set_surf_rows(&rows);
-    assert_eq!(c.drop_stale_edits(), 2);
-    assert!(c.elems()[0].edits().is_empty() && c.elems()[0].stop().is_none());
-    assert!(c.elems()[0].edits_for().is_empty());
-    // 反転も番号の向きが変わるので外す
-    let mut b = Pick::new(ElemKind::Lens);
-    b.set_edit(0, "semi", json!(8.0));
-    c.push_elem(b);
-    assert_eq!(c.drop_stale_edits(), 0);
-    c.elem_mut(1).set_reversed(true);
-    assert_eq!(c.drop_stale_edits(), 1);
-    // 消す操作の後の数
-    assert_eq!(c.census(), [2, 0, 0]);
-}
-
-/// 絞り・ソルブ・ピックアップ: 要素の面はその要素の id に、絞りを面に置けば前の絞りは無くなる
-#[test]
-fn surface_ops_follow_the_element() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    assert!(c.lead_stop());
-    c.elem_mut(1).ops_mut().unwrap().push(
-        serde_json::from_value(json!({
-            "op": "add_pickup", "dst": 1, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": -1
-        }))
-        .unwrap(),
-    );
-    c.set_stop_face(Some((vec![0], 1)));
-    assert!(!c.lead_stop());
-    assert_eq!(c.stop_face(), Some((vec![0], 1)));
-    let v = c.project();
-    assert_eq!(v["blocks"][0]["type"], "lens");
-    // 当てる面はブロックの面の番号、ほかの要素の面は id で
-    assert_eq!(v["blocks"][0]["stop"], json!(1));
-    assert_eq!(
-        v["blocks"][2]["surface_ops"],
-        json!([
-            {"op": "add_pickup", "dst": 1, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": -1.0},
-        ])
-    );
-    c.set_stop_face(None);
-    assert!(c.lead_stop());
-    let v = c.project();
-    assert!(v["blocks"][2].get("surface_ops").is_none());
-    assert_eq!(
-        v["blocks"][4]["surface_ops"].as_array().map(Vec::len),
-        Some(1)
-    );
-}
-/// ON/OFF・往路を戻る・状態
-#[test]
-fn on_off_back_and_states() {
-    let mut c = Combo::with_elems(vec![
-        Pick::new(ElemKind::Lens),
-        Pick::new(ElemKind::Plate),
-        Pick::new(ElemKind::Mirror),
-    ]);
-    c.elem_mut(1).set_on(false);
-    c.elem_mut(1).set_off_air(true);
-    c.elem_mut(2).set_mirror(MirrorData {
-        back: true,
-        ..Default::default()
-    });
-    let v = c.project();
-    let b = &v["blocks"];
-    assert_eq!((&b[4]["on"], &b[4]["off"]), (&json!(false), &json!("air")));
-    assert_eq!(b[6]["back"], true);
-    assert!(v.get("states").is_none());
-    assert_eq!(c.span_ids(), vec!["L1", "", "M1"]);
-    // 状態: P1 を入れ、L1 の後の空気を変える
-    c.push_state("測定");
-    c.state = Some("測定".into());
-    c.set_state_on(&[1], "測定", Some(true));
-    *c.air_at_mut(&[0], Some("測定")).unwrap() = 12.0;
-    assert_eq!(c.air_after(0), 5.0);
-    let v = c.project();
-    assert_eq!(v["blocks"][3]["id"], "L1_air");
-    assert_eq!(
-        v["states"],
-        json!([{ "name": "測定", "set": { "P1": { "on": true }, "L1_air": { "t": 12.0 } } }])
-    );
-    assert_eq!(c.span_ids(), vec!["L1", "P1", "M1"]);
-    // 図の間隔を動かすと、状態の値が変わる
-    c.shift(1, 1.0);
-    assert_eq!(c.air_at(&[0], Some("測定")), 13.0);
-    assert_eq!(c.air_after(0), 5.0);
-    // 展開できる（基本は平板が空気、状態では平板が入る。鏡で往路を戻る）
-    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
-    let env = lensbench_project::Env {
-        step_files: None,
-        base: root.clone(),
-        glass_dirs: vec![root.join("tests/glass")],
-        catalog: None,
-    };
-    let n = |st: Option<&str>| {
-        lensbench_project::expand(
-            &pr,
-            &env,
-            &lensbench_project::ExpandOpts {
-                state: st,
-                ..Default::default()
-            },
-        )
-        .map(|x| x.system)
-        .unwrap()
-        .surfaces
-        .len()
-    };
-    let (a, m) = (n(None), n(Some("測定")));
-    assert_eq!(m, a + 2 * 2, "往復で平板の 2 面が 2 回");
-}
-/// 状態ごとの偏心・傾き（玉と鏡）・系の値・BS の経路がプロジェクトの状態になり、展開で当たる
-#[test]
-fn state_place_settings_and_path() {
-    let mut c = {
-        let mut c0 =
-            Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Mirror)]);
-        c0.set_state_names(&["S"]);
-        c0
-    };
-    let st = Some("S");
-    // 見るだけでは状態の値を作らない
-    assert_eq!(c.place_in(&[0], st).decenter, [0.0; 2]);
-    assert!(!c.has_state_values(&[0], "S"));
-    let mut pl = c.place_in(&[0], st);
-    pl.decenter[1] = 0.3;
-    pl.tilt[0] = 1.5;
-    c.set_place(&[0], st, pl);
-    let mut pl = c.place_in(&[1], st);
-    pl.tilt[1] = 2.0;
-    c.set_place(&[1], st, pl);
-    assert_eq!(c.elems()[0].decenter(), [0.0; 2]);
-    let mut s = c.snap();
-    s.object_distance = Some(200.0);
-    s.waves = vec![Wave::um(0.55)];
-    s.primary = 1;
-    c.set_state_snap("S", &s);
-    c.set_state_path("S", Some("tr".into()));
-    let v = c.project();
-    let ids = c.ids();
-    let set = &v["states"][0]["set"];
-    assert_eq!(set[&ids[0]]["decenter"], json!([0.0, 0.3]));
-    assert_eq!(set[&ids[0]]["tilt"], json!([1.5, 0.0, 0.0]));
-    assert_eq!(set[&ids[1]]["fold"], json!([45.0, 2.0]));
-    let pr = &v["states"][0]["system"];
-    assert_eq!(pr["object_distance"], 200.0);
-    assert_eq!(pr["wavelengths"], json!([{ "um": 0.55 }]));
-    assert_eq!(pr["primary"], 1);
-    assert_eq!(pr["path"], "TR");
-    assert!(pr.get("aperture").is_none(), "変えていない項目は書かない");
-    // プロジェクトとして読め、状態で値が変わる
-    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
-    let q = p.with_state("S").unwrap();
-    assert_eq!(q.object_distance, Some(200.0));
-    assert_eq!(q.path.as_deref(), Some("TR"));
-    // 状態の値をやめる
-    c.clear_state(&[0], "S");
-    assert!(!c.has_state_values(&[0], "S"));
-    // 基本の値が無限遠で、状態で無限遠に戻すなど、書かない項目は既定の値で書く
-    let mut c2 = c.clone();
-    c2.sys.object_distance = Some(50.0);
-    c2.sys.telecentric = true;
-    c2.sys.aiming = Aiming::Real;
-    let mut s2 = c2.snap();
-    s2.object_distance = None;
-    s2.telecentric = false;
-    s2.aiming = Aiming::Off;
-    c2.set_state_snap("S", &s2);
-    let pr = c2.state_project("S");
-    assert_eq!(pr["object_distance"], Value::Null);
-    assert_eq!(pr["telecentric"], json!(false));
-    assert_eq!(pr["aiming"], json!("off"));
-    let v2 = c2.project();
-    let p2 = lensbench_project::Project::from_json(&v2.to_string()).unwrap();
-    assert_eq!(p2.with_state("S").unwrap().object_distance, None);
-}
-
-/// 群: 続く同じ群の要素を群のブロックに、状態で群を動かす
-#[test]
-fn groups_wrap_runs_and_move_by_state() {
-    let mut c = Combo::with_elems(vec![
-        Pick::new(ElemKind::Lens),
-        Pick::new(ElemKind::Lens),
-        Pick::new(ElemKind::Lens),
-    ]);
-    c.set_air_after(0, 10.0);
-    c.set_group_path(&[1], vec!["G1".into()]);
-    c.set_group_path(&[2], vec!["G1".into()]);
-    c.set_air_after(1, 3.0);
-    c.set_air_after(2, 30.0);
-    c.push_state("tele");
-    c.group_mut("G1").expect("G1").role = "zoom".into();
-    c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
-    let v = c.project();
-    let b = &v["blocks"];
-    // 絞り・空気、L1・空気、G1（L2・空気・L3）、空気
-    assert_eq!(b[4]["type"], "group");
-    assert_eq!(b[4]["role"], "zoom");
-    assert_eq!(b[4]["blocks"].as_array().unwrap().len(), 3);
-    assert_eq!(b[5]["t"], 30.0);
-    assert_eq!(v["states"][0]["set"]["G1"]["shift"], 2.0);
-    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let pr = lensbench_project::Project::from_json(&v.to_string()).unwrap();
-    let env = lensbench_project::Env {
-        step_files: None,
-        base: root.clone(),
-        glass_dirs: vec![root.join("tests/glass")],
-        catalog: None,
-    };
-    let a = lensbench_project::expand(
-        &pr,
-        &env,
-        &lensbench_project::ExpandOpts {
-            state: None,
-            ..Default::default()
-        },
-    )
-    .map(|x| x.system)
-    .unwrap();
-    let t = lensbench_project::expand(
-        &pr,
-        &env,
-        &lensbench_project::ExpandOpts {
-            state: Some("tele"),
-            ..Default::default()
-        },
-    )
-    .map(|x| x.system)
-    .unwrap();
-    // L1 の後の空気が 2 増え、群の後の空気が 2 減る
-    assert!((t.surfaces[3].t - a.surfaces[3].t - 2.0).abs() < 1e-12);
-    let n = a.surfaces.len();
-    assert!((t.surfaces[n - 2].t - a.surfaces[n - 2].t + 2.0).abs() < 1e-12);
-}
-/// 群: 離れた同じ名前は最初の続きだけ群に、要素の名前と同じ名前は群にしない
-#[test]
-fn groups_split_runs_and_element_names() {
-    let mut c = Combo::with_elems((0..4).map(|_| Pick::new(ElemKind::Lens)).collect());
-    c.set_group_path(&[0], vec!["G".into()]);
-    c.set_group_path(&[2], vec!["G".into()]);
-    let v = c.project();
-    let types: Vec<&str> = v["blocks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|b| b["type"].as_str().unwrap())
-        .collect();
-    assert_eq!(types.iter().filter(|t| **t == "group").count(), 1);
-    let id = c.ids()[1].clone();
-    c.set_group_path(&[2], Vec::new());
-    c.set_group_path(&[0], Vec::new());
-    c.set_group_path(&[0], vec![id]);
-    let v = c.project();
-    assert!(!v["blocks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|b| b["type"] == "group"));
-}
-/// 群: 要素から外した群・要素の名前と同じ群の状態の移動は書かない（状態で系が組める）
-#[test]
-fn stale_group_shift_is_not_written() {
-    let mut c = Combo::with_elems((0..2).map(|_| Pick::new(ElemKind::Lens)).collect());
-    c.push_state("tele");
-    c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
-    let id = c.ids()[0].clone();
-    c.set_state_item("tele", &id, "shift", Some(json!(1.0)));
-    c.set_group_path(&[0], vec![id]);
-    let v = c.project();
-    assert!(v["states"][0].get("set").is_none(), "{v}");
-    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let pr = lensbench_project::Project::from_json(&v.to_string()).unwrap();
-    let env = lensbench_project::Env {
-        step_files: None,
-        base: root.clone(),
-        glass_dirs: vec![root.join("tests/glass")],
-        catalog: None,
-    };
-    lensbench_project::expand(
-        &pr,
-        &env,
-        &lensbench_project::ExpandOpts {
-            state: Some("tele"),
-            ..Default::default()
-        },
-    )
-    .map(|x| x.system)
-    .unwrap();
-}
 /// BS: キューブの半分の三角形から正方形と分ける面
 #[test]
 fn cube_from_half_prism() {
@@ -487,24 +68,66 @@ fn ray_color_by_config() {
     assert_eq!(two.rays.iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2]);
     assert_eq!(two.configs, ["TT", "RR"]);
 }
-/// 積んだ図の編集を組合せの写しに当てる（前の当て方。文書の操作と同じになることは fig_edit の試験が見る）
-fn take_edits(v: &mut View, c: &mut Combo) {
-    for a in std::mem::take(&mut v.edits) {
-        if let FigAct::Edit(e) = a {
-            lensbench_combo::fig_edit::fig_on_combo(c, &e);
-        }
+/// 前の絞り（半径 2、後の間隔 gap）の後に要素のブロック（後の空気の厚さと）を並べた開いた文書
+fn elems_doc(gap: f64, elems: Vec<(Value, f64)>) -> lensbench_project::Project {
+    let mut blocks = vec![
+        json!({"type": "stop", "semi": 2.0}),
+        json!({"type": "air", "t": gap}),
+    ];
+    for (b, t) in elems {
+        blocks.push(b);
+        blocks.push(json!({"type": "air", "t": t}));
     }
+    test_doc(json!({"type": "epd", "value": 4.0}), blocks)
+}
+
+/// 文書 p の serve の layout（試験はスレッドで並べて回るので、ファイルは呼ぶたびに別の名前）
+fn layout_of(p: &lensbench_project::Project) -> Result<Value, String> {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let f = std::env::temp_dir().join(format!("lensbench-ct-{}-{n}.json", std::process::id()));
+    lensbench_core::vfs::write(&f, serde_json::to_string(p).unwrap()).unwrap();
+    let gd = crate::expect::root().join("tests/glass");
+    let v = lensbench_engine::Session::new()
+        .preview_layout(
+            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
+            &json!({}),
+        )
+        .map_err(|e| e.to_string());
+    lensbench_core::vfs::remove_file(&f).ok();
+    v
+}
+
+/// 文書 p の頭が前の絞り（id の無い絞り）
+fn has_lead(p: &lensbench_project::Project) -> bool {
+    matches!(p.blocks.first(), Some(lensbench_project::Block::Stop { id, .. }) if id.is_empty())
+}
+
+/// 文書 p の要素ごとの図の面の範囲
+fn spans_of(p: &lensbench_project::Project) -> Vec<Option<[usize; 2]>> {
+    let d = LayoutData::parse(&layout_of(p).unwrap());
+    d.spans_for(&TestWin::new(p.clone()).win().rows.ids(), has_lead(p))
 }
 
 /// 寸法 g を図・欄・キーで変えられるか（[`View::gap_to`] が編集を積むか）
-fn can_gap(c: &Combo, solved: &[SolvedGap], g: usize) -> bool {
+fn can_gap(w: &TestWin, solved: &[SolvedGap], g: usize) -> bool {
     let mut v = View {
         solved: solved.to_vec(),
         ..Default::default()
     };
-    let w = TestWin::of(c);
-    v.gap_to(w.win(), g, gap_get(c, g).unwrap_or(0.0) + 1.0);
+    v.gap_to(w.win(), g, w.gap(g).unwrap_or(0.0) + 1.0);
     !v.edits.is_empty()
+}
+
+/// 玉 2 枚（後の空気 5 mm）の窓
+fn two_lenses() -> TestWin {
+    TestWin::new(lens_doc(2.5, 2.0, &[5.0, 5.0]))
+}
+
+/// 要素 id のブロックの JSON の項目 key
+fn block_item(w: &TestWin, id: &str, key: &str) -> Value {
+    let b = lensbench_project::doc_ops::find_block(&w.p.blocks, id).expect("block");
+    serde_json::to_value(b).unwrap()[key].clone()
 }
 
 /// xz 面の図: plane で縦が x と分かり、矢印・ドラッグの偏心・傾きは x の向き
@@ -512,20 +135,19 @@ fn can_gap(c: &Combo, solved: &[SolvedGap], g: usize) -> bool {
 fn xz_plane_moves_x() {
     let d = LayoutData::parse(&json!({ "plane": "xz" }));
     assert!(d.xz && !LayoutData::parse(&json!({})).xz);
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
+    let mut w = TestWin::new(lens_doc(2.5, 2.0, &[5.0]));
     let mut v = View {
         xz: true,
         ..Default::default()
     };
     v.nudge_key(0, 0.5, 2.0);
-    take_edits(&mut v, &mut c);
-    let p = &c.elems()[0];
-    assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [0.0, -2.0, 0.0]));
+    w.take(&mut v);
+    let place = |w: &TestWin| (block_item(w, "L1", "decenter"), block_item(w, "L1", "tilt"));
+    assert_eq!(place(&w), (json!([0.5, 0.0]), json!([0.0, -2.0, 0.0])));
     let mut v = View::default();
     v.nudge_key(0, 0.5, 2.0);
-    take_edits(&mut v, &mut c);
-    let p = &c.elems()[0];
-    assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.5], [2.0, -2.0, 0.0]));
+    w.take(&mut v);
+    assert_eq!(place(&w), (json!([0.5, 0.5]), json!([2.0, -2.0, 0.0])));
 }
 /// 要素の面の範囲はブロックの id で引く（名前の無い BS が続いても、群の中でも）。OFF の要素（空の id）は None、
 /// 往路で 2 度通るブロックは前の要素より後の通り
@@ -569,20 +191,16 @@ fn cube_from_prism_with_repeated_corner() {
 /// 開口・遮蔽: 空気中の面の開口になり、serve で系にできて図の要素に当たる
 #[test]
 fn aperture_block_builds() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_lead_dia(4.0);
-        *c0.stop_gap_mut() = 2.0;
-        c0
-    };
-    let l = Pick::new(ElemKind::Lens);
-    c.push_elem_air(l, 10.0);
-    for (shape, dy) in [
+    let mut elems = vec![(test_lens("L1"), 10.0)];
+    for (k, (shape, dy)) in [
         (ApShape::Obscuration, 0.0),
         (ApShape::Rect, 0.5),
         (ApShape::Circle, 0.0),
         (ApShape::Spider, 0.0),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut a = Pick::new(ElemKind::Aperture);
         let ap = ApData {
             shape,
@@ -590,9 +208,10 @@ fn aperture_block_builds() {
             ..ApData::DEFAULT
         };
         a.set_ap(ap, 1.0, [0.0, dy]);
-        c.push_elem_air(a, 5.0);
+        elems.push((a.block(&format!("A{}", k + 1)), 5.0));
     }
-    let mut proj = c.project();
+    let p = elems_doc(2.0, elems);
+    let proj = serde_json::to_value(&p).unwrap();
     let b = proj["blocks"].as_array().unwrap();
     let ap: Vec<&Value> = b.iter().filter(|x| x["type"] == "surfaces").collect();
     assert_eq!(ap.len(), 4);
@@ -605,19 +224,8 @@ fn aperture_block_builds() {
     );
     assert_eq!(ap[1]["surfaces"][0]["aperture"]["dy"], 0.5);
     assert_eq!(ap[1]["surfaces"][0]["aperture"]["hx"], 3.0);
-    proj["glass_catalogs"] = json!(["SCHOTT"]);
-    let f = std::env::temp_dir().join(format!("lensbench-ap-{}.json", std::process::id()));
-    lensbench_core::vfs::write(&f, proj.to_string()).unwrap();
-    let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
-    let v = lensbench_engine::Session::new()
-        .preview_layout(
-            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-            &json!({}),
-        )
-        .unwrap();
-    lensbench_core::vfs::remove_file(&f).ok();
-    let d = LayoutData::parse(&v);
-    let spans = d.spans_for(&c.ids(), c.lead_stop());
+    let spans = spans_of(&p);
+    assert_eq!(spans.len(), 5);
     assert!(spans.iter().all(Option::is_some), "{spans:?}");
 }
 
@@ -626,11 +234,6 @@ fn aperture_block_builds() {
 #[test]
 fn multi_surface_blocks_build() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_lead_dia(4.0);
-        c0
-    };
     let mut l = Pick::new(ElemKind::Lens);
     l.set_custom(&CustomLens {
         r1: 40.0,
@@ -665,11 +268,22 @@ fn multi_surface_blocks_build() {
         },
     ]);
     let z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
-    c.set_elems_air(vec![(l, 10.0), (sf, 10.0), (z, 30.0)]);
-    let mut proj = c.project();
+    let doc = |z: &Pick| {
+        let blocks = [
+            (l.block("L1"), 10.0),
+            (sf.block("S1"), 10.0),
+            (z.block("Z1"), 30.0),
+        ]
+        .into_iter()
+        .flat_map(|(b, t)| [b, json!({"type": "air", "t": t})])
+        .collect();
+        test_doc(json!({"type": "epd", "value": 4.0}), blocks)
+    };
+    let p = doc(&z);
+    let proj = serde_json::to_value(&p).unwrap();
     let b = proj["blocks"].as_array().unwrap();
     // .zmx の絞りを使うので、前に自動の絞りは無い
-    assert!(!c.lead_stop());
+    assert!(!has_lead(&p));
     let lens = &b[0]["source"]["surfaces"];
     assert_eq!(lens.as_array().unwrap().len(), 3);
     assert_eq!(lens[1]["medium"], "F2");
@@ -746,44 +360,15 @@ fn multi_surface_blocks_build() {
     let f = &b[4]["source"]["file"];
     assert!(f["from"].is_null() && f["config"].is_null());
     assert_eq!(b[4]["stop"], 4);
-    // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
-    assert_eq!(
-        zmx_stop_info(c.elems()[2].source_file()).map(|x| x.0),
-        Some(5)
-    );
-    let mut short = c.clone();
-    short.elem_mut(2).set_range([1, 3]);
-    assert!(!short.elems()[2].range_has_stop() && short.lead_stop());
-    let sp = short.project();
-    assert_eq!(sp["blocks"][0]["type"], "stop");
-    assert!(sp["blocks"][6]["stop"].is_null());
-    proj["glass_catalogs"] = json!(["SCHOTT"]);
-    let f = std::env::temp_dir().join(format!("lensbench-multi-{}.json", std::process::id()));
-    lensbench_core::vfs::write(&f, proj.to_string()).unwrap();
-    let gd = root.join("tests/glass");
-    let v = lensbench_engine::Session::new()
-        .preview_layout(
-            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-            &json!({}),
-        )
-        .unwrap();
-    lensbench_core::vfs::remove_file(&f).ok();
-    let d = LayoutData::parse(&v);
-    let spans = d.spans_for(&c.ids(), c.lead_stop());
-    assert!(
-        spans.iter().all(Option::is_some),
-        "{spans:?} {:?}",
-        d.blocks
-    );
-    let mut sp = short.project();
-    sp["glass_catalogs"] = json!(["SCHOTT"]);
-    lensbench_core::vfs::write(&f, sp.to_string()).unwrap();
-    let v2 = lensbench_engine::Session::new().preview_layout(
-        &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-        &json!({}),
-    );
-    lensbench_core::vfs::remove_file(&f).ok();
-    assert!(v2.is_ok(), "{v2:?}");
+    // 範囲に .zmx の絞り（A0 は面 5）が無い取り込みも系になる
+    assert_eq!(zmx_stop_info(z.source_file()).map(|x| x.0), Some(5));
+    let mut short = z.clone();
+    short.set_range([1, 3]);
+    assert!(!short.range_has_stop());
+    let spans = spans_of(&p);
+    assert!(spans.iter().all(Option::is_some), "{spans:?}");
+    let ps = doc(&short);
+    assert!(layout_of(&ps).is_ok(), "{:?}", layout_of(&ps));
     // 貼り合わせの玉は 3 面
     let s0 = spans[0].unwrap();
     assert_eq!(s0[1] - s0[0], 2, "{spans:?}");
@@ -795,15 +380,15 @@ mod lock_tests {
     /// ロックは中身だけ、「位置も」を付けると後の間隔も変えられない
     #[test]
     fn lock_place_blocks_gap() {
-        let mut c = Combo::default();
-        c.push_elem(Pick::new(ElemKind::Lens));
-        c.push_elem(Pick::new(ElemKind::Lens));
-        c.elem_mut(0).set_locked(true);
-        assert!(can_gap(&c, &[], 0));
-        c.elem_mut(0).set_lock_place(true);
-        assert!(c.elems()[0].fixed());
-        assert!(!can_gap(&c, &[], 0));
-        assert!(can_gap(&c, &[], 1));
+        let mut w = two_lenses();
+        w.apply(FigAct::Lock(0)).unwrap();
+        assert!(can_gap(&w, &[], 0));
+        let mut v = w.v.clone();
+        v.set_lock("L1", true, true);
+        let w = TestWin::with_view(w.p.clone(), v);
+        assert!(w.win().rows.fixed(0));
+        assert!(!can_gap(&w, &[], 0));
+        assert!(can_gap(&w, &[], 1));
     }
 }
 
@@ -855,15 +440,16 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     out.extend(t.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&f, out).unwrap();
     let gd = vec![root.join("tests/glass")];
-    let c = Combo::from_zmx(&f, &gd, &[]).unwrap();
-    assert!(c.elems().len() > 1);
-    assert!(!c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange));
-    assert_eq!(c.air_medium_at(&[c.elems().len() - 1]), "N-SK16");
-    assert_eq!(
-        c.project()["blocks"].as_array().unwrap().last().unwrap()["medium"],
-        "N-SK16"
-    );
-    let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+    let (pr, _) = lensbench_combo::combo_from::zmx_doc(&f, &gd, &[]).unwrap();
+    let mut w = TestWin::new(pr.clone());
+    assert!(w.win().len() > 1);
+    let types: Vec<Value> = pr
+        .blocks
+        .iter()
+        .map(|b| serde_json::to_value(b).unwrap())
+        .collect();
+    assert!(!types.iter().any(|b| b["type"] == "import"));
+    assert_eq!(types.last().unwrap()["medium"], "N-SK16");
     let env = lensbench_project::Env::in_dir(&dir, &gd, None);
     let e = lensbench_project::expand(&pr, &env, &Default::default()).unwrap();
     let in_medium = |e: &lensbench_project::Expansion| {
@@ -874,10 +460,15 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     assert!(!in_medium(&e), "{:?}", e.notes);
     let s = e.system;
     // 後ろに玉を足すと、玉は硝材の中にある（空気を入れない）ので注意
-    let mut d = c.clone();
-    d.push_elem(Pick::new(ElemKind::Lens));
-    let pd = lensbench_project::Project::from_json(&d.project().to_string()).unwrap();
-    let ed = lensbench_project::expand(&pd, &env, &Default::default()).unwrap();
+    let at = w.win().len();
+    w.apply(FigAct::Edit(FigEdit::Insert {
+        at,
+        pick: Box::new(Pick::new(ElemKind::Lens)),
+        air: 5.0,
+        split: false,
+    }))
+    .unwrap();
+    let ed = lensbench_project::expand(&w.p, &env, &Default::default()).unwrap();
     assert!(in_medium(&ed), "{:?}", ed.notes);
     assert!(s.surfaces[s.image() - 1].mat.is_medium() && !s.surfaces[s.image() - 1].mat.is_air());
     // まるごとの取り込み（分けられない .zmx に使う）は反転できない
@@ -891,9 +482,16 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     )
     .unwrap();
     let p0 = lensbench_project::zmx_project(std::slice::from_ref(&s0), "a.zmx").unwrap();
-    let c = Combo::from_project(&p0, &dir).unwrap();
-    assert_eq!(c.elems()[0].kind(), ElemKind::ZmxRange);
-    assert!(!c.elems()[0].can_reverse());
+    let w = TestWin::new(lensbench_combo::doc_open::open(&p0, &dir).unwrap());
+    let b =
+        w.p.blocks
+            .iter()
+            .map(|b| serde_json::to_value(b).unwrap())
+            .find(|b| b["type"] == "import")
+            .expect("import");
+    let z = Pick::of_block(&b).unwrap();
+    assert_eq!(z.kind(), ElemKind::ZmxRange);
+    assert!(!z.can_reverse());
     // R キー: 反転できない要素は印を立てない
     let mut view = View::default();
     view.select(0);
@@ -907,33 +505,31 @@ fn image_space_glass_zmx_fills_the_last_gap() {
         modifiers: egui::Modifiers::NONE,
     });
     let _ = ctx.run_ui(input, |root| {
-        let w = TestWin::of(&c);
         egui::CentralPanel::default().show(root, |ui| keys(ui, w.win(), &mut view));
     });
-    assert!(!c.elems()[0].reversed());
+    assert!(view.edits.is_empty(), "{:?}", view.edits.len());
 }
 
 /// ソルブ・ピックアップで決まる寸法は変えない（欄・キー・ドラッグとも View::gap_to を通る）。前の間隔が決まる要素は
 /// 光軸に沿って動かさない
 #[test]
 fn solved_gaps_are_not_edited() {
-    let c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
+    let w = two_lenses();
     let solved = vec![SolvedGap {
         gap: 0,
         value: 45.6,
         mark: 'S',
         what: "Solve: marginal_height 0".into(),
     }];
-    assert!(!can_gap(&c, &solved, 0));
-    assert!(can_gap(&c, &solved, 1));
-    assert!(can_gap(&c, &[], 0));
+    assert!(!can_gap(&w, &solved, 0));
+    assert!(can_gap(&w, &solved, 1));
+    assert!(can_gap(&w, &[], 0));
     let mut v = View {
         solved,
         ..Default::default()
     };
     assert!(v.before_solved(1) && !v.before_solved(0));
     // 数字のクリックでも書き換えの欄を出さない（選ぶだけ）
-    let w = TestWin::of(&c);
     v.start_edit(w.win(), 0);
     assert_eq!((v.dim, v.edit.is_none()), (Some(0), true));
     v.start_edit(w.win(), 1);
@@ -982,9 +578,10 @@ fn state_coordbrk_rows() {
               { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let c = Combo::from_project(&v, &root).unwrap();
+    let p = lensbench_combo::doc_open::open(&v, &root).unwrap();
     // 表の行: 座標ブレークの無視と、偏心 dx（0 でない並びの番号だけ）
-    let rows: Vec<String> = crate::state_table::face_rows(&c);
+    let d = crate::state_table::McDoc::of(&p, None, &Default::default());
+    let rows: Vec<String> = crate::state_table::face_rows(&d);
     assert!(
         rows.iter().any(|r| r.contains("coordinate break 1 ignore")),
         "{rows:?}"
@@ -1002,11 +599,11 @@ fn state_coordbrk_rows() {
 /// 同じフレームで動かす・寸法のキーが続いても、寸法は前に積んだ編集の後の値から足す
 #[test]
 fn gap_keys_see_edits_of_the_same_frame() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    let g0 = gap_get(&c, 0).unwrap();
+    let mut w = two_lenses();
+    let g0 = w.gap(0).unwrap();
     let mut v = View::default();
     v.push(FigEdit::Shift { k: 0, d: 1.0 });
-    v.gap_by(TestWin::of(&c).win(), 0, 0.5);
-    take_edits(&mut v, &mut c);
-    assert!((gap_get(&c, 0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
+    v.gap_by(w.win(), 0, 0.5);
+    w.take(&mut v);
+    assert!((w.gap(0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
 }

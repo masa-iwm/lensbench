@@ -633,7 +633,7 @@ impl Item {
 
 /// 状態で変えた面の行の表示（試験用。言語の設定によらず英語の名前）
 #[cfg(test)]
-pub(crate) fn face_rows(c: &Combo) -> Vec<String> {
+pub(crate) fn face_rows(c: &dyn McRead) -> Vec<String> {
     items(c, false, &[])
         .iter()
         .filter(|it| matches!(it, Item::Face(_)))

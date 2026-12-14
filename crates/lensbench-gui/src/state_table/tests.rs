@@ -187,6 +187,8 @@ fn rows_follow_state_values() {
     d.set(&cf, Some("Config 2"), Val::Int(2));
     assert_eq!(items(&d.read(), false, &[]), vec![cf.clone()]);
     d.set(&cf, Some("Config 1"), Val::Int(1));
+    // 基本と同じ値は状態の値として書かない（文書の状態は基本との差だけを持つ）。基本と違う値なら状態の値
+    assert!(!cf.own_in(&d, "Config 1") && cf.own_in(&d, "Config 2"));
     assert_eq!(d.read().config("Z", Some("Config 2")), Some(2));
     d.edit(McEdit::Clear(cf.clone(), "Config 2".into()));
     assert_eq!(d.read().config("Z", Some("Config 2")), Some(1));

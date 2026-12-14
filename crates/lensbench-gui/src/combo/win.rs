@@ -42,20 +42,24 @@ impl Win<'_> {
     }
 }
 
-/// 試験だけ: 組合せ c の文書（正・見え方・行）。組合せの試験から窓を描く（5d-3e-5 で試験を文書に移すまで）
+/// 試験だけ: 窓が読む文書（正・見え方と、正から作った行）。図・キーの編集を窓の当てる側（`Core::apply_fig`）と
+/// 同じく文書の操作と見え方で当てる
 #[cfg(test)]
 pub(crate) struct TestWin {
-    p: lensbench_project::Project,
-    v: crate::gui_view::GuiView,
+    pub(crate) p: lensbench_project::Project,
+    pub(crate) v: crate::gui_view::GuiView,
     rows: DocView,
 }
 
 #[cfg(test)]
 impl TestWin {
-    pub(crate) fn of(c: &Combo) -> TestWin {
-        let p = crate::app::doc_file::doc_of(c).unwrap();
-        let v = crate::gui_view::GuiView::of(c);
-        let rows = DocView::build(&p, c.active_state(), &v);
+    /// 文書 p（見え方は既定）
+    pub(crate) fn new(p: lensbench_project::Project) -> TestWin {
+        TestWin::with_view(p, crate::gui_view::GuiView::default())
+    }
+
+    pub(crate) fn with_view(p: lensbench_project::Project, v: crate::gui_view::GuiView) -> TestWin {
+        let rows = DocView::build(&p, v.state.as_deref(), &v);
         TestWin { p, v, rows }
     }
 
@@ -66,14 +70,105 @@ impl TestWin {
             rows: &self.rows,
         }
     }
+
+    /// 文書の操作 ops を当てる
+    pub(crate) fn put(&mut self, ops: &[lensbench_project::doc_ops::DocOp]) -> Result<(), String> {
+        let (p, v) = self.v.apply_with(self.p.clone(), ops, true)?;
+        *self = TestWin::with_view(p, v);
+        Ok(())
+    }
+
+    /// 図・キーの編集を当てる（当てる先の無い編集は断る）
+    pub(crate) fn apply(&mut self, a: FigAct) -> Result<(), String> {
+        let cant = || "no document operation".to_string();
+        match a {
+            FigAct::Lock(k) => {
+                let id = self.rows.ids().get(k).cloned().ok_or_else(cant)?;
+                let mut v = self.v.clone();
+                let (l, p) = (v.is_locked(&id), v.place_locked(&id));
+                v.set_lock(&id, !l, p);
+                *self = TestWin::with_view(self.p.clone(), v);
+                Ok(())
+            }
+            FigAct::Doc(r) => self.put(&r?),
+            FigAct::Port(e) => {
+                let ops = lensbench_combo::port_edit::port_ops(&self.p, &e).ok_or_else(cant)??;
+                self.put(&ops)
+            }
+            FigAct::State(st) => {
+                let mut v = self.v.clone();
+                v.state = st;
+                *self = TestWin::with_view(self.p.clone(), v);
+                Ok(())
+            }
+            FigAct::Bar(e) => {
+                let ops = lensbench_combo::bar_edit::bar_ops(&self.p, &e);
+                self.put(&ops)
+            }
+            FigAct::Edit(e) => {
+                let ops = lensbench_combo::fig_edit::fig_ops(&self.p, self.state(), &e)
+                    .ok_or_else(cant)??;
+                self.put(&ops)
+            }
+        }
+    }
+
+    /// 窓 v に積んだ編集を当てる
+    pub(crate) fn take(&mut self, v: &mut View) {
+        for a in std::mem::take(&mut v.edits) {
+            self.apply(a).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+
+    fn state(&self) -> Option<&str> {
+        self.v.state.as_deref()
+    }
+
+    /// 寸法 g の今の値
+    pub(crate) fn gap(&self, g: usize) -> Option<f64> {
+        self.win().gap(g)
+    }
 }
 
-/// 試験だけ: 寸法 g の今の値の前の読み方（組合せから）
+/// 試験だけ: 前の絞り（半径 semi、後の間隔 gap）の後に、自作の玉（L1・L2…）をそれぞれ後の空気 airs で並べた
+/// 開いた文書（EPD は前の絞りの径）
 #[cfg(test)]
-pub(crate) fn gap_get(c: &Combo, g: usize) -> Option<f64> {
-    if g == STOP_GAP {
-        Some(c.stop_gap())
-    } else {
-        c.gap_after_val(g)
+pub(crate) fn lens_doc(semi: f64, gap: f64, airs: &[f64]) -> lensbench_project::Project {
+    use serde_json::json;
+    let mut blocks = vec![
+        json!({"type": "stop", "semi": semi}),
+        json!({"type": "air", "t": gap}),
+    ];
+    for (k, t) in airs.iter().enumerate() {
+        blocks.push(test_lens(&format!("L{}", k + 1)));
+        blocks.push(json!({"type": "air", "t": t}));
     }
+    test_doc(json!({"type": "epd", "value": 2.0 * semi}), blocks)
+}
+
+/// 試験だけ: 自作の玉のブロック（新しい玉と同じ、両凸 R50・N-BK7）
+#[cfg(test)]
+pub(crate) fn test_lens(id: &str) -> serde_json::Value {
+    serde_json::json!({"type": "lens", "id": id, "source": {"surfaces": [
+        {"radius": 50.0, "semi": 12.7, "t": 4.0, "medium": "N-BK7"},
+        {"radius": -50.0, "semi": 12.7}]}})
+}
+
+/// 試験だけ: 開口 aperture、ブロック blocks の、開いた文書（新しい組合せと同じ系の値）
+#[cfg(test)]
+pub(crate) fn test_doc(
+    aperture: serde_json::Value,
+    blocks: Vec<serde_json::Value>,
+) -> lensbench_project::Project {
+    let v = serde_json::json!({
+        "name": "Catalog lens combination",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.4861327}, {"um": 0.5875618}, {"um": 0.6562725}],
+        "primary": 2,
+        "aperture": aperture,
+        "fields": {"type": "angle", "points": [[0.0, 0.0], [0.0, 1.0], [0.0, 2.0]]},
+        "blocks": blocks,
+    });
+    let root = crate::expect::root();
+    lensbench_combo::doc_open::open(&v, &root).unwrap_or_else(|e| panic!("{e}"))
 }

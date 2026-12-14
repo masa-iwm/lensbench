@@ -1,7 +1,6 @@
 //! レイアウト図の当たり判定とクリック・ドラッグ・キーの試験
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 use serde_json::json;
 
 fn sq(x0: f32, y0: f32, w: f32) -> Vec<Pos2> {
@@ -123,10 +122,10 @@ fn hits_follow_paint_order() {
     });
 }
 
-/// 図を画面無しで回す。組合せ（玉 2 枚、絞りから 5 mm・10 mm・20 mm）と、serve の layout の結果
+/// 図を画面無しで回す。文書（玉 2 枚、絞りから 5 mm・10 mm・20 mm）と、serve の layout の結果
 struct Fig {
     ctx: egui::Context,
-    combo: Combo,
+    w: TestWin,
     view: View,
     d: LayoutData,
     t: f64,
@@ -143,21 +142,11 @@ struct Shot {
 
 impl Fig {
     fn new() -> Fig {
-        let mut c = {
-            let mut c0 = Combo::with_elems(Vec::new());
-            c0.set_lead_dia(4.0);
-            *c0.stop_gap_mut() = 5.0;
-            c0
-        };
-        for air in [10.0, 20.0] {
-            let l = Pick::new(ElemKind::Lens);
-            c.push_elem_air(l, air);
-        }
-        Fig::of(c)
+        Fig::of(lens_doc(2.0, 5.0, &[10.0, 20.0]))
     }
 
-    fn of(c: Combo) -> Fig {
-        let mut proj = c.project();
+    fn of(p: lensbench_project::Project) -> Fig {
+        let mut proj = serde_json::to_value(&p).unwrap();
         proj["glass_catalogs"] = json!(["SCHOTT"]);
         // 試験はスレッドで並べて回るので、ファイルは呼ぶたびに別の名前
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -174,7 +163,7 @@ impl Fig {
         lensbench_core::vfs::remove_file(&f).ok();
         let mut f = Fig {
             ctx: egui::Context::default(),
-            combo: c,
+            w: TestWin::new(p),
             view: View::default(),
             d: LayoutData::parse(&v),
             t: 0.0,
@@ -204,7 +193,7 @@ impl Fig {
                 .collect(),
             ..Default::default()
         };
-        let (combo, view, d) = (&mut self.combo, &mut self.view, &self.d);
+        let (tw, view, d) = (&mut self.w, &mut self.view, &self.d);
         let mut shot = None;
         let mut fit = None;
         let _ = self.ctx.run_ui(raw, |root| {
@@ -217,8 +206,7 @@ impl Fig {
                     resp.request_focus();
                 }
                 let focused = resp.has_focus();
-                let w = TestWin::of(combo);
-                figure(ui, rect, &resp, Some(w.win()), d, view, accent);
+                figure(ui, rect, &resp, Some(tw.win()), d, view, accent);
                 if focused {
                     ui.memory_mut(|m| {
                         m.set_focus_lock_filter(
@@ -231,40 +219,14 @@ impl Fig {
                             },
                         )
                     });
-                    keys(ui, w.win(), view);
-                    // 呼ぶ側（`Core::apply_fig`）の代わりに、キーの編集を組合せに当てる
-                    for a in std::mem::take(&mut view.edits) {
-                        match a {
-                            FigAct::Edit(e) => lensbench_combo::fig_edit::fig_on_combo(combo, &e),
-                            FigAct::Lock(k) => {
-                                if let Some(p) = combo.el_mut(k) {
-                                    p.set_locked(!p.locked());
-                                }
-                            }
-                            FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
-                            FigAct::Bar(e) => lensbench_combo::bar_edit::bar_on_combo(combo, &e),
-                            FigAct::State(st) => combo.state = st,
-                            FigAct::Doc(_) => {}
-                        }
-                    }
+                    keys(ui, tw.win(), view);
+                    // 呼ぶ側（`Core::apply_fig`）の代わりに、キーの編集を文書に当てる
+                    tw.take(view);
                 }
-                // 呼ぶ側（`Core::apply_fig`）の代わりに、図・キーの編集を組合せに当てる
-                for a in std::mem::take(&mut view.edits) {
-                    match a {
-                        FigAct::Edit(e) => lensbench_combo::fig_edit::fig_on_combo(combo, &e),
-                        FigAct::Lock(k) => {
-                            if let Some(p) = combo.el_mut(k) {
-                                p.set_locked(!p.locked());
-                            }
-                        }
-                        FigAct::Port(e) => lensbench_combo::port_edit::port_on_combo(combo, &e),
-                        FigAct::Bar(e) => lensbench_combo::bar_edit::bar_on_combo(combo, &e),
-                        FigAct::State(st) => combo.state = st,
-                        FigAct::Doc(_) => {}
-                    }
-                }
+                // 呼ぶ側（`Core::apply_fig`）の代わりに、図・キーの編集を文書に当てる
+                tw.take(view);
                 let painter = ui.painter_at(rect);
-                let w = TestWin::of(combo);
+                let w = &*tw;
                 let (xf, inner) = xform(ui, rect, &resp, w.win().rows.is_empty(), d, view).unwrap();
                 fit = Some((xf.s, inner));
                 shot = Some(Shot {
@@ -303,6 +265,12 @@ impl Fig {
             repeat: false,
             modifiers,
         }]);
+    }
+
+    /// 要素 id のブロックの JSON の項目 key
+    fn item(&self, id: &str, key: &str) -> Value {
+        let b = lensbench_project::doc_ops::find_block(&self.w.p.blocks, id).expect("block");
+        serde_json::to_value(b).unwrap()[key].clone()
     }
 
     fn mid(&self, k: usize) -> Pos2 {
@@ -380,7 +348,7 @@ fn click_selects_lead_stop() {
     f.click(m0);
     assert!(!f.view.lead() && f.view.sel == Some(0));
     // 絞りを要素にした後は、絞りの要素として選ぶ
-    f.combo.make_stop_element();
+    f.w.apply(FigAct::Edit(FigEdit::MakeStop)).unwrap();
     assert!(!f.frame(Vec::new()).sc.lead);
 }
 
@@ -396,7 +364,7 @@ fn dim_number_edit() {
     f.key(Key::Enter, Modifiers::NONE);
     f.frame(Vec::new());
     assert!(f.view.edit.is_none());
-    assert!(close(gap_get(&f.combo, 0), 12.5));
+    assert!(close(f.w.gap(0), 12.5));
     // 負の値: 欄が残り、値は変えない
     let num = f.dim_text(0);
     f.click(num);
@@ -405,19 +373,19 @@ fn dim_number_edit() {
     f.key(Key::Enter, Modifiers::NONE);
     f.frame(Vec::new());
     assert!(f.view.edit.is_some());
-    assert!(close(gap_get(&f.combo, 0), 12.5));
+    assert!(close(f.w.gap(0), 12.5));
     f.key(Key::Escape, Modifiers::NONE);
     f.frame(Vec::new());
     f.frame(Vec::new());
     assert!(f.view.edit.is_none());
-    assert!(close(gap_get(&f.combo, 0), 12.5));
+    assert!(close(f.w.gap(0), 12.5));
 }
 
 /// 要素を光軸に沿ってドラッグすると前の間隔が増え後の間隔が減る（合計は変わらない）
 #[test]
 fn drag_moves_along_axis() {
     let mut f = Fig::new();
-    let (g0, g1) = (f.combo.stop_gap(), gap_get(&f.combo, 0).unwrap());
+    let (g0, g1) = (f.w.gap(STOP_GAP).unwrap(), f.w.gap(0).unwrap());
     let p = f.mid(0);
     f.frame(vec![egui::Event::PointerMoved(p)]);
     f.frame(button(p, true));
@@ -426,7 +394,7 @@ fn drag_moves_along_axis() {
     }
     f.frame(button(p + egui::vec2(30.0, 0.0), false));
     assert_eq!(f.view.sel, Some(0));
-    let (a, b) = (f.combo.stop_gap(), gap_get(&f.combo, 0).unwrap());
+    let (a, b) = (f.w.gap(STOP_GAP).unwrap(), f.w.gap(0).unwrap());
     assert!(a > g0 + 0.1, "{g0} → {a}");
     assert!(((a - g0) + (b - g1)).abs() < 1e-9, "{a} {b}");
     assert!(f.view.drag0.is_none());
@@ -436,8 +404,8 @@ fn drag_moves_along_axis() {
 #[test]
 fn drag_dim_number_changes_gap() {
     let mut f = Fig::new();
-    let v = gap_get(&f.combo, 0).unwrap();
-    let g = f.combo.stop_gap();
+    let v = f.w.gap(0).unwrap();
+    let g = f.w.gap(STOP_GAP).unwrap();
     let p = f.dim_text(0);
     f.frame(vec![egui::Event::PointerMoved(p)]);
     f.frame(button(p, true));
@@ -446,14 +414,14 @@ fn drag_dim_number_changes_gap() {
     }
     f.frame(button(p + egui::vec2(30.0, 0.0), false));
     let want = crate::widgets::num::drag_value(v, 30.0, false);
-    assert!(
-        close(gap_get(&f.combo, 0), want),
-        "{v} → {:?} ({want})",
-        gap_get(&f.combo, 0)
-    );
+    assert!(close(f.w.gap(0), want), "{v} → {:?} ({want})", f.w.gap(0));
     assert!(want > v);
     assert_eq!(
-        (f.combo.stop_gap(), f.view.dim, f.view.edit.is_none()),
+        (
+            f.w.gap(STOP_GAP).unwrap(),
+            f.view.dim,
+            f.view.edit.is_none()
+        ),
         (g, Some(0), true)
     );
 }
@@ -475,25 +443,25 @@ fn figure_keys() {
     assert_eq!(f.view.sel, Some(0));
     f.key(Key::OpenBracket, none);
     assert_eq!(f.view.sel, Some(1));
-    let g0 = gap_get(&f.combo, 0).unwrap();
+    let g0 = f.w.gap(0).unwrap();
     f.key(Key::ArrowRight, none);
-    assert!(close(gap_get(&f.combo, 0), g0 + 0.1));
+    assert!(close(f.w.gap(0), g0 + 0.1));
     // 刻みは表と同じ: 素で 0.1、Shift で 1、Ctrl で 0.01
     f.key(Key::ArrowLeft, Modifiers::COMMAND);
-    assert!(close(gap_get(&f.combo, 0), g0 + 0.09));
+    assert!(close(f.w.gap(0), g0 + 0.09));
     f.key(Key::ArrowRight, Modifiers::SHIFT);
-    assert!(close(gap_get(&f.combo, 0), g0 + 1.09));
+    assert!(close(f.w.gap(0), g0 + 1.09));
     f.key(Key::ArrowUp, none);
-    assert!((f.combo.elems()[1].decenter()[1] - 0.1).abs() < 1e-9);
+    assert!((f.item("L2", "decenter")[1].as_f64().unwrap() - 0.1).abs() < 1e-9);
     f.key(Key::ArrowUp, Modifiers::SHIFT);
-    assert!((f.combo.elems()[1].tilt()[0] - 1.0).abs() < 1e-9);
+    assert!((f.item("L2", "tilt")[0].as_f64().unwrap() - 1.0).abs() < 1e-9);
     f.key(Key::R, none);
-    assert!(f.combo.elems()[1].reversed());
+    assert!(f.item("L2", "reversed") == json!(true));
     // ロックした要素は裏返さない（動かすのはできる）
     f.key(Key::L, Modifiers::COMMAND);
-    assert!(f.combo.elems()[1].locked());
+    assert!(f.w.v.is_locked("L2"));
     f.key(Key::R, none);
-    assert!(f.combo.elems()[1].reversed());
+    assert!(f.item("L2", "reversed") == json!(true));
     f.key(Key::L, Modifiers::COMMAND);
     f.key(Key::Escape, none);
     assert_eq!(f.view.sel, None);
@@ -501,14 +469,14 @@ fn figure_keys() {
     let on_line = f.dim_line(1);
     f.click(on_line);
     assert_eq!(f.view.dim, Some(1));
-    let v = gap_get(&f.combo, 1).unwrap();
+    let v = f.w.gap(1).unwrap();
     f.key(Key::ArrowRight, none);
-    assert!(close(gap_get(&f.combo, 1), v + 0.1));
+    assert!(close(f.w.gap(1), v + 0.1));
     // PageUp/PageDown は矢印の 10 倍
     f.key(Key::PageUp, Modifiers::SHIFT);
-    assert!(close(gap_get(&f.combo, 1), v + 10.1));
+    assert!(close(f.w.gap(1), v + 10.1));
     f.key(Key::PageDown, none);
-    assert!(close(gap_get(&f.combo, 1), v + 9.1));
+    assert!(close(f.w.gap(1), v + 9.1));
     // 1 つの画面に 2 回来たキーは 2 回分（積んだ値から足す）
     let right = egui::Event::Key {
         key: Key::ArrowRight,
@@ -518,7 +486,7 @@ fn figure_keys() {
         modifiers: none,
     };
     f.frame(vec![right.clone(), right]);
-    assert!(close(gap_get(&f.combo, 1), v + 9.3));
+    assert!(close(f.w.gap(1), v + 9.3));
     f.key(Key::Enter, none);
     assert_eq!(f.view.edit.as_ref().map(|e| e.0), Some(1));
     f.frame(Vec::new());
@@ -539,7 +507,7 @@ fn figure_keys() {
     f.click(Pos2::new(5.0, 5.0));
     f.key(Key::CloseBracket, none);
     f.key(Key::Delete, none);
-    assert_eq!((f.combo.len(), f.view.sel), (1, None));
+    assert_eq!((f.w.win().len(), f.view.sel), (1, None));
 }
 
 /// 名前・寸法を図の中へ寄せる計算（光軸がどの向きでも同じ: 横・縦・斜め）
@@ -577,18 +545,17 @@ fn labels_and_dims_stay_in_view() {
 /// （光軸が横の要素で、図を縦へ動かしたときと同じ）。全部図の外へ出たら寄せない
 #[test]
 fn folded_labels_follow_view() {
-    let mut c = {
-        let mut c0 = Combo::with_elems(Vec::new());
-        c0.set_lead_dia(4.0);
-        *c0.stop_gap_mut() = 5.0;
-        c0
-    };
-    let l = Pick::new(ElemKind::Lens);
-    c.push_elem_air(l, 10.0);
-    let m = Pick::new(ElemKind::Mirror);
-    c.push_elem_air(m, 15.0);
-    let l = Pick::new(ElemKind::Lens);
-    c.push_elem_air(l, 20.0);
+    let blocks = vec![
+        json!({"type": "stop", "semi": 2.0}),
+        json!({"type": "air", "t": 5.0}),
+        test_lens("L1"),
+        json!({"type": "air", "t": 10.0}),
+        Pick::new(ElemKind::Mirror).block("M1"),
+        json!({"type": "air", "t": 15.0}),
+        test_lens("L2"),
+        json!({"type": "air", "t": 20.0}),
+    ];
+    let c = test_doc(json!({"type": "epd", "value": 4.0}), blocks);
     let mut f = Fig::of(c);
     let sh = f.frame(Vec::new());
     // 折った後の玉の光軸は縦
@@ -638,8 +605,7 @@ fn click_selects_mechanical_part() {
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap())
             .unwrap();
-    let c = Combo::from_project(&v, &dir).unwrap();
-    let mut f = Fig::of(c);
+    let mut f = Fig::of(lensbench_combo::doc_open::open(&v, &dir).unwrap());
     let sh = f.frame(Vec::new());
     let names: Vec<&str> = sh.sc.mechs.iter().map(|m| m.0.as_str()).collect();
     assert_eq!(names, ["tube", "cage"]);
@@ -670,7 +636,7 @@ fn click_selects_mechanical_part() {
     assert_eq!(f.view.sel, None);
     f.click(cage);
     assert_eq!(super::mech::selected(&f.ctx).as_deref(), Some("cage"));
-    let card = super::mech::card(&f.combo.sys.mechanics[1]);
+    let card = super::mech::card(&f.w.p.mechanics[1]);
     assert_eq!(card[0], "cage  CP-30");
     assert!(
         card.iter()
@@ -681,7 +647,7 @@ fn click_selects_mechanical_part() {
         card.iter().any(|l| l == "At L1 surface 1, z 25 mm"),
         "{card:?}"
     );
-    let tube_card = super::mech::card(&f.combo.sys.mechanics[0]);
+    let tube_card = super::mech::card(&f.w.p.mechanics[0]);
     assert!(tube_card.iter().any(|l| l == "Holds L1"), "{tube_card:?}");
     assert!(
         tube_card
@@ -789,8 +755,9 @@ fn low_figure_keeps_a_sensible_scale() {
     assert!(s > 0.0 && (s - want).abs() < 0.05 * want, "{s} vs {want}");
 }
 
-/// 図は行（今の状態を当てたブロック）から描く: 要素の半径・開口の広がり・BS の大きさ・間隔の値と、描く間隔は、
-/// 組合せの要素と経路から読んだものと同じ（見本のプロジェクトの全部の状態で）
+/// 図は行（今の状態を当てたブロック）から描く: 要素の半径・開口の広がり・BS の大きさ・間隔の値と、描く間隔が
+/// 期待値（[`crate::expect`]、組合せの要素と経路から読んだものと同じだった値から作った）と同じ（見本のプロジェクトの
+/// 全部の状態で）
 #[test]
 fn figure_reads_rows_like_the_elements() {
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -802,50 +769,49 @@ fn figure_reads_rows_like_the_elements() {
         .collect();
     files.sort();
     let mut n = 0;
+    let mut ex = crate::expect::Expect::new("figure_rows");
     for f in files {
         let dir = f.parent().unwrap().to_path_buf();
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let Ok(c0) = Combo::from_project(&v, &dir) else {
+        let Ok(p) = lensbench_combo::doc_open::open(&v, &dir) else {
             continue;
         };
+        let gv = crate::combo_doc::DocMark::of_file(&v)
+            .map(|m| m.view)
+            .unwrap_or_default();
         let states: Vec<Option<String>> = std::iter::once(None)
-            .chain(c0.state_list().into_iter().map(Some))
+            .chain(p.states.iter().map(|s| Some(s.name.clone())))
             .collect();
         for st in states {
-            let mut c = c0.clone();
-            c.state = st.clone();
-            let mut doc = crate::combo_doc::ComboDoc::new(c);
-            doc.sync();
-            let dv = doc.view();
-            let c = &doc.combo();
-            let crate::combo_tree::ChainView { steps, elems } = c.chain_view();
-            let at = format!("{} {st:?}", f.display());
-            assert_eq!(dv.len(), elems.len(), "{at}");
-            assert_eq!(dv.lead_stop, c.lead_stop(), "{at}");
-            for (k, p) in elems.iter().enumerate() {
+            let mut gv = gv.clone();
+            gv.state = st.clone();
+            let dv = DocView::build(&p, st.as_deref(), &gv);
+            let mut got = format!("{} {}", dv.len(), dv.lead_stop);
+            for k in 0..dv.len() {
                 let b = &dv.rows[k].block;
-                assert_eq!(b.drawn_semi(), p.drawn_semi(), "{at} {k}");
-                assert_eq!(b.ap_extent(), p.ap_extent(), "{at} {k}");
-                assert_eq!(b.bs(), p.bs(), "{at} {k}");
-                let skip = steps[k].after.is_none()
-                    || steps.get(k + 1).is_some_and(|x| x.before != steps[k].after);
-                let skip_rows = figure::skips_gap(&dv, k);
-                assert_eq!(skip_rows, skip, "{at} {k}");
-                if !skip {
-                    let g = steps[k]
-                        .after
-                        .as_ref()
-                        .and_then(|x| c.gap_val(x))
-                        .unwrap_or(0.0);
-                    assert_eq!(figure::gap_of(&dv, k), g, "{at} {k}");
-                }
+                let skip = figure::skips_gap(&dv, k);
+                let g = (!skip).then(|| figure::gap_of(&dv, k));
+                got += &format!(
+                    "|{:?} {:?} {:?} {skip} {g:?}",
+                    b.drawn_semi(),
+                    b.ap_extent(),
+                    b.bs()
+                );
             }
-            if c.lead_stop() {
-                assert_eq!(figure::gap_of(&dv, STOP_GAP), c.stop_gap(), "{at}");
+            if dv.lead_stop {
+                got += &format!("|{}", figure::gap_of(&dv, STOP_GAP));
             }
+            let name = f
+                .strip_prefix(&root)
+                .unwrap()
+                .display()
+                .to_string()
+                .replace('\\', "/");
+            ex.line(format_args!("{name} {st:?}"), crate::expect::digest(&got));
             n += 1;
         }
     }
     assert!(n >= 25, "{n}");
+    ex.check();
 }

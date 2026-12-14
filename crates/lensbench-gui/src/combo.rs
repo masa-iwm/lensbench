@@ -38,7 +38,7 @@ use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
 pub(crate) use win::Win;
 #[cfg(test)]
-pub(crate) use win::{gap_get, TestWin};
+pub(crate) use win::{lens_doc, test_doc, test_lens, TestWin};
 
 /// serve の `layout` の結果
 #[derive(Debug, Clone, Default)]
