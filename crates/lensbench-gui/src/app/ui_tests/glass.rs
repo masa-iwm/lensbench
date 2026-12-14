@@ -9,7 +9,7 @@ fn face_edits(
     n: Option<&str>,
     id: &str,
 ) -> Vec<(usize, String, serde_json::Value)> {
-    use lensbench_combo::block_read::BlockRead;
+    use lensbench_docedit::block_read::BlockRead;
     // 状態を当てたブロック（表・欄が読む行）
     let v = crate::doc_view::DocView::build(p, n, &Default::default());
     let Some(k) = v.ids().iter().position(|x| x == id) else {

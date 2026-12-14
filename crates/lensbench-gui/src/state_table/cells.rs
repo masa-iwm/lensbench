@@ -6,10 +6,10 @@
 use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
 use crate::gui_view::GuiView;
 use crate::sysset::{ApertureKind, Choice};
-use lensbench_combo::combo::state_sys::SNAP_KEYS;
-use lensbench_combo::elem_doc::{ElemDoc, ElemItem};
-use lensbench_combo::sys_doc::SysDoc;
-use lensbench_combo::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::combo::state_sys::SNAP_KEYS;
+use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
+use lensbench_docedit::sys_doc::SysDoc;
+use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_project::doc_ops::{find_block, DocOp};
 use lensbench_project::Project;
 use serde_json::{Map, Value};
@@ -97,7 +97,7 @@ fn aperture_kind(sd: &mut SysDoc, k: ApertureKind) {
         k => crate::sysset::ApertureField::initial(k),
     };
     sd.set_stop_semi(if k == ApertureKind::Epd {
-        lensbench_combo::combo::STOP_SEMI
+        lensbench_docedit::combo::STOP_SEMI
     } else {
         dia / 2.0
     });
@@ -259,7 +259,7 @@ fn stop_ops(t: &Project, v: &Val) -> Option<Result<CellOps, String>> {
     if let Some((id, _)) = at {
         find_block(&t.blocks, id)?;
     }
-    let ops = lensbench_combo::doc_edit::stop_ops(t, at)?;
+    let ops = lensbench_docedit::doc_edit::stop_ops(t, at)?;
     Some(Ok((ops, None)))
 }
 
@@ -322,7 +322,7 @@ fn base_stop(bs: &[lensbench_project::Block]) -> Option<(&str, usize)> {
 }
 
 /// 要素の面の値の行: 基本は要素のブロックの写しに書き（[`ElemDoc::ops`]）、状態は状態の面の上書きの並び
-/// （[`lensbench_combo::combo::state_face_ops`]）。ロックした要素は変えない。並びの値（非球面係数など）の 1 つの番号を
+/// （[`lensbench_docedit::combo::state_face_ops`]）。ロックした要素は変えない。並びの値（非球面係数など）の 1 つの番号を
 /// やめるのは、その番号だけ基本の値に戻す（状態の上書きは並びごと）
 fn face_ops(
     t: &Project,
@@ -333,7 +333,7 @@ fn face_ops(
     view: &View,
     now: FaceNow,
 ) -> Option<Result<CellOps, String>> {
-    use lensbench_combo::combo::state_face_ops;
+    use lensbench_docedit::combo::state_face_ops;
     let none = || Some(Ok((Vec::new(), None)));
     // 面を文書に持たない要素（BS・プリズム・つなぎ・通過。面は種類から作る）の面の値は書かない（組合せも書かなかった）
     if find_block(&t.blocks, &f.id)?.faces().is_none() {

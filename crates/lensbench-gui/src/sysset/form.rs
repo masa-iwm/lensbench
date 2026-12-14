@@ -15,7 +15,7 @@ use super::{
 use super::{ApertureField, Choice};
 use crate::i18n::tr;
 use crate::theme;
-use lensbench_combo::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sys_parts::{SysHead, SysParts};
 
 #[path = "form_sheets.rs"]
 mod sheets;
@@ -98,7 +98,7 @@ impl SysForm {
             },
         };
         c.set_stop_semi(if self.aperture == ApertureKind::Epd {
-            lensbench_combo::combo::STOP_SEMI
+            lensbench_docedit::combo::STOP_SEMI
         } else {
             self.epd / 2.0
         });
@@ -373,7 +373,7 @@ fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_combo::sys_doc::SysDoc;
+    use lensbench_docedit::sys_doc::SysDoc;
     use serde_json::json;
 
     /// 前の絞り（半径 semi）だけの文書の系の値

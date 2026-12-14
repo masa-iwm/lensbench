@@ -1,10 +1,10 @@
-//! 組合せの木（分岐・場所）。値と操作は lensbench-combo、ここは画面の欄
+//! 組合せの木（分岐・場所）。値と操作は lensbench-docedit、ここは画面の欄
 
 use crate::i18n::tr;
-pub(crate) use lensbench_combo::combo_tree::*;
+pub(crate) use lensbench_docedit::combo_tree::*;
 
 /// 系の設定の、最初の要素の前の空気の欄（開いたプロジェクトの先頭の空気を持つときだけ）
-pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_combo::sys_parts::SysHead) {
+pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sys_parts::SysHead) {
     if c.lead_stop() {
         return;
     }

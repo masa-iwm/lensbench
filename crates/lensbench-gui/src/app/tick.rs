@@ -243,12 +243,12 @@ impl App {
         let r = frames.and_then(|f| {
             let gone = || tr("The beam splitter is no longer there").to_string();
             let before =
-                lensbench_combo::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone)?;
+                lensbench_docedit::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone)?;
             let at = f
                 .get(&id)
                 .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
             let mut after = before.clone();
-            lensbench_combo::combo::join::put_at(&mut after.pick, at);
+            lensbench_docedit::combo::join::put_at(&mut after.pick, at);
             let ops = after.ops(&before, &t, None)?;
             self.c.apply_doc_ops(&ops)
         });

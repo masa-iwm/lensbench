@@ -1,6 +1,6 @@
 [package]
-name = "lensbench-combo"
-description = "The catalog lens combination document of lensbench (elements, system settings and states) and its project file, independent of the screen"
+name = "lensbench-docedit"
+description = "Turns the edits of the lensbench GUI (element fields, figure, tables, system settings) into document operations on the project, and opens files as editable documents, independent of the screen"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

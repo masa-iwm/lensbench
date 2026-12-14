@@ -5,7 +5,7 @@
 use egui::{RichText, Ui};
 
 use super::*;
-pub(crate) use lensbench_combo::elem_doc::ElemDoc;
+pub(crate) use lensbench_docedit::elem_doc::ElemDoc;
 
 /// 欄の詳しさ
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,8 +50,8 @@ pub(crate) fn draft_of(
         last,
         st,
         coats: crate::coat_defs::candidates(t.coatings.keys()),
-        groups: lensbench_combo::elem_doc::group_choices(t, id),
-        splitters: lensbench_combo::beam_doc::elem_types(t)
+        groups: lensbench_docedit::elem_doc::group_choices(t, id),
+        splitters: lensbench_docedit::beam_doc::elem_types(t)
             .into_iter()
             .filter(|(_, ty)| ty == "splitter")
             .map(|(id, _)| id)

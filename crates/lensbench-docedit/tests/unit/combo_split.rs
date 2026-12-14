@@ -1,4 +1,4 @@
-//! `lensbench_combo::combo_split` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_docedit::combo_split` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 mod tests {
     use lensbench_core::solves::SolveKind;
@@ -9,9 +9,9 @@ mod tests {
         elems, has_state_sys, kinds, picks, put, split_up, state_air, state_edit, state_item, zmx,
         Elem,
     };
-    use lensbench_combo::combo::ElemKind;
-    use lensbench_combo::combo::SurfKind;
-    use lensbench_combo::combo_split::*;
+    use lensbench_docedit::combo::ElemKind;
+    use lensbench_docedit::combo::SurfKind;
+    use lensbench_docedit::combo_split::*;
     use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
     use lensbench_project::Project;
     use serde_json::{json, Value};
@@ -82,7 +82,7 @@ mod tests {
         };
         let (s, p) = with(FieldCond::Position { surf: 3 });
         let c = split(&s, &p, f.parent().unwrap(), &glass).expect("split");
-        assert_eq!(lensbench_combo::beam_doc::elem_ids(&c).len(), 5);
+        assert_eq!(lensbench_docedit::beam_doc::elem_ids(&c).len(), 5);
         assert_eq!(
             serde_json::to_value(&c).unwrap()["fields"]["solve"],
             json!({"cond": "position", "surface": {"block": "L2", "surface": 0}})
@@ -107,7 +107,7 @@ mod tests {
             let f = root().join(format!("tests/refs/{d}/system.zmx"));
             let c = zmx(&f, &glass);
             assert!(split_up(&c), "{d}");
-            let m: Vec<lensbench_combo::combo::Pick> = picks(&c)
+            let m: Vec<lensbench_docedit::combo::Pick> = picks(&c)
                 .into_iter()
                 .filter(|p| p.kind() == ElemKind::Mirror)
                 .collect();
@@ -133,7 +133,7 @@ mod tests {
             if !f.is_file() {
                 continue;
             }
-            let Ok((c, _)) = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]) else {
+            let Ok((c, _)) = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]) else {
                 continue;
             };
             let split = !picks(&c).iter().any(|p| p.kind() == ElemKind::ZmxRange);
@@ -256,7 +256,7 @@ mod tests {
         assert!(split_up(&c), "{:?}", kinds(&c));
         assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
         // 検索フォルダが相対パス（設定のフォルダ・ポータブル設定）でも絶対パスを残さない。試験は crate のフォルダで回る。
-        // 直す前は "/…/crates/lensbench-combo/../../tests/splitter/LBBS.DAT"
+        // 直す前は "/…/crates/lensbench-docedit/../../tests/splitter/LBBS.DAT"
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::copy(root().join("tests/splitter/cube_T.zmx"), &f).unwrap();
         let rel = vec![
@@ -299,7 +299,7 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]);
+        let r = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
         let (c, comments) = r.unwrap();
         assert!(split_up(&c), "{:?}", kinds(&c));
@@ -351,7 +351,7 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
+        let r = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
         let kinds: Vec<ElemKind> = kinds(&c);
@@ -414,7 +414,7 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
+        let r = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
         assert!(split_up(&c), "{:?}", kinds(&c));
@@ -486,7 +486,7 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
+        let r = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
         let kinds: Vec<ElemKind> = kinds(&c);
@@ -624,7 +624,7 @@ mod tests {
         )
         .unwrap();
         let glass = vec![root().join("tests/glass")];
-        let r = lensbench_combo::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
+        let r = lensbench_docedit::combo_from::zmx_doc(&f, &glass, &[]).map(|x| x.0);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
         let kinds: Vec<ElemKind> = kinds(&c);
@@ -639,7 +639,7 @@ mod back_solve_tests {
     use std::path::PathBuf;
 
     use super::super::doc_look::{kinds, picks, zmx};
-    use lensbench_combo::combo::ElemKind;
+    use lensbench_docedit::combo::ElemKind;
     // 往路を戻る鏡にまとめるダブルパスの、戻りの面のソルブ
 
     use lensbench_project::edit_ops::{BlockRef, SurfaceOp};

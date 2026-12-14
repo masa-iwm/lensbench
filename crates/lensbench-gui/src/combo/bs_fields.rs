@@ -1,7 +1,7 @@
 //! BS の残りの欄（形ごとの欄・面ごとの膜）と口 B・C・D の先の並び
 
 use super::*;
-use lensbench_combo::port_edit::PortEdit;
+use lensbench_docedit::port_edit::PortEdit;
 
 /// BS の残りの項目（形ごとの欄・面ごとの膜）を要素 id の下書き p に。coats は選べる膜の名前
 pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Pick, id: &str, coats: &[String], weak: Color32) {
@@ -88,7 +88,7 @@ pub(crate) fn bs_ports(
     weak: Color32,
 ) -> Option<PortEdit> {
     use lensbench_project::Block;
-    let Some(Block::Splitter { spec, .. }) = lensbench_combo::doc_edit::find_block(&t.blocks, id)
+    let Some(Block::Splitter { spec, .. }) = lensbench_docedit::doc_edit::find_block(&t.blocks, id)
     else {
         return None;
     };
@@ -109,7 +109,7 @@ pub(crate) fn bs_ports(
     if spec.ports.is_empty() {
         return edit;
     }
-    let bs_ids: Vec<String> = lensbench_combo::beam_doc::elem_types(t)
+    let bs_ids: Vec<String> = lensbench_docedit::beam_doc::elem_types(t)
         .into_iter()
         .filter(|(_, ty)| ty == "splitter")
         .map(|(id, _)| id)
@@ -161,7 +161,7 @@ pub(crate) fn bs_ports(
             let back = matches!(list.last(), Some(Block::Mirror { back: true, .. }));
             let r = ui.add_enabled_ui(!back, |ui| {
                 crate::widgets::menu::menu_button(ui, "＋", |ui| {
-                    join::add_menu(ui, lensbench_combo::port_edit::ends(list), &bs_ids)
+                    join::add_menu(ui, lensbench_docedit::port_edit::ends(list), &bs_ids)
                 })
             });
             if let Some(pick) = r.inner.inner.flatten() {

@@ -164,7 +164,7 @@ pub(crate) struct OptPanel {
     pub undo_glass: Option<Vec<GlassUndo>>,
     /// 玉・群の動きを当てる前の置き方（要素・群の id と偏心・傾き。元に戻す）
     #[serde(skip)]
-    pub undo_place: Option<Vec<(String, lensbench_combo::combo::StatePlace)>>,
+    pub undo_place: Option<Vec<(String, lensbench_docedit::combo::StatePlace)>>,
     pub glass_states_only: bool,
     #[serde(skip)]
     pub run_configs: Vec<String>,

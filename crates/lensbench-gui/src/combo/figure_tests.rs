@@ -599,7 +599,7 @@ fn click_selects_mechanical_part() {
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap())
             .unwrap();
-    let mut f = Fig::of(lensbench_combo::doc_open::open(&v, &dir).unwrap());
+    let mut f = Fig::of(lensbench_docedit::doc_open::open(&v, &dir).unwrap());
     let sh = f.frame(Vec::new());
     let names: Vec<&str> = sh.sc.mechs.iter().map(|m| m.0.as_str()).collect();
     assert_eq!(names, ["tube", "cage"]);
@@ -768,7 +768,7 @@ fn figure_reads_rows_like_the_elements() {
         let dir = f.parent().unwrap().to_path_buf();
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let Ok(p) = lensbench_combo::doc_open::open(&v, &dir) else {
+        let Ok(p) = lensbench_docedit::doc_open::open(&v, &dir) else {
             continue;
         };
         let gv = crate::combo_doc::DocMark::of_file(&v)

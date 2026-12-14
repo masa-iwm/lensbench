@@ -11,7 +11,7 @@ const MAX_NUMS: usize = 12;
 const MAX_ROWS: usize = 200;
 
 /// 数を有効 6 桁くらいで（整数はそのまま）
-pub(crate) use lensbench_combo::fmt_num;
+pub(crate) use lensbench_docedit::fmt_num;
 
 /// 表の列の名前と、結果の `unit`（位置・長さの単位、波など）で数える列か。ここに無い鍵はそのまま出す
 const COLS: &[(&str, &str, bool)] = &[

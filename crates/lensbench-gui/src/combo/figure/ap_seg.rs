@@ -1,5 +1,5 @@
 //! 開口・遮蔽の要素が図の断面で光を遮る区間
-use lensbench_combo::block_read::BlockRead;
+use lensbench_docedit::block_read::BlockRead;
 
 use super::*;
 

@@ -161,6 +161,23 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   `check_coatings` で約束（膜の名前・材料の行・層の厚さ・表の角度の昇順など）を確かめられる。Python からは
   `lensbench.register_coating_catalog(名前, files=[…], dat=…)` で同じ表に一覧を足せる。GUI の膜の欄の補完の候補にも一覧の膜が出る
 
+## 文書の編集: `lensbench_project::doc_ops` と lensbench-docedit
+
+プロジェクトを編集する道は 2 つの層に分かれる。
+
+- **`lensbench_project::doc_ops`（文書の操作）**: プロジェクトのブロックを id で指して変える・足す・消す・動かす、群にする・
+  解く、状態の操作、面の番号の付け替え（`DocOp`、スキーマ `docs/schema/doc-ops.schema.json`）。当てると id の参照（状態の値・
+  ピックアップ・面の参照・機構部品・設計の変数の名前など、`refs`・`var_refs`）も付いて来て、当てた後のプロジェクトを型で
+  読み直して確かめる。2 つの文書の差を操作にする `diff` もここ。serve の `doc_edit` はこの操作をそのまま受ける。
+  画面の言葉（行・欄・図の場所）は知らない
+- **lensbench-docedit（文書の編集）**: GUI の編集を文書の操作にする。要素の欄（`elem_doc`）・図のキー・ドラッグ・差し込み
+  （`fig_edit`）・BS の口の先（`port_edit`）・上の並びの状態・群・経路（`bar_edit`）・光束と仕上げ（`beam_doc`）・系の設定
+  （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。ファイル・.zmx を開いて編集する
+  文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。文書を書き換えるのは操作を当てる側（GUI）だけ
+
+操作で書けない形は、このクレートが理由の誤りを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
+通さずに `doc_ops` の操作を作って serve の `doc_edit` か `doc_ops::apply` に渡す。
+
 ## パラメータ変更・光路長の微分・光線の解き
 
 - `lensbench_core::param`: システムを作り直さずにパラメータを変える。面は番号か名前（コメント）で、`sys.param("L1.t")`・

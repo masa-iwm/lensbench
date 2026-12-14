@@ -1,10 +1,10 @@
-//! `lensbench_combo::elem_doc` の試験: 要素の設定の窓の下書きの読む値と、変えた所の操作の結果の文書が期待値
+//! `lensbench_docedit::elem_doc` の試験: 要素の設定の窓の下書きの読む値と、変えた所の操作の結果の文書が期待値
 //! （`tests/data/expect/elem_doc.txt`。組合せの値・組合せに当てた前の当て方と同じだったもの）と同じ（例題の全部）
 
 use super::expect::{digest, docs, group_names, outcome, Expect};
-use lensbench_combo::combo::join::{at_values, clear_at, set_at};
-use lensbench_combo::combo::{ElemKind, Pick};
-use lensbench_combo::elem_doc::ElemDoc;
+use lensbench_docedit::combo::join::{at_values, clear_at, set_at};
+use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::{Block, Project};
 use serde_json::json;
@@ -152,7 +152,7 @@ fn elem_doc_gives_the_expected_documents() {
     let mut moved = 0;
     for (f, p) in docs(
         &["examples/projects", "tests/splitter"],
-        &["crates/lensbench-combo/tests/data/bs_in_group.json"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
     ) {
         let states: Vec<Option<String>> = std::iter::once(None)
             .chain(p.state_names().into_iter().map(|n| Some(n.to_string())))
@@ -194,7 +194,7 @@ fn elem_doc_gives_the_expected_documents() {
 /// 状態の座標ブレークの上書き）も付け替える（結果は期待値と同じ）
 #[test]
 fn coordinate_break_references_follow_row_changes() {
-    use lensbench_combo::combo::SurfKind;
+    use lensbench_docedit::combo::SurfKind;
     let cb = json!({"coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]}, "t": 1});
     let v = json!({
         "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
@@ -217,7 +217,7 @@ fn coordinate_break_references_follow_row_changes() {
         ]}}}]
     });
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let p = lensbench_combo::doc_open::open(&v, dir).unwrap();
+    let p = lensbench_docedit::doc_open::open(&v, dir).unwrap();
     // (名前, 行の種類を変える, 足す行, 消す行)
     type Change = (
         &'static str,

@@ -34,7 +34,7 @@ impl Core {
     /// （分岐した BS を裏返す・入れ替える）は断る
     pub(super) fn combo_edit(&mut self, e: crate::catalog::ComboEdit) -> Result<(), String> {
         use crate::catalog::ComboEdit as E;
-        use lensbench_combo::doc_edit as de;
+        use lensbench_docedit::doc_edit as de;
         let ids = self.d.doc.view().span_ids();
         let t = self.d.doc.truth();
         let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
@@ -44,7 +44,7 @@ impl Core {
             }]),
             E::Reverse(k, on) => id(*k).and_then(|i| de::reverse_ops(&t, i, *on)),
             E::Air(k, x) => {
-                let w = lensbench_combo::face_edit::FaceWrite::Gap { k: *k, t: *x };
+                let w = lensbench_docedit::face_edit::FaceWrite::Gap { k: *k, t: *x };
                 let m = self.face_map(&[]);
                 return self.apply_writes(&t, &m, vec![w]);
             }
@@ -61,7 +61,7 @@ impl Core {
         self.apply_doc_ops(&ops)
     }
 
-    /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）文書の操作（[`lensbench_combo::doc_edit::stop_ops`]。
+    /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）文書の操作（[`lensbench_docedit::doc_edit::stop_ops`]。
     /// 前の絞りの出入りも）
     fn stop_to(&mut self, at: Option<(usize, usize)>, ids: &[String]) -> Result<(), String> {
         let outside = || tr("Surface outside the combination elements").to_string();
@@ -77,7 +77,7 @@ impl Core {
         };
         let t = self.d.doc.truth();
         let ops =
-            lensbench_combo::doc_edit::stop_ops(&t, at.as_ref().map(|(id, i)| (id.as_str(), *i)))
+            lensbench_docedit::doc_edit::stop_ops(&t, at.as_ref().map(|(id, i)| (id.as_str(), *i)))
                 .ok_or_else(outside)?;
         self.apply_doc_ops(&ops)
     }
@@ -181,7 +181,7 @@ impl Core {
         ins: bool,
         after: bool,
     ) -> Result<(), String> {
-        use lensbench_combo::doc_edit as de;
+        use lensbench_docedit::doc_edit as de;
         let outside = || tr("Surface outside the combination elements").to_string();
         let only = || {
             tr("Surfaces can be added or removed only in a custom lens or a surface list")
@@ -253,7 +253,7 @@ impl Core {
     /// 変えない
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
         let t = self.d.doc.truth();
-        let (ops, locked) = lensbench_combo::doc_edit::write_back_ops(&t, v)?;
+        let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(&t, v)?;
         let changed = !ops.is_empty();
         if changed {
             self.apply_doc_ops(&ops)?;

@@ -105,7 +105,7 @@ pub(crate) struct DocView {
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub(crate) lead_stop: bool,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きは多重構成の表）
-    base_edits: Vec<Vec<lensbench_combo::combo::SurfEdit>>,
+    base_edits: Vec<Vec<lensbench_docedit::combo::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
     wheres: Vec<String>,
     /// 木の群（[`DocView::groups`]）
@@ -201,7 +201,7 @@ impl TreeScan<'_> {
                     let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
                     for (i, list) in ports.into_iter().enumerate() {
                         let mut sub = at.to_vec();
-                        sub.push(format!("{id}:{}", lensbench_combo::combo_tree::PORTS[i]));
+                        sub.push(format!("{id}:{}", lensbench_docedit::combo_tree::PORTS[i]));
                         self.list(list, &sub);
                     }
                 }
@@ -223,7 +223,7 @@ impl DocView {
             q
         });
         let rows = rows::rows(q.as_ref().unwrap_or(p));
-        use lensbench_combo::block_read::BlockRead;
+        use lensbench_docedit::block_read::BlockRead;
         let base_edits = match &q {
             // 状態を当てたら、基本のブロックの上書きを id で引く
             Some(_) => {
@@ -235,7 +235,10 @@ impl DocView {
             }
             None => rows.iter().map(|r| r.block.edits()).collect(),
         };
-        let labels = rows.iter().map(lensbench_combo::row_view::label).collect();
+        let labels = rows
+            .iter()
+            .map(lensbench_docedit::row_view::label)
+            .collect();
         let mut scan = TreeScan {
             state: state.and_then(|n| p.states.iter().find(|s| s.name == n)),
             groups: Vec::new(),
@@ -267,7 +270,7 @@ impl DocView {
             labels,
             kinds: rows
                 .iter()
-                .map(|r| lensbench_combo::row_view::kind(&r.block))
+                .map(|r| lensbench_docedit::row_view::kind(&r.block))
                 .collect(),
             locked: rows.iter().map(|r| view.is_locked(&r.id)).collect(),
             lock_place: rows.iter().map(|r| view.place_locked(&r.id)).collect(),
@@ -340,7 +343,7 @@ impl DocView {
     }
 
     /// 行 k の基本（状態を当てる前）の面の上書き
-    pub(crate) fn base_edits(&self, k: usize) -> &[lensbench_combo::combo::SurfEdit] {
+    pub(crate) fn base_edits(&self, k: usize) -> &[lensbench_docedit::combo::SurfEdit] {
         self.base_edits.get(k).map_or(&[], Vec::as_slice)
     }
 
@@ -564,7 +567,7 @@ mod tests {
         assert_eq!(v.base_edits(k), base.as_slice());
         assert_eq!(base.len(), 1);
         // 行のブロック（状態を当てたもの）は状態の上書きも持つ
-        use lensbench_combo::block_read::BlockRead;
+        use lensbench_docedit::block_read::BlockRead;
         assert_eq!(v.rows[k].block.edits().len(), 2);
     }
 
@@ -583,7 +586,7 @@ mod tests {
             .collect();
         files.sort();
         // 群の中に分岐した BS を置いた系（群の順と口の先の場所）
-        files.push(root.join("crates/lensbench-combo/tests/data/bs_in_group.json"));
+        files.push(root.join("crates/lensbench-docedit/tests/data/bs_in_group.json"));
         let mut ex = crate::expect::Expect::new("window_rows");
         let (mut rows, mut swaps, mut airs, mut branched) = (0, 0, 0, 0);
         let (mut wheres, mut grouped, mut group_lists, mut edited) = (0, 0, 0, 0);

@@ -1,7 +1,7 @@
 //! 組合せの欄（要素の並び・空気・反転・群・状態）。catalog.rs から分けた
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
+use lensbench_docedit::sys_parts::SysParts;
 
 impl Browser {
     pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {

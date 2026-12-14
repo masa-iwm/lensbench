@@ -1,8 +1,8 @@
-//! `lensbench_combo::bar_edit` の試験: 組合せの窓の上の並び（状態・群・経路）の編集の操作の結果の文書が期待値
+//! `lensbench_docedit::bar_edit` の試験: 組合せの窓の上の並び（状態・群・経路）の編集の操作の結果の文書が期待値
 //! （`tests/data/expect/bar_ops.txt`。組合せに当てた前の当て方と同じだったもの）と同じ（例題の全部）
 
 use super::expect::{docs, group_names, outcome, Expect};
-use lensbench_combo::bar_edit::{bar_ops, BarEdit};
+use lensbench_docedit::bar_edit::{bar_ops, BarEdit};
 use lensbench_project::doc_ops::apply;
 
 /// 例題と BS の照合の系の全部の状態・群で、状態を足す・消す、経路、群の役割・移動の操作の結果が期待値と同じ
@@ -11,7 +11,7 @@ fn bar_ops_give_the_expected_documents() {
     let mut ex = Expect::new("bar_ops");
     for (f, p) in docs(
         &["examples/projects", "tests/splitter"],
-        &["crates/lensbench-combo/tests/data/bs_in_group.json"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
     ) {
         let states: Vec<String> = p.state_names().into_iter().map(str::to_string).collect();
         let mut edits = vec![

@@ -74,7 +74,7 @@ impl Core {
             if r.air.as_ref().is_some_and(|a| !a.id.is_empty()) {
                 continue;
             }
-            match lensbench_combo::doc_edit::name_air_ops(&t, &r.id) {
+            match lensbench_docedit::doc_edit::name_air_ops(&t, &r.id) {
                 Some((o, name)) if wanted.contains(&name.as_str()) => ops.extend(o),
                 Some(_) => {}
                 None if wanted.contains(&air_name_of(&t, &r.id).as_str()) => {
@@ -106,7 +106,7 @@ fn air_name_of(t: &lensbench_project::Project, id: &str) -> String {
     next_air_name(&taken, id)
 }
 
-/// 要素 id の後の空気の名前の候補のうち、taken に無い最初のもの（[`lensbench_combo::doc_edit::name_air_ops`] と同じ）
+/// 要素 id の後の空気の名前の候補のうち、taken に無い最初のもの（[`lensbench_docedit::doc_edit::name_air_ops`] と同じ）
 fn next_air_name(taken: &std::collections::BTreeSet<String>, id: &str) -> String {
     let base = format!("{id}_air");
     std::iter::once(base.clone())
@@ -157,7 +157,7 @@ pub(crate) fn doc_moves(
                     }
                 }
                 // 検出器は要素でない（系の検出器）
-                _ if lensbench_combo::beam_doc::ELEMS.contains(&b.type_name()) => out.push(b),
+                _ if lensbench_docedit::beam_doc::ELEMS.contains(&b.type_name()) => out.push(b),
                 _ => {}
             }
         }
@@ -257,7 +257,7 @@ fn motion_doc(
     t: &lensbench_project::Project,
     moves: &Motions,
 ) -> Result<(lensbench_project::Project, PlaceUndo), String> {
-    use lensbench_combo::combo::Pick;
+    use lensbench_docedit::combo::Pick;
     let mut q = t.clone();
     let mut undo = Vec::new();
     let in_state = |id: &str, k: &str| {

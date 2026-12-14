@@ -435,7 +435,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     out.extend(t.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&f, out).unwrap();
     let gd = vec![root.join("tests/glass")];
-    let (pr, _) = lensbench_combo::combo_from::zmx_doc(&f, &gd, &[]).unwrap();
+    let (pr, _) = lensbench_docedit::combo_from::zmx_doc(&f, &gd, &[]).unwrap();
     let mut w = TestWin::new(pr.clone());
     assert!(w.win().len() > 1);
     let types: Vec<Value> = pr
@@ -478,7 +478,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     )
     .unwrap();
     let p0 = lensbench_project::zmx_project(std::slice::from_ref(&s0), "a.zmx").unwrap();
-    let w = TestWin::new(lensbench_combo::doc_open::open(&p0, &dir).unwrap());
+    let w = TestWin::new(lensbench_docedit::doc_open::open(&p0, &dir).unwrap());
     let b =
         w.p.blocks
             .iter()
@@ -574,7 +574,7 @@ fn state_coordbrk_rows() {
               { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let p = lensbench_combo::doc_open::open(&v, &root).unwrap();
+    let p = lensbench_docedit::doc_open::open(&v, &root).unwrap();
     // 表の行: 座標ブレークの無視と、偏心 dx（0 でない並びの番号だけ）
     let d = crate::state_table::McDoc::of(&p, None, &Default::default());
     let rows: Vec<String> = crate::state_table::face_rows(&d);
@@ -616,7 +616,7 @@ fn inserted_elements_start_with_their_kind_air() {
         ElemKind::Aperture,
         ElemKind::Lens,
     ] {
-        let mut w = TestWin::new(lensbench_combo::doc_open::empty());
+        let mut w = TestWin::new(lensbench_docedit::doc_open::empty());
         let mut v = View::default();
         v.insert(w.win(), Pick::new(k));
         w.take(&mut v);

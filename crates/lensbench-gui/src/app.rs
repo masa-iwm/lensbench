@@ -2258,7 +2258,7 @@ fn docs_urls() {
 /// examples/combos の見本（Web 版の「見本」に出る）は開ける文書で、系の設定に問題が無く、カタログの玉はロックしてある
 #[test]
 fn sample_combos_open() {
-    use lensbench_combo::sys_parts::SysParts;
+    use lensbench_docedit::sys_parts::SysParts;
     let dir = std::path::PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/combos"
@@ -2276,7 +2276,7 @@ fn sample_combos_open() {
         let v: Value = serde_json::from_str(&txt).unwrap();
         let m = doc_file::opened(&v, &dir, None).unwrap_or_else(|e| panic!("{f:?}: {e}"));
         let p = &m.truth;
-        let sd = lensbench_combo::sys_doc::SysDoc::new(p, None, &Default::default());
+        let sd = lensbench_docedit::sys_doc::SysDoc::new(p, None, &Default::default());
         assert!(sd.settings_problems().is_empty(), "{f:?}");
         let rows = crate::doc_view::DocView::build(p, None, &m.view);
         for k in 0..rows.len() {

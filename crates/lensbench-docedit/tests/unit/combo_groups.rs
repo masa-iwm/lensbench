@@ -2,10 +2,10 @@
 //! `elem_doc::regroup_ops`）、入れ子の群の系（状態の移動・名前で引く変数・公差）、分岐を作る BS と群
 
 use super::doc_look::{doc_of, elems};
-use lensbench_combo::combo::{ElemKind, Pick};
-use lensbench_combo::combo_groups::group_path_of;
-use lensbench_combo::doc_edit::{group_ops, ungroup_ops};
-use lensbench_combo::elem_doc::{group_choices, group_path, regroup_ops};
+use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::combo_groups::group_path_of;
+use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
+use lensbench_docedit::elem_doc::{group_choices, group_path, regroup_ops};
 use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::Project;
 use serde_json::{json, Value};
@@ -56,7 +56,7 @@ fn set(p: &Project, id: &str, fields: Value) -> Project {
 
 /// 書いて開き直した文書
 fn reopen(p: &Project) -> Project {
-    lensbench_combo::doc_open::open(&serde_json::to_value(p).unwrap(), &root()).unwrap()
+    lensbench_docedit::doc_open::open(&serde_json::to_value(p).unwrap(), &root()).unwrap()
 }
 
 /// ブロック id（群の中・BS の口の先も）の JSON
@@ -379,13 +379,13 @@ fn group_tree_round_trips_in_the_project() {
 
 /// BS の分岐を作る文書（BS の分岐の操作 `port_edit::port_ops`）
 fn branched(p: &Project, bs: &str) -> Project {
-    let e = lensbench_combo::port_edit::PortEdit::Branch {
+    let e = lensbench_docedit::port_edit::PortEdit::Branch {
         bs: bs.into(),
         on: true,
     };
     apply(
         p,
-        &lensbench_combo::port_edit::port_ops(p, &e)
+        &lensbench_docedit::port_edit::port_ops(p, &e)
             .unwrap()
             .unwrap(),
     )

@@ -1,8 +1,8 @@
-//! `lensbench_combo::doc_edit` の試験: 群にする・解く、面を足す・消す、平面を置く・外す、絞りの面、要素を外す・
+//! `lensbench_docedit::doc_edit` の試験: 群にする・解く、面を足す・消す、平面を置く・外す、絞りの面、要素を外す・
 //! 入れ替える操作の結果の文書が期待値（`tests/data/expect/`。組合せに当てた前の当て方と同じだったもの）と同じ
 
 use super::expect::{chain, docs, group_names, outcome, with_synthetic as synthetic, Expect};
-use lensbench_combo::doc_edit::{group_ops, ungroup_ops};
+use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
 use lensbench_project::doc_ops::apply;
 
 fn applied(
@@ -51,8 +51,8 @@ fn group_ops_give_the_expected_documents() {
 /// 要素（玉・面の並び）の面を足す・消す操作の結果が期待値と同じ
 #[test]
 fn face_count_ops_give_the_expected_documents() {
-    use lensbench_combo::combo::ElemKind;
-    use lensbench_combo::doc_edit::face_count_ops;
+    use lensbench_docedit::combo::ElemKind;
+    use lensbench_docedit::doc_edit::face_count_ops;
     let mut ex = Expect::new("face_count_ops");
     for (f, p) in docs(&["examples/projects"], &[]) {
         for (id, e) in chain(&p) {
@@ -75,7 +75,7 @@ fn face_count_ops_give_the_expected_documents() {
 /// 要素の前・像面の前に平面 1 枚の面の並びを置く操作の結果が期待値と同じ
 #[test]
 fn plane_ops_give_the_expected_documents() {
-    use lensbench_combo::doc_edit::{plane_end_ops, plane_ops};
+    use lensbench_docedit::doc_edit::{plane_end_ops, plane_ops};
     let mut ex = Expect::new("plane_ops");
     for (f, p) in docs(&["examples/projects"], &[]) {
         let ids: Vec<String> = chain(&p).into_iter().map(|(id, _)| id).collect();
@@ -96,9 +96,9 @@ fn plane_ops_give_the_expected_documents() {
 /// 期待値と同じ。断る形（固定した要素、状態で外す要素、ほかの面の操作が指す要素）は理由
 #[test]
 fn remove_plane_ops_give_the_expected_documents() {
-    use lensbench_combo::combo::{ElemKind, Pick};
-    use lensbench_combo::doc_edit::remove_plane_ops;
-    use lensbench_combo::fig_edit::{fig_ops, FigEdit};
+    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::doc_edit::remove_plane_ops;
+    use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
     let mut ex = Expect::new("remove_plane_ops");
     for (f, p0) in synthetic() {
         for at in 0..=chain(&p0).len() {
@@ -140,7 +140,7 @@ fn remove_plane_ops_give_the_expected_documents() {
         .find(|(id, _)| !id.is_empty())
         .unwrap()
         .0;
-    let (ops, s) = lensbench_combo::doc_edit::plane_ops(&p, &first).unwrap();
+    let (ops, s) = lensbench_docedit::doc_edit::plane_ops(&p, &first).unwrap();
     let q = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
     let refuse = |w: serde_json::Value, want: &str| {
         let p = lensbench_project::Project::from_json(&w.to_string()).unwrap();
@@ -162,7 +162,7 @@ fn remove_plane_ops_give_the_expected_documents() {
 /// 空気）の厚さを保つ
 #[test]
 fn stop_ops_give_the_expected_documents() {
-    use lensbench_combo::doc_edit::stop_ops;
+    use lensbench_docedit::doc_edit::stop_ops;
     let mut ex = Expect::new("stop_ops");
     let mut leads = 0;
     for (f, p) in docs(&["examples/projects"], &[]) {
@@ -199,7 +199,7 @@ fn stop_ops_give_the_expected_documents() {
 /// 要素を外す・前後と入れ替える操作の結果が期待値と同じ（群の端の要素も）
 #[test]
 fn remove_and_swap_ops_give_the_expected_documents() {
-    use lensbench_combo::doc_edit::{remove_elem_ops, swap_ops};
+    use lensbench_docedit::doc_edit::{remove_elem_ops, swap_ops};
     let mut ex = Expect::new("remove_and_swap_ops");
     for (f, p) in synthetic() {
         for (id, _) in chain(&p) {

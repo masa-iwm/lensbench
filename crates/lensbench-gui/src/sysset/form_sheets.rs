@@ -220,7 +220,7 @@ mod tests {
     /// 波長: 範囲・主波長は 1 つで、挿入・入れ替え・削除に付いていく
     #[test]
     fn wave_sheet() {
-        let mut f = SysForm::of_combo(&lensbench_combo::sys_doc::SysDoc::blank());
+        let mut f = SysForm::of_combo(&lensbench_docedit::sys_doc::SysDoc::blank());
         f.waves = [0.48, 0.55, 0.65].map(Wave::um).to_vec();
         f.primary = 2;
         let mut sh = WaveSheet { f: &mut f };

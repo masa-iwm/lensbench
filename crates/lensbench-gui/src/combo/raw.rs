@@ -1,4 +1,4 @@
-//! 組合せの欄で書けないブロックをそのまま持つ要素の欄（値は lensbench-combo の raw）
+//! 組合せの欄で書けないブロックをそのまま持つ要素の欄（値は lensbench-docedit の raw）
 
 use egui::{RichText, Ui};
 use serde_json::Value;
@@ -80,7 +80,7 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
                 v.as_object_mut().map(|o| o.remove("id"));
                 v
             })
-            .and_then(|v| lensbench_combo::combo::raw::read_block(&v).ok())
+            .and_then(|v| lensbench_docedit::combo::raw::read_block(&v).ok())
     };
     // 欄はパネルの下に隠れやすいので、JSON は別の窓で直す（要素の欄を 1 つにするまで）
     let open_id = id.with("open");
@@ -222,7 +222,7 @@ mod tests {
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);
         ctx.memory_mut(|m| m.surrender_focus(text_id));
         p.set_block(
-            lensbench_combo::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
+            lensbench_docedit::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
                 .unwrap(),
         );
         frame(&mut p, vec![], &mut base);

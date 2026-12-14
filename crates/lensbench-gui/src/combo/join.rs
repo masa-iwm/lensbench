@@ -5,7 +5,7 @@ use egui::{Color32, RichText, Ui};
 
 use super::{num, ElemKind, Pick};
 use crate::i18n::tr;
-use lensbench_combo::combo::join::{at_values, clear_at, set_at, PORTS};
+use lensbench_docedit::combo::join::{at_values, clear_at, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
 pub(super) fn join_fields(ui: &mut Ui, p: &mut Pick, ids: &[String], k: usize, weak: Color32) {
@@ -67,7 +67,7 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Pic
             if kind == ElemKind::Mirror {
                 // 腕の端の鏡: 光軸に垂直で往路を戻る
                 e.set_mirror_tilt([0.0; 2]);
-                e.set_mirror(lensbench_combo::combo::MirrorData {
+                e.set_mirror(lensbench_docedit::combo::MirrorData {
                     back: true,
                     ..e.mirror()
                 });

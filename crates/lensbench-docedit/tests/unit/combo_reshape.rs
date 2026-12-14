@@ -1,9 +1,9 @@
-//! `lensbench_combo::combo_reshape::reshape_doc`（要素の面に硝材を入れる・玉の中を空気にして要素を分け直す）と、
+//! `lensbench_docedit::combo_reshape::reshape_doc`（要素の面に硝材を入れる・玉の中を空気にして要素を分け直す）と、
 //! 平面を外す `doc_edit::remove_plane_ops` の試験。文書を作って当て、結果の文書と系を確かめる
 
 use super::doc_look::{doc_of, elems, glass, kinds, picks, root, state_item, system};
-use lensbench_combo::combo::{ElemKind, Pick, SurfRow};
-use lensbench_combo::combo_reshape::reshape_doc;
+use lensbench_docedit::combo::{ElemKind, Pick, SurfRow};
+use lensbench_docedit::combo_reshape::reshape_doc;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 use lensbench_project::Project;
@@ -81,7 +81,7 @@ fn remove_plane_keeps_spacing() {
     let at = |p: &Project| rows(p).iter().map(|x| x.1).sum::<f64>();
     let before = at(&p);
     let remove = |p: &Project, id: &str| {
-        let ops = lensbench_combo::doc_edit::remove_plane_ops(p, id)
+        let ops = lensbench_docedit::doc_edit::remove_plane_ops(p, id)
             .unwrap()
             .unwrap();
         apply(p, &ops).unwrap()
@@ -105,7 +105,7 @@ fn remove_plane_keeps_state_spacing() {
         ],
         json!([{ "name": "s1", "set": { "a0": { "t": 10 }, "a1": { "t": 7 } } }]),
     );
-    let ops = lensbench_combo::doc_edit::remove_plane_ops(&p, "S2")
+    let ops = lensbench_docedit::doc_edit::remove_plane_ops(&p, "S2")
         .unwrap()
         .unwrap();
     let q = apply(&p, &ops).unwrap();
@@ -116,7 +116,7 @@ fn remove_plane_keeps_state_spacing() {
     );
     // 先頭の面の並びの状態ごとの間隔は、前の絞りからの間隔に持てないので断る
     assert!(matches!(
-        lensbench_combo::doc_edit::remove_plane_ops(&q, "S1"),
+        lensbench_docedit::doc_edit::remove_plane_ops(&q, "S1"),
         Some(Err(_))
     ));
 }
@@ -132,8 +132,8 @@ fn reversed_flag_and_mechanics() {
     let r: Vec<f64> = rows(&q).iter().map(|x| x.0).collect();
     assert!(r.contains(&(1.0 / 40.0)), "{r:?}");
     let mut d = p.clone();
-    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "items.json", "TUBE");
-    lensbench_combo::combo::MechExt::set_on(&mut m, "S1", 0);
+    let mut m = lensbench_docedit::combo::mech::new_mech("M", "", "items.json", "TUBE");
+    lensbench_docedit::combo::MechExt::set_on(&mut m, "S1", 0);
     d.mechanics.push(m);
     assert!(matches!(
         reshape_doc(&d, "S1", 0, "N-BK7", false),

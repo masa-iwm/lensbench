@@ -439,7 +439,7 @@ impl Core {
         face: usize,
         writes: &[(String, Option<Value>)],
     ) -> Result<String, String> {
-        use lensbench_combo::combo::state_face_ops;
+        use lensbench_docedit::combo::state_face_ops;
         let ops = (!id.is_empty()).then(|| self.d.doc.truth()).and_then(|t| {
             let mut doc = t;
             let mut all = Vec::new();
@@ -477,9 +477,9 @@ impl Core {
     /// 系の設定の窓を文書の写し（[`SysDoc`]）に描き、変えたら正との差を文書の操作で当てる。写しは文書の版が
     /// 進むまで持つ（条件の視野の打ちかけの面は、読めるまで写しの下書きにだけある）
     ///
-    /// [`SysDoc`]: lensbench_combo::sys_doc::SysDoc
+    /// [`SysDoc`]: lensbench_docedit::sys_doc::SysDoc
     fn sysset_doc_ui(&mut self, ui: &mut Ui) {
-        use lensbench_combo::sys_doc::SysDoc;
+        use lensbench_docedit::sys_doc::SysDoc;
         let rev = self.d.doc.rev;
         let t = self.d.doc.truth_ref();
         let v = self.d.doc.gui_view();
@@ -516,7 +516,7 @@ impl Core {
     /// 状態は見え方で
     pub(super) fn apply_sys_doc(
         &mut self,
-        sd: &lensbench_combo::sys_doc::SysDoc,
+        sd: &lensbench_docedit::sys_doc::SysDoc,
     ) -> Result<(), String> {
         let t = self.d.doc.truth_ref();
         let ops = lensbench_project::doc_ops::diff(t, &sd.doc())?;
@@ -538,8 +538,8 @@ impl Core {
 
     /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
-        use lensbench_combo::combo::Pick;
-        use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
+        use lensbench_docedit::combo::Pick;
+        use lensbench_docedit::fig_edit::{fig_ops, new_id, FigEdit};
         let cant = || tr("This value cannot be changed here").to_string();
         let e = match a {
             crate::combo::FigAct::Lock(k) => {
@@ -560,7 +560,7 @@ impl Core {
             }),
             // 当てる先が無い（BS が無い）編集は断る
             crate::combo::FigAct::Port(e) => {
-                lensbench_combo::port_edit::port_ops(self.d.doc.truth_ref(), &e)
+                lensbench_docedit::port_edit::port_ops(self.d.doc.truth_ref(), &e)
                     .ok_or_else(cant)
                     .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)))
             }
@@ -570,7 +570,7 @@ impl Core {
                 self.apply_doc_view(&[], v)
             }
             crate::combo::FigAct::Bar(e) => {
-                use lensbench_combo::bar_edit::{bar_ops, BarEdit};
+                use lensbench_docedit::bar_edit::{bar_ops, BarEdit};
                 // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（無ければ外す）
                 let path = matches!(e, BarEdit::Path { .. });
                 let sel = self
@@ -596,7 +596,7 @@ impl Core {
                     FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
                     FigEdit::MakeStop => Some(new_id(
                         &t,
-                        &Pick::new(lensbench_combo::combo::ElemKind::Stop),
+                        &Pick::new(lensbench_docedit::combo::ElemKind::Stop),
                     )),
                     FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
                     _ => None,

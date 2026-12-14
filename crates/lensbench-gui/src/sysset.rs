@@ -3,21 +3,21 @@
 //! 値はプロジェクトファイル（lensbench-project）の項目で、名前（serde）はプロジェクトファイルと同じ。
 
 use egui::{Color32, RichText, Ui};
-use lensbench_combo::sys_parts::SysParts;
+use lensbench_docedit::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
 use crate::i18n::{tr, trf};
 use crate::theme;
-use lensbench_combo::sys_parts::SysHead;
+use lensbench_docedit::sys_parts::SysHead;
 
 pub(crate) mod form;
 mod glass_tpl;
 mod macros;
-/// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-combo）
-pub(crate) use lensbench_combo::sysset::*;
+/// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-docedit）
+pub(crate) use lensbench_docedit::sysset::*;
 
 /// 系の設定の窓が描く文書の写し
-type SysWin = lensbench_combo::sys_doc::SysDoc;
+type SysWin = lensbench_docedit::sys_doc::SysDoc;
 
 /// 浮動開口の欄の説明
 pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)";
@@ -536,7 +536,7 @@ const PRESETS: &[(&str, &[f64])] = &[
 mod tests {
     use super::*;
     use crate::combo::{test_doc, test_lens, ElemKind, Pick};
-    use lensbench_combo::sys_doc::SysDoc;
+    use lensbench_docedit::sys_doc::SysDoc;
     use serde_json::{json, Value};
 
     /// 開口 aperture・ブロック blocks の文書の系の値（基本の状態）
@@ -819,7 +819,7 @@ mod tests {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let f = root.join("examples/projects/P26_arm_stops.json");
         let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let open = |v: &Value| lensbench_combo::doc_open::open(v, f.parent().unwrap()).unwrap();
+        let open = |v: &Value| lensbench_docedit::doc_open::open(v, f.parent().unwrap()).unwrap();
         let p = open(&v);
         // 状態が経路を持つ（test arm は TR、reference arm は RT）。基本の経路は TR のまま
         let mut seen = Vec::new();

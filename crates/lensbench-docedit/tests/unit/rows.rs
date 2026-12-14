@@ -3,9 +3,9 @@
 //! 要素の並びと同じだったもの）と同じ
 
 use super::expect::{digest, open_file, root, Expect};
-use lensbench_combo::block_read::BlockRead;
-use lensbench_combo::combo::ElemKind;
-use lensbench_combo::row_view;
+use lensbench_docedit::block_read::BlockRead;
+use lensbench_docedit::combo::ElemKind;
+use lensbench_docedit::row_view;
 use lensbench_project::rows::rows;
 use lensbench_project::Project;
 
@@ -97,7 +97,7 @@ fn rows_give_the_expected_chain() {
     files(&root().join("examples"), "zmx", &mut zs);
     zs.sort();
     for f in &zs {
-        let Ok((p, _)) = lensbench_combo::combo_from::zmx_doc(f, &gd, &[]) else {
+        let Ok((p, _)) = lensbench_docedit::combo_from::zmx_doc(f, &gd, &[]) else {
             continue;
         };
         summary(&p, &name(f), &mut ex);

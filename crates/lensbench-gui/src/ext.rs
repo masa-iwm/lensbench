@@ -436,8 +436,8 @@ mod tests {
         let mut vals =
             std::collections::BTreeMap::from([("mla.pitch".to_string(), "0.3".to_string())]);
         let v = detector_json("testdet", &vals).unwrap().unwrap();
-        use lensbench_combo::sys_parts::SysHead;
-        let mut c = lensbench_combo::sys_doc::SysDoc::new(
+        use lensbench_docedit::sys_parts::SysHead;
+        let mut c = lensbench_docedit::sys_doc::SysDoc::new(
             &crate::combo::lens_doc(2.5, 5.0, &[5.0]),
             None,
             &Default::default(),

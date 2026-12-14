@@ -1,4 +1,4 @@
-//! 組合せをレイアウト図で組む画面（図・要素の欄・寸法）。組合せの値とプロジェクトへの書き出しは lensbench-combo。
+//! 組合せをレイアウト図で組む画面（図・要素の欄・寸法）。組合せの値とプロジェクトへの書き出しは lensbench-docedit。
 //!
 //! 図は serve の `layout`（断面の図形・面の頂点・玉の範囲）で描き、要素のブロックの id（= 玉・群の名前）で
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
@@ -11,15 +11,15 @@ use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::theme;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
-pub(crate) use lensbench_combo::combo::*;
-use lensbench_combo::fig_edit::FigEdit;
+pub(crate) use lensbench_docedit::combo::*;
+use lensbench_docedit::fig_edit::FigEdit;
 
 pub(crate) mod beams;
 mod bs_fields;
 mod custom_lens;
 pub(crate) mod element;
 pub(crate) use element::ElemChange;
-pub(crate) use lensbench_combo::elem_doc::ElemState;
+pub(crate) use lensbench_docedit::elem_doc::ElemState;
 mod figure;
 pub(crate) mod join;
 pub(crate) mod mech;
@@ -33,7 +33,7 @@ use custom_lens::semi_edit;
 use figure::figure;
 #[cfg(test)]
 use figure::{cube_of_prism, inside};
-use lensbench_combo::bar_edit::BarEdit;
+use lensbench_docedit::bar_edit::BarEdit;
 use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
 pub(crate) use win::Win;
@@ -280,11 +280,11 @@ pub(crate) struct View {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum FigAct {
     /// 文書の操作にする編集
-    Edit(lensbench_combo::fig_edit::FigEdit),
+    Edit(lensbench_docedit::fig_edit::FigEdit),
     /// 経路の k 番目の要素のロックを切り替える（見え方）
     Lock(usize),
     /// BS の分岐の欄の編集
-    Port(lensbench_combo::port_edit::PortEdit),
+    Port(lensbench_docedit::port_edit::PortEdit),
     /// 上の並び（状態を足す・消す、群、経路）の編集
     Bar(BarEdit),
     /// 状態を選ぶ（見え方、None は基本）
@@ -297,8 +297,8 @@ pub(crate) enum FigAct {
 struct Drag0 {
     /// 押した画面の点
     p: Pos2,
-    /// 動かす要素と、その始めの前後の間隔と縦の偏心（[`lensbench_combo::fig_edit::drag_from`]）
-    from: Option<(usize, lensbench_combo::fig_edit::Gaps, f64)>,
+    /// 動かす要素と、その始めの前後の間隔と縦の偏心（[`lensbench_docedit::fig_edit::drag_from`]）
+    from: Option<(usize, lensbench_docedit::fig_edit::Gaps, f64)>,
     /// 最後に積んだ（光軸に沿う量, 縦の偏心の量）
     last: (f64, f64),
 }
@@ -360,7 +360,7 @@ impl View {
         let mut q = w.p.clone();
         // 文書の操作にできない編集は、当てる側（`Core::apply_fig`）も断って文書を変えないので、ここでも飛ばす
         for e in edits {
-            if let Some(Ok(ops)) = lensbench_combo::fig_edit::fig_ops(&q, w.state(), e) {
+            if let Some(Ok(ops)) = lensbench_docedit::fig_edit::fig_ops(&q, w.state(), e) {
                 if let Ok(x) = lensbench_project::doc_ops::apply(&q, &ops) {
                     q = x;
                 }
@@ -649,7 +649,7 @@ pub(crate) fn ui(
             let p = w.p;
             if let Some(v) = beams::menu(ui, p) {
                 view.edits
-                    .push(FigAct::Doc(lensbench_combo::beam_doc::beam_ops(p, &v)));
+                    .push(FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(p, &v)));
             }
             let fv = views.finishes(p);
             if let Some(r) = beams::finishes::menu(ui, p, &fv) {
@@ -1036,7 +1036,7 @@ fn can_reverse(w: Win, k: usize) -> bool {
         .get(k)
         .map(|r| r.id.as_str())
         .unwrap_or_default();
-    lensbench_combo::elem_doc::ElemDoc::read(w.p, w.state(), id)
+    lensbench_docedit::elem_doc::ElemDoc::read(w.p, w.state(), id)
         .is_some_and(|d| d.pick.can_reverse())
 }
 

@@ -54,7 +54,7 @@ impl Drive {
     /// 要素 id のブロック（基本の値）
     fn block_of(&self, id: &str) -> serde_json::Value {
         let t = self.app().c.d.doc.truth_ref();
-        lensbench_combo::doc_edit::pick_in(t, id)
+        lensbench_docedit::doc_edit::pick_in(t, id)
             .expect("element")
             .block_json()
     }
@@ -161,7 +161,7 @@ fn flow_combo_bs_global() {
 #[test]
 fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
-    let lenses = lensbench_combo::beam_doc::lens_ids(d.app().c.d.doc.truth_ref());
+    let lenses = lensbench_docedit::beam_doc::lens_ids(d.app().c.d.doc.truth_ref());
     assert!(lenses.len() >= 2, "{lenses:?}");
     d.press("Beams");
     d.press("+ Add a beam");
@@ -284,7 +284,7 @@ fn flow_catalog_bs_detach() {
             .d
             .doc
             .apply_cat(crate::combo_doc::CatEdit::Fig {
-                edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
                     air: 10.0,
@@ -338,7 +338,7 @@ fn flow_prism_fields() {
             .d
             .doc
             .apply_cat(crate::combo_doc::CatEdit::Fig {
-                edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
                     air: 10.0,
@@ -398,7 +398,7 @@ fn flow_catalog_prism_detach() {
             .d
             .doc
             .apply_cat(crate::combo_doc::CatEdit::Fig {
-                edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
                     air: 10.0,

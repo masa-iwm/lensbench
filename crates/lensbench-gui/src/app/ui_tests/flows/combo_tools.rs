@@ -1,7 +1,7 @@
 //! 組合せの道具の列（レイアウトのパネルの上の帯）の窓: 光束・仕上げ
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
+use lensbench_docedit::sys_parts::SysParts;
 
 /// 光束: 開く → 足す → 役割を選ぶ → 窓は開いたまま、もう 1 つ足せる → 閉じる。組合せの光束に入る
 #[test]
@@ -58,7 +58,7 @@ fn flow_combo_beams() {
 fn flow_combo_finishes() {
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
     let fin = |d: &Drive| {
-        lensbench_combo::beam_doc::finishes(d.app().c.d.doc.truth_ref()).expect("finishes")
+        lensbench_docedit::beam_doc::finishes(d.app().c.d.doc.truth_ref()).expect("finishes")
     };
     assert!(fin(&d).is_empty());
     d.press("Finishes");

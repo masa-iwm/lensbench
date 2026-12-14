@@ -233,7 +233,7 @@ impl Core {
         let made = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref());
         let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
         // 開くのと同じく、id を付けた文書にする
-        let truth = lensbench_combo::doc_open::open(p, &self.d.work).ok()?;
+        let truth = lensbench_docedit::doc_open::open(p, &self.d.work).ok()?;
         Some(crate::combo_doc::DocMark { truth, view })
     }
 }

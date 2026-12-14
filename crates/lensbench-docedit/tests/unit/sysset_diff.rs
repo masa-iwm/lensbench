@@ -1,8 +1,8 @@
-//! `lensbench_combo::sysset::diff` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_docedit::sysset::diff` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_combo::sysset::{SysSnap, Wave};
+use lensbench_docedit::sysset::{SysSnap, Wave};
 
-use lensbench_combo::sysset::diff::*;
+use lensbench_docedit::sysset::diff::*;
 
 /// 基本の点を消す・足す・入れ替えると、状態で変えた点は同じ点に付いていく
 #[test]

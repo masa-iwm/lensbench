@@ -6,9 +6,9 @@
 //! 表にあるかを確かめる）。数の書式は言語によらず同じ（小数点は「.」）。
 //! 日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
 
-// 穴を埋めるのは lensbench-combo と同じもの（`{}` は順に、`{N}` は N 番目の引数）
-use lensbench_combo::i18n::fill;
+// 穴を埋めるのは lensbench-docedit と同じもの（`{}` は順に、`{N}` は N 番目の引数）
 use lensbench_core::RwLockExt;
+use lensbench_docedit::i18n::fill;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
@@ -54,7 +54,7 @@ pub(crate) fn set(l: Lang) {
     };
     CURRENT.store(if l == Lang::En { 1 } else { 0 }, Ordering::Relaxed);
     // 組合せのクレートの文言もこの表で訳す
-    lensbench_combo::i18n::install(tr);
+    lensbench_docedit::i18n::install(tr);
     // 計算側の誤りの文も同じ言語に（訳の表は lensbench-lang）
     lensbench_lang::register();
     lensbench_core::i18n::set_lang(if l == Lang::En {
@@ -185,9 +185,9 @@ mod tests {
     fn keys_in_source() -> Vec<String> {
         // src の下を全部（app/ などの下のフォルダも）
         let mut files = Vec::new();
-        // 組合せのクレート（lensbench-combo）の文言もこの表で訳す
+        // 組合せのクレート（lensbench-docedit）の文言もこの表で訳す
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut dirs = vec![root.join("src"), root.join("../lensbench-combo/src")];
+        let mut dirs = vec![root.join("src"), root.join("../lensbench-docedit/src")];
         while let Some(d) = dirs.pop() {
             for e in std::fs::read_dir(d).unwrap() {
                 let p = e.unwrap().path();

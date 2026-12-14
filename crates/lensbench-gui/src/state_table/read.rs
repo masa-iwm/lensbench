@@ -3,8 +3,8 @@
 use super::*;
 use crate::combo::{McComment, McPick};
 use crate::gui_view::GuiView;
-use lensbench_combo::block_read::BlockRead;
-use lensbench_combo::sys_doc::SysDoc;
+use lensbench_docedit::block_read::BlockRead;
+use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_project::{Block, ImportSource, Project};
 
 /// 表が読む要素の値。要素はブロックの id で指し、st は状態（None は基本）。要素が無い・値を持たない要素は None
@@ -388,7 +388,7 @@ impl McRead for McDoc {
             lead: None,
             back_to_d: false,
         };
-        Some(lensbench_combo::row_view::label(&r))
+        Some(lensbench_docedit::row_view::label(&r))
     }
 
     fn zgroup_key(&self, id: &str, g: usize) -> Option<String> {
@@ -473,7 +473,7 @@ impl McRead for McDoc {
         let own = list
             .as_array()?
             .iter()
-            .flat_map(|e| lensbench_combo::combo_tree::edit_items(e).unwrap_or_default())
+            .flat_map(|e| lensbench_docedit::combo_tree::edit_items(e).unwrap_or_default())
             .find(|(s, f, _)| *s == surf && f == field)?
             .2;
         let (b, _) = self.block(id, None)?;
@@ -510,7 +510,7 @@ impl McRead for McDoc {
             };
             let items = list
                 .iter()
-                .flat_map(|e| lensbench_combo::combo_tree::edit_items(e).unwrap_or_default());
+                .flat_map(|e| lensbench_docedit::combo_tree::edit_items(e).unwrap_or_default());
             out.extend(items.filter(|(k, f, _)| self.face(id, &s.name, *k, f).is_some()));
         }
         out
@@ -564,7 +564,7 @@ impl McRead for McDoc {
 
 /// 開口・遮蔽の面のブロック（置き方の行が無い）
 fn aperture(b: &Block) -> bool {
-    lensbench_combo::combo::aperture::is_aperture_block(
+    lensbench_docedit::combo::aperture::is_aperture_block(
         &serde_json::to_value(b).unwrap_or_default(),
     )
 }
@@ -733,7 +733,7 @@ mod tests {
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let Ok(mut p) = lensbench_combo::doc_open::open(&v, &dir) else {
+            let Ok(mut p) = lensbench_docedit::doc_open::open(&v, &dir) else {
                 continue;
             };
             let added = p.states.is_empty();
@@ -939,7 +939,7 @@ mod doc_tests {
 
     /// 例題 f（`examples/projects`、拡張子なし）を開いた GUI の文書
     fn opened(v: &Value, dir: &std::path::Path) -> Option<ComboDoc> {
-        let p = lensbench_combo::doc_open::open(v, dir).ok()?;
+        let p = lensbench_docedit::doc_open::open(v, dir).ok()?;
         Some(ComboDoc::of_mark(DocMark {
             truth: p,
             view: GuiView::default(),
@@ -1105,7 +1105,7 @@ mod air_tests {
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
             )
             .unwrap();
-            let Ok(mut t) = lensbench_combo::doc_open::open(&v, &dir) else {
+            let Ok(mut t) = lensbench_docedit::doc_open::open(&v, &dir) else {
                 continue;
             };
             if t.states.is_empty() {

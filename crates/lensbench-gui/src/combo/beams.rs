@@ -88,7 +88,7 @@ pub(crate) fn add_stray(
         turn,
         analyze: true,
     });
-    Ok((name, lensbench_combo::beam_doc::beam_ops(p, &v)?))
+    Ok((name, lensbench_docedit::beam_doc::beam_ops(p, &v)?))
 }
 
 /// 道具の列の「光束」のメニュー: 文書 p の光束の一覧と、足す・消す・変える欄。変えたら新しい光束の並び
@@ -100,7 +100,7 @@ pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
         format!("{} ({})", tr("Beams"), v.len())
     };
     let before = v.clone();
-    let lenses = lensbench_combo::beam_doc::lens_ids(p);
+    let lenses = lensbench_docedit::beam_doc::lens_ids(p);
     let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
     let has_state = |n: &str| states.iter().any(|s| s == n);
     tool_window(ui, &title, "combo-beams", 560.0, |ui| {
@@ -235,7 +235,7 @@ pub(crate) fn tour_sample(
         turn: Vec::new(),
         analyze: true,
     };
-    lensbench_combo::beam_doc::beam_ops(
+    lensbench_docedit::beam_doc::beam_ops(
         p,
         &[
             beam("test_arm", "TR", BeamRole::Sample),

@@ -179,7 +179,7 @@ pub(super) fn face_of(
     Some((k, (a..j).filter(|&i| !rows[i].is_cb()).count()))
 }
 
-pub(super) use lensbench_combo::face_edit::PassRow;
+pub(super) use lensbench_docedit::face_edit::PassRow;
 
 /// 面 j の列 col に面の上書きがあるか（組合せの系）
 pub(super) fn overridden(

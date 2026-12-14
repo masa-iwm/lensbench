@@ -122,17 +122,17 @@ examples/projects/P9_catalog_three.json plain None: 6af7f5edc1c0972c
 examples/projects/P9_catalog_three.json valued None: c54ec55d8c167765
 examples/projects/P9_catalog_three.json valued Some("Config 1"): c54ec55d8c167765
 examples/projects/P9_catalog_three.json valued Some("Config 2"): c54ec55d8c167765
-crates/lensbench-combo/tests/data/doc_edit/syn1.json plain None: 78c161f1fecae231
-crates/lensbench-combo/tests/data/doc_edit/syn1.json plain Some("far"): 78c161f1fecae231
-crates/lensbench-combo/tests/data/doc_edit/syn1.json plain Some("near"): 78c161f1fecae231
-crates/lensbench-combo/tests/data/doc_edit/syn1.json valued None: 49c630bd95388902
-crates/lensbench-combo/tests/data/doc_edit/syn1.json valued Some("far"): 49c630bd95388902
-crates/lensbench-combo/tests/data/doc_edit/syn1.json valued Some("near"): 49c630bd95388902
-crates/lensbench-combo/tests/data/doc_edit/syn2.json plain None: 974a3c78e8e41303
-crates/lensbench-combo/tests/data/doc_edit/syn2.json plain Some("far"): 974a3c78e8e41303
-crates/lensbench-combo/tests/data/doc_edit/syn2.json valued None: c60753834e4961a0
-crates/lensbench-combo/tests/data/doc_edit/syn2.json valued Some("far"): c60753834e4961a0
-crates/lensbench-combo/tests/data/doc_edit/syn3.json plain None: a854c064fb9f7f6c
-crates/lensbench-combo/tests/data/doc_edit/syn3.json plain Some("x"): a854c064fb9f7f6c
-crates/lensbench-combo/tests/data/doc_edit/syn3.json valued None: 5e311d6c971b956a
-crates/lensbench-combo/tests/data/doc_edit/syn3.json valued Some("x"): 5e311d6c971b956a
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None: 1071c4fcd561b2dd
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far"): 1071c4fcd561b2dd
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near"): 1071c4fcd561b2dd
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None: aa943a2e2945c0be
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far"): aa943a2e2945c0be
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near"): aa943a2e2945c0be
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain None: e095a700d698f9f7
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain Some("far"): e095a700d698f9f7
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None: 54a352eb253b8034
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far"): 54a352eb253b8034
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None: a854c064fb9f7f6c
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x"): a854c064fb9f7f6c
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None: 5e311d6c971b956a
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x"): 5e311d6c971b956a

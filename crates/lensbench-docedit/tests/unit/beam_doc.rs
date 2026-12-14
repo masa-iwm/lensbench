@@ -1,8 +1,8 @@
-//! `lensbench_combo::beam_doc` の試験: 光束・仕上げの一覧の読み口と操作の結果が期待値（`tests/data/expect/
+//! `lensbench_docedit::beam_doc` の試験: 光束・仕上げの一覧の読み口と操作の結果が期待値（`tests/data/expect/
 //! beam_ops.txt`。組合せに書いて書き出した前の当て方と同じだったもの）と同じ（例題の全部）
 
 use super::expect::{digest, docs, outcome, Expect};
-use lensbench_combo::beam_doc::{beam_ops, elem_ids, finish_ops, finishes, lens_ids};
+use lensbench_docedit::beam_doc::{beam_ops, elem_ids, finish_ops, finishes, lens_ids};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
@@ -25,7 +25,7 @@ fn beam_and_finish_ops_give_the_expected_documents() {
     let mut systems = 0;
     for (f, p) in docs(
         &["examples/projects", "tests/splitter"],
-        &["crates/lensbench-combo/tests/data/bs_in_group.json"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
     ) {
         systems += 1;
         let ids = elem_ids(&p);

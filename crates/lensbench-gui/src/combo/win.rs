@@ -92,7 +92,8 @@ impl TestWin {
             }
             FigAct::Doc(r) => self.put(&r?),
             FigAct::Port(e) => {
-                let ops = lensbench_combo::port_edit::port_ops(&self.p, &e).ok_or_else(cant)??;
+                let ops =
+                    lensbench_docedit::port_edit::port_ops(&self.p, &e).ok_or_else(cant)??;
                 self.put(&ops)
             }
             FigAct::State(st) => {
@@ -102,11 +103,11 @@ impl TestWin {
                 Ok(())
             }
             FigAct::Bar(e) => {
-                let ops = lensbench_combo::bar_edit::bar_ops(&self.p, &e);
+                let ops = lensbench_docedit::bar_edit::bar_ops(&self.p, &e);
                 self.put(&ops)
             }
             FigAct::Edit(e) => {
-                let ops = lensbench_combo::fig_edit::fig_ops(&self.p, self.state(), &e)
+                let ops = lensbench_docedit::fig_edit::fig_ops(&self.p, self.state(), &e)
                     .ok_or_else(cant)??;
                 self.put(&ops)
             }
@@ -176,5 +177,5 @@ pub(crate) fn test_doc(
         "blocks": blocks,
     });
     let root = crate::expect::root();
-    lensbench_combo::doc_open::open(&v, &root).unwrap_or_else(|e| panic!("{e}"))
+    lensbench_docedit::doc_open::open(&v, &root).unwrap_or_else(|e| panic!("{e}"))
 }

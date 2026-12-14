@@ -377,7 +377,7 @@ fn air_t(p: &Value, id: &str) -> Option<f64> {
 /// 文書の正 t の JSON の空気に id（d0・d1…）を付けたもの、玉の候補（最上位の並びのカタログの玉と理想レンズ）、
 /// 間隔の候補、状態の名前
 pub(crate) fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
-    use lensbench_combo::row_view;
+    use lensbench_docedit::row_view;
     let mut p = serde_json::to_value(t).unwrap_or_default();
     // 最上位の並び（BS の口の先でない）の経路の行
     let rows: Vec<_> = lensbench_project::rows::rows(t)
@@ -1132,7 +1132,7 @@ mod tests {
         let rows = crate::doc_view::DocView::build(q, None, &Default::default());
         let id = &rows.ids()[k];
         (
-            lensbench_combo::doc_edit::pick_in(q, id).unwrap(),
+            lensbench_docedit::doc_edit::pick_in(q, id).unwrap(),
             rows.air(k),
         )
     }

@@ -221,17 +221,17 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
         .to_string();
     let ms = vec![
         {
-            let mut m = lensbench_combo::combo::mech::new_mech("tube", "", &cat, "TUBE-25-30");
+            let mut m = lensbench_docedit::combo::mech::new_mech("tube", "", &cat, "TUBE-25-30");
             m.set_on("stop", 0);
             m.holds = vec!["L1".into()];
             m
         },
         {
-            let mut m = lensbench_combo::combo::mech::new_mech("cage", "", &cat, "CP-30");
+            let mut m = lensbench_docedit::combo::mech::new_mech("cage", "", &cat, "CP-30");
             m.set_on("L1", 1);
             m
         },
-        lensbench_combo::combo::mech::new_mech("gone", "", &cat, "NO-SUCH"),
+        lensbench_docedit::combo::mech::new_mech("gone", "", &cat, "NO-SUCH"),
     ];
     let ids = vec!["stop".to_string(), "L1".to_string()];
     for w in [900.0, 320.0] {
@@ -284,14 +284,14 @@ fn mech_placement_picks_a_spacer_air() {
         .to_string();
     let ms = vec![
         {
-            let mut m = lensbench_combo::combo::mech::new_mech("ring", "", &cat, "TUBE-25-30");
+            let mut m = lensbench_docedit::combo::mech::new_mech("ring", "", &cat, "TUBE-25-30");
             m.set_on("L1", 1);
             m.holds = vec!["L1".into()];
             m.seat = true;
             m
         },
         {
-            let mut m = lensbench_combo::combo::mech::new_mech("old", "", &cat, "TUBE-25-30");
+            let mut m = lensbench_docedit::combo::mech::new_mech("old", "", &cat, "TUBE-25-30");
             m.gap = Some("gone".into());
             m
         },
@@ -380,7 +380,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
     let t = h.state().doc.truth_ref();
-    let p = lensbench_combo::doc_edit::pick_in(t, "L1").unwrap();
+    let p = lensbench_docedit::doc_edit::pick_in(t, "L1").unwrap();
     assert_eq!(
         (p.part_no(), h.state().doc.view().ids()[k].as_str()),
         ("SL-254-50", "L1")
@@ -405,7 +405,7 @@ fn change_item_candidates_are_same_kind() {
         .join("../../examples/lenses/LBP/parts.json")
         .display()
         .to_string();
-    let m = lensbench_combo::combo::mech::new_mech("cage", "", &cat, "CP-30");
+    let m = lensbench_docedit::combo::mech::new_mech("cage", "", &cat, "CP-30");
     // 同じファイルに他のケージ板は無い。一覧のケージ板の行は候補、チューブの行は候補でない
     assert!(mech_rows::candidates(&m, &[], None).is_empty());
     let row = |part: &str, cat_kind: &str, hold: f64| LensRow {
@@ -486,7 +486,7 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
             json!({"type": "air", "t": 5.0}),
         ],
     );
-    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "", "");
+    let mut m = lensbench_docedit::combo::mech::new_mech("M", "", "", "");
     m.holds = vec!["S1".into()];
     let mut p = p;
     p.mechanics.push(m);

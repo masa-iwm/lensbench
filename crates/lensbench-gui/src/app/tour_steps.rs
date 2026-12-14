@@ -328,7 +328,7 @@ impl App {
             self.c.apply_cat(e);
         }
         if !self.c.d.doc.view().rows.is_empty() {
-            let w = lensbench_combo::face_edit::FaceWrite::Gap { k: 0, t: 3.0 };
+            let w = lensbench_docedit::face_edit::FaceWrite::Gap { k: 0, t: 3.0 };
             let m = self.c.face_map(&[]);
             let t = self.c.d.doc.truth();
             let r = self.c.apply_writes(&t, &m, vec![w]);

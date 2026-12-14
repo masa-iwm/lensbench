@@ -9,10 +9,10 @@ pub(super) fn root() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// 開いた文書（[`lensbench_combo::doc_open::open`]）。開けなければ None
+/// 開いた文書（[`lensbench_docedit::doc_open::open`]）。開けなければ None
 pub(super) fn open_file(f: &Path) -> Option<Project> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()?;
-    lensbench_combo::doc_open::open(&v, f.parent()?).ok()
+    lensbench_docedit::doc_open::open(&v, f.parent()?).ok()
 }
 
 /// フォルダ dirs（リポジトリの根から）の .json と、足すファイル extra の、名前（拡張子の無いファイル名）と開いた文書。
@@ -39,7 +39,7 @@ pub(super) fn docs(dirs: &[&str], extra: &[&str]) -> Vec<(String, Project)> {
 /// 例題と合成の系（`tests/data/doc_edit`、相対パスは例題の場所から）
 pub(super) fn with_synthetic() -> Vec<(String, Project)> {
     let ex = root().join("examples/projects");
-    let syn = root().join("crates/lensbench-combo/tests/data/doc_edit");
+    let syn = root().join("crates/lensbench-docedit/tests/data/doc_edit");
     let mut files: Vec<PathBuf> = [&ex, &syn]
         .iter()
         .flat_map(|d| std::fs::read_dir(d).unwrap())
@@ -52,7 +52,7 @@ pub(super) fn with_synthetic() -> Vec<(String, Project)> {
         .filter_map(|f| {
             let v: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(&f).ok()?).ok()?;
-            let p = lensbench_combo::doc_open::open(&v, &ex).ok()?;
+            let p = lensbench_docedit::doc_open::open(&v, &ex).ok()?;
             Some((f.file_stem()?.to_string_lossy().into_owned(), p))
         })
         .collect()
@@ -109,7 +109,7 @@ impl Expect {
     /// ファイルと同じか（`LB_UPDATE_EXPECT=1` なら書く）。違えば違う最初の行を出して落とす
     pub(super) fn check(self) {
         let f = root().join(format!(
-            "crates/lensbench-combo/tests/data/expect/{}.txt",
+            "crates/lensbench-docedit/tests/data/expect/{}.txt",
             self.name
         ));
         if std::env::var_os("LB_UPDATE_EXPECT").is_some() {
@@ -139,12 +139,12 @@ impl Expect {
 }
 
 /// ブロックの要素（欄の写し）
-pub(super) fn pick(b: &lensbench_project::Block) -> lensbench_combo::combo::Pick {
-    lensbench_combo::combo::Pick::of_block(&serde_json::to_value(b).unwrap()).unwrap()
+pub(super) fn pick(b: &lensbench_project::Block) -> lensbench_docedit::combo::Pick {
+    lensbench_docedit::combo::Pick::of_block(&serde_json::to_value(b).unwrap()).unwrap()
 }
 
 /// 基本の経路の要素の id（入り切りで切った要素は空。組合せの `span_ids` と同じ）と要素
-pub(super) fn chain(p: &Project) -> Vec<(String, lensbench_combo::combo::Pick)> {
+pub(super) fn chain(p: &Project) -> Vec<(String, lensbench_docedit::combo::Pick)> {
     lensbench_project::rows::rows(p)
         .into_iter()
         .map(|r| {

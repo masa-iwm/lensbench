@@ -102,11 +102,11 @@ impl FinishView {
     /// 文書 p の仕上げと選べる対象
     pub(crate) fn build(p: &Project) -> FinishView {
         FinishView {
-            now: lensbench_combo::beam_doc::finishes(p),
+            now: lensbench_docedit::beam_doc::finishes(p),
             ch: Choices {
-                blocks: lensbench_combo::beam_doc::elem_ids(p),
+                blocks: lensbench_docedit::beam_doc::elem_ids(p),
                 // 縁の仕上げは玉のブロック（カタログ・自作・.zmx の玉）に書ける
-                lenses: lensbench_combo::beam_doc::lens_ids(p),
+                lenses: lensbench_docedit::beam_doc::lens_ids(p),
                 mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
             },
         }
@@ -206,7 +206,7 @@ pub(crate) fn menu(
         ui.data_mut(|m| m.insert_temp(did, draft));
         return None;
     }
-    let r = lensbench_combo::beam_doc::finish_ops(p, &v).map(|(ops, back)| {
+    let r = lensbench_docedit::beam_doc::finish_ops(p, &v).map(|(ops, back)| {
         draft.synced = back;
         ops
     });
@@ -226,7 +226,7 @@ struct FinishDraft {
 pub(crate) fn tour_sample(
     p: &lensbench_project::Project,
 ) -> Result<Vec<lensbench_project::doc_ops::DocOp>, String> {
-    use lensbench_combo::beam_doc::{elem_ids, finish_ops, lens_ids};
+    use lensbench_docedit::beam_doc::{elem_ids, finish_ops, lens_ids};
     let mut v = Vec::new();
     if let Some(l) = lens_ids(p).first() {
         v.push(FinishSpec {
@@ -458,12 +458,12 @@ mod tests {
     /// 仕上げは窓では一覧で持ち、文書では面の行・機構部品の項目に書いて読み戻せる。誤りは一覧に出る
     #[test]
     fn finishes_round_trip_through_the_project() {
-        use lensbench_combo::beam_doc::finish_ops;
+        use lensbench_docedit::beam_doc::finish_ops;
         use lensbench_project::doc_ops::apply;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
         let txt = std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap();
         let p0 =
-            lensbench_combo::doc_open::open(&serde_json::from_str(&txt).unwrap(), &dir).unwrap();
+            lensbench_docedit::doc_open::open(&serde_json::from_str(&txt).unwrap(), &dir).unwrap();
         assert!(now(&p0).is_empty());
         let put = |p: &Project, v: &[FinishSpec]| apply(p, &finish_ops(p, v).unwrap().0).unwrap();
         let v = vec![
@@ -516,7 +516,7 @@ mod tests {
     }
 
     fn now(p: &Project) -> Vec<FinishSpec> {
-        lensbench_combo::beam_doc::finishes(p).unwrap()
+        lensbench_docedit::beam_doc::finishes(p).unwrap()
     }
 
     /// 仕上げの窓は中のクリック（足す・入れ子の一覧で選ぶ）で閉じない。メニューだった頃は押すたびに閉じていた

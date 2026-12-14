@@ -1,11 +1,10 @@
-//! lensbench の組合せ（カタログの玉などの要素の並びと系の条件）の文書と、そのプロジェクトファイルへの書き出し・
-//! ファイルからの取り込み。画面に依らない（画面は lensbench-gui）。
+//! lensbench の文書の編集: GUI の編集（要素の欄・図のキーと差し込み・多重構成の表・系の設定・面の表）を、プロジェクトの
+//! 文書（`lensbench_project::Project`）への文書の操作（`lensbench_project::doc_ops`）にする層と、ファイル・.zmx を開いて
+//! 編集する文書にする所（[`doc_open`]）。画面に依らない（画面は lensbench-gui）。
 //!
-//! GUI のクレートから分けた（serve の場が組合せを文書として持てるように）。文言の和訳の表は GUI が持ち、
-//! [`i18n::install`] で渡す（渡さなければ英語）
-//!
-//! 正は文書（`lensbench_project::Project`）で、編集は文書の操作（`doc_ops`）にする。要素の欄・図の差し込み・面の
-//! 書き込みは、文書のブロックの写し（`combo::Pick`）に書いて操作にする
+//! 文書の操作そのもの（id で指して変える・足す・消す、参照の付け替え、差）は lensbench-project の `doc_ops` が持ち、
+//! このクレートは画面の言葉（行・欄・図の場所）から操作を作るだけ。境目はマニュアルの「ライブラリ（Rust）」の「文書の編集」。
+//! 文言の和訳の表は GUI が持ち、[`i18n::install`] で渡す（渡さなければ英語）
 #![allow(clippy::unwrap_used, clippy::panic)] // GUI から移したコード（試験の外の unwrap は GUI と同じく許す）
 
 pub mod bar_edit;

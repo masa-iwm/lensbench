@@ -17,8 +17,8 @@ mod chrome;
 mod coat_defs;
 mod combo;
 mod combo_doc;
-/// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-combo）
-use lensbench_combo::{combo_from, combo_groups};
+/// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-docedit）
+use lensbench_docedit::{combo_from, combo_groups};
 mod combo_tree;
 mod crash;
 mod doc_view;

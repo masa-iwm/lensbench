@@ -1,4 +1,4 @@
-//! 自作の玉・平板の半径の欄（値は lensbench-combo の CustomLens）
+//! 自作の玉・平板の半径の欄（値は lensbench-docedit の CustomLens）
 
 use egui::RichText;
 

@@ -2,18 +2,18 @@
 //! ブロックが受けない状態の値を書かない、取り込みの群・ブロックの作り直しの要素の欄（`Pick`）
 
 use super::doc_look::kinds;
-use lensbench_combo::combo::*;
+use lensbench_docedit::combo::*;
 use lensbench_project::Project;
 use serde_json::Value;
 
 fn open(v: &Value) -> Project {
-    lensbench_combo::doc_open::open(v, std::path::Path::new(".")).unwrap()
+    lensbench_docedit::doc_open::open(v, std::path::Path::new(".")).unwrap()
 }
 
 /// 開いた文書の JSON（元と同じ。比べる形は `canon`）
 fn kept(v: &Value) -> Value {
     let out = serde_json::to_value(open(v)).unwrap();
-    let want = lensbench_combo::combo_from::prepare(v, std::path::Path::new("."));
+    let want = lensbench_docedit::combo_from::prepare(v, std::path::Path::new("."));
     assert_eq!(
         super::canon::canon(&want).unwrap(),
         super::canon::canon(&out).unwrap()
@@ -112,7 +112,7 @@ fn state_values_the_new_block_does_not_take_are_refused() {
         "states": [{ "name": "s", "set": { "L1": { "reversed": true } } }]
     });
     // 状態で反転したレンズを面の並びにすると反転を書けない。外すと反転しない系で計算されるので断る
-    let r = lensbench_combo::combo_reshape::reshape_doc(&open(&v), "L1", 0, "", false).unwrap();
+    let r = lensbench_docedit::combo_reshape::reshape_doc(&open(&v), "L1", 0, "", false).unwrap();
     assert!(r.is_err(), "{r:?}");
 }
 
@@ -211,7 +211,7 @@ fn removing_an_edited_face_drops_the_state_list() {
             "states": [{ "name": "A", "set": { "S1": { "surface_edits": s } } }]
         });
         let p = open(&v);
-        let ops = lensbench_combo::doc_edit::face_count_ops(&p, "S1", 1, true).unwrap();
+        let ops = lensbench_docedit::doc_edit::face_count_ops(&p, "S1", 1, true).unwrap();
         let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
         let out = serde_json::to_value(&q).unwrap();
         let es = &out["states"][0]["set"]["S1"]["surface_edits"];

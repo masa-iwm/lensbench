@@ -64,7 +64,7 @@ fn combo_loads_through_serve_api() {
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
     d.apply_cat(crate::combo_doc::CatEdit::Fig {
-        edits: vec![lensbench_combo::fig_edit::FigEdit::Gap { k: Some(0), t }],
+        edits: vec![lensbench_docedit::fig_edit::FigEdit::Gap { k: Some(0), t }],
         refocus: false,
     });
     lensbench_core::vfs::write(&f, d.project_now().to_string()).unwrap();
@@ -149,7 +149,7 @@ fn json_catalog_parts_build() {
             let (q, air, lock) = pick_from(&row(p));
             let at = d.view().len();
             d.apply_cat(crate::combo_doc::CatEdit::Fig {
-                edits: vec![lensbench_combo::fig_edit::FigEdit::Insert {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at,
                     pick: Box::new(q),
                     air,

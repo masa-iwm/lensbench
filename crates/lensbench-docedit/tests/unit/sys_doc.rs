@@ -1,10 +1,10 @@
-//! `lensbench_combo::sys_doc` の試験: 系の窓が描く文書の写し（`SysDoc`）の読む系の値と、書き換えた文書が期待値
+//! `lensbench_docedit::sys_doc` の試験: 系の窓が描く文書の写し（`SysDoc`）の読む系の値と、書き換えた文書が期待値
 //! （`tests/data/expect/sys_doc.txt`。組合せと同じだったもの）と同じ
 
 use super::expect::{digest, docs, Expect};
-use lensbench_combo::sys_doc::SysDoc;
-use lensbench_combo::sys_parts::{SysHead, SysParts};
-use lensbench_combo::sysset::{FieldPt, StopAt, SysSnap};
+use lensbench_docedit::sys_doc::SysDoc;
+use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sysset::{FieldPt, StopAt, SysSnap};
 use std::collections::BTreeSet;
 
 /// 読む値の要約

@@ -682,7 +682,7 @@ fn nested_group_rows_keep_their_height() {
     let t = want.truth();
     let ids = want.view().ids();
     assert!(ids.len() >= 3, "{ids:?}");
-    let ops = lensbench_combo::doc_edit::group_ops(&t, &ids[0], &ids[2], "G1").expect("group");
+    let ops = lensbench_docedit::doc_edit::group_ops(&t, &ids[0], &ids[2], "G1").expect("group");
     want.apply_ops(&ops, None).unwrap();
     let e = edit::Edit::between(&app.c.d.doc, &want).expect("changed");
     app.update(Msg::Edit(e));
@@ -1297,7 +1297,7 @@ fn pickup_on_a_return_face_of_a_double_pass() {
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
     let t = h.state().c.d.doc.truth_ref();
-    let l = lensbench_combo::doc_edit::pick_in(t, "L").unwrap();
+    let l = lensbench_docedit::doc_edit::pick_in(t, "L").unwrap();
     assert!(
         l.ops().iter().any(|o| matches!(o, SurfaceOp::AddPickup(q)
             if matches!(&q.dst, BlockRef::Block(f) if f.back && f.surface == 0))),
@@ -1412,7 +1412,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
         let mut ids = Vec::new();
         joins(&serde_json::to_value(&t.blocks).unwrap(), &mut ids);
         ids.iter()
-            .filter_map(|id| lensbench_combo::doc_edit::pick_in(t, id))
+            .filter_map(|id| lensbench_docedit::doc_edit::pick_in(t, id))
             .map(|p| p.label())
             .collect()
     };
@@ -1462,7 +1462,7 @@ fn narrow_screen_shows_one_panel() {
 }
 
 /// 何もしない画面では、組合せの大きい欄（要素の並び・状態）を写さず、中まで比べない（毎フレームの丸ごとの写しと
-/// 比べをやめた。[`lensbench_combo::shared::Shared`]）。組合せの図・多重構成の表・系の設定・カタログ・面の表で
+/// 比べをやめた。[`lensbench_docedit::shared::Shared`]）。組合せの図・多重構成の表・系の設定・カタログ・面の表で
 #[test]
 fn idle_frames_neither_copy_nor_compare_the_combination() {
     let _g = serial();
@@ -1481,9 +1481,9 @@ fn idle_frames_neither_copy_nor_compare_the_combination() {
     ] {
         h.state_mut().update(Msg::FocusKind(k.clone()));
         h.run_steps(3);
-        let before = lensbench_combo::shared::counts();
+        let before = lensbench_docedit::shared::counts();
         h.run_steps(10);
-        let after = lensbench_combo::shared::counts();
+        let after = lensbench_docedit::shared::counts();
         assert_eq!(
             after, before,
             "{k:?}: (copies, deep compares) in 10 idle frames"

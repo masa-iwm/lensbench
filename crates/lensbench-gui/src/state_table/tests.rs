@@ -1,4 +1,4 @@
-//! 状態の表（多重構成の表）の試験。系は文書（[`lensbench_combo::doc_open::open`]）で作り、表の編集は窓と同じく
+//! 状態の表（多重構成の表）の試験。系は文書（[`lensbench_docedit::doc_open::open`]）で作り、表の編集は窓と同じく
 //! [`McEdit`] を文書の操作と見え方にして当て、表の読み口 [`McDoc`] で読む
 
 use super::*;
@@ -52,7 +52,7 @@ impl Doc {
     /// 文書の JSON v（相対パスは見本のフォルダから）を開き、状態 states を足す
     fn open(v: &Value, states: &[&str]) -> Doc {
         let dir = crate::expect::root().join("examples/projects");
-        let p = lensbench_combo::doc_open::open(v, &dir).unwrap_or_else(|e| panic!("{e}"));
+        let p = lensbench_docedit::doc_open::open(v, &dir).unwrap_or_else(|e| panic!("{e}"));
         let mut d = Doc {
             p,
             gv: GuiView::default(),
@@ -146,7 +146,7 @@ impl Doc {
             .get("surface_edits")?
             .as_array()?;
         list.iter()
-            .flat_map(|x| lensbench_combo::combo_tree::edit_items(x).unwrap_or_default())
+            .flat_map(|x| lensbench_docedit::combo_tree::edit_items(x).unwrap_or_default())
             .rfind(|(s, f, _)| *s == surf && f == field)
             .map(|x| x.2)
     }

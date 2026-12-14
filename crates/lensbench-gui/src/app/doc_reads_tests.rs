@@ -13,7 +13,7 @@ fn systems() -> Vec<(String, Project)> {
     let mut out = Vec::new();
     for dir in [
         root.join("examples/projects"),
-        root.join("crates/lensbench-combo/tests/data/doc_edit"),
+        root.join("crates/lensbench-docedit/tests/data/doc_edit"),
     ] {
         let mut names: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -23,7 +23,7 @@ fn systems() -> Vec<(String, Project)> {
         names.sort();
         for p in names {
             let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-            if let Ok(d) = lensbench_combo::doc_open::open(&v, &dir) {
+            if let Ok(d) = lensbench_docedit::doc_open::open(&v, &dir) {
                 out.push((p.display().to_string(), d));
             }
         }
@@ -59,7 +59,7 @@ fn with_state_values(mut p: Project) -> Project {
         }
     }
     let last = p.states.last().map(|s| s.name.clone());
-    if let (Some(id), Some(n)) = (lensbench_combo::beam_doc::elem_ids(&p).first(), &last) {
+    if let (Some(id), Some(n)) = (lensbench_docedit::beam_doc::elem_ids(&p).first(), &last) {
         let op = lensbench_project::doc_ops::DocOp::SetState {
             state: n.clone(),
             block: Some(id.clone()),

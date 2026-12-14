@@ -2,7 +2,7 @@
 //! 同じだった結果から作った）と比べる
 
 use super::*;
-use lensbench_combo::face_edit::FaceWrite;
+use lensbench_docedit::face_edit::FaceWrite;
 
 /// 面の表の行ごと・値ごとに、操作にした変更の文書が期待値と同じ（当てられない変更は断る）
 #[test]
@@ -38,7 +38,7 @@ fn face_ops_match_the_expected_documents() {
     ] {
         let file = if f.starts_with("syn") {
             r.join(format!(
-                "crates/lensbench-combo/tests/data/doc_edit/{f}.json"
+                "crates/lensbench-docedit/tests/data/doc_edit/{f}.json"
             ))
         } else {
             r.join(format!("examples/projects/{f}.json"))
@@ -78,8 +78,8 @@ fn face_ops_match_the_expected_documents() {
             .map(|r| r.id)
             .collect();
         let kind = |k: usize| {
-            use lensbench_combo::block_read::BlockRead;
-            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+            use lensbench_docedit::block_read::BlockRead;
+            lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
         };
         // 物体面（0）と像面（最後）の行も
         for (j, row) in rows.iter().enumerate() {
@@ -104,13 +104,13 @@ fn face_ops_match_the_expected_documents() {
                     continue;
                 };
                 let mut via_doc = false;
-                let new = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) {
+                let new = match lensbench_docedit::doc_edit::face_ops(&t, &m.ids, st, &writes) {
                     Some(ops) => ops.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops)),
                     None => {
                         // ブロックの操作にならない当て先は文書の写しに当てる
                         let own = &core.d.doc.gui_view().sys_own;
                         let locked = |id: &str| core.d.doc.gui_view().is_locked(id);
-                        let sd = lensbench_combo::doc_edit::face_doc(
+                        let sd = lensbench_docedit::doc_edit::face_doc(
                             &t, &m.ids, st, own, &locked, &writes,
                         );
                         let Some(sd) = sd else {
@@ -127,7 +127,7 @@ fn face_ops_match_the_expected_documents() {
                 });
                 if let Some((k, x)) = to_d {
                     let q = new.expect("the gap after the BS");
-                    let d = match lensbench_combo::doc_edit::find_block(&q.blocks, &m.ids[*k]) {
+                    let d = match lensbench_docedit::doc_edit::find_block(&q.blocks, &m.ids[*k]) {
                         Some(lensbench_project::Block::Splitter { spec, .. }) => {
                             match spec.ports.d.first() {
                                 Some(lensbench_project::Block::Air { t, .. }) => Some(*t),
@@ -164,7 +164,7 @@ fn face_ops_match_the_expected_documents() {
                     native += 1;
                     bs += usize::from(writes.iter().any(|w| match w {
                             FaceWrite::Face { k, .. } | FaceWrite::Gap { k, .. } => {
-                                lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k])
+                                lensbench_docedit::doc_edit::find_block(&t.blocks, &m.ids[*k])
                                     .is_some_and(|b| matches!(b, lensbench_project::Block::Splitter { spec, .. } if !spec.ports.is_empty()))
                             }
                             _ => false,
@@ -687,8 +687,8 @@ fn system_settings_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    use lensbench_combo::sys_doc::SysDoc;
-    use lensbench_combo::sys_parts::SysParts;
+    use lensbench_docedit::sys_doc::SysDoc;
+    use lensbench_docedit::sys_parts::SysParts;
     type Edit = Box<dyn Fn(&mut SysDoc)>;
     let edits: Vec<Edit> = vec![
         Box::new(|c| {
@@ -756,14 +756,14 @@ fn element_drafts_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    fn draft(h: &Harness<'static, App>) -> lensbench_combo::elem_doc::ElemDoc {
+    fn draft(h: &Harness<'static, App>) -> lensbench_docedit::elem_doc::ElemDoc {
         let d = &h.state().c.d.doc;
         let k = d.view().ids().iter().position(|x| x == "L3").expect("L3");
         crate::combo::element::draft_of(d.truth_ref(), d.gui_view(), "L3", k, false)
             .expect("draft")
             .0
     }
-    type Edit = fn(&mut lensbench_combo::elem_doc::ElemDoc);
+    type Edit = fn(&mut lensbench_docedit::elem_doc::ElemDoc);
     let edits: [Edit; 5] = [
         |d| d.es.place.decenter[1] = 0.2,
         |d| d.air = 44.0,
@@ -800,7 +800,7 @@ fn element_drafts_go_through_document_ops() {
 #[test]
 fn figure_keys_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::fig_edit::FigEdit;
+    use lensbench_docedit::fig_edit::FigEdit;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -821,7 +821,7 @@ fn figure_keys_go_through_document_ops() {
         .position(|x| x == "L3")
         .expect("L3");
     let (from, dec) =
-        lensbench_combo::fig_edit::drag_from_doc(h.state().c.d.doc.truth_ref(), None, k, 1)
+        lensbench_docedit::fig_edit::drag_from_doc(h.state().c.d.doc.truth_ref(), None, k, 1)
             .unwrap();
     let acts = [
         FigAct::Edit(FigEdit::Gap {
@@ -853,7 +853,7 @@ fn figure_keys_go_through_document_ops() {
         if let FigAct::Edit(e) = a {
             let t = h.state_mut().c.d.doc.truth();
             assert!(
-                lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
+                lensbench_docedit::fig_edit::fig_ops(&t, None, e).is_some(),
                 "{i}"
             );
         }
@@ -1002,8 +1002,8 @@ fn a_follower_window_forwards_document_edits() {
 #[test]
 fn element_buttons_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::combo::{ElemKind, Pick};
-    use lensbench_combo::fig_edit::FigEdit;
+    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::fig_edit::FigEdit;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1041,11 +1041,11 @@ fn element_buttons_go_through_document_ops() {
         let t = h.state_mut().c.d.doc.truth();
         // 前と同じく組合せの写しで当てる形ではない
         assert!(
-            lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
+            lensbench_docedit::fig_edit::fig_ops(&t, None, e).is_some(),
             "{i}"
         );
         let want = match e {
-            FigEdit::Insert { pick, .. } => Some(lensbench_combo::fig_edit::new_id(&t, pick)),
+            FigEdit::Insert { pick, .. } => Some(lensbench_docedit::fig_edit::new_id(&t, pick)),
             FigEdit::Swap { k, .. } => ids(&h).get(*k).cloned(),
             _ => None,
         };
@@ -1071,7 +1071,7 @@ fn element_buttons_go_through_document_ops() {
 #[test]
 fn figure_gap_edits_survive_the_selected_dimension_field() {
     use crate::combo::{FigAct, STOP_GAP};
-    use lensbench_combo::fig_edit::FigEdit;
+    use lensbench_docedit::fig_edit::FigEdit;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1118,7 +1118,7 @@ fn figure_gap_edits_survive_the_selected_dimension_field() {
 #[test]
 fn beams_and_finishes_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::beam_doc::{beam_ops, finish_ops, finishes, lens_ids};
+    use lensbench_docedit::beam_doc::{beam_ops, finish_ops, finishes, lens_ids};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1176,7 +1176,7 @@ fn beams_and_finishes_go_through_document_ops() {
 /// BS の中身・大域の置き方と合流の先の欄は要素の下書きに描き、文書の操作で当てて元に戻せる（組合せの写しを通らない）
 #[test]
 fn bs_and_join_drafts_go_through_document_ops() {
-    use lensbench_combo::combo::join::{at_values, clear_at};
+    use lensbench_docedit::combo::join::{at_values, clear_at};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1186,19 +1186,19 @@ fn bs_and_join_drafts_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let join = lensbench_combo::beam_doc::elem_types(h.state().c.d.doc.truth_ref())
+    let join = lensbench_docedit::beam_doc::elem_types(h.state().c.d.doc.truth_ref())
         .into_iter()
         .find(|(_, ty)| ty == "join")
         .expect("join")
         .0;
-    fn draft(h: &Harness<'static, App>, id: &str) -> lensbench_combo::elem_doc::ElemDoc {
+    fn draft(h: &Harness<'static, App>, id: &str) -> lensbench_docedit::elem_doc::ElemDoc {
         let d = &h.state().c.d.doc;
         let k = d.view().ids().iter().position(|x| x == id).unwrap_or(0);
         crate::combo::element::draft_of(d.truth_ref(), d.gui_view(), id, k, false)
             .expect("draft")
             .0
     }
-    type Edit = fn(&mut lensbench_combo::elem_doc::ElemDoc);
+    type Edit = fn(&mut lensbench_docedit::elem_doc::ElemDoc);
     let edits: [(&str, Edit); 2] = [
         ("BS2", |d| {
             let mut b = d.pick.bs();
@@ -1255,8 +1255,8 @@ fn bs_and_join_drafts_go_through_document_ops() {
 #[test]
 fn bs_port_edits_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::combo::{ElemKind, Pick};
-    use lensbench_combo::port_edit::{port_ops, PortEdit};
+    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::port_edit::{port_ops, PortEdit};
     use lensbench_project::Block;
     let _g = serial();
     let r = root();
@@ -1270,7 +1270,7 @@ fn bs_port_edits_go_through_document_ops() {
     let bs = "BS".to_string();
     let ports = |h: &mut Harness<'static, App>| {
         let t = h.state_mut().c.d.doc.truth();
-        match lensbench_combo::doc_edit::find_block(&t.blocks, "BS") {
+        match lensbench_docedit::doc_edit::find_block(&t.blocks, "BS") {
             Some(Block::Splitter { spec, .. }) => spec.ports.clone(),
             _ => panic!("BS"),
         }
@@ -1331,7 +1331,7 @@ fn bs_port_edits_go_through_document_ops() {
 #[test]
 fn state_group_and_path_bar_goes_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::bar_edit::BarEdit;
+    use lensbench_docedit::bar_edit::BarEdit;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1392,7 +1392,7 @@ fn state_group_and_path_bar_goes_through_document_ops() {
     assert_eq!(shift(&mut h, Some("near")), -0.75);
     assert_eq!(shift(&mut h, Some("far")), 0.3);
     assert_eq!(
-        lensbench_combo::bar_edit::state_names(&t),
+        lensbench_docedit::bar_edit::state_names(&t),
         ["far", "near", "extra"]
     );
     // 選んだ状態は見え方で、組合せも従う
@@ -1414,7 +1414,7 @@ fn state_group_and_path_bar_goes_through_document_ops() {
 #[test]
 fn path_bar_goes_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_combo::bar_edit::BarEdit;
+    use lensbench_docedit::bar_edit::BarEdit;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {

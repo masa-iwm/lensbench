@@ -4,14 +4,14 @@
 
 use super::*;
 
-/// 開くプロジェクトの JSON v（相対パスは base から）の文書の写し: 文書の形（[`lensbench_combo::doc_open::open`]）と、
+/// 開くプロジェクトの JSON v（相対パスは base から）の文書の写し: 文書の形（[`lensbench_docedit::doc_open::open`]）と、
 /// ファイルの見え方 gui（`gui` の欄、無ければ v の `gui`）。読めない・組合せで書けなかった形なら誤り
 pub(crate) fn opened(
     v: &Value,
     base: &Path,
     gui: Option<&Value>,
 ) -> Result<crate::combo_doc::DocMark, String> {
-    let truth = lensbench_combo::doc_open::open(v, base)?;
+    let truth = lensbench_docedit::doc_open::open(v, base)?;
     let view = gui
         .or_else(|| v.get("gui"))
         .and_then(|g| g.get("view"))

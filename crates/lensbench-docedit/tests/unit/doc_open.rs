@@ -1,7 +1,7 @@
-//! `lensbench_combo::doc_open` の試験: 開くときの文書の形（期待値）。前の開き方（組合せを通す）との照合は GUI の
+//! `lensbench_docedit::doc_open` の試験: 開くときの文書の形（期待値）。前の開き方（組合せを通す）との照合は GUI の
 //! `opened_doc_matches_the_combination_path`
 
-use lensbench_combo::doc_open::{empty, open};
+use lensbench_docedit::doc_open::{empty, open};
 use serde_json::{json, Value};
 use std::path::Path;
 

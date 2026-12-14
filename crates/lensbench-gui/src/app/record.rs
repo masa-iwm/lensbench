@@ -225,7 +225,7 @@ fn truth(doc: &mut crate::combo_doc::ComboDoc) -> Option<Project> {
 
 /// 空の組合せの文書（記録を始めたときに組合せが空だったときの前の文書）
 fn empty() -> Project {
-    lensbench_combo::doc_open::empty()
+    lensbench_docedit::doc_open::empty()
 }
 
 impl Recording {

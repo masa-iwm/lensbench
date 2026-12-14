@@ -1,7 +1,7 @@
 //! レンズデータの表・状態の表のパネルと、組合せの系の面の書き換え（app.rs から分けた）
 
 use super::*;
-use lensbench_combo::face_edit::{FaceAt, FaceMap};
+use lensbench_docedit::face_edit::{FaceAt, FaceMap};
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
@@ -30,8 +30,8 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    use lensbench_combo::combo::{ElemKind, Pick};
-                    use lensbench_combo::fig_edit::{fig_ops, FigEdit};
+                    use lensbench_docedit::combo::{ElemKind, Pick};
+                    use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
                     let e = FigEdit::Insert {
                         at: 0,
                         pick: Box::new(Pick::new(ElemKind::Surfaces)),
@@ -342,7 +342,7 @@ impl Core {
             }
             // 行のブロックは今の状態を当てたもの
             let moved = (view.rows.get(k).and_then(|r| r.block.place()))
-                .filter(|_| lensbench_combo::combo::place_fields(view.kind(k)))
+                .filter(|_| lensbench_docedit::combo::place_fields(view.kind(k)))
                 .is_some_and(|pl| pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0));
             if cb && moved {
                 if js.len() < 2 {
@@ -370,8 +370,8 @@ impl Core {
         let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
         let t = self.d.doc.truth();
         let kind = |k: usize| {
-            use lensbench_combo::block_read::BlockRead;
-            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+            use lensbench_docedit::block_read::BlockRead;
+            lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
         };
         let (writes, out) = match m.route(j, fields, &solved, &kind) {
             Ok(x) => x,
@@ -395,16 +395,16 @@ impl Core {
         }
     }
 
-    /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_combo::doc_edit::face_ops`]）。
+    /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_docedit::doc_edit::face_ops`]）。
     /// ブロックの操作にならない当て先（物体距離・前の絞りの後の間隔・要素の分け直し）は正の写しに当てた差で
-    /// （[`lensbench_combo::doc_edit::face_doc`]）。どちらにもできない形は断る
+    /// （[`lensbench_docedit::doc_edit::face_doc`]）。どちらにもできない形は断る
     pub(super) fn apply_writes(
         &mut self,
         t: &lensbench_project::Project,
         m: &FaceMap,
-        writes: Vec<lensbench_combo::face_edit::FaceWrite>,
+        writes: Vec<lensbench_docedit::face_edit::FaceWrite>,
     ) -> Result<(), String> {
-        use lensbench_combo::doc_edit::{face_doc, face_ops};
+        use lensbench_docedit::doc_edit::{face_doc, face_ops};
         let v = self.d.doc.gui_view().clone();
         let state = v.state.as_deref();
         if let Some(ops) = face_ops(t, &m.ids, state, &writes) {
@@ -442,7 +442,7 @@ impl Core {
             }
             // 鏡の後に空気が無ければ置く（基本の値。前の当て方と同じ）
             let st = self.d.doc.gui_view().state.clone();
-            let ops = match lensbench_combo::doc_edit::air_ops(
+            let ops = match lensbench_docedit::doc_edit::air_ops(
                 &truth,
                 &last.id,
                 st.as_deref(),
@@ -465,7 +465,7 @@ impl Core {
         }
         let k = rs.len() - 1;
         let m = self.face_map(&[]);
-        let w = lensbench_combo::face_edit::FaceWrite::Gap { k, t };
+        let w = lensbench_docedit::face_edit::FaceWrite::Gap { k, t };
         self.apply_writes(&truth, &m, vec![w])
     }
 
@@ -512,8 +512,8 @@ impl Core {
         let m = self.face_map(spans);
         let t = self.d.doc.truth();
         let kind = |k: usize| {
-            use lensbench_combo::block_read::BlockRead;
-            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+            use lensbench_docedit::block_read::BlockRead;
+            lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
         };
         let r = m
             .write_of(j, key, value, &kind)

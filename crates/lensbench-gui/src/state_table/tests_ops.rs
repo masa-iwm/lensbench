@@ -19,7 +19,7 @@ fn opened(f: &str, states: bool) -> Option<Project> {
     let dir = crate::expect::root().join("examples/projects");
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).ok()?).ok()?;
-    let mut p = lensbench_combo::doc_open::open(&v, &dir).ok()?;
+    let mut p = lensbench_docedit::doc_open::open(&v, &dir).ok()?;
     if states && p.states.is_empty() {
         use lensbench_project::doc_ops::{apply, DocOp};
         let add = |state: &str, from: Option<&str>| DocOp::AddState {
@@ -433,7 +433,7 @@ fn with_picks_skips_air_rows_that_cannot_be_written() {
         let airs = rows
             .iter()
             .filter(|it| match it {
-                Item::Air(id) => lensbench_combo::doc_edit::name_air_ops(&p, id).is_none(),
+                Item::Air(id) => lensbench_docedit::doc_edit::name_air_ops(&p, id).is_none(),
                 _ => false,
             })
             .count();

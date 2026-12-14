@@ -1,9 +1,9 @@
-//! 開く文書（[`lensbench_combo::doc_open::open`]）の試験: 読めるプロジェクトは開け、開いた文書は元の項目を落とさず
+//! 開く文書（[`lensbench_docedit::doc_open::open`]）の試験: 読めるプロジェクトは開け、開いた文書は元の項目を落とさず
 //! （比べる形は `canon`）、同じ系になる。書けない形は断る。要素の欄（`Pick`）がブロックの項目を残すことも
 
 use super::canon::canon;
 use super::doc_look::{elems, kinds, picks, state_edit};
-use lensbench_combo::combo::ElemKind;
+use lensbench_docedit::combo::ElemKind;
 use lensbench_project::Project;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -14,7 +14,7 @@ fn root() -> std::path::PathBuf {
 
 /// 開いた文書（誤りは文字）
 fn open(v: &Value, dir: &Path) -> Result<Project, String> {
-    lensbench_combo::doc_open::open(v, dir).map_err(|e| e.to_string())
+    lensbench_docedit::doc_open::open(v, dir).map_err(|e| e.to_string())
 }
 
 /// 開いた文書の JSON
@@ -25,12 +25,12 @@ fn opened(v: &Value, dir: &Path) -> Value {
 /// 開いた文書が元と同じ（比べる形で）
 fn kept(v: &Value, dir: &Path) -> Value {
     let out = opened(v, dir);
-    let want = lensbench_combo::combo_from::prepare(v, dir);
+    let want = lensbench_docedit::combo_from::prepare(v, dir);
     let (a, b) = (canon(&want).unwrap(), canon(&out).unwrap());
     assert!(
         a == b,
         "{}",
-        lensbench_combo::combo_from::first_diff(&a, &b, "")
+        lensbench_docedit::combo_from::first_diff(&a, &b, "")
     );
     out
 }
@@ -304,7 +304,7 @@ fn examples_build_the_same() {
                 a == b,
                 "{} {st:?}: {}",
                 f.display(),
-                lensbench_combo::combo_from::first_diff(&a, &b, "")
+                lensbench_docedit::combo_from::first_diff(&a, &b, "")
             );
         }
         n += 1;
@@ -351,7 +351,7 @@ fn raw_blocks_build_the_same() {
     assert!(
         a == b,
         "{}",
-        lensbench_combo::combo_from::first_diff(&a, &b, "")
+        lensbench_docedit::combo_from::first_diff(&a, &b, "")
     );
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -460,7 +460,7 @@ fn opening_twice_changes_nothing() {
                 a == b,
                 "{}: {}",
                 f.display(),
-                lensbench_combo::combo_from::first_diff(&a, &b, "")
+                lensbench_docedit::combo_from::first_diff(&a, &b, "")
             );
             // 型で読み直した形（空気・絞りにも空の id、既定の値も書く。serve の場の文書の形）
             let typed = Project::from_json(&a.to_string()).unwrap();
@@ -722,7 +722,7 @@ fn system_values_are_kept() {
 /// 機構部品（壁の反射率・散乱、その場で書いた寸法の品）と面の仕上げはそのまま持つ
 #[test]
 fn mechanics_and_finishes_are_kept() {
-    use lensbench_combo::combo::MechExt;
+    use lensbench_docedit::combo::MechExt;
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
             { "type": "lens", "id": "L1", "source": { "surfaces": [
@@ -849,7 +849,7 @@ fn airs_the_lead_stop_and_the_detector_are_kept() {
 /// （ほかの欄を編集できるように）
 #[test]
 fn stop_and_aperture_elements() {
-    use lensbench_combo::combo::ApShape;
+    use lensbench_docedit::combo::ApShape;
     let doc = |blocks: Value| {
         json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
             "blocks": blocks })
@@ -889,7 +889,7 @@ fn stop_and_aperture_elements() {
 /// 鏡の要素の欄（半径・傾き・往路を戻る・膜）を変えても、欄の無い項目（開口）は残る
 #[test]
 fn a_mirror_keeps_its_block() {
-    use lensbench_combo::combo::{MirrorData, StatePlace};
+    use lensbench_docedit::combo::{MirrorData, StatePlace};
     let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
@@ -936,7 +936,7 @@ fn a_catalog_mirror_keeps_its_source() {
     assert_eq!((p.part_vendor(), p.part_no()), ("V", "PM-1"));
     assert_eq!(p.mirror_semi(), 6.0);
     p.set_mirror_coat("HR");
-    p.set_mirror(lensbench_combo::combo::MirrorData {
+    p.set_mirror(lensbench_docedit::combo::MirrorData {
         radius: -50.0,
         ..p.mirror()
     });
@@ -959,7 +959,7 @@ fn a_catalog_mirror_keeps_its_source() {
 /// 自作の玉・平板の欄（R1・厚さなど）を変えても、面の欄の無い項目は残る。置き方・反転・ON/OFF はブロックの値
 #[test]
 fn a_lens_and_a_plate_keep_their_blocks() {
-    use lensbench_combo::combo::CustomLens;
+    use lensbench_docedit::combo::CustomLens;
     let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },

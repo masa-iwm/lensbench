@@ -460,7 +460,7 @@ fn flow_optimize_block_vars() {
         .find(|(m, place, _)| {
             *place && {
                 let t = d.app().c.d.doc.truth_ref();
-                lensbench_combo::doc_edit::pick_in(t, m)
+                lensbench_docedit::doc_edit::pick_in(t, m)
                     .is_some_and(|p| p.base_place().tilt == [0.0; 3])
             }
         })
@@ -468,7 +468,7 @@ fn flow_optimize_block_vars() {
         .expect("a movable element");
     let place = |d: &Drive| {
         let t = d.app().c.d.doc.truth_ref();
-        lensbench_combo::doc_edit::pick_in(t, &mv)
+        lensbench_docedit::doc_edit::pick_in(t, &mv)
             .unwrap()
             .base_place()
     };

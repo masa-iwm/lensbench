@@ -766,12 +766,12 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
 /// air、物体距離は obj）
 fn one_elem_doc(r: &LensRow, p: &Pick, stop_gap: f64, air: f64, obj: Option<f64>) -> Value {
     use lensbench_project::Block;
-    let mut q = lensbench_combo::doc_open::empty();
+    let mut q = lensbench_docedit::doc_open::empty();
     q.name = format!("{} {}", r.vendor, r.part);
     let d = (r.diameter * 0.6).max(0.5);
     q.aperture.value = d;
     q.object_distance = obj;
-    let id = lensbench_combo::fig_edit::new_id(&q, p);
+    let id = lensbench_docedit::fig_edit::new_id(&q, p);
     let air_block = |t| Block::Air {
         id: String::new(),
         t,

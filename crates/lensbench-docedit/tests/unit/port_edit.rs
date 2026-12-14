@@ -1,9 +1,9 @@
-//! `lensbench_combo::port_edit` の試験: BS の分岐の欄の編集の操作の結果の文書が期待値（`tests/data/expect/`。組合せに
+//! `lensbench_docedit::port_edit` の試験: BS の分岐の欄の編集の操作の結果の文書が期待値（`tests/data/expect/`。組合せに
 //! 当てた前の当て方と同じだったもの）と同じ（例題と BS の照合の系の全部）
 
 use super::expect::{docs, outcome, Expect};
-use lensbench_combo::combo::{ElemKind, Pick};
-use lensbench_combo::port_edit::{port_ops, PortEdit};
+use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::port_edit::{port_ops, PortEdit};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::{Block, Project};
 
@@ -29,7 +29,7 @@ fn port_ops_give_the_expected_documents() {
     let mut ex = Expect::new("port_ops");
     for (f, p) in docs(
         &["examples/projects", "tests/splitter"],
-        &["crates/lensbench-combo/tests/data/bs_in_group.json"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
     ) {
         let mut found = Vec::new();
         splitters(&p.blocks, &mut found);
@@ -115,7 +115,7 @@ fn port_ops_give_the_expected_documents() {
 #[test]
 fn branching_a_splitter_in_a_group_gives_the_expected_documents() {
     use serde_json::json;
-    let dir = super::expect::root().join("crates/lensbench-combo/tests/data");
+    let dir = super::expect::root().join("crates/lensbench-docedit/tests/data");
     let base: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("bs_in_group.json")).unwrap())
             .unwrap();
@@ -134,7 +134,7 @@ fn branching_a_splitter_in_a_group_gives_the_expected_documents() {
         if let Some(s) = states {
             v["states"] = s;
         }
-        lensbench_combo::doc_open::open(&v, &dir).unwrap()
+        lensbench_docedit::doc_open::open(&v, &dir).unwrap()
     };
     let mut ex = Expect::new("port_ops_in_group");
     let on = PortEdit::Branch {

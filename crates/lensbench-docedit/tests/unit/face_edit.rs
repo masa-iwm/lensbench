@@ -1,7 +1,7 @@
-//! `lensbench_combo::face_edit` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_docedit::face_edit` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_combo::face_edit::*;
-use lensbench_combo::sys_parts::SysParts;
+use lensbench_docedit::face_edit::*;
+use lensbench_docedit::sys_parts::SysParts;
 
 fn map(
     rows: Vec<FaceAt>,
@@ -76,9 +76,9 @@ fn later_pass_rows_map_to_the_element_span() {
 /// 空気は残す）。像面の厚さ・材料は断って写しを変えない
 #[test]
 fn object_thickness_follows_the_state() {
-    use lensbench_combo::combo::end_face::end_fields;
-    use lensbench_combo::sys_doc::SysDoc;
-    use lensbench_combo::sys_parts::SysHead;
+    use lensbench_docedit::combo::end_face::end_fields;
+    use lensbench_docedit::sys_doc::SysDoc;
+    use lensbench_docedit::sys_parts::SysHead;
     use serde_json::json;
     let f = super::expect::root().join("examples/projects/P6_states_focus_group.json");
     let p = super::expect::open_file(&f).unwrap();

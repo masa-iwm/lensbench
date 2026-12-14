@@ -1,10 +1,10 @@
-//! `lensbench_combo::combo::write_face`（要素の欄 `Pick` の面の値の書き込み）の試験
+//! `lensbench_docedit::combo::write_face`（要素の欄 `Pick` の面の値の書き込み）の試験
 
-use lensbench_combo::combo::*;
+use lensbench_docedit::combo::*;
 use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
 use serde_json::{json, Value};
 
-use lensbench_combo::combo::write_face::*;
+use lensbench_docedit::combo::write_face::*;
 
 fn lens() -> Pick {
     let mut p = Pick::new(ElemKind::Lens);
@@ -178,10 +178,11 @@ fn same_system_as_override() {
 #[test]
 fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
-    *m.typed_block_mut() =
-        lensbench_combo::combo::raw::read_block(&json!({"type": "mirror", "surface": { "semi": 6,
-        "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }))
-        .unwrap();
+    *m.typed_block_mut() = lensbench_docedit::combo::raw::read_block(
+        &json!({"type": "mirror", "surface": { "semi": 6,
+        "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }),
+    )
+    .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
         a.write_face(0, key, v.clone()).unwrap();
@@ -337,7 +338,7 @@ fn faces_shift_with_insert_and_delete() {
     };
     let q = at(
         &pr,
-        lensbench_combo::doc_edit::face_count_ops(&pr, "L1", 1, false).unwrap(),
+        lensbench_docedit::doc_edit::face_count_ops(&pr, "L1", 1, false).unwrap(),
     );
     let e = super::doc_look::picks(&q);
     assert_eq!(e[0].edits()[0].surface, 3);
@@ -350,7 +351,7 @@ fn faces_shift_with_insert_and_delete() {
     // 消した面の分は外れる
     let q = at(
         &q,
-        lensbench_combo::doc_edit::face_count_ops(&q, "L1", 3, true).unwrap(),
+        lensbench_docedit::doc_edit::face_count_ops(&q, "L1", 3, true).unwrap(),
     );
     let e = super::doc_look::picks(&q);
     assert!(e[0].edits().is_empty() && e[0].stop().is_none());
@@ -482,7 +483,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
 
     let mut p = Pick::new(ElemKind::Surfaces);
     *p.id_mut() = "S".into();
-    let cbf = |k: &str| format!("{}{k}", lensbench_combo::combo_tree::CB_FIELD);
+    let cbf = |k: &str| format!("{}{k}", lensbench_docedit::combo_tree::CB_FIELD);
     p.set_edits(&[
         SurfEdit {
             surface: 1,

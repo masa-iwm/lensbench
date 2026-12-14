@@ -1,9 +1,9 @@
-//! `lensbench_combo::fig_edit` の試験: 図・キーの編集の操作の結果の文書が期待値（`tests/data/expect/fig_ops.txt`。
+//! `lensbench_docedit::fig_edit` の試験: 図・キーの編集の操作の結果の文書が期待値（`tests/data/expect/fig_ops.txt`。
 //! 組合せに当てた前の当て方と同じだったもの）と同じ（例題と BS の照合の系の全部）
 
 use super::expect::{chain, docs, outcome, pick, Expect};
-use lensbench_combo::combo::{ElemKind, Pick};
-use lensbench_combo::fig_edit::{drag_from_doc, fig_ops, FigEdit};
+use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::fig_edit::{drag_from_doc, fig_ops, FigEdit};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::Project;
 
@@ -14,7 +14,7 @@ fn fig_ops_give_the_expected_documents() {
     let mut drags = 0;
     for (f, p) in docs(
         &["examples/projects", "tests/splitter"],
-        &["crates/lensbench-combo/tests/data/bs_in_group.json"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
     ) {
         let states: Vec<Option<String>> = std::iter::once(None)
             .chain(p.state_names().into_iter().map(|n| Some(n.to_string())))
@@ -111,7 +111,7 @@ fn detector_only() -> Project {
         .find(|(f, _)| f == "P27_power_budget")
         .unwrap();
     while let Some((id, _)) = chain(&p).into_iter().next() {
-        let ops = lensbench_combo::doc_edit::remove_elem_ops(&p, &id).unwrap();
+        let ops = lensbench_docedit::doc_edit::remove_elem_ops(&p, &id).unwrap();
         p = apply(&p, &ops).unwrap();
     }
     p
@@ -152,8 +152,8 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
 /// カタログの品の id は型番から付け、id に使えない `/`・`:` は `-` に、前後の空白は外す（足した文書が読める）
 #[test]
 fn catalog_ids_avoid_bad_characters() {
-    let p = lensbench_combo::doc_open::empty();
-    let id = |part: &str| lensbench_combo::fig_edit::new_id(&p, &Pick::new_catalog("V", part));
+    let p = lensbench_docedit::doc_open::empty();
+    let id = |part: &str| lensbench_docedit::fig_edit::new_id(&p, &Pick::new_catalog("V", part));
     assert_eq!(id("AC254-050-A"), "AC254-050-A");
     assert_eq!(id(" LA1/2:B "), "LA1-2-B");
     assert_eq!(id("  "), ElemKind::Catalog.prefix().to_string() + "1");

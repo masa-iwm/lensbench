@@ -1,6 +1,6 @@
 //! 試験の期待値（`tests/data/expect/<名前>.txt`）。GUI の編集の結果を 1 行ずつ（場合の名前と、結果の文書の JSON の
 //! 指紋）書き、ファイルと比べる。期待値は、組合せに当てて書き出した文書（前の当て方）と同じだった結果から作った。
-//! 作り直すのは `LB_UPDATE_EXPECT=1`（違いを読んでから）。形は lensbench-combo の試験の期待値と同じ
+//! 作り直すのは `LB_UPDATE_EXPECT=1`（違いを読んでから）。形は lensbench-docedit の試験の期待値と同じ
 
 use std::path::PathBuf;
 

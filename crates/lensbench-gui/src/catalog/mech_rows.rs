@@ -240,12 +240,12 @@ pub(super) fn held_diameters(
     p: &lensbench_project::Project,
     lenses: &[LensRow],
 ) -> Vec<Option<f64>> {
-    use lensbench_combo::block_read::BlockRead;
+    use lensbench_docedit::block_read::BlockRead;
     p.mechanics
         .iter()
         .map(|m| {
-            let b = lensbench_combo::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
-            let d = match lensbench_combo::row_view::part(b) {
+            let b = lensbench_docedit::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
+            let d = match lensbench_docedit::row_view::part(b) {
                 Some((vendor, part)) => {
                     lenses
                         .iter()

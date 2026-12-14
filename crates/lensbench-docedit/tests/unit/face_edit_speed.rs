@@ -1,10 +1,10 @@
-//! 面の表の値の変更 1 回（[`lensbench_combo::doc_edit::face_ops`] の操作を作って当てる）の時間。系は平板 124 枚（248 面）・
+//! 面の表の値の変更 1 回（[`lensbench_docedit::doc_edit::face_ops`] の操作を作って当てる）の時間。系は平板 124 枚（248 面）・
 //! 16 状態。時間は環境で変わるので普段は回さない:
-//! `cargo test --profile ci -p lensbench-combo -- --ignored face_edit_speed --nocapture`
+//! `cargo test --profile ci -p lensbench-docedit -- --ignored face_edit_speed --nocapture`
 
 use super::doc_look::{doc_of, elems};
-use lensbench_combo::combo::{ElemKind, Pick};
-use lensbench_combo::face_edit::FaceWrite;
+use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::face_edit::FaceWrite;
 use lensbench_project::doc_ops::apply;
 use serde_json::{json, Map, Value};
 
@@ -36,7 +36,7 @@ fn face_edit_speed() {
             k: 3,
             t: 10.0 + k as f64,
         };
-        let ops = lensbench_combo::doc_edit::face_ops(&p0, &ids, None, &[w])
+        let ops = lensbench_docedit::doc_edit::face_ops(&p0, &ids, None, &[w])
             .unwrap()
             .unwrap();
         let _ = apply(&p0, &ops).unwrap();

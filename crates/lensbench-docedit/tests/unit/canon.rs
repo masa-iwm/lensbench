@@ -1,4 +1,4 @@
-//! 開いた文書（[`lensbench_combo::doc_open::open`]）が元のプロジェクトを落とさないかの確かめ。比べる形は型（`Project`）を通して既定を埋め、
+//! 開いた文書（[`lensbench_docedit::doc_open::open`]）が元のプロジェクトを落とさないかの確かめ。比べる形は型（`Project`）を通して既定を埋め、
 //! 意味の同じ書き方をそろえたもの
 
 use lensbench_project::Project;
@@ -198,7 +198,7 @@ pub(super) fn canon(v: &Value) -> R<Value> {
             *x = one[0].take();
         }
     }
-    lensbench_combo::combo_from::norm(&mut v);
+    lensbench_docedit::combo_from::norm(&mut v);
     // 状態の面の上書きで、ブロックの基本の上書きと同じものは書かないのと同じ
     // 同じ形（1 項目ずつ・数は f64）にしてから比べる
     let base: BTreeMap<String, Vec<Value>> = base
@@ -206,7 +206,7 @@ pub(super) fn canon(v: &Value) -> R<Value> {
         .map(|(id, es)| {
             let mut one = json!([{ "surface_edits": es }]);
             one_by_one(&mut one);
-            lensbench_combo::combo_from::norm(&mut one);
+            lensbench_docedit::combo_from::norm(&mut one);
             let es = one[0]["surface_edits"]
                 .as_array()
                 .cloned()
@@ -264,16 +264,16 @@ fn every_readable_project_opens_without_loss() {
             if v.get("blocks").is_none() || Project::from_json(&txt).is_err() {
                 continue;
             }
-            let d = lensbench_combo::doc_open::open(&v, &dir)
+            let d = lensbench_docedit::doc_open::open(&v, &dir)
                 .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-            let v = lensbench_combo::combo_from::prepare(&v, &dir);
+            let v = lensbench_docedit::combo_from::prepare(&v, &dir);
             let d = serde_json::to_value(&d).unwrap();
             let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
             assert!(
                 a == b,
                 "{}: {}",
                 p.display(),
-                lensbench_combo::combo_from::first_diff(&a, &b, "")
+                lensbench_docedit::combo_from::first_diff(&a, &b, "")
             );
             n += 1;
         }
@@ -313,7 +313,7 @@ fn leading_runs_of_air_open_without_loss() {
         blocks.push(air(10.0));
         let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
             "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
-        let d = lensbench_combo::doc_open::open(&v, &dir)
+        let d = lensbench_docedit::doc_open::open(&v, &dir)
             .unwrap_or_else(|e| panic!("{}: {e}", v["blocks"]));
         let d = serde_json::to_value(&d).unwrap();
         let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
@@ -321,7 +321,7 @@ fn leading_runs_of_air_open_without_loss() {
             a == b,
             "{}: {}",
             v["blocks"],
-            lensbench_combo::combo_from::first_diff(&a, &b, "")
+            lensbench_docedit::combo_from::first_diff(&a, &b, "")
         );
     }
 }
@@ -343,7 +343,7 @@ fn leading_runs_of_air_without_a_lead_stop_open() {
             "aperture": {"type": "epd", "value": 4}, "blocks": blocks})
     };
     let dir = std::env::temp_dir();
-    let open = |v: &Value| lensbench_combo::doc_open::open(v, &dir);
+    let open = |v: &Value| lensbench_docedit::doc_open::open(v, &dir);
     // 絞りが前にある並び: 開いた文書は元と同じ（比べる形で）
     for blocks in [
         vec![
@@ -371,7 +371,7 @@ fn leading_runs_of_air_without_a_lead_stop_open() {
             a == b,
             "{}: {}",
             v["blocks"],
-            lensbench_combo::combo_from::first_diff(&a, &b, "")
+            lensbench_docedit::combo_from::first_diff(&a, &b, "")
         );
         assert_eq!(d["blocks"][0]["t"], json!(7.0), "{d}");
     }
@@ -456,7 +456,7 @@ fn opening_without_a_stop_keeps_the_system() {
         let mut w = v.clone();
         w["blocks"][1]["stop"] = json!(0);
         let a = Project::from_json(&w.to_string()).unwrap();
-        let b = lensbench_combo::doc_open::open(&v, &root).unwrap();
+        let b = lensbench_docedit::doc_open::open(&v, &root).unwrap();
         if od.is_null() {
             // 無限遠: 物体の面の厚さは比べられないので、最初の面からの距離で
             let (fa, sa) = shape(&a);

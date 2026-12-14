@@ -361,7 +361,7 @@ fn panel_variables_follow_undo_of_face_removal() {
     };
     let faces = |h: &mut Harness<'static, App>, pos: usize, remove: bool| {
         let p = h.state().c.d.doc.truth_ref().clone();
-        let ops = lensbench_combo::doc_edit::face_count_ops(&p, &id, pos, remove).unwrap();
+        let ops = lensbench_docedit::doc_edit::face_count_ops(&p, &id, pos, remove).unwrap();
         h.state_mut().c.apply_doc_ops(&ops).unwrap();
         settle(h);
     };

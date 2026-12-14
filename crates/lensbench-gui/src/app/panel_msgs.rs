@@ -406,7 +406,7 @@ impl Core {
                     }
                     let id = self.d.doc.view().span_ids().get(k).cloned();
                     let ops = id.and_then(|id| {
-                        lensbench_combo::doc_edit::drop_override(
+                        lensbench_docedit::doc_edit::drop_override(
                             self.d.doc.truth_ref(),
                             &id,
                             i,
@@ -458,7 +458,7 @@ impl Core {
                 let r = {
                     let ids = self.d.doc.view().span_ids();
                     let id = |k: usize| ids.get(k).cloned().unwrap_or_default();
-                    lensbench_combo::doc_edit::group_ops(
+                    lensbench_docedit::doc_edit::group_ops(
                         self.d.doc.truth_ref(),
                         &id(a),
                         &id(b),
@@ -475,7 +475,7 @@ impl Core {
                 }
             }
             Act::Ungroup(name) => {
-                let ops = lensbench_combo::doc_edit::ungroup_ops(self.d.doc.truth_ref(), &name);
+                let ops = lensbench_docedit::doc_edit::ungroup_ops(self.d.doc.truth_ref(), &name);
                 let r = match ops {
                     Some(ops) => self.apply_doc_ops(&ops),
                     None => Err(trf("{} is not a group of the combination", &[&name])),
@@ -501,7 +501,7 @@ impl Core {
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
                 self.apply_fig(combo::FigAct::Edit(
-                    lensbench_combo::fig_edit::FigEdit::Insert {
+                    lensbench_docedit::fig_edit::FigEdit::Insert {
                         at,
                         pick,
                         air,

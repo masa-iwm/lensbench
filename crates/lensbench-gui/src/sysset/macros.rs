@@ -7,7 +7,7 @@ use lensbench_core::zpl_solve::Macro;
 use lensbench_project::edit_spec::{Ref, SurfaceOp};
 
 use crate::i18n::{tr, trf};
-use lensbench_combo::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sys_parts::{SysHead, SysParts};
 
 /// 欄を描く。変えたら true
 pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Color32) -> bool {
@@ -226,7 +226,7 @@ fn problem(src: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_combo::sys_doc::SysDoc;
+    use lensbench_docedit::sys_doc::SysDoc;
     use lensbench_project::edit_spec::{BlockRef, MacroSolveOp, SolveOp};
 
     #[test]

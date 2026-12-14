@@ -84,7 +84,7 @@ fn motions_go_through_document_ops() {
         settle(&mut h);
         let core = &mut h.state_mut().c;
         let t0 = core.d.doc.truth();
-        let mut names = lensbench_combo::beam_doc::elem_ids(&t0);
+        let mut names = lensbench_docedit::beam_doc::elem_ids(&t0);
         names.extend(crate::expect::group_ids(&t0));
         for id in names {
             let d = [0.1, -0.2, 0.5, 0.0, 1.0];
@@ -432,7 +432,7 @@ fn glass_state_writes_go_through_document_ops() {
                     })
                     .into_iter()
                     .flatten()
-                    .flat_map(|e| lensbench_combo::combo_tree::edit_items(&e).unwrap_or_default())
+                    .flat_map(|e| lensbench_docedit::combo_tree::edit_items(&e).unwrap_or_default())
                     .find(|(k, field, _)| *k == 0 && field == "material")
                     .map(|(_, _, v)| v);
                 let w = [(st.clone(), Some(json!("N-SF5")))];

@@ -1,7 +1,7 @@
 //! 試験の補助: 開いた文書（[`lensbench_project::Project`]）を要素の並び・状態の値として読む（組合せの読み口の
 //! `elems`・`state_air`・`state_edit` などに当たるもの。組合せを使わずに文書を確かめる）
 
-use lensbench_combo::combo::{ElemKind, Pick};
+use lensbench_docedit::combo::{ElemKind, Pick};
 use lensbench_project::{Block, Project};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -15,9 +15,9 @@ pub(super) fn glass() -> Vec<PathBuf> {
     vec![root().join("tests/glass")]
 }
 
-/// .zmx を開いた文書（[`lensbench_combo::combo_from::zmx_doc`]）
+/// .zmx を開いた文書（[`lensbench_docedit::combo_from::zmx_doc`]）
 pub(super) fn zmx(f: &Path, glass: &[PathBuf]) -> Project {
-    lensbench_combo::combo_from::zmx_doc(f, glass, &[])
+    lensbench_docedit::combo_from::zmx_doc(f, glass, &[])
         .unwrap_or_else(|e| panic!("{}: {e:?}", f.display()))
         .0
 }
@@ -101,7 +101,7 @@ pub(super) fn state_edit(
     let own = list
         .as_array()?
         .iter()
-        .flat_map(|x| lensbench_combo::combo_tree::edit_items(x).unwrap_or_default())
+        .flat_map(|x| lensbench_docedit::combo_tree::edit_items(x).unwrap_or_default())
         .find(|(s, f, _)| *s == surface && f == field)?
         .2;
     let num = |v: &Value| v.as_f64();
@@ -161,5 +161,5 @@ pub(super) fn doc_of(elems: &[(&str, &Pick, &str, f64)], states: Value) -> Proje
         "blocks": blocks,
         "states": states,
     });
-    lensbench_combo::doc_open::open(&v, &root()).unwrap()
+    lensbench_docedit::doc_open::open(&v, &root()).unwrap()
 }

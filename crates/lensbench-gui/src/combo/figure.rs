@@ -11,7 +11,7 @@
 use super::*;
 use crate::doc_view::DocView;
 use ap_seg::ap_segments;
-use lensbench_combo::block_read::BlockRead;
+use lensbench_docedit::block_read::BlockRead;
 mod ap_seg;
 use egui::{Align2, FontId, Galley, Painter};
 use std::sync::Arc;
@@ -71,7 +71,7 @@ pub(super) fn figure(
     let dv: &DocView = w.map_or(&*EMPTY, |w| w.rows);
     let mechanics: &[lensbench_project::MechPlacement] = w.map_or(&[], |w| &w.p.mechanics);
     // 前の絞りの半径（描くだけの図は組合せの初めの値と同じ STOP_SEMI）
-    let lead_semi = w.map_or(lensbench_combo::combo::STOP_SEMI, |w| w.lead_semi());
+    let lead_semi = w.map_or(lensbench_docedit::combo::STOP_SEMI, |w| w.lead_semi());
     if let Some(sc) = &d.d3 {
         // 3D: 要素の選択だけ（寸法線・ドラッグでの移動はなし）
         let spans = d.spans_for(&dv.ids(), dv.lead_stop);
@@ -1244,8 +1244,12 @@ fn interact(
             let from = view
                 .sel
                 .and_then(|k| {
-                    let from =
-                        lensbench_combo::fig_edit::drag_from_doc(combo.p, combo.state(), k, vert)?;
+                    let from = lensbench_docedit::fig_edit::drag_from_doc(
+                        combo.p,
+                        combo.state(),
+                        k,
+                        vert,
+                    )?;
                     Some((k, from))
                 })
                 .map(|(k, (gaps, dec))| (k, gaps, dec));

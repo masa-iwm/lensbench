@@ -1,7 +1,7 @@
-//! `lensbench_combo::combo_from::zmx_doc` の試験: 試験の木と見本の .zmx の全部を開く文書の形（ブロックの種類と id の
+//! `lensbench_docedit::combo_from::zmx_doc` の試験: 試験の木と見本の .zmx の全部を開く文書の形（ブロックの種類と id の
 //! 並び、状態の名前）を、期待値（`tests/data/zmx_outline.txt`）と比べる。開けないファイルは止まった段
 
-use lensbench_combo::combo_from::zmx_doc;
+use lensbench_docedit::combo_from::zmx_doc;
 use lensbench_project::Block;
 use std::path::{Path, PathBuf};
 
@@ -79,7 +79,7 @@ fn zmx_files_open_as_the_expected_documents() {
         got.push_str(&format!("{name}: {line}\n"));
     }
     let want =
-        std::fs::read_to_string(root.join("crates/lensbench-combo/tests/data/zmx_outline.txt"))
+        std::fs::read_to_string(root.join("crates/lensbench-docedit/tests/data/zmx_outline.txt"))
             .unwrap_or_default();
     if got != want {
         let at = std::env::temp_dir().join("zmx_outline.txt");
@@ -159,7 +159,7 @@ fn multi_config_zmx_opens_with_states() {
     }
     let _ = std::fs::remove_dir_all(&lb);
     let want =
-        std::fs::read_to_string(root.join("crates/lensbench-combo/tests/data/zmx_configs.txt"))
+        std::fs::read_to_string(root.join("crates/lensbench-docedit/tests/data/zmx_configs.txt"))
             .unwrap_or_default();
     if got != want {
         let at = std::env::temp_dir().join(format!("zmx_configs_{}.txt", std::process::id()));
