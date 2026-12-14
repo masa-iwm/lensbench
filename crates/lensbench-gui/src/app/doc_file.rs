@@ -15,8 +15,8 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     v
 }
 
-/// 作業の状態（eframe の保存）に組合せを書く形: プロジェクトと `gui.view`（[`project_file`]）。組合せ自身の
-/// 直列化は持たない。読めない（前の版の形など）ときは空の組合せ
+/// 試験だけ: 保存の形（[`project_file`]）から組合せに戻す（前の開き方・作業の保存との照合）
+#[cfg(test)]
 pub(crate) mod stored {
     use super::*;
 
@@ -26,6 +26,19 @@ pub(crate) mod stored {
         apply_view(&mut c, v.get("gui"));
         Some(c)
     }
+}
+
+/// 開くファイルから作った組合せ c を、開く文書の写しにする: 保存の形で作り直し、ファイルの見え方 gui（`gui` の欄。
+/// 無ければ c の見え方のまま）を戻し、面の並びが変わった要素の上書きを外して、面の上書きを中身へ入れる（入れる前を
+/// 持つと、開いただけで未保存になる）。保存の形から作り直せなければ誤り
+pub(crate) fn opened(c: &Combo, gui: Option<&Value>) -> Result<crate::combo_doc::DocMark, String> {
+    let v = project_file(c);
+    let mut c = Combo::from_project(&v, Path::new(""))?;
+    apply_view(&mut c, v.get("gui"));
+    apply_view(&mut c, gui);
+    c.drop_stale_edits();
+    c.bake_edits();
+    Ok(crate::combo_doc::DocMark::of_combo(c))
 }
 
 /// 組合せの文書（型つきのプロジェクト。多重構成の表の行は状態のピックアップに戻す）

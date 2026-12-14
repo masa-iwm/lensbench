@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 /// 下書きの Worker の `doc_peek` {file}: プロジェクトの .json の `gui`（見え方）・`design`（パネルの設定）と、ブロックで
-/// 書いたか（`blocks`）。ブロックのプロジェクトは組合せ（`combo`。読めなければ理由）
+/// 書いたか（`blocks`）。ブロックのプロジェクトは開く文書（`doc`、保存の形と `gui.view`。読めなければ理由）
 pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     let f = p["file"].as_str().ok_or("doc_peek needs file")?;
     let list = |k: &str| -> Vec<std::path::PathBuf> {
@@ -39,8 +39,9 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     if v.get("blocks").is_some() {
         let abs = crate::combo_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
+        let gui = v.get("gui").filter(|g| !g.is_null());
         match crate::combo::Combo::from_project(&v, base) {
-            Ok(c) => out["combo"] = crate::app::doc_file::project_file(&c),
+            Ok(c) => put_doc(&c, gui, &mut out),
             Err(e) => {
                 // 読めないプロジェクト（stage が load）は、開く側が系として読んで誤りを出す
                 let load = lensbench_project::Project::from_json(&v.to_string()).is_err();
@@ -50,6 +51,17 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         }
     }
     Ok(out)
+}
+
+/// ファイルから作った組合せ c を開く文書（[`crate::app::doc_file::opened`]）にして out の doc に（保存の形）
+fn put_doc(c: &crate::combo::Combo, gui: Option<&Value>, out: &mut Value) {
+    match crate::app::doc_file::opened(c, gui) {
+        Ok(m) => out["doc"] = m.file(),
+        Err(e) => {
+            out["stage"] = Value::from("combo");
+            out["why"] = Value::from(e);
+        }
+    }
 }
 
 /// .zmx・システムファイルを組合せにして out の combo に。できなければ理由 why と止まった段 stage（load: 系として
@@ -63,7 +75,7 @@ fn peek_file(
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
     match crate::combo::Combo::from_zmx(path, glass_dirs, lens_catalogs) {
-        Ok(c) => out["combo"] = crate::app::doc_file::project_file(&c),
+        Ok(c) => put_doc(&c, None, out),
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
@@ -104,7 +116,7 @@ fn doc_peek_reads_gui_and_blocks() {
     };
     // 組合せはプロジェクトと gui.view の形（[`crate::app::doc_file::project_file`]）
     let p8 = peek("P8_catalog_two.json");
-    let parts: Vec<&Value> = p8["combo"]["blocks"]
+    let parts: Vec<&Value> = p8["doc"]["blocks"]
         .as_array()
         .unwrap()
         .iter()
@@ -118,12 +130,12 @@ fn doc_peek_reads_gui_and_blocks() {
             {"type": "air", "t": 9}]}"#)
     .unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();
-    assert_eq!(v["combo"]["blocks"][2]["id"], "A", "{v}");
+    assert_eq!(v["doc"]["blocks"][2]["id"], "A", "{v}");
     assert!(v.get("stage").is_none(), "{v}");
     // 読めない系ファイルは combo なし（理由 why）。系ファイルは .zmx と同じく組合せにする
     lensbench_core::vfs::write(&f, r#"{"surfaces": []}"#).unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();
-    assert!(v.get("combo").is_none() && v["why"].is_string(), "{v}");
+    assert!(v.get("doc").is_none() && v["why"].is_string(), "{v}");
     assert_eq!(
         (&v["blocks"], &v["zmx"]),
         (&serde_json::json!(false), &serde_json::json!(true))
@@ -147,9 +159,7 @@ fn doc_peek_reads_gui_and_blocks() {
     .unwrap();
     std::fs::remove_file(&real).ok();
     assert!(
-        v["combo"]["blocks"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty()),
+        v["doc"]["blocks"].as_array().is_some_and(|a| !a.is_empty()),
         "{v}"
     );
     assert!(
@@ -224,7 +234,7 @@ fn readable_files_open_as_combos() {
             unread += 1;
             continue;
         };
-        if v.get("combo").is_some() {
+        if v.get("doc").is_some() {
             opened += 1;
         } else if v["stage"] == "load" {
             unread += 1;
@@ -307,7 +317,7 @@ fn zmx_with_object_comment_and_pickup_opens_as_combo() {
     }))
     .unwrap();
     std::fs::remove_file(&f).ok();
-    assert!(v.get("combo").is_some(), "{v}");
+    assert!(v.get("doc").is_some(), "{v}");
 }
 
 /// 構成 1 は読めて構成 2 だけ読めない多重構成の .zmx は、stage が load で読めない構成の番号 config を返す
@@ -338,10 +348,71 @@ fn zmx_with_unreadable_second_config_names_it() {
     }))
     .unwrap();
     std::fs::remove_file(&f).ok();
-    assert!(v.get("combo").is_none(), "{v}");
+    assert!(v.get("doc").is_none(), "{v}");
     assert_eq!(
         (&v["stage"], &v["config"]),
         (&serde_json::json!("load"), &serde_json::json!(2)),
         "{v}"
     );
+}
+
+/// 開く文書（doc）は前の開き方（組合せを保存の形から作り直し、見え方を戻し、面の上書きを中身へ入れて文書にする）と
+/// 同じ文書と見え方: 例題のプロジェクトの全部と照合の .zmx の全部
+#[cfg(test)]
+#[test]
+fn opened_doc_matches_the_combination_path() {
+    use crate::combo::Combo;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let glass = root.join("tests/glass").display().to_string();
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(root.join("examples/projects"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    for e in std::fs::read_dir(root.join("tests/refs"))
+        .unwrap()
+        .flatten()
+    {
+        files.push(e.path().join("system.zmx"));
+    }
+    files.retain(|f| f.is_file());
+    files.sort();
+    let (mut json, mut zmx) = (0, 0);
+    for f in &files {
+        let v = doc_peek(
+            &serde_json::json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+        )
+        .unwrap();
+        let is_zmx = v["zmx"] == true;
+        let c = if is_zmx {
+            Combo::from_zmx(f, &[glass.clone().into()], &[]).ok()
+        } else {
+            let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+            let abs = crate::combo_from::absolute(f);
+            Combo::from_project(&p, abs.parent().unwrap()).ok()
+        };
+        let Some(c) = c else {
+            assert!(v.get("doc").is_none(), "{}", f.display());
+            continue;
+        };
+        // 前の開き方
+        let mut c =
+            crate::app::doc_file::stored::read(&crate::app::doc_file::project_file(&c)).unwrap();
+        crate::app::doc_file::apply_view(&mut c, v.get("gui"));
+        c.drop_stale_edits();
+        c.bake_edits();
+        let want = crate::combo_doc::ComboDoc::new(c).mark_ref();
+        let m = crate::combo_doc::DocMark::of_stored(v["doc"].clone());
+        let mut d = crate::combo_doc::ComboDoc::default();
+        d.open(m, std::path::Path::new("")).unwrap();
+        let got = d.mark_ref();
+        assert_eq!(got.file(), want.file(), "{}", f.display());
+        assert!(got.view == want.view, "{}", f.display());
+        if is_zmx {
+            zmx += 1;
+        } else {
+            json += 1;
+        }
+    }
+    assert!(json > 20 && zmx > 20, "{json} {zmx}");
 }

@@ -65,6 +65,26 @@ impl DocMark {
         })
     }
 
+    /// 組合せ c（ファイル・見本から作った）の文書の写し: id を固め、正（書けなければ c のプロジェクトの JSON）と
+    /// c の見え方。組合せから文書にする所はここと [`ComboDoc::replace`] だけ
+    pub(crate) fn of_combo(mut c: Combo) -> DocMark {
+        c.freeze_ids();
+        c.drop_hidden_lead();
+        let view = crate::gui_view::GuiView::of(&c);
+        match crate::app::doc_file::doc_of(&c) {
+            Ok(t) => DocMark {
+                truth: Some(t),
+                view,
+                raw: None,
+            },
+            Err(_) => DocMark {
+                truth: None,
+                view,
+                raw: Some(Box::new(c.project())),
+            },
+        }
+    }
+
     /// 保存するプロジェクトの形 v の写し。正として読めなければ正なし（v をそのまま持つ）
     pub(crate) fn of_stored(v: serde_json::Value) -> DocMark {
         DocMark::of_file(&v).unwrap_or_else(|_| {
@@ -282,9 +302,9 @@ impl ComboDoc {
         d
     }
 
-    /// 別の文書を開いた: 正は組合せから作り直し、前の文書との差を操作にしない
-    pub(crate) fn open(&mut self, combo: Combo) {
-        self.replace(combo);
+    /// 別の文書 m を開いた: 前の文書との差を操作にしない。work は相対パスの元
+    pub(crate) fn open(&mut self, m: DocMark, work: &std::path::Path) -> Result<(), String> {
+        self.put_mark(m, work)
     }
 
     /// 文書の正の JSON。正が無ければ（開いた組合せがプロジェクトとして読めない）その組合せの JSON

@@ -31,8 +31,12 @@ impl Core {
     /// [`Self::open_doc`] の続き。v は下書きの Worker の `doc_peek` の答え（{gui, blocks}。.zmx・読めない
     /// ファイルは None）
     pub(super) fn open_doc_peeked(&mut self, p: &Path, v: Option<&Value>) {
-        // 同梱の組合せか、ブロックから作った組合せ（doc_peek の combo、文書モデル 1 段目）
-        let made = |v: &Value| doc_file::stored::read(v.get("combo")?);
+        // ファイルから作った開く文書（doc_peek の doc。見え方を戻し、面の上書きを中身へ入れた保存の形）
+        let made = |v: &Value| {
+            v.get("doc")
+                .cloned()
+                .map(crate::combo_doc::DocMark::of_stored)
+        };
         let name = p
             .file_name()
             .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into());
@@ -41,16 +45,21 @@ impl Core {
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
             self.d.docs.opening = self.push_doc(trf("Open {}", &[&name]));
         }
-        if let Some(mut c) = v.and_then(made) {
-            // ブロックから作った組合せに見る状態（ロック・今の状態）を戻し、面の上書きを中身へ入れてから
-            // 「保存した形」にする。入れる前を持つと、開いただけで未保存になる
-            doc_file::apply_view(&mut c, v.and_then(|v| v.get("gui")));
-            c.drop_stale_edits();
-            c.bake_edits();
+        if let Some(m) = v.and_then(made) {
+            // 相対パスの元は doc_peek と同じく絶対パスのファイルのフォルダ
+            let abs = crate::combo_from::absolute(p);
+            let work = abs.parent().unwrap_or(Path::new("")).to_path_buf();
+            if let Err(e) = self.d.doc.open(m, &work) {
+                self.revert_open();
+                return self.fail(trf(
+                    "{} can't be opened (it can't be written as a combination: {})",
+                    &[&name, &e],
+                ));
+            }
+            // パネルの設定は開けてから（開けなければ前のファイルの設定のまま）
             if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }
-            self.d.doc.open(c);
             self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
@@ -122,10 +131,9 @@ impl Core {
         let b = lensbench_core::vfs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let v: Value = serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
         let base = p.parent().unwrap_or(Path::new(""));
-        let mut c = combo::Combo::from_project(&v, base)?;
-        c.drop_stale_edits();
-        c.bake_edits();
-        self.d.doc.open(c);
+        let c = combo::Combo::from_project(&v, base)?;
+        let m = doc_file::opened(&c, v.get("gui"))?;
+        self.d.doc.open(m, base)?;
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
         self.d.p.combo_view = combo::View::default();

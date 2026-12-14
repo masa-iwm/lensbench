@@ -113,7 +113,7 @@ impl Core {
         // 開くのと同じく、組合せを通して id を付けた文書にする
         let mut c = Combo::from_project(p, &self.d.work).ok()?;
         view.apply_to(&mut c);
-        Some(crate::combo_doc::ComboDoc::new(c).mark_ref())
+        Some(crate::combo_doc::DocMark::of_combo(c))
     }
 }
 
