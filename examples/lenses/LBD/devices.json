@@ -588,7 +588,7 @@
             "prnu_pct": 0.5,
             "qe_at": [
               0.525,
-              0.6
+              0.3
             ],
             "snr_max_db": 40.1,
             "dynamic_range_db": 73.0,

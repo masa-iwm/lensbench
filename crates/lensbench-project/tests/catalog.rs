@@ -635,6 +635,27 @@ fn camera_items_give_the_project_sensor_of_the_mode() {
 }
 
 #[test]
+fn polarizer_camera_gives_the_unpolarized_qe() {
+    // カタログの qe は透過軸に沿った直線偏光での値。プロジェクトのセンサには偏光していない光の値
+    // （qe × (1 + 1/消光比) / 2）を渡し、EMVA 1288 の 1 点（偏光していない光）と比べても注意は出ない
+    let c = devices();
+    let (s, notes) = c.camera_sensor("CAM-5P-GE", None, None).unwrap();
+    let want = 0.596 * (1.0 + 1.0 / 300.0) / 2.0;
+    assert!(
+        (s.qe_at(0.55).unwrap() - want).abs() < 1e-12,
+        "{}",
+        s.qe_at(0.55).unwrap()
+    );
+    // 消光比の表の外は端の値（0.35 µm は 0.45 µm の 120）
+    assert!((s.qe_at(0.35).unwrap() - 0.342 * (1.0 + 1.0 / 120.0) / 2.0).abs() < 1e-12);
+    assert!(notes.iter().any(|n| n.contains("unpolarized")), "{notes:?}");
+    assert!(
+        !notes.iter().any(|n| n.contains("EMVA 1288 value")),
+        "{notes:?}"
+    );
+}
+
+#[test]
 fn camera_qe_far_from_the_emva_point_is_noted() {
     let mut c = devices();
     let Some(lensbench_project::device_item::CameraItem { modes, .. }) = c

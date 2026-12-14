@@ -25,7 +25,8 @@ pub struct SensorSpec {
     #[serde(default, skip_serializing_if = "SensorFilter::is_mono")]
     pub filter: SensorFilter,
     /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は
-    /// `{"r": 表, "g": 表, "b": 表}`
+    /// `{"r": 表, "g": 表, "b": 表}`。偏光（`filter` が polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE
+    /// （偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）
     pub qe: CatalogQe,
     /// 量子効率の出どころ
     pub qe_from: QeFrom,
@@ -89,9 +90,9 @@ pub enum BayerOrder {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PolarizerFilter {
-    /// 2×2 の超画素の偏光子の角度 [deg]（上の行の左・右、下の行の左・右）
+    /// 2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る
     pub layout: [f64; 4],
-    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で分からない
+    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。省略で分からない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extinction: Option<Qe>,
 }
@@ -588,8 +589,17 @@ impl CameraItem {
         channel: Option<Channel>,
     ) -> Result<(Sensor, Vec<String>), String> {
         let s = self.sensor_spec(sensors)?;
-        let qe = s.qe.pick(channel)?;
+        let mut qe = s.qe.pick(channel)?;
         let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
+        if let SensorFilter::Polarizer { polarizer } = &s.filter {
+            // カタログの qe は透過軸に沿った直線偏光での値。光の計算は偏光の状態を持たないので、偏光していない光の値にする
+            qe = unpolarized_qe(&qe, polarizer.extinction.as_ref());
+            notes.push(
+                "polarizer sensor: the sensor gets the QE for unpolarized light (the catalog QE along \
+                 the transmission axis × (1 + 1/extinction) / 2); the polarizer of each pixel is not modeled"
+                    .into(),
+            );
+        }
         let mut out = Sensor {
             pixel_um: s.pixel_um,
             pixels: s.pixels,
@@ -612,6 +622,36 @@ impl CameraItem {
         }
         out.check()?;
         Ok((out, notes))
+    }
+}
+
+/// 偏光のセンサの、透過軸に沿った直線偏光での量子効率 → 偏光していない光での量子効率（`qe × (1 + 1/消光比) / 2`）。
+/// 消光比は波長の表なら各点の波長で引き（表の外は端の値）、無ければ消光比を無限とみる。量子効率が数 1 つで消光比が表のときは、
+/// 表の最小の消光比を使う（消光比は 40 を超えるので、差は 1/40 / 2 より小さい）
+fn unpolarized_qe(qe: &Qe, ext: Option<&Qe>) -> Qe {
+    let er_at = |l: f64| -> f64 {
+        match ext {
+            None => f64::INFINITY,
+            Some(Qe::Flat(e)) => *e,
+            Some(Qe::Table(t)) => interp(t, l).unwrap_or_else(|| {
+                if t.first().is_some_and(|r| l < r[0]) {
+                    t[0][1]
+                } else {
+                    t.last().map_or(f64::INFINITY, |r| r[1])
+                }
+            }),
+        }
+    };
+    let f = |q: f64, er: f64| q * (1.0 + 1.0 / er) / 2.0;
+    match qe {
+        Qe::Table(t) => Qe::Table(t.iter().map(|&[l, q]| [l, f(q, er_at(l))]).collect()),
+        Qe::Flat(q) => {
+            let er = match ext {
+                Some(Qe::Table(t)) => t.iter().map(|r| r[1]).fold(f64::INFINITY, f64::min),
+                _ => er_at(0.0),
+            };
+            Qe::Flat(f(*q, er))
+        }
     }
 }
 

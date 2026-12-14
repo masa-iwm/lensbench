@@ -3194,10 +3194,10 @@
               "type": "null"
             }
           ],
-          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で分からない"
+          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。省略で分からない"
         },
         "layout": {
-          "description": "2×2 の超画素の偏光子の角度 [deg]（上の行の左・右、下の行の左・右）",
+          "description": "2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る",
           "items": {
             "format": "double",
             "type": "number"
@@ -3781,7 +3781,7 @@
         },
         "qe": {
           "$ref": "#/$defs/CatalogQe",
-          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`"
+          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` が polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）"
         },
         "qe_from": {
           "$ref": "#/$defs/QeFrom",

@@ -370,6 +370,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   - センサはカタログ全体の `sensors`（センサの型番 → `pixel_um`・`pixels`・`filter`・`qe`・`qe_from`）に書き、品は `camera.sensor_model`
     で引く（`sensors` に無いセンサは品の `camera.sensor` に同じ形で書く。両方は誤り）。`filter` は `mono`（既定）・`{"bayer": "RGGB"}`
     （`qe` は `{"r": 表, "g": 表, "b": 表}`）・`{"polarizer": {"layout": [90, 45, 135, 0], "extinction": 数か表}}`
+    （偏光は 2×2 の画素の偏光子の透過軸の角度（光の来る側から見て、画像の右向きから上向きへ回る向きが正）と消光比。`qe` は透過軸に沿った直線偏光での QE で、偏光していない光ではおよそ半分。プロジェクトのセンサには偏光していない光の QE（`qe × (1 + 1/消光比) / 2`）を渡す。
+    カラーの偏光のセンサ（偏光子の下にベイヤー）はまだ書けない）
   - `qe_from`（必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
     （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた。測った点が無く縦に合わせずに写したときは `scaled_at_um` を書かない）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
     量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
