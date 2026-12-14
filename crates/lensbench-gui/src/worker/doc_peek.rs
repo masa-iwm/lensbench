@@ -53,19 +53,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// .zmx から作った組合せ c を開く文書（[`crate::app::doc_file::opened`]）にして out の doc に（保存の形）
-fn put_doc(c: &crate::combo::Combo, out: &mut Value) {
-    let v = crate::app::doc_file::project_file(c);
-    match crate::app::doc_file::opened(&v, std::path::Path::new(""), None) {
-        Ok(m) => out["doc"] = m.file(),
-        Err(e) => {
-            out["stage"] = Value::from("combo");
-            out["why"] = Value::from(e);
-        }
-    }
-}
-
-/// .zmx・システムファイルを組合せにして out の combo に。できなければ理由 why と止まった段 stage（load: 系として
+/// .zmx・システムファイルを開く文書にして out の doc に（保存の形）。できなければ理由 why と止まった段 stage（load: 系として
 /// 読めない、combo: 読めるが組合せで書けない）、読めなかった構成 config。読込は 1 回だけ（読めないファイルは
 /// 開く側が系として読んで、硝材が無いときの案内などを出す）
 fn peek_file(
@@ -75,8 +63,19 @@ fn peek_file(
     out: &mut Value,
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
-    match crate::combo::Combo::from_zmx(path, glass_dirs, lens_catalogs) {
-        Ok(c) => put_doc(&c, out),
+    match crate::combo_from::zmx_doc(path, glass_dirs, lens_catalogs) {
+        Ok((truth, mc_comments)) => {
+            let view = crate::gui_view::GuiView {
+                mc_comments,
+                ..Default::default()
+            };
+            let m = crate::combo_doc::DocMark {
+                truth: Some(truth),
+                view,
+                raw: None,
+            };
+            out["doc"] = m.file();
+        }
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());

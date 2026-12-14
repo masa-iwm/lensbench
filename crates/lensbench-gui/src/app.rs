@@ -82,9 +82,11 @@ use serde_json::{json, Map, Value};
 mod combo_ops;
 
 use crate::argform;
-use crate::catalog::{self, Browser, Combo};
+use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
 use crate::combo;
+#[cfg(test)]
+use crate::combo::Combo;
 use crate::combo_doc::Snap;
 use crate::figures;
 use crate::i18n::{self, n_, tr, trf, Lang};

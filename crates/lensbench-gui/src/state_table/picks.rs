@@ -5,7 +5,9 @@ use super::*;
 use crate::combo::McPick;
 #[cfg(test)]
 use lensbench_combo::sys_parts::SysParts;
-use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
+#[cfg(test)]
+use lensbench_project::state_picks::{FaceAt, ItemAt, SystemAt};
+use lensbench_project::state_picks::{StatePick, ValueAt};
 use std::collections::BTreeSet;
 
 fn sys_key(q: SysQ) -> String {
@@ -466,6 +468,7 @@ pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> 
 
 /// 組合せの行のピックアップを、v（組合せの書き出し）のプロジェクトの状態のピックアップ（`states[].picks`）に書く。
 /// 書けないもの（元の要素・群がブロックにならないなど）は書かない
+#[cfg(test)]
 pub(crate) fn to_states(c: &Combo, v: &mut Value) {
     let grouped = c.blocks(&mut Vec::new());
     let put = |owner: Option<&str>, list: &[McPick], v: &mut Value| {
@@ -505,6 +508,7 @@ fn face_field(key: &str) -> Option<&'static str> {
 }
 
 /// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
+#[cfg(test)]
 fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt> {
     // 今の系にある要素の id
     let id = |id: &str| {
@@ -643,6 +647,7 @@ fn row_item_of(c: &dyn McRead, r: &ValueAt) -> Option<(Option<Id>, Item)> {
 }
 
 /// 組合せの行のピックアップ pk（持ち主 owner）を、v（組合せの書き出し）の状態 `pk.to` のピックアップに書く。書けたか
+#[cfg(test)]
 fn to_state(
     c: &Combo,
     grouped: &BTreeSet<String>,

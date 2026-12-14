@@ -47,7 +47,7 @@ pub use state_faces::state_face_ops;
 pub mod state_set;
 pub mod state_sys;
 pub mod states;
-mod surf_list;
+pub(crate) mod surf_list;
 pub mod write_face;
 mod zgroup;
 mod zmx_info;

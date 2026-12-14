@@ -11,16 +11,15 @@ use std::path::{Path, PathBuf};
 use lensbench_core::solves::SolveKind;
 use lensbench_core::surface::SurfType;
 use lensbench_core::System;
+use lensbench_project::Project;
 use serde_json::{json, Map, Value};
-
-use crate::combo::{Combo, ElemKind};
 
 #[doc(hidden)]
 pub mod reversed;
 
 /// 系 s（.zmx を構成 1 で読んだもの）を、p（[`lensbench_project::zmx_project`] の設定）の blocks を要素に分けた
-/// 組合せにする。同じ系にならなければ None
-pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Option<Combo> {
+/// 文書（[`crate::doc_open::open`] の形）にする。同じ系にならなければ None
+pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Option<Project> {
     // 鏡で折り返して同じ面を戻る系（ダブルパス）は、往きの要素と「往路を戻る」鏡にまとめてみる。
     // 同じ系にならなければ、今までどおり戻りも別の要素にする
     // 前の玉を裏返した処方の玉は、前の玉の処方の裏返しにしてみる（同じ系にならなければ別の処方のまま）
@@ -39,14 +38,14 @@ pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Opti
 }
 
 /// 多重構成の .zmx（構成ごとの系 cfgs、p は [`lensbench_project::zmx_project`] の設定と状態「Config k」）を、
-/// 構成 1 で要素に分け、構成 k の違いを状態の値（面の上書き・絞りの面・空気・系の値）にした組合せにする。
+/// 構成 1 で要素に分け、構成 k の違いを状態の値（面の上書き・絞りの面・空気・系の値）にした文書にする。
 /// 面の数・種類・ソルブ・ピックアップが構成で違うなど書けない違いがあるか、状態ごとに同じ系にならなければ None
 pub fn split_configs(
     cfgs: &[System],
     p: &Value,
     base: &Path,
     glass_dirs: &[PathBuf],
-) -> Option<Combo> {
+) -> Option<Project> {
     // ダブルパスは往きの要素と「往路を戻る」鏡にまとめてみる（[`split`] と同じ）
     [true, false]
         .into_iter()
@@ -59,7 +58,7 @@ fn split_configs_with(
     base: &Path,
     glass_dirs: &[PathBuf],
     dp: bool,
-) -> Option<Combo> {
+) -> Option<Project> {
     let s0 = cfgs.first()?;
     let a = split_parts(s0, p, dp)?;
     let sts = p["states"].as_array()?;
@@ -85,7 +84,8 @@ fn split_configs_with(
     finish(v, &cfgs[0], &cfgs, &a.folded, base, glass_dirs)
 }
 
-/// 分けたプロジェクト v を組合せにする。系 s（状態があれば状態ごとの系 cfgs）と同じにならなければ None
+/// 分けたプロジェクト v を開く文書にする。組合せの欄で書けない要素（ブロックのまま持つ要素）があるか、系 s（状態があれば
+/// 状態ごとの系 cfgs）と同じにならなければ None
 fn finish(
     mut v: Value,
     s: &System,
@@ -93,7 +93,7 @@ fn finish(
     loose: &BTreeSet<usize>,
     base: &Path,
     glass_dirs: &[PathBuf],
-) -> Option<Combo> {
+) -> Option<Project> {
     // .zmx の膜ファイル（フォルダの中なら相対パス。材料の検索フォルダで見つけたものはそこからの相対パスで、
     // 開くときも検索フォルダから引く。別の PC へ持っていっても絶対パスが残らないように）
     if let Some(f) = &s.coating_file {
@@ -112,11 +112,10 @@ fn finish(
             None => f.to_string_lossy().into_owned(),
         });
     }
-    let c = Combo::from_project(&v, base).ok()?;
-    if c.picks.iter().any(|q| q.kind == ElemKind::Raw) {
+    let q = crate::doc_open::open(&v, base).ok()?;
+    if crate::doc_open::has_raw(&q) {
         return None;
     }
-    let q = c.to_project().ok()?;
     let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
     // 構成ごとの展開で同じファイルを読み直さない（多重構成で構成の数の 2 乗になっていた）
     let cache = lensbench_project::SourceCache::default();
@@ -163,7 +162,7 @@ fn finish(
             same(&q.with_state(n).ok()?, &as_written(sk)?)?;
         }
     }
-    Some(c)
+    Some(q)
 }
 
 /// 構成 sk の、構成 1（s0、a はそれを分けたもの）との違いを状態の set（ブロック id → 値）に。状態で変える

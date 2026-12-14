@@ -92,13 +92,13 @@ fn zmx_text_rows(txt: &str, op: &str, n: usize) -> Vec<BTreeMap<usize, String>> 
     out
 }
 
-/// 多重構成の .zmx の文の行を組合せに: コメントの行（MCOM）は構成ごとの文のコメント行に、題名（LTTL）は構成（状態）の
-/// 名前に（空・重なる題名は「Config k」のまま）。読めなければ何もしない
-fn zmx_text_rows_into(c: &mut Combo, f: &Path, n: usize) {
+/// 多重構成の .zmx の文の行を文書 q に: 題名（LTTL）は構成（状態）の名前に（空・重なる題名は「Config k」のまま）。
+/// コメントの行（MCOM）は構成ごとの文のコメント行にして返す（多重構成の表の見え方）。読めなければ何もしない
+fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::combo::McComment> {
     let Ok(txt) = lensbench_core::glass::read_text(f) else {
-        return;
+        return Vec::new();
     };
-    c.mc_comments = zmx_text_rows(&txt, "MCOM", n)
+    let mut comments: Vec<crate::combo::McComment> = zmx_text_rows(&txt, "MCOM", n)
         .into_iter()
         .map(|m| crate::combo::McComment {
             base: String::new(),
@@ -111,11 +111,27 @@ fn zmx_text_rows_into(c: &mut Combo, f: &Path, n: usize) {
     if let Some(titles) = zmx_text_rows(&txt, "LTTL", n).into_iter().next() {
         for (k, title) in titles {
             let from = format!("Config {k}");
-            if c.has_state(&from) {
-                let _ = c.rename_state(&from, &title);
+            let to = title.trim();
+            let taken = |n: &str| q.states.iter().any(|s| s.name == n);
+            if to.is_empty() || to == from || taken(to) || !taken(&from) {
+                continue;
+            }
+            let op = lensbench_project::doc_ops::DocOp::RenameState {
+                state: from.clone(),
+                to: to.to_string(),
+            };
+            let Ok(r) = lensbench_project::doc_ops::apply(q, &[op]) else {
+                continue;
+            };
+            *q = r;
+            for c in &mut comments {
+                if let Some(x) = c.values.remove(&from) {
+                    c.values.insert(to.to_string(), x);
+                }
             }
         }
     }
+    comments
 }
 
 /// 多重構成の .zmx の構成ごとの系。読めない構成があれば、その番号を付けた誤り
@@ -152,15 +168,16 @@ fn load_each_config(
         .collect()
 }
 
-impl Combo {
-    /// .zmx・システムファイルを、まるごと取り込む要素 1 つの組合せにする（書ければ要素に分ける）。多重構成の .zmx は
-    /// 構成ごとの状態「Config k」を持つ組合せにする（書ければ構成 1 で要素に分け、構成ごとの違いを状態の値に）。プロジェクトで書けない設定があり、作り直した系が
-    /// 元（多重構成なら構成ごと）と違えば誤り。誤りは読めなかったか（[`OpenErr::Load`]）、組合せで書けないか
-    pub fn from_zmx(
-        f: &Path,
-        glass_dirs: &[PathBuf],
-        lens_catalogs: &[PathBuf],
-    ) -> Result<Combo, OpenErr> {
+/// .zmx・システムファイルを、まるごと取り込む zmx ブロック 1 つの開く文書（[`crate::doc_open::open`] の形）にする
+/// （書ければ要素に分ける）と、多重構成の .zmx のコメント行。多重構成の .zmx は構成ごとの状態「Config k」を持つ
+/// （書ければ構成 1 で要素に分け、構成ごとの違いを状態の値に。題名は状態の名前に）。プロジェクトで書けない設定があり、
+/// 作り直した系が元（多重構成なら構成ごと）と違えば誤り。誤りは読めなかったか（[`OpenErr::Load`]）、書けないか
+pub fn zmx_doc(
+    f: &Path,
+    glass_dirs: &[PathBuf],
+    lens_catalogs: &[PathBuf],
+) -> Result<(Project, Vec<crate::combo::McComment>), OpenErr> {
+    {
         // 組合せの系は一時のフォルダに書いて読むので、パスは作業フォルダから絶対にしておく
         let f = &absolute(f);
         let o = lensbench_project::open::OpenSpec {
@@ -194,20 +211,38 @@ impl Combo {
                 None => vec![s.clone()],
             }
         };
-        let mut c = Combo::written(f, &s, &cfgs, glass_dirs).map_err(OpenErr::Combo)?;
+        let mut q = written(f, &s, &cfgs, glass_dirs).map_err(OpenErr::Combo)?;
+        let mut comments = Vec::new();
         if is_zmx && cfgs.len() > 1 {
-            zmx_text_rows_into(&mut c, f, cfgs.len());
+            comments = zmx_text_rows_into(&mut q, f, cfgs.len());
         }
+        Ok((q, comments))
+    }
+}
+
+impl Combo {
+    /// .zmx・システムファイルの組合せ（[`zmx_doc`] の文書から作り、コメント行を持つ。前の当て方との照合だけが使う）
+    pub fn from_zmx(
+        f: &Path,
+        glass_dirs: &[PathBuf],
+        lens_catalogs: &[PathBuf],
+    ) -> Result<Combo, OpenErr> {
+        let (q, comments) = zmx_doc(f, glass_dirs, lens_catalogs)?;
+        let v = serde_json::to_value(q).map_err(|e| OpenErr::Combo(e.to_string()))?;
+        let mut c = Combo::from_project(&v, Path::new("")).map_err(OpenErr::Combo)?;
+        c.mc_comments = comments;
         Ok(c)
     }
+}
 
-    /// 読めた系 s（多重構成なら構成ごとの系 cfgs）を組合せにする。組合せで同じ系を書けなければ誤り
-    fn written(
-        f: &Path,
-        s: &lensbench_core::System,
-        cfgs: &[lensbench_core::System],
-        glass_dirs: &[PathBuf],
-    ) -> R<Combo> {
+/// 読めた系 s（多重構成なら構成ごとの系 cfgs）を開く文書にする。同じ系を書けなければ誤り
+fn written(
+    f: &Path,
+    s: &lensbench_core::System,
+    cfgs: &[lensbench_core::System],
+    glass_dirs: &[PathBuf],
+) -> R<Project> {
+    {
         // ブロックのパスはファイルの名前だけ（プロジェクトの相対パスはフォルダ base から）
         let name = f.file_name().ok_or("no file name")?.to_string_lossy();
         let p = lensbench_project::zmx_project(cfgs, &name)?;
@@ -219,8 +254,8 @@ impl Combo {
         } else {
             crate::combo_split::split_configs(cfgs, &p, base, glass_dirs)
         };
-        if let Some(c) = c {
-            return Ok(c);
+        if let Some(q) = c {
+            return Ok(q);
         }
         let q = lensbench_project::Project::from_json(&p.to_string())?;
         let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
@@ -258,9 +293,11 @@ impl Combo {
                 None => e.to_string(),
             })?;
         }
-        Combo::from_project(&p, base)
+        crate::doc_open::open(&p, base)
     }
+}
 
+impl Combo {
     /// プロジェクトの JSON（`gui` は見ない）を組合せにする。相対パスは base から。組合せで同じ系を書けなければ誤り
     pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
         let v = prepare(v, base);

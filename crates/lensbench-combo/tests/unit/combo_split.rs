@@ -79,9 +79,9 @@ mod tests {
         };
         let (s, p) = with(FieldCond::Position { surf: 3 });
         let c = split(&s, &p, f.parent().unwrap(), &glass).expect("split");
-        assert_eq!(c.elems().len(), 5);
+        assert_eq!(lensbench_combo::beam_doc::elem_ids(&c).len(), 5);
         assert_eq!(
-            c.project()["fields"]["solve"],
+            serde_json::to_value(&c).unwrap()["fields"]["solve"],
             json!({"cond": "position", "surface": {"block": "L2", "surface": 0}})
         );
         // 物体面・像面はそのまま（この条件は解けないので、分けた並びの値だけを見る）

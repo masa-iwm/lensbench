@@ -5,6 +5,7 @@
 use super::*;
 
 /// 組合せを書くプロジェクト（ブロックと `gui.view`）
+#[cfg(test)]
 pub(crate) fn project_file(c: &Combo) -> Value {
     let mut v = c.project();
     crate::state_table::picks_to_states(c, &mut v);
@@ -65,6 +66,7 @@ pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
 }
 
 /// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び・状態だけの値を使うと選んだ状態）
+#[cfg(test)]
 pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
     crate::gui_view::GuiView::of(c).to_map()
 }

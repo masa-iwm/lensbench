@@ -50,6 +50,20 @@ impl Pick {
     }
 }
 
+/// 面の並び ss を欄の行にして書き戻した形（既定の値の項目は書かない。平面は半径を書かない）。書けなければ None
+pub(crate) fn rows_written(
+    ss: &[lensbench_project::SurfSpec],
+) -> Option<Vec<lensbench_project::SurfSpec>> {
+    let rows: Vec<Value> = ss
+        .iter()
+        .map(|s| {
+            let v = serde_json::to_value(s).ok()?;
+            Some(compact(&crate::combo_from::row(&v)))
+        })
+        .collect::<Option<_>>()?;
+    serde_json::from_value(Value::Array(rows)).ok()
+}
+
 /// 面の JSON（既定の値の項目は書かない。読んだプロジェクトの面と同じ形）
 fn compact(r: &SurfRow) -> Value {
     let mut v = r.json();

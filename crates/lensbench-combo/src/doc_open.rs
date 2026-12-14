@@ -32,6 +32,7 @@ pub fn open(v: &Value, base: &Path) -> R<Project> {
     check_list(top_elems(&p), false)?;
     check_states(&p)?;
     name_elems(&mut p);
+    norm_surfaces(&mut p);
     norm_states(&mut p);
     Ok(p)
 }
@@ -210,60 +211,7 @@ fn find<'a>(bs: &'a [Block], id: &str) -> Option<&'a Block> {
 /// 要素のブロックの id: 持つ id は先に取り（重なれば前の要素だけ）、無い要素はカタログの玉なら型番（重なれば `#k`）、
 /// ほかは種類の頭と番号（組合せの `ids_all` と同じ決め方）。前の絞り・空気・最後の検出器は要素でない
 fn name_elems(p: &mut Project) {
-    /// 要素の場所（並びの選び＝0 は群の中か最上位、1〜3 は BS の口 B・C・D の先、と番号の列）
-    type At = Vec<(usize, usize)>;
-    fn elems(bs: &[Block], top: bool, skip: usize, at: &At, out: &mut Vec<At>) {
-        let n = bs.len();
-        for (k, b) in bs.iter().enumerate().skip(skip) {
-            if matches!(b, Block::Air { .. })
-                || (top && k + 1 == n && matches!(b, Block::Detector(_)))
-            {
-                continue;
-            }
-            let mut here = at.clone();
-            here.push((0, k));
-            match b {
-                Block::Group { blocks, .. } if group_holds(b) => {
-                    elems(blocks, false, 0, &here, out)
-                }
-                Block::Splitter { spec, .. } if !spec.ports.is_empty() => {
-                    out.push(here.clone());
-                    for (j, l) in [&spec.ports.b, &spec.ports.c, &spec.ports.d]
-                        .into_iter()
-                        .enumerate()
-                    {
-                        let mut sub = here.clone();
-                        sub.push((j + 1, usize::MAX));
-                        elems(l, false, 0, &sub, out);
-                    }
-                }
-                _ => out.push(here),
-            }
-        }
-    }
-    fn get<'a>(bs: &'a mut [Block], at: &[(usize, usize)]) -> Option<&'a mut Block> {
-        let ((_, k), rest) = at.split_first()?;
-        let b = bs.get_mut(*k)?;
-        let Some(((sel, _), rest2)) = rest.split_first() else {
-            return Some(b);
-        };
-        let list = match (b, sel) {
-            (Block::Group { blocks, .. }, 0) => blocks,
-            (Block::Splitter { spec, .. }, 1) => &mut spec.ports.b,
-            (Block::Splitter { spec, .. }, 2) => &mut spec.ports.c,
-            (Block::Splitter { spec, .. }, 3) => &mut spec.ports.d,
-            _ => return None,
-        };
-        // 口の先の印（番号 MAX）は選びだけ。群の中は次の項目がそのまま中の番号
-        if *sel == 0 {
-            get(list, rest)
-        } else {
-            get(list, rest2)
-        }
-    }
-    let mut ats = Vec::new();
-    let skip = if lead_at_head(p) { 2 } else { 0 };
-    elems(&p.blocks, true, skip, &Vec::new(), &mut ats);
+    let ats = elem_ats(p);
     let mut taken = BTreeSet::new();
     let fixed: Vec<bool> = ats
         .iter()
@@ -290,6 +238,84 @@ fn name_elems(p: &mut Project) {
         let id = (1..).map(at_k).find(|id| !taken.contains(id)).expect("id");
         taken.insert(id.clone());
         *b.id_mut() = id;
+    }
+}
+
+/// 要素の場所（並びの選び＝0 は群の中か最上位、1〜3 は BS の口 B・C・D の先、と番号の列）
+type At = Vec<(usize, usize)>;
+
+/// 並び bs（top は最上位、頭の skip 個は前の絞り）の要素の場所を out に（場所の頭は at）
+fn elems(bs: &[Block], top: bool, skip: usize, at: &At, out: &mut Vec<At>) {
+    let n = bs.len();
+    for (k, b) in bs.iter().enumerate().skip(skip) {
+        if matches!(b, Block::Air { .. }) || (top && k + 1 == n && matches!(b, Block::Detector(_)))
+        {
+            continue;
+        }
+        let mut here = at.clone();
+        here.push((0, k));
+        match b {
+            Block::Group { blocks, .. } if group_holds(b) => elems(blocks, false, 0, &here, out),
+            Block::Splitter { spec, .. } if !spec.ports.is_empty() => {
+                out.push(here.clone());
+                for (j, l) in [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut sub = here.clone();
+                    sub.push((j + 1, usize::MAX));
+                    elems(l, false, 0, &sub, out);
+                }
+            }
+            _ => out.push(here),
+        }
+    }
+}
+
+/// 場所 at のブロック
+fn get<'a>(bs: &'a mut [Block], at: &[(usize, usize)]) -> Option<&'a mut Block> {
+    let ((_, k), rest) = at.split_first()?;
+    let b = bs.get_mut(*k)?;
+    let Some(((sel, _), rest2)) = rest.split_first() else {
+        return Some(b);
+    };
+    let list = match (b, sel) {
+        (Block::Group { blocks, .. }, 0) => blocks,
+        (Block::Splitter { spec, .. }, 1) => &mut spec.ports.b,
+        (Block::Splitter { spec, .. }, 2) => &mut spec.ports.c,
+        (Block::Splitter { spec, .. }, 3) => &mut spec.ports.d,
+        _ => return None,
+    };
+    // 口の先の印（番号 MAX）は選びだけ。群の中は次の項目がそのまま中の番号
+    if *sel == 0 {
+        get(list, rest)
+    } else {
+        get(list, rest2)
+    }
+}
+
+/// 文書 p の要素の場所（文書の順。前の絞り・空気・最後の検出器と、群の欄で持つ群のブロックを除く）
+fn elem_ats(p: &Project) -> Vec<At> {
+    let mut ats = Vec::new();
+    let skip = if lead_at_head(p) { 2 } else { 0 };
+    elems(&p.blocks, true, skip, &Vec::new(), &mut ats);
+    ats
+}
+
+/// 面の並びの要素（開口でない `surfaces`）の面は、組合せの欄の行で書き戻した形（既定の値を書かない）
+fn norm_surfaces(p: &mut Project) {
+    for at in elem_ats(p) {
+        let Some(b) = get(&mut p.blocks, &at) else {
+            continue;
+        };
+        if crate::row_view::kind(b) != ElemKind::Surfaces {
+            continue;
+        }
+        if let Block::Surfaces { surfaces, .. } = b {
+            if let Some(ss) = crate::combo::surf_list::rows_written(surfaces) {
+                *surfaces = ss;
+            }
+        }
     }
 }
 
@@ -386,4 +412,30 @@ fn norm_states(p: &mut Project) {
             st.system.remove("path");
         }
     }
+}
+
+/// 組合せの欄で書けない要素（ブロックのまま持つ要素）が最上位・群の中にあるか: 群の欄で書けない群、合流・通り抜け・
+/// 途中の検出器、面が 2 つより少ないか欄に無い面（座標ブレークのほかの働きの面）を持つ玉
+pub fn has_raw(p: &Project) -> bool {
+    fn raw(bs: &[Block]) -> bool {
+        bs.iter().any(|b| match b {
+            Block::Air { .. } => false,
+            Block::Group { blocks, .. } => !group_holds(b) || raw(blocks),
+            Block::Lens {
+                source: lensbench_project::LensSource::Surfaces { surfaces },
+                ..
+            } => {
+                surfaces.len() < 2
+                    || surfaces.iter().any(|s| {
+                        let v = serde_json::to_value(s).unwrap_or_default();
+                        !matches!(
+                            crate::combo_from::row(&v).kind,
+                            crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
+                        )
+                    })
+            }
+            b => crate::row_view::kind(b) == ElemKind::Raw,
+        })
+    }
+    raw(top_elems(p))
 }

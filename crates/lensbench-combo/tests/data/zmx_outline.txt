@@ -1,0 +1,136 @@
+examples/lenses/LB/ACH-45.zmx: lens:L1 air
+examples/lenses/LB/BCC-32.zmx: lens:L1 air
+examples/lenses/LB/BCX-50.zmx: lens:L1 air
+examples/lenses/LB/MEN-75.zmx: lens:L1 air
+examples/lenses/LB/PCX-100.zmx: lens:L1 air
+tests/aber_os_080/afocal_paraxial.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/aber_os_080/afocal_tel.zmx: lens:L1 air lens:L2 air
+tests/aim_wide/W2/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air
+tests/birefringent/b1.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b2.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b2_ax0.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b2_ax60.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b2_coat.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b3.zmx: surfaces:S1 air lens:L1 air
+tests/birefringent/b4_m0.zmx: surfaces:S1 air lens:L1 air
+tests/bs_configs/cube.zmx: ! load
+tests/bs_configs/mich.zmx: ! load
+tests/bs_configs/p16.zmx: ! load
+tests/bs_configs/p6.zmx: ! load
+tests/bs_configs/p7.zmx: ! load
+tests/bs_configs/plate.zmx: ! load
+tests/bs_configs/plate_back.zmx: ! load
+tests/bs_configs/tg.zmx: ! load
+tests/double_pass/P11_flat_double_pass.zmx: lens:L1 air mirror:M1 air
+tests/double_pass/P12_tilted_flat_double_pass.zmx: lens:L1 air mirror:M1 air
+tests/double_pass/P14_tilted_spherical_double_pass.zmx: lens:L1 air mirror:M1 air
+tests/double_pass/P4_double_pass.zmx: surfaces:S1 air lens:L1 air mirror:M1 air
+tests/double_pass/os_dp_return_solve.zmx: lens:L1 air mirror:M1 air surfaces:S1 air
+tests/double_pass/os_dp_singlet.zmx: lens:L1 air mirror:M1 air surfaces:S3 air
+tests/double_pass/pickups.zmx: lens:L1 air mirror:M1 air
+tests/double_pass/return_differs.zmx: lens:L1 air mirror:M1 air lens:L2 air
+tests/double_pass/return_solve.zmx: lens:L1 air mirror:M1 air
+tests/filter_os/bp_nd.zmx: surfaces:S1 air lens:L1 air lens:L2 air
+tests/filter_os/curve_table.zmx: surfaces:S1 air lens:L1 air lens:L2 air
+tests/filter_os/lp45_T.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air
+tests/filter_os/sp_notch.zmx: surfaces:S1 air lens:L1 air lens:L2 air
+tests/freeform/sag_ZernikeFringeSag_37_ext0.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeFringeSag_37_ext1.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeFringeSag_37_extNone.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_231_ext0.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_231_ext1.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_231_extNone.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_37_ext0.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_37_ext1.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_ZernikeStandardSag_37_extNone.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_d_cubic.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_d_cubic_zern.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_d_linear.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_nod_cubic.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_nod_linear.zmx: surfaces:S1 air surfaces:S2 air
+tests/freeform/sag_grid_zonly_cubic.zmx: surfaces:S1 air surfaces:S2 air
+tests/gauss_x/crossed_cyl.zmx: lens:L1 air lens:L2 air
+tests/gauss_x/cyl_rot90.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air
+tests/gauss_x/tor_mirror.zmx: mirror:M1 air
+tests/gauss_x/tor_singlet.zmx: lens:L1 air
+tests/grin/G8A/system.zmx: ! load
+tests/grin/G8B/system.zmx: ! load
+tests/grin/G8C/system.zmx: ! load
+tests/grin/G9A/system.zmx: ! load
+tests/huygens_refs/A0_tilt10.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air surfaces:S3 air
+tests/huygens_refs/D0_tilt25.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air surfaces:S4 air
+tests/opd_solve/o2.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o4.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o4z.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o6.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o7a.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o7b.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/opd_solve/o7c.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/pol_finite/system.zmx: lens:L1 air
+tests/pop_beam_refs/fold.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air mirror:M1 air surfaces:S4 air
+tests/pop_refs/A0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/pop_refs/aperture/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air surfaces:S4 air
+tests/pop_refs/lens25/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/pop_refs/lens5/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/projects/A3/system.zmx: surfaces:S1 air lens:L1 air surfaces:S2 air surfaces:S3 air surfaces:S4 air lens:L2 air
+tests/projects/P0/expanded.zmx: surfaces:S1 air lens:L1 air lens:L2 air surfaces:S2 air lens:L3 air surfaces:S3 air surfaces:S4 air
+tests/projects/P0/template.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air surfaces:S3 air
+tests/refs/A0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A2/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A3/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A4/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A5/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A6/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A6v/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A7/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A8/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/A9/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/B0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/B1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/B2/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/B3/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/B4/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/C0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air mirror:M1 air surfaces:S2 air
+tests/refs/C1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air mirror:M1 air surfaces:S2 air
+tests/refs/D0/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/refs/D1/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/refs/D2/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/refs/D3/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
+tests/refs/D4/system.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air
+tests/refs/E0/system.zmx: lens:L1 air surfaces:S1 air surfaces:S2 air
+tests/refs/E1/system.zmx: lens:L1 air surfaces:S1 air surfaces:S2 air
+tests/refs/F0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/F1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/F2/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/F3/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/G0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/G1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/G2/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/G3/system.zmx: mirror:M1 air surfaces:S1 air
+tests/refs/Z0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/Z1/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/Z2/system.zmx: mirror:M1 air surfaces:S1 air
+tests/refs/Z3/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/refs/Z4/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/seidel_zernike_os/M1.zmx: mirror:M1 air mirror:M2 air lens:L1 air
+tests/splitter/cube_R.zmx: surfaces:S1 air lens:L1 air lens:L2 air
+tests/splitter/cube_T.zmx: surfaces:S1 air lens:L1 air lens:L2 air
+tests/splitter/mich_RT.zmx: surfaces:S1 air lens:L1 air mirror:M1 air lens:L2 air lens:L3 air
+tests/splitter/mich_TR.zmx: surfaces:S1 air lens:L1 air surfaces:S2 air mirror:M1 air surfaces:S3 air lens:L2 air lens:L3 air
+tests/splitter/plate_R.zmx: surfaces:S1 air surfaces:S2 air mirror:M1 air surfaces:S3 air lens:L1 air
+tests/splitter/plate_T.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air
+tests/splitter/plate_back_R.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air
+tests/splitter/tg_TR.zmx: surfaces:S1 air lens:L1 air lens:L2 air mirror:M1 air lens:L3 air lens:L4 air
+tests/surftypes/B2/system.zmx: lens:L1 air
+tests/surftypes/C1/system.zmx: lens:L1 air
+tests/surftypes/C2/system.zmx: lens:L1 air
+tests/surftypes/F1/system.zmx: lens:L1 air
+tests/surftypes_os/I4/system.zmx: surfaces:S1 air lens:L1 air
+tests/surftypes_os/I7/system.zmx: surfaces:S1 air lens:L1 air
+tests/surftypes_os/O1/system.zmx: surfaces:S1 air lens:L1 air
+tests/surftypes_os/O3/system.zmx: surfaces:S1 air lens:L1 air
+tests/surftypes_os/O5/system.zmx: surfaces:S1 air lens:L1 air
+tests/surftypes_os/T1/system.zmx: surfaces:S1 air lens:L1 air
+tests/tolerance_os/A0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
+tests/tolerance_os/A0_1334/s1.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air

@@ -7,7 +7,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::combo::{Combo, McComment};
+#[cfg(test)]
+use crate::combo::Combo;
+use crate::combo::McComment;
+#[cfg(test)]
 use lensbench_combo::sys_parts::SysParts;
 
 /// 見え方。JSON は保存の `gui.view` の形（空の項目は書かない）
@@ -35,6 +38,7 @@ pub(crate) struct GuiView {
 
 impl GuiView {
     /// 組合せの見え方
+    #[cfg(test)]
     pub(crate) fn of(c: &Combo) -> GuiView {
         let mut v = GuiView::default();
         for (loc, id) in c.ids_all() {
