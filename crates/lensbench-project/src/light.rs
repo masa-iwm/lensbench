@@ -588,6 +588,11 @@ impl Sensor {
         Ok(self.qe_at(l)? * l * 1e-6 / (PLANCK * LIGHT_SPEED))
     }
 
+    /// [`Sensor::electrons_per_joule`] の、表の量子効率のまま（[`Sensor::qe_axis_at`]）の値。画素ごとの偏光子の向きを扱う計算が使う
+    pub fn axis_electrons_per_joule(&self, l: f64) -> lensbench_core::Result<f64> {
+        Ok(self.qe_axis_at(l)? * l * 1e-6 / (PLANCK * LIGHT_SPEED))
+    }
+
     /// 届く光 l の電子の数の毎秒（波長ごとに QE × λ / (h c) を掛けて足す）
     pub fn electron_rate(&self, l: &DetectorLight) -> lensbench_core::Result<f64> {
         let mut e = 0.0;

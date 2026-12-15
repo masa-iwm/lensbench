@@ -201,6 +201,9 @@ fn polarizer_sensor() {
     s.check().unwrap();
     assert!((s.qe_axis_at(0.6).unwrap() - 0.5).abs() < 1e-15);
     assert!((s.qe_at(0.6).unwrap() - 0.5 * (1.0 + 1.0 / 200.0) / 2.0).abs() < 1e-15);
+    // 画素ごとの偏光子の向きを扱う計算の電子の数は表の QE のまま
+    let k = s.axis_electrons_per_joule(0.6).unwrap() / s.electrons_per_joule(0.6).unwrap();
+    assert!((k - 2.0 / (1.0 + 1.0 / 200.0)).abs() < 1e-14, "{k}");
     // 消光比の表の外は端の値、省略は理想の偏光子（半分）
     let pol = &s.filter.as_ref().unwrap().polarizer;
     assert_eq!(pol.extinction_at(0.4), 100.0);
