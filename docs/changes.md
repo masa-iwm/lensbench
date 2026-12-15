@@ -3,7 +3,7 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.23.0 の後）
+## v0.23.0 の後・v0.24.0 まで
 
 - GUI の操作の記録で、レンズデータの表へカタログの行を落とす操作（`drop_pick`）に `lock`（足した玉をロックするか）が要る
   ようになった。前の版で記録した `drop_pick` を含むファイルは流し直せないので、記録し直す
