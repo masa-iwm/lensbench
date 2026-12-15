@@ -86,10 +86,16 @@ impl Analysis for Summary {
                 Default::default()
             }
         };
+        let mut rows = rows(pr);
+        if !s.afocal {
+            if let Some(d) = lensbench_analysis::detector::DetectorPixels::of(cx, &mut warnings) {
+                rows.extend(sensor_rows(s, &d, pr, &mut warnings)?);
+            }
+        }
         Ok(SummaryOut {
             name: s.name.clone(),
             unit: pr.unit.clone(),
-            rows: rows(pr),
+            rows,
             outlines,
             surfaces,
             rays,
@@ -163,6 +169,72 @@ fn rows(pr: &PrescriptionOut) -> Vec<SummaryRow> {
         v.push(row("Total mass of the lenses", sig(pr.total_mass, 4), "g"));
     }
     v
+}
+
+/// 像面の検出器のセンサの行: 大きさ・画素・対角、像円（全視野の主光線の像の高さの最大の 2 倍）、λF/画素。センサの
+/// 対角が像円より大きければ注意（センサの隅に像が来ない）
+fn sensor_rows(
+    s: &System,
+    d: &lensbench_analysis::detector::DetectorPixels,
+    pr: &PrescriptionOut,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<SummaryRow>> {
+    let row = |label: &str, value: String, unit: &str| SummaryRow {
+        label: label.into(),
+        value,
+        unit: unit.into(),
+    };
+    let [w, h] = d.size_mm();
+    let diag = w.hypot(h);
+    let [px, py] = d.pixel_um;
+    let pixel = if px == py {
+        num(px)
+    } else {
+        format!("{} × {}", num(px), num(py))
+    };
+    let mut v = vec![
+        row("Sensor size", format!("{} × {}", num(w), num(h)), "mm"),
+        row("Sensor pixel", pixel, "µm"),
+        row(
+            "Sensor pixels",
+            format!("{} × {}", d.pixels[0], d.pixels[1]),
+            "",
+        ),
+        row("Sensor diagonal", num(diag), "mm"),
+    ];
+    // 像円: 主波長の主光線の像点の高さの最大（けられた視野は除く）
+    let mut r_max: f64 = 0.0;
+    for i in 0..s.fields.len() {
+        let sp = lensbench_analysis::analysis::spot(
+            s,
+            lensbench_core::FieldSel::Index(i),
+            lensbench_core::Waves::One(s.primary),
+            1,
+        );
+        if let Ok(sp) = sp {
+            let r = sp.chief.0.hypot(sp.chief.1);
+            if r.is_finite() {
+                r_max = r_max.max(r);
+            }
+        }
+    }
+    if r_max > 0.0 {
+        v.push(row("Image circle", num(2.0 * r_max), "mm"));
+        if diag > 2.0 * r_max * (1.0 + 1e-9) {
+            warnings.push(format!(
+                "sensor {}: the diagonal {} mm is larger than the image circle {} mm (twice the largest chief ray height on the image surface); the corners of the sensor get no image of the fields",
+                d.id,
+                sig(diag, 4),
+                sig(2.0 * r_max, 4)
+            ));
+        }
+    }
+    let wfno = pr.general.wfno;
+    let lam = pr.general.primary_wavelength;
+    if wfno.is_finite() && wfno > 0.0 && lam > 0.0 {
+        v.push(row("λF/pixel", num(lam * wfno / px.max(py)), ""));
+    }
+    Ok(v)
 }
 
 type Section = (Vec<Vec<[f64; 2]>>, Vec<Vec<[f64; 2]>>, Vec<SummaryRay>);

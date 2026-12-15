@@ -75,11 +75,11 @@ pub(super) struct ImageSimParams {
     /// Image grid side of the PSF before it is binned to detector pixels
     #[schemars(extend("x-min" = 8))]
     pub psf_points: usize,
-    /// Detector pixel size [lens units] (the on-axis image of one source pixel if omitted)
+    /// Detector pixel size [lens units] (if omitted, the pixel of the sensor of the project's detector at the image surface, else the on-axis image of one source pixel)
     pub pixel: Option<f64>,
-    /// Detector width [pixels] (same as the source if omitted)
+    /// Detector width [pixels] (if both width and height are omitted, the pixel count of the project's detector sensor, else the same as the source)
     pub width: Option<usize>,
-    /// Detector height [pixels] (same as the source if omitted)
+    /// Detector height [pixels] (as width)
     pub height: Option<usize>,
     /// Include relative illumination
     pub relative_illumination: bool,
@@ -136,6 +136,9 @@ pub(super) struct ImageSimResult {
     pub pixel: f64,
     /// 検出器の中心（中心の視野の主光線の像点。既定は軸上）
     pub center: [f64; 2],
+    /// 画素の大きさか数をセンサから取ったプロジェクトの検出器の id（pixel・width・height を全部与えたか検出器が無ければ省く）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detector: Option<String>,
     /// 元の画像の高さ（全体）[視野の単位]
     pub field_height: f64,
     /// 像の最大値（1 = 収差なしで一様な元の画像の軸上の明るさ。PNG は 1 で白、それより上は切る）
@@ -264,9 +267,35 @@ impl Analysis for ImageSim {
         } else {
             (src.width, src.height)
         };
-        let size = match (p.width, p.height) {
+        // 省いた画素の大きさ・数は、像面の検出器のセンサから
+        let mut warnings = Vec::new();
+        let det = if s.afocal {
+            None
+        } else {
+            lensbench_analysis::detector::DetectorPixels::of(cx, &mut warnings)
+        };
+        let mut from_detector = false;
+        let pixel = match (p.pixel, &det) {
+            (Some(x), _) => Some(x),
+            (None, Some(d)) => {
+                from_detector = true;
+                if d.pixel_um[0] != d.pixel_um[1] {
+                    warnings.push(format!(
+                        "detector {}: the pixels are {} × {} µm; the image simulation uses square pixels of {} µm",
+                        d.id, d.pixel_um[0], d.pixel_um[1], d.pixel_um[0]
+                    ));
+                }
+                Some(d.pixel_mm()[0])
+            }
             (None, None) => None,
-            (w, h) => Some((w.unwrap_or(sw), h.unwrap_or(sh))),
+        };
+        let size = match (p.width, p.height, &det) {
+            (None, None, Some(d)) => {
+                from_detector = true;
+                Some((d.pixels[0] as usize, d.pixels[1] as usize))
+            }
+            (None, None, None) => None,
+            (w, h, _) => Some((w.unwrap_or(sw), h.unwrap_or(sh))),
         };
         let o = ImageSimOpts {
             field_height: fh,
@@ -274,7 +303,7 @@ impl Analysis for ImageSim {
             map_grid: p.map_grid,
             pupil: p.pupil,
             psf_points: p.psf_points,
-            pixel: p.pixel,
+            pixel,
             size,
             aberrations: match p.aberrations {
                 Aber::None => Aberrations::None,
@@ -295,7 +324,8 @@ impl Analysis for ImageSim {
             rotate,
             flip_image: p.flip_image.into(),
         };
-        let r = image_sim(s, &src, &o)?;
+        let mut r = image_sim(s, &src, &o)?;
+        warnings.append(&mut r.warnings);
         let im = r.image;
         let max = im.channels.iter().flatten().copied().fold(0.0, f64::max);
         Ok(ImageSimResult {
@@ -304,10 +334,11 @@ impl Analysis for ImageSim {
             channels: im.channels.len(),
             pixel: r.pixel,
             center: [r.center.0, r.center.1],
+            detector: det.filter(|_| from_detector).map(|d| d.id),
             field_height: fh,
             max,
             image: p.grid.then(|| im.channels.clone()),
-            warnings: r.warnings,
+            warnings,
             written: None,
             full: im.channels,
         })

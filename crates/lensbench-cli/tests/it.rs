@@ -10,6 +10,7 @@ mod catalog_search;
 mod cli;
 mod coat_tables;
 mod config_table;
+mod detector_sensor;
 mod extend;
 mod load_notes;
 mod nsc_auto;

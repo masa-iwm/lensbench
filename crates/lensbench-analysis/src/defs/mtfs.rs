@@ -133,6 +133,17 @@ pub struct MtfOut {
     /// 回折限界の MTF（mtf の show_diff_limit のときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diffraction_limit: Option<MtfDiffLimit>,
+    /// 像面の検出器のセンサのナイキスト周波数 1 / (2 × 画素) [cycles/mm]（x, y）。センサのある検出器を置いたプロジェクトだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nyquist: Option<[f64; 2]>,
+}
+
+/// 像面の検出器のセンサのナイキスト周波数 [cycles/mm]（アフォーカル像空間・検出器なしは None。読めなければ注意へ）
+fn detector_nyquist(cx: &Cx<'_>, warnings: &mut Vec<String>) -> Option<[f64; 2]> {
+    if cx.system.afocal {
+        return None;
+    }
+    crate::detector::DetectorPixels::of(cx, warnings).map(|d| d.nyquist_cycles_mm())
 }
 
 /// 矩形波の MTF の級数の奇数 k の k f（f > 0、k f ≤ top）を fs に足した周波数の並び（重なりは除く）
@@ -279,6 +290,7 @@ impl Analysis for Mtf {
         o.part,
         o.phase_unit,
         o.diffraction_limit.as_ref(),
+        o.nyquist,
         &o.warnings,
         fx
     ));
@@ -455,6 +467,7 @@ impl Analysis for Mtf {
             (true, Some(r)) => Some(diff_limit_curve(s, &r.freqs, w, p.axes, square)?),
             _ => None,
         };
+        let nyquist = detector_nyquist(cx, &mut warnings);
         Ok(MtfOut {
             unit: freq_unit(s),
             method: None,
@@ -464,6 +477,7 @@ impl Analysis for Mtf {
             warnings,
             device: None,
             diffraction_limit,
+            nyquist,
         })
     }
 }
@@ -1201,6 +1215,9 @@ pub struct GeoMtfOut {
     /// 注意（全部けられて飛ばした視野など）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// 像面の検出器のセンサのナイキスト周波数 1 / (2 × 画素) [cycles/mm]（x, y）。センサのある検出器を置いたプロジェクトだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nyquist: Option<[f64; 2]>,
 }
 
 pub(super) struct GeoMtf;
@@ -1221,6 +1238,7 @@ impl Analysis for GeoMtf {
         OtfType::Modulus,
         None,
         None,
+        o.nyquist,
         &o.warnings,
         fx
     ));
@@ -1253,10 +1271,12 @@ impl Analysis for GeoMtf {
         }
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
+        let nyquist = detector_nyquist(cx, &mut warnings);
         Ok(GeoMtfOut {
             unit: freq_unit(s),
             geometric_mtf: v,
             warnings,
+            nyquist,
         })
     }
 }
@@ -1338,6 +1358,7 @@ impl Analysis for HuygensMtf {
         o.part,
         o.phase_unit,
         o.diffraction_limit.as_ref(),
+        o.nyquist,
         &o.warnings,
         fx
     ));
@@ -1397,6 +1418,7 @@ impl Analysis for HuygensMtf {
             crate::huygens::HUYGENS_PUPIL_CAP,
             "pupil",
         ));
+        let nyquist = detector_nyquist(cx, &mut warnings);
         Ok(MtfOut {
             unit: freq_unit(s),
             method: Some("huygens".into()),
@@ -1406,6 +1428,7 @@ impl Analysis for HuygensMtf {
             warnings,
             device: Some(dev.join(", ")),
             diffraction_limit: None,
+            nyquist,
         })
     }
 }

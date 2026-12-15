@@ -74,6 +74,7 @@ pub(super) fn mtf(
     part: OtfType,
     phase_unit: Option<PhaseUnit>,
     dl: Option<&MtfDiffLimit>,
+    nyquist: Option<[f64; 2]>,
     warnings: &[String],
     fx: &FigureCx,
 ) -> Option<Figure> {
@@ -113,6 +114,37 @@ pub(super) fn mtf(
     }
     if dl.is_some() {
         key.push(Key::tone(Tone::Ref, Text::new("Diffraction limit")));
+    }
+    // 像面の検出器のセンサのナイキスト周波数（描いた周波数の範囲の中だけ。x と y の画素が違えば 2 本）
+    if let Some(n) = nyquist {
+        let top = rows
+            .iter()
+            .flat_map(|r| r.freqs.iter().copied())
+            .filter(|f| f.is_finite())
+            .fold(0.0_f64, f64::max);
+        let mut ats = vec![n[0]];
+        if n[1] != n[0] {
+            ats.push(n[1]);
+        }
+        let ats: Vec<f64> = ats.into_iter().filter(|&f| f > 0.0 && f <= top).collect();
+        for &at in &ats {
+            p.rules.push(Rule {
+                vertical: true,
+                at,
+                tone: Tone::Ink,
+                stroke: Stroke::Dotted,
+            });
+        }
+        if !ats.is_empty() {
+            let vals: Vec<String> = ats.iter().map(|&f| sig(f, 4)).collect();
+            key.push(Key::stroke(
+                Stroke::Dotted,
+                Text::of(
+                    "Sensor Nyquist {} {}",
+                    vec![vals.join(", ").into(), unit.to_string().into()],
+                ),
+            ));
+        }
     }
     let v = View {
         key,
@@ -388,6 +420,11 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
         .filter(|x| x.is_finite())
         .fold(0.0_f64, f64::max)
         * k;
+    // 像面の検出器の画素の升（基準の点を中心に。升が入る広さにする）
+    let pixel = v
+        .pixel_um
+        .map(|p| [p[0] * 1e-3 * k / 2.0, p[1] * 1e-3 * k / 2.0]);
+    let half = half.max(pixel.map_or(0.0, |p| p[0].max(p[1])));
     let half = if half > 0.0 {
         ceil_125(half * 1.05)
     } else {
@@ -426,13 +463,33 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
             p.series
                 .push(Series::new(fx.wave_name(w.wave), Tone::Wave(w.wave), pts).dots());
         }
+        if let Some([hx, hy]) = pixel {
+            let sq = vec![[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]];
+            p.series
+                .push(Series::new(Text::new("Sensor pixel"), Tone::Ink, sq).stroke(Stroke::Dotted));
+        }
         panels.push(p);
     }
     waves.sort_unstable();
+    let mut key = wave_keys(fx, &waves);
+    if let Some(p) = v.pixel_um {
+        key.push(Key::stroke(
+            Stroke::Dotted,
+            Text::of(
+                "Sensor pixel {} µm",
+                vec![if p[0] == p[1] {
+                    sig(p[0], 4)
+                } else {
+                    format!("{} × {}", sig(p[0], 4), sig(p[1], 4))
+                }
+                .into()],
+            ),
+        ));
+    }
     let view = View {
         columns: panels.len().min(3),
         panels,
-        key: wave_keys(fx, &waves),
+        key,
         ..Default::default()
     };
     Some(Figure::new(Text::new("Spot diagram"), fx, vec![view]))

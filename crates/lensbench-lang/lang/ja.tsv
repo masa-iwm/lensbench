@@ -1741,6 +1741,9 @@ can't upload to the store (over {mb} MB even gzipped): {u}	保管場所に上げ
 can't upload to the store (over {mb} MB): {u}	保管場所に上げられません（{mb} MB 超）: {u}
 
 # warnings and notes
+the sensor of the detector is not used: {e}	検出器のセンサは使いません: {e}
+detector {}: the pixels are {} × {} µm; the image simulation uses square pixels of {} µm	検出器 {}: 画素が {} × {} µm です。像の模擬は {} µm の正方形の画素で計算します
+sensor {}: the diagonal {} mm is larger than the image circle {} mm (twice the largest chief ray height on the image surface); the corners of the sensor get no image of the fields	センサ {}: 対角 {} mm がイメージサークル {} mm（像面の主光線の高さの最大の 2 倍）より大きいです。センサの隅には視野の像が来ません
 lensbench run: {cmd} (Python: {py})	lensbench run: {cmd}（Python: {py}）
 lensbench run: {cmd} (Python: {py}, threads {n})	lensbench run: {cmd}（Python: {py}、スレッド {n}）
 lensbench run: {cmd} (Python: {py}, output {o})	lensbench run: {cmd}（Python: {py}、出力 {o}）
@@ -3018,9 +3021,9 @@ Distortion and relative illumination grid points on a side	歪曲・相対照度
 Aberrations: diffraction (FFT PSF at each PSF grid point), geometric (ray density of a pupil grid at each PSF grid point), huygens (Huygens PSF on the image surface at each PSF grid point; on the GPU if there is one) or none (distortion and relative illumination only)	収差: diffraction（PSF のグリッド点ごとの FFT PSF）、geometric（PSF のグリッド点ごとの瞳のグリッドの光線の密度）、huygens（PSF のグリッド点ごとの像面の上の Huygens PSF。GPU があれば GPU で）か none（歪曲と相対照度だけ）
 Pupil grid side of the PSF (automatic if omitted; 64 for the geometric PSF)	PSF の瞳のグリッドの一辺（省略で自動。幾何 PSF は 64）
 Image grid side of the PSF before it is binned to detector pixels	検出器の画素にまとめる前の PSF の像のグリッドの一辺
-Detector pixel size [lens units] (the on-axis image of one source pixel if omitted)	検出器の画素の大きさ [レンズ単位]（省略で元の 1 画素の軸上の像の大きさ）
-Detector width [pixels] (same as the source if omitted)	検出器の幅 [画素]（省略で元の画像と同じ）
-Detector height [pixels] (same as the source if omitted)	検出器の高さ [画素]（省略で元の画像と同じ）
+Detector pixel size [lens units] (if omitted, the pixel of the sensor of the project's detector at the image surface, else the on-axis image of one source pixel)	検出器の画素の大きさ [レンズ単位]（省略で、プロジェクトの像面の検出器のセンサの画素、無ければ元の 1 画素の軸上の像の大きさ）
+Detector width [pixels] (if both width and height are omitted, the pixel count of the project's detector sensor, else the same as the source)	検出器の幅 [画素]（width と height の両方を省略すると、プロジェクトの検出器のセンサの画素の数、無ければ元の画像と同じ）
+Detector height [pixels] (as width)	検出器の高さ [画素]（width と同じ）
 Include relative illumination	相対照度をかける
 RGB only: wavelength numbers for R, G and B (from 1; the system's wavelengths 1 to 3, shortest as B, if omitted)	RGB だけ: R・G・B の波長の番号（1 から。省略でシステムの波長 1〜3、短い方から B・G・R）
 Include the detector image in the result (always in .json output)	検出器の像を結果に入れる（.json に書くときはいつも）
@@ -3547,6 +3550,12 @@ Maximum field	最大視野
 Temperature	温度
 Pressure	気圧
 Total mass of the lenses	レンズの総質量
+Sensor size	センサの大きさ
+Sensor pixel	センサの画素
+Sensor pixels	センサの画素の数
+Sensor diagonal	センサの対角
+Image circle	イメージサークル
+λF/pixel	λF/画素
 Field	視野
 Weight	ウェイト
 Wavelength	波長
@@ -3698,6 +3707,8 @@ Relative illumination	相対照度
 Retardance	リタデーション
 Retardance [deg]	リタデーション [deg]
 Spatial frequency [{}]	空間周波数 [{}]
+Sensor Nyquist {} {}	センサのナイキスト {} {}
+Sensor pixel {} µm	センサの画素 {} µm
 Spot	スポット
 Square-wave MTF	矩形波の MTF
 Surface {} · no coating · {}	面 {} · コーティングなし · {}

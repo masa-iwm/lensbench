@@ -19,6 +19,7 @@ pub mod aber;
 pub mod analysis;
 pub mod compare;
 pub mod defs;
+pub mod detector;
 pub mod energy;
 pub mod fft;
 pub mod fiber;

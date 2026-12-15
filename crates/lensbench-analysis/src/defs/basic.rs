@@ -107,6 +107,9 @@ pub struct SpotOut {
     /// 位置の単位（lens、アフォーカル像空間では角度の単位）
     pub unit: String,
     pub spot: Vec<SpotRow>,
+    /// 像面の検出器のセンサの画素の大きさ [µm]（x, y）。センサのある検出器を置いたプロジェクトだけ（図に画素の升を描く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixel_um: Option<[f64; 2]>,
 }
 
 pub(super) struct Spot;
@@ -157,9 +160,16 @@ impl Analysis for Spot {
                 points,
             });
         }
+        let pixel_um = if s.afocal {
+            None
+        } else {
+            // スポットに注意の欄は無いので、読めなければ升を描かないだけ
+            crate::detector::DetectorPixels::of(cx, &mut Vec::new()).map(|d| d.pixel_um)
+        };
         Ok(SpotOut {
             unit: spot_unit(s),
             spot: v,
+            pixel_um,
         })
     }
 }
