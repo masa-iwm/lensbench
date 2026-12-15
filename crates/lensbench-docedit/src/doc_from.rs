@@ -440,6 +440,30 @@ pub fn block_of(b: &Value) -> R<Block> {
     draft_of(b).map(|d| d.0)
 }
 
+/// [`block_of`] を型のブロックから。欄の形に書き直すのは .zmx の範囲の取り込みと面の並びだけで、ほかの種類は下書きが
+/// 元のブロックと同じなので、JSON にして比べずにそのまま返す（系を組むたびに経路の全部のブロックを見る所で、
+/// 面の多い系では JSON の比べが重い）
+pub fn draft_block(b: Block) -> R<Block> {
+    use lensbench_project::ImportSource;
+    let rewrites = matches!(
+        b,
+        Block::Import {
+            source: ImportSource::File(_),
+            ..
+        } | Block::Surfaces { .. }
+    );
+    if rewrites {
+        let v = serde_json::to_value(&b).map_err(|e| e.to_string())?;
+        return block_of(&v);
+    }
+    // 欄の名前に開けない面の上書きは、block_of と同じく誤り
+    for e in b.faces().map_or(&[][..], |f| &f.surface_edits) {
+        let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
+        crate::face_items::edit_items(&v)?;
+    }
+    Ok(b)
+}
+
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
 fn elem_or_raw(b: &Block) -> R<(Block, bool)> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す

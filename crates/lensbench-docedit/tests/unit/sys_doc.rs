@@ -114,3 +114,27 @@ fn sys_doc_keeps_unknown_states_out() {
     let d = SysDoc::new(&p, Some("nope"), &own);
     assert!(d.active_state().is_none() && d.sys_own().is_empty());
 }
+
+/// 絞りを数えるときの型の下書き（`draft_block`）が、JSON を通す下書き（`block_of`）と同じ（例題・BS の照合の系の
+/// 全部の状態の、経路の全部のブロック。面の上書きが開けない誤りも同じ）
+#[test]
+fn draft_block_matches_block_of() {
+    use lensbench_docedit::doc_from::{block_of, draft_block};
+    let mut n = 0;
+    for (f, p) in docs(
+        &["examples/projects", "tests/splitter"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
+    ) {
+        let states: Vec<String> = p.state_names().into_iter().map(str::to_string).collect();
+        let qs =
+            std::iter::once(p.clone()).chain(states.iter().filter_map(|s| p.with_state(s).ok()));
+        for q in qs {
+            for r in lensbench_project::rows::rows(&q) {
+                let want = block_of(&serde_json::to_value(&r.block).unwrap());
+                assert_eq!(draft_block(r.block.clone()), want, "{f} {}", r.id);
+                n += 1;
+            }
+        }
+    }
+    assert!(n > 100, "{n}");
+}

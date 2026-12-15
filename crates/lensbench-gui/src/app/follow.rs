@@ -238,8 +238,52 @@ impl Core {
     }
 }
 
-/// 型で読み直した JSON（書き方の違い（既定の値の有無・数の書き方）を比べない）
-pub(super) fn norm(v: &Value) -> Option<Value> {
+/// 文書を比べる鍵: 型で読み直した JSON（書き方の違い（既定の値の有無・数の書き方・鍵の順）を比べない）を書き出した
+/// 文字列とその hash。組むたびに [`super::doc_loc::DocLoc::made`] の履歴（[`super::doc_loc::MADE_MAX`] 個まで）と
+/// 比べるので、JSON の木どうしではなく hash から比べる（面の多い系では、木の比べが値を変えた直後のフレームの大半を
+/// 占めていた）
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct DocKey {
+    hash: u64,
+    text: String,
+}
+
+/// 文書 v（プロジェクトの JSON）の比べの鍵。プロジェクトとして読めなければ None
+pub(super) fn norm(v: &Value) -> Option<DocKey> {
+    use std::hash::{Hash as _, Hasher as _};
     let p = lensbench_project::Project::from_json(&v.to_string()).ok()?;
-    serde_json::to_value(p).ok()
+    let mut v = serde_json::to_value(p).ok()?;
+    // 型の中の自由な表（Map）は読んだ順のまま。木の比べ（順によらない）と同じになるように並べる
+    v.sort_all_objects();
+    let text = v.to_string();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    Some(DocKey {
+        hash: h.finish(),
+        text,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 比べの鍵は自由な表（状態の系の値）の鍵の順によらず、値が違えば違う（木どうしの比べと同じ）
+    #[test]
+    fn doc_key_ignores_key_order() {
+        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/projects/P17_zoom_three_groups.json");
+        let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+        let with = |sys: Value| {
+            let mut q = p.clone();
+            q["states"][0]["system"] = sys;
+            norm(&q).unwrap()
+        };
+        let ab = with(json!({ "object_distance": 100.0, "wavelengths": [{ "um": 0.55 }] }));
+        let ba = with(json!({ "wavelengths": [{ "um": 0.55 }], "object_distance": 100.0 }));
+        let other = with(json!({ "wavelengths": [{ "um": 0.55 }], "object_distance": 100.5 }));
+        assert_eq!(ab, ba);
+        assert_ne!(ab, other);
+        assert_eq!(norm(&p), norm(&p.clone()));
+    }
 }

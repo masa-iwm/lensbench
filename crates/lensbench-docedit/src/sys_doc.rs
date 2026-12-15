@@ -157,10 +157,7 @@ impl SysParts for SysDoc {
             .into_iter()
             .enumerate()
             .filter(|(_, r)| r.id.is_empty() || seen.insert(r.id.clone()))
-            .filter_map(|(k, r)| {
-                let v = serde_json::to_value(&r.block).ok()?;
-                Some((k, crate::doc_from::block_of(&v).ok()?))
-            })
+            .filter_map(|(k, r)| Some((k, crate::doc_from::draft_block(r.block).ok()?)))
             .collect();
         let of = |f: &dyn Fn(&Block) -> bool| -> Vec<usize> {
             picks
