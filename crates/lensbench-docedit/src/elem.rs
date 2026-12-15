@@ -24,7 +24,7 @@ pub mod prelude {
     pub use super::custom_lens::LensEdit;
     pub use super::element::RetypeEdit;
     pub use super::join::JoinEdit;
-    pub use super::mirror::MirrorEdit;
+    pub use super::mirror::{catalog_mirror_fold, MirrorEdit};
     pub use super::prism::PrismEdit;
     pub use super::raw::RawEdit;
     pub use super::state_elem::StateEdit;

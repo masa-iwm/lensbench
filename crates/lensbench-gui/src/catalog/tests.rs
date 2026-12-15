@@ -116,6 +116,74 @@ fn catalog_mirror_becomes_mirror_block() {
         .clone();
     assert_eq!(m["source"]["catalog"]["part"], "CM254-100");
     assert!(m.get("surface").is_none(), "{m}");
+    // 凹面鏡は 0° で折り返す（光軸が反転して続く。既定の値なので書かない）
+    assert!(m.get("fold").is_none() && m.get("back").is_none(), "{m}");
+}
+
+/// カタログの鏡の折り曲げの既定: 平面鏡は 45°、曲率のある鏡は 0°。品の仕様の入射角 aoi_deg があればそれ
+/// （範囲は、平面鏡は 45° が入ればそのまま、ほかは下の端）
+#[test]
+fn catalog_mirror_fold_follows_curvature_and_aoi() {
+    let fold = |radius: f64, aoi: Option<Value>| {
+        let mut raw = json!({});
+        if let Some(a) = aoi {
+            raw["specs"] = json!({ "aoi_deg": a });
+        }
+        let r = LensRow {
+            vendor: "TL".into(),
+            part: "M".into(),
+            mirror: Some((radius, 0.0)),
+            kind: RowKind::Mirror,
+            raw,
+            ..Default::default()
+        };
+        let (p, ..) = pick_from(&r);
+        // 0° は既定の値なので書かない
+        match serde_json::to_value(p.out_block("m")).unwrap()["fold"].clone() {
+            Value::Null => json!([0.0, 0.0]),
+            f => f,
+        }
+    };
+    // カタログの一覧は平面鏡を半径 0 で出す（無限大も平面）
+    assert_eq!(fold(0.0, None), json!([45.0, 0.0]), "flat (radius 0)");
+    assert_eq!(fold(f64::INFINITY, None), json!([45.0, 0.0]), "flat");
+    assert_eq!(
+        fold(0.0, Some(json!([45, 0]))),
+        json!([45.0, 0.0]),
+        "reversed range"
+    );
+    assert_eq!(
+        fold(0.0, Some(json!(120))),
+        json!([90.0, 0.0]),
+        "out of 0–90°"
+    );
+    assert_eq!(fold(-50.0, None), json!([0.0, 0.0]), "concave");
+    assert_eq!(fold(200.0, None), json!([0.0, 0.0]), "convex");
+    assert_eq!(
+        fold(f64::INFINITY, Some(json!(0))),
+        json!([0.0, 0.0]),
+        "flat at 0°"
+    );
+    assert_eq!(
+        fold(f64::INFINITY, Some(json!([0, 45]))),
+        json!([45.0, 0.0]),
+        "flat 0–45°"
+    );
+    assert_eq!(
+        fold(f64::INFINITY, Some(json!([0, 20]))),
+        json!([0.0, 0.0]),
+        "flat 0–20°"
+    );
+    assert_eq!(
+        fold(-1000.0, Some(json!(5))),
+        json!([5.0, 0.0]),
+        "concave at 5°"
+    );
+    assert_eq!(
+        fold(-1000.0, Some(json!([0, 20]))),
+        json!([0.0, 0.0]),
+        "concave 0–20°"
+    );
 }
 
 #[test]

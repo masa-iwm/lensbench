@@ -42,9 +42,11 @@ pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
         let air = p.kind().new_air();
         return (p, air, false);
     }
-    if r.mirror.is_some() {
+    if let Some((radius, _)) = r.mirror {
         let m = crate::combo::ElemKind::Mirror;
-        return (Block::catalog_mirror(src()), m.new_air(), false);
+        let curved = radius.is_finite() && radius != 0.0;
+        let fold = catalog_mirror_fold(curved, r.raw["specs"].get("aoi_deg"));
+        return (Block::catalog_mirror(src(), fold), m.new_air(), false);
     }
     // lensbench 形式のカタログの玉: 登録されたカタログでメーカーと型番から同じファイルが引ければその形（パスを
     // 書かない）、ほかはカタログのファイルの項目

@@ -38,10 +38,35 @@ fn plain(s: &SurfSpec) -> bool {
     *s == bare && matches!(s.action, None | Some(SurfAction::Reflect))
 }
 
+/// カタログの鏡を置く折り曲げの角度 [deg]。品の仕様の入射角 `aoi_deg`（数か範囲 [下, 上]）があればそれに合わせ、
+/// 無ければ平面鏡は 45°、曲率のある鏡（凹・凸）は 0°（光軸に垂直に置いて折り返し、光軸が反転して続く）。
+/// 範囲は、平面鏡は 45° が入ればそのまま、ほかは範囲の下の端（曲率のある鏡は収差の少ない小さい角度）
+pub fn catalog_mirror_fold(curved: bool, aoi: Option<&serde_json::Value>) -> [f64; 2] {
+    let want = if curved { 0.0 } else { 45.0 };
+    let a = match aoi {
+        Some(v) if v.is_number() => v.as_f64(),
+        Some(serde_json::Value::Array(r)) => {
+            // 範囲は [下, 上]（逆の順でも小さい方が下の端）
+            let v: Vec<f64> = r.iter().filter_map(|x| x.as_f64()).collect();
+            let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            (lo <= hi).then_some(if lo <= want && want <= hi { want } else { lo })
+        }
+        _ => None,
+    };
+    // 折り曲げは 0〜90°（品のデータの外れた値はそこへ収める）
+    [
+        a.filter(|x| x.is_finite())
+            .map_or(want, |x| x.clamp(0.0, 90.0)),
+        0.0,
+    ]
+}
+
 /// 鏡の要素の欄（要素のブロック [`lensbench_project::Block`] に）
 pub trait MirrorEdit {
-    /// カタログの鏡（面は品から。半直径・膜は面の上書き）。平面の 45° 折り曲げで置く
-    fn catalog_mirror(src: PartSource) -> Block;
+    /// カタログの鏡（面は品から。半直径・膜は面の上書き）。fold は折り曲げの角度 x・y [deg]
+    /// （既定の角度の決め方は [`catalog_mirror_fold`]）
+    fn catalog_mirror(src: PartSource, fold: [f64; 2]) -> Block;
     /// 欄で書けない鏡（Zernike・Grid Sag・非球面・働きつきなど、.zmx を分けた鏡）の面。欄（半径・半直径・膜）は使わない
     fn mirror_shaped(&self) -> Option<&SurfSpec>;
     /// 鏡の半径・円錐係数・往路を戻るか（鏡でなければ既定）
@@ -60,10 +85,10 @@ pub trait MirrorEdit {
 }
 
 impl MirrorEdit for Block {
-    fn catalog_mirror(src: PartSource) -> Block {
+    fn catalog_mirror(src: PartSource, fold: [f64; 2]) -> Block {
         let mut p = Block::new(ElemKind::Mirror);
         p.set_block(
-            read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "source": src}))
+            read_block(&json!({"type": "mirror", "fold": fold, "source": src}))
                 .expect("mirror block"),
         );
         p
