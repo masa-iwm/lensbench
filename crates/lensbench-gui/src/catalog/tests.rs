@@ -120,6 +120,45 @@ fn catalog_mirror_becomes_mirror_block() {
     assert!(m.get("fold").is_none() && m.get("back").is_none(), "{m}");
 }
 
+/// カタログの軸外放物面鏡: 品の軸外の距離をブロックに写し、折り曲げは無く（向きは面から）、後ろの空気は反射焦点距離。
+/// 詳細の行も軸外の距離と角
+#[test]
+fn catalog_off_axis_mirror_is_placed_at_its_focus() {
+    let r = LensRow {
+        vendor: "TL".into(),
+        part: "OAP".into(),
+        efl: 50.8,
+        diameter: 25.4,
+        mirror: Some((-50.8, -1.0)),
+        kind: RowKind::Mirror,
+        raw: json!({ "off_axis": [0.0, 50.8], "off_axis_deg": 90.0, "specs": { "aoi_deg": 45 } }),
+        ..Default::default()
+    };
+    let (p, air, _) = pick_from(&r);
+    let b = serde_json::to_value(p.out_block("m")).unwrap();
+    assert_eq!(b["off_axis"], json!([0.0, 50.8]), "{b}");
+    assert!(b.get("fold").is_none(), "{b}");
+    assert_eq!(air, 50.8);
+    let t = super::detail::row_detail(&r);
+    assert!(t.contains("90") && t.contains("50.8"), "{t}");
+    // 放物面でない軸外の鏡（一覧の行に off_axis_deg が無い）: efl は近軸の値なので空気にせず、軸外角も出さない
+    let r = LensRow {
+        efl: 25.4,
+        mirror: Some((-50.8, 0.0)),
+        raw: json!({ "off_axis": [0.0, 10.0] }),
+        ..r
+    };
+    let (p, air, _) = pick_from(&r);
+    let b = serde_json::to_value(p.out_block("m")).unwrap();
+    assert_eq!(b["off_axis"], json!([0.0, 10.0]), "{b}");
+    assert_ne!(air, 25.4);
+    let t = super::detail::row_detail(&r);
+    assert!(
+        !t.contains("NaN") && !t.contains('°') && t.contains("10"),
+        "{t}"
+    );
+}
+
 /// カタログの鏡の折り曲げの既定: 平面鏡は 45°、曲率のある鏡は 0°。品の仕様の入射角 aoi_deg があればそれ
 /// （範囲は、平面鏡は 45° が入ればそのまま、ほかは下の端）
 #[test]

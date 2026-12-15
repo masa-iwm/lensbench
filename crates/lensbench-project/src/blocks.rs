@@ -1175,7 +1175,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 let mut m = match source {
                     None => mirror_spec_surface(surface)?,
-                    Some(src) => self.mirror_from(src, surface)?,
+                    Some(src) => {
+                        let (m, item) = self.mirror_from(src, surface)?;
+                        crate::mirror_block::same_off_axis(item, *off_axis)?;
+                        m
+                    }
                 };
                 if *off_axis != [0.0, 0.0] {
                     self.off_axis_mirror(m, *off_axis, folded || back, place)?;

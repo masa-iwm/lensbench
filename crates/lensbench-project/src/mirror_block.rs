@@ -4,10 +4,23 @@
 use super::*;
 use crate::blocks::{cb, Ctx};
 
+/// カタログの鏡のブロックの `off_axis` は品の値と同じでなければならない（軸外放物面鏡の品を軸上に置くと形が違うまま
+/// 通ってしまうので、暗に品から取らず、ブロックに書かせて照らし合わせる）
+pub(crate) fn same_off_axis(part: [f64; 2], block: [f64; 2]) -> lensbench_core::Result<()> {
+    if part == block {
+        return Ok(());
+    }
+    Err(format!(
+        "the off_axis of a catalog mirror must be its part's ([{}, {}] mm)",
+        part[0], part[1]
+    )
+    .into())
+}
+
 impl Ctx<'_, '_> {
-    /// 軸外の鏡（[`Block::Mirror`] の `off_axis`）を足す。m は親の面（光の進む向きで書いたもの）。入る光軸の点（切り出しの中心の
-    /// x・y）から親の頂点へ偏心し、鏡の厚さで切り出しの中心の矢高へ進み、切り出しの中心へ偏心して、そこで反射した主光線へ
-    /// 傾ける。置き方のずれは切り出しの中心のまわり（前後に座標ブレークを足す）
+    /// 軸外の鏡（[`Block::Mirror`] の `off_axis`）を足す。m は親の面（光の進む向きで書いたもの）。ブロックの位置は切り出しの
+    /// 中心（入る光軸が鏡に当たる点）: 親の頂点へ偏心して矢高の分だけ戻り、鏡の厚さで切り出しの中心へ進み、切り出しの中心へ
+    /// 偏心して、そこで反射した主光線へ傾ける。置き方のずれは切り出しの中心のまわり（前後に座標ブレークを足す）
     pub(crate) fn off_axis_mirror(
         &mut self,
         mut m: Surface,
@@ -63,25 +76,22 @@ impl Ctx<'_, '_> {
         let tx = (-e[1]).atan2(e[2]).to_degrees();
         let moved = place.moved();
         let ([dx, dy], [ax, ay, az]) = (place.decenter, place.tilt);
+        // ブロックの位置は切り出しの中心（主光線が鏡に当たる点）。置き方のずれはそこで傾け、（傾けた座標で）親の頂点へ
+        // 偏心して矢高の分だけ戻る
         if moved {
-            // 切り出しの中心へ進んで傾け、傾けた座標で親の頂点へ戻る
-            self.put(cb([0.0; 5], 0, zs));
-            self.put(cb([dx, dy, ax, ay, az], 0, -zs));
+            self.put(cb([dx, dy, ax, ay, az], 0, 0.0));
             self.mark_placed();
         }
-        self.put(cb([-x0, -y0, 0.0, 0.0, 0.0], 0, 0.0));
-        m.t = 0.0;
+        self.put(cb([-x0, -y0, 0.0, 0.0, 0.0], 0, -zs));
+        m.t = zs;
         self.put(m);
         self.parity = -p0;
         if moved {
-            self.put(cb([x0, y0, 0.0, 0.0, 0.0], 0, zs));
+            self.put(cb([x0, y0, 0.0, 0.0, 0.0], 0, 0.0));
             self.put(cb([-dx, -dy, -ax, -ay, -az], 1, 0.0));
             self.mark_placed();
             self.put(cb([0.0, 0.0, tx, ty, 0.0], 0, 0.0));
         } else {
-            if let Some(s) = self.sf.last_mut() {
-                s.t = zs;
-            }
             self.put(cb([x0, y0, tx, ty, 0.0], 0, 0.0));
         }
         Ok(())

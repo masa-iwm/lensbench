@@ -195,6 +195,34 @@ fn catalog_mirror_is_listed() {
     assert!((m["efl"].as_f64().unwrap() - 100.0).abs() < 1e-9, "{m}");
     assert!((m["diameter"].as_f64().unwrap() - 25.4).abs() < 1e-9, "{m}");
 }
+/// 軸外放物面鏡の品: 焦点距離は反射焦点距離 RFL、軸外の距離と軸外角も行に
+#[test]
+fn off_axis_parabola_row_has_its_reflected_focal_length() {
+    let dir = std::env::temp_dir().join(format!("lensbench-browse-oap-{}", std::process::id()));
+    let d = dir.join("LB");
+    lensbench_core::vfs::create_dir_all(&d).unwrap();
+    lensbench_core::vfs::write(
+        d.join("oap.json"),
+        r#"{"version": 1, "vendor": "LB", "items": {"OAP-30": {"kind": "mirror",
+            "blocks": [{"type": "mirror", "off_axis": [0, 25.4], "surface": {"radius": -94.7941, "conic": -1, "semi": 12.7}}]}}}"#,
+    )
+    .unwrap();
+    let v = lenses(std::slice::from_ref(&d), &[root().join("tests/glass")]).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    let m = &v["lenses"][0];
+    assert_eq!(m["off_axis"], json!([0.0, 25.4]), "{m}");
+    // PFL 47.39705、OAD 25.4: RFL = PFL + OAD²/(4 PFL)、θ = 2 atan(OAD / (2 PFL))
+    let (p, d) = (47.39705, 25.4);
+    assert!(
+        (m["efl"].as_f64().unwrap() - (p + d * d / (4.0 * p))).abs() < 1e-9,
+        "{m}"
+    );
+    assert!(
+        (m["off_axis_deg"].as_f64().unwrap() - 30.0).abs() < 0.01,
+        "{m}"
+    );
+}
+
 /// lensbench 形式のカタログ（ユーザーカタログの .json）: BS・鏡・プリズム・玉
 #[test]
 fn json_catalog_parts() {

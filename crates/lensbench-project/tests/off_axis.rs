@@ -101,6 +101,8 @@ fn an_off_axis_mirror_expands_to_a_decenter_the_parent_and_a_turn() {
     assert_eq!(n, 6);
     let (c1, m, c2) = (&s.surfaces[2], &s.surfaces[3], &s.surfaces[4]);
     assert_eq!(c1.cb(), [0.0, -oad, 0.0, 0.0, 0.0]);
+    // ブロックの位置は切り出しの中心: 偏心の後に矢高の分（90° では PFL）だけ戻って頂点へ
+    assert!((c1.t - pfl).abs() < 1e-12, "{}", c1.t);
     assert!((m.c + 1.0 / (2.0 * pfl)).abs() < 1e-15);
     assert_eq!(m.k, -1.0);
     // 切り出しの中心の矢高へ（90° では −PFL）
@@ -185,4 +187,77 @@ fn an_off_axis_mirror_refuses_fold_back_and_surface_tilts() {
     ))
     .unwrap_err();
     assert!(e.contains("off-axis"), "{e}");
+}
+
+#[test]
+fn an_off_axis_mirror_sits_at_the_center_of_its_cut_out() {
+    // 入る光軸の上で、前の空気の終わりが主光線の当たる点。像面は そこから反射焦点距離だけ離れる
+    for theta in [90.0, 30.0] {
+        let rfl = 50.8;
+        let (pfl, oad) = oap(theta, rfl);
+        let s = project(&format!(
+            r#"[{{"type": "stop"}}, {{"type": "air", "t": 20}}, {}, {{"type": "air", "t": {rfl}}}]"#,
+            mirror([0.0, oad], pfl, "")
+        ))
+        .unwrap();
+        let f = s.frames();
+        let o = |j: usize| f.surf[j].as_ref().unwrap().o;
+        let (stop, center, image) = (o(1), o(4), o(5));
+        let d = |a: [f64; 3], b: [f64; 3]| {
+            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+        };
+        assert!(
+            (center[2] - stop[2] - 20.0).abs() < 1e-12 && (center[1] - stop[1]).abs() < 1e-12,
+            "θ {theta}: {center:?}"
+        );
+        assert!((d(center, image) - rfl).abs() < 1e-9, "θ {theta}");
+        // 主光線の当たる点は切り出しの中心
+        let t = s
+            .try_trace(FieldSel::Index(0), &[0.0], &[0.0], None, Some(3), false)
+            .unwrap();
+        let p = t.rays[0].xyz;
+        assert!(
+            p[0].abs() < 1e-12 && (p[1] - oad).abs() < 1e-9,
+            "θ {theta}: {p:?}"
+        );
+    }
+}
+
+/// 軸外放物面鏡の品（90°、RFL 50.8 mm）だけのユーザーカタログ
+fn oap_catalog() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("lensbench-oap-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("oap.json");
+    std::fs::write(
+        &f,
+        r#"{"version": 1, "vendor": "LB", "items": {"OAP-254-508": {"kind": "mirror",
+            "blocks": [{"type": "mirror", "off_axis": [0, 50.8], "surface": {"radius": -50.8, "conic": -1, "semi": 12.7}}],
+            "specs": {"pfl": 25.4, "rfl": 50.8, "off_axis_deg": 90}}}}"#,
+    )
+    .unwrap();
+    f
+}
+
+#[test]
+fn a_catalog_off_axis_parabola_needs_the_off_axis_of_its_part() {
+    let f = oap_catalog();
+    let src = format!(
+        r#""source": {{"user": {{"path": {}, "item": "OAP-254-508"}}}}"#,
+        serde_json::json!(f.display().to_string())
+    );
+    let with = |off: &str| {
+        project(&format!(
+            r#"[{{"type": "stop"}}, {{"type": "air", "t": 20}}, {{"type": "mirror", {off} {src}}}, {{"type": "air", "t": 50.8}}]"#
+        ))
+    };
+    let s = with(r#""off_axis": [0, 50.8],"#).unwrap();
+    for (xyz, _) in image_rays(&s) {
+        assert!(xyz[0].hypot(xyz[1]) < 1e-9, "{xyz:?}");
+    }
+    // 品と違う軸外の距離・書かないもの（軸上に置くことになる）は誤り。品から暗には取らない
+    for off in ["", r#""off_axis": [0, 20],"#] {
+        let e = with(off).unwrap_err();
+        assert!(e.contains("must be its part's ([0, 50.8] mm)"), "{e}");
+    }
+    std::fs::remove_dir_all(f.parent().unwrap()).unwrap();
 }

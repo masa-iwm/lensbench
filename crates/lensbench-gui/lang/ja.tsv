@@ -1834,6 +1834,7 @@ female thread	メスねじ
 , front end: {} {} ({} mm long)	、前の端: {} の{}（長さ {} mm）
 , back end: {} {} ({} mm long)	、後ろの端: {} の{}（長さ {} mm）
 , recessed {} mm	、引っ込み {} mm
+, off-axis {} mm	、軸外 {} mm
 Footprint diagram	フットプリント図
 Includes the coating and Fresnel transmission relative to the axis	コーティングとフレネルの透過率（軸上との比）を含みます
 Relative illumination	相対照度
@@ -2606,3 +2607,4 @@ More filters ({})	ほかの絞り込み（{}）
 Off-axis x	軸外 x
 Off-axis y	軸外 y
 Off-axis mirror (such as an off-axis parabola): from the vertex of the parent surface to the center of the cut-out. The light leaves along the ray reflected at that center; the tilts are then mounting errors about it	軸外のミラー（軸外放物面ミラーなど）: 親の面の頂点から切り出しの中心まで。光は切り出しの中心で反射した主光線の向きに出ます。このときチルトは切り出しの中心のまわりの取り付けのずれです
+Off-axis mirror: R = {} mm, off-axis {} mm ({}°), reflected focal length {} mm, diameter {} mm	軸外ミラー: R = {} mm、軸外 {} mm（{}°）、反射焦点距離 {} mm、径 {} mm

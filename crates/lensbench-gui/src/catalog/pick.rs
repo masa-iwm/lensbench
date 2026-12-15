@@ -44,6 +44,19 @@ pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
     }
     if let Some((radius, _)) = r.mirror {
         let m = crate::combo::ElemKind::Mirror;
+        // 軸外の鏡: 品の軸外の距離をブロックに写す（展開は品と同じ値を求める。向きは面から決まるので折り曲げは無し）。
+        // 後ろの空気は、軸外放物面鏡（一覧の行に off_axis_deg がある）なら焦点まで（反射焦点距離）。ほかの軸外の鏡の efl は
+        // 近軸の値で切り出しの中心からの焦点ではないので、ふつうの空気
+        if let Some(off) = off_axis_of(r) {
+            let mut p = Block::catalog_mirror(src(), [0.0; 2]);
+            p.set_mirror(lensbench_docedit::elem::MirrorData {
+                off_axis: off,
+                ..p.mirror()
+            });
+            let air = Some(r.efl)
+                .filter(|f| r.raw["off_axis_deg"].is_number() && f.is_finite() && *f > 0.0);
+            return (p, air.unwrap_or_else(|| m.new_air()), false);
+        }
         let curved = radius.is_finite() && radius != 0.0;
         let fold = catalog_mirror_fold(curved, r.raw["specs"].get("aoi_deg"));
         return (Block::catalog_mirror(src(), fold), m.new_air(), false);
@@ -77,6 +90,13 @@ fn same_file(
     let canon = |p: &std::path::Path| canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     cat.item_file(vendor, part)
         .is_some_and(|f| canon(&f) == canon(std::path::Path::new(file)))
+}
+
+/// 一覧の行の軸外の鏡の軸外の距離 x・y [mm]（軸上の鏡は None）
+pub(crate) fn off_axis_of(r: &LensRow) -> Option<[f64; 2]> {
+    let a = r.raw["off_axis"].as_array()?;
+    let v = [a.first()?.as_f64()?, a.get(1)?.as_f64()?];
+    (v != [0.0; 2]).then_some(v)
 }
 
 #[cfg(test)]

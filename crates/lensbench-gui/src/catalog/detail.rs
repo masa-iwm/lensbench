@@ -63,13 +63,33 @@ pub(super) fn row_detail(r: &LensRow) -> String {
         return t;
     }
     if let Some((radius, _)) = r.mirror {
-        let mut t = if radius == 0.0 {
-            trf("Flat mirror: dia. {} mm", &[&fmt_num(r.diameter)])
-        } else {
+        // 軸外放物面鏡だけが反射焦点距離と軸外角を持つ（一覧の行の off_axis_deg）。ほかの軸外の鏡は近軸の値に軸外の距離を足す
+        let off = super::pick::off_axis_of(r);
+        let deg = r.raw["off_axis_deg"].as_f64();
+        let mut t = if let (Some(o), Some(deg)) = (off, deg) {
             trf(
-                "Mirror: R = {} mm, f = {} mm, diameter {} mm",
-                &[&fmt_num(radius), &fmt_num(r.efl), &fmt_num(r.diameter)],
+                "Off-axis mirror: R = {} mm, off-axis {} mm ({}°), reflected focal length {} mm, diameter {} mm",
+                &[
+                    &fmt_num(radius),
+                    &fmt_num(o[0].hypot(o[1])),
+                    &fmt_num(deg),
+                    &fmt_num(r.efl),
+                    &fmt_num(r.diameter),
+                ],
             )
+        } else {
+            let mut t = if radius == 0.0 {
+                trf("Flat mirror: dia. {} mm", &[&fmt_num(r.diameter)])
+            } else {
+                trf(
+                    "Mirror: R = {} mm, f = {} mm, diameter {} mm",
+                    &[&fmt_num(radius), &fmt_num(r.efl), &fmt_num(r.diameter)],
+                )
+            };
+            if let Some(o) = off {
+                t.push_str(&trf(", off-axis {} mm", &[&fmt_num(o[0].hypot(o[1]))]));
+            }
+            t
         };
         if !r.coat.is_empty() {
             t.push_str("  ");

@@ -6,12 +6,13 @@ use crate::*;
 use lensbench_core::surface::Surface;
 
 impl Ctx<'_, '_> {
-    /// カタログの鏡（[`Block::Mirror`] の `source`）の面: カタログの .zmx の鏡の面か、ユーザーカタログの品の鏡の面
+    /// カタログの鏡（[`Block::Mirror`] の `source`）の面と軸外の距離: カタログの .zmx の鏡の面（軸上）か、ユーザーカタログの
+    /// 品の鏡のブロックの面と `off_axis`
     pub(crate) fn mirror_from(
         &mut self,
         src: &PartSource,
         surface: &SurfSpec,
-    ) -> lensbench_core::Result<Surface> {
+    ) -> lensbench_core::Result<(Surface, [f64; 2])> {
         if *surface != SurfSpec::default() {
             return Err(
                 "a mirror with source takes its surface from the catalog (change it with surface_edits)"
@@ -23,9 +24,10 @@ impl Ctx<'_, '_> {
             return match b {
                 Block::Mirror {
                     surface,
+                    off_axis,
                     source: None,
                     ..
-                } => mirror_spec_surface(&surface),
+                } => Ok((mirror_spec_surface(&surface)?, off_axis)),
                 _ => Err(format!("{}: item {item} is not a mirror", f.display()).into()),
             };
         }
@@ -54,7 +56,7 @@ impl Ctx<'_, '_> {
             .ok_or_else(|| format!("{vendor} {part}: not a mirror"))?;
         m.t = 0.0;
         m.stop = false;
-        Ok(m)
+        Ok((m, [0.0; 2]))
     }
 }
 

@@ -676,7 +676,12 @@ fn user_item_row(
                 "inner_diameter": num(id),
             }))
         }
-        (_, [Block::Mirror { surface, .. }]) => {
+        (
+            _,
+            [Block::Mirror {
+                surface, off_axis, ..
+            }],
+        ) => {
             let r = surface.radius.unwrap_or_else(|| match surface.c {
                 Some(c) if c != 0.0 => 1.0 / c,
                 _ => 0.0,
@@ -686,13 +691,24 @@ fn user_item_row(
                 _ => 0.0,
             };
             let (conic, coat) = (surface.conic, &surface.coating);
-            Ok(json!({
+            let mut row = json!({
                 "kind": "mirror", "mirror": true,
                 "efl": num(if r == 0.0 { f64::INFINITY } else { -r / 2.0 }),
                 "diameter": num(2.0 * semi), "thickness": 0.0,
                 "elements": 0, "pieces": 0, "glasses": [],
                 "radius": r, "conic": conic, "coat": coat,
-            }))
+            });
+            // 軸外放物面鏡: 焦点距離は反射焦点距離 RFL（切り出しの中心から焦点まで）、軸外角は主光線の曲がる角
+            let d = off_axis[0].hypot(off_axis[1]);
+            if d > 0.0 {
+                row["off_axis"] = json!(off_axis);
+                let p = -r / 2.0;
+                if conic == -1.0 && p != 0.0 {
+                    row["efl"] = num(p + d * d / (4.0 * p));
+                    row["off_axis_deg"] = num(2.0 * (d / (2.0 * p)).atan().to_degrees());
+                }
+            }
+            Ok(row)
         }
         (_, [Block::Splitter { spec, .. }]) => {
             use lensbench_project::SplitForm;
