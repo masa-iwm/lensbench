@@ -226,7 +226,7 @@ fn problem(src: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_docedit::combo::prelude::*;
+    use lensbench_docedit::elem::prelude::*;
     use lensbench_docedit::sys_doc::SysDoc;
     use lensbench_project::edit_spec::{BlockRef, MacroSolveOp, SolveOp};
 
@@ -242,7 +242,7 @@ mod tests {
 
     /// マクロ 2 つと、2 つ目のマクロを名前と番号で指すソルブを持つ玉の文書の系の値
     fn combo() -> SysDoc {
-        let mut p = lensbench_docedit::combo::raw::empty_catalog();
+        let mut p = lensbench_docedit::elem::raw::empty_catalog();
         let at = BlockRef::Sys(Ref::Index(1));
         p.ops_mut().unwrap().push(SurfaceOp::AddSolve(SolveOp {
             surface: at.clone(),

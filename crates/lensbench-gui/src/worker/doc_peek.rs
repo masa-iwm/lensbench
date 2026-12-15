@@ -37,7 +37,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     }
     // ブロックのプロジェクトは組合せにする（読めるものは全部。ブロックが元）
     if v.get("blocks").is_some() {
-        let abs = crate::combo_from::absolute(std::path::Path::new(f));
+        let abs = crate::doc_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         let gui = v.get("gui").filter(|g| !g.is_null());
         match crate::app::doc_file::opened(&v, base, gui) {
@@ -63,7 +63,7 @@ fn peek_file(
     out: &mut Value,
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
-    match crate::combo_from::zmx_doc(path, glass_dirs, lens_catalogs) {
+    match crate::doc_from::zmx_doc(path, glass_dirs, lens_catalogs) {
         Ok((truth, mc_comments)) => {
             let view = crate::gui_view::GuiView {
                 mc_comments,
@@ -75,7 +75,7 @@ fn peek_file(
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
-            if let crate::combo_from::OpenErr::Load {
+            if let crate::doc_from::OpenErr::Load {
                 config: Some(k), ..
             } = e
             {
@@ -411,7 +411,7 @@ fn opened_doc_matches_the_expected_documents() {
             continue;
         }
         let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-        let abs = crate::combo_from::absolute(f);
+        let abs = crate::doc_from::absolute(f);
         let base = abs.parent().unwrap();
         if line == "refused" {
             continue;

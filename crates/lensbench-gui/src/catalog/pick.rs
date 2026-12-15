@@ -2,7 +2,7 @@
 
 use super::{LensRow, RowKind};
 use crate::combo::Block;
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use lensbench_project::{PartRef, PartSource};
 
 /// カタログの行の要素、その後の空気の初めの値、足したときにロックするか（カタログの玉は中身を変えない前提なので、

@@ -1,14 +1,14 @@
 //! 組合せの窓の図とキーの編集（寸法・光軸に沿って動かす・偏心と傾き・反転・BS の反射の向き・消す・ドラッグ）を、文書
 //! （[`Project`]）の操作にする。要素は経路に沿った行の番号（[`lensbench_project::rows`]、組合せの経路と同じ）で指す
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::ElemKind;
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
+use crate::elem::ElemKind;
 use crate::elem_doc::ElemDoc;
 use crate::port_edit::{port_ops, PortEdit};
 

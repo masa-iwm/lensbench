@@ -268,7 +268,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_docedit::combo::prelude::*;
+    use lensbench_docedit::elem::prelude::*;
     use lensbench_project::edit_ops::{BlockRef, SolveOp, SolveWhat};
     use lensbench_project::surface_ops;
 
@@ -282,7 +282,7 @@ mod tests {
         let p = json!({ "wavelengths": [{ "um": 0.5875618 }], "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "import", "id": "zmx", "source": {"file": {"path": zmx.display().to_string()}}, "stop": 4 }, { "type": "air", "t": 0 }] });
         // 要素は文書の .zmx の取り込みのブロック（開いた文書のまま）
-        let z0 = lensbench_docedit::combo_from::block_of(&p["blocks"][0]).unwrap();
+        let z0 = lensbench_docedit::doc_from::block_of(&p["blocks"][0]).unwrap();
         assert_eq!(z0.kind(), combo::ElemKind::ZmxRange);
         let solves = |z: &combo::Block| {
             let mut q = p.clone();
@@ -305,7 +305,7 @@ mod tests {
         // 面 7 は要素の面 6
         surface_ops::drop_solve(c.ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
-        let back = lensbench_docedit::combo_from::block_of(&c.block("zmx")).unwrap();
+        let back = lensbench_docedit::doc_from::block_of(&c.block("zmx")).unwrap();
         assert_eq!(back.ops(), c.ops());
         // 元のソルブが出ている面に置き直して外すと、1 回で外れる（外す操作は残る）
         let add = || SolveOp {

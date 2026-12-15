@@ -185,7 +185,7 @@ pub(crate) fn bs_ports(
 /// 口の先の要素の札（往路を戻る鏡は「戻る」を添える）
 fn port_label(b: &lensbench_project::Block) -> String {
     let v = serde_json::to_value(b).unwrap_or_default();
-    let mut p = match lensbench_docedit::combo_from::block_of(&v) {
+    let mut p = match lensbench_docedit::doc_from::block_of(&v) {
         Ok(p) => p,
         Err(_) => return b.id().to_string(),
     };

@@ -4,8 +4,8 @@
 //! 操作にできない変更（物体面・像面、要素の分け直し、状態を選んでいるときの間隔など）は `None` で、呼ぶ側が
 //! 前の当て方（組合せの写しに当てて差を取る）に回す
 
-use crate::combo::prelude::*;
-use crate::combo::Block;
+use crate::elem::prelude::*;
+use crate::elem::Block;
 use crate::face_edit::FaceWrite;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
@@ -44,7 +44,7 @@ pub(crate) fn nested(b: &Block) -> bool {
 /// 文書 p の要素 id の基本のブロック（状態は当てない）の要素。無い・要素にできなければ None
 pub fn pick_in(p: &Project, id: &str) -> Option<Block> {
     let b = find_block(&p.blocks, id)?;
-    crate::combo_from::block_of(&serde_json::to_value(b).ok()?).ok()
+    crate::doc_from::block_of(&serde_json::to_value(b).ok()?).ok()
 }
 
 /// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
@@ -84,7 +84,7 @@ pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x
 /// 文書のブロック 1 つの写しを要素として書き換え、変わった項目を集める（同じブロックへの書き換えは 1 つの操作に）
 struct Edited {
     order: Vec<String>,
-    /// 前のブロック・写し・欄で書けないブロックか（[`crate::combo_from::draft_of`]。書けなければ書き出すときに欄の形に
+    /// 前のブロック・写し・欄で書けないブロックか（[`crate::doc_from::draft_of`]。書けなければ書き出すときに欄の形に
     /// 直さない）
     picks: Vec<(Block, Block, bool)>,
 }
@@ -106,7 +106,7 @@ impl Edited {
         if matches!(b, Block::Group { .. }) {
             return None;
         }
-        let (pk, raw) = crate::combo_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
+        let (pk, raw) = crate::doc_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
         self.order.push(id.to_string());
         self.picks.push((b.clone(), pk, raw));
         self.picks.last_mut().map(|x| &mut x.1)
@@ -255,7 +255,7 @@ pub fn face_doc(
             row_t,
             fields,
         }] if fields.contains_key("t") => {
-            crate::combo::end_face::end_fields(&mut sd, *image, *j, *row_t, fields.clone())
+            crate::elem::end_face::end_fields(&mut sd, *image, *j, *row_t, fields.clone())
         }
         [FaceWrite::StopGap(x)] => {
             sd.set_stop_gap(*x);
@@ -263,7 +263,7 @@ pub fn face_doc(
         }
         [FaceWrite::Reshape { k, rel, glass }] => {
             let id = ids.get(*k).filter(|x| !x.is_empty())?;
-            match crate::combo_reshape::reshape_doc(p, id, *rel, glass, locked(id))? {
+            match crate::reshape::reshape_doc(p, id, *rel, glass, locked(id))? {
                 Ok(q) => {
                     sd = SysDoc::new(&q, state, sys_own);
                     Ok(())
@@ -411,7 +411,7 @@ fn list_of<'x>(blocks: &'x [Block], id: &str) -> Option<&'x [Block]> {
 pub fn group_ops(p: &Project, first: &str, last: &str, name: &str) -> Result<Vec<DocOp>, String> {
     use crate::i18n::{tr, trf};
     let name = name.trim();
-    crate::combo_groups::name_ok(name)?;
+    crate::group_edit::name_ok(name)?;
     match find_block(&p.blocks, name) {
         Some(Block::Group { .. }) => return Err(trf("A group named {} already exists", &[&name])),
         Some(_) => return Err(trf("{} is the same as an element name", &[&name])),
@@ -559,7 +559,7 @@ pub fn plane_ops(p: &Project, before: &str) -> Option<(Vec<DocOp>, String)> {
     }
     let before = path[i].1.as_str();
     let (block, id) = new_plane(p)?;
-    let air = crate::combo::Air::new(0.0).block();
+    let air = crate::elem::Air::new(0.0).block();
     let at = |b: Block| DocOp::InsertBlock {
         block: Box::new(b),
         after: None,
@@ -573,12 +573,12 @@ pub fn plane_ops(p: &Project, before: &str) -> Option<(Vec<DocOp>, String)> {
 fn new_plane(p: &Project) -> Option<(Block, String)> {
     let v = serde_json::to_value(p).ok()?;
     let taken = lensbench_project::refs::ids(&v);
-    let base = crate::combo::ElemKind::Surfaces.prefix();
+    let base = crate::elem::ElemKind::Surfaces.prefix();
     let id = (1..)
         .map(|k| format!("{base}{k}"))
         .find(|id| !taken.contains(id))?;
     Some((
-        Block::new(crate::combo::ElemKind::Surfaces).out_block(&id),
+        Block::new(crate::elem::ElemKind::Surfaces).out_block(&id),
         id,
     ))
 }
@@ -604,7 +604,7 @@ pub fn plane_end_ops(p: &Project) -> Option<(Vec<DocOp>, String)> {
     let mut rows = crate::row_list::rows_at(p, &key)?;
     rows.items.push(crate::row_list::Item {
         block,
-        airs: vec![crate::combo::Air::new(0.0).block()],
+        airs: vec![crate::elem::Air::new(0.0).block()],
     });
     let q = crate::row_list::with_rows(p, &key, &rows)?;
     Some((lensbench_project::doc_ops::diff(p, &q).ok()?, id))
@@ -769,7 +769,7 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
         match k.checked_sub(1) {
             Some(j) => {
                 if r.items[j].airs.is_empty() {
-                    r.items[j].airs.push(crate::combo::Air::new(0.0).block());
+                    r.items[j].airs.push(crate::elem::Air::new(0.0).block());
                 }
                 let a = &mut r.items[j].airs[0];
                 add(a);
@@ -779,7 +779,7 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
             }
             None => match r.lead.iter_mut().find(|b| matches!(b, Block::Air { .. })) {
                 Some(a) => add(a),
-                None => r.lead.push(crate::combo::Air::new(gap).block()),
+                None => r.lead.push(crate::elem::Air::new(gap).block()),
             },
         }
     })?;
@@ -839,7 +839,7 @@ pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
     } else if !elem_stop && !lead {
         let semi = match p.aperture.kind {
             crate::sysset::ApertureKind::Epd => p.aperture.value / 2.0,
-            _ => crate::combo::STOP_SEMI,
+            _ => crate::elem::STOP_SEMI,
         };
         let stop =
             serde_json::from_value(serde_json::json!({ "type": "stop", "semi": semi })).ok()?;
@@ -880,8 +880,8 @@ pub fn write_back_ops(p: &Project, v: &Value) -> Result<(Vec<DocOp>, bool), Stri
         };
         let mut edits = Vec::new();
         for e in f["surface_edits"].as_array().into_iter().flatten() {
-            for (surface, field, value) in crate::combo_tree::edit_items(e)? {
-                edits.push(crate::combo::SurfEdit {
+            for (surface, field, value) in crate::face_items::edit_items(e)? {
+                edits.push(crate::elem::SurfEdit {
                     surface,
                     field,
                     value,
@@ -889,7 +889,7 @@ pub fn write_back_ops(p: &Project, v: &Value) -> Result<(Vec<DocOp>, bool), Stri
             }
         }
         // 上書きは面ごとにまとめて返るので、並びだけ違うなら今のままに
-        let key = |e: &crate::combo::SurfEdit| (e.surface, e.field.clone(), e.value.to_string());
+        let key = |e: &crate::elem::SurfEdit| (e.surface, e.field.clone(), e.value.to_string());
         let mut a: Vec<_> = pk.edits().iter().map(key).collect();
         let mut bb: Vec<_> = edits.iter().map(key).collect();
         a.sort();

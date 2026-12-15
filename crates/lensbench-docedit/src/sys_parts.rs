@@ -1,8 +1,8 @@
 //! 系の値（開口・視野・波長・物体など）と状態の系の値の読み書きの規則。文書の正の写しに系の窓の下書きを足したもの
 //! （[`crate::sys_doc::SysDoc`]）が読み書きする
 
-use crate::combo::state_sys::{snap_of, SNAP_KEYS};
-use crate::combo::DetectorBlock;
+use crate::elem::state_sys::{snap_of, SNAP_KEYS};
+use crate::elem::DetectorBlock;
 use crate::fmt_num;
 use crate::i18n::{tr, trf};
 use crate::sysset::{
@@ -540,7 +540,7 @@ fn settings_of(sys: &Project, fs: &FieldSolve) -> Result<Project, String> {
         .filter(|c| !c.is_empty())
         .collect();
     if s.glass_catalogs.is_empty() {
-        s.glass_catalogs = crate::combo::default_sys().glass_catalogs;
+        s.glass_catalogs = crate::elem::default_sys().glass_catalogs;
     }
     if s.aperture.kind == ApertureKind::Float {
         s.aperture.value = 0.0;

@@ -285,7 +285,7 @@ fn add_row(
             continue;
         };
         let q = apply(&s.doc, &ops).ok()?;
-        ops.extend(lensbench_docedit::combo::state_face_ops(
+        ops.extend(lensbench_docedit::elem::state_face_ops(
             &q,
             &n,
             &f.id,

@@ -2,8 +2,8 @@
 //! 当てた前の当て方と同じだったもの）と同じ（例題と BS の照合の系の全部）
 
 use super::expect::{docs, outcome, Expect};
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::{Block, ElemKind};
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind};
 use lensbench_docedit::port_edit::{port_ops, PortEdit};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::Project;

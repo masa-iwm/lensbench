@@ -2,7 +2,7 @@
 //! （[`crate::var_names`]）
 
 use super::*;
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 
 impl Core {
     pub(super) fn build_param_sys(&self) -> crate::param_pick::Sys {
@@ -298,7 +298,7 @@ fn motion_doc(
         }
         let (pk, raw) = serde_json::to_value(&*b)
             .ok()
-            .and_then(|v| lensbench_docedit::combo_from::draft_of(&v).ok())
+            .and_then(|v| lensbench_docedit::doc_from::draft_of(&v).ok())
             .ok_or_else(|| cant("no element"))?;
         // 欄で書けないブロックは置き方の欄を持たない
         if m[5].is_some() || raw || !pk.has_state_place() || pk.kind() == combo::ElemKind::Mirror {

@@ -1,7 +1,7 @@
 //! プリズムの要素（[`ElemKind::Prism`]）: prism のブロックをそのまま持つ。欄は中身（[`PrismSpec`]）を読み書きする。
 //! カタログのプリズム（`source`）は形を品から引き、ブロックには使い方（mode・roll・offset・order・clip）だけを書く
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::prism::PrismSpec;
 use lensbench_project::{Block, PartSource};
 use serde_json::json;

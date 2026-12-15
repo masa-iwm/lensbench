@@ -248,7 +248,7 @@ impl App {
                 .get(&id)
                 .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
             let mut after = before.clone();
-            lensbench_docedit::combo::join::put_at(&mut after.pick, at);
+            lensbench_docedit::elem::join::put_at(&mut after.pick, at);
             let ops = after.ops(&before, &t, None)?;
             self.c.apply_doc_ops(&ops)
         });

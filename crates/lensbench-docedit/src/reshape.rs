@@ -2,12 +2,12 @@
 //! 面の並びの面に硝材を入れると自作の玉に分け、自作の玉の中の硝材を外すと面の並び・2 つの玉に分け直す。
 //! 系（光線の通り方）は変えず、要素の分け方だけを変える
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-use crate::combo::{Air, Block, ElemKind, SurfKind, SurfRow};
+use crate::elem::{Air, Block, ElemKind, SurfKind, SurfRow};
 use crate::i18n::tr;
 use lensbench_project::Project;
 use serde_json::Value;
@@ -156,7 +156,7 @@ fn split(
         .collect();
     // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）
     for e in &p.edits() {
-        if e.field.starts_with(crate::combo_tree::CB_FIELD) {
+        if e.field.starts_with(crate::face_items::CB_FIELD) {
             return Err(
                 tr("An element with changed coordinate break values can't be split").into(),
             );
@@ -278,7 +278,7 @@ pub fn reshape_doc(
         .iter()
         .take_while(|x| matches!(x, Block::Air { .. }))
         .count();
-    let pk = crate::combo_from::block_of(&serde_json::to_value(&b).ok()?).ok()?;
+    let pk = crate::doc_from::block_of(&serde_json::to_value(&b).ok()?).ok()?;
     let after: Vec<Air> = list[i + 1..i + 1 + airs]
         .iter()
         .filter_map(Air::of_block)
@@ -302,7 +302,7 @@ pub fn reshape_doc(
                 .iter()
                 .any(|s| s.set.get(key).is_some_and(|m| m.contains_key(k)))
     };
-    let place = crate::combo::state_elem::place_keys(&pk);
+    let place = crate::elem::state_elem::place_keys(&pk);
     let moved = pk.decenter() != [0.0; 2]
         || pk.tilt() != [0.0; 3]
         || ["on", "surface_edits", "stop"]
@@ -324,7 +324,7 @@ pub fn reshape_doc(
         || solve_refers(&p.fields, id)
         || p.mechanics
             .iter()
-            .any(|m| crate::combo::MechExt::at(m) == id || m.holds.iter().any(|h| h == id));
+            .any(|m| crate::elem::MechExt::at(m) == id || m.holds.iter().any(|h| h == id));
     walk(&p.blocks, &mut |x| {
         let ops = x.faces().map_or(&[][..], |f| &f.surface_ops);
         referred |= ops.iter().any(|o| refers_to(o, id));

@@ -1,6 +1,6 @@
 //! 合流（`join`）の要素と、BS を大域の座標に置く（`at`）値
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::Block;
 use serde_json::{json, Value};
 

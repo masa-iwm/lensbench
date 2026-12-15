@@ -5,7 +5,7 @@
 use super::*;
 use crate::combo::Block;
 use crate::combo_doc::ComboDoc;
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem_doc::ElemDoc;
 
 /// 例題とその系の変え方: 要素（先頭の 3 つまで）の置き方・向き・絞り、群の移動、ロック・今の状態・状態だけの値・

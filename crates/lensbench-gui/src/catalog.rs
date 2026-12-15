@@ -7,7 +7,7 @@
 use crate::theme;
 use egui::{vec2, RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use serde_json::{json, Value};
 mod combo_ui;
 mod detail;

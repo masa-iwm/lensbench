@@ -1,7 +1,7 @@
 //! 開口・遮蔽の要素（[`super::ElemKind::Aperture`]）: 開口を 1 つ持つ面のブロック（`surfaces` の面 1 つ）をそのまま持つ
 //! （文書モデル 3 段目）。形と寸法はブロックの面の `aperture` から読み、欄はそこへ書く
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::Block;
 use serde_json::json;
 

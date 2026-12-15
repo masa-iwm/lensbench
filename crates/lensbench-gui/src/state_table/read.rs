@@ -473,7 +473,7 @@ impl McRead for McDoc {
         let own = list
             .as_array()?
             .iter()
-            .flat_map(|e| lensbench_docedit::combo_tree::edit_items(e).unwrap_or_default())
+            .flat_map(|e| lensbench_docedit::face_items::edit_items(e).unwrap_or_default())
             .find(|(s, f, _)| *s == surf && f == field)?
             .2;
         let (b, _) = self.block(id, None)?;
@@ -510,7 +510,7 @@ impl McRead for McDoc {
             };
             let items = list
                 .iter()
-                .flat_map(|e| lensbench_docedit::combo_tree::edit_items(e).unwrap_or_default());
+                .flat_map(|e| lensbench_docedit::face_items::edit_items(e).unwrap_or_default());
             out.extend(items.filter(|(k, f, _)| self.face(id, &s.name, *k, f).is_some()));
         }
         out

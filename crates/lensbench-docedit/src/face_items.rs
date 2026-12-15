@@ -58,7 +58,7 @@ pub(crate) fn set_items(
 
 /// 面の上書き 1 つの `set`（面の鍵で書けない値は誤り）と、座標ブレークのか
 pub(crate) fn edit_set(
-    e: &crate::combo::SurfEdit,
+    e: &crate::elem::SurfEdit,
 ) -> Result<(bool, serde_json::Map<String, Value>), String> {
     let (cb, k) = match e.field.strip_prefix(CB_FIELD) {
         Some(k) => (true, k),
@@ -71,7 +71,7 @@ pub(crate) fn edit_set(
 
 /// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない。書けない値は
 /// [`Block::write_face`] が編集のときに断る）
-pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
+pub fn edits_json(edits: &[crate::elem::SurfEdit]) -> Value {
     Value::Array(
         edits
             .iter()

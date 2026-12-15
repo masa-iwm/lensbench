@@ -1,7 +1,7 @@
 //! 面の並びの要素（[`ElemKind::Surfaces`]）: surfaces のブロックをそのまま持つ（文書モデル 3 段目）。面の表の行は
 //! ブロックの面から読み、変えたら面に書き戻す（ブロックのほかの項目は残す）
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::Block;
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ impl SurfListEdit for Block {
         match self {
             Block::Surfaces { surfaces, .. } => surfaces
                 .iter()
-                .map(|q| crate::combo_from::row(&serde_json::to_value(q).unwrap_or_default()))
+                .map(|q| crate::doc_from::row(&serde_json::to_value(q).unwrap_or_default()))
                 .collect(),
             _ => Vec::new(),
         }
@@ -66,7 +66,7 @@ pub(crate) fn rows_written(
         .iter()
         .map(|s| {
             let v = serde_json::to_value(s).ok()?;
-            Some(compact(&crate::combo_from::row(&v)))
+            Some(compact(&crate::doc_from::row(&v)))
         })
         .collect::<Option<_>>()?;
     serde_json::from_value(Value::Array(rows)).ok()

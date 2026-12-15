@@ -71,7 +71,7 @@ pub(super) fn figure(
     let dv: &DocView = w.map_or(&*EMPTY, |w| w.rows);
     let mechanics: &[lensbench_project::MechPlacement] = w.map_or(&[], |w| &w.p.mechanics);
     // 前の絞りの半径（描くだけの図は組合せの初めの値と同じ STOP_SEMI）
-    let lead_semi = w.map_or(lensbench_docedit::combo::STOP_SEMI, |w| w.lead_semi());
+    let lead_semi = w.map_or(lensbench_docedit::elem::STOP_SEMI, |w| w.lead_semi());
     if let Some(sc) = &d.d3 {
         // 3D: 要素の選択だけ（寸法線・ドラッグでの移動はなし）
         let spans = d.spans_for(&dv.ids(), dv.lead_stop);

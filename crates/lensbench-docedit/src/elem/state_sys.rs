@@ -65,5 +65,5 @@ pub(crate) fn snap_of(base: &SysSnap, sys: &Map<String, Value>) -> Result<SysSna
             None => {}
         }
     }
-    crate::combo_from::snap_from(base, &v)
+    crate::doc_from::snap_from(base, &v)
 }

@@ -2,8 +2,8 @@
 //! ブロックが受けない状態の値を書かない、取り込みの群・ブロックの作り直しの要素の欄（`Block`）
 
 use super::doc_look::kinds;
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::*;
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::*;
 use lensbench_project::Project;
 use serde_json::Value;
 
@@ -14,7 +14,7 @@ fn open(v: &Value) -> Project {
 /// 開いた文書の JSON（元と同じ。比べる形は `canon`）
 fn kept(v: &Value) -> Value {
     let out = serde_json::to_value(open(v)).unwrap();
-    let want = lensbench_docedit::combo_from::prepare(v, std::path::Path::new("."));
+    let want = lensbench_docedit::doc_from::prepare(v, std::path::Path::new("."));
     assert_eq!(
         super::canon::canon(&want).unwrap(),
         super::canon::canon(&out).unwrap()
@@ -113,7 +113,7 @@ fn state_values_the_new_block_does_not_take_are_refused() {
         "states": [{ "name": "s", "set": { "L1": { "reversed": true } } }]
     });
     // 状態で反転したレンズを面の並びにすると反転を書けない。外すと反転しない系で計算されるので断る
-    let r = lensbench_docedit::combo_reshape::reshape_doc(&open(&v), "L1", 0, "", false).unwrap();
+    let r = lensbench_docedit::reshape::reshape_doc(&open(&v), "L1", 0, "", false).unwrap();
     assert!(r.is_err(), "{r:?}");
 }
 
@@ -137,7 +137,7 @@ fn import_groups_live_in_the_block() {
         json!([{"id": "G1", "name": "G1", "from": 2, "to": 3}])
     );
     // 基本の移動はブロックの群の値（開いたプロジェクトの値）
-    let mut p = lensbench_docedit::combo::raw::read_block(
+    let mut p = lensbench_docedit::elem::raw::read_block(
         &json!({"type": "import", "source": {"file": {"path": ""}},
             "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}),
     )
@@ -164,7 +164,7 @@ fn import_group_faces_follow_the_range() {
     use serde_json::json;
     let edits = |p: &Block| p.block("Z")["groups"][0]["surface_edits"].clone();
     let fresh = || {
-        lensbench_docedit::combo::raw::read_block(
+        lensbench_docedit::elem::raw::read_block(
             &json!({"type": "import", "source": {"file": {"path": ""}},
                 "groups": [{"id": "G1", "from": 2, "to": 4,
                     "surface_edits": [{"surface": 1, "set": {"radius": 50.0}}]}]}),
@@ -185,7 +185,7 @@ fn import_group_faces_follow_the_range() {
 /// 要素のブロックを作り直しても（ブロックの差し替え）要素の id は変わらない
 #[test]
 fn replacing_a_block_keeps_the_element_id() {
-    let mut p = lensbench_docedit::combo::raw::read_block(
+    let mut p = lensbench_docedit::elem::raw::read_block(
         &serde_json::json!({ "type": "stop", "id": "S9", "semi": 2 }),
     )
     .unwrap();

@@ -3,7 +3,7 @@
 //! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す。
 //! 要素のブロックの id（= 玉・群の名前）で、レイアウト図の玉と組合せの要素を結ぶ。画面（図・欄）は GUI のクレート
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 pub use lensbench_project::Block;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -308,7 +308,7 @@ impl ElemKind {
             ElemKind::Mirror | ElemKind::ZmxRange => 20.0,
             ElemKind::Splitter | ElemKind::Prism | ElemKind::Aperture => 10.0,
             ElemKind::Stop => 2.0,
-            _ => crate::combo::NEW_AIR,
+            _ => crate::elem::NEW_AIR,
         }
     }
 

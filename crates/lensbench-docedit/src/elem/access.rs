@@ -6,7 +6,7 @@ use lensbench_project::edit_ops::SurfaceOp;
 
 /// 要素のブロックの種類と、面の上書き・操作の読み書き（要素のブロック [`lensbench_project::Block`] に）
 pub trait ElemAccess {
-    /// 要素の種類（ブロックから。欄で書けないブロックかは下書きを作るときに [`crate::combo_from::draft_of`]）
+    /// 要素の種類（ブロックから。欄で書けないブロックかは下書きを作るときに [`crate::doc_from::draft_of`]）
     fn kind(&self) -> ElemKind;
     /// 面の値の上書きがあるか
     fn has_edits(&self) -> bool;
@@ -47,7 +47,7 @@ impl ElemAccess for Block {
     }
 
     fn set_edits(&mut self, es: &[SurfEdit]) {
-        let list = serde_json::from_value(crate::combo_tree::edits_json(es)).unwrap_or_default();
+        let list = serde_json::from_value(crate::face_items::edits_json(es)).unwrap_or_default();
         if let Some(f) = self.faces_mut() {
             f.surface_edits = list;
         }

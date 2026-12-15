@@ -1,7 +1,7 @@
 //! 文書の行（[`lensbench_project::rows`]）の見え方: 要素の種類と、一覧・図に出す名前。ブロックだけから決める
 //! （組合せの要素を作らない）
 
-use crate::combo::{ApShape, ElemKind};
+use crate::elem::{ApShape, ElemKind};
 use crate::i18n::trf;
 use lensbench_project::rows::Row;
 use lensbench_project::{Block, ImportFile, ImportSource, LensSource, SurfAperture, UserRef};
@@ -43,7 +43,7 @@ pub fn kind(b: &Block) -> ElemKind {
             LensSource::Catalog { .. } => ElemKind::Catalog,
             LensSource::Zmx { .. } => ElemKind::Zmx,
             LensSource::Surfaces { surfaces } => {
-                if crate::combo::custom_lens::is_plate(surfaces) {
+                if crate::elem::custom_lens::is_plate(surfaces) {
                     ElemKind::Plate
                 } else {
                     ElemKind::Lens
@@ -90,7 +90,7 @@ pub fn part(b: &Block) -> Option<(String, String)> {
         Block::Import {
             source: ImportSource::User(UserRef { path, item }),
             ..
-        } => Some((crate::combo::catalog_vendor(path), item.clone())),
+        } => Some((crate::elem::catalog_vendor(path), item.clone())),
         Block::Import {
             source: ImportSource::Catalog(r),
             ..
@@ -117,7 +117,7 @@ pub fn label(r: &Row) -> String {
         Block::Import {
             source: ImportSource::User(UserRef { path, item }),
             ..
-        } => match crate::combo::catalog_vendor(path) {
+        } => match crate::elem::catalog_vendor(path) {
             v if v.is_empty() => item.clone(),
             v => format!("{v} {item}"),
         },

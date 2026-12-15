@@ -2,8 +2,8 @@
 //! 入れ替える操作の結果の文書が期待値（`tests/data/expect/`。組合せに当てた前の当て方と同じだったもの）と同じ
 
 use super::expect::{chain, docs, group_names, outcome, with_synthetic as synthetic, Expect};
-use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
+use lensbench_docedit::elem::prelude::*;
 use lensbench_project::doc_ops::apply;
 
 fn applied(
@@ -52,8 +52,8 @@ fn group_ops_give_the_expected_documents() {
 /// 要素（玉・面の並び）の面を足す・消す操作の結果が期待値と同じ
 #[test]
 fn face_count_ops_give_the_expected_documents() {
-    use lensbench_docedit::combo::ElemKind;
     use lensbench_docedit::doc_edit::face_count_ops;
+    use lensbench_docedit::elem::ElemKind;
     let mut ex = Expect::new("face_count_ops");
     for (f, p) in docs(&["examples/projects"], &[]) {
         for (id, e) in chain(&p) {
@@ -97,8 +97,8 @@ fn plane_ops_give_the_expected_documents() {
 /// 期待値と同じ。断る形（固定した要素、状態で外す要素、ほかの面の操作が指す要素）は理由
 #[test]
 fn remove_plane_ops_give_the_expected_documents() {
-    use lensbench_docedit::combo::{Block, ElemKind};
     use lensbench_docedit::doc_edit::remove_plane_ops;
+    use lensbench_docedit::elem::{Block, ElemKind};
     use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
     let mut ex = Expect::new("remove_plane_ops");
     for (f, p0) in synthetic() {

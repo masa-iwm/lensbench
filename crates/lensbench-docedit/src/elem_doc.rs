@@ -2,14 +2,14 @@
 //! その状態の値・後の空気・群の道。窓はこれに描き、変わった所を文書の操作（[`ElemDoc::ops`]）で当てる
 //! （組合せの写しの差を取らない）
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 use serde_json::{json, Map, Value};
 
-use crate::combo::state_elem::{config_of, place_items, read_place};
-use crate::combo::{ElemKind, StatePlace};
 use crate::doc_edit::{air_after, air_ops, changed, find_block, nested};
+use crate::elem::state_elem::{config_of, place_items, read_place};
+use crate::elem::{ElemKind, StatePlace};
 
 /// 要素の欄の、状態で変わる値（ON/OFF・置き方・取り込みの構成）
 #[derive(Debug, Clone, PartialEq)]
@@ -33,7 +33,7 @@ pub struct ElemDoc {
     pub id: String,
     /// 要素のブロックの写し（基本の値。状態の値は [`ElemDoc::es`]）
     pub pick: Block,
-    /// 欄で書けないブロック（[`crate::combo_from::draft_of`]）。欄の代わりにブロックをそのまま見せる
+    /// 欄で書けないブロック（[`crate::doc_from::draft_of`]）。欄の代わりにブロックをそのまま見せる
     pub raw: bool,
     pub es: ElemState,
     /// 後に空気の間隔を持つ（往路を戻る鏡・合流・分岐した BS は持たない）
@@ -45,7 +45,7 @@ pub struct ElemDoc {
     /// 入っている群の id（外から内。BS の口の外の群は含まない）
     pub group: Vec<String>,
     /// 面の並びの行を足した・消した・種類を変えたときの面の番号の付け替え（ほかの所の参照を合わせる）
-    pub remap: Option<crate::combo::write_face::RowRemap>,
+    pub remap: Option<crate::elem::write_face::RowRemap>,
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる。見え方（`gui.view.locked`）の
     /// 写しで、[`ElemDoc::ops`] の操作には出ない（[`ElemDoc::read`] は外した形で読み、見え方を持つ側が置く）
     pub locked: bool,
@@ -63,7 +63,7 @@ impl ElemDoc {
         if matches!(b, Block::Group { .. } | Block::Air { .. }) {
             return None;
         }
-        let (pick, raw) = crate::combo_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
+        let (pick, raw) = crate::doc_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
         let set = |k: &str| -> Option<&Map<String, Value>> {
             p.states
                 .iter()
@@ -97,7 +97,7 @@ impl ElemDoc {
             .and_then(Value::as_f64)
             .unwrap_or(air_t);
         let medium = air
-            .and_then(crate::combo::Air::of_block)
+            .and_then(crate::elem::Air::of_block)
             .map(|a| a.medium_text())
             .unwrap_or_default();
         let own = state.is_some_and(|n| {
@@ -241,7 +241,7 @@ impl ElemDoc {
 
 /// 要素 id の面の行の付け替え m の、ほかの所の参照の付け替えの操作（面と座標ブレークのそれぞれで、1 つを足す・
 /// 消すだけ）。操作にできなければ None
-fn renumber_ops(id: &str, m: &crate::combo::write_face::RowRemap) -> Option<Vec<DocOp>> {
+fn renumber_ops(id: &str, m: &crate::elem::write_face::RowRemap) -> Option<Vec<DocOp>> {
     let mut ops = Vec::new();
     for (map, coordbrk) in [(&m.face, false), (&m.cb, true)] {
         if let Some((at, remove)) = one_shift(map)? {
@@ -387,7 +387,7 @@ fn clear_ops(p: &Project, n: &str, id: &str) -> Vec<DocOp> {
 /// 要素 id の後の空気を満たす媒質を欄の文字 text にする操作（空は空気）。空気が無ければ置く。操作にできなければ None
 fn medium_ops(p: &Project, id: &str, text: &str) -> Option<Vec<DocOp>> {
     let (air, at) = air_after(&p.blocks, id)?;
-    let v = match crate::combo::air::medium_of_text(text) {
+    let v = match crate::elem::air::medium_of_text(text) {
         Some(m) => serde_json::to_value(m).ok()?,
         None => Value::Null,
     };

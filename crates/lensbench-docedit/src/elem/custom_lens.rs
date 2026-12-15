@@ -2,7 +2,7 @@
 //! そのまま持つ（文書モデル 3 段目）。面の表（[`Block::lens_rows`]）と 2 面の単玉の欄（[`CustomLens`]）はブロックの
 //! 面から読み、書くとブロックの面へ戻す（欄の無い面の項目は残す）
 use crate::block_read::BlockRead;
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 
 use lensbench_project::{Block, LensSource};
 use serde_json::Value;
@@ -160,7 +160,7 @@ pub(crate) fn is_plate(ss: &[lensbench_project::SurfSpec]) -> bool {
     }
     let rows: Vec<SurfRow> = ss
         .iter()
-        .map(|s| crate::combo_from::row(&serde_json::to_value(s).unwrap_or_default()))
+        .map(|s| crate::doc_from::row(&serde_json::to_value(s).unwrap_or_default()))
         .collect();
     rows.len() == 2
         && rows.iter().all(|r| {

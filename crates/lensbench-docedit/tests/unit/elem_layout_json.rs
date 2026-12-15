@@ -1,6 +1,6 @@
-//! `lensbench_docedit::combo::layout_json` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_docedit::elem::layout_json` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_docedit::combo::layout_json::*;
+use lensbench_docedit::elem::layout_json::*;
 
 /// 表で引く範囲は、要素ごとに [`block_after`] で引くのと同じ（ブロックが行き来する系・同じ id・OFF の要素も）
 #[test]

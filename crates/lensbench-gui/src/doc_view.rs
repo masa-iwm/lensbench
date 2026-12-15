@@ -105,7 +105,7 @@ pub(crate) struct DocView {
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub(crate) lead_stop: bool,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きは多重構成の表）
-    base_edits: Vec<Vec<lensbench_docedit::combo::SurfEdit>>,
+    base_edits: Vec<Vec<lensbench_docedit::elem::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
     wheres: Vec<String>,
     /// 木の群（[`DocView::groups`]）
@@ -201,7 +201,7 @@ impl TreeScan<'_> {
                     let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
                     for (i, list) in ports.into_iter().enumerate() {
                         let mut sub = at.to_vec();
-                        sub.push(format!("{id}:{}", lensbench_docedit::combo_tree::PORTS[i]));
+                        sub.push(format!("{id}:{}", lensbench_docedit::face_items::PORTS[i]));
                         self.list(list, &sub);
                     }
                 }
@@ -343,7 +343,7 @@ impl DocView {
     }
 
     /// 行 k の基本（状態を当てる前）の面の上書き
-    pub(crate) fn base_edits(&self, k: usize) -> &[lensbench_docedit::combo::SurfEdit] {
+    pub(crate) fn base_edits(&self, k: usize) -> &[lensbench_docedit::elem::SurfEdit] {
         self.base_edits.get(k).map_or(&[], Vec::as_slice)
     }
 

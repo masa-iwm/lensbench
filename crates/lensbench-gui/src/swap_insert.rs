@@ -1,6 +1,6 @@
 //! 差し替え探索の結果の行を組合せ（文書）に入れる（swap_panel.rs から分けた）
 
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
@@ -78,7 +78,7 @@ pub(crate) fn insert_row_ops(
             Ok(None) => {}
         }
         let old = lensbench_project::doc_ops::find_block(&t.blocks, b)?;
-        let old = lensbench_docedit::combo_from::block_of(&serde_json::to_value(old).ok()?).ok()?;
+        let old = lensbench_docedit::doc_from::block_of(&serde_json::to_value(old).ok()?).ok()?;
         let cat = Block::new_catalog(&l.vendor, &l.part);
         let mut pk = old.retyped(ElemKind::Catalog);
         pk.set_block(cat.clone());

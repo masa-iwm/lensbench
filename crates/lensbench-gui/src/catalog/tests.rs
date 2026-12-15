@@ -470,7 +470,7 @@ fn detached_splitter_expands_the_same() {
     let cat2 = dir.join("parts.json");
     std::fs::write(&cat2, v.to_string()).unwrap();
     // プロジェクトに使い方を書いていないカタログの BS
-    let p = lensbench_docedit::combo::raw::read_block(
+    let p = lensbench_docedit::elem::raw::read_block(
         &serde_json::json!({"type": "splitter", "id": "BS1",
             "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}),
     )

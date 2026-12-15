@@ -2,9 +2,9 @@
 //! （`tests/data/expect/elem_doc.txt`。組合せの値・組合せに当てた前の当て方と同じだったもの）と同じ（例題の全部）
 
 use super::expect::{digest, docs, group_names, outcome, Expect};
-use lensbench_docedit::combo::join::{at_values, clear_at, set_at};
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::{Block, ElemKind};
+use lensbench_docedit::elem::join::{at_values, clear_at, set_at};
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind};
 use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::Project;
@@ -195,7 +195,7 @@ fn elem_doc_gives_the_expected_documents() {
 /// 状態の座標ブレークの上書き）も付け替える（結果は期待値と同じ）
 #[test]
 fn coordinate_break_references_follow_row_changes() {
-    use lensbench_docedit::combo::SurfKind;
+    use lensbench_docedit::elem::SurfKind;
     let cb = json!({"coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]}, "t": 1});
     let v = json!({
         "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},

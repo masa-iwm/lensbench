@@ -76,7 +76,7 @@ fn later_pass_rows_map_to_the_element_span() {
 /// 空気は残す）。像面の厚さ・材料は断って写しを変えない
 #[test]
 fn object_thickness_follows_the_state() {
-    use lensbench_docedit::combo::end_face::end_fields;
+    use lensbench_docedit::elem::end_face::end_fields;
     use lensbench_docedit::sys_doc::SysDoc;
     use lensbench_docedit::sys_parts::SysHead;
     use serde_json::json;

@@ -3,14 +3,14 @@
 //! 試験が確かめる（実行のたびに比べない）。.zmx は zmx ブロック 1 つのプロジェクトにして、作り直した系が元の系と
 //! 同じときだけ組合せにする（文書モデルの 2 段目）
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use crate::sys_parts::SysParts;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::combo::{Block, ElemKind, SurfKind, SurfRow};
+use crate::elem::{Block, ElemKind, SurfKind, SurfRow};
 use crate::sysset::ApertureKind;
 use lensbench_project::{FieldsSpec, Project};
 
@@ -94,13 +94,13 @@ fn zmx_text_rows(txt: &str, op: &str, n: usize) -> Vec<BTreeMap<usize, String>> 
 
 /// 多重構成の .zmx の文の行を文書 q に: 題名（LTTL）は構成（状態）の名前に（空・重なる題名は「Config k」のまま）。
 /// コメントの行（MCOM）は構成ごとの文のコメント行にして返す（多重構成の表の見え方）。読めなければ何もしない
-fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::combo::McComment> {
+fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::elem::McComment> {
     let Ok(txt) = lensbench_core::glass::read_text(f) else {
         return Vec::new();
     };
-    let mut comments: Vec<crate::combo::McComment> = zmx_text_rows(&txt, "MCOM", n)
+    let mut comments: Vec<crate::elem::McComment> = zmx_text_rows(&txt, "MCOM", n)
         .into_iter()
-        .map(|m| crate::combo::McComment {
+        .map(|m| crate::elem::McComment {
             base: String::new(),
             values: m
                 .into_iter()
@@ -176,7 +176,7 @@ pub fn zmx_doc(
     f: &Path,
     glass_dirs: &[PathBuf],
     lens_catalogs: &[PathBuf],
-) -> Result<(Project, Vec<crate::combo::McComment>), OpenErr> {
+) -> Result<(Project, Vec<crate::elem::McComment>), OpenErr> {
     // 組合せの系は一時のフォルダに書いて読むので、パスは作業フォルダから絶対にしておく
     let f = &absolute(f);
     let o = lensbench_project::open::OpenSpec {
@@ -232,9 +232,9 @@ fn written(
     // 書ける .zmx は要素に分ける（変更は中身へ）。書けなければ .zmx をまるごと取り込む
     // 多重構成は構成 1 で分け、構成ごとの違いを状態の値に（書けなければ構成の番号を状態で変える取り込み）
     let c = if cfgs.len() == 1 {
-        crate::combo_split::split(s, &p, base, glass_dirs)
+        crate::split::split(s, &p, base, glass_dirs)
     } else {
-        crate::combo_split::split_configs(cfgs, &p, base, glass_dirs)
+        crate::split::split_configs(cfgs, &p, base, glass_dirs)
     };
     if let Some(q) = c {
         return Ok(q);
@@ -419,7 +419,7 @@ pub fn is_branched_bs(b: &Value) -> bool {
     b["type"] == "splitter" && b.get("ports").is_some()
 }
 
-/// 要素の下書き: ブロック 1 つ（[`crate::combo::ElemEdit::out_block`] の JSON）を欄の形にしたものと、欄で書けない
+/// 要素の下書き: ブロック 1 つ（[`crate::elem::ElemEdit::out_block`] の JSON）を欄の形にしたものと、欄で書けない
 /// か（書けなければブロックをそのまま持ち、種類は [`ElemKind::Raw`]）
 pub fn draft_of(b: &Value) -> R<(Block, bool)> {
     let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
@@ -451,7 +451,7 @@ fn elem_or_raw(b: &Block) -> R<(Block, bool)> {
     // 欄の名前に開けるか（開けない上書きは組合せで書けない）
     for e in &es {
         let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
-        crate::combo_tree::edit_items(&v)?;
+        crate::face_items::edit_items(&v)?;
     }
     let (mut p, raw) = to_fields(&b);
     if !es.is_empty() {
@@ -477,7 +477,7 @@ fn to_fields(b: &Block) -> (Block, bool) {
         };
         let a = one(serde_json::to_value(b).unwrap_or_default());
         a.is_some()
-            && a == one(serde_json::to_value(crate::combo::fields_out(p)).unwrap_or_default())
+            && a == one(serde_json::to_value(crate::elem::fields_out(p)).unwrap_or_default())
     };
     match elem(b) {
         // BS は欄で書けない項目もブロックに残して持つ（口の先の並びもブロックの `ports` のまま）
@@ -500,7 +500,7 @@ fn elem(b: &Block) -> Option<Block> {
                     let r = row(&serde_json::to_value(s).unwrap_or_default());
                     matches!(
                         r.kind,
-                        crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
+                        crate::elem::SurfKind::Standard | crate::elem::SurfKind::Coordbrk
                     )
                 });
             fits.then(|| b.clone())
@@ -539,7 +539,7 @@ pub(crate) fn row(x: &Value) -> SurfRow {
     let mut r = SurfRow {
         radius: match (x.get("radius"), x.get("c")) {
             (Some(v), _) => f(v, 0.0),
-            (None, Some(c)) => crate::combo_split::radius_of(f(c, 0.0)),
+            (None, Some(c)) => crate::split::radius_of(f(c, 0.0)),
             _ => 0.0,
         },
         conic: f(&x["conic"], 0.0),

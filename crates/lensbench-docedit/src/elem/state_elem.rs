@@ -5,7 +5,7 @@
 //! （自動の id は要素を足す・消すと変わるので、値の鍵にしない）
 
 use super::{place_fields, Block, ElemKind, StatePlace};
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use serde_json::{json, Map, Value};
 
 /// 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡は置き方の tilt。ほかは decenter・tilt）

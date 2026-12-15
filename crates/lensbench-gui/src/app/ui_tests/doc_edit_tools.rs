@@ -432,7 +432,7 @@ fn glass_state_writes_go_through_document_ops() {
                     })
                     .into_iter()
                     .flatten()
-                    .flat_map(|e| lensbench_docedit::combo_tree::edit_items(&e).unwrap_or_default())
+                    .flat_map(|e| lensbench_docedit::face_items::edit_items(&e).unwrap_or_default())
                     .find(|(k, field, _)| *k == 0 && field == "material")
                     .map(|(_, _, v)| v);
                 let w = [(st.clone(), Some(json!("N-SF5")))];

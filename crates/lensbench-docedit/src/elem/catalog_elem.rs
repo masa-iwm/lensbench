@@ -1,7 +1,7 @@
 //! カタログの玉の要素（[`ElemKind::Catalog`]）: 玉のブロック（`source` の `vendor`・`part`）か、ユーザーカタログの
 //! 項目のブロック（`user` の `catalog`・`item`）をそのまま持つ（文書モデル 3 段目）。型番・ファイルはブロックから読む
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::{Block, ImportSource, LensSource, PartRef, UserRef};
 
 use super::ElemKind;

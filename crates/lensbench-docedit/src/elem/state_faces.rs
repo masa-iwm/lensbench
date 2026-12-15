@@ -17,7 +17,7 @@ fn items_of(list: &Value) -> Vec<SurfEdit> {
     list.as_array()
         .into_iter()
         .flatten()
-        .flat_map(|e| crate::combo_tree::edit_items(e).unwrap_or_default())
+        .flat_map(|e| crate::face_items::edit_items(e).unwrap_or_default())
         .map(|(surface, field, value)| SurfEdit {
             surface,
             field,
@@ -52,7 +52,7 @@ pub fn state_face_ops(
     use lensbench_project::doc_ops::DocOp;
     let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
     b.faces()?;
-    let pk = crate::combo_from::block_of(&serde_json::to_value(b).ok()?).ok()?;
+    let pk = crate::doc_from::block_of(&serde_json::to_value(b).ok()?).ok()?;
     let base = pk.edits();
     let st = p.states.iter().find(|s| s.name == n)?;
     let own = st.set.get(id).and_then(|m| m.get("surface_edits"));
@@ -78,7 +78,7 @@ pub fn state_face_ops(
     let v = if same_items(&list, &base) {
         Value::Null
     } else {
-        crate::combo_tree::edits_json(&list)
+        crate::face_items::edits_json(&list)
     };
     if v.is_null() && own.is_none() {
         return Some(Vec::new());

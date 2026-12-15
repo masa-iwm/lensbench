@@ -13,6 +13,9 @@
   レイアウト・機構部品の検査・CAD と .zmx の書き出しの値が変わる
 - Rust のクレート `lensbench-combo` は `lensbench-docedit` に名前が変わった（組合せの型 `Combo` は無くなり、GUI の編集を文書の
   操作にする層になった）。依存に書いていたら名前を替え、`use lensbench_combo::…` を `use lensbench_docedit::…` にする。
+  モジュールも `combo` → `elem`、`combo_from` → `doc_from`、`combo_groups` → `group_edit`、`combo_reshape` → `reshape`、
+  `combo_split` → `split`、`combo_tree` → `face_items` に替わった。要素の型 `Pick` は無くなり、要素はブロック
+  （`lensbench_project::Block`）のまま `lensbench_docedit::elem::prelude::*` のトレイトで読み書きする。
   文書の操作そのものは `lensbench_project::doc_ops`（[ライブラリ](rust.md) の「文書の編集」）
 
 ## v0.22.0 の後・v0.23.0 まで

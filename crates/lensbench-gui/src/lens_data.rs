@@ -718,7 +718,7 @@ pub(crate) enum Act {
 /// 表へ落とした要素を、要素のブロック（プロジェクトの形）で記録に書く（組合せの要素自身の直列化は持たない）
 mod pick_block {
     use crate::combo::Block;
-    use lensbench_docedit::combo::prelude::*;
+    use lensbench_docedit::elem::prelude::*;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use serde_json::Value;
 
@@ -730,7 +730,7 @@ mod pick_block {
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Box<Block>, D::Error> {
         let v = Value::deserialize(d)?;
-        lensbench_docedit::combo_from::block_of(&v)
+        lensbench_docedit::doc_from::block_of(&v)
             .map(Box::new)
             .map_err(serde::de::Error::custom)
     }

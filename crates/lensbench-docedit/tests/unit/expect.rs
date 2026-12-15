@@ -139,12 +139,12 @@ impl Expect {
 }
 
 /// ブロックの要素（欄の写し）
-pub(super) fn pick(b: &lensbench_project::Block) -> lensbench_docedit::combo::Block {
-    lensbench_docedit::combo_from::block_of(&serde_json::to_value(b).unwrap()).unwrap()
+pub(super) fn pick(b: &lensbench_project::Block) -> lensbench_docedit::elem::Block {
+    lensbench_docedit::doc_from::block_of(&serde_json::to_value(b).unwrap()).unwrap()
 }
 
 /// 基本の経路の要素の id（入り切りで切った要素は空。組合せの `span_ids` と同じ）と要素
-pub(super) fn chain(p: &Project) -> Vec<(String, lensbench_docedit::combo::Block)> {
+pub(super) fn chain(p: &Project) -> Vec<(String, lensbench_docedit::elem::Block)> {
     lensbench_project::rows::rows(p)
         .into_iter()
         .map(|r| {

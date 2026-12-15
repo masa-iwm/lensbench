@@ -2,11 +2,11 @@
 //! `elem_doc::regroup_ops`）、入れ子の群の系（状態の移動・名前で引く変数・公差）、分岐を作る BS と群
 
 use super::doc_look::{doc_of, elems};
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::{Block, ElemKind};
-use lensbench_docedit::combo_groups::group_path_of;
 use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind};
 use lensbench_docedit::elem_doc::{group_choices, group_path, regroup_ops};
+use lensbench_docedit::group_edit::group_path_of;
 use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::Project;
 use serde_json::{json, Value};

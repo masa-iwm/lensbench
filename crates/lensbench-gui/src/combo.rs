@@ -4,7 +4,7 @@
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use crate::doc_view::{DocView, ViewCache};
@@ -12,7 +12,7 @@ use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::theme;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
-pub(crate) use lensbench_docedit::combo::*;
+pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::fig_edit::FigEdit;
 
 pub(crate) mod beams;
@@ -1029,7 +1029,8 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     }
 }
 
-/// 行 k の要素を反転できる（要素の欄の読み方で文書から読む。R のキーを押したときだけ）
+/// 行 k の要素を反転できる（要素の欄の読み方で文書から読む。R のキーを押したときだけ）。欄で書けないブロックは
+/// 窓の「反転」と同じく反転しない
 fn can_reverse(w: Win, k: usize) -> bool {
     let id = w
         .rows
@@ -1038,7 +1039,7 @@ fn can_reverse(w: Win, k: usize) -> bool {
         .map(|r| r.id.as_str())
         .unwrap_or_default();
     lensbench_docedit::elem_doc::ElemDoc::read(w.p, w.state(), id)
-        .is_some_and(|d| d.pick.can_reverse())
+        .is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
 }
 
 pub(crate) use element::block_settings;
@@ -1283,7 +1284,7 @@ pub(crate) fn onoff_ui(
         "Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
     ));
     if r.changed() {
-        *group = crate::combo_groups::group_path_of(&text);
+        *group = crate::group_edit::group_path_of(&text);
     }
     if kind == ElemKind::ZmxRange {
         zgroups_ui(ui, p, weak);

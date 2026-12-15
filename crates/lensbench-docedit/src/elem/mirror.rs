@@ -2,7 +2,7 @@
 //! 半直径・膜・往路を戻る）はブロックの項目（面 `surface`・`fold`・置き方）を読み書きし、欄の無い項目は残す
 
 use crate::block_read::BlockRead;
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::{Block, PartSource, Semi, SurfAction, SurfSpec};
 use serde_json::{json, Value};
 

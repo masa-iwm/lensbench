@@ -1,7 +1,7 @@
 //! 組合せの欄で書けないブロックをそのまま持つ要素（[`ElemKind::Raw`]）。開いたプロジェクトのブロックを失わない
 //! ために使う（文書モデル 1 段目）。中身は [`Block::block`]
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::{Block, LensSource};
 use serde_json::{json, Value};
 

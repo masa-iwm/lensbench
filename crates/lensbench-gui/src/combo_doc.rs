@@ -5,7 +5,7 @@ use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::MechExt;
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
 #[derive(Clone)]
 pub(crate) struct DocMark {
@@ -543,7 +543,7 @@ impl ComboDoc {
                 })
                 .is_some_and(|l| lensbench_catalog::spec::fits_row(&r.raw, l.diameter));
             // 登録されたカタログの品をメーカーと型番で（パスを書かない）
-            let mut m = lensbench_docedit::combo::mech::new_mech(&name, &r.vendor, "", &r.part);
+            let mut m = lensbench_docedit::elem::mech::new_mech(&name, &r.vendor, "", &r.part);
             m.holds = if held { vec![at.clone()] } else { Vec::new() };
             m.seat = held;
             m.set_on(&at, 0);

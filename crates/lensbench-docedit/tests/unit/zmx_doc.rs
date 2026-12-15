@@ -1,7 +1,7 @@
-//! `lensbench_docedit::combo_from::zmx_doc` の試験: 試験の木と見本の .zmx の全部を開く文書の形（ブロックの種類と id の
+//! `lensbench_docedit::doc_from::zmx_doc` の試験: 試験の木と見本の .zmx の全部を開く文書の形（ブロックの種類と id の
 //! 並び、状態の名前）を、期待値（`tests/data/zmx_outline.txt`）と比べる。開けないファイルは止まった段
 
-use lensbench_docedit::combo_from::zmx_doc;
+use lensbench_docedit::doc_from::zmx_doc;
 use lensbench_project::Block;
 use std::path::{Path, PathBuf};
 

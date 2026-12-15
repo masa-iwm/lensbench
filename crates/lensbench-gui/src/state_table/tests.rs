@@ -146,7 +146,7 @@ impl Doc {
             .get("surface_edits")?
             .as_array()?;
         list.iter()
-            .flat_map(|x| lensbench_docedit::combo_tree::edit_items(x).unwrap_or_default())
+            .flat_map(|x| lensbench_docedit::face_items::edit_items(x).unwrap_or_default())
             .rfind(|(s, f, _)| *s == surf && f == field)
             .map(|x| x.2)
     }

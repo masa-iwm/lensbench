@@ -605,7 +605,7 @@ pub(crate) fn to_map(
 }
 
 /// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）
-pub(crate) use lensbench_docedit::combo::nest;
+pub(crate) use lensbench_docedit::elem::nest;
 
 /// 入れ子のオブジェクトを「.」でつないだ名前 → 欄の文字列に（[`nest`] の逆）
 pub(crate) fn flatten(v: &Value) -> BTreeMap<String, String> {

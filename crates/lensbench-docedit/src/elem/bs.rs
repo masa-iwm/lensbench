@@ -2,7 +2,7 @@
 //! 欄（[`Bs`]）はブロックの項目から読み、変えたら項目に書き戻す（欄の無い項目は残す）
 
 use crate::block_read::BlockRead;
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 

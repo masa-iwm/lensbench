@@ -1,10 +1,10 @@
-//! ブロックから読む見え方（図・一覧が行のブロックから読む値）。組合せの要素（[`crate::combo::Block`]）も同じ値を
+//! ブロックから読む見え方（図・一覧が行のブロックから読む値）。組合せの要素（[`crate::elem::Block`]）も同じ値を
 //! ここから読む。読むだけで、書く口は持たない
 
 use lensbench_project::{Block, PartSource, Semi, SurfSpec};
 use serde_json::Value;
 
-use crate::combo::{ApData, ApShape, Bs, ElemKind, SurfEdit, SurfRow};
+use crate::elem::{ApData, ApShape, Bs, ElemKind, SurfEdit, SurfRow};
 
 /// ブロックから読む見え方
 pub trait BlockRead {
@@ -100,7 +100,7 @@ impl BlockRead for Block {
         f.surface_edits
             .iter()
             .flat_map(|e| {
-                crate::combo_tree::set_items(e.surface, e.coordbrk, &e.set).unwrap_or_default()
+                crate::face_items::set_items(e.surface, e.coordbrk, &e.set).unwrap_or_default()
             })
             .map(|(surface, field, value)| SurfEdit {
                 surface,
@@ -235,7 +235,7 @@ impl BlockRead for Block {
                 ..
             } => surfaces
                 .iter()
-                .map(|q| crate::combo_from::row(&serde_json::to_value(q).unwrap_or_default()))
+                .map(|q| crate::doc_from::row(&serde_json::to_value(q).unwrap_or_default()))
                 .collect(),
             _ => Vec::new(),
         }

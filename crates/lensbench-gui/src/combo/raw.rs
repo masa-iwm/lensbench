@@ -1,7 +1,7 @@
 //! 組合せの欄で書けないブロックをそのまま持つ要素の欄（値は lensbench-docedit の raw）
 
 use egui::{RichText, Ui};
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use super::Block;
@@ -76,12 +76,12 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
         serde_json::from_str::<Value>(t)
             .ok()
             .filter(|v| v.get("type").is_some_and(Value::is_string))
-            .filter(|v| !crate::combo_from::is_branched_bs(v))
+            .filter(|v| !crate::doc_from::is_branched_bs(v))
             .map(|mut v| {
                 v.as_object_mut().map(|o| o.remove("id"));
                 v
             })
-            .and_then(|v| lensbench_docedit::combo::raw::read_block(&v).ok())
+            .and_then(|v| lensbench_docedit::elem::raw::read_block(&v).ok())
     };
     // 欄はパネルの下に隠れやすいので、JSON は別の窓で直す（要素の欄を 1 つにするまで）
     let open_id = id.with("open");
@@ -150,18 +150,18 @@ mod tests {
     #[test]
     fn raw_keeps_the_block() {
         let b = json!({ "type": "lens", "id": "X", "stop": 0, "source": { "surfaces": [] } });
-        let p = lensbench_docedit::combo::raw::read_block(&b).unwrap();
+        let p = lensbench_docedit::elem::raw::read_block(&b).unwrap();
         assert!(p.block_json().get("id").is_none());
         assert_eq!(p.raw_block("Y")["id"], "Y");
         assert_eq!(p.raw_block("Y")["source"], b["source"]);
         assert!(p.raw_is_stop());
         assert_eq!(p.block_json()["stop"], 0);
-        assert!(!lensbench_docedit::combo::raw::read_block(
+        assert!(!lensbench_docedit::elem::raw::read_block(
             &json!({ "type": "import", "source": {"file": {"path": "a.zmx"}} })
         )
         .unwrap()
         .raw_is_stop());
-        assert!(lensbench_docedit::combo::raw::read_block(
+        assert!(lensbench_docedit::elem::raw::read_block(
             &json!({ "type": "import", "source": {"file": {"path": "a.zmx"}}, "stop": 2 })
         )
         .unwrap()
@@ -174,7 +174,7 @@ mod tests {
     fn raw_window_edits() {
         let ctx = egui::Context::default();
         let mut p =
-            lensbench_docedit::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
+            lensbench_docedit::elem::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
                 .unwrap();
         let mut base = egui::Id::NULL;
         let mut t = 0.0;
@@ -225,7 +225,7 @@ mod tests {
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);
         ctx.memory_mut(|m| m.surrender_focus(text_id));
         p.set_block(
-            lensbench_docedit::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
+            lensbench_docedit::elem::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
                 .unwrap(),
         );
         frame(&mut p, vec![], &mut base);

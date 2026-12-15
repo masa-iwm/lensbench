@@ -191,7 +191,7 @@ impl WriteFace for Block {
                 field: key.to_string(),
                 value: value.clone(),
             };
-            if let Err(why) = crate::combo_tree::edit_set(&e) {
+            if let Err(why) = crate::face_items::edit_set(&e) {
                 return Err(crate::i18n::trf(
                     "{}: this element keeps its contents; unlock it and make it a custom lens to change this",
                     &[&why],
@@ -218,11 +218,11 @@ impl WriteFace for Block {
 
     fn write_source(&mut self, rel: usize, key: &str, v: &Value) -> bool {
         // 座標ブレークの値は上書きで持つ
-        if key.starts_with(crate::combo_tree::CB_FIELD) {
+        if key.starts_with(crate::face_items::CB_FIELD) {
             return false;
         }
         // 欄で書けないブロック（玉の中の Jones の面など）は中身を書き直さない（書き直すと欄に無い形・項目が落ちる）
-        if !crate::combo_from::fits_fields(self) {
+        if !crate::doc_from::fits_fields(self) {
             return false;
         }
         match self.kind() {
@@ -465,7 +465,7 @@ impl WriteFace for Block {
         let remap = |v: &mut Vec<SurfEdit>| {
             // 座標ブレークの上書きは座標ブレークの番号なので面の付け替えでは変えない
             v.retain_mut(|e| match map(e.surface) {
-                _ if e.field.starts_with(crate::combo_tree::CB_FIELD) => true,
+                _ if e.field.starts_with(crate::face_items::CB_FIELD) => true,
                 Some(i) => {
                     e.surface = i;
                     true
@@ -516,7 +516,7 @@ impl WriteFace for Block {
         self.shift_faces(&|i| m.face_of(i));
         let remap = |v: &mut Vec<SurfEdit>| {
             v.retain_mut(|e| {
-                if !e.field.starts_with(crate::combo_tree::CB_FIELD) {
+                if !e.field.starts_with(crate::face_items::CB_FIELD) {
                     return true;
                 }
                 match m.cb_of(e.surface) {

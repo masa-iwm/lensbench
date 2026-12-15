@@ -1,10 +1,10 @@
-//! `lensbench_docedit::combo_reshape::reshape_doc`（要素の面に硝材を入れる・玉の中を空気にして要素を分け直す）と、
+//! `lensbench_docedit::reshape::reshape_doc`（要素の面に硝材を入れる・玉の中を空気にして要素を分け直す）と、
 //! 平面を外す `doc_edit::remove_plane_ops` の試験。文書を作って当て、結果の文書と系を確かめる
 
 use super::doc_look::{doc_of, elems, glass, kinds, picks, root, state_item, system};
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::{Block, ElemKind, SurfRow};
-use lensbench_docedit::combo_reshape::reshape_doc;
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind, SurfRow};
+use lensbench_docedit::reshape::reshape_doc;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 use lensbench_project::Project;
@@ -133,8 +133,8 @@ fn reversed_flag_and_mechanics() {
     let r: Vec<f64> = rows(&q).iter().map(|x| x.0).collect();
     assert!(r.contains(&(1.0 / 40.0)), "{r:?}");
     let mut d = p.clone();
-    let mut m = lensbench_docedit::combo::mech::new_mech("M", "", "items.json", "TUBE");
-    lensbench_docedit::combo::MechExt::set_on(&mut m, "S1", 0);
+    let mut m = lensbench_docedit::elem::mech::new_mech("M", "", "items.json", "TUBE");
+    lensbench_docedit::elem::MechExt::set_on(&mut m, "S1", 0);
     d.mechanics.push(m);
     assert!(matches!(
         reshape_doc(&d, "S1", 0, "N-BK7", false),

@@ -1002,7 +1002,7 @@ fn a_follower_window_forwards_document_edits() {
 #[test]
 fn element_buttons_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_docedit::combo::{Block, ElemKind};
+    use lensbench_docedit::elem::{Block, ElemKind};
     use lensbench_docedit::fig_edit::FigEdit;
     let _g = serial();
     let r = root();
@@ -1176,7 +1176,7 @@ fn beams_and_finishes_go_through_document_ops() {
 /// BS の中身・大域の置き方と合流の先の欄は要素の下書きに描き、文書の操作で当てて元に戻せる（組合せの写しを通らない）
 #[test]
 fn bs_and_join_drafts_go_through_document_ops() {
-    use lensbench_docedit::combo::join::{at_values, clear_at};
+    use lensbench_docedit::elem::join::{at_values, clear_at};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1255,7 +1255,7 @@ fn bs_and_join_drafts_go_through_document_ops() {
 #[test]
 fn bs_port_edits_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_docedit::combo::{Block, ElemKind};
+    use lensbench_docedit::elem::{Block, ElemKind};
     use lensbench_docedit::port_edit::{port_ops, PortEdit};
 
     let _g = serial();

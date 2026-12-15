@@ -5,7 +5,7 @@ use crate::json_view::fmt_num;
 use lensbench_project::{MechOutline, UserItem};
 use serde_json::Value;
 
-pub(crate) use lensbench_docedit::combo::{MechExt, MechPlacement};
+pub(crate) use lensbench_docedit::elem::{MechExt, MechPlacement};
 
 /// レイアウト図で選んだ部品の説明の行（名前と品番、種類と寸法、品の説明、穴・保持、置いた所、保持する要素）
 pub(crate) fn card(m: &MechPlacement) -> Vec<String> {

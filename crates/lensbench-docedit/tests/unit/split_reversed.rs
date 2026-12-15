@@ -1,7 +1,7 @@
-//! `lensbench_docedit::combo_split::reversed` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_docedit::split::reversed` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo_split::reversed::*;
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::split::reversed::*;
 use serde_json::json;
 
 /// 裏返した面: 面の順と半径の符号が逆、厚さ・ガラスは間の順が逆
@@ -58,7 +58,7 @@ fn a_later_reversed_lens_takes_the_earlier_prescription() {
 #[test]
 fn a_zmx_with_a_flipped_copy_opens_as_the_same_lens_reversed() {
     use super::doc_look::{kinds, picks};
-    use lensbench_docedit::combo::ElemKind;
+    use lensbench_docedit::elem::ElemKind;
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("lb_gui_rev_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
@@ -76,7 +76,7 @@ SURF 5\n  TYPE STANDARD\n  CURV -0.02\n  DISZ 40\n  DIAM 8 0 0 0 1 \"\"\n\
 SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     )
     .unwrap();
-    let r = lensbench_docedit::combo_from::zmx_doc(&f, &[root.join("tests/glass")], &[]);
+    let r = lensbench_docedit::doc_from::zmx_doc(&f, &[root.join("tests/glass")], &[]);
     std::fs::remove_dir_all(&tmp).ok();
     let c = r.unwrap().0;
     let lenses: Vec<_> = picks(&c)

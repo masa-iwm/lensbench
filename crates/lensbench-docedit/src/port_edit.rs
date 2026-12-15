@@ -1,7 +1,7 @@
 //! BS の分岐（口 B・C・D の先の並び）の欄の編集（分岐の入り切り・口の先の頭の空気・足す・消す）を、文書
 //! （[`Project`]）の操作にする。BS と口の先の要素は id で指す
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::doc_ops::{apply, diff, DocOp};
 use lensbench_project::splitter::{Arm, Ports};
 use lensbench_project::{Block, Project};
@@ -102,7 +102,7 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             let mut add = vec![pick.out_block(&id)];
             // 合流は並びの終わりで、後の空気を持たない
             if !pick.is_join() {
-                add.push(crate::combo::Air::new(*air).block());
+                add.push(crate::elem::Air::new(*air).block());
             }
             list.splice(at..at, add);
             Some(set_ports(bs, &ports))

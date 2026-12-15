@@ -2,11 +2,11 @@
 //! （[`Block::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Block::block`] に持つ
 
 use egui::{Color32, RichText, Ui};
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 
 use super::{num, Block, ElemKind};
 use crate::i18n::tr;
-use lensbench_docedit::combo::join::{at_values, clear_at, set_at, PORTS};
+use lensbench_docedit::elem::join::{at_values, clear_at, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
 pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize, weak: Color32) {
@@ -68,7 +68,7 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Blo
             if kind == ElemKind::Mirror {
                 // 腕の端の鏡: 光軸に垂直で往路を戻る
                 e.set_mirror_tilt([0.0; 2]);
-                e.set_mirror(lensbench_docedit::combo::MirrorData {
+                e.set_mirror(lensbench_docedit::elem::MirrorData {
                     back: true,
                     ..e.mirror()
                 });
@@ -161,7 +161,7 @@ mod tests {
         .unwrap();
         let arm = v["blocks"][2]["ports"]["c"].as_array().unwrap();
         let file = arm.last().expect("the join ends the reflected arm");
-        let j = lensbench_docedit::combo_from::block_of(file).unwrap();
+        let j = lensbench_docedit::doc_from::block_of(file).unwrap();
         assert!(j.is_join() && j.label() == "Join BS2 port D");
         assert_eq!(Block::join("BS2", "d").block(""), *file);
     }

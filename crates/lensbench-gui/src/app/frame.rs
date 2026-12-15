@@ -1,7 +1,7 @@
 //! 1 フレームの画面の段（[`App::update`] から分けた）: 入力、窓の題と枠、パネル、小窓
 
 use super::*;
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 
 impl App {
     /// 窓に落としたファイルとキーを操作にして当てる

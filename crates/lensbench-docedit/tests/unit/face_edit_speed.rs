@@ -3,8 +3,8 @@
 //! `cargo test --profile ci -p lensbench-docedit -- --ignored face_edit_speed --nocapture`
 
 use super::doc_look::{doc_of, elems};
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::{Block, ElemKind};
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind};
 use lensbench_docedit::face_edit::FaceWrite;
 use lensbench_project::doc_ops::apply;
 use serde_json::{json, Map, Value};

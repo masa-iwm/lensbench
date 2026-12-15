@@ -3,7 +3,7 @@
 //! 系の面の番号から要素と要素の面を引くのに、組んだ系の面の表の要るところ（[`FaceAt`]）と、要素のブロックの面の範囲
 //! （serve の `blocks`）を使う。
 
-use crate::combo::ElemKind;
+use crate::elem::ElemKind;
 use crate::i18n::tr;
 use serde_json::{Map, Value};
 
@@ -58,7 +58,7 @@ impl FaceMap {
 #[derive(Debug, Clone, Default)]
 pub struct FaceMap {
     pub rows: Vec<FaceAt>,
-    /// 経路に沿った要素ごとの往路の面の範囲（[`crate::combo::spans_in`]）
+    /// 経路に沿った要素ごとの往路の面の範囲（[`crate::elem::spans_in`]）
     pub spans: Vec<Option<[usize; 2]>>,
     /// 要素のブロックの id
     pub ids: Vec<String>,

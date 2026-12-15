@@ -912,7 +912,7 @@ mod tests {
     use super::*;
     use crate::combo::Block;
     use lensbench_design::swap::SwapResult;
-    use lensbench_docedit::combo::prelude::*;
+    use lensbench_docedit::elem::prelude::*;
 
     /// 差し替え探索の 1 組（足りない鍵は既定で埋める）
     fn swap_row(mut v: Value) -> SwapResult {

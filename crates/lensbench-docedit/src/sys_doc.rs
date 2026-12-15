@@ -2,8 +2,8 @@
 //! だけの値」・今の状態）を足したもの。系の値の読み書きの規則は組合せと同じ [`SysParts`]、前の絞り・最初の空気・
 //! 検出器は文書のブロックを直接読み書きする（[`SysHead`]）。窓が変えた写しは、正との差を文書の操作にして当てる
 
-use crate::combo::prelude::*;
-use crate::combo::{Block, DetectorBlock, ElemKind, STOP_SEMI};
+use crate::elem::prelude::*;
+use crate::elem::{Block, DetectorBlock, ElemKind, STOP_SEMI};
 use crate::sys_parts::{SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
 use lensbench_project::edit_ops::SurfaceOp;
@@ -44,7 +44,7 @@ impl SysDoc {
 
     /// 新しい文書の系の値（ブロック・状態の無い既定の系）。系の値を読み書きする規則（[`SysParts`]）を当てる台
     pub fn blank() -> SysDoc {
-        SysDoc::new(&crate::combo::default_sys(), None, &BTreeSet::new())
+        SysDoc::new(&crate::elem::default_sys(), None, &BTreeSet::new())
     }
 
     /// 書いた文書（視野の条件は下書きが読めれば下書きから、読めない間は前の文書のまま。開口が EPD なら前の絞りの
@@ -159,7 +159,7 @@ impl SysParts for SysDoc {
             .filter(|(_, r)| r.id.is_empty() || seen.insert(r.id.clone()))
             .filter_map(|(k, r)| {
                 let v = serde_json::to_value(&r.block).ok()?;
-                Some((k, crate::combo_from::block_of(&v).ok()?))
+                Some((k, crate::doc_from::block_of(&v).ok()?))
             })
             .collect();
         let of = |f: &dyn Fn(&Block) -> bool| -> Vec<usize> {

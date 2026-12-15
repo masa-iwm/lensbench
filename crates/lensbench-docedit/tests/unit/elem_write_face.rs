@@ -1,11 +1,11 @@
-//! `lensbench_docedit::combo::write_face`（要素の欄 `Block` の面の値の書き込み）の試験
+//! `lensbench_docedit::elem::write_face`（要素の欄 `Block` の面の値の書き込み）の試験
 
-use lensbench_docedit::combo::prelude::*;
-use lensbench_docedit::combo::*;
+use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::*;
 use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
 use serde_json::{json, Value};
 
-use lensbench_docedit::combo::write_face::*;
+use lensbench_docedit::elem::write_face::*;
 
 fn lens() -> Block {
     let mut p = Block::new(ElemKind::Lens);
@@ -178,11 +178,10 @@ fn same_system_as_override() {
 /// 行で書いた鏡（.zmx を分けた自由曲面の鏡）の r・k・semi は欄に書かず面の上書きになり、系に効く
 #[test]
 fn row_mirror_takes_overrides() {
-    let m = lensbench_docedit::combo::raw::read_block(
-        &json!({"type": "mirror", "surface": { "semi": 6,
-        "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }),
-    )
-    .unwrap();
+    let m =
+        lensbench_docedit::elem::raw::read_block(&json!({"type": "mirror", "surface": { "semi": 6,
+        "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }))
+        .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
         a.write_face(0, key, v.clone()).unwrap();
@@ -483,7 +482,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
 
     let mut p = Block::new(ElemKind::Surfaces);
     *p.id_mut() = "S".into();
-    let cbf = |k: &str| format!("{}{k}", lensbench_docedit::combo_tree::CB_FIELD);
+    let cbf = |k: &str| format!("{}{k}", lensbench_docedit::face_items::CB_FIELD);
     p.set_edits(&[
         SurfEdit {
             surface: 1,
@@ -587,7 +586,7 @@ fn surface_edits_live_in_the_block() {
 fn raw_lens_takes_overrides() {
     let one = json!({ "type": "lens", "source": { "surfaces": [
         { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }] } });
-    let (mut b, raw) = lensbench_docedit::combo_from::draft_of(&one).unwrap();
+    let (mut b, raw) = lensbench_docedit::doc_from::draft_of(&one).unwrap();
     assert!(raw);
     b.write_face(0, "r", json!(30.0)).unwrap();
     let v = b.block("A");
@@ -605,7 +604,7 @@ fn jones_lens_keeps_its_surface() {
         { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5,
           "action": { "jones": { "matrix": [0, 0, 1, 0, 1, 0, 0, 0] } } },
         { "radius": -20, "semi": 5 }] } });
-    let (mut b, raw) = lensbench_docedit::combo_from::draft_of(&jones).unwrap();
+    let (mut b, raw) = lensbench_docedit::doc_from::draft_of(&jones).unwrap();
     assert!(raw);
     b.write_face(0, "t", json!(4.0)).unwrap();
     let v = b.block("A");

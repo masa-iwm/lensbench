@@ -98,7 +98,7 @@ impl SysForm {
             },
         };
         c.set_stop_semi(if self.aperture == ApertureKind::Epd {
-            lensbench_docedit::combo::STOP_SEMI
+            lensbench_docedit::elem::STOP_SEMI
         } else {
             self.epd / 2.0
         });

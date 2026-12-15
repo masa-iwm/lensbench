@@ -1,7 +1,7 @@
 //! 要素の種類を変える・差し替える（[`Block::retyped`]・[`Block::replaced_by`]）
 
 use super::*;
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::{Block, OffMode};
 
 /// 要素の種類を変える・差し替える、置き方・ON/OFF・前面の絞り（要素のブロック [`lensbench_project::Block`] に）

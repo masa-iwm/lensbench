@@ -10,12 +10,12 @@ use std::path::Path;
 use lensbench_project::{Block, Project};
 use serde_json::{json, Value};
 
-use crate::combo::ElemKind;
+use crate::elem::ElemKind;
 
 type R<T> = Result<T, String>;
 
-/// 前の絞りのブロックの半径の既定 [mm]（[`crate::combo::STOP_SEMI`]）
-const STOP_SEMI: f64 = crate::combo::STOP_SEMI;
+/// 前の絞りのブロックの半径の既定 [mm]（[`crate::elem::STOP_SEMI`]）
+const STOP_SEMI: f64 = crate::elem::STOP_SEMI;
 
 /// プロジェクトの JSON v（`gui` は見ない）の文書。相対パスは base から絶対に。読めない・組合せで書けなかった形なら誤り
 pub fn open(v: &Value, base: &Path) -> R<Project> {
@@ -61,7 +61,7 @@ fn prepare(v: &Value, base: &Path) -> Value {
         o.remove("gui");
     }
     lensbench_project::doc_ops::absolutize(&mut v, base);
-    crate::combo_from::move_state_off(&mut v);
+    crate::doc_from::move_state_off(&mut v);
     v
 }
 
@@ -253,7 +253,7 @@ fn check_states(p: &Project) -> R<()> {
             };
             let mut named = Vec::new();
             for e in x.as_array().ok_or("state surface_edits")? {
-                for (surface, field, _) in crate::combo_tree::edit_items(e)? {
+                for (surface, field, _) in crate::face_items::edit_items(e)? {
                     named.push((surface, field));
                 }
             }
@@ -383,7 +383,7 @@ fn norm_surfaces(p: &mut Project) {
             continue;
         }
         if let Block::Surfaces { surfaces, .. } = b {
-            if let Some(ss) = crate::combo::surf_list::rows_written(surfaces) {
+            if let Some(ss) = crate::elem::surf_list::rows_written(surfaces) {
                 *surfaces = ss;
             }
         }
@@ -473,7 +473,7 @@ fn norm_states(p: &mut Project) {
                 }
             }
         }
-        for k in crate::combo::state_sys::SNAP_KEYS {
+        for k in crate::elem::state_sys::SNAP_KEYS {
             if let Some(Value::Number(_)) = st.system.get(k) {
                 float(st.system.get_mut(k).expect("項目"));
             }
@@ -500,8 +500,8 @@ pub fn has_raw(p: &Project) -> bool {
                     || surfaces.iter().any(|s| {
                         let v = serde_json::to_value(s).unwrap_or_default();
                         !matches!(
-                            crate::combo_from::row(&v).kind,
-                            crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
+                            crate::doc_from::row(&v).kind,
+                            crate::elem::SurfKind::Standard | crate::elem::SurfKind::Coordbrk
                         )
                     })
             }

@@ -2,7 +2,7 @@
 //! （[`ElemKind::ZmxRange`]、zmx のブロックの `path`・`from`・`to`・`config`）の要素: ブロックをそのまま持つ
 //! （文書モデル 3 段目）。ファイル・何番目の玉か・面の範囲・構成の番号はブロックから読み書きする
 
-use crate::combo::prelude::*;
+use crate::elem::prelude::*;
 use lensbench_project::{Block, LensSource};
 
 use super::ElemKind;

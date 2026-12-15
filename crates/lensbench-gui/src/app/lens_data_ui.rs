@@ -1,7 +1,7 @@
 //! レンズデータの表・状態の表のパネルと、組合せの系の面の書き換え（app.rs から分けた）
 
 use super::*;
-use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::face_edit::{FaceAt, FaceMap};
 
 impl Core {
@@ -31,7 +31,7 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    use lensbench_docedit::combo::{ElemKind, Block};
+                    use lensbench_docedit::elem::{ElemKind, Block};
                     use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
                     let e = FigEdit::Insert {
                         at: 0,
@@ -343,7 +343,7 @@ impl Core {
             }
             // 行のブロックは今の状態を当てたもの
             let moved = (view.rows.get(k).and_then(|r| r.block.place()))
-                .filter(|_| lensbench_docedit::combo::place_fields(view.kind(k)))
+                .filter(|_| lensbench_docedit::elem::place_fields(view.kind(k)))
                 .is_some_and(|pl| pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0));
             if cb && moved {
                 if js.len() < 2 {

@@ -435,7 +435,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     out.extend(t.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&f, out).unwrap();
     let gd = vec![root.join("tests/glass")];
-    let (pr, _) = lensbench_docedit::combo_from::zmx_doc(&f, &gd, &[]).unwrap();
+    let (pr, _) = lensbench_docedit::doc_from::zmx_doc(&f, &gd, &[]).unwrap();
     let mut w = TestWin::new(pr.clone());
     assert!(w.win().len() > 1);
     let types: Vec<Value> = pr
@@ -485,12 +485,48 @@ fn image_space_glass_zmx_fills_the_last_gap() {
             .map(|b| serde_json::to_value(b).unwrap())
             .find(|b| b["type"] == "import")
             .expect("import");
-    let z = lensbench_docedit::combo_from::block_of(&b).unwrap();
+    let z = lensbench_docedit::doc_from::block_of(&b).unwrap();
     assert_eq!(z.kind(), ElemKind::ZmxRange);
     assert!(!z.can_reverse());
     // R キー: 反転できない要素は印を立てない
     let mut view = View::default();
     view.select(0);
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    input.events.push(egui::Event::Key {
+        key: egui::Key::R,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let _ = ctx.run_ui(input, |root| {
+        egui::CentralPanel::default().show(root, |ui| keys(ui, w.win(), &mut view));
+    });
+    assert!(view.edits.is_empty(), "{:?}", view.edits.len());
+}
+
+/// 欄で書けない玉（中に Jones の面）は R のキーでも反転しない（窓の「反転」と同じ）
+#[test]
+fn r_key_skips_blocks_the_fields_cannot_write() {
+    let v = serde_json::json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        { "type": "lens", "id": "A", "source": { "surfaces": [
+            { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5,
+              "action": { "jones": { "matrix": [0, 0, 1, 0, 1, 0, 0, 0] } } },
+            { "radius": -20, "semi": 5 }] } },
+        { "type": "air", "t": 30 }] });
+    let w = TestWin::new(lensbench_docedit::doc_open::open(&v, std::path::Path::new("/")).unwrap());
+    let k = w
+        .win()
+        .rows
+        .rows
+        .iter()
+        .position(|r| r.id == "A")
+        .expect("row A");
+    let mut view = View::default();
+    view.select(k);
     let ctx = egui::Context::default();
     let mut input = egui::RawInput::default();
     input.events.push(egui::Event::Key {

@@ -198,7 +198,7 @@ pub(super) fn canon(v: &Value) -> R<Value> {
             *x = one[0].take();
         }
     }
-    lensbench_docedit::combo_from::norm(&mut v);
+    lensbench_docedit::doc_from::norm(&mut v);
     // 状態の面の上書きで、ブロックの基本の上書きと同じものは書かないのと同じ
     // 同じ形（1 項目ずつ・数は f64）にしてから比べる
     let base: BTreeMap<String, Vec<Value>> = base
@@ -206,7 +206,7 @@ pub(super) fn canon(v: &Value) -> R<Value> {
         .map(|(id, es)| {
             let mut one = json!([{ "surface_edits": es }]);
             one_by_one(&mut one);
-            lensbench_docedit::combo_from::norm(&mut one);
+            lensbench_docedit::doc_from::norm(&mut one);
             let es = one[0]["surface_edits"]
                 .as_array()
                 .cloned()
@@ -266,14 +266,14 @@ fn every_readable_project_opens_without_loss() {
             }
             let d = lensbench_docedit::doc_open::open(&v, &dir)
                 .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-            let v = lensbench_docedit::combo_from::prepare(&v, &dir);
+            let v = lensbench_docedit::doc_from::prepare(&v, &dir);
             let d = serde_json::to_value(&d).unwrap();
             let (a, b) = (canon(&v).unwrap(), canon(&d).unwrap());
             assert!(
                 a == b,
                 "{}: {}",
                 p.display(),
-                lensbench_docedit::combo_from::first_diff(&a, &b, "")
+                lensbench_docedit::doc_from::first_diff(&a, &b, "")
             );
             n += 1;
         }
@@ -321,7 +321,7 @@ fn leading_runs_of_air_open_without_loss() {
             a == b,
             "{}: {}",
             v["blocks"],
-            lensbench_docedit::combo_from::first_diff(&a, &b, "")
+            lensbench_docedit::doc_from::first_diff(&a, &b, "")
         );
     }
 }
@@ -371,7 +371,7 @@ fn leading_runs_of_air_without_a_lead_stop_open() {
             a == b,
             "{}: {}",
             v["blocks"],
-            lensbench_docedit::combo_from::first_diff(&a, &b, "")
+            lensbench_docedit::doc_from::first_diff(&a, &b, "")
         );
         assert_eq!(d["blocks"][0]["t"], json!(7.0), "{d}");
     }

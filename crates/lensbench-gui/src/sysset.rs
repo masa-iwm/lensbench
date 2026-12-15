@@ -536,7 +536,7 @@ const PRESETS: &[(&str, &[f64])] = &[
 mod tests {
     use super::*;
     use crate::combo::{test_doc, test_lens, Block, ElemKind};
-    use lensbench_docedit::combo::prelude::*;
+    use lensbench_docedit::elem::prelude::*;
     use lensbench_docedit::sys_doc::SysDoc;
     use serde_json::{json, Value};
 
