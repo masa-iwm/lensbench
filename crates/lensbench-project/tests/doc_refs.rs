@@ -546,3 +546,89 @@ fn design_variables_follow_renames_and_renumbering() {
     let v = run(json!([{"op": "renumber_surfaces", "block": "L1", "at": 0, "coordbrk": true}]));
     assert_eq!(v, d["design"]);
 }
+
+/// ブロックを消すと、そのブロック（と中のブロック）を指す設計の変数も外す（残すと最適化が「無い id」の誤りになる）
+#[test]
+fn remove_block_drops_its_design_variables() {
+    let mut d = doc();
+    d["design"] = json!({
+        "optimize": {"vars": [{"name": "L1:0.c"}, {"name": "A1.t"}, {"name": "L2:0.c"}, {"name": "G.shift"}]},
+        "swap": {"slots": [{"block": "L1"}], "vars": ["L1:1.k=-1:0", "A1.t=1:9"]},
+        "tolerance": {"compensators": ["L1:1.t", "A1.t"]}
+    });
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let run =
+        |o: Value| serde_json::to_value(apply(&p, &ops(o)).unwrap()).unwrap()["design"].clone();
+    let v = run(json!([{"op": "remove_block", "block": "L1"}]));
+    assert_eq!(
+        v,
+        json!({
+            "optimize": {"vars": [{"name": "A1.t"}, {"name": "L2:0.c"}, {"name": "G.shift"}]},
+            "swap": {"slots": [], "vars": ["A1.t=1:9"]},
+            "tolerance": {"compensators": ["A1.t"]}
+        })
+    );
+    // 群を解くと群の変数だけ外れ、中の玉の変数は残る
+    let v = run(json!([{"op": "ungroup", "group": "G"}]));
+    assert_eq!(
+        v["optimize"]["vars"],
+        json!([{"name": "L1:0.c"}, {"name": "A1.t"}, {"name": "L2:0.c"}])
+    );
+}
+
+/// 取り込みの群を消す・並べ替えると（`renumber_groups`）、群を番号で指す所（状態のピックアップ・設計の変数・
+/// 多重構成の表の行の並び）も付け替え、消した群を指すものは外す。群の id で指す状態の値は変わらない
+#[test]
+fn renumber_groups_follows_group_numbers() {
+    let d = json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "import", "id": "Z", "source": {"file": {"path": "x.zmx"}},
+             "groups": [{"id": "Z1", "from": 1, "to": 2}, {"id": "Z2", "from": 3, "to": 4},
+                 {"id": "Z3", "from": 5, "to": 6, "shift": 0.5}]},
+            {"type": "air", "t": 20}
+        ],
+        "states": [
+            {"name": "s", "set": {"Z3": {"shift": 1.0}},
+             "picks": [{"to": {"block": "Z", "item": "groups/2/shift"}},
+                 {"to": {"block": "Z", "item": "groups/1/shift"}, "src": {"block": "Z", "item": "groups/2/shift"}}]}
+        ],
+        "design": {"optimize": {"vars": [{"name": "Z.groups/2/shift=-1:1"}, {"name": "Z.groups/0/shift"}]}},
+        "gui": {"view": {"mc_order": [["Z", "zshift:2"], ["Z", "zshift:0"], ["Z", "config"]]}}
+    });
+    let p: Project = serde_json::from_value(d.clone()).unwrap();
+    // 前の群 Z1 を消した（Z2・Z3 が 1 つ前へ）
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "renumber_groups", "block": "Z", "map": [null, 0, 1]}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(
+        v["states"][0]["picks"],
+        json!([{"to": {"block": "Z", "item": "groups/1/shift"}},
+            {"to": {"block": "Z", "item": "groups/0/shift"}, "src": {"block": "Z", "item": "groups/1/shift"}}])
+    );
+    assert_eq!(v["states"][0]["set"], d["states"][0]["set"]);
+    assert_eq!(
+        v["design"]["optimize"]["vars"],
+        json!([{"name": "Z.groups/1/shift=-1:1"}])
+    );
+    assert_eq!(
+        v["gui"]["view"]["mc_order"],
+        json!([["Z", "zshift:1"], ["Z", "config"]])
+    );
+    // 中の群 Z2 を消すと、Z2 を指すピックアップは外れる
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "renumber_groups", "block": "Z", "map": [0, null, 1]}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(
+        v["states"][0]["picks"],
+        json!([{"to": {"block": "Z", "item": "groups/1/shift"}}])
+    );
+}

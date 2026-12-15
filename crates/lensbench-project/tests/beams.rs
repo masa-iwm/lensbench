@@ -1027,3 +1027,38 @@ fn a_placed_group_returns_through_the_same_vertices() {
     );
     same_rays(&edited, &written, 1e-11);
 }
+
+/// turn で折り返す面の反射の反対側の屈折率に、元の面の後ろの媒質の dn・disp が入る（部分反射の Fresnel が媒質の
+/// 屈折率どおり）
+#[test]
+fn turn_reflect_index_includes_dn_and_disp() {
+    let lens = |extra: &str| {
+        let txt = format!(
+            r#"{{ "wavelengths": [{{"um": 0.5875618}}, {{"um": 0.48613}}], "glass_catalogs": ["SCHOTT"],
+              "aperture": {{"type": "epd", "value": 4}}, "object_distance": 100, "blocks": [{{"type": "stop", "semi": 2}},
+              {{"type": "air", "t": 10}}, {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 {extra} }}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "t": 20}}], "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 0}}}}]}}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        let s = expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state: Some("g"),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system;
+        let j = s.surfaces.iter().position(|d| d.is_mirror()).unwrap();
+        s.surfaces[j].reflect.as_ref().unwrap().n.clone()
+    };
+    let base = lens("");
+    let moved = lens(r#", "dn": 0.01, "disp": 0.02"#);
+    // n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))。主波長は 1 つ目
+    for (w, (&b, &m)) in base.iter().zip(&moved).enumerate() {
+        let want = b + 0.01 + 0.02 * (b - base[0]);
+        assert!((m - want).abs() < 1e-12, "wave {w}: {m} vs {want}");
+    }
+}

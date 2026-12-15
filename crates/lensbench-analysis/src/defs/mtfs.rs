@@ -17,6 +17,9 @@ use super::{
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
 const HEAVY_MTF_N: usize = 512;
+/// 自動の点数を上限で止めたとき、半分の点数との MTF の差がこれより小さければ値はほぼ正しいとみる（例題の E0・E1 を
+/// 上限 1024 で止めると差は 0.02〜0.03 で、本当の誤差は 0.01 未満。図では見分けられない）
+const CAPPED_MTF_OK: f64 = 0.03;
 use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::pupil::PupilAmp;
@@ -69,7 +72,7 @@ pub(super) struct MtfParams {
     pub phase_unit: PhaseUnit,
     /// Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
     pub show_diff_limit: bool,
-    /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 256 so that a strongly aberrated system opens quickly)
+    /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 1024 so that a strongly aberrated system opens quickly). The warning also gives how much the MTF changes from half that sampling
     #[schemars(extend("x-min" = 16))]
     pub n_max: Option<usize>,
 }
@@ -331,7 +334,7 @@ impl Analysis for Mtf {
                 (None, None)
             })
         };
-        let mtf_row = |i: usize| -> Result<(MtfRow, Option<usize>)> {
+        let mtf_row = |i: usize| -> Result<(MtfRow, Option<(usize, f64)>)> {
             let fs0 = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
             let f = FieldSel::Index(i);
             let (n, capped) = points(f)?;
@@ -355,40 +358,59 @@ impl Analysis for Mtf {
             };
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
-            let row = if p.each_wave {
-                let mw = analysis::mtf_waves_amp(s, f, n, &fs, method, pa, p.axes.core())?;
-                let mut r = MtfRow::of(i, fin(mw.poly)?);
-                let waves = mw
-                    .waves
-                    .into_iter()
-                    .enumerate()
-                    .map(|(k, m)| {
-                        let m = fin(m)?;
-                        Ok(WaveMtf {
-                            wave: k + 1,
-                            tangential: m.tan,
-                            sagittal: m.sag,
+            let calc = |n: Option<usize>| -> Result<MtfRow> {
+                Ok(if p.each_wave {
+                    let mw = analysis::mtf_waves_amp(s, f, n, &fs, method, pa, p.axes.core())?;
+                    let mut r = MtfRow::of(i, fin(mw.poly)?);
+                    let waves = mw
+                        .waves
+                        .into_iter()
+                        .enumerate()
+                        .map(|(k, m)| {
+                            let m = fin(m)?;
+                            Ok(WaveMtf {
+                                wave: k + 1,
+                                tangential: m.tan,
+                                sagittal: m.sag,
+                            })
                         })
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                r.waves = Some(waves);
-                r
-            } else {
-                MtfRow::of(
-                    i,
-                    analysis::mtf_amp(
-                        s,
-                        f,
-                        Waves::all_or(w),
-                        n,
-                        &fs,
-                        method,
-                        None,
-                        pa,
-                        p.axes.core(),
+                        .collect::<Result<Vec<_>>>()?;
+                    r.waves = Some(waves);
+                    r
+                } else {
+                    MtfRow::of(
+                        i,
+                        analysis::mtf_amp(
+                            s,
+                            f,
+                            Waves::all_or(w),
+                            n,
+                            &fs,
+                            method,
+                            None,
+                            pa,
+                            p.axes.core(),
+                        )
+                        .and_then(fin)?,
                     )
-                    .and_then(fin)?,
-                )
+                })
+            };
+            let row = calc(n)?;
+            // 上限で止めたとき: 半分の点数との差（誤差のおおよその上限の目安）
+            let capped = match capped {
+                Some(want) => {
+                    let h = calc(n.map(|m| m / 2))?;
+                    let d = row
+                        .tangential
+                        .iter()
+                        .chain(&row.sagittal)
+                        .zip(h.tangential.iter().chain(&h.sagittal))
+                        .map(|(a, b)| (a - b).abs())
+                        .filter(|d| d.is_finite())
+                        .fold(0.0, f64::max);
+                    Some((want, d))
+                }
+                None => None,
             };
             Ok((row, capped))
         };
@@ -399,17 +421,29 @@ impl Analysis for Mtf {
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
         // 上限で止めた視野（自動の点数のいちばん大きい視野、同じなら番号の小さい方）
-        if let Some((r, want)) = v
+        // 半分の点数との差は止めた視野の最大。差が小さければ値はほぼ正しいので「誤りかもしれない」とは言わない
+        if let Some((r, (want, _))) = v
             .iter()
             .rev()
             .filter_map(|(r, c)| Some((r, (*c)?)))
-            .max_by_key(|x| x.1)
+            .max_by_key(|x| x.1 .0)
         {
-            warnings.push(format!(
-                "the automatic pupil sampling was capped at n_max {} (the wavefront slope asks for {want} at field {}): the wavefront phase is undersampled and the MTF may be wrong; omit n_max or give n to sample it fully",
-                p.n_max.unwrap_or(0),
-                r.field
-            ));
+            let d = v
+                .iter()
+                .filter_map(|x| x.1.map(|c| c.1))
+                .fold(0.0, f64::max);
+            let field = r.field;
+            let cap = p.n_max.unwrap_or(0);
+            let dd = format!("{d:.3}");
+            warnings.push(if d < CAPPED_MTF_OK {
+                format!(
+                    "the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}); the MTF changes by at most {dd} from half that sampling, so it is close to the fully sampled one; omit n_max or give n to sample it fully"
+                )
+            } else {
+                format!(
+                    "the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}): the wavefront phase is undersampled and the MTF may be wrong (it changes by up to {dd} from half that sampling); omit n_max or give n to sample it fully"
+                )
+            });
         }
         let v: Vec<MtfRow> = v.into_iter().map(|x| x.0).collect();
         let used: Vec<(usize, usize)> = v

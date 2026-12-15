@@ -861,3 +861,33 @@ fn catalog_form_reads_registered_items() {
     let none = run(&mk(&cat("BS-999"), &cat("CM-254-100"))).unwrap_err();
     assert!(none.to_string().contains("no such BS"), "{none}");
 }
+
+/// 保存するときの相対パス化（[`lensbench_project::doc_ops::relativize`]）: 保存先のフォルダの中のファイル（膜ファイル
+/// `coating_file`・膜の実測表・.zmx の玉・品のカタログ、状態の `system` の分も）は、そのフォルダからの `/` 区切りの
+/// 相対パスにし、外のファイル・検索フォルダから引く名前はそのまま。[`absolutize`] で元に戻る
+#[test]
+fn relativize_writes_paths_under_the_project_folder() {
+    let base = root().join("tests/splitter");
+    let inside = base.join("sub/LBBS.DAT").display().to_string();
+    let outside = root().join("tests/glass/X.DAT").display().to_string();
+    let lens = base.join("a b/L.zmx").display().to_string();
+    let mut v = serde_json::json!({
+        "coating_file": inside,
+        "coating_tables": [base.join("t.lbct").display().to_string(), outside],
+        "blocks": [{"type": "lens", "id": "L", "source": {"file": {"path": lens}}}],
+        "states": [{"name": "a", "system": {"coating_file": "NONE.DAT"}},
+            {"name": "b", "system": {"coating_file": base.join("B.DAT").display().to_string()}}]
+    });
+    let before = v.clone();
+    lensbench_project::doc_ops::relativize(&mut v, &base);
+    assert_eq!(v["coating_file"], "sub/LBBS.DAT");
+    assert_eq!(v["coating_tables"], serde_json::json!(["t.lbct", outside]));
+    assert_eq!(v["blocks"][0]["source"]["file"]["path"], "a b/L.zmx");
+    assert_eq!(v["states"][0]["system"]["coating_file"], "NONE.DAT");
+    assert_eq!(v["states"][1]["system"]["coating_file"], "B.DAT");
+    // 読むときの絶対パス化で元に戻る（膜ファイルは有るものだけ戻すので、無い名前の分は比べない）
+    let mut w = v.clone();
+    lensbench_project::doc_ops::absolutize(&mut w, &base);
+    assert_eq!(w["coating_tables"], before["coating_tables"]);
+    assert_eq!(w["blocks"], before["blocks"]);
+}

@@ -1039,7 +1039,7 @@ class System:
             part: Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength. square: the square-wave MTF (response to a bar target, from the series 4/π Σ (−1)^((k−1)/2) MTF(k f)/k over odd k up to the cutoff, as in OpticStudio's Square Wave type)
             phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
             show_diff_limit: Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
-            n_max: Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 256 so that a strongly aberrated system opens quickly)
+            n_max: Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 1024 so that a strongly aberrated system opens quickly). The warning also gives how much the MTF changes from half that sampling
 
         The same as System.run("mtf", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

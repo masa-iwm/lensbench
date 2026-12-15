@@ -264,3 +264,31 @@ fn coordinate_break_references_follow_row_changes() {
     }
     ex.check();
 }
+
+/// 要素の設定の窓で取り込みの前の群を消すと（欄の ✖）、後ろの群を番号で指すピックアップと多重構成の表の行も
+/// 1 つ前へ付け替わる（群の id で指す状態の値はそのまま）
+#[test]
+fn removing_an_import_group_renumbers_its_references() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let z = root.join("tests/refs/A0/system.zmx").display().to_string();
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "import", "id": "Z", "source": { "file": { "path": z } }, "stop": 4,
+            "groups": [{ "id": "G1", "from": 1, "to": 2 }, { "id": "G2", "from": 3, "to": 4, "shift": 0.5 }] }],
+        "states": [{ "name": "s", "set": { "G2": { "shift": 1.0 } },
+            "picks": [{ "to": { "block": "Z", "item": "groups/1/shift" } }] }] });
+    let mut p = lensbench_docedit::doc_open::open(&v, &root).unwrap();
+    // 見え方は GUI が当てるときに文書へ入れる（`GuiView::apply_with`）
+    p.gui = Some(json!({ "view": { "mc_order": [["Z", "zshift:1"]] } }));
+    let d0 = ElemDoc::read(&p, None, "Z").unwrap();
+    let mut d = d0.clone();
+    d.pick.with_zgroups(|gs| gs.remove(0));
+    let y = apply(&p, &d.ops(&d0, &p, None).unwrap()).unwrap();
+    let y = serde_json::to_value(&y).unwrap();
+    assert_eq!(y["blocks"][0]["groups"][0]["id"], "G2");
+    assert_eq!(
+        y["states"][0]["picks"],
+        json!([{ "to": { "block": "Z", "item": "groups/0/shift" } }])
+    );
+    assert_eq!(y["states"][0]["set"], json!({ "G2": { "shift": 1.0 } }));
+    assert_eq!(y["gui"]["view"]["mc_order"], json!([["Z", "zshift:0"]]));
+}

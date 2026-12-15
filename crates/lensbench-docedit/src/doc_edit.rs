@@ -51,7 +51,7 @@ pub fn pick_in(p: &Project, id: &str) -> Option<Block> {
 pub(crate) type AirAfter<'x> = (Option<&'x Block>, &'x str);
 
 /// 並び blocks の中で id のブロックのすぐ後の空気（群・BS の口の先も）。群の最後のブロックの後の空気は群の後の
-/// 空気（多重構成の表と組合せの読み方）。ブロックが無ければ None
+/// 空気（入れ子の群ではいちばん外の群まで。多重構成の表と組合せの読み方）。ブロックが無ければ None
 pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x>> {
     let next = |i: usize| blocks.get(i + 1).filter(|a| matches!(a, Block::Air { .. }));
     for (i, b) in blocks.iter().enumerate() {
@@ -61,7 +61,8 @@ pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x
         match b {
             Block::Group { blocks: kids, .. } => {
                 if let Some((air, at)) = air_after(kids, id) {
-                    let last = kids.last().is_some_and(|k| k.id() == id);
+                    // 並びの最後が id のブロックか、id を最後に持つ中の群（入れ子の群は外の群の後の空気まで上がる）
+                    let last = kids.last().is_some_and(|k| k.id() == at);
                     return Some(if air.is_none() && last && !b.id().is_empty() {
                         (next(i), b.id())
                     } else {

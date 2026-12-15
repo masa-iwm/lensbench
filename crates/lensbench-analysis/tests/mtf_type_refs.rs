@@ -446,7 +446,9 @@ fn mtf_n_max_caps_only_the_automatic_points() {
     assert_eq!(w.len(), 1, "{w:?}");
     let w = w[0].as_str().unwrap();
     assert!(
-        w.contains("capped at n_max 16") && w.contains(&format!("asks for {top}")),
+        w.contains("capped at n_max 16")
+            && w.contains(&format!("asks for {top}"))
+            && w.contains("may be wrong"),
         "{w}"
     );
     let given = run(&s, "mtf", json!({"freq_steps": 4, "n_max": 16, "n": 32}));
@@ -457,4 +459,29 @@ fn mtf_n_max_caps_only_the_automatic_points() {
         .run_json(&Cx::new(&s), &json!({"n_max": 8}))
         .unwrap_err();
     assert!(e.to_string().contains("n_max"), "{e}");
+}
+
+/// 上限で止めても半分の点数との差が小さい系（例題 C0 は自動で 539 点、上限 512 で止めた値は上限なしと 1e-11 も
+/// 違わない）では、差を添えて「誤りかもしれない」とは言わない
+#[test]
+fn mtf_n_max_close_to_full_does_not_say_wrong() {
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join("tests/refs/C0/system.zmx"), &opt).unwrap();
+    let cap = run(&s, "mtf", json!({"n_max": 512}));
+    let w = cap["warnings"].as_array().unwrap();
+    let w: Vec<&str> = w.iter().filter_map(Value::as_str).collect();
+    let capped: Vec<&&str> = w
+        .iter()
+        .filter(|x| x.contains("capped at n_max 512"))
+        .collect();
+    assert_eq!(capped.len(), 1, "{w:?}");
+    assert!(
+        capped[0].contains("close to the fully sampled one") && !capped[0].contains("may be wrong"),
+        "{}",
+        capped[0]
+    );
 }

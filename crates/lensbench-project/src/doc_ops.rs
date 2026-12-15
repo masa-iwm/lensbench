@@ -131,6 +131,15 @@ pub enum DocOp {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         coordbrk: bool,
     },
+    /// 取り込み `block` の群（`groups`）の番号を `map` のように付け替えた（前の i 番の群は `map[i]` 番、null は消した群）
+    /// ように、群を番号で指す所（状態のピックアップの `groups/i/…`、設計の変数の名前、GUI の多重構成の表の行の並び）
+    /// を付け替える。消した群を指すものは外す。ブロックの中身は変えない（群は `set_block` で書く）
+    RenumberGroups {
+        /// 群を変えた取り込みのブロックの id
+        block: String,
+        /// 前の群の番号ごとの後の番号（null は消した群）
+        map: Vec<Option<usize>>,
+    },
     /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
     AddState {
         /// 足す状態の名前
@@ -486,6 +495,12 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             }
             crate::refs::renumber_faces(v, block, *coordbrk, &surface_map(*at, *remove))?;
         }
+        DocOp::RenumberGroups { block, map } => {
+            if find(blocks, block).is_none() {
+                return Err(format!("no block {block}"));
+            }
+            crate::refs::renumber_groups(v, block, map);
+        }
         DocOp::Ungroup { group } => {
             let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;
             if list[i]["type"] != "group" {
@@ -552,6 +567,28 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         }
     };
     map_paths(v, &abs, &|p| lensbench_core::vfs::exists(base.join(p)));
+}
+
+/// [`absolutize`] の逆（プロジェクトを base のフォルダへ保存するとき）: base の中のファイルの絶対パスを base からの
+/// `/` 区切りの相対パスにする。base の外のファイル・相対パス（検索フォルダから引く膜ファイルなど）はそのまま
+/// （外のファイルを `..` で書くと、プロジェクトだけを動かしたときに読めなくなる）
+pub fn relativize(v: &mut Value, base: &std::path::Path) {
+    let base = std::path::absolute(base).unwrap_or_else(|_| base.to_path_buf());
+    let rel = |p: &str| {
+        let q = std::path::Path::new(p);
+        if !q.is_absolute() {
+            return p.to_string();
+        }
+        match q.strip_prefix(&base) {
+            Ok(r) if !r.as_os_str().is_empty() => r
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/"),
+            _ => p.to_string(),
+        }
+    };
+    map_paths(v, &rel, &|_| true);
 }
 
 /// プロジェクトの JSON の中のファイルのパス（[`absolutize`] と同じ所）を f で書き換える。膜ファイル `coating_file`

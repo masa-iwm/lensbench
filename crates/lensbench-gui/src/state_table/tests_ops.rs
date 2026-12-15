@@ -244,11 +244,35 @@ fn asphere_index_cells_match_the_expected_documents() {
     ex.check();
 }
 
+/// 例題を [`PICK_SHARDS`] に分けた 1 つずつ（1 本にまとめると Windows の公開 CI で 40 秒近くかかった）
+#[test]
+fn pick_and_row_edits_match_the_expected_values_0() {
+    pick_and_row_edits(0);
+}
+
+#[test]
+fn pick_and_row_edits_match_the_expected_values_1() {
+    pick_and_row_edits(1);
+}
+
+#[test]
+fn pick_and_row_edits_match_the_expected_values_2() {
+    pick_and_row_edits(2);
+}
+
+#[test]
+fn pick_and_row_edits_match_the_expected_values_3() {
+    pick_and_row_edits(3);
+}
+
+/// [`pick_and_row_edits`] で例題を分ける数（名前の順に k 番目を k % PICK_SHARDS の組に）
+const PICK_SHARDS: usize = 4;
+
 /// ピックアップを置く・やめる・行を足す・消すを文書の操作で当てた文書が、表の上で期待値と同じ（どの行もどの状態の
 /// 値も、状態のピックアップも。期待値は前の当て方＝組合せに当てて書き出した文書と表の上で同じだった結果から作った。
 /// 組合せはピックアップの値を状態の値に書いて持つが、文書は状態を当てるときに当てるので、書いた値は比べない）
-#[test]
-fn pick_and_row_edits_match_the_expected_values() {
+/// 例題の組 shard の分だけ（期待値は `pick_and_row_edits_{shard}`）
+fn pick_and_row_edits(shard: usize) {
     let none = |_: &Face| None;
     let view = View::default();
     let cx = Cx {
@@ -256,13 +280,22 @@ fn pick_and_row_edits_match_the_expected_values() {
         cache: &view.base_cache,
     };
     let (mut direct, mut other) = (0, 0);
-    let mut ex = crate::expect::Expect::new("pick_and_row_edits");
-    for f in example_names() {
-        let Some(plain_doc) = opened(&f, false) else {
+    let mut ex = crate::expect::Expect::new(
+        [
+            "pick_and_row_edits_0",
+            "pick_and_row_edits_1",
+            "pick_and_row_edits_2",
+            "pick_and_row_edits_3",
+        ][shard],
+    );
+    let names = example_names();
+    for f in names.iter().skip(shard).step_by(PICK_SHARDS) {
+        let f = f.as_str();
+        let Some(plain_doc) = opened(f, false) else {
             continue;
         };
         let plain = plain_doc.states.is_empty();
-        let Some(p0) = opened(&f, true) else { continue };
+        let Some(p0) = opened(f, true) else { continue };
         let (_, c) = read_of(&p0);
         ex.line(format_args!("{f} doc"), crate::expect::digest(&p0));
         let states = c.states();
@@ -390,7 +423,7 @@ fn pick_and_row_edits_match_the_expected_values() {
         }
     }
     eprintln!("direct {direct} other {other}");
-    assert!(direct > 100, "{direct} {other}");
+    assert!(direct > 20, "{direct} {other}");
     ex.check();
 }
 

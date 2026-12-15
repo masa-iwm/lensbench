@@ -155,6 +155,16 @@ impl ElemDoc {
             let more = renumber_ops(id, m).ok_or_else(bad)?;
             push(&mut q, more)?;
         }
+        // 取り込みの群の番号の付け替え（群を番号で指すピックアップ・変数・表の行）
+        if let Some(map) = zgroup_map(&before.pick, &self.pick) {
+            push(
+                &mut q,
+                vec![DocOp::RenumberGroups {
+                    block: id.to_string(),
+                    map,
+                }],
+            )?;
+        }
         // ブロックの項目（欄で変えた中身と、基本の値の ON/OFF・置き方・構成）
         let mut pk = self.pick.clone();
         let (es, es0) = (&self.es, &before.es);
@@ -237,6 +247,32 @@ impl ElemDoc {
         }
         Ok(ops)
     }
+}
+
+/// 取り込みの群を before から after に変えたときの、文書の群の番号の付け替え（前の番号 → 後の番号、None は消した群）。
+/// 群は同じ鍵（id、無ければ名前）で、鍵の無い群は数が同じなら同じ番号で対応させる。文書に書く群（面の範囲のあるもの）
+/// だけを数える。変わらなければ None
+fn zgroup_map(before: &Block, after: &Block) -> Option<Vec<Option<usize>>> {
+    let valid = |b: &Block| {
+        b.zgroups()
+            .into_iter()
+            .filter(crate::elem::ZGroup::valid)
+            .collect::<Vec<_>>()
+    };
+    let (old, new) = (valid(before), valid(after));
+    let map: Vec<Option<usize>> = old
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let k = o.key();
+            if k.is_empty() {
+                (old.len() == new.len()).then_some(i)
+            } else {
+                new.iter().position(|g| g.key() == k)
+            }
+        })
+        .collect();
+    (map.iter().enumerate().any(|(i, x)| *x != Some(i))).then_some(map)
 }
 
 /// 要素 id の面の行の付け替え m の、ほかの所の参照の付け替えの操作（面と座標ブレークのそれぞれで、1 つを足す・

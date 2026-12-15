@@ -45,7 +45,7 @@ impl Coarse {
 }
 
 /// GUI の回折 MTF の自動の点数の上限（`mtf` の `n_max`）
-const GUI_MTF_N_MAX: usize = 256;
+const GUI_MTF_N_MAX: usize = 1024;
 
 /// 解析の要求の引数（[`Core::analysis_params`] の値 p から取り出し、[`cap_mtf_points`] を当てる）
 pub(super) fn request_args(cmd: &str, p: &mut Value) -> Map<String, Value> {

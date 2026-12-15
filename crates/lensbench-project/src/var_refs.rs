@@ -170,3 +170,14 @@ pub fn rename_vars(x: &mut Value, from: &str, to: &str) {
 pub fn renumber_vars(x: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) -> Vec<String> {
     map_names(x, &|s| renumber_name(s, id, map))
 }
+
+/// 設計の設定 x の中の取り込み id の群の変数（`id.groups/i/…`）の番号を map（前の番号 → 後の番号、None は消した群）で
+/// 付け替える。消した群の変数は外し、その名前を返す
+pub fn renumber_group_vars(x: &mut Value, id: &str, map: &[Option<usize>]) -> Vec<String> {
+    map_names(x, &|s| {
+        let (lead, body, tail) = parts(s);
+        let item = body.strip_prefix(id)?.strip_prefix('.')?;
+        crate::refs::regroup_item(item, map)
+            .map(|x| x.map(|item| format!("{lead}{id}.{item}{tail}")))
+    })
+}

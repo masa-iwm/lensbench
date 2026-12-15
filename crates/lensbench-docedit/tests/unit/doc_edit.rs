@@ -264,3 +264,40 @@ fn remove_plane_keeps_the_edited_thickness() {
     let r = apply(&q, &remove_plane_ops(&q, &s).unwrap().unwrap()).unwrap();
     assert!((len(&q) - len(&r)).abs() < 1e-9, "{} {}", len(&q), len(&r));
 }
+
+/// 入れ子の群の最後の往路を戻る鏡の後の空気は、外側の群の後の空気: 状態を選んでも選ばなくても、その空気の厚さを
+/// 変える操作になる（群が 1 段のときと同じ）
+#[test]
+fn air_after_the_last_mirror_of_nested_groups() {
+    use lensbench_docedit::doc_edit::air_ops;
+    use lensbench_project::doc_ops::DocOp;
+    let mirror =
+        serde_json::json!({ "type": "mirror", "id": "M", "back": true, "surface": { "semi": 10 } });
+    let lens = serde_json::json!({ "type": "lens", "id": "L", "source": { "surfaces": [
+        { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] } });
+    let doc = |inner: serde_json::Value| {
+        let v = serde_json::json!({
+            "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+                { "type": "group", "id": "G1", "blocks": [lens.clone(), { "type": "air", "t": 20 }, inner] },
+                { "type": "air", "id": "A", "t": 5 }],
+            "states": [{ "name": "S", "set": {} }]
+        });
+        lensbench_project::Project::from_json(&v.to_string()).unwrap()
+    };
+    let flat = doc(mirror.clone());
+    let nested = doc(serde_json::json!({ "type": "group", "id": "G2", "blocks": [mirror] }));
+    for p in [&flat, &nested] {
+        let ops = air_ops(p, "M", None, Some(7.0)).expect("no state");
+        assert!(
+            matches!(&ops[..], [DocOp::SetBlock { block, .. }] if block == "A"),
+            "{ops:?}"
+        );
+        let ops = air_ops(p, "M", Some("S"), Some(7.0)).expect("state S");
+        assert!(
+            matches!(&ops[..], [DocOp::SetState { block: Some(b), .. }] if b == "A"),
+            "{ops:?}"
+        );
+    }
+}

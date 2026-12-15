@@ -1632,6 +1632,38 @@
         },
         {
           "additionalProperties": false,
+          "description": "取り込み `block` の群（`groups`）の番号を `map` のように付け替えた（前の i 番の群は `map[i]` 番、null は消した群）\nように、群を番号で指す所（状態のピックアップの `groups/i/…`、設計の変数の名前、GUI の多重構成の表の行の並び）\nを付け替える。消した群を指すものは外す。ブロックの中身は変えない（群は `set_block` で書く）",
+          "properties": {
+            "block": {
+              "description": "群を変えた取り込みのブロックの id",
+              "type": "string"
+            },
+            "map": {
+              "description": "前の群の番号ごとの後の番号（null は消した群）",
+              "items": {
+                "format": "uint",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "type": "array"
+            },
+            "op": {
+              "const": "renumber_groups",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "block",
+            "map"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く",
           "properties": {
             "after": {

@@ -81,8 +81,8 @@ pub(crate) struct TurnState {
     pub(crate) at: Vec<crate::edit_spec::BlockFace>,
     /// 次に折り返すブロックを、その向きで前の折り返しから通った回数
     pub(crate) seen: usize,
-    /// 折り返した面（展開した面の並びの番号）と、その面の向こう側の元の媒質
-    pub(crate) turned: Vec<(usize, Material)>,
+    /// 折り返した面（展開した面の並びの番号）と、その面の向こう側の元の媒質と屈折率のずれ [dn, disp]
+    pub(crate) turned: Vec<(usize, Material, [f64; 2])>,
     /// 戻る道で玉の前へ出た: 玉のブロックを覚えた後で前のブロックを戻る
     pub(crate) pending: bool,
     /// 戻る道で群の前へ出た: 群の置き方を戻してから群の前のブロックを戻る（群のブロックの展開で）
@@ -468,12 +468,11 @@ impl Ctx<'_, '_> {
                     mat: after.label(),
                     n: Vec::new(),
                 });
-                g.dn = 0.0;
-                g.disp = 0.0;
+                let shift = [std::mem::take(&mut g.dn), std::mem::take(&mut g.disp)];
                 g.t = 0.0;
                 g.after = turned_after(&g);
                 self.push_part(g, t, n, false, true);
-                self.turn.turned.push((self.sf.len() - 1, after));
+                self.turn.turned.push((self.sf.len() - 1, after, shift));
                 self.turn.seen = 0;
                 if t > 0 {
                     self.gap(e.surfaces[t - 1].t);
@@ -500,12 +499,11 @@ impl Ctx<'_, '_> {
                     mat: after.label(),
                     n: Vec::new(),
                 });
-                g.dn = 0.0;
-                g.disp = 0.0;
+                let shift = [std::mem::take(&mut g.dn), std::mem::take(&mut g.disp)];
                 g.t = 0.0;
                 g.after = turned_after(&g);
                 self.push_part(g, t, n, true, true);
-                self.turn.turned.push((self.sf.len() - 1, after));
+                self.turn.turned.push((self.sf.len() - 1, after, shift));
                 self.turn.seen = 0;
                 self.gap(e.surfaces[t].t);
                 fwd = true;
@@ -542,13 +540,12 @@ impl Ctx<'_, '_> {
             mat: after.label(),
             n: Vec::new(),
         });
-        g.dn = 0.0;
-        g.disp = 0.0;
+        let shift = [std::mem::take(&mut g.dn), std::mem::take(&mut g.disp)];
         g.t = 0.0;
         g.after = turned_after(&g);
         self.push_mirror(g);
         self.lens_face(k);
-        self.turn.turned.push((self.sf.len() - 1, after));
+        self.turn.turned.push((self.sf.len() - 1, after, shift));
         self.turn.seen = 0;
         // 玉の中を面 k−1 … 0 と戻る。最後に戻る面の後ろは玉の外の媒質
         let start = self.sf.len();
@@ -618,24 +615,20 @@ impl Ctx<'_, '_> {
     }
 }
 
-/// 折り返した面の反射の反対側の媒質の屈折率（波長ごと）を入れる。媒質は元の面の後ろのもの
+/// 折り返した面の反射の反対側の媒質の屈折率（波長ごと）を入れる。媒質は元の面の後ろのもので、屈折率のずれ
+/// dn・disp（[`TurnState::turned`] の 3 つ目）も元の面のもの
 pub(crate) fn fill_turned(
     s: &mut System,
-    turned: &[(usize, Material)],
+    turned: &[(usize, Material, [f64; 2])],
 ) -> lensbench_core::Result<()> {
-    for (j, mat) in turned {
+    for (j, mat, [dn, disp]) in turned {
         let j = *j + 1;
-        if s.prescription().surfaces[j]
-            .reflect
-            .as_ref()
-            .is_some_and(|r| !r.n.is_empty())
-        {
-            continue;
-        }
-        // 折り返す面までの往路だけの系で、元の面の後ろの媒質を解く
+        // 折り返す面までの往路だけの系で、元の面の後ろの媒質を解く（ガラスの名前から引いた値があっても置き換える。
+        // 名前からはずれ dn・disp・dnd・dvd が入らない）
         let mut rx = s.prescription().clone();
         rx.surfaces.truncate(j + 1);
         rx.surfaces[j].mat = mat.clone();
+        (rx.surfaces[j].dn, rx.surfaces[j].disp) = (*dn, *disp);
         rx.surfaces[j].reflect = None;
         rx.surfaces.push(Surface::default());
         rx.pickups.clear();

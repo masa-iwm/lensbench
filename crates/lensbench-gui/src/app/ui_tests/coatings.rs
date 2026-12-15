@@ -83,7 +83,13 @@ fn a_relative_coating_file_is_read_from_the_project_folder() {
         .msgs
         .push(Msg::LensData(lens_data::Act::NeedCoatings));
     settle(&mut h);
+    // 保存すると、文書が絶対パスで持つ膜ファイルも、プロジェクトのフォルダからの相対パスで書く（前は絶対パス）
+    let saved = dir.join("q.json");
+    h.state_mut().c.save_to(saved.clone());
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&saved).unwrap()).unwrap();
     std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(v["coating_file"], "LBBS.DAT");
     let coats = &h.state().c.d.p.ld.coats;
     assert!(
         ["AR2", "BS3"]

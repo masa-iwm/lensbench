@@ -7,7 +7,7 @@
 //!   `surface_ops`（状態の `system`・`set` の中も）
 //! - 機構部品の `on.block`・`holds`
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
-//! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]）
+//! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]。ブロックを消すとそのブロックを指す変数は外す）
 
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -319,6 +319,13 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
         }
     }
     keyed(v, &mut |m| m.retain(|k, _| !gone.contains(k)));
+    if let Some(d) = v.get_mut("design") {
+        crate::var_refs::map_names(d, &|s| {
+            gone.iter()
+                .any(|id| crate::var_refs::rename_name(s, id, id).is_some())
+                .then_some(None)
+        });
+    }
     // 部品表の利用者の欄: 消えたブロックを置いた所で指す項目を外す
     let mechs = mech_names(v);
     if let Some(Value::Array(a)) = v.get_mut("parts") {
@@ -555,4 +562,59 @@ pub fn renumber_faces(
         });
     }
     Ok(())
+}
+
+/// 群の項目の名前 item（`groups/i/…`）の番号を map（前の番号 → 後の番号、None は消した群）で付け替えた名前。
+/// Some(None) は消した群を指す。群の項目でない・map の外の番号なら None
+pub(crate) fn regroup_item(item: &str, map: &[Option<usize>]) -> Option<Option<String>> {
+    let (i, rest) = item.strip_prefix("groups/")?.split_once('/')?;
+    let j = *map.get(i.parse::<usize>().ok()?)?;
+    Some(j.map(|j| format!("groups/{j}/{rest}")))
+}
+
+/// 取り込み `id` の群（`groups`）の番号を map（前の番号 → 後の番号、None は消した群）で付け替えたときに、群を番号で
+/// 指す所を合わせる: 状態のピックアップのブロックの項目（`to`・`src` の `{"block": id, "item": "groups/i/…"}`）、
+/// 設計の変数の名前（`id.groups/i/…`）、`gui.view.mc_order` の群の移動の行（`zshift:i`）。消した群を指す
+/// ピックアップ・変数・行は外す。群の id で指す状態の値は変えない
+pub fn renumber_groups(v: &mut Value, id: &str, map: &[Option<usize>]) {
+    for st in arr_mut(v, "states") {
+        if let Some(Value::Array(picks)) = st.get_mut("picks") {
+            picks.retain_mut(|p| {
+                for k in ["to", "src"] {
+                    let Some(at) = p.get_mut(k).filter(|a| a["block"] == id) else {
+                        continue;
+                    };
+                    let Some(new) = at["item"].as_str().and_then(|s| regroup_item(s, map)) else {
+                        continue;
+                    };
+                    match new {
+                        Some(s) => at["item"] = Value::from(s),
+                        None => return false,
+                    }
+                }
+                true
+            });
+        }
+    }
+    if let Some(d) = v.get_mut("design") {
+        crate::var_refs::renumber_group_vars(d, id, map);
+    }
+    if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {
+        a.retain_mut(|x| {
+            if x[0].as_str() != Some(id) {
+                return true;
+            }
+            let Some(g) = x[1].as_str().and_then(|k| k.strip_prefix("zshift:")) else {
+                return true;
+            };
+            match g.parse::<usize>().ok().and_then(|g| map.get(g).copied()) {
+                Some(Some(j)) => {
+                    x[1] = Value::from(format!("zshift:{j}"));
+                    true
+                }
+                Some(None) => false,
+                None => true,
+            }
+        });
+    }
 }
