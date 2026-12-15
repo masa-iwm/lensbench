@@ -499,7 +499,9 @@ pub fn renumber_faces(
             if k != id {
                 continue;
             }
+            let mut emptied = false;
             if let Some(Value::Array(es)) = part.get_mut("surface_edits") {
+                let had = !es.is_empty();
                 // 座標ブレークの上書きは `coordinate_break` の鍵、ほかの面は `surface` の鍵に番号を持つ
                 let key = if cb { "coordinate_break" } else { "surface" };
                 es.retain_mut(|e| {
@@ -512,6 +514,13 @@ pub fn renumber_faces(
                         None => true,
                     }
                 });
+                emptied = had && es.is_empty();
+            }
+            // 対象の面がすべて消えたら、空の一覧を残さない
+            if emptied {
+                if let Some(o) = part.as_object_mut() {
+                    o.remove("surface_edits");
+                }
             }
         }
     }

@@ -575,6 +575,23 @@ fn tilted_image_gives_the_same_dispersion_however_it_is_placed() {
     }
 }
 
+/// path_gdd が 0 のとき、JSON に `-0.0` と出ない（A0 の軸上は 0.0 から -0.0 に変わっていた）
+#[test]
+fn path_gdd_zero_is_not_negative_zero() {
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let out = run(&s, json!({"hy": 0.0}));
+    let g = out.path_gdd.expect("path_gdd");
+    assert!(g != 0.0 || g.is_sign_positive(), "{g:?}");
+    assert!(!serde_json::to_string(&out.path_gdd)
+        .unwrap()
+        .starts_with("-0"));
+}
+
 /// OpticStudio と照合する系（長さ 0 のダミー面・面の偏心と傾き・鏡を含む）で、解析的な形が None にならない
 /// （差分の見積りに落ちない）
 #[test]

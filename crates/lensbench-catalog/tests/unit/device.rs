@@ -80,6 +80,12 @@ fn qe_at_a_wavelength_filters_cameras() {
     assert!(f("qe@525=0.65").matches(&one));
     assert!(!f("qe@1000>0.5").matches(&one));
     assert!(!f("qe@633>0").matches(&one));
+    // 表の両端は 1e-9 µm ほどの幅で比べる（換算の丸めで端の一致が外れない）。それより外は外れる
+    let q = json!({"": [[0.35, 0.3], [0.7, 0.4]]});
+    assert_eq!(qe_at(&q, "", 0.35 - 5e-10), Some(0.3));
+    assert_eq!(qe_at(&q, "", 0.7 + 5e-10), Some(0.4));
+    assert_eq!(qe_at(&q, "", 0.35 - 1e-8), None);
+    assert_eq!(qe_at(&q, "", 0.7 + 1e-8), None);
     // 名前の形
     assert_eq!(parse_qe_name("qe_b@450"), Some(("b".into(), 0.45)));
     assert_eq!(parse_qe_name("qe@x"), None);

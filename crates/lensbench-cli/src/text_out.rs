@@ -158,7 +158,7 @@ pub(crate) fn print_catalog_table(v: &Value) {
             .map(|m| {
                 m.iter()
                     .map(|(k, v)| match v {
-                        Value::String(t) => format!("{k}={t}"),
+                        Value::String(t) => format!("{k}={}", t.replace(['\r', '\n'], " ")),
                         o => format!("{k}={o}"),
                     })
                     .collect::<Vec<_>>()

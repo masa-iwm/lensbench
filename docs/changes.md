@@ -13,6 +13,8 @@
   像面も自動。座標ブレークの面は前と同じく 0。前の版が書いたシステムファイルで半直径 0 の面は `semi` を省いているので、自動として
   読む（0 の固定にしたい面は `"semi": 0` と書く）。半直径は追跡には効かない（浮動開口は、数で固定した面にだけ付く）が、処方箋・
   レイアウト・機構部品の検査・CAD と .zmx の書き出しの値が変わる
+- 上の変更で、省いた半直径が自動になった系は `system_hash` が変わる（v0.23.0 の見本を含む）。`system_hash` を v0.23.0 以前の値と
+  比べていたら、結果を残し直す
 - Rust のクレート `lensbench-combo` は `lensbench-docedit` に名前が変わった（組合せの型 `Combo` は無くなり、GUI の編集を文書の
   操作にする層になった）。依存に書いていたら名前を替え、`use lensbench_combo::…` を `use lensbench_docedit::…` にする。
   モジュールも `combo` → `elem`、`combo_from` → `doc_from`、`combo_groups` → `group_edit`、`combo_reshape` → `reshape`、

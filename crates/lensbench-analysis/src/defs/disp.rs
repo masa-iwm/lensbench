@@ -207,7 +207,8 @@ fn beam_disp(
         ));
     }
     let near = focus(s, w, hxy, pxy)?.filter(|f| f.near());
-    let pg = path_gdd(s, w, hxy, pxy)?;
+    // 0 を足して -0.0 を 0.0 にする（JSON に -0.0 と出ない）
+    let pg = path_gdd(s, w, hxy, pxy)?.map(|v| v + 0.0);
     // 注意の線: 合計の GDD の 0.1 % か 1 fs²
     let line = 1e-3 * total.gdd.abs().max(1.0);
     // 焦点の近く: 曲率を回折で頭打ちにした（ガウスビームで近似した）分が線を超えれば、その大きさを書く

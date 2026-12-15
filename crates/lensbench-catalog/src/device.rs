@@ -110,6 +110,14 @@ fn sig4(x: f64) -> f64 {
 pub fn qe_at(qe: &Value, ch: &str, l: f64) -> Option<f64> {
     let v = qe.get(ch)?;
     let t: Vec<[f64; 2]> = serde_json::from_value(v.clone()).ok()?;
+    // nm から µm への換算の丸め（350 nm → 0.35000000000000003 など）で、表の端の一致が外れないよう、
+    // 端から 1e-9 µm までは端の値にする
+    const EDGE: f64 = 1e-9;
+    let l = match (t.first(), t.last()) {
+        (Some(a), _) if l < a[0] && a[0] - l <= EDGE => a[0],
+        (_, Some(b)) if l > b[0] && l - b[0] <= EDGE => b[0],
+        _ => l,
+    };
     lensbench_project::light::interp(&t, l)
 }
 

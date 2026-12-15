@@ -217,6 +217,10 @@ fn removing_an_edited_face_drops_the_state_list() {
         let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
         let out = serde_json::to_value(&q).unwrap();
         let es = &out["states"][0]["set"]["S1"]["surface_edits"];
+        if !base_k {
+            // 対象の面がすべて消えたら、空の `surface_edits` を残さない
+            assert!(es.is_null(), "empty list kept: {out}");
+        }
         assert!(
             es.as_array()
                 .is_none_or(|a| a.iter().all(|e| e["surface"] != 1)),

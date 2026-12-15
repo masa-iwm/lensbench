@@ -41,6 +41,7 @@ mod units;
 mod usermaterial;
 mod usershape;
 mod usersurf;
+mod var_refs;
 mod zmx_beams;
 mod zmx_wrap;
 
