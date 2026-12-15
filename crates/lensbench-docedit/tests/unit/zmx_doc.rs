@@ -46,6 +46,28 @@ fn zmx_files(d: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// 期待値と違う行（最初の 8 行まで。CI のログで違いが分かるように）
+fn changed_lines(got: &str, want: &str) -> String {
+    let w: Vec<&str> = want.lines().collect();
+    let mut out = String::new();
+    for (i, g) in got
+        .lines()
+        .enumerate()
+        .filter(|(i, g)| w.get(*i) != Some(g))
+        .take(8)
+    {
+        out.push_str(&format!(
+            "\n  line {}: {g:?}\n     want: {:?}",
+            i + 1,
+            w.get(i).unwrap_or(&"")
+        ));
+    }
+    if got.lines().count() != w.len() {
+        out.push_str(&format!("\n  {} / {} lines", got.lines().count(), w.len()));
+    }
+    out
+}
+
 #[test]
 fn zmx_files_open_as_the_expected_documents() {
     let root = root();
@@ -80,13 +102,16 @@ fn zmx_files_open_as_the_expected_documents() {
     }
     let want =
         std::fs::read_to_string(root.join("crates/lensbench-docedit/tests/data/zmx_outline.txt"))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            // Windows の autocrlf で改行が CRLF になっていても同じ
+            .replace("\r\n", "\n");
     if got != want {
         let at = std::env::temp_dir().join("zmx_outline.txt");
         std::fs::write(&at, &got).unwrap();
         panic!(
-            "the documents differ from tests/data/zmx_outline.txt (now: {})",
-            at.display()
+            "the documents differ from tests/data/zmx_outline.txt (now: {}){}",
+            at.display(),
+            changed_lines(&got, &want)
         );
     }
 }
@@ -160,13 +185,16 @@ fn multi_config_zmx_opens_with_states() {
     let _ = std::fs::remove_dir_all(&lb);
     let want =
         std::fs::read_to_string(root.join("crates/lensbench-docedit/tests/data/zmx_configs.txt"))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            // Windows の autocrlf で改行が CRLF になっていても同じ
+            .replace("\r\n", "\n");
     if got != want {
         let at = std::env::temp_dir().join(format!("zmx_configs_{}.txt", std::process::id()));
         std::fs::write(&at, &got).unwrap();
         panic!(
-            "the documents differ from tests/data/zmx_configs.txt (now: {})",
-            at.display()
+            "the documents differ from tests/data/zmx_configs.txt (now: {}){}",
+            at.display(),
+            changed_lines(&got, &want)
         );
     }
 }

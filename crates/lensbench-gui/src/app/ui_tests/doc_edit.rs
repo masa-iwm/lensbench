@@ -82,14 +82,20 @@ fn face_ops_match_the_expected_documents() {
             lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
         };
         // 物体面（0）と像面（最後）の行も
+        // 追跡で求めた値（自動の半直径・ソルブの厚さ）は OS の数学ライブラリで末尾の桁が違うので、10 桁に丸めて当てる
+        // （場合の名前と文書が OS によらない）
+        let r10 = |x: f64| -> f64 { format!("{x:.9e}").parse().unwrap() };
         for (j, row) in rows.iter().enumerate() {
             let tries = [
-                ("r", json!(if row.r == 0.0 { 50.0 } else { row.r * 1.1 })),
+                (
+                    "r",
+                    json!(if row.r == 0.0 { 50.0 } else { r10(row.r * 1.1) }),
+                ),
                 ("c", json!(0.01)),
                 ("k", json!(-0.5)),
-                ("semi", json!(row.semi + 0.5)),
+                ("semi", json!(r10(row.semi + 0.5))),
                 ("semi", json!("auto")),
-                ("t", json!(row.t.abs() + 0.25)),
+                ("t", json!(r10(row.t.abs() + 0.25))),
                 ("material", json!("N-BK7")),
                 ("material", json!("")),
                 ("t", json!(120.0)),

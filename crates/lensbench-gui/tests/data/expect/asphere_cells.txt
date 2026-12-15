@@ -1,5 +1,5 @@
-doc: 281f13034a1a5446
-Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), Some("near"), Num(1e-5)): 7fc9ead8b782a804
-Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), Some("near"), Num(-2e-7)): 394593351506f8bc
-Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), "near"): f0c14a06cae7894b
-Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), "near"): 281f13034a1a5446
+doc: 7a203c1e7d862271
+Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), Some("near"), Num(1e-5)): 03b86fddb61d35c7
+Set(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), Some("near"), Num(-2e-7)): 634bf673fc242f8b
+Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(1) }), "near"): 9f4085f10fcafaac
+Clear(Face(Face { id: "L1", surf: 0, field: "asph", idx: Some(2) }), "near"): 7a203c1e7d862271

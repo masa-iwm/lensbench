@@ -44,12 +44,12 @@ examples/projects/P18_swap_two.json (no stop, air first): c0b3dd71bf731c1e
 examples/projects/P18_swap_two.json (two airs first): 862ef4b0bf8423f6
 examples/projects/P18_swap_two.json (epd): dd6af4e926a6d5c8
 examples/projects/P18_swap_two.json (no ids): 667360b05669f84f
-examples/projects/P19_tube_cage.json: fbd3bcef9e75b669
-examples/projects/P19_tube_cage.json (no stop): a74374fd91f20600
-examples/projects/P19_tube_cage.json (no stop, air first): a74374fd91f20600
-examples/projects/P19_tube_cage.json (two airs first): e73e34c15bb3f726
-examples/projects/P19_tube_cage.json (epd): b000c6ef0a4831ad
-examples/projects/P19_tube_cage.json (no ids): a207487818ff3718
+examples/projects/P19_tube_cage.json: 2635817912a3aa85
+examples/projects/P19_tube_cage.json (no stop): a265319c4d33021c
+examples/projects/P19_tube_cage.json (no stop, air first): a265319c4d33021c
+examples/projects/P19_tube_cage.json (two airs first): 5dcc90807bfd8932
+examples/projects/P19_tube_cage.json (epd): 1ba1d25e399132c9
+examples/projects/P19_tube_cage.json (no ids): 01a6e16d9dcebdd4
 examples/projects/P1_tilted.json: 62a48558b52fb662
 examples/projects/P1_tilted.json (no stop): dee0800f5463e04a
 examples/projects/P1_tilted.json (no stop, air first): dee0800f5463e04a
@@ -72,11 +72,11 @@ examples/projects/P22_swap_ideal_pair.json (no stop, air first): eaeb4976e649ec3
 examples/projects/P22_swap_ideal_pair.json (two airs first): 0cda6f98d7eef9af
 examples/projects/P22_swap_ideal_pair.json (epd): 2eb6043761b44ec1
 examples/projects/P22_swap_ideal_pair.json (no ids): 0ccdf6787f511eb0
-examples/projects/P23_stage_ranges.json: 26a848fbc1772258
-examples/projects/P23_stage_ranges.json (no stop): 4816e17f76f7461f
-examples/projects/P23_stage_ranges.json (no stop, air first): 4816e17f76f7461f
-examples/projects/P23_stage_ranges.json (two airs first): c7f89a098b585d49
-examples/projects/P23_stage_ranges.json (epd): 27a264eab8c96e78
+examples/projects/P23_stage_ranges.json: dbab6d50efa57f1c
+examples/projects/P23_stage_ranges.json (no stop): 8ff7f9bdde35f6b3
+examples/projects/P23_stage_ranges.json (no stop, air first): 8ff7f9bdde35f6b3
+examples/projects/P23_stage_ranges.json (two airs first): fdf560f3b5fef3ad
+examples/projects/P23_stage_ranges.json (epd): ce4c50411213c03c
 examples/projects/P24_tube_spacer.json: c915859abdeaaae8
 examples/projects/P24_tube_spacer.json (no stop): 0083df6d56c98dfb
 examples/projects/P24_tube_spacer.json (no stop, air first): 0083df6d56c98dfb
@@ -116,22 +116,22 @@ examples/projects/P4_double_pass.json (no stop, air first): 1bbc048844894aa0
 examples/projects/P4_double_pass.json (two airs first): a47be075a459138f
 examples/projects/P4_double_pass.json (epd): 5974d0b3a129aa88
 examples/projects/P4_double_pass.json (no ids): 8a72c2c720c32edf
-examples/projects/P5_triplet_blocks.json: abdca47a273b7b78
-examples/projects/P5_triplet_blocks.json (no stop): 8c969ce935a7f763
-examples/projects/P5_triplet_blocks.json (no stop, air first): 8c969ce935a7f763
-examples/projects/P5_triplet_blocks.json (two airs first): dd7f168120bbbe8d
-examples/projects/P5_triplet_blocks.json (epd): 6111d28af4435ca0
-examples/projects/P5_triplet_blocks.json (no ids): 44973efd038ea3c1
-examples/projects/P6_states_focus_group.json: ca7f3b703ce6cec0
-examples/projects/P6_states_focus_group.json (no stop): fae261e10d2af707
-examples/projects/P6_states_focus_group.json (no stop, air first): 5e701db18198e1aa
-examples/projects/P6_states_focus_group.json (two airs first): 72515d0db24dabaf
-examples/projects/P6_states_focus_group.json (epd): e7c99ab89a7ba28e
-examples/projects/P7_zmx_groups.json: d88f99be982a61ff
-examples/projects/P7_zmx_groups.json (no stop): d88f99be982a61ff
-examples/projects/P7_zmx_groups.json (no stop, air first): b49215b4be7f46a8
-examples/projects/P7_zmx_groups.json (two airs first): b2b88daf4b4ce1de
-examples/projects/P7_zmx_groups.json (epd): afd3407dd5227d09
+examples/projects/P5_triplet_blocks.json: 400375a9d60c7307
+examples/projects/P5_triplet_blocks.json (no stop): b27d03b9049de43c
+examples/projects/P5_triplet_blocks.json (no stop, air first): b27d03b9049de43c
+examples/projects/P5_triplet_blocks.json (two airs first): bc7366506f433766
+examples/projects/P5_triplet_blocks.json (epd): a64dbc041dc68d3f
+examples/projects/P5_triplet_blocks.json (no ids): 5f6643234ac43506
+examples/projects/P6_states_focus_group.json: d400e9b69cd7c4c9
+examples/projects/P6_states_focus_group.json (no stop): 0876293e45967068
+examples/projects/P6_states_focus_group.json (no stop, air first): 2c135c34b672390d
+examples/projects/P6_states_focus_group.json (two airs first): a08f68e8fe031888
+examples/projects/P6_states_focus_group.json (epd): c7a496c8eeb903af
+examples/projects/P7_zmx_groups.json: b58651d0015a2ebe
+examples/projects/P7_zmx_groups.json (no stop): b58651d0015a2ebe
+examples/projects/P7_zmx_groups.json (no stop, air first): 9747ec3c33161ab1
+examples/projects/P7_zmx_groups.json (two airs first): 6afb740856f4dcff
+examples/projects/P7_zmx_groups.json (epd): d6884d11050d3228
 examples/projects/P8_catalog_two.json: c831f72129e61c8d
 examples/projects/P8_catalog_two.json (no stop): a06f5ab42a08279a
 examples/projects/P8_catalog_two.json (no stop, air first): a06f5ab42a08279a
@@ -144,41 +144,41 @@ examples/projects/P9_catalog_three.json (no stop, air first): e220d1a588bfb819
 examples/projects/P9_catalog_three.json (two airs first): 8c5fd19ab2aad9c1
 examples/projects/P9_catalog_three.json (epd): bd60b0145ec993e3
 examples/projects/P9_catalog_three.json (no ids): cdcba48bfe647a18
-tests/refs/A0/system.zmx: 124379c56da16dc0
-tests/refs/A1/system.zmx: 2265f24c59d80414
-tests/refs/A2/system.zmx: 238e7f69d1c3e414
-tests/refs/A3/system.zmx: cd459b9e0eb1d615
-tests/refs/A4/system.zmx: 7f2db485e81d7c01
-tests/refs/A5/system.zmx: 16cebf2a9d5e27b3
-tests/refs/A6/system.zmx: 6cd462b8814add53
-tests/refs/A6v/system.zmx: d911ce92f0b3627e
-tests/refs/A7/system.zmx: 995fda810506ea5f
-tests/refs/A8/system.zmx: 52df12c9f1e9b65c
-tests/refs/A9/system.zmx: 2a6d22cac330dcb0
-tests/refs/B0/system.zmx: 84fd17a1d30217f4
-tests/refs/B1/system.zmx: 8951ed72b9eebf4a
-tests/refs/B2/system.zmx: e401a94ee582869c
-tests/refs/B3/system.zmx: 9312b2d642b0ce80
-tests/refs/B4/system.zmx: 92985b475ba0a1d1
-tests/refs/C0/system.zmx: 0f5cbc9041dfdef6
-tests/refs/C1/system.zmx: b33cd871912d10ee
+tests/refs/A0/system.zmx: 63a69e8a4e292f8e
+tests/refs/A1/system.zmx: 4e640ae12c1db1f9
+tests/refs/A2/system.zmx: a9614426264451f9
+tests/refs/A3/system.zmx: c73df04d1b9cf1a1
+tests/refs/A4/system.zmx: e13ac6350df77729
+tests/refs/A5/system.zmx: 6c1391aac9a9b23c
+tests/refs/A6/system.zmx: 72f81e0fcec93c73
+tests/refs/A6v/system.zmx: 436972f681690ffc
+tests/refs/A7/system.zmx: 7e206cbd487e3084
+tests/refs/A8/system.zmx: ffbb862d87e40e2a
+tests/refs/A9/system.zmx: d8728444f3a896f1
+tests/refs/B0/system.zmx: 01d45d768ef542b3
+tests/refs/B1/system.zmx: c2aa63a1de76bc8a
+tests/refs/B2/system.zmx: 48e5254096dd899b
+tests/refs/B3/system.zmx: 6763bbd76b827200
+tests/refs/B4/system.zmx: 9dae8ef2427c3e33
+tests/refs/C0/system.zmx: 9a59ae39111f692b
+tests/refs/C1/system.zmx: 0e59dee6f85ef76e
 tests/refs/D0/system.zmx: f0768b4840837474
 tests/refs/D1/system.zmx: 3e6a30910b70676e
-tests/refs/D2/system.zmx: 92a54907c5d55ea5
-tests/refs/D3/system.zmx: 0275e74340d8e30d
-tests/refs/D4/system.zmx: ddf7beecc2d07e43
-tests/refs/E0/system.zmx: 61038b2187b33697
-tests/refs/E1/system.zmx: e284bce6a8c9b876
-tests/refs/F0/system.zmx: 0a838dfff028c1b3
-tests/refs/F1/system.zmx: 124379c56da16dc0
-tests/refs/F2/system.zmx: f5b262a55dcecbaf
-tests/refs/F3/system.zmx: 847ba07699b04657
-tests/refs/G0/system.zmx: 1b59446ded3156c1
-tests/refs/G1/system.zmx: 99d77a29789036ea
-tests/refs/G2/system.zmx: 99c91ae8d10bf04f
-tests/refs/G3/system.zmx: 066db57dce5fd38b
-tests/refs/Z0/system.zmx: 5a7d432b68992555
-tests/refs/Z1/system.zmx: cf0e5da53a0cec1c
-tests/refs/Z2/system.zmx: 17538a4f2b1f98d7
-tests/refs/Z3/system.zmx: 4c73e611ba709ec4
-tests/refs/Z4/system.zmx: 857854434808ff42
+tests/refs/D2/system.zmx: 579c33a630e4226d
+tests/refs/D3/system.zmx: cfcca19403b83d15
+tests/refs/D4/system.zmx: d43c2a41a28f0b49
+tests/refs/E0/system.zmx: a6af68a1dd5a2ac6
+tests/refs/E1/system.zmx: 68b25fb037f1824c
+tests/refs/F0/system.zmx: 346cb46b90be6923
+tests/refs/F1/system.zmx: 63a69e8a4e292f8e
+tests/refs/F2/system.zmx: 71bb66709a43fac7
+tests/refs/F3/system.zmx: 7d51febda8aa3080
+tests/refs/G0/system.zmx: 8933859474c30355
+tests/refs/G1/system.zmx: 86d472b88ae9269d
+tests/refs/G2/system.zmx: c7c6b9bc20644eca
+tests/refs/G3/system.zmx: 84bce3ebcca3748a
+tests/refs/Z0/system.zmx: a4303c670b9d659e
+tests/refs/Z1/system.zmx: ae6e21b4ecc03273
+tests/refs/Z2/system.zmx: 4b936e9964cfad47
+tests/refs/Z3/system.zmx: 56780b60c53f4685
+tests/refs/Z4/system.zmx: 82cdba8176de254c

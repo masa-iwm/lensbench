@@ -9,22 +9,66 @@ pub(crate) fn root() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// 値の指紋（JSON の文字の FNV-1a 64）。開くと相対パスは絶対になるので、リポジトリの根を `ROOT` に、区切りを `/` に
-/// そろえてから（置いた場所・OS に依らない）。値が Debug の文字（`format!("{:?}")`）なら、その中のパスは Debug で
-/// 1 度、JSON でもう 1 度エスケープされている（Windows の `\` は `\\\\` になる）ので、その形もそろえる
+/// 値の指紋（JSON の文字の FNV-1a 64。lensbench-docedit の試験の `expect.rs` と同じ形で、片方を変えたら両方）。
+/// 置いた場所・OS に依らない: 開くと相対パスは絶対になるので、リポジトリの根を
+/// `ROOT` に、区切りを `/` にそろえ、実数は 10 桁に丸める（`exp`・`powf` などは OS の数学ライブラリで末尾の桁が違い、
+/// 追跡で求めた値は Windows と Linux で同じビットにならない）。値が Debug の文字（`format!("{:?}")`）なら、その中の
+/// パスは Debug で 1 度、JSON でもう 1 度エスケープされている（Windows の `\` は `\\\\` になる）ので、その形もそろえる
 pub(crate) fn digest<T: serde::Serialize>(v: &T) -> String {
-    let raw = root();
-    let mut roots = vec![raw.display().to_string()];
-    if let Ok(c) = raw.canonicalize() {
-        roots.push(c.display().to_string());
-    }
-    let s = norm(serde_json::to_string(v).unwrap(), &roots);
+    let mut v = serde_json::to_value(v).unwrap();
+    round10(&mut v);
+    let s = norm(serde_json::to_string(&v).unwrap(), &roots());
+    fnv(&s)
+}
+
+fn fnv(s: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.bytes() {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     format!("{h:016x}")
+}
+
+/// 文書の中に出る根の形（長いものから）: 組んだままの `…/crates/lensbench-gui/../..`、Windows の
+/// `std::path::absolute`（`..` と区切りを整える。読み込みが膜ファイルなどのパスを絶対にする形）、canonicalize
+/// （Windows は `\\?\` が付く）とその `\\?\` を外した形
+fn roots() -> Vec<String> {
+    let raw = root();
+    let mut roots = vec![raw.display().to_string()];
+    if let Ok(a) = std::path::absolute(&raw) {
+        roots.push(a.display().to_string());
+    }
+    if let Ok(c) = raw.canonicalize() {
+        let c = c.display().to_string();
+        if let Some(d) = c.strip_prefix(r"\\?\") {
+            roots.push(d.to_string());
+        }
+        roots.push(c);
+    }
+    roots.sort_by_key(|r| std::cmp::Reverse(r.len()));
+    roots.dedup();
+    roots
+}
+
+/// 実数を 10 桁に（±0 と 1e-12 より小さい値は 0）
+fn round10(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) if n.is_f64() => {
+            if let Some(x) = n.as_f64().filter(|x| x.is_finite()) {
+                let r: f64 = format!("{x:.9e}").parse().unwrap_or(x);
+                // 0 のはずの値（sin(π) など）は OS で 1e-16 ほどの違う値になり、相対の丸めでは揃わないので 0 に。
+                // 文書の値で 1e-12 より小さいのは非球面の高次の係数くらいで、今の試験の系には無い
+                // 0 のはずの値（sin(π) など）は OS で 1e-16 ほどの違う値になり、相対の丸めでは揃わないので 0 に。
+                // 文書の値で 1e-12 より小さいのは非球面の高次の係数くらいで、今の試験の系には無い
+                *v = serde_json::json!(if r.abs() < 1e-12 { 0.0 } else { r });
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(round10),
+        Value::Object(o) => o.values_mut().for_each(round10),
+        _ => {}
+    }
 }
 
 /// 値 v の指紋を、JSON の項目の順に依らずに（項目を名前の順に並べてから。書く順だけが違う文書を同じにする）
@@ -45,7 +89,7 @@ pub(crate) fn digest_sorted<T: serde::Serialize>(v: &T) -> String {
     digest(&sorted(serde_json::to_value(v).unwrap()))
 }
 
-/// JSON の文字 s の中の根 roots を `ROOT` に、区切りを `/` に
+/// JSON の文字 s の中の根 roots を `ROOT` に、区切りを `/` に（`名前/../` は畳む）
 fn norm(mut s: String, roots: &[String]) -> String {
     for r in roots {
         let json = serde_json::to_string(r).unwrap();
@@ -55,7 +99,31 @@ fn norm(mut s: String, roots: &[String]) -> String {
             s = s.replace(at, "ROOT");
         }
     }
-    s.replace("\\\\\\\\", "/").replace("\\\\", "/")
+    fold_dots(s.replace("\\\\\\\\", "/").replace("\\\\", "/"))
+}
+
+/// パスの `名前/../` と `/./` を畳む（Windows の `std::path::absolute` は畳み、Linux は畳まないので、開いた文書の
+/// 絶対パスが OS で違う）。名前は英数字と `_-.+` だけの区切りの間（JSON の文字の境や空白を越えない）
+fn fold_dots(s: String) -> String {
+    let mut s = s.replace("/./", "/");
+    let mut from = 0;
+    while let Some(i) = s[from..].find("/../").map(|i| i + from) {
+        let j = s[..i].rfind('/').map_or(0, |j| j + 1);
+        let seg = &s[j..i];
+        let name = !seg.is_empty()
+            && seg != ".."
+            && seg != "."
+            && seg
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-.+".contains(c));
+        if j > 0 && name {
+            s.replace_range(j..i + 4, "");
+            from = j - 1;
+        } else {
+            from = i + 1;
+        }
+    }
+    s
 }
 
 /// 結果の指紋（断ったら `refused`）
@@ -181,4 +249,22 @@ fn windows_paths_are_normalized() {
         &roots,
     );
     assert_eq!(debug, "\"[\\\"ROOT/examples/a.zmx\\\"]\"");
+}
+
+/// Linux の畳まない絶対パス（`…/examples/projects/../../tests/…`）と、Windows の `std::path::absolute` が畳んだ
+/// パスは同じ形になる。JSON の文字の境と `..` の続きは越えない
+#[test]
+fn dot_segments_fold_like_windows() {
+    let linux = norm(
+        serde_json::to_string("/w/lb/examples/projects/../../tests/a.zmx").unwrap(),
+        &["/w/lb".to_string()],
+    );
+    let windows = norm(
+        serde_json::to_string("C:\\w\\lb\\tests\\a.zmx").unwrap(),
+        &["C:\\w\\lb".to_string()],
+    );
+    assert_eq!(linux, "\"ROOT/tests/a.zmx\"");
+    assert_eq!(windows, linux);
+    assert_eq!(fold_dots("\"../../a\"".into()), "\"../../a\"");
+    assert_eq!(fold_dots("\"x/./y/../../z\"".into()), "\"x/../z\"");
 }

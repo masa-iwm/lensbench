@@ -57,9 +57,9 @@ P17_zoom_three_groups GroupShift { group: "G3", state: Some("tele"), x: 1.5 }: f
 P18_swap_two AddState("New"): b664b7726ee9b23a
 P18_swap_two Path { state: None, path: Some("TR") }: f125776822e67cd0
 P18_swap_two Path { state: None, path: Some("") }: 4541915c5972ced1
-P19_tube_cage AddState("New"): a222748b84422026
-P19_tube_cage Path { state: None, path: Some("TR") }: b0640abe6bc0765c
-P19_tube_cage Path { state: None, path: Some("") }: a0ae478160a5325b
+P19_tube_cage AddState("New"): 18ffd26f39e2d57a
+P19_tube_cage Path { state: None, path: Some("TR") }: 6ce71a9997484540
+P19_tube_cage Path { state: None, path: Some("") }: db006999559d718f
 P1_tilted AddState("New"): 5c1cfc8d47b82fb7
 P1_tilted Path { state: None, path: Some("TR") }: 554a51c87f60b8b5
 P1_tilted Path { state: None, path: Some("") }: 0fe0ed37f48ba748
@@ -72,21 +72,21 @@ P21_dispersion_balance Path { state: None, path: Some("") }: 49ba97f68624882f
 P22_swap_ideal_pair AddState("New"): b5434b8c652447a3
 P22_swap_ideal_pair Path { state: None, path: Some("TR") }: 027eda4be9b98b39
 P22_swap_ideal_pair Path { state: None, path: Some("") }: 41f42d919fc13084
-P23_stage_ranges AddState("New"): 4994b76e9a8f536d
-P23_stage_ranges Path { state: None, path: Some("TR") }: 512ad6168b543ca3
-P23_stage_ranges Path { state: None, path: Some("") }: ab0697b587c5c15e
-P23_stage_ranges RemoveState("home"): 866d8a5ab6338744
-P23_stage_ranges Path { state: Some("home"), path: Some("R") }: 7d0e6a4b61a3f35a
-P23_stage_ranges Path { state: Some("home"), path: Some("") }: ab0697b587c5c15e
-P23_stage_ranges Path { state: Some("home"), path: None }: ab0697b587c5c15e
-P23_stage_ranges RemoveState("far"): 72c600a29a155fbe
-P23_stage_ranges Path { state: Some("far"), path: Some("R") }: 1d051754ab09bb82
-P23_stage_ranges Path { state: Some("far"), path: Some("") }: ab0697b587c5c15e
-P23_stage_ranges Path { state: Some("far"), path: None }: ab0697b587c5c15e
-P23_stage_ranges RemoveState("pushed"): 2acb8c95827064ae
-P23_stage_ranges Path { state: Some("pushed"), path: Some("R") }: f1d56d6125dcd28a
-P23_stage_ranges Path { state: Some("pushed"), path: Some("") }: ab0697b587c5c15e
-P23_stage_ranges Path { state: Some("pushed"), path: None }: ab0697b587c5c15e
+P23_stage_ranges AddState("New"): 7e19dc135649d009
+P23_stage_ranges Path { state: None, path: Some("TR") }: 9e1906c28b0fc35f
+P23_stage_ranges Path { state: None, path: Some("") }: a584f2c3f40bf79a
+P23_stage_ranges RemoveState("home"): 58ca15ab3c4ba4c0
+P23_stage_ranges Path { state: Some("home"), path: Some("R") }: 3f9473f3f9f96b06
+P23_stage_ranges Path { state: Some("home"), path: Some("") }: a584f2c3f40bf79a
+P23_stage_ranges Path { state: Some("home"), path: None }: a584f2c3f40bf79a
+P23_stage_ranges RemoveState("far"): f4bc9edac721707a
+P23_stage_ranges Path { state: Some("far"), path: Some("R") }: ee5d6141b6772cae
+P23_stage_ranges Path { state: Some("far"), path: Some("") }: a584f2c3f40bf79a
+P23_stage_ranges Path { state: Some("far"), path: None }: a584f2c3f40bf79a
+P23_stage_ranges RemoveState("pushed"): d35319392b11c9aa
+P23_stage_ranges Path { state: Some("pushed"), path: Some("R") }: 8ff34b0757d27ef6
+P23_stage_ranges Path { state: Some("pushed"), path: Some("") }: a584f2c3f40bf79a
+P23_stage_ranges Path { state: Some("pushed"), path: None }: a584f2c3f40bf79a
 P24_tube_spacer AddState("New"): 082e93dcbe56ea1b
 P24_tube_spacer Path { state: None, path: Some("TR") }: 368672996445baf5
 P24_tube_spacer Path { state: None, path: Some("") }: 6521fe79f7c1b3be
@@ -125,42 +125,42 @@ P3_fold Path { state: None, path: Some("") }: c3ab7acdcfe9a957
 P4_double_pass AddState("New"): 83f9aefc5dab0899
 P4_double_pass Path { state: None, path: Some("TR") }: ef739493643caa4b
 P4_double_pass Path { state: None, path: Some("") }: d9655269938d6e56
-P5_triplet_blocks AddState("New"): 9726295a0e006395
-P5_triplet_blocks Path { state: None, path: Some("TR") }: e3354061265c985f
-P5_triplet_blocks Path { state: None, path: Some("") }: 7d71394bebe8f372
-P6_states_focus_group AddState("New"): 1838c1c5e975ffad
-P6_states_focus_group Path { state: None, path: Some("TR") }: a0a992e04f1af41b
-P6_states_focus_group Path { state: None, path: Some("") }: 281f13034a1a5446
-P6_states_focus_group RemoveState("far"): 4624233c1fac6fb7
-P6_states_focus_group Path { state: Some("far"), path: Some("R") }: 1c914eab1b37ed0d
-P6_states_focus_group Path { state: Some("far"), path: Some("") }: 281f13034a1a5446
-P6_states_focus_group Path { state: Some("far"), path: None }: 281f13034a1a5446
-P6_states_focus_group RemoveState("near"): a8ea06d7a88325a6
-P6_states_focus_group Path { state: Some("near"), path: Some("R") }: 4296a7c2e7259071
-P6_states_focus_group Path { state: Some("near"), path: Some("") }: 281f13034a1a5446
-P6_states_focus_group Path { state: Some("near"), path: None }: 281f13034a1a5446
-P6_states_focus_group RemoveState("no L3"): d32c1417edf07ca6
-P6_states_focus_group Path { state: Some("no L3"), path: Some("R") }: 22e2de925b21d772
-P6_states_focus_group Path { state: Some("no L3"), path: Some("") }: 281f13034a1a5446
-P6_states_focus_group Path { state: Some("no L3"), path: None }: 281f13034a1a5446
-P6_states_focus_group GroupRole { group: "front", role: "zoom" }: 8b69643c738e060f
-P6_states_focus_group GroupRole { group: "front", role: "fixed" }: 90d8ab777f8f769c
-P6_states_focus_group GroupRole { group: "front", role: "" }: 292bef334ccd2472
-P6_states_focus_group GroupShift { group: "front", state: None, x: 1.5 }: aa941f3890e2b3fe
-P6_states_focus_group GroupShift { group: "front", state: Some("far"), x: 1.5 }: cd6165558ac787e7
-P6_states_focus_group GroupShift { group: "front", state: Some("near"), x: 1.5 }: 5f9f89ae204ebf27
-P6_states_focus_group GroupShift { group: "front", state: Some("no L3"), x: 1.5 }: 2aad39811a48ba07
-P7_zmx_groups AddState("New"): f8ba9399a985489c
-P7_zmx_groups Path { state: None, path: Some("TR") }: 328ae2020ee33a68
-P7_zmx_groups Path { state: None, path: Some("") }: 3cd205e32247b7b9
-P7_zmx_groups RemoveState("g2 forward"): 4d59d840555e97a8
-P7_zmx_groups Path { state: Some("g2 forward"), path: Some("R") }: 6913fd0ed36b1729
-P7_zmx_groups Path { state: Some("g2 forward"), path: Some("") }: 3cd205e32247b7b9
-P7_zmx_groups Path { state: Some("g2 forward"), path: None }: 3cd205e32247b7b9
-P7_zmx_groups RemoveState("g2 tilted"): cebe348d86fa6751
-P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("R") }: 433eddbb1fbf9609
-P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("") }: 3cd205e32247b7b9
-P7_zmx_groups Path { state: Some("g2 tilted"), path: None }: 3cd205e32247b7b9
+P5_triplet_blocks AddState("New"): e8cee8e9617194de
+P5_triplet_blocks Path { state: None, path: Some("TR") }: 59303d9961ef590c
+P5_triplet_blocks Path { state: None, path: Some("") }: d757c2d9a81694a5
+P6_states_focus_group AddState("New"): 7a5596465b623714
+P6_states_focus_group Path { state: None, path: Some("TR") }: 6787bbe3de9ceb70
+P6_states_focus_group Path { state: None, path: Some("") }: 7a203c1e7d862271
+P6_states_focus_group RemoveState("far"): f7c635bfb6ba7c76
+P6_states_focus_group Path { state: Some("far"), path: Some("R") }: b026cbd62fa887b0
+P6_states_focus_group Path { state: Some("far"), path: Some("") }: 7a203c1e7d862271
+P6_states_focus_group Path { state: Some("far"), path: None }: 7a203c1e7d862271
+P6_states_focus_group RemoveState("near"): 0dd85a0d4c5519c5
+P6_states_focus_group Path { state: Some("near"), path: Some("R") }: 85943ddc9c4f1c44
+P6_states_focus_group Path { state: Some("near"), path: Some("") }: 7a203c1e7d862271
+P6_states_focus_group Path { state: Some("near"), path: None }: 7a203c1e7d862271
+P6_states_focus_group RemoveState("no L3"): 658a103a4a5ac333
+P6_states_focus_group Path { state: Some("no L3"), path: Some("R") }: 41f2287c45e96b01
+P6_states_focus_group Path { state: Some("no L3"), path: Some("") }: 7a203c1e7d862271
+P6_states_focus_group Path { state: Some("no L3"), path: None }: 7a203c1e7d862271
+P6_states_focus_group GroupRole { group: "front", role: "zoom" }: 7fbccad58482e0e2
+P6_states_focus_group GroupRole { group: "front", role: "fixed" }: ed9ac42eb28fba67
+P6_states_focus_group GroupRole { group: "front", role: "" }: 13b658b482edd3f5
+P6_states_focus_group GroupShift { group: "front", state: None, x: 1.5 }: 1517ca2b77fcca69
+P6_states_focus_group GroupShift { group: "front", state: Some("far"), x: 1.5 }: ef4463c081f4fe74
+P6_states_focus_group GroupShift { group: "front", state: Some("near"), x: 1.5 }: 93b04d7af792ab06
+P6_states_focus_group GroupShift { group: "front", state: Some("no L3"), x: 1.5 }: 1d408d4d5338e8e0
+P7_zmx_groups AddState("New"): 5dd663d573d93803
+P7_zmx_groups Path { state: None, path: Some("TR") }: 222664020185cf79
+P7_zmx_groups Path { state: None, path: Some("") }: f7d0be1d8b8cb2c4
+P7_zmx_groups RemoveState("g2 forward"): 7cc9164ba21962a9
+P7_zmx_groups Path { state: Some("g2 forward"), path: Some("R") }: 22ca50f7db294738
+P7_zmx_groups Path { state: Some("g2 forward"), path: Some("") }: f7d0be1d8b8cb2c4
+P7_zmx_groups Path { state: Some("g2 forward"), path: None }: f7d0be1d8b8cb2c4
+P7_zmx_groups RemoveState("g2 tilted"): 9959d81fba5b437e
+P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("R") }: c1c37958ad286740
+P7_zmx_groups Path { state: Some("g2 tilted"), path: Some("") }: f7d0be1d8b8cb2c4
+P7_zmx_groups Path { state: Some("g2 tilted"), path: None }: f7d0be1d8b8cb2c4
 P8_catalog_two AddState("New"): 51822756d66602f0
 P8_catalog_two Path { state: None, path: Some("TR") }: 2781bed53478b752
 P8_catalog_two Path { state: None, path: Some("") }: f7e0b2ca77eba31b

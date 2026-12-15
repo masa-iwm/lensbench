@@ -64,11 +64,11 @@ P18_swap_two A swap 1: 6eae4180b288a6e9
 P18_swap_two B remove: 69a715d5edff7289
 P18_swap_two B swap -1: 6eae4180b288a6e9
 P18_swap_two B swap 1: none
-P19_tube_cage stop remove: f8145f7ae50b7fa6
+P19_tube_cage stop remove: 7733191b8ff30ace
 P19_tube_cage stop swap -1: none
-P19_tube_cage stop swap 1: 157c55a89f0f780f
-P19_tube_cage L1 remove: ec189f5e89f9cbc3
-P19_tube_cage L1 swap -1: 157c55a89f0f780f
+P19_tube_cage stop swap 1: f6a9132f4e8ad053
+P19_tube_cage L1 remove: e8ab45a0c90266b3
+P19_tube_cage L1 swap -1: f6a9132f4e8ad053
 P19_tube_cage L1 swap 1: none
 P1_tilted L remove: 85275b2b467b1d11
 P1_tilted L swap -1: none
@@ -97,11 +97,11 @@ P21_dispersion_balance BS2 swap 1: none
 P22_swap_ideal_pair L remove: 86526b14bac79b1a
 P22_swap_ideal_pair L swap -1: none
 P22_swap_ideal_pair L swap 1: none
-P23_stage_ranges stop remove: 40efc798d825bfd5
+P23_stage_ranges stop remove: 871de1edcf304eed
 P23_stage_ranges stop swap -1: none
-P23_stage_ranges stop swap 1: 69e5fe3d05de93d2
-P23_stage_ranges L1 remove: c9da4d7a7596e010
-P23_stage_ranges L1 swap -1: 69e5fe3d05de93d2
+P23_stage_ranges stop swap 1: cea6215fe04ecfbe
+P23_stage_ranges L1 remove: 7ec17bdc1d35ab10
+P23_stage_ranges L1 swap -1: cea6215fe04ecfbe
 P23_stage_ranges L1 swap 1: none
 P24_tube_spacer L1 remove: d4328cc0c1fbf6b7
 P24_tube_spacer L1 swap -1: none
@@ -157,29 +157,29 @@ P4_double_pass L swap 1: b5df8aaf0e61142e
 P4_double_pass M1 remove: 89a58071bf41625a
 P4_double_pass M1 swap -1: b5df8aaf0e61142e
 P4_double_pass M1 swap 1: none
-P5_triplet_blocks Z1 remove: d37d11c09de38718
+P5_triplet_blocks Z1 remove: 84d4267480cc5c72
 P5_triplet_blocks Z1 swap -1: none
-P5_triplet_blocks Z1 swap 1: 410ca350f0bfa2e2
-P5_triplet_blocks L2 remove: 33cec3238ba290ce
-P5_triplet_blocks L2 swap -1: 410ca350f0bfa2e2
-P5_triplet_blocks L2 swap 1: e85b22eb303cfcaa
-P5_triplet_blocks STO1 remove: 9f744ca0529c4233
-P5_triplet_blocks STO1 swap -1: e85b22eb303cfcaa
-P5_triplet_blocks STO1 swap 1: b72fbad17b42a4ba
-P5_triplet_blocks Z2 remove: 33807bd2f5884048
-P5_triplet_blocks Z2 swap -1: b72fbad17b42a4ba
+P5_triplet_blocks Z1 swap 1: ee46a32cb2295403
+P5_triplet_blocks L2 remove: a4796ef14189676a
+P5_triplet_blocks L2 swap -1: ee46a32cb2295403
+P5_triplet_blocks L2 swap 1: 4396280b450123f5
+P5_triplet_blocks STO1 remove: b66610b7d1b6f110
+P5_triplet_blocks STO1 swap -1: 4396280b450123f5
+P5_triplet_blocks STO1 swap 1: 612af265387ec09d
+P5_triplet_blocks Z2 remove: 3d5749664b3c3050
+P5_triplet_blocks Z2 swap -1: 612af265387ec09d
 P5_triplet_blocks Z2 swap 1: none
-P6_states_focus_group L1 remove: e467f3051761b8a6
+P6_states_focus_group L1 remove: 630984ede2211346
 P6_states_focus_group L1 swap -1: none
-P6_states_focus_group L1 swap 1: cffca24b8c5dc29e
-P6_states_focus_group L2 remove: c82b03edea8a2eb6
-P6_states_focus_group L2 swap -1: cffca24b8c5dc29e
-P6_states_focus_group L2 swap 1: a53242b14b489fba
-P6_states_focus_group STO1 remove: 0845cda94f935c78
-P6_states_focus_group STO1 swap -1: a53242b14b489fba
-P6_states_focus_group STO1 swap 1: 8f572a5a0581e99c
-P6_states_focus_group L3 remove: ead51d180b9bfcaf
-P6_states_focus_group L3 swap -1: 8f572a5a0581e99c
+P6_states_focus_group L1 swap 1: 7e9a919281b91c55
+P6_states_focus_group L2 remove: e0a8c23123c35ae2
+P6_states_focus_group L2 swap -1: 7e9a919281b91c55
+P6_states_focus_group L2 swap 1: f376f0da41e27815
+P6_states_focus_group STO1 remove: 760a3b7252d7e9db
+P6_states_focus_group STO1 swap -1: f376f0da41e27815
+P6_states_focus_group STO1 swap 1: 21df096983e1da9b
+P6_states_focus_group L3 remove: 596d472af6bb6b6b
+P6_states_focus_group L3 swap -1: 21df096983e1da9b
 P6_states_focus_group L3 swap 1: none
 P7_zmx_groups A0 remove: 739d69ad7e7a1b2b
 P7_zmx_groups A0 swap -1: none
@@ -202,44 +202,44 @@ P9_catalog_three STO1 swap 1: 01829ca78a67e6d4
 P9_catalog_three MEN-75 remove: 028c9fa2ff4ab1f8
 P9_catalog_three MEN-75 swap -1: 01829ca78a67e6d4
 P9_catalog_three MEN-75 swap 1: none
-syn1 S1 remove: 64ae57a970092c34
+syn1 S1 remove: 4c262dc8a16a69bb
 syn1 S1 swap -1: none
-syn1 S1 swap 1: 86b70f74acf85cd1
-syn1 L1 remove: 284e459c3dbfae91
-syn1 L1 swap -1: 86b70f74acf85cd1
-syn1 L1 swap 1: e752c17a775cb55b
-syn1 L2 remove: 3670ee3764521e82
-syn1 L2 swap -1: e752c17a775cb55b
-syn1 L2 swap 1: 3985bfe43cb6d9f3
-syn1 S2 remove: 959a6684c8a4613f
-syn1 S2 swap -1: 3985bfe43cb6d9f3
-syn1 S2 swap 1: 99bca6d28640bda5
-syn1 STO1 remove: 88e8848333cd9ec0
-syn1 STO1 swap -1: 99bca6d28640bda5
-syn1 STO1 swap 1: 307dc60eeca6d481
-syn1 S3 remove: f6140213c581eb1f
-syn1 S3 swap -1: 307dc60eeca6d481
-syn1 S3 swap 1: cb399ff40a427fbf
-syn1 L3 remove: fab1b9960dfb0516
-syn1 L3 swap -1: cb399ff40a427fbf
+syn1 S1 swap 1: 80c1ea00545cb5fc
+syn1 L1 remove: ea98aa32befd20c7
+syn1 L1 swap -1: 80c1ea00545cb5fc
+syn1 L1 swap 1: ab537250f6774bc4
+syn1 L2 remove: 9777fa16e42abd04
+syn1 L2 swap -1: ab537250f6774bc4
+syn1 L2 swap 1: 40665a3d83426524
+syn1 S2 remove: 2832b0eb779d33ae
+syn1 S2 swap -1: 40665a3d83426524
+syn1 S2 swap 1: 256a00c05796bb30
+syn1 STO1 remove: 01aa53021fd07dc9
+syn1 STO1 swap -1: 256a00c05796bb30
+syn1 STO1 swap 1: 058913188f441fac
+syn1 S3 remove: 334ccee65a998382
+syn1 S3 swap -1: 058913188f441fac
+syn1 S3 swap 1: 8ebf020b2d4c112c
+syn1 L3 remove: fc2d3e473534501c
+syn1 L3 swap -1: 8ebf020b2d4c112c
 syn1 L3 swap 1: none
-syn2 S0 remove: 4696a6182f8adadd
+syn2 S0 remove: 9d95a7dfa7604b66
 syn2 S0 swap -1: none
-syn2 S0 swap 1: 9dd9faf129f24b3a
-syn2 L1 remove: 4f4557304c3b72d4
-syn2 L1 swap -1: 9dd9faf129f24b3a
-syn2 L1 swap 1: 7f6fb7fd9b94da44
-syn2 L2 remove: 2f80ec371f8a06de
-syn2 L2 swap -1: 7f6fb7fd9b94da44
-syn2 L2 swap 1: 95a3d9dcbbdd8be0
-syn2 S2 remove: c522f96ca855e92e
-syn2 S2 swap -1: 95a3d9dcbbdd8be0
-syn2 S2 swap 1: daf2fa8c8f7ef1ce
-syn2 STO1 remove: 82a8a6677212a35f
-syn2 STO1 swap -1: daf2fa8c8f7ef1ce
-syn2 STO1 swap 1: e90f33857c33c25c
-syn2 L3 remove: 5d23d17e951351df
-syn2 L3 swap -1: e90f33857c33c25c
+syn2 S0 swap 1: b2a3eb4c1b17de67
+syn2 L1 remove: 37dc16cc1a517032
+syn2 L1 swap -1: b2a3eb4c1b17de67
+syn2 L1 swap 1: a7ddd13f4910c765
+syn2 L2 remove: b02d046c4d896d72
+syn2 L2 swap -1: a7ddd13f4910c765
+syn2 L2 swap 1: d9d4b070392d0e09
+syn2 S2 remove: f861462e7460073d
+syn2 S2 swap -1: d9d4b070392d0e09
+syn2 S2 swap 1: cb7d35ed1c48136d
+syn2 STO1 remove: b28abd5d74e5cf20
+syn2 STO1 swap -1: cb7d35ed1c48136d
+syn2 STO1 swap 1: 09e0c0070c9152bf
+syn2 L3 remove: ce125c68282a624f
+syn2 L3 swap -1: 09e0c0070c9152bf
 syn2 L3 swap 1: none
 syn3 BS1 remove: 7513fafa1f7d3694
 syn3 BS1 swap -1: none

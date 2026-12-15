@@ -468,30 +468,30 @@ P18_swap_two B None bs at: 4541915c5972ced1
 P18_swap_two B None bs detach: 4541915c5972ced1
 P18_swap_two B None join: 4541915c5972ced1
 P19_tube_cage stop None read: 362995ed96c995f2
-P19_tube_cage stop None place: a0ae478160a5325b
-P19_tube_cage stop None air: 6949e30d81a3717d
-P19_tube_cage stop None medium: d580afee27956bd4
-P19_tube_cage stop None ungroup or group: a723e1d7c48a32ca
-P19_tube_cage stop None new inner group: 2b62199436bcd2c3
-P19_tube_cage stop None bs fields: a0ae478160a5325b
-P19_tube_cage stop None bs at: a0ae478160a5325b
-P19_tube_cage stop None bs detach: a0ae478160a5325b
-P19_tube_cage stop None join: a0ae478160a5325b
+P19_tube_cage stop None place: db006999559d718f
+P19_tube_cage stop None air: 5480401f2199ea71
+P19_tube_cage stop None medium: 581adaf95c1902b8
+P19_tube_cage stop None ungroup or group: 09d31e0d0be2afce
+P19_tube_cage stop None new inner group: 622fe7d3a15fc957
+P19_tube_cage stop None bs fields: db006999559d718f
+P19_tube_cage stop None bs at: db006999559d718f
+P19_tube_cage stop None bs detach: db006999559d718f
+P19_tube_cage stop None join: db006999559d718f
 P19_tube_cage L1 None read: 2587ecc564903543
-P19_tube_cage L1 None on: 86db42300accf1d1
-P19_tube_cage L1 None place: be126fc91c2a8fae
-P19_tube_cage L1 None air: 1b0137ac96871fb5
-P19_tube_cage L1 None medium: f378a8d3efd65894
-P19_tube_cage L1 None ungroup or group: 03ab237436e0e498
-P19_tube_cage L1 None new inner group: 1a2cfbb2a15b3e0b
-P19_tube_cage L1 None reverse: 77c783119fe6a1df
-P19_tube_cage L1 None bs fields: a0ae478160a5325b
-P19_tube_cage L1 None bs at: a0ae478160a5325b
-P19_tube_cage L1 None bs detach: a0ae478160a5325b
-P19_tube_cage L1 None join: a0ae478160a5325b
+P19_tube_cage L1 None on: 6518166740b35cd5
+P19_tube_cage L1 None place: f830f792883f2be2
+P19_tube_cage L1 None air: d2c5db19e8109f09
+P19_tube_cage L1 None medium: 451d033055512978
+P19_tube_cage L1 None ungroup or group: 398da4861099930c
+P19_tube_cage L1 None new inner group: 9828b26bd401007f
+P19_tube_cage L1 None reverse: 1cd887f73a5ff3e3
+P19_tube_cage L1 None bs fields: db006999559d718f
+P19_tube_cage L1 None bs at: db006999559d718f
+P19_tube_cage L1 None bs detach: db006999559d718f
+P19_tube_cage L1 None join: db006999559d718f
 P1_tilted L None read: fdca88b465a75549
 P1_tilted L None on: 1b2d380aa15c43bc
-P1_tilted L None place: bb6f0d9986c74581
+P1_tilted L None place: 2d2142df880ba06f
 P1_tilted L None air: db91fb2144209e06
 P1_tilted L None medium: 0d297f7a4f4d8e11
 P1_tilted L None ungroup or group: b98ea7d9d7d78187
@@ -643,95 +643,95 @@ P22_swap_ideal_pair L None bs at: 41f42d919fc13084
 P22_swap_ideal_pair L None bs detach: 41f42d919fc13084
 P22_swap_ideal_pair L None join: 41f42d919fc13084
 P23_stage_ranges stop None read: 362995ed96c995f2
-P23_stage_ranges stop None place: ab0697b587c5c15e
-P23_stage_ranges stop None air: adcde4f03e23d244
-P23_stage_ranges stop None medium: aa175a56c07896d7
-P23_stage_ranges stop None ungroup or group: 0c8f7260afeca731
-P23_stage_ranges stop None new inner group: 19a6a2d925bd1c7e
-P23_stage_ranges stop None bs fields: ab0697b587c5c15e
-P23_stage_ranges stop None bs at: ab0697b587c5c15e
-P23_stage_ranges stop None bs detach: ab0697b587c5c15e
-P23_stage_ranges stop None join: ab0697b587c5c15e
+P23_stage_ranges stop None place: a584f2c3f40bf79a
+P23_stage_ranges stop None air: ad18c943f71dcfc0
+P23_stage_ranges stop None medium: b8d1906f401740a3
+P23_stage_ranges stop None ungroup or group: 031e9be0b94fb5dd
+P23_stage_ranges stop None new inner group: 71b7b08566c0873a
+P23_stage_ranges stop None bs fields: a584f2c3f40bf79a
+P23_stage_ranges stop None bs at: a584f2c3f40bf79a
+P23_stage_ranges stop None bs detach: a584f2c3f40bf79a
+P23_stage_ranges stop None join: a584f2c3f40bf79a
 P23_stage_ranges stop Some("home") read: 362995ed96c995f2
-P23_stage_ranges stop Some("home") place: ab0697b587c5c15e
-P23_stage_ranges stop Some("home") air: ce683b2853254efd
-P23_stage_ranges stop Some("home") medium: aa175a56c07896d7
-P23_stage_ranges stop Some("home") ungroup or group: 0c8f7260afeca731
-P23_stage_ranges stop Some("home") new inner group: 19a6a2d925bd1c7e
-P23_stage_ranges stop Some("home") bs fields: ab0697b587c5c15e
-P23_stage_ranges stop Some("home") bs at: ab0697b587c5c15e
-P23_stage_ranges stop Some("home") bs detach: ab0697b587c5c15e
-P23_stage_ranges stop Some("home") join: ab0697b587c5c15e
+P23_stage_ranges stop Some("home") place: a584f2c3f40bf79a
+P23_stage_ranges stop Some("home") air: c80cc7546e378e19
+P23_stage_ranges stop Some("home") medium: b8d1906f401740a3
+P23_stage_ranges stop Some("home") ungroup or group: 031e9be0b94fb5dd
+P23_stage_ranges stop Some("home") new inner group: 71b7b08566c0873a
+P23_stage_ranges stop Some("home") bs fields: a584f2c3f40bf79a
+P23_stage_ranges stop Some("home") bs at: a584f2c3f40bf79a
+P23_stage_ranges stop Some("home") bs detach: a584f2c3f40bf79a
+P23_stage_ranges stop Some("home") join: a584f2c3f40bf79a
 P23_stage_ranges stop Some("far") read: 362995ed96c995f2
-P23_stage_ranges stop Some("far") place: ab0697b587c5c15e
-P23_stage_ranges stop Some("far") air: ab0ba810da9908a3
-P23_stage_ranges stop Some("far") medium: aa175a56c07896d7
-P23_stage_ranges stop Some("far") ungroup or group: 0c8f7260afeca731
-P23_stage_ranges stop Some("far") new inner group: 19a6a2d925bd1c7e
-P23_stage_ranges stop Some("far") bs fields: ab0697b587c5c15e
-P23_stage_ranges stop Some("far") bs at: ab0697b587c5c15e
-P23_stage_ranges stop Some("far") bs detach: ab0697b587c5c15e
-P23_stage_ranges stop Some("far") join: ab0697b587c5c15e
+P23_stage_ranges stop Some("far") place: a584f2c3f40bf79a
+P23_stage_ranges stop Some("far") air: cb7162e826c00f5f
+P23_stage_ranges stop Some("far") medium: b8d1906f401740a3
+P23_stage_ranges stop Some("far") ungroup or group: 031e9be0b94fb5dd
+P23_stage_ranges stop Some("far") new inner group: 71b7b08566c0873a
+P23_stage_ranges stop Some("far") bs fields: a584f2c3f40bf79a
+P23_stage_ranges stop Some("far") bs at: a584f2c3f40bf79a
+P23_stage_ranges stop Some("far") bs detach: a584f2c3f40bf79a
+P23_stage_ranges stop Some("far") join: a584f2c3f40bf79a
 P23_stage_ranges stop Some("pushed") read: 362995ed96c995f2
-P23_stage_ranges stop Some("pushed") place: ab0697b587c5c15e
-P23_stage_ranges stop Some("pushed") air: 1ad575308b5ea0ff
-P23_stage_ranges stop Some("pushed") medium: aa175a56c07896d7
-P23_stage_ranges stop Some("pushed") ungroup or group: 0c8f7260afeca731
-P23_stage_ranges stop Some("pushed") new inner group: 19a6a2d925bd1c7e
-P23_stage_ranges stop Some("pushed") bs fields: ab0697b587c5c15e
-P23_stage_ranges stop Some("pushed") bs at: ab0697b587c5c15e
-P23_stage_ranges stop Some("pushed") bs detach: ab0697b587c5c15e
-P23_stage_ranges stop Some("pushed") join: ab0697b587c5c15e
+P23_stage_ranges stop Some("pushed") place: a584f2c3f40bf79a
+P23_stage_ranges stop Some("pushed") air: 450ead9bc4c3cf0b
+P23_stage_ranges stop Some("pushed") medium: b8d1906f401740a3
+P23_stage_ranges stop Some("pushed") ungroup or group: 031e9be0b94fb5dd
+P23_stage_ranges stop Some("pushed") new inner group: 71b7b08566c0873a
+P23_stage_ranges stop Some("pushed") bs fields: a584f2c3f40bf79a
+P23_stage_ranges stop Some("pushed") bs at: a584f2c3f40bf79a
+P23_stage_ranges stop Some("pushed") bs detach: a584f2c3f40bf79a
+P23_stage_ranges stop Some("pushed") join: a584f2c3f40bf79a
 P23_stage_ranges L1 None read: 2587ecc564903543
-P23_stage_ranges L1 None on: 809b5ab1da345c90
-P23_stage_ranges L1 None place: aad626af64438da5
-P23_stage_ranges L1 None air: e142c75617191b9c
-P23_stage_ranges L1 None medium: 96ef9994d7f9c2db
-P23_stage_ranges L1 None ungroup or group: 89a03850ca4935db
-P23_stage_ranges L1 None new inner group: b5ee93c9bd7b7006
-P23_stage_ranges L1 None reverse: 3a8e6240854768da
-P23_stage_ranges L1 None bs fields: ab0697b587c5c15e
-P23_stage_ranges L1 None bs at: ab0697b587c5c15e
-P23_stage_ranges L1 None bs detach: ab0697b587c5c15e
-P23_stage_ranges L1 None join: ab0697b587c5c15e
+P23_stage_ranges L1 None on: 2e1e4da09b48159c
+P23_stage_ranges L1 None place: 857802528add2ea1
+P23_stage_ranges L1 None air: 1b069a921934fb98
+P23_stage_ranges L1 None medium: 41c1ee6bb0f0dff7
+P23_stage_ranges L1 None ungroup or group: 59cc6a9ca18332f7
+P23_stage_ranges L1 None new inner group: d175459b0b764302
+P23_stage_ranges L1 None reverse: 17831157e6efd086
+P23_stage_ranges L1 None bs fields: a584f2c3f40bf79a
+P23_stage_ranges L1 None bs at: a584f2c3f40bf79a
+P23_stage_ranges L1 None bs detach: a584f2c3f40bf79a
+P23_stage_ranges L1 None join: a584f2c3f40bf79a
 P23_stage_ranges L1 Some("home") read: 2587ecc564903543
-P23_stage_ranges L1 Some("home") on: 9b832f5bb7e473e3
-P23_stage_ranges L1 Some("home") place: 1224c8024a9eab50
-P23_stage_ranges L1 Some("home") air: a1b085d3d2f6cc0a
-P23_stage_ranges L1 Some("home") medium: 96ef9994d7f9c2db
-P23_stage_ranges L1 Some("home") ungroup or group: 89a03850ca4935db
-P23_stage_ranges L1 Some("home") new inner group: b5ee93c9bd7b7006
-P23_stage_ranges L1 Some("home") reverse: 3a8e6240854768da
-P23_stage_ranges L1 Some("home") bs fields: ab0697b587c5c15e
-P23_stage_ranges L1 Some("home") bs at: ab0697b587c5c15e
-P23_stage_ranges L1 Some("home") bs detach: ab0697b587c5c15e
-P23_stage_ranges L1 Some("home") join: ab0697b587c5c15e
+P23_stage_ranges L1 Some("home") on: 85265cb5c8d4739f
+P23_stage_ranges L1 Some("home") place: 66eb1801051e285c
+P23_stage_ranges L1 Some("home") air: 4000a74aebb5e876
+P23_stage_ranges L1 Some("home") medium: 41c1ee6bb0f0dff7
+P23_stage_ranges L1 Some("home") ungroup or group: 59cc6a9ca18332f7
+P23_stage_ranges L1 Some("home") new inner group: d175459b0b764302
+P23_stage_ranges L1 Some("home") reverse: 17831157e6efd086
+P23_stage_ranges L1 Some("home") bs fields: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("home") bs at: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("home") bs detach: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("home") join: a584f2c3f40bf79a
 P23_stage_ranges L1 Some("far") read: cc6737e8f4fbfafa
-P23_stage_ranges L1 Some("far") on: 345ecd3258082c65
-P23_stage_ranges L1 Some("far") place: f94730b44bd84ac0
-P23_stage_ranges L1 Some("far") clear: a0402fb24ac94d9a
-P23_stage_ranges L1 Some("far") air: 07f0b61fe15354bc
-P23_stage_ranges L1 Some("far") medium: 96ef9994d7f9c2db
-P23_stage_ranges L1 Some("far") ungroup or group: 89a03850ca4935db
-P23_stage_ranges L1 Some("far") new inner group: b5ee93c9bd7b7006
-P23_stage_ranges L1 Some("far") reverse: 3a8e6240854768da
-P23_stage_ranges L1 Some("far") bs fields: ab0697b587c5c15e
-P23_stage_ranges L1 Some("far") bs at: ab0697b587c5c15e
-P23_stage_ranges L1 Some("far") bs detach: ab0697b587c5c15e
-P23_stage_ranges L1 Some("far") join: ab0697b587c5c15e
+P23_stage_ranges L1 Some("far") on: fe22ea66e9920a61
+P23_stage_ranges L1 Some("far") place: 312596a555695bcc
+P23_stage_ranges L1 Some("far") clear: 36a7f74099be3646
+P23_stage_ranges L1 Some("far") air: c4055fb40b233638
+P23_stage_ranges L1 Some("far") medium: 41c1ee6bb0f0dff7
+P23_stage_ranges L1 Some("far") ungroup or group: 59cc6a9ca18332f7
+P23_stage_ranges L1 Some("far") new inner group: d175459b0b764302
+P23_stage_ranges L1 Some("far") reverse: 17831157e6efd086
+P23_stage_ranges L1 Some("far") bs fields: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("far") bs at: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("far") bs detach: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("far") join: a584f2c3f40bf79a
 P23_stage_ranges L1 Some("pushed") read: 7d4ab7bab1b945eb
-P23_stage_ranges L1 Some("pushed") on: 8fc7ccf11760a6da
-P23_stage_ranges L1 Some("pushed") place: c20703d9f0d909f7
-P23_stage_ranges L1 Some("pushed") clear: bc02a990c7a77e5e
-P23_stage_ranges L1 Some("pushed") air: 3064f1d4bce48ece
-P23_stage_ranges L1 Some("pushed") medium: 96ef9994d7f9c2db
-P23_stage_ranges L1 Some("pushed") ungroup or group: 89a03850ca4935db
-P23_stage_ranges L1 Some("pushed") new inner group: b5ee93c9bd7b7006
-P23_stage_ranges L1 Some("pushed") reverse: 3a8e6240854768da
-P23_stage_ranges L1 Some("pushed") bs fields: ab0697b587c5c15e
-P23_stage_ranges L1 Some("pushed") bs at: ab0697b587c5c15e
-P23_stage_ranges L1 Some("pushed") bs detach: ab0697b587c5c15e
-P23_stage_ranges L1 Some("pushed") join: ab0697b587c5c15e
+P23_stage_ranges L1 Some("pushed") on: 8489f5acff9dce86
+P23_stage_ranges L1 Some("pushed") place: 5d47d48c673492c3
+P23_stage_ranges L1 Some("pushed") clear: ef0ef33c4818d49a
+P23_stage_ranges L1 Some("pushed") air: 692f7608d59ee44a
+P23_stage_ranges L1 Some("pushed") medium: 41c1ee6bb0f0dff7
+P23_stage_ranges L1 Some("pushed") ungroup or group: 59cc6a9ca18332f7
+P23_stage_ranges L1 Some("pushed") new inner group: d175459b0b764302
+P23_stage_ranges L1 Some("pushed") reverse: 17831157e6efd086
+P23_stage_ranges L1 Some("pushed") bs fields: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("pushed") bs at: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("pushed") bs detach: a584f2c3f40bf79a
+P23_stage_ranges L1 Some("pushed") join: a584f2c3f40bf79a
 P24_tube_spacer L1 None read: 85615f603cfbe1e5
 P24_tube_spacer L1 None on: f9a0d379423a3772
 P24_tube_spacer L1 None place: a5f04e62f8bf7f79
@@ -1143,7 +1143,7 @@ P3_fold L None bs detach: c3ab7acdcfe9a957
 P3_fold L None join: c3ab7acdcfe9a957
 P4_double_pass L None read: cf904605b40ad8e6
 P4_double_pass L None on: 045bbea6f2e6e148
-P4_double_pass L None place: 1d62e134f6bea817
+P4_double_pass L None place: 4260fb10b99f7165
 P4_double_pass L None air: d873b28e1cb68ec4
 P4_double_pass L None medium: 4de4a3db95620fed
 P4_double_pass L None ungroup or group: a7a55c8d93e483bb
@@ -1163,272 +1163,272 @@ P4_double_pass M1 None bs at: d9655269938d6e56
 P4_double_pass M1 None bs detach: d9655269938d6e56
 P4_double_pass M1 None join: d9655269938d6e56
 P5_triplet_blocks Z1 None read: b1a39d7971bfde5f
-P5_triplet_blocks Z1 None on: 30ef562826d81670
-P5_triplet_blocks Z1 None place: 22bb164f57ed61f9
-P5_triplet_blocks Z1 None air: ecccf4d4be1d1561
-P5_triplet_blocks Z1 None medium: fca5cf4da259fe01
-P5_triplet_blocks Z1 None ungroup or group: c9ed7ad7f2a09721
-P5_triplet_blocks Z1 None new inner group: 19e222bb8b9812e2
-P5_triplet_blocks Z1 None reverse: 13ddcf19396ace8e
-P5_triplet_blocks Z1 None bs fields: 7d71394bebe8f372
-P5_triplet_blocks Z1 None bs at: 7d71394bebe8f372
-P5_triplet_blocks Z1 None bs detach: 7d71394bebe8f372
-P5_triplet_blocks Z1 None join: 7d71394bebe8f372
+P5_triplet_blocks Z1 None on: a760d4daff7844e9
+P5_triplet_blocks Z1 None place: b461529ed53aa2d6
+P5_triplet_blocks Z1 None air: 146b03a636c1e638
+P5_triplet_blocks Z1 None medium: fd4208b959843584
+P5_triplet_blocks Z1 None ungroup or group: 0b0a806cfe835352
+P5_triplet_blocks Z1 None new inner group: 69aacf82db005eb1
+P5_triplet_blocks Z1 None reverse: db9446e916de8821
+P5_triplet_blocks Z1 None bs fields: d757c2d9a81694a5
+P5_triplet_blocks Z1 None bs at: d757c2d9a81694a5
+P5_triplet_blocks Z1 None bs detach: d757c2d9a81694a5
+P5_triplet_blocks Z1 None join: d757c2d9a81694a5
 P5_triplet_blocks L2 None read: ad7c301c40805cf6
-P5_triplet_blocks L2 None on: 920889732a5fd6b6
-P5_triplet_blocks L2 None place: 59604c27afd54706
-P5_triplet_blocks L2 None air: 3299be1acf633464
-P5_triplet_blocks L2 None medium: 7a5db395efcf647b
-P5_triplet_blocks L2 None ungroup or group: c6e7c083fd205195
-P5_triplet_blocks L2 None new inner group: 1ab2837cbcb2face
-P5_triplet_blocks L2 None reverse: 8c7d425a1086ec9e
-P5_triplet_blocks L2 None bs fields: 7d71394bebe8f372
-P5_triplet_blocks L2 None bs at: 7d71394bebe8f372
-P5_triplet_blocks L2 None bs detach: 7d71394bebe8f372
-P5_triplet_blocks L2 None join: 7d71394bebe8f372
+P5_triplet_blocks L2 None on: fd399d06f0de0e01
+P5_triplet_blocks L2 None place: 848b404cb200e181
+P5_triplet_blocks L2 None air: 09edfe2460fde93f
+P5_triplet_blocks L2 None medium: 29fb00a782086c18
+P5_triplet_blocks L2 None ungroup or group: 2e891bee0eddc596
+P5_triplet_blocks L2 None new inner group: b7c26f5486e21271
+P5_triplet_blocks L2 None reverse: c9621dd4714c2cf9
+P5_triplet_blocks L2 None bs fields: d757c2d9a81694a5
+P5_triplet_blocks L2 None bs at: d757c2d9a81694a5
+P5_triplet_blocks L2 None bs detach: d757c2d9a81694a5
+P5_triplet_blocks L2 None join: d757c2d9a81694a5
 P5_triplet_blocks STO1 None read: 20c148d0c747d086
-P5_triplet_blocks STO1 None place: 7d71394bebe8f372
-P5_triplet_blocks STO1 None air: c79cb1653a667ed4
-P5_triplet_blocks STO1 None medium: 253eacbf97a57f0f
-P5_triplet_blocks STO1 None ungroup or group: 077f0f8eb9d4cdab
-P5_triplet_blocks STO1 None new inner group: 493ed94211a34f62
-P5_triplet_blocks STO1 None bs fields: 7d71394bebe8f372
-P5_triplet_blocks STO1 None bs at: 7d71394bebe8f372
-P5_triplet_blocks STO1 None bs detach: 7d71394bebe8f372
-P5_triplet_blocks STO1 None join: 7d71394bebe8f372
+P5_triplet_blocks STO1 None place: d757c2d9a81694a5
+P5_triplet_blocks STO1 None air: cc5040ee89f5ffff
+P5_triplet_blocks STO1 None medium: 32b01cefa35ad0d4
+P5_triplet_blocks STO1 None ungroup or group: 2d755b1d4c35e938
+P5_triplet_blocks STO1 None new inner group: e441faab4aa7d6f5
+P5_triplet_blocks STO1 None bs fields: d757c2d9a81694a5
+P5_triplet_blocks STO1 None bs at: d757c2d9a81694a5
+P5_triplet_blocks STO1 None bs detach: d757c2d9a81694a5
+P5_triplet_blocks STO1 None join: d757c2d9a81694a5
 P5_triplet_blocks Z2 None read: 839c7e590e13fd95
-P5_triplet_blocks Z2 None on: bf9047531d75161c
-P5_triplet_blocks Z2 None place: a10c20785eb4a325
-P5_triplet_blocks Z2 None air: f05cb59b5cd7a60e
-P5_triplet_blocks Z2 None medium: 02090ab04aff46c7
-P5_triplet_blocks Z2 None ungroup or group: 1e32a1ff0fc7222b
-P5_triplet_blocks Z2 None new inner group: 16752b46869d13f2
-P5_triplet_blocks Z2 None reverse: d9059fdcf7d371c6
-P5_triplet_blocks Z2 None bs fields: 7d71394bebe8f372
-P5_triplet_blocks Z2 None bs at: 7d71394bebe8f372
-P5_triplet_blocks Z2 None bs detach: 7d71394bebe8f372
-P5_triplet_blocks Z2 None join: 7d71394bebe8f372
+P5_triplet_blocks Z2 None on: a734d2452c54a679
+P5_triplet_blocks Z2 None place: f003c74cf2db45ba
+P5_triplet_blocks Z2 None air: 1c11a381d084c257
+P5_triplet_blocks Z2 None medium: fe833f285367ca5a
+P5_triplet_blocks Z2 None ungroup or group: 1e5ca0a178ac6e1c
+P5_triplet_blocks Z2 None new inner group: 19d9fe681d0bf041
+P5_triplet_blocks Z2 None reverse: 284032a6fcef4529
+P5_triplet_blocks Z2 None bs fields: d757c2d9a81694a5
+P5_triplet_blocks Z2 None bs at: d757c2d9a81694a5
+P5_triplet_blocks Z2 None bs detach: d757c2d9a81694a5
+P5_triplet_blocks Z2 None join: d757c2d9a81694a5
 P6_states_focus_group L1 None read: 05e88c9e53eeea70
-P6_states_focus_group L1 None on: 206ffa25077c8d0c
-P6_states_focus_group L1 None place: ad8c020df94589c1
-P6_states_focus_group L1 None air: f1faa6279b43668d
-P6_states_focus_group L1 None medium: 217390cc671da6b9
-P6_states_focus_group L1 None ungroup or group: fe8d016641a55f76
-P6_states_focus_group L1 None new inner group: 31c38d09d9eb1dea
-P6_states_focus_group L1 None reverse: 40b29fb1d103cdc2
-P6_states_focus_group L1 None bs fields: 281f13034a1a5446
-P6_states_focus_group L1 None bs at: 281f13034a1a5446
-P6_states_focus_group L1 None bs detach: 281f13034a1a5446
-P6_states_focus_group L1 None join: 281f13034a1a5446
+P6_states_focus_group L1 None on: ac93e154005ca835
+P6_states_focus_group L1 None place: e20e8c12eeaf657c
+P6_states_focus_group L1 None air: f7152edb2da61422
+P6_states_focus_group L1 None medium: 98e3b2b8769241b2
+P6_states_focus_group L1 None ungroup or group: 7b3c31a0374b4d5f
+P6_states_focus_group L1 None new inner group: 9800b9b42f6668a9
+P6_states_focus_group L1 None reverse: 11493a00ae97e3a5
+P6_states_focus_group L1 None bs fields: 7a203c1e7d862271
+P6_states_focus_group L1 None bs at: 7a203c1e7d862271
+P6_states_focus_group L1 None bs detach: 7a203c1e7d862271
+P6_states_focus_group L1 None join: 7a203c1e7d862271
 P6_states_focus_group L1 Some("far") read: 05e88c9e53eeea70
-P6_states_focus_group L1 Some("far") on: ca93e30cd4712aa3
-P6_states_focus_group L1 Some("far") place: 4d1a1b8f80088b06
-P6_states_focus_group L1 Some("far") air: f0b401da07cc755b
-P6_states_focus_group L1 Some("far") medium: 217390cc671da6b9
-P6_states_focus_group L1 Some("far") ungroup or group: fe8d016641a55f76
-P6_states_focus_group L1 Some("far") new inner group: 31c38d09d9eb1dea
-P6_states_focus_group L1 Some("far") reverse: 40b29fb1d103cdc2
-P6_states_focus_group L1 Some("far") bs fields: 281f13034a1a5446
-P6_states_focus_group L1 Some("far") bs at: 281f13034a1a5446
-P6_states_focus_group L1 Some("far") bs detach: 281f13034a1a5446
-P6_states_focus_group L1 Some("far") join: 281f13034a1a5446
+P6_states_focus_group L1 Some("far") on: 8bfccac1c4dfec80
+P6_states_focus_group L1 Some("far") place: 13d159625c9dfe37
+P6_states_focus_group L1 Some("far") air: e28b11437eebd71a
+P6_states_focus_group L1 Some("far") medium: 98e3b2b8769241b2
+P6_states_focus_group L1 Some("far") ungroup or group: 7b3c31a0374b4d5f
+P6_states_focus_group L1 Some("far") new inner group: 9800b9b42f6668a9
+P6_states_focus_group L1 Some("far") reverse: 11493a00ae97e3a5
+P6_states_focus_group L1 Some("far") bs fields: 7a203c1e7d862271
+P6_states_focus_group L1 Some("far") bs at: 7a203c1e7d862271
+P6_states_focus_group L1 Some("far") bs detach: 7a203c1e7d862271
+P6_states_focus_group L1 Some("far") join: 7a203c1e7d862271
 P6_states_focus_group L1 Some("near") read: 05e88c9e53eeea70
-P6_states_focus_group L1 Some("near") on: 36212865521f910f
-P6_states_focus_group L1 Some("near") place: b59a77f7283f659e
-P6_states_focus_group L1 Some("near") air: a1593a5b2d0ca773
-P6_states_focus_group L1 Some("near") medium: 217390cc671da6b9
-P6_states_focus_group L1 Some("near") ungroup or group: fe8d016641a55f76
-P6_states_focus_group L1 Some("near") new inner group: 31c38d09d9eb1dea
-P6_states_focus_group L1 Some("near") reverse: 40b29fb1d103cdc2
-P6_states_focus_group L1 Some("near") bs fields: 281f13034a1a5446
-P6_states_focus_group L1 Some("near") bs at: 281f13034a1a5446
-P6_states_focus_group L1 Some("near") bs detach: 281f13034a1a5446
-P6_states_focus_group L1 Some("near") join: 281f13034a1a5446
+P6_states_focus_group L1 Some("near") on: e576c3868c327fe4
+P6_states_focus_group L1 Some("near") place: 49b0949048519003
+P6_states_focus_group L1 Some("near") air: 62b994abcc3e12c2
+P6_states_focus_group L1 Some("near") medium: 98e3b2b8769241b2
+P6_states_focus_group L1 Some("near") ungroup or group: 7b3c31a0374b4d5f
+P6_states_focus_group L1 Some("near") new inner group: 9800b9b42f6668a9
+P6_states_focus_group L1 Some("near") reverse: 11493a00ae97e3a5
+P6_states_focus_group L1 Some("near") bs fields: 7a203c1e7d862271
+P6_states_focus_group L1 Some("near") bs at: 7a203c1e7d862271
+P6_states_focus_group L1 Some("near") bs detach: 7a203c1e7d862271
+P6_states_focus_group L1 Some("near") join: 7a203c1e7d862271
 P6_states_focus_group L1 Some("no L3") read: 05e88c9e53eeea70
-P6_states_focus_group L1 Some("no L3") on: 152414c687d01bc5
-P6_states_focus_group L1 Some("no L3") place: 5a5034aefcd74b06
-P6_states_focus_group L1 Some("no L3") air: ebd1bc2fd791d9d3
-P6_states_focus_group L1 Some("no L3") medium: 217390cc671da6b9
-P6_states_focus_group L1 Some("no L3") ungroup or group: fe8d016641a55f76
-P6_states_focus_group L1 Some("no L3") new inner group: 31c38d09d9eb1dea
-P6_states_focus_group L1 Some("no L3") reverse: 40b29fb1d103cdc2
-P6_states_focus_group L1 Some("no L3") bs fields: 281f13034a1a5446
-P6_states_focus_group L1 Some("no L3") bs at: 281f13034a1a5446
-P6_states_focus_group L1 Some("no L3") bs detach: 281f13034a1a5446
-P6_states_focus_group L1 Some("no L3") join: 281f13034a1a5446
+P6_states_focus_group L1 Some("no L3") on: b28915076cc4a512
+P6_states_focus_group L1 Some("no L3") place: 7d49f970374bc843
+P6_states_focus_group L1 Some("no L3") air: 73760d28b3dcd98e
+P6_states_focus_group L1 Some("no L3") medium: 98e3b2b8769241b2
+P6_states_focus_group L1 Some("no L3") ungroup or group: 7b3c31a0374b4d5f
+P6_states_focus_group L1 Some("no L3") new inner group: 9800b9b42f6668a9
+P6_states_focus_group L1 Some("no L3") reverse: 11493a00ae97e3a5
+P6_states_focus_group L1 Some("no L3") bs fields: 7a203c1e7d862271
+P6_states_focus_group L1 Some("no L3") bs at: 7a203c1e7d862271
+P6_states_focus_group L1 Some("no L3") bs detach: 7a203c1e7d862271
+P6_states_focus_group L1 Some("no L3") join: 7a203c1e7d862271
 P6_states_focus_group L2 None read: a467279889ddda8a
-P6_states_focus_group L2 None on: f91292fc4f933a0a
-P6_states_focus_group L2 None place: 842767b042d3495f
-P6_states_focus_group L2 None air: f596ccdd8bb4ab76
-P6_states_focus_group L2 None medium: d45c6e49a22fd7d9
-P6_states_focus_group L2 None ungroup or group: 8830244e35139002
-P6_states_focus_group L2 None new inner group: 10fd786136d8c996
-P6_states_focus_group L2 None reverse: a8252878c8abddaa
-P6_states_focus_group L2 None bs fields: 281f13034a1a5446
-P6_states_focus_group L2 None bs at: 281f13034a1a5446
-P6_states_focus_group L2 None bs detach: 281f13034a1a5446
-P6_states_focus_group L2 None join: 281f13034a1a5446
+P6_states_focus_group L2 None on: 42d048d77a853e7d
+P6_states_focus_group L2 None place: 83fb862bce99c4fa
+P6_states_focus_group L2 None air: 054794831bb54301
+P6_states_focus_group L2 None medium: 2cbfcf3b58194214
+P6_states_focus_group L2 None ungroup or group: 3eb724aa384b9439
+P6_states_focus_group L2 None new inner group: 1cb3e275d04d1629
+P6_states_focus_group L2 None reverse: eed7312b476e497d
+P6_states_focus_group L2 None bs fields: 7a203c1e7d862271
+P6_states_focus_group L2 None bs at: 7a203c1e7d862271
+P6_states_focus_group L2 None bs detach: 7a203c1e7d862271
+P6_states_focus_group L2 None join: 7a203c1e7d862271
 P6_states_focus_group L2 Some("far") read: a467279889ddda8a
-P6_states_focus_group L2 Some("far") on: 610919b6f6f7e890
-P6_states_focus_group L2 Some("far") place: 3453ba52f9182427
-P6_states_focus_group L2 Some("far") air: e4065b796cb778e7
-P6_states_focus_group L2 Some("far") medium: d45c6e49a22fd7d9
-P6_states_focus_group L2 Some("far") ungroup or group: 8830244e35139002
-P6_states_focus_group L2 Some("far") new inner group: 10fd786136d8c996
-P6_states_focus_group L2 Some("far") reverse: a8252878c8abddaa
-P6_states_focus_group L2 Some("far") bs fields: 281f13034a1a5446
-P6_states_focus_group L2 Some("far") bs at: 281f13034a1a5446
-P6_states_focus_group L2 Some("far") bs detach: 281f13034a1a5446
-P6_states_focus_group L2 Some("far") join: 281f13034a1a5446
+P6_states_focus_group L2 Some("far") on: 3f1bb0e8fd9fb0d3
+P6_states_focus_group L2 Some("far") place: 91b5a322d586a016
+P6_states_focus_group L2 Some("far") air: 23a5ae98c1f6dee6
+P6_states_focus_group L2 Some("far") medium: 2cbfcf3b58194214
+P6_states_focus_group L2 Some("far") ungroup or group: 3eb724aa384b9439
+P6_states_focus_group L2 Some("far") new inner group: 1cb3e275d04d1629
+P6_states_focus_group L2 Some("far") reverse: eed7312b476e497d
+P6_states_focus_group L2 Some("far") bs fields: 7a203c1e7d862271
+P6_states_focus_group L2 Some("far") bs at: 7a203c1e7d862271
+P6_states_focus_group L2 Some("far") bs detach: 7a203c1e7d862271
+P6_states_focus_group L2 Some("far") join: 7a203c1e7d862271
 P6_states_focus_group L2 Some("near") read: a467279889ddda8a
-P6_states_focus_group L2 Some("near") on: 622a1c6955479b6c
-P6_states_focus_group L2 Some("near") place: f0aeee3fa90cf61b
-P6_states_focus_group L2 Some("near") air: 9a931c9c8d6a205f
-P6_states_focus_group L2 Some("near") medium: d45c6e49a22fd7d9
-P6_states_focus_group L2 Some("near") ungroup or group: 8830244e35139002
-P6_states_focus_group L2 Some("near") new inner group: 10fd786136d8c996
-P6_states_focus_group L2 Some("near") reverse: a8252878c8abddaa
-P6_states_focus_group L2 Some("near") bs fields: 281f13034a1a5446
-P6_states_focus_group L2 Some("near") bs at: 281f13034a1a5446
-P6_states_focus_group L2 Some("near") bs detach: 281f13034a1a5446
-P6_states_focus_group L2 Some("near") join: 281f13034a1a5446
+P6_states_focus_group L2 Some("near") on: 55aa51dad5d37647
+P6_states_focus_group L2 Some("near") place: 2a451746e3ef3ce6
+P6_states_focus_group L2 Some("near") air: ca5218604f4a05aa
+P6_states_focus_group L2 Some("near") medium: 2cbfcf3b58194214
+P6_states_focus_group L2 Some("near") ungroup or group: 3eb724aa384b9439
+P6_states_focus_group L2 Some("near") new inner group: 1cb3e275d04d1629
+P6_states_focus_group L2 Some("near") reverse: eed7312b476e497d
+P6_states_focus_group L2 Some("near") bs fields: 7a203c1e7d862271
+P6_states_focus_group L2 Some("near") bs at: 7a203c1e7d862271
+P6_states_focus_group L2 Some("near") bs detach: 7a203c1e7d862271
+P6_states_focus_group L2 Some("near") join: 7a203c1e7d862271
 P6_states_focus_group L2 Some("no L3") read: a467279889ddda8a
-P6_states_focus_group L2 Some("no L3") on: 8d65066dfce704c4
-P6_states_focus_group L2 Some("no L3") place: 887ebb40ff2c7f41
-P6_states_focus_group L2 Some("no L3") air: 358130f61e19157b
-P6_states_focus_group L2 Some("no L3") medium: d45c6e49a22fd7d9
-P6_states_focus_group L2 Some("no L3") ungroup or group: 8830244e35139002
-P6_states_focus_group L2 Some("no L3") new inner group: 10fd786136d8c996
-P6_states_focus_group L2 Some("no L3") reverse: a8252878c8abddaa
-P6_states_focus_group L2 Some("no L3") bs fields: 281f13034a1a5446
-P6_states_focus_group L2 Some("no L3") bs at: 281f13034a1a5446
-P6_states_focus_group L2 Some("no L3") bs detach: 281f13034a1a5446
-P6_states_focus_group L2 Some("no L3") join: 281f13034a1a5446
+P6_states_focus_group L2 Some("no L3") on: 3d7b05b54b20c817
+P6_states_focus_group L2 Some("no L3") place: 110a41e9f7141674
+P6_states_focus_group L2 Some("no L3") air: d2f3a6e863f6170e
+P6_states_focus_group L2 Some("no L3") medium: 2cbfcf3b58194214
+P6_states_focus_group L2 Some("no L3") ungroup or group: 3eb724aa384b9439
+P6_states_focus_group L2 Some("no L3") new inner group: 1cb3e275d04d1629
+P6_states_focus_group L2 Some("no L3") reverse: eed7312b476e497d
+P6_states_focus_group L2 Some("no L3") bs fields: 7a203c1e7d862271
+P6_states_focus_group L2 Some("no L3") bs at: 7a203c1e7d862271
+P6_states_focus_group L2 Some("no L3") bs detach: 7a203c1e7d862271
+P6_states_focus_group L2 Some("no L3") join: 7a203c1e7d862271
 P6_states_focus_group STO1 None read: 85fd67f93d5e841f
-P6_states_focus_group STO1 None place: 281f13034a1a5446
-P6_states_focus_group STO1 None air: 9d4898288e38ac1a
-P6_states_focus_group STO1 None medium: a90cc39dea3638c5
-P6_states_focus_group STO1 None ungroup or group: 1c314153253e66e6
-P6_states_focus_group STO1 None new inner group: e6d5c03f23319ab2
-P6_states_focus_group STO1 None bs fields: 281f13034a1a5446
-P6_states_focus_group STO1 None bs at: 281f13034a1a5446
-P6_states_focus_group STO1 None bs detach: 281f13034a1a5446
-P6_states_focus_group STO1 None join: 281f13034a1a5446
+P6_states_focus_group STO1 None place: 7a203c1e7d862271
+P6_states_focus_group STO1 None air: 941ba8b77473e425
+P6_states_focus_group STO1 None medium: ed176f10dc8c4322
+P6_states_focus_group STO1 None ungroup or group: 0f54c246f183a3f5
+P6_states_focus_group STO1 None new inner group: 8aee4da0860b73c9
+P6_states_focus_group STO1 None bs fields: 7a203c1e7d862271
+P6_states_focus_group STO1 None bs at: 7a203c1e7d862271
+P6_states_focus_group STO1 None bs detach: 7a203c1e7d862271
+P6_states_focus_group STO1 None join: 7a203c1e7d862271
 P6_states_focus_group STO1 Some("far") read: 85fd67f93d5e841f
-P6_states_focus_group STO1 Some("far") place: 281f13034a1a5446
-P6_states_focus_group STO1 Some("far") air: 0bea2fe771c9e2a8
-P6_states_focus_group STO1 Some("far") medium: a90cc39dea3638c5
-P6_states_focus_group STO1 Some("far") ungroup or group: 1c314153253e66e6
-P6_states_focus_group STO1 Some("far") new inner group: e6d5c03f23319ab2
-P6_states_focus_group STO1 Some("far") bs fields: 281f13034a1a5446
-P6_states_focus_group STO1 Some("far") bs at: 281f13034a1a5446
-P6_states_focus_group STO1 Some("far") bs detach: 281f13034a1a5446
-P6_states_focus_group STO1 Some("far") join: 281f13034a1a5446
+P6_states_focus_group STO1 Some("far") place: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("far") air: 620fb7f808092aab
+P6_states_focus_group STO1 Some("far") medium: ed176f10dc8c4322
+P6_states_focus_group STO1 Some("far") ungroup or group: 0f54c246f183a3f5
+P6_states_focus_group STO1 Some("far") new inner group: 8aee4da0860b73c9
+P6_states_focus_group STO1 Some("far") bs fields: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("far") bs at: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("far") bs detach: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("far") join: 7a203c1e7d862271
 P6_states_focus_group STO1 Some("near") read: 85fd67f93d5e841f
-P6_states_focus_group STO1 Some("near") place: 281f13034a1a5446
-P6_states_focus_group STO1 Some("near") air: 3472a9920986a498
-P6_states_focus_group STO1 Some("near") medium: a90cc39dea3638c5
-P6_states_focus_group STO1 Some("near") ungroup or group: 1c314153253e66e6
-P6_states_focus_group STO1 Some("near") new inner group: e6d5c03f23319ab2
-P6_states_focus_group STO1 Some("near") bs fields: 281f13034a1a5446
-P6_states_focus_group STO1 Some("near") bs at: 281f13034a1a5446
-P6_states_focus_group STO1 Some("near") bs detach: 281f13034a1a5446
-P6_states_focus_group STO1 Some("near") join: 281f13034a1a5446
+P6_states_focus_group STO1 Some("near") place: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("near") air: 476fb3b85dc1fd6b
+P6_states_focus_group STO1 Some("near") medium: ed176f10dc8c4322
+P6_states_focus_group STO1 Some("near") ungroup or group: 0f54c246f183a3f5
+P6_states_focus_group STO1 Some("near") new inner group: 8aee4da0860b73c9
+P6_states_focus_group STO1 Some("near") bs fields: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("near") bs at: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("near") bs detach: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("near") join: 7a203c1e7d862271
 P6_states_focus_group STO1 Some("no L3") read: 85fd67f93d5e841f
-P6_states_focus_group STO1 Some("no L3") place: 281f13034a1a5446
-P6_states_focus_group STO1 Some("no L3") air: 8415d03ed2985ea6
-P6_states_focus_group STO1 Some("no L3") medium: a90cc39dea3638c5
-P6_states_focus_group STO1 Some("no L3") ungroup or group: 1c314153253e66e6
-P6_states_focus_group STO1 Some("no L3") new inner group: e6d5c03f23319ab2
-P6_states_focus_group STO1 Some("no L3") bs fields: 281f13034a1a5446
-P6_states_focus_group STO1 Some("no L3") bs at: 281f13034a1a5446
-P6_states_focus_group STO1 Some("no L3") bs detach: 281f13034a1a5446
-P6_states_focus_group STO1 Some("no L3") join: 281f13034a1a5446
+P6_states_focus_group STO1 Some("no L3") place: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("no L3") air: fb440d72b64a9291
+P6_states_focus_group STO1 Some("no L3") medium: ed176f10dc8c4322
+P6_states_focus_group STO1 Some("no L3") ungroup or group: 0f54c246f183a3f5
+P6_states_focus_group STO1 Some("no L3") new inner group: 8aee4da0860b73c9
+P6_states_focus_group STO1 Some("no L3") bs fields: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("no L3") bs at: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("no L3") bs detach: 7a203c1e7d862271
+P6_states_focus_group STO1 Some("no L3") join: 7a203c1e7d862271
 P6_states_focus_group L3 None read: 770d0cc61e17de89
-P6_states_focus_group L3 None on: 3b529f096d8b6de4
-P6_states_focus_group L3 None place: 336934edd582c78d
-P6_states_focus_group L3 None air: 296fbf22f1430b9c
-P6_states_focus_group L3 None medium: d50f9112f6c7882f
-P6_states_focus_group L3 None ungroup or group: 281f13034a1a5446
-P6_states_focus_group L3 None new inner group: a662b27bb7c3bbaa
-P6_states_focus_group L3 None reverse: b4b047ac0a092e92
-P6_states_focus_group L3 None bs fields: 281f13034a1a5446
-P6_states_focus_group L3 None bs at: 281f13034a1a5446
-P6_states_focus_group L3 None bs detach: 281f13034a1a5446
-P6_states_focus_group L3 None join: 281f13034a1a5446
+P6_states_focus_group L3 None on: b90ccd7bafada0dd
+P6_states_focus_group L3 None place: 7340c3452927d682
+P6_states_focus_group L3 None air: e895d4bfb50fe49f
+P6_states_focus_group L3 None medium: 28d52cdfa888594a
+P6_states_focus_group L3 None ungroup or group: 7a203c1e7d862271
+P6_states_focus_group L3 None new inner group: 8e38f7c7d1064da1
+P6_states_focus_group L3 None reverse: c8c5d849c1ba50d5
+P6_states_focus_group L3 None bs fields: 7a203c1e7d862271
+P6_states_focus_group L3 None bs at: 7a203c1e7d862271
+P6_states_focus_group L3 None bs detach: 7a203c1e7d862271
+P6_states_focus_group L3 None join: 7a203c1e7d862271
 P6_states_focus_group L3 Some("far") read: 770d0cc61e17de89
-P6_states_focus_group L3 Some("far") on: 7621a5f1470fce89
-P6_states_focus_group L3 Some("far") place: 3d2efa578d59d6e0
-P6_states_focus_group L3 Some("far") air: c41206c9dd5e8d4a
-P6_states_focus_group L3 Some("far") medium: d50f9112f6c7882f
-P6_states_focus_group L3 Some("far") ungroup or group: 281f13034a1a5446
-P6_states_focus_group L3 Some("far") new inner group: a662b27bb7c3bbaa
-P6_states_focus_group L3 Some("far") reverse: b4b047ac0a092e92
-P6_states_focus_group L3 Some("far") bs fields: 281f13034a1a5446
-P6_states_focus_group L3 Some("far") bs at: 281f13034a1a5446
-P6_states_focus_group L3 Some("far") bs detach: 281f13034a1a5446
-P6_states_focus_group L3 Some("far") join: 281f13034a1a5446
+P6_states_focus_group L3 Some("far") on: 0677aeee6926864a
+P6_states_focus_group L3 Some("far") place: f7ee92384c1de7ad
+P6_states_focus_group L3 Some("far") air: 806c519dd781e947
+P6_states_focus_group L3 Some("far") medium: 28d52cdfa888594a
+P6_states_focus_group L3 Some("far") ungroup or group: 7a203c1e7d862271
+P6_states_focus_group L3 Some("far") new inner group: 8e38f7c7d1064da1
+P6_states_focus_group L3 Some("far") reverse: c8c5d849c1ba50d5
+P6_states_focus_group L3 Some("far") bs fields: 7a203c1e7d862271
+P6_states_focus_group L3 Some("far") bs at: 7a203c1e7d862271
+P6_states_focus_group L3 Some("far") bs detach: 7a203c1e7d862271
+P6_states_focus_group L3 Some("far") join: 7a203c1e7d862271
 P6_states_focus_group L3 Some("near") read: 770d0cc61e17de89
-P6_states_focus_group L3 Some("near") on: c562db1649fe7a9d
-P6_states_focus_group L3 Some("near") place: c60294b8e6a0ec50
-P6_states_focus_group L3 Some("near") air: 4a479ae2d8d6dae2
-P6_states_focus_group L3 Some("near") medium: d50f9112f6c7882f
-P6_states_focus_group L3 Some("near") ungroup or group: 281f13034a1a5446
-P6_states_focus_group L3 Some("near") new inner group: a662b27bb7c3bbaa
-P6_states_focus_group L3 Some("near") reverse: b4b047ac0a092e92
-P6_states_focus_group L3 Some("near") bs fields: 281f13034a1a5446
-P6_states_focus_group L3 Some("near") bs at: 281f13034a1a5446
-P6_states_focus_group L3 Some("near") bs detach: 281f13034a1a5446
-P6_states_focus_group L3 Some("near") join: 281f13034a1a5446
+P6_states_focus_group L3 Some("near") on: dcd0b7b8833b4e56
+P6_states_focus_group L3 Some("near") place: 97b474dff8448641
+P6_states_focus_group L3 Some("near") air: 5e88a806bc25f507
+P6_states_focus_group L3 Some("near") medium: 28d52cdfa888594a
+P6_states_focus_group L3 Some("near") ungroup or group: 7a203c1e7d862271
+P6_states_focus_group L3 Some("near") new inner group: 8e38f7c7d1064da1
+P6_states_focus_group L3 Some("near") reverse: c8c5d849c1ba50d5
+P6_states_focus_group L3 Some("near") bs fields: 7a203c1e7d862271
+P6_states_focus_group L3 Some("near") bs at: 7a203c1e7d862271
+P6_states_focus_group L3 Some("near") bs detach: 7a203c1e7d862271
+P6_states_focus_group L3 Some("near") join: 7a203c1e7d862271
 P6_states_focus_group L3 Some("no L3") read: b61d74fcec6f2025
-P6_states_focus_group L3 Some("no L3") on: bd805ca25722d50b
-P6_states_focus_group L3 Some("no L3") place: c7a741bd7ac2733d
-P6_states_focus_group L3 Some("no L3") clear: c9d9d8796e36d42b
-P6_states_focus_group L3 Some("no L3") air: b1887acc30f64946
-P6_states_focus_group L3 Some("no L3") medium: d50f9112f6c7882f
-P6_states_focus_group L3 Some("no L3") ungroup or group: 281f13034a1a5446
-P6_states_focus_group L3 Some("no L3") new inner group: a662b27bb7c3bbaa
-P6_states_focus_group L3 Some("no L3") reverse: b4b047ac0a092e92
-P6_states_focus_group L3 Some("no L3") bs fields: 281f13034a1a5446
-P6_states_focus_group L3 Some("no L3") bs at: 281f13034a1a5446
-P6_states_focus_group L3 Some("no L3") bs detach: 281f13034a1a5446
-P6_states_focus_group L3 Some("no L3") join: 281f13034a1a5446
+P6_states_focus_group L3 Some("no L3") on: db924e781f16e43a
+P6_states_focus_group L3 Some("no L3") place: b42bc9623bc0997a
+P6_states_focus_group L3 Some("no L3") clear: f5fa3a60dac6a2d0
+P6_states_focus_group L3 Some("no L3") air: 1251b6376a271d9b
+P6_states_focus_group L3 Some("no L3") medium: 28d52cdfa888594a
+P6_states_focus_group L3 Some("no L3") ungroup or group: 7a203c1e7d862271
+P6_states_focus_group L3 Some("no L3") new inner group: 8e38f7c7d1064da1
+P6_states_focus_group L3 Some("no L3") reverse: c8c5d849c1ba50d5
+P6_states_focus_group L3 Some("no L3") bs fields: 7a203c1e7d862271
+P6_states_focus_group L3 Some("no L3") bs at: 7a203c1e7d862271
+P6_states_focus_group L3 Some("no L3") bs detach: 7a203c1e7d862271
+P6_states_focus_group L3 Some("no L3") join: 7a203c1e7d862271
 P7_zmx_groups A0 None read: 14cd0104019bd8b4
-P7_zmx_groups A0 None on: 6f5a12e486771905
-P7_zmx_groups A0 None place: d87e6aea45d035ac
-P7_zmx_groups A0 None config: 3ac15dbaebb72b17
-P7_zmx_groups A0 None air: 98de86e49c2d3b29
-P7_zmx_groups A0 None medium: 12554c31e921d922
-P7_zmx_groups A0 None ungroup or group: 22fa4bf3a1dcd9b6
-P7_zmx_groups A0 None new inner group: 15ab7937211d29a1
-P7_zmx_groups A0 None bs fields: 3cd205e32247b7b9
-P7_zmx_groups A0 None bs at: 3cd205e32247b7b9
-P7_zmx_groups A0 None bs detach: 3cd205e32247b7b9
-P7_zmx_groups A0 None join: 3cd205e32247b7b9
+P7_zmx_groups A0 None on: c1d96b859d99d756
+P7_zmx_groups A0 None place: 08713fb85779a231
+P7_zmx_groups A0 None config: e551b8911ef30480
+P7_zmx_groups A0 None air: 96645d893673d030
+P7_zmx_groups A0 None medium: e21ee077e4724f1b
+P7_zmx_groups A0 None ungroup or group: b68c69f2a0f8d5bf
+P7_zmx_groups A0 None new inner group: 7d13b6b712c57e70
+P7_zmx_groups A0 None bs fields: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 None bs at: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 None bs detach: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 None join: f7d0be1d8b8cb2c4
 P7_zmx_groups A0 Some("g2 forward") read: 14cd0104019bd8b4
-P7_zmx_groups A0 Some("g2 forward") on: 016117792241aa9e
-P7_zmx_groups A0 Some("g2 forward") place: 97d40b4eae17652f
-P7_zmx_groups A0 Some("g2 forward") config: ecba7e2f070d0539
-P7_zmx_groups A0 Some("g2 forward") air: d3629c83774c0504
-P7_zmx_groups A0 Some("g2 forward") medium: 12554c31e921d922
-P7_zmx_groups A0 Some("g2 forward") ungroup or group: 22fa4bf3a1dcd9b6
-P7_zmx_groups A0 Some("g2 forward") new inner group: 15ab7937211d29a1
-P7_zmx_groups A0 Some("g2 forward") bs fields: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 forward") bs at: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 forward") bs detach: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 forward") join: 3cd205e32247b7b9
+P7_zmx_groups A0 Some("g2 forward") on: ba82ebeec10ab5b7
+P7_zmx_groups A0 Some("g2 forward") place: bdfda715a794a344
+P7_zmx_groups A0 Some("g2 forward") config: 27dc6173cad8c107
+P7_zmx_groups A0 Some("g2 forward") air: 3b16a8889abe4963
+P7_zmx_groups A0 Some("g2 forward") medium: e21ee077e4724f1b
+P7_zmx_groups A0 Some("g2 forward") ungroup or group: b68c69f2a0f8d5bf
+P7_zmx_groups A0 Some("g2 forward") new inner group: 7d13b6b712c57e70
+P7_zmx_groups A0 Some("g2 forward") bs fields: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 forward") bs at: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 forward") bs detach: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 forward") join: f7d0be1d8b8cb2c4
 P7_zmx_groups A0 Some("g2 tilted") read: 14cd0104019bd8b4
-P7_zmx_groups A0 Some("g2 tilted") on: 20963cabd323c490
-P7_zmx_groups A0 Some("g2 tilted") place: 2dabea28ace4e3a7
-P7_zmx_groups A0 Some("g2 tilted") config: 493312bd7f9fd219
-P7_zmx_groups A0 Some("g2 tilted") air: 7c7660ed6727ff90
-P7_zmx_groups A0 Some("g2 tilted") medium: 12554c31e921d922
-P7_zmx_groups A0 Some("g2 tilted") ungroup or group: 22fa4bf3a1dcd9b6
-P7_zmx_groups A0 Some("g2 tilted") new inner group: 15ab7937211d29a1
-P7_zmx_groups A0 Some("g2 tilted") bs fields: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 tilted") bs at: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 tilted") bs detach: 3cd205e32247b7b9
-P7_zmx_groups A0 Some("g2 tilted") join: 3cd205e32247b7b9
+P7_zmx_groups A0 Some("g2 tilted") on: 8499dc2195e46049
+P7_zmx_groups A0 Some("g2 tilted") place: c93cc00b0d10b58c
+P7_zmx_groups A0 Some("g2 tilted") config: 0c286d59ba6febc5
+P7_zmx_groups A0 Some("g2 tilted") air: 68f94571033d6bc3
+P7_zmx_groups A0 Some("g2 tilted") medium: e21ee077e4724f1b
+P7_zmx_groups A0 Some("g2 tilted") ungroup or group: b68c69f2a0f8d5bf
+P7_zmx_groups A0 Some("g2 tilted") new inner group: 7d13b6b712c57e70
+P7_zmx_groups A0 Some("g2 tilted") bs fields: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 tilted") bs at: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 tilted") bs detach: f7d0be1d8b8cb2c4
+P7_zmx_groups A0 Some("g2 tilted") join: f7d0be1d8b8cb2c4
 P8_catalog_two PCX-100 None read: 8643fa9830d0aab7
 P8_catalog_two PCX-100 None on: 968a286b8cb24931
 P8_catalog_two PCX-100 None place: d1664f3384c6a740

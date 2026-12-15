@@ -74,10 +74,10 @@ P18_swap_two None lead: 5ceb9cd3ef85085b {}
 P18_swap_two None stop element: 12c773d656a59adb {}
 P18_swap_two None detector: 4541915c5972ced1 {}
 P19_tube_cage None reads: cfbbb77a7f1fd744
-P19_tube_cage None base: 5a49aba02d2fa27e {}
-P19_tube_cage None front: 7e3ef4f4f9f1547d {}
-P19_tube_cage None no front: a0ae478160a5325b {}
-P19_tube_cage None detector: a0ae478160a5325b {}
+P19_tube_cage None base: ea82716cfc5028b2 {}
+P19_tube_cage None front: 504bd5fbbe20ad71 {}
+P19_tube_cage None no front: db006999559d718f {}
+P19_tube_cage None detector: db006999559d718f {}
 P1_tilted None reads: d12c94b8bb607243
 P1_tilted None base: 2624f0dd9ae84646 {}
 P1_tilted None lead: dc96d73b06c5bbba {}
@@ -99,31 +99,31 @@ P22_swap_ideal_pair None lead: 9749250ff2208ed6 {}
 P22_swap_ideal_pair None stop element: 77ad86aecde508c6 {}
 P22_swap_ideal_pair None detector: 41f42d919fc13084 {}
 P23_stage_ranges None reads: 9deeeaea454ca637
-P23_stage_ranges None base: 4b8d9f2a018cd5e5 {}
-P23_stage_ranges None front: 1403177fc64496cc {}
-P23_stage_ranges None no front: ab0697b587c5c15e {}
-P23_stage_ranges None detector: ab0697b587c5c15e {}
+P23_stage_ranges None base: 34c599d4bdbe23e1 {}
+P23_stage_ranges None front: ce154f9b318085c8 {}
+P23_stage_ranges None no front: a584f2c3f40bf79a {}
+P23_stage_ranges None detector: a584f2c3f40bf79a {}
 P23_stage_ranges Some("home") reads: 9deeeaea454ca637
-P23_stage_ranges Some("home") base: 4b8d9f2a018cd5e5 {}
-P23_stage_ranges Some("home") own on: 0a101a55b84d77a7 {"home"}
-P23_stage_ranges Some("home") own off: ab0697b587c5c15e {}
-P23_stage_ranges Some("home") front: 1403177fc64496cc {}
-P23_stage_ranges Some("home") no front: ab0697b587c5c15e {}
-P23_stage_ranges Some("home") detector: ab0697b587c5c15e {}
+P23_stage_ranges Some("home") base: 34c599d4bdbe23e1 {}
+P23_stage_ranges Some("home") own on: 7eedcda1e5fb8d73 {"home"}
+P23_stage_ranges Some("home") own off: a584f2c3f40bf79a {}
+P23_stage_ranges Some("home") front: ce154f9b318085c8 {}
+P23_stage_ranges Some("home") no front: a584f2c3f40bf79a {}
+P23_stage_ranges Some("home") detector: a584f2c3f40bf79a {}
 P23_stage_ranges Some("far") reads: 9deeeaea454ca637
-P23_stage_ranges Some("far") base: 4b8d9f2a018cd5e5 {}
-P23_stage_ranges Some("far") own on: 3858d868be2fe035 {"far"}
-P23_stage_ranges Some("far") own off: ab0697b587c5c15e {}
-P23_stage_ranges Some("far") front: 1403177fc64496cc {}
-P23_stage_ranges Some("far") no front: ab0697b587c5c15e {}
-P23_stage_ranges Some("far") detector: ab0697b587c5c15e {}
+P23_stage_ranges Some("far") base: 34c599d4bdbe23e1 {}
+P23_stage_ranges Some("far") own on: 681fd08661366cf1 {"far"}
+P23_stage_ranges Some("far") own off: a584f2c3f40bf79a {}
+P23_stage_ranges Some("far") front: ce154f9b318085c8 {}
+P23_stage_ranges Some("far") no front: a584f2c3f40bf79a {}
+P23_stage_ranges Some("far") detector: a584f2c3f40bf79a {}
 P23_stage_ranges Some("pushed") reads: 9deeeaea454ca637
-P23_stage_ranges Some("pushed") base: 4b8d9f2a018cd5e5 {}
-P23_stage_ranges Some("pushed") own on: 2032f8479ceef649 {"pushed"}
-P23_stage_ranges Some("pushed") own off: ab0697b587c5c15e {}
-P23_stage_ranges Some("pushed") front: 1403177fc64496cc {}
-P23_stage_ranges Some("pushed") no front: ab0697b587c5c15e {}
-P23_stage_ranges Some("pushed") detector: ab0697b587c5c15e {}
+P23_stage_ranges Some("pushed") base: 34c599d4bdbe23e1 {}
+P23_stage_ranges Some("pushed") own on: c2f067b98ae5e375 {"pushed"}
+P23_stage_ranges Some("pushed") own off: a584f2c3f40bf79a {}
+P23_stage_ranges Some("pushed") front: ce154f9b318085c8 {}
+P23_stage_ranges Some("pushed") no front: a584f2c3f40bf79a {}
+P23_stage_ranges Some("pushed") detector: a584f2c3f40bf79a {}
 P24_tube_spacer None reads: 5730977c689fc68d
 P24_tube_spacer None base: 09ceab9fa88d7db2 {}
 P24_tube_spacer None lead: adc5b57ed270dfc4 {}
@@ -168,7 +168,7 @@ P26_arm_stops Some("reference arm") front: e1c4c28198b6a969 {}
 P26_arm_stops Some("reference arm") no front: a21a8e7f38311f21 {}
 P26_arm_stops Some("reference arm") detector: 46390d5cb121d31f {}
 P27_power_budget None reads: 16a334ba516d8259
-P27_power_budget None base: 32c215ef3562d14b {}
+P27_power_budget None base: 50ad5075fd667546 {}
 P27_power_budget None lead: 20e1c28b5330c0aa {}
 P27_power_budget None stop element: abd8aaec9dc9d591 {}
 P27_power_budget None detector: ab43f4782082b908 {}
@@ -188,55 +188,55 @@ P4_double_pass None lead: f9636321e0df0231 {}
 P4_double_pass None stop element: 16614c67cc3a33fc {}
 P4_double_pass None detector: d9655269938d6e56 {}
 P5_triplet_blocks None reads: 8c9898f52d5e7600
-P5_triplet_blocks None base: e7089c217661e41a {}
-P5_triplet_blocks None front: 8d9346d5e3623652 {}
-P5_triplet_blocks None no front: 7d71394bebe8f372 {}
-P5_triplet_blocks None detector: 7d71394bebe8f372 {}
+P5_triplet_blocks None base: 3e38861c7db5571d {}
+P5_triplet_blocks None front: 4dfec0008fdc8f85 {}
+P5_triplet_blocks None no front: d757c2d9a81694a5 {}
+P5_triplet_blocks None detector: d757c2d9a81694a5 {}
 P6_states_focus_group None reads: 083cab4009db0497
-P6_states_focus_group None base: 3db685a83b4cc9c5 {"far", "near"}
-P6_states_focus_group None front: 02ee51c49bac8324 {}
-P6_states_focus_group None no front: 281f13034a1a5446 {}
-P6_states_focus_group None detector: 281f13034a1a5446 {}
+P6_states_focus_group None base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group None front: 99703a8069680b6f {}
+P6_states_focus_group None no front: 7a203c1e7d862271 {}
+P6_states_focus_group None detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("far") reads: 083cab4009db0497
-P6_states_focus_group Some("far") base: 3db685a83b4cc9c5 {"far", "near"}
-P6_states_focus_group Some("far") own on: fbfaaf728a1b49f0 {"far"}
-P6_states_focus_group Some("far") own off: a677fb4000e9adbb {}
-P6_states_focus_group Some("far") front: 02ee51c49bac8324 {}
-P6_states_focus_group Some("far") no front: 281f13034a1a5446 {}
-P6_states_focus_group Some("far") detector: 281f13034a1a5446 {}
+P6_states_focus_group Some("far") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("far") own on: 02cc3c1da742e08b {"far"}
+P6_states_focus_group Some("far") own off: a1beb4d0f453d0dc {}
+P6_states_focus_group Some("far") front: 99703a8069680b6f {}
+P6_states_focus_group Some("far") no front: 7a203c1e7d862271 {}
+P6_states_focus_group Some("far") detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("near") reads: 083cab4009db0497
-P6_states_focus_group Some("near") base: 3db685a83b4cc9c5 {"far", "near"}
-P6_states_focus_group Some("near") own on: 8b7cc0300d163fa0 {"near"}
-P6_states_focus_group Some("near") own off: 1c0a7c2185382aa3 {}
-P6_states_focus_group Some("near") front: 02ee51c49bac8324 {}
-P6_states_focus_group Some("near") no front: 281f13034a1a5446 {}
-P6_states_focus_group Some("near") detector: 281f13034a1a5446 {}
+P6_states_focus_group Some("near") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("near") own on: c549e4f48788eeb3 {"near"}
+P6_states_focus_group Some("near") own off: b4bec92397aa429a {}
+P6_states_focus_group Some("near") front: 99703a8069680b6f {}
+P6_states_focus_group Some("near") no front: 7a203c1e7d862271 {}
+P6_states_focus_group Some("near") detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("no L3") reads: 083cab4009db0497
-P6_states_focus_group Some("no L3") base: 3db685a83b4cc9c5 {"far", "near"}
-P6_states_focus_group Some("no L3") own on: 55bf3ec1f876b0d9 {"no L3"}
-P6_states_focus_group Some("no L3") own off: 281f13034a1a5446 {}
-P6_states_focus_group Some("no L3") front: 02ee51c49bac8324 {}
-P6_states_focus_group Some("no L3") no front: 281f13034a1a5446 {}
-P6_states_focus_group Some("no L3") detector: 281f13034a1a5446 {}
+P6_states_focus_group Some("no L3") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("no L3") own on: 5cbcccecf1d1f48a {"no L3"}
+P6_states_focus_group Some("no L3") own off: 7a203c1e7d862271 {}
+P6_states_focus_group Some("no L3") front: 99703a8069680b6f {}
+P6_states_focus_group Some("no L3") no front: 7a203c1e7d862271 {}
+P6_states_focus_group Some("no L3") detector: 7a203c1e7d862271 {}
 P7_zmx_groups None reads: 51420495cf7cc8c1
-P7_zmx_groups None base: eba0ec0f759cfff7 {}
-P7_zmx_groups None front: 5e460106920a3233 {}
-P7_zmx_groups None no front: 3cd205e32247b7b9 {}
-P7_zmx_groups None detector: 3cd205e32247b7b9 {}
+P7_zmx_groups None base: 833eff7f3c4aab8a {}
+P7_zmx_groups None front: 2cb7ad9dd7f2de4e {}
+P7_zmx_groups None no front: f7d0be1d8b8cb2c4 {}
+P7_zmx_groups None detector: f7d0be1d8b8cb2c4 {}
 P7_zmx_groups Some("g2 forward") reads: 51420495cf7cc8c1
-P7_zmx_groups Some("g2 forward") base: eba0ec0f759cfff7 {}
-P7_zmx_groups Some("g2 forward") own on: 3cd681ac565aa8fb {"g2 forward"}
-P7_zmx_groups Some("g2 forward") own off: 3cd205e32247b7b9 {}
-P7_zmx_groups Some("g2 forward") front: 5e460106920a3233 {}
-P7_zmx_groups Some("g2 forward") no front: 3cd205e32247b7b9 {}
-P7_zmx_groups Some("g2 forward") detector: 3cd205e32247b7b9 {}
+P7_zmx_groups Some("g2 forward") base: 833eff7f3c4aab8a {}
+P7_zmx_groups Some("g2 forward") own on: 2944727a1b008f9c {"g2 forward"}
+P7_zmx_groups Some("g2 forward") own off: f7d0be1d8b8cb2c4 {}
+P7_zmx_groups Some("g2 forward") front: 2cb7ad9dd7f2de4e {}
+P7_zmx_groups Some("g2 forward") no front: f7d0be1d8b8cb2c4 {}
+P7_zmx_groups Some("g2 forward") detector: f7d0be1d8b8cb2c4 {}
 P7_zmx_groups Some("g2 tilted") reads: 51420495cf7cc8c1
-P7_zmx_groups Some("g2 tilted") base: eba0ec0f759cfff7 {}
-P7_zmx_groups Some("g2 tilted") own on: 99d6d0801d24d27b {"g2 tilted"}
-P7_zmx_groups Some("g2 tilted") own off: 3cd205e32247b7b9 {}
-P7_zmx_groups Some("g2 tilted") front: 5e460106920a3233 {}
-P7_zmx_groups Some("g2 tilted") no front: 3cd205e32247b7b9 {}
-P7_zmx_groups Some("g2 tilted") detector: 3cd205e32247b7b9 {}
+P7_zmx_groups Some("g2 tilted") base: 833eff7f3c4aab8a {}
+P7_zmx_groups Some("g2 tilted") own on: fce809eba5bfe300 {"g2 tilted"}
+P7_zmx_groups Some("g2 tilted") own off: f7d0be1d8b8cb2c4 {}
+P7_zmx_groups Some("g2 tilted") front: 2cb7ad9dd7f2de4e {}
+P7_zmx_groups Some("g2 tilted") no front: f7d0be1d8b8cb2c4 {}
+P7_zmx_groups Some("g2 tilted") detector: f7d0be1d8b8cb2c4 {}
 P8_catalog_two None reads: 65ab40bae066de2a
 P8_catalog_two None base: 20567c5420a1d04f {}
 P8_catalog_two None lead: 81d51171cd4abc41 {}

@@ -1,17 +1,17 @@
-P6_states_focus_group L1 far: 5b10dc76eec54ab3
-P6_states_focus_group L1 near: 7a13e68deeb22dbf
-P6_states_focus_group L1 no L3: d0b01ab4788abc55
-P6_states_focus_group L2 far: b87dac99b2104694
-P6_states_focus_group L2 near: 4101f3b80cd317a8
-P6_states_focus_group L2 no L3: 85e6e9f2ed9fac10
-P6_states_focus_group STO1 far: f1d2ed6db96d99a7
-P6_states_focus_group STO1 near: 10719d80779f672b
-P6_states_focus_group STO1 no L3: 55571e29467aa9e1
-P6_states_focus_group L3 far: 290b1cd0dc5425d9
-P6_states_focus_group L3 near: cc98bb012712878d
-P6_states_focus_group L3 no L3: 22ff2920072d9072
-P7_zmx_groups A0 g2 forward: 33792090588f7f4e
-P7_zmx_groups A0 g2 tilted: 17426e9257d7c4a0
+P6_states_focus_group L1 far: 2fc39b6e7592b7e4
+P6_states_focus_group L1 near: a2a2867ce3504820
+P6_states_focus_group L1 no L3: aaa05294698e27be
+P6_states_focus_group L2 far: 79b3ec793c672783
+P6_states_focus_group L2 near: 66d1b9fbf08aeab7
+P6_states_focus_group L2 no L3: d0b6a20ec94c9c67
+P6_states_focus_group STO1 far: 63c47b29ce95adb8
+P6_states_focus_group STO1 near: baa36cf9e91017ec
+P6_states_focus_group STO1 no L3: c62e7989d7b13432
+P6_states_focus_group L3 far: 86d96078285df02e
+P6_states_focus_group L3 near: 001257b2c9031602
+P6_states_focus_group L3 no L3: 354c520fcc2839b3
+P7_zmx_groups A0 g2 forward: c0710fcb77357893
+P7_zmx_groups A0 g2 tilted: 950aa04c0b806165
 P16_twyman_green BS test arm: refused
 P16_twyman_green BS reference arm: refused
 P16_twyman_green TEST test arm: 5e8b9e135d0602ad
@@ -30,12 +30,12 @@ P17_zoom_three_groups L1 tele: 1c460d0a360ce857
 P17_zoom_three_groups L2 wide: b63f98ed5201a962
 P17_zoom_three_groups L2 mid: b66321daa16d465e
 P17_zoom_three_groups L2 tele: 8277e4db12dc92a2
-P23_stage_ranges stop home: 7e01b89984f0efa6
-P23_stage_ranges stop far: 69e0e2f72263737a
-P23_stage_ranges stop pushed: 1c6a883c0b0e82a2
-P23_stage_ranges L1 home: 6ac9bbb35b37f18f
-P23_stage_ranges L1 far: e18815424daab1b9
-P23_stage_ranges L1 pushed: 62cd5b8910175b4a
+P23_stage_ranges stop home: d6cb12bea20117a2
+P23_stage_ranges stop far: 561e205f2c155b26
+P23_stage_ranges stop pushed: 00280d88f4071f4e
+P23_stage_ranges L1 home: 1018425cfbf2eddb
+P23_stage_ranges L1 far: 4ad50c53e1335c25
+P23_stage_ranges L1 pushed: 96ffd57a669bd7b6
 P25_delay_line STO1 home: dff81f5d6a2d5b31
 P25_delay_line STO1 far: 3369e23b318a34ff
 P25_delay_line V1 home: refused

@@ -167,7 +167,12 @@ mod tests {
         }
         let c = zmx(&root().join("tests/splitter/cube_T.zmx"), &glass);
         // .zmx のフォルダの膜ファイルは、組合せでは絶対パス（組合せは作業用のフォルダで系を作る）
-        let cof = root().join("tests/splitter/LBBS.DAT").display().to_string();
+        // （開くと .zmx のフォルダに膜ファイルの名前を足す。Windows では区切りが `\` になる）
+        let cof = root()
+            .join("tests/splitter")
+            .join("LBBS.DAT")
+            .display()
+            .to_string();
         assert_eq!(c.coating_file.as_deref(), Some(cof.as_str()));
         let v = serde_json::to_value(&c).unwrap();
         assert_eq!(v["coating_file"], cof);

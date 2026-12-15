@@ -1,22 +1,22 @@
-P6_states_focus_group AddComment: 281f13034a1a5446 7bb797cc38d70562
-P6_states_focus_group Set(Comment(0), None, Text("base")): 281f13034a1a5446 bb6d3fd3bc8e7e48
-P6_states_focus_group Set(Comment(0), Some("near"), Text("n")): 281f13034a1a5446 3825599a66c2376e
-P6_states_focus_group Set(Comment(0), Some("far"), Text("base")): 281f13034a1a5446 3825599a66c2376e
-P6_states_focus_group AddComment: 281f13034a1a5446 c55a09f354ba07be
-P6_states_focus_group Set(Comment(1), Some("far"), Text("f")): 281f13034a1a5446 313a2681ab77c9fb
-P6_states_focus_group Clear(Comment(0), "near"): 281f13034a1a5446 07e3d408a99b689d
-P6_states_focus_group Order([Comment(1), Shift(0), Comment(0), On("L3")]): 281f13034a1a5446 9e769cd3cc71899e
-P6_states_focus_group RemoveComments([0]): 281f13034a1a5446 f7f48386b91f3205
-P6_states_focus_group Current(Some("near")): 281f13034a1a5446 13d9496a20964dae
-P6_states_focus_group Current(None): 281f13034a1a5446 f7f48386b91f3205
-P6_states_focus_group WithPicks("far", [On("L3"), Air("L3"), Shift(0)]): cf607bde3b884813 3a4947615ea3cee2
-P6_states_focus_group Current(Some("far")): cf607bde3b884813 695a6c76be7ea34c
-P6_states_focus_group WithPicks("near", [On("L3"), Air("L3"), Shift(0)]): a3d9032c015b07eb 8a149ba3ceac2bb3
-P6_states_focus_group AddState { name: "far 3", from: Some("far"), after: Some("far") }: 78489f4ec6525a49 2d5d98fd2584b689
-P6_states_focus_group AddState { name: "plain", from: None, after: None }: a5ef793c5efed0c2 a476d5c51c28f32d
-P6_states_focus_group RenameState("far", "distant"): 3816f7fde344de4e 0447ea9f4ff6a5d1
-P6_states_focus_group Current(Some("far 2")): 3816f7fde344de4e 4e031c7ab6f3dac2
-P6_states_focus_group RemoveState("far 2"): 3bd661db10b34f1a aaeec6b0088399b9
-P6_states_focus_group MoveState("near", 1): 6b477d2d18a1f452 aaeec6b0088399b9
-P5_triplet_blocks AddComment: e2f33145c6c8bde7 0cde1a673439e789
-P5_triplet_blocks Set(Comment(0), Some("Config 2"), Text("x")): e2f33145c6c8bde7 3d2ac7b335f5ac8f
+P6_states_focus_group AddComment: 7a203c1e7d862271 7bb797cc38d70562
+P6_states_focus_group Set(Comment(0), None, Text("base")): 7a203c1e7d862271 bb6d3fd3bc8e7e48
+P6_states_focus_group Set(Comment(0), Some("near"), Text("n")): 7a203c1e7d862271 3825599a66c2376e
+P6_states_focus_group Set(Comment(0), Some("far"), Text("base")): 7a203c1e7d862271 3825599a66c2376e
+P6_states_focus_group AddComment: 7a203c1e7d862271 c55a09f354ba07be
+P6_states_focus_group Set(Comment(1), Some("far"), Text("f")): 7a203c1e7d862271 313a2681ab77c9fb
+P6_states_focus_group Clear(Comment(0), "near"): 7a203c1e7d862271 07e3d408a99b689d
+P6_states_focus_group Order([Comment(1), Shift(0), Comment(0), On("L3")]): 7a203c1e7d862271 9e769cd3cc71899e
+P6_states_focus_group RemoveComments([0]): 7a203c1e7d862271 f7f48386b91f3205
+P6_states_focus_group Current(Some("near")): 7a203c1e7d862271 13d9496a20964dae
+P6_states_focus_group Current(None): 7a203c1e7d862271 f7f48386b91f3205
+P6_states_focus_group WithPicks("far", [On("L3"), Air("L3"), Shift(0)]): 6f626bfe6db2180a 3a4947615ea3cee2
+P6_states_focus_group Current(Some("far")): 6f626bfe6db2180a 695a6c76be7ea34c
+P6_states_focus_group WithPicks("near", [On("L3"), Air("L3"), Shift(0)]): 405e1123176360b8 8a149ba3ceac2bb3
+P6_states_focus_group AddState { name: "far 3", from: Some("far"), after: Some("far") }: e8a57c53dd000574 2d5d98fd2584b689
+P6_states_focus_group AddState { name: "plain", from: None, after: None }: 793e872850b50271 a476d5c51c28f32d
+P6_states_focus_group RenameState("far", "distant"): ab27c3c20a4316cd 0447ea9f4ff6a5d1
+P6_states_focus_group Current(Some("far 2")): ab27c3c20a4316cd 4e031c7ab6f3dac2
+P6_states_focus_group RemoveState("far 2"): f9bae8c410d2e4ab aaeec6b0088399b9
+P6_states_focus_group MoveState("near", 1): 92cf8035507c05ab aaeec6b0088399b9
+P5_triplet_blocks AddComment: 6bf8b97d2303474a 0cde1a673439e789
+P5_triplet_blocks Set(Comment(0), Some("Config 2"), Text("x")): 6bf8b97d2303474a 3d2ac7b335f5ac8f

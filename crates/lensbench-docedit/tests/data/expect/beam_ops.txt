@@ -81,13 +81,13 @@ P18_swap_two finishes clear: 4541915c5972ced1
 P19_tube_cage elements: stop L1
 P19_tube_cage lenses: L1
 P19_tube_cage finishes: 09612b07b5ecb5a5
-P19_tube_cage beams more: d656fdc15c2c6fb5
-P19_tube_cage beams fewer: a0ae478160a5325b
-P19_tube_cage beams none: a0ae478160a5325b
+P19_tube_cage beams more: f03b671843d7ef09
+P19_tube_cage beams fewer: db006999559d718f
+P19_tube_cage beams none: db006999559d718f
 P19_tube_cage finishes add list: 74d99bb32945c17c
-P19_tube_cage finishes add: 14ed25d1d5e5534e
+P19_tube_cage finishes add: fd2de4175fb8b502
 P19_tube_cage finishes clear list: 09612b07b5ecb5a5
-P19_tube_cage finishes clear: a0ae478160a5325b
+P19_tube_cage finishes clear: db006999559d718f
 P1_tilted elements: L
 P1_tilted lenses: L
 P1_tilted finishes: 09612b07b5ecb5a5
@@ -131,13 +131,13 @@ P22_swap_ideal_pair finishes clear: 41f42d919fc13084
 P23_stage_ranges elements: stop L1
 P23_stage_ranges lenses: L1
 P23_stage_ranges finishes: 09612b07b5ecb5a5
-P23_stage_ranges beams more: b5f16902c1423f28
-P23_stage_ranges beams fewer: ab0697b587c5c15e
-P23_stage_ranges beams none: ab0697b587c5c15e
+P23_stage_ranges beams more: 3ad5d44b595cf834
+P23_stage_ranges beams fewer: a584f2c3f40bf79a
+P23_stage_ranges beams none: a584f2c3f40bf79a
 P23_stage_ranges finishes add list: 74d99bb32945c17c
-P23_stage_ranges finishes add: f4287bebed046bd9
+P23_stage_ranges finishes add: a66b12673c1f9e45
 P23_stage_ranges finishes clear list: 09612b07b5ecb5a5
-P23_stage_ranges finishes clear: ab0697b587c5c15e
+P23_stage_ranges finishes clear: a584f2c3f40bf79a
 P24_tube_spacer elements: L1 L2
 P24_tube_spacer lenses: L1 L2
 P24_tube_spacer finishes: 09612b07b5ecb5a5
@@ -211,33 +211,33 @@ P4_double_pass finishes clear: d9655269938d6e56
 P5_triplet_blocks elements: Z1 L2 STO1 Z2
 P5_triplet_blocks lenses: Z1 L2 Z2
 P5_triplet_blocks finishes: 09612b07b5ecb5a5
-P5_triplet_blocks beams more: dd3e3317ace1e7e6
-P5_triplet_blocks beams fewer: 7d71394bebe8f372
-P5_triplet_blocks beams none: 7d71394bebe8f372
+P5_triplet_blocks beams more: 69395647ea307a19
+P5_triplet_blocks beams fewer: d757c2d9a81694a5
+P5_triplet_blocks beams none: d757c2d9a81694a5
 P5_triplet_blocks finishes add list: db38e19b683a3a1a
-P5_triplet_blocks finishes add: c11e6a1d04005b1e
+P5_triplet_blocks finishes add: 962852d2269bb799
 P5_triplet_blocks finishes clear list: 09612b07b5ecb5a5
-P5_triplet_blocks finishes clear: 7d71394bebe8f372
+P5_triplet_blocks finishes clear: d757c2d9a81694a5
 P6_states_focus_group elements: L1 L2 STO1 L3
 P6_states_focus_group lenses: L1 L2 L3
 P6_states_focus_group finishes: 09612b07b5ecb5a5
-P6_states_focus_group beams more: 0d85bfb6f273543a
-P6_states_focus_group beams fewer: 281f13034a1a5446
-P6_states_focus_group beams none: 281f13034a1a5446
+P6_states_focus_group beams more: 53caf3df47185181
+P6_states_focus_group beams fewer: 7a203c1e7d862271
+P6_states_focus_group beams none: 7a203c1e7d862271
 P6_states_focus_group finishes add list: 51533678d09042c6
-P6_states_focus_group finishes add: 9cf8aefd1fadb71a
+P6_states_focus_group finishes add: d1b7acf25d02e0ed
 P6_states_focus_group finishes clear list: 09612b07b5ecb5a5
-P6_states_focus_group finishes clear: 281f13034a1a5446
+P6_states_focus_group finishes clear: 7a203c1e7d862271
 P7_zmx_groups elements: A0
 P7_zmx_groups lenses: 
 P7_zmx_groups finishes: 09612b07b5ecb5a5
-P7_zmx_groups beams more: 220ea137e8c58257
-P7_zmx_groups beams fewer: 3cd205e32247b7b9
-P7_zmx_groups beams none: 3cd205e32247b7b9
+P7_zmx_groups beams more: 42efb8872efdf500
+P7_zmx_groups beams fewer: f7d0be1d8b8cb2c4
+P7_zmx_groups beams none: f7d0be1d8b8cb2c4
 P7_zmx_groups finishes add list: 4fe069f3740a1541
-P7_zmx_groups finishes add: fb482338a665bb9a
+P7_zmx_groups finishes add: 3b4a6d413348057b
 P7_zmx_groups finishes clear list: 09612b07b5ecb5a5
-P7_zmx_groups finishes clear: 3cd205e32247b7b9
+P7_zmx_groups finishes clear: f7d0be1d8b8cb2c4
 P8_catalog_two elements: PCX-100 ACH-45
 P8_catalog_two lenses: PCX-100 ACH-45
 P8_catalog_two finishes: 09612b07b5ecb5a5

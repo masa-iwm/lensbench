@@ -976,102 +976,102 @@ P18_swap_two Set(Sys(Telecentric), Some("Config 1"), Bool(true)): af4afc1f788348
 P18_swap_two Clear(Sys(Telecentric), "Config 2"): af4afc1f7883481e
 P18_swap_two Set(Stop, None, Stop(Some(("A", 0)))): f38f138ac532278c
 P18_swap_two Set(Stop, None, Stop(Some(("B", 0)))): a651e0fb4a72da1c
-P19_tube_cage doc: 26ee2501206c3c94
-P19_tube_cage AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: e1900323db6a166c
-P19_tube_cage AddState { name: "fresh", from: None, after: Some("Config 1") }: 1e48348cdd9a952b
-P19_tube_cage MoveState("Config 1", 1): ddebb43bc4966ef0
-P19_tube_cage MoveState("Config 2", -1): ddebb43bc4966ef0
-P19_tube_cage RemoveState("Config 2"): 47ce7bffc340487b
-P19_tube_cage RenameState("Config 1", "renamed"): 072a6b06fdce43d1
-P19_tube_cage Set(Air("stop"), None, Num(6.25)): 4ca781329cd2d387
-P19_tube_cage Set(Air("stop"), Some("Config 1"), Num(6.25)): 89f931843a6af3e6
-P19_tube_cage Set(Air("stop"), Some("Config 2"), Num(6.25)): 1da20a9e1287d31e
+P19_tube_cage doc: bef49e6d93598d78
+P19_tube_cage AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: ee26b6ab8f8f3010
+P19_tube_cage AddState { name: "fresh", from: None, after: Some("Config 1") }: 569f519d9375ce1f
+P19_tube_cage MoveState("Config 1", 1): 03bc9d0541cdaee4
+P19_tube_cage MoveState("Config 2", -1): 03bc9d0541cdaee4
+P19_tube_cage RemoveState("Config 2"): b560e2a8e8c6caaf
+P19_tube_cage RenameState("Config 1", "renamed"): 3d7bc10d07c9eed5
+P19_tube_cage Set(Air("stop"), None, Num(6.25)): ccb00cf82282818b
+P19_tube_cage Set(Air("stop"), Some("Config 1"), Num(6.25)): 8b06adbbac81ff3a
+P19_tube_cage Set(Air("stop"), Some("Config 2"), Num(6.25)): 87c13b82fcfc75d2
 P19_tube_cage Clear(On("stop"), "Config 2"): skipped
-P19_tube_cage Clear(Air("stop"), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), None, Num(123.0)): c8f88940349872f4
-P19_tube_cage Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 50087c25cbdf247b
-P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 962bfdb787552e4b
-P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): edcf4ab55a7316d0
-P19_tube_cage Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): d747a9e655db4c1d
-P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 8d8003ddf3e99945
-P19_tube_cage Clear(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 0)))): 26ee2501206c3c94
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 1)))): 8965c470eb411257
-P19_tube_cage Set(On("L1"), None, Bool(false)): 25d3c18cafb123ca
-P19_tube_cage Set(Air("L1"), None, Num(6.25)): c6926933882abd3e
-P19_tube_cage Set(On("L1"), Some("Config 1"), Bool(false)): ff279bd564abf271
-P19_tube_cage Set(Air("L1"), Some("Config 1"), Num(6.25)): 4d3b0d3a92518abe
-P19_tube_cage Set(On("L1"), Some("Config 2"), Bool(false)): 9101acbaa014e76d
-P19_tube_cage Set(Air("L1"), Some("Config 2"), Num(6.25)): 878f4e28f4591592
-P19_tube_cage Clear(On("L1"), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Clear(Air("L1"), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 7ad73ada161bdc34
-P19_tube_cage Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): d546c4717d35b6e4
-P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): ea7dc3c30240a6df
-P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): aaf8d24d3ca86b0d
-P19_tube_cage Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 56137896a9180f14
-P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 44ba90a6051d4404
-P19_tube_cage Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("L1", 0)))): 0e6dc2d411bdd389
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("L1", 1)))): 9b84d57d4cdee4f6
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 0)))): 26ee2501206c3c94
-P19_tube_cage Clear(Stop, "Config 1"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(Wave(0)), None, Num(1.0875618)): 8160202d05490cf4
-P19_tube_cage Set(Sys(Wave(0)), Some("Config 1"), Num(1.0875618)): 8ec26e1c89b38c65
-P19_tube_cage Clear(Sys(Wave(0)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(WaveW(0)), None, Num(1.5)): 8f125a0965261aa0
-P19_tube_cage Set(Sys(WaveW(0)), Some("Config 1"), Num(1.5)): ff3b46bc91bc2b0f
-P19_tube_cage Clear(Sys(WaveW(0)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(Primary), None, Int(2)): 26ee2501206c3c94
-P19_tube_cage Set(Sys(Primary), Some("Config 1"), Int(2)): 26ee2501206c3c94
-P19_tube_cage Clear(Sys(Primary), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 1b253635fe37faf9
-P19_tube_cage Set(Sys(ApType), Some("Config 1"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 190950de9d24853b
-P19_tube_cage Clear(Sys(ApType), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(ApValue), None, Num(12.5)): 4e6332bd18a6aa21
-P19_tube_cage Set(Sys(ApValue), Some("Config 1"), Num(12.5)): 5a5f9e310ef6cde3
-P19_tube_cage Clear(Sys(ApValue), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 4890b911b52acdfc
-P19_tube_cage Set(Sys(FieldType), Some("Config 1"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): ffb8d8b3edfd2cd5
-P19_tube_cage Clear(Sys(FieldType), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldX(0)), None, Num(0.5)): 0685fedd88300b17
-P19_tube_cage Set(Sys(FieldX(0)), Some("Config 1"), Num(0.5)): eccaed0f66b936f6
-P19_tube_cage Clear(Sys(FieldX(0)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldY(0)), None, Num(0.5)): 58be2e49563b020b
-P19_tube_cage Set(Sys(FieldY(0)), Some("Config 1"), Num(0.5)): 4194637b63b7b5f2
-P19_tube_cage Clear(Sys(FieldY(0)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldW(0)), None, Num(1.5)): a09b47c4f88b6ab1
-P19_tube_cage Set(Sys(FieldW(0)), Some("Config 1"), Num(1.5)): ed14122e3f9fda88
-P19_tube_cage Clear(Sys(FieldW(0)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldX(1)), None, Num(0.5)): 17f91643a59e62cb
-P19_tube_cage Set(Sys(FieldX(1)), Some("Config 1"), Num(0.5)): 9e1ce7bf24b0cea2
-P19_tube_cage Clear(Sys(FieldX(1)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldY(1)), None, Num(10.5)): 3d1401f1c3c7edd9
-P19_tube_cage Set(Sys(FieldY(1)), Some("Config 1"), Num(10.5)): caeee1ef63f13c14
-P19_tube_cage Clear(Sys(FieldY(1)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldW(1)), None, Num(1.5)): 5c99330bbb83a31d
-P19_tube_cage Set(Sys(FieldW(1)), Some("Config 1"), Num(1.5)): 1ea97ad8036818a4
-P19_tube_cage Clear(Sys(FieldW(1)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldX(2)), None, Num(0.5)): 384473063d972699
-P19_tube_cage Set(Sys(FieldX(2)), Some("Config 1"), Num(0.5)): 8ca9dede92a1d3f4
-P19_tube_cage Clear(Sys(FieldX(2)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldY(2)), None, Num(20.5)): eea827832ee72263
-P19_tube_cage Set(Sys(FieldY(2)), Some("Config 1"), Num(20.5)): 15c69ebbc6536d8a
-P19_tube_cage Clear(Sys(FieldY(2)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(FieldW(2)), None, Num(1.5)): 34771ed0e71e9d41
-P19_tube_cage Set(Sys(FieldW(2)), Some("Config 1"), Num(1.5)): 4cb90424a310e9e8
-P19_tube_cage Clear(Sys(FieldW(2)), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(ObjDist), None, Text("infx")): 26ee2501206c3c94
-P19_tube_cage Set(Sys(ObjDist), Some("Config 1"), Text("infx")): 26ee2501206c3c94
-P19_tube_cage Clear(Sys(ObjDist), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Sys(Telecentric), None, Bool(true)): 26ee2501206c3c94
-P19_tube_cage Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 26ee2501206c3c94
-P19_tube_cage Clear(Sys(Telecentric), "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Stop, None, Stop(None)): 26ee2501206c3c94
-P19_tube_cage Set(Stop, Some("Config 1"), Stop(None)): 26ee2501206c3c94
-P19_tube_cage Clear(Stop, "Config 2"): 26ee2501206c3c94
-P19_tube_cage Set(Stop, None, Stop(Some(("stop", 0)))): 822bac8a8d977e58
-P19_tube_cage Set(Stop, None, Stop(Some(("L1", 0)))): d21903131a996d1a
+P19_tube_cage Clear(Air("stop"), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), None, Num(123.0)): 7817f9a25cabb9d8
+P19_tube_cage Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 588cabd663ab26af
+P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 66cfa1d231c5a6bf
+P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 3f07e0af9748cb44
+P19_tube_cage Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 77d01f195d78fa91
+P19_tube_cage Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 93bc0eea33b64319
+P19_tube_cage Clear(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 0)))): bef49e6d93598d78
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 1)))): b76496659d7c6adb
+P19_tube_cage Set(On("L1"), None, Bool(false)): a709d8810f0940ce
+P19_tube_cage Set(Air("L1"), None, Num(6.25)): 3c7d155aeb539e72
+P19_tube_cage Set(On("L1"), Some("Config 1"), Bool(false)): 353c4eea44c04875
+P19_tube_cage Set(Air("L1"), Some("Config 1"), Num(6.25)): 7ef4b455ef7c5bf2
+P19_tube_cage Set(On("L1"), Some("Config 2"), Bool(false)): ed9287cf0f29b1e1
+P19_tube_cage Set(Air("L1"), Some("Config 2"), Num(6.25)): 417fc031a501c936
+P19_tube_cage Clear(On("L1"), "Config 2"): bef49e6d93598d78
+P19_tube_cage Clear(Air("L1"), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): affdb9af6b5cf318
+P19_tube_cage Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 41d7e34b1d8c87c8
+P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 05811e12a41a18e3
+P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 7659605f85c18a81
+P19_tube_cage Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 325b0b144b476ff8
+P19_tube_cage Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 314c1b4a02240768
+P19_tube_cage Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("L1", 0)))): 9012a8611e7f4e8d
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("L1", 1)))): 58ea0d55683d180a
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(Some(("stop", 0)))): bef49e6d93598d78
+P19_tube_cage Clear(Stop, "Config 1"): bef49e6d93598d78
+P19_tube_cage Set(Sys(Wave(0)), None, Num(1.0875618)): 7d0bbd5b360693d8
+P19_tube_cage Set(Sys(Wave(0)), Some("Config 1"), Num(1.0875618)): 423c6f855dedb7b9
+P19_tube_cage Clear(Sys(Wave(0)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(WaveW(0)), None, Num(1.5)): 58255d2cc4fd2a14
+P19_tube_cage Set(Sys(WaveW(0)), Some("Config 1"), Num(1.5)): af39ed1e3d026353
+P19_tube_cage Clear(Sys(WaveW(0)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(Primary), None, Int(2)): bef49e6d93598d78
+P19_tube_cage Set(Sys(Primary), Some("Config 1"), Int(2)): bef49e6d93598d78
+P19_tube_cage Clear(Sys(Primary), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 7d2e6ff8d362573d
+P19_tube_cage Set(Sys(ApType), Some("Config 1"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 28c276d7b3c7596f
+P19_tube_cage Clear(Sys(ApType), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(ApValue), None, Num(12.5)): deb4b5ece0ca8ae5
+P19_tube_cage Set(Sys(ApValue), Some("Config 1"), Num(12.5)): 788bd9c0f62c5ef7
+P19_tube_cage Clear(Sys(ApValue), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 4cf309c330df8de0
+P19_tube_cage Set(Sys(FieldType), Some("Config 1"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): beb0980e065bbca9
+P19_tube_cage Clear(Sys(FieldType), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldX(0)), None, Num(0.5)): 217213eb77ecbf9b
+P19_tube_cage Set(Sys(FieldX(0)), Some("Config 1"), Num(0.5)): e8dddee8eeccaa0a
+P19_tube_cage Clear(Sys(FieldX(0)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldY(0)), None, Num(0.5)): 0339228b375f447f
+P19_tube_cage Set(Sys(FieldY(0)), Some("Config 1"), Num(0.5)): 88fa10a67e1cca16
+P19_tube_cage Clear(Sys(FieldY(0)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldW(0)), None, Num(1.5)): ad3a0866e7eb4fb5
+P19_tube_cage Set(Sys(FieldW(0)), Some("Config 1"), Num(1.5)): 01840b33574b6dbc
+P19_tube_cage Clear(Sys(FieldW(0)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldX(1)), None, Num(0.5)): 1f791be3f4802b3f
+P19_tube_cage Set(Sys(FieldX(1)), Some("Config 1"), Num(0.5)): 56b8a2eb649b34c6
+P19_tube_cage Clear(Sys(FieldX(1)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldY(1)), None, Num(10.5)): e5fdb74aa141481d
+P19_tube_cage Set(Sys(FieldY(1)), Some("Config 1"), Num(10.5)): 8b592262cce1bcf8
+P19_tube_cage Clear(Sys(FieldY(1)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldW(1)), None, Num(1.5)): 3caec366f3b6b191
+P19_tube_cage Set(Sys(FieldW(1)), Some("Config 1"), Num(1.5)): c049e6ec16eb2b88
+P19_tube_cage Clear(Sys(FieldW(1)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldX(2)), None, Num(0.5)): 72614f8d95f7a9dd
+P19_tube_cage Set(Sys(FieldX(2)), Some("Config 1"), Num(0.5)): 6e27fd42cb2abad8
+P19_tube_cage Clear(Sys(FieldX(2)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldY(2)), None, Num(20.5)): 185ad51a79220377
+P19_tube_cage Set(Sys(FieldY(2)), Some("Config 1"), Num(20.5)): e0e6138ac33d348e
+P19_tube_cage Clear(Sys(FieldY(2)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(FieldW(2)), None, Num(1.5)): 9680ae474af75b85
+P19_tube_cage Set(Sys(FieldW(2)), Some("Config 1"), Num(1.5)): 85909cec6c05189c
+P19_tube_cage Clear(Sys(FieldW(2)), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(ObjDist), None, Text("infx")): bef49e6d93598d78
+P19_tube_cage Set(Sys(ObjDist), Some("Config 1"), Text("infx")): bef49e6d93598d78
+P19_tube_cage Clear(Sys(ObjDist), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(Telecentric), None, Bool(true)): bef49e6d93598d78
+P19_tube_cage Set(Sys(Telecentric), Some("Config 1"), Bool(true)): bef49e6d93598d78
+P19_tube_cage Clear(Sys(Telecentric), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Stop, None, Stop(None)): bef49e6d93598d78
+P19_tube_cage Set(Stop, Some("Config 1"), Stop(None)): bef49e6d93598d78
+P19_tube_cage Clear(Stop, "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Stop, None, Stop(Some(("stop", 0)))): d061819f324ddacc
+P19_tube_cage Set(Stop, None, Stop(Some(("L1", 0)))): 20425f88f5292c1e
 P1_tilted doc: de0b1a0ebcc2341d
 P1_tilted AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: 3cd3051e0182e799
 P1_tilted AddState { name: "fresh", from: None, after: Some("Config 1") }: 405df91de372e564
@@ -1542,117 +1542,117 @@ P22_swap_ideal_pair Set(Sys(Telecentric), None, Bool(true)): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Clear(Sys(Telecentric), "Config 2"): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Stop, None, Stop(Some(("L", 0)))): 465dbea7abe3ac37
-P23_stage_ranges doc: ab0697b587c5c15e
-P23_stage_ranges AddState { name: "copy", from: Some("home"), after: Some("home") }: d1b1fdf116942bd6
-P23_stage_ranges AddState { name: "fresh", from: None, after: Some("home") }: 9d0d284313b88c49
-P23_stage_ranges MoveState("home", 1): 150fe9a739b955b2
-P23_stage_ranges MoveState("pushed", -1): e97075cf2308b2be
-P23_stage_ranges RemoveState("pushed"): 2acb8c95827064ae
-P23_stage_ranges RenameState("home", "renamed"): f5ed06f637113a6d
-P23_stage_ranges Set(Air("stop"), None, Num(6.25)): 02703c82ef3511a9
-P23_stage_ranges Set(Air("stop"), Some("home"), Num(6.25)): abbdfb53ed844cfc
-P23_stage_ranges Set(Air("stop"), Some("pushed"), Num(6.25)): e506a36d04da9324
+P23_stage_ranges doc: a584f2c3f40bf79a
+P23_stage_ranges AddState { name: "copy", from: Some("home"), after: Some("home") }: f21f59adf4159852
+P23_stage_ranges AddState { name: "fresh", from: None, after: Some("home") }: 1ea7c5b99a133975
+P23_stage_ranges MoveState("home", 1): 6c7a023457c7221e
+P23_stage_ranges MoveState("pushed", -1): 2fd4f4be71a3a37a
+P23_stage_ranges RemoveState("pushed"): d35319392b11c9aa
+P23_stage_ranges RenameState("home", "renamed"): 05d017c51c6b1709
+P23_stage_ranges Set(Air("stop"), None, Num(6.25)): 85e5a8684ea2c255
+P23_stage_ranges Set(Air("stop"), Some("home"), Num(6.25)): b0d3d627f32c7078
+P23_stage_ranges Set(Air("stop"), Some("pushed"), Num(6.25)): 2660565701b3fa20
 P23_stage_ranges Clear(On("stop"), "pushed"): skipped
-P23_stage_ranges Clear(Air("stop"), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), None, Num(123.0)): 53945ccc1aae56b6
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), None, Num(-0.5)): faeb3cb26030fe0d
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 22817b121ac56f7d
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), Some("home"), Num(123.0)): d1a1f658717f1d7a
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), Some("home"), Num(-0.5)): be1518399179218f
-P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), Some("home"), Num(4.5)): 247242d0b25f1bf7
-P23_stage_ranges Clear(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 0)))): ab0697b587c5c15e
-P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 1)))): fb8ff18951443345
-P23_stage_ranges Set(On("L1"), None, Bool(false)): 809b5ab1da345c90
-P23_stage_ranges Set(Air("L1"), None, Num(6.25)): 80f8173ef70045f4
-P23_stage_ranges Set(On("L1"), Some("home"), Bool(false)): 9b832f5bb7e473e3
-P23_stage_ranges Set(Air("L1"), Some("home"), Num(6.25)): 2121b9d846dc7122
-P23_stage_ranges Set(On("L1"), Some("pushed"), Bool(false)): 8fc7ccf11760a6da
-P23_stage_ranges Set(Air("L1"), Some("pushed"), Num(6.25)): 72dda561776a4066
-P23_stage_ranges Clear(On("L1"), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Clear(Air("L1"), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 209ad0c815b21ede
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): d7387d8a597011f6
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): a3327d7531406e21
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("home"), Num(123.0)): 81285d7a9c98992f
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("home"), Num(-0.5)): 1cf49700f52a10be
-P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("home"), Num(4.5)): fedcd286f2aeccce
-P23_stage_ranges Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("L1", 0)))): 79433ded8bddc59b
-P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("L1", 1)))): d3da46c4da1396cc
-P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 0)))): ab0697b587c5c15e
-P23_stage_ranges Clear(Stop, "home"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(Wave(0)), None, Num(1.0875618)): 529876a7d074e266
-P23_stage_ranges Set(Sys(Wave(0)), Some("home"), Num(1.0875618)): 376df54cb72502e7
-P23_stage_ranges Clear(Sys(Wave(0)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(WaveW(0)), None, Num(1.5)): 28aa0b294addbef2
-P23_stage_ranges Set(Sys(WaveW(0)), Some("home"), Num(1.5)): 7f200d77a932a64d
-P23_stage_ranges Clear(Sys(WaveW(0)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(Primary), None, Int(2)): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(Primary), Some("home"), Int(2)): ab0697b587c5c15e
-P23_stage_ranges Clear(Sys(Primary), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): b0f4a24d92fe8e6f
-P23_stage_ranges Set(Sys(ApType), Some("home"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): d489c7d8e535fa49
-P23_stage_ranges Clear(Sys(ApType), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(ApValue), None, Num(12.5)): 9792406c720078d7
-P23_stage_ranges Set(Sys(ApValue), Some("home"), Num(12.5)): 589fc5d18a683111
-P23_stage_ranges Clear(Sys(ApValue), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 271dfc8f601a294e
-P23_stage_ranges Set(Sys(FieldType), Some("home"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): df5dc078b4d34e17
-P23_stage_ranges Clear(Sys(FieldType), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldX(0)), None, Num(0.5)): 50705d121a9ce811
-P23_stage_ranges Set(Sys(FieldX(0)), Some("home"), Num(0.5)): c46b2338c2319f5c
-P23_stage_ranges Clear(Sys(FieldX(0)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldY(0)), None, Num(0.5)): 39c128b8be79a97d
-P23_stage_ranges Set(Sys(FieldY(0)), Some("home"), Num(0.5)): 5a89a8c9dde0b258
-P23_stage_ranges Clear(Sys(FieldY(0)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldW(0)), None, Num(1.5)): d758786d22c5ba8f
-P23_stage_ranges Set(Sys(FieldW(0)), Some("home"), Num(1.5)): a5bd20e0812905a2
-P23_stage_ranges Clear(Sys(FieldW(0)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldX(1)), None, Num(0.5)): cf36de9e387a3aad
-P23_stage_ranges Set(Sys(FieldX(1)), Some("home"), Num(0.5)): 0acded142dde5348
-P23_stage_ranges Clear(Sys(FieldX(1)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldY(1)), None, Num(10.5)): 2a57bb43aef9d41f
-P23_stage_ranges Set(Sys(FieldY(1)), Some("home"), Num(10.5)): 7dfaccc6c305f7ce
-P23_stage_ranges Clear(Sys(FieldY(1)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldW(1)), None, Num(1.5)): 38596ac98ad74363
-P23_stage_ranges Set(Sys(FieldW(1)), Some("home"), Num(1.5)): 14f19b2a3379d48e
-P23_stage_ranges Clear(Sys(FieldW(1)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldX(2)), None, Num(0.5)): 6c3c3317faccb1ef
-P23_stage_ranges Set(Sys(FieldX(2)), Some("home"), Num(0.5)): 93c01dad0011f7ee
-P23_stage_ranges Clear(Sys(FieldX(2)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldY(2)), None, Num(20.5)): 3325709793914bd5
-P23_stage_ranges Set(Sys(FieldY(2)), Some("home"), Num(20.5)): 404ec588bf399810
-P23_stage_ranges Clear(Sys(FieldY(2)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(FieldW(2)), None, Num(1.5)): b7b2d79e86e2234f
-P23_stage_ranges Set(Sys(FieldW(2)), Some("home"), Num(1.5)): e4a6010f45554ca2
-P23_stage_ranges Clear(Sys(FieldW(2)), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(ObjDist), None, Text("infx")): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(ObjDist), Some("home"), Text("infx")): ab0697b587c5c15e
-P23_stage_ranges Clear(Sys(ObjDist), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(Telecentric), None, Bool(true)): ab0697b587c5c15e
-P23_stage_ranges Set(Sys(Telecentric), Some("home"), Bool(true)): ab0697b587c5c15e
-P23_stage_ranges Clear(Sys(Telecentric), "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Stop, None, Stop(None)): ab0697b587c5c15e
-P23_stage_ranges Set(Stop, Some("home"), Stop(None)): ab0697b587c5c15e
-P23_stage_ranges Clear(Stop, "pushed"): ab0697b587c5c15e
-P23_stage_ranges Set(Place("L1", 0), None, Num(0.5)): 37cfad48cdc7a837
-P23_stage_ranges Set(Place("L1", 0), Some("home"), Num(0.5)): 1f4f46e96c71318f
-P23_stage_ranges Clear(Place("L1", 0), "pushed"): bc02a990c7a77e5e
-P23_stage_ranges Set(Place("L1", 1), None, Num(0.5)): 0355e5a44ecb3473
-P23_stage_ranges Set(Place("L1", 1), Some("home"), Num(0.5)): 231f538c002bb0bb
-P23_stage_ranges Clear(Place("L1", 1), "pushed"): bc02a990c7a77e5e
-P23_stage_ranges Set(Place("L1", 2), None, Num(0.5)): b4498ef238371448
-P23_stage_ranges Set(Place("L1", 2), Some("home"), Num(0.5)): b5fedf832c8d7749
-P23_stage_ranges Clear(Place("L1", 2), "pushed"): bc02a990c7a77e5e
-P23_stage_ranges Set(Place("L1", 3), None, Num(0.5)): 6c938f887ba5928c
-P23_stage_ranges Set(Place("L1", 3), Some("home"), Num(0.5)): 6265ec7cddef774d
-P23_stage_ranges Clear(Place("L1", 3), "pushed"): bc02a990c7a77e5e
-P23_stage_ranges Set(Place("L1", 4), None, Num(0.5)): 608c47cfce8bdb68
-P23_stage_ranges Set(Place("L1", 4), Some("home"), Num(0.5)): 4851a2c7e8a172e9
-P23_stage_ranges Clear(Place("L1", 4), "pushed"): bc02a990c7a77e5e
-P23_stage_ranges Set(Stop, None, Stop(Some(("stop", 0)))): 72c464bb3d04bc6a
-P23_stage_ranges Set(Stop, None, Stop(Some(("L1", 0)))): 130901ec6910f2b8
+P23_stage_ranges Clear(Air("stop"), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), None, Num(123.0)): dcf5b103e8513232
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 28ecc14b36cdff29
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 81eb4eb3fb287e99
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), Some("home"), Num(123.0)): 21971fb89d554526
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 1, field: "k", idx: None }), Some("home"), Num(-0.5)): 9f37e37f5ea21ddb
+P23_stage_ranges Set(Face(Face { id: "stop", surf: 0, field: "semi", idx: None }), Some("home"), Num(4.5)): 4883d6c59e87e4c3
+P23_stage_ranges Clear(Face(Face { id: "stop", surf: 0, field: "r", idx: None }), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 0)))): a584f2c3f40bf79a
+P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 1)))): 1f600ab861478f41
+P23_stage_ranges Set(On("L1"), None, Bool(false)): 2e1e4da09b48159c
+P23_stage_ranges Set(Air("L1"), None, Num(6.25)): 278dadd31904b570
+P23_stage_ranges Set(On("L1"), Some("home"), Bool(false)): 85265cb5c8d4739f
+P23_stage_ranges Set(Air("L1"), Some("home"), Num(6.25)): afd58ca89ca49dce
+P23_stage_ranges Set(On("L1"), Some("pushed"), Bool(false)): 8489f5acff9dce86
+P23_stage_ranges Set(Air("L1"), Some("pushed"), Num(6.25)): 351373a115838d62
+P23_stage_ranges Clear(On("L1"), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Clear(Air("L1"), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 9f717dad1484451a
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): a7ce67b2e7cbd072
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 1e44c3d728058c8d
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("home"), Num(123.0)): eac4a23323ae787b
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("home"), Num(-0.5)): a57f41351e8dc17a
+P23_stage_ranges Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("home"), Num(4.5)): 3381364c499de24a
+P23_stage_ranges Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("L1", 0)))): 80deca051aa56eb7
+P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("L1", 1)))): d9c5aa01bdaf85c8
+P23_stage_ranges Set(Stop, Some("home"), Stop(Some(("stop", 0)))): a584f2c3f40bf79a
+P23_stage_ranges Clear(Stop, "home"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Wave(0)), None, Num(1.0875618)): e63e154a5b456f62
+P23_stage_ranges Set(Sys(Wave(0)), Some("home"), Num(1.0875618)): 0e55cf8f3f058ab3
+P23_stage_ranges Clear(Sys(Wave(0)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(WaveW(0)), None, Num(1.5)): 1dd9a6c28616395e
+P23_stage_ranges Set(Sys(WaveW(0)), Some("home"), Num(1.5)): 86b17228ae297d69
+P23_stage_ranges Clear(Sys(WaveW(0)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Primary), None, Int(2)): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Primary), Some("home"), Int(2)): a584f2c3f40bf79a
+P23_stage_ranges Clear(Sys(Primary), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 6c705e7b606042bb
+P23_stage_ranges Set(Sys(ApType), Some("home"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): c37c719a9f736775
+P23_stage_ranges Clear(Sys(ApType), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(ApValue), None, Num(12.5)): 520846040fde62a3
+P23_stage_ranges Set(Sys(ApValue), Some("home"), Num(12.5)): 654726d101345c3d
+P23_stage_ranges Clear(Sys(ApValue), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): d56772068bbb8eca
+P23_stage_ranges Set(Sys(FieldType), Some("home"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 020a9e1e35eec3e3
+P23_stage_ranges Clear(Sys(FieldType), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldX(0)), None, Num(0.5)): 0c0729011b1a733d
+P23_stage_ranges Set(Sys(FieldX(0)), Some("home"), Num(0.5)): 2e34950f9c15df58
+P23_stage_ranges Clear(Sys(FieldX(0)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldY(0)), None, Num(0.5)): ed820432d86af899
+P23_stage_ranges Set(Sys(FieldY(0)), Some("home"), Num(0.5)): 6c89b6b4657e66e4
+P23_stage_ranges Clear(Sys(FieldY(0)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldW(0)), None, Num(1.5)): f261f06a61df56db
+P23_stage_ranges Set(Sys(FieldW(0)), Some("home"), Num(1.5)): d6bfe8043dde824e
+P23_stage_ranges Clear(Sys(FieldW(0)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldX(1)), None, Num(0.5)): 1db36d9010e93949
+P23_stage_ranges Set(Sys(FieldX(1)), Some("home"), Num(0.5)): 9e81a52966a81854
+P23_stage_ranges Clear(Sys(FieldX(1)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldY(1)), None, Num(10.5)): 990d4e8905230bab
+P23_stage_ranges Set(Sys(FieldY(1)), Some("home"), Num(10.5)): 9dd10390f502ed4a
+P23_stage_ranges Clear(Sys(FieldY(1)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldW(1)), None, Num(1.5)): fe5db739e9bc731f
+P23_stage_ranges Set(Sys(FieldW(1)), Some("home"), Num(1.5)): d3c0bd36d83c600a
+P23_stage_ranges Clear(Sys(FieldW(1)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldX(2)), None, Num(0.5)): 40b895c104ec163b
+P23_stage_ranges Set(Sys(FieldX(2)), Some("home"), Num(0.5)): 53a7e0dba748fbea
+P23_stage_ranges Clear(Sys(FieldX(2)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldY(2)), None, Num(20.5)): 14ad1b8edc4a1011
+P23_stage_ranges Set(Sys(FieldY(2)), Some("home"), Num(20.5)): 0e25474723d2011c
+P23_stage_ranges Clear(Sys(FieldY(2)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(FieldW(2)), None, Num(1.5)): 52b7baee3b5fa09b
+P23_stage_ranges Set(Sys(FieldW(2)), Some("home"), Num(1.5)): 185ae2166586294e
+P23_stage_ranges Clear(Sys(FieldW(2)), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(ObjDist), None, Text("infx")): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(ObjDist), Some("home"), Text("infx")): a584f2c3f40bf79a
+P23_stage_ranges Clear(Sys(ObjDist), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Telecentric), None, Bool(true)): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Telecentric), Some("home"), Bool(true)): a584f2c3f40bf79a
+P23_stage_ranges Clear(Sys(Telecentric), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Stop, None, Stop(None)): a584f2c3f40bf79a
+P23_stage_ranges Set(Stop, Some("home"), Stop(None)): a584f2c3f40bf79a
+P23_stage_ranges Clear(Stop, "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Place("L1", 0), None, Num(0.5)): 492d15823de25203
+P23_stage_ranges Set(Place("L1", 0), Some("home"), Num(0.5)): 15de543490342ddb
+P23_stage_ranges Clear(Place("L1", 0), "pushed"): ef0ef33c4818d49a
+P23_stage_ranges Set(Place("L1", 1), None, Num(0.5)): 46a08443d3a73b6f
+P23_stage_ranges Set(Place("L1", 1), Some("home"), Num(0.5)): 561f98c56b1085d7
+P23_stage_ranges Clear(Place("L1", 1), "pushed"): ef0ef33c4818d49a
+P23_stage_ranges Set(Place("L1", 2), None, Num(0.5)): 06e956a25f727954
+P23_stage_ranges Set(Place("L1", 2), Some("home"), Num(0.5)): 3efb82fadc4e0475
+P23_stage_ranges Clear(Place("L1", 2), "pushed"): ef0ef33c4818d49a
+P23_stage_ranges Set(Place("L1", 3), None, Num(0.5)): 93665b851c5e2b88
+P23_stage_ranges Set(Place("L1", 3), Some("home"), Num(0.5)): b34c29fed771ee69
+P23_stage_ranges Clear(Place("L1", 3), "pushed"): ef0ef33c4818d49a
+P23_stage_ranges Set(Place("L1", 4), None, Num(0.5)): bbbe75955307eb74
+P23_stage_ranges Set(Place("L1", 4), Some("home"), Num(0.5)): 97a5658b80ad2495
+P23_stage_ranges Clear(Place("L1", 4), "pushed"): ef0ef33c4818d49a
+P23_stage_ranges Set(Stop, None, Stop(Some(("stop", 0)))): 50ef3a419b6b9856
+P23_stage_ranges Set(Stop, None, Stop(Some(("L1", 0)))): 610a053acb6162c4
 P24_tube_spacer doc: f3afb8fb519660db
 P24_tube_spacer AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: 661c2dac6e291c27
 P24_tube_spacer AddState { name: "fresh", from: None, after: Some("Config 1") }: d831029d88c048ce
@@ -2431,426 +2431,426 @@ P4_double_pass Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 7c8dd955bb18
 P4_double_pass Clear(Sys(Telecentric), "Config 2"): 62351dce16e62993
 P4_double_pass Set(Stop, None, Stop(Some(("L", 0)))): 90ab545f73924ce9
 P4_double_pass Set(Stop, None, Stop(Some(("M1", 0)))): b530dc29dd44fee7
-P5_triplet_blocks doc: e2f33145c6c8bde7
-P5_triplet_blocks AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: d3c88cd7a1509cbf
-P5_triplet_blocks AddState { name: "fresh", from: None, after: Some("Config 1") }: e59f6ceb54dc98aa
-P5_triplet_blocks MoveState("Config 1", 1): 65bd986def7fd81b
-P5_triplet_blocks MoveState("Config 2", -1): 65bd986def7fd81b
-P5_triplet_blocks RemoveState("Config 2"): 07c1326d8ef1a212
-P5_triplet_blocks RenameState("Config 1", "renamed"): f04d8804a1d6f024
-P5_triplet_blocks Set(On("Z1"), None, Bool(false)): a3e5cc170c4a0e45
-P5_triplet_blocks Set(Air("Z1"), None, Num(6.25)): 8f86fd5257ea24f3
-P5_triplet_blocks Set(On("Z1"), Some("Config 1"), Bool(false)): e859cdab40d2d72e
-P5_triplet_blocks Set(Air("Z1"), Some("Config 1"), Num(6.25)): efd20576463d1d09
-P5_triplet_blocks Set(On("Z1"), Some("Config 2"), Bool(false)): 4292c14a9e072b76
-P5_triplet_blocks Set(Air("Z1"), Some("Config 2"), Num(6.25)): 2cc9eccc435c5759
-P5_triplet_blocks Clear(On("Z1"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Air("Z1"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 21cab39a892751a9
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 478f96950e9601bc
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 0f51701747111ad0
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 2982af1ffd3c5ffa
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 4f1dcfefc4fc2701
-P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): a30d28f04e34f4ad
-P5_triplet_blocks Clear(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z1", 0)))): 40ca84455e11ab9e
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z1", 1)))): d2294b4ebbc4a907
-P5_triplet_blocks Set(On("L2"), None, Bool(false)): 5e99a6e24b563a73
-P5_triplet_blocks Set(Air("L2"), None, Num(6.25)): 8405e5a30c44e7e3
-P5_triplet_blocks Set(On("L2"), Some("Config 1"), Bool(false)): 980347e75271c78d
-P5_triplet_blocks Set(Air("L2"), Some("Config 1"), Num(6.25)): 7b46675c9c167b85
-P5_triplet_blocks Set(On("L2"), Some("Config 2"), Bool(false)): 16009593d197f535
-P5_triplet_blocks Set(Air("L2"), Some("Config 2"), Num(6.25)): c964439b5b9c8425
-P5_triplet_blocks Clear(On("L2"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Air("L2"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), None, Num(123.0)): 5850e882b88b73ce
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): bd22cdf438270e45
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 75bb327026664489
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 6b4d0f9a37c138b9
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 39c0225ccd2427c6
-P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 9cc7c720277ef3f2
-P5_triplet_blocks Clear(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("L2", 0)))): 39c2961c8520576d
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("L2", 1)))): 8af89545e2f6dacc
-P5_triplet_blocks Set(Air("STO1"), None, Num(6.25)): 895a264963f0ccb2
-P5_triplet_blocks Set(Air("STO1"), Some("Config 1"), Num(6.25)): 87417ec0cee3b3ab
-P5_triplet_blocks Set(Air("STO1"), Some("Config 2"), Num(6.25)): 6c3dccd5dc5259d7
+P5_triplet_blocks doc: 6bf8b97d2303474a
+P5_triplet_blocks AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: 5b809c5d8b61290a
+P5_triplet_blocks AddState { name: "fresh", from: None, after: Some("Config 1") }: 1d404f7b02265a99
+P5_triplet_blocks MoveState("Config 1", 1): 0a56b8465f502a76
+P5_triplet_blocks MoveState("Config 2", -1): 0a56b8465f502a76
+P5_triplet_blocks RemoveState("Config 2"): ef6259c026f68b03
+P5_triplet_blocks RenameState("Config 1", "renamed"): 2703dd71f34d81af
+P5_triplet_blocks Set(On("Z1"), None, Bool(false)): 34dc1f455f663df6
+P5_triplet_blocks Set(Air("Z1"), None, Num(6.25)): bb3cd1678cce8da4
+P5_triplet_blocks Set(On("Z1"), Some("Config 1"), Bool(false)): 7beb39c1f0a95ea7
+P5_triplet_blocks Set(Air("Z1"), Some("Config 1"), Num(6.25)): 041423efc47af674
+P5_triplet_blocks Set(On("Z1"), Some("Config 2"), Bool(false)): f86fbb873ab06f47
+P5_triplet_blocks Set(Air("Z1"), Some("Config 2"), Num(6.25)): 8a6b28833930636c
+P5_triplet_blocks Clear(On("Z1"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Air("Z1"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), None, Num(123.0)): d98d22770a3e5942
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): d9b936352a0d37b7
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 3e8dfe46b14baf63
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 46eed121571ca973
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 2794e2f32efa7060
+P5_triplet_blocks Set(Face(Face { id: "Z1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 53d41a55f807b108
+P5_triplet_blocks Clear(Face(Face { id: "Z1", surf: 0, field: "r", idx: None }), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z1", 0)))): 0ad20cdb57f57097
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z1", 1)))): 13569e94eb33f96e
+P5_triplet_blocks Set(On("L2"), None, Bool(false)): be4f8031debf594e
+P5_triplet_blocks Set(Air("L2"), None, Num(6.25)): 1a91cfcdd0d0a14e
+P5_triplet_blocks Set(On("L2"), Some("Config 1"), Bool(false)): d42689477464802c
+P5_triplet_blocks Set(Air("L2"), Some("Config 1"), Num(6.25)): a223dbc0197d105c
+P5_triplet_blocks Set(On("L2"), Some("Config 2"), Bool(false)): 20091e9f73df567c
+P5_triplet_blocks Set(Air("L2"), Some("Config 2"), Num(6.25)): d216b63c4a4023a4
+P5_triplet_blocks Clear(On("L2"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Air("L2"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), None, Num(123.0)): 5a9a89bd45626b3b
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): a979dd138b97b350
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): b14d477f026a76cc
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): ec29c405db54e55e
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): cae7ea5a9d68a825
+P5_triplet_blocks Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 045c3497d7be5b7f
+P5_triplet_blocks Clear(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("L2", 0)))): 225b110e53fb57bc
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("L2", 1)))): 0a93c9fb40a1079d
+P5_triplet_blocks Set(Air("STO1"), None, Num(6.25)): c2c4652288827b67
+P5_triplet_blocks Set(Air("STO1"), Some("Config 1"), Num(6.25)): b59571b3e145c75a
+P5_triplet_blocks Set(Air("STO1"), Some("Config 2"), Num(6.25)): 7ca73368db2af03e
 P5_triplet_blocks Clear(On("STO1"), "Config 2"): skipped
-P5_triplet_blocks Clear(Air("STO1"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 78b1f321b4695f3f
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 78d5df47edb40678
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): eac9a7b5b500b978
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 3b5fa14919fffc94
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 12b7d7bf7bb23013
-P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 0838044a6058eb23
-P5_triplet_blocks Clear(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 0)))): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 1)))): baee38ef8865dd89
-P5_triplet_blocks Set(On("Z2"), None, Bool(false)): b24fb525b0508c59
-P5_triplet_blocks Set(Air("Z2"), None, Num(6.25)): b709176932236c9f
-P5_triplet_blocks Set(On("Z2"), Some("Config 1"), Bool(false)): 636873d38927a503
-P5_triplet_blocks Set(Air("Z2"), Some("Config 1"), Num(6.25)): 2f6fd3fd7ded4f3d
-P5_triplet_blocks Set(On("Z2"), Some("Config 2"), Bool(false)): abb382eff268935f
-P5_triplet_blocks Set(Air("Z2"), Some("Config 2"), Num(6.25)): f79c37e5b855f1d9
-P5_triplet_blocks Clear(On("Z2"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Air("Z2"), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), None, Num(123.0)): 303def1a1451f3ad
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 33665226d8058844
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 4a928428faa966b8
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): bdcd0b2651ebac9f
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 8df7e68fa71c60ec
-P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): f07c2fad44721584
-P5_triplet_blocks Clear(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z2", 0)))): e90e0df00e1deb3b
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z2", 1)))): 9a34f43fd11053b2
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 0)))): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Stop, "Config 1"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Wave(0)), None, Num(0.9861327)): f73f9660afa039a4
-P5_triplet_blocks Set(Sys(Wave(0)), Some("Config 1"), Num(0.9861327)): b62da1b8d2643e7d
-P5_triplet_blocks Clear(Sys(Wave(0)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Wave(1)), None, Num(1.0875618)): 9cac998ef7212abf
-P5_triplet_blocks Set(Sys(Wave(1)), Some("Config 1"), Num(1.0875618)): eddcace0515cce56
-P5_triplet_blocks Clear(Sys(Wave(1)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Wave(2)), None, Num(1.1562725)): 0a6c73c4044603d9
-P5_triplet_blocks Set(Sys(Wave(2)), Some("Config 1"), Num(1.1562725)): 7189401e471c1828
-P5_triplet_blocks Clear(Sys(Wave(2)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(WaveW(0)), None, Num(1.5)): 1ba082b8585d5c75
-P5_triplet_blocks Set(Sys(WaveW(0)), Some("Config 1"), Num(1.5)): 4963bdebb1807966
-P5_triplet_blocks Clear(Sys(WaveW(0)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(WaveW(1)), None, Num(1.5)): 299eb44ec8fbeb59
-P5_triplet_blocks Set(Sys(WaveW(1)), Some("Config 1"), Num(1.5)): b3e304213fc49036
-P5_triplet_blocks Clear(Sys(WaveW(1)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(WaveW(2)), None, Num(1.5)): 97ccc09c79a976df
-P5_triplet_blocks Set(Sys(WaveW(2)), Some("Config 1"), Num(1.5)): 7dd56abed0ff9bb8
-P5_triplet_blocks Clear(Sys(WaveW(2)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Primary), None, Int(3)): 97ff8dadface295c
-P5_triplet_blocks Set(Sys(Primary), Some("Config 1"), Int(3)): 79d510d82108477d
-P5_triplet_blocks Clear(Sys(Primary), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 65a1cab206c8fe56
-P5_triplet_blocks Set(Sys(ApType), Some("Config 1"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 99643da25ce35d02
-P5_triplet_blocks Clear(Sys(ApType), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(ApValue), None, Num(10.5)): a84664a3771c528c
-P5_triplet_blocks Set(Sys(ApValue), Some("Config 1"), Num(10.5)): a5973b7616f813d8
-P5_triplet_blocks Clear(Sys(ApValue), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 8c2d00781d40b19f
-P5_triplet_blocks Set(Sys(FieldType), Some("Config 1"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 8bbef110faada2c4
-P5_triplet_blocks Clear(Sys(FieldType), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldX(0)), None, Num(0.5)): 15abe4cd26a0e592
-P5_triplet_blocks Set(Sys(FieldX(0)), Some("Config 1"), Num(0.5)): d077c9b39e013d0d
-P5_triplet_blocks Clear(Sys(FieldX(0)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldY(0)), None, Num(0.5)): 2f5e16668fb0f8ae
-P5_triplet_blocks Set(Sys(FieldY(0)), Some("Config 1"), Num(0.5)): ef0fc75cd3afb461
-P5_triplet_blocks Clear(Sys(FieldY(0)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldW(0)), None, Num(1.5)): 3dc1d185e6770405
-P5_triplet_blocks Set(Sys(FieldW(0)), Some("Config 1"), Num(1.5)): 30a10312724674be
-P5_triplet_blocks Clear(Sys(FieldW(0)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldX(1)), None, Num(0.5)): df72bc7abc962bae
-P5_triplet_blocks Set(Sys(FieldX(1)), Some("Config 1"), Num(0.5)): b8da5dde6991ea61
-P5_triplet_blocks Clear(Sys(FieldX(1)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldY(1)), None, Num(14.5)): f97b465683c77714
-P5_triplet_blocks Set(Sys(FieldY(1)), Some("Config 1"), Num(14.5)): 4b2374cf49014273
-P5_triplet_blocks Clear(Sys(FieldY(1)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldW(1)), None, Num(1.5)): ec1bc6490d2e1f91
-P5_triplet_blocks Set(Sys(FieldW(1)), Some("Config 1"), Num(1.5)): 58d6bfb429fa1412
-P5_triplet_blocks Clear(Sys(FieldW(1)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldX(2)), None, Num(0.5)): a92a9b9c54da05f4
-P5_triplet_blocks Set(Sys(FieldX(2)), Some("Config 1"), Num(0.5)): 18130d8237b813d3
-P5_triplet_blocks Clear(Sys(FieldX(2)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldY(2)), None, Num(20.5)): c8710d53a287874e
-P5_triplet_blocks Set(Sys(FieldY(2)), Some("Config 1"), Num(20.5)): 68c1968f24952be1
-P5_triplet_blocks Clear(Sys(FieldY(2)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldW(2)), None, Num(1.5)): c9e21ee197951805
-P5_triplet_blocks Set(Sys(FieldW(2)), Some("Config 1"), Num(1.5)): 3e5086845d646fde
-P5_triplet_blocks Clear(Sys(FieldW(2)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldX(3)), None, Num(10.5)): 3a46dd699530a15c
-P5_triplet_blocks Set(Sys(FieldX(3)), Some("Config 1"), Num(10.5)): 2328b306ab32b32b
-P5_triplet_blocks Clear(Sys(FieldX(3)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldY(3)), None, Num(10.5)): 900316046047e18a
-P5_triplet_blocks Set(Sys(FieldY(3)), Some("Config 1"), Num(10.5)): 2c133148ad478535
-P5_triplet_blocks Clear(Sys(FieldY(3)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(FieldW(3)), None, Num(1.5)): 278558bad71f27e1
-P5_triplet_blocks Set(Sys(FieldW(3)), Some("Config 1"), Num(1.5)): a117769632675f02
-P5_triplet_blocks Clear(Sys(FieldW(3)), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(ObjDist), None, Text("infx")): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(ObjDist), Some("Config 1"), Text("infx")): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Sys(ObjDist), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Telecentric), None, Bool(true)): e2f33145c6c8bde7
-P5_triplet_blocks Set(Sys(Telecentric), Some("Config 1"), Bool(true)): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Sys(Telecentric), "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, None, Stop(None)): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(None)): e2f33145c6c8bde7
-P5_triplet_blocks Clear(Stop, "Config 2"): e2f33145c6c8bde7
-P5_triplet_blocks Set(Stop, None, Stop(Some(("Z1", 0)))): 7a7bab9e291a1175
-P5_triplet_blocks Set(Stop, None, Stop(Some(("L2", 0)))): e3052a746f8829e3
-P5_triplet_blocks Set(Stop, None, Stop(Some(("STO1", 0)))): 6cd611399af482e3
-P5_triplet_blocks Set(Stop, None, Stop(Some(("Z2", 0)))): de408c6b0bcb4a31
-P6_states_focus_group doc: 281f13034a1a5446
-P6_states_focus_group AddState { name: "copy", from: Some("far"), after: Some("far") }: 3226467e15508e15
-P6_states_focus_group AddState { name: "fresh", from: None, after: Some("far") }: 1193374bce683ff1
-P6_states_focus_group MoveState("far", 1): 8d03ca26d4346372
-P6_states_focus_group MoveState("no L3", -1): f58b3b5fcb9c9d86
-P6_states_focus_group RemoveState("no L3"): d32c1417edf07ca6
-P6_states_focus_group RenameState("far", "renamed"): 0731ba78e4d56813
-P6_states_focus_group Set(On("L1"), None, Bool(false)): 206ffa25077c8d0c
-P6_states_focus_group Set(Air("L1"), None, Num(6.25)): 141728a7f8ad0666
-P6_states_focus_group Set(On("L1"), Some("far"), Bool(false)): ca93e30cd4712aa3
-P6_states_focus_group Set(Air("L1"), Some("far"), Num(6.25)): 5205106180b5b6e8
-P6_states_focus_group Set(On("L1"), Some("no L3"), Bool(false)): 152414c687d01bc5
-P6_states_focus_group Set(Air("L1"), Some("no L3"), Num(6.25)): ad0541d55c59316e
-P6_states_focus_group Clear(On("L1"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Clear(Air("L1"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 63a1cf4a1c90cce0
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 59448fa8b0be2123
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): aaaee50dbb654933
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): d70201d8ae7e5757
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): 2192d4e5da679df2
-P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): 318f883b00665ba6
-P6_states_focus_group Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L1", 0)))): 61be2baed2487ec3
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L1", 1)))): 8d2c2299ac49e4d0
-P6_states_focus_group Set(On("L2"), None, Bool(false)): f91292fc4f933a0a
-P6_states_focus_group Set(Air("L2"), None, Num(6.25)): 91dcad2d6eb1bc1c
-P6_states_focus_group Set(On("L2"), Some("far"), Bool(false)): 610919b6f6f7e890
-P6_states_focus_group Set(Air("L2"), Some("far"), Num(6.25)): 97cc2e40de9e42b5
-P6_states_focus_group Set(On("L2"), Some("no L3"), Bool(false)): 8d65066dfce704c4
-P6_states_focus_group Set(Air("L2"), Some("no L3"), Num(6.25)): a3907bf56199d23d
-P6_states_focus_group Clear(On("L2"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Clear(Air("L2"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), None, Num(123.0)): b0c2dfbe0775e92e
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): b04362c7971686d7
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 84b00f7021f2089f
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): 50fc35df2fed8db4
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): a3734202e9c8c86d
-P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): ae488ef2bd60ae1d
-P6_states_focus_group Clear(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L2", 0)))): 33432edaf501b4a0
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L2", 1)))): 1488b71bbff71613
-P6_states_focus_group Set(Air("STO1"), None, Num(6.25)): e6ca8ea8cd9174f4
-P6_states_focus_group Set(Air("STO1"), Some("far"), Num(6.25)): 26a4106a9686feb6
-P6_states_focus_group Set(Air("STO1"), Some("no L3"), Num(6.25)): b0404439015f1a18
+P5_triplet_blocks Clear(Air("STO1"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), None, Num(123.0)): d65a57149998eac2
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 8f9927a92f46d00d
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 2b46f21d741e8dcd
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 132272e9bc8b9495
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 7d017fd0f863fd02
+P5_triplet_blocks Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 4af952985cd28296
+P5_triplet_blocks Clear(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 0)))): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 1)))): 5c08eeea04595518
+P5_triplet_blocks Set(On("Z2"), None, Bool(false)): 7f2dff8361ec7186
+P5_triplet_blocks Set(Air("Z2"), None, Num(6.25)): d075ad5675df24c6
+P5_triplet_blocks Set(On("Z2"), Some("Config 1"), Bool(false)): 91a94783a4a554e2
+P5_triplet_blocks Set(Air("Z2"), Some("Config 1"), Num(6.25)): 482977d4c0ee1e5c
+P5_triplet_blocks Set(On("Z2"), Some("Config 2"), Bool(false)): ae705f0909d64abe
+P5_triplet_blocks Set(Air("Z2"), Some("Config 2"), Num(6.25)): daba2308672887f8
+P5_triplet_blocks Clear(On("Z2"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Air("Z2"), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), None, Num(123.0)): ff1d0cf7b20ab1ca
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 4dc0126c13034f57
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 88b00bf11d62b03f
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 0f0f8e344cb409de
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 88f39e78bbabb8a5
+P5_triplet_blocks Set(Face(Face { id: "Z2", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 64c2699cc2dd8951
+P5_triplet_blocks Clear(Face(Face { id: "Z2", surf: 0, field: "r", idx: None }), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z2", 0)))): cdf1e9007d5e1d5a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("Z2", 1)))): e102d39f8bcbc2a3
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(Some(("STO1", 0)))): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Stop, "Config 1"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Wave(0)), None, Num(0.9861327)): 8299383c512146a9
+P5_triplet_blocks Set(Sys(Wave(0)), Some("Config 1"), Num(0.9861327)): a9479282f5ca0a80
+P5_triplet_blocks Clear(Sys(Wave(0)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Wave(1)), None, Num(1.0875618)): a6515f0622f21fd2
+P5_triplet_blocks Set(Sys(Wave(1)), Some("Config 1"), Num(1.0875618)): 9497f724c2569757
+P5_triplet_blocks Clear(Sys(Wave(1)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Wave(2)), None, Num(1.1562725)): 70da80702b858314
+P5_triplet_blocks Set(Sys(Wave(2)), Some("Config 1"), Num(1.1562725)): 06dba9f47cf37a35
+P5_triplet_blocks Clear(Sys(Wave(2)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(WaveW(0)), None, Num(1.5)): 7b0bf192631a2b38
+P5_triplet_blocks Set(Sys(WaveW(0)), Some("Config 1"), Num(1.5)): cee29f8672756bc1
+P5_triplet_blocks Clear(Sys(WaveW(0)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(WaveW(1)), None, Num(1.5)): 328933930c99fa94
+P5_triplet_blocks Set(Sys(WaveW(1)), Some("Config 1"), Num(1.5)): 18c5eb61ff1bcd1d
+P5_triplet_blocks Clear(Sys(WaveW(1)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(WaveW(2)), None, Num(1.5)): 4b6880f825979c72
+P5_triplet_blocks Set(Sys(WaveW(2)), Some("Config 1"), Num(1.5)): a4b7dc53db53ddfb
+P5_triplet_blocks Clear(Sys(WaveW(2)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Primary), None, Int(3)): 7a565f9edf4949d1
+P5_triplet_blocks Set(Sys(Primary), Some("Config 1"), Int(3)): 929748709a967b36
+P5_triplet_blocks Clear(Sys(Primary), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 9907fc6e3e937913
+P5_triplet_blocks Set(Sys(ApType), Some("Config 1"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): a120c510a6c32933
+P5_triplet_blocks Clear(Sys(ApType), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(ApValue), None, Num(10.5)): cf2a609e9833dae1
+P5_triplet_blocks Set(Sys(ApValue), Some("Config 1"), Num(10.5)): 8dd4c3a865eec5e5
+P5_triplet_blocks Clear(Sys(ApValue), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 9b3b4c6cefe95532
+P5_triplet_blocks Set(Sys(FieldType), Some("Config 1"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 76064de2adbe0af5
+P5_triplet_blocks Clear(Sys(FieldType), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldX(0)), None, Num(0.5)): b0e516945bb46bd7
+P5_triplet_blocks Set(Sys(FieldX(0)), Some("Config 1"), Num(0.5)): 2a646046c7f4a6b4
+P5_triplet_blocks Clear(Sys(FieldX(0)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldY(0)), None, Num(0.5)): 187770fe6445581b
+P5_triplet_blocks Set(Sys(FieldY(0)), Some("Config 1"), Num(0.5)): 75041ce2e0de3398
+P5_triplet_blocks Clear(Sys(FieldY(0)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldW(0)), None, Num(1.5)): 8d108e5a3b0d1e28
+P5_triplet_blocks Set(Sys(FieldW(0)), Some("Config 1"), Num(1.5)): acdb4833525cb31b
+P5_triplet_blocks Clear(Sys(FieldW(0)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldX(1)), None, Num(0.5)): 42acd8cc597f2b1b
+P5_triplet_blocks Set(Sys(FieldX(1)), Some("Config 1"), Num(0.5)): 0c7deb9befbf3528
+P5_triplet_blocks Clear(Sys(FieldX(1)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldY(1)), None, Num(14.5)): b27d0c2580774d39
+P5_triplet_blocks Set(Sys(FieldY(1)), Some("Config 1"), Num(14.5)): 0720e1f3b4bda026
+P5_triplet_blocks Clear(Sys(FieldY(1)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldW(1)), None, Num(1.5)): d0878ad0f6da5a9c
+P5_triplet_blocks Set(Sys(FieldW(1)), Some("Config 1"), Num(1.5)): 2a731f6802cd4087
+P5_triplet_blocks Clear(Sys(FieldW(1)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldX(2)), None, Num(0.5)): 99fb0c981d38e619
+P5_triplet_blocks Set(Sys(FieldX(2)), Some("Config 1"), Num(0.5)): cdcfda2edd79e826
+P5_triplet_blocks Clear(Sys(FieldX(2)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldY(2)), None, Num(20.5)): 413f996f62b63b3b
+P5_triplet_blocks Set(Sys(FieldY(2)), Some("Config 1"), Num(20.5)): 0e8800934e0707d8
+P5_triplet_blocks Clear(Sys(FieldY(2)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldW(2)), None, Num(1.5)): be40e87c8c5cb228
+P5_triplet_blocks Set(Sys(FieldW(2)), Some("Config 1"), Num(1.5)): 20fd90cf96ea735b
+P5_triplet_blocks Clear(Sys(FieldW(2)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldX(3)), None, Num(10.5)): 0bebf86dc314c1d1
+P5_triplet_blocks Set(Sys(FieldX(3)), Some("Config 1"), Num(10.5)): 41b8fc63b2298d26
+P5_triplet_blocks Clear(Sys(FieldX(3)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldY(3)), None, Num(10.5)): 4da4a9593be1f9df
+P5_triplet_blocks Set(Sys(FieldY(3)), Some("Config 1"), Num(10.5)): 1a7df9c6941bdf6c
+P5_triplet_blocks Clear(Sys(FieldY(3)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(FieldW(3)), None, Num(1.5)): c6e54b0a4bdd6a4c
+P5_triplet_blocks Set(Sys(FieldW(3)), Some("Config 1"), Num(1.5)): 1cdc18b3c15b3847
+P5_triplet_blocks Clear(Sys(FieldW(3)), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(ObjDist), None, Text("infx")): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(ObjDist), Some("Config 1"), Text("infx")): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Sys(ObjDist), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Telecentric), None, Bool(true)): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Sys(Telecentric), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, None, Stop(None)): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(None)): 6bf8b97d2303474a
+P5_triplet_blocks Clear(Stop, "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Stop, None, Stop(Some(("Z1", 0)))): 4e0a1cd38efffb36
+P5_triplet_blocks Set(Stop, None, Stop(Some(("L2", 0)))): b9a76230e53207be
+P5_triplet_blocks Set(Stop, None, Stop(Some(("STO1", 0)))): 3654dd087885705e
+P5_triplet_blocks Set(Stop, None, Stop(Some(("Z2", 0)))): 6efe7b18ada66fd6
+P6_states_focus_group doc: 7a203c1e7d862271
+P6_states_focus_group AddState { name: "copy", from: Some("far"), after: Some("far") }: 8e29f64a54d313d2
+P6_states_focus_group AddState { name: "fresh", from: None, after: Some("far") }: ae82fcb4d7146d04
+P6_states_focus_group MoveState("far", 1): b3212f1135ee3b85
+P6_states_focus_group MoveState("no L3", -1): 7b9d8aa92c8bfc89
+P6_states_focus_group RemoveState("no L3"): 658a103a4a5ac333
+P6_states_focus_group RenameState("far", "renamed"): c2b472a32921f99c
+P6_states_focus_group Set(On("L1"), None, Bool(false)): ac93e154005ca835
+P6_states_focus_group Set(Air("L1"), None, Num(6.25)): 93ab29bb4479f707
+P6_states_focus_group Set(On("L1"), Some("far"), Bool(false)): 8bfccac1c4dfec80
+P6_states_focus_group Set(Air("L1"), Some("far"), Num(6.25)): e2bf5bc173b92499
+P6_states_focus_group Set(On("L1"), Some("no L3"), Bool(false)): b28915076cc4a512
+P6_states_focus_group Set(Air("L1"), Some("no L3"), Num(6.25)): ae780f1430ead993
+P6_states_focus_group Clear(On("L1"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Clear(Air("L1"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 286d86eb144244f1
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 872c7997dfa20ad4
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 451755f0248811cc
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): 14b00a0a833c8f44
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): 52c2180cb6692f5d
+P6_states_focus_group Set(Face(Face { id: "L1", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): 70e1fbecaf9bf92d
+P6_states_focus_group Clear(Face(Face { id: "L1", surf: 0, field: "r", idx: None }), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L1", 0)))): e8eb7c44e0b01a70
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L1", 1)))): 73713cdde6fe0363
+P6_states_focus_group Set(On("L2"), None, Bool(false)): 42d048d77a853e7d
+P6_states_focus_group Set(Air("L2"), None, Num(6.25)): a6c915ffda1ff22f
+P6_states_focus_group Set(On("L2"), Some("far"), Bool(false)): 3f1bb0e8fd9fb0d3
+P6_states_focus_group Set(Air("L2"), Some("far"), Num(6.25)): 1ee43cfa5f469cbc
+P6_states_focus_group Set(On("L2"), Some("no L3"), Bool(false)): 3d7b05b54b20c817
+P6_states_focus_group Set(Air("L2"), Some("no L3"), Num(6.25)): d7c8942613a9815c
+P6_states_focus_group Clear(On("L2"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Clear(Air("L2"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), None, Num(123.0)): 618c19d511ea4399
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 8f1cd271c62492b2
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 5b3a925733b144fa
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): c286d7ee91c5e2e7
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): 2046d04d0baae1a2
+P6_states_focus_group Set(Face(Face { id: "L2", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): b19840e7a3d05276
+P6_states_focus_group Clear(Face(Face { id: "L2", surf: 0, field: "r", idx: None }), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L2", 0)))): 0af71f241e440213
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L2", 1)))): 29b196e3534ea0a0
+P6_states_focus_group Set(Air("STO1"), None, Num(6.25)): 0713cb67fd51b16b
+P6_states_focus_group Set(Air("STO1"), Some("far"), Num(6.25)): 0fa47d9d73d54ba5
+P6_states_focus_group Set(Air("STO1"), Some("no L3"), Num(6.25)): fb162863b4fea60b
 P6_states_focus_group Clear(On("STO1"), "no L3"): skipped
-P6_states_focus_group Clear(Air("STO1"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), None, Num(123.0)): b4767b56e3cce45e
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 137ef8723ccdf61f
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 0a394586cef66639
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): 1beba8e5deb0b13b
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): 05c2de96cec860f6
-P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): 76f2abeb1ecf52da
-P6_states_focus_group Clear(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 0)))): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 1)))): 520fcfca6bce7e0c
-P6_states_focus_group Set(On("L3"), None, Bool(false)): 3b529f096d8b6de4
-P6_states_focus_group Set(Air("L3"), None, Num(6.25)): 653ff079a3232c22
-P6_states_focus_group Set(On("L3"), Some("far"), Bool(false)): 7621a5f1470fce89
-P6_states_focus_group Set(Air("L3"), Some("far"), Num(6.25)): 8979aaff2de55710
-P6_states_focus_group Set(On("L3"), Some("no L3"), Bool(true)): bd805ca25722d50b
-P6_states_focus_group Set(Air("L3"), Some("no L3"), Num(6.25)): 9edf46d6209d6c36
-P6_states_focus_group Clear(On("L3"), "no L3"): c9d9d8796e36d42b
-P6_states_focus_group Clear(Air("L3"), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), None, Num(123.0)): 9b22f10d6c33752e
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 1, field: "k", idx: None }), None, Num(-0.5)): e1c26ea70fef2f11
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 3b337531b234b6ad
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): 6faceb9b83cb22a5
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): 42267ce830d83b18
-P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): fd2600bd8ff12770
-P6_states_focus_group Clear(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L3", 0)))): d49689e26fcdf4e1
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L3", 1)))): 9bb0e2d95bf76b2e
-P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 0)))): 281f13034a1a5446
-P6_states_focus_group Clear(Stop, "far"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(Wave(0)), None, Num(0.9861327)): 5ea9e82abbf6ed17
-P6_states_focus_group Set(Sys(Wave(0)), Some("far"), Num(0.9861327)): 35f7ad7e19212277
-P6_states_focus_group Clear(Sys(Wave(0)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(Wave(1)), None, Num(1.0875618)): 1bef8ea98dbdb1a6
-P6_states_focus_group Set(Sys(Wave(1)), Some("far"), Num(1.0875618)): 0ab8a01e15c7f992
-P6_states_focus_group Clear(Sys(Wave(1)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(Wave(2)), None, Num(1.1562725)): a6abfaa1c750fdf0
-P6_states_focus_group Set(Sys(Wave(2)), Some("far"), Num(1.1562725)): 6654edc9cbb64844
-P6_states_focus_group Clear(Sys(Wave(2)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(WaveW(0)), None, Num(1.5)): 8b5075f59952d17a
-P6_states_focus_group Set(Sys(WaveW(0)), Some("far"), Num(1.5)): fb38b216e53a2588
-P6_states_focus_group Clear(Sys(WaveW(0)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(WaveW(1)), None, Num(1.5)): d2743cf72efca58a
-P6_states_focus_group Set(Sys(WaveW(1)), Some("far"), Num(1.5)): 57209b2163fe82bc
-P6_states_focus_group Clear(Sys(WaveW(1)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(WaveW(2)), None, Num(1.5)): 959b0c5a1d95ac90
-P6_states_focus_group Set(Sys(WaveW(2)), Some("far"), Num(1.5)): 87db76a122aee3ce
-P6_states_focus_group Clear(Sys(WaveW(2)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(Primary), None, Int(3)): 72a5fa4f5dbcedff
-P6_states_focus_group Set(Sys(Primary), Some("far"), Int(3)): d72aeba05b467851
-P6_states_focus_group Clear(Sys(Primary), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 39ae5313583557c9
-P6_states_focus_group Set(Sys(ApType), Some("far"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): d741c68e3da58436
-P6_states_focus_group Clear(Sys(ApType), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(ApValue), None, Num(10.5)): dca1ef7cbc829777
-P6_states_focus_group Set(Sys(ApValue), Some("far"), Num(10.5)): 8316ec6df1ab6bd4
-P6_states_focus_group Clear(Sys(ApValue), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 81c6cf8740b48196
-P6_states_focus_group Set(Sys(FieldType), Some("far"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 42e21ddc0b63ab84
-P6_states_focus_group Clear(Sys(FieldType), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldX(0)), None, Num(0.5)): 777aa69018083b05
-P6_states_focus_group Set(Sys(FieldX(0)), Some("far"), Num(0.5)): 67ed1830c9522e03
-P6_states_focus_group Clear(Sys(FieldX(0)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldY(0)), None, Num(0.5)): 24b4fb741b970359
-P6_states_focus_group Set(Sys(FieldY(0)), Some("far"), Num(0.5)): c031a65018b288ff
-P6_states_focus_group Clear(Sys(FieldY(0)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldW(0)), None, Num(1.5)): 7327f5de3e722dec
-P6_states_focus_group Set(Sys(FieldW(0)), Some("far"), Num(1.5)): 87ff7eabc501f66e
-P6_states_focus_group Clear(Sys(FieldW(0)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldX(1)), None, Num(0.5)): 69775a3b519f3649
-P6_states_focus_group Set(Sys(FieldX(1)), Some("far"), Num(0.5)): c785ed9b1bc250ef
-P6_states_focus_group Clear(Sys(FieldX(1)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldY(1)), None, Num(14.5)): bc842aace79c5097
-P6_states_focus_group Set(Sys(FieldY(1)), Some("far"), Num(14.5)): 216a4a65d3becd21
-P6_states_focus_group Clear(Sys(FieldY(1)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldW(1)), None, Num(1.5)): 980bd621b8979978
-P6_states_focus_group Set(Sys(FieldW(1)), Some("far"), Num(1.5)): ab667bbf8526fb22
-P6_states_focus_group Clear(Sys(FieldW(1)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldX(2)), None, Num(0.5)): 5ed1f871d3f67817
-P6_states_focus_group Set(Sys(FieldX(2)), Some("far"), Num(0.5)): 35d51cbb1f54f821
-P6_states_focus_group Clear(Sys(FieldX(2)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldY(2)), None, Num(20.5)): 710e7014f7536399
-P6_states_focus_group Set(Sys(FieldY(2)), Some("far"), Num(20.5)): 3bbbbed514b0a7bf
-P6_states_focus_group Clear(Sys(FieldY(2)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldW(2)), None, Num(1.5)): aa14b6658ab1e1ac
-P6_states_focus_group Set(Sys(FieldW(2)), Some("far"), Num(1.5)): 3deb7714225e732e
-P6_states_focus_group Clear(Sys(FieldW(2)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldX(3)), None, Num(10.5)): bc6b14dd6b984b37
-P6_states_focus_group Set(Sys(FieldX(3)), Some("far"), Num(10.5)): b2dfe1096569cf21
-P6_states_focus_group Clear(Sys(FieldX(3)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldY(3)), None, Num(10.5)): 69117587a6a0207d
-P6_states_focus_group Set(Sys(FieldY(3)), Some("far"), Num(10.5)): 7da7980005b99b4b
-P6_states_focus_group Clear(Sys(FieldY(3)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(FieldW(3)), None, Num(1.5)): 0ffa6d5f2b42f298
-P6_states_focus_group Set(Sys(FieldW(3)), Some("far"), Num(1.5)): 78c1df9187242262
-P6_states_focus_group Clear(Sys(FieldW(3)), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(ObjDist), None, Text("1000x")): 281f13034a1a5446
-P6_states_focus_group Set(Sys(ObjDist), Some("far"), Text("100000x")): 281f13034a1a5446
-P6_states_focus_group Clear(Sys(ObjDist), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Sys(Telecentric), None, Bool(true)): e77d6a4bfbf16a2c
-P6_states_focus_group Set(Sys(Telecentric), Some("far"), Bool(true)): 09f7cbe8f25b0f0c
-P6_states_focus_group Clear(Sys(Telecentric), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, None, Stop(None)): 281f13034a1a5446
-P6_states_focus_group Set(Stop, Some("far"), Stop(None)): 281f13034a1a5446
-P6_states_focus_group Clear(Stop, "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Shift(0), None, Num(0.75)): 48ddc65046fa10f4
-P6_states_focus_group Set(Shift(0), Some("far"), Num(1.5)): cd6165558ac787e7
-P6_states_focus_group Clear(Shift(0), "no L3"): 281f13034a1a5446
-P6_states_focus_group Set(Stop, None, Stop(Some(("L1", 0)))): 6bd3d42f5e331f14
-P6_states_focus_group Set(Stop, None, Stop(Some(("L2", 0)))): 3ccc42d464b0ecd2
-P6_states_focus_group Set(Stop, None, Stop(Some(("STO1", 0)))): 1bd2595dd2e94872
-P6_states_focus_group Set(Stop, None, Stop(Some(("L3", 0)))): 5600121fa3befab2
-P7_zmx_groups doc: 3cd205e32247b7b9
-P7_zmx_groups AddState { name: "copy", from: Some("g2 forward"), after: Some("g2 forward") }: f6e70b61910a506b
-P7_zmx_groups AddState { name: "fresh", from: None, after: Some("g2 forward") }: 62f980bf25666b98
-P7_zmx_groups MoveState("g2 forward", 1): 67e6872275061f9f
-P7_zmx_groups MoveState("g2 tilted", -1): 67e6872275061f9f
-P7_zmx_groups RemoveState("g2 tilted"): cebe348d86fa6751
-P7_zmx_groups RenameState("g2 forward", "renamed"): a37a0c5e3df162eb
-P7_zmx_groups Set(On("A0"), None, Bool(false)): 6f5a12e486771905
-P7_zmx_groups Set(Air("A0"), None, Num(6.25)): 120ec7494befb0f8
-P7_zmx_groups Set(On("A0"), Some("g2 forward"), Bool(false)): 016117792241aa9e
-P7_zmx_groups Set(Air("A0"), Some("g2 forward"), Num(6.25)): 15ed65f593c0ec1f
-P7_zmx_groups Set(On("A0"), Some("g2 tilted"), Bool(false)): 20963cabd323c490
-P7_zmx_groups Set(Air("A0"), Some("g2 tilted"), Num(6.25)): 43b7b5bc136e88ad
-P7_zmx_groups Clear(On("A0"), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Clear(Air("A0"), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), None, Num(123.0)): 5e16e7b1e907ffe9
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 62583224052d89ba
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "semi", idx: None }), None, Num(4.5)): d1abda6795296ba6
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), Some("g2 forward"), Num(123.0)): 8a3b6db8899d3e52
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 1, field: "k", idx: None }), Some("g2 forward"), Num(-0.5)): cd0f9e9975075a87
-P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "semi", idx: None }), Some("g2 forward"), Num(4.5)): da00638abbee7bdf
-P7_zmx_groups Clear(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 0)))): 253b6ccf91ef240e
-P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 1)))): 5d0727b1d7ac2d2d
-P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 4)))): 3cd205e32247b7b9
-P7_zmx_groups Clear(Stop, "g2 forward"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Wave(0)), None, Num(0.9861327)): 848a1bded15fa890
-P7_zmx_groups Set(Sys(Wave(0)), Some("g2 forward"), Num(0.9861327)): 0efd3e007bf4555f
-P7_zmx_groups Clear(Sys(Wave(0)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Wave(1)), None, Num(1.0875618)): 64220e71b73899d9
-P7_zmx_groups Set(Sys(Wave(1)), Some("g2 forward"), Num(1.0875618)): 355ef0093129a292
-P7_zmx_groups Clear(Sys(Wave(1)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Wave(2)), None, Num(1.1562725)): 5152efd63e9ed2d7
-P7_zmx_groups Set(Sys(Wave(2)), Some("g2 forward"), Num(1.1562725)): 1dc9350591893938
-P7_zmx_groups Clear(Sys(Wave(2)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(WaveW(0)), None, Num(1.5)): 6ecc9e29848fe365
-P7_zmx_groups Set(Sys(WaveW(0)), Some("g2 forward"), Num(1.5)): 1ac911d1246cda44
-P7_zmx_groups Clear(Sys(WaveW(0)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(WaveW(1)), None, Num(1.5)): 7db3bf847acbaa55
-P7_zmx_groups Set(Sys(WaveW(1)), Some("g2 forward"), Num(1.5)): 7842b630df08dc58
-P7_zmx_groups Clear(Sys(WaveW(1)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(WaveW(2)), None, Num(1.5)): 25f849adcf9752d7
-P7_zmx_groups Set(Sys(WaveW(2)), Some("g2 forward"), Num(1.5)): 26a311797cb74952
-P7_zmx_groups Clear(Sys(WaveW(2)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Primary), None, Int(3)): 497ec216ecf571d8
-P7_zmx_groups Set(Sys(Primary), Some("g2 forward"), Int(3)): c0168c6720d0a2b1
-P7_zmx_groups Clear(Sys(Primary), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): a51791b5d246833e
-P7_zmx_groups Set(Sys(ApType), Some("g2 forward"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 726570f373e302c2
-P7_zmx_groups Clear(Sys(ApType), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(ApValue), None, Num(10.5)): 8e17ab0a52a6e940
-P7_zmx_groups Set(Sys(ApValue), Some("g2 forward"), Num(10.5)): 9708b98347c2a448
-P7_zmx_groups Clear(Sys(ApValue), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): ebbc3a0f7068bec9
-P7_zmx_groups Set(Sys(FieldType), Some("g2 forward"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 044f7b27710761c4
-P7_zmx_groups Clear(Sys(FieldType), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldX(0)), None, Num(0.5)): abcb8e12011cb932
-P7_zmx_groups Set(Sys(FieldX(0)), Some("g2 forward"), Num(0.5)): 461c7c88c703ef8b
-P7_zmx_groups Clear(Sys(FieldX(0)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldY(0)), None, Num(0.5)): 427d54041e8e2d8e
-P7_zmx_groups Set(Sys(FieldY(0)), Some("g2 forward"), Num(0.5)): 9d43204f7b7f8227
-P7_zmx_groups Clear(Sys(FieldY(0)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldW(0)), None, Num(1.5)): a0dba7192ad6901b
-P7_zmx_groups Set(Sys(FieldW(0)), Some("g2 forward"), Num(1.5)): 10b26dbc873d27aa
-P7_zmx_groups Clear(Sys(FieldW(0)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldX(1)), None, Num(0.5)): a1630a67161639de
-P7_zmx_groups Set(Sys(FieldX(1)), Some("g2 forward"), Num(0.5)): a274597788662ae7
-P7_zmx_groups Clear(Sys(FieldX(1)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldY(1)), None, Num(14.5)): 9621d1ddb98ad340
-P7_zmx_groups Set(Sys(FieldY(1)), Some("g2 forward"), Num(14.5)): 045466ccc3d73539
-P7_zmx_groups Clear(Sys(FieldY(1)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldW(1)), None, Num(1.5)): 1c224ba21add4cff
-P7_zmx_groups Set(Sys(FieldW(1)), Some("g2 forward"), Num(1.5)): 806ddded34c7ad7e
-P7_zmx_groups Clear(Sys(FieldW(1)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldX(2)), None, Num(0.5)): b8e21c83c871e9c0
-P7_zmx_groups Set(Sys(FieldX(2)), Some("g2 forward"), Num(0.5)): 70663c1aa4a2a799
-P7_zmx_groups Clear(Sys(FieldX(2)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldY(2)), None, Num(20.5)): 9d506c01c930ec4e
-P7_zmx_groups Set(Sys(FieldY(2)), Some("g2 forward"), Num(20.5)): 0785d014bca58137
-P7_zmx_groups Clear(Sys(FieldY(2)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldW(2)), None, Num(1.5)): 481e820e6f53a35b
-P7_zmx_groups Set(Sys(FieldW(2)), Some("g2 forward"), Num(1.5)): 45f10f3558df679a
-P7_zmx_groups Clear(Sys(FieldW(2)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldX(3)), None, Num(10.5)): d5689c994625d840
-P7_zmx_groups Set(Sys(FieldX(3)), Some("g2 forward"), Num(10.5)): 121dc381568ec271
-P7_zmx_groups Clear(Sys(FieldX(3)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldY(3)), None, Num(10.5)): 53530e939e4dd55a
-P7_zmx_groups Set(Sys(FieldY(3)), Some("g2 forward"), Num(10.5)): 4062fdced8690e43
-P7_zmx_groups Clear(Sys(FieldY(3)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(FieldW(3)), None, Num(1.5)): 54c0883268df8f3f
-P7_zmx_groups Set(Sys(FieldW(3)), Some("g2 forward"), Num(1.5)): b1b841c7f375282e
-P7_zmx_groups Clear(Sys(FieldW(3)), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(ObjDist), None, Text("infx")): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(ObjDist), Some("g2 forward"), Text("infx")): 3cd205e32247b7b9
-P7_zmx_groups Clear(Sys(ObjDist), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Telecentric), None, Bool(true)): 3cd205e32247b7b9
-P7_zmx_groups Set(Sys(Telecentric), Some("g2 forward"), Bool(true)): 3cd205e32247b7b9
-P7_zmx_groups Clear(Sys(Telecentric), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Stop, None, Stop(None)): cae333130f97199c
-P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(None)): 3cd205e32247b7b9
-P7_zmx_groups Clear(Stop, "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Config("A0"), None, Int(2)): 3ac15dbaebb72b17
-P7_zmx_groups Set(Config("A0"), Some("g2 forward"), Int(2)): ecba7e2f070d0539
-P7_zmx_groups Clear(Config("A0"), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(ZShift("A0", 1), None, Num(0.5)): 49f50dae31a14b0c
-P7_zmx_groups Set(ZShift("A0", 1), Some("g2 forward"), Num(1.0)): a0ede1641b8488d9
-P7_zmx_groups Clear(ZShift("A0", 1), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(ZShift("A0", 2), None, Num(0.5)): 02db90ac64644a2a
-P7_zmx_groups Set(ZShift("A0", 2), Some("g2 forward"), Num(0.7)): a2edf924c5f720de
-P7_zmx_groups Clear(ZShift("A0", 2), "g2 tilted"): 3cd205e32247b7b9
-P7_zmx_groups Set(Stop, None, Stop(Some(("A0", 0)))): 0ea7ba92a1ed9edd
+P6_states_focus_group Clear(Air("STO1"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), None, Num(123.0)): 54563f44fd3e77b1
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), None, Num(-0.5)): f71c52d70a0c7ea8
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), None, Num(4.5)): c7ef5223019e1cea
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): 926b4a7ff22c74d8
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): c58b1a3aa7ab0221
+P6_states_focus_group Set(Face(Face { id: "STO1", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): 0c7aa3811e180731
+P6_states_focus_group Clear(Face(Face { id: "STO1", surf: 0, field: "r", idx: None }), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 0)))): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 1)))): 9cb6b4c320f733cf
+P6_states_focus_group Set(On("L3"), None, Bool(false)): b90ccd7bafada0dd
+P6_states_focus_group Set(Air("L3"), None, Num(6.25)): bf3563a54b6488ef
+P6_states_focus_group Set(On("L3"), Some("far"), Bool(false)): 0677aeee6926864a
+P6_states_focus_group Set(Air("L3"), Some("far"), Num(6.25)): fdfd42bfe184dda7
+P6_states_focus_group Set(On("L3"), Some("no L3"), Bool(true)): db924e781f16e43a
+P6_states_focus_group Set(Air("L3"), Some("no L3"), Num(6.25)): 463e5878a1508cfd
+P6_states_focus_group Clear(On("L3"), "no L3"): f5fa3a60dac6a2d0
+P6_states_focus_group Clear(Air("L3"), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), None, Num(123.0)): 0e78f9a1ed46585b
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 7482967a4c294bb4
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 89d158ce9a8f2484
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), Some("far"), Num(123.0)): c56ba00ed8886ea6
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 1, field: "k", idx: None }), Some("far"), Num(-0.5)): b364e866ab44df8f
+P6_states_focus_group Set(Face(Face { id: "L3", surf: 0, field: "semi", idx: None }), Some("far"), Num(4.5)): a5a09133470edd1b
+P6_states_focus_group Clear(Face(Face { id: "L3", surf: 0, field: "r", idx: None }), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L3", 0)))): 5a4e8401ffcacc1a
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("L3", 1)))): a7e6c9557ba6d65d
+P6_states_focus_group Set(Stop, Some("far"), Stop(Some(("STO1", 0)))): 7a203c1e7d862271
+P6_states_focus_group Clear(Stop, "far"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Wave(0)), None, Num(0.9861327)): fb298bf409cd894a
+P6_states_focus_group Set(Sys(Wave(0)), Some("far"), Num(0.9861327)): 5f07b7a84d3f76da
+P6_states_focus_group Clear(Sys(Wave(0)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Wave(1)), None, Num(1.0875618)): 4919284e59160551
+P6_states_focus_group Set(Sys(Wave(1)), Some("far"), Num(1.0875618)): 55ccca3dc89c2d87
+P6_states_focus_group Clear(Sys(Wave(1)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Wave(2)), None, Num(1.1562725)): 6db41e3f8939cac3
+P6_states_focus_group Set(Sys(Wave(2)), Some("far"), Num(1.1562725)): 130bf7a2b68b8b29
+P6_states_focus_group Clear(Sys(Wave(2)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(WaveW(0)), None, Num(1.5)): bde2a3eed7a4831d
+P6_states_focus_group Set(Sys(WaveW(0)), Some("far"), Num(1.5)): 4c237d2ef080b793
+P6_states_focus_group Clear(Sys(WaveW(0)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(WaveW(1)), None, Num(1.5)): ca3b361b53a0b44d
+P6_states_focus_group Set(Sys(WaveW(1)), Some("far"), Num(1.5)): 21e79a7a66dcd493
+P6_states_focus_group Clear(Sys(WaveW(1)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(WaveW(2)), None, Num(1.5)): 9d171055bcab41e3
+P6_states_focus_group Set(Sys(WaveW(2)), Some("far"), Num(1.5)): a30983b411eb6831
+P6_states_focus_group Clear(Sys(WaveW(2)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Primary), None, Int(3)): fcc60c9284844472
+P6_states_focus_group Set(Sys(Primary), Some("far"), Int(3)): 7d6646d4ef87d252
+P6_states_focus_group Clear(Sys(Primary), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): e8d99a5d0b4908a4
+P6_states_focus_group Set(Sys(ApType), Some("far"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 0ad1b0c0ecd1aca7
+P6_states_focus_group Clear(Sys(ApType), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(ApValue), None, Num(10.5)): 076d69644bbae4aa
+P6_states_focus_group Set(Sys(ApValue), Some("far"), Num(10.5)): 4063e8176ee70c51
+P6_states_focus_group Clear(Sys(ApValue), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 96b2fdc673ac36e1
+P6_states_focus_group Set(Sys(FieldType), Some("far"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 21f8e18f668832b9
+P6_states_focus_group Clear(Sys(FieldType), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldX(0)), None, Num(0.5)): d0db317fb83e54a8
+P6_states_focus_group Set(Sys(FieldX(0)), Some("far"), Num(0.5)): ee46a6fbb1a95312
+P6_states_focus_group Clear(Sys(FieldX(0)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldY(0)), None, Num(0.5)): 960de47092c71694
+P6_states_focus_group Set(Sys(FieldY(0)), Some("far"), Num(0.5)): 33ec3480869f44c6
+P6_states_focus_group Clear(Sys(FieldY(0)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldW(0)), None, Num(1.5)): 0f0084a1a5a69717
+P6_states_focus_group Set(Sys(FieldW(0)), Some("far"), Num(1.5)): ec85c5ae9befd08b
+P6_states_focus_group Clear(Sys(FieldW(0)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldX(1)), None, Num(0.5)): a6c984258d7b5824
+P6_states_focus_group Set(Sys(FieldX(1)), Some("far"), Num(0.5)): 36b94ec37a308b06
+P6_states_focus_group Clear(Sys(FieldX(1)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldY(1)), None, Num(14.5)): b499584f55060fca
+P6_states_focus_group Set(Sys(FieldY(1)), Some("far"), Num(14.5)): 124d13360c29247c
+P6_states_focus_group Clear(Sys(FieldY(1)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldW(1)), None, Num(1.5)): 769fded995e8f08b
+P6_states_focus_group Set(Sys(FieldW(1)), Some("far"), Num(1.5)): 2afab011bb46a0df
+P6_states_focus_group Clear(Sys(FieldW(1)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldX(2)), None, Num(0.5)): e0df170130e9024a
+P6_states_focus_group Set(Sys(FieldX(2)), Some("far"), Num(0.5)): 2db3654de822103c
+P6_states_focus_group Clear(Sys(FieldX(2)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldY(2)), None, Num(20.5)): 7d3236dda9413d54
+P6_states_focus_group Set(Sys(FieldY(2)), Some("far"), Num(20.5)): 087fb4df184e7c76
+P6_states_focus_group Clear(Sys(FieldY(2)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldW(2)), None, Num(1.5)): 8500aa4093fd1657
+P6_states_focus_group Set(Sys(FieldW(2)), Some("far"), Num(1.5)): e0168f8ffbedc13b
+P6_states_focus_group Clear(Sys(FieldW(2)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldX(3)), None, Num(10.5)): cade055be0955dea
+P6_states_focus_group Set(Sys(FieldX(3)), Some("far"), Num(10.5)): bfe7b2e85470ee9c
+P6_states_focus_group Clear(Sys(FieldX(3)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldY(3)), None, Num(10.5)): 02fc5a49bde8a8a0
+P6_states_focus_group Set(Sys(FieldY(3)), Some("far"), Num(10.5)): a77af59351f1422a
+P6_states_focus_group Clear(Sys(FieldY(3)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(FieldW(3)), None, Num(1.5)): ec261d3b4e86cfab
+P6_states_focus_group Set(Sys(FieldW(3)), Some("far"), Num(1.5)): cf15dfa156c214ff
+P6_states_focus_group Clear(Sys(FieldW(3)), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(ObjDist), None, Text("1000x")): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(ObjDist), Some("far"), Text("100000x")): 7a203c1e7d862271
+P6_states_focus_group Clear(Sys(ObjDist), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Telecentric), None, Bool(true)): 34683e99913cb3d7
+P6_states_focus_group Set(Sys(Telecentric), Some("far"), Bool(true)): 6aff45dd6c179f0d
+P6_states_focus_group Clear(Sys(Telecentric), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, None, Stop(None)): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, Some("far"), Stop(None)): 7a203c1e7d862271
+P6_states_focus_group Clear(Stop, "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Shift(0), None, Num(0.75)): 2a40e074f012dd9f
+P6_states_focus_group Set(Shift(0), Some("far"), Num(1.5)): ef4463c081f4fe74
+P6_states_focus_group Clear(Shift(0), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Stop, None, Stop(Some(("L1", 0)))): 47bc6e164ef21845
+P6_states_focus_group Set(Stop, None, Stop(Some(("L2", 0)))): f1d1ffc00d6b0705
+P6_states_focus_group Set(Stop, None, Stop(Some(("STO1", 0)))): 8e20bca47bf30605
+P6_states_focus_group Set(Stop, None, Stop(Some(("L3", 0)))): ecdab6a42f57776f
+P7_zmx_groups doc: f7d0be1d8b8cb2c4
+P7_zmx_groups AddState { name: "copy", from: Some("g2 forward"), after: Some("g2 forward") }: 8b43ff5473c112ae
+P7_zmx_groups AddState { name: "fresh", from: None, after: Some("g2 forward") }: 2bdcae31a8a559df
+P7_zmx_groups MoveState("g2 forward", 1): c34c8696c9365846
+P7_zmx_groups MoveState("g2 tilted", -1): c34c8696c9365846
+P7_zmx_groups RemoveState("g2 tilted"): 9959d81fba5b437e
+P7_zmx_groups RenameState("g2 forward", "renamed"): 8e22678f0e1dcf00
+P7_zmx_groups Set(On("A0"), None, Bool(false)): c1d96b859d99d756
+P7_zmx_groups Set(Air("A0"), None, Num(6.25)): 43a00b697bdfb8a1
+P7_zmx_groups Set(On("A0"), Some("g2 forward"), Bool(false)): ba82ebeec10ab5b7
+P7_zmx_groups Set(Air("A0"), Some("g2 forward"), Num(6.25)): 96132ca7ed4633e0
+P7_zmx_groups Set(On("A0"), Some("g2 tilted"), Bool(false)): 8499dc2195e46049
+P7_zmx_groups Set(Air("A0"), Some("g2 tilted"), Num(6.25)): cd06d9d35c58019a
+P7_zmx_groups Clear(On("A0"), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Clear(Air("A0"), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), None, Num(123.0)): 11fbac8e8ec2ee02
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 8cb43fd72f94047d
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 671ebf29c4dd72b1
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), Some("g2 forward"), Num(123.0)): 0e13d268b7865663
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 1, field: "k", idx: None }), Some("g2 forward"), Num(-0.5)): b9e476935f3998b2
+P7_zmx_groups Set(Face(Face { id: "A0", surf: 0, field: "semi", idx: None }), Some("g2 forward"), Num(4.5)): 5d37d28e1b4ef382
+P7_zmx_groups Clear(Face(Face { id: "A0", surf: 0, field: "r", idx: None }), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 0)))): 6e398b9d703c714f
+P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 1)))): e590b47a007f10e0
+P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(Some(("A0", 4)))): f7d0be1d8b8cb2c4
+P7_zmx_groups Clear(Stop, "g2 forward"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Wave(0)), None, Num(0.9861327)): 05b7b1ac35189afd
+P7_zmx_groups Set(Sys(Wave(0)), Some("g2 forward"), Num(0.9861327)): 4460d1b7aefc2bd6
+P7_zmx_groups Clear(Sys(Wave(0)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Wave(1)), None, Num(1.0875618)): a08e61e2e8f41164
+P7_zmx_groups Set(Sys(Wave(1)), Some("g2 forward"), Num(1.0875618)): 033591169b078753
+P7_zmx_groups Clear(Sys(Wave(1)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Wave(2)), None, Num(1.1562725)): 48bf29ac0c186aea
+P7_zmx_groups Set(Sys(Wave(2)), Some("g2 forward"), Num(1.1562725)): 042d257d784d6129
+P7_zmx_groups Clear(Sys(Wave(2)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(WaveW(0)), None, Num(1.5)): 8553bf0ef46eece8
+P7_zmx_groups Set(Sys(WaveW(0)), Some("g2 forward"), Num(1.5)): 0e26b5c869dd512b
+P7_zmx_groups Clear(Sys(WaveW(0)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(WaveW(1)), None, Num(1.5)): ded0531faa0295b8
+P7_zmx_groups Set(Sys(WaveW(1)), Some("g2 forward"), Num(1.5)): 6e37136c013e613b
+P7_zmx_groups Clear(Sys(WaveW(1)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(WaveW(2)), None, Num(1.5)): 3d570fbf8ce0eaea
+P7_zmx_groups Set(Sys(WaveW(2)), Some("g2 forward"), Num(1.5)): 8bd92640e7d2ba71
+P7_zmx_groups Clear(Sys(WaveW(2)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Primary), None, Int(3)): 09016571e37996d5
+P7_zmx_groups Set(Sys(Primary), Some("g2 forward"), Int(3)): 602ab74156c70806
+P7_zmx_groups Clear(Sys(Primary), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(ApType), None, Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 1347d534e6500c5b
+P7_zmx_groups Set(Sys(ApType), Some("g2 forward"), Choice(1, ["epd", "fnum", "na", "float", "pwfn", "cone"])): 5891bd84dbded17f
+P7_zmx_groups Clear(Sys(ApType), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(ApValue), None, Num(10.5)): acfec38c3708b78d
+P7_zmx_groups Set(Sys(ApValue), Some("g2 forward"), Num(10.5)): 7cd2c8682988cdf9
+P7_zmx_groups Clear(Sys(ApValue), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldType), None, Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 98700bcd62ef5474
+P7_zmx_groups Set(Sys(FieldType), Some("g2 forward"), Choice(1, ["angle", "object_height", "paraxial_image_height", "real_image_height", "solve"])): 477217f153d01c7d
+P7_zmx_groups Clear(Sys(FieldType), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldX(0)), None, Num(0.5)): 4dc877903ebb9497
+P7_zmx_groups Set(Sys(FieldX(0)), Some("g2 forward"), Num(0.5)): 8983e136f190c01e
+P7_zmx_groups Clear(Sys(FieldX(0)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldY(0)), None, Num(0.5)): 680a54013d805d8b
+P7_zmx_groups Set(Sys(FieldY(0)), Some("g2 forward"), Num(0.5)): 33bcd31b3fed4b62
+P7_zmx_groups Clear(Sys(FieldY(0)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldW(0)), None, Num(1.5)): b785965871157306
+P7_zmx_groups Set(Sys(FieldW(0)), Some("g2 forward"), Num(1.5)): 17ab50f7482fcb7b
+P7_zmx_groups Clear(Sys(FieldW(0)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldX(1)), None, Num(0.5)): 1976c4a040e2a0fb
+P7_zmx_groups Set(Sys(FieldX(1)), Some("g2 forward"), Num(0.5)): d55388d26f853a32
+P7_zmx_groups Clear(Sys(FieldX(1)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldY(1)), None, Num(14.5)): d6f90d7f3378e18d
+P7_zmx_groups Set(Sys(FieldY(1)), Some("g2 forward"), Num(14.5)): 503873d41278f3e0
+P7_zmx_groups Clear(Sys(FieldY(1)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldW(1)), None, Num(1.5)): bbbb689938399802
+P7_zmx_groups Set(Sys(FieldW(1)), Some("g2 forward"), Num(1.5)): d4b687c68844992f
+P7_zmx_groups Clear(Sys(FieldW(1)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldX(2)), None, Num(0.5)): 2272835558d0880d
+P7_zmx_groups Set(Sys(FieldX(2)), Some("g2 forward"), Num(0.5)): c5b203daf19c4ee0
+P7_zmx_groups Clear(Sys(FieldX(2)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldY(2)), None, Num(20.5)): 8ae2399e5d090c4b
+P7_zmx_groups Set(Sys(FieldY(2)), Some("g2 forward"), Num(20.5)): d377015e3433a722
+P7_zmx_groups Clear(Sys(FieldY(2)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldW(2)), None, Num(1.5)): 52ff2ed4130ce446
+P7_zmx_groups Set(Sys(FieldW(2)), Some("g2 forward"), Num(1.5)): 82ffe2e71289532b
+P7_zmx_groups Clear(Sys(FieldW(2)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldX(3)), None, Num(10.5)): 66170c1ba914068d
+P7_zmx_groups Set(Sys(FieldX(3)), Some("g2 forward"), Num(10.5)): 5e0f56ad47aa8918
+P7_zmx_groups Clear(Sys(FieldX(3)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldY(3)), None, Num(10.5)): b9529d7eb4f8df4f
+P7_zmx_groups Set(Sys(FieldY(3)), Some("g2 forward"), Num(10.5)): c3d6df1cb806fec6
+P7_zmx_groups Clear(Sys(FieldY(3)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(FieldW(3)), None, Num(1.5)): 70318c76fee1ff42
+P7_zmx_groups Set(Sys(FieldW(3)), Some("g2 forward"), Num(1.5)): b2e27245efe2506f
+P7_zmx_groups Clear(Sys(FieldW(3)), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(ObjDist), None, Text("infx")): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(ObjDist), Some("g2 forward"), Text("infx")): f7d0be1d8b8cb2c4
+P7_zmx_groups Clear(Sys(ObjDist), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Telecentric), None, Bool(true)): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Telecentric), Some("g2 forward"), Bool(true)): f7d0be1d8b8cb2c4
+P7_zmx_groups Clear(Sys(Telecentric), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Stop, None, Stop(None)): d8486c43c30e67bf
+P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(None)): f7d0be1d8b8cb2c4
+P7_zmx_groups Clear(Stop, "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Config("A0"), None, Int(2)): e551b8911ef30480
+P7_zmx_groups Set(Config("A0"), Some("g2 forward"), Int(2)): 27dc6173cad8c107
+P7_zmx_groups Clear(Config("A0"), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(ZShift("A0", 1), None, Num(0.5)): 95351260326bf2ed
+P7_zmx_groups Set(ZShift("A0", 1), Some("g2 forward"), Num(1.0)): 6072144fd16df524
+P7_zmx_groups Clear(ZShift("A0", 1), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(ZShift("A0", 2), None, Num(0.5)): 4372e65701cd48ff
+P7_zmx_groups Set(ZShift("A0", 2), Some("g2 forward"), Num(0.7)): 914eae72f760e4e7
+P7_zmx_groups Clear(ZShift("A0", 2), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Stop, None, Stop(Some(("A0", 0)))): e0803ab4e52a31d8
 P8_catalog_two doc: 4a7bd4ff04d0b508
 P8_catalog_two AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: 402e64b7b4e45d74
 P8_catalog_two AddState { name: "fresh", from: None, after: Some("Config 1") }: 60bebc03b693dfc3

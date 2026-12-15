@@ -32,10 +32,10 @@ P2_off_air None: e5267449046e201f
 P3_fold None: ed72e8c38c7ef4d8
 P4_double_pass None: f52d7cde98f28411
 P5_triplet_blocks None: ac626327e765d555
-P6_states_focus_group None: f8c06cad7e5966be
-P6_states_focus_group Some("far"): e21c3014c3317df4
-P6_states_focus_group Some("near"): f242b51953ee5927
-P6_states_focus_group Some("no L3"): 3bed1b3a0080b5e9
+P6_states_focus_group None: 0858762229555bbe
+P6_states_focus_group Some("far"): 38cb3e4eacf7dd04
+P6_states_focus_group Some("near"): b18b700ad9c731d7
+P6_states_focus_group Some("no L3"): b7839bcd3766da19
 P7_zmx_groups None: 5a4faaceae93d0a2
 P7_zmx_groups Some("g2 forward"): f58731f0b2313feb
 P7_zmx_groups Some("g2 tilted"): 8ac9471e2a217c4e

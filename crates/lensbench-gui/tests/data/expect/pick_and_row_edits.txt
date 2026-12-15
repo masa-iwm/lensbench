@@ -241,7 +241,7 @@ P18_swap_two On("B") (28): aa8836064d9a3737
 P18_swap_two Air("B") (28): 50d2c370d944f275
 P18_swap_two Face(Face { id: "A", surf: 0, field: "r", idx: None }) (28): 6fbd10bfdc8d95d6
 P18_swap_two Face(Face { id: "B", surf: 0, field: "r", idx: None }) (28): 5df5f947782f89ea
-P19_tube_cage doc: 26ee2501206c3c94
+P19_tube_cage doc: bef49e6d93598d78
 P19_tube_cage plain AddRow(Face(Face { id: "stop", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
 P19_tube_cage Sys(Wave(0)) (21): 4739e5df886ba8f7
 P19_tube_cage Sys(WaveW(0)) (21): eabc71c102f61eda
@@ -374,7 +374,7 @@ P22_swap_ideal_pair Sys(Telecentric) (25): dccd36c35ad42709
 P22_swap_ideal_pair On("L") (28): 7ed76a7e69d4e603
 P22_swap_ideal_pair Air("L") (28): 78abddeaaf65aa2c
 P22_swap_ideal_pair Face(Face { id: "L", surf: 0, field: "r", idx: None }) (28): 4befa6d10c98a234
-P23_stage_ranges doc: ab0697b587c5c15e
+P23_stage_ranges doc: a584f2c3f40bf79a
 P23_stage_ranges Sys(Wave(0)) (21): 9e5a2a1435c907d4
 P23_stage_ranges Sys(WaveW(0)) (21): 3fb8cc6c5cbc4217
 P23_stage_ranges Sys(Primary) (21): b172cbee6383cd89
@@ -589,7 +589,7 @@ P4_double_pass On("M1") (25): 1e044da03ee8f3ad
 P4_double_pass Air("M1") (25): 7f40d28b796920ea
 P4_double_pass Face(Face { id: "L", surf: 0, field: "r", idx: None }) (25): e051fdee3585574e
 P4_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (25): 235b39012157b140
-P5_triplet_blocks doc: e2f33145c6c8bde7
+P5_triplet_blocks doc: 6bf8b97d2303474a
 P5_triplet_blocks plain AddRow(Face(Face { id: "Z1", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
 P5_triplet_blocks Sys(Wave(0)) (28): 26da5bc72e731b90
 P5_triplet_blocks Sys(Wave(1)) (28): c85492c27c492c61
@@ -626,7 +626,7 @@ P5_triplet_blocks Face(Face { id: "Z1", surf: 0, field: "r", idx: None }) (31): 
 P5_triplet_blocks Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (31): 7b62a1984b2d4c95
 P5_triplet_blocks Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (30): 7482ff5ee1a09c6a
 P5_triplet_blocks Face(Face { id: "Z2", surf: 0, field: "r", idx: None }) (31): d877367a4e105fbb
-P6_states_focus_group doc: 281f13034a1a5446
+P6_states_focus_group doc: 7a203c1e7d862271
 P6_states_focus_group Sys(Wave(0)) (29): 33d44dff63971463
 P6_states_focus_group Sys(Wave(1)) (29): 0135c9cf3a09ff03
 P6_states_focus_group Sys(Wave(2)) (29): 7d4a1ee78dd48cd4
@@ -663,7 +663,7 @@ P6_states_focus_group Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (3
 P6_states_focus_group Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (32): 3a0e020aa713374e
 P6_states_focus_group Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (31): 95d086ca406866e6
 P6_states_focus_group Face(Face { id: "L3", surf: 0, field: "r", idx: None }) (32): 483fed0347814b29
-P7_zmx_groups doc: 3cd205e32247b7b9
+P7_zmx_groups doc: f7d0be1d8b8cb2c4
 P7_zmx_groups Sys(Wave(0)) (28): 3fb1d1bb3a1bafac
 P7_zmx_groups Sys(Wave(1)) (28): 3ca36885b4cb2571
 P7_zmx_groups Sys(Wave(2)) (28): 6acc94a289c944fe

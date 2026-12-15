@@ -14,9 +14,9 @@ P17_zoom_three_groups Some(("L1", 1)): 8bdb78a4f36b4c4f
 P17_zoom_three_groups Some(("L2", 0)): 1bc1ff99732655f6
 P17_zoom_three_groups Some(("L2", 1)): b7b6167afd2cc247
 P18_swap_two None: 4541915c5972ced1
-P19_tube_cage None: a0ae478160a5325b
-P19_tube_cage Some(("L1", 0)): 3ea158b0cdfcdee1
-P19_tube_cage Some(("L1", 1)): 2de1bf767f04cc4a
+P19_tube_cage None: db006999559d718f
+P19_tube_cage Some(("L1", 0)): 0b2ba124517d19a5
+P19_tube_cage Some(("L1", 1)): ce609d500d2ab94e
 P1_tilted None: 0fe0ed37f48ba748
 P1_tilted Some(("L", 0)): f0548a0ce36e1d6a
 P1_tilted Some(("L", 1)): 5e666ad8e913fa97
@@ -26,9 +26,9 @@ P21_dispersion_balance Some(("LENS", 0)): d6584bf1ed354c25
 P21_dispersion_balance Some(("LENS", 1)): d29e8f9e1d79ad6a
 P22_swap_ideal_pair None: 41f42d919fc13084
 P22_swap_ideal_pair Some(("L", 0)): a787dc12c3a69382
-P23_stage_ranges None: ab0697b587c5c15e
-P23_stage_ranges Some(("L1", 0)): 130901ec6910f2b8
-P23_stage_ranges Some(("L1", 1)): b8f8a08da006b3e9
+P23_stage_ranges None: a584f2c3f40bf79a
+P23_stage_ranges Some(("L1", 0)): 610a053acb6162c4
+P23_stage_ranges Some(("L1", 1)): d883098a16d40595
 P24_tube_spacer None: 6521fe79f7c1b3be
 P25_delay_line None: 3275ff51ff7de518
 P26_arm_stops None: 46390d5cb121d31f
@@ -46,8 +46,8 @@ P3_fold Some(("L", 1)): f37e81782eafe30e
 P4_double_pass None: d9655269938d6e56
 P4_double_pass Some(("L", 0)): abfd5f782dba812c
 P4_double_pass Some(("L", 1)): 0d9e4a344d866b87
-P5_triplet_blocks None: 7d71394bebe8f372
-P6_states_focus_group None: 281f13034a1a5446
-P7_zmx_groups None: cae333130f97199c
+P5_triplet_blocks None: d757c2d9a81694a5
+P6_states_focus_group None: 7a203c1e7d862271
+P7_zmx_groups None: d8486c43c30e67bf
 P8_catalog_two None: f7e0b2ca77eba31b
 P9_catalog_three None: 2d2c2bbf0e23f14a

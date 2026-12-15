@@ -28,9 +28,9 @@ P17_zoom_three_groups at the end (S1): 55479680fe6e66b9
 P18_swap_two before A (S1): dae5f281a818ce52
 P18_swap_two before B (S1): 18ed9cf9b7adb7b8
 P18_swap_two at the end (S1): 0e52bcbd1125bdee
-P19_tube_cage before stop (S1): 37e35a07133eada8
-P19_tube_cage before L1 (S1): c9d07b358b7ea7da
-P19_tube_cage at the end (S1): d45e6211e068094a
+P19_tube_cage before stop (S1): 3594915b3b975e5c
+P19_tube_cage before L1 (S1): 29b69096bffa42de
+P19_tube_cage at the end (S1): a454cba14929164e
 P1_tilted before L (S1): f4dc45820d540451
 P1_tilted at the end (S1): 4c20da786c7bd09b
 P20_mach_zehnder before BS1 (S1): b4b2316fef2fcb9d
@@ -44,9 +44,9 @@ P21_dispersion_balance before BS2 (S1): 0894eec978bee902
 P21_dispersion_balance at the end (S1): 81c32e857a51f200
 P22_swap_ideal_pair before L (S1): 6145c3df7158f1e3
 P22_swap_ideal_pair at the end (S1): 3ce287ecb8152a77
-P23_stage_ranges before stop (S1): f0d89a063950c123
-P23_stage_ranges before L1 (S1): 4e99b195ba45b1c9
-P23_stage_ranges at the end (S1): 270830e0a4d6c395
+P23_stage_ranges before stop (S1): 532d1234da5f97df
+P23_stage_ranges before L1 (S1): c683ddb2a4314ef5
+P23_stage_ranges at the end (S1): 368db3ee19503ed1
 P24_tube_spacer before L1 (S1): 598298f545c9468b
 P24_tube_spacer before L2 (S1): 30f63614253f9061
 P24_tube_spacer at the end (S1): b6777a214586c8ef
@@ -72,18 +72,18 @@ P3_fold at the end (S1): 29bd9546615149e0
 P4_double_pass before L (S1): 61881291c48c7ae1
 P4_double_pass before M1 (S1): 0ab3ea7f209959cf
 P4_double_pass at the end (S1): 0ab3ea7f209959cf
-P5_triplet_blocks before Z1 (S1): 947f9e4b5582dceb
-P5_triplet_blocks before L2 (S1): b2035409727fe89b
-P5_triplet_blocks before STO1 (S1): 6fffc9089b7f10ad
-P5_triplet_blocks before Z2 (S1): 8d4944fda3ba92e1
-P5_triplet_blocks at the end (S1): a3a4c33b29c133e1
-P6_states_focus_group before L1 (S1): 163c148dbff82bbd
-P6_states_focus_group before L2 (S1): f71c506cbd7c70ab
-P6_states_focus_group before STO1 (S1): 289cecee8434523f
-P6_states_focus_group before L3 (S1): 8e3b40abbfc981e5
-P6_states_focus_group at the end (S1): f7c1c800a872e337
-P7_zmx_groups before A0 (S1): 23ee4a79b15d447c
-P7_zmx_groups at the end (S1): 216650e4867d8906
+P5_triplet_blocks before Z1 (S1): 57b25e07333d08c0
+P5_triplet_blocks before L2 (S1): 1f87472df2d1946c
+P5_triplet_blocks before STO1 (S1): e61a3f4ef0ec9692
+P5_triplet_blocks before Z2 (S1): efa4773b7a2ff86e
+P5_triplet_blocks at the end (S1): 9c651b71c97a2032
+P6_states_focus_group before L1 (S1): eaaee797d19f3d60
+P6_states_focus_group before L2 (S1): 7da3c3883b2fdd9a
+P6_states_focus_group before STO1 (S1): 234cccaa1463271a
+P6_states_focus_group before L3 (S1): 01de39e1634d9dca
+P6_states_focus_group at the end (S1): d65c43b81b3e2c38
+P7_zmx_groups before A0 (S1): a85a091faa005be1
+P7_zmx_groups at the end (S1): 23e9d611cd439c87
 P8_catalog_two before PCX-100 (S1): 93a1235f3c8bc156
 P8_catalog_two before ACH-45 (S1): 5778763fd3e3fc1a
 P8_catalog_two at the end (S1): d04f5153277c4e34

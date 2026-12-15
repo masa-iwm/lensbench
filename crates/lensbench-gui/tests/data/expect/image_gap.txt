@@ -1,9 +1,9 @@
 mirror_in_group None: 25468eadb4ab86c0
 P3_fold None: 4a1f686ec1b7fe5a
-P5_triplet_blocks None: 943df6ad85fd90e8
-P6_states_focus_group None: 743a07cfd90b9114
-P6_states_focus_group Some("near"): 1bb4fe886c13d3c2
-P7_zmx_groups None: b1ebc7c4de8efd8a
+P5_triplet_blocks None: a5933e6e5ce37b4b
+P6_states_focus_group None: 7c9ca22abdc311cd
+P6_states_focus_group Some("near"): fb5b8deab6d072b9
+P7_zmx_groups None: 1f2cefa6c3046273
 P8_catalog_two None: 94690c51284025ed
 P11_flat_double_pass None: 762403e02a899873
 P12_tilted_flat_double_pass None: d4edcc7b91a5068e
