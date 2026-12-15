@@ -51,11 +51,8 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64, bool) {
         Some(f) if !f.is_empty() && registered(&r.vendor, &r.part, f) => {
             Pick::new_catalog_item(&r.vendor, &r.part)
         }
-        Some(f) if !f.is_empty() => {
-            let mut p = Pick::new_user_item(f, &r.part);
-            *p.vendor_mut() = r.vendor.clone();
-            p
-        }
+        // 社名はカタログのファイルから（文書に書かない）
+        Some(f) if !f.is_empty() => Pick::new_user_item(f, &r.part),
         _ => Pick::new_catalog(&r.vendor, &r.part),
     };
     (p, air, true)

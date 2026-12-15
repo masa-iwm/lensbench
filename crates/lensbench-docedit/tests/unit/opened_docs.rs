@@ -933,7 +933,7 @@ fn a_catalog_mirror_keeps_its_source() {
          "surface_edits": [{"surface": 0, "set": {"semi": 6}}]},
         { "type": "air", "t": 30 }] });
     let mut p = picks(&open(&v, Path::new("/")).unwrap()).remove(0);
-    assert_eq!((p.part_vendor(), p.part_no()), ("V", "PM-1"));
+    assert_eq!((p.part_vendor(), p.part_no()), ("V".into(), "PM-1".into()));
     assert_eq!(p.mirror_semi(), 6.0);
     p.set_mirror_coat("HR");
     p.set_mirror(lensbench_docedit::combo::MirrorData {

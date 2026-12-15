@@ -470,11 +470,8 @@ fn detached_splitter_expands_the_same() {
     let cat2 = dir.join("parts.json");
     std::fs::write(&cat2, v.to_string()).unwrap();
     // プロジェクトに使い方を書いていないカタログの BS
-    let p = crate::combo::Pick::held(
-        crate::combo::ElemKind::Splitter,
-        &serde_json::json!({"type": "splitter", "id": "BS1",
-            "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}),
-    )
+    let p = crate::combo::Pick::held(&serde_json::json!({"type": "splitter", "id": "BS1",
+            "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}))
     .unwrap();
     assert!(p.splitter_source().is_some());
     let before = sys(&p);

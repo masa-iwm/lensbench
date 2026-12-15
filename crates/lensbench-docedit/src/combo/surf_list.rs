@@ -9,7 +9,7 @@ use super::{ElemKind, Pick, SurfRow};
 impl Pick {
     /// 面の並びの行（面の並びでなければ空）
     pub fn surf_rows(&self) -> Vec<SurfRow> {
-        if self.kind != ElemKind::Surfaces {
+        if self.kind() != ElemKind::Surfaces {
             return Vec::new();
         }
         match &self.block {

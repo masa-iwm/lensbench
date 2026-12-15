@@ -58,70 +58,30 @@ impl Pick {
     /// lensbench 形式の品（ユーザーカタログの項目か登録されたカタログの品）か（群として入るので、反転・前面の
     /// 絞りを持たない）
     pub fn is_user_item(&self) -> bool {
-        self.kind == ElemKind::Catalog && self.block.item_source().is_some()
+        self.kind() == ElemKind::Catalog && self.block.item_source().is_some()
     }
 
-    /// 型番（カタログの玉はブロックの part・item、カタログの鏡・BS は欄）
-    pub fn part_no(&self) -> &str {
-        match (&self.kind, &self.block) {
-            (ElemKind::Catalog, b) if b.user_item().is_some() => &b.user_item().unwrap().item,
-            (
-                ElemKind::Catalog,
-                Block::Import {
-                    source: ImportSource::Catalog(PartRef { part, .. }),
-                    ..
-                },
-            ) => part,
-            (
-                ElemKind::Catalog,
-                Block::Lens {
-                    source: LensSource::Catalog { part, .. },
-                    ..
-                },
-            ) => part,
-            (ElemKind::Catalog, _) => "",
-            (
-                ElemKind::Mirror,
-                Block::Mirror {
-                    source: Some(s), ..
-                },
-            ) => s.name().1,
-            _ => &self.part,
-        }
+    /// 型番（カタログの玉・品・鏡の出どころ。ほかとそのまま持つブロックは空）
+    pub fn part_no(&self) -> String {
+        self.part().1
     }
 
-    /// 社の名前（カタログの玉・鏡・BS はブロックの出どころ。ユーザーカタログの項目はカタログの vendor か無ければ
+    /// 社の名前（カタログの玉・鏡はブロックの出どころ。ユーザーカタログの項目はカタログの vendor か無ければ
     /// フォルダの名前）
-    pub fn part_vendor(&self) -> &str {
-        match (&self.kind, &self.block) {
-            (
-                ElemKind::Catalog,
-                Block::Lens {
-                    source: LensSource::Catalog { vendor, .. },
-                    ..
-                },
-            ) => vendor,
-            (ElemKind::Catalog, Block::Lens { .. }) => "",
-            (
-                ElemKind::Catalog,
-                Block::Import {
-                    source: ImportSource::Catalog(PartRef { vendor, .. }),
-                    ..
-                },
-            ) => vendor,
-            (
-                ElemKind::Mirror,
-                Block::Mirror {
-                    source: Some(s), ..
-                },
-            ) => s.name().0,
-            _ => &self.vendor,
+    pub fn part_vendor(&self) -> String {
+        self.part().0
+    }
+
+    fn part(&self) -> (String, String) {
+        match self.raw {
+            true => Default::default(),
+            false => crate::row_view::part(&self.block).unwrap_or_default(),
         }
     }
 
     /// ユーザーカタログの項目のファイル（ほかは空）
     pub fn user_file(&self) -> &str {
-        match (&self.kind, &self.block) {
+        match (&self.kind(), &self.block) {
             (ElemKind::Catalog, b) => b.user_item().map_or("", |u| &u.path),
             _ => "",
         }

@@ -112,7 +112,7 @@ impl Pick {
     pub fn set_custom(&mut self, c: &CustomLens) {
         let mut rows = self.lens_rows();
         rows.resize_with(2, SurfRow::default);
-        let flat = self.kind == ElemKind::Plate;
+        let flat = self.kind() == ElemKind::Plate;
         rows[0].radius = if flat { 0.0 } else { c.r1 };
         rows[1].radius = if flat { 0.0 } else { c.r2 };
         rows[0].t = c.t;
@@ -125,15 +125,15 @@ impl Pick {
 }
 
 /// 新しい自作の玉・平板（平板は厚さ 3 mm の平行平板）
-pub(super) fn new_lens(p: &mut Pick) {
-    let c = match p.kind {
-        ElemKind::Plate => CustomLens {
+pub(super) fn new_lens(p: &mut Pick, plate: bool) {
+    let c = match plate {
+        true => CustomLens {
             r1: 0.0,
             r2: 0.0,
             t: 3.0,
             ..CustomLens::default()
         },
-        _ => CustomLens::default(),
+        false => CustomLens::default(),
     };
     p.set_block(Block::Lens {
         id: String::new(),
@@ -149,8 +149,15 @@ pub(super) fn new_lens(p: &mut Pick) {
 }
 
 /// 玉のブロックの面が平板か（2 面とも平面で、同じ半径、前の面にガラス、ほかの項目なし）
-pub(crate) fn is_plate(ss: &[Value]) -> bool {
-    let rows: Vec<SurfRow> = ss.iter().map(crate::combo_from::row).collect();
+pub(crate) fn is_plate(ss: &[lensbench_project::SurfSpec]) -> bool {
+    // 面の JSON にするのは平らな 2 面だけ（毎画面の種類の判定で、玉ごとに JSON にしない）
+    if ss.len() != 2 || ss.iter().any(|s| s.curv() != Ok(0.0)) || ss[0].medium.is_none() {
+        return false;
+    }
+    let rows: Vec<SurfRow> = ss
+        .iter()
+        .map(|s| crate::combo_from::row(&serde_json::to_value(s).unwrap_or_default()))
+        .collect();
     rows.len() == 2
         && rows.iter().all(|r| {
             r.kind == SurfKind::Standard && r.radius == 0.0 && r.conic == 0.0 && r.more.is_empty()

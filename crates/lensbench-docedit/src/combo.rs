@@ -337,9 +337,9 @@ impl ElemKind {
 /// など）があれば読まない（既定の値で黙って読むと、戻した文書の値が変わる）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pick {
-    pub(crate) kind: ElemKind,
-    pub(crate) vendor: String,
-    pub(crate) part: String,
+    /// 欄で書けないブロックをそのまま持つ（種類は [`ElemKind::Raw`]）。ほかの種類はブロックから決める
+    /// （[`crate::row_view::kind`]）
+    pub(crate) raw: bool,
     /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     pub(crate) block: lensbench_project::Block,
@@ -356,9 +356,7 @@ pub struct SurfEdit {
 impl Default for Pick {
     fn default() -> Self {
         Pick {
-            kind: ElemKind::Catalog,
-            vendor: String::new(),
-            part: String::new(),
+            raw: false,
             // 既定の種類（カタログの玉）の空のブロック
             block: raw::empty_catalog(),
         }
@@ -377,7 +375,7 @@ impl Pick {
 
     /// 前面を絞りにできる要素（玉のブロックになるもの。ユーザーカタログの項目は群なので除く）
     pub fn can_stop_front(&self) -> bool {
-        match self.kind {
+        match self.kind() {
             ElemKind::Catalog => !self.is_user_item(),
             ElemKind::Lens | ElemKind::Plate | ElemKind::Zmx | ElemKind::ZmxRange => true,
             _ => false,
@@ -386,7 +384,7 @@ impl Pick {
 
     /// 絞りの要素か、前面を絞りにした玉か、.zmx の絞りを使う取り込み（範囲に絞りの面があるときだけ）
     pub fn is_stop(&self) -> bool {
-        match self.kind {
+        match self.kind() {
             ElemKind::Stop => true,
             ElemKind::Raw => self.raw_is_stop(),
             ElemKind::ZmxRange => self.stop_front() && self.range_has_stop(),
@@ -411,12 +409,14 @@ impl Pick {
 
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
-            kind,
+            raw: kind == ElemKind::Raw,
             ..Pick::default()
         };
         match kind {
-            ElemKind::Catalog => {}
-            ElemKind::Lens | ElemKind::Plate => custom_lens::new_lens(&mut p),
+            ElemKind::Catalog | ElemKind::Raw => {}
+            ElemKind::Lens | ElemKind::Plate => {
+                custom_lens::new_lens(&mut p, kind == ElemKind::Plate)
+            }
             ElemKind::Mirror => {
                 mirror::new_mirror(&mut p);
             }
@@ -465,14 +465,13 @@ impl Pick {
                     .expect("prism block"),
                 );
             }
-            _ => {}
         }
         p
     }
 
     /// 一覧・図に出す名前
     pub fn label(&self) -> String {
-        match self.kind {
+        match self.kind() {
             ElemKind::Catalog => format!("{} {}", self.part_vendor(), self.part_no())
                 .trim()
                 .to_string(),
@@ -532,14 +531,14 @@ impl Pick {
     pub fn out_block(&self, id: &str) -> lensbench_project::Block {
         let mut b = self.block.clone();
         // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
-        let unnamed_air = self.kind == ElemKind::Raw
+        let unnamed_air = self.kind() == ElemKind::Raw
             && self.id().is_empty()
             && matches!(b, lensbench_project::Block::Air { .. });
         if !unnamed_air {
             *b.id_mut() = id.to_string();
         }
         if let (ElemKind::ZmxRange, lensbench_project::Block::Import { groups, .. }) =
-            (self.kind, &mut b)
+            (self.kind(), &mut b)
         {
             *groups = self.zgroups_out();
         }

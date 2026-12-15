@@ -702,7 +702,7 @@ impl ComboDoc {
                     with: Box::new(p.out_block(&id)),
                 }];
                 // 型番を id にしていた玉は、新しい品の型番（使われていれば `型番#2`…）に付け直す
-                if p.id().is_empty() && lensbench_docedit::fig_edit::part_id(p.part_no()) != id {
+                if p.id().is_empty() && lensbench_docedit::fig_edit::part_id(&p.part_no()) != id {
                     let d = apply(t, &ops)?;
                     let to = new_id(&d, p);
                     if to != id {

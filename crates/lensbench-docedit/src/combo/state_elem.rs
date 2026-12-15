@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 /// 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡は置き方の tilt。ほかは decenter・tilt）
 pub(crate) fn place_keys(p: &Pick) -> &'static [&'static str] {
-    match p.kind {
+    match p.kind() {
         ElemKind::Mirror => &["fold", "tilt"],
         _ => &["decenter", "tilt"],
     }
@@ -18,7 +18,7 @@ pub(crate) fn place_keys(p: &Pick) -> &'static [&'static str] {
 /// 状態の値の表 m から要素 p の偏心・傾きを読む（片方だけなら、もう片方は基本の値）
 pub(crate) fn read_place(p: &Pick, m: &Map<String, Value>) -> Option<StatePlace> {
     let arr = |v: &Value, i: usize| v.get(i).and_then(Value::as_f64).unwrap_or(0.0);
-    if p.kind == ElemKind::Mirror {
+    if p.kind() == ElemKind::Mirror {
         // 往路を戻るかを後から変えても、持っている方を読む
         let t = m.get("fold").or_else(|| m.get("tilt"))?;
         return Some(StatePlace {
@@ -43,7 +43,7 @@ pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static st
     let Some(pl) = pl else {
         return keys.iter().map(|k| (*k, None)).collect();
     };
-    match p.kind {
+    match p.kind() {
         ElemKind::Mirror if p.mirror().back => vec![
             ("fold", None),
             ("tilt", Some(json!([pl.tilt[0], pl.tilt[1], 0.0]))),
@@ -62,12 +62,12 @@ pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static st
 impl Pick {
     /// 状態ごとに偏心・傾きを変えられる要素か（置き方を持つ要素と鏡）
     pub fn has_state_place(&self) -> bool {
-        place_fields(self.kind) || self.kind == ElemKind::Mirror
+        place_fields(self.kind()) || self.kind() == ElemKind::Mirror
     }
 
     /// 状態によらない偏心・傾き（鏡はブロックの傾き）
     pub fn base_place(&self) -> StatePlace {
-        if self.kind == ElemKind::Mirror {
+        if self.kind() == ElemKind::Mirror {
             let [x, y] = self.mirror_tilt();
             return StatePlace {
                 decenter: [0.0; 2],
@@ -82,7 +82,7 @@ impl Pick {
 
     /// 状態によらない偏心・傾きを pl に（鏡はブロックの傾き）
     pub fn set_base_place(&mut self, pl: StatePlace) {
-        if self.kind == ElemKind::Mirror {
+        if self.kind() == ElemKind::Mirror {
             self.set_mirror_tilt([pl.tilt[0], pl.tilt[1]]);
         } else {
             self.set_decenter(pl.decenter);

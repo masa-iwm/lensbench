@@ -4,11 +4,10 @@
 use crate::combo::{ApShape, ElemKind};
 use crate::i18n::trf;
 use lensbench_project::rows::Row;
-use lensbench_project::{
-    Block, ImportFile, ImportSource, LensSource, ShapeKind, SurfAperture, SurfSpec, UserRef,
-};
+use lensbench_project::{Block, ImportFile, ImportSource, LensSource, SurfAperture, UserRef};
 
-/// 空気中の面 1 つの開口・遮蔽（厚さ 0 の面に開口だけ）なら、その形
+/// 開口の要素で持てる面のブロック（面 1 つ、厚さ 0、知っている形の開口）なら、その形。開口の要素が書くのは
+/// 厚さ 0・開口・半径だけなので、曲率・ガラス・膜などほかの項目があれば面の並び
 pub fn ap_shape(b: &Block) -> Option<ApShape> {
     let Block::Surfaces { surfaces, .. } = b else {
         return None;
@@ -16,17 +15,25 @@ pub fn ap_shape(b: &Block) -> Option<ApShape> {
     let [s] = surfaces.as_slice() else {
         return None;
     };
-    if s.t != 0.0 || s.curv() != Ok(0.0) || s.medium.as_ref().is_some_and(|m| !m.is_air()) {
+    if s.t != 0.0 || s.curv() != Ok(0.0) || s.medium.is_some() {
         return None;
     }
-    Some(match s.aperture.as_ref()? {
+    let shape = match s.aperture.as_ref()? {
         SurfAperture::Circular { .. } => ApShape::Circle,
         SurfAperture::Rect { .. } => ApShape::Rect,
         SurfAperture::Ellipse { .. } => ApShape::Ellipse,
         SurfAperture::Obscuration { .. } => ApShape::Obscuration,
         SurfAperture::Spider { .. } => ApShape::Spider,
         SurfAperture::Floating { .. } => return None,
-    })
+    };
+    // 書く項目は面の JSON で見る（形の種類が増えても、欄の無い項目を落とさない）
+    let only_ap = serde_json::to_value(s).is_ok_and(|v| {
+        v.as_object().is_some_and(|o| {
+            o.keys()
+                .all(|k| matches!(k.as_str(), "t" | "aperture" | "semi"))
+        })
+    });
+    only_ap.then_some(shape)
 }
 
 /// ブロックの要素の種類（合流・検出器・群・プリズムは [`ElemKind::Raw`]）
@@ -36,26 +43,7 @@ pub fn kind(b: &Block) -> ElemKind {
             LensSource::Catalog { .. } => ElemKind::Catalog,
             LensSource::Zmx { .. } => ElemKind::Zmx,
             LensSource::Surfaces { surfaces } => {
-                // 欄の玉（2 面で半径・ガラスがそろう）のうち、両面が平らなもの
-                let plain = |s: &SurfSpec| {
-                    s.conic == 0.0
-                        && s.asph.is_empty()
-                        && s.coating.is_empty()
-                        && s.comment.is_empty()
-                        && s.aperture.is_none()
-                        && !s.ignore
-                        && s.coordinate_break.is_none()
-                        && s.before.is_none()
-                        && s.after.is_none()
-                        && s.action.is_none()
-                        && s.shape == ShapeKind::Standard
-                        && s.curv().is_ok_and(|c| c == 0.0)
-                };
-                let plate = match surfaces.as_slice() {
-                    [a, b] => plain(a) && plain(b) && a.medium.is_some() && a.semi == b.semi,
-                    _ => false,
-                };
-                if plate {
+                if crate::combo::custom_lens::is_plate(surfaces) {
                     ElemKind::Plate
                 } else {
                     ElemKind::Lens

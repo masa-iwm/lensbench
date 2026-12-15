@@ -185,7 +185,7 @@ impl Pick {
         if key.starts_with(crate::combo_tree::CB_FIELD) {
             return false;
         }
-        match self.kind {
+        match self.kind() {
             ElemKind::Lens => self.write_lens(rel, key, v),
             ElemKind::Surfaces => {
                 // 面の並びの面 rel は、座標ブレークを除いて数えた rel 番目の行（向きは変えない）
@@ -308,7 +308,7 @@ impl Pick {
     /// 要素に面を足す（レンズデータの表の挿入）。pos は系の並びの向きで、足す面の前にある要素の面の数
     /// （座標ブレークを除く）。足した面は厚さ 0 の平面で、前後と同じ媒質にするので系は変わらない
     fn insert_rows(&mut self, pos: usize) -> Result<(), String> {
-        match self.kind {
+        match self.kind() {
             ElemKind::Lens => {
                 let mut rows = self.lens_rows();
                 let n = rows.len();
@@ -360,7 +360,7 @@ impl Pick {
 
     /// 要素の面 rel（系の並びの向き、座標ブレークを除く）を消す（レンズデータの表の削除）
     fn delete_rows(&mut self, rel: usize) -> Result<(), String> {
-        match self.kind {
+        match self.kind() {
             ElemKind::Lens => {
                 let mut rows = self.lens_rows();
                 let n = rows.len();
@@ -407,7 +407,7 @@ impl Pick {
         self.insert_rows(pos)?;
         self.shift_faces(&|i| Some(if i >= pos { i + 1 } else { i }));
         // 玉の端に足すと、空気との境目は足した面に移る。端の面の膜の上書きも新しい端の面へ（透過・偏光を変えない）
-        if self.kind == ElemKind::Lens && (pos == 0 || pos == n) {
+        if self.kind() == ElemKind::Lens && (pos == 0 || pos == n) {
             let (from, to) = if pos == 0 { (1, 0) } else { (n - 1, n) };
             self.with_edits(|v| {
                 for e in v.iter_mut() {

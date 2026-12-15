@@ -78,7 +78,7 @@ impl ElemDoc {
             .and_then(|m| read_place(&pick, m))
             .unwrap_or_else(|| pick.base_place());
         let config = m
-            .filter(|_| pick.kind == ElemKind::ZmxRange)
+            .filter(|_| pick.kind() == ElemKind::ZmxRange)
             .and_then(|m| m.get("source"))
             .and_then(|s| config_of(&pick, s))
             .unwrap_or_else(|| pick.zmx_config());
@@ -155,7 +155,7 @@ impl ElemDoc {
         let mut pk = self.pick.clone();
         let (es, es0) = (&self.es, &before.es);
         let mut st = Map::new();
-        if es.on != es0.on && pk.kind.has_on() {
+        if es.on != es0.on && pk.kind().has_on() {
             match state {
                 Some(_) => {
                     st.insert("on".into(), Value::from(es.on));
@@ -173,7 +173,7 @@ impl ElemDoc {
                 _ => pk.set_base_place(es.place),
             }
         }
-        if es.config != es0.config && pk.kind == ElemKind::ZmxRange {
+        if es.config != es0.config && pk.kind() == ElemKind::ZmxRange {
             match state {
                 Some(_) => {
                     let mut src = pk.block(id)["source"].clone();

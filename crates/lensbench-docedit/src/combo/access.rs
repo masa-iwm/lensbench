@@ -7,23 +7,6 @@ use super::{ElemKind, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 use serde_json::Value;
 
-/// 値を返す読み口と、&mut の口
-macro_rules! copy_field {
-    ($($get:ident, $set:ident, $mut_:ident, $f:ident: $t:ty;)*) => {
-        $(
-            pub fn $get(&self) -> $t {
-                self.$f.clone()
-            }
-            pub fn $set(&mut self, v: $t) {
-                self.$f = v;
-            }
-            pub fn $mut_(&mut self) -> &mut $t {
-                &mut self.$f
-            }
-        )*
-    };
-}
-
 /// 参照を返す読み口と、&mut の口
 macro_rules! ref_field {
     ($($get:ident, $mut_:ident, $f:ident: $t:ty;)*) => {
@@ -39,13 +22,16 @@ macro_rules! ref_field {
 }
 
 impl Pick {
-    copy_field! {
-        kind, set_kind, kind_mut, kind: ElemKind;
+    /// 要素の種類（そのまま持つブロックのほかはブロックから決める）
+    pub fn kind(&self) -> ElemKind {
+        if self.raw {
+            ElemKind::Raw
+        } else {
+            crate::row_view::kind(&self.block)
+        }
     }
 
     ref_field! {
-        vendor, vendor_mut, vendor: String;
-        part, part_mut, part: String;
         typed_block, typed_block_mut, block: lensbench_project::Block;
     }
 

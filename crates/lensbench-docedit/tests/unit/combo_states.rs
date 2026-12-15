@@ -136,11 +136,8 @@ fn import_groups_live_in_the_block() {
         json!([{"id": "G1", "name": "G1", "from": 2, "to": 3}])
     );
     // 基本の移動はブロックの群の値（開いたプロジェクトの値）
-    let mut p = Pick::held(
-        ElemKind::ZmxRange,
-        &json!({"type": "import", "source": {"file": {"path": ""}},
-            "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}),
-    )
+    let mut p = Pick::held(&json!({"type": "import", "source": {"file": {"path": ""}},
+            "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}))
     .unwrap();
     p.with_zgroups(|gs| {
         gs.insert(
@@ -164,12 +161,9 @@ fn import_group_faces_follow_the_range() {
     use serde_json::json;
     let edits = |p: &Pick| p.block("Z")["groups"][0]["surface_edits"].clone();
     let fresh = || {
-        Pick::held(
-            ElemKind::ZmxRange,
-            &json!({"type": "import", "source": {"file": {"path": ""}},
+        Pick::held(&json!({"type": "import", "source": {"file": {"path": ""}},
                 "groups": [{"id": "G1", "from": 2, "to": 4,
-                    "surface_edits": [{"surface": 1, "set": {"radius": 50.0}}]}]}),
-        )
+                    "surface_edits": [{"surface": 1, "set": {"radius": 50.0}}]}]}))
         .unwrap()
     };
     let mut p = fresh();

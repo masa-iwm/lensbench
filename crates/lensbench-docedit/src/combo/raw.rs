@@ -35,14 +35,15 @@ pub fn read_block(v: &Value) -> Result<Block, String> {
 impl Pick {
     /// ブロックの JSON をそのまま持つ要素
     pub fn raw(block: &Value) -> Result<Pick, String> {
-        Pick::held(ElemKind::Raw, block)
+        let mut p = Pick::held(block)?;
+        p.raw = true;
+        Ok(p)
     }
 
-    /// 種類 kind の要素で、ブロック（id を除く）を持つもの
-    pub fn held(kind: ElemKind, block: &Value) -> Result<Pick, String> {
-        let b = read_block(block)?;
-        let mut p = Pick::new(kind);
-        p.set_block(b);
+    /// ブロック（id を除く）を持つ要素（種類はブロックから）
+    pub fn held(block: &Value) -> Result<Pick, String> {
+        let mut p = Pick::default();
+        p.set_block(read_block(block)?);
         Ok(p)
     }
 
@@ -89,7 +90,7 @@ impl Pick {
 
     /// そのまま持つ合流のブロック（並びの最後に置き、後に空気を置かない）
     pub fn is_join(&self) -> bool {
-        self.kind == ElemKind::Raw && matches!(self.block, Block::Join { .. })
+        self.kind() == ElemKind::Raw && matches!(self.block, Block::Join { .. })
     }
 
     /// そのまま持つブロックが絞りか（絞りのブロック・前面を絞りにした玉・絞りを残す取り込み）

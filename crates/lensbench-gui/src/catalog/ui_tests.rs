@@ -382,7 +382,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     let t = h.state().doc.truth_ref();
     let p = lensbench_docedit::doc_edit::pick_in(t, "L1").unwrap();
     assert_eq!(
-        (p.part_no(), h.state().doc.view().ids()[k].as_str()),
+        (p.part_no().as_str(), h.state().doc.view().ids()[k].as_str()),
         ("SL-254-50", "L1")
     );
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる

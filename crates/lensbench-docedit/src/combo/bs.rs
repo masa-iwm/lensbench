@@ -361,7 +361,7 @@ impl Pick {
 
     /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
     pub fn set_bs(&mut self, b: &Bs) {
-        if self.kind != ElemKind::Splitter || self.bs() == *b {
+        if self.kind() != ElemKind::Splitter || self.bs() == *b {
             return;
         }
         let mut v = serde_json::to_value(&self.block).unwrap_or_else(|_| json!({}));

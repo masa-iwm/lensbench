@@ -218,7 +218,7 @@ pub fn new_id(p: &Project, pick: &Pick) -> String {
         }
     }
     walk(&p.blocks, &mut taken);
-    let part = part_id(pick.part_no());
+    let part = part_id(&pick.part_no());
     let catalog = pick.kind() == ElemKind::Catalog && !part.is_empty();
     let base = if catalog {
         part

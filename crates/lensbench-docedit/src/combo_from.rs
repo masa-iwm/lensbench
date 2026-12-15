@@ -413,11 +413,12 @@ pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sy
     Ok(t.snap())
 }
 
-/// 種類 kind の要素で、ブロック b（id も）を持つもの
-fn held(kind: ElemKind, b: &Block) -> Pick {
-    let mut p = Pick::new(kind);
-    p.block = b.clone();
-    p
+/// ブロック b（id も）を持つ要素。raw ならそのまま持つ要素（[`ElemKind::Raw`]）
+fn held(raw: bool, b: &Block) -> Pick {
+    Pick {
+        raw,
+        block: b.clone(),
+    }
 }
 
 /// 分岐のある BS のブロック（口の先 ports を持つ）
@@ -446,7 +447,7 @@ fn elem_or_raw(b: &Block) -> R<Pick> {
         let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
         crate::combo_tree::edit_items(&v)?;
     }
-    let mut p = elem_or_raw_inner(&b)?;
+    let mut p = fits_fields(&b);
     if !es.is_empty() {
         match p.block.faces_mut() {
             Some(f) => f.surface_edits = es,
@@ -456,8 +457,9 @@ fn elem_or_raw(b: &Block) -> R<Pick> {
     Ok(p)
 }
 
-fn elem_or_raw_inner(b: &Block) -> R<Pick> {
-    // 欄の値を書き戻したブロックが元と同じか（id は比べない）
+/// 要素の下書き: 欄の値を書き戻すと元と同じブロック（id は比べない）になるなら欄の要素、ならなければブロックを
+/// そのまま持つ要素。ブロックを JSON にして比べるので重い（下書きを作るときだけ。種類は [`Pick::kind`]）
+fn fits_fields(b: &Block) -> Pick {
     let same = |p: &Pick| -> bool {
         let one = |v: Value| -> Option<Value> {
             let mut v = v;
@@ -472,86 +474,57 @@ fn elem_or_raw_inner(b: &Block) -> R<Pick> {
     };
     match elem(b) {
         // BS は欄で書けない項目もブロックに残して持つ（口の先の並びもブロックの `ports` のまま）
-        Ok(p) if p.kind == ElemKind::Splitter || same(&p) => Ok(p),
-        _ => Ok(held(ElemKind::Raw, b)),
+        Some(p) if p.kind() == ElemKind::Splitter || same(&p) => p,
+        _ => held(true, b),
     }
 }
 
-/// 要素のブロック 1 つ
-fn elem(b: &Block) -> R<Pick> {
+/// 要素のブロック 1 つを欄の要素に（欄の形に書き直す所だけ書き直す）。欄で持てない形なら None
+fn elem(b: &Block) -> Option<Pick> {
     use lensbench_project::{ImportSource, LensSource};
-    Ok(match b {
-        Block::Lens { source, .. } => match source {
-            LensSource::Catalog { .. } => held(ElemKind::Catalog, b),
-            LensSource::Zmx { .. } => held(ElemKind::Zmx, b),
-            LensSource::Surfaces { surfaces } => {
-                if surfaces.len() < 2 {
-                    return Err("lens with less than 2 surfaces".into());
-                }
-                let ss: Vec<Value> = surfaces
-                    .iter()
-                    .map(|s| serde_json::to_value(s).unwrap_or_default())
-                    .collect();
-                // 玉の中の面は欄の面か座標ブレーク（Jones などの面は面の表に書き戻せないので、ブロックのまま）
-                if ss.iter().map(row).any(|r| {
-                    !matches!(
+    match b {
+        Block::Lens {
+            source: LensSource::Surfaces { surfaces },
+            ..
+        } => {
+            // 玉の中の面は欄の面か座標ブレーク（Jones などの面は面の表に書き戻せないので、ブロックのまま）
+            let fits = surfaces.len() >= 2
+                && surfaces.iter().all(|s| {
+                    let r = row(&serde_json::to_value(s).unwrap_or_default());
+                    matches!(
                         r.kind,
                         crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
                     )
-                }) {
-                    return Ok(held(ElemKind::Raw, b));
-                }
-                let kind = if crate::combo::custom_lens::is_plate(&ss) {
-                    ElemKind::Plate
-                } else {
-                    ElemKind::Lens
-                };
-                held(kind, b)
-            }
-        },
-        Block::Import { source, .. } => match source {
-            ImportSource::User(u) => {
-                // 社名はカタログのファイルから（ファイルに書かない）
-                let mut p = held(ElemKind::Catalog, b);
-                p.vendor = crate::combo::catalog_vendor(&u.path);
-                p
-            }
-            ImportSource::Catalog(_) => held(ElemKind::Catalog, b),
-            ImportSource::File(_) => {
-                let mut p = held(ElemKind::ZmxRange, b);
-                // 名前と同じ id は持たない（書き出すときに名前を id にする）
-                p.with_zgroups(|gs| {
-                    for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
-                        g.id.clear();
-                    }
                 });
-                p
-            }
-        },
-        Block::Mirror { .. } => held(ElemKind::Mirror, b),
-        Block::Stop { .. } => held(ElemKind::Stop, b),
-        Block::Surfaces { .. }
-            if crate::combo::aperture::is_aperture_block(
-                &serde_json::to_value(b).unwrap_or_default(),
-            ) =>
-        {
-            held(ElemKind::Aperture, b)
+            fits.then(|| held(false, b))
         }
-        Block::Surfaces { .. } => {
+        Block::Import {
+            source: ImportSource::File(_),
+            ..
+        } => {
+            let mut p = held(false, b);
+            // 名前と同じ id は持たない（書き出すときに名前を id にする）
+            p.with_zgroups(|gs| {
+                for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
+                    g.id.clear();
+                }
+            });
+            Some(p)
+        }
+        Block::Surfaces { .. } if crate::row_view::ap_shape(b).is_none() => {
             // 面は既定の値を書かない形に（型で読み直したプロジェクトは既定の値も書く）
-            let mut p = held(ElemKind::Surfaces, b);
+            let mut p = held(false, b);
             let rows = p.surf_rows();
             p.set_surf_rows(&rows);
-            p
+            Some(p)
         }
-        Block::Splitter { .. } => held(ElemKind::Splitter, b),
         Block::Group { .. }
         | Block::Join { .. }
         | Block::Air { .. }
         | Block::Detector(_)
-        | Block::Pass { .. } => held(ElemKind::Raw, b),
-        Block::Prism { .. } => held(ElemKind::Prism, b),
-    })
+        | Block::Pass { .. } => None,
+        _ => Some(held(false, b)),
+    }
 }
 
 /// 面 1 つ（欄の無い SurfSpec の値は more に持つ。書き戻すと同じ面になる）

@@ -564,9 +564,7 @@ impl McRead for McDoc {
 
 /// 開口・遮蔽の面のブロック（置き方の行が無い）
 fn aperture(b: &Block) -> bool {
-    lensbench_docedit::combo::aperture::is_aperture_block(
-        &serde_json::to_value(b).unwrap_or_default(),
-    )
+    lensbench_docedit::row_view::ap_shape(b).is_some()
 }
 
 /// 要素のブロックを木の順に（群の中・分岐のある BS の口の先も。空気・検出器・群は要素でない）

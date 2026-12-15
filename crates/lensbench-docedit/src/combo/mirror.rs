@@ -64,7 +64,7 @@ impl Pick {
     /// 鏡の半径・円錐係数・往路を戻るか（鏡でなければ既定）
     pub fn mirror(&self) -> MirrorData {
         match &self.block {
-            Block::Mirror { surface, back, .. } if self.kind == ElemKind::Mirror => MirrorData {
+            Block::Mirror { surface, back, .. } if self.kind() == ElemKind::Mirror => MirrorData {
                 radius: surface.radius.unwrap_or_else(|| match surface.c {
                     Some(c) if c != 0.0 => 1.0 / c,
                     _ => 0.0,
@@ -178,7 +178,6 @@ impl Pick {
 
 /// 新しい鏡の要素（平面、45° 折り曲げ、半直径 12.7 mm）
 pub(super) fn new_mirror(p: &mut Pick) {
-    debug_assert_eq!(p.kind, ElemKind::Mirror);
     p.set_block(
         read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "surface": { "semi": 12.7 } }))
             .expect("mirror block"),

@@ -112,7 +112,9 @@ fn split(
             } else {
                 Pick::new(part.0)
             };
-            q.kind = part.0;
+            // 種類は中身のブロックから（元がそのまま持つブロックでも、分けた先は欄の要素）
+            let mut kind = part.0;
+            q.raw = false;
             // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
             q.set_block(Pick::new(part.0).block);
             // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
@@ -139,12 +141,12 @@ fn split(
                 r.glass.clear();
             }
             // 1 面の玉は書けないので面の並びに（ガラスの無い 2 面も）
-            if q.kind == ElemKind::Lens && rs.len() < 2 {
-                q.kind = ElemKind::Surfaces;
+            if kind == ElemKind::Lens && rs.len() < 2 {
+                kind = ElemKind::Surfaces;
                 q.set_block(Pick::new(ElemKind::Surfaces).block);
             }
             // 玉は行を玉のブロックの面に、面の並びは面に
-            if q.kind == ElemKind::Lens {
+            if kind == ElemKind::Lens {
                 q.set_lens_rows(&rs);
             } else {
                 q.set_surf_rows(&rs);

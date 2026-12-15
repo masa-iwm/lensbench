@@ -51,7 +51,7 @@ impl Pick {
 
     /// プリズムの欄をブロックに書く（変わらなければ書かない）。カタログのプリズムは使い方の項目だけ
     pub fn set_prism(&mut self, s: &PrismSpec) {
-        if self.kind != ElemKind::Prism || self.prism().as_ref() == Some(s) {
+        if self.kind() != ElemKind::Prism || self.prism().as_ref() == Some(s) {
             return;
         }
         if let Block::Prism { spec, source, .. } = &mut self.block {
