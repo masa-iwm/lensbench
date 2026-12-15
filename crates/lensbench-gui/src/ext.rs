@@ -343,6 +343,15 @@ pub(crate) fn detector_json(
     detector(kind).map(|d| d.object.json(vals, false))
 }
 
+/// 検出器の種類 kind がセンサ（`sensor.` の欄。カタログのカメラを参照できる）を持つか
+pub(crate) fn takes_sensor(kind: &str) -> bool {
+    detector(kind).is_some_and(|d| {
+        crate::argform::object_specs(&d.object, None)
+            .iter()
+            .any(|s| s.name.starts_with("sensor."))
+    })
+}
+
 /// kind の検出器
 pub fn detector(kind: &str) -> Option<Detector> {
     if kind == lensbench_project::light::CAMERA {

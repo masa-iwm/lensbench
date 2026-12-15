@@ -1,0 +1,108 @@
+//! カタログのカメラ・光源を置く筋書き
+
+use super::*;
+
+/// カタログの一覧の行を押す（列が広く横にはみ出すので、行の左の端）
+fn pick_row(d: &mut Drive, name: &str) {
+    let r = d.find(name, Some(egui::accesskit::Role::Row));
+    d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
+}
+
+/// 系の最後のブロックと光源（文書の正）
+fn last_and_sources(d: &mut Drive) -> (Value, Value) {
+    let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    let last = v["blocks"]
+        .as_array()
+        .and_then(|b| b.last().cloned())
+        .unwrap_or_default();
+    (last, v["sources"].clone())
+}
+
+/// カタログのカメラと光源: 見本のカタログ（LBD）のカメラを選び「検出器のセンサにする」→ 最後に camera のブロックで、
+/// センサはカタログの参照 → 系の設定でモードを選ぶ → 「値を写す」で品の値になり参照が外れる。光源の品を選び
+/// 「光源に足す」→ プロジェクトの光源がカタログの参照で、パワーは品の最大と 1 mW の小さい方
+#[test]
+fn flow_catalog_camera_and_source() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("catalog camera and source", args);
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.settle();
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    let (b, _) = last_and_sources(&mut d);
+    assert_eq!(b["type"], "camera", "[camera] {b}");
+    assert_eq!(
+        b["sensor"],
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}}),
+        "[camera] {b}"
+    );
+    // 系の設定のパネルが前に来る。検出器の欄でモードを選ぶ
+    d.press_where("Detector", |l| l.starts_with("Detector"));
+    d.choose("Mode", 0, "8bit");
+    let (b, _) = last_and_sources(&mut d);
+    assert_eq!(b["sensor"]["mode"], "8bit", "[camera mode] {b}");
+    d.press("Copy values");
+    let (b, _) = last_and_sources(&mut d);
+    assert!(b["sensor"].get("catalog").is_none(), "[copy values] {b}");
+    assert_eq!(
+        (&b["sensor"]["pixels"], &b["sensor"]["bits"]),
+        (&json!([2448, 2048]), &json!(8)),
+        "[copy values] {b}"
+    );
+    // 光源
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    // 表は見える行だけを描くので、検索で絞る
+    d.type_into("Part, vendor, glass", 0, "SLD");
+    pick_row(&mut d, "LB SLD-840");
+    d.press("💡 Add as a light source");
+    let (_, s) = last_and_sources(&mut d);
+    assert_eq!(
+        s,
+        json!([{"id": "S1", "catalog": {"vendor": "LB", "part": "SLD-840"}, "power_w": 0.001}]),
+        "[source] {s}"
+    );
+}
+
+/// 光量の通し計算の光源の欄: 「カタログの光源を足す」で SLD-840 → 光源はカタログの参照でスペクトル・出方は無く、
+/// パワーは品の最大と 1 mW の小さい方 → 「値を写す」で品のスペクトル（表）・出方（ファイバー）が入り参照が外れる
+#[test]
+fn flow_power_budget_catalog_source() {
+    use lensbench_project::light::{Emission, Spectrum};
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("power budget catalog source", args);
+    d.add_analysis("Power budget");
+    // 欄が頼んだカタログの一覧が届くまで
+    d.settle();
+    std::thread::sleep(crate::app::timing::SETTLE);
+    d.settle();
+    d.choose("Add a catalog light source", 0, "LB SLD-840");
+    let src = d.h.state_mut().c.d.doc.truth().sources;
+    assert_eq!(src.len(), 1, "{src:?}");
+    let s = &src[0];
+    assert_eq!(
+        (
+            s.catalog
+                .as_ref()
+                .map(|r| (r.vendor.as_str(), r.part.as_str())),
+            s.power_w,
+            s.spectrum.is_none() && s.emission.is_none()
+        ),
+        (Some(("LB", "SLD-840")), Some(0.001), true),
+        "[add] {s:?}"
+    );
+    d.press("Copy values");
+    let src = d.h.state_mut().c.d.doc.truth().sources;
+    let s = &src[0];
+    assert!(s.catalog.is_none(), "[copy values] {s:?}");
+    assert!(
+        matches!(&s.spectrum, Some(Spectrum::Table(t)) if t.len() == 7),
+        "[copy values] {s:?}"
+    );
+    assert!(
+        matches!(&s.emission, Some(Emission::Fiber(f)) if f.mfd_um == Some(5.0)),
+        "[copy values] {s:?}"
+    );
+    assert_eq!(s.power_w, Some(0.001), "[copy values] {s:?}");
+}

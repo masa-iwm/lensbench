@@ -9,6 +9,8 @@ use lensbench_project::light::{
 };
 use lensbench_project::Project;
 
+mod catalog_use;
+
 /// 光源と光束の欄にかかわる所だけ（`sources`・`beams`）の写し
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Lights {
@@ -236,11 +238,20 @@ impl Core {
                         new = Some(r);
                     }
                 }
-                if ui.button(tr("Add source")).clicked() {
-                    let mut l = cur.clone();
-                    l.add();
-                    new = Some(Ok(l));
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Add source")).clicked() {
+                        let mut l = cur.clone();
+                        l.add();
+                        new = Some(Ok(l));
+                    }
+                    let devs = crate::catalog::devices::get(ui);
+                    let label = tr("Add a catalog light source");
+                    if let Some(Some(d)) = crate::catalog::devices::pick(ui, ("source-add-cat", id), label, &devs, false, None, Some(label)) {
+                        let mut l = cur.clone();
+                        l.add_catalog(&d);
+                        new = Some(Ok(l));
+                    }
+                });
                 if cur.beams.is_empty() && cur.sources.len() > 1 {
                     ui.colored_label(
                         ui.visuals().error_fg_color,
@@ -287,7 +298,8 @@ fn source_rows(
         }
         let linked = s.from_beam.is_some();
         let mut items = vec![(false, tr("Power").to_string())];
-        if !cur.beams.is_empty() {
+        // カタログの品の光源は光束から取れない（スペクトル・出方が品のもの）
+        if !cur.beams.is_empty() && s.catalog.is_none() {
             items.push((true, tr("From a beam").to_string()));
         }
         if let Some(on) = pick(ui, ("source-from", key), tr("Power from"), &linked, &items) {
@@ -346,6 +358,14 @@ fn source_rows(
             out = Some(Ok(l));
         }
     });
+    if s.from_beam.is_none() {
+        if let Some(r) = catalog_row(ui, key, cur, i) {
+            out = Some(r);
+        }
+    }
+    if s.catalog.is_some() {
+        return out;
+    }
     if s.from_beam.is_none() {
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Spectrum"));
@@ -463,6 +483,82 @@ fn source_rows(
             }
         }
     });
+    out
+}
+
+/// 光源 i のスペクトル・出方の出どころ（欄の値か、カタログの光源の品の参照）。変えたら新しい値
+fn catalog_row(
+    ui: &mut Ui,
+    key: (u64, usize),
+    cur: &Lights,
+    i: usize,
+) -> Option<Result<Lights, String>> {
+    use crate::catalog::devices;
+    let s = &cur.sources[i];
+    let devs = devices::get(ui);
+    let shown = s
+        .catalog
+        .as_ref()
+        .map(|r| (r.vendor.as_str(), r.part.as_str()));
+    let found = s
+        .catalog
+        .as_ref()
+        .and_then(|r| devs.find(&r.vendor, &r.part).cloned());
+    let mut out = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("Spectrum and emission from"));
+        let label = tr("Catalog light source");
+        let picked = devices::pick(ui, ("source-cat", key), label, &devs, false, shown, Some(tr("Values below")));
+        let copy = s.catalog.is_some()
+            && found.is_some()
+            && ui
+                .button(tr("Copy values"))
+                .on_hover_text(tr("Writes the item's spectrum and emission into the source to change them (the project no longer refers to the catalog item)"))
+                .clicked();
+        let mut l = cur.clone();
+        let t = &mut l.sources[i];
+        match (picked, copy) {
+            (Some(Some(d)), _) => {
+                let max = d.light.as_ref().and_then(|x| x.power_max_w);
+                t.catalog = Some(lensbench_project::PartRef {
+                    vendor: d.vendor.clone(),
+                    part: d.part.clone(),
+                });
+                t.spectrum = None;
+                t.emission = None;
+                t.power_w = Some(match (t.power_w, max) {
+                    (Some(p), Some(m)) => p.min(m),
+                    (Some(p), None) => p,
+                    (None, m) => m.map_or(1e-3, |m| m.min(1e-3)),
+                });
+            }
+            // 参照を外す: 品のスペクトル・出方を写す（品が一覧に無ければ系の波長・開口に戻す）
+            (Some(None), _) | (None, true) => {
+                t.catalog = None;
+                if let Some(x) = found.as_ref().and_then(|d| d.light.as_ref()) {
+                    t.spectrum = Some(x.spectrum.clone());
+                    t.emission = x.emission.clone();
+                }
+            }
+            (None, false) => return,
+        }
+        out = Some(Ok(l));
+    });
+    if let Some(r) = &s.catalog {
+        let weak = theme::weak_text(ui.visuals());
+        match &found {
+            Some(d) => {
+                ui.label(RichText::new(d.summary()).small().color(weak));
+            }
+            None if devs.loaded => {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    trf("{} {} is not in the catalogs (add its catalog folder in File > Catalog folders…)", &[&r.vendor, &r.part]),
+                );
+            }
+            None => {}
+        }
+    }
     out
 }
 

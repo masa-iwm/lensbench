@@ -107,16 +107,11 @@ pub(super) fn glasses(sess: &Session, r: &BrowseReq) -> Result<Value, RpcErr> {
     Ok(crate::browse::glasses(&read_all(sess, &r.glass_dirs)?))
 }
 
-/// レンズの一覧（`lenses`）。ブロックとして置けない品（カメラ・光源）は並べない（GUI のカタログはまだ扱わない。
-/// `catalog_search` には出る）
+/// レンズの一覧（`lenses`）。ブロックとして置けない品（カメラ・光源）は `placeable: false` で並ぶ
 pub(super) fn lenses(sess: &Session, r: &BrowseReq) -> Result<Value, RpcErr> {
     let dirs = read_all(sess, &r.glass_dirs)?;
     let cat = read_all(sess, &r.lens_catalogs)?;
-    let mut v = crate::browse::lenses(&cat, &dirs)?;
-    if let Some(a) = v["lenses"].as_array_mut() {
-        a.retain(|l| l["placeable"] != false);
-    }
-    Ok(v)
+    Ok(crate::browse::lenses(&cat, &dirs)?)
 }
 
 /// カタログを探す（`catalog_search`）

@@ -12,6 +12,8 @@ pub(crate) const CATEGORIES: &[(&str, &str)] = &[
     ("window", n_("Window")),
     ("filter", n_("Filter")),
     ("prism", n_("Prism")),
+    ("camera", n_("Camera")),
+    ("source", n_("Light source")),
     ("tube", n_("Tube")),
     ("cage_plate", n_("Cage plate")),
     ("mount", n_("Mount")),

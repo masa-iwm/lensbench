@@ -1093,7 +1093,6 @@ Others	そのほか
 Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（プロジェクトの最後のブロック、最後の空気が検出器までの距離）。空の欄はデフォルト値
 The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port	最後の要素が分岐のある BS です。光は口の先へ進むので、後に検出器は置けません。検出器は口の先の最後に置いてください
 The last element is a join: a detector cannot follow it. Put the detector at the end of the port the light leaves by	最後の要素が合流です。後に検出器は置けません。検出器は光が出ていく口の先の最後に置いてください
-The camera starts with placeholder values: set those of your camera under Sensor	カメラは仮の値で始まります。「センサ」の欄でお使いのカメラの値にしてください
 Detector	検出器
 Detector {} is not available in this build (its settings are kept)	検出器 {} はこの版で使えません（設定はそのまま残します）
 Detector settings: {}	検出器の設定: {}
@@ -2613,4 +2612,43 @@ More filters ({})	ほかの絞り込み（{}）
 Off-axis x	軸外 x
 Off-axis y	軸外 y
 Off-axis mirror (such as an off-axis parabola): from the vertex of the parent surface to the center of the cut-out. The light leaves along the ray reflected at that center; the tilts are then mounting errors about it	軸外のミラー（軸外放物面ミラーなど）: 親の面の頂点から切り出しの中心まで。光は切り出しの中心で反射した主光線の向きに出ます。このときチルトは切り出しの中心のまわりの取り付けのずれです
+📷 Use as the detector's sensor	📷 検出器のセンサにする
+Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system settings	像面にカメラの検出器を置き、そのセンサをこのカタログのカメラの参照にします（ダブルクリックでも）。モードはシステムの設定で選びます
+💡 Add as a light source	💡 光源に足す
+Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel	このカタログの品を参照する光源をプロジェクトに足します（ダブルクリックでも）。パワーは光量の通し計算のパネルで決めます
+Light source	光源
+{} µm pixels, {} × {}, {}	画素 {} µm、{} × {}、{}
+, QE {} at {} µm	、QE {}（{} µm）
+, QE {}	、QE {}
+{} µm, FWHM {} µm	{} µm、半値全幅 {} µm
+, up to {} mW	、最大 {} mW
+color	カラー
+polarized	偏光
+color polarized	カラー偏光
+mono	モノクロ
+{} is not a camera	{} はカメラではありません
+Reading the catalogs…	カタログを読み込み中…
+No cameras in the catalogs (add catalog folders in File > Catalog folders…)	カタログにカメラがありません（ファイル > カタログのフォルダ… でフォルダを足します）
+No light sources in the catalogs (add catalog folders in File > Catalog folders…)	カタログに光源がありません（ファイル > カタログのフォルダ… でフォルダを足します）
+Sensor from	センサの値
+Catalog camera	カタログのカメラ
+Values below	下の欄の値
+{} {} is not in the catalogs (add its catalog folder in File > Catalog folders…)	{} {} がカタログにありません（ファイル > カタログのフォルダ… で品のカタログのフォルダを足します）
+Default ({})	デフォルト（{}）
+Color	色
+Red	赤
+Green	緑
+Blue	青
+Choose	選ぶ
+Copy values	値を写す
+Writes the camera's values into the sensor fields to change them (the project no longer refers to the catalog item)	カメラの値をセンサの欄に写し、変えられるようにします（プロジェクトはカタログの品を参照しなくなります）
+Full well {} e⁻, read noise {} e⁻, {} bits	飽和 {} e⁻、読み出し雑音 {} e⁻、{} ビット
+The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor	カメラは仮の値で始まります。カタログのカメラを選ぶか、センサの欄にお使いのカメラの値を入れてください
+{} {}: no such item in the catalogs	{} {}: カタログにその品がありません
+The detector's sensor refers to {} (mode and color in the system settings)	検出器のセンサを {} の参照にしました（モードと色はシステムの設定で選びます）
+Added light source {} ({}). Set its power in the power budget panel	光源 {}（{}）を足しました。パワーは光量の通し計算のパネルで決めます
+Add a catalog light source	カタログの光源を足す
+Spectrum and emission from	スペクトルと出方
+Catalog light source	カタログの光源
+Writes the item's spectrum and emission into the source to change them (the project no longer refers to the catalog item)	品のスペクトルと出方を光源に写し、変えられるようにします（プロジェクトはカタログの品を参照しなくなります）
 Off-axis mirror: R = {} mm, off-axis {} mm ({}°), reflected focal length {} mm, diameter {} mm	軸外ミラー: R = {} mm、軸外 {} mm（{}°）、反射焦点距離 {} mm、径 {} mm

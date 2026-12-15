@@ -11,6 +11,12 @@ impl Core {
             self.refresh_catalog();
         }
         crate::widgets::name_edit::set_glasses(ctx, self.ld_glasses.clone());
+        // カタログのカメラ・光源（検出器のセンサ・光源の欄）も同じ形で。パネルを描く前に呼ぶ（App::ui の始めの方）。
+        // 最初のフレームで欄が先に読むと空の一覧（loaded が偽）で、頼みが出るだけ
+        if crate::catalog::devices::take_request(ctx) && !self.browser.loaded {
+            self.refresh_catalog();
+        }
+        crate::catalog::devices::share(ctx, self.browser.devices.clone());
     }
 
     /// 面の表: 組合せ（要素の後の空気・面の上書き）を変えて作り直す

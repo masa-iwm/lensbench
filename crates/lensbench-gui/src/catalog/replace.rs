@@ -19,6 +19,14 @@ impl Browser {
             self.fill_req = Some(r.clone());
             return;
         }
+        if r.is_device() {
+            self.pending = Some(Action::UseDevice {
+                vendor: r.vendor.clone(),
+                part: r.part.clone(),
+                camera: r.kind == RowKind::Camera,
+            });
+            return;
+        }
         self.edits.push(doc.add_row(r, &self.lenses));
     }
 }

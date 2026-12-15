@@ -11,6 +11,7 @@ use lensbench_docedit::elem::prelude::*;
 use serde_json::{json, Value};
 mod combo_ui;
 mod detail;
+pub(crate) mod devices;
 mod filter;
 mod map_view;
 mod mech_rows;
@@ -127,7 +128,11 @@ impl LensRow {
     }
     /// 置けない理由（誤り・未完の品）
     pub(crate) fn placeable(&self) -> bool {
-        self.error.is_none() && !self.is_incomplete()
+        self.error.is_none() && !self.is_incomplete() && !self.is_device()
+    }
+    /// カメラ・光源の品（ブロックでなく、検出器のセンサ・光源に入れる）か
+    pub(crate) fn is_device(&self) -> bool {
+        matches!(self.kind, RowKind::Camera | RowKind::Source)
     }
     pub(crate) fn specs(&self) -> Vec<(&str, &Value)> {
         self.raw["specs"]
@@ -149,6 +154,15 @@ impl LensRow {
             "waveplate" => &["retardance", "wavelength_nm", "order"],
             "window" => &["material", "wavelength_nm", "coating", "wedge"],
             "prism" => &["material", "coating", "deviation", "wavelength_nm"],
+            "camera" => &[
+                "sensor_model",
+                "pixel_um",
+                "pixels",
+                "filter",
+                "qe_peak",
+                "interface",
+            ],
+            "source" => &["class", "wavelength_nm", "fwhm_nm", "power_mw", "fiber"],
             _ => &["coating", "wavelength_nm"],
         };
         let specs = self.specs();
@@ -178,6 +192,10 @@ pub(crate) enum RowKind {
     Prism,
     /// 機構部品（チューブ・ケージ板など）。組合せの「機構部品」に足す
     Mech,
+    /// カメラ（検出器のセンサに入れる）
+    Camera,
+    /// 光源（プロジェクトの光源に足す）
+    Source,
 }
 
 fn f(v: &Value) -> f64 {
@@ -242,6 +260,8 @@ pub(crate) fn parse_lenses(v: &Value) -> Vec<LensRow> {
                         Some("mirror") => RowKind::Mirror,
                         Some("prism") => RowKind::Prism,
                         Some("mech") => RowKind::Mech,
+                        Some("camera") => RowKind::Camera,
+                        Some("source") => RowKind::Source,
                         _ if l["mirror"] == true && l["radius"].is_number() => RowKind::Mirror,
                         _ => RowKind::Lens,
                     },
@@ -505,6 +525,12 @@ pub(crate) enum Action {
     Fail(String),
     /// 組合せの欄の編集（GUI が文書の操作にして当てる）
     Edit(ComboEdit),
+    /// カタログのカメラを検出器のセンサに（camera）、光源をプロジェクトの光源に入れる
+    UseDevice {
+        vendor: String,
+        part: String,
+        camera: bool,
+    },
 }
 
 /// 組合せの欄の編集。要素は経路に沿った番号
@@ -559,6 +585,8 @@ pub(crate) struct Browser {
     pub cache: ListCache,
     /// 一覧の側で起きた GUI への頼み（差し替えの知らせなど。[`Browser::lens_ui`] が返す）
     pub pending: Option<Action>,
+    /// 一覧のカメラ・光源の品（検出器のセンサ・光源の欄が選ぶ。[`devices::share`]）
+    pub devices: Arc<devices::Devices>,
 }
 
 /// 一覧の版（入れ替えた回数、件数）
@@ -871,6 +899,7 @@ impl Browser {
             .map(|r| (r.vendor.clone(), r.part.clone()));
         self.lens_sel =
             key.and_then(|(vd, pt)| v.iter().position(|r| r.vendor == vd && r.part == pt));
+        self.devices = Arc::new(devices::Devices::of(&v, true));
         self.lenses = v;
         self.cache.lens_gen += 1;
     }
@@ -1213,6 +1242,15 @@ impl Browser {
                             .on_hover_text(tr("Opens the product page and fills the missing values from the spec table or STEP (also by double-click)"))
                             .clicked()
                         {
+                            self.add_pick(doc, r);
+                        }
+                    } else if r.is_device() {
+                        let (t, hint) = if r.kind == RowKind::Camera {
+                            (tr("📷 Use as the detector's sensor"), tr("Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system settings"))
+                        } else {
+                            (tr("💡 Add as a light source"), tr("Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel"))
+                        };
+                        if ui.button(t).on_hover_text(hint).clicked() {
                             self.add_pick(doc, r);
                         }
                     } else if ui.button(tr("➕ Add to combination")).clicked() {

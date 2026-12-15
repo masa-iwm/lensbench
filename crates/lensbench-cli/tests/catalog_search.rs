@@ -300,7 +300,7 @@ fn cli_search_json_file() {
     assert!(!ok && out.contains("P25_delay_line.json"), "{out}");
 }
 
-/// カメラ・光源の品: catalog-search は品の中身の仕様と波長ごとの量子効率で絞り、serve の lenses（GUI の一覧）には並べない
+/// カメラ・光源の品: catalog-search は品の中身の仕様と波長ごとの量子効率で絞り、serve の lenses（GUI の一覧）にも置けない品として並ぶ
 #[test]
 fn camera_and_source_items() {
     let (ok, out) = cli(&[
@@ -338,5 +338,10 @@ fn camera_and_source_items() {
     let v = lensbench_engine::Session::new()
         .browse("lenses", &p)
         .unwrap();
-    assert!(parts(&v).is_empty(), "{v}");
+    assert_eq!(parts(&v).len(), 9, "{v}");
+    assert!(v["lenses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["placeable"] == false));
 }

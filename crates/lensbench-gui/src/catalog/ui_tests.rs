@@ -53,6 +53,8 @@ fn name(a: &Action) -> &'static str {
         Action::Notice(_) => "notice",
         Action::Fail(_) => "fail",
         Action::Edit(_) => "edit",
+        Action::UseDevice { camera: true, .. } => "use_camera",
+        Action::UseDevice { .. } => "use_source",
     }
 }
 

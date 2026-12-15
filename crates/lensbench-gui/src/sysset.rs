@@ -13,6 +13,7 @@ use lensbench_docedit::sys_parts::SysHead;
 pub(crate) mod form;
 mod glass_tpl;
 mod macros;
+mod sensor_ref;
 /// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-docedit）
 pub(crate) use lensbench_docedit::sysset::*;
 
@@ -79,7 +80,7 @@ fn detector_ui(
             if d.kind == "camera" {
                 ui.label(
                     RichText::new(tr(
-                        "The camera starts with placeholder values: set those of your camera under Sensor",
+                        "The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor",
                     ))
                     .small()
                     .color(weak),
@@ -89,6 +90,16 @@ fn detector_ui(
                 ui.label(trf("Detector {} is not available in this build (its settings are kept)", &[&d.kind]));
                 return;
             };
+            // センサはカタログのカメラの参照にもできる（参照ならセンサの欄は出さない）
+            let is_ref = crate::ext::takes_sensor(&d.kind)
+                && sensor_ref::ui(ui, &mut d.params, id.with("sensor_ref"));
+            let shown = |p: &serde_json::Map<String, serde_json::Value>| {
+                let mut p = p.clone();
+                if is_ref {
+                    p.remove("sensor");
+                }
+                crate::argform::flatten(&serde_json::Value::Object(p))
+            };
             // 欄の文字は下書き（打ちかけの値を持つ）。ブロックが外で変わったら（元に戻す・開き直し）作り直し、
             // 読める値になったときだけブロックに書く
             let did = id.with("detector_draft");
@@ -97,12 +108,15 @@ fn detector_ui(
                 draft = DetectorDraft {
                     kind: d.kind.clone(),
                     params: d.params.clone(),
-                    vals: crate::argform::flatten(&serde_json::Value::Object(d.params.clone())),
+                    vals: shown(&d.params),
                     err: None,
                 };
             }
             let vals0 = draft.vals.clone();
-            let specs = crate::argform::object_specs(&kind.object, None);
+            let mut specs = crate::argform::object_specs(&kind.object, None);
+            if is_ref {
+                specs.retain(|s| !s.name.starts_with("sensor."));
+            }
             let mut done = vec![false; specs.len()];
             let mut groups: Vec<(&str, Vec<&crate::argform::ArgSpec>)> = Vec::new();
             for (prefix, title) in kind.object.groups {
@@ -132,7 +146,11 @@ fn detector_ui(
             draft.vals.retain(|_, t| !t.trim().is_empty());
             if draft.vals != vals0 {
                 match crate::ext::detector_json(&d.kind, &draft.vals) {
-                    Some(Ok(serde_json::Value::Object(m))) => {
+                    Some(Ok(serde_json::Value::Object(mut m))) => {
+                        // 参照のセンサは欄に無いので、ブロックの値を残す
+                        if let Some(r) = d.params.get("sensor").filter(|_| is_ref) {
+                            m.insert("sensor".into(), r.clone());
+                        }
                         d.params = m.clone();
                         draft.params = m;
                         draft.err = None;

@@ -251,6 +251,11 @@ impl Core {
                     self.fail(e);
                 }
             }
+            catalog::Action::UseDevice {
+                vendor,
+                part,
+                camera,
+            } => self.use_device(&vendor, &part, camera),
         }
     }
 
