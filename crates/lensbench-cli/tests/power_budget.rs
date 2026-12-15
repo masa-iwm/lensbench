@@ -501,6 +501,56 @@ fn camera_and_source_from_the_catalog() {
     let (ok, c, err) = budget("cat_null", &null, &cat);
     assert!(ok, "{err}");
     assert_eq!(c["beams"], b["beams"]);
+    // 部品表: カタログのカメラを引いた検出器はカメラの品、カタログの光源は光源の品（名前はカタログから引けた品の title）。
+    // その場で書いた光源は載らない
+    let bom = |name: &str| {
+        let f = std::env::temp_dir()
+            .join(format!("lensbench-power-{}", std::process::id()))
+            .join(format!("{name}.json"));
+        let (ok, v, err) = run(&[
+            "bom",
+            f.to_str().unwrap(),
+            "--glass-dir",
+            "tests/glass",
+            "--json",
+            cat[0],
+            cat[1],
+        ]);
+        assert!(ok, "{err}");
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["kind"] != "lens")
+            .map(|r| {
+                format!(
+                    "{} {} {} {} {}",
+                    r["kind"].as_str().unwrap(),
+                    r["origin"].as_str().unwrap(),
+                    r["vendor"].as_str().unwrap(),
+                    r["part"].as_str().unwrap(),
+                    r["title"].as_str().unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let rows = bom("cat_ref");
+    assert!(
+        rows.iter()
+            .any(|r| r == "camera catalog LB CAM-5M-GE 5 MP モノクロ GigE"),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|r| r == "source catalog LB SLD-840 SLD 840 nm 20 mW"),
+        "{rows:?}"
+    );
+    let rows = bom("cat_value");
+    assert!(
+        rows.iter().any(|r| r.starts_with("detector custom")),
+        "{rows:?}"
+    );
+    assert!(!rows.iter().any(|r| r.starts_with("source")), "{rows:?}");
     // 参照とスペクトルの両方は誤り
     let mut both = by_ref.clone();
     both["sources"][0]["spectrum"] = light["spectrum"].clone();

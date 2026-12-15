@@ -36,7 +36,7 @@ pub struct BomParams {
 pub struct BomRow {
     /// 状態の名前（全部の状態の和集合は `*`。状態を選ばずに読んだ系は空）
     pub state: String,
-    /// 種類（lens・mirror・splitter・waveplate・polarizer・filter・window・prism・detector・paraxial・assembly、
+    /// 種類（lens・mirror・splitter・waveplate・polarizer・filter・window・prism・detector・camera・source・paraxial・assembly、
     /// 機構部品は tube・cage_plate・mount・rod・adapter など）
     pub kind: String,
     /// 出所: catalog（カタログの品）か custom（特注。カタログに無い玉・その場で書いた品・取り込んだ .zmx）
@@ -399,7 +399,7 @@ impl Analysis for Bom {
         Meta {
             name: "bom",
             about: "Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass",
-            help: "Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)",
+            help: "Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors (a catalog camera when the detector sensor refers to one), light sources taken from a catalog and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &BomParams) -> Result<BomOut> {

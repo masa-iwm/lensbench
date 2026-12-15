@@ -3,7 +3,9 @@
 //! 群・BS の口の先・取り込んだ lensbench のプロジェクトの中までたどり、置いた品ごとに 1 行を作る。カタログの品は
 //! メーカー・型番・種類・製品ページを、カタログに無い品（特注の玉・その場で書いた鏡や機構部品）は出所「特注」で
 //! 出す。大域の座標・質量は展開した系から呼ぶ側が足す（lensbench-engine の `bom` 解析）。
-//! 空気・絞り・合流・面を足さない面の並び（ダミー面）は品でないので出さない。状態で外したブロック（`on: false`）も出さない
+//! 空気・絞り・合流・面を足さない面の並び（ダミー面）は品でないので出さない。状態で外したブロック（`on: false`）も出さない。
+//! 検出器の `sensor` がカタログのカメラの参照なら、その行はカメラの品（種類 `camera`）。光源（`sources`）はカタログの品を
+//! 引いたもの（`catalog`）だけを行にする（その場で書いた光源は品でない）
 
 use crate::catalog_spec::ItemKind;
 use crate::*;
@@ -62,6 +64,18 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
         names: Vec::new(),
     };
     w.blocks(&p.blocks, &env.base, "", None);
+    for s in &p.sources {
+        let Some(r) = &s.catalog else { continue };
+        let mut it = w.item(&s.id, "", "source");
+        it.spans.clear();
+        w.catalog(
+            &mut it,
+            &PartSource::Catalog(r.clone()),
+            &env.base,
+            ItemKind::Source,
+        );
+        w.out.push(it);
+    }
     for (k, m) in p.mechanics.iter().enumerate() {
         let mut it = Item {
             at: String::new(),
@@ -351,6 +365,20 @@ impl Walk<'_, '_, '_> {
             Block::Detector(d) => {
                 let mut it = self.item(&d.id, prefix, "detector");
                 it.title = d.kind.clone();
+                // カタログのカメラを引いた検出器はカメラの品（形の誤りの参照は特注の検出器のまま。誤りは系を開くときに出る）
+                let r = d
+                    .params
+                    .get("sensor")
+                    .and_then(crate::device_ref::sensor_ref)
+                    .and_then(Result::ok);
+                if let Some(r) = r {
+                    self.catalog(
+                        &mut it,
+                        &PartSource::Catalog(r.catalog),
+                        base,
+                        ItemKind::Camera,
+                    );
+                }
                 self.out.push(it);
             }
             _ => {}

@@ -268,6 +268,8 @@ fn kind_label(kind: &str) -> &str {
         "filter" => "Filter",
         "prism" => "Prism",
         "detector" => "Detector",
+        "camera" => "Camera",
+        "source" => "Light source",
         "paraxial" => "Paraxial lens",
         "assembly" => "Imported system",
         "tube" => "Lens tube",
