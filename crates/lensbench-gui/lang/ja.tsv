@@ -2549,6 +2549,12 @@ Retro (enter the hypotenuse)	折り返し（斜面から入る）
 Ridge length	稜の長さ
 Right-angle prism	直角プリズム
 Roll	ロール
+Rotate x	回転 x
+Rotate y	回転 y
+Shape placement	形の置き方
+Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt below are mounting errors that the axis does not follow	光軸がプリズムに入る点のまわりに形を回し・ずらします。後ろの要素の光軸は、回した形を通った光に従います。下の偏心・チルトは取り付けのずれで、光軸は従いません
+Mounting error	取り付けのずれ
+Decenter and tilt move only this element; the optical axis of the following elements stays where it was	偏心・チルトはこの要素だけを動かします。後ろの要素の光軸は元のままです
 Roof (hollow)	ダハ（中空）
 The catalog item of this prism can't be read	このプリズムのカタログの製品を読めません
 The shape comes from the catalog item	形はカタログの製品の値です

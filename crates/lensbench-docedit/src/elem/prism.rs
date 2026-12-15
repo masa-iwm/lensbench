@@ -1,5 +1,5 @@
 //! プリズムの要素（[`ElemKind::Prism`]）: prism のブロックをそのまま持つ。欄は中身（[`PrismSpec`]）を読み書きする。
-//! カタログのプリズム（`source`）は形を品から引き、ブロックには使い方（mode・roll・offset・order・clip）だけを書く
+//! カタログのプリズム（`source`）は形を品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）だけを書く
 
 use crate::elem::prelude::*;
 use lensbench_project::prism::PrismSpec;
@@ -12,6 +12,7 @@ use super::ElemKind;
 fn usage_into(a: &mut PrismSpec, b: &PrismSpec) {
     a.mode = b.mode;
     a.roll = b.roll;
+    a.rotate = b.rotate;
     a.offset = b.offset;
     a.order = b.order.clone();
     a.clip = b.clip;

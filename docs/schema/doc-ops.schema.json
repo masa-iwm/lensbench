@@ -929,7 +929,7 @@
                 0.0,
                 0.0
               ],
-              "description": "形の位置 x・y [mm]（光軸からのずらし。稜・頂点の位置）。光軸は通った光線に従う（遅延線で V ブロックの片側に\n当てるなど）",
+              "description": "形の位置 x・y [mm]（光軸からのずらし。稜・頂点の位置。`roll`・`rotate` の後に、入る光軸に直交にずらす）。光軸は\n通った光線に従う（遅延線で V ブロックの片側に当てるなど）",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -953,6 +953,20 @@
               "format": "double",
               "type": "number"
             },
+            "rotate": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "形を X・Y 軸のまわりに回す角 [deg]（ブロックの基準の点のまわり、`roll` の後に x → y の順。座標ブレークの傾きと\n同じ向き）。光軸が従う: 後ろのブロックの光軸は、回した形で光軸をたどった出口の向き（直角プリズムを 90° 以外で\n折る、ダハ・ナイフエッジの向きを変えるなど）。取り付けのずれ（置き方の `tilt`）と違い、光軸も回る",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
             "size": {
               "default": 0.0,
               "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
@@ -968,7 +982,7 @@
                   "type": "null"
                 }
               ],
-              "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・offset・order・clip）\nと置き方だけを書く"
+              "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
             },
             "tilt": {
               "default": [

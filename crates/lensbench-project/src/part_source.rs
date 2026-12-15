@@ -297,7 +297,7 @@ fn fill(
                 if *spec != use_ {
                     let name = if id.is_empty() { "prism" } else { id };
                     return Err(format!(
-                        "prism {name}: a prism with source takes its kind, size, glass and coatings from the catalog (write only mode, roll, offset, order and clip)"
+                        "prism {name}: a prism with source takes its kind, size, glass and coatings from the catalog (write only mode, roll, rotate, offset, order and clip)"
                     )
                     .into());
                 }
@@ -309,6 +309,7 @@ fn fill(
                 item_coats(&env.base, env, &src, coats)?;
                 body.mode = use_.mode;
                 body.roll = use_.roll;
+                body.rotate = use_.rotate;
                 body.offset = use_.offset;
                 body.order = use_.order;
                 body.clip = use_.clip;
@@ -339,12 +340,13 @@ fn splitter_item(src: &PartSource, env: &Env) -> lensbench_core::Result<Splitter
     }
 }
 
-/// プリズムの使い方の項目（`source` のあるブロックに書けるもの: mode・roll・offset・order・clip）だけを残した中身
+/// プリズムの使い方の項目（`source` のあるブロックに書けるもの: mode・roll・rotate・offset・order・clip）だけを残した中身
 fn prism_usage(spec: &crate::prism::PrismSpec) -> crate::prism::PrismSpec {
     let mut u: crate::prism::PrismSpec =
         serde_json::from_value(serde_json::json!({})).expect("the default prism");
     u.mode = spec.mode;
     u.roll = spec.roll;
+    u.rotate = spec.rotate;
     u.offset = spec.offset;
     u.order = spec.order.clone();
     u.clip = spec.clip;

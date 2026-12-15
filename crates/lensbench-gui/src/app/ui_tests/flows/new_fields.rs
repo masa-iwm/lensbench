@@ -375,6 +375,51 @@ fn flow_prism_fields() {
     ok(&d);
 }
 
+/// プリズムの形の置き方: 見本 P5 の後ろに既定の直角プリズムを置く → 図で選ぶ → 形の置き方の欄（ロール・回転 x・y・
+/// オフセット、光軸が従う）の回転 x に 10 を入れると `rotate` に書かれ、系は誤りなく組み直る
+#[test]
+fn flow_prism_rotate() {
+    let mut d = Drive::new(
+        "prism rotate",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    {
+        let p = crate::combo::Block::new(crate::combo::ElemKind::Prism);
+        let n = d.app().c.d.doc.view().len();
+        d.h.state_mut()
+            .c
+            .d
+            .doc
+            .apply_cat(crate::combo_doc::CatEdit::Fig {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
+                    at: n,
+                    pick: Box::new(p),
+                    air: 10.0,
+                    split: false,
+                    lock: false,
+                }],
+                refocus: false,
+            });
+    }
+    d.settle();
+    let ids = d.app().c.d.doc.view().ids();
+    let id = ids.last().cloned().expect("ids");
+    d.select_element(&id);
+    let k = ids.len() - 1;
+    d.expect("Rotate x", "the prism has axis-following rotation fields");
+    let gen = d.app().c.d.sys_gen;
+    d.type_into("Rotate x", 0, "10");
+    let el = d.app().c.d.doc.picks()[k].block_json();
+    assert_eq!(el["rotate"], serde_json::json!([10.0, 0.0]), "{el}");
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    assert!(d.app().c.d.sys_gen > gen, "[prism rotate] not rebuilt");
+}
+
 /// カタログのプリズムをカタログから外す: 見本 P5 の後ろにカタログの直角プリズム（LBP の RAP-10）を置く → 図で
 /// 選ぶ →「カタログから外す」→ 出どころが消え、品の形（脚 10 mm・N-BK7）がブロックに写る。元に戻すで出どころが戻る
 #[test]

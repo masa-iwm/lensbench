@@ -170,6 +170,42 @@ fn folds_turn_the_axis() {
     }
 }
 
+/// 光軸が従う傾き `rotate`: 回した形で光軸をたどった出口が後ろの光軸になり、視野 0 の主光線が像面の頂点に光軸の
+/// 向きで着く（往路を戻る鏡の後の復路でも）。回さない形とは曲がる向きが変わる
+#[test]
+fn rotate_turns_the_axis_with_the_shape() {
+    let cases = [
+        r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "rotate": [10, 0]}"#,
+        r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "rotate": [0, 15]}"#,
+        r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "roll": 90, "rotate": [5, -7]}"#,
+        r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "glass": "N-BK7", "size": 20, "rotate": [4, 6]}"#,
+        r#"{"type": "prism", "kind": "knife_edge", "size": 20, "offset": [0, -5], "rotate": [8, 3]}"#,
+        r#"{"type": "prism", "kind": "roof", "size": 20, "offset": [0, 3], "rotate": [3, 4]}"#,
+        r#"{"type": "prism", "kind": "corner_cube", "size": 20, "rotate": [5, 5]}"#,
+        r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "rotate": [10, 0]},
+           {"type": "air", "t": 25}, {"type": "mirror", "back": true, "surface": {"semi": 30}}"#,
+    ];
+    for b in cases {
+        let s = sys(&project("[[0, 0]]", b));
+        let img = s.surfaces.len() - 1;
+        let f = s.frames().surf[img].unwrap();
+        let (p, k) = ray(&s, 0, 0.0, 0.0, None);
+        assert!(norm(sub(p, f.o)) < 1e-9, "{b}: {p:?} {:?}", f.o);
+        // 光軸の上（鏡の後は局所の z が光の向きと逆）
+        let z = lensbench_core::math::col(&f.r, 2);
+        assert!(norm(cross(k, z)) < 1e-12, "{b}: {k:?} {z:?}");
+        // 曲げる形（fold・ナイフエッジ）は、回さない形と出る向きが違う（回した分だけ光軸が回る。往復は入りの逆に戻る）
+        let bends = b.contains("knife_edge") || (b.contains("right_angle") && !b.contains("retro"));
+        if bends && !b.contains("back") {
+            let a = b.find(r#", "rotate""#).unwrap();
+            let e = a + b[a..].find(']').unwrap() + 1;
+            let plain = format!("{}{}", &b[..a], &b[e..]);
+            let (_, k0) = ray(&sys(&project("[[0, 0]]", &plain)), 0, 0.0, 0.0, None);
+            assert!(norm(sub(k, k0)) > 0.05, "{b}: {k:?} {k0:?}");
+        }
+    }
+}
+
 /// 傾けた中空のダハの戻りの角度は、同じ所に鏡 2 枚を手で並べた系（座標ブレークと鏡の面）と合う
 #[test]
 fn tilted_roof_matches_hand_mirrors() {
@@ -371,6 +407,11 @@ fn prism_errors() {
             r#"{"type": "prism", "kind": "roof", "size": 10, "mode": "retro"}"#,
             "mode",
         ),
+        // 回した中実の形で、書いた順に光軸が面へ届かない（順を書かなければ届く順を選ぶ）
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "glass": "N-BK7", "size": 10, "rotate": [4, -3], "order": "acb"}"#,
+            "order acb",
+        ),
     ] {
         let e = err(b);
         assert!(e.contains(want), "{b}: {e}");
@@ -533,7 +574,7 @@ fn a_catalog_prism_takes_its_shape_from_the_item() {
         r#"{{"type": "prism", "id": "C", {src}, "size": 10}}"#
     ));
     assert!(
-        e.contains("write only mode, roll, offset, order and clip"),
+        e.contains("write only mode, roll, rotate, offset, order and clip"),
         "{e}"
     );
     let e = err(

@@ -14,13 +14,15 @@
 //! - 中実の反射面は、膜が無ければ硝材と空気の境の内部全反射（偏光の位相も）。膜があれば境の膜込みの反射。
 //!   中空の反射面は空気中の鏡（膜が無ければ理想の鏡）
 //! - 置き方の偏心・傾きは取り付けのずれ（ステージのピッチ・ヨー・ロール）: 面だけを動かし、後ろのブロックの光軸は
-//!   ずれの無い形での光軸のまま。戻りの角度と横ずれは光線に出る。`offset`・`roll` は形の置き方で、光軸が従う
+//!   ずれの無い形での光軸のまま。戻りの角度と横ずれは光線に出る。`roll`・`rotate`・`offset` は形の置き方で、光軸が従う
 //! - 後ろのブロックの光軸: ずれの無い形で光軸をたどった出口の向き。原点は、戻る（出口の向きが入りの逆を向く）形では
 //!   出口の光軸がブロックの基準の面（ブロックの座標の z = 0）を切る点、ほかは最後の面の上の点
 
 use std::collections::BTreeMap;
 
-use lensbench_core::math::{add, col, cross, dot, mm, mtv, mv, normalize, rot, scale, sub, M3, V3};
+use lensbench_core::math::{
+    add, col, cross, dot, mm, mtv, mv, norm, normalize, rot, scale, sub, M3, V3,
+};
 use lensbench_core::surface::{Aperture, Material, Reflect, Surface, Tilt};
 use lensbench_core::system::apply_cb;
 use schemars::JsonSchema;
@@ -80,8 +82,13 @@ pub struct PrismSpec {
     /// 直角プリズム（retro）の稜は x に平行、コーナーキューブの稜の 1 本（面 b と c の間）は y–z の面の −y の側
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub roll: f64,
-    /// 形の位置 x・y [mm]（光軸からのずらし。稜・頂点の位置）。光軸は通った光線に従う（遅延線で V ブロックの片側に
-    /// 当てるなど）
+    /// 形を X・Y 軸のまわりに回す角 [deg]（ブロックの基準の点のまわり、`roll` の後に x → y の順。座標ブレークの傾きと
+    /// 同じ向き）。光軸が従う: 後ろのブロックの光軸は、回した形で光軸をたどった出口の向き（直角プリズムを 90° 以外で
+    /// 折る、ダハ・ナイフエッジの向きを変えるなど）。取り付けのずれ（置き方の `tilt`）と違い、光軸も回る
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub rotate: [f64; 2],
+    /// 形の位置 x・y [mm]（光軸からのずらし。稜・頂点の位置。`roll`・`rotate` の後に、入る光軸に直交にずらす）。光軸は
+    /// 通った光線に従う（遅延線で V ブロックの片側に当てるなど）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub offset: [f64; 2],
     /// 反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジは理想の鏡
@@ -152,11 +159,54 @@ fn householder(n: V3) -> M3 {
     m
 }
 
+/// プリズムの光軸をたどる屈折率の条件（`Ctx::axis_wave`）をプロジェクト（構成を当てた後）から作る。
+/// 主波長の番号が範囲の外なら d 線（展開の始めで番号を確かめるので、ふつうは起こらない）
+pub(crate) fn axis_wave(p: &crate::model::Project) -> (f64, f64, f64, bool) {
+    (
+        p.wavelengths
+            .get(p.primary.wrapping_sub(1))
+            .map_or(0.587_561_8, |w| w.um),
+        p.environment.temperature_c,
+        p.environment.pressure_atm,
+        p.environment.adjust_index,
+    )
+}
+
+/// 単位ベクトル a を b へ移す最小の回転（Rodrigues）。a と b が同じ向きなら恒等。
+/// 逆向き（1 + c → 0）は扱わない: 使う所は鏡像の出口の z を、それを屈折させただけの向きへ寄せるので、
+/// 二つの角は全反射の手前の屈折の曲がり（90° 未満）しか離れない
+fn turn_to(a: V3, b: V3) -> M3 {
+    let v = cross(a, b);
+    let c = dot(a, b);
+    if norm(v) < 1e-15 && c > 0.0 {
+        return lensbench_core::math::I3;
+    }
+    // R = I + [v]× + [v]×² / (1 + c)
+    let k = [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]];
+    let k2 = mm(&k, &k);
+    let mut r = lensbench_core::math::I3;
+    for i in 0..3 {
+        for j in 0..3 {
+            r[i][j] += k[i][j] + k2[i][j] / (1.0 + c);
+        }
+    }
+    r
+}
+
 fn det(m: &M3) -> f64 {
     dot(col(m, 0), cross(col(m, 1), col(m, 2)))
 }
 
 impl PrismSpec {
+    /// 形の座標 → ブロックの座標: p ↦ m·p + o（`roll` → `rotate` の x → y → `offset`）
+    fn shape(&self) -> (M3, V3) {
+        let m = mm(
+            &mm(&rot(0, self.rotate[0]), &rot(1, self.rotate[1])),
+            &rot(2, self.roll),
+        );
+        (m, [self.offset[0], self.offset[1], 0.0])
+    }
+
     fn len(&self) -> f64 {
         if self.length > 0.0 {
             self.length
@@ -324,7 +374,7 @@ impl PrismSpec {
         }
     }
 
-    /// 透過する面（入口・出口）と反射面（[`Self::mirrors`] の順）。ブロックの座標で、`roll`・`offset` を当てた形
+    /// 透過する面（入口・出口）と反射面（[`Self::mirrors`] の順）。ブロックの座標で、`roll`・`rotate`・`offset` を当てた形
     fn faces(&self) -> (Vec<Face>, Vec<Face>) {
         let s2 = std::f64::consts::FRAC_1_SQRT_2;
         let a = self.size;
@@ -445,8 +495,7 @@ impl PrismSpec {
                 (vec![], vec![leg(1.0, "a"), leg(-1.0, "b")])
             }
         };
-        let rz = rot(2, self.roll);
-        let off = [self.offset[0], self.offset[1], 0.0];
+        let (rz, off) = self.shape();
         let place = |f: Face| Face {
             o: add(mv(&rz, f.o), off),
             r: mm(&rz, &f.r),
@@ -552,8 +601,7 @@ impl PrismSpec {
 
     /// 立体の内側の条件（ブロックの座標: 形の回し・ずらしを当てたもの）
     fn block_cuts(&self) -> Vec<crate::solid::Cut> {
-        let rz = rot(2, self.roll);
-        let off = [self.offset[0], self.offset[1], 0.0];
+        let (rz, off) = self.shape();
         self.outline_shape()
             .0
             .iter()
@@ -595,8 +643,7 @@ impl PrismSpec {
 
     /// 置いた形（大域の座標 placed）の本当の形
     fn outline(&self, placed: &(V3, M3)) -> crate::solid::Outline {
-        let rz = rot(2, self.roll);
-        let off = [self.offset[0], self.offset[1], 0.0];
+        let (rz, off) = self.shape();
         // 形の座標 → 大域: o + m p
         let m = mm(&placed.1, &rz);
         let o = add(placed.0, mv(&placed.1, off));
@@ -759,15 +806,16 @@ impl Ctx<'_, '_> {
         }
     }
 
-    /// 硝材の d 線の屈折率（順を光軸で決めるときだけ。見つからなければ 1.5）
+    /// 硝材の主波長の屈折率（系と同じ温度・気圧で。光軸をたどるときだけ。見つからなければ 1.5）
     fn prism_index(&self, glass: &str) -> f64 {
         if glass.is_empty() {
             return 1.0;
         }
+        let (wl, t, p, adjust) = self.axis_wave;
         self.glasses
             .get(&glass.to_ascii_uppercase())
             .or_else(|| self.glasses.get(glass))
-            .map(|g| g.index(0.587_561_8, 20.0, 1.0, false))
+            .map(|g| g.index(wl, t, p, adjust))
             .filter(|n| n.is_finite() && *n > 1.0)
             .unwrap_or(1.5)
     }
@@ -941,8 +989,27 @@ impl Ctx<'_, '_> {
                 m = mm(&householder(col(&to_global(f, &pass.nominal).1, 2)), &m);
             }
         }
-        let (pe, de) = walk(&seq, &pass.nominal, o0, d0, 1.0, None)
-            .ok_or("prism: the optical axis misses a face (internal error)")?;
+        let (pe, de) = walk(
+            &seq,
+            &pass.nominal,
+            o0,
+            d0,
+            self.prism_index(&sp.glass),
+            None,
+        )
+        .ok_or_else(|| -> lensbench_core::Error {
+            // 書いた順は、回した中実の形では屈折した光軸が届かないことがある（順を書かなければ届く順を選ぶ）
+            if sp.order.is_empty() {
+                "prism: the optical axis misses a face (internal error)".into()
+            } else {
+                let name = if pass.id.is_empty() { "prism" } else { &pass.id };
+                let order = &sp.order;
+                format!(
+                    "prism {name}: the optical axis does not reach the faces in the order {order} (leave order out to take the order the axis meets)"
+                )
+                .into()
+            }
+        })?;
         if back {
             seq.reverse();
             for x in &mut seq {
@@ -1077,12 +1144,13 @@ impl Ctx<'_, '_> {
             // 入口へ戻る: 入りの逆向き
             (o0, mm(&r0, &crate::splitter::Y180))
         } else {
-            // 入りの座標の鏡像（反射が奇数なら x を返して回転に）
+            // 入りの座標の鏡像（反射が奇数なら x を返して回転に）。傾いた入口・出口の面で屈折して出口の向きが鏡像の z
+            // とずれれば（`rotate` で回した中実の形）、z が出口の向きに乗るよう最小の回転で寄せる
             let mut pr = mm(&m, &r0);
             if det(&pr) < 0.0 {
                 pr = mm(&pr, &[[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
             }
-            (origin, pr)
+            (origin, mm(&turn_to(col(&pr, 2), de), &pr))
         };
         let pr = if self.parity < 0.0 {
             mm(&pr, &crate::splitter::Y180)

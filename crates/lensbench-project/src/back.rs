@@ -103,6 +103,7 @@ pub fn block_item(
     };
     let mut c = Ctx {
         env,
+        axis_wave: crate::prism::axis_wave(p),
         cache: None,
         base: env.base.clone(),
         loading: Vec::new(),

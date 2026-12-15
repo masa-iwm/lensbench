@@ -510,7 +510,7 @@ pub enum Block {
         /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        /// カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・offset・order・clip）
+        /// カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）
         /// と置き方だけを書く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<crate::PartSource>,

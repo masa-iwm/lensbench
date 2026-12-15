@@ -457,6 +457,7 @@ pub(crate) fn expand_body(
     face_sites(&p.blocks, &mut sites);
     let mut c = Ctx {
         env,
+        axis_wave: crate::prism::axis_wave(p),
         cache,
         base: env.base.clone(),
         loading: within.to_vec(),

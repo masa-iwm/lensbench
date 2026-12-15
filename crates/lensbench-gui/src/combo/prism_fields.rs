@@ -168,7 +168,14 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
             fit_kind(&mut s);
         }
     }
+    // 形の置き方（光軸が従う）。取り付けのずれ（偏心・チルト、光軸は従わない）は置き方の欄
+    ui.label(RichText::new(tr("Shape placement")).color(weak))
+        .on_hover_text(tr(
+            "Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt below are mounting errors that the axis does not follow",
+        ));
     num(ui, tr("Roll"), &mut s.roll, "°");
+    num(ui, tr("Rotate x"), &mut s.rotate[0], "°");
+    num(ui, tr("Rotate y"), &mut s.rotate[1], "°");
     num(ui, tr("Offset x"), &mut s.offset[0], " mm");
     num(ui, tr("Offset y"), &mut s.offset[1], " mm");
     let orders = s.kind != PrismKind::KnifeEdge

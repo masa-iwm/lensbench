@@ -1925,6 +1925,7 @@ prism {name}: the optical axis misses the faces (move it with offset or write or
 prism: not passed on the way out	プリズム: 往路で通っていません
 pass: no prism {prism} before it (write the prism block with id {prism} first)	pass: その前にプリズム {prism} がありません（id が {prism} のプリズムのブロックを先に書いてください）
 prism: the optical axis misses a face (internal error)	プリズム: 光軸が面に当たりません（内部エラー）
+prism {name}: the optical axis does not reach the faces in the order {order} (leave order out to take the order the axis meets)	プリズム {name}: 書いた順 {order} では光軸が面に届きません（order を書かなければ光軸が当たる順になります）
 a plate needs thickness	平板の thickness が必要です
 a plate needs glass	平板の glass が必要です
 block {id}: only lenses can bake in values changed in the surface table (undo the changes on others before saving)	ブロック {id}: 面の表で変えた値を焼き込めるのはレンズだけ（ほかは変更を戻してから保存）

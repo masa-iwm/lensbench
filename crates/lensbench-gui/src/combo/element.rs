@@ -140,7 +140,13 @@ pub(crate) fn element_settings(
         ui.horizontal_wrapped(|ui| {
             if place_fields(kind) {
                 match detail {
-                    Detail::Full => place_ui(ui, es, &[0, 1], &[0, 1, 2]),
+                    Detail::Full => {
+                        ui.label(RichText::new(tr("Mounting error")).color(weak))
+                            .on_hover_text(tr(
+                                "Decenter and tilt move only this element; the optical axis of the following elements stays where it was",
+                            ));
+                        place_ui(ui, es, &[0, 1], &[0, 1, 2]);
+                    }
                     Detail::Compact => place_ui(ui, es, &[1], &[0]),
                 }
             }

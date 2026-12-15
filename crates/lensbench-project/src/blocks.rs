@@ -93,6 +93,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) parity: f64,
     /// 系のガラス（プロジェクトのカタログ＋玉・ユーザーカタログで足したもの）。足す名前がなければ共有のまま
     pub(crate) glasses: std::sync::Arc<HashMap<String, Glass>>,
+    /// プリズムの光軸をたどる屈折率の条件: 主波長 [µm]・温度 [°C]・気圧 [atm]・空気に合わせるか（系と同じ）
+    pub(crate) axis_wave: (f64, f64, f64, bool),
     /// ユーザーカタログの `coatings`（TABLE 膜）
     pub(crate) coats: HashMap<String, lensbench_core::coating::Table>,
     pub(crate) nstop: usize,
