@@ -634,7 +634,19 @@ impl DetectorBlock {
                 detectors::unknown(&self.kind, &BUILTIN_BLOCKS)
             }
         })?;
-        Ok((k.check)(&self.params).map_err(|e| format!("{} {}: {e}", self.kind, self.id))?)
+        let err = |e: &dyn std::fmt::Display| format!("{} {}: {e}", self.kind, self.id);
+        // カタログの参照のセンサは形だけを確かめ、値は解析が読むとき（カタログを引ける所）に確かめる
+        if let Some(r) = self
+            .params
+            .get("sensor")
+            .and_then(crate::device_ref::sensor_ref)
+        {
+            r.map_err(|e| err(&e))?;
+            let mut m = self.params.clone();
+            m.insert("sensor".into(), crate::device_ref::placeholder_sensor());
+            return Ok((k.check)(&m).map_err(|e| err(&e))?);
+        }
+        Ok((k.check)(&self.params).map_err(|e| err(&e))?)
     }
 }
 

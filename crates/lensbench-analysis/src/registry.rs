@@ -132,6 +132,11 @@ pub trait Source {
     }
     /// プロジェクトファイルの JSON の文字列（状態は当てない。.zmx・系ファイルなら None）
     fn project_text(&self) -> Result<Option<String>>;
+    /// [`Source::project_text`] の、カメラ・光源のカタログの参照を品の値に置き換えたもの（品の値の出どころの注意は
+    /// notes へ）。センサ・光源を読む解析はこちらを読む。既定は置き換えない
+    fn project_devices(&self, _notes: &mut Vec<String>) -> Result<Option<String>> {
+        self.project_text()
+    }
     /// 系の hash（系ファイルの形の。結果・書き出しの provenance に刻む）
     fn system_hash(&self, s: &System) -> Result<String>;
 }

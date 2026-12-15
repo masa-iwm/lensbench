@@ -1402,6 +1402,7 @@
           "description": "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
           "properties": {
             "exposure_s": {
+              "default": null,
               "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）。`exposure_target_e` とどちらか 1 つ",
               "format": "double",
               "type": [
@@ -1410,6 +1411,7 @@
               ]
             },
             "exposure_target_e": {
+              "default": null,
               "description": "露光の目標 [e⁻]: 最も明るい画素の 1 露光の電子数。要る露光時間を出す。`exposure_s` とどちらか 1 つ",
               "format": "double",
               "type": [
@@ -1423,8 +1425,8 @@
               "type": "string"
             },
             "sensor": {
-              "$ref": "#/$defs/Sensor",
-              "description": "センサ"
+              "$ref": "#/$defs/SensorField",
+              "description": "センサ（値か、カタログのカメラの参照 `{\"catalog\": {\"vendor\", \"part\"}, \"mode\", \"channel\"}`）"
             },
             "type": {
               "const": "camera",
@@ -1549,6 +1551,15 @@
         "diameter"
       ],
       "type": "object"
+    },
+    "Channel": {
+      "description": "カラーのセンサの色（[`crate::UserCatalog::camera_sensor`] で 1 本の量子効率を選ぶ）",
+      "enum": [
+        "r",
+        "g",
+        "b"
+      ],
+      "type": "string"
     },
     "CoatSpec": {
       "description": "プロジェクト・カタログの `coatings` の 1 つ",
@@ -2987,6 +2998,17 @@
       "additionalProperties": false,
       "description": "光源（[`Project::sources`]）: パワー・スペクトル・出方。光束（`beams`）が `source` に id を書いて選ぶ",
       "properties": {
+        "catalog": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "カタログの光源の品（メーカーと型番）。`spectrum`・`emission` は品から（書くと誤り）。`power_w` は出すパワーで、\n品の最大を超えると注意"
+        },
         "emission": {
           "anyOf": [
             {
@@ -3933,6 +3955,49 @@
         "pixel_um",
         "pixels",
         "qe"
+      ],
+      "type": "object"
+    },
+    "SensorField": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sensor"
+        },
+        {
+          "$ref": "#/$defs/SensorRef"
+        }
+      ],
+      "description": "検出器の `sensor` の書き方: 値か、カタログのカメラの参照（[`crate::device_ref`]）"
+    },
+    "SensorRef": {
+      "additionalProperties": false,
+      "description": "検出器の `sensor` に書くカタログのカメラの参照。センサの値（画素・QE・飽和・雑音・ビット数）は品の選んだモードから",
+      "properties": {
+        "catalog": {
+          "$ref": "#/$defs/PartRef",
+          "description": "カメラの品（メーカーと型番）"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Channel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "カラーのセンサの色（`r`・`g`・`b`）。カラーの品では要る"
+        },
+        "mode": {
+          "description": "品のモード（`camera.modes` の名前）。省略で品の既定のモード",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "catalog"
       ],
       "type": "object"
     },
@@ -5084,6 +5149,7 @@
                 "description": "camera のブロックの項目",
                 "properties": {
                   "exposure_s": {
+                    "default": null,
                     "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）。`exposure_target_e` とどちらか 1 つ",
                     "format": "double",
                     "type": [
@@ -5092,6 +5158,7 @@
                     ]
                   },
                   "exposure_target_e": {
+                    "default": null,
                     "description": "露光の目標 [e⁻]: 最も明るい画素の 1 露光の電子数。要る露光時間を出す。`exposure_s` とどちらか 1 つ",
                     "format": "double",
                     "type": [
@@ -5100,8 +5167,8 @@
                     ]
                   },
                   "sensor": {
-                    "$ref": "#/$defs/Sensor",
-                    "description": "センサ"
+                    "$ref": "#/$defs/SensorField",
+                    "description": "センサ（値か、カタログのカメラの参照 `{\"catalog\": {\"vendor\", \"part\"}, \"mode\", \"channel\"}`）"
                   }
                 },
                 "type": "object"

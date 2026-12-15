@@ -59,6 +59,7 @@ impl Lights {
             .unwrap_or_default();
         self.sources.push(LightSource {
             id,
+            catalog: None,
             power_w: Some(1e-3),
             from_beam: None,
             spectrum: None,

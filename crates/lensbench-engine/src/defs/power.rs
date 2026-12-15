@@ -402,7 +402,8 @@ impl Analysis for PowerBudget {
     }
     fn run(&self, cx: &Cx<'_>, a: &PowerParams) -> Result<Value> {
         let src = cx.source()?;
-        let Some(text) = src.project_text()? else {
+        let mut notes = Vec::new();
+        let Some(text) = src.project_devices(&mut notes)? else {
             return Err(Error::Invalid(
                 "the power budget is only for project files (.json)".into(),
             ));
@@ -416,7 +417,6 @@ impl Analysis for PowerBudget {
             }
         }
         let p = Project::from_json(&text)?;
-        let mut notes = Vec::new();
         let mut ins = Vec::new();
         if p.beams.is_empty() {
             ins.push(BeamIn {
@@ -527,9 +527,13 @@ pub fn beam_source(
     power: Option<f64>,
     notes: &mut Vec<String>,
 ) -> Result<Option<(LightSource, Value, &'static str)>> {
-    let project = match file.map(|f| f.project_text()).transpose()?.flatten() {
-        Some(t) => Some(Project::from_json(&t)?),
-        None => None,
+    // パワーを与えたときはプロジェクトの光源を使わない（カタログの光源も引かない）
+    let project = match (power, file) {
+        (None, Some(f)) => match f.project_devices(notes)? {
+            Some(t) => Some(Project::from_json(&t)?),
+            None => None,
+        },
+        _ => None,
     };
     Ok(match (power, &project, file) {
         (Some(p), _, _) => {
@@ -538,6 +542,7 @@ pub fn beam_source(
             }
             let given = LightSource {
                 id: "power".into(),
+                catalog: None,
                 power_w: Some(p),
                 from_beam: None,
                 spectrum: None,

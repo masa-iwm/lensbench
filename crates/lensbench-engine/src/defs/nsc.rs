@@ -504,7 +504,13 @@ impl Analysis for Nsc {
 /// 波長 w のスペクトルの重みの分のうち開口に入るパワー（出方と最初の視野の物体側の開口から、`power-budget` と同じ）。
 /// 光源の無いプロジェクト・.zmx は 1 W。光源から決めたら、その内訳（結果の `light_source`）も返す
 fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(f64, Value)> {
-    let Some(text) = cx.source.map(|x| x.project_text()).transpose()?.flatten() else {
+    let mut notes = Vec::new();
+    let Some(text) = cx
+        .source
+        .map(|x| x.project_devices(&mut notes))
+        .transpose()?
+        .flatten()
+    else {
         return Ok((1.0, Value::Null));
     };
     let p = lensbench_project::Project::from_json(&text)?;
@@ -512,7 +518,6 @@ fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(
         return Ok((1.0, Value::Null));
     }
     let field = lensbench_core::FieldSel::Index(fields.first().copied().unwrap_or(0));
-    let mut notes = Vec::new();
     let (src, link) = match cx.source {
         Some(file) => super::power_link::resolve(file, &p, p.beam_source(None)?, &mut notes)?,
         None => (p.beam_source(None)?.clone(), Value::Null),

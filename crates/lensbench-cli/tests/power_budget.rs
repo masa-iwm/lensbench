@@ -431,3 +431,79 @@ fn a_source_linked_from_a_fiber_coupled_beam() {
     assert!(!ok);
     assert!(err.contains("loop"), "{err}");
 }
+
+/// カタログのカメラ（検出器の `sensor` の `catalog`）と光源（`sources` の `catalog`）を引いた結果は、品の値を
+/// 手で書いたプロジェクトと同じ。品の最大を超えるパワーは注意。参照と値の両方を書くと誤り
+#[test]
+fn camera_and_source_from_the_catalog() {
+    let cat = ["--lens-catalog", "examples/lenses/LBD"];
+    let with = |sensor: Value, source: Value| {
+        let mut s = hand_system();
+        s["wavelengths"] = json!([{"um": 0.825}, {"um": 0.84}, {"um": 0.855}]);
+        s["sources"] = json!([source]);
+        let cam = s["blocks"].as_array_mut().unwrap().last_mut().unwrap();
+        cam["sensor"] = sensor;
+        s
+    };
+    let by_ref = with(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}, "mode": "8bit"}),
+        json!({"id": "fib", "catalog": {"vendor": "LB", "part": "SLD-840"}, "power_w": 0.03}),
+    );
+    let devices: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/lenses/LBD/devices.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let sn = &devices["sensors"]["LB-S5M"];
+    let light = &devices["items"]["SLD-840"]["light"];
+    let by_value = with(
+        json!({"pixel_um": sn["pixel_um"], "pixels": sn["pixels"], "qe": sn["qe"],
+               "full_well": 10200, "read_noise": 2.4, "bits": 8}),
+        json!({"id": "fib", "power_w": 0.03, "spectrum": light["spectrum"], "emission": light["emission"]}),
+    );
+    let (ok, a, err) = budget("cat_ref", &by_ref, &cat);
+    assert!(ok, "{err}");
+    let (ok, b, err) = budget("cat_value", &by_value, &cat);
+    assert!(ok, "{err}");
+    assert_eq!(a["beams"], b["beams"]);
+    let notes: Vec<&str> = a["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap())
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("more than the item's maximum")),
+        "{notes:?}"
+    );
+    // カタログを渡さなければ引けない。光源もカメラも読まない解析（スポット図）はカタログなしで回る
+    let (ok, _, err) = budget("cat_ref", &by_ref, &[]);
+    assert!(!ok && err.contains("CAM-5M-GE"), "{err}");
+    let f = std::env::temp_dir()
+        .join(format!("lensbench-power-{}", std::process::id()))
+        .join("cat_ref.json");
+    let (ok, _, err) = run(&[
+        "spot",
+        f.to_str().unwrap(),
+        "--glass-dir",
+        "tests/glass",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    // catalog が null の光源は参照でない（スキーマと読み込みと同じ）
+    let mut null = by_value.clone();
+    null["sources"][0]["catalog"] = Value::Null;
+    let (ok, c, err) = budget("cat_null", &null, &cat);
+    assert!(ok, "{err}");
+    assert_eq!(c["beams"], b["beams"]);
+    // 参照とスペクトルの両方は誤り
+    let mut both = by_ref.clone();
+    both["sources"][0]["spectrum"] = light["spectrum"].clone();
+    let (ok, _, err) = budget("cat_both", &both, &cat);
+    assert!(!ok && err.contains("comes from the catalog item"), "{err}");
+}

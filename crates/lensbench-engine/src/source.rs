@@ -239,7 +239,18 @@ impl lensbench_analysis::Source for FileSource<'_> {
         let o = crate::load::load_source_turns(self.src()?, &c)?;
         Ok(Some(lensbench_analysis::BlockMap {
             owners: o.owners,
-            detector: o.detector.and_then(|d| serde_json::to_value(d).ok()),
+            detector: match o.detector.and_then(|d| serde_json::to_value(d).ok()) {
+                // カタログのカメラの参照は値に置き換える（注意は解析が project_text で受ける）
+                Some(mut d) => {
+                    lensbench_project::device_ref::resolve_value(
+                        &mut d,
+                        || lensbench_project::Registered::load(&self.c.lens_catalog),
+                        &mut Vec::new(),
+                    )?;
+                    Some(d)
+                }
+                None => None,
+            },
         }))
     }
     fn load_extra_beam(
@@ -344,6 +355,21 @@ impl lensbench_analysis::Source for FileSource<'_> {
             return Ok(None);
         }
         Ok(self.src()?.project_text().map(str::to_string))
+    }
+    fn project_devices(&self, notes: &mut Vec<String>) -> Result<Option<String>> {
+        if !self.is_project() {
+            return Ok(None);
+        }
+        let Some(text) = self.src()?.project_text() else {
+            return Ok(None);
+        };
+        // カメラ・光源のカタログの参照は値に置き換えて渡す（参照の無いプロジェクトはカタログを読まない）
+        let out = lensbench_project::device_ref::resolve_text(
+            text,
+            || lensbench_project::Registered::load(&self.c.lens_catalog),
+            notes,
+        )?;
+        Ok(Some(out.into_owned()))
     }
     fn system_hash(&self, s: &System) -> Result<String> {
         lensbench_project::sysfile::system_hash(s)

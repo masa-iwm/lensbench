@@ -3907,6 +3907,17 @@ the chief ray of the beam a source links from doesn't reach the image	光源が�
 the sources link the beams in a loop ({})	光源が光束を輪につないでいます（{}）
 source {id}: give one of power_w and from_beam	光源 {id}: power_w と from_beam のどちらか一方を書いてください
 source {who}: from_beam: no beam {}	光源 {who}: from_beam: 光束 {} はありません
+source {id}	光源 {id}
+source {id} ({item})	光源 {id}（{item}）
+camera {item}	カメラ {item}
+{k} comes from the catalog item {item} (leave out {k}, or copy the item and leave out catalog)	{k} はカタログの品 {item} から取ります（{k} を省くか、品を写して catalog を外してください）
+no such item in the registered catalogs	登録したカタログにその品がありません
+no such item	その品がありません
+{item} is not a light source	{item} は光源ではありません
+sensor catalog reference	センサのカタログの参照
+the spectrum is read from the vendor's graph	スペクトルはメーカーのグラフから読み取ったものです
+the spectrum is a Gaussian from the specified center and width (no measured spectrum)	スペクトルは仕様の中心と幅からのガウス形です（測ったスペクトルはありません）
+power_w {p} W is more than the item's maximum {max} W	power_w {p} W が品の最大 {max} W を超えています
 coating file {} was not found; the system file was saved with it	コーティングのファイル {} が見つかりません（システムファイルはこのファイルで保存されています）
 coating file {} differs from when the system file was saved; the values are computed from the current file	コーティングのファイル {} がシステムファイルを保存したときと違います。値は今のファイルで求めます
 coating file {} was saved with the system file, but the system does not read it now	コーティングのファイル {} はシステムファイルの保存時に使っていましたが、今のシステムは読みません

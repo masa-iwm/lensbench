@@ -278,6 +278,15 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 検出器のセンサ `sensor`: `{"pixel_um": 3.45, "pixels": [2448, 2048], "qe": 0.6, "full_well": 10500, "read_noise": 2.3, "bits": 12}`。
   `pixel_um` は数か [x, y]、`qe` は数か `[[µm, QE], …]`（表の外の波長は誤り）。`full_well`（飽和の電子数、0 か省略で飽和しない）・
   `read_noise` [e⁻ rms]・`bits`（AD 変換、要 `full_well`）は省略で 0。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
+- カタログのカメラ: `sensor` に値の代わりに `{"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}, "mode": "12bit"}` と書くと、
+  品のセンサ（画素・画素数・量子効率）と選んだモード（`mode`、省略で品の既定のモード）の `full_well`・`read_noise`・`bits` を使う。
+  カラーの品は色 `"channel": "r"`（`r`・`g`・`b`）が要り、偏光センサの品は偏光していない光の量子効率になる。値と参照の両方は
+  書けない（値を変えたいときは品をユーザーカタログに写して書き換える）。`sensor` を持つ検出器の種類はどれも同じ書き方で引ける
+- カタログの光源: `sources` の項目に `"catalog": {"vendor": "LB", "part": "SLD-840"}` と書くと、`spectrum`・`emission` は品から
+  （書くと誤り。`from_beam` とも一緒に書けない）。`power_w` は出すパワーで、品の `power_max_w` を超えると注意
+- 参照は解析がカタログ（`--lens-catalog`、GUI・serve の登録したカタログ）から引く。カタログが無い・品が無いと解析は誤り。
+  量子効率・スペクトルが `vendor_table` 以外の出どころ（同じセンサの別の品から写した・グラフを読んだ・1 点だけ・ガウス近似）なら
+  結果の注意に出す。プロジェクトのファイルには参照のまま残る
 - カメラ `{"type": "camera", "id": "cam", "sensor": {…}, "exposure_s": 0.001}`（組み込みの検出器の種類）。ほかの種類の検出器も
   `sensor`（と `exposure_s`・`exposure_target_e`）を持てば光量の計算に使う
 - 露光: 露光時間 `exposure_s` [s] か、露光の目標 `exposure_target_e` [e⁻] のどちらか 1 つ（両方は誤り）。目標は 1 露光
@@ -386,7 +395,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     `sensor_model`・`filter`・`sensor_diag_mm`・`qe_peak`・`qe_from`・`full_well`・`read_noise`・`bits`・`mount`・`shutter`、光源
     `wavelength_nm`（中心）・`fwhm_nm`・`power_mw`・`class`・`fiber`・`spectrum_from`。`specs` に書いた値が先）。波長ごとの量子効率は
     `qe@633>0.5`（カラーは `qe_r@`・`qe_g@`・`qe_b@`）で絞れる。1 点だけの量子効率（`single_point`）は測った波長の `qe@` だけに当たる。長方形の画素の `pixel_um` は [x, y] で、範囲の仕様として比べる（`pixel_um<=3` は小さい方の辺が 3 µm 以下）。Python は `lensbench.catalog_search`・`lensbench.camera_sensor`
-  - プロジェクトから品を参照する口（検出器の `sensor`・光源 `sources` の `catalog`）はまだ無い。ブロックとして置くと誤り
+  - プロジェクトからは検出器の `sensor` と光源 `sources` の `catalog` で引く（上の「光源と検出器のセンサ」）。品をブロックとして置くと誤り
 
 ## 偏光子・波長板・複屈折材
 

@@ -30,6 +30,7 @@ pub mod catalog_spec;
 mod design;
 pub mod detectors;
 pub mod device_item;
+pub mod device_ref;
 pub mod doc_ops;
 pub mod edit_ops;
 pub mod edit_spec;

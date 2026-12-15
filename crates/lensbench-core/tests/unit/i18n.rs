@@ -162,3 +162,28 @@ fn kinds_are_translated() {
         "コーティングの表 AR: 入射角 95.0000 deg が表の範囲 0〜89 の外"
     );
 }
+
+#[test]
+fn catalog_device_messages() {
+    ja();
+    for (en, want) in [
+        (
+            "source sld (LB:SLD-840): the spectrum is a Gaussian from the specified center and width (no measured spectrum)",
+            "光源 sld（LB:SLD-840）: スペクトルは仕様の中心と幅からのガウス形です（測ったスペクトルはありません）",
+        ),
+        (
+            "source sld (LB:SLD-840): power_w 0.03 W is more than the item's maximum 0.02 W",
+            "光源 sld（LB:SLD-840）: power_w 0.03 W が品の最大 0.02 W を超えています",
+        ),
+        (
+            "source sld: spectrum comes from the catalog item LB:SLD-840 (leave out spectrum, or copy the item and leave out catalog)",
+            "光源 sld: spectrum はカタログの品 LB:SLD-840 から取ります（spectrum を省くか、品を写して catalog を外してください）",
+        ),
+        (
+            "LB:CAM-X: no such item in the registered catalogs",
+            "LB:CAM-X: 登録したカタログにその品がありません",
+        ),
+    ] {
+        assert_eq!(translate(en), want);
+    }
+}

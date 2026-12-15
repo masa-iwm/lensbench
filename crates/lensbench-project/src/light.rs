@@ -42,6 +42,10 @@ const LIGHT_SPEED: f64 = 299_792_458.0;
 pub struct LightSource {
     /// 光源の id（光束の `source` が指す）
     pub id: String,
+    /// カタログの光源の品（メーカーと型番）。`spectrum`・`emission` は品から（書くと誤り）。`power_w` は出すパワーで、
+    /// 品の最大を超えると注意
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<crate::PartRef>,
     /// 光源が出す全パワー [W]（`from_beam` と一方だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power_w: Option<f64>,
@@ -375,6 +379,21 @@ impl LightSource {
         if id.trim().is_empty() {
             return Err("source: the id is empty".into());
         }
+        if let Some(r) = &self.catalog {
+            for (k, set) in [
+                ("spectrum", self.spectrum.is_some()),
+                ("emission", self.emission.is_some()),
+                ("from_beam", self.from_beam.is_some()),
+            ] {
+                if set {
+                    let item = format!("{}:{}", r.vendor, r.part);
+                    return Err(format!(
+                        "source {id}: {k} comes from the catalog item {item} (leave out {k}, or copy the item and leave out catalog)"
+                    )
+                    .into());
+                }
+            }
+        }
         match (self.power_w, &self.from_beam) {
             (Some(p), None) if p > 0.0 && p.is_finite() => {}
             (Some(p), None) => return Err(format!("source {id}: power_w {p} (more than 0)").into()),
@@ -705,6 +724,30 @@ pub struct Camera {
     pub exposure_target_e: Option<f64>,
 }
 
+/// 検出器の `sensor` の書き方: 値か、カタログのカメラの参照（[`crate::device_ref`]）
+#[allow(dead_code)]
+#[derive(JsonSchema)]
+#[serde(untagged)]
+enum SensorField {
+    Value(Sensor),
+    Catalog(crate::device_ref::SensorRef),
+}
+
+/// 検出器の種類 `camera` の項目のスキーマ（[`Camera`] の `sensor` にカタログの参照も書ける）
+#[allow(dead_code)]
+#[derive(JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CameraSchema {
+    /// センサ（値か、カタログのカメラの参照 `{"catalog": {"vendor", "part"}, "mode", "channel"}`）
+    sensor: SensorField,
+    /// 露光時間 [s]（省略で露光あたりの電子数は出さない）。`exposure_target_e` とどちらか 1 つ
+    #[serde(default)]
+    exposure_s: Option<f64>,
+    /// 露光の目標 [e⁻]: 最も明るい画素の 1 露光の電子数。要る露光時間を出す。`exposure_s` とどちらか 1 つ
+    #[serde(default)]
+    exposure_target_e: Option<f64>,
+}
+
 impl Camera {
     /// 検出器のブロックの項目から
     pub fn from_params(m: &Map<String, Value>) -> lensbench_core::Result<Camera> {
@@ -727,7 +770,7 @@ pub(crate) fn camera_kind() -> crate::detectors::DetectorKind {
         name: CAMERA,
         doc: "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
         check: |m| Camera::from_params(m).map(|_| ()),
-        schema: Some(|| serde_json::to_value(schemars::schema_for!(Camera)).unwrap_or_default()),
+        schema: Some(|| serde_json::to_value(schemars::schema_for!(CameraSchema)).unwrap_or_default()),
     }
 }
 
