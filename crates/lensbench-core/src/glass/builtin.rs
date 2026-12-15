@@ -26,7 +26,7 @@ pub fn catalogs() -> impl Iterator<Item = &'static str> {
 /// 起動のたびに求めないよう、ここに持つ（中身と合うことは lensbench-project の試験で確かめる。AGF を作り直したら直す）
 pub const SHA256: [&str; 2] = [
     "sha256:16859a208c9b9fa2f760cee101240be4639682c12431fa08023b11a5239d8aa6",
-    "sha256:08a5bb697275648a566ccbf982aa5ecafe1909a6f17a7d6ab6dfaac560dfb6d4",
+    "sha256:e1622f8634cbe4ad0098cef72e6217b8b8e5b8d47c6d5932047a3144dc07dfaa",
 ];
 
 /// 同梱のカタログ `name`（大文字小文字は問わない）の [`FILES`] の位置
