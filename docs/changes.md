@@ -5,6 +5,11 @@
 
 ## 次の版（v0.24.0 の後）
 
+- Rust の `lensbench_project::device_item`（カタログのカメラの品）: `SensorFilter` の `Bayer { bayer }`・`Polarizer { polarizer }` は
+  `Grid(FilterGrid { bayer, bayer_cell, polarizer })` の 1 つになった（ベイヤーと偏光子を両方持てる）。並びと偏光子は
+  `SensorFilter::bayer()`・`SensorFilter::polarizer()` で読む。`PolarizerFilter::extinction` は `Option<Qe>` から `Option<CatalogQe>`
+  （色ごとの表も持てる）に、`CameraItem::sensor` は `Option<Box<SensorSpec>>` になった。カタログの JSON の形は変わらない
+
 ## v0.23.0 の後・v0.24.0 まで
 
 - GUI の操作の記録で、レンズデータの表へカタログの行を落とす操作（`drop_pick`）に `lock`（足した玉をロックするか）が要る

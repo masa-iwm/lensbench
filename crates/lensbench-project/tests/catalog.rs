@@ -656,6 +656,99 @@ fn polarizer_camera_gives_the_unpolarized_qe() {
 }
 
 #[test]
+fn color_polarizer_camera_gives_the_unpolarized_qe_of_the_channel() {
+    // カラーの偏光（偏光子の下にベイヤー）: 色を選び、その色の消光比で偏光していない光の値にする
+    use lensbench_project::device_item::{BayerOrder, Channel};
+    let c = devices();
+    let spec = c.items["CAM-5PC-GE"]
+        .camera()
+        .unwrap()
+        .sensor_spec(&c.sensors)
+        .unwrap();
+    assert_eq!(spec.filter.name(), "bayer_polarizer");
+    assert_eq!(spec.filter.bayer(), Some(BayerOrder::RGGB));
+    let e = c.camera_sensor("CAM-5PC-GE", None, None).unwrap_err();
+    assert!(e.to_string().contains("needs a channel"), "{e}");
+    let (g, notes) = c
+        .camera_sensor("CAM-5PC-GE", None, Some(Channel::G))
+        .unwrap();
+    let table = |ch: Channel| match spec.qe.pick(Some(ch)).unwrap() {
+        lensbench_project::light::Qe::Table(t) => t,
+        q => panic!("a table: {q:?}"),
+    };
+    let axis = table(Channel::G);
+    let at = |t: &[[f64; 2]], l: f64| lensbench_project::light::interp(t, l).unwrap();
+    // 0.525 µm の緑の消光比は表 [[0.5, 250], [0.55, 300]] の間の 275（qe も 0.5・0.55 の点の間を線形に）
+    let want = |l: f64, er: f64| at(&axis, l) * (1.0 + 1.0 / er) / 2.0;
+    assert!((g.qe_at(0.55).unwrap() - want(0.55, 300.0)).abs() < 1e-12);
+    assert!((g.qe_at(0.5).unwrap() - want(0.5, 250.0)).abs() < 1e-12);
+    // 赤は赤の表（0.6 µm で 150）
+    let (r, _) = c
+        .camera_sensor("CAM-5PC-GE", None, Some(Channel::R))
+        .unwrap();
+    let axis_r = table(Channel::R);
+    assert!((r.qe_at(0.6).unwrap() - at(&axis_r, 0.6) * (1.0 + 1.0 / 150.0) / 2.0).abs() < 1e-12);
+    assert!(notes.iter().any(|n| n.contains("unpolarized")), "{notes:?}");
+    assert!(
+        !notes.iter().any(|n| n.contains("EMVA 1288 value")),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn sensor_filter_grid_is_checked() {
+    let bad = |filter: &str, qe: &str| {
+        UserCatalog::from_json(&format!(
+            r#"{{"sensors": {{"S": {{"pixel_um": 3.45, "pixels": [10, 10], "filter": {filter}, "qe": {qe}, "qe_from": {{"vendor_table": {{"url": "u"}}}}}}}}, "items": {{}}}}"#
+        ))
+        .unwrap_err()
+        .to_string()
+    };
+    let one = "[[0.5, 0.5]]";
+    let rgb = r#"{"r": [[0.5, 0.5]], "g": [[0.5, 0.5]], "b": [[0.5, 0.5]]}"#;
+    let pol = r#""polarizer": {"layout": [90, 45, 135, 0]}"#;
+    let e = bad("{}", one);
+    assert!(e.contains("needs bayer, polarizer or both"), "{e}");
+    let e = bad(&format!(r#"{{"bayer_cell": 2, {pol}}}"#), one);
+    assert!(e.contains("bayer_cell is only with bayer"), "{e}");
+    let e = bad(
+        &format!(r#"{{"bayer": "RGGB", "bayer_cell": 0, {pol}}}"#),
+        rgb,
+    );
+    assert!(e.contains("bayer_cell 0"), "{e}");
+    // カラーの偏光も qe は r・g・b
+    let e = bad(
+        &format!(r#"{{"bayer": "RGGB", "bayer_cell": 2, {pol}}}"#),
+        one,
+    );
+    assert!(e.contains("r, g and b"), "{e}");
+    // 色ごとの消光比はカラーだけ、どの色も 1 以上
+    let ext_rgb = r#""extinction": {"r": [[0.6, 100]], "g": [[0.5, 200]], "b": [[0.45, 0.5]]}"#;
+    let e = bad(
+        &format!(r#"{{"polarizer": {{"layout": [90, 45, 135, 0], {ext_rgb}}}}}"#),
+        one,
+    );
+    assert!(e.contains("extinction r, g and b are for a color"), "{e}");
+    let e = bad(
+        &format!(
+            r#"{{"bayer": "RGGB", "bayer_cell": 2, "polarizer": {{"layout": [90, 45, 135, 0], {ext_rgb}}}}}"#
+        ),
+        rgb,
+    );
+    assert!(
+        e.contains("polarizer extinction b 0.5 at 0.45 µm (1 or more)"),
+        "{e}"
+    );
+    // 書いた形のまま書き戻す（bayer_cell 1 は書かない）
+    let ok = UserCatalog::from_json(&format!(
+        r#"{{"sensors": {{"S": {{"pixel_um": 3.45, "pixels": [10, 10], "filter": {{"bayer": "GBRG", "bayer_cell": 1}}, "qe": {rgb}, "qe_from": {{"vendor_table": {{"url": "u"}}}}}}}}, "items": {{}}}}"#
+    ))
+    .unwrap();
+    let v = serde_json::to_value(&ok.sensors["S"].filter).unwrap();
+    assert_eq!(v, serde_json::json!({"bayer": "GBRG"}));
+}
+
+#[test]
 fn camera_qe_far_from_the_emva_point_is_noted() {
     let mut c = devices();
     let Some(lensbench_project::device_item::CameraItem { modes, .. }) = c

@@ -1542,14 +1542,14 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Qe",
-          "description": "モノクロ・偏光のセンサ: 数か表"
+          "description": "モノクロ・偏光のセンサ（色ごとでない消光比）: 数か表"
         },
         {
           "$ref": "#/$defs/RgbQe",
           "description": "カラー: R・G・B の表"
         }
       ],
-      "description": "カタログのセンサの量子効率（[`SensorSpec::qe`]）"
+      "description": "カタログのセンサの量子効率（[`SensorSpec::qe`]）。偏光子の消光比（[`PolarizerFilter::extinction`]）も同じ形"
     },
     "Channel": {
       "description": "カラーのセンサの色（[`crate::UserCatalog::camera_sensor`] で 1 本の量子効率を選ぶ）",
@@ -2041,6 +2041,41 @@
       "required": [
         "path"
       ],
+      "type": "object"
+    },
+    "FilterGrid": {
+      "additionalProperties": false,
+      "description": "色と偏光子の格子（[`SensorFilter::Grid`]）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
+      "properties": {
+        "bayer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BayerOrder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ベイヤーの並び（左上の 2×2 の色の升）"
+        },
+        "bayer_cell": {
+          "description": "ベイヤーの 1 色の升の辺の画素の数（省略で 1。Polarsens の MYR は 2）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "polarizer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolarizerFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "偏光子の並びと消光比"
+        }
+      },
       "type": "object"
     },
     "Finishing": {
@@ -3194,18 +3229,18 @@
     },
     "PolarizerFilter": {
       "additionalProperties": false,
-      "description": "偏光センサの偏光子（[`SensorFilter::Polarizer`]）",
+      "description": "偏光センサの偏光子（[`FilterGrid::polarizer`]）",
       "properties": {
         "extinction": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Qe"
+              "$ref": "#/$defs/CatalogQe"
             },
             {
               "type": "null"
             }
           ],
-          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。省略で分からない"
+          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。\nカラーの偏光は色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}` も書ける。省略で分からない"
         },
         "layout": {
           "description": "2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る",
@@ -3750,30 +3785,8 @@
           "description": "フィルタなし（`\"mono\"`）"
         },
         {
-          "description": "カラー（ベイヤーの並び）",
-          "properties": {
-            "bayer": {
-              "$ref": "#/$defs/BayerOrder",
-              "description": "左上の 2×2 の並び"
-            }
-          },
-          "required": [
-            "bayer"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "偏光センサ（2×2 の超画素の偏光子）",
-          "properties": {
-            "polarizer": {
-              "$ref": "#/$defs/PolarizerFilter",
-              "description": "偏光子の並びと消光比"
-            }
-          },
-          "required": [
-            "polarizer"
-          ],
-          "type": "object"
+          "$ref": "#/$defs/FilterGrid",
+          "description": "色（ベイヤー）と偏光子の格子。片方か両方"
         }
       ],
       "description": "画素の上のフィルタ（[`SensorSpec::filter`]）"
@@ -3835,7 +3848,7 @@
         },
         "qe": {
           "$ref": "#/$defs/CatalogQe",
-          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` が polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）"
+          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。\nカラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE"
         },
         "qe_from": {
           "$ref": "#/$defs/QeFrom",

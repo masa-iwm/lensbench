@@ -24,9 +24,10 @@ pub struct SensorSpec {
     /// 画素の上の色・偏光のフィルタ（省略でモノクロ）
     #[serde(default, skip_serializing_if = "SensorFilter::is_mono")]
     pub filter: SensorFilter,
-    /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` が bayer）は
-    /// `{"r": 表, "g": 表, "b": 表}`。偏光（`filter` が polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE
-    /// （偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）
+    /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は
+    /// `{"r": 表, "g": 表, "b": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE
+    /// （偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。
+    /// カラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE
     pub qe: CatalogQe,
     /// 量子効率の出どころ
     pub qe_from: QeFrom,
@@ -38,16 +39,33 @@ pub struct SensorSpec {
 pub enum SensorFilter {
     /// フィルタなし（`"mono"`）
     Plain(PlainFilter),
-    /// カラー（ベイヤーの並び）
-    Bayer {
-        /// 左上の 2×2 の並び
-        bayer: BayerOrder,
-    },
-    /// 偏光センサ（2×2 の超画素の偏光子）
-    Polarizer {
-        /// 偏光子の並びと消光比
-        polarizer: PolarizerFilter,
-    },
+    /// 色（ベイヤー）と偏光子の格子。片方か両方
+    Grid(FilterGrid),
+}
+
+/// 色と偏光子の格子（[`SensorFilter::Grid`]）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光
+/// （偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。
+/// どちらの格子も画像の左上の画素から始まる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilterGrid {
+    /// ベイヤーの並び（左上の 2×2 の色の升）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bayer: Option<BayerOrder>,
+    /// ベイヤーの 1 色の升の辺の画素の数（省略で 1。Polarsens の MYR は 2）
+    #[serde(default = "one_cell", skip_serializing_if = "is_one_cell")]
+    pub bayer_cell: u32,
+    /// 偏光子の並びと消光比
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarizer: Option<PolarizerFilter>,
+}
+
+fn one_cell() -> u32 {
+    1
+}
+
+fn is_one_cell(n: &u32) -> bool {
+    *n == 1
 }
 
 impl Default for SensorFilter {
@@ -60,12 +78,30 @@ impl SensorFilter {
     pub fn is_mono(&self) -> bool {
         matches!(self, SensorFilter::Plain(PlainFilter::Mono))
     }
-    /// 一覧・検索での名前（`mono`・`bayer`・`polarizer`）
+    /// 一覧・検索での名前（`mono`・`bayer`・`polarizer`・`bayer_polarizer`）
     pub fn name(&self) -> &'static str {
         match self {
             SensorFilter::Plain(PlainFilter::Mono) => "mono",
-            SensorFilter::Bayer { .. } => "bayer",
-            SensorFilter::Polarizer { .. } => "polarizer",
+            SensorFilter::Grid(g) => match (g.bayer.is_some(), g.polarizer.is_some()) {
+                (true, true) => "bayer_polarizer",
+                (true, false) => "bayer",
+                (false, true) => "polarizer",
+                (false, false) => "none",
+            },
+        }
+    }
+    /// ベイヤーの並び（カラーでなければ None）
+    pub fn bayer(&self) -> Option<BayerOrder> {
+        match self {
+            SensorFilter::Grid(g) => g.bayer,
+            SensorFilter::Plain(_) => None,
+        }
+    }
+    /// 偏光子（偏光センサでなければ None）
+    pub fn polarizer(&self) -> Option<&PolarizerFilter> {
+        match self {
+            SensorFilter::Grid(g) => g.polarizer.as_ref(),
+            SensorFilter::Plain(_) => None,
         }
     }
 }
@@ -86,22 +122,23 @@ pub enum BayerOrder {
     GBRG,
 }
 
-/// 偏光センサの偏光子（[`SensorFilter::Polarizer`]）
+/// 偏光センサの偏光子（[`FilterGrid::polarizer`]）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PolarizerFilter {
     /// 2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る
     pub layout: [f64; 4],
-    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。省略で分からない
+    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。
+    /// カラーの偏光は色ごとの表 `{"r": 表, "g": 表, "b": 表}` も書ける。省略で分からない
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extinction: Option<Qe>,
+    pub extinction: Option<CatalogQe>,
 }
 
-/// カタログのセンサの量子効率（[`SensorSpec::qe`]）
+/// カタログのセンサの量子効率（[`SensorSpec::qe`]）。偏光子の消光比（[`PolarizerFilter::extinction`]）も同じ形
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum CatalogQe {
-    /// モノクロ・偏光のセンサ: 数か表
+    /// モノクロ・偏光のセンサ（色ごとでない消光比）: 数か表
     One(Qe),
     /// カラー: R・G・B の表
     Rgb(RgbQe),
@@ -283,7 +320,19 @@ impl SensorSpec {
                 None => Ok(()),
             }
         };
-        match (&self.qe, &self.filter) {
+        if let SensorFilter::Grid(g) = &self.filter {
+            if g.bayer.is_none() && g.polarizer.is_none() {
+                return Err("sensor filter needs bayer, polarizer or both (or mono)".into());
+            }
+            if g.bayer_cell == 0 {
+                return Err("sensor filter bayer_cell 0 (1 or more)".into());
+            }
+            if g.bayer.is_none() && g.bayer_cell != 1 {
+                return Err("sensor filter bayer_cell is only with bayer".into());
+            }
+        }
+        let color = self.filter.bayer().is_some();
+        match (&self.qe, color) {
             (CatalogQe::One(Qe::Flat(q)), _) => {
                 if !(*q >= 0.0 && *q <= 1.0) {
                     return Err(format!("sensor qe {q} (0 to 1)"));
@@ -293,18 +342,16 @@ impl SensorSpec {
                 }
             }
             (CatalogQe::One(Qe::Table(t)), _) => qe_table(t, "sensor qe table")?,
-            (CatalogQe::Rgb(t), SensorFilter::Bayer { .. }) => {
+            (CatalogQe::Rgb(t), true) => {
                 qe_table(&t.r, "sensor qe r")?;
                 qe_table(&t.g, "sensor qe g")?;
                 qe_table(&t.b, "sensor qe b")?;
             }
-            (CatalogQe::Rgb(_), _) => {
+            (CatalogQe::Rgb(_), false) => {
                 return Err("qe r, g and b are for a color (bayer) sensor".into())
             }
         }
-        if matches!(self.filter, SensorFilter::Bayer { .. })
-            && !matches!(self.qe, CatalogQe::Rgb(_))
-        {
+        if color && !matches!(self.qe, CatalogQe::Rgb(_)) {
             return Err("a color (bayer) sensor needs qe r, g and b".into());
         }
         if matches!(self.qe_from, QeFrom::SinglePoint { .. })
@@ -327,19 +374,40 @@ impl SensorSpec {
             }
             _ => {}
         }
-        if let SensorFilter::Polarizer { polarizer } = &self.filter {
+        if let Some(polarizer) = self.filter.polarizer() {
+            // 色ごとの表は色の名前 ch（色ごとでない表は空）
+            let ext_table = |t: &[[f64; 2]], ch: &str| -> Result<(), String> {
+                if ch.is_empty() {
+                    check_table(t, "polarizer extinction table")?;
+                } else {
+                    check_table(t, &format!("polarizer extinction {ch}"))?;
+                }
+                match t.iter().find(|r| r[1] < 1.0) {
+                    Some(r) if ch.is_empty() => Err(format!(
+                        "polarizer extinction {} at {} µm (1 or more)",
+                        r[1], r[0]
+                    )),
+                    Some(r) => Err(format!(
+                        "polarizer extinction {ch} {} at {} µm (1 or more)",
+                        r[1], r[0]
+                    )),
+                    None => Ok(()),
+                }
+            };
             match &polarizer.extinction {
-                Some(Qe::Flat(e)) if !(*e >= 1.0 && e.is_finite()) => {
+                Some(CatalogQe::One(Qe::Flat(e))) if !(*e >= 1.0 && e.is_finite()) => {
                     return Err(format!("polarizer extinction {e} (1 or more)"));
                 }
-                Some(Qe::Table(t)) => {
-                    check_table(t, "polarizer extinction table")?;
-                    if let Some(r) = t.iter().find(|r| r[1] < 1.0) {
-                        return Err(format!(
-                            "polarizer extinction {} at {} µm (1 or more)",
-                            r[1], r[0]
-                        ));
+                Some(CatalogQe::One(Qe::Table(t))) => ext_table(t, "")?,
+                Some(CatalogQe::Rgb(t)) => {
+                    if !color {
+                        return Err(
+                            "polarizer extinction r, g and b are for a color (bayer) sensor".into(),
+                        );
                     }
+                    ext_table(&t.r, "r")?;
+                    ext_table(&t.g, "g")?;
+                    ext_table(&t.b, "b")?;
                 }
                 _ => {}
             }
@@ -478,7 +546,7 @@ pub struct CameraItem {
     pub sensor_model: String,
     /// センサ（カタログの `sensors` に無いときに品に書く）。`sensor_model` とどちらか 1 つ
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sensor: Option<SensorSpec>,
+    pub sensor: Option<Box<SensorSpec>>,
     /// 測った条件ごとの値の組（名前 → 値。名前は自由、例 "12bit"）。省略でセンサの雑音・飽和は分からない
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, CameraMode>,
@@ -591,9 +659,15 @@ impl CameraItem {
         let s = self.sensor_spec(sensors)?;
         let mut qe = s.qe.pick(channel)?;
         let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
-        if let SensorFilter::Polarizer { polarizer } = &s.filter {
-            // カタログの qe は透過軸に沿った直線偏光での値。光の計算は偏光の状態を持たないので、偏光していない光の値にする
-            qe = unpolarized_qe(&qe, polarizer.extinction.as_ref());
+        if let Some(polarizer) = s.filter.polarizer() {
+            // カタログの qe は透過軸に沿った直線偏光での値。光の計算は偏光の状態を持たないので、偏光していない光の値にする。
+            // 色ごとの消光比は選んだ色の表（色はカラーのセンサで qe を選ぶときに要るので、ここでは必ずある）
+            let ext = match &polarizer.extinction {
+                None => None,
+                Some(e @ CatalogQe::One(_)) => Some(e.pick(None)?),
+                Some(e @ CatalogQe::Rgb(_)) => Some(e.pick(channel)?),
+            };
+            qe = unpolarized_qe(&qe, ext.as_ref());
             notes.push(
                 "polarizer sensor: the sensor gets the QE for unpolarized light (the catalog QE along \
                  the transmission axis × (1 + 1/extinction) / 2); the polarizer of each pixel is not modeled"

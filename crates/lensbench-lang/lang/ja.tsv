@@ -3937,6 +3937,11 @@ qe_from wavelength {l} µm (more than 0)	qe_from の波長 {l} µm（0 より大
 qe_from digitized error {error} (0 or more)	qe_from の digitized の error {error}（0 以上）
 polarizer extinction {e} (1 or more)	偏光子の消光比 {e}（1 以上）
 polarizer extinction {} at {} µm (1 or more)	偏光子の消光比 {}（{} µm、1 以上）
+polarizer extinction {ch} {} at {} µm (1 or more)	偏光子の消光比（{ch}）{}（{} µm、1 以上）
+polarizer extinction r, g and b are for a color (bayer) sensor	消光比の r・g・b はカラー（ベイヤー）のセンサだけに使えます
+sensor filter needs bayer, polarizer or both (or mono)	センサの filter には bayer・polarizer のどちらか、または両方が必要です（または mono）
+sensor filter bayer_cell 0 (1 or more)	センサの filter の bayer_cell 0（1 以上）
+sensor filter bayer_cell is only with bayer	センサの filter の bayer_cell は bayer と一緒にだけ使えます
 bits {} (1 to 32)	bits {}（1〜32）
 full_well {} (more than 0)	full_well {}（0 より大きい値）
 read_noise {} (0 or more)	read_noise {}（0 以上）
