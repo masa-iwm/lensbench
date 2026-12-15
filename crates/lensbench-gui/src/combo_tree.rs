@@ -27,7 +27,8 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sy
 
 #[cfg(test)]
 mod tests {
-    use crate::combo::{BsForm, BsSplit, ElemKind, Pick};
+    use crate::combo::{Block, BsForm, BsSplit, ElemKind};
+    use lensbench_docedit::combo::prelude::*;
     use serde_json::{json, Value};
 
     /// BS の形・分け方・膜・くさびはブロックに書き、どれも serve で系になる。形を変えたらその形の値を入れ直す
@@ -39,7 +40,7 @@ mod tests {
         lensbench_core::vfs::create_dir_all(&dir).unwrap();
         let f = dir.join("combo.json");
         // 前の絞り・BS・玉の文書
-        let doc = |bs: &Pick| -> Value {
+        let doc = |bs: &Block| -> Value {
             let blocks = vec![
                 json!({"type": "stop", "semi": 2.5}),
                 json!({"type": "air", "t": 5.0}),
@@ -59,7 +60,7 @@ mod tests {
             let load = json!({ "file": f.display().to_string(), "glass_dirs": [glass] });
             lensbench_engine::Session::new().preview_layout(&load, &json!({}))
         };
-        let mut bs = Pick::new(ElemKind::Splitter);
+        let mut bs = Block::new(ElemKind::Splitter);
         for form in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
             for split in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
                 bs.edit_bs(|b| {

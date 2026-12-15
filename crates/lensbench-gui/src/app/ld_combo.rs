@@ -202,6 +202,7 @@ pub(super) fn overridden(
 mod tests {
     use super::*;
     use lens_data::{Col, Row};
+    use lensbench_docedit::combo::prelude::*;
 
     #[test]
     fn override_marks_skip_cb_rows() {
@@ -218,7 +219,7 @@ mod tests {
             row("STANDARD"),
         ];
         let spans = vec![Some([1, 3])];
-        let mut p = combo::Pick::default();
+        let mut p = lensbench_docedit::combo::raw::empty_catalog();
         p.set_edits(&[combo::SurfEdit {
             surface: 1,
             field: "semi".into(),

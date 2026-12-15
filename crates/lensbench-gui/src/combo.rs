@@ -4,6 +4,7 @@
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use lensbench_docedit::combo::prelude::*;
 use serde_json::Value;
 
 use crate::doc_view::{DocView, ViewCache};
@@ -304,7 +305,7 @@ struct Drag0 {
 }
 
 /// カタログの行をレイアウト図へドラッグするときの荷物（要素、後の空気の初めの値、足したらロックするか）
-pub(crate) struct DropPick(pub Pick, pub f64, pub bool);
+pub(crate) struct DropPick(pub Block, pub f64, pub bool);
 
 impl View {
     /// 要素 k の図の上の真ん中（試験の筋書きがポインタで押す）
@@ -389,7 +390,7 @@ impl View {
 
     /// 経路の at 番目の前に要素 p（後の空気 air、lock ならロックして）を差し込む編集を積む。間に入れるときは前の
     /// 空気を半分ずつ分ける（カタログの行を落とす）。足した要素は呼ぶ側が当てた後に選ぶ（`Core::apply_fig`）
-    fn insert_at(&mut self, at: usize, p: Pick, air: f64, lock: bool) {
+    fn insert_at(&mut self, at: usize, p: Block, air: f64, lock: bool) {
         self.push(FigEdit::Insert {
             at,
             pick: Box::new(p),
@@ -401,7 +402,7 @@ impl View {
 
     /// 選んだ要素の後（無ければ最後）に要素 p を足す編集を積む（＋足す）。間に入れても空気は分けない（足した
     /// 要素の後の空気は初めの値）
-    fn insert(&mut self, w: Win, p: Pick) {
+    fn insert(&mut self, w: Win, p: Block) {
         let n = w.len();
         let at = self.sel.map(|k| k + 1).unwrap_or(n).min(n);
         let air = p.kind().new_air();
@@ -612,7 +613,7 @@ pub(crate) fn ui(
                 ElemKind::Surfaces,
             ] {
                 if ui.button(k.label()).clicked() {
-                    view.insert(w, Pick::new(k));
+                    view.insert(w, Block::new(k));
                     ui.close();
                 }
             }
@@ -672,9 +673,9 @@ pub(crate) fn ui(
         }) {
             let file = p.display().to_string();
             let e = if kind == ElemKind::Zmx {
-                Pick::new_zmx_lens(&file, 1)
+                Block::new_zmx_lens(&file, 1)
             } else {
-                Pick::new_zmx_range(&file)
+                Block::new_zmx_range(&file)
             };
             view.insert(w, e);
         }
@@ -1066,7 +1067,7 @@ fn role_combo(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, role: &mu
 }
 
 /// .zmx の取り込みの玉モードの群（玉の境を手で直す）
-fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
+fn zgroups_ui(ui: &mut Ui, p: &mut Block, weak: Color32) {
     ui.label(RichText::new(tr("Lens groups")).color(weak))
         .on_hover_text(tr(
         "Group .zmx surfaces from–to into one group (lens/group parameters). Without groups, one per lens automatically",
@@ -1235,7 +1236,8 @@ fn states_ui(ui: &mut Ui, w: Win, view: &mut View, weak: Color32) {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn onoff_ui(
     ui: &mut Ui,
-    p: &mut Pick,
+    p: &mut Block,
+    kind: ElemKind,
     es: &mut ElemState,
     st: Option<&str>,
     k: usize,
@@ -1243,7 +1245,7 @@ pub(crate) fn onoff_ui(
     groups: &[String],
     group: &mut Vec<String>,
 ) {
-    if p.kind().has_on() {
+    if kind.has_on() {
         let hint = match st {
             Some(n) => trf(
                 "ON/OFF in state {} (an OFF element is left out of the system)",
@@ -1254,7 +1256,7 @@ pub(crate) fn onoff_ui(
             }
         };
         ui.checkbox(&mut es.on, "ON").on_hover_text(hint);
-        if p.kind().has_off_mode() {
+        if kind.has_off_mode() {
             egui::ComboBox::from_id_salt(("off_mode", k))
                 .selected_text(if p.off_air() {
                     tr("OFF leaves air")
@@ -1283,7 +1285,7 @@ pub(crate) fn onoff_ui(
     if r.changed() {
         *group = crate::combo_groups::group_path_of(&text);
     }
-    if p.kind() == ElemKind::ZmxRange {
+    if kind == ElemKind::ZmxRange {
         zgroups_ui(ui, p, weak);
     }
     if let Some(n) = st {
@@ -1338,16 +1340,18 @@ fn num_in(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, min: f64) {
 }
 
 /// 要素の種類ごとの欄（寸法・ガラス・膜など）
+#[allow(clippy::too_many_arguments)]
 fn kind_fields(
     ui: &mut Ui,
-    p: &mut Pick,
+    p: &mut Block,
+    kind: ElemKind,
     es: &mut ElemState,
     st: Option<&str>,
     k: usize,
     weak: Color32,
     coats: &[String],
 ) {
-    match p.kind() {
+    match kind {
         ElemKind::Lens if !p.lens_simple() => {
             ui.label(
                 RichText::new(trf(
@@ -1587,7 +1591,7 @@ fn kind_fields(
 /// ここでは面の種類・足す・消すと、偏光子・波長板・Jones・座標ブレークの値（表の列に無いもの）だけを出す
 /// 面の並びの行の表。行を足す・消す・種類（座標ブレークとほかの面）を変えたら、この要素の上書き・操作の番号を
 /// 付け替えて、その付け替えを返す（ほかの要素からの参照は呼ぶ側が文書の操作で）
-fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<write_face::RowRemap> {
+fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<write_face::RowRemap> {
     let mut rows = p.surf_rows();
     let n = rows.len();
     let before: Vec<bool> = rows.iter().map(|r| r.kind == SurfKind::Coordbrk).collect();

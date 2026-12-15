@@ -1,13 +1,14 @@
 //! 組合せの欄で書けないブロックをそのまま持つ要素の欄（値は lensbench-docedit の raw）
 
 use egui::{RichText, Ui};
+use lensbench_docedit::combo::prelude::*;
 use serde_json::Value;
 
-use super::Pick;
+use super::Block;
 use crate::i18n::tr;
 
 /// 絞り・鏡の半径の欄（変えたときだけ書く）
-pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Pick) {
+pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Block) {
     let mut v = p.semi();
     super::num_in(ui, label, &mut v, " mm", 0.001);
     if v != p.semi() {
@@ -16,7 +17,7 @@ pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Pick) {
 }
 
 /// 開口・遮蔽の欄: 形・寸法・偏心をブロックの面の開口へ書く（変えたときだけ）
-pub(super) fn ap_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
+pub(super) fn ap_fields(ui: &mut Ui, p: &mut Block, k: usize) {
     use super::{num, num_in, ApShape};
     let (ap0, semi0, dec0) = (p.ap(), p.ap_semi(), p.ap_dec());
     let (mut ap, mut semi, mut dec) = (ap0, semi0, dec0);
@@ -65,7 +66,7 @@ pub(super) fn ap_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
 }
 
 /// そのまま持つブロックの欄: JSON を書き換える（読めない JSON は当てずに印を出す）
-pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
+pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
     let id = ui.scope_id().with(("raw", k));
     let now = serde_json::to_string_pretty(&p.block_json()).unwrap_or_default();
     let mut text: String = ui
@@ -149,33 +150,35 @@ mod tests {
     #[test]
     fn raw_keeps_the_block() {
         let b = json!({ "type": "lens", "id": "X", "stop": 0, "source": { "surfaces": [] } });
-        let p = Pick::raw(&b).unwrap();
+        let p = lensbench_docedit::combo::raw::read_block(&b).unwrap();
         assert!(p.block_json().get("id").is_none());
         assert_eq!(p.raw_block("Y")["id"], "Y");
         assert_eq!(p.raw_block("Y")["source"], b["source"]);
-        assert!(p.is_stop());
+        assert!(p.raw_is_stop());
         assert_eq!(p.block_json()["stop"], 0);
-        assert!(
-            !Pick::raw(&json!({ "type": "import", "source": {"file": {"path": "a.zmx"}} }))
-                .unwrap()
-                .is_stop()
-        );
-        assert!(Pick::raw(
+        assert!(!lensbench_docedit::combo::raw::read_block(
+            &json!({ "type": "import", "source": {"file": {"path": "a.zmx"}} })
+        )
+        .unwrap()
+        .raw_is_stop());
+        assert!(lensbench_docedit::combo::raw::read_block(
             &json!({ "type": "import", "source": {"file": {"path": "a.zmx"}}, "stop": 2 })
         )
         .unwrap()
-        .is_stop());
-        assert_eq!(p.label(), "Block (lens)");
+        .raw_is_stop());
+        assert_eq!(p.raw_label(), "Block (lens)");
     }
 
     /// 窓の JSON を書き換えると要素に入る。読めない JSON は入れない。外で変わったら欄を書き直す
     #[test]
     fn raw_window_edits() {
         let ctx = egui::Context::default();
-        let mut p = Pick::raw(&json!({ "type": "stop", "semi": 1.0 })).unwrap();
+        let mut p =
+            lensbench_docedit::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
+                .unwrap();
         let mut base = egui::Id::NULL;
         let mut t = 0.0;
-        let mut frame = |p: &mut Pick, events: Vec<egui::Event>, base: &mut egui::Id| {
+        let mut frame = |p: &mut Block, events: Vec<egui::Event>, base: &mut egui::Id| {
             t += 1.0;
             let input = egui::RawInput {
                 events,

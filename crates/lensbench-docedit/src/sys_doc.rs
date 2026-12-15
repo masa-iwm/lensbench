@@ -2,11 +2,12 @@
 //! だけの値」・今の状態）を足したもの。系の値の読み書きの規則は組合せと同じ [`SysParts`]、前の絞り・最初の空気・
 //! 検出器は文書のブロックを直接読み書きする（[`SysHead`]）。窓が変えた写しは、正との差を文書の操作にして当てる
 
-use crate::combo::{DetectorBlock, ElemKind, Pick, STOP_SEMI};
+use crate::combo::prelude::*;
+use crate::combo::{Block, DetectorBlock, ElemKind, STOP_SEMI};
 use crate::sys_parts::{SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
 use lensbench_project::edit_ops::SurfaceOp;
-use lensbench_project::{Block, FieldSolveSpec, Project, State};
+use lensbench_project::{FieldSolveSpec, Project, State};
 use std::collections::BTreeSet;
 
 /// 文書の写しと系の窓の下書き
@@ -152,16 +153,16 @@ impl SysParts for SysDoc {
             None => self.doc(),
         };
         let mut seen = BTreeSet::new();
-        let picks: Vec<(usize, Pick)> = lensbench_project::rows::rows(&q)
+        let picks: Vec<(usize, Block)> = lensbench_project::rows::rows(&q)
             .into_iter()
             .enumerate()
             .filter(|(_, r)| r.id.is_empty() || seen.insert(r.id.clone()))
             .filter_map(|(k, r)| {
                 let v = serde_json::to_value(&r.block).ok()?;
-                Some((k, Pick::of_block(&v).ok()?))
+                Some((k, crate::combo_from::block_of(&v).ok()?))
             })
             .collect();
-        let of = |f: &dyn Fn(&Pick) -> bool| -> Vec<usize> {
+        let of = |f: &dyn Fn(&Block) -> bool| -> Vec<usize> {
             picks
                 .iter()
                 .filter(|(_, p)| f(p))
@@ -170,7 +171,7 @@ impl SysParts for SysDoc {
         };
         let ops = of(&|p| p.stop().is_some());
         let ks = if ops.is_empty() {
-            of(&Pick::is_stop)
+            of(&Block::is_stop)
         } else {
             ops
         };

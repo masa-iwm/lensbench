@@ -2,12 +2,13 @@
 //! その状態の値・後の空気・群の道。窓はこれに描き、変わった所を文書の操作（[`ElemDoc::ops`]）で当てる
 //! （組合せの写しの差を取らない）
 
+use crate::combo::prelude::*;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 use serde_json::{json, Map, Value};
 
 use crate::combo::state_elem::{config_of, place_items, read_place};
-use crate::combo::{ElemKind, Pick, StatePlace};
+use crate::combo::{ElemKind, StatePlace};
 use crate::doc_edit::{air_after, air_ops, changed, find_block, nested};
 
 /// 要素の欄の、状態で変わる値（ON/OFF・置き方・取り込みの構成）
@@ -31,7 +32,9 @@ pub struct ElemDoc {
     /// 要素のブロックの id
     pub id: String,
     /// 要素のブロックの写し（基本の値。状態の値は [`ElemDoc::es`]）
-    pub pick: Pick,
+    pub pick: Block,
+    /// 欄で書けないブロック（[`crate::combo_from::draft_of`]）。欄の代わりにブロックをそのまま見せる
+    pub raw: bool,
     pub es: ElemState,
     /// 後に空気の間隔を持つ（往路を戻る鏡・合流・分岐した BS は持たない）
     pub air_gap: bool,
@@ -60,7 +63,7 @@ impl ElemDoc {
         if matches!(b, Block::Group { .. } | Block::Air { .. }) {
             return None;
         }
-        let pick = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+        let (pick, raw) = crate::combo_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
         let set = |k: &str| -> Option<&Map<String, Value>> {
             p.states
                 .iter()
@@ -111,6 +114,7 @@ impl ElemDoc {
         Some(ElemDoc {
             id: id.to_string(),
             pick,
+            raw,
             es: ElemState {
                 on,
                 place,
@@ -281,6 +285,26 @@ pub enum ElemItem {
     Place,
     /// .zmx の取り込みの構成の番号
     Config,
+}
+
+impl ElemDoc {
+    /// 要素の種類（欄で書けないブロックは [`ElemKind::Raw`]）
+    pub fn kind(&self) -> ElemKind {
+        if self.raw {
+            ElemKind::Raw
+        } else {
+            self.pick.kind()
+        }
+    }
+
+    /// 一覧・窓の名前（欄で書けないブロックはブロックの種類）
+    pub fn label(&self) -> String {
+        if self.raw {
+            self.pick.raw_label()
+        } else {
+            self.pick.label()
+        }
+    }
 }
 
 impl ElemDoc {

@@ -195,7 +195,7 @@ fn aperture_block_builds() {
     .into_iter()
     .enumerate()
     {
-        let mut a = Pick::new(ElemKind::Aperture);
+        let mut a = Block::new(ElemKind::Aperture);
         let ap = ApData {
             shape,
             half: [3.0, 1.5],
@@ -228,7 +228,7 @@ fn aperture_block_builds() {
 #[test]
 fn multi_surface_blocks_build() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut l = Pick::new(ElemKind::Lens);
+    let mut l = Block::new(ElemKind::Lens);
     l.set_custom(&CustomLens {
         r1: 40.0,
         r2: -30.0,
@@ -246,7 +246,7 @@ fn multi_surface_blocks_build() {
         ..Default::default()
     });
     l.set_lens_rows(&rows);
-    let mut sf = Pick::new(ElemKind::Surfaces);
+    let mut sf = Block::new(ElemKind::Surfaces);
     sf.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Jones,
@@ -261,8 +261,8 @@ fn multi_surface_blocks_build() {
             ..Default::default()
         },
     ]);
-    let z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
-    let doc = |z: &Pick| {
+    let z = Block::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
+    let doc = |z: &Block| {
         let blocks = [
             (l.block("L1"), 10.0),
             (sf.block("S1"), 10.0),
@@ -458,7 +458,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     let at = w.win().len();
     w.apply(FigAct::Edit(FigEdit::Insert {
         at,
-        pick: Box::new(Pick::new(ElemKind::Lens)),
+        pick: Box::new(Block::new(ElemKind::Lens)),
         air: 5.0,
         split: false,
         lock: false,
@@ -485,7 +485,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
             .map(|b| serde_json::to_value(b).unwrap())
             .find(|b| b["type"] == "import")
             .expect("import");
-    let z = Pick::of_block(&b).unwrap();
+    let z = lensbench_docedit::combo_from::block_of(&b).unwrap();
     assert_eq!(z.kind(), ElemKind::ZmxRange);
     assert!(!z.can_reverse());
     // R キー: 反転できない要素は印を立てない
@@ -607,7 +607,7 @@ fn gap_keys_see_edits_of_the_same_frame() {
 /// 図の＋足すで足した要素の後の空気は種類の初めの値（`ElemKind::new_air`）。空の文書に種類ごとに 1 つ
 #[test]
 fn inserted_elements_start_with_their_kind_air() {
-    use crate::combo::{ElemKind, Pick};
+    use crate::combo::{Block, ElemKind};
     for k in [
         ElemKind::Mirror,
         ElemKind::ZmxRange,
@@ -618,7 +618,7 @@ fn inserted_elements_start_with_their_kind_air() {
     ] {
         let mut w = TestWin::new(lensbench_docedit::doc_open::empty());
         let mut v = View::default();
-        v.insert(w.win(), Pick::new(k));
+        v.insert(w.win(), Block::new(k));
         w.take(&mut v);
         assert_eq!(w.win().rows.air(0), Some(k.new_air()), "{k:?}");
     }

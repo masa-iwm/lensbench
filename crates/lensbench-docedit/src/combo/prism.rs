@@ -1,11 +1,12 @@
 //! プリズムの要素（[`ElemKind::Prism`]）: prism のブロックをそのまま持つ。欄は中身（[`PrismSpec`]）を読み書きする。
 //! カタログのプリズム（`source`）は形を品から引き、ブロックには使い方（mode・roll・offset・order・clip）だけを書く
 
+use crate::combo::prelude::*;
 use lensbench_project::prism::PrismSpec;
 use lensbench_project::{Block, PartSource};
 use serde_json::json;
 
-use super::{ElemKind, Pick};
+use super::ElemKind;
 
 /// 使い方の項目（カタログのプリズムのブロックに書けるもの）だけを b から a に写す
 fn usage_into(a: &mut PrismSpec, b: &PrismSpec) {
@@ -16,28 +17,40 @@ fn usage_into(a: &mut PrismSpec, b: &PrismSpec) {
     a.clip = b.clip;
 }
 
-impl Pick {
+/// プリズムの要素の欄（要素のブロック [`lensbench_project::Block`] に）
+pub trait PrismEdit {
     /// カタログのプリズム: 形は品から引き、ブロックには使い方だけを書く
-    pub fn catalog_prism(src: PartSource) -> Pick {
-        let mut p = Pick::new(ElemKind::Prism);
+    fn catalog_prism(src: PartSource) -> Block;
+    /// カタログのプリズムの出どころ
+    fn prism_source(&self) -> Option<&PartSource>;
+    /// プリズムの欄の値（プリズムでなければ None）。カタログのプリズムは品の形にブロックの使い方を重ねる
+    /// （品が読めなければブロックのまま）
+    fn prism(&self) -> Option<PrismSpec>;
+    /// プリズムの欄をブロックに書く（変わらなければ書かない）。カタログのプリズムは使い方の項目だけ
+    fn set_prism(&mut self, s: &PrismSpec);
+    /// カタログのプリズムをカタログから外す: 品の形をブロックに写して `source` を消す（使い方・置き方はそのまま）。
+    /// 品が読めなければ誤りで、変えない
+    fn detach_prism(&mut self) -> Result<(), String>;
+}
+
+impl PrismEdit for Block {
+    fn catalog_prism(src: PartSource) -> Block {
+        let mut p = Block::new(ElemKind::Prism);
         if let Ok(x) = super::raw::read_block(&json!({"type": "prism", "source": src})) {
             p.set_block(x);
         }
         p
     }
 
-    /// カタログのプリズムの出どころ
-    pub fn prism_source(&self) -> Option<&PartSource> {
-        match &self.block {
+    fn prism_source(&self) -> Option<&PartSource> {
+        match self {
             Block::Prism { source, .. } => source.as_ref(),
             _ => None,
         }
     }
 
-    /// プリズムの欄の値（プリズムでなければ None）。カタログのプリズムは品の形にブロックの使い方を重ねる
-    /// （品が読めなければブロックのまま）
-    pub fn prism(&self) -> Option<PrismSpec> {
-        let Block::Prism { spec, source, .. } = &self.block else {
+    fn prism(&self) -> Option<PrismSpec> {
+        let Block::Prism { spec, source, .. } = self else {
             return None;
         };
         match source.as_ref().and_then(item_spec) {
@@ -49,12 +62,11 @@ impl Pick {
         }
     }
 
-    /// プリズムの欄をブロックに書く（変わらなければ書かない）。カタログのプリズムは使い方の項目だけ
-    pub fn set_prism(&mut self, s: &PrismSpec) {
+    fn set_prism(&mut self, s: &PrismSpec) {
         if self.kind() != ElemKind::Prism || self.prism().as_ref() == Some(s) {
             return;
         }
-        if let Block::Prism { spec, source, .. } = &mut self.block {
+        if let Block::Prism { spec, source, .. } = self {
             if source.is_some() {
                 usage_into(spec, s);
             } else {
@@ -63,9 +75,7 @@ impl Pick {
         }
     }
 
-    /// カタログのプリズムをカタログから外す: 品の形をブロックに写して `source` を消す（使い方・置き方はそのまま）。
-    /// 品が読めなければ誤りで、変えない
-    pub fn detach_prism(&mut self) -> Result<(), String> {
+    fn detach_prism(&mut self) -> Result<(), String> {
         let Some(full) = self
             .prism_source()
             .and_then(item_spec)
@@ -74,7 +84,7 @@ impl Pick {
         else {
             return Err(crate::i18n::tr("The catalog item of this prism can't be read").into());
         };
-        if let Block::Prism { spec, source, .. } = &mut self.block {
+        if let Block::Prism { spec, source, .. } = self {
             *spec = full;
             *source = None;
         }

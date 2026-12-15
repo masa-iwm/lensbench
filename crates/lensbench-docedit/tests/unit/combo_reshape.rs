@@ -2,7 +2,8 @@
 //! 平面を外す `doc_edit::remove_plane_ops` の試験。文書を作って当て、結果の文書と系を確かめる
 
 use super::doc_look::{doc_of, elems, glass, kinds, picks, root, state_item, system};
-use lensbench_docedit::combo::{ElemKind, Pick, SurfRow};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind, SurfRow};
 use lensbench_docedit::combo_reshape::reshape_doc;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
@@ -19,8 +20,8 @@ fn rows(p: &Project) -> Vec<(f64, f64, String)> {
 }
 
 /// 面の並びの要素（面 radius・厚さ t の行）
-fn surfaces(r: &[(f64, f64)]) -> Pick {
-    let mut k = Pick::new(ElemKind::Surfaces);
+fn surfaces(r: &[(f64, f64)]) -> Block {
+    let mut k = Block::new(ElemKind::Surfaces);
     k.set_surf_rows(
         &r.iter()
             .map(|&(radius, t)| SurfRow {
@@ -170,7 +171,7 @@ fn glass_in_the_middle_splits_three() {
 /// 貼り合わせの玉の間を空気にすると 2 つの玉に分かれる。ソルブは分けた先の面へ移る
 #[test]
 fn cemented_splits_into_two_lenses() {
-    let mut k = Pick::new(ElemKind::Lens);
+    let mut k = Block::new(ElemKind::Lens);
     k.set_lens_rows(&[
         SurfRow {
             radius: 50.0,
@@ -213,7 +214,7 @@ fn cemented_splits_into_two_lenses() {
 /// ほかの要素から面を指されている要素は分けない
 #[test]
 fn referred_elements_are_not_split() {
-    let mut q = Pick::new(ElemKind::Surfaces);
+    let mut q = Block::new(ElemKind::Surfaces);
     q.ops_mut().unwrap().push(SurfaceOp::AddPickup(
         lensbench_project::edit_ops::PickupOp {
             dst: BlockRef::Sys(Ref::Index(0)),

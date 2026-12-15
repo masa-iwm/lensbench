@@ -2,13 +2,14 @@
 //! 欄（[`Bs`]）はブロックの項目から読み、変えたら項目に書き戻す（欄の無い項目は残す）
 
 use crate::block_read::BlockRead;
+use crate::combo::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::{ElemKind, Pick};
+use super::{Block, ElemKind};
 use crate::i18n::tr;
 
-/// BS の欄の値（[`Pick::bs`]。ブロックの項目から読む）
+/// BS の欄の値（[`Block::bs`]。ブロックの項目から読む）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bs {
@@ -303,29 +304,39 @@ impl Bs {
 
 use crate::block_read::USAGE;
 
-impl Pick {
+/// BS の要素の欄（要素のブロック [`lensbench_project::Block`] に）
+pub trait BsEdit {
     /// カタログの BS: 中身は品から引き、ブロックには使い方（傾き・腕・口の先）だけを書く
-    pub fn catalog_splitter(src: lensbench_project::PartSource) -> Pick {
-        let mut p = Pick::new(ElemKind::Splitter);
+    fn catalog_splitter(src: lensbench_project::PartSource) -> Block;
+    /// カタログの BS の品の中身（読めなければ None）
+    fn splitter_item(&self) -> Option<Value>;
+    /// カタログの BS をカタログから外す: 品の中身（形・寸法・硝材・分け方・膜）をブロックに写して `source` を消す。
+    /// 使い方の項目（id・傾き・腕・口の先・置き方）と、ブロックに書いたほかの項目はそのまま。品が読めなければ誤りで、変えない
+    fn detach_splitter(&mut self) -> Result<(), String>;
+    /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
+    fn set_bs(&mut self, b: &Bs);
+    /// BS の欄を f で変える
+    fn edit_bs(&mut self, f: impl FnOnce(&mut Bs));
+    /// BS の分ける面の分け方
+    fn split_mode(&self) -> BsSplit;
+    /// BS の分ける面の傾き（反射を逆向きにすると x の符号が変わる）
+    fn split_angle(&self) -> [f64; 2];
+}
+
+impl BsEdit for Block {
+    fn catalog_splitter(src: lensbench_project::PartSource) -> Block {
+        let mut p = Block::new(ElemKind::Splitter);
         if let Ok(x) = super::raw::read_block(&json!({"type": "splitter", "source": src})) {
             p.set_block(x);
         }
         p
     }
 
-    /// カタログの BS の出どころ
-    pub fn splitter_source(&self) -> Option<&lensbench_project::PartSource> {
-        self.block.splitter_source()
-    }
-
-    /// カタログの BS の品の中身（読めなければ None）
     fn splitter_item(&self) -> Option<Value> {
-        crate::block_read::splitter_item(&self.block)
+        crate::block_read::splitter_item(self)
     }
 
-    /// カタログの BS をカタログから外す: 品の中身（形・寸法・硝材・分け方・膜）をブロックに写して `source` を消す。
-    /// 使い方の項目（id・傾き・腕・口の先・置き方）と、ブロックに書いたほかの項目はそのまま。品が読めなければ誤りで、変えない
-    pub fn detach_splitter(&mut self) -> Result<(), String> {
+    fn detach_splitter(&mut self) -> Result<(), String> {
         if self.splitter_source().is_none() {
             return Err(crate::i18n::tr("This beam splitter is not from a catalog").into());
         }
@@ -335,7 +346,7 @@ impl Pick {
             )
             .to_string()
         })?;
-        let mut v = serde_json::to_value(&self.block).map_err(|e| e.to_string())?;
+        let mut v = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
         let (Some(m), Some(item)) = (v.as_object_mut(), item.as_object()) else {
             return Err(crate::i18n::tr(
                 "The catalog item of this beam splitter cannot be read (check the catalog folders)",
@@ -354,17 +365,11 @@ impl Pick {
         Ok(())
     }
 
-    /// BS の欄（BS でなければ既定）。カタログの BS は品の中身に、ブロックの使い方を重ねる
-    pub fn bs(&self) -> Bs {
-        self.block.bs()
-    }
-
-    /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
-    pub fn set_bs(&mut self, b: &Bs) {
+    fn set_bs(&mut self, b: &Bs) {
         if self.kind() != ElemKind::Splitter || self.bs() == *b {
             return;
         }
-        let mut v = serde_json::to_value(&self.block).unwrap_or_else(|_| json!({}));
+        let mut v = serde_json::to_value(&*self).unwrap_or_else(|_| json!({}));
         if let Some(m) = v.as_object_mut() {
             m.insert("type".into(), json!("splitter"));
             if self.splitter_source().is_some() {
@@ -386,20 +391,17 @@ impl Pick {
         }
     }
 
-    /// BS の欄を f で変える
-    pub fn edit_bs(&mut self, f: impl FnOnce(&mut Bs)) {
+    fn edit_bs(&mut self, f: impl FnOnce(&mut Bs)) {
         let mut b = self.bs();
         f(&mut b);
         self.set_bs(&b);
     }
 
-    /// BS の分ける面の分け方
-    pub fn split_mode(&self) -> BsSplit {
+    fn split_mode(&self) -> BsSplit {
         self.bs().split_mode()
     }
 
-    /// BS の分ける面の傾き（反射を逆向きにすると x の符号が変わる）
-    pub fn split_angle(&self) -> [f64; 2] {
+    fn split_angle(&self) -> [f64; 2] {
         self.bs().split_angle()
     }
 }

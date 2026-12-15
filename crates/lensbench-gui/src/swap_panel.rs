@@ -910,8 +910,9 @@ fn result_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::Pick;
+    use crate::combo::Block;
     use lensbench_design::swap::SwapResult;
+    use lensbench_docedit::combo::prelude::*;
 
     /// 差し替え探索の 1 組（足りない鍵は既定で埋める）
     fn swap_row(mut v: Value) -> SwapResult {
@@ -925,8 +926,8 @@ mod tests {
         serde_json::from_value(v).unwrap()
     }
 
-    fn cat(v: &str, q: &str) -> Pick {
-        Pick::new_catalog(v, q)
+    fn cat(v: &str, q: &str) -> Block {
+        Block::new_catalog(v, q)
     }
 
     #[test]
@@ -1105,7 +1106,7 @@ mod tests {
     }
 
     /// 前の絞り（間隔 5）と要素 picks（id・後の空気 5）の文書
-    fn elems_doc(picks: &[(&str, Pick)]) -> lensbench_project::Project {
+    fn elems_doc(picks: &[(&str, Block)]) -> lensbench_project::Project {
         let mut blocks = vec![
             json!({"type": "stop", "semi": 2.5}),
             json!({"type": "air", "t": 5.0}),
@@ -1128,7 +1129,7 @@ mod tests {
     }
 
     /// 文書の行 k の要素と後の空気
-    fn elem_at(q: &lensbench_project::Project, k: usize) -> (Pick, Option<f64>) {
+    fn elem_at(q: &lensbench_project::Project, k: usize) -> (Block, Option<f64>) {
         let rows = crate::doc_view::DocView::build(q, None, &Default::default());
         let id = &rows.ids()[k];
         (
@@ -1169,7 +1170,7 @@ mod tests {
             swap_row(json!({"lenses": [], "vars": [{"name": "G2.shift", "param": "", "x": 1.0}]}));
         assert!(put_row(&c, &bad).is_err());
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
-        let mut z = Pick::new_zmx_lens("a.zmx", 2);
+        let mut z = Block::new_zmx_lens("a.zmx", 2);
         z.set_stop_front(true);
         z.set_decenter([0.5, 0.0]);
         z.set_tilt([1.0, 0.0, 0.0]);
@@ -1205,7 +1206,7 @@ mod tests {
         let ids = ["PCX-100", "S1", "ACH-45"];
         let c = elems_doc(&[
             (ids[0], cat("LB", "PCX-100")),
-            (ids[1], Pick::new(ElemKind::Stop)),
+            (ids[1], Block::new(ElemKind::Stop)),
             (ids[2], cat("LB", "ACH-45")),
         ]);
         let (p, cands) = doc_project(&c);

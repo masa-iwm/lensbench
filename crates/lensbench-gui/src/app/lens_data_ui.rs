@@ -1,6 +1,7 @@
 //! レンズデータの表・状態の表のパネルと、組合せの系の面の書き換え（app.rs から分けた）
 
 use super::*;
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::face_edit::{FaceAt, FaceMap};
 
 impl Core {
@@ -30,11 +31,11 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    use lensbench_docedit::combo::{ElemKind, Pick};
+                    use lensbench_docedit::combo::{ElemKind, Block};
                     use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
                     let e = FigEdit::Insert {
                         at: 0,
-                        pick: Box::new(Pick::new(ElemKind::Surfaces)),
+                        pick: Box::new(Block::new(ElemKind::Surfaces)),
                         air: 0.0,
                         split: false,
                         lock: false,

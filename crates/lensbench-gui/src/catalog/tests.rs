@@ -415,7 +415,7 @@ fn coat_goes_to_block() {
     assert_eq!(b["source"]["catalog"]["part"], "BS-127");
     let (path, item) = (cat.display().to_string(), "BS-127".into());
     let u = lensbench_project::UserRef { path, item };
-    let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    let p = crate::combo::Block::catalog_splitter(lensbench_project::PartSource::User(u));
     assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
     assert!(p.block("BS1").get("size").is_none());
 }
@@ -429,14 +429,14 @@ fn detached_splitter_expands_the_same() {
         path: cat.display().to_string(),
         item: "BS-127".into(),
     };
-    let mut p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    let mut p = crate::combo::Block::catalog_splitter(lensbench_project::PartSource::User(u));
     p.edit_bs(|b| b.bs_angle = [0.0, 0.0]);
     let env = lensbench_project::Env {
         base: root.clone(),
         glass_dirs: vec![root.join("tests/glass")],
         ..Default::default()
     };
-    let sys = |p: &crate::combo::Pick| {
+    let sys = |p: &crate::combo::Block| {
         let pr = crate::combo::test_doc(
             json!({"type": "epd", "value": 5.0}),
             vec![
@@ -470,8 +470,10 @@ fn detached_splitter_expands_the_same() {
     let cat2 = dir.join("parts.json");
     std::fs::write(&cat2, v.to_string()).unwrap();
     // プロジェクトに使い方を書いていないカタログの BS
-    let p = crate::combo::Pick::held(&serde_json::json!({"type": "splitter", "id": "BS1",
-            "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}))
+    let p = lensbench_docedit::combo::raw::read_block(
+        &serde_json::json!({"type": "splitter", "id": "BS1",
+            "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}),
+    )
     .unwrap();
     assert!(p.splitter_source().is_some());
     let before = sys(&p);
@@ -508,7 +510,7 @@ fn catalog_prism_row_and_detach() {
         glass_dirs: vec![root.join("tests/glass")],
         ..Default::default()
     };
-    let sys = |p: &crate::combo::Pick| {
+    let sys = |p: &crate::combo::Block| {
         let pr = crate::combo::test_doc(
             json!({"type": "epd", "value": 5.0}),
             vec![

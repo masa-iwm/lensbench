@@ -1,13 +1,14 @@
-//! `lensbench_docedit::combo::write_face`（要素の欄 `Pick` の面の値の書き込み）の試験
+//! `lensbench_docedit::combo::write_face`（要素の欄 `Block` の面の値の書き込み）の試験
 
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::combo::*;
 use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
 use serde_json::{json, Value};
 
 use lensbench_docedit::combo::write_face::*;
 
-fn lens() -> Pick {
-    let mut p = Pick::new(ElemKind::Lens);
+fn lens() -> Block {
+    let mut p = Block::new(ElemKind::Lens);
     p.set_custom(&CustomLens {
         r1: 50.0,
         r2: -50.0,
@@ -77,7 +78,7 @@ fn same_system_as_override() {
         glass_dirs: vec![root.join("tests/glass")],
         ..Default::default()
     };
-    let sys = |p: &Pick| {
+    let sys = |p: &Block| {
         let pr = super::doc_look::doc_of(&[("L1", p, "", 0.0)], json!([]));
         let s = lensbench_project::expand(
             &pr,
@@ -117,12 +118,12 @@ fn same_system_as_override() {
     l3r.set_reversed(true);
     let mut lr = lens();
     lr.set_reversed(true);
-    let mut plate = Pick::new(ElemKind::Plate);
+    let mut plate = Block::new(ElemKind::Plate);
     plate.set_custom(&CustomLens {
         glass: "N-BK7".into(),
         ..plate.custom()
     });
-    let mut surfs = Pick::new(ElemKind::Surfaces);
+    let mut surfs = Block::new(ElemKind::Surfaces);
     surfs.set_surf_rows(&[
         SurfRow {
             radius: 80.0,
@@ -156,7 +157,7 @@ fn same_system_as_override() {
         l3,
         l3r,
         plate,
-        Pick::new(ElemKind::Mirror),
+        Block::new(ElemKind::Mirror),
         surfs,
     ] {
         for rel in 0..4 {
@@ -177,8 +178,7 @@ fn same_system_as_override() {
 /// 行で書いた鏡（.zmx を分けた自由曲面の鏡）の r・k・semi は欄に書かず面の上書きになり、系に効く
 #[test]
 fn row_mirror_takes_overrides() {
-    let mut m = Pick::new(ElemKind::Mirror);
-    *m.typed_block_mut() = lensbench_docedit::combo::raw::read_block(
+    let m = lensbench_docedit::combo::raw::read_block(
         &json!({"type": "mirror", "surface": { "semi": 6,
         "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }),
     )
@@ -226,7 +226,7 @@ fn insert_and_delete_faces() {
         glass_dirs: vec![root.join("tests/glass")],
         ..Default::default()
     };
-    let sys = |p: &Pick| {
+    let sys = |p: &Block| {
         let pr = super::doc_look::doc_of(&[("L1", p, "", 0.0)], json!([]));
         lensbench_project::expand(
             &pr,
@@ -294,9 +294,9 @@ fn insert_and_delete_faces() {
     }
     // 2 面の玉は消せない。カタログの玉は足せない
     assert!(lens().delete_face(0).is_err());
-    assert!(Pick::new(ElemKind::Catalog).insert_face(0).is_err());
+    assert!(Block::new(ElemKind::Catalog).insert_face(0).is_err());
     // 面の並び: 座標ブレークを除いて数える
-    let mut p = Pick::new(ElemKind::Surfaces);
+    let mut p = Block::new(ElemKind::Surfaces);
     p.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Coordbrk,
@@ -325,7 +325,7 @@ fn faces_shift_with_insert_and_delete() {
     p.set_lens_rows(&rows);
     p.set_edit(2, "coating", json!("AR"));
     p.set_stop(Some(2));
-    let mut other = Pick::new(ElemKind::Lens);
+    let mut other = Block::new(ElemKind::Lens);
     other.ops_mut().unwrap().push(
         serde_json::from_value(json!({ "op": "add_pickup",
             "dst": 0, "src": { "block": "L1", "surface": 2 }, "what": "c" }))
@@ -343,7 +343,7 @@ fn faces_shift_with_insert_and_delete() {
     let e = super::doc_look::picks(&q);
     assert_eq!(e[0].edits()[0].surface, 3);
     assert_eq!(e[0].stop(), Some(3));
-    let src = |e: &[Pick]| match &e[1].ops()[0] {
+    let src = |e: &[Block]| match &e[1].ops()[0] {
         SurfaceOp::AddPickup(o) => o.src.clone(),
         _ => unreachable!(),
     };
@@ -381,7 +381,7 @@ fn coating_moves_to_new_end() {
 /// 中身を変えない要素（カタログの玉）は上書き
 #[test]
 fn catalog_keeps_overrides() {
-    let mut p = Pick::new(ElemKind::Catalog);
+    let mut p = Block::new(ElemKind::Catalog);
     p.write_face(0, "r", json!(60.0)).unwrap();
     assert_eq!(p.edits().len(), 1);
 }
@@ -389,7 +389,7 @@ fn catalog_keeps_overrides() {
 /// クリア半径は数も auto も面の行に書く（auto だけ上書きにならない）。前の上書きは外す
 #[test]
 fn semi_auto_goes_into_the_row() {
-    let mut p = Pick::new(ElemKind::Surfaces);
+    let mut p = Block::new(ElemKind::Surfaces);
     p.set_surf_rows(&[SurfRow {
         semi: 5.0,
         semi_auto: true,
@@ -402,7 +402,7 @@ fn semi_auto_goes_into_the_row() {
     assert!(p.surf_rows()[0].semi_auto);
     assert!(p.edits().is_empty(), "{:?}", p.edits());
     // 標準でない面の行も同じ
-    let mut q = Pick::new(ElemKind::Surfaces);
+    let mut q = Block::new(ElemKind::Surfaces);
     q.set_surf_rows(&[SurfRow {
         kind: SurfKind::Polarizer,
         ..Default::default()
@@ -415,7 +415,7 @@ fn semi_auto_goes_into_the_row() {
         q.edits()
     );
     // 欄で値を変えられない面（Irregular など）は、数も auto も上書き
-    let mut z = Pick::new(ElemKind::Surfaces);
+    let mut z = Block::new(ElemKind::Surfaces);
     let mut row = SurfRow {
         radius: 50.0,
         ..SurfRow::default()
@@ -436,7 +436,7 @@ fn semi_auto_goes_into_the_row() {
         l.edits()
     );
     // 中身を変えない要素（カタログの玉）は、数も auto も上書き
-    let mut c = Pick::new_catalog("LB", "X");
+    let mut c = Block::new_catalog("LB", "X");
     c.write_face(0, "semi", json!(20.0)).unwrap();
     c.write_face(0, "semi", json!("auto")).unwrap();
     assert_eq!(c.base_edit(0, "semi"), Some(json!("auto")));
@@ -445,7 +445,7 @@ fn semi_auto_goes_into_the_row() {
 /// 面の並び: 座標ブレークを除いて数える
 #[test]
 fn surfaces_skip_coordinate_breaks() {
-    let mut p = Pick::new(ElemKind::Surfaces);
+    let mut p = Block::new(ElemKind::Surfaces);
     p.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Coordbrk,
@@ -481,7 +481,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     assert!(!m.is_identity());
     assert!(RowRemap::of(&old, &old, &Some).is_identity());
 
-    let mut p = Pick::new(ElemKind::Surfaces);
+    let mut p = Block::new(ElemKind::Surfaces);
     *p.id_mut() = "S".into();
     let cbf = |k: &str| format!("{}{k}", lensbench_docedit::combo_tree::CB_FIELD);
     p.set_edits(&[
@@ -543,7 +543,7 @@ fn glrs_follows_face_shifts() {
 /// 中身を変えない要素（カタログの玉）の面の種類は、上書きで書ける種類だけ変えられ、書けない種類は誤りで何も変えない
 #[test]
 fn unwritable_face_types_are_refused() {
-    let mut p = Pick::new(ElemKind::Catalog);
+    let mut p = Block::new(ElemKind::Catalog);
     p.write_face(0, "type", json!("EVENASPH")).unwrap();
     let before = p.clone();
     let e = p.write_face(1, "type", json!("FRESNELS")).unwrap_err();
@@ -576,7 +576,42 @@ fn surface_edits_live_in_the_block() {
     assert!(!p.has_edits());
     assert!(p.block("L1").get("surface_edits").is_none());
     // 面の上書きを持てない種類（BS）は何もしない
-    let mut bs = Pick::new(ElemKind::Splitter);
+    let mut bs = Block::new(ElemKind::Splitter);
     bs.set_edits(&[e(0, "t", json!(1.0))]);
     assert!(!bs.has_edits());
+}
+
+/// 欄で書けない玉（面が 1 つ）は、面の表の値を中身に書かず面の上書きにする（中身を書き直すと、最後の面の後の
+/// 媒質・厚さとして面の媒質が落ちる）
+#[test]
+fn raw_lens_takes_overrides() {
+    let one = json!({ "type": "lens", "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }] } });
+    let (mut b, raw) = lensbench_docedit::combo_from::draft_of(&one).unwrap();
+    assert!(raw);
+    b.write_face(0, "r", json!(30.0)).unwrap();
+    let v = b.block("A");
+    assert_eq!(
+        v["source"],
+        raw::read_block(&one).unwrap().block("A")["source"]
+    );
+    assert_eq!(b.base_edit(0, "r"), Some(json!(30.0)));
+}
+
+/// 玉の中の Jones の面も欄で書けない: 厚さを中身に書くと Jones の面が普通の面になるので、面の上書きにする
+#[test]
+fn jones_lens_keeps_its_surface() {
+    let jones = json!({ "type": "lens", "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5,
+          "action": { "jones": { "matrix": [0, 0, 1, 0, 1, 0, 0, 0] } } },
+        { "radius": -20, "semi": 5 }] } });
+    let (mut b, raw) = lensbench_docedit::combo_from::draft_of(&jones).unwrap();
+    assert!(raw);
+    b.write_face(0, "t", json!(4.0)).unwrap();
+    let v = b.block("A");
+    assert_eq!(
+        v["source"],
+        raw::read_block(&jones).unwrap().block("A")["source"]
+    );
+    assert_eq!(b.base_edit(0, "t"), Some(json!(4.0)));
 }

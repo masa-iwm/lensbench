@@ -3,8 +3,9 @@
 //! 比べる）
 
 use super::*;
-use crate::combo::Pick;
+use crate::combo::Block;
 use crate::combo_doc::ComboDoc;
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::elem_doc::ElemDoc;
 
 /// 例題とその系の変え方: 要素（先頭の 3 つまで）の置き方・向き・絞り、群の移動、ロック・今の状態・状態だけの値・
@@ -19,7 +20,7 @@ fn undo_steps_restore_each_document() {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
     files.sort();
-    type Edit = fn(&mut Pick);
+    type Edit = fn(&mut Block);
     type Change = Box<dyn Fn(&mut ComboDoc)>;
     let picks: [Edit; 6] = [
         |p| p.set_decenter([0.3, -0.1]),

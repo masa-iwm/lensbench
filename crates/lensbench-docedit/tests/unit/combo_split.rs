@@ -2,6 +2,7 @@
 
 mod tests {
     use lensbench_core::solves::SolveKind;
+    use lensbench_docedit::combo::prelude::*;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
@@ -107,7 +108,7 @@ mod tests {
             let f = root().join(format!("tests/refs/{d}/system.zmx"));
             let c = zmx(&f, &glass);
             assert!(split_up(&c), "{d}");
-            let m: Vec<lensbench_docedit::combo::Pick> = picks(&c)
+            let m: Vec<lensbench_docedit::combo::Block> = picks(&c)
                 .into_iter()
                 .filter(|p| p.kind() == ElemKind::Mirror)
                 .collect();
@@ -635,6 +636,7 @@ mod tests {
     }
 }
 mod back_solve_tests {
+    use lensbench_docedit::combo::prelude::*;
 
     use std::path::PathBuf;
 

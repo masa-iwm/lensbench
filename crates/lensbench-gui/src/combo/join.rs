@@ -1,14 +1,15 @@
 //! 合流（`join`）の欄と、BS を大域の座標に置く（`at`）欄。合流は組合せでは [`ElemKind::Raw`] の要素のまま持ち
-//! （[`Pick::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Pick::block`] に持つ
+//! （[`Block::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Block::block`] に持つ
 
 use egui::{Color32, RichText, Ui};
+use lensbench_docedit::combo::prelude::*;
 
-use super::{num, ElemKind, Pick};
+use super::{num, Block, ElemKind};
 use crate::i18n::tr;
 use lensbench_docedit::combo::join::{at_values, clear_at, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
-pub(super) fn join_fields(ui: &mut Ui, p: &mut Pick, ids: &[String], k: usize, weak: Color32) {
+pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize, weak: Color32) {
     if !p.is_join() {
         return;
     }
@@ -52,7 +53,7 @@ pub(super) fn join_fields(ui: &mut Ui, p: &mut Pick, ids: &[String], k: usize, w
 
 /// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。選んだ要素（合流は並びの最後に 1 つだけで、並びが合流か分岐した
 /// BS で終わる ends なら選べない）
-pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Pick> {
+pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Block> {
     for kind in [
         ElemKind::Lens,
         ElemKind::Plate,
@@ -63,7 +64,7 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Pic
         ElemKind::Prism,
     ] {
         if ui.button(kind.label()).clicked() {
-            let mut e = Pick::new(kind);
+            let mut e = Block::new(kind);
             if kind == ElemKind::Mirror {
                 // 腕の端の鏡: 光軸に垂直で往路を戻る
                 e.set_mirror_tilt([0.0; 2]);
@@ -87,14 +88,14 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Pic
         .clicked()
     {
         ui.close();
-        return Some(Pick::join(&bs_ids[0], "d"));
+        return Some(Block::join(&bs_ids[0], "d"));
     }
     None
 }
 
 /// BS を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]、文書を
 /// 展開して求める）から始めるよう App に頼む（[`take_at_request`]）
-pub(super) fn at_fields(ui: &mut Ui, p: &mut Pick, id: &str, weak: Color32) {
+pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str, weak: Color32) {
     let now = at_values(p);
     let mut on = now.is_some();
     ui.horizontal_wrapped(|ui| {
@@ -160,8 +161,8 @@ mod tests {
         .unwrap();
         let arm = v["blocks"][2]["ports"]["c"].as_array().unwrap();
         let file = arm.last().expect("the join ends the reflected arm");
-        let j = Pick::of_block(file).unwrap();
+        let j = lensbench_docedit::combo_from::block_of(file).unwrap();
         assert!(j.is_join() && j.label() == "Join BS2 port D");
-        assert_eq!(Pick::join("BS2", "d").block(""), *file);
+        assert_eq!(Block::join("BS2", "d").block(""), *file);
     }
 }

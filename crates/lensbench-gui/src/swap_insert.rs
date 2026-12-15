@@ -1,10 +1,11 @@
 //! 差し替え探索の結果の行を組合せ（文書）に入れる（swap_panel.rs から分けた）
 
+use lensbench_docedit::combo::prelude::*;
 use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
 
-use crate::combo::{ElemKind, Pick};
+use crate::combo::ElemKind;
 use crate::i18n::trf;
 
 /// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
@@ -77,10 +78,10 @@ pub(crate) fn insert_row_ops(
             Ok(None) => {}
         }
         let old = lensbench_project::doc_ops::find_block(&t.blocks, b)?;
-        let old = Pick::of_block(&serde_json::to_value(old).ok()?).ok()?;
-        let cat = Pick::new_catalog(&l.vendor, &l.part);
+        let old = lensbench_docedit::combo_from::block_of(&serde_json::to_value(old).ok()?).ok()?;
+        let cat = Block::new_catalog(&l.vendor, &l.part);
         let mut pk = old.retyped(ElemKind::Catalog);
-        pk.set_block(cat.typed_block().clone());
+        pk.set_block(cat.clone());
         pk.keep_place(&old);
         pk.set_reversed(l.reversed);
         pk.set_stop_front(old.stop_front());

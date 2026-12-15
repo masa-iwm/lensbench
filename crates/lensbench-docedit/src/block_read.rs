@@ -1,4 +1,4 @@
-//! ブロックから読む見え方（図・一覧が行のブロックから読む値）。組合せの要素（[`crate::combo::Pick`]）も同じ値を
+//! ブロックから読む見え方（図・一覧が行のブロックから読む値）。組合せの要素（[`crate::combo::Block`]）も同じ値を
 //! ここから読む。読むだけで、書く口は持たない
 
 use lensbench_project::{Block, PartSource, Semi, SurfSpec};

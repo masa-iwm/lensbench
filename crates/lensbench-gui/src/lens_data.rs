@@ -704,7 +704,7 @@ pub(crate) enum Act {
     DropPick {
         after: usize,
         #[serde(with = "pick_block")]
-        pick: Box<crate::combo::Pick>,
+        pick: Box<crate::combo::Block>,
         /// 後の空気の初めの値
         air: f64,
         /// 足した要素をロックする（カタログの玉）
@@ -717,19 +717,20 @@ pub(crate) enum Act {
 
 /// 表へ落とした要素を、要素のブロック（プロジェクトの形）で記録に書く（組合せの要素自身の直列化は持たない）
 mod pick_block {
-    use crate::combo::Pick;
+    use crate::combo::Block;
+    use lensbench_docedit::combo::prelude::*;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use serde_json::Value;
 
-    pub(super) fn serialize<S: Serializer>(p: &Pick, s: S) -> Result<S::Ok, S::Error> {
+    pub(super) fn serialize<S: Serializer>(p: &Block, s: S) -> Result<S::Ok, S::Error> {
         serde_json::to_value(p.out_block(p.id()))
             .map_err(serde::ser::Error::custom)?
             .serialize(s)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Box<Pick>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Box<Block>, D::Error> {
         let v = Value::deserialize(d)?;
-        Pick::of_block(&v)
+        lensbench_docedit::combo_from::block_of(&v)
             .map(Box::new)
             .map_err(serde::de::Error::custom)
     }

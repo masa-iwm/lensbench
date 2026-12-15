@@ -2,7 +2,8 @@
 //! `elem_doc::regroup_ops`）、入れ子の群の系（状態の移動・名前で引く変数・公差）、分岐を作る BS と群
 
 use super::doc_look::{doc_of, elems};
-use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind};
 use lensbench_docedit::combo_groups::group_path_of;
 use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
 use lensbench_docedit::elem_doc::{group_choices, group_path, regroup_ops};
@@ -15,9 +16,9 @@ fn root() -> std::path::PathBuf {
 }
 
 /// 要素 ks（id は L1・L2…、後の空気は 5・6… mm）の文書
-fn of(ks: &[Pick]) -> Project {
+fn of(ks: &[Block]) -> Project {
     let ids: Vec<String> = (1..=ks.len()).map(|i| format!("L{i}")).collect();
-    let list: Vec<(&str, &Pick, &str, f64)> = ks
+    let list: Vec<(&str, &Block, &str, f64)> = ks
         .iter()
         .enumerate()
         .map(|(i, k)| (ids[i].as_str(), k, "", 5.0 + i as f64))
@@ -27,7 +28,7 @@ fn of(ks: &[Pick]) -> Project {
 
 /// 自作の玉 n 枚
 fn lenses(n: usize) -> Project {
-    of(&vec![Pick::new(ElemKind::Lens); n])
+    of(&vec![Block::new(ElemKind::Lens); n])
 }
 
 /// 要素 first〜last を群 name にした文書（まとめられなければ誤り）
@@ -411,9 +412,9 @@ fn port_of(p: &Project, bs: &str) -> (usize, Value) {
 #[test]
 fn a_branching_splitter_leaves_its_group() {
     let three = of(&[
-        Pick::new(ElemKind::Plate),
-        Pick::new(ElemKind::Splitter),
-        Pick::new(ElemKind::Plate),
+        Block::new(ElemKind::Plate),
+        Block::new(ElemKind::Splitter),
+        Block::new(ElemKind::Plate),
     ]);
     for (a, b) in [("L2", "L3"), ("L1", "L2")] {
         let p = branched(&group(&three, a, b, "G").unwrap(), "L2");
@@ -430,9 +431,9 @@ fn a_branching_splitter_leaves_its_group() {
 #[test]
 fn a_group_after_a_branching_splitter_moves_into_the_port() {
     let p = of(&[
-        Pick::new(ElemKind::Splitter),
-        Pick::new(ElemKind::Plate),
-        Pick::new(ElemKind::Plate),
+        Block::new(ElemKind::Splitter),
+        Block::new(ElemKind::Plate),
+        Block::new(ElemKind::Plate),
     ]);
     let p = branched(&group(&p, "L2", "L3", "G").unwrap(), "L1");
     assert_eq!(elems(&p).len(), 1);
@@ -449,9 +450,9 @@ fn a_group_after_a_branching_splitter_moves_into_the_port() {
 #[test]
 fn a_group_led_by_a_branching_splitter_moves_into_the_port() {
     let p = of(&[
-        Pick::new(ElemKind::Splitter),
-        Pick::new(ElemKind::Plate),
-        Pick::new(ElemKind::Plate),
+        Block::new(ElemKind::Splitter),
+        Block::new(ElemKind::Plate),
+        Block::new(ElemKind::Plate),
     ]);
     let p = group(&p, "L1", "L3", "G").unwrap();
     let p = set(&p, "G", json!({ "role": "focus", "shift": 1.5 }));

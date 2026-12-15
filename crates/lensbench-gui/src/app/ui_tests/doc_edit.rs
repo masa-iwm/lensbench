@@ -1002,7 +1002,7 @@ fn a_follower_window_forwards_document_edits() {
 #[test]
 fn element_buttons_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::combo::{Block, ElemKind};
     use lensbench_docedit::fig_edit::FigEdit;
     let _g = serial();
     let r = root();
@@ -1020,14 +1020,14 @@ fn element_buttons_go_through_document_ops() {
     let acts = [
         FigEdit::Insert {
             at: 1,
-            pick: Box::new(Pick::new(ElemKind::Plate)),
+            pick: Box::new(Block::new(ElemKind::Plate)),
             air: 4.0,
             split: true,
             lock: false,
         },
         FigEdit::Insert {
             at: 99,
-            pick: Box::new(Pick::new(ElemKind::Lens)),
+            pick: Box::new(Block::new(ElemKind::Lens)),
             air: 5.0,
             split: false,
             lock: false,
@@ -1255,9 +1255,9 @@ fn bs_and_join_drafts_go_through_document_ops() {
 #[test]
 fn bs_port_edits_go_through_document_ops() {
     use crate::combo::FigAct;
-    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::combo::{Block, ElemKind};
     use lensbench_docedit::port_edit::{port_ops, PortEdit};
-    use lensbench_project::Block;
+
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -1284,7 +1284,7 @@ fn bs_port_edits_go_through_document_ops() {
         PortEdit::Add {
             bs: bs.clone(),
             port: 2,
-            pick: Box::new(Pick::new(ElemKind::Lens)),
+            pick: Box::new(Block::new(ElemKind::Lens)),
             air: ElemKind::Lens.new_air(),
         },
         PortEdit::Remove {

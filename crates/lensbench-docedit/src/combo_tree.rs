@@ -70,7 +70,7 @@ pub(crate) fn edit_set(
 }
 
 /// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない。書けない値は
-/// [`Pick::write_face`] が編集のときに断る）
+/// [`Block::write_face`] が編集のときに断る）
 pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
     Value::Array(
         edits

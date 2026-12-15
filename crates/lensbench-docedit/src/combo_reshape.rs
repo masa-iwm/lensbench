@@ -2,13 +2,14 @@
 //! 面の並びの面に硝材を入れると自作の玉に分け、自作の玉の中の硝材を外すと面の並び・2 つの玉に分け直す。
 //! 系（光線の通り方）は変えず、要素の分け方だけを変える
 
+use crate::combo::prelude::*;
 use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-use crate::combo::{Air, ElemKind, Pick, SurfKind, SurfRow};
+use crate::combo::{Air, Block, ElemKind, SurfKind, SurfRow};
 use crate::i18n::tr;
-use lensbench_project::{Block, Project};
+use lensbench_project::Project;
 use serde_json::Value;
 
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
@@ -16,7 +17,7 @@ type Part = (ElemKind, Range<usize>);
 
 /// 面の並び p（後の空気の厚さ air）の面 rel の後を硝材 glass にした面の行と分け方
 fn into_surfaces(
-    p: &Pick,
+    p: &Block,
     air: f64,
     rel: usize,
     glass: &str,
@@ -52,7 +53,7 @@ fn into_surfaces(
 }
 
 /// 自作の玉 p（後の空気の厚さ air）の面 rel の後の硝材を外した面の行と分け方
-fn out_of_lens(p: &Pick, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
+fn out_of_lens(p: &Block, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     if p.reversed() {
         return Err(tr("Unreverse the lens first to change its glass to air").into());
     }
@@ -82,11 +83,11 @@ fn out_of_lens(p: &Pick, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part
 /// 要素 p（後の空気の並び after）を、面の行 rows（厚さは次の面までの間隔）を parts に分けた要素と後の空気に
 /// する。最初の部分が id と後の空気（id・媒質）を引き継ぎ、p の面の上書き・操作は分けた先の面へ移す
 fn split(
-    p: &Pick,
+    p: &Block,
     after: &[Air],
     rows: Vec<SurfRow>,
     parts: Vec<Part>,
-) -> Result<Vec<(Pick, Vec<Air>)>, String> {
+) -> Result<Vec<(Block, Vec<Air>)>, String> {
     // 元の面（座標ブレークを除く番号）→ (部分, 部分の中の面)
     let mut face_of = Vec::new();
     for (pi, part) in parts.iter().enumerate() {
@@ -98,7 +99,7 @@ fn split(
             }
         }
     }
-    let mut out: Vec<(Pick, Vec<Air>)> = parts
+    let mut out: Vec<(Block, Vec<Air>)> = parts
         .iter()
         .enumerate()
         .map(|(pi, part)| {
@@ -110,13 +111,12 @@ fn split(
                 }
                 q
             } else {
-                Pick::new(part.0)
+                Block::new(part.0)
             };
-            // 種類は中身のブロックから（元がそのまま持つブロックでも、分けた先は欄の要素）
+            // 種類は中身のブロックから
             let mut kind = part.0;
-            q.raw = false;
             // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
-            q.set_block(Pick::new(part.0).block);
+            q.set_block(Block::new(part.0));
             // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
             let mut rs = rows[part.1.clone()].to_vec();
             // 最後の面の後の間隔は要素の後の空気（最初の部分は元の空気の id・媒質のまま。空気が無く間隔も 0 なら
@@ -143,7 +143,7 @@ fn split(
             // 1 面の玉は書けないので面の並びに（ガラスの無い 2 面も）
             if kind == ElemKind::Lens && rs.len() < 2 {
                 kind = ElemKind::Surfaces;
-                q.set_block(Pick::new(ElemKind::Surfaces).block);
+                q.set_block(Block::new(ElemKind::Surfaces));
             }
             // 玉は行を玉のブロックの面に、面の並びは面に
             if kind == ElemKind::Lens {
@@ -278,7 +278,7 @@ pub fn reshape_doc(
         .iter()
         .take_while(|x| matches!(x, Block::Air { .. }))
         .count();
-    let pk = Pick::of_block(&serde_json::to_value(&b).ok()?).ok()?;
+    let pk = crate::combo_from::block_of(&serde_json::to_value(&b).ok()?).ok()?;
     let after: Vec<Air> = list[i + 1..i + 1 + airs]
         .iter()
         .filter_map(Air::of_block)

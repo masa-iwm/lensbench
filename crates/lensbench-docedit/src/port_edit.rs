@@ -1,12 +1,12 @@
 //! BS の分岐（口 B・C・D の先の並び）の欄の編集（分岐の入り切り・口の先の頭の空気・足す・消す）を、文書
 //! （[`Project`]）の操作にする。BS と口の先の要素は id で指す
 
+use crate::combo::prelude::*;
 use lensbench_project::doc_ops::{apply, diff, DocOp};
 use lensbench_project::splitter::{Arm, Ports};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::Pick;
 use crate::fig_edit::new_id;
 
 /// 分岐を作ったときの、既定でない口の先の頭の空気 [mm]（組合せの `Branch::default` と同じ）
@@ -25,7 +25,7 @@ pub enum PortEdit {
     Add {
         bs: String,
         port: usize,
-        pick: Box<Pick>,
+        pick: Box<Block>,
         air: f64,
     },
     /// 口の先の要素 id を後の空気ごと消す

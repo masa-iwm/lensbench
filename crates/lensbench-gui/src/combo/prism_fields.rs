@@ -56,7 +56,7 @@ fn fit_kind(s: &mut PrismSpec) {
 }
 
 /// プリズムの欄。カタログのプリズムは形の欄を品の値で見せて変えさせず、「カタログから外す」で自作にする
-pub(super) fn prism_fields(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32, coats: &[String]) {
+pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, coats: &[String]) {
     let Some(mut s) = p.prism() else {
         return;
     };

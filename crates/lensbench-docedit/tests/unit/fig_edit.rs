@@ -2,7 +2,8 @@
 //! 組合せに当てた前の当て方と同じだったもの）と同じ（例題と BS の照合の系の全部）
 
 use super::expect::{chain, docs, outcome, pick, Expect};
-use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind};
 use lensbench_docedit::fig_edit::{drag_from_doc, fig_ops, FigEdit};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::Project;
@@ -84,7 +85,7 @@ fn fig_ops_give_the_expected_documents() {
                 for (kind, split) in [(ElemKind::Lens, true), (ElemKind::Mirror, false)] {
                     edits.push(FigEdit::Insert {
                         at,
-                        pick: Box::new(Pick::new(kind)),
+                        pick: Box::new(Block::new(kind)),
                         air: 7.5,
                         split,
                         lock: false,
@@ -134,7 +135,7 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
     ] {
         let e = FigEdit::Insert {
             at: 0,
-            pick: Box::new(Pick::new(kind)),
+            pick: Box::new(Block::new(kind)),
             air,
             split,
             lock: false,
@@ -153,7 +154,7 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
 #[test]
 fn catalog_ids_avoid_bad_characters() {
     let p = lensbench_docedit::doc_open::empty();
-    let id = |part: &str| lensbench_docedit::fig_edit::new_id(&p, &Pick::new_catalog("V", part));
+    let id = |part: &str| lensbench_docedit::fig_edit::new_id(&p, &Block::new_catalog("V", part));
     assert_eq!(id("AC254-050-A"), "AC254-050-A");
     assert_eq!(id(" LA1/2:B "), "LA1-2-B");
     assert_eq!(id("  "), ElemKind::Catalog.prefix().to_string() + "1");

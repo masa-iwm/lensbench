@@ -6,6 +6,7 @@
 use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
 use crate::gui_view::GuiView;
 use crate::sysset::{ApertureKind, Choice};
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::combo::state_sys::SNAP_KEYS;
 use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
 use lensbench_docedit::sys_doc::SysDoc;

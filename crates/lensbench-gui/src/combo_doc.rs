@@ -5,6 +5,7 @@ use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::MechExt;
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
+use lensbench_docedit::combo::prelude::*;
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
 #[derive(Clone)]
 pub(crate) struct DocMark {
@@ -441,7 +442,7 @@ impl ComboDoc {
 
     /// 試験だけ: 並びの要素の読み口（id の順）
     #[cfg(test)]
-    pub(crate) fn picks(&self) -> Vec<crate::combo::Pick> {
+    pub(crate) fn picks(&self) -> Vec<crate::combo::Block> {
         let t = self.truth_ref();
         let ids = self.view().ids();
         ids.iter()
@@ -598,7 +599,7 @@ pub(crate) enum CatEdit {
     /// 機構部品の並び（足した・差し替えた後）
     Mechanics(Vec<crate::combo::MechPlacement>),
     /// 経路の k 番目の要素を pick に差し替える（id が空なら品の型番から付け直す）
-    Replace(usize, Box<crate::combo::Pick>),
+    Replace(usize, Box<crate::combo::Block>),
 }
 
 impl ComboDoc {
@@ -651,7 +652,7 @@ impl ComboDoc {
     }
 
     /// 経路の k 番目の要素（文書の基本のブロックと後の空気から。状態は当てない）
-    fn pick_at(&self, k: usize) -> Option<crate::combo::Pick> {
+    fn pick_at(&self, k: usize) -> Option<crate::combo::Block> {
         let id = self.view().span_ids().get(k).cloned()?;
         lensbench_docedit::doc_edit::pick_in(&self.truth, &id)
     }
@@ -812,7 +813,7 @@ mod tests {
         v["states"] = json!([{"name": "S", "set": {"A1": {"t": 7.0}}}]);
         let mut d = ComboDoc::of_json(&v, std::path::Path::new(""));
         let set0 = serde_json::to_value(d.truth()).unwrap()["states"][0]["set"].clone();
-        let pick = crate::combo::Pick::new(crate::combo::ElemKind::Plate);
+        let pick = crate::combo::Block::new(crate::combo::ElemKind::Plate);
         d.apply_cat(CatEdit::Fig {
             edits: vec![FigEdit::Insert {
                 at: 0,
@@ -880,7 +881,7 @@ mod tests {
         d.apply_cat(CatEdit::Fig {
             edits: vec![FigEdit::Insert {
                 at: 0,
-                pick: Box::new(crate::combo::Pick::new(crate::combo::ElemKind::Plate)),
+                pick: Box::new(crate::combo::Block::new(crate::combo::ElemKind::Plate)),
                 air: 5.0,
                 split: true,
                 lock: false,

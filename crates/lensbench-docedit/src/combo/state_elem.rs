@@ -1,14 +1,15 @@
 //! 要素・空気の状態の値（ON/OFF・置き方・取り込みの構成・ブロックの項目・空気の厚さ）を、プロジェクトの
 //! `states[].set` と同じ表に、要素・空気の id で持つ。
 //!
-//! 状態の値を書くとき、要素・空気の id を固める（[`Pick::id`]・空気の id）。固めた id が無ければ状態の値も無い
+//! 状態の値を書くとき、要素・空気の id を固める（[`Block::id`]・空気の id）。固めた id が無ければ状態の値も無い
 //! （自動の id は要素を足す・消すと変わるので、値の鍵にしない）
 
-use super::{place_fields, ElemKind, Pick, StatePlace};
+use super::{place_fields, Block, ElemKind, StatePlace};
+use crate::combo::prelude::*;
 use serde_json::{json, Map, Value};
 
 /// 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡は置き方の tilt。ほかは decenter・tilt）
-pub(crate) fn place_keys(p: &Pick) -> &'static [&'static str] {
+pub(crate) fn place_keys(p: &Block) -> &'static [&'static str] {
     match p.kind() {
         ElemKind::Mirror => &["fold", "tilt"],
         _ => &["decenter", "tilt"],
@@ -16,7 +17,7 @@ pub(crate) fn place_keys(p: &Pick) -> &'static [&'static str] {
 }
 
 /// 状態の値の表 m から要素 p の偏心・傾きを読む（片方だけなら、もう片方は基本の値）
-pub(crate) fn read_place(p: &Pick, m: &Map<String, Value>) -> Option<StatePlace> {
+pub(crate) fn read_place(p: &Block, m: &Map<String, Value>) -> Option<StatePlace> {
     let arr = |v: &Value, i: usize| v.get(i).and_then(Value::as_f64).unwrap_or(0.0);
     if p.kind() == ElemKind::Mirror {
         // 往路を戻るかを後から変えても、持っている方を読む
@@ -38,7 +39,10 @@ pub(crate) fn read_place(p: &Pick, m: &Map<String, Value>) -> Option<StatePlace>
 }
 
 /// 要素 p の偏心・傾き pl を状態の値の項目にする（None はどの項目も外す）
-pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static str, Option<Value>)> {
+pub(crate) fn place_items(
+    p: &Block,
+    pl: Option<&StatePlace>,
+) -> Vec<(&'static str, Option<Value>)> {
     let keys = place_keys(p);
     let Some(pl) = pl else {
         return keys.iter().map(|k| (*k, None)).collect();
@@ -59,14 +63,22 @@ pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static st
     }
 }
 
-impl Pick {
+/// 状態の値（置き方・構成）の読み書き（要素のブロック [`lensbench_project::Block`] に）
+pub trait StateEdit {
     /// 状態ごとに偏心・傾きを変えられる要素か（置き方を持つ要素と鏡）
-    pub fn has_state_place(&self) -> bool {
+    fn has_state_place(&self) -> bool;
+    /// 状態によらない偏心・傾き（鏡はブロックの傾き）
+    fn base_place(&self) -> StatePlace;
+    /// 状態によらない偏心・傾きを pl に（鏡はブロックの傾き）
+    fn set_base_place(&mut self, pl: StatePlace);
+}
+
+impl StateEdit for Block {
+    fn has_state_place(&self) -> bool {
         place_fields(self.kind()) || self.kind() == ElemKind::Mirror
     }
 
-    /// 状態によらない偏心・傾き（鏡はブロックの傾き）
-    pub fn base_place(&self) -> StatePlace {
+    fn base_place(&self) -> StatePlace {
         if self.kind() == ElemKind::Mirror {
             let [x, y] = self.mirror_tilt();
             return StatePlace {
@@ -80,8 +92,7 @@ impl Pick {
         }
     }
 
-    /// 状態によらない偏心・傾きを pl に（鏡はブロックの傾き）
-    pub fn set_base_place(&mut self, pl: StatePlace) {
+    fn set_base_place(&mut self, pl: StatePlace) {
         if self.kind() == ElemKind::Mirror {
             self.set_mirror_tilt([pl.tilt[0], pl.tilt[1]]);
         } else {
@@ -92,10 +103,10 @@ impl Pick {
 }
 
 /// 状態の出どころ src が要素 p の出どころと構成の番号だけ違えば、その番号
-pub(crate) fn config_of(p: &Pick, src: &Value) -> Option<usize> {
+pub(crate) fn config_of(p: &Block, src: &Value) -> Option<usize> {
     let mut f: lensbench_project::ImportFile = serde_json::from_value(src["file"].clone()).ok()?;
     let k = f.config;
-    let base = p.block.import_file()?;
+    let base = p.import_file()?;
     f.config = base.config;
     (&f == base).then_some(k)
 }

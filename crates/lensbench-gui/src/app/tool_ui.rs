@@ -1,6 +1,7 @@
 //! 最適化・ズーム・公差・差し替え・系の設定のパネル（app.rs から分けた）
 
 use super::*;
+use lensbench_docedit::combo::prelude::*;
 
 impl Core {
     /// 最適化
@@ -538,7 +539,7 @@ impl Core {
 
     /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
-        use lensbench_docedit::combo::Pick;
+        use lensbench_docedit::combo::Block;
         use lensbench_docedit::fig_edit::{fig_ops, new_id, FigEdit};
         let cant = || tr("This value cannot be changed here").to_string();
         let e = match a {
@@ -596,7 +597,7 @@ impl Core {
                     FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
                     FigEdit::MakeStop => Some(new_id(
                         &t,
-                        &Pick::new(lensbench_docedit::combo::ElemKind::Stop),
+                        &Block::new(lensbench_docedit::combo::ElemKind::Stop),
                     )),
                     FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
                     _ => None,

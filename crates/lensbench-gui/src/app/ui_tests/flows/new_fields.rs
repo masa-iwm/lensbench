@@ -275,7 +275,7 @@ fn flow_catalog_bs_detach() {
         path: cat.display().to_string(),
         item: "BS-127".into(),
     };
-    let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    let p = crate::combo::Block::catalog_splitter(lensbench_project::PartSource::User(u));
     let bs0 = p.bs();
     {
         let n = d.app().c.d.doc.view().len();
@@ -331,7 +331,7 @@ fn flow_prism_fields() {
         open("examples/projects/P5_triplet_blocks.json"),
     );
     {
-        let p = crate::combo::Pick::new(crate::combo::ElemKind::Prism);
+        let p = crate::combo::Block::new(crate::combo::ElemKind::Prism);
         let n = d.app().c.d.doc.view().len();
         d.h.state_mut()
             .c
@@ -388,7 +388,7 @@ fn flow_catalog_prism_detach() {
         path: cat.display().to_string(),
         item: "RAP-10".into(),
     };
-    let p = crate::combo::Pick::catalog_prism(lensbench_project::PartSource::User(u));
+    let p = crate::combo::Block::catalog_prism(lensbench_project::PartSource::User(u));
     let s0 = p.prism().expect("prism");
     assert_eq!((s0.size, s0.glass.as_str()), (10.0, "N-BK7"));
     {

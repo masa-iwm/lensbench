@@ -7,6 +7,7 @@
 use crate::theme;
 use egui::{vec2, RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
+use lensbench_docedit::combo::prelude::*;
 use serde_json::{json, Value};
 mod combo_ui;
 mod detail;
@@ -475,7 +476,7 @@ pub(crate) struct GlassFilter {
     pub vd: Range,
 }
 
-use crate::combo::Pick;
+use crate::combo::Block;
 pub(crate) use crate::combo_doc::ComboDoc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -764,7 +765,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
 
 /// 要素 p を 1 つ置く文書（新しい文書の系の値で、入射瞳径は玉の径の 6 割。前の絞りから stop_gap、要素の後の空気は
 /// air、物体距離は obj）
-fn one_elem_doc(r: &LensRow, p: &Pick, stop_gap: f64, air: f64, obj: Option<f64>) -> Value {
+fn one_elem_doc(r: &LensRow, p: &Block, stop_gap: f64, air: f64, obj: Option<f64>) -> Value {
     use lensbench_project::Block;
     let mut q = lensbench_docedit::doc_open::empty();
     q.name = format!("{} {}", r.vendor, r.part);

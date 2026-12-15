@@ -4,10 +4,11 @@
 //! 操作にできない変更（物体面・像面、要素の分け直し、状態を選んでいるときの間隔など）は `None` で、呼ぶ側が
 //! 前の当て方（組合せの写しに当てて差を取る）に回す
 
-use crate::combo::Pick;
+use crate::combo::prelude::*;
+use crate::combo::Block;
 use crate::face_edit::FaceWrite;
 use lensbench_project::doc_ops::DocOp;
-use lensbench_project::{Block, Project};
+use lensbench_project::Project;
 use serde_json::{Map, Value};
 
 /// 並び blocks の中の id のブロック（群・BS の口の先も）
@@ -41,9 +42,9 @@ pub(crate) fn nested(b: &Block) -> bool {
 }
 
 /// 文書 p の要素 id の基本のブロック（状態は当てない）の要素。無い・要素にできなければ None
-pub fn pick_in(p: &Project, id: &str) -> Option<Pick> {
+pub fn pick_in(p: &Project, id: &str) -> Option<Block> {
     let b = find_block(&p.blocks, id)?;
-    Pick::of_block(&serde_json::to_value(b).ok()?).ok()
+    crate::combo_from::block_of(&serde_json::to_value(b).ok()?).ok()
 }
 
 /// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
@@ -83,7 +84,9 @@ pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x
 /// 文書のブロック 1 つの写しを要素として書き換え、変わった項目を集める（同じブロックへの書き換えは 1 つの操作に）
 struct Edited {
     order: Vec<String>,
-    picks: Vec<(Block, Pick)>,
+    /// 前のブロック・写し・欄で書けないブロックか（[`crate::combo_from::draft_of`]。書けなければ書き出すときに欄の形に
+    /// 直さない）
+    picks: Vec<(Block, Block, bool)>,
 }
 
 impl Edited {
@@ -95,7 +98,7 @@ impl Edited {
     }
 
     /// id のブロックの写し（群は中の並びを持つので扱わない。分岐した BS の口の先の並びは写しが持ったまま書き戻す）
-    fn pick(&mut self, p: &Project, id: &str) -> Option<&mut Pick> {
+    fn pick(&mut self, p: &Project, id: &str) -> Option<&mut Block> {
         if let Some(i) = self.order.iter().position(|x| x == id) {
             return Some(&mut self.picks[i].1);
         }
@@ -103,18 +106,25 @@ impl Edited {
         if matches!(b, Block::Group { .. }) {
             return None;
         }
-        let pk = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+        let (pk, raw) = crate::combo_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
         self.order.push(id.to_string());
-        self.picks.push((b.clone(), pk));
+        self.picks.push((b.clone(), pk, raw));
         self.picks.last_mut().map(|x| &mut x.1)
     }
 
     /// 変わったブロックの `set_block`
     fn ops(self) -> Option<Vec<DocOp>> {
         let mut out = Vec::new();
-        for (id, (before, pk)) in self.order.into_iter().zip(self.picks) {
+        for (id, (before, pk, raw)) in self.order.into_iter().zip(self.picks) {
             let a = serde_json::to_value(&before).ok()?;
-            let b = serde_json::to_value(pk.out_block(&id)).ok()?;
+            let written = if raw {
+                let mut b = pk;
+                *b.id_mut() = id.clone();
+                b
+            } else {
+                pk.out_block(&id)
+            };
+            let b = serde_json::to_value(written).ok()?;
             let fields = changed(&a, &b)?;
             if !fields.is_empty() {
                 out.push(DocOp::SetBlock { block: id, fields });
@@ -568,7 +578,7 @@ fn new_plane(p: &Project) -> Option<(Block, String)> {
         .map(|k| format!("{base}{k}"))
         .find(|id| !taken.contains(id))?;
     Some((
-        Pick::new(crate::combo::ElemKind::Surfaces).out_block(&id),
+        Block::new(crate::combo::ElemKind::Surfaces).out_block(&id),
         id,
     ))
 }

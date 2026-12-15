@@ -1,12 +1,13 @@
 //! 組合せの窓の図とキーの編集（寸法・光軸に沿って動かす・偏心と傾き・反転・BS の反射の向き・消す・ドラッグ）を、文書
 //! （[`Project`]）の操作にする。要素は経路に沿った行の番号（[`lensbench_project::rows`]、組合せの経路と同じ）で指す
 
+use crate::combo::prelude::*;
 use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::{ElemKind, Pick};
+use crate::combo::ElemKind;
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
 use crate::elem_doc::ElemDoc;
 use crate::port_edit::{port_ops, PortEdit};
@@ -50,7 +51,7 @@ pub enum FigEdit {
     /// 見え方の `gui.view.locked` なので [`fig_ops`] の操作には出ず、当てる側が見え方に置く）
     Insert {
         at: usize,
-        pick: Box<Pick>,
+        pick: Box<Block>,
         air: f64,
         split: bool,
         lock: bool,
@@ -201,7 +202,7 @@ pub fn part_id(part: &str) -> String {
 }
 
 /// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。型番の `/`・`:` は `-` に）
-pub fn new_id(p: &Project, pick: &Pick) -> String {
+pub fn new_id(p: &Project, pick: &Block) -> String {
     let mut taken = std::collections::BTreeSet::new();
     fn walk<'x>(bs: &'x [Block], out: &mut std::collections::BTreeSet<&'x str>) {
         for b in bs {
@@ -244,7 +245,7 @@ fn insert_ops(
     rs: &[Row],
     state: Option<&str>,
     at: usize,
-    pick: &Pick,
+    pick: &Block,
     air: f64,
     split: bool,
 ) -> Option<Result<Vec<DocOp>, String>> {
@@ -361,7 +362,7 @@ fn make_stop_ops(p: &Project) -> Option<Vec<DocOp>> {
         return None;
     }
     let mut blocks = p.blocks.clone();
-    let id = new_id(p, &Pick::new(ElemKind::Stop));
+    let id = new_id(p, &Block::new(ElemKind::Stop));
     *blocks[0].id_mut() = id;
     Some(vec![DocOp::ReplaceBlocks { blocks }])
 }

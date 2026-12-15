@@ -119,9 +119,50 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
     }
 }
 
-impl Pick {
+/// 面の値を書く（レンズデータの表から）・面を足す・消す・番号の付け替え（要素のブロック [`lensbench_project::Block`] に）
+pub trait WriteFace {
     /// 面の値の上書きを足す（同じ面・同じ値の前の上書きは置き換える）
-    pub fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
+    fn set_edit(&mut self, surface: usize, field: &str, value: Value);
+    /// 基本の面 surface の値 field の上書き
+    fn base_edit(&self, surface: usize, field: &str) -> Option<Value>;
+    /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
+    /// 上書きでも書けない値（カタログの玉・取り込みの面を、上書きで書けない種類にするなど）は誤りで、何も変えない
+    fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String>;
+    /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
+    fn bake_edits(&mut self);
+    /// 中身（種類ごとの欄）に書く。書けたか
+    fn write_source(&mut self, rel: usize, key: &str, v: &Value) -> bool;
+    /// 自作の玉の面に書く。反転した玉は、系の面 rel が面の表の後ろから rel 番目（半径の符号も逆）
+    fn write_lens(&mut self, rel: usize, key: &str, v: &Value) -> bool;
+
+    /// 要素に面を足す（レンズデータの表の挿入）。pos は系の並びの向きで、足す面の前にある要素の面の数
+    /// （座標ブレークを除く）。足した面は厚さ 0 の平面で、前後と同じ媒質にするので系は変わらない
+    fn insert_rows(&mut self, pos: usize) -> Result<(), String>;
+    /// 要素の面 rel（系の並びの向き、座標ブレークを除く）を消す（レンズデータの表の削除）
+    fn delete_rows(&mut self, rel: usize) -> Result<(), String>;
+    /// 面を足す（[`Self::insert_rows`]）。この要素の面の上書き・絞り・ソルブ・ピックアップは番号をずらして残す
+    fn insert_face(&mut self, pos: usize) -> Result<(), String>;
+    /// 面を消す（[`Self::delete_rows`]）。消した面の上書き・操作は外し、後ろの面の番号を詰める
+    fn delete_face(&mut self, rel: usize) -> Result<(), String>;
+    /// この要素の面（座標ブレークを除く番号）を map で付け替える。None になった面の上書き・操作は外す
+    fn shift_faces(&mut self, map: &dyn Fn(usize) -> Option<usize>);
+    /// 面の並びの行ごとの座標ブレークか
+    fn cb_rows(&self) -> Vec<bool>;
+    /// 面の並びの行を足した（add）・消した（del）・種類を変えた後に、前の行の種類 before から番号を付け替える。
+    /// 変わったらその付け替え
+    fn rows_changed(
+        &mut self,
+        before: &[bool],
+        add: Option<usize>,
+        del: Option<usize>,
+    ) -> Option<RowRemap>;
+    /// この要素の面・座標ブレークの番号を m で付け替える（上書き・ピックアップ・絞り・自分の面の操作）。
+    /// ほかの要素からの参照は文書の操作（`renumber_surfaces`）が付け替える
+    fn shift_rows(&mut self, m: &RowRemap);
+}
+
+impl WriteFace for Block {
+    fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
         self.with_edits(|v| {
             v.retain(|e| !(e.surface == surface && e.field == field));
             v.push(SurfEdit {
@@ -132,17 +173,14 @@ impl Pick {
         });
     }
 
-    /// 基本の面 surface の値 field の上書き
-    pub fn base_edit(&self, surface: usize, field: &str) -> Option<Value> {
+    fn base_edit(&self, surface: usize, field: &str) -> Option<Value> {
         self.edits()
             .into_iter()
             .find(|e| e.surface == surface && e.field == field)
             .map(|e| e.value)
     }
 
-    /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
-    /// 上書きでも書けない値（カタログの玉・取り込みの面を、上書きで書けない種類にするなど）は誤りで、何も変えない
-    pub fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String> {
+    fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String> {
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
             let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");
@@ -164,8 +202,7 @@ impl Pick {
         Ok(())
     }
 
-    /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
-    pub fn bake_edits(&mut self) {
+    fn bake_edits(&mut self) {
         if !self.has_edits() {
             return;
         }
@@ -179,10 +216,13 @@ impl Pick {
         self.set_edits(&keep);
     }
 
-    /// 中身（種類ごとの欄）に書く。書けたか
     fn write_source(&mut self, rel: usize, key: &str, v: &Value) -> bool {
         // 座標ブレークの値は上書きで持つ
         if key.starts_with(crate::combo_tree::CB_FIELD) {
+            return false;
+        }
+        // 欄で書けないブロック（玉の中の Jones の面など）は中身を書き直さない（書き直すと欄に無い形・項目が落ちる）
+        if !crate::combo_from::fits_fields(self) {
             return false;
         }
         match self.kind() {
@@ -266,7 +306,6 @@ impl Pick {
         }
     }
 
-    /// 自作の玉の面に書く。反転した玉は、系の面 rel が面の表の後ろから rel 番目（半径の符号も逆）
     fn write_lens(&mut self, rel: usize, key: &str, v: &Value) -> bool {
         let mut rows = self.lens_rows();
         let n = rows.len();
@@ -302,11 +341,7 @@ impl Pick {
         self.set_lens_rows(&rows);
         true
     }
-}
 
-impl Pick {
-    /// 要素に面を足す（レンズデータの表の挿入）。pos は系の並びの向きで、足す面の前にある要素の面の数
-    /// （座標ブレークを除く）。足した面は厚さ 0 の平面で、前後と同じ媒質にするので系は変わらない
     fn insert_rows(&mut self, pos: usize) -> Result<(), String> {
         match self.kind() {
             ElemKind::Lens => {
@@ -358,7 +393,6 @@ impl Pick {
         }
     }
 
-    /// 要素の面 rel（系の並びの向き、座標ブレークを除く）を消す（レンズデータの表の削除）
     fn delete_rows(&mut self, rel: usize) -> Result<(), String> {
         match self.kind() {
             ElemKind::Lens => {
@@ -398,11 +432,8 @@ impl Pick {
             .into()),
         }
     }
-}
 
-impl Pick {
-    /// 面を足す（[`Self::insert_rows`]）。この要素の面の上書き・絞り・ソルブ・ピックアップは番号をずらして残す
-    pub fn insert_face(&mut self, pos: usize) -> Result<(), String> {
+    fn insert_face(&mut self, pos: usize) -> Result<(), String> {
         let n = self.lens_rows().len();
         self.insert_rows(pos)?;
         self.shift_faces(&|i| Some(if i >= pos { i + 1 } else { i }));
@@ -420,8 +451,7 @@ impl Pick {
         Ok(())
     }
 
-    /// 面を消す（[`Self::delete_rows`]）。消した面の上書き・操作は外し、後ろの面の番号を詰める
-    pub fn delete_face(&mut self, rel: usize) -> Result<(), String> {
+    fn delete_face(&mut self, rel: usize) -> Result<(), String> {
         self.delete_rows(rel)?;
         self.shift_faces(&|i| match i.cmp(&rel) {
             std::cmp::Ordering::Less => Some(i),
@@ -431,8 +461,7 @@ impl Pick {
         Ok(())
     }
 
-    /// この要素の面（座標ブレークを除く番号）を map で付け替える。None になった面の上書き・操作は外す
-    pub fn shift_faces(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
+    fn shift_faces(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         let remap = |v: &mut Vec<SurfEdit>| {
             // 座標ブレークの上書きは座標ブレークの番号なので面の付け替えでは変えない
             v.retain_mut(|e| match map(e.surface) {
@@ -453,6 +482,53 @@ impl Pick {
         if let Some(o) = self.ops_mut() {
             o.retain_mut(|o| map_refs(o, &own));
         }
+    }
+
+    fn cb_rows(&self) -> Vec<bool> {
+        self.surf_rows()
+            .iter()
+            .map(|r| r.kind == SurfKind::Coordbrk)
+            .collect()
+    }
+
+    fn rows_changed(
+        &mut self,
+        before: &[bool],
+        add: Option<usize>,
+        del: Option<usize>,
+    ) -> Option<RowRemap> {
+        let row = |r: usize| -> Option<usize> {
+            match (add, del) {
+                (Some(i), _) => Some(r + usize::from(r >= i)),
+                (_, Some(i)) => (r != i).then(|| r - usize::from(r > i)),
+                _ => Some(r),
+            }
+        };
+        let m = RowRemap::of(before, &self.cb_rows(), &row);
+        if m.is_identity() {
+            return None;
+        }
+        self.shift_rows(&m);
+        Some(m)
+    }
+
+    fn shift_rows(&mut self, m: &RowRemap) {
+        self.shift_faces(&|i| m.face_of(i));
+        let remap = |v: &mut Vec<SurfEdit>| {
+            v.retain_mut(|e| {
+                if !e.field.starts_with(crate::combo_tree::CB_FIELD) {
+                    return true;
+                }
+                match m.cb_of(e.surface) {
+                    Some(i) => {
+                        e.surface = i;
+                        true
+                    }
+                    None => false,
+                }
+            })
+        };
+        self.with_edits(|v| remap(v));
     }
 }
 
@@ -498,60 +574,6 @@ impl RowRemap {
 
     pub fn cb_of(&self, i: usize) -> Option<usize> {
         self.cb.get(i).copied().flatten()
-    }
-}
-
-impl Pick {
-    /// 面の並びの行ごとの座標ブレークか
-    pub fn cb_rows(&self) -> Vec<bool> {
-        self.surf_rows()
-            .iter()
-            .map(|r| r.kind == SurfKind::Coordbrk)
-            .collect()
-    }
-
-    /// 面の並びの行を足した（add）・消した（del）・種類を変えた後に、前の行の種類 before から番号を付け替える。
-    /// 変わったらその付け替え
-    pub fn rows_changed(
-        &mut self,
-        before: &[bool],
-        add: Option<usize>,
-        del: Option<usize>,
-    ) -> Option<RowRemap> {
-        let row = |r: usize| -> Option<usize> {
-            match (add, del) {
-                (Some(i), _) => Some(r + usize::from(r >= i)),
-                (_, Some(i)) => (r != i).then(|| r - usize::from(r > i)),
-                _ => Some(r),
-            }
-        };
-        let m = RowRemap::of(before, &self.cb_rows(), &row);
-        if m.is_identity() {
-            return None;
-        }
-        self.shift_rows(&m);
-        Some(m)
-    }
-
-    /// この要素の面・座標ブレークの番号を m で付け替える（上書き・ピックアップ・絞り・自分の面の操作）。
-    /// ほかの要素からの参照は文書の操作（`renumber_surfaces`）が付け替える
-    pub fn shift_rows(&mut self, m: &RowRemap) {
-        self.shift_faces(&|i| m.face_of(i));
-        let remap = |v: &mut Vec<SurfEdit>| {
-            v.retain_mut(|e| {
-                if !e.field.starts_with(crate::combo_tree::CB_FIELD) {
-                    return true;
-                }
-                match m.cb_of(e.surface) {
-                    Some(i) => {
-                        e.surface = i;
-                        true
-                    }
-                    None => false,
-                }
-            })
-        };
-        self.with_edits(|v| remap(v));
     }
 }
 

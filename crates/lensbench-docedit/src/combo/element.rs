@@ -1,39 +1,77 @@
-//! 要素の種類を変える・差し替える（[`Pick::retyped`]・[`Pick::replaced_by`]）
+//! 要素の種類を変える・差し替える（[`Block::retyped`]・[`Block::replaced_by`]）
 
 use super::*;
+use crate::combo::prelude::*;
 use lensbench_project::{Block, OffMode};
 
-impl Pick {
+/// 要素の種類を変える・差し替える、置き方・ON/OFF・前面の絞り（要素のブロック [`lensbench_project::Block`] に）
+pub trait RetypeEdit {
     /// 種類を変えた要素。置き方・ON/OFF・id は残し、種類ごとの欄は新しい種類の既定にする（前の種類のファイル・
     /// 面・上書きなどを持ち越さない）
-    pub fn retyped(&self, kind: ElemKind) -> Pick {
-        let mut p = Pick::new(kind);
+    fn retyped(&self, kind: ElemKind) -> Block;
+    /// 置き方・ON/OFF を from と同じに（持てる種類だけ）
+    fn keep_place(&mut self, from: &Block);
+    /// 玉（カタログの玉・自作の玉・.zmx の玉）か。カタログの玉に差し替えられる
+    fn is_lens_like(&self) -> bool;
+    /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
+    /// 置き方・ON/OFF・id・前の絞りは元の要素のまま（[`Block::retyped`] と同じものを持ち越す）。
+    /// 反転は新しい品が反転できるときだけ残す。id が前の型番から作った id（[`crate::fig_edit::part_id`]）そのものなら、新しい型番から付け直す（空いていれば
+    /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
+    fn replaced_by(&self, new: Block) -> Block;
+    /// 反転できる（玉。ユーザーカタログの項目は群として入るので反転は無い）。自作の玉は、係数の符号を変えるだけで
+    /// 反転できる面だけのとき（Zernike・Grid Sag などの面があれば反転しない）。反転したものは戻せる
+    fn can_reverse(&self) -> bool;
+    /// 玉を反転して置く（ブロックの reversed）
+    fn reversed(&self) -> bool;
+    /// 玉の反転を書く（反転を持つ種類だけ。ユーザーカタログの項目は群なので持たない）
+    fn set_reversed(&mut self, on: bool);
+    /// 前面を絞りにする（玉は面 0、.zmx の取り込みは .zmx の絞りの面を [`Block::stop`] にする）
+    fn stop_front(&self) -> bool;
+    /// 前面を絞りにするかを書く（前面を絞りにできる種類だけ）
+    fn set_stop_front(&mut self, on: bool);
+    /// .zmx の取り込みの範囲にある .zmx の絞りの面（要素の面の番号。ファイルが読めない・範囲に無ければ None）
+    fn zmx_stop_face(&self) -> Option<usize>;
+    /// ON/OFF（ブロックの on。ON/OFF を持たない種類は常に ON）
+    fn on(&self) -> bool;
+    /// ON/OFF を書く（ON/OFF を持つ種類だけ）
+    fn set_on(&mut self, v: bool);
+    /// OFF のとき同じ長さの空気で残す（ブロックの off が "air"。既定は詰める）
+    fn off_air(&self) -> bool;
+    /// OFF の残し方を書く（選べる種類だけ）
+    fn set_off_air(&mut self, on: bool);
+    /// 偏心 x・y [mm]（ブロックの decenter。置き方を持たない種類は 0）
+    fn decenter(&self) -> [f64; 2];
+    /// 傾き x・y・z [deg]（ブロックの tilt。置き方を持たない種類は 0。鏡の傾きは [`Block::mirror_tilt`]）
+    fn tilt(&self) -> [f64; 3];
+    /// 偏心を書く（置き方を持つ種類だけ）
+    fn set_decenter(&mut self, d: [f64; 2]);
+    /// 傾きを書く（置き方を持つ種類だけ）
+    fn set_tilt(&mut self, t: [f64; 3]);
+}
+
+impl RetypeEdit for Block {
+    fn retyped(&self, kind: ElemKind) -> Block {
+        let mut p = Block::new(kind);
         *p.id_mut() = self.id().to_string();
         p.keep_place(self);
         p
     }
 
-    /// 置き方・ON/OFF を from と同じに（持てる種類だけ）
-    pub fn keep_place(&mut self, from: &Pick) {
+    fn keep_place(&mut self, from: &Block) {
         self.set_decenter(from.decenter());
         self.set_tilt(from.tilt());
         self.set_on(from.on());
         self.set_off_air(from.off_air());
     }
 
-    /// 玉（カタログの玉・自作の玉・.zmx の玉）か。カタログの玉に差し替えられる
-    pub fn is_lens_like(&self) -> bool {
+    fn is_lens_like(&self) -> bool {
         matches!(
             self.kind(),
             ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
         )
     }
 
-    /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
-    /// 置き方・ON/OFF・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
-    /// 反転は新しい品が反転できるときだけ残す。id が前の型番から作った id（[`crate::fig_edit::part_id`]）そのものなら、新しい型番から付け直す（空いていれば
-    /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
-    pub fn replaced_by(&self, new: Pick) -> Pick {
+    fn replaced_by(&self, new: Block) -> Block {
         let keep = self.retyped(new.kind());
         let id = if !keep.id().is_empty() && keep.id() == crate::fig_edit::part_id(&self.part_no())
         {
@@ -50,9 +88,7 @@ impl Pick {
         p
     }
 
-    /// 反転できる（玉。ユーザーカタログの項目は群として入るので反転は無い）。自作の玉は、係数の符号を変えるだけで
-    /// 反転できる面だけのとき（Zernike・Grid Sag などの面があれば反転しない）。反転したものは戻せる
-    pub fn can_reverse(&self) -> bool {
+    fn can_reverse(&self) -> bool {
         let kind = matches!(
             self.kind(),
             ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
@@ -66,32 +102,28 @@ impl Pick {
         kind && (faces || self.reversed())
     }
 
-    /// 玉を反転して置く（ブロックの reversed）
-    pub fn reversed(&self) -> bool {
-        matches!(self.block, Block::Lens { reversed: true, .. })
+    fn reversed(&self) -> bool {
+        matches!(*self, Block::Lens { reversed: true, .. })
     }
 
-    /// 玉の反転を書く（反転を持つ種類だけ。ユーザーカタログの項目は群なので持たない）
-    pub fn set_reversed(&mut self, on: bool) {
+    fn set_reversed(&mut self, on: bool) {
         let lens = matches!(
             self.kind(),
             ElemKind::Catalog | ElemKind::Zmx | ElemKind::Lens | ElemKind::Plate
         ) && !self.is_user_item();
-        if let (true, Block::Lens { reversed, .. }) = (lens, &mut self.block) {
+        if let (true, Block::Lens { reversed, .. }) = (lens, self) {
             *reversed = on;
         }
     }
 
-    /// 前面を絞りにする（玉は面 0、.zmx の取り込みは .zmx の絞りの面を [`Pick::stop`] にする）
-    pub fn stop_front(&self) -> bool {
+    fn stop_front(&self) -> bool {
         match self.kind() {
             ElemKind::ZmxRange => self.stop().is_some() && self.stop() == self.zmx_stop_face(),
             _ => self.stop() == Some(0),
         }
     }
 
-    /// 前面を絞りにするかを書く（前面を絞りにできる種類だけ）
-    pub fn set_stop_front(&mut self, on: bool) {
+    fn set_stop_front(&mut self, on: bool) {
         if !(self.kind() == ElemKind::ZmxRange || self.can_stop_front()) {
             return;
         }
@@ -108,8 +140,7 @@ impl Pick {
         }
     }
 
-    /// .zmx の取り込みの範囲にある .zmx の絞りの面（要素の面の番号。ファイルが読めない・範囲に無ければ None）
-    pub fn zmx_stop_face(&self) -> Option<usize> {
+    fn zmx_stop_face(&self) -> Option<usize> {
         let path = self.source_file();
         if path.is_empty() {
             return None;
@@ -125,73 +156,65 @@ impl Pick {
         .flatten()
     }
 
-    /// ON/OFF（ブロックの on。ON/OFF を持たない種類は常に ON）
-    pub fn on(&self) -> bool {
+    fn on(&self) -> bool {
         if !self.kind().has_on() {
             return true;
         }
-        self.block.place().is_none_or(|p| p.on)
+        self.place().is_none_or(|p| p.on)
     }
 
-    /// ON/OFF を書く（ON/OFF を持つ種類だけ）
-    pub fn set_on(&mut self, v: bool) {
+    fn set_on(&mut self, v: bool) {
         if !self.kind().has_on() {
             return;
         }
-        if let Some(p) = self.block.place_mut() {
+        if let Some(p) = self.place_mut() {
             p.on = v;
         }
     }
 
-    /// OFF のとき同じ長さの空気で残す（ブロックの off が "air"。既定は詰める）
-    pub fn off_air(&self) -> bool {
+    fn off_air(&self) -> bool {
         self.kind().has_on()
             && self.kind().has_off_mode()
-            && self.block.place().is_some_and(|p| p.off == OffMode::Air)
+            && self.place().is_some_and(|p| p.off == OffMode::Air)
     }
 
-    /// OFF の残し方を書く（選べる種類だけ）
-    pub fn set_off_air(&mut self, on: bool) {
+    fn set_off_air(&mut self, on: bool) {
         if !(self.kind().has_on() && self.kind().has_off_mode()) {
             return;
         }
-        if let Some(p) = self.block.place_mut() {
+        if let Some(p) = self.place_mut() {
             p.off = if on { OffMode::Air } else { OffMode::Collapse };
         }
     }
 
-    /// 偏心 x・y [mm]（ブロックの decenter。置き方を持たない種類は 0）
-    pub fn decenter(&self) -> [f64; 2] {
-        match self.block.place() {
+    fn decenter(&self) -> [f64; 2] {
+        match self.place() {
             Some(p) if place_fields(self.kind()) => p.decenter,
             _ => [0.0; 2],
         }
     }
 
-    /// 傾き x・y・z [deg]（ブロックの tilt。置き方を持たない種類は 0。鏡の傾きは [`Pick::mirror_tilt`]）
-    pub fn tilt(&self) -> [f64; 3] {
-        match self.block.place() {
+    fn tilt(&self) -> [f64; 3] {
+        match self.place() {
             Some(p) if place_fields(self.kind()) => p.tilt,
             _ => [0.0; 3],
         }
     }
 
-    /// 偏心を書く（置き方を持つ種類だけ）
-    pub fn set_decenter(&mut self, d: [f64; 2]) {
+    fn set_decenter(&mut self, d: [f64; 2]) {
         if !place_fields(self.kind()) {
             return;
         }
-        if let Some(p) = self.block.place_mut() {
+        if let Some(p) = self.place_mut() {
             p.decenter = d;
         }
     }
 
-    /// 傾きを書く（置き方を持つ種類だけ）
-    pub fn set_tilt(&mut self, t: [f64; 3]) {
+    fn set_tilt(&mut self, t: [f64; 3]) {
         if !place_fields(self.kind()) {
             return;
         }
-        if let Some(p) = self.block.place_mut() {
+        if let Some(p) = self.place_mut() {
             p.tilt = t;
         }
     }

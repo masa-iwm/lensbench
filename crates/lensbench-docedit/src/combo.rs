@@ -3,6 +3,8 @@
 //! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す。
 //! 要素のブロックの id（= 玉・群の名前）で、レイアウト図の玉と組合せの要素を結ぶ。画面（図・欄）は GUI のクレート
 
+use crate::combo::prelude::*;
+pub use lensbench_project::Block;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -13,6 +15,26 @@ use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
 mod access;
+/// 要素のブロックを読み書きする口（[`lensbench_project::Block`] のトレイト）をまとめて入れる
+pub mod prelude {
+    pub use super::access::ElemAccess;
+    pub use super::aperture::ApertureEdit;
+    pub use super::bs::BsEdit;
+    pub use super::catalog_elem::CatalogEdit;
+    pub use super::custom_lens::LensEdit;
+    pub use super::element::RetypeEdit;
+    pub use super::join::JoinEdit;
+    pub use super::mirror::MirrorEdit;
+    pub use super::prism::PrismEdit;
+    pub use super::raw::RawEdit;
+    pub use super::state_elem::StateEdit;
+    pub use super::surf_list::SurfListEdit;
+    pub use super::write_face::WriteFace;
+    pub use super::zgroup::ZGroupEdit;
+    pub use super::zmx_lens::ZmxEdit;
+    pub use super::ElemEdit;
+    pub use crate::block_read::BlockRead;
+}
 pub(crate) mod air;
 pub use air::{Air, NEW_AIR};
 mod ap_shape;
@@ -333,18 +355,6 @@ impl ElemKind {
     }
 }
 
-/// 組合せの 1 つの要素（項目は種類ごとに使うものだけ。無い項目は既定）。知らない項目（前の版の作業の状態の `air`
-/// など）があれば読まない（既定の値で黙って読むと、戻した文書の値が変わる）
-#[derive(Debug, Clone, PartialEq)]
-pub struct Pick {
-    /// 欄で書けないブロックをそのまま持つ（種類は [`ElemKind::Raw`]）。ほかの種類はブロックから決める
-    /// （[`crate::row_view::kind`]）
-    pub(crate) raw: bool,
-    /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
-    /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
-    pub(crate) block: lensbench_project::Block,
-}
-
 /// 要素の面の値の上書き（面は要素の面のうち座標ブレークを除いた番号）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SurfEdit {
@@ -353,28 +363,26 @@ pub struct SurfEdit {
     pub value: Value,
 }
 
-impl Default for Pick {
-    fn default() -> Self {
-        Pick {
-            raw: false,
-            // 既定の種類（カタログの玉）の空のブロック
-            block: raw::empty_catalog(),
-        }
-    }
+/// 要素のブロックの種類ごとの既定・名前・書き出し（要素のブロック [`lensbench_project::Block`] に）
+pub trait ElemEdit {
+    /// 前面を絞りにできる要素（玉のブロックになるもの。ユーザーカタログの項目は群なので除く）
+    fn can_stop_front(&self) -> bool;
+    /// 絞りの要素か、前面を絞りにした玉か、.zmx の絞りを使う取り込み（範囲に絞りの面があるときだけ）
+    fn is_stop(&self) -> bool;
+    /// .zmx の取り込みの範囲に .zmx の絞りの面があるか（ファイルが読めなければ、あるとみなす）
+    fn range_has_stop(&self) -> bool;
+    fn new(kind: ElemKind) -> Self;
+    /// 一覧・図に出す名前
+    fn label(&self) -> String;
+    fn radius(r: f64) -> Value;
+    /// ブロック（id 付き）の JSON
+    fn block(&self, id: &str) -> Value;
+    /// 書き出すブロック（id 付き。.zmx の範囲の群は書ける群だけ）
+    fn out_block(&self, id: &str) -> lensbench_project::Block;
 }
 
-impl Pick {
-    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける）
-    pub fn id(&self) -> &str {
-        self.block.id()
-    }
-
-    pub fn id_mut(&mut self) -> &mut String {
-        self.block.id_mut()
-    }
-
-    /// 前面を絞りにできる要素（玉のブロックになるもの。ユーザーカタログの項目は群なので除く）
-    pub fn can_stop_front(&self) -> bool {
+impl ElemEdit for Block {
+    fn can_stop_front(&self) -> bool {
         match self.kind() {
             ElemKind::Catalog => !self.is_user_item(),
             ElemKind::Lens | ElemKind::Plate | ElemKind::Zmx | ElemKind::ZmxRange => true,
@@ -382,18 +390,18 @@ impl Pick {
         }
     }
 
-    /// 絞りの要素か、前面を絞りにした玉か、.zmx の絞りを使う取り込み（範囲に絞りの面があるときだけ）
-    pub fn is_stop(&self) -> bool {
+    fn is_stop(&self) -> bool {
         match self.kind() {
             ElemKind::Stop => true,
             ElemKind::Raw => self.raw_is_stop(),
             ElemKind::ZmxRange => self.stop_front() && self.range_has_stop(),
+            // 前面でない面の絞り（欄で書けない形）も絞り
+            _ if self.stop().is_some_and(|s| s != 0) => true,
             _ => self.stop_front() && self.can_stop_front(),
         }
     }
 
-    /// .zmx の取り込みの範囲に .zmx の絞りの面があるか（ファイルが読めなければ、あるとみなす）
-    pub fn range_has_stop(&self) -> bool {
+    fn range_has_stop(&self) -> bool {
         let Some((stop, image)) = zmx_stop_info(self.source_file()) else {
             return true;
         };
@@ -407,11 +415,9 @@ impl Pick {
         a <= stop && stop <= z
     }
 
-    pub fn new(kind: ElemKind) -> Pick {
-        let mut p = Pick {
-            raw: kind == ElemKind::Raw,
-            ..Pick::default()
-        };
+    fn new(kind: ElemKind) -> Self {
+        // 既定（カタログの玉）は空の玉のブロック
+        let mut p = raw::empty_catalog();
         match kind {
             ElemKind::Catalog | ElemKind::Raw => {}
             ElemKind::Lens | ElemKind::Plate => {
@@ -469,8 +475,7 @@ impl Pick {
         p
     }
 
-    /// 一覧・図に出す名前
-    pub fn label(&self) -> String {
+    fn label(&self) -> String {
         match self.kind() {
             ElemKind::Catalog => format!("{} {}", self.part_vendor(), self.part_no())
                 .trim()
@@ -514,7 +519,7 @@ impl Pick {
         }
     }
 
-    pub fn radius(r: f64) -> Value {
+    fn radius(r: f64) -> Value {
         if r == 0.0 {
             Value::Null
         } else {
@@ -522,14 +527,12 @@ impl Pick {
         }
     }
 
-    /// ブロック（id 付き）の JSON
-    pub fn block(&self, id: &str) -> Value {
+    fn block(&self, id: &str) -> Value {
         serde_json::to_value(self.out_block(id)).unwrap_or_default()
     }
 
-    /// 書き出すブロック（id 付き。.zmx の範囲の群は書ける群だけ）
-    pub fn out_block(&self, id: &str) -> lensbench_project::Block {
-        let mut b = self.block.clone();
+    fn out_block(&self, id: &str) -> lensbench_project::Block {
+        let mut b = self.clone();
         // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
         let unnamed_air = self.kind() == ElemKind::Raw
             && self.id().is_empty()
@@ -537,13 +540,17 @@ impl Pick {
         if !unnamed_air {
             *b.id_mut() = id.to_string();
         }
-        if let (ElemKind::ZmxRange, lensbench_project::Block::Import { groups, .. }) =
-            (self.kind(), &mut b)
-        {
-            *groups = self.zgroups_out();
-        }
-        b
+        fields_out(&b)
     }
+}
+
+/// 欄の形で書き出すブロック（.zmx の範囲の群は書ける群だけ）。欄で書けるかを比べるときの形
+pub(crate) fn fields_out(b: &Block) -> Block {
+    let mut out = b.clone();
+    if let (ElemKind::ZmxRange, Block::Import { groups, .. }) = (b.kind(), &mut out) {
+        *groups = b.zgroups_out();
+    }
+    out
 }
 
 /// 状態ごとの偏心 [mm]・傾き [deg]

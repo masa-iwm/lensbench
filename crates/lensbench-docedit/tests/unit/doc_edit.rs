@@ -2,6 +2,7 @@
 //! 入れ替える操作の結果の文書が期待値（`tests/data/expect/`。組合せに当てた前の当て方と同じだったもの）と同じ
 
 use super::expect::{chain, docs, group_names, outcome, with_synthetic as synthetic, Expect};
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::doc_edit::{group_ops, ungroup_ops};
 use lensbench_project::doc_ops::apply;
 
@@ -96,7 +97,7 @@ fn plane_ops_give_the_expected_documents() {
 /// 期待値と同じ。断る形（固定した要素、状態で外す要素、ほかの面の操作が指す要素）は理由
 #[test]
 fn remove_plane_ops_give_the_expected_documents() {
-    use lensbench_docedit::combo::{ElemKind, Pick};
+    use lensbench_docedit::combo::{Block, ElemKind};
     use lensbench_docedit::doc_edit::remove_plane_ops;
     use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
     let mut ex = Expect::new("remove_plane_ops");
@@ -104,7 +105,7 @@ fn remove_plane_ops_give_the_expected_documents() {
         for at in 0..=chain(&p0).len() {
             let e = FigEdit::Insert {
                 at,
-                pick: Box::new(Pick::new(ElemKind::Surfaces)),
+                pick: Box::new(Block::new(ElemKind::Surfaces)),
                 air: 1.5,
                 split: false,
                 lock: false,

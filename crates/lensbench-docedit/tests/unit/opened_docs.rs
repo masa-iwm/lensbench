@@ -1,8 +1,9 @@
 //! 開く文書（[`lensbench_docedit::doc_open::open`]）の試験: 読めるプロジェクトは開け、開いた文書は元の項目を落とさず
-//! （比べる形は `canon`）、同じ系になる。書けない形は断る。要素の欄（`Pick`）がブロックの項目を残すことも
+//! （比べる形は `canon`）、同じ系になる。書けない形は断る。要素の欄（`Block`）がブロックの項目を残すことも
 
 use super::canon::canon;
 use super::doc_look::{elems, kinds, picks, state_edit};
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::combo::ElemKind;
 use lensbench_project::Project;
 use serde_json::{json, Value};

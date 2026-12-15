@@ -2,10 +2,11 @@
 //! 当てた前の当て方と同じだったもの）と同じ（例題と BS の照合の系の全部）
 
 use super::expect::{docs, outcome, Expect};
-use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind};
 use lensbench_docedit::port_edit::{port_ops, PortEdit};
 use lensbench_project::doc_ops::apply;
-use lensbench_project::{Block, Project};
+use lensbench_project::Project;
 
 /// 文書の BS（群の中・口の先も）
 fn splitters(bs: &[Block], out: &mut Vec<Block>) {
@@ -55,9 +56,9 @@ fn port_ops_give_the_expected_documents() {
                     port,
                     t: 12.25,
                 });
-                let mut m = Pick::new(ElemKind::Mirror);
+                let mut m = Block::new(ElemKind::Mirror);
                 m.set_mirror_tilt([0.0; 2]);
-                let mut picks = vec![Pick::new(ElemKind::Lens), m];
+                let mut picks = vec![Block::new(ElemKind::Lens), m];
                 // 合流は並びが合流・分岐した BS で終わっていなければ（欄もそのときだけ出す）
                 let elems: Vec<&Block> = l
                     .iter()
@@ -69,7 +70,7 @@ fn port_ops_give_the_expected_documents() {
                     _ => false,
                 });
                 if !ends {
-                    picks.push(Pick::join(id, "d"));
+                    picks.push(Block::join(id, "d"));
                 }
                 for pick in picks {
                     edits.push(PortEdit::Add {

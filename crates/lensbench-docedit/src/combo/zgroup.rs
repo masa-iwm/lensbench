@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::Pick;
-use lensbench_project::{Block, Role, ZmxGroup};
+use super::Block;
+use lensbench_project::{Role, ZmxGroup};
 
 /// .zmx の取り込みの中の群（プロジェクトの zmx の groups）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -74,27 +74,38 @@ impl ZGroup {
     }
 }
 
-impl Pick {
+/// .zmx の取り込みの群（要素のブロック [`lensbench_project::Block`] に）
+pub trait ZGroupEdit {
     /// .zmx の取り込みの玉モードの群（取り込みのブロックの `groups`。ほかの種類は空）
-    pub fn zgroups(&self) -> Vec<ZGroup> {
-        match &self.block {
+    fn zgroups(&self) -> Vec<ZGroup>;
+    /// 玉モードの群 g の基本の移動 [mm]（群が無ければ None）
+    fn zgroup_shift(&self, g: usize) -> Option<f64>;
+    /// 玉モードの群を gs に（同じ id の群、無ければ同じ番号の群の基本の移動・置き方・面の上書きは残す。
+    /// 取り込みでなければ何もしない）
+    fn set_zgroups(&mut self, gs: &[ZGroup]);
+    /// 玉モードの群を f で変える（変わったときだけ書く）
+    fn with_zgroups<R>(&mut self, f: impl FnOnce(&mut Vec<ZGroup>) -> R) -> R;
+    /// 書き出すブロックの群（面の範囲の無い作りかけの群を落とし、id の無い群は名前を id に）
+    fn zgroups_out(&self) -> Vec<ZmxGroup>;
+}
+
+impl ZGroupEdit for Block {
+    fn zgroups(&self) -> Vec<ZGroup> {
+        match self {
             Block::Import { groups, .. } => groups.iter().map(ZGroup::of).collect(),
             _ => Vec::new(),
         }
     }
 
-    /// 玉モードの群 g の基本の移動 [mm]（群が無ければ None）
-    pub fn zgroup_shift(&self, g: usize) -> Option<f64> {
-        match &self.block {
+    fn zgroup_shift(&self, g: usize) -> Option<f64> {
+        match self {
             Block::Import { groups, .. } => groups.get(g).map(|x| x.shift),
             _ => None,
         }
     }
 
-    /// 玉モードの群を gs に（同じ id の群、無ければ同じ番号の群の基本の移動・置き方・面の上書きは残す。
-    /// 取り込みでなければ何もしない）
-    pub fn set_zgroups(&mut self, gs: &[ZGroup]) {
-        if let Block::Import { groups, .. } = &mut self.block {
+    fn set_zgroups(&mut self, gs: &[ZGroup]) {
+        if let Block::Import { groups, .. } = self {
             let old = std::mem::take(groups);
             let n = gs.len() == old.len();
             *groups = gs
@@ -111,8 +122,7 @@ impl Pick {
         }
     }
 
-    /// 玉モードの群を f で変える（変わったときだけ書く）
-    pub fn with_zgroups<R>(&mut self, f: impl FnOnce(&mut Vec<ZGroup>) -> R) -> R {
+    fn with_zgroups<R>(&mut self, f: impl FnOnce(&mut Vec<ZGroup>) -> R) -> R {
         let before = self.zgroups();
         let mut v = before.clone();
         let r = f(&mut v);
@@ -122,9 +132,8 @@ impl Pick {
         r
     }
 
-    /// 書き出すブロックの群（面の範囲の無い作りかけの群を落とし、id の無い群は名前を id に）
-    pub(crate) fn zgroups_out(&self) -> Vec<ZmxGroup> {
-        let Block::Import { groups, .. } = &self.block else {
+    fn zgroups_out(&self) -> Vec<ZmxGroup> {
+        let Block::Import { groups, .. } = self else {
             return Vec::new();
         };
         groups

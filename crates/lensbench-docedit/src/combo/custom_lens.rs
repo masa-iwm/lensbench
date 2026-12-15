@@ -1,14 +1,15 @@
 //! 自作の玉・平板の要素（[`ElemKind::Lens`]・[`ElemKind::Plate`]）: 玉のブロック（`type: lens`、`source.surfaces`）を
-//! そのまま持つ（文書モデル 3 段目）。面の表（[`Pick::lens_rows`]）と 2 面の単玉の欄（[`CustomLens`]）はブロックの
+//! そのまま持つ（文書モデル 3 段目）。面の表（[`Block::lens_rows`]）と 2 面の単玉の欄（[`CustomLens`]）はブロックの
 //! 面から読み、書くとブロックの面へ戻す（欄の無い面の項目は残す）
 use crate::block_read::BlockRead;
+use crate::combo::prelude::*;
 
 use lensbench_project::{Block, LensSource};
 use serde_json::Value;
 
-use super::{ElemKind, Pick, SurfKind, SurfRow};
+use super::{ElemKind, SurfKind, SurfRow};
 
-/// 2 面の単玉・平板の欄（[`Pick::custom`]。ブロックの面から読む）
+/// 2 面の単玉・平板の欄（[`Block::custom`]。ブロックの面から読む）
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomLens {
     /// 前・後の面の曲率半径 [mm]（0 は平面。平板は 0）
@@ -37,14 +38,20 @@ impl Default for CustomLens {
     }
 }
 
-impl Pick {
-    /// 自作の玉・平板の面の表（ブロックの面。最後の面の後は要素の後の空気）
-    pub fn lens_rows(&self) -> Vec<SurfRow> {
-        self.block.lens_rows()
-    }
-
+/// 自作の玉・平板の欄（要素のブロック [`lensbench_project::Block`] に）
+pub trait LensEdit {
     /// 面の表をブロックの面に書く（玉の中の面は欄の面か座標ブレーク。最後の面の後の厚さ・ガラスは書かない）
-    pub fn set_lens_rows(&mut self, rows: &[SurfRow]) {
+    fn set_lens_rows(&mut self, rows: &[SurfRow]);
+    /// 2 面の単玉・平板の欄で書ける玉か（同じ半径の 2 面、コーニック・欄の無い項目なし、前の面にガラス）
+    fn lens_simple(&self) -> bool;
+    /// 2 面の単玉・平板の欄（面の表の最初の 2 面から）
+    fn custom(&self) -> CustomLens;
+    /// 2 面の単玉・平板の欄を書く（平板は半径を書かない。面のほかの項目は残す）
+    fn set_custom(&mut self, c: &CustomLens);
+}
+
+impl LensEdit for Block {
+    fn set_lens_rows(&mut self, rows: &[SurfRow]) {
         let n = rows.len();
         let v: Vec<Value> = rows
             .iter()
@@ -67,7 +74,7 @@ impl Pick {
             return;
         };
         let src = LensSource::Surfaces { surfaces: ss };
-        match &mut self.block {
+        match self {
             Block::Lens { source, .. } => *source = src,
             b => {
                 *b = Block::Lens {
@@ -82,8 +89,7 @@ impl Pick {
         }
     }
 
-    /// 2 面の単玉・平板の欄で書ける玉か（同じ半径の 2 面、コーニック・欄の無い項目なし、前の面にガラス）
-    pub fn lens_simple(&self) -> bool {
+    fn lens_simple(&self) -> bool {
         let r = self.lens_rows();
         r.len() == 2
             && r.iter()
@@ -93,8 +99,7 @@ impl Pick {
             && !r[0].glass.trim().is_empty()
     }
 
-    /// 2 面の単玉・平板の欄（面の表の最初の 2 面から）
-    pub fn custom(&self) -> CustomLens {
+    fn custom(&self) -> CustomLens {
         let r = self.lens_rows();
         let at = |i: usize| r.get(i).cloned().unwrap_or_default();
         let (a, b) = (at(0), at(1));
@@ -108,8 +113,7 @@ impl Pick {
         }
     }
 
-    /// 2 面の単玉・平板の欄を書く（平板は半径を書かない。面のほかの項目は残す）
-    pub fn set_custom(&mut self, c: &CustomLens) {
+    fn set_custom(&mut self, c: &CustomLens) {
         let mut rows = self.lens_rows();
         rows.resize_with(2, SurfRow::default);
         let flat = self.kind() == ElemKind::Plate;
@@ -125,7 +129,7 @@ impl Pick {
 }
 
 /// 新しい自作の玉・平板（平板は厚さ 3 mm の平行平板）
-pub(super) fn new_lens(p: &mut Pick, plate: bool) {
+pub(super) fn new_lens(p: &mut Block, plate: bool) {
     let c = match plate {
         true => CustomLens {
             r1: 0.0,

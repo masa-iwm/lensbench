@@ -1,4 +1,4 @@
-//! 要素の後の空気のブロック（[`Air`]）。要素（[`super::Pick`]）は後の空気を持たず、文書の並びの空気のブロックを読む
+//! 要素の後の空気のブロック（[`Air`]）。要素（[`super::Block`]）は後の空気を持たず、文書の並びの空気のブロックを読む
 
 use lensbench_project::MediumSpec;
 use serde::{Deserialize, Serialize};

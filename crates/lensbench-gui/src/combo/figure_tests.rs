@@ -544,7 +544,7 @@ fn folded_labels_follow_view() {
         json!({"type": "air", "t": 5.0}),
         test_lens("L1"),
         json!({"type": "air", "t": 10.0}),
-        Pick::new(ElemKind::Mirror).block("M1"),
+        Block::new(ElemKind::Mirror).block("M1"),
         json!({"type": "air", "t": 15.0}),
         test_lens("L2"),
         json!({"type": "air", "t": 20.0}),

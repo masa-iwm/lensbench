@@ -2,6 +2,7 @@
 //! （[`crate::var_names`]）
 
 use super::*;
+use lensbench_docedit::combo::prelude::*;
 
 impl Core {
     pub(super) fn build_param_sys(&self) -> crate::param_pick::Sys {
@@ -257,7 +258,6 @@ fn motion_doc(
     t: &lensbench_project::Project,
     moves: &Motions,
 ) -> Result<(lensbench_project::Project, PlaceUndo), String> {
-    use lensbench_docedit::combo::Pick;
     let mut q = t.clone();
     let mut undo = Vec::new();
     let in_state = |id: &str, k: &str| {
@@ -296,11 +296,12 @@ fn motion_doc(
             }
             continue;
         }
-        let pk = serde_json::to_value(&*b)
+        let (pk, raw) = serde_json::to_value(&*b)
             .ok()
-            .and_then(|v| Pick::of_block(&v).ok())
+            .and_then(|v| lensbench_docedit::combo_from::draft_of(&v).ok())
             .ok_or_else(|| cant("no element"))?;
-        if m[5].is_some() || !pk.has_state_place() || pk.kind() == combo::ElemKind::Mirror {
+        // 欄で書けないブロックは置き方の欄を持たない
+        if m[5].is_some() || raw || !pk.has_state_place() || pk.kind() == combo::ElemKind::Mirror {
             return Err(cant(tr("only lenses and other placed elements move")));
         }
         if !moved {

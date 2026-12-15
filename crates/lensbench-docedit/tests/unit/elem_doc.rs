@@ -3,10 +3,11 @@
 
 use super::expect::{digest, docs, group_names, outcome, Expect};
 use lensbench_docedit::combo::join::{at_values, clear_at, set_at};
-use lensbench_docedit::combo::{ElemKind, Pick};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind};
 use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_project::doc_ops::apply;
-use lensbench_project::{Block, Project};
+use lensbench_project::Project;
 use serde_json::json;
 
 /// 下書きの 1 つの変更
@@ -53,7 +54,7 @@ fn edits() -> Vec<Edit> {
 }
 
 /// BS の欄の値を変える（分ける面の傾き・くさび・裏で分ける・ほかの面と面ごとの膜・反射の向き・分岐比）
-fn bs_edit(p: &mut Pick) {
+fn bs_edit(p: &mut Block) {
     if p.kind() != ElemKind::Splitter {
         return;
     }
@@ -74,7 +75,7 @@ fn bs_edit(p: &mut Pick) {
 }
 
 /// BS を大域の座標に置く・置いたのを外す
-fn at_edit(p: &mut Pick) {
+fn at_edit(p: &mut Block) {
     if p.kind() != ElemKind::Splitter {
         return;
     }
@@ -85,12 +86,12 @@ fn at_edit(p: &mut Pick) {
 }
 
 /// カタログの BS をカタログから外す（読めなければ変えない）
-fn detach(p: &mut Pick) {
+fn detach(p: &mut Block) {
     let _ = p.detach_splitter();
 }
 
 /// 合流の先を最初の BS の口 B にする
-fn join_edit(p: &mut Pick, doc: &Project) {
+fn join_edit(p: &mut Block, doc: &Project) {
     if !p.is_join() {
         return;
     }
@@ -235,7 +236,7 @@ fn coordinate_break_references_follow_row_changes() {
     for (what, kind, add, del) in changes {
         let d0 = ElemDoc::read(&p, None, "S").unwrap();
         let mut d = d0.clone();
-        let pk: &mut Pick = &mut d.pick;
+        let pk: &mut Block = &mut d.pick;
         let before: Vec<bool> = pk
             .surf_rows()
             .iter()

@@ -1,8 +1,9 @@
 //! 試験の補助: 開いた文書（[`lensbench_project::Project`]）を要素の並び・状態の値として読む（組合せの読み口の
 //! `elems`・`state_air`・`state_edit` などに当たるもの。組合せを使わずに文書を確かめる）
 
-use lensbench_docedit::combo::{ElemKind, Pick};
-use lensbench_project::{Block, Project};
+use lensbench_docedit::combo::prelude::*;
+use lensbench_docedit::combo::{Block, ElemKind};
+use lensbench_project::Project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -28,7 +29,9 @@ pub(super) struct Elem {
     pub(super) air: String,
     /// 後の空気の厚さ（無ければ 0）
     pub(super) air_t: f64,
-    pub(super) pick: Pick,
+    pub(super) pick: Block,
+    /// 下書きの種類（欄で書けなければ Raw）
+    pub(super) kind: ElemKind,
 }
 
 /// 要素の並び（最上位の並びと群の中を文書の順に。群の最後の要素の後の空気は群の後の空気。BS の口の先は入らない。
@@ -54,11 +57,14 @@ pub(super) fn elems(p: &Project) -> Vec<Elem> {
             Some(Block::Air { id, t, .. }) => (id.clone(), *t),
             _ => (String::new(), 0.0),
         };
+        let (pick, raw) =
+            lensbench_docedit::combo_from::draft_of(&serde_json::to_value(b).unwrap()).unwrap();
         out.push(Elem {
             id: b.id().to_string(),
             air,
             air_t,
-            pick: Pick::of_block(&serde_json::to_value(b).unwrap()).unwrap(),
+            kind: if raw { ElemKind::Raw } else { pick.kind() },
+            pick,
         });
     }
     out
@@ -66,7 +72,7 @@ pub(super) fn elems(p: &Project) -> Vec<Elem> {
 
 /// 要素の種類の並び
 pub(super) fn kinds(p: &Project) -> Vec<ElemKind> {
-    elems(p).iter().map(|e| e.pick.kind()).collect()
+    elems(p).iter().map(|e| e.kind).collect()
 }
 
 /// 要素の並びに、まるごとの取り込み・ブロックのままの要素が無い（要素に分かれた）
@@ -127,12 +133,12 @@ pub(super) fn system(p: &Project, dir: &Path, glass: &[PathBuf]) -> lensbench_co
 }
 
 /// 要素だけの並び
-pub(super) fn picks(p: &Project) -> Vec<Pick> {
+pub(super) fn picks(p: &Project) -> Vec<Block> {
     elems(p).into_iter().map(|e| e.pick).collect()
 }
 
 /// 文書 p のブロック id を要素 k のブロックに置き換えた文書
-pub(super) fn put(p: &Project, id: &str, k: &Pick) -> Project {
+pub(super) fn put(p: &Project, id: &str, k: &Block) -> Project {
     let with: Block = serde_json::from_value(k.block(id)).unwrap();
     lensbench_project::doc_ops::apply(
         p,
@@ -145,7 +151,7 @@ pub(super) fn put(p: &Project, id: &str, k: &Pick) -> Project {
 }
 
 /// 要素（id と要素）の後に空気（id と厚さ）を置いたブロックの並びと、状態 states の、開いた文書（EPD 10 mm）
-pub(super) fn doc_of(elems: &[(&str, &Pick, &str, f64)], states: Value) -> Project {
+pub(super) fn doc_of(elems: &[(&str, &Block, &str, f64)], states: Value) -> Project {
     let mut blocks = Vec::new();
     for (id, k, air, t) in elems {
         blocks.push(k.block(id));

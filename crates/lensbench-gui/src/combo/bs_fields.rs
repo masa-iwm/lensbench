@@ -4,7 +4,7 @@ use super::*;
 use lensbench_docedit::port_edit::PortEdit;
 
 /// BS の残りの項目（形ごとの欄・面ごとの膜）を要素 id の下書き p に。coats は選べる膜の名前
-pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Pick, id: &str, coats: &[String], weak: Color32) {
+pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Block, id: &str, coats: &[String], weak: Color32) {
     // カタログの BS: 中身の欄は品の値（変えられない）。「カタログから外す」で中身をブロックに写して自作の BS にする
     if p.splitter_source().is_some() {
         let err_id = egui::Id::unique(("bs_detach_err", id.to_string()));
@@ -185,7 +185,7 @@ pub(crate) fn bs_ports(
 /// 口の先の要素の札（往路を戻る鏡は「戻る」を添える）
 fn port_label(b: &lensbench_project::Block) -> String {
     let v = serde_json::to_value(b).unwrap_or_default();
-    let mut p = match Pick::of_block(&v) {
+    let mut p = match lensbench_docedit::combo_from::block_of(&v) {
         Ok(p) => p,
         Err(_) => return b.id().to_string(),
     };

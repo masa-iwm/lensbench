@@ -32,7 +32,7 @@ impl ApShape {
     }
 }
 
-/// 開口の要素の形と寸法（`Pick::ap`）
+/// 開口の要素の形と寸法（`Block::ap`）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ApData {

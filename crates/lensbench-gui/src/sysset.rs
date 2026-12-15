@@ -535,7 +535,8 @@ const PRESETS: &[(&str, &[f64])] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combo::{test_doc, test_lens, ElemKind, Pick};
+    use crate::combo::{test_doc, test_lens, Block, ElemKind};
+    use lensbench_docedit::combo::prelude::*;
     use lensbench_docedit::sys_doc::SysDoc;
     use serde_json::{json, Value};
 
@@ -703,8 +704,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lensbench-stopfront-{}", std::process::id()));
         lensbench_core::vfs::create_dir_all(&dir).unwrap();
         let f = dir.join("combo.json");
-        let a = Pick::new(ElemKind::Lens);
-        let mut b = Pick::new(ElemKind::Lens);
+        let a = Block::new(ElemKind::Lens);
+        let mut b = Block::new(ElemKind::Lens);
         b.set_custom(&crate::combo::CustomLens {
             glass: "S-FSL5".into(),
             ..b.custom()
@@ -735,11 +736,11 @@ mod tests {
         // 物体・玉 1 の 2 面のあと、玉 2 の前面
         assert_eq!(st, 3, "{v}");
         // ユーザーカタログの項目（群）は前面を絞りにできない
-        let mut u = Pick::new_user_item("x.json", "A");
+        let mut u = Block::new_user_item("x.json", "A");
         u.set_stop_front(true);
         assert!(!u.is_stop() && u.block("U")["stop"].is_null());
         // .zmx の玉の構成番号
-        let mut z = Pick::new_zmx_lens("a.zmx", 1);
+        let mut z = Block::new_zmx_lens("a.zmx", 1);
         assert!(z.block("Z")["source"]["file"]["config"].is_null());
         z.set_zmx_config(2);
         assert_eq!(z.block("Z")["source"]["file"]["config"], 2);

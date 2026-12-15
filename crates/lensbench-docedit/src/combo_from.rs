@@ -3,15 +3,16 @@
 //! 試験が確かめる（実行のたびに比べない）。.zmx は zmx ブロック 1 つのプロジェクトにして、作り直した系が元の系と
 //! 同じときだけ組合せにする（文書モデルの 2 段目）
 
+use crate::combo::prelude::*;
 use crate::sys_parts::SysParts;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::combo::{ElemKind, Pick, SurfKind, SurfRow};
+use crate::combo::{Block, ElemKind, SurfKind, SurfRow};
 use crate::sysset::ApertureKind;
-use lensbench_project::{Block, FieldsSpec, Project};
+use lensbench_project::{FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
 
@@ -413,29 +414,34 @@ pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sy
     Ok(t.snap())
 }
 
-/// ブロック b（id も）を持つ要素。raw ならそのまま持つ要素（[`ElemKind::Raw`]）
-fn held(raw: bool, b: &Block) -> Pick {
-    Pick {
-        raw,
-        block: b.clone(),
-    }
-}
-
 /// 分岐のある BS のブロック（口の先 ports を持つ）
 pub fn is_branched_bs(b: &Value) -> bool {
     b["type"] == "splitter" && b.get("ports").is_some()
 }
 
-impl Pick {
-    /// 要素のブロック 1 つ（[`Pick::out_block`] の JSON）の要素。欄で書けなければブロックをそのまま持つ要素
-    pub fn of_block(b: &Value) -> R<Pick> {
-        let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
-        elem_or_raw(&b)
-    }
+/// 要素の下書き: ブロック 1 つ（[`crate::combo::ElemEdit::out_block`] の JSON）を欄の形にしたものと、欄で書けない
+/// か（書けなければブロックをそのまま持ち、種類は [`ElemKind::Raw`]）
+pub fn draft_of(b: &Value) -> R<(Block, bool)> {
+    let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
+    elem_or_raw(&b)
+}
+
+/// 欄で書けるブロックか（[`draft_of`] の 2 つ目が偽。ブロックを JSON にして比べるので重い。中身に書く・書き出すとき
+/// だけ）
+pub fn fits_fields(b: &Block) -> bool {
+    serde_json::to_value(b)
+        .ok()
+        .and_then(|v| draft_of(&v).ok())
+        .is_some_and(|d| !d.1)
+}
+
+/// 要素の下書きのブロック（[`draft_of`] のブロック）
+pub fn block_of(b: &Value) -> R<Block> {
+    draft_of(b).map(|d| d.0)
 }
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
-fn elem_or_raw(b: &Block) -> R<Pick> {
+fn elem_or_raw(b: &Block) -> R<(Block, bool)> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す
     let mut b = b.clone();
     let es = b
@@ -447,20 +453,20 @@ fn elem_or_raw(b: &Block) -> R<Pick> {
         let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
         crate::combo_tree::edit_items(&v)?;
     }
-    let mut p = fits_fields(&b);
+    let (mut p, raw) = to_fields(&b);
     if !es.is_empty() {
-        match p.block.faces_mut() {
+        match p.faces_mut() {
             Some(f) => f.surface_edits = es,
             None => return Err("surface_edits on a block without faces".into()),
         }
     }
-    Ok(p)
+    Ok((p, raw))
 }
 
 /// 要素の下書き: 欄の値を書き戻すと元と同じブロック（id は比べない）になるなら欄の要素、ならなければブロックを
-/// そのまま持つ要素。ブロックを JSON にして比べるので重い（下書きを作るときだけ。種類は [`Pick::kind`]）
-fn fits_fields(b: &Block) -> Pick {
-    let same = |p: &Pick| -> bool {
+/// そのまま持つ要素（2 つ目が真）。ブロックを JSON にして比べるので重い（下書きを作るときだけ）
+fn to_fields(b: &Block) -> (Block, bool) {
+    let same = |p: &Block| -> bool {
         let one = |v: Value| -> Option<Value> {
             let mut v = v;
             v.as_object_mut()?.remove("id");
@@ -470,17 +476,18 @@ fn fits_fields(b: &Block) -> Pick {
             Some(x)
         };
         let a = one(serde_json::to_value(b).unwrap_or_default());
-        a.is_some() && a == one(p.block(""))
+        a.is_some()
+            && a == one(serde_json::to_value(crate::combo::fields_out(p)).unwrap_or_default())
     };
     match elem(b) {
         // BS は欄で書けない項目もブロックに残して持つ（口の先の並びもブロックの `ports` のまま）
-        Some(p) if p.kind() == ElemKind::Splitter || same(&p) => p,
-        _ => held(true, b),
+        Some(p) if p.kind() == ElemKind::Splitter || same(&p) => (p, false),
+        _ => (b.clone(), true),
     }
 }
 
 /// 要素のブロック 1 つを欄の要素に（欄の形に書き直す所だけ書き直す）。欄で持てない形なら None
-fn elem(b: &Block) -> Option<Pick> {
+fn elem(b: &Block) -> Option<Block> {
     use lensbench_project::{ImportSource, LensSource};
     match b {
         Block::Lens {
@@ -496,13 +503,13 @@ fn elem(b: &Block) -> Option<Pick> {
                         crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
                     )
                 });
-            fits.then(|| held(false, b))
+            fits.then(|| b.clone())
         }
         Block::Import {
             source: ImportSource::File(_),
             ..
         } => {
-            let mut p = held(false, b);
+            let mut p = b.clone();
             // 名前と同じ id は持たない（書き出すときに名前を id にする）
             p.with_zgroups(|gs| {
                 for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
@@ -513,7 +520,7 @@ fn elem(b: &Block) -> Option<Pick> {
         }
         Block::Surfaces { .. } if crate::row_view::ap_shape(b).is_none() => {
             // 面は既定の値を書かない形に（型で読み直したプロジェクトは既定の値も書く）
-            let mut p = held(false, b);
+            let mut p = b.clone();
             let rows = p.surf_rows();
             p.set_surf_rows(&rows);
             Some(p)
@@ -523,7 +530,7 @@ fn elem(b: &Block) -> Option<Pick> {
         | Block::Air { .. }
         | Block::Detector(_)
         | Block::Pass { .. } => None,
-        _ => Some(held(false, b)),
+        _ => Some(b.clone()),
     }
 }
 

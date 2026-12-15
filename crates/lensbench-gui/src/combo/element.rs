@@ -69,15 +69,16 @@ pub(crate) fn element_settings(
     d: &mut ElemDoc,
     cx: &ElemCx,
     detail: Detail,
-    head: impl FnOnce(&mut Ui, &mut Pick),
+    head: impl FnOnce(&mut Ui, &mut Block),
 ) {
     let (k, st) = (cx.k, cx.st.as_deref());
     let weak = theme::weak_text(ui.visuals());
+    let (kind, label) = (d.kind(), d.label());
     let p = &mut d.pick;
     let es = &mut d.es;
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(format!("{}. {}", k + 1, p.label())).strong());
-        ui.label(RichText::new(p.kind().label()).color(weak));
+        ui.label(RichText::new(format!("{}. {}", k + 1, label)).strong());
+        ui.label(RichText::new(kind.label()).color(weak));
         head(ui, p);
         ui.checkbox(&mut d.locked, tr("Lock")).on_hover_text(tr(
             "A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)",
@@ -115,19 +116,19 @@ pub(crate) fn element_settings(
     let mut remap = None;
     ui.add_enabled_ui(!locked, |ui| {
         ui.horizontal_wrapped(|ui| {
-            kind_fields(ui, p, es, st, k, weak, &cx.coats);
-            if p.can_reverse() {
+            kind_fields(ui, p, kind, es, st, k, weak, &cx.coats);
+            if kind != ElemKind::Raw && p.can_reverse() {
                 let mut rev = p.reversed();
                 if ui.checkbox(&mut rev, tr("Reverse")).changed() {
                     p.set_reversed(rev);
                 }
             }
         });
-        if p.kind() == ElemKind::Surfaces {
+        if kind == ElemKind::Surfaces {
             remap = surf_table(ui, p, k, weak);
         }
         // BS の大域の置き方・中身の欄と、合流の先
-        if p.kind() == ElemKind::Splitter {
+        if kind == ElemKind::Splitter {
             join::at_fields(ui, p, &d.id, weak);
             bs_fields(ui, p, &d.id, &cx.coats, weak);
         } else if p.is_join() {
@@ -137,7 +138,7 @@ pub(crate) fn element_settings(
     let (air, medium) = (&mut d.air, &mut d.medium);
     ui.add_enabled_ui(!(d.locked && d.lock_place), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if place_fields(p.kind()) {
+            if place_fields(kind) {
                 match detail {
                     Detail::Full => place_ui(ui, es, &[0, 1], &[0, 1, 2]),
                     Detail::Compact => place_ui(ui, es, &[1], &[0]),
@@ -156,7 +157,7 @@ pub(crate) fn element_settings(
                     num(ui, label, air, " mm");
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
-                if p.kind() != ElemKind::Mirror || !medium.is_empty() {
+                if kind != ElemKind::Mirror || !medium.is_empty() {
                     crate::widgets::name_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
                         "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
                     ));
@@ -166,7 +167,7 @@ pub(crate) fn element_settings(
     });
     // 構成への入れる・外すは「位置も」のロックでも変えられる（動かすのではないので）
     let group = &mut d.group;
-    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, es, st, k, weak, &cx.groups, group));
+    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, kind, es, st, k, weak, &cx.groups, group));
     if remap.is_some() {
         d.remap = remap;
     }
@@ -194,7 +195,7 @@ pub(super) fn elem_doc_ui(
     k: usize,
     last: bool,
     detail: Detail,
-    head: impl FnOnce(&mut Ui, &mut Pick),
+    head: impl FnOnce(&mut Ui, &mut Block),
 ) -> Option<ElemChange> {
     let Some((mut d, cx)) = draft_of(w.p, w.v, id, k, last) else {
         ui.weak(tr("This element can't be edited here"));
@@ -394,7 +395,7 @@ mod tests {
     /// Zernike・Binary 2 は反転できる
     #[test]
     fn lens_with_special_faces_reverses_only_when_it_can() {
-        let mut p = Pick::new(ElemKind::Lens);
+        let mut p = Block::new(ElemKind::Lens);
         let mut rows = vec![
             SurfRow {
                 radius: 50.0,

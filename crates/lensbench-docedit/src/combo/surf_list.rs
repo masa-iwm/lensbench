@@ -1,18 +1,28 @@
 //! 面の並びの要素（[`ElemKind::Surfaces`]）: surfaces のブロックをそのまま持つ（文書モデル 3 段目）。面の表の行は
 //! ブロックの面から読み、変えたら面に書き戻す（ブロックのほかの項目は残す）
 
+use crate::combo::prelude::*;
 use lensbench_project::Block;
 use serde_json::Value;
 
-use super::{ElemKind, Pick, SurfRow};
+use super::{ElemKind, SurfRow};
 
-impl Pick {
+/// 面の並びの要素の欄（要素のブロック [`lensbench_project::Block`] に）
+pub trait SurfListEdit {
     /// 面の並びの行（面の並びでなければ空）
-    pub fn surf_rows(&self) -> Vec<SurfRow> {
+    fn surf_rows(&self) -> Vec<SurfRow>;
+    /// 面の並びの行の数
+    fn surf_count(&self) -> usize;
+    /// 面の並びの行をブロックの面に書く
+    fn set_surf_rows(&mut self, rows: &[SurfRow]);
+}
+
+impl SurfListEdit for Block {
+    fn surf_rows(&self) -> Vec<SurfRow> {
         if self.kind() != ElemKind::Surfaces {
             return Vec::new();
         }
-        match &self.block {
+        match self {
             Block::Surfaces { surfaces, .. } => surfaces
                 .iter()
                 .map(|q| crate::combo_from::row(&serde_json::to_value(q).unwrap_or_default()))
@@ -21,22 +31,20 @@ impl Pick {
         }
     }
 
-    /// 面の並びの行の数
-    pub fn surf_count(&self) -> usize {
-        match &self.block {
+    fn surf_count(&self) -> usize {
+        match self {
             Block::Surfaces { surfaces, .. } => surfaces.len(),
             _ => 0,
         }
     }
 
-    /// 面の並びの行をブロックの面に書く
-    pub fn set_surf_rows(&mut self, rows: &[SurfRow]) {
+    fn set_surf_rows(&mut self, rows: &[SurfRow]) {
         let Ok(ss) = serde_json::from_value::<Vec<lensbench_project::SurfSpec>>(Value::Array(
             rows.iter().map(compact).collect(),
         )) else {
             return;
         };
-        match &mut self.block {
+        match self {
             Block::Surfaces { surfaces, .. } => *surfaces = ss,
             b => {
                 *b = Block::Surfaces {

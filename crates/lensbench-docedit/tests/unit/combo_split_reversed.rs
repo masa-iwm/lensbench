@@ -1,5 +1,6 @@
 //! `lensbench_docedit::combo_split::reversed` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
+use lensbench_docedit::combo::prelude::*;
 use lensbench_docedit::combo_split::reversed::*;
 use serde_json::json;
 
