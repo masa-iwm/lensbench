@@ -17,6 +17,7 @@ mod mech_rows;
 mod pick;
 pub(crate) use pick::pick_from;
 mod replace;
+mod tables;
 use detail::row_detail;
 pub(crate) use filter::CATEGORIES;
 pub(crate) use map_view::MapView;
@@ -24,8 +25,8 @@ use mech_rows::mech_ui;
 
 use std::sync::Arc;
 
+use filter::{changed_filters, filter_rows, filter_status, range_ui, COMPACT_H};
 pub(crate) use filter::{filter_glasses, filter_lenses};
-use filter::{kind_combo, range_ui};
 
 use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
@@ -533,6 +534,9 @@ pub(crate) struct Browser {
     pub lens_desc: bool,
     pub lens_sel: Option<usize>,
     pub glass_sel: Option<usize>,
+    /// 一覧の表のキー操作（↑↓・PageUp/PageDown・Home/End で選ぶ）
+    pub lens_nav: crate::widgets::pick_rows::PickRows,
+    pub glass_nav: crate::widgets::pick_rows::PickRows,
 
     /// ガラスマップの見えている範囲
     pub glass_view: MapView,
@@ -1084,7 +1088,8 @@ impl Browser {
         let builder = if wide {
             builder.size(Size::exact((w * 0.38).clamp(260.0, 400.0)))
         } else {
-            builder.size(Size::relative(0.45))
+            // 上の一覧（絞り込みの欄・断面・表）に高さを多く
+            builder.size(Size::relative(0.35))
         };
         // 上下に並べるときの欄の幅はパネルの幅まで（StripBuilder の縦の欄は中身に合わせて広がり、折り返す行も
         // パネルの外で折り返して切れる）
@@ -1133,71 +1138,22 @@ impl Browser {
             );
             crate::widgets::name_field(&r, tr("Part, vendor, glass"), &q.text);
         });
-        // 項目は平らに並べる（ui.horizontal で組にすると、組の中が折り返されずにパネルの外へはみ出す）
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("vendor")
-                .selected_text(if q.vendor.is_empty() {
-                    tr("All vendors")
-                } else {
-                    &q.vendor
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut q.vendor, String::new(), tr("All vendors"));
-                    for v in vendors.iter() {
-                        ui.selectable_value(&mut q.vendor, v.clone(), v);
-                    }
-                })
-                .response
-                .accessible_name(tr("Vendor"));
-            let w = crate::widgets::combos_width(ui, 1, 40.0);
-            crate::widgets::wrap_before(ui, w);
-            ui.label(tr("Type"));
-            kind_combo(ui, q, &kinds);
-            ui.separator();
-            ui.selectable_value(&mut q.sign, Sign::Any, tr("Both signs"));
-            ui.selectable_value(&mut q.sign, Sign::Positive, tr("Positive"));
-            ui.selectable_value(&mut q.sign, Sign::Negative, tr("Negative"));
-            ui.separator();
-            ui.label(tr("Lens count"));
-            ui.selectable_value(&mut q.pieces, 0, tr("All"));
-            ui.selectable_value(&mut q.pieces, 1, "1");
-            ui.selectable_value(&mut q.pieces, 2, "2");
-            ui.selectable_value(&mut q.pieces, 3, "3+");
-        });
-        ui.horizontal_wrapped(|ui| {
-            range_ui(ui, tr("Focal length [mm]"), &mut q.efl, (10.0, 100.0));
-            ui.separator();
-            range_ui(ui, tr("Diameter [mm]"), &mut q.diameter, (5.0, 25.4));
-            ui.separator();
-            ui.label(tr("Specs"));
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut q.spec)
-                    .hint_text(tr("e.g. wavelength_nm=633"))
-                    .desired_width(160.0),
-            );
-            crate::widgets::name_field(&r, tr("e.g. wavelength_nm=633"), &q.spec);
-            r.on_hover_text(tr(
-                "Spec conditions (space separated, all must hold): name (present), name=value (numbers equal, range specs contain, strings contain), name=a..b, name>=value, <=, >, <. efl, diameter and thickness also compare the list values. Example: wavelength_nm=633 extinction_ratio>=1000",
-            ));
-            if let Err(e) = parse_spec_filters(&q.spec) {
-                ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(&e));
-            }
-            // 玉と機構部品の対応での絞り込み（「入る機構部品」「入る素子」から）
-            if let Some(f) = &q.fit {
-                let text = match f.mode {
-                    FitMode::MechFor => trf("Mechanics that hold {} (diameter {} mm)", &[&f.label, &fmt_num(f.d)]),
-                    FitMode::OpticsFor if f.max > f.d => trf("Optics that {} clamps (diameter {}–{} mm)", &[&f.label, &fmt_num(f.d), &fmt_num(f.max)]),
-                    FitMode::OpticsFor => trf("Optics that fit {} (holding diameter {} mm)", &[&f.label, &fmt_num(f.d)]),
-                };
-                if ui
-                    .button(format!("{text}  ✖"))
-                    .on_hover_text(tr("Remove this filter"))
-                    .clicked()
-                {
-                    q.fit = None;
-                }
-            }
-        });
+        // 低いパネルでは種類・範囲などの絞り込みを畳む（表に行を残す）
+        if ui.available_height() < COMPACT_H {
+            // 畳んでも、何で絞っているかと外し方は見えるようにする（変えた欄の数を見出しに、対応の絞り込みと誤りは外に）
+            let n = changed_filters(q);
+            let head = if n == 0 {
+                tr("More filters").to_owned()
+            } else {
+                trf("More filters ({})", &[&n.to_string()])
+            };
+            egui::CollapsingHeader::new(head)
+                .id_salt("lens_filters")
+                .show(ui, |ui| filter_rows(ui, q, &vendors, &kinds, false));
+            ui.horizontal_wrapped(|ui| filter_status(ui, q));
+        } else {
+            filter_rows(ui, q, &vendors, &kinds, true);
+        }
         let idx = self.lens_idx();
         // 件数と選んだ品の詳細（1 行目）、選んだ品の操作（2 行目）。選んでも表が動かないよう高さを決め、
         // 長ければ横にスクロール（右の組合せ・図に重ならない）
@@ -1278,106 +1234,16 @@ impl Browser {
         ui.separator();
         // 表の文字を選べないようにする（行のクリック・ダブルクリックを文字が奪わない）
         ui.style_mut().interaction.selectable_labels = false;
-        self.preview_ui(ui);
-        let mut clicked = None;
-        let mut add = None;
-        let sort = &mut self.lens_sort;
-        let desc = &mut self.lens_desc;
-        let rows = &self.lenses;
-        let sel = self.lens_sel;
-        let header =
-            |ui: &mut Ui, label: &str, key: LensSort, sort: &mut LensSort, desc: &mut bool| {
-                let mark = if *sort == key {
-                    if *desc {
-                        " ▼"
-                    } else {
-                        " ▲"
-                    }
-                } else {
-                    ""
-                };
-                if ui.button(format!("{label}{mark}")).clicked() {
-                    if *sort == key {
-                        *desc = !*desc;
-                    } else {
-                        *sort = key;
-                        *desc = false;
-                    }
-                }
-            };
-        let cols = shown_cols(&self.lens_hide);
-        // 長い項目は折り返さず列の幅で切る（全体はマウスを載せると出る）。列が収まらなければ横にスクロール
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-        // 横のスクロールバーが最後の行に重ならないよう、表の高さからバーの分を引き、表の下に同じだけ空ける
-        // （レンズデータの表・汎用の表と同じ）
-        let gap = {
-            let s = ui.spacing().scroll;
-            s.bar_width + s.bar_inner_margin + s.bar_outer_margin + 2.0
-        };
-        let table_h = (ui.available_height() - 22.0 - gap).max(20.0);
-        egui::ScrollArea::horizontal()
-            .id_salt("lens_table_h")
-            .show(ui, |ui| {
-                let mut tb = TableBuilder::new(ui)
-                    .edge_margin(false)
-                    .striped(true)
-                    .resizable(true)
-                    .max_scroll_height(table_h)
-                    // 低いパネルでもパネルの中に収める（既定の最低 200 だとはみ出し、最後の行までスクロールできない）
-                    .min_scrolled_height(0.0)
-                    .sense(Sense::click_and_drag());
-                for c in &cols {
-                    tb = tb.column(c.column());
-                }
-                tb.header(22.0, |mut h| {
-                    for &c in &cols {
-                        h.col(|ui| match c.sort() {
-                            Some(k) => header(ui, c.label(), k, sort, desc),
-                            None => {
-                                ui.strong(c.label());
-                            }
-                        });
-                    }
-                })
-                .body(|body| {
-                    body.rows(20.0, idx.len(), |mut row| {
-                        let i = idx[row.index()];
-                        let r = &rows[i];
-                        row.set_selected(sel == Some(i));
-                        for &c in &cols {
-                            row.col(|ui| lens_cell(ui, c, r));
-                        }
-                        let resp = row.response();
-                        if resp.clicked() {
-                            clicked = Some(i);
-                        }
-                        if resp.double_clicked() {
-                            add = Some(i);
-                        }
-                        // レイアウト図へドラッグして差し込む
-                        // 機構部品は要素でないので図・表へは落とさない（ダブルクリック・「組合せに足す」で機構部品に足す）
-                        if resp.drag_started() && r.placeable() && r.kind != RowKind::Mech {
-                            let (p, air, lock) = pick_from(r);
-                            let drop = crate::combo::DropPick(p, air, lock);
-                            egui::DragAndDrop::set_payload(&resp.ctx, drop);
-                            clicked = Some(i);
-                        }
-                    });
-                });
-                crate::widgets::scroll_gap(ui);
-            });
-        if let Some(i) = clicked {
-            self.lens_sel = Some(i);
+        // 断面は表に数行を残せる高さだけ（低ければ縮め、収まらなければ出さない）
+        let h = (ui.available_height() - tables::MIN_TABLE_H).min(120.0);
+        if h >= 48.0 {
+            self.preview_ui(ui, h);
         }
-        if let Some(i) = add {
-            let r = self.lenses[i].clone();
-            self.add_pick(doc, &r);
-        }
+        self.lens_table(ui, doc, &idx);
     }
 
     /// 選んだ玉の断面（平行光が集まる様子）
-    fn preview_ui(&self, ui: &mut Ui) {
-        let h = 120.0;
+    fn preview_ui(&self, ui: &mut Ui, h: f32) {
         // 選んでいないときも同じ高さを取る（1 回目のクリックで表が下へずれてダブルクリックが外れない）
         let Some(i) = self.lens_sel else {
             ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
@@ -1583,66 +1449,6 @@ impl Browser {
             builder.horizontal(&mut cells);
         } else {
             builder.vertical(cells);
-        }
-    }
-
-    fn glass_table(&mut self, ui: &mut Ui, idx: &[usize]) {
-        let rows = &self.glasses;
-        let sel = self.glass_sel;
-        let mut clicked = None;
-        ui.style_mut().interaction.selectable_labels = false;
-        // 狭いパネルで残りの列（波長）が細くなっても折り返さない（折り返すと行が高くなり、表が間延びした）
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-        TableBuilder::new(ui)
-            .edge_margin(false)
-            .striped(true)
-            .resizable(true)
-            // 低いパネルでもパネルの中に収める（既定の最低 200 だとはみ出し、最後の行までスクロールできない）
-            .min_scrolled_height(0.0)
-            .sense(Sense::click())
-            .column(Column::initial(110.0))
-            .column(Column::initial(80.0))
-            .column(Column::initial(70.0))
-            .column(Column::initial(60.0))
-            .column(Column::remainder())
-            .header(22.0, |mut h| {
-                for t in [
-                    tr("Glass"),
-                    tr("Catalog"),
-                    "nd",
-                    "νd",
-                    tr("Wavelengths [µm]"),
-                ] {
-                    h.col(|ui| {
-                        ui.strong(t);
-                    });
-                }
-            })
-            .body(|body| {
-                body.rows(20.0, idx.len(), |mut row| {
-                    let i = idx[row.index()];
-                    let g = &rows[i];
-                    row.set_selected(sel == Some(i));
-                    row.col(|ui| {
-                        ui.label(&g.name);
-                    });
-                    row.col(|ui| {
-                        ui.label(&g.catalog);
-                    });
-                    row.col(|ui| num_cell(ui, (g.nd * 1e5).round() / 1e5 + 0.0));
-                    row.col(|ui| num_cell(ui, (g.vd * 1e2).round() / 1e2));
-                    row.col(|ui| {
-                        if let Some(r) = g.range {
-                            ui.label(format!("{}–{}", fmt_num(r[0]), fmt_num(r[1])));
-                        }
-                    });
-                    if row.response().clicked() {
-                        clicked = Some(i);
-                    }
-                });
-            });
-        if let Some(i) = clicked {
-            self.glass_sel = Some(i);
         }
     }
 }

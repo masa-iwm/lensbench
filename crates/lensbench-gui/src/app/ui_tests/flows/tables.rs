@@ -317,3 +317,62 @@ fn flow_multi_config_out_of_range() {
     assert!(!ranges[0].contains(shift), "{shift}");
     d.expect("Row 1 near", "the multi-config table is not shown");
 }
+
+/// カタログの品の一覧: 行を押す → ↓・PageDown・End・Home で選択が動き、選んだ行が見える所へスクロールする。
+/// 検索の欄に打っている間は ↓ を取らない。既定の並びの狭いカタログのパネルでも行が見える
+#[test]
+fn flow_catalog_list_keys() {
+    let mut d = Drive::quiet("catalog list keys", open(P6));
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    let rows = (0..300)
+        .map(|k| crate::catalog::LensRow {
+            vendor: "Acme".into(),
+            part: format!("P-{k:03}"),
+            efl: 10.0 + k as f64,
+            diameter: 25.4,
+            thickness: 3.0,
+            pieces: 1,
+            ..Default::default()
+        })
+        .collect();
+    d.h.state_mut().c.browser.set_lenses(rows);
+    d.settle();
+    let sel = |d: &Drive| d.app().c.browser.lens_sel;
+    // 列が広く横にはみ出すので、行の左の端を押す
+    let r = d.find("Acme P-002", Some(egui::accesskit::Role::Row));
+    d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
+    assert_eq!(sel(&d), Some(2), "[catalog list keys] click");
+    let key = |d: &mut Drive, k: egui::Key| {
+        d.h.key_press(k);
+        d.settle();
+    };
+    key(&mut d, egui::Key::ArrowDown);
+    assert_eq!(sel(&d), Some(3), "[catalog list keys] ↓");
+    key(&mut d, egui::Key::ArrowUp);
+    assert_eq!(sel(&d), Some(2), "[catalog list keys] ↑");
+    key(&mut d, egui::Key::PageDown);
+    let p = sel(&d).unwrap();
+    assert!(p > 3, "[catalog list keys] PageDown moved only to {p}");
+    d.expect(
+        &format!("Acme P-{p:03}"),
+        "PageDown scrolls to the selected row",
+    );
+    key(&mut d, egui::Key::End);
+    assert_eq!(sel(&d), Some(299), "[catalog list keys] End");
+    d.expect("Acme P-299", "End scrolls to the last row");
+    key(&mut d, egui::Key::Home);
+    assert_eq!(sel(&d), Some(0), "[catalog list keys] Home");
+    d.expect("Acme P-000", "Home scrolls to the first row");
+    // 検索の欄を押した後は欄のキー（表は選択を動かさない）
+    let r = d.find(
+        "Part, vendor, glass",
+        Some(egui::accesskit::Role::TextInput),
+    );
+    d.click_at(r.center());
+    key(&mut d, egui::Key::ArrowDown);
+    assert_eq!(
+        sel(&d),
+        Some(0),
+        "[catalog list keys] ↓ in the search field"
+    );
+}

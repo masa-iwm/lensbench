@@ -214,3 +214,115 @@ pub(super) fn kind_combo(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
         .response
         .accessible_name(tr("Type"));
 }
+
+/// 品の一覧の絞り込みの欄（メーカー・種類・符号・枚数、焦点距離・径・仕様、対応の絞り込み）
+/// `status` が偽なら、効いている絞り込みの印（対応の絞り込み・仕様の誤り）を描かない（呼ぶ側が畳む欄の外に
+/// `filter_status` で描く）
+pub(super) fn filter_rows(
+    ui: &mut Ui,
+    q: &mut LensFilter,
+    vendors: &[String],
+    kinds: &KindChoices,
+    status: bool,
+) {
+    // 項目は平らに並べる（ui.horizontal で組にすると、組の中が折り返されずにパネルの外へはみ出す）
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_id_salt("vendor")
+            .selected_text(if q.vendor.is_empty() {
+                tr("All vendors")
+            } else {
+                &q.vendor
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut q.vendor, String::new(), tr("All vendors"));
+                for v in vendors.iter() {
+                    ui.selectable_value(&mut q.vendor, v.clone(), v);
+                }
+            })
+            .response
+            .accessible_name(tr("Vendor"));
+        let w = crate::widgets::combos_width(ui, 1, 40.0);
+        crate::widgets::wrap_before(ui, w);
+        ui.label(tr("Type"));
+        kind_combo(ui, q, kinds);
+        ui.separator();
+        ui.selectable_value(&mut q.sign, Sign::Any, tr("Both signs"));
+        ui.selectable_value(&mut q.sign, Sign::Positive, tr("Positive"));
+        ui.selectable_value(&mut q.sign, Sign::Negative, tr("Negative"));
+        ui.separator();
+        ui.label(tr("Lens count"));
+        ui.selectable_value(&mut q.pieces, 0, tr("All"));
+        ui.selectable_value(&mut q.pieces, 1, "1");
+        ui.selectable_value(&mut q.pieces, 2, "2");
+        ui.selectable_value(&mut q.pieces, 3, "3+");
+    });
+    ui.horizontal_wrapped(|ui| {
+        range_ui(ui, tr("Focal length [mm]"), &mut q.efl, (10.0, 100.0));
+        ui.separator();
+        range_ui(ui, tr("Diameter [mm]"), &mut q.diameter, (5.0, 25.4));
+        ui.separator();
+        ui.label(tr("Specs"));
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut q.spec)
+                .hint_text(tr("e.g. wavelength_nm=633"))
+                .desired_width(160.0),
+        );
+        crate::widgets::name_field(&r, tr("e.g. wavelength_nm=633"), &q.spec);
+        r.on_hover_text(tr(
+            "Spec conditions (space separated, all must hold): name (present), name=value (numbers equal, range specs contain, strings contain), name=a..b, name>=value, <=, >, <. efl, diameter and thickness also compare the list values. Example: wavelength_nm=633 extinction_ratio>=1000",
+        ));
+        if status {
+            filter_status(ui, q);
+        }
+    });
+}
+
+/// 効いている絞り込みの印: 仕様の条件の誤りと、玉と機構部品の対応での絞り込み（✖ で外す）
+pub(super) fn filter_status(ui: &mut Ui, q: &mut LensFilter) {
+    if let Err(e) = parse_spec_filters(&q.spec) {
+        ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(&e));
+    }
+    // 玉と機構部品の対応での絞り込み（「入る機構部品」「入る素子」から）
+    if let Some(f) = &q.fit {
+        let text = match f.mode {
+            FitMode::MechFor => trf(
+                "Mechanics that hold {} (diameter {} mm)",
+                &[&f.label, &fmt_num(f.d)],
+            ),
+            FitMode::OpticsFor if f.max > f.d => trf(
+                "Optics that {} clamps (diameter {}–{} mm)",
+                &[&f.label, &fmt_num(f.d), &fmt_num(f.max)],
+            ),
+            FitMode::OpticsFor => trf(
+                "Optics that fit {} (holding diameter {} mm)",
+                &[&f.label, &fmt_num(f.d)],
+            ),
+        };
+        if ui
+            .button(format!("{text}  ✖"))
+            .on_hover_text(tr("Remove this filter"))
+            .clicked()
+        {
+            q.fit = None;
+        }
+    }
+}
+
+/// `filter_rows` の欄のうち既定から変えた数（畳んだ見出しに出す）
+pub(super) fn changed_filters(q: &LensFilter) -> usize {
+    [
+        !q.vendor.is_empty(),
+        q.kind.is_some() || q.category.is_some() || q.kind_group.is_some(),
+        q.sign != Sign::Any,
+        q.pieces != 0,
+        q.efl != Range::default(),
+        q.diameter != Range::default(),
+        !q.spec.trim().is_empty(),
+    ]
+    .into_iter()
+    .filter(|&b| b)
+    .count()
+}
+
+/// これより低い一覧の欄では絞り込みの欄を畳む（絞り込みの欄・断面・表の 5 行が収まらない）
+pub(super) const COMPACT_H: f32 = 380.0;

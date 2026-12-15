@@ -62,10 +62,15 @@ fn harness(b: Browser, dirs: (usize, usize)) -> Harness<'static, St> {
 
 /// 幅 w の画面のブラウザ
 fn harness_w(b: Browser, dirs: (usize, usize), w: f32) -> Harness<'static, St> {
+    harness_size(b, dirs, egui::vec2(w, 900.0))
+}
+
+/// 大きさ size の画面のブラウザ
+fn harness_size(b: Browser, dirs: (usize, usize), size: egui::Vec2) -> Harness<'static, St> {
     let mut h = Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
         .allow_missing_glyphs()
-        .with_size(egui::vec2(w, 900.0))
+        .with_size(size)
         .build_ui_state(
             |ui, st: &mut St| {
                 if let Some(a) = st.b.ui(ui, &st.doc, st.dirs.0, st.dirs.1) {
@@ -491,4 +496,74 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     let mut p = p;
     p.mechanics.push(m);
     assert_eq!(mech_rows::held_diameters(&p, &[]), [Some(8.0)]);
+}
+
+/// ガラスの一覧: 行を押した後、↓・End・Home で選ぶ行が動く（品の一覧と同じ部品）。行は読み上げの名前で探せる
+#[test]
+fn glass_list_keys_move_the_selection() {
+    let _g = serial();
+    let mut b = loaded();
+    b.set_glasses(
+        (0..40)
+            .map(|k| glass("SCHOTT", &format!("G{k:02}")))
+            .collect(),
+    );
+    let mut h = harness(b, (1, 1));
+    h.get_by_label("Glasses (40)").click_accesskit();
+    h.run_steps(4);
+    h.get_by_label("G02").click();
+    h.run_steps(4);
+    let sel = |h: &Harness<'static, St>| h.state().b.glass_sel;
+    assert_eq!(sel(&h), Some(2));
+    for (k, want) in [
+        (egui::Key::ArrowDown, 3),
+        (egui::Key::End, 39),
+        (egui::Key::Home, 0),
+    ] {
+        h.key_press(k);
+        h.run_steps(4);
+        assert_eq!(sel(&h), Some(want), "{k:?}");
+    }
+    assert!(h.query_by_label("SCHOTT G00").is_some());
+}
+
+/// 小さい窓（狭く低いパネル）でも一覧に品の行が見える（絞り込みの欄・断面で高さを使い切らない）
+#[test]
+fn catalog_rows_show_in_a_small_panel() {
+    let _g = serial();
+    let h = harness_size(loaded(), (1, 1), egui::vec2(300.0, 420.0));
+    for part in ["Acme A-50", "Acme A-m30", "Bolt B-100"] {
+        let r = h
+            .get_by_label(part)
+            .accesskit_node()
+            .bounding_box()
+            .unwrap();
+        assert!(
+            r.y1 <= 420.0 && r.x0 < 300.0,
+            "{part} is off the panel: {r:?}"
+        );
+    }
+}
+
+/// 低いパネルで絞り込みの欄を畳んでも、変えた欄の数が見出しに出て、対応の絞り込みは外に見えて外せる
+#[test]
+fn compact_filters_show_what_is_active() {
+    let _g = serial();
+    let mut b = loaded();
+    b.lens_q.vendor = "Acme".into();
+    b.lens_q.fit = Some(FitFilter {
+        mode: FitMode::MechFor,
+        d: 25.4,
+        max: 0.0,
+        label: "L25".into(),
+    });
+    let mut h = harness_size(b, (1, 1), egui::vec2(300.0, 420.0));
+    h.get_by_label("More filters (1)");
+    let x = h.get_by_label_contains("Mechanics that hold L25");
+    let r = x.accesskit_node().bounding_box().unwrap();
+    assert!(r.y1 <= 420.0, "the fit filter is off the panel: {r:?}");
+    x.click();
+    h.run_steps(2);
+    assert!(h.state().b.lens_q.fit.is_none());
+    assert!(h.query_by_label_contains("Mechanics that hold").is_none());
 }

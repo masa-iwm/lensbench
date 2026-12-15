@@ -1,7 +1,7 @@
 //! 表の部品を egui の 1 フレームずつ回して確かめる（キー・クリック・ドラッグ）
 
 use super::*;
-use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect};
 
 /// 表の行の間隔（行の高さ＋上下のセルの余白。試験は既定の見た目で回す）
 const PITCH: f32 = ROW_H + 2.0 * 2.0;
@@ -68,6 +68,8 @@ struct Bench {
     st: SheetState,
     rows: Rows,
     changed: bool,
+    /// 表を縦のスクロールの中に置く（パネルの中の表）。Some ならその縦のずれ
+    scroll: Option<f32>,
 }
 
 impl Bench {
@@ -83,6 +85,7 @@ impl Bench {
                 false,
             ),
             changed: false,
+            scroll: None,
         }
     }
 
@@ -98,9 +101,15 @@ impl Bench {
             ..Default::default()
         };
         let (st, rows, ch) = (&mut self.st, &mut self.rows, &mut self.changed);
+        let scroll = &mut self.scroll;
         let _ = self.ctx.run_ui(raw, |root| {
-            egui::CentralPanel::default().show(root, |ui| {
-                *ch |= show(ui, "t", st, rows);
+            egui::CentralPanel::default().show(root, |ui| match scroll {
+                None => *ch |= show(ui, "t", st, rows),
+                Some(y) => {
+                    let out =
+                        egui::ScrollArea::vertical().show(ui, |ui| *ch |= show(ui, "t", st, rows));
+                    *y = out.state.clamped_offset().y;
+                }
             });
         });
     }
@@ -168,6 +177,39 @@ fn click_and_arrows() {
     // Tab は行の端で次の行へ
     b.key(Key::Tab);
     assert_eq!(b.st.cur(), Some((2, 0)));
+}
+
+/// パネルのスクロールの中の長い表で、矢印・Ctrl+End で動いた先のセルが見える所までスクロールする
+#[test]
+fn arrows_scroll_to_the_current_cell() {
+    let mut b = Bench::new(60);
+    b.scroll = Some(0.0);
+    b.frame(vec![]);
+    b.click(b.cell_pos(0, "Name"));
+    for _ in 0..30 {
+        b.key(Key::ArrowDown);
+    }
+    for _ in 0..100 {
+        b.frame(vec![]);
+    }
+    assert_eq!(b.st.cur(), Some((30, 0)));
+    let y = b.scroll.unwrap();
+    // 行 30 の下端（見出しを含む）が 400 の窓に入るだけ動いている
+    let bottom = 8.0 + PITCH * 32.0;
+    assert!(y >= bottom - 400.0 && y < bottom, "offset {y}");
+    b.key_mods(Key::End, Modifiers::COMMAND);
+    assert_eq!(b.st.cur(), Some((59, 1)));
+    b.frame(vec![]);
+    assert!(b.scroll.unwrap() > y, "Ctrl+End did not scroll");
+    b.key_mods(Key::Home, Modifiers::COMMAND);
+    for _ in 0..100 {
+        b.frame(vec![]);
+    }
+    assert!(
+        b.scroll.unwrap() < 8.0 + PITCH * 2.0,
+        "Ctrl+Home: offset {:?}",
+        b.scroll
+    );
 }
 
 /// 打った文字から書き始め、Enter で確定（数でなければ理由を出して書き換えを続ける）

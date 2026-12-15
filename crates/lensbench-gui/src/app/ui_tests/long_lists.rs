@@ -78,22 +78,29 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
             click(&mut h, "Rays and export settings");
             h.run_steps(6);
         }
-        // 窓の下にある名前の付いた部品で、いちばん下のもの
+        // 窓の下にある名前の付いた部品で、いちばん下のもの（名前が 1 つだけのもの。✖ などは並ぶ）
         let lowest = |h: &Harness<'static, App>| {
-            h.root()
+            let all: Vec<_> = h
+                .root()
                 .children_recursive()
                 .filter_map(|n| {
                     let a = n.accesskit_node();
                     Some((a.label()?, a.bounding_box()?))
                 })
-                .filter(|(_, b)| b.y0 > H as f64)
+                .collect();
+            let once = |l: &String| all.iter().filter(|(m, _)| m == l).count() == 1;
+            all.iter()
+                .filter(|(l, b)| b.y0 > H as f64 && once(l))
                 .max_by(|a, b| a.1.y0.total_cmp(&b.1.y0))
-                .map(|(l, _)| l)
+                .map(|(l, b)| (l.clone(), b.x0 as f32))
         };
-        let Some(last) = lowest(&h) else { continue };
-        const X: f32 = 20.0;
-        // パネルの左の余白の上でホイールを回す（中の表・図の送りに取られない所）
-        h.event(egui::Event::PointerMoved(egui::pos2(X, H / 2.0)));
+        let Some((last, x0)) = lowest(&h) else {
+            continue;
+        };
+        // その部品の列の左の余白の上でホイールを回す（中の表・図の送りに取られない所。カタログの一覧と組合せの
+        // ように左右に並んだ列は、列ごとに送る）
+        let x = (x0 - 4.0).max(20.0);
+        h.event(egui::Event::PointerMoved(egui::pos2(x, H / 2.0)));
         for _ in 0..60 {
             h.event(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
