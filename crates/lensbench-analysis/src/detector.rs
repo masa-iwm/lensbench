@@ -81,9 +81,10 @@ impl DetectorPixels {
         }))
     }
 
-    /// [`DetectorPixels::try_of`] の、読めなければ理由を notes に足して None
+    /// [`DetectorPixels::try_of`] の、読めなければ理由を notes に足して None。読めればカタログのカメラの品の値の
+    /// 出どころの注意を notes に
     pub fn of(cx: &Cx<'_>, notes: &mut Vec<String>) -> Option<DetectorPixels> {
-        match Self::try_of(cx) {
+        match Self::try_of_noted(cx, notes) {
             Ok(d) => d,
             Err(e) => {
                 notes.push(format!("the sensor of the detector is not used: {e}"));
@@ -94,16 +95,25 @@ impl DetectorPixels {
 
     /// 解析する系（読み込んだ光束・状態・経路）の像面の検出器のセンサ。系だけを渡したとき・.zmx・検出器が無いときは None
     pub fn try_of(cx: &Cx<'_>) -> Result<Option<DetectorPixels>> {
+        Self::try_of_noted(cx, &mut Vec::new())
+    }
+
+    /// [`DetectorPixels::try_of`] の、センサを読めたらカタログの品の注意を notes に
+    fn try_of_noted(cx: &Cx<'_>, notes: &mut Vec<String>) -> Result<Option<DetectorPixels>> {
         let Some(src) = cx.source else {
             return Ok(None);
         };
         let Some(map) = src.block_map(&Variant::default())? else {
             return Ok(None);
         };
-        match &map.detector {
-            Some(d) => Self::from_block(d),
-            None => Ok(None),
+        let d = match &map.detector {
+            Some(d) => Self::from_block(d)?,
+            None => None,
+        };
+        if d.is_some() {
+            notes.extend(map.notes.iter().cloned());
         }
+        Ok(d)
     }
 }
 

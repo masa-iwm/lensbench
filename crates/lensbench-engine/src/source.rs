@@ -237,20 +237,23 @@ impl lensbench_analysis::Source for FileSource<'_> {
             ..self.c.clone()
         };
         let o = crate::load::load_source_turns(self.src()?, &c)?;
+        // カタログのカメラの参照は値に置き換え、品の値の出どころの注意は notes に
+        let mut notes = Vec::new();
+        let detector = match o.detector.and_then(|d| serde_json::to_value(d).ok()) {
+            Some(mut d) => {
+                lensbench_project::device_ref::resolve_value(
+                    &mut d,
+                    || lensbench_project::Registered::load(&self.c.lens_catalog),
+                    &mut notes,
+                )?;
+                Some(d)
+            }
+            None => None,
+        };
         Ok(Some(lensbench_analysis::BlockMap {
             owners: o.owners,
-            detector: match o.detector.and_then(|d| serde_json::to_value(d).ok()) {
-                // カタログのカメラの参照は値に置き換える（注意は解析が project_text で受ける）
-                Some(mut d) => {
-                    lensbench_project::device_ref::resolve_value(
-                        &mut d,
-                        || lensbench_project::Registered::load(&self.c.lens_catalog),
-                        &mut Vec::new(),
-                    )?;
-                    Some(d)
-                }
-                None => None,
-            },
+            detector,
+            notes,
         }))
     }
     fn load_extra_beam(

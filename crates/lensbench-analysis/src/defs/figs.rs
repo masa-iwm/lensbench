@@ -122,12 +122,17 @@ pub(super) fn mtf(
             .flat_map(|r| r.freqs.iter().copied())
             .filter(|f| f.is_finite())
             .fold(0.0_f64, f64::max);
-        let mut ats = vec![n[0]];
-        if n[1] != n[0] {
-            ats.push(n[1]);
-        }
-        let ats: Vec<f64> = ats.into_iter().filter(|&f| f > 0.0 && f <= top).collect();
-        for &at in &ats {
+        // x と y の画素が違えば 2 本（凡例で x・y を書き分ける）
+        let lines: Vec<(f64, &str)> = if n[1] != n[0] {
+            vec![(n[0], "x"), (n[1], "y")]
+        } else {
+            vec![(n[0], "")]
+        };
+        let lines: Vec<(f64, &str)> = lines
+            .into_iter()
+            .filter(|&(f, _)| f > 0.0 && f <= top)
+            .collect();
+        for &(at, _) in &lines {
             p.rules.push(Rule {
                 vertical: true,
                 at,
@@ -135,8 +140,17 @@ pub(super) fn mtf(
                 stroke: Stroke::Dotted,
             });
         }
-        if !ats.is_empty() {
-            let vals: Vec<String> = ats.iter().map(|&f| sig(f, 4)).collect();
+        if !lines.is_empty() {
+            let vals: Vec<String> = lines
+                .iter()
+                .map(|&(f, ax)| {
+                    if ax.is_empty() {
+                        sig(f, 4)
+                    } else {
+                        format!("{ax} {}", sig(f, 4))
+                    }
+                })
+                .collect();
             key.push(Key::stroke(
                 Stroke::Dotted,
                 Text::of(

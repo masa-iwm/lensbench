@@ -635,9 +635,9 @@ fn camera_items_give_the_project_sensor_of_the_mode() {
 }
 
 #[test]
-fn polarizer_camera_gives_the_unpolarized_qe() {
-    // カタログの qe は透過軸に沿った直線偏光での値。プロジェクトのセンサには偏光していない光の値
-    // （qe × (1 + 1/消光比) / 2）を渡し、EMVA 1288 の 1 点（偏光していない光）と比べても注意は出ない
+fn polarizer_camera_carries_the_polarizer() {
+    // カタログの qe は透過軸に沿った直線偏光での値。プロジェクトのセンサにはその表と偏光子（並びと消光比）を写し、
+    // 偏光していない光の値（qe × (1 + 1/消光比) / 2）は qe_at が出す。EMVA 1288 の 1 点（偏光していない光）と比べても注意は出ない
     let c = devices();
     let (s, notes) = c.camera_sensor("CAM-5P-GE", None, None).unwrap();
     let want = 0.596 * (1.0 + 1.0 / 300.0) / 2.0;
@@ -648,7 +648,14 @@ fn polarizer_camera_gives_the_unpolarized_qe() {
     );
     // 消光比の表の外は端の値（0.35 µm は 0.45 µm の 120）
     assert!((s.qe_at(0.35).unwrap() - 0.342 * (1.0 + 1.0 / 120.0) / 2.0).abs() < 1e-12);
-    assert!(notes.iter().any(|n| n.contains("unpolarized")), "{notes:?}");
+    assert!((s.qe_axis_at(0.55).unwrap() - 0.596).abs() < 1e-12);
+    let pol = &s
+        .filter
+        .as_ref()
+        .expect("the polarizer is carried")
+        .polarizer;
+    assert_eq!(pol.extinction_at(0.55), 300.0);
+    assert_eq!(pol.layout.len(), 4);
     assert!(
         !notes.iter().any(|n| n.contains("EMVA 1288 value")),
         "{notes:?}"
@@ -656,8 +663,8 @@ fn polarizer_camera_gives_the_unpolarized_qe() {
 }
 
 #[test]
-fn color_polarizer_camera_gives_the_unpolarized_qe_of_the_channel() {
-    // カラーの偏光（偏光子の下にベイヤー）: 色を選び、その色の消光比で偏光していない光の値にする
+fn color_polarizer_camera_carries_the_channel_extinction() {
+    // カラーの偏光（偏光子の下にベイヤー）: 色を選び、その色の消光比を写す（偏光していない光の値はその消光比で）
     use lensbench_project::device_item::{BayerOrder, Channel};
     let c = devices();
     let spec = c.items["CAM-5PC-GE"]
@@ -688,7 +695,10 @@ fn color_polarizer_camera_gives_the_unpolarized_qe_of_the_channel() {
         .unwrap();
     let axis_r = table(Channel::R);
     assert!((r.qe_at(0.6).unwrap() - at(&axis_r, 0.6) * (1.0 + 1.0 / 150.0) / 2.0).abs() < 1e-12);
-    assert!(notes.iter().any(|n| n.contains("unpolarized")), "{notes:?}");
+    assert_eq!(
+        r.filter.as_ref().unwrap().polarizer.extinction_at(0.6),
+        150.0
+    );
     assert!(
         !notes.iter().any(|n| n.contains("EMVA 1288 value")),
         "{notes:?}"

@@ -507,6 +507,46 @@ pub struct Sensor {
     /// AD 変換のビット数（0 か省略で丸めない。飽和 full_well が全幅）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub bits: u32,
+    /// 画素の上のフィルタ（省略でモノクロ）。今は偏光子だけ（偏光センサ）。カラーのセンサはカタログの参照で色を選ぶ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<PixelFilter>,
+}
+
+/// センサの画素の上のフィルタ（[`Sensor::filter`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PixelFilter {
+    /// 偏光子の並びと消光比。あればセンサの `qe` は画素の偏光子の透過軸に沿った直線偏光での QE（カタログの偏光センサと同じ）
+    pub polarizer: PixelPolarizer,
+}
+
+/// 偏光センサの画素の偏光子（[`PixelFilter::polarizer`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PixelPolarizer {
+    /// 2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から
+    /// y の逆（上）へ回る向きを正として測る
+    pub layout: [f64; 4],
+    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で無限（理想の偏光子）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extinction: Option<Qe>,
+}
+
+impl PixelPolarizer {
+    /// 波長 l [µm] の消光比（表の外は端の値、省略は無限）
+    pub fn extinction_at(&self, l: f64) -> f64 {
+        match &self.extinction {
+            None => f64::INFINITY,
+            Some(Qe::Flat(e)) => *e,
+            Some(Qe::Table(t)) => interp(t, l).unwrap_or_else(|| {
+                if t.first().is_some_and(|r| l < r[0]) {
+                    t[0][1]
+                } else {
+                    t.last().map_or(f64::INFINITY, |r| r[1])
+                }
+            }),
+        }
+    }
 }
 
 impl Sensor {
@@ -524,8 +564,18 @@ impl Sensor {
         [p[0] * self.pixels[0] as f64, p[1] * self.pixels[1] as f64]
     }
 
-    /// 波長 l [µm] の量子効率
+    /// 波長 l [µm] の、偏光していない光での量子効率（光量の計算は偏光の状態を持たないのでこちら）。偏光センサは
+    /// 透過軸に沿った直線偏光での QE × (1 + 1/消光比) / 2
     pub fn qe_at(&self, l: f64) -> lensbench_core::Result<f64> {
+        let q = self.qe_axis_at(l)?;
+        Ok(match &self.filter {
+            Some(f) => q * (1.0 + 1.0 / f.polarizer.extinction_at(l)) / 2.0,
+            None => q,
+        })
+    }
+
+    /// 波長 l [µm] の表の量子効率のまま（偏光センサは透過軸に沿った直線偏光での QE。画素ごとの偏光子の向きを扱う計算が使う）
+    pub fn qe_axis_at(&self, l: f64) -> lensbench_core::Result<f64> {
         match &self.qe {
             Qe::Flat(q) => Ok(*q),
             Qe::Table(t) => interp(t, l)
@@ -581,6 +631,27 @@ impl Sensor {
         }
         if self.bits > 32 {
             return Err(format!("sensor bits {} (at most 32)", self.bits));
+        }
+        if let Some(f) = &self.filter {
+            let p = &f.polarizer;
+            if !p.layout.iter().all(|a| a.is_finite()) {
+                return Err("sensor polarizer layout takes 4 finite angles".into());
+            }
+            match &p.extinction {
+                Some(Qe::Flat(e)) if !(*e >= 1.0 && !e.is_nan()) => {
+                    return Err(format!("sensor polarizer extinction {e} (1 or more)"));
+                }
+                Some(Qe::Table(t)) => {
+                    check_table(t, "sensor polarizer extinction table")?;
+                    if let Some(r) = t.iter().find(|r| r[1] < 1.0) {
+                        return Err(format!(
+                            "sensor polarizer extinction {} at {} µm (1 or more)",
+                            r[1], r[0]
+                        ));
+                    }
+                }
+                _ => {}
+            }
         }
         Ok(())
     }

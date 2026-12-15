@@ -3528,6 +3528,20 @@
       },
       "type": "object"
     },
+    "PixelFilter": {
+      "additionalProperties": false,
+      "description": "センサの画素の上のフィルタ（[`Sensor::filter`]）",
+      "properties": {
+        "polarizer": {
+          "$ref": "#/$defs/PixelPolarizer",
+          "description": "偏光子の並びと消光比。あればセンサの `qe` は画素の偏光子の透過軸に沿った直線偏光での QE（カタログの偏光センサと同じ）"
+        }
+      },
+      "required": [
+        "polarizer"
+      ],
+      "type": "object"
+    },
     "PixelPitch": {
       "anyOf": [
         {
@@ -3545,6 +3559,37 @@
         }
       ],
       "description": "画素の大きさ（[`Sensor::pixel_um`]）: 正方形なら数 1 つ、長方形なら [x, y]"
+    },
+    "PixelPolarizer": {
+      "additionalProperties": false,
+      "description": "偏光センサの画素の偏光子（[`PixelFilter::polarizer`]）",
+      "properties": {
+        "extinction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Qe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で無限（理想の偏光子）"
+        },
+        "layout": {
+          "description": "2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から\ny の逆（上）へ回る向きを正として測る",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "layout"
+      ],
+      "type": "object"
     },
     "Plate": {
       "additionalProperties": false,
@@ -3948,6 +3993,17 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PixelFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "画素の上のフィルタ（省略でモノクロ）。今は偏光子だけ（偏光センサ）。カラーのセンサはカタログの参照で色を選ぶ"
         },
         "full_well": {
           "description": "飽和の電子数 [e⁻]（0 か省略で飽和しない）",

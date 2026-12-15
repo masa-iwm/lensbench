@@ -269,7 +269,7 @@ impl Analysis for ImageSim {
         };
         // 省いた画素の大きさ・数は、像面の検出器のセンサから
         let mut warnings = Vec::new();
-        let det = if s.afocal {
+        let det = if s.afocal || (p.pixel.is_some() && (p.width.is_some() || p.height.is_some())) {
             None
         } else {
             lensbench_analysis::detector::DetectorPixels::of(cx, &mut warnings)

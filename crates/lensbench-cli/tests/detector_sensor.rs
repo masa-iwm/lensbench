@@ -55,6 +55,7 @@ fn analyze_project(cmd: &str, name: &str, v: &Value, extra: &[&str]) -> Value {
     let mut a = vec![cmd, p, "--glass-dir", "tests/glass", "--json"];
     a.extend(extra);
     let (ok, v, err) = run(&a);
+    let _ = std::fs::remove_file(&f);
     assert!(ok, "{cmd}: {err}");
     v
 }

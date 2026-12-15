@@ -1066,6 +1066,9 @@ sensor full_well {} (0 or more)	センサの full_well {}（0 以上）
 sensor read_noise {} (0 or more)	センサの read_noise {}（0 以上）
 sensor bits need full_well (the AD conversion range)	センサの bits には full_well（AD 変換の範囲）が必要です
 sensor bits {} (at most 32)	センサの bits {}（32 以下）
+sensor polarizer layout takes 4 finite angles	センサの偏光子の layout には有限の角度を 4 つ書いてください
+sensor polarizer extinction {e} (1 or more)	センサの偏光子の消光比 {e}（1 以上）
+sensor polarizer extinction {} at {} µm (1 or more)	センサの偏光子の消光比 {}（{} µm、1 以上）
 exposure_s {t} (more than 0)	exposure_s {t}（0 より大きい値）
 give only one of exposure_s and exposure_target_e	exposure_s と exposure_target_e はどちらか 1 つだけにしてください
 exposure_target_e {e} (more than 0)	exposure_target_e {e}（0 より大きい値）

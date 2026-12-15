@@ -191,6 +191,38 @@ fn sensor_electrons() {
 }
 
 #[test]
+fn polarizer_sensor() {
+    // 偏光センサ: qe は透過軸に沿った直線偏光での値。光量の計算（qe_at）は偏光していない光の値
+    let s: Sensor = serde_json::from_value(json!({
+        "pixel_um": 3.45, "pixels": [10, 10], "qe": [[0.5, 0.4], [0.7, 0.6]],
+        "filter": {"polarizer": {"layout": [90, 45, 135, 0], "extinction": [[0.5, 100], [0.7, 300]]}}
+    }))
+    .unwrap();
+    s.check().unwrap();
+    assert!((s.qe_axis_at(0.6).unwrap() - 0.5).abs() < 1e-15);
+    assert!((s.qe_at(0.6).unwrap() - 0.5 * (1.0 + 1.0 / 200.0) / 2.0).abs() < 1e-15);
+    // 消光比の表の外は端の値、省略は理想の偏光子（半分）
+    let pol = &s.filter.as_ref().unwrap().polarizer;
+    assert_eq!(pol.extinction_at(0.4), 100.0);
+    let ideal: Sensor = serde_json::from_value(json!({
+        "pixel_um": 3.45, "pixels": [10, 10], "qe": 0.6, "filter": {"polarizer": {"layout": [0, 45, 90, 135]}}
+    }))
+    .unwrap();
+    assert!((ideal.qe_at(0.6).unwrap() - 0.3).abs() < 1e-15);
+    let bad: Sensor = serde_json::from_value(json!({
+        "pixel_um": 3.45, "pixels": [10, 10], "qe": 0.6,
+        "filter": {"polarizer": {"layout": [0, 45, 90, 135], "extinction": 0.5}}
+    }))
+    .unwrap();
+    assert!(bad.check().unwrap_err().contains("extinction 0.5"));
+    // 偏光子のほか（ベイヤーなど）は書けない（色はカタログの参照で選ぶ）
+    assert!(serde_json::from_value::<Sensor>(json!({
+        "pixel_um": 3.45, "pixels": [10, 10], "qe": 0.6, "filter": {"bayer": "RGGB"}
+    }))
+    .is_err());
+}
+
+#[test]
 fn camera_block() {
     let cam = json!({"type": "camera", "id": "cam", "sensor": {"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}, "exposure_s": 0.01});
     let mut v = project(json!({}));

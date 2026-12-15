@@ -72,6 +72,8 @@ pub struct BlockMap {
     pub owners: Vec<Option<(String, bool)>>,
     /// 像面に置いた検出器のブロックの JSON（プロジェクトの最後のブロックか、経路が終わる BS の口の先の並びの最後）
     pub detector: Option<serde_json::Value>,
+    /// 検出器のカタログのカメラの参照を値に置き換えたときの、品の値の出どころの注意
+    pub notes: Vec<String>,
 }
 
 /// 系の読み方（CLI はコマンドラインの引数、serve は load で選んだもの）。干渉の 2 つの光束・系の一覧の解析が使う

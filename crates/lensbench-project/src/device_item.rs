@@ -8,7 +8,7 @@
 //! 品の値は「品の性質」だけで、露光・モード・出すパワーは置いたプロジェクトの側が持つ。品からプロジェクトの
 //! センサの形（[`crate::light::Sensor`]）を作るのは [`crate::UserCatalog::camera_sensor`]。
 
-use crate::light::{check_table, interp, Emission, PixelPitch, Qe, Sensor, Spectrum};
+use crate::light::{check_table, Emission, PixelPitch, Qe, Sensor, Spectrum};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -657,23 +657,23 @@ impl CameraItem {
         channel: Option<Channel>,
     ) -> Result<(Sensor, Vec<String>), String> {
         let s = self.sensor_spec(sensors)?;
-        let mut qe = s.qe.pick(channel)?;
+        let qe = s.qe.pick(channel)?;
         let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
-        if let Some(polarizer) = s.filter.polarizer() {
-            // カタログの qe は透過軸に沿った直線偏光での値。光の計算は偏光の状態を持たないので、偏光していない光の値にする。
-            // 色ごとの消光比は選んだ色の表（色はカラーのセンサで qe を選ぶときに要るので、ここでは必ずある）
-            let ext = match &polarizer.extinction {
-                None => None,
-                Some(e @ CatalogQe::One(_)) => Some(e.pick(None)?),
-                Some(e @ CatalogQe::Rgb(_)) => Some(e.pick(channel)?),
-            };
-            qe = unpolarized_qe(&qe, ext.as_ref());
-            notes.push(
-                "polarizer sensor: the sensor gets the QE for unpolarized light (the catalog QE along \
-                 the transmission axis × (1 + 1/extinction) / 2); the polarizer of each pixel is not modeled"
-                    .into(),
-            );
-        }
+        // 偏光センサは画素の偏光子をセンサの filter に写す（qe は透過軸に沿った直線偏光での値のまま。偏光していない光の
+        // QE は Sensor::qe_at が直す）。色ごとの消光比は選んだ色の表（色はカラーのセンサで qe を選ぶときに要るので、ここでは必ずある）
+        let filter = match s.filter.polarizer() {
+            None => None,
+            Some(polarizer) => Some(crate::light::PixelFilter {
+                polarizer: crate::light::PixelPolarizer {
+                    layout: polarizer.layout,
+                    extinction: match &polarizer.extinction {
+                        None => None,
+                        Some(e @ CatalogQe::One(_)) => Some(e.pick(None)?),
+                        Some(e @ CatalogQe::Rgb(_)) => Some(e.pick(channel)?),
+                    },
+                },
+            }),
+        };
         let mut out = Sensor {
             pixel_um: s.pixel_um,
             pixels: s.pixels,
@@ -681,6 +681,7 @@ impl CameraItem {
             full_well: 0.0,
             read_noise: 0.0,
             bits: 0,
+            filter,
         };
         match self.mode_of(mode)? {
             Some((_, m)) => {
@@ -699,42 +700,13 @@ impl CameraItem {
     }
 }
 
-/// 偏光のセンサの、透過軸に沿った直線偏光での量子効率 → 偏光していない光での量子効率（`qe × (1 + 1/消光比) / 2`）。
-/// 消光比は波長の表なら各点の波長で引き（表の外は端の値）、無ければ消光比を無限とみる。量子効率が数 1 つで消光比が表のときは、
-/// 表の最小の消光比を使う（消光比は 40 を超えるので、差は 1/40 / 2 より小さい）
-fn unpolarized_qe(qe: &Qe, ext: Option<&Qe>) -> Qe {
-    let er_at = |l: f64| -> f64 {
-        match ext {
-            None => f64::INFINITY,
-            Some(Qe::Flat(e)) => *e,
-            Some(Qe::Table(t)) => interp(t, l).unwrap_or_else(|| {
-                if t.first().is_some_and(|r| l < r[0]) {
-                    t[0][1]
-                } else {
-                    t.last().map_or(f64::INFINITY, |r| r[1])
-                }
-            }),
-        }
-    };
-    let f = |q: f64, er: f64| q * (1.0 + 1.0 / er) / 2.0;
-    match qe {
-        Qe::Table(t) => Qe::Table(t.iter().map(|&[l, q]| [l, f(q, er_at(l))]).collect()),
-        Qe::Flat(q) => {
-            let er = match ext {
-                Some(Qe::Table(t)) => t.iter().map(|r| r[1]).fold(f64::INFINITY, f64::min),
-                _ => er_at(0.0),
-            };
-            Qe::Flat(f(*q, er))
-        }
-    }
-}
-
 /// EMVA 1288 の量子効率の 1 点と、表のその波長の値が 0.05 より離れていれば注意（写し間違いの見つけ。曲線と 1 点は
 /// 測り方が違うので誤りにはしない）
 fn qe_at_note(s: &Sensor, m: &CameraMode) -> Option<String> {
     let [l, q] = m.qe_at?;
-    let Qe::Table(t) = &s.qe else { return None };
-    match interp(t, l) {
+    let Qe::Table(_) = &s.qe else { return None };
+    // EMVA 1288 は偏光していない光で測るので、偏光センサは偏光していない光の QE と比べる
+    match s.qe_at(l).ok() {
         Some(v) if (v - q).abs() > 0.05 => Some(format!(
             "the QE curve gives {v:.3} at {l} µm, while the EMVA 1288 value is {q}"
         )),
