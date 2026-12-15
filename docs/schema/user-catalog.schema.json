@@ -415,6 +415,20 @@
               "default": "collapse",
               "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
+            "off_axis": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "軸外の鏡（軸外放物面鏡など）: 親の面の頂点から切り出しの中心までの x・y [mm]。`surface` は親の面で、入る光軸は\n切り出しの中心を通り親の軸に平行。出る光軸は切り出しの中心で反射した主光線（向きは面から決まる）。開口は中心\n`off_axis`・半径 `semi` の円（`aperture` を書けば、その偏心は切り出しの中心から）。`fold`・`back`、面の\n`before`・`after` とは一緒に書けない。置き方の偏心・傾きは切り出しの中心のまわりの取り付けのずれ",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
             "on": {
               "default": true,
               "description": "系に入れるか（false で外す。外し方は `off`）",

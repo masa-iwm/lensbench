@@ -429,3 +429,31 @@ fn flow_catalog_prism_detach() {
     d.settle();
     assert!(el(&d).prism_source().is_some());
 }
+
+/// 軸外の鏡: 見本 P3 の折り曲げの鏡を図で選ぶ → R・コーニック・軸外 y を入れる → 軸外放物面鏡になり、fold は消えて系が
+/// 誤りなく組み直る
+#[test]
+fn flow_off_axis_mirror() {
+    let mut d = Drive::new("off-axis mirror", open("examples/projects/P3_fold.json"));
+    let view = d.app().c.d.doc.view();
+    let k = (0..view.len())
+        .find(|&k| view.kind(k) == crate::combo::ElemKind::Mirror)
+        .expect("mirror");
+    let id = view.ids()[k].clone();
+    d.select_element(&id);
+    let gen = d.app().c.d.sys_gen;
+    d.type_into("R", 0, "-50.8");
+    d.type_into("Conic", 0, "-1");
+    d.type_into("Off-axis y", 0, "50.8");
+    let b = d.app().c.d.doc.picks()[k].block_json();
+    assert_eq!(b["off_axis"], serde_json::json!([0.0, 50.8]), "{b}");
+    assert!(b.get("fold").is_none(), "{b}");
+    assert_eq!(b["surface"]["conic"], -1.0, "{b}");
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    assert!(d.app().c.d.sys_gen > gen, "[off-axis mirror] not rebuilt");
+}

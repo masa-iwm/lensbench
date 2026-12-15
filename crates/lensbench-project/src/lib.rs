@@ -115,6 +115,7 @@ pub mod faces;
 #[doc(hidden)]
 pub mod import_source;
 mod import_turn;
+mod mirror_block;
 #[doc(hidden)]
 pub mod source_cache;
 #[doc(hidden)]

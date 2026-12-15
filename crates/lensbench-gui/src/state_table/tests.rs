@@ -200,6 +200,32 @@ fn rows_follow_state_values() {
     assert_eq!(d.read().air("P", None), Some(10.0));
 }
 
+/// 軸外の鏡の傾きは置き方の tilt（取り付けのずれ）: 状態の列で変えると状態の値は tilt に書かれ、表は fold でなく tilt を読む
+#[test]
+fn off_axis_mirror_tilts_in_states() {
+    let m = json!({"type": "mirror", "id": "M", "off_axis": [0, 50.8],
+        "surface": {"radius": -50.8, "conic": -1, "semi": 12.7}});
+    let mut d = Doc::new(
+        vec![json!({"type": "stop"}), air("Sa", 20.0), m, air("Ma", 50.8)],
+        &["Config 1", "Config 2"],
+    );
+    let it = Item::Place("M".into(), 2);
+    d.set(&it, Some("Config 2"), Val::Num(0.1));
+    assert_eq!(d.read().place("M", Some("Config 2"), 2), Some(0.1));
+    assert_eq!(d.read().place("M", None, 2), Some(0.0));
+    assert!(it.own_in(&d, "Config 2") && !it.own_in(&d, "Config 1"));
+    let st =
+        &d.p.states
+            .iter()
+            .find(|s| s.name == "Config 2")
+            .unwrap()
+            .set["M"];
+    assert!(
+        st.contains_key("tilt") && !st.contains_key("fold"),
+        "{st:?}"
+    );
+}
+
 /// 系の値の行: 状態の列を変えるとその状態の系の値になり、基本に戻すと（ほかに違いが無ければ）状態の系の値は外れる
 #[test]
 fn system_rows() {

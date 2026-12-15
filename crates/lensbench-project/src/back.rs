@@ -512,6 +512,7 @@ pub(crate) fn portable(
         Block::Mirror {
             id,
             fold,
+            off_axis,
             surface,
             mut source,
             back,
@@ -524,6 +525,7 @@ pub(crate) fn portable(
             Block::Mirror {
                 id,
                 fold,
+                off_axis,
                 surface,
                 source,
                 back,

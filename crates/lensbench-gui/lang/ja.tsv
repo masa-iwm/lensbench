@@ -2601,3 +2601,6 @@ Exposure	露光
 Sensor of the power budget. It starts with placeholder values (5 µm, 1000 × 1000, QE 1): set those of your camera. The quantum efficiency is a number or a table [[wavelength µm, QE], …]. Give the exposure time or the exposure target, not both	光量の通し計算のセンサです。仮の値（5 µm・1000 × 1000・QE 1）で始まるので、お使いのカメラの値にしてください。量子効率は数か表 [[波長 µm, QE], …]。露光時間と露光の目標はどちらか一方を入れてください
 Choose a source: there is more than one	光源を選んでください（光源が 2 つ以上あります）
 A project without beams uses its only source: keep one source, or add beams and choose their sources	光束の無いプロジェクトは、ただ 1 つの光源を使います。光源を 1 つにするか、光束を足して光源を選んでください
+Off-axis x	軸外 x
+Off-axis y	軸外 y
+Off-axis mirror (such as an off-axis parabola): from the vertex of the parent surface to the center of the cut-out. The light leaves along the ray reflected at that center; the tilts are then mounting errors about it	軸外のミラー（軸外放物面ミラーなど）: 親の面の頂点から切り出しの中心まで。光は切り出しの中心で反射した主光線の向きに出ます。このときチルトは切り出しの中心のまわりの取り付けのずれです

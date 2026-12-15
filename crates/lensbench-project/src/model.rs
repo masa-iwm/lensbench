@@ -443,6 +443,12 @@ pub enum Block {
         /// 2 軸でも後の軸が反射した光軸に乗る）。`back` では書けない（鏡の傾きは置き方の `tilt`）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         fold: [f64; 2],
+        /// 軸外の鏡（軸外放物面鏡など）: 親の面の頂点から切り出しの中心までの x・y [mm]。`surface` は親の面で、入る光軸は
+        /// 切り出しの中心を通り親の軸に平行。出る光軸は切り出しの中心で反射した主光線（向きは面から決まる）。開口は中心
+        /// `off_axis`・半径 `semi` の円（`aperture` を書けば、その偏心は切り出しの中心から）。`fold`・`back`、面の
+        /// `before`・`after` とは一緒に書けない。置き方の偏心・傾きは切り出しの中心のまわりの取り付けのずれ
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        off_axis: [f64; 2],
         /// 鏡の面（曲率・形・半直径・開口・膜など）。`source` があれば書けない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         surface: Box<SurfSpec>,

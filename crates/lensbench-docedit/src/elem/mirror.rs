@@ -18,6 +18,15 @@ pub struct MirrorData {
     pub conic: f64,
     /// 往路を戻る（ダブルパス・干渉計の腕の端）
     pub back: bool,
+    /// 軸外の鏡の、親の面の頂点から切り出しの中心までの x・y [mm]（ブロックの `off_axis`。[0, 0] は軸上）
+    pub off_axis: [f64; 2],
+}
+
+impl MirrorData {
+    /// 傾きを置き方の `tilt`（鏡だけの傾き）で持つ鏡か: 往路を戻る鏡と軸外の鏡（光軸の向きは面から決まり、`fold` は無い）
+    pub fn own_tilt(&self) -> bool {
+        self.back || self.off_axis != [0.0; 2]
+    }
 }
 
 /// 欄（半径・円錐係数・半直径・膜）で書ける鏡の面か（形・非球面・働き・面の傾きの無いもの）
@@ -74,7 +83,7 @@ pub trait MirrorEdit {
     /// 鏡の半径・円錐係数・往路を戻るかを書く。往路を戻るかを変えると、傾きは折り曲げ（`fold`）と鏡の傾き
     /// （置き方の `tilt`）の間で移す（[`Block::mirror_tilt`] は同じ値のまま）
     fn set_mirror(&mut self, m: MirrorData);
-    /// 鏡の傾き x・y [deg]: 折り曲げる鏡は `fold`、往路を戻る鏡は置き方の `tilt`（鏡だけの傾き）
+    /// 鏡の傾き x・y [deg]: 折り曲げる鏡は `fold`、往路を戻る鏡・軸外の鏡は置き方の `tilt`（鏡だけの傾き）
     fn mirror_tilt(&self) -> [f64; 2];
     fn set_mirror_tilt(&mut self, t: [f64; 2]);
     /// 鏡の膜
@@ -103,7 +112,13 @@ impl MirrorEdit for Block {
 
     fn mirror(&self) -> MirrorData {
         match self {
-            Block::Mirror { surface, back, .. } if self.kind() == ElemKind::Mirror => MirrorData {
+            Block::Mirror {
+                surface,
+                back,
+                off_axis,
+                ..
+            } if self.kind() == ElemKind::Mirror => MirrorData {
+                off_axis: *off_axis,
                 radius: surface.radius.unwrap_or_else(|| match surface.c {
                     Some(c) if c != 0.0 => 1.0 / c,
                     _ => 0.0,
@@ -116,17 +131,33 @@ impl MirrorEdit for Block {
     }
 
     fn set_mirror(&mut self, m: MirrorData) {
-        let t = self.mirror_tilt();
-        let r0 = self.mirror().radius;
+        let m0 = self.mirror();
+        // 軸外にする・軸上に戻すと、折り曲げの角は意味が変わるので傾きは 0 から
+        let off = |m: &MirrorData| m.off_axis != [0.0; 2];
+        let t = if off(&m) != off(&m0) {
+            [0.0; 2]
+        } else {
+            self.mirror_tilt()
+        };
+        let r0 = m0.radius;
         if let Block::Mirror {
             source: Some(_),
             back,
+            off_axis,
             ..
         } = self
         {
             // カタログの鏡の曲率は品のもの（変えるのは面の上書き）
             *back = m.back;
-        } else if let Block::Mirror { surface, back, .. } = self {
+            *off_axis = m.off_axis;
+        } else if let Block::Mirror {
+            surface,
+            back,
+            off_axis,
+            ..
+        } = self
+        {
+            *off_axis = m.off_axis;
             // 曲率は変わったときだけ書き直す（c で書いた鏡の値をビットのまま残す）
             if m.radius != r0 {
                 surface.c = None;
@@ -140,20 +171,18 @@ impl MirrorEdit for Block {
 
     fn mirror_tilt(&self) -> [f64; 2] {
         match self {
-            Block::Mirror {
-                back: true, place, ..
-            } => [place.tilt[0], place.tilt[1]],
+            Block::Mirror { place, .. } if self.mirror().own_tilt() => {
+                [place.tilt[0], place.tilt[1]]
+            }
             Block::Mirror { fold, .. } => *fold,
             _ => [0.0; 2],
         }
     }
 
     fn set_mirror_tilt(&mut self, t: [f64; 2]) {
-        if let Block::Mirror {
-            fold, back, place, ..
-        } = self
-        {
-            if *back {
+        let own = self.mirror().own_tilt();
+        if let Block::Mirror { fold, place, .. } = self {
+            if own {
                 *fold = [0.0; 2];
                 place.tilt[0] = t[0];
                 place.tilt[1] = t[1];

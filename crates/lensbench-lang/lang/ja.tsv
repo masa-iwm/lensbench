@@ -3974,3 +3974,7 @@ power_max_w {p} (more than 0)	power_max_w {p}（0 より大きい値）
 unknown item kind {k}	知らない品の種類 {k}
 {what}: the QE {} at {} µm is above 1	{what}: QE {} が {} µm で 1 を超えています
 channel {c} (r, g or b)	channel {c}（r・g・b）
+an off-axis mirror can't have fold or back	軸外のミラーには fold・back を書けません
+an off-axis mirror can't have before or after on its surface	軸外のミラーの surface には before・after を書けません
+off_axis of a mirror must be finite	ミラーの off_axis は有限の値にしてください
+the center of an off-axis mirror is outside its parent surface	軸外のミラーの切り出しの中心が親の面の外です

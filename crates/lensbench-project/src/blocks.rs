@@ -1,6 +1,7 @@
 //! ブロックごとの展開（玉・空気・絞り・鏡・面の並び・.zmx・ユーザーカタログ・群）。展開の途中の状態 `Ctx`
 
 use super::*;
+use crate::mirror_block::mirror_spec_surface;
 use crate::zmx_links::ZmxLinks;
 use lensbench_core::sync::LockExt;
 /// 登録されたカタログを引く口: (メーカー, 型番) → .zmx の本文か、lensbench 形式のカタログのファイル
@@ -315,7 +316,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 面を z について裏返す（[`Surface::flip_z`]）。裏返せなければ最初の誤りを覚える（面の番号を付けて）
-    fn flip(&mut self, s: &mut Surface) {
+    pub(crate) fn flip(&mut self, s: &mut Surface) {
         if let Err(e) = s.flip_z() {
             if self.flip_err.is_none() {
                 let j = self.sf.len() + 1;
@@ -1154,6 +1155,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             Block::Mirror {
                 id,
                 fold,
+                off_axis,
                 surface,
                 source,
                 back,
@@ -1175,6 +1177,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     None => mirror_spec_surface(surface)?,
                     Some(src) => self.mirror_from(src, surface)?,
                 };
+                if *off_axis != [0.0, 0.0] {
+                    self.off_axis_mirror(m, *off_axis, folded || back, place)?;
+                    self.note(id, Some(faces), start);
+                    return Ok(());
+                }
                 if (folded || place.moved()) && (m.before.is_some() || m.after != After::None) {
                     return Err(
                         "a folded or tilted mirror can't have before or after on its surface"
@@ -1471,26 +1478,4 @@ impl<'a, 'b> Ctx<'a, 'b> {
         }
         Ok(())
     }
-}
-
-/// 鏡のブロックの面（[`Block::Mirror`] の surface）を系の面に。働きを書かなければ反射。厚さ・媒質・絞りは書けない
-pub(crate) fn mirror_spec_surface(r: &SurfSpec) -> lensbench_core::Result<Surface> {
-    if r.stop || r.object || r.image || r.t != 0.0 || r.medium.is_some() {
-        return Err("the surface of a mirror can't have stop, object, image, t or medium".into());
-    }
-    let mut r = r.clone();
-    if r.action.is_none() {
-        r.action = Some(crate::surface::SurfAction::Reflect);
-    }
-    let m = crate::sysfile_v2::read::surface(r.to_row()?)?;
-    if !m.is_mirror() || m.reflect.is_some() {
-        return Err("the surface of a mirror needs a reflecting action".into());
-    }
-    if m.typ() == SurfType::CoordBrk {
-        return Err(
-            "the surface of a mirror can't be a coordinate break (use fold or tilt of the block)"
-                .into(),
-        );
-    }
-    Ok(m)
 }

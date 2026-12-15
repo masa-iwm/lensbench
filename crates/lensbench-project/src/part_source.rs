@@ -1,6 +1,7 @@
 //! カタログの品の出どころ（鏡・BS・プリズムの `source`）: 鏡の面と BS・プリズムの中身を品から引く
 
-use crate::blocks::{mirror_spec_surface, Ctx};
+use crate::blocks::Ctx;
+use crate::mirror_block::mirror_spec_surface;
 use crate::*;
 use lensbench_core::surface::Surface;
 

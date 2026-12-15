@@ -903,7 +903,8 @@ fn a_mirror_keeps_its_block() {
         MirrorData {
             radius: -100.0,
             conic: 0.0,
-            back: false
+            back: false,
+            off_axis: [0.0; 2]
         }
     );
     assert_eq!(p.mirror_tilt(), [10.0, 0.0]);
@@ -921,6 +922,42 @@ fn a_mirror_keeps_its_block() {
     assert_eq!(
         p.block("M"),
         json!({"type": "mirror", "id": "M", "tilt": [0.0, 3.0, 0.0], "back": true, "surface": { "semi": 8.0, "aperture": { "type": "rect", "hx": 6.0, "hy": 4.0 } } })
+    );
+}
+
+/// 軸外の鏡: 欄は軸外の距離を読み書きし、傾きは取り付けのずれ（置き方の tilt）。折り曲げの鏡を軸外にすると fold は消える
+#[test]
+fn an_off_axis_mirror_tilts_with_its_place() {
+    use lensbench_docedit::elem::{MirrorData, StatePlace};
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        {"type": "mirror", "id": "M", "fold": [45, 0], "surface": { "radius": -50.8, "conic": -1, "semi": 12.7 } },
+        { "type": "air", "t": 50.8 }] });
+    let mut p = picks(&open(&v, Path::new("/")).unwrap()).remove(0);
+    p.set_mirror(MirrorData {
+        off_axis: [0.0, 50.8],
+        ..p.mirror()
+    });
+    assert_eq!(p.mirror().off_axis, [0.0, 50.8]);
+    assert_eq!(p.mirror_tilt(), [0.0, 0.0]);
+    p.set_base_place(StatePlace {
+        decenter: [0.0; 2],
+        tilt: [0.1, 0.0, 0.0],
+    });
+    assert_eq!(p.mirror_tilt(), [0.1, 0.0]);
+    assert_eq!(
+        p.block("M"),
+        json!({"type": "mirror", "id": "M", "off_axis": [0.0, 50.8], "tilt": [0.1, 0.0, 0.0], "surface": { "radius": -50.8, "conic": -1.0, "semi": 12.7 } })
+    );
+    // 軸上に戻すと傾きは 0 からの折り曲げ
+    p.set_mirror(MirrorData {
+        off_axis: [0.0; 2],
+        ..p.mirror()
+    });
+    assert_eq!(
+        p.block("M"),
+        json!({"type": "mirror", "id": "M", "surface": { "radius": -50.8, "conic": -1.0, "semi": 12.7 } })
     );
 }
 

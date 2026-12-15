@@ -8,7 +8,7 @@ use super::{place_fields, Block, ElemKind, StatePlace};
 use crate::elem::prelude::*;
 use serde_json::{json, Map, Value};
 
-/// 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡は置き方の tilt。ほかは decenter・tilt）
+/// 状態の置き方の項目（鏡の傾きは fold、往路を戻る鏡・軸外の鏡は置き方の tilt。ほかは decenter・tilt）
 pub(crate) fn place_keys(p: &Block) -> &'static [&'static str] {
     match p.kind() {
         ElemKind::Mirror => &["fold", "tilt"],
@@ -48,7 +48,7 @@ pub(crate) fn place_items(
         return keys.iter().map(|k| (*k, None)).collect();
     };
     match p.kind() {
-        ElemKind::Mirror if p.mirror().back => vec![
+        ElemKind::Mirror if p.mirror().own_tilt() => vec![
             ("fold", None),
             ("tilt", Some(json!([pl.tilt[0], pl.tilt[1], 0.0]))),
         ],

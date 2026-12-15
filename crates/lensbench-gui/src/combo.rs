@@ -24,6 +24,7 @@ pub(crate) use lensbench_docedit::elem_doc::ElemState;
 mod figure;
 pub(crate) mod join;
 pub(crate) mod mech;
+mod mirror_fields;
 mod paths;
 mod prism_fields;
 mod raw;
@@ -1431,30 +1432,7 @@ fn kind_fields(
                 p.set_custom(&c);
             }
         }
-        ElemKind::Mirror => {
-            let row = p.mirror_shaped().is_some();
-            let mut m = p.mirror();
-            if row {
-                ui.label(tr("Shape, semi-diameter and coating as a system file row"));
-            } else if p.mirror_source().is_none() {
-                num(ui, "R", &mut m.radius, " mm");
-            }
-            place_ui(ui, es, &[], &[0, 1]);
-            if !row {
-                raw::semi_field(ui, tr("Semi-diameter"), p);
-                let mut coat = p.mirror_coat().to_string();
-                crate::coat_defs::coat_edit(ui, &mut coat, weak, coats);
-                if coat != p.mirror_coat() {
-                    p.set_mirror_coat(&coat);
-                }
-            }
-            ui.checkbox(&mut m.back, tr("Return along the path")).on_hover_text(tr(
-                "Light reflected by the mirror returns along its path (double pass, end of an interferometer arm). Inside a BS branch, the returning light splits again at the BS",
-            ));
-            if m != p.mirror() {
-                p.set_mirror(m);
-            }
-        }
+        ElemKind::Mirror => mirror_fields::mirror_fields(ui, p, es, weak, coats),
         ElemKind::Stop => raw::semi_field(ui, tr("Semi-diameter"), p),
         ElemKind::Aperture => raw::ap_fields(ui, p, k),
         ElemKind::Splitter => {

@@ -196,7 +196,8 @@ impl McDoc {
                 .iter()
                 .filter_map(|e| {
                     let (b, air) = self.block(&e.id, None)?;
-                    let fold = matches!(b, Block::Mirror { back: false, .. });
+                    // 軸外の鏡は往路を戻る鏡と同じく置き方の傾き（fold は無い）
+                    let fold = matches!(b, Block::Mirror { back: false, off_axis, .. } if *off_axis == [0.0; 2]);
                     Some((e.id.clone(), (air.map(|a| a.id().to_string()), fold)))
                 })
                 .collect();
@@ -342,12 +343,16 @@ impl McRead for McDoc {
 
     fn place(&self, id: &str, st: Option<&str>, k: usize) -> Option<f64> {
         let (b, _) = self.block(id, st)?;
-        // 鏡は傾きだけ（往路を戻る鏡は置き方の傾き、ほかは折り返しの角度）
+        // 鏡は傾きだけ（往路を戻る鏡・軸外の鏡は置き方の傾き、ほかは折り返しの角度）
         if let Block::Mirror {
-            fold, back, place, ..
+            fold,
+            back,
+            off_axis,
+            place,
+            ..
         } = b
         {
-            let t = if *back {
+            let t = if *back || *off_axis != [0.0; 2] {
                 [place.tilt[0], place.tilt[1]]
             } else {
                 *fold
