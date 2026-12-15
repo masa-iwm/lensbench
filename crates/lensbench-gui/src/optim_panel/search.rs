@@ -1,308 +1,68 @@
 //! 最適化のパネルの大域の探索とガラスの置き換え: 設定の欄、設定の JSON、結果の表、システムに当てる材料
 
 use egui::{RichText, Ui};
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use super::{int_list, small_edit, OptPanel};
+use super::OptPanel;
 use crate::i18n::{tr, trf};
-use lensbench_design::glass_sub::{RESIST_NAMES, STATUS_NAMES};
 use lensbench_engine::session::views::OptimizeView;
 
-/// ガラスの置き換えの設定（する設定で面があるとき）
-pub(super) fn glass_params(p: &OptPanel) -> Result<Option<Value>, String> {
-    if !p.glass_on {
-        return Ok(None);
+pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel) {
+    p.fields_ui(ui, "starts", &["starts"]);
+    if p.starts() >= 2 || p.on("hammer") {
+        p.fields_ui(ui, "global", &["seed", "keep", "spread"]);
     }
-    let surfaces =
-        int_list(&p.glass_surfaces).map_err(|e| trf("Glass substitution surfaces: {}", &[&e]))?;
-    if surfaces.is_empty() {
-        return Err(tr("List the surfaces for glass substitution (e.g. 1, 3, 6)").to_string());
-    }
-    let catalogs: Vec<&str> = p
-        .glass_catalogs
-        .split(',')
-        .map(str::trim)
-        .filter(|x| !x.is_empty())
-        .collect();
-    let mut o = json!({ "surfaces": surfaces });
-    if !catalogs.is_empty() {
-        o["catalogs"] = json!(catalogs);
-    }
-    let g = lensbench_design::dls_spec::GlassParams::default();
-    if p.glass_candidates != g.candidates {
-        o["candidates"] = json!(p.glass_candidates);
-    }
-    if p.glass_passes != g.passes {
-        o["passes"] = json!(p.glass_passes);
-    }
-    let num = |label: &str, t: &str| -> Result<Option<f64>, String> {
-        let t = t.trim();
-        if t.is_empty() {
-            return Ok(None);
-        }
-        t.parse::<f64>()
-            .ok()
-            .filter(|x| x.is_finite())
-            .map(Some)
-            .ok_or_else(|| trf("{}: not a number ({})", &[&label, &t]))
-    };
-    if let Some(x) = num(tr("Max relative cost"), &p.glass_max_cost)? {
-        o["max_cost"] = json!(x);
-    }
-    for (k, t) in RESIST_NAMES.iter().zip(&p.glass_max_resist) {
-        if let Some(x) = num(&k.to_ascii_uppercase(), t)? {
-            o[format!("max_{k}")] = json!(x);
-        }
-    }
-    if p.glass_status.iter().any(|x| *x) {
-        let st: Vec<&str> = STATUS_NAMES
-            .iter()
-            .zip(&p.glass_status)
-            .filter(|(_, on)| **on)
-            .map(|(n, _)| *n)
-            .collect();
-        o["status"] = json!(st);
-    }
-    let ex: Vec<&str> = p
-        .glass_exclude
-        .split(',')
-        .map(str::trim)
-        .filter(|x| !x.is_empty())
-        .collect();
-    if !ex.is_empty() {
-        o["exclude"] = json!(ex);
-    }
-    if p.glass_exclude_incomplete {
-        o["exclude_incomplete"] = json!(true);
-    }
-    if p.glass_nd_step != g.nd_step {
-        o["nd_step"] = json!(p.glass_nd_step);
-    }
-    if p.glass_vd_step != g.vd_step {
-        o["vd_step"] = json!(p.glass_vd_step);
-    }
-    if let Some(x) = num(tr("ΔPgF step"), &p.glass_dpgf_step)? {
-        o["dpgf_step"] = json!(x);
-    }
-    Ok(Some(o))
-}
-
-/// 設定の JSON の glass から絞り込みと近さの欄を読む
-pub(super) fn load_glass_filter(n: &mut OptPanel, g: &Value) {
-    let txt = |v: &Value| v.as_f64().map(|x| x.to_string()).unwrap_or_default();
-    n.glass_max_cost = txt(&g["max_cost"]);
-    for (k, t) in RESIST_NAMES.iter().zip(n.glass_max_resist.iter_mut()) {
-        *t = txt(&g[format!("max_{k}")]);
-    }
-    let st: Vec<String> = g["status"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str())
-                .map(|x| x.trim().to_ascii_lowercase())
-                .collect()
-        })
-        .unwrap_or_default();
-    for (on, name) in n.glass_status.iter_mut().zip(STATUS_NAMES) {
-        *on = st.iter().any(|x| x == name);
-    }
-    n.glass_exclude = g["exclude"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .unwrap_or_default();
-    n.glass_exclude_incomplete = g["exclude_incomplete"].as_bool().unwrap_or(false);
-    if let Some(x) = g["nd_step"].as_f64() {
-        n.glass_nd_step = x;
-    }
-    if let Some(x) = g["vd_step"].as_f64() {
-        n.glass_vd_step = x;
-    }
-    n.glass_dpgf_step = txt(&g["dpgf_step"]);
-}
-
-/// Hammer の設定（入れていなければ None）。既定の値の欄は省く
-pub(super) fn hammer_params(p: &OptPanel) -> Option<Value> {
-    if !p.hammer_on {
-        return None;
-    }
-    let h = lensbench_design::dls_spec::HammerParams::default();
-    let mut o = json!({});
-    if p.hammer_rounds != h.rounds {
-        o["rounds"] = json!(p.hammer_rounds);
-    }
-    if p.hammer_seconds != h.seconds {
-        o["seconds"] = json!(p.hammer_seconds);
-    }
-    if p.hammer_batch != h.batch {
-        o["batch"] = json!(p.hammer_batch);
-    }
-    Some(o)
-}
-
-/// 保存した設定の hammer から
-pub(super) fn set_hammer(n: &mut OptPanel, p: &Value) {
-    let Some(h) = p.get("hammer").filter(|h| h.is_object()) else {
-        return;
-    };
-    n.hammer_on = true;
-    if let Some(x) = h["rounds"].as_u64() {
-        n.hammer_rounds = x as usize;
-    }
-    if let Some(x) = h["seconds"].as_f64() {
-        n.hammer_seconds = x;
-    }
-    if let Some(x) = h["batch"].as_u64() {
-        n.hammer_batch = x as usize;
-    }
-}
-
-/// どの面を非球面にするかの探索の設定（入れていなければ None）
-pub(super) fn asphere_params(p: &OptPanel) -> Result<Option<Value>, String> {
-    if !p.asph_on {
-        return Ok(None);
-    }
-    let surfaces = int_list(&p.asph_surfaces)?;
-    Ok(Some(json!({
-        "surfaces": surfaces,
-        "terms": p.asph_terms,
-        "conic": p.asph_conic,
-    })))
-}
-
-/// 保存した設定の best_asphere から
-pub(super) fn set_asphere(n: &mut OptPanel, p: &Value) {
-    let Some(a) = p.get("best_asphere").filter(|a| a.is_object()) else {
-        return;
-    };
-    n.asph_on = true;
-    n.asph_surfaces = a["surfaces"]
-        .as_array()
-        .map(|v| {
-            v.iter()
-                .filter_map(Value::as_u64)
-                .map(|x| x.to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .unwrap_or_default();
-    if let Some(x) = a["terms"].as_u64() {
-        n.asph_terms = x as usize;
-    }
-    if let Some(x) = a["conic"].as_bool() {
-        n.asph_conic = x;
-    }
-}
-
-pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Start points"))
-            .on_hover_text(tr("Global search: optimize from this many start points (the current values first) in parallel and keep the best solutions. Variables with both bounds are drawn in their range, others around their value. 0 or 1: local optimization only"));
-        ui.add(crate::widgets::Num::new(&mut p.starts).range(0..=10000)).labelled_by(lbl.id);
-        ui.add_enabled_ui(p.starts >= 2 || p.hammer_on, |ui| {
-            let lbl = ui.label(tr("Random seed"));
-            ui.add(crate::widgets::Num::new(&mut p.seed)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Solutions to keep"))
-                .on_hover_text(tr("Number of distinct solutions to keep (best first)"));
-            ui.add(crate::widgets::Num::new(&mut p.keep).range(1..=100)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Spread of unbounded variables"))
-                .on_hover_text(tr("Spread of variables without bounds, relative to max(|value|, typical size of the kind)"));
-            ui.add(
-                crate::widgets::Num::new(&mut p.spread)
-                    .range(1e-6..=100.0)
-                    .max_decimals(4),
-            ).labelled_by(lbl.id);
+    p.fields_ui(ui, "hammer", &["hammer"]);
+    if p.on("hammer") {
+        ui.indent("opt_hammer", |ui| {
+            p.fields_ui(
+                ui,
+                "hammer.",
+                &["hammer.rounds", "hammer.seconds", "hammer.batch"],
+            );
         });
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.hammer_on, tr("Hammer"))
-            .on_hover_text(tr("After the optimization (or the global search), repeatedly perturb the current solution strongly and optimize it locally, keeping the best solutions (OpticStudio's Hammer). The same seed and rounds give the same result. Uses the seed, solutions to keep and spread above"));
-        ui.add_enabled_ui(p.hammer_on, |ui| {
-            let lbl = ui.label(tr("Rounds"))
-                .on_hover_text(tr("Maximum number of rounds. 0: until stopped (or the time limit)"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_rounds).range(0..=100000)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Time limit [s]"))
-                .on_hover_text(tr("Stop at the end of the round after this many seconds. 0: no limit"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_seconds).range(0.0..=1e6).max_decimals(1)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Trials per round"))
-                .on_hover_text(tr("Perturbed solutions optimized in parallel in each round"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_batch).range(1..=1000)).labelled_by(lbl.id);
+    }
+    p.fields_ui(ui, "asph", &["best_asphere"]);
+    if p.on("best_asphere") {
+        ui.indent("opt_asph", |ui| {
+            p.fields_ui(
+                ui,
+                "asph.",
+                &[
+                    "best_asphere.surfaces",
+                    "best_asphere.terms",
+                    "best_asphere.conic",
+                ],
+            );
         });
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.asph_on, tr("Find the best asphere"))
-            .on_hover_text(tr("After the optimization, make each candidate surface an even asphere in turn, optimize with its conic and even terms added level by level, and rank the surfaces (like OpticStudio's Find Best Asphere). The system is not changed"));
-        ui.add_enabled_ui(p.asph_on, |ui| {
-            let lbl = ui.label(tr("Surfaces"))
-                .on_hover_text(tr("Candidate surfaces (comma-separated). Empty: every refracting or reflecting standard or even asphere surface"));
-            small_edit(ui, &mut p.asph_surfaces, 100.0, tr("All")).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Even terms up to"))
-                .on_hover_text(tr("Highest number of even terms from r⁴ (1: r⁴, 2: up to r⁶ ...)"));
-            ui.add(crate::widgets::Num::new(&mut p.asph_terms).range(1..=7)).labelled_by(lbl.id);
-            ui.checkbox(&mut p.asph_conic, tr("Conic"));
+    }
+    p.fields_ui(ui, "glass", &["glass"]);
+    if p.on("glass") {
+        ui.indent("opt_glass", |ui| {
+            p.fields_ui(
+                ui,
+                "glass.",
+                &[
+                    "glass.surfaces",
+                    "glass.catalogs",
+                    "glass.candidates",
+                    "glass.passes",
+                    "glass.max_cost",
+                    "glass.max_cr",
+                    "glass.max_fr",
+                    "glass.max_sr",
+                    "glass.max_ar",
+                    "glass.max_pr",
+                    "glass.exclude_incomplete",
+                    "glass.status",
+                    "glass.exclude",
+                    "glass.nd_step",
+                    "glass.vd_step",
+                    "glass.dpgf_step",
+                ],
+            );
         });
-    });
-    ui.checkbox(&mut p.glass_on, tr("Substitute glasses after optimizing"))
-        .on_hover_text(tr("Choose the glass of the listed surfaces from catalog glasses: for each surface, the candidates nearest in nd and vd to its current medium are tried with the variables re-optimized. Model glasses and surfaces with dn/disp are always replaced by a real glass; real glasses only when the merit improves"));
-    ui.add_enabled_ui(p.glass_on, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Surfaces to substitute"));
-            small_edit(ui, &mut p.glass_surfaces, 120.0, "1, 3, 6").labelled_by(lbl.id);
-            let lbl = ui.label(tr("Glass catalogs"));
-            small_edit(ui, &mut p.glass_catalogs, 160.0, tr("System glasses")).labelled_by(lbl.id);
-        });
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Candidates per surface"));
-            ui.add(crate::widgets::Num::new(&mut p.glass_candidates).range(1..=200)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Max passes"));
-            ui.add(crate::widgets::Num::new(&mut p.glass_passes).range(1..=20)).labelled_by(lbl.id);
-        });
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Max relative cost"))
-                .on_hover_text(tr("Candidates: upper limits from the catalog (relative cost and resistance classes). Empty: no limit. With no filter at all, the system's glass substitution template (GSTD of a .zmx) is used when it is on. Glasses without the value are kept unless excluded"));
-            small_edit(ui, &mut p.glass_max_cost, 50.0, "").labelled_by(lbl.id);
-            for (k, t) in RESIST_NAMES.iter().zip(p.glass_max_resist.iter_mut()) {
-                let lbl = ui.label(k.to_ascii_uppercase());
-                small_edit(ui, t, 36.0, "").labelled_by(lbl.id);
-            }
-            ui.checkbox(&mut p.glass_exclude_incomplete, tr("Exclude glasses without the value"))
-                .on_hover_text(tr("Drop candidates that have no value for a property with a limit (a relative cost or class of 0 counts as no value, except FR)"));
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Catalog status"))
-                .on_hover_text(tr("Candidates: only glasses of the checked statuses. None checked: all. Glasses without a status are kept"));
-            let labels = [tr("Standard"), tr("Preferred"), tr("Obsolete"), tr("Special"), tr("Melt")];
-            for (on, l) in p.glass_status.iter_mut().zip(labels) {
-                ui.checkbox(on, l);
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Excluded glasses"))
-                .on_hover_text(tr("Glasses never used as candidates (comma-separated; NAME@CATALOG for one catalog's glass). A current glass that fails the filter is always replaced"));
-            small_edit(ui, &mut p.glass_exclude, 200.0, "N-LASF9, F2@OHARA").labelled_by(lbl.id);
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Closeness steps"))
-                .on_hover_text(tr("Candidates are the nearest in (Δnd / nd step)² + (Δvd / vd step)² (+ (ΔPgF / ΔPgF step)² when given)"));
-            let lbl = ui.label("nd");
-            ui.add(crate::widgets::Num::new(&mut p.glass_nd_step).range(1e-6..=1.0).max_decimals(5)).labelled_by(lbl.id);
-            let lbl = ui.label("vd");
-            ui.add(crate::widgets::Num::new(&mut p.glass_vd_step).range(1e-6..=1000.0).max_decimals(4)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("ΔPgF step"));
-            small_edit(ui, &mut p.glass_dpgf_step, 60.0, tr("None")).labelled_by(lbl.id);
-        });
-        ui.label(
-            RichText::new(tr(
-                "To apply a substituted glass, its catalog must be one of the system's glass catalogs.",
-            ))
-            .small()
-            .color(weak),
-        );
-    });
+    }
 }
 
 /// 結果の大域の探索・Hammer（残した解）とガラスの置き換え（置き換えの表）。v は評価関数の値の書き方

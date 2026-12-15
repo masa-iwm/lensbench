@@ -65,7 +65,7 @@ impl App {
             "layout_pan": [c.d.p.combo_view.zoom_pan().1.x, c.d.p.combo_view.zoom_pan().1.y],
             "layout_rect": c.d.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
             "opt": {
-                "iters": c.d.p.opt.iters,
+                "iters": c.d.p.opt.val("iters"),
                 "running": c.d.p.opt.running,
                 "result": c.d.p.opt.result.is_some(),
                 "error": c.d.p.opt.error,

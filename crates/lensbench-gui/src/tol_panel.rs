@@ -161,7 +161,7 @@ pub(crate) struct TolPanel {
 impl Default for TolPanel {
     fn default() -> TolPanel {
         let mut opt = OptPanel::new();
-        opt.merit = "wavefront".into();
+        opt.set.insert("merit".into(), "wavefront".into());
         TolPanel {
             trials: 100,
             seed: 1,
@@ -852,10 +852,7 @@ fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
         &mut p.samples,
         tr("Include each trial's deltas and evaluation in the result (samples)"),
     );
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Config"));
-        small_edit(ui, &mut p.opt.configs, 160.0, tr("Open system only")).labelled_by(lbl.id);
-    });
+    p.opt.fields_ui(ui, "tol", &["configs"]);
     ui.label(
         RichText::new(tr("The same seed gives the same result (regardless of thread count). With several configurations, the same deviations are applied to all of them."))
             .small()

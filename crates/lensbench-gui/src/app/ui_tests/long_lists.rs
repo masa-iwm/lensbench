@@ -112,10 +112,11 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
             h.run_steps(1);
         }
         h.run_steps(10);
+        // 設定の欄の名前は、見出しと欄（読み上げの名前）の 2 つの部品に付く。同じ行なのでどちらかが見えればよい
         let seen = h
-            .query_by_label(&last)
-            .and_then(|n| n.accesskit_node().bounding_box())
-            .is_some_and(|b| b.y1 <= H as f64 + 1.0);
+            .query_all_by_label(&last)
+            .filter_map(|n| n.accesskit_node().bounding_box())
+            .any(|b| b.y1 <= H as f64 + 1.0);
         if !seen {
             bad.push(format!("{name}: {last}"));
         }

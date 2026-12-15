@@ -14,10 +14,13 @@ use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
 use crate::theme;
 
+mod fields;
 mod keys;
 mod kinds;
 mod search;
 mod sheets;
+#[cfg(test)]
+pub(crate) use fields::FIELDS;
 use keys::keys;
 pub(crate) use keys::TERM_TYPES;
 pub(crate) use kinds::merit_unit;
@@ -114,51 +117,11 @@ pub(crate) enum Action {
 pub(crate) struct OptPanel {
     pub vars: Vec<VarRow>,
     pub terms: Vec<TermRow>,
-    /// 既定の評価関数: spot・wavefront・none
-    pub merit: String,
+    /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
+    pub set: std::collections::BTreeMap<String, String>,
     /// 走らせたときの評価関数の値の倍率と単位（[`merit_unit`]）
     #[serde(skip)]
     pub run_unit: (f64, &'static str),
-    pub rings: usize,
-    pub reference: String,
-    pub iters: usize,
-    pub jac: String,
-    /// DLS の一歩を QR で解く・勾配で止める値（0 は判定しない）・境界を外れる変数を止めて解き直す・止まった光線をけられた光線と同じく除く（CLI の --qr・--gtol・--active-set・--stopped-as-vignetted）
-    pub qr: bool,
-    pub gtol: f64,
-    pub active_set: bool,
-    pub stopped_as_vignetted: bool,
-    /// 大域の探索: 始点の数（0・1 は局所の最適化だけ）・乱数の種・残す解の数・範囲の無い変数を振る幅
-    pub starts: usize,
-    pub seed: u64,
-    pub keep: usize,
-    pub spread: f64,
-    /// Hammer: するか・回りの上限（0 は止めるまで）・時間の上限 [s]（0 はなし）・1 回りの試しの数
-    pub hammer_on: bool,
-    pub hammer_rounds: usize,
-    pub hammer_seconds: f64,
-    pub hammer_batch: usize,
-    /// どの面を非球面にするかの探索: するか・候補の面（カンマ区切り、空は自動）・偶数次の係数の数の最大・円錐係数も
-    pub asph_on: bool,
-    pub asph_surfaces: String,
-    pub asph_terms: usize,
-    pub asph_conic: bool,
-    /// ガラスの置き換え: するか・面の番号（カンマ区切り）・候補のカタログ（カンマ区切り、空は系のガラス）・候補の数・周の数
-    pub glass_on: bool,
-    pub glass_surfaces: String,
-    pub glass_catalogs: String,
-    pub glass_candidates: usize,
-    pub glass_passes: usize,
-    /// ガラスの置き換えの候補の絞り込み: 価格・耐性の等級の上限（空は上限なし）・状態（選ばなければすべて）・除く硝材・値の無い硝材を除くか
-    pub glass_max_cost: String,
-    pub glass_max_resist: [String; 5],
-    pub glass_status: [bool; 5],
-    pub glass_exclude: String,
-    pub glass_exclude_incomplete: bool,
-    /// 近さの nd・vd の刻みと ΔPgF の刻み（空は ΔPgF を見ない）
-    pub glass_nd_step: f64,
-    pub glass_vd_step: f64,
-    pub glass_dpgf_step: String,
     /// 系に当てる前の材料（ガラスの置き換えを当てたとき。元に戻す）・走らせたときの構成（状態の名前。空は開いている系）・置き換えを状態だけに書くか
     #[serde(skip)]
     pub undo_glass: Option<Vec<GlassUndo>>,
@@ -168,8 +131,6 @@ pub(crate) struct OptPanel {
     pub glass_states_only: bool,
     #[serde(skip)]
     pub run_configs: Vec<String>,
-    /// 構成（.zmx の構成番号か状態の名前、カンマ区切り。空は開いている系だけ）
-    pub configs: String,
     pub new_var: String,
     pub new_term: String,
     #[serde(skip)]
@@ -199,36 +160,36 @@ pub(crate) struct OptPanel {
 
 impl OptPanel {
     pub(crate) fn new() -> OptPanel {
-        // 既定値は設定の型（CLI・serve・Python と同じ）
-        let d = lensbench_design::dls_spec::OptimizeParams::default();
-        let g = lensbench_design::dls_spec::GlassParams::default();
-        let h = lensbench_design::dls_spec::HammerParams::default();
         OptPanel {
-            hammer_rounds: h.rounds,
-            hammer_seconds: h.seconds,
-            hammer_batch: h.batch,
-            asph_terms: lensbench_design::dls_spec::AsphereParams::default().terms,
-            asph_conic: true,
-            merit: d.merit.to_string(),
-            rings: d.rings,
-            reference: d.reference.to_string(),
-            iters: d.iters,
-            jac: d.jac.to_string(),
-            qr: d.qr,
-            gtol: d.gtol,
-            active_set: d.active_set,
-            stopped_as_vignetted: d.stopped_as_vignetted,
-            starts: d.starts,
-            seed: d.seed,
-            keep: d.keep,
-            spread: d.spread,
-            glass_candidates: g.candidates,
-            glass_passes: g.passes,
-            glass_nd_step: g.nd_step,
-            glass_vd_step: g.vd_step,
             new_term: "paraxial".into(),
             ..Default::default()
         }
+    }
+
+    /// 設定の欄の値（空なら設定の型の既定）
+    pub(crate) fn val(&self, name: &str) -> Value {
+        crate::argform::schema::get(fields::specs(), &self.set, name)
+    }
+
+    /// 入切の組（Hammer・非球面の探索・ガラスの置き換え）が入っているか
+    pub(crate) fn on(&self, name: &str) -> bool {
+        crate::argform::schema::on(fields::specs(), &self.set, name)
+    }
+
+    /// 既定の評価関数の名前（spot・wavefront・none）
+    pub(crate) fn merit(&self) -> String {
+        self.val("merit").as_str().unwrap_or("spot").to_string()
+    }
+
+    /// 大域の探索の始点の数
+    pub(crate) fn starts(&self) -> u64 {
+        self.val("starts").as_u64().unwrap_or(0)
+    }
+
+    /// 設定の欄を並べる（names の順）。値を変えたら true
+    pub(crate) fn fields_ui(&mut self, ui: &mut Ui, salt: &str, names: &[&str]) -> bool {
+        let shown = crate::argform::schema::pick(fields::specs(), names);
+        crate::argform::form(ui, ("opt", salt), &shown, &mut self.set)
     }
 
     /// 項の表の値の列: 走らせたときと同じ行なら結果の（後の）値と寄与
@@ -289,135 +250,26 @@ impl OptPanel {
         for (i, t) in self.terms.iter().enumerate() {
             terms.push(term_json(t).map_err(|e| trf("Term {}: {}", &[&(i + 1), &e]))?);
         }
-        let mut p = json!({
-            "vars": vars,
-            "merit": self.merit,
-            "rings": self.rings,
-            "reference": self.reference,
-            "terms": terms,
-            "iters": self.iters,
-            "jac": self.jac,
-        });
-        let cfgs: Vec<Value> = self
-            .configs
-            .split(',')
-            .map(str::trim)
-            .filter(|x| !x.is_empty())
-            .map(|x| match x.parse::<u64>() {
-                Ok(n) => json!(n),
-                Err(_) => json!(x),
-            })
-            .collect();
-        if !cfgs.is_empty() {
-            p["configs"] = json!(cfgs);
+        let mut p = Value::Object(crate::argform::schema::to_params(
+            fields::specs(),
+            &self.set,
+            &fields::SECTIONS,
+        )?);
+        if self.on("glass") && p["glass"]["surfaces"].as_array().is_none_or(Vec::is_empty) {
+            return Err(tr("List the surfaces for glass substitution (e.g. 1, 3, 6)").to_string());
         }
-        // DLS の設定は既定と違うときだけ書く（保存するファイルを短く）
-        let d = lensbench_design::dls_spec::OptimizeParams::default();
-        for (k, v, dv) in [
-            ("qr", self.qr, d.qr),
-            ("active_set", self.active_set, d.active_set),
-            (
-                "stopped_as_vignetted",
-                self.stopped_as_vignetted,
-                d.stopped_as_vignetted,
-            ),
-        ] {
-            if v != dv {
-                p[k] = json!(v);
-            }
-        }
-        if self.gtol != d.gtol {
-            p["gtol"] = json!(self.gtol);
-        }
-        // 種・解の数・幅は大域の探索（始点が 2 以上）か Hammer のときだけ書く
-        if self.starts >= 2 || self.hammer_on {
-            p["seed"] = json!(self.seed);
-            p["keep"] = json!(self.keep);
-            if self.spread != d.spread {
-                p["spread"] = json!(self.spread);
-            }
-        }
-        if self.starts >= 2 {
-            p["starts"] = json!(self.starts);
-        }
-        if let Some(h) = search::hammer_params(self) {
-            p["hammer"] = h;
-        }
-        if let Some(g) = search::glass_params(self)? {
-            p["glass"] = g;
-        }
-        if let Some(a) = search::asphere_params(self)? {
-            p["best_asphere"] = a;
-        }
+        p["vars"] = json!(vars);
+        p["terms"] = json!(terms);
         Ok(p)
     }
 
     /// 保存したファイル（params と同じ形）から
     pub(crate) fn set_params(&mut self, p: &Value) -> Result<(), String> {
         let mut n = OptPanel::new();
-        if let Some(m) = p["merit"].as_str() {
-            n.merit = m.into();
-        } else if p.get("merit").is_some_and(Value::is_null) {
-            n.merit = "none".into();
-        }
-        if let Some(x) = p["rings"].as_u64() {
-            n.rings = x as usize;
-        }
-        if let Some(x) = p["reference"].as_str() {
-            n.reference = x.into();
-        }
-        if let Some(x) = p["iters"].as_u64() {
-            n.iters = x as usize;
-        }
-        if let Some(x) = p["jac"].as_str() {
-            n.jac = x.into();
-        }
-        for (k, v) in [
-            ("qr", &mut n.qr),
-            ("active_set", &mut n.active_set),
-            ("stopped_as_vignetted", &mut n.stopped_as_vignetted),
-        ] {
-            if let Some(x) = p[k].as_bool() {
-                *v = x;
-            }
-        }
-        if let Some(x) = p["gtol"].as_f64() {
-            n.gtol = x;
-        }
-        if let Some(x) = p["starts"].as_u64() {
-            n.starts = x as usize;
-        }
-        if let Some(x) = p["seed"].as_u64() {
-            n.seed = x;
-        }
-        if let Some(x) = p["keep"].as_u64() {
-            n.keep = x as usize;
-        }
-        if let Some(x) = p["spread"].as_f64() {
-            n.spread = x;
-        }
-        search::set_hammer(&mut n, p);
-        search::set_asphere(&mut n, p);
-        if let Some(g) = p.get("glass").filter(|g| g.is_object()) {
-            n.glass_on = true;
-            n.glass_surfaces = g["surfaces"]
-                .as_array()
-                .map(|a| a.iter().map(text_of).collect::<Vec<_>>().join(", "))
-                .unwrap_or_default();
-            n.glass_catalogs = g["catalogs"]
-                .as_array()
-                .map(|a| a.iter().map(text_of).collect::<Vec<_>>().join(", "))
-                .unwrap_or_default();
-            if let Some(x) = g["candidates"].as_u64() {
-                n.glass_candidates = x as usize;
-            }
-            if let Some(x) = g["passes"].as_u64() {
-                n.glass_passes = x as usize;
-            }
-            search::load_glass_filter(&mut n, g);
-        }
-        if let Some(a) = p["configs"].as_array() {
-            n.configs = a.iter().map(text_of).collect::<Vec<_>>().join(", ");
+        n.set = crate::argform::schema::from_params(fields::specs(), p, &fields::SECTIONS);
+        // null の評価関数はなし
+        if p.get("merit").is_some_and(Value::is_null) {
+            n.set.insert("merit".into(), "none".into());
         }
         for v in p["vars"].as_array().into_iter().flatten() {
             n.vars.push(match v {
@@ -726,10 +578,10 @@ pub(crate) fn ui(
                 // 大域の探索は始点が、Hammer は試しが終わるたびに、それまでの最良の値
                 let n = h.len().saturating_sub(1);
                 let m = fmt_g(*h.last().unwrap_or(&f64::NAN));
-                ui.label(if p.hammer_on {
+                ui.label(if p.on("hammer") {
                     trf("Hammer trial {}: best merit {}", &[&n, &m])
-                } else if p.starts >= 2 {
-                    trf("Start {} of {}: best merit {}", &[&n, &p.starts, &m])
+                } else if p.starts() >= 2 {
+                    trf("Start {} of {}: best merit {}", &[&n, &p.starts(), &m])
                 } else {
                     trf("Iteration {}: merit {}", &[&n, &m])
                 });
@@ -749,10 +601,10 @@ pub(crate) fn ui(
                     merit_ui(ui, p, true, weak)
                 });
                 section(ui, "opt_settings_sec", tr("Settings"), |ui| {
-                    settings_ui(ui, p, weak)
+                    settings_ui(ui, p)
                 });
                 section(ui, "opt_search_sec", tr("Global search and glass substitution"), |ui| {
-                    search::search_ui(ui, p, weak)
+                    search::search_ui(ui, p)
                 });
             });
         });
@@ -788,13 +640,14 @@ fn fmt_g(x: f64) -> String {
 
 pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Color32) {
     let set = Set::Var { combo: c.combo };
+    let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
     if !p.vars.is_empty() {
         let mut vs = sheets::VarSheet {
             vars: &mut p.vars,
             rows: c.rows,
             sys: &c.sys,
             names: pp::names(&c.sys, set),
-            multi: !p.configs.trim().is_empty(),
+            multi,
         };
         crate::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
     }
@@ -840,26 +693,9 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
 
 /// 評価関数の欄。vals は項の表に値・寄与の列と「評価」を出す（最適化のパネル）
 pub(crate) fn merit_ui(ui: &mut Ui, p: &mut OptPanel, vals: bool, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Default"));
-        for (k, l) in [
-            ("spot", tr("RMS spot")),
-            ("wavefront", tr("RMS wavefront")),
-            ("none", tr("Off")),
-        ] {
-            ui.selectable_value(&mut p.merit, k.to_string(), l);
-        }
-    });
-    if p.merit != "none" {
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Rings"));
-            ui.add(crate::widgets::Num::new(&mut p.rings).range(1..=20))
-                .labelled_by(lbl.id);
-            ui.label(tr("Reference"));
-            for (k, l) in [("centroid", tr("Centroid")), ("chief", tr("Chief ray"))] {
-                ui.selectable_value(&mut p.reference, k.to_string(), l);
-            }
-        });
+    p.fields_ui(ui, "merit", &["merit"]);
+    if p.merit() != "none" {
+        p.fields_ui(ui, "rings", &["rings", "reference"]);
         ui.label(
             RichText::new(tr(
                 "Adds the polychromatic RMS of every field (field weights) as terms.",
@@ -980,47 +816,19 @@ pub(crate) const SHEET_KEYS: &str = n_(
     "Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates, Ctrl+Delete deletes; Ctrl+C/V copy and paste.",
 );
 
-fn settings_ui(ui: &mut Ui, p: &mut OptPanel, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Max iterations"));
-        ui.add(crate::widgets::Num::new(&mut p.iters).range(1..=10000))
-            .labelled_by(lbl.id);
-        ui.label(tr("Derivatives"));
-        for (k, l) in [
-            ("auto", tr("Analytic (where possible)")),
-            ("fd", tr("All finite differences")),
-            ("forward", tr("All forward differences")),
-        ] {
-            ui.selectable_value(&mut p.jac, k.to_string(), l);
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.qr, tr("Solve steps by QR"))
-            .on_hover_text(tr("Solve each step by QR instead of the normal equations (no squaring of the condition number; the path can differ by rounding on ill-conditioned problems)"));
-        ui.checkbox(&mut p.active_set, tr("Hold variables at their bounds"))
-            .on_hover_text(tr("Bounds: fix variables that a step would take out of range at the bound and solve again for the rest (instead of clipping each component)"));
-        ui.checkbox(&mut p.stopped_as_vignetted, tr("Drop stopped rays"))
-            .on_hover_text(tr("Drop stopped rays (total internal reflection, missing a surface) like vignetted rays instead of failing the evaluation"));
-    });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Gradient stop"))
-            .on_hover_text(tr("Stop when the largest cosine between the residuals and a variable's column is below this (0: no gradient test)"));
-        ui.add(
-            crate::widgets::Num::new(&mut p.gtol)
-                .range(0.0..=1.0)
-                .max_decimals(8),
-        ).labelled_by(lbl.id);
-    });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Config"));
-        small_edit(ui, &mut p.configs, 160.0, tr("Open system only")).labelled_by(lbl.id);
-    });
-    ui.label(
-        RichText::new(tr(
-            "To optimize several configurations together, list .zmx configuration numbers or state names separated by commas (configuration numbers of terms and variables follow this order).",
-        ))
-        .small()
-        .color(weak),
+fn settings_ui(ui: &mut Ui, p: &mut OptPanel) {
+    p.fields_ui(
+        ui,
+        "settings",
+        &[
+            "iters",
+            "jac",
+            "qr",
+            "active_set",
+            "stopped_as_vignetted",
+            "gtol",
+            "configs",
+        ],
     );
 }
 

@@ -14,8 +14,10 @@ use serde_json::{json, Map, Value};
 use crate::i18n::{tr, trf};
 use crate::theme;
 
+pub(crate) mod schema;
+
 /// 1 つの引数・設定の項目
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct ArgSpec {
     pub name: String,
     /// num・count・int・flag・str・choice・nums・path・json・surface
@@ -36,6 +38,16 @@ pub(crate) struct ArgSpec {
     pub label: Option<&'static str>,
     /// 数の下限（リング数 0 などを欄で止める）
     pub min: Option<f64>,
+    /// 下限そのものは入らない（刻みなど 0 より大きい数）
+    pub min_excl: bool,
+    /// 数の上限
+    pub max: Option<f64>,
+    /// 空の欄に薄く出す字（訳の鍵。無ければ既定値か「自動」）
+    pub hint: Option<&'static str>,
+    /// 選択肢の表示（訳の鍵、choices と同じ順。無ければ値のまま）
+    pub choice_labels: Vec<&'static str>,
+    /// 説明の訳の鍵（設計系のパネル。描くときに訳す。あれば doc より先）
+    pub tip: Option<&'static str>,
 }
 
 impl ArgSpec {
@@ -67,8 +79,9 @@ impl ArgSpec {
                         .collect()
                 })
                 .unwrap_or_default(),
-            label: None,
             min: v["min"].as_f64(),
+            max: v["max"].as_f64(),
+            ..Default::default()
         })
     }
 
@@ -110,6 +123,23 @@ impl ArgSpec {
             .unwrap_or_default()
     }
 
+    /// 説明（訳の鍵があれば今の言語に訳す）
+    pub(crate) fn doc_text(&self) -> &str {
+        match self.tip {
+            Some(k) => tr(k),
+            None => &self.doc,
+        }
+    }
+
+    /// 選択肢の表示（choice_labels の訳、無ければ値のまま）
+    pub(crate) fn choice_text(&self, v: &str) -> String {
+        self.choices
+            .iter()
+            .position(|c| c == v)
+            .and_then(|i| self.choice_labels.get(i))
+            .map_or_else(|| v.to_string(), |l| tr(l).to_string())
+    }
+
     /// 既定値を欄に書く形で（無ければ空）
     pub(crate) fn default_text(&self) -> String {
         value_text(&self.default)
@@ -133,9 +163,22 @@ impl ArgSpec {
         if v.is_null() {
             return Ok(None);
         }
-        if let (Some(m), Some(x)) = (self.min, v.as_f64()) {
-            if x < m {
-                return Err(trf("{} must be at least {}", &[&self.name, &m]));
+        // 並び（面の番号など）は要素ごとに
+        let xs: Vec<f64> = match &v {
+            Value::Array(a) => a.iter().filter_map(Value::as_f64).collect(),
+            x => x.as_f64().into_iter().collect(),
+        };
+        for x in xs {
+            if let Some(m) = self.min {
+                if self.min_excl && x <= m {
+                    return Err(trf("{} must be greater than {}", &[&self.name, &m]));
+                }
+                if x < m {
+                    return Err(trf("{} must be at least {}", &[&self.name, &m]));
+                }
+            }
+            if let Some(m) = self.max.filter(|&m| x > m) {
+                return Err(trf("{} must be at most {}", &[&self.name, &m]));
             }
         }
         Ok(Some(v))
@@ -186,6 +229,44 @@ impl ArgSpec {
                     Some(2) if v.len() == 1 => Value::Array(vec![num_json(v[0]); 2]),
                     _ => Value::Array(v.into_iter().map(num_json).collect()),
                 }
+            }
+            // 0 以上の整数の並び（面の番号など）
+            "counts" => {
+                let mut v = Vec::new();
+                for x in split(t) {
+                    let n = num(x)?;
+                    if n < 0.0 || n.fract() != 0.0 {
+                        return Err(trf("{} must be a non-negative integer", &[&self.name]));
+                    }
+                    v.push(json!(n as u64));
+                }
+                Value::Array(v)
+            }
+            // 番号か名前の並び（構成の番号か状態の名前。名前に空白があるのでカンマだけで区切る）
+            "keys" => Value::Array(
+                t.split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(|x| match x.parse::<u64>() {
+                        Ok(n) => json!(n),
+                        Err(_) => json!(x),
+                    })
+                    .collect(),
+            ),
+            // 選択肢のいくつか（チェックボックス）。知らない名前は誤り
+            "set" => {
+                let mut v = Vec::new();
+                for x in split(t) {
+                    // 大文字小文字は問わず、選択肢の綴りに
+                    let Some(c) = self.choices.iter().find(|c| c.eq_ignore_ascii_case(x)) else {
+                        return Err(bad());
+                    };
+                    v.push(json!(c));
+                }
+                if v.is_empty() {
+                    return Ok(Value::Null);
+                }
+                Value::Array(v)
             }
             // 面: 数字だけなら番号、ほかは名前（ブロックの面 `L1:0` など）
             "surface" => match t.parse::<u64>() {
@@ -714,10 +795,10 @@ pub(crate) fn form(
                                 if def.is_empty() {
                                     tr("(default)").to_string()
                                 } else {
-                                    trf("{} (default)", &[&def])
+                                    trf("{} (default)", &[&s.choice_text(&def)])
                                 }
                             } else {
-                                t.clone()
+                                s.choice_text(t)
                             };
                             egui::ComboBox::from_id_salt(("argchoice", salt, &s.name))
                                 .selected_text(shown)
@@ -728,22 +809,50 @@ pub(crate) fn form(
                                         changed = true;
                                     }
                                     for c in &s.choices {
-                                        if ui.selectable_label(t == c, c).clicked() {
+                                        if ui.selectable_label(t == c, s.choice_text(c)).clicked() {
                                             *t = if *c == def { String::new() } else { c.clone() };
                                             changed = true;
                                         }
                                     }
                                 }).response.accessible_name(s.title());
                         }
+                        "set" => {
+                                    // 選ばなければすべて（空の欄）
+                                    let mut on: Vec<String> =
+                                        split(t).map(str::to_string).collect();
+                                    for c in &s.choices {
+                                        let mut b = on.contains(c);
+                                        if ui.checkbox(&mut b, s.choice_text(c)).changed() {
+                                            if b {
+                                                on.push(c.clone());
+                                            } else {
+                                                on.retain(|x| x != c);
+                                            }
+                                            // 選択肢の順にそろえる
+                                            *t = s
+                                                .choices
+                                                .iter()
+                                                .filter(|x| on.contains(x))
+                                                .cloned()
+                                                .collect::<Vec<_>>()
+                                                .join(", ");
+                                            changed = true;
+                                        }
+                                    }
+                                }
                         _ => {
                             let hint = match (s.default_text(), s.ty.as_str()) {
+                                _ if s.hint.is_some() => tr(s.hint.unwrap_or_default()).to_string(),
                                 (d, _) if !d.is_empty() => d,
                                 (_, "nums") if s.required => tr("a, b, … (required)").to_string(),
                                 (_, "nums") => tr("Auto (a, b, …)").to_string(),
                                 _ if s.required => tr("required").to_string(),
                                 _ => tr("Auto").to_string(),
                             };
-                            let w = if matches!(s.ty.as_str(), "path" | "str" | "nums" | "surface") {
+                            let w = if matches!(
+                                s.ty.as_str(),
+                                "path" | "str" | "nums" | "surface" | "counts" | "keys"
+                            ) {
                                 180.0
                             } else {
                                 90.0
@@ -841,8 +950,8 @@ pub(crate) fn form(
 /// 欄の名前に乗せたときの説明（引数の名前・説明・単位・既定）
 fn tip(ui: &mut Ui, s: &ArgSpec) {
     ui.label(RichText::new(&s.name).monospace().strong());
-    if !s.doc.is_empty() {
-        ui.label(&s.doc);
+    if !s.doc_text().is_empty() {
+        ui.label(s.doc_text());
     }
     if !s.unit.is_empty() {
         ui.label(format!("[{}]", s.unit));
@@ -902,7 +1011,7 @@ fn choice_group(
             }
             for &k in g {
                 let r = ui.selectable_label(on == Some(k), specs[k].title());
-                let r = r.on_hover_text(&specs[k].doc);
+                let r = r.on_hover_text(specs[k].doc_text());
                 if r.clicked() {
                     for &j in g {
                         vals.remove(&specs[j].name);
@@ -942,16 +1051,8 @@ mod tests {
         ArgSpec {
             name: name.into(),
             ty: ty.into(),
-            default: Value::Null,
-            unit: String::new(),
-            doc: String::new(),
-            choices: Vec::new(),
             len,
-            repeat: false,
-            required: false,
-            conflicts: Vec::new(),
-            label: None,
-            min: None,
+            ..Default::default()
         }
     }
 

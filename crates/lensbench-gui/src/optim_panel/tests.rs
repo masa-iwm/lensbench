@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// 設定の欄に書く（GUI で打つのと同じ文字）
+fn put(p: &mut OptPanel, kv: &[(&str, &str)]) {
+    for (k, v) in kv {
+        p.set.insert(k.to_string(), v.to_string());
+    }
+}
+
 /// 欄の無い鍵の値は、表を通して保存しても読んだ形のまま（数に見える文字列も文字列のまま）
 #[test]
 fn columnless_keys_keep_their_json_type() {
@@ -22,18 +29,26 @@ fn dls_settings_round_trip() {
     for k in ["qr", "gtol", "active_set", "stopped_as_vignetted"] {
         assert!(v.get(k).is_none(), "{k}");
     }
-    p.qr = true;
-    p.active_set = true;
-    p.stopped_as_vignetted = true;
-    p.gtol = 1e-6;
+    put(
+        &mut p,
+        &[
+            ("qr", "true"),
+            ("active_set", "true"),
+            ("stopped_as_vignetted", "true"),
+            ("gtol", "1e-6"),
+        ],
+    );
     let v = p.params().unwrap();
     let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
     assert!(d.qr && d.active_set && d.stopped_as_vignetted);
     assert_eq!(d.gtol, 1e-6);
     let mut q = OptPanel::new();
     q.set_params(&v).unwrap();
-    assert!(q.qr && q.active_set && q.stopped_as_vignetted);
-    assert_eq!(q.gtol, 1e-6);
+    for k in ["qr", "active_set", "stopped_as_vignetted"] {
+        assert_eq!(q.val(k), json!(true), "{k}");
+    }
+    assert_eq!(q.val("gtol"), json!(1e-6));
+    assert_eq!(q.params().unwrap(), v);
 }
 
 /// 範囲の境界だけの項（semi・each の thickness）も欄から min・max を書ける
@@ -57,16 +72,13 @@ fn bound_fields() {
 /// 評価関数の単位は項が同じ単位のときだけ（スポットは µm、波面は波、混ざると無し）
 #[test]
 fn gux20_merit_unit() {
-    let mut p = OptPanel {
-        merit: "spot".into(),
-        ..Default::default()
-    };
+    let mut p = OptPanel::default();
     assert_eq!(merit_unit(&p), (1000.0, "µm"));
     p.terms.push(TermRow::new("centroid"));
     assert_eq!(merit_unit(&p).1, "µm");
     p.terms.push(TermRow::new("wavefront"));
     assert_eq!(merit_unit(&p).1, "");
-    p.merit = "none".into();
+    put(&mut p, &[("merit", "none")]);
     p.terms.retain(|t| t.ty == "wavefront");
     assert_eq!(merit_unit(&p).1, tr("waves"));
     p.terms.clear();
@@ -121,8 +133,7 @@ fn params_round_trip() {
     g.set("args", r#"{"f": 60, "passes": 1}"#);
     g.set("target", "0.001");
     p.terms.push(g);
-    p.configs = "1, 2".into();
-    p.merit = "none".into();
+    put(&mut p, &[("configs", "1, 2"), ("merit", "none")]);
     let v = p.params().unwrap();
     assert_eq!(
         v["vars"][0],
@@ -181,34 +192,50 @@ fn search_settings_round_trip() {
     }
     // Hammer だけ: 種・解の数は書き、始点は書かない。既定の欄は省く
     let mut h = OptPanel::new();
-    h.hammer_on = true;
-    h.hammer_rounds = 0;
-    h.hammer_seconds = 30.0;
+    put(
+        &mut h,
+        &[
+            ("hammer", "true"),
+            ("hammer.rounds", "0"),
+            ("hammer.seconds", "30"),
+        ],
+    );
     let v = h.params().unwrap();
     assert!(v.get("starts").is_none());
-    assert_eq!(
-        v["hammer"],
-        serde_json::json!({"rounds": 0, "seconds": 30.0})
-    );
+    assert_eq!(v["hammer"], json!({"rounds": 0, "seconds": 30.0}));
     let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
     let dh = d.hammer.unwrap();
     assert_eq!((dh.rounds, dh.seconds, dh.batch), (0, 30.0, 16));
     let mut q = OptPanel::new();
     q.set_params(&v).unwrap();
-    assert!(q.hammer_on);
-    assert_eq!(
-        (q.hammer_rounds, q.hammer_seconds, q.hammer_batch),
-        (0, 30.0, 16)
+    assert!(q.on("hammer"));
+    assert_eq!(q.params().unwrap(), v);
+    // 項目がみな既定でも、入れた組は書く
+    let mut h = OptPanel::new();
+    put(&mut h, &[("hammer", "true")]);
+    assert_eq!(h.params().unwrap()["hammer"], json!({}));
+    // 切った組の項目は書かない
+    put(&mut h, &[("hammer", ""), ("hammer.rounds", "3")]);
+    assert!(h.params().unwrap().get("hammer").is_none());
+    put(
+        &mut p,
+        &[
+            ("starts", "12"),
+            ("seed", "7"),
+            ("keep", "3"),
+            ("glass", "true"),
+        ],
     );
-    p.starts = 12;
-    p.seed = 7;
-    p.keep = 3;
-    p.glass_on = true;
     // 面が無ければ誤り
     assert!(p.params().is_err());
-    p.glass_surfaces = "1, 3,6".into();
-    p.glass_catalogs = "SCHOTT, OHARA".into();
-    p.glass_candidates = 5;
+    put(
+        &mut p,
+        &[
+            ("glass.surfaces", "1, 3,6"),
+            ("glass.catalogs", "SCHOTT, OHARA"),
+            ("glass.candidates", "5"),
+        ],
+    );
     let v = p.params().unwrap();
     let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
     assert_eq!((d.starts, d.seed, d.keep), (12, 7, 3));
@@ -218,11 +245,16 @@ fn search_settings_round_trip() {
     assert_eq!((g.candidates, g.passes), (5, 2));
     let mut q = OptPanel::new();
     q.set_params(&v).unwrap();
-    assert_eq!((q.starts, q.seed, q.keep), (12, 7, 3));
-    assert!(q.glass_on);
-    assert_eq!(q.glass_surfaces, "1, 3, 6");
-    assert_eq!(q.glass_catalogs, "SCHOTT, OHARA");
-    assert_eq!(q.glass_candidates, 5);
+    assert_eq!(
+        q.set.get("glass.surfaces").map(String::as_str),
+        Some("1, 3, 6")
+    );
+    assert_eq!(q.params().unwrap(), v);
+    // 数でない・下限より小さい値は誤り
+    put(&mut p, &[("glass.candidates", "0")]);
+    assert!(p.params().is_err());
+    put(&mut p, &[("glass.candidates", "x")]);
+    assert!(p.params().is_err());
 }
 
 /// 結果の置き換えた硝材: 面ごとに最後の材料、元に戻すときは最初の材料
@@ -268,8 +300,7 @@ fn result_glasses_first_and_last() {
 #[test]
 fn glass_filter_settings_round_trip() {
     let mut p = OptPanel::new();
-    p.glass_on = true;
-    p.glass_surfaces = "3".into();
+    put(&mut p, &[("glass", "true"), ("glass.surfaces", "3")]);
     let v = p.params().unwrap();
     for k in [
         "max_cost",
@@ -281,13 +312,18 @@ fn glass_filter_settings_round_trip() {
     ] {
         assert!(v["glass"].get(k).is_none(), "{k}");
     }
-    p.glass_max_cost = "2.5".into();
-    p.glass_max_resist[0] = "2".into();
-    p.glass_max_resist[4] = "3".into();
-    p.glass_status = [true, true, false, false, false];
-    p.glass_exclude = "N-LASF9, F2@OHARA".into();
-    p.glass_nd_step = 0.02;
-    p.glass_dpgf_step = "0.005".into();
+    put(
+        &mut p,
+        &[
+            ("glass.max_cost", "2.5"),
+            ("glass.max_cr", "2"),
+            ("glass.max_pr", "3"),
+            ("glass.status", "standard, preferred"),
+            ("glass.exclude", "N-LASF9, F2@OHARA"),
+            ("glass.nd_step", "0.02"),
+            ("glass.dpgf_step", "0.005"),
+        ],
+    );
     let v = p.params().unwrap();
     let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
     let g = d.glass.unwrap();
@@ -303,16 +339,81 @@ fn glass_filter_settings_round_trip() {
     );
     let mut q = OptPanel::new();
     q.set_params(&v).unwrap();
-    assert_eq!(q.glass_max_cost, "2.5");
-    assert_eq!(q.glass_max_resist, ["2", "", "", "", "3"].map(String::from));
-    assert_eq!(q.glass_status, p.glass_status);
-    assert_eq!(q.glass_exclude, "N-LASF9, F2@OHARA");
-    assert_eq!(
-        (q.glass_nd_step, q.glass_dpgf_step.as_str()),
-        (0.02, "0.005")
-    );
-    p.glass_max_cost = "x".into();
+    assert_eq!(q.params().unwrap(), v);
+    put(&mut p, &[("glass.max_cost", "x")]);
     assert!(p.params().is_err());
+    // 知らない状態・0 以下の刻みは誤り
+    put(&mut p, &[("glass.max_cost", ""), ("glass.status", "gold")]);
+    assert!(p.params().is_err());
+    put(&mut p, &[("glass.status", ""), ("glass.nd_step", "0")]);
+    assert!(p.params().is_err());
+}
+
+/// 保存した設定の読み込み: 状態の名前は大文字小文字を問わず選択肢の綴りに。読めない値は欄に残して走らせる前に止める。
+/// 切った組の誤った値は止めない。構成の名前は空白を含んでよい（カンマだけで区切る）
+#[test]
+fn loading_keeps_bad_values_and_skips_off_sections() {
+    let mut q = OptPanel::new();
+    q.set_params(&json!({"glass": {"surfaces": [3], "status": ["Standard"]}, "iters": 0}))
+        .unwrap();
+    assert_eq!(
+        q.set.get("glass.status").map(String::as_str),
+        Some("standard")
+    );
+    assert_eq!(q.set.get("iters").map(String::as_str), Some("0"));
+    assert!(q.params().is_err());
+    let mut p = OptPanel::new();
+    put(&mut p, &[("glass.max_cost", "x"), ("spread", "0")]);
+    assert!(p.params().is_err());
+    put(&mut p, &[("spread", "")]);
+    assert!(p.params().is_ok());
+    put(&mut p, &[("configs", "Zoom 1, 2")]);
+    assert_eq!(p.params().unwrap()["configs"], json!(["Zoom 1", 2]));
+}
+
+/// 欄の型・既定・下限は設定の型のスキーマから（GUI に既定値を書かない）
+#[test]
+fn fields_from_schema() {
+    let s = fields::specs();
+    let f = |n: &str| {
+        s.iter()
+            .find(|x| x.name == n)
+            .unwrap_or_else(|| panic!("{n}"))
+    };
+    let d = lensbench_design::dls_spec::OptimizeParams::default();
+    assert_eq!(
+        (f("iters").ty.as_str(), f("iters").default.clone()),
+        ("count", json!(d.iters))
+    );
+    assert_eq!(f("jac").ty, "choice");
+    assert_eq!(f("jac").choices, ["auto", "fd", "forward"]);
+    assert_eq!(f("merit").choices.len(), f("merit").choice_labels.len());
+    assert_eq!(
+        f("reference").choices.len(),
+        f("reference").choice_labels.len()
+    );
+    assert_eq!(f("hammer").ty, "flag");
+    assert_eq!(f("hammer").default, json!(false));
+    let h = lensbench_design::dls_spec::HammerParams::default();
+    assert_eq!(f("hammer.batch").default, json!(h.batch));
+    assert_eq!(f("hammer.batch").min, Some(1.0));
+    assert_eq!(f("best_asphere.terms").max, Some(7.0));
+    assert_eq!(f("glass.surfaces").ty, "counts");
+    assert_eq!(f("glass.catalogs").ty, "str");
+    assert!(f("glass.catalogs").repeat);
+    assert_eq!(f("glass.dpgf_step").ty, "num");
+    assert!(f("glass.nd_step").min_excl);
+    // 説明は訳の鍵のまま持つ（描くときに今の言語へ訳す）
+    assert_eq!(
+        f("qr").tip,
+        FIELDS.iter().find(|x| x.name == "qr").map(|x| x.tip)
+    );
+    assert!(f("qr").doc.is_empty());
+    // 欄の名前はみな別
+    let mut names: Vec<&str> = s.iter().map(|x| x.name.as_str()).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), s.len());
 }
 
 /// 構成ごとの置き換え: 構成ごとの最後の材料と、置き換えなかった構成は None。固定の dn・disp は 0 にし、元に戻すときは前の値

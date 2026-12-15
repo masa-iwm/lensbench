@@ -80,9 +80,10 @@ pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
 
 /// 評価関数の値の倍率と単位。項がスポット（と重心）だけなら µm、波面・OPD・Zernike だけなら波、ほかは単位なし
 pub(crate) fn merit_unit(p: &OptPanel) -> (f64, &'static str) {
+    let merit = p.merit();
     let mut kinds: Vec<&str> = p.terms.iter().map(|t| t.ty.as_str()).collect();
-    if p.merit != "none" {
-        kinds.push(p.merit.as_str());
+    if merit != "none" {
+        kinds.push(merit.as_str());
     }
     let all = |set: &[&str]| !kinds.is_empty() && kinds.iter().all(|k| set.contains(k));
     if all(&["spot", "centroid"]) {

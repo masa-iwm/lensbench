@@ -379,15 +379,15 @@ fn flow_system_settings_camera() {
     assert!(b.get("exposure_s").is_none(), "[camera] {b}");
 }
 
-/// 最適化: パネルを開く → 既定の評価関数を「RMS spot」に → 評価する → 評価関数に項を足す
+/// 最適化: パネルを開く → 既定の評価関数を「RMS wavefront」に（設定の欄の選択）→ 評価する → 評価関数に項を足す
 #[test]
 fn flow_optimize() {
     let mut d = Drive::new("optimize", open(P6));
     d.menu(&["Panels", "Optimize"]);
-    d.press("RMS spot");
+    d.choose("Default", 0, "RMS wavefront");
     assert_eq!(
-        d.app().c.d.p.opt.merit,
-        "spot",
+        d.app().c.d.p.opt.merit(),
+        "wavefront",
         "[optimize] the merit was not set"
     );
     d.press("Evaluate");

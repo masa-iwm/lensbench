@@ -2652,3 +2652,12 @@ Spectrum and emission from	スペクトルと出方
 Catalog light source	カタログの光源
 Writes the item's spectrum and emission into the source to change them (the project no longer refers to the catalog item)	品のスペクトルと出方を光源に写し、変えられるようにします（プロジェクトはカタログの品を参照しなくなります）
 Off-axis mirror: R = {} mm, off-axis {} mm ({}°), reflected focal length {} mm, diameter {} mm	軸外ミラー: R = {} mm、軸外 {} mm（{}°）、反射焦点距離 {} mm、径 {} mm
+Max CR class	CR の等級の上限
+Max FR class	FR の等級の上限
+Max SR class	SR の等級の上限
+Max AR class	AR の等級の上限
+Max PR class	PR の等級の上限
+nd step	nd の刻み
+vd step	vd の刻み
+{} must be greater than {}	{} は {} より大きく
+{} must be at most {}	{} は {} 以下

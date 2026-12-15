@@ -457,6 +457,7 @@ pub struct OptimizeParams {
     #[schemars(extend("x-min" = 1))]
     pub rings: usize,
     /// 反復の上限
+    #[schemars(extend("x-min" = 1))]
     pub iters: usize,
     /// ヤコビアンの求め方
     pub jac: Jac,
@@ -483,6 +484,7 @@ pub struct OptimizeParams {
     #[schemars(extend("x-min" = 1))]
     pub keep: usize,
     /// 大域の探索で範囲の無い変数を振る幅（目安の大きさ max(|値|, 種類ごとの目安) に対する比）
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub spread: f64,
     /// Hammer（省けばしない）: 局所の最適化か大域の探索の後に、良い解の変数を大きく振っては詰めることを繰り返す
     /// （[`lensbench_optim::hammer`]）。seed・keep・spread はこの設定と共通
