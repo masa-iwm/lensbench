@@ -390,3 +390,33 @@ fn a_detector_in_glass_stays_a_detector() {
         1
     );
 }
+
+/// 空気中の膜の面（ND など）の板は、面を並べたブロックの id が物の名前になる。面の出どころを渡さずに系だけで作る
+/// 場面（非順次の解析）でも、系の要素の名前から付ける（前は `plane1` などだった）
+#[test]
+fn a_coated_plane_is_named_after_its_block() {
+    let p = project(
+        r#"[{"type": "stop", "semi": 2}, {"type": "air", "t": 10},
+            {"type": "surfaces", "id": "ND", "surfaces": [{"coating": "I.5", "semi": 4}]},
+            {"type": "air", "t": 20}]"#,
+        "",
+    );
+    let sc = Scene::from_project(&p, &env()).unwrap();
+    let planes: Vec<_> = sc
+        .objects
+        .iter()
+        .filter(|o| o.kind == ObjectKind::Plane)
+        .collect();
+    assert_eq!(planes.len(), 1, "{:?}", sc.objects);
+    assert_eq!(planes[0].name, "ND");
+    let x = &expansions(&p, &env()).unwrap()[0].1;
+    let mut sc = Scene::new();
+    sc.add_system("system", &x.system, None).unwrap();
+    sc.finish().unwrap();
+    let names: Vec<(ObjectKind, &str)> = sc
+        .objects
+        .iter()
+        .map(|o| (o.kind, o.name.as_str()))
+        .collect();
+    assert!(names.contains(&(ObjectKind::Plane, "ND")), "{names:?}");
+}

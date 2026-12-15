@@ -10,15 +10,14 @@
 //! - 光線は面ごとの交点を結ぶ。けられた光線はけられた面まで、エラーの光線は止まった面の手前まで描く。
 
 use lensbench_core::elements::air_after;
-use lensbench_core::freeform;
 use lensbench_core::math::*;
-use lensbench_core::shape::Shape;
 use lensbench_core::surface::{Aperture, Surface};
 use lensbench_core::system::Frame;
-use lensbench_core::trace::{sag, sag_toroidal};
 use lensbench_core::{Error, FieldSel, Result, System};
 
+mod face;
 mod free_order;
+pub use face::Face;
 #[doc(hidden)]
 pub use free_order::free_points;
 
@@ -191,162 +190,6 @@ pub fn unfold_maps(s: &System) -> Vec<(Unfold, Unfold)> {
     out
 }
 
-/// 回転対称な面（局所座標で z = sag(r)、半径 semi まで。その外は外径 rim まで平ら）
-#[derive(Debug, Clone)]
-pub struct Face {
-    pub frame: Frame,
-    pub c: f64,
-    pub k: f64,
-    pub asph: Vec<f64>,
-    /// x・y に依る面（トロイダル面: c・k・asph は y の曲線、cx は x の回転の曲率。
-    /// Zernike・Grid Sag の面: `free` に面のデータ）
-    pub toroidal: bool,
-    /// Zernike・Grid Sag の面（形は [`lensbench_core::freeform::sag_xy`]）
-    pub free: Option<Box<Surface>>,
-    pub cx: f64,
-    pub semi: f64,
-    /// 面番号
-    pub surf: usize,
-}
-
-impl Face {
-    fn from_surface(d: &Surface, frame: Frame, semi: f64, surf: usize) -> Face {
-        let sh = d.shape();
-        let free = sh.is_freeform();
-        // Cylinder Fresnel の基板は y だけの関数（回転半径が無限のトロイダル面と同じ形）。
-        // Fresnel は平面に描く（屈折の傾きだけを持つ）
-        let toroidal = matches!(sh, Shape::Toroid { .. } | Shape::Cylinder(_)) || free;
-        let curved = free
-            || matches!(
-                sh,
-                Shape::Conic { .. }
-                    | Shape::EvenAsphere(_)
-                    | Shape::Toroid { .. }
-                    | Shape::Cylinder(_)
-                    | Shape::ConicTilted { .. }
-            );
-        let mut semi = semi;
-        // 半球を超える面は、サグが決まる半径までにする
-        if curved && d.c != 0.0 && 1.0 + d.k > 0.0 {
-            let rmax = 1.0 / (d.c.abs() * (1.0 + d.k).sqrt());
-            semi = semi.min(rmax * (1.0 - 1e-9));
-        }
-        Face {
-            frame,
-            c: if curved { d.c } else { 0.0 },
-            k: if curved { d.k } else { 0.0 },
-            asph: if free
-                || matches!(
-                    sh,
-                    Shape::EvenAsphere(_) | Shape::Toroid { .. } | Shape::Cylinder(_)
-                ) {
-                d.asph().to_vec()
-            } else {
-                Vec::new()
-            },
-            toroidal,
-            cx: match sh {
-                Shape::Toroid { cx, .. } => cx,
-                _ => 0.0,
-            },
-            free: free.then(|| Box::new(d.clone())),
-            semi,
-            surf,
-        }
-    }
-
-    /// 局所の半径 r でのサグ（semi の外は semi でのサグ）
-    pub fn sag(&self, r: f64) -> f64 {
-        let r = r.abs().min(self.semi);
-        sag(self.c, self.k, &self.asph, r * r).0
-    }
-
-    /// トロイダル面のサグと傾き（semi の外は semi の円の上の値）
-    fn sag_tor(&self, x: f64, y: f64) -> (f64, f64, f64) {
-        let r = x.hypot(y);
-        let (x, y) = if r > self.semi {
-            (x * self.semi / r, y * self.semi / r)
-        } else {
-            (x, y)
-        };
-        if let Some(d) = &self.free {
-            let v = freeform::sag_xy(d, x, y);
-            if v.0.is_finite() && v.1.is_finite() && v.2.is_finite() {
-                return v;
-            }
-            // Grid Sag の格子の外は基準の面で描く
-            let (z, dz) = sag(self.c, self.k, &self.asph, x * x + y * y);
-            return (z, 2.0 * dz * x, 2.0 * dz * y);
-        }
-        sag_toroidal(self.c, self.k, &self.asph, self.cx, x, y)
-    }
-
-    /// 局所の (x, y) の点の大域座標（semi の外は平ら）
-    pub fn point(&self, x: f64, y: f64) -> V3 {
-        let z = if self.toroidal {
-            self.sag_tor(x, y).0
-        } else {
-            self.sag(x.hypot(y))
-        };
-        self.to_global([x, y, z])
-    }
-
-    /// 局所の (x, y) での単位法線（大域、局所の +z 側を向く）
-    pub fn normal(&self, x: f64, y: f64) -> V3 {
-        let r = x.hypot(y);
-        let n = if self.toroidal && r < self.semi {
-            let (_, zx, zy) = self.sag_tor(x, y);
-            normalize([-zx, -zy, 1.0])
-        } else if r >= self.semi || r == 0.0 {
-            [0.0, 0.0, 1.0]
-        } else {
-            let (_, dz) = sag(self.c, self.k, &self.asph, r * r);
-            normalize([-2.0 * dz * x, -2.0 * dz * y, 1.0])
-        };
-        mv(&self.frame.r, n)
-    }
-
-    pub fn to_global(&self, l: V3) -> V3 {
-        add(self.frame.o, mv(&self.frame.r, l))
-    }
-
-    pub fn axis(&self) -> V3 {
-        col(&self.frame.r, 2)
-    }
-
-    /// 半径 rim までの面の箱を put に渡す。回転対称の面は局所 z が一定の円の重なりなので、半径ごとの円の
-    /// 箱を式で（中心 ± 半径 × 軸に直交する成分）出す。半径は網（[`crate::mesh`] の既定 16 輪）を含む
-    /// 32 輪と rim。トロイダル・自由曲面は周を細かく取った点で見る
-    pub fn extent(&self, rim: f64, put: &mut impl FnMut(V3)) {
-        const NR: usize = 32;
-        const NA: usize = 256;
-        put(self.point(0.0, 0.0));
-        if rim <= 0.0 {
-            return;
-        }
-        let top = if self.semi > 0.0 { self.semi } else { rim };
-        let mut radii: Vec<f64> = (1..=NR).map(|i| top * i as f64 / NR as f64).collect();
-        if rim > top {
-            radii.push(rim);
-        }
-        for r in radii {
-            if self.toroidal {
-                for a in 0..NA {
-                    let t = 2.0 * std::f64::consts::PI * a as f64 / NA as f64;
-                    put(self.point(r * t.cos(), r * t.sin()));
-                }
-            } else {
-                circle_extent(&self.frame, self.sag(r), r, put);
-            }
-        }
-    }
-
-    /// 球面（または平面）か: 円錐係数・非球面係数がない
-    pub fn is_spherical(&self) -> bool {
-        !self.toroidal && self.k == 0.0 && self.asph.iter().all(|&a| a == 0.0)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolidKind {
     /// ガラスの立体（材料あり）
@@ -488,7 +331,7 @@ fn rect_corners(d: &Surface, f: &Face) -> Option<Vec<V3>> {
     let Aperture::Rect { hx, hy, dx, dy } = d.ap else {
         return None;
     };
-    if f.c != 0.0 || f.toroidal || f.free.is_some() || f.asph.iter().any(|&a| a != 0.0) {
+    if f.c != 0.0 || f.asymmetric() || f.free.is_some() || f.asph.iter().any(|&a| a != 0.0) {
         return None;
     }
     Some(
@@ -743,6 +586,17 @@ fn circle_extent(f: &Frame, z: f64, r: f64, put: &mut impl FnMut(V3)) {
     put(add(c, d));
 }
 
+/// 軸外の切り出し: 偏心した円の開口（中心 (dx, dy)、半径 max）。描くのはその円だけ（軸外放物面鏡の親の面の大きな円板を
+/// 描かない）。中心の穴（min）は描かない
+fn cut_out(d: &Surface) -> Option<([f64; 2], f64)> {
+    match d.ap {
+        Aperture::Circular { max, dx, dy, .. } if max > 0.0 && (dx != 0.0 || dy != 0.0) => {
+            Some(([dx, dy], max))
+        }
+        _ => None,
+    }
+}
+
 fn surface_semi(d: &Surface) -> f64 {
     let mut s = d.semi;
     if s <= 0.0 {
@@ -875,7 +729,23 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 let cb = s.surfaces[*j].is_coord_break();
                 let p = free.get(j).copied().unwrap_or(Some(e.p));
                 if let Some(p) = p.filter(|_| *j >= first.max(1) && !(opt.unfold && cb)) {
-                    pts.push(maps[*j].0.point(p));
+                    let p = maps[*j].0.point(p);
+                    // 鏡の手前の座標ブレークの点が、鏡に当たる点より先（光線の延長の上）なら除く（どの鏡でも。
+                    // 鏡を突き抜けて戻る線は描かない）。軸外の鏡の切り出しの中心の座標ブレークは、切り出しの手前で
+                    // 当たる光線では鏡の向こうになる
+                    if s.surfaces[*j].is_mirror() && cbs.last() == Some(&true) && pts.len() >= 2 {
+                        let (a, b) = (pts[pts.len() - 2], pts[pts.len() - 1]);
+                        let (ab, ap) = (sub(b, a), sub(p, a));
+                        let lap = dot(ap, ap);
+                        let t = if lap > 0.0 { dot(ab, ap) / lap } else { 0.0 };
+                        let off = sub(ab, scale(ap, t));
+                        if t > 1.0 + 1e-12 && norm(off) <= 1e-9 * (1.0 + lap.sqrt()) {
+                            // 切られる点は座標ブレークでないので、最後の点を除いても番号は変わらない
+                            pts.pop();
+                            cbs.pop();
+                        }
+                    }
+                    pts.push(p);
                     cbs.push(cb);
                 }
             }
@@ -949,10 +819,20 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             continue;
         }
         // 面の形はクリア半径 + チップゾーンまで（その外は平ら）
-        let (sa, sb) = (semi_of(a) + da.chip_zone, semi_of(b) + db.chip_zone);
+        let (mut sa, mut sb) = (semi_of(a) + da.chip_zone, semi_of(b) + db.chip_zone);
         // ガラスの立体は前の面から出る区間で描く（BS の斜面で反射した後のキューブなど）
-        let fa = Face::from_surface(da, f_out(a).expect("frame of an active surface"), sa, a);
-        let fb = Face::from_surface(db, f_in(b).expect("frame of an active surface"), sb, b);
+        let mut fa = Face::from_surface(da, f_out(a).expect("frame of an active surface"), sa, a);
+        let mut fb = Face::from_surface(db, f_in(b).expect("frame of an active surface"), sb, b);
+        // 2 面が同じ軸外の切り出しなら、切り出しの円柱で描く
+        let mut cut = false;
+        if let (Some(ca), Some(cb)) = (cut_out(da), cut_out(db)) {
+            if ca == cb {
+                fa = fa.cut_at(ca.0, ca.1 + da.chip_zone);
+                fb = fb.cut_at(cb.0, cb.1 + db.chip_zone);
+                (sa, sb) = (fa.semi, fb.semi);
+                cut = true;
+            }
+        }
         let mut ka = key_of(&fa);
         let mut kb = key_of(&fb);
         if ka > kb {
@@ -963,8 +843,13 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             continue;
         }
         keys.push(ka);
-        // 外径は 2 面の半径と、玉の固定した機械半径（OpticStudio の Mech Semi-Dia）の大きい方
-        let rim = sa.max(sb).max(s.fixed_mech(a));
+        // 外径は 2 面の半径と、玉の固定した機械半径（OpticStudio の Mech Semi-Dia）の大きい方。機械半径は親の頂点からの
+        // 半径なので、軸外の切り出しには使わない（切り出しの中心のまわりに大きな輪ができる）
+        let rim = if cut {
+            sa.max(sb)
+        } else {
+            sa.max(sb).max(s.fixed_mech(a))
+        };
         if rim <= 0.0 {
             continue;
         }
@@ -1003,6 +888,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             continue;
         }
         let f = Face::from_surface(d, f_in(j).expect("frame of an active surface"), semi, j);
+        // 軸外の鏡は切り出しの円だけ
+        let f = match cut_out(d) {
+            Some((off, r)) => f.cut_at(off, r),
+            None => f,
+        };
+        let semi = f.semi;
         let k = key_of(&f);
         if keys.contains(&k) {
             continue;
@@ -1017,13 +908,15 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         let v = sub(f.frame.o, from);
         let sgn = if dot(v, f.axis()) < 0.0 { -1.0 } else { 1.0 };
         let th = (semi / 10.0).max(1e-3);
-        // 裏の面は、鏡の縁のサグから厚さだけ離した平面
-        let zr = f.sag(semi);
-        let zb = if sgn > 0.0 {
-            zr.max(0.0) + th
+        // 裏の面は、鏡の面（描く円の中）から厚さだけ離した、軸に直交する平面
+        // （頂点を中心に描く面は頂点の z = 0 も含める。軸外の切り出しは頂点を含まない）
+        let (zlo, zhi) = if f.off == [0.0; 2] {
+            let zr = f.sag(semi);
+            (zr.min(0.0), zr.max(0.0))
         } else {
-            zr.min(0.0) - th
+            f.z_range()
         };
+        let zb = if sgn > 0.0 { zhi + th } else { zlo - th };
         let back = Face {
             frame: Frame {
                 o: f.to_global([0.0, 0.0, zb]),
@@ -1036,6 +929,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             free: None,
             cx: 0.0,
             semi,
+            off: f.off,
             surf: j,
         };
         nm += 1;
@@ -1219,6 +1113,7 @@ fn face_key(f: &Face) -> Vec<i64> {
     k.extend(f.axis().iter().map(|&v| q(v)));
     k.push(q(f.c * 1e3));
     k.push(q(f.cx * 1e3));
+    k.extend(f.off.iter().map(|&v| q(v)));
     k
 }
 

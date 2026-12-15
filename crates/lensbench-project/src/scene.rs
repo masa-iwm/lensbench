@@ -212,6 +212,19 @@ fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<
     })
 }
 
+/// 系 s の面 j を含む要素（[`System::units`]、自動で作ったものを除く）のうち、いちばん狭いものの名前
+fn unit_of(s: &System, j: usize) -> Option<&str> {
+    s.units
+        .iter()
+        .filter(|u| !u.auto && !u.name.is_empty())
+        .filter_map(|u| {
+            let sp = u.spans.iter().find(|sp| sp[0] <= j && j <= sp[1])?;
+            Some((sp[1] - sp[0], u.name.as_str()))
+        })
+        .min_by_key(|x| x.0)
+        .map(|x| x.1)
+}
+
 /// 系 s の面 j が場面の物になるか（[`Scene`] に入れたときと同じ判定。像面の後・数えない面・ダミー面は false）
 pub(crate) fn is_object(s: &System, j: usize) -> bool {
     if j > s.image() || !counts(s, j) {
@@ -376,8 +389,10 @@ impl Scene {
                     k
                 }
                 None => {
+                    // 物の名前: 展開の面の出どころのブロック、無ければ系の要素（読み込んだプロジェクトの系）
                     let name = map
                         .and_then(|m| m[j].blocks.first().cloned())
+                        .or_else(|| unit_of(s, j).map(str::to_string))
                         .unwrap_or_default();
                     let o = self.objects.len();
                     self.objects.push(Object {

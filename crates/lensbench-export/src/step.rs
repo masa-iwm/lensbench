@@ -1000,7 +1000,7 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
     // 立体
     let mut items = Vec::new();
     for sd in &sc.solids {
-        let tor = sd.front.toroidal || sd.back.toroidal;
+        let tor = sd.front.asymmetric() || sd.back.asymmetric();
         items.push(if tor {
             solid_spline(&mut e, sd, o)
         } else {
@@ -1043,7 +1043,7 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
     }
     for p in &sc.plates {
         let f = &p.face;
-        if f.toroidal {
+        if f.asymmetric() {
             // 縁は平面の円でないので、縁の点を補間した曲線
             let ax = Axes {
                 o: f.frame.o,

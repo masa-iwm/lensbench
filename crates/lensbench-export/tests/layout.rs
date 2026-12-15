@@ -1199,3 +1199,153 @@ fn prism_dims_are_measured_from_the_ports() {
         assert_eq!(got.len(), 3, "{prism}: {got:?}");
     }
 }
+
+/// 軸外放物面鏡は親の面の大きな円板でなく、切り出し（中心 off_axis・半径 semi の円）だけを描く。
+/// 2D の断面・3D の網・STEP のどれも、切り出しの中心から半径（と厚さ）の中に収まる
+#[test]
+fn off_axis_mirror_is_drawn_as_its_cut_out() {
+    // 90° の軸外放物面鏡: 反射焦点距離 50.8、親の焦点距離 25.4、軸外の距離 50.8、半径 12.7
+    let (pfl, oad, semi) = (25.4, 50.8, 12.7);
+    for off in [[0.0, oad], [oad, 0.0], [0.6 * oad, -0.8 * oad]] {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 10}}, "blocks": [
+                {{"type": "stop"}}, {{"type": "air", "t": 20}},
+                {{"type": "mirror", "off_axis": [{}, {}], "surface": {{"radius": {}, "conic": -1, "semi": {semi}}}}},
+                {{"type": "air", "t": 50.8}}]}}"#,
+            off[0],
+            off[1],
+            -2.0 * pfl
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env::for_file(
+            format!("{ROOT}/examples/projects/x.json").as_ref(),
+            &[],
+            None,
+        );
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let mirrors: Vec<_> = sc
+            .solids
+            .iter()
+            .filter(|sd| sd.kind == SolidKind::Mirror)
+            .collect();
+        assert_eq!(mirrors.len(), 1, "{off:?}");
+        let sd = mirrors[0];
+        assert!((sd.rim - semi).abs() < 1e-9, "{off:?}: rim {}", sd.rim);
+        assert_eq!(sd.front.off, off);
+        // 描く円の中心は、主光線（軸上の視野の瞳の中心）が鏡に当たる点
+        let center = sd.front.point(0.0, 0.0);
+        let chief = sc.rays.iter().find(|r| r.px == 0.0 && r.py == 0.0).unwrap();
+        let hit = chief
+            .points
+            .iter()
+            .map(|&p| norm(sub(p, center)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(hit < 1e-9, "{off:?}: {hit}");
+        // 光線は鏡の向こうへはみ出して戻らない（切り出しの中心の座標ブレークの点を描かない）
+        for r in &sc.rays {
+            for w in r.points.windows(3) {
+                let (u, v) = (sub(w[1], w[0]), sub(w[2], w[1]));
+                let (nu, nv) = (norm(u), norm(v));
+                assert!(
+                    nu.min(nv) < 1e-9 || dot(u, v) > -0.5 * nu * nv,
+                    "{off:?}: {:?}",
+                    r.points
+                );
+            }
+        }
+        // 鏡の厚さは半径の 1/10 + 縁の矢高の差。網の点は中心から半径と厚さの中
+        let (zlo, zhi) = sd.front.z_range();
+        let reach = semi.hypot(zhi - zlo + semi / 10.0) + 1e-9;
+        let far = |pts: &[V3]| {
+            pts.iter()
+                .map(|&p| norm(sub(p, center)))
+                .fold(0.0, f64::max)
+        };
+        let ms = mesh::meshes(&sc, &Options3D::default(), None);
+        let m = ms
+            .iter()
+            .find(|m| m.kind == mesh::MeshKind::Mirror)
+            .unwrap();
+        assert!(far(&m.pos) <= reach, "{off:?}: {} > {reach}", far(&m.pos));
+        assert!(closed_volume(m) > 0.0, "{off:?}");
+        // 体積は切り出しの円の面積 × 厚さの幅の中
+        let area = std::f64::consts::PI * semi * semi;
+        let v = closed_volume(m);
+        assert!(
+            v > area * semi / 10.0 * 0.95 && v < area * (zhi - zlo + semi / 10.0),
+            "{off:?}: {v}"
+        );
+        // 2D の断面
+        for sec in [
+            scene::solid_section(sd, 64),
+            scene::solid_section_xz(sd, 64),
+        ] {
+            assert!(far(&sec) <= reach, "{off:?}");
+        }
+        // STEP は B スプラインの立体 1 つ（面の点は切り出しの中）
+        let mut b = Vec::new();
+        let rep = step::write_step(&mut b, &sc, &Default::default()).unwrap();
+        assert_eq!(rep.solids, 1);
+        let t = String::from_utf8(b).unwrap();
+        let k = check_step(&t);
+        assert_eq!(k["MANIFOLD_SOLID_BREP"], 1);
+        assert!(k.contains_key("B_SPLINE_SURFACE_WITH_KNOTS"), "{off:?}");
+        // 場面の箱も切り出しの大きさ（親の円板なら軸外の距離 + 半径に広がる）
+        let (lo, hi) = sc.bounds();
+        let span = norm(sub(hi, lo));
+        assert!(span < 20.0 + 50.8 + 4.0 * semi, "{off:?}: {span}");
+    }
+}
+
+/// 2 面が同じ偏心した円の開口の玉は、切り出しの円柱で描き、外径に親の頂点からの機械半径を混ぜない
+#[test]
+fn off_axis_lens_cut_out_ignores_the_parent_mech_semi() {
+    let txt = r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4}, "blocks": [
+        {"type": "stop"}, {"type": "air", "t": 10},
+        {"type": "lens", "id": "L", "source": {"surfaces": [
+            {"radius": 60, "t": 4, "medium": "N-BK7", "semi": 20, "aperture": {"type": "circular", "max": 5, "dy": 8}},
+            {"radius": -60, "semi": 20, "aperture": {"type": "circular", "max": 5, "dy": 8}}]}},
+        {"type": "air", "t": 40}]}"#;
+    let p = lensbench_project::Project::from_json(txt).unwrap();
+    let env = lensbench_project::Env::for_file(
+        format!("{ROOT}/examples/projects/x.json").as_ref(),
+        &[format!("{ROOT}/tests/glass").into()],
+        None,
+    );
+    let mut s = lensbench_project::expand(&p, &env, &Default::default())
+        .unwrap()
+        .system;
+    s.edit_raw(|rx| {
+        for d in rx.surfaces.iter_mut() {
+            if !d.mat.is_air() {
+                d.mech_semi = Some(25.0);
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(s.fixed_mech(3) >= 25.0 || s.fixed_mech(2) >= 25.0);
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let glass: Vec<_> = sc
+        .solids
+        .iter()
+        .filter(|sd| sd.kind == SolidKind::Glass)
+        .collect();
+    assert_eq!(glass.len(), 1);
+    let sd = glass[0];
+    assert!((sd.rim - 5.0).abs() < 1e-9, "rim {}", sd.rim);
+    assert_eq!(sd.front.off, [0.0, 8.0]);
+    let c = sd.front.point(0.0, 0.0);
+    let ms = mesh::meshes(&sc, &Options3D::default(), None);
+    let m = ms.iter().find(|m| m.kind == mesh::MeshKind::Glass).unwrap();
+    let far = m.pos.iter().map(|&p| norm(sub(p, c))).fold(0.0, f64::max);
+    assert!(far < 5.0f64.hypot(5.0), "{far}");
+    assert!(closed_volume(m) > 0.0);
+    let mut b = Vec::new();
+    let rep = step::write_step(&mut b, &sc, &Default::default()).unwrap();
+    assert_eq!(rep.solids, 1);
+    check_step(&String::from_utf8(b).unwrap());
+}
