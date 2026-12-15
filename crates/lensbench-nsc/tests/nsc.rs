@@ -788,6 +788,42 @@ fn solid_prisms_are_closed() {
     );
 }
 
+/// 中空のコーナーキューブの主光線（光軸をずらさない）は 3 枚の鏡の稜を通って頂点に当たる。同じ点で 2 枚の鏡の間を
+/// 行き来して出来事の数の上限で止まらず、入りと逆向きに戻る
+#[test]
+fn hollow_corner_cube_chief_ray_returns() {
+    let env = env();
+    for prism in [
+        r#"{"type": "prism", "kind": "corner_cube", "size": 12}"#,
+        r#"{"type": "prism", "kind": "roof", "size": 6, "length": 8}"#,
+    ] {
+        let p = prism_project(prism, 10.0);
+        let xs = expansions(&p, &env).unwrap();
+        let sc = Scene::from_project(&p, &env).unwrap();
+        let s = &xs[0].1.system;
+        let coat = Coatings::for_system(s).unwrap();
+        let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+        // 絞りの後ろ 15 mm（像面とプリズムの間）から光軸に沿って
+        let k = [0.0, 0.0, 1.0];
+        let r = s.frames().obj.r;
+        let mut out = Vec::new();
+        for st in StartRay::unpolarized([0.0, 0.0, 15.0], k, &r, 1.0) {
+            tr.trace(&st, 0, true, &mut out);
+        }
+        let main = out
+            .iter()
+            .max_by(|a, b| a.power.total_cmp(&b.power))
+            .unwrap();
+        assert!(
+            !matches!(main.end, End::Truncated),
+            "{prism}: {:?}",
+            main.end
+        );
+        assert!(main.hits.len() < 10, "{prism}: {} events", main.hits.len());
+        assert!(main.k[2] < -1.0 + 1e-12, "{prism}: {:?}", main.k);
+    }
+}
+
 /// 遅延線（例題 P25）: もう 1 度通った V ブロック（`pass`）の面は場面で 1 回目の面にまとまり、非順次の枝が順次の展開と
 /// 光線ごとに一致する
 #[test]

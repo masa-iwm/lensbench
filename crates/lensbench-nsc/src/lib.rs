@@ -851,15 +851,15 @@ impl<'a> Tracer<'a> {
                 Role::Stop if fd.t_if[side].is_some() && self.stop_open(face, &h) => Role::Boundary,
                 r => r,
             };
-            // 素通りする面（働きの無い面・開いた絞り・検出器の裏）は、同じ点で通った面を全部除く（同じ所に重なった
-            // 面の間を行き来しない）。ほかの出来事の後はその面だけ
+            // 同じ点で続けて当たった面は全部除く: 素通りする面（働きの無い面・開いた絞り・検出器の裏）は同じ所に重なった
+            // 面の間を、直交する鏡の稜に当たった光線は 2 枚の鏡の間を、同じ点で行き来しない。離れた点ではその面だけ
             let passing = match role {
                 Role::Pass => true,
                 Role::Stop => self.stop_open(face, &h),
                 Role::Detector(_, front) => side != front,
                 _ => false,
             };
-            if passing && h.t <= geom::SELF_EPS {
+            if h.t <= geom::SELF_EPS {
                 s.skip.push(fi);
             } else {
                 s.skip.clear();

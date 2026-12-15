@@ -9,6 +9,8 @@
 //! - 直交する鏡（ダハ・コーナーキューブ）の反射は順によらず同じ向き・同じ光線になる。`clip` を立てない限り反射面は
 //!   切らず、順を選ぶのは偏光（区画ごとの s・p の基底）だけに効く。`clip` を立てると反射面を本当の形（四分円・
 //!   長方形）で切り、その順の区画を通る光だけが残る（6 つの順の光束の和が全体）
+//! - 切らない反射面は系の `mirror_sets` に組で書き、図は光線ごとに本当に当たる順で描き直す。光軸が入る点・出る点
+//!   （面の頂点に無い）は系の `ports` に書き、寸法線の端にする
 //! - 中実の反射面は、膜が無ければ硝材と空気の境の内部全反射（偏光の位相も）。膜があれば境の膜込みの反射。
 //!   中空の反射面は空気中の鏡（膜が無ければ理想の鏡）
 //! - 置き方の偏心・傾きは取り付けのずれ（ステージのピッチ・ヨー・ロール）: 面だけを動かし、後ろのブロックの光軸は
@@ -721,6 +723,10 @@ pub(crate) struct Prisms {
     pub(crate) passes: std::collections::HashMap<String, PrismPass>,
     /// 順次の面の並びでは形の決まらない立体の描く形（系の `solids`）
     pub(crate) drawn: Vec<lensbench_core::mech::DrawnSolid>,
+    /// 順によらない直交する鏡の組（系の `mirror_sets`）。通り方ごとに 1 組
+    pub(crate) sets: Vec<Vec<usize>>,
+    /// 光軸がプリズムに入る点・出る点（系の `ports`）
+    pub(crate) ports: Vec<lensbench_core::mech::Port>,
     /// OFF のプリズムの id（それを指す `pass` は素通り）
     pub(crate) off: std::collections::HashSet<String>,
 }
@@ -952,6 +958,9 @@ impl Ctx<'_, '_> {
         // 描く形は往路だけ（最初の面の局所座標で、面の番号は系の番号: 展開の面の前に物体面が入る）
         let first = self.sf.len();
         let mut first_frame: Option<((V3, M3), usize)> = None;
+        let mut last_frame = None;
+        let free = !sp.clip && sp.ordered();
+        let mut set = Vec::new();
         for (f, act) in &seq {
             let (o, r) = to_global(f, &pass.placed);
             self.goto(o, r);
@@ -990,13 +999,41 @@ impl Ctx<'_, '_> {
             if refl {
                 self.parity = -self.parity;
             }
+            last_frame = Some(self.current_frame());
             if first_frame.is_none() {
-                first_frame = Some((self.current_frame(), self.sf.len() + 1));
+                first_frame = last_frame.map(|f| (f, self.sf.len() + 1));
             }
             self.put(s);
+            if refl && free {
+                set.push(self.sf.len());
+            }
             if let Some(m) = self.map.last_mut() {
                 m.outline = Some(outline.clone());
             }
+        }
+        if set.len() > 1 {
+            self.prisms.sets.push(set);
+        }
+        // 光軸が入る点・出る点（寸法線の端）: 往路は基準の点と出口の原点、復路は逆
+        let returns = dot(de, d0) < -0.5;
+        let origin = if returns {
+            hit(pe, de, o0, &r0).unwrap_or(pe)
+        } else {
+            pe
+        };
+        if let (Some(((fo, fr), j0)), Some((lo, lr))) = (first_frame, last_frame) {
+            let (pin, pout) = if back { (origin, o0) } else { (o0, origin) };
+            let local = |o: V3, r: &M3, p: V3| mtv(r, sub(p, o));
+            self.prisms.ports.push(lensbench_core::mech::Port {
+                surface: j0,
+                at: local(fo, &fr, pin),
+                out: false,
+            });
+            self.prisms.ports.push(lensbench_core::mech::Port {
+                surface: self.sf.len(),
+                at: local(lo, &lr, pout),
+                out: true,
+            });
         }
         let mut made = Vec::new();
         if back || pass.revisit {
@@ -1040,12 +1077,6 @@ impl Ctx<'_, '_> {
             // 入口へ戻る: 入りの逆向き
             (o0, mm(&r0, &crate::splitter::Y180))
         } else {
-            let returns = dot(de, d0) < -0.5;
-            let origin = if returns {
-                hit(pe, de, o0, &r0).unwrap_or(pe)
-            } else {
-                pe
-            };
             // 入りの座標の鏡像（反射が奇数なら x を返して回転に）
             let mut pr = mm(&m, &r0);
             if det(&pr) < 0.0 {

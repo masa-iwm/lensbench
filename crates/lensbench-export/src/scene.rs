@@ -18,6 +18,10 @@ use lensbench_core::system::Frame;
 use lensbench_core::trace::{sag, sag_toroidal};
 use lensbench_core::{Error, FieldSel, Result, System};
 
+mod free_order;
+#[doc(hidden)]
+pub use free_order::free_points;
+
 /// 光線を並べる瞳の上の形
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fan {
@@ -660,6 +664,18 @@ pub struct Scene {
     pub waves: Vec<f64>,
     /// 重ね描きした構成の名前（[`overlay`]。1 つの系の場面は空）
     pub configs: Vec<String>,
+    /// 光軸がブロックに入る点・出る点が面の頂点に無いブロック（プリズム）の、その点（寸法線の端）
+    pub ports: Vec<Port>,
+}
+
+/// 光軸がブロックに入る点・出る点（[`lensbench_core::mech::Port`] を大域座標で）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Port {
+    /// 点を置く面（ブロックの最初の面か最後の面）
+    pub surf: usize,
+    pub p: V3,
+    /// 出る点（偽なら入る点）
+    pub out: bool,
 }
 
 impl Scene {
@@ -818,6 +834,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 }
                 _ => None,
             };
+            // 直交する鏡の組は、光線ごとに本当に当たる順で描き直す（展開した図は面の順の写像で描くので、そのまま）
+            let free = if opt.unfold {
+                std::collections::HashMap::new()
+            } else {
+                free_points(s, &t.rec, i)
+            };
             let mut faint = None;
             let mut pts = Vec::new();
             // 点ごとに、座標ブレーク（光線の通らない座標の置き換え）の点か
@@ -851,8 +873,9 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 reach[*j] = reach[*j].max(e.xyz[0].hypot(e.xyz[1]));
                 // 展開した図では座標ブレークの点を飛ばす（光線の延長の上の点で、戻って見える）
                 let cb = s.surfaces[*j].is_coord_break();
-                if *j >= first.max(1) && !(opt.unfold && cb) {
-                    pts.push(maps[*j].0.point(e.p));
+                let p = free.get(j).copied().unwrap_or(Some(e.p));
+                if let Some(p) = p.filter(|_| *j >= first.max(1) && !(opt.unfold && cb)) {
+                    pts.push(maps[*j].0.point(p));
                     cbs.push(cb);
                 }
             }
@@ -1108,6 +1131,24 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             step: (!p.step.is_empty()).then(|| (p.step.clone(), p.step_flip)),
         });
     }
+    let ports = s
+        .ports
+        .iter()
+        .filter(|q| (first..=last).contains(&q.surface))
+        .filter_map(|q| {
+            let f = fr.surf.get(q.surface).copied().flatten()?;
+            let m = if q.out {
+                maps[q.surface].1
+            } else {
+                maps[q.surface].0
+            };
+            Some(Port {
+                surf: q.surface,
+                p: m.point(add(f.o, mv(&f.r, q.at))),
+                out: q.out,
+            })
+        })
+        .collect();
     Ok(Scene {
         name: s.name.clone(),
         solids,
@@ -1117,6 +1158,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         fields: nf,
         waves: s.wavelengths.clone(),
         configs: Vec::new(),
+        ports,
     })
 }
 
@@ -1220,6 +1262,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
         fields: 0,
         waves: parts[0].1.waves.clone(),
         configs: parts.iter().map(|p| p.0.clone()).collect(),
+        ports: Vec::new(),
     };
     let mut skeys: Vec<Vec<i64>> = Vec::new();
     let mut pkeys: Vec<Vec<i64>> = Vec::new();
@@ -1269,6 +1312,9 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
             r.points.iter_mut().for_each(|p| *p = add(*p, d));
             r.cfg = k;
             out.rays.push(r);
+        }
+        if k == 0 {
+            out.ports = sc.ports;
         }
         out.fields = out.fields.max(sc.fields);
     }

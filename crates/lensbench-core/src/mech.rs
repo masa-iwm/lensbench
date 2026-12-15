@@ -23,6 +23,19 @@ pub struct Bore {
     pub radius: f64,
 }
 
+/// 光軸がブロックに入る点・出る点（ブロックの基準の点）が面の頂点に無いブロック（プリズム）の、その点。レイアウトの
+/// 寸法線の端に使う（前後の空気の値は、この点から測った長さ）
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Port {
+    /// 点を置く面（ブロックの最初の面か最後の面）
+    pub surface: usize,
+    /// 点（面の局所座標）
+    pub at: [f64; 3],
+    /// 出る点（偽なら入る点）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub out: bool,
+}
+
 /// 順次の面の並びでは形の決まらない立体（プリズム）の描く形: 凸な立体 1 つ（中空のプリズムは鏡の板ごとに 1 つ）。
 /// 描画・書き出しは、面 surfaces を玉・鏡として描く代わりに、点 pts を囲む凸多面体を描く
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

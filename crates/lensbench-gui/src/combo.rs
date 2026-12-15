@@ -26,6 +26,7 @@ pub(crate) mod join;
 pub(crate) mod mech;
 mod mirror_fields;
 mod paths;
+mod ports;
 mod prism_fields;
 mod raw;
 mod solved_gap;
@@ -57,6 +58,8 @@ pub(crate) struct LayoutData {
     pub configs: Vec<String>,
     /// 面の頂点 [z, y]
     pub vertices: Vec<Option<[f64; 2]>>,
+    /// 光軸がブロック（プリズム）に入る点・出る点 [z, y]（面の番号、出る点か。serve の `ports`）。寸法線の端
+    pub ports: Vec<(usize, bool, [f64; 2])>,
     pub stop: Option<usize>,
     /// 絞りの面の半径 [mm]（layout の surfaces の semi。無ければ組合せの epd/2）
     pub stop_semi: Option<f64>,
@@ -150,16 +153,9 @@ impl LayoutData {
             configs,
             vertices: arr("surfaces")
                 .iter()
-                .map(|s| {
-                    let a = s["vertex"].as_array()?;
-                    // 3D の頂点 [x, y, z] は [z, y] に
-                    if a.len() == 3 {
-                        Some([a[2].as_f64()?, a[1].as_f64()?])
-                    } else {
-                        Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?])
-                    }
-                })
+                .map(|s| ports::pt2(&s["vertex"]))
                 .collect(),
+            ports: ports::parse(v),
             stop: arr("surfaces").iter().position(|s| s["stop"] == true),
             stop_semi: arr("surfaces")
                 .iter()

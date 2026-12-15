@@ -792,6 +792,8 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     s.rx_mut()
         .solids
         .retain(|d| d.surface != j && !d.surfaces.contains(&j));
+    s.rx_mut().mirror_sets.retain(|m| !m.contains(&j));
+    s.rx_mut().ports.retain(|p| p.surface != j);
     if s.glrs == j {
         notes.push(format!(
             "the global coordinate reference surface {j} was deleted, so it is now surface 1"
@@ -828,6 +830,12 @@ fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, inser
         for k in d.surfaces.iter_mut() {
             *k = mm(*k);
         }
+    }
+    for k in s.rx_mut().mirror_sets.iter_mut().flatten() {
+        *k = mm(*k);
+    }
+    for p in s.rx_mut().ports.iter_mut() {
+        p.surface = mm(p.surface);
     }
     for m in s.rx_mut().mechanics.iter_mut() {
         m.surface = mm(m.surface);

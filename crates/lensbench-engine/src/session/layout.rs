@@ -453,6 +453,7 @@ fn scene3d_json(s: &System, sc: &lensbench_export::scene::Scene, mech_detail: bo
         fields: sc.fields,
         waves: sc.waves.clone(),
         configs: sc.configs.clone(),
+        ports: Vec::new(),
     };
     let ms = mesh::meshes(&only, &o, None);
     let ns = sc.solids.len();
@@ -611,6 +612,12 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
             })
         })
         .collect();
+    // 光軸がブロック（プリズム）に入る点・出る点（寸法線の端。場面の点なので、展開した図では展開した位置）
+    let ports: Vec<Value> = sc
+        .ports
+        .iter()
+        .map(|q| json!({ "surface": q.surf, "out": q.out, "pt": pr(q.p) }))
+        .collect();
     let units: Vec<Value> = s
         .units
         .iter()
@@ -618,6 +625,6 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
         .collect();
     json!({
         "solids": solids, "plates": plates, "mechs": mechs, "rays": rays, "surfaces": surfaces, "units": units,
-        "configs": sc.configs, "plane": if xz { "xz" } else { "yz" },
+        "configs": sc.configs, "plane": if xz { "xz" } else { "yz" }, "ports": ports,
     })
 }

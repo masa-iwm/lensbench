@@ -174,6 +174,13 @@ pub struct Prescription {
     /// 順次の面の並びでは形の決まらない立体（プリズム）の描く形（[`crate::mech::DrawnSolid`]）。描画・書き出しだけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub solids: Vec<crate::mech::DrawnSolid>,
+    /// 互いに直交する平面鏡の組（`clip` を立てないダハ・コーナーキューブ・直角プリズム（retro）の反射面の番号）。追跡は
+    /// 1 つの順で面の延長の上を通るが、出る光線は順によらない。描画だけが使い、光線ごとに本当に当たる順で描き直す
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirror_sets: Vec<Vec<usize>>,
+    /// 光軸がブロックに入る点・出る点が面の頂点に無いブロック（プリズム）の、その点（[`crate::mech::Port`]）。描画だけが使う
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<crate::mech::Port>,
     /// 面・玉の縁・機構部品の仕上げ（散乱・光を通さない面の反射率。非順次の追跡だけが使う）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finishes: Vec<crate::scatter::Finish>,
@@ -655,6 +662,8 @@ impl System {
             surface_names: Vec::new(),
             mechanics: Vec::new(),
             solids: Vec::new(),
+            mirror_sets: Vec::new(),
+            ports: Vec::new(),
             finishes: Vec::new(),
             configs: None,
         }

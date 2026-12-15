@@ -618,7 +618,7 @@ fn scene(
     let mut gaps: Vec<(usize, Pos2, Pos2)> = Vec::new();
     if dv.lead_stop {
         if let (Some(j), Some(sp)) = (d.stop, spans.first().copied().flatten()) {
-            if let (Some(a), Some(b)) = (vtx(j), vtx(sp[0])) {
+            if let (Some(a), Some(b)) = (vtx(j), d.port(sp, false).map(to)) {
                 gaps.push((STOP_GAP, a, b));
             }
         }
@@ -629,9 +629,10 @@ fn scene(
         if skips_gap(dv, k) {
             continue;
         }
-        let a = d.vertices.get(sp[1]).copied().flatten();
+        // 間隔の両端は、光軸が要素を出る点と次の要素に入る点（プリズムは面の頂点でなく基準の点）
+        let a = d.port(sp, true);
         let b = if k + 1 < rows.len() {
-            spans[k + 1].and_then(|n| d.vertices.get(n[0]).copied().flatten())
+            spans[k + 1].and_then(|n| d.port(n, false))
         } else {
             d.image_vertex()
         };

@@ -146,6 +146,11 @@ impl Fig {
     }
 
     fn of(p: lensbench_project::Project) -> Fig {
+        Fig::of_with(p, json!({}))
+    }
+
+    /// 図の設定 opts（serve の layout の引数、例 `{"unfold": true}`）で
+    fn of_with(p: lensbench_project::Project, opts: serde_json::Value) -> Fig {
         let mut proj = serde_json::to_value(&p).unwrap();
         proj["glass_catalogs"] = json!(["SCHOTT"]);
         // 試験はスレッドで並べて回るので、ファイルは呼ぶたびに別の名前
@@ -157,7 +162,7 @@ impl Fig {
         let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
         let v = lensbench_engine::Session::new().preview_layout(
             &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-            &json!({}),
+            &opts,
         )
         .unwrap();
         lensbench_core::vfs::remove_file(&f).ok();
@@ -808,4 +813,33 @@ fn figure_reads_rows_like_the_elements() {
     }
     assert!(n >= 25, "{n}");
     ex.check();
+}
+
+/// プリズムの前後の寸法線は、光軸がプリズムに入る点・出る点から引く（面の頂点は頂点にあり、空気 10 の線が頂点まで
+/// 延びていた）。`offset` で戻りの光軸が横にずれても、展開した図でも、横の寸法線のまま
+#[test]
+fn prism_dims_run_from_the_ports() {
+    for (offset, unfold) in [(0.0, false), (2.0, false), (0.0, true), (2.0, true)] {
+        let blocks = vec![
+            json!({"type": "stop", "semi": 2.0}),
+            json!({"type": "air", "t": 5.0}),
+            test_lens("L1"),
+            json!({"type": "air", "t": 10.0}),
+            json!({"type": "prism", "id": "P1", "kind": "corner_cube", "size": 15.2, "offset": [0.0, offset]}),
+            json!({"type": "air", "t": 12.0}),
+        ];
+        let c = test_doc(json!({"type": "epd", "value": 4.0}), blocks);
+        let mut f = Fig::of_with(c, json!({ "unfold": unfold }));
+        let sh = f.frame(Vec::new());
+        let seg = |g: usize| sh.sc.dims.iter().find(|d| d.g == g).unwrap().seg;
+        let (a, b) = (seg(0), seg(1));
+        for s in [a, b] {
+            assert!((s[0].y - s[1].y).abs() < 0.5, "{offset} {unfold}: {s:?}");
+        }
+        let (la, lb) = ((a[1].x - a[0].x).abs(), (b[1].x - b[0].x).abs());
+        assert!(
+            (la / lb - 10.0 / 12.0).abs() < 1e-3,
+            "{offset} {unfold}: {la} {lb}"
+        );
+    }
 }

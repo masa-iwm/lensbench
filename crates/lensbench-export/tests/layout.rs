@@ -1076,3 +1076,126 @@ fn delay_line_draws_each_prism_once() {
     let names: Vec<&str> = sc.solids.iter().map(|x| x.name.as_str()).collect();
     assert_eq!(names, ["V1 a", "V1 b", "R1"]);
 }
+
+/// 反射面を切らない直交する鏡（コーナーキューブ・ダハ・直角プリズム（retro））の光線は、光線ごとに本当に当たる順で
+/// 描く。追跡は 1 つの順で面の延長の上を通るので、そのまま描くと光線が頂点・稜より奥まで行って戻って見えた。
+/// 出る光線（像面の点）は変わらない
+#[test]
+fn free_order_mirrors_draw_rays_inside_the_prism() {
+    let s2 = std::f64::consts::FRAC_1_SQRT_2;
+    let cases = [
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 15.2}"#,
+            15.2 * s2,
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 15.2, "offset": [0.4, -0.7], "roll": 17}"#,
+            15.2 * s2,
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "glass": "N-BK7", "offset": [0.3, 0.2]}"#,
+            12.0 * s2,
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 8, "length": 10, "roll": 30}"#,
+            8.0 * s2,
+        ),
+        (
+            r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "size": 8, "glass": "N-BK7", "offset": [0, 0.5]}"#,
+            8.0 * s2,
+        ),
+    ];
+    for (prism, depth) in cases {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 5}},
+              "fields": {{"type": "angle", "points": [[0, 0], [0, 5], [3, -2]]}},
+              "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}}, {prism}, {{"type": "air", "t": 10}}]}}"#
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: format!("{ROOT}/examples/projects").into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        assert_eq!(s.mirror_sets.len(), 1, "{prism}");
+        let opt = Options {
+            fan: scene::Fan::Grid,
+            rays: 9,
+            ..Default::default()
+        };
+        // 入口（絞りから 20）から頂点・稜までの奥行きより奥へ行かない
+        let deepest = |sc: &scene::Scene| {
+            sc.rays
+                .iter()
+                .flat_map(|r| r.points.iter().map(|p| p[2]))
+                .fold(f64::MIN, f64::max)
+        };
+        let sc = scene::build(&s, &opt).unwrap();
+        assert!(sc.rays.len() > 50, "{prism}");
+        let z = deepest(&sc);
+        assert!(z <= 20.0 + depth + 1e-9, "{prism}: {z} > {}", 20.0 + depth);
+        // 組を外すと（追跡の順のまま描くと）奥へ出る: 試験が効いていること
+        let mut bare = s.clone();
+        bare.edit_raw(|rx| {
+            rx.mirror_sets.clear();
+            Ok(())
+        })
+        .unwrap();
+        let old = scene::build(&bare, &opt).unwrap();
+        assert!(deepest(&old) > 20.0 + depth + 0.1, "{prism}");
+        // 像面の点（出る光線）は同じ
+        for (a, b) in sc.rays.iter().zip(&old.rays) {
+            let (pa, pb) = (a.points.last().unwrap(), b.points.last().unwrap());
+            assert!(norm(sub(*pa, *pb)) < 1e-12, "{prism}");
+        }
+    }
+}
+
+/// プリズムの前後の空気の寸法線は、光軸がプリズムに入る点・出る点（基準の点）から測る。面の頂点（頂点・稜）から
+/// 測ると、前の空気 10 が頂点までの 20.75 の長さになり、`offset` で戻りの光軸がずれると斜めの寸法線になった
+#[test]
+fn prism_dims_are_measured_from_the_ports() {
+    for prism in [
+        r#"{"type": "prism", "kind": "corner_cube", "size": 15.2}"#,
+        r#"{"type": "prism", "kind": "corner_cube", "size": 15.2, "offset": [0, 2]}"#,
+        r#"{"type": "prism", "kind": "roof", "size": 8, "offset": [0, 1.5]}"#,
+        r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "size": 8, "glass": "N-BK7", "offset": [0, 1]}"#,
+    ] {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 2}},
+              "fields": {{"type": "angle", "points": [[0, 0]]}},
+              "blocks": [{{"type": "stop", "semi": 1}}, {{"type": "air", "t": 5}},
+                {{"type": "surfaces", "surfaces": [{{"action": {{"paraxial": {{"f": 100}}}}}}]}},
+                {{"type": "air", "t": 10}}, {prism}, {{"type": "air", "t": 12}}]}}"#
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: format!("{ROOT}/examples/projects").into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        assert_eq!(s.ports.len(), 2, "{prism}");
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let notes = lensbench_export::notes::Notes {
+            gaps: true,
+            ..Default::default()
+        };
+        let base = d2::shapes(&sc, &Options2D::default());
+        let (_, texts) = lensbench_export::notes::annotate(&sc, d2::Plane::YZ, &base, &notes, 1600);
+        let mut got: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+        got.sort_unstable();
+        assert!(
+            got.contains(&"10.00") && got.contains(&"12.00"),
+            "{prism}: {got:?}"
+        );
+        assert_eq!(got.len(), 3, "{prism}: {got:?}");
+    }
+}

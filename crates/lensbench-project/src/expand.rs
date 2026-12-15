@@ -959,9 +959,13 @@ pub(crate) fn expand_body(
     mech.extend(place_frames(&s, &c.frames, &map, &mut mw));
     warn.extend(Note::all(NoteKind::Mechanics, None, mw));
     let drawn = std::mem::take(&mut c.prisms.drawn);
+    let sets = std::mem::take(&mut c.prisms.sets);
+    let ports = std::mem::take(&mut c.prisms.ports);
     s.edit_raw(|rx| {
         rx.mechanics = mech;
         rx.solids = drawn;
+        rx.mirror_sets = sets;
+        rx.ports = ports;
         Ok(())
     })?;
     if !fins.is_empty() {

@@ -188,6 +188,18 @@ pub fn annotate(
         for p in &sc.plates {
             put(p.face.surf, p.face.frame.o, &mut verts);
         }
+        // プリズムは、光軸が入る点・出る点を端にする（面の頂点は頂点・稜にあり、空気の値と長さがずれる）。その間は測らない
+        // （全長にも入れない）
+        let mut prisms: Vec<[usize; 2]> = Vec::new();
+        for q in &sc.ports {
+            verts.retain(|(j, _)| *j != q.surf);
+            verts.push((q.surf, q.p));
+            if !q.out {
+                if let Some(x) = sc.ports.iter().find(|x| x.out && x.surf >= q.surf) {
+                    prisms.push([q.surf, x.surf]);
+                }
+            }
+        }
         verts.retain(|(j, _)| *j > 0);
         verts.sort_by_key(|(j, _)| *j);
         let dist = |a: V3, b: V3| {
@@ -198,6 +210,10 @@ pub fn annotate(
         for w in verts.windows(2) {
             let ((j, a), (k, c)) = (w[0], w[1]);
             let d = dist(a, c);
+            // プリズムの入る点から出る点までは光軸の長さでないので、全長にも入れない
+            if prisms.iter().any(|r| r[0] <= j && k <= r[1]) {
+                continue;
+            }
             total += d;
             let glass = inside.iter().any(|r| r[0] <= j && k <= r[1]);
             if !glass && d > 1e-6 {
