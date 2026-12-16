@@ -168,12 +168,12 @@ impl OptPanel {
 
     /// 設定の欄の値（空なら設定の型の既定）
     pub(crate) fn val(&self, name: &str) -> Value {
-        crate::argform::schema::get(fields::specs(), &self.set, name)
+        fields::DESC.val(&self.set, name)
     }
 
     /// 入切の組（Hammer・非球面の探索・ガラスの置き換え）が入っているか
     pub(crate) fn on(&self, name: &str) -> bool {
-        crate::argform::schema::on(fields::specs(), &self.set, name)
+        fields::DESC.on(&self.set, name)
     }
 
     /// 既定の評価関数の名前（spot・wavefront・none）
@@ -188,8 +188,7 @@ impl OptPanel {
 
     /// 設定の欄を並べる（names の順）。値を変えたら true
     pub(crate) fn fields_ui(&mut self, ui: &mut Ui, salt: &str, names: &[&str]) -> bool {
-        let shown = crate::argform::schema::pick(fields::specs(), names);
-        crate::argform::form(ui, ("opt", salt), &shown, &mut self.set)
+        fields::DESC.ui(ui, salt, &mut self.set, names)
     }
 
     /// 項の表の値の列: 走らせたときと同じ行なら結果の（後の）値と寄与
@@ -250,11 +249,7 @@ impl OptPanel {
         for (i, t) in self.terms.iter().enumerate() {
             terms.push(term_json(t).map_err(|e| trf("Term {}: {}", &[&(i + 1), &e]))?);
         }
-        let mut p = Value::Object(crate::argform::schema::to_params(
-            fields::specs(),
-            &self.set,
-            &fields::SECTIONS,
-        )?);
+        let mut p = Value::Object(fields::DESC.to_params(&self.set)?);
         if self.on("glass") && p["glass"]["surfaces"].as_array().is_none_or(Vec::is_empty) {
             return Err(tr("List the surfaces for glass substitution (e.g. 1, 3, 6)").to_string());
         }
@@ -266,7 +261,7 @@ impl OptPanel {
     /// 保存したファイル（params と同じ形）から
     pub(crate) fn set_params(&mut self, p: &Value) -> Result<(), String> {
         let mut n = OptPanel::new();
-        n.set = crate::argform::schema::from_params(fields::specs(), p, &fields::SECTIONS);
+        n.set = fields::DESC.vals_of(p);
         // null の評価関数はなし
         if p.get("merit").is_some_and(Value::is_null) {
             n.set.insert("merit".into(), "none".into());

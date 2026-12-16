@@ -18,9 +18,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub struct Beam {
     /// 所ごとに残す選び方の数
     #[serde(default = "twenty")]
+    #[schemars(extend("x-min" = 1))]
     pub width: usize,
     /// 所を一巡する回数の上限（残す選び方が巡回の前後で変わらなければその前に止める）
     #[serde(default = "two")]
+    #[schemars(extend("x-min" = 1))]
     pub passes: usize,
 }
 

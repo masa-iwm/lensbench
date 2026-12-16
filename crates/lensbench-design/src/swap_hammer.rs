@@ -31,6 +31,7 @@ pub struct SwapHammer {
     pub seconds: f64,
     /// 1 回りの試しの数（組ごとの最適化は並列）
     #[serde(default = "sixteen")]
+    #[schemars(extend("x-min" = 1))]
     pub batch: usize,
     /// 乱数の種
     #[serde(default = "one")]

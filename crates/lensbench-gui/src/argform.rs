@@ -202,6 +202,8 @@ impl ArgSpec {
                 },
             },
             "num" => json!(num(t)?),
+            // 整数のまま読む（大きな乱数の種が f64 で丸まらない）
+            "count" if t.parse::<u64>().is_ok() => json!(t.parse::<u64>().unwrap_or_default()),
             "count" => {
                 let x = num(t)?;
                 if x < 0.0 || x.fract() != 0.0 {

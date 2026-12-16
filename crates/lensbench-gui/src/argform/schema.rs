@@ -6,6 +6,7 @@
 //! オブジェクト）は、組の名前の旗と「組.項目」の欄で持つ。
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use serde_json::{json, Map, Value};
 
@@ -308,4 +309,86 @@ pub(crate) fn from_params(
         }
     }
     out
+}
+
+/// パネルの設定の記述: 欄の一覧・入切の組・スキーマ（`static` に置き、欄の一覧はプロセスの中で 1 度だけ作る）
+pub(crate) struct Desc {
+    /// 欄の id の頭（同時に出るパネルで分ける）
+    id: &'static str,
+    fields: &'static [Field],
+    sections: &'static [&'static str],
+    schema: fn() -> Value,
+    specs: OnceLock<Vec<ArgSpec>>,
+}
+
+impl Desc {
+    pub(crate) const fn new(
+        id: &'static str,
+        fields: &'static [Field],
+        sections: &'static [&'static str],
+        schema: fn() -> Value,
+    ) -> Desc {
+        Desc {
+            id,
+            fields,
+            sections,
+            schema,
+            specs: OnceLock::new(),
+        }
+    }
+
+    pub(crate) fn specs(&self) -> &[ArgSpec] {
+        self.specs
+            .get_or_init(|| specs(&(self.schema)(), self.fields))
+    }
+
+    /// 欄の値（空なら既定）
+    pub(crate) fn val(&self, vals: &BTreeMap<String, String>, name: &str) -> Value {
+        get(self.specs(), vals, name)
+    }
+
+    /// 入切の組が入っているか
+    pub(crate) fn on(&self, vals: &BTreeMap<String, String>, name: &str) -> bool {
+        on(self.specs(), vals, name)
+    }
+
+    /// 欄を並べる（names の順）。値を変えたら true
+    pub(crate) fn ui(
+        &self,
+        ui: &mut egui::Ui,
+        salt: &str,
+        vals: &mut BTreeMap<String, String>,
+        names: &[&str],
+    ) -> bool {
+        let shown = pick(self.specs(), names);
+        super::form(ui, (self.id, salt), &shown, vals)
+    }
+
+    pub(crate) fn to_params(
+        &self,
+        vals: &BTreeMap<String, String>,
+    ) -> Result<Map<String, Value>, String> {
+        to_params(self.specs(), vals, self.sections)
+    }
+
+    pub(crate) fn vals_of(&self, p: &Value) -> BTreeMap<String, String> {
+        from_params(self.specs(), p, self.sections)
+    }
+
+    /// 一緒に使えない組: 入れた組のほかを切る（`before` は描く前の値）
+    pub(crate) fn exclusive(
+        &self,
+        before: &BTreeMap<String, String>,
+        vals: &mut BTreeMap<String, String>,
+        group: &[&str],
+    ) {
+        let turned = group
+            .iter()
+            .find(|g| self.on(vals, g) && !self.on(before, g));
+        if let Some(t) = turned {
+            for g in group.iter().filter(|g| *g != t) {
+                vals.remove(*g);
+            }
+        }
+    }
 }

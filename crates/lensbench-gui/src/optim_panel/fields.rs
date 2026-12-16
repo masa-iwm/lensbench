@@ -1,13 +1,10 @@
 //! 最適化のパネルの設定の欄: 型・既定・範囲は設定の型 [`OptimizeParams`] のスキーマから取り、ここには欄の名前・説明・
 //! 並びだけを置く（[`crate::argform::schema`]）。
 
-use std::sync::OnceLock;
-
 use lensbench_design::dls_spec::OptimizeParams;
 use lensbench_design::glass_sub::STATUS_NAMES;
 
-use crate::argform::schema::Field;
-use crate::argform::ArgSpec;
+use crate::argform::schema::{Desc, Field};
 
 /// 入切の組（省けばしない設定のオブジェクト）
 pub(crate) const SECTIONS: [&str; 3] = ["hammer", "best_asphere", "glass"];
@@ -72,10 +69,9 @@ pub(crate) const FIELDS: &[Field] = &[
     Field::new("glass.dpgf_step", "ΔPgF step").hint("None"),
 ];
 
-/// 欄の一覧（プロセスの中で 1 度だけ作る）
-pub(crate) fn specs() -> &'static [ArgSpec] {
-    static S: OnceLock<Vec<ArgSpec>> = OnceLock::new();
-    S.get_or_init(|| {
-        crate::argform::schema::specs(&lensbench_project::schema::gen::<OptimizeParams>(), FIELDS)
-    })
+fn schema() -> serde_json::Value {
+    lensbench_project::schema::gen::<OptimizeParams>()
 }
+
+/// 最適化の設定の記述
+pub(crate) static DESC: Desc = Desc::new("opt", FIELDS, &SECTIONS, schema);

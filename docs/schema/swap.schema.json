@@ -9,14 +9,16 @@
           "description": "所を一巡する回数の上限（残す選び方が巡回の前後で変わらなければその前に止める）",
           "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "type": "integer",
+          "x-min": 1
         },
         "width": {
           "default": 20,
           "description": "所ごとに残す選び方の数",
           "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "type": "integer",
+          "x-min": 1
         }
       },
       "type": "object"
@@ -145,14 +147,16 @@
           "description": "二段目に回す組の数（一段目の評価関数の小さい順。評価できなかった組は回さない）",
           "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "type": "integer",
+          "x-min": 1
         },
         "rings": {
           "default": 2,
           "description": "一段目の評価関数のリング数（`rings` より小さく。実カタログ 5.6 万組で、リング 3 に対して 2 なら上位 1000 組が\n同じ顔ぶれ、1 なら上位 10 組の最悪が 438 位）",
           "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "type": "integer",
+          "x-min": 1
         }
       },
       "type": "object"
@@ -219,7 +223,8 @@
           "description": "1 回りの試しの数（組ごとの最適化は並列）",
           "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "type": "integer",
+          "x-min": 1
         },
         "patience": {
           "default": 6,
@@ -407,7 +412,8 @@
       "description": "組ごとの反復の上限",
       "format": "uint",
       "minimum": 0,
-      "type": "integer"
+      "type": "integer",
+      "x-min": 1
     },
     "jac": {
       "$ref": "#/$defs/SwapJac",
@@ -419,7 +425,8 @@
       "description": "組の数の上限（大きすぎる探索を誤って始めないため。ビーム探索では評価する組の数の見込み）",
       "format": "uint",
       "minimum": 0,
-      "type": "integer"
+      "type": "integer",
+      "x-min": 1
     },
     "merit": {
       "$ref": "#/$defs/SwapMerit",
@@ -458,7 +465,8 @@
       "description": "評価関数の瞳の環の数（既定 3）",
       "format": "uint",
       "minimum": 0,
-      "type": "integer"
+      "type": "integer",
+      "x-min": 1
     },
     "slots": {
       "description": "差し替える所の並び",

@@ -98,9 +98,11 @@ pub struct SwapSpec {
     pub reference: SwapRef,
     /// 評価関数の瞳の環の数（既定 3）
     #[serde(default = "three")]
+    #[schemars(extend("x-min" = 1))]
     pub rings: usize,
     /// 組ごとの反復の上限
     #[serde(default = "thirty")]
+    #[schemars(extend("x-min" = 1))]
     pub iters: usize,
     /// 系の焦点距離の目標（省けば目標なし）。重みは像の項の重みの合計の 10 倍（`TermKind::Paraxial`）
     #[serde(default)]
@@ -110,6 +112,7 @@ pub struct SwapSpec {
     pub state: Option<String>,
     /// 組の数の上限（大きすぎる探索を誤って始めないため。ビーム探索では評価する組の数の見込み）
     #[serde(default = "max_count")]
+    #[schemars(extend("x-min" = 1))]
     pub max_count: usize,
     /// 評価関数に足す項（`optimize --term` と同じ JSON。片側の条件 `min`・`max` も）。
     /// 例: `{"type": "paraxial", "q": "efl", "min": 351}`
@@ -316,9 +319,11 @@ pub struct Prescreen {
     /// 一段目の評価関数のリング数（`rings` より小さく。実カタログ 5.6 万組で、リング 3 に対して 2 なら上位 1000 組が
     /// 同じ顔ぶれ、1 なら上位 10 組の最悪が 438 位）
     #[serde(default = "two")]
+    #[schemars(extend("x-min" = 1))]
     pub rings: usize,
     /// 二段目に回す組の数（一段目の評価関数の小さい順。評価できなかった組は回さない）
     #[serde(default = "thousand")]
+    #[schemars(extend("x-min" = 1))]
     pub keep: usize,
 }
 

@@ -16,12 +16,15 @@ use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 use crate::combo::ElemKind;
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
-use crate::optim_panel::{section, small_edit, term_rows, terms_json, terms_ui, text_of, TermRow};
+use crate::optim_panel::{section, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
 pub(crate) use crate::swap_insert::insert_row_ops;
 use crate::theme;
 use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 
+mod fields;
+#[cfg(test)]
+pub(crate) use fields::FIELDS;
 mod starts;
 pub(crate) use starts::Start;
 mod slots;
@@ -74,30 +77,8 @@ pub(crate) struct Cands {
 pub(crate) struct SwapPanel {
     pub slots: Vec<SlotRow>,
     pub vars: Vec<VarRow>,
-    pub merit: String,
-    pub reference: String,
-    pub rings: usize,
-    pub iters: usize,
-    /// 系の焦点距離の目標（空は目標なし）
-    pub efl: String,
-    pub max_count: usize,
-    /// 粗いふるい（prescreen）を使う、その リング数・残す組の数
-    pub pre: bool,
-    pub pre_rings: usize,
-    pub pre_keep: usize,
-    /// 所ごとのビーム探索（beam）を使う、その 残す選び方の数・巡回の上限
-    pub beam: bool,
-    pub beam_width: usize,
-    pub beam_passes: usize,
-    /// Hammer: するか・回りの上限（0 は止めるまで）・時間の上限 [s]（0 はなし）・1 回りの試しの数・乱数の種
-    pub hammer: bool,
-    pub hammer_rounds: usize,
-    pub hammer_seconds: f64,
-    pub hammer_batch: usize,
-    pub hammer_seed: u64,
-    /// 近軸の前ふるい（paraxial）を使う、その焦点距離の許し [mm]（空は目標の 1 %）
-    pub paraxial: bool,
-    pub efl_tol: String,
+    /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
+    pub set: std::collections::BTreeMap<String, String>,
     /// 評価関数に足す項（optimize と同じ）
     pub terms: Vec<TermRow>,
     pub new_term: String,
@@ -107,10 +88,6 @@ pub(crate) struct SwapPanel {
     pub states: Vec<String>,
     pub state_vars: Vec<VarRow>,
     pub new_state_var: String,
-    /// 有効径の条件
-    pub clear_aperture: bool,
-    /// ヤコビアン（fd・auto）
-    pub jac: String,
     /// 表に出す組の数
     pub top: usize,
     pub new_var: String,
@@ -145,33 +122,13 @@ impl Default for SwapPanel {
         SwapPanel {
             slots: Vec::new(),
             vars: Vec::new(),
-            merit: "spot".into(),
-            reference: "centroid".into(),
-            rings: 3,
-            iters: 30,
-            efl: String::new(),
-            max_count: 100_000,
-            pre: false,
-            pre_rings: 2,
-            pre_keep: 1000,
-            beam: false,
-            beam_width: 20,
-            beam_passes: 2,
-            hammer: false,
-            hammer_rounds: 20,
-            hammer_seconds: 0.0,
-            hammer_batch: 16,
-            hammer_seed: 1,
-            paraxial: false,
-            efl_tol: String::new(),
+            set: Default::default(),
             terms: Vec::new(),
             new_term: "paraxial".into(),
             starts: Vec::new(),
             states: Vec::new(),
             state_vars: Vec::new(),
             new_state_var: String::new(),
-            clear_aperture: false,
-            jac: "forward".into(),
             top: 50,
             new_var: String::new(),
             running: false,
@@ -201,39 +158,9 @@ impl SwapPanel {
     /// `lensbench swap --spec` の JSON（保存するファイルと同じ）
     pub(crate) fn spec(&self) -> Result<Value, String> {
         let slots = slots::slots_json(&self.slots)?;
-        let mut p = json!({
-            "slots": slots,
-            "vars": vars_json(&self.vars)?,
-            "merit": self.merit,
-            "reference": self.reference,
-            "rings": self.rings,
-            "iters": self.iters,
-            "max_count": self.max_count,
-        });
-        if self.pre {
-            p["prescreen"] = json!({ "rings": self.pre_rings, "keep": self.pre_keep });
-        }
-        if self.beam {
-            p["beam"] = json!({ "width": self.beam_width, "passes": self.beam_passes });
-        }
-        if self.hammer {
-            p["hammer"] = json!({
-                "rounds": self.hammer_rounds,
-                "seconds": self.hammer_seconds,
-                "batch": self.hammer_batch,
-                "seed": self.hammer_seed,
-            });
-        }
-        if self.paraxial {
-            p["paraxial"] =
-                match crate::widgets::parse_num(&self.efl_tol, tr("Focal length tolerance"))? {
-                    Some(t) => json!({ "efl_tol": t }),
-                    None => json!({}),
-                };
-        }
-        if let Some(e) = crate::widgets::parse_num(&self.efl, tr("Target focal length"))? {
-            p["efl"] = json!(e);
-        }
+        let mut p = Value::Object(fields::DESC.to_params(&self.set)?);
+        p["slots"] = json!(slots);
+        p["vars"] = json!(vars_json(&self.vars)?);
         let terms = terms_json(&self.terms)?;
         if !terms.is_empty() {
             p["terms"] = json!(terms);
@@ -248,12 +175,6 @@ impl SwapPanel {
                 p["state_vars"] = json!(sv);
             }
         }
-        if self.clear_aperture {
-            p["clear_aperture"] = json!(true);
-        }
-        if self.jac != "forward" {
-            p["jac"] = json!(self.jac);
-        }
         Ok(p)
     }
 
@@ -264,6 +185,7 @@ impl SwapPanel {
             .ok_or_else(|| tr("Swap search settings are not an object").to_string())?;
         let mut n = SwapPanel {
             top: self.top,
+            set: fields::DESC.vals_of(p),
             ..Default::default()
         };
         for (k, v) in o {
@@ -272,33 +194,6 @@ impl SwapPanel {
                 "$schema" => {}
                 "slots" => n.slots = slots::slot_rows(v),
                 "vars" => n.vars = var_rows(v),
-                "merit" => n.merit = text_of(v),
-                "reference" => n.reference = text_of(v),
-                "rings" => n.rings = v.as_u64().unwrap_or(3) as usize,
-                "iters" => n.iters = v.as_u64().unwrap_or(30) as usize,
-                "efl" => n.efl = num_text(v),
-                "max_count" => n.max_count = v.as_u64().unwrap_or(100_000) as usize,
-                "prescreen" => {
-                    n.pre = !v.is_null();
-                    n.pre_rings = v["rings"].as_u64().unwrap_or(2) as usize;
-                    n.pre_keep = v["keep"].as_u64().unwrap_or(1000) as usize;
-                }
-                "beam" => {
-                    n.beam = !v.is_null();
-                    n.beam_width = v["width"].as_u64().unwrap_or(20) as usize;
-                    n.beam_passes = v["passes"].as_u64().unwrap_or(2) as usize;
-                }
-                "hammer" => {
-                    n.hammer = !v.is_null();
-                    n.hammer_rounds = v["rounds"].as_u64().unwrap_or(20) as usize;
-                    n.hammer_seconds = v["seconds"].as_f64().unwrap_or(0.0);
-                    n.hammer_batch = v["batch"].as_u64().unwrap_or(16) as usize;
-                    n.hammer_seed = v["seed"].as_u64().unwrap_or(1);
-                }
-                "paraxial" => {
-                    n.paraxial = !v.is_null();
-                    n.efl_tol = v.get("efl_tol").map(num_text).unwrap_or_default();
-                }
                 "terms" => n.terms = term_rows(v)?,
                 "starts" => {
                     n.starts = serde_json::from_value(v.clone())
@@ -313,8 +208,8 @@ impl SwapPanel {
                         .collect()
                 }
                 "state_vars" => n.state_vars = var_rows(v),
-                "clear_aperture" => n.clear_aperture = v.as_bool().unwrap_or(false),
-                "jac" => n.jac = v.as_str().unwrap_or("forward").into(),
+                // 設定の欄（上の from_params で読んだ）
+                k if fields::DESC.specs().iter().any(|s| s.name == k) => {}
                 // GUI では今の系の状態を使う
                 "state" => {}
                 k => return Err(trf("Unknown key in swap search settings: {}", &[&k])),
@@ -509,7 +404,7 @@ pub(crate) fn ui(
                     starts::ui(ui, p, c, weak)
                 });
                 section(ui, "swap_settings_sec", tr("Settings"), |ui| {
-                    settings_ui(ui, p, weak)
+                    settings_ui(ui, p)
                 });
             });
         });
@@ -647,130 +542,59 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
     );
 }
 
-fn settings_ui(ui: &mut Ui, p: &mut SwapPanel, weak: egui::Color32) {
+fn settings_ui(ui: &mut Ui, p: &mut SwapPanel) {
+    let d = &fields::DESC;
+    d.ui(
+        ui,
+        "settings",
+        &mut p.set,
+        &[
+            "merit",
+            "reference",
+            "rings",
+            "iters",
+            "efl",
+            "max_count",
+            "clear_aperture",
+            "jac",
+        ],
+    );
     ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Merit function"));
-        for (k, l) in [("spot", tr("RMS spot")), ("wavefront", tr("RMS wavefront"))] {
-            ui.selectable_value(&mut p.merit, k.to_string(), l);
-        }
-        ui.label(tr("Reference"));
-        for (k, l) in [("centroid", tr("Centroid")), ("chief", tr("Chief ray"))] {
-            ui.selectable_value(&mut p.reference, k.to_string(), l);
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Rings"));
-        ui.add(crate::widgets::Num::new(&mut p.rings).range(1..=20))
-            .labelled_by(lbl.id);
-        let lbl = ui.label(tr("Iterations per set"));
-        ui.add(crate::widgets::Num::new(&mut p.iters).range(1..=1000))
-            .labelled_by(lbl.id);
-    });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Target focal length"));
-        small_edit(ui, &mut p.efl, 60.0, tr("Off")).labelled_by(lbl.id);
-        let lbl = ui.label(tr("Max sets"));
-        ui.add(crate::widgets::Num::new(&mut p.max_count).range(1..=10_000_000))
-            .labelled_by(lbl.id);
         let lbl = ui.label(tr("Table rows"));
         ui.add(crate::widgets::Num::new(&mut p.top).range(0..=10_000))
             .on_hover_text(tr("0 = all"))
             .labelled_by(lbl.id);
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.clear_aperture, tr("Clear aperture condition"))
-            .on_hover_text(tr(
-            "Require the pupil-edge rays of every field to stay inside the radius on each surface of the swapped lenses",
-        ));
-        ui.separator();
-        ui.label(tr("Derivatives"));
-        for (k, l) in [
-            ("forward", tr("All forward differences")),
-            ("fd", tr("All finite differences")),
-            ("auto", tr("Analytic (where possible)")),
-        ] {
-            ui.selectable_value(&mut p.jac, k.to_string(), l);
+    // 粗いふるい・ビーム探索・Hammer は同時に使えない（入れたらほかを切る）
+    let before = p.set.clone();
+    for (sec, items) in [
+        ("prescreen", &["prescreen.rings", "prescreen.keep"][..]),
+        ("beam", &["beam.width", "beam.passes"][..]),
+        (
+            "hammer",
+            &[
+                "hammer.rounds",
+                "hammer.seconds",
+                "hammer.batch",
+                "hammer.seed",
+            ][..],
+        ),
+        ("paraxial", &["paraxial.efl_tol"][..]),
+    ] {
+        d.ui(ui, sec, &mut p.set, &[sec]);
+        if d.on(&p.set, sec) {
+            ui.indent(("swap_sec", sec), |ui| {
+                d.ui(ui, &format!("{sec}."), &mut p.set, items);
+            });
         }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.pre, tr("Coarse prescreen"))
-            .on_hover_text(tr(
-                "Optimize all sets with fewer rings first, then re-optimize only the best sets with the full settings (faster with many sets)",
-            ));
-        ui.add_enabled_ui(p.pre, |ui| {
-            let lbl = ui.label(tr("Rings"));
-            ui.add(crate::widgets::Num::new(&mut p.pre_rings).range(1..=20)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Keep"));
-            ui.add(crate::widgets::Num::new(&mut p.pre_keep).range(1..=10_000_000)).labelled_by(lbl.id);
-        });
-    });
-    // ビーム探索と粗いふるいは同時に使えない（片方を入れたらもう片方を外す）
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .checkbox(&mut p.beam, tr("Beam search per lens"))
-            .on_hover_text(tr(
-                "Instead of all sets, advance one lens at a time, trying all its candidates and keeping the best choices (much fewer sets; may miss the best of the full search)",
-            ))
-            .changed()
-            && p.beam
-        {
-            p.pre = false;
-        }
-        ui.add_enabled_ui(p.beam, |ui| {
-            let lbl = ui.label(tr("Keep"));
-            ui.add(crate::widgets::Num::new(&mut p.beam_width).range(1..=100_000)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Passes"));
-            ui.add(crate::widgets::Num::new(&mut p.beam_passes).range(1..=100)).labelled_by(lbl.id);
-        });
-    });
-    // Hammer はビーム探索・粗いふるいと同時に使えない
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .checkbox(&mut p.hammer, tr("Hammer"))
-            .on_hover_text(tr(
-                "Instead of all sets, start from the project's lenses and repeatedly try nearby choices (by focal length) per round, moving to better sets (sometimes a worse one) until the limit or until stopped. The same seed and rounds give the same result; may miss the best of the full search",
-            ))
-            .changed()
-            && p.hammer
-        {
-            p.pre = false;
-            p.beam = false;
-        }
-        ui.add_enabled_ui(p.hammer, |ui| {
-            let lbl = ui.label(tr("Rounds"))
-                .on_hover_text(tr("Maximum number of rounds. 0: until stopped (or the time limit)"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_rounds).range(0..=100_000)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Time limit [s]"))
-                .on_hover_text(tr("Stop at the end of the round after this many seconds. 0: no limit"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_seconds).range(0.0..=1e6).max_decimals(1)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Trials per round"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_batch).range(1..=1000)).labelled_by(lbl.id);
-            let lbl = ui.label(tr("Random seed"));
-            ui.add(crate::widgets::Num::new(&mut p.hammer_seed)).labelled_by(lbl.id);
-        });
-    });
-    if p.pre || p.beam {
-        p.hammer = false;
     }
-    if p.pre {
-        p.beam = false;
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut p.paraxial, tr("Paraxial prescreen"))
-            .on_hover_text(tr(
-                "Drop sets that cannot reach the target focal length anywhere in the gap ranges, without tracing rays (needs a target focal length)",
-            ));
-        ui.add_enabled_ui(p.paraxial, |ui| {
-            let lbl = ui.label(tr("Focal length tolerance"));
-            small_edit(ui, &mut p.efl_tol, 60.0, "1 %").labelled_by(lbl.id);
-        });
-    });
+    d.exclusive(&before, &mut p.set, &fields::METHODS);
     ui.label(
         RichText::new(tr(
             "Gaps are optimized per set by damped least squares and the sets are sorted by merit. A target focal length is added to the merit function.",
         ))
         .small()
-        .color(weak),
+        .color(theme::weak_text(ui.visuals())),
     );
 }
 
@@ -910,6 +734,13 @@ fn result_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 設定の欄に書く（GUI で打つのと同じ文字）
+    fn put(p: &mut SwapPanel, kv: &[(&str, &str)]) {
+        for (k, v) in kv {
+            p.set.insert(k.to_string(), v.to_string());
+        }
+    }
     use crate::combo::Block;
     use lensbench_design::swap::SwapResult;
     use lensbench_docedit::elem::prelude::*;
@@ -960,12 +791,11 @@ mod tests {
             name: "G2.shift".into(),
             ..Default::default()
         });
-        p.efl = "100".into();
+        put(&mut p, &[("efl", "100")]);
         assert!(p.spec().unwrap().get("prescreen").is_none());
-        p.pre = true;
-        p.pre_keep = 500;
+        put(&mut p, &[("prescreen", "true"), ("prescreen.keep", "500")]);
         let s = p.spec().unwrap();
-        assert_eq!(s["prescreen"], json!({"rings": 2, "keep": 500}));
+        assert_eq!(s["prescreen"], json!({"keep": 500}));
         assert_eq!(s["vars"], json!(["d1.t=0.5:20", "G2.shift"]));
         assert_eq!(s["slots"][0]["filter"]["efl"], json!([50.5, null]));
         assert!(s["slots"][0].get("pair").is_none());
@@ -994,9 +824,7 @@ mod tests {
         q.slots[0].parts = p.slots[0].parts.clone();
         assert_eq!(q.slots, p.slots);
         assert_eq!(q.vars, p.vars);
-        assert_eq!(q.efl, "100");
-        assert!(q.pre);
-        assert_eq!((q.pre_rings, q.pre_keep), (2, 500));
+        assert_eq!(q.spec().unwrap(), p.spec().unwrap());
         assert!(q.set_spec(&json!({"bad": 1})).is_err());
         // 型番の欄の誤り
         let mut r = SwapPanel::default();
@@ -1014,54 +842,82 @@ mod tests {
         let mut p = SwapPanel::default();
         let s = p.spec().unwrap();
         assert!(s.get("beam").is_none() && s.get("paraxial").is_none());
-        p.beam = true;
-        p.beam_width = 8;
-        p.paraxial = true;
+        put(
+            &mut p,
+            &[("beam", "true"), ("beam.width", "8"), ("paraxial", "true")],
+        );
         let s = p.spec().unwrap();
-        assert_eq!(s["beam"], json!({"width": 8, "passes": 2}));
+        assert_eq!(s["beam"], json!({"width": 8}));
         assert_eq!(s["paraxial"], json!({}));
-        p.efl_tol = "0.5".into();
+        put(&mut p, &[("paraxial.efl_tol", "0.5")]);
         let s = p.spec().unwrap();
         assert_eq!(s["paraxial"], json!({"efl_tol": 0.5}));
         // 設定の型（CLI の --spec と同じ）で読める
-        serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
+        let d = serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
+        assert_eq!(d.beam.map(|b| (b.width, b.passes)), Some((8, 2)));
         let mut q = SwapPanel::default();
         q.set_spec(&s).unwrap();
-        assert!(q.beam && q.paraxial);
-        assert_eq!((q.beam_width, q.beam_passes), (8, 2));
-        assert_eq!(q.efl_tol, "0.5");
+        assert_eq!(q.set, p.set);
         assert_eq!(q.spec().unwrap(), s);
     }
 
-    /// Hammer の設定も保存して読み戻せる（spec の hammer）
+    /// Hammer の設定も保存して読み戻せる（spec の hammer）。粗いふるい・ビーム探索・Hammer は入れたらほかを切る
     #[test]
     fn spec_hammer() {
         let mut p = SwapPanel::default();
         assert!(p.spec().unwrap().get("hammer").is_none());
-        p.hammer = true;
-        p.hammer_rounds = 0;
-        p.hammer_seconds = 60.0;
-        p.hammer_seed = 4;
+        put(
+            &mut p,
+            &[
+                ("hammer", "true"),
+                ("hammer.rounds", "0"),
+                ("hammer.seconds", "60"),
+                ("hammer.seed", "4"),
+            ],
+        );
         let s = p.spec().unwrap();
         assert_eq!(
             s["hammer"],
-            json!({"rounds": 0, "seconds": 60.0, "batch": 16, "seed": 4})
+            json!({"rounds": 0, "seconds": 60.0, "seed": 4})
         );
         let d = serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
-        assert_eq!(d.hammer.unwrap().seed, 4);
+        let h = d.hammer.unwrap();
+        assert_eq!((h.rounds, h.seconds, h.batch, h.seed), (0, 60.0, 16, 4));
         let mut q = SwapPanel::default();
         q.set_spec(&s).unwrap();
-        assert!(q.hammer);
-        assert_eq!(
-            (
-                q.hammer_rounds,
-                q.hammer_seconds,
-                q.hammer_batch,
-                q.hammer_seed
-            ),
-            (0, 60.0, 16, 4)
-        );
         assert_eq!(q.spec().unwrap(), s);
+        let before = p.set.clone();
+        put(&mut p, &[("beam", "true")]);
+        fields::DESC.exclusive(&before, &mut p.set, &fields::METHODS);
+        assert!(fields::DESC.on(&p.set, "beam") && !fields::DESC.on(&p.set, "hammer"));
+    }
+
+    /// 欄の下限は設定の型のスキーマから（リング数・反復・組の上限・ビームの幅は 1 以上）。大きな乱数の種は丸めない
+    #[test]
+    fn bounds_and_big_seed() {
+        for k in [
+            "rings",
+            "iters",
+            "max_count",
+            "prescreen.rings",
+            "beam.width",
+            "hammer.batch",
+        ] {
+            let s = fields::DESC.specs().iter().find(|s| s.name == k).unwrap();
+            assert_eq!(s.min, Some(1.0), "{k}");
+        }
+        let mut p = SwapPanel::default();
+        put(&mut p, &[("rings", "0")]);
+        assert!(p.spec().is_err());
+        let mut p = SwapPanel::default();
+        put(
+            &mut p,
+            &[("hammer", "true"), ("hammer.seed", "9007199254740993")],
+        );
+        assert_eq!(
+            p.spec().unwrap()["hammer"]["seed"],
+            json!(9007199254740993u64)
+        );
     }
 
     #[test]
@@ -1079,7 +935,12 @@ mod tests {
         assert_eq!(p.starts.len(), 2);
         assert_eq!(p.starts[0]["d2.t"], 5.0);
         assert_eq!(p.state_vars[0].name, "G2.shift");
-        assert_eq!(p.spec().unwrap(), v);
+        // 既定と同じ値（merit・reference・rings・iters・max_count）は書かない
+        let mut w = v.clone();
+        for k in ["merit", "reference", "rings", "iters", "max_count"] {
+            w.as_object_mut().unwrap().remove(k);
+        }
+        assert_eq!(p.spec().unwrap(), w);
         // 出発点の表の列: 変数、状態ごとの変数、どちらでもない名前（d2.t は変数でない）
         assert_eq!(
             starts::columns(&p),

@@ -283,8 +283,9 @@ mod tests {
         keys.extend(crate::tol_catalog::FIELDS.iter().map(|a| a.1.to_string()));
         keys.extend(crate::lens_data::labels().iter().map(|a| a.to_string()));
         keys.extend(
-            crate::argform::schema::tr_keys(crate::optim_panel::FIELDS)
+            [crate::optim_panel::FIELDS, crate::swap_panel::FIELDS]
                 .into_iter()
+                .flat_map(crate::argform::schema::tr_keys)
                 .map(str::to_string),
         );
         keys.sort();

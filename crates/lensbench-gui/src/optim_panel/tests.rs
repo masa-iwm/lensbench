@@ -374,7 +374,7 @@ fn loading_keeps_bad_values_and_skips_off_sections() {
 /// 欄の型・既定・下限は設定の型のスキーマから（GUI に既定値を書かない）
 #[test]
 fn fields_from_schema() {
-    let s = fields::specs();
+    let s = fields::DESC.specs();
     let f = |n: &str| {
         s.iter()
             .find(|x| x.name == n)
