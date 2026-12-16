@@ -47,6 +47,29 @@ impl Drive {
         Drive::start(flow, args, true)
     }
 
+    /// 解析のパネルを最初のフレームの前に閉じて始める（画面は押さず、開いた文書の値だけを見る筋書き用。[`quiet`] は
+    /// 最初のフレームの後に閉じるので、そのフレームで走り出した解析を settle が待つ。重い系では遅い機械で 30 秒を超える）
+    fn idle(flow: &'static str, args: Args) -> Drive {
+        let g = crate::serve_lock();
+        let h = Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(SIZE)
+            .with_max_steps(1000)
+            .build_eframe(move |cc| {
+                let mut app = App::new(cc, args);
+                app.c
+                    .d
+                    .lay
+                    .dock
+                    .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
+                app
+            });
+        i18n::set(i18n::Lang::En);
+        let mut d = Drive { h, flow, _g: g };
+        d.settle();
+        d
+    }
+
     fn start(flow: &'static str, args: Args, quiet: bool) -> Drive {
         // App の試験は 1 つずつ（serve の系・言語はプロセスで 1 つ）
         let g = crate::serve_lock();

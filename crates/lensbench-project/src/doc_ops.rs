@@ -579,6 +579,8 @@ pub fn relativize(v: &mut Value, base: &std::path::Path) {
         if !q.is_absolute() {
             return p.to_string();
         }
+        // base と同じに整えてから比べる（Windows の `absolute` は `..` と区切りを畳むので、片方だけだと外れる）
+        let q = std::path::absolute(q).unwrap_or_else(|_| q.to_path_buf());
         match q.strip_prefix(&base) {
             Ok(r) if !r.as_os_str().is_empty() => r
                 .components()

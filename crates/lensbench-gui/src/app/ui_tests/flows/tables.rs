@@ -275,7 +275,8 @@ fn flow_lens_data_object_image() {
     drop(d);
     let mut a = open("examples/projects/P5_triplet_blocks.json");
     a.open = Some(f);
-    let d = Drive::new("object and image rows (reopened)", a);
+    // 開き直しは行の値を見るだけなので解析を回さない（物体を水中 250 mm にした系は MTF の自動の点数が GUI の上限まで増える）
+    let d = Drive::idle("object and image rows (reopened)", a);
     let rows = &d.app().c.d.sys.ld_rows;
     assert_eq!(rows[0].t, 250.0);
     assert!(rows[0].material.starts_with("1.333"), "{:?}", rows[0]);
