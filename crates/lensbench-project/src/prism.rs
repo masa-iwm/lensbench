@@ -689,15 +689,15 @@ impl PrismSpec {
     }
 }
 
-/// 光線（点 p、単位の向き d）が面 f（大域の o・r）の平面に当たる点。平面と平行・後ろなら None
-fn hit(p: V3, d: V3, o: V3, r: &M3) -> Option<V3> {
+/// 光線（点 p、単位の向き d）が面 f（大域の o・r）の平面に当たる点。平面と平行なら None、後ろなら None（back なら後ろでも当てる）
+fn hit(p: V3, d: V3, o: V3, r: &M3, back: bool) -> Option<V3> {
     let n = col(r, 2);
     let dn = dot(d, n);
     if dn.abs() < 1e-15 {
         return None;
     }
     let t = dot(sub(o, p), n) / dn;
-    (t > -1e-12).then(|| add(p, scale(d, t)))
+    (back || t > -1e-12).then(|| add(p, scale(d, t)))
 }
 
 /// 局所の点 q が開口の中か（縁の余裕 tol）
@@ -736,7 +736,8 @@ fn to_global(f: &Face, s: &(V3, M3)) -> (V3, M3) {
     (add(s.0, mv(&s.1, f.o)), mm(&s.1, &f.r))
 }
 
-/// 光線 (p, d) を並び seq でたどる。clip なら面の開口の外で None。最後の点と向き
+/// 光線 (p, d) を並び seq でたどる。clip なら面の開口の外で None。最後の点と向き。最初の面（入口）は p の手前でも
+/// 当てる（`rotate` と `offset` を両方書いた中実の形は、傾いた入口の面が光軸を切る点が基準の点の手前に来る向きがある）
 fn walk(
     seq: &[(&Face, Act)],
     s: &(V3, M3),
@@ -745,9 +746,9 @@ fn walk(
     n: f64,
     clip: Option<f64>,
 ) -> Option<(V3, V3)> {
-    for (f, act) in seq {
+    for (i, (f, act)) in seq.iter().enumerate() {
         let (o, r) = to_global(f, s);
-        p = hit(p, d, o, &r)?;
+        p = hit(p, d, o, &r, i == 0 && matches!(act, Act::Enter))?;
         if let Some(tol) = clip {
             if !inside(&f.ap, mtv(&r, sub(p, o)), tol) {
                 return None;
@@ -880,13 +881,14 @@ impl Ctx<'_, '_> {
         placed: &(V3, M3),
         (o, d0): (V3, V3),
     ) -> lensbench_core::Result<Vec<usize>> {
+        let (through, mirrors) = spec.faces();
         if let Some(v) = spec
             .order_list()
             .map_err(|m| format!("prism {name}: {m}"))?
         {
+            self.entrance_room(spec, name, placed, (o, d0), &v)?;
             return Ok(v);
         }
-        let (through, mirrors) = spec.faces();
         let n = self.prism_index(&spec.glass);
         let tol = EDGE_TOL * spec.size;
         let hits: Vec<Vec<usize>> = spec
@@ -904,11 +906,50 @@ impl Ctx<'_, '_> {
             )
             .into());
         }
-        Ok(hits.into_iter().next().ok_or_else(|| {
+        let ord = hits.into_iter().next().ok_or_else(|| {
             format!(
                 "prism {name}: the optical axis misses the faces (move it with offset or write order)"
             )
-        })?)
+        })?;
+        self.entrance_room(spec, name, placed, (o, d0), &ord)?;
+        Ok(ord)
+    }
+
+    /// 入口の面が光軸を切る点が、今の位置 o より前の面より手前に来ないか（`rotate` と `offset` を両方書いた中実の形は
+    /// 入口が o の手前に来ることがある。前の面との空気より手前なら、前の面と重なるので誤り）
+    fn entrance_room(
+        &self,
+        spec: &PrismSpec,
+        name: &str,
+        placed: &(V3, M3),
+        (o, d0): (V3, V3),
+        ord: &[usize],
+    ) -> lensbench_core::Result<()> {
+        let (through, mirrors) = spec.faces();
+        let seq = spec.seq(&through, &mirrors, ord);
+        let Some((f, Act::Enter)) = seq.first() else {
+            return Ok(());
+        };
+        let (fo, fr) = to_global(f, placed);
+        let Some(p) = hit(o, d0, fo, &fr, true) else {
+            return Ok(());
+        };
+        let back = -dot(sub(p, o), d0);
+        // 前の面からの空気: 最後の面の厚さ（座標ブレークは、その前の面の厚さも足す）
+        let mut room = 0.0;
+        for x in self.sf.iter().rev() {
+            room += x.t;
+            if !matches!(x.form, lensbench_core::surface::Form::CoordBrk { .. }) {
+                break;
+            }
+        }
+        if back > room + 1e-9 {
+            return Err(format!(
+                "prism {name}: the entrance face comes {back:.4} mm before the start of the block, past the surface before it ({room:.4} mm of air): lengthen the air before the prism or change offset or rotate"
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// 前に置いたプリズム `prism`（id）をもう 1 度通る（`pass` のブロック）
@@ -1084,7 +1125,7 @@ impl Ctx<'_, '_> {
         // 光軸が入る点・出る点（寸法線の端）: 往路は基準の点と出口の原点、復路は逆
         let returns = dot(de, d0) < -0.5;
         let origin = if returns {
-            hit(pe, de, o0, &r0).unwrap_or(pe)
+            hit(pe, de, o0, &r0, false).unwrap_or(pe)
         } else {
             pe
         };

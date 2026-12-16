@@ -1928,6 +1928,7 @@ a folding right-angle prism has no order	曲げる直角プリズムには order
 order lists each of the faces {all} once	order には面 {all} をそれぞれ 1 回ずつ書いてください
 prism {name}: the optical axis hits the edge (move it with offset or write order)	プリズム {name}: 光軸が稜に当たります（offset でずらすか order を書いてください）
 prism {name}: the optical axis misses the faces (move it with offset or write order)	プリズム {name}: 光軸が面に当たりません（offset でずらすか order を書いてください）
+prism {name}: the entrance face comes {back:.4} mm before the start of the block, past the surface before it ({room:.4} mm of air): lengthen the air before the prism or change offset or rotate	プリズム {name}: 入口の面がブロックの始まりより {back:.4} mm 手前に来て、前の面（空気 {room:.4} mm）を越えます（プリズムの前の空気を長くするか、offset か rotate を変えてください）
 prism: not passed on the way out	プリズム: 往路で通っていません
 pass: no prism {prism} before it (write the prism block with id {prism} first)	pass: その前にプリズム {prism} がありません（id が {prism} のプリズムのブロックを先に書いてください）
 prism: the optical axis misses a face (internal error)	プリズム: 光軸が面に当たりません（内部エラー）

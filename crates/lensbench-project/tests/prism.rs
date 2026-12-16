@@ -206,6 +206,64 @@ fn rotate_turns_the_axis_with_the_shape() {
     }
 }
 
+/// 中実のプリズムで `rotate` と `offset` を両方書くと、傾いた入口の面が光軸を切る点が基準の点の手前に来る向きがある。
+/// その向きでも展開でき、視野 0 の主光線が像面の頂点に光軸の向きで着く。直す前は基準の点から前だけ入口の面を探し、
+/// `rotate: [1, 0]` なら y > 0、`[0, 1]` なら x < 0 の `offset` で「the optical axis misses the faces」の誤りだった
+#[test]
+fn rotate_with_offset_on_either_side_of_a_solid_prism() {
+    let shapes = [
+        r#""kind": "right_angle", "glass": "N-BK7", "size": 15"#,
+        r#""kind": "right_angle", "mode": "retro", "glass": "N-BK7", "size": 15"#,
+        r#""kind": "corner_cube", "glass": "N-BK7", "size": 25.4"#,
+    ];
+    let places = [
+        ([1.0, 0.0], [0.0, 3.0]),
+        ([1.0, 0.0], [0.0, -3.0]),
+        ([1.0, 0.0], [2.0, 1.0]),
+        ([0.0, 1.0], [-3.0, 0.0]),
+        ([0.0, 1.0], [3.0, 0.0]),
+        ([0.0, 1.0], [-1.0, -2.0]),
+        ([0.1, 0.0], [0.0, 1.0]),
+        ([0.0, 0.1], [-1.0, 0.0]),
+    ];
+    for shape in shapes {
+        for (rot, off) in places {
+            let b = format!(
+                r#"{{"type": "prism", {shape}, "rotate": [{}, {}], "offset": [{}, {}]}}"#,
+                rot[0], rot[1], off[0], off[1]
+            );
+            let p = project("[[0, 0]]", &b);
+            let s = expand(&p, &env(), &ExpandOpts::default())
+                .unwrap_or_else(|e| panic!("{b}: {e}"))
+                .system;
+            let img = s.surfaces.len() - 1;
+            let f = s.frames().surf[img].unwrap();
+            let (q, k) = ray(&s, 0, 0.0, 0.0, None);
+            assert!(norm(sub(q, f.o)) < 1e-9, "{b}: {q:?} {:?}", f.o);
+            let z = lensbench_core::math::col(&f.r, 2);
+            assert!(norm(cross(k, z)) < 1e-12, "{b}: {k:?} {z:?}");
+        }
+    }
+    // 入口が前の面より手前に来る（前の空気 0.02 mm、入口は 3 tan 1° ≈ 0.052 mm 手前）なら誤り。空気が足りれば通る
+    let with_air = |t: f64| {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.6328}}], "glass_catalogs": ["SCHOTT"],
+              "aperture": {{"type": "epd", "value": 4}},
+              "fields": {{"type": "angle", "points": [[0, 0]]}},
+              "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": {t}}},
+                {{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 15, "rotate": [1, 0], "offset": [0, 3]}},
+                {{"type": "air", "t": 40}}]}}"#
+        );
+        Project::from_json(&txt).unwrap_or_else(|e| panic!("{e}\n{txt}"))
+    };
+    let e = expand(&with_air(0.02), &env(), &ExpandOpts::default())
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(e.contains("the entrance face comes"), "{e}");
+    expand(&with_air(0.06), &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// 傾けた中空のダハの戻りの角度は、同じ所に鏡 2 枚を手で並べた系（座標ブレークと鏡の面）と合う
 #[test]
 fn tilted_roof_matches_hand_mirrors() {
