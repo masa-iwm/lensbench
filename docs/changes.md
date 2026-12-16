@@ -8,13 +8,12 @@
 - カタログのカメラの品（ユーザーカタログの `camera`）の `cover_glass: {"thickness_mm": t, "glass": g}` は
   `window: [{"kind": "cover", "thickness_mm": t, "glass": g}]` に書き替える（IR カットフィルタなどほかの板は、レンズの側から順に
   並べる。板の後ろの空気は `air_after_mm`）。`flange_back_mm` は空気換算の長さ（板の厚さ t を t/n で数える。規格のフランジバックの
-  意味）。センサの面までの機械の長さを書いていたなら、板の分 Σ t(1 − 1/n) を引いた値にする。`cover_glass` はエラーになる。
-  serve の `fit_camera` の `cover_glass` は `window` に、返事の `cover_glass` は足した板の id の並び `window` になった
+  意味）。センサの面までの機械の長さを書いていたなら、板の分 Σ t(1 − 1/n) を引いた値にする。`cover_glass` はエラーになる
 - Rust の `lensbench_docedit::fmt_num`・`lensbench_docedit::i18n::fill` は `lensbench_core::text::fmt_num`・
   `lensbench_core::text::fill` に移った。`use` の道を替える
 - 公差の設定（`tolerance --spec`・serve の `tolerance`・Python・プロジェクトの `design.tolerance`）の `radial` は
   オブジェクトになった。`"radial": true` は `"radial": {}`、`"radial": "normal"` は `{"dist": "normal"}`、`"radial": "normal:3"` は
-  `{"dist": "normal:3"}` に書き替える。`false` は項目ごと消す。前の書き方はエラーになる
+  `{"dist": "normal:3"}` に書き替える。`false` は項目ごと消す。前の書き方はエラーになる。値を持つ項目（`trials`・`seed`・`dist`・`preset`・`wedge_face`・`catalog`・`comp_iters`・`comp_mode`・`method`・`surrogate_tol`・`merit`・`rings`・`reference`・`sensitivity`・`percentiles`・`samples`）に `null` を書くと誤りになる（前は `{"trials": null}` を既定として読んだ）。`null` は項目ごと消す。省いてよい欄（`lenses` の値の `null` ＝公差なし、など）は今までどおり
 - Rust の `lensbench_project::device_item`（カタログのカメラの品）: `SensorFilter` の `Bayer { bayer }`・`Polarizer { polarizer }` は
   `Grid(FilterGrid { bayer, bayer_cell, polarizer })` の 1 つになった（ベイヤーと偏光子を両方持てる）。並びと偏光子は
   `SensorFilter::bayer()`・`SensorFilter::polarizer()` で読む。`PolarizerFilter::extinction` は `Option<Qe>` から `Option<CatalogQe>`

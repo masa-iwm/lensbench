@@ -73,7 +73,7 @@ pub(super) struct MtfParams {
     pub phase_unit: PhaseUnit,
     /// Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
     pub show_diff_limit: bool,
-    /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 1024 so that a strongly aberrated system opens quickly). The warning also gives how much the MTF changes from half that sampling
+    /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 256 so that a strongly aberrated system opens quickly). The warning also gives how much the MTF changes from half that sampling
     #[schemars(extend("x-min" = 16))]
     pub n_max: Option<usize>,
     /// Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor): a full-fill rectangular pixel a × b along the image surface x and y gives sinc(f·dx·a)·sinc(f·dy·b) for the frequency direction (dx, dy) of each curve (sinc x = sin πx / πx). The modulus gets its magnitude, the complex OTF (part real, imaginary, phase) the signed value. Not applied to the diffraction limit curve
