@@ -202,7 +202,7 @@ fn compensator_per_config() {
 #[test]
 fn radial_pairs() {
     let (_, s) = sys();
-    let v = json!({"preset": "commercial", "trials": 4, "dist": "normal", "radial": true, "sensitivity": false,
+    let v = json!({"preset": "commercial", "trials": 4, "dist": "normal", "radial": {}, "sensitivity": false,
                    "tols": [{"param": "L1.dx", "pm": 0.1}, {"param": "L1.dy", "pm": 0.1}]});
     let m = spec_from_json(&v, vec![s.clone()], &HashMap::new()).unwrap();
     let d: Vec<Dist> = m.tols.iter().map(|t| t.dist).collect();
@@ -223,12 +223,12 @@ fn radial_pairs() {
         let (x, y) = (t.deltas[n - 2], t.deltas[n - 1]);
         assert!(x.hypot(y) <= 0.1 + 1e-12);
     }
-    let v = json!({"radial": 1});
+    let v = json!({"radial": true});
     assert!(spec_from_json(&v, vec![s.clone()], &HashMap::new()).is_err());
-    let v = json!({"radial": "end"});
+    let v = json!({"radial": {"dist": "end"}});
     assert!(spec_from_json(&v, vec![s.clone()], &HashMap::new()).is_err());
     // 円の中の 2 次元正規分布
-    let v = json!({"trials": 4, "radial": "normal:3", "sensitivity": false,
+    let v = json!({"trials": 4, "radial": {"dist": "normal:3"}, "sensitivity": false,
                    "tols": [{"param": "L1.dx", "pm": 0.1}, {"param": "L1.dy", "pm": 0.1}]});
     let m = spec_from_json(&v, vec![s.clone()], &HashMap::new()).unwrap();
     let n = m.tols.len();

@@ -5,6 +5,9 @@
 
 ## 次の版（v0.24.0 の後）
 
+- 公差の設定（`tolerance --spec`・serve の `tolerance`・Python・プロジェクトの `design.tolerance`）の `radial` は
+  オブジェクトになった。`"radial": true` は `"radial": {}`、`"radial": "normal"` は `{"dist": "normal"}`、`"radial": "normal:3"` は
+  `{"dist": "normal:3"}` に書き替える。`false` は項目ごと消す。前の書き方はエラーになる
 - Rust の `lensbench_project::device_item`（カタログのカメラの品）: `SensorFilter` の `Bayer { bayer }`・`Polarizer { polarizer }` は
   `Grid(FilterGrid { bayer, bayer_cell, polarizer })` の 1 つになった（ベイヤーと偏光子を両方持てる）。並びと偏光子は
   `SensorFilter::bayer()`・`SensorFilter::polarizer()` で読む。`PolarizerFilter::extinction` は `Option<Qe>` から `Option<CatalogQe>`

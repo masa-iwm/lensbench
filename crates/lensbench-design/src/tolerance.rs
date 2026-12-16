@@ -10,7 +10,7 @@
 //! | `trials` | 試行の数（100）。0 なら感度だけ |
 //! | `seed` | 乱数の種（1）。同じ種なら同じ結果（スレッド数によらない） |
 //! | `dist` | 既定の分布（"normal"）: "uniform"・"normal"（範囲の端が ±2σ）・"normal:3"・"end"（端の値を半々） |
-//! | `radial` | 偏心・傾き・くさびの x・y を組にして、円の中で引く（false）。`true`・`"uniform"` は円の中で一様、`"normal"`・`"normal:σの数"` は等方の 2 次元正規分布を円で切ったもの（σ = 公差 / σの数、既定 2）。隣り合う x・y の公差（同じ面・玉・群の dx と dy、tx と ty）が対象で、大きさが公差以下になる（x・y 別々では角で √2 倍まで）。組の分布は `dist` によらない |
+//! | `radial` | 偏心・傾き・くさびの x・y を組にして、円の中で引く（省けば組にしない）。`{}` は円の中で一様、`{"dist": "normal"}`・`{"dist": "normal:σの数"}` は等方の 2 次元正規分布を円で切ったもの（σ = 公差 / σの数、既定 2）。隣り合う x・y の公差（同じ面・玉・群の dx と dy、tx と ty）が対象で、大きさが公差以下になる（x・y 別々では角で √2 倍まで）。組の分布は `dist` によらない |
 //! | `preset` | 玉の既定の公差の組: "commercial"（一般）・"precision"（精密）・"high"（高精度）・"none" |
 //! | `wedge_face` | くさびを入れる面（"back"）: "back" は玉の後ろの面、"front" は前の面。前・後ろは玉のもとの向き（カタログ・.zmx の向き）で、ブロックを裏返して置いても（`reversed`）、鏡で往復しても同じ面。玉ごとには `lenses` の {"wedge_face": "front"} |
 //! | `catalog` | カタログの玉（プロジェクトのレンズカタログのブロック）はカタログの玉の公差（[`catalog_lens_tol`]、`catalog_tols`）を既定にする（true） |
@@ -65,7 +65,7 @@ use crate::tol_report::{
     TiltStats, TolInfo,
 };
 use crate::tol_spec::{
-    self, CatEntry, CompModeName, Face, MeritName, MethodName, Radial, TolItem, TolSpec, VarSpec,
+    self, CatEntry, CompModeName, Face, MeritName, MethodName, TolItem, TolSpec, VarSpec,
 };
 use lensbench_project::lenient;
 
@@ -428,13 +428,11 @@ pub fn spec_from_read(
     reversed: &HashSet<String>,
 ) -> lensbench_core::Result<McSpec> {
     let s0 = configs.first().ok_or("no configurations")?.clone();
-    let dist = m.dist.unwrap_or(Dist::Normal { cut: 2.0 });
-    let mut base = LensTol::preset(m.preset.as_deref().unwrap_or("commercial"))?;
+    let dist = m.dist;
+    let mut base = LensTol::preset(&m.preset)?;
     // ここでの wedge_first は玉のもとの向きで前の面か。系の面の順へは lens_fn で直す
-    if let Some(w) = m.wedge_face {
-        base.wedge_first = w == Face::Front;
-    }
-    let use_catalog = m.catalog.unwrap_or(true);
+    base.wedge_first = m.wedge_face == Face::Front;
+    let use_catalog = m.catalog;
     // メーカー名（[`VendorKey::matches`]: 大文字小文字・空白・記号を無視して、ブロックのメーカー名に含まれれば合う。
     // 複数が合えばいちばん長い（具体的な）名前。"*" はほかのすべて）→ 公差
     let cat_over: Vec<(&String, VendorKey, &Option<CatEntry>)> = m
@@ -516,7 +514,7 @@ pub fn spec_from_read(
         tols.push(tol_from(x, &s0, dist, i + 1)?);
     }
     let mut p = Problem::new(configs);
-    let comp_mode = match m.comp_mode.unwrap_or(CompModeName::Optimize) {
+    let comp_mode = match m.comp_mode {
         CompModeName::Optimize => CompMode::Optimize,
         CompModeName::Paraxial => CompMode::Paraxial,
         CompModeName::None => CompMode::None,
@@ -527,13 +525,13 @@ pub fn spec_from_read(
             p.vars.push(var_from(x, &s0)?);
         }
     }
-    let rings = m.rings.unwrap_or(3);
+    let rings = m.rings;
     // 名前は CLI・Python と同じ reference
-    let reference = match m.reference.unwrap_or_default() {
+    let reference = match m.reference {
         RefName::Centroid => RmsRef::Centroid,
         RefName::Chief => RmsRef::Chief,
     };
-    match m.merit.unwrap_or(MeritName::Wavefront) {
+    match m.merit {
         MeritName::Wavefront => p.add_default(DefaultMerit::Wavefront, rings, reference),
         MeritName::Spot => p.add_default(DefaultMerit::Spot, rings, reference),
         MeritName::None => {}
@@ -542,48 +540,37 @@ pub fn spec_from_read(
         let ts = crate::merit::terms_of(t, &p.configs)?;
         p.terms.extend(ts);
     }
-    match &m.radial {
-        None | Some(Radial::On(false)) => {}
-        Some(Radial::On(true)) => {
-            tolerance::pair_disc(&mut tols, None);
-        }
-        Some(Radial::Dist(r)) => {
-            let normal = match Dist::parse(r) {
-                Ok(Dist::Uniform) => None,
-                Ok(Dist::Normal { cut }) => Some(cut),
-                _ => {
-                    return Err(format!(
-                        "radial must be true, false, uniform, normal or normal:σ ({r})"
-                    )
-                    .into())
-                }
-            };
-            tolerance::pair_disc(&mut tols, normal);
-        }
+    if let Some(r) = &m.radial {
+        let normal = match r.dist {
+            Dist::Uniform => None,
+            Dist::Normal { cut } => Some(cut),
+            d => {
+                let d = d.name();
+                return Err(
+                    format!("radial.dist must be uniform, normal or normal:σ ({d})").into(),
+                );
+            }
+        };
+        tolerance::pair_disc(&mut tols, normal);
     }
     let mut spec = McSpec::new(p, tols);
-    spec.trials = m.trials.unwrap_or(spec.trials);
-    spec.seed = m.seed.unwrap_or(spec.seed);
-    if let Some(x) = m.comp_iters {
-        spec.comp = DlsOpts {
-            max_iter: x,
-            ..spec.comp
-        };
-    }
-    spec.sensitivity = m.sensitivity.unwrap_or(spec.sensitivity);
+    spec.trials = m.trials;
+    spec.seed = m.seed;
+    spec.comp = DlsOpts {
+        max_iter: m.comp_iters,
+        ..spec.comp
+    };
+    spec.sensitivity = m.sensitivity;
     spec.comp_mode = comp_mode;
-    if let Some(x) = m.method {
-        spec.method = match x {
-            MethodName::Surrogate => McMethod::Surrogate,
-            MethodName::Full => McMethod::Full,
-        };
+    spec.method = match m.method {
+        MethodName::Surrogate => McMethod::Surrogate,
+        MethodName::Full => McMethod::Full,
+    };
+    let x = m.surrogate_tol;
+    if !(x.is_finite() && x > 0.0) {
+        return Err(format!("surrogate_tol must be positive ({x})").into());
     }
-    if let Some(x) = m.surrogate_tol {
-        if !(x.is_finite() && x > 0.0) {
-            return Err(format!("surrogate_tol must be positive ({x})").into());
-        }
-        spec.surrogate_tol = x;
-    }
+    spec.surrogate_tol = m.surrogate_tol;
     if let Some(x) = &m.inverse {
         let target = match (x.limit, x.increment) {
             (Some(l), None) => InverseTarget::Limit(l),
@@ -651,10 +638,8 @@ pub struct OutOpts {
 pub fn out_opts(v: &Value) -> lensbench_core::Result<OutOpts> {
     let m = read_spec(v)?;
     Ok(OutOpts {
-        percentiles: m
-            .percentiles
-            .unwrap_or_else(|| vec![50.0, 80.0, 90.0, 95.0, 98.0]),
-        samples: m.samples.unwrap_or(false),
+        percentiles: m.percentiles,
+        samples: m.samples,
         threads: m.threads,
     })
 }

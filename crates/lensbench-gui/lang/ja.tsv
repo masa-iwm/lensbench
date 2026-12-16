@@ -2661,3 +2661,10 @@ nd step	nd の刻み
 vd step	vd の刻み
 {} must be greater than {}	{} は {} より大きく
 {} must be at most {}	{} は {} 以下
+Catalog tolerances	カタログの公差
+Pair x/y in a circle	x・y を円の中で組にする
+Distribution in the circle	円の中の分布
+Sensitivities	感度
+Solve tolerance	収束の判定
+Stop tightening when the criterion is within this fraction of the limit	評価の値と上限の差が上限のこの割合以下になったら締めるのを止めます
+Inverse sensitivity: give either a limit or an increment	逆感度: 上限か増分のどちらか一方を入れてください

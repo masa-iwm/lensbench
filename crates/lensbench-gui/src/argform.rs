@@ -244,6 +244,19 @@ impl ArgSpec {
                 }
                 Value::Array(v)
             }
+            // 名前の並び（公差の名前など、名前に空白があるのでカンマだけで区切る）
+            "names" => {
+                let v: Vec<Value> = t
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(|x| json!(x))
+                    .collect();
+                if v.is_empty() {
+                    return Ok(Value::Null);
+                }
+                Value::Array(v)
+            }
             // 番号か名前の並び（構成の番号か状態の名前。名前に空白があるのでカンマだけで区切る）
             "keys" => Value::Array(
                 t.split(',')
@@ -853,7 +866,7 @@ pub(crate) fn form(
                             };
                             let w = if matches!(
                                 s.ty.as_str(),
-                                "path" | "str" | "nums" | "surface" | "counts" | "keys"
+                                "path" | "str" | "nums" | "surface" | "counts" | "keys" | "names"
                             ) {
                                 180.0
                             } else {

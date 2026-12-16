@@ -12,11 +12,14 @@ use serde_json::{json, Map, Value};
 
 use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
-use crate::optim_panel::{self as op, section, small_edit, text_of, OptPanel};
+use crate::optim_panel::{self as op, section, text_of, OptPanel};
 use crate::param_pick::{self as pp, Set};
 use crate::theme;
 use crate::widgets::sheet::{self, SheetState};
 
+mod fields;
+#[cfg(test)]
+pub(crate) use fields::FIELDS;
 mod inverse;
 mod sheets;
 use lensbench_design::tol_report::StatsInfo;
@@ -102,37 +105,10 @@ pub(crate) enum Action {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct TolPanel {
-    pub trials: usize,
-    pub seed: u64,
-    pub dist: String,
-    /// 偏心・傾き・くさびの x・y を組にして円の中で引く
-    pub radial: bool,
-    /// 円の中の分布（uniform・normal・normal:σの数）
-    pub radial_dist: String,
-    /// くさびを玉の前の面に入れる（false は後ろの面。玉のもとの向きで、wedge_face）
-    pub wedge_front: bool,
-    pub preset: String,
-    pub catalog: bool,
-    pub sensitivity: bool,
-    pub comp_iters: usize,
-    /// 補償のしかた（optimize・paraxial・none）
-    pub comp_mode: String,
-    /// 試行・感度の評価のしかた（surrogate・full）と、代理モデルの確かめで許す差（surrogate_tol）
-    pub method: String,
-    pub surrogate_tol: f64,
-    /// 逆感度（none・limit・increment）と、その評価の値（limit は評価の値そのもの、increment は公称からの変化）
-    pub inverse: String,
-    pub inverse_value: String,
-    /// 逆感度で締めない公差の名前（カンマ区切り）
-    pub inverse_skip: String,
+    /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
+    pub set: std::collections::BTreeMap<String, String>,
     /// メーカーごとのカタログの玉の公差（catalog_tols）
     pub catalog_tols: Vec<crate::tol_catalog::VendorTol>,
-    /// 出す百分位（空白・カンマ区切り。空は既定）
-    pub percentiles: String,
-    /// 試行ごとのずれと評価を結果に入れる
-    pub samples: bool,
-    /// スレッド数（0 は自動）
-    pub threads: usize,
     pub lenses: Vec<LensRow>,
     pub groups: Vec<GroupRow>,
     pub tols: Vec<TolRow>,
@@ -163,26 +139,8 @@ impl Default for TolPanel {
         let mut opt = OptPanel::new();
         opt.set.insert("merit".into(), "wavefront".into());
         TolPanel {
-            trials: 100,
-            seed: 1,
-            dist: "normal".into(),
-            radial: false,
-            radial_dist: "uniform".into(),
-            wedge_front: false,
-            preset: "commercial".into(),
-            catalog: true,
-            sensitivity: true,
-            comp_iters: 10,
-            comp_mode: "optimize".into(),
-            method: "surrogate".into(),
-            surrogate_tol: inverse::SURROGATE_TOL,
-            inverse: "none".into(),
-            inverse_value: String::new(),
-            inverse_skip: String::new(),
+            set: Default::default(),
             catalog_tols: Vec::new(),
-            percentiles: String::new(),
-            samples: false,
-            threads: 0,
             lenses: Vec::new(),
             groups: Vec::new(),
             tols: Vec::new(),
@@ -205,86 +163,16 @@ impl TolPanel {
     pub(crate) fn spec(&self) -> Result<Value, String> {
         let op = self.opt.params()?;
         let mut m = self.extra.clone();
-        m.insert("trials".into(), json!(self.trials));
-        m.insert("seed".into(), json!(self.seed));
-        m.insert("dist".into(), json!(self.dist));
-        if self.radial {
-            let d = self.radial_dist.trim();
-            if d.is_empty() || d == "uniform" {
-                m.insert("radial".into(), json!(true));
-            } else {
-                m.insert("radial".into(), json!(d));
+        let set = fields::DESC.to_params(&self.set)?;
+        if let Some(i) = set.get("inverse") {
+            if i.get("limit").is_some() == i.get("increment").is_some() {
+                return Err(tr("Inverse sensitivity: give either a limit or an increment").into());
             }
-        } else {
-            m.remove("radial");
         }
-        m.insert("preset".into(), json!(self.preset));
-        if self.wedge_front {
-            m.insert("wedge_face".into(), json!("front"));
-        } else {
-            m.remove("wedge_face");
-        }
-        m.insert("catalog".into(), json!(self.catalog));
-        m.insert("sensitivity".into(), json!(self.sensitivity));
-        m.insert("comp_iters".into(), json!(self.comp_iters));
-        if self.comp_mode == "optimize" {
-            m.remove("comp_mode");
-        } else {
-            m.insert("comp_mode".into(), json!(self.comp_mode));
-        }
-        inverse::put_method(self, &mut m);
-        // なし: 欄で表せない読んだ値（extra）があればそれを使う
-        if self.inverse != "none" {
-            let v: f64 = self
-                .inverse_value
-                .trim()
-                .parse()
-                .map_err(|_| trf("Inverse value {} is not a number", &[&self.inverse_value]))?;
-            let mut o = Map::new();
-            o.insert(self.inverse.clone(), crate::tol_catalog::num_val(v));
-            let skip: Vec<&str> = self
-                .inverse_skip
-                .split(',')
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-                .collect();
-            if !skip.is_empty() {
-                o.insert("skip".into(), json!(skip));
-            }
-            m.insert("inverse".into(), Value::Object(o));
-        }
+        m.extend(set);
         // 空なら extra の分（欄で表せない読んだ値）があればそれを使う
         if let Some(v) = crate::tol_catalog::to_json(&self.catalog_tols)? {
             m.insert("catalog_tols".into(), v);
-        }
-        let pc = self
-            .percentiles
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .filter(|t| !t.is_empty())
-            .map(|t| {
-                t.parse::<f64>()
-                    .ok()
-                    .filter(|x| (0.0..=100.0).contains(x))
-                    .ok_or_else(|| trf("Percentile {} is not a number from 0 to 100", &[&t]))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if pc.is_empty() {
-            m.remove("percentiles");
-        } else {
-            m.insert(
-                "percentiles".into(),
-                Value::Array(pc.into_iter().map(crate::tol_catalog::num_val).collect()),
-            );
-        }
-        if self.samples {
-            m.insert("samples".into(), json!(true));
-        } else {
-            m.remove("samples");
-        }
-        if self.threads > 0 {
-            m.insert("threads".into(), json!(self.threads));
-        } else {
-            m.remove("threads");
         }
         // 欄のない上書き（読んだファイルの項目ごとの上書き）に欄の分を足す
         let mut lenses = self
@@ -375,7 +263,10 @@ impl TolPanel {
     /// 保存したファイル（spec と同じ形）から
     pub(crate) fn set_spec(&mut self, v: &Value) -> Result<(), String> {
         let m = v.as_object().ok_or(tr("Settings are not an object"))?;
-        let mut n = TolPanel::default();
+        let mut n = TolPanel {
+            set: fields::DESC.vals_of(v),
+            ..Default::default()
+        };
         // 最適化のパネルの欄（vars・merit・terms・configs）
         let mut op = json!({});
         let vars: Vec<Value> = match m.get("compensators") {
@@ -425,30 +316,6 @@ impl TolPanel {
         n.opt.set_params(&op)?;
         for (k, x) in m {
             match k.as_str() {
-                "trials" => n.trials = x.as_u64().ok_or(tr("trials is not an integer"))? as usize,
-                "seed" => n.seed = x.as_u64().ok_or(tr("seed is not an integer"))?,
-                "dist" => n.dist = x.as_str().unwrap_or("normal").into(),
-                "radial" => match x.as_str() {
-                    Some(d) => {
-                        n.radial = true;
-                        n.radial_dist = d.into();
-                    }
-                    None => n.radial = x.as_bool().unwrap_or(false),
-                },
-                "preset" => n.preset = x.as_str().unwrap_or("commercial").into(),
-                "wedge_face" => n.wedge_front = x.as_str() == Some("front"),
-                "catalog" => n.catalog = x.as_bool().unwrap_or(true),
-                "sensitivity" => n.sensitivity = x.as_bool().unwrap_or(true),
-                "comp_iters" => n.comp_iters = x.as_u64().unwrap_or(10) as usize,
-                "comp_mode" => n.comp_mode = x.as_str().unwrap_or("optimize").into(),
-                "method" if x.is_string() => n.method = x.as_str().unwrap_or_default().into(),
-                "surrogate_tol" if x.is_number() => {
-                    n.surrogate_tol = x.as_f64().unwrap_or_default()
-                }
-                // 欄で表せる形（limit か increment の一方と skip だけ）なら欄に、ほかはそのまま残す
-                "inverse" if inverse::fields(x).is_some() => {
-                    (n.inverse, n.inverse_value, n.inverse_skip) = inverse::fields(x).unwrap();
-                }
                 // 欄で表せない書き方（範囲の式など）はそのまま残す
                 "catalog_tols" => match crate::tol_catalog::from_json(x) {
                     Ok(v) => n.catalog_tols = v,
@@ -456,18 +323,6 @@ impl TolPanel {
                         n.extra.insert(k.clone(), x.clone());
                     }
                 },
-                "percentiles" if x.as_array().is_some_and(|a| a.iter().all(Value::is_number)) => {
-                    n.percentiles = x
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_f64)
-                        .map(fmt_num)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
-                "samples" => n.samples = x.as_bool().unwrap_or(false),
-                "threads" => n.threads = x.as_u64().unwrap_or(0) as usize,
                 "lenses" => {
                     for (name, p) in x.as_object().into_iter().flatten() {
                         match p {
@@ -525,6 +380,11 @@ impl TolPanel {
                 // $schema はエディタの検査用（保存するときに付け直す）
                 "compensators" | "merit" | "rings" | "terms" | "configs" | "reference"
                 | "$schema" => {}
+                // 設定の欄（上の vals_of で読んだ）
+                k if fields::DESC
+                    .specs()
+                    .iter()
+                    .any(|s| s.name.split('.').next() == Some(k)) => {}
                 _ => {
                     n.extra.insert(k.clone(), x.clone());
                 }
@@ -647,24 +507,9 @@ pub(crate) fn ui(
 }
 
 fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Lens tolerance set"));
-        for (k, l) in PRESETS.iter().take(4) {
-            ui.selectable_value(&mut p.preset, k.to_string(), tr(l));
-        }
-    });
-    ui.checkbox(
-        &mut p.catalog,
-        tr("Catalog lenses use catalog tolerances (catalog_tols in the settings; otherwise center thickness ±0.1 mm, focal length ±2%, centration 5′)"),
-    );
-    ui.label(
-        RichText::new(tr(
-            "A set covers radius, center thickness, wedge, index, dispersion, lens decenter and tilt, and the air gap after the lens (commercial: ±0.2%, ±0.15 mm, 3′, ±0.001, ±1%, ±0.1 mm, 3′, ±0.1 mm).",
-        ))
-        .small()
-        .color(weak),
-    );
-    if p.catalog {
+    let d = &fields::DESC;
+    d.ui(ui, "set", &mut p.set, &["preset", "catalog"]);
+    if d.on(&p.set, "catalog") {
         egui::CollapsingHeader::new(tr("Catalog lens tolerances by vendor"))
             .id_salt("tol_catalog_tols")
             .default_open(!p.catalog_tols.is_empty())
@@ -683,51 +528,12 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
                 }
             });
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Distribution"));
-        for (k, l) in DISTS {
-            ui.selectable_value(&mut p.dist, k.to_string(), tr(l));
-        }
-    });
-    // チェックの文が長いので、選択は次の行に字下げして置く（折り返しの中の入れ子で縦 1 文字に崩れない）
-    ui.checkbox(
-        &mut p.radial,
-        tr("Pair x/y of decenters, tilts and wedges within a circle (magnitude at most the tolerance)"),
-    );
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(24.0);
-        let on = p.radial;
-        if ui
-            .add_enabled(
-                on,
-                egui::Button::selectable(p.radial_dist == "uniform", tr("Uniform")),
-            )
-            .clicked()
-        {
-            p.radial_dist = "uniform".to_string();
-        }
-        if ui
-            .add_enabled(
-                on,
-                egui::Button::selectable(p.radial_dist == "normal", tr("Normal (radius 2σ)")),
-            )
-            .on_hover_text(tr(
-                "Isotropic 2D normal truncated at the circle; 86% fall within 2σ",
-            ))
-            .clicked()
-        {
-            p.radial_dist = "normal".to_string();
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Wedge face"));
-        ui.selectable_value(&mut p.wedge_front, false, tr("Back face"));
-        ui.selectable_value(&mut p.wedge_front, true, tr("Front face"));
-    })
-    .response
-    .on_hover_text(tr(
-        "Front/back refer to the lens's own orientation (as in the catalog or .zmx). The same face is used for reversed lenses and lenses traversed twice via a mirror",
-    ));
+    let mut names = vec!["dist", "radial"];
+    if d.on(&p.set, "radial") {
+        names.push("radial.dist");
+    }
+    names.push("wedge_face");
+    d.ui(ui, "dist", &mut p.set, &names);
     // 玉ごとの組
     ui.label(RichText::new(tr("Set per lens")).strong());
     if !p.lenses.is_empty() {
@@ -813,45 +619,29 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
 }
 
 fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Trials"));
-        ui.add(crate::widgets::Num::new(&mut p.trials).range(0..=1_000_000))
-            .labelled_by(lbl.id);
-        let lbl = ui.label(tr("Random seed"));
-        ui.add(crate::widgets::Num::new(&mut p.seed))
-            .labelled_by(lbl.id);
-    });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Compensator iterations"));
-        ui.add(crate::widgets::Num::new(&mut p.comp_iters).range(1..=200))
-            .labelled_by(lbl.id);
-        ui.checkbox(
-            &mut p.sensitivity,
-            tr("Also compute sensitivities (each tolerance at its limits)"),
-        );
-    });
-    inverse::settings(ui, p);
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Percentiles"));
-        small_edit(ui, &mut p.percentiles, 120.0, "50, 80, 90, 95, 98").labelled_by(lbl.id);
-        let lbl = ui.label(tr("Threads"));
-        ui.add(
-            crate::widgets::Num::new(&mut p.threads)
-                .range(0..=256)
-                .custom_formatter(|v, _| {
-                    if v < 0.5 {
-                        tr("Auto").to_string()
-                    } else {
-                        format!("{v:.0}")
-                    }
-                }),
-        )
-        .labelled_by(lbl.id);
-    });
-    ui.checkbox(
-        &mut p.samples,
-        tr("Include each trial's deltas and evaluation in the result (samples)"),
-    );
+    let d = &fields::DESC;
+    let mut names = vec![
+        "trials",
+        "seed",
+        "comp_iters",
+        "sensitivity",
+        "comp_mode",
+        "method",
+    ];
+    if d.val(&p.set, "method") == "surrogate" {
+        names.push("surrogate_tol");
+    }
+    names.push("inverse");
+    if d.on(&p.set, "inverse") {
+        names.extend([
+            "inverse.limit",
+            "inverse.increment",
+            "inverse.skip",
+            "inverse.rtol",
+        ]);
+    }
+    names.extend(["percentiles", "threads", "samples"]);
+    d.ui(ui, "run", &mut p.set, &names);
     p.opt.fields_ui(ui, "tol", &["configs"]);
     ui.label(
         RichText::new(tr("The same seed gives the same result (regardless of thread count). With several configurations, the same deviations are applied to all of them."))
@@ -1234,6 +1024,7 @@ fn term_unit(label: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     /// 個別の公差の数は丸めずに欄に出す（表を通して保存しても細かい値が変わらない）
     #[test]
@@ -1255,45 +1046,62 @@ mod tests {
         assert_eq!(term_unit("ray #4"), "");
     }
 
+    /// 設定の欄に値を入れたパネル
+    fn with(kv: &[(&str, &str)]) -> TolPanel {
+        TolPanel {
+            set: kv
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// 欄は TolSpec のスキーマにみなあり、既定は型の Default から取る（GUI に既定値を書かない）
+    #[test]
+    fn fields_take_defaults_from_the_type() {
+        let d = &fields::DESC;
+        let t = lensbench_design::tol_spec::TolSpec::default();
+        assert_eq!(d.val(&BTreeMap::new(), "trials"), json!(t.trials));
+        assert_eq!(d.val(&BTreeMap::new(), "dist"), json!("normal"));
+        assert_eq!(d.val(&BTreeMap::new(), "radial.dist"), json!("uniform"));
+        assert_eq!(
+            d.val(&BTreeMap::new(), "surrogate_tol"),
+            json!(t.surrogate_tol)
+        );
+        assert_eq!(d.val(&BTreeMap::new(), "percentiles"), json!(t.percentiles));
+        assert!(d.on(&BTreeMap::new(), "catalog") && !d.on(&BTreeMap::new(), "radial"));
+        // 既定のパネルは設定に何も書かない（読む側の既定と同じ）
+        assert_eq!(
+            TolPanel::default().spec().unwrap(),
+            json!({"merit": "wavefront", "terms": []})
+        );
+    }
+
     #[test]
     fn method_and_surrogate_tol_round_trip() {
-        // 既定（代理モデル・許す差 0.2）は書かない。全追跡なら許す差は書かない
-        let d = TolPanel::default().spec().unwrap();
-        assert!(d.get("method").is_none() && d.get("surrogate_tol").is_none());
-        let p = TolPanel {
-            surrogate_tol: 0.05,
-            ..Default::default()
-        };
-        let v = p.spec().unwrap();
+        let v = with(&[("surrogate_tol", "0.05")]).spec().unwrap();
         assert!(v.get("method").is_none());
         assert_eq!(v["surrogate_tol"], json!(0.05));
         let mut q = TolPanel::default();
         q.set_spec(&v).unwrap();
-        assert_eq!((q.method.as_str(), q.surrogate_tol), ("surrogate", 0.05));
+        assert_eq!(q.set.get("surrogate_tol").map(String::as_str), Some("0.05"));
         assert!(q.extra.is_empty(), "{:?}", q.extra);
-        let full = TolPanel {
-            method: "full".into(),
-            surrogate_tol: 0.05,
-            ..Default::default()
-        };
-        let v = full.spec().unwrap();
+        let v = with(&[("method", "full")]).spec().unwrap();
         assert_eq!(v["method"], json!("full"));
-        assert!(v.get("surrogate_tol").is_none());
         let mut q = TolPanel::default();
         q.set_spec(&v).unwrap();
-        assert_eq!(q.method, "full");
         assert_eq!(q.spec().unwrap(), v);
     }
 
     #[test]
     fn inverse_and_comp_mode_round_trip() {
-        let p = TolPanel {
-            comp_mode: "paraxial".into(),
-            inverse: "increment".into(),
-            inverse_value: "0.003".into(),
-            inverse_skip: "lens1 dx, 3.t".into(),
-            ..Default::default()
-        };
+        let p = with(&[
+            ("comp_mode", "paraxial"),
+            ("inverse", "true"),
+            ("inverse.increment", "0.003"),
+            ("inverse.skip", "lens1 dx, 3.t"),
+        ]);
         let v = p.spec().unwrap();
         assert_eq!(v["comp_mode"], json!("paraxial"));
         assert_eq!(
@@ -1302,35 +1110,38 @@ mod tests {
         );
         let mut q = TolPanel::default();
         q.set_spec(&v).unwrap();
-        assert_eq!(
-            (q.comp_mode.as_str(), q.inverse.as_str()),
-            ("paraxial", "increment")
-        );
+        assert_eq!(q.set, p.set);
         assert_eq!(q.spec().unwrap(), v);
-        // 既定（最適化・逆感度なし）は書かない。値が数でなければ誤り
-        let d = TolPanel::default().spec().unwrap();
-        assert!(d.get("comp_mode").is_none() && d.get("inverse").is_none());
-        let bad = TolPanel {
-            inverse: "limit".into(),
-            inverse_value: "x".into(),
-            ..Default::default()
-        };
-        assert!(bad.spec().is_err());
-        // 欄で表せない逆感度の書き方（rtol など）はそのまま残す
-        let mut r = TolPanel::default();
+        // 上限と増分はどちらか一方。値が数でなければ誤り
+        assert!(with(&[("inverse", "true")]).spec().is_err());
+        assert!(with(&[
+            ("inverse", "true"),
+            ("inverse.limit", "1"),
+            ("inverse.increment", "1")
+        ])
+        .spec()
+        .is_err());
+        assert!(with(&[("inverse", "true"), ("inverse.limit", "x")])
+            .spec()
+            .is_err());
+        // 切った組の欄は書かない
+        let v = with(&[("inverse.limit", "0.02")]).spec().unwrap();
+        assert!(v.get("inverse").is_none());
+        // rtol も欄に
         let w = json!({"inverse": {"limit": 0.02, "rtol": 1e-6}, "trials": 0});
+        let mut r = TolPanel::default();
         r.set_spec(&w).unwrap();
-        assert_eq!(r.inverse, "none");
+        assert!(r.extra.is_empty(), "{:?}", r.extra);
         assert_eq!(r.spec().unwrap()["inverse"], w["inverse"]);
     }
 
     #[test]
     fn spec_round_trip() {
-        let mut p = TolPanel {
-            trials: 50,
-            preset: "precision".into(),
-            ..Default::default()
-        };
+        let mut p = with(&[
+            ("trials", "50"),
+            ("preset", "precision"),
+            ("radial", "true"),
+        ]);
         p.lenses.push(LensRow {
             name: "L1".into(),
             preset: "none".into(),
@@ -1350,13 +1161,14 @@ mod tests {
             dist: "end".into(),
             ..Default::default()
         });
-        p.radial = true;
         p.opt.vars.push(op::VarRow {
             name: "9.t".into(),
             lo: "-1".into(),
             ..Default::default()
         });
         let v = p.spec().unwrap();
+        assert_eq!(v["trials"], json!(50));
+        assert_eq!(v["preset"], json!("precision"));
         assert_eq!(v["lenses"], json!({"L1": null, "L2": "high"}));
         assert_eq!(v["groups"], json!({"G1": {"decenter": 0.05}}));
         assert_eq!(
@@ -1365,7 +1177,9 @@ mod tests {
         );
         assert_eq!(v["compensators"], json!([{"param": "9.t", "lo": -1.0}]));
         assert_eq!(v["merit"], json!("wavefront"));
-        assert_eq!(v["radial"], json!(true));
+        assert_eq!(v["radial"], json!({}));
+        // 計算の側が読める
+        lensbench_design::tolerance::read_spec(&v).unwrap();
         let mut q = TolPanel::default();
         q.set_spec(&v).unwrap();
         assert_eq!(q.spec().unwrap(), v);
@@ -1379,12 +1193,12 @@ mod tests {
         let mut q = TolPanel::default();
         q.set_spec(&file).unwrap();
         assert_eq!(q.spec().unwrap(), v);
-        // 円の中の正規分布
+        // 円の中の正規分布（σ の数つきは選択肢に無くてもそのまま）
         let mut r = v.clone();
-        r["radial"] = json!("normal:3");
+        r["radial"] = json!({"dist": "normal:3"});
         let mut q = TolPanel::default();
         q.set_spec(&r).unwrap();
-        assert!(q.radial);
+        assert!(fields::DESC.on(&q.set, "radial"));
         assert_eq!(q.spec().unwrap(), r);
         // 欄のない項目は残す
         let mut w = v.clone();
@@ -1399,7 +1213,7 @@ mod tests {
         // 複数のパラメータの公差も欄に出す（並びの順のまま）
         assert_eq!(back["tols"], w["tols"]);
         assert!(!q.extra.contains_key("tols"));
-        assert_eq!(q.percentiles, "50, 99");
+        assert_eq!(q.set.get("percentiles").map(String::as_str), Some("50, 99"));
         // catalog_tols・samples・threads は欄に。欄で書けない catalog_tols はそのまま残す
         let mut w = v.clone();
         w["catalog_tols"] = json!({"Edmund": {"thickness": 0.05}, "*": "precision"});
@@ -1407,8 +1221,8 @@ mod tests {
         w["threads"] = json!(4);
         q.set_spec(&w).unwrap();
         assert_eq!(q.catalog_tols.len(), 2);
-        assert!(q.samples);
-        assert_eq!(q.threads, 4);
+        assert!(fields::DESC.on(&q.set, "samples"));
+        assert_eq!(fields::DESC.val(&q.set, "threads"), json!(4));
         assert_eq!(q.spec().unwrap(), w);
         w["catalog_tols"] = json!({"A": {"rules": [{"dia_lt": 5, "dia_le": 6}]}});
         q.set_spec(&w).unwrap();

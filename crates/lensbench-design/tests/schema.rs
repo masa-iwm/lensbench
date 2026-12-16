@@ -124,7 +124,7 @@ fn terms_schema_matches_reader() {
 fn tolerance_schema_matches_reader() {
     let v = jsonschema::validator_for(&schema::schema("tolerance").unwrap()).unwrap();
     let ok = serde_json::json!({
-        "$schema": "s", "trials": 10, "dist": "uniform", "radial": "normal:3", "wedge_face": "front",
+        "$schema": "s", "trials": 10, "dist": "uniform", "radial": {"dist": "normal:3"}, "wedge_face": "front",
         "catalog_tols": {"EDMUND": {"thickness": 0.1, "rules": [{"cemented": false, "dia_le": 12, "thickness": 0.05}]}, "*": "precision"},
         "lenses": {"L1": {"tilt": 0.02}, "L2": null, "L3": "high"},
         "groups": {"G1": {"decenter": 0.05}},

@@ -372,18 +372,17 @@
         }
       ]
     },
-    "Radial": {
-      "anyOf": [
-        {
-          "description": "true は円の中で一様、false は組にしない",
-          "type": "boolean"
-        },
-        {
-          "description": "\"uniform\"・\"normal\"・\"normal:σの数\"",
-          "type": "string"
+    "RadialSpec": {
+      "additionalProperties": false,
+      "description": "偏心・傾き・くさびの x・y の組の引き方（`{}` は円の中で一様）",
+      "properties": {
+        "dist": {
+          "$ref": "#/$defs/Dist",
+          "default": "uniform",
+          "description": "円の中の分布: \"uniform\"（一様）・\"normal\"・\"normal:σの数\"（等方の 2 次元正規分布を円で切ったもの。σ = 公差 / σの数、\n既定 2）"
         }
-      ],
-      "description": "radial の値"
+      },
+      "type": "object"
     },
     "RefName": {
       "description": "RMS の基準",
@@ -704,18 +703,16 @@
   "$id": "https://masa-iwm.github.io/lensbench/schema/v0.25/tolerance.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "設定（すべて省略可）",
+  "description": "設定（すべて省略可。省いた項目は [`Default`] の値）",
   "properties": {
     "$schema": {
       "description": "このファイルのスキーマ（エディタの補完・検査用。読むときは無視する）",
       "type": "string"
     },
     "catalog": {
-      "description": "カタログの玉はカタログの玉の公差を既定にする（true）",
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "default": true,
+      "description": "カタログの玉はカタログの玉の公差を既定にする",
+      "type": "boolean"
     },
     "catalog_tols": {
       "additionalProperties": {
@@ -735,24 +732,17 @@
       ]
     },
     "comp_iters": {
-      "description": "補償子の DLS の反復の上限（10）",
+      "default": 10,
+      "description": "補償子の DLS の反復の上限",
       "format": "uint",
       "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer",
+      "x-min": 1
     },
     "comp_mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/CompModeName"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "補償のしかた（\"optimize\"）: \"optimize\"（補償子を DLS で）・\"paraxial\"（像面の前の厚さを近軸の焦点に合わせて動かす。\n補償子は使わない）・\"none\"（補償しない）"
+      "$ref": "#/$defs/CompModeName",
+      "default": "optimize",
+      "description": "補償のしかた: \"optimize\"（補償子を DLS で）・\"paraxial\"（像面の前の厚さを近軸の焦点に合わせて動かす。\n補償子は使わない）・\"none\"（補償しない）"
     },
     "compensators": {
       "anyOf": [
@@ -766,15 +756,9 @@
       "description": "補償子（1 つか並び）"
     },
     "dist": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Dist"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "既定の分布（\"normal\"）: \"uniform\"・\"normal\"・\"normal:3\"・\"end\""
+      "$ref": "#/$defs/Dist",
+      "default": "normal",
+      "description": "既定の分布: \"uniform\"・\"normal\"・\"normal:σの数\"・\"end\""
     },
     "groups": {
       "additionalProperties": {
@@ -822,113 +806,91 @@
       ]
     },
     "merit": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/MeritName"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "評価関数（\"wavefront\"）"
+      "$ref": "#/$defs/MeritName",
+      "default": "wavefront",
+      "description": "評価関数"
     },
     "method": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/MethodName"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "試行・感度の評価のしかた（\"surrogate\"）: \"surrogate\"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で\n確かめ、差が surrogate_tol を超えたら全追跡に戻す）・\"full\"（試行ごとに全部を追跡する）。逆感度・近軸の焦点の\n補償・一括実行の結果ファイルでは全追跡"
+      "$ref": "#/$defs/MethodName",
+      "default": "surrogate",
+      "description": "試行・感度の評価のしかた: \"surrogate\"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で\n確かめ、差が surrogate_tol を超えたら全追跡に戻す）・\"full\"（試行ごとに全部を追跡する）。逆感度・近軸の焦点の\n補償・一括実行の結果ファイルでは全追跡"
     },
     "percentiles": {
-      "description": "出す百分位（[50, 80, 90, 95, 98]）",
+      "default": [
+        50.0,
+        80.0,
+        90.0,
+        95.0,
+        98.0
+      ],
+      "description": "出す百分位",
       "items": {
         "format": "double",
         "type": "number"
       },
-      "type": [
-        "array",
-        "null"
-      ]
+      "type": "array"
     },
     "preset": {
+      "default": "commercial",
       "description": "玉の既定の公差の組: \"commercial\"・\"precision\"・\"high\"・\"none\"",
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "radial": {
       "anyOf": [
         {
-          "$ref": "#/$defs/Radial"
+          "$ref": "#/$defs/RadialSpec"
         },
         {
           "type": "null"
         }
       ],
-      "description": "偏心・傾き・くさびの x・y を組にして円の中で引く: true・false・\"uniform\"・\"normal\"・\"normal:σの数\""
+      "default": null,
+      "description": "偏心・傾き・くさびの x・y を組にして円の中で引く（省けば組にしない）"
     },
     "reference": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/RefName"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "既定の評価関数の RMS の基準（\"centroid\"）: \"centroid\"（重心）・\"chief\"（主光線）"
+      "$ref": "#/$defs/RefName",
+      "default": "centroid",
+      "description": "既定の評価関数の RMS の基準: \"centroid\"（重心）・\"chief\"（主光線）"
     },
     "rings": {
-      "description": "既定の評価関数の瞳のリング数（3）",
+      "default": 3,
+      "description": "既定の評価関数の瞳のリング数",
       "format": "uint",
       "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer",
+      "x-min": 1
     },
     "samples": {
-      "description": "試行ごとのずれと値も返す（false）",
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "default": false,
+      "description": "試行ごとのずれと値も返す",
+      "type": "boolean"
     },
     "seed": {
-      "description": "乱数の種（1）",
+      "default": 1,
+      "description": "乱数の種",
       "format": "uint64",
       "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "sensitivity": {
-      "description": "公差ごとの感度も求める（true）",
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "default": true,
+      "description": "公差ごとの感度も求める",
+      "type": "boolean"
     },
     "surrogate_tol": {
-      "description": "代理モデルの確かめで許す差（0.2）: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の\n評価関数の標準偏差の半分の大きい方で割ったもの",
+      "default": 0.2,
+      "description": "代理モデルの確かめで許す差: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の\n評価関数の標準偏差の半分の大きい方で割ったもの",
+      "exclusiveMinimum": 0,
       "format": "double",
-      "type": [
-        "number",
-        "null"
-      ]
+      "type": "number"
     },
     "terms": {
       "default": null,
       "description": "足す評価関数の項（terms.schema.json の形）"
     },
     "threads": {
-      "description": "スレッド数",
+      "default": null,
+      "description": "スレッド数（省けばすべてのコア）",
       "format": "uint",
       "minimum": 0,
       "type": [
@@ -947,24 +909,16 @@
       ]
     },
     "trials": {
-      "description": "試行の数（100）。0 なら感度だけ",
+      "default": 100,
+      "description": "試行の数。0 なら感度だけ",
       "format": "uint",
       "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "wedge_face": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Face"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "くさびを入れる面（\"back\"）"
+      "$ref": "#/$defs/Face",
+      "default": "back",
+      "description": "くさびを入れる面（玉のもとの向きで）"
     }
   },
   "title": "lensbench モンテカルロ公差の設定",

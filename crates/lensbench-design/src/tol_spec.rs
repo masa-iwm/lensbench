@@ -6,7 +6,7 @@ use crate::term_spec::RefName;
 use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 値をいったん JSON の値で受けてから形で分ける（untagged より誤りの文が分かりやすい）
@@ -34,27 +34,27 @@ fn from<T: serde::de::DeserializeOwned>(v: Value) -> lensbench_core::Result<T> {
     })
 }
 
-/// 設定（すべて省略可）
-#[derive(Deserialize, JsonSchema, Debug, Clone, Default)]
-#[serde(deny_unknown_fields)]
+/// 設定（すべて省略可。省いた項目は [`Default`] の値）
+#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
 pub struct TolSpec {
     /// このファイルのスキーマ（読むときは無視する）
     #[serde(rename = "$schema")]
     pub schema: Option<String>,
-    /// 試行の数（100）。0 なら感度だけ
-    pub trials: Option<usize>,
-    /// 乱数の種（1）
-    pub seed: Option<u64>,
-    /// 既定の分布（"normal"）: "uniform"・"normal"・"normal:3"・"end"
-    pub dist: Option<Dist>,
-    /// 偏心・傾き・くさびの x・y を組にして円の中で引く: true・false・"uniform"・"normal"・"normal:σの数"
-    pub radial: Option<Radial>,
+    /// 試行の数。0 なら感度だけ
+    pub trials: usize,
+    /// 乱数の種
+    pub seed: u64,
+    /// 既定の分布: "uniform"・"normal"・"normal:σの数"・"end"
+    pub dist: Dist,
+    /// 偏心・傾き・くさびの x・y を組にして円の中で引く（省けば組にしない）
+    pub radial: Option<RadialSpec>,
     /// 玉の既定の公差の組: "commercial"・"precision"・"high"・"none"
-    pub preset: Option<String>,
-    /// くさびを入れる面（"back"）
-    pub wedge_face: Option<Face>,
-    /// カタログの玉はカタログの玉の公差を既定にする（true）
-    pub catalog: Option<bool>,
+    pub preset: String,
+    /// くさびを入れる面（玉のもとの向きで）
+    pub wedge_face: Face,
+    /// カタログの玉はカタログの玉の公差を既定にする
+    pub catalog: bool,
     /// メーカーごとの公差 {"メーカー": 玉の公差と rules}（"*" はほか）
     pub catalog_tols: Option<IndexMap<String, Option<CatEntry>>>,
     /// 玉ごとの上書き {"名前": 玉の公差 か 組の名前 か null（公差なし）}
@@ -65,42 +65,95 @@ pub struct TolSpec {
     pub tols: Option<Vec<TolItem>>,
     /// 補償子（1 つか並び）
     pub compensators: Option<Compensators>,
-    /// 補償子の DLS の反復の上限（10）
-    pub comp_iters: Option<usize>,
-    /// 補償のしかた（"optimize"）: "optimize"（補償子を DLS で）・"paraxial"（像面の前の厚さを近軸の焦点に合わせて動かす。
+    /// 補償子の DLS の反復の上限
+    #[schemars(extend("x-min" = 1))]
+    pub comp_iters: usize,
+    /// 補償のしかた: "optimize"（補償子を DLS で）・"paraxial"（像面の前の厚さを近軸の焦点に合わせて動かす。
     /// 補償子は使わない）・"none"（補償しない）
-    pub comp_mode: Option<CompModeName>,
+    pub comp_mode: CompModeName,
     /// 逆感度（範囲を締める）。{"limit": 評価関数の上限} か {"increment": 公称からの変化の上限}
     pub inverse: Option<InverseSpec>,
-    /// 試行・感度の評価のしかた（"surrogate"）: "surrogate"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で
+    /// 試行・感度の評価のしかた: "surrogate"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で
     /// 確かめ、差が surrogate_tol を超えたら全追跡に戻す）・"full"（試行ごとに全部を追跡する）。逆感度・近軸の焦点の
     /// 補償・一括実行の結果ファイルでは全追跡
-    pub method: Option<MethodName>,
-    /// 代理モデルの確かめで許す差（0.2）: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の
+    pub method: MethodName,
+    /// 代理モデルの確かめで許す差: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の
     /// 評価関数の標準偏差の半分の大きい方で割ったもの
-    pub surrogate_tol: Option<f64>,
-    /// 評価関数（"wavefront"）
-    pub merit: Option<MeritName>,
-    /// 既定の評価関数の瞳のリング数（3）
-    pub rings: Option<usize>,
-    /// 既定の評価関数の RMS の基準（"centroid"）: "centroid"（重心）・"chief"（主光線）
-    pub reference: Option<RefName>,
+    #[schemars(extend("exclusiveMinimum" = 0))]
+    pub surrogate_tol: f64,
+    /// 評価関数
+    pub merit: MeritName,
+    /// 既定の評価関数の瞳のリング数
+    #[schemars(extend("x-min" = 1))]
+    pub rings: usize,
+    /// 既定の評価関数の RMS の基準: "centroid"（重心）・"chief"（主光線）
+    pub reference: RefName,
     /// 足す評価関数の項（terms.schema.json の形）
-    #[serde(default, deserialize_with = "crate::merit_term::opt_seq")]
+    #[serde(deserialize_with = "crate::merit_term::opt_seq")]
     #[schemars(with = "serde_json::Value")]
     pub terms: Option<Vec<crate::merit_term::MeritTerm>>,
-    /// 公差ごとの感度も求める（true）
-    pub sensitivity: Option<bool>,
-    /// 出す百分位（[50, 80, 90, 95, 98]）
-    pub percentiles: Option<Vec<f64>>,
-    /// 試行ごとのずれと値も返す（false）
-    pub samples: Option<bool>,
-    /// スレッド数
+    /// 公差ごとの感度も求める
+    pub sensitivity: bool,
+    /// 出す百分位
+    pub percentiles: Vec<f64>,
+    /// 試行ごとのずれと値も返す
+    pub samples: bool,
+    /// スレッド数（省けばすべてのコア）
     pub threads: Option<usize>,
 }
 
+impl Default for TolSpec {
+    fn default() -> TolSpec {
+        TolSpec {
+            schema: None,
+            trials: 100,
+            seed: 1,
+            dist: Dist::Normal { cut: 2.0 },
+            radial: None,
+            preset: "commercial".into(),
+            wedge_face: Face::Back,
+            catalog: true,
+            catalog_tols: None,
+            lenses: None,
+            groups: None,
+            tols: None,
+            compensators: None,
+            comp_iters: 10,
+            comp_mode: CompModeName::Optimize,
+            inverse: None,
+            method: MethodName::Surrogate,
+            surrogate_tol: 0.2,
+            merit: MeritName::Wavefront,
+            rings: 3,
+            reference: RefName::default(),
+            terms: None,
+            sensitivity: true,
+            percentiles: vec![50.0, 80.0, 90.0, 95.0, 98.0],
+            samples: false,
+            threads: None,
+        }
+    }
+}
+
+/// 偏心・傾き・くさびの x・y の組の引き方（`{}` は円の中で一様）
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct RadialSpec {
+    /// 円の中の分布: "uniform"（一様）・"normal"・"normal:σの数"（等方の 2 次元正規分布を円で切ったもの。σ = 公差 / σの数、
+    /// 既定 2）
+    pub dist: Dist,
+}
+
+impl Default for RadialSpec {
+    fn default() -> RadialSpec {
+        RadialSpec {
+            dist: Dist::Uniform,
+        }
+    }
+}
+
 /// 補償のしかた
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum CompModeName {
     /// 補償子を評価関数で DLS により合わせ直す（OpticStudio の Optimize All (DLS)）
@@ -112,7 +165,7 @@ pub enum CompModeName {
 }
 
 /// 試行・感度の評価のしかた
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MethodName {
     /// 公称での 1 次の感度の代理モデル（抜き取りを全追跡で確かめる）
@@ -136,7 +189,7 @@ pub struct InverseSpec {
 }
 
 /// くさびを入れる面
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Face {
     /// 玉の後ろの面
@@ -146,7 +199,7 @@ pub enum Face {
 }
 
 /// 既定の評価関数
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MeritName {
     /// RMS 波面収差（既定）
@@ -156,21 +209,6 @@ pub enum MeritName {
     /// terms だけ
     None,
 }
-
-/// radial の値
-#[derive(JsonSchema, Debug, Clone)]
-#[schemars(untagged)]
-pub enum Radial {
-    /// true は円の中で一様、false は組にしない
-    On(bool),
-    /// "uniform"・"normal"・"normal:σの数"
-    Dist(String),
-}
-via_value!(Radial, |v| match v {
-    Value::Bool(b) => Ok(Radial::On(b)),
-    Value::String(s) => Ok(Radial::Dist(s)),
-    x => Err(format!("radial must be true, false, uniform, normal or normal:σ ({x})").into()),
-});
 
 macro_rules! lens_fields {
     ($(#[$m:meta])* $name:ident { $($(#[$em:meta])* $ek:ident: $et:ty,)* }) => {

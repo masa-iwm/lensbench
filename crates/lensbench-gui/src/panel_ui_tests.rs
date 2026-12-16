@@ -151,7 +151,7 @@ fn optim_stop_while_running() {
     assert!(matches!(h.state().acts.as_slice(), [op::Action::Stop]));
 }
 
-/// 既定の公差は欄の誤りが無く、「Run tolerancing」で試行の数などの入った設定が返る
+/// 既定の公差は欄の誤りが無く、「Run tolerancing」で設定が返る
 #[test]
 fn tol_run_returns_spec() {
     let _g = serial();
@@ -160,7 +160,7 @@ fn tol_run_returns_spec() {
     h.get_by_label("Run tolerancing").click_accesskit();
     h.run_steps(4);
     match h.state().acts.as_slice() {
-        [tp::Action::Run(v)] => assert_eq!(v["trials"], 100),
+        [tp::Action::Run(v)] => assert_eq!(v["merit"], "wavefront"),
         _ => panic!("Run が 1 つ返るはず"),
     }
 }
@@ -170,7 +170,7 @@ fn tol_run_returns_spec() {
 fn tol_invalid_field_disables_run() {
     let _g = serial();
     let p = tp::TolPanel {
-        percentiles: "abc".into(),
+        set: [("percentiles".to_string(), "abc".to_string())].into(),
         ..Default::default()
     };
     let err = p.spec().expect_err("百分位の誤り");

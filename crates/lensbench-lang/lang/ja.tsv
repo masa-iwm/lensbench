@@ -1539,7 +1539,7 @@ no start point	出発点がありません
 air {id} is passed twice (move the round-trip gap with the group shift)	空気 {id} は 2 回通ります（往復の間隔は群の shift で動かしてください）
 air {id} is after a mirror (move it with the group shift)	空気 {id} はミラーの後（群の shift で動かしてください）
 air {id} is the object distance (infinity)	空気 {id} は物体からの距離（無限遠）
-radial must be true, false, uniform, normal or normal:σ ({x})	radial は true・false・uniform・normal・normal:σの数（{x}）
+radial.dist must be uniform, normal or normal:σ ({d})	radial.dist は uniform・normal・normal:σの数（{d}）
 an object, a set name or null ({x})	オブジェクト・組の名前・null（{x}）
 a compensator must be a string or an object ({x})	コンペンセータは文字列かオブジェクト（{x}）
 the range of compensator {t} is min:max	コンペンセータ {t} の範囲は 下限:上限
@@ -1551,7 +1551,6 @@ tolerance {i}: pm or the pair lo and hi	公差 {i}: pm か lo・hi の組
 tolerance {i}: scale must be a list of {} numbers, as many as the parameters ({} given)	公差 {i}: scale はパラメータと同じ数（{}）の数の並び（{} 個）
 tolerance settings must be an object	公差の設定はオブジェクト
 no lens or group {k}	レンズ・群 {k} がありません
-radial must be true, false, uniform, normal or normal:σ ({r})	radial は true・false・uniform・normal・normal:σの数（{r}）
 the result has no per-trial values (merit_values)	結果に試行ごとの値（merit_values）がありません
 no per-trial values of compensator {h}	コンペンセータ {h} の試行ごとの値がありません
 args must be an object of name: value ({v})	args は「名前: 値」の表（{v}）

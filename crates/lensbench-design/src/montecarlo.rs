@@ -84,6 +84,12 @@ pub enum Dist {
     DirComp,
 }
 
+impl serde::Serialize for Dist {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.name())
+    }
+}
+
 impl TryFrom<String> for Dist {
     type Error = String;
     fn try_from(s: String) -> std::result::Result<Dist, String> {
