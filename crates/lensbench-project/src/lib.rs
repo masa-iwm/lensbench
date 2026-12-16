@@ -53,6 +53,7 @@ pub mod rows;
 pub mod scene;
 pub mod schema;
 pub mod solid;
+pub mod source_waves;
 mod spacer;
 #[doc(hidden)]
 pub mod splitter;

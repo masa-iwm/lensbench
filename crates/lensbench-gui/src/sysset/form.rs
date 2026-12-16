@@ -54,6 +54,8 @@ pub(crate) trait Extra {
     fn after_aperture(&mut self, _ui: &mut Ui, _f: &SysForm) {}
     /// エイミングなどの表の初めの行（2 列の Grid の中）
     fn option_rows(&mut self, _ui: &mut Ui) {}
+    /// 波長の表の後
+    fn after_waves(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
     /// テレセントリックの欄を出すか
     fn telecentric(&self) -> bool {
         true
@@ -238,6 +240,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
     fields_ui(ui, f, id, &mut busy);
     ui.separator();
     waves_ui(ui, f, id, &mut busy);
+    ex.after_waves(ui, f);
     ui.separator();
 
     // 環境

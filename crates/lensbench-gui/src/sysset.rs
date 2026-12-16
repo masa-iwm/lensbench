@@ -223,7 +223,7 @@ fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTable
 }
 
 /// 組合せだけの項目（絞りの径と位置・物体・最初の空気）を共通の欄に差し込む
-struct ComboExtra<'a>(&'a mut SysWin);
+struct ComboExtra<'a>(&'a mut SysWin, &'a mut SourceWaves);
 
 impl form::Extra for ComboExtra<'_> {
     fn aperture_rows(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
@@ -344,8 +344,96 @@ impl form::Extra for ComboExtra<'_> {
         crate::combo_tree::lead_air_row(ui, c);
     }
 
+    fn after_waves(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
+        if !self.0.sys().sources.is_empty() {
+            self.1.ui(ui, f);
+        }
+    }
+
     fn telecentric(&self) -> bool {
         self.0.sys().object_distance.is_some()
+    }
+}
+
+/// 系の設定の「光源から」: 光束の光源のスペクトル × 検出器の QE から波長と重みを作る（serve の `waves_from_source`）。
+/// 返事の波長は次の画面で欄に入れ、ほかの欄と同じく文書に当てる（状態だけの値を使う状態ではその状態に）
+#[derive(Debug, Default)]
+pub(crate) struct SourceWaves {
+    /// 頼む params（App が serve へ）
+    pub(crate) want: Option<serde_json::Value>,
+    /// 頼んで返事を待っている
+    pub(crate) busy: bool,
+    /// 届いた波長と主波長（次の画面で欄に入れる）
+    pub(crate) got: Option<(Vec<Wave>, usize)>,
+    /// 最後の返事の注意か誤り
+    pub(crate) notes: Option<Result<Vec<String>, String>>,
+    /// 作る波長の数（None は 5）
+    count: Option<usize>,
+}
+
+impl SourceWaves {
+    /// serve の返事を受け取る
+    pub(crate) fn took(&mut self, v: &serde_json::Value) {
+        self.busy = false;
+        let waves: Option<Vec<Wave>> = serde_json::from_value(v["wavelengths"].clone()).ok();
+        match (waves, v["primary"].as_u64()) {
+            (Some(w), Some(p)) if !w.is_empty() => {
+                self.got = Some((w, p as usize));
+                let notes = v["notes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|n| n.as_str().map(lensbench_core::i18n::tr))
+                    .collect();
+                self.notes = Some(Ok(notes));
+            }
+            _ => self.notes = Some(Err(v.to_string())),
+        }
+    }
+
+    /// 頼んだが誤りだった
+    pub(crate) fn failed(&mut self, e: &str) {
+        self.busy = false;
+        self.notes = Some(Err(e.to_string()));
+    }
+
+    fn ui(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
+        if let Some((w, p)) = self.got.take() {
+            f.waves = w;
+            f.primary = p;
+        }
+        let weak = theme::weak_text(ui.visuals());
+        ui.horizontal_wrapped(|ui| {
+            let mut n = self.count.unwrap_or(5);
+            let lbl = ui.label(RichText::new(tr("Count")).small().color(weak));
+            ui.add(crate::widgets::Num::new(&mut n).range(1..=24))
+                .labelled_by(lbl.id);
+            if n != self.count.unwrap_or(5) {
+                self.count = Some(n);
+            }
+            let b = ui
+                .add_enabled(!self.busy, egui::Button::new(tr("From the light source")).small())
+                .on_hover_text(tr(
+                    "Set the wavelengths and weights from the spectrum of the beam's light source times the quantum efficiency of the detector at the end of its path (weights in proportion to the electrons; without a detector, to the source power). The result is plain wavelengths and weights: make them again after changing the source or the sensor",
+                ));
+            if b.clicked() {
+                self.want = Some(serde_json::json!({ "count": n }));
+                self.busy = true;
+                self.notes = None;
+            }
+        });
+        match &self.notes {
+            Some(Ok(n)) => {
+                for n in n {
+                    ui.label(RichText::new(format!("ℹ {n}")).small().color(weak));
+                }
+            }
+            Some(Err(e)) => {
+                let c = crate::theme::error(ui.visuals());
+                ui.label(RichText::new(format!("⚠ {e}")).small().color(c));
+            }
+            None => {}
+        }
     }
 }
 
@@ -353,7 +441,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
     let mut f = form::SysForm::of_combo(c);
-    form::ui(ui, &mut f, &mut ComboExtra(c));
+    form::ui(ui, &mut f, &mut ComboExtra(c, &mut tables.waves));
     f.apply_to(c);
     ui.separator();
     glass_catalogs_ui(ui, c.sys_mut(), cats, weak);

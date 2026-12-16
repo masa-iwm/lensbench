@@ -2669,3 +2669,6 @@ Sensitivities	感度
 Solve tolerance	収束の判定
 Stop tightening when the criterion is within this fraction of the limit	評価の値と上限の差が上限のこの割合以下になったら締めるのを止めます
 Inverse sensitivity: give either a limit or an increment	逆感度: 上限か増分のどちらか一方を入れてください
+From the light source	光源から
+Set the wavelengths and weights from the spectrum of the beam's light source times the quantum efficiency of the detector at the end of its path (weights in proportion to the electrons; without a detector, to the source power). The result is plain wavelengths and weights: make them again after changing the source or the sensor	光束の光源のスペクトルに、経路の終わりの検出器の量子効率を掛けて波長とウェイトを作ります（ウェイトは電子の数に比例。検出器が無ければ光源のパワーに比例）。作った値は普通の波長とウェイトです。光源やセンサを変えたら作り直してください
+Count	個数

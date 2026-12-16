@@ -142,6 +142,8 @@ pub(crate) struct SysTables {
     pub(crate) want: bool,
     /// 読んだ一覧（None は読込中）か、読めなかった訳
     pub(crate) list: Option<Result<Vec<SysTable>, String>>,
+    /// 系の設定の「光源から」（波長と重み）
+    pub(crate) waves: crate::sysset::SourceWaves,
 }
 
 impl SysTables {

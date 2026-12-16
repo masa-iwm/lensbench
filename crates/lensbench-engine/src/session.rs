@@ -512,6 +512,7 @@ pub mod replay;
 pub mod report_req;
 #[doc(hidden)]
 pub mod save_project;
+mod source_waves;
 #[doc(hidden)]
 pub mod trace;
 pub mod views;

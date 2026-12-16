@@ -3996,3 +3996,17 @@ an off-axis mirror can't have before or after on its surface	軸外のミラー�
 off_axis of a mirror must be finite	ミラーの off_axis は有限の値にしてください
 the center of an off-axis mirror is outside its parent surface	軸外のミラーの切り出しの中心が親の面の外です
 the off_axis of a catalog mirror must be its part's ([{}, {}] mm)	カタログのミラーの off_axis は品の値（[{}, {}] mm）にしてください
+count {count} (1 to {MAX_WAVES})	数 {count}（1〜{MAX_WAVES}）
+the spectrum ({lo}–{hi} µm) is outside the sensor qe table ({a}–{b} µm)	スペクトル（{lo}〜{hi} µm）がセンサの QE の表（{a}〜{b} µm）の外です
+the spectrum is cut to the sensor qe table ({a}–{b} µm)	スペクトルをセンサの QE の表の範囲（{a}〜{b} µm）で切りました
+{empty} of {count} wavelength intervals carry (almost) no light and are left out	波長の区間 {count} 個のうち {empty} 個はほとんど光が無いので除きました
+the source spectrum times the sensor qe is zero everywhere	光源のスペクトルとセンサの QE の積がどこでも 0 です
+the source spectrum is zero everywhere	光源のスペクトルがどこでも 0 です
+no detector with a sensor at the end of the path: the weights are the source power	経路の終わりにセンサを持つ検出器がありません。ウェイトは光源のパワーです
+source {id} has no spectrum (give it spectrum or a catalog light source)	光源 {id} にスペクトルがありません（spectrum かカタログの光源を与えてください）
+the project has no sources	プロジェクトに光源がありません
+waves_from_source needs a project (with sources)	waves_from_source にはプロジェクト（光源つき）が要ります
+no beam {b}	光束 {b} がありません
+beam must be a string	beam は文字列で与えてください
+qe must be true or false	qe は true か false で与えてください
+detector sensor: {e}	検出器のセンサ: {e}

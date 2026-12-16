@@ -98,6 +98,8 @@ pub(crate) enum Tag {
     Follow,
     /// 組合せの元に戻す・やり直す（serve の undo・redo。段は serve の 1 本、[`crate::app`] の Core::undo）
     Undo,
+    /// 系の設定の「光源から」: 光源のスペクトル × QE の波長と重み（serve の waves_from_source）
+    SourceWaves,
 }
 
 /// ユーザーカタログへの操作
@@ -152,6 +154,7 @@ impl Tag {
             Tag::PopupDoc => "save",
             Tag::Follow => "doc_get",
             Tag::Undo => "undo",
+            Tag::SourceWaves => "waves_from_source",
             Tag::Refresh => return None,
         })
     }

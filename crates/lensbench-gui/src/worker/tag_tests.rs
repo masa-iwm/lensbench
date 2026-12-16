@@ -54,6 +54,7 @@ fn every_tag_method_is_answered() {
         Tag::Coatings,
         Tag::MechCheck,
         Tag::Undo,
+        Tag::SourceWaves,
     ];
     for t in &tags {
         let m = t.method().unwrap();

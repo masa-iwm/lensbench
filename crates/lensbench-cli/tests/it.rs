@@ -25,6 +25,7 @@ mod serve_http;
 mod serve_ipc;
 mod serve_optimize;
 mod serve_rev;
+mod serve_source_waves;
 mod serve_swap;
 mod serve_tolerance;
 mod surface_names;

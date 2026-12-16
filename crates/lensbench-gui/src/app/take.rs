@@ -119,6 +119,7 @@ impl Core {
                 self.d.p.ld.coats = Default::default();
                 self.d.p.sys_tables.failed(e);
             }
+            Tag::SourceWaves => self.d.p.sys_tables.waves.failed(&e.to_string()),
             Tag::MechCheck => self
                 .d
                 .sys
@@ -223,6 +224,10 @@ impl Core {
             }
             Tag::MechCheck => {
                 self.d.sys.took_mech_check(v);
+                return None;
+            }
+            Tag::SourceWaves => {
+                self.d.p.sys_tables.waves.took(&v);
                 return None;
             }
             Tag::Analyze(id) => {

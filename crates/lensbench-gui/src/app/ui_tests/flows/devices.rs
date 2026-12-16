@@ -106,3 +106,37 @@ fn flow_power_budget_catalog_source() {
     );
     assert_eq!(s.power_w, Some(0.001), "[copy values] {s:?}");
 }
+
+/// 系の設定の「光源から」: カタログのカメラを検出器のセンサに、SLD-840 を光源にして、系の設定の波長の欄で数を 3 に
+/// して押す → 文書の波長が 3 つ（光源の 790–890 nm の中）で、主波長は重みの最も大きい真ん中
+#[test]
+fn flow_waves_from_the_light_source() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("waves from the light source", args);
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.settle();
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.type_into("Part, vendor, glass", 0, "SLD");
+    pick_row(&mut d, "LB SLD-840");
+    d.press("💡 Add as a light source");
+    d.menu(&["Panels", "System settings"]);
+    d.type_into("Count", 0, "3");
+    d.press("From the light source");
+    // 返事が届いて欄に入り、文書に当たるまで
+    for _ in 0..3 {
+        d.settle();
+        std::thread::sleep(crate::app::timing::SETTLE);
+    }
+    d.settle();
+    let p = d.h.state_mut().c.d.doc.truth();
+    let um: Vec<f64> = p.wavelengths.iter().map(|w| w.um).collect();
+    assert_eq!(um.len(), 3, "[waves] {:?}", p.wavelengths);
+    assert!(
+        um.iter().all(|l| (0.79..0.89).contains(l)),
+        "[waves] {um:?}"
+    );
+    assert_eq!(p.primary, 2, "[waves] {:?}", p.wavelengths);
+}

@@ -473,6 +473,9 @@ impl Core {
                 serde_json::json!({ "cmd": "coatings", "table_rows": true }),
             );
         }
+        if let Some(p) = self.d.p.sys_tables.waves.want.take() {
+            self.calc(Tag::SourceWaves, p);
+        }
     }
 
     /// 系の設定の窓を文書の写し（[`SysDoc`]）に描き、変えたら正との差を文書の操作で当てる。写しは文書の版が

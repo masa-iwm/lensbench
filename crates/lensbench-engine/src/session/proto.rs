@@ -57,6 +57,7 @@ pub const METHODS: &[&str] = &[
     "doc_get",
     "doc_set",
     "doc_edit",
+    "waves_from_source",
 ];
 
 /// 書式の版（枠組み・method の約束を壊す変更で上げる）
@@ -80,7 +81,9 @@ impl Access {
             "ping" | "describe" | "echo" | "system" | "history" | "get" | "surface"
             | "surface_data" | "system_data" | "config_table" | "configs" | "analyze" | "trace"
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
-            | "catalog_search" | "preview" | "doc_get" | "doc_list" => Access::Read,
+            | "catalog_search" | "preview" | "doc_get" | "doc_list" | "waves_from_source" => {
+                Access::Read
+            }
             "optimize" | "tolerance" | "swap" | "zoom" => Access::Long,
             _ => Access::Write,
         }

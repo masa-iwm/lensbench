@@ -180,7 +180,7 @@ impl Spectrum {
     }
 
     /// 波長 l [µm] の重み
-    fn at(&self, l: f64) -> f64 {
+    pub(crate) fn at(&self, l: f64) -> f64 {
         match self {
             Spectrum::Gaussian { center_um, fwhm_um } => {
                 // 半値全幅 → σ: FWHM = 2 √(2 ln 2) σ
