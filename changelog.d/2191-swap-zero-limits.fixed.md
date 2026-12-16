@@ -1,1 +1,0 @@
-- **swap の `rings`・`iters`・`max_count` が 0 のとき始める前に誤りにする**: 前は、`rings: 0` は全部の組が「term 0: the number of rings must be 1 or more」で失敗した結果（`failed` が組の数）を返し、`iters: 0` は最適化せずに出発点のまま（`iterations: 0`）で通り、`max_count: 0` は「too many combinations (5, limit 0; raise it with max_count)」と、数え間違いのような文で止まった。今はどれも実行の前に「rings, iters and max_count must be 1 or more」で止まる。

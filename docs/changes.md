@@ -3,7 +3,7 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.24.0 の後）
+## v0.24.0 の後・v0.25.0 まで
 
 - カタログのカメラの品（ユーザーカタログの `camera`）の `cover_glass: {"thickness_mm": t, "glass": g}` は
   `window: [{"kind": "cover", "thickness_mm": t, "glass": g}]` に書き替える（IR カットフィルタなどほかの板は、レンズの側から順に
