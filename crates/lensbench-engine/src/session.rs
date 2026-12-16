@@ -500,6 +500,7 @@ mod hist;
 pub mod args;
 #[doc(hidden)]
 pub mod catalog;
+mod from_source;
 #[doc(hidden)]
 pub mod layout;
 #[doc(hidden)]
@@ -512,7 +513,6 @@ pub mod replay;
 pub mod report_req;
 #[doc(hidden)]
 pub mod save_project;
-mod source_waves;
 #[doc(hidden)]
 pub mod trace;
 pub mod views;

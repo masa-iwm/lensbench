@@ -100,6 +100,8 @@ pub(crate) enum Tag {
     Undo,
     /// 系の設定の「光源から」: 光源のスペクトル × QE の波長と重み（serve の waves_from_source）
     SourceWaves,
+    /// 系の設定の「開口を光源から」: ファイバーの光源の NA とアポダイゼーション（serve の aperture_from_source）
+    SourceAperture,
 }
 
 /// ユーザーカタログへの操作
@@ -155,6 +157,7 @@ impl Tag {
             Tag::Follow => "doc_get",
             Tag::Undo => "undo",
             Tag::SourceWaves => "waves_from_source",
+            Tag::SourceAperture => "aperture_from_source",
             Tag::Refresh => return None,
         })
     }

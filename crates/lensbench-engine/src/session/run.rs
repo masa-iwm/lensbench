@@ -15,7 +15,8 @@ pub(super) fn run(
             "doc_get" => doc::doc_get(sess)?,
             "doc_set" => doc::doc_set(sess, &params)?,
             "doc_edit" => doc::doc_edit(sess, &params)?,
-            "waves_from_source" => source_waves::waves_from_source(sess, &params)?,
+            "waves_from_source" => from_source::waves_from_source(sess, &params)?,
+            "aperture_from_source" => from_source::aperture_from_source(sess, &params)?,
             _ => return answer(&method, &params, bins),
         },
         // 減衰最小二乗の最適化（GUI の最適化パネル）

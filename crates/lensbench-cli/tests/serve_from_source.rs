@@ -1,4 +1,5 @@
-//! serve の `waves_from_source`: 光束の光源のスペクトル × 経路の終わりの検出器の QE から系の波長と重みを作り、
+//! serve の `waves_from_source`・`aperture_from_source`:
+//! `waves_from_source`: 光束の光源のスペクトル × 経路の終わりの検出器の QE から系の波長と重みを作り、
 //! 当てる文書の操作を返す（系は変えない）。カタログの光源・カメラの参照は品の値と同じ結果
 
 use lensbench_engine::Session;
@@ -195,4 +196,70 @@ fn a_state_with_its_own_wavelengths_gets_set_state() {
         (&Value::Null, &json!("set_project")),
         "{v}"
     );
+}
+
+/// ファイバーの光源の NA を物体側の NA に、縁が 1/e² のガウスのアポダイゼーションに。scale で開口を広げると G = scale²。
+/// MFD の光源は主波長の λ/(π w₀)、カタログの SLD-840（MFD 5 µm）も同じ。状態が開口を持てば set_state
+#[test]
+fn aperture_from_a_fiber_source() {
+    let sv = Session::new();
+    let fib = |e: Value| json!({"id": "fib", "power_w": 0.01, "emission": {"fiber": e}});
+    open(&sv, project(flat_sensor(), fib(json!({"na": 0.12}))));
+    let rev = sv.rev();
+    let v = call(&sv, "aperture_from_source", json!({}));
+    assert_eq!(sv.rev(), rev);
+    assert_eq!(
+        (v["na"].as_f64(), v["gaussian"].as_f64()),
+        (Some(0.12), Some(1.0)),
+        "{v}"
+    );
+    let v2 = call(&sv, "aperture_from_source", json!({"scale": 1.5}));
+    assert_eq!(v2["gaussian"].as_f64(), Some(2.25), "{v2}");
+    assert!((v2["na"].as_f64().unwrap() - 0.18).abs() < 1e-12, "{v2}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let d = call(&sv, "doc_get", json!({}))["project"].clone();
+    assert_eq!(d["aperture"], json!({"type": "na", "value": 0.12}));
+    assert_eq!(d["apodization"], json!({"gaussian": 1.0}));
+    // MFD: 主波長 0.6328 µm、w₀ 2.5 µm
+    open(&sv, project(flat_sensor(), fib(json!({"mfd_um": 5.0}))));
+    let v = call(&sv, "aperture_from_source", json!({}));
+    let want = 0.6328 / (std::f64::consts::PI * 2.5);
+    assert!(
+        (v["na"].as_f64().unwrap() - want).abs() < 1e-6 * want,
+        "{v}"
+    );
+    // カタログの SLD-840（MFD 5 µm）
+    open(
+        &sv,
+        project(
+            flat_sensor(),
+            json!({"id": "fib", "catalog": {"vendor": "LB", "part": "SLD-840"}, "power_w": 0.01}),
+        ),
+    );
+    let c = call(&sv, "aperture_from_source", json!({}));
+    assert_eq!(c["na"], v["na"]);
+    // 状態が開口を持てば set_state
+    let mut p = project(flat_sensor(), fib(json!({"na": 0.1})));
+    p["states"] = json!([{"name": "s", "system": {"aperture": {"type": "na", "value": 0.05}}}]);
+    call(
+        &sv,
+        "doc_set",
+        json!({"project": p, "state": "s", "lens_catalogs": [path("examples/lenses/LBD")]}),
+    );
+    let v = call(&sv, "aperture_from_source", json!({}));
+    assert_eq!(
+        (&v["state"], &v["ops"][0]["op"]),
+        (&json!("s"), &json!("set_state")),
+        "{v}"
+    );
+    // ファイバーでない光源・無限遠の物体・scale 0 は誤り
+    open(&sv, project(flat_sensor(), gauss()));
+    assert!(err(&sv, "aperture_from_source", json!({})).contains("is not a fiber"));
+    let mut p = project(flat_sensor(), fib(json!({"na": 0.1})));
+    p.as_object_mut().unwrap().remove("object_distance");
+    p["aperture"] = json!({"type": "epd", "value": 5});
+    p["fields"] = json!({"type": "angle", "points": [[0, 0]]});
+    open(&sv, p);
+    assert!(err(&sv, "aperture_from_source", json!({})).contains("finite object"));
+    assert!(err(&sv, "aperture_from_source", json!({"scale": 0})).contains("more than 0"));
 }

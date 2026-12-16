@@ -58,6 +58,7 @@ pub const METHODS: &[&str] = &[
     "doc_set",
     "doc_edit",
     "waves_from_source",
+    "aperture_from_source",
 ];
 
 /// 書式の版（枠組み・method の約束を壊す変更で上げる）

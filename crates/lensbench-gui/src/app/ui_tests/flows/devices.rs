@@ -140,3 +140,30 @@ fn flow_waves_from_the_light_source() {
     );
     assert_eq!(p.primary, 2, "[waves] {:?}", p.wavelengths);
 }
+
+/// 系の設定の「開口を光源から」: 見本 P27（物点のファイバー NA 0.1、開口 NA 0.05）で押す → 開口が NA 0.1、
+/// アポダイゼーションが縁で 1/e² のガウス（G 1）
+#[test]
+fn flow_aperture_from_the_light_source() {
+    let mut d = Drive::new(
+        "aperture from the light source",
+        open("examples/projects/P27_power_budget.json"),
+    );
+    d.menu(&["Panels", "System settings"]);
+    d.press("Aperture from the light source");
+    for _ in 0..3 {
+        d.settle();
+        std::thread::sleep(crate::app::timing::SETTLE);
+    }
+    d.settle();
+    let p = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    assert_eq!(
+        (&p["aperture"], &p["apodization"]),
+        (
+            &json!({"type": "na", "value": 0.1}),
+            &json!({"gaussian": 1.0})
+        ),
+        "[aperture] {}",
+        p["aperture"]
+    );
+}

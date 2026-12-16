@@ -120,6 +120,11 @@ impl Core {
                 self.d.p.sys_tables.failed(e);
             }
             Tag::SourceWaves => self.d.p.sys_tables.waves.failed(&e.to_string()),
+            Tag::SourceAperture => {
+                let w = &mut self.d.p.sys_tables.waves;
+                w.ap_busy = false;
+                w.ap_notes = Some(Err(e.to_string()));
+            }
             Tag::MechCheck => self
                 .d
                 .sys
@@ -228,6 +233,18 @@ impl Core {
             }
             Tag::SourceWaves => {
                 self.d.p.sys_tables.waves.took(&v);
+                return None;
+            }
+            // 開口・アポダイゼーションを変える操作を文書に当てる（状態が開口を持てばその状態に）
+            Tag::SourceAperture => {
+                let ops: Result<Vec<lensbench_project::doc_ops::DocOp>, _> =
+                    serde_json::from_value(v["ops"].clone());
+                let r = ops
+                    .map_err(|e| e.to_string())
+                    .and_then(|ops| self.apply_doc_ops(&ops));
+                let w = &mut self.d.p.sys_tables.waves;
+                w.ap_busy = false;
+                w.ap_notes = Some(r.map(|()| crate::sysset::notes_of(&v)));
                 return None;
             }
             Tag::Analyze(id) => {

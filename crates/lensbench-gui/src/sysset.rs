@@ -247,6 +247,9 @@ impl form::Extra for ComboExtra<'_> {
     }
 
     fn after_aperture(&mut self, ui: &mut Ui, f: &form::SysForm) {
+        if !self.0.sys().sources.is_empty() {
+            self.1.aperture_ui(ui);
+        }
         let c = &mut *self.0;
         let weak = theme::weak_text(ui.visuals());
         ui.add_space(4.0);
@@ -369,6 +372,41 @@ pub(crate) struct SourceWaves {
     pub(crate) notes: Option<Result<Vec<String>, String>>,
     /// 作る波長の数（None は 5）
     count: Option<usize>,
+    /// 「開口を光源から」（serve の aperture_from_source）の params
+    pub(crate) ap_want: Option<serde_json::Value>,
+    /// 開口の返事を待っている
+    pub(crate) ap_busy: bool,
+    /// 開口の最後の返事の注意か誤り
+    pub(crate) ap_notes: Option<Result<Vec<String>, String>>,
+    /// 開口を遠視野の 1/e² の NA の何倍にするか（None は 1）
+    ap_scale: Option<f64>,
+}
+
+/// serve の返事の注意（訳す）
+pub(crate) fn notes_of(v: &serde_json::Value) -> Vec<String> {
+    v["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n.as_str().map(lensbench_core::i18n::tr))
+        .collect()
+}
+
+/// 注意（ℹ）か誤り（⚠）の行
+fn notes_ui(ui: &mut Ui, notes: &Option<Result<Vec<String>, String>>) {
+    let weak = theme::weak_text(ui.visuals());
+    match notes {
+        Some(Ok(n)) => {
+            for n in n {
+                ui.label(RichText::new(format!("ℹ {n}")).small().color(weak));
+            }
+        }
+        Some(Err(e)) => {
+            let c = crate::theme::error(ui.visuals());
+            ui.label(RichText::new(format!("⚠ {e}")).small().color(c));
+        }
+        None => {}
+    }
 }
 
 impl SourceWaves {
@@ -379,13 +417,7 @@ impl SourceWaves {
         match (waves, v["primary"].as_u64()) {
             (Some(w), Some(p)) if !w.is_empty() => {
                 self.got = Some((w, p as usize));
-                let notes = v["notes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|n| n.as_str().map(lensbench_core::i18n::tr))
-                    .collect();
-                self.notes = Some(Ok(notes));
+                self.notes = Some(Ok(notes_of(v)));
             }
             _ => self.notes = Some(Err(v.to_string())),
         }
@@ -422,18 +454,33 @@ impl SourceWaves {
                 self.notes = None;
             }
         });
-        match &self.notes {
-            Some(Ok(n)) => {
-                for n in n {
-                    ui.label(RichText::new(format!("ℹ {n}")).small().color(weak));
-                }
+        notes_ui(ui, &self.notes);
+    }
+
+    /// 「開口を光源から」: 物体側の NA とガウスのアポダイゼーションをファイバーの光源の遠視野に合わせる。返事の
+    /// 操作は App が文書に当てる
+    fn aperture_ui(&mut self, ui: &mut Ui) {
+        let weak = theme::weak_text(ui.visuals());
+        ui.horizontal_wrapped(|ui| {
+            let mut k = self.ap_scale.unwrap_or(1.0);
+            let lbl = ui.label(RichText::new(tr("× fiber NA")).small().color(weak));
+            ui.add(crate::widgets::Num::new(&mut k).range(0.1..=5.0).max_decimals(3))
+                .labelled_by(lbl.id);
+            if k != self.ap_scale.unwrap_or(1.0) {
+                self.ap_scale = Some(k);
             }
-            Some(Err(e)) => {
-                let c = crate::theme::error(ui.visuals());
-                ui.label(RichText::new(format!("⚠ {e}")).small().color(c));
+            let b = ui
+                .add_enabled(!self.ap_busy, egui::Button::new(tr("Aperture from the light source")).small())
+                .on_hover_text(tr(
+                    "Set the object-side NA to the far-field NA (1/e²) of the beam's fiber light source times the factor, with a Gaussian apodization whose edge intensity is exp(−2 × factor²) (factor 1: the aperture edge is at 1/e² of the far field)",
+                ));
+            if b.clicked() {
+                self.ap_want = Some(serde_json::json!({ "scale": k }));
+                self.ap_busy = true;
+                self.ap_notes = None;
             }
-            None => {}
-        }
+        });
+        notes_ui(ui, &self.ap_notes);
     }
 }
 

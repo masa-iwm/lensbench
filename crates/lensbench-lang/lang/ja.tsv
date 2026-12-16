@@ -4005,8 +4005,12 @@ the source spectrum is zero everywhere	光源のスペクトルがどこでも 0
 no detector with a sensor at the end of the path: the weights are the source power	経路の終わりにセンサを持つ検出器がありません。ウェイトは光源のパワーです
 source {id} has no spectrum (give it spectrum or a catalog light source)	光源 {id} にスペクトルがありません（spectrum かカタログの光源を与えてください）
 the project has no sources	プロジェクトに光源がありません
-waves_from_source needs a project (with sources)	waves_from_source にはプロジェクト（光源つき）が要ります
+{method} needs a project (with sources)	{method} にはプロジェクト（光源つき）が要ります
 no beam {b}	光束 {b} がありません
 beam must be a string	beam は文字列で与えてください
 qe must be true or false	qe は true か false で与えてください
 detector sensor: {e}	検出器のセンサ: {e}
+scale {scale} (more than 0)	倍数 {scale}（0 より大きく）
+source {id}: a fiber needs a finite object (the object is at infinity)	光源 {id}: ファイバーには有限の物体が要ります（物体が無限遠です）
+source {id} is not a fiber (emission: fiber)	光源 {id} はファイバーではありません（emission: fiber）
+source {id}: the aperture NA {value} is not between 0 and 1	光源 {id}: 開口の NA {value} が 0 と 1 の間にありません
