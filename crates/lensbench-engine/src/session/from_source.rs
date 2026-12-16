@@ -334,15 +334,20 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     let cam_id = id_of(&blocks[k]).unwrap_or_else(|| "camera".into());
     let mut added = 0.0;
     let mut added_ids = Vec::new();
-    // 前に足した板（カメラのすぐ前に続く、id が「カメラの id」_種類 のブロック）は、合わせ直すとき今の品の板に置き換える
-    // （品を替えたら板も替わる）。j0..k が前の板、removed はその長さ（厚さ + 後ろの空気）
+    // 前に足した板（カメラのすぐ前に続く、id が「カメラの id」_種類 の玉と、その後ろの空気「カメラの id」_種類_air）は、
+    // 合わせ直すとき今の品の板に置き換える（品を替えたら板も替わる）。j0..k が前の板、removed は系に入っていた長さ
+    // （玉の最後の面の厚さは系に入らないので数えない）
     let is_plate = |b: &Value| {
+        let ty = b.get("type").and_then(Value::as_str);
         id_of(b)
             .and_then(|i| i.strip_prefix(&format!("{cam_id}_")).map(str::to_string))
             .is_some_and(|rest| {
+                let (rest, want) = match rest.strip_suffix("_air") {
+                    Some(r) => (r, "air"),
+                    None => (rest.as_str(), "lens"),
+                };
                 let kind = rest.trim_end_matches(|c: char| c.is_ascii_digit());
-                ["cover", "ircf", "olpf", "protect"].contains(&kind)
-                    && b.get("type").and_then(Value::as_str) == Some("lens")
+                ["cover", "ircf", "olpf", "protect"].contains(&kind) && ty == Some(want)
             })
     };
     let mut j0 = k;
@@ -351,8 +356,13 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     }
     let removed: f64 = blocks[j0..k]
         .iter()
-        .flat_map(|b| b["source"]["surfaces"].as_array().into_iter().flatten())
-        .filter_map(|x| x.get("t").and_then(Value::as_f64))
+        .map(|b| match b["source"]["surfaces"].as_array() {
+            Some(s) => s[..s.len().saturating_sub(1)]
+                .iter()
+                .filter_map(|x| x.get("t").and_then(Value::as_f64))
+                .sum(),
+            None => b.get("t").and_then(Value::as_f64).unwrap_or(0.0),
+        })
         .sum();
     if want_window {
         new.drain(j0..k);
@@ -369,12 +379,14 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 1 => format!("{cam_id}_{kind}"),
                 n => format!("{cam_id}_{kind}{n}"),
             };
-            if has_id(&Value::Array(blocks[..j0].to_vec()), &id)
-                || has_id(&Value::Array(blocks[k..].to_vec()), &id)
-            {
-                return Err(RpcErr::app(format!(
-                    "the block id {id} for the {kind} plate is used elsewhere"
-                )));
+            for id in [id.clone(), format!("{id}_air")] {
+                if has_id(&Value::Array(blocks[..j0].to_vec()), &id)
+                    || has_id(&Value::Array(blocks[k..].to_vec()), &id)
+                {
+                    return Err(RpcErr::app(format!(
+                        "the block id {id} for the {kind} plate is used elsewhere"
+                    )));
+                }
             }
             if w.glass.is_empty() {
                 notes.push(format!(
@@ -410,11 +422,19 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                     "type": "lens", "id": id,
                     "source": {"surfaces": [
                         {"t": w.thickness_mm, "medium": w.glass, "coating": front},
-                        {"t": w.air_after_mm, "coating": back}
+                        {"coating": back}
                     ]}
                 }),
             );
             at += 1;
+            // 板の後ろの空気は空気のブロックで（玉の最後の面の厚さは系に入らない）
+            if w.air_after_mm != 0.0 {
+                new.insert(
+                    at,
+                    json!({"type": "air", "id": format!("{id}_air"), "t": w.air_after_mm}),
+                );
+                at += 1;
+            }
             added_ids.push(id);
         }
     }

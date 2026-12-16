@@ -390,9 +390,9 @@ fn fit_camera_puts_the_paraxial_image_on_the_sensor_through_the_plates() {
     let b = blocks(&sv);
     let n = b.len();
     // 品の順・間隔（IRCF の後ろ 2.5 mm、カバーガラスの後ろ 0.4 mm）
-    assert_eq!(b[n - 3]["id"], "cam_ircf");
-    assert_eq!(b[n - 3]["source"]["surfaces"][1]["t"].as_f64(), Some(2.5));
-    assert_eq!(b[n - 2]["source"]["surfaces"][1]["t"].as_f64(), Some(0.4));
+    assert_eq!(b[n - 5]["id"], "cam_ircf");
+    assert_eq!(b[n - 4]["t"].as_f64(), Some(2.5));
+    assert_eq!(b[n - 2]["t"].as_f64(), Some(0.4));
     // 軸に近い光線は像面（センサ）で軸に戻る
     let (_, arr) = sv
         .call_arrays(
@@ -793,15 +793,21 @@ fn fit_check_finds_the_camera_off_after_the_item_changes() {
     let b = blocks(&sv);
     let ids: Vec<&Value> = b.iter().map(|x| &x["id"]).collect();
     assert_eq!(
-        ids[ids.len() - 3..],
-        [&json!("cam_ircf"), &json!("cam_cover"), &json!("cam")]
+        ids[ids.len() - 5..],
+        [
+            &json!("cam_ircf"),
+            &json!("cam_ircf_air"),
+            &json!("cam_cover"),
+            &json!("cam_cover_air"),
+            &json!("cam")
+        ]
     );
     assert_eq!(check_notes(&sv), Vec::<String>::new());
     // フランジバックの空気を 0.01 mm 変える → 合っていない（許す差は 1 µm）
     let mut b = blocks(&sv);
     let n = b.len();
-    let t = b[n - 4]["t"].as_f64().unwrap();
-    b[n - 4]["t"] = json!(t + 0.01);
+    let t = b[n - 6]["t"].as_f64().unwrap();
+    b[n - 6]["t"] = json!(t + 0.01);
     call(
         &sv,
         "doc_edit",
@@ -849,21 +855,9 @@ fn fit_camera_again_without_a_mount_keeps_the_sensor() {
     open_glass(&sv, camera_project());
     let v = call(&sv, "fit_camera", json!({}));
     call(&sv, "doc_edit", json!({"ops": v["ops"]}));
-    let total = |b: &[Value]| -> f64 {
-        b[3..b.len() - 1]
-            .iter()
-            .map(|x| {
-                x["t"].as_f64().unwrap_or(0.0)
-                    + x["source"]["surfaces"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|s| s["t"].as_f64())
-                        .sum::<f64>()
-            })
-            .sum()
-    };
-    assert!((total(&blocks(&sv)) - 50.0).abs() < 1e-9);
+    // 展開した系で、像面の前の空気からセンサまで（物体と絞りの後の空気の後）
+    let total = |sv: &Session| -> f64 { surface_ts(sv)[2..].iter().sum() };
+    assert!((total(&sv) - 50.0).abs() < 1e-9);
     swap_camera(&sv, "CAM-5C-GE");
     let mut b = blocks(&sv);
     let n = b.len();
@@ -878,5 +872,84 @@ fn fit_camera_again_without_a_mount_keeps_the_sensor() {
     let b = blocks(&sv);
     // 空気 50 − (1 + 2.5 + 0.5 + 0.4)
     assert_eq!(b[3]["t"].as_f64(), Some(45.6), "{b:?}");
-    assert!((total(&b) - 50.0).abs() < 1e-9);
+    assert!((total(&sv) - 50.0).abs() < 1e-9);
+}
+
+/// 展開した系の面の厚さ（物体の面から像面の前の面まで）
+fn surface_ts(sv: &Session) -> Vec<f64> {
+    let s = call(sv, "surface", json!({}));
+    let f = s["surfaces"].as_array().unwrap_or_else(|| panic!("{s}"));
+    f[..f.len() - 1]
+        .iter()
+        .map(|x| x["t"].as_f64().unwrap_or_else(|| panic!("{x}")))
+        .collect()
+}
+
+/// マウントなしで合わせても、展開した系でセンサ（像面）の位置は変わらず、板は品の順と間隔（板の後ろの空気
+/// `air_after_mm`）で入る。直す前は板の後ろの空気を玉の最後の面の厚さに書き、系に入らなかったので、センサが
+/// Σ air_after_mm（CAM-5C-GE で 2.9 mm）だけ前へ動き、板がセンサに接していた
+#[test]
+fn fit_camera_without_a_mount_keeps_the_sensor_in_the_unfolded_system() {
+    let sv = Session::new();
+    let mut p = project(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5C-GE"}, "channel": "g"}),
+        gauss(),
+    );
+    p["glass_catalogs"] = json!(["SCHOTT"]);
+    open_glass(&sv, p);
+    let before = surface_ts(&sv);
+    let z = |t: &[f64]| t[1..].iter().sum::<f64>();
+    let v = call(&sv, "fit_camera", json!({}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let after = surface_ts(&sv);
+    assert!(
+        (z(&after) - z(&before)).abs() < 1e-9,
+        "{before:?} {after:?}"
+    );
+    // IRCF 1 mm・空気 2.5 mm・カバーガラス 0.5 mm・空気 0.4 mm・像面
+    let n = after.len();
+    assert_eq!(after[n - 4..], [1.0, 2.5, 0.5, 0.4], "{after:?}");
+    // 板の間の空気は品の air_after_mm の空気のブロック
+    let b = blocks(&sv);
+    let ids: Vec<&Value> = b.iter().map(|x| &x["id"]).collect();
+    assert_eq!(
+        ids[ids.len() - 5..],
+        [
+            &json!("cam_ircf"),
+            &json!("cam_ircf_air"),
+            &json!("cam_cover"),
+            &json!("cam_cover_air"),
+            &json!("cam")
+        ]
+    );
+    assert_eq!(b[b.len() - 4]["t"].as_f64(), Some(2.5));
+    assert_eq!(b[b.len() - 2]["t"].as_f64(), Some(0.4));
+    // 合わせ直しても変わらない
+    let v = call(&sv, "fit_camera", json!({}));
+    assert_eq!(edits(&v), Vec::<Value>::new(), "{v}");
+    // 板の後ろに空気の無い品（CAM-5M-GE、カバーガラス 0.5 mm だけ）に替えて合わせ直すと、前の板と空気のブロックを
+    // 取って置き換え、センサの位置は同じ
+    swap_camera(&sv, "CAM-5M-GE");
+    let mut b = blocks(&sv);
+    let n = b.len();
+    b[n - 1]["sensor"]
+        .as_object_mut()
+        .unwrap()
+        .remove("channel");
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+    let v = call(&sv, "fit_camera", json!({}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let again = surface_ts(&sv);
+    assert!(
+        (z(&again) - z(&before)).abs() < 1e-9,
+        "{before:?} {again:?}"
+    );
+    let b = blocks(&sv);
+    let ids: Vec<&Value> = b.iter().map(|x| &x["id"]).collect();
+    assert_eq!(ids[ids.len() - 2..], [&json!("cam_cover"), &json!("cam")]);
+    assert_eq!(b[b.len() - 3]["t"].as_f64(), Some(49.5), "{b:?}");
 }
