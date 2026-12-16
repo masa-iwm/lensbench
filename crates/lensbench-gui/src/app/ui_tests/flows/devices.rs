@@ -167,3 +167,38 @@ fn flow_aperture_from_the_light_source() {
         p["aperture"]
     );
 }
+
+/// 系の設定の「カメラに合わせる」: カタログのカメラ LB CAM-5M-GE（カバーガラス N-BK7 0.5 mm、フランジバック 17.526 mm）を
+/// 検出器のセンサにし（id の無いカメラ）、マウントの面に L3 を選んで押す → カメラの前にカバーガラスの玉、L3 の後ろの空気が 17.026 mm
+#[test]
+fn flow_fit_to_the_camera() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("fit to the camera", args);
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.settle();
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    d.press_where("Detector", |l| l.starts_with("Detector"));
+    d.choose("Mount face after", 0, "L3");
+    d.press("Fit to the camera");
+    for _ in 0..3 {
+        d.settle();
+        std::thread::sleep(crate::app::timing::SETTLE);
+    }
+    d.settle();
+    let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    let b = v["blocks"].as_array().cloned().unwrap_or_default();
+    let n = b.len();
+    let notes = format!("{:?}", d.h.state_mut().c.d.p.sys_tables.waves.cam.notes);
+    assert!(n >= 3, "[fit] {b:?}");
+    assert_eq!(b[n - 1]["type"], "camera", "[fit] {}", b[n - 1]);
+    assert_eq!(
+        b[n - 2]["source"]["surfaces"][0],
+        json!({"t": 0.5, "medium": "N-BK7"}),
+        "[fit] {} {notes}",
+        b[n - 2]
+    );
+    let air = b[n - 3]["t"].as_f64().unwrap_or_default();
+    assert!((air - 17.026).abs() < 1e-9, "[fit] {}", b[n - 3]);
+}

@@ -102,6 +102,8 @@ pub(crate) enum Tag {
     SourceWaves,
     /// 系の設定の「開口を光源から」: ファイバーの光源の NA とアポダイゼーション（serve の aperture_from_source）
     SourceAperture,
+    /// 系の設定の「カメラに合わせる」: カバーガラスとフランジバック（serve の fit_camera）
+    FitCamera,
 }
 
 /// ユーザーカタログへの操作
@@ -158,6 +160,7 @@ impl Tag {
             Tag::Undo => "undo",
             Tag::SourceWaves => "waves_from_source",
             Tag::SourceAperture => "aperture_from_source",
+            Tag::FitCamera => "fit_camera",
             Tag::Refresh => return None,
         })
     }

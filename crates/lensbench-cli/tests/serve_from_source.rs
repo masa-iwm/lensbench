@@ -225,6 +225,13 @@ fn aperture_from_a_fiber_source() {
     let v = call(&sv, "aperture_from_source", json!({}));
     let want = 0.6328 / (std::f64::consts::PI * 2.5);
     assert!(
+        v["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("primary wavelength 0.6328"),
+        "{v}"
+    );
+    assert!(
         (v["na"].as_f64().unwrap() - want).abs() < 1e-6 * want,
         "{v}"
     );
@@ -262,4 +269,199 @@ fn aperture_from_a_fiber_source() {
     open(&sv, p);
     assert!(err(&sv, "aperture_from_source", json!({})).contains("finite object"));
     assert!(err(&sv, "aperture_from_source", json!({"scale": 0})).contains("more than 0"));
+}
+
+/// 理想レンズ L → 空気 50 → カタログのカメラ（LB CAM-5M-GE: カバーガラス N-BK7 0.5 mm、フランジバック 17.526 mm）
+fn camera_project() -> Value {
+    let mut p = project(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}}),
+        gauss(),
+    );
+    p["glass_catalogs"] = json!(["SCHOTT"]);
+    p
+}
+
+fn open_glass(sv: &Session, p: Value) {
+    call(
+        sv,
+        "doc_set",
+        json!({"project": p, "lens_catalogs": [path("examples/lenses/LBD")],
+               "glass_dirs": [path("tests/glass")]}),
+    );
+}
+
+/// 最上位のブロックの並び（文書）
+fn blocks(sv: &Session) -> Vec<Value> {
+    call(sv, "doc_get", json!({}))["project"]["blocks"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// カバーガラスはカメラのすぐ前に足し、マウントが無ければセンサの位置を変えないよう前の空気を縮める。マウントを
+/// 与えると、マウントの最後の面からセンサまでがフランジバック（カバーガラスを含む）。2 回目は何も足さない
+#[test]
+fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let rev = sv.rev();
+    let v = call(&sv, "fit_camera", json!({}));
+    assert_eq!(sv.rev(), rev);
+    assert_eq!(v["cover_glass"], "cam_cover", "{v}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let n = b.len();
+    assert_eq!(b[n - 2]["id"], "cam_cover");
+    assert_eq!(v["ops"][0]["op"], "replace_blocks");
+    assert_eq!(
+        b[n - 2]["source"]["surfaces"][0],
+        json!({"t": 0.5, "medium": "N-BK7"})
+    );
+    assert_eq!(b[n - 3]["t"].as_f64(), Some(49.5));
+    // フランジバック: 空気 + 0.5 = 17.526
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert!(
+        v["notes"][0].as_str().unwrap().contains("already there"),
+        "{v}"
+    );
+    assert_eq!(v["camera"], "cam");
+    assert_eq!(v["flange"]["was_mm"].as_f64(), Some(50.0), "{v}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let air = b[b.len() - 3]["t"].as_f64().unwrap();
+    assert!((air + 0.5 - 17.526).abs() < 1e-12, "{air}");
+    // 合っていれば変わらない
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert!(
+        (v["flange"]["was_mm"].as_f64().unwrap() - 17.526).abs() < 1e-12,
+        "{v}"
+    );
+    // 初めからフランジバックとカバーガラスを一度に
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let air = b[b.len() - 3]["t"].as_f64().unwrap();
+    assert!((air - 17.026).abs() < 1e-12, "{air}");
+}
+
+#[test]
+fn fit_camera_errors() {
+    let sv = Session::new();
+    // カタログのカメラでない
+    open_glass(&sv, project(flat_sensor(), gauss()));
+    assert!(err(&sv, "fit_camera", json!({})).contains("not a catalog camera"));
+    open_glass(&sv, camera_project());
+    assert!(err(&sv, "fit_camera", json!({"mount": "cam"})).contains("is not a block before"));
+    // 合っていれば操作は無い（カバーガラスを足さない・マウントを与えない）
+    let mut p = camera_project();
+    p["blocks"].as_array_mut().unwrap().last_mut().unwrap()["sensor"]["catalog"]["part"] =
+        json!("CAM-2M-SPEC");
+    open_glass(&sv, p);
+    let v = call(&sv, "fit_camera", json!({}));
+    assert_eq!(v["ops"], json!([]), "{v}");
+    assert!(
+        v["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("has no cover glass"),
+        "{v}"
+    );
+    open_glass(&sv, camera_project());
+    assert!(err(&sv, "fit_camera", json!({"mount": "X"})).contains("is not a block before"));
+    assert!(err(&sv, "fit_camera", json!({"cover_glass": false})).contains("nothing to fit"));
+}
+
+/// 群をマウントにすると群の最後の面から。読み込んだ状態があっても基本の値で合わせ、注意を出す
+#[test]
+fn fit_camera_takes_a_group_mount_and_the_base_values() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    let b = p["blocks"].as_array_mut().unwrap();
+    // [stop, air 5, L, air 50, cam] → [stop, air 5, 群 G（L・空気 2・L2）, air 48, cam]
+    let lens = b[2].clone();
+    let mut l2 = lens.clone();
+    l2["id"] = json!("L2");
+    l2["surfaces"] = json!([{"action": {"paraxial": {"f": 1e9}}}]);
+    b[2] = json!({"type": "group", "id": "G", "blocks": [lens, {"type": "air", "t": 2}, l2]});
+    b[3]["t"] = json!(48);
+    p["states"] = json!([{"name": "s", "system": {"object_distance": 60}}]);
+    call(
+        &sv,
+        "doc_set",
+        json!({"project": p, "state": "s", "lens_catalogs": [path("examples/lenses/LBD")],
+               "glass_dirs": [path("tests/glass")]}),
+    );
+    let v = call(
+        &sv,
+        "fit_camera",
+        json!({"mount": "G", "cover_glass": false}),
+    );
+    assert_eq!(v["flange"]["was_mm"].as_f64(), Some(48.0), "{v}");
+    assert!(
+        v["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("state s does not change"),
+        "{v}"
+    );
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    assert_eq!(b[3]["t"].as_f64(), Some(17.526), "{b:?}");
+}
+
+/// 状態がマウントの後の空気の厚さを変えるなら、基本と状態の両方の値でフランジバックに合わせる（直す前は基本の空気
+/// だけを変え、状態の系では合わなかった）。マウントからカメラまでのほかの値を変える状態は誤り
+#[test]
+fn fit_camera_fits_the_state_air_too() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    p["blocks"][3]["id"] = json!("gap");
+    p["states"] = json!([{"name": "s", "set": {"gap": {"t": 30}}}]);
+    let open_s = |p: &Value| {
+        call(
+            &sv,
+            "doc_set",
+            json!({"project": p, "state": "s", "lens_catalogs": [path("examples/lenses/LBD")],
+                   "glass_dirs": [path("tests/glass")]}),
+        )
+    };
+    open_s(&p);
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert_eq!(v["flange"]["was_mm"].as_f64(), Some(50.0), "{v}");
+    assert_eq!(
+        v["ops"][1],
+        json!({"op": "set_state", "state": "s", "block": "gap", "fields": {"t": 17.026}}),
+        "{v}"
+    );
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let d = call(&sv, "doc_get", json!({}))["project"].clone();
+    assert_eq!(d["blocks"][3]["t"].as_f64(), Some(17.026), "{d}");
+    // 状態の系（読み込んだまま）でも基本の系でも、マウントからセンサまでがフランジバック
+    let v = call(
+        &sv,
+        "fit_camera",
+        json!({"mount": "L", "cover_glass": false}),
+    );
+    assert_eq!(v["ops"], json!([]), "{v}");
+    let sys = call(&sv, "system", json!({}));
+    assert_eq!(sys["state"], "s", "{sys}");
+    let len = |sv: &Session| -> f64 {
+        let s = call(sv, "surface", json!({}));
+        let f = s["surfaces"].as_array().unwrap();
+        // L の面（2）から像面の前まで
+        f[2..f.len() - 1]
+            .iter()
+            .map(|x| x["t"].as_f64().unwrap())
+            .sum()
+    };
+    assert!((len(&sv) - 17.526).abs() < 1e-9, "{}", len(&sv));
+    // マウントなし: 状態の空気もカバーガラスの厚さだけ縮める
+    open_s(&p);
+    let v = call(&sv, "fit_camera", json!({}));
+    assert_eq!(v["ops"][1]["fields"]["t"].as_f64(), Some(29.5), "{v}");
+    // 空気の厚さのほかを変える状態は誤り
+    p["states"][0]["set"] = json!({"L": {"decenter": [0.1, 0]}});
+    open_s(&p);
+    assert!(err(&sv, "fit_camera", json!({"mount": "L"})).contains("state s changes L"));
 }

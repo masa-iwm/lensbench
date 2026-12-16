@@ -372,14 +372,42 @@ pub(crate) struct SourceWaves {
     pub(crate) notes: Option<Result<Vec<String>, String>>,
     /// 作る波長の数（None は 5）
     count: Option<usize>,
-    /// 「開口を光源から」（serve の aperture_from_source）の params
-    pub(crate) ap_want: Option<serde_json::Value>,
-    /// 開口の返事を待っている
-    pub(crate) ap_busy: bool,
-    /// 開口の最後の返事の注意か誤り
-    pub(crate) ap_notes: Option<Result<Vec<String>, String>>,
+    /// 「開口を光源から」（serve の aperture_from_source）
+    pub(crate) ap: OpsReq,
     /// 開口を遠視野の 1/e² の NA の何倍にするか（None は 1）
     ap_scale: Option<f64>,
+    /// 「カメラに合わせる」（serve の fit_camera）
+    pub(crate) cam: OpsReq,
+    /// マウントの面にする要素の id（None はフランジバックを合わせない）
+    cam_mount: Option<String>,
+    /// カバーガラスを足すか（None は足す）
+    cam_cover: Option<bool>,
+}
+
+/// 返事の文書の操作を App が当てる要求（params・待ち・最後の返事の注意か誤り）
+#[derive(Debug, Default)]
+pub(crate) struct OpsReq {
+    /// 頼む params（App が serve へ）
+    pub(crate) want: Option<serde_json::Value>,
+    /// 返事を待っている
+    pub(crate) busy: bool,
+    /// 最後の返事の注意か誤り
+    pub(crate) notes: Option<Result<Vec<String>, String>>,
+}
+
+impl OpsReq {
+    /// params を頼む
+    fn ask(&mut self, p: serde_json::Value) {
+        self.want = Some(p);
+        self.busy = true;
+        self.notes = None;
+    }
+
+    /// 返事（当てた結果）を受け取る
+    pub(crate) fn done(&mut self, r: Result<Vec<String>, String>) {
+        self.busy = false;
+        self.notes = Some(r);
+    }
 }
 
 /// serve の返事の注意（訳す）
@@ -470,17 +498,57 @@ impl SourceWaves {
                 self.ap_scale = Some(k);
             }
             let b = ui
-                .add_enabled(!self.ap_busy, egui::Button::new(tr("Aperture from the light source")).small())
+                .add_enabled(!self.ap.busy, egui::Button::new(tr("Aperture from the light source")).small())
                 .on_hover_text(tr(
                     "Set the object-side NA to the far-field NA (1/e²) of the beam's fiber light source times the factor, with a Gaussian apodization whose edge intensity is exp(−2 × factor²) (factor 1: the aperture edge is at 1/e² of the far field)",
                 ));
             if b.clicked() {
-                self.ap_want = Some(serde_json::json!({ "scale": k }));
-                self.ap_busy = true;
-                self.ap_notes = None;
+                self.ap.ask(serde_json::json!({ "scale": k }));
             }
         });
-        notes_ui(ui, &self.ap_notes);
+        notes_ui(ui, &self.ap.notes);
+    }
+
+    /// 「カメラに合わせる」: カタログのカメラの品のカバーガラスを足し、選んだ要素（マウントの面）からセンサまでを
+    /// 品のフランジバックにする。ids はカメラより前の最上位の要素の id。返事の操作は App が文書に当てる
+    fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], id: egui::Id) {
+        let weak = theme::weak_text(ui.visuals());
+        ui.horizontal_wrapped(|ui| {
+            let mut cover = self.cam_cover.unwrap_or(true);
+            ui.checkbox(&mut cover, tr("Cover glass"));
+            self.cam_cover = Some(cover);
+            let lbl = ui.label(RichText::new(tr("Mount face after")).small().color(weak));
+            let none = tr("(flange back not set)");
+            let cur = self.cam_mount.clone().filter(|m| ids.contains(m));
+            egui::ComboBox::from_id_salt(id.with("cam_mount"))
+                .selected_text(cur.clone().unwrap_or_else(|| none.to_string()))
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(cur.is_none(), none).clicked() {
+                        self.cam_mount = None;
+                    }
+                    for m in ids {
+                        if ui.selectable_label(cur.as_deref() == Some(m.as_str()), m).clicked() {
+                            self.cam_mount = Some(m.clone());
+                        }
+                    }
+                })
+                .response
+                .labelled_by(lbl.id);
+            let can = !self.cam.busy && (cover || cur.is_some());
+            let b = ui
+                .add_enabled(can, egui::Button::new(tr("Fit to the camera")).small())
+                .on_hover_text(tr(
+                    "From the catalog camera: put its cover glass right before the sensor, and with a mount face, set the air after that element so that the length from its last surface to the sensor is the camera's flange back (the cover glass inside). Without a mount face the sensor stays where it is",
+                ));
+            if b.clicked() {
+                let mut p = serde_json::json!({ "cover_glass": cover });
+                if let Some(m) = &cur {
+                    p["mount"] = serde_json::json!(m);
+                }
+                self.cam.ask(p);
+            }
+        });
+        notes_ui(ui, &self.cam.notes);
     }
 }
 
@@ -551,6 +619,29 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     detector_ui(ui, &mut det, c.detector_blocked(), id);
     if det.as_ref() != c.detector() {
         c.set_detector(det);
+    }
+    // カタログのカメラなら、品のカバーガラス・フランジバックに合わせる
+    let cam = c.detector().filter(|d| {
+        d.params
+            .get("sensor")
+            .and_then(lensbench_project::device_ref::sensor_ref)
+            .is_some_and(|r| r.is_ok())
+    });
+    if cam.is_some() {
+        let ids: Vec<String> = c
+            .sys()
+            .blocks
+            .iter()
+            .filter_map(|b| serde_json::to_value(b).ok())
+            .filter(|b| b.get("type").and_then(serde_json::Value::as_str) != Some("air"))
+            .filter_map(|b| {
+                b.get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .filter(|i| Some(i.as_str()) != c.detector().map(|d| d.id.as_str()))
+            .collect();
+        tables.waves.camera_ui(ui, &ids, id);
     }
 }
 

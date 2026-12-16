@@ -476,8 +476,11 @@ impl Core {
         if let Some(p) = self.d.p.sys_tables.waves.want.take() {
             self.calc(Tag::SourceWaves, p);
         }
-        if let Some(p) = self.d.p.sys_tables.waves.ap_want.take() {
+        if let Some(p) = self.d.p.sys_tables.waves.ap.want.take() {
             self.calc(Tag::SourceAperture, p);
+        }
+        if let Some(p) = self.d.p.sys_tables.waves.cam.want.take() {
+            self.calc(Tag::FitCamera, p);
         }
     }
 

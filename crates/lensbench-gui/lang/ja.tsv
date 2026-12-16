@@ -2675,3 +2675,8 @@ Count	個数
 × fiber NA	× ファイバーの NA
 Aperture from the light source	開口を光源から
 Set the object-side NA to the far-field NA (1/e²) of the beam's fiber light source times the factor, with a Gaussian apodization whose edge intensity is exp(−2 × factor²) (factor 1: the aperture edge is at 1/e² of the far field)	物体側の NA を、光束のファイバーの光源の遠視野の NA（1/e²）の倍数にし、縁の強度が exp(−2 × 倍数²) のガウスのアポダイゼーションにします（倍数 1 で開口の縁が遠視野の 1/e²）
+Cover glass	カバーガラス
+Mount face after	マウントの面
+(flange back not set)	（フランジバックは合わせない）
+Fit to the camera	カメラに合わせる
+From the catalog camera: put its cover glass right before the sensor, and with a mount face, set the air after that element so that the length from its last surface to the sensor is the camera's flange back (the cover glass inside). Without a mount face the sensor stays where it is	カタログのカメラの品から、カバーガラスをセンサのすぐ前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの長さがカメラのフランジバックになるよう、要素のすぐ後の空気を変えます（カバーガラスはその中）。マウントの面が無ければセンサの位置は変えません

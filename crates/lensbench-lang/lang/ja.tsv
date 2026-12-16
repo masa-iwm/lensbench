@@ -4014,3 +4014,26 @@ scale {scale} (more than 0)	倍数 {scale}（0 より大きく）
 source {id}: a fiber needs a finite object (the object is at infinity)	光源 {id}: ファイバーには有限の物体が要ります（物体が無限遠です）
 source {id} is not a fiber (emission: fiber)	光源 {id} はファイバーではありません（emission: fiber）
 source {id}: the aperture NA {value} is not between 0 and 1	光源 {id}: 開口の NA {value} が 0 と 1 の間にありません
+mount must be a block id	mount はブロックの id で与えてください
+cover_glass must be true or false	cover_glass は true か false で与えてください
+nothing to fit (give mount for the flange back, or cover_glass)	合わせるものがありません（フランジバックには mount を、または cover_glass を与えてください）
+fit_camera needs a project	fit_camera にはプロジェクトが要ります
+no camera at the end of the path	経路の終わりにカメラがありません
+the camera is not in the top-level sequence of blocks	カメラが最上位のブロックの並びにありません
+the camera's sensor is not a catalog camera (sensor: {"catalog": …})	カメラのセンサがカタログのカメラではありません（sensor: {"catalog": …}）
+camera {part} has no cover glass	カメラ {part} にカバーガラスがありません
+the cover glass {cover_id} is already there	カバーガラス {cover_id} はもうあります
+camera {part}: the cover glass material is unknown (not added)	カメラ {part}: カバーガラスの材料が分かりません（足しませんでした）
+no air {what}	空気がありません（{what}）
+camera {part} has no flange_back_mm	カメラ {part} に flange_back_mm がありません
+mount {m} is not a block before the camera in the top-level sequence	mount {m} が最上位の並びでカメラより前のブロックではありません
+mount {m} has no surface on the path	mount {m} の面が経路にありません
+the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)	フランジバック {fb} mm が mount {m} とセンサの間の部品より短いです（空気 {gap:.4} mm）
+the air before the camera ({gap} mm) is thinner than the cover glass ({added} mm)	カメラの前の空気（{gap} mm）がカバーガラス（{added} mm）より薄いです
+source {id}: the NA from the mode field diameter is at the primary wavelength {l} µm (set the wavelengths from the source first)	光源 {id}: モードフィールド径からの NA は主波長 {l} µm での値です（先に波長を光源から作ってください）
+{item} is not a camera	{item} はカメラではありません
+fitted on the base values (state {n} does not change the blocks between the mount and the camera)	基本の値で合わせました（状態 {n} はマウントとカメラの間のブロックを変えません）
+the flange back {fb} mm is shorter than the parts between mount {m} and the sensor in state {n}	フランジバック {fb} mm が状態 {n} で mount {m} とセンサの間の部品より短いです
+the air before the camera in state {n} ({t_state} mm) is thinner than the cover glass ({added} mm)	状態 {n} でカメラの前の空気（{t_state} mm）がカバーガラス（{added} mm）より薄いです
+state {n}: block {a}: t is not a number	状態 {n}: ブロック {a}: t が数ではありません
+state {n} changes {} between {at} and the camera: fit with another state loaded, or set the air in the state by hand	状態 {n} が {at} とカメラの間の {} を変えます。ほかの状態を読み込んで合わせるか、状態の空気を手で直してください

@@ -72,6 +72,21 @@ pub fn sensor_of(
     Ok((serde_json::to_value(s).expect("plain data"), notes))
 }
 
+/// カメラの品 r（カバーガラス・フランジバックなど、センサ以外の品の値を読む所）
+pub fn camera_item(
+    cat: &dyn CatalogAccess,
+    r: &PartRef,
+) -> lensbench_core::Result<crate::device_item::CameraItem> {
+    let item = format!("{}:{}", r.vendor, r.part);
+    let c = catalog_of(cat, r)?;
+    item_key(&c, &r.part)
+        .and_then(|k| c.items.get(k))
+        .ok_or_else(|| format!("{item}: no such item"))?
+        .camera()
+        .cloned()
+        .ok_or_else(|| format!("{item} is not a camera").into())
+}
+
 /// 光源の項目 m（鍵 `catalog` を持つ）を、品の `spectrum`・`emission` を入れた値に置き換える
 fn resolve_source(
     cat: &dyn CatalogAccess,
