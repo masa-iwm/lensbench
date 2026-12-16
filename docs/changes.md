@@ -5,6 +5,8 @@
 
 ## 次の版（v0.24.0 の後）
 
+- Rust の `lensbench_docedit::fmt_num`・`lensbench_docedit::i18n::fill` は `lensbench_core::text::fmt_num`・
+  `lensbench_core::text::fill` に移った。`use` の道を替える
 - 公差の設定（`tolerance --spec`・serve の `tolerance`・Python・プロジェクトの `design.tolerance`）の `radial` は
   オブジェクトになった。`"radial": true` は `"radial": {}`、`"radial": "normal"` は `{"dist": "normal"}`、`"radial": "normal:3"` は
   `{"dist": "normal:3"}` に書き替える。`false` は項目ごと消す。前の書き方はエラーになる

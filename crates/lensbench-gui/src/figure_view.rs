@@ -17,8 +17,8 @@ use lensbench_analysis::Typed;
 
 use crate::figures::{weak, Cmap, Cmp, FigState, Grid, Out};
 use crate::i18n::tr;
-use crate::plots::fmt_sig;
 use crate::theme;
+use lensbench_core::text::fmt_sig;
 
 /// 結果の画面が置く、図の記述に渡す系の情報（[`FigureCx`]、ui の一時データの鍵）
 pub(crate) const FIGURE_CX: &str = "lensbench-figure-cx";

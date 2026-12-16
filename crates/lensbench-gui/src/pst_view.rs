@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::figures::weak;
 use crate::i18n::{tr, trf};
-use crate::plots::fmt_sig;
 use crate::theme;
+use lensbench_core::text::fmt_sig;
 
 /// 角度ごとの (角度 [deg], log10 PST)。PST が 0（何も届かない）の角度は抜く
 pub(crate) fn pst_points(v: &Value) -> Vec<[f64; 2]> {

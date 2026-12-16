@@ -496,8 +496,8 @@ pub(crate) fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<
             "{} must be from {} to {}",
             &[
                 &what,
-                &crate::json_view::fmt_num(lo),
-                &crate::json_view::fmt_num(hi),
+                &lensbench_core::text::fmt_num(lo),
+                &lensbench_core::text::fmt_num(hi),
             ],
         ));
     }
@@ -909,7 +909,7 @@ fn cell_ui(
                 d.dx += dx;
                 let int = matches!(cell.kind, Kind::Num { int: true });
                 let v = drag_value(d.start, d.dx, int);
-                out.set.push((r, c, crate::json_view::fmt_num(v)));
+                out.set.push((r, c, lensbench_core::text::fmt_num(v)));
             }
         }
     }

@@ -9,8 +9,8 @@ use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
-use crate::plots::fmt_sig;
 use crate::theme;
+use lensbench_core::text::fmt_sig;
 
 /// 図を描ける解析（スポット・回折 MTF を含む）
 pub(crate) fn has_figure(cmd: &str) -> bool {

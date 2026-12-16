@@ -29,16 +29,3 @@ pub mod split;
 pub mod sys_doc;
 pub mod sys_parts;
 pub mod sysset;
-
-/// 数の表示（整数はそのまま、とても小さい・大きい値は指数、ほかは小数 6 桁まで末尾の 0 を落とす）
-pub fn fmt_num(x: f64) -> String {
-    if x == x.trunc() && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else if x != 0.0 && (x.abs() < 1e-3 || x.abs() >= 1e6) {
-        format!("{x:.5e}")
-    } else {
-        let s = format!("{x:.6}");
-        let s = s.trim_end_matches('0');
-        s.trim_end_matches('.').to_string()
-    }
-}

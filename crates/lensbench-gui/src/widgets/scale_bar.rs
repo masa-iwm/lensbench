@@ -51,7 +51,7 @@ pub(crate) fn length_text(mm: f64) -> String {
     };
     // 1・2・5×10^n なので桁は丸めるだけでよい（浮動小数の誤差を消す）
     let v = (v * 1e6).round() / 1e6;
-    format!("{} {unit}", crate::plots::fmt_sig(v, 3))
+    format!("{} {unit}", lensbench_core::text::fmt_sig(v, 3))
 }
 
 /// 縮尺の文字の字体

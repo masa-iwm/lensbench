@@ -141,7 +141,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
             };
             let x = cell.text.trim().parse::<f64>().unwrap_or(0.0);
             let v = nudge(x, if ev.up { d } else { -d }, *int);
-            out.set.push((r, c, crate::json_view::fmt_num(v)));
+            out.set.push((r, c, lensbench_core::text::fmt_num(v)));
         }
         return ev.tab;
     }

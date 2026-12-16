@@ -1366,7 +1366,7 @@ fn kind_fields(
             num(ui, "R2", &mut c.r2, " mm");
             num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
             ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::widgets::name_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            crate::glass_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
             semi_edit(ui, &mut c.semi, &mut c.semi_auto);
             if c != was {
                 p.set_custom(&c);
@@ -1422,7 +1422,7 @@ fn kind_fields(
             let mut c = was.clone();
             num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
             ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::widgets::name_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            crate::glass_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
             semi_edit(ui, &mut c.semi, &mut c.semi_auto);
             if c != was {
                 p.set_custom(&c);
@@ -1457,7 +1457,7 @@ fn kind_fields(
                 }
                 if b.form != BsForm::Ideal {
                     ui.label(RichText::new(tr("Glass")).color(weak));
-                    crate::widgets::name_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
+                    crate::glass_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
                 }
                 if b.form != BsForm::Cube {
                     num_in(ui, tr("Semi-diameter"), &mut b.semi, " mm", 0.001);

@@ -401,7 +401,7 @@ fn show_val(v: Option<&Value>) -> String {
         return "—".into();
     };
     if let Some(x) = crate::widgets::json_num(v) {
-        return crate::plots::fmt_sig(x, 6);
+        return lensbench_core::text::fmt_sig(x, 6);
     }
     match v {
         Value::Null => "—".into(),

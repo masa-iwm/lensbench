@@ -6,9 +6,9 @@
 //! 表にあるかを確かめる）。数の書式は言語によらず同じ（小数点は「.」）。
 //! 日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
 
-// 穴を埋めるのは lensbench-docedit と同じもの（`{}` は順に、`{N}` は N 番目の引数）
+// 穴を埋めるのは lensbench-docedit と同じ lensbench_core::text::fill（`{}` は順に、`{N}` は N 番目の引数）
+use lensbench_core::text::fill;
 use lensbench_core::RwLockExt;
-use lensbench_docedit::i18n::fill;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;

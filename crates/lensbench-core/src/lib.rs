@@ -71,6 +71,7 @@ pub mod surface;
 pub mod sync;
 pub mod system;
 pub mod tansag;
+pub mod text;
 pub mod thermal;
 pub mod tol;
 pub mod trace;

@@ -1,8 +1,8 @@
 //! 組合せに置く機構部品: プロジェクトの機構部品（[`MechPlacement`]）をそのまま持ち（文書の
 //! `mechanics`）、品・置く所の読み書きは [`MechExt`]
 
-use crate::fmt_num;
 use crate::i18n::{tr, trf};
+use lensbench_core::text::fmt_num;
 pub use lensbench_project::MechPlacement;
 use lensbench_project::{MechOn, PartRef, PartSource, UserItem, UserRef};
 

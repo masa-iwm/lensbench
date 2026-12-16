@@ -7,6 +7,7 @@ use lensbench_analysis::defs::SpotOut;
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::theme;
+use lensbench_core::text::fmt_sig;
 
 /// スポット図の光線の点（1 視野・1 波長）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -89,16 +90,6 @@ fn delta_text(vis: &egui::Visuals, now: f64, prev: Option<f64>) -> Option<(Strin
         format!("{}{}", if d > 0.0 { "+" } else { "" }, fmt_sig(d, 3)),
         col,
     ))
-}
-
-/// 有効数字 n 桁
-pub(crate) fn fmt_sig(x: f64, n: i32) -> String {
-    if x == 0.0 || !x.is_finite() {
-        return fmt_num(x);
-    }
-    let e = x.abs().log10().floor() as i32;
-    let k = lensbench_core::jet::powi(10f64, n - 1 - e);
-    fmt_num((x * k).round() / k)
 }
 
 /// スポット図の拡大・移動を 1 つの枠の操作で更新する。`s0` は倍率 1 の px/µm

@@ -142,11 +142,11 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
         match s.kind {
             PrismKind::RightAngle => {
                 ui.label(RichText::new(tr("Glass")).color(weak));
-                crate::widgets::name_edit::glass_edit(ui, &mut s.glass, 70.0, "", false);
+                crate::glass_edit::glass_edit(ui, &mut s.glass, 70.0, "", false);
             }
             PrismKind::CornerCube => {
                 ui.label(RichText::new(tr("Glass")).color(weak));
-                crate::widgets::name_edit::glass_edit(ui, &mut s.glass, 70.0, tr("Hollow"), false)
+                crate::glass_edit::glass_edit(ui, &mut s.glass, 70.0, tr("Hollow"), false)
                     .on_hover_text(tr("Empty is a hollow corner cube (three mirrors)"));
             }
             PrismKind::Roof | PrismKind::KnifeEdge => {}

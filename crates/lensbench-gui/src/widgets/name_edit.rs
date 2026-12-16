@@ -1,16 +1,10 @@
 //! 名前の欄の補完（ガラス・膜・群など）: 候補を打った文字で絞って出し（名前の完全一致・前方一致・部分一致の順）、
 //! ↑↓ で選び、Tab・クリック（↑↓ で選んだ後は Enter も）で入れる。候補に無い名前を受けない欄（ガラス）は、欄の横に ⚠ を出す
-//! （計算の前に打ち間違いに気づける）。
-//!
-//! ガラスの候補は App が画面ごとに egui の記憶に置き（[`set_glasses`]）、欄はそこから読む（要素の欄まで
-//! ガラスの一覧を引数で渡さない）。まだ読んでいなければ、欄に入ったときに頼み（[`take_glass_request`]）、App が読む
+//! （計算の前に打ち間違いに気づける）。ガラスの名前の欄は `crate::glass_edit`
 
 use std::sync::Arc;
 
-use egui::{Id, Key, Response, RichText, Ui};
-
-use crate::i18n::tr;
-use crate::lens_data::GlassChoice;
+use egui::{Key, Response, RichText, Ui};
 
 /// 候補（名前と説明）
 pub(crate) trait Named {
@@ -23,15 +17,6 @@ pub(crate) trait Named {
 impl Named for String {
     fn name(&self) -> &str {
         self
-    }
-}
-
-impl Named for GlassChoice {
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn desc(&self) -> &str {
-        &self.desc
     }
 }
 
@@ -150,54 +135,4 @@ pub(crate) fn name_edit<T: Named>(
         ui.label(RichText::new("⚠").color(c)).on_hover_text(unknown);
     }
     resp
-}
-
-fn glass_id() -> Id {
-    Id::unique("lensbench-glass-names")
-}
-
-fn want_id() -> Id {
-    Id::unique("lensbench-glass-wanted")
-}
-
-/// 画面ごとに App が置くガラスの候補
-pub(crate) fn set_glasses(ctx: &egui::Context, glasses: Arc<Vec<GlassChoice>>) {
-    ctx.data_mut(|d| d.insert_temp(glass_id(), glasses));
-}
-
-/// ガラスの欄が候補を頼んだか（頼みは取り消す）
-pub(crate) fn take_glass_request(ctx: &egui::Context) -> bool {
-    ctx.data_mut(|d| d.remove_temp::<bool>(want_id()))
-        .unwrap_or(false)
-}
-
-/// ガラスの名前（硝材）の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
-/// （間隔の媒質）。カタログに無い名前は ⚠
-pub(crate) fn glass_edit(
-    ui: &mut Ui,
-    s: &mut String,
-    width: f32,
-    hint: &str,
-    medium: bool,
-) -> Response {
-    let glasses: Arc<Vec<GlassChoice>> = ui.data(|d| d.get_temp(glass_id())).unwrap_or_default();
-    let known = |t: &str| glass_known(t, &glasses, medium);
-    let unknown = if medium {
-        tr("Not in the glass catalogs (write a glass name, a refractive index, or a model glass as nd,νd like 1.5,60)")
-    } else {
-        tr("Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)")
-    };
-    let r = name_edit(ui, s, width, hint, &glasses, known, unknown);
-    // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表の硝材の欄と同じ）
-    if r.has_focus() && glasses.is_empty() {
-        ui.data_mut(|d| d.insert_temp(want_id(), true));
-    }
-    r
-}
-
-/// ガラスの欄の名前を受けるか: 空・AIR・MIRROR、カタログのガラス、モデルガラス nd,νd、medium なら屈折率（1 以上の数）。
-/// カタログをまだ読んでいなければ受ける
-pub(crate) fn glass_known(t: &str, glasses: &[GlassChoice], medium: bool) -> bool {
-    crate::lens_data::material_ok(t, glasses, &[]).is_ok()
-        || (medium && t.trim().parse::<f64>().is_ok_and(|n| n >= 1.0))
 }

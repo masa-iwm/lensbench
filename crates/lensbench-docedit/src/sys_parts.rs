@@ -3,13 +3,13 @@
 
 use crate::elem::state_sys::{snap_of, SNAP_KEYS};
 use crate::elem::DetectorBlock;
-use crate::fmt_num;
 use crate::i18n::{tr, trf};
 use crate::sysset::{
     Aiming, ApertureField, ApertureKind, Choice, FieldKind, FieldPt, FieldSolve, SolveCond, StopAt,
     SysDiff, SysSnap,
 };
 use lensbench_core::system::AfocalUnit;
+use lensbench_core::text::fmt_num;
 use lensbench_project::state_picks::StatePick;
 use lensbench_project::{Project, State};
 use serde_json::{json, Map, Value};

@@ -31,6 +31,7 @@ mod figures;
 mod files;
 mod fill;
 mod fonts;
+mod glass_edit;
 mod gui_view;
 mod i18n;
 mod image_util;

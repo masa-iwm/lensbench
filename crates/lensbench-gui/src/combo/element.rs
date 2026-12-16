@@ -164,7 +164,7 @@ pub(crate) fn element_settings(
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
                 if kind != ElemKind::Mirror || !medium.is_empty() {
-                    crate::widgets::name_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
+                    crate::glass_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
                         "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
                     ));
                 }

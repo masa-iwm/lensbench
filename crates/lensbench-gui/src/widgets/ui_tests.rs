@@ -709,12 +709,10 @@ fn num_field_keys_and_drag() {
     assert!((v.get() - 5.2).abs() < 0.011, "{}", v.get());
 }
 
-/// 名前の欄の補完: 打った文字で候補を絞り（前方一致を先に）、Tab で選んだ候補を入れる。ガラスの欄は候補が
-/// 無ければ頼み、カタログに無い名前を見分ける（モデルガラス・媒質の屈折率は受ける）
+/// 名前の欄の補完: 打った文字で候補を絞り（前方一致を先に）、Tab で選んだ候補を入れる
 #[test]
-fn name_edit_completes_and_checks_glass() {
+fn name_edit_completes() {
     use super::name_edit as ne;
-    use crate::lens_data::GlassChoice;
     let items: Vec<String> = ["BAK1", "N-SF11", "N-BK7"].map(String::from).to_vec();
     let got: Vec<String> = ne::filter(&items, "n-").into_iter().map(|x| x.0).collect();
     assert_eq!(got, ["N-SF11", "N-BK7"]);
@@ -772,31 +770,6 @@ fn name_edit_completes_and_checks_glass() {
     b.click(p, PointerButton::Primary, &body);
     b.frame(Vec::new(), &body);
     assert_eq!(*s.borrow(), "N-BK7");
-    // ガラスの欄: 出しただけでは頼まず、候補が無いまま欄に入ったら頼む
-    let mut b = Bench::new();
-    let t = std::cell::RefCell::new(String::from("N-BK7"));
-    let glass = |ui: &mut Ui| {
-        rect.set(ne::glass_edit(ui, &mut t.borrow_mut(), 80.0, "", false).rect);
-    };
-    b.frame(Vec::new(), &glass);
-    assert!(!ne::take_glass_request(&b.ctx));
-    b.click(rect.get().center(), PointerButton::Primary, &glass);
-    assert!(ne::take_glass_request(&b.ctx));
-    assert!(!ne::take_glass_request(&b.ctx));
-    let g = vec![GlassChoice {
-        name: "N-BK7".into(),
-        desc: String::new(),
-    }];
-    // 読む前（候補が空）は何でも受ける
-    assert!(ne::glass_known("XX", &[], false));
-    assert!(ne::glass_known("n-bk7", &g, false));
-    assert!(ne::glass_known("1.5,60", &g, false));
-    assert!(!ne::glass_known("N-BK8", &g, false));
-    assert!(!ne::glass_known("1.33", &g, false));
-    assert!(ne::glass_known("1.33", &g, true));
-    ne::set_glasses(&b.ctx, std::sync::Arc::new(g));
-    b.frame(Vec::new(), &glass);
-    assert!(!ne::take_glass_request(&b.ctx));
 }
 
 /// 図のキー（ポインタが図の上）: ＋・－は図の中心で拡大縮小、0・F・Home は全体、矢印は移動、Backspace・Alt＋←→ は

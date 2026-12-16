@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use crate::figures::{f64s, heatmap, memo, weak, Cmap, Grid};
 use crate::i18n::{tr, trf};
-use crate::plots::fmt_sig;
 use crate::theme;
+use lensbench_core::text::fmt_sig;
 
 /// 対数の図で見せる桁の数（ピークから下へ）
 const DECADES: f64 = 6.0;

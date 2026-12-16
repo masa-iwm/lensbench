@@ -7,10 +7,10 @@ use lensbench_docedit::face_edit::{FaceAt, FaceMap};
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
     pub(super) fn share_glasses(&mut self, ctx: &egui::Context) {
-        if crate::widgets::name_edit::take_glass_request(ctx) && !self.browser.loaded {
+        if crate::glass_edit::take_glass_request(ctx) && !self.browser.loaded {
             self.refresh_catalog();
         }
-        crate::widgets::name_edit::set_glasses(ctx, self.ld_glasses.clone());
+        crate::glass_edit::set_glasses(ctx, self.ld_glasses.clone());
         // カタログのカメラ・光源（検出器のセンサ・光源の欄）も同じ形で。パネルを描く前に呼ぶ（App::ui の始めの方）。
         // 最初のフレームで欄が先に読むと空の一覧（loaded が偽）で、頼みが出るだけ
         if crate::catalog::devices::take_request(ctx) && !self.browser.loaded {
