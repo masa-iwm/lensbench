@@ -111,6 +111,8 @@ struct Served {
     faces: Arc<Faces>,
     /// 読んだときの注意（load・reload の返事の notes）
     notes: Vec<String>,
+    /// 像面の検出器のブロック（読んだときのもの。[`ReadFile::detector`]）
+    detector: Arc<Option<Value>>,
     log: Vec<Change>,
     /// 元に戻す・やり直すための前の系と変更の記録。段の名前は変更の短い記述（GUI の一覧の名前）
     hist: History<Snap, Value>,
@@ -127,6 +129,8 @@ pub(crate) struct Current {
     src: Arc<Source>,
     /// 読んだときの系の面ごとの名前
     faces: Arc<Faces>,
+    /// 像面の検出器のブロック（読んだときのもの。[`ReadFile::detector`]）
+    detector: Arc<Option<Value>>,
     /// 読み込んだ後の変更
     log: Vec<Change>,
 }
@@ -145,6 +149,7 @@ struct Snap {
     blocks: Arc<Vec<BlockSpans>>,
     faces: Arc<Faces>,
     notes: Vec<String>,
+    detector: Arc<Option<Value>>,
     log: Vec<Change>,
 }
 /// 同じ名前の set をまとめる間隔 [s]
@@ -401,6 +406,7 @@ impl Session {
                 spec: x.spec.clone(),
                 src: x.src.clone(),
                 faces: x.faces.clone(),
+                detector: x.detector.clone(),
                 log: x.log.clone(),
             })
             .ok_or_else(|| RpcErr::app("no system (load first)"))
@@ -423,6 +429,7 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
         blocks: Arc::new(r.blocks),
         faces: Arc::new(r.faces),
         notes: r.notes,
+        detector: Arc::new(r.detector),
         log: Vec::new(),
         hist: History::default(),
         last_set: None,
@@ -467,6 +474,7 @@ fn store_loaded(
     x.blocks = Arc::new(r.blocks);
     x.faces = Arc::new(r.faces);
     x.notes = r.notes;
+    x.detector = Arc::new(r.detector);
     x.log = Vec::new();
     x.last_set = None;
     *g = Some(x);
@@ -533,6 +541,7 @@ fn snap(x: &Served) -> Snap {
         blocks: x.blocks.clone(),
         faces: x.faces.clone(),
         notes: x.notes.clone(),
+        detector: x.detector.clone(),
         log: x.log.clone(),
     }
 }
@@ -599,6 +608,7 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     x.blocks = snap.blocks;
     x.faces = snap.faces;
     x.notes = snap.notes;
+    x.detector = snap.detector;
     x.log = snap.log;
     x.last_set = None;
     sess.bump();
@@ -1075,7 +1085,7 @@ impl Session {
 fn preview_of(sess: &Session, load: &LoadReq, opts: &LayoutReq) -> Result<Value, RpcErr> {
     let spec = load.spec(sess)?;
     let r = read_file_notes(&spec)?;
-    let mut v = layout_with(&r.sys, &spec, opts, None)?;
+    let mut v = layout_with(&r.sys, &spec, opts, None, r.detector.as_ref())?;
     // 要素ごとの面の範囲（GUI の組合せの図・レンズデータの要素の行）
     v["blocks"] = json!(r.blocks);
     Ok(v)
@@ -1176,6 +1186,7 @@ pub(crate) fn with_source<R>(
         src,
         faces,
         log,
+        ..
     } = sess.current_full()?;
     let r = |s: System, to: &[Option<FaceId>], l: &str, n: &mut Vec<String>| {
         replay(s, &log, (&faces, to), l, n)

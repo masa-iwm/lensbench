@@ -236,7 +236,7 @@ impl LayoutExportReq {
 #[doc(hidden)]
 pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Value, RpcErr> {
     let c = sess.current_full()?;
-    let mut v = layout_with(&c.sys, &c.spec, r, Some(&c))?;
+    let mut v = layout_with(&c.sys, &c.spec, r, Some(&c), c.detector.as_ref().as_ref())?;
     // ブロックごとの面の範囲（読んだときのもの。面を足す・消す edit の後は空。GUI の組合せの図）
     if let Some(b) = sess.served().as_ref().map(|x| x.blocks.clone()) {
         v["blocks"] = json!(*b);
@@ -250,8 +250,9 @@ pub(super) fn layout_with(
     spec: &LoadSpec,
     r: &LayoutReq,
     loaded: Option<&Current>,
+    det: Option<&Value>,
 ) -> Result<Value, RpcErr> {
-    let (sc, notes) = layout_scene(s, spec, r, loaded)?;
+    let (sc, notes) = layout_scene(s, spec, r, loaded, det)?;
     let mut v = view_json(s, &sc, r)?;
     if !notes.is_empty() {
         v["notes"] = json!(notes);
@@ -285,7 +286,7 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
     }
     let c = sess.current_full()?;
     let (s, spec) = (&c.sys, &c.spec);
-    let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c))?;
+    let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref())?;
     // 色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）
     let draw = Draw {
         plane: if f.is_2d() {
@@ -328,13 +329,15 @@ pub(super) fn layout_scene(
     spec: &LoadSpec,
     r: &LayoutReq,
     loaded: Option<&Current>,
+    det: Option<&Value>,
 ) -> Result<(lensbench_export::scene::Scene, Vec<String>), RpcErr> {
     let sel = r.overlay();
     if !sel.any() {
-        return Ok((
-            lensbench_export::scene::build(s, &r.scene_opts(s)?)?,
-            Vec::new(),
-        ));
+        // 像面の検出器のセンサの外形（読んだときの検出器のブロックから。重ね描きでは構成ごとの検出器を引けないので描かない）
+        let mut notes = Vec::new();
+        let mut opt = r.scene_opts(s)?;
+        opt.sensor = crate::layout::sensor(det, &spec.lens_catalog, &mut notes);
+        return Ok((lensbench_export::scene::build(s, &opt)?, notes));
     }
     // ファイルから展開した構成には、読み込んだ後の変更（set・edit）を当てる
     let (systems, mut notes) =
@@ -480,6 +483,7 @@ fn scene3d_json(s: &System, sc: &lensbench_export::scene::Scene, mech_detail: bo
                     scene::PlateKind::Image => "image",
                     scene::PlateKind::Object => "object",
                     scene::PlateKind::Paraxial => "paraxial",
+                    scene::PlateKind::Sensor => "sensor",
                 };
                 ([pl.face.surf, pl.face.surf], k)
             };
@@ -535,13 +539,6 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
             scene::solid_section(sd, n)
         }
     };
-    let face_pts = |f: &scene::Face| {
-        if xz {
-            scene::face_section_xz(f, n)
-        } else {
-            scene::face_section(f, n)
-        }
-    };
     let solids: Vec<Value> = sc
         .solids
         .iter()
@@ -565,9 +562,10 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
                     scene::PlateKind::Image => "image",
                     scene::PlateKind::Object => "object",
                     scene::PlateKind::Paraxial => "paraxial",
+                    scene::PlateKind::Sensor => "sensor",
                 },
                 "surface": pl.face.surf,
-                "pts": face_pts(&pl.face).into_iter().map(pr).collect::<Vec<_>>(),
+                "pts": pl.section(xz, n).into_iter().map(pr).collect::<Vec<_>>(),
             })
         })
         .collect();

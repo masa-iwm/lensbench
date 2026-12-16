@@ -31,7 +31,7 @@ pub(crate) enum Kind {
     Mirror,
     /// 機構部品
     Mech,
-    /// 像面・物体面・理想レンズ（"image"・"object"・"paraxial"）
+    /// 像面・物体面・理想レンズ・検出器のセンサの外形（"image"・"object"・"paraxial"・"sensor"）
     Plate(String),
 }
 
@@ -358,6 +358,7 @@ pub(crate) fn show(
             Kind::Glass if selected => (accent, 0.85),
             Kind::Glass => (glass, 0.5),
             Kind::Mirror => (if selected { accent } else { mirror }, 0.9),
+            Kind::Plate(k) if k == "sensor" => (vis.warn_fg_color, 0.8),
             Kind::Plate(_) => (plate, 0.35),
             Kind::Mech if mech_selected => (accent, 0.7),
             Kind::Mech => (theme::mech_3d(&vis), 0.45),

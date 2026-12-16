@@ -76,6 +76,56 @@ fn triplet_scene() {
     assert_eq!(sc.rays.len(), s.wavelengths.len() * 7);
 }
 
+/// 検出器のセンサの外形: 像面の頂点の接平面の長方形（局所の x・y の大きさ）。像面まで描かなければ無い
+#[test]
+fn sensor_outline_on_the_image_plane() {
+    use lensbench_export::scene::{PlateKind, Sensor};
+    let s = zmx("A0");
+    let o = Options {
+        sensor: Some(Sensor {
+            name: "cam".into(),
+            size: [6.0, 4.0],
+        }),
+        ..Default::default()
+    };
+    let sc = scene::build(&s, &o).unwrap();
+    let p = sc
+        .plates
+        .iter()
+        .find(|p| p.kind == PlateKind::Sensor)
+        .unwrap();
+    assert_eq!((p.name.as_str(), p.face.surf), ("cam", s.image()));
+    let img = s.frames().surf[s.image()].unwrap();
+    for (q, (x, y)) in
+        p.corners()
+            .unwrap()
+            .into_iter()
+            .zip([(3.0, 2.0), (-3.0, 2.0), (-3.0, -2.0), (3.0, -2.0)])
+    {
+        let d = sub(q, img.o);
+        let l = [
+            dot(d, col(&img.r, 0)),
+            dot(d, col(&img.r, 1)),
+            dot(d, col(&img.r, 2)),
+        ];
+        assert!((l[0] - x).abs() < 1e-12 && (l[1] - y).abs() < 1e-12 && l[2].abs() < 1e-12);
+    }
+    // 断面は両端の 2 点、範囲は隅まで
+    assert_eq!(p.section(false, 48).len(), 2);
+    let (lo, hi) = sc.bounds();
+    assert!(hi[0] >= img.o[0] + 3.0 - 1e-9 && lo[1] <= img.o[1] - 2.0 + 1e-9);
+    // 3D の網は両面の 4 三角形
+    let ms = mesh::meshes(&sc, &Options3D::default(), None);
+    assert_eq!(ms.iter().find(|m| m.name == "cam").unwrap().tris.len(), 4);
+    // 像面の手前で止めると描かない
+    let o2 = Options {
+        last: Some(s.image() - 1),
+        ..o
+    };
+    let sc = scene::build(&s, &o2).unwrap();
+    assert!(sc.plates.iter().all(|p| p.kind != PlateKind::Sensor));
+}
+
 #[test]
 fn double_pass_lens_is_drawn_once() {
     let s = project("P4_double_pass");

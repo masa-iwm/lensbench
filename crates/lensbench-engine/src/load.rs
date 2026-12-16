@@ -71,6 +71,9 @@ pub struct ReadFile {
     pub blocks: Vec<lensbench_project::BlockSpans>,
     /// プロジェクトの展開した系の面ごとの名前（[`lensbench_project::open::Opened::faces`]。プロジェクトでなければ空）
     pub faces: Faces,
+    /// 像面に置いた検出器のブロックの JSON（[`lensbench_project::open::Opened::detector`]、カタログの参照はそのまま）。
+    /// 検出器が無い・プロジェクトでなければ None
+    pub detector: Option<serde_json::Value>,
 }
 
 /// 展開した系の面ごとの名前（[`lensbench_project::SurfOrigin::face`]）
@@ -92,6 +95,7 @@ pub fn read_file_notes(c: &SysSpec) -> Result<ReadFile, lensbench_core::Error> {
         notes: o.warnings,
         blocks: o.blocks,
         faces: o.faces,
+        detector: o.detector.and_then(|d| serde_json::to_value(d).ok()),
     })
 }
 
@@ -260,13 +264,32 @@ impl Overlay {
 
 /// 重ね描きする構成の系と名前（重ね描きでなければ今の系 1 つ、名前は空）と、読んだときの注意
 pub fn overlay_systems(c: &SysSpec, l: &Overlay) -> lensbench_core::Result<Overlaid> {
+    overlay_systems_detector(c, l).map(|(v, n, _)| (v, n))
+}
+
+/// [`overlay_systems_detector`] の系・注意・検出器のブロック
+pub type OverlaidDetector = (
+    Vec<(String, System)>,
+    Vec<String>,
+    Option<serde_json::Value>,
+);
+
+/// [`overlay_systems`] と、重ね描きでないときの像面の検出器のブロック（[`ReadFile::detector`]。重ねれば None）
+pub fn overlay_systems_detector(
+    c: &SysSpec,
+    l: &Overlay,
+) -> lensbench_core::Result<OverlaidDetector> {
     if !l.any() {
-        let (s, notes) = load_file_notes(c)?;
-        crate::provenance::set(&s);
-        return Ok((vec![(String::new(), s)], notes));
+        let r = read_file_notes(c)?;
+        crate::provenance::set(&r.sys);
+        return Ok((vec![(String::new(), r.sys)], r.notes, r.detector));
     }
     let (v, notes) = overlay_in(c, l, None)?;
-    Ok((v.into_iter().map(|o| (o.name, o.sys)).collect(), notes))
+    Ok((
+        v.into_iter().map(|o| (o.name, o.sys)).collect(),
+        notes,
+        None,
+    ))
 }
 
 /// [`overlay_in`] の系と、読んだときの注意

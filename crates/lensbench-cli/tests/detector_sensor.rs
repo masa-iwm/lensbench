@@ -153,3 +153,135 @@ fn unreadable_sensor_does_not_stop_the_analysis() {
     let s = analyze_project("spot", "unresolved", &v, &[]);
     assert!(s.get("pixel_um").is_none());
 }
+
+/// 配置図: 像面の検出器のセンサの外形（3 × 3.2 mm の長方形）を描く。断面は像面の上の y ±1.6（xz なら x ±1.5）の線、
+/// 3D は長方形の網、STEP は閉じた折れ線。検出器が無ければ描かない
+#[test]
+fn layout_draws_the_sensor_outline() {
+    let dir = std::env::temp_dir().join(format!("lensbench-detlayout-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for camera in [true, false] {
+        let f = dir.join(format!("p-{camera}.json"));
+        std::fs::write(&f, project(camera).to_string()).unwrap();
+        let p = f.to_str().unwrap();
+
+        // serve（GUI の図）
+        let sv = lensbench_engine::Session::new();
+        let call = |m: &str, q: Value| {
+            sv.call(m, &q, None)
+                .unwrap_or_else(|e| panic!("{m}: {}", e.message))
+        };
+        call("load", json!({"file": p}));
+        let sensor = |v: &Value| {
+            v["plates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["kind"] == "sensor")
+                .cloned()
+        };
+        let yz = call("layout", json!({"rays": 3}));
+        let xz = call("layout", json!({"rays": 3, "plane": "xz"}));
+        let d3 = call("layout", json!({"rays": 3, "plane": "3d"}));
+        let m3 = d3["meshes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kind"] == "sensor")
+            .cloned();
+        // CLI の書き出し（STEP・SVG）
+        let step = dir.join(format!("p-{camera}.step"));
+        let svg = dir.join(format!("p-{camera}.svg"));
+        let (ok, cli, err) = run(&[
+            "layout",
+            p,
+            "--out",
+            step.to_str().unwrap(),
+            "--out",
+            svg.to_str().unwrap(),
+            "--json",
+        ]);
+        assert!(ok, "{err}");
+        let t = std::fs::read_to_string(&step).unwrap();
+        if !camera {
+            assert!(
+                sensor(&yz).is_none() && sensor(&xz).is_none() && m3.is_none(),
+                "{yz}"
+            );
+            assert!(!cli["surfaces"].to_string().contains("\"cam\""), "{cli}");
+            assert!(!t.contains("POLYLINE('cam'"));
+            continue;
+        }
+        assert!(cli["surfaces"].to_string().contains("\"cam\""), "{cli}");
+        assert!(t.contains("POLYLINE('cam',("), "STEP without the sensor");
+        let img = yz["plates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kind"] == "image")
+            .unwrap()["surface"]
+            .clone();
+        for (v, h) in [(&yz, 1.6), (&xz, 1.5)] {
+            let s = sensor(v).unwrap_or_else(|| panic!("{v}"));
+            assert_eq!(s["name"], "cam");
+            assert_eq!(s["surface"], img);
+            let pts = s["pts"].as_array().unwrap();
+            assert_eq!(pts.len(), 2, "{s}");
+            // 像面は面 1 から 51 mm（絞り 1 + 理想レンズ 50）、縦は ±h
+            for (q, sign) in pts.iter().zip([-1.0, 1.0]) {
+                assert!((q[0].as_f64().unwrap() - 51.0).abs() < 1e-9, "{s}");
+                assert!((q[1].as_f64().unwrap() - sign * h).abs() < 1e-9, "{s}");
+            }
+        }
+        let m3 = m3.unwrap();
+        let pos: Vec<f64> = m3["pos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap())
+            .collect();
+        let xs: Vec<f64> = pos.iter().step_by(3).copied().collect();
+        let ys: Vec<f64> = pos.iter().skip(1).step_by(3).copied().collect();
+        let max = |v: &[f64]| v.iter().fold(f64::MIN, |a, &b| a.max(b));
+        assert!(
+            (max(&xs) - 1.5).abs() < 1e-9 && (max(&ys) - 1.6).abs() < 1e-9,
+            "{m3}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 配置図のセンサがカタログのカメラの参照なら、カタログの品の画素で描く（2448 × 2048 画素の 3.45 µm、縦 7.07 mm）。
+/// カタログを渡さなければ描かずに注意
+#[test]
+fn layout_sensor_from_the_catalog_camera() {
+    let mut v = project(true);
+    let n = v["blocks"].as_array().unwrap().len();
+    v["blocks"][n - 1]["sensor"] = json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}});
+    let dir = std::env::temp_dir().join(format!("lensbench-detlayoutcat-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let svg = dir.join("p.svg");
+    let base = [
+        "layout",
+        f.to_str().unwrap(),
+        "--out",
+        svg.to_str().unwrap(),
+        "--json",
+    ];
+    let mut a = base.to_vec();
+    a.extend(["--lens-catalog", "examples/lenses/LBD"]);
+    let (ok, o, err) = run(&a);
+    assert!(ok, "{err}");
+    assert!(o["surfaces"].to_string().contains("\"cam\""), "{o}");
+    let half = 2048.0 * 3.45e-3 / 2.0;
+    let hi = o["bounds_mm"][1][1].as_f64().unwrap();
+    assert!((hi - half).abs() < 1e-9, "{o}");
+    let (ok, o, err) = run(&base);
+    assert!(ok, "{err}");
+    assert!(!o["surfaces"].to_string().contains("\"cam\""), "{o}");
+    let w = o["notes"].to_string();
+    assert!(w.contains("the sensor of the detector is not used"), "{w}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

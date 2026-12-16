@@ -801,7 +801,11 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             }
             lensbench_engine::layout::check_notes(note_size, note_digits)
                 .map_err(AppError::Usage)?;
-            let systems = overlay_systems(&c, &l.sel)?;
+            let (systems, load_notes, det) =
+                lensbench_engine::load::overlay_systems_detector(&c.spec(), &l.sel.overlay())?;
+            for w in load_notes {
+                eprintln!("{}", lensbench_core::i18n::warning(&w));
+            }
             let offset = match &l.offset {
                 None => [0.0; 3],
                 Some(v) => {
@@ -824,6 +828,13 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 .options(l.sel.overlay().any())
                 .map_err(AppError::usage_of)?;
             let rsel = l.ray_sel()?;
+            // 像面の検出器のセンサの外形（重ね描きでは det が None で描かない）
+            let mut sensor_notes = Vec::new();
+            let sensor = lensbench_engine::layout::sensor(
+                det.as_ref(),
+                &c.spec().lens_catalog,
+                &mut sensor_notes,
+            );
             if let Some(n) = o2.notes.as_mut().filter(|_| notes.labels) {
                 let spec = c.spec();
                 let placed = lensbench_engine::defs::bom::placements(
@@ -863,6 +874,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                         };
                         let mut so = rsel.options(sy, view).map_err(e)?;
                         so.first = so.first.or(first0);
+                        so.sensor = sensor.clone();
                         let sc = scene::build(sy, &so).map_err(|x| {
                             if name.is_empty() {
                                 e(x)
@@ -888,9 +900,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             }
             let sc = scenes.iter().flatten().next().unwrap();
             let (lo, hi) = sc.bounds();
-            (
-                c.json,
-                json!({
+            let mut v = json!({
                     "written": written,
                     "configs": sc.configs,
                     "solids": sc.solids.iter().map(|x| x.name.clone()).collect::<Vec<_>>(),
@@ -899,8 +909,11 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     "rays_2d": scenes[0].as_ref().map(|x| x.rays.len()),
                     "rays_3d": scenes[1].as_ref().map(|x| x.rays.len()),
                     "bounds_mm": [lo, hi],
-                }),
-            )
+            });
+            if !sensor_notes.is_empty() {
+                v["notes"] = json!(sensor_notes);
+            }
+            (c.json, v)
         }
         Cmd::Report(a) => (a.c.json, report_cmd::report(*a)?),
         Cmd::Drawing(a) => (a.c.json, report_cmd::drawing(*a)?),

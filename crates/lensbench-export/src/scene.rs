@@ -116,6 +116,17 @@ pub struct Options {
     /// 光路に沿って展開する（鏡・BS の反射で折れた後の区間を、折れる前の光軸の延長に並べ直す）。
     /// 反射ごとに鏡の頂点の接平面で鏡映するので、展開した区間は左右が裏返る（2D の断面図向け）
     pub unfold: bool,
+    /// 像面に置いた検出器のセンサの外形（像面の頂点の接平面の長方形。描き終える面が像面のときだけ）
+    pub sensor: Option<Sensor>,
+}
+
+/// 検出器のセンサの外形（[`Options::sensor`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sensor {
+    /// 名前（検出器のブロックの id）
+    pub name: String,
+    /// 面の大きさ [mm]（像面の局所の x, y。画素の数 × 画素の大きさ）
+    pub size: [f64; 2],
 }
 
 impl Default for Options {
@@ -128,6 +139,7 @@ impl Default for Options {
             first: None,
             last: None,
             unfold: false,
+            sensor: None,
         }
     }
 }
@@ -395,6 +407,8 @@ pub enum PlateKind {
     Object,
     /// 理想レンズ
     Paraxial,
+    /// 検出器のセンサの外形（[`Plate::rect`] の長方形）
+    Sensor,
 }
 
 /// 厚さのない面
@@ -403,6 +417,26 @@ pub struct Plate {
     pub kind: PlateKind,
     pub face: Face,
     pub name: String,
+    /// 長方形の半分の大きさ（局所の x, y。face は平面で、中心は face の頂点）。None は face の円
+    pub rect: Option<[f64; 2]>,
+}
+
+impl Plate {
+    /// 長方形の 4 隅（大域、局所の (+,+)・(−,+)・(−,−)・(+,−) の順）
+    pub fn corners(&self) -> Option<[V3; 4]> {
+        let [a, b] = self.rect?;
+        Some([(a, b), (-a, b), (-a, -b), (a, -b)].map(|(x, y)| self.face.point(x, y)))
+    }
+
+    /// 局所の yz 面（xz なら xz 面）の断面の点。長方形は両端の 2 点
+    pub fn section(&self, xz: bool, n: usize) -> Vec<V3> {
+        match (self.rect, xz) {
+            (Some([_, b]), false) => vec![self.face.point(0.0, -b), self.face.point(0.0, b)],
+            (Some([a, _]), true) => vec![self.face.point(-a, 0.0), self.face.point(a, 0.0)],
+            (None, false) => face_section(&self.face, n),
+            (None, true) => face_section_xz(&self.face, n),
+        }
+    }
 }
 
 /// 光線の折れ線（大域座標）
@@ -544,7 +578,10 @@ impl Scene {
             }
         }
         for p in &self.plates {
-            p.face.extent(p.face.semi, &mut put);
+            match p.corners() {
+                Some(c) => c.into_iter().for_each(&mut put),
+                None => p.face.extent(p.face.semi, &mut put),
+            }
         }
         for m in &self.mechs {
             for q in &m.rings {
@@ -985,6 +1022,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                     kind: PlateKind::Object,
                     face: Face::from_surface(&s.surfaces[0], f0, semi, 0),
                     name: "OBJ".into(),
+                    rect: None,
                 });
             }
         }
@@ -1010,7 +1048,20 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             } else {
                 format!("P S{j}")
             },
+            rect: None,
         });
+    }
+    // 検出器のセンサ: 像面の頂点の接平面の長方形
+    if let Some(sn) = opt.sensor.as_ref().filter(|_| last == img) {
+        let half = [sn.size[0] / 2.0, sn.size[1] / 2.0];
+        if let (Some(f), true) = (f_in(img), half.iter().all(|h| *h > 0.0 && h.is_finite())) {
+            plates.push(Plate {
+                kind: PlateKind::Sensor,
+                face: Face::flat(f, half[0].hypot(half[1]), img),
+                name: sn.name.clone(),
+                rect: Some(half),
+            });
+        }
     }
     // 機構部品: 置いた面から出る区間の写像で（展開では反射の後の部品も軸の延長に並ぶ）
     let mut mechs = Vec::new();
@@ -1188,6 +1239,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
             p.face.shift(d);
             let mut key = face_key(&p.face);
             key.push((p.face.semi * 1e6).round() as i64);
+            key.extend(p.rect.iter().flatten().map(|v| (v * 1e6).round() as i64));
             if pkeys.contains(&key) {
                 continue;
             }

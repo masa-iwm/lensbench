@@ -7,10 +7,11 @@ use std::io::Write;
 use lensbench_core::math::V3;
 
 use crate::notes::Text;
-use crate::scene::{
-    face_section, face_section_xz, solid_section, solid_section_xz, PlateKind, Scene, SolidKind,
-};
+use crate::scene::{solid_section, solid_section_xz, PlateKind, Scene, SolidKind};
 use crate::{palette, Rgb};
+
+/// 検出器のセンサの外形の色（2D の線・3D の網）
+pub const SENSOR: Rgb = Rgb(200, 80, 30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plane {
@@ -162,22 +163,22 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
         }
     }
     for p in &sc.plates {
-        let pts = if o.plane == Plane::YZ {
-            face_section(&p.face, n)
-        } else {
-            face_section_xz(&p.face, n)
-        };
+        let pts = p.section(o.plane == Plane::XZ, n);
         v.push(Shape {
             layer: Layer::Surface,
             pts: pts.into_iter().map(pr).collect(),
             closed: false,
             fill: None,
-            stroke: if p.kind == PlateKind::Paraxial {
-                Rgb(90, 90, 90)
-            } else {
-                black
+            stroke: match p.kind {
+                PlateKind::Paraxial => Rgb(90, 90, 90),
+                PlateKind::Sensor => SENSOR,
+                PlateKind::Image | PlateKind::Object => black,
             },
-            width: 1.2,
+            width: if p.kind == PlateKind::Sensor {
+                2.4
+            } else {
+                1.2
+            },
             name: p.name.clone(),
             surfs: Some([p.face.surf, p.face.surf]),
         });

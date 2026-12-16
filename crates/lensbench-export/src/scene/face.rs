@@ -77,6 +77,22 @@ impl Face {
         }
     }
 
+    /// 頂点が frame の原点の、半径 semi の平面
+    pub(super) fn flat(frame: Frame, semi: f64, surf: usize) -> Face {
+        Face {
+            frame,
+            c: 0.0,
+            k: 0.0,
+            asph: Vec::new(),
+            toroidal: false,
+            free: None,
+            cx: 0.0,
+            semi,
+            off: [0.0; 2],
+            surf,
+        }
+    }
+
     /// 描く円を、局所の off を中心にした半径 semi の円にする（軸外の切り出し）
     pub(super) fn cut_at(mut self, off: [f64; 2], semi: f64) -> Face {
         let mut semi = semi;

@@ -209,6 +209,7 @@ pub fn optimize(
         src,
         faces,
         log,
+        ..
     } = sess.current_full()?;
     // 範囲を書いていない変数は、プロジェクトの ranges の範囲
     // （構成ごとの状態を当てた値から。configs を省けば読み込んだ状態）
@@ -517,6 +518,7 @@ pub fn tolerance(
         src,
         faces,
         log,
+        ..
     } = sess.current_full()?;
     let mut notes = Vec::new();
     let systems = if r.configs.is_empty() {
@@ -571,6 +573,7 @@ pub fn zoom(
         src,
         faces,
         log,
+        ..
     } = sess.current_full()?;
     let mut notes = Vec::new();
     let cfgs: Vec<Value> = if zp.configs.is_empty() {

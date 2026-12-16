@@ -384,6 +384,27 @@ pub fn meshes(sc: &Scene, o: &Options3D, tube_r: Option<f64>) -> Vec<Mesh> {
         if p.kind == PlateKind::Paraxial {
             m.color = Rgb(160, 160, 160);
         }
+        if let Some(c) = p.corners() {
+            // センサの長方形: 両面に（裏から見ても消えない）。同じ平面の像面の円板と重ならないよう、光の来る側へ
+            // 半対角の 1e-3 だけ浮かせる
+            m.color = crate::d2::SENSOR;
+            let n = p.face.axis();
+            let c = c.map(|q| add(q, scale(n, -1e-3 * p.face.semi)));
+            let base = m.pos.len() as u32;
+            for q in c {
+                m.vert(q, n);
+            }
+            m.tri(base, base + 1, base + 2);
+            m.tri(base, base + 2, base + 3);
+            let back = m.pos.len() as u32;
+            for q in c {
+                m.vert(q, scale(n, -1.0));
+            }
+            m.tri(back, back + 2, back + 1);
+            m.tri(back, back + 3, back + 2);
+            v.push(m);
+            continue;
+        }
         m.disk(
             &p.face,
             p.face.semi,

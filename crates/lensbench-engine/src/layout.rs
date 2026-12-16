@@ -131,6 +131,7 @@ impl RaySel {
             first: self.first,
             last: self.last,
             unfold: self.unfold,
+            sensor: None,
         })
     }
 }
@@ -196,6 +197,43 @@ impl std::str::FromStr for NoteSel {
             }
         }
         Ok(n)
+    }
+}
+
+/// 像面の検出器のブロック det（[`crate::load::ReadFile::detector`]）のセンサの外形（[`scene::Options::sensor`]）。
+/// 系を読み直さずに、カタログのカメラの参照だけを lens_catalog で値に置き換える。検出器・センサが無ければ None、
+/// 読めなければ理由を notes に足して None（カタログの品の値の出どころの注意も notes に）
+pub fn sensor(
+    det: Option<&serde_json::Value>,
+    lens_catalog: &[std::path::PathBuf],
+    notes: &mut Vec<String>,
+) -> Option<scene::Sensor> {
+    let mut d = det?.clone();
+    d.get("sensor")?;
+    let mut got = Vec::new();
+    let r = lensbench_project::device_ref::resolve_value(
+        &mut d,
+        || lensbench_project::Registered::load(lens_catalog),
+        &mut got,
+    )
+    .and_then(|()| lensbench_analysis::detector::DetectorPixels::from_block(&d));
+    match r {
+        Ok(Some(p)) => {
+            notes.extend(got);
+            Some(scene::Sensor {
+                size: p.size_mm(),
+                name: if p.id.is_empty() {
+                    "sensor".into()
+                } else {
+                    p.id
+                },
+            })
+        }
+        Ok(None) => None,
+        Err(e) => {
+            notes.push(format!("the sensor of the detector is not used: {e}"));
+            None
+        }
     }
 }
 

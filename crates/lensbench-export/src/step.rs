@@ -1043,6 +1043,16 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
     }
     for p in &sc.plates {
         let f = &p.face;
+        if let Some(c) = p.corners() {
+            // センサの長方形: 閉じた折れ線
+            let ps: Vec<String> = c
+                .iter()
+                .chain(&c[..1])
+                .map(|&q| format!("#{}", e.point(q)))
+                .collect();
+            curves.push(e.add(format!("POLYLINE('{}',({}))", text(&p.name), ps.join(","))));
+            continue;
+        }
         if f.asymmetric() {
             // 縁は平面の円でないので、縁の点を補間した曲線
             let ax = Axes {

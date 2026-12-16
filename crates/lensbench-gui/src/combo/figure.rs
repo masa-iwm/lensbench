@@ -1044,14 +1044,15 @@ fn paint(
         }
     }
     // 像面・物体面
+    // （検出器のセンサの外形は太い線で）
     for (kind, _, p) in &d.plates {
         let line: Vec<Pos2> = p.iter().map(|&q| xf.to(q)).collect();
-        let c = if kind == "image" {
-            vis.strong_text_color()
-        } else {
-            weak
+        let (w, c) = match kind.as_str() {
+            "image" => (1.5_f32, vis.strong_text_color()),
+            "sensor" => (3.0, vis.warn_fg_color),
+            _ => (1.5, weak),
         };
-        painter.add(egui::Shape::line(line, Stroke::new(1.5_f32, c)));
+        painter.add(egui::Shape::line(line, Stroke::new(w, c)));
     }
     // 絞り（面の上下に短い線）
     if let Some((c, n, r)) = sc.stop {
