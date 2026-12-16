@@ -20,6 +20,7 @@ const HEAVY_MTF_N: usize = 512;
 /// 自動の点数を上限で止めたとき、半分の点数との MTF の差がこれより小さければ値はほぼ正しいとみる（例題の E0・E1 を
 /// 上限 1024 で止めると差は 0.02〜0.03 で、本当の誤差は 0.01 未満。図では見分けられない）
 const CAPPED_MTF_OK: f64 = 0.03;
+use super::mtf_pixel::{pixel_mtf_of, with_pixel};
 use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::pupil::PupilAmp;
@@ -75,6 +76,8 @@ pub(super) struct MtfParams {
     /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 1024 so that a strongly aberrated system opens quickly). The warning also gives how much the MTF changes from half that sampling
     #[schemars(extend("x-min" = 16))]
     pub n_max: Option<usize>,
+    /// Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor): a full-fill rectangular pixel a × b along the image surface x and y gives sinc(f·dx·a)·sinc(f·dy·b) for the frequency direction (dx, dy) of each curve (sinc x = sin πx / πx). The modulus gets its magnitude, the complex OTF (part real, imaginary, phase) the signed value. Not applied to the diffraction limit curve
+    pub pixel_mtf: bool,
 }
 
 impl Default for MtfParams {
@@ -94,6 +97,7 @@ impl Default for MtfParams {
             part: OtfType::Modulus,
             phase_unit: PhaseUnit::Deg,
             show_diff_limit: false,
+            pixel_mtf: false,
         }
     }
 }
@@ -136,6 +140,9 @@ pub struct MtfOut {
     /// 像面の検出器のセンサのナイキスト周波数 1 / (2 × 画素) [cycles/mm]（x, y）。センサのある検出器を置いたプロジェクトだけ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nyquist: Option<[f64; 2]>,
+    /// 掛けた画素の MTF の画素の大きさ [µm]（x, y）。pixel_mtf のときだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixel_mtf_um: Option<[f64; 2]>,
 }
 
 /// 像面の検出器のセンサのナイキスト周波数 [cycles/mm]（アフォーカル像空間・検出器なしは None。読めなければ注意へ）
@@ -323,6 +330,7 @@ impl Analysis for Mtf {
             return Err(Error::Invalid("n_max must be 16 or more".into()));
         }
         let square = p.part == OtfType::Square;
+        let pixel = pixel_mtf_of(cx, p.pixel_mtf)?;
         let fl = fields(s, p.field)?;
         // 視野 i の点数: n か、自動（n_max があれば、波長ごとの自動の点数の最大が n_max を超えるとき n_max）と、上限で
         // 止めたときの自動の点数
@@ -362,6 +370,7 @@ impl Analysis for Mtf {
                 fs0.clone()
             };
             let fin = |m: analysis::Mtf| -> Result<analysis::Mtf> {
+                let m = with_pixel(s, i, w, p.axes, pixel, m)?;
                 if square {
                     Ok(square_mtf(m, &fs0, top))
                 } else {
@@ -478,6 +487,7 @@ impl Analysis for Mtf {
             device: None,
             diffraction_limit,
             nyquist,
+            pixel_mtf_um: pixel,
         })
     }
 }
@@ -1189,6 +1199,8 @@ pub(super) struct GeoMtfParams {
     pub axes: MtfDirs,
     /// Weight the rays by the coating transmission and Fresnel losses (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization): each ray by its transmitted intensity and each wavelength by its transmitted fraction
     pub polarization: bool,
+    /// Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor): a full-fill rectangular pixel a × b along the image surface x and y gives sinc(f·dx·a)·sinc(f·dy·b) for the frequency direction (dx, dy) of each curve (sinc x = sin πx / πx). The modulus gets its magnitude, the complex OTF (part real, imaginary, phase) the signed value. Not applied to the diffraction limit curve
+    pub pixel_mtf: bool,
 }
 
 impl Default for GeoMtfParams {
@@ -1203,6 +1215,7 @@ impl Default for GeoMtfParams {
             diff_limit: false,
             axes: MtfDirs::Field,
             polarization: false,
+            pixel_mtf: false,
         }
     }
 }
@@ -1218,6 +1231,9 @@ pub struct GeoMtfOut {
     /// 像面の検出器のセンサのナイキスト周波数 1 / (2 × 画素) [cycles/mm]（x, y）。センサのある検出器を置いたプロジェクトだけ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nyquist: Option<[f64; 2]>,
+    /// 掛けた画素の MTF の画素の大きさ [µm]（x, y）。pixel_mtf のときだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixel_mtf_um: Option<[f64; 2]>,
 }
 
 pub(super) struct GeoMtf;
@@ -1252,6 +1268,7 @@ impl Analysis for GeoMtf {
     fn run(&self, cx: &Cx<'_>, p: &GeoMtfParams) -> Result<GeoMtfOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
+        let pixel = pixel_mtf_of(cx, p.pixel_mtf)?;
         let mut rows = Vec::new();
         for i in fields(s, p.field)? {
             let pa = pol_amp(s, i, w, p.polarization)?;
@@ -1267,6 +1284,7 @@ impl Analysis for GeoMtf {
                     pa.as_ref().map(|a| a as &dyn PupilAmp),
                 )
             });
+            let r = r.and_then(|m| with_pixel(s, i, w, p.axes, pixel, m));
             rows.push(keep_vignetted(i, r.map(|m| MtfRow::of(i, m)))?);
         }
         let mut warnings = coat_notes(s, p.polarization)?;
@@ -1277,6 +1295,7 @@ impl Analysis for GeoMtf {
             geometric_mtf: v,
             warnings,
             nyquist,
+            pixel_mtf_um: pixel,
         })
     }
 }
@@ -1317,6 +1336,8 @@ pub(super) struct HuygensMtfParams {
     pub part: OtfType,
     /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
     pub phase_unit: PhaseUnit,
+    /// Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor): a full-fill rectangular pixel a × b along the image surface x and y gives sinc(f·dx·a)·sinc(f·dy·b) for the frequency direction (dx, dy) of each curve (sinc x = sin πx / πx). The modulus gets its magnitude, the complex OTF (part real, imaginary, phase) the signed value. Not applied to the diffraction limit curve
+    pub pixel_mtf: bool,
 }
 
 impl Default for HuygensMtfParams {
@@ -1336,6 +1357,7 @@ impl Default for HuygensMtfParams {
             axes: MtfDirs::Field,
             part: OtfType::Modulus,
             phase_unit: PhaseUnit::Deg,
+            pixel_mtf: false,
         }
     }
 }
@@ -1373,6 +1395,7 @@ impl Analysis for HuygensMtf {
         let s = cx.system;
         p.part.not_square()?;
         let w = wave(s, p.wave)?;
+        let pixel = pixel_mtf_of(cx, p.pixel_mtf)?;
         let o = HuygensOpts {
             pupil: p.pupil,
             image: p.image,
@@ -1400,6 +1423,7 @@ impl Analysis for HuygensMtf {
                         p.axes.core(),
                     )?;
                     huygens::push_device(&mut dev, Some(&d));
+                    let m = with_pixel(s, i, w, p.axes, pixel, m)?;
                     Ok(MtfRow::of(i, m.part(p.part.core(p.phase_unit))?))
                 })();
                 rows.push(keep_vignetted(i, r)?);
@@ -1429,6 +1453,7 @@ impl Analysis for HuygensMtf {
             device: Some(dev.join(", ")),
             diffraction_limit: None,
             nyquist,
+            pixel_mtf_um: pixel,
         })
     }
 }

@@ -836,3 +836,34 @@ fn flow_system_settings_draws_on_the_document() {
     let (_, sd) = d.app().c.d.p.sys_doc.clone().unwrap();
     assert_eq!(sd.field_solve.s1, "nowhere:");
 }
+
+/// 画素の MTF: カメラのあるプロジェクトで、既定の MTF のパネルの「⚙ 設定」→「画素の MTF をかける」に印 → 計算し直して、
+/// 結果に画素の大きさ（MTF のパネルは既定の 1 つだけにする: 2 つあると、押した設定と見る結果のパネルが食い違う）
+#[test]
+fn flow_pixel_mtf() {
+    let mut d = Drive::new("pixel mtf", open("examples/projects/P27_power_budget.json"));
+    let mtfs = |d: &Drive| {
+        d.app()
+            .c
+            .d
+            .results
+            .values()
+            .filter(|r| r.cmd == "mtf")
+            .count()
+    };
+    if mtfs(&d) == 0 {
+        d.add_analysis("Diffraction MTF");
+    }
+    assert_eq!(mtfs(&d), 1, "[pixel mtf] one MTF panel");
+    d.expect_result("mtf");
+    d.press_near("⚙ Settings", "Diffraction MTF");
+    d.press("Pixel MTF");
+    d.settle_rest();
+    let after = d.expect_result("mtf");
+    assert_eq!(after["pixel_mtf"], true, "[pixel mtf] {after}");
+    let v = d
+        .result("mtf")
+        .and_then(|r| r.1.cloned())
+        .unwrap_or_default();
+    assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf] {v}");
+}

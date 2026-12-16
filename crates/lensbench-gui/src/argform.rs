@@ -542,6 +542,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
             "Phase unit"
         }
         ("mtf", "show_diff_limit") => "Show diffraction limit",
+        (_, "pixel_mtf") => "Pixel MTF",
         (_, "diff_limit") => "Apply diffraction limit",
         (_, "beam1") => "Beam 1 (sample)",
         (_, "beam2") => "Beam 2 (reference)",

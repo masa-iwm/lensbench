@@ -285,3 +285,80 @@ fn layout_sensor_from_the_catalog_camera() {
     assert!(w.contains("the sensor of the detector is not used"), "{w}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 画素の MTF（pixel_mtf）: 3 × 4 µm の画素の箱の OTF。子午（視野の向き）・球欠の向きの sinc の積をかける。y の視野は
+/// 子午が y（4 µm）・球欠が x（3 µm）、x の視野は入れ替わる。part real は符号つきの値（1 / 画素を超えると負）。
+/// 検出器が無ければ誤り
+#[test]
+fn pixel_mtf_multiplies_the_pixel_sinc() {
+    let sinc = |x: f64| {
+        let a = std::f64::consts::PI * x;
+        if x == 0.0 {
+            1.0
+        } else {
+            a.sin() / a
+        }
+    };
+    // NA 0.15 で遮断 0.3 / 0.55 µm ≈ 545 cycles/mm。1 / 画素（333・250）を超える 300・400 では sinc が負
+    let mut v = project(true);
+    v["fields"]["points"] = json!([[0, 0], [0, 1], [1, 0]]);
+    v["aperture"]["value"] = json!(0.15);
+    let freqs = ["--freqs", "0,40,80,160,300,400"];
+    for (cmd, key, part) in [
+        ("mtf", "mtf", None),
+        ("mtf", "mtf", Some("real")),
+        ("geo-mtf", "geometric_mtf", None),
+        ("huygens-mtf", "mtf", None),
+    ] {
+        let mut a: Vec<&str> = freqs.to_vec();
+        if let Some(p) = part {
+            a.extend(["--part", p]);
+        }
+        let base = analyze_project(cmd, "pixbase", &v, &a);
+        a.push("--pixel-mtf");
+        let pix = analyze_project(cmd, "pix", &v, &a);
+        assert_eq!(pix["pixel_mtf_um"], json!([3.0, 4.0]), "{cmd}");
+        assert!(base.get("pixel_mtf_um").is_none());
+        let mut negative = 0;
+        for (k, row) in pix[key].as_array().unwrap().iter().enumerate() {
+            // 子午・球欠の画素の幅 [mm]: 視野 3 は x の向き
+            let (pt, ps) = if k == 2 { (3e-3, 4e-3) } else { (4e-3, 3e-3) };
+            let b = &base[key][k];
+            let fs = row["freqs"].as_array().unwrap();
+            for (side, p) in [("tangential", pt), ("sagittal", ps)] {
+                for (j, f) in fs.iter().enumerate() {
+                    let f = f.as_f64().unwrap();
+                    // 絶対値は |P|、複素 OTF の実部は符号つきの P
+                    let q = if part.is_some() {
+                        sinc(f * p)
+                    } else {
+                        sinc(f * p).abs()
+                    };
+                    let want = b[side][j].as_f64().unwrap() * q;
+                    if q < 0.0 {
+                        negative += 1;
+                    }
+                    let got = row[side][j].as_f64().unwrap();
+                    assert!(
+                        (got - want).abs() < 1e-12,
+                        "{cmd} {part:?} field {} {side} f {f}: {got} vs {want}",
+                        k + 1
+                    );
+                }
+            }
+        }
+        // 実部では 1 / 画素を超えた点で符号つきの P をかけている（modulus と区別できる）
+        assert_eq!(part.is_some(), negative > 0, "{cmd} {part:?}");
+    }
+    let p = project(false);
+    let dir = std::env::temp_dir().join(format!("lensbench-detsensor-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("pix-none.json");
+    std::fs::write(&f, p.to_string()).unwrap();
+    let (ok, _, err) = run(&["mtf", f.to_str().unwrap(), "--pixel-mtf", "--json"]);
+    let _ = std::fs::remove_file(&f);
+    assert!(
+        !ok && err.contains("pixel_mtf needs a project with a detector"),
+        "{err}"
+    );
+}

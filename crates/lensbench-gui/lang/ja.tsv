@@ -2234,6 +2234,7 @@ Sizes	大きさの点数
 Positions	位置の点数
 Multiply by diffraction limit	回折限界をかける
 Show diffraction limit	回折限界を表示
+Pixel MTF	画素の MTF をかける
 Zernike coefficients vs field	Zernike 係数と視野
 Zernike coefficients versus field: the wavefront fit at field points along an axis	Zernike 係数と視野: 軸に沿った視野の点ごとの波面のフィッティング
 Cardinal points	基点

@@ -3295,6 +3295,9 @@ image and pixel are for method huygens	image・pixel は method huygens 用で�
 image must be 8 or more	image は 8 以上にしてください
 part real, imaginary and phase are for method fft	part の real・imaginary・phase は method fft 用です
 show_diff_limit is for part modulus and square	show_diff_limit は part が modulus か square のときだけ
+Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor): a full-fill rectangular pixel a × b along the image surface x and y gives sinc(f·dx·a)·sinc(f·dy·b) for the frequency direction (dx, dy) of each curve (sinc x = sin πx / πx). The modulus gets its magnitude, the complex OTF (part real, imaginary, phase) the signed value. Not applied to the diffraction limit curve	像面の検出器のセンサの画素の MTF をかける（センサのある検出器を置いたプロジェクト）。像面の x・y に a × b の開口率 100 % の長方形の画素は、各曲線の周波数の向き (dx, dy) で sinc(f·dx·a)·sinc(f·dy·b)（sinc x = sin πx / πx）。絶対値にはその大きさ、複素 OTF（part の real・imaginary・phase）には符号つきの値をかける。回折限界の曲線にはかけない
+pixel_mtf is for a focal image space (afocal frequencies are per angle)	pixel_mtf は像空間がアフォーカルでないシステムだけです（アフォーカルの周波数は角度あたり）
+pixel_mtf needs a project with a detector with a sensor at the image	pixel_mtf には、像面にセンサのある検出器を置いたプロジェクトが要ります
 part square is only for mtf	part の square は mtf だけ
 the real part, imaginary part and phase are only for the diffraction and Huygens MTF	実部・虚部・位相は回折 MTF と Huygens MTF だけで求められます
 pixel must be positive ({d})	pixel は正の数（{d}）

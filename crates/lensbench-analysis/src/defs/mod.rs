@@ -28,6 +28,7 @@ pub mod full_field;
 pub mod illum;
 #[doc(hidden)]
 pub mod image;
+mod mtf_pixel;
 #[doc(hidden)]
 pub mod mtfs;
 #[doc(hidden)]
