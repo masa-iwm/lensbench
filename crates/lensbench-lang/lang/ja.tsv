@@ -1500,6 +1500,7 @@ range {t} of variable {v}	変数 {v} の範囲 {t}
 state and states can't be used together	state と states は同時に使えません
 state_vars goes with states	state_vars は states と一緒に使います
 no place to swap	差し替える所がありません
+rings, iters and max_count must be 1 or more	rings・iters・max_count は 1 以上
 prescreen rings and keep must be 1 or more	prescreen の rings・keep は 1 以上
 beam and prescreen can't be used together	beam と prescreen は同時に使えません
 paraxial needs the efl target	paraxial には efl の目標が要ります
@@ -4047,6 +4048,7 @@ the flange back {fb} mm is shorter than the parts between mount {m} and the sens
 the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)	カメラの前の空気（{gap} mm）がセンサの前の板（{added} mm）より薄いです
 source {id}: the NA from the mode field diameter is at the primary wavelength {l} µm (set the wavelengths from the source first)	光源 {id}: モードフィールド径からの NA は主波長 {l} µm での値です（先に波長を光源から作ってください）
 {item} is not a camera	{item} はカメラではありません
+state {n} also sets the air {id} (not fitted)	状態 {n} も空気 {id} の厚みを持ちます（合わせていません）
 fitted on the base values (state {n} does not change the blocks between the mount and the camera)	基本の値で合わせました（状態 {n} はマウントとカメラの間のブロックを変えません）
 the flange back {fb} mm is shorter than the parts between mount {m} and the sensor in state {n}	フランジバック {fb} mm が状態 {n} で mount {m} とセンサの間の部品より短いです
 the air before the camera in state {n} ({t_state} mm) is thinner than the window plates ({added} mm)	状態 {n} でカメラの前の空気（{t_state} mm）がセンサの前の板（{added} mm）より薄いです

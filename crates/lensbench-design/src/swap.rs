@@ -584,6 +584,10 @@ impl<'a> SwapSearch<'a> {
                 return Err("prescreen rings and keep must be 1 or more".into());
             }
         }
+        // スキーマの `x-min` は注記だけなので、0 はここで止める
+        if spec.rings == 0 || spec.iters == 0 || spec.max_count == 0 {
+            return Err("rings, iters and max_count must be 1 or more".into());
+        }
         paraxial::check(&spec)?;
         if let Some(b) = &spec.beam {
             if spec.prescreen.is_some() {

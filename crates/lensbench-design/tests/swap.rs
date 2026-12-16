@@ -540,6 +540,17 @@ fn errors() {
     a.filter.efl = [Some(1e4), None];
     assert!(SwapSearch::new(&p, &e, &c, spec(vec![a])).is_err());
     assert!(SwapSearch::new(&p, &e, &c, spec(vec![slot("A"), slot("A")])).is_err());
+    // rings・iters・max_count の 0 は始める前に止める（スキーマの x-min は注記だけ）
+    for f in [
+        (|s: &mut SwapSpec| s.rings = 0) as fn(&mut SwapSpec),
+        |s| s.iters = 0,
+        |s| s.max_count = 0,
+    ] {
+        let mut sp = spec(vec![slot("A")]);
+        f(&mut sp);
+        let e = String::from(SwapSearch::new(&p, &e, &c, sp).err().expect("0 is refused"));
+        assert!(e.contains("must be 1 or more"), "{e}");
+    }
     let mut sp = spec(vec![slot("A"), slot("B")]);
     sp.max_count = 10;
     assert!(SwapSearch::new(&p, &e, &c, sp).is_err());

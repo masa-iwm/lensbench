@@ -497,9 +497,18 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         } else {
             before
         };
+        // 状態が変えると長さが変わるブロック: マウントの後からカメラまでと、マウント（群）の最後の面より後ろの空気
+        // （面を足さない空気は前の面の厚さに入るので、群の最後の空気は像面までの長さに入る）
+        let inner: Vec<Value> = {
+            // マウントのブロック自身に当てる値（shift・on・off など）も長さを変えるので、id を見る
+            let mut v = vec![json!({"id": m})];
+            trailing_air(&blocks[mi], &mut v);
+            v.extend_from_slice(&blocks[mi + 1..=k]);
+            v
+        };
         // 状態がマウントからカメラまでのブロックを変えるなら、マウントの後の空気の厚さだけは状態の値も合わせる
         if let Some((n, air_id, t_state)) =
-            state_air(&state, &state_set, &blocks[mi..=k], &blocks[mi + 1], m)?
+            state_air(&state, &state_set, &inner, &blocks[mi + 1], m)?
         {
             let ss = LoadSpec {
                 state: Some(n.clone()),
@@ -521,6 +530,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             }
         }
         let a = air(mi + 1, &format!("right after mount {m}"))?;
+        other_state_notes(&proj, &state, &blocks[mi + 1], &mut notes);
         let gap = a + (fb - reduced) * n_air;
         if gap < 0.0 {
             return Err(RpcErr::app(format!(
@@ -550,6 +560,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             )));
         }
         new[j0 - 1]["t"] = json!(((gap - added) * 1e9).round() / 1e9);
+        other_state_notes(&proj, &state, &blocks[j0 - 1], &mut notes);
         if let Some((n, air_id, t_state)) = state_air(
             &state,
             &state_set,
@@ -755,7 +766,7 @@ fn has_id(v: &Value, id: &str) -> bool {
     }
 }
 
-/// 系の状態 state が、並び range（マウントかカメラの前の空気からカメラまで）のブロックに値を当てるとき: 当てるのが
+/// 系の状態 state が、並び range（マウントの後の空気、またはカメラの前の空気から、カメラまで）のブロックに値を当てるとき: 当てるのが
 /// 空気 air の厚さだけなら (状態, 空気の id, 状態の厚さ)、ほかの値も当てるなら誤り（基本の値で合わせても状態の系の
 /// 長さは合わない）。当てなければ None
 fn state_air(
@@ -791,6 +802,47 @@ fn state_air(
                 "state {n} changes {} between {at} and the camera: fit with another state loaded, or set the air in the state by hand",
                 list.join(", ")
             )))
+        }
+    }
+}
+
+/// 群 b の終わりに並ぶ空気（その後ろに面が無い）を out に足す（入れ子の群の終わりも）
+fn trailing_air(b: &Value, out: &mut Vec<Value>) {
+    let Some(kids) = b
+        .get("type")
+        .and_then(Value::as_str)
+        .filter(|t| *t == "group")
+        .and_then(|_| b.get("blocks"))
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for c in kids.iter().rev() {
+        match c.get("type").and_then(Value::as_str) {
+            Some("air") => out.push(c.clone()),
+            Some("group") => {
+                trailing_air(c, out);
+                return;
+            }
+            _ => return,
+        }
+    }
+}
+
+/// 合わせる空気 air の `t` を、読み込んでいないほかの状態も持つとき、notes に出す（その状態は合わせない）
+fn other_state_notes(
+    proj: &lensbench_project::Project,
+    loaded: &Option<String>,
+    air: &Value,
+    notes: &mut Vec<String>,
+) {
+    let Some(id) = air.get("id").and_then(Value::as_str) else {
+        return;
+    };
+    for s in &proj.states {
+        if loaded.as_ref() != Some(&s.name) && s.set.get(id).is_some_and(|m| m.contains_key("t")) {
+            let n = &s.name;
+            notes.push(format!("state {n} also sets the air {id} (not fitted)"));
         }
     }
 }

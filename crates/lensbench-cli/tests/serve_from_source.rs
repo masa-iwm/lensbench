@@ -607,10 +607,65 @@ fn fit_camera_fits_the_state_air_too() {
     open_s(&p);
     let v = call(&sv, "fit_camera", json!({}));
     assert_eq!(v["ops"][1]["fields"]["t"].as_f64(), Some(29.5), "{v}");
-    // 空気の厚さのほかを変える状態は誤り
+    // 空気の厚さのほかを変える状態は誤り（マウントからカメラまでの間のブロックで）
+    p["states"][0]["set"] = json!({"cam": {"sensor": {"pixel_um": 5}}});
+    open_s(&p);
+    assert!(err(&sv, "fit_camera", json!({"mount": "L"})).contains("state s changes cam"));
+    // マウントのブロック自身に値を当てる状態は誤り（群の shift は像面までの長さを変える）
     p["states"][0]["set"] = json!({"L": {"decenter": [0.1, 0]}});
     open_s(&p);
     assert!(err(&sv, "fit_camera", json!({"mount": "L"})).contains("state s changes L"));
+    // 群の中の面のある要素の値は、マウントの最後の面から像面までの長さに依らないので断らない
+    let mut g = p.clone();
+    g["blocks"][2] = json!({"type": "group", "id": "G", "blocks": [
+        {"type": "air", "t": 1}, g["blocks"][2].clone()]});
+    g["states"][0]["set"] = json!({"L": {"decenter": [0.1, 0]}});
+    open_s(&g);
+    let v = call(&sv, "fit_camera", json!({"mount": "G"}));
+    assert!(v["flange"]["air_mm"].as_f64().is_some(), "{v}");
+    // 群の終わりの空気は像面までの長さに入るので、それを変える状態は誤り
+    let mut g = p.clone();
+    g["blocks"][2] = json!({"type": "group", "id": "G", "blocks": [
+        g["blocks"][2].clone(), {"type": "air", "id": "ga", "t": 2}]});
+    g["states"][0]["set"] = json!({"ga": {"t": 3}});
+    open_s(&g);
+    assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes ga"));
+    // マウントの群自身の shift も誤り
+    g["states"][0]["set"] = json!({"G": {"shift": -0.4}});
+    open_s(&g);
+    assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes G"));
+}
+
+/// 読み込んでいないほかの状態がマウントの後の空気の `t` を持つなら、notes に出す（読み込んだ状態は出さない）
+#[test]
+fn fit_camera_notes_the_other_states_with_the_same_air() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    p["blocks"][3]["id"] = json!("gap");
+    p["states"] = json!([
+        {"name": "s", "set": {"gap": {"t": 30}}},
+        {"name": "other", "set": {"gap": {"t": 40}}}
+    ]);
+    call(
+        &sv,
+        "doc_set",
+        json!({"project": p, "state": "s", "lens_catalogs": [path("examples/lenses/LBD")],
+               "glass_dirs": [path("tests/glass")]}),
+    );
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    let notes: Vec<&str> = v["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("state other also sets the air gap")),
+        "{v}"
+    );
+    assert!(!notes.iter().any(|n| n.contains("state s also")), "{v}");
 }
 
 /// 文書の合わせた印（`fitted`）の値
