@@ -206,7 +206,7 @@ fn num_cell(
     let s = cur.map(fmt_num).unwrap_or_default();
     // 単位も見えるように、欄の名前を前に出す
     ui.label(name);
-    text_cell(ui, key, name, &s, w).map(|t| crate::widgets::parse_num(&t, name))
+    text_cell(ui, key, name, &s, w).map(|t| lensbench_gui_kit::widgets::parse_num(&t, name))
 }
 
 /// 要る数（空は誤り）

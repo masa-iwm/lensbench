@@ -400,7 +400,7 @@ fn show_val(v: Option<&Value>) -> String {
     let Some(v) = v else {
         return "—".into();
     };
-    if let Some(x) = crate::widgets::json_num(v) {
+    if let Some(x) = lensbench_gui_kit::widgets::json_num(v) {
         return lensbench_core::text::fmt_sig(x, 6);
     }
     match v {

@@ -2,9 +2,9 @@
 //!
 //! 多重構成・最適化・公差・入れ替え・ズーム・系のパネルで共通に使う。候補は欄に入力があるとき・欄を開いたときだけ作る。
 
-use crate::i18n::{tr, trf};
 use egui::{Key, Response, Ui};
 use lensbench_core::surface::SurfType;
+use lensbench_gui_kit::i18n::{tr, trf};
 
 /// 名前の候補を作るための系の面・玉・群
 #[derive(Debug, Clone, Default)]
@@ -292,7 +292,7 @@ fn complete(all: Vec<(String, String)>, text: &str) -> Vec<(String, String)> {
     }
     let (mut head, mut rest) = (Vec::new(), Vec::new());
     for (n, d) in all {
-        match crate::widgets::match_rank(&n.to_lowercase(), &d.to_lowercase(), &q) {
+        match lensbench_gui_kit::widgets::match_rank(&n.to_lowercase(), &d.to_lowercase(), &q) {
             Some(true) => head.push((n, d)),
             Some(false) => rest.push((n, d)),
             None => {}
@@ -324,7 +324,7 @@ fn cached_complete(
     sys.airs.hash(&mut h);
     sys.moves.hash(&mut h);
     format!("{set:?}").hash(&mut h);
-    crate::i18n::is_ja().hash(&mut h);
+    lensbench_gui_kit::i18n::is_ja().hash(&mut h);
     let key = h.finish();
     let (cid, mid) = (sid.with("cands"), sid.with("matches"));
     let cands = match ui.data(|d| d.get_temp::<(u64, Cands)>(cid)) {
@@ -362,7 +362,7 @@ fn complete_lower(all: &[(String, String, String, String)], text: &str) -> Vec<(
     }
     let (mut head, mut rest) = (Vec::new(), Vec::new());
     for (n, d, ln, ld) in all {
-        match crate::widgets::match_rank(ln, ld, &q) {
+        match lensbench_gui_kit::widgets::match_rank(ln, ld, &q) {
             Some(true) => head.push((n.clone(), d.clone())),
             Some(false) if rest.len() < 200 => rest.push((n.clone(), d.clone())),
             _ => {}
@@ -396,7 +396,7 @@ pub(crate) fn edit(
             .hint_text(hint)
             .desired_width(width),
     );
-    crate::widgets::name_field(&resp, hint, s);
+    lensbench_gui_kit::widgets::name_field(&resp, hint, s);
     let sid = resp.id.with("param_comp");
     let mut st: CompState = ui.data(|d| d.get_temp(sid)).unwrap_or_default();
     if std::mem::take(&mut st.refocus) {
@@ -424,10 +424,10 @@ pub(crate) fn edit(
             st.pick += 1;
         }
         if !m.is_empty() && !(exact && m.len() == 1) {
-            let shown = crate::widgets::choices::Choices {
+            let shown = lensbench_gui_kit::widgets::choices::Choices {
                 scroll_to: (up || down).then_some(st.pick),
                 max_height: 240.0,
-                ..crate::widgets::choices::Choices::new(&m, st.pick)
+                ..lensbench_gui_kit::widgets::choices::Choices::new(&m, st.pick)
             }
             .show(ui, resp.id.with("comp"), resp.rect);
             let clicked = shown.clicked.and_then(|k| m.get(k)).map(|x| x.0.clone());
@@ -461,7 +461,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     };
     if let Set::Swap { gaps } = set {
         if !gaps.is_empty() {
-            crate::widgets::menu::menu_button(ui, tr("Gap"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Gap"), |ui| {
                 for (id, d) in gaps {
                     let n = format!("{id}.t");
                     pick(ui, &n, format!("{n}  {d}"));
@@ -477,7 +477,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     }
     let any_surf = (0..sys.surfs.len()).any(|j| !surf_kinds(sys, j, set).is_empty());
     if any_surf {
-        crate::widgets::menu::menu_button(ui, tr("Surface"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Surface"), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(400.0)
                 .show(ui, |ui| {
@@ -491,7 +491,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
                         } else {
                             format!("{j}  {typ}  {comment}")
                         };
-                        crate::widgets::menu::menu_button(ui, label, |ui| {
+                        lensbench_gui_kit::widgets::menu::menu_button(ui, label, |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(400.0)
                                 .show(ui, |ui| {
@@ -508,9 +508,9 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     let uk = unit_kinds(set);
     if !uk.is_empty() {
         ui.add_enabled_ui(!sys.units.is_empty(), |ui| {
-            crate::widgets::menu::menu_button(ui, tr("Lenses / groups"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Lenses / groups"), |ui| {
                 for u in &sys.units {
-                    crate::widgets::menu::menu_button(ui, u, |ui| {
+                    lensbench_gui_kit::widgets::menu::menu_button(ui, u, |ui| {
                         for k in uk {
                             let n = format!("{u}.{k}");
                             pick(ui, &n, format!("{k}  {}", param_desc(&n)));
@@ -521,14 +521,14 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
         });
     }
     if matches!(set, Set::Any) {
-        crate::widgets::menu::menu_button(ui, tr("object position"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("object position"), |ui| {
             for n in ["objx", "objy"] {
                 pick(ui, n, format!("{n}  {}", param_desc(n)));
             }
         });
     }
     if matches!(set, Set::Any) && sys.waves > 0 {
-        crate::widgets::menu::menu_button(ui, tr("Wavelengths"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Wavelengths"), |ui| {
             for i in 1..=sys.waves {
                 let n = format!("wave{i}");
                 pick(ui, &n, format!("{n}  {}", param_desc(&n)));
@@ -540,7 +540,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
 
 /// 階層で選ぶ […] ボタン。選んだ名前を返す
 pub(crate) fn menu_button(ui: &mut Ui, sys: &Sys, set: Set, hover: &str) -> Option<String> {
-    let r = crate::widgets::menu::menu_button(ui, "…", |ui| menu(ui, sys, set));
+    let r = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| menu(ui, sys, set));
     r.response.on_hover_text(hover);
     r.inner.flatten()
 }

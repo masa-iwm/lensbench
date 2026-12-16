@@ -7,8 +7,8 @@ use lensbench_project::device_ref::{sensor_ref, SensorRef};
 use serde_json::{json, Map, Value};
 
 use crate::catalog::devices::{self, Device};
-use crate::i18n::{tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 参照 r を検出器の `sensor` の値に
 fn ref_value(r: &SensorRef) -> Value {

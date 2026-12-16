@@ -91,7 +91,7 @@ impl App {
             )
             .show(ui, |ui| self.doc_tabs(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        crate::theme::follow_touch(ctx, &self.c.s.look);
+        lensbench_gui_kit::theme::follow_touch(ctx, &self.c.s.look);
         // ドックは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
         let mut dock = std::mem::replace(
             &mut self.c.d.lay.dock,

@@ -41,8 +41,10 @@ def chars() -> set[int]:
             except UnicodeDecodeError:
                 pass
     # 画面の言語表・ソースの字（第 2 水準の外の字も落とさない）
-    for p in list((ROOT / "crates/lensbench-gui").rglob("*.rs")) + list(
-        (ROOT / "crates/lensbench-gui/lang").glob("*")
+    for p in (
+        list((ROOT / "crates/lensbench-gui").rglob("*.rs"))
+        + list((ROOT / "crates/lensbench-gui-kit").rglob("*.rs"))
+        + list((ROOT / "crates/lensbench-gui/lang").glob("*"))
     ):
         if p.is_file():
             cs |= {ord(c) for c in p.read_text(encoding="utf-8", errors="ignore")}

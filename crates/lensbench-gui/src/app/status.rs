@@ -104,7 +104,7 @@ impl App {
                 ui.label(RichText::new(t).small().color(weak));
             }
         }
-        if self.c.font.is_none() && i18n::is_ja() {
+        if self.c.font.is_none() && lensbench_gui_kit::i18n::is_ja() {
             ui.label(
                 RichText::new(tr("No Japanese font found"))
                     .small()

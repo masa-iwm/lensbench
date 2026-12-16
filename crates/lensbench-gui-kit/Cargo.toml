@@ -1,0 +1,36 @@
+[package]
+name = "lensbench-gui-kit"
+description = "Leaf crate of lensbench's GUI parts (widgets, plot tools, theme, fonts, the translation lookup); depends on no computing crate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+lensbench-lang = { path = "../lensbench-lang" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde = { version = "1", features = ["derive"] }
+egui = { version = "0.38", default-features = false }
+egui_extras = { version = "0.38", default-features = false }
+egui_plot = "0.39"
+ab_glyph = "0.2"
+sys-locale = "0.3"
+png = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Element"] }
+sys-locale = { version = "0.3", features = ["js"] }
+
+[dev-dependencies]
+# 部品を egui の 1 フレームずつ回して確かめる（AccessKit の木でボタンを探して押す）
+egui_kittest = "0.38"
+# 字の有無を見る試験に欧文のフォントが要る（アプリでは eframe の default_fonts が入れる）
+egui = { version = "0.38", default-features = false, features = ["default_fonts"] }

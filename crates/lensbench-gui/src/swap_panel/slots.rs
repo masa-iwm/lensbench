@@ -4,8 +4,8 @@ use egui::{RichText, Ui};
 use serde_json::{json, Value};
 
 use super::{num_text, Cands, SwapPanel};
-use crate::i18n::{tr, trf};
-use crate::widgets::sheet::{self, Cell, Sheet};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
 
 /// 差し替える所の行
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -36,7 +36,7 @@ pub(crate) fn slots_json(rows: &[SlotRow]) -> Result<Vec<Value>, String> {
             continue;
         }
         let b = s.block.trim();
-        let num = |t: &str| crate::widgets::parse_num(t, b);
+        let num = |t: &str| lensbench_gui_kit::widgets::parse_num(t, b);
         let mut f = json!({
             "efl": [num(&s.efl[0])?, num(&s.efl[1])?],
             "diameter": [num(&s.dia[0])?, num(&s.dia[1])?],
@@ -241,13 +241,13 @@ impl Sheet for SlotSheet<'_> {
             return Err(trf("No lens {}", &[&t]));
         }
         if (2..=5).contains(&col) {
-            crate::widgets::parse_num(t, &self.header(col, None))?;
+            lensbench_gui_kit::widgets::parse_num(t, &self.header(col, None))?;
         }
         if col == 7 {
             parts_json(t, &self.slots[row].block)?;
         }
         if col == 10 {
-            crate::widgets::parse_num(t, &self.header(col, None))?;
+            lensbench_gui_kit::widgets::parse_num(t, &self.header(col, None))?;
         }
         let range = if col == 11 {
             gap_range_of(t, &self.header(col, None))?
@@ -326,7 +326,7 @@ fn gap_range_of(t: &str, what: &str) -> Result<[String; 2], String> {
         .split_once(':')
         .ok_or_else(|| trf("{}: write the range as min:max", &[&what]))?;
     let (lo, hi) = (lo.trim(), hi.trim());
-    crate::widgets::parse_num(lo, what)?;
-    crate::widgets::parse_num(hi, what)?;
+    lensbench_gui_kit::widgets::parse_num(lo, what)?;
+    lensbench_gui_kit::widgets::parse_num(hi, what)?;
     Ok([lo.into(), hi.into()])
 }

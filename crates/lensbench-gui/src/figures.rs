@@ -9,8 +9,8 @@ use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
-use crate::theme;
 use lensbench_core::text::fmt_sig;
+use lensbench_gui_kit::theme;
 
 /// 図を描ける解析（スポット・回折 MTF を含む）
 pub(crate) fn has_figure(cmd: &str) -> bool {
@@ -358,7 +358,7 @@ pub(crate) fn heatmap_aspect(
                 })
             });
         // 縦横比を固定した図なので、目盛りの上でその軸だけの拡大はしない
-        crate::plot_tools::nav(ui, plot, !square, |p| {
+        lensbench_gui_kit::plot_tools::nav(ui, plot, !square, |p| {
             p.image(PlotImage::new(
                 "",
                 tex.id(),

@@ -8,13 +8,13 @@ use egui_plot::{Legend, Line, Plot, Points};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::section;
 use crate::param_pick::{self as pp, Set};
-use crate::theme;
-use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 use lensbench_engine::session::views::{ZoomPoint, ZoomView};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
 use lensbench_project::ZoomSaved;
 
 /// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
@@ -224,7 +224,7 @@ impl Sheet for StateSheet<'_> {
         let name = &self.cands[row].1;
         let t = text.trim();
         if col == 2 {
-            crate::widgets::parse_num(t, tr("Target"))?;
+            lensbench_gui_kit::widgets::parse_num(t, tr("Target"))?;
         }
         let st = self.states.entry(name.clone()).or_default();
         match col {
@@ -271,7 +271,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             _ => {
-                crate::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
                 if col == 1 {
                     v.lo = t.into();
                 } else {
@@ -346,7 +346,7 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
             p.vars.push(VarRow::default());
         }
         if !units.is_empty() {
-            crate::widgets::menu::menu_button(ui, tr("Add group shift"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add group shift"), |ui| {
                 for u in units {
                     if ui.button(format!("{u}.shift")).clicked() {
                         p.vars.push(VarRow {
@@ -371,10 +371,10 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
 fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
     ui.horizontal(|ui| {
         let lbl = ui.label(tr("Points between states"));
-        ui.add(crate::widgets::Num::new(&mut p.steps).range(0..=100))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.steps).range(0..=100))
             .labelled_by(lbl.id);
         let lbl = ui.label(tr("Max iterations"));
-        ui.add(crate::widgets::Num::new(&mut p.iters).range(1..=1000))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.iters).range(1..=1000))
             .labelled_by(lbl.id);
     });
     ui.horizontal(|ui| {
@@ -387,13 +387,13 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
         ui.selectable_value(&mut p.reference, "chief".into(), tr("Chief ray"));
         ui.separator();
         let lbl = ui.label(tr("Pupil rings"));
-        ui.add(crate::widgets::Num::new(&mut p.rings).range(1..=20))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.rings).range(1..=20))
             .labelled_by(lbl.id);
     });
     ui.horizontal(|ui| {
         let lbl = ui.label(tr("Target tolerance (relative)"));
         ui.add(
-            crate::widgets::Num::new(&mut p.tol)
+            lensbench_gui_kit::widgets::Num::new(&mut p.tol)
                 .range(1e-14..=1e-2)
                 .custom_formatter(|x, _| format!("{x:.0e}"))
                 .custom_parser(|s| s.trim().parse().ok()),
@@ -445,14 +445,14 @@ fn result_ui(ui: &mut Ui, r: &ZoomView, weak: egui::Color32) {
                         ui.end_row();
                     }
                 });
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
         });
     // 変数の軌跡（横軸は位置: 状態 k は k）
     let plot = Plot::new("zoom_plot")
         .height(180.0)
         .legend(Legend::default())
         .x_axis_label(tr("Position (state index, from 0)"));
-    crate::plot_tools::nav(ui, plot, true, |pu| {
+    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pu| {
         for (i, v) in r.vars.iter().enumerate() {
             let pts: Vec<[f64; 2]> = r
                 .path

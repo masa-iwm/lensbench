@@ -248,7 +248,8 @@ impl App {
                     }
                     for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
                         let b = egui::Button::new(
-                            RichText::new(crate::fonts::glyph_or(ui, icon[0], icon[1])).size(16.0),
+                            RichText::new(lensbench_gui_kit::fonts::glyph_or(ui, icon[0], icon[1]))
+                                .size(16.0),
                         );
                         if ui.add_enabled(self.c.can_undo(back), b).clicked() {
                             *cmd = Some(Msg::Undo(back, 1));
@@ -346,8 +347,10 @@ impl App {
                         .add_enabled(
                             self.c.can_undo(back),
                             egui::Button::new(
-                                RichText::new(crate::fonts::glyph_or(ui, icon[0], icon[1]))
-                                    .size(16.0),
+                                RichText::new(lensbench_gui_kit::fonts::glyph_or(
+                                    ui, icon[0], icon[1],
+                                ))
+                                .size(16.0),
                             )
                             .min_size(egui::vec2(28.0, 28.0)),
                         )
@@ -393,7 +396,7 @@ impl App {
 
     /// 上の帯の「File」メニュー
     fn file_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        crate::widgets::menu::menu_button(ui, tr("File"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("File"), |ui| {
             if ui.button(tr("New (Ctrl+N)")).clicked() {
                 ui.close();
                 *cmd = Some(Msg::New);
@@ -419,7 +422,7 @@ impl App {
                 *cmd = Some(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
             }
             if !self.c.samples.is_empty() {
-                crate::widgets::menu::menu_button(ui, tr("Samples"), |ui| {
+                lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Samples"), |ui| {
                     // 見本が多く、窓の下を超えた分は送って選ぶ（menu_button が送る）
                     {
                         // 組合せ・プロジェクト・.zmx の系の間に区切り
@@ -451,7 +454,7 @@ impl App {
                     }
                 });
             }
-            crate::widgets::menu::menu_button(ui, tr("Recent files"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Recent files"), |ui| {
                 if self.c.s.recent.is_empty() {
                     ui.label(tr("(none)"));
                 }
@@ -652,7 +655,7 @@ impl App {
 
     /// 上の帯の「Edit」メニュー
     fn edit_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        crate::widgets::menu::menu_button(ui, tr("Edit"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Edit"), |ui| {
             let (u, r) = (self.c.can_undo(true), self.c.can_undo(false));
             if ui
                 .add_enabled(u, egui::Button::new(tr("Undo (Ctrl+Z)")))
@@ -672,7 +675,7 @@ impl App {
             for (back, title) in [(true, tr("Undo up to")), (false, tr("Redo up to"))] {
                 let list = self.c.undo_list(back);
                 ui.add_enabled_ui(!list.is_empty(), |ui| {
-                    crate::widgets::menu::menu_button(ui, title, |ui| {
+                    lensbench_gui_kit::widgets::menu::menu_button(ui, title, |ui| {
                         egui::ScrollArea::vertical()
                             .max_height(400.0)
                             .show(ui, |ui| {
@@ -710,7 +713,7 @@ impl App {
     /// 上の帯の「Panels」メニュー
     fn panels_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
         // 1 枚だけのパネルは「出す」（あれば表に）、解析は「足す」を下の段に分ける
-        crate::widgets::menu::menu_button(ui, tr("Panels"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Panels"), |ui| {
             let (single, many): (Vec<Kind>, Vec<Kind>) =
                 add_kinds().into_iter().partition(Kind::single);
             for k in single {
@@ -729,7 +732,7 @@ impl App {
                 }
             }
             ui.separator();
-            crate::widgets::menu::menu_button(ui, tr("Add analysis"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add analysis"), |ui| {
                 // 解析が多く、低い画面では下が切れるので送れるように（menu_button が送る）
                 {
                     for k in many {
@@ -751,7 +754,7 @@ impl App {
     /// 上の帯の「Workspace」メニュー
     fn workspace_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        crate::widgets::menu::menu_button(ui, tr("Workspace"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Workspace"), |ui| {
             ui.label(RichText::new(tr("Preset workspaces")).small().color(weak));
             for p in Preset::ALL {
                 if ui.button(p.label()).clicked() {
@@ -790,7 +793,7 @@ impl App {
     /// 上の帯の「View」メニュー
     fn view_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        crate::widgets::menu::menu_button(ui, tr("View"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("View"), |ui| {
             ui.label(RichText::new(tr("Theme")).small().color(weak));
             for (m, l) in [
                 (Mode::Dark, tr("Dark")),
@@ -874,7 +877,7 @@ impl App {
     /// 上の帯の「Help」メニュー
     fn help_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        crate::widgets::menu::menu_button(ui, tr("Help"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Help"), |ui| {
             for (label, page, tip) in HELP_PAGES {
                 if ui.button(tr(label)).on_hover_text(tr(tip)).clicked() {
                     ui.close();
@@ -895,7 +898,7 @@ impl App {
 /// パネルの「＋」の一覧（種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
 pub(super) fn add_list(ui: &mut Ui) -> Option<Kind> {
     let mut picked = None;
-    crate::widgets::menu::scroll(ui, |ui| {
+    lensbench_gui_kit::widgets::menu::scroll(ui, |ui| {
         for k in add_kinds() {
             let label = Pane {
                 id: 0,

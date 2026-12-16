@@ -1,11 +1,7 @@
 //! 画面の写しの切り出しと PNG
 
 /// 画面の写し（ColorImage）の矩形 r（画面の点）を切り出す
-pub(crate) fn crop_image(
-    img: &egui::ColorImage,
-    r: egui::Rect,
-    ppp: f32,
-) -> Option<egui::ColorImage> {
+pub fn crop_image(img: &egui::ColorImage, r: egui::Rect, ppp: f32) -> Option<egui::ColorImage> {
     let [w, h] = img.resolution();
     let x0 = ((r.left() * ppp).round().max(0.0) as usize).min(w);
     let y0 = ((r.top() * ppp).round().max(0.0) as usize).min(h);
@@ -22,7 +18,7 @@ pub(crate) fn crop_image(
 }
 
 /// ColorImage を PNG のバイト列に
-pub(crate) fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
+pub fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     {
         let mut enc = png::Encoder::new(
@@ -40,7 +36,7 @@ pub(crate) fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
 }
 
 /// 画面の写しを頼む。届いた画像は [`take_screenshot`] で受け取る（egui 0.37 から写しは呼び返しで届く）
-pub(crate) fn request_screenshot(ctx: &egui::Context) {
+pub fn request_screenshot(ctx: &egui::Context) {
     let c = ctx.clone();
     ctx.request_screenshot(move |img| {
         c.data_mut(|d| d.insert_temp(shot_id(), img));
@@ -49,7 +45,7 @@ pub(crate) fn request_screenshot(ctx: &egui::Context) {
 }
 
 /// 届いた画面の写し（まだなら None。一度受け取ると消える）
-pub(crate) fn take_screenshot(ctx: &egui::Context) -> Option<std::sync::Arc<egui::ColorImage>> {
+pub fn take_screenshot(ctx: &egui::Context) -> Option<std::sync::Arc<egui::ColorImage>> {
     ctx.data_mut(|d| d.remove_temp::<std::sync::Arc<egui::ColorImage>>(shot_id()))
 }
 

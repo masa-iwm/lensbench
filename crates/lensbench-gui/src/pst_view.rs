@@ -5,9 +5,9 @@ use egui_plot::{Line, Plot, Points};
 use serde_json::Value;
 
 use crate::figures::weak;
-use crate::i18n::{tr, trf};
-use crate::theme;
 use lensbench_core::text::fmt_sig;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 角度ごとの (角度 [deg], log10 PST)。PST が 0（何も届かない）の角度は抜く
 pub(crate) fn pst_points(v: &Value) -> Vec<[f64; 2]> {
@@ -76,8 +76,8 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
         .y_axis_label(tr("PST (log10)"))
         .y_axis_formatter(|m, _| log_tick(m.value));
     let accent = theme::series(0);
-    crate::plot_tools::show(ui, plot, "°", |p, reg| {
-        reg.push(crate::plot_tools::Series::new(
+    lensbench_gui_kit::plot_tools::show(ui, plot, "°", |p, reg| {
+        reg.push(lensbench_gui_kit::plot_tools::Series::new(
             "PST".to_string(),
             accent,
             &pts,

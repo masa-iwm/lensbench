@@ -125,7 +125,10 @@ pub(crate) fn tick() {
                 changed: n.pulled + n.deleted_local + n.conflicts > 0,
             }),
             Err(e) => Some(Report {
-                text: crate::i18n::trf("Could not sync with the cloud storage: {}", &[&e]),
+                text: lensbench_gui_kit::i18n::trf(
+                    "Could not sync with the cloud storage: {}",
+                    &[&e],
+                ),
                 error: true,
                 changed: false,
             }),
@@ -160,7 +163,7 @@ impl Counts {
     }
 
     fn text(&self) -> String {
-        let mut t = crate::i18n::trf(
+        let mut t = lensbench_gui_kit::i18n::trf(
             "Synced with the cloud storage: {} received, {} sent",
             &[
                 &(self.pulled + self.deleted_local),
@@ -168,7 +171,7 @@ impl Counts {
             ],
         );
         if self.conflicts > 0 {
-            t.push_str(&crate::i18n::trf(
+            t.push_str(&lensbench_gui_kit::i18n::trf(
                 " — {} changed on both sides; your copy was kept as \"(conflict …)\"",
                 &[&self.conflicts],
             ));

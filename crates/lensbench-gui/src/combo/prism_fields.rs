@@ -109,7 +109,7 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
         };
         let lbl = ui.label(RichText::new(tr("Size")).color(weak));
         ui.add(
-            crate::widgets::Num::new(&mut s.size)
+            lensbench_gui_kit::widgets::Num::new(&mut s.size)
                 .max_decimals(4)
                 .range(0.001..=f64::INFINITY)
                 .suffix(" mm"),
@@ -119,7 +119,7 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
         if s.kind == PrismKind::CornerCube {
             let lbl = ui.label(RichText::new(tr("Depth")).color(weak));
             ui.add(
-                crate::widgets::Num::new(&mut s.depth)
+                lensbench_gui_kit::widgets::Num::new(&mut s.depth)
                     .max_decimals(4)
                     .range(0.0..=f64::INFINITY)
                     .suffix(" mm"),
@@ -131,7 +131,7 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
         } else {
             let lbl = ui.label(RichText::new(tr("Ridge length")).color(weak));
             ui.add(
-                crate::widgets::Num::new(&mut s.length)
+                lensbench_gui_kit::widgets::Num::new(&mut s.length)
                     .max_decimals(4)
                     .range(0.0..=f64::INFINITY)
                     .suffix(" mm"),
@@ -197,13 +197,13 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
     }
     if !lock {
         ui.label(RichText::new(tr("Reflecting faces' coating")).color(weak));
-        crate::widgets::name_edit::name_edit(ui, &mut s.coat, 70.0, tr("Default"), coats, |_| true, "")
+        lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut s.coat, 70.0, tr("Default"), coats, |_| true, "")
             .on_hover_text(tr(
                 "Empty is total internal reflection for a solid prism and an ideal mirror for a hollow one",
             ));
         if s.kind == PrismKind::RightAngle || !s.glass.trim().is_empty() {
             ui.label(RichText::new(tr("Other faces' coating")).color(weak));
-            crate::widgets::name_edit::name_edit(
+            lensbench_gui_kit::widgets::name_edit::name_edit(
                 ui,
                 &mut s.ar,
                 70.0,

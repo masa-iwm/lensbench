@@ -11,7 +11,7 @@ use egui_extras::TableBuilder;
 
 /// 選ぶ表のキーの状態（パネルが表ごとに持つ）
 #[derive(Debug, Clone, Default)]
-pub(crate) struct PickRows {
+pub struct PickRows {
     /// 表の行を押した後（キーを受ける）。表の外を押すと外れる
     active: bool,
     /// 次に描くとき、この位置の行が見える所までスクロールする
@@ -23,7 +23,7 @@ pub(crate) struct PickRows {
 impl PickRows {
     /// 描く前に呼ぶ。n は並べる行の数、pos は選んだ行の位置（キーを押したときだけ呼ぶ。何万行の一覧で毎フレーム
     /// 探さない）。キーで選択が動いたら、動いた先の位置
-    pub(crate) fn keys(
+    pub fn keys(
         &mut self,
         ui: &Ui,
         n: usize,
@@ -70,7 +70,7 @@ impl PickRows {
     }
 
     /// キーで動いた後なら、表を動いた先の行が見える所までスクロールさせる
-    pub(crate) fn table<'a>(&mut self, tb: TableBuilder<'a>) -> TableBuilder<'a> {
+    pub fn table<'a>(&mut self, tb: TableBuilder<'a>) -> TableBuilder<'a> {
         match self.reveal.take() {
             // 動きながら近づけない（続けて押したときに行き先がずれる）
             Some(p) => tb.scroll_to_row(p, None).animate_scrolling(false),
@@ -80,7 +80,7 @@ impl PickRows {
 
     /// 描いた後に呼ぶ。rect は表（見出しを含む）の見えている場所、head は見出しの高さ、row_h は行の高さ（中身）、
     /// clicked は行を押したか
-    pub(crate) fn after(&mut self, ui: &Ui, rect: Rect, head: f32, row_h: f32, clicked: bool) {
+    pub fn after(&mut self, ui: &Ui, rect: Rect, head: f32, row_h: f32, clicked: bool) {
         let t = &ui.visuals().table;
         let stride = row_h + t.cell_margin.sum().y + t.row_stroke.width;
         self.page = (((rect.height() - head) / stride).floor() as usize)

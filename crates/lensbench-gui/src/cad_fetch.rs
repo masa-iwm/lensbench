@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::catalog::LensRow;
-use crate::i18n::{tr, trf};
+use lensbench_gui_kit::i18n::{tr, trf};
 
 /// キャッシュのフォルダ（設定のフォルダの `cad`）
 #[cfg(not(target_arch = "wasm32"))]
@@ -360,7 +360,7 @@ impl CadFetcher {
                             ],
                         ))
                         .on_hover_text(tr("Right-click to copy the path"));
-                    crate::widgets::menu::context_menu(&l, |ui| {
+                    lensbench_gui_kit::widgets::menu::context_menu(&l, |ui| {
                         if ui.button(tr("Copy path")).clicked() {
                             ui.ctx().copy_text(path.to_string());
                             ui.close();

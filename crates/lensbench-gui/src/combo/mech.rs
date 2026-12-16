@@ -1,7 +1,7 @@
 //! 組合せに置く機構部品（[`MechPlacement`]）
 
-use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
+use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_project::{MechOutline, UserItem};
 use serde_json::Value;
 

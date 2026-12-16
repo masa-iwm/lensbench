@@ -2,10 +2,10 @@
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
 //! 値は要素の面・玉の縁・機構部品にあるまま持ち、一覧（[`FinishSpec`]）は組合せが集めた見え方
 
-use crate::i18n::{tr, trf};
-use crate::theme;
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
@@ -524,7 +524,7 @@ mod tests {
     fn finishes_window_stays_open_while_editing() {
         use egui_kittest::kittest::{by, Queryable};
         let _g = crate::serve_lock();
-        crate::i18n::set(crate::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
         let mut h = egui_kittest::Harness::builder()
             .allow_missing_glyphs()
             .with_size(egui::vec2(900.0, 900.0))

@@ -5,7 +5,7 @@ use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use super::Block;
-use crate::i18n::tr;
+use lensbench_gui_kit::i18n::tr;
 
 /// 絞り・鏡の半径の欄（変えたときだけ書く）
 pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Block) {

@@ -1,8 +1,8 @@
 //! ソルブ・ピックアップで決まるレイアウト図の寸法（図・欄・キーでは変えない）
 
-use crate::i18n::trf;
-use crate::theme;
 use egui::{RichText, Ui};
+use lensbench_gui_kit::i18n::trf;
+use lensbench_gui_kit::theme;
 use std::sync::Arc;
 
 /// ソルブで決まる寸法（[`super::View::solved`]）

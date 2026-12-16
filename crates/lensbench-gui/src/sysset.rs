@@ -6,9 +6,9 @@ use egui::{Color32, RichText, Ui};
 use lensbench_docedit::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
-use crate::i18n::{tr, trf};
-use crate::theme;
 use lensbench_docedit::sys_parts::SysHead;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 pub(crate) mod form;
 mod glass_tpl;
@@ -237,7 +237,7 @@ impl form::Extra for ComboExtra<'_> {
             });
             // 欄の値（f）を変える。c を直接変えると後の apply_to で戻る
             ui.add(
-                crate::widgets::Num::new(&mut f.epd)
+                lensbench_gui_kit::widgets::Num::new(&mut f.epd)
                     .range(1e-3..=1e4)
                     .max_decimals(4),
             )
@@ -265,7 +265,7 @@ impl form::Extra for ComboExtra<'_> {
                             let lbl = ui.label(tr("Gap"));
                             let mut t = c.stop_gap();
                             ui.add(
-                                crate::widgets::Num::new(&mut t)
+                                lensbench_gui_kit::widgets::Num::new(&mut t)
                                     .range(0.0..=1e5)
                                     .suffix(" mm"),
                             ).labelled_by(lbl.id);
@@ -292,13 +292,13 @@ impl form::Extra for ComboExtra<'_> {
                     let s: Vec<String> = ks.iter().map(|k| (k + 1).to_string()).collect();
                     ui.label(
                         RichText::new(trf("Elements {} (keep only one)", &[&s.join(", ")]))
-                            .color(crate::theme::error(ui.visuals())),
+                            .color(lensbench_gui_kit::theme::error(ui.visuals())),
                     );
                 }
                 StopAt::Off => {
                     ui.label(
                         RichText::new(tr("None on this path (put one on each arm of the beam splitter)"))
-                            .color(crate::theme::error(ui.visuals())),
+                            .color(lensbench_gui_kit::theme::error(ui.visuals())),
                     );
                 }
             }
@@ -333,7 +333,7 @@ impl form::Extra for ComboExtra<'_> {
             }
             if let Some(d) = c.sys_mut().object_distance.as_mut() {
                 ui.add(
-                    crate::widgets::Num::new(d)
+                    lensbench_gui_kit::widgets::Num::new(d)
                         .range(0.0..=1e9)
                         .max_decimals(4)
                         .suffix(" mm"),
@@ -402,7 +402,7 @@ fn notes_ui(ui: &mut Ui, notes: &Option<Result<Vec<String>, String>>) {
             }
         }
         Some(Err(e)) => {
-            let c = crate::theme::error(ui.visuals());
+            let c = lensbench_gui_kit::theme::error(ui.visuals());
             ui.label(RichText::new(format!("⚠ {e}")).small().color(c));
         }
         None => {}
@@ -438,7 +438,7 @@ impl SourceWaves {
         ui.horizontal_wrapped(|ui| {
             let mut n = self.count.unwrap_or(5);
             let lbl = ui.label(RichText::new(tr("Count")).small().color(weak));
-            ui.add(crate::widgets::Num::new(&mut n).range(1..=24))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut n).range(1..=24))
                 .labelled_by(lbl.id);
             if n != self.count.unwrap_or(5) {
                 self.count = Some(n);
@@ -464,7 +464,7 @@ impl SourceWaves {
         ui.horizontal_wrapped(|ui| {
             let mut k = self.ap_scale.unwrap_or(1.0);
             let lbl = ui.label(RichText::new(tr("× fiber NA")).small().color(weak));
-            ui.add(crate::widgets::Num::new(&mut k).range(0.1..=5.0).max_decimals(3))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(0.1..=5.0).max_decimals(3))
                 .labelled_by(lbl.id);
             if k != self.ap_scale.unwrap_or(1.0) {
                 self.ap_scale = Some(k);
@@ -496,7 +496,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     if !probs.is_empty() {
         ui.separator();
         for p in probs {
-            let c = crate::theme::error(ui.visuals());
+            let c = lensbench_gui_kit::theme::error(ui.visuals());
             ui.label(RichText::new(format!("⚠ {p}")).color(c));
         }
     }
@@ -628,7 +628,7 @@ fn glass_catalogs_ui(
             let missing = !cats.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(name));
             let t = RichText::new(name.as_str());
             ui.label(if missing {
-                t.color(crate::theme::error(ui.visuals()))
+                t.color(lensbench_gui_kit::theme::error(ui.visuals()))
             } else {
                 t
             })
@@ -658,7 +658,7 @@ fn glass_catalogs_ui(
             .filter(|x| !s.glass_catalogs.iter().any(|y| y.eq_ignore_ascii_case(x)))
             .collect();
         if !rest.is_empty() {
-            crate::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
                     if ui.button(x.as_str()).clicked() {
                         s.glass_catalogs.push(x.clone());

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use egui::{Key, Response, RichText, Ui};
 
 /// 候補（名前と説明）
-pub(crate) trait Named {
+pub trait Named {
     fn name(&self) -> &str;
     fn desc(&self) -> &str {
         ""
@@ -36,7 +36,7 @@ struct Comp {
 }
 
 /// 候補を打った文字で絞る（完全一致、前方一致、部分一致の順。説明にも当てる。大文字・小文字は区別しない）
-pub(crate) fn filter<T: Named>(items: &[T], text: &str) -> Vec<(String, String)> {
+pub fn filter<T: Named>(items: &[T], text: &str) -> Vec<(String, String)> {
     let q = text.trim().to_uppercase();
     let (mut exact, mut head, mut rest) = (Vec::new(), Vec::new(), Vec::new());
     for it in items {
@@ -56,7 +56,7 @@ pub(crate) fn filter<T: Named>(items: &[T], text: &str) -> Vec<(String, String)>
 
 /// 補完つきの名前の欄。known が false を返す名前（空でない）には欄の横に ⚠ を出し、unknown をホバーで見せる。
 /// 候補を選んで値を変えたときも changed
-pub(crate) fn name_edit<T: Named>(
+pub fn name_edit<T: Named>(
     ui: &mut Ui,
     s: &mut String,
     width: f32,

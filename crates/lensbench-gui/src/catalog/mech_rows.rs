@@ -182,7 +182,7 @@ fn place_ui(
         // 置く要素が無い（系の面 1）間は面の番号を持てないので、欄は触れなくする
         ui.add_enabled(
             !m.at().is_empty() && m.gap.is_none(),
-            crate::widgets::Num::new(&mut face).range(0..=99),
+            lensbench_gui_kit::widgets::Num::new(&mut face).range(0..=99),
         )
         .on_hover_text(tr("Which surface of the element to place at (0-based)"))
         .labelled_by(lbl.id);
@@ -191,7 +191,7 @@ fn place_ui(
             m.set_on(&at, face);
         }
         let lbl = ui.label("z");
-        ui.add(crate::widgets::Num::new(&mut m.offset[2]).suffix(" mm"))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut m.offset[2]).suffix(" mm"))
             .on_hover_text(tr(
                 "Offset from the placement surface along the light direction",
             ))
@@ -321,7 +321,7 @@ pub(super) fn candidates(
 
 /// 「品を変える…」: 置く所・保持・座・つなぎ・反転は残し、カタログのファイルと品番だけ替える（Ctrl+Z で戻る）
 fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Option<f64>) {
-    crate::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
         let cands = candidates(m, lenses, held);
         if cands.is_empty() {
             ui.weak(tr("No other part of the same kind in the catalogs"));

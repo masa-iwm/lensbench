@@ -1,11 +1,11 @@
-//! 状態の表を表の部品（[`crate::widgets::sheet`]）で描く: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
+//! 状態の表を表の部品（[`lensbench_gui_kit::widgets::sheet`]）で描く: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
 //! 見出し・セルの右クリックの操作は貯めて、表を描いた後に当てる
 
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
 use super::*;
-use crate::widgets::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
 
 /// 表の 1 行
 #[derive(Debug, Clone, PartialEq)]
@@ -172,7 +172,8 @@ fn parse_as(
             "-inf" | "-∞" | "-infinity" => return Ok(f64::NEG_INFINITY),
             _ => {}
         }
-        crate::widgets::parse_num(t, what)?.ok_or_else(|| trf("Enter a value for {}", &[&what]))
+        lensbench_gui_kit::widgets::parse_num(t, what)?
+            .ok_or_else(|| trf("Enter a value for {}", &[&what]))
     };
     Ok(match old {
         Val::Bool(_) => match t.to_ascii_lowercase().as_str() {
@@ -471,7 +472,7 @@ impl Sheet for McSheet<'_> {
             self.act(Act::Current(st.clone()));
         }
         let Some(n) = st else { return };
-        crate::widgets::menu::context_menu(resp, |ui| {
+        lensbench_gui_kit::widgets::menu::context_menu(resp, |ui| {
             let item = |ui: &mut Ui, label: &str, a: Act| {
                 if ui.button(label).clicked() {
                     self.act(a);

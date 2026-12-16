@@ -13,9 +13,9 @@ use super::{
     Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
 use super::{ApertureField, Choice};
-use crate::i18n::tr;
-use crate::theme;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::theme;
 
 #[path = "form_sheets.rs"]
 mod sheets;
@@ -125,7 +125,7 @@ impl SysForm {
 }
 
 /// 数の欄。ドラッグ中・入力中は busy に
-fn drag(ui: &mut Ui, name: egui::Id, dv: crate::widgets::Num, busy: &mut bool) {
+fn drag(ui: &mut Ui, name: egui::Id, dv: lensbench_gui_kit::widgets::Num, busy: &mut bool) {
     let r = ui.add(dv).labelled_by(name);
     *busy |= r.dragged() || r.has_focus();
 }
@@ -161,7 +161,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
                 drag(
                     ui,
                     lbl.id,
-                    crate::widgets::Num::new(&mut f.ap_value)
+                    lensbench_gui_kit::widgets::Num::new(&mut f.ap_value)
                         .range(1e-6..=1e6)
                         .max_decimals(6)
                         .suffix(f.aperture.unit()),
@@ -173,7 +173,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
                 drag(
                     ui,
                     lbl.id,
-                    crate::widgets::Num::new(&mut f.epd)
+                    lensbench_gui_kit::widgets::Num::new(&mut f.epd)
                         .range(1e-3..=1e4)
                         .max_decimals(4),
                     &mut busy,
@@ -250,7 +250,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         drag(
             ui,
             lbl.id,
-            crate::widgets::Num::new(&mut f.env.temperature_c)
+            lensbench_gui_kit::widgets::Num::new(&mut f.env.temperature_c)
                 .range(-273.15..=1e4)
                 .suffix(" °C"),
             &mut busy,
@@ -259,7 +259,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         drag(
             ui,
             lbl.id,
-            crate::widgets::Num::new(&mut f.env.pressure_atm)
+            lensbench_gui_kit::widgets::Num::new(&mut f.env.pressure_atm)
                 .range(0.0..=1e3)
                 .suffix(" atm"),
             &mut busy,
@@ -351,7 +351,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
         vig: show_vig,
         unit,
     };
-    let (_, b) = crate::widgets::sheet::show_temp(ui, id.with("fields"), &mut sh);
+    let (_, b) = lensbench_gui_kit::widgets::sheet::show_temp(ui, id.with("fields"), &mut sh);
     *busy |= b;
 }
 
@@ -359,8 +359,11 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
 fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let weak = theme::weak_text(ui.visuals());
     ui.label(RichText::new(tr("Wavelengths")).strong());
-    let (_, b) =
-        crate::widgets::sheet::show_temp(ui, id.with("waves"), &mut sheets::WaveSheet { f });
+    let (_, b) = lensbench_gui_kit::widgets::sheet::show_temp(
+        ui,
+        id.with("waves"),
+        &mut sheets::WaveSheet { f },
+    );
     *busy |= b;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Presets:")).small().color(weak));

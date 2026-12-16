@@ -231,8 +231,10 @@ pub(crate) fn open(
             Some(())
         };
         run().map(|_| None).ok_or_else(|| {
-            crate::i18n::tr("The browser did not open the print page (pop-ups blocked?)")
-                .to_string()
+            lensbench_gui_kit::i18n::tr(
+                "The browser did not open the print page (pop-ups blocked?)",
+            )
+            .to_string()
         })
     }
 }

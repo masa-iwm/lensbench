@@ -6,8 +6,8 @@ use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::{Beam, BeamRole, Project};
 
 pub(crate) mod finishes;
-use crate::i18n::{tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
 /// 経路の文字・折り返す面のブロック）。has_state は状態の名前があるか

@@ -4,7 +4,7 @@
 use egui::{Align2, Color32, FontId, Painter, Pos2, Stroke};
 
 /// 1・2・5×10^n mm のうち、max_mm 以下で最大の長さ。max_mm が正でなければ None
-pub(crate) fn nice_length(max_mm: f64) -> Option<f64> {
+pub fn nice_length(max_mm: f64) -> Option<f64> {
     if !(max_mm.is_finite() && max_mm > 0.0) {
         return None;
     }
@@ -22,7 +22,7 @@ pub(crate) fn nice_length(max_mm: f64) -> Option<f64> {
 }
 
 /// 1・2・5×10^n mm のうち、min_mm 以上で最小の長さ（スポット図の自動の枠の幅）。min_mm が正でなければ None
-pub(crate) fn nice_up(min_mm: f64) -> Option<f64> {
+pub fn nice_up(min_mm: f64) -> Option<f64> {
     let d = nice_length(min_mm)?;
     if d >= min_mm * (1.0 - 1e-12) {
         return Some(d);
@@ -41,7 +41,7 @@ pub(crate) fn nice_up(min_mm: f64) -> Option<f64> {
 }
 
 /// 長さの文字（1 mm 以上は mm、1 µm 以上は µm、それより短ければ nm）
-pub(crate) fn length_text(mm: f64) -> String {
+pub fn length_text(mm: f64) -> String {
     let (v, unit) = if mm >= 1.0 {
         (mm, "mm")
     } else if mm >= 1e-3 {
@@ -60,7 +60,7 @@ fn font() -> FontId {
 }
 
 /// 縮尺（文字と棒を合わせた箱）の高さ。文字を組んだ高さから求める（日本語の字体では µ などで行が高くなる）
-pub(crate) fn height(ctx: &egui::Context) -> f32 {
+pub fn height(ctx: &egui::Context) -> f32 {
     let th = ctx.fonts_mut(|f| {
         f.layout_no_wrap("200 µm nm".into(), font(), Color32::WHITE)
             .size()
@@ -71,7 +71,7 @@ pub(crate) fn height(ctx: &egui::Context) -> f32 {
 
 /// 縮尺を描く。px_per_mm は図の 1 mm の画面の長さ、max_px は棒の長さの上限、anchor は棒と文字を合わせた箱の
 /// 角（align の向き。棒は寄せる側にそろえ、文字は棒の上の真ん中）。長さが決まらなければ描かない
-pub(crate) fn draw(
+pub fn draw(
     painter: &Painter,
     anchor: Pos2,
     align: Align2,
@@ -86,7 +86,7 @@ pub(crate) fn draw(
 }
 
 /// 長さ mm を決めた縮尺を描く（[`draw`] と同じ置き方。利用者が長さを指定したとき）
-pub(crate) fn draw_len(
+pub fn draw_len(
     painter: &Painter,
     anchor: Pos2,
     align: Align2,

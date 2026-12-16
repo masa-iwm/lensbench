@@ -577,7 +577,7 @@ fn solved_gaps_are_not_edited() {
 fn custom_semi_diameter_can_go_back_to_zero() {
     use egui_kittest::kittest::{by, Queryable};
     let _g = crate::serve_lock();
-    crate::i18n::set(crate::i18n::Lang::En);
+    crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
     let mut h = egui_kittest::Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
         .allow_missing_glyphs()

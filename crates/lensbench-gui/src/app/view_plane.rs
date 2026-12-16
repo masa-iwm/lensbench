@@ -1,6 +1,6 @@
 //! レイアウト図の見る面
 
-use crate::i18n::tr;
+use lensbench_gui_kit::i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// レイアウト図の見る面（serve の layout の plane）

@@ -435,7 +435,7 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                     + 4.0;
             let mut table = TableBuilder::new(ui)
                 .edge_margin(false)
-                .id_salt(("lens_data", npar, crate::i18n::is_ja()))
+                .id_salt(("lens_data", npar, lensbench_gui_kit::i18n::is_ja()))
                 .max_scroll_height(table_h)
                 // 低いパネルでも表は自分の矩形に収める（既定の 200 だと矩形の下へはみ出し、最後の行が下の帯に隠れる）
                 .min_scrolled_height(0.0)
@@ -508,7 +508,7 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                 );
             }
             // 横のスクロールバーが最後の行に重ならない（上の table_h でこの分を引いてある）
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
         });
 }
 

@@ -48,6 +48,7 @@ lensbench-lang = { path = "../lensbench-lang" }
 lensbench-engine = { path = "../lensbench-engine" }
 # 組合せの文書（画面に依らない値とプロジェクトへの書き出し）
 lensbench-docedit = { path = "../lensbench-docedit" }
+lensbench-gui-kit = { path = "../lensbench-gui-kit" }
 # 組み込みの解析の結果の型（図が読む）
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-cad = { path = "../lensbench-cad" }
@@ -63,9 +64,7 @@ egui_extras = { version = "0.38", default-features = false }
 egui_dock = { version = "0.23", features = ["serde"] }
 egui_plot = "0.39"
 # 日本語のフォントの寸法（文字の縦位置の補正。egui と同じ読み方）
-ab_glyph = "0.2"
 # OS の言語（画面の言語の既定）
-sys-locale = "0.3"
 # 通し確認（--tour）の画面を PNG に書く
 png = "0.18"
 # 時計（wasm の std::time::Instant は使えない）
@@ -114,7 +113,6 @@ web-sys = { version = "0.3", features = [
     "console",
 ] }
 # ブラウザの言語（navigator.language）
-sys-locale = { version = "0.3", features = ["js"] }
 
 # ファイルを選ぶ窓（wasm はブラウザのファイル選択、files.rs）。Linux は zenity を呼ぶ（rfd の xdg-portal は
 # zbus など 55 クレートを引く。Linux の GUI は CI 用）

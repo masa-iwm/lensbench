@@ -197,7 +197,7 @@ pub(crate) fn conflict_name(path: &str, stamp: &str, taken: impl Fn(&str) -> boo
         Some(i) if i > 0 => (&file[..i], &file[i..]),
         _ => (file, ""),
     };
-    let word = crate::i18n::tr("conflict");
+    let word = lensbench_gui_kit::i18n::tr("conflict");
     for n in 1.. {
         let tag = if n == 1 {
             format!("{word} {stamp}")
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn conflict_names() {
-        crate::i18n::set(crate::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
         let n = conflict_name("/uploads/a.zmx", "2026-11-29 1030", |_| false);
         assert_eq!(n, "/uploads/a（conflict 2026-11-29 1030）.zmx");
         let n = conflict_name("/uploads/a.zmx", "t", |p| p.ends_with("t）.zmx"));

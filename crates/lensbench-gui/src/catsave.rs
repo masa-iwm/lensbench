@@ -10,10 +10,10 @@ use serde_json::Value;
 
 use crate::catalog::LensRow;
 use crate::combo_doc::ComboDoc;
-use crate::i18n::{tr, trf};
-use crate::theme;
 use crate::worker::{Call, CatOp};
 use lensbench_engine::{CatalogAddReq, CatalogEditReq};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// カタログの項目（一覧の 1 行）
 #[derive(Debug, Clone, PartialEq)]

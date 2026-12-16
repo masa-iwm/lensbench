@@ -5,8 +5,8 @@ use egui::{Color32, RichText, Ui};
 use lensbench_docedit::elem::prelude::*;
 
 use super::{num, Block, ElemKind};
-use crate::i18n::tr;
 use lensbench_docedit::elem::join::{at_values, clear_at, set_at, PORTS};
+use lensbench_gui_kit::i18n::tr;
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
 pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize, weak: Color32) {

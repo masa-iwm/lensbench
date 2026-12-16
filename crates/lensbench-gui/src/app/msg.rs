@@ -339,7 +339,7 @@ impl App {
         for e in self.c.send_calcs(fx) {
             match e {
                 Effect::Look => theme::apply(ctx, &self.c.s.look),
-                Effect::Lang => crate::fonts::follow_lang(ctx),
+                Effect::Lang => lensbench_gui_kit::fonts::follow_lang(ctx),
                 Effect::Repaint => ctx.request_repaint(),
                 Effect::Dialog { id, kind, dialog } => crate::files::start(&id, kind, dialog),
                 Effect::Calc { .. } | Effect::DropQueued => {}

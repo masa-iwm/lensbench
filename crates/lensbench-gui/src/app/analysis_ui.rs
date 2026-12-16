@@ -174,7 +174,7 @@ impl Core {
                 match self.d.sys.param_vals.get(p).copied() {
                     Some(mut x) => {
                         let r = ui
-                            .add(crate::widgets::Num::new(&mut x).max_decimals(8))
+                            .add(lensbench_gui_kit::widgets::Num::new(&mut x).max_decimals(8))
                             .labelled_by(lbl.id);
                         if r.changed() {
                             self.msgs.push(Msg::SetParam(p.clone(), x));
@@ -546,8 +546,8 @@ impl Core {
         ui.horizontal_wrapped(|ui| {
             Self::analysis_picker(ui, id, cfg);
             // 視野・波長の 2 つの選択は 1 つの塊なので、行の残りに入らなければ先に折り返す（塊の中で折り返すと右が切れる）
-            let need = crate::widgets::combos_width(ui, 2, 60.0);
-            crate::widgets::wrap_before(ui, need);
+            let need = lensbench_gui_kit::widgets::combos_width(ui, 2, 60.0);
+            lensbench_gui_kit::widgets::wrap_before(ui, need);
             ui.add_enabled_ui(layout::takes_sel(&cfg.cmd), |ui| {
                 let fname = |i: usize| match fields.get(i - 1) {
                     Some(f) => trf("Field {} {}", &[&i, f]),

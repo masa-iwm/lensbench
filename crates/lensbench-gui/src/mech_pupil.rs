@@ -5,8 +5,8 @@
 use egui::{Color32, Rect, RichText, Sense, Ui, Vec2};
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 1 枚の図の一辺 [px]
 const SIDE: f32 = 132.0;

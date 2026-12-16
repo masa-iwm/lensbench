@@ -3,12 +3,12 @@
 //! iOS の数字のキーボード（decimal）には「−」が無く負の数を打てないので、iOS では変えない
 
 /// このフレームで数の欄に入力しているなら呼ぶ（フォーカスのある数の欄が毎フレーム）
-pub(crate) fn want_numeric(ctx: &egui::Context) {
+pub fn want_numeric(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(id(), true));
 }
 
 /// フレームの終わりに呼ぶ: 数の欄に入力していれば数字のキーボード、ほかは普通のキーボードにする
-pub(crate) fn end_frame(ctx: &egui::Context) {
+pub fn end_frame(ctx: &egui::Context) {
     let numeric = ctx
         .data_mut(|d| d.remove_temp::<bool>(id()))
         .unwrap_or(false);

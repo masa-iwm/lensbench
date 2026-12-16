@@ -2,8 +2,8 @@
 
 use egui::RichText;
 
-use crate::i18n::tr;
-use crate::theme;
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::theme;
 
 /// 自作の玉・平板の半径の欄と自動の切り替え。0 は径を書かない（開口なし。.zmx には自動の半直径で書く）ので、0 まで下げられる
 pub(super) fn semi_edit(ui: &mut egui::Ui, semi: &mut f64, auto: &mut bool) {
@@ -11,7 +11,7 @@ pub(super) fn semi_edit(ui: &mut egui::Ui, semi: &mut f64, auto: &mut bool) {
         let weak = theme::weak_text(ui.visuals());
         let lbl = ui.label(RichText::new(tr("Semi-diameter")).color(weak));
         ui.add(
-            crate::widgets::Num::new(semi)
+            lensbench_gui_kit::widgets::Num::new(semi)
                 .max_decimals(4)
                 .range(0.0..=f64::INFINITY)
                 .suffix(" mm"),

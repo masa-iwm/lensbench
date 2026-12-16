@@ -1,7 +1,7 @@
-//! 最適化のパネルの表（変数・評価関数の項）。[`crate::widgets::sheet`] の中身
+//! 最適化のパネルの表（変数・評価関数の項）。[`lensbench_gui_kit::widgets::sheet`] の中身
 
 use super::*;
-use crate::widgets::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
 
 /// 変数の表（名前・今の値・下限・上限・構成）
 pub(super) struct VarSheet<'a> {
@@ -66,7 +66,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             2 | 3 => {
-                crate::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
                 if col == 2 {
                     v.lo = t.into();
                 } else {
@@ -321,7 +321,7 @@ impl Sheet for TermSheet<'_> {
                 t.set(k, v);
             }
             Col::Weight => {
-                crate::widgets::parse_num(v, tr("Weight"))?;
+                lensbench_gui_kit::widgets::parse_num(v, tr("Weight"))?;
                 t.weight = v.into();
             }
             Col::Config => {
@@ -396,7 +396,7 @@ mod tests {
         // target は要約に入れず、畳んでも列で出す
         assert_eq!(summary(&q), "q efl");
         {
-            use crate::widgets::sheet::Sheet;
+            use lensbench_gui_kit::widgets::sheet::Sheet;
             let mut terms = vec![q.clone()];
             let mut sh = TermSheet {
                 terms: &mut terms,

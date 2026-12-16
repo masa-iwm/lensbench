@@ -5,7 +5,7 @@ use super::*;
 /// キー（表をクリックした後。書き換え中は入力欄が使う）: 移動・範囲・書き換えの開始・コピー・貼り付け・挿入・削除
 pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     // Shift+F10: 今のセルの右クリックの欄をキーボードで
-    if crate::widgets::menu::menu_key(ui) {
+    if lensbench_gui_kit::widgets::menu::menu_key(ui) {
         if let Some((j, col)) = st.cur {
             let pos = out.cur_pos.unwrap_or_else(|| ui.min_rect().left_top());
             st.kbd_menu = Some((j, col, pos, false));
@@ -35,16 +35,18 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
     out.fx.insert_before |= ins_shift;
     out.fx.delete |= del_k;
     // Alt+↑↓・PageUp/PageDown: 今のセルの数を増減する（共通の表と同じ刻み、widgets::num）。矢印の移動より先に取る
-    if let (Some((n, m)), Some((j, col))) = (crate::widgets::num::take_alt_arrows(ui), st.cur) {
+    if let (Some((n, m)), Some((j, col))) =
+        (lensbench_gui_kit::widgets::num::take_alt_arrows(ui), st.cur)
+    {
         if let Some(r) = c
             .rows
             .get(j)
             .filter(|_| col.numeric() && v.cell_ro(c, j, col).is_none())
         {
             if let Ok(x) = col.text(r).trim().parse::<f64>() {
-                let x = crate::widgets::num::nudge(
+                let x = lensbench_gui_kit::widgets::num::nudge(
                     x,
-                    crate::widgets::num::key_step(m, false) * n,
+                    lensbench_gui_kit::widgets::num::key_step(m, false) * n,
                     false,
                 );
                 out.acts
@@ -232,7 +234,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
             let ro = v.cell_ro(c, j, col);
             let menu = &mut st.menu;
             let fresh = std::mem::take(&mut st.kbd_fresh);
-            let close = crate::widgets::menu::float_menu(
+            let close = lensbench_gui_kit::widgets::menu::float_menu(
                 ui,
                 ui.scope_id().with("ld_kbd_menu"),
                 pos,

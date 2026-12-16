@@ -247,10 +247,12 @@ impl Shared {
         let w = match web_sys::Worker::new_with_options(&url, &opts) {
             Ok(w) => w,
             Err(e) => {
-                self.inbox.borrow_mut().push_back(Err(crate::i18n::trf(
-                    "Cannot start the Web Worker: {}",
-                    &[&format!("{e:?}")],
-                )));
+                self.inbox
+                    .borrow_mut()
+                    .push_back(Err(lensbench_gui_kit::i18n::trf(
+                        "Cannot start the Web Worker: {}",
+                        &[&format!("{e:?}")],
+                    )));
                 return;
             }
         };
@@ -281,7 +283,7 @@ impl Shared {
             let m = e
                 .dyn_ref::<web_sys::ErrorEvent>()
                 .map(|e| e.message())
-                .unwrap_or_else(|| crate::i18n::tr("Web Worker error").into());
+                .unwrap_or_else(|| lensbench_gui_kit::i18n::tr("Web Worker error").into());
             inbox.borrow_mut().push_back(Err(m));
             repaint();
         });
@@ -351,7 +353,7 @@ impl Shared {
                 if j.calls.iter().any(|c| load_file(c).is_some()) {
                     slot.lost = false;
                 } else {
-                    let e = crate::i18n::tr(STOPPED);
+                    let e = lensbench_gui_kit::i18n::tr(STOPPED);
                     let _ = slot.done.send(error_done(j, e.into(), 0.0));
                     continue;
                 }
@@ -412,10 +414,12 @@ impl Shared {
             .w
             .post_message_with_transfer(&a, &js_sys::Array::of1(&a.buffer()))
         {
-            self.inbox.borrow_mut().push_back(Err(crate::i18n::trf(
-                "Cannot send to the Web Worker: {}",
-                &[&format!("{e:?}")],
-            )));
+            self.inbox
+                .borrow_mut()
+                .push_back(Err(lensbench_gui_kit::i18n::trf(
+                    "Cannot send to the Web Worker: {}",
+                    &[&format!("{e:?}")],
+                )));
         }
         self.inflight = Some((doc, j));
     }
@@ -473,7 +477,7 @@ impl Shared {
             Err(e) => {
                 // 計算の側が止まった（panic など）。系は失われるので、次の要求で作り直す
                 self.stop();
-                let e = crate::i18n::trf(STOPPED_WHY, &[&e]);
+                let e = lensbench_gui_kit::i18n::trf(STOPPED_WHY, &[&e]);
                 error_done(j, e.into(), 0.0)
             }
         };

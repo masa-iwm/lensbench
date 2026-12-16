@@ -52,7 +52,7 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
     if resp.double_clicked() {
         out.fx.detail = true;
     }
-    crate::widgets::menu::context_menu(&resp, |ui| {
+    lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
         let m = v.row_menu(ui, &mut st.menu, c, j);
         out.fx.merge(m);
     });
@@ -83,7 +83,7 @@ pub(super) fn block_cell(
         click_to(st, j, col, v.shift_down, keep);
     }
     if fold.is_none() {
-        crate::widgets::menu::context_menu(&cell, |ui| {
+        lensbench_gui_kit::widgets::menu::context_menu(&cell, |ui| {
             let m = v.row_menu(ui, &mut st.menu, c, j);
             out.fx.merge(m);
         });
@@ -131,7 +131,7 @@ pub(super) fn block_cell(
                 .on_hover_text(hint);
             // 群の名前の右クリック: 群を解除
             if c.groups.iter().any(|g| g.0 == b.name) {
-                crate::widgets::menu::context_menu(&r, |ui| {
+                lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
                     if ui.button(trf("Ungroup {}", &[&b.name])).clicked() {
                         out.acts.push(Act::Ungroup(b.name.clone()));
                         ui.close();
@@ -225,7 +225,7 @@ fn fold_cell(
 fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col: Col) {
     let r = &c.rows[j];
     // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・硝材の ↑↓ は候補を選ぶ）
-    let (resp, keys) = crate::widgets::cell::input(
+    let (resp, keys) = lensbench_gui_kit::widgets::cell::input(
         ui,
         &col.header(None),
         &mut e.text,
@@ -317,13 +317,13 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
         } else {
             tr("No matching glass (names not in the catalogs are refused; write a model glass as nd,νd like 1.5,60)")
         };
-        let shown = crate::widgets::choices::Choices {
+        let shown = lensbench_gui_kit::widgets::choices::Choices {
             scroll_to,
             min_width: if col == Col::Type { 220.0 } else { 300.0 },
             empty: Some(empty),
             footer: (col == Col::Material)
                 .then(|| trf("{} items. Type to filter (name, catalog, nd)", &[&m.len()])),
-            ..crate::widgets::choices::Choices::new(&m, e.pick)
+            ..lensbench_gui_kit::widgets::choices::Choices::new(&m, e.pick)
         }
         .show(ui, resp.id.with("choices"), resp.rect);
         let chosen = shown.clicked.and_then(|k| m.get(k)).map(|x| x.0.clone());
@@ -391,7 +391,9 @@ fn value_cell(
     let dd = egui::Id::unique(("ld_num_drag", j, format!("{col:?}")));
     let drag = ui.data(|d| d.get_temp::<(f64, f32)>(dd));
     let text = match drag {
-        Some((x0, dx)) => crate::json_view::fmt_num(crate::widgets::num::drag_value(x0, dx, false)),
+        Some((x0, dx)) => {
+            crate::json_view::fmt_num(lensbench_gui_kit::widgets::num::drag_value(x0, dx, false))
+        }
         None => col.text(r),
     };
     let mut rt = RichText::new(&text);
@@ -422,7 +424,7 @@ fn value_cell(
     let resp = ui.interact(cell_rect, ui.scope_id().with("ld_cell"), sense);
     num_drag(ui, &resp, dd, draggable, &text, drag);
     if let (true, Some((x0, dx))) = (resp.drag_stopped(), drag) {
-        let x = crate::widgets::num::drag_value(x0, dx, false);
+        let x = lensbench_gui_kit::widgets::num::drag_value(x0, dx, false);
         out.acts
             .extend(commit_act(r, j, col, &crate::json_view::fmt_num(x)));
         ui.data_mut(|d| d.remove::<(f64, f32)>(dd));
@@ -538,7 +540,7 @@ fn value_cell(
                 rc.left_top() + egui::vec2(w, 0.0),
                 rc.left_top() + egui::vec2(0.0, w),
             ],
-            crate::theme::warn(ui.visuals()),
+            lensbench_gui_kit::theme::warn(ui.visuals()),
             egui::Stroke::NONE,
         ));
     }
@@ -566,7 +568,7 @@ fn value_cell(
             None => out.start = Some((j, col, None)),
         }
     }
-    crate::widgets::menu::context_menu(&resp, |ui| {
+    lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
         if ro.is_none() {
             out.fx.acts.extend(override_item(ui, c, j, col));
             let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), c.macros);

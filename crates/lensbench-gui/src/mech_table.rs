@@ -5,8 +5,8 @@
 use egui::{RichText, Ui};
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 割合の文字（小数 1 桁）
 fn pct(x: f64) -> String {

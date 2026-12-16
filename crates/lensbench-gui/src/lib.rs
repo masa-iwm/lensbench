@@ -30,11 +30,9 @@ mod figure_view;
 mod figures;
 mod files;
 mod fill;
-mod fonts;
 mod glass_edit;
 mod gui_view;
 mod i18n;
-mod image_util;
 mod json_view;
 mod layout;
 mod layout_rays;
@@ -47,11 +45,9 @@ mod missing_glass;
 mod nsc_ghosts;
 mod nsc_view;
 mod optim_panel;
-mod palette;
 #[cfg(test)]
 mod panel_ui_tests;
 mod param_pick;
-mod plot_tools;
 mod plots;
 mod portable;
 mod print;
@@ -79,7 +75,6 @@ extern crate self as lensbench_gui;
 #[cfg(test)]
 #[path = "../tests/argform_titles.rs"]
 mod argform_titles;
-mod theme;
 mod tol_catalog;
 mod tol_panel;
 mod tour;
@@ -96,19 +91,18 @@ mod web_store;
 mod web_tabs;
 #[cfg(all(windows, feature = "webview"))]
 mod webview;
-mod widgets;
 #[cfg(any(target_arch = "wasm32", test))]
 mod wire;
 mod work_fs;
 mod worker;
 mod zoom_panel;
 
-pub use fonts::WEB_FONT;
+pub use lensbench_gui_kit::fonts::WEB_FONT;
 pub use tour::Args;
 /// 窓に入らなければ縦に送れるメニュー・右クリックの欄（拡張・非公開のクレートの GUI も `egui::Ui::menu_button`・
 /// `egui::Response::context_menu` を直に呼ばずにこれを使う。clippy の disallowed-methods で止める）
 pub mod menu {
-    pub use crate::widgets::menu::{context_menu, menu_button, scroll};
+    pub use lensbench_gui_kit::widgets::menu::{context_menu, menu_button, scroll};
 }
 /// Web Worker の中の入口（lensbench-web が使う）
 #[cfg(target_arch = "wasm32")]

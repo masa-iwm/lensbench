@@ -26,6 +26,6 @@ impl egui::Plugin for SplitterNames {
 }
 
 /// App の初めに一度呼ぶ（同じ型の plugin は二度目以降は足されない）
-pub(crate) fn install(ctx: &egui::Context) {
+pub fn install(ctx: &egui::Context) {
     ctx.add_plugin(SplitterNames);
 }

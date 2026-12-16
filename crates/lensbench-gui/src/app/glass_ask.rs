@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use egui::RichText;
 
 use super::*;
-use crate::i18n::{tr, trf};
+use lensbench_gui_kit::i18n::{tr, trf};
 
 impl Core {
     /// カタログに無いガラスで開けなかったときの案内
@@ -30,7 +30,7 @@ impl Core {
                             .file_name()
                             .map(|x| x.to_string_lossy().into_owned())
                             .unwrap_or_default(),
-                        &m.names.join(crate::i18n::tr(", ")),
+                        &m.names.join(lensbench_gui_kit::i18n::tr(", ")),
                     ],
                 ));
                 ui.label(
@@ -90,7 +90,7 @@ impl Core {
         if done.is_empty() {
             let text = trf(
                 "Glass {} has no nd/νd in the file, so it cannot be substituted",
-                &[&m.names.join(crate::i18n::tr(", "))],
+                &[&m.names.join(lensbench_gui_kit::i18n::tr(", "))],
             );
             self.fail(text);
             self.d.missing_glass = None;

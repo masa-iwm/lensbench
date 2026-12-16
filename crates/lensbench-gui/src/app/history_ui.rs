@@ -3,7 +3,7 @@
 
 use super::super::*;
 use super::Step;
-use crate::theme;
+use lensbench_gui_kit::theme;
 
 impl Core {
     pub(in crate::app) fn history_ui(&mut self, ui: &mut Ui) {

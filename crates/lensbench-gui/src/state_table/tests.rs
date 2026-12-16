@@ -490,7 +490,7 @@ fn unwritable_pickup_is_not_a_change() {
 /// 表の部品で描く状態の表: セルの種類・打った文字の読み方・空にすると基本へ・ピックアップは書けない・行の入れ替え
 #[test]
 fn sheet_cells_and_set() {
-    use crate::widgets::sheet::{Kind, Sheet};
+    use lensbench_gui_kit::widgets::sheet::{Kind, Sheet};
     let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
     let cache = HashMap::new();
     let air = Item::Air("P".into());
@@ -586,7 +586,7 @@ fn sheet_cells_and_set() {
 /// 構成の列だけを見出しのドラッグで動かせ、最後の空の行に書いた名前の行を足す（表にある行・知らない名前は足さない）
 #[test]
 fn sheet_move_cols_and_add_rows() {
-    use crate::widgets::sheet::Sheet;
+    use lensbench_gui_kit::widgets::sheet::Sheet;
     let d = Doc::new(Vec::new(), &["A", "B"]);
     let r = d.read();
     let cache = HashMap::new();
@@ -951,7 +951,7 @@ fn remove_reordered_comment_rows() {
 /// 分からない面は無し。最後の空の行は演算子名でも絞り込め、演算子と番号を打って足せる
 #[test]
 fn zmx_ops_filter_and_add() {
-    use crate::widgets::sheet::Sheet;
+    use lensbench_gui_kit::widgets::sheet::Sheet;
     let l = "L2".to_string();
     // 要素 L2 の面 0・1 は系の面 3・4、座標ブレークの 0 番は系の面 2
     let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
@@ -1008,8 +1008,8 @@ fn zmx_ops_filter_and_add() {
         ranges: &[],
         acts: Default::default(),
     };
-    let Some(crate::widgets::sheet::Cell {
-        kind: crate::widgets::sheet::Kind::List { items, .. },
+    let Some(lensbench_gui_kit::widgets::sheet::Cell {
+        kind: lensbench_gui_kit::widgets::sheet::Kind::List { items, .. },
         ..
     }) = sh.new_row(true)
     else {
@@ -1017,9 +1017,9 @@ fn zmx_ops_filter_and_add() {
     };
     let wave1 = Item::Sys(SysQ::Wave(0)).label(sh.read);
     assert!(items.iter().any(|(l, d)| *l == wave1 && d == "WAVE 1"));
-    let f = crate::widgets::sheet::filter_items(&items, "wave");
+    let f = lensbench_gui_kit::widgets::sheet::filter_items(&items, "wave");
     assert_eq!(f.first().map(|x| x.1.as_str()), Some("WAVE 1"), "{f:?}");
-    let f = crate::widgets::sheet::filter_items(&items, "APER");
+    let f = lensbench_gui_kit::widgets::sheet::filter_items(&items, "APER");
     assert_eq!(f.first().map(|x| x.1.as_str()), Some("APER"), "{f:?}");
     sh.add_row("wave 1").unwrap();
     sh.add_row("STPS").unwrap();
@@ -1035,7 +1035,7 @@ fn zmx_ops_filter_and_add() {
 /// 要素を置いた表: 最後の面の厚さと要素の後の空気は同じ THIC j。打って足すと空気の行になり、途中の面の厚さはその面の行
 #[test]
 fn zmx_op_thic_of_last_surface_adds_air() {
-    use crate::widgets::sheet::Sheet;
+    use lensbench_gui_kit::widgets::sheet::Sheet;
     let d = Doc::new(vec![plane("S"), air("Sa", 0.0)], &["A"]);
     let r = d.read();
     // 要素の面 0・1 は系の面 1・2
@@ -1136,7 +1136,7 @@ fn group_shift_and_field_weight_picks_go_to_states() {
 /// すると、状態 near の 2 つ（−0.4・500）だけが外。範囲を書いていない行・範囲の中の値には出さない
 #[test]
 fn out_of_range_cells_warn() {
-    use crate::widgets::sheet::Sheet;
+    use lensbench_gui_kit::widgets::sheet::Sheet;
     use lensbench_project::ranges::Range;
     let root = crate::expect::root().join("examples/projects");
     let v: Value = serde_json::from_str(

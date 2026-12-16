@@ -47,7 +47,7 @@ fn off_axis_fields(ui: &mut Ui, off: &mut [f64; 2], weak: Color32) {
             .label(RichText::new(tr(l)).color(weak))
             .on_hover_text(hint);
         ui.add(
-            crate::widgets::Num::new(&mut off[i])
+            lensbench_gui_kit::widgets::Num::new(&mut off[i])
                 .max_decimals(4)
                 .suffix(" mm"),
         )

@@ -93,24 +93,24 @@ impl MapView {
 }
 
 impl MapView {
-    /// 図の上の操作 pz（[`crate::widgets::pan_zoom`]）を、点を描く所 rect（画面）の範囲に当てる。囲んで拡大は、
+    /// 図の上の操作 pz（[`lensbench_gui_kit::widgets::pan_zoom`]）を、点を描く所 rect（画面）の範囲に当てる。囲んで拡大は、
     /// 囲んだ枠（rect の外は切る）をそのまま見える範囲にする（縦横は別に決まる。移動を先にすると全体表示では
     /// 全体の外へ出せず効かない）
     /// 図の上の操作を読んで当てる（ほかの図と同じ widgets::pan_zoom。左ドラッグでも移動、パネルいっぱいの図なので素の
     /// ホイールでも拡大縮小。戻る・進むも）
     pub(crate) fn navigate(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: egui::Rect) {
-        let opts = crate::widgets::NavOpts {
+        let opts = lensbench_gui_kit::widgets::NavOpts {
             left_pans: true,
             full: true,
-            ..crate::widgets::NavOpts::FIGURE
+            ..lensbench_gui_kit::widgets::NavOpts::FIGURE
         };
-        let pz = crate::widgets::pan_zoom(ui, resp, opts);
-        if !crate::widgets::fig_nav::history(ui, resp, &pz, self) {
+        let pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
+        if !lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, self) {
             self.apply(&pz, rect);
         }
     }
 
-    pub(crate) fn apply(&mut self, pz: &crate::widgets::PanZoom, rect: egui::Rect) {
+    pub(crate) fn apply(&mut self, pz: &lensbench_gui_kit::widgets::PanZoom, rect: egui::Rect) {
         if pz.reset {
             *self = Self::FULL;
             return;
@@ -170,8 +170,8 @@ impl Default for MapView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widgets::PanZoom;
     use egui::{pos2, Rect, Vec2};
+    use lensbench_gui_kit::widgets::PanZoom;
 
     /// アッベ図の拡大は指した点を動かさず、縮小は全体まで、移動は全体の外へ出ない
     #[test]

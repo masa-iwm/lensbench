@@ -7,7 +7,7 @@
 use egui::{Id, InnerResponse, IntoAtoms, Key, Pos2, Response, Ui};
 
 /// 一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）
-pub(crate) fn list_height(ui: &Ui) -> f32 {
+pub fn list_height(ui: &Ui) -> f32 {
     let top = ui.next_widget_position().y;
     (ui.ctx().content_rect().bottom() - top - 16.0).max(200.0)
 }
@@ -37,13 +37,13 @@ pub fn context_menu(r: &Response, add: impl FnOnce(&mut Ui)) -> Option<InnerResp
 }
 
 /// 右クリックの欄を開くキー（Shift+F10）が押された
-pub(crate) fn menu_key(ui: &Ui) -> bool {
+pub fn menu_key(ui: &Ui) -> bool {
     ui.input(|i| i.modifiers.shift && i.key_pressed(Key::F10))
 }
 
 /// `pos` に浮かせた欄を出す。`add` は中身を描き、何かを選んだら true を返す。
 /// 戻り値は欄を閉じるとき true（選んだ・Esc・外のクリック。`fresh`（開いたフレーム）の外のクリックは数えない）
-pub(crate) fn float_menu(
+pub fn float_menu(
     ui: &Ui,
     id: Id,
     pos: Pos2,

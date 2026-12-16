@@ -8,12 +8,12 @@ use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use crate::doc_view::{DocView, ViewCache};
-use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
-use crate::theme;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::fig_edit::FigEdit;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
 
 pub(crate) mod beams;
 mod bs_fields;
@@ -588,7 +588,7 @@ pub(crate) fn ui(
     const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
     let mut zmx_start = [false; 2];
     ui.horizontal_wrapped(|ui| {
-        crate::widgets::menu::menu_button(ui, trf("+ {}", &[&tr("Add")]), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, trf("+ {}", &[&tr("Add")]), |ui| {
             if ui
                 .button(trf("{}…", &[&tr("Catalog element")]))
                 .on_hover_text(tr(
@@ -721,7 +721,7 @@ pub(crate) fn ui(
     let ui = &mut top;
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     view.fig_rect = Some(rect);
-    crate::widgets::name_figure(&resp, || {
+    lensbench_gui_kit::widgets::name_figure(&resp, || {
         fig_name(data.as_ref().is_some_and(|d| d.d3.is_some())).to_owned()
     });
     let id = resp.id;
@@ -784,7 +784,7 @@ pub(crate) fn ui(
         .show(&mut bottom, |ui| {
             let opened = element::editor(ui, w, view, changed);
             // 横のスクロールバーが最後の要素に重ならない
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
             opened
         })
         .inner;
@@ -810,7 +810,7 @@ fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
             let t0 = w.rows.stop_gap().unwrap_or(0.0);
             let mut t = t0;
             ui.add(
-                crate::widgets::Num::new(&mut t)
+                lensbench_gui_kit::widgets::Num::new(&mut t)
                     .range(0.0..=1e5)
                     .suffix(" mm")
                     .max_decimals(4),
@@ -857,7 +857,7 @@ pub(crate) fn view_only(ui: &mut Ui, d: &LayoutData, h: f32, accent: Color32) {
         Sense::hover()
     };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), sense);
-    crate::widgets::name_figure(&resp, || fig_name(d.d3.is_some()).to_owned());
+    lensbench_gui_kit::widgets::name_figure(&resp, || fig_name(d.d3.is_some()).to_owned());
     if resp.clicked() || resp.drag_started() {
         resp.request_focus();
     }
@@ -929,8 +929,9 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     figure::type_to_edit(ui, w, view);
     for (key, m) in ev {
         // 刻みは表と同じ（widgets::num::key_step）。Shift は傾きに使う所では刻みに数えない
-        let step = crate::widgets::num::key_step(m, false);
-        let fine = crate::widgets::num::key_step(Modifiers { shift: false, ..m }, false);
+        let step = lensbench_gui_kit::widgets::num::key_step(m, false);
+        let fine =
+            lensbench_gui_kit::widgets::num::key_step(Modifiers { shift: false, ..m }, false);
         match key {
             Key::OpenBracket if n > 0 => {
                 view.set_sel(Some(view.sel.map(|k| (k + n - 1) % n).unwrap_or(n - 1)));
@@ -951,7 +952,8 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
             }
             // PageUp/PageDown は選んだ寸法を矢印の 10 倍で増減する（表と同じ）
             Key::PageUp | Key::PageDown if view.dim.is_some() => {
-                let d = crate::widgets::num::PAGE * if key == Key::PageUp { step } else { -step };
+                let d = lensbench_gui_kit::widgets::num::PAGE
+                    * if key == Key::PageUp { step } else { -step };
                 if let Some(g) = view.dim {
                     view.gap_by(w, g, d);
                 }
@@ -1075,12 +1077,12 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Block, weak: Color32) {
     let mut gs = p.zgroups();
     for (i, g) in gs.iter_mut().enumerate() {
         ui.add(
-            crate::widgets::Num::new(&mut g.from)
+            lensbench_gui_kit::widgets::Num::new(&mut g.from)
                 .range(1..=9999)
                 .prefix(tr("Surface ")),
         );
         let lbl = ui.label("〜");
-        ui.add(crate::widgets::Num::new(&mut g.to).range(1..=9999))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut g.to).range(1..=9999))
             .labelled_by(lbl.id);
         ui.add(
             egui::TextEdit::singleline(&mut g.name)
@@ -1136,7 +1138,7 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
         let cur = state_shift.unwrap_or(d.shift);
         let mut x = cur;
         ui.add(
-            crate::widgets::Num::new(&mut x)
+            lensbench_gui_kit::widgets::Num::new(&mut x)
                 .max_decimals(4)
                 .prefix(tr("Shift "))
                 .suffix(" mm"),
@@ -1277,7 +1279,7 @@ pub(crate) fn onoff_ui(
     ui.label(RichText::new(tr("Group")).color(weak));
     // 入れ子の群は外から内へ「/」で区切る（G1/G2）
     let mut text = group.join("/");
-    let r = crate::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
+    let r = lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
         "Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
     ));
     if r.changed() {
@@ -1329,7 +1331,7 @@ fn num_in(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, min: f64) {
     let weak = theme::weak_text(ui.visuals());
     let lbl = ui.label(RichText::new(label).color(weak));
     ui.add(
-        crate::widgets::Num::new(v)
+        lensbench_gui_kit::widgets::Num::new(v)
             .max_decimals(4)
             .range(min..=f64::INFINITY)
             .suffix(unit),
@@ -1398,12 +1400,12 @@ fn kind_fields(
             let mut r = p.range();
             let lbl = ui.label(RichText::new(tr("Surface")).color(weak));
             let a = ui
-                .add(crate::widgets::Num::new(&mut r[0]).range(0..=9999))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut r[0]).range(0..=9999))
                 .on_hover_text(tr("First surface to import (0 is surface 1)"))
                 .labelled_by(lbl.id);
             let lbl = ui.label("〜");
             let b = ui
-                .add(crate::widgets::Num::new(&mut r[1]).range(0..=9999))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut r[1]).range(0..=9999))
                 .on_hover_text(tr("Last surface to import (0 is the one before the image)"))
                 .labelled_by(lbl.id);
             if a.changed() || b.changed() {
@@ -1414,7 +1416,7 @@ fn kind_fields(
                 Some(n) => trf("Multi-configuration number of the .zmx in state {}", &[&n]),
                 None => tr("Multi-configuration number of the .zmx").to_string(),
             };
-            ui.add(crate::widgets::Num::new(&mut es.config).range(1..=999))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut es.config).range(1..=999))
                 .on_hover_text(hint);
         }
         ElemKind::Plate => {
@@ -1479,7 +1481,7 @@ fn kind_fields(
                 match mode {
                     BsSplit::Ratio => {
                         ui.add(
-                            crate::widgets::Num::new(&mut b.ratio)
+                            lensbench_gui_kit::widgets::Num::new(&mut b.ratio)
                                 .range(0.0..=1.0)
                                 .prefix("T "),
                         )
@@ -1488,13 +1490,13 @@ fn kind_fields(
                     BsSplit::Coat => crate::coat_defs::coat_edit(ui, &mut b.coat, weak, coats),
                     BsSplit::Pbs => {
                         ui.add(
-                            crate::widgets::Num::new(&mut b.pbs[0])
+                            lensbench_gui_kit::widgets::Num::new(&mut b.pbs[0])
                                 .range(0.0..=1.0)
                                 .prefix("Tp "),
                         )
                         .accessible_name("Tp");
                         ui.add(
-                            crate::widgets::Num::new(&mut b.pbs[1])
+                            lensbench_gui_kit::widgets::Num::new(&mut b.pbs[1])
                                 .range(0.0..=1.0)
                                 .prefix("Ts "),
                         )
@@ -1516,7 +1518,7 @@ fn kind_fields(
             let lbl = ui.label(RichText::new(tr("Element no.")).color(weak));
             let mut k = p.zmx_lens_no();
             if ui
-                .add(crate::widgets::Num::new(&mut k).range(1..=999))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
                 .labelled_by(lbl.id)
                 .changed()
             {
@@ -1525,7 +1527,7 @@ fn kind_fields(
             let lbl = ui.label(RichText::new(tr("Config")).color(weak));
             let mut k = p.zmx_config();
             if ui
-                .add(crate::widgets::Num::new(&mut k).range(1..=999))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
                 .on_hover_text(tr(
                     "Which multi-configuration of the .zmx to take the lens from",
                 ))
@@ -1573,7 +1575,7 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
     let orig = rows.clone();
     let (mut del, mut add) = (None, None);
     let drag = |ui: &mut Ui, v: &mut f64, name: egui::Id| {
-        ui.add(crate::widgets::Num::new(v).max_decimals(6))
+        ui.add(lensbench_gui_kit::widgets::Num::new(v).max_decimals(6))
             .labelled_by(name);
     };
     ui.label(
@@ -1655,7 +1657,7 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
                                     drag(ui, &mut r.jones[2 * j], lbl);
                                     let lbl = ui.label("+");
                                     ui.add(
-                                        crate::widgets::Num::new(&mut r.jones[2 * j + 1])
+                                        lensbench_gui_kit::widgets::Num::new(&mut r.jones[2 * j + 1])
                                             .max_decimals(6)
                                             .suffix("i"),
                                     ).labelled_by(lbl.id);
@@ -1665,38 +1667,38 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
                         }
                         SurfKind::Polarizer => {
                             let lbl = label(ui, tr("Transmission axis"));
-                            ui.add(crate::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
+                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
                             ui.end_row();
                             let lbl = label(ui, tr("Extinction"));
                             ui.add(
-                                crate::widgets::Num::new(&mut r.extinction_ratio)
+                                lensbench_gui_kit::widgets::Num::new(&mut r.extinction_ratio)
                                     .range(0.0..=f64::MAX),
                             )
                             .on_hover_text(tr("0 means infinite (blocks the orthogonal direction)")).labelled_by(lbl);
                             ui.end_row();
                             let lbl = label(ui, tr("Transmittance"));
                             ui.add(
-                                crate::widgets::Num::new(&mut r.transmittance)
+                                lensbench_gui_kit::widgets::Num::new(&mut r.transmittance)
                                     .range(0.0..=1.0),
                             ).labelled_by(lbl);
                             ui.end_row();
                         }
                         SurfKind::Waveplate => {
                             let lbl = label(ui, tr("Retardance"));
-                            ui.add(crate::widgets::Num::new(&mut r.retardance).suffix(" λ")).labelled_by(lbl);
+                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.retardance).suffix(" λ")).labelled_by(lbl);
                             ui.end_row();
                             let lbl = label(ui, tr("Design wavelength"));
                             ui.add(
-                                crate::widgets::Num::new(&mut r.wavelength_um)
+                                lensbench_gui_kit::widgets::Num::new(&mut r.wavelength_um)
                                     .range(0.01..=100.0)
                                     .suffix(" µm"),
                             ).labelled_by(lbl);
                             ui.end_row();
                             let lbl = label(ui, tr("Fast axis"));
-                            ui.add(crate::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
+                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
                             ui.end_row();
                             let lbl = label(ui, tr("Order"));
-                            ui.add(crate::widgets::Num::new(&mut r.wp_order)).labelled_by(lbl);
+                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.wp_order)).labelled_by(lbl);
                             ui.end_row();
                             ui.label(RichText::new(tr("Birefringent material")).small().color(weak))
                                 .on_hover_text(tr("Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes"));
@@ -1705,7 +1707,7 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
                                     ui.add(egui::TextEdit::singleline(m).desired_width(80.0))
                                         .accessible_name(tr("Birefringent material"));
                                     ui.add(
-                                        crate::widgets::Num::new(t)
+                                        lensbench_gui_kit::widgets::Num::new(t)
                                             .range(0.0..=100.0)
                                             .suffix(" mm"),
                                     )

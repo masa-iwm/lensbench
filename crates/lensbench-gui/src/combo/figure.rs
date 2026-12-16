@@ -17,29 +17,32 @@ use egui::{Align2, FontId, Galley, Painter};
 use std::sync::Arc;
 
 fn panning(ui: &Ui, resp: &egui::Response) -> bool {
-    crate::widgets::pan_zoom_pans(ui, resp, false)
+    lensbench_gui_kit::widgets::pan_zoom_pans(ui, resp, false)
 }
 
-/// 2D の図の拡大縮小・移動・全体表示・戻る。操作はほかの図と同じ [`crate::widgets::pan_zoom`]（レイアウトのパネルの
+/// 2D の図の拡大縮小・移動・全体表示・戻る。操作はほかの図と同じ [`lensbench_gui_kit::widgets::pan_zoom`]（レイアウトのパネルの
 /// 図なので素のホイールでも拡大縮小）: 中ボタン・Space＋左のドラッグで移動（タッチは何も無い所の 1 本指・2 本指、[`interact`]）、右下の＋・－・囲んで拡大（Ctrl＋左ドラッグ
 /// でも）、Home キー・何も無い所のダブルクリック（[`interact`]）・「全体」で全体表示。＋・－・0・F・矢印・Backspace は
 /// 要素も寸法も選んでいない間だけ（選んでいる間は矢印などが要素・寸法を動かす）。inner は図を描く所（画面。
 /// 全体表示のときの中心はその中心）
 fn navigate(ui: &mut Ui, inner: Rect, resp: &egui::Response, view: &mut View) {
     let fit_center = inner.center();
-    let opts = crate::widgets::NavOpts {
+    let opts = lensbench_gui_kit::widgets::NavOpts {
         full: true,
         keys: view.sel.is_none() && view.dim.is_none() && view.edit.is_none(),
-        ..crate::widgets::NavOpts::FIGURE
+        ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
-    let mut pz = crate::widgets::pan_zoom(ui, resp, opts);
+    let mut pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
     let mut shown = (view.zoom_log, view.pan);
-    if crate::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
+    if lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
         (view.zoom_log, view.pan) = shown;
         return;
     }
     // 囲んで拡大は、余白を除いた描く所いっぱいに広げる（図の場所全体で決めると囲んだ所の端が切れる）
-    if let Some(z) = pz.area.and_then(|b| crate::widgets::zoom_to_box(inner, b)) {
+    if let Some(z) = pz
+        .area
+        .and_then(|b| lensbench_gui_kit::widgets::zoom_to_box(inner, b))
+    {
         pz = z;
     }
     view.pan += pz.pan;
@@ -178,7 +181,7 @@ pub(super) fn figure(
     }
     // 縮尺（レイアウトのパネルの図。OpticStudio と同じく左下）
     if view.nav {
-        crate::widgets::scale_bar::draw(
+        lensbench_gui_kit::widgets::scale_bar::draw(
             &painter,
             rect.left_bottom() + egui::vec2(12.0, -6.0),
             Align2::LEFT_BOTTOM,
@@ -188,7 +191,7 @@ pub(super) fn figure(
         );
     }
     if view.nav {
-        crate::widgets::paint_zoom_tools(ui, resp);
+        lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
     interact(ui, resp, combo, dv, view, &h, xf.s);
@@ -1171,7 +1174,7 @@ fn interact(
     if resp.drag_started_by(egui::PointerButton::Primary)
         && view.nav
         && ui.input(|i| i.any_touches())
-        && !crate::widgets::box_zooming(ui, resp)
+        && !lensbench_gui_kit::widgets::box_zooming(ui, resp)
         && h.el.is_none()
         && h.dim.is_none()
         && h.num.is_none()
@@ -1184,7 +1187,7 @@ fn interact(
     if touch_pan {
         if resp.dragged() {
             // 2 本指の間は pan_zoom が指の中心の動きで動かす
-            if crate::widgets::multi_touch(ui).is_none() {
+            if lensbench_gui_kit::widgets::multi_touch(ui).is_none() {
                 view.pan += resp.drag_delta();
             }
         } else {
@@ -1192,8 +1195,8 @@ fn interact(
         }
     }
     // 移動・囲んで拡大のドラッグは要素を選ぶ・動かす役をしない
-    let pan_drag =
-        view.nav && (touch_pan || panning(ui, resp) || crate::widgets::box_zooming(ui, resp));
+    let pan_drag = view.nav
+        && (touch_pan || panning(ui, resp) || lensbench_gui_kit::widgets::box_zooming(ui, resp));
     // 寸法の数字（Alt なら寸法線も）のドラッグはその間隔を増減する（表のセルの Alt+ドラッグと同じ量）
     let dd = egui::Id::unique("lensbench-dim-drag");
     let dim_hit = h.num.or(h.dim.filter(|_| ui.input(|i| i.modifiers.alt)));
@@ -1231,7 +1234,7 @@ fn interact(
             view.gap_to(
                 c,
                 g,
-                crate::widgets::num::drag_value(v0, dx, false).max(0.0),
+                lensbench_gui_kit::widgets::num::drag_value(v0, dx, false).max(0.0),
             );
         }
         return;
@@ -1297,7 +1300,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
             if !*focused || te.gained_focus() {
                 // 全選択（打てば今の数字が置き換わる。表のセルと同じ）。打ち込みで始めたら後ろにカーソル
                 let typed = ui.data_mut(|d| d.remove_temp::<bool>(te_id.with("typed")));
-                crate::widgets::cell::start(ui, &te, text, typed != Some(true));
+                lensbench_gui_kit::widgets::cell::start(ui, &te, text, typed != Some(true));
                 *focused = true;
             } else if te.lost_focus() {
                 let (esc, enter) =

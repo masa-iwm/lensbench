@@ -32,9 +32,9 @@ use egui::{RichText, Ui};
 use lensbench_engine::session::views;
 use serde_json::{json, Map, Value};
 
-use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
-use crate::theme;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 表の 1 行（1 つの面）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1315,7 +1315,7 @@ fn popup(ui: &mut Ui, r: &egui::Response, id: &str, add: impl FnOnce(&mut Ui)) {
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_min_width(220.0);
-            crate::widgets::menu::scroll(ui, add);
+            lensbench_gui_kit::widgets::menu::scroll(ui, add);
         });
 }
 

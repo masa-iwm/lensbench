@@ -9,10 +9,10 @@ use egui::{RichText, Ui};
 use egui_plot::{Line, Plot};
 use serde_json::{json, Map, Value};
 
-use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
-use crate::theme;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
 
 mod fields;
 mod keys;
@@ -148,7 +148,7 @@ pub(crate) struct OptPanel {
     pub gen: u64,
     /// 変数・項の表の選択と書き換え中の文字
     #[serde(skip)]
-    pub vars_sheet: crate::widgets::sheet::SheetState,
+    pub vars_sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     #[serde(skip)]
     pub terms_sheet: TermsState,
     /// 走らせたときの項（結果の値をどの行に出すか。行が変わったら出さない）
@@ -634,7 +634,7 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
             names: pp::names(&c.sys, set),
             multi,
         };
-        crate::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
+        lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
     }
     ui.horizontal_wrapped(|ui| {
         let (_, mut enter) = pp::edit(
@@ -727,7 +727,7 @@ pub(crate) fn merit_ui(ui: &mut Ui, p: &mut OptPanel, vals: bool, weak: egui::Co
 /// 評価関数の項の表の選択と、パラメータの列を畳んだか
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TermsState {
-    pub sheet: crate::widgets::sheet::SheetState,
+    pub sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     /// P1..Pn の列を畳んで要約の 1 列にする
     pub fold: bool,
 }
@@ -768,7 +768,7 @@ pub(crate) fn terms_ui(
             fold: st.fold,
         };
         // 畳んだ表と開いた表で列の幅を別に覚える
-        crate::widgets::sheet::show(ui, (id, "terms", st.fold), &mut st.sheet, &mut ts);
+        lensbench_gui_kit::widgets::sheet::show(ui, (id, "terms", st.fold), &mut st.sheet, &mut ts);
     }
     ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_id_salt((id, "new_term"))
@@ -829,7 +829,7 @@ fn history_plot(ui: &mut Ui, h: &[f64]) {
     let plot = Plot::new("opt_history")
         .height(140.0)
         .x_axis_label(tr("Iteration"));
-    crate::plot_tools::nav(ui, plot, true, |pu| pu.line(Line::new("", pts)));
+    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pu| pu.line(Line::new("", pts)));
 }
 
 fn stop_label(s: &str) -> &'static str {

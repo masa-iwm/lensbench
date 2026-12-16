@@ -229,7 +229,7 @@ impl Core {
             match out.inner {
                 Some(ResOut::Shot(copy)) => {
                     self.shot = Some((id, copy, r.cmd.clone()));
-                    crate::image_util::request_screenshot(ui.ctx());
+                    lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
                 }
                 Some(ResOut::Save(d, text)) => {
                     match self.saves.push(
@@ -301,7 +301,7 @@ impl Core {
         // スポット以外の図（描けない結果なら表）。スポットも比べる相手があれば図の記述で重ねる
         if fig && (r.cmd != "spot" || cmp.is_some()) {
             // 粗い格子の下書きの間は図の右クリックの画像・データの写しも止める
-            crate::widgets::fig_nav::set_exports(ui.ctx(), r.coarse.shown.is_none());
+            lensbench_gui_kit::widgets::fig_nav::set_exports(ui.ctx(), r.coarse.shown.is_none());
             let drawn = egui::ScrollArea::vertical()
                 .id_salt(("fig", id))
                 .auto_shrink([false, false])
@@ -309,7 +309,7 @@ impl Core {
                     figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
                 })
                 .inner;
-            crate::widgets::fig_nav::set_exports(ui.ctx(), true);
+            lensbench_gui_kit::widgets::fig_nav::set_exports(ui.ctx(), true);
             if drawn {
                 return;
             }
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn coat_notes_pick_coating_warnings() {
         let _g = crate::serve_lock();
-        crate::i18n::set(crate::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
         let v = serde_json::json!({"warnings": [
             "field 1: undersampled",
             "coating AR: the registered coating catalog X is used; AR in the coating file is not used",

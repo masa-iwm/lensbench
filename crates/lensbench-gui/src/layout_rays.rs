@@ -7,7 +7,7 @@ use lensbench_engine::{LayoutExportReq, LayoutReq};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::i18n::{n_, tr};
+use lensbench_gui_kit::i18n::{n_, tr};
 
 /// 光線の並び（serve の fan。空は既定: 2D は見る面の向きの扇、3D は ring）
 const FANS: &[(&str, &str)] = &[
@@ -215,7 +215,7 @@ impl RaySet {
             zero_auto(ui, &mut self.rings, 1..=256, lbl.id);
             let lbl = ui.label(tr("Ray tube radius [mm]"));
             ui.add(
-                crate::widgets::Num::new(&mut self.tube)
+                lensbench_gui_kit::widgets::Num::new(&mut self.tube)
                     .range(0.0..=100.0)
                     .custom_formatter(|x, _| {
                         if x <= 0.0 {
@@ -236,7 +236,7 @@ impl RaySet {
             let lbl = ui.label(tr("Text size [px]"));
             zero_auto(ui, &mut self.note_size, 4..=200, lbl.id);
             let lbl = ui.label(tr("Decimals"));
-            ui.add(crate::widgets::Num::new(&mut self.note_digits).range(0..=6))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut self.note_digits).range(0..=6))
                 .labelled_by(lbl.id);
             if !self.is_default() && ui.small_button(tr("Reset to default")).clicked() {
                 *self = RaySet::default();
@@ -285,7 +285,7 @@ fn zero_auto(ui: &mut Ui, x: &mut usize, range: std::ops::RangeInclusive<usize>,
     let (lo, hi) = (*range.start(), *range.end());
     let mut r = ui
         .add(
-            crate::widgets::Num::new(x)
+            lensbench_gui_kit::widgets::Num::new(x)
                 .range(0..=hi)
                 .custom_formatter(|v, _| {
                     if v < 0.5 {

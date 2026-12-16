@@ -12,9 +12,9 @@ use std::collections::HashMap;
 use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
-use crate::i18n::{n_, tr, trf};
 use crate::lens_data::Act;
-use crate::theme;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
 
 /// 面データの typ（serde の名前）と .zmx の名前
 const TYP_NAMES: &[(&str, &str)] = &[
@@ -194,7 +194,7 @@ fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
                 let name = tr(ap_field_label(key));
                 ui.label(RichText::new(name).small());
                 let r = ui
-                    .add(crate::widgets::Num::new(&mut x).max_decimals(8))
+                    .add(lensbench_gui_kit::widgets::Num::new(&mut x).max_decimals(8))
                     .accessible_name(name);
                 if r.changed() {
                     vals.insert(key.to_string(), json!(x));
@@ -221,7 +221,7 @@ fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), cur: &Value) -> Option<
             let unit = if i < 2 { "" } else { "°" };
             let r = ui
                 .add(
-                    crate::widgets::Num::new(&mut d[i])
+                    lensbench_gui_kit::widgets::Num::new(&mut d[i])
                         .max_decimals(8)
                         .prefix(format!("{n} "))
                         .suffix(unit),
@@ -342,7 +342,7 @@ pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
                 for (i, a) in axis.iter_mut().enumerate() {
                     changed |= ui
                         .add(
-                            crate::widgets::Num::new(a)
+                            lensbench_gui_kit::widgets::Num::new(a)
                                 .max_decimals(6)
                                 .prefix(["x ", "y ", "z "][i]),
                         )
@@ -383,7 +383,11 @@ fn nums_text(v: &Value) -> String {
     v.as_array()
         .map(|a| {
             a.iter()
-                .map(|x| crate::widgets::json_num(x).map(full).unwrap_or_default())
+                .map(|x| {
+                    lensbench_gui_kit::widgets::json_num(x)
+                        .map(full)
+                        .unwrap_or_default()
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         })

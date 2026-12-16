@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 use crate::catalog::LensRow;
-use crate::i18n::{tr, trf};
+use lensbench_gui_kit::i18n::{tr, trf};
 
 /// 補足のカタログを置くフォルダ（ネイティブは設定のフォルダの `catalog-fill`）
 #[cfg(not(target_arch = "wasm32"))]
@@ -937,7 +937,7 @@ impl FillWin {
                 }
                 Err(e) => {
                     ui.colored_label(
-                        crate::theme::error(ui.visuals()),
+                        lensbench_gui_kit::theme::error(ui.visuals()),
                         lensbench_core::i18n::tr(e),
                     );
                 }
@@ -1033,14 +1033,14 @@ impl FillWin {
         });
         if out.is_none() {
             ui.colored_label(
-                crate::theme::error(ui.visuals()),
+                lensbench_gui_kit::theme::error(ui.visuals()),
                 tr("No settings folder for the supplement catalog"),
             );
         }
         if let Some((n, err)) = &self.note {
             ui.colored_label(
                 if *err {
-                    crate::theme::error(ui.visuals())
+                    lensbench_gui_kit::theme::error(ui.visuals())
                 } else {
                     ui.visuals().text_color()
                 },

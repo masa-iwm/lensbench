@@ -11,7 +11,7 @@ use std::ops::RangeInclusive;
 use egui::{Key, Modifiers, Response, Ui, Widget};
 
 /// キーで数を増減する刻み（素で 0.1、Shift で 1、Ctrl（⌘）で 0.01。整数は 1、Shift で 10）
-pub(crate) fn key_step(m: Modifiers, int: bool) -> f64 {
+pub fn key_step(m: Modifiers, int: bool) -> f64 {
     match (int, m.shift, m.ctrl || m.command) {
         (true, true, _) => 10.0,
         (true, false, _) => 1.0,
@@ -22,11 +22,11 @@ pub(crate) fn key_step(m: Modifiers, int: bool) -> f64 {
 }
 
 /// PageUp/PageDown は矢印の何倍か
-pub(crate) const PAGE: f64 = 10.0;
+pub const PAGE: f64 = 10.0;
 
 /// 押された Alt+↑↓（1）・PageUp/PageDown（[`PAGE`]）を足した数（↑ が +）と、そのときの修飾キー。
 /// 押されていなければ None。キーは取る
-pub(crate) fn take_alt_arrows(ui: &Ui) -> Option<(f64, Modifiers)> {
+pub fn take_alt_arrows(ui: &Ui) -> Option<(f64, Modifiers)> {
     ui.input_mut(|i| {
         let mut n = 0.0;
         let mut mods = None;
@@ -58,7 +58,7 @@ pub(crate) fn take_alt_arrows(ui: &Ui) -> Option<(f64, Modifiers)> {
 }
 
 /// ドラッグした距離 dx [点] での値。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1
-pub(crate) fn drag_value(start: f64, dx: f32, int: bool) -> f64 {
+pub fn drag_value(start: f64, dx: f32, int: bool) -> f64 {
     if int {
         return (start + (dx as f64) * 0.1).round().max(0.0);
     }
@@ -70,7 +70,7 @@ pub(crate) fn drag_value(start: f64, dx: f32, int: bool) -> f64 {
 }
 
 /// ドラッグの 1 点あたりの量（今の値の桁の 1/100、0 は 0.01）
-pub(crate) fn drag_speed(x: f64) -> f64 {
+pub fn drag_speed(x: f64) -> f64 {
     let a = x.abs();
     if a > 0.0 && a.is_finite() {
         10f64.powf(a.log10().floor() - 2.0)
@@ -80,7 +80,7 @@ pub(crate) fn drag_speed(x: f64) -> f64 {
 }
 
 /// キーの増減の値（d を足し、浮動小数の端数を丸める。整数は 0 以上）
-pub(crate) fn nudge(x: f64, d: f64, int: bool) -> f64 {
+pub fn nudge(x: f64, d: f64, int: bool) -> f64 {
     if int {
         return (x + d).round().max(0.0);
     }
@@ -91,7 +91,7 @@ type Fmt<'a> = Box<dyn 'a + Fn(f64, RangeInclusive<usize>) -> String>;
 type Parse<'a> = Box<dyn 'a + Fn(&str) -> Option<f64>>;
 
 /// パネルの数の欄。egui の DragValue と同じ書き方で、ドラッグの速さ・Alt+↑↓ をどこでも同じにする
-pub(crate) struct Num<'a> {
+pub struct Num<'a> {
     get_set: Box<dyn 'a + FnMut(Option<f64>) -> f64>,
     int: bool,
     range: RangeInclusive<f64>,
@@ -103,7 +103,7 @@ pub(crate) struct Num<'a> {
 }
 
 impl<'a> Num<'a> {
-    pub(crate) fn new<N: egui::emath::Numeric>(v: &'a mut N) -> Self {
+    pub fn new<N: egui::emath::Numeric>(v: &'a mut N) -> Self {
         Self {
             get_set: Box::new(move |x| {
                 if let Some(x) = x {
@@ -121,27 +121,27 @@ impl<'a> Num<'a> {
         }
     }
 
-    pub(crate) fn range<N: egui::emath::Numeric>(mut self, r: RangeInclusive<N>) -> Self {
+    pub fn range<N: egui::emath::Numeric>(mut self, r: RangeInclusive<N>) -> Self {
         self.range = r.start().to_f64()..=r.end().to_f64();
         self
     }
 
-    pub(crate) fn prefix(mut self, s: impl ToString) -> Self {
+    pub fn prefix(mut self, s: impl ToString) -> Self {
         self.prefix = s.to_string();
         self
     }
 
-    pub(crate) fn suffix(mut self, s: impl ToString) -> Self {
+    pub fn suffix(mut self, s: impl ToString) -> Self {
         self.suffix = s.to_string();
         self
     }
 
-    pub(crate) fn max_decimals(mut self, n: usize) -> Self {
+    pub fn max_decimals(mut self, n: usize) -> Self {
         self.max_decimals = Some(n);
         self
     }
 
-    pub(crate) fn custom_formatter(
+    pub fn custom_formatter(
         mut self,
         f: impl 'a + Fn(f64, RangeInclusive<usize>) -> String,
     ) -> Self {
@@ -149,7 +149,7 @@ impl<'a> Num<'a> {
         self
     }
 
-    pub(crate) fn custom_parser(mut self, f: impl 'a + Fn(&str) -> Option<f64>) -> Self {
+    pub fn custom_parser(mut self, f: impl 'a + Fn(&str) -> Option<f64>) -> Self {
         self.parse = Some(Box::new(f));
         self
     }

@@ -1,7 +1,7 @@
 //! 面タイプの名前（lens_data.rs から分けた）
 
 use super::{type_matches, Col};
-use crate::i18n::{n_, tr};
+use lensbench_gui_kit::i18n::{n_, tr};
 
 /// 面タイプの名前と説明（種類の列の候補）
 pub(crate) const TYPE_NAMES: &[(&str, &str)] = &[
@@ -67,7 +67,7 @@ pub(super) fn list_choices(
         let (mut exact, mut head, mut rest) = (Vec::new(), Vec::new(), Vec::new());
         for (n, d) in all {
             let u = n.to_uppercase();
-            match crate::widgets::match_rank(&u, &d.to_uppercase(), &q) {
+            match lensbench_gui_kit::widgets::match_rank(&u, &d.to_uppercase(), &q) {
                 Some(true) if u == q => exact.push((n, d)),
                 Some(true) => head.push((n, d)),
                 Some(false) => rest.push((n, d)),

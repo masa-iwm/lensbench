@@ -79,26 +79,23 @@ use serde_json::{json, Map, Value};
 #[path = "app_combo_ops.rs"]
 mod combo_ops;
 
-use crate::argform;
 use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
-use crate::combo;
 use crate::combo_doc::Snap;
-use crate::figures;
-use crate::i18n::{self, n_, tr, trf, Lang};
 use crate::json_view::{self, fmt_num};
 use crate::layout::{self, AnaCfg, Kind, Layout, OsWin, Pane, Preset, View};
-use crate::lens_data;
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
-use crate::palette::{Item, Palette};
 use crate::plots::{self, SpotRays, SysInfo};
-use crate::split;
-use crate::theme::{self, Look, Mode};
 use crate::tour::{Args, Step, Tour};
 use crate::worker::{
     get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, Engine, GetReq, LayoutReq,
     Tag, TraceReq, Worker,
 };
+use crate::{argform, combo, figures, i18n, lens_data, split};
+use lensbench_gui_kit::i18n::{n_, tr, trf, Lang};
+use lensbench_gui_kit::palette::{Item, Palette};
+use lensbench_gui_kit::theme::{self, Look, Mode};
+use lensbench_gui_kit::{fonts, image_util, widgets};
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
 #[derive(Serialize, Deserialize)]
@@ -1058,7 +1055,7 @@ impl Core {
                 if let Some(d) = &self.d.layout_data {
                     if copy_menu(ui, &d.json, true) {
                         self.shot = Some((id, true, "layout".into()));
-                        crate::image_util::request_screenshot(ui.ctx());
+                        image_util::request_screenshot(ui.ctx());
                     }
                 }
             });
@@ -1484,15 +1481,15 @@ fn add_kinds() -> Vec<Kind> {
 
 impl App {
     pub(crate) fn new(cc: &eframe::CreationContext<'_>, args: Args) -> App {
-        let font = crate::fonts::install(&cc.egui_ctx);
+        let font = fonts::install(&cc.egui_ctx);
         crate::files::set_ctx(&cc.egui_ctx);
         #[cfg(not(target_arch = "wasm32"))]
         crate::files::set_owner(cc);
         let (s, ses) = load_settings(cc, &args);
         i18n::set(s.lang);
-        crate::fonts::follow_lang(&cc.egui_ctx);
+        fonts::follow_lang(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, &s.look);
-        crate::widgets::a11y::install(&cc.egui_ctx);
+        widgets::a11y::install(&cc.egui_ctx);
         s.cad_store.apply();
         // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）
         let c = Core::new(
@@ -1969,16 +1966,16 @@ impl App {
         }
         let app = self.c.shot.clone();
         let app = app.map(|(id, c, n)| (self.c.fig_rects.get(&id).copied(), c, n));
-        let Some((r, copy, cmd, fig)) = crate::widgets::fig_nav::shot_or(ctx, app) else {
+        let Some((r, copy, cmd, fig)) = widgets::fig_nav::shot_or(ctx, app) else {
             return;
         };
-        let Some(img) = crate::image_util::take_screenshot(ctx) else {
+        let Some(img) = image_util::take_screenshot(ctx) else {
             return;
         };
         self.c.shot = None;
-        crate::widgets::fig_nav::clear_shot(ctx, fig);
+        widgets::fig_nav::clear_shot(ctx, fig);
         let ppp = ctx.pixels_per_point();
-        let Some(part) = r.and_then(|r| crate::image_util::crop_image(&img, r, ppp)) else {
+        let Some(part) = r.and_then(|r| image_util::crop_image(&img, r, ppp)) else {
             return;
         };
         if copy {
@@ -1990,7 +1987,7 @@ impl App {
             .add_filter("PNG", &["png"])
             .set_file_name(format!("{cmd}.png"));
         self.c.save_as(d, move |c, p| {
-            match crate::image_util::png_bytes(&part)
+            match image_util::png_bytes(&part)
                 .and_then(|b| lensbench_core::vfs::write(&p, b).map_err(|e| e.to_string()))
             {
                 Ok(()) => c.info(trf("Saved to {}", &[&p.display()])),
@@ -2004,7 +2001,7 @@ impl App {
         if self.c.print_shot.is_none() {
             return false;
         }
-        let Some(img) = crate::image_util::take_screenshot(ctx) else {
+        let Some(img) = image_util::take_screenshot(ctx) else {
             return true;
         };
         let Some((id, cmd, mut doc)) = self.c.print_shot.take() else {
@@ -2015,9 +2012,9 @@ impl App {
             .c
             .fig_rects
             .get(&id)
-            .and_then(|r| crate::image_util::crop_image(&img, *r, ppp))
+            .and_then(|r| image_util::crop_image(&img, *r, ppp))
             .ok_or_else(|| tr("The figure is not on the screen").to_string())
-            .and_then(|part| crate::image_util::png_bytes(&part))
+            .and_then(|part| image_util::png_bytes(&part))
         {
             Ok(b) => {
                 doc.png = Some(b);
@@ -2026,8 +2023,8 @@ impl App {
             Err(e) => self.c.fail(e),
         }
         // 同じ写しを待っていたほかの頼み（図の画像のコピーなど）は写しを頼み直す
-        if self.c.shot.is_some() || crate::widgets::fig_nav::pending_shot(ctx).is_some() {
-            crate::image_util::request_screenshot(ctx);
+        if self.c.shot.is_some() || widgets::fig_nav::pending_shot(ctx).is_some() {
+            image_util::request_screenshot(ctx);
         }
         true
     }
@@ -2054,7 +2051,7 @@ impl eframe::App for App {
         self.show_dialogs(ctx);
         self.tour_frame(ctx);
         self.flush_fx(ctx);
-        crate::widgets::soft_kbd::end_frame(ctx);
+        widgets::soft_kbd::end_frame(ctx);
         timing::frame_done(ctx, t0);
         self.perf_frame(ctx, t0);
     }
@@ -2219,7 +2216,7 @@ impl Overlay {
                 for (i, l) in ["z", vert].into_iter().enumerate() {
                     let lbl = ui.weak(l);
                     changed |= ui
-                        .add(crate::widgets::Num::new(&mut self.offset[i]).suffix(" mm"))
+                        .add(widgets::Num::new(&mut self.offset[i]).suffix(" mm"))
                         .labelled_by(lbl.id)
                         .changed();
                 }

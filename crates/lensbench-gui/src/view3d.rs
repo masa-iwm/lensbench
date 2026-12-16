@@ -8,8 +8,8 @@
 use egui::{Color32, Key, Pos2, Stroke, Ui, Vec2};
 use serde_json::Value;
 
-use crate::i18n::tr;
-use crate::theme;
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::theme;
 
 /// 3D の場面（serve の結果を読んだもの）
 #[derive(Debug, Clone, Default)]
@@ -229,7 +229,7 @@ pub(crate) enum Click3 {
 
 /// 図の中の 3D 表示。クリックしたもの（要素か機構部品か何も無い所）を返す。mech_sel は選んでいる機構部品の名前。
 /// `pick_mech` が false（組合せでない図）なら機構部品は選べず、その網は面の範囲を持つ要素のものにする
-/// `full` はパネルいっぱいの図（素のホイールで拡大縮小。[`crate::widgets::NavOpts::full`]）
+/// `full` はパネルいっぱいの図（素のホイールで拡大縮小。[`lensbench_gui_kit::widgets::NavOpts::full`]）
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show(
     ui: &mut Ui,
@@ -263,19 +263,19 @@ pub(crate) fn show(
     let base = cam.scale(inner.size(), sc.half, sc.radius) / cam.zoom;
     // 拡大・移動・全体表示・戻るはほかの図と同じ操作（widgets::pan_zoom）。左ドラッグは回す（Shift+左は移動）、
     // 矢印は回す。右下の＋・－・囲んで拡大（Ctrl＋左ドラッグでも）は図の中心で拡大する
-    let opts = crate::widgets::NavOpts {
+    let opts = lensbench_gui_kit::widgets::NavOpts {
         full,
         arrows: false,
-        ..crate::widgets::NavOpts::FIGURE
+        ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
-    let pz = crate::widgets::pan_zoom(ui, resp, opts);
+    let pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
     // 戻る・進むはこのフレームのほかの操作を当てない。回すドラッグも戻れるように始めに覚える
-    let swapped = crate::widgets::fig_nav::history(ui, resp, &pz, &mut cam);
+    let swapped = lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut cam);
     if !swapped && resp.drag_started() && !pz.changes() {
-        crate::widgets::fig_nav::history_push(ui, resp, &cam);
+        lensbench_gui_kit::widgets::fig_nav::history_push(ui, resp, &cam);
     }
     if swapped {
-    } else if resp.dragged() && !crate::widgets::box_zooming(ui, resp) {
+    } else if resp.dragged() && !lensbench_gui_kit::widgets::box_zooming(ui, resp) {
         let d = resp.drag_delta();
         if pan_mode || pz.pan != egui::Vec2::ZERO {
             cam.pan += d / (base * cam.zoom * sc.radius);
@@ -492,7 +492,7 @@ pub(crate) fn show(
         }
     }
     // 縮尺（正射影なので図のどこでも同じ。OpticStudio と同じく左下）
-    crate::widgets::scale_bar::draw(
+    lensbench_gui_kit::widgets::scale_bar::draw(
         &painter,
         rect.left_bottom() + Vec2::new(12.0, -6.0),
         egui::Align2::LEFT_BOTTOM,
@@ -512,7 +512,7 @@ pub(crate) fn show(
         weak,
     );
 
-    crate::widgets::paint_zoom_tools(ui, resp);
+    lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
 
     // 要素を指す: 手前から、点を含む三角形
     let pointer = resp.hover_pos();

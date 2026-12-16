@@ -267,7 +267,7 @@ impl Core {
         let price = info.price.map(fmt_num).unwrap_or_default();
         if let Some(t) = text_cell(ui, id("price"), tr("Price"), &price, 70.0) {
             out = Some(
-                crate::widgets::parse_num(&t, tr("Price"))
+                lensbench_gui_kit::widgets::parse_num(&t, tr("Price"))
                     .map(|x| it.edit(parts, by_place, |p| p.price = x)),
             );
         }

@@ -149,7 +149,8 @@ pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f
         r.min = on.then_some(default.0);
     }
     if let Some(m) = r.min.as_mut() {
-        ui.add(crate::widgets::Num::new(m)).labelled_by(c.id);
+        ui.add(lensbench_gui_kit::widgets::Num::new(m))
+            .labelled_by(c.id);
     }
     let mut on = r.max.is_some();
     let c = ui.checkbox(&mut on, tr("Max"));
@@ -157,7 +158,8 @@ pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f
         r.max = on.then_some(default.1);
     }
     if let Some(m) = r.max.as_mut() {
-        ui.add(crate::widgets::Num::new(m)).labelled_by(c.id);
+        ui.add(lensbench_gui_kit::widgets::Num::new(m))
+            .labelled_by(c.id);
     }
 }
 
@@ -243,8 +245,8 @@ pub(super) fn filter_rows(
             })
             .response
             .accessible_name(tr("Vendor"));
-        let w = crate::widgets::combos_width(ui, 1, 40.0);
-        crate::widgets::wrap_before(ui, w);
+        let w = lensbench_gui_kit::widgets::combos_width(ui, 1, 40.0);
+        lensbench_gui_kit::widgets::wrap_before(ui, w);
         ui.label(tr("Type"));
         kind_combo(ui, q, kinds);
         ui.separator();
@@ -269,7 +271,7 @@ pub(super) fn filter_rows(
                 .hint_text(tr("e.g. wavelength_nm=633"))
                 .desired_width(160.0),
         );
-        crate::widgets::name_field(&r, tr("e.g. wavelength_nm=633"), &q.spec);
+        lensbench_gui_kit::widgets::name_field(&r, tr("e.g. wavelength_nm=633"), &q.spec);
         r.on_hover_text(tr(
             "Spec conditions (space separated, all must hold): name (present), name=value (numbers equal, range specs contain, strings contain), name=a..b, name>=value, <=, >, <. efl, diameter and thickness also compare the list values. Example: wavelength_nm=633 extinction_ratio>=1000",
         ));

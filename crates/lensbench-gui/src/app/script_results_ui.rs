@@ -291,7 +291,7 @@ fn export_menu(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
     use crate::script_results::table_text;
     let mut act = None;
     let name = x.name.clone();
-    crate::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| match &x.shown {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| match &x.shown {
         Shown::Table { columns, rows } => {
             if ui.button(tr("Text (tab-separated)")).clicked() {
                 act = Some(ResultAct::Copy(table_text(columns, rows, '\t')));
@@ -315,7 +315,7 @@ fn export_menu(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
             }
         }
     });
-    crate::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| match &x.shown {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| match &x.shown {
         Shown::Table { columns, rows } => {
             if ui.button(tr("CSV…")).clicked() {
                 act = Some(ResultAct::Save(
@@ -358,7 +358,7 @@ impl Core {
                     self.fig_rects.insert(id, r);
                 }
                 self.shot = Some((id, copy, name));
-                crate::image_util::request_screenshot(ui.ctx());
+                lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
             }
             ResultAct::OpenSystem(x) => {
                 self.msgs.push(Msg::OpenFile(x.path));

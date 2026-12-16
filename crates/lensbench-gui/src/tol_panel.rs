@@ -10,12 +10,12 @@ use egui::{RichText, Ui};
 use egui_plot::{Line, Plot, PlotPoints};
 use serde_json::{json, Map, Value};
 
-use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{self as op, section, text_of, OptPanel};
 use crate::param_pick::{self as pp, Set};
-use crate::theme;
-use crate::widgets::sheet::{self, SheetState};
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 
 mod fields;
 #[cfg(test)]
@@ -210,7 +210,7 @@ impl TolPanel {
                 ("tilt", &g.tilt),
                 ("shift", &g.shift),
             ] {
-                if let Some(x) = crate::widgets::parse_num(v, &format!("{n} {k}"))? {
+                if let Some(x) = lensbench_gui_kit::widgets::parse_num(v, &format!("{n} {k}"))? {
                     o.insert(k.into(), json!(x));
                 }
             }
@@ -543,7 +543,7 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
         };
         sheet::show(ui, "tol_lenses", &mut p.lens_sheet, &mut ls);
     }
-    crate::widgets::menu::menu_button(ui, tr("Add lens"), |ui| {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add lens"), |ui| {
         for u in &c.units {
             if ui.button(u).clicked() {
                 p.lenses.push(LensRow {
@@ -568,7 +568,7 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
         };
         sheet::show(ui, "tol_groups", &mut p.group_sheet, &mut gs);
     }
-    crate::widgets::menu::menu_button(ui, tr("Add group"), |ui| {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add group"), |ui| {
         for u in &c.units {
             if ui.button(u).clicked() {
                 p.groups.push(GroupRow {
@@ -763,7 +763,7 @@ fn comps_ui(
                     ui.end_row();
                 }
             });
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
         });
     if !r.tilt_magnitudes.is_empty() {
         ui.label(
@@ -805,18 +805,23 @@ fn comps_ui(
             .enumerate()
             .map(|(i, &x)| [x, 100.0 * (i + 1) as f64 / n])
             .collect();
-        crate::plot_tools::nav(ui, plot.y_axis_label(tr("Cumulative [%]")), true, |pu| {
-            pu.line(Line::new(tr("Cumulative distribution"), pts));
-            if let Some(x) = nom {
-                pu.vline(egui_plot::VLine::new(tr("Nominal"), x));
-            }
-        });
+        lensbench_gui_kit::plot_tools::nav(
+            ui,
+            plot.y_axis_label(tr("Cumulative [%]")),
+            true,
+            |pu| {
+                pu.line(Line::new(tr("Cumulative distribution"), pts));
+                if let Some(x) = nom {
+                    pu.vline(egui_plot::VLine::new(tr("Nominal"), x));
+                }
+            },
+        );
     } else {
         let bars: Vec<egui_plot::Bar> = histogram(&d.values)
             .into_iter()
             .map(|(x0, w, c)| egui_plot::Bar::new(x0 + w / 2.0, c as f64).width(w))
             .collect();
-        crate::plot_tools::nav(ui, plot.y_axis_label(tr("Trials")), true, |pu| {
+        lensbench_gui_kit::plot_tools::nav(ui, plot.y_axis_label(tr("Trials")), true, |pu| {
             pu.bar_chart(egui_plot::BarChart::new(tr("Histogram"), bars));
             if let Some(x) = nom {
                 pu.vline(egui_plot::VLine::new(tr("Nominal"), x));
@@ -893,7 +898,7 @@ fn result_ui(
                     ui.end_row();
                 }
             });
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
         });
     if let Some(e) = r.rss_estimate {
         ui.label(
@@ -934,7 +939,7 @@ fn result_ui(
             .height(180.0)
             .x_axis_label(tr("Merit function"))
             .y_axis_label(tr("Cumulative [%]"));
-        crate::plot_tools::nav(ui, plot, true, |pu| {
+        lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pu| {
             pu.line(Line::new(tr("Cumulative distribution"), pts));
             if let Some(x) = nom_merit {
                 pu.vline(egui_plot::VLine::new(tr("Nominal"), x));

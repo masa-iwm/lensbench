@@ -12,9 +12,9 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 use crate::combo_tree::CB_FIELD;
-use crate::i18n::{tr, trf};
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 mod cells;
 mod edits;
@@ -44,7 +44,7 @@ pub(crate) struct View {
     /// 面の値の基本の値（今の系から読めたとき覚えておく。今の状態が上書きしているときに使う）
     pub base_cache: HashMap<Face, Value>,
     /// 表の選択と書き換え中の文字
-    pub sheet: crate::widgets::sheet::SheetState,
+    pub sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
     pub pending: Vec<McEdit>,
 }
@@ -718,7 +718,7 @@ fn next_config_name(c: &dyn McRead) -> String {
 fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
     let add: std::cell::RefCell<Option<Item>> = Default::default();
     let comment = std::cell::Cell::new(false);
-    crate::widgets::menu::menu_button(ui, tr("+ Row"), |ui| {
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("+ Row"), |ui| {
         // 表にある行（欄を開いているときだけ求める）
         let shown = items(c, false, &view.pinned);
         // まだ表に無い行の欄（押すとその行を足す）
@@ -736,7 +736,7 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
             tr("Other system values"),
         ];
         for (g, name) in groups.into_iter().enumerate() {
-            crate::widgets::menu::menu_button(ui, name, |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, name, |ui| {
                 for q in sys.iter().filter(|q| q.group() == g) {
                     pick(ui, Item::Sys(*q), q.label());
                 }
@@ -754,7 +754,7 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
         }
         for e in &es {
             let id = &e.id;
-            crate::widgets::menu::menu_button(ui, el_name(c, id), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, el_name(c, id), |ui| {
                 if e.on {
                     pick(ui, Item::On(id.clone()), tr("ON / OFF").into());
                 }
@@ -828,33 +828,37 @@ fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, view: &mut View, add: &mut dyn
             ),
             None => trf("Surface {}", &[&(i + 1)]),
         };
-        crate::widgets::menu::menu_button(ui, label, |ui| fields(ui, i, add));
+        lensbench_gui_kit::widgets::menu::menu_button(ui, label, |ui| fields(ui, i, add));
     }
     // 座標ブレーク（座標ブレークだけを数えた番号）: 無視と偏心・傾き
     let ncb = (0..999)
         .take_while(|&i| now(&face(i, &format!("{CB_FIELD}cb"), None)).is_some())
         .count();
     for i in 0..ncb {
-        crate::widgets::menu::menu_button(ui, trf("Coordinate break {}", &[&(i + 1)]), |ui| {
-            let ign = format!("{CB_FIELD}ignore");
-            if ui.button(field_label(&ign, None)).clicked() {
-                add(face(i, &ign, None));
-                ui.close();
-            }
-            for (k, name) in PLACE.iter().enumerate() {
-                if ui.button(*name).clicked() {
-                    add(face(i, &format!("{CB_FIELD}cb"), Some(k)));
+        lensbench_gui_kit::widgets::menu::menu_button(
+            ui,
+            trf("Coordinate break {}", &[&(i + 1)]),
+            |ui| {
+                let ign = format!("{CB_FIELD}ignore");
+                if ui.button(field_label(&ign, None)).clicked() {
+                    add(face(i, &ign, None));
                     ui.close();
                 }
-            }
-        });
+                for (k, name) in PLACE.iter().enumerate() {
+                    if ui.button(*name).clicked() {
+                        add(face(i, &format!("{CB_FIELD}cb"), Some(k)));
+                        ui.close();
+                    }
+                }
+            },
+        );
     }
     if n == 0 {
         // 今の系に無い要素（OFF など）は面の番号を打つ
         ui.horizontal(|ui| {
             ui.label(tr("Surface"));
             let mut k = view.add_surf + 1;
-            ui.add(crate::widgets::Num::new(&mut k).range(1..=999))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
                 .on_hover_text(tr(
                     "Surfaces are counted within the element from 1, without coordinate breaks. Every configuration starts with its current value",
                 ));
@@ -972,7 +976,7 @@ pub(crate) fn ui(
         ranges,
         acts: Default::default(),
     };
-    changed |= crate::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);
+    changed |= lensbench_gui_kit::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);
     let acts = sh.acts.take();
     let mut head = None;
     for a in acts {
@@ -1122,9 +1126,9 @@ fn pick_menu(
             }
         }
     };
-    crate::widgets::menu::menu_button(ui, tr("Pick up from"), |ui| confs(ui, ""));
+    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Pick up from"), |ui| confs(ui, ""));
     if !rows.is_empty() {
-        crate::widgets::menu::menu_button(ui, tr("Pick up from another row"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Pick up from another row"), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(360.0)
                 .show(ui, |ui| {
@@ -1135,7 +1139,9 @@ fn pick_menu(
                         } else {
                             RichText::new(label)
                         };
-                        crate::widgets::menu::menu_button(ui, label, |ui| confs(ui, key));
+                        lensbench_gui_kit::widgets::menu::menu_button(ui, label, |ui| {
+                            confs(ui, key)
+                        });
                     }
                 });
         });
@@ -1145,11 +1151,11 @@ fn pick_menu(
         ui.horizontal(|ui| {
             ui.label("×");
             let a = ui
-                .add(crate::widgets::Num::new(&mut k).max_decimals(6))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut k).max_decimals(6))
                 .accessible_name(tr("Scale"));
             ui.label("+");
             let b = ui
-                .add(crate::widgets::Num::new(&mut o).max_decimals(6))
+                .add(lensbench_gui_kit::widgets::Num::new(&mut o).max_decimals(6))
                 .accessible_name(tr("Offset"));
             if a.changed() || b.changed() {
                 let src = picks::Src {

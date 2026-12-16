@@ -1,4 +1,4 @@
-//! ガラスの名前（硝材）の欄: 名前の欄の補完（[`crate::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い
+//! ガラスの名前（硝材）の欄: 名前の欄の補完（[`lensbench_gui_kit::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い
 //! 名前の ⚠ を足したもの。
 //!
 //! ガラスの候補は App が画面ごとに egui の記憶に置き（[`set_glasses`]）、欄はそこから読む（要素の欄まで
@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use egui::{Id, Response, Ui};
 
-use crate::i18n::tr;
 use crate::lens_data::GlassChoice;
-use crate::widgets::name_edit::{name_edit, Named};
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::widgets::name_edit::{name_edit, Named};
 
 impl Named for GlassChoice {
     fn name(&self) -> &str {

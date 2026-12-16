@@ -58,7 +58,7 @@ python3 scripts/changelog.py check                # 変更の記録の断片の�
 
 - 試験は必ず `--profile ci`（か `--release`）で回す。debug では追跡の核がスタックあふれで落ちる
 - Web 版に入るクレートを変えたら wasm でも通す:
-  `cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web -p lensbench-gui -- -D warnings`。
+  `cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web -p lensbench-gui -p lensbench-gui-kit -- -D warnings`。
   wasm では `std::time::Instant` が panic する
 - Python の口を変えたら型スタブを作り直す（`crates/lensbench-py/tools/gen_stubs.py`、検査は `--check`）
 - プロジェクト・設計の型を変えたらスキーマを作り直す（`LENSBENCH_UPDATE_SCHEMA=1` で schema の試験を回す）。

@@ -1,8 +1,8 @@
 //! 解析の結果（JSON）を見る。値の並んだオブジェクトの並び（視野ごとのスポットなど）は表に、ほかは木にする。
 //! 図が入るまでの、どの解析にも使える表示。
 
-use crate::i18n::{n_, tr, trf};
 use egui::{CollapsingHeader, RichText, Ui};
+use lensbench_gui_kit::i18n::{n_, tr, trf};
 use serde_json::Value;
 
 /// 長い数の並びは先頭だけ示す
@@ -270,7 +270,7 @@ fn table(ui: &mut Ui, u: Units, id: egui::Id, cols: &[String], rows: &[Value]) {
                 }
             });
         });
-        crate::widgets::scroll_gap(ui);
+        lensbench_gui_kit::widgets::scroll_gap(ui);
     });
     ui.data_mut(|d| d.insert_temp(sort_id, sort));
 }

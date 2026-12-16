@@ -11,11 +11,12 @@ use crate::i18n;
 use crate::optim_panel as op;
 use crate::param_pick::Sys;
 use crate::tol_panel as tp;
+use lensbench_gui_kit::i18n::Lang;
 
 /// 言語はプロセスで 1 つなので、App の画面の試験と重ねない
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     let g = crate::serve_lock();
-    i18n::set(i18n::Lang::En);
+    i18n::set(Lang::En);
     g
 }
 

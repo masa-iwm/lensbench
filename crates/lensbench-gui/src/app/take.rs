@@ -452,7 +452,7 @@ impl Core {
                     if m.model.is_some() {
                         text = trf(
                             "Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)",
-                            &[&m.names.join(crate::i18n::tr(", "))],
+                            &[&m.names.join(lensbench_gui_kit::i18n::tr(", "))],
                         );
                     }
                 }
@@ -505,7 +505,7 @@ impl Core {
                     if !used.is_empty() && !self.d.status.error {
                         self.info(trf(
                                 "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
-                                &[&used.join(crate::i18n::tr(", "))],
+                                &[&used.join(lensbench_gui_kit::i18n::tr(", "))],
                             ));
                     }
                 }

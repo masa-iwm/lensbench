@@ -6,8 +6,8 @@ use egui::{RichText, Ui};
 use lensbench_core::zpl_solve::Macro;
 use lensbench_project::edit_spec::{Ref, SurfaceOp};
 
-use crate::i18n::{tr, trf};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_gui_kit::i18n::{tr, trf};
 
 /// 欄を描く。変えたら true
 pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Color32) -> bool {
@@ -53,7 +53,7 @@ pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Colo
             .labelled_by(lbl.id);
         if let Some(e) = problem(&src) {
             ui.colored_label(
-                crate::theme::error(ui.visuals()),
+                lensbench_gui_kit::theme::error(ui.visuals()),
                 lensbench_core::i18n::tr(&e),
             );
         }
@@ -67,7 +67,7 @@ pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Colo
         match rename_macro(c, i, &n) {
             Ok(()) => changed = true,
             Err(e) => {
-                ui.colored_label(crate::theme::error(ui.visuals()), e);
+                ui.colored_label(lensbench_gui_kit::theme::error(ui.visuals()), e);
             }
         }
     }

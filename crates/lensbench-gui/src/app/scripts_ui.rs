@@ -12,7 +12,7 @@ impl Core {
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui, id: u64) {
         use crate::scripts::State;
-        let weak = crate::theme::weak_text(ui.visuals());
+        let weak = lensbench_gui_kit::theme::weak_text(ui.visuals());
         let ctx = ui.ctx().clone();
         // スクリプトが開く文書のフォルダーは窓と同じ（[`crate::scripts::Runner::folders`]）
         let folders = serde_json::json!({
@@ -37,7 +37,7 @@ impl Core {
                     .hint_text(hint)
                     .desired_width(220.0),
             );
-            crate::widgets::name_field(&resp, tr("Python command"), &set.python);
+            lensbench_gui_kit::widgets::name_field(&resp, tr("Python command"), &set.python);
             if ui
                 .button("⟳")
                 .on_hover_text(tr("Look for Python again"))
@@ -81,7 +81,7 @@ impl Core {
                     .hint_text(tr("Folder of the scripts"))
                     .desired_width(260.0),
             );
-            crate::widgets::name_field(&resp, tr("Script folder"), &set.folder);
+            lensbench_gui_kit::widgets::name_field(&resp, tr("Script folder"), &set.folder);
             browse = ui.button(tr("Browse…")).clicked();
             if ui
                 .button("⟳")
@@ -150,7 +150,7 @@ impl Core {
                                     .hint_text(&spec.default)
                                     .desired_width(200.0),
                             );
-                            crate::widgets::name_field(&resp, &spec.flag, val);
+                            lensbench_gui_kit::widgets::name_field(&resp, &spec.flag, val);
                             ui.end_row();
                         }
                     });
@@ -163,7 +163,7 @@ impl Core {
                     .hint_text(tr("passed to the script"))
                     .desired_width(260.0),
             );
-            crate::widgets::name_field(&resp, tr("Script arguments"), &set.args);
+            lensbench_gui_kit::widgets::name_field(&resp, tr("Script arguments"), &set.args);
         });
 
         // 実行・停止

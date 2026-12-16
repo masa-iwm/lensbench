@@ -7,7 +7,7 @@ use egui::{Response, Ui, Vec2};
 
 /// 図ごとの操作の決め事（[`super::pan_zoom`] に渡す）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct NavOpts {
+pub struct NavOpts {
     /// 左ドラッグでも移動する（ガラスマップ・グラフなど、左ドラッグにほかの役が無い図）
     pub left_pans: bool,
     /// パネルいっぱいの図（スクロールの中に無い）。素のホイールで拡大縮小する。false の図（スクロールの中）では
@@ -23,7 +23,7 @@ pub(crate) struct NavOpts {
 
 impl NavOpts {
     /// スクロールの中の図の既定
-    pub(crate) const FIGURE: NavOpts = NavOpts {
+    pub const FIGURE: NavOpts = NavOpts {
         left_pans: false,
         full: false,
         arrows: true,
@@ -34,7 +34,7 @@ impl NavOpts {
 
 /// 右クリックのメニューで選んだ、図を描く側がする操作
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FigMenu {
+pub enum FigMenu {
     /// 軸の範囲を数で決める
     AxisRange,
     /// 曲線の点を CSV で写す
@@ -207,7 +207,7 @@ fn exports_id() -> egui::Id {
 }
 
 /// これから描く図の右クリックで画像・データを写せるか（描く前に false、描いた後に true に戻す）
-pub(crate) fn set_exports(ctx: &egui::Context, on: bool) {
+pub fn set_exports(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(exports_id(), !on));
 }
 
@@ -243,7 +243,7 @@ const HIST_GAP: f64 = 0.5;
 
 /// 戻る・進む。図の表示 `view` を pz で変える前に呼ぶ。戻る・進むなら view を入れ替えて true を返す（このフレームは
 /// pz のほかの操作を当てない）。表示を変える操作が始まる所で、変える前の view を覚える
-pub(crate) fn history<T: Clone + Send + Sync + 'static>(
+pub fn history<T: Clone + Send + Sync + 'static>(
     ui: &Ui,
     resp: &Response,
     pz: &PanZoom,
@@ -278,7 +278,7 @@ pub(crate) fn history<T: Clone + Send + Sync + 'static>(
 }
 
 /// pz 以外で表示を変える前（数で決めた軸の範囲など）に、今の表示を覚える
-pub(crate) fn history_push<T: Clone + Send + Sync + 'static>(ui: &Ui, resp: &Response, view: &T) {
+pub fn history_push<T: Clone + Send + Sync + 'static>(ui: &Ui, resp: &Response, view: &T) {
     let id = resp.id.with("view_hist");
     let mut h: Hist<T> = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
     h.back.push(view.clone());
@@ -295,7 +295,7 @@ pub(crate) fn history_push<T: Clone + Send + Sync + 'static>(ui: &Ui, resp: &Res
 /// 図の画像を写す・保存する頼み（全体で 1 つ）。メニューが閉じた後のフレームで画面の写しを頼み、届いたら
 /// アプリ（`App::take_shot`）が図の所を切り出す
 #[derive(Debug, Clone)]
-pub(crate) struct FigShot {
+pub struct FigShot {
     /// 図（Response の id）
     pub fig: egui::Id,
     /// 図の場所（画面の点。毎フレーム新しくする）
@@ -344,13 +344,13 @@ pub(super) fn tick_shot(ui: &Ui, resp: &Response) -> bool {
 }
 
 /// 図の写しの頼み（無ければ None）
-pub(crate) fn pending_shot(ctx: &egui::Context) -> Option<FigShot> {
+pub fn pending_shot(ctx: &egui::Context) -> Option<FigShot> {
     ctx.data(|d| d.get_temp::<FigShot>(shot_id()))
 }
 
 /// 写す図: パネルの頼み `app`（図の場所, 写すか, 保存の名前）が無ければ、画面の写しを頼み終えた図の右クリックの頼み。
 /// 最後の値は図の右クリックの頼みを使ったか（[`clear_shot`] に渡す）
-pub(crate) fn shot_or(
+pub fn shot_or(
     ctx: &egui::Context,
     app: Option<(Option<egui::Rect>, bool, String)>,
 ) -> Option<(Option<egui::Rect>, bool, String, bool)> {
@@ -364,7 +364,7 @@ pub(crate) fn shot_or(
 
 /// 写しが届いて切り出した後に呼ぶ。図の右クリックの頼みを使ったなら消す。パネルの頼みが同じ写しを使ったなら、
 /// 図の頼みは残して次の写しを頼み直す（同じフレームに 2 つの頼みが重なっても片方が消えないように）
-pub(crate) fn clear_shot(ctx: &egui::Context, used_fig: bool) {
+pub fn clear_shot(ctx: &egui::Context, used_fig: bool) {
     if used_fig {
         ctx.data_mut(|d| d.remove::<FigShot>(shot_id()));
     } else if let Some(mut s) = pending_shot(ctx).filter(|s| s.requested) {

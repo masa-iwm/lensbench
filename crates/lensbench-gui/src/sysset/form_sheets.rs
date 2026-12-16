@@ -1,12 +1,12 @@
-//! 系の設定の視野・波長の表（[`crate::widgets::sheet`] の中身）。行の挿入・複製・移動・貼り付け・最後の空の行で足すのは
+//! 系の設定の視野・波長の表（[`lensbench_gui_kit::widgets::sheet`] の中身）。行の挿入・複製・移動・貼り付け・最後の空の行で足すのは
 //! 表の部品のとおり。少なくとも 1 行は残す
 
 use std::ops::RangeInclusive;
 
 use super::{FieldPt, SysForm, Wave};
-use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
-use crate::widgets::sheet::{keep_range, num_in, Cell, Sheet};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::widgets::sheet::{keep_range, num_in, Cell, Sheet};
 
 /// 行の範囲を消す（全部の行なら最初の行だけ残す）
 fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) {

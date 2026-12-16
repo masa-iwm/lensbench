@@ -5,7 +5,7 @@ use egui::{RichText, Ui};
 use lensbench_core::system::GlassTemplate;
 use lensbench_design::glass_sub::RESIST_NAMES;
 
-use crate::i18n::tr;
+use lensbench_gui_kit::i18n::tr;
 
 /// 欄を描いて g を変える（既定に戻ったら None）。変えたら true
 pub(crate) fn ui(ui: &mut Ui, g: &mut Option<GlassTemplate>, weak: egui::Color32) -> bool {
@@ -25,7 +25,7 @@ pub(crate) fn ui(ui: &mut Ui, g: &mut Option<GlassTemplate>, weak: egui::Color32
                     let lbl = ui.label(tr("Max"));
                     ui.add_enabled(
                         *on,
-                        crate::widgets::Num::new(max).range(0.0..=1e6).max_decimals(3),
+                        lensbench_gui_kit::widgets::Num::new(max).range(0.0..=1e6).max_decimals(3),
                     )
                     .labelled_by(lbl.id);
                     ui.end_row();

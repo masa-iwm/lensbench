@@ -50,7 +50,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Block, id: &str, coats: &[String], 
         }
         if b.form != BsForm::Ideal {
             ui.label(RichText::new(tr("Other faces' coating")).color(weak));
-            crate::widgets::name_edit::name_edit(ui, &mut b.ar, 70.0, tr("no coating"), coats, |_| true, "")
+            lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut b.ar, 70.0, tr("no coating"), coats, |_| true, "")
                 .on_hover_text(tr("Default coating of faces other than the splitting face (faces without their own coating)"));
             for f in b.form.faces() {
                 let name = match *f {
@@ -60,7 +60,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Block, id: &str, coats: &[String], 
                 };
                 ui.label(RichText::new(trf("Surface {}", &[&name])).color(weak));
                 let mut v = b.faces.get(*f).cloned().unwrap_or_default();
-                if crate::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), coats, |_| true, "")
+                if lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), coats, |_| true, "")
                     .on_hover_text(if b.form == BsForm::Cube {
                         tr("Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating")
                     } else {
@@ -130,7 +130,7 @@ pub(crate) fn bs_ports(
             };
             let mut air = air0;
             ui.add(
-                crate::widgets::Num::new(&mut air)
+                lensbench_gui_kit::widgets::Num::new(&mut air)
                     .range(0.0..=1e5)
                     .max_decimals(4)
                     .prefix(format!("{} ", tr("air")))
@@ -160,7 +160,7 @@ pub(crate) fn bs_ports(
             }
             let back = matches!(list.last(), Some(Block::Mirror { back: true, .. }));
             let r = ui.add_enabled_ui(!back, |ui| {
-                crate::widgets::menu::menu_button(ui, "＋", |ui| {
+                lensbench_gui_kit::widgets::menu::menu_button(ui, "＋", |ui| {
                     join::add_menu(ui, lensbench_docedit::port_edit::ends(list), &bs_ids)
                 })
             });

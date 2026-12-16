@@ -4,8 +4,8 @@ use egui::{RichText, Ui};
 use serde_json::Value;
 
 use super::OptPanel;
-use crate::i18n::{tr, trf};
 use lensbench_engine::session::views::OptimizeView;
+use lensbench_gui_kit::i18n::{tr, trf};
 
 pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel) {
     p.fields_ui(ui, "starts", &["starts"]);

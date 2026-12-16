@@ -107,7 +107,7 @@ impl Args {
 /// 通し確認の設定: 日本語、確かめる窓で止まらない（答えは「いいえ」）、引数でフォルダを渡さなければ通常の起動と
 /// 同じく exe の隣の catalogs/ を使う（配る版の確認）
 pub(crate) fn prepare(args: &Args, s: &mut crate::app::Settings) {
-    s.lang = crate::i18n::Lang::Ja;
+    s.lang = lensbench_gui_kit::i18n::Lang::Ja;
     crate::files::set_unattended(true);
     if args.glass_dirs.is_empty() && args.lens_dirs.is_empty() {
         if let Some(d) = crate::portable::exe_dir() {
@@ -360,14 +360,14 @@ impl Tour {
     /// 撮影を頼む（一度だけ）
     pub(crate) fn request_shot(&mut self, ctx: &egui::Context) {
         if !self.shooting {
-            crate::image_util::request_screenshot(ctx);
+            lensbench_gui_kit::image_util::request_screenshot(ctx);
             self.shooting = true;
         }
     }
 
     /// 届いた画像を保存して次の段へ。まだ届いていなければ false
     pub(crate) fn take_shot(&mut self, ctx: &egui::Context) -> bool {
-        let img = crate::image_util::take_screenshot(ctx);
+        let img = lensbench_gui_kit::image_util::take_screenshot(ctx);
         let Some(img) = img else {
             return false;
         };

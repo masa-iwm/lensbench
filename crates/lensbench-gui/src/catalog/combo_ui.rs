@@ -88,7 +88,7 @@ impl Browser {
                                     let mut t = was;
                                     ui.add_enabled(
                                         !w.fixed(k),
-                                        crate::widgets::Num::new(&mut t)
+                                        lensbench_gui_kit::widgets::Num::new(&mut t)
                                             .range(0.0..=f64::INFINITY)
                                             .suffix(" mm"),
                                     )

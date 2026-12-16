@@ -18,12 +18,12 @@ use std::ops::RangeInclusive;
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
-pub(crate) use super::num::{drag_value, nudge};
+pub use super::num::{drag_value, nudge};
 use crate::i18n::{tr, trf};
 
 /// セルの値の種類（書き方・描き方・ドラッグ）
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Text,
     /// 数（右寄せ、ドラッグで増減。int は整数で 0 以上）
     Num {
@@ -40,7 +40,7 @@ pub(crate) enum Kind {
 
 /// 1 つのセル
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Cell {
+pub struct Cell {
     pub text: String,
     pub kind: Kind,
     /// 変えられない理由（Some なら書き換えない）
@@ -73,55 +73,55 @@ impl Cell {
             warn: false,
         }
     }
-    pub(crate) fn text(t: impl Into<String>) -> Cell {
+    pub fn text(t: impl Into<String>) -> Cell {
         Cell::of(t, Kind::Text)
     }
-    pub(crate) fn num(t: impl Into<String>) -> Cell {
+    pub fn num(t: impl Into<String>) -> Cell {
         Cell::of(t, Kind::Num { int: false })
     }
-    pub(crate) fn int(t: impl Into<String>) -> Cell {
+    pub fn int(t: impl Into<String>) -> Cell {
         Cell::of(t, Kind::Num { int: true })
     }
-    pub(crate) fn list(t: impl Into<String>, items: Vec<(String, String)>, free: bool) -> Cell {
+    pub fn list(t: impl Into<String>, items: Vec<(String, String)>, free: bool) -> Cell {
         Cell::of(t, Kind::List { items, free })
     }
-    pub(crate) fn boolean(b: bool) -> Cell {
+    pub fn boolean(b: bool) -> Cell {
         Cell::of(if b { "true" } else { "false" }, Kind::Bool)
     }
     /// 何も無いセル（その行に無い列）
-    pub(crate) fn empty() -> Cell {
+    pub fn empty() -> Cell {
         Cell {
             ro: Some(String::new()),
             ..Cell::text("")
         }
     }
-    pub(crate) fn hint(mut self, h: impl Into<String>) -> Cell {
+    pub fn hint(mut self, h: impl Into<String>) -> Cell {
         self.hint = h.into();
         self
     }
-    pub(crate) fn tip(mut self, t: impl Into<String>) -> Cell {
+    pub fn tip(mut self, t: impl Into<String>) -> Cell {
         self.tip = t.into();
         self
     }
-    pub(crate) fn shown(mut self, t: impl Into<String>) -> Cell {
+    pub fn shown(mut self, t: impl Into<String>) -> Cell {
         self.shown = Some(t.into());
         self
     }
-    pub(crate) fn overflow(mut self) -> Cell {
+    pub fn overflow(mut self) -> Cell {
         self.overflow = true;
         self
     }
     /// 注意の枠と、その理由（ポインタを当てたときの説明）
-    pub(crate) fn warn(mut self, why: impl Into<String>) -> Cell {
+    pub fn warn(mut self, why: impl Into<String>) -> Cell {
         self.warn = true;
         self.tip = why.into();
         self
     }
-    pub(crate) fn mark(mut self, m: bool) -> Cell {
+    pub fn mark(mut self, m: bool) -> Cell {
         self.mark = m;
         self
     }
-    pub(crate) fn ro(mut self, why: Option<String>) -> Cell {
+    pub fn ro(mut self, why: Option<String>) -> Cell {
         self.ro = why;
         self
     }
@@ -131,7 +131,7 @@ impl Cell {
 }
 
 /// 表の中身
-pub(crate) trait Sheet {
+pub trait Sheet {
     fn rows(&self) -> usize;
     fn cols(&self) -> usize;
     /// 列の見出し（`cur` は今の行。行の種類で見出しが変わる表がある）
@@ -237,7 +237,7 @@ enum Grab {
 
 /// 表の選択と書き換え中の文字（パネルが持つ）
 #[derive(Debug, Clone, Default)]
-pub(crate) struct SheetState {
+pub struct SheetState {
     /// 今のセル（行, 列）
     cur: Option<(usize, usize)>,
     /// Shift で広げた範囲の端のセル（今のセルとの四角が選んだ範囲）
@@ -304,23 +304,19 @@ impl SheetState {
         self.anchor = Some((n - 1, c0.unwrap_or(c)));
         self.cur = Some((0, c));
     }
-    /// 選んだ範囲（試験）
-    #[cfg(test)]
-    pub(crate) fn selection(&self) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
+    /// 選んだ範囲（試験から見る）
+    pub fn selection(&self) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
         self.sel()
     }
-    /// セル (r, c) を選んでキーを受ける（試験）
-    #[cfg(test)]
-    pub(crate) fn select(&mut self, r: usize, c: usize) {
+    /// セル (r, c) を選んでキーを受ける（試験から使う）
+    pub fn select(&mut self, r: usize, c: usize) {
         self.cur = Some((r, c));
         self.active = true;
     }
-    #[cfg(test)]
-    pub(crate) fn cur(&self) -> Option<(usize, usize)> {
+    pub fn cur(&self) -> Option<(usize, usize)> {
         self.cur
     }
-    #[cfg(test)]
-    pub(crate) fn editing(&self) -> bool {
+    pub fn editing(&self) -> bool {
         self.edit.is_some()
     }
 }
@@ -369,7 +365,7 @@ const GRIP_W: f32 = 6.0;
 const ARROW_W: f32 = 14.0;
 
 /// 表を描く。何か書き換えたら true
-pub(crate) fn show(
+pub fn show(
     ui: &mut Ui,
     id: impl Hash + std::fmt::Debug,
     st: &mut SheetState,
@@ -489,7 +485,7 @@ pub(crate) fn show(
 }
 
 /// 書いた数（空は def）。lo 未満・hi 超は誤り
-pub(crate) fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, String> {
+pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, String> {
     let x = crate::widgets::parse_num(t, what)?.unwrap_or(def);
     if x < lo || x > hi {
         return Err(trf(
@@ -505,7 +501,7 @@ pub(crate) fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<
 }
 
 /// n 行から消す行の範囲（全部の行なら最初の行は残す）。消す行が無ければ None
-pub(crate) fn keep_range(n: usize, rows: RangeInclusive<usize>) -> Option<(usize, usize)> {
+pub fn keep_range(n: usize, rows: RangeInclusive<usize>) -> Option<(usize, usize)> {
     let hi = (*rows.end()).min(n.checked_sub(1)?);
     let lo = match *rows.start() {
         0 if hi + 1 == n => 1,
@@ -521,11 +517,7 @@ impl Out {
 }
 
 /// 表の状態を egui の一時の記憶に置いて描く（状態を持つ所の無いフォームの表）。(書き換えたか, 数をドラッグ中か)
-pub(crate) fn show_temp(
-    ui: &mut Ui,
-    id: impl Hash + std::fmt::Debug,
-    sh: &mut dyn Sheet,
-) -> (bool, bool) {
+pub fn show_temp(ui: &mut Ui, id: impl Hash + std::fmt::Debug, sh: &mut dyn Sheet) -> (bool, bool) {
     let id = egui::Id::unique(id);
     let mut st: SheetState = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let changed = show(ui, id, &mut st, sh);
@@ -1293,8 +1285,7 @@ use keys::keys;
 mod edit;
 #[cfg(test)]
 use edit::completion;
-#[cfg(test)]
-pub(crate) use edit::filter_items;
+pub use edit::filter_items;
 use edit::{col_target, edit_ui, ghost_ui, row_target};
 
 #[cfg(test)]

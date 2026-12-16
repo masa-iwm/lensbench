@@ -11,8 +11,8 @@ use std::sync::{Mutex, OnceLock};
 use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
-use crate::i18n::{tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 pub(crate) mod schema;
 
@@ -90,7 +90,7 @@ impl ArgSpec {
         if let Some(l) = self.label {
             return tr(l).to_string();
         }
-        if crate::i18n::is_ja() {
+        if lensbench_gui_kit::i18n::is_ja() {
             if let Some(h) = doc_head(&self.doc) {
                 return h;
             }
@@ -112,7 +112,9 @@ impl ArgSpec {
         };
         match u.as_str() {
             "レンズ単位" => tr("lens units").to_string(),
-            _ if !u.is_ascii() && !u.contains('µ') && !crate::i18n::is_ja() => String::new(),
+            _ if !u.is_ascii() && !u.contains('µ') && !lensbench_gui_kit::i18n::is_ja() => {
+                String::new()
+            }
             _ => u,
         }
     }
@@ -729,7 +731,7 @@ pub(crate) fn flatten(v: &Value) -> BTreeMap<String, String> {
     out
 }
 
-/// 数の欄を d だけ動かす（刻みはほかの数の欄と同じ [`crate::widgets::num::key_step`]、整数は丸める）。空なら既定から。
+/// 数の欄を d だけ動かす（刻みはほかの数の欄と同じ [`lensbench_gui_kit::widgets::num::key_step`]、整数は丸める）。空なら既定から。
 /// 動かせなければ None
 pub(crate) fn step_text(t: &str, default: &Value, ty: &str, d: f64) -> Option<String> {
     let base = if t.trim().is_empty() {
@@ -743,7 +745,10 @@ pub(crate) fn step_text(t: &str, default: &Value, ty: &str, d: f64) -> Option<St
             let y = (x + d).round();
             (ty == "int" || y >= 0.0).then(|| format!("{}", y as i64))
         }
-        "num" => Some(format!("{}", crate::widgets::num::nudge(x, d, false))),
+        "num" => Some(format!(
+            "{}",
+            lensbench_gui_kit::widgets::num::nudge(x, d, false)
+        )),
         _ => None,
     }
 }
@@ -883,7 +888,7 @@ pub(crate) fn form(
                                 // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。
                                 // PageUp/PageDown は 10 倍）
                                 let int = s.ty != "num";
-                                let mut key = crate::widgets::num::take_alt_arrows(ui);
+                                let mut key = lensbench_gui_kit::widgets::num::take_alt_arrows(ui);
                                 if key.is_none() {
                                     // 素の ↑↓（Shift・Ctrl つきも）。単一行の欄では ↑↓ に使い道が無い
                                     key = ui.input_mut(|i| {
@@ -902,7 +907,7 @@ pub(crate) fn form(
                                     });
                                 }
                                 if let Some((n, m)) = key {
-                                    let d = crate::widgets::num::key_step(m, int) * n;
+                                    let d = lensbench_gui_kit::widgets::num::key_step(m, int) * n;
                                     if let Some(n) = step_text(t, &s.default, &s.ty, d)
                                         .filter(|n| s.value(n).is_ok())
                                     {
@@ -1130,7 +1135,7 @@ mod tests {
     fn arrow_keys_step_like_other_number_fields() {
         use egui_kittest::kittest::{by, Queryable};
         let _g = crate::serve_lock();
-        crate::i18n::set(crate::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
         let mut w = spec("wave", "num", None);
         w.default = json!(0.5);
         let mut r = spec("rings", "count", None);

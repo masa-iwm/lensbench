@@ -7,8 +7,8 @@ use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot};
 use lensbench_project::filter::{CoatSpec, Ideal};
 
-use crate::i18n::{n_, tr, trf};
-use crate::theme;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_kit::theme;
 
 #[path = "coat_curve.rs"]
 mod curve;
@@ -332,8 +332,12 @@ pub(crate) fn ui(
 
 fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>) {
     let lbl = ui.label(label);
-    ui.add(crate::widgets::Num::new(v).range(range).max_decimals(6))
-        .labelled_by(lbl.id);
+    ui.add(
+        lensbench_gui_kit::widgets::Num::new(v)
+            .range(range)
+            .max_decimals(6),
+    )
+    .labelled_by(lbl.id);
 }
 
 fn ideal_fields(ui: &mut Ui, i: &mut Ideal) {
@@ -398,7 +402,7 @@ fn fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
                 t: &mut *t,
                 r: &mut *r,
             };
-            crate::widgets::sheet::show_temp(ui, id.with("curve"), &mut sh);
+            lensbench_gui_kit::widgets::sheet::show_temp(ui, id.with("curve"), &mut sh);
             ui.horizontal(|ui| {
                 let mut ur = use_r;
                 if ui
@@ -563,7 +567,7 @@ fn curve_plot(ui: &mut Ui, id: egui::Id, spec: &CoatSpec) {
         .include_x(hi)
         .x_axis_label(tr("Wavelength [nm]"))
         .y_axis_label(tr("Transmission"));
-    crate::plot_tools::nav(ui, plot, true, |pl| {
+    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pl| {
         pl.line(Line::new(trf("{}°", &[&0]), clip(p0)).color(theme::series(0)));
         if !p45.is_empty() {
             pl.line(
@@ -590,7 +594,7 @@ pub(crate) fn candidates<'a>(defined: impl Iterator<Item = &'a String>) -> Vec<S
 pub(crate) fn coat_edit(ui: &mut Ui, coat: &mut String, weak: egui::Color32, coats: &[String]) {
     ui.label(RichText::new(tr("Coating")).color(weak));
     // 系の設定で定義した膜と登録した膜を補完の候補に（膜のファイル・モデルの名前も書けるので、候補に無くても印は付けない）
-    crate::widgets::name_edit::name_edit(ui, coat, 70.0, tr("no coating"), coats, |_| true, "")
+    lensbench_gui_kit::widgets::name_edit::name_edit(ui, coat, 70.0, tr("no coating"), coats, |_| true, "")
         .on_hover_text(tr(
             "Name of a coating in a coating file (COATING.DAT, etc.), a coating model, a registered coating catalog, or one defined in system settings. Empty keeps an ideal mirror or the split ratio",
         ));

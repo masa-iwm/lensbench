@@ -1,8 +1,8 @@
 //! 品の STEP の共有の置き場の設定（アプリ版。`lensbench_cad::Store`）と、カタログのフォルダの窓の欄
 #[cfg(not(target_arch = "wasm32"))]
-use crate::i18n::tr;
-#[cfg(not(target_arch = "wasm32"))]
 use egui::{RichText, Ui};
+#[cfg(not(target_arch = "wasm32"))]
+use lensbench_gui_kit::i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// 品の STEP の共有の置き場（`lensbench_cad::Store`）。取るときは配布元より先に見て、配布元から取った STEP を上げる

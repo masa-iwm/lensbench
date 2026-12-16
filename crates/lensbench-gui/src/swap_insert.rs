@@ -6,7 +6,7 @@ use serde_json::json;
 use lensbench_design::swap::SwapResult;
 
 use crate::combo::ElemKind;
-use crate::i18n::trf;
+use lensbench_gui_kit::i18n::trf;
 
 /// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
 /// （`replace_block`）、変数の間隔 dK.t を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い

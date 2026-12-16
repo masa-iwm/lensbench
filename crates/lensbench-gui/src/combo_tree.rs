@@ -1,7 +1,7 @@
 //! 組合せの木（分岐・場所）。値と操作は lensbench-docedit、ここは画面の欄
 
-use crate::i18n::tr;
 pub(crate) use lensbench_docedit::face_items::*;
+use lensbench_gui_kit::i18n::tr;
 
 /// 系の設定の、最初の要素の前の空気の欄（開いたプロジェクトの先頭の空気を持つときだけ）
 pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sys_parts::SysHead) {
@@ -13,7 +13,7 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sy
     };
     ui.label(tr("Air before the first element"));
     ui.horizontal(|ui| {
-        ui.add(crate::widgets::Num::new(&mut t).max_decimals(4).suffix(" mm"))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut t).max_decimals(4).suffix(" mm"))
             .on_hover_text(tr(
                 "Air between the object and the first element (a returning mirror also passes it on the way back)",
             ));

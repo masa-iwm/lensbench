@@ -3,7 +3,7 @@
 use egui::{RichText, Ui};
 
 use super::{Act, Block, CellMenu, RowMenu};
-use crate::i18n::{tr, trf};
+use lensbench_gui_kit::i18n::{tr, trf};
 
 /// 右クリックの欄の群: 選んだ範囲（Shift で選ぶ）の要素を群にする・行の入っている群を解除する（内の群から）
 pub(super) fn group_menu(
@@ -33,7 +33,7 @@ pub(super) fn group_menu(
                 .hint_text(tr("Group name"))
                 .desired_width(110.0),
         );
-        crate::widgets::name_field(&r, tr("Group name"), &cm.group_name);
+        lensbench_gui_kit::widgets::name_field(&r, tr("Group name"), &cm.group_name);
         let enter = r.lost_focus() && ui.input(|x| x.key_pressed(egui::Key::Enter));
         if ui
             .button(tr("Make group"))

@@ -1,7 +1,7 @@
 //! 図の記述（[`lensbench_analysis::figure`]）を egui で描く。折れ線の図の解析（MTF の系統・包囲エネルギー・収差図など）は
 //! 解析が作った記述をここで描くだけ（レポート・CLI の `--plot` の SVG と同じ記述）。
 //!
-//! 操作は [`crate::plot_tools`]（拡大・移動・カーソルの値）。前の結果（系を変える前）は薄い点線で、比べる相手の文書の
+//! 操作は [`lensbench_gui_kit::plot_tools`]（拡大・移動・カーソルの値）。前の結果（系を変える前）は薄い点線で、比べる相手の文書の
 //! 結果は点線・一点鎖線で重ねる（どちらも [`Figure::overlay`]）。
 //! 色の図は [`crate::figures::heatmap_aspect`]（色の帯つき）で描き、PSF は対数、波面は干渉縞でも見せる。
 
@@ -16,9 +16,9 @@ use lensbench_analysis::figure::{
 use lensbench_analysis::Typed;
 
 use crate::figures::{weak, Cmap, Cmp, FigState, Grid, Out};
-use crate::i18n::tr;
-use crate::theme;
 use lensbench_core::text::fmt_sig;
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::theme;
 
 /// 結果の画面が置く、図の記述に渡す系の情報（[`FigureCx`]、ui の一時データの鍵）
 pub(crate) const FIGURE_CX: &str = "lensbench-figure-cx";
@@ -261,15 +261,15 @@ fn image_controls(ui: &mut Ui, im: &Image, st: &mut FigState) {
             ));
             if f.on {
                 let lbl = ui.label(RichText::new(tr("Scale")).small());
-                ui.add(crate::widgets::Num::new(&mut f.scale).range(0.0..=10.0))
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.scale).range(0.0..=10.0))
                     .on_hover_text(tr("Factor applied to the OPD (2 for double pass)"))
                     .labelled_by(lbl.id);
                 let lbl = ui.label(RichText::new(tr("Tilt x")).small());
-                ui.add(crate::widgets::Num::new(&mut f.xtilt).range(-200.0..=200.0))
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.xtilt).range(-200.0..=200.0))
                     .on_hover_text(tr("Fringes across the pupil diameter"))
                     .labelled_by(lbl.id);
                 let lbl = ui.label(RichText::new(tr("Tilt y")).small());
-                ui.add(crate::widgets::Num::new(&mut f.ytilt).range(-200.0..=200.0))
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.ytilt).range(-200.0..=200.0))
                     .labelled_by(lbl.id);
             }
         });
@@ -387,7 +387,7 @@ fn rgb_panel(
     if p.equal {
         plot = plot.data_aspect(1.0);
     }
-    crate::plot_tools::nav(ui, plot, !p.equal, |pu| {
+    lensbench_gui_kit::plot_tools::nav(ui, plot, !p.equal, |pu| {
         pu.image(egui_plot::PlotImage::new(
             "",
             tex.id(),
@@ -501,7 +501,8 @@ fn panel(
         .iter()
         .map(|s| tone_color(s.tone, waves, ref_col))
         .collect();
-    let body = |pu: &mut egui_plot::PlotUi, reg: &mut Vec<crate::plot_tools::Series>| {
+    let body = |pu: &mut egui_plot::PlotUi,
+                reg: &mut Vec<lensbench_gui_kit::plot_tools::Series>| {
         for r in &p.rules {
             let c = tone_color(r.tone, waves, ref_col);
             let st = line_style(r.stroke);
@@ -590,7 +591,11 @@ fn panel(
             };
             if s.legend {
                 let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-                reg.push(crate::plot_tools::Series::new(name.clone(), c, &all));
+                reg.push(lensbench_gui_kit::plot_tools::Series::new(
+                    name.clone(),
+                    c,
+                    &all,
+                ));
             }
             // 同じ名前の線は凡例で 1 つにまとまり、凡例で隠すと全部が隠れる
             for seg in segs {
@@ -604,8 +609,8 @@ fn panel(
         }
     };
     match p.cursor {
-        Cursor::X => crate::plot_tools::show(ui, plot, &p.x.unit, body),
-        Cursor::Y => crate::plot_tools::show_by_y(ui, plot, &p.y.unit, body),
+        Cursor::X => lensbench_gui_kit::plot_tools::show(ui, plot, &p.x.unit, body),
+        Cursor::Y => lensbench_gui_kit::plot_tools::show_by_y(ui, plot, &p.y.unit, body),
     }
 }
 

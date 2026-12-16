@@ -1,4 +1,4 @@
-//! カタログの品とガラスの一覧の表（行を押して選ぶ、ダブルクリック・ドラッグで足す。キーは [`crate::widgets::pick_rows::PickRows`]）
+//! カタログの品とガラスの一覧の表（行を押して選ぶ、ダブルクリック・ドラッグで足す。キーは [`lensbench_gui_kit::widgets::pick_rows::PickRows`]）
 
 use super::*;
 
@@ -105,7 +105,7 @@ impl Browser {
                         }
                     });
                 });
-                crate::widgets::scroll_gap(ui);
+                lensbench_gui_kit::widgets::scroll_gap(ui);
             });
         nav.after(ui, out.inner_rect, 22.0, 20.0, clicked.is_some());
         if let Some(i) = clicked {

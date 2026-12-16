@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use egui_dock::{DockState, NodeIndex};
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{n_, tr};
+use lensbench_gui_kit::i18n::{n_, tr};
 
 /// 解析の種類（serve の analyze の cmd）、表示名、視野・波長を選べるか
 pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[

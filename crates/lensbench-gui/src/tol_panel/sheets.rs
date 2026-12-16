@@ -3,9 +3,9 @@
 use serde_json::{json, Value};
 
 use super::{dist_label, preset_label, GroupRow, LensRow, TolRow, DISTS, PRESETS};
-use crate::i18n::{tr, trf};
 use crate::param_pick as pp;
-use crate::widgets::sheet::{Cell, Sheet};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
 
 /// パラメータの欄の名前の並び（カンマ区切り）
 fn names(param: &str) -> Vec<&str> {
@@ -20,7 +20,7 @@ fn nums(s: &str, what: &str) -> Result<Vec<f64>, String> {
     s.split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
-        .map(|x| Ok(crate::widgets::parse_num(x, what)?.unwrap_or(0.0)))
+        .map(|x| Ok(lensbench_gui_kit::widgets::parse_num(x, what)?.unwrap_or(0.0)))
         .collect()
 }
 
@@ -42,7 +42,7 @@ impl TolRow {
         } else {
             json!({ "param": first })
         };
-        let num = |s: &str| crate::widgets::parse_num(s, p);
+        let num = |s: &str| lensbench_gui_kit::widgets::parse_num(s, p);
         match (num(&self.pm)?, num(&self.lo)?, num(&self.hi)?) {
             (Some(pm), None, None) => o["pm"] = json!(pm),
             (None, Some(lo), Some(hi)) => {
@@ -225,7 +225,7 @@ impl Sheet for GroupSheet<'_> {
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let t = text.trim();
         if col > 0 {
-            crate::widgets::parse_num(t, &self.header(col, None))?;
+            lensbench_gui_kit::widgets::parse_num(t, &self.header(col, None))?;
         }
         let g = &mut self.groups[row];
         match col {
@@ -321,7 +321,7 @@ impl Sheet for TolSheet<'_> {
         match col {
             0 => t.param = v.into(),
             1..=3 => {
-                crate::widgets::parse_num(v, &t.param)?;
+                lensbench_gui_kit::widgets::parse_num(v, &t.param)?;
                 *[&mut t.pm, &mut t.lo, &mut t.hi][col - 1] = v.into();
             }
             4 => {

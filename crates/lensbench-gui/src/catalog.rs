@@ -4,10 +4,10 @@
 //! `"type": "lens"` の `source` に vendor・part）にして `load` で読む。系の中の面を直す編集は
 //! 系の編集の上に作る。
 
-use crate::theme;
 use egui::{vec2, RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use lensbench_docedit::elem::prelude::*;
+use lensbench_gui_kit::theme;
 use serde_json::{json, Value};
 mod combo_ui;
 mod detail;
@@ -29,8 +29,8 @@ use std::sync::Arc;
 use filter::{changed_filters, filter_rows, filter_status, range_ui, COMPACT_H};
 pub(crate) use filter::{filter_glasses, filter_lenses};
 
-use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
+use lensbench_gui_kit::i18n::{n_, tr, trf};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GlassRow {
@@ -177,7 +177,7 @@ impl LensRow {
                 out.push(format!("{k} {}", spec_text(k, v)));
             }
         }
-        out.join(crate::i18n::tr(", "))
+        out.join(lensbench_gui_kit::i18n::tr(", "))
     }
 }
 
@@ -293,7 +293,7 @@ fn link_button(ui: &mut Ui, url: &str) {
     if b.clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
     }
-    crate::widgets::menu::context_menu(&b, |ui| {
+    lensbench_gui_kit::widgets::menu::context_menu(&b, |ui| {
         if ui.button(tr("Copy link")).clicked() {
             ui.ctx().copy_text(url.to_string());
             ui.close();
@@ -561,8 +561,8 @@ pub(crate) struct Browser {
     pub lens_sel: Option<usize>,
     pub glass_sel: Option<usize>,
     /// 一覧の表のキー操作（↑↓・PageUp/PageDown・Home/End で選ぶ）
-    pub lens_nav: crate::widgets::pick_rows::PickRows,
-    pub glass_nav: crate::widgets::pick_rows::PickRows,
+    pub lens_nav: lensbench_gui_kit::widgets::pick_rows::PickRows,
+    pub glass_nav: lensbench_gui_kit::widgets::pick_rows::PickRows,
 
     /// ガラスマップの見えている範囲
     pub glass_view: MapView,
@@ -1165,7 +1165,7 @@ impl Browser {
                     .hint_text(tr("Part, vendor, glass"))
                     .desired_width(w.min(260.0)),
             );
-            crate::widgets::name_field(&r, tr("Part, vendor, glass"), &q.text);
+            lensbench_gui_kit::widgets::name_field(&r, tr("Part, vendor, glass"), &q.text);
         });
         // 低いパネルでは種類・範囲などの絞り込みを畳む（表に行を残す）
         if ui.available_height() < COMPACT_H {
@@ -1194,7 +1194,7 @@ impl Browser {
                     ui.set_min_height(24.0);
                     ui.label(trf("{} / {} lenses", &[&idx.len(), &self.lenses.len()]));
                     let hide = &mut self.lens_hide;
-                    crate::widgets::menu::menu_button(ui, tr("Columns…"), |ui| {
+                    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Columns…"), |ui| {
                         for c in LensCol::ALL {
                             let mut on = !hide.iter().any(|h| h == c.key());
                             let resp = ui.add_enabled(
@@ -1262,7 +1262,7 @@ impl Browser {
                     self.fit_ui(ui, doc, r);
                     let specs = r.specs();
                     if !specs.is_empty() || !r.description.is_empty() {
-                        crate::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
+                        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
                     }
                     link_button(ui, &r.url);
                     self.cad.poll();
@@ -1358,7 +1358,7 @@ impl Browser {
         }
         let mut add = None;
         let mut filter = false;
-        crate::widgets::menu::menu_button(ui, trf("Fitting mechanical parts ({})…", &[&fit.len()]), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, trf("Fitting mechanical parts ({})…", &[&fit.len()]), |ui| {
             if ui
                 .button(tr("🔍 Show only these in the list"))
                 .on_hover_text(tr("Show only the mechanics this item fits (remove the filter with ✖ next to the fields)"))
@@ -1530,7 +1530,7 @@ fn glass_map(
         ui.available_width().min(ui.available_height()) * 0.8,
     );
     let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
-    crate::widgets::name_figure(&resp, || trf("Glass map ({} glasses)", &[&idx.len()]));
+    lensbench_gui_kit::widgets::name_figure(&resp, || trf("Glass map ({} glasses)", &[&idx.len()]));
     let r = resp.rect;
     let rect = egui::Rect::from_min_max(r.min + vec2(40.0, 22.0), r.max - vec2(12.0, 32.0));
     // 操作（描く前に範囲を決める）。操作はほかの図と同じ（widgets::pan_zoom）。左ドラッグでも移動する
@@ -1607,7 +1607,7 @@ fn glass_map(
             painter.circle_stroke(to(g.vd, g.nd), 5.0, (2.0, theme::highlight(ui.visuals())));
         }
     }
-    crate::widgets::paint_zoom_tools(ui, &resp);
+    lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
     let near = |p: egui::Pos2| {
         if !rect.expand(3.0).contains(p) {
             return None;

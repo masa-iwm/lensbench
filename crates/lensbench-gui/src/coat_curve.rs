@@ -1,10 +1,10 @@
-//! 膜の定義の曲線（波長・透過・反射）の表（[`crate::widgets::sheet`] の中身）。少なくとも 2 行は残す
+//! 膜の定義の曲線（波長・透過・反射）の表（[`lensbench_gui_kit::widgets::sheet`] の中身）。少なくとも 2 行は残す
 
 use std::ops::RangeInclusive;
 
-use crate::i18n::tr;
 use crate::json_view::fmt_num;
-use crate::widgets::sheet::{num_in, Cell, Sheet};
+use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_kit::widgets::sheet::{num_in, Cell, Sheet};
 
 /// 曲線の表（r が空なら反射の列を出さない）
 pub(super) struct CurveSheet<'a> {

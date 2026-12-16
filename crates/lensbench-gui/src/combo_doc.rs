@@ -4,8 +4,8 @@
 use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::MechExt;
 use crate::doc_view::{DocView, ViewCache};
-use crate::i18n::{tr, trf};
 use lensbench_docedit::elem::prelude::*;
+use lensbench_gui_kit::i18n::{tr, trf};
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
 #[derive(Clone)]
 pub(crate) struct DocMark {
@@ -943,7 +943,7 @@ mod tests {
     #[test]
     fn replace_keeps_settings_and_matches_hand_written() {
         let _g = crate::serve_lock();
-        crate::i18n::set(crate::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
         let ex = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let dir = ex.join("projects");
         let text = std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap();

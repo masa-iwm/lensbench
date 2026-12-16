@@ -9,9 +9,9 @@ use egui::{RichText, Ui};
 use serde_json::json;
 
 use super::{num_text, Cands, SwapPanel, VarRow, VarSheet};
-use crate::i18n::{tr, trf};
 use crate::param_pick::{self as pp, Set};
-use crate::widgets::sheet::{self, Cell, Sheet};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
 
 /// 1 つの出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）
 pub(crate) type Start = BTreeMap<String, f64>;
@@ -95,7 +95,7 @@ impl Sheet for StartSheet<'_> {
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let n = self.cols[col].0.clone();
-        match crate::widgets::parse_num(text, &n)? {
+        match lensbench_gui_kit::widgets::parse_num(text, &n)? {
             Some(x) => {
                 self.rows[row].insert(n, x);
             }

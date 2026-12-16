@@ -14,13 +14,13 @@ use serde_json::{json, Value};
 use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
 use crate::combo::ElemKind;
-use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{section, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
 pub(crate) use crate::swap_insert::insert_row_ops;
-use crate::theme;
-use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
 
 mod fields;
 #[cfg(test)]
@@ -228,8 +228,8 @@ fn vars_json(rows: &[VarRow]) -> Result<Vec<Value>, String> {
         if n.is_empty() {
             continue;
         }
-        let lo = crate::widgets::parse_num(&v.lo, n)?;
-        let hi = crate::widgets::parse_num(&v.hi, n)?;
+        let lo = lensbench_gui_kit::widgets::parse_num(&v.lo, n)?;
+        let hi = lensbench_gui_kit::widgets::parse_num(&v.hi, n)?;
         out.push(json!(if lo.is_none() && hi.is_none() {
             n.to_string()
         } else {
@@ -456,7 +456,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             _ => {
-                crate::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
                 if col == 1 {
                     v.lo = t.into();
                 } else {
@@ -515,7 +515,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
             });
             p.new_var.clear();
         }
-        crate::widgets::menu::menu_button(ui, tr("Add from gaps"), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add from gaps"), |ui| {
             for (id, d) in &c.gaps {
                 let name = format!("{id}.t");
                 let have = p.vars.iter().any(|v| v.name == name);
@@ -561,7 +561,7 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapPanel) {
     );
     ui.horizontal_wrapped(|ui| {
         let lbl = ui.label(tr("Table rows"));
-        ui.add(crate::widgets::Num::new(&mut p.top).range(0..=10_000))
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.top).range(0..=10_000))
             .on_hover_text(tr("0 = all"))
             .labelled_by(lbl.id);
     });
@@ -636,7 +636,7 @@ fn result_ui(
             egui::CollapsingHeader::new(format!("{b}: {}", names.len()))
                 .id_salt(("swap_cands", k))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(names.join(crate::i18n::tr(", "))).small());
+                    ui.label(RichText::new(names.join(lensbench_gui_kit::i18n::tr(", "))).small());
                 });
         }
         return;
@@ -721,7 +721,7 @@ fn result_ui(
                     ui.end_row();
                 }
             });
-            crate::widgets::scroll_gap(ui);
+            lensbench_gui_kit::widgets::scroll_gap(ui);
         });
     if ui
         .add_enabled(p.undo.is_some(), egui::Button::new(tr("Undo use")))

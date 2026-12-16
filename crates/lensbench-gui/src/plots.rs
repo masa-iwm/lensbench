@@ -4,10 +4,10 @@
 use egui::{Color32, RichText, Sense, Ui};
 use lensbench_analysis::defs::SpotOut;
 
-use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
-use crate::theme;
 use lensbench_core::text::fmt_sig;
+use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::theme;
 
 /// スポット図の光線の点（1 視野・1 波長）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -99,13 +99,13 @@ fn spot_view(
     view: (f32, egui::Vec2),
     s0: f32,
 ) -> (f32, egui::Vec2) {
-    let opts = crate::widgets::NavOpts {
+    let opts = lensbench_gui_kit::widgets::NavOpts {
         left_pans: true,
-        ..crate::widgets::NavOpts::FIGURE
+        ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
-    let pz = crate::widgets::pan_zoom(ui, resp, opts);
+    let pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
     let mut shown = view;
-    if crate::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
+    if lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
         return shown;
     }
     if pz.reset {
@@ -227,7 +227,7 @@ pub(crate) fn spot(
     let box_um = if st.spot_bar > 0.0 {
         st.spot_bar
     } else {
-        crate::widgets::scale_bar::nice_up(fit_um * 1e-3).map_or(fit_um, |mm| mm * 1e3)
+        lensbench_gui_kit::widgets::scale_bar::nice_up(fit_um * 1e-3).map_or(fit_um, |mm| mm * 1e3)
     };
     let half_um = box_um / 2.0;
     let n = fields.len();
@@ -254,7 +254,7 @@ pub(crate) fn spot(
                 .color(theme::weak_text(&vis)),
         );
         ui.add(
-            crate::widgets::Num::new(&mut st.spot_bar)
+            lensbench_gui_kit::widgets::Num::new(&mut st.spot_bar)
                 .range(0.0..=1e6)
                 .custom_formatter(|v, _| {
                     if v <= 0.0 {
@@ -299,7 +299,7 @@ pub(crate) fn spot(
     // （枠の上のホイールは拡大なので、はみ出すと下の視野へスクロールしにくい）
     let sp = ui.spacing().clone();
     // 枠の下の縮尺の高さは字体から（決め打ちだと日本語の字体で文字の上が切れた）
-    let bar_h = crate::widgets::scale_bar::height(ui.ctx()) + 1.0;
+    let bar_h = lensbench_gui_kit::widgets::scale_bar::height(ui.ctx()) + 1.0;
     let below = bar_h + 2.0 * sp.item_spacing.y;
     let line = sp
         .interact_size
@@ -349,7 +349,9 @@ pub(crate) fn spot(
                         ui.allocate_painter(egui::vec2(cell, cell), Sense::click_and_drag());
                     // 名前の関数は Context を握ったまま呼ばれるので、中で ui・ctx を読まない（読むと止まる）
                     let fname = field_namer(ui)(f);
-                    crate::widgets::name_figure(&resp, || trf("Spot diagram, {}", &[&fname]));
+                    lensbench_gui_kit::widgets::name_figure(&resp, || {
+                        trf("Spot diagram, {}", &[&fname])
+                    });
                     let rect = resp.rect;
                     painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
                     let painter = painter.with_clip_rect(rect.intersect(ui.clip_rect()));
@@ -401,14 +403,14 @@ pub(crate) fn spot(
                             painter.circle_filled(p, 1.3, col);
                         }
                     }
-                    crate::widgets::paint_zoom_tools(ui, &resp);
+                    lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
                     // 枠の下に縮尺（OpticStudio と同じく倍率 1 では枠の幅、拡大したら見えている幅までのきりのよい長さ）
                     let (br, bp) = ui.allocate_painter(egui::vec2(cell, bar_h), Sense::hover());
                     let at = br.rect.left_bottom() + egui::vec2(4.0, -1.0);
                     let al = egui::Align2::LEFT_BOTTOM;
                     let weak = theme::weak_text(&vis);
                     if (view.0 - 1.0).abs() < 1e-4 {
-                        crate::widgets::scale_bar::draw_len(
+                        lensbench_gui_kit::widgets::scale_bar::draw_len(
                             &bp,
                             at,
                             al,
@@ -417,7 +419,7 @@ pub(crate) fn spot(
                             weak,
                         );
                     } else {
-                        crate::widgets::scale_bar::draw(
+                        lensbench_gui_kit::widgets::scale_bar::draw(
                             &bp,
                             at,
                             al,

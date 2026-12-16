@@ -289,7 +289,7 @@ pub(super) fn editor(
             ui.label(RichText::new(tr("Gap")).color(weak));
             let lbl = ui.label(RichText::new(name).strong());
             ui.add(
-                crate::widgets::Num::new(v)
+                lensbench_gui_kit::widgets::Num::new(v)
                     .range(0.0..=1e5)
                     .suffix(" mm")
                     .max_decimals(4),

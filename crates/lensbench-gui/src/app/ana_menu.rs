@@ -9,7 +9,7 @@ impl Core {
     /// 解析の窓の上の行の ☰ メニュー。設定を替えて計算し直すなら true
     pub(super) fn ana_menu(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let mut rerun = false;
-        crate::widgets::menu::menu_button(ui, "☰", |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
             ui.set_min_width(220.0);
             if ui
                 .button(tr("Clone window"))
@@ -42,7 +42,7 @@ impl Core {
             }
             let mut del = None;
             let mut load = None;
-            crate::widgets::menu::menu_button(ui, tr("Load settings"), |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Load settings"), |ui| {
                 let mine: Vec<usize> = (0..self.s.ana_presets.len())
                     .filter(|&i| self.s.ana_presets[i].cfg.cmd == cfg.cmd)
                     .collect();
@@ -66,7 +66,7 @@ impl Core {
                     .collect();
                 if !others.is_empty() {
                     ui.separator();
-                    crate::widgets::menu::menu_button(ui, tr("Other analyses"), |ui| {
+                    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Other analyses"), |ui| {
                         for i in others {
                             let p = &self.s.ana_presets[i];
                             let label = format!(
@@ -186,7 +186,7 @@ impl Core {
         let doc = self.print_doc(cfg);
         if cfg.view == View::Figure && figures::has_figure(&r.cmd) {
             self.print_shot = Some((id, cfg.cmd.clone(), doc));
-            crate::image_util::request_screenshot(ctx);
+            lensbench_gui_kit::image_util::request_screenshot(ctx);
         } else {
             let mut doc = doc;
             doc.tables = crate::export_table::tables(&v);

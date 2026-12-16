@@ -5,18 +5,18 @@ use serde_json::Value;
 
 use crate::i18n::trf;
 
-pub(crate) mod a11y;
-pub(crate) mod cell;
-pub(crate) mod choices;
-pub(crate) mod fig_nav;
-pub(crate) mod menu;
-pub(crate) mod name_edit;
-pub(crate) mod num;
-pub(crate) mod pick_rows;
-pub(crate) mod scale_bar;
-pub(crate) mod sheet;
-pub(crate) mod soft_kbd;
-pub(crate) use num::Num;
+pub mod a11y;
+pub mod cell;
+pub mod choices;
+pub mod fig_nav;
+pub mod menu;
+pub mod name_edit;
+pub mod num;
+pub mod pick_rows;
+pub mod scale_bar;
+pub mod sheet;
+pub mod soft_kbd;
+pub use num::Num;
 #[cfg(test)]
 mod ui_tests;
 
@@ -24,13 +24,13 @@ mod ui_tests;
 /// 読み上げ・画面の試験が図を探せる）。name は図の種類と、何の図かが分かる短い文を作る関数（AccessKit が
 /// 要るときだけ呼ばれ、要らない exe では文字列を作らない）。name は egui の Context を握ったまま呼ばれるので、中で
 /// ui・ctx（data・style など）を読まない（読むと止まる）
-pub(crate) fn name_figure(r: &egui::Response, name: impl Fn() -> String) {
+pub fn name_figure(r: &egui::Response, name: impl Fn() -> String) {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, r.enabled(), name()));
 }
 
 /// 見出しの無い入力欄（薄い字の例だけのもの）に名前を付ける（AccessKit の木に出て、読み上げ・画面の試験が欄を
 /// 探せる）。egui の TextEdit は薄い字を木に出さないので、その文を名前にし、値は欄の文字のまま
-pub(crate) fn name_field(r: &egui::Response, name: &str, text: &str) {
+pub fn name_field(r: &egui::Response, name: &str, text: &str) {
     r.widget_info(|| {
         let mut w = egui::WidgetInfo::labeled(egui::Role::TextInput, r.enabled(), name);
         w.current_text_value = Some(text.to_owned());
@@ -40,7 +40,7 @@ pub(crate) fn name_field(r: &egui::Response, name: &str, text: &str) {
 
 /// 折り返す行（`horizontal_wrapped`）で、幅 w の塊が行の残りに入らなければ先に折り返す。ComboBox や組にした
 /// 部品は行の端で折り返されず、パネルの右で切れるので、その前に呼ぶ
-pub(crate) fn wrap_before(ui: &mut egui::Ui, w: f32) {
+pub fn wrap_before(ui: &mut egui::Ui, w: f32) {
     // 折り返す行の available_width は折り返した後の幅（行の全幅）を返すので、行の残りはカーソルから測る
     // 行の先頭（左端）では折り返さない（塊がパネルより広いと空の行ができる）
     let at_start = ui.cursor().left() <= ui.max_rect().left() + 0.5;
@@ -50,13 +50,13 @@ pub(crate) fn wrap_before(ui: &mut egui::Ui, w: f32) {
 }
 
 /// [`wrap_before`] の、ComboBox n 個（とその前の名前 label_w）の幅
-pub(crate) fn combos_width(ui: &egui::Ui, n: usize, label_w: f32) -> f32 {
+pub fn combos_width(ui: &egui::Ui, n: usize, label_w: f32) -> f32 {
     let s = ui.spacing();
     n as f32 * (s.combo_width + s.item_spacing.x) + label_w
 }
 
 /// 文字の欄の数。空は None、数でない・有限でない（inf・nan）は誤り（`what` は欄の名前）
-pub(crate) fn parse_num(s: &str, what: &str) -> Result<Option<f64>, String> {
+pub fn parse_num(s: &str, what: &str) -> Result<Option<f64>, String> {
     let t = s.trim();
     if t.is_empty() {
         return Ok(None);
@@ -69,14 +69,14 @@ pub(crate) fn parse_num(s: &str, what: &str) -> Result<Option<f64>, String> {
 }
 
 /// 横に流す表の下の余白（横のスクロールバーが最後の行に重ならない）。ScrollArea::horizontal の中、表の後に置く
-pub(crate) fn scroll_gap(ui: &mut egui::Ui) {
+pub fn scroll_gap(ui: &mut egui::Ui) {
     let s = ui.spacing().scroll;
     ui.add_space(s.bar_width + s.bar_inner_margin + s.bar_outer_margin + 2.0);
 }
 
 /// 候補の並べ方: 前方一致なら Some(true)、名前か説明の部分一致なら Some(false)、合わなければ None。
 /// 名前・説明・打った文字は同じ大小（小文字か大文字）に揃えて渡す（補完つきの欄で共通）
-pub(crate) fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
+pub fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
     if name.starts_with(q) {
         Some(true)
     } else if name.contains(q) || desc.contains(q) {
@@ -87,7 +87,7 @@ pub(crate) fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
 }
 
 /// JSON の数（inf は `{"$f": "inf"}`）。数でなければ None
-pub(crate) fn json_num(v: &Value) -> Option<f64> {
+pub fn json_num(v: &Value) -> Option<f64> {
     if let Some(x) = v.as_f64() {
         return Some(x);
     }
@@ -98,7 +98,7 @@ pub(crate) fn json_num(v: &Value) -> Option<f64> {
     }
 }
 
-pub(crate) use fig_nav::{FigMenu, NavOpts};
+pub use fig_nav::{FigMenu, NavOpts};
 
 /// 図・グラフの上の拡大・移動の操作（1 フレーム分）。図（レイアウト・スポット・ガラスマップ・3D）も解析のグラフも同じ操作:
 /// Ctrl（Mac は ⌘）＋ホイールかピンチ＝ポインタの所で拡大縮小（Ctrl＋Shift は横だけ、Ctrl＋Alt は縦だけ）。素のホイールは
@@ -113,7 +113,7 @@ pub(crate) use fig_nav::{FigMenu, NavOpts};
 ///
 /// 図は `pan` を先に足し、それから `at` を中心に `zoom` 倍する（囲んで拡大は、囲んだ所の中心を図の中心へ動かして拡大する）
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PanZoom {
+pub struct PanZoom {
     /// 拡大の倍率（1 は変えない、1 より大きいと拡大）
     pub zoom: f32,
     /// 横・縦の拡大の倍率（Ctrl＋Shift／Alt＋ホイールでは片方だけ。ほかは zoom と同じ）。縦横を別に決められる
@@ -136,7 +136,7 @@ pub(crate) struct PanZoom {
 
 impl PanZoom {
     /// 何もしない操作
-    pub(crate) const NONE: PanZoom = PanZoom {
+    pub const NONE: PanZoom = PanZoom {
         zoom: 1.0,
         zoom_xy: Vec2::splat(1.0),
         at: None,
@@ -149,13 +149,13 @@ impl PanZoom {
     };
 
     /// 表示を変えるか（戻る・進む・メニューは除く）
-    pub(crate) fn changes(&self) -> bool {
+    pub fn changes(&self) -> bool {
         self.at.is_some() || self.pan != Vec2::ZERO || self.reset || self.area.is_some()
     }
 }
 
 /// ＋・－のボタン 1 回の倍率
-pub(crate) const ZOOM_STEP: f32 = 1.25;
+pub const ZOOM_STEP: f32 = 1.25;
 
 /// 図の右上の道具
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -186,12 +186,12 @@ fn box_state(ui: &Ui, resp: &Response) -> BoxZoom {
 }
 
 /// タッチの画面か（一度でも触られた）。タッチでは図の道具を常に出し、指で押せる大きさにする
-pub(crate) fn touch_screen(ui: &Ui) -> bool {
+pub fn touch_screen(ui: &Ui) -> bool {
     ui.input(|i| i.has_touch_screen())
 }
 
 /// 2 本以上の指で触っている間の、指の中心の場所と動き（ピンチの拡大縮小は `zoom_delta` に入る）
-pub(crate) fn multi_touch(ui: &Ui) -> Option<(Pos2, Vec2)> {
+pub fn multi_touch(ui: &Ui) -> Option<(Pos2, Vec2)> {
     ui.input(|i| i.multi_touch())
         .filter(|m| m.num_touches >= 2)
         .map(|m| (m.center_pos, m.translation_delta))
@@ -229,13 +229,13 @@ fn tools_shown(ui: &Ui, resp: &Response, st: &BoxZoom) -> bool {
 }
 
 /// 囲んで拡大のドラッグ中か（図は左ドラッグのほかの役（選ぶ・動かす・回す・移動）をしない）
-pub(crate) fn box_zooming(ui: &Ui, resp: &Response) -> bool {
+pub fn box_zooming(ui: &Ui, resp: &Response) -> bool {
     box_state(ui, resp).drag.is_some()
 }
 
 /// 移動のドラッグ中か（中ドラッグ、Space+左ドラッグ、`left_pans` なら左ドラッグも。囲んで拡大の間は除く。
 /// 右ボタンはメニュー）。2 本指で触っている間も移動（図は 1 本目の指のドラッグでほかの役をしない）
-pub(crate) fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
+pub fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
     let space = ui.input(|i| i.key_down(egui::Key::Space));
     (resp.dragged() && multi_touch(ui).is_some())
         || resp.dragged_by(egui::PointerButton::Middle)
@@ -245,7 +245,7 @@ pub(crate) fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
 }
 
 /// 囲んだ所 b を図の場所 rect いっぱいに広げる操作（b の中心を rect の中心へ動かし、rect の中心で拡大）
-pub(crate) fn zoom_to_box(rect: egui::Rect, b: egui::Rect) -> Option<PanZoom> {
+pub fn zoom_to_box(rect: egui::Rect, b: egui::Rect) -> Option<PanZoom> {
     if b.width() < 4.0 || b.height() < 4.0 {
         return None;
     }
@@ -262,7 +262,7 @@ pub(crate) fn zoom_to_box(rect: egui::Rect, b: egui::Rect) -> Option<PanZoom> {
 
 /// `resp`（click_and_drag で取った図の場所）の上の操作を読む（決め事は [`NavOpts`]）。拡大したホイールは外のスクロールに
 /// 渡さない。右下の道具・囲んだ枠・案内は、図を描いた後に [`paint_zoom_tools`] で描く
-pub(crate) fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
+pub fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
     let mut out = PanZoom::NONE;
     let rect = resp.rect;
     let mut st = box_state(ui, resp);
@@ -344,7 +344,7 @@ pub(crate) fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
 }
 
 /// このフレームの Ctrl（⌘）＋ホイールとピンチの拡大の倍率（素のホイールは読まず外のスクロールに残す）。拡大したら外に渡さない
-pub(crate) fn take_wheel_zoom(ui: &Ui) -> Option<f32> {
+pub fn take_wheel_zoom(ui: &Ui) -> Option<f32> {
     // Ctrl（⌘）＋ホイールとピンチは egui が zoom_delta にする（そのときスクロールの量は 0）
     let f = ui.input(|i| i.zoom_delta());
     if (f - 1.0).abs() <= 1e-6 {
@@ -366,7 +366,7 @@ fn tool_tip(t: Tool) -> &'static str {
 }
 
 /// [`pan_zoom`] の右下の道具と、囲んでいる枠を描く（図を描いた後に呼ぶ）
-pub(crate) fn paint_zoom_tools(ui: &Ui, resp: &Response) {
+pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
     // 図の画像を写す間は道具・案内を描かない
     if fig_nav::pending_shot(ui.ctx()).is_some_and(|s| s.fig == resp.id) {
         return;
