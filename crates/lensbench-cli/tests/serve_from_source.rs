@@ -290,6 +290,17 @@ fn open_glass(sv: &Session, p: Value) {
     );
 }
 
+/// 返事の操作のうち、合わせた印（`fitted`）でない操作
+fn edits(v: &Value) -> Vec<Value> {
+    v["ops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["fields"].get("fitted").is_none())
+        .cloned()
+        .collect()
+}
+
 /// 最上位のブロックの並び（文書）
 fn blocks(sv: &Session) -> Vec<Value> {
     call(sv, "doc_get", json!({}))["project"]["blocks"]
@@ -299,7 +310,7 @@ fn blocks(sv: &Session) -> Vec<Value> {
 }
 
 /// カバーガラスはカメラのすぐ前に足し、マウントが無ければセンサの位置を変えないよう前の空気を縮める。マウントを
-/// 与えると、マウントの最後の面からセンサまでの空気換算の長さ（カバーガラスは t/n）がフランジバック。2 回目は何も足さない
+/// 与えると、マウントの最後の面からセンサまでの空気換算の長さ（カバーガラスは t/n）がフランジバック。2 回目は前の板を同じ板に置き換え、変えない
 #[test]
 fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     let sv = Session::new();
@@ -321,10 +332,8 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     assert_eq!(b[n - 3]["t"].as_f64(), Some(49.5));
     // フランジバック: 空気 + 0.5 / n = 17.526（機械の長さは 0.5 (1 − 1/n) だけ長い）
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
-    assert!(
-        v["notes"][0].as_str().unwrap().contains("already there"),
-        "{v}"
-    );
+    // 前に足したカバーガラスは同じ品の板に置き換わる（変わらない）
+    assert_eq!(v["window"], json!(["cam_cover"]), "{v}");
     assert_eq!(v["camera"], "cam");
     // 前の長さも空気換算（空気 49.5 + 0.5 / n）
     let was = v["flange"]["was_mm"].as_f64().unwrap();
@@ -342,7 +351,7 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
         (v["flange"]["was_mm"].as_f64().unwrap() - 17.526).abs() < 1e-9,
         "{v}"
     );
-    assert_eq!(v["ops"], json!([]), "{v}");
+    assert_eq!(edits(&v), Vec::<Value>::new(), "{v}");
     // 初めからフランジバックとカバーガラスを一度に
     open_glass(&sv, camera_project());
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
@@ -500,7 +509,7 @@ fn fit_camera_errors() {
         json!("CAM-2M-SPEC");
     open_glass(&sv, p);
     let v = call(&sv, "fit_camera", json!({}));
-    assert_eq!(v["ops"], json!([]), "{v}");
+    assert_eq!(edits(&v), Vec::<Value>::new(), "{v}");
     assert!(
         v["notes"][0]
             .as_str()
@@ -579,7 +588,7 @@ fn fit_camera_fits_the_state_air_too() {
     );
     // 状態の系（読み込んだまま）でも基本の系でも、マウントからセンサまでの空気換算の長さがフランジバック
     let v = call(&sv, "fit_camera", json!({"mount": "L", "window": false}));
-    assert_eq!(v["ops"], json!([]), "{v}");
+    assert_eq!(edits(&v), Vec::<Value>::new(), "{v}");
     let sys = call(&sv, "system", json!({}));
     assert_eq!(sys["state"], "s", "{sys}");
     let len = |sv: &Session| -> f64 {
@@ -602,4 +611,217 @@ fn fit_camera_fits_the_state_air_too() {
     p["states"][0]["set"] = json!({"L": {"decenter": [0.1, 0]}});
     open_s(&p);
     assert!(err(&sv, "fit_camera", json!({"mount": "L"})).contains("state s changes L"));
+}
+
+/// 文書の合わせた印（`fitted`）の値
+fn fitted(sv: &Session) -> Value {
+    call(sv, "doc_get", json!({}))["project"]["fitted"].clone()
+}
+
+/// fit_check の注意
+fn check_notes(sv: &Session) -> Vec<String> {
+    let v = call(sv, "fit_check", json!({}));
+    v["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap().to_string())
+        .collect()
+}
+
+/// 文書の検出器のセンサの品を part に替える（ほかは同じ）
+fn swap_camera(sv: &Session, part: &str) {
+    let mut b = blocks(sv);
+    let n = b.len();
+    b[n - 1]["sensor"]["catalog"]["part"] = json!(part);
+    call(
+        sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+}
+
+/// 合わせていない系・カタログでない系では注意が出ない。合わせると印が残り、合っていれば注意は無い
+#[test]
+fn fit_check_is_quiet_without_fits() {
+    let sv = Session::new();
+    open(&sv, project(flat_sensor(), gauss()));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    open_glass(&sv, camera_project());
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(
+        fitted(&sv),
+        json!([{"fit": "camera", "mount": "L", "window": true}])
+    );
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+}
+
+/// 波長と重み: 検出器のカメラの品を替える（QE の形が変わる）と合っていない、合わせ直すと消える
+#[test]
+fn fit_check_finds_the_waves_off_after_the_camera_changes() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "waves_from_source", json!({"count": 3}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(
+        fitted(&sv),
+        json!([{"fit": "waves", "count": 3, "qe": true}])
+    );
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    // QE が表の CAM-5M-GE から、平らな QE の CAM-2M-SPEC へ
+    swap_camera(&sv, "CAM-2M-SPEC");
+    let n = check_notes(&sv);
+    assert!(
+        n.len() == 1 && n[0].contains("wavelengths and weights no longer match"),
+        "{n:?}"
+    );
+    let v = call(&sv, "waves_from_source", json!({"count": 3}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    // 印は種類と光束ごとに 1 つ
+    assert_eq!(fitted(&sv).as_array().map(Vec::len), Some(1));
+}
+
+/// 開口: 光源のファイバーの NA を替えると合っていない、合わせ直すと消える
+#[test]
+fn fit_check_finds_the_aperture_off_after_the_source_changes() {
+    let sv = Session::new();
+    let fib = |na: f64| json!({"id": "fib", "power_w": 0.01, "emission": {"fiber": {"na": na}}});
+    open(&sv, project(flat_sensor(), fib(0.12)));
+    let v = call(&sv, "aperture_from_source", json!({"scale": 1.5}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "set_project", "fields": {"sources": [fib(0.1)]}}]}),
+    );
+    let n = check_notes(&sv);
+    assert!(
+        n.len() == 1 && n[0].contains("NA and apodization no longer match"),
+        "{n:?}"
+    );
+    let v = call(&sv, "aperture_from_source", json!({"scale": 1.5}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+}
+
+/// 板とフランジバック: カメラの品を替える（板が IRCF＋カバーガラスになる）と合っていない、合わせ直すと板が今の品の
+/// 板に置き換わって消える。フランジバックだけずれた（手で空気を変えた）ときも出る。マウントの id を変えても印が付いて行き、
+/// マウントを消すと印を外す。カタログのカメラでなくなると合わせ直せないと出る
+#[test]
+fn fit_check_finds_the_camera_off_after_the_item_changes() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    swap_camera(&sv, "CAM-5C-GE");
+    let mut b = blocks(&sv);
+    let n = b.len();
+    b[n - 1]["sensor"]["channel"] = json!("g");
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+    let n = check_notes(&sv);
+    assert!(
+        n.len() == 1 && n[0].contains("no longer matches the camera"),
+        "{n:?}"
+    );
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert_eq!(v["window"], json!(["cam_ircf", "cam_cover"]), "{v}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let ids: Vec<&Value> = b.iter().map(|x| &x["id"]).collect();
+    assert_eq!(
+        ids[ids.len() - 3..],
+        [&json!("cam_ircf"), &json!("cam_cover"), &json!("cam")]
+    );
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    // フランジバックの空気を 0.01 mm 変える → 合っていない（許す差は 1 µm）
+    let mut b = blocks(&sv);
+    let n = b.len();
+    let t = b[n - 4]["t"].as_f64().unwrap();
+    b[n - 4]["t"] = json!(t + 0.01);
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+    assert_eq!(check_notes(&sv).len(), 1);
+    // 合わせ直して、マウントの id を変える → 印が付いて行き、合ったまま
+    let ops = call(&sv, "fit_camera", json!({"mount": "L"}))["ops"].clone();
+    call(&sv, "doc_edit", json!({ "ops": ops }));
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "rename_block", "block": "L", "to": "L9"}]}),
+    );
+    assert_eq!(fitted(&sv)[0]["mount"], "L9");
+    assert_eq!(check_notes(&sv), Vec::<String>::new());
+    // カタログのカメラでなくすと合わせ直せない
+    let mut b = blocks(&sv);
+    let n = b.len();
+    b[n - 1]["sensor"] = json!({"pixel_um": 5, "pixels": [101, 101], "qe": 0.5});
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+    let n = check_notes(&sv);
+    assert!(
+        n.len() == 1 && n[0].contains("can't be fitted now"),
+        "{n:?}"
+    );
+    // マウントを消すと印を外す
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "remove_block", "block": "L9"}]}),
+    );
+    assert_eq!(fitted(&sv), Value::Null);
+}
+
+/// マウントなしで合わせ直すと、前の板を取って今の品の板を入れ、センサの位置は変えない
+#[test]
+fn fit_camera_again_without_a_mount_keeps_the_sensor() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "fit_camera", json!({}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let total = |b: &[Value]| -> f64 {
+        b[3..b.len() - 1]
+            .iter()
+            .map(|x| {
+                x["t"].as_f64().unwrap_or(0.0)
+                    + x["source"]["surfaces"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|s| s["t"].as_f64())
+                        .sum::<f64>()
+            })
+            .sum()
+    };
+    assert!((total(&blocks(&sv)) - 50.0).abs() < 1e-9);
+    swap_camera(&sv, "CAM-5C-GE");
+    let mut b = blocks(&sv);
+    let n = b.len();
+    b[n - 1]["sensor"]["channel"] = json!("g");
+    call(
+        &sv,
+        "doc_edit",
+        json!({"ops": [{"op": "replace_blocks", "blocks": b}]}),
+    );
+    let v = call(&sv, "fit_camera", json!({}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    // 空気 50 − (1 + 2.5 + 0.5 + 0.4)
+    assert_eq!(b[3]["t"].as_f64(), Some(45.6), "{b:?}");
+    assert!((total(&b) - 50.0).abs() < 1e-9);
 }

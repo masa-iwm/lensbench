@@ -38,6 +38,7 @@ pub mod end_surface;
 pub mod filter;
 pub mod finish;
 pub mod finish_json;
+pub mod fit_mark;
 mod ids;
 pub mod lenient;
 pub mod light;
@@ -149,6 +150,7 @@ pub use design::{swap_gaps, Design, ZoomNotNumber, ZoomSaved, ZoomStateRow, Zoom
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;
+pub use fit_mark::FitMark;
 pub use import_source::{ImportFile, ImportSource, PartRef, PartSource, UserRef};
 pub use light::{LightSource, Sensor};
 pub use model::*;

@@ -57,6 +57,7 @@ fn every_tag_method_is_answered() {
         Tag::SourceWaves,
         Tag::SourceAperture,
         Tag::FitCamera,
+        Tag::FitCheck,
     ];
     for t in &tags {
         let m = t.method().unwrap();
@@ -66,4 +67,10 @@ fn every_tag_method_is_answered() {
         );
     }
     assert_eq!(Tag::Refresh.method(), None);
+}
+
+/// 合わせた値の確かめは画面が自分で頼む要求で、値の送信（core の列）を待たせない（系が変われば捨てる）
+#[test]
+fn fit_check_does_not_hold_the_core_queue() {
+    assert!(Tag::FitCheck.quiet() && Tag::FitCheck.skippable());
 }

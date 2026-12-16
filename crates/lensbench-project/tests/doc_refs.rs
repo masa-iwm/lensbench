@@ -110,6 +110,27 @@ fn remove_block_drops_its_references() {
     assert!(e.contains("no block L2"), "{e}");
 }
 
+/// ボタンで合わせた印のマウント: id を変えると付いて行き、ブロックを消すと印を外す
+#[test]
+fn fitted_mount_follows_rename_and_remove() {
+    let mut d = doc();
+    d["fitted"] = json!([{"fit": "camera", "mount": "L1", "window": true}, {"fit": "waves", "count": 3, "qe": true}]);
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "L1", "to": "F1"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v["fitted"][0]["mount"], "F1");
+    let q = apply(&p, &ops(json!([{"op": "remove_block", "block": "L1"}]))).unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(
+        v["fitted"],
+        json!([{"fit": "waves", "count": 3, "qe": true}])
+    );
+}
+
 /// ブロックを動かす: 群への出し入れ、自分の中へは動かせない
 #[test]
 fn move_block_in_and_out_of_groups() {

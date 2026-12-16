@@ -2339,6 +2339,102 @@
       },
       "type": "object"
     },
+    "FitMark": {
+      "description": "ボタンで合わせた印 1 つ（[`crate::Project::fitted`]）。光束ごと・種類ごとに 1 つ",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "波長と重みを光源のスペクトル × 検出器の QE から（serve の `waves_from_source`）",
+          "properties": {
+            "beam": {
+              "description": "光束（省略で光束を選ばない）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "count": {
+              "description": "波長の数",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fit": {
+              "const": "waves",
+              "type": "string"
+            },
+            "qe": {
+              "description": "検出器の QE を掛けたか",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "fit",
+            "count",
+            "qe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "物体側の NA とアポダイゼーションをファイバーの光源から（serve の `aperture_from_source`）",
+          "properties": {
+            "beam": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fit": {
+              "const": "aperture",
+              "type": "string"
+            },
+            "scale": {
+              "description": "遠視野の 1/e² の NA の倍率",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "fit",
+            "scale"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "センサの前の板とフランジバックをカタログのカメラに（serve の `fit_camera`）",
+          "properties": {
+            "beam": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fit": {
+              "const": "camera",
+              "type": "string"
+            },
+            "mount": {
+              "description": "マウントの面にしたブロックの id（省略でフランジバックは合わせていない）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "window": {
+              "description": "板を足したか",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "fit",
+            "window"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "FromBeam": {
       "additionalProperties": false,
       "description": "光束をつなぐ光源（[`LightSource::from_beam`]）: 光束 `beam`（光源はファイバーの端）の像面の点（視野 `field` の\n主光線が届く点）に、この光源のファイバーの端を置き、単一モードの結合効率（`fiber-coupling` と同じ重なり積分、\n膜の透過と入射の偏光を含む）× 接続の損失 をパワーにする。波長ごとのパワーが、この光源のスペクトルになる",
@@ -5470,6 +5566,13 @@
               },
               "description": "視野"
             },
+            "fitted": {
+              "description": "ボタンで光源・カメラに合わせた印（合わせたときの引数）。合わせた値は系の普通の値で、品や値が変わって\n合わなくなったら注意を出すために、同じ引数で合わせ直した値と比べる（serve の `fit_check`）。展開には使わない",
+              "items": {
+                "$ref": "#/$defs/FitMark"
+              },
+              "type": "array"
+            },
             "floating_clip": {
               "default": true,
               "description": "浮動開口（半直径を固定した面）の外の光線をけるか（既定はける。OpticStudio と同じ）",
@@ -7325,6 +7428,13 @@
         "weights": []
       },
       "description": "視野"
+    },
+    "fitted": {
+      "description": "ボタンで光源・カメラに合わせた印（合わせたときの引数）。合わせた値は系の普通の値で、品や値が変わって\n合わなくなったら注意を出すために、同じ引数で合わせ直した値と比べる（serve の `fit_check`）。展開には使わない",
+      "items": {
+        "$ref": "#/$defs/FitMark"
+      },
+      "type": "array"
     },
     "floating_clip": {
       "default": true,

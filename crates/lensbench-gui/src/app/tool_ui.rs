@@ -482,6 +482,17 @@ impl Core {
         if let Some(p) = self.d.p.sys_tables.waves.cam.want.take() {
             self.calc(Tag::FitCamera, p);
         }
+        // ボタンで合わせた値が今の光源・カメラに合っているか: 合わせた印がある間、文書が変わるたびに 1 回
+        // （系の設定の窓を開いているときだけ。配置図・編集の画面の時間は変えない）
+        let rev = self.d.doc.rev;
+        let w = &mut self.d.p.sys_tables.waves;
+        if self.d.doc.truth_ref().fitted.is_empty() {
+            w.check = None;
+            w.check_rev = None;
+        } else if w.check_rev != Some(rev) {
+            w.check_rev = Some(rev);
+            self.calc(Tag::FitCheck, serde_json::json!({}));
+        }
     }
 
     /// 系の設定の窓を文書の写し（[`SysDoc`]）に描き、変えたら正との差を文書の操作で当てる。写しは文書の版が

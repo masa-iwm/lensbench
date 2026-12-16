@@ -905,6 +905,10 @@ pub struct Project {
     /// 部品表（`bom`）の利用者の欄: 品ごとの価格・通貨・納期・メモ。同じ品は 1 か所に書けば全部の行に出る。展開には使わない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<PartInfo>,
+    /// ボタンで光源・カメラに合わせた印（合わせたときの引数）。合わせた値は系の普通の値で、品や値が変わって
+    /// 合わなくなったら注意を出すために、同じ引数で合わせ直した値と比べる（serve の `fit_check`）。展開には使わない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fitted: Vec<crate::fit_mark::FitMark>,
     /// 動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と
     /// 最適化・ズームの変数の既定の範囲に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

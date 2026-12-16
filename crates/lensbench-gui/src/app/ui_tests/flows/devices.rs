@@ -225,3 +225,65 @@ fn flow_fit_to_the_camera() {
         b[n - 3]
     );
 }
+
+/// 「カメラに合わせる」の後でセンサの品を替える（LB CAM-5M-GE → 板の無い LB CAM-2M-SPEC）と、系の設定に「合っていない」が
+/// 出て、もう一度合わせると消える（serve の fit_check）
+#[test]
+fn flow_camera_mismatch_after_changing_the_item() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("camera mismatch", args);
+    let wait = |d: &mut Drive| {
+        for _ in 0..4 {
+            d.settle();
+            std::thread::sleep(crate::app::timing::SETTLE);
+        }
+        d.settle();
+    };
+    let off = |d: &Drive| {
+        // 文の行（ラベル）は accesskit の value に入る
+        d.h.query_all(by().predicate(|n| {
+            n.value()
+                .is_some_and(|v| v.starts_with("⚠") && v.contains("no longer matches the camera"))
+        }))
+        .next()
+        .is_some()
+    };
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.settle();
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    d.press_where("Detector", |l| l.starts_with("Detector"));
+    d.choose("Mount face after", 0, "L3");
+    d.press("Fit to the camera");
+    wait(&mut d);
+    assert!(!off(&d), "[fitted] {:?}", d.labels());
+    let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    assert_eq!(v["fitted"][0]["fit"], "camera", "[mark] {}", v["fitted"]);
+    // 品を替える
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.settle();
+    pick_row(&mut d, "LB CAM-2M-SPEC");
+    d.press("📷 Use as the detector's sensor");
+    d.press_role("System settings", egui::accesskit::Role::Tab);
+    wait(&mut d);
+    // ボタンの行（注意はその横）を見える所へ
+    d.find("Fit to the camera", None);
+    d.settle();
+    assert!(
+        off(&d),
+        "[changed] {:?}",
+        d.app().c.d.p.sys_tables.waves.check
+    );
+    // 合わせ直すと板が外れて消える
+    d.press("Fit to the camera");
+    wait(&mut d);
+    assert!(!off(&d), "[again] {:?}", d.labels());
+    let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    let b = v["blocks"].as_array().cloned().unwrap_or_default();
+    assert!(
+        !b.iter()
+            .any(|x| x["id"].as_str().is_some_and(|i| i.ends_with("_cover"))),
+        "[again] {b:?}"
+    );
+}

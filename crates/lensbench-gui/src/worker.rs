@@ -104,6 +104,8 @@ pub(crate) enum Tag {
     SourceAperture,
     /// 系の設定の「カメラに合わせる」: カバーガラスとフランジバック（serve の fit_camera）
     FitCamera,
+    /// 系の設定の、ボタンで合わせた値が今の光源・カメラに合っているか（serve の fit_check）
+    FitCheck,
 }
 
 /// ユーザーカタログへの操作
@@ -161,13 +163,17 @@ impl Tag {
             Tag::SourceWaves => "waves_from_source",
             Tag::SourceAperture => "aperture_from_source",
             Tag::FitCamera => "fit_camera",
+            Tag::FitCheck => "fit_check",
             Tag::Refresh => return None,
         })
     }
 
-    /// 解析（系が変われば、待っている分は捨ててよい）
+    /// 解析と、合わせた値の確かめ（系が変われば、待っている分は捨ててよい。値の送信を待たせない）
     pub(crate) fn skippable(&self) -> bool {
-        matches!(self, Tag::Analyze(_) | Tag::Compare(..) | Tag::Rays(_))
+        matches!(
+            self,
+            Tag::Analyze(_) | Tag::Compare(..) | Tag::Rays(_) | Tag::FitCheck
+        )
     }
 
     /// 利用者の操作でなく、画面が自分で頼む要求（解析・一覧・表の読み直し）。うまくいっても下の行の文を
@@ -176,6 +182,7 @@ impl Tag {
         matches!(
             self,
             Tag::Info
+                | Tag::FitCheck
                 | Tag::Follow
                 | Tag::Analyze(_)
                 | Tag::Compare(..)

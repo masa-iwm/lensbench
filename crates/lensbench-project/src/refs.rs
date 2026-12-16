@@ -7,6 +7,7 @@
 //!   `surface_ops`（状態の `system`・`set` の中も）
 //! - 機構部品の `on.block`・`holds`
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
+//! - ボタンで合わせた印（`fitted`）のカメラのマウント（ブロックを消すとその印は外す）
 //! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]。ブロックを消すとそのブロックを指す変数は外す）
 
 use serde_json::{Map, Value};
@@ -134,6 +135,11 @@ fn strings(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
         }
         for h in arr_mut(m, "holds") {
             f(h);
+        }
+    }
+    for m in arr_mut(v, "fitted") {
+        if let Some(x) = m.get_mut("mount").filter(|x| x.is_string()) {
+            f(x);
         }
     }
     if let Some(view) = v.pointer_mut("/gui/view") {
@@ -307,6 +313,9 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
                 h.retain(|x| !x.as_str().is_some_and(|s| gone.contains(s)));
             }
         }
+    }
+    if let Some(Value::Array(a)) = v.get_mut("fitted") {
+        a.retain(|m| !m["mount"].as_str().is_some_and(|s| gone.contains(s)));
     }
     if let Some(view) = v.pointer_mut("/gui/view") {
         for k in ["locked", "lock_place"] {

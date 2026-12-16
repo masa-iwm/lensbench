@@ -122,6 +122,7 @@ impl Core {
             Tag::SourceWaves => self.d.p.sys_tables.waves.failed(&e.to_string()),
             Tag::SourceAperture => self.d.p.sys_tables.waves.ap.done(Err(e.to_string())),
             Tag::FitCamera => self.d.p.sys_tables.waves.cam.done(Err(e.to_string())),
+            Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
             Tag::MechCheck => self
                 .d
                 .sys
@@ -230,6 +231,23 @@ impl Core {
             }
             Tag::SourceWaves => {
                 self.d.p.sys_tables.waves.took(&v);
+                // 合わせた印（`fitted`）は文書の操作で当てる（波長は次の画面で欄から）
+                let marks: Vec<lensbench_project::doc_ops::DocOp> = v["ops"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|o| o["fields"].get("fitted").is_some())
+                    .filter_map(|o| serde_json::from_value(o.clone()).ok())
+                    .collect();
+                if !marks.is_empty() {
+                    if let Err(e) = self.apply_doc_ops(&marks) {
+                        self.d.p.sys_tables.waves.failed(&e);
+                    }
+                }
+                return None;
+            }
+            Tag::FitCheck => {
+                self.d.p.sys_tables.waves.checked(Some(&v));
                 return None;
             }
             // 開口・アポダイゼーション（状態が開口を持てばその状態）、カバーガラス・フランジバックの操作を文書に当てる

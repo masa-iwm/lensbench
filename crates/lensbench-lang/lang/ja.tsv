@@ -4028,7 +4028,13 @@ no camera at the end of the path	経路の終わりにカメラがありませ�
 the camera is not in the top-level sequence of blocks	カメラが最上位のブロックの並びにありません
 the camera's sensor is not a catalog camera (sensor: {"catalog": …})	カメラのセンサがカタログのカメラではありません（sensor: {"catalog": …}）
 camera {part} has no window plates	カメラ {part} にセンサの前の板がありません
-the plate {id} is already there	板 {id} はもうあります
+the block id {id} for the {kind} plate is used elsewhere	板 {kind} のブロックの id {id} はほかで使われています
+the wavelengths and weights no longer match the light source and the detector (set them from the light source again)	波長とウェイトが光源と検出器に合っていません（もう一度「光源から」で合わせてください）
+the object-side NA and apodization no longer match the fiber light source (set them from the light source again)	物体側の NA とアポダイゼーションがファイバーの光源に合っていません（もう一度光源から合わせてください）
+the system no longer matches the camera (fit to the camera again)	システムがカメラに合っていません（もう一度「カメラに合わせる」を押してください）
+the wavelengths were set from the light source but can't be set now: {e}	波長は光源から作ってありますが、今は作れません: {e}
+the aperture was set from the light source but can't be set now: {e}	開口は光源から作ってありますが、今は作れません: {e}
+the system was fitted to the camera but can't be fitted now: {e}	カメラに合わせてありますが、今は合わせられません: {e}
 camera {part}: the {kind} plate's material is unknown (not added)	カメラ {part}: 板 {kind} の材料が分かりません（足しませんでした）
 camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)	カメラ {part}: 板 {kind}（{id}）は外せる板です（外すならブロックを消してください）
 camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its reflections and losses are counted in the system too (check that the QE or the transmission does not count them again)	カメラ {part}: 板 {kind}（{id}）にはコーティング（{front}、{back}）があります。反射と損失はシステムでも数えます（QE や透過率が同じ損失を数えていないか確かめてください）

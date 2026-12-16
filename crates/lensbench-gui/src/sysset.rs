@@ -382,6 +382,10 @@ pub(crate) struct SourceWaves {
     cam_mount: Option<String>,
     /// センサの前の板（カバーガラス・IRCF など）を足すか（None は足す）
     cam_window: Option<bool>,
+    /// 合わせた値が今の光源・カメラに合っているか（serve の fit_check の `checks`。None はまだ・印が無い）
+    pub(crate) check: Option<Vec<serde_json::Value>>,
+    /// check を頼んだ文書の版
+    pub(crate) check_rev: Option<u64>,
 }
 
 /// 返事の文書の操作を App が当てる要求（params・待ち・最後の返事の注意か誤り）
@@ -451,6 +455,25 @@ impl SourceWaves {
         }
     }
 
+    /// fit_check の返事（誤りなら None）
+    pub(crate) fn checked(&mut self, v: Option<&serde_json::Value>) {
+        self.check = v.and_then(|v| v["checks"].as_array().cloned());
+    }
+
+    /// 種類 kind（`waves`・`aperture`・`camera`）の合わせた値が合っていなければ、その注意の行（⚠）
+    fn check_ui(&self, ui: &mut Ui, kind: &str) {
+        for c in self.check.iter().flatten() {
+            if c["fit"] == kind && c["ok"] == false {
+                let col = lensbench_gui_kit::theme::warn(ui.visuals());
+                let n = c["note"]
+                    .as_str()
+                    .map(lensbench_core::i18n::tr)
+                    .unwrap_or_default();
+                ui.label(RichText::new(format!("⚠ {n}")).small().color(col));
+            }
+        }
+    }
+
     /// 頼んだが誤りだった
     pub(crate) fn failed(&mut self, e: &str) {
         self.busy = false;
@@ -481,6 +504,7 @@ impl SourceWaves {
                 self.busy = true;
                 self.notes = None;
             }
+            self.check_ui(ui, "waves");
         });
         notes_ui(ui, &self.notes);
     }
@@ -505,6 +529,7 @@ impl SourceWaves {
             if b.clicked() {
                 self.ap.ask(serde_json::json!({ "scale": k }));
             }
+            self.check_ui(ui, "aperture");
         });
         notes_ui(ui, &self.ap.notes);
     }
@@ -548,6 +573,7 @@ impl SourceWaves {
                 }
                 self.cam.ask(p);
             }
+            self.check_ui(ui, "camera");
         });
         notes_ui(ui, &self.cam.notes);
     }

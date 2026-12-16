@@ -87,6 +87,14 @@ pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcE
     };
     let t = Target::of(sess, p, "waves_from_source", &["wavelengths", "primary"])?;
     let (beam, own) = (t.beam.clone(), t.own.clone());
+    let mark = mark_op(
+        sess,
+        lensbench_project::FitMark::Waves {
+            beam: beam.clone(),
+            count,
+            qe,
+        },
+    )?;
     with_source(sess, |src| -> Result<Value, RpcErr> {
         let mut notes = Vec::new();
         let light = t.source(src, &mut notes)?;
@@ -138,7 +146,7 @@ pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcE
             "detector": detector,
             "wavelengths": waves,
             "primary": r.primary,
-            "ops": [op],
+            "ops": [op, mark],
             "notes": notes,
         }))
     })?
@@ -158,6 +166,13 @@ pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, R
         p,
         "aperture_from_source",
         &["aperture", "apodization"],
+    )?;
+    let mark = mark_op(
+        sess,
+        lensbench_project::FitMark::Aperture {
+            beam: t.beam.clone(),
+            scale,
+        },
     )?;
     with_source(sess, |src| -> Result<Value, RpcErr> {
         let mut notes = Vec::new();
@@ -206,7 +221,7 @@ pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, R
             "fiber_na": na,
             "na": value,
             "gaussian": g,
-            "ops": [t.op(fields)],
+            "ops": [t.op(fields), mark],
             "notes": notes,
         }))
     })?
@@ -319,12 +334,33 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     let cam_id = id_of(&blocks[k]).unwrap_or_else(|| "camera".into());
     let mut added = 0.0;
     let mut added_ids = Vec::new();
+    // 前に足した板（カメラのすぐ前に続く、id が「カメラの id」_種類 のブロック）は、合わせ直すとき今の品の板に置き換える
+    // （品を替えたら板も替わる）。j0..k が前の板、removed はその長さ（厚さ + 後ろの空気）
+    let is_plate = |b: &Value| {
+        id_of(b)
+            .and_then(|i| i.strip_prefix(&format!("{cam_id}_")).map(str::to_string))
+            .is_some_and(|rest| {
+                let kind = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+                ["cover", "ircf", "olpf", "protect"].contains(&kind)
+                    && b.get("type").and_then(Value::as_str) == Some("lens")
+            })
+    };
+    let mut j0 = k;
+    while want_window && j0 > 0 && is_plate(&blocks[j0 - 1]) {
+        j0 -= 1;
+    }
+    let removed: f64 = blocks[j0..k]
+        .iter()
+        .flat_map(|b| b["source"]["surfaces"].as_array().into_iter().flatten())
+        .filter_map(|x| x.get("t").and_then(Value::as_f64))
+        .sum();
     if want_window {
+        new.drain(j0..k);
         if item.window.is_empty() {
             notes.push(format!("camera {part} has no window plates"));
         }
         let mut seen = std::collections::BTreeMap::new();
-        let mut at = k;
+        let mut at = j0;
         for w in &item.window {
             let kind = w.kind.name();
             let nth = seen.entry(kind).or_insert(0);
@@ -333,9 +369,12 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 1 => format!("{cam_id}_{kind}"),
                 n => format!("{cam_id}_{kind}{n}"),
             };
-            if has_id(&Value::Array(blocks.clone()), &id) {
-                notes.push(format!("the plate {id} is already there"));
-                continue;
+            if has_id(&Value::Array(blocks[..j0].to_vec()), &id)
+                || has_id(&Value::Array(blocks[k..].to_vec()), &id)
+            {
+                return Err(RpcErr::app(format!(
+                    "the block id {id} for the {kind} plate is used elsewhere"
+                )));
             }
             if w.glass.is_empty() {
                 notes.push(format!(
@@ -379,6 +418,17 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             added_ids.push(id);
         }
     }
+    // 足したブロックを文書の書き方にそろえる（同じ板に置き換えたときに、変わっていないと分かるように）
+    let new: Vec<Value> = {
+        let typed: Vec<lensbench_project::Block> =
+            serde_json::from_value(Value::Array(new)).map_err(|e| RpcErr::app(e.to_string()))?;
+        typed
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<_, _>>()
+            .map_err(|e| RpcErr::app(e.to_string()))?
+    };
+    let mut new = new;
     // 最上位の i 番目のブロックの空気の厚さ
     let air = |i: usize, what: &str| -> Result<f64, RpcErr> {
         match blocks.get(i) {
@@ -404,7 +454,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         let mi = blocks
             .iter()
             .position(|b| id_of(b).as_deref() == Some(m.as_str()))
-            .filter(|&i| i < k)
+            .filter(|&i| i < j0)
             .ok_or_else(|| {
                 RpcErr::params(format!(
                     "mount {m} is not a block before the camera in the top-level sequence"
@@ -490,19 +540,21 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             "mechanical_mm": (mech_after * 1e9).round() / 1e9,
             "plates_shift_mm": ((mech_after - fb) * 1e9).round() / 1e9,
         });
-    } else if added > 0.0 {
-        let gap = air(k.wrapping_sub(1), "right before the camera")?;
+    } else if (added - removed).abs() > 1e-12 {
+        // 板の長さが変わった分だけ、板の前の空気を変えてセンサの位置を保つ
+        let added = added - removed;
+        let gap = air(j0.wrapping_sub(1), "right before the camera")?;
         if gap < added {
             return Err(RpcErr::app(format!(
                 "the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)"
             )));
         }
-        new[k - 1]["t"] = json!(((gap - added) * 1e9).round() / 1e9);
+        new[j0 - 1]["t"] = json!(((gap - added) * 1e9).round() / 1e9);
         if let Some((n, air_id, t_state)) = state_air(
             &state,
             &state_set,
-            &blocks[k - 1..=k],
-            &blocks[k - 1],
+            &blocks[j0 - 1..=k],
+            &blocks[j0 - 1],
             "the last air",
         )? {
             if t_state < added {
@@ -525,6 +577,14 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         vec![json!({"op": "replace_blocks", "blocks": new})]
     };
     ops.extend(state_ops);
+    ops.push(mark_op(
+        sess,
+        lensbench_project::FitMark::Camera {
+            beam: t.beam.clone(),
+            mount: mount.clone(),
+            window: want_window,
+        },
+    )?);
     Ok(json!({
         "beam": t.beam,
         "camera": id_of(&blocks[k]),
@@ -534,6 +594,149 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         "ops": ops,
         "notes": notes,
     }))
+}
+
+/// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）
+fn mark_op(sess: &Session, m: lensbench_project::FitMark) -> Result<Value, RpcErr> {
+    let g = sess.served();
+    let p = g
+        .as_ref()
+        .and_then(|x| x.src.project())
+        .ok_or_else(|| RpcErr::app("no project"))?;
+    let mut list: Vec<lensbench_project::FitMark> = p
+        .fitted
+        .iter()
+        .filter(|x| !(x.kind() == m.kind() && x.beam() == m.beam()))
+        .cloned()
+        .collect();
+    list.push(m);
+    Ok(json!({"op": "set_project", "fields": {"fitted": list}}))
+}
+
+/// 操作 o が合わせた印の操作か
+fn is_mark_op(o: &Value) -> bool {
+    o["op"] == "set_project" && o["fields"].get("fitted").is_some()
+}
+
+/// `fit_check` {}: 合わせた印（`fitted`）ごとに、同じ引数で合わせ直した値と今の系の値を比べる。ずれていれば注意。
+/// 長さの差は 1 µm、ほかの数（波長・重み・NA・アポダイゼーション）は相対 1e-6 まで許す
+pub(super) fn fit_check(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+    known_keys(p, &[])?;
+    let proj = {
+        let g = sess.served();
+        g.as_ref().and_then(|x| x.src.project().cloned())
+    };
+    let Some(proj) = proj else {
+        return Ok(json!({"checks": [], "notes": []}));
+    };
+    let doc = serde_json::to_value(&proj).map_err(|e| RpcErr::app(e.to_string()))?;
+    let mut checks = Vec::new();
+    let mut notes = Vec::new();
+    for m in &proj.fitted {
+        use lensbench_project::FitMark as F;
+        let (r, tol, what, cant) = match m {
+            F::Waves { beam, count, qe } => (
+                waves_from_source(sess, &json!({"beam": beam, "count": count, "qe": qe})),
+                Tol::Rel(1e-6),
+                "the wavelengths and weights no longer match the light source and the detector (set them from the light source again)",
+                (|e| format!("the wavelengths were set from the light source but can't be set now: {e}")) as fn(&str) -> String,
+            ),
+            F::Aperture { beam, scale } => (
+                aperture_from_source(sess, &json!({"beam": beam, "scale": scale})),
+                Tol::Rel(1e-6),
+                "the object-side NA and apodization no longer match the fiber light source (set them from the light source again)",
+                (|e| format!("the aperture was set from the light source but can't be set now: {e}")) as fn(&str) -> String,
+            ),
+            F::Camera {
+                beam,
+                mount,
+                window,
+            } => (
+                fit_camera(
+                    sess,
+                    &json!({"beam": beam, "mount": mount, "window": window}),
+                ),
+                Tol::Abs(1e-3),
+                "the system no longer matches the camera (fit to the camera again)",
+                (|e| format!("the system was fitted to the camera but can't be fitted now: {e}")) as fn(&str) -> String,
+            ),
+        };
+        let (ok, note) = match r {
+            Ok(v) => {
+                let off = v["ops"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|o| !is_mark_op(o))
+                    .any(|o| !op_holds(&doc, o, tol));
+                (!off, off.then(|| what.to_string()))
+            }
+            Err(e) => (false, Some(cant(&e.msg))),
+        };
+        notes.extend(note.clone());
+        checks.push(json!({"fit": m.kind(), "beam": m.beam(), "ok": ok, "note": note}));
+    }
+    Ok(json!({"checks": checks, "notes": notes}))
+}
+
+/// 数を同じとみる差
+#[derive(Clone, Copy)]
+enum Tol {
+    /// 差の絶対値（長さ [mm]）
+    Abs(f64),
+    /// 大きい方に対する相対の差
+    Rel(f64),
+}
+
+/// 操作 o が当てる値が、文書 doc にもう（数は tol の差まで）入っているか
+fn op_holds(doc: &Value, o: &Value, tol: Tol) -> bool {
+    match o["op"].as_str() {
+        Some("set_project") => o["fields"]
+            .as_object()
+            .is_some_and(|f| f.iter().all(|(k, v)| close_json(&doc[k], v, tol))),
+        Some("set_state") => {
+            let st = doc["states"]
+                .as_array()
+                .and_then(|a| a.iter().find(|s| s["name"] == o["state"]));
+            let Some(st) = st else { return false };
+            let Some(f) = o["fields"].as_object() else {
+                return false;
+            };
+            match o["block"].as_str() {
+                // 状態がブロックに当てる値
+                Some(b) => f.iter().all(|(k, v)| close_json(&st["set"][b][k], v, tol)),
+                // 状態の系の値
+                None => f.iter().all(|(k, v)| close_json(&st["system"][k], v, tol)),
+            }
+        }
+        Some("replace_blocks") => close_json(&doc["blocks"], &o["blocks"], tol),
+        _ => false,
+    }
+}
+
+/// JSON の a と b が同じか（数は tol の差まで）
+fn close_json(a: &Value, b: &Value, tol: Tol) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (
+                x.as_f64().unwrap_or(f64::NAN),
+                y.as_f64().unwrap_or(f64::NAN),
+            );
+            match tol {
+                Tol::Abs(t) => (x - y).abs() <= t,
+                Tol::Rel(t) => (x - y).abs() <= t * x.abs().max(y.abs()),
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close_json(p, q, tol))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| close_json(v, w, tol)))
+        }
+        _ => a == b,
+    }
 }
 
 /// `fit_camera` が足す板の、品に膜の無い面の膜: 損失の無い理想膜。板の透過（面の反射・IRCF の膜）は品の値（QE か

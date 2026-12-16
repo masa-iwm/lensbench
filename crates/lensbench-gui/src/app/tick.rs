@@ -130,6 +130,9 @@ impl App {
                 self.c.take(d);
             } else if let Tag::Analyze(id) | Tag::Rays(id) = d.tag {
                 redo.push(id);
+            } else if d.tag == Tag::FitCheck {
+                // 系が変わって捨てた: 窓が開いていれば次の描画で頼み直す
+                self.c.d.p.sys_tables.waves.check_rev = None;
             } else if d.tag == Tag::Coatings {
                 // 「システムの表のコーティングを写す」の一覧を待っている間に系が変わって捨てた: 頼み直す（待ちの印が残らない）
                 let t = &mut self.c.d.p.sys_tables;
