@@ -1372,23 +1372,12 @@
       "additionalProperties": false,
       "description": "カメラの品（品の欄 `camera`）",
       "properties": {
-        "cover_glass": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CoverGlass"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "センサの前のカバーガラス"
-        },
         "datasheet": {
           "description": "EMVA 1288 のデータシートの URL",
           "type": "string"
         },
         "flange_back_mm": {
-          "description": "フランジバック [mm]（マウントの面からセンサの面まで、空気中の長さ）",
+          "description": "フランジバック [mm]: マウントの面からセンサの面までの空気換算の長さ（間の板の厚さ t は t/n で数える。\n規格のフランジバックの意味。センサの面までの機械の長さは、板の分 Σ t(1 − 1/n) だけ長い）。省略で `mount` の\n規格の値（[`standard_flange_back`]）",
           "format": "double",
           "type": [
             "number",
@@ -1423,6 +1412,13 @@
           "description": "レンズのマウント（例 \"C\"、\"CS\"、\"M12\"）",
           "type": "string"
         },
+        "qe_includes_ircf": {
+          "description": "センサの QE の表が IRCF の透過率を含むか（省略で分からない）。false で IRCF の `transmission` があれば、\nセンサの QE に掛ける",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "sensor": {
           "anyOf": [
             {
@@ -1448,6 +1444,13 @@
             }
           ],
           "description": "シャッターの方式"
+        },
+        "window": {
+          "description": "センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）",
+          "items": {
+            "$ref": "#/$defs/WindowPlate"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -1925,25 +1928,6 @@
       },
       "required": [
         "diameter_mm"
-      ],
-      "type": "object"
-    },
-    "CoverGlass": {
-      "additionalProperties": false,
-      "description": "センサの前のカバーガラス（[`CameraItem::cover_glass`]）",
-      "properties": {
-        "glass": {
-          "description": "ガラス（ガラスのカタログの名前。分からなければ空）",
-          "type": "string"
-        },
-        "thickness_mm": {
-          "description": "厚さ [mm]",
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "required": [
-        "thickness_mm"
       ],
       "type": "object"
     },
@@ -3259,6 +3243,31 @@
         "axis_deg"
       ],
       "type": "object"
+    },
+    "PlateKind": {
+      "description": "センサの前の板の種類（[`WindowPlate::kind`]）",
+      "oneOf": [
+        {
+          "const": "cover",
+          "description": "センサ（イメージャー）のカバーガラス",
+          "type": "string"
+        },
+        {
+          "const": "ircf",
+          "description": "赤外カットフィルタ（IRCF）",
+          "type": "string"
+        },
+        {
+          "const": "olpf",
+          "description": "光学ローパスフィルタ",
+          "type": "string"
+        },
+        {
+          "const": "protect",
+          "description": "保護ガラス（窓）",
+          "type": "string"
+        }
+      ]
     },
     "PlateSpec": {
       "description": "波長板の複屈折材の板 1 枚",
@@ -5660,6 +5669,61 @@
       },
       "required": [
         "wavelength_um"
+      ],
+      "type": "object"
+    },
+    "WindowPlate": {
+      "additionalProperties": false,
+      "description": "センサの前の平らな板 1 枚（[`CameraItem::window`]）",
+      "properties": {
+        "air_after_mm": {
+          "default": 0.0,
+          "description": "板の後ろ（センサの側）の空気 [mm]（次の板か、最後の板ならセンサの面まで）。省略で 0（分からないときも 0:\n近軸の像の位置は板の位置によらない）",
+          "format": "double",
+          "type": "number"
+        },
+        "coating": {
+          "description": "板の面の膜（プロジェクトの膜の名前か `I.99` などの膜の書き方）。前の面と、`coating_back` が無ければ後ろの面にも。\n省略で、系に足すときは損失の無い理想膜（板の透過は QE か `transmission` だけで数える）",
+          "type": "string"
+        },
+        "coating_back": {
+          "description": "後ろの面（センサの側）の膜（省略で `coating`）",
+          "type": "string"
+        },
+        "glass": {
+          "description": "ガラス（ガラスのカタログの名前。分からなければ空）",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/PlateKind",
+          "description": "板の種類"
+        },
+        "removable": {
+          "description": "利用者が外せる板（保護ガラスなど）",
+          "type": "boolean"
+        },
+        "thickness_mm": {
+          "description": "厚さ [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "transmission": {
+          "description": "透過率 `[[波長 µm, 透過率], …]`（膜を含む板の値。波長は昇順）。省略で分からない",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "thickness_mm"
       ],
       "type": "object"
     },

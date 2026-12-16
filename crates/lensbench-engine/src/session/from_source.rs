@@ -212,14 +212,16 @@ pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, R
     })?
 }
 
-/// `fit_camera` {beam, mount, cover_glass}: 経路の終わりのカメラ（センサがカタログのカメラの参照）の品の値で系を合わせる。
-/// `cover_glass`（既定 true）: 品のカバーガラスを平らな玉としてカメラのすぐ前に足す（id は `<カメラの id>_cover`、後ろの空気 0）。
-/// `mount`（ブロックの id）: その最後の面をレンズのマウントの面とみて、そこから像面（センサ）までの軸上の長さが品の
-/// フランジバックになるよう、マウントのすぐ後の空気を変える（カバーガラスはその中）。`mount` が無ければセンサの位置を
-/// 変えないよう、カメラの前の空気をカバーガラスの厚さだけ縮める。カメラとマウントは最上位の並びのブロックだけ。
+/// `fit_camera` {beam, mount, window}: 経路の終わりのカメラ（センサがカタログのカメラの参照）の品の値で系を合わせる。
+/// `window`（既定 true）: 品のセンサの前の板（カバーガラス・IRCF など）を、品の膜（無ければ損失の無い理想膜
+/// [`LOSSLESS`]）を付けた平らな玉としてカメラの前に品の順・間隔で足す（id は `<カメラの id>_<種類>`、同じ種類の 2 枚目からは番号を付ける。最後の板の後ろの空気はセンサまでの空気）。
+/// `mount`（ブロックの id）: その最後の面をレンズのマウントの面とみて、そこから像面（センサ）までの空気換算の長さ
+/// Σ t/n（主波長）が品のフランジバック（品に無ければマウントの規格の値）になるよう、マウントのすぐ後の空気を変える。
+/// 板があるとセンサの面までの機械の長さはその分 Σ t(1 − 1/n) だけ長い。`mount` が無ければセンサの位置を変えないよう、
+/// カメラの前の空気を足した板の分だけ縮める。カメラとマウントは最上位の並びのブロックだけ。
 /// 操作は最上位の並びの `replace_blocks`（id の無いカメラの前にも足せるように。消すブロックは無い）
 pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
-    known_keys(p, &["beam", "mount", "cover_glass"])?;
+    known_keys(p, &["beam", "mount", "window"])?;
     let mount = match p.get("mount") {
         None | Some(Value::Null) => None,
         Some(v) => Some(
@@ -228,15 +230,15 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 .to_string(),
         ),
     };
-    let want_cover = match p.get("cover_glass") {
+    let want_window = match p.get("window") {
         None | Some(Value::Null) => true,
         Some(v) => v
             .as_bool()
-            .ok_or_else(|| RpcErr::params("cover_glass must be true or false"))?,
+            .ok_or_else(|| RpcErr::params("window must be true or false"))?,
     };
-    if !want_cover && mount.is_none() {
+    if !want_window && mount.is_none() {
         return Err(RpcErr::params(
-            "nothing to fit (give mount for the flange back, or cover_glass)",
+            "nothing to fit (give mount for the flange back, or window)",
         ));
     }
     let t = Target::of(sess, p, "fit_camera", &[])?;
@@ -275,187 +277,269 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         ..spec.clone()
     };
     let o = crate::load::load_source_turns(&file, &base)?;
+    let mut notes = Vec::new();
+    // 状態がブロックに当てる値（id → 項目）
+    let state_set = state
+        .as_ref()
+        .and_then(|n| proj.states.iter().find(|x| &x.name == n))
+        .map(|x| x.set.clone())
+        .unwrap_or_default();
+    let mut state_ops = Vec::new();
+    let mut state_owns = false;
+    let det = o
+        .detector
+        .as_ref()
+        .and_then(|d| serde_json::to_value(d).ok())
+        .ok_or_else(|| RpcErr::app("no camera at the end of the path"))?;
+    let det = &det;
+    let k = match id_of(det) {
+        Some(i) => blocks
+            .iter()
+            .position(|b| id_of(b).as_deref() == Some(i.as_str())),
+        None => (blocks.last().map(|b| b.get("type")) == Some(det.get("type")))
+            .then(|| blocks.len() - 1),
+    }
+    .ok_or_else(|| RpcErr::app("the camera is not in the top-level sequence of blocks"))?;
+    let r = match blocks[k]
+        .get("sensor")
+        .and_then(lensbench_project::device_ref::sensor_ref)
     {
-        let mut notes = Vec::new();
-        // 状態がブロックに当てる値（id → 項目）
-        let state_set = state
-            .as_ref()
-            .and_then(|n| proj.states.iter().find(|x| &x.name == n))
-            .map(|x| x.set.clone())
-            .unwrap_or_default();
-        let mut state_ops = Vec::new();
-        let mut state_owns = false;
-        let det = o
-            .detector
-            .as_ref()
-            .and_then(|d| serde_json::to_value(d).ok())
-            .ok_or_else(|| RpcErr::app("no camera at the end of the path"))?;
-        let det = &det;
-        let k = match id_of(det) {
-            Some(i) => blocks
-                .iter()
-                .position(|b| id_of(b).as_deref() == Some(i.as_str())),
-            None => (blocks.last().map(|b| b.get("type")) == Some(det.get("type")))
-                .then(|| blocks.len() - 1),
+        Some(r) => r.map_err(RpcErr::app)?,
+        None => {
+            return Err(RpcErr::app(
+                "the camera's sensor is not a catalog camera (sensor: {\"catalog\": …})",
+            ))
         }
-        .ok_or_else(|| RpcErr::app("the camera is not in the top-level sequence of blocks"))?;
-        let r = match blocks[k]
-            .get("sensor")
-            .and_then(lensbench_project::device_ref::sensor_ref)
-        {
-            Some(r) => r.map_err(RpcErr::app)?,
-            None => {
-                return Err(RpcErr::app(
-                    "the camera's sensor is not a catalog camera (sensor: {\"catalog\": …})",
-                ))
-            }
-        };
-        let cat = lensbench_project::Registered::load(&spec.lens_catalog)?;
-        let item = lensbench_project::device_ref::camera_item(&cat, &r.catalog)?;
-        let part = format!("{} {}", r.catalog.vendor, r.catalog.part);
-        let mut new = blocks.clone();
-        // カバーガラス（id は「カメラの id」_cover、id の無いカメラは camera_cover）
-        let cover_id = format!(
-            "{}_cover",
-            id_of(&blocks[k]).unwrap_or_else(|| "camera".into())
-        );
-        let mut added = 0.0;
-        if want_cover {
-            match &item.cover_glass {
-                None => notes.push(format!("camera {part} has no cover glass")),
-                Some(_) if has_id(&Value::Array(blocks.clone()), &cover_id) => {
-                    notes.push(format!("the cover glass {cover_id} is already there"))
-                }
-                Some(c) if c.glass.is_empty() => notes.push(format!(
-                    "camera {part}: the cover glass material is unknown (not added)"
-                )),
-                Some(c) => {
-                    added = c.thickness_mm;
-                    new.insert(
-                        k,
-                        json!({
-                            "type": "lens", "id": cover_id,
-                            "source": {"surfaces": [{"t": c.thickness_mm, "medium": c.glass}, {}]}
-                        }),
-                    );
-                }
-            }
+    };
+    let cat = lensbench_project::Registered::load(&spec.lens_catalog)?;
+    let item = lensbench_project::device_ref::camera_item(&cat, &r.catalog)?;
+    let part = format!("{} {}", r.catalog.vendor, r.catalog.part);
+    let mut new = blocks.clone();
+    // センサの前の板（id は「カメラの id」_種類、id の無いカメラは camera_種類）。品の順にカメラの前へ
+    let cam_id = id_of(&blocks[k]).unwrap_or_else(|| "camera".into());
+    let mut added = 0.0;
+    let mut added_ids = Vec::new();
+    if want_window {
+        if item.window.is_empty() {
+            notes.push(format!("camera {part} has no window plates"));
         }
-        // 最上位の i 番目のブロックの空気の厚さ
-        let air = |i: usize, what: &str| -> Result<f64, RpcErr> {
-            match blocks.get(i) {
-                Some(b) if b.get("type").and_then(Value::as_str) == Some("air") => {
-                    Ok(b.get("t").and_then(Value::as_f64).unwrap_or(0.0))
-                }
-                _ => Err(RpcErr::app(format!("no air {what}"))),
-            }
-        };
-        let mut flange = Value::Null;
-        if let Some(m) = &mount {
-            let fb = item
-                .flange_back_mm
-                .ok_or_else(|| RpcErr::app(format!("camera {part} has no flange_back_mm")))?;
-            let mi = blocks
-                .iter()
-                .position(|b| id_of(b).as_deref() == Some(m.as_str()))
-                .filter(|&i| i < k)
-                .ok_or_else(|| {
-                    RpcErr::params(format!(
-                        "mount {m} is not a block before the camera in the top-level sequence"
-                    ))
-                })?;
-            // マウント（群なら群）の最後の面から像面までの軸上の長さ
-            let length = |o: &lensbench_project::open::Opened| -> Result<f64, RpcErr> {
-                let last = o
-                    .blocks
-                    .iter()
-                    .filter(|b| &b.id == m)
-                    .flat_map(|b| b.forward.iter().map(|r| r[1]))
-                    .max()
-                    .ok_or_else(|| RpcErr::app(format!("mount {m} has no surface on the path")))?;
-                let n = o.system.surfaces.len();
-                Ok(o.system.surfaces[last..n - 1].iter().map(|s| s.t).sum())
+        let mut seen = std::collections::BTreeMap::new();
+        let mut at = k;
+        for w in &item.window {
+            let kind = w.kind.name();
+            let nth = seen.entry(kind).or_insert(0);
+            *nth += 1;
+            let id = match *nth {
+                1 => format!("{cam_id}_{kind}"),
+                n => format!("{cam_id}_{kind}{n}"),
             };
-            let now = length(&o)?;
-            // 状態がマウントからカメラまでのブロックを変えるなら、マウントの後の空気の厚さだけは状態の値も合わせる
-            if let Some((n, air_id, t_state)) =
-                state_air(&state, &state_set, &blocks[mi..=k], &blocks[mi + 1], m)?
-            {
-                let ss = LoadSpec {
-                    state: Some(n.clone()),
-                    ..base.clone()
-                };
-                let os = crate::load::load_source_turns(&file, &ss)?;
-                let g = t_state + fb - length(&os)? - added;
-                if g < 0.0 {
-                    return Err(RpcErr::app(format!(
-                        "the flange back {fb} mm is shorter than the parts between mount {m} and the sensor in state {n}"
-                    )));
-                }
-                let g = (g * 1e9).round() / 1e9;
-                state_owns = true;
-                if (g - t_state).abs() > 1e-9 {
-                    state_ops.push(
-                        json!({"op": "set_state", "state": n, "block": air_id, "fields": {"t": g}}),
-                    );
-                }
+            if has_id(&Value::Array(blocks.clone()), &id) {
+                notes.push(format!("the plate {id} is already there"));
+                continue;
             }
-            let gap = air(mi + 1, &format!("right after mount {m}"))? + fb - now - added;
-            if gap < 0.0 {
-                return Err(RpcErr::app(format!(
-                    "the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)"
-                )));
+            if w.glass.is_empty() {
+                notes.push(format!(
+                    "camera {part}: the {kind} plate's material is unknown (not added)"
+                ));
+                continue;
             }
-            // 足し引きの丸めの誤差を残さない（1 pm に丸める）
-            let gap = (gap * 1e9).round() / 1e9;
-            new[mi + 1]["t"] = json!(gap);
-            flange = json!({"flange_back_mm": fb, "was_mm": now, "air_mm": gap});
-        } else if added > 0.0 {
-            let gap = air(k.wrapping_sub(1), "right before the camera")?;
-            if gap < added {
-                return Err(RpcErr::app(format!(
-                    "the air before the camera ({gap} mm) is thinner than the cover glass ({added} mm)"
-                )));
+            if w.removable {
+                notes.push(format!(
+                    "camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)"
+                ));
             }
-            new[k - 1]["t"] = json!(gap - added);
-            if let Some((n, air_id, t_state)) = state_air(
-                &state,
-                &state_set,
-                &blocks[k - 1..=k],
-                &blocks[k - 1],
-                "the last air",
-            )? {
-                if t_state < added {
-                    return Err(RpcErr::app(format!(
-                        "the air before the camera in state {n} ({t_state} mm) is thinner than the cover glass ({added} mm)"
-                    )));
-                }
-                state_owns = true;
-                state_ops.push(json!({"op": "set_state", "state": n, "block": air_id, "fields": {"t": t_state - added}}));
+            // 膜: 品に書いてあればそれ（ゴーストに板の反射が出る。損失は系でも数える）、無ければ損失の無い理想膜
+            let front = if w.coating.is_empty() {
+                LOSSLESS
+            } else {
+                w.coating.as_str()
+            };
+            let back = match (w.coating_back.is_empty(), w.coating.is_empty()) {
+                (false, _) => w.coating_back.as_str(),
+                (true, false) => w.coating.as_str(),
+                (true, true) => LOSSLESS,
+            };
+            if front != LOSSLESS || back != LOSSLESS {
+                notes.push(format!(
+                    "camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its reflections and losses are counted in the system too (check that the QE or the transmission does not count them again)"
+                ));
             }
+            added += w.thickness_mm + w.air_after_mm;
+            new.insert(
+                at,
+                json!({
+                    "type": "lens", "id": id,
+                    "source": {"surfaces": [
+                        {"t": w.thickness_mm, "medium": w.glass, "coating": front},
+                        {"t": w.air_after_mm, "coating": back}
+                    ]}
+                }),
+            );
+            at += 1;
+            added_ids.push(id);
         }
-        if let Some(n) = state.as_ref().filter(|_| !state_owns) {
+    }
+    // 最上位の i 番目のブロックの空気の厚さ
+    let air = |i: usize, what: &str| -> Result<f64, RpcErr> {
+        match blocks.get(i) {
+            Some(b) if b.get("type").and_then(Value::as_str) == Some("air") => {
+                Ok(b.get("t").and_then(Value::as_f64).unwrap_or(0.0))
+            }
+            _ => Err(RpcErr::app(format!("no air {what}"))),
+        }
+    };
+    let mut flange = Value::Null;
+    if let Some(m) = &mount {
+        let (fb, standard) = item.flange_back().ok_or_else(|| {
+            RpcErr::app(format!(
+                "camera {part} has no flange_back_mm (and its mount has no standard flange back)"
+            ))
+        })?;
+        if standard {
             notes.push(format!(
-                "fitted on the base values (state {n} does not change the blocks between the mount and the camera)"
+                "camera {part}: the flange back {fb} mm is the standard value of the {} mount",
+                item.mount
             ));
         }
-        let mut ops = if new == blocks {
-            Vec::new()
+        let mi = blocks
+            .iter()
+            .position(|b| id_of(b).as_deref() == Some(m.as_str()))
+            .filter(|&i| i < k)
+            .ok_or_else(|| {
+                RpcErr::params(format!(
+                    "mount {m} is not a block before the camera in the top-level sequence"
+                ))
+            })?;
+        // 板を足した系（足していなければ今の系）で、マウント（群なら群）の最後の面から像面までの軸上の長さ:
+        // (機械の長さ Σ t、空気換算の長さ Σ t/n、マウントの後の媒質の屈折率)。屈折率は主波長
+        let with = if new == blocks {
+            None
         } else {
-            vec![json!({"op": "replace_blocks", "blocks": new})]
+            let mut q = proj.clone();
+            q.blocks = serde_json::from_value(Value::Array(new.clone()))
+                .map_err(|e| RpcErr::app(e.to_string()))?;
+            Some(
+                file.with_project(q)
+                    .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?,
+            )
         };
-        ops.extend(state_ops);
-        Ok(json!({
-            "beam": t.beam,
-            "camera": id_of(&blocks[k]),
-            "part": part,
-            "cover_glass": if added > 0.0 { json!(cover_id) } else { Value::Null },
-            "flange": flange,
-            "ops": ops,
-            "notes": notes,
-        }))
+        let src = with.as_ref().unwrap_or(&file);
+        let length = |o: &lensbench_project::open::Opened| -> Result<[f64; 3], RpcErr> {
+            let last = o
+                .blocks
+                .iter()
+                .filter(|b| &b.id == m)
+                .flat_map(|b| b.forward.iter().map(|r| r[1]))
+                .max()
+                .ok_or_else(|| RpcErr::app(format!("mount {m} has no surface on the path")))?;
+            let s = &o.system;
+            let w = s.primary;
+            let range = last..s.surfaces.len() - 1;
+            Ok([
+                s.surfaces[range.clone()].iter().map(|x| x.t).sum(),
+                range.map(|j| s.surfaces[j].t / s.n(j)[w]).sum(),
+                s.n(last)[w],
+            ])
+        };
+        let before = length(&o)?;
+        let [mech, reduced, n_air] = if with.is_some() {
+            length(&crate::load::load_source_turns(src, &base)?)?
+        } else {
+            before
+        };
+        // 状態がマウントからカメラまでのブロックを変えるなら、マウントの後の空気の厚さだけは状態の値も合わせる
+        if let Some((n, air_id, t_state)) =
+            state_air(&state, &state_set, &blocks[mi..=k], &blocks[mi + 1], m)?
+        {
+            let ss = LoadSpec {
+                state: Some(n.clone()),
+                ..base.clone()
+            };
+            let [_, r_s, n_s] = length(&crate::load::load_source_turns(src, &ss)?)?;
+            let g = t_state + (fb - r_s) * n_s;
+            if g < 0.0 {
+                return Err(RpcErr::app(format!(
+                    "the flange back {fb} mm is shorter than the parts between mount {m} and the sensor in state {n}"
+                )));
+            }
+            let g = (g * 1e9).round() / 1e9;
+            state_owns = true;
+            if (g - t_state).abs() > 1e-9 {
+                state_ops.push(
+                    json!({"op": "set_state", "state": n, "block": air_id, "fields": {"t": g}}),
+                );
+            }
+        }
+        let a = air(mi + 1, &format!("right after mount {m}"))?;
+        let gap = a + (fb - reduced) * n_air;
+        if gap < 0.0 {
+            return Err(RpcErr::app(format!(
+                "the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)"
+            )));
+        }
+        // 足し引きの丸めの誤差を残さない（1 pm に丸める）
+        let gap = (gap * 1e9).round() / 1e9;
+        new[mi + 1]["t"] = json!(gap);
+        // センサの面までの機械の長さ（合わせた後）と、空気換算との差（板の分 Σ t(1 − 1/n)）
+        let mech_after = mech + gap - a;
+        flange = json!({
+            "flange_back_mm": fb,
+            "standard": standard,
+            "was_mm": before[1],
+            "air_mm": gap,
+            "mechanical_mm": (mech_after * 1e9).round() / 1e9,
+            "plates_shift_mm": ((mech_after - fb) * 1e9).round() / 1e9,
+        });
+    } else if added > 0.0 {
+        let gap = air(k.wrapping_sub(1), "right before the camera")?;
+        if gap < added {
+            return Err(RpcErr::app(format!(
+                "the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)"
+            )));
+        }
+        new[k - 1]["t"] = json!(((gap - added) * 1e9).round() / 1e9);
+        if let Some((n, air_id, t_state)) = state_air(
+            &state,
+            &state_set,
+            &blocks[k - 1..=k],
+            &blocks[k - 1],
+            "the last air",
+        )? {
+            if t_state < added {
+                return Err(RpcErr::app(format!(
+                    "the air before the camera in state {n} ({t_state} mm) is thinner than the window plates ({added} mm)"
+                )));
+            }
+            state_owns = true;
+            state_ops.push(json!({"op": "set_state", "state": n, "block": air_id, "fields": {"t": ((t_state - added) * 1e9).round() / 1e9}}));
+        }
     }
+    if let Some(n) = state.as_ref().filter(|_| !state_owns) {
+        notes.push(format!(
+            "fitted on the base values (state {n} does not change the blocks between the mount and the camera)"
+        ));
+    }
+    let mut ops = if new == blocks {
+        Vec::new()
+    } else {
+        vec![json!({"op": "replace_blocks", "blocks": new})]
+    };
+    ops.extend(state_ops);
+    Ok(json!({
+        "beam": t.beam,
+        "camera": id_of(&blocks[k]),
+        "part": part,
+        "window": added_ids,
+        "flange": flange,
+        "ops": ops,
+        "notes": notes,
+    }))
 }
+
+/// `fit_camera` が足す板の、品に膜の無い面の膜: 損失の無い理想膜。板の透過（面の反射・IRCF の膜）は品の値（QE か
+/// IRCF の `transmission`）だけで数え、光量の計算で二重に数えない。そのためゴーストに板の反射は出ない（出すには品に
+/// 板の `coating` を書く）
+const LOSSLESS: &str = "I.s=1,p=1";
 
 /// JSON の値 v の中（入れ子も）に id のブロックがあるか
 fn has_id(v: &Value, id: &str) -> bool {

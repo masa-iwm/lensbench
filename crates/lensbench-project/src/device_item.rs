@@ -526,15 +526,101 @@ pub enum Shutter {
     Rolling,
 }
 
-/// センサの前のカバーガラス（[`CameraItem::cover_glass`]）
+/// センサの前の板の種類（[`WindowPlate::kind`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlateKind {
+    /// センサ（イメージャー）のカバーガラス
+    Cover,
+    /// 赤外カットフィルタ（IRCF）
+    Ircf,
+    /// 光学ローパスフィルタ
+    Olpf,
+    /// 保護ガラス（窓）
+    Protect,
+}
+
+impl PlateKind {
+    /// 名前（品の書き方と同じ。足すブロックの id の後ろ）
+    pub fn name(self) -> &'static str {
+        match self {
+            PlateKind::Cover => "cover",
+            PlateKind::Ircf => "ircf",
+            PlateKind::Olpf => "olpf",
+            PlateKind::Protect => "protect",
+        }
+    }
+}
+
+/// センサの前の平らな板 1 枚（[`CameraItem::window`]）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct CoverGlass {
+pub struct WindowPlate {
+    /// 板の種類
+    pub kind: PlateKind,
     /// 厚さ [mm]
     pub thickness_mm: f64,
     /// ガラス（ガラスのカタログの名前。分からなければ空）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub glass: String,
+    /// 板の後ろ（センサの側）の空気 [mm]（次の板か、最後の板ならセンサの面まで）。省略で 0（分からないときも 0:
+    /// 近軸の像の位置は板の位置によらない）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub air_after_mm: f64,
+    /// 利用者が外せる板（保護ガラスなど）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removable: bool,
+    /// 板の面の膜（プロジェクトの膜の名前か `I.99` などの膜の書き方）。前の面と、`coating_back` が無ければ後ろの面にも。
+    /// 省略で、系に足すときは損失の無い理想膜（板の透過は QE か `transmission` だけで数える）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub coating: String,
+    /// 後ろの面（センサの側）の膜（省略で `coating`）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub coating_back: String,
+    /// 透過率 `[[波長 µm, 透過率], …]`（膜を含む板の値。波長は昇順）。省略で分からない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transmission: Vec<[f64; 2]>,
+}
+
+impl WindowPlate {
+    fn check(&self) -> Result<(), String> {
+        let k = self.kind.name();
+        if !(self.thickness_mm > 0.0 && self.thickness_mm.is_finite()) {
+            return Err(format!(
+                "window {k}: thickness_mm {} (more than 0)",
+                self.thickness_mm
+            ));
+        }
+        if !(self.air_after_mm >= 0.0 && self.air_after_mm.is_finite()) {
+            return Err(format!(
+                "window {k}: air_after_mm {} (0 or more)",
+                self.air_after_mm
+            ));
+        }
+        let t = &self.transmission;
+        if t.iter()
+            .any(|[l, v]| !(*l > 0.0 && l.is_finite()) || !(0.0..=1.0).contains(v))
+            || t.windows(2).any(|w| w[1][0] <= w[0][0])
+        {
+            return Err(format!(
+                "window {k}: transmission (wavelengths more than 0 in increasing order, values of 0 to 1)"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// マウントの規格のフランジバック [mm]（空気換算）。規格で決まらないマウント（M12 など）は None
+pub fn standard_flange_back(mount: &str) -> Option<f64> {
+    match mount.trim().to_ascii_uppercase().as_str() {
+        "C" | "TFL" => Some(17.526),
+        "CS" => Some(12.526),
+        "F" => Some(46.5),
+        "EF" => Some(44.0),
+        "RF" => Some(20.0),
+        "E" => Some(18.0),
+        _ => None,
+    }
 }
 
 /// カメラの品（品の欄 `camera`）
@@ -559,12 +645,18 @@ pub struct CameraItem {
     /// レンズのマウント（例 "C"、"CS"、"M12"）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mount: String,
-    /// フランジバック [mm]（マウントの面からセンサの面まで、空気中の長さ）
+    /// フランジバック [mm]: マウントの面からセンサの面までの空気換算の長さ（間の板の厚さ t は t/n で数える。
+    /// 規格のフランジバックの意味。センサの面までの機械の長さは、板の分 Σ t(1 − 1/n) だけ長い）。省略で `mount` の
+    /// 規格の値（[`standard_flange_back`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flange_back_mm: Option<f64>,
-    /// センサの前のカバーガラス
+    /// センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window: Vec<WindowPlate>,
+    /// センサの QE の表が IRCF の透過率を含むか（省略で分からない）。false で IRCF の `transmission` があれば、
+    /// センサの QE に掛ける
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cover_glass: Option<CoverGlass>,
+    pub qe_includes_ircf: Option<bool>,
     /// 筐体の外形 [幅, 高さ, 奥行き] [mm]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub housing_mm: Option<[f64; 3]>,
@@ -592,13 +684,8 @@ impl CameraItem {
                 return Err(format!("flange_back_mm {f} (more than 0)"));
             }
         }
-        if let Some(c) = &self.cover_glass {
-            if !(c.thickness_mm > 0.0 && c.thickness_mm.is_finite()) {
-                return Err(format!(
-                    "cover_glass thickness_mm {} (more than 0)",
-                    c.thickness_mm
-                ));
-            }
+        for w in &self.window {
+            w.check()?;
         }
         if let Some(h) = self.housing_mm {
             if !h.iter().all(|x| *x > 0.0 && x.is_finite()) {
@@ -606,6 +693,14 @@ impl CameraItem {
             }
         }
         Ok(())
+    }
+
+    /// フランジバック [mm]（空気換算）と、それが規格の値か（品に値が無く `mount` の規格から引いたとき true）
+    pub fn flange_back(&self) -> Option<(f64, bool)> {
+        match self.flange_back_mm {
+            Some(f) => Some((f, false)),
+            None => standard_flange_back(&self.mount).map(|f| (f, true)),
+        }
     }
 
     /// センサ（`sensor_model` なら sensors から、無ければ品の `sensor`）
@@ -657,8 +752,8 @@ impl CameraItem {
         channel: Option<Channel>,
     ) -> Result<(Sensor, Vec<String>), String> {
         let s = self.sensor_spec(sensors)?;
-        let qe = s.qe.pick(channel)?;
         let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
+        let qe = self.qe_through_ircf(s.qe.pick(channel)?, &mut notes)?;
         // 偏光センサは画素の偏光子をセンサの filter に写す（qe は透過軸に沿った直線偏光での値のまま。偏光していない光の
         // QE は Sensor::qe_at が直す）。色ごとの消光比は選んだ色の表（色はカラーのセンサで qe を選ぶときに要るので、ここでは必ずある）
         let filter = match s.filter.polarizer() {
@@ -698,6 +793,75 @@ impl CameraItem {
         out.check()?;
         Ok((out, notes))
     }
+}
+
+impl CameraItem {
+    /// センサの QE に IRCF の透過率を掛ける（品に QE が IRCF を含まない `qe_includes_ircf: false` と書いてあり、
+    /// IRCF の透過率があるとき）。含むか分からない・透過率が無いときは QE のままで注意。`fit_camera` が系に足す板は
+    /// 両面が損失の無い理想膜なので、ここで掛けても二重にならない
+    fn qe_through_ircf(&self, qe: Qe, notes: &mut Vec<String>) -> Result<Qe, String> {
+        let mut out = qe;
+        for w in self.window.iter().filter(|w| w.kind == PlateKind::Ircf) {
+            match self.qe_includes_ircf {
+                Some(true) => {}
+                None => notes.push(
+                    "it is unknown whether the QE includes the IR cut filter (the QE is used as it is)"
+                        .into(),
+                ),
+                Some(false) if w.transmission.is_empty() => notes.push(
+                    "the IR cut filter's transmission is unknown (the QE is used without it)"
+                        .into(),
+                ),
+                Some(false) => out = qe_times(out, &w.transmission, notes)?,
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// QE に透過率の表 t を掛ける。表どうしなら両方の波長の点で、両方のある範囲だけ（狭まれば注意）
+fn qe_times(qe: Qe, t: &[[f64; 2]], notes: &mut Vec<String>) -> Result<Qe, String> {
+    use crate::light::interp;
+    let q = match qe {
+        Qe::Flat(q) => {
+            if let (Some(a), Some(b)) = (t.first(), t.last()) {
+                notes.push(format!(
+                    "the QE is cut to the IR cut filter's transmission range {} to {} µm",
+                    a[0], b[0]
+                ));
+            }
+            return Ok(Qe::Table(t.iter().map(|&[l, v]| [l, q * v]).collect()));
+        }
+        Qe::Table(q) => q,
+    };
+    let (Some(qa), Some(qb), Some(ta), Some(tb)) = (q.first(), q.last(), t.first(), t.last())
+    else {
+        return Ok(Qe::Table(q));
+    };
+    let (lo, hi) = (qa[0].max(ta[0]), qb[0].min(tb[0]));
+    if lo > hi {
+        return Err(
+            "the IR cut filter's transmission and the QE have no wavelength in common".into(),
+        );
+    }
+    if lo > qa[0] || hi < qb[0] {
+        notes.push(format!(
+            "the QE is cut to the IR cut filter's transmission range {lo} to {hi} µm"
+        ));
+    }
+    let mut xs: Vec<f64> = q
+        .iter()
+        .chain(t)
+        .map(|p| p[0])
+        .filter(|x| (lo..=hi).contains(x))
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    xs.dedup();
+    Ok(Qe::Table(
+        xs.into_iter()
+            .filter_map(|x| Some([x, interp(&q, x)? * interp(t, x)?]))
+            .collect(),
+    ))
 }
 
 /// EMVA 1288 の量子効率の 1 点と、表のその波長の値が 0.05 より離れていれば注意（写し間違いの見つけ。曲線と 1 点は

@@ -2675,8 +2675,9 @@ Count	個数
 × fiber NA	× ファイバーの NA
 Aperture from the light source	開口を光源から
 Set the object-side NA to the far-field NA (1/e²) of the beam's fiber light source times the factor, with a Gaussian apodization whose edge intensity is exp(−2 × factor²) (factor 1: the aperture edge is at 1/e² of the far field)	物体側の NA を、光束のファイバーの光源の遠視野の NA（1/e²）の倍数にし、縁の強度が exp(−2 × 倍数²) のガウスのアポダイゼーションにします（倍数 1 で開口の縁が遠視野の 1/e²）
-Cover glass	カバーガラス
+Sensor window plates	センサの前の板
+The camera's plates in front of the sensor: cover glass, IR cut filter, low-pass filter, protective window	カメラのセンサの前の板です（カバーガラス、IR カットフィルタ、ローパスフィルタ、保護板）
 Mount face after	マウントの面
 (flange back not set)	（フランジバックは合わせない）
 Fit to the camera	カメラに合わせる
-From the catalog camera: put its cover glass right before the sensor, and with a mount face, set the air after that element so that the length from its last surface to the sensor is the camera's flange back (the cover glass inside). Without a mount face the sensor stays where it is	カタログのカメラの品から、カバーガラスをセンサのすぐ前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの長さがカメラのフランジバックになるよう、要素のすぐ後の空気を変えます（カバーガラスはその中）。マウントの面が無ければセンサの位置は変えません
+From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the air after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is	カタログのカメラの品から、センサの前の板（カバーガラス、IR カットフィルタなど）を品の間隔でセンサの前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの空気換算の長さ（板は厚み ÷ 屈折率で数えます）がカメラのフランジバック（品に無ければマウントの規格の値）になるよう、要素のすぐ後の空気を変えます。マウントの面が無ければセンサの位置は変えません

@@ -299,7 +299,7 @@ fn blocks(sv: &Session) -> Vec<Value> {
 }
 
 /// カバーガラスはカメラのすぐ前に足し、マウントが無ければセンサの位置を変えないよう前の空気を縮める。マウントを
-/// 与えると、マウントの最後の面からセンサまでがフランジバック（カバーガラスを含む）。2 回目は何も足さない
+/// 与えると、マウントの最後の面からセンサまでの空気換算の長さ（カバーガラスは t/n）がフランジバック。2 回目は何も足さない
 #[test]
 fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     let sv = Session::new();
@@ -307,7 +307,7 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     let rev = sv.rev();
     let v = call(&sv, "fit_camera", json!({}));
     assert_eq!(sv.rev(), rev);
-    assert_eq!(v["cover_glass"], "cam_cover", "{v}");
+    assert_eq!(v["window"], json!(["cam_cover"]), "{v}");
     call(&sv, "doc_edit", json!({"ops": v["ops"]}));
     let b = blocks(&sv);
     let n = b.len();
@@ -315,34 +315,175 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     assert_eq!(v["ops"][0]["op"], "replace_blocks");
     assert_eq!(
         b[n - 2]["source"]["surfaces"][0],
-        json!({"t": 0.5, "medium": "N-BK7"})
+        json!({"t": 0.5, "medium": "N-BK7", "coating": "I.s=1,p=1"})
     );
+    let nb = bk7(&sv);
     assert_eq!(b[n - 3]["t"].as_f64(), Some(49.5));
-    // フランジバック: 空気 + 0.5 = 17.526
+    // フランジバック: 空気 + 0.5 / n = 17.526（機械の長さは 0.5 (1 − 1/n) だけ長い）
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
     assert!(
         v["notes"][0].as_str().unwrap().contains("already there"),
         "{v}"
     );
     assert_eq!(v["camera"], "cam");
-    assert_eq!(v["flange"]["was_mm"].as_f64(), Some(50.0), "{v}");
+    // 前の長さも空気換算（空気 49.5 + 0.5 / n）
+    let was = v["flange"]["was_mm"].as_f64().unwrap();
+    assert!((was - (49.5 + 0.5 / nb)).abs() < 1e-9, "{v}");
     call(&sv, "doc_edit", json!({"ops": v["ops"]}));
     let b = blocks(&sv);
     let air = b[b.len() - 3]["t"].as_f64().unwrap();
-    assert!((air + 0.5 - 17.526).abs() < 1e-12, "{air}");
+    assert!((air + 0.5 / nb - 17.526).abs() < 1e-9, "{air}");
+    let shift = v["flange"]["plates_shift_mm"].as_f64().unwrap();
+    assert!((shift - 0.5 * (1.0 - 1.0 / nb)).abs() < 1e-9, "{v}");
+    assert_eq!(v["flange"]["standard"], false);
     // 合っていれば変わらない
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
     assert!(
-        (v["flange"]["was_mm"].as_f64().unwrap() - 17.526).abs() < 1e-12,
+        (v["flange"]["was_mm"].as_f64().unwrap() - 17.526).abs() < 1e-9,
         "{v}"
     );
+    assert_eq!(v["ops"], json!([]), "{v}");
     // 初めからフランジバックとカバーガラスを一度に
     open_glass(&sv, camera_project());
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
     call(&sv, "doc_edit", json!({"ops": v["ops"]}));
     let b = blocks(&sv);
     let air = b[b.len() - 3]["t"].as_f64().unwrap();
-    assert!((air - 17.026).abs() < 1e-12, "{air}");
+    assert!((air - (17.526 - 0.5 / nb)).abs() < 1e-9, "{air}");
+}
+
+/// 主波長での N-BK7 の屈折率（足したカバーガラスの面の後の媒質）
+fn bk7(sv: &Session) -> f64 {
+    let s = call(sv, "surface", json!({}));
+    let f = s["surfaces"].as_array().unwrap();
+    f.iter()
+        .find(|x| x["material"] == "N-BK7")
+        .and_then(|x| x["n"][0].as_f64())
+        .unwrap_or_else(|| panic!("{s}"))
+}
+
+/// フランジバックは空気換算: 空気中で 17.526 mm 後ろに結ぶレンズは、IRCF（1 mm）とカバーガラス（0.5 mm）を挟んでも
+/// 合わせた後の近軸の像がセンサの面に来る（直す前は幾何の長さで合わせ、センサが Σ t(1 − 1/n) だけ前にずれていた）
+#[test]
+fn fit_camera_puts_the_paraxial_image_on_the_sensor_through_the_plates() {
+    let sv = Session::new();
+    let mut p = project(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5C-GE"}, "channel": "g"}),
+        gauss(),
+    );
+    p["glass_catalogs"] = json!(["SCHOTT"]);
+    // 物体からレンズまで 55 mm（物体 50 mm + 絞りの後の空気 5 mm）、空気中の像の距離 17.526 mm
+    p["blocks"][2]["surfaces"][0]["action"]["paraxial"]["f"] = json!(55.0 * 17.526 / 72.526);
+    open_glass(&sv, p);
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert_eq!(v["window"], json!(["cam_ircf", "cam_cover"]), "{v}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let n = b.len();
+    // 品の順・間隔（IRCF の後ろ 2.5 mm、カバーガラスの後ろ 0.4 mm）
+    assert_eq!(b[n - 3]["id"], "cam_ircf");
+    assert_eq!(b[n - 3]["source"]["surfaces"][1]["t"].as_f64(), Some(2.5));
+    assert_eq!(b[n - 2]["source"]["surfaces"][1]["t"].as_f64(), Some(0.4));
+    // 軸に近い光線は像面（センサ）で軸に戻る
+    let (_, arr) = sv
+        .call_arrays(
+            "trace",
+            &json!({"px": [0.0, 0.0], "py": [0.001, -0.001], "field": 1, "wave": 1}),
+            None,
+        )
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    let y = &arr.iter().find(|(k, _)| k == "y").unwrap().1;
+    // 直す前の合わせ方のずれ（約 0.55 mm）なら、この光線で 1e-4 mm ほどの高さになる
+    assert!(y.iter().all(|y| y.abs() < 1e-8), "{y:?}");
+    let shift = v["flange"]["plates_shift_mm"].as_f64().unwrap();
+    assert!(shift > 0.5 && shift < 0.6, "{v}");
+}
+
+/// 足した板は光量を減らさない（板の透過は品の QE・IRCF の透過率で数える）。直す前は膜の無い板の面の反射で、
+/// IRCF とカバーガラスの 2 枚で像面のパワーが約 16 % 少なかった（QE と二重に数えていた）
+#[test]
+fn fit_camera_plates_do_not_lose_power_twice() {
+    let sv = Session::new();
+    let mut p = project(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5C-GE"}, "channel": "g"}),
+        gauss(),
+    );
+    p["glass_catalogs"] = json!(["SCHOTT"]);
+    open_glass(&sv, p);
+    let image_w = |sv: &Session| -> f64 {
+        let r = call(sv, "analyze", json!({"cmd": "power-budget"}));
+        let rows = r["beams"][0]["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{r}"));
+        rows.iter()
+            .find(|x| x["at"] == "image")
+            .and_then(|x| x["power_w"].as_f64())
+            .unwrap_or_else(|| panic!("{r}"))
+    };
+    let before = image_w(&sv);
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    assert_eq!(v["window"], json!(["cam_ircf", "cam_cover"]), "{v}");
+    let after = image_w(&sv);
+    assert!((after - before).abs() <= 1e-12 * before, "{before} {after}");
+}
+
+/// 品の板に膜があればその膜で足す（ゴーストに板の反射が出る。損失は系でも数え、注意を出す）。見本の CAM-5M-U3 の
+/// カバーガラスは I.99（面ごとに 99 % 通る）
+#[test]
+fn fit_camera_takes_the_plate_coating_of_the_item() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    p["blocks"][4]["sensor"]["catalog"]["part"] = json!("CAM-5M-U3");
+    open_glass(&sv, p);
+    let image_w = |sv: &Session| -> f64 {
+        let r = call(sv, "analyze", json!({"cmd": "power-budget"}));
+        r["beams"][0]["rows"]
+            .as_array()
+            .and_then(|rows| rows.iter().find(|x| x["at"] == "image"))
+            .and_then(|x| x["power_w"].as_f64())
+            .unwrap_or_else(|| panic!("{r}"))
+    };
+    let before = image_w(&sv);
+    let v = call(&sv, "fit_camera", json!({}));
+    assert!(
+        v["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("coatings (I.99, I.99)"),
+        "{v}"
+    );
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let b = blocks(&sv);
+    let s = &b[b.len() - 2]["source"]["surfaces"];
+    assert_eq!(
+        (&s[0]["coating"], &s[1]["coating"]),
+        (&json!("I.99"), &json!("I.99"))
+    );
+    let after = image_w(&sv);
+    assert!(
+        (after / before - 0.99 * 0.99).abs() < 1e-9,
+        "{before} {after}"
+    );
+}
+
+/// 品にフランジバックが無ければマウントの規格の値（C は 17.526 mm）で合わせ、注意を出す
+#[test]
+fn fit_camera_takes_the_standard_flange_back_of_the_mount() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    p["blocks"][4]["sensor"]["catalog"]["part"] = json!("CAM-5M-U3");
+    open_glass(&sv, p);
+    let v = call(&sv, "fit_camera", json!({"mount": "L", "window": false}));
+    assert_eq!(v["flange"]["standard"], true, "{v}");
+    assert_eq!(v["flange"]["air_mm"].as_f64(), Some(17.526), "{v}");
+    assert!(
+        v["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("standard value of the C mount"),
+        "{v}"
+    );
 }
 
 #[test]
@@ -364,12 +505,12 @@ fn fit_camera_errors() {
         v["notes"][0]
             .as_str()
             .unwrap()
-            .contains("has no cover glass"),
+            .contains("has no window plates"),
         "{v}"
     );
     open_glass(&sv, camera_project());
     assert!(err(&sv, "fit_camera", json!({"mount": "X"})).contains("is not a block before"));
-    assert!(err(&sv, "fit_camera", json!({"cover_glass": false})).contains("nothing to fit"));
+    assert!(err(&sv, "fit_camera", json!({"window": false})).contains("nothing to fit"));
 }
 
 /// 群をマウントにすると群の最後の面から。読み込んだ状態があっても基本の値で合わせ、注意を出す
@@ -392,11 +533,7 @@ fn fit_camera_takes_a_group_mount_and_the_base_values() {
         json!({"project": p, "state": "s", "lens_catalogs": [path("examples/lenses/LBD")],
                "glass_dirs": [path("tests/glass")]}),
     );
-    let v = call(
-        &sv,
-        "fit_camera",
-        json!({"mount": "G", "cover_glass": false}),
-    );
+    let v = call(&sv, "fit_camera", json!({"mount": "G", "window": false}));
     assert_eq!(v["flange"]["was_mm"].as_f64(), Some(48.0), "{v}");
     assert!(
         v["notes"][0]
@@ -429,20 +566,19 @@ fn fit_camera_fits_the_state_air_too() {
     open_s(&p);
     let v = call(&sv, "fit_camera", json!({"mount": "L"}));
     assert_eq!(v["flange"]["was_mm"].as_f64(), Some(50.0), "{v}");
-    assert_eq!(
-        v["ops"][1],
-        json!({"op": "set_state", "state": "s", "block": "gap", "fields": {"t": 17.026}}),
-        "{v}"
-    );
     call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let nb = bk7(&sv);
+    let want = 17.526 - 0.5 / nb;
+    let t = v["ops"][1]["fields"]["t"].as_f64().unwrap();
+    assert!((t - want).abs() < 1e-9, "{v}");
+    assert_eq!(v["ops"][1]["block"], "gap");
     let d = call(&sv, "doc_get", json!({}))["project"].clone();
-    assert_eq!(d["blocks"][3]["t"].as_f64(), Some(17.026), "{d}");
-    // 状態の系（読み込んだまま）でも基本の系でも、マウントからセンサまでがフランジバック
-    let v = call(
-        &sv,
-        "fit_camera",
-        json!({"mount": "L", "cover_glass": false}),
+    assert!(
+        (d["blocks"][3]["t"].as_f64().unwrap() - want).abs() < 1e-9,
+        "{d}"
     );
+    // 状態の系（読み込んだまま）でも基本の系でも、マウントからセンサまでの空気換算の長さがフランジバック
+    let v = call(&sv, "fit_camera", json!({"mount": "L", "window": false}));
     assert_eq!(v["ops"], json!([]), "{v}");
     let sys = call(&sv, "system", json!({}));
     assert_eq!(sys["state"], "s", "{sys}");
@@ -455,7 +591,9 @@ fn fit_camera_fits_the_state_air_too() {
             .map(|x| x["t"].as_f64().unwrap())
             .sum()
     };
-    assert!((len(&sv) - 17.526).abs() < 1e-9, "{}", len(&sv));
+    // 機械の長さはカバーガラスの分 0.5 (1 − 1/n) だけフランジバックより長い
+    let mech = 17.526 + 0.5 * (1.0 - 1.0 / nb);
+    assert!((len(&sv) - mech).abs() < 1e-9, "{}", len(&sv));
     // マウントなし: 状態の空気もカバーガラスの厚さだけ縮める
     open_s(&p);
     let v = call(&sv, "fit_camera", json!({}));

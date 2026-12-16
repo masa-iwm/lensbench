@@ -3969,7 +3969,13 @@ read_noise {} (0 or more)	read_noise {}（0 以上）
 qe_at [{l}, {q}] (a wavelength more than 0 and a QE of 0 to 1)	qe_at [{l}, {q}]（波長は 0 より大きい値、QE は 0〜1）
 give the default mode (two or more modes)	デフォルトのモード mode を指定してください（モードが 2 つ以上あります）
 flange_back_mm {f} (more than 0)	flange_back_mm {f}（0 より大きい値）
-cover_glass thickness_mm {} (more than 0)	cover_glass の thickness_mm {}（0 より大きい値）
+window {k}: thickness_mm {} (more than 0)	window の {k}: thickness_mm {}（0 より大きい値）
+window {k}: air_after_mm {} (0 or more)	window の {k}: air_after_mm {}（0 以上の値）
+window {k}: transmission (wavelengths more than 0 in increasing order, values of 0 to 1)	window の {k}: transmission（波長は 0 より大きく昇順、値は 0〜1）
+it is unknown whether the QE includes the IR cut filter (the QE is used as it is)	QE が IR カットフィルタを含むか分かりません（QE はそのまま使います）
+the IR cut filter's transmission is unknown (the QE is used without it)	IR カットフィルタの透過率が分かりません（QE には掛けません）
+the IR cut filter's transmission and the QE have no wavelength in common	IR カットフィルタの透過率と QE に共通の波長がありません
+the QE is cut to the IR cut filter's transmission range {lo} to {hi} µm	QE を IR カットフィルタの透過率の範囲 {lo}〜{hi} µm に狭めました
 housing_mm must be more than 0	housing_mm は 0 より大きい値にしてください
 give one of sensor_model and sensor	sensor_model と sensor のどちらか一方を指定してください
 a camera needs sensor_model or sensor	カメラには sensor_model か sensor が必要です
@@ -4015,25 +4021,28 @@ source {id}: a fiber needs a finite object (the object is at infinity)	光源 {i
 source {id} is not a fiber (emission: fiber)	光源 {id} はファイバーではありません（emission: fiber）
 source {id}: the aperture NA {value} is not between 0 and 1	光源 {id}: 開口の NA {value} が 0 と 1 の間にありません
 mount must be a block id	mount はブロックの id で与えてください
-cover_glass must be true or false	cover_glass は true か false で与えてください
-nothing to fit (give mount for the flange back, or cover_glass)	合わせるものがありません（フランジバックには mount を、または cover_glass を与えてください）
+window must be true or false	window は true か false で与えてください
+nothing to fit (give mount for the flange back, or window)	合わせるものがありません（フランジバックには mount を、または window を与えてください）
 fit_camera needs a project	fit_camera にはプロジェクトが要ります
 no camera at the end of the path	経路の終わりにカメラがありません
 the camera is not in the top-level sequence of blocks	カメラが最上位のブロックの並びにありません
 the camera's sensor is not a catalog camera (sensor: {"catalog": …})	カメラのセンサがカタログのカメラではありません（sensor: {"catalog": …}）
-camera {part} has no cover glass	カメラ {part} にカバーガラスがありません
-the cover glass {cover_id} is already there	カバーガラス {cover_id} はもうあります
-camera {part}: the cover glass material is unknown (not added)	カメラ {part}: カバーガラスの材料が分かりません（足しませんでした）
+camera {part} has no window plates	カメラ {part} にセンサの前の板がありません
+the plate {id} is already there	板 {id} はもうあります
+camera {part}: the {kind} plate's material is unknown (not added)	カメラ {part}: 板 {kind} の材料が分かりません（足しませんでした）
+camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)	カメラ {part}: 板 {kind}（{id}）は外せる板です（外すならブロックを消してください）
+camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its reflections and losses are counted in the system too (check that the QE or the transmission does not count them again)	カメラ {part}: 板 {kind}（{id}）にはコーティング（{front}、{back}）があります。反射と損失はシステムでも数えます（QE や透過率が同じ損失を数えていないか確かめてください）
 no air {what}	空気がありません（{what}）
-camera {part} has no flange_back_mm	カメラ {part} に flange_back_mm がありません
+camera {part} has no flange_back_mm (and its mount has no standard flange back)	カメラ {part} に flange_back_mm がありません（マウントにも規格のフランジバックがありません）
+camera {part}: the flange back {fb} mm is the standard value of the {} mount	カメラ {part}: フランジバック {fb} mm は {} マウントの規格の値です
 mount {m} is not a block before the camera in the top-level sequence	mount {m} が最上位の並びでカメラより前のブロックではありません
 mount {m} has no surface on the path	mount {m} の面が経路にありません
 the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)	フランジバック {fb} mm が mount {m} とセンサの間の部品より短いです（空気 {gap:.4} mm）
-the air before the camera ({gap} mm) is thinner than the cover glass ({added} mm)	カメラの前の空気（{gap} mm）がカバーガラス（{added} mm）より薄いです
+the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)	カメラの前の空気（{gap} mm）がセンサの前の板（{added} mm）より薄いです
 source {id}: the NA from the mode field diameter is at the primary wavelength {l} µm (set the wavelengths from the source first)	光源 {id}: モードフィールド径からの NA は主波長 {l} µm での値です（先に波長を光源から作ってください）
 {item} is not a camera	{item} はカメラではありません
 fitted on the base values (state {n} does not change the blocks between the mount and the camera)	基本の値で合わせました（状態 {n} はマウントとカメラの間のブロックを変えません）
 the flange back {fb} mm is shorter than the parts between mount {m} and the sensor in state {n}	フランジバック {fb} mm が状態 {n} で mount {m} とセンサの間の部品より短いです
-the air before the camera in state {n} ({t_state} mm) is thinner than the cover glass ({added} mm)	状態 {n} でカメラの前の空気（{t_state} mm）がカバーガラス（{added} mm）より薄いです
+the air before the camera in state {n} ({t_state} mm) is thinner than the window plates ({added} mm)	状態 {n} でカメラの前の空気（{t_state} mm）がセンサの前の板（{added} mm）より薄いです
 state {n}: block {a}: t is not a number	状態 {n}: ブロック {a}: t が数ではありません
 state {n} changes {} between {at} and the camera: fit with another state loaded, or set the air in the state by hand	状態 {n} が {at} とカメラの間の {} を変えます。ほかの状態を読み込んで合わせるか、状態の空気を手で直してください

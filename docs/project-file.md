@@ -411,7 +411,19 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     `read_noise`（暗時の時間雑音）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・
     `dynamic_range_db`・`threshold_e`・`temperature_c`）と既定のモード `camera.mode`（2 つ以上なら要る）。プロジェクトのセンサには
     選んだモードの `full_well`・`read_noise`・`bits` が入る（ほかは今は持つだけ）。`qe_at` が量子効率の曲線と 0.05 より違えば注意
-  - ほかに `camera` の `datasheet`・`mount`・`flange_back_mm`・`cover_glass`（`thickness_mm`・`glass`）・`housing_mm`・`shutter`
+  - `camera.window`: センサの前の平らな板の並び（光の進む順、レンズの側から）。板ごとに `kind`（`cover` カバーガラス・`ircf` IR カット
+    フィルタ・`olpf` ローパスフィルタ・`protect` 保護ガラス）・`thickness_mm`・`glass`（ガラスのカタログの名前）・`air_after_mm`
+    （板の後ろ、次の板かセンサの面までの空気。省略で 0）・`removable`（外せる板）・`transmission`（[µm, 透過率] の表）・
+    `coating`（板の面の膜。プロジェクトの膜の名前か `I.99` などの書き方。`coating_back` が無ければ後ろの面にも）・`coating_back`（後ろの面の膜）
+  - `camera.flange_back_mm`: マウントの面からセンサの面までの空気換算の長さ（板の厚さ t は t/n で数える。規格のフランジバックの意味で、
+    センサの面までの機械の長さは板の分 Σ t(1 − 1/n) だけ長い）。省略で `mount` の規格の値（C・TFL 17.526、CS 12.526、F 46.5、
+    EF 44、RF 20、E 18 mm。M12 などは無し）
+  - `camera.qe_includes_ircf`: センサの QE が IR カットフィルタの透過率を含むか（省略で分からない）。`false` で `ircf` の板に
+    `transmission` があれば、品からセンサを作るときに QE に掛ける（両方の表の波長で、共通の範囲だけ）。分からない・透過率が無いときは
+    掛けずに注意。serve の `fit_camera`（GUI の「カメラに合わせる」）が系に足す板は両面が損失の無い理想膜（`I.s=1,p=1`）なので、
+    板の透過（面の反射・IRCF の膜）は品の QE か `transmission` だけで数え、光量の計算で二重には減らない（そのためゴーストに板の反射は出ない）。
+    板に `coating` を書くと、その膜で足す（ゴーストに板の反射が出る。損失は系でも数えるので、QE や `transmission` が同じ損失を含むなら二重になる。注意を出す）
+  - ほかに `camera` の `datasheet`・`mount`・`housing_mm`・`shutter`
   - `light`: `class`（`sld`・`led`・`laser`・`fiber_laser`・`lamp`・`other`）・`spectrum`（光源 `sources` と同じ形）・`spectrum_from`
     （`vendor_table`・`digitized`・`gaussian_approx`）・`power_max_w`・`emission`（光源と同じ形）・`fiber`・`connector`・`polarization`
   - 検索（`catalog-search`・serve の `catalog_search`。GUI のカタログと serve の `lenses` にはまだ並べない）は品の中身から仕様を作る（カメラ `pixel_um`・`pixels_x`・`pixels_y`・`megapixels`・

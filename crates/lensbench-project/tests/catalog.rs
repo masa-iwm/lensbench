@@ -779,6 +779,48 @@ fn camera_qe_far_from_the_emva_point_is_noted() {
     );
 }
 
+/// QE が IRCF を含まない品（`qe_includes_ircf: false`）は、IRCF の透過率を QE に掛ける。含むなら掛けず、分からなければ
+/// 掛けずに注意
+#[test]
+fn camera_qe_takes_the_ircf_transmission_when_it_does_not_include_it() {
+    use lensbench_project::device_item::Channel;
+    let mut c = devices();
+    let (with, notes) = c
+        .camera_sensor("CAM-5C-GE", None, Some(Channel::G))
+        .unwrap();
+    assert!(!notes.iter().any(|n| n.contains("IR cut")), "{notes:?}");
+    let set = |c: &mut UserCatalog, v: Option<bool>| match &mut c
+        .items
+        .get_mut("CAM-5C-GE")
+        .unwrap()
+        .body
+    {
+        lensbench_project::ItemBody::Camera(cam) => cam.qe_includes_ircf = v,
+        _ => panic!("a camera"),
+    };
+    set(&mut c, Some(true));
+    let (bare, notes) = c
+        .camera_sensor("CAM-5C-GE", None, Some(Channel::G))
+        .unwrap();
+    assert!(!notes.iter().any(|n| n.contains("IR cut")), "{notes:?}");
+    // 透過率の表: 0.4〜0.65 µm で 0.9〜0.92、0.7 µm で 0.05
+    let r = with.qe_at(0.55).unwrap() / bare.qe_at(0.55).unwrap();
+    assert!((r - (0.9 + 0.02 * 0.15 / 0.25)).abs() < 1e-12, "{r}");
+    let r = with.qe_at(0.7).unwrap() / bare.qe_at(0.7).unwrap();
+    assert!((r - 0.05).abs() < 1e-12, "{r}");
+    set(&mut c, None);
+    let (unknown, notes) = c
+        .camera_sensor("CAM-5C-GE", None, Some(Channel::G))
+        .unwrap();
+    assert_eq!(unknown.qe, bare.qe);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("unknown whether the QE includes the IR cut filter")),
+        "{notes:?}"
+    );
+}
+
 #[test]
 fn camera_and_source_items_are_checked_when_read() {
     let bad = |items: &str, sensors: &str| {

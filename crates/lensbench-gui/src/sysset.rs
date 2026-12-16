@@ -380,8 +380,8 @@ pub(crate) struct SourceWaves {
     pub(crate) cam: OpsReq,
     /// マウントの面にする要素の id（None はフランジバックを合わせない）
     cam_mount: Option<String>,
-    /// カバーガラスを足すか（None は足す）
-    cam_cover: Option<bool>,
+    /// センサの前の板（カバーガラス・IRCF など）を足すか（None は足す）
+    cam_window: Option<bool>,
 }
 
 /// 返事の文書の操作を App が当てる要求（params・待ち・最後の返事の注意か誤り）
@@ -509,14 +509,15 @@ impl SourceWaves {
         notes_ui(ui, &self.ap.notes);
     }
 
-    /// 「カメラに合わせる」: カタログのカメラの品のカバーガラスを足し、選んだ要素（マウントの面）からセンサまでを
-    /// 品のフランジバックにする。ids はカメラより前の最上位の要素の id。返事の操作は App が文書に当てる
+    /// 「カメラに合わせる」: カタログのカメラの品のセンサの前の板を足し、選んだ要素（マウントの面）からセンサまでの
+    /// 空気換算の長さを品のフランジバックにする。ids はカメラより前の最上位の要素の id。返事の操作は App が文書に当てる
     fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], id: egui::Id) {
         let weak = theme::weak_text(ui.visuals());
         ui.horizontal_wrapped(|ui| {
-            let mut cover = self.cam_cover.unwrap_or(true);
-            ui.checkbox(&mut cover, tr("Cover glass"));
-            self.cam_cover = Some(cover);
+            let mut window = self.cam_window.unwrap_or(true);
+            ui.checkbox(&mut window, tr("Sensor window plates"))
+                .on_hover_text(tr("The camera's plates in front of the sensor: cover glass, IR cut filter, low-pass filter, protective window"));
+            self.cam_window = Some(window);
             let lbl = ui.label(RichText::new(tr("Mount face after")).small().color(weak));
             let none = tr("(flange back not set)");
             let cur = self.cam_mount.clone().filter(|m| ids.contains(m));
@@ -534,14 +535,14 @@ impl SourceWaves {
                 })
                 .response
                 .labelled_by(lbl.id);
-            let can = !self.cam.busy && (cover || cur.is_some());
+            let can = !self.cam.busy && (window || cur.is_some());
             let b = ui
                 .add_enabled(can, egui::Button::new(tr("Fit to the camera")).small())
                 .on_hover_text(tr(
-                    "From the catalog camera: put its cover glass right before the sensor, and with a mount face, set the air after that element so that the length from its last surface to the sensor is the camera's flange back (the cover glass inside). Without a mount face the sensor stays where it is",
+                    "From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the air after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is",
                 ));
             if b.clicked() {
-                let mut p = serde_json::json!({ "cover_glass": cover });
+                let mut p = serde_json::json!({ "window": window });
                 if let Some(m) = &cur {
                     p["mount"] = serde_json::json!(m);
                 }

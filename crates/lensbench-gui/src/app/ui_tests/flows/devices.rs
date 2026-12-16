@@ -169,7 +169,8 @@ fn flow_aperture_from_the_light_source() {
 }
 
 /// 系の設定の「カメラに合わせる」: カタログのカメラ LB CAM-5M-GE（カバーガラス N-BK7 0.5 mm、フランジバック 17.526 mm）を
-/// 検出器のセンサにし（id の無いカメラ）、マウントの面に L3 を選んで押す → カメラの前にカバーガラスの玉、L3 の後ろの空気が 17.026 mm
+/// 検出器のセンサにし（id の無いカメラ）、マウントの面に L3 を選んで押す → カメラの前にカバーガラスの玉、L3 の後ろの空気が
+/// 空気換算で 17.526 − 0.5 / n mm（n は N-BK7 の主波長の屈折率）
 #[test]
 fn flow_fit_to_the_camera() {
     let mut args = open("examples/projects/P6_states_focus_group.json");
@@ -195,10 +196,32 @@ fn flow_fit_to_the_camera() {
     assert_eq!(b[n - 1]["type"], "camera", "[fit] {}", b[n - 1]);
     assert_eq!(
         b[n - 2]["source"]["surfaces"][0],
-        json!({"t": 0.5, "medium": "N-BK7"}),
+        json!({"t": 0.5, "medium": "N-BK7", "coating": "I.s=1,p=1"}),
         "[fit] {} {notes}",
         b[n - 2]
     );
+    // N-BK7 の主波長の屈折率は、合わせた文書を serve で開き直して足した板の面から読む
+    let sv = lensbench_engine::Session::new();
+    let lbd = root().join("examples/lenses/LBD").display().to_string();
+    sv.call(
+        "doc_set",
+        &json!({"project": v, "lens_catalogs": [lbd]}),
+        None,
+    )
+    .unwrap_or_else(|e| panic!("[fit] {}", e.message));
+    let s = sv
+        .call("surface", &json!({}), None)
+        .unwrap_or_else(|e| panic!("[fit] {}", e.message));
+    let w = v["primary"].as_u64().unwrap_or(1) as usize - 1;
+    let nb = s["surfaces"]
+        .as_array()
+        .and_then(|f| f.iter().find(|x| x["material"] == "N-BK7"))
+        .and_then(|x| x["n"][w].as_f64())
+        .unwrap_or_else(|| panic!("[fit] {s}"));
     let air = b[n - 3]["t"].as_f64().unwrap_or_default();
-    assert!((air - 17.026).abs() < 1e-9, "[fit] {}", b[n - 3]);
+    assert!(
+        (air - (17.526 - 0.5 / nb)).abs() < 1e-9,
+        "[fit] {} n {nb}",
+        b[n - 3]
+    );
 }

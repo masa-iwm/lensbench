@@ -692,10 +692,13 @@
         "datasheet": "https://example.com/lb/emva/CAM-5M-GE.pdf",
         "mount": "C",
         "flange_back_mm": 17.526,
-        "cover_glass": {
-          "thickness_mm": 0.5,
-          "glass": "N-BK7"
-        },
+        "window": [
+          {
+            "kind": "cover",
+            "thickness_mm": 0.5,
+            "glass": "N-BK7"
+          }
+        ],
         "housing_mm": [
           29,
           29,
@@ -756,11 +759,14 @@
         "mode": "12bit",
         "datasheet": "https://example.com/lb/emva/CAM-5M-U3.pdf",
         "mount": "C",
-        "flange_back_mm": 17.526,
-        "cover_glass": {
-          "thickness_mm": 0.5,
-          "glass": "N-BK7"
-        },
+        "window": [
+          {
+            "kind": "cover",
+            "thickness_mm": 0.5,
+            "glass": "N-BK7",
+            "coating": "I.99"
+          }
+        ],
         "housing_mm": [
           29,
           29,
@@ -800,10 +806,51 @@
         },
         "mount": "C",
         "flange_back_mm": 17.526,
-        "cover_glass": {
-          "thickness_mm": 0.5,
-          "glass": "N-BK7"
-        },
+        "window": [
+          {
+            "kind": "ircf",
+            "thickness_mm": 1.0,
+            "glass": "N-BK7",
+            "air_after_mm": 2.5,
+            "transmission": [
+              [
+                0.35,
+                0.0
+              ],
+              [
+                0.4,
+                0.9
+              ],
+              [
+                0.65,
+                0.92
+              ],
+              [
+                0.68,
+                0.5
+              ],
+              [
+                0.7,
+                0.05
+              ],
+              [
+                0.75,
+                0.0
+              ],
+              [
+                1.1,
+                0.0
+              ]
+            ]
+          },
+          {
+            "kind": "cover",
+            "thickness_mm": 0.5,
+            "glass": "N-BK7",
+            "air_after_mm": 0.4
+          }
+        ],
+        "qe_includes_ircf": false,
         "housing_mm": [
           29,
           29,
@@ -843,10 +890,13 @@
         },
         "mount": "C",
         "flange_back_mm": 17.526,
-        "cover_glass": {
-          "thickness_mm": 0.5,
-          "glass": "N-BK7"
-        },
+        "window": [
+          {
+            "kind": "cover",
+            "thickness_mm": 0.5,
+            "glass": "N-BK7"
+          }
+        ],
         "housing_mm": [
           29,
           29,
@@ -886,10 +936,13 @@
         },
         "mount": "C",
         "flange_back_mm": 17.526,
-        "cover_glass": {
-          "thickness_mm": 0.5,
-          "glass": "N-BK7"
-        },
+        "window": [
+          {
+            "kind": "cover",
+            "thickness_mm": 0.5,
+            "glass": "N-BK7"
+          }
+        ],
         "housing_mm": [
           29,
           29,
