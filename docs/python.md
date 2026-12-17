@@ -5,7 +5,7 @@
 
 - 作り方: `maturin build --release -m crates/lensbench-py/Cargo.toml -o dist` → `pip install dist/lensbench-*.whl`
 - 型スタブ: wheel に `lensbench.pyi` と `py.typed` が入っています。エディタの補完・mypy・pyright がそのまま使えます
-- 例題: [`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python)（下の「例題」）
+- 例題: [`examples/python/`https://github.com/masa-iwm/lensbench/tree/main/examples/python)（下の「例題」）
 - 画面なしの実行: `lensbench run script.py`（下の「lensbench run」）
 
 ## 版と互換
@@ -31,7 +31,7 @@
 - **4.2**: 足したもの: 解析のメソッド `System.power_budget`（プロジェクトの光源の光量の通し計算。プロジェクトのファイルからは
   `System.run_file(path, "power-budget")`。CLI の `power-budget`・serve の解析 `power-budget` と同じ）、`System.curvature_centers` の
   引数 `height`（実光線で求める）、`System.range_check`（範囲の検査。プロジェクトのファイルの範囲・機構の干渉・ケラレを
-  状態と光束ごとに見る）・`System.material_index`（材料の屈折率。系の波長か `wavelengths` [µm] で、系の温度・気圧の下の値）
+  状態と光束ごとに見る）・`System.material_index`（材料の屈折率。システムの波長か `wavelengths` [µm] で、システムの温度・気圧の下の値）
 - **4.1**: 足したもの: 解析のメソッド `System.dispersion`（1 本の光線の群路長・GDD・TOD）・`System.curvature_centers`（見かけの曲率中心）・
   `System.bom`（部品表。プロジェクトのファイルからは `System.run_file(path, "bom")`）、スクリプトのパネルの `lensbench_client.jobs(commands, parallel=…)`
 - **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に
@@ -52,26 +52,26 @@
 - **2.15**: `System.analyze`・`analyze_file` に `figure`（結果に図の記述を足す）、`lensbench.plot_figure`（図の記述を matplotlib で描く）を足した
 - **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
-- **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルの系で登録簿の解析を走らせる。
+- **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルのシステムで登録簿の解析を走らせる。
   CLI の同じ名前のサブコマンドと同じで、プロジェクトのほかの光束・経路・構成も読む。例: 非順次の追跡 `nsc`）を追加
-- **2.11**: 機構部品で光線をケラレさせるかの設定 `System.mech_clip`（デフォルト True。プロジェクト・系ファイルの `mech_clip`）を追加。
-  True なら光線の追跡（すべての解析）で機構部品の穴の外に出た光線をケラレさせる。機構部品の無い系では何も変わらない
+- **2.11**: 機構部品で光線をケラレさせるかの設定 `System.mech_clip`（デフォルト True。プロジェクト・システムファイルの `mech_clip`）を追加。
+  True なら光線の追跡（すべての解析）で機構部品の穴の外に出た光線をケラレさせる。機構部品の無いシステムでは何も変わらない
 - **2.10**: プロジェクトの光束（`beams`）: `System.beams(path)`（光束の一覧の dict の list）・`System.load_beams(path, beams=None, all=False, ...)`
   （光束の名前 → System の dict。それぞれ `load(path, state=名前)` と同じ）・`System.beam_table(path, field=1, wave=None, grid=21, reference=None, all=False, ...)`
   （光束の表。CLI の `beams`・serve の解析 `beams` と同じ）
 - **2.9**: Python の関数を光源・コーティング・形として登録する口（試作用。Python のプロセスの中だけで、CLI・GUI からは使えない）: `register_source(name, func)`・
   `unregister_source(name)`（`func(config, wl) -> {"start", "direction", "weight"}`、波長ごとに 1 回）と、`register_coating_catalog` の `models={膜の名前: func}`
-  （`func(wl, n1, n2, cos1, path, from_substrate) -> {"rs", "rp", "ts", "tp"}`。波長・屈折率・経路・向きの組ごとに cos1 の 2001 点の格子で 1 回呼び、cos1 で線形に補間する）、
-  `register_shape(name, func, params=None)`・`unregister_shape(name)`（面の種類 USERSHAPE の形。`func(config, x, y) -> (z, dzdx, dzdy)` を形の準備ごとに設定 `radius`・`grid` の格子で
+  （`func(wl, n1, n2, cos1, path, from_substrate) -> {"rs", "rp", "ts", "tp"}`。波長・屈折率・経路・向きの組ごとに cos1 の 2001 点のグリッドで 1 回呼び、cos1 で線形に補間する）、
+  `register_shape(name, func, params=None)`・`unregister_shape(name)`（面の種類 USERSHAPE の形。`func(config, x, y) -> (z, dzdx, dzdy)` を形の準備ごとに設定 `radius`・`grid` のグリッドで
   1 回呼び、値と勾配の双 3 次 Hermite で引く。設定は変数にできない）。
 - **2.8**: 拡張が足したユーザー定義の光源の一覧 `source_models()`（{名前: 説明}）と、光源の光線 `source_rays(system, name, config=None, wave=None, frame="object")`
-  （始点・方向・重みの配列の dict。start・direction をそのまま `trace_rays` に渡す）を追加（[ライブラリ（Rust）](rust.md) の `lensbench_core::usersource`）。
+  （始点・方向・ウェイトの配列の dict。start・direction をそのまま `trace_rays` に渡す）を追加（[ライブラリ（Rust）](rust.md) の `lensbench_core::usersource`）。
 - **2.7**: 像の模擬 `System.image_sim(image, ...)`（OpticStudio の Image Simulation 相当。NumPy の (高さ, 幅) か (高さ, 幅, 3) を受けて同じ形で返す）を追加。
 - **2.6**: コーティングの一覧を登録する `register_coating_catalog(name, files=[], dat=None)`・`unregister_coating_catalog(name)`・
   `coating_catalogs()` を追加。登録したコーティングは面のコーティングの名前で、.zmx のコーティングファイル・コーティングのフォルダより先に引く（拡張の
-  `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。系はコーティングを一度だけ読むので、使う系を読む前に登録する。
+  `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。システムはコーティングを一度だけ読むので、使うシステムを読む前に登録する。
 - **2.5**: 熱の構成を作る `System.make_thermal(temps, pressures=None)`（OpticStudio の Make Thermal。新しいシステムと注意の list を返す）を追加。
-- **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）とガラスの置き換え（`glass`）の引数を足した。
+- **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）と硝材の置き換え（`glass`）の引数を足した。
   返り値の dict に、回したときだけ `global_search`・`glass` のキーが付く（[最適化](optimize.md)）。`glass` の dict は候補の絞り込み
   （`max_cost`・`max_cr` …・`status`・`exclude`・`exclude_incomplete`）と近さの刻み（`nd_step`・`vd_step`・`dpgf_step`）も受ける
 - **2.3**: 多重構成の表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
@@ -101,7 +101,7 @@
 | 長さ（位置・厚み・半径・偏心・光路長 OPL・`opl`・`grad` の分子） | mm |
 | 曲率 `c` | 1/mm |
 | 波長 | µm（名前に `_nm` が付く引数だけ nm） |
-| 角度（面の傾き tx・ty・tz、視野角、入射角、光線のエイミングの角度） | deg（OpticStudio と同じ） |
+| 角度（面のチルト tx・ty・tz、視野角、入射角、光線のエイミングの角度） | deg（OpticStudio と同じ） |
 | 方向 | 方向余弦 (l, m, n)（単位ベクトル） |
 | 波面・OPD・Zernike の係数 | 波（その波長の波長単位）。`[mm]` と書いたものは mm |
 | 空間周波数（MTF） | cycles/mm |
@@ -127,7 +127,7 @@ CLI では単数形の旗を繰り返します。
 | `wavelengths` | 波長の値 [µm] の並び（システムの波長を置き換える） | `load(wavelengths=)` | — | — |
 | `beam_path` | プロジェクトのビームスプリッターの経路（T・R） | `beam_path=` | `--beam-path` | `beam_path` |
 | `beam_paths` | 重ねる経路の並び（`all` で全部） | `System.beam_paths()` は一覧 | `--beam-paths` | `beam_paths`（layout） |
-| `glass_dirs` | ガラスカタログを探すフォルダ | `glass_dirs=` | `--glass-dir`（繰り返す） | `glass_dirs` |
+| `glass_dirs` | 硝材カタログを探すフォルダ | `glass_dirs=` | `--glass-dir`（繰り返す） | `glass_dirs` |
 | `lens_catalogs` | レンズカタログ | `lens_catalogs=` | `--lens-catalog`（繰り返す） | `lens_catalogs` |
 | `reference` | RMS の基準（centroid・chief） | `reference=` | `--reference` | `reference` |
 
@@ -137,10 +137,10 @@ CLI では単数形の旗を繰り返します。
 
 ### 座標
 
-- **ローカル座標**（デフォルト）: 各面の頂点を原点とし、その面の傾き・偏心を当てた後の座標。`trace` の `x, y, z, l, m, n` は
+- **ローカル座標**（デフォルト）: 各面の頂点を原点とし、その面のチルト・偏心を当てた後の座標。`trace` の `x, y, z, l, m, n` は
   最後の面（`last`、省くと像面）のローカル座標です。
 - **グローバル座標**: `globals=True` で `gx, gy, gz, gl, gm, gn` も返します。基準の面はシステムのグローバル座標の基準面（OpticStudio の
-  Global Coordinate Reference Surface）。書き出し（STEP・glTF）もグローバル座標です。
+  Global Coordinate Reference Surface）。エクスポート（STEP・glTF）もグローバル座標です。
 - 物体: 有限物体なら物体面のローカル座標の物点 (x, y) [mm]、無限遠なら方向 (l, m, n)（`object=`、`object_of(field)`）。
 
 ### 瞳座標（`pupil=`）
@@ -157,7 +157,7 @@ CLI では単数形の旗を繰り返します。
   `ReadError`（ファイルの読込）・`CancelledError`（中断した）に分かれます（どれも `lensbench.Error` の子）。範囲外の番号は `IndexError`、型のエラーは `TypeError` です。
   `System.load` はファイルが無い・読めないとき `ReadError`、引数の組み合わせや中身のエラーは `InvalidError` です。
   例外の `code` は機械で見分ける符号です（例 `e.code == "glass.not_found"`。文は表示の言語で変わるので、判定には `code` を使う）。
-  今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
+  今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（硝材・硝材カタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`project.bad_id`（ブロックの id に `/`・`:`・前後の空白がある、id が重なる）・`catalog.lens_not_found`（カタログに無い品）・
 `argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
 - 文は「種類: 内容」の形です（`不正:`・`未対応:`・`読込:`）。**面に関わるエラーには面の名札が付きます**:
@@ -212,7 +212,7 @@ plt.show()
 serve のクライアント（`lensbench_client.Client`）では `c.analyze("wavefront", field=1, figure=True)` の結果を `lensbench_plot.plot_figure` で描けます
 （wheel に入っている、標準ライブラリだけで読み込めるモジュール）。
 
-ファイルの系で回す `System.run_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=False, raw=False, **settings)` は、
+ファイルのシステムで回す `System.run_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=False, raw=False, **settings)` は、
 プロジェクトのほかの光束・経路・構成も読めます（nsc・interference など）。
 
 `System.optimize`・`lensbench.zoom` などの関数の引数のデフォルト値も同じ定義の値です（`lb.defaults("optimize")`・`lb.defaults("zoom")`。試験で突き合わせています）。
@@ -225,16 +225,16 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 
 ## 例題
 
-[`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）とガラス（`tests/glass/`）を使い、
+[`examples/python/`https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）と硝材（`tests/glass/`）を使い、
 どれも数秒で終わります。CI でも毎回実行し、mypy で型も確かめています。
 
 | ファイル | 内容 |
 | --- | --- |
-| `trace_spot.py` | 視野ごとに瞳の格子を追い、RMS スポット半径を出す |
+| `trace_spot.py` | 視野ごとに瞳のグリッドを追い、RMS スポット半径を出す |
 | `grad_opl.py` | 光路長の微分 `trace(grad=...)` を差分と比べる |
 | `solve_ray.py` | 像面の指定点を主光線が通る物点を解く（`solve_ray`） |
 | `param_sweep.py` | 厚みを掃引して CSV に書く（`with_params`・`progress`・`run_settings`） |
-| `ghost_fiber.py` | 折り返す系のゴーストごとに、群路長の差とファイバーへ戻る割合を出す（`ghost`・`fiber_coupling`） |
+| `ghost_fiber.py` | 折り返すシステムのゴーストごとに、群路長の差とファイバーへ戻る割合を出す（`ghost`・`fiber_coupling`） |
 
 ```sh
 python examples/python/trace_spot.py
@@ -257,7 +257,7 @@ exe に Python は入っていません。外の Python を見つけてスクリ
 
   | 引数 | 環境変数 | 効き方 |
   | --- | --- | --- |
-  | `--glass-dir` | `LENSBENCH_GLASSCAT`（前に足す） | `System.load` などがガラスを探す |
+  | `--glass-dir` | `LENSBENCH_GLASSCAT`（前に足す） | `System.load` などが硝材を探す |
   | `--coatings` | `LENSBENCH_COATINGS` | `coatings=` を省いたときのコーティングの実測表・モデル |
   | `--threads` | `LENSBENCH_THREADS`・`RAYON_NUM_THREADS` | `threads=` を省いた計算のスレッド数 |
   | `--max-memory` | `LENSBENCH_MAX_MEMORY` | 解析が使ってよいメモリの上限（`8G`・`512M`・`50%` など。import したときに読む） |

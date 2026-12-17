@@ -44,15 +44,15 @@ serde の型から作っているので、型を変えたら `LENSBENCH_UPDATE_S
 - `surfaces` は 1 行に「面 ＋ その後の間隔」（番号は OpticStudio と同じ）。行は曲率 `c`・`conic`・`asph`、標準でない形は `shape` に種類の名前
   （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`）と同じ名前の項目に値、
   働き `action`（省くと屈折。`reflect`・`paraxial`・`jones`・`polarizer`・`waveplate`・`binary2`・`fresnel`・`cylinder_fresnel`・`birefringent_in`・
-  `birefringent_out`・`user` など）、`aperture`・`coating`・`stop`・`semi`（数か `"auto"`、省略は自動）・`before`・`after`（傾き・偏心、`"reverse"`）・
+  `birefringent_out`・`user` など）、`aperture`・`coating`・`stop`・`semi`（数か `"auto"`、省略は自動）・`before`・`after`（チルト・偏心、`"reverse"`）・
   `ignore`・`comment`・厚み `t`・媒質 `medium`・`dn`・`disp`。座標ブレークは `coordinate_break` の行。デフォルト値の欄は省く。
 - 曲率は半径でなく曲率 `c` で書く（往復で値のビットが変わらない）。
-- 媒質は省略（空気。ミラー・座標ブレークは前の媒質）・ガラスの名前・屈折率の数・モデルガラス `{"n": …, "v": …, "dpgf": …}`
-  （`v` 0 は分散なし）・屈折率分布 `{"grin": …}`。ガラスの名前は「名前@カタログ」でもよく、そのカタログ（`glass_catalogs` か
-  ガラスのフォルダ）のその名前のガラスを引く（`glass_catalogs` の並びで前のカタログにある同じ名前の別のガラスと分ける。
+- 媒質は省略（空気。ミラー・座標ブレークは前の媒質）・硝材の名前・屈折率の数・モデルガラス `{"n": …, "v": …, "dpgf": …}`
+  （`v` 0 は分散なし）・屈折率分布 `{"grin": …}`。硝材の名前は「名前@カタログ」でもよく、そのカタログ（`glass_catalogs` か
+  硝材のフォルダ）のその名前の硝材を引く（`glass_catalogs` の並びで前のカタログにある同じ名前の別の硝材と分ける。
   「名前@カタログ#2」の番号は、同じ名前のカタログが 2 つあって分けたときのもので、引くのはそのカタログ）。
-- 書かないもの: 求めた屈折率、自動のクリア半径の値、ガラスの式。ガラスは名前でカタログから引き、`glass_catalogs` に使ったカタログの名前と
-  ファイルの SHA-256 を残す（見つからないカタログは名前だけ。プロジェクトの `glass_catalogs` と同じ書き方）。保存では、このプロセスで読んだ AGF・デフォルトのフォルダ（`LENSBENCH_GLASSCAT`）の順にシステムのガラスと
+- 書かないもの: 求めた屈折率、自動のクリア半径の値、硝材の式。硝材は名前でカタログから引き、`glass_catalogs` に使ったカタログの名前と
+  ファイルの SHA-256 を残す（見つからないカタログは名前だけ。プロジェクトの `glass_catalogs` と同じ書き方）。保存では、このプロセスで読んだ AGF・デフォルトのフォルダ（`LENSBENCH_GLASSCAT`）の順にシステムの硝材と
   値が同じファイルを探す。見つからないカタログは名前だけにし、注意を出す。
 - 読むときは、カタログを渡したフォルダ（`--glass-dir`・`glass_dirs`）・システムファイルのフォルダ・デフォルトのフォルダ・このプロセスで
   読んだ AGF の順に探し、最初に見つかったファイル（今のカタログ）を使う（hash が合うものを選ぶのではない）。hash が保存した

@@ -6,7 +6,7 @@ A sequential ray-tracing tool for evaluating and optimizing systems built from s
 **ブラウザで試す: [Web 版](app/)**（GUI をそのままブラウザで動かす。サンプルのシステムだけ同梱）
 
 - Windows の GUI（インストール不要の単一 exe）、Linux・Windows の CLI、Python、ブラウザの Web 版
-- .zmx（面のまま、またはレンズごと）と AGF のガラスカタログを読み、カタログのレンズをブロックで組む
+- .zmx（面のまま、またはレンズごと）と AGF の硝材カタログを読み、カタログのレンズをブロックで組む
 - スポット・波面・Zernike・MTF・PSF・簡易 POP・ゴースト・干渉縞・コーティングと偏光、最適化・モンテカルロ公差・ズーム・カタログレンズの差し替え探索
 - 計算結果は OpticStudio の出力と数値で照合している（照合に使った基準データは `tests/` に置く）
 
@@ -18,7 +18,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 |---|---|
 | `crates/lensbench-core` | 光線追跡のライブラリ（システム・追跡・ソルブ・OPD） |
 | `crates/lensbench-lang` | エラーの文・注意などの和訳の表（`lensbench_lang::register()` で core の訳に足す） |
-| `crates/lensbench-formats` | core の上のファイルの形式（.zmx の読込と書き出し） |
+| `crates/lensbench-formats` | core の上のファイルの形式（.zmx の読込とエクスポート） |
 | `crates/lensbench-step` | STEP（ISO 10303-21）の読み取り。依存なし |
 | `crates/lensbench-catalog` | カタログの検索・絞り込み・品の項目の補完、STEP からの寸法の測定（project の上） |
 | `crates/lensbench-project` | ブロックで組むプロジェクトファイルと面への展開 |
@@ -26,15 +26,15 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-runs` | 一括実行（公差・モンテカルロ・掃引を並列に回し、JSONL に書いて途中から再開）、共通の乱数と検出器の雑音 |
 | `crates/lensbench-optim` | 減衰最小二乗の最適化（メリットファンクションの項・ZPL マクロの項 ZPLM）とズーム軌跡 |
 | `crates/lensbench-design` | メリットファンクションの項・モンテカルロ公差・差し替え探索（設定と結果の JSON、公差の計算）、コーティングのモデルのフィッティングと設計 |
-| `crates/lensbench-export` | 書き出し（レイアウトの 2D・3D・STEP、追跡結果の CSV・JSON・npz） |
+| `crates/lensbench-export` | エクスポート（レイアウトの 2D・3D・STEP、追跡結果の CSV・JSON・npz） |
 | `crates/lensbench-cad` | メーカーの品の CAD データ（公式の STEP）の取得・保管場所・形の測定、コーティングのモデルの取得 |
-| `crates/lensbench-analysis` | 実光線の解析（MTF・スポット・Zernike・波面・PSF・POP・焦点の掃引・ファイバ結合・収差図・フットプリント・相対照度）と同梱のプラグイン: システムを追跡する解析（スポット・MTF・PSF など）、Huygens PSF・MTF・ゴーストの経路・単色の干渉縞・偏光の格子の計算 |
+| `crates/lensbench-analysis` | 実光線の解析（MTF・スポット・Zernike・波面・PSF・POP・焦点の掃引・ファイバ結合・収差図・フットプリント・相対照度）と同梱のプラグイン: システムを追跡する解析（スポット・MTF・PSF など）、Huygens PSF・MTF・ゴーストの経路・単色の干渉縞・偏光のグリッドの計算 |
 | `crates/lensbench-gpu` | GPU（wgpu の compute shader）の計算。今は Huygens PSF の和（単精度） |
 | `crates/lensbench-verify` | 照合試験の枠組み（`lensbench verify`） |
 | `crates/lensbench-sdk` | 外のクレートから解析・プラグイン・面・形・材料を足して自分の exe・wheel を組むときに依存する 1 つのクレート（[ライブラリ](rust.md) の拡張の約束） |
 | `crates/lensbench-engine` | 実行の層: 解析の登録簿・システムの読み方・serve の場（`Session::call`）。CLI・GUI・Web 版が使う |
 | `crates/lensbench-cli` | コマンドライン（`lensbench`）。引数の解釈と serve の要求を運ぶ道（TCP・パイプ） |
-| `crates/lensbench-docedit` | GUI の編集（要素の欄・図・表・系の設定）を文書の操作にする層と、ファイル・.zmx を開いて編集する文書にする所。画面に依らない（GUI が使う。[ライブラリ](rust.md) の「文書の編集」） |
+| `crates/lensbench-docedit` | GUI の編集（要素の欄・図・表・システムの設定）を文書の操作にする層と、ファイル・.zmx を開いて編集する文書にする所。画面に依らない（GUI が使う。[ライブラリ](rust.md) の「文書の編集」） |
 | `crates/lensbench-gui-kit` | GUI の部品（欄・表・メニュー・図の拡大縮小・グラフの道具・色・フォント・訳を引く口）。計算のクレートに依らない葉のクレートで、部品を直してもパネルとアプリの組み直しだけで済む |
 | `crates/lensbench-gui` | GUI（`lensbench-gui`、eframe・egui）。パネルとアプリ。計算は serve と同じ API をプロセス内で呼ぶ |
 | `crates/lensbench-web` | Web 版（GUI を wasm にしたもの） |
@@ -46,13 +46,13 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `docs` | このドキュメント（mdBook の元）と JSON スキーマ（`docs/schema`） |
 | `scripts/check_public.py` | 公開できないファイル（メーカーのカタログなど）が入っていないかの検査。CI で全履歴に対して実行 |
 
-メーカーのレンズ・ガラス・コーティングのカタログはこのリポジトリに含めない。ユーザーが手元のファイルを指定して読む。
+メーカーのレンズ・硝材・コーティングのカタログはこのリポジトリに含めない。ユーザーが手元のファイルを指定して読む。
 
 ## テスト用データ
 
 - `tests/glass/`: refractiveindex.info のデータベース（CC0）から `scripts/make_test_glass.py` で作った AGF。メーカー配布のカタログではない
 - `tests/verify/`: 照合試験の例題
-- `tests/refs/`: lensbench 独自の処方のテスト光学系（トリプレット、傾き偏心、理想レンズ、非球面など）について OpticStudio で求めた基準値
+- `tests/refs/`: lensbench 独自の処方のテスト光学系（トリプレット、チルト偏心、理想レンズ、非球面など）について OpticStudio で求めた基準値
 
 ## ライセンス
 

@@ -6,7 +6,7 @@
 `--max-memory SIZE`（`8G`・`512M`・`50%` など。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分）で解析が使ってよい
 メモリの上限。配列が上限を超える解析はエラーの符号 `resource.memory` で止まり、掃引は上限に収まる数ずつ点を並列に求める
 （Rust からは `lensbench_core::mem::with_budget`）。
-ガラスカタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
+硝材カタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
 （GUI のデフォルトのカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（分散式・熱膨張・密度だけ、内部透過率なし）を使い、注意を出す。
 `lensbench version --json` で版とビルドの身元（組んだコミット・未コミットの変更があったか・プロファイル・対象・rustc、拡張を足した exe か。
 Python の `lensbench.__build__` と同じ中身）。結果をどのビルドで出したかを残すとき、キャッシュの鍵にするときに使う。
@@ -87,7 +87,7 @@ lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.
 ```
 
 **腕ごとの構成の .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、を構成ごとに
-書いた多重構成の .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` の書き出しも同じ形）を、
+書いた多重構成の .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` のエクスポートも同じ形）を、
 BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。構成 k は光束 `C<k>`（経路は往きと戻りの分ける面の
 T・R、状態 `Config k`）。構成ごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
 ミラーで何度も往復する、などの形はエラー。
@@ -103,21 +103,21 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 上書きしない。ファイルの中の相対パスはファイルの場所から読む。真偽の旗（`--diff-limit` など）はファイルで `true` に
 すると、コマンド行から外せない。知らない鍵はエラー。
 
-**図の書き出し**: 図の記述を作る解析（スポットダイアグラム・MTF の系統・スルーフォーカス・フィールド MTF・幾何 MTF・RMS・包囲エネルギー・
+**図のエクスポート**: 図の記述を作る解析（スポットダイアグラム・MTF の系統・スルーフォーカス・フィールド MTF・幾何 MTF・RMS・包囲エネルギー・
 線像・横収差と OPD と瞳収差の扇・像面湾曲と歪曲・縦収差・倍率色収差・色の焦点ずれ・相対照度・ケラレ図・Zernike と視野・
 近軸ガウスビーム・コーティングの特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
 2-D の Universal Plot・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
 1-D の Universal Plot・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
 `--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述から描く。
 見方が複数ある図（視野ごとの波面・PSF、スルーフォーカスの周波数、RMS の量など）は全部を縦に並べる。色の図は色の帯つきで、
-画素は SVG に埋めた PNG。図に要る設定（波面の格子など）は `--plot` のときに足す。文字はエラーの文と同じ言語。
+画素は SVG に埋めた PNG。図に要る設定（波面のグリッドなど）は `--plot` のときに足す。文字はエラーの文と同じ言語。
 結果は今までどおり標準出力・`--save` に出る。
 
-**比べる相手（`--compare <FILE>`）**: どの解析のコマンドにも付く。同じ読み方（`--glass-dir`・`--cfg` など）と同じ設定で相手の系でも計算し、
-結果の JSON の値の鍵 `k` の隣に相手の値 `k_other` と差 `k_diff`（今 − 相手）を並べる（数・数の並び・地図の行。視野の番号・格子の点数などの整数は
+**比べる相手（`--compare <FILE>`）**: どの解析のコマンドにも付く。同じ読み方（`--glass-dir`・`--cfg` など）と同じ設定で相手のシステムでも計算し、
+結果の JSON の値の鍵 `k` の隣に相手の値 `k_other` と差 `k_diff`（今 − 相手）を並べる（数・数の並び・地図の行。視野の番号・グリッドの点数などの整数は
 差を出さず、同じならそのまま・違えば相手の値だけ。`unit` が違えば差なし）。頭に `"compare": {"with": 相手のファイル名, "diff": "this - other"}`。`--plot` と一緒なら
-相手を図に重ね、色の図は相手と差の見方を足す（`lensbench wavefront a.zmx --compare b.zmx --plot wf.svg`）。`--save` は今の系の結果だけ。
-横軸（MTF の周波数など）が自動で、2 つの系で違うときは、相手を今の横軸で計算し直してから引く（できない解析は補間）。
+相手を図に重ね、色の図は相手と差の見方を足す（`lensbench wavefront a.zmx --compare b.zmx --plot wf.svg`）。`--save` は今のシステムの結果だけ。
+横軸（MTF の周波数など）が自動で、2 つのシステムで違うときは、相手を今の横軸で計算し直してから引く（できない解析は補間）。
 対応した解析と横軸の扱いは [GUI の比べる相手](gui.md#文書のタブと比べる相手) の表
 
 **エラーの文の言語**: 英語が元で、日本語の表示では訳す。`LENSBENCH_LANG=ja`（日本語）・`en`（英語）で選び、無ければ OS の言語。
@@ -156,7 +156,7 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 
 ### スポット（spot）
 
-視野ごとの RMS・GEO 半径。図は同じシステムを `rays --save rays.npz` で書き出した像面の交点を描いたもの。
+視野ごとの RMS・GEO 半径。図は同じシステムを `rays --save rays.npz` でエクスポートした像面の交点を描いたもの。
 
 {{#include gen/spot.md}}
 
@@ -210,6 +210,6 @@ Fringe（`--kind fringe`）か Standard の係数 [波]。
 
 ### レイアウト図（layout）
 
-`--out` の拡張子で形式が決まる（2D は svg・png・dxf、3D は gltf・glb・obj・stl、CAD は step）。詳しくは [書き出し](export.md)。
+`--out` の拡張子で形式が決まる（2D は svg・png・dxf、3D は gltf・glb・obj・stl、CAD は step）。詳しくは [エクスポート](export.md)。
 
 {{#include gen/layout.md}}

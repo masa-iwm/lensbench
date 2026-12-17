@@ -19,7 +19,7 @@ python3 scripts/check_public.py --history
 （瞳の点列は `examples/bench.rs` の xorshift64 で再現できる）。
 偏光なしの追跡と実光線エイミングは 16 本ずつまとめて追う（SIMD、x86_64 は AVX を実行時に選ぶ）。
 結果は 1 本ずつの追跡とビット単位で同じ（`tests/batch.rs`）。比較用に `lensbench_core::par::with_batch(false, || ..)` の中では切れる（計算の文脈。作業のスレッドにも引き継ぐ）。
-実光線エイミングは 1024 本以上のとき、格子の光線から初期値をフィッティングして解く。格子は入力の瞳座標の範囲に置くので、同じ瞳座標でも
+実光線エイミングは 1024 本以上のとき、グリッドの光線から初期値をフィッティングして解く。グリッドは入力の瞳座標の範囲に置くので、同じ瞳座標でも
 一度に追う光線の組（1024 本以上か未満か、座標の範囲）で結果がわずかに変わる（絞りでの位置はどちらも収束の許容差の範囲、tests/refs の像面で 2e-11 mm 以下。ビット単位の再現はスレッド数と
 まとめ追跡の有無についてで、光線の組についてではない）。
 
@@ -30,14 +30,14 @@ python3 scripts/check_public.py --history
 | 変数 | 効く所 | 意味 |
 | --- | --- | --- |
 | `LB_REFS_DIR` | 結合テスト（`tests/common.rs`）・照合 | 基準データ（`tests/refs`）のフォルダを差し替える |
-| `LB_GLASS_DIR` | 結合テスト・照合 | テスト用ガラス（`tests/glass`）のフォルダを差し替える |
+| `LB_GLASS_DIR` | 結合テスト・照合 | テスト用硝材（`tests/glass`）のフォルダを差し替える |
 | `LB_REFS` | `lensbench-verify` の照合のテスト | 照合するケースの名前を絞る |
 | `LB_PRINT_FWD` | `lensbench-optim` の試験 | 差分のヤコビアンの比べを標準エラーに出す（調べ用） |
 | `LB_STEP_FILES` | `lensbench-project` の無視したテスト | 手元の STEP（`;` 区切り）を測って出す（`--ignored` で回す） |
 | `LENSBENCH_UPDATE_SCHEMA` | `lensbench-design`・`lensbench-project` の schema の試験 | `docs/schema` の JSON スキーマを型から書き直す |
 | `LB_UPDATE_API` | `lensbench-sdk` の `tests/api.rs` | SDK の約束の型の一覧 `crates/lensbench-sdk/API.txt` を書き直す（変えたら [壊れる変更](changes.md) に書く） |
 | `LB_UPDATE_EXPECT` | `lensbench-docedit` の試験（`tests/unit/expect.rs` を使うもの） | 文書の操作の結果の期待値 `crates/lensbench-docedit/tests/data/expect/*.txt` を書き直す（違いを読んでから） |
-| `LB_PEEK_ROOT`・`LB_PEEK_GLASS`・`LB_PEEK_DUMP`・`LB_PEEK_UNREAD` | `lensbench-gui` の `readable_files_open_as_combos` | 組合せで開けるかを見るフォルダ・足すガラスのフォルダ・開けないファイルの組合せを書くフォルダ・読めない理由を出す |
+| `LB_PEEK_ROOT`・`LB_PEEK_GLASS`・`LB_PEEK_DUMP`・`LB_PEEK_UNREAD` | `lensbench-gui` の `readable_files_open_as_combos` | 組合せで開けるかを見るフォルダ・足す硝材のフォルダ・開けないファイルの組合せを書くフォルダ・読めない理由を出す |
 | `LENSBENCH_BUILD_COMMIT` | ビルド（`crates/build_info.rs`） | ビルドの身元（`lensbench version`・`lensbench.__build__`）のコミット。git の無い所で組むときに与える（未コミットの変更の有無は「不明」になる） |
 | `LENSBENCH_DOCS_URL` | `lensbench-gui` のビルド | ヘルプから開くマニュアルの場所を差し替える |
 | `LENSBENCH_GPU_TRACE` | GPU の Huygens PSF | 段ごとの時間を標準エラーに出す（調べ用） |

@@ -23,35 +23,35 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - `pol=`: True で主波長、または波長の番号。列は入射偏光（物体側の局所 x・y）、行は最後の面のローカル座標の出射電場の x・y。
   コーティングの振幅・位相込み、E ∝ exp(−ikL)。`pol_phase=True` で伝搬の位相 exp(−ik·OPL) も掛ける（デフォルトは掛けない）
 - 偏光で使うコーティングの表・モデルは、プロジェクト・システムファイルの `coating_tables` に書くか `load(..., coatings=[...])`（`coating_tables` の後に足す）、コーティングファイルの置き換えは `coating_file=`
-- `pol_grid=25`（または `(nx, ny)`）: 偏光追跡を正規化瞳座標 [−1, 1]² の粗い格子で行い、伝搬の位相を除いた Jones を 3 次スプライン
+- `pol_grid=25`（または `(nx, ny)`）: 偏光追跡を正規化瞳座標 [−1, 1]² の粗いグリッドで行い、伝搬の位相を除いた Jones を 3 次スプライン
   （not-a-knot）で全光線へ補間する。テスト系 37 本（121² の瞳、主波長、最大視野）で全光線の偏光追跡との差は 25² で 3.4e-6 以下
-  （高次の Zernike 面の Z3 だけ 1e-3。瞳の上で急に変わるシステムでは格子を細かくするか使わない）。止まった格子点は最も近い有効な点で埋め、
-  瞳の内側で欠けた格子点は `pol_grid_missing` に返し、そこから 2 点の範囲のセルの光線は NaN（`pol_grid_bad`）
+  （高次の Zernike 面の Z3 だけ 1e-3。瞳の上で急に変わるシステムではグリッドを細かくするか使わない）。止まったグリッド点は最も近い有効な点で埋め、
+  瞳の内側で欠けたグリッド点は `pol_grid_missing` に返し、そこから 2 点の範囲のセルの光線は NaN（`pol_grid_bad`）
 - `jones_z`（(光線, 2)）に出射電場の z 成分（最後の面のローカル座標）。像面への入射角が大きいシステムでは無視できない
 - 物体を直接: `trace(None, px, py, object=(x, y))`（有限物体の物点 [mm]）・`object=(l, m, n)`（無限遠の方向）。`s.object_of(視野)` で視野の物体
 - パラメータの変更: `s.get_param("3.t")`、`s.set_param("L1.c", 0.02)`、`s.set_params({"3.t": 10, "5.dx": 0.01})`、
   `s2 = s.with_params({...})`（元のシステムは変えない）。種類は c r k a2〜a16 t dx dy tx ty tz dn disp など（全部の名前は [パラメータの名前](params.md)）
 - レンズ・群の単位のパラメータ: `"lens2.tx"`・`"G.shift"` のように `名前.種類`（dx dy tx ty tz shift dn disp）。
   レンズは読込で `lens1`・`lens2` …（レンズモードの番号）、群は `s.define_unit("G", [(3, 7)], pivot=(0, 0, 1))`
-  （ダブルパスなら往きと戻りの範囲を 2 つ）、プロジェクトではブロック・群の id。`s.units()` で一覧。偏心・傾きは
+  （ダブルパスなら往きと戻りの範囲を 2 つ）、プロジェクトではブロック・群の id。`s.units()` で一覧。偏心・チルトは
   レンズ・群を剛体として回転の中心 pivot のまわりに動かす（範囲の外は動かない）。`grad=` でも同じ名前
 - システムの編集: `s.insert_surface(4, r=50, t=5, material="N-BK7", semi=8, comment="L1")`（面 4 の前に入れる。
   値は `s.surface(4)` の dict と同じ名前: type comment t c r k asph cx material coating semi ignore aperture cb cb_order cb_return focal jones dn disp）、
   `s.set_surface(j, ...)`、`s.delete_surface(j)`（外したピックアップ・ソルブの説明を返す）、`s.set_surface_type(j, "COORDBRK")`、
   `s.set_material(j, "MIRROR")`、`s.set_stop(j)`、`s.add_glass_catalogs(["SCHOTT"], dirs=[...])`。
-  ピックアップ `s.add_pickup(dst, src, "c", scale=-1)`（面の前・後の傾き偏心も `"before0"`〜`"before4"`・`"after0"`〜`"after4"` で。
+  ピックアップ `s.add_pickup(dst, src, "c", scale=-1)`（面の前・後のチルト偏心も `"before0"`〜`"before4"`・`"after0"`〜`"after4"` で。
   面の後を元の面の前から引くなら `src_what="before0"`）・`remove_pickup`・`pickups()`、厚みのソルブ `s.add_solve(j, height=0)`・
   `remove_solve`・`solves()`。多重構成の表 `s.set_config_count(3)`・`s.set_config_row("5.t", [10, 12, 14])`・材料・コーティングの行 `s.set_config_names("3.material", ["N-BK7", "N-SF6", "N-BK7"])`・`s.config_names("3.material")`・`s.config(2)`（新しいシステム）・
-  `s.set_config(2)`・`s.configs()`。熱の構成 `t, notes = s.make_thermal([-20, 60], pressures=None)`（新しいシステムと注意、[書き出し](export.md) の make-thermal）。どの編集も失敗すればシステムは元のまま。編集の後はピックアップとソルブを解き直し、面番号は付け替える
+  `s.set_config(2)`・`s.configs()`。熱の構成 `t, notes = s.make_thermal([-20, 60], pressures=None)`（新しいシステムと注意、[エクスポート](export.md) の make-thermal）。どの編集も失敗すればシステムは元のまま。編集の後はピックアップとソルブを解き直し、面番号は付け替える
 - 光路長の微分: `trace(..., grad=["3.t", "objx"])` で `grad`（(波長, 光線, パラメータ)）
 - 多数のシステムをまとめて: `lb.trace_many([s1, s2, ...], 1, px, py, grad=[...])` → システムごとの dict の list。
   引数は `trace` と同じで、結果はシステムごとの `trace` とビット一致。システムの単位でも並列にするので、システムごとの光線が少なくても
   コアを使い切る（4 コア・256 本・32〜1716 本で、システムごとの 1 スレッドの 2.2〜4.1 倍、システムごとに 4 スレッドで呼ぶときの 3.3〜5.9 倍）
 - 近軸量: `s.cardinal(wave=None)` で基点（OpticStudio の Cardinal Points 相当: 焦点・主点・反主点・節点・反節点、物体空間は面 1 から・像空間は像面から、媒質の中の焦点距離 `focal_length`、空気換算の `efl`、`bfl`・`ffl`。CLI の `cardinal` と同じ dict）、`s.system_data()` でシステムデータ（`effl`・`enpp`・`expp`・`wfno` など OpticStudio のオペランド名の小文字）。変更後のシステムの値
-- ファイバ結合: `s.fiber_coupling(na_source, na_receiver=None, wave=None, source=(0, 0), receiver=(0, 0), grid=101, pol=False, clip_stop=True)` → `eta`・`system`・`receiver`・`phase_step`（格子の隣り合う点の位相の差の最大 [rad]、π/2 を超えたら警告を出すので grid を増やす）（pol=True ならコーティング込みの `jones` (2, 2)、入射偏光 e の結合は |jones @ e|²）。送り側は物点、受け側は像面の点の、遠視野 1/e² の NA のガウスモードで、受け側の方向空間で重なり積分をとる（有限物体のシステム）。システムの絞りの外を通る光はデフォルトでシステムの損失 `system` に数える（`clip_stop=False` で無視）
-- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 3）に、書いた値を欠けなく保存し（面・ガラスの名前・パラメータの変更・
+- ファイバ結合: `s.fiber_coupling(na_source, na_receiver=None, wave=None, source=(0, 0), receiver=(0, 0), grid=101, pol=False, clip_stop=True)` → `eta`・`system`・`receiver`・`phase_step`（グリッドの隣り合う点の位相の差の最大 [rad]、π/2 を超えたら警告を出すので grid を増やす）（pol=True ならコーティング込みの `jones` (2, 2)、入射偏光 e の結合は |jones @ e|²）。送り側は物点、受け側は像面の点の、遠視野 1/e² の NA のガウスモードで、受け側の方向空間で重なり積分をとる（有限物体のシステム）。システムの絞りの外を通る光はデフォルトでシステムの損失 `system` に数える（`clip_stop=False` で無視）
+- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 3）に、書いた値を欠けなく保存し（面・硝材の名前・パラメータの変更・
   ピックアップ・ソルブ・レンズと群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
-  ガラスは名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
+  硝材は名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
   LENSBENCH_GLASSCAT・そのプロセスで読んだカタログの順。中身が保存時と違えば警告を出し、今のカタログの値で追う）。
   `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる。コーティングのファイル（コーティングファイル・その隣の自動の表・`coating_tables`）はパスでなく名前と中身の SHA-256 で入るので、フォルダごと写しても同じで、表を測り直すと変わる）。
   形は [JSON スキーマ](reference/schema.md) の system。
@@ -69,9 +69,9 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   i 番目の組は (種, i) だけで決まる（スレッド数・再開・順序によらない）。相関はガウスのコピュラ（周辺分布はそのまま）。
   同じファイルに同じ計算（頭が同じ）なら終わった組を飛ばす。func の中の lensbench の追跡・解析は GIL を外すので並列に進む
   （Python の計算ばかりの func は並列にならない）。Rust からは `lensbench_runs`（`Sampler`・`Grid`・`run`）
-- pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・ガラス・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表とガラスのカタログは同じパスから読み直す（同じ計算機向け）
+- pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・硝材・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表と硝材のカタログは同じパスから読み直す（同じ計算機向け）
 - 多重構成をまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全構成、ファイルは 1 回だけ読む）→
-  `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳の格子で全構成を一度に追跡（絞りの径の切替 APMX・APER なども構成どおり）
+  `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳のグリッドで全構成を一度に追跡（絞りの径の切替 APMX・APER なども構成どおり）
 - システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.primary`（主波長の番号、1 始まり）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
   `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.floating_clip`（半径を固定した面の外の光線をケラレさせるか。
   デフォルトは True で、代入で変えられる）、`s.config_count`・`s.active_config`（構成の数と今の構成、1 始まり）。
@@ -95,7 +95,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   lb.register_plugin("fringe", fringe, kind="analysis")
   lb.Plugin("fringe", deg=4).run(img=img4)
   ```
-- ユーザー定義の光源（拡張が足したもの）: 光線を作って `trace_rays` に渡す。重みは結果に掛けて使う
+- ユーザー定義の光源（拡張が足したもの）: 光線を作って `trace_rays` に渡す。ウェイトは結果に掛けて使う
   ```python
   lb.source_models()                             # {"example_point": "Point source ...", ...}
   r = lb.source_rays(s, "example_point", {"y": 1.0}, wave=2)   # start・direction (n, 3)、weight (n,)。物体の座標系
