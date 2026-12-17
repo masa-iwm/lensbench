@@ -746,32 +746,40 @@ impl UserCatalog {
     /// 読み直さない（展開で品ごとに同じカタログを読むと、品の数の 2 乗の時間がかかるため）。読むだけの所で使う
     pub fn load_shared(path: &Path) -> lensbench_core::Result<std::sync::Arc<UserCatalog>> {
         use std::sync::{Arc, Mutex, OnceLock};
-        type Stamp = (Option<std::time::SystemTime>, u64);
-        type Cache = HashMap<PathBuf, (Stamp, Arc<UserCatalog>)>;
+        type Cache = HashMap<PathBuf, (lensbench_core::vfs::PathStamp, Arc<UserCatalog>)>;
         static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
         // `x.json` が無く `x.json.gz` だけあるとき（[`read_text`] が読む方）は、その更新時刻で覚える。
-        // どちらも取れなければ覚えずに読む
+        // どちらも無ければ下の読み込みでエラーにする
         let mut gz = path.as_os_str().to_owned();
         gz.push(".gz");
         let gz = PathBuf::from(gz);
-        let (file, stamp) = match lensbench_core::vfs::stamp(path) {
-            Ok(st) => (path, st),
-            Err(_) => match lensbench_core::vfs::stamp(&gz) {
-                Ok(st) => (gz.as_path(), st),
-                Err(_) => return UserCatalog::load(path).map(Arc::new),
-            },
+        let candidate = if lensbench_core::vfs::is_file(path) {
+            Some(path)
+        } else if lensbench_core::vfs::is_file(&gz) {
+            Some(gz.as_path())
+        } else {
+            None
         };
-        let key = lensbench_core::vfs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
         let cache = CACHE.get_or_init(Default::default);
-        if let Some((st, c)) = cache.lock_ok().get(&key) {
-            if *st == stamp {
-                // 読まずに使い回しても、読んだファイルとして記録する（読み直しの判定）
-                lensbench_core::vfs::record(&[file.to_path_buf()]);
-                return Ok(c.clone());
+        if let Some(file) = candidate {
+            let key =
+                lensbench_core::vfs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+            if let Some((st, c)) = cache.lock_ok().get(&key) {
+                if st.matches() {
+                    // 読まずに使い回しても、読んだファイルとして記録する（読み直しの判定）
+                    lensbench_core::vfs::record_stamps(std::slice::from_ref(st));
+                    return Ok(c.clone());
+                }
             }
         }
-        let c = Arc::new(UserCatalog::load(path)?);
-        cache.lock_ok().insert(key, (stamp, c.clone()));
+        let (t, stamp) = read_text_limit_stamped(path, GZ_LIMIT)?;
+        let c =
+            Arc::new(UserCatalog::from_json(&t).map_err(|e| format!("{}: {e}", path.display()))?);
+        if stamp.is_valid() {
+            let key = lensbench_core::vfs::canonicalize(stamp.path())
+                .unwrap_or_else(|_| stamp.path().to_path_buf());
+            cache.lock_ok().insert(key, (stamp, c.clone()));
+        }
         Ok(c)
     }
     /// ないファイル（`.gz` を足した名前も無い）なら空のカタログ。`.json.gz` だけあれば、それを読む
@@ -827,6 +835,13 @@ pub const GZ_LIMIT: u64 = 256 << 20;
 
 #[doc(hidden)]
 pub fn read_text_limit(path: &Path, limit: u64) -> lensbench_core::Result<String> {
+    read_text_limit_stamped(path, limit).map(|(s, _)| s)
+}
+
+fn read_text_limit_stamped(
+    path: &Path,
+    limit: u64,
+) -> lensbench_core::Result<(String, lensbench_core::vfs::PathStamp)> {
     use std::io::Read;
     let p = if !lensbench_core::vfs::exists(path) {
         let mut g = path.as_os_str().to_owned();
@@ -841,7 +856,7 @@ pub fn read_text_limit(path: &Path, limit: u64) -> lensbench_core::Result<String
         path.to_path_buf()
     };
     let err = |e: std::io::Error| format!("{}: {e}", p.display());
-    let b = lensbench_core::vfs::read(&p).map_err(err)?;
+    let (b, st) = lensbench_core::vfs::read_stamped(&p).map_err(err)?;
     let b = if b.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
         flate2::read::MultiGzDecoder::new(&b[..])
@@ -855,7 +870,8 @@ pub fn read_text_limit(path: &Path, limit: u64) -> lensbench_core::Result<String
     } else {
         b
     };
-    Ok(String::from_utf8(b).map_err(|e| format!("{}: {e}", p.display()))?)
+    let s = String::from_utf8(b).map_err(|e| format!("{}: {e}", p.display()))?;
+    Ok((s, st))
 }
 
 /// カタログのファイルか（`.json`・`.json.gz`）

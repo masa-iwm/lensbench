@@ -294,24 +294,25 @@ pub fn loaded_files() -> Vec<PathBuf> {
 
 /// [`load_agf`] と同じだが、使い回しの結果をそのまま共有して返す（写さない）
 pub fn load_agf_shared(path: &Path) -> std::io::Result<Arc<HashMap<String, Glass>>> {
-    type Cache = HashMap<
-        PathBuf,
-        (
-            Option<std::time::SystemTime>,
-            u64,
-            Arc<HashMap<String, Glass>>,
-        ),
-    >;
+    load_agf_shared_stamped(path).map(|(g, _)| g)
+}
+
+pub(crate) fn load_agf_shared_stamped(
+    path: &Path,
+) -> std::io::Result<(Arc<HashMap<String, Glass>>, crate::vfs::PathStamp)> {
+    type Cache = HashMap<PathBuf, (crate::vfs::PathStamp, Arc<HashMap<String, Glass>>)>;
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
-    let stamp = crate::vfs::stamp(path)?;
     let key = crate::vfs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let cache = CACHE.get_or_init(Default::default);
-    if let Some((t, n, g)) = cache.lock_ok().get(&key) {
-        if (*t, *n) == stamp {
-            return Ok(g.clone());
+    if let Some((st, g)) = cache.lock_ok().get(&key) {
+        if st.matches() {
+            let hit = (g.clone(), st.clone());
+            crate::vfs::record_stamps(std::slice::from_ref(&hit.1));
+            return Ok(hit);
         }
     }
-    let txt = read_text(path)?;
+    let (raw, ps) = crate::vfs::read_stamped(path)?;
+    let txt = decode_text(&raw);
     let cat = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -326,10 +327,12 @@ pub fn load_agf_shared(path: &Path) -> std::io::Result<Arc<HashMap<String, Glass
             l.push(key.clone());
         }
     }
-    let mut c = cache.lock_ok();
-    bound_cache(&mut c);
-    c.insert(key, (stamp.0, stamp.1, g.clone()));
-    Ok(g)
+    if ps.is_valid() {
+        let mut c = cache.lock_ok();
+        bound_cache(&mut c);
+        c.insert(key, (ps.clone(), g.clone()));
+    }
+    Ok((g, ps))
 }
 
 /// 読込の使い回しの表の大きさの上限（長く動く serve・GUI でフォルダ・カタログの組を変え続けても
@@ -575,25 +578,29 @@ pub fn load_catalogs_shared(
 ) -> (Arc<HashMap<String, Glass>>, Vec<String>) {
     type Key = (Vec<String>, Vec<PathBuf>);
     type Entry = (
-        Vec<(PathBuf, crate::vfs::Stamp)>,
+        Vec<crate::vfs::PathStamp>,
+        Vec<crate::vfs::PathStamp>,
         Arc<HashMap<String, Glass>>,
     );
     static CACHE: OnceLock<Mutex<HashMap<Key, Entry>>> = OnceLock::new();
     let key: Key = (names.to_vec(), dirs.to_vec());
     let cache = CACHE.get_or_init(Default::default);
-    if let Some((files, g)) = cache.lock_ok().get(&key) {
-        if files
-            .iter()
-            .all(|(p, st)| crate::vfs::stamp(p).is_ok_and(|s| s == *st))
+    if let Some((dir_st, files, g)) = cache.lock_ok().get(&key) {
+        if dir_st.iter().all(crate::vfs::PathStamp::matches)
+            && files.iter().all(crate::vfs::PathStamp::matches)
         {
+            crate::vfs::record_stamps(dir_st);
+            crate::vfs::record_stamps(files);
             return (g.clone(), Vec::new());
         }
     }
+    let dir_stamps: Vec<crate::vfs::PathStamp> =
+        dirs.iter().map(crate::vfs::PathStamp::capture).collect();
     let mut out: HashMap<String, Glass> = HashMap::new();
     let mut missing = Vec::new();
     let mut files = Vec::new();
-    // 読めなかった AGF・同梱のカタログを使ったら使い回さない（直したら・置いたら読み直す）
-    let mut complete = true;
+    // 読めなかった AGF・同梱のカタログ・読込中の書き換えがあったら使い回さない
+    let mut complete = dir_stamps.iter().all(crate::vfs::PathStamp::is_valid);
     for name in names {
         // 拡張の表に足した材料のカタログ（フォルダの AGF より先。表は計算ごとに違いうるので使い回さない）
         if let Some(g) = crate::usermaterial::catalog(name) {
@@ -612,12 +619,15 @@ pub fn load_catalogs_shared(
             }
             continue;
         };
-        match (crate::vfs::stamp(&e), load_agf_shared(&e)) {
-            (Ok(st), Ok(g)) => {
+        match load_agf_shared_stamped(&e) {
+            Ok((g, ps)) => {
                 merge_catalog(&mut out, &g, name);
-                files.push((e.clone(), st));
+                if !ps.is_valid() {
+                    complete = false;
+                }
+                files.push(ps);
             }
-            (Err(err), _) | (_, Err(err)) => {
+            Err(err) => {
                 // 読めなかったカタログは理由つきで「見つからない」に入れる（黙って飛ばさない）
                 complete = false;
                 missing.push(format!("{name} ({err})"));
@@ -628,7 +638,7 @@ pub fn load_catalogs_shared(
     if missing.is_empty() && complete {
         let mut c = cache.lock_ok();
         bound_cache(&mut c);
-        c.insert(key, (files, out.clone()));
+        c.insert(key, (dir_stamps, files, out.clone()));
     }
     (out, missing)
 }

@@ -75,39 +75,49 @@ type Items = Arc<HashMap<(VendorKey, String), PathBuf>>;
 /// ユーザーカタログでない .json も読み直さない）
 fn items(paths: &[PathBuf]) -> Items {
     use lensbench_core::sync::LockExt;
-    type Stamps = Vec<(PathBuf, vfs::Stamp)>;
+    type Stamps = Vec<vfs::PathStamp>;
     type Cache = HashMap<Vec<PathBuf>, (Stamps, Items)>;
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Cache>> = std::sync::OnceLock::new();
     let files = catalog_json_files(paths);
-    let stamps: Option<Stamps> = files
-        .iter()
-        .map(|f| vfs::stamp(f).ok().map(|s| (f.clone(), s)))
-        .collect();
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(st) = &stamps {
-        if let Some((old, it)) = cache.lock_ok().get(paths) {
-            if old == st {
-                // 読まずに使い回しても、読んだファイルとして記録する（読み直しの判定）
-                vfs::record(&files);
-                return it.clone();
+    if let Some((old, it)) = cache.lock_ok().get(paths) {
+        if old.len() == files.len()
+            && old
+                .iter()
+                .zip(files.iter())
+                .all(|(s, f)| s.path() == f.as_path() && s.matches())
+        {
+            // 読まずに使い回しても、読んだファイルとして記録する（読み直しの判定）
+            vfs::record_stamps(old);
+            return it.clone();
+        }
+    }
+    let (items, recorded) = vfs::recording_stamps(|| {
+        let mut items = HashMap::new();
+        for f in &files {
+            // ユーザーカタログでない .json（系のファイルなど）は飛ばす
+            let Ok(c) = UserCatalog::load_shared(f) else {
+                continue;
+            };
+            let vendor = match c.vendor.as_str() {
+                "" => folder_name(f),
+                v => v.to_string(),
+            };
+            for name in c.items.keys() {
+                items.insert(key(&vendor, name), f.clone());
             }
         }
-    }
-    let mut items = HashMap::new();
-    for f in files {
-        // ユーザーカタログでない .json（系のファイルなど）は飛ばす
-        let Ok(c) = UserCatalog::load_shared(&f) else {
-            continue;
-        };
-        let vendor = match c.vendor.as_str() {
-            "" => folder_name(&f),
-            v => v.to_string(),
-        };
-        for name in c.items.keys() {
-            items.insert(key(&vendor, name), f.clone());
-        }
-    }
+        items
+    });
     let items = Arc::new(items);
+    let by_path: HashMap<&Path, &vfs::PathStamp> = recorded.iter().map(|s| (s.path(), s)).collect();
+    let stamps: Option<Stamps> = files
+        .iter()
+        .map(|f| {
+            let st = *by_path.get(f.as_path())?;
+            st.is_valid().then(|| st.clone())
+        })
+        .collect();
     if let Some(st) = stamps {
         cache.lock_ok().insert(paths.to_vec(), (st, items.clone()));
     }

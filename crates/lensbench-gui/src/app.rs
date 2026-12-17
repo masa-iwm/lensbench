@@ -815,6 +815,10 @@ impl Core {
 
     /// 組合せのプロジェクトを一時フォルダに書いて開く
     fn build_combo(&mut self, project: Value) {
+        self.build_combo_with(project, None);
+    }
+
+    pub(super) fn build_combo_with(&mut self, project: Value, key: Option<follow::DocKey>) {
         let dir = self.d.work.clone();
         let name: String = self
             .d
@@ -844,13 +848,14 @@ impl Core {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
                 lensbench_core::vfs::write(
                     &path,
-                    serde_json::to_string_pretty(&project).unwrap_or_default(),
+                    key.as_ref()
+                        .map_or_else(|| project.to_string(), |k| k.text().to_owned()),
                 )
             })
         });
         match res {
             Ok(()) => {
-                self.d.loc.remember(&project, self.d.doc.gui_view());
+                self.d.loc.remember_or(&project, key, self.d.doc.gui_view());
                 self.d.loc.built = Some(project);
                 self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
@@ -1120,10 +1125,7 @@ impl Core {
             return;
         }
         self.d.combo_edit = Some(web_time::Instant::now());
-        {
-            let p = self.d.doc.project();
-            self.build_combo(p);
-        }
+        self.build_doc();
     }
 
     /// 像面の前の面まで、軸上の細い光線を追う
@@ -1157,10 +1159,7 @@ impl Core {
                     &[&fmt_num((t * 1e4).round() / 1e4)],
                 ));
                 if !self.s.auto_build {
-                    {
-                        let p = self.d.doc.project();
-                        self.build_combo(p);
-                    }
+                    self.build_doc();
                 }
             }
             None => self.fail(tr("No paraxial focus (the system is afocal)")),

@@ -298,22 +298,26 @@ impl ComboDoc {
 
     /// 文書の要素・状態・面の上書きと面の操作の数（消す操作の後に戻し方を出す）
     pub(crate) fn census(&self) -> [usize; 3] {
-        fn walk(bs: &serde_json::Value, top: bool, n: &mut [usize; 3]) {
-            for (i, b) in bs.as_array().into_iter().flatten().enumerate() {
-                let ty = b["type"].as_str().unwrap_or_default();
-                let lead =
-                    top && i == 0 && ty == "stop" && b["id"].as_str().unwrap_or("").is_empty();
+        fn walk(bs: &[lensbench_project::Block], top: bool, n: &mut [usize; 3]) {
+            use lensbench_project::Block;
+            for (i, b) in bs.iter().enumerate() {
+                let ty = b.type_name();
+                let lead = top && i == 0 && ty == "stop" && b.id().is_empty();
                 // 要素だけ（空気・群・検出器・系の入射の絞りは数えない）
                 if lensbench_docedit::beam_doc::ELEMS.contains(&ty) && !lead {
                     n[0] += 1;
-                    for k in ["surface_edits", "surface_ops"] {
-                        n[2] += b[k].as_array().map_or(0, Vec::len);
+                    if let Some(f) = b.faces() {
+                        n[2] += f.surface_edits.len() + f.surface_ops.len();
                     }
                 }
-                for k in lensbench_project::BLOCK_LISTS {
-                    if let Some(sub) = b.pointer(k) {
-                        walk(sub, false, n);
+                match b {
+                    Block::Group { blocks, .. } => walk(blocks, false, n),
+                    Block::Splitter { spec, .. } => {
+                        for arm in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                            walk(arm, false, n);
+                        }
                     }
+                    _ => {}
                 }
             }
         }
@@ -324,9 +328,7 @@ impl ComboDoc {
         }
         let p = &self.truth;
         let mut n = [0, p.states.len(), 0];
-        if let Ok(v) = serde_json::to_value(&p.blocks) {
-            walk(&v, true, &mut n);
-        }
+        walk(&p.blocks, true, &mut n);
         self.census_at.set(Some((self.rev, n)));
         n
     }
@@ -1117,5 +1119,99 @@ mod tests {
         let d = doc_of(lens_doc(2.5, 2.0, &[5.0, 5.0]));
         assert!(!saved.same(&d));
         assert!(Snap::of(&d).same(&d));
+    }
+
+    #[test]
+    fn census_matches_json_walk_with_groups_splitters_detectors_and_edits() {
+        use serde_json::json;
+        fn json_census(p: &lensbench_project::Project) -> [usize; 3] {
+            fn walk(bs: &serde_json::Value, top: bool, n: &mut [usize; 3]) {
+                for (i, b) in bs.as_array().into_iter().flatten().enumerate() {
+                    let ty = b["type"].as_str().unwrap_or_default();
+                    let lead =
+                        top && i == 0 && ty == "stop" && b["id"].as_str().unwrap_or("").is_empty();
+                    if lensbench_docedit::beam_doc::ELEMS.contains(&ty) && !lead {
+                        n[0] += 1;
+                        for k in ["surface_edits", "surface_ops"] {
+                            n[2] += b[k].as_array().map_or(0, Vec::len);
+                        }
+                    }
+                    for k in lensbench_project::BLOCK_LISTS {
+                        if let Some(sub) = b.pointer(k) {
+                            walk(sub, false, n);
+                        }
+                    }
+                }
+            }
+            let mut n = [0, p.states.len(), 0];
+            let v = serde_json::to_value(&p.blocks).unwrap();
+            walk(&v, true, &mut n);
+            n
+        }
+        let raw = json!({
+            "wavelengths": [{ "um": 0.5875618 }],
+            "aperture": { "type": "epd", "value": 4.0 },
+            "states": [
+                { "name": "S1", "set": {} },
+                { "name": "S2", "set": {} }
+            ],
+            "blocks": [
+                { "type": "stop", "semi": 2.0 },
+                { "type": "air", "t": 5.0 },
+                {
+                    "type": "lens",
+                    "id": "L1",
+                    "source": { "surfaces": [
+                        { "radius": 40.0, "t": 4.0, "medium": "BK7", "semi": 8.0 },
+                        { "radius": -40.0, "semi": 8.0 }
+                    ]},
+                    "surface_edits": [{ "surface": 1, "set": { "radius": 45.0 } }]
+                },
+                {
+                    "type": "group",
+                    "id": "G1",
+                    "blocks": [
+                        { "type": "stop", "id": "S_IN", "semi": 3.0 },
+                        {
+                            "type": "lens",
+                            "id": "L2",
+                            "source": { "surfaces": [{ "radius": 0.0, "t": 2.0, "semi": 5.0 }] },
+                            "surface_ops": [{ "op": "add_solve", "surface": 0, "kind": "marginal_height", "value": 0.0 }]
+                        }
+                    ]
+                },
+                {
+                    "type": "splitter",
+                    "id": "BS1",
+                    "form": "plate",
+                    "semi": 6.0,
+                    "thickness": 2.0,
+                    "glass": "BK7",
+                    "ports": {
+                        "b": [
+                            { "type": "air", "t": 10.0 },
+                            {
+                                "type": "lens",
+                                "id": "LB",
+                                "source": { "surfaces": [{ "radius": 50.0, "t": 3.0, "semi": 6.0 }] },
+                                "surface_edits": [{ "surface": 1, "set": { "t": 3.5 } }]
+                            },
+                            { "type": "camera", "id": "CAM_B", "sensor": { "pixel_um": 5.0, "pixels": [100, 100], "qe": 0.5 }, "exposure_s": 0.01 }
+                        ],
+                        "c": [
+                            { "type": "mirror", "id": "M1", "fold": [45.0, 0.0], "surface": { "semi": 6.0 } }
+                        ],
+                        "d": []
+                    }
+                },
+                { "type": "air", "t": 20.0 },
+                { "type": "camera", "id": "CAM_TOP", "sensor": { "pixel_um": 5.0, "pixels": [100, 100], "qe": 0.5 }, "exposure_s": 0.01 }
+            ]
+        });
+        let p = lensbench_project::Project::from_json(&raw.to_string()).unwrap();
+        let expected = json_census(&p);
+        let d = doc_of(p);
+        assert_eq!(d.census(), expected);
+        assert_eq!(expected, [6, 2, 3]);
     }
 }

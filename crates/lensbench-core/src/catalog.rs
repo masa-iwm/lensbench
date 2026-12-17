@@ -258,6 +258,25 @@ pub struct LensCatalog {
     index: std::collections::HashMap<(VendorKey, String), usize>,
 }
 
+fn collect_catalog_stamps(
+    files: &[(std::path::PathBuf, usize)],
+    pre: &[Option<crate::vfs::Stamp>],
+    recorded: &[crate::vfs::PathStamp],
+) -> Option<Vec<crate::vfs::PathStamp>> {
+    let by_path: std::collections::HashMap<&Path, &crate::vfs::PathStamp> =
+        recorded.iter().map(|s| (s.path(), s)).collect();
+    let mut out = Vec::with_capacity(files.len());
+    for ((f, _), pre_st) in files.iter().zip(pre) {
+        let pre_st = (*pre_st)?;
+        let st = by_path.get(f.as_path())?;
+        if !st.is_valid() || st.raw_stamp() != Some(pre_st) {
+            return None;
+        }
+        out.push((*st).clone());
+    }
+    Some(out)
+}
+
 impl LensCatalog {
     /// ファイルまたはフォルダ（中のファイル、1 階層）を、拡張子が合う source で読む。
     /// 同じメーカー・型番は後に読んだものを使う。
@@ -281,7 +300,7 @@ impl LensCatalog {
         use crate::sync::LockExt;
         use std::sync::{Arc, Mutex, OnceLock};
         type Key = (Vec<std::path::PathBuf>, Vec<String>);
-        type Stamps = Vec<(std::path::PathBuf, crate::vfs::Stamp)>;
+        type Stamps = Vec<crate::vfs::PathStamp>;
         type Cache = std::collections::HashMap<Key, (Stamps, Arc<LensCatalog>)>;
         static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
         let src = crate::ext::current().catalog_sources();
@@ -290,14 +309,6 @@ impl LensCatalog {
             .map(|s| s.as_ref() as &dyn LensCatalogSource)
             .collect();
         let files = catalog_files(paths, &refs)?;
-        // 更新時刻が取れないファイルがあれば覚えずに読む
-        let stamps: Option<Stamps> = files
-            .iter()
-            .map(|(f, _)| crate::vfs::stamp(f).ok().map(|st| (f.clone(), st)))
-            .collect();
-        let Some(stamps) = stamps else {
-            return Self::load(paths, &refs).map(Arc::new);
-        };
         let exts = refs
             .iter()
             .flat_map(|s| s.extensions().iter().map(|e| e.to_string()))
@@ -305,18 +316,34 @@ impl LensCatalog {
         let key: Key = (paths.to_vec(), exts);
         let cache = CACHE.get_or_init(Default::default);
         if let Some((st, c)) = cache.lock_ok().get(&key) {
-            if *st == stamps {
+            if st.len() == files.len()
+                && st
+                    .iter()
+                    .zip(files.iter())
+                    .all(|(s, (f, _))| s.path() == f.as_path() && s.matches())
+            {
+                crate::vfs::record_stamps(st);
                 return Ok(c.clone());
             }
         }
-        let mut c = LensCatalog::default();
-        for (f, s) in &files {
-            for l in refs[*s].load(f)? {
-                c.add(l);
+        // 更新時刻が取れないファイル・読み込みを VFS 経由で追えないファイルがあれば覚えずに返す
+        let pre: Vec<Option<crate::vfs::Stamp>> = files
+            .iter()
+            .map(|(f, _)| crate::vfs::stamp(f).ok())
+            .collect();
+        let (res, recorded) = crate::vfs::recording_stamps(|| {
+            let mut c = LensCatalog::default();
+            for (f, s) in &files {
+                for l in refs[*s].load(f)? {
+                    c.add(l);
+                }
             }
+            Ok::<_, crate::error::Error>(c)
+        });
+        let c = Arc::new(res?);
+        if let Some(stamps) = collect_catalog_stamps(&files, &pre, &recorded) {
+            cache.lock_ok().insert(key, (stamps, c.clone()));
         }
-        let c = Arc::new(c);
-        cache.lock_ok().insert(key, (stamps, c.clone()));
         Ok(c)
     }
 

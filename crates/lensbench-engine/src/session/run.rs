@@ -38,7 +38,7 @@ pub(super) fn run(
         Request::Zoom(z) => return Ok((Answer::Zoom(Box::new(zoom(sess, &z)?)), Vec::new())),
         Request::Load(r) => {
             let spec = r.spec(sess)?;
-            let l = read_file_notes(&spec)?;
+            let l = sess.read_cached(&spec, false, false)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
@@ -49,7 +49,7 @@ pub(super) fn run(
         // 同じ読み方でファイルを読み直す（set で変えた値は捨てる）。別アプリが系のファイルを書き換えた後に使う
         Request::Reload { history: h } => {
             let (_, spec) = sess.current()?;
-            let l = read_file_notes(&spec)?;
+            let l = sess.read_cached(&spec, false, true)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             store_loaded(sess, l, spec, h, true, None);
             add_history(sess, &mut v);

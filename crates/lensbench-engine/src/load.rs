@@ -61,6 +61,7 @@ pub fn load_file_notes(c: &SysSpec) -> Result<(System, Vec<String>), lensbench_c
 }
 
 /// [`read_file_notes`] で読んだもの
+#[derive(Clone)]
 pub struct ReadFile {
     /// 読んだファイル（serve が持っておき、別の状態・経路をそこから引く）
     pub src: Source,

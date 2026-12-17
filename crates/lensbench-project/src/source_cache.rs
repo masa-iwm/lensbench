@@ -21,13 +21,10 @@ pub struct SourceCache {
 }
 
 type PlacesArc = std::sync::Arc<HashMap<String, crate::splitter::SplitInfo>>;
-type PlacesEntry = (
-    Vec<(PathBuf, Option<lensbench_core::vfs::Stamp>)>,
-    PlacesArc,
-);
+type PlacesEntry = (Vec<lensbench_core::vfs::PathStamp>, PlacesArc);
 
-/// 覚えた系: (ファイルの更新の印, 読んだときのガラスのフォルダ, 系)
-pub(crate) type FileEntry = (lensbench_core::vfs::Stamp, Vec<PathBuf>, System);
+/// 覚えた系: (読んだファイル・フォルダの印, 読んだときのガラスのフォルダ, 系)
+pub(crate) type FileEntry = (Vec<lensbench_core::vfs::PathStamp>, Vec<PathBuf>, System);
 
 type CachedLens = std::sync::Arc<(Element, std::sync::Arc<HashMap<String, Glass>>)>;
 
@@ -46,14 +43,35 @@ impl SourceCache {
         self.files.lock_ok().len()
     }
 
-    /// .zmx の構成 cfg をガラスのフォルダ glass_dirs で読んだ系 s を覚えさせる（呼び手がもう読んだ系）。展開は
-    /// 環境のガラスのフォルダが glass_dirs と同じときだけ使い、違えば読み直す
-    pub fn put_file(&self, path: &std::path::Path, cfg: usize, glass_dirs: &[PathBuf], s: &System) {
-        let file = lensbench_core::vfs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        if let Ok(st) = lensbench_core::vfs::stamp(path) {
-            let v = (st, glass_dirs.to_vec(), s.clone());
-            self.files.lock_ok().insert((file, cfg), v);
+    /// .zmx の構成 cfg をガラスのフォルダ glass_dirs で読んだ系 s を、読み込み時点の印 stamps と共に
+    /// 覚えさせる（呼び手がもう読んだ系）。展開は環境のガラスのフォルダが glass_dirs と同じときだけ使い、違えば読み直す
+    pub fn put_file(
+        &self,
+        path: &std::path::Path,
+        cfg: usize,
+        glass_dirs: &[PathBuf],
+        s: &System,
+        stamps: &[lensbench_core::vfs::PathStamp],
+    ) {
+        if stamps.is_empty() || !stamps.iter().all(lensbench_core::vfs::PathStamp::is_valid) {
+            return;
         }
+        let file = lensbench_core::vfs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let v = (stamps.to_vec(), glass_dirs.to_vec(), s.clone());
+        self.files.lock_ok().insert((file, cfg), v);
+    }
+
+    pub(crate) fn insert_file(
+        &self,
+        key: (PathBuf, usize),
+        stamps: Vec<lensbench_core::vfs::PathStamp>,
+        glass_dirs: Vec<PathBuf>,
+        s: System,
+    ) {
+        if stamps.is_empty() || !stamps.iter().all(lensbench_core::vfs::PathStamp::is_valid) {
+            return;
+        }
+        self.files.lock_ok().insert(key, (stamps, glass_dirs, s));
     }
 
     /// 環境（ガラスのフォルダ・レンズカタログなど）を表す文字列 key が前と違えば、覚えたものを捨てる。
@@ -72,23 +90,27 @@ impl SourceCache {
     pub(crate) fn places_get(&self, key: &str) -> Option<PlacesArc> {
         let m = self.places.lock_ok();
         let (read, got) = m.get(key)?;
-        let same = read
-            .iter()
-            .all(|(f, st)| lensbench_core::vfs::stamp(f).ok() == *st);
+        if !read.iter().all(lensbench_core::vfs::PathStamp::matches) {
+            return None;
+        }
         // 使い回すときも、読んだファイルを外側の記録（読み直しの判定）に残す
-        let files: Vec<PathBuf> = read.iter().map(|(f, _)| f.clone()).collect();
+        let stamps = read.clone();
         let got = got.clone();
         drop(m);
-        lensbench_core::vfs::record(&files);
-        same.then_some(got)
+        lensbench_core::vfs::record_stamps(&stamps);
+        Some(got)
     }
 
-    /// BS の置き方を覚える（read は集める間に読んだファイル）。覚える数は少しだけ（編集で鍵が変わり続けるので）
-    pub(crate) fn places_put(&self, key: String, read: &[PathBuf], got: PlacesArc) {
-        let read = read
-            .iter()
-            .map(|f| (f.clone(), lensbench_core::vfs::stamp(f).ok()))
-            .collect();
+    /// BS の置き方を覚える（read は集める間に読んだ印）。覚える数は少しだけ（編集で鍵が変わり続けるので）
+    pub(crate) fn places_put(
+        &self,
+        key: String,
+        read: Vec<lensbench_core::vfs::PathStamp>,
+        got: PlacesArc,
+    ) {
+        if !read.iter().all(lensbench_core::vfs::PathStamp::is_valid) {
+            return;
+        }
         let mut m = self.places.lock_ok();
         if m.len() >= 8 {
             m.clear();
@@ -97,15 +119,16 @@ impl SourceCache {
     }
 
     /// 覚えた系（ファイルが変わらず、同じガラスのフォルダで読んだもの）
-    pub(crate) fn file(
-        &self,
-        k: &(PathBuf, usize),
-        st: &lensbench_core::vfs::Stamp,
-        glass_dirs: &[PathBuf],
-    ) -> Option<System> {
-        match self.files.lock_ok().get(k) {
-            Some((s, d, sys)) if s == st && d == glass_dirs => Some(sys.clone()),
-            _ => None,
+    pub(crate) fn file(&self, k: &(PathBuf, usize), glass_dirs: &[PathBuf]) -> Option<System> {
+        let m = self.files.lock_ok();
+        let (stamps, d, sys) = m.get(k)?;
+        if d != glass_dirs || !stamps.iter().all(lensbench_core::vfs::PathStamp::matches) {
+            return None;
         }
+        let stamps = stamps.clone();
+        let sys = sys.clone();
+        drop(m);
+        lensbench_core::vfs::record_stamps(&stamps);
+        Some(sys)
     }
 }

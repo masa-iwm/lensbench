@@ -302,3 +302,125 @@ fn lead_stop_changes_are_set_lead() {
     let r = apply(&read(&c), &[DocOp::SetLead { stop: None }]);
     assert!(r.is_err());
 }
+
+/// 空気間隔の高速パス（`apply` / `diff` / `changes` / `diff_applied`）が通常の JSON 経路と同じ結果・エラーを返す
+#[test]
+fn fast_apply_and_diff_match_general_path() {
+    use lensbench_project::doc_ops::diff_applied;
+
+    let mut base = doc();
+    base["blocks"] = json!([
+        {"type": "stop", "semi": 2},
+        {"type": "air", "t": 5},
+        {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 20, "t": 3, "medium": "N-BK7"}, {"radius": -20}]}},
+        {"type": "air", "t": 4},
+        {"type": "group", "id": "G", "blocks": [
+            {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 30, "t": 2, "medium": "N-BK7"}, {"radius": -30}]}},
+            {"type": "air", "id": "AG", "t": 3}
+        ]},
+        {"type": "air", "id": "AF", "t": 20}
+    ]);
+    let p = read(&base);
+
+    // 1. 空操作・SetBlock (named air / integer JSON)・SetAir (after=None / Some)・SetState
+    assert_eq!(
+        serde_json::to_value(apply(&p, &[]).unwrap()).unwrap(),
+        serde_json::to_value(&p).unwrap()
+    );
+    let mut b1 = base.clone();
+    b1["blocks"][5]["t"] = json!(25.5);
+    b1["blocks"][3]["t"] = json!(7);
+    b1["blocks"][1]["t"] = json!(6.25);
+    b1["blocks"][4]["blocks"][1]["t"] = json!(9.0);
+    let ops = round(&base, &b1);
+    assert_eq!(
+        kinds(&ops),
+        ["set_air", "set_air", "set_block", "set_block"]
+    );
+    let (da_ops, da_p) = diff_applied(&p, &read(&b1)).unwrap();
+    assert_eq!(
+        serde_json::to_value(&da_ops).unwrap(),
+        serde_json::to_value(&ops).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&da_p).unwrap(),
+        serde_json::to_value(read(&b1)).unwrap()
+    );
+
+    // 2. +0.0 と -0.0 の区別
+    let mut bz = base.clone();
+    bz["blocks"][5]["t"] = json!(0.0);
+    let mut bn = base.clone();
+    bn["blocks"][5]["t"] = json!(-0.0);
+    let _ = round(&bz, &bn);
+
+    // 3. SetState（air block の t）
+    let st_ops = [DocOp::SetState {
+        state: "near".into(),
+        block: Some("AF".into()),
+        fields: json!({"t": 33.5}).as_object().unwrap().clone(),
+    }];
+    let st_p = apply(&p, &st_ops).unwrap();
+    assert_eq!(
+        serde_json::to_value(&st_p).unwrap()["states"][0]["set"]["AF"]["t"],
+        json!(33.5)
+    );
+
+    // 4. 248 ブロック・16 状態の大規模系でも単一変更で正しく動く
+    let mut blocks = vec![json!({"type": "stop", "semi": 2})];
+    for i in 0..123 {
+        blocks.push(json!({"type": "air", "id": format!("A{i}"), "t": 1.0}));
+        blocks.push(json!({"type": "lens", "id": format!("L{i}"), "source": {"surfaces": [{"radius": 20, "t": 3, "medium": "N-BK7"}, {"radius": -20}]}}));
+    }
+    blocks.push(json!({"type": "air", "id": "AF", "t": 50.0}));
+    let states: Vec<Value> = (1..=16)
+        .map(|k| json!({"name": format!("S{k}"), "set": {"AF": {"t": 50.0 + k as f64 * 0.1}}}))
+        .collect();
+    let big_v = json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": blocks,
+        "states": states
+    });
+    assert_eq!(big_v["blocks"].as_array().unwrap().len(), 248);
+    let mut big_b = big_v.clone();
+    big_b["blocks"][247]["t"] = json!(55.25);
+    let big_ops = round(&big_v, &big_b);
+    assert_eq!(big_ops.len(), 1);
+    assert_eq!(kinds(&big_ops), ["set_block"]);
+
+    // 5. エラーケースでも一般経路と同じく失敗する
+    assert!(apply(
+        &p,
+        &[DocOp::SetBlock {
+            block: "NOPE".into(),
+            fields: json!({"t": 1.0}).as_object().unwrap().clone(),
+        }]
+    )
+    .is_err());
+    assert!(apply(
+        &p,
+        &[DocOp::SetBlock {
+            block: "L1".into(),
+            fields: json!({"source": "bad"}).as_object().unwrap().clone(),
+        }]
+    )
+    .is_err());
+    assert!(apply(
+        &p,
+        &[DocOp::SetBlock {
+            block: "AF".into(),
+            fields: json!({"t": "bad"}).as_object().unwrap().clone(),
+        }]
+    )
+    .is_err());
+    assert!(apply(
+        &p,
+        &[DocOp::SetState {
+            state: "NO_STATE".into(),
+            block: Some("AF".into()),
+            fields: json!({"t": 1.0}).as_object().unwrap().clone(),
+        }]
+    )
+    .is_err());
+}

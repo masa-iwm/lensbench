@@ -384,10 +384,33 @@ impl Fs for MemFs {
     }
     fn stamp(&self, p: &Path) -> io::Result<Stamp> {
         let g = self.lock();
-        let (b, v) = g.store.get(&mem_key(p)).ok_or_else(|| not_found(p))?;
-        // 時刻の代わりに版を使う（同じ大きさで書き直しても読み直す。秒にするのは Windows の SystemTime が 100 ns 刻みのため）
-        let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(*v);
-        Ok((Some(t), b.len() as u64))
+        let k = mem_key(p);
+        if let Some((b, v)) = g.store.get(&k) {
+            // 時刻の代わりに版を使う（同じ大きさで書き直しても読み直す。秒にするのは Windows の SystemTime が 100 ns 刻みのため）
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(*v);
+            return Ok((Some(t), b.len() as u64));
+        }
+        if g.is_dir(&k) {
+            let pre = dir_prefix(&k);
+            let mut max_v = 0u64;
+            let mut count = 0u64;
+            for (f, (_, v)) in g.store.range(pre.clone()..) {
+                if !f.starts_with(&pre) {
+                    break;
+                }
+                max_v = max_v.max(*v);
+                count += 1;
+            }
+            for (f, v) in g.removed.range(pre.clone()..) {
+                if !f.starts_with(&pre) {
+                    break;
+                }
+                max_v = max_v.max(*v);
+            }
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(max_v);
+            return Ok((Some(t), count));
+        }
+        Err(not_found(p))
     }
     fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
         if self.is_file(p) || self.is_dir(p) {
@@ -426,50 +449,155 @@ pub fn with<R>(fs: Arc<dyn Fs>, f: impl FnOnce() -> R) -> R {
     crate::par::with_fs(fs, f)
 }
 
-thread_local! {
-    /// [`recording`] の間にこのスレッドで読んだファイル・フォルダ
-    static RECORD: std::cell::RefCell<Option<std::collections::BTreeSet<PathBuf>>> =
-        const { std::cell::RefCell::new(None) };
-}
+/// [`recording_stamps`] の間に読んだ・調べたパスの状態（`par::Ctx` に載せて並列スレッドにも引き継ぐ）
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct Recorder(std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathStamp>>);
 
-fn note(p: &Path) {
-    RECORD.with(|r| {
-        if let Some(s) = r.borrow_mut().as_mut() {
-            s.insert(p.to_path_buf());
+impl Recorder {
+    fn lock(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<PathBuf, PathStamp>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn note(&self, st: &PathStamp) {
+        let mut g = self.lock();
+        merge_entry(&mut g, st);
+    }
+
+    fn has(&self, p: &Path) -> bool {
+        self.lock().contains_key(p)
+    }
+
+    fn insert_if_absent(&self, st: PathStamp) {
+        self.lock().entry(st.path.clone()).or_insert(st);
+    }
+
+    fn merge_map(&self, other: &std::collections::BTreeMap<PathBuf, PathStamp>) {
+        let mut g = self.lock();
+        for st in other.values() {
+            merge_entry(&mut g, st);
         }
-    });
-}
+    }
 
-/// [`recording`] で得たパス paths を、このスレッドの記録に足す（並列の作業のスレッドで記録した分を、呼び出した
-/// スレッドの記録へ戻すのに使う。記録していなければ何もしない）
-pub fn record(paths: &[PathBuf]) {
-    for p in paths {
-        note(p);
+    fn take(&self) -> std::collections::BTreeMap<PathBuf, PathStamp> {
+        std::mem::take(&mut *self.lock())
     }
 }
 
-/// f を呼び、その間にこのスレッドで [`read`]・[`read_dir`] で開いた（開こうとした）パスを並べて返す（読み直しの
-/// 判定に使う。カタログの一覧が参照する、見ているフォルダの外のファイル）。ほかのスレッドで読んだものは
-/// 入らない（f の中で並列に読むなら、作業のスレッドごとに recording で取って [`record`] で戻す）。入れ子にすると内側の分は外側にも入る
-pub fn recording<R>(f: impl FnOnce() -> R) -> (R, Vec<PathBuf>) {
-    let outer = RECORD.with(|r| r.borrow_mut().replace(Default::default()));
-    let res = f();
-    let got = RECORD.with(|r| {
-        let mut g = r.borrow_mut();
-        let got = g.take().unwrap_or_default();
-        if let Some(mut o) = outer {
-            o.extend(got.iter().cloned());
-            *g = Some(o);
+fn merge_entry(map: &mut std::collections::BTreeMap<PathBuf, PathStamp>, next: &PathStamp) {
+    match map.get_mut(&next.path) {
+        Some(slot) => slot.merge_from(next),
+        None => {
+            map.insert(next.path.clone(), next.clone());
         }
-        got
-    });
-    (res, got.into_iter().collect())
+    }
+}
+
+fn note_stamp(st: &PathStamp) {
+    if let Some(r) = crate::par::current_record() {
+        r.note(st);
+    }
+}
+
+/// [`recording`] で得たパス paths を、今の計算の記録に足す（記録していなければ何もしない）。
+/// 既にそのパスの記録がある場合は読み込み時の印を残す
+pub fn record(paths: &[PathBuf]) {
+    let Some(rec) = crate::par::current_record() else {
+        return;
+    };
+    for p in paths {
+        if !rec.has(p) {
+            let st = PathStamp::capture(p);
+            rec.insert_if_absent(st);
+        }
+    }
+}
+
+/// 読み込み時に得た [`PathStamp`] を、今の計算の記録に足す（記録していなければ何もしない）
+pub fn record_stamps(stamps: &[PathStamp]) {
+    let Some(rec) = crate::par::current_record() else {
+        return;
+    };
+    for st in stamps {
+        rec.note(st);
+    }
+}
+
+/// f を呼び、その間に [`read`]・[`read_dir`]・[`exists`] 等で読んだ（調べた）パスの更新判定を並べて返す
+/// （`par` で分岐した作業スレッドで読んだものも含める）。入れ子にすると内側の分は外側にも入る
+pub fn recording_stamps<R>(f: impl FnOnce() -> R) -> (R, Vec<PathStamp>) {
+    struct Flush {
+        outer: Option<Arc<Recorder>>,
+        inner: Arc<Recorder>,
+    }
+    impl Drop for Flush {
+        fn drop(&mut self) {
+            if let Some(outer) = &self.outer {
+                outer.merge_map(&self.inner.take());
+            }
+        }
+    }
+    let outer = crate::par::current_record();
+    let inner = Arc::new(Recorder::default());
+    let guard = Flush {
+        outer: outer.clone(),
+        inner: inner.clone(),
+    };
+    let res = crate::par::with_record(Some(inner.clone()), f);
+    let got = inner.take();
+    if let Some(outer) = outer {
+        outer.merge_map(&got);
+    }
+    std::mem::forget(guard);
+    (res, got.into_values().collect())
+}
+
+/// f を呼び、その間に [`read`]・[`read_dir`]・[`exists`] 等で開いた（開こうとした）パスを並べて返す
+/// （読み直しの判定に使う。`par` で分岐した作業スレッドで読んだものも含める）。入れ子にすると内側の分は外側にも入る
+pub fn recording<R>(f: impl FnOnce() -> R) -> (R, Vec<PathBuf>) {
+    let (res, stamps) = recording_stamps(f);
+    (res, stamps.into_iter().map(|s| s.path).collect())
+}
+
+/// ファイルの中身と、その読み込み時点の更新判定を返す
+pub fn read_stamped(p: impl AsRef<Path>) -> io::Result<(Vec<u8>, PathStamp)> {
+    let p = p.as_ref();
+    let fs = current();
+    let pre = fs.stamp(p).ok();
+    let res = fs.read(p);
+    let post = fs.stamp(p).ok();
+    match res {
+        Ok(bytes) => {
+            let st = PathStamp::from_read(p, pre, post, &bytes);
+            note_stamp(&st);
+            Ok((bytes, st))
+        }
+        Err(e) => {
+            let st = if pre.is_none() && post.is_none() && e.kind() == io::ErrorKind::NotFound {
+                PathStamp::absent(p)
+            } else {
+                PathStamp::poisoned(p)
+            };
+            note_stamp(&st);
+            Err(e)
+        }
+    }
 }
 
 /// ファイルの中身
 pub fn read(p: impl AsRef<Path>) -> io::Result<Vec<u8>> {
-    note(p.as_ref());
-    current().read(p.as_ref())
+    if crate::par::current_record().is_some() {
+        read_stamped(p).map(|(b, _)| b)
+    } else {
+        current().read(p.as_ref())
+    }
+}
+
+/// UTF-8 のテキストと、その読み込み時点の更新判定を返す
+pub fn read_to_string_stamped(p: impl AsRef<Path>) -> io::Result<(String, PathStamp)> {
+    let (bytes, st) = read_stamped(p)?;
+    let s = String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    Ok((s, st))
 }
 
 /// UTF-8 のテキストとして読む
@@ -493,22 +621,61 @@ pub fn append(p: impl AsRef<Path>, b: impl AsRef<[u8]>) -> io::Result<()> {
     current().append(p.as_ref(), b.as_ref())
 }
 
+fn probe(p: &Path, check: impl FnOnce(&dyn Fs, &Path) -> bool) -> bool {
+    let fs = current();
+    if crate::par::current_record().is_none() {
+        return check(&*fs, p);
+    }
+    let pre = fs.stamp(p).ok();
+    let hit = check(&*fs, p);
+    let post = fs.stamp(p).ok();
+    let st = match (pre, post) {
+        (None, None) => PathStamp::absent(p),
+        (Some(a), Some(b)) if a == b => PathStamp::from_meta(p, Some(a)),
+        _ => PathStamp::poisoned(p),
+    };
+    note_stamp(&st);
+    hit
+}
+
 pub fn exists(p: impl AsRef<Path>) -> bool {
-    is_file(&p) || is_dir(&p)
+    probe(p.as_ref(), |fs, q| fs.is_file(q) || fs.is_dir(q))
 }
 
 pub fn is_file(p: impl AsRef<Path>) -> bool {
-    current().is_file(p.as_ref())
+    probe(p.as_ref(), |fs, q| fs.is_file(q))
 }
 
 pub fn is_dir(p: impl AsRef<Path>) -> bool {
-    current().is_dir(p.as_ref())
+    probe(p.as_ref(), |fs, q| fs.is_dir(q))
 }
 
 /// フォルダの中のファイル・フォルダのパス（並びは決まっていない）
 pub fn read_dir(p: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
-    note(p.as_ref());
-    current().read_dir(p.as_ref())
+    let p = p.as_ref();
+    let fs = current();
+    if crate::par::current_record().is_none() {
+        return fs.read_dir(p);
+    }
+    let pre = fs.stamp(p).ok();
+    let res = fs.read_dir(p);
+    let post = fs.stamp(p).ok();
+    match res {
+        Ok(entries) => {
+            let st = PathStamp::from_dir_read(p, pre, post, &entries);
+            note_stamp(&st);
+            Ok(entries)
+        }
+        Err(e) => {
+            let st = if pre.is_none() && post.is_none() && e.kind() == io::ErrorKind::NotFound {
+                PathStamp::absent(p)
+            } else {
+                PathStamp::poisoned(p)
+            };
+            note_stamp(&st);
+            Err(e)
+        }
+    }
 }
 
 pub fn create_dir_all(p: impl AsRef<Path>) -> io::Result<()> {
@@ -527,6 +694,277 @@ pub fn rename(a: impl AsRef<Path>, b: impl AsRef<Path>) -> io::Result<()> {
 /// 更新の印（更新時刻と大きさ）
 pub fn stamp(p: impl AsRef<Path>) -> io::Result<Stamp> {
     current().stamp(p.as_ref())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn recent_stamp(t: Option<std::time::SystemTime>) -> bool {
+    let Some(m) = t else {
+        return true;
+    };
+    std::time::SystemTime::now()
+        .duration_since(m)
+        .map_or(true, |d| d < std::time::Duration::from_secs(3))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn recent_stamp(_t: Option<std::time::SystemTime>) -> bool {
+    false
+}
+
+fn content_hash(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn dir_entries_hash(entries: &mut [PathBuf]) -> u64 {
+    entries.sort();
+    let mut h: u64 = 0xcbf29ce484222325;
+    for p in entries.iter() {
+        for &b in p.to_string_lossy().as_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h ^= 0xff;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// パスの更新判定（時刻・長さに加え、変更直後は中身または直下の名前一覧のハッシュも見る）。
+/// 同じ時刻・同じ長さでの上書きを取りこぼさないため
+#[derive(Debug)]
+pub struct PathStamp {
+    path: PathBuf,
+    stamp: Option<Stamp>,
+    hash: Option<(u64, std::sync::atomic::AtomicBool)>,
+    poisoned: bool,
+}
+
+impl Clone for PathStamp {
+    fn clone(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            stamp: self.stamp,
+            hash: self.hash.as_ref().map(|(h, settled)| {
+                (
+                    *h,
+                    std::sync::atomic::AtomicBool::new(
+                        settled.load(std::sync::atomic::Ordering::Relaxed),
+                    ),
+                )
+            }),
+            poisoned: self.poisoned,
+        }
+    }
+}
+
+impl PathStamp {
+    fn absent(path: impl AsRef<Path>) -> Self {
+        Self {
+            path: path.as_ref().to_path_buf(),
+            stamp: None,
+            hash: None,
+            poisoned: false,
+        }
+    }
+
+    pub(crate) fn poisoned(path: impl AsRef<Path>) -> Self {
+        Self {
+            path: path.as_ref().to_path_buf(),
+            stamp: None,
+            hash: None,
+            poisoned: true,
+        }
+    }
+
+    fn from_meta(path: impl AsRef<Path>, stamp: Option<Stamp>) -> Self {
+        Self {
+            path: path.as_ref().to_path_buf(),
+            stamp,
+            hash: None,
+            poisoned: stamp.is_none(),
+        }
+    }
+
+    pub(crate) fn from_dir_read(
+        path: impl AsRef<Path>,
+        pre: Option<Stamp>,
+        post: Option<Stamp>,
+        entries: &[PathBuf],
+    ) -> Self {
+        let path = path.as_ref();
+        match (pre, post) {
+            (Some(a), Some(b)) if a == b => {
+                let hash = if recent_stamp(a.0) {
+                    let mut sorted = entries.to_vec();
+                    Some((
+                        dir_entries_hash(&mut sorted),
+                        std::sync::atomic::AtomicBool::new(false),
+                    ))
+                } else {
+                    None
+                };
+                Self {
+                    path: path.to_path_buf(),
+                    stamp: Some(a),
+                    hash,
+                    poisoned: false,
+                }
+            }
+            _ => Self::poisoned(path),
+        }
+    }
+
+    fn merge_from(&mut self, next: &Self) {
+        if self.poisoned || next.poisoned || self.stamp != next.stamp {
+            *self = Self::poisoned(&self.path);
+            return;
+        }
+        match (&self.hash, &next.hash) {
+            (Some((h1, s1)), Some((h2, s2))) => {
+                if h1 != h2 {
+                    *self = Self::poisoned(&self.path);
+                } else if s2.load(std::sync::atomic::Ordering::Relaxed) {
+                    s1.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            (None, Some((h2, s2))) => {
+                self.hash = Some((
+                    *h2,
+                    std::sync::atomic::AtomicBool::new(
+                        s2.load(std::sync::atomic::Ordering::Relaxed),
+                    ),
+                ));
+            }
+            (Some(_), None) | (None, None) => {}
+        }
+    }
+
+    /// 読み込みや一覧取得の**前**に呼び、パスの更新の印と（変更直後なら）中身・一覧のハッシュを取る。
+    /// 読み込み後に取ると古い中身に新しい印が結び付くため、読み込み対象のファイルには [`read_stamped`] か [`Self::from_read`] を使う
+    pub fn capture(path: impl AsRef<Path>) -> Self {
+        let path = path.as_ref().to_path_buf();
+        let fs = current();
+        let stamp = fs.stamp(&path).ok();
+        let (hash, poisoned) = match stamp {
+            Some(pre) if recent_stamp(pre.0) => {
+                let h = Self::hash_current(&*fs, &path);
+                let post = fs.stamp(&path).ok();
+                if h.is_none() || post != Some(pre) {
+                    (None, true)
+                } else {
+                    (
+                        h.map(|h| (h, std::sync::atomic::AtomicBool::new(false))),
+                        false,
+                    )
+                }
+            }
+            _ => (None, false),
+        };
+        Self {
+            path,
+            stamp,
+            hash,
+            poisoned,
+        }
+    }
+
+    /// 読み込み**前**の印 `pre`・読み込み**後**の印 `post`・実際に読んだ `bytes` から更新判定を作る。
+    /// 印が取れない場合や読み込み中に変わっていた（`pre != post`）場合は無効になり、[`Self::matches`] は常に `false` を返す
+    pub fn from_read(
+        path: impl AsRef<Path>,
+        pre: Option<Stamp>,
+        post: Option<Stamp>,
+        bytes: &[u8],
+    ) -> Self {
+        let path = path.as_ref();
+        match (pre, post) {
+            (Some(a), Some(b)) if a == b => {
+                let hash = if recent_stamp(a.0) {
+                    Some((
+                        content_hash(bytes),
+                        std::sync::atomic::AtomicBool::new(false),
+                    ))
+                } else {
+                    None
+                };
+                Self {
+                    path: path.to_path_buf(),
+                    stamp: Some(a),
+                    hash,
+                    poisoned: false,
+                }
+            }
+            _ => Self::poisoned(path),
+        }
+    }
+
+    /// 読み込み**前**に取った更新の印 `stamp` と実際に読んだ `bytes` から更新判定を作る。
+    /// 内部で読み込み後の印と突き合わせるため古い中身に新しい印が結び付くことはない。ファイルを読む箇所では通常 [`read_stamped`] か [`Self::from_read`] を使う
+    pub fn from_bytes(path: impl AsRef<Path>, stamp: Option<Stamp>, bytes: &[u8]) -> Self {
+        let path = path.as_ref();
+        let post = current().stamp(path).ok();
+        Self::from_read(path, stamp, post, bytes)
+    }
+
+    fn hash_current(fs: &dyn Fs, path: &Path) -> Option<u64> {
+        if fs.is_dir(path) {
+            let mut entries = fs.read_dir(path).ok()?;
+            Some(dir_entries_hash(&mut entries))
+        } else {
+            let bytes = fs.read(path).ok()?;
+            Some(content_hash(&bytes))
+        }
+    }
+
+    /// 対象のパス
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn raw_stamp(&self) -> Option<Stamp> {
+        self.stamp
+    }
+
+    /// 取得・読み込みの途中で書き換わっておらず、キャッシュの判定に使える有効な印か
+    pub fn is_valid(&self) -> bool {
+        !self.poisoned
+    }
+
+    /// 記録時点から変わっていないか（無効な印なら常に `false`。必要ならハッシュも照合し、猶予を過ぎたら確定させる）
+    pub fn matches(&self) -> bool {
+        if self.poisoned {
+            return false;
+        }
+        let fs = current();
+        let cur = fs.stamp(&self.path).ok();
+        if cur != self.stamp {
+            return false;
+        }
+        let Some((prev, settled)) = &self.hash else {
+            return true;
+        };
+        if settled.load(std::sync::atomic::Ordering::Relaxed) {
+            return true;
+        }
+        let Some(now_hash) = Self::hash_current(&*fs, &self.path) else {
+            return false;
+        };
+        if now_hash != *prev {
+            return false;
+        }
+        if fs.stamp(&self.path).ok() != cur {
+            return false;
+        }
+        if !recent_stamp(cur.and_then(|s| s.0)) {
+            settled.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        true
+    }
 }
 
 pub fn canonicalize(p: impl AsRef<Path>) -> io::Result<PathBuf> {

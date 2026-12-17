@@ -16,6 +16,8 @@ pub(super) struct DocLoc {
     pub(super) combo_path: Option<PathBuf>,
     /// 最後に組合せから作ったプロジェクト
     pub(super) built: Option<Value>,
+    /// [`Self::built`] の比べの鍵（`doc_mark` が毎回作り直さないため）
+    pub(super) built_key: Option<super::follow::DocKey>,
     /// 組んだプロジェクト（型で読み直した形）とそのときの見え方（新しい順、[`MADE_MAX`] まで）。serve の段から
     /// 戻った・追った文書が前に組んだものなら、その見え方に戻す
     pub(super) made: std::collections::VecDeque<(super::follow::DocKey, crate::gui_view::GuiView)>,
@@ -29,11 +31,18 @@ pub(super) struct DocLoc {
 pub(super) const MADE_MAX: usize = 100;
 
 impl DocLoc {
-    /// 見え方 view の文書から組んだプロジェクト project を覚える
-    pub(super) fn remember(&mut self, project: &Value, view: &crate::gui_view::GuiView) {
-        let Some(k) = super::follow::norm(project) else {
+    /// 見え方 view の文書から組んだプロジェクト project（あるいは既に計算した鍵 key）を覚える
+    pub(super) fn remember_or(
+        &mut self,
+        project: &Value,
+        key: Option<super::follow::DocKey>,
+        view: &crate::gui_view::GuiView,
+    ) {
+        let Some(k) = key.or_else(|| super::follow::norm(project)) else {
+            self.built_key = None;
             return;
         };
+        self.built_key = Some(k.clone());
         self.made.retain(|(x, _)| *x != k);
         self.made.push_front((k, view.clone()));
         self.made.truncate(MADE_MAX);

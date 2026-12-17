@@ -153,7 +153,9 @@ fn doc_spec(
 /// 指していれば読まずに誤り（文書はクライアントが送るので、中のパスも要求で与えたパスと同じく root の下だけ）。
 /// 誤りの文の作業のファイルのパスは伏せる
 fn read_doc(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, RpcErr> {
-    let r = under_root(sess, spec.file.parent(), || read_file_notes(spec));
+    let r = under_root(sess, spec.file.parent(), || {
+        sess.read_cached(spec, true, false)
+    });
     r.map_err(RpcErr::from).map_err(|mut e| {
         e.msg = e
             .msg

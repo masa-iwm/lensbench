@@ -132,6 +132,15 @@ pub trait Source {
     fn block_map(&self, _v: &Variant) -> Result<Option<BlockMap>> {
         Ok(None)
     }
+    /// 別の読み方 v の像面に置いた検出器のブロックの JSON と注意（[`BlockMap::detector`] と [`BlockMap::notes`]）。
+    /// 面とブロックの対応 `owners` が要らない解析はこちらを使う（既定は [`Self::block_map`]）
+    #[allow(clippy::type_complexity)]
+    fn detector_block(
+        &self,
+        v: &Variant,
+    ) -> Result<Option<(Option<serde_json::Value>, Vec<String>)>> {
+        Ok(self.block_map(v)?.map(|m| (m.detector, m.notes)))
+    }
     /// プロジェクトファイルの JSON の文字列（状態は当てない。.zmx・系ファイルなら None）
     fn project_text(&self) -> Result<Option<String>>;
     /// [`Source::project_text`] の、カメラ・光源のカタログの参照を品の値に置き換えたもの（品の値の出どころの注意は

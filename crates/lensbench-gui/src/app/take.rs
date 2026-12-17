@@ -380,10 +380,7 @@ impl Core {
             }
             Tag::WriteBack => {
                 match self.take_write_back(&v) {
-                    Ok(true) if !self.s.auto_build => {
-                        let p = self.d.doc.project();
-                        self.build_combo(p)
-                    }
+                    Ok(true) if !self.s.auto_build => self.build_doc(),
                     Ok(_) => {}
                     Err(e) => self.fail(e),
                 }

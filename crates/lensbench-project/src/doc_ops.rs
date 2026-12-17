@@ -263,8 +263,251 @@ fn merge(o: &mut Map<String, Value>, fields: &Map<String, Value>) {
     }
 }
 
+fn single_finite_f64(fields: &Map<String, Value>, key: &str) -> Option<(f64, Value)> {
+    if fields.len() != 1 {
+        return None;
+    }
+    let v = fields.get(key)?;
+    let n = v.as_f64().filter(|x| x.is_finite())?;
+    Some((n, v.clone()))
+}
+
+fn block_id_typed(b: &crate::Block) -> &str {
+    match b {
+        crate::Block::Lens { id, .. }
+        | crate::Block::Air { id, .. }
+        | crate::Block::Stop { id, .. }
+        | crate::Block::Mirror { id, .. }
+        | crate::Block::Surfaces { id, .. }
+        | crate::Block::Import { id, .. }
+        | crate::Block::Detector(crate::DetectorBlock { id, .. })
+        | crate::Block::Splitter { id, .. }
+        | crate::Block::Prism { id, .. }
+        | crate::Block::Join { id, .. }
+        | crate::Block::Pass { id, .. }
+        | crate::Block::Group { id, .. } => id,
+    }
+}
+
+fn locate_typed(blocks: &[crate::Block], id: &str) -> Option<(Vec<(usize, u8)>, usize)> {
+    if let Some(i) = blocks.iter().position(|b| block_id_typed(b) == id) {
+        return Some((Vec::new(), i));
+    }
+    for (i, b) in blocks.iter().enumerate() {
+        let lists: [(u8, &[crate::Block]); 4] = match b {
+            crate::Block::Group { blocks: sub, .. } => [(0, sub), (1, &[]), (2, &[]), (3, &[])],
+            crate::Block::Splitter { spec, .. } => [
+                (0, &[]),
+                (1, &spec.ports.b),
+                (2, &spec.ports.c),
+                (3, &spec.ports.d),
+            ],
+            _ => continue,
+        };
+        for (k, sub) in lists {
+            if sub.is_empty() {
+                continue;
+            }
+            if let Some((mut path, j)) = locate_typed(sub, id) {
+                path.insert(0, (i, k));
+                return Some((path, j));
+            }
+        }
+    }
+    None
+}
+
+fn list_at_mut<'a>(
+    mut list: &'a mut [crate::Block],
+    path: &[(usize, u8)],
+) -> Option<&'a mut [crate::Block]> {
+    for &(i, k) in path {
+        list = match (&mut list[i], k) {
+            (crate::Block::Group { blocks, .. }, 0) => blocks,
+            (crate::Block::Splitter { spec, .. }, 1) => &mut spec.ports.b,
+            (crate::Block::Splitter { spec, .. }, 2) => &mut spec.ports.c,
+            (crate::Block::Splitter { spec, .. }, 3) => &mut spec.ports.d,
+            _ => return None,
+        };
+    }
+    Some(list)
+}
+
+fn find_block_typed<'a>(blocks: &'a [crate::Block], id: &str) -> Option<&'a crate::Block> {
+    if id.is_empty() {
+        return None;
+    }
+    let (path, i) = locate_typed(blocks, id)?;
+    let mut list = blocks;
+    for (j, k) in path {
+        list = match (&list[j], k) {
+            (crate::Block::Group { blocks, .. }, 0) => blocks,
+            (crate::Block::Splitter { spec, .. }, 1) => &spec.ports.b,
+            (crate::Block::Splitter { spec, .. }, 2) => &spec.ports.c,
+            (crate::Block::Splitter { spec, .. }, 3) => &spec.ports.d,
+            _ => return None,
+        };
+    }
+    list.get(i)
+}
+
+fn find_block_typed_mut<'a>(
+    blocks: &'a mut [crate::Block],
+    id: &str,
+) -> Option<&'a mut crate::Block> {
+    if id.is_empty() {
+        return None;
+    }
+    let (path, i) = locate_typed(blocks, id)?;
+    list_at_mut(blocks, &path)?.get_mut(i)
+}
+
+fn find_unnamed_air_after_mut<'a>(
+    blocks: &'a mut [crate::Block],
+    after: Option<&str>,
+) -> Option<&'a mut crate::Block> {
+    let (list, idx) = match after {
+        Some(a) => {
+            if a.is_empty() {
+                return None;
+            }
+            let (path, i) = locate_typed(blocks, a)?;
+            (list_at_mut(blocks, &path)?, i + 1)
+        }
+        None => {
+            let lead =
+                matches!(blocks.first(), Some(crate::Block::Stop { id, .. }) if id.is_empty());
+            if !lead {
+                return None;
+            }
+            (blocks, 1)
+        }
+    };
+    if matches!(list.get(idx), Some(crate::Block::Air { id, .. }) if id.is_empty()) {
+        list.get_mut(idx)
+    } else {
+        None
+    }
+}
+
+fn try_apply_fast(p: &Project, ops: &[DocOp]) -> Option<Result<Project, String>> {
+    if ops.is_empty() {
+        if let Err(e) = crate::model::check_detectors(&p.blocks) {
+            return Some(Err(e.to_string()));
+        }
+        if let Err(e) = crate::model::check_branches(&p.blocks) {
+            return Some(Err(e.to_string()));
+        }
+        return Some(Ok(p.clone()));
+    }
+    for op in ops {
+        match op {
+            DocOp::SetBlock { block, fields } => {
+                single_finite_f64(fields, "t")?;
+                if !matches!(
+                    find_block_typed(&p.blocks, block),
+                    Some(crate::Block::Air { .. })
+                ) {
+                    return None;
+                }
+            }
+            DocOp::SetAir { after, fields } => {
+                single_finite_f64(fields, "t")?;
+                let mut probe = false;
+                match after {
+                    Some(a) if !a.is_empty() => {
+                        if let Some((path, i)) = locate_typed(&p.blocks, a) {
+                            let mut list = p.blocks.as_slice();
+                            for (j, k) in path {
+                                list = match (&list[j], k) {
+                                    (crate::Block::Group { blocks, .. }, 0) => blocks,
+                                    (crate::Block::Splitter { spec, .. }, 1) => &spec.ports.b,
+                                    (crate::Block::Splitter { spec, .. }, 2) => &spec.ports.c,
+                                    (crate::Block::Splitter { spec, .. }, 3) => &spec.ports.d,
+                                    _ => return None,
+                                };
+                            }
+                            probe = matches!(
+                                list.get(i + 1),
+                                Some(crate::Block::Air { id, .. }) if id.is_empty()
+                            );
+                        }
+                    }
+                    None => {
+                        probe = matches!(p.blocks.first(), Some(crate::Block::Stop { id, .. }) if id.is_empty())
+                            && matches!(p.blocks.get(1), Some(crate::Block::Air { id, .. }) if id.is_empty());
+                    }
+                    _ => {}
+                }
+                if !probe {
+                    return None;
+                }
+            }
+            DocOp::SetState {
+                state,
+                block: Some(id),
+                fields,
+            } => {
+                single_finite_f64(fields, "t")?;
+                if !matches!(
+                    find_block_typed(&p.blocks, id),
+                    Some(crate::Block::Air { .. })
+                ) {
+                    return None;
+                }
+                if !p.states.iter().any(|s| s.name == *state) {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let mut q = p.clone();
+    for op in ops {
+        match op {
+            DocOp::SetBlock { block, fields } => {
+                let (val, _) = single_finite_f64(fields, "t")?;
+                let Some(crate::Block::Air { t, .. }) = find_block_typed_mut(&mut q.blocks, block)
+                else {
+                    return None;
+                };
+                *t = val;
+            }
+            DocOp::SetAir { after, fields } => {
+                let (val, _) = single_finite_f64(fields, "t")?;
+                let Some(crate::Block::Air { t, .. }) =
+                    find_unnamed_air_after_mut(&mut q.blocks, after.as_deref())
+                else {
+                    return None;
+                };
+                *t = val;
+            }
+            DocOp::SetState {
+                state,
+                block: Some(id),
+                fields,
+            } => {
+                let (_, v) = single_finite_f64(fields, "t")?;
+                let st = q.states.iter_mut().find(|s| s.name == *state)?;
+                st.set.entry(id.clone()).or_default().insert("t".into(), v);
+            }
+            _ => return None,
+        }
+    }
+    if let Err(e) = crate::model::check_detectors(&q.blocks) {
+        return Some(Err(e.to_string()));
+    }
+    if let Err(e) = crate::model::check_branches(&q.blocks) {
+        return Some(Err(e.to_string()));
+    }
+    Some(Ok(q))
+}
+
 /// ops を順に当てたプロジェクト（どれかが失敗すれば誤り。何番目の操作かを頭に付ける）
 pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
+    if let Some(res) = try_apply_fast(p, ops) {
+        return res;
+    }
     let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
     read_checked(apply_value(v, ops)?)
 }

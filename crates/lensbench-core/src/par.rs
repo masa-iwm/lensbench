@@ -389,6 +389,9 @@ pub struct Ctx {
     pub mem: Option<u64>,
     /// 同時に回る長い計算の 1 つ（[`crate::mem::shared`]。予算は回っている数で割る）
     pub mem_shared: bool,
+    /// 読んだファイル・フォルダの更新状態の記録（[`crate::vfs::recording`]）
+    #[doc(hidden)]
+    pub fs_record: Option<Arc<crate::vfs::Recorder>>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -406,6 +409,7 @@ impl std::fmt::Debug for Ctx {
             .field("macro_dirs", &self.macro_dirs)
             .field("mem", &self.mem)
             .field("mem_shared", &self.mem_shared)
+            .field("fs_record", &self.fs_record.as_ref().map(|_| "..."))
             .finish()
     }
 }
@@ -613,6 +617,23 @@ pub(crate) fn with_fs<R>(fs: Arc<dyn crate::vfs::Fs>, f: impl FnOnce() -> R) -> 
 /// 文脈で渡したファイルの口
 pub(crate) fn current_fs() -> Option<Arc<dyn crate::vfs::Fs>> {
     CTX.with(|x| x.borrow().fs.clone())
+}
+
+/// f を読込記録 recorder の下で回す（[`crate::vfs::recording`]）
+pub(crate) fn with_record<R>(
+    recorder: Option<Arc<crate::vfs::Recorder>>,
+    f: impl FnOnce() -> R,
+) -> R {
+    let c = Ctx {
+        fs_record: recorder,
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// 文脈で渡した読込記録
+pub(crate) fn current_record() -> Option<Arc<crate::vfs::Recorder>> {
+    CTX.with(|x| x.borrow().fs_record.clone())
 }
 
 /// まとめ追跡を使ってよいか（[`with_batch`]）

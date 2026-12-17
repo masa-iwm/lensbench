@@ -17,6 +17,9 @@ pub fn diff(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
 /// 変わった所を見るための差（元に戻すの段の名前など）。[`diff`] と同じ操作だが、当てて b になるかを確かめない
 /// （細かく訳せない変更はブロックの並びの置き換え）。当てる操作には [`diff`] を使う
 pub fn changes(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
+    if let Some(ops) = diff_air_fast(a, b) {
+        return Ok(ops);
+    }
     let va = serde_json::to_value(a).map_err(|e| e.to_string())?;
     let vb = serde_json::to_value(b).map_err(|e| e.to_string())?;
     if va == vb {
@@ -39,6 +42,13 @@ pub fn changes(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
 
 /// [`diff`] と、その操作を a に当てたプロジェクト（b と同じ内容。当て直さずに文書の正にできる）
 pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), String> {
+    if let Some(ops) = diff_air_fast(a, b) {
+        if crate::model::check_detectors(&b.blocks).is_ok()
+            && crate::model::check_branches(&b.blocks).is_ok()
+        {
+            return Ok((ops, b.clone()));
+        }
+    }
     let va = serde_json::to_value(a).map_err(|e| e.to_string())?;
     let vb = serde_json::to_value(b).map_err(|e| e.to_string())?;
     if va == vb {
@@ -62,6 +72,240 @@ pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), S
         Some(p) => Ok((head, p)),
         None => Err("the change can't be written as document operations".into()),
     }
+}
+
+fn same_non_blocks(a: &Project, b: &Project) -> bool {
+    let Project {
+        format,
+        format_version,
+        name,
+        glass_catalogs,
+        coatings,
+        coating_file,
+        coating_tables,
+        macros,
+        wavelengths,
+        primary,
+        aperture,
+        fields,
+        object_distance,
+        aiming,
+        telecentric,
+        afocal,
+        afocal_unit,
+        floating_clip,
+        mech_clip,
+        apodization,
+        ropd,
+        aim_pupil,
+        input_pol,
+        glass_template,
+        vig_interp,
+        blocks: _,
+        states,
+        path,
+        beams,
+        sources,
+        turn,
+        mechanics,
+        parts,
+        fitted,
+        ranges,
+        glrs,
+        environment,
+        image,
+        object,
+        design,
+        gui,
+        pending_picks,
+    } = a;
+    turn.is_empty()
+        && b.turn.is_empty()
+        && pending_picks.is_none()
+        && b.pending_picks.is_none()
+        && format == &b.format
+        && format_version == &b.format_version
+        && name == &b.name
+        && glass_catalogs == &b.glass_catalogs
+        && coatings == &b.coatings
+        && coating_file == &b.coating_file
+        && coating_tables == &b.coating_tables
+        && macros == &b.macros
+        && wavelengths == &b.wavelengths
+        && primary == &b.primary
+        && aperture == &b.aperture
+        && fields == &b.fields
+        && object_distance == &b.object_distance
+        && aiming == &b.aiming
+        && telecentric == &b.telecentric
+        && afocal == &b.afocal
+        && afocal_unit == &b.afocal_unit
+        && floating_clip == &b.floating_clip
+        && mech_clip == &b.mech_clip
+        && apodization == &b.apodization
+        && ropd == &b.ropd
+        && aim_pupil == &b.aim_pupil
+        && input_pol == &b.input_pol
+        && glass_template == &b.glass_template
+        && vig_interp == &b.vig_interp
+        && states == &b.states
+        && path == &b.path
+        && beams == &b.beams
+        && sources == &b.sources
+        && mechanics == &b.mechanics
+        && parts == &b.parts
+        && fitted == &b.fitted
+        && ranges == &b.ranges
+        && glrs == &b.glrs
+        && environment == &b.environment
+        && image == &b.image
+        && object == &b.object
+        && design == &b.design
+        && gui == &b.gui
+}
+
+fn block_id_str(b: &crate::Block) -> &str {
+    super::block_id_typed(b)
+}
+
+fn collect_unique_ids<'a>(
+    blocks: &'a [crate::Block],
+    seen: &mut std::collections::HashSet<&'a str>,
+) -> bool {
+    for b in blocks {
+        let id = block_id_str(b);
+        if !id.is_empty() && !seen.insert(id) {
+            return false;
+        }
+        match b {
+            crate::Block::Group { blocks, .. } => {
+                if !collect_unique_ids(blocks, seen) {
+                    return false;
+                }
+            }
+            crate::Block::Splitter { spec, .. } => {
+                for sub in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    if !collect_unique_ids(sub, seen) {
+                        return false;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+fn walk_air_diff(
+    a: &[crate::Block],
+    b: &[crate::Block],
+    lead_air: Option<usize>,
+    ops: &mut Vec<DocOp>,
+) -> Option<()> {
+    if a.len() != b.len() {
+        return None;
+    }
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        match (x, y) {
+            (
+                crate::Block::Air {
+                    id: ia,
+                    t: ta,
+                    medium: ma,
+                },
+                crate::Block::Air {
+                    id: ib,
+                    t: tb,
+                    medium: mb,
+                },
+            ) => {
+                if ia != ib || ma != mb {
+                    return None;
+                }
+                if ta.to_bits() == tb.to_bits() {
+                    continue;
+                }
+                if !tb.is_finite() {
+                    return None;
+                }
+                let mut fields = Map::new();
+                fields.insert("t".into(), serde_json::json!(*tb));
+                if !ib.is_empty() {
+                    ops.push(DocOp::SetBlock {
+                        block: ib.clone(),
+                        fields,
+                    });
+                } else {
+                    let after = if lead_air == Some(i) {
+                        None
+                    } else {
+                        let prev = i.checked_sub(1).and_then(|j| b.get(j))?;
+                        let pid = block_id_str(prev);
+                        if pid.is_empty() {
+                            return None;
+                        }
+                        Some(pid.to_string())
+                    };
+                    ops.push(DocOp::SetAir { after, fields });
+                }
+            }
+            (
+                crate::Block::Group {
+                    id: ia,
+                    name: na,
+                    role: ra,
+                    shift: sa,
+                    blocks: ba,
+                    place: pa,
+                    faces: fa,
+                },
+                crate::Block::Group {
+                    id: ib,
+                    name: nb,
+                    role: rb,
+                    shift: sb,
+                    blocks: bb,
+                    place: pb,
+                    faces: fb,
+                },
+            ) => {
+                if ia != ib
+                    || na != nb
+                    || ra != rb
+                    || sa.to_bits() != sb.to_bits()
+                    || pa != pb
+                    || fa != fb
+                {
+                    return None;
+                }
+                walk_air_diff(ba, bb, None, ops)?;
+            }
+            _ => {
+                if matches!(x, crate::Block::Air { .. } | crate::Block::Group { .. }) || x != y {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+fn diff_air_fast(a: &Project, b: &Project) -> Option<Vec<DocOp>> {
+    if !same_non_blocks(a, b) {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::with_capacity(a.blocks.len());
+    if !collect_unique_ids(&a.blocks, &mut seen) {
+        return None;
+    }
+    let lead_air = matches!(
+        a.blocks.first(),
+        Some(crate::Block::Stop { id, .. }) if id.is_empty()
+    )
+    .then_some(1);
+    let mut ops = Vec::new();
+    walk_air_diff(&a.blocks, &b.blocks, lead_air, &mut ops)?;
+    Some(ops)
 }
 
 /// ops を va（前のプロジェクトの JSON）に当てて want と同じになれば、当てたプロジェクト（want は型から書いた JSON

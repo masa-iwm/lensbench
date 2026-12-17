@@ -138,34 +138,44 @@ fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::elem::M
 fn load_each_config(
     f: &Path,
     lo: &lensbench_formats::zmx::LoadOptions,
-) -> Result<Vec<lensbench_core::System>, OpenErr> {
-    let txt = lensbench_core::glass::read_text(f)
-        .map_err(|e| load_err(format!("{}: {e}", f.display())))?;
-    let n = lensbench_formats::zmx::parse_text(&txt)
-        .map_err(load_err)?
-        .configurations();
-    // 構成をまとめて 1 回で読む（構成ごとに読むと文の解析を構成の数だけ繰り返す）。読めない構成があれば、どれかを
-    // 1 つずつ読んで確かめる
-    let all: Vec<usize> = (1..=n).collect();
-    if let Ok(v) = lensbench_formats::zmx::load_configs_text(&txt, f, lo, &all) {
-        return Ok(v);
-    }
-    (1..=n)
-        .map(|k| {
-            lensbench_formats::zmx::load_configs_text(&txt, f, lo, &[k])
-                .map(|mut v| v.remove(0))
-                .map_err(|e| {
-                    if n > 1 {
-                        OpenErr::Load {
-                            text: format!("configuration {k} of {n}: {e}"),
-                            config: Some(k),
+) -> Result<
+    (
+        Vec<lensbench_core::System>,
+        Vec<lensbench_core::vfs::PathStamp>,
+    ),
+    OpenErr,
+> {
+    let (res, stamps) = lensbench_core::vfs::recording_stamps(|| {
+        let raw =
+            lensbench_core::vfs::read(f).map_err(|e| load_err(format!("{}: {e}", f.display())))?;
+        let txt = lensbench_core::glass::decode_text(&raw);
+        let n = lensbench_formats::zmx::parse_text(&txt)
+            .map_err(load_err)?
+            .configurations();
+        // 構成をまとめて 1 回で読む（構成ごとに読むと文の解析を構成の数だけ繰り返す）。読めない構成があれば、どれかを
+        // 1 つずつ読んで確かめる
+        let all: Vec<usize> = (1..=n).collect();
+        if let Ok(v) = lensbench_formats::zmx::load_configs_text(&txt, f, lo, &all) {
+            return Ok(v);
+        }
+        (1..=n)
+            .map(|k| {
+                lensbench_formats::zmx::load_configs_text(&txt, f, lo, &[k])
+                    .map(|mut v| v.remove(0))
+                    .map_err(|e| {
+                        if n > 1 {
+                            OpenErr::Load {
+                                text: format!("configuration {k} of {n}: {e}"),
+                                config: Some(k),
+                            }
+                        } else {
+                            load_err(e)
                         }
-                    } else {
-                        load_err(e)
-                    }
-                })
-        })
-        .collect()
+                    })
+            })
+            .collect()
+    });
+    Ok((res?, stamps))
 }
 
 /// .zmx・システムファイルを、まるごと取り込む zmx ブロック 1 つの開く文書（[`crate::doc_open::open`] の形）にする
@@ -190,7 +200,7 @@ pub fn zmx_doc(
         .system;
     // 多重構成の .zmx は構成ごとの系（表で書けない構成も、ファイルの構成ごとに読む）
     let is_zmx = f.extension().is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
-    let cfgs = if is_zmx {
+    let (cfgs, cfg_stamps) = if is_zmx {
         let lo = lensbench_formats::zmx::LoadOptions {
             cfg: 1,
             catalog_dirs: glass_dirs.to_vec(),
@@ -198,7 +208,7 @@ pub fn zmx_doc(
         };
         load_each_config(f, &lo)?
     } else {
-        match s.configs().map(|c| c.n) {
+        let v = match s.configs().map(|c| c.n) {
             Some(n) => (1..=n)
                 .map(|k| {
                     s.config(k).map_err(|e| OpenErr::Load {
@@ -208,9 +218,10 @@ pub fn zmx_doc(
                 })
                 .collect::<Result<_, _>>()?,
             None => vec![s.clone()],
-        }
+        };
+        (v, Vec::new())
     };
-    let mut q = written(f, &s, &cfgs, glass_dirs).map_err(OpenErr::Combo)?;
+    let mut q = written(f, &s, &cfgs, &cfg_stamps, glass_dirs).map_err(OpenErr::Combo)?;
     let mut comments = Vec::new();
     if is_zmx && cfgs.len() > 1 {
         comments = zmx_text_rows_into(&mut q, f, cfgs.len());
@@ -223,6 +234,7 @@ fn written(
     f: &Path,
     s: &lensbench_core::System,
     cfgs: &[lensbench_core::System],
+    cfg_stamps: &[lensbench_core::vfs::PathStamp],
     glass_dirs: &[PathBuf],
 ) -> R<Project> {
     // ブロックのパスはファイルの名前だけ（プロジェクトの相対パスはフォルダ base から）
@@ -255,7 +267,7 @@ fn written(
         // 構成ごとの系はもう読んである（[`load_each_config`]）。展開のガラスのフォルダが読んだときと違えば
         // 展開は読み直すので、下の検査はガラスの解決の違いも拾う
         for (k, sk) in cfgs.iter().enumerate() {
-            cache.put_file(f, k + 1, glass_dirs, sk);
+            cache.put_file(f, k + 1, glass_dirs, sk, cfg_stamps);
         }
     }
     let opts = lensbench_project::ExpandOpts {

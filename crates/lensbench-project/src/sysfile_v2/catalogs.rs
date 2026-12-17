@@ -92,26 +92,28 @@ fn candidates(name: &str, dirs: &[PathBuf]) -> Vec<PathBuf> {
 
 /// ファイルの中身の SHA-256（"sha256:…"）。更新時刻と大きさが同じなら覚えた値
 pub(crate) fn file_hash(p: &Path) -> std::io::Result<String> {
-    type Cache = HashMap<PathBuf, (vfs::Stamp, String)>;
+    type Cache = HashMap<PathBuf, (vfs::PathStamp, String)>;
     static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
-    let st = vfs::stamp(p)?;
     if let Some((s, h)) = CACHE.lock_ok().as_ref().and_then(|c| c.get(p)) {
-        if *s == st {
+        if s.matches() {
+            vfs::record_stamps(std::slice::from_ref(s));
             return Ok(h.clone());
         }
     }
-    let b = vfs::read(p)?;
+    let (b, ps) = vfs::read_stamped(p)?;
     let hex: String = Sha256::digest(&b)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     let h = format!("sha256:{hex}");
-    let mut c = CACHE.lock_ok();
-    let c = c.get_or_insert_with(HashMap::new);
-    if c.len() > 256 {
-        c.clear();
+    if ps.is_valid() {
+        let mut c = CACHE.lock_ok();
+        let c = c.get_or_insert_with(HashMap::new);
+        if c.len() > 256 {
+            c.clear();
+        }
+        c.insert(p.to_path_buf(), (ps, h.clone()));
     }
-    c.insert(p.to_path_buf(), (st, h.clone()));
     Ok(h)
 }
 

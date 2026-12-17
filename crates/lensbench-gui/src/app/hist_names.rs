@@ -96,6 +96,74 @@ pub(crate) fn describe_docs(
     Step::new(title, details)
 }
 
+fn block_id(b: &lensbench_project::Block) -> &str {
+    match b {
+        lensbench_project::Block::Lens { id, .. }
+        | lensbench_project::Block::Air { id, .. }
+        | lensbench_project::Block::Stop { id, .. }
+        | lensbench_project::Block::Mirror { id, .. }
+        | lensbench_project::Block::Surfaces { id, .. }
+        | lensbench_project::Block::Import { id, .. }
+        | lensbench_project::Block::Detector(lensbench_project::DetectorBlock { id, .. })
+        | lensbench_project::Block::Splitter { id, .. }
+        | lensbench_project::Block::Prism { id, .. }
+        | lensbench_project::Block::Join { id, .. }
+        | lensbench_project::Block::Pass { id, .. }
+        | lensbench_project::Block::Group { id, .. } => id,
+    }
+}
+
+fn air_t_typed(blocks: &[lensbench_project::Block], id: &str) -> Option<f64> {
+    if id.is_empty() {
+        return None;
+    }
+    for b in blocks {
+        if block_id(b) == id {
+            return match b {
+                lensbench_project::Block::Air { t, .. } => Some(*t),
+                _ => None,
+            };
+        }
+        match b {
+            lensbench_project::Block::Group { blocks: sub, .. } => {
+                if let Some(t) = air_t_typed(sub, id) {
+                    return Some(t);
+                }
+            }
+            lensbench_project::Block::Splitter { spec, .. } => {
+                for sub in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    if let Some(t) = air_t_typed(sub, id) {
+                        return Some(t);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn air_t_after_typed(blocks: &[lensbench_project::Block], id: &str) -> Option<f64> {
+    if id.is_empty() {
+        return None;
+    }
+    if let Some(i) = blocks.iter().position(|b| block_id(b) == id) {
+        return match blocks.get(i + 1) {
+            Some(lensbench_project::Block::Air { t, .. }) => Some(*t),
+            _ => None,
+        };
+    }
+    blocks.iter().find_map(|b| match b {
+        lensbench_project::Block::Group { blocks: sub, .. } => air_t_after_typed(sub, id),
+        lensbench_project::Block::Splitter { spec, .. } => {
+            [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                .into_iter()
+                .find_map(|sub| air_t_after_typed(sub, id))
+        }
+        _ => None,
+    })
+}
+
 /// 変わった所の行（「何: 前 → 後」）。前後の文書の差の操作から作る（b は後の文書の行）。面の上書きは面と値の名前ごと
 fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
     let [Some(pa), Some(pb)] = docs else {
@@ -104,12 +172,38 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
     let Ok(ops) = lensbench_project::doc_ops::changes(pa, pb) else {
         return Vec::new();
     };
-    let va = serde_json::to_value(pa).unwrap_or(Value::Null);
+    if ops.is_empty() {
+        return Vec::new();
+    }
+    let mut va_cache: Option<Value> = None;
     let mut out = Vec::new();
     for op in &ops {
         match op {
             DocOp::SetBlock { block, fields } => {
                 let el = el_label(b, block);
+                if fields.len() == 1 {
+                    if let (Some(new), Some(old_t)) =
+                        (fields.get("t"), air_t_typed(&pa.blocks, block))
+                    {
+                        let old_v = serde_json::json!(old_t);
+                        leaf_changes(
+                            Some(&old_v),
+                            Some(new),
+                            &mut vec!["t".to_string()],
+                            &mut |path, x, y| {
+                                out.push(format!(
+                                    "{el} {}: {} → {}",
+                                    block_field(path),
+                                    show_val(x),
+                                    show_val(y)
+                                ));
+                            },
+                        );
+                        continue;
+                    }
+                }
+                let va =
+                    va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 let old = find_block(&va["blocks"], block);
                 for (k, new) in fields {
                     let was = old.and_then(|o| o.get(k));
@@ -131,6 +225,22 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                 let el = after
                     .as_deref()
                     .map_or_else(|| tr("Stop surface").to_string(), |id| el_label(b, id));
+                if fields.len() == 1 {
+                    if let (Some(new), Some(id)) = (fields.get("t"), after.as_deref()) {
+                        if let Some(old_t) = air_t_after_typed(&pa.blocks, id) {
+                            let old_v = serde_json::json!(old_t);
+                            out.push(format!(
+                                "{el} {}: {} → {}",
+                                tr("air"),
+                                show_val(Some(&old_v)),
+                                show_val(Some(new))
+                            ));
+                            continue;
+                        }
+                    }
+                }
+                let va =
+                    va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 let old = after.as_deref().and_then(|id| air_after(&va["blocks"], id));
                 for (k, new) in fields {
                     let what = if k == "t" {
@@ -152,12 +262,10 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                 fields,
             } => {
                 let st = format!(" [{state}]");
-                let old = va["states"]
-                    .as_array()
-                    .and_then(|v| v.iter().find(|s| s["name"] == state.as_str()));
+                let old = pa.states.iter().find(|s| s.name == *state);
                 match block {
                     Some(id) => {
-                        let was = old.and_then(|s| s["set"].get(id));
+                        let was = old.and_then(|s| s.set.get(id));
                         let el = el_label(b, id);
                         for (k, new) in fields {
                             let w = was.and_then(|o| o.get(k));
@@ -176,7 +284,7 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                         }
                     }
                     None => {
-                        let was = old.and_then(|s| s.get("system"));
+                        let was = old.map(|s| &s.system);
                         for (k, new) in fields {
                             leaf_changes(
                                 was.and_then(|o| o.get(k)),
@@ -196,6 +304,8 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                 }
             }
             DocOp::SetProject { fields } => {
+                let va =
+                    va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 for (k, new) in fields {
                     leaf_changes(
                         va.get(k),

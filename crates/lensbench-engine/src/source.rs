@@ -23,6 +23,8 @@ pub struct FileSource<'a> {
     pub replay: Option<Replay<'a>>,
     /// serve で読み込んだ系（読み込んだ後の変更の入った系。CLI は None）
     cur: Option<&'a System>,
+    /// serve で読んだときの検出器（標準の経路・状態のときのショートカット。CLI は None）
+    detector: Option<Arc<Option<serde_json::Value>>>,
     src: std::sync::OnceLock<Result<Arc<Source>>>,
 }
 
@@ -33,6 +35,7 @@ impl<'a> FileSource<'a> {
             c,
             replay,
             cur: None,
+            detector: None,
             src: Default::default(),
         }
     }
@@ -44,8 +47,15 @@ impl<'a> FileSource<'a> {
             c,
             replay: Some(replay),
             cur: Some(cur),
+            detector: None,
             src: std::sync::OnceLock::from(Ok(src)),
         }
+    }
+
+    /// serve で読んだときの像面の検出器のブロックを持たせる（既定の状態・経路の解析で再展開を省く）
+    pub fn with_detector(mut self, detector: Arc<Option<serde_json::Value>>) -> Self {
+        self.detector = Some(detector);
+        self
     }
 
     /// 1 回だけ読んだファイル
@@ -256,6 +266,54 @@ impl lensbench_analysis::Source for FileSource<'_> {
             notes,
         }))
     }
+    fn detector_block(
+        &self,
+        v: &lensbench_analysis::Variant,
+    ) -> Result<Option<(Option<serde_json::Value>, Vec<String>)>> {
+        let Some(p) = self.src()?.project() else {
+            return Ok(None);
+        };
+        if let Some(det) = &self.detector {
+            if v.beam.is_none() && v.path.is_none() {
+                let mut notes = Vec::new();
+                let detector = match det.as_ref().as_ref() {
+                    Some(raw) => {
+                        let mut d = raw.clone();
+                        lensbench_project::device_ref::resolve_value(
+                            &mut d,
+                            || lensbench_project::Registered::load(&self.c.lens_catalog),
+                            &mut notes,
+                        )?;
+                        Some(d)
+                    }
+                    None => None,
+                };
+                return Ok(Some((detector, notes)));
+            }
+        }
+        if !has_detector_block(p) {
+            let state = v.beam.as_deref().or(self.c.state.as_deref());
+            let own_path = state.is_some_and(|n| p.beam(n).is_some_and(|b| b.path.is_some()));
+            let path = if own_path {
+                None
+            } else {
+                v.path.as_deref().or(self.c.path.as_deref())
+            };
+            let checked = match state {
+                Some(st) => Some(
+                    p.with_state_and_path(st, path.is_some())
+                        .map_err(|e| e.at(self.c.file.display()))?,
+                ),
+                None => None,
+            };
+            let eff_path = path.is_some() || checked.as_ref().is_some_and(|q| q.path.is_some());
+            if eff_path || blocks_have_splitter(&p.blocks) {
+                return Ok(self.block_map(v)?.map(|m| (m.detector, m.notes)));
+            }
+            return Ok(Some((None, Vec::new())));
+        }
+        Ok(self.block_map(v)?.map(|m| (m.detector, m.notes)))
+    }
     fn load_extra_beam(
         &self,
         beam: &serde_json::Value,
@@ -387,4 +445,40 @@ fn turn_keys(
         .iter()
         .map(|t| t.as_ref().and_then(|b| serde_json::to_value(b).ok()))
         .collect()
+}
+
+/// プロジェクトがどこにも検出器のブロックを持たないなら false（状態・経路を問わず展開せずに None と分かる）
+fn has_detector_block(p: &lensbench_project::Project) -> bool {
+    blocks_have_detector(&p.blocks)
+        || p.states.iter().any(|st| {
+            st.set.values().any(|fields| fields.contains_key("ports"))
+                || st.picks.iter().any(|pk| {
+                    matches!(
+                        &pk.to,
+                        lensbench_project::value_at::ValueAt::Item(it)
+                            if it.item == "ports" || it.item.starts_with("ports/")
+                    )
+                })
+        })
+}
+
+fn blocks_have_detector(bs: &[lensbench_project::Block]) -> bool {
+    bs.iter().any(|b| match b {
+        lensbench_project::Block::Detector(_) => true,
+        lensbench_project::Block::Group { blocks, .. } => blocks_have_detector(blocks),
+        lensbench_project::Block::Splitter { spec, .. } => {
+            [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                .into_iter()
+                .any(|arm| blocks_have_detector(arm))
+        }
+        _ => false,
+    })
+}
+
+fn blocks_have_splitter(bs: &[lensbench_project::Block]) -> bool {
+    bs.iter().any(|b| match b {
+        lensbench_project::Block::Splitter { .. } => true,
+        lensbench_project::Block::Group { blocks, .. } => blocks_have_splitter(blocks),
+        _ => false,
+    })
 }

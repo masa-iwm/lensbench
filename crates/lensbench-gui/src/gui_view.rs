@@ -69,17 +69,36 @@ impl GuiView {
         states: bool,
     ) -> Result<(lensbench_project::Project, GuiView), String> {
         use lensbench_project::doc_ops::DocOp;
-        t.gui = Some(serde_json::json!({ "view": self.to_map() }));
-        let mut q = lensbench_project::doc_ops::apply(&t, ops)?;
-        let mut v = q
-            .gui
-            .take()
-            .and_then(|g| {
-                g.get("view")
-                    .and_then(Value::as_object)
-                    .map(GuiView::from_map)
-            })
-            .unwrap_or_default();
+        let touches_gui = ops.iter().any(|op| {
+            matches!(
+                op,
+                DocOp::RenameBlock { .. }
+                    | DocOp::RemoveBlock { .. }
+                    | DocOp::Ungroup { .. }
+                    | DocOp::RenumberSurfaces { .. }
+                    | DocOp::RenumberGroups { .. }
+                    | DocOp::AddState { .. }
+                    | DocOp::MoveState { .. }
+                    | DocOp::RenameState { .. }
+                    | DocOp::RemoveState { .. }
+            ) || matches!(op, DocOp::SetProject { fields } if fields.contains_key("gui"))
+        });
+        let (q, mut v) = if touches_gui {
+            t.gui = Some(serde_json::json!({ "view": self.to_map() }));
+            let mut q = lensbench_project::doc_ops::apply(&t, ops)?;
+            let v = q
+                .gui
+                .take()
+                .and_then(|g| {
+                    g.get("view")
+                        .and_then(Value::as_object)
+                        .map(GuiView::from_map)
+                })
+                .unwrap_or_default();
+            (q, v)
+        } else {
+            (lensbench_project::doc_ops::apply(&t, ops)?, self.clone())
+        };
         if states {
             for op in ops {
                 match op {

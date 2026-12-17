@@ -111,10 +111,10 @@ pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcE
                 beam: beam.clone(),
                 ..Default::default()
             };
-            match src.block_map(&v)?.and_then(|m| {
-                let d = m.detector?;
+            match src.detector_block(&v)?.and_then(|(det, det_notes)| {
+                let d = det?;
                 let s = d.get("sensor")?.clone();
-                Some((d, s, m.notes))
+                Some((d, s, det_notes))
             }) {
                 Some((d, s, n)) => {
                     notes.extend(n);

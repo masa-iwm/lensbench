@@ -1118,9 +1118,10 @@ fn source_cache_put_file_needs_same_glass_dirs() {
         };
         expand(&p, &e, &o).unwrap().system.surfaces.len()
     };
-    cache.put_file(&f, 1, &env().glass_dirs, &fewer);
+    let st = [lensbench_core::vfs::PathStamp::capture(&f)];
+    cache.put_file(&f, 1, &env().glass_dirs, &fewer, &st);
     assert_eq!(at(env().glass_dirs), fewer.surfaces.len());
-    cache.put_file(&f, 1, &[root().join("tests")], &fewer);
+    cache.put_file(&f, 1, &[root().join("tests")], &fewer, &st);
     assert_eq!(at(env().glass_dirs), a.surfaces.len());
 }
 

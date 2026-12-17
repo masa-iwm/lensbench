@@ -1,4 +1,4 @@
-//! 見ている系の像面に置いた検出器のセンサ（[`Source::block_map`] の検出器の `sensor`）。
+//! 見ている系の像面に置いた検出器のセンサ（[`Source::detector_block`] の検出器の `sensor`）。
 //!
 //! 結果の読み方だけを変える解析（MTF のナイキストの印、スポット図の画素の升、像の模擬の画素など）が暗黙に読む。
 //! 追跡は変えない。検出器が無い・センサを持たない種類・.zmx・系だけを渡したときは None で、解析は今のまま。
@@ -103,15 +103,15 @@ impl DetectorPixels {
         let Some(src) = cx.source else {
             return Ok(None);
         };
-        let Some(map) = src.block_map(&Variant::default())? else {
+        let Some((det, det_notes)) = src.detector_block(&Variant::default())? else {
             return Ok(None);
         };
-        let d = match &map.detector {
+        let d = match &det {
             Some(d) => Self::from_block(d)?,
             None => None,
         };
         if d.is_some() {
-            notes.extend(map.notes.iter().cloned());
+            notes.extend(det_notes);
         }
         Ok(d)
     }

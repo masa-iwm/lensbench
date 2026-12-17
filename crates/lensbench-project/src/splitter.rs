@@ -1081,9 +1081,9 @@ pub(crate) fn splitter_places_cached(
         return Ok(got);
     }
     let (got, read) =
-        lensbench_core::vfs::recording(|| splitter_places(p, env, Some(c), within, false));
+        lensbench_core::vfs::recording_stamps(|| splitter_places(p, env, Some(c), within, false));
     let got = Arc::new(got?);
-    c.places_put(key, &read, got.clone());
+    c.places_put(key, read, got.clone());
     Ok(got)
 }
 

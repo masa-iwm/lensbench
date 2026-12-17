@@ -812,20 +812,15 @@ impl<'a, 'b> Ctx<'a, 'b> {
         // 覚えた系（ファイルが変わっていなければ）
         let file = lensbench_core::vfs::canonicalize(&p).unwrap_or_else(|_| p.clone());
         let key = (file.clone(), cfg);
-        let stamp = self.cache.and_then(|_| lensbench_core::vfs::stamp(&p).ok());
-        if let (Some(c), Some(st), false) = (self.cache, &stamp, picked) {
-            if let Some(s) = c.file(&key, st, &self.env.glass_dirs) {
-                // 読まずに使い回しても、読んだファイルとして記録する（BS の置き方を覚えるときの読み直しの判定）
-                lensbench_core::vfs::record(std::slice::from_ref(&p));
-                let mut s = s;
+        if let (Some(c), false) = (self.cache, picked) {
+            if let Some(mut s) = c.file(&key, &self.env.glass_dirs) {
                 self.merge_glasses(&mut s, path)?;
                 return Ok((s, None));
             }
         }
-        let keep = |me: &Self, s: &System| {
-            if let (Some(c), Some(st)) = (me.cache, stamp) {
-                let v = (st, me.env.glass_dirs.clone(), s.clone());
-                c.files.lock_ok().insert(key, v);
+        let keep = |me: &Self, s: &System, stamps: Vec<lensbench_core::vfs::PathStamp>| {
+            if let Some(c) = me.cache {
+                c.insert_file(key, stamps, me.env.glass_dirs.clone(), s.clone());
             }
         };
         // lensbench の系（系ファイル・プロジェクトの .json）も同じように取り込む
@@ -836,7 +831,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 return Err(format!("{path}: a .json system has only configuration 1").into());
             }
             // ファイルは 1 回だけ読む（系ファイルかプロジェクトかは中身で見る）
-            let txt = lensbench_core::vfs::read_to_string(&p)
+            let (txt, file_st) = lensbench_core::vfs::read_to_string_stamped(&p)
                 .map_err(lensbench_core::Error::io_at(p.display()))?;
             if sysfile::is_system_json(&txt) {
                 if picked {
@@ -844,8 +839,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         format!("{path}: state and beam_path are for a project file").into(),
                     );
                 }
-                let mut s = sysfile::load_text_with(&p, &txt, &self.env.glass_dirs)?.0;
-                keep(self, &s);
+                let (res, deps) = lensbench_core::vfs::recording_stamps(|| {
+                    lensbench_core::vfs::record_stamps(std::slice::from_ref(&file_st));
+                    sysfile::load_text_with(&p, &txt, &self.env.glass_dirs)
+                });
+                let mut s = res?.0;
+                keep(self, &s, deps);
                 self.merge_glasses(&mut s, path)?;
                 return Ok((s, None));
             }
@@ -876,8 +875,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
             catalog_dirs: self.env.glass_dirs.clone(),
             ..Default::default()
         };
-        let mut s = zmx::load_with(&p, &opt).map_err(|e| format!("{}: {e}", p.display()))?;
-        keep(self, &s);
+        let (res, stamps) = lensbench_core::vfs::recording_stamps(|| zmx::load_with(&p, &opt));
+        let mut s = res.map_err(|e| format!("{}: {e}", p.display()))?;
+        if stamps.iter().any(|st| st.path() == p.as_path()) {
+            keep(self, &s, stamps);
+        }
         self.merge_glasses(&mut s, path)?;
         Ok((s, None))
     }

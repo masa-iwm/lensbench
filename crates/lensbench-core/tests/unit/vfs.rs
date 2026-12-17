@@ -1,6 +1,7 @@
 //! `lensbench_core::vfs` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lensbench_core::vfs::{Fs, MemFs};
 
@@ -104,4 +105,96 @@ fn write_atomic_replaces() {
     assert_eq!(std::fs::read_to_string(&p).unwrap(), "bb");
     assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
     std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// 読み込み前後の印が食い違う場合や取得失敗時は無効な印（matches=false）になり、正常時は同長上書きを検知する
+#[test]
+fn from_read_poisons_torn_reads_and_matches_valid_reads() {
+    use lensbench_core::vfs::{self, Fs as _, MemFs, PathStamp};
+
+    let mem = Arc::new(MemFs::default());
+    mem.write(Path::new("/a.txt"), b"old").unwrap();
+    let pre = mem.stamp(Path::new("/a.txt")).ok();
+    mem.write(Path::new("/a.txt"), b"new").unwrap();
+    let post = mem.stamp(Path::new("/a.txt")).ok();
+
+    vfs::with(mem.clone(), || {
+        let torn = PathStamp::from_read("/a.txt", pre, post, b"old");
+        assert!(!torn.is_valid());
+        assert!(!torn.matches());
+
+        let missing = PathStamp::from_read("/a.txt", None, post, b"new");
+        assert!(!missing.is_valid());
+        assert!(!missing.matches());
+
+        let (bytes, valid) = vfs::read_stamped("/a.txt").unwrap();
+        assert_eq!(bytes, b"new");
+        assert!(valid.is_valid());
+        assert!(valid.matches());
+
+        // 同じ長さの上書きでも無効化される
+        vfs::write("/a.txt", b"xyz").unwrap();
+        assert!(!valid.matches());
+    });
+}
+
+/// MemFs のフォルダ印は中のファイル追加・更新・削除をすべて検知する
+#[test]
+fn memfs_dir_stamp_invalidates_on_add_overwrite_and_remove() {
+    use lensbench_core::vfs::{self, PathStamp};
+
+    let mem = Arc::new(vfs::MemFs::default());
+    vfs::with(mem, || {
+        let empty = PathStamp::capture("/cat");
+        assert!(empty.is_valid());
+        assert!(empty.matches());
+
+        vfs::write("/cat/A.agf", b"111").unwrap();
+        assert!(!empty.matches());
+
+        let with_file = PathStamp::capture("/cat");
+        assert!(with_file.is_valid());
+        assert!(with_file.matches());
+
+        vfs::write("/cat/A.agf", b"222").unwrap();
+        assert!(!with_file.matches());
+
+        let updated = PathStamp::capture("/cat");
+        assert!(updated.matches());
+        vfs::remove_file("/cat/A.agf").unwrap();
+        assert!(!updated.matches());
+    });
+}
+
+/// recording_stamps は par::map の作業スレッド上の読み込みも漏れなく記録し、途中書き換えを検知して無効化する
+#[test]
+fn recording_stamps_captures_parallel_par_reads_and_poisons_conflicts() {
+    use lensbench_core::{par, vfs};
+
+    let mem = Arc::new(vfs::MemFs::default());
+    vfs::with(mem, || {
+        let paths: Vec<PathBuf> = (0..4)
+            .map(|i| PathBuf::from(format!("/p{i}.txt")))
+            .collect();
+        for (i, p) in paths.iter().enumerate() {
+            vfs::write(p, format!("v{i}")).unwrap();
+        }
+        let (reads, stamps) = vfs::recording_stamps(|| par::map(&paths, |p| vfs::read(p).unwrap()));
+        assert_eq!(reads.len(), 4);
+        assert_eq!(stamps.len(), 4);
+        assert!(stamps.iter().all(|s| s.is_valid() && s.matches()));
+
+        // 同じ recording_stamps の間に別の中身に書き換わったらそのパスの印は無効（poisoned）になる
+        let (_, conflict_stamps) = vfs::recording_stamps(|| {
+            let _ = vfs::read("/p0.txt").unwrap();
+            vfs::write("/p0.txt", b"changed").unwrap();
+            let _ = vfs::read("/p0.txt").unwrap();
+        });
+        let p0 = conflict_stamps
+            .iter()
+            .find(|s| s.path() == Path::new("/p0.txt"))
+            .unwrap();
+        assert!(!p0.is_valid());
+        assert!(!p0.matches());
+    });
 }

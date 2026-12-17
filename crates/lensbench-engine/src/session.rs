@@ -21,7 +21,7 @@ use lensbench_export::d2::Plane;
 use lensbench_formats::zmx_write;
 use serde_json::{json, Map, Value};
 
-use crate::load::{read_file_notes, Faces, ReadFile, SysSpec as LoadSpec};
+use crate::load::{Faces, ReadFile, SysSpec as LoadSpec};
 use lensbench_project::open::Source;
 use lensbench_project::retarget::Retarget;
 use lensbench_project::{BlockSpans, FaceId};
@@ -182,6 +182,8 @@ pub struct Session {
     pub(crate) id: u64,
     /// 場の計算の既定（ガラス・マクロのフォルダ、拡張の表。[`Scope`]）
     scope: Scope,
+    /// `read_file_notes` の直前キャッシュと同時読み込みの合流（Preview と Load の二重展開を防ぐ）
+    read_cache: read_cache::ReadCache,
 }
 
 /// 場ごとの計算の既定。None の項目はプロセスの既定（入口が環境変数・登録で決めたもの）を使う。
@@ -275,6 +277,7 @@ impl Session {
             rev: AtomicU64::new(0),
             gui: Mutex::new(None),
             scope,
+            read_cache: Default::default(),
         }
     }
 
@@ -347,7 +350,7 @@ impl Session {
 
     /// 系を読んで場に置く（起動の引数で与えた系。要求で与えたパスの扱いは当てない）
     pub fn open(&self, spec: LoadSpec, threads: Option<usize>) -> lensbench_core::Result<()> {
-        let r = lensbench_core::with_threads(threads, || read_file_notes(&spec))?;
+        let r = lensbench_core::with_threads(threads, || self.read_cached(&spec, false, false))?;
         store(self, r, spec);
         Ok(())
     }
@@ -489,6 +492,7 @@ pub mod doc;
 pub use answer::Answer;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use doc::sweep_work_dirs;
+mod read_cache;
 #[doc(hidden)]
 pub mod request;
 mod run;
@@ -1085,7 +1089,7 @@ impl Session {
 /// [`Session::preview`]（読み込んだ系は変えない）
 fn preview_of(sess: &Session, load: &LoadReq, opts: &LayoutReq) -> Result<Value, RpcErr> {
     let spec = load.spec(sess)?;
-    let r = read_file_notes(&spec)?;
+    let r = sess.read_cached(&spec, false, false)?;
     let mut v = layout_with(&r.sys, &spec, opts, None, r.detector.as_ref())?;
     // 要素ごとの面の範囲（GUI の組合せの図・レンズデータの要素の行）
     v["blocks"] = json!(r.blocks);
@@ -1186,13 +1190,16 @@ pub(crate) fn with_source<R>(
         spec,
         src,
         faces,
+        detector,
         log,
         ..
     } = sess.current_full()?;
     let r = |s: System, to: &[Option<FaceId>], l: &str, n: &mut Vec<String>| {
         replay(s, &log, (&faces, to), l, n)
     };
-    Ok(f(&crate::source::FileSource::loaded(&spec, src, &sys, &r)))
+    Ok(f(
+        &crate::source::FileSource::loaded(&spec, src, &sys, &r).with_detector(detector)
+    ))
 }
 
 fn is_zmx(f: &Path) -> bool {

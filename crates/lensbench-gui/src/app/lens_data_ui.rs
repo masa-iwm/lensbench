@@ -395,10 +395,7 @@ impl Core {
             self.info(n);
         }
         if !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
+            self.build_doc();
         }
     }
 

@@ -247,6 +247,7 @@ pub(super) struct NewSnap {
     file: Option<PathBuf>,
     summary: Option<Value>,
     built: Option<Value>,
+    built_key: Option<super::follow::DocKey>,
     built_combo: crate::combo_doc::Snap,
     combo_path: Option<PathBuf>,
     doc_path: Option<PathBuf>,
@@ -510,6 +511,7 @@ impl Core {
             file: self.d.loc.file.take(),
             summary: self.d.sys.summary.take(),
             built: self.d.loc.built.take(),
+            built_key: self.d.loc.built_key.take(),
             built_combo: std::mem::take(&mut self.d.loc.built_combo),
             combo_path: self.d.loc.combo_path.take(),
             doc_path: self.d.loc.doc_path.take(),
@@ -596,6 +598,7 @@ impl Core {
         self.d.combo_hist.serve_keep = false;
         self.d.serve_hist.clear();
         self.d.loc.built = n.built;
+        self.d.loc.built_key = n.built_key;
         self.d.loc.built_combo = n.built_combo;
         self.d.loc.combo_path = n.combo_path;
         self.d.loc.doc_path = n.doc_path;

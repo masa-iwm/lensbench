@@ -183,10 +183,7 @@ impl Core {
         self.d.combo_hist.from_serve = true;
         self.info(tr("The combination was changed through serve"));
         if !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
+            self.build_doc();
         }
     }
 
@@ -226,7 +223,7 @@ impl Core {
             return None;
         }
         let k = norm(p);
-        if changed && k == self.d.loc.built.as_ref().and_then(norm) {
+        if changed && k.as_ref() == self.d.loc.built_key.as_ref() && self.d.loc.built.is_some() {
             return None;
         }
         // 前に組んだ文書なら、そのときの見え方
@@ -236,32 +233,52 @@ impl Core {
         let truth = lensbench_docedit::doc_open::open(p, &self.d.work).ok()?;
         Some(crate::combo_doc::DocMark { truth, view })
     }
+
+    /// 組合せの文書からプロジェクトを組む（正規化済みの鍵を `Project::from_json` なしで作り直す）
+    pub(super) fn build_doc(&mut self) {
+        let p = self.d.doc.project();
+        let k = norm_serialized(&p);
+        self.build_combo_with(p, Some(k));
+    }
 }
 
 /// 文書を比べる鍵: 型で読み直した JSON（書き方の違い（既定の値の有無・数の書き方・鍵の順）を比べない）を書き出した
 /// 文字列とその hash。組むたびに [`super::doc_loc::DocLoc::made`] の履歴（[`super::doc_loc::MADE_MAX`] 個まで）と
 /// 比べるので、JSON の木どうしではなく hash から比べる（面の多い系では、木の比べが値を変えた直後のフレームの大半を
 /// 占めていた）
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct DocKey {
     hash: u64,
     text: String,
 }
 
-/// 文書 v（プロジェクトの JSON）の比べの鍵。プロジェクトとして読めなければ None
-pub(super) fn norm(v: &Value) -> Option<DocKey> {
+impl DocKey {
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+/// 型で書き出した直後のプロジェクト JSON（すでに既定値が省かれた正規の形）から比べの鍵を作る
+pub(super) fn norm_serialized(v: &Value) -> DocKey {
     use std::hash::{Hash as _, Hasher as _};
-    let p = lensbench_project::Project::from_json(&v.to_string()).ok()?;
-    let mut v = serde_json::to_value(p).ok()?;
+    let mut v = v.clone();
     // 型の中の自由な表（Map）は読んだ順のまま。木の比べ（順によらない）と同じになるように並べる
     v.sort_all_objects();
     let text = v.to_string();
     let mut h = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut h);
-    Some(DocKey {
+    DocKey {
         hash: h.finish(),
         text,
-    })
+    }
+}
+
+/// 文書 v（プロジェクトの JSON）の比べの鍵。プロジェクトとして読めなければ None
+pub(super) fn norm(v: &Value) -> Option<DocKey> {
+    // doc_mark 比較用の正規化鍵であり、未知の鍵などがあっても同じ構造なら同じ鍵を返す意図で型を通す
+    let p: lensbench_project::Project = serde_json::from_value(v.clone()).ok()?;
+    let v = serde_json::to_value(p).ok()?;
+    Some(norm_serialized(&v))
 }
 
 #[cfg(test)]
@@ -285,5 +302,81 @@ mod tests {
         assert_eq!(ab, ba);
         assert_ne!(ab, other);
         assert_eq!(norm(&p), norm(&p.clone()));
+    }
+
+    #[test]
+    fn norm_serialized_matches_norm() {
+        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/projects/P17_zoom_three_groups.json");
+        let p =
+            lensbench_project::Project::from_json(&std::fs::read_to_string(f).unwrap()).unwrap();
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(Some(norm_serialized(&v)), norm(&v));
+    }
+
+    /// 群・BS・検出器・surface_edits を含む構成でも、norm_serialized(&doc.project()) と norm が一致する
+    #[test]
+    fn norm_serialized_matches_norm_with_complex_blocks() {
+        let raw = json!({
+            "wavelengths": [{ "um": 0.5875618 }],
+            "aperture": { "type": "epd", "value": 4.0 },
+            "blocks": [
+                { "type": "stop", "semi": 2.0 },
+                { "type": "air", "t": 5.0 },
+                {
+                    "type": "group",
+                    "id": "G1",
+                    "blocks": [
+                        {
+                            "type": "lens",
+                            "id": "L1",
+                            "source": {
+                                "surfaces": [
+                                    { "radius": 40.0, "t": 4.0, "medium": "N-BK7", "semi": 8.0 },
+                                    { "radius": -60.0, "semi": 8.0 }
+                                ]
+                            },
+                            "surface_edits": [
+                                { "surface": 0, "set": { "radius": 42.0 } }
+                            ]
+                        },
+                        { "type": "air", "id": "A1", "t": 3.0 }
+                    ]
+                },
+                {
+                    "type": "splitter",
+                    "id": "BS1",
+                    "form": "cube",
+                    "size": 20.0,
+                    "glass": "N-BK7",
+                    "angle": [45.0, 0.0],
+                    "arm": "r",
+                    "ports": {
+                        "b": [
+                            { "type": "air", "t": 15.0 },
+                            {
+                                "type": "camera",
+                                "id": "DET_B",
+                                "sensor": { "pixel_um": 5.0, "pixels": [16, 16], "qe": 0.6 }
+                            }
+                        ],
+                        "c": [
+                            { "type": "air", "t": 25.0 },
+                            {
+                                "type": "camera",
+                                "id": "DET_MAIN",
+                                "sensor": { "pixel_um": 5.0, "pixels": [32, 32], "qe": 0.6 }
+                            }
+                        ]
+                    }
+                }
+            ]
+        });
+        let mut doc = crate::combo_doc::ComboDoc::of_json(&raw, std::path::Path::new("."));
+        let proj_val = doc.project();
+        assert_eq!(Some(norm_serialized(&proj_val)), norm(&proj_val));
+        let mut with_extra = proj_val.clone();
+        with_extra["blocks"][2]["blocks"][0]["unknown_extra"] = json!(123);
+        assert_eq!(norm(&proj_val), norm(&with_extra));
     }
 }
