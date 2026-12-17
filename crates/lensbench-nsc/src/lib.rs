@@ -723,7 +723,7 @@ impl<'a> Tracer<'a> {
                         let rank = |f: usize| (!matches!(faces[f].shape, Shape::Optical { .. }), f);
                         rank(i) < rank(bi)
                     } else {
-                        h.t < b.t
+                        h.t < b.t || (h.t == b.t && i < bi)
                     }
                 });
                 if better {

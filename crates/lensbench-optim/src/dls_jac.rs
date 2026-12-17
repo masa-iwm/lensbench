@@ -18,8 +18,12 @@ pub(super) struct JacCache {
     shifted: Vec<OnceLock<Option<System>>>,
     /// (構成, 変数) ごとの、変数を −刻みだけずらした系（光線の始め方の微分の中心差分、[`JacCache::pair`]）
     shifted_m: Vec<OnceLock<Option<System>>>,
+    /// 並列計算の前に求めた (構成, 視野, 波長) ごとの元の系の開始の光線（ロックなしで読む）
+    pre_launch: Vec<(LaunchKey, Launch)>,
     /// (構成, 視野, 波長) ごとの元の系の開始の光線（求まらなければ None）
     launch: Mutex<Vec<(LaunchKey, Launch)>>,
+    /// 並列計算の前に求めた (構成, 変数) ごとの [`JacCache::launch_moves`] の答え（ロックなしで読む）
+    pre_moves: Vec<Vec<(FieldSel, Option<usize>, bool)>>,
     /// (構成, 変数, 視野, 波長の指定) ごとの [`JacCache::launch_moves`] の答え
     moves: Mutex<Vec<(MovesKey, bool)>>,
     /// 構成ごとの射出瞳の微分
@@ -31,15 +35,185 @@ type LaunchKey = (usize, FieldSel, usize);
 type Launch = Option<Arc<Vec<f64>>>;
 type MovesKey = (usize, usize, FieldSel, Option<usize>);
 
+/// 項が光線の始め方に依存するときの (視野, 波長)
+fn term_launch_fw(k: &TermKind) -> Option<(FieldSel, Option<usize>)> {
+    match k {
+        TermKind::Spot { field, wave, .. }
+        | TermKind::Wavefront { field, wave, .. }
+        | TermKind::Centroid { field, wave, .. }
+        | TermKind::Ray { field, wave, .. }
+        | TermKind::RayPath { field, wave, .. }
+        | TermKind::ParaxRay { field, wave, .. }
+        | TermKind::FNum { field, wave, .. }
+        | TermKind::Opd { field, wave, .. } => Some((*field, *wave)),
+        _ => None,
+    }
+}
+
 impl JacCache {
     pub(super) fn new(nc: usize, nv: usize) -> JacCache {
         JacCache {
             nv,
             shifted: (0..nc * nv).map(|_| OnceLock::new()).collect(),
             shifted_m: (0..nc * nv).map(|_| OnceLock::new()).collect(),
+            pre_launch: Vec::new(),
             launch: Mutex::new(Vec::new()),
+            pre_moves: vec![Vec::new(); nc * nv],
             moves: Mutex::new(Vec::new()),
             pupil: (0..nc).map(|_| Mutex::new(HashMap::new())).collect(),
+        }
+    }
+
+    /// ヤコビアンの各項が同時に同じ順で `OnceLock` を奪い合わないよう、必要な ±h の系・開始光線の判定・射出瞳の微分を
+    /// 変数ごとに並列に前計算して埋める
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn prepare(
+        &mut self,
+        sys: &[System],
+        vars: &[super::Var],
+        x: &[f64],
+        steps: &[f64],
+        terms: &[super::Term],
+        acts: &[Vec<usize>],
+        eligible: &[bool],
+    ) {
+        if !eligible.iter().any(|&e| e) {
+            return;
+        }
+        let nc = sys.len();
+        let nv = self.nv;
+        let mut need_cfg = vec![false; nc];
+        let mut need_shift = vec![false; nc * nv];
+        let mut fw_jobs: Vec<(usize, FieldSel, Option<usize>)> = Vec::new();
+        let mut launch_jobs: Vec<(usize, FieldSel, usize)> = Vec::new();
+        let mut move_jobs: Vec<(usize, usize, FieldSel, Option<usize>)> = Vec::new();
+        let mut pupil_jobs: Vec<(usize, Param)> = Vec::new();
+        let mut fw_seen: Vec<Vec<usize>> = Vec::new();
+
+        for (ti, t) in terms.iter().enumerate() {
+            if !eligible[ti] {
+                continue;
+            }
+            let c = t.config;
+            need_cfg[c] = true;
+            let fw_idx = term_launch_fw(&t.kind).map(|(field, wave)| {
+                if let Some(idx) = fw_jobs
+                    .iter()
+                    .position(|e| e.0 == c && e.1 == field && e.2 == wave)
+                {
+                    idx
+                } else {
+                    let idx = fw_jobs.len();
+                    fw_jobs.push((c, field, wave));
+                    fw_seen.push(Vec::new());
+                    for w in waves_with_primary(&sys[c], wave) {
+                        if !launch_jobs
+                            .iter()
+                            .any(|e| e.0 == c && e.1 == field && e.2 == w)
+                        {
+                            launch_jobs.push((c, field, w));
+                        }
+                    }
+                    idx
+                }
+            });
+            let needs_pupil = matches!(t.kind, TermKind::Wavefront { .. } | TermKind::Opd { .. });
+            for &q in &acts[ti] {
+                if !vars[q].plain_in(c) {
+                    continue;
+                }
+                need_shift[c * nv + q] = true;
+                if let Some(idx) = fw_idx {
+                    if !fw_seen[idx].contains(&q) {
+                        fw_seen[idx].push(q);
+                        let (_, field, wave) = fw_jobs[idx];
+                        move_jobs.push((c, q, field, wave));
+                    }
+                }
+                if needs_pupil {
+                    let p = vars[q].param;
+                    if !pupil_jobs.iter().any(|e| e.0 == c && e.1 == p) {
+                        pupil_jobs.push((c, p));
+                    }
+                }
+            }
+        }
+
+        let cfgs: Vec<usize> = (0..nc).filter(|&c| need_cfg[c]).collect();
+        lensbench_core::par::map(&cfgs, |&c| {
+            let _ = sys[c].frames();
+            let _ = sys[c].paraxial();
+        });
+
+        self.pre_launch = lensbench_core::par::map(&launch_jobs, |&(c, field, w)| {
+            (
+                (c, field, w),
+                launch_of(&sys[c], field, w).ok().map(Arc::new),
+            )
+        });
+
+        let shift_jobs: Vec<(usize, usize)> = (0..nc)
+            .flat_map(|c| (0..nv).map(move |q| (c, q)))
+            .filter(|&(c, q)| need_shift[c * nv + q])
+            .collect();
+        lensbench_core::par::map(&shift_jobs, |&(c, q)| {
+            let s = &sys[c];
+            let p = vars[q].param;
+            let opt = s.with_params_fast(&[(p, x[q] + steps[q])]).ok();
+            if let Some(ref s2) = opt {
+                let _ = s2.frames();
+                let _ = s2.paraxial();
+            }
+            let _ = self.shifted[c * nv + q].set(opt);
+        });
+
+        let pre_launch = &self.pre_launch;
+        let shifted = &self.shifted;
+        let move_results = lensbench_core::par::map(&move_jobs, |&(c, q, field, wave)| {
+            let s = &sys[c];
+            let s2 = shifted[c * nv + q]
+                .get()
+                .expect("shifted pre-populated")
+                .as_ref();
+            let m = match s2 {
+                None => true,
+                Some(s2) => launch_differs(waves_with_primary(s, wave), |w| {
+                    let base = pre_launch
+                        .iter()
+                        .find(|e| e.0 == (c, field, w))
+                        .and_then(|e| e.1.clone())?;
+                    Some((base, launch_of(s2, field, w).ok()?))
+                }),
+            };
+            (c, q, field, wave, m)
+        });
+        for (c, q, field, wave, m) in move_results {
+            self.pre_moves[c * nv + q].push((field, wave, m));
+        }
+
+        let shift_m_jobs: Vec<(usize, usize)> = shift_jobs
+            .into_iter()
+            .filter(|&(c, q)| {
+                super::launch::chainable(vars[q].param)
+                    && self.shifted[c * nv + q].get().is_some_and(Option::is_some)
+                    && self.pre_moves[c * nv + q].iter().any(|&(_, _, m)| m)
+            })
+            .collect();
+        lensbench_core::par::map(&shift_m_jobs, |&(c, q)| {
+            let s = &sys[c];
+            let p = vars[q].param;
+            let opt = s.with_params_fast(&[(p, x[q] - steps[q])]).ok();
+            if let Some(ref sb) = opt {
+                let _ = sb.frames();
+                let _ = sb.paraxial();
+            }
+            let _ = self.shifted_m[c * nv + q].set(opt);
+        });
+
+        if !pupil_jobs.is_empty() {
+            lensbench_core::par::map(&pupil_jobs, |&(c, p)| {
+                let _ = pupil_d(&sys[c], p, Some(&self.pupil[c]));
+            });
         }
     }
 
@@ -51,6 +225,9 @@ impl JacCache {
         w: usize,
     ) -> Option<Arc<Vec<f64>>> {
         let key = (c, field, w);
+        if let Some((_, v)) = self.pre_launch.iter().find(|e| e.0 == key) {
+            return v.clone();
+        }
         if let Some((_, v)) = self.launch.lock_ok().iter().find(|e| e.0 == key) {
             return v.clone();
         }
@@ -91,17 +268,15 @@ impl JacCache {
         v: f64,
         h: f64,
     ) -> bool {
-        let (field, wave) = match k {
-            TermKind::Spot { field, wave, .. }
-            | TermKind::Wavefront { field, wave, .. }
-            | TermKind::Centroid { field, wave, .. }
-            | TermKind::Ray { field, wave, .. }
-            | TermKind::RayPath { field, wave, .. }
-            | TermKind::ParaxRay { field, wave, .. }
-            | TermKind::FNum { field, wave, .. }
-            | TermKind::Opd { field, wave, .. } => (*field, *wave),
-            _ => return true,
+        let Some((field, wave)) = term_launch_fw(k) else {
+            return true;
         };
+        if let Some(&(_, _, m)) = self.pre_moves[c * self.nv + q]
+            .iter()
+            .find(|e| e.0 == field && e.1 == wave)
+        {
+            return m;
+        }
         let key = (c, q, field, wave);
         if let Some((_, m)) = self.moves.lock_ok().iter().find(|e| e.0 == key) {
             return *m;

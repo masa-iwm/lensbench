@@ -73,17 +73,27 @@ pub(super) fn spot_term(
     let rec = ps.is_some();
     let np = ps.map_or(0, |p| p.len());
     // 像面の位置とけられ（微分が要るときだけ記録つきの Trace から写す）
+    let per: Vec<(RayBuf, Option<Vec<f64>>)> =
+        lensbench_core::par::try_map(&ws, |&w| -> Result<_> {
+            if let Some(ps) = ps {
+                let t = trace_pupil(s, field, px, py, w, rec, keep)?;
+                let g = ps.land(s, &t, field, (px, py), w, spot_sel(s))?;
+                let mut b = RayBuf::with_cols(img_cols(s));
+                b.fill_from(&t);
+                Ok((b, Some(g)))
+            } else {
+                Ok((
+                    trace_pupil_cols(s, field, px, py, w, keep, img_cols(s))?,
+                    None,
+                ))
+            }
+        })?;
     let mut traces: Vec<RayBuf> = Vec::with_capacity(ws.len());
-    let mut grads = Vec::with_capacity(ws.len());
-    for &w in &ws {
-        if let Some(ps) = ps {
-            let t = trace_pupil(s, field, px, py, w, rec, keep)?;
-            grads.push(ps.land(s, &t, field, (px, py), w, spot_sel(s))?);
-            let mut b = RayBuf::with_cols(img_cols(s));
-            b.fill_from(&t);
-            traces.push(b);
-        } else {
-            traces.push(trace_pupil_cols(s, field, px, py, w, keep, img_cols(s))?);
+    let mut grads: Vec<Vec<f64>> = Vec::with_capacity(ws.len());
+    for (b, g) in per {
+        traces.push(b);
+        if let Some(g) = g {
+            grads.push(g);
         }
     }
     // 重み（spot() と同じ: 単色は波長の重みによらない）

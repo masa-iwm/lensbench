@@ -581,7 +581,46 @@ impl Problem {
             .zip(x)
             .map(|(v, &xv)| self.fd_rel * xv.abs().max(typical(v.param.kind)))
             .collect();
-        let cache = JacCache::new(self.configs.len(), nv);
+        let mut cache = JacCache::new(self.configs.len(), nv);
+        let acts: Vec<Vec<usize>> = self
+            .terms
+            .iter()
+            .map(|t| {
+                let s = &sys[t.config];
+                // 構成で無視している面だけを動かす変数は効かない（列は 0。追い直さない）
+                (0..nv)
+                    .filter(|&q| {
+                        let v = &self.vars[q];
+                        v.acts(t.config)
+                            && !(traced_only(&t.kind)
+                                && v.plain_in(t.config)
+                                && jac::inert(s, v.param))
+                    })
+                    .collect()
+            })
+            .collect();
+        let eligible: Vec<bool> = self
+            .terms
+            .iter()
+            .enumerate()
+            .map(|(ti, t)| {
+                let s = &sys[t.config];
+                let min_cols =
+                    if self.analytic_min > 0 && s.surfaces.len() >= ANALYTIC_LARGE_SURFACES {
+                        self.analytic_min.max(3)
+                    } else {
+                        self.analytic_min
+                    };
+                self.jac == JacMode::Auto
+                    && !matches!(
+                        t.kind,
+                        TermKind::Spread { .. } | TermKind::Diff { .. } | TermKind::User(_)
+                    )
+                    && acts[ti].len() >= min_cols
+                    && supports_analytic(s, &t.kind)
+            })
+            .collect();
+        cache.prepare(&sys, &self.vars, x, &steps, &self.terms, &acts, &eligible);
         // 項ごと: 残差・0 でありうる列 cols（昇順）とその列だけの J（[残差][cols]）・差分が要る変数
         struct Part {
             r: Vec<f64>,
@@ -598,16 +637,11 @@ impl Problem {
                 self.j[i * self.cols.len() + c] = v;
             }
         }
-        let parts: Vec<Part> = map_maybe_par(&self.terms, |t| {
+        let term_idx: Vec<usize> = (0..self.terms.len()).collect();
+        let parts: Vec<Part> = map_maybe_par(&term_idx, |&ti| {
+            let t = &self.terms[ti];
             let s = &sys[t.config];
-            // 構成で無視している面だけを動かす変数は効かない（列は 0。追い直さない）
-            let act: Vec<usize> = (0..nv)
-                .filter(|&q| {
-                    let v = &self.vars[q];
-                    v.acts(t.config)
-                        && !(traced_only(&t.kind) && v.plain_in(t.config) && jac::inert(s, v.param))
-                })
-                .collect();
+            let act = acts[ti].clone();
             if let Some(r) = cross::value(&sys, &t.kind, self.stopped_as_vignetted) {
                 let r = r?;
                 let fd: Vec<usize> = (0..nv).filter(|&q| cross::moves(self, q)).collect();
@@ -658,10 +692,7 @@ impl Problem {
             } else {
                 self.analytic_min
             };
-            let mut analytic: Vec<(usize, Option<Shift>)> = if self.jac == JacMode::Auto
-                && act.len() >= min_cols
-                && supports_analytic(s, &t.kind)
-            {
+            let mut analytic: Vec<(usize, Option<Shift>)> = if eligible[ti] {
                 act.iter()
                     .copied()
                     .filter(|&q| self.vars[q].plain_in(t.config))

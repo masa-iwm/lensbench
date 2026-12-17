@@ -10,7 +10,7 @@ use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::landing::Sel;
 use lensbench_core::param::{Kind, Param};
-use lensbench_core::system::{FieldSel, System, Trace};
+use lensbench_core::system::{Aiming, FieldSel, System, Trace};
 
 /// 項の解析的な微分の変数（パラメータ）と、光線の始め方を動かす変数の ±h の系
 pub(super) struct Dp<'a> {
@@ -33,10 +33,39 @@ impl<'a> Dp<'a> {
         let n = px.len();
         let np = self.ps.len();
         let mut d = vec![0.0; n * np * 6];
-        for (q, sh) in self.shift.iter().enumerate() {
-            let Some((a, b, h)) = sh else {
-                continue;
-            };
+        let active: Vec<(usize, &System, &System, f64)> = self
+            .shift
+            .iter()
+            .enumerate()
+            .filter_map(|(q, sh)| sh.map(|(a, b, h)| (q, a, b, h)))
+            .collect();
+        if active.is_empty() {
+            return Ok(d);
+        }
+        if !lensbench_core::par::sequential()
+            && active.len() >= 2
+            && (n >= 4 || active[0].1.aiming != Aiming::Off)
+        {
+            let cols: Vec<(usize, Vec<f64>)> =
+                lensbench_core::par::try_map(&active, |&(q, a, b, h)| -> Result<_> {
+                    let (sa, sb) = (starts(a, field, px, py, w)?, starts(b, field, px, py, w)?);
+                    let mut col = vec![0.0; n * 6];
+                    for i in 0..n {
+                        for c in 0..6 {
+                            col[i * 6 + c] = (sa[i * 6 + c] - sb[i * 6 + c]) / (2.0 * h);
+                        }
+                    }
+                    Ok((q, col))
+                })?;
+            for (q, col) in cols {
+                for i in 0..n {
+                    d[(i * np + q) * 6..(i * np + q + 1) * 6]
+                        .copy_from_slice(&col[i * 6..(i + 1) * 6]);
+                }
+            }
+            return Ok(d);
+        }
+        for &(q, a, b, h) in &active {
             let (sa, sb) = (starts(a, field, px, py, w)?, starts(b, field, px, py, w)?);
             for i in 0..n {
                 for c in 0..6 {
