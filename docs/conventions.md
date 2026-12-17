@@ -8,11 +8,11 @@ CLI・serve・Python・GUI・プラグインで共通の約束。解析ごとの
 | --- | --- | --- |
 | 視野・波長 | 1 | `--field 2`、`{"wave": 1}`、Python の `field=2` |
 | 面 | 0（物体面が 0。OpticStudio と同じ） | `3.t`（面 3 の厚み）、`surface: 5` |
-| 玉・構成（多重構成） | 1 | `lens: 2`、optimize の `vars[].configs: [1, 3]` |
+| レンズ・構成（多重構成） | 1 | `lens: 2`、optimize の `vars[].configs: [1, 3]` |
 
 範囲の外の番号は「視野 9 はありません（1〜3）」の形のエラー（`data.kind = "invalid"`、Python は `lensbench.InvalidError`）。
 Rust の `lensbench_core` の中（`FieldSel::Index`・`Waves::One`・`System::fields` の添え字）だけは 0 始まり。
-利用者の波長の番号は `lensbench_core::waves::index`・`index_opt`（1 始まり → 0 始まり）を通し、どの口でも
+ユーザーの波長の番号は `lensbench_core::waves::index`・`index_opt`（1 始まり → 0 始まり）を通し、どの口でも
 「波長 9 はありません（1〜3）」の同じ文にする。
 
 プラグインの `field` は、数 1 つなら視野の番号（1 始まり）、2 つの並びなら正規化視野 (hx, hy)。
@@ -23,7 +23,7 @@ Rust の `lensbench_core` の中（`FieldSel::Index`・`Waves::One`・`System::f
   座標ブレークは `id:cbi`、鏡・光束の `turn` で戻る道の面は `id:i:back`（i は往きと同じ番号）、同じ向きに 2 回目以降に通る面は
   `id:i:p1` … `id:i:back:p1` …。取り込み（`import`）の中のブロックは道で `T/L2:1`（入れ子は `T/U/L2:1`）、取り込み自身の面の番号で
   `T:3` とも書ける。光束（状態）を替えて面の番号が変わっても、同じ名前で同じ面を指せる
-- 面のコメント（前後の空白と大文字小文字は区別しない。同じコメントの面が 2 つ以上あれば誤り）
+- 面のコメント（前後の空白と大文字小文字は区別しない。同じコメントの面が 2 つ以上あればエラー）
 - 面を並べる引数（`trace` の `surface` など）は番号・名前をカンマで区切る（`3,L1:0:back`）
 
 ## 省いたとき
@@ -44,6 +44,6 @@ Rust の `lensbench_core` の中（`FieldSel::Index`・`Waves::One`・`System::f
 | 周波数 | cycles/mm | `unit` は `"cycles/mm"` |
 | 角度（視野・傾き） | 度 | 解析の引数の説明に [deg] |
 
-アフォーカル像空間（`afocal`）では、像の位置は角度の単位（システムの設定、既定は mrad）、周波数は cycles/角度の単位で、`unit` にその名前が入る。
+アフォーカル像空間（`afocal`）では、像の位置は角度の単位（システムの設定、デフォルトは mrad）、周波数は cycles/角度の単位で、`unit` にその名前が入る。
 
 前の版はスポット・PSF の `unit` を `"lens"`（意味は mm）と書いていた（[壊れる変更](changes.md)）。

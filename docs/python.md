@@ -35,10 +35,10 @@
 - **4.1**: 足したもの: 解析のメソッド `System.dispersion`（1 本の光線の群路長・GDD・TOD）・`System.curvature_centers`（見かけの曲率中心）・
   `System.bom`（部品表。プロジェクトのファイルからは `System.run_file(path, "bom")`）、スクリプトのパネルの `lensbench_client.jobs(commands, parallel=…)`
 - **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に
-  した（意味が逆。`analyze` が False の光束が既定の組から外れる）。`from_project` に渡す辞書は版 2 の書式
+  した（意味が逆。`analyze` が False の光束がデフォルトの組から外れる）。`from_project` に渡す辞書は版 2 の書式
   （[壊れる変更](changes.md)）。足したもの: Python の関数を面にする `register_surface(name, func, params=None)`・`unregister_surface(name)`
   （[Python の手引き](python-guide.md)）と、ビルドの身元 `lensbench.__build__`（どのコミットから組んだモジュールかを結果やキャッシュの鍵に残す）
-- **3.0**: 解析の登録簿の解析は全部 `System` のメソッドになった（名前の `-` を `_` に。引数・既定値・説明は登録簿の定義から作る）。
+- **3.0**: 解析の登録簿の解析は全部 `System` のメソッドになった（名前の `-` を `_` に。引数・デフォルト値・説明は登録簿の定義から作る）。
   名前で回すのは `System.run(name, **settings)`・`System.run_file(path, name, **settings)`。結果は CLI の `--json` と同じ形で、数の並びは
   NumPy の配列、数だけの点の並び（psf の点など）は列の dict（`raw=True` で CLI の JSON のままのリスト）。互換を壊すもの:
   - 手書きだった `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf`・`psf`・`huygens_psf`・`rms`・`cardinal`・`mech_check` は、
@@ -54,32 +54,32 @@
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
 - **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルの系で登録簿の解析を走らせる。
   CLI の同じ名前のサブコマンドと同じで、プロジェクトのほかの光束・経路・構成も読む。例: 非順次の追跡 `nsc`）を追加
-- **2.11**: 機構部品で光線をけるかの設定 `System.mech_clip`（既定 True。プロジェクト・系ファイルの `mech_clip`）を追加。
-  True なら光線の追跡（すべての解析）で機構部品の穴の外に出た光線をける。機構部品の無い系では何も変わらない
+- **2.11**: 機構部品で光線をケラレさせるかの設定 `System.mech_clip`（デフォルト True。プロジェクト・系ファイルの `mech_clip`）を追加。
+  True なら光線の追跡（すべての解析）で機構部品の穴の外に出た光線をケラレさせる。機構部品の無い系では何も変わらない
 - **2.10**: プロジェクトの光束（`beams`）: `System.beams(path)`（光束の一覧の dict の list）・`System.load_beams(path, beams=None, all=False, ...)`
   （光束の名前 → System の dict。それぞれ `load(path, state=名前)` と同じ）・`System.beam_table(path, field=1, wave=None, grid=21, reference=None, all=False, ...)`
   （光束の表。CLI の `beams`・serve の解析 `beams` と同じ）
-- **2.9**: Python の関数を光源・膜・形として登録する口（試作用。Python のプロセスの中だけで、CLI・GUI からは使えない）: `register_source(name, func)`・
+- **2.9**: Python の関数を光源・コーティング・形として登録する口（試作用。Python のプロセスの中だけで、CLI・GUI からは使えない）: `register_source(name, func)`・
   `unregister_source(name)`（`func(config, wl) -> {"start", "direction", "weight"}`、波長ごとに 1 回）と、`register_coating_catalog` の `models={膜の名前: func}`
   （`func(wl, n1, n2, cos1, path, from_substrate) -> {"rs", "rp", "ts", "tp"}`。波長・屈折率・経路・向きの組ごとに cos1 の 2001 点の格子で 1 回呼び、cos1 で線形に補間する）、
   `register_shape(name, func, params=None)`・`unregister_shape(name)`（面の種類 USERSHAPE の形。`func(config, x, y) -> (z, dzdx, dzdy)` を形の準備ごとに設定 `radius`・`grid` の格子で
   1 回呼び、値と勾配の双 3 次 Hermite で引く。設定は変数にできない）。
-- **2.8**: 拡張が足した利用者定義の光源の一覧 `source_models()`（{名前: 説明}）と、光源の光線 `source_rays(system, name, config=None, wave=None, frame="object")`
+- **2.8**: 拡張が足したユーザー定義の光源の一覧 `source_models()`（{名前: 説明}）と、光源の光線 `source_rays(system, name, config=None, wave=None, frame="object")`
   （始点・方向・重みの配列の dict。start・direction をそのまま `trace_rays` に渡す）を追加（[ライブラリ（Rust）](rust.md) の `lensbench_core::usersource`）。
 - **2.7**: 像の模擬 `System.image_sim(image, ...)`（OpticStudio の Image Simulation 相当。NumPy の (高さ, 幅) か (高さ, 幅, 3) を受けて同じ形で返す）を追加。
-- **2.6**: 膜の一覧を登録する `register_coating_catalog(name, files=[], dat=None)`・`unregister_coating_catalog(name)`・
-  `coating_catalogs()` を追加。登録した膜は面の膜の名前で、.zmx の膜ファイル・膜のフォルダより先に引く（拡張の
-  `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。系は膜を一度だけ読むので、使う系を読む前に登録する。
+- **2.6**: コーティングの一覧を登録する `register_coating_catalog(name, files=[], dat=None)`・`unregister_coating_catalog(name)`・
+  `coating_catalogs()` を追加。登録したコーティングは面のコーティングの名前で、.zmx のコーティングファイル・コーティングのフォルダより先に引く（拡張の
+  `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。系はコーティングを一度だけ読むので、使う系を読む前に登録する。
 - **2.5**: 熱の構成を作る `System.make_thermal(temps, pressures=None)`（OpticStudio の Make Thermal。新しいシステムと注意の list を返す）を追加。
 - **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）とガラスの置き換え（`glass`）の引数を足した。
   返り値の dict に、回したときだけ `global_search`・`glass` のキーが付く（[最適化](optimize.md)）。`glass` の dict は候補の絞り込み
   （`max_cost`・`max_cr` …・`status`・`exclude`・`exclude_incomplete`）と近さの刻み（`nd_step`・`vd_step`・`dpgf_step`）も受ける
 - **2.3**: 多重構成の表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
   コーティングの名前の空はコーティングなし）と、構成ごとの名前を読む `System.config_names(spec)` を追加。`configs()` の材料・コーティングの行の値は名前の番号。
-- **2.2**: `huygens_psf`・`huygens_mtf` の既定の計算を速い近似（像のグリッドの区画ごとに位相と振幅を 2 次式で）にした。強度は前と
+- **2.2**: `huygens_psf`・`huygens_mtf` のデフォルトの計算を速い近似（像のグリッドの区画ごとに位相と振幅を 2 次式で）にした。強度は前と
   1e-7 程度で合う。前と同じ厳密な和は、足した引数 `exact=True` で。
-- **2.1**: MTF の `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf` に子午・球欠の向き `axes`（`"field"` が既定で子午が視野の向き、
-  `"pupil"` は前と同じく子午が瞳の y の向き）を足した。既定の値は x の成分がある視野で前と変わる。
+- **2.1**: MTF の `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf` にタンジェンシャル・サジタルの向き `axes`（`"field"` がデフォルトでタンジェンシャルが視野の向き、
+  `"pupil"` は前と同じくタンジェンシャルが瞳の y の向き）を足した。デフォルトの値は x の成分がある視野で前と変わる。
 - **2.0**: 引数の名前を CLI・serve とそろえた（用語の表は下の「引数の名前」）。互換を壊す変更で、旧名は受けない
   （全コードの見直しの破壊的変更として、非推奨の期間を置かずに変えた）:
   `load`・`from_project` の `split_path` → `beam_path`、`System.split_paths` → `System.beam_paths`、
@@ -137,19 +137,19 @@ CLI では単数形の旗を繰り返します。
 
 ### 座標
 
-- **局所座標**（既定）: 各面の頂点を原点とし、その面の傾き・偏心を当てた後の座標。`trace` の `x, y, z, l, m, n` は
-  最後の面（`last`、省くと像面）の局所座標です。
-- **大域座標**: `globals=True` で `gx, gy, gz, gl, gm, gn` も返します。基準の面はシステムの大域座標の基準面（OpticStudio の
-  Global Coordinate Reference Surface）。書き出し（STEP・glTF）も大域座標です。
-- 物体: 有限物体なら物体面の局所座標の物点 (x, y) [mm]、無限遠なら方向 (l, m, n)（`object=`、`object_of(field)`）。
+- **ローカル座標**（デフォルト）: 各面の頂点を原点とし、その面の傾き・偏心を当てた後の座標。`trace` の `x, y, z, l, m, n` は
+  最後の面（`last`、省くと像面）のローカル座標です。
+- **グローバル座標**: `globals=True` で `gx, gy, gz, gl, gm, gn` も返します。基準の面はシステムのグローバル座標の基準面（OpticStudio の
+  Global Coordinate Reference Surface）。書き出し（STEP・glTF）もグローバル座標です。
+- 物体: 有限物体なら物体面のローカル座標の物点 (x, y) [mm]、無限遠なら方向 (l, m, n)（`object=`、`object_of(field)`）。
 
 ### 瞳座標（`pupil=`）
 
 | 値 | 意味 |
 | --- | --- |
-| `"normalized"`（既定） | 正規化瞳座標（OpticStudio と同じ）。入射瞳が物体より前の有限物体系では px = 1 が絞りの −x 側を通る |
+| `"normalized"`（デフォルト） | 正規化瞳座標（OpticStudio と同じ）。入射瞳が物体より前の有限物体系では px = 1 が絞りの −x 側を通る |
 | `"signed"` | システムによって符号を揃えた正規化瞳座標（px = 1 が常に絞りの同じ側。`System.pupil_reversed` が True のシステムで normalized と逆） |
-| `"stop"` | 絞り面の局所座標 [mm]。その点を通る実光線を光線ごとに解く（エイミングによらない） |
+| `"stop"` | 絞り面のローカル座標 [mm]。その点を通る実光線を光線ごとに解く（エイミングによらない） |
 
 ## エラー
 
@@ -159,7 +159,7 @@ CLI では単数形の旗を繰り返します。
   例外の `code` は機械で見分ける符号です（例 `e.code == "glass.not_found"`。文は表示の言語で変わるので、判定には `code` を使う）。
   今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`project.bad_id`（ブロックの id に `/`・`:`・前後の空白がある、id が重なる）・`catalog.lens_not_found`（カタログに無い品）・
-`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部けられ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、既定は実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
+`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
 - 文は「種類: 内容」の形です（`不正:`・`未対応:`・`読込:`）。**面に関わるエラーには面の名札が付きます**:
   `面 番号(種類, 材料, コーティング 名前, 「コメント」)`（空の項は省く）。例:
 
@@ -171,7 +171,7 @@ CLI では単数形の旗を繰り返します。
 
 ## 解析の登録簿
 
-CLI のサブコマンド・serve の `analyze`・GUI の解析パネルと同じ解析は、名前で回せます。設定・既定値・結果の形は 1 か所の定義
+CLI のサブコマンド・serve の `analyze`・GUI の解析パネルと同じ解析は、名前で回せます。設定・デフォルト値・結果の形は 1 か所の定義
 （解析の設定の型）から作るので、どの入口でも同じです。
 
 ```python
@@ -188,7 +188,7 @@ help(lb.System.mtf)                        # 設定の説明・単位・既定�
 ```
 
 解析ごとのメソッドは、登録簿の定義（CLI のサブコマンド・serve・GUI と同じ）から import のときに作ります。引数は解析の設定を定義の順に並べたもの
-（位置でも名前でも渡せる）と、名前だけの `threads`（スレッド数）・`figure`・`raw` です。渡した設定だけを解析に渡し、省いた設定は定義の既定値です。
+（位置でも名前でも渡せる）と、名前だけの `threads`（スレッド数）・`figure`・`raw` です。渡した設定だけを解析に渡し、省いた設定は定義のデフォルト値です。
 設定の名前が Python の予約語のものは後ろに `_` を付けます（`pol_ray_trace(global_=True)`）。`System` に同じ名前の手書きのメソッドがある解析
 （`ghost`・`image_sim`・`fiber_coupling`・`beams` など。引数に配列やファイルを取るもの）は手書きのままで、登録簿の解析は `s.run(name)` で回せます。
 解析を足すと（プラグインも）、Python にも同じ名前のメソッドが出ます。
@@ -198,7 +198,7 @@ help(lb.System.mtf)                        # 設定の説明・単位・既定�
 - 数の並び（入れ子でも、長さがそろっていれば）は NumPy の配列。全部が整数なら int64、そうでなければ float64（null は NaN）
 - 数・文字列・真偽だけの dict の並び（psf・spot の点など）は、鍵ごとの列の dict（`{"x": 配列, "y": 配列, "i": 配列, ...}`）
 
-`figure=True` で、GUI の解析の窓・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
+`figure=True` で、GUI の解析のウィンドウ・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
 `figure` に入ります（図の無い解析は None。図の記述は serve と同じリストのまま）。`lb.plot_figure` で matplotlib に描けます（matplotlib は別に入れる）。
 見方（GUI の札）ごとに 1 枚の Figure を返し、`view=0` でその 1 枚だけ、`log=True` で PSF などを対数で描きます:
 
@@ -215,7 +215,7 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 ファイルの系で回す `System.run_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=False, raw=False, **settings)` は、
 プロジェクトのほかの光束・経路・構成も読めます（nsc・interference など）。
 
-`System.optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・`lb.defaults("zoom")`。試験で突き合わせています）。
+`System.optimize`・`lensbench.zoom` などの関数の引数のデフォルト値も同じ定義の値です（`lb.defaults("optimize")`・`lb.defaults("zoom")`。試験で突き合わせています）。
 
 ## 結果の型
 

@@ -23,12 +23,12 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 - 計算ごとの設定は文脈で渡す: スレッド数 `with_threads(Some(n), || ..)`、中断 `par::with_cancel(Some(&token), || ..)`、
   拡張の表（カタログの形式・面のモデル・プラグイン）`ext::with(Arc<Ext>, || ..)`、ファイルの口
   `vfs::with(Arc<dyn vfs::Fs>, || ..)`（`vfs::MemFs` に入れたファイルからシステムを読める）。どれも並列の作業のスレッドへ引き継ぐ。
-- プロジェクト（玉・群・カタログのレンズを組むシステム）は `lensbench_project::open`、CLI・serve と同じ解析の呼び出しは
+- プロジェクト（レンズ・群・カタログのレンズを組むシステム）は `lensbench_project::open`、CLI・serve と同じ解析の呼び出しは
   `lensbench_engine::Session`。
 
 ## 拡張の約束: 外のクレートから足す
 
-別のリポジトリのクレートから解析・プラグイン・検出器・利用者定義の面と形・光源・材料・膜・カタログの形式を足し、自分の exe・wheel を組める
+別のリポジトリのクレートから解析・プラグイン・検出器・ユーザー定義の面と形・光源・材料・コーティング・カタログの形式を足し、自分の exe・wheel を組める
 （DLL は使わない。静的にリンクする）。依存するのは `lensbench-sdk` 1 つ。
 
 - 足すものは `lensbench_sdk::Extensions` 1 つにまとめる: `.plugins(..)`・`.analysis(..)`・`.detector(..)`・
@@ -36,11 +36,11 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   （`gui_analysis`・`gui_detector`・`gui_translations`）、Python の関数は `lensbench_sdk::py::PyExtensions`（`py_module`）。
 - 入口に渡す: CLI は `lensbench_sdk::cli::main(ext)`、GUI は `lensbench_sdk::gui::main(ext)`、Python の拡張モジュールは
   `#[pymodule]` から `lensbench_sdk::py::module(m, ext)`。呼ぶ順の約束は無い。
-- 2 つの拡張を `merge` すると、同じ名前のもの（解析・検出器・プラグイン・面と形と光源のモデル・材料のカタログ・膜の一覧と中の膜・カタログと膜の拡張子）は誤りになる
-  （置き換えるときは後の方に `.replacing()`）。`Extensions::named(..)` の名前は誤りの文にだけ使い、サブコマンドなど
-  利用者に見える名前には入らない。
+- 2 つの拡張を `merge` すると、同じ名前のもの（解析・検出器・プラグイン・面と形と光源のモデル・材料のカタログ・コーティングの一覧と中のコーティング・カタログとコーティングの拡張子）はエラーになる
+  （置き換えるときは後の方に `.replacing()`）。`Extensions::named(..)` の名前はエラーの文にだけ使い、サブコマンドなど
+  ユーザーに見える名前には入らない。
 - 解析の図は `Analysis::figure` で図の記述（`lensbench_sdk::analysis::figure` の `Figure`・`View`・`Panel`・`Series`・`Image`・`Bars`・`Text` など）を返す。
-  GUI の解析の窓・レポート（`report --analyses`）・CLI の `--plot`・serve と Python の `figure` が同じ図を描く（GUI 側に図を描くコードは要らない）。
+  GUI の解析のウィンドウ・レポート（`report --analyses`）・CLI の `--plot`・serve と Python の `figure` が同じ図を描く（GUI 側に図を描くコードは要らない）。
 - 足し忘れは `lensbench_sdk::check(&ext)` で見つかる（GUI の見せ方の無い解析・欄の無い検出器・反転の約束を守らない面・勾配が矢高の差分と合わない形・約束を守らない材料）。
   試験で呼ぶ。
 - **約束の型** は `lensbench-sdk` が再輸出するものだけ（一覧は `crates/lensbench-sdk/API.txt`）。各クレートのほかの
@@ -68,19 +68,19 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   `Instance`（`run(&Context, &Arrays) -> Arrays`）を実装し、`Registry` に名前で登録する。`run` は状態を持たず、
   同じ `Instance` を複数スレッドから呼んでよい（`run_many`）。システムを追跡するものは `Context` でシステムとコーティングを受け取る。
   多くの方向の微分を流す解析は、任意の `linearize`（`run` と同じ出力と、入力の微分 1 方向から出力の微分を作る `Linear`）を
-  実装すると、呼ぶ側は解析を 1 回で済ませられる（既定は None）。
+  実装すると、呼ぶ側は解析を 1 回で済ませられる（デフォルトは None）。
   同梱のプラグインはワークスペース内の crate（`lensbench-analysis`）で、CLI・Python に組み込む（`lensbench plugins`）
-- `lensbench_core::usersurf`: 利用者が定義する面の口。形は頂点の平面に限り、`SurfaceModel`（名前・`prepare(&Config)`）の
+- `lensbench_core::usersurf`: ユーザーが定義する面の口。形は頂点の平面に限り、`SurfaceModel`（名前・`prepare(&Config)`）の
   `SurfaceInstance::deflect`（交点・入射方向 → 出射方向・OPD に足す光路長）と `paraxial_power`（近軸の屈折力）を実装して
   拡張の表 `lensbench_core::ext::Ext` に `add_surface_model` で足す（`ext::with` で計算ごとに渡す、
-  または `ext::set_default`・`update_default` でプロセスの既定にする。カタログの形式・プラグインも同じ表）。面は種類 `USER` に `user = {"model": 名前, "config": {…}}`（システムファイル・`set_surface_data`・GUI の
-  「利用者定義の面」）。偏光は理想レンズと同じく方向の変化の最小の回転、dOPL/dp・着地点の微分は未対応、.zmx には書けない、前後は空気。
+  または `ext::set_default`・`update_default` でプロセスのデフォルトにする。カタログの形式・プラグインも同じ表）。面は種類 `USER` に `user = {"model": 名前, "config": {…}}`（システムファイル・`set_surface_data`・GUI の
+  「ユーザー定義の面」）。偏光は理想レンズと同じく方向の変化の最小の回転、dOPL/dp・着地点の微分は未対応、.zmx には書けない、前後は空気。
   同梱のモデル `ideal_mapping`: 画角 θ → 像高 h を与える理想レンズ（`f`、`mapping` = `tan`（f tan θ、理想レンズとビット同じ）・`theta`（f θ）・
   `sin`（f sin θ）・`equisolid`（2f sin(θ/2)）・`stereographic`（2f tan(θ/2)）・`poly`（h = f(θ + c₁θ³ + c₂θ⁵ + …)、`coef`）・
   `table`（`theta_deg`・`height` の表を PCHIP で補間））。同じ方向の光線は焦点面の (h(θ), f) に無収差で集まる（物体は無限遠を想定）
-- `lensbench_core::usershape`（SDK では `lensbench_sdk::shape`）: 利用者が定義する形の口。面の形は土台の二次曲面
+- `lensbench_core::usershape`（SDK では `lensbench_sdk::shape`）: ユーザーが定義する形の口。面の形は土台の二次曲面
   （`c`・`k`）にモデルの矢高を足したもので、働きはふつうの屈折・反射（材料・コーティング・偏光・dOPL/dp・着地点の微分・
-  玉の反転はほかの面と同じに効く）。`ShapeModel`（名前・`prepare(&Config)`）の `ShapeInstance::sag(x, y)`
+  レンズの反転はほかの面と同じに効く）。`ShapeModel`（名前・`prepare(&Config)`）の `ShapeInstance::sag(x, y)`
   （土台に足す矢高と勾配 (z, ∂z/∂x, ∂z/∂y)）を実装し、変数にしたい設定の項目は `dsag(項目, x, y)` も返す。
   `Extensions::shape_model` か拡張の表の `add_shape_model` で足す。面は種類 `USERSHAPE` で、書き方は 2 通り:
   - 編集の操作（`set_surface_data` の `data`）: `"typ": "UserShape", "shape": {"model": 名前, "config": {…}, "flip_z": …, "mirror_x": …}`
@@ -88,78 +88,78 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 
   設定の数の項目（`Num`。数の並びは除く）はパラメータ `3.u_<項目>`（変数・ピックアップ・微分）。`params()` に宣言した項目は拡張を入れた時から読め、宣言していない項目はその項目を持つ形を準備するまで読めない。約束は、クリア半径の少し外まで
   有限で勾配が連続、`prepare` は軽い（値を変えるたびに作り直す）、状態を持たずどのスレッドから呼んでもよい。
-  鏡の後・玉の反転の裏返し（z・x の向き）は core が包むので、モデルは何もしなくてよい。近軸の曲率は土台の c に頂点の
+  鏡の後・レンズの反転（z・x の向き）は core が包むので、モデルは何もしなくてよい。近軸の曲率は土台の c に頂点の
   2 階（勾配の差分、幅はクリア半径の 1e-6）を足したもので、YZ 面だけ。.zmx には書けない。`check_shape(モデル, 設定, 半径)` で約束を確かめられる
   （`lensbench_sdk::check` は `example_config`・`example_radius` で呼ぶ）
 
-  面の上の位相（回折・メタ面）は `ShapeInstance::phase(x, y)` で (Φ [rad], ∂Φ/∂x, ∂Φ/∂y) を返す（既定は None で位相なし。
+  面の上の位相（回折・メタ面）は `ShapeInstance::phase(x, y)` で (Φ [rad], ∂Φ/∂x, ∂Φ/∂y) を返す（デフォルトは None で位相なし。
   頂点で None なら位相を持たないとみなす）。扱いは Binary 2 と同じ: 屈折・反射の後に回折の式で向きを変え、光路長に
   λ/2π · Φ を足し、電場は向きの変化と同じ最小の回転で回す。近軸は頂点の ∂²Φ/∂y² を屈折力に足す。回折次数・波長には
-  よらない値を返す（次数は設定に持つ）。位相を持つ面を通る光線の dOPL/dp・着地点の微分は Binary 2 と同じく未対応（誤り）。
+  よらない値を返す（次数は設定に持つ）。位相を持つ面を通る光線の dOPL/dp・着地点の微分は Binary 2 と同じく未対応（エラー）。
   `check_shape` は位相の勾配も差分と比べる
 
   位置ごとの Jones 行列（偏光子・波長板・メタ面の偏光の働き）は、`ShapeInstance::jones(x, y, 波長)`（USERSHAPE）と
-  `SurfaceInstance::jones(x, y, 波長)`（USER）で [A, B, C, D] を返す（既定は None。頂点・0.55 µm で None なら持たない
-  とみなす）。偏光の追跡で、面の処理（USERSHAPE は膜の係数と位相の回折、USER は向きの回転）の後に交点ごとにかける。基底は
+  `SurfaceInstance::jones(x, y, 波長)`（USER）で [A, B, C, D] を返す（デフォルトは None。頂点・0.55 µm で None なら持たない
+  とみなす）。偏光の追跡で、面の処理（USERSHAPE はコーティングの係数と位相の回折、USER は向きの回転）の後に交点ごとにかける。基底は
   Jones 面と同じ（局所の ±z を出射の向きへ移す最小の回転で運んだ x・y、`lensbench_core::trace::apply_jones`）。USERSHAPE の
-  裏返しは core が包み（z では同じ、x では映した点の行列の B・C の符号を替える）、USER では `flip` が同じ約束を守る
-  （`check_flip` が確かめる）。モデルが途中の点で None を返すと、その光線は偏光の誤り
-- `lensbench_core::usersource`（SDK では `lensbench_sdk::source`）: 利用者が定義する光源の口。`SourceModel`（名前・`prepare(&Config)`）の
+  反転は core が包み（z では同じ、x では映した点の行列の B・C の符号を替える）、USER では `flip` が同じ約束を守る
+  （`check_flip` が確かめる）。モデルが途中の点で None を返すと、その光線は偏光のエラー
+- `lensbench_core::usersource`（SDK では `lensbench_sdk::source`）: ユーザーが定義する光源の口。`SourceModel`（名前・`prepare(&Config)`）の
   `SourceInstance::rays(波長 µm)` が光線の始点・方向・重み（`SourceRays` の `p`・`k`・`w`）を返す。光線は物体の座標系（有限物体は物体面、
-  無限遠物体は面 1 の変換の前の座標系）で、方向は規格化しなくてよい（長さ 0 は誤り）、重みは 0 以上の相対的な強さ。
+  無限遠物体は面 1 の変換の前の座標系）で、方向は規格化しなくてよい（長さ 0 はエラー）、重みは 0 以上の相対的な強さ。
   `Extensions::source_model` か拡張の表の `add_source_model` で足し、`source_model(名前)` で引く。`System::source_rays(光源, 波長の番号)` が
-  大域に直し（`Launch::Rays` にそのまま渡せる）、約束を守らない光線は誤り。約束は、同じ設定・波長なら同じ光線（乱数は種を設定に持つ）、
+  大域に直し（`Launch::Rays` にそのまま渡せる）、約束を守らない光線はエラー。約束は、同じ設定・波長なら同じ光線（乱数は種を設定に持つ）、
   状態を持たずどのスレッドから呼んでもよい。`check_source(モデル, 設定)` で約束（F・d・C 線で 1 本以上、有限、重みが 0 以上、2 回で同じ）を
   確かめられる（`lensbench_sdk::check` は `example_config` で呼ぶ）。Python からは `lensbench.source_models()`・`lensbench.source_rays(系, 名前, 設定)`
 - 光線の重み（非順次の追跡の段 0）: `System::trace_source(光源, 波長の番号, 止める面, 記録)` は光源の光線を追い、追跡の結果
   `Trace::w` に光源の重みを持たせる（`Trace::weight(i)`、重みの無い追跡は `w` が None で 1。光線の値は `Launch::Rays` の追跡と同じビット）。
-  順次の追跡は膜・吸収の透過率を重みに掛けない（透過率は偏光追跡の結果にあり、掛けるのは解析の側）。非順次の追跡では境界で分かれる
+  順次の追跡はコーティング・吸収の透過率を重みに掛けない（透過率は偏光追跡の結果にあり、掛けるのは解析の側）。非順次の追跡では境界で分かれる
   たびに重みに掛ける。`SourceRays::powers(全パワー W)` は光線のパワー P × w / Σw（重みは相対的な強さのままで、絶対の値は全パワーで決める）。
-  `lensbench_analysis::irradiance::detect(追跡, 設定)` は光線を最後の面の局所座標で画素に数える検出器（インコヒーレント、重みの和・照度 W/mm²・
+  `lensbench_analysis::irradiance::detect(追跡, 設定)` は光線を最後の面のローカル座標で画素に数える検出器（インコヒーレント、重みの和・照度 W/mm²・
   本数。画素の和は検出面に届いた重みの和、画素の座標は干渉の検出器と同じ中心の約束）、`spot_moments` は重み付きの重心と RMS 半径。
   `lensbench_core::rng::CounterRng` は種・光線の番号・出来事の回数・何個目かだけで決まる乱数（光線をどの順・スレッドで追っても同じ数）。
   `lensbench_project::raypath` は出来事（面の名前 `FaceId`・透過・反射・全反射・散乱・吸収・検出）と経路（出来事の列）の型で、
   `RayPath::sequential`（光束の path・turn を当てて展開した系の面の列）と `RayPath::ghost`（ゴーストの面 a・b）で順次の系の経路を作る
 - 物の場面（非順次の追跡の段 1）: `lensbench_project::scene::Scene::from_project(プロジェクト, 環境)` は、光束ごと（無ければ BS の経路ごと）の
-  展開を全部足して、物（玉・鏡・絞り・面・検出器・機構部品）を大域の座標に 1 回だけ置いた場面を作る（`scene::expansions` が使う展開）。
+  展開を全部足して、物（レンズ・鏡・絞り・面・検出器・機構部品）を大域の座標に 1 回だけ置いた場面を作る（`scene::expansions` が使う展開）。
   往復・別の経路で同じ所・同じ形の面は 1 つの面にまとめ（`SAME_TOL` = 1e-9 mm）、どの系の何番の面・どの `FaceId` から来たかを `Face::refs` に持つ。
-  玉はガラスの区間（`Region`）でつながった面の集まりで、縁は OpticStudio の玉の形（形はクリア半径＋チップゾーンまで、その外は玉の半径まで
-  平らな輪、側面は玉の半径の円柱）。軸のそろわない区間・円でない開口の面（BS のキューブ）の縁は作らない（`Object::closed` が false、
+  レンズはガラスの区間（`Region`）でつながった面の集まりで、縁は OpticStudio のレンズの形（形はクリア半径＋チップゾーンまで、その外はレンズの半径まで
+  平らな輪、側面はレンズの半径の円柱）。軸のそろわない区間・円でない開口の面（BS のキューブ）の縁は作らない（`Object::closed` が false、
   `Scene::notes`）。面の両側の媒質は局所の −z 側 `minus`・+z 側 `plus`（円柱は内側が `minus`）。順次の系だけから作るときは `add_system` と `finish`
-- `lensbench_core::usermaterial`（SDK では `lensbench_sdk::material`）: 利用者が定義する材料の口。`MaterialModel`
+- `lensbench_core::usermaterial`（SDK では `lensbench_sdk::material`）: ユーザーが定義する材料の口。`MaterialModel`
   （名前・`index(波長 µm, 温度 °C, 気圧 atm)`、任意で `tref`・`range`・`transmittance`）を、名前つきのカタログの単位で
   `Extensions::material_catalog(名前, モデルの並び)` か拡張の表の `add_material_catalog` で足す。カタログは AGF の
   カタログと同じに名前で引く（.zmx の GCAT・プロジェクトの `glass_catalogs`・`材料@カタログ`、大文字小文字は問わない。
   フォルダの同じ名前の AGF より先で、システムファイルを読むときは注意を返す。同梱のカタログ SCHOTT・OHARA と同じ名前は
-  `Extensions` を入れる時（`install`・`ext`・`check`）の誤り）。屈折率は組み立てた時でなく求める時の拡張の表で決まる（系はモデルを持たない。
-  表に無ければ材料とカタログの名前を言う誤り）。系のガラスの表に分散式の枝の 1 つとして入るので、dn・disp・範囲の外の注意・
+  `Extensions` を入れる時（`install`・`ext`・`check`）のエラー）。屈折率は組み立てた時でなく求める時の拡張の表で決まる（系はモデルを持たない。
+  表に無ければ材料とカタログの名前を言うエラー）。系のガラスの表に分散式の枝の 1 つとして入るので、dn・disp・範囲の外の注意・
   内部透過率はガラスと同じに効く。約束は、`index` が系の空気に対する相対屈折率を系の温度・気圧で返す（空気・温度の
   換算はモデルが持つ。屈折率を環境に合わせないときは `tref` と 1 atm で呼ぶ）、状態を持たずどのスレッドから呼んでも
   よい。システムファイルにはカタログの名前だけを書き（hash は空）、カタログを足していないプロセスで読むとカタログが
-  無い誤り。.zmx に書くと GCAT にカタログの名前が入るが、OpticStudio には無い（書き出しの注意に挙げる）。`check_material` で約束を確かめられる
-- `lensbench_core::usercoating`（SDK では `lensbench_sdk::coating`）: 膜のカタログに外から足す口。膜の中身は今ある型の
-  `CoatingSet`（層の並びとその材料 `mate`・`coat`、TABLE の `table`、特性行列のモデル `models`、実測表 `measured`、係数を計算で返す膜 `user`。
+  無いエラー。.zmx に書くと GCAT にカタログの名前が入るが、OpticStudio には無い（書き出しの注意に挙げる）。`check_material` で約束を確かめられる
+- `lensbench_core::usercoating`（SDK では `lensbench_sdk::coating`）: コーティングのカタログに外から足す口。コーティングの中身は今ある型の
+  `CoatingSet`（層の並びとその材料 `mate`・`coat`、TABLE の `table`、特性行列のモデル `models`、実測表 `measured`、係数を計算で返すコーティング `user`。
   `CoatingSet::parse_dat` で COATING.DAT の形式の文から作れる）。2 つの口がある:
-  - **膜の一覧**: `Extensions::coating_catalog(名前, 膜の組)`（拡張の表では `add_coating_catalog`）。中の膜は .zmx の
-    面の膜の名前で引く（大文字小文字は問わない）。2 つの一覧に同じ名前の膜があると `Extensions` を入れる時の誤り
-  - **膜のファイル形式**: `Extensions::coating_source(..)`（`CoatingSource`: 拡張子と `load(パス) → CoatingSet`）。
-    .zmx の膜ファイルと同じフォルダの `<膜の名前>.<拡張子>` を、同梱の `.lbcb` などと同じに膜の名前で読む（同梱の
+  - **コーティングの一覧**: `Extensions::coating_catalog(名前, 膜の組)`（拡張の表では `add_coating_catalog`）。中のコーティングは .zmx の
+    面のコーティングの名前で引く（大文字小文字は問わない）。2 つの一覧に同じ名前のコーティングがあると `Extensions` を入れる時のエラー
+  - **コーティングのファイル形式**: `Extensions::coating_source(..)`（`CoatingSource`: 拡張子と `load(パス) → CoatingSet`）。
+    .zmx のコーティングファイルと同じフォルダの `<膜の名前>.<拡張子>` を、同梱の `.lbcb` などと同じにコーティングの名前で読む（同梱の
     形式が先。同梱と同じ拡張子を足すと足した方で読む）。CLI の `--coatings` などで明示して読むファイルも拡張子で選ぶ
 
-  膜の名前を引く順（上ほど先）: 系に書いた表 → 明示して読んだモデル・実測表（`--coatings`）→ 登録した膜の一覧 →
-  .zmx の膜ファイル（COATING.DAT）の COAT・TABLE → 膜のフォルダのファイル → 共有の置き場。拡張を入れると、同じ .zmx
-  でも COATING.DAT の同じ名前の膜が一覧の膜に替わる。一覧の膜と同じ名前の膜がほかにあれば注意を返す（`Coatings::notes`、
-  CLI の `coatings` の `notes`。どの膜を一覧から入れたかは `registered_coatings`）。一覧の層の材料が膜ファイルの同じ名前の
-  材料と違えば `<材料>@<一覧の名前>` に替えて入れる。膜の計算は同梱の膜と同じ。
-  - **係数を計算で返す膜**: `CoatingModel`（`coefs(&CoatInput) → CoatCoefs`: 波長・前後の屈折率・入射角の cos・
+  コーティングの名前を引く順（上ほど先）: 系に書いた表 → 明示して読んだモデル・実測表（`--coatings`）→ 登録したコーティングの一覧 →
+  .zmx のコーティングファイル（COATING.DAT）の COAT・TABLE → コーティングのフォルダのファイル → 共有の保管場所。拡張を入れると、同じ .zmx
+  でも COATING.DAT の同じ名前のコーティングが一覧のコーティングに替わる。一覧のコーティングと同じ名前のコーティングがほかにあれば注意を返す（`Coatings::notes`、
+  CLI の `coatings` の `notes`。どのコーティングを一覧から入れたかは `registered_coatings`）。一覧の層の材料がコーティングファイルの同じ名前の
+  材料と違えば `<材料>@<一覧の名前>` に替えて入れる。コーティングの計算は同梱のコーティングと同じ。
+  - **係数を計算で返すコーティング**: `CoatingModel`（`coefs(&CoatInput) → CoatCoefs`: 波長・前後の屈折率・入射角の cos・
     透過/鏡/屈折面での反射・基板の側から入るかを受けて rs・rp・ts・tp を返す）を `CoatingSet::add_user(名前, モデル)` で
-    膜の組に入れ、一覧か膜のファイル形式から名前で引く。約束は同梱の膜と同じ（パワーで規格化した複素振幅、各側で
-    p = s × k、伝搬の位相なし、反射の p は反射の後で反転）。偏光追跡・ghost・干渉など膜を使う所は全部同じ経路を通る。
+    コーティングの組に入れ、一覧かコーティングのファイル形式から名前で引く。約束は同梱のコーティングと同じ（パワーで規格化した複素振幅、各側で
+    p = s × k、伝搬の位相なし、反射の p は反射の後で反転）。偏光追跡・ghost・干渉などコーティングを使う所は全部同じ経路を通る。
     `check_coating_model`（`check_coatings` も呼ぶ）で有限・|r|² + |t|² ≤ 1・垂直入射で s と p が同じを確かめる。
     CLI の `coatings` の種類は `user`（注記はモデルの `doc`）。光線ごとに呼ぶので重い計算は避ける
 
-  `check_coatings` で約束（膜の名前・材料の行・層の厚さ・表の角度の昇順など）を確かめられる。Python からは
-  `lensbench.register_coating_catalog(名前, files=[…], dat=…)` で同じ表に一覧を足せる。GUI の膜の欄の補完の候補にも一覧の膜が出る
+  `check_coatings` で約束（コーティングの名前・材料の行・層の厚さ・表の角度の昇順など）を確かめられる。Python からは
+  `lensbench.register_coating_catalog(名前, files=[…], dat=…)` で同じ表に一覧を足せる。GUI のコーティングの欄の補完の候補にも一覧のコーティングが出る
 
 ## 文書の編集: `lensbench_project::doc_ops` と lensbench-docedit
 
@@ -175,7 +175,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。ファイル・.zmx を開いて編集する
   文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。文書を書き換えるのは操作を当てる側（GUI）だけ
 
-操作で書けない形は、このクレートが理由の誤りを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
+操作で書けない形は、このクレートが理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
 通さずに `doc_ops` の操作を作って serve の `doc_edit` か `doc_ops::apply` に渡す。
 
 ## パラメータ変更・光路長の微分・光線の解き
@@ -184,14 +184,14 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   `sys.param("3.c")` のように指定し、`set_param`・`with_params`（軽い複製）で変える。種類は `c` `r` `k` `a2`〜`a16`
   `t` `dx` `dy` `tx` `ty` `tz`（座標ブレークならその値、他の面は前の傾き偏心）、`dn`・`disp`（媒質の屈折率のずれと
   分散の相対変化: n = n0 + dn + disp·(n0 − n0(主波長))）。変えたシステムの追跡は同じ値の .zmx を読み直したシステムとビット一致する。
-  ほかの種類（半直径・開口・システムの値・ソルブの条件の値など、多重構成の表の行にするもの）は [パラメータの名前](params.md)
+  ほかの種類（クリア半径・開口・システムの値・ソルブの条件の値など、多重構成の表の行にするもの）は [パラメータの名前](params.md)
 - `lensbench_core::edit`: システムの編集。`insert_surface`・`delete_surface`・`set_surface_fields`（名前と値の組）・
   `set_surface_type`・`set_material`・`add_pickup`・`add_solve`・多重構成の表 `Configs`（`set_config_row`・`config(k)`）。
   システムの欄は書き換えられない（読むのは `sys.surfaces` など、文書は `sys.prescription()`）。値を直すときは
   `sys.edit(|p| { p.surfaces[3].t = 5.0; Ok(()) })`（屈折率・ピックアップ・ソルブ・自動のクリア半径を作り直す）か、
   値をそのまま置く `edit_raw`。文書から作るのは `Prescription::build`・`build_raw`。媒質の約束は OpticStudio と同じ
   （面の後ろは面の材料、ミラー・座標ブレークは前の媒質）
-- `lensbench_core::units`: 玉・群（面の範囲の組）の単位のパラメータ `lens2.tx`・`G.shift` など。剛体の偏心・傾きは
+- `lensbench_core::units`: レンズ・群（面の範囲の組）の単位のパラメータ `lens2.tx`・`G.shift` など。剛体の偏心・傾きは
   座標系にかけ、`shift`・`dn`・`disp` は面のパラメータの組合せ。`flatten_units` で座標ブレークに展開（.zmx の書き出しで使う）
 - `lensbench_core::fermat`: `opl_grad`・`trace_grad` で、1 回の追跡の交点から光線ごとの dOPL/dp を全パラメータ分まとめて
   求める（フェルマーの原理。始点と最後の面の交点を固定した微分）。物点の移動 `objx`・`objy` も

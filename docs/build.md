@@ -6,7 +6,7 @@ cargo test --workspace --release        # CI は --profile ci（同じ最適化�
 python3 scripts/check_public.py --history
 ```
 
-試験は `--release` か `--profile ci` で回す。既定の debug（最適化なし）では追跡の核の関数のスタックの枠が約 1.5 MB になり、
+試験は `--release` か `--profile ci` で回す。デフォルトの debug（最適化なし）では追跡の核の関数のスタックの枠が約 1.5 MB になり、
 光線を追跡する試験がスタックあふれで落ちる（`has overflowed its stack`）。debug で回すときはスレッドのスタックを広げる:
 `RUST_MIN_STACK=16777216 cargo test -p lensbench-design --test it`（核だけ最適化する案は、核の debug のビルドが 30 秒から 12 分になるので採らない）
 
@@ -19,7 +19,7 @@ python3 scripts/check_public.py --history
 （瞳の点列は `examples/bench.rs` の xorshift64 で再現できる）。
 偏光なしの追跡と実光線エイミングは 16 本ずつまとめて追う（SIMD、x86_64 は AVX を実行時に選ぶ）。
 結果は 1 本ずつの追跡とビット単位で同じ（`tests/batch.rs`）。比較用に `lensbench_core::par::with_batch(false, || ..)` の中では切れる（計算の文脈。作業のスレッドにも引き継ぐ）。
-実光線エイミングは 1024 本以上のとき、格子の光線から初期値を当てはめて解く。格子は入力の瞳座標の範囲に置くので、同じ瞳座標でも
+実光線エイミングは 1024 本以上のとき、格子の光線から初期値をフィッティングして解く。格子は入力の瞳座標の範囲に置くので、同じ瞳座標でも
 一度に追う光線の組（1024 本以上か未満か、座標の範囲）で結果がわずかに変わる（絞りでの位置はどちらも収束の許容差の範囲、tests/refs の像面で 2e-11 mm 以下。ビット単位の再現はスレッド数と
 まとめ追跡の有無についてで、光線の組についてではない）。
 
@@ -41,11 +41,11 @@ python3 scripts/check_public.py --history
 | `LENSBENCH_BUILD_COMMIT` | ビルド（`crates/build_info.rs`） | ビルドの身元（`lensbench version`・`lensbench.__build__`）のコミット。git の無い所で組むときに与える（未コミットの変更の有無は「不明」になる） |
 | `LENSBENCH_DOCS_URL` | `lensbench-gui` のビルド | ヘルプから開くマニュアルの場所を差し替える |
 | `LENSBENCH_GPU_TRACE` | GPU の Huygens PSF | 段ごとの時間を標準エラーに出す（調べ用） |
-| `LENSBENCH_TOUR_SIZE` | `lensbench-gui --tour` | 通し確認の窓の大きさ（`1024x700` など。無ければ 1600×1000、画面より大きければ画面の大きさ） |
+| `LENSBENCH_TOUR_SIZE` | `lensbench-gui --tour` | 通し確認のウィンドウの大きさ（`1024x700` など。無ければ 1600×1000、画面より大きければ画面の大きさ） |
 
 ## 第三者のライセンス
 
-配る exe・wheel には第三者のクレート（egui の既定のフォント OFL・UFL を含む）が静的に入る。MIT・Apache-2.0・OFL は
+配る exe・wheel には第三者のクレート（egui のデフォルトのフォント OFL・UFL を含む）が静的に入る。MIT・Apache-2.0・OFL は
 バイナリの配布でも著作権表示とライセンス文の同梱を求めるので、配る zip には一覧を添える:
 
 ```

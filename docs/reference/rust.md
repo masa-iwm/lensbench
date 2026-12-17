@@ -12,8 +12,8 @@
 | [lensbench_project](../api/rust/lensbench_project/index.html) | ブロックで組むプロジェクトファイルと面への展開、JSON スキーマ |
 | [lensbench_catalog](../api/rust/lensbench_catalog/index.html) | カタログの品の検索・絞り込み・品の項目の補完、STEP からの寸法の測定 |
 | [lensbench_step](../api/rust/lensbench_step/index.html) | STEP（ISO 10303-21）の読み取り |
-| [lensbench_design](../api/rust/lensbench_design/index.html) | 評価関数の項・モンテカルロ公差・差し替え探索（設定と結果の JSON）、コーティングのモデルの当てはめ |
-| [lensbench_optim](../api/rust/lensbench_optim/index.html) | 減衰最小二乗の最適化（評価関数の項・ZPL マクロの項）とズーム軌跡 |
+| [lensbench_design](../api/rust/lensbench_design/index.html) | メリットファンクションの項・モンテカルロ公差・差し替え探索（設定と結果の JSON）、コーティングのモデルのフィッティング |
+| [lensbench_optim](../api/rust/lensbench_optim/index.html) | 減衰最小二乗の最適化（メリットファンクションの項・ZPL マクロの項）とズーム軌跡 |
 | [lensbench_runs](../api/rust/lensbench_runs/index.html) | 一括実行（並列・JSONL・途中から再開）、共通の乱数と検出器の雑音 |
 | [lensbench_export](../api/rust/lensbench_export/index.html) | 書き出し（レイアウトの 2D・3D・STEP、追跡結果の CSV・JSON・npz） |
 | [lensbench_engine](../api/rust/lensbench_engine/index.html) | 実行の層: 解析の登録簿・システムの読み方・serve の場（`Session::call`）、型で渡す計算の要求（`Request`） |

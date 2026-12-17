@@ -5,35 +5,35 @@ CLI の MTF・PSF・RMS のまわりの解析と収差図（GUI の解析のパ�
 
 ## 回折 MTF
 
-`mtf` は回折 MTF（変調度、子午・球欠）。`--wave` を省くと多色（波長の重みで平均）、`--freqs` を省くと 0 から遮断周波数の
+`mtf` は回折 MTF（変調度、タンジェンシャル・サジタル）。`--wave` を省くと多色（波長の重みで平均）、`--freqs` を省くと 0 から遮断周波数の
 0.95 倍までの 21 点（遮断周波数は計算した波長の値、多色は主波長。結果の `cutoff` は `tangential`・`sagittal`）。瞳関数の自己相関を、ずらした 2 つの瞳の重なりで直接求積する（OPD は瞳の格子を 1 度追跡して補間）。求積の点の数は
 OPD の傾きから自動で決める（`--n` で指定も可）。OpticStudio の FFT MTF と同じく瞳の座標（主光線に垂直な面）で計算するので、
-像面の傾き・回転は考えない。子午・球欠の向きは `--axes`: `field`（既定）は子午が視野の向き（物理の子午面）、`pupil` は子午が瞳の y・球欠が x
+像面の傾き・回転は考えない。タンジェンシャル・サジタルの向きは `--axes`: `field`（デフォルト）はタンジェンシャルが視野の向き（物理のタンジェンシャル面）、`pupil` はタンジェンシャルが瞳の y・サジタルが x
 （OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野だけで、そのような視野で OpticStudio と比べるときは `--axes pupil`
 （`mtf-focus`・`mtf-field`・`geo-mtf`・`huygens-mtf` も同じ）。
-`--polarization` でコーティングの透過とフレネル損失を瞳の振幅に入れる（システムの入射偏光 `input_pol`（既定は偏光なし、.zmx の POLS）とシステムのコーティングを使う。OpticStudio の Use Polarization に当たる。
-`psf`・`huygens-mtf` も）。システムの膜の注意（登録した膜の一覧の膜が膜ファイルの同じ名前の膜より先に使われた、など）は結果の `warnings` に入る
+`--polarization` でコーティングの透過とフレネル損失を瞳の振幅に入れる（システムの入射偏光 `input_pol`（デフォルトは偏光なし、.zmx の POLS）とシステムのコーティングを使う。OpticStudio の Use Polarization に当たる。
+`psf`・`huygens-mtf` も）。システムのコーティングの注意（登録したコーティングの一覧のコーティングがコーティングファイルの同じ名前のコーティングより先に使われた、など）は結果の `warnings` に入る
 （`relative-illumination` の `--polarization`・`ghost`・`interference` の `--polarized`・serve の `plugin` も同じ。GUI は結果の上に出す）。瞳のアポダイゼーションは常に入る。照合は `crates/lensbench-verify/src/mtf_refs.rs`（OpticStudio の FFT MTF の sampling 512・256 と 24 本で 3e-4〜2e-3）。
 `--each-wave` で多色に加えて波長ごとの MTF（`waves`）も出す（波長ごとの計算を使い回すので別々に求めるより約 2 倍速い）。
 `--method fft` は瞳関数（直径 512〜4096 点の格子）の自己相関を FFT で全周波数まとめて求める: 時間が周波数の数によらないので、
 周波数が多いとき（目安 100 点超）や収差の大きいシステムで速い。求積との差は 24 本で 1e-4 以下（`examples/mtf_fft.rs`）。
 `--n` を省いて自動で決めた求積の点の数が 1024 を超えるシステム（収差が大きいシステム。E0・E1 の軸外）で、周波数が 8 個以上のときは、
-既定でも FFT に切り替える（E1 の既定の 21 点で約 1.8 倍速い。周波数が少ないときは求積の方が速い）。切り替えずに求積で求めるときは `--method interp`、求積点の OPD をすべて直接追跡して確かめるときは `--method direct`。
+デフォルトでも FFT に切り替える（E1 のデフォルトの 21 点で約 1.8 倍速い。周波数が少ないときは求積の方が速い）。切り替えずに求積で求めるときは `--method interp`、求積点の OPD をすべて直接追跡して確かめるときは `--method direct`。
 時間は `examples/mtf_bench.rs`（全視野、多色＋各波長、21 点）。
 
 使った瞳の標本の数は結果に入る: `mtf`・`huygens-mtf` は視野ごとの `pupil`（`mtf` は求積の点の数の目安 `n` の波長の最大、
 `huygens-mtf` は瞳の格子の一辺）、`psf` は `sampling` の `pupil`。自動で決めた数は位相を細かく標本化するので、収差の大きいシステムでは
-OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる。自動の数が大きいとき（`mtf` の `n` が 512 以上、FFT の `psf` の格子が
+OpticStudio のデフォルト（32〜64）よりずっと大きく、時間がかかる。自動の数が大きいとき（`mtf` の `n` が 512 以上、FFT の `psf` の格子が
 1024 以上、`huygens-mtf`・Huygens の `psf` の格子が上限の 256）は `warnings` に 1 行の注意（最大の数とその視野）を出す。
 `--n`・`--pupil` で小さく指定すると速くなるが、位相の標本が足りないと値が変わる（`psf` は位相差の注意が出る）。
 `mtf` の `--n-max` は自動の数の上限で、波面の傾きがそれより多くを求める視野だけ上限の数で求め、注意を出す（`--n` を書けば使わない）。
 GUI の回折 MTF のパネルは、点数も上限も書かなければ上限 256 で求める（収差の大きい途中の系を開いた直後に、自動の数が数千になって
-数十秒かからないように。見本の C0・C1・Z1〜Z3 も止まるが、半分の点数との差が 0.03 未満なので弱い注意）。CLI・Python・serve の既定は上限なし。上限で止めた視野は半分の点数でも求め、
+数十秒かからないように。サンプルの C0・C1・Z1〜Z3 も止まるが、半分の点数との差が 0.03 未満なので弱い注意）。CLI・Python・serve のデフォルトは上限なし。上限で止めた視野は半分の点数でも求め、
 注意に両者の MTF の差（誤差のおおよその目安）を添える。
 像面のセンサの画素の MTF をかける `--pixel-mtf` は `project-file.md` の「光源と検出器のセンサ（光量の通し計算）」の節。
 FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 256 を超えるとき、瞳の OPD を粗い格子（一辺 64 区間から）の
 追跡と 6 点補間で求める（`mtf` の補間と同じ仕組み。区間の中点で直接追った OPD との差が 1e-6 波以下になるまで格子を細かくし、
-差がそれを超える区間とけられの縁の標本は直接追う）。格子の面・Fresnel・GRIN・利用者定義の面、円形遮蔽・スパイダーの開口のある系と、
+差がそれを超える区間とケラレの縁の標本は直接追う）。格子の面・Fresnel・GRIN・ユーザー定義の面、円形遮蔽・スパイダーの開口のある系と、
 縁の標本にエイミングの解けない光線がある視野は全部追う。全部追った値と比べるときは `--exact-pupil`（Rust は
 `lensbench_core::par::with_exact_pupil`）。
 計算中は視野 × 波長ごとの進み具合と残りの見込み（その実行の速さから）を、コマンドラインは標準エラーが端末のとき 1 秒を過ぎてから 1 行に
@@ -47,45 +47,45 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
 - `mtf-focus`（Through Focus MTF 相当）: 像面を `--range` の ±範囲で `--points` 点ずらした回折 MTF。ずらしは像面の手前の面の厚みに
   足す（厚みのソルブは解き直さない）。
 - `mtf-field`（MTF vs Field 相当）: 正規化視野 0〜1 を `--points` 点（`--axis y`・`x`）。OpticStudio と同じくケラレ係数は使わない（`rms --vs field` も）。
-- `mtf-focus`・`mtf-field` の `--method`: `fft`（既定、上の回折 MTF）・`huygens`（各点で `huygens-mtf` と同じ計算。`--pupil`・`--image`・`--pixel`。
-  Huygens Through Focus MTF・Huygens MTF vs Field 相当）・`geometric`（各点で `geo-mtf` と同じ計算。`--n` は瞳の求積の点の数の目安で既定 128、
+- `mtf-focus`・`mtf-field` の `--method`: `fft`（デフォルト、上の回折 MTF）・`huygens`（各点で `huygens-mtf` と同じ計算。`--pupil`・`--image`・`--pixel`。
+  Huygens Through Focus MTF・Huygens MTF vs Field 相当）・`geometric`（各点で `geo-mtf` と同じ計算。`--n` は瞳の求積の点の数の目安でデフォルト 128、
   `--diff-limit` で回折限界をかける。Geometric Through Focus MTF・Geometric MTF vs Field 相当）。ずらし 0・視野 0 の点の値はそれぞれの解析と同じ。
   Python は `System.mtf_focus(method="geometric", ...)`。
-  OpticStudio との照合（`crates/lensbench-analysis/tests/mtf_combo_refs.rs`、幾何だけ）: OpticStudio の幾何 MTF の子午・球欠は瞳の y・x の向き
+  OpticStudio との照合（`crates/lensbench-analysis/tests/mtf_combo_refs.rs`、幾何だけ）: OpticStudio の幾何 MTF のタンジェンシャル・サジタルは瞳の y・x の向き
   （`--axes pupil` で合う）。MTF vs Field は FieldDensity 点で求めて 3 次スプラインで補った曲線なので、同じ点（`--points`）で比べると 2e-3。
   ピントを大きく外して光線の点がほぼ一様な円板になると、幾何 MTF は 0 を通るが OpticStudio は 0 まで下がらない（lensbench は瞳のガウス求積で n によらない）。
 - `mtf-map`（FFT・Geometric MTF Map 相当）: 視野の値で中心 0・全幅 `--width-x`・`--width-y`（省けば最大の視野の半径の 0.7 倍、OpticStudio と同じ）の
-  `--nx` × `--ny` 点の視野の格子で、`--freqs` の子午・球欠の MTF（`maps[].tangential[iy][ix]`、行は y の小さい方から、列は x の小さい方から）。
+  `--nx` × `--ny` 点の視野の格子で、`--freqs` のタンジェンシャル・サジタルの MTF（`maps[].tangential[iy][ix]`、行は y の小さい方から、列は x の小さい方から）。
   `--method` は `mtf-field` と同じ（fft・huygens・geometric）。ケラレ係数は使わない（MTF vs Field と同じ）。OpticStudio の Geometric MTF Map は
   回折限界を常にかける（設定に無い）ので、合わせるなら `--method geometric --diff-limit`。照合（`tests/mtf_combo_refs.rs`、`--axes pupil`）は 1e-3。
 - `surface-mtf`（FFT・Huygens Surface MTF 相当）: FFT PSF（瞳のグリッド `--pupil`、像のグリッドはその 2 倍・デフォルトの間隔なので 1 周期ぶんで、OTF は瞳の
-  自己相関そのもの）の 2 次元の DFT を 0 周波数で 1 にした OTF。`--method huygens` は像面の上の Huygens PSF（`--pupil`、像のグリッド `--image`（既定 128）・
-  間隔 `--pixel`（既定は像面の上で 1 / (2 × 遮断周波数)））の DFT で、周波数の刻みは 1 / (image × pixel)、軸上の x・y の断面は `huygens-mtf` と同じ値。
-  `--part modulus|real|imaginary|phase`（OpticStudio の MTF の Type。位相の単位は `--phase-unit deg|rad`、既定は度）、`--plane image|chief`（method fft だけ。chief は主光線に垂直な面、OpticStudio と同じ）、
+  自己相関そのもの）の 2 次元の DFT を 0 周波数で 1 にした OTF。`--method huygens` は像面の上の Huygens PSF（`--pupil`、像のグリッド `--image`（デフォルト 128）・
+  間隔 `--pixel`（デフォルトは像面の上で 1 / (2 × 遮断周波数)））の DFT で、周波数の刻みは 1 / (image × pixel)、軸上の x・y の断面は `huygens-mtf` と同じ値。
+  `--part modulus|real|imaginary|phase`（OpticStudio の MTF の Type。位相の単位は `--phase-unit deg|rad`、デフォルトは度）、`--plane image|chief`（method fft だけ。chief は主光線に垂直な面、OpticStudio と同じ）、
   `--max-freq` で残す周波数を切る。値は `surfaces[].values[iy][ix]`（周波数 `fy[iy]`・`fx[ix]`）、位相の基準は PSF の格子の中心（主波長の主光線の像点）。
   OpticStudio との違い（`tests/mtf_combo_refs.rs`）: OpticStudio は 0 周波数の値が 1 にならない（0.98〜0.995）。y に傾いた視野の y の周波数の目盛りは、
-  OpticStudio 自身の FFT MTF の子午と比べると像面の上の周波数 f の値が f cos θ′ の所に出る（θ′ は像空間の主光線と像面の法線の角）。lensbench の
-  `--plane chief` は主光線に垂直な面の周波数 f / cos θ′ で、`mtf` の子午と 1e-3 で合う（目盛りは合わせていない）。目盛りを読み替えると、形は軸上・
+  OpticStudio 自身の FFT MTF のタンジェンシャルと比べると像面の上の周波数 f の値が f cos θ′ の所に出る（θ′ は像空間の主光線と像面の法線の角）。lensbench の
+  `--plane chief` は主光線に垂直な面の周波数 f / cos θ′ で、`mtf` のタンジェンシャルと 1e-3 で合う（目盛りは合わせていない）。目盛りを読み替えると、形は軸上・
   y に傾いた視野の x・y の断面とも 2e-3〜1e-2 で合う。
 - `mtf-focus`・`mtf-field`・`mtf-map` の `--polarization`（method fft）: `mtf` と同じくコーティングの透過とフレネル損失を瞳の振幅に入れる（点ごとに求める）。
 - `mtf`・`mtf-focus`・`mtf-field` の `--part modulus|real|imaginary|phase`（method fft、OpticStudio の MTF の Type）: 複素 OTF（PSF の変換
-  ∫ I exp(−2πi f x)、0 周波数で 1）の絶対値・実部・虚部・位相。位相の単位は `--phase-unit deg|rad`（既定は度、OpticStudio と同じ。結果の
+  ∫ I exp(−2πi f x)、0 周波数で 1）の絶対値・実部・虚部・位相。位相の単位は `--phase-unit deg|rad`（デフォルトは度、OpticStudio と同じ。結果の
   `phase_unit` に書く）。位相の基準は各波長の主光線の像点（多色は波長ごとの OTF を重みで足した物）。
-  軸上と、y だけの視野の球欠は虚部 0。照合（`tests/mtf_type_refs.rs`）は OpticStudio の FFT MTF・FFT Through Focus MTF の Real・Imaginary と 4e-3
+  軸上と、y だけの視野のサジタルは虚部 0。照合（`tests/mtf_type_refs.rs`）は OpticStudio の FFT MTF・FFT Through Focus MTF の Real・Imaginary と 4e-3
   （符号も同じ）、Phase は度で、許容差は 4e-3 / 絶対値 [rad] を度にした値。OpticStudio の FFT MTF vs Field には Type が無い。
 - `mtf --part square`（OpticStudio の FFT MTF の Type Square Wave）: 矩形波の縞（バーチャート）の応答。正弦波の MTF の Coltman の級数
   (4/π) Σ (−1)^((k−1)/2) M(k f)/k（奇数 k、使う波長の最大の遮断周波数まで）で、級数の k f の MTF も求めるので周波数の数の分だけ遅い。
   OpticStudio と A0・D0 の全視野で 4e-3。`mtf-focus`・`mtf-field`・`huygens-mtf` には無い（OpticStudio にも無い）。
-- `mtf --show-diff-limit`（OpticStudio の Show Diffraction Limit）: 結果に `diffraction_limit`（最初の視野の周波数で、子午・球欠）を足す。
+- `mtf --show-diff-limit`（OpticStudio の Show Diffraction Limit）: 結果に `diffraction_limit`（最初の視野の周波数で、タンジェンシャル・サジタル）を足す。
   収差のない円形の瞳の MTF を軸上の遮断周波数で（多色は波長の重みで平均、`--part square` なら矩形波）。GUI は灰色の線で重ねる。
   OpticStudio の曲線は解析式より最大 2.7e-3 低い（A0・D0 で同じ形。瞳の標本化によるとみているが、確かめていない）。OpticStudio でも
   FFT MTF にしか無い（Huygens MTF・スルーフォーカス・MTF vs Field には無い）。
-- `geo-mtf`・`rms`・`rms-map` と、`mtf-focus`・`mtf-field`・`mtf-map` の method huygens・geometric の `--polarization`: 膜の透過とフレネル損失を入れる
+- `geo-mtf`・`rms`・`rms-map` と、`mtf-focus`・`mtf-field`・`mtf-map` の method huygens・geometric の `--polarization`: コーティングの透過とフレネル損失を入れる
   （幾何 MTF とスポットは光線の重みに透過の強度、波面は瞳の振幅、Huygens は瞳の振幅。多色の波長の取り分は透過した光量の割合。ただし
   RMS の波面は光線を瞳の振幅で重み付けするのに合わせ、波長の取り分も振幅の透過率の平均）。OpticStudio の
-  Use Polarization と、膜の無い A0 で幾何 MTF 2e-3（偏光あり・なしの差は 5e-4）、RMS のスポット 2e-4・波面 1e-4（最大に対する比）で合う。
+  Use Polarization と、コーティングの無い A0 で幾何 MTF 2e-3（偏光あり・なしの差は 5e-4）、RMS のスポット 2e-4・波面 1e-4（最大に対する比）で合う。
 - `mtf-field`・`rms`・`field-curvature` など視野を振る解析の `--axis` は `y`・`x` に加えて `-y`・`-x`（OpticStudio の Minus Y・Minus X の走査）。
-- `rms-map`（RMS Field Map 相当）: 同じ視野の格子（既定の全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
+- `rms-map`（RMS Field Map 相当）: 同じ視野の格子（デフォルトの全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
   （`spot`・`wfe`・`strehl` の地図）。`--reference`・`--rings`・`--field-wave` は `rms` と同じ。照合は最大に対して 1e-3。
   GUI はどちらも色の図（MTF は 0〜1）。
 - `rms`（RMS vs Field・Focus・Wavelength 相当）: `--vs field|focus|wavelength`。量はスポット半径（`spot`・`spot_x`・`spot_y`）、
@@ -93,23 +93,23 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
   `chief`（スポットは主光線、波面はピストンだけ除く）。瞳はガウス求積（`--rings`）。波面は各波長の主光線を基準にし、多色は
   分散とストレール比を波長の重みで平均。`wavelength` はシステムの波長の最小〜最大を単色で（その波長を重み 0 で足す。主波長・視野は変えない）。
   `--field-wave`（Python は `field_wave=True`）で、単色の `field`・`wavelength` の掃引の実像高（と条件で定める視野）の視野を解析の波長の主光線で
-  解く（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。既定はスポット・演算子・多色と同じく主波長で解く）。
-- `psf`（FFT PSF 相当）: MTF と同じ瞳関数を行列の DFT で、像面の格子へ（既定）。`--plane chief` で主光線に垂直な面の格子へ（OpticStudio の FFT PSF と同じ。斜めの視野では像面上より 1/cos 細かい）。強度は収差のない同じ瞳の PSF の中心を 1 とする
-  （ピークがストレール比の目安）。像の格子の間隔は既定で 1 / (2 × 遮断周波数)（多色は最も短い波長）、格子の幅は瞳の標本の
-  周期（既定の間隔なら `--image` ≤ 2 × `--pupil`）まで。
+  解く（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。デフォルトはスポット・演算子・多色と同じく主波長で解く）。
+- `psf`（FFT PSF 相当）: MTF と同じ瞳関数を行列の DFT で、像面の格子へ（デフォルト）。`--plane chief` で主光線に垂直な面の格子へ（OpticStudio の FFT PSF と同じ。斜めの視野では像面上より 1/cos 細かい）。強度は収差のない同じ瞳の PSF の中心を 1 とする
+  （ピークがストレール比の目安）。像の格子の間隔はデフォルトで 1 / (2 × 遮断周波数)（多色は最も短い波長）、格子の幅は瞳の標本の
+  周期（デフォルトの間隔なら `--image` ≤ 2 × `--pupil`）まで。
 - `geo-mtf`（Geometric MTF 相当）: 像面の光線の位置の分布の特性関数（多色は全波長の光線をまとめて）。`--diff-limit` で回折限界の MTF をかける。
 - `psf --huygens`・`huygens-mtf`（Huygens PSF・Huygens MTF 相当）: 射出瞳の参照球の各点を 2 次波源とし、像面（傾き・曲率込み）の
-  格子の各点まで距離どおりに足す（瞳から像への写像を近似しない）。座標は像面の局所座標、MTF の周波数も像面の上。傾いた像面・収差の大きいシステム・
+  格子の各点まで距離どおりに足す（瞳から像への写像を近似しない）。座標は像面のローカル座標、MTF の周波数も像面の上。傾いた像面・収差の大きいシステム・
   斜めの視野向け。MTF は PSF の格子の調和周波数の値を補間するので、格子が PSF を覆いきれないと低周波が下がる（`--image`・`--pixel` で広げる）。
   `huygens-mtf --part real|imaginary|phase`（`--phase-unit` は `mtf` と同じ）: Huygens PSF の複素 OTF。位相の基準は像の格子の中心
   （主波長の主光線の像点）。OpticStudio 2026 R1 の Huygens MTF の Type は Modulation だけなので照合は無く、A0 の斜めの視野で回折 MTF の
   `--part` と実部 8e-3・虚部 2e-3 で合うことを確かめている（`tests/mtf_type_refs.rs`）。
   OpticStudio の Huygens PSF とは瞳 256 で D0 3e-3・A0 2e-2（OS は瞳の標本を増やすほど lensbench に近づく）、像の間隔を固めた Huygens MTF とは 3e-3
-  （`tests/huygens_refs`、許容差と理由は `crates/lensbench-analysis/tests/huygens_refs.rs`）。OS の自動の Huygens MTF は像の格子が狭く、低周波が高く出る。収差の大きい系では値そのものが変わる: C0 の視野 4・主波長の瞳 256・像 128 で、OS の自動の間隔 0.19 µm（格子の幅 25 µm）は PSF（直径約 1 mm）の中心の平らな所しか見ず、67 c/mm が 0.18 になる（幅 25 µm の窓の変換の形）。格子が PSF を覆う設定（瞳 512・像 256・間隔 4 µm、瞳 1024・像 512・間隔 3 µm）では OS も 0.001 以下で、lensbench の Huygens MTF・FFT MTF・幾何 MTF（いずれも 0.001 以下）と合う（OpticStudio 26.1 で実測）。
-  既定は速い近似（像の格子の区画ごとに瞳の各標本の位相と振幅を 2 次式で近似し、区画は位相の差が 1e-6 rad 以下になる大きさを自動で選ぶ。
+  （`tests/huygens_refs`、許容差と理由は `crates/lensbench-analysis/tests/huygens_refs.rs`）。OS の自動の Huygens MTF は像の格子が狭く、低周波が高く出る。収差の大きい系では値そのものが変わる: C0 の視野 4・主波長の瞳 256・像 128 で、OS の自動の間隔 0.19 µm（格子の幅 25 µm）は PSF（直径約 1 mm）の中心の平らな所しか見ず、67 c/mm が 0.18 になる（幅 25 µm の開口の変換の形）。格子が PSF を覆う設定（瞳 512・像 256・間隔 4 µm、瞳 1024・像 512・間隔 3 µm）では OS も 0.001 以下で、lensbench の Huygens MTF・FFT MTF・幾何 MTF（いずれも 0.001 以下）と合う（OpticStudio 26.1 で実測）。
+  デフォルトは速い近似（像の格子の区画ごとに瞳の各標本の位相と振幅を 2 次式で近似し、区画は位相の差が 1e-6 rad 以下になる大きさを自動で選ぶ。
   強度は厳密な和と収差のない中心の値の 1e-7 倍程度で合う）。厳密な和は `--exact`（数倍遅い）。
-  GPU（Vulkan・DX12・Metal）があれば、近似の代わりに GPU で全部の点を単精度で足す（`--device auto`、既定。位相が大きくならない書き方で、
-  強度は厳密な和と 5e-7 倍程度で合う。RTX 3060 で CPU の既定の 10 倍以上速い）。ただし GPU をまだ起動していない（1 回きりの CLI の初回など）ときは、起動（アダプタを探してシェーダーを組む。RTX 3060 で約 0.65 秒）に見合う大きさの和だけ GPU で足し、小さい和は CPU で足す（CPU の時間を光源の数 × 像の点の数から見積もり、0.7 秒を超えるなら GPU。8 コアの PC の C0 では既定の像 128 は CPU、像 512 は GPU）。GUI・serve で一度 GPU を使った後は、小さい和も GPU。CPU で動くアダプタ（WARP・llvmpipe）と、macOS 以外の内蔵 GPU（Intel UHD 630 で CPU の既定と同じかそれより遅い）は使わない（`--device gpu` なら使う）。
+  GPU（Vulkan・DX12・Metal）があれば、近似の代わりに GPU で全部の点を単精度で足す（`--device auto`、デフォルト。位相が大きくならない書き方で、
+  強度は厳密な和と 5e-7 倍程度で合う。RTX 3060 で CPU のデフォルトの 10 倍以上速い）。ただし GPU をまだ起動していない（1 回きりの CLI の初回など）ときは、起動（アダプタを探してシェーダーを組む。RTX 3060 で約 0.65 秒）に見合う大きさの和だけ GPU で足し、小さい和は CPU で足す（CPU の時間を光源の数 × 像の点の数から見積もり、0.7 秒を超えるなら GPU。8 コアの PC の C0 ではデフォルトの像 128 は CPU、像 512 は GPU）。GUI・serve で一度 GPU を使った後は、小さい和も GPU。CPU で動くアダプタ（WARP・llvmpipe）と、macOS 以外の内蔵 GPU（Intel UHD 630 で CPU のデフォルトと同じかそれより遅い）は使わない（`--device gpu` なら使う）。
   `--device cpu` で CPU に固定、`--device gpu` は CPU で動くアダプタでも GPU の経路を使う（照合用。使えなければ CPU で計算して `warnings` に書く）。
   `--exact` はいつも CPU。バックエンドは環境変数 `WGPU_BACKEND`（`vulkan`・`dx12`・`metal`）で選べる（`WGPU_POWER_PREF=low` にすると外付けの GPU より内蔵の GPU を選ぶ。内蔵は `auto` では使わないので `--device gpu` と合わせる）。Web 版は CPU だけ。
   結果の `device` に和を計算した装置（`cpu` か `gpu: アダプタの名前`、Python の dict も同じ鍵、GUI は計算時間の横）を出す。
@@ -117,38 +117,38 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
   `--device auto` では、同じ系・同じ設定でも、プロセスがもう GPU を起動したか（GUI・serve で前に GPU を使ったか）で CPU と GPU の
   どちらで足すかが変わり、単精度の差で強度が 1e-7 倍程度違うことがある。結果をビットでそろえたいとき（照合・比べる試験）は
   `--device cpu` に固定する。
-- 横軸のある点で計算できない（瞳の縁がけられるなど）ときはその点を空（NaN）にして `warnings` に理由を残す。
+- 横軸のある点で計算できない（瞳の縁がケラレるなど）ときはその点を空（NaN）にして `warnings` に理由を残す。
 - OpticStudio 26.1 との照合は `tests/refs/<システム>/mtf_family.json`・`psf_os.npz`（24 本、許容差と理由は `crates/lensbench-verify/src/mtf_refs.rs`）。
 - Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`（`huygens=True`）・`geo_mtf`・`huygens_mtf`（設定と結果は CLI と同じ）。
 
 ## 包囲エネルギー・線像と縁像
 
-- `encircled`（Diffraction・Geometric Encircled Energy 相当）: 円（`--shape circle`、既定）・帯（`x`・`y`、OpticStudio の X Only・Y Only）・
+- `encircled`（Diffraction・Geometric Encircled Energy 相当）: 円（`--shape circle`、デフォルト）・帯（`x`・`y`、OpticStudio の X Only・Y Only）・
   正方形（`square`、Ensquared）の中の光量の割合を、大きさ（円は半径、ほかは半幅）0〜`--max` の `--points` 点で。
-  中心は `--center chief`（主波長の主光線、既定）・`centroid`（光量の重心）・`vertex`（像面の原点）。
-  - `--method fft`（既定）は像面の上の FFT PSF（`psf` と同じ `--pupil`・`--image`・`--pixel`・`--polarization`）、`huygens` は Huygens PSF。
+  中心は `--center chief`（主波長の主光線、デフォルト）・`centroid`（光量の重心）・`vertex`（像面の原点）。
+  - `--method fft`（デフォルト）は像面の上の FFT PSF（`psf` と同じ `--pupil`・`--image`・`--pixel`・`--polarization`）、`huygens` は Huygens PSF。
     PSF のグリッドの各升の光量は升の中に一様に広げて数え（升より細かい大きさでも曲線は連続）、グリッドの外の光も全光量に入る
     （グリッドが PSF を覆いきれないと曲線は 1 に届かない。`--image`・`--pixel` で広げる）。`--image`・`--pixel` を両方省くと、
-    まず既定の PSF（128、間隔 1/(2×遮断周波数)）で広がりを見て、`--max`（省けば光量の 95 % の半径の 2 倍）を覆う 4 倍細かい
-    グリッド（huygens は 2 倍、128〜1024 点、huygens は 256 点まで）で求め直す。既定の PSF のグリッドに光の 98 % が入らない
-    とき（収差が大きい）は、広がりを幾何のスポット（99 % を含む半径の 1.2 倍に回折の裾として既定の間隔の 10 倍を足す）で決め、
-    間隔は既定のまま（強度の標本化には足りる）グリッドを広げる。
+    まずデフォルトの PSF（128、間隔 1/(2×遮断周波数)）で広がりを見て、`--max`（省けば光量の 95 % の半径の 2 倍）を覆う 4 倍細かい
+    グリッド（huygens は 2 倍、128〜1024 点、huygens は 256 点まで）で求め直す。デフォルトの PSF のグリッドに光の 98 % が入らない
+    とき（収差が大きい）は、広がりを幾何のスポット（99 % を含む半径の 1.2 倍に回折の裾としてデフォルトの間隔の 10 倍を足す）で決め、
+    間隔はデフォルトのまま（強度の標本化には足りる）グリッドを広げる。
     そのグリッドに huygens は 256、fft は 2048 を超える瞳のグリッドが要る（グリッドの幅が瞳の標本の周期に収まらない。スポットが回折よりずっと広い）
     視野は、幾何のスポット（`--n`）で数えて `warnings` に 1 行出す（瞳の格子が上限を超えると huygens は 1 視野に何分もかかり、fft はメモリを
     使い切る。回折の寄与は小さく、例えば P1_tilted の視野 1 で今までの Huygens と半径 1 mm で約 2 % の差）。PSF で求めるには `--image`・`--pixel` を与える（`--pupil` だけを与えても格子は自動なので幾何に替わる）。
   - `--method geometric` は瞳の `--n` × `--n` のグリッドの升の中心の光線の像面の点（多色は波長のウェイトで）。`--airy` で波長ごとに
     同じ形のエアリー像の割合をかける（OpticStudio の Multiply by Diffraction Limit。かけ算なので畳み込みとは違う近似）。帯・正方形の
-    エアリー像の割合は円の割合を境界までの距離で角に平均した式（評価関数の `energy` の項と同じ計算）。
+    エアリー像の割合は円の割合を境界までの距離で角に平均した式（メリットファンクションの `energy` の項と同じ計算）。
   - `--max` を省くと、幾何はいちばん遠い光線まで、fft・huygens は光量の 90 % を含む大きさの 2 倍（PSF のグリッドの中まで）。
-  - `--diff-limit` で回折限界の曲線 `diff_limit` を足す: 同じ瞳（視野ごとの瞳の形・けられ・アポダイゼーション・遮蔽はそのまま）で
-    光路差を 0 にした FFT PSF の、その主光線を中心にした割合（多色は波長のウェイトで）。中心遮蔽やけられのある瞳でもその瞳の回折限界になる。
-    回折限界の PSF のグリッドは中心から既定の間隔の 48 倍（エアリー半径の約 20 倍）までで、それより大きい所はエアリー像の裾
+  - `--diff-limit` で回折限界の曲線 `diff_limit` を足す: 同じ瞳（視野ごとの瞳の形・ケラレ・アポダイゼーション・遮蔽はそのまま）で
+    光路差を 0 にした FFT PSF の、その主光線を中心にした割合（多色は波長のウェイトで）。中心遮蔽やケラレのある瞳でもその瞳の回折限界になる。
+    回折限界の PSF のグリッドは中心からデフォルトの間隔の 48 倍（エアリー半径の約 20 倍）までで、それより大きい所はエアリー像の裾
     （1 から欠ける分が大きさに反比例）で延ばす（収差の大きい系で曲線の範囲が広くても瞳の標本の周期を超えない）。
   - OpticStudio との違い（`crates/lensbench-analysis/tests/energy_refs.rs`）: OpticStudio の FFT の PSF・線像は主光線に垂直な面の上なので、
     傾いた視野では像面の上の lensbench と位置の目盛りが cos 分違う。OpticStudio の線像の「X」は X に平行な線（y の向きの分布）で、lensbench の
     `lsf_y`・`esf_y` に当たる。OpticStudio の幾何の包囲エネルギーは刻みの数個分より小さい所を均す。Multiply by Diffraction Limit は
     OpticStudio では円だけに効く（帯・正方形では黙って効かない）が、lensbench は形ごとの式でかける。
-  - 評価関数の項 `energy`（1 点の値）と同じ部品（`crates/lensbench-analysis/src/energy.rs`）で求める。
+  - メリットファンクションの項 `energy`（1 点の値）と同じ部品（`crates/lensbench-analysis/src/energy.rs`）で求める。
 - `line-spread`（FFT・Geometric Line/Edge Spread 相当）: x・y の線像（`lsf_x`・`lsf_y`、光量を他方の向きに積分した密度。全光量で積分が 1、
   単位は 1/レンズ単位）と縁像（`esf_x`・`esf_y`、各位置より − の側の光量の割合）を、原点（`--center`）から ±`--max` の `--points` 点で。
   fft・huygens は PSF のグリッドの列（行）の和を升の間で直線に補い（縁像は升の中に一様に広げる）、グリッドの外の光は縁像の両側に半分ずつ。
@@ -157,20 +157,20 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
 
 ## 収差図
 
-OpticStudio の収差図に当たる解析。どれも評価関数の演算子と同じ計算から作るので、図の値は演算子の値と同じ
+OpticStudio の収差図に当たる解析。どれもメリットファンクションの演算子と同じ計算から作るので、図の値は演算子の値と同じ
 （`crates/lensbench-optim/tests/aber_figs.rs`）。`--wave` を省くと波長ごとに全波長（重み付きの多色ではない）。
 
-- `ray-fan`（Ray Fan 相当）: 視野・波長ごとに、瞳の y 軸に沿った光線の像面の y（子午 ey 対 Py）と x 軸に沿った光線の x（球欠 ex 対 Px）の、
-  主波長の主光線との差（TRAY・TRAX）。`--rays n` で瞳の片側 n 本（-1〜1 の 2n+1 点、既定 20）。けられた光線は null（図では線を切る）。
+- `ray-fan`（Ray Fan 相当）: 視野・波長ごとに、瞳の y 軸に沿った光線の像面の y（タンジェンシャル ey 対 Py）と x 軸に沿った光線の x（サジタル ex 対 Px）の、
+  主波長の主光線との差（TRAY・TRAX）。`--rays n` で瞳の片側 n 本（-1〜1 の 2n+1 点、デフォルト 20）。ケラレた光線は null（図では線を切る）。
   アフォーカル像空間では向きの角度の差。
 - `opd-fan`（OPD Fan 相当）: 同じ並びの光路差 [波]。参照球の中心は主波長の主光線、光路の基準は各波長の主光線（OPDC、波面図の基準と同じ）。
-- `pupil-fan`（Pupil Aberration Fan 相当）: 同じ並びの瞳座標の近軸の入射瞳へエイミングなしで向けた実光線が絞りの面を通る点の y（子午）・x（球欠）を、
+- `pupil-fan`（Pupil Aberration Fan 相当）: 同じ並びの瞳座標の近軸の入射瞳へエイミングなしで向けた実光線が絞りの面を通る点の y（タンジェンシャル）・x（サジタル）を、
   近軸の点（瞳座標 × 主波長の近軸の絞りの半径）から実の点を引いた、絞りの半径に対する %。システムのエイミングは使わない（使うと実光線が近軸の点を
-  通って 0 になる）。絞りまでにけられた光線は null。
-- `field-curvature`（Field Curvature/Distortion 相当）: 正規化視野 0〜1 を `--points` 点（`--axis y`・`x`）で、主光線の近くの光線の子午・球欠の焦点の
+  通って 0 になる）。絞りまでにケラレた光線は null。
+- `field-curvature`（Field Curvature/Distortion 相当）: 正規化視野 0〜1 を `--points` 点（`--axis y`・`x`）で、主光線の近くの光線のタンジェンシャル・サジタルの焦点の
   像面からの z（FCGT・FCGS: 瞳を ±0.001 ずらした 2 本の光線が最も近づく z）と、実主光線の歪曲 %。歪曲の理想の像高は `--distortion f-tan`
-  （既定、近軸の倍率で f tan θ。軸上を基準にした DISG と同じ）か `f-theta`（f θ、角度の視野だけ）。ケラレ係数は使わない（OpticStudio と同じ）。
-  OpticStudio の図の子午の焦点は主光線と +0.001 の片側の差分で、lensbench は ±0.001 の中心差分なので、軸外で 1e-4 mm ほど違う（球欠は一致）。
+  （デフォルト、近軸の倍率で f tan θ。軸上を基準にした DISG と同じ）か `f-theta`（f θ、角度の視野だけ）。ケラレ係数は使わない（OpticStudio と同じ）。
+  OpticStudio の図のタンジェンシャルの焦点は主光線と +0.001 の片側の差分で、lensbench は ±0.001 の中心差分なので、軸外で 1e-4 mm ほど違う（サジタルは一致）。
   アフォーカル像空間では焦点を視度（`unit` が `diopters`。焦点までの主光線に沿った距離 z / cos θ' [m] の逆数で、像面の前の虚の焦点は負）、
   歪曲を主光線の向きの tan（l/n・m/n）と近軸の角倍率 × tan θ（`f-theta` は × θ）の差で出す（OpticStudio と同じ）。
 - `longitudinal`（Longitudinal Aberration 相当）: 正規化瞳の高さ 0〜1 を `--points` 帯で、軸上の光線が光軸を横切る点の像面の頂点からの距離（LONA。
@@ -181,36 +181,36 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 - `focal-shift`（Chromatic Focal Shift 相当）: `--min`〜`--max` [µm]（省くとシステムの最短・最長の波長）の `--points` 個の波長で、近軸焦点の
   主波長の近軸焦点からのずれ（帯 0 の LONA の差、AXCL と同じ）。ずれの最大の幅 `range` と回折限界の焦点深度 4 λ (F/#)² も出す。
   アフォーカル像空間では像面からの近軸焦点の距離 [m] の逆数の差 [視度]、焦点深度は 0（OpticStudio と同じ）。
-- `grid-distortion`（Grid Distortion 相当）: 最大の視野の円に内接する `--grid`×`--grid` の正方形（既定 9。角度の視野は tan θ の等間隔）の各点で、
+- `grid-distortion`（Grid Distortion 相当）: 最大の視野の円に内接する `--grid`×`--grid` の正方形（デフォルト 9。角度の視野は tan θ の等間隔）の各点で、
   実主光線の像面の点と、近軸の倍率からの理想の点、歪曲 %（DISG）。OpticStudio の Grid Number n は格子 2n+3（9 は 3）。最大の歪曲とその視野も。回転対称のシステムだけ。
   アフォーカル像空間では点を像空間の光線の向きの tan（l/n・m/n、`unit` が `tan`）で、理想の点を近軸の角倍率から出す（OpticStudio と同じ）。
 - アフォーカル像空間の像面湾曲・色の焦点ずれ・グリッド歪曲と瞳の収差の扇は、OpticStudio 2026 R1.01 の出力（`tests/aber_os_080`。ケプラー式の
   望遠鏡、A0・E0）と出力の桁で合う（`crates/lensbench-analysis/tests/aber080.rs`。視度は中心差分と片側の差分の違いで 5e-7 ほど）。
   歪曲は、倒立（ケプラー式）と正立（ガリレオ式）の望遠鏡の F-Tan・F-Theta を 3 波長の 101 点で、OpticStudio 2026 R1.01 の表（1e-8 % に丸め）と
-  1e-7 % で合わせてある。評価関数の DIST（Surf 0）・DISG・DIMX・DISC・DISA も 1e-8 で一致（[最適化](optimize.md)）
+  1e-7 % で合わせてある。メリットファンクションの DIST（Surf 0）・DISG・DIMX・DISC・DISA も 1e-8 で一致（[最適化](optimize.md)）
 - `seidel`（Seidel Coefficients・Seidel Diagram 相当）: 面ごとの 3 次収差の和 S_I〜S_V [レンズ単位]（Welford の定義）、1 次の色収差 C_L（軸上）・
   C_T（倍率、最短と最長の波長の屈折率の差から。符号は OpticStudio の CLA・CTR と同じ）、波面収差の係数 W040・W131・W222・W220・W311 [波]（SPHA・COMA・ASTI・FCUR・DIST）。
   さらに W020 = C_L/2・W111 = C_T・W220S/M/T = (S_III + S_IV)/4・(2S_III + S_IV)/4・(3S_III + S_IV)/4 [波]、横収差の係数 `transverse`
-  （`sph` −S_I/(2n′u′)、`sco`・`tco` コマの球欠・子午、`ast`、`pfc`・`sfc`・`tfc` ガウス像面からペッツバール・球欠・子午の像面、`dis`、
+  （`sph` −S_I/(2n′u′)、`sco`・`tco` コマのサジタル・タンジェンシャル、`ast`、`pfc`・`sfc`・`tfc` ガウス像面からペッツバール・サジタル・タンジェンシャルの像面、`dis`、
   `axc` −C_L/(n′u′)・`lac` −C_T/(n′u′)、n′u′ は像空間）と縦収差の係数 `longitudinal`（横 × (−1/u′)）、ペッツバール半径・不変量・近軸光線の傾き。
   回転対称のシステムだけ（ミラーのある系は鏡の後ろの屈折率を負として同じ式で）。OpticStudio 2026 R1.01 の表と、A0・A6・鏡 2 枚の
   Cassegrain（M1）で表の桁まで合わせた（`crates/lensbench-analysis/tests/seidel_zernike_os.rs`）。違う所: 横収差の `axc`・`lac` は OpticStudio の出力が
   +C/(n′u′) で、自身のマニュアルの表とも T = −u′L の関係とも逆なので、lensbench はマニュアルどおり。主波長でない波長の FCUR・DIST に効く量は
-  不変量の取り方で少し違う（下の評価関数と同じ）。
-- GUI では解析の一覧の「収差」の群。扇は視野ごとに子午・球欠の 2 枚（縦軸は全部の視野でそろえる）、像面湾曲は焦点（実線が子午・破線が球欠）と
+  不変量の取り方で少し違う（下のメリットファンクションと同じ）。
+- GUI では解析の一覧の「収差」の群。扇は視野ごとにタンジェンシャル・サジタルの 2 枚（縦軸は全部の視野でそろえる）、像面湾曲は焦点（実線がタンジェンシャル・破線がサジタル）と
   歪曲の 2 枚、ザイデル係数は面ごとの棒（最後の組が和）。Python は `System.ray_fan(field=1)` など。
 
 ## Zernike 係数と視野・円環の Zernike・基点
 
 - `zernike --kind annular --obscuration 0.3`（Zernike Annular Coefficients 相当）: 遮蔽比 ε の円環 ε ≤ ρ ≤ 1 の上で直交する Zernike
-  （Standard の順と正規化、ε = 0 なら Standard と同じ）。正規化瞳の半径が ε より内側の点は当てはめに使わない。項は Standard の動径を円環の上で
+  （Standard の順と正規化、ε = 0 なら Standard と同じ）。正規化瞳の半径が ε より内側の点はフィッティングに使わない。項は Standard の動径を円環の上で
   Gram–Schmidt で直交化して作る（Mahajan の円環 Zernike と同じ）。係数は OpticStudio 2026 R1.01 と表の 8 桁で合う（A0・M1、ε = 0・0.3）。
-  P-V・RMS は当てはめに使った円環の上で出す（OpticStudio は遮蔽の内側も含めた円の上で出すので、ε > 0 では違う）。
-- `zernike-field`（Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 の `points` 点（`axis` の向き）で波面を当てはめ、`coefs` の項の係数を
-  視野に対して出す。種類・項の数・格子は `zernike` と同じ。OpticStudio は表に出す項の最大までで当てはめるので、合わせるには `terms` を
+  P-V・RMS はフィッティングに使った円環の上で出す（OpticStudio は遮蔽の内側も含めた円の上で出すので、ε > 0 では違う）。
+- `zernike-field`（Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 の `points` 点（`axis` の向き）で波面をフィッティング、`coefs` の項の係数を
+  視野に対して出す。種類・項の数・格子は `zernike` と同じ。OpticStudio は表に出す項の最大まででフィッティングするので、合わせるには `terms` を
   `coefs` の最大にする（A0・M1 で表の 5 桁まで合う。A0 の 16° の点だけ最大 5e-4 違い、原因は未確認）。GUI では「画質」の群で、項ごとの線。
 - `zernike`・`zernike-field` の `subaperture`・`vertex`・`surface`（Zernike Coefficients の Sx/Sy/Sr・Ref OPD To Vertex・Surface 相当）:
-  `subaperture [Sx, Sy, Sr]` は正規化瞳の中心 (Sx, Sy)・半径 Sr の円の上だけで当てはめ、格子と項はその円の座標 F（P = S + Sr F）の上。
+  `subaperture [Sx, Sy, Sr]` は正規化瞳の中心 (Sx, Sy)・半径 Sr の円の上だけでフィッティング、格子と項はその円の座標 F（P = S + Sr F）の上。
   円が瞳の外へはみ出しても、その点も追う（OpticStudio と同じ）。OPD は部分開口の中心の光線を基準にする（ピストンが OpticStudio と合う）。
   `vertex` は OPD を主光線でなく像面の頂点に対して測り、主光線の像点の頂点からのずれ (x, y) の分のチルト −n′ (x Px + y Py) (EXPD/2)/|EXPP|/λ を足す
   （ピストンは変えない）。`surface` は面 k の後ろの面を除き、像面を平らにして材料を面 k と同じにし、面 k の厚さに近軸マージナル光線の高さ 0 の
@@ -226,9 +226,9 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   全部の点の平均を引き、average は平均（非点・コマは項ごと）。`average` は平均の大きさ。OpticStudio 2026 R1.01 と A0・D0 の 13 通りで
   表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
   GUI では「画質」の群で、地図（非点・コマは大きさと向きを選ぶ）。
-- `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（既定は面 1〜像面）の近軸の系の焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
+- `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（デフォルトは面 1〜像面）の近軸の系の焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
   物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`（CLI の `cardinal` と同じ）・
-  評価関数の CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。鏡 2 枚の M1 では、OpticStudio の物体空間の
+  メリットファンクションの CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。鏡 2 枚の M1 では、OpticStudio の物体空間の
   前側焦点・主点（−675.7・−3.2 mm）はそこへ向かう光線が平行に出ない点で、lensbench の値（+675.7・+1348.3 mm、向かう光線が平行に出る）と
   違う（像空間は一致）。GUI では「表・システム」の群。
 - `curvature-centers`: 面ごとの見かけの曲率中心と頂点。前（物体側）から面 1〜j−1 を通して見た位置（面 1 の頂点から）と、
@@ -246,7 +246,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   基準は `reference_surface`）、硝材の要素の体積・密度・質量（`elements`、小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、
   視野・波長ごとの作動 F 値（`fno`、タンジェンシャル・サジタル）、波長ごとの基点（`cardinal`）。縁の厚みは「厚み + 次の面のクリア半径での矢高 −
   この面のクリア半径での矢高」。バックフォーカスはパワーか屈折率の変わる最後の面から近軸の像点まで（ダミーの面は飛ばす）。作動 F 値は主光線と
-  瞳の縁の 2 本の像空間の向きの角 θ± から 1 / (n′(sin θ₊ + sin θ₋))（けられ係数を入れる）。熱膨張係数・密度は硝材カタログの値で（同梱のカタログも持つ）、
+  瞳の縁の 2 本の像空間の向きの角 θ± から 1 / (n′(sin θ₊ + sin θ₋))（ケラレ係数を入れる）。熱膨張係数・密度は硝材カタログの値で（同梱のカタログも持つ）、
   モデルガラスと値の無いガラスには無い（null と注意）。OpticStudio 2026 R1.01 と A0・M1 で表の桁まで合う（`crates/lensbench-analysis/tests/prescription_os.rs`。
   鏡 2 枚の M1 の射出瞳の位置・直径だけ相対 1.6e-5 違う。近軸の主光線を手で追った値は lensbench と同じで、原因は未確認）。
 - `surface-data`（Surface Data 相当）: 面 `surf` の厚み・クリア径・縁の厚み・波長ごとの屈折率と、置かれたままの面のパワー (n′ − n)·c
@@ -257,22 +257,22 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 
 - `image-sim`（Image Simulation 相当）: 元の画像（`--input` の PNG、グレーか RGB。省くと組み込みの 512 × 512 の格子の図）を物体の視野に置き、
   検出器に写す。画像の中心は光軸、高さ（全体）は `--field-height`（視野の単位。省くと最大の視野の √2 倍で、正方形の画像の角が最大の視野に届く。
-  OpticStudio の既定と同じ）。画素は視野の値に線形に対応し、行 0（上）が +y、列 0（左）が −x。
-- `--field N` で元の画像の中心を視野 N（1 から。OpticStudio の Field）に置き、検出器の中心をその主波長の主光線の像点にする（既定の画素の大きさは
+  OpticStudio のデフォルトと同じ）。画素は視野の値に線形に対応し、行 0（上）が +y、列 0（左）が −x。
+- `--field N` で元の画像の中心を視野 N（1 から。OpticStudio の Field）に置き、検出器の中心をその主波長の主光線の像点にする（デフォルトの画素の大きさは
   中心の視野によらず軸上で決める。OpticStudio も同じ）。`--flip-source`（`none`・`top-bottom`・`left-right`・`both`）と `--rotate`（反時計回りに
   0・90・180・270 度、反転の後）で元の画像を置く前に反転・回転し、`--flip-image` で検出器の像を反転する（向きと順は OpticStudio 2026 R1.01 の
   Flip Source・Rotation・Flip Image と同じ。tests/refs/D0/imagesim_os/ の像で照合）。
 - プロジェクトの像面にセンサのある検出器（`camera` など）を置いたときは、省いた `--pixel` をセンサの画素の大きさに、`--width`・`--height` の
   両方を省けばセンサの画素の数にする（結果の `detector` がその検出器の id。画素が長方形なら x の大きさの正方形で計算し、注意を出す）。
-- 主波長の主光線の像点（歪曲）と相対照度は写像の格子（`--map-grid`、既定 17 × 17）で求めて補間し、元の画素の明るさをその像点へ置く。
-  `--aberrations diffraction`（既定）は PSF の格子（`--psf-x`・`--psf-y`、既定 5 × 5）の各点の FFT PSF（像面の上、主波長の主光線の像点が中心なので
+- 主波長の主光線の像点（歪曲）と相対照度は写像の格子（`--map-grid`、デフォルト 17 × 17）で求めて補間し、元の画素の明るさをその像点へ置く。
+  `--aberrations diffraction`（デフォルト）は PSF の格子（`--psf-x`・`--psf-y`、デフォルト 5 × 5）の各点の FFT PSF（像面の上、主波長の主光線の像点が中心なので
   倍率色収差を含む）を検出器の画素に積分し、格子点の間は重みで混ぜて FFT で畳み込む。`geometric` は FFT PSF の代わりに幾何 PSF
-  （瞳のグリッド（`--pupil`、既定 64 × 64）の光線を像面で検出器の画素に数えた密度、瞳のアポダイゼーションの重み付き。中心は同じく主光線の像点）。`huygens` は Huygens PSF
+  （瞳のグリッド（`--pupil`、デフォルト 64 × 64）の光線を像面で検出器の画素に数えた密度、瞳のアポダイゼーションの重み付き。中心は同じく主光線の像点）。`huygens` は Huygens PSF
   （`huygens-psf` と同じ。像面が傾いた系・斜めの視野でも像面の上の PSF。GPU があれば GPU で足す）。`none` は歪曲と相対照度だけ。`--relative-illumination=false` で相対照度を外す。
-- 全部けられる視野の点（機構部品・開口で主光線が像面に届かない写像の格子点、像面に届く光線の無い PSF の格子点）は光が来ないものとして
-  暗くし（相対照度 0、PSF 0）、その数を注意に出す。全部の点がそうなら誤り。幾何 PSF はけられた光線を数えない。
-  `--relative-illumination=false` かつ `--aberrations none` のときは、けられを調べる計算が無いので、その点も明るいままになる。
-- 検出器の画素は既定で元の 1 画素の軸上の像の大きさ（`--pixel` で変える）、画素の数は元の画像と同じ（`--width`・`--height`）。
+- 全部ケラレる視野の点（機構部品・開口で主光線が像面に届かない写像の格子点、像面に届く光線の無い PSF の格子点）は光が来ないものとして
+  暗くし（相対照度 0、PSF 0）、その数を注意に出す。全部の点がそうならエラー。幾何 PSF はケラレた光線を数えない。
+  `--relative-illumination=false` かつ `--aberrations none` のときは、ケラレを調べる計算が無いので、その点も明るいままになる。
+- 検出器の画素はデフォルトで元の 1 画素の軸上の像の大きさ（`--pixel` で変える）、画素の数は元の画像と同じ（`--width`・`--height`）。
   像の向きは元の画像と同じ（上が像面の +y）。
 - 明るさは、一様な元の画像（値 1）が収差なしで相対照度そのものになる単位（出力 ≈ 入力 × 相対照度、検出器の画素の大きさに依らない。
   OpticStudio と同じ）。元の画素ごとに像の面積の比をかける（相対照度は歪曲による面積の変化を含むので、それ以上は割らない）。
@@ -292,23 +292,23 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 - `--save` で検出器の像を PNG（16 bit、1 で白、それより上は切る）か JSON（`image` に像の値）に書く。結果の `image` は `--grid` のときだけ。
 - Python は `System.image_sim(image, ...)`（NumPy の (高さ, 幅) か (高さ, 幅, 3) を受けて同じ形で返す）。GUI は「MTF・PSF」の群の「像の模擬」。
 
-## フットプリント・相対照度・けられ
+## フットプリント・相対照度・ケラレ
 
-- `footprint`（Footprint Diagram 相当）: `--surface`（省くと絞りの面）の上で、視野・波長ごとの瞳のグリッド（直径 `--rays` 本、既定 21）の光線の
-  ローカル座標の交点と瞳の縁の光線の交点、面の開口の輪郭（`aperture`）。最大の半径 `max_radius` とクリア半径に対する割合 `fill`、像面までけられずに
-  通る割合 `through`、この面でけられる割合 `clipped`。面より前でけられた光線は描かない。視野のケラレ係数を使う（OpticStudio と同じ。
-  `--no-vignetting-factors` で使わずに、瞳全体を面の開口だけでけらす）。自動の半直径では光線は切られない（開口・固定の半直径の面が切る）。
+- `footprint`（Footprint Diagram 相当）: `--surface`（省くと絞りの面）の上で、視野・波長ごとの瞳のグリッド（直径 `--rays` 本、デフォルト 21）の光線の
+  ローカル座標の交点と瞳の縁の光線の交点、面の開口の輪郭（`aperture`）。最大の半径 `max_radius` とクリア半径に対する割合 `fill`、像面までケラレずに
+  通る割合 `through`、この面でケラレる割合 `clipped`。面より前でケラレた光線は描かない。視野のケラレ係数を使う（OpticStudio と同じ。
+  `--no-vignetting-factors` で使わずに、瞳全体を面の開口だけでケラレさせる）。自動のクリア半径では光線は切られない（開口・固定のクリア半径の面が切る）。
 - `relative-illumination`（Relative Illumination 相当）: 正規化視野 0〜1 を `--points` 点で、主光線の像点に届く光束の射影立体角から求めた軸上に対する
-  照度（RELI）と実効 F 値（EFNO）。面の開口でけられる向きは光束の縁を探して入れる。`--polarization` で瞳で平均したコーティング・
+  照度（RELI）と実効 F 値（EFNO）。面の開口でケラレる向きは光束の縁を探して入れる。`--polarization` で瞳で平均したコーティング・
   フレネルの透過率の軸上との比を掛け、実効 F 値は透過を含めた F/√T にする（OpticStudio の Use Polarization と同じ）。OpticStudio の図の実効 F 値は
-  瞳の標本（既定の Ray Density 10）で数 % 大きく出る（標本を増やすと lensbench の値に近づく）。OpticStudio は物体の 1 点の光束で求めるので、収差がとても大きく像の 1 点に
+  瞳の標本（デフォルトの Ray Density 10）で数 % 大きく出る（標本を増やすと lensbench の値に近づく）。OpticStudio は物体の 1 点の光束で求めるので、収差がとても大きく像の 1 点に
   広い視野の光が集まる系では違う（超広角の `tests/aim_wide/W2` の視野 0.6 で OpticStudio 0.964・lensbench 0.81。外側の視野から来る光が面 2 に当たらず抜ける分が lensbench だけに入る）。
-- ケラレ係数（`relative-illumination`・`vignetting`）: 既定（`remove_vignetting_factors`）では OpticStudio の既定の Remove Vignetting Factors と同じく、
-  係数を使った今の半直径（自動の値も）を全部の面で固定にし、前後で媒質が変わる面に浮動開口を付けて、係数を 0 にした系で計算する（係数の無い系はそのまま。半直径を書いていない面には付けない。OpticStudio 2026 R1.01 の
-  A6 で、OpticStudio の道具 Replace Vignetting With Apertures と同じ開口）。けられる視野では、OpticStudio の相対照度は瞳の標本が粗く、自分の Vignetting Plot
-  とも合わない（A6 の 18° で 4 % 違う）。lensbench の値は、けられない系の相対照度にけられずに通る割合を掛けたものと 0.5 % 以内で合う。
-  `remove_vignetting_factors` を切ると（CLI は `--remove-vignetting-factors=false`）、相対照度はケラレ係数を使わず、けられの図は `footprint` と同じ扱い（係数を使う、`no_vignetting_factors` で使わない）。
-- `vignetting`（Vignetting Plot 相当）: 正規化視野 0〜1 を `--points` 点で、瞳のグリッド（直径 `--rays` 本、既定 64）の光線のうち像面までけられずに
+- ケラレ係数（`relative-illumination`・`vignetting`）: デフォルト（`remove_vignetting_factors`）では OpticStudio のデフォルトの Remove Vignetting Factors と同じく、
+  係数を使った今のクリア半径（自動の値も）を全部の面で固定にし、前後で媒質が変わる面に浮動開口を付けて、係数を 0 にした系で計算する（係数の無い系はそのまま。クリア半径を書いていない面には付けない。OpticStudio 2026 R1.01 の
+  A6 で、OpticStudio の道具 Replace Vignetting With Apertures と同じ開口）。ケラレる視野では、OpticStudio の相対照度は瞳の標本が粗く、自分の Vignetting Plot
+  とも合わない（A6 の 18° で 4 % 違う）。lensbench の値は、ケラレない系の相対照度にケラレずに通る割合を掛けたものと 0.5 % 以内で合う。
+  `remove_vignetting_factors` を切ると（CLI は `--remove-vignetting-factors=false`）、相対照度はケラレ係数を使わず、ケラレの図は `footprint` と同じ扱い（係数を使う、`no_vignetting_factors` で使わない）。
+- `vignetting`（Vignetting Plot 相当）: 正規化視野 0〜1 を `--points` 点で、瞳のグリッド（直径 `--rays` 本、デフォルト 64）の光線のうち像面までケラレずに
   届く割合。OpticStudio の図は瞳の約 300 本の光線で数える（1 % ほどの刻み）。
 - 相対照度・ケラレ図・グリッド歪曲は、視野を振る向きに軸外の視野が無い系（視野が軸上だけ、長方形の正規化で振る向きの視野が 0）では
   「軸外の視野が要る」と返す（正規化視野に大きさが無く、横軸の視野の値が決まらない）。
@@ -326,7 +326,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 - `position`・`radius` の符号は面の局所 z の向き（奇数回の反射の後は逆。OpticStudio と同じ）。`profile` は光軸に沿った基本モードの半径
   （展開した面 1 からの位置。GRIN の媒質の中と無限の間隔は入れない）。
 - `--orientation x` は XZ 面の近軸の曲率で運ぶ（OpticStudio の X-Direction）。トロイダル面は回転の曲率 cx、円柱面・Cylinder Fresnel は 0、
-  Grid Sag（双三次）と利用者定義の形は頂点の ∂²z/∂x²、回転対称の面は y と同じ。座標ブレーク・傾き偏心は y と同じく見ない
+  Grid Sag（双三次）とユーザー定義の形は頂点の ∂²z/∂x²、回転対称の面は y と同じ。座標ブレーク・傾き偏心は y と同じく見ない
   （z の周りに回した円柱面も回す前の向きのまま。OpticStudio 26.1 も同じ）。
 - 照合: x の断面はトロイダル面の単レンズ・直交の円柱面・トロイダル面の凹面鏡で OpticStudio 26.1 の X-Direction・Y-Direction と
   表示の 6 桁で一致する（`tests/gauss_x`）。y は薄いレンズ・平板・凹面鏡の解析解と、OpticStudio 26.1 の Paraxial Gaussian Beam（A0・C0（鏡）・D0（近軸レンズ）・E0（非球面）、
@@ -342,7 +342,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   物体空間の方向の格子（`--grid` 片側の点の数、奇数）の実光線から受け側の方向空間での重なり積分をとる。結果は結合効率 `eta`
   （= `system` × `receiver`）、受け側まで届いた電力の割合 `system`、モードの重なり `receiver`、格子の隣り合う点の位相差の最大 `phase_step`
   （π/2 を超えると警告、`--grid` を増やす）。系の絞りの外を通る光はデフォルトで損失に数える（`--clip-stop=false` で無視）。有限物体の系だけ。
-  偏光込み（コーティングの Jones 行列）は Python の `fiber_coupling(pol=True)`。評価関数の項 `Coupling` と同じ計算。
+  偏光込み（コーティングの Jones 行列）は Python の `fiber_coupling(pol=True)`。メリットファンクションの項 `Coupling` と同じ計算。
 - 物理光学で伝えたビームのファイバ結合は `pop-beam --fiber`（[POP](pop.md)）。
 ## コーティングの角度・波長特性
 
@@ -374,7 +374,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 
 - `surface-map`（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope 相当）: 1 つの面
   （`--surface` 番号かコメント。省くと面 1）の量 `--data`（`sag` [mm]・`curvature` [1/mm]・`slope`（無次元）・`phase`
-  [周期 = 2π rad]・`phase-slope` [周期/mm]）を、クリア半径の 2 倍の幅の `--sampling` × `--sampling` 点（奇数、既定 65）の格子で
+  [周期 = 2π rad]・`phase-slope` [周期/mm]）を、クリア半径の 2 倍の幅の `--sampling` × `--sampling` 点（奇数、デフォルト 65）の格子で
   出す。`values[iy][ix]` は y の小さい行から、クリア半径の外は null（OpticStudio の表では 0）。`pv`・`rms`（√(Σv²/N)）も出す。
 - `surface-section`（同じく Cross Section 相当）: 同じ量を、頂点を通り局所の x 軸から `--angle` [deg] の向きの線の上で
   −クリア半径〜＋クリア半径の `--sampling` 点で出す。
@@ -385,25 +385,25 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 - `--remove`（矢高・曲率・傾き）: `base-roc` は頂点の曲率の球、`bfs` は最適球（`--bfs` が `min-volume`（削る体積が最小）・
   `min-rms`（頂点を面の頂点に置いて矢高の差の RMS が最小）・`min-rms-offset`（頂点も動かす））を矢高から引いてから曲率・傾きを
   求める。引いた球は `sphere`（半径と頂点のずれ）。図は球の矢高だけを引き、頂点のずれは引かない（OpticStudio と同じ）。最適球は
-  クリア半径の中の 257 × 257 点の格子に当てはめる（図の点の数に依らない。回転対称でない面も 2 次元で当てはめる）。
+  クリア半径の中の 257 × 257 点の格子にフィッティングする（図の点の数に依らない。回転対称でない面も 2 次元でフィッティングする）。
   `min-volume` の球は面の後ろの媒質の側（後ろがガラスなら前の空気の側）、`--reverse` で反対側。OpticStudio の図の
   Minimum Volume は面の材料に依らず z の小さい側に置く（ガラスから空気への面では lensbench の `--reverse` に当たる）。
-- 位相は Binary 2 と、位相を持つ利用者定義の形の面の位相（回折次数を掛けたもの）。位相の無い面は 0（注意を出す）。
+- 位相は Binary 2 と、位相を持つユーザー定義の形の面の位相（回折次数を掛けたもの）。位相の無い面は 0（注意を出す）。
   `--remove-piston`・`--remove-tilt-x`・`--remove-tilt-y`・`--remove-power` はクリア半径を正規化半径にした Zernike Standard の
-  Z1〜Z4 を最小二乗で当てはめて引く。
+  Z1〜Z4 を最小二乗でフィッティングして引く。
 - `sag-table`（OpticStudio の Sag Table 相当）: 面の y の向きの断面を、頂点から `--max-y`（省くとクリア半径）まで `--step`
   （省くと max-y の 1/30）の刻みで、矢高・最適球の矢高・その差・最適球から削る深さ・傾き・球の傾き・傾きの差を表にする。
-  要約に球の半径・頂点のずれ・削る深さの最大と RMS・傾きの差の最大と RMS・削る体積。最適球は max-y までの断面に当てはめる
+  要約に球の半径・頂点のずれ・削る深さの最大と RMS・傾きの差の最大と RMS・削る体積。最適球は max-y までの断面にフィッティングする
   （`min-volume` は面積の重み、`min-rms`・`min-rms-offset` は y に等しい重み。OpticStudio の Sag Table と同じ）。`min-volume` の
   球は空気の側（`air_to_glass` が「+z が空気からガラスへ」）、`--reverse` で反対側。
 - 照合: OpticStudio 2026 R1.01 の 5 種類の図・断面・Sag Table（偶数次非球面・トロイダル・Zernike Standard Sag・奇数次非球面・
   Binary 2・球面、量・向き・角度・最適球の求め方・刻みを変えたもの）と、表の桁の丸め（7 桁）の範囲で一致する。最適球を引いた
-  ものは、当てはめの点の違いで半径が 1e-5 ほどの比で違う。
+  ものは、フィッティングの点の違いで半径が 1e-5 ほどの比で違う。
 - OpticStudio との違い（物理の面から合わせていないもの）:
   - OpticStudio の Minimum Volume の球（図・Sag Table）は削る体積の最小から少しずれることがある（同じ面で lensbench の球の方が
     削る体積が小さい。最大の差は半径の比で 1e-3、半径を狭めた Sag Table で 1e-2）。
-  - 位相の Remove Piston・Power は OpticStudio では Zernike の当てはめと合わない結果になる（Piston は頂点の値を 0 にしたまま
-    変わらず、Power は Binary 2 の ρ² の項に近いものを引く）。lensbench はマニュアルの説明どおり Zernike の当てはめで引く。
+  - 位相の Remove Piston・Power は OpticStudio では Zernike のフィッティングと合わない結果になる（Piston は頂点の値を 0 にしたまま
+    変わらず、Power は Binary 2 の ρ² の項に近いものを引く）。lensbench はマニュアルの説明どおり Zernike のフィッティングで引く。
   - OpticStudio の Sag Table の RMS with offset は、BFS Sag の列に頂点のずれを逆の向きで入れる（Deviation も同じ）。lensbench の
     `bfs_sag` はどの求め方でも頂点を通る球の矢高、`deviation` は矢高 − その球で、頂点のずれは `bfs_offset` に別に出す。
   - Sag Table の刻みを省いたとき、OpticStudio は max-y を狭めると別の決め方で刻みを細かくする。lensbench は max-y の 1/30。
@@ -413,23 +413,23 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 ## System Summary Graphic
 
 - `system-summary`（OpticStudio の System Summary Graphic 相当）: 系の要点の表（有効焦点距離・バックフォーカス・全長・F 値・NA・
-  入射瞳と射出瞳の径と位置・近軸像高・倍率・視野の種類と最大の視野・波長・面の数・絞りの面・玉の質量。数は `prescription` と同じ）と、
-  yz のレイアウトの断面（`layout` の既定と同じ、視野ごとの y の扇）を 1 枚の図にする。設定は無い。
-- 結果は `rows`（`label`・`value`・`unit`）・`outlines`（玉・ミラー・機構部品の外形 [z, y]）・`surfaces`・`rays`（`field`・`points`）。
+  入射瞳と射出瞳の径と位置・近軸像高・倍率・視野の種類と最大の視野・波長・面の数・絞りの面・レンズの質量。数は `prescription` と同じ）と、
+  yz のレイアウトの断面（`layout` のデフォルトと同じ、視野ごとの y の扇）を 1 枚の図にする。設定は無い。
+- 結果は `rows`（`label`・`value`・`unit`）・`outlines`（レンズ・ミラー・機構部品の外形 [z, y]）・`surfaces`・`rays`（`field`・`points`）。
 - GUI では解析の一覧の「表・システム」の群。`--plot` で SVG、レポート（`report`）の先頭の「システムの要約」もこの図。
 
 ## Universal Plot
 
-- `universal-plot`（OpticStudio の Universal Plot 1-D・2-D 相当）: 評価関数の項 1 つの値を、変数を振って描く。
-  - 量 `--term`: 評価関数の項の JSON（`optimize --term` と同じ形。[最適化](optimize.md)の項の表）か、OpticStudio の演算子の行
-    （`EFFL 0 1`・`RSCE 3 0 0 1` のように名前と Int1・Int2・Hx・Hy・Px・Py…。.zmx の評価関数と同じに項へ写す。写せない演算子は
-    誤り）。省くと `{"type": "spot", "field": 1}`（視野 1 の多色の RMS スポット半径）。目標の要る項（近軸量など）で目標を省くと
-    目標 0 を足す（値は目標に依らない）。値は評価関数のエディタと同じで、目標のある項は量そのもの、ない項は RMS。
+- `universal-plot`（OpticStudio の Universal Plot 1-D・2-D 相当）: メリットファンクションの項 1 つの値を、変数を振って描く。
+  - 量 `--term`: メリットファンクションの項の JSON（`optimize --term` と同じ形。[最適化](optimize.md)の項の表）か、OpticStudio の演算子の行
+    （`EFFL 0 1`・`RSCE 3 0 0 1` のように名前と Int1・Int2・Hx・Hy・Px・Py…。.zmx のメリットファンクションと同じに項へ写す。写せない演算子は
+    エラー）。省くと `{"type": "spot", "field": 1}`（視野 1 の多色の RMS スポット半径）。目標の要る項（近軸量など）で目標を省くと
+    目標 0 を足す（値は目標に依らない）。値はメリットファンクションのエディタと同じで、目標のある項は量そのもの、ない項は RMS。
   - 横軸 `--x`: 系のパラメータの名前（`3.t`・`STOP.r`・`G1.shift`・`wave1`・`fy2`・`temp` など、[パラメータ](params.md)と同じ。
     GUI のシステムのパネルの「パラメータ」と同じ名前）か、`@` を付けた項の鍵（`@px`・`@py`・`@freq` など。`@hx`・`@hy` は項の視野を
     正規化視野 [hx, hy] にし、もう一方は項の視野が [hx, hy] ならその値、なければ 0）。省くと像面の手前の面の厚さ（焦点ずれ）。
   - 範囲 `--x-min`・`--x-max`（省くとパラメータは今の値の ±10%、今の値が 0 なら ±1。`@px`・`@py`・`@hx`・`@hy` は −1〜1）と点の
-    数 `--x-steps`（既定 21）。`--y`・`--y-min`・`--y-max`・`--y-steps`（既定 11）を渡すと 2-D。
+    数 `--x-steps`（デフォルト 21）。`--y`・`--y-min`・`--y-max`・`--y-steps`（デフォルト 11）を渡すと 2-D。
   - 点ごとにパラメータを変えた系を作り直して項を評価する（厚さ・曲率のソルブ、ピックアップは解き直す）。評価できない点
     （光線が届かない・全反射など）は `values` を null にし、理由を `warnings` に書く（最初の 8 点、ほかは数だけ）。
   - 結果: `x_values`・`y_values`、`values[iy][ix]`（1-D は 1 行）、今の系の値 `now` と変数の今の値 `x_now`・`y_now`、`min`・`max`。
@@ -439,29 +439,29 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 ## 偏光の瞳の図・透過率・透過の扇・偏光の位相収差・偏光の光線追跡
 
 コーティング（システムのコーティングファイル）・境界の Fresnel の損失・媒質の内部透過率を入れた偏光追跡の解析。入射の偏光は
-Jones ベクトル `--jx`・`--jy`（規格化する。既定は y の直線偏光）と位相 `--phase-x`・`--phase-y` [deg]。電場の x・y は面の
+Jones ベクトル `--jx`・`--jy`（規格化する。デフォルトは y の直線偏光）と位相 `--phase-x`・`--phase-y` [deg]。電場の x・y は面の
 ローカル座標。
 
 - `pol-pupil-map`（OpticStudio の Polarization Pupil Map 相当）: 面 `--surface`（省くと像面）を通った後の電場を、瞳の
-  `--sampling` × `--sampling` 点（奇数、既定 17）の格子の、瞳の中の点で出す。点は Px の小さい順、同じ Px では Py の小さい順。
+  `--sampling` × `--sampling` 点（奇数、デフォルト 17）の格子の、瞳の中の点で出す。点は Px の小さい順、同じ Px では Py の小さい順。
   強度は |Ex|² + |Ey|²、位相は Ex の位相 − Ey の位相 [deg]（片方が 0 なら 0）、楕円の向きは x 軸からの 0〜180°、長軸・短軸の
   半径。透過率は瞳の点の |Ex|² + |Ey|² + |Ez|² の平均（ケラレた光線は 0）。
-- `transmission`（同じく Transmission 相当）: 視野・波長ごとに n × n（`--sampling`、既定 32）の瞳の格子
+- `transmission`（同じく Transmission 相当）: 視野・波長ごとに n × n（`--sampling`、デフォルト 32）の瞳の格子
   （Px, Py = −1 + 2i/n、OpticStudio と同じく原点に対して非対称）の光線の強度の平均（瞳の外・ケラレた光線は 0）、波長の
   ウェイトでの平均、主光線の各面の後までの累積の透過率（`chief_total`）とその面だけの透過率（`chief_relative`。前の媒質の内部
-  透過率とその面の境界）。既定は偏光なし（入射の x・y の偏光の平均）、`--unpolarized=false` で `--jx` などを使う（`transmission-fan` も同じ）。
+  透過率とその面の境界）。デフォルトは偏光なし（入射の x・y の偏光の平均）、`--unpolarized=false` で `--jx` などを使う（`transmission-fan` も同じ）。
 - `transmission-fan`（同じく Transmission Fan 相当）: 瞳の y 軸（タンジェンシャル）と x 軸（サジタル）の −1〜1 の
-  2 `--points` + 1 点（既定 100）の光線の像面での強度 |E|²。視野 `--field`・波長 `--wave` を省くと全部。ケラレた光線は null。
+  2 `--points` + 1 点（デフォルト 100）の光線の像面での強度 |E|²。視野 `--field`・波長 `--wave` を省くと全部。ケラレた光線は null。
 - `pol-phase`（同じく Phase Aberration 相当）: 像面の電場の x・y 成分の位相を、サジタル（Px）・タンジェンシャル（Py）の扇の
-  2 `--points` + 1 点（既定 200）で、波長単位（±0.5 に折り返す）で出す。光路長は入れず、コーティング・Fresnel・ミラーの位相
+  2 `--points` + 1 点（デフォルト 200）で、波長単位（±0.5 に折り返す）で出す。光路長は入れず、コーティング・Fresnel・ミラーの位相
   だけ。位相は遅れを正にとる。基準は OpticStudio と同じく各扇の主光線の両隣（±1/points）の光線の位相の平均で、主光線で 0 の
   成分にも基準がある。主光線そのものは 0。
 - `pol-ray-trace`（同じく Polarization Ray Trace 相当）: 1 本の光線（正規化視野 `--hx`・`--hy`、瞳 `--px`・`--py`、波長
   `--wave`）の面ごとの表。前の面からの道のり τ（面 1 は無限遠の物体なら面 1 の z = 0 の面から）・吸収係数・内部透過率・伝搬の
   位相の係数 exp(−i 2π n τ / λ)、交点・入射と出射の向き・入射角と出射角の cos・法線（z 成分が負の向き）・S と P の向き
   （S = 法線 × 入射の向き、P = 入射の向き × S、出射の P は出射の向き × S）、境界の前後の電場（x・y・z と s・p）と強度、
-  強度の反射率・透過率・吸収と二色性、振幅の係数を 2 通り（`field_r`・`field_t` は `coating-curve` と同じ膜の入射側の面が
-  位相の基準、`ray_r`・`ray_t` は偏光追跡でかける値で層の位相込み。屈折面の反射は膜の外側（空気の側）の面が位相の基準）、
+  強度の反射率・透過率・吸収と二色性、振幅の係数を 2 通り（`field_r`・`field_t` は `coating-curve` と同じコーティングの入射側の面が
+  位相の基準、`ray_r`・`ray_t` は偏光追跡でかける値で層の位相込み。屈折面の反射はコーティングの外側（空気の側）の面が位相の基準）、
   x・y 成分の位相の差と偏光の楕円。`--global` で位置とベクトルをグローバル座標（グローバル基準面から）に。複屈折材と
   ユーザー定義の Jones の面は扱わない。
 - 照合: OpticStudio 2026 R1.01 の 5 種類の表（コーティングなしと COATING.DAT のコーティングを付けた 2 枚組、軸上・軸外の視野、
@@ -478,7 +478,7 @@ Jones ベクトル `--jx`・`--jy`（規格化する。既定は y の直線偏�
 
 広帯域の光源・短パルスの系で、光束ごとの群路長と分散をそろえるための表。OpticStudio に相当する解析は無い。
 
-- `dispersion`: 1 本の光線（正規化視野 `--hx`・`--hy`、瞳 `--px`・`--py`、既定は軸上の主光線）の、中心波長 `--wave`
+- `dispersion`: 1 本の光線（正規化視野 `--hx`・`--hy`、瞳 `--px`・`--py`、デフォルトは軸上の主光線）の、中心波長 `--wave`
   （省くと主波長）での位相の光路長 P [mm]、群路長 P − λ dP/dλ [mm]、群遅延 [fs]、群遅延分散 GDD = λ³/(2πc²) d²P/dλ² [fs²]、
   3 次分散 TOD = −λ⁴/(4π²c³) (3 d²P/dλ² + λ d³P/dλ³) [fs³]。区間ごとの寄与（`segments`。媒質・長さ・屈折率・群屈折率）の和が
   合計（`total`）。始まりは無限遠の物体なら面 1 の z = 0 の面、有限の物体なら物点、終わりは像面。光線が戻って進む虚の区間
@@ -490,7 +490,7 @@ Jones ベクトル `--jx`・`--jy`（規格化する。既定は y の直線偏�
 - 道そのものが波長で変わる分（プリズム対・回折格子対の角度分散）は合計に入らない。その GDD を `path_gdd` に出し、合計の GDD の
   0.1 %（か 1 fs²）より大きければ注意を出す。`path_gdd` は、光路長を交点の位置の関数とみたときの 2 階微分（ヘッセ行列）から
   解析的に求める（道は光路長が停留する所なので、道の波長の微分は差分なしで決まる）。位相を持つ面（Binary 2・Fresnel）・理想レンズ・
-  利用者定義の面・複屈折材を通る光線だけは、中心波長の ±0.1 %・±0.2 % で、中心波長の光線と同じ点に着く光線（瞳の座標を合わせる）を
+  ユーザー定義の面・複屈折材を通る光線だけは、中心波長の ±0.1 %・±0.2 % で、中心波長の光線と同じ点に着く光線（瞳の座標を合わせる）を
   追跡し直した区間の長さの変化からの 5 点の差分の見積り（解析的な形と相対 5e-5 ほど、焦点のすぐ近くでは 1e-3 ほどで合う）で、ずらした波長で
   光線が通らないか別の面を通るときは `path_gdd` が null で、注意だけ出す（中心波長の量は求める）。位相は決まった 2 点の間で測る:
   入射の平面波の上の始まりから、中心波長の光線の着く点まで（波長で着く点が像面の上をずれた分は入れないので、像面の向きによらない）
@@ -504,7 +504,7 @@ Jones ベクトル `--jx`・`--jy`（規格化する。既定は y の直線偏�
   焦点の近くでずらした波長の光線が通らなければ `path_gdd` は null
 - `--other` に別の光束（.zmx は構成の番号、プロジェクトは光束か状態の名前）を書くと、その光束の合計と差（この光束 − 相手）も出す。
   相手の光束に同じ中心波長（相対 1e-9 の違いまで）が要る。
-  評価関数の項 `dispersion` と `diff` で、2 本の光束の群路長・GDD・TOD の差を 0 にする最適化ができる（[最適化](optimize.md)、見本
+  メリットファンクションの項 `dispersion` と `diff` で、2 本の光束の群路長・GDD・TOD の差を 0 にする最適化ができる（[最適化](optimize.md)、サンプル
   `examples/projects/P21_dispersion_balance.json`）
-- GRIN と複屈折材の媒質は扱わない（誤り）
+- GRIN と複屈折材の媒質は扱わない（エラー）
 - GUI では解析の一覧の「表・システム」の群（表）

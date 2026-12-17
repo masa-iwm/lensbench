@@ -27,19 +27,19 @@ lensbench の版の番号の決まり（開発者向け）。変更の記録は 
 
 - ファイルの形式の版は、アプリの版と別に持つ（プロジェクトファイル・システムファイルの `format_version`）。形式が変わったときだけ上げる。
   読み込みの互換は `format_version` で判断する。
-- `$schema` の URL（`https://masa-iwm.github.io/lensbench/schema/v0.5/project.schema.json`）とドキュメントの置き場（`/v0.5/`）は
+- `$schema` の URL（`https://masa-iwm.github.io/lensbench/schema/v0.5/project.schema.json`）とドキュメントの保管場所（`/v0.5/`）は
   版の `0.X` まで。`0.5.0-dev`・`0.5.0-rc.1`・`0.5.1` はどれも `v0.5` を指す。lensbench は読むときに `$schema` を無視する。
-- 開発中の `v0.X` の置き場には main のスキーマを置き、リリースの後はタグのスキーマに置き換わる（以後は直しの版が同じ置き場を上書き）。
+- 開発中の `v0.X` の保管場所には main のスキーマを置き、リリースの後はタグのスキーマに置き換わる（以後は直しの版が同じ保管場所を上書き）。
   開発中の版のスキーマはリリースまで動くので、開発版で書いたファイルが最終のスキーマに通らないことはある。
 - Y（直し）の版でのスキーマの変更は、互換のある追加だけにする。項目の削除・改名・意味の変更は X を上げる。
-- X を上げたら、スキーマと `examples` の `$schema` を作り直す（`LENSBENCH_UPDATE_SCHEMA=1`。`examples/combos` の見本は手で直す）。
+- X を上げたら、スキーマと `examples` の `$schema` を作り直す（`LENSBENCH_UPDATE_SCHEMA=1`。`examples/combos` のサンプルは手で直す）。
 
 ## 変更の記録
 
-- 利用者に見える変更は、その Pull Request で `changelog.d/` に断片のファイル `<名前>.<節>.md` を 1 つ足す（`CHANGELOG.md` は
+- ユーザーに見える変更は、その Pull Request で `changelog.d/` に断片のファイル `<名前>.<節>.md` を 1 つ足す（`CHANGELOG.md` は
   直接書き換えない。並行の PR が同じ所に足して衝突しないように）。節は `breaking`（互換が切れる所）・`results`（結果が変わる所）・
   `changed`（変えたもの）・`added`（足したもの）・`perf`（速さ）・`fixed`（直した所）・`known`（既知の問題）。書き方は
-  `changelog.d/README.md`。PR の本文の「利用者に見える変更」と断片が合うかをレビューで見る。まとめた形は `python3 scripts/changelog.py preview`。
+  `changelog.d/README.md`。PR の本文の「ユーザーに見える変更」と断片が合うかをレビューで見る。まとめた形は `python3 scripts/changelog.py preview`。
 - リリースのときは版上げの PR で `python3 scripts/changelog.py collect X.Y.Z --date YYYY-MM-DD` を回し、断片を開発中の節へまとめて
   見出しを版にする（断片は消える）。その節が GitHub の Releases の本文になる（`scripts/release_notes.py`。リリース候補は開発中の節に
   まだまとめていない断片を足して出す）。

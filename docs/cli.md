@@ -7,7 +7,7 @@
 メモリの上限。配列が上限を超える解析はエラーの符号 `resource.memory` で止まり、掃引は上限に収まる数ずつ点を並列に求める
 （Rust からは `lensbench_core::mem::with_budget`）。
 ガラスカタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
-（GUI の既定のカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（分散式・熱膨張・密度だけ、内部透過率なし）を使い、注意を出す。
+（GUI のデフォルトのカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（分散式・熱膨張・密度だけ、内部透過率なし）を使い、注意を出す。
 `lensbench version --json` で版とビルドの身元（組んだコミット・未コミットの変更があったか・プロファイル・対象・rustc、拡張を足した exe か。
 Python の `lensbench.__build__` と同じ中身）。結果をどのビルドで出したかを残すとき、キャッシュの鍵にするときに使う。
 
@@ -90,22 +90,22 @@ lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.
 書いた多重構成の .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` の書き出しも同じ形）を、
 BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。構成 k は光束 `C<k>`（経路は往きと戻りの分ける面の
 T・R、状態 `Config k`）。構成ごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
-ミラーで何度も往復する、などの形は誤り。
+ミラーで何度も往復する、などの形はエラー。
 
-**既定が真の旗**: 既定で入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、
-`--remove-vignetting-factors=false` で切る（`=` で付ける。値なしと `=true` は既定と同じ）。ほかの真偽の旗は値を取らず、付けると入る。
+**デフォルトが真の旗**: デフォルトで入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、
+`--remove-vignetting-factors=false` で切る（`=` で付ける。値なしと `=true` はデフォルトと同じ）。ほかの真偽の旗は値を取らず、付けると入る。
 
 **負の数**: `--dist -5`・`--pmag -0.5` のように値として渡せる（`--center -1,2` のような数の並びも）。
 
 **設定のファイル**: 解析のサブコマンド（spot・mtf・zernike など、設定を旗で受けるもの）は `--params-file settings.json` で
 設定をまとめて渡せる。中身は JSON のオブジェクトで、鍵は旗の名前のハイフンを下線にしたもの（`{"terms": 37, "field": 2}`。
-GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド行で明示した旗がファイルより優先し、旗の既定値はファイルを
+GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド行で明示した旗がファイルより優先し、旗のデフォルト値はファイルを
 上書きしない。ファイルの中の相対パスはファイルの場所から読む。真偽の旗（`--diff-limit` など）はファイルで `true` に
 すると、コマンド行から外せない。知らない鍵はエラー。
 
 **図の書き出し**: 図の記述を作る解析（スポットダイアグラム・MTF の系統・スルーフォーカス・フィールド MTF・幾何 MTF・RMS・包囲エネルギー・
 線像・横収差と OPD と瞳収差の扇・像面湾曲と歪曲・縦収差・倍率色収差・色の焦点ずれ・相対照度・ケラレ図・Zernike と視野・
-近軸ガウスビーム・膜の特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
+近軸ガウスビーム・コーティングの特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
 2-D の Universal Plot・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
 1-D の Universal Plot・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
 `--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述から描く。
@@ -162,7 +162,7 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 
 ### 回折 MTF（mtf）
 
-子午（T）・球欠（S）の MTF。`--json` で全部の値が出る（図はそれを描いたもの）。
+タンジェンシャル（T）・サジタル（S）の MTF。`--json` で全部の値が出る（図はそれを描いたもの）。
 
 {{#include gen/mtf.md}}
 
@@ -192,7 +192,7 @@ RMS スポット半径・RMS 波面収差を視野・フォーカス・波長に
 
 `interference --beam2 ref` で参照球との干渉縞（瞳の上、OpticStudio の Interferogram に当たる）。
 `interference --mode detector --beams all`（名前をカンマで区切っても）でプロジェクトの光束を 3 本以上でも像面で重ねる
-（多光束の干渉計・裏面反射の重なり。画素ごとに場を足す。偏光なしでは光束ごとの瞳の平均の透過率（膜・フレネル・分岐比、解析 `beams` と同じ）を強さにかけ（`beam_weight`）、`--polarized` では電場に入る。`--polarized` の 2 本なら `--beam1`・`--beam2` と同じ）。
+（多光束の干渉計・裏面反射の重なり。画素ごとに場を足す。偏光なしでは光束ごとの瞳の平均の透過率（コーティング・フレネル・分岐比、解析 `beams` と同じ）を強さにかけ（`beam_weight`）、`--polarized` では電場に入る。`--polarized` の 2 本なら `--beam1`・`--beam2` と同じ）。
 
 {{#include gen/interference.md}}
 
