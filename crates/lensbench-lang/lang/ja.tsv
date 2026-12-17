@@ -32,7 +32,7 @@ wavelength	波長
 field	視野
 configuration	構成
 only standard, even asphere, Odd Asphere, toroidal and Fresnel surfaces can be saved	標準面・偶数次非球面・Odd Asphere・トロイダル・Fresnel だけ保存できます
-surface values must be an object (name: value)	面の値は「名前: 値」の表で
+surface values must be an object (name: value)	面の値は「名前: 値」のオブジェクトで指定してください
 {what} {v} (0 to 1)	{what} {v}（0〜1）
 filter transmittance	フィルタの透過率
 curve r	curve の r
@@ -76,12 +76,12 @@ glass {} came from the built-in catalog (dispersion, thermal expansion and densi
 type {ty} (one of {})	種類 {ty}（{} のどれか）
 --layers {l}: expected a number of layers N or a range N..M	--layers {l}: 層の数 N か範囲 N..M を書いてください
 PARM({n}, {k}): the parameter (0 to 255) or the surface is out of range	PARM({n}, {k}): パラメータ（0〜255）か面が範囲の外です
-no system	システムがない
+no system	システムがありません
 --states and --beam-paths are only for project files (.json)	--states・--beam-paths はプロジェクトファイル（.json）だけで使えます
 # command line (lensbench-cli)
 See the arguments with lensbench <command> --help	引数の一覧は lensbench <コマンド> --help
-Check the file name and location (relative paths are from the current folder)	ファイルの名前と場所を確認する（相対パスは今のフォルダから）
-The supported surfaces and items are in the manual (Reading .zmx files, zmx.md)	対応している面・項目はマニュアルの「.zmx の読込」（zmx.md）にある
+Check the file name and location (relative paths are from the current folder)	ファイルの名前と場所を確認してください（相対パスは現在のフォルダ基準です）
+The supported surfaces and items are in the manual (Reading .zmx files, zmx.md)	対応している面・項目はマニュアルの「.zmx の読込」（zmx.md）にあります
 
 # design
 no points to fit	合わせる点がありません
@@ -112,27 +112,27 @@ no configurations to overlay	重ねる構成がありません
 surface {j} can't be written (1 to {img})	面 {j} は書けません（1〜{img}）
 
 # project
-ops must be a list of operations	ops は操作の並び
+ops must be a list of operations	ops は操作の並びにしてください
 operation {} ({name}): {e}	操作 {} ({name}): {e}
 operation {}: {e}	操作 {}: {e}
 surface {j}: glass {mat} is not in the catalogs{HINT}	面 {j}: 硝材 {mat} がカタログにありません{HINT}
 no lens {k} ({} lenses)	レンズ {k} はありません（{} 個）
-{cfg} must be 1 or more	{cfg} は 1 以上
+{cfg} must be 1 or more	{cfg} は 1 以上にしてください
 {}: a folder (give a system file)	{}: フォルダ（システムのファイルを渡してください）
 {}: no such file	{}: ファイルがありません
 {cfg}, {state} and {split} can't be used with a system file	システムファイルでは {cfg}・{state}・{split} は使えません
-wavelengths is only for .zmx and project files	wavelengths は .zmx とプロジェクトファイルだけ
-choose the state with {state}, not {cfg}, in a project file	プロジェクトファイルでは {cfg} ではなく {state} で状態を選択
-{state} is only for project files (.json) (.zmx uses {cfg})	{state} はプロジェクトファイル（.json）だけ（.zmx は {cfg}）
-{split} is only for project files (.json)	{split} はプロジェクトファイル（.json）だけ
+wavelengths is only for .zmx and project files	wavelengths は .zmx とプロジェクトファイルだけに使えます
+choose the state with {state}, not {cfg}, in a project file	プロジェクトファイルでは {cfg} ではなく {state} で状態を選択してください
+{state} is only for project files (.json) (.zmx uses {cfg})	{state} はプロジェクトファイル（.json）だけに使えます（.zmx は {cfg} を使ってください）
+{split} is only for project files (.json)	{split} はプロジェクトファイル（.json）だけに使えます
 
 # runs
-read noise and saturation must be 0 or more ({}, {})	読み出し雑音・飽和は 0 以上に（{}・{}）
+read noise and saturation must be 0 or more ({}, {})	読み出し雑音・飽和は 0 以上にしてください（{}・{}）
 the AD conversion bits need a saturation full_well	AD 変換の bits には飽和 full_well が必要です
-the AD conversion bits must be at most 32 ({})	AD 変換のビット数は 32 まで（{}）
+the AD conversion bits must be at most 32 ({})	AD 変換のビット数は 32 以下にしてください（{}）
 distribution {self:?}	分布 {self:?}
 disc pair ({x}, {y}) of {n} variables	円の中の分布の組 ({x}, {y})（変数は {n} 個）
-disc pair ({x}, {y}): both must be disc distributions of the same kind	円の中の分布の組 ({x}, {y}): 両方とも同じ種類の円の中の分布にする
+disc pair ({x}, {y}): both must be disc distributions of the same kind	円の中の分布の組 ({x}, {y}): 両方とも同じ種類の円の中の分布にしてください
 variable {k}: a disc distribution needs its x/y partner	変数 {k}: 円の中の分布には x・y の相手が要ります
 size of the correlation matrix ({n} × {n})	相関行列の大きさ（{n} × {n}）
 diagonal {i} of the correlation matrix is not 1 ({})	相関行列の対角 {i} が 1 ではありません（{}）
@@ -142,8 +142,8 @@ a sweep axis has no values or a non-finite value	掃引の軸に値がないか�
 set {i} ({n} sets)	組 {i}（{n} 組）
 {}: empty file	{}: 空のファイル
 {}: not a batch result file	{}: 一括実行の結果のファイルではありません
-line break in the batch header (make it one line of JSON)	一括実行の頭に改行（1 行の JSON に）
-{}: the header differs (results of another calculation; stop resume or use another file)	{}: 頭が違います（別の計算の結果。resume をやめるか別のファイルに）
+line break in the batch header (make it one line of JSON)	一括実行のヘッダに改行があります（1 行の JSON にしてください）
+{}: the header differs (results of another calculation; stop resume or use another file)	{}: ヘッダが一致しません（別の計算の結果です。resume を外すか別のファイルを指定してください）
 {}; the prescreen results in {} are still valid: remove {} (keep {}) to rerun only the second stage	{}。一段目の結果 {} はそのまま使えます: {} を削除して（{} は残して）回すと二段目だけ回し直します
 set {i}: line break in the result	組 {i}: 結果に改行
 set {i}: {e}	組 {i}: {e}
@@ -167,10 +167,10 @@ user term {}: {} residuals (expected {})	ユーザーの項 {}: 残差 {} 個（
 user term {}: non-finite residual	ユーザーの項 {}: 有限でない残差
 no configurations	構成がありません
 no merit function terms	メリットファンクションの項がありません
-{k} must be 0 or more ({v})	{k} は 0 以上に（{v}）
-n_max must be 16 or more	n_max は 16 以上に
-must be 0 or more ({v})	0 以上に（{v}）
-damping must be a positive number ({})	damping は正の数に（{}）
+{k} must be 0 or more ({v})	{k} は 0 以上にしてください（{v}）
+n_max must be 16 or more	n_max は 16 以上にしてください
+must be 0 or more ({v})	0 以上にしてください（{v}）
+damping must be a positive number ({})	damping は正の数にしてください（{}）
 variable {q}: moving the object point is not system data	変数 {q}: 物点の移動はシステムのデータではありません
 variable {q}: {} is not a variable	変数 {q}: {} は変数にできません
 variable {q}: range [{}, {}]	変数 {q}: 範囲 [{}, {}]
@@ -178,7 +178,7 @@ variable {q}: no configuration it acts on	変数 {q}: 効く構成がありま�
 variable {q}: the same parameter twice in overlapping configurations	変数 {q}: 同じパラメータが重なる構成で 2 回
 term {i}: config {} (of {})	項 {i}: 構成 {}（{} 個）
 term {i}: weight {}	項 {i}: ウェイト {}
-term {i}: the number of rings must be 1 or more	項 {i}: リング数は 1 以上
+term {i}: the number of rings must be 1 or more	項 {i}: リング数は 1 以上にしてください
 term {i}: frequency {freq}	項 {i}: 周波数 {freq}
 term {i}: target {target} of {}	項 {i}: {} の目標 {target}
 term {i}: {} of the system is not finite	項 {i}: システムの {} が有限ではありません
@@ -190,10 +190,10 @@ term {i}: thickness of surfaces {surf} to {to} (1 to {})	項 {i}: 面 {surf}〜{
 the thickness of surfaces {surf} to {to} is not finite	面 {surf}〜{to} の厚みが有限ではありません
 surfaces {s1} to {s2}	面 {s1}〜{s2}
 term {i}: Zernike grid {n}	項 {i}: Zernike のグリッド {n}
-term {i}: fiber coupling is only for finite-object systems	項 {i}: ファイバ結合は有限物体のシステムだけ
+term {i}: fiber coupling is only for finite-object systems	項 {i}: ファイバ結合は有限物体のシステムだけに使えます
 term {i}: user term {} has 0 residuals	項 {i}: ユーザーの項 {} の残差が 0 個
 term {i}: target {tg}	項 {i}: 目標 {tg}
-term {i}: min and max need a term with a target	項 {i}: 片側の条件（min・max）は目標のある項だけ
+term {i}: min and max need a term with a target	項 {i}: 片側の条件（min・max）は目標のある項だけに使えます
 term {i}: field {f} (of {})	項 {i}: 視野 {f}（{} 個）
 term {i}: wavelength {w} (of {})	項 {i}: 波長 {w}（{} 個）
 term {i}: no weighted wavelength	項 {i}: ウェイトのある波長がありません
@@ -207,7 +207,7 @@ can't compute the MTF	MTF を計算できません
 can't compute the Zernike coefficients	Zernike 係数を計算できません
 can't compute the coupling efficiency	結合効率を計算できません
 the ray stopped (wavelength {w}, pupil ({px:.3}, {py:.3}), surface {})	光線が止まりました（波長 {w}、瞳 ({px:.3}, {py:.3})、面 {}）
-the launch of a ray can't be differentiated	光線の始め方を微分できません
+the launch of a ray can't be differentiated	光線の出射条件を微分できません
 can't find the ray derivatives	光線の微分を求められません
 {} of a ray is by differences	光線の {} は差分
 OPD reference {} (exit pupil or infinity only)	OPD の基準 {}（射出瞳・無限遠のみ）
@@ -230,39 +230,39 @@ OPTRETURN number {n} (0 to {OPTRETURN_MAX})	OPTRETURN の番号 {n}（0〜{OPTRE
 OPTRETURN takes (number, value)	OPTRETURN の引数は (番号, 値)
 
 # analysis
-Fringe has at most 37 terms	Fringe は 37 項まで
+Fringe has at most 37 terms	Fringe は 37 項までです
 field is not used with vs field	vs field では field は使いません
 wave is not used with vs wavelength	vs wavelength では wave は使いません
 no field {i} (1 to {})	視野 {i} はありません（1〜{}）
-max_freq must be positive ({top})	max_freq は正の数（{top}）
-freq_steps must be 1 or more	freq_steps は 1 以上
+max_freq must be positive ({top})	max_freq は正の数にしてください（{top}）
+freq_steps must be 1 or more	freq_steps は 1 以上にしてください
 freqs and max_freq can't be used together	freqs と max_freq は一緒に使えません
 each_wave can't be used with wave	each_wave は wave と一緒に使えません
 freqs (frequencies) are needed	freqs（周波数）が必要です
-Huygens PSF pupil grid {:?} must be 4 or more and image grid {ni} 2 or more	Huygens PSF の瞳のグリッド {:?} は 4 以上、像のグリッド {ni} は 2 以上
+Huygens PSF pupil grid {:?} must be 4 or more and image grid {ni} 2 or more	Huygens PSF の瞳のグリッド {:?} は 4 以上、像のグリッド {ni} は 2 以上にしてください
 Huygens PSF: afocal image space (use the FFT PSF)	Huygens PSF: アフォーカル像空間（FFT PSF を使ってください）
 Huygens PSF: can't trace the chief ray of the primary wavelength	Huygens PSF: 主波長の主光線が追跡できません
-Huygens PSF: the chief ray is parallel to the image surface	Huygens PSF: 主光線が像面に平行
+Huygens PSF: the chief ray is parallel to the image surface	Huygens PSF: 主光線が像面に平行です
 Huygens PSF image grid spacing {d}	Huygens PSF の像のグリッドの間隔 {d}
 Huygens PSF: the image grid is wider than the period of the pupil samples (wavelength {}; increase the pupil grid or reduce the image grid or spacing)	Huygens PSF: 像のグリッドの幅が瞳の標本の周期を超えます（波長 {}、瞳のグリッドを増やすか、像のグリッド・間隔を減らしてください）
 Huygens PSF: no valid rays (all vignetted)	Huygens PSF: 有効な光線がありません（すべてケラレました）
-Huygens PSF: the image surface sag can't be found at {off_surface} of the {npts} image grid points (outside the surface shape); their intensity is NaN	Huygens PSF: 像のグリッドの {npts} 点のうち {off_surface} 点で像面の矢高が求まりません（面の形の外）。その点の強度は NaN
+Huygens PSF: the image surface sag can't be found at {off_surface} of the {npts} image grid points (outside the surface shape); their intensity is NaN	Huygens PSF: 像のグリッドの {npts} 点のうち {off_surface} 点で像面の矢高が求まりません（面の形の外）。その点の強度は NaN です
 Huygens PSF: no GPU adapter; computed on the CPU	Huygens PSF: GPU のアダプタが無いので CPU で計算しました
 Huygens PSF: {e}; computed on the CPU	Huygens PSF: {e}。CPU で計算しました
 Huygens PSF: built without GPU support; computed on the CPU	Huygens PSF: GPU なしで組んだ版なので CPU で計算しました
 Huygens MTF: the PSF intensity is undefined at {off} image grid points (the image surface sag can't be found there); reduce the image grid or spacing	Huygens MTF: 像のグリッドの {off} 点で PSF の強度が決まりません（像面の矢高が求まらない点）。像のグリッド・間隔を減らしてください
 no weighted wavelength	ウェイトのある波長がありません
-setting method must be auto, interp, direct or fft ({x})	設定 method は auto・interp・direct・fft に（{x}）
-setting plane must be image or chief ({x})	設定 plane は image・chief に（{x}）
+setting method must be auto, interp, direct or fft ({x})	設定 method は auto・interp・direct・fft にしてください（{x}）
+setting plane must be image or chief ({x})	設定 plane は image・chief にしてください（{x}）
 Plane of the image grid (image: the image surface; chief: perpendicular to the chief ray, as in OpticStudio's FFT PSF)	像のグリッドの面（image: 像面、chief: 主光線に垂直な面。OpticStudio の FFT PSF と同じ）
-setting reference must be centroid or chief ({x})	設定 reference は centroid か chief に（{x}）
+setting reference must be centroid or chief ({x})	設定 reference は centroid か chief にしてください（{x}）
 setting surface (the surface that makes the field) is needed	設定 surface（場を作る面）が必要です
-give only one of the settings dist and to	設定 dist と to はどちらか
-setting method must be auto, fresnel, angular or direct ({x})	設定 method は auto・fresnel・angular・direct に（{x}）
-setting out_center needs 2 values ({} values)	設定 out_center は 2 個に（{} 個）
+give only one of the settings dist and to	設定 dist と to はどちらか 1 つを指定してください
+setting method must be auto, fresnel, angular or direct ({x})	設定 method は auto・fresnel・angular・direct にしてください（{x}）
+setting out_center needs 2 values ({} values)	設定 out_center は 2 個にしてください（{} 個）
 wave can't be used with ghost (computed at the primary wavelength)	ghost に wave は使えません（主波長で求めます）
-setting beam1 must be 1 or more (a configuration number)	設定 beam1 は 1 以上（構成の番号）
-setting kind must be standard or fringe ({x})	設定 kind は standard か fringe に（{x}）
+setting beam1 must be 1 or more (a configuration number)	設定 beam1 は 1 以上にしてください（構成の番号）
+setting kind must be standard or fringe ({x})	設定 kind は standard か fringe にしてください（{x}）
 ghost doesn't use fields	ghost は視野を使いません
 not a ghost	ghost ではありません
 this analysis needs the system file (how to read it)	この解析はシステムのファイル（読み方）が必要です
@@ -273,25 +273,25 @@ results of {}: {e}	{} の結果: {e}
 no {what} {i} (1 to {n})	{what} {i} はありません（1〜{n}）
 pupil is a list of px,py pairs (an even count)	pupil は px,py の組の並び（数が偶数）
 give surf (no surface to propagate to the next one)	surf を指定してください（次の面まで伝えられる面がありません）
-give only one of dist and to	dist と to はどちらか
+give only one of dist and to	dist と to はどちらか 1 つを指定してください
 no mechanical parts (write them in the project's mechanics)	機構部品がありません（プロジェクトの mechanics に書いてください）
-grid must be 2 or more	grid は 2 以上
+grid must be 2 or more	grid は 2 以上にしてください
 no lens {k} (1 to {})	レンズ {k} はありません（1〜{}）
 surfaces to write {from} to {to} (1 to {})	エクスポートする面 {from}〜{to}（1〜{}）
 beam {b} (a configuration number in .zmx, from 1)	光束 {b}（.zmx では構成の番号、1 始まり）
-only .zmx and project files can be read with replaced trace wavelengths	追跡する波長を置き換えて読めるのは .zmx とプロジェクトファイルだけ
+only .zmx and project files can be read with replaced trace wavelengths	追跡する波長を置き換えて読めるのは .zmx とプロジェクトファイルだけです
 
 # cli
 can't read the number of {what} ({x})	{what} の数が読めません（{x}）
-{what} is empty	{what} が空
-{}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp	{}: 拡張子は svg・png・dxf・gltf・glb・obj・stl・step・stp のどれか
---unfold is only for 2D (svg, png, dxf)	--unfold は 2D（svg・png・dxf）だけ
---set {t} must be an object	--set {t} はオブジェクト
+{what} is empty	{what} が空です
+{}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp	{}: 拡張子は svg・png・dxf・gltf・glb・obj・stl・step・stp のどれかにしてください
+--unfold is only for 2D (svg, png, dxf)	--unfold は 2D（svg・png・dxf）だけに使えます
+--set {t} must be an object	--set {t} はオブジェクトにしてください
 item {name} already exists (use --replace)	項目 {name} はもうあります（置き換えは --replace）
 --block takes 1 or 2 values (the first and last of the range)	--block は 1 つか 2 つ（範囲の最初と最後）
-give one of --lens and --block	--lens か --block のどちらか 1 つ
+give one of --lens and --block	--lens か --block のどちらか 1 つを指定してください
 --kind: unknown kind {k}	--kind: 不明な種類 {k}
---interval must be positive	--interval は正
+--interval must be positive	--interval は正にしてください
 
 # py
 Python plugin: {e}	Python のプラグイン: {e}
@@ -300,12 +300,12 @@ Python exception	Python の例外
 # core (edit, param)
 surface type {s}	面タイプ {s}
 changing to surface type {} (it needs shape data; read it from a .zmx)	面タイプ {} への変更（形のデータが必要です。.zmx から読みます）
-surface value {name} must be a number	面の値 {name} は数
-surface value {name} must be a list of numbers	面の値 {name} は数の並び
+surface value {name} must be a number	面の値 {name} は数にしてください
+surface value {name} must be a list of numbers	面の値 {name} は数の並びにしてください
 surface value {name} has {n} items ({} items)	面の値 {name} は {n} 個（{} 個）
 surface value {name} = {v:?}	面の値 {name} = {v:?}
-surface value {name} must be a string	面の値 {name} は文字列
-surface value {name} must be true or false	面の値 {name} は真偽
+surface value {name} must be a string	面の値 {name} は文字列にしてください
+surface value {name} must be true or false	面の値 {name} は真偽値にしてください
 too few surfaces ({ns})	面が少なすぎます（{ns}）
 there must be exactly one stop surface	絞り面がちょうど 1 つではありません
 surface {j}: material {} on a coordinate break	面 {j}: 座標ブレークに材料 {}
@@ -652,7 +652,7 @@ MTF: no wavelength with positive weight	MTF: ウェイトが正の波長があ�
 {} valid rays are fewer than {} terms	有効な光線 {} 本が項数 {} より少ないです
 a system whose object space is not air is not split into lenses	物体空間が空気でないシステムはレンズに分けません
 a system whose image space is not air is not split into lenses	像空間が空気でないシステムはレンズに分けません
-only a lens can be reversed	反転できるのはレンズだけ
+only a lens can be reversed	反転できるのはレンズだけです
 a lens with surface tilts or decenters is not reversed	面のチルト・偏心があるレンズは反転しません
 a lens with a Jones surface is not reversed	Jones 面のあるレンズは反転しません
 a lens with a paraxial surface is not reversed	理想レンズのあるレンズは反転しません
@@ -674,10 +674,10 @@ dOPL/dp needs a trace that records all surfaces (record)	dOPL/dp には全面の
 dOPL/dp of rays through a paraxial lens or user-defined surface (surface {j})	理想レンズ・ユーザー定義の面（面 {j}）を通る光線の dOPL/dp
 dOPL/dp of rays through surface {j} ({:?})	面 {j}（{:?}）を通る光線の dOPL/dp
 dOPL/dp of rays through the extraordinary path of a birefringent plate (surface {j})	複屈折材の板の異常光の道（面 {j}）を通る光線の dOPL/dp
-fiber coupling needs a finite object	ファイバ結合は有限物体のシステムだけ
-grid must be an odd number 3 or more	grid は 3 以上の奇数
-NA must be positive	NA は正
-na_max must be between 0 and 1	na_max は 0 と 1 の間
+fiber coupling needs a finite object	ファイバ結合は有限物体のシステムだけに使えます
+grid must be an odd number 3 or more	grid は 3 以上の奇数にしてください
+NA must be positive	NA は正にしてください
+na_max must be between 0 and 1	na_max は 0 と 1 の間にしてください
 ghost: the first reflecting surface {a} is after the second one {b} (b < a)	ゴースト: 先に反射する面 {a} は後で反射する面 {b} より後ろ（b < a）
 ghost: a system with a GRIN medium (surface {j})	ゴースト: GRIN の媒質（面 {j}）を含むシステム
 ghost: the image surface can only be the first reflecting surface a	ゴースト: 像面は先に反射する面 a にだけなれます
@@ -708,55 +708,55 @@ dz is not finite ({dz})	dz が有限ではありません（{dz}）
 surface {j} is ignored	面 {j} は無視する面
 dOPL/dp with dz needs a record of all surfaces up to the last	dz つきの dOPL/dp には最後の面までの全面の記録が必要です
 mechanism {}: no coordinates of surface {} (object, ignored or out of range)	機構 {}: 面 {} の座標がありません（物体面・無視する面・範囲外）
-plugin kind must be detector or analysis ({s})	プラグインの種類は detector か analysis（{s}）
-setting {key} must be a number ({v:?})	設定 {key} は数に（{v:?}）
+plugin kind must be detector or analysis ({s})	プラグインの種類は detector か analysis にしてください（{s}）
+setting {key} must be a number ({v:?})	設定 {key} は数にしてください（{v:?}）
 setting {key} is NaN (leave it out to omit it)	設定 {key} に NaN（省くときは書きません）
-setting {key} must be a string ({v:?})	設定 {key} は文字列に（{v:?}）
-setting {key} must be a list of numbers ({v:?})	設定 {key} は数の並びに（{v:?}）
-setting {key} must be an integer 0 or more ({x})	設定 {key} は 0 以上の整数に（{x}）
-setting {key} must be true or false (or 0 or 1) ({x})	設定 {key} は true・false（か 0・1）に（{x}）
+setting {key} must be a string ({v:?})	設定 {key} は文字列にしてください（{v:?}）
+setting {key} must be a list of numbers ({v:?})	設定 {key} は数の並びにしてください（{v:?}）
+setting {key} must be an integer 0 or more ({x})	設定 {key} は 0 以上の整数にしてください（{x}）
+setting {key} must be true or false (or 0 or 1) ({x})	設定 {key} は true・false（または 0・1）にしてください（{x}）
 setting {key} starts at 1	設定 {key} は 1 始まり
 unknown setting: {}	不明な設定: {}
 array shape {shape:?} doesn't match the {} values	配列の形 {shape:?} と値の数 {} が合いません
 no input {key}	入力 {key} がありません
-input {key} must be float64 ({})	入力 {key} は float64 に（{}）
-input {key} must be complex128 ({})	入力 {key} は complex128 に（{}）
+input {key} must be float64 ({})	入力 {key} は float64 にしてください（{}）
+input {key} must be complex128 ({})	入力 {key} は complex128 にしてください（{}）
 unknown input: {}	不明な入力: {}
-the field must be a number	視野は数に
-the field must be 1 to {n} ({i})	視野は 1〜{n}（{i}）
-the field must be one or two numbers ({} values)	視野は数 1 つか 2 個に（{} 個）
-the wavelength must be 1 to {} ({})	波長は 1〜{}（{}）
+the field must be a number	視野は数にしてください
+the field must be 1 to {n} ({i})	視野は 1〜{n} にしてください（{i}）
+the field must be one or two numbers ({} values)	視野は 1 個か 2 個の数にしてください（{} 個）
+the wavelength must be 1 to {} ({})	波長は 1〜{} にしてください（{}）
 this plugin needs a system	このプラグインにはシステムが必要です
 no plugin {name} (registered: {})	プラグイン {name} はありません（登録: {}）
-the polarization grid needs {MIN_POINTS} points or more on each axis ({nx} × {ny})	偏光のグリッドは各軸 {MIN_POINTS} 点以上（{nx} × {ny}）
-the polarization grid is only for rays started in pupil coordinates (normalized, signed)	偏光のグリッドは瞳座標（normalized・signed）で始める光線だけ
+the polarization grid needs {MIN_POINTS} points or more on each axis ({nx} × {ny})	偏光のグリッドは各軸 {MIN_POINTS} 点以上が必要です（{nx} × {ny}）
+the polarization grid is only for rays started in pupil coordinates (normalized, signed)	偏光のグリッドは瞳座標（normalized・signed）で始める光線だけに使えます
 no point of the polarization grid passes	偏光のグリッドの点がどれも通りません
 propagation distance {d}	伝搬の距離 {d}
-the Rayleigh-Sommerfeld integral is forward only (d > 0)	Rayleigh-Sommerfeld の積分は前向き（d > 0）だけ
-the output grid has 0 samples	出力のグリッドの標本が 0
+the Rayleigh-Sommerfeld integral is forward only (d > 0)	Rayleigh-Sommerfeld の積分は前向き（d > 0）だけです
+the output grid has 0 samples	出力のグリッドの標本が 0 です
 angular spectrum: use the Fresnel integral at a focal plane (1 + κd = {m})	角スペクトル: 焦点の面（1 + κd = {m}）には Fresnel の積分を使ってください
 surface {j} (1 to the image)	面 {j}（1〜像面）
 too few rays reach surface {j} ({used})	面 {j} に届く光線が少ないです（{used} 本）
 surface {to} must come after surface {j} (up to the image)	面 {to} は面 {j} より後の面（〜像面）
 surface {q} between surfaces {j} and {to} (only flat dummy surfaces may be between)	面 {j} と面 {to} の間の面 {q}（間は平面のダミー面だけ）
 surface {to} is not ahead in the propagation direction (distance {t})	面 {to} は伝搬の向きの後ろにありません（距離 {t}）
-the PSF pupil grid {:?} must be 4 or more and the image grid {ni} 2 or more	PSF の瞳のグリッド {:?} は 4 以上、像のグリッド {ni} は 2 以上
-PSF: the chief ray is parallel to the image surface	PSF: 主光線が像面に平行
+the PSF pupil grid {:?} must be 4 or more and the image grid {ni} 2 or more	PSF の瞳のグリッド {:?} は 4 以上、像のグリッド {ni} は 2 以上にしてください
+PSF: the chief ray is parallel to the image surface	PSF: 主光線が像面に平行です
 PSF image grid spacing {d}	PSF の像のグリッドの間隔 {d}
 PSF: the image grid is wider than the period of the pupil sampling (wavelength {}; add pupil grid points or reduce the image grid or spacing)	PSF: 像のグリッドの幅が瞳の標本の周期を超えます（波長 {}、瞳のグリッドを増やすか、像のグリッド・間隔を減らしてください）
 PSF: no valid rays (all vignetted)	PSF: 有効な光線がありません（すべてケラレました）
-geometric MTF needs 4 or more quadrature points ({n})	幾何 MTF の求積の点の数 {n} は 4 以上
+geometric MTF needs 4 or more quadrature points ({n})	幾何 MTF の求積の点の数 {n} は 4 以上にしてください
 geometric MTF: no valid rays (all vignetted)	幾何 MTF: 有効な光線がありません（すべてケラレました）
 the ray grid size doesn't match (G = {})	光線のグリッドの大きさが合いません（G = {}）
 input polarization {s} (x, y, angle [deg], circ+, circ-)	入射偏光 {s}（x・y・角度 [deg]・circ+・circ-）
 surface {s} is out of range (1 to {})	面 {s} が範囲外（1〜{}）
-the pupil grid must be 2 or more	瞳のグリッドは 2 以上
-the pupil grid must be 1 or more	瞳のグリッドは 1 以上
-the OPD map needs a square pupil grid	OPD のマップには正方形の瞳のグリッドが必要
-the primary wavelength must be the center wavelength (wavelength 1)	主波長は中心波長（波長 1）に
+the pupil grid must be 2 or more	瞳のグリッドは 2 以上にしてください
+the pupil grid must be 1 or more	瞳のグリッドは 1 以上にしてください
+the OPD map needs a square pupil grid	OPD のマップには正方形の瞳のグリッドが必要です
+the primary wavelength must be the center wavelength (wavelength 1)	主波長は中心波長（波長 1）にしてください
 the chief ray doesn't reach the sensor	主光線がセンサに届きません
 residual surface {j} (surfaces not ignored, 1 to {})	残差の面 {j}（無視しない面 1〜{}）
-only a finite object can be an unknown	物点を未知数にするのは有限物体だけ
+only a finite object can be an unknown	物点を未知数にできるのは有限物体だけです
 wavelength {w}	波長 {w}
 the starting ray doesn't pass ({:?})	初期値の光線が通りません（{:?}）
 ray solve: singular Jacobian (iteration {it}, residual {:e})	光線の解き: ヤコビアンが特異（反復 {it}、残差 {:e}）
@@ -1374,145 +1374,145 @@ no mirror in the arm	腕にミラーがありません
 
 # engine, design (Err(String))
 {k} can't be changed in analyze (choose it in load)	{k} は analyze では変えられません（load で選択）
-save must be a file path	save はファイルのパス
-table must be a list of paths	table はパスの並び
+save must be a file path	save はファイルのパスにしてください
+table must be a list of paths	table はパスの並びにしてください
 no coatings argument {k} (only table and table_rows)	coatings の引数 {k} はありません（table と table_rows だけ）
-table_rows must be true or false	table_rows は true か false
+table_rows must be true or false	table_rows は true か false にしてください
 no mirror surface	ミラーの面がありません
 no lenses	レンズがありません
 a system file can't draw overlaid configurations (--cfgs, --states and --beam-paths are only for .zmx and projects)	システムファイルは構成を重ねて描けません（--cfgs・--states・--beam-paths は .zmx・プロジェクトだけ）
---cfgs is only for .zmx (projects use --states and --beam-paths)	--cfgs は .zmx だけ（プロジェクトは --states・--beam-paths）
---states and --beam-paths are only for project files (.json); .zmx uses --cfgs	--states・--beam-paths はプロジェクトファイル（.json）だけ（.zmx は --cfgs）
+--cfgs is only for .zmx (projects use --states and --beam-paths)	--cfgs は .zmx だけに使えます（プロジェクトでは --states・--beam-paths を使ってください）
+--states and --beam-paths are only for project files (.json); .zmx uses --cfgs	--states・--beam-paths はプロジェクトファイル（.json）だけに使えます（.zmx では --cfgs を使ってください）
 the project has no states	プロジェクトに状態がありません
 the project has no beam splitters	プロジェクトにビームスプリッターがありません
 {what} number {t}	{what}の番号 {t}
 no {what} {k} (1 to {n})	{what} {k} はありません（1〜{n}）
-analysis {name} has the same name as a built-in one	解析 {name} は同梱のものと同じ名前
+analysis {name} has the same name as a built-in one	解析 {name} は同梱のものと同じ名前です
 {}: with --allow-remote, requests don't read or write files (limit the place with --root to allow it)	{}: --allow-remote では要求でファイルを読み書きしません（--root で場所を限れば読み書きできます）
-{} is outside --root	{} は --root の外
-no system (load first)	システムがありません（先に load）
-history must be clear, push or keep ({x})	history は clear・push・keep（{x}）
+{} is outside --root	{} は --root の外です
+no system (load first)	システムがありません（先に load してください）
+history must be clear, push or keep ({x})	history は clear・push・keep のどれかにしてください（{x}）
 no change to undo	元に戻す変更がありません
 no change to redo	やり直す変更がありません
 internal error (panic): {t}	内部エラー（panic）: {t}
 internal error (panic)	内部エラー（panic）
-stop what must be optimize, tolerance or swap	stop の what は optimize・tolerance・swap のどれか
-load needs file	load には file
-beam_path must be a string (the BS path, e.g. "TR")	beam_path は文字列（BS の経路、例 "TR"）
-the BS path has too few letters	BS の経路の文字が足りない
-{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit or catalog_fill	{m} は glasses・lenses・catalog_search・catalog_items・catalog_edit・catalog_fill
-{what} must be a list of strings	{what} は文字列の並び
-{k} must be an integer 0 or more	{k} は 0 以上の整数
-{k} must be a number	{k} は数
-get needs param or params (a list)	get には param か params（並び）
-params must be a list of strings	params は文字列の並び
-write needs path	write には path
-surface must be a surface number or name	surface は面の番号か名前
-surface_data needs surface	surface_data には surface
-save needs path	save には path
-save_range needs path	save_range には path
-save_range needs {k} (a surface number)	save_range には {k}（面の番号）
-analysis_args needs cmd	analysis_args には cmd
+stop what must be optimize, tolerance or swap	stop の what は optimize・tolerance・swap のどれかにしてください
+load needs file	load には file が必要です
+beam_path must be a string (the BS path, e.g. "TR")	beam_path は文字列にしてください（BS の経路、例 "TR"）
+the BS path has too few letters	BS の経路の文字が足りません
+{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit or catalog_fill	{m} は glasses・lenses・catalog_search・catalog_items・catalog_edit・catalog_fill のどれかにしてください
+{what} must be a list of strings	{what} は文字列の並びにしてください
+{k} must be an integer 0 or more	{k} は 0 以上の整数にしてください
+{k} must be a number	{k} は数にしてください
+get needs param or params (a list)	get には param か params（並び）が必要です
+params must be a list of strings	params は文字列の並びにしてください
+write needs path	write には path が必要です
+surface must be a surface number or name	surface は面の番号か名前にしてください
+surface_data needs surface	surface_data には surface が必要です
+save needs path	save には path が必要です
+save_range needs path	save_range には path が必要です
+save_range needs {k} (a surface number)	save_range には {k}（面の番号）が必要です
+analysis_args needs cmd	analysis_args には cmd が必要です
 {cmd} is not an analyze analysis (see plugins for the list)	{cmd} は analyze の解析ではありません（解析の一覧は plugins）
 {cmd} is not an analyze analysis (list them with analysis_args or plugins)	{cmd} は analyze の解析ではありません（解析の一覧は analysis_args・plugins）
 no method	method がありません
 no method {m}	method {m} はありません
 set needs values ("3.t": 10.0, or [["3.t", 10.0]])	set には values が必要です（"3.t": 10.0 か [["3.t", 10.0]]）
-params must be an object	params はオブジェクト
+params must be an object	params はオブジェクトにしてください
 cmd (the analysis name) is needed	cmd（解析の名前）が必要です
 {cmd} is not an analyze analysis (use method {})	{cmd} は analyze の解析ではありません（メソッド {} で）
-config_diff is only for .zmx systems	config_diff は .zmx のシステムだけ
+config_diff is only for .zmx systems	config_diff は .zmx のシステムだけに使えます
 this .zmx has no multiple configurations	この .zmx は多重構成ではありません
 configuration {k}	構成 {k}
 the configurations have different numbers of surfaces (no table)	構成で面の数が違います（表にできません）
-{k} must be <f8	{k} は <f8
-{k} must be a list of numbers	{k} は数の並び
+{k} must be <f8	{k} は <f8 にしてください
+{k} must be a list of numbers	{k} は数の並びにしてください
 target {x} can't be read	目標 {x} が読めません
 {} targets ({n} states: {})	目標が {} 個（状態は {n} 個: {}）
-kinds: unknown kind {k}	kinds: 不明な種類 {k}
-{method} needs catalog (the user catalog file)	{method} には catalog（ユーザーカタログのファイル）
-{method} needs name (the item name)	{method} には name（項目の名前）
-blocks must be a list of ids	blocks は id の並び
-catalog_add needs blocks (a list of block ids)	catalog_add には blocks（ブロックの id の並び）
-catalog_add only works when a project file (combination) is loaded	catalog_add はプロジェクトファイル（組合せ）を読み込んだときだけ
+kinds: unknown kind {k}	kinds: 不明な種類 {k} です
+{method} needs catalog (the user catalog file)	{method} には catalog（ユーザーカタログのファイル）が必要です
+{method} needs name (the item name)	{method} には name（項目の名前）が必要です
+blocks must be a list of ids	blocks は id の並びにしてください
+catalog_add needs blocks (a list of block ids)	catalog_add には blocks（ブロックの id の並び）が必要です
+catalog_add only works when a project file (combination) is loaded	catalog_add はプロジェクトファイル（組合せ）を読み込んだときだけ使えます
 item {name} already exists (replace it with replace: true)	項目 {name} はもうあります（置き換えは replace: true）
 no item {name}	項目 {name} はありません
-empty rename name	rename の名前が空
+empty rename name	rename の名前が空です
 item {to} already exists	項目 {to} はもうあります
 getting STEP files is not available in the web version	STEP の取得は Web 版では使えません
-cad_step needs {k}	cad_step には {k}
+cad_step needs {k}	cad_step には {k} が必要です
 no item {name} in {}	{} に項目 {name} がありません
 {e} (product page: {})	{e}（製品ページ: {}）
-catalog_fill needs {k}	catalog_fill には {k}
+catalog_fill needs {k}	catalog_fill には {k} が必要です
 {name} is not an incomplete item	{name} は未完の製品ではありません
-{} is a supplementary catalog of maker {} (put {vendor} items in another file)	{} はメーカー {} の補足のカタログ（{vendor} の製品は別のファイルに）
-color must be field, wave or cfg	color は field・wave・cfg のどれか
-layout_export needs file	layout_export には file
-{file}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp	{file}: 拡張子は svg・png・dxf・gltf・glb・obj・stl・step・stp のどれか
-tube must be a positive number [mm]	tube は正の数 [mm]
-{k} must be a string or a list of numbers	{k} は文字列か番号の並び
-{k} must be a string or a list of numbers ("all" for all)	{k} は文字列か番号の並び（"all" で全部）
-unfold must be true or false	unfold は true か false
-unfold is only for 2D (plane yz or xz)	unfold は 2D（plane が yz・xz）だけ
-plane must be "yz", "xz" or "3d"	plane は "yz"・"xz"・"3d"
-configs must be a list of project state names	configs はプロジェクトの状態の名前の並び
-configs must be a list of .zmx configuration numbers (1-based)	configs は .zmx の構成番号（1 始まり）の並び
+{} is a supplementary catalog of maker {} (put {vendor} items in another file)	{} はメーカー {} の補足のカタログです（{vendor} の製品は別のファイルにしてください）
+color must be field, wave or cfg	color は field・wave・cfg のどれかにしてください
+layout_export needs file	layout_export には file が必要です
+{file}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp	{file}: 拡張子は svg・png・dxf・gltf・glb・obj・stl・step・stp のどれかにしてください
+tube must be a positive number [mm]	tube は正の数 [mm] にしてください
+{k} must be a string or a list of numbers	{k} は文字列か番号の並びにしてください
+{k} must be a string or a list of numbers ("all" for all)	{k} は文字列か番号の並びにしてください（"all" で全部）
+unfold must be true or false	unfold は true か false にしてください
+unfold is only for 2D (plane yz or xz)	unfold は 2D（plane が yz・xz）だけに使えます
+plane must be "yz", "xz" or "3d"	plane は "yz"・"xz"・"3d" にしてください
+configs must be a list of project state names	configs はプロジェクトの状態の名前の並びにしてください
+configs must be a list of .zmx configuration numbers (1-based)	configs は .zmx の構成番号（1 始まり）の並びにしてください
 no vars (the list of parameters to solve)	vars（解くパラメータの並び）がありません
-only one of efl and pmag	efl と pmag は一方だけ
+only one of efl and pmag	efl と pmag はどちらか一方だけ指定してください
 swap project can't be used with --allow-remote or --root (the paths inside can't be checked; run on the loaded file)	swap の project は --allow-remote・--root では使えません（中のパスを確かめられません。読み込んだファイルで回してください）
 the loaded system is not a project	読み込んだシステムがプロジェクトではありません
 swap search settings: {e}	差し替え探索の設定: {e}
-plugin needs name	plugin には name
-config must be an object	config はオブジェクト
-config {k} must be a list of numbers	config の {k} は数の並び
+plugin needs name	plugin には name が必要です
+config must be an object	config はオブジェクトにしてください
+config {k} must be a list of numbers	config の {k} は数の並びにしてください
 config {k} value {v}	config の {k} の値 {v}
-inputs must be an object	inputs はオブジェクト
+inputs must be an object	inputs はオブジェクトにしてください
 inputs {k}: {e}	inputs の {k}: {e}
-trace needs px	trace には px
-trace needs py	trace には py
+trace needs px	trace には px が必要です
+trace needs py	trace には py が必要です
 px and py have different lengths ({} and {})	px と py の長さが違います（{} と {}）
-last {l} must be 1 to {}	last {l} は 1〜{}
+last {l} must be 1 to {}	last {l} は 1〜{} にしてください
 the list depths don't match	並びの深さがそろいません
 the list lengths don't match	並びの長さがそろいません
 not a list of numbers ({v})	数の並びではありません（{v}）
 term {}: {e}	項 {}: {e}
-{k} must be a number ({v})	{k} は数（{v}）
-a term is an object {"type": ...} ({v})	項は {"type": ...} のオブジェクト（{v}）
-exactly one of target, min and max	target・min・max はどれか 1 つ
+{k} must be a number ({v})	{k} は数にしてください（{v}）
+a term is an object {"type": ...} ({v})	項は {"type": ...} のオブジェクトにしてください（{v}）
+exactly one of target, min and max	target・min・max はどれか 1 つを指定してください
 no configuration {c} (1 to {})	構成 {c} はありません（1〜{}）
-config must be an integer 1 or more ({c})	config は 1 以上の整数（{c}）
+config must be an integer 1 or more ({c})	config は 1 以上の整数にしてください（{c}）
 no type	type がありません
 {ty} terms can't use min or max (only terms with a single target value)	{ty} の項に min・max は使えません（目標が 1 つの値の項だけ）
 {ty} term: {e}	{ty} の項: {e}
 paraxial term has no target (or min and max)	paraxial の項に target（か min・max）がありません
 no name (the plugin name)	name（プラグインの名前）がありません
-only one of field and the field in inputs	field と inputs の field はどちらか一方
+only one of field and the field in inputs	field と inputs の field はどちらか一方を指定してください
 no output (the output name)	output（出力の名前）がありません
-only one of macro and file	macro と file はどちらか一方
+only one of macro and file	macro と file はどちらか一方を指定してください
 no macro (number or name) or file	macro（番号か名前）か file がありません
-macro must be a number 0 to 99 or a name ({n})	macro は 0〜99 の番号か名前（{n}）
-args {k} must be a list of numbers ({x})	args の {k} は数の並び（{x}）
-args {k} must be a number, string or list of numbers ({x})	args の {k} は数・文字列・数の並び（{x}）
-input {k} must be a list of numbers ({x})	入力 {k} は数の並び（{x}）
-input {k} must be a number or a list of numbers ({x})	入力 {k} は数か数の並び（{x}）
+macro must be a number 0 to 99 or a name ({n})	macro は 0〜99 の番号か名前にしてください（{n}）
+args {k} must be a list of numbers ({x})	args の {k} は数の並びにしてください（{x}）
+args {k} must be a number, string or list of numbers ({x})	args の {k} は数・文字列・数の並びにしてください（{x}）
+input {k} must be a list of numbers ({x})	入力 {k} は数の並びにしてください（{x}）
+input {k} must be a number or a list of numbers ({x})	入力 {k} は数か数の並びにしてください（{x}）
 the range of variable {v} is min:max	変数 {v} の範囲は 下限:上限
 range {t} of variable {v}	変数 {v} の範囲 {t}
 state and states can't be used together	state と states は同時に使えません
 state_vars goes with states	state_vars は states と一緒に使います
 no place to swap	差し替える所がありません
-rings, iters and max_count must be 1 or more	rings・iters・max_count は 1 以上
-prescreen rings and keep must be 1 or more	prescreen の rings・keep は 1 以上
+rings, iters and max_count must be 1 or more	rings・iters・max_count は 1 以上にしてください
+prescreen rings and keep must be 1 or more	prescreen の rings・keep は 1 以上にしてください
 beam and prescreen can't be used together	beam と prescreen は同時に使えません
 paraxial needs the efl target	paraxial には efl の目標が要ります
-paraxial: efl must be finite and nonzero, efl_tol 0 or more	paraxial: efl は 0 でない有限の値、efl_tol は 0 以上
-paraxial: variable {name} must be a thickness with a range (e.g. {name}=1:20)	paraxial: 変数 {name} は範囲つきの厚みに（例 {name}=1:20）
-paraxial: 12 variables at most (it tries every corner of the ranges)	paraxial: 変数は 12 個まで（範囲の角をすべて試すため）
-paraxial: the variables must be thicknesses with a range	paraxial: 変数は範囲つきの厚みに
+paraxial: efl must be finite and nonzero, efl_tol 0 or more	paraxial: efl は 0 でない有限の値、efl_tol は 0 以上にしてください
+paraxial: variable {name} must be a thickness with a range (e.g. {name}=1:20)	paraxial: 変数 {name} は範囲つきの厚みにしてください（例 {name}=1:20）
+paraxial: 12 variables at most (it tries every corner of the ranges)	paraxial: 変数は 12 個までです（範囲の角をすべて試すため）
+paraxial: the variables must be thicknesses with a range	paraxial: 変数は範囲つきの厚みにしてください
 paraxial: the focal length over the variable ranges ({range}) misses the target {t} ± {tol}	paraxial: 変数の範囲での焦点距離（{range}）が目標 {t} ± {tol} に届きません
 paraxial: in state {n}, the focal length over the variable ranges ({range}) misses the target {t} ± {tol}	paraxial: 状態 {n} で、変数の範囲での焦点距離（{range}）が目標 {t} ± {tol} に届きません
 {a:.4} mm or less, {b:.4} mm or more	{a:.4} mm 以下か {b:.4} mm 以上
 {:.4} to {:.4} mm	{:.4}〜{:.4} mm
-beam width and passes must be 1 or more	beam の width・passes は 1 以上
+beam width and passes must be 1 or more	beam の width・passes は 1 以上にしてください
 beam search: no candidate of place {} could be evaluated (first: {})	ビーム探索: 所 {} のどの候補も評価できません（最初の理由: {}）
 place {} appears twice	所 {} が 2 回あります
 no block {}	ブロック {} がありません
@@ -1540,95 +1540,95 @@ no start point	出発点がありません
 air {id} is passed twice (move the round-trip gap with the group shift)	空気 {id} は 2 回通ります（往復の間隔は群の shift で動かしてください）
 air {id} is after a mirror (move it with the group shift)	空気 {id} はミラーの後（群の shift で動かしてください）
 air {id} is the object distance (infinity)	空気 {id} は物体からの距離（無限遠）
-radial.dist must be uniform, normal or normal:σ ({d})	radial.dist は uniform・normal・normal:σの数（{d}）
-an object, a set name or null ({x})	オブジェクト・組の名前・null（{x}）
-a compensator must be a string or an object ({x})	コンペンセータは文字列かオブジェクト（{x}）
+radial.dist must be uniform, normal or normal:σ ({d})	radial.dist は uniform・normal・normal:σの数にしてください（{d}）
+an object, a set name or null ({x})	オブジェクト・組の名前・null のどれかにしてください（{x}）
+a compensator must be a string or an object ({x})	コンペンセータは文字列かオブジェクトにしてください（{x}）
 the range of compensator {t} is min:max	コンペンセータ {t} の範囲は 下限:上限
 range {x} of compensator {t}	コンペンセータ {t} の範囲 {x}
-compensator {}: configs must be a list of configuration numbers (from 1)	コンペンセータ {}: configs は構成の番号（1 から）の並び
-tolerance {i}: either param (a string) or params (a list)	公差 {i}: param（文字列）か params（並び）のどちらか
+compensator {}: configs must be a list of configuration numbers (from 1)	コンペンセータ {}: configs は構成の番号（1 から）の並びにしてください
+tolerance {i}: either param (a string) or params (a list)	公差 {i}: param（文字列）か params（並び）のどちらかにしてください
 tolerance {i}: {e}	公差 {i}: {e}
-tolerance {i}: pm or the pair lo and hi	公差 {i}: pm か lo・hi の組
-tolerance {i}: scale must be a list of {} numbers, as many as the parameters ({} given)	公差 {i}: scale はパラメータと同じ数（{}）の数の並び（{} 個）
-tolerance settings must be an object	公差の設定はオブジェクト
+tolerance {i}: pm or the pair lo and hi	公差 {i}: pm か lo・hi の組にしてください
+tolerance {i}: scale must be a list of {} numbers, as many as the parameters ({} given)	公差 {i}: scale はパラメータと同じ数（{}）の数の並びにしてください（{} 個）
+tolerance settings must be an object	公差の設定はオブジェクトにしてください
 no lens or group {k}	レンズ・群 {k} がありません
 the result has no per-trial values (merit_values)	結果に試行ごとの値（merit_values）がありません
 no per-trial values of compensator {h}	コンペンセータ {h} の試行ごとの値がありません
-args must be an object of name: value ({v})	args は「名前: 値」の表（{v}）
-inputs must be an object of name: value ({v})	inputs は「名前: 値」の表（{v}）
+args must be an object of name: value ({v})	args は「名前: 値」のオブジェクトにしてください（{v}）
+inputs must be an object of name: value ({v})	inputs は「名前: 値」のオブジェクトにしてください（{v}）
 
 # py, cli, cad, verify (Err(String))
 aperture type {t} (none circular obsc rect ellipse spider floating)	開口の type {t}（none circular obsc rect ellipse spider floating）
 type of surface value {name}	面の値 {name} の型
-cond must be ("position", surface), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	cond は ("position", 面)、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2)
+cond must be ("position", surface), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	cond は ("position", 面)、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2) にしてください
 the computing thread panicked	計算のスレッドが panic しました
 the computing thread ended	計算のスレッドが終わりました
 give exactly one of field and object	field か object のどちらか 1 つを与えてください
-pupil must be "normalized", "signed" or "stop" ({p})	pupil は "normalized"・"signed"・"stop" のどれか（{p}）
+pupil must be "normalized", "signed" or "stop" ({p})	pupil は "normalized"・"signed"・"stop" のどれかにしてください（{p}）
 px and py have different lengths ({npx} and {npy})	px と py の長さが違います（{npx} と {npy}）
-with an object at infinity, object is a direction (l, m, n)	無限遠物体では object は方向 (l, m, n)
-a finite object takes a point (x, y)	有限物体では object は物点 (x, y)
-direction (l, m, n) needs n > 0	方向 (l, m, n) は n > 0
-a field is a number (1-based) or (hx, hy); a bool ({b}) can't be used	視野は番号（1 始まり）か (hx, hy)。bool（{b}）は使えません
+with an object at infinity, object is a direction (l, m, n)	無限遠物体では object は方向 (l, m, n) にしてください
+a finite object takes a point (x, y)	有限物体では object は物点 (x, y) にしてください
+direction (l, m, n) needs n > 0	方向 (l, m, n) は n > 0 にしてください
+a field is a number (1-based) or (hx, hy); a bool ({b}) can't be used	視野は番号（1 始まり）か (hx, hy) です。bool（{b}）は使えません
 no field {i} (1 to {n})	視野 {i} はありません（1〜{n}）
-reference must be "centroid" or "chief" ({reference})	reference は "centroid" か "chief"（{reference}）
+reference must be "centroid" or "chief" ({reference})	reference は "centroid" か "chief" にしてください（{reference}）
 no surface {l} (1 to {img})	面 {l} はありません（1〜{img}）
-pol only when last is left out (up to the image)	pol は last を省いたとき（像面まで）だけ
+pol only when last is left out (up to the image)	pol は last を省いたとき（像面まで）だけ使えます
 give land together with grad	land は grad と一緒に与えてください
 dz is not finite ({z})	dz が有限ではありません（{z}）
 dz and pol_phase=True can't be used together (the propagation phase of the shift is not included)	dz と pol_phase=True は一緒に使えません（ずらした分の伝搬の位相を入れていません）
-project: a JSON string or dict	project は JSON の文字列か dict
-load_configs is only for .zmx (load project files per state with load(state=...))	load_configs は .zmx だけ（プロジェクトファイルは load(state=...) で状態ごとに）
-configs is empty (leave configs out for all configurations)	configs が空（全部の構成なら configs を省きます）
+project: a JSON string or dict	project は JSON の文字列か dict にしてください
+load_configs is only for .zmx (load project files per state with load(state=...))	load_configs は .zmx だけに使えます（プロジェクトファイルは load(state=...) で状態ごとに読み込んでください）
+configs is empty (leave configs out for all configurations)	configs が空です（全部の構成なら configs を省いてください）
 no lens or group {name}	レンズ・群 {name} がありません
-what: t or c ({what})	what は t か c（{what}）
+what: t or c ({what})	what は t か c にしてください（{what}）
 solve needs cond	solve には cond が必要です
-cond only when kind is solve	cond は kind が solve のときだけ
+cond only when kind is solve	cond は kind が solve のときだけ使えます
 field type {k} (angle, object_height, paraxial_image_height, real_image_height, solve)	視野の種類 {k}（angle・object_height・paraxial_image_height・real_image_height・solve）
-no fields given	視野が空
+no fields given	視野が空です
 give pol_grid together with pol	pol_grid は pol と一緒に与えてください
-pol_grid only when pupil is "normalized" or "signed"	pol_grid は pupil が "normalized" か "signed" のときだけ
-pol_grid needs {} points or more on each axis ({:?})	pol_grid は各軸 {} 点以上（{:?}）
-the shape of {name} must be (rays, 3) ({:?})	{name} の形は (光線, 3)（{:?}）
+pol_grid only when pupil is "normalized" or "signed"	pol_grid は pupil が "normalized" か "signed" のときだけ使えます
+pol_grid needs {} points or more on each axis ({:?})	pol_grid は各軸 {} 点以上が必要です（{:?}）
+the shape of {name} must be (rays, 3) ({:?})	{name} の形は (光線, 3) にしてください（{:?}）
 start and direction have different numbers of rays ({} and {})	start と direction の本数が違います（{} と {}）
-frame must be "object" or "global" ({f})	frame は "object" か "global"（{f}）
-unknown must be object or pupil ({u})	unknown は object か pupil（{u}）
-{what} must be ("position", surface, (x, y)), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	{what} は ("position", 面, (x, y))、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2)
-not both object and field	object と field は一緒に与えません
+frame must be "object" or "global" ({f})	frame は "object" か "global" にしてください（{f}）
+unknown must be object or pupil ({u})	unknown は object か pupil にしてください（{u}）
+{what} must be ("position", surface, (x, y)), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	{what} は ("position", 面, (x, y))、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2) にしてください
+not both object and field	object と field は一緒に与えられません
 reloading the system: {e}	システムの再読み込み: {e}
-setting {k} must be a number, bool, string or list of numbers	設定 {k} は数・真偽・文字列・数の並びに
+setting {k} must be a number, bool, string or list of numbers	設定 {k} は数・真偽値・文字列・数の並びにしてください
 input {k} type (dtype.kind {kind}) can't be used	入力 {k} の型（dtype.kind {kind}）は使えません
-a plugin function must return a dict	プラグインの関数は dict を返すこと
-func must be callable	func は呼び出せるものに
-inputs[{i}] must be a dict	inputs[{i}] は dict に
+a plugin function must return a dict	プラグインの関数は dict を返してください
+func must be callable	func は呼び出せるものにしてください
+inputs[{i}] must be a dict	inputs[{i}] は dict にしてください
 integer {v} doesn't fit in 64 bits	整数 {v} は 64 ビットに入りません
 {x} can't be written to JSON (NaN, inf)	{x} は JSON に書けません（NaN・inf）
 {} can't be made JSON (None, bool, number, string, list, tuple, dict, numpy array)	{} は JSON にできません（None・bool・数・文字列・list・tuple・dict・numpy の配列）
-dict key {k} must be a string, number, bool or None	dict のキー {k} は文字列・数・bool・None だけ
-a distribution is a number σ or a tuple such as ("normal", σ)	分布は σ の数か ("normal", σ) などの tuple
+dict key {k} must be a string, number, bool or None	dict のキー {k} は文字列・数・bool・None のみ使えます
+a distribution is a number σ or a tuple such as ("normal", σ)	分布は σ の数か ("normal", σ) などの tuple にしてください
 distribution {k} (normal uniform trunc fixed)	分布 {k}（normal uniform trunc fixed）
 n = {n} is over the number of sets {m}	n = {n} は組の数 {m} を超えます
-Sampler needs n	Sampler では n が要る
+Sampler needs n	Sampler には n が必要です
 the batch run was stopped	一括実行を止めました
-systems is empty	systems が空
-{what} must be a JSON string or a dict	{what} は JSON の文字列か dict
+systems is empty	systems が空です
+{what} must be a JSON string or a dict	{what} は JSON の文字列か dict にしてください
 shape {sh:?} of the user term result (should be ({k} systems, residuals))	ユーザーの項の返り値の形 {sh:?}（(システムの数 {k}, 残差の数) のはず）
-terms[{i}] must be a dict	terms[{i}] は dict
+terms[{i}] must be a dict	terms[{i}] は dict にしてください
 terms[{i}]: no configuration {c} (1 to {})	terms[{i}]: 構成 {c} はありません（1〜{}）
 terms[{i}]: key {k} is not used by user terms (fn, jac, name, weight, config)	terms[{i}]: user の項に使わないキー {k}（fn・jac・name・weight・config）
 terms[{i}]: user terms need a function fn	terms[{i}]: user の項には関数 fn が必要です
 --{} number can't be read ({t})	--{} の数が読めません（{t}）
---{} is {n} comma-separated numbers ({s})	--{} は数 {n} 個のカンマ区切り（{s}）
+--{} is {n} comma-separated numbers ({s})	--{} は数 {n} 個のカンマ区切りにしてください（{s}）
 --{} JSON can't be read: {e}	--{} の JSON が読めません: {e}
 no coating model could be made	作れたコーティングのモデルがありません
-{}: empty	{}: 空
+{}: empty	{}: 空です
 {}: no column wl_um or wl_nm	{}: 列 wl_um か wl_nm がありません
 {}: no column value or value_pct	{}: 列 value か value_pct がありません
 {}: number on line {}	{}: {} 行目の数値
 {}: polarization {x} (s, p, avg)	{}: 偏光 {x}（s・p・avg）
 {}: quantity {x} (R, T)	{}: 量 {x}（R・T）
 material {name} is neither in the coating file nor in the glass catalogs	材料 {name} がコーティングファイルにも硝材カタログにもありません
-can't be fitted	フィッティングられません
+can't be fitted	フィッティングできません
 configuration {cfg}	構成 {cfg}
 state {st}	状態 {st}
 no verify description (*.verify.json) found	照合の記述（*.verify.json）が見つかりません
@@ -1636,31 +1636,31 @@ no verify description (*.verify.json) found	照合の記述（*.verify.json）�
 serve, watch and run can't be nested	serve・watch・run は入れ子にできません
 verify is only available from the command line	verify はコマンドラインからだけ使えます
 no analysis {}	解析 {} はありません
-settings must be an object	設定はオブジェクト
+settings must be an object	設定はオブジェクトにしてください
 --out: no trial could be traced	--out: 追跡できた試行がありません
 --out: {x} (write a .json system file)	--out: {x}（.json のシステムファイルなら書けます）
 cad-step is not available in the web version	cad-step は Web 版では使えません
 no item {item} in {}	{} に製品 {item} がありません
 {}: not a JSON object	{}: JSON のオブジェクトではありません
-setting {k} must be a list of strings	設定 {k} は文字列の並び
-setting {k} must be a string or a list of strings	設定 {k} は文字列か文字列の並び
-{}: unknown setting {k}	{}: 不明な設定 {k}
-setting threads must be an integer 1 or more	設定 threads は 1 以上の整数
-setting env.{k} must be a string or number	設定 env.{k} は文字列か数
+setting {k} must be a list of strings	設定 {k} は文字列の並びにしてください
+setting {k} must be a string or a list of strings	設定 {k} は文字列か文字列の並びにしてください
+{}: unknown setting {k}	{}: 不明な設定 {k} です
+setting threads must be an integer 1 or more	設定 threads は 1 以上の整数にしてください
+setting env.{k} must be a string or number	設定 env.{k} は文字列か数にしてください
 paths can't be joined: {e}	パスを並べられません: {e}
 no script: {}	スクリプトがありません: {}
 can't wait for the script to end	スクリプトの終わりを待てません
 the project has no states (states)	プロジェクトに状態（states）がありません
 a system file has no configurations or states (give a .zmx or project file)	システムファイルは構成・状態を持ちません（.zmx かプロジェクトファイルを渡してください）
 configuration number {t} of --states	--states の構成の番号 {t}
-bin must be an array	bin は配列
+bin must be an array	bin は配列にしてください
 bin has no name	bin の name がありません
 bin has no dtype	bin の dtype がありません
-shape must be integers	shape は整数
+shape must be integers	shape は整数にしてください
 bin has no shape	bin の shape がありません
 dtype {d} can't be used (<f8, <i4, |u1, |b1, <c16)	dtype {d} は使えません（<f8・<i4・|u1・|b1・<c16）
 bin is too large (total limit {limit} bytes, --max-request-bytes)	bin が大きすぎます（合計の上限 {limit} バイト、--max-request-bytes）
-bin offset must be an integer 0 or more	bin の offset は 0 以上の整数
+bin offset must be an integer 0 or more	bin の offset は 0 以上の整数にしてください
 shared memory can't be used (--allow-remote, or outside serve)	共有メモリは使えません（--allow-remote、または serve の外）
 bin has an offset but no shm name	bin に offset があるのに shm の name がありません
 JSON can't be read: {e}	JSON が読めません: {e}
@@ -1668,7 +1668,7 @@ JSON can't be read: {e}	JSON が読めません: {e}
 can't listen on {}:{}	{}:{} で待ち受けられません
 shared memory name {name:?} (only letters, digits, _ . -)	共有メモリの名前 {name:?}（英数字と _ . - だけ）
 shared memory {name}	共有メモリ {name}
-shared memory is only for Windows and Linux	共有メモリは Windows・Linux だけ
+shared memory is only for Windows and Linux	共有メモリは Windows・Linux だけ使えます
 outside the shared memory (offset {off}, {n} bytes, size {})	共有メモリの範囲の外（位置 {off}、{n} バイト、大きさ {}）
 shared memory	共有メモリ
 --pipe {path} has a file that is not a socket	--pipe {path} はソケットでないファイルがあります
@@ -1704,40 +1704,40 @@ no .step or .stp in the zip	zip に .step・.stp がありません
 {name} in the zip: {e}	zip の {name}: {e}
 {name} in the zip is too large	zip の {name} が大きすぎます
 the fetched content is not a STEP (ISO-10303-21) (a page that needs a login?)	取った中身が STEP（ISO-10303-21）ではありません（ログインの要るページなど）
-checks.{name} must be an object	checks.{name} はオブジェクトに
-checks.{name}.{k} must be a number 0 or more	checks.{name}.{k} は 0 以上の数に
-checks.{name}.exact must be true or false	checks.{name}.exact は true か false に
+checks.{name} must be an object	checks.{name} はオブジェクトにしてください
+checks.{name}.{k} must be a number 0 or more	checks.{name}.{k} は 0 以上の数にしてください
+checks.{name}.exact must be true or false	checks.{name}.exact は true か false にしてください
 checks.{name} unknown item {k} (abs, rel, exact, note)	checks.{name} の不明な項目 {k}（abs・rel・exact・note）
 checks.{name} needs one of abs, rel and exact	checks.{name} に abs・rel・exact のどれかが必要です
-checks (tolerances per quantity) must be an object	checks（量ごとの許容差）はオブジェクトに
+checks (tolerances per quantity) must be an object	checks（量ごとの許容差）はオブジェクトにしてください
 reference {} has no tolerances (checks)	基準の {} に許容差（checks）がありません
-an array of objects must be {"re": …, "im": …}	オブジェクトの配列は {"re": …, "im": …} に
-re and im must be arrays of numbers	re・im は数の配列に
+an array of objects must be {"re": …, "im": …}	オブジェクトの配列は {"re": …, "im": …} にしてください
+re and im must be arrays of numbers	re・im は数の配列にしてください
 re and im have different shapes	re・im の形が違います
 the list nesting depths don't match	並びの入れ子の深さがそろっていません
 can't be made a number	数にできません
 value {s} is not a number	数でない値 {s}
 value {x} is not a number	数でない値 {x}
 {}: {key} is not float64, complex128 or bool	{}: {key} は float64・complex128・bool ではありません
-{what} must be an object or an npz path	{what} はオブジェクトか npz のパスに
-{what} must be an object	{what} はオブジェクトに
-{what}.{k} must be a list of numbers	{what}.{k} は数の並びに
-{what}.{k} must be a number, string or list of numbers	{what}.{k} は数・文字列・数の並びに
-the description must be an object	記述はオブジェクトに
-format must be "lensbench-verify"	format は "lensbench-verify" に
-version must be 1 ({v:?})	version は 1 に（{v:?}）
-unknown item {k}	不明な項目 {k}
+{what} must be an object or an npz path	{what} はオブジェクトか npz のパスにしてください
+{what} must be an object	{what} はオブジェクトにしてください
+{what}.{k} must be a list of numbers	{what}.{k} は数の並びにしてください
+{what}.{k} must be a number, string or list of numbers	{what}.{k} は数・文字列・数の並びにしてください
+the description must be an object	記述はオブジェクトにしてください
+format must be "lensbench-verify"	format は "lensbench-verify" にしてください
+version must be 1 ({v:?})	version は 1 にしてください（{v:?}）
+unknown item {k}	不明な項目 {k} です
 source.by (the implementation that made the reference) is needed	source.by（基準を作った実装）が必要です
 plugin is needed	plugin が必要です
 system.path is needed	system.path が必要です
-system must be a path or an object	system はパスかオブジェクトに
-threads must be a list of integers 1 or more	threads は 1 以上の整数の並びに
+system must be a path or an object	system はパスかオブジェクトにしてください
+threads must be a list of integers 1 or more	threads は 1 以上の整数の並びにしてください
 runs (1 or more) is needed	runs（1 回以上）が必要です
-{w} must be an object	{w} はオブジェクトに
-{w} unknown item {k}	{w} の不明な項目 {k}
+{w} must be an object	{w} はオブジェクトにしてください
+{w} unknown item {k}	{w} の不明な項目 {k} です
 {w} needs expected (the reference)	{w} に expected（基準）が必要です
 system: {e}	システム: {e}
-setting env must be an object (name: value)	設定 env は「名前: 値」の表
+setting env must be an object (name: value)	設定 env は「名前: 値」のオブジェクトにしてください
 can't {what} the store ({st}; check the Access service token): {}	保管場所に{what}ない（{st}、Access のサービストークンを確認してください）: {}
 can't {what} the store ({st}): {}	保管場所に{what}ない（{st}）: {}
 can't upload to the store (over {mb} MB even gzipped): {u}	保管場所に上げられません（{mb} MB 超、gzip にしても）: {u}
@@ -3171,12 +3171,12 @@ Light comes from the back (from the medium after the surface); not for mirrors	�
 the system has no boundary between media	システムに媒質の境界がありません
 {}: a reflection of a refracting surface on a ghost path; analyze the refracting surface instead	{}: ゴーストの経路の屈折面での反射です。元の屈折面を解析してください
 {}: reverse is not for mirrors	{}: reverse はミラーには使えません
-wavelength {wl} µm must be positive	波長 {wl} µm は正にします
+wavelength {wl} µm must be positive	波長 {wl} µm は正にしてください
 angle range {} to {} deg (0 ≤ min < max ≤ 90)	入射角の範囲 {}〜{} deg（0 ≤ 最小 < 最大 ≤ 90）
 wavelength range {lo} to {hi} µm (set min_wavelength and max_wavelength; the system wavelengths give no range)	波長の範囲 {lo}〜{hi} µm（min_wavelength と max_wavelength を指定してください。システムの波長からは範囲が決まりません）
 angle {} deg (0 ≤ angle < 90)	入射角 {} deg（0 ≤ 入射角 < 90）
 {}: the coefficients can't be computed at any point ({})	{}: どの点でも係数を求められません（{}）
-surface: expected a number or a name, not {v}	surface: 数か名前にします（{v}）
+surface: expected a number or a name, not {v}	surface: 数か名前にしてください（{v}）
 Coating curves of one surface (OpticStudio's Reflection, Transmission, Absorption, Diattenuation, Phase and Retardance vs Angle and vs Wavelength): s, p and their average versus the incidence angle (in the medium the light comes from) at one wavelength, or versus the wavelength at one angle. The coefficients are those of the polarization ray trace (COATING.DAT layers, TABLE, ideal I.xx coatings, measured tables and models); the reflection of a refracting surface is the one ghost paths use. The phases are those of the thin-film characteristic matrix, referred to the outer face of the coating (as in OpticStudio's coating analyses; coatings whose layers are not known use the ray trace's). Absorption is 1 − R − T, diattenuation |Rs − Rp|/(Rs + Rp) and |Ts − Tp|/(Ts + Tp), retardance the phase of p minus the phase of s (plus 180° in reflection, the thin-film convention). On a mirror T is the light that enters the mirror, 1 − R. Points that can't be computed (outside a table or a model) are null with a warning	1 つの面のコーティングの特性（OpticStudio の Reflection・Transmission・Absorption・Diattenuation・Phase・Retardance vs Angle・vs Wavelength）: s・p とその平均を、1 つの波長で入射角（光が来る側の媒質の中）に対して、または 1 つの入射角で波長に対して出す。係数は偏光追跡と同じ（COATING.DAT の層・TABLE・理想コーティング I.xx・実測表・モデル）。屈折面の反射はゴーストの経路と同じもの。位相は多層のコーティングの特性行列の値で、基準はコーティングの外側の面（OpticStudio のコーティングの解析と同じ。層の分からないコーティングは偏光追跡の値）。吸収は 1 − R − T、二色性は |Rs − Rp|/(Rs + Rp) と |Ts − Tp|/(Ts + Tp)、リタデーションは p の位相 − s の位相（反射はコーティング業界の慣習で 180° を足す）。ミラーの T はミラーに入る分 1 − R。求められない点（表・モデルの範囲の外）は null にして注意を出す
 {}: the coating's layers are not known (table, measured table or model), so the phases are those of the polarization ray trace, which can differ from the thin-film phases by a phase common to s and p (the retardance is not affected)	{}: コーティングの層が分からない（表・実測表・モデル）ので、位相は偏光追跡の値です。コーティングの解析の位相とは s・p に共通の位相だけ違うことがあります（リタデーションは変わりません）
 How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)	各点の MTF の求め方: fft（デフォルト、mtf の回折 MTF）、huygens（huygens-mtf の Huygens MTF）、geometric（geo-mtf の幾何 MTF）
@@ -3355,14 +3355,14 @@ The material is on the other side (min-volume puts the sphere on the side of the
 no surface {k}	面 {k} がありません
 {} has no shape (object or coordinate break)	{} には形がありません（物体面か座標ブレーク）
 {} has no clear semi-diameter	{} にクリア半径がありません
-sampling {} must be odd, from 3 to 1025	sampling {} は 3〜1025 の奇数にします
+sampling {} must be odd, from 3 to 1025	sampling {} は 3〜1025 の奇数にしてください
 remove is for the sag, curvature and slope (the phase uses remove_piston etc.)	remove は矢高・曲率・勾配用です（位相は remove_piston など）
 remove_piston, remove_tilt_x, remove_tilt_y and remove_power are for the phase	remove_piston・remove_tilt_x・remove_tilt_y・remove_power は位相用です
 reverse is for the min-volume best-fit sphere	reverse は min-volume の最適球用です
 {} has no phase (the phase is 0)	{} には位相がありません（位相は 0）
 the sag of {} is not finite up to the clear semi-diameter	{} の矢高がクリア半径まで有限ではありません
-angle must be finite	angle は有限の値にします
-step and max_y must be 0 or positive	step と max_y は 0 か正にします
+angle must be finite	angle は有限の値にしてください
+step and max_y must be 0 or positive	step と max_y は 0 か正にしてください
 Fiber mode radius x[,y] (1/e² intensity) to compute the coupling into a single-mode fiber on the end plane (none if omitted)	終わりの平面に置く単一モードファイバのモード半径 x[,y]（強度 1/e²）。与えるとファイバへの結合を求める（省略なら求めない）
 Center x,y of the fiber mode on the end plane	終わりの平面でのファイバのモードの中心 x,y
 Tilt of the fiber axis x,y (direction cosines)	ファイバの軸のチルト x,y（方向余弦）
