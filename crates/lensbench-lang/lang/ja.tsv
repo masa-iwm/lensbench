@@ -207,7 +207,7 @@ can't compute the MTF	MTF を計算できません
 can't compute the Zernike coefficients	Zernike 係数を計算できません
 can't compute the coupling efficiency	結合効率を計算できません
 the ray stopped (wavelength {w}, pupil ({px:.3}, {py:.3}), surface {})	光線が止まりました（波長 {w}、瞳 ({px:.3}, {py:.3})、面 {}）
-the launch of a ray can't be differentiated	光線の出射条件を微分できません
+the launch of a ray can't be differentiated	光線の始め方を微分できません
 can't find the ray derivatives	光線の微分を求められません
 {} of a ray is by differences	光線の {} は差分
 OPD reference {} (exit pupil or infinity only)	OPD の基準 {}（射出瞳・無限遠のみ）
