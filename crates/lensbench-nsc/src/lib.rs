@@ -24,8 +24,10 @@
 //!
 //! 扱わないもの（誤りにする）: 理想レンズ・Jones 面・回折・Fresnel 面・複屈折材・利用者定義の面。散乱は段 3。
 
-mod bvh;
-mod geom;
+#[doc(hidden)]
+pub mod bvh;
+#[doc(hidden)]
+pub mod geom;
 mod probe;
 #[doc(hidden)]
 pub mod scatter;
@@ -694,51 +696,31 @@ impl<'a> Tracer<'a> {
         self.wl
     }
 
-    /// 最も近い交点: (面, 交点)。skip の面は距離 [`geom::SELF_EPS`] 以下を除く
+    /// 最も近い交点: (面, 交点)。skip の面は距離 [`geom::SELF_EPS`] 以下を除く。
+    /// BVH の葉や箱の訪問順によらず同じ面を選ぶ
     fn nearest(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, LocalHit)> {
-        let mut best: Option<(usize, LocalHit)> = None;
-        let faces = &self.scene.faces;
-        // 今の点の面の物（ふつうは 1〜2 個）を先に引いておく
-        let mut at = [usize::MAX; 4];
-        let few = skip.len() <= at.len();
-        if few {
-            for (a, &j) in at.iter_mut().zip(skip) {
-                *a = faces[j].object;
-            }
-        }
-        let mut test = |i: usize| -> f64 {
-            // 直前の面と、同じ物の面（面と縁の継ぎ目）は今の点では当たらない: 継ぎ目に当たった光線が面と縁の
-            // 出来事を同じ点で重ね続けないように
-            let o = faces[i].object;
-            let here = if few {
-                at[..skip.len()].contains(&o)
-            } else {
-                skip.iter().any(|&j| faces[j].object == o)
-            };
-            let tmin = if here { geom::SELF_EPS } else { geom::MIN_T };
-            if let Some(h) = geom::intersect(&faces[i], self.faces[i].bound, p, k, tmin) {
-                let better = best.is_none_or(|(bi, b)| {
-                    if (h.t - b.t).abs() <= geom::SELF_EPS && faces[bi].object == faces[i].object {
-                        // 同じ物の継ぎ目に同時に当たるときは順次の面を先に（縁の面は後）。同じ種類なら番号の小さい方
-                        let rank = |f: usize| (!matches!(faces[f].shape, Shape::Optical { .. }), f);
-                        rank(i) < rank(bi)
-                    } else {
-                        h.t < b.t || (h.t == b.t && i < bi)
-                    }
-                });
-                if better {
-                    best = Some((i, h));
-                }
-            }
-            best.map_or(f64::INFINITY, |b| b.1.t)
-        };
-        let mut tmax = f64::INFINITY;
-        for &i in &self.loose {
-            tmax = test(i);
-        }
-        let inv = k.map(|x| 1.0 / x);
-        self.bvh.visit(p, inv, tmax, &mut test);
-        best
+        geom::nearest_bvh(
+            &self.scene.faces,
+            |i| self.faces[i].bound,
+            &self.loose,
+            &self.bvh,
+            p,
+            k,
+            skip,
+        )
+    }
+
+    /// 最も近い交点（BVH 経由、単体試験用）
+    #[doc(hidden)]
+    pub fn nearest_bvh(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, f64)> {
+        self.nearest(p, k, skip).map(|(i, h)| (i, h.t))
+    }
+
+    /// 最も近い交点（全面の線形走査、単体試験用）
+    #[doc(hidden)]
+    pub fn nearest_brute(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, f64)> {
+        geom::nearest_brute(&self.scene.faces, |i| self.faces[i].bound, p, k, skip)
+            .map(|(i, h)| (i, h.t))
     }
 
     /// 光源の光線 1 本（番号 id）を追い、終わった枝を out に足す（record_all でなければ検出器に届いた枝だけ）。

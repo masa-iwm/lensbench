@@ -142,6 +142,55 @@ fn try_map_cancels_running_items_on_error() {
     assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
 }
 
+/// try_map: 後ろの要素が先に誤りを出しても、それより前の要素（誤りも成功も）は止めず、
+/// 入力の順で最も小さい番号の誤りを返す。失敗した要素より後ろは中断を頼む
+#[test]
+fn try_map_returns_lowest_index_error_even_when_later_item_fails_first() {
+    use lensbench_core::error::Error;
+    use std::sync::atomic::AtomicBool;
+    use std::time::Duration;
+
+    let ended = std::sync::atomic::AtomicUsize::new(0);
+    let item0_done = AtomicBool::new(false);
+    let outer = CancelToken::new();
+    let r = with_cancel(Some(&outer), || {
+        with_threads(Some(4), || {
+            try_map(&[0usize, 1, 2, 3], |&x| -> lensbench_core::Result<usize> {
+                match x {
+                    0 => {
+                        std::thread::sleep(Duration::from_millis(40));
+                        if cancelled() {
+                            return Err(Error::Cancelled);
+                        }
+                        item0_done.store(true, Ordering::Relaxed);
+                        Ok(0)
+                    }
+                    1 => {
+                        std::thread::sleep(Duration::from_millis(30));
+                        Err(Error::Invalid("item 1".into()))
+                    }
+                    2 => Err(Error::Invalid("item 2".into())),
+                    _ => {
+                        for _ in 0..10_000 {
+                            check_cancel()?;
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                        ended.fetch_add(1, Ordering::Relaxed);
+                        Ok(x)
+                    }
+                }
+            })
+        })
+    });
+    assert!(
+        matches!(r, Err(Error::Invalid(ref m)) if m == "item 1"),
+        "{r:?}"
+    );
+    assert_eq!(ended.load(Ordering::Relaxed), 0);
+    assert!(item0_done.load(Ordering::Relaxed));
+    assert!(!outer.is_cancelled());
+}
+
 /// まとめ追跡の切り替えも文脈で、作業のスレッドに引き継ぎ、外では既定（使う）に戻る
 #[test]
 fn batch_switch_is_scoped() {

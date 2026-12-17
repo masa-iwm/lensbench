@@ -568,6 +568,15 @@ impl Problem {
         Ok((j.r, j.j))
     }
 
+    /// [`JacMode::Auto`] で解析的な微分を使う最小の列数（面の多い系では 3）
+    fn analytic_min_cols(&self, s: &System) -> usize {
+        if self.analytic_min > 0 && s.surfaces.len() >= ANALYTIC_LARGE_SURFACES {
+            self.analytic_min.max(3)
+        } else {
+            self.analytic_min
+        }
+    }
+
     fn jacobian_opt(&self, x: &[f64], buf: Vec<f64>, raw: bool) -> Result<Jac> {
         let nv = self.vars.len();
         if x.len() != nv {
@@ -605,18 +614,12 @@ impl Problem {
             .enumerate()
             .map(|(ti, t)| {
                 let s = &sys[t.config];
-                let min_cols =
-                    if self.analytic_min > 0 && s.surfaces.len() >= ANALYTIC_LARGE_SURFACES {
-                        self.analytic_min.max(3)
-                    } else {
-                        self.analytic_min
-                    };
                 self.jac == JacMode::Auto
                     && !matches!(
                         t.kind,
                         TermKind::Spread { .. } | TermKind::Diff { .. } | TermKind::User(_)
                     )
-                    && acts[ti].len() >= min_cols
+                    && acts[ti].len() >= self.analytic_min_cols(s)
                     && supports_analytic(s, &t.kind)
             })
             .collect();
@@ -687,11 +690,7 @@ impl Problem {
             }
             // 光線の始め方（入射瞳・エイミング）を動かす変数は、始め方の動きを連鎖律で足す（launch::Dp）。
             // 足せない変数（物点を動かすものなど・ずらした系が作れないもの）は差分に
-            let min_cols = if self.analytic_min > 0 && s.surfaces.len() >= ANALYTIC_LARGE_SURFACES {
-                self.analytic_min.max(3)
-            } else {
-                self.analytic_min
-            };
+            let min_cols = self.analytic_min_cols(s);
             let mut analytic: Vec<(usize, Option<Shift>)> = if eligible[ti] {
                 act.iter()
                     .copied()

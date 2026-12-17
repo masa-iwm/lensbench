@@ -803,3 +803,32 @@ fn ignored_surface_variable_in_a_surface_term() {
     assert!(r.inactive.is_empty());
     assert!((r.x[0] - (c0 + 0.02)).abs() < 1e-9, "{} → {}", c0, r.x[0]);
 }
+
+/// 複数の波長が同時に失敗するスポットの項で、スレッド数・実行によらず最初の波長の誤りを返す
+#[test]
+fn spot_error_is_deterministic_across_threads() {
+    let mut s = load("A0");
+    let p1 = s.param("1.c").unwrap();
+    s = s.with_params(&[(p1, 0.25)]).unwrap();
+    let mut p = Problem::single(s);
+    p.terms.push(Term {
+        side: Default::default(),
+        config: 0,
+        weight: 1.0,
+        kind: TermKind::Spot {
+            field: FieldSel::Index(0),
+            wave: None,
+            rings: 3,
+            reference: RmsRef::Centroid,
+            quad: Default::default(),
+            axis: Default::default(),
+        },
+    });
+    let seq = lensbench_core::par::with_threads(Some(1), || p.merit(&[]).unwrap_err().to_string());
+    assert!(seq.contains("wavelength 0"), "{seq}");
+    for _ in 0..10 {
+        let par =
+            lensbench_core::par::with_threads(Some(4), || p.merit(&[]).unwrap_err().to_string());
+        assert_eq!(par, seq);
+    }
+}

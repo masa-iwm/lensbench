@@ -4,7 +4,7 @@ use lensbench_core::math::V3;
 
 /// 節: 箱と、葉なら面の範囲（`items[first..first + count]`）、内の節なら子（左は次の節、右は `right`）
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Node {
+pub struct Node {
     pub lo: V3,
     pub hi: V3,
     /// 葉の面の数（0 なら内の節）
@@ -14,7 +14,7 @@ pub(super) struct Node {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(super) struct Bvh {
+pub struct Bvh {
     pub nodes: Vec<Node>,
     /// 葉が指す面の番号
     pub items: Vec<u32>,
@@ -22,7 +22,7 @@ pub(super) struct Bvh {
 
 const LEAF: usize = 2;
 const BINS: usize = 12;
-const MAX_DEPTH: usize = 60;
+pub const MAX_DEPTH: usize = 60;
 
 #[inline]
 fn half_area(lo: V3, hi: V3) -> f64 {
@@ -69,7 +69,7 @@ impl Bin {
 
 impl Bvh {
     /// 箱（面の番号つき）から作る。12 分割の表面積発見法（SAH）で分け、中心が重なるときは番号の順で分ける
-    pub(super) fn build(boxes: &[(usize, [V3; 2])]) -> Bvh {
+    pub fn build(boxes: &[(usize, [V3; 2])]) -> Bvh {
         let mut b = Bvh::default();
         if boxes.is_empty() {
             return b;
@@ -191,7 +191,7 @@ impl Bvh {
 
     /// 光線 (p, 1/k) が箱に入る距離の範囲が [0, tmax + SELF_EPS] と重なる面を近い箱から順に f に渡す。
     /// f は今の最小の距離を返し、それより遠い箱は飛ばす
-    pub(super) fn visit(&self, p: V3, inv: V3, mut tmax: f64, mut f: impl FnMut(usize) -> f64) {
+    pub fn visit(&self, p: V3, inv: V3, mut tmax: f64, mut f: impl FnMut(usize) -> f64) {
         if self.nodes.is_empty() {
             return;
         }
@@ -199,7 +199,7 @@ impl Bvh {
         let Some(t0) = slab_t(self.nodes[0].lo, self.nodes[0].hi, p, inv, limit) else {
             return;
         };
-        let mut stack = [(0u32, 0.0f64); 64];
+        let mut stack = [(0u32, 0.0f64); MAX_DEPTH + 4];
         let mut sp = 1;
         stack[0] = (0, t0);
         while sp > 0 {
@@ -247,7 +247,7 @@ impl Bvh {
 }
 
 /// 箱と光線の交わり（スラブ法）。交われば入る距離 t0 を返す
-fn slab_t(lo: V3, hi: V3, p: V3, inv: V3, limit: f64) -> Option<f64> {
+pub fn slab_t(lo: V3, hi: V3, p: V3, inv: V3, limit: f64) -> Option<f64> {
     let (mut t0, mut t1) = (0.0f64, limit);
     for a in 0..3 {
         let (mut ta, mut tb) = ((lo[a] - p[a]) * inv[a], (hi[a] - p[a]) * inv[a]);
@@ -266,6 +266,9 @@ fn slab_t(lo: V3, hi: V3, p: V3, inv: V3, limit: f64) -> Option<f64> {
         if t0 > t1 {
             return None;
         }
+    }
+    if !t0.is_finite() {
+        return None;
     }
     Some(t0)
 }

@@ -215,7 +215,8 @@ pub fn map_within<T: Sync, R: Send>(
     out
 }
 
-/// [`map_within`] の誤りを返す形（[`try_map`] と同じく、誤りが出たら新しい要素を始めず、回っている要素もやめさせる）
+/// [`map_within`] の誤りを返す形（[`try_map`] と同じく、誤りが出たらそれより後の要素を始めず、回っている後の要素も
+/// やめさせて入力の順で最初の誤りを返す）
 pub fn try_map_within<T: Sync, R: Send, E: Send>(
     items: &[T],
     per: u64,
@@ -228,9 +229,9 @@ pub fn try_map_within<T: Sync, R: Send, E: Send>(
     )
 }
 
-/// [`map`] の誤りを返す形: 誤りが出たら新しい要素を始めず、回っている要素にも中断を頼み（[`check_cancel`] が
-/// `Error::Cancelled` を返す。印は呼び出しごとの子の印なので、外の計算は止めない）、最初に出た誤りを返す
-/// （逐次なら入力の順で最初の誤り）。中断を頼んだ要素の `Cancelled` は返さない
+/// [`map`] の誤りを返す形: 誤りが出たら、それより後の新しい要素を始めず、回っている後の要素にも中断を頼み
+/// （[`check_cancel`] が `Error::Cancelled` を返す。要素ごとの子の印なので、前の要素や外の計算は止めない）、
+/// スレッド数や終わる順によらず入力の順で最初の誤りを返す
 pub fn try_map<T: Sync, R: Send, E: Send>(
     items: &[T],
     f: impl Fn(&T) -> Result<R, E> + Sync + Send,
@@ -247,29 +248,43 @@ fn fail_fast<R: Send, E: Send>(
     ) -> Vec<Option<Result<R, E>>>,
     f: impl Fn(usize) -> Result<R, E> + Sync + Send,
 ) -> Result<Vec<R>, E> {
-    let first = AtomicUsize::new(usize::MAX);
-    let tok = current_cancel().map_or_else(CancelToken::new, |p| p.child());
+    let min_err = AtomicUsize::new(usize::MAX);
+    let parent = current_cancel();
+    let tokens: Vec<OnceLock<CancelToken>> = (0..n).map(|_| OnceLock::new()).collect();
     let idx: Vec<usize> = (0..n).collect();
     let g = |i: usize| -> Option<Result<R, E>> {
-        if first.load(Ordering::Relaxed) != usize::MAX {
+        if i > min_err.load(Ordering::SeqCst) {
             return None;
         }
-        let r = f(i);
-        if r.is_err()
-            && first
-                .compare_exchange(usize::MAX, i, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-        {
-            tok.cancel();
+        let tok = tokens[i].get_or_init(|| {
+            parent
+                .as_ref()
+                .map_or_else(CancelToken::new, CancelToken::child)
+        });
+        std::sync::atomic::fence(Ordering::SeqCst);
+        if i > min_err.load(Ordering::SeqCst) {
+            return None;
+        }
+        let r = with_cancel(Some(tok), || f(i));
+        if r.is_err() {
+            let prev = min_err.fetch_min(i, Ordering::SeqCst);
+            std::sync::atomic::fence(Ordering::SeqCst);
+            if i < prev {
+                for slot in &tokens[(i + 1)..prev.min(n)] {
+                    if let Some(t) = slot.get() {
+                        t.cancel();
+                    }
+                }
+            }
         }
         Some(r)
     };
-    let mut out = with_cancel(Some(&tok), || run(&idx, &g));
-    let k = first.load(Ordering::Relaxed);
+    let mut out = run(&idx, &g);
+    let k = min_err.load(Ordering::SeqCst);
     if k != usize::MAX {
         match out.swap_remove(k) {
             Some(Err(e)) => return Err(e),
-            _ => unreachable!("the first error is kept"),
+            _ => unreachable!("the lowest-index error is kept"),
         }
     }
     Ok(out

@@ -5,10 +5,10 @@ use lensbench_core::surface::Aperture;
 use lensbench_project::scene::{Face, Shape};
 
 /// 自分の面に戻る交点として除く距離 [mm]（反射・屈折した直後の同じ面）
-pub(super) const SELF_EPS: f64 = 1e-7;
+pub const SELF_EPS: f64 = 1e-7;
 /// ほかの面の交点として数える最小の距離 [mm]。わずかに負: 今の点を通るほかの面（同じ所に置いた絞りと像面など）に
 /// 当たるように
-pub(super) const MIN_T: f64 = -1e-9;
+pub const MIN_T: f64 = -1e-9;
 
 /// 交点: 距離・局所座標の点・局所の法線（+z 側・円柱は外向き、規格化済み）
 #[derive(Debug, Clone, Copy)]
@@ -280,4 +280,250 @@ pub(super) fn normal_global(f: &Face, n: V3) -> V3 {
 /// 大域の点 p から方向 k に距離 t 進んだ点
 pub(super) fn along(p: V3, k: V3, t: f64) -> V3 {
     add(p, [k[0] * t, k[1] * t, k[2] * t])
+}
+
+const NEAR_INLINE: usize = 8;
+const ZERO_HIT: (usize, LocalHit) = (
+    0,
+    LocalHit {
+        t: 0.0,
+        p: [0.0; 3],
+        n: [0.0; 3],
+    },
+);
+
+/// `t_min + SELF_EPS` の範囲にある候補を集める（通常は 1〜2 個でヒープを使わない）
+pub(super) struct NearHits {
+    pub t_min: f64,
+    inline: [(usize, LocalHit); NEAR_INLINE],
+    len: usize,
+    overflow: Vec<(usize, LocalHit)>,
+}
+
+impl NearHits {
+    pub(super) fn new() -> Self {
+        Self {
+            t_min: f64::INFINITY,
+            inline: [ZERO_HIT; NEAR_INLINE],
+            len: 0,
+            overflow: Vec::new(),
+        }
+    }
+
+    /// 候補 `(i, h)` を足し、いままでの真の最小距離 `t_min` を返す（BVH の枝刈り上限は `t_min + SELF_EPS`）
+    pub(super) fn push(&mut self, i: usize, h: LocalHit) -> f64 {
+        if !h.t.is_finite() {
+            return self.t_min;
+        }
+        if h.t <= self.t_min + SELF_EPS {
+            if h.t < self.t_min {
+                self.t_min = h.t;
+                let cut = self.t_min + SELF_EPS;
+                if self.overflow.is_empty() {
+                    let mut w = 0;
+                    for r in 0..self.len {
+                        if self.inline[r].1.t <= cut {
+                            self.inline[w] = self.inline[r];
+                            w += 1;
+                        }
+                    }
+                    self.len = w;
+                } else {
+                    self.overflow.retain(|x| x.1.t <= cut);
+                }
+            }
+            if self.overflow.is_empty() {
+                if self.len < NEAR_INLINE {
+                    self.inline[self.len] = (i, h);
+                    self.len += 1;
+                } else {
+                    self.overflow.extend_from_slice(&self.inline);
+                    self.len = 0;
+                    self.overflow.push((i, h));
+                }
+            } else {
+                self.overflow.push((i, h));
+            }
+        }
+        debug_assert!(self.overflow.is_empty() || self.len == 0);
+        self.t_min
+    }
+
+    pub(super) fn as_mut_slice(&mut self) -> &mut [(usize, LocalHit)] {
+        if self.overflow.is_empty() {
+            &mut self.inline[..self.len]
+        } else {
+            &mut self.overflow
+        }
+    }
+}
+
+#[inline]
+fn t_key(t: f64) -> f64 {
+    if t == 0.0 {
+        0.0
+    } else {
+        t
+    }
+}
+
+/// `t_min + SELF_EPS` の範囲にある候補から、訪問順によらず同じ 1 面を選ぶ。
+/// 同じ物の中では `(縁の面か, 距離, 面の番号)` が最小の 1 つを代表にし、物どうしでは `(代表の距離, 面の番号)` が最小を選ぶ
+pub(super) fn pick_nearest(
+    faces: &[Face],
+    hits: &mut [(usize, LocalHit)],
+) -> Option<(usize, LocalHit)> {
+    match hits.len() {
+        0 => None,
+        1 => Some(hits[0]),
+        2 => {
+            let (i0, h0) = hits[0];
+            let (i1, h1) = hits[1];
+            let (t0, t1) = (t_key(h0.t), t_key(h1.t));
+            let first = if faces[i0].object == faces[i1].object {
+                let r0 = !matches!(faces[i0].shape, Shape::Optical { .. });
+                let r1 = !matches!(faces[i1].shape, Shape::Optical { .. });
+                (r0, t0, i0) < (r1, t1, i1)
+            } else {
+                (t0, i0) < (t1, i1)
+            };
+            Some(if first { hits[0] } else { hits[1] })
+        }
+        _ => {
+            let rim = |f: usize| !matches!(faces[f].shape, Shape::Optical { .. });
+            hits.sort_unstable_by(|(ia, ha), (ib, hb)| {
+                faces[*ia]
+                    .object
+                    .cmp(&faces[*ib].object)
+                    .then_with(|| rim(*ia).cmp(&rim(*ib)))
+                    .then_with(|| t_key(ha.t).total_cmp(&t_key(hb.t)))
+                    .then_with(|| ia.cmp(ib))
+            });
+            let mut best: Option<(usize, LocalHit)> = None;
+            let mut prev_obj: Option<usize> = None;
+            for &(i, h) in hits.iter() {
+                let obj = faces[i].object;
+                if prev_obj == Some(obj) {
+                    continue;
+                }
+                prev_obj = Some(obj);
+                let better = best.is_none_or(|(bi, b)| {
+                    let (ti, tb) = (t_key(h.t), t_key(b.t));
+                    ti < tb || (ti == tb && i < bi)
+                });
+                if better {
+                    best = Some((i, h));
+                }
+            }
+            best
+        }
+    }
+}
+
+/// 1 つの面と光線の交点距離を求める（単体試験用）
+pub fn face_hit_t(f: &Face, p: V3, k: V3) -> Option<f64> {
+    intersect(f, Bound::Extent, p, k, MIN_T).map(|h| h.t)
+}
+
+/// 候補 `(面の番号, 交点距離)` の列から選択規則だけを検証する（単体試験用）
+pub fn select_nearest_hits(faces: &[Face], cands: &[(usize, f64)]) -> Option<usize> {
+    let mut hits = NearHits::new();
+    for &(i, t) in cands {
+        hits.push(
+            i,
+            LocalHit {
+                t,
+                p: [0.0; 3],
+                n: [0.0, 0.0, 1.0],
+            },
+        );
+    }
+    pick_nearest(faces, hits.as_mut_slice()).map(|(i, _)| i)
+}
+
+/// 今の点の面の物（ふつうは 1〜2 個）を引いて、`tmin` を決める補助
+struct SkipObjs<'a> {
+    faces: &'a [Face],
+    skip: &'a [usize],
+    at: [usize; 4],
+    few: bool,
+}
+
+impl<'a> SkipObjs<'a> {
+    fn new(faces: &'a [Face], skip: &'a [usize]) -> Self {
+        let mut at = [usize::MAX; 4];
+        let few = skip.len() <= at.len();
+        if few {
+            for (a, &j) in at.iter_mut().zip(skip) {
+                *a = faces[j].object;
+            }
+        }
+        Self {
+            faces,
+            skip,
+            at,
+            few,
+        }
+    }
+
+    #[inline]
+    fn tmin(&self, i: usize) -> f64 {
+        let o = self.faces[i].object;
+        let here = if self.few {
+            self.at[..self.skip.len()].contains(&o)
+        } else {
+            self.skip.iter().any(|&j| self.faces[j].object == o)
+        };
+        if here {
+            SELF_EPS
+        } else {
+            MIN_T
+        }
+    }
+}
+
+/// 最も近い交点（BVH 経由）
+pub(super) fn nearest_bvh(
+    faces: &[Face],
+    bound: impl Fn(usize) -> Bound,
+    loose: &[usize],
+    bvh: &crate::bvh::Bvh,
+    p: V3,
+    k: V3,
+    skip: &[usize],
+) -> Option<(usize, LocalHit)> {
+    let mut hits = NearHits::new();
+    let sk = SkipObjs::new(faces, skip);
+    let mut test = |i: usize| -> f64 {
+        if let Some(h) = intersect(&faces[i], bound(i), p, k, sk.tmin(i)) {
+            hits.push(i, h)
+        } else {
+            hits.t_min
+        }
+    };
+    let mut tmax = f64::INFINITY;
+    for &i in loose {
+        tmax = test(i);
+    }
+    let inv = k.map(|x| 1.0 / x);
+    bvh.visit(p, inv, tmax, &mut test);
+    pick_nearest(faces, hits.as_mut_slice())
+}
+
+/// 最も近い交点（全面の線形走査、単体試験用）
+pub(super) fn nearest_brute(
+    faces: &[Face],
+    bound: impl Fn(usize) -> Bound,
+    p: V3,
+    k: V3,
+    skip: &[usize],
+) -> Option<(usize, LocalHit)> {
+    let mut hits = NearHits::new();
+    let sk = SkipObjs::new(faces, skip);
+    for i in 0..faces.len() {
+        if let Some(h) = intersect(&faces[i], bound(i), p, k, sk.tmin(i)) {
+            hits.push(i, h);
+        }
+    }
+    pick_nearest(faces, hits.as_mut_slice())
 }
