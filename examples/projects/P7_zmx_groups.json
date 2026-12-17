@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.25/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.26/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P7 lens mode groups in an imported .zmx",
