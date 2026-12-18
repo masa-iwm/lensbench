@@ -438,7 +438,7 @@ pub(super) fn beam_summary(b: &pop::Beam) -> Value {
     })
 }
 
-/// 結果に包囲エネルギーと断面の位相（パイロットを除く、断面に沿ってつなげた rad、照度が最大の 1e-3 倍未満は null）を足す
+/// 結果に包囲エネルギーと断面の位相（パイロットの傾きと球面を除き、断面に沿ってつなげた rad、照度が最大の 1e-3 倍未満は null）を足す
 pub(super) fn beam_sections(v: &mut Value, pb: &pop::Beam) {
     let e = pb.encircled(201);
     v["encircled"] = json!({
@@ -446,16 +446,16 @@ pub(super) fn beam_sections(v: &mut Value, pb: &pop::Beam) {
         "r50": e.radius_at(0.5), "r86": e.radius_at(1.0 - (-2.0f64).exp()), "r95": e.radius_at(0.95),
     });
     let th = 1e-3 * pb.peak();
-    let sect = |it: &mut dyn Iterator<Item = lensbench_core::coating::C64>| -> Vec<Option<f64>> {
+    let sect = |it: &mut dyn Iterator<Item = usize>| -> Vec<Option<f64>> {
         let mut prev: Option<f64> = None;
-        it.map(|c| {
-            if c.norm_sqr() < th {
+        it.map(|q| {
+            if pb.u[q].norm_sqr() < th {
                 prev = None;
                 return None;
             }
-            let mut a = c.arg();
-            if let Some(q) = prev {
-                a += (2.0 * PI) * ((q - a) / (2.0 * PI)).round();
+            let mut a = lensbench_analysis::pop_phase::sphere_arg(pb, q);
+            if let Some(p) = prev {
+                a += (2.0 * PI) * ((p - a) / (2.0 * PI)).round();
             }
             prev = Some(a);
             Some(a)
@@ -463,8 +463,8 @@ pub(super) fn beam_sections(v: &mut Value, pb: &pop::Beam) {
         .collect()
     };
     let (nx, ny) = (pb.nx, pb.ny);
-    v["phase_x"] = json!(sect(&mut (0..nx).map(|i| pb.u[(ny / 2) * nx + i])));
-    v["phase_y"] = json!(sect(&mut (0..ny).map(|j| pb.u[j * nx + nx / 2])));
+    v["phase_x"] = json!(sect(&mut (0..nx).map(|i| (ny / 2) * nx + i)));
+    v["phase_y"] = json!(sect(&mut (0..ny).map(|j| j * nx + nx / 2)));
 }
 
 /// POP の場を保存する（json は要約に格子を足す、ほかは x・y・照度・位相の表）

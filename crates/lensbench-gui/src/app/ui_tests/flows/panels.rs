@@ -889,3 +889,31 @@ fn flow_pixel_mtf_through_focus() {
         .unwrap_or_default();
     assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf focus] {v}");
 }
+
+/// 系をまたぐ POP: 足す → 計算される → 位相・Zernike の札に切り替える → 設定で Zernike の円を打つ → その円で計算し直す
+#[test]
+fn flow_pop_beam_zernike() {
+    let mut d = Drive::new("pop-beam zernike", open(P6));
+    d.add_analysis("POP through the system");
+    let before = d.expect_result("pop-beam");
+    let v = d.result("pop-beam").and_then(|r| r.1).unwrap_or_default();
+    assert!(
+        v["grid_phase"].is_array() && v["zernike"]["coef"].as_array().map(Vec::len) == Some(37),
+        "[pop-beam zernike] no phase grid or Zernike in the figure's result"
+    );
+    d.press("Phase");
+    d.press("Zernike");
+    d.press_near("⚙ Settings", "POP through the system");
+    d.type_into("Zernike circle", 0, "0, 0, 0.5");
+    let after = d.expect_result("pop-beam");
+    assert_ne!(before, after, "[pop-beam zernike] not recomputed");
+    let r = d
+        .result("pop-beam")
+        .and_then(|r| r.1)
+        .map(|v| v["zernike"]["radius"].clone());
+    assert_eq!(
+        r.as_ref().and_then(serde_json::Value::as_f64),
+        Some(0.5),
+        "[pop-beam zernike] {r:?}"
+    );
+}

@@ -24,6 +24,7 @@ mod obsc_mtf;
 mod plugin_system;
 mod plugins;
 mod pol_analyses;
+mod pop_phase;
 mod pop_stats;
 mod pop_sys;
 mod pupil_interp;

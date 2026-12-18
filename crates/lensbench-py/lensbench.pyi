@@ -1300,7 +1300,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pop_beam(self, start: int | str = 1, end: int | str | None = None, beam: Literal["gauss", "top-hat", "top-hat-rect", "rays", "file"] = "gauss", waist: Sequence[float] = ..., waist_z: Sequence[float] = ..., decenter: Sequence[float] = ..., field: int | None = None, wave: int | None = None, power: float = 1.0, n: int = 256, half: float | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", stop_clip: bool = False, end_plane: Literal["normal", "tangent"] = "normal", thin: bool = False, fiber: Sequence[float] | None = None, fiber_decenter: Sequence[float] = ..., fiber_tilt: Sequence[float] = ..., beam_file: str | PathLike[str] | None = None, rays: int = 65, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pop_beam(self, start: int | str = 1, end: int | str | None = None, beam: Literal["gauss", "top-hat", "top-hat-rect", "rays", "file"] = "gauss", waist: Sequence[float] = ..., waist_z: Sequence[float] = ..., decenter: Sequence[float] = ..., field: int | None = None, wave: int | None = None, power: float = 1.0, n: int = 256, half: float | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", stop_clip: bool = False, end_plane: Literal["normal", "tangent"] = "normal", thin: bool = False, fiber: Sequence[float] | None = None, fiber_decenter: Sequence[float] = ..., fiber_tilt: Sequence[float] = ..., beam_file: str | PathLike[str] | None = None, rays: int = 65, grid: bool = False, zernike: bool = False, zernike_circle: Sequence[float] | None = None, zernike_sphere: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """POP through the system: a beam propagated surface by surface
 
         Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)
@@ -1326,7 +1326,10 @@ class System:
             fiber_tilt: Tilt of the fiber axis x,y (direction cosines)
             beam_file: Beam file (ZBF) for beam file
             rays: Number of rays on a side of the pupil grid (beam rays)
-            grid: Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)
+            grid: Also include the irradiance and phase grids in the result (grid_irradiance [W/mm²] and grid_phase [rad, without the pilot beam, connected in 2D, null below 1e-3 of the peak]; index j·nx + i, j along +y)
+            zernike: Fit the phase on the end plane (without the pilot beam) to Standard Zernike terms Z1–Z37 [waves], weighted by the irradiance
+            zernike_circle [mm]: Circle x, y, radius of the Zernike fit on the end plane (implies zernike; centered on the irradiance centroid and covering the beam if omitted)
+            zernike_sphere [mm]: Distance from the end plane to the center of the reference sphere of the Zernike fit, along the propagation (positive: a wave converging to a point after the plane; the pilot beam if omitted). Give the distance to the image point to compare with the ray wavefront
 
         The same as System.run("pop-beam", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

@@ -2,7 +2,7 @@
 //! 結果は JSON の形（鍵の名前）で読む（GUI・serve・Python の結果と同じ）。
 
 use lensbench_analysis::figure::{
-    sig, Axis, Colormap, Figure, FigureCx, Image, Panel, Series, Stroke, Text, Tone, View,
+    sig, Axis, Colormap, Figure, FigureCx, Image, Panel, Row, Series, Stroke, Text, Tone, View,
 };
 use serde_json::Value;
 
@@ -120,7 +120,8 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
     )
 }
 
-/// 簡易 POP・系をまたぐ POP: 出力の照度の色の図と、中心を通る x・y の断面
+/// 簡易 POP・系をまたぐ POP: 出力の照度の色の図と、中心を通る x・y の断面。位相の格子（grid_phase）があれば
+/// 位相の色の図と断面の見方、Zernike（zernike）があれば係数の表の見方を足す
 pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
     let xs = f64s(&v["x"]);
     let ys = f64s(&v["y"]);
@@ -129,19 +130,22 @@ pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
     if xs.is_empty() || xs.len() != ix.len() || ys.len() != iy.len() {
         return None;
     }
+    let (nx, ny) = (xs.len(), ys.len());
+    let xy_axes = || {
+        (
+            Axis::new(Text::raw("x [mm]")),
+            Axis::new(Text::raw("y [mm]")),
+        )
+    };
     let mut panels = Vec::new();
     let g = f64s(&v["grid_irradiance"]);
-    let (nx, ny) = (xs.len(), ys.len());
     if nx >= 2 && ny >= 2 && g.len() == nx * ny {
         let rows: Vec<Vec<f64>> = g.chunks(nx).map(<[f64]>::to_vec).collect();
         if let Some(im) = Image::from_rows(&xs, &ys, &rows) {
             let im = im.auto(Colormap::Viridis, Text::new("Irradiance"));
             let [lo, hi] = im.range;
-            panels.push(Panel::image(
-                Axis::new(Text::raw("x [mm]")),
-                Axis::new(Text::raw("y [mm]")),
-                im.range(lo.min(0.0), hi),
-            ));
+            let (ax, ay) = xy_axes();
+            panels.push(Panel::image(ax, ay, im.range(lo.min(0.0), hi)));
         }
     }
     let mut cut = Panel::new(
@@ -153,21 +157,86 @@ pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
         Series::xy(Text::new("y section"), Tone::Index(1), &ys, &iy).stroke(Stroke::Dashed),
     ];
     panels.push(cut);
+    let mut views = vec![View {
+        label: Text::new("Irradiance"),
+        columns: 1,
+        panels,
+        ..Default::default()
+    }];
+    // 位相 [波]（2 次元でつないだ地図。断面も地図の中心の行・列から取って、地図と同じ 2π の基準にする）
+    let gp = f64s(&v["grid_phase"]);
+    if nx >= 2 && ny >= 2 && gp.len() == nx * ny {
+        let waves: Vec<f64> = gp
+            .iter()
+            .map(|p| p / (2.0 * std::f64::consts::PI))
+            .collect();
+        let rows: Vec<Vec<f64>> = waves.chunks(nx).map(<[f64]>::to_vec).collect();
+        let mut panels = Vec::new();
+        if let Some(im) = Image::from_rows(&xs, &ys, &rows) {
+            let (ax, ay) = xy_axes();
+            panels.push(Panel::image(
+                ax,
+                ay,
+                im.auto(Colormap::CoolWarm, Text::new("Phase [waves]")),
+            ));
+        }
+        let px: Vec<f64> = rows[ny / 2].clone();
+        let py: Vec<f64> = rows.iter().map(|r| r[nx / 2]).collect();
+        let mut cut = Panel::new(
+            Axis::new(Text::new("Position [mm]")).unit("mm"),
+            Axis::new(Text::new("Phase [waves]")),
+        );
+        cut.series = vec![
+            Series::xy(Text::new("x section"), Tone::Index(0), &xs, &px),
+            Series::xy(Text::new("y section"), Tone::Index(1), &ys, &py).stroke(Stroke::Dashed),
+        ];
+        panels.push(cut);
+        views.push(View {
+            label: Text::new("Phase"),
+            notes: vec![Text::new(
+                "Phase without the pilot beam (its tilt and sphere), connected in 2D; blank below 1e-3 of the peak irradiance",
+            )],
+            columns: 1,
+            panels,
+            ..Default::default()
+        });
+    }
+    let z = &v["zernike"];
+    if let Some(coef) = z["coef"].as_array() {
+        let mut rows = vec![
+            Row::new(
+                Text::new("RMS (piston removed)"),
+                Text::raw(n(&z["rms"], 4)),
+            ),
+            Row::new(
+                Text::new("Fit residual RMS"),
+                Text::raw(n(&z["rms_residual"], 4)),
+            ),
+        ];
+        rows.extend(
+            coef.iter()
+                .enumerate()
+                .map(|(j, c)| Row::new(Text::raw(format!("Z{}", j + 1)), Text::raw(n(c, 4)))),
+        );
+        let mut p = Panel::rows(rows);
+        p.head = vec![Text::new("Term"), Text::new("Coefficient [waves]")];
+        views.push(View {
+            label: Text::new("Zernike"),
+            notes: vec![Text::with(
+                "Standard terms weighted by the irradiance, in the circle at {}, {} mm with radius {} mm",
+                &[&n(&z["center"][0], 4), &n(&z["center"][1], 4), &n(&z["radius"], 4)],
+            )],
+            columns: 1,
+            panels: vec![p],
+            ..Default::default()
+        });
+    }
     let o = &v["output"];
     let width = o["rms_width"]
         .as_array()
         .map(|a| a.iter().map(|x| n(x, 4)).collect::<Vec<_>>().join(" × "))
         .unwrap_or_else(|| n(&o["rms_width"], 4));
-    let mut f = Figure::new(
-        Text::new("Physical optics propagation"),
-        fx,
-        vec![View {
-            columns: 1,
-            panels,
-            ..Default::default()
-        }],
-    )
-    .note(Text::with(
+    let mut f = Figure::new(Text::new("Physical optics propagation"), fx, views).note(Text::with(
         "After surface {}: {} mm · {} · power {} · RMS width {} mm",
         &[
             &v["surface"],

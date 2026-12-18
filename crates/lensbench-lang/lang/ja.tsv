@@ -2331,7 +2331,6 @@ Number of rays on a side of the pupil grid (beam rays)	瞳のグリッドの一�
 Beam file (ZBF) for beam file	beam file のビームファイル（ZBF）
 beam file needs beam_file	beam file には beam_file が必要です
 the beam file is for {:.6} µm; it is propagated at the system wavelength {:.6} µm	ビームファイルの波長は {:.6} µm です。システムの波長 {:.6} µm で伝えます
-Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)	結果に放射照度のグリッドも入れる（grid_irradiance、番号 j·nx + i、j は +y の向き）
 give 1 or 2 values for {what}	{what} には値を 1 つか 2 つ与えてください
 start surface {} (1 to {})	始めの面 {}（1〜{}）
 end surface {} (after the start surface {}, up to the image)	終わりの面 {}（始めの面 {} より後、像面まで）
@@ -4086,3 +4085,18 @@ unknown setting {name}	不明な設定 {name} です
 setting {name} is not nested	設定 {name} は入れ子ではありません
 settings: {e}	設定: {e}
 settings: {e} (names join the nesting with '.')	設定: {e}（名前は入れ子を「.」でつなぎます）
+Also include the irradiance and phase grids in the result (grid_irradiance [W/mm²] and grid_phase [rad, without the pilot beam, connected in 2D, null below 1e-3 of the peak]; index j·nx + i, j along +y)	結果に放射照度と位相のグリッドも入れる（grid_irradiance [W/mm²] と grid_phase [rad、パイロットを除き 2 次元でつないだもの、照度が最大の 1e-3 倍未満は null]。番号 j·nx + i、j は +y の向き）
+Fit the phase on the end plane (without the pilot beam) to Standard Zernike terms Z1–Z37 [waves], weighted by the irradiance	終わりの平面の位相（パイロットを除く）を Standard の Zernike の Z1〜Z37 [波] に、放射照度でウェイト付けしてフィッティングする
+Circle x, y, radius of the Zernike fit on the end plane (implies zernike; centered on the irradiance centroid and covering the beam if omitted)	終わりの平面で Zernike をフィッティングする円 x, y, 半径（与えると zernike も有効。省略なら放射照度の重心を中心に、ビーム全体を含む円）
+give x, y, radius for zernike_circle	zernike_circle には x, y, 半径を与えてください
+Zernike circle: radius must be positive, got {r}	Zernike の円: 半径は正にしてください（{r}）
+Zernike fit: only {} usable samples in the circle (center {cx}, {cy}, radius {r} mm) for {terms} terms; increase n or enlarge the circle	Zernike のフィッティング: 円（中心 {cx}, {cy}、半径 {r} mm）の中で使える標本が {} 個しかなく、{terms} 項には足りません。n を増やすか円を大きくしてください
+Zernike fit: {} samples ({:.2} % of the irradiance in the circle) are left out where the phase cannot be connected reliably (fringe zeros, a step over π/2 between samples, or apart from the peak); increase n if they are not at zeros	Zernike のフィッティング: 位相を確かにつなげない標本 {} 個（円の中の照度の {:.2} %）を外しました（縞の 0 の点、標本の間で π/2 を超える差、最大とつながらない所）。0 の点でなければ n を増やしてください
+Phase without the pilot beam (its tilt and sphere), connected in 2D; blank below 1e-3 of the peak irradiance	パイロット（チルトと球面）を除き 2 次元でつないだ位相。照度が最大の 1e-3 倍未満は空白
+RMS (piston removed)	RMS（ピストンを除く）
+Fit residual RMS	フィッティングの残りの RMS
+Coefficient [waves]	係数 [波]
+Standard terms weighted by the irradiance, in the circle at {}, {} mm with radius {} mm	Standard の項、照度でウェイト付け、中心 {}, {} mm・半径 {} mm の円
+Zernike	Zernike
+Distance from the end plane to the center of the reference sphere of the Zernike fit, along the propagation (positive: a wave converging to a point after the plane; the pilot beam if omitted). Give the distance to the image point to compare with the ray wavefront	終わりの平面から Zernike のフィッティングの基準の球面波の中心までの距離（伝搬の向きに正: 平面の先の点に集まる波。省略ならパイロット）。光線の波面と比べるときは像点までの距離を与える
+reference sphere distance must be finite and nonzero, got {d}	基準の球面波までの距離は 0 でない有限の値にしてください（{d}）

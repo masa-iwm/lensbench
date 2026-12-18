@@ -458,7 +458,10 @@ Power	パワー
 Initial beam	初期ビーム
 Grid half width	グリッドの半幅
 Free-space method	自由空間の伝搬の方法
-Irradiance grid	放射照度のグリッド
+Irradiance and phase grids	放射照度と位相のグリッド
+Zernike fit	Zernike のフィッティング
+Zernike circle	Zernike の円
+Zernike reference sphere	Zernike の基準の球
 Waist position	ウエストの位置
 Clip at the stop	絞りで切る
 End plane	終わりの面の平面

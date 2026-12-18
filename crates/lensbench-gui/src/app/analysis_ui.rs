@@ -244,7 +244,9 @@ impl Core {
                 !(fig
                     && matches!(
                         (cfg.cmd.as_str(), s.name.as_str()),
-                        ("wavefront", "map") | ("interference" | "pop" | "pop-beam", "grid")
+                        ("wavefront", "map")
+                            | ("interference" | "pop" | "pop-beam", "grid")
+                            | ("pop-beam", "zernike")
                     ))
             })
             .map(|(i, _)| i)

@@ -38,6 +38,7 @@ pub mod plugin_config;
 pub mod plugins;
 pub mod polgrid;
 pub mod pop;
+pub mod pop_phase;
 pub mod pop_stats;
 pub mod pop_sys;
 pub mod psf;

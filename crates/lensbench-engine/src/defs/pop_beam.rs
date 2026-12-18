@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use lensbench_analysis::pop::{self, PopMethod, RayBeamOpts};
 use lensbench_analysis::pop_sys::{self, EndPlane, PopSysOpts, StartBeam};
-use lensbench_analysis::zbf;
+use lensbench_analysis::{pop_phase, zbf};
 use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -98,8 +98,16 @@ pub(super) struct PopBeamParams {
     /// Number of rays on a side of the pupil grid (beam rays)
     #[schemars(extend("x-min" = 2))]
     pub rays: usize,
-    /// Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)
+    /// Also include the irradiance and phase grids in the result (grid_irradiance [W/mm²] and grid_phase [rad, without the pilot beam, connected in 2D, null below 1e-3 of the peak]; index j·nx + i, j along +y)
     pub grid: bool,
+    /// Fit the phase on the end plane (without the pilot beam) to Standard Zernike terms Z1–Z37 [waves], weighted by the irradiance
+    pub zernike: bool,
+    /// Circle x, y, radius of the Zernike fit on the end plane (implies zernike; centered on the irradiance centroid and covering the beam if omitted)
+    #[schemars(length(min = 3, max = 3), extend("x-unit" = "mm"))]
+    pub zernike_circle: Option<Vec<f64>>,
+    /// Distance from the end plane to the center of the reference sphere of the Zernike fit, along the propagation (positive: a wave converging to a point after the plane; the pilot beam if omitted). Give the distance to the image point to compare with the ray wavefront
+    #[schemars(extend("x-unit" = "mm"))]
+    pub zernike_sphere: Option<f64>,
 }
 
 impl Default for PopBeamParams {
@@ -126,6 +134,9 @@ impl Default for PopBeamParams {
             beam_file: None,
             rays: 65,
             grid: false,
+            zernike: false,
+            zernike_circle: None,
+            zernike_sphere: None,
         }
     }
 }
@@ -184,6 +195,7 @@ impl Analysis for PopBeam {
     }
     fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
         p.entry("grid").or_insert(Value::Bool(true));
+        p.entry("zernike").or_insert(Value::Bool(true));
     }
     fn meta(&self) -> Meta {
         Meta {
@@ -325,8 +337,64 @@ impl Analysis for PopBeam {
                 "phase_step": f.phase_step,
             });
         }
-        if p.grid {
-            v["grid_irradiance"] = json!(ig.data());
+        let circle = match p.zernike_circle.as_deref() {
+            None => None,
+            Some(&[x, y, r]) => Some((x, y, r)),
+            Some(_) => {
+                return Err(Error::Invalid(
+                    "give x, y, radius for zernike_circle".into(),
+                ))
+            }
+        };
+        if p.grid || p.zernike || circle.is_some() || p.zernike_sphere.is_some() {
+            let pm = pop_phase::phase_map(pb);
+            if p.grid {
+                v["grid_irradiance"] = json!(ig.data());
+                v["grid_phase"] = json!(pm.phase);
+            }
+            if p.zernike || circle.is_some() || p.zernike_sphere.is_some() {
+                // 引数の誤りは誤りにし、標本が足りずに当てはめられないときは（GUI の図はいつも zernike を付けるので）
+                // 照度・位相の結果は返して warnings に書く
+                if let Some((_, _, r)) = circle {
+                    if !(r > 0.0 && r.is_finite()) {
+                        return Err(Error::Invalid(format!(
+                            "Zernike circle: radius must be positive, got {r}"
+                        )));
+                    }
+                }
+                if let Some(d) = p.zernike_sphere {
+                    if !(d.is_finite() && d != 0.0) {
+                        return Err(Error::Invalid(format!(
+                            "reference sphere distance must be finite and nonzero, got {d}"
+                        )));
+                    }
+                }
+                match pop_phase::beam_zernike(pb, &pm, circle, 37, p.zernike_sphere) {
+                    Ok(z) => {
+                        if z.excluded_power > 1e-3 {
+                            if let Some(a) = v["warnings"].as_array_mut() {
+                                a.push(json!(format!(
+                                    "Zernike fit: {} samples ({:.2} % of the irradiance in the circle) are left out where the phase cannot be connected reliably (fringe zeros, a step over π/2 between samples, or apart from the peak); increase n if they are not at zeros",
+                                    z.excluded,
+                                    100.0 * z.excluded_power
+                                )));
+                            }
+                        }
+                        v["zernike"] = json!({
+                            "kind": "standard", "unit": "waves",
+                            "center": [z.center.0, z.center.1], "radius": z.radius,
+                            "sphere": z.sphere.is_finite().then_some(z.sphere),
+                            "coef": z.coef, "rms": z.rms, "rms_residual": z.rms_residual,
+                            "points": z.points, "excluded": z.excluded,
+                        });
+                    }
+                    Err(e) => {
+                        if let Some(a) = v["warnings"].as_array_mut() {
+                            a.push(json!(e.to_string()));
+                        }
+                    }
+                }
+            }
         }
         Ok(PopBeamOut { v, beam: r.beam })
     }
