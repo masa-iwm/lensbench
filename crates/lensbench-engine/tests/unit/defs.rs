@@ -33,11 +33,13 @@ fn each_runs_with_defaults() {
                 .message()
                 .unwrap_or_default()
                 .contains("no mechanical parts")),
-            "interference" | "beams" | "bom" | "power-budget" | "range-check" => assert!(r
-                .unwrap_err()
-                .message()
-                .unwrap_or_default()
-                .contains("system file")),
+            "interference" | "beams" | "bom" | "power-budget" | "range-check" | "source-waves" => {
+                assert!(r
+                    .unwrap_err()
+                    .message()
+                    .unwrap_or_default()
+                    .contains("system file"))
+            }
             _ => {
                 let v = r.unwrap_or_else(|e| panic!("{name}: {e}"));
                 assert!(v.is_object(), "{name}");

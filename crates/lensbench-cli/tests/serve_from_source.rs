@@ -1,6 +1,7 @@
 //! serve の `waves_from_source`・`aperture_from_source`:
 //! `waves_from_source`: 光束の光源のスペクトル × 経路の終わりの検出器の QE から系の波長と重みを作り、
-//! 当てる文書の操作を返す（系は変えない）。カタログの光源・カメラの参照は品の値と同じ結果
+//! 当てる文書の操作を返す（系は変えない）。カタログの光源・カメラの参照は品の値と同じ結果。CLI の解析 `source-waves`
+//! （Python の `System.source_waves` も同じ解析）は同じ波長と重みを返す
 
 use lensbench_engine::Session;
 use serde_json::{json, Value};
@@ -140,6 +141,71 @@ fn catalog_source_and_camera_give_the_same_waves_as_their_values() {
         .collect();
     let c = ws.iter().zip(&um).map(|(w, l)| w * l).sum::<f64>() / ws.iter().sum::<f64>();
     assert!(c < 0.838 && c > 0.82, "{c} {a}");
+}
+
+/// プロジェクト p を一時のフォルダに書いて CLI の `source-waves` を回す（--json の結果）
+fn cli_source_waves(name: &str, p: &Value, extra: &[&str]) -> Value {
+    let dir = std::env::temp_dir().join(format!("lensbench-source-waves-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join(format!("{name}.json"));
+    std::fs::write(&f, p.to_string()).unwrap();
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .current_dir(ROOT)
+        .args(["source-waves", f.to_str().unwrap(), "--json"])
+        .args(["--lens-catalog", "examples/lenses/LBD"])
+        .args(extra)
+        .env_remove("LENSBENCH_GLASSCAT")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    serde_json::from_slice(&o.stdout).unwrap()
+}
+
+/// GUI の「光源から」（serve の `waves_from_source`）と CLI の `source-waves` は同じ波長・重み・主波長。光束を選ぶと
+/// その光束の光源と経路の終わりの検出器
+#[test]
+fn cli_source_waves_is_the_same_as_the_gui_button() {
+    let mut p = project(
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}, "mode": "8bit"}),
+        json!({"id": "sld", "catalog": {"vendor": "LB", "part": "SLD-840"}, "power_w": 0.01}),
+    );
+    let sv = Session::new();
+    open(&sv, p.clone());
+    for (params, flags) in [
+        (json!({"count": 5}), vec!["--count", "5"]),
+        (
+            json!({"count": 3, "qe": false}),
+            vec!["--count", "3", "--qe=false"],
+        ),
+    ] {
+        let g = call(&sv, "waves_from_source", params);
+        let c = cli_source_waves("catalog", &p, &flags);
+        for k in ["wavelengths", "primary", "source", "detector", "notes"] {
+            assert_eq!(g[k], c[k], "{k}: {g} {c}");
+        }
+    }
+    // 光束 b2 の光源（ガウス）を選ぶ: --beam と、その光束を読み込んだとき（--state）は同じ
+    p["sources"].as_array_mut().unwrap().push(gauss_as("g2"));
+    p["beams"] = json!([{"name": "b1", "source": "sld"}, {"name": "b2", "source": "g2"}]);
+    open(&sv, p.clone());
+    let g = call(&sv, "waves_from_source", json!({"beam": "b2", "count": 3}));
+    assert_eq!(g["source"], "g2");
+    for flags in [["--beam", "b2"], ["--state", "b2"]] {
+        let mut f = flags.to_vec();
+        f.extend(["--count", "3"]);
+        let c = cli_source_waves("beams", &p, &f);
+        assert_eq!(
+            (&g["wavelengths"], &c["source"]),
+            (&c["wavelengths"], &g["source"])
+        );
+        assert_eq!(c["beam"], "b2");
+    }
+}
+
+fn gauss_as(id: &str) -> Value {
+    let mut g = gauss();
+    g["id"] = json!(id);
+    g
 }
 
 #[test]

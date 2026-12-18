@@ -664,6 +664,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - システムの設定の「光源から」（波長とウェイト）・「開口を光源から」・「カメラに合わせる」（serve の `waves_from_source`・`aperture_from_source`・
   `fit_camera`）は、合わせた値を普通の値として書き、合わせたときの引数を `fitted` に印として残す（`{"fit": "waves", "count", "qe"}`・
   `{"fit": "aperture", "scale"}`・`{"fit": "camera", "mount", "window"}`、それぞれ `beam` も。種類と光束ごとに 1 つ）。展開には使わない
+- 「光源から」と同じ波長とウェイトは、解析 `source-waves`（CLI の `lensbench source-waves project.json --count 5`・Python の
+  `System.run_file(path, "source-waves", count=5)`・serve の `analyze`）でも得られる（プロジェクトは変えず、印も書かない）
 - 印があると、システムの設定のウィンドウは文書を変えるたびに同じ引数で合わせ直した値と比べ（serve の `fit_check`）、光源・カメラの品を替えた・
   値を手で変えたなどで合わなくなったら、ボタンの横に「合っていない」と出す。もう一度ボタンを押すと消える。合わせないシステムは印が無く、何も出ない
 

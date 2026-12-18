@@ -6,10 +6,8 @@
 //! - `aperture_from_source`: ファイバーの光源の遠視野から物体側の NA とガウスのアポダイゼーション
 
 use super::*;
-use lensbench_project::source_waves::{source_waves, MAX_WAVES};
-
-/// 既定の波長の数
-const DEFAULT_COUNT: usize = 5;
+use crate::defs::source_waves::DEFAULT_COUNT;
+use lensbench_project::source_waves::MAX_WAVES;
 
 /// 光源から合わせる先: 光束と、変える項目を自分の値で持つ系の状態
 struct Target {
@@ -96,58 +94,23 @@ pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcE
         },
     )?;
     with_source(sess, |src| -> Result<Value, RpcErr> {
-        let mut notes = Vec::new();
-        let light = t.source(src, &mut notes)?;
-        let spectrum = light.spectrum.as_ref().ok_or_else(|| {
-            let id = &light.id;
-            RpcErr::app(format!(
-                "source {id} has no spectrum (give it spectrum or a catalog light source)"
-            ))
-        })?;
-        // 経路の終わりの検出器のセンサ（無ければ光源のパワーのまま）
-        let mut detector = Value::Null;
-        let sensor = if qe {
-            let v = lensbench_analysis::Variant {
-                beam: beam.clone(),
-                ..Default::default()
-            };
-            match src.detector_block(&v)?.and_then(|(det, det_notes)| {
-                let d = det?;
-                let s = d.get("sensor")?.clone();
-                Some((d, s, det_notes))
-            }) {
-                Some((d, s, n)) => {
-                    notes.extend(n);
-                    detector = d.get("id").cloned().unwrap_or(Value::Null);
-                    let s: lensbench_project::Sensor = serde_json::from_value(s)
-                        .map_err(|e| RpcErr::app(format!("detector sensor: {e}")))?;
-                    s.check().map_err(RpcErr::app)?;
-                    Some(s)
-                }
-                None => {
-                    notes.push(
-                        "no detector with a sensor at the end of the path: the weights are the source power"
-                            .into(),
-                    );
-                    None
-                }
-            }
-        } else {
-            None
+        let a = crate::defs::SourceWavesParams {
+            beam: beam.clone(),
+            count,
+            qe,
         };
-        let r = source_waves(spectrum, sensor.as_ref(), count).map_err(RpcErr::app)?;
-        notes.extend(r.notes);
-        let waves = serde_json::to_value(&r.waves).map_err(|e| RpcErr::app(e.to_string()))?;
+        let r = crate::defs::source_waves::compute(src, &a)?;
+        let waves = serde_json::to_value(&r.wavelengths).map_err(|e| RpcErr::app(e.to_string()))?;
         let op = t.op(json!({"wavelengths": waves, "primary": r.primary}));
         Ok(json!({
             "state": own,
             "beam": beam,
-            "source": light.id,
-            "detector": detector,
+            "source": r.source,
+            "detector": r.detector,
             "wavelengths": waves,
             "primary": r.primary,
             "ops": [op, mark],
-            "notes": notes,
+            "notes": r.notes,
         }))
     })?
 }

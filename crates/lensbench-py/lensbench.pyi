@@ -1650,6 +1650,20 @@ class System:
     def solves(self) -> list[_Solve]:
         """Solves: dicts of surf, what ("t" thickness / "c" curvature), kind (name of the kind), value, param and other"""
 
+    def source_waves(self, beam: str | None = None, count: int = 5, qe: bool = True, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Wavelengths and weights from the spectrum of a beam's light source times the quantum efficiency of its detector
+
+        Wavelengths and weights from a project's light source, the same as the GUI's "From the light source" in the system settings: the spectrum of the beam's light source (sources, a catalog light source or a spectrum written in place) times the quantum efficiency of the detector with a sensor at the end of the beam's path, without 0.1 % at each end, is split into count intervals of equal width; each gives a wavelength at its weighted mean with its integral as the weight, in proportion to the electrons (without a detector, or with qe false, to the source power). Intervals with almost no light are left out. The primary wavelength is the one with the largest weight. The result has the same form as the project's wavelengths and primary; it does not change the project
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            beam: Beam whose light source to use (the loaded beam, or the project's only source, if omitted)
+            count: Number of wavelengths
+            qe: Multiply the spectrum by the quantum efficiency of the detector at the end of the beam's path (weights in proportion to the electrons). false: the weights are the source power
+
+        The same as System.run("source-waves", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def spot(self, field: int | None = None, wave: int | None = None, rings: int = 6, points: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Spot (RMS and GEO radius)
 

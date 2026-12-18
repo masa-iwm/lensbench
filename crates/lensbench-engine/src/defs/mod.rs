@@ -14,6 +14,8 @@ mod power;
 pub use power::{beam_source, detector_light};
 mod power_link;
 mod pst;
+pub mod source_waves;
+pub use source_waves::{SourceWavesOut, SourceWavesParams};
 mod ranges;
 #[doc(hidden)]
 pub mod summary;
@@ -39,6 +41,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(beams::Beams);
     a.add(power::PowerBudget);
     a.add(bom::Bom);
+    a.add(source_waves::SourceWaves);
     a.add(nsc::Nsc);
     a.add(pst::Pst);
     a.add(universal::UniversalPlot);

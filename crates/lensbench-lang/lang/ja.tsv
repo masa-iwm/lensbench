@@ -4018,6 +4018,12 @@ no beam {b}	光束 {b} がありません
 beam must be a string	beam は文字列で与えてください
 qe must be true or false	qe は true か false で与えてください
 detector sensor: {e}	検出器のセンサ: {e}
+the wavelengths from the light source need a project (with sources)	光源からの波長にはプロジェクト（光源つき）が要ります
+Wavelengths and weights from the spectrum of a beam's light source times the quantum efficiency of its detector	光源から波長とウェイト: 光束の光源のスペクトル × 検出器の量子効率から波長とウェイトを作る
+Wavelengths and weights from a project's light source, the same as the GUI's "From the light source" in the system settings: the spectrum of the beam's light source (sources, a catalog light source or a spectrum written in place) times the quantum efficiency of the detector with a sensor at the end of the beam's path, without 0.1 % at each end, is split into count intervals of equal width; each gives a wavelength at its weighted mean with its integral as the weight, in proportion to the electrons (without a detector, or with qe false, to the source power). Intervals with almost no light are left out. The primary wavelength is the one with the largest weight. The result has the same form as the project's wavelengths and primary; it does not change the project	プロジェクトの光源から波長とウェイトを作る（GUI のシステムの設定の「光源から」と同じ）: 光束の光源（sources。カタログの光源かその場で書いたスペクトル）のスペクトルに、光束の経路の終わりのセンサを持つ検出器の量子効率を掛けた分布の両端 0.1 % ずつを除き、同じ幅の count 個の区間に分け、区間の重心を波長、区間の積分をウェイトにする（ウェイトは電子の数に比例。検出器が無いとき・qe が false のときは光源のパワーに比例）。光のほぼ無い区間は除く。主波長はウェイトの最も大きい波長。結果はプロジェクトの wavelengths・primary と同じ形で、プロジェクトは変えない
+Beam whose light source to use (the loaded beam, or the project's only source, if omitted)	光源を使う光束（省くと読み込んだ光束、無ければプロジェクトの唯一の光源）
+Number of wavelengths	波長の数
+Multiply the spectrum by the quantum efficiency of the detector at the end of the beam's path (weights in proportion to the electrons). false: the weights are the source power	スペクトルに光束の経路の終わりの検出器の量子効率を掛ける（ウェイトは電子の数に比例）。false: ウェイトは光源のパワーに比例
 scale {scale} (more than 0)	倍数 {scale}（0 より大きく）
 source {id}: a fiber needs a finite object (the object is at infinity)	光源 {id}: ファイバーには有限の物体が要ります（物体が無限遠です）
 source {id} is not a fiber (emission: fiber)	光源 {id} はファイバーではありません（emission: fiber）
