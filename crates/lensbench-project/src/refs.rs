@@ -165,6 +165,11 @@ fn keyed(v: &mut Value, f: &mut dyn FnMut(&mut Map<String, Value>)) {
     }
 }
 
+/// 取り込みの中への道 `T/L2` の頭の段 `T`（道でなければ全体）
+fn path_head(k: &str) -> &str {
+    k.split_once('/').map_or(k, |(h, _)| h)
+}
+
 /// 部品表の利用者の欄（`parts`）の `at` の、ブロックを指す頭の段（`外/中` の `外`）。機構部品の名前・id の無いブロックの位置
 /// （`#3` など、`#` の段を含むもの）・空は None
 fn part_at_head(at: &str) -> Option<&str> {
@@ -198,9 +203,13 @@ pub fn rename(v: &mut Value, from: &str, to: &str) {
             *x = Value::from(to);
         }
     });
+    // 状態の `set` の鍵: id と、取り込みの中への道 `from/L2` の頭
     keyed(v, &mut |m| {
-        if let Some(x) = m.remove(from) {
-            m.insert(to.to_string(), x);
+        let keys: Vec<String> = m.keys().filter(|k| path_head(k) == from).cloned().collect();
+        for k in keys {
+            if let Some(x) = m.remove(&k) {
+                m.insert(format!("{to}{}", &k[from.len()..]), x);
+            }
         }
     });
 }
@@ -327,7 +336,7 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
             a.retain(|x| !x[0].as_str().is_some_and(|s| gone.contains(s)));
         }
     }
-    keyed(v, &mut |m| m.retain(|k, _| !gone.contains(k)));
+    keyed(v, &mut |m| m.retain(|k, _| !gone.contains(path_head(k))));
     if let Some(d) = v.get_mut("design") {
         crate::var_refs::map_names(d, &|s| {
             gone.iter()
@@ -367,7 +376,7 @@ pub fn dangling(v: &Value) -> Vec<String> {
     });
     let mut keys = Vec::new();
     keyed(&mut w, &mut |m| keys.extend(m.keys().cloned()));
-    for k in keys.into_iter().filter(|k| !all.contains(k)) {
+    for k in keys.into_iter().filter(|k| !all.contains(path_head(k))) {
         out.insert(format!("state: no block {k}"));
     }
     let mechs = mech_names(v);

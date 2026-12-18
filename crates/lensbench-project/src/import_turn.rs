@@ -113,12 +113,14 @@ impl Ctx<'_, '_> {
     pub(crate) fn file_turn(
         &mut self,
         f: &ImportFile,
+        set: &std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
         stop: Option<usize>,
     ) -> lensbench_core::Result<FileTurn> {
         let (s, inner) = self.load_file(
             &f.path,
             f.config,
             (f.state.as_deref(), f.beam_path.as_deref()),
+            set,
         )?;
         let (a, z) = (f.from.unwrap_or(1), f.to.unwrap_or(s.image() - 1));
         let mut keep = kept(elements::split_any(&s), a, z);
@@ -287,7 +289,11 @@ impl Ctx<'_, '_> {
         if !groups.is_empty() {
             return Err("an import with groups on the return path is not supported".into());
         }
-        let t = self.file_turn(f, stop)?;
+        let set = match b {
+            Block::Import { set, .. } => set,
+            _ => unreachable!("an import"),
+        };
+        let t = self.file_turn(f, set, stop)?;
         let (trail, len) = (t.trail(), t.e.length());
         if !place.on {
             if place.off == OffMode::Air {

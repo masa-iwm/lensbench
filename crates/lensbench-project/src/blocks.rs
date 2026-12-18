@@ -787,7 +787,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
         cfg: usize,
         pick: (Option<&str>, Option<&str>),
     ) -> lensbench_core::Result<System> {
-        self.load_file(path, cfg, pick).map(|x| x.0)
+        self.load_file(path, cfg, pick, &BTreeMap::new())
+            .map(|x| x.0)
     }
 
     /// [`Self::load_zmx`] と、取り込んだのがプロジェクトなら、その展開の面ごとの出どころ（中のブロックの id で面を引く）
@@ -796,18 +797,19 @@ impl<'a, 'b> Ctx<'a, 'b> {
         path: &str,
         cfg: usize,
         pick: (Option<&str>, Option<&str>),
+        set: &BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
     ) -> lensbench_core::Result<(System, Option<Vec<SurfOrigin>>)> {
         if cfg == 0 {
             return Err(format!("{path}: the configuration number must be 1 or more").into());
         }
         let p = self.base.join(path);
-        let picked = pick.0.is_some() || pick.1.is_some();
+        let picked = pick.0.is_some() || pick.1.is_some() || !set.is_empty();
         if picked
             && !p
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case("json"))
         {
-            return Err(format!("{path}: state and beam_path are for a project file").into());
+            return Err(format!("{path}: state, beam_path and set are for a project file").into());
         }
         // 覚えた系（ファイルが変わっていなければ）
         let file = lensbench_core::vfs::canonicalize(&p).unwrap_or_else(|_| p.clone());
@@ -836,7 +838,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             if sysfile::is_system_json(&txt) {
                 if picked {
                     return Err(
-                        format!("{path}: state and beam_path are for a project file").into(),
+                        format!("{path}: state, beam_path and set are for a project file").into(),
                     );
                 }
                 let (res, deps) = lensbench_core::vfs::recording_stamps(|| {
@@ -854,6 +856,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             within.push(me);
             // 入れ子のプロジェクトは中のファイルが変わりうるので系は覚えず、中の葉だけ覚える
             let (mut s, inner) = Project::from_json(&txt)
+                .and_then(|q| crate::state_picks::with_set(q, pick.0, set))
                 .and_then(|q| {
                     let env = Env::for_file(&p, &self.env.glass_dirs, self.env.catalog);
                     let o = ExpandOpts {
@@ -1245,12 +1248,17 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         beam_path,
                     }),
                 groups,
+                set,
                 place,
                 faces,
                 ..
             } => {
-                let (s, inner) =
-                    self.load_file(path, *config, (state.as_deref(), beam_path.as_deref()))?;
+                let (s, inner) = self.load_file(
+                    path,
+                    *config,
+                    (state.as_deref(), beam_path.as_deref()),
+                    set,
+                )?;
                 self.zenv.push((
                     path.clone(),
                     s.temperature,

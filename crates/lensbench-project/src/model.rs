@@ -486,6 +486,10 @@ pub enum Block {
         /// 玉モードの群（.zmx の面の範囲。`source.file` の .zmx だけ）
         #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
         groups: Vec<ZmxGroup>,
+        /// 取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの
+        /// 中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        set: BTreeMap<String, Map<String, Value>>,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]

@@ -250,44 +250,15 @@ impl Project {
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
-            patch(
-                &mut p,
-                &st.system,
-                &["blocks", "states", "beams"],
-                name,
-                |k| format!("state {name}: system value {k} can't be changed"),
-            )?;
+            patch(&mut p, &st.system, &["blocks", "states", "beams"], |k| {
+                format!("system value {k} can't be changed")
+            })
+            .map_err(|e| in_state(e, name))?;
             p.blocks = blocks;
             p.states = states;
             p.beams = beams;
         }
-        for (id, fields) in &st.set {
-            let n = count_id(&p.blocks, id);
-            if n == 0 {
-                return Err(Error::Invalid(format!("state {name}: no block {id}"))
-                    .with_code(code::BLOCK_NOT_FOUND));
-            }
-            if n > 1 {
-                return Err(format!("state {name}: two or more blocks with id {id}").into());
-            }
-            let fixed = STATE_FIXED;
-            let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
-            let r = match find_node_mut(&mut p.blocks, id).expect("counted above") {
-                NodeMut::Block(b) => patch(b, fields, &fixed, name, msg),
-                NodeMut::ZmxGroup(g) => patch(g, fields, &fixed, name, msg),
-            };
-            r?;
-            // 状態が書いた絞りは、展開で同じ経路のほかのブロックの基本の絞りに勝つ（[`crate::FaceMods::state_stop`]）
-            if fields.get("stop").is_some_and(Value::is_u64) {
-                let f = match find_node_mut(&mut p.blocks, id).expect("counted above") {
-                    NodeMut::Block(b) => b.faces_mut(),
-                    NodeMut::ZmxGroup(g) => Some(&mut g.faces),
-                };
-                if let Some(f) = f {
-                    f.state_stop = true;
-                }
-            }
-        }
+        set_blocks(&mut p.blocks, &st.set).map_err(|e| in_state(e, name))?;
         Ok(p)
     }
 
@@ -435,23 +406,29 @@ fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_c
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
-            let r = patch(p, &m, &["blocks", "states", "beams"], name, |k| {
-                format!("state {name}: system value {k} can't be changed")
+            let r = patch(p, &m, &["blocks", "states", "beams"], |k| {
+                format!("system value {k} can't be changed")
             });
             p.blocks = blocks;
             p.states = states;
             p.beams = beams;
-            r
+            r.map_err(|e| in_state(e, name))
         }
         ValueAt::Item(i) => {
             let fixed = ["type", "id", "blocks", "groups"];
             let id = i.block.as_str();
-            let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
+            if id.contains('/') {
+                return set_blocks(&mut p.blocks, &[(id.to_string(), m)].into())
+                    .map_err(|e| in_state(e, name));
+            }
+            let key = id;
+            let msg = |k: &str| format!("{k} of block {key} can't be changed");
             match find_node_mut(&mut p.blocks, id) {
-                Some(NodeMut::Block(b)) => patch(b, &m, &fixed, name, msg),
-                Some(NodeMut::ZmxGroup(g)) => patch(g, &m, &fixed, name, msg),
+                Some(NodeMut::Block(b)) => patch(b, &m, &fixed, msg),
+                Some(NodeMut::ZmxGroup(g)) => patch(g, &m, &fixed, msg),
                 None => Ok(()),
             }
+            .map_err(|e| in_state(e, name))
         }
         ValueAt::Face(_) => Ok(()),
     }
@@ -490,11 +467,92 @@ mod erased {
 
 /// x の項目 fields を置き換える（x を JSON にして当て、読み直す）。fixed の項目と、型が読まない項目は誤り（msg）。
 /// name は状態の名前（誤りの文）
+/// 状態 name の値を当てるときの誤り e に状態の名前を付ける（符号はそのまま）
+fn in_state(e: Error, name: &str) -> Error {
+    e.map_message(|e| format!("state {name}: {e}"))
+}
+
+/// ブロックの id → 変える値 を blocks に当てる（状態の `set`、取り込みの `set`）。取り込みの中の
+/// ブロックへの道 `T/L2`（入れ子は `T/U/L2`）の値は取り込み T の `set` の `L2` に足し、中身を展開するときに当てる
+pub(crate) fn set_blocks(
+    blocks: &mut [crate::Block],
+    set: &std::collections::BTreeMap<String, Map<String, Value>>,
+) -> lensbench_core::Result<()> {
+    for (key, fields) in set {
+        let (id, rest) = match key.split_once('/') {
+            Some((h, r)) => (h, Some(r)),
+            None => (key.as_str(), None),
+        };
+        let n = count_id(blocks, id);
+        if n == 0 {
+            return Err(Error::Invalid(format!("no block {id}")).with_code(code::BLOCK_NOT_FOUND));
+        }
+        if n > 1 {
+            return Err(format!("two or more blocks with id {id}").into());
+        }
+        let node = find_node_mut(blocks, id).expect("counted above");
+        if let Some(rest) = rest {
+            let NodeMut::Block(crate::Block::Import { set: inner, .. }) = node else {
+                return Err(format!("{key}: block {id} isn't an import").into());
+            };
+            let to = inner.entry(rest.to_string()).or_default();
+            for (k, v) in fields {
+                to.insert(k.clone(), v.clone());
+            }
+            continue;
+        }
+        let msg = |k: &str| format!("{k} of block {key} can't be changed");
+        match node {
+            NodeMut::Block(b) => patch(b, fields, &STATE_FIXED, msg)?,
+            NodeMut::ZmxGroup(g) => patch(g, fields, &STATE_FIXED, msg)?,
+        }
+        // 状態が書いた絞りは、展開で同じ経路のほかのブロックの基本の絞りに勝つ（[`crate::FaceMods::state_stop`]）
+        if fields.get("stop").is_some_and(Value::is_u64) {
+            let f = match find_node_mut(blocks, id).expect("counted above") {
+                NodeMut::Block(b) => b.faces_mut(),
+                NodeMut::ZmxGroup(g) => Some(&mut g.faces),
+            };
+            if let Some(f) = f {
+                f.state_stop = true;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 取り込むプロジェクト q に取り込みのブロックの `set` を当てる。状態 state を選ぶなら、その状態の `set` に足して
+/// 状態の値に勝たせる（状態の無いプロジェクトは基本のブロックに当てる）
+pub(crate) fn with_set(
+    mut q: Project,
+    state: Option<&str>,
+    set: &std::collections::BTreeMap<String, Map<String, Value>>,
+) -> lensbench_core::Result<Project> {
+    if set.is_empty() {
+        return Ok(q);
+    }
+    match state.and_then(|n| q.states.iter_mut().find(|s| s.name == n)) {
+        Some(st) => {
+            for (id, fields) in set {
+                let to = st.set.entry(id.clone()).or_default();
+                for (k, v) in fields {
+                    to.insert(k.clone(), v.clone());
+                }
+            }
+            // 足した値も読む前に確かめる（綴りの誤り・無いブロック）
+            let st = st.clone();
+            q.state_values(&st)?;
+        }
+        None => {
+            set_blocks(&mut q.blocks, set).map_err(|e| e.map_message(|e| format!("set: {e}")))?
+        }
+    }
+    Ok(q)
+}
+
 pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
     x: &mut T,
     fields: &Map<String, Value>,
     fixed: &[&str],
-    name: &str,
     msg: impl Fn(&str) -> String,
 ) -> lensbench_core::Result<()> {
     let mut v = serde_json::to_value(&*x).map_err(|e| Error::Invalid(e.to_string()))?;
@@ -505,7 +563,7 @@ pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
         }
         obj.insert(k.clone(), val.clone());
     }
-    let y: T = serde_json::from_value(v.clone()).map_err(|e| format!("state {name}: {e}"))?;
+    let y: T = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
     // 型が読まない項目（書いても効かない）は誤り。fields の中のキーだけを見る（入れ子の中は値の誤り）
     let unknown = unknown_keys(&v, &y);
     if let Some(k) = fields.keys().find(|k| {
@@ -517,7 +575,7 @@ pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
             return Err(msg(k).into());
         }
         let u: Vec<&str> = unknown.iter().map(String::as_str).collect();
-        return Err(format!("state {name}: unknown key {}", u.join(", ")).into());
+        return Err(format!("unknown key {}", u.join(", ")).into());
     }
     *x = y;
     Ok(())

@@ -451,6 +451,7 @@ pub(crate) fn portable(
             id,
             mut source,
             groups,
+            set,
             place,
             faces,
         } => {
@@ -463,6 +464,7 @@ pub(crate) fn portable(
                 id,
                 source,
                 groups,
+                set,
                 place,
                 faces,
             }

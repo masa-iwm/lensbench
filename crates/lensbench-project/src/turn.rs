@@ -213,6 +213,7 @@ impl Ctx<'_, '_> {
                 Block::Import {
                     source: ImportSource::File(f),
                     groups,
+                    set,
                     place,
                     ..
                 } => {
@@ -222,7 +223,7 @@ impl Ctx<'_, '_> {
                         )
                         .into());
                     }
-                    let t = self.file_turn(f, None)?;
+                    let t = self.file_turn(f, set, None)?;
                     let k = t.face(&id, &at)?;
                     // 取り込みの後ろの空気は取り込みの中（玉のブロックでは後ろの空気のブロック）
                     if place.on {

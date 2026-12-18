@@ -76,13 +76,18 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態（`states`、多重構成に当たる）は名前と変更の組。`set` はブロックの `id` ごとに変える値（`on`・`off`・`t`・`shift`・`decenter`・`tilt`・
   .zmx の構成番号 `config` など、ブロックの JSON の項目）、`system` はシステムの値（`object_distance`・`aperture`・`fields` など）。
   CLI は `--state 名前` で選ぶ（`info` が状態の一覧を出す）。ライブラリは `lensbench_project::expand` に `ExpandOpts { state, .. }` を渡す。
+- インポート（`import`）したプロジェクト（.json）・カタログの品の中のブロックは、`set` の鍵を道 `T/L2`（入れ子は `T/U/L2`）にして変える
+  （例: `"set": {"T/L2": {"decenter": [0, 0.1], "surface_edits": [{"surface": 0, "set": {"radius": 33}}]}}`）。状態でなく基本で変えるときは
+  インポートのブロックの `set` に中の id で書く（`{"type": "import", "id": "T", "source": {…}, "set": {"L2": {"shift": 0.2}}}`。状態の
+  `T/L2` はここに足して当てる）。インポートの `state` で選んだ状態があれば、その状態の値に勝つ。.zmx・システムファイルのインポートには中の
+  ブロックが無いので使えない（.zmx は `groups`）。カタログの品の中のブロックの `surface_edits`・`surface_ops`・`stop` は変えられない
 - 状態のピックアップ（`picks`、OpticStudio の構成のピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（デフォルト 1）＋ `offset`（デフォルト 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
   `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
-  インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（状態の `set` とブロックの `surface_edits` は道を受けない）。
+  インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
   `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪はエラー。
   GUI の多重構成の表のピックアップもここに保存する。群の移動は群のブロックの項目 `{"block": "G1", "item": "shift"}`、視野のウェイトは
   `{"system": "fields/weights/0"}`（`weights` を省いた視野は 1 として読む）

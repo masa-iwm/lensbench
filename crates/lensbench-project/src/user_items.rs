@@ -19,7 +19,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
     ) -> lensbench_core::Result<(Block, PathBuf, Loading, ItemFrame)> {
         let (
             Block::Import {
-                id, place, groups, ..
+                id,
+                place,
+                groups,
+                set,
+                ..
             },
             Some(src),
         ) = (b, b.item_source())
@@ -84,13 +88,29 @@ impl<'a, 'b> Ctx<'a, 'b> {
             }
         }
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        // 取り込みの `set`（状態の `set` の道 `T/L2` も）は品の中のブロックに当てる
+        // 品の中のブロックの面の上書き・操作・絞りは展開が当てないので、変えられない
+        for (b, fields) in set {
+            if let Some(k) = ["surface_edits", "surface_ops", "stop"]
+                .into_iter()
+                .find(|k| fields.contains_key(*k))
+            {
+                return Err(format!(
+                    "import {label}: set: {k} of block {b} in a catalog item can't be changed"
+                )
+                .into());
+            }
+        }
+        let mut blocks = it.blocks().to_vec();
+        crate::state_picks::set_blocks(&mut blocks, set)
+            .map_err(|e| e.map_message(|e| format!("import {label}: set: {e}")))?;
         Ok((
             Block::Group {
                 id: id.clone(),
                 name: item.clone(),
                 role: None,
                 shift: 0.0,
-                blocks: it.blocks().to_vec(),
+                blocks,
                 place: place.clone(),
                 // 項目のブロックの面の上書き・操作は当てない（User のブロックのものは User のブロックで当てる）
                 faces: FaceMods::default(),

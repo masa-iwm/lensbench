@@ -53,6 +53,7 @@ impl CatalogEdit for Block {
                 item: item.into(),
             }),
             groups: Vec::new(),
+            set: Default::default(),
             place: Default::default(),
             faces: Default::default(),
         });
@@ -68,6 +69,7 @@ impl CatalogEdit for Block {
                 part: part.into(),
             }),
             groups: Vec::new(),
+            set: Default::default(),
             place: Default::default(),
             faces: Default::default(),
         });

@@ -1219,7 +1219,7 @@ project file: {e}	プロジェクトファイル: {e}
 no state {name} ({})	状態 {name} はありません（{}）
 no state {name} (the project has no states)	状態 {name} はありません（プロジェクトに状態がありません）
 two or more states named {name}	状態 {name} が 2 つ以上あります
-state {name}: system value {k} can't be changed	状態 {name}: システムの値 {k} は変えられません
+system value {k} can't be changed	システムの値 {k} は変えられません
 beam {}: the name is empty	光束 {}: 名前が空です
 two or more beams named {name}	光束 {name} が 2 つ以上あります
 beam {name}: a state has the same name	光束 {name}: 同じ名前の状態があります
@@ -1261,11 +1261,13 @@ turn {}: block {} surface {} (pass {}) is not on the way back	turn {}: ブロッ
 turn {}: block {} surface {} (pass {}) is not on the way out	turn {}: ブロック {} の面 {}（{} 回目）は往路にありません
 block {b} pass {k} ({n} forward passes)	ブロック {b} の {k} 回目（往路は {n} 回）
 block {} surface {} ({} surfaces in the pass)	ブロック {} の面 {}（その回の面は {} 枚）
-state {name}: no block {id}	状態 {name}: ブロック {id} はありません
-state {name}: two or more blocks with id {id}	状態 {name}: id {id} のブロックが 2 つ以上あります
-state {name}: {k} of block {id} can't be changed	状態 {name}: ブロック {id} の {k} は変えられません
+{k} of block {key} can't be changed	ブロック {key} の {k} は変えられません
+unknown key {}	不明なキー {}
+{key}: block {id} isn't an import	{key}: ブロック {id} はインポートではありません
+set: {e}	set: {e}
+import {label}: set: {e}	インポート {label} の set: {e}
+import {label}: set: {k} of block {b} in a catalog item can't be changed	インポート {label} の set: カタログの品の中のブロック {b} の {k} は変えられません
 state {name}: {e}	状態 {name}: {e}
-state {name}: unknown key {}	状態 {name}: 不明なキー {}
 unknown key {k} (one of {})	不明なキー {k}（{} のどれか）
 exactly one of ratio, coat and pbs	ratio・coat・pbs はどれか 1 つ
 ratio must be 0 to 1	ratio は 0〜1
@@ -2680,7 +2682,7 @@ project file: format version {n} is newer than this lensbench reads ({PROJECT_FO
 parameter {}: the target doesn't match the kind	パラメータ {}: 付く先が種類と合いません
 parameter {} is not on a surface	パラメータ {} は面のパラメータではありません
 a loop of imports: {}	インポートが循環しています: {}
-{path}: state and beam_path are for a project file	{path}: state と beam_path はプロジェクトファイルのインポートにだけ使えます
+{path}: state, beam_path and set are for a project file	{path}: state・beam_path・set はプロジェクトファイルのインポートにだけ使えます
 {} is a pickup quantity, not a parameter	{} はピックアップの量で、パラメータではありません
 block {at}: {e}	ブロック {at}: {e}
 surface {j} after a mirror: {e}	ミラーの後の面 {j}: {e}

@@ -877,6 +877,14 @@
               "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
+            "set": {
+              "additionalProperties": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "description": "取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの\n中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる",
+              "type": "object"
+            },
             "source": {
               "$ref": "#/$defs/ImportSource"
             },
@@ -4958,6 +4966,14 @@
                     "default": true,
                     "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
+                  },
+                  "set": {
+                    "additionalProperties": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "description": "取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの\n中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる",
+                    "type": "object"
                   },
                   "source": {
                     "$ref": "#/$defs/ImportSource"

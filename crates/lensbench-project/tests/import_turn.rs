@@ -437,3 +437,96 @@ fn a_state_pick_reaches_a_block_inside_an_import() {
     );
     same(&lens, &imp, 1e-11, "pick T/B");
 }
+
+#[test]
+fn a_state_set_reaches_a_block_inside_an_import() {
+    let dir = files("set");
+    // 状態 s で B の面 0 の半径を 33、A の偏心 y を 0.1 に（set は B・A か、取り込みの中への道）
+    let sys = |body: &str, b: &str, a: &str| {
+        // b が空なら A の偏心だけ
+        let edit = if b.is_empty() {
+            String::new()
+        } else {
+            format!(r#""{b}": {{"surface_edits": [{{"surface": 0, "set": {{"radius": 33}}}}]}},"#)
+        };
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {body}],
+              "states": [{{"name": "s", "set": {{ {edit} "{a}": {{"decenter": [0, 0.1]}}}}}}] }}"#
+        );
+        let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
+        let o = ExpandOpts {
+            state: Some("s"),
+            ..Default::default()
+        };
+        expand(&p, &env(), &o)
+            .map(|x| x.system)
+            .map_err(|e| e.to_string())
+    };
+    let import = |kind: &str, f: &str| {
+        format!(
+            r#"{{"type": "import", "id": "T", "source": {{{kind}: {{"path": {}{}}}}}}}"#,
+            path(&dir.join(f)),
+            if kind == r#""user""# {
+                r#", "item": "DBL""#
+            } else {
+                ""
+            }
+        )
+    };
+    let lens = sys(LENSES, "B", "A").unwrap();
+    let j = lens.find_surface("B:0").unwrap();
+    assert!((lens.surfaces[j].c - 1.0 / 33.0).abs() < 1e-15);
+    let file = sys(&import(r#""file""#, "lens.json"), "T/B", "T/A").unwrap();
+    same(&lens, &file, 1e-11, "set T/B");
+    let nested = sys(&import(r#""file""#, "outer.json"), "T/U/B", "T/U/A").unwrap();
+    same(&lens, &nested, 1e-11, "set T/U/B");
+    // カタログの品の中のブロックは置き方などを変えられるが、面の上書きは変えられない
+    let lens_a = sys(LENSES, "", "A").unwrap();
+    let item = sys(&import(r#""user""#, "cat.json"), "", "T/A").unwrap();
+    same(&lens_a, &item, 1e-11, "set T/A in an item");
+    // 偏心は座標ブレークになる（same は曲率と厚さだけを比べる）
+    let cbs = |s: &System| s.surfaces.iter().filter(|q| q.is_coord_break()).count();
+    assert!(cbs(&lens_a) > 0);
+    assert_eq!(cbs(&lens_a), cbs(&item));
+    let e = sys(&import(r#""user""#, "cat.json"), "T/B", "T/A").unwrap_err();
+    assert!(
+        e.contains("surface_edits of block B in a catalog item"),
+        "{e}"
+    );
+    // 無いブロック・取り込みでないブロック・.zmx の取り込みは誤り
+    let e = sys(&import(r#""file""#, "lens.json"), "T/X", "T/A").unwrap_err();
+    assert!(e.contains("no block X"), "{e}");
+    let e = sys(LENSES, "A/B", "B").unwrap_err();
+    assert!(e.contains("isn't an import"), "{e}");
+    let e = sys(&import(r#""file""#, "lens.zmx"), "T/B", "T/A").unwrap_err();
+    assert!(e.contains("set are for a project file"), "{e}");
+}
+
+#[test]
+fn the_import_set_wins_over_the_state_of_the_imported_project() {
+    let dir = files("set-state");
+    // 取り込むプロジェクトの状態 near は B の面 0 を 50 に。取り込みの set（基本）は 33 にする
+    let txt = std::fs::read_to_string(dir.join("lens.json")).unwrap();
+    let txt = txt.trim_end().trim_end_matches('}').to_string()
+        + r#", "states": [{"name": "near", "set": {"B": {"surface_edits": [{"surface": 0, "set": {"radius": 50}}]}}}] }"#;
+    std::fs::write(dir.join("lens_st.json"), txt).unwrap();
+    let proj = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+          {{"type": "import", "id": "T", "source": {{"file": {{"path": {}, "state": "near"}}}},
+            "set": {{"B": {{"surface_edits": [{{"surface": 0, "set": {{"radius": 33}}}}]}}}}}}] }}"#,
+        path(&dir.join("lens_st.json"))
+    );
+    let s = expand(
+        &Project::from_json(&proj).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    let j = s.find_surface("T/B:0").unwrap();
+    assert!(
+        (s.surfaces[j].c - 1.0 / 33.0).abs() < 1e-15,
+        "{}",
+        s.surfaces[j].c
+    );
+}

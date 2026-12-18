@@ -653,3 +653,22 @@ fn renumber_groups_follows_group_numbers() {
         json!([{"to": {"block": "Z", "item": "groups/1/shift"}}])
     );
 }
+
+/// 状態の `set` の、取り込みの中への道 `T/L2` の鍵: 頭のブロックの id を変えると付いていき、消すと外れ、切れた参照に出ない
+#[test]
+fn state_set_paths_follow_the_import_id() {
+    let mut v = doc();
+    v["states"] =
+        json!([{"name": "s", "set": {"G/L9": {"decenter": [0, 1]}, "L1": {"decenter": [0, 1]}}}]);
+    assert!(refs::dangling(&v).is_empty(), "{:?}", refs::dangling(&v));
+    refs::rename_block(&mut v, "G", "H").unwrap();
+    let mut keys: Vec<&String> = v["states"][0]["set"].as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["H/L9", "L1"]);
+    let mut w = v.clone();
+    w["states"][0]["set"]["Z/L9"] = json!({});
+    assert_eq!(refs::dangling(&w), ["state: no block Z/L9"]);
+    refs::forget(&mut v, &["H".to_string()].into_iter().collect());
+    let keys: Vec<&String> = v["states"][0]["set"].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["L1"]);
+}
