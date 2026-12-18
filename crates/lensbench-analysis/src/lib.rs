@@ -34,6 +34,7 @@ pub mod interference;
 pub mod irradiance;
 #[doc(hidden)]
 pub mod nan;
+pub mod plugin_config;
 pub mod plugins;
 pub mod polgrid;
 pub mod pop;

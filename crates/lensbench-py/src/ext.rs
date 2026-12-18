@@ -21,6 +21,20 @@ pub use crate::{
     ObjArg, PySystem, SurfArg,
 };
 
+/// Convert a Python object (dict, list, scalar, None, numpy array) to `serde_json::Value`
+pub fn py_to_json(v: &Bound<'_, PyAny>) -> PyResult<serde_json::Value> {
+    crate::pyjson::from_py(v)
+}
+
+/// Convert `serde_json::Value` to a Python object (`raw=True` keeps dicts/lists, otherwise NumPy arrays)
+pub fn json_to_py<'py>(
+    py: Python<'py>,
+    v: &serde_json::Value,
+    raw: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    crate::pyjson::result(py, v, raw)
+}
+
 /// A simulation run in Rust on the systems of sets (without the GIL)
 pub trait NativeTask: Send + Sync {
     /// Run on the system `sample` of a set and return the set's result as JSON (a string). `batch_seed` is the set's seed
@@ -128,10 +142,12 @@ pub fn system_method(m: &Bound<'_, PyModule>, name: &str, f: &Bound<'_, PyAny>) 
     let py = m.py();
     let cls = m.getattr("System")?;
     let ours = match cls.getattr(name) {
-        Ok(old) => old
-            .getattr("__lensbench_system_method__")
-            .and_then(|v| v.is_truthy())
-            .unwrap_or(false),
+        Ok(old) => {
+            old.getattr("__lensbench_system_method__")
+                .and_then(|v| v.is_truthy())
+                .unwrap_or(false)
+                || old.hasattr("__lensbench_analysis__").unwrap_or(false)
+        }
         Err(_) => true,
     };
     if !ours {

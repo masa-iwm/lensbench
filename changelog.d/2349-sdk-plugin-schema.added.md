@@ -1,0 +1,1 @@
+- **拡張 SDK・プラグインの設定スキーマ補助**: `lensbench-analysis::plugin_config`（`lensbench-sdk::plugin` から再輸出）で serde と JSON スキーマからプラグイン設定項目・変換・JSON 辞書読込を生成でき、`lensbench-sdk::py` から `py_to_json`・`json_to_py` を使えるようにしました（`System` の登録簿自動メソッドを `system_method` で上書き可能、flatten された `Analysis::Params` でも未知のキーを弾きます）。

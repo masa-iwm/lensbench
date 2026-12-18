@@ -6,7 +6,6 @@
 //! 名前は CLI のサブコマンドと同じ（`mtf-focus` のようにハイフン）。設定の鍵は下線（`max_freq`）で、CLI の旗は
 //! 下線をハイフンにしたもの（`--max-freq`）。視野・波長の番号は 1 始まり。
 
-use std::marker::PhantomData;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -513,15 +512,40 @@ impl PartialEq for Typed {
     }
 }
 
-struct Erased<A: Analysis>(A, PhantomData<fn() -> A>);
+struct Erased<A: Analysis> {
+    inner: A,
+    param_keys: OnceLock<Vec<String>>,
+}
 
 impl<A: Analysis> Erased<A> {
+    fn param_keys(&self) -> &[String] {
+        self.param_keys
+            .get_or_init(|| crate::plugin_config::object_keys_from_schema(&self.params_schema()))
+    }
+
     fn parse(&self, params: &Value) -> Result<A::Params> {
-        match params {
+        let parsed = match params {
             Value::Null => Ok(A::Params::default()),
-            v => serde_json::from_value(v.clone())
-                .map_err(|e| Error::Invalid(format!("settings of {}: {e}", self.0.meta().name))),
+            v => serde_json::from_value(v.clone()).map_err(|e| {
+                Error::Invalid(format!("settings of {}: {e}", self.inner.meta().name))
+            }),
+        }?;
+        if let Value::Object(m) = params {
+            if !m.is_empty() {
+                let keys = self.param_keys();
+                if !keys.is_empty() {
+                    for k in m.keys() {
+                        if !keys.iter().any(|x| x == k) {
+                            return Err(Error::Invalid(format!(
+                                "settings of {}: unknown field `{k}`",
+                                self.inner.meta().name
+                            )));
+                        }
+                    }
+                }
+            }
         }
+        Ok(parsed)
     }
 }
 
@@ -534,7 +558,7 @@ fn schema_of<T: JsonSchema>() -> Value {
 
 impl<A: Analysis> DynAnalysis for Erased<A> {
     fn meta(&self) -> Meta {
-        self.0.meta()
+        self.inner.meta()
     }
     fn params_schema(&self) -> Value {
         schema_of::<A::Params>()
@@ -551,21 +575,21 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     }
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
         let p = self.parse(params)?;
-        Ok(Typed::new(self.0.meta().name, self.0.run(cx, &p)?))
+        Ok(Typed::new(self.inner.meta().name, self.inner.run(cx, &p)?))
     }
     fn has_figure(&self) -> bool {
-        self.0.has_figure()
+        self.inner.has_figure()
     }
     fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
-        self.0.figure_params(p)
+        self.inner.figure_params(p)
     }
     fn axes(&self) -> &'static [crate::compare::AxisKey] {
-        self.0.axes()
+        self.inner.axes()
     }
     fn figure(&self, out: &Typed, fx: &FigureCx) -> Option<Figure> {
         match out.get::<A::Output>() {
-            Some(o) => self.0.figure(o, fx),
-            None => self.0.figure_json(out.get::<Value>()?, fx),
+            Some(o) => self.inner.figure(o, fx),
+            None => self.inner.figure_json(out.get::<Value>()?, fx),
         }
     }
     fn run_save(
@@ -576,7 +600,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     ) -> Result<(Value, ToSave)> {
         let p = self.parse(params)?;
         if let Some(path) = save {
-            match self.0.run_to_file(cx, &p, path).transpose()? {
+            match self.inner.run_to_file(cx, &p, path).transpose()? {
                 Some(Saved::Written(v)) => return Ok((v, ToSave::Nothing)),
                 Some(Saved::Json(v)) => {
                     let mut r = v.clone();
@@ -586,11 +610,11 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
                 None => {}
             }
         }
-        let out = self.0.run(cx, &p)?;
-        let json = |o: &A::Output| self.0.to_json(o);
+        let out = self.inner.run(cx, &p)?;
+        let json = |o: &A::Output| self.inner.to_json(o);
         match save {
             None => Ok((json(&out)?, ToSave::Nothing)),
-            Some(path) => match self.0.save(&out, path).transpose()? {
+            Some(path) => match self.inner.save(&out, path).transpose()? {
                 Some(Saved::Written(v)) => Ok((v, ToSave::Nothing)),
                 Some(Saved::Json(v)) => {
                     let mut r = v.clone();
@@ -758,7 +782,10 @@ impl Analyses {
     pub fn add<A: Analysis>(&mut self, a: A) {
         let name = a.meta().name;
         self.list.retain(|x| x.meta().name != name);
-        self.list.push(Arc::new(Erased(a, PhantomData)));
+        self.list.push(Arc::new(Erased {
+            inner: a,
+            param_keys: OnceLock::new(),
+        }));
     }
 
     /// 型を消した解析を足す（同じ名前があれば置き換える）

@@ -27,6 +27,9 @@ pub use serde_json;
 
 /// 検出器・解析のプラグイン（名前つきの配列を受けて返す）
 pub mod plugin {
+    pub use lensbench_analysis::plugin_config::{
+        from_config, from_json_object, from_json_subset, params_of, schema_for, schema_keys, take,
+    };
     /// 中断を頼まれていれば `Error::Cancelled`（重い解析のループで呼ぶ）
     pub use lensbench_core::par::check_cancel;
     pub use lensbench_core::plugin::{
@@ -206,8 +209,8 @@ pub mod gui {
 #[cfg(feature = "py")]
 pub mod py {
     pub use lensbench::ext::{
-        arrays_to_py, system_method, ModuleFn, NativeTask, NativeTaskFrom, PyExtensions, PyPlugin,
-        PySystem,
+        arrays_to_py, json_to_py, py_to_json, system_method, ModuleFn, NativeTask, NativeTaskFrom,
+        PyExtensions, PyPlugin, PySystem,
     };
     pub use pyo3;
 

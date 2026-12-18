@@ -4063,3 +4063,11 @@ the flange back {fb} mm is shorter than the parts between mount {m} and the sens
 the air before the camera in state {n} ({t_state} mm) is thinner than the window plates ({added} mm)	状態 {n} でカメラの前の空気（{t_state} mm）がセンサの前の板（{added} mm）より薄いです
 state {n}: block {a}: t is not a number	状態 {n}: ブロック {a}: t が数ではありません
 state {n} changes {} between {at} and the camera: fit with another state loaded, or set the air in the state by hand	状態 {n} が {at} とカメラの間の {} を変えます。ほかの状態を読み込んで合わせるか、状態の空気を手で直してください
+setting {name} must be an integer 0 or more ({x})	設定 {name} は 0 以上の整数にしてください（{x}）
+setting {name} must be an integer ({x})	設定 {name} は整数にしてください（{x}）
+setting {name} must be true or false (or 0 or 1)	設定 {name} は true・false（または 0・1）にしてください
+setting {name} takes {} values ({} values)	設定 {name} は {} 個にしてください（{} 個）
+unknown setting {name}	不明な設定 {name} です
+setting {name} is not nested	設定 {name} は入れ子ではありません
+settings: {e}	設定: {e}
+settings: {e} (names join the nesting with '.')	設定: {e}（名前は入れ子を「.」でつなぎます）

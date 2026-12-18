@@ -20,6 +20,7 @@ mod fma;
 mod imagesim;
 mod interference;
 mod nan;
+mod plugin_config;
 mod plugins;
 mod polgrid;
 mod psf;
