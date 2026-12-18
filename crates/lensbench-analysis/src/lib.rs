@@ -48,8 +48,8 @@ pub mod zbf;
 
 pub use plugins::{register, Analysis as PluginAnalysis, Prepared};
 pub use registry::{
-    read_json, run_with_figure, Analyses, Analysis, BlockMap, Cx, DynAnalysis, Meta, Param,
-    ParamTy, Saved, Source, ToSave, Typed, Variant,
+    add_warnings, read_json, run_with_figure, Analyses, Analysis, BlockMap, Cx, DynAnalysis, Meta,
+    Param, ParamTy, Saved, Source, ToSave, Typed, Variant,
 };
 
 /// ライブラリとして使うときの主な口（`use lensbench_analysis::prelude::*;`）: .zmx の読込（lensbench-formats の prelude）と

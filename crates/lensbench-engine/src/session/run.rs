@@ -15,9 +15,13 @@ pub(super) fn run(
             "doc_get" => doc::doc_get(sess)?,
             "doc_set" => doc::doc_set(sess, &params)?,
             "doc_edit" => doc::doc_edit(sess, &params)?,
-            "waves_from_source" => from_source::waves_from_source(sess, &params)?,
-            "aperture_from_source" => from_source::aperture_from_source(sess, &params)?,
-            "fit_camera" => from_source::fit_camera(sess, &params)?,
+            "waves_from_source" => {
+                with_file_source(sess, |fs| from_source::waves_from_source(fs, &params))??
+            }
+            "aperture_from_source" => {
+                with_file_source(sess, |fs| from_source::aperture_from_source(fs, &params))??
+            }
+            "fit_camera" => with_file_source(sess, |fs| from_source::fit_camera(fs, &params))??,
             "fit_check" => from_source::fit_check(sess, &params)?,
             _ => return answer(&method, &params, bins),
         },

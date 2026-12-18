@@ -4044,6 +4044,7 @@ the system no longer matches the camera (fit to the camera again)	システム�
 the wavelengths were set from the light source but can't be set now: {e}	波長は光源から作ってありますが、今は作れません: {e}
 the aperture was set from the light source but can't be set now: {e}	開口は光源から作ってありますが、今は作れません: {e}
 the system was fitted to the camera but can't be fitted now: {e}	カメラに合わせてありますが、今は合わせられません: {e}
+can't check the values set from the light source and the camera: {e}	光源とカメラから合わせた値が合っているか確かめられません: {e}
 camera {part}: the {kind} plate's material is unknown (not added)	カメラ {part}: 板 {kind} の材料が分かりません（足しませんでした）
 camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)	カメラ {part}: 板 {kind}（{id}）は外せる板です（外すならブロックを消してください）
 camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its reflections and losses are counted in the system too (check that the QE or the transmission does not count them again)	カメラ {part}: 板 {kind}（{id}）にはコーティング（{front}、{back}）があります。反射と損失はシステムでも数えます（QE や透過率が同じ損失を数えていないか確かめてください）

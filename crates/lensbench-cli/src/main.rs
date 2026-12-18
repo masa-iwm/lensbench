@@ -706,7 +706,9 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             };
             // 長い解析は進み具合（視野 × 波長）を標準エラーの 1 行に出す（端末のときだけ）
             let run = || def.run_save(&cx, &a.params, a.c.save.as_deref());
-            let (out, to_save) = progress::with_analysis(a.c.json, run).map_err(e)?;
+            let (mut out, to_save) = progress::with_analysis(a.c.json, run).map_err(e)?;
+            // ボタンで合わせた値が今の光源・カメラに合っていなければ注意に（serve・Python と同じ文）
+            lensbench_analysis::add_warnings(&mut out, &lensbench_engine::session::fit_notes(&src));
             // 比べる相手: 同じ読み方・同じ設定で相手の系でも計算する（誤りなら書く前に止める）
             let other = analysis_cmd::run_other(&*def, &a, &out, load)?;
             if let (Some(p), Some(v)) = (&a.c.save, to_save.value(&out)) {

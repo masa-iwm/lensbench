@@ -228,6 +228,27 @@ pub fn run_with_figure(def: &dyn DynAnalysis, cx: &Cx<'_>, params: &Value) -> Re
     Ok(v)
 }
 
+/// 結果の JSON v（オブジェクト）の `warnings` の頭に、解析の外の注意 w（系の設定が光源・カメラに合っていない
+/// など）を足す（同じ文はもう有れば足さない。`warnings` が無ければ作る）。オブジェクトでない結果には足さない
+pub fn add_warnings(v: &mut Value, w: &[String]) {
+    let Value::Object(o) = v else { return };
+    if w.is_empty() {
+        return;
+    }
+    let had: Vec<Value> = match o.remove("warnings") {
+        Some(Value::Array(a)) => a,
+        Some(Value::Null) | None => Vec::new(),
+        Some(x) => vec![x],
+    };
+    let mut out: Vec<Value> = w
+        .iter()
+        .filter(|s| !had.iter().any(|h| h.as_str() == Some(s.as_str())))
+        .map(|s| Value::from(s.clone()))
+        .collect();
+    out.extend(had);
+    o.insert("warnings".into(), Value::Array(out));
+}
+
 /// 結果の JSON を型 T に読む（[`Analysis::read_output`] の中身）
 pub fn read_json<T: DeserializeOwned>(v: &Value) -> Option<T> {
     <T as serde::Deserialize>::deserialize(v).ok()
@@ -414,6 +435,8 @@ pub struct Typed {
     name: &'static str,
     value: Arc<dyn std::any::Any + Send + Sync>,
     json: fn(&(dyn std::any::Any + Send + Sync), &str) -> Result<Value>,
+    /// 解析の外から足す注意（JSON の `warnings` の頭に入れる。[`add_warnings`]）
+    warnings: Vec<String>,
 }
 
 impl Typed {
@@ -429,7 +452,19 @@ impl Typed {
                 serde_json::to_value(v)
                     .map_err(|e| Error::Invalid(format!("results of {name}: {e}")))
             },
+            warnings: Vec::new(),
         }
+    }
+
+    /// 解析の外の注意 w を足した結果（JSON の `warnings` の頭に入る。型のままの結果は変えない）
+    pub fn with_warnings(mut self, w: Vec<String>) -> Typed {
+        self.warnings.extend(w);
+        self
+    }
+
+    /// 解析の外から足した注意（[`Typed::with_warnings`]）
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
     }
 
     /// JSON の結果
@@ -454,7 +489,9 @@ impl Typed {
 
     /// 結果の JSON（serve の analyze の result と同じ）
     pub fn to_json(&self) -> Result<Value> {
-        (self.json)(&*self.value, self.name)
+        let mut v = (self.json)(&*self.value, self.name)?;
+        add_warnings(&mut v, &self.warnings);
+        Ok(v)
     }
 }
 
@@ -470,6 +507,7 @@ impl std::fmt::Debug for Typed {
 impl PartialEq for Typed {
     fn eq(&self, o: &Typed) -> bool {
         self.name == o.name
+            && self.warnings == o.warnings
             && (Arc::ptr_eq(&self.value, &o.value)
                 || matches!((self.to_json(), o.to_json()), (Ok(a), Ok(b)) if a == b))
     }

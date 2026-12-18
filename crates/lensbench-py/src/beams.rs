@@ -146,11 +146,17 @@ pub(crate) fn run_file<'py>(
                     system: &s,
                     source: Some(&src),
                 };
-                if figure {
+                let mut v = if figure {
                     lensbench_analysis::run_with_figure(an.as_ref(), &cx, params)
                 } else {
                     an.run_json(&cx, params)
-                }
+                }?;
+                // ボタンで合わせた値が今の光源・カメラに合っていなければ注意に（CLI・serve と同じ文）
+                lensbench_analysis::add_warnings(
+                    &mut v,
+                    &lensbench_engine::session::fit_notes(&src),
+                );
+                Ok(v)
             })
         })
         .map_err(err)?;

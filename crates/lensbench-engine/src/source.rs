@@ -58,6 +58,18 @@ impl<'a> FileSource<'a> {
         self
     }
 
+    /// ファイルをもう読んだか（serve は読み込んだときのファイルを持つ）
+    pub(crate) fn has_file(&self) -> bool {
+        self.src.get().is_some()
+    }
+
+    /// 1 回だけ読んだファイル（分けて持つ）
+    pub(crate) fn file(&self) -> Result<Arc<Source>> {
+        self.src
+            .get_or_init(|| Source::read(&self.c.file).map(Arc::new))
+            .clone()
+    }
+
     /// 1 回だけ読んだファイル
     fn src(&self) -> Result<&Source> {
         self.src

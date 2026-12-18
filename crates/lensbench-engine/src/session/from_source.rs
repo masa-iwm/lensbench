@@ -4,9 +4,14 @@
 //!
 //! - `waves_from_source`: 光源のスペクトル（× 経路の終わりの検出器の量子効率）から波長と重み
 //! - `aperture_from_source`: ファイバーの光源の遠視野から物体側の NA とガウスのアポダイゼーション
+//!
+//! どれも読み込んだファイルの系の読み方 [`FileSource`]（serve は読み込んだ後の変更も当てたもの、CLI・Python は
+//! ファイルそのもの）から計算する。合わせた値が今も合っているかの判定（[`fit_notes`]）も同じ計算で、serve の
+//! `fit_check`（GUI の系の設定の注意）と解析の結果の `warnings`（CLI・Python・serve）が使う
 
 use super::*;
 use crate::defs::source_waves::DEFAULT_COUNT;
+use crate::source::FileSource;
 use lensbench_project::source_waves::MAX_WAVES;
 
 /// 光源から合わせる先: 光束と、変える項目を自分の値で持つ系の状態
@@ -17,7 +22,7 @@ struct Target {
 
 impl Target {
     /// p の `beam`（無ければ読み込んだ状態が光束ならその光束）と、keys のどれかを自分の値で持つ系の状態
-    fn of(sess: &Session, p: &Value, method: &str, keys: &[&str]) -> Result<Target, RpcErr> {
+    fn of(fs: &FileSource, p: &Value, method: &str, keys: &[&str]) -> Result<Target, RpcErr> {
         let given = match p.get("beam") {
             None | Some(Value::Null) => None,
             Some(v) => Some(
@@ -26,12 +31,11 @@ impl Target {
                     .to_string(),
             ),
         };
-        let (_, spec) = sess.current()?;
-        let proj = {
-            let g = sess.served();
-            g.as_ref().and_then(|x| x.src.project().cloned())
-        }
-        .ok_or_else(|| RpcErr::app(format!("{method} needs a project (with sources)")))?;
+        let spec = fs.c;
+        let file = fs.file()?;
+        let proj = file
+            .project()
+            .ok_or_else(|| RpcErr::app(format!("{method} needs a project (with sources)")))?;
         if let Some(b) = &given {
             if proj.beam(b).is_none() {
                 return Err(RpcErr::params(format!("no beam {b}")));
@@ -71,7 +75,7 @@ impl Target {
 }
 
 /// `waves_from_source` {beam, count, qe}
-pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+pub(super) fn waves_from_source(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &["beam", "count", "qe"])?;
     let count = opt_usize(p, "count")?.unwrap_or(DEFAULT_COUNT);
     if !(1..=MAX_WAVES).contains(&count) {
@@ -83,61 +87,56 @@ pub(super) fn waves_from_source(sess: &Session, p: &Value) -> Result<Value, RpcE
             .as_bool()
             .ok_or_else(|| RpcErr::params("qe must be true or false"))?,
     };
-    let t = Target::of(sess, p, "waves_from_source", &["wavelengths", "primary"])?;
+    let t = Target::of(fs, p, "waves_from_source", &["wavelengths", "primary"])?;
     let (beam, own) = (t.beam.clone(), t.own.clone());
     let mark = mark_op(
-        sess,
+        fs,
         lensbench_project::FitMark::Waves {
             beam: beam.clone(),
             count,
             qe,
         },
     )?;
-    with_source(sess, |src| -> Result<Value, RpcErr> {
-        let a = crate::defs::SourceWavesParams {
-            beam: beam.clone(),
-            count,
-            qe,
-        };
-        let r = crate::defs::source_waves::compute(src, &a)?;
-        let waves = serde_json::to_value(&r.wavelengths).map_err(|e| RpcErr::app(e.to_string()))?;
-        let op = t.op(json!({"wavelengths": waves, "primary": r.primary}));
-        Ok(json!({
-            "state": own,
-            "beam": beam,
-            "source": r.source,
-            "detector": r.detector,
-            "wavelengths": waves,
-            "primary": r.primary,
-            "ops": [op, mark],
-            "notes": r.notes,
-        }))
-    })?
+    let src: &dyn lensbench_analysis::Source = fs;
+    let a = crate::defs::SourceWavesParams {
+        beam: beam.clone(),
+        count,
+        qe,
+    };
+    let r = crate::defs::source_waves::compute(src, &a)?;
+    let waves = serde_json::to_value(&r.wavelengths).map_err(|e| RpcErr::app(e.to_string()))?;
+    let op = t.op(json!({"wavelengths": waves, "primary": r.primary}));
+    Ok(json!({
+        "state": own,
+        "beam": beam,
+        "source": r.source,
+        "detector": r.detector,
+        "wavelengths": waves,
+        "primary": r.primary,
+        "ops": [op, mark],
+        "notes": r.notes,
+    }))
 }
 
 /// `aperture_from_source` {beam, scale}: ファイバーの光源の遠視野の 1/e² の NA（MFD で書いた光源は主波長で
 /// λ/(π w₀)）の scale 倍を物体側の NA に、開口の縁の強度が exp(−2 scale²) になるガウスのアポダイゼーション
 /// （G = scale²）にする。scale 1 で開口の縁が遠視野の 1/e²
-pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+pub(super) fn aperture_from_source(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &["beam", "scale"])?;
     let scale = opt_f64(p, "scale")?.unwrap_or(1.0);
     if !(scale > 0.0 && scale.is_finite()) {
         return Err(RpcErr::params(format!("scale {scale} (more than 0)")));
     }
-    let t = Target::of(
-        sess,
-        p,
-        "aperture_from_source",
-        &["aperture", "apodization"],
-    )?;
+    let t = Target::of(fs, p, "aperture_from_source", &["aperture", "apodization"])?;
     let mark = mark_op(
-        sess,
+        fs,
         lensbench_project::FitMark::Aperture {
             beam: t.beam.clone(),
             scale,
         },
     )?;
-    with_source(sess, |src| -> Result<Value, RpcErr> {
+    let src: &dyn lensbench_analysis::Source = fs;
+    {
         let mut notes = Vec::new();
         let light = t.source(src, &mut notes)?;
         let id = &light.id;
@@ -187,7 +186,7 @@ pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, R
             "ops": [t.op(fields), mark],
             "notes": notes,
         }))
-    })?
+    }
 }
 
 /// `fit_camera` {beam, mount, window}: 経路の終わりのカメラ（センサがカタログのカメラの参照）の品の値で系を合わせる。
@@ -198,7 +197,7 @@ pub(super) fn aperture_from_source(sess: &Session, p: &Value) -> Result<Value, R
 /// 板があるとセンサの面までの機械の長さはその分 Σ t(1 − 1/n) だけ長い。`mount` が無ければセンサの位置を変えないよう、
 /// カメラの前の空気を足した板の分だけ縮める。カメラとマウントは最上位の並びのブロックだけ。
 /// 操作は最上位の並びの `replace_blocks`（id の無いカメラの前にも足せるように。消すブロックは無い）
-pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &["beam", "mount", "window"])?;
     let mount = match p.get("mount") {
         None | Some(Value::Null) => None,
@@ -219,13 +218,12 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             "nothing to fit (give mount for the flange back, or window)",
         ));
     }
-    let t = Target::of(sess, p, "fit_camera", &[])?;
-    let (_, spec) = sess.current()?;
-    let proj = {
-        let g = sess.served();
-        g.as_ref().and_then(|x| x.src.project().cloned())
-    }
-    .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?;
+    let t = Target::of(fs, p, "fit_camera", &[])?;
+    let spec = fs.c;
+    let file = fs.file()?;
+    let proj = file
+        .project()
+        .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?;
     let blocks: Vec<Value> = proj
         .blocks
         .iter()
@@ -234,13 +232,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         .map_err(|e| RpcErr::app(e.to_string()))?;
     let id_of = |b: &Value| b.get("id").and_then(Value::as_str).map(str::to_string);
     // 長さは状態を当てない基本の系で測る（書き換えるのも基本のブロックの並び）。経路は光束のものか読み込んだもの
-    let (file, state) = {
-        let g = sess.served();
-        let x = g
-            .as_ref()
-            .ok_or_else(|| RpcErr::app("no system (load first)"))?;
-        (x.src.clone(), x.spec.state.clone())
-    };
+    let state = spec.state.clone();
     let beam = t.beam.as_ref().and_then(|b| proj.beam(b));
     let state = match beam {
         Some(b) => b.state.clone(),
@@ -513,7 +505,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             }
         }
         let a = air(mi + 1, &format!("right after mount {m}"))?;
-        other_state_notes(&proj, &state, &blocks[mi + 1], &mut notes);
+        other_state_notes(proj, &state, &blocks[mi + 1], &mut notes);
         let gap = a + (fb - reduced) * n_air;
         if gap < 0.0 {
             return Err(RpcErr::app(format!(
@@ -543,7 +535,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             )));
         }
         new[j0 - 1]["t"] = json!(((gap - added) * 1e9).round() / 1e9);
-        other_state_notes(&proj, &state, &blocks[j0 - 1], &mut notes);
+        other_state_notes(proj, &state, &blocks[j0 - 1], &mut notes);
         if let Some((n, air_id, t_state)) = state_air(
             &state,
             &state_set,
@@ -572,7 +564,7 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     };
     ops.extend(state_ops);
     ops.push(mark_op(
-        sess,
+        fs,
         lensbench_project::FitMark::Camera {
             beam: t.beam.clone(),
             mount: mount.clone(),
@@ -591,12 +583,9 @@ pub(super) fn fit_camera(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
 }
 
 /// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）
-fn mark_op(sess: &Session, m: lensbench_project::FitMark) -> Result<Value, RpcErr> {
-    let g = sess.served();
-    let p = g
-        .as_ref()
-        .and_then(|x| x.src.project())
-        .ok_or_else(|| RpcErr::app("no project"))?;
+fn mark_op(fs: &FileSource, m: lensbench_project::FitMark) -> Result<Value, RpcErr> {
+    let file = fs.file()?;
+    let p = file.project().ok_or_else(|| RpcErr::app("no project"))?;
     let mut list: Vec<lensbench_project::FitMark> = p
         .fitted
         .iter()
@@ -616,27 +605,71 @@ fn is_mark_op(o: &Value) -> bool {
 /// 長さの差は 1 µm、ほかの数（波長・重み・NA・アポダイゼーション）は相対 1e-6 まで許す
 pub(super) fn fit_check(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
-    let proj = {
-        let g = sess.served();
-        g.as_ref().and_then(|x| x.src.project().cloned())
+    let f = sess.fit();
+    Ok(json!({"checks": f.checks, "notes": f.notes}))
+}
+
+/// 合わせた値の判定（[`fit_check`] の `checks` と `notes`）
+#[derive(Debug, Default)]
+pub(crate) struct Fit {
+    pub checks: Vec<Value>,
+    pub notes: Vec<String>,
+}
+
+/// 合わせた値が今の光源・カメラに合っていないときの注意（[`fit_check`] の `notes`。印が無い・プロジェクトでなければ
+/// 空）。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
+pub fn fit_notes(fs: &FileSource) -> Vec<String> {
+    fit(fs).notes
+}
+
+/// [`fit_notes`] と、印ごとの `checks`
+pub(crate) fn fit(fs: &FileSource) -> Fit {
+    // 印の無い系（.zmx・系ファイル・合わせていないプロジェクト）は何も計算しない。まだ読んでいないファイル
+    // （CLI・Python）は、文書に印の鍵が無ければプロジェクトとして読みもしない（面の多い系でも解析の速さを変えない）
+    if !lensbench_project::open::is_json(&fs.c.file) {
+        return Fit::default();
+    }
+    if !fs.has_file() {
+        match lensbench_core::vfs::read_to_string(&fs.c.file) {
+            Ok(t) if t.contains("\"fitted\"") => {}
+            _ => return Fit::default(),
+        }
+    }
+    match fs.file() {
+        Ok(f) if f.project().is_some_and(|p| !p.fitted.is_empty()) => {}
+        _ => return Fit::default(),
+    }
+    match checks(fs) {
+        Ok((checks, notes)) => Fit { checks, notes },
+        Err(e) => Fit {
+            checks: Vec::new(),
+            notes: vec![format!(
+                "can't check the values set from the light source and the camera: {e}",
+                e = e.msg
+            )],
+        },
+    }
+}
+
+fn checks(fs: &FileSource) -> Result<(Vec<Value>, Vec<String>), RpcErr> {
+    let file = fs.file()?;
+    let Some(proj) = file.project() else {
+        return Ok((Vec::new(), Vec::new()));
     };
-    let Some(proj) = proj else {
-        return Ok(json!({"checks": [], "notes": []}));
-    };
-    let doc = serde_json::to_value(&proj).map_err(|e| RpcErr::app(e.to_string()))?;
+    let doc = serde_json::to_value(proj).map_err(|e| RpcErr::app(e.to_string()))?;
     let mut checks = Vec::new();
     let mut notes = Vec::new();
     for m in &proj.fitted {
         use lensbench_project::FitMark as F;
         let (r, tol, what, cant) = match m {
             F::Waves { beam, count, qe } => (
-                waves_from_source(sess, &json!({"beam": beam, "count": count, "qe": qe})),
+                waves_from_source(fs, &json!({"beam": beam, "count": count, "qe": qe})),
                 Tol::Rel(1e-6),
                 "the wavelengths and weights no longer match the light source and the detector (set them from the light source again)",
                 (|e| format!("the wavelengths were set from the light source but can't be set now: {e}")) as fn(&str) -> String,
             ),
             F::Aperture { beam, scale } => (
-                aperture_from_source(sess, &json!({"beam": beam, "scale": scale})),
+                aperture_from_source(fs, &json!({"beam": beam, "scale": scale})),
                 Tol::Rel(1e-6),
                 "the object-side NA and apodization no longer match the fiber light source (set them from the light source again)",
                 (|e| format!("the aperture was set from the light source but can't be set now: {e}")) as fn(&str) -> String,
@@ -647,7 +680,7 @@ pub(super) fn fit_check(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 window,
             } => (
                 fit_camera(
-                    sess,
+                    fs,
                     &json!({"beam": beam, "mount": mount, "window": window}),
                 ),
                 Tol::Abs(1e-3),
@@ -670,7 +703,7 @@ pub(super) fn fit_check(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         notes.extend(note.clone());
         checks.push(json!({"fit": m.kind(), "beam": m.beam(), "ok": ok, "note": note}));
     }
-    Ok(json!({"checks": checks, "notes": notes}))
+    Ok((checks, notes))
 }
 
 /// 数を同じとみる差

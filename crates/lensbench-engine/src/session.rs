@@ -184,6 +184,8 @@ pub struct Session {
     scope: Scope,
     /// `read_file_notes` の直前キャッシュと同時読み込みの合流（Preview と Load の二重展開を防ぐ）
     read_cache: read_cache::ReadCache,
+    /// 合わせた値の判定（[`Session::fit`]。serve の `fit_check` と解析の `warnings`）と、それを出した系の版（[`Session::rev`]）
+    fit: Mutex<Option<(u64, Arc<from_source::Fit>)>>,
 }
 
 /// 場ごとの計算の既定。None の項目はプロセスの既定（入口が環境変数・登録で決めたもの）を使う。
@@ -278,6 +280,7 @@ impl Session {
             gui: Mutex::new(None),
             scope,
             read_cache: Default::default(),
+            fit: Default::default(),
         }
     }
 
@@ -315,6 +318,26 @@ impl Session {
     /// 追いつくのに使う
     pub fn rev(&self) -> u64 {
         self.rev.load(Ordering::Acquire)
+    }
+
+    /// 読み込んだプロジェクトの、ボタンで合わせた値が今の光源・カメラに合っているかの判定
+    /// （[`from_source::fit`]。serve の `fit_check` と、解析の結果の `warnings` に足す注意）。系の版ごとに覚えて
+    /// 使い回す（同じ版で同時に来た要求は、それぞれが判定することがある）
+    pub(crate) fn fit(&self) -> Arc<from_source::Fit> {
+        let rev = self.rev();
+        if let Some((r, f)) = &*self.fit.lock_ok() {
+            if *r == rev {
+                return f.clone();
+            }
+        }
+        let f = Arc::new(with_file_source(self, from_source::fit).unwrap_or_default());
+        *self.fit.lock_ok() = Some((rev, f.clone()));
+        f
+    }
+
+    /// [`Session::fit`] の注意
+    pub(crate) fn fit_notes(&self) -> Vec<String> {
+        self.fit().notes.clone()
     }
 
     /// 系か段を変えた（[`Session::rev`] を上げる）
@@ -505,6 +528,7 @@ pub mod args;
 #[doc(hidden)]
 pub mod catalog;
 mod from_source;
+pub use from_source::fit_notes;
 #[doc(hidden)]
 pub mod layout;
 #[doc(hidden)]
@@ -1184,6 +1208,14 @@ fn analyze(sess: &Session, r: &AnalyzeReq) -> Result<Answer, RpcErr> {
 pub(crate) fn with_source<R>(
     sess: &Session,
     f: impl FnOnce(&dyn lensbench_analysis::Source) -> R,
+) -> Result<R, RpcErr> {
+    with_file_source(sess, |fs| f(fs))
+}
+
+/// [`with_source`] の読み方そのもの（読んだファイルとプロジェクトも引ける）で f を呼ぶ
+pub(crate) fn with_file_source<R>(
+    sess: &Session,
+    f: impl FnOnce(&crate::source::FileSource) -> R,
 ) -> Result<R, RpcErr> {
     let Current {
         sys,

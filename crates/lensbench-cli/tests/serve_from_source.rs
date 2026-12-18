@@ -805,6 +805,52 @@ fn fit_check_finds_the_waves_off_after_the_camera_changes() {
     assert_eq!(fitted(&sv).as_array().map(Vec::len), Some(1));
 }
 
+/// 解析の結果の注意（`warnings`）
+fn analysis_warnings(v: &Value) -> Vec<String> {
+    v["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| n.as_str().unwrap().to_string())
+        .collect()
+}
+
+/// 合っていない注意は解析の結果の `warnings` にも同じ文で出る（serve の analyze と CLI の `--json`）。合っていれば出ない
+#[test]
+fn analyses_warn_when_the_fit_is_off() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "waves_from_source", json!({"count": 3}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let a = call(&sv, "analyze", json!({"cmd": "cardinal"}));
+    assert_eq!(analysis_warnings(&a), Vec::<String>::new(), "{a}");
+    swap_camera(&sv, "CAM-2M-SPEC");
+    let want = check_notes(&sv);
+    assert_eq!(want.len(), 1, "{want:?}");
+    for p in [
+        json!({"cmd": "cardinal"}),
+        json!({"cmd": "spot", "figure": true}),
+    ] {
+        let a = call(&sv, "analyze", p);
+        assert_eq!(analysis_warnings(&a)[..1], want[..], "{a}");
+    }
+    // CLI: 同じ文書をファイルにして解析する
+    let doc = call(&sv, "doc_get", json!({}))["project"].clone();
+    let f = std::env::temp_dir().join(format!("lb_fit_warn_{}.json", std::process::id()));
+    std::fs::write(&f, doc.to_string()).unwrap();
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .args(["cardinal", f.to_str().unwrap(), "--json"])
+        .args(["--lens-catalog", &path("examples/lenses/LBD")])
+        .args(["--glass-dir", &path("tests/glass")])
+        .env("LENSBENCH_LANG", "en")
+        .output()
+        .unwrap();
+    std::fs::remove_file(&f).ok();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(analysis_warnings(&v), want, "{v}");
+}
+
 /// 開口: 光源のファイバーの NA を替えると合っていない、合わせ直すと消える
 #[test]
 fn fit_check_finds_the_aperture_off_after_the_source_changes() {
