@@ -79,6 +79,27 @@ fn close(a: V3, b: V3, tol: f64) -> bool {
     norm(sub(a, b)) < tol
 }
 
+/// 合流で入った BS の面では折り返せない
+#[test]
+fn a_joined_bs_is_not_turned_in() {
+    let mut p = mz(-45.0, "cube");
+    p.beams = serde_json::from_str(
+        r#"[{"name": "g", "path": "RT", "turn": {"block": "BS2", "face": "d"}}]"#,
+    )
+    .unwrap();
+    let e = expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: Some("g"),
+            ..Default::default()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("BS2 is entered by a join"), "{e}");
+}
+
 /// 4 本の経路がとれ、TT と RR、TR と RT が同じ口から同じ所・同じ向きに出る（2 光束が BS2 で重なる）
 #[test]
 fn mach_zehnder_beams_overlap() {

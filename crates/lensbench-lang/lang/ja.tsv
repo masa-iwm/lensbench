@@ -1240,7 +1240,6 @@ no state or beam {name} (states: {}; beams: {})	状態・光束 {name} はあり
 beam {name} has its own path, so another path can't be given	光束 {name} は経路を持つので別の経路は渡せません
 block {}: a coordinate break of the return path can't be chosen	ブロック {}: 復路の座標ブレークは選べません
 block {b} pass {k} ({n} return passes)	ブロック {b} の {k} 回目（復路は {n} 回）
-beam {name}: turn takes a lens surface as numbered on the way out (not back or coordbrk)	光束 {name}: turn はレンズの面を往路の番号で指します（back・coordbrk は使えません）
 beam {name}: 0, ref and reference mean the reference sphere in interference (use another name)	光束 {name}: 0・ref・reference は干渉で参照球を表します（別の名前にしてください）
 beam {name}: turn needs a block id	光束 {name}: turn にはブロックの id が要ります
 beam {name}: + can't be in the name (it joins a state and a beam, STATE+BEAM)	光束 {name}: 名前に + は使えません（状態と光束をつなぐ記号です。状態+光束）
@@ -1267,6 +1266,23 @@ turn: going out again from a lens in a group (put the turns outside the group, o
 turn: the return path leaves a BS without branches (write the arms as the BS ports b, c and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の口の先 b・c・d に書いてください）
 turn: the block is OFF	turn: ブロックが OFF です
 turn: block {} (pass {}) is not on the path	turn: ブロック {}（{} 回目）は経路にありません
+beam {name}: a turn takes either surface (a lens) or face (a BS)	光束 {name}: turn には surface（レンズ）か face（BS）のどちらか 1 つを書きます
+beam {name}: a turn at a BS face must be the last turn	光束 {name}: BS の面での折り返しは並びの最後だけです
+beam {name}: a turn at a BS face can't be in an import ({})	光束 {name}: インポートの中の BS の面では折り返せません（{}）
+turn {n}: BS {b} face {} (pass {q}) is not on the path (a BS face can be turned in only at a cube or a plate BS that the path passes)	turn {n}: BS {b} の面 {}（{q} 回目）は経路にありません（BS の面で折り返せるのは、経路が通るキューブか平板の BS だけです）
+turn: block {id} is a BS, so write the face to turn in (face a to d of a cube, front or back of a plate)	turn: ブロック {id} は BS なので、折り返す面を face で書いてください（キューブは a〜d、平板は front か back）
+turn: BS {id} face {}: {why}	turn: BS {id} の面 {}: {why}
+a turn at a BS face must be the last turn	BS の面での折り返しは並びの最後だけです
+a BS inside an import can't be turned in	インポートの中の BS では折り返せません
+the BS is OFF	BS が OFF です
+a BS inside a group can't be turned in	群の中の BS では折り返せません
+an ideal BS has no faces to turn in	理想面の BS には折り返す面がありません
+the face splits the beam (write R in the path for its reflection)	光束を分ける面です（その反射は経路の文字 R で書いてください）
+a plate has the faces front and back	平板の面は front と back です
+a cube has the faces a, b, c and d	キューブの面は a・b・c・d です
+turn: BS {} face {}: the beam doesn't meet the face on this pass (it goes from port {} to port {})	turn: BS {} の面 {}: この回の光束はその面に当たりません（口 {} から口 {} へ進みます）
+turn: BS {id} is entered by a join, so it can't be turned in	turn: BS {id} には合流で入るので折り返せません
+turn: the beam turned in BS {id} leaves by port {port}, which has no branch (write the arms as the BS ports b, c and d)	turn: BS {id} で折り返した光束は分岐の無い口 {port} から出ます（腕を BS の口の先 b・c・d に書いてください）
 turn {}: block {} surface {} (pass {}) is not on the way back	turn {}: ブロック {} の面 {}（{} 回目）は復路にありません
 turn {}: block {} surface {} (pass {}) is not on the way out	turn {}: ブロック {} の面 {}（{} 回目）は往路にありません
 block {b} pass {k} ({n} forward passes)	ブロック {b} の {k} 回目（往路は {n} 回）

@@ -1,5 +1,5 @@
 //! 非順次の経路の表の行を順次の系に戻す（[`lensbench_nsc::seq`]）: 場面の系の主の経路、ゴーストの展開
-//! （面 a・b）、プロジェクトに足す光束（BS の経路と玉の面での折り返し `turn` の並び）
+//! （面 a・b）、プロジェクトに足す光束（BS の経路と玉・BS の面での折り返し `turn` の並び）
 
 use std::path::Path;
 
@@ -62,8 +62,21 @@ pub(super) fn sequential(
             return Ok(v);
         }
     }
-    // 折り返しの光束: 玉の面（書き方のある面）での反射を順に turn に並べる
-    let lens_refl: Vec<usize> = refl.iter().copied().filter(on_lens).collect();
+    // BS の分ける面（キューブの斜面）の反射は経路の文字 R で、turn に並べない
+    let split = |f: &usize| {
+        sc.faces[*f].refs.iter().any(|r| {
+            systems
+                .get(r.system)
+                .and_then(|x| x.1.surfaces.get(r.surf))
+                .is_some_and(|d| d.comment.ends_with(" split"))
+        })
+    };
+    // 折り返しの光束: 玉と BS の面（書き方のある面）での反射を順に turn に並べる
+    let lens_refl: Vec<usize> = refl
+        .iter()
+        .copied()
+        .filter(|f| on_lens(f) && !split(f))
+        .collect();
     let keyed: Vec<Value> = lens_refl
         .iter()
         .filter_map(|&f| seq::face_key(sc, keys, f))

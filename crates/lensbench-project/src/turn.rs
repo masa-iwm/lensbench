@@ -78,7 +78,7 @@ fn turned_after(g: &Surface) -> After {
 #[derive(Debug, Default)]
 pub(crate) struct TurnState {
     /// 折り返す面（ブロックの id・面の番号・前の折り返しから何回目か）。順に往路・戻る道・往路…で折り返す
-    pub(crate) at: Vec<crate::edit_spec::BlockFace>,
+    pub(crate) at: Vec<crate::beams::TurnFace>,
     /// 次に折り返すブロックを、その向きで前の折り返しから通った回数
     pub(crate) seen: usize,
     /// 折り返した面（展開した面の並びの番号）と、その面の向こう側の元の媒質と屈折率のずれ [dn, disp]
@@ -93,6 +93,8 @@ pub(crate) struct TurnState {
     pub(crate) redirect: Option<(*const Block, usize)>,
     /// カタログの品の取り込みで折り返している間: (取り込みの id, 品の中の玉の id)。同じ玉の中の次の折り返しを道でも引く
     pub(crate) alias: Option<(String, String)>,
+    /// BS の面で折り返した（並びの最後の折り返し。[`Ctx::bs_turn`]）
+    pub(crate) bs: bool,
 }
 
 /// 折り返す面（[`Ctx::turn_here`]）: ブロックの面の番号と、取り込みの中のブロック（道 `T/L2` の `T/` の後）
@@ -128,8 +130,15 @@ impl TurnState {
     /// 展開の終わりに、たどれなかった折り返しの誤り
     pub(crate) fn left_over(&self) -> Option<String> {
         let t = self.next()?;
-        let k = self.turned.len();
-        let (n, b, f, q) = (k + 1, &t.block, t.surface, t.pass);
+        let k = self.count();
+        let (n, b, q) = (k + 1, &t.block, t.pass);
+        if let Some(f) = t.face {
+            return Some(format!(
+                "turn {n}: BS {b} face {} (pass {q}) is not on the path (a BS face can be turned in only at a cube or a plate BS that the path passes)",
+                f.name()
+            ));
+        }
+        let f = t.surface.unwrap_or(0);
         Some(if k == 0 {
             format!("turn: block {} (pass {}) is not on the path", b, q)
         } else if k % 2 == 1 {
@@ -152,14 +161,19 @@ impl TurnState {
         }
     }
 
+    /// 折り返した回数（玉の面と BS の面）
+    pub(crate) fn count(&self) -> usize {
+        self.turned.len() + self.bs as usize
+    }
+
     /// 次に折り返す面
-    pub(crate) fn next(&self) -> Option<&crate::edit_spec::BlockFace> {
-        self.at.get(self.turned.len())
+    pub(crate) fn next(&self) -> Option<&crate::beams::TurnFace> {
+        self.at.get(self.count())
     }
 
     /// 次の折り返しが戻る道か（往路で 1 回目、戻る道で 2 回目…）
     fn next_back(&self) -> bool {
-        self.turned.len() % 2 == 1
+        self.count() % 2 == 1
     }
 }
 
@@ -310,7 +324,12 @@ impl Ctx<'_, '_> {
                 });
             }
         }
+        // BS の面の折り返しは BS を通るときに数える（[`Self::bs_turn`]）
+        if matches!(b, Block::Splitter { .. }) {
+            return None;
+        }
         let at = self.turn.next()?;
+        let surface = at.surface?;
         // 取り込みの中のブロックは道 `取り込み/ブロック` で指す
         let (outer, inner) = match at.block.split_once('/') {
             Some((o, r)) => (o, Some(r.to_string())),
@@ -319,10 +338,7 @@ impl Ctx<'_, '_> {
         if outer.is_empty() || block_id(b) != outer {
             return None;
         }
-        let at = TurnAt {
-            surface: at.surface,
-            inner,
-        };
+        let at = TurnAt { surface, inner };
         let pass = self.turn.next()?.pass;
         let k = self.turn.seen;
         self.turn.seen += 1;
@@ -354,8 +370,11 @@ impl Ctx<'_, '_> {
             return Ok(None);
         }
         let pass = t.pass;
+        let Some(surface) = t.surface else {
+            return Ok(None);
+        };
         let at = TurnAt {
-            surface: t.surface,
+            surface,
             inner: if alias { None } else { inner },
         };
         let surface = match file {
@@ -435,7 +454,7 @@ impl Ctx<'_, '_> {
             let again = self
                 .turn
                 .at
-                .get(self.turn.turned.len() + 1)
+                .get(self.turn.count() + 1)
                 .is_some_and(|t| t.block.split('/').next() == Some(id));
             if !fwd || again {
                 return Err(

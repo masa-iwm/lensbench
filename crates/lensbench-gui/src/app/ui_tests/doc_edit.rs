@@ -1144,6 +1144,7 @@ fn beams_and_finishes_go_through_document_ops() {
         back: false,
         pass: 0,
     };
+    let turn = lensbench_project::TurnFace::lens(lens.clone(), 1);
     let mut beams = t.beams.clone();
     beams.push(lensbench_project::Beam {
         name: "ghost".into(),
@@ -1151,7 +1152,7 @@ fn beams_and_finishes_go_through_document_ops() {
         state: None,
         role: Some(lensbench_project::BeamRole::Stray),
         source: None,
-        turn: vec![face.clone()],
+        turn: vec![turn],
         analyze: true,
     });
     h.state_mut().c.apply_fig(FigAct::Doc(beam_ops(&t, &beams)));

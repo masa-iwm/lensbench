@@ -48,6 +48,32 @@ pub enum SplitFace {
     Back,
 }
 
+/// BS の外の面（光束の `turn` で折り返す面）: キューブは口の面 a〜d、平板は表・裏
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BsFace {
+    A,
+    B,
+    C,
+    D,
+    Front,
+    Back,
+}
+
+impl BsFace {
+    /// 膜の `faces` の鍵と同じ名前
+    pub fn name(self) -> &'static str {
+        match self {
+            BsFace::A => "a",
+            BsFace::B => "b",
+            BsFace::C => "c",
+            BsFace::D => "d",
+            BsFace::Front => "front",
+            BsFace::Back => "back",
+        }
+    }
+}
+
 /// 経路の既定（文字を指定しないとき）
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -432,6 +458,20 @@ impl SplitterSpec {
         }
     }
 
+    /// 面の番号（[`Self::faces`]）の外の面の名前（分ける面・理想面は None）
+    fn face_name(&self, k: usize) -> Option<BsFace> {
+        match (self.form, k) {
+            _ if k == self.split_index() => None,
+            (SplitForm::Cube, 0) => Some(BsFace::A),
+            (SplitForm::Cube, 1) => Some(BsFace::B),
+            (SplitForm::Cube, 2) => Some(BsFace::C),
+            (SplitForm::Cube, 3) => Some(BsFace::D),
+            (SplitForm::Plate, 0) => Some(BsFace::Front),
+            (SplitForm::Plate, 1) => Some(BsFace::Back),
+            _ => None,
+        }
+    }
+
     /// 分ける面の番号
     fn split_index(&self) -> usize {
         match (self.form, self.split_face) {
@@ -562,6 +602,15 @@ pub(crate) struct SplitState {
         Option<Rc<std::cell::RefCell<std::collections::HashMap<String, SplitInfo>>>>,
 }
 
+/// BS の面で折り返して、分岐の無い口へ出た誤り
+fn no_branch(id: &str, out: usize) -> lensbench_core::Error {
+    let port = ["A", "B", "C", "D"][out];
+    format!(
+        "turn: the beam turned in BS {id} leaves by port {port}, which has no branch (write the arms as the BS ports b, c and d)"
+    )
+    .into()
+}
+
 /// 経路の文字列（T・R、大小どちらも）
 pub(crate) fn parse_path(s: &str) -> lensbench_core::Result<Vec<bool>> {
     s.chars()
@@ -655,13 +704,23 @@ impl<'a, 'b> Ctx<'a, 'b> {
 
     /// BS を口 p から通す（面を足して、出る口の軸へ移す）。出る口を返す
     fn split_pass(&mut self, key: &str, p: usize, t: bool) -> lensbench_core::Result<usize> {
+        let (v, out) = self.split.info[key].spec.seq(p, t);
+        self.split_faces(key, v, out)
+    }
+
+    /// BS の面の列 v（面の番号と作用）を足し、口 out の軸へ移す
+    fn split_faces(
+        &mut self,
+        key: &str,
+        v: Vec<(usize, Act)>,
+        out: usize,
+    ) -> lensbench_core::Result<usize> {
         let info = self.split.info[key].clone();
         let sp = &info.spec;
         let faces = sp.faces();
         let coat = sp.split_coat()?;
         let si = sp.split_index();
         let (so, sr) = info.s;
-        let (v, out) = sp.seq(p, t);
         for (k, act) in v {
             let f = &faces[k];
             self.goto(add(so, mv(&sr, f.o)), mm(&sr, &f.r));
@@ -691,6 +750,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
             }
             self.put(s);
+            if let Some(o) = self.map.last_mut() {
+                o.bs_face = sp.face_name(k);
+            }
         }
         let (po, pr) = sp.port(out);
         let pr = if self.parity < 0.0 {
@@ -700,6 +762,184 @@ impl<'a, 'b> Ctx<'a, 'b> {
         };
         self.goto(add(so, mv(&sr, po)), mm(&sr, &pr));
         Ok(out)
+    }
+
+    /// BS を口 p から通す。光束の `turn` の次の折り返しがこの BS の面なら、そこで折り返して通る（join は合流で入った）。
+    /// 出る口と、折り返したか
+    fn bs_pass(
+        &mut self,
+        key: &str,
+        p: usize,
+        join: bool,
+    ) -> lensbench_core::Result<(usize, bool)> {
+        let Some(f) = self.bs_turn(key)? else {
+            let t = self.letter(self.split.info[key].spec.arm)?;
+            return Ok((self.split_pass(key, p, t)?, false));
+        };
+        let id = self.split.info[key].id.clone();
+        if join {
+            return Err(
+                format!("turn: BS {id} is entered by a join, so it can't be turned in").into(),
+            );
+        }
+        let (v, out) = self.turn_seq(key, p, f)?;
+        Ok((self.split_faces(key, v, out)?, true))
+    }
+
+    /// BS key を通るとき、光束の `turn` の次の折り返しがこの BS の面でこの回なら、その面の番号（[`SplitterSpec::faces`]）。
+    /// BS の面の折り返しは並びの最後で、向きによらず前の折り返しから通った回数（`pass`）で数える。数えるのは
+    /// 次の折り返しの block がこの BS のときだけで、OFF の BS を通るのも 1 回（その回なら誤り）
+    pub(crate) fn bs_turn(&mut self, key: &str) -> lensbench_core::Result<Option<usize>> {
+        let info = &self.split.info[key];
+        let Some(t) = self.turn.next().cloned() else {
+            return Ok(None);
+        };
+        if t.block != info.id {
+            return Ok(None);
+        }
+        let id = &info.id;
+        let Some(face) = t.face else {
+            return Err(format!(
+                "turn: block {id} is a BS, so write the face to turn in (face a to d of a cube, front or back of a plate)"
+            )
+            .into());
+        };
+        let k = self.turn.seen;
+        self.turn.seen += 1;
+        if k != t.pass {
+            return Ok(None);
+        }
+        let sp = &info.spec;
+        let err = |why: &str| -> lensbench_core::Result<Option<usize>> {
+            Err(format!("turn: BS {id} face {}: {why}", face.name()).into())
+        };
+        if self.turn.count() + 1 < self.turn.at.len() {
+            return err("a turn at a BS face must be the last turn");
+        }
+        if key != id {
+            return err("a BS inside an import can't be turned in");
+        }
+        if info.off {
+            return err("the BS is OFF");
+        }
+        if info.plevels.iter().any(|l| matches!(l, Level::Other)) {
+            return err("a BS inside a group can't be turned in");
+        }
+        let n = match sp.form {
+            SplitForm::Ideal => return err("an ideal BS has no faces to turn in"),
+            SplitForm::Cube => 4,
+            SplitForm::Plate => 2,
+        };
+        let Some(k) = (0..n).find(|&k| sp.face_name(k) == Some(face)) else {
+            return err(match (sp.form, face) {
+                (SplitForm::Plate, BsFace::Front | BsFace::Back) => {
+                    "the face splits the beam (write R in the path for its reflection)"
+                }
+                (SplitForm::Plate, _) => "a plate has the faces front and back",
+                _ => "a cube has the faces a, b, c and d",
+            });
+        };
+        self.turn.bs = true;
+        Ok(Some(k))
+    }
+
+    /// BS の面 f（外の面の番号）で折り返して口 p から通る面の列と出る口。分ける面を通るたびに経路の文字を 1 つ使う
+    /// （面 f に当たる前と、BS の中で反射した後）。外（空気の側）から当たる面での反射は文字を使わない
+    fn turn_seq(
+        &mut self,
+        key: &str,
+        p: usize,
+        f: usize,
+    ) -> lensbench_core::Result<(Vec<(usize, Act)>, usize)> {
+        let info = self.split.info[key].clone();
+        let sp = &info.spec;
+        let g = || sp.glass.clone();
+        let air = || "AIR".to_string();
+        let split = |t: bool| if t { Act::T(g()) } else { Act::R(g()) };
+        let pair = |p: usize, t: bool| if t { TPAIR[p] } else { RPAIR[p] };
+        let miss = |out: usize| -> lensbench_core::Result<(Vec<(usize, Act)>, usize)> {
+            let port = ["A", "B", "C", "D"];
+            Err(format!(
+                "turn: BS {} face {}: the beam doesn't meet the face on this pass (it goes from port {} to port {})",
+                info.id,
+                sp.face_name(f).map_or("", BsFace::name),
+                port[p],
+                port[out]
+            )
+            .into())
+        };
+        Ok(match sp.form {
+            SplitForm::Cube if f == p => (vec![(p, Act::R(g()))], p),
+            SplitForm::Cube => {
+                let t1 = self.letter(sp.arm)?;
+                let o1 = pair(p, t1);
+                if f != o1 {
+                    return miss(o1);
+                }
+                let t2 = self.letter(sp.arm)?;
+                let o2 = pair(o1, t2);
+                (
+                    vec![
+                        (p, Act::T(g())),
+                        (4, split(t1)),
+                        (o1, Act::R(air())),
+                        (4, split(t2)),
+                        (o2, Act::T(air())),
+                    ],
+                    o2,
+                )
+            }
+            _ => {
+                // 平板: 分けない面 o（f）。表の側の口は A・C、裏の側は B・D
+                let s = sp.split_index();
+                let front_side = p == 0 || p == 2;
+                if front_side != (s == 0) {
+                    // 分けない面の側から入る: 外で反射して分ける面の反射と同じ口の側へ
+                    (vec![(f, Act::R(g()))], RPAIR[p])
+                } else {
+                    if !self.letter(sp.arm)? {
+                        return miss(RPAIR[p]);
+                    }
+                    // 分ける面を透過して裏で反射し、分ける面で抜ける（T）か、もう 1 往復して裏から抜ける（R）
+                    if self.letter(sp.arm)? {
+                        (
+                            vec![(s, Act::T(g())), (f, Act::R(air())), (s, Act::T(air()))],
+                            RPAIR[p],
+                        )
+                    } else {
+                        (
+                            vec![
+                                (s, Act::T(g())),
+                                (f, Act::R(air())),
+                                (s, Act::R(air())),
+                                (f, Act::T(air())),
+                            ],
+                            TPAIR[p],
+                        )
+                    }
+                }
+            }
+        })
+    }
+
+    /// 往路で BS の面で折り返して口 out へ出た（BS は並び siblings の idx）: A なら前のブロックを戻る。ほかの口なら
+    /// その口の分岐へ進み、分岐の無い BS なら後ろのブロックがその口の先に続く（折り返さずに出た口と同じ）
+    fn bs_turned_out(
+        &mut self,
+        key: &str,
+        out: usize,
+        siblings: &[Block],
+        idx: usize,
+    ) -> lensbench_core::Result<()> {
+        let info = self.split.info.get_mut(key).expect("BS passed");
+        if out == A {
+            return self.finish_turn(siblings, idx);
+        }
+        if info.spec.has_branches() {
+            return self.traverse_branch(key, out);
+        }
+        info.fwd = out;
+        Ok(())
     }
 
     /// 分岐（口 port の先）を進む。終わりまで進んだら経路の終わり
@@ -797,6 +1037,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             },
         );
         if !place.on {
+            self.bs_turn(&key)?;
             self.collect_place(&key);
             if place.off == OffMode::Air {
                 self.gap(spec.length());
@@ -809,10 +1050,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
         if spec.at.is_some() {
             self.head_into(id, &key, A)?;
         }
-        let t = self.letter(spec.arm)?;
         let start = self.sf.len();
-        let out = self.split_pass(&key, A, t)?;
+        let (out, turned) = self.bs_pass(&key, A, false)?;
         self.tag_split(id, start);
+        if turned {
+            self.collect_place(&key);
+            return self.bs_turned_out(&key, out, siblings, idx);
+        }
         if !spec.has_branches() {
             self.split
                 .info
@@ -867,9 +1111,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             return Err(format!("join to {id}: BS {id} is OFF").into());
         }
         self.head_into(id, &key, port)?;
-        let t = self.letter(info.spec.arm)?;
         let start = self.sf.len();
-        let out = self.split_pass(&key, port, t)?;
+        let (out, _) = self.bs_pass(&key, port, true)?;
         self.tag_split(id, start);
         if !info.spec.branch(out).is_empty() {
             self.traverse_branch(&key, out)?;
@@ -916,15 +1159,18 @@ impl<'a, 'b> Ctx<'a, 'b> {
             return Err(format!("BS {id}: not passed on the way out").into());
         };
         if info.off {
+            self.bs_turn(&key)?;
             if info.spec.length() != 0.0 && self.split_off_air(&info) {
                 self.gap(info.spec.length());
             }
             return Ok(());
         }
-        let t = self.letter(info.spec.arm)?;
         let start = self.sf.len();
-        let out = self.split_pass(&key, info.fwd, t)?;
+        let (out, turned) = self.bs_pass(&key, info.fwd, false)?;
         self.tag_split(id, start);
+        if turned && out != A {
+            return Err(no_branch(id, out));
+        }
         if out != A {
             self.split.stopped = true;
             self.split.loose = true;
@@ -960,15 +1206,15 @@ impl<'a, 'b> Ctx<'a, 'b> {
         };
         let info = self.split.info[&key].clone();
         if info.off {
+            self.bs_turn(&key)?;
             if self.split_off_air(&info) {
                 self.gap(info.spec.length());
             }
         } else {
-            let t = self.letter(info.spec.arm)?;
             let start = self.sf.len();
             // BS を通る面は BS のブロックの面（腕の中の群から戻ったときも）
             let bs = info.parent.clone();
-            let out = self.in_node(&bs[info.pidx], |c| c.split_pass(&key, port, t))?;
+            let (out, _) = self.in_node(&bs[info.pidx], |c| c.bs_pass(&key, port, false))?;
             self.tag_split(&info.id, start);
             if out != A {
                 if !info.spec.branch(out).is_empty() {

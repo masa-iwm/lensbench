@@ -75,7 +75,7 @@ pub mod writeback;
 use edit_spec::{BlockRef, EditOp, Ref};
 pub use edit_spec::{EndSurf, SurfAt, SurfaceOp};
 pub use splitter::{
-    paths, paths_cached, splitter_frames, Arm, At, PbsSpec, Ports, SplitFace, SplitForm,
+    paths, paths_cached, splitter_frames, Arm, At, BsFace, PbsSpec, Ports, SplitFace, SplitForm,
     SplitterSpec, RING_TRIPS,
 };
 use splitter::{Level, SplitState};
@@ -144,7 +144,7 @@ pub mod zmx_links;
 #[doc(hidden)]
 pub mod zmx_wrap;
 pub use back::*;
-pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole};
+pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole, TurnFace};
 pub use block_access::name_groups;
 pub use blocks::*;
 pub use catalog::*;

@@ -286,7 +286,7 @@ pub(crate) enum NscAct {
     /// 組合せに迷光の光束を足す（BS の経路・玉の面で折り返す面の並び）
     AddBeam {
         path: Option<String>,
-        turn: Vec<lensbench_project::edit_ops::BlockFace>,
+        turn: Vec<lensbench_project::TurnFace>,
     },
     /// ゴーストの順次の系（書き出した .zmx）を開く
     Open(std::path::PathBuf),
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(turn.len(), 1);
         assert_eq!(
             (turn[0].block.as_str(), turn[0].surface, turn[0].pass),
-            ("L1", 1, 0)
+            ("L1", Some(1), 0)
         );
         // 2 回以上の折り返しは並び
         let two = json!({"kind": "beam", "path": null,
@@ -545,7 +545,10 @@ mod tests {
             panic!("{two}");
         };
         assert_eq!(path, None);
-        assert_eq!(turn.iter().map(|t| t.surface).collect::<Vec<_>>(), [1, 0]);
+        assert_eq!(
+            turn.iter().map(|t| t.surface).collect::<Vec<_>>(),
+            [Some(1), Some(0)]
+        );
         let g = json!({"kind": "ghost", "system": "system", "a": 5, "b": 3, "file": "/tmp/ghost_5_3.zmx"});
         assert_eq!(
             sequential_act(&g),

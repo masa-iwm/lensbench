@@ -153,7 +153,7 @@ fn beam_names_are_checked() {
         (r#"{"beams": [{"name": "a", "path": "TX"}]}"#, "beam a:"),
         (
             r#"{"beams": [{"name": "a", "turn": {"block": "L", "surface": 0, "back": true}}]}"#,
-            "beam a: turn takes a lens surface as numbered on the way out",
+            "unknown field `back`",
         ),
     ] {
         let e = with(extra);
@@ -392,6 +392,157 @@ fn turn_errors() {
     ] {
         let e = turned(turn, "").map(|_| ()).unwrap_err();
         assert!(e.contains(want), "{turn}: {e}");
+    }
+}
+
+/// tests/splitter の系 name の blocks に edit を当て、光束 g（path と turn）を足して展開する
+fn bs_turned(
+    name: &str,
+    path: &str,
+    turn: &str,
+    edit: impl Fn(&mut serde_json::Value),
+) -> Result<System, String> {
+    let txt = std::fs::read_to_string(root().join(format!("tests/splitter/{name}.json"))).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    v.as_object_mut().unwrap().remove("path");
+    edit(&mut v["blocks"]);
+    v["beams"] = serde_json::from_str(&format!(
+        r#"[{{"name": "g", "path": "{path}", "turn": {turn}}}]"#
+    ))
+    .unwrap();
+    let p = Project::from_json(&v.to_string()).map_err(|e| e.to_string())?;
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: Some("g"),
+            ..Default::default()
+        },
+    )
+    .map(|x| x.system)
+    .map_err(|e| e.to_string())
+}
+
+/// BS の面の turn の誤り: 面の書き方、分ける面、BS の形にない面、その回に当たらない面、並びの途中、理想面・OFF・群の中
+#[test]
+fn bs_turn_errors() {
+    let none = |_: &mut serde_json::Value| {};
+    for (name, path, turn, want) in [
+        (
+            "mich_RT",
+            "T",
+            r#"{"block": "BS", "surface": 0}"#,
+            "block BS is a BS, so write the face",
+        ),
+        (
+            "mich_RT",
+            "T",
+            r#"{"block": "BS", "surface": 0, "face": "a"}"#,
+            "a turn takes either surface (a lens) or face (a BS)",
+        ),
+        (
+            "mich_RT",
+            "TT",
+            r#"[{"block": "BS", "face": "b"}, {"block": "BS", "face": "a"}]"#,
+            "a turn at a BS face must be the last turn",
+        ),
+        (
+            "plate_T",
+            "T",
+            r#"{"block": "BS", "face": "front"}"#,
+            "face front: the face splits the beam",
+        ),
+        (
+            "mich_RT",
+            "T",
+            r#"{"block": "BS", "face": "front"}"#,
+            "a cube has the faces a, b, c and d",
+        ),
+        (
+            "mich_RT",
+            "T",
+            r#"{"block": "BS", "face": "c"}"#,
+            "face c: the beam doesn't meet the face on this pass (it goes from port A to port B)",
+        ),
+        (
+            "plate_T",
+            "R",
+            r#"{"block": "BS", "face": "back"}"#,
+            "(it goes from port A to port C)",
+        ),
+        (
+            "mich_RT",
+            "T",
+            r#"{"block": "BS", "face": "b", "pass": 9}"#,
+            "turn 1: BS BS face b (pass 9) is not on the path",
+        ),
+    ] {
+        let e = bs_turned(name, path, turn, none).map(|_| ()).unwrap_err();
+        assert!(e.contains(want), "{name} {turn}: {e}");
+    }
+    let bs = |b: &mut serde_json::Value| b.as_array_mut().unwrap().pop().unwrap();
+    let face = r#"{"block": "BS", "face": "a"}"#;
+    // 理想面
+    let e = bs_turned("mich_RT", "T", face, |b| b[2]["form"] = "ideal".into()).unwrap_err();
+    assert!(e.contains("an ideal BS has no faces"), "{e}");
+    // OFF
+    let e = bs_turned("plate_T", "T", face, |b| b[2]["on"] = false.into()).unwrap_err();
+    assert!(e.contains("face a: the BS is OFF"), "{e}");
+    // 群の中
+    let e = bs_turned("mich_RT", "T", face, |b| {
+        let x = bs(b);
+        b.as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"type": "group", "blocks": [x]}));
+    })
+    .unwrap_err();
+    assert!(e.contains("a BS inside a group can't be turned in"), "{e}");
+    // 分岐の無い BS へ戻る道で入り、B から出る（戻った先を置けない）
+    let e = bs_turned(
+        "plate_T",
+        "TT",
+        r#"{"block": "BS", "face": "back", "pass": 1}"#,
+        |b| {
+            b.as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({"type": "mirror", "back": true, "surface": {"semi": 20}}));
+        },
+    )
+    .unwrap_err();
+    assert!(e.contains("leaves by port"), "{e}");
+}
+
+/// BS の面の turn: キューブの入口の面 a で返すと来た道を戻り、像は物体の側。分岐の無い平板の裏で返すと、後ろの
+/// ブロックが出た口（T で C、R で B）の先に続く
+#[test]
+fn bs_turn_paths() {
+    let none = |_: &mut serde_json::Value| {};
+    let s = bs_turned("mich_RT", "", r#"{"block": "BS", "face": "a"}"#, none).unwrap();
+    let mirrors: Vec<_> = s.surfaces.iter().filter(|d| d.is_mirror()).collect();
+    assert_eq!(mirrors.len(), 1);
+    assert_eq!(mirrors[0].reflect.as_ref().unwrap().mat, "N-BK7");
+    for (path, port) in [("TT", "C"), ("TR", "B")] {
+        let s = bs_turned("plate_T", path, r#"{"block": "BS", "face": "back"}"#, none).unwrap();
+        // 裏の中からの反射（反対側は空気）と、R なら表の中からの反射
+        let refl: Vec<&str> = s
+            .surfaces
+            .iter()
+            .filter_map(|d| d.reflect.as_ref())
+            .map(|r| r.mat.as_str())
+            .collect();
+        let want: &[&str] = if port == "C" {
+            &["AIR"]
+        } else {
+            &["AIR", "AIR"]
+        };
+        assert_eq!(refl, want, "{path}");
+        // 後ろの玉まで続く
+        assert!(
+            s.surfaces.iter().any(|d| d.mat.glass() == Some("N-BK7")
+                && d.reflect.is_none()
+                && !d.comment.contains("BS")),
+            "{path}"
+        );
     }
 }
 

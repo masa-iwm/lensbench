@@ -5,6 +5,11 @@
 
 ## 次の版（v0.25.0 の後）
 
+### Rust の API
+- 光束の折り返し `lensbench_project::Beam` の `turn`・`Project` の `turn` の型を `BlockFace` から `TurnFace` に変えた（BS の面
+  `face` を足し、`surface` は `Option<usize>`。`coordbrk`・`back` は無い）。玉の面は `TurnFace::lens(id, i)` で作る。
+  `turn_points` と `Opened::turns` も `TurnFace`。ファイルの書き方は変わらない（`turn` に `back`・`coordbrk` を書くと、前と同じく誤り）
+
 ## v0.24.0 の後・v0.25.0 まで
 
 - カタログのカメラの品（ユーザーカタログの `camera`）の `cover_glass: {"thickness_mm": t, "glass": g}` は

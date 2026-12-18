@@ -450,9 +450,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
 }
 
 /// 面ごとの、玉の面の書き方（[`lensbench_analysis::Source::lens_faces`]）
-fn turn_keys(
-    turns: &[Option<lensbench_project::edit_spec::BlockFace>],
-) -> Vec<Option<serde_json::Value>> {
+fn turn_keys(turns: &[Option<lensbench_project::TurnFace>]) -> Vec<Option<serde_json::Value>> {
     turns
         .iter()
         .map(|t| t.as_ref().and_then(|b| serde_json::to_value(b).ok()))

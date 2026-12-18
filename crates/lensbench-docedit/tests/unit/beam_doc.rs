@@ -42,7 +42,10 @@ fn beam_and_finish_ops_give_the_expected_documents() {
             state: p.states.first().map(|s| s.name.clone()),
             role: Some(BeamRole::Sample),
             source: None,
-            turn: lenses.first().map(|l| vec![face(l, 1)]).unwrap_or_default(),
+            turn: lenses
+                .first()
+                .map(|l| vec![lensbench_project::TurnFace::lens(l.as_str(), 1)])
+                .unwrap_or_default(),
             analyze: false,
         });
         let fewer: Vec<Beam> = p.beams.iter().skip(1).cloned().collect();

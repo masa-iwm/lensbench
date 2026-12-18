@@ -119,7 +119,7 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
     "_Solve": ("A solve (what is \"t\" thickness or \"c\" curvature, other the other surface)",
                {"surf": "int", "what": "str", "kind": "str", "value": "float", "param": "float", "other": "int | None"},
                {}),
-    "_Beam": ("A beam of a project file (System.beams; turn has block, surface and pass when not 0, a list for two or more turns)",
+    "_Beam": ("A beam of a project file (System.beams; turn has block, surface or face and pass when not 0, a list for two or more turns)",
               {"name": "str", "path": "str | None", "state": "str | None", "role": "str | None",
                "turn": "dict[str, Any] | list[dict[str, Any]] | None", "analyze": "bool"}, {}),
     "_BeamRow": ("A row of the beam table (transmission is a dict with error when it can't be computed)",

@@ -912,7 +912,7 @@ pub struct Project {
     /// 当てた光束の `turn`（[`Beam::turn`]、折り返す順）。[`Project::with_state`] で光束から写す（ファイルには書かない）
     #[serde(skip)]
     #[schemars(skip)]
-    pub turn: Vec<crate::edit_spec::BlockFace>,
+    pub turn: Vec<crate::beams::TurnFace>,
     /// 機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPlacement>,

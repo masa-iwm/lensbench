@@ -18,6 +18,38 @@ pub enum BeamRole {
     Stray,
 }
 
+/// 光束の `turn` で折り返す面（[`Beam::turn`]）: 玉・取り込みの面 `{"block": id, "surface": i}` か、BS の面
+/// `{"block": id, "face": "b"}` のどちらか 1 つ
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TurnFace {
+    /// ブロックの id。取り込み（`import`）の中のブロックは道 `取り込み/ブロック` で指せる（取り込んだプロジェクト・
+    /// カタログの品の中。入れ子の取り込みは `T/U/L2`）
+    pub block: String,
+    /// 玉・取り込みの面の番号（0 始まり、往路の番号。座標ブレークは数えない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<usize>,
+    /// BS の面（キューブは口の面 `a`〜`d`、平板は `front`・`back`。分ける面は指せない。その反射は経路の文字 R）。
+    /// 折り返した後に出る口は経路の文字で選ぶ（BS の中で反射すると分ける面をもう一度通る）。並びの最後の 1 つだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<crate::splitter::BsFace>,
+    /// 前の折り返しから何回目にそのブロックを通るときか（0 始まり）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub pass: usize,
+}
+
+impl TurnFace {
+    /// 玉・取り込みの面
+    pub fn lens(block: impl Into<String>, surface: usize) -> TurnFace {
+        TurnFace {
+            block: block.into(),
+            surface: Some(surface),
+            face: None,
+            pass: 0,
+        }
+    }
+}
+
 /// 光束（[`Project::beams`]）: ビームスプリッターの経路 1 本に名前を付けたもの。経路を選ぶだけで、分岐比・膜・偏光は
 /// 追跡で決まる。名前は状態の名前と同じ所（`--state`、干渉の光束など）で引ける
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -37,18 +69,19 @@ pub struct Beam {
     /// 光源の id（[`Project::sources`]、光量の通し計算）。省略で光源が 1 つならそれ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// 玉の面での部分反射で折り返す（ゴーストの経路、干渉計の裏面反射など）。面の反射は境界（膜込み）の反射。
+    /// 玉・BS の面での部分反射で折り返す（ゴーストの経路、干渉計の裏面反射など）。面の反射は境界（膜込み）の反射。
     /// 1 つ（オブジェクト）か並び: 1 つ目は往路で、2 つ目は戻る道で、3 つ目はまた往路で…と向きを替えながら順に
     /// 折り返す。戻りは鏡の `back` と同じく前のブロックをたどり、BS では経路の文字で口を選ぶ。戻ったまま終われば
-    /// 戻った先で、往路で終われば並びの終わりで系は終わる（像面）。玉（`lens` ブロック）の面だけ。`pass` は前の
-    /// 折り返しからその向きで何回目にそのブロックを通るか（折り返した玉の中を続けて通るのは 0）
+    /// 戻った先で、往路で終われば並びの終わりで系は終わる（像面）。玉（`lens` ブロック）・取り込みの面と、BS の
+    /// 分けない面（[`TurnFace::face`]、並びの最後の 1 つだけ）。`pass` は前の折り返しからその向きで何回目にその
+    /// ブロックを通るか（折り返した玉の中を続けて通るのは 0。BS は向きによらず通った回数）
     #[serde(
         default,
         skip_serializing_if = "Vec::is_empty",
         with = "crate::beams::one_or_many"
     )]
     #[schemars(with = "crate::beams::TurnsSchema")]
-    pub turn: Vec<crate::edit_spec::BlockFace>,
+    pub turn: Vec<TurnFace>,
     /// 解析の既定の組に入れる（false で外す）
     #[serde(
         default = "crate::defaults::yes",
@@ -98,12 +131,28 @@ impl Project {
             if let Some(path) = &b.path {
                 crate::splitter::parse_path(path).map_err(|e| format!("beam {name}: {e}"))?;
             }
-            for t in &b.turn {
-                if t.back || t.coordbrk {
-                    return Err(format!(
-                        "beam {name}: turn takes a lens surface as numbered on the way out (not back or coordbrk)"
-                    )
-                    .into());
+            for (k, t) in b.turn.iter().enumerate() {
+                match (t.surface, t.face) {
+                    (Some(_), Some(_)) | (None, None) => {
+                        return Err(format!(
+                            "beam {name}: a turn takes either surface (a lens) or face (a BS)"
+                        )
+                        .into())
+                    }
+                    (None, Some(_)) if k + 1 < b.turn.len() => {
+                        return Err(format!(
+                            "beam {name}: a turn at a BS face must be the last turn"
+                        )
+                        .into())
+                    }
+                    (None, Some(_)) if t.block.contains('/') => {
+                        return Err(format!(
+                            "beam {name}: a turn at a BS face can't be in an import ({})",
+                            t.block
+                        )
+                        .into())
+                    }
+                    _ => {}
                 }
                 if t.block.is_empty() {
                     return Err(format!("beam {name}: turn needs a block id").into());
@@ -218,11 +267,8 @@ pub fn face_surfaces(
 }
 
 /// 展開した系の面ごとの、光束の `turn` で指せる玉（`lens` ブロック）・取り込み（`import`）の面（id のあるブロック、往路の面だけ。BS の腕の
-/// 中の玉も）。map は展開の面の出どころ（[`crate::Expansion::map`]）
-pub fn turn_points(
-    p: &Project,
-    map: &[crate::SurfOrigin],
-) -> Vec<Option<crate::edit_spec::BlockFace>> {
+/// 中の玉も）と BS の分けない面。map は展開の面の出どころ（[`crate::Expansion::map`]）
+pub fn turn_points(p: &Project, map: &[crate::SurfOrigin]) -> Vec<Option<TurnFace>> {
     fn find<'x>(blocks: &'x [crate::Block], id: &str) -> Option<&'x crate::Block> {
         for b in blocks {
             if crate::block_id(b) == id {
@@ -247,6 +293,20 @@ pub fn turn_points(
             if o.back || o.placed {
                 return None;
             }
+            // BS の分けない面: 面の名前と、BS を通った回数（向きによらない）
+            if let Some(face) = o.bs_face {
+                let id = o.blocks.iter().find(|id| {
+                    matches!(find(&p.blocks, id), Some(crate::Block::Splitter { .. }))
+                })?;
+                let runs = crate::block_runs(map, id, None);
+                let pass = runs.iter().position(|r| r[0] <= j && j <= r[1])?;
+                return Some(TurnFace {
+                    block: id.clone(),
+                    surface: None,
+                    face: Some(face),
+                    pass,
+                });
+            }
             // 折り返せるのは玉と取り込みの面（取り込みの中の座標ブレークは面に数えない）
             let cb = |i: usize| map[i].face.as_ref().is_some_and(|f| f.cb);
             if cb(j) {
@@ -263,12 +323,9 @@ pub fn turn_points(
             let surface = (runs[pass][0]..j)
                 .filter(|&i| !map[i].placed && !cb(i))
                 .count();
-            Some(crate::edit_spec::BlockFace {
-                block: id.clone(),
-                surface,
-                coordbrk: false,
-                back: false,
+            Some(TurnFace {
                 pass,
+                ..TurnFace::lens(id.clone(), surface)
             })
         })
         .collect()
@@ -276,15 +333,8 @@ pub fn turn_points(
 
 /// 光束の `turn`: 1 つならオブジェクト、2 つ以上なら並びで書く（1 つの折り返しの前のファイルと同じ形）
 pub(crate) mod one_or_many {
-    use crate::edit_spec::BlockFace;
+    use super::TurnFace as BlockFace;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum OneOrMany {
-        One(BlockFace),
-        Many(Vec<BlockFace>),
-    }
 
     pub(crate) fn serialize<S: Serializer>(v: &[BlockFace], s: S) -> Result<S::Ok, S::Error> {
         match v {
@@ -293,12 +343,18 @@ pub(crate) mod one_or_many {
         }
     }
 
+    // 1 つか並びかを値の形で分けて読む（untagged では面の欄の誤りが「どの形にも合わない」になる）
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<BlockFace>, D::Error> {
-        Ok(match Option::<OneOrMany>::deserialize(d)? {
-            None => Vec::new(),
-            Some(OneOrMany::One(x)) => vec![x],
-            Some(OneOrMany::Many(v)) => v,
-        })
+        use serde::de::Error;
+        match Option::<serde_json::Value>::deserialize(d)? {
+            None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+            Some(v @ serde_json::Value::Array(_)) => {
+                serde_json::from_value(v).map_err(D::Error::custom)
+            }
+            Some(v) => serde_json::from_value(v)
+                .map(|x| vec![x])
+                .map_err(D::Error::custom),
+        }
     }
 }
 
@@ -308,8 +364,8 @@ pub(crate) mod one_or_many {
 #[serde(untagged)]
 #[allow(dead_code)]
 pub(crate) enum TurnsSchema {
-    One(crate::edit_spec::BlockFace),
-    Many(Vec<crate::edit_spec::BlockFace>),
+    One(TurnFace),
+    Many(Vec<TurnFace>),
     None(()),
 }
 

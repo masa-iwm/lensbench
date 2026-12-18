@@ -163,6 +163,8 @@ pub struct SurfOrigin {
     pub(crate) part: Option<(usize, usize)>,
     /// 偏心・傾きのある玉の面で 1 回だけ折り返したときの、玉の面の番号（往復の同じ面をつなぐ、[`crate::twins`]）
     pub(crate) lens_face: Option<usize>,
+    /// BS の分けない面なら、その面（光束の `turn` で指す名前。[`crate::turn_points`]）
+    pub(crate) bs_face: Option<crate::BsFace>,
     /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）
     pub outline: Option<std::sync::Arc<crate::solid::Outline>>,
 }
@@ -517,7 +519,7 @@ pub(crate) fn expand_body(
     }
     if let Some(e) = c.turn.left_over() {
         // 経路を探すとき、光束の折り返しが 1 つも無い経路（折り返す玉が BS のほかの腕）は光束の経路でない
-        if search && c.turn.turned.is_empty() {
+        if search && c.turn.count() == 0 {
             return Ok(Walk::Over);
         }
         return Err(e.into());

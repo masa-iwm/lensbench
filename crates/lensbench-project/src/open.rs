@@ -133,7 +133,7 @@ pub struct Opened {
     /// [`crate::retarget::Retarget`]）。プロジェクトでなければ空
     pub faces: Vec<Option<crate::FaceId>>,
     /// 面ごとの、光束の `turn` で指せる玉の面（[`crate::turn_points`]）。プロジェクトでなければ空
-    pub turns: Vec<Option<crate::edit_spec::BlockFace>>,
+    pub turns: Vec<Option<crate::beams::TurnFace>>,
     /// 面ごとの、面を足したいちばん内の id のあるブロックと、鏡の `back` で復路にたどった面か（光量の通し計算の
     /// 行）。物体面・像面・id の無いブロックの面は None。プロジェクトでなければ空
     pub owners: Vec<Option<(String, bool)>>,

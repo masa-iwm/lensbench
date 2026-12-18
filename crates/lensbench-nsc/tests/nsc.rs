@@ -381,6 +381,68 @@ fn splitter_branches_match_the_bs_paths() {
     assert!(n > 0);
 }
 
+/// BS の面で折り返す光束（`turn` の `face`）の枝が非順次の枝と同じ所・向き・光路長を通る: キューブの外からの反射
+/// （入口の面 a・戻りで入る面 b）、中からの反射の後の口（経路の次の文字で A・D・C）、平板の裏の中からの反射（T で
+/// C の側、R でもう 1 往復して B の側）、分けない表を外から返す平板
+#[test]
+fn bs_face_turns_match_the_branches() {
+    let cases = [
+        (
+            "mich_RT",
+            r#"[{"name": "a", "turn": {"block": "BS", "face": "a"}},
+                {"name": "bTT", "path": "TT", "turn": {"block": "BS", "face": "b"}},
+                {"name": "bTR", "path": "TR", "turn": {"block": "BS", "face": "b"}},
+                {"name": "cRT", "path": "RT", "turn": {"block": "BS", "face": "c"}},
+                {"name": "cRR", "path": "RR", "turn": {"block": "BS", "face": "c"}},
+                {"name": "b1", "path": "TR", "turn": {"block": "BS", "face": "b", "pass": 1}},
+                {"name": "d1", "path": "TRTT", "turn": {"block": "BS", "face": "d", "pass": 1}}]"#,
+        ),
+        (
+            "plate_T",
+            r#"[{"name": "TT", "path": "TT", "turn": {"block": "BS", "face": "back"}},
+                {"name": "TR", "path": "TR", "turn": {"block": "BS", "face": "back"}}]"#,
+        ),
+        (
+            "plate_back_R",
+            r#"[{"name": "front", "turn": {"block": "BS", "face": "front"}}]"#,
+        ),
+    ];
+    let c = Coatings {
+        file: lensbench_core::coating::CoatingFile::load(&root().join("tests/splitter/LBBS.DAT"))
+            .unwrap(),
+        ..Default::default()
+    };
+    for (name, beams) in cases {
+        let f = root().join(format!("tests/splitter/{name}.json"));
+        let mut v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("path");
+        v["beams"] = serde_json::from_str(beams).unwrap();
+        let p = Project::from_json(&v.to_string()).unwrap();
+        let env = Env::for_file(&f, &[root().join("tests/glass")], None);
+        for b in &p.beams {
+            let x = expand(
+                &p,
+                &env,
+                &ExpandOpts {
+                    state: Some(&b.name),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            // 分ける面でない BS の面の部分反射が 1 つ
+            let turned = x
+                .system
+                .surfaces
+                .iter()
+                .filter(|d| d.is_mirror() && d.reflect.is_some() && d.comment.ends_with("face"))
+                .count();
+            assert_eq!(turned, 1, "{name} {}", b.name);
+        }
+        assert!(project_paths(name, &p, &env, Some(&c)) > 0, "{name}");
+    }
+}
+
 fn check_budget(label: &str, b: &Budget, tol: f64) {
     let r = b.residual() / b.source;
     assert!(

@@ -2,8 +2,7 @@
 //! 値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
-use lensbench_project::edit_ops::BlockFace;
-use lensbench_project::{Beam, BeamRole, Project};
+use lensbench_project::{Beam, BeamRole, Project, TurnFace};
 
 pub(crate) mod finishes;
 use lensbench_gui_kit::i18n::{tr, trf};
@@ -65,7 +64,7 @@ fn new_name(has_state: impl Fn(&str) -> bool, v: &[Beam]) -> String {
 pub(crate) fn add_stray(
     p: &Project,
     path: Option<String>,
-    turn: Vec<BlockFace>,
+    turn: Vec<TurnFace>,
 ) -> Result<(String, Vec<lensbench_project::doc_ops::DocOp>), String> {
     let mut v = p.beams.clone();
     if let Some(b) = v
@@ -306,13 +305,7 @@ pub(super) fn tool_window(
 /// 折り返す面の欄: 折り返しごとに玉の id・面の番号（座標ブレークを除いて往路の番号で 0 から）・前の折り返しから
 /// 何回目か。向きは折り返すごとに往・復・往…と入れ替わる。「＋」で次の折り返しを足す
 fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
-    let face = |block: String| BlockFace {
-        block,
-        surface: 0,
-        coordbrk: false,
-        back: false,
-        pass: 0,
-    };
+    let face = |block: String| TurnFace::lens(block, 0);
     ui.vertical(|ui| {
         let mut drop = None;
         let n = b.turn.len();
@@ -340,17 +333,30 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
                 if block != now {
                     match (block, b.turn.get_mut(k)) {
                         (None, _) => drop = Some(k),
+                        // 一覧は玉だけ: BS の面の折り返しを選び直したら玉の面 0 にする
+                        (Some(id), Some(t)) if t.face.is_some() => {
+                            *t = TurnFace {
+                                pass: t.pass,
+                                ..TurnFace::lens(id, 0)
+                            }
+                        }
                         (Some(id), Some(t)) => t.block = id,
                         (Some(id), None) => b.turn.push(face(id)),
                     }
                 }
                 if let Some(t) = b.turn.get_mut(k) {
-                    ui.add(
-                        egui::DragValue::new(&mut t.surface)
-                            .range(0..=99)
-                            .prefix(format!("{} ", tr("Surface"))),
-                    )
-                    .on_hover_text(tr("Surface of the lens from 0"));
+                    if let Some(f) = t.face {
+                        ui.label(format!("{} {}", tr("Surface"), f.name()));
+                    } else {
+                        let mut s = t.surface.unwrap_or(0);
+                        ui.add(
+                            egui::DragValue::new(&mut s)
+                                .range(0..=99)
+                                .prefix(format!("{} ", tr("Surface"))),
+                        )
+                        .on_hover_text(tr("Surface of the lens from 0"));
+                        t.surface = Some(s);
+                    }
                     ui.add(
                         egui::DragValue::new(&mut t.pass)
                             .range(0..=9)
@@ -365,7 +371,8 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
         if let Some(k) = drop {
             b.turn.remove(k);
         }
-        if let Some(last) = b.turn.last().cloned() {
+        // BS の面の折り返しは並びの最後
+        if let Some(last) = b.turn.last().cloned().filter(|t| t.face.is_none()) {
             if ui
                 .small_button("+")
                 .on_hover_text(tr(
@@ -382,26 +389,24 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
 /// 「＋」で足す次の折り返しの既定: n 個目（0 始まり）の折り返し last の後に、その向きでたどれる面。
 /// 戻る道（n が奇数のあとの往路の逆）は last より手前の面（同じ玉の 1 つ前の面か、前の玉の面 0）、
 /// 往路は先の面（同じ玉の次の面）。同じ玉・面 0 のままだとたどれない組み合わせになる
-fn next_turn(last: &BlockFace, n: usize, lenses: &[String]) -> BlockFace {
-    let mut t = BlockFace {
-        pass: 0,
-        ..last.clone()
-    };
+fn next_turn(last: &TurnFace, n: usize, lenses: &[String]) -> TurnFace {
+    let s = last.surface.unwrap_or(0);
+    let mut t = TurnFace::lens(last.block.clone(), s);
     // n 個の折り返しのあと: n が奇数なら次は戻る道で折り返す（1 つ目は往路、2 つ目は戻る道…）
     let back = n % 2 == 1;
     if back {
-        if last.surface > 0 {
-            t.surface = last.surface - 1;
+        if s > 0 {
+            t.surface = Some(s - 1);
         } else if let Some(k) = lenses
             .iter()
             .position(|id| *id == last.block)
             .filter(|&k| k > 0)
         {
             t.block = lenses[k - 1].clone();
-            t.surface = 0;
+            t.surface = Some(0);
         }
     } else {
-        t.surface = last.surface + 1;
+        t.surface = Some(s + 1);
     }
     t
 }
@@ -431,13 +436,7 @@ mod tests {
                 state: None,
                 role: Some(BeamRole::Stray),
                 source: None,
-                turn: vec![BlockFace {
-                    block: "L1".into(),
-                    surface: 1,
-                    coordbrk: false,
-                    back: false,
-                    pass: 0,
-                }],
+                turn: vec![TurnFace::lens("L1", 1)],
                 analyze: false,
             },
         ];
@@ -471,14 +470,8 @@ mod tests {
         )
         .unwrap();
         p.beams.clear();
-        let t = BlockFace {
-            block: "L1".into(),
-            surface: 1,
-            coordbrk: false,
-            back: false,
-            pass: 0,
-        };
-        let add = |p: &mut Project, path: Option<&str>, turn: Vec<BlockFace>| {
+        let t = TurnFace::lens("L1", 1);
+        let add = |p: &mut Project, path: Option<&str>, turn: Vec<TurnFace>| {
             let (name, ops) = add_stray(p, path.map(String::from), turn).unwrap();
             let added = !ops.is_empty();
             *p = apply(p, &ops).unwrap();
@@ -496,8 +489,8 @@ mod tests {
         // 2 回の折り返しは別の光束で、プロジェクトには並びで書く
         let two = vec![
             t.clone(),
-            BlockFace {
-                surface: 0,
+            TurnFace {
+                surface: Some(0),
                 ..t.clone()
             },
         ];
@@ -521,22 +514,19 @@ mod tests {
     #[test]
     fn next_turn_defaults_to_a_reachable_surface() {
         let lenses: Vec<String> = ["L1", "L2"].map(String::from).to_vec();
-        let f = |block: &str, surface| BlockFace {
-            block: block.into(),
-            surface,
-            coordbrk: false,
-            back: false,
+        let f = |block: &str, surface| TurnFace {
             pass: 2,
+            ..TurnFace::lens(block, surface)
         };
         let t = next_turn(&f("L2", 1), 1, &lenses);
-        assert_eq!((t.block.as_str(), t.surface, t.pass), ("L2", 0, 0));
+        assert_eq!((t.block.as_str(), t.surface, t.pass), ("L2", Some(0), 0));
         let t = next_turn(&f("L2", 0), 1, &lenses);
-        assert_eq!((t.block.as_str(), t.surface), ("L1", 0));
+        assert_eq!((t.block.as_str(), t.surface), ("L1", Some(0)));
         // 前の玉が無ければ同じ面のまま
         let t = next_turn(&f("L1", 0), 1, &lenses);
-        assert_eq!((t.block.as_str(), t.surface), ("L1", 0));
+        assert_eq!((t.block.as_str(), t.surface), ("L1", Some(0)));
         // 2 つ折り返したあとは往路: 先の面
         let t = next_turn(&f("L1", 0), 2, &lenses);
-        assert_eq!((t.block.as_str(), t.surface), ("L1", 1));
+        assert_eq!((t.block.as_str(), t.surface), ("L1", Some(1)));
     }
 }

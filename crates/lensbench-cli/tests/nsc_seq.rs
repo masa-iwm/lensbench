@@ -91,6 +91,44 @@ fn turn_rows_are_beams() {
     );
 }
 
+/// キューブの BS のマイケルソン: BS の面（分けない面）で反射する経路は、その面で折り返す光束（`face`）。BS の中で
+/// 反射して分ける面をもう一度通る経路も、経路の文字と一緒に光束になる
+#[test]
+fn bs_face_rows_are_beams() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lb-nsc-bs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let txt = std::fs::read_to_string(format!("{root}/tests/splitter/mich_RT.json")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    // 膜のファイルの要らない分岐比で
+    let bs = v["blocks"][2].as_object_mut().unwrap();
+    bs.remove("ar");
+    bs.remove("coat");
+    bs.insert("ratio".into(), 0.5.into());
+    let f = dir.join("mich.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let f = f.display().to_string();
+    let mut a = vec!["nsc", &f];
+    a.extend(OPTS);
+    let k = a.iter().position(|x| *x == "--paths").unwrap();
+    a[k + 1] = "60";
+    let v = run(&a);
+    let rows = v["paths"].as_array().unwrap();
+    let faces: Vec<(&serde_json::Value, &serde_json::Value)> = rows
+        .iter()
+        .map(|r| &r["sequential"])
+        .filter(|q| q["kind"] == "beam" && q["turn"]["block"] == "BS")
+        .map(|q| (&q["path"], &q["turn"]["face"]))
+        .collect();
+    for want in [("TT", "b"), ("TR", "b"), ("RR", "c")] {
+        assert!(
+            faces.iter().any(|(p, f)| *p == want.0 && *f == want.1),
+            "{want:?}: {faces:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 鏡で折り返す系（往復）: 主の経路の鏡の反射を含む 3 回・5 回反射の経路もゴーストの行になり、その組はゴーストの
 /// 解析の一覧にある。鏡の面はゴーストの反射の面にならない（鏡で戻るだけの経路は none）
 #[test]
