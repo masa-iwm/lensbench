@@ -620,7 +620,10 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             // （FFT の大きさは核の一辺で決まる）
             let (sparse, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|t| {
                 let nnz = t.1.iter().filter(|v| **v != 0.0).count() as f64;
-                let (pw, ph) = (fast_len(w1 + t.2 - 1) as f64, fast_len(h1 + t.2 - 1) as f64);
+                let (pw, ph) = (
+                    crate::fft::smooth_len(w1 + t.2 - 1) as f64,
+                    crate::fft::smooth_len(h1 + t.2 - 1) as f64,
+                );
                 8.0 * nnz * (w1 * h1) as f64 <= pw * ph * (pw * ph).log2()
             });
             for (img, ker, n) in sparse {
@@ -791,23 +794,6 @@ fn bin_kernel(p: &crate::psf::Psf, pixel: f64) -> (usize, Vec<f64>) {
     (n, k)
 }
 
-/// 2・3・5 の積で m 以上の最小の数（FFT の速い長さ）
-fn fast_len(m: usize) -> usize {
-    let mut n = m.max(1);
-    loop {
-        let mut k = n;
-        for p in [2, 3, 5] {
-            while k.is_multiple_of(p) {
-                k /= p;
-            }
-        }
-        if k == 1 {
-            return n;
-        }
-        n += 1;
-    }
-}
-
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の組ごとの畳み込みの和（FFT、像の外は 0）。
 /// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
 /// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）
@@ -815,7 +801,10 @@ fn fast_len(m: usize) -> usize {
 pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f64> {
     use rayon::prelude::*;
     let nmax = items.iter().map(|t| t.2).max().unwrap_or(1);
-    let (pw, ph) = (fast_len(w + nmax - 1), fast_len(h + nmax - 1));
+    let (pw, ph) = (
+        crate::fft::smooth_len(w + nmax - 1),
+        crate::fft::smooth_len(h + nmax - 1),
+    );
     let (fwd, inv) = (
         crate::fft::Fft2::new(pw, ph, false),
         crate::fft::Fft2::new(pw, ph, true),

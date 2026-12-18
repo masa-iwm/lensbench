@@ -100,6 +100,9 @@ fn sampler_is_reproducible_and_correlated() {
         1
     )
     .is_err());
+    // 変数 0 個に空の相関行列を付けても空の抽選になる
+    let empty = Sampler::new(Vec::new(), Some(Vec::new()), 1).unwrap();
+    assert!(empty.draw(0).is_empty());
 }
 
 #[test]

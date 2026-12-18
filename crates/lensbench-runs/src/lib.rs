@@ -602,6 +602,9 @@ fn cholesky(c: &[Vec<f64>], n: usize) -> Result<Vec<Vec<f64>>> {
     if c.len() != n || c.iter().any(|r| r.len() != n) {
         invalid!("size of the correlation matrix ({n} × {n})");
     }
+    if n == 0 {
+        return Ok(Vec::new());
+    }
     for i in 0..n {
         if (c[i][i] - 1.0).abs() > 1e-12 {
             invalid!(
@@ -615,22 +618,13 @@ fn cholesky(c: &[Vec<f64>], n: usize) -> Result<Vec<Vec<f64>>> {
             }
         }
     }
-    let mut l = vec![vec![0.0; n]; n];
-    for i in 0..n {
-        for j in 0..=i {
-            let s: f64 = (0..j).map(|k| l[i][k] * l[j][k]).sum();
-            if i == j {
-                let d = c[i][i] - s;
-                if d <= 1e-14 {
-                    invalid!("the correlation matrix is not positive definite");
-                }
-                l[i][j] = d.sqrt();
-            } else {
-                l[i][j] = (c[i][j] - s) / l[j][j];
-            }
-        }
-    }
-    Ok(l)
+    let flat: Vec<f64> = c.iter().flat_map(|r| r.iter().copied()).collect();
+    let ch = lensbench_core::linalg::Cholesky::new(&flat, n).ok_or_else(|| {
+        lensbench_core::error::Error::Invalid(
+            "the correlation matrix is not positive definite".into(),
+        )
+    })?;
+    Ok(ch.lower().chunks(n).map(|r| r.to_vec()).collect())
 }
 
 /// 抽選: パラメータごとの分布（[`Draws`]）。値は公称値 + ずれ

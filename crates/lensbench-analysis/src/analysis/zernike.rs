@@ -13,45 +13,16 @@ pub enum ZernKind {
 
 /// 項 1..nterms の (n, m, cos なら true)
 pub fn zern_nm(kind: ZernKind, nterms: usize) -> Vec<(usize, usize, bool)> {
-    let mut out = Vec::new();
-    match kind {
-        ZernKind::Fringe => {
-            assert!(nterms <= 37, "Fringe Zernike has at most 37 terms");
-            for g in 0..6usize {
-                for m in (0..=g).rev() {
-                    let n = 2 * g - m;
-                    if m > 0 {
-                        out.push((n, m, true));
-                        out.push((n, m, false));
-                    } else {
-                        out.push((n, 0, true));
-                    }
-                }
-            }
-            out.push((12, 0, true));
-        }
-        ZernKind::Standard | ZernKind::Annular => {
-            let (mut j, mut n) = (1usize, 0usize);
-            while out.len() < nterms {
-                let mut m = n % 2;
-                while m <= n {
-                    if m == 0 {
-                        out.push((n, 0, true));
-                        j += 1;
-                    } else {
-                        for _ in 0..2 {
-                            out.push((n, m, j % 2 == 0));
-                            j += 1;
-                        }
-                    }
-                    m += 2;
-                }
-                n += 1;
-            }
-        }
+    let fringe = kind == ZernKind::Fringe;
+    if fringe {
+        assert!(nterms <= 37, "Fringe Zernike has at most 37 terms");
     }
-    out.truncate(nterms);
-    out
+    (1..=nterms)
+        .map(|j| {
+            let (n, m, c) = lensbench_core::freeform::zern_nm(j, fringe);
+            (n as usize, m as usize, c)
+        })
+        .collect()
 }
 
 #[doc(hidden)]
@@ -174,11 +145,8 @@ pub struct ZernBasis {
 impl ZernBasis {
     pub fn new(kind: ZernKind, nm: &[(usize, usize, bool)]) -> ZernBasis {
         ZernBasis::from_radial(nm, |n, m| {
-            let norm = if kind == ZernKind::Fringe {
-                1.0
-            } else {
-                (((n + 1) * if m > 0 { 2 } else { 1 }) as f64).sqrt()
-            };
+            let norm =
+                lensbench_core::freeform::radial_norm(n as u32, m as u32, kind != ZernKind::Fringe);
             radial_coef(n, m).into_iter().map(|c| c * norm).collect()
         })
     }
@@ -190,7 +158,7 @@ impl ZernBasis {
         let mut by_m: Vec<Option<Vec<Vec<f64>>>> = vec![None; nmax + 1];
         ZernBasis::from_radial(nm, |n, m| {
             let r = by_m[m].get_or_insert_with(|| annular_radials(nmax, m, eps));
-            let norm = (((n + 1) * if m > 0 { 2 } else { 1 }) as f64).sqrt();
+            let norm = lensbench_core::freeform::radial_norm(n as u32, m as u32, true);
             r[(n - m) / 2].iter().map(|c| c * norm).collect()
         })
     }
@@ -408,7 +376,21 @@ pub(super) fn zern_pass(
     v: &[f64],
     c: Option<&[f64]>,
 ) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    zern_pass_w(basis, px, py, v, None, c)
+}
+
+fn zern_pass_w(
+    basis: &ZernBasis,
+    px: &[f64],
+    py: &[f64],
+    v: &[f64],
+    sqrt_w: Option<&[f64]>,
+    c: Option<&[f64]>,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     use rayon::prelude::*;
+    if let Some(sw) = sqrt_w {
+        assert_eq!(sw.len(), v.len(), "weight length must match values");
+    }
     let n = basis.len();
     // 列の数と長さを 4 の倍数にして、足りない所は 0（積和に効かない）
     let np = n.div_ceil(4) * 4;
@@ -420,7 +402,20 @@ pub(super) fn zern_pass(
         let ld = len.div_ceil(4) * 4;
         let mut a = vec![0.0; ld * np];
         basis.eval_cols(&px[lo..hi], &py[lo..hi], &mut a, ld);
-        let mut r = v[lo..hi].to_vec();
+        let mut r: Vec<f64> = if let Some(sw) = sqrt_w {
+            for col in a.chunks_exact_mut(ld).take(n) {
+                for (ai, &wi) in col[..len].iter_mut().zip(&sw[lo..hi]) {
+                    *ai *= wi;
+                }
+            }
+            v[lo..hi]
+                .iter()
+                .zip(&sw[lo..hi])
+                .map(|(&vi, &wi)| vi * wi)
+                .collect()
+        } else {
+            v[lo..hi].to_vec()
+        };
         if let Some(c) = c {
             for (col, &cj) in a.chunks_exact(ld).zip(c) {
                 r.iter_mut().zip(col).for_each(|(ri, z)| *ri -= z * cj);
@@ -460,6 +455,47 @@ pub(super) fn zern_pass(
         }
     }
     (g, atr, r)
+}
+
+/// 点群 (px, py)（正規化瞳座標）での値 v の Zernike 最小二乗（重みなし、または平方根重み `sqrt_w` つき）。
+/// 正規方程式 (AᵀW A) c = AᵀW v を点の塊ごとに並列・固定順で足し（スレッド数によらず同じ値）、
+/// Cholesky + 残差による 1 回補正で解く（条件が悪いときは QR へ落とす）
+pub fn fit_zernike_points(
+    basis: &ZernBasis,
+    px: &[f64],
+    py: &[f64],
+    v: &[f64],
+    sqrt_w: Option<&[f64]>,
+) -> Vec<f64> {
+    let nt = basis.len();
+    let m = v.len();
+    let (g, atv, _) = zern_pass_w(basis, px, py, v, sqrt_w, None);
+    let normal = Cholesky::new(&g, nt).and_then(|ch| {
+        let mut c = ch.solve(&atv);
+        let (_, atr, _) = zern_pass_w(basis, px, py, v, sqrt_w, Some(&c));
+        let dc = ch.solve(&atr);
+        let cn = c.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let dn = dc.iter().map(|x| x * x).sum::<f64>().sqrt();
+        c.iter_mut().zip(&dc).for_each(|(x, d)| *x += d);
+        (dn.is_finite() && dn <= 1e-6 * cn.max(1e-300)).then_some(c)
+    });
+    match normal {
+        Some(c) => c,
+        None => {
+            let mut q = vec![0.0; m * nt];
+            let mut row = vec![0.0; nt];
+            let mut rhs = Vec::with_capacity(m);
+            for (i, (&x, &y)) in px.iter().zip(py).enumerate() {
+                basis.eval(x, y, &mut row, 1);
+                let wi = sqrt_w.map_or(1.0, |s| s[i]);
+                rhs.push(v[i] * wi);
+                for (j, &z) in row.iter().enumerate() {
+                    q[j * m + i] = z * wi;
+                }
+            }
+            lstsq_cols(q, m, &rhs)
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -579,34 +615,8 @@ pub fn zernike_with(
     }
     // 正規方程式 (AᵀA) c = Aᵀv を点の塊ごとに足し（塊の分け方と足す順は固定なので、値はスレッド数によらない）、
     // Cholesky で解いて残差で 1 回補正する（Zernike の項は円の上でほぼ直交なので条件数は小さい）
-    let nt = nm.len();
     let m = v.len();
-    let (g, atv, _) = zern_pass(&basis, &qx, &qy, &v, None);
-    // 正規方程式は条件数の 2 乗で効くので、Cholesky が通らない・補正が大きい（項数が格子に比べて多いなど）
-    // ときは QR で解き直す
-    let normal = Cholesky::new(&g, nt).and_then(|ch| {
-        let mut c = ch.solve(&atv);
-        let (_, atr, _) = zern_pass(&basis, &qx, &qy, &v, Some(&c));
-        let dc = ch.solve(&atr);
-        let cn = c.iter().map(|x| x * x).sum::<f64>().sqrt();
-        let dn = dc.iter().map(|x| x * x).sum::<f64>().sqrt();
-        c.iter_mut().zip(&dc).for_each(|(x, d)| *x += d);
-        (dn.is_finite() && dn <= 1e-6 * cn.max(1e-300)).then_some(c)
-    });
-    let c = match normal {
-        Some(c) => c,
-        None => {
-            let mut q = vec![0.0; m * nt];
-            let mut row = vec![0.0; nt];
-            for (i, (&x, &y)) in qx.iter().zip(&qy).enumerate() {
-                basis.eval(x, y, &mut row, 1);
-                for (j, &z) in row.iter().enumerate() {
-                    q[j * m + i] = z;
-                }
-            }
-            lstsq_cols(q, m, &v)
-        }
-    };
+    let c = fit_zernike_points(&basis, &qx, &qy, &v, None);
     let (_, _, res) = zern_pass(&basis, &qx, &qy, &v, Some(&c));
     // 重心基準: 1・px・py の最小二乗（QR、列優先）
     let q3: Vec<f64> = std::iter::repeat_n(1.0, m)

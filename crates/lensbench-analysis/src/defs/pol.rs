@@ -700,11 +700,7 @@ pub struct PolPhaseOut {
     pub warnings: Vec<String>,
 }
 
-/// 位相の差を −π〜π に
-fn wrap(a: f64) -> f64 {
-    let t = std::f64::consts::TAU;
-    a - t * (a / t).round()
-}
+use lensbench_core::phase::wrap_rad as wrap;
 
 pub(super) struct PolPhase;
 

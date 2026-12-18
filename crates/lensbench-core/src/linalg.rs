@@ -115,13 +115,23 @@ pub struct Cholesky {
 impl Cholesky {
     /// 分解する。対角の残り d が d ≤ 1e-14 · g_ii（正定値でない・条件数が 1e14 ほどを超える）なら None
     pub fn new(g: &[f64], n: usize) -> Option<Cholesky> {
+        Self::with_tol(g, n, 1e-14)
+    }
+
+    /// 対角の残りの相対許容を指定して分解する（rel_tol = 0.0 のときは d ≤ 0.0 で None）
+    pub fn with_tol(g: &[f64], n: usize, rel_tol: f64) -> Option<Cholesky> {
         let mut l = vec![0.0; n * n];
         for i in 0..n {
             for j in 0..=i {
                 let s: f64 = (0..j).map(|k| l[i * n + k] * l[j * n + k]).sum();
                 if i == j {
                     let d = g[i * n + i] - s;
-                    if !(d > 1e-14 * g[i * n + i].abs()) {
+                    let thr = if rel_tol == 0.0 {
+                        0.0
+                    } else {
+                        rel_tol * g[i * n + i].abs()
+                    };
+                    if !(d > thr) {
                         return None;
                     }
                     l[i * n + i] = d.sqrt();
@@ -131,6 +141,11 @@ impl Cholesky {
             }
         }
         Some(Cholesky { l, n })
+    }
+
+    /// 下三角因子 L（n × n、行優先）
+    pub fn lower(&self) -> &[f64] {
+        &self.l
     }
 
     /// g x = b を解く
@@ -257,6 +272,11 @@ impl Qr {
             }
         }
         Qr::from_cols(q, m)
+    }
+
+    /// 行の数
+    pub fn rows(&self) -> usize {
+        self.m
     }
 
     /// 列の数

@@ -25,6 +25,7 @@ mod mech;
 mod mem;
 mod newton2;
 mod par;
+mod phase;
 mod pickup;
 mod plugin;
 mod pupil;

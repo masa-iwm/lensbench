@@ -121,7 +121,7 @@ pub fn zern_nm(j: usize, fringe: bool) -> (u32, u32, bool) {
 }
 
 /// 項 (n, m) の規格化の係数（Standard は √(n + 1)・√(2(n + 1))、Fringe は 1）
-fn radial_norm(n: u32, m: u32, normalize: bool) -> f64 {
+pub fn radial_norm(n: u32, m: u32, normalize: bool) -> f64 {
     if !normalize {
         1.0
     } else if m == 0 {

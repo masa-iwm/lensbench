@@ -7,10 +7,27 @@
 //! - 将来の GPU の変換（像の模擬の畳み込み）はこの型の後ろに差し込む
 
 use lensbench_core::coating::C64;
-use lensbench_core::par::for_each_chunk_mut;
+use lensbench_core::par::{current_threads, for_each_chunk_mut, sequential};
 use rustfft::Fft;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
+
+/// m 以上の最小の 2・3・5 の積だけの整数（rustfft が速い長さ。例: 2·865 = 1730 → 1800）
+pub fn smooth_len(m: usize) -> usize {
+    let mut p = m.max(1);
+    loop {
+        let mut r = p;
+        for f in [2, 3, 5] {
+            while r.is_multiple_of(f) {
+                r /= f;
+            }
+        }
+        if r == 1 {
+            return p;
+        }
+        p += 1;
+    }
+}
 
 /// 大きさ n の 1 次元の FFT の計画（inverse なら逆変換、正規化なし）。作った計画は使い回す
 pub fn plan(n: usize, inverse: bool) -> Arc<dyn Fft<f64>> {
@@ -44,6 +61,9 @@ pub struct Fft2 {
 /// 転置の塊の一辺（キャッシュに収まる大きさ）
 const BLOCK: usize = 64;
 
+/// 転置の内側の小塊（L1 キャッシュの行・列の局所性用）
+const TILE: usize = 16;
+
 /// 並列にする格子の大きさの下限（小さい格子は逐次の方が速い）
 const PAR_MIN: usize = 1 << 14;
 
@@ -66,12 +86,24 @@ impl Fft2 {
     pub fn process_with(&self, a: &mut [C64], t: &mut Vec<C64>) {
         let (w, h) = (self.w, self.h);
         assert_eq!(a.len(), w * h, "FFT grid size");
-        let par = w * h >= PAR_MIN;
+        let par = w * h >= PAR_MIN && !sequential();
         let rows = |a: &mut [C64], n: usize, f: &dyn Fft<f64>| {
+            let sl = f.get_inplace_scratch_len();
             if par {
-                for_each_chunk_mut(a, n, |_, r| f.process(r));
+                let nt = current_threads().max(1);
+                let nrows = a.len() / n;
+                let chunk_rows = (nrows / (nt * 4)).max(1);
+                for_each_chunk_mut(a, chunk_rows * n, |_, chunk| {
+                    let mut scratch = vec![C64::new(0.0, 0.0); sl];
+                    for r in chunk.chunks_exact_mut(n) {
+                        f.process_with_scratch(r, &mut scratch);
+                    }
+                });
             } else {
-                a.chunks_exact_mut(n).for_each(|r| f.process(r));
+                let mut scratch = vec![C64::new(0.0, 0.0); sl];
+                for r in a.chunks_exact_mut(n) {
+                    f.process_with_scratch(r, &mut scratch);
+                }
             }
         };
         rows(a, w, &*self.row);
@@ -86,6 +118,70 @@ impl Fft2 {
         let mut t = Vec::new();
         self.process_with(a, &mut t);
     }
+
+    /// n × n の正方の格子 src を p × p（p ≥ n）にゼロ詰めした順方向 2 次元 FFT の結果を、
+    /// 転置された向き（`t[ix * p + iy]` = 元の (iy, ix)）で返す。
+    /// 行 n..p のゼロの帯を飛ばし、p × p の帯ごとの転置と列の FFT を組にしてキャッシュに載せる
+    pub fn forward_padded_transposed(src: &[C64], n: usize, p: usize) -> Vec<C64> {
+        assert_eq!(src.len(), n * n, "square FFT input size");
+        assert!(n <= p, "padded FFT size must be at least n");
+        let fft = plan(p, false);
+        let scratch_len = fft.get_inplace_scratch_len();
+        let par = p * p >= PAR_MIN && !sequential();
+
+        // 行 0..n だけ埋めれば残りの行 n..p は 0 のまま
+        let mut rows = vec![C64::new(0.0, 0.0); n * p];
+        if n > 0 {
+            let run_rows = |j0: usize, chunk: &mut [C64]| {
+                let mut scratch = vec![C64::new(0.0, 0.0); scratch_len];
+                for (dj, row) in chunk.chunks_exact_mut(p).enumerate() {
+                    let j = j0 + dj;
+                    row[..n].copy_from_slice(&src[j * n..j * n + n]);
+                    fft.process_with_scratch(row, &mut scratch);
+                }
+            };
+            if par {
+                let nt = current_threads().max(1);
+                let chunk_rows = (n / (nt * 4)).max(1);
+                for_each_chunk_mut(&mut rows, chunk_rows * p, |c, chunk| {
+                    run_rows(c * chunk_rows, chunk);
+                });
+            } else {
+                run_rows(0, &mut rows);
+            }
+        }
+
+        // n × p を p × p の転置の帯に写しながら、そのまま各行（元の列）を FFT する
+        let mut t = vec![C64::new(0.0, 0.0); p * p];
+        let band = |b: usize, d: &mut [C64]| {
+            let i0 = b * BLOCK;
+            let nx = d.len() / p;
+            for j0 in (0..n).step_by(BLOCK) {
+                let j1 = (j0 + BLOCK).min(n);
+                for dx0 in (0..nx).step_by(TILE) {
+                    let dx1 = (dx0 + TILE).min(nx);
+                    for j in j0..j1 {
+                        let sr = &rows[j * p + i0 + dx0..j * p + i0 + dx1];
+                        for (k, &v) in sr.iter().enumerate() {
+                            d[(dx0 + k) * p + j] = v;
+                        }
+                    }
+                }
+            }
+            let mut scratch = vec![C64::new(0.0, 0.0); scratch_len];
+            for row in d.chunks_exact_mut(p) {
+                fft.process_with_scratch(row, &mut scratch);
+            }
+        };
+        if par {
+            for_each_chunk_mut(&mut t, BLOCK * p, band);
+        } else {
+            t.chunks_mut(BLOCK * p)
+                .enumerate()
+                .for_each(|(b, d)| band(b, d));
+        }
+        t
+    }
 }
 
 /// src（幅 w・高さ h）を転置して dst（幅 h・高さ w）へ。塊ごとに写し、大きければ dst の行の帯を並列に
@@ -96,11 +192,13 @@ fn transpose(src: &[C64], dst: &mut [C64], w: usize, h: usize, par: bool) {
         let nx = d.len() / h;
         for y0 in (0..h).step_by(BLOCK) {
             let y1 = (y0 + BLOCK).min(h);
-            for dx in 0..nx {
-                let x = x0 + dx;
-                let dr = &mut d[dx * h..(dx + 1) * h];
+            for dx0 in (0..nx).step_by(TILE) {
+                let dx1 = (dx0 + TILE).min(nx);
                 for y in y0..y1 {
-                    dr[y] = src[y * w + x];
+                    let sr = &src[y * w + x0 + dx0..y * w + x0 + dx1];
+                    for (k, &v) in sr.iter().enumerate() {
+                        d[(dx0 + k) * h + y] = v;
+                    }
                 }
             }
         }
