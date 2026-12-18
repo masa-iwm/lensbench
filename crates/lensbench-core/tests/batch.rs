@@ -309,6 +309,24 @@ fn apertures_and_toroidal_match_scalar() {
     d.set_asph(vec![0.05, -0.03, 0.01, -0.015, 2e-4, -1e-4, 1.5e-4, 25.0]);
     let s = rx.build_raw().unwrap();
     check("A0+Irregular", &s, &px, &py);
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::Fresnel);
+    d.k = -0.5;
+    d.set_asph(vec![1e-4, -2e-6, 3e-9]);
+    let s = rx.build_raw().unwrap();
+    check("A0+Fresnel", &s, &px, &py);
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::Fresnel);
+    d.c = 0.22;
+    d.k = 0.5;
+    d.set_asph(vec![1e-4, -2e-6]);
+    let s = rx.build_raw().unwrap();
+    let vf = check("A0+Fresnel（法線が求まらない光線）", &s, &px, &py);
+    assert!(vf > base, "法線で止まる光線が増えていない（{vf} ≤ {base}）");
 }
 
 /// 少ない本数（1 本ずつの方へ回る）と、まとめ追跡の端の組

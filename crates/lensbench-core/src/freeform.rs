@@ -279,20 +279,54 @@ impl ZernSag {
         self.groups = ZPoly::from_groups(g.into_iter().map(|(m, cs, a)| ZGroup::new(m, cs, a)));
     }
 
-    /// [`ZernSag::eval`] の光線の組の版（追跡の内側用。光線ごとの値は同じビット）
     #[cfg_attr(not(debug_assertions), inline(always))]
-    pub(crate) fn eval_l<V: Lanes>(&self, x: V, y: V) -> (V, V, V) {
+    fn eval_chunks_l<V: Lanes, const NEED_Z: bool>(&self, x: V, y: V) -> (V, V, V) {
         if self.groups.heads.is_empty() {
             let zero = V::splat(0.0);
             return (zero, zero, zero);
         }
-        eval_groups_l(
+        if let (Some([x0, x1]), Some([y0, y1])) = (V::split8(x), V::split8(y)) {
+            let xs = [x0, x1];
+            let ys = [y0, y1];
+            let zero8 = crate::batch::lanes::plain::F::<8>::splat(0.0);
+            let mut z = [zero8; 2];
+            let mut zx = [zero8; 2];
+            let mut zy = [zero8; 2];
+            for i in 0..2 {
+                (z[i], zx[i], zy[i]) = eval_groups_l::<_, NEED_Z>(
+                    &self.groups,
+                    self.norm,
+                    self.extrapolate,
+                    xs[i] - self.dx,
+                    ys[i] - self.dy,
+                );
+            }
+            return (
+                V::join8(z[0], z[1]),
+                V::join8(zx[0], zx[1]),
+                V::join8(zy[0], zy[1]),
+            );
+        }
+        eval_groups_l::<V, NEED_Z>(
             &self.groups,
             self.norm,
             self.extrapolate,
             x - self.dx,
             y - self.dy,
         )
+    }
+
+    /// [`ZernSag::eval`] の光線の組の版（追跡の内側用。光線ごとの値は同じビット）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(crate) fn eval_l<V: Lanes>(&self, x: V, y: V) -> (V, V, V) {
+        self.eval_chunks_l::<V, true>(x, y)
+    }
+
+    /// [`ZernSag::eval_l`] の勾配 (∂/∂x, ∂/∂y) だけの版（法線の計算で不要な矢高 z を省く）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(crate) fn eval_grad_l<V: Lanes>(&self, x: V, y: V) -> (V, V) {
+        let (_, zx, zy) = self.eval_chunks_l::<V, false>(x, y);
+        (zx, zy)
     }
 
     /// Zernike の項の和と (∂/∂x, ∂/∂y)
@@ -441,9 +475,15 @@ fn horner_l<V: Lanes>(c: &[f64], x: V) -> (V, V) {
 }
 
 /// [`eval_groups`] の光線の組の版。同じ演算を同じ順に書いたもので、光線ごとの値は同じビット
-/// （正規化半径の外の光線は、計算した値を捨てて 0 にする）
+/// （正規化半径の外の光線は、計算した値を捨てて 0 にする）。`NEED_Z = false` のときは勾配だけ求め、矢高 z を省く
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) -> (V, V, V) {
+fn eval_groups_l<V: Lanes, const NEED_Z: bool>(
+    g: &ZPoly,
+    norm: f64,
+    extrapolate: bool,
+    x: V,
+    y: V,
+) -> (V, V, V) {
     let zero = V::splat(0.0);
     if !(norm > 0.0) {
         return (zero, zero, zero);
@@ -457,7 +497,9 @@ fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) 
     if let Some((h, rest)) = heads.split_first() {
         if h.m == 0 {
             let (pv, dq) = horner_l(&px[h.start as usize..h.end as usize], x2);
-            z += pv * 1.0;
+            if NEED_Z {
+                z += pv * 1.0;
+            }
             zu += u4 * dq * 1.0 + pv * 0.0;
             zv += v4 * dq * 1.0 + pv * 0.0;
             heads = rest;
@@ -480,7 +522,9 @@ fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) 
         } else {
             (wi, pi * mf, pr * mf)
         };
-        z += pv * a;
+        if NEED_Z {
+            z += pv * a;
+        }
         zu += u4 * dq * a + pv * au;
         zv += v4 * dq * a + pv * av;
     }
@@ -490,7 +534,11 @@ fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) 
     } else {
         let out = (u * u + v * v).gt(1.0);
         (
-            V::select(out, zero, z),
+            if NEED_Z {
+                V::select(out, zero, z)
+            } else {
+                zero
+            },
             V::select(out, zero, zu),
             V::select(out, zero, zv),
         )

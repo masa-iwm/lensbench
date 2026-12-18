@@ -8,7 +8,7 @@ use super::{ExtStep, LaneSink, Move, Plan, Sag};
 use crate::action::Act;
 use crate::math::*;
 use crate::shape::{Isect, Norm};
-use crate::surface::Aperture;
+use crate::surface::{Aperture, SurfType};
 use crate::trace::{self, RayOut, RayStatus};
 
 /// 異常光の道を進む板（複屈折材の板の Mode 1・3）の中の光線の状態（今の面の局所座標）
@@ -94,10 +94,8 @@ pub(super) fn conic_root_l<V: Lanes>(ff: V, gg: V, aa: V, disc: V, sig: f64) -> 
 }
 
 impl Sag {
-    /// [`trace::sag`] の光線ごと版
     #[cfg_attr(not(debug_assertions), inline(always))]
-    #[doc(hidden)]
-    pub(super) fn eval<V: Lanes>(&self, r2: V) -> (V, V) {
+    fn eval_with<V: Lanes, const NEED_Z: bool>(&self, r2: V) -> (V, V) {
         let c = self.c;
         let arg = V::splat(1.0) - r2 * self.kcc;
         let root = if c != 0.0 {
@@ -105,19 +103,38 @@ impl Sag {
         } else {
             V::splat(1.0)
         };
-        let mut z = r2 * c / (root + 1.0);
+        let mut z = if NEED_Z {
+            r2 * c / (root + 1.0)
+        } else {
+            V::splat(0.0)
+        };
         let mut dz = if c != 0.0 {
             sel(arg.gt(0.0), V::splat(c) / (root * 2.0), V::splat(f64::NAN))
         } else {
             V::splat(0.0)
         };
         for &(n, a, na) in &self.terms {
-            let p = powi_l(r2, n);
+            if NEED_Z {
+                let p = powi_l(r2, n);
+                z += p * a;
+            }
             let q = powi_l(r2, n - 1);
-            z += p * a;
             dz += q * na;
         }
         (z, dz)
+    }
+
+    /// [`trace::sag`] の光線ごと版
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub(super) fn eval<V: Lanes>(&self, r2: V) -> (V, V) {
+        self.eval_with::<V, true>(r2)
+    }
+
+    /// [`trace::sag`] の d z / d (r²) だけの光線ごと版
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn eval_dz<V: Lanes>(&self, r2: V) -> V {
+        self.eval_with::<V, false>(r2).1
     }
 }
 
@@ -243,9 +260,17 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         if !on_surf {
             match st.kind.isect {
                 Isect::Plane => {}
-                Isect::Newton => cold_freeform::isect_newton::<V, N, AVX2>(
-                    st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
-                ),
+                Isect::Newton => {
+                    if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe) {
+                        cold_freeform::isect_zernike_step::<V, N, AVX2>(
+                            st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
+                        );
+                    } else {
+                        cold_freeform::isect_newton::<V, N, AVX2>(
+                            st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
+                        );
+                    }
+                }
                 Isect::Std { asph } => {
                     let m: V::B = err.eq(0.0);
                     let c = d.c;
@@ -386,12 +411,19 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                     }
                     Norm::Asph => {
                         let r2 = pl[0] * pl[0] + pl[1] * pl[1];
-                        let (_, dz) = st.sag.eval(r2);
+                        let dz = st.sag.eval_dz(r2);
                         err = mark(err, !dz.is_finite() & err.eq(0.0), jf);
                         [dz * -2.0 * pl[0], dz * -2.0 * pl[1], one]
                     }
-                    Norm::Grad | Norm::Fresnel => {
-                        cold_freeform::norm_cold::<V, N, AVX2>(st, d, &pl, &mut err, jf)
+                    Norm::Grad => {
+                        if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe) {
+                            cold_freeform::norm_zernike_step::<V, N, AVX2>(st, d, &pl, &mut err, jf)
+                        } else {
+                            cold_freeform::norm_cold::<V, N, AVX2>(st, d, &pl, &mut err, jf)
+                        }
+                    }
+                    Norm::Fresnel => {
+                        cold_freeform::norm_fresnel_step::<V, N>(st, d, &pl, &mut err, jf)
                     }
                 };
                 let inv = one / (nvec[0] * nvec[0] + nvec[1] * nvec[1] + nvec[2] * nvec[2]).sqrt();

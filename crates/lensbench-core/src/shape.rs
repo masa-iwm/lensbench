@@ -138,10 +138,10 @@ impl Surface {
                 a: self.asph(),
                 cx: self.cx(),
             },
-            SurfType::ZernikeStd | SurfType::ZernikeFringe => Shape::Zernike {
-                base,
-                terms: self.zern(),
-            },
+            SurfType::ZernikeStd | SurfType::ZernikeFringe => {
+                let (base, terms) = self.zernike_parts();
+                Shape::Zernike { base, terms }
+            }
             SurfType::GridSag => Shape::GridSag {
                 base,
                 terms: self.zern(),
@@ -190,6 +190,20 @@ impl Surface {
             | SurfType::User
             | SurfType::CoordBrk => Shape::Plane,
         }
+    }
+
+    /// Zernike Sag（Standard・Fringe）の土台（c・k・偶数次係数）と項。
+    /// [`Surface::shape`] と追跡カーネル（[`crate::batch::kernel`]・[`crate::batch::cold_freeform`]）の双方で使う
+    #[inline(always)]
+    pub(crate) fn zernike_parts(&self) -> (Base<'_>, Option<&ZernSag>) {
+        (
+            Base {
+                c: self.c,
+                k: self.k,
+                a: self.asph(),
+            },
+            self.zern(),
+        )
     }
 
     /// 座標ブレーク（面ではなく、座標系だけを変える要素）

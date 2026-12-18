@@ -46,6 +46,7 @@ pub(super) trait ColdLanes: Lanes {
         s_tot: &mut Self,
         err: &mut Self,
     );
+    #[cfg(debug_assertions)]
     unsafe fn isect_zernike_avx2(
         st: &Step,
         c: f64,
@@ -98,6 +99,7 @@ pub(super) trait ColdLanes: Lanes {
         err: &mut Self,
         jf: f64,
     ) -> VL<Self>;
+    #[cfg(debug_assertions)]
     unsafe fn norm_zernike_avx2(
         sag: &Sag,
         terms: Option<&ZernSag>,
@@ -161,6 +163,7 @@ impl ColdLanes for One {
     ) {
         unreachable!("AVX2 dispatch is only for Wide")
     }
+    #[cfg(debug_assertions)]
     unsafe fn isect_zernike_avx2(
         _: &Step,
         _: f64,
@@ -225,6 +228,7 @@ impl ColdLanes for One {
     ) -> VL<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
+    #[cfg(debug_assertions)]
     unsafe fn norm_zernike_avx2(
         _: &Sag,
         _: Option<&ZernSag>,
@@ -291,6 +295,7 @@ impl ColdLanes for Wide {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_newton_avx2(st, d, pl, kl, nprev, opl, s_tot, err) };
     }
+    #[cfg(debug_assertions)]
     #[inline(always)]
     unsafe fn isect_zernike_avx2(
         st: &Step,
@@ -301,13 +306,8 @@ impl ColdLanes for Wide {
         kl: &VL<Self>,
         m: Self::B,
     ) -> (Self, Self::B) {
-        #[cfg(debug_assertions)]
         // 安全: AVX2・FMA があることを呼び出し元で保証する
-        unsafe {
-            cold_freeform::isect_zernike_avx2(st, c, k, terms, pl, kl, m)
-        }
-        #[cfg(not(debug_assertions))]
-        cold_freeform::isect_zernike_impl(st, c, k, terms, pl, kl, m)
+        unsafe { cold_freeform::isect_zernike_avx2(st, c, k, terms, pl, kl, m) }
     }
     #[inline(always)]
     unsafe fn isect_odd_asph_avx2(
@@ -372,6 +372,7 @@ impl ColdLanes for Wide {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::norm_cold_avx2(st, d, pl, err, jf) }
     }
+    #[cfg(debug_assertions)]
     #[inline(always)]
     unsafe fn norm_zernike_avx2(
         sag: &Sag,
@@ -380,13 +381,8 @@ impl ColdLanes for Wide {
         err: &mut Self,
         jf: f64,
     ) -> VL<Self> {
-        #[cfg(debug_assertions)]
         // 安全: AVX2・FMA があることを呼び出し元で保証する
-        unsafe {
-            cold_freeform::norm_zernike_avx2(sag, terms, pl, err, jf)
-        }
-        #[cfg(not(debug_assertions))]
-        cold_freeform::norm_zernike_impl(sag, terms, pl, err, jf)
+        unsafe { cold_freeform::norm_zernike_avx2(sag, terms, pl, err, jf) }
     }
     #[inline(always)]
     unsafe fn norm_grid_sag_avx2(

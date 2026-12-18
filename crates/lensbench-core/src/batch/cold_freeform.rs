@@ -12,26 +12,16 @@ use super::{Sag, Step};
 use crate::action::Action;
 use crate::freeform::{GridLanes, GridSag, ZernSag};
 use crate::math::*;
-use crate::shape::{Base, Irregular, Norm, Shape};
-use crate::surface::{SurfType, Surface};
+use crate::shape::{Irregular, Norm, Shape};
+use crate::surface::Surface;
 
-/// 面の形（Irregular は計画に前もって作ったもの、Zernike は `Surface::shape` 呼び出しを省く）
+/// 面の形（Irregular は計画に前もって作ったもの、Zernike は呼び出し元で先に分岐し [`Surface::zernike_parts`] を使う）
 #[inline(always)]
 fn step_shape<'s>(st: &Step, d: &'s Surface) -> Shape<'s> {
     if let Some(ir) = st.irr {
         return Shape::Irregular(ir);
     }
-    match d.typ() {
-        SurfType::ZernikeStd | SurfType::ZernikeFringe => Shape::Zernike {
-            base: Base {
-                c: d.c,
-                k: d.k,
-                a: d.asph(),
-            },
-            terms: d.zern(),
-        },
-        _ => d.shape(),
-    }
+    d.shape()
 }
 
 macro_rules! avx2_call {
@@ -120,17 +110,19 @@ fn irr_local_l<V: Lanes>(cone: &Sag, ir: &Irregular, x: V, y: V) -> (V, V, V) {
 /// Grid Sag の矢高と勾配の光線の組の版（[`Shape::sag`] の GridSag の枝と同じ演算: 偶数次非球面 + Zernike の項を組で、
 /// 格子の補間は光線ごとに）。格子の値のない点は NaN
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn grid_sag_l<V: Lanes>(
+fn grid_sag_l<V: Lanes, const NEED_Z: bool>(
     sag: &Sag,
     terms: Option<&ZernSag>,
     grid: Option<&mut GridLanes<V>>,
     x: V,
     y: V,
 ) -> (V, V, V) {
-    let (mut z, mut zx, mut zy) = zern_sag_l(sag, terms, x, y);
+    let (mut z, mut zx, mut zy) = zern_sag_l::<V, NEED_Z>(sag, terms, x, y);
     if let Some(g) = grid {
         let (a, ax, ay) = g.eval(x, y);
-        z += a;
+        if NEED_Z {
+            z += a;
+        }
         zx += ax;
         zy += ay;
     }
@@ -138,14 +130,31 @@ fn grid_sag_l<V: Lanes>(
 }
 
 /// Zernike の面の矢高と (∂z/∂x, ∂z/∂y) の光線の組の版（[`Shape::sag`] の Zernike の枝と同じ演算を同じ順に:
-/// 偶数次非球面 + Zernike の項）
+/// 偶数次非球面 + Zernike の項）。`NEED_Z = false` のときは勾配だけ求める
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn zern_sag_l<V: Lanes>(sag: &Sag, terms: Option<&ZernSag>, x: V, y: V) -> (V, V, V) {
-    let (z, dz) = sag.eval(x * x + y * y);
+fn zern_sag_l<V: Lanes, const NEED_Z: bool>(
+    sag: &Sag,
+    terms: Option<&ZernSag>,
+    x: V,
+    y: V,
+) -> (V, V, V) {
+    let r2 = x * x + y * y;
+    let (z, dz) = if NEED_Z {
+        sag.eval(r2)
+    } else {
+        (V::splat(0.0), sag.eval_dz(r2))
+    };
     let (mut z, mut zx, mut zy) = (z, dz * 2.0 * x, dz * 2.0 * y);
     if let Some(zs) = terms {
-        let (a, ax, ay) = zs.eval_l(x, y);
-        z += a;
+        let (a, ax, ay) = if NEED_Z {
+            zs.eval_l(x, y)
+        } else {
+            let (ax, ay) = zs.eval_grad_l(x, y);
+            (V::splat(0.0), ax, ay)
+        };
+        if NEED_Z {
+            z += a;
+        }
         zx += ax;
         zy += ay;
     }
@@ -198,7 +207,7 @@ macro_rules! newton_l {
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn isect_zernike_impl<V: Lanes>(
+fn isect_zernike_impl<V: Lanes>(
     st: &Step,
     c: f64,
     k: f64,
@@ -208,9 +217,12 @@ pub(super) fn isect_zernike_impl<V: Lanes>(
     m: V::B,
 ) -> (V, V::B) {
     let s = conic_isect_l(c, k, pl, kl, st.sig);
-    newton_l!(pl, kl, s, m, |x, y| zern_sag_l(&st.sag, terms, x, y))
+    newton_l!(pl, kl, s, m, |x, y| zern_sag_l::<V, true>(
+        &st.sag, terms, x, y
+    ))
 }
 
+#[cfg(debug_assertions)]
 #[inline(never)]
 fn isect_zernike_base<V: Lanes>(
     st: &Step,
@@ -364,7 +376,7 @@ fn isect_grid_sag_impl<V: Lanes>(
     // 反復の間は光線ごとの升目の係数を控えて使い回す
     let mut gl = grid.map(GridLanes::new);
     newton_l!(pl, kl, s0, m, |x, y| {
-        grid_sag_l(&st.sag, terms, gl.as_mut(), x, y)
+        grid_sag_l::<V, true>(&st.sag, terms, gl.as_mut(), x, y)
     })
 }
 
@@ -494,11 +506,6 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
     let jf = st.j as f64;
     let m: V::B = err.eq(0.0);
     let (s, bad) = match sh {
-        Shape::Zernike { base, terms } => avx2_call!(
-            AVX2,
-            V::isect_zernike_avx2(st, base.c, base.k, terms, pl, kl, m),
-            isect_zernike_base(st, base.c, base.k, terms, pl, kl, m)
-        ),
         Shape::OddAsphere { c, k, b } => avx2_call!(
             AVX2,
             V::isect_odd_asph_avx2(st, c, k, b, pl, kl, m),
@@ -525,7 +532,41 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
             return;
         }
     };
-    // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
+    // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まなくても進める（光線ごとの版と同じ）
+    *err = mark(*err, bad, jf);
+    *pl = sel3(m, axpy(*pl, *kl, s), *pl);
+    *opl = sel(m, *opl + *nprev * s, *opl);
+    *s_tot = sel(m, *s_tot + s, *s_tot);
+}
+
+/// Zernike Sag（Standard・Fringe）の交点。最適化ビルドではカーネルへ展開し呼び出し境界と構造体戻しを省き、
+/// debug では別関数にしてカーネルのスタックを抑える（形は [`Surface::shape`] と同じ [`Surface::zernike_parts`]）
+#[cfg_attr(not(debug_assertions), inline(always))]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn isect_zernike_step<V: ColdLanes, const N: usize, const AVX2: bool>(
+    st: &Step,
+    d: &Surface,
+    pl: &mut VL<V>,
+    kl: &VL<V>,
+    nprev: &V,
+    opl: &mut V,
+    s_tot: &mut V,
+    err: &mut V,
+) {
+    let (base, terms) = d.zernike_parts();
+    let jf = st.j as f64;
+    let m: V::B = err.eq(0.0);
+    #[cfg(debug_assertions)]
+    let (s, bad) = avx2_call!(
+        AVX2,
+        V::isect_zernike_avx2(st, base.c, base.k, terms, pl, kl, m),
+        isect_zernike_base(st, base.c, base.k, terms, pl, kl, m)
+    );
+    #[cfg(not(debug_assertions))]
+    let (s, bad) = {
+        let _ = AVX2;
+        isect_zernike_impl(st, base.c, base.k, terms, pl, kl, m)
+    };
     *err = mark(*err, bad, jf);
     *pl = sel3(m, axpy(*pl, *kl, s), *pl);
     *opl = sel(m, *opl + *nprev * s, *opl);
@@ -564,7 +605,7 @@ pub(super) unsafe fn isect_newton_avx2(
     isect_newton_impl::<Wide, { super::L }, true>(st, d, pl, kl, nprev, opl, s_tot, err);
 }
 
-/// ニュートン法による面との交点（Zernike・Odd Asphere・トロイダル・Grid Sag・Irregular・Tilted・その他）
+/// ニュートン法による面との交点（Odd Asphere・トロイダル・Grid Sag・Irregular・Tilted・その他。Zernike は [`isect_zernike_step`]）
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn isect_newton<V: ColdLanes, const N: usize, const AVX2: bool>(
@@ -587,18 +628,44 @@ pub(super) fn isect_newton<V: ColdLanes, const N: usize, const AVX2: bool>(
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn norm_zernike_impl<V: Lanes>(
+fn norm_zernike_impl<V: Lanes>(
     sag: &Sag,
     terms: Option<&ZernSag>,
     pl: &VL<V>,
     err: &mut V,
     jf: f64,
 ) -> VL<V> {
-    let (_, zx, zy) = zern_sag_l(sag, terms, pl[0], pl[1]);
+    let (_, zx, zy) = zern_sag_l::<V, false>(sag, terms, pl[0], pl[1]);
     *err = mark(*err, !(zx.is_finite() & zy.is_finite()) & err.eq(0.0), jf);
     [-zx, -zy, V::splat(1.0)]
 }
 
+/// Zernike Sag（Standard・Fringe）の法線（規格化前。形は [`Surface::shape`] と同じ [`Surface::zernike_parts`]）
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn norm_zernike_step<V: ColdLanes, const N: usize, const AVX2: bool>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    err: &mut V,
+    jf: f64,
+) -> VL<V> {
+    let (_, terms) = d.zernike_parts();
+    #[cfg(debug_assertions)]
+    {
+        avx2_call!(
+            AVX2,
+            V::norm_zernike_avx2(&st.sag, terms, pl, err, jf),
+            norm_zernike_base(&st.sag, terms, pl, err, jf)
+        )
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = AVX2;
+        norm_zernike_impl(&st.sag, terms, pl, err, jf)
+    }
+}
+
+#[cfg(debug_assertions)]
 #[inline(never)]
 fn norm_zernike_base<V: Lanes>(
     sag: &Sag,
@@ -633,7 +700,7 @@ fn norm_grid_sag_impl<V: Lanes>(
     jf: f64,
 ) -> VL<V> {
     let mut gl = grid.map(GridLanes::new);
-    let (_, zx, zy) = grid_sag_l(sag, terms, gl.as_mut(), pl[0], pl[1]);
+    let (_, zx, zy) = grid_sag_l::<V, false>(sag, terms, gl.as_mut(), pl[0], pl[1]);
     *err = mark(*err, !(zx.is_finite() & zy.is_finite()) & err.eq(0.0), jf);
     [-zx, -zy, V::splat(1.0)]
 }
@@ -794,10 +861,37 @@ fn norm_grad_scalar<V: Lanes, const N: usize>(
 }
 
 #[inline(never)]
-fn norm_fresnel<V: Lanes, const N: usize>(d: &Surface, pl: &VL<V>, err: &mut V, jf: f64) -> VL<V> {
+fn norm_fresnel_scalar<V: Lanes, const N: usize>(
+    d: &Surface,
+    pl: &VL<V>,
+    err: &mut V,
+    jf: f64,
+) -> VL<V> {
     match d.action() {
         Action::Fresnel(b) => lane_normal::<V, N>(pl, err, jf, |x, y| b.normal(x, y)),
         _ => unreachable!("Fresnel の法線は Fresnel の面だけ"),
+    }
+}
+
+/// Fresnel・Cylinder Fresnel の法線（規格化前）。
+/// 径方向の Fresnel（`SurfType::Fresnel`）は `st.sag` で光線の組のまま求め、Cylinder Fresnel はスカラーの別関数へ
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn norm_fresnel_step<V: Lanes, const N: usize>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    err: &mut V,
+    jf: f64,
+) -> VL<V> {
+    if d.typ() == crate::surface::SurfType::Fresnel {
+        let r2 = pl[0] * pl[0] + pl[1] * pl[1];
+        let dz = st.sag.eval_dz(r2);
+        let vx = dz * -2.0 * pl[0];
+        let vy = dz * -2.0 * pl[1];
+        *err = mark(*err, !(vx.is_finite() & vy.is_finite()) & err.eq(0.0), jf);
+        [vx, vy, V::splat(1.0)]
+    } else {
+        norm_fresnel_scalar::<V, N>(d, pl, err, jf)
     }
 }
 
@@ -813,11 +907,6 @@ fn norm_cold_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
         Norm::Grad => {
             let sh = step_shape(st, d);
             match sh {
-                Shape::Zernike { terms, .. } => avx2_call!(
-                    AVX2,
-                    V::norm_zernike_avx2(&st.sag, terms, pl, err, jf),
-                    norm_zernike_base(&st.sag, terms, pl, err, jf)
-                ),
                 Shape::GridSag { terms, grid, .. } => avx2_call!(
                     AVX2,
                     V::norm_grid_sag_avx2(&st.sag, terms, grid, pl, err, jf),
@@ -848,13 +937,6 @@ fn norm_cold_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
                 _ => norm_grad_scalar::<V, N>(&sh, pl, err, jf),
             }
         }
-        Norm::Fresnel => {
-            // スタックの 32 バイト整列を促し、Zernike のスピルを vmovapd にする
-            let mut err_loc = *err;
-            let nv = norm_fresnel::<V, N>(d, pl, &mut err_loc, jf);
-            *err = err_loc;
-            nv
-        }
         _ => flat(),
     }
 }
@@ -883,7 +965,7 @@ pub(super) unsafe fn norm_cold_avx2(
     norm_cold_impl::<Wide, { super::L }, true>(st, d, pl, err, jf)
 }
 
-/// 自由曲面・トロイダル・Tilted・Fresnel の法線（規格化前）
+/// 自由曲面・トロイダル・Tilted の法線（規格化前。Zernike は [`norm_zernike_step`]、Fresnel は [`norm_fresnel`]）
 #[inline(always)]
 pub(super) fn norm_cold<V: ColdLanes, const N: usize, const AVX2: bool>(
     st: &Step,

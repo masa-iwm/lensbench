@@ -66,6 +66,18 @@ pub trait Lanes:
     fn is_finite(self) -> Self::B {
         self.abs().lt(f64::INFINITY)
     }
+
+    /// 16 本の組なら 8 本ずつ 2 つに分ける（レジスタ退避を減らす。それ以外は None）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn split8(self) -> Option<[plain::F<8>; 2]> {
+        None
+    }
+
+    /// 8 本ずつ 2 つを 16 本の組へ戻す（[`Lanes::split8`] が Some のときだけ呼ぶ）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn join8(_a: plain::F<8>, _b: plain::F<8>) -> Self {
+        Self::splat(0.0)
+    }
 }
 
 /// 真偽の組
@@ -248,6 +260,27 @@ pub mod plain {
         #[cfg_attr(not(debug_assertions), inline(always))]
         fn select(m: B<N>, a: F<N>, b: F<N>) -> F<N> {
             lanes!(i => if m.0[i] { a.0[i] } else { b.0[i] })
+        }
+        #[cfg_attr(not(debug_assertions), inline(always))]
+        fn split8(self) -> Option<[F<8>; 2]> {
+            if N == 16 {
+                let mut a = [0.0; 8];
+                let mut b = [0.0; 8];
+                a.copy_from_slice(&self.0[..8]);
+                b.copy_from_slice(&self.0[8..16]);
+                Some([F(a), F(b)])
+            } else {
+                None
+            }
+        }
+        #[cfg_attr(not(debug_assertions), inline(always))]
+        fn join8(a: F<8>, b: F<8>) -> Self {
+            let mut o = [0.0; N];
+            if N == 16 {
+                o[..8].copy_from_slice(&a.0);
+                o[8..16].copy_from_slice(&b.0);
+            }
+            F(o)
         }
     }
 
