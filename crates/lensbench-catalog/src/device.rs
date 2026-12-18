@@ -1,7 +1,8 @@
 //! カメラと光源の品の一覧の行: 品の中身から仕様（`pixel_um`・`qe_peak`・`wavelength_nm` など）を作り、
 //! 波長ごとの量子効率で絞る（`qe@633>0.5`）ための量子効率の表を行に載せる。
 
-use lensbench_project::device_item::{CameraItem, CatalogQe, LightItem, QeFrom, SensorSpec};
+use lensbench_project::device_item::{CameraItem, LightItem, QeFrom, SensorSpec};
+use lensbench_project::light::SensorQe;
 use lensbench_project::light::{PixelPitch, Qe};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -58,13 +59,13 @@ pub fn camera_specs(c: &CameraItem, sensors: &BTreeMap<String, SensorSpec>) -> M
 pub fn qe_row(c: &CameraItem, sensors: &BTreeMap<String, SensorSpec>) -> Option<Value> {
     let s = c.sensor_spec(sensors).ok()?;
     Some(match &s.qe {
-        CatalogQe::One(Qe::Flat(q)) => match s.qe_from {
+        SensorQe::One(Qe::Flat(q)) => match s.qe_from {
             QeFrom::SinglePoint { um } => json!({ "": [[um, q]] }),
             // 検査で single_point だけに限っている
             _ => return None,
         },
-        CatalogQe::One(Qe::Table(t)) => json!({ "": t }),
-        CatalogQe::Rgb(t) => json!({ "r": t.r, "g": t.g, "b": t.b }),
+        SensorQe::One(Qe::Table(t)) => json!({ "": t }),
+        SensorQe::Rgb(t) => json!({ "r": t.r, "g": t.g, "b": t.b }),
     })
 }
 

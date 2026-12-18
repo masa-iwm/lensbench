@@ -55,10 +55,7 @@ impl Core {
         };
         let mut r = serde_json::Map::new();
         r.insert("catalog".into(), d.part_ref());
-        // カラーのセンサは色が要る（緑から。系の設定で選び直せる）
-        if d.color() {
-            r.insert("channel".into(), json!("g"));
-        }
+        // カラーのセンサは色を選ばずに全部の色の画素（系の設定で 1 色を選べる）
         det.params.insert("sensor".into(), Value::Object(r));
         sd.set_detector(Some(det));
         self.apply_sys_doc(&sd)?;

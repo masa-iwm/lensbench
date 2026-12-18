@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use egui::Id;
-use lensbench_project::device_item::{CameraItem, Channel, LightItem};
+use lensbench_project::device_item::{CameraItem, LightItem};
+use lensbench_project::light::Channel;
 use lensbench_project::light::Sensor;
 use serde_json::{json, Value};
 
@@ -293,7 +294,7 @@ mod tests {
         assert_eq!((s.pixels, s.bits), ([2448, 2048], 8));
         let color = d.find("LB", "CAM-5C-GE").unwrap();
         assert!(color.color());
-        assert!(color.sensor(None, None).is_err());
+        assert_eq!(color.sensor(None, None).unwrap().0.cells().len(), 3);
         assert!(color.sensor(None, Some(Channel::G)).is_ok());
         let sld = d.find("LB", "SLD-840").unwrap();
         assert!(sld.light.is_some() && sld.summary().contains("0.84"));

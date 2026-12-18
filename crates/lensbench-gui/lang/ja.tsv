@@ -2640,7 +2640,7 @@ Color	色
 Red	赤
 Green	緑
 Blue	青
-Choose	選ぶ
+All (color pixel grid)	すべて（色の画素の並び）
 Copy values	値を写す
 Writes the camera's values into the sensor fields to change them (the project no longer refers to the catalog item)	カメラの値をセンサの欄に写し、変えられるようにします（プロジェクトはカタログの品を参照しなくなります）
 Full well {} e⁻, read noise {} e⁻, {} bits	飽和 {} e⁻、読み出し雑音 {} e⁻、{} ビット

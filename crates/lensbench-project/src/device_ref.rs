@@ -2,7 +2,7 @@
 //! と、光源（`sources`）の `catalog`。解析はカタログを引ける所（[`resolve_text`]）で参照を値に置き換えた写しを読む
 //! （プロジェクトのファイルには参照のまま残る）
 
-use crate::device_item::Channel;
+use crate::light::Channel;
 use crate::{CatalogAccess, PartRef, UserCatalog};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

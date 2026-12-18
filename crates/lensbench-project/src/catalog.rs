@@ -722,7 +722,7 @@ impl UserCatalog {
         &self,
         item: &str,
         mode: Option<&str>,
-        channel: Option<crate::device_item::Channel>,
+        channel: Option<crate::light::Channel>,
     ) -> lensbench_core::Result<(crate::light::Sensor, Vec<String>)> {
         let it = self
             .items

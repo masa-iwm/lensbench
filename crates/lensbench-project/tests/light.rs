@@ -205,8 +205,8 @@ fn polarizer_sensor() {
     let k = s.axis_electrons_per_joule(0.6).unwrap() / s.electrons_per_joule(0.6).unwrap();
     assert!((k - 2.0 / (1.0 + 1.0 / 200.0)).abs() < 1e-14, "{k}");
     // 消光比の表の外は端の値、省略は理想の偏光子（半分）
-    let pol = &s.filter.as_ref().unwrap().polarizer;
-    assert_eq!(pol.extinction_at(0.4), 100.0);
+    let pol = s.filter.as_ref().unwrap().polarizer.as_ref().unwrap();
+    assert_eq!(pol.extinction_at(0.4, None).unwrap(), 100.0);
     let ideal: Sensor = serde_json::from_value(json!({
         "pixel_um": 3.45, "pixels": [10, 10], "qe": 0.6, "filter": {"polarizer": {"layout": [0, 45, 90, 135]}}
     }))
@@ -218,11 +218,6 @@ fn polarizer_sensor() {
     }))
     .unwrap();
     assert!(bad.check().unwrap_err().contains("extinction 0.5"));
-    // 偏光子のほか（ベイヤーなど）は書けない（色はカタログの参照で選ぶ）
-    assert!(serde_json::from_value::<Sensor>(json!({
-        "pixel_um": 3.45, "pixels": [10, 10], "qe": 0.6, "filter": {"bayer": "RGGB"}
-    }))
-    .is_err());
 }
 
 #[test]
@@ -296,4 +291,48 @@ fn camera_block() {
     )
     .unwrap();
     assert!(t.detector.is_none());
+}
+
+#[test]
+fn color_sensor_cells_and_checks() {
+    // ベイヤーだけ（GRBG）: 周期 2 に 3 組、緑は 2 画素。QE は色ごとの表、偏光していない光の QE は画素の数の平均
+    let s: Sensor = serde_json::from_value(json!({
+        "pixel_um": 2.0, "pixels": [5, 3],
+        "qe": {"r": [[0.4, 0.1], [0.7, 0.4]], "g": [[0.4, 0.2], [0.7, 0.5]], "b": [[0.4, 0.3], [0.7, 0.6]]},
+        "filter": {"bayer": "GRBG"}
+    }))
+    .unwrap();
+    s.check().unwrap();
+    let cells = s.cells();
+    let names: Vec<String> = cells.iter().map(|c| c.name()).collect();
+    assert_eq!(names, ["g", "r", "b"]);
+    assert_eq!(cells[0].at, vec![[0, 0], [1, 1]]);
+    // 奇数の画素の数（5 × 3）: 緑 3·3 + 2·1 = 8、赤 2·2 = 4、青 3·1 = 3
+    let n: Vec<u64> = cells.iter().map(|c| c.count(s.pixels)).collect();
+    assert_eq!(n, [8, 4, 3]);
+    let want = (0.15 + 2.0 * 0.25 + 0.35) / 4.0;
+    assert!((s.qe_at(0.45).unwrap() - want).abs() < 1e-15);
+    // 偏光子の無いカラーは向きの無い組。偏光していない光の QE と表の QE は同じ
+    assert_eq!(s.qe_axis_at(0.45).unwrap(), s.qe_at(0.45).unwrap());
+    // 誤り: 色の表なしのベイヤー、ベイヤーなしの色の表、ベイヤーなしの色ごとの消光比
+    let bad = |v: serde_json::Value| -> String {
+        serde_json::from_value::<Sensor>(v)
+            .unwrap()
+            .check()
+            .unwrap_err()
+    };
+    let e = bad(json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": 0.5, "filter": {"bayer": "RGGB"}}));
+    assert!(e.contains("needs qe r, g and b"), "{e}");
+    let e = bad(
+        json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": {"r": [[0.5, 0.5]], "g": [[0.5, 0.5]], "b": [[0.5, 0.5]]}}),
+    );
+    assert!(e.contains("are for a color (bayer) sensor"), "{e}");
+    let e = bad(json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": 0.5,
+        "filter": {"polarizer": {"layout": [0, 45, 90, 135], "extinction": {"r": [[0.5, 9]], "g": [[0.5, 9]], "b": [[0.5, 9]]}}}}));
+    assert!(e.contains("extinction r, g and b are for a color"), "{e}");
+    // フィルタの無いセンサは色も向きも無い組 1 つ
+    let mono: Sensor =
+        serde_json::from_value(json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": 0.5})).unwrap();
+    assert_eq!(mono.cells().len(), 1);
+    assert_eq!(mono.cells()[0].name(), "");
 }

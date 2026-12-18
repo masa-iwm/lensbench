@@ -49,8 +49,9 @@ fn catalog_search<'py>(
 }
 
 /// The sensor of a camera item in a lensbench catalog file (.json), in the form of a project's sensor (pixel_um, pixels, qe,
-/// full_well, read_noise, bits) for the mode (the item's default mode if omitted) and, for a color sensor, the channel
-/// ("r", "g" or "b"). Returns a dict of sensor and notes (where the QE curve comes from, a QE that differs from the EMVA 1288 value)
+/// full_well, read_noise, bits, filter) for the mode (the item's default mode if omitted). For a color sensor, channel ("r",
+/// "g" or "b") gives the sensor of that color; without it the sensor keeps the color grid (filter bayer, qe per color).
+/// Returns a dict of sensor and notes (where the QE curve comes from, a QE that differs from the EMVA 1288 value)
 #[pyfunction]
 #[pyo3(signature = (catalog, part, mode=None, channel=None))]
 fn camera_sensor<'py>(
@@ -62,7 +63,7 @@ fn camera_sensor<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let channel = channel
         .map(|c| {
-            lensbench_project::device_item::Channel::parse(c)
+            lensbench_project::light::Channel::parse(c)
                 .ok_or_else(|| value_err(format!("channel {c} (r, g or b)")))
         })
         .transpose()?;

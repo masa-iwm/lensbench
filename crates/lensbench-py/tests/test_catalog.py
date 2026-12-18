@@ -26,5 +26,8 @@ def test_camera_sensor_of_a_mode():
     assert r["notes"] == []
     g = lb.camera_sensor(LBD / "devices.json", "CAM-5C-GE", channel="g")
     assert any("graph" in n for n in g["notes"])
-    with pytest.raises(Exception):
-        lb.camera_sensor(LBD / "devices.json", "CAM-5C-GE")
+    # 色を選ばなければ色の格子のまま（色ごとの QE）
+    a = lb.camera_sensor(LBD / "devices.json", "CAM-5C-GE")["sensor"]
+    assert a["filter"]["bayer"] == "RGGB" and set(a["qe"]) == {"r", "g", "b"}
+    with pytest.raises(ValueError):
+        lb.camera_sensor(LBD / "devices.json", "CAM-5C-GE", channel="x")

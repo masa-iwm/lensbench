@@ -223,6 +223,16 @@
       ],
       "type": "string"
     },
+    "BayerOrder": {
+      "description": "ベイヤーの並び（左上の 2×2 を上の行の左・右、下の行の左・右の順に）",
+      "enum": [
+        "RGGB",
+        "BGGR",
+        "GRBG",
+        "GBRG"
+      ],
+      "type": "string"
+    },
     "Beam": {
       "additionalProperties": false,
       "description": "光束（[`Project::beams`]）: ビームスプリッターの経路 1 本に名前を付けたもの。経路を選ぶだけで、分岐比・膜・偏光は\n追跡で決まる。名前は状態の名前と同じ所（`--state`、干渉の光束など）で引ける",
@@ -3626,16 +3636,37 @@
     },
     "PixelFilter": {
       "additionalProperties": false,
-      "description": "センサの画素の上のフィルタ（[`Sensor::filter`]）",
+      "description": "画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
       "properties": {
+        "bayer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BayerOrder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ベイヤーの並び（左上の 2×2 の色の升）"
+        },
+        "bayer_cell": {
+          "description": "ベイヤーの 1 色の升の辺の画素の数（省略で 1。Polarsens の MYR は 2）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "polarizer": {
-          "$ref": "#/$defs/PixelPolarizer",
-          "description": "偏光子の並びと消光比。あればセンサの `qe` は画素の偏光子の透過軸に沿った直線偏光での QE（カタログの偏光センサと同じ）"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PixelPolarizer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "偏光子の並びと消光比"
         }
       },
-      "required": [
-        "polarizer"
-      ],
       "type": "object"
     },
     "PixelPitch": {
@@ -3663,16 +3694,16 @@
         "extinction": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Qe"
+              "$ref": "#/$defs/SensorQe"
             },
             {
               "type": "null"
             }
           ],
-          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で無限（理想の偏光子）"
+          "description": "消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。\nカラーの偏光は色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}` も書ける。省略は分からない（計算では理想の偏光子、消光比が無限として扱う）"
         },
         "layout": {
-          "description": "2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から\ny の逆（上）へ回る向きを正として測る",
+          "description": "2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る",
           "items": {
             "format": "double",
             "type": "number"
@@ -3954,6 +3985,54 @@
       ],
       "type": "string"
     },
+    "RgbQe": {
+      "additionalProperties": false,
+      "description": "カラーのセンサの量子効率（[`SensorQe::Rgb`]）",
+      "properties": {
+        "b": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "g": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "r": {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "r",
+        "g",
+        "b"
+      ],
+      "type": "object"
+    },
     "RightUse": {
       "description": "直角プリズムの使い方",
       "oneOf": [
@@ -4099,7 +4178,7 @@
               "type": "null"
             }
           ],
-          "description": "画素の上のフィルタ（省略でモノクロ）。今は偏光子だけ（偏光センサ）。カラーのセンサはカタログの参照で色を選ぶ"
+          "description": "画素の上の色と偏光子の格子（省略でモノクロ）。画素ごとの色と偏光子の向きの組は [`Sensor::cells`]"
         },
         "full_well": {
           "description": "飽和の電子数 [e⁻]（0 か省略で飽和しない）",
@@ -4122,8 +4201,8 @@
           "type": "array"
         },
         "qe": {
-          "$ref": "#/$defs/Qe",
-          "description": "量子効率（数か `[[波長 µm, QE], …]`）。表の波長の外の波長は誤り"
+          "$ref": "#/$defs/SensorQe",
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",
@@ -4148,6 +4227,19 @@
         }
       ],
       "description": "検出器の `sensor` の書き方: 値か、カタログのカメラの参照（[`crate::device_ref`]）"
+    },
+    "SensorQe": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Qe",
+          "description": "モノクロ・偏光のセンサ（色ごとでない消光比）: 数か表"
+        },
+        {
+          "$ref": "#/$defs/RgbQe",
+          "description": "カラー: R・G・B の表"
+        }
+      ],
+      "description": "センサの量子効率（[`Sensor::qe`]、カタログの品の `qe`）。偏光子の消光比（[`PixelPolarizer::extinction`]）も同じ形"
     },
     "SensorRef": {
       "additionalProperties": false,

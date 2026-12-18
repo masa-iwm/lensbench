@@ -557,3 +557,73 @@ fn camera_and_source_from_the_catalog() {
     let (ok, _, err) = budget("cat_both", &both, &cat);
     assert!(!ok && err.contains("comes from the catalog item"), "{err}");
 }
+
+/// カラーの偏光センサ（RGGB の色の升 2 画素 × 偏光子 [90, 45, 135, 0]、消光比 100）では、検出器の結果に組ごとの行
+/// `cells`。x の直線偏光の入射では向き 0 の組が 90 の組の約 100 倍、45 は中間。色の比は QE の比。偏光なしの入射は
+/// 組の電子の数を画素の数で平均すると全体の値
+#[test]
+fn color_polarizer_sensor_cells() {
+    let mut v = hand_system();
+    let flat = |q: f64| json!([[0.5, q], [0.7, q]]);
+    let cam = v["blocks"].as_array_mut().unwrap().last_mut().unwrap();
+    cam["sensor"] = json!({
+        "pixel_um": 5, "pixels": [100, 100], "full_well": 10000,
+        "qe": {"r": flat(0.2), "g": flat(0.4), "b": flat(0.1)},
+        "filter": {"bayer": "RGGB", "bayer_cell": 2,
+                   "polarizer": {"layout": [90, 45, 135, 0], "extinction": 100}}
+    });
+    let cells_of = |v: &Value| -> (Value, Vec<Value>) {
+        let (ok, out, err) = budget("cells", v, &[]);
+        assert!(ok, "{err}");
+        let d = out["beams"][0]["detector"].clone();
+        (d.clone(), d["cells"].as_array().unwrap().clone())
+    };
+    let peak = |cells: &[Value], name: &str| -> f64 {
+        let c = cells.iter().find(|c| c["cell"] == name).unwrap();
+        c["peak_pixel_e_per_s"].as_f64().unwrap()
+    };
+    v["input_pol"] = json!({"unpolarized": false, "jx": 1, "jy": 0});
+    let (_, cells) = cells_of(&v);
+    assert_eq!(cells.len(), 12);
+    let g0 = cells.iter().find(|c| c["cell"] == "g0").unwrap();
+    assert_eq!(
+        (g0["channel"].as_str(), g0["angle_deg"].as_f64()),
+        (Some("g"), Some(0.0))
+    );
+    assert_eq!(g0["pixels_per_period"], 2);
+    // 向き 0 は x の偏光をほぼ通し、90 は 1/100。NA 0.05 の斜めの光線の偏光の回りは 1e-3 ほど
+    let r = peak(&cells, "r0") / peak(&cells, "r90");
+    assert!((r - 100.0).abs() < 1.0, "{r}");
+    let half = peak(&cells, "r45") / peak(&cells, "r0");
+    assert!((half - 0.505).abs() < 2e-3, "{half}");
+    // 色の比は QE の比（同じ向き）
+    assert!(close(peak(&cells, "g0") / peak(&cells, "r0"), 2.0, 1e-12));
+    assert!(close(
+        peak(&cells, "b135") / peak(&cells, "r135"),
+        0.5,
+        1e-12
+    ));
+    // 露光の時間 1e-12 s の電子の数と飽和までの時間も組ごと
+    let e = g0["peak_pixel_e"].as_f64().unwrap();
+    assert!(close(
+        e,
+        g0["peak_pixel_e_per_s"].as_f64().unwrap() * 1e-12,
+        1e-12
+    ));
+    assert!(g0["saturation_s"].as_f64().unwrap() > 0.0);
+    // 偏光なし: 0 と 90 はほぼ同じ（最も明るい箱は中心からずれ、斜めの光線の x・y の成分が少し違う分 1e-4 ほど）。組の電子の数の毎秒を画素の数で平均すると全体（QE は組の平均）とほぼ同じ
+    v.as_object_mut().unwrap().remove("input_pol");
+    let (d, cells) = cells_of(&v);
+    let (a, b) = (peak(&cells, "g0"), peak(&cells, "g90"));
+    assert!(close(a, b, 1e-4), "{a} {b}");
+    let mean: f64 = cells
+        .iter()
+        .map(|c| c["electrons_per_s"].as_f64().unwrap() * c["pixels_per_period"].as_f64().unwrap())
+        .sum::<f64>()
+        / 16.0;
+    let all = d["electrons_per_s"].as_f64().unwrap();
+    assert!(close(mean, all, 2e-3), "{mean} {all}");
+    // 色の格子の無いセンサには cells が無い
+    let (ok, out, _) = budget("mono", &hand_system(), &[]);
+    assert!(ok && out["beams"][0]["detector"].get("cells").is_none());
+}

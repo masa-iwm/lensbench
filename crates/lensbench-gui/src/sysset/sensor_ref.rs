@@ -2,9 +2,9 @@
 //! 参照ならセンサの欄は出さず、モード・色を選び、品の値を写して参照を外せる
 
 use egui::{RichText, Ui};
-use lensbench_project::device_item::Channel;
 use lensbench_project::device_ref::{sensor_ref, SensorRef};
-use serde_json::{json, Map, Value};
+use lensbench_project::light::Channel;
+use serde_json::{Map, Value};
 
 use crate::catalog::devices::{self, Device};
 use lensbench_gui_kit::i18n::{tr, trf};
@@ -15,13 +15,10 @@ fn ref_value(r: &SensorRef) -> Value {
     serde_json::to_value(r).unwrap_or(Value::Null)
 }
 
-/// 品 d の新しい参照（モードは品の既定、カラーは緑）
+/// 品 d の新しい参照（モードは品の既定、カラーは全部の色の画素）
 fn new_ref(d: &Device) -> Value {
     let mut m = Map::new();
     m.insert("catalog".into(), d.part_ref());
-    if d.color() {
-        m.insert("channel".into(), json!("g"));
-    }
     Value::Object(m)
 }
 
@@ -108,14 +105,14 @@ pub(super) fn ui(ui: &mut Ui, params: &mut Map<String, Value>, id: egui::Id) -> 
                 Some(Channel::R) => tr("Red"),
                 Some(Channel::G) => tr("Green"),
                 Some(Channel::B) => tr("Blue"),
-                None => tr("Choose"),
+                None => tr("All (color pixel grid)"),
             };
             let resp = egui::ComboBox::from_id_salt(id.with("channel"))
                 .selected_text(name(r.channel))
                 .show_ui(ui, |ui| {
-                    for c in [Channel::R, Channel::G, Channel::B] {
-                        if ui.selectable_label(r.channel == Some(c), name(Some(c))).clicked() {
-                            next.channel = Some(c);
+                    for c in [None, Some(Channel::R), Some(Channel::G), Some(Channel::B)] {
+                        if ui.selectable_label(r.channel == c, name(c)).clicked() {
+                            next.channel = c;
                         }
                     }
                 });

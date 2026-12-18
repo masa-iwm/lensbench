@@ -4,6 +4,7 @@
 
 use lensbench_analysis::{Analysis, Cx, Meta, Source, Variant};
 use lensbench_core::{Error, Result};
+use lensbench_project::light::Channel;
 use lensbench_project::source_waves::{source_waves, MAX_WAVES};
 use lensbench_project::{Sensor, Wave};
 use schemars::JsonSchema;
@@ -23,6 +24,8 @@ pub struct SourceWavesParams {
     pub count: usize,
     /// Multiply the spectrum by the quantum efficiency of the detector at the end of the beam's path (weights in proportion to the electrons). false: the weights are the source power
     pub qe: bool,
+    /// Color of a color sensor whose pixels to use (r, g or b; all the pixels of the color grid, their QE averaged by pixel count, if omitted)
+    pub channel: Option<Channel>,
 }
 
 impl Default for SourceWavesParams {
@@ -31,6 +34,7 @@ impl Default for SourceWavesParams {
             beam: None,
             count: DEFAULT_COUNT,
             qe: true,
+            channel: None,
         }
     }
 }
@@ -91,6 +95,11 @@ pub fn compute(src: &dyn Source, a: &SourceWavesParams) -> Result<SourceWavesOut
         .beam
         .clone()
         .or_else(|| src.state().filter(|s| beams.contains(s)));
+    if a.channel.is_some() && !a.qe {
+        return Err(Error::Invalid(
+            "channel picks the QE of a color: it needs qe".into(),
+        ));
+    }
     let mut notes = Vec::new();
     let (light, _, _) = super::beam_source(Some(src), beam.as_deref(), None, &mut notes)?
         .ok_or_else(|| Error::Invalid("the project has no sources".into()))?;
@@ -118,7 +127,15 @@ pub fn compute(src: &dyn Source, a: &SourceWavesParams) -> Result<SourceWavesOut
                 let s: Sensor = serde_json::from_value(s)
                     .map_err(|e| Error::Invalid(format!("detector sensor: {e}")))?;
                 s.check().map_err(Error::Invalid)?;
-                Some(s)
+                Some(match a.channel {
+                    Some(ch) => s.channel_sensor(ch).map_err(Error::Invalid)?,
+                    None => s,
+                })
+            }
+            None if a.channel.is_some() => {
+                return Err(Error::Invalid(
+                    "channel needs a detector with a color sensor at the end of the path".into(),
+                ))
             }
             None => {
                 notes.push(

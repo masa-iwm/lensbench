@@ -182,6 +182,12 @@ fn run_beam(
     let mut waves = Vec::new();
     // 像面の光線: (x, y, 波長ごとのパワー [W] の和, 電子数の毎秒)
     let mut hits: Vec<(f64, f64, f64, f64)> = Vec::new();
+    // 色と偏光子の格子のあるセンサの組（Sensor::cells）と、組ごとの光線の電子数の毎秒（hits と同じ順）
+    let cells = match camera {
+        Some((_, _, cam)) if cam.sensor.filter.is_some() => cam.sensor.cells(),
+        _ => Vec::new(),
+    };
+    let mut cell_e: Vec<Vec<f64>> = vec![Vec::new(); cells.len()];
     let mut at_image = vec![0.0; spec.len()];
     for (w, &sw) in spec.iter().enumerate() {
         let l = s.wavelengths[w];
@@ -213,6 +219,8 @@ fn run_beam(
         }
         // 前の境界でのパワー（光線ごと。最初は瞳に入ったパワー）
         let mut prev: Vec<f64> = wt.clone();
+        // 像面（最後の境界）の光線ごとの透過率と x・y の成分の相関（組の偏光子を通る強度）
+        let mut at_last = Vec::new();
         for (i, bd) in bounds.iter().enumerate() {
             let t = ray_transmissions(s, &launch, w, bd.last)?;
             for k in 0..n {
@@ -229,16 +237,49 @@ fn run_beam(
                     }
                 }
             }
+            at_last = t;
         }
         at_image[w] = prev.iter().sum();
         if let Some((_, _, cam)) = camera {
             let epj = cam.sensor.electrons_per_joule(l)?;
             let t = s.trace_launch(&launch, w, None, false);
             // 像面の位置は追跡の結果から、パワーは上の最後の行（像面）の光線ごとの値
+            // 組ごとの 1 J あたりの電子の数: 偏光子のある組は透過軸に沿った直線偏光での値（偏光子は場に掛ける）
+            let cell_epj: Vec<(f64, Option<(f64, f64)>)> = cells
+                .iter()
+                .map(|c| -> Result<_> {
+                    let k = lensbench_project::light::photons_per_joule(l);
+                    Ok(
+                        match (
+                            c.angle_deg,
+                            cam.sensor
+                                .filter
+                                .as_ref()
+                                .and_then(|f| f.polarizer.as_ref()),
+                        ) {
+                            (Some(a), Some(p)) => (
+                                cam.sensor.cell_qe_axis_at(c, l)? * k,
+                                Some((a.to_radians(), p.extinction_at(l, c.channel)?)),
+                            ),
+                            _ => (cam.sensor.cell_qe_at(c, l)? * k, None),
+                        },
+                    )
+                })
+                .collect::<Result<_>>()?;
             for (k, r) in t.rays.iter().enumerate() {
                 let pk = prev[k];
                 if pk > 0.0 && t.ok(k) {
                     hits.push((r.xyz[0], r.xyz[1], pk, pk * epj));
+                    let tk = at_last.get(k).copied().flatten();
+                    for (j, (e, pol)) in cell_epj.iter().enumerate() {
+                        let f = match (pol, tk) {
+                            (Some((a, er)), Some(tk)) if tk[0] > 0.0 => {
+                                analyzer_fraction(tk, *a, *er)
+                            }
+                            _ => 1.0,
+                        };
+                        cell_e[j].push(pk * f * e);
+                    }
                 }
             }
         }
@@ -273,12 +314,52 @@ fn run_beam(
         if let (Some(o), Some(dd)) = (row["detector"].as_object_mut(), d.as_object()) {
             o.extend(dd.clone());
         }
+        if !cells.is_empty() {
+            // 組ごと: 同じ露光時間で、組の画素が光の最も明るい所にあるとみた電子の数
+            let t = match d["exposure_s"].as_f64() {
+                Some(t) => Exposure::Time(t),
+                None => Exposure::Rate,
+            };
+            let mut rows = Vec::new();
+            for (c, e) in cells.iter().zip(&cell_e) {
+                let h: Vec<(f64, f64, f64, f64)> = hits
+                    .iter()
+                    .zip(e)
+                    .map(|(r, e)| (r.0, r.1, r.2, *e))
+                    .collect();
+                let s = sensor_stats(&cam.sensor, &h, a.bins, t);
+                let mut cr = json!({
+                    "cell": c.name(),
+                    "channel": c.channel.map(|x| x.name()),
+                    "angle_deg": c.angle_deg,
+                    "pixels_per_period": c.at.len(),
+                    "electrons_per_s": s["electrons_per_s"],
+                    "peak_pixel_e_per_s": s["peak_pixel_e_per_s"],
+                });
+                for k in ["saturation_s", "peak_pixel_e", "saturated"] {
+                    if let Some(v) = s.get(k) {
+                        cr[k] = v.clone();
+                    }
+                }
+                rows.push(cr);
+            }
+            row["detector"]["cells"] = json!(rows);
+        }
     }
     Ok(BeamOut {
         row,
         peak_e_s,
         at_image,
     })
+}
+
+/// 透過率と x・y の成分の相関 t（[`ray_transmissions`]）の光が、向き a [rad]・消光比 er の直線偏光子を通る割合（透過軸に
+/// 沿った成分と、直交する成分の 1/er）
+fn analyzer_fraction(t: [f64; 4], a: f64, er: f64) -> f64 {
+    let (c, s) = (a.cos(), a.sin());
+    let along = t[1] * c * c + t[2] * s * s + 2.0 * t[3] * c * s;
+    let across = t[1] * s * s + t[2] * c * c - 2.0 * t[3] * c * s;
+    (along + across / er) / t[0]
 }
 
 /// センサの面に落ちた光線 hits（x, y [mm], パワー [W], 電子数の毎秒）から、面に入るパワー・照度・画素の電子数
@@ -397,7 +478,7 @@ impl Analysis for PowerBudget {
         Meta {
             name: "power-budget",
             about: "Power budget: the power of the project's light sources through each beam, block by block, to the sensor",
-            help: "Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all",
+            help: "Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &PowerParams) -> Result<Value> {

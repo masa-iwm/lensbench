@@ -26,7 +26,8 @@
 ### 変更履歴
 
 - **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムの設定の
-  「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）
+  「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）。
+  変えたもの: `lensbench.camera_sensor` はカラーの品で `channel` を省くと、色のグリッドのまま（`filter` の `bayer`、色ごとの `qe`）のセンサを返す（前はエラー）
 - **4.3**: 足したもの: カタログの検索 `lensbench.catalog_search(lens_catalogs, kinds=None, vendor="", text="", specs=None, glass_dirs=None)`
   （CLI の `catalog-search` と同じ条件。品の dict の list）と、カタログのカメラの品からプロジェクトのセンサの形を作る
   `lensbench.camera_sensor(catalog, part, mode=None, channel=None)`（`{"sensor": …, "notes": […]}`。[プロジェクトファイル](project-file.md) の「カタログのカメラと光源」）

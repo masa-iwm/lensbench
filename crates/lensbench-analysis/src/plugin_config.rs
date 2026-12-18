@@ -184,11 +184,13 @@ fn leaf(root: &Json, name: &str, field: &Json, s: &Json) -> Option<ParamSpec> {
         .or_else(|| s.get("x-param-type"))
         .and_then(Json::as_str);
     let (s, outer_null) = unwrap_nullable(root, s);
-    // 数か配列か、のような形（`anyOf`）は最初の形の欄にする（センサの画素・量子効率は数 1 つ）
-    let s = match (ty(s).0, s.get("anyOf").and_then(Json::as_array)) {
-        (None, Some(v)) if !v.is_empty() => resolve(root, &v[0]),
-        _ => s,
-    };
+    // 数か配列か、のような形（`anyOf`）は最初の形の欄にする（センサの画素・量子効率は数 1 つ）。
+    // 入れ子の anyOf（量子効率は「数か表」か「色ごとの表」）は最初の形をたどる
+    let mut s = s;
+    while let (None, Some(v)) = (ty(s).0, s.get("anyOf").and_then(Json::as_array)) {
+        let Some(first) = v.first() else { break };
+        s = resolve(root, first);
+    }
     let (t, inner_null) = ty(s);
     let null = outer_null || inner_null;
     let p = match hint {

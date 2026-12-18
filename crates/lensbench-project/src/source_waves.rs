@@ -5,7 +5,7 @@
 //! 光子が多い）、無ければスペクトルのパワーに比例する。分布の両端 0.1 % ずつを除いた範囲を同じ幅の区間に分け、
 //! 区間ごとに重みの積分を重み、重心を波長にする。重みは最大を 1 にそろえる
 
-use crate::light::{Qe, Sensor, Spectrum};
+use crate::light::{Sensor, Spectrum};
 use crate::Wave;
 
 /// 作った波長と重み
@@ -48,8 +48,7 @@ pub fn source_waves(
         ),
         Spectrum::Table(t) => (t[0][0], t[t.len() - 1][0]),
     };
-    if let Some(Qe::Table(q)) = sensor.map(|x| &x.qe) {
-        let (a, b) = (q[0][0], q[q.len() - 1][0]);
+    if let Some((a, b)) = sensor.and_then(|x| x.qe.table_range()) {
         if b < lo || a > hi {
             return Err(format!(
                 "the spectrum ({lo}–{hi} µm) is outside the sensor qe table ({a}–{b} µm)"
@@ -172,6 +171,7 @@ fn round_weight(w: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::light::Qe;
 
     fn sensor(qe: Qe) -> Sensor {
         serde_json::from_value(serde_json::json!({

@@ -609,14 +609,14 @@ fn camera_items_give_the_project_sensor_of_the_mode() {
         .camera_sensor("CAM-5M-GE", Some("10bit"), None)
         .unwrap_err();
     assert!(e.to_string().contains("no such mode"), "{e}");
-    // カラーは色が要る
-    let e = c.camera_sensor("CAM-5C-GE", None, None).unwrap_err();
-    assert!(e.to_string().contains("needs a channel"), "{e}");
+    // カラーは色を選ばなければ色の格子のまま（色ごとの QE）、選べばその色だけ
+    let (all, _) = c.camera_sensor("CAM-5C-GE", None, None).unwrap();
+    assert_eq!(all.cells().len(), 3);
     let (g, notes) = c
         .camera_sensor(
             "CAM-5C-GE",
             None,
-            Some(lensbench_project::device_item::Channel::G),
+            Some(lensbench_project::light::Channel::G),
         )
         .unwrap();
     assert!(g.qe_at(0.53).unwrap() > 0.5);
@@ -653,8 +653,10 @@ fn polarizer_camera_carries_the_polarizer() {
         .filter
         .as_ref()
         .expect("the polarizer is carried")
-        .polarizer;
-    assert_eq!(pol.extinction_at(0.55), 300.0);
+        .polarizer
+        .as_ref()
+        .unwrap();
+    assert_eq!(pol.extinction_at(0.55, None).unwrap(), 300.0);
     assert_eq!(pol.layout.len(), 4);
     assert!(
         !notes.iter().any(|n| n.contains("EMVA 1288 value")),
@@ -665,7 +667,7 @@ fn polarizer_camera_carries_the_polarizer() {
 #[test]
 fn color_polarizer_camera_carries_the_channel_extinction() {
     // カラーの偏光（偏光子の下にベイヤー）: 色を選び、その色の消光比を写す（偏光していない光の値はその消光比で）
-    use lensbench_project::device_item::{BayerOrder, Channel};
+    use lensbench_project::light::{BayerOrder, Channel};
     let c = devices();
     let spec = c.items["CAM-5PC-GE"]
         .camera()
@@ -674,8 +676,6 @@ fn color_polarizer_camera_carries_the_channel_extinction() {
         .unwrap();
     assert_eq!(spec.filter.name(), "bayer_polarizer");
     assert_eq!(spec.filter.bayer(), Some(BayerOrder::RGGB));
-    let e = c.camera_sensor("CAM-5PC-GE", None, None).unwrap_err();
-    assert!(e.to_string().contains("needs a channel"), "{e}");
     let (g, notes) = c
         .camera_sensor("CAM-5PC-GE", None, Some(Channel::G))
         .unwrap();
@@ -696,7 +696,14 @@ fn color_polarizer_camera_carries_the_channel_extinction() {
     let axis_r = table(Channel::R);
     assert!((r.qe_at(0.6).unwrap() - at(&axis_r, 0.6) * (1.0 + 1.0 / 150.0) / 2.0).abs() < 1e-12);
     assert_eq!(
-        r.filter.as_ref().unwrap().polarizer.extinction_at(0.6),
+        r.filter
+            .as_ref()
+            .unwrap()
+            .polarizer
+            .as_ref()
+            .unwrap()
+            .extinction_at(0.6, None)
+            .unwrap(),
         150.0
     );
     assert!(
@@ -783,7 +790,7 @@ fn camera_qe_far_from_the_emva_point_is_noted() {
 /// 掛けずに注意
 #[test]
 fn camera_qe_takes_the_ircf_transmission_when_it_does_not_include_it() {
-    use lensbench_project::device_item::Channel;
+    use lensbench_project::light::Channel;
     let mut c = devices();
     let (with, notes) = c
         .camera_sensor("CAM-5C-GE", None, Some(Channel::G))
@@ -935,4 +942,54 @@ fn camera_items_are_not_placed_as_blocks() {
     };
     let err = expand(&p, &e, &ExpandOpts::default()).unwrap_err();
     assert!(err.to_string().contains("not placed as a block"), "{err}");
+}
+
+#[test]
+fn color_polarizer_camera_without_a_channel_has_every_cell() {
+    // 色を選ばなければ色と偏光子の格子のまま: RGGB の色の升 2 画素 × 偏光子 [90, 45, 135, 0] の 4×4 の周期に 12 組
+    use lensbench_project::light::Channel;
+    let c = devices();
+    let (s, _) = c.camera_sensor("CAM-5PC-GE", None, None).unwrap();
+    let f = s.filter.as_ref().unwrap();
+    assert_eq!((f.period(), f.bayer_cell), (4, 2));
+    let cells = s.cells();
+    let names: Vec<String> = cells.iter().map(|c| c.name()).collect();
+    assert_eq!(
+        names,
+        ["r90", "r45", "g90", "g45", "r135", "r0", "g135", "g0", "b90", "b45", "b135", "b0"]
+    );
+    // 緑は周期の中に 2 画素（右上の升と左下の升）、ほかは 1 画素
+    let g90 = &cells[2];
+    assert_eq!(g90.at, vec![[0, 2], [2, 0]]);
+    assert!(cells
+        .iter()
+        .all(|c| c.at.len() == if c.channel == Some(Channel::G) { 2 } else { 1 }));
+    // 組の画素の数の和はセンサの画素の数
+    let n: u64 = cells.iter().map(|c| c.count(s.pixels)).sum();
+    assert_eq!(n, u64::from(s.pixels[0]) * u64::from(s.pixels[1]));
+    // 組の QE は色の表（透過軸に沿った直線偏光）、偏光していない光はその色の消光比で
+    let (r, _) = c
+        .camera_sensor("CAM-5PC-GE", None, Some(Channel::R))
+        .unwrap();
+    let r45 = &cells[1];
+    assert_eq!(
+        s.cell_qe_axis_at(r45, 0.6).unwrap(),
+        r.qe_axis_at(0.6).unwrap()
+    );
+    assert_eq!(s.cell_qe_at(r45, 0.6).unwrap(), r.qe_at(0.6).unwrap());
+    // 偏光していない光の QE は組の画素の数で重みを付けた平均（R 1・G 2・B 1）
+    let (g, _) = c
+        .camera_sensor("CAM-5PC-GE", None, Some(Channel::G))
+        .unwrap();
+    let (b, _) = c
+        .camera_sensor("CAM-5PC-GE", None, Some(Channel::B))
+        .unwrap();
+    let l = 0.55;
+    let mean = (r.qe_at(l).unwrap() + 2.0 * g.qe_at(l).unwrap() + b.qe_at(l).unwrap()) / 4.0;
+    assert!((s.qe_at(l).unwrap() - mean).abs() < 1e-15);
+    // 書き戻して読んでも同じ（プロジェクトのセンサの形）
+    let back: lensbench_project::Sensor =
+        serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+    assert_eq!(back, s);
+    back.check().unwrap();
 }

@@ -194,11 +194,57 @@ fn cli_source_waves_is_the_same_as_the_gui_button() {
         let mut f = flags.to_vec();
         f.extend(["--count", "3"]);
         let c = cli_source_waves("beams", &p, &f);
-        assert_eq!(
-            (&g["wavelengths"], &c["source"]),
-            (&c["wavelengths"], &g["source"])
-        );
+        for k in ["wavelengths", "primary", "source", "detector", "notes"] {
+            assert_eq!(g[k], c[k], "{k}: {g} {c}");
+        }
         assert_eq!(c["beam"], "b2");
+    }
+}
+
+/// カラーのカメラ: `--channel g` はセンサの参照で緑を選んだのと同じ波長と重み。色を選ばなければ組の画素の数で平均した
+/// QE（緑とは違う）。色の無いセンサ・QE を使わないときの channel は誤り
+#[test]
+fn cli_source_waves_picks_a_color() {
+    let cam = |ch: Option<&str>| {
+        let mut r = json!({"catalog": {"vendor": "LB", "part": "CAM-5C-GE"}});
+        if let Some(c) = ch {
+            r["channel"] = json!(c);
+        }
+        let led = json!({"id": "led", "power_w": 0.01,
+                         "spectrum": {"gaussian": {"center_um": 0.53, "fwhm_um": 0.08}}});
+        project(r, led)
+    };
+    let g = cli_source_waves("color_g", &cam(Some("g")), &["--count", "3"]);
+    let all = cli_source_waves("color_all", &cam(None), &["--count", "3", "--channel", "g"]);
+    assert_eq!(g["wavelengths"], all["wavelengths"]);
+    let mean = cli_source_waves("color_mean", &cam(None), &["--count", "3"]);
+    assert_ne!(mean["wavelengths"], g["wavelengths"]);
+    for (p, flags, want) in [
+        (
+            project(flat_sensor(), gauss()),
+            vec!["--channel", "r"],
+            "only for a color",
+        ),
+        (cam(None), vec!["--channel", "r", "--qe=false"], "needs qe"),
+    ] {
+        let dir =
+            std::env::temp_dir().join(format!("lensbench-source-waves-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("bad.json");
+        std::fs::write(&f, p.to_string()).unwrap();
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .current_dir(ROOT)
+            .args([
+                "source-waves",
+                f.to_str().unwrap(),
+                "--lens-catalog",
+                "examples/lenses/LBD",
+            ])
+            .args(&flags)
+            .output()
+            .unwrap();
+        let e = String::from_utf8_lossy(&o.stderr);
+        assert!(!o.status.success() && e.contains(want), "{e}");
     }
 }
 

@@ -1335,7 +1335,7 @@ class System:
     def power_budget(self, field: int = 1, grid: int = 32, bins: int = 32, exposure: float | None = None, all: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Power budget: the power of the project's light sources through each beam, block by block, to the sensor
 
-        Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all
+        Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1)
@@ -1653,7 +1653,7 @@ class System:
     def solves(self) -> list[_Solve]:
         """Solves: dicts of surf, what ("t" thickness / "c" curvature), kind (name of the kind), value, param and other"""
 
-    def source_waves(self, beam: str | None = None, count: int = 5, qe: bool = True, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def source_waves(self, beam: str | None = None, count: int = 5, qe: bool = True, channel: Literal["r", "g", "b"] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Wavelengths and weights from the spectrum of a beam's light source times the quantum efficiency of its detector
 
         Wavelengths and weights from a project's light source, the same as the GUI's "From the light source" in the system settings: the spectrum of the beam's light source (sources, a catalog light source or a spectrum written in place) times the quantum efficiency of the detector with a sensor at the end of the beam's path, without 0.1 % at each end, is split into count intervals of equal width; each gives a wavelength at its weighted mean with its integral as the weight, in proportion to the electrons (without a detector, or with qe false, to the source power). Intervals with almost no light are left out. The primary wavelength is the one with the largest weight. The result has the same form as the project's wavelengths and primary; it does not change the project
@@ -1662,6 +1662,7 @@ class System:
             beam: Beam whose light source to use (the loaded beam, or the project's only source, if omitted)
             count: Number of wavelengths
             qe: Multiply the spectrum by the quantum efficiency of the detector at the end of the beam's path (weights in proportion to the electrons). false: the weights are the source power
+            channel: Color of a color sensor whose pixels to use (r, g or b; all the pixels of the color grid, their QE averaged by pixel count, if omitted)
 
         The same as System.run("source-waves", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -2013,8 +2014,9 @@ def analyses() -> list[Any]:
 
 def camera_sensor(catalog: _StrPath, part: str, mode: str | None = None, channel: str | None = None) -> dict[str, Any]:
     """The sensor of a camera item in a lensbench catalog file (.json), in the form of a project's sensor (pixel_um, pixels, qe,
-    full_well, read_noise, bits) for the mode (the item's default mode if omitted) and, for a color sensor, the channel
-    ("r", "g" or "b"). Returns a dict of sensor and notes (where the QE curve comes from, a QE that differs from the EMVA 1288 value)
+    full_well, read_noise, bits, filter) for the mode (the item's default mode if omitted). For a color sensor, channel ("r",
+    "g" or "b") gives the sensor of that color; without it the sensor keeps the color grid (filter bayer, qe per color).
+    Returns a dict of sensor and notes (where the QE curve comes from, a QE that differs from the EMVA 1288 value)
     """
 
 

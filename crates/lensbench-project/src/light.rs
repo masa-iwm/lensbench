@@ -36,6 +36,11 @@ const PLANCK: f64 = 6.626_070_15e-34;
 /// 光速 [m/s]
 const LIGHT_SPEED: f64 = 299_792_458.0;
 
+/// 波長 l [µm] の光 1 J の光子の数（λ / (h c)）
+pub fn photons_per_joule(l: f64) -> f64 {
+    l * 1e-6 / (PLANCK * LIGHT_SPEED)
+}
+
 /// 光源（[`Project::sources`]）: パワー・スペクトル・出方。光束（`beams`）が `source` に id を書いて選ぶ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -496,8 +501,9 @@ pub struct Sensor {
     pub pixel_um: PixelPitch,
     /// 画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
     pub pixels: [u32; 2],
-    /// 量子効率（数か `[[波長 µm, QE], …]`）。表の波長の外の波長は誤り
-    pub qe: Qe,
+    /// 量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{"r": 表, "g": 表, "b": 表}`）。
+    /// 表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE
+    pub qe: SensorQe,
     /// 飽和の電子数 [e⁻]（0 か省略で飽和しない）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub full_well: f64,
@@ -507,45 +513,322 @@ pub struct Sensor {
     /// AD 変換のビット数（0 か省略で丸めない。飽和 full_well が全幅）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub bits: u32,
-    /// 画素の上のフィルタ（省略でモノクロ）。今は偏光子だけ（偏光センサ）。カラーのセンサはカタログの参照で色を選ぶ
+    /// 画素の上の色と偏光子の格子（省略でモノクロ）。画素ごとの色と偏光子の向きの組は [`Sensor::cells`]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<PixelFilter>,
 }
 
-/// センサの画素の上のフィルタ（[`Sensor::filter`]）
+/// 画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光
+/// （偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。
+/// どちらの格子も画像の左上の画素から始まる
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PixelFilter {
-    /// 偏光子の並びと消光比。あればセンサの `qe` は画素の偏光子の透過軸に沿った直線偏光での QE（カタログの偏光センサと同じ）
-    pub polarizer: PixelPolarizer,
+    /// ベイヤーの並び（左上の 2×2 の色の升）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bayer: Option<BayerOrder>,
+    /// ベイヤーの 1 色の升の辺の画素の数（省略で 1。Polarsens の MYR は 2）
+    #[serde(default = "one_cell", skip_serializing_if = "is_one_cell")]
+    pub bayer_cell: u32,
+    /// 偏光子の並びと消光比
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarizer: Option<PixelPolarizer>,
+}
+
+fn one_cell() -> u32 {
+    1
+}
+
+fn is_one_cell(n: &u32) -> bool {
+    *n == 1
+}
+
+/// ベイヤーの並び（左上の 2×2 を上の行の左・右、下の行の左・右の順に）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum BayerOrder {
+    RGGB,
+    BGGR,
+    GRBG,
+    GBRG,
 }
 
 /// 偏光センサの画素の偏光子（[`PixelFilter::polarizer`]）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PixelPolarizer {
-    /// 2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から
-    /// y の逆（上）へ回る向きを正として測る
+    /// 2×2 の超画素の偏光子の透過軸の角度 [deg]（上の行の左・右、下の行の左・右）。光の来る側から見て、画像の x（行の向き、右）から y の逆（上）へ回る向きを正として測る
     pub layout: [f64; 4],
-    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1）。省略で無限（理想の偏光子）
+    /// 消光比（数か `[[波長 µm, 消光比], …]`。例 300 は 300:1。透過軸に沿った直線偏光と直交する直線偏光での信号の比）。
+    /// カラーの偏光は色ごとの表 `{"r": 表, "g": 表, "b": 表}` も書ける。省略は分からない（計算では理想の偏光子、消光比が無限として扱う）
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extinction: Option<Qe>,
+    pub extinction: Option<SensorQe>,
+}
+
+/// センサの量子効率（[`Sensor::qe`]、カタログの品の `qe`）。偏光子の消光比（[`PixelPolarizer::extinction`]）も同じ形
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SensorQe {
+    /// モノクロ・偏光のセンサ（色ごとでない消光比）: 数か表
+    One(Qe),
+    /// カラー: R・G・B の表
+    Rgb(RgbQe),
+}
+
+/// カラーのセンサの量子効率（[`SensorQe::Rgb`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RgbQe {
+    pub r: Vec<[f64; 2]>,
+    pub g: Vec<[f64; 2]>,
+    pub b: Vec<[f64; 2]>,
+}
+
+/// カラーのセンサの色（[`crate::UserCatalog::camera_sensor`] で 1 本の量子効率を選ぶ）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    R,
+    G,
+    B,
+}
+
+impl Channel {
+    pub fn parse(s: &str) -> Option<Channel> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "r" => Some(Channel::R),
+            "g" => Some(Channel::G),
+            "b" => Some(Channel::B),
+            _ => None,
+        }
+    }
+
+    /// 名前（`r`・`g`・`b`）
+    pub fn name(self) -> &'static str {
+        match self {
+            Channel::R => "r",
+            Channel::G => "g",
+            Channel::B => "b",
+        }
+    }
+}
+
+/// 色の名前（モノクロ・偏光は空）と量子効率の表（[`SensorQe::tables`]）
+pub type ChannelTable<'a> = (&'static str, &'a [[f64; 2]]);
+
+impl From<Qe> for SensorQe {
+    fn from(q: Qe) -> Self {
+        SensorQe::One(q)
+    }
+}
+
+impl SensorQe {
+    /// 色 channel の量子効率（モノクロ・偏光は channel なし、カラーは channel が要る）
+    pub fn pick(&self, channel: Option<Channel>) -> Result<Qe, String> {
+        match (self, channel) {
+            (SensorQe::One(q), None) => Ok(q.clone()),
+            (SensorQe::One(_), Some(_)) => Err("channel is only for a color (bayer) sensor".into()),
+            (SensorQe::Rgb(_), None) => {
+                Err("a color (bayer) sensor needs a channel (r, g or b)".into())
+            }
+            (SensorQe::Rgb(t), Some(c)) => Ok(Qe::Table(
+                match c {
+                    Channel::R => &t.r,
+                    Channel::G => &t.g,
+                    Channel::B => &t.b,
+                }
+                .clone(),
+            )),
+        }
+    }
+
+    /// 色ごとの表（名前、表）。モノクロ・偏光は名前が空。数の量子効率は None
+    pub fn tables(&self) -> Option<Vec<ChannelTable<'_>>> {
+        match self {
+            SensorQe::One(Qe::Flat(_)) => None,
+            SensorQe::One(Qe::Table(t)) => Some(vec![("", t)]),
+            SensorQe::Rgb(t) => Some(vec![("r", &t.r), ("g", &t.g), ("b", &t.b)]),
+        }
+    }
+
+    /// 表の波長の範囲 [µm]（色ごとの表は、どの色の表にもある範囲）。数なら None
+    pub fn table_range(&self) -> Option<(f64, f64)> {
+        self.tables().map(|ts| {
+            ts.iter()
+                .fold((f64::NEG_INFINITY, f64::INFINITY), |(a, b), (_, t)| {
+                    (a.max(t[0][0]), b.min(t[t.len() - 1][0]))
+                })
+        })
+    }
+
+    /// 量子効率の最大（色があれば色の中の最大）と、その波長 [µm]（数なら None）
+    pub fn peak(&self) -> (f64, Option<f64>) {
+        match self.tables() {
+            None => match self {
+                SensorQe::One(Qe::Flat(q)) => (*q, None),
+                _ => (f64::NAN, None),
+            },
+            Some(ts) => ts.iter().flat_map(|(_, t)| t.iter()).fold(
+                (f64::NEG_INFINITY, None),
+                |(q, l), r| {
+                    if r[1] > q {
+                        (r[1], Some(r[0]))
+                    } else {
+                        (q, l)
+                    }
+                },
+            ),
+        }
+    }
+}
+
+impl PixelFilter {
+    /// 色と偏光子の並びの周期（画素の数。ベイヤーがあれば 2 × `bayer_cell`、偏光子だけなら 2。偏光子の 2×2 の周期は
+    /// どちらにも割り切れる）
+    pub fn period(&self) -> u32 {
+        match self.bayer {
+            Some(_) => 2 * self.bayer_cell,
+            None => 2,
+        }
+    }
+
+    /// 左上から行 r・列 c の画素の色と偏光子の向き [deg]
+    pub fn at(&self, r: u32, c: u32) -> (Option<Channel>, Option<f64>) {
+        let ch = self.bayer.map(|b| {
+            let k = 2 * ((r / self.bayer_cell) % 2) + (c / self.bayer_cell) % 2;
+            b.channels()[k as usize]
+        });
+        let ang = self
+            .polarizer
+            .as_ref()
+            .map(|p| p.layout[(2 * (r % 2) + c % 2) as usize]);
+        (ch, ang)
+    }
+
+    /// 値の誤り（プロジェクトのセンサとカタログの品で共通）
+    pub fn check(&self) -> Result<(), String> {
+        if self.bayer.is_none() && self.polarizer.is_none() {
+            return Err("sensor filter needs bayer, polarizer or both".into());
+        }
+        if self.bayer_cell == 0 {
+            return Err("sensor filter bayer_cell 0 (1 or more)".into());
+        }
+        if self.bayer.is_none() && self.bayer_cell != 1 {
+            return Err("sensor filter bayer_cell is only with bayer".into());
+        }
+        if let Some(p) = &self.polarizer {
+            if !p.layout.iter().all(|a| a.is_finite()) {
+                return Err("sensor polarizer layout takes 4 finite angles".into());
+            }
+            // 色ごとの表は色の名前 ch（色ごとでない表は空）
+            let table = |t: &[[f64; 2]], ch: &str| -> Result<(), String> {
+                if ch.is_empty() {
+                    check_table(t, "polarizer extinction table")?;
+                } else {
+                    check_table(t, &format!("polarizer extinction {ch}"))?;
+                }
+                match t.iter().find(|r| r[1] < 1.0) {
+                    Some(r) if ch.is_empty() => Err(format!(
+                        "polarizer extinction {} at {} µm (1 or more)",
+                        r[1], r[0]
+                    )),
+                    Some(r) => Err(format!(
+                        "polarizer extinction {ch} {} at {} µm (1 or more)",
+                        r[1], r[0]
+                    )),
+                    None => Ok(()),
+                }
+            };
+            match &p.extinction {
+                None => {}
+                Some(SensorQe::One(Qe::Flat(e))) => {
+                    if !(*e >= 1.0 && e.is_finite()) {
+                        return Err(format!("polarizer extinction {e} (1 or more)"));
+                    }
+                }
+                Some(SensorQe::One(Qe::Table(t))) => table(t, "")?,
+                Some(SensorQe::Rgb(t)) => {
+                    if self.bayer.is_none() {
+                        return Err(
+                            "polarizer extinction r, g and b are for a color (bayer) sensor".into(),
+                        );
+                    }
+                    table(&t.r, "r")?;
+                    table(&t.g, "g")?;
+                    table(&t.b, "b")?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl PixelPolarizer {
-    /// 波長 l [µm] の消光比（表の外は端の値、省略は無限）
-    pub fn extinction_at(&self, l: f64) -> f64 {
-        match &self.extinction {
-            None => f64::INFINITY,
-            Some(Qe::Flat(e)) => *e,
-            Some(Qe::Table(t)) => interp(t, l).unwrap_or_else(|| {
+    /// 波長 l [µm] の色 channel の消光比（表の外は端の値、省略は無限。色ごとの表は色が要る）
+    pub fn extinction_at(&self, l: f64, channel: Option<Channel>) -> Result<f64, String> {
+        let q = match &self.extinction {
+            None => return Ok(f64::INFINITY),
+            Some(SensorQe::One(q)) => q.clone(),
+            Some(e @ SensorQe::Rgb(_)) => e.pick(channel)?,
+        };
+        Ok(match q {
+            Qe::Flat(e) => e,
+            Qe::Table(t) => interp(&t, l).unwrap_or_else(|| {
                 if t.first().is_some_and(|r| l < r[0]) {
                     t[0][1]
                 } else {
                     t.last().map_or(f64::INFINITY, |r| r[1])
                 }
             }),
+        })
+    }
+}
+
+impl BayerOrder {
+    /// 左上の 2×2 の色（上の行の左・右、下の行の左・右）
+    pub fn channels(self) -> [Channel; 4] {
+        use Channel::{B, G, R};
+        match self {
+            BayerOrder::RGGB => [R, G, G, B],
+            BayerOrder::BGGR => [B, G, G, R],
+            BayerOrder::GRBG => [G, R, B, G],
+            BayerOrder::GBRG => [G, B, R, G],
         }
+    }
+}
+
+/// 画素の色と偏光子の向きの組（[`Sensor::cells`]）。同じ組の画素は周期ごとに `at` の位置にある
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PixelCell {
+    /// 色（カラーでなければ None）
+    pub channel: Option<Channel>,
+    /// 偏光子の透過軸の向き [deg]（偏光子が無ければ None）
+    pub angle_deg: Option<f64>,
+    /// 周期（画素の数。周期 × 周期の中に `at` の画素がある）
+    pub period: u32,
+    /// 周期の中の画素の位置 [行, 列]（左上から）
+    pub at: Vec<[u32; 2]>,
+}
+
+impl PixelCell {
+    /// 組の名前（色と向き。例 `r45`・`g`・`90`。フィルタが無ければ空）
+    pub fn name(&self) -> String {
+        let ch = self.channel.map_or("", |c| c.name());
+        match self.angle_deg {
+            Some(a) => format!("{ch}{a}"),
+            None => ch.to_string(),
+        }
+    }
+
+    /// センサ（画素の数 pixels）の上のこの組の画素の数
+    pub fn count(&self, pixels: [u32; 2]) -> u64 {
+        self.at
+            .iter()
+            .map(|[r, c]| {
+                let n =
+                    |len: u32, off: u32| u64::from(len.saturating_sub(off).div_ceil(self.period));
+                n(pixels[1], *r) * n(pixels[0], *c)
+            })
+            .sum()
     }
 }
 
@@ -564,23 +847,113 @@ impl Sensor {
         [p[0] * self.pixels[0] as f64, p[1] * self.pixels[1] as f64]
     }
 
-    /// 波長 l [µm] の、偏光していない光での量子効率（光量の計算は偏光の状態を持たないのでこちら）。偏光センサは
-    /// 透過軸に沿った直線偏光での QE × (1 + 1/消光比) / 2
+    /// 波長 l [µm] の、偏光していない光での量子効率（光量の計算は偏光の状態を持たないのでこちら）。組（[`Sensor::cells`]）の
+    /// 画素の数で重みを付けた平均で、組の偏光子は 透過軸に沿った直線偏光での QE × (1 + 1/消光比) / 2
     pub fn qe_at(&self, l: f64) -> lensbench_core::Result<f64> {
-        let q = self.qe_axis_at(l)?;
-        Ok(match &self.filter {
-            Some(f) => q * (1.0 + 1.0 / f.polarizer.extinction_at(l)) / 2.0,
-            None => q,
-        })
+        self.cell_mean(|c| self.cell_qe_at(c, l))
     }
 
-    /// 波長 l [µm] の表の量子効率のまま（偏光センサは透過軸に沿った直線偏光での QE。画素ごとの偏光子の向きを扱う計算が使う）
+    /// 波長 l [µm] の、透過軸に沿った直線偏光での量子効率（表のまま。組の画素の数で重みを付けた平均）。画素ごとの偏光子の
+    /// 向きを扱う計算が使う
     pub fn qe_axis_at(&self, l: f64) -> lensbench_core::Result<f64> {
-        match &self.qe {
+        self.cell_mean(|c| self.cell_qe_axis_at(c, l))
+    }
+
+    /// 組 c の、透過軸に沿った直線偏光での量子効率（偏光子が無ければ偏光していない光での量子効率）
+    pub fn cell_qe_axis_at(&self, c: &PixelCell, l: f64) -> lensbench_core::Result<f64> {
+        let q = self.qe.pick(c.channel)?;
+        match &q {
             Qe::Flat(q) => Ok(*q),
             Qe::Table(t) => interp(t, l)
                 .ok_or_else(|| format!("sensor qe: wavelength {l} µm is outside the table").into()),
         }
+    }
+
+    /// 組 c の、偏光していない光での量子効率
+    pub fn cell_qe_at(&self, c: &PixelCell, l: f64) -> lensbench_core::Result<f64> {
+        let q = self.cell_qe_axis_at(c, l)?;
+        Ok(
+            match self.filter.as_ref().and_then(|f| f.polarizer.as_ref()) {
+                Some(p) if c.angle_deg.is_some() => {
+                    q * (1.0 + 1.0 / p.extinction_at(l, c.channel)?) / 2.0
+                }
+                _ => q,
+            },
+        )
+    }
+
+    /// 色 ch の画素だけのセンサ（その色の QE と、偏光子があればその色の消光比。カタログの参照で色を選んだときと同じ形）。
+    /// カラーでなければ誤り
+    pub fn channel_sensor(&self, ch: Channel) -> Result<Sensor, String> {
+        let Some(f) = self.filter.as_ref().filter(|f| f.bayer.is_some()) else {
+            return Err("channel is only for a color (bayer) sensor".into());
+        };
+        let polarizer = match &f.polarizer {
+            None => None,
+            Some(p) => Some(PixelPolarizer {
+                layout: p.layout,
+                extinction: match &p.extinction {
+                    Some(e @ SensorQe::Rgb(_)) => Some(SensorQe::One(e.pick(Some(ch))?)),
+                    e => e.clone(),
+                },
+            }),
+        };
+        Ok(Sensor {
+            qe: SensorQe::One(self.qe.pick(Some(ch))?),
+            filter: polarizer.map(|p| PixelFilter {
+                bayer: None,
+                bayer_cell: 1,
+                polarizer: Some(p),
+            }),
+            ..self.clone()
+        })
+    }
+
+    /// 組ごとの値 f の、組の画素の数で重みを付けた平均
+    fn cell_mean(
+        &self,
+        f: impl Fn(&PixelCell) -> lensbench_core::Result<f64>,
+    ) -> lensbench_core::Result<f64> {
+        let cells = self.cells();
+        let n: usize = cells.iter().map(|c| c.at.len()).sum();
+        let mut s = 0.0;
+        for c in &cells {
+            s += f(c)? * c.at.len() as f64;
+        }
+        Ok(s / n as f64)
+    }
+
+    /// 画素ごとの色と偏光子の向きの組。周期（[`PixelFilter::period`]）の中の画素を、左上から行ごとに見て、同じ（色, 向き）を
+    /// 1 つの組にまとめる（出てきた順）。フィルタが無ければ色も向きも無い組 1 つ
+    pub fn cells(&self) -> Vec<PixelCell> {
+        let Some(f) = &self.filter else {
+            return vec![PixelCell {
+                channel: None,
+                angle_deg: None,
+                period: 1,
+                at: vec![[0, 0]],
+            }];
+        };
+        let p = f.period();
+        let mut out: Vec<PixelCell> = Vec::new();
+        for r in 0..p {
+            for c in 0..p {
+                let (ch, ang) = f.at(r, c);
+                match out
+                    .iter_mut()
+                    .find(|x| x.channel == ch && x.angle_deg == ang)
+                {
+                    Some(x) => x.at.push([r, c]),
+                    None => out.push(PixelCell {
+                        channel: ch,
+                        angle_deg: ang,
+                        period: p,
+                        at: vec![[r, c]],
+                    }),
+                }
+            }
+        }
+        out
     }
 
     /// 波長 l [µm] の光 1 J が作る電子の数（QE × λ / (h c)）
@@ -613,16 +986,30 @@ impl Sensor {
         if self.pixels[0] == 0 || self.pixels[1] == 0 {
             return Err("sensor pixels must be 1 or more".into());
         }
-        match &self.qe {
-            Qe::Flat(q) if !(*q >= 0.0 && *q <= 1.0) => {
+        let color = self.filter.as_ref().is_some_and(|f| f.bayer.is_some());
+        let qe_table = |t: &[[f64; 2]], what: &str| -> Result<(), String> {
+            check_table(t, what)?;
+            match t.iter().find(|r| r[1] > 1.0) {
+                Some(r) => Err(format!("sensor qe {} at {} µm (0 to 1)", r[1], r[0])),
+                None => Ok(()),
+            }
+        };
+        match (&self.qe, color) {
+            (SensorQe::One(Qe::Flat(q)), false) if !(*q >= 0.0 && *q <= 1.0) => {
                 return Err(format!("sensor qe {q} (0 to 1)"));
             }
-            Qe::Flat(_) => {}
-            Qe::Table(t) => {
-                check_table(t, "sensor qe table")?;
-                if let Some(r) = t.iter().find(|r| r[1] > 1.0) {
-                    return Err(format!("sensor qe {} at {} µm (0 to 1)", r[1], r[0]));
-                }
+            (SensorQe::One(Qe::Flat(_)), false) => {}
+            (SensorQe::One(Qe::Table(t)), false) => qe_table(t, "sensor qe table")?,
+            (SensorQe::Rgb(t), true) => {
+                qe_table(&t.r, "sensor qe r")?;
+                qe_table(&t.g, "sensor qe g")?;
+                qe_table(&t.b, "sensor qe b")?;
+            }
+            (SensorQe::One(_), true) => {
+                return Err("a color (bayer) sensor needs qe r, g and b".into())
+            }
+            (SensorQe::Rgb(_), false) => {
+                return Err("qe r, g and b are for a color (bayer) sensor".into())
             }
         }
         if !(self.full_well >= 0.0 && self.full_well.is_finite()) {
@@ -638,25 +1025,7 @@ impl Sensor {
             return Err(format!("sensor bits {} (at most 32)", self.bits));
         }
         if let Some(f) = &self.filter {
-            let p = &f.polarizer;
-            if !p.layout.iter().all(|a| a.is_finite()) {
-                return Err("sensor polarizer layout takes 4 finite angles".into());
-            }
-            match &p.extinction {
-                Some(Qe::Flat(e)) if !(*e >= 1.0 && !e.is_nan()) => {
-                    return Err(format!("sensor polarizer extinction {e} (1 or more)"));
-                }
-                Some(Qe::Table(t)) => {
-                    check_table(t, "sensor polarizer extinction table")?;
-                    if let Some(r) = t.iter().find(|r| r[1] < 1.0) {
-                        return Err(format!(
-                            "sensor polarizer extinction {} at {} µm (1 or more)",
-                            r[1], r[0]
-                        ));
-                    }
-                }
-                _ => {}
-            }
+            f.check()?;
         }
         Ok(())
     }

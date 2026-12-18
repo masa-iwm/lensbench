@@ -274,15 +274,16 @@ pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
     Ok(sum / n as f64)
 }
 
-/// 光線の始め方 l の光線ごとの、面 last（None は像面）までの強度の透過率 [全体, x, y]（膜・フレネル・吸収・分岐、
-/// 系の入射偏光。x・y は面 last の局所座標の成分、偏光なしは 2 つの偏光の平均。[`mean_transmission`] と同じ約束）。
+/// 光線の始め方 l の光線ごとの、面 last（None は像面）までの強度の透過率 [全体, x, y, Re(Ex Ey*)]（膜・フレネル・吸収・
+/// 分岐、系の入射偏光。x・y は面 last の局所座標の成分、Re(Ex Ey*) は x と y の成分の相関（向き θ の直線偏光子を通る
+/// 強度は x cos²θ + y sin²θ + 2 Re(Ex Ey*) cosθ sinθ）。偏光なしは 2 つの偏光の平均。[`mean_transmission`] と同じ約束）。
 /// 面 last までに止まった・けられた光線は None
 pub fn ray_transmissions(
     s: &System,
     l: &lensbench_core::system::Launch,
     w: usize,
     last: Option<usize>,
-) -> Result<Vec<Option<[f64; 3]>>> {
+) -> Result<Vec<Option<[f64; 4]>>> {
     use lensbench_core::coating::C64;
     use lensbench_core::system::{PolIn, RecSel};
     let co = lensbench_core::coating::Coatings::for_system(s)?;
@@ -311,8 +312,9 @@ pub fn ray_transmissions(
         // 正規直交の基底 e_x'・e_y' の 2 つの偏光の成分ごとの強度（OpticStudio の系の偏光と同じ基底）
         let i = |j: [C64; 2]| {
             let c = crate::polgrid::basis_coeffs(j, kx, ky);
-            let q: [f64; 3] = std::array::from_fn(|q| (e[0][q] * c[0] + e[1][q] * c[1]).norm_sqr());
-            [q.iter().sum::<f64>(), q[0], q[1]]
+            let f: [C64; 3] = std::array::from_fn(|q| e[0][q] * c[0] + e[1][q] * c[1]);
+            let q: [f64; 3] = std::array::from_fn(|q| f[q].norm_sqr());
+            [q.iter().sum::<f64>(), q[0], q[1], (f[0] * f[1].conj()).re]
         };
         // 系の入射偏光（強度を 1 にそろえる）、偏光なしは 2 つの偏光の平均
         let t = match pol {

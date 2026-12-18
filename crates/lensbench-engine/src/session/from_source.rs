@@ -102,6 +102,7 @@ pub(super) fn waves_from_source(fs: &FileSource, p: &Value) -> Result<Value, Rpc
         beam: beam.clone(),
         count,
         qe,
+        channel: None,
     };
     let r = crate::defs::source_waves::compute(src, &a)?;
     let waves = serde_json::to_value(&r.wavelengths).map_err(|e| RpcErr::app(e.to_string()))?;
