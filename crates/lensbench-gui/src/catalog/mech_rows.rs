@@ -89,6 +89,8 @@ pub(super) fn mech_ui(
                 place_ui(ui, m, k, &names[..k], ids, airs);
                 change_ui(ui, m, lenses, held.get(k).copied().flatten());
             });
+            // 3 行目: 寸法（折りたたみ）
+            super::mech_dims::dims_ui(ui, m, k);
         });
     }
     if let Some(k) = remove {

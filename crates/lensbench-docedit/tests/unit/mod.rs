@@ -16,6 +16,7 @@ mod face_edit;
 mod face_edit_speed;
 mod fig_edit;
 mod group_edit;
+mod mech_detach;
 mod opened_docs;
 mod port_edit;
 mod reshape;

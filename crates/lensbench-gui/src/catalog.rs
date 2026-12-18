@@ -14,6 +14,7 @@ mod detail;
 pub(crate) mod devices;
 mod filter;
 mod map_view;
+mod mech_dims;
 mod mech_rows;
 mod pick;
 pub(crate) use pick::pick_from;

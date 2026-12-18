@@ -218,7 +218,8 @@ fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
     assert!(gap > 0.0 && gap <= 24.5, "{gap}");
 }
 
-/// 組合せの機構部品の欄: 品番と種類・寸法が出て、狭くしてもチェックの字が縦に並ばず、部品の行が 2 行分に収まる
+/// 組合せの機構部品の欄: 品番と種類・寸法が出て、狭くしてもチェックの字が縦に並ばず、部品の行が 2 行分と
+/// 閉じた寸法の札 1 行に収まる
 #[test]
 fn mech_rows_show_item_and_stay_short_when_narrow() {
     let _g = serial();
@@ -275,9 +276,95 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
                 .y0
         };
         let step = y("CP-30") - y("TUBE-25-30");
-        let max = if w > 500.0 { 70.0 } else { 120.0 };
+        // 寸法の札（閉じた折りたたみ）の 1 行分を足す
+        let max = if w > 500.0 { 70.0 + 24.0 } else { 120.0 + 24.0 };
         assert!(step > 0.0 && step < max, "w {w}: {step}");
     }
+}
+
+/// 寸法の欄: カタログの品は読むだけ（欄は押せない）。「カタログから外す」で寸法を部品の mech に写し、穴の z1 を
+/// 変えられる。z1 を z0 より前にすると展開と同じ誤りを欄の下に出す。穴を足す・消す
+#[test]
+fn mech_dims_detach_and_edit_bores() {
+    let _g = serial();
+    let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/lenses/LBP/parts.json")
+        .display()
+        .to_string();
+    let ms = vec![lensbench_docedit::elem::mech::new_mech(
+        "tube",
+        "",
+        &cat,
+        "TUBE-25-30",
+    )];
+    let ids = vec!["L1".to_string()];
+    let mut h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(900.0, 700.0))
+        .build_ui_state(
+            |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
+                mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[])
+            },
+            ms,
+        );
+    h.run_steps(2);
+    h.get_by_label("Dimensions").click_accesskit();
+    h.run_steps(3);
+    // カタログの品: 欄は品の値で押せない
+    let z1 = h.get_by_label("z1");
+    assert!(z1.accesskit_node().is_disabled());
+    h.get_by_label("Detach from catalog").click();
+    h.run_steps(3);
+    assert!(h.state()[0].source.is_none());
+    assert_eq!(h.state()[0].mech.as_ref().unwrap().bores[0].z1, 30.0);
+    assert!(!h.get_by_label("z1").accesskit_node().is_disabled());
+    assert!(h.query_by_label("Detach from catalog").is_none());
+    // z1 を 12 に
+    h.get_by_label("z1").focus();
+    h.run_steps(1);
+    h.get_by_label("z1").type_text("12");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let m = h.state()[0].mech.clone().unwrap();
+    assert_eq!(m.bores[0].z1, 12.0, "{m:?}");
+    // 同じ行のほかの欄は変わらない（欄ごとに id が違う）
+    assert_eq!((m.bores[0].z0, m.bores[0].diameter), (0.0, 23.0), "{m:?}");
+    h.get_by_label("z0").focus();
+    h.run_steps(1);
+    h.get_by_label("z0").type_text("2");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let m = h.state()[0].mech.clone().unwrap();
+    assert_eq!(
+        (m.bores[0].z0, m.bores[0].z1, m.bores[0].diameter),
+        (2.0, 12.0, 23.0),
+        "{m:?}"
+    );
+    // 穴を足すと前の穴の後ろ（z 12〜長さ 30、同じ内径）
+    h.get_by_label("+ Add bore").click_accesskit();
+    h.run_steps(3);
+    let m = h.state()[0].mech.clone().unwrap();
+    assert_eq!(m.bores.len(), 2);
+    assert_eq!(
+        (m.bores[1].z0, m.bores[1].z1, m.bores[1].diameter),
+        (12.0, 30.0, 23.0)
+    );
+    h.get_by_label("Remove bore 2").click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state()[0].mech.as_ref().unwrap().bores.len(), 1);
+    // z1 を z0 より前にすると、展開と同じ誤り
+    h.state_mut()[0].mech.as_mut().unwrap().bores[0].z1 = -1.0;
+    h.run_steps(3);
+    let errs: Vec<String> = h
+        .query_all(by())
+        .filter_map(|n| n.accesskit_node().label().or(n.accesskit_node().value()))
+        .filter(|l| l.contains("z range"))
+        .collect();
+    assert!(
+        errs.iter()
+            .any(|l| l.starts_with("⚠ ") && l.contains("mechanism bore 1: z range 2 to -1")),
+        "{errs:?}"
+    );
 }
 
 /// 置く所の一覧から「Spacer in air d」を選ぶと、部品は空気 d の間隔環になる（置く面・座は外れ、座のチェックは押せない）。

@@ -2693,3 +2693,40 @@ Choose an item from the catalogs	カタログの品を選んでください
 No element {}	要素 {} はありません
 No light source {}	光源 {} はありません
 Light source {} takes its power from a beam, so it can't be a catalog light source	光源 {} は光束からパワーを取るので、カタログの光源にはできません
+Round	丸
+Square	角
+Outline	外形
+Side	一辺
+Outer diameter	外径
+Thread	ねじ
+Rod spacing	ロッドの間隔
+Holds an element	要素を保持する
+Holding diameter	保持径
+Seat z	座の z
+Max diameter	径の上限
+Front thread	前のねじ
+Back thread	後ろのねじ
+Male	オス
+Female	メス
+Thread length	ねじの長さ
+Recess	引っ込み
+Inner diameter	内径
++ Add bore	＋ 穴を足す
+Remove bore {}	穴 {} を消す
+{} male or female	{}のオス・メス
+Adds a bore after the last one	最後の穴の後ろに穴を足します
+Bores (z from the part's reference end along the light)	穴（z は部品の基準の端から光の進む向き）
+This part is not from a catalog	この部品はカタログのものではありません
+Item {} is not a mechanical part	製品 {} は機構部品ではありません
+The dimensions come from the catalog item	寸法はカタログの製品の値です
+Copy the catalog item's dimensions into this part so they can be edited (the system does not change)	カタログの製品の寸法をこの部品に写し、編集できるようにします（システムは変わりません）
+Shape of the simple outline drawn in the layout, 3D and exports	レイアウト・3D・エクスポートで描く簡易外形の形
+Outline from z 0 to this length (0 uses the bores' z range)	外形は z 0 からこの長さまで（0 は穴の z の範囲）
+Thread series (e.g. SM1), used to find spacer rings of the same series	ねじの系列（SM1 など）。同じ系列の間隔環を探すときに使います
+Spacing of the cage rods (0 for no cage)	ケージのロッドの間隔（0 はケージなし）
+The part holds an optical element (checks protrusion and hold diameter)	部品が光学素子を保持します（はみ出しと保持径を確かめます）
+z of the seat the front of the held element rests on	保持する要素の前面を当てる座の z
+Largest element diameter for holders that clamp any diameter from the holding diameter up to this (0 for a fixed diameter)	保持径からこの径までの要素を挟むホルダーの、入る径の上限（0 は径の決まった部品）
+Thread at this end, checked when parts are connected (the male thread screws into the female one by its length)	この端のねじ。部品をつなぐときに確かめます（オスのねじはその長さだけメスにねじ込みます）
+Thread name (e.g. SM1); mates with the same name	ねじの名前（SM1 など）。同じ名前と合います
+From the end of the part to where the thread starts	部品の端からねじの始まりまで

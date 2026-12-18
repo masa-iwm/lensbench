@@ -66,6 +66,11 @@ pub trait MechExt {
     fn catalog_file(&self) -> Option<std::path::PathBuf>;
     fn lookup(&self) -> Result<UserItem, String>;
     fn placement(&self) -> String;
+    /// カタログの品をカタログから外す: 品の寸法を部品の `mech` に写して `source` を消す（置き方・保持・つなぎ・反転は
+    /// そのまま。名前が空なら品の名前にする）。寸法にねじの名前がどれも無ければ（`thread` も端のねじも無い）品の仕様の
+    /// `thread` を写す（系列は寸法の `thread`・端のねじの名前から引くので、端のねじがあれば写さなくても同じ系列）。
+    /// 品が読めない・機構部品でなければ誤りで、変えない
+    fn detach(&mut self) -> Result<(), String>;
 }
 
 impl MechExt for MechPlacement {
@@ -167,6 +172,29 @@ impl MechExt for MechPlacement {
             .find(|(n, _)| n.trim().to_uppercase() == k)
             .map(|(_, it)| it.clone())
             .ok_or_else(|| trf("Item {} is not in {}", &[&self.item(), &f.display()]))
+    }
+
+    fn detach(&mut self) -> Result<(), String> {
+        if self.source.is_none() {
+            return Err(tr("This part is not from a catalog").into());
+        }
+        let it = self.lookup()?;
+        let mut spec = it
+            .mech()
+            .cloned()
+            .ok_or_else(|| trf("Item {} is not a mechanical part", &[&self.item()]))?;
+        let ends = [&spec.front_thread, &spec.back_thread];
+        if spec.thread.trim().is_empty() && ends.iter().all(|e| e.is_none()) {
+            if let Some(t) = it.specs.get("thread").and_then(|v| v.as_str()) {
+                spec.thread = t.to_string();
+            }
+        }
+        if self.name.is_empty() {
+            self.name = self.item().to_string();
+        }
+        self.source = None;
+        self.mech = Some(spec);
+        Ok(())
     }
 
     /// 置いた所の 1 行（要素・面・z、つなぎ・座・反転）

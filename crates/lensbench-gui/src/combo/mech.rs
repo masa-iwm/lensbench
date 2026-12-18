@@ -169,15 +169,24 @@ pub(crate) fn check_lines(name: &str, v: &Value) -> Vec<String> {
             &[&(rows.len() - CHECK_ROWS)],
         ));
     }
-    for f in v["fit"].as_array().into_iter().flatten() {
-        if f["part"] == name || f["other"] == name {
+    out.extend(fit_lines(name, v));
+    out
+}
+
+/// mech-check の結果 v のうち、部品 name の収まりの注意（`fit`。誤りは ⚠ を付ける）
+pub(crate) fn fit_lines(name: &str, v: &Value) -> Vec<String> {
+    v["fit"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f["part"] == name || f["other"] == name)
+        .map(|f| {
             let m = f["message"].as_str().unwrap_or_default();
-            out.push(if f["error"] == true {
+            if f["error"] == true {
                 format!("⚠ {m}")
             } else {
                 m.to_string()
-            });
-        }
-    }
-    out
+            }
+        })
+        .collect()
 }

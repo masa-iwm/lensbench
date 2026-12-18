@@ -198,3 +198,51 @@ fn flow_mech_parts() {
         "[mechanical parts] the system was not rebuilt"
     );
 }
+
+/// 機構部品の寸法（カタログのパネル）: 寸法を開く → カタログから外す → 穴の z1 を変える → 部品の寸法が変わり、
+/// 系を誤りなく組み直す。Ctrl+Z で品に戻る
+#[test]
+fn flow_mech_dims() {
+    let mut d = Drive::new(
+        "mechanical dimensions",
+        open("examples/projects/P19_tube_cage.json"),
+    );
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    let m0 = |d: &Drive| d.app().c.d.doc.truth_ref().mechanics[0].clone();
+    assert!(m0(&d).source.is_some());
+    let r = d.nth_rect("Dimensions", 0);
+    d.click_at(r.center());
+    d.press("Detach from catalog");
+    let m = m0(&d);
+    assert!(
+        m.source.is_none() && m.mech.is_some(),
+        "[mechanical dimensions] not detached: {m:?}"
+    );
+    let gen = d.app().c.d.sys_gen;
+    d.type_into("z1", 0, "12");
+    let m = m0(&d);
+    assert_eq!(
+        m.mech.as_ref().map(|x| x.bores[0].z1),
+        Some(12.0),
+        "[mechanical dimensions] {m:?}"
+    );
+    assert!(
+        d.app().c.d.sys_gen > gen,
+        "[mechanical dimensions] the system was not rebuilt"
+    );
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(
+        m0(&d).source.is_some(),
+        "[mechanical dimensions] undo did not bring the catalog item back: {:?}",
+        m0(&d)
+    );
+}
