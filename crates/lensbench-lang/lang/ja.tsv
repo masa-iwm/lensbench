@@ -3941,6 +3941,7 @@ sensor catalog reference	センサのカタログの参照
 the spectrum is read from the vendor's graph	スペクトルはメーカーのグラフから読み取ったものです
 the spectrum is a Gaussian from the specified center and width (no measured spectrum)	スペクトルは仕様の中心と幅からのガウス形です（測ったスペクトルはありません）
 power_w {p} W is more than the item's maximum {max} W	power_w {p} W が品の最大 {max} W を超えています
+{name} {value} mm is an estimate, not a vendor value	{name} {value} mm はメーカーの値でなく見積りです
 coating file {} was not found; the system file was saved with it	コーティングのファイル {} が見つかりません（システムファイルはこのファイルで保存されています）
 coating file {} differs from when the system file was saved; the values are computed from the current file	コーティングのファイル {} がシステムファイルを保存したときと違います。値は今のファイルで求めます
 coating file {} was saved with the system file, but the system does not read it now	コーティングのファイル {} はシステムファイルの保存時に使っていましたが、今のシステムは読みません

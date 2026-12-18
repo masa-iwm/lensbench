@@ -164,7 +164,7 @@ pub(crate) fn coating_file(
     rx: &mut lensbench_core::Prescription,
     zenv: &[(String, f64, f64, bool, Option<std::path::PathBuf>)],
     project: Option<&str>,
-    items: &[crate::part_source::ItemCoats],
+    items: &[crate::part_source::PlacedItem],
     base: &std::path::Path,
     dirs: &[std::path::PathBuf],
     warn: &mut Vec<crate::Note>,
@@ -204,7 +204,7 @@ pub(crate) fn coating_file(
 /// 品の膜ファイル（[`coating_file`] の最後の段）。系の膜ファイルを絶対パスにするのもここ
 fn item_coating_file(
     rx: &mut lensbench_core::Prescription,
-    items: &[crate::part_source::ItemCoats],
+    items: &[crate::part_source::PlacedItem],
     warn: &mut Vec<crate::Note>,
 ) {
     use crate::{Note, NoteKind};
@@ -226,6 +226,15 @@ fn item_coating_file(
     // （品の膜はそのファイルにある約束。展開のたびにファイルを読まないため）。違うファイルのときだけ 1 回読む
     let mut known: Option<Vec<String>> = None;
     for it in items {
+        for (name, v) in &it.assumed {
+            let label = &it.label;
+            let value = v.as_f64().map_or_else(|| v.to_string(), |x| x.to_string());
+            warn.push(Note::new(
+                NoteKind::Catalog,
+                None,
+                format!("{label}: {name} {value} mm is an estimate, not a vendor value"),
+            ));
+        }
         if !it.unmodeled.is_empty() {
             warn.push(Note::new(NoteKind::Coating, None, format!(
                 "{}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated",

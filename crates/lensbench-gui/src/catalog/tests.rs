@@ -653,3 +653,15 @@ fn flush(b: &mut Browser, d: &mut ComboDoc) {
         d.apply_cat(e);
     }
 }
+
+/// 寸法の出どころが見積り（仕様の `<名前>_source` が assumed）の品だけ、一覧の寸法に印を付ける
+#[test]
+fn assumed_dimensions_are_marked() {
+    let mut r = lens("EDMUND_OPTICS", "EST", f64::INFINITY, 9.5);
+    r.raw = serde_json::json!({"specs": {"clear_aperture": 9.5, "clear_aperture_source": "assumed",
+        "thickness": 2.0, "thickness_source": "step"}});
+    assert!(r.assumed(&["diameter", "clear_aperture"]));
+    assert!(!r.assumed(&["thickness"]));
+    r.raw["specs"]["clear_aperture_source"] = "page".into();
+    assert!(!r.assumed(&["diameter", "clear_aperture"]));
+}

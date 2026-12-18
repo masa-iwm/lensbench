@@ -135,6 +135,8 @@ pub enum NoteKind {
     /// 取り込んだ .zmx の物体空間の媒質がプロジェクト（`object` の `medium`）と違う。空気でない媒質で終わるブロックの後に
     /// 別のブロックが続く（後のブロックはその媒質の中）
     Medium,
+    /// 置いた品の寸法がメーカーの値でなく見積り（仕様の `<名前>_source` が `assumed`）
+    Catalog,
 }
 
 impl Note {

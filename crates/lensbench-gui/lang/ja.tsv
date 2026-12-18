@@ -901,6 +901,7 @@ STEP ({})	STEP（{}）
 Completed {} {} and saved to {}	{} {} を補って {} に保存
 Saved to {}. It is now listed as a normal part	{} に保存しました。一覧では普通の製品として並びます
 ⚠ Incomplete ({})	⚠ 未完（{}）
+Estimate, not a vendor value (analyses show a warning)	メーカーの値でなく見積りです（解析で注意が出ます）
 ✔ Confirm and save	✔ 確定して保存
 The in-app browser is closed. Copy the page text and paste it below, or choose a STEP file.	アプリ内のブラウザは閉じています。ページの文字をコピーして下に貼り付けるか、STEP を選択してください。
 Cannot open the in-app browser, opening the default browser: {}	アプリ内のブラウザを開けないのでデフォルトのブラウザで開きます: {}

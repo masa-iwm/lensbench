@@ -142,6 +142,63 @@ fn catalog_coatings() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// 寸法の出どころ（仕様 `<名前>_source`）: 見積り（assumed）の値を持つ品を置くと展開の注意に 1 行。品ページ・STEP の
+/// 値だけの品では出ない
+#[test]
+fn assumed_item_values_are_noted() {
+    let dir = std::env::temp_dir().join(format!("lbfilt-assumed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let item = |aperture_source: &str| {
+        format!(
+            r#"{{"kind": "filter", "specs": {{"thickness": 2, "thickness_source": "step", "clear_aperture": 9.5,
+              "clear_aperture_source": "{aperture_source}", "mounted_diameter": 12.5}},
+              "blocks": [{{"type": "lens", "source": {{"surfaces": [{{"semi": 4.75, "t": 2, "medium": "N-BK7"}}, {{"semi": 4.75}}]}}}}]}}"#
+        )
+    };
+    std::fs::write(
+        dir.join("filters.json"),
+        format!(
+            r#"{{"version": 1, "items": {{"EST": {}, "PAGE": {}}}}}"#,
+            item("assumed"),
+            item("page")
+        ),
+    )
+    .unwrap();
+    let notes = |name: &str| {
+        let blocks = format!(
+            r#"[{{"type": "stop"}}, {{"type": "air", "t": 5}},
+            {{"type": "import", "source": {{"user": {{"path": "filters.json", "item": "{name}"}}}}}}, {{"type": "air", "t": 10}}]"#
+        );
+        expand(
+            &project("{}", &blocks),
+            &env(dir.clone()),
+            &ExpandOpts::default(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .notes
+    };
+    let est = notes("EST");
+    let hit: Vec<_> = est
+        .iter()
+        .filter(|n| n.kind == lensbench_project::NoteKind::Catalog)
+        .collect();
+    assert_eq!(hit.len(), 1, "{est:?}");
+    assert!(
+        hit[0]
+            .text
+            .ends_with("EST: clear_aperture 9.5 mm is an estimate, not a vendor value"),
+        "{}",
+        hit[0].text
+    );
+    let page = notes("PAGE");
+    assert!(
+        page.iter()
+            .all(|n| n.kind != lensbench_project::NoteKind::Catalog),
+        "{page:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// ダイクロイック BS（ロングパス 500 nm、45°）: 透過の経路は長い波長、反射の経路は短い波長が通る
 #[test]
 fn dichroic_splits_wavelengths() {

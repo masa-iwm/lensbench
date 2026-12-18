@@ -191,7 +191,45 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
         "",
         "スペクトルの出どころ（vendor_table・digitized・gaussian_approx）",
     ),
+    // 寸法の出どころ（省けば品ページの値）。assumed の値を持つ品を置くと展開の注意を出す（[`assumed_specs`]）
+    (
+        "thickness_source",
+        "",
+        "厚さの出どころ（page・step・family・assumed）",
+    ),
+    (
+        "diameter_source",
+        "",
+        "外径の出どころ（page・step・family・assumed）",
+    ),
+    (
+        "clear_aperture_source",
+        "",
+        "有効径の出どころ（page・step・family・assumed）",
+    ),
 ];
+
+/// 仕様のうち、出どころが見積り（`<名前>_source` が `assumed`）の値の名前と値（名前の順）。
+/// メーカーのどの資料にも値が無く、規則から見積もった値
+pub fn assumed_specs<'a>(
+    specs: impl IntoIterator<Item = (&'a String, &'a Value)> + Clone,
+) -> Vec<(&'a str, &'a Value)> {
+    let mut v: Vec<(&str, &Value)> = specs
+        .clone()
+        .into_iter()
+        .filter(|(_, src)| src.as_str() == Some("assumed"))
+        .filter_map(|(k, _)| {
+            let name = k.strip_suffix("_source")?;
+            specs
+                .clone()
+                .into_iter()
+                .find(|(n, _)| n.as_str() == name)
+                .map(|(n, x)| (n.as_str(), x))
+        })
+        .collect();
+    v.sort_by(|a, b| a.0.cmp(b.0));
+    v
+}
 
 /// 名前の決まった仕様の単位（無い名前は空）
 pub fn spec_unit(name: &str) -> &'static str {

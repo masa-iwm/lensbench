@@ -667,6 +667,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `<名前>.lbcb` など）もそのファイルにあるとみなす。コーティングのモデルの無い品のコーティング（誘電体のミラーなど）は項目の
   `"unmodeled_coating": "<仕様の膜の文字>"` に書き、その面はコーティングなしで計算する。品を置くと注意を出す（光量・偏光・ゴーストの結果が
   その面で実物と違う）
+- 寸法の出どころ: `specs` の `thickness_source`・`diameter_source`・`clear_aperture_source` に、その値をどこから取ったかを書く
+  （`page` 品ページの仕様表、`step` メーカーの STEP を測った値、`family` 系列のページの共通の値、`assumed` どの資料にも無く規則から
+  見積もった値。省けば `page`。値を取った資料の URL や説明の文を書いてもよい）。`assumed` の値を持つ品を置くと、展開の注意（CLI は標準エラーの `warning:`、serve・Python・GUI は読み込みの注意。
+  解析の結果の `warnings` には入らない）に品ごと・値ごとに 1 行（「<品>: clear_aperture 9.5 mm is an estimate, not a vendor value」）を出し、GUI のカタログの一覧はその寸法に「≈」を付ける
   `lensbench catalog-search` は種類（`--kind`）・メーカー（`--vendor`）・語（`--text`）・仕様（`--spec 名前=値`。数は一致、範囲の仕様は値を含む、
   文字列は含む。`名前=a..b`、`名前>=値`・`<=`・`>`・`<`（範囲の仕様は重なりで）、`名前` だけはある品）で絞り込む。`efl`・`diameter`・`thickness` は
   一覧の値でも比べる。serve は `catalog_search`。

@@ -139,3 +139,27 @@ fn splitter_detail(r: &LensRow) -> String {
     }
     format!("BS: {}", v.join(tr(", ")))
 }
+
+/// 寸法の升: 見積りの値（仕様の `<名前>_source` が assumed）は「≈」を付けて注意の色にする
+pub(super) fn dim_cell(ui: &mut Ui, x: f64, assumed: bool) {
+    if !assumed || !x.is_finite() {
+        return num_cell(ui, x);
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!("≈ {}", fmt_num((x * 1e3).round() / 1e3)),
+        )
+        .on_hover_text(tr("Estimate, not a vendor value (analyses show a warning)"));
+    });
+}
+
+pub(super) fn num_cell(ui: &mut Ui, x: f64) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(if x.is_finite() {
+            fmt_num((x * 1e3).round() / 1e3)
+        } else {
+            "—".into()
+        });
+    });
+}

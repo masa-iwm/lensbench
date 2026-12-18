@@ -20,7 +20,7 @@ impl Ctx<'_, '_> {
             );
         }
         if let Some((f, item, b)) = item_block(&self.base, self.env, src)? {
-            item_coats(&self.base, self.env, src, &mut self.item_coats)?;
+            placed_item(&self.base, self.env, src, &mut self.placed_items)?;
             return match b {
                 Block::Mirror {
                     surface,
@@ -89,9 +89,10 @@ pub(crate) fn user_item(
     Ok(Some((f.clone(), name.clone(), it.clone())))
 }
 
-/// 品の膜: 品のカタログの膜ファイル（[`UserCatalog::coating_file`]）と、品の面が使う膜の名前
+/// 置いた品の、展開の注意に要るもの: 品のカタログの膜ファイル（[`UserCatalog::coating_file`]）と品の面が使う膜の名前、
+/// 見積りの寸法
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ItemCoats {
+pub(crate) struct PlacedItem {
     /// 品（メーカー・型番か、ファイルと品の名前）
     pub label: String,
     /// 膜ファイル（カタログのフォルダから引いたパス）
@@ -100,15 +101,17 @@ pub(crate) struct ItemCoats {
     pub names: Vec<String>,
     /// 膜のモデルの無い、品の膜（[`crate::catalog::RawItem::unmodeled_coating`]）
     pub unmodeled: String,
+    /// 出どころが見積り（`<名前>_source` が `assumed`）の仕様の名前と値（[`crate::catalog_spec::assumed_specs`]）
+    pub assumed: Vec<(String, serde_json::Value)>,
 }
 
 /// 品 src のカタログに膜ファイルがあり、品が膜の名前を使っていれば、その膜（coats に足す。同じ品は 1 つ）。
-/// 膜のモデルの無い品の膜（`unmodeled_coating`）も
-pub(crate) fn item_coats(
+/// 膜のモデルの無い品の膜（`unmodeled_coating`）と、見積りの寸法も
+pub(crate) fn placed_item(
     base: &Path,
     env: &Env,
     src: &PartSource,
-    coats: &mut Vec<ItemCoats>,
+    coats: &mut Vec<PlacedItem>,
 ) -> lensbench_core::Result<()> {
     let Some((f, name, it)) = user_item(base, env, src)? else {
         return Ok(());
@@ -121,7 +124,11 @@ pub(crate) fn item_coats(
         }
     }
     let unmodeled = it.unmodeled_coating.trim().to_string();
-    if names.is_empty() && unmodeled.is_empty() {
+    let assumed: Vec<(String, serde_json::Value)> = crate::catalog_spec::assumed_specs(&it.specs)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect();
+    if names.is_empty() && unmodeled.is_empty() && assumed.is_empty() {
         return Ok(());
     }
     let (vendor, part) = src.name();
@@ -133,11 +140,12 @@ pub(crate) fn item_coats(
         "" => PathBuf::new(),
         c => f.parent().unwrap_or(Path::new("")).join(c),
     };
-    let c = ItemCoats {
+    let c = PlacedItem {
         label,
         file,
         names,
         unmodeled,
+        assumed,
     };
     if !coats.contains(&c) {
         coats.push(c);
@@ -230,11 +238,11 @@ fn sourced(v: &[Block]) -> bool {
 }
 
 /// カタログの BS・プリズム（`source`）の中身を品から引いたプロジェクト（`source` のある BS・プリズムが無ければ None）
-/// と、品の膜（[`ItemCoats`]）
+/// と、品の膜（[`PlacedItem`]）
 pub(crate) fn resolve_parts(
     p: &Project,
     env: &Env,
-) -> lensbench_core::Result<(Option<Project>, Vec<ItemCoats>)> {
+) -> lensbench_core::Result<(Option<Project>, Vec<PlacedItem>)> {
     if !sourced(&p.blocks) {
         return Ok((None, Vec::new()));
     }
@@ -263,7 +271,7 @@ fn fill(
     v: &mut [Block],
     env: &Env,
     cats: &mut Vec<String>,
-    coats: &mut Vec<ItemCoats>,
+    coats: &mut Vec<PlacedItem>,
 ) -> lensbench_core::Result<()> {
     for b in v {
         match b {
@@ -282,7 +290,7 @@ fn fill(
                 }
                 let mut body = splitter_item(&src, env).map_err(|e| format!("BS {id}: {e}"))?;
                 item_cats(&src, env, cats)?;
-                item_coats(&env.base, env, &src, coats)?;
+                placed_item(&env.base, env, &src, coats)?;
                 body.angle = spec.angle;
                 body.arm = spec.arm;
                 body.ports = std::mem::take(&mut spec.ports);
@@ -306,7 +314,7 @@ fn fill(
                     format!("prism {name}: {e}")
                 })?;
                 item_cats(&src, env, cats)?;
-                item_coats(&env.base, env, &src, coats)?;
+                placed_item(&env.base, env, &src, coats)?;
                 body.mode = use_.mode;
                 body.roll = use_.roll;
                 body.rotate = use_.rotate;

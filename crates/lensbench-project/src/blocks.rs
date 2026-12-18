@@ -111,7 +111,7 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) zenv: Vec<(String, f64, f64, bool, Option<std::path::PathBuf>)>,
     /// 置いたカタログの品の膜（品のカタログの膜ファイルと、品が使う膜の名前）。系に膜ファイルが無ければ最初のものを使い、
     /// あって品の膜がそこに無ければ注意（[`crate::zmx_links::coating_file`]）
-    pub(crate) item_coats: Vec<crate::part_source::ItemCoats>,
+    pub(crate) placed_items: Vec<crate::part_source::PlacedItem>,
     /// 取り込んだプロジェクト・系ファイルの膜の実測表のファイル（展開した系の `coating_tables` の先頭に、取り込んだ順）
     pub(crate) import_tables: Vec<std::path::PathBuf>,
     /// プロジェクトの木のブロック（アドレス）とその位置（[`node_paths`]）。木の外（ユーザーカタログの品の中、写した BS の腕）は無い

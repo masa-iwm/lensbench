@@ -176,6 +176,10 @@ fn catalog_device_messages() {
             "光源 sld（LB:SLD-840）: power_w 0.03 W が品の最大 0.02 W を超えています",
         ),
         (
+            "EDMUND_OPTICS 86-980: clear_aperture 9.5 mm is an estimate, not a vendor value",
+            "EDMUND_OPTICS 86-980: clear_aperture 9.5 mm はメーカーの値でなく見積りです",
+        ),
+        (
             "source sld: spectrum comes from the catalog item LB:SLD-840 (leave out spectrum, or copy the item and leave out catalog)",
             "光源 sld: spectrum はカタログの品 LB:SLD-840 から取ります（spectrum を省くか、品を写して catalog を外してください）",
         ),

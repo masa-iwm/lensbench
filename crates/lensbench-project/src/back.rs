@@ -127,7 +127,7 @@ pub fn block_item(
         group_ret: HashMap::new(),
         frames: Vec::new(),
         zenv: Vec::new(),
-        item_coats: Vec::new(),
+        placed_items: Vec::new(),
         import_tables: Vec::new(),
         nodes: HashMap::new(),
         leaf: Vec::new(),

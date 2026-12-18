@@ -19,7 +19,7 @@ mod pick;
 pub(crate) use pick::pick_from;
 mod replace;
 mod tables;
-use detail::row_detail;
+use detail::{dim_cell, num_cell, row_detail};
 pub(crate) use filter::CATEGORIES;
 pub(crate) use map_view::MapView;
 use mech_rows::mech_ui;
@@ -125,6 +125,12 @@ impl LensRow {
             })
             .collect::<Vec<_>>()
             .join(tr(", "))
+    }
+    /// 仕様 names のどれかの出どころが見積り（`<名前>_source` が assumed）か
+    pub(crate) fn assumed(&self, names: &[&str]) -> bool {
+        names
+            .iter()
+            .any(|n| self.raw["specs"][format!("{n}_source")] == "assumed")
     }
     /// 置けない理由（誤り・未完の品）
     pub(crate) fn placeable(&self) -> bool {
@@ -842,8 +848,8 @@ fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
         LensCol::Vendor => text(ui, &r.vendor),
         LensCol::Part => text(ui, &r.part),
         LensCol::Efl => num_cell(ui, r.efl),
-        LensCol::Diameter => num_cell(ui, r.diameter),
-        LensCol::Thickness => num_cell(ui, r.thickness),
+        LensCol::Diameter => dim_cell(ui, r.diameter, r.assumed(&["diameter", "clear_aperture"])),
+        LensCol::Thickness => dim_cell(ui, r.thickness, r.assumed(&["thickness"])),
         LensCol::Glass => {
             if let Some(e) = &r.error {
                 ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e))
@@ -877,16 +883,6 @@ fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
             }
         }
     }
-}
-
-fn num_cell(ui: &mut Ui, x: f64) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.label(if x.is_finite() {
-            fmt_num((x * 1e3).round() / 1e3)
-        } else {
-            "—".into()
-        });
-    });
 }
 
 impl Browser {
