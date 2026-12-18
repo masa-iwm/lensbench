@@ -397,6 +397,11 @@ pub enum Block {
         /// 玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edge: Option<crate::finish::Finishing>,
+        /// 大域の座標に置く（[`crate::At`]。`o` は玉の最初の面の頂点、`tilt` は玉の軸の傾き。省くと、ブロックの並びで前の
+        /// ブロックの後に置く）。前のブロックから座標ブレークで移し（前の air の長さは位置に効かない）、後ろのブロックは
+        /// 玉の軸の上に続く。偏心・傾きとは一緒に書けない
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<crate::At>,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]
@@ -459,6 +464,11 @@ pub enum Block {
         /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,
+        /// 大域の座標に置く（[`crate::At`]。`o` は鏡の頂点、`tilt` は鏡の軸（来る光が進む向きが z）の傾き）。前のブロックから
+        /// 座標ブレークで移し、後ろのブロックは来た光軸を鏡で反射した軸の上に続く（`fold` と同じ）。`fold`・`off_axis`・
+        /// `back`・偏心・傾きとは一緒に書けない
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<crate::At>,
         /// 置き方。偏心・傾きは鏡だけを動かす取り付けのずれで、光軸は `fold` の向きのまま（鏡の頂点のまわり）
         #[serde(flatten)]
         place: Place,

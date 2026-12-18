@@ -30,6 +30,7 @@ pub fn new_mech(name: &str, vendor: &str, catalog: &str, item: &str) -> MechPlac
         source: Some(part_source(vendor, catalog, item)),
         mech: None,
         on: None,
+        at: None,
         offset: [0.0; 3],
         tilt: [0.0; 3],
         holds: Vec::new(),

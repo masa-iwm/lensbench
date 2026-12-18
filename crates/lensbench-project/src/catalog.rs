@@ -640,6 +640,10 @@ pub struct MechPlacement {
     /// （物体面の次）。`seat`・`after` では使わない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<MechOn>,
+    /// 大域の座標に置く（[`crate::At`]。`o` は部品の原点（z 0 の端の中心）、`tilt` は部品の軸の傾き）。`on`・`seat`・
+    /// `after`・`gap`・`offset`・`tilt` とは一緒に書けない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<crate::At>,
     /// 基準の面の局所座標でのずれ [dx, dy, dz] [mm]
     #[serde(default)]
     pub offset: [f64; 3],

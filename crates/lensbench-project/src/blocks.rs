@@ -82,6 +82,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) noted: Vec<String>,
     /// 裏返して置いた玉の数（[`SurfOrigin::flip`] の番号）
     pub(crate) nflip: usize,
+    /// 今入っている、偏心・傾けた・空気で残すブロックの深さ（[`Ctx::placed`]。中に `at` の玉は置けない）
+    pub(crate) moved_in: usize,
     /// 鏡の後で面を裏返せなかった最初の誤り（裏返しに対応しない利用者定義の面）。ブロックを足し終えたら返す
     pub(crate) flip_err: Option<lensbench_core::Error>,
     /// zmx ブロックの取り込みごとの、元の系のピックアップ
@@ -398,81 +400,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
         self.sf[start..].iter().map(|s| s.t).sum::<f64>() * self.parity
     }
 
-    /// 偏心・傾きをつけて body を入れる。戻りの座標ブレークで元の軸の、長さ L だけ進んだ点へ戻す
-    pub(crate) fn placed(
-        &mut self,
-        place: &Place,
-        body: &mut dyn FnMut(&mut Self) -> lensbench_core::Result<()>,
-    ) -> lensbench_core::Result<()> {
-        if !place.on {
-            if place.off == OffMode::Air {
-                // 長さを測るため一度入れて、空気に置き換える
-                // 中身が足した面の範囲・記録は全部巻き戻す（残すと後ろの別のブロックの面を指す）
-                let start = self.sf.len();
-                let (p0, n0, lead0) = (self.parity, self.nstop, self.lead);
-                let lens = (self.noted.len(), self.gaps.len(), self.zpicks.len());
-                body(self)?;
-                if self.parity != p0 {
-                    return Err("a block with a mirror can't be 'kept as air'".into());
-                }
-                let l = self.length_since(start) + (self.lead - lead0);
-                self.sf.truncate(start);
-                self.map.truncate(start);
-                self.noted.truncate(lens.0);
-                self.gaps.truncate(lens.1);
-                self.zpicks.truncate(lens.2);
-                self.nstop = n0;
-                self.lead = lead0;
-                self.gap(l);
-            }
-            return Ok(());
-        }
-        if !place.moved() {
-            return body(self);
-        }
-        let [dx, dy] = place.decenter;
-        let [tx, ty, tz] = place.tilt;
-        self.push(cb([dx, dy, tx, ty, tz], 0, 0.0));
-        self.mark_placed();
-        let start = self.sf.len();
-        let p0 = self.parity;
-        body(self)?;
-        // 光束の turn で戻る道が群の前へ出た: 置き方は群のブロックの展開が戻す
-        if self.turn.exit {
-            return Ok(());
-        }
-        if self.parity != p0 {
-            return Err(
-                "a mirror can't go in a decentered or tilted block (tilt the mirror itself)".into(),
-            );
-        }
-        // 中身の最後の面の厚さを戻りの後へ回す。中身の最後が置き方の戻りの座標ブレーク（入れ子の群・偏心した玉）なら、
-        // その戻りの厚さ t2 は傾けた座標の中の動きなので残し、後ろの空気だけを回す
-        let keep = (self.sf.len() > start)
-            .then(|| self.map.last().and_then(|m| m.ret.as_ref()))
-            .flatten()
-            .filter(|r| r.tail.is_some())
-            .map(|r| r.t2)
-            .unwrap_or(0.0);
-        let tail = self.sf.last().map(|s| s.t).unwrap_or(0.0) - keep;
-        if let Some(s) = self.sf.last_mut() {
-            s.t = keep;
-        }
-        // 今の座標の z で。中身の先頭の空気（置き方の座標ブレークの厚さ）も傾けた座標で進む。中の置き方は戻りの
-        // 厚さ t2 の分だけ厚さの和より z が短い（戻りの点は傾けた座標で進んだ長さの所）
-        let inner: f64 = self.map[start..]
-            .iter()
-            .filter_map(|m| m.ret.as_ref().filter(|r| r.tail.is_some()))
-            .map(|r| r.t2)
-            .sum();
-        let l: f64 = self.sf[start - 1..].iter().map(|s| s.t).sum::<f64>() - inner;
-        let (dx2, dy2, t2) = cb_return(place, l);
-        // 戻りの座標ブレークの x・y の偏心は傾きを戻したあとの（元の）座標で
-        self.put(cb([dx2, dy2, -tx, -ty, -tz], 1, t2 + tail));
-        self.mark_ret(place, self.sf.len() - start, t2, Some(tail));
-        Ok(())
-    }
-
     /// 最後に足した面を置き方の座標ブレークにする（[`SurfOrigin::placed`]）
     pub(crate) fn mark_placed(&mut self) {
         if let Some(m) = self.map.last_mut() {
@@ -605,8 +532,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 source,
                 reversed,
                 place,
+                at,
                 ..
             } => {
+                if at.is_some() {
+                    return Err("a lens placed with at on the return path".into());
+                }
                 let mut e = self.lens_element(source)?;
                 if *reversed {
                     e = elements::reverse(&e)?;
@@ -1102,6 +1033,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 source,
                 reversed,
                 place,
+                at: lens_at,
                 ..
             } => {
                 let mut e = self.lens_element(source)?;
@@ -1111,6 +1043,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 // 中身の絞りは使わない（絞りはブロックの stop: i）
                 e.surfaces.iter_mut().for_each(|s| s.stop = false);
                 if let Some(at) = self.turn_here(b) {
+                    if lens_at.is_some() {
+                        return Err("turn: a lens placed with at can't be turned in".into());
+                    }
                     let k = at.lens(block_id(b))?;
                     if !place.on {
                         return Err("turn: the block is OFF".into());
@@ -1122,6 +1057,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     return Ok(());
                 }
                 let rev = *reversed;
+                if let Some(a) = lens_at.as_ref().filter(|_| place.on) {
+                    self.lens_at(a, place)?;
+                }
                 self.placed(place, &mut |c: &mut Self| {
                     let start = c.sf.len();
                     for s in &e.surfaces {
@@ -1166,6 +1104,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 surface,
                 source,
                 back,
+                at,
                 place,
                 faces,
             } => {
@@ -1188,6 +1127,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         m
                     }
                 };
+                if let Some(a) = at {
+                    let moved = folded || back || *off_axis != [0.0, 0.0] || place.moved();
+                    self.mirror_at(a, m, moved)?;
+                    self.note(id, Some(faces), start);
+                    return Ok(());
+                }
                 if *off_axis != [0.0, 0.0] {
                     self.off_axis_mirror(m, *off_axis, folded || back, place)?;
                     self.note(id, Some(faces), start);

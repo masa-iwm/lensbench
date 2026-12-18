@@ -72,20 +72,20 @@ fn one_f() -> f64 {
     1.0
 }
 
-/// 大域の座標での置き方（[`SplitterSpec::at`]）。大域の座標は最初のブロックの頂点が原点で、z が最初の光軸の向き
+/// 大域の座標での置き方（BS・玉・鏡・機構部品の `at`）。大域の座標は最初のブロックの頂点が原点で、z が最初の光軸の向き
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct At {
-    /// 口 A の軸の原点 [mm]
+    /// 原点 [mm]（BS は口 A の軸の原点）
     pub o: [f64; 3],
-    /// 口 A の軸（入る光の向きが z）の傾き x・y・z [deg]（大域の軸から x → y → z の順に回す）
+    /// 軸（BS は口 A の軸で、入る光の向きが z）の傾き x・y・z [deg]（大域の軸から x → y → z の順に回す）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub tilt: [f64; 3],
 }
 
 impl At {
-    /// 口 A の軸の座標（大域）
-    fn frame(&self) -> (V3, M3) {
+    /// 軸の座標（大域）
+    pub(crate) fn frame(&self) -> (V3, M3) {
         let [tx, ty, tz] = self.tilt;
         apply_cb(
             self.o,
@@ -749,6 +749,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let s = if let Some(at) = &spec.at {
             if place.moved() {
                 return Err(format!("BS {id}: at can't be used with decenter or tilt").into());
+            }
+            if self.moved_in > 0 {
+                return Err(format!(
+                    "BS {id}: a BS placed with at can't be inside a decentered or tilted block, or one kept as air"
+                )
+                .into());
             }
             at.frame()
         } else {

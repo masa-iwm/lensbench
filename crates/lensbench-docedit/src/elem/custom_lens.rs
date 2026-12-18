@@ -82,6 +82,7 @@ impl LensEdit for Block {
                     source: src,
                     reversed: false,
                     edge: None,
+                    at: None,
                     place: Default::default(),
                     faces: Default::default(),
                 }
@@ -146,6 +147,7 @@ pub(super) fn new_lens(p: &mut Block, plate: bool) {
         },
         reversed: false,
         edge: None,
+        at: None,
         place: Default::default(),
         faces: Default::default(),
     });

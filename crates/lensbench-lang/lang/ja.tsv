@@ -1033,6 +1033,16 @@ GRIN and user-defined surfaces are not supported in a surface list on the return
 a decentered or tilted group on the return path that the forward path did not pass	往路で通らなかった、偏心・チルトをつけた群を戻る道でたどろうとしました
 groups that are OFF are not supported on the return path	往路を戻る範囲の、OFF の群は未対応
 a mirror on the return path	往路を戻る範囲にミラーがあります
+a lens placed with at on the return path	往路を戻る範囲に at で置いたレンズがあります
+turn: a lens placed with at can't be turned in	turn: at で置いたレンズでは折り返せません
+at can't be used with decenter or tilt	at は偏心・チルトと一緒に使えません
+a lens placed with at can't be inside a decentered or tilted block, or one kept as air	at で置いたレンズは、偏心・チルトしたブロックや空気で残すブロックの中に置けません
+a mirror placed with at can't have fold, off_axis, back, decenter or tilt	at で置いたミラーには fold・off_axis・back・偏心・チルトを書けません
+a mirror placed with at can't have before or after on its surface	at で置いたミラーの surface には before・after を書けません
+the beam doesn't head into the mirror placed with at	光が at で置いたミラーへ向かっていません
+at can't be used with on, seat, after or gap	at は on・seat・after・gap と一緒に使えません
+at can't be used with offset or tilt (write them in at)	at は offset・tilt と一緒に使えません（at に書いてください）
+the system has no surface to place the part on	システムに部品を置く面がありません
 a mirror with source takes its surface from the catalog (change it with surface_edits)	source のあるミラーの面はカタログから引きます（変えるときは surface_edits）
 BS {id}: a BS with branches is never passed backwards (internal error)	BS {id}: 分岐のある BS を後ろから戻ることはありません（内部エラー）
 a detector must be the last block	検出器は最後のブロックだけ
@@ -1281,6 +1291,7 @@ join to {id}: no BS {id} is placed on a path that doesn't go through a join	{id}
 join to {id}: BS {id} is OFF	{id} への合流: BS {id} は OFF です
 BS {id}: the beam doesn't head into port {name}	BS {id}: 光束が口 {name} へ向かっていません
 BS {id}: at can't be used with decenter or tilt	BS {id}: at は偏心・チルトと一緒に使えません
+BS {id}: a BS placed with at can't be inside a decentered or tilted block, or one kept as air	BS {id}: at で置いた BS は、偏心・チルトしたブロックや空気で残すブロックの中に置けません
 no DATA section in the STEP	STEP の DATA 部がありません
 no thickness along the circle axis in the STEP	STEP の円の軸の向きに厚みがありません
 the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)	STEP からマウント・機構部品の座標が決まりません（穴のある立体がありません）

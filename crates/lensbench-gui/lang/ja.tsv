@@ -2198,11 +2198,12 @@ Join a BS	BS に合流
 End this arm by entering a port of a beam splitter (Mach-Zehnder, Sagnac or ring)	この腕をビームスプリッターのポートへ入れて終えます（マッハツェンダー・サニャック・リング）
 Place in global coordinates	グローバル座標に置く
 Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)	BS をグローバル座標（ポート A の軸）に固定し、前の要素が動いても動かないようにします。今の位置から始めます。外すと経路に沿った偏心・チルトなしの位置に戻ります（元の位置へは「元に戻す」で）
+Fix the element in the global coordinates (its first surface; the axis of the beam coming in is z), so it stays when the elements before it move. The elements after it follow its axis (for a mirror, the reflected axis). Starts from the current place. Turning it off goes back to the place along the path with no decenter, tilt or fold (Undo returns to where it was)	要素をグローバル座標（最初の面。入る光の軸が z）に固定し、前の要素が動いても動かないようにします。後ろの要素はその軸（ミラーは反射した軸）に続きます。今の位置から始めます。外すと経路に沿った偏心・チルト・折り曲げなしの位置に戻ります（元の位置へは「元に戻す」で）
 Origin x	原点 x
 Origin y	原点 y
 Origin z	原点 z
 (port A axis)	（ポート A の軸）
-The beam splitter is no longer there	そのビームスプリッターはもうありません
+The element is no longer there	その要素はもうありません
 not on any path	どの経路にもありません
 Join {} port {}	合流 {} ポート {}
 Coating curves	コーティングの特性

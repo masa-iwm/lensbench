@@ -31,6 +31,7 @@ pub fn lens_to_block(e: &Element, id: &str) -> lensbench_core::Result<Block> {
         source: LensSource::Surfaces { surfaces: v },
         reversed: false,
         edge: None,
+        at: None,
         place: Place::default(),
         faces: FaceMods::default(),
     })
@@ -112,6 +113,7 @@ pub fn block_item(
         map: Vec::new(),
         noted: Vec::new(),
         nflip: 0,
+        moved_in: 0,
         flip_err: None,
         zpicks: Vec::new(),
         lead: 0.0,
@@ -424,6 +426,7 @@ pub(crate) fn portable(
             source: source @ LensSource::Zmx { .. },
             reversed,
             edge,
+            at,
             place,
             faces,
         } => {
@@ -443,6 +446,7 @@ pub(crate) fn portable(
                 source,
                 reversed,
                 edge,
+                at,
                 place,
                 faces,
             }
@@ -519,6 +523,7 @@ pub(crate) fn portable(
             surface,
             mut source,
             back,
+            at,
             place,
             faces,
         } => {
@@ -532,6 +537,7 @@ pub(crate) fn portable(
                 surface,
                 source,
                 back,
+                at,
                 place,
                 faces,
             }

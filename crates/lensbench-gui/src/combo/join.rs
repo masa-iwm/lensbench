@@ -93,17 +93,20 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Blo
     None
 }
 
-/// BS を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]、文書を
-/// 展開して求める）から始めるよう App に頼む（[`take_at_request`]）
+/// BS・玉・鏡を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]・
+/// [`lensbench_project::block_frames`]、文書を展開して求める）から始めるよう App に頼む（[`take_at_request`]）
 pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str, weak: Color32) {
     let now = at_values(p);
+    let bs = matches!(p, Block::Splitter { .. });
     let mut on = now.is_some();
     ui.horizontal_wrapped(|ui| {
         if ui
             .checkbox(&mut on, tr("Place in global coordinates"))
-            .on_hover_text(tr(
-                "Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)",
-            ))
+            .on_hover_text(if bs {
+                tr("Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)")
+            } else {
+                tr("Fix the element in the global coordinates (its first surface; the axis of the beam coming in is z), so it stays when the elements before it move. The elements after it follow its axis (for a mirror, the reflected axis). Starts from the current place. Turning it off goes back to the place along the path with no decenter, tilt or fold (Undo returns to where it was)")
+            })
             .changed()
         {
             if on {
@@ -129,7 +132,9 @@ pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str, weak: Color32) {
         if Some(v) != now {
             set_at(p, v);
         }
-        ui.label(RichText::new(tr("(port A axis)")).small().color(weak));
+        if bs {
+            ui.label(RichText::new(tr("(port A axis)")).small().color(weak));
+        }
     });
 }
 

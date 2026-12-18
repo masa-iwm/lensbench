@@ -42,19 +42,39 @@ impl JoinEdit for Block {
     }
 }
 
-/// BS の `at` を外す
-pub fn clear_at(p: &mut Block) {
-    if let Block::Splitter { spec, .. } = p {
-        spec.at = None;
+/// 大域の座標に置ける要素（BS・玉・鏡）の `at`
+fn at_slot(p: &mut Block) -> Option<&mut Option<lensbench_project::At>> {
+    match p {
+        Block::Splitter { spec, .. } => Some(&mut spec.at),
+        Block::Lens { at, .. } | Block::Mirror { at, .. } => Some(at),
+        _ => None,
     }
 }
 
-/// BS の `at`（大域の座標の置き方）の JSON の値: [原点 x・y・z, 傾き x・y・z]
+/// 要素（BS・玉・鏡）を大域の座標に置けるか（軸外の鏡・往路を戻る鏡は `at` と一緒に書けない）
+pub fn can_place_at(p: &Block) -> bool {
+    match p {
+        Block::Splitter { .. } | Block::Lens { .. } => true,
+        Block::Mirror { off_axis, back, .. } => *off_axis == [0.0; 2] && !back,
+        _ => false,
+    }
+}
+
+/// BS・玉・鏡の `at` を外す
+pub fn clear_at(p: &mut Block) {
+    if let Some(a) = at_slot(p) {
+        *a = None;
+    }
+}
+
+/// BS・玉・鏡の `at`（大域の座標の置き方）の JSON の値: [原点 x・y・z, 傾き x・y・z]
 pub fn at_values(p: &Block) -> Option<[f64; 6]> {
-    let Block::Splitter { spec, .. } = p else {
-        return None;
+    let at = match p {
+        Block::Splitter { spec, .. } => spec.at.as_ref(),
+        Block::Lens { at, .. } | Block::Mirror { at, .. } => at.as_ref(),
+        _ => None,
     };
-    let a = serde_json::to_value(spec.at.as_ref()?).ok()?;
+    let a = serde_json::to_value(at?).ok()?;
     let f = |v: &Value, i: usize| v.get(i).and_then(Value::as_f64).unwrap_or(0.0);
     Some([
         f(&a["o"], 0),
@@ -68,13 +88,13 @@ pub fn at_values(p: &Block) -> Option<[f64; 6]> {
 
 pub fn set_at(p: &mut Block, v: [f64; 6]) {
     let at = json!({ "o": [v[0], v[1], v[2]], "tilt": [v[3], v[4], v[5]] });
-    if let (Block::Splitter { spec, .. }, Ok(at)) = (p, serde_json::from_value(at)) {
-        spec.at = Some(at);
+    if let (Some(slot), Ok(at)) = (at_slot(p), serde_json::from_value(at)) {
+        *slot = Some(at);
     }
 }
 
-/// BS の要素 p を、今の置き方 f（[`lensbench_project::splitter_frames`]）で大域に置く。BS の偏心・傾きは置き方に
-/// 入っているので外す（`at` とは一緒に書けない）
+/// BS・玉・鏡の要素 p を、今の置き方 f（[`lensbench_project::splitter_frames`]・[`lensbench_project::block_frames`]）で
+/// 大域に置く。偏心・傾き（鏡は折り曲げも）は置き方に入っているので外す（`at` とは一緒に書けない）
 pub fn put_at(p: &mut Block, f: &lensbench_project::At) {
     let r = |x: f64| (x * 1e9).round() / 1e9;
     set_at(
@@ -83,4 +103,7 @@ pub fn put_at(p: &mut Block, f: &lensbench_project::At) {
     );
     p.set_decenter([0.0; 2]);
     p.set_tilt([0.0; 3]);
+    if let Block::Mirror { fold, .. } = p {
+        *fold = [0.0; 2];
+    }
 }

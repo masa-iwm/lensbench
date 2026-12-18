@@ -157,6 +157,49 @@ fn flow_combo_bs_global() {
     );
 }
 
+/// 鏡をグローバル座標に置く: 図の M1（折り曲げた鏡）を押す → 入れると今の置き方の `at` で `fold` が外れ、鏡は同じ所 →
+/// 切ると `at` が消える
+#[test]
+fn flow_combo_mirror_global() {
+    let mut d = Drive::new("mirror global", open(P20));
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let frames = |d: &Drive| {
+        let env = lensbench_project::Env::in_dir(
+            &root.join("examples/projects"),
+            &[root.join("tests/glass")],
+            None,
+        );
+        lensbench_project::block_frames(d.app().c.d.doc.truth_ref(), &env, None).unwrap()["M1"]
+    };
+    let was = frames(&d);
+    d.select_element("M1");
+    assert!(
+        d.block_of("M1")["at"].is_null(),
+        "[mirror global] M1 has no at in the sample"
+    );
+    d.press("Place in global coordinates");
+    d.settle();
+    let b = d.block_of("M1");
+    let o: Vec<f64> = b["at"]["o"].as_array().map_or(Vec::new(), |a| {
+        a.iter().filter_map(|x| x.as_f64()).collect()
+    });
+    assert_eq!(o.len(), 3, "[mirror global] at was not written: {b}");
+    assert!(
+        b["fold"].is_null(),
+        "[mirror global] fold was not removed: {b}"
+    );
+    let now = frames(&d);
+    assert!(
+        (0..3).all(|i| (now.o[i] - was.o[i]).abs() < 1e-6 && (now.tilt[i] - was.tilt[i]).abs() < 1e-6),
+        "[mirror global] M1 moved: {was:?} {now:?}"
+    );
+    d.press("Place in global coordinates");
+    assert!(
+        d.block_of("M1")["at"].is_null(),
+        "[mirror global] at was not removed"
+    );
+}
+
 /// 光束の折り返し: 光束を足す → 折り返す玉を選ぶ → 「+」で次の折り返し → 2 つ目の玉を選ぶ
 #[test]
 fn flow_combo_beam_turns() {

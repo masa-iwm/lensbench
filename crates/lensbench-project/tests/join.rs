@@ -413,3 +413,11 @@ fn splitter_frames_place_the_bs_where_it_is() {
         }
     }
 }
+
+/// 玉・鏡の今の置き方（[`lensbench_project::block_frames`]）は、既定でない経路の腕の鏡も引ける
+#[test]
+fn block_frames_reach_mirrors_on_every_arm() {
+    let p = mz_at(45.0, -45.0, "cube", "");
+    let fr = lensbench_project::block_frames(&p, &env(), None).unwrap();
+    assert_eq!(fr.keys().collect::<Vec<_>>(), ["M1", "M2"]);
+}

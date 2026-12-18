@@ -183,10 +183,10 @@
     },
     "At": {
       "additionalProperties": false,
-      "description": "大域の座標での置き方（[`SplitterSpec::at`]）。大域の座標は最初のブロックの頂点が原点で、z が最初の光軸の向き",
+      "description": "大域の座標での置き方（BS・玉・鏡・機構部品の `at`）。大域の座標は最初のブロックの頂点が原点で、z が最初の光軸の向き",
       "properties": {
         "o": {
-          "description": "口 A の軸の原点 [mm]",
+          "description": "原点 [mm]（BS は口 A の軸の原点）",
           "items": {
             "format": "double",
             "type": "number"
@@ -201,7 +201,7 @@
             0.0,
             0.0
           ],
-          "description": "口 A の軸（入る光の向きが z）の傾き x・y・z [deg]（大域の軸から x → y → z の順に回す）",
+          "description": "軸（BS は口 A の軸で、入る光の向きが z）の傾き x・y・z [deg]（大域の軸から x → y → z の順に回す）",
           "items": {
             "format": "double",
             "type": "number"
@@ -357,6 +357,17 @@
         {
           "description": "ブロックの置き方（ON/OFF、偏心・傾き）",
           "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/At"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "大域の座標に置く（[`crate::At`]。`o` は玉の最初の面の頂点、`tilt` は玉の軸の傾き。省くと、ブロックの並びで前の\nブロックの後に置く）。前のブロックから座標ブレークで移し（前の air の長さは位置に効かない）、後ろのブロックは\n玉の軸の上に続く。偏心・傾きとは一緒に書けない"
+            },
             "decenter": {
               "default": [
                 0.0,
@@ -608,6 +619,17 @@
         {
           "description": "鏡。面は `surface`（[`SurfSpec`]。働きを書かなければ反射、厚さ・媒質は書けない）",
           "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/At"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "大域の座標に置く（[`crate::At`]。`o` は鏡の頂点、`tilt` は鏡の軸（来る光が進む向きが z）の傾き）。前のブロックから\n座標ブレークで移し、後ろのブロックは来た光軸を鏡で反射した軸の上に続く（`fold` と同じ）。`fold`・`off_axis`・\n`back`・偏心・傾きとは一緒に書けない"
+            },
             "back": {
               "default": false,
               "description": "往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる",
@@ -3267,6 +3289,17 @@
             "null"
           ]
         },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/At"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "大域の座標に置く（[`crate::At`]。`o` は部品の原点（z 0 の端の中心）、`tilt` は部品の軸の傾き）。`on`・`seat`・\n`after`・`gap`・`offset`・`tilt` とは一緒に書けない"
+        },
         "gap": {
           "description": "間隔環: この部品が厚さを決める空気のブロックの id。前後の面の、環の内径の半分の高さでのコバ厚が環の長さになるように\n空気の厚さを解き（コバ厚のソルブ）、部品は前の面の当たる所に置く（`on`・`seat`・`after` の代わり。`offset` はそこからのずれ）",
           "type": [
@@ -4517,6 +4550,17 @@
                 "additionalProperties": false,
                 "description": "lens のブロックの項目",
                 "properties": {
+                  "at": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/At"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "大域の座標に置く（[`crate::At`]。`o` は玉の最初の面の頂点、`tilt` は玉の軸の傾き。省くと、ブロックの並びで前の\nブロックの後に置く）。前のブロックから座標ブレークで移し（前の air の長さは位置に効かない）、後ろのブロックは\n玉の軸の上に続く。偏心・傾きとは一緒に書けない"
+                  },
                   "decenter": {
                     "default": [
                       0.0,
@@ -4734,6 +4778,17 @@
                 "additionalProperties": false,
                 "description": "mirror のブロックの項目",
                 "properties": {
+                  "at": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/At"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "大域の座標に置く（[`crate::At`]。`o` は鏡の頂点、`tilt` は鏡の軸（来る光が進む向きが z）の傾き）。前のブロックから\n座標ブレークで移し、後ろのブロックは来た光軸を鏡で反射した軸の上に続く（`fold` と同じ）。`fold`・`off_axis`・\n`back`・偏心・傾きとは一緒に書けない"
+                  },
                   "back": {
                     "default": false,
                     "description": "往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる",

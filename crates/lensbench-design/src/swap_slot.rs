@@ -186,6 +186,7 @@ impl Site {
                 },
                 reversed: c.reversed,
                 edge: None,
+                at: None,
                 place,
                 faces,
             }

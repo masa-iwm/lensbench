@@ -465,8 +465,6 @@ mod erased {
     }
 }
 
-/// x の項目 fields を置き換える（x を JSON にして当て、読み直す）。fixed の項目と、型が読まない項目は誤り（msg）。
-/// name は状態の名前（誤りの文）
 /// 状態 name の値を当てるときの誤り e に状態の名前を付ける（符号はそのまま）
 fn in_state(e: Error, name: &str) -> Error {
     e.map_message(|e| format!("state {name}: {e}"))
@@ -521,7 +519,7 @@ pub(crate) fn set_blocks(
 }
 
 /// 取り込むプロジェクト q に取り込みのブロックの `set` を当てる。状態 state を選ぶなら、その状態の `set` に足して
-/// 状態の値に勝たせる（状態の無いプロジェクトは基本のブロックに当てる）
+/// 状態の `set` の値に勝たせる（状態のピックアップはその後に当たる。状態の無いプロジェクトは基本のブロックに当てる）
 pub(crate) fn with_set(
     mut q: Project,
     state: Option<&str>,
@@ -549,6 +547,7 @@ pub(crate) fn with_set(
     Ok(q)
 }
 
+/// x の項目 fields を置き換える（x を JSON にして当て、読み直す）。fixed の項目と、型が読まない項目は誤り（msg）
 pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
     x: &mut T,
     fields: &Map<String, Value>,

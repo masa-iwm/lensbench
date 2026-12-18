@@ -18,6 +18,7 @@ pub fn empty_catalog() -> Block {
         },
         reversed: false,
         edge: None,
+        at: None,
         place: Default::default(),
         faces: Default::default(),
     }

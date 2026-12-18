@@ -221,7 +221,7 @@ impl App {
         self.c.flush_set();
     }
 
-    /// BS の欄で「大域の座標に置く」を入れた: 文書を展開して BS の今の置き方を求め、`at` に書く（文書の操作で、
+    /// BS・玉・鏡の欄で「大域の座標に置く」を入れた: 文書を展開して今の置き方を求め、`at` に書く（文書の操作で、
     /// 元に戻せる）
     fn bs_at_request(&mut self, ctx: &egui::Context) {
         let Some(id) = combo::join::take_at_request(ctx) else {
@@ -235,21 +235,28 @@ impl App {
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| self.c.d.work.clone());
+        let gone = || tr("The element is no longer there").to_string();
+        let before = lensbench_docedit::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone);
+        let bs =
+            matches!(&before, Ok(b) if matches!(b.pick, lensbench_project::Block::Splitter { .. }));
         let frames = crate::work_fs::with(|| {
             let look = cat.map_err(|e| e.to_string())?;
             let env = lensbench_project::Env {
                 catalog: Some(&look),
                 ..lensbench_project::Env::in_dir(&base, &glass, None)
             };
-            lensbench_project::splitter_frames(&t, &env, None).map_err(|e| e.to_string())
+            let f = if bs {
+                lensbench_project::splitter_frames(&t, &env, None)
+            } else {
+                lensbench_project::block_frames(&t, &env, None)
+            };
+            f.map_err(|e| e.to_string())
         });
         let r = frames.and_then(|f| {
-            let gone = || tr("The beam splitter is no longer there").to_string();
-            let before =
-                lensbench_docedit::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone)?;
+            let before = before?;
             let at = f
                 .get(&id)
-                .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
+                .ok_or_else(|| format!("{id}: {}", tr("not on any path")))?;
             let mut after = before.clone();
             lensbench_docedit::elem::join::put_at(&mut after.pick, at);
             let ops = after.ops(&before, &t, None)?;

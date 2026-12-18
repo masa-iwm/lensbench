@@ -127,9 +127,11 @@ pub(crate) fn element_settings(
         if kind == ElemKind::Surfaces {
             remap = surf_table(ui, p, k, weak);
         }
-        // BS の大域の置き方・中身の欄と、合流の先
-        if kind == ElemKind::Splitter {
+        // BS・玉・鏡の大域の置き方、BS の中身の欄と、合流の先
+        if lensbench_docedit::elem::join::can_place_at(p) && !d.id.is_empty() {
             join::at_fields(ui, p, &d.id, weak);
+        }
+        if kind == ElemKind::Splitter {
             bs_fields(ui, p, &d.id, &cx.coats, weak);
         } else if p.is_join() {
             join::join_fields(ui, p, &cx.splitters, k, weak);

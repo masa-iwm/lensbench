@@ -466,6 +466,7 @@ pub(crate) fn expand_body(
         map: Vec::new(),
         noted: Vec::new(),
         nflip: 0,
+        moved_in: 0,
         flip_err: None,
         zpicks: Vec::new(),
         lead: 0.0,
@@ -1037,6 +1038,7 @@ pub(crate) fn place_mechanics(
         } else {
             format!("mech{}", k + 1)
         };
+        let at = crate::place_at::mech_at(s, m).map_err(|e| format!("{tag}: {e}"))?;
         // 前の部品の後ろの端につなぐ
         if let Some(prev_name) = &m.after {
             if m.seat || m.on.is_some() {
@@ -1112,7 +1114,7 @@ pub(crate) fn place_mechanics(
             specs.push(spec);
             continue;
         }
-        let mut offset = m.offset;
+        let mut offset = at.map_or(m.offset, |a| a.1);
         // 座に合わせる: 保持する最初の素子の前面に、部品の座の z を合わせる
         let seat_at = if m.seat {
             let seat = spec
@@ -1142,7 +1144,7 @@ pub(crate) fn place_mechanics(
             offset[2] += crate::spacer::sag_at(&s.surfaces[x.surf], x.radius) - z0;
             x.surf
         });
-        let surface = match (seat_at.or(spacer_at), &m.on) {
+        let surface = match (seat_at.or(spacer_at).or(at.map(|a| a.0)), &m.on) {
             (Some(j), _) => j,
             (None, Some(on)) => {
                 match block_face(s, &on.block, on.surface, map)
@@ -1158,10 +1160,11 @@ pub(crate) fn place_mechanics(
             // 省略は系の最初の面
             (None, None) => 1.min(s.image()),
         };
-        if !offset.iter().chain(&m.tilt).all(|v| v.is_finite()) {
+        let tilt = at.map_or(m.tilt, |a| a.2);
+        if !offset.iter().chain(&tilt).all(|v| v.is_finite()) {
             return Err(format!("{tag}: offset or tilt is not a number").into());
         }
-        let mut part = spec.part(&name, surface, offset, m.tilt);
+        let mut part = spec.part(&name, surface, offset, tilt);
         for b in &m.holds {
             match fwd_run(map, b) {
                 Some(x) => part
