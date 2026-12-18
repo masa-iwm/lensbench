@@ -327,6 +327,26 @@ fn apertures_and_toroidal_match_scalar() {
     let s = rx.build_raw().unwrap();
     let vf = check("A0+Fresnel（法線が求まらない光線）", &s, &px, &py);
     assert!(vf > base, "法線で止まる光線が増えていない（{vf} ≤ {base}）");
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::Fresnel);
+    d.k = -0.3;
+    d.set_asph(vec![0.0, 1e-6, 0.0, -3e-9]);
+    let s = rx.build_raw().unwrap();
+    check("A0+Fresnel（係数 0 混在）", &s, &px, &py);
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::CylFresnel);
+    d.set_asph(vec![0.0, 5e-7, 0.0, -1e-9]);
+    *d.cylf_mut().unwrap() = Some(Arc::new(lensbench_core::surface::CylFresnel {
+        c: 0.015,
+        k: -0.4,
+        coef: vec![0.0, 1e-6, 0.0, -3e-9],
+    }));
+    let s = rx.build_raw().unwrap();
+    check("A0+CylFresnel", &s, &px, &py);
 }
 
 /// 少ない本数（1 本ずつの方へ回る）と、まとめ追跡の端の組

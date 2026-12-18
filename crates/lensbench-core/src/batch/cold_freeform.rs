@@ -532,7 +532,7 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
             return;
         }
     };
-    // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まなくても進める（光線ごとの版と同じ）
+    // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
     *err = mark(*err, bad, jf);
     *pl = sel3(m, axpy(*pl, *kl, s), *pl);
     *opl = sel(m, *opl + *nprev * s, *opl);
@@ -965,7 +965,7 @@ pub(super) unsafe fn norm_cold_avx2(
     norm_cold_impl::<Wide, { super::L }, true>(st, d, pl, err, jf)
 }
 
-/// 自由曲面・トロイダル・Tilted の法線（規格化前。Zernike は [`norm_zernike_step`]、Fresnel は [`norm_fresnel`]）
+/// 自由曲面・トロイダル・Tilted の法線（規格化前。Zernike は [`norm_zernike_step`]、Fresnel は [`norm_fresnel_step`]）
 #[inline(always)]
 pub(super) fn norm_cold<V: ColdLanes, const N: usize, const AVX2: bool>(
     st: &Step,

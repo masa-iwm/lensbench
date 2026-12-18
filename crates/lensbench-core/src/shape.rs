@@ -193,7 +193,7 @@ impl Surface {
     }
 
     /// Zernike Sag（Standard・Fringe）の土台（c・k・偶数次係数）と項。
-    /// [`Surface::shape`] と追跡カーネル（[`crate::batch::kernel`]・[`crate::batch::cold_freeform`]）の双方で使う
+    /// [`Surface::shape`] と追跡カーネル（[`crate::batch::kernel`]・`batch::cold_freeform`）の双方で使う
     #[inline(always)]
     pub(crate) fn zernike_parts(&self) -> (Base<'_>, Option<&ZernSag>) {
         (
