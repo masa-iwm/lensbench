@@ -362,3 +362,171 @@ fn pixel_mtf_multiplies_the_pixel_sinc() {
         "{err}"
     );
 }
+
+/// 画素の MTF を掃引の解析（mtf-focus・mtf-field・mtf-map）にも: 求め方（fft の速い道・polarization と part の 1 点ごとの道・
+/// geometric・huygens）によらず、かけた値 / かけない値が点ごとの向きの sinc の積（3 × 4 µm）。子午の向きは点の視野の
+/// 向き（x = 0 の点は y）、part real は符号つき。かけないときはカメラの無い系と同じ値で、カメラが無ければ誤り
+#[test]
+fn pixel_mtf_in_the_sweeps() {
+    let sinc = |x: f64| {
+        let a = std::f64::consts::PI * x;
+        if x == 0.0 {
+            1.0
+        } else {
+            a.sin() / a
+        }
+    };
+    // 視野 (x, y)（物体高、等倍で像面の向きと同じ軸）の子午・球欠の画素の OTF
+    let otf = |x: f64, y: f64, f: f64| -> (f64, f64) {
+        let r = x.hypot(y);
+        let t = if x == 0.0 || r == 0.0 {
+            [0.0, 1.0]
+        } else {
+            [x / r, y / r]
+        };
+        let p = |d: [f64; 2]| sinc(f * d[0] * 3e-3) * sinc(f * d[1] * 4e-3);
+        (p(t), p([-t[1], t[0]]))
+    };
+    let mut v = project(true);
+    v["fields"]["points"] = json!([[0, 0], [0, 1], [1, 0]]);
+    v["aperture"]["value"] = json!(0.15);
+    let mut none = project(false);
+    none["fields"] = v["fields"].clone();
+    none["aperture"] = v["aperture"].clone();
+    let freqs = ["--freqs", "0,80,300,400"];
+    let methods: [&[&str]; 5] = [
+        &[],
+        &["--part", "real"],
+        &["--polarization"],
+        &["--method", "geometric"],
+        &["--method", "huygens", "--pupil", "32", "--image", "64"],
+    ];
+    for (cmd, extra) in [
+        ("mtf-focus", &["--points", "3", "--range", "0.02"][..]),
+        ("mtf-field", &["--points", "3", "--axis", "x"][..]),
+        ("mtf-map", &["--nx", "3", "--ny", "3"][..]),
+    ] {
+        for m in methods {
+            if cmd == "mtf-map" && m.contains(&"--part") {
+                continue;
+            }
+            let mut a: Vec<&str> = freqs.to_vec();
+            a.extend(extra);
+            a.extend(m);
+            let base = analyze_project(cmd, "sweepbase", &v, &a);
+            if m.is_empty() {
+                let b0 = analyze_project(cmd, "sweepnone", &none, &a);
+                assert_eq!(base, b0, "{cmd}: the camera alone changes nothing");
+            }
+            a.push("--pixel-mtf");
+            let pix = analyze_project(cmd, "sweeppix", &v, &a);
+            assert_eq!(pix["pixel_mtf_um"], json!([3.0, 4.0]), "{cmd} {m:?}");
+            assert!(base.get("pixel_mtf_um").is_none());
+            let signed = m.contains(&"real");
+            // (視野 x, y, 周波数, 子午のかけない値, かけた値, 球欠のかけない値, かけた値)
+            let mut pts: Vec<[f64; 7]> = Vec::new();
+            let g = |r: &Value, k: &str| r[k].as_f64().unwrap();
+            match cmd {
+                "mtf-focus" => {
+                    let fv = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0)];
+                    for (b, p) in base["through_focus"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .zip(pix["through_focus"].as_array().unwrap())
+                    {
+                        let (x, y) = fv[b["field"].as_u64().unwrap() as usize - 1];
+                        let t = [g(b, "tangential"), g(p, "tangential")];
+                        let s = [g(b, "sagittal"), g(p, "sagittal")];
+                        pts.push([x, y, g(b, "freq"), t[0], t[1], s[0], s[1]]);
+                    }
+                }
+                "mtf-field" => {
+                    for (b, p) in base["field_mtf"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .zip(pix["field_mtf"].as_array().unwrap())
+                    {
+                        let t = [g(b, "tangential"), g(p, "tangential")];
+                        let s = [g(b, "sagittal"), g(p, "sagittal")];
+                        pts.push([
+                            g(b, "field_value"),
+                            0.0,
+                            g(b, "freq"),
+                            t[0],
+                            t[1],
+                            s[0],
+                            s[1],
+                        ]);
+                    }
+                }
+                _ => {
+                    let xs: Vec<f64> = serde_json::from_value(base["x"].clone()).unwrap();
+                    let ys: Vec<f64> = serde_json::from_value(base["y"].clone()).unwrap();
+                    for (bm, pm) in base["maps"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .zip(pix["maps"].as_array().unwrap())
+                    {
+                        let at = |m: &Value, k: &str, iy: usize, ix: usize| {
+                            m[k][iy][ix].as_f64().unwrap()
+                        };
+                        for (iy, &y) in ys.iter().enumerate() {
+                            for (ix, &x) in xs.iter().enumerate() {
+                                pts.push([
+                                    x,
+                                    y,
+                                    g(bm, "freq"),
+                                    at(bm, "tangential", iy, ix),
+                                    at(pm, "tangential", iy, ix),
+                                    at(bm, "sagittal", iy, ix),
+                                    at(pm, "sagittal", iy, ix),
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+            let (mut negative, mut rotated) = (0, 0);
+            for [x, y, f, tb, tp, sb, sp] in pts {
+                let (pt, ps) = otf(x, y, f);
+                if x != 0.0 && y != 0.0 {
+                    rotated += 1;
+                }
+                for (side, b, got, q) in [("tangential", tb, tp, pt), ("sagittal", sb, sp, ps)] {
+                    let q = if signed { q } else { q.abs() };
+                    if q < 0.0 {
+                        negative += 1;
+                    }
+                    let want = b * q;
+                    assert!(
+                        (got - want).abs() < 1e-12,
+                        "{cmd} {m:?} ({x}, {y}) {side} f {f}: {got} vs {want}"
+                    );
+                }
+            }
+            assert_eq!(signed, negative > 0, "{cmd} {m:?}");
+            assert_eq!(cmd == "mtf-map", rotated > 0, "{cmd} {m:?}");
+        }
+        let p = project(false);
+        let dir = std::env::temp_dir().join(format!("lensbench-detsensor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join(format!("{cmd}-pix-none.json"));
+        std::fs::write(&f, p.to_string()).unwrap();
+        let (ok, _, err) = run(&[
+            cmd,
+            f.to_str().unwrap(),
+            "--freqs",
+            "40",
+            "--pixel-mtf",
+            "--json",
+        ]);
+        let _ = std::fs::remove_file(&f);
+        assert!(
+            !ok && err.contains("pixel_mtf needs a project with a detector"),
+            "{cmd}: {err}"
+        );
+    }
+}

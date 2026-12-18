@@ -867,3 +867,25 @@ fn flow_pixel_mtf() {
         .unwrap_or_default();
     assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf] {v}");
 }
+
+/// 画素の MTF を掃引の MTF にも: カメラのあるプロジェクトでスルーフォーカス MTF のパネルを足し、「⚙ 設定」→
+/// 「画素の MTF をかける」に印 → 計算し直して、結果に画素の大きさ
+#[test]
+fn flow_pixel_mtf_through_focus() {
+    let mut d = Drive::new(
+        "pixel mtf focus",
+        open("examples/projects/P27_power_budget.json"),
+    );
+    d.add_analysis("Through-focus MTF");
+    d.expect_result("mtf-focus");
+    d.press_near("⚙ Settings", "Through-focus MTF");
+    d.press("Pixel MTF");
+    d.settle_rest();
+    let after = d.expect_result("mtf-focus");
+    assert_eq!(after["pixel_mtf"], true, "[pixel mtf focus] {after}");
+    let v = d
+        .result("mtf-focus")
+        .and_then(|r| r.1.cloned())
+        .unwrap_or_default();
+    assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf focus] {v}");
+}

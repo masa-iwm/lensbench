@@ -1048,7 +1048,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def mtf_field(self, wave: int | None = None, freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def mtf_field(self, wave: int | None = None, freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", pixel_mtf: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1066,12 +1066,13 @@ class System:
             polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
             part: fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
             phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+            pixel_mtf: Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor), as in mtf: sinc(f·dx·a)·sinc(f·dy·b) of a full-fill a × b pixel for the frequency direction (dx, dy) of each curve at each point. The modulus gets its magnitude, part real, imaginary and phase the signed value
 
         The same as System.run("mtf-field", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def mtf_focus(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] = ..., range: float = 0.1, points: int = 11, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def mtf_focus(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] = ..., range: float = 0.1, points: int = 11, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", pixel_mtf: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Through-focus MTF (diffraction, Huygens or geometric MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1090,12 +1091,13 @@ class System:
             polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
             part: fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
             phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+            pixel_mtf: Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor), as in mtf: sinc(f·dx·a)·sinc(f·dy·b) of a full-fill a × b pixel for the frequency direction (dx, dy) of each curve at each point. The modulus gets its magnitude, part real, imaginary and phase the signed value
 
         The same as System.run("mtf-focus", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def mtf_map(self, wave: int | None = None, freqs: Sequence[float] = ..., nx: int = 11, ny: int = 11, width_x: float | None = None, width_y: float | None = None, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def mtf_map(self, wave: int | None = None, freqs: Sequence[float] = ..., nx: int = 11, ny: int = 11, width_x: float | None = None, width_y: float | None = None, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, pixel_mtf: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1113,6 +1115,7 @@ class System:
             pixel: huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
             axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
             polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
+            pixel_mtf: Multiply by the pixel MTF of the detector sensor at the image (projects with a detector with a sensor), as in mtf: sinc(f·dx·a)·sinc(f·dy·b) of a full-fill a × b pixel for the frequency direction (dx, dy) of each curve at each point. The modulus gets its magnitude, part real, imaginary and phase the signed value
 
         The same as System.run("mtf-map", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

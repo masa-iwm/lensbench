@@ -312,10 +312,11 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `mtf`・`geo-mtf`・`huygens-mtf` はナイキスト周波数 1 / (2 × 画素) を結果の `nyquist`（x, y、cycles/mm）と図の点線に、`spot` は画素の大きさを
   `pixel_um` と図の画素の升に、`image-sim` は省いた画素の大きさ・数に、`system-summary` はセンサの大きさ・画素・対角、像円（全視野の主波長の
   主光線の像の高さの最大の 2 倍）、λF/画素（主波長 × 作動 F 値 / 画素の大きい方）を表の行に出し、センサの対角が像円より大きければ注意を出す
-- `mtf`・`geo-mtf`・`huygens-mtf` の `--pixel-mtf`（GUI の「画素の MTF をかける」）は、像面のセンサの画素の MTF をかける。開口率 100 % の
+- `mtf`・`geo-mtf`・`huygens-mtf`・`mtf-focus`・`mtf-field`・`mtf-map` の `--pixel-mtf`（GUI の「画素の MTF をかける」）は、像面のセンサの画素の MTF をかける。開口率 100 % の
   長方形の画素 a × b（像面の x・y）の OTF sinc(f·dx·a)·sinc(f·dy·b) を、曲線ごとの周波数の向き (dx, dy)（タンジェンシャルは視野の向き、`--axes pupil`
   なら瞳の y。サジタルはそれに直交。MTF の周波数と同じく像面の局所の x・y の向きとして当てる）で。絶対値には大きさ、`--part real|imaginary|phase` には符号つきの値（f が 1 / 画素を超えると負になり、位相が反る）。
-  矩形波（`--part square`）は級数の正弦波の MTF にかけてから。回折限界の曲線にはかけない。結果の `pixel_mtf_um` に画素の大きさ。
+  矩形波（`--part square`）は級数の正弦波の MTF にかけてから。回折限界の曲線にはかけない。掃引（`mtf-focus`・`mtf-field`・`mtf-map`）は
+  点ごとに、その点の視野の向きで（焦点の掃引は像面をずらしても同じ向き）。結果の `pixel_mtf_um` に画素の大きさ。
   センサのある検出器が無い（.zmx も）・アフォーカル像空間ではエラー（暗黙に読むナイキストと違い、頼まれた処理なので止める）
 - GUI のシステムの設定の「検出器」でカメラを選ぶと、最後に `camera` のブロックを置く（センサと露光の欄。仮の値で始まる）
 

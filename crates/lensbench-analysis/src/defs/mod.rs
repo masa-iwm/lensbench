@@ -29,6 +29,7 @@ pub mod illum;
 #[doc(hidden)]
 pub mod image;
 mod mtf_pixel;
+mod mtf_sweeps;
 #[doc(hidden)]
 pub mod mtfs;
 #[doc(hidden)]
@@ -86,10 +87,8 @@ pub use image::{
     Reference as RmsReference, RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow,
     Vs as RmsVs,
 };
-pub use mtfs::{
-    FieldRow, FocusRow, GeoMtfOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut,
-    MtfOut,
-};
+pub use mtf_sweeps::{FieldRow, FocusRow, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut};
+pub use mtfs::{GeoMtfOut, MtfDiffLimit, MtfOut};
 pub use pol::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransFanRow, TransField, TransmissionOut};
 pub use pol_prt::{PolRayTraceOut, PrtSurface};
 pub use presc::{
@@ -116,9 +115,9 @@ pub fn register(a: &mut Analyses) {
     a.add(full_field::FullField);
     a.add(basic::Ghost);
     a.add(mtfs::Mtf);
-    a.add(mtfs::MtfFocus);
-    a.add(mtfs::MtfField);
-    a.add(mtfs::MtfMap);
+    a.add(mtf_sweeps::MtfFocus);
+    a.add(mtf_sweeps::MtfField);
+    a.add(mtf_sweeps::MtfMap);
     a.add(mtfs::GeoMtf);
     a.add(mtfs::HuygensMtf);
     a.add(image::Rms);

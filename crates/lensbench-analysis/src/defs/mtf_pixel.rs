@@ -1,4 +1,5 @@
-//! MTF に画素の MTF（像面の検出器のセンサの画素の箱の OTF）をかける（mtf・geo-mtf・huygens-mtf の pixel_mtf）
+//! MTF に画素の MTF（像面の検出器のセンサの画素の箱の OTF）をかける（mtf・geo-mtf・huygens-mtf・mtf-focus・mtf-field・
+//! mtf-map の pixel_mtf）。1 点の MTF は [`with_pixel`]、掃引の格子は [`with_pixel_sweep`]。どちらも同じ [`factors`] を使う
 
 use super::MtfDirs;
 use crate::analysis;
@@ -38,13 +39,29 @@ fn pixel_otf(um: [f64; 2], d: [f64; 2], f: f64) -> f64 {
     sinc(f * d[0] * um[0] * 1e-3) * sinc(f * d[1] * um[1] * 1e-3)
 }
 
-/// 視野 i の MTF に画素の OTF を掛ける（um が None ならそのまま）。子午・球欠の向きは MTF の向きの組
+/// 視野 f の周波数 freqs での画素の OTF（子午, 球欠）
+fn factors(
+    s: &lensbench_core::System,
+    f: FieldSel,
+    w: Option<usize>,
+    axes: MtfDirs,
+    um: [f64; 2],
+    freqs: &[f64],
+) -> Result<(Vec<f64>, Vec<f64>)> {
+    let fr = analysis::mtf_frame::MtfFrame::new(s, f, w.unwrap_or(s.primary), axes.core())?;
+    Ok((
+        freqs.iter().map(|&q| pixel_otf(um, fr.t, q)).collect(),
+        freqs.iter().map(|&q| pixel_otf(um, fr.s, q)).collect(),
+    ))
+}
+
+/// 視野 f の MTF に画素の OTF を掛ける（um が None ならそのまま）。子午・球欠の向きは MTF の向きの組
 /// （[`analysis::MtfAxes`]）の t・s を像面の局所の x・y の向きとして当てる: 3 つの MTF とも周波数は像面の局所の
 /// 座標の t・s の向きで測る（幾何・Huygens は像面の点を t に投げ、回折 MTF は方向余弦の成分 (L, M)·t。
 /// [`analysis::pupil_jacobian`] で瞳から写した向き J·t ではない）。絶対値は |P|、複素 OTF は P
 pub(super) fn with_pixel(
     s: &lensbench_core::System,
-    i: usize,
+    f: FieldSel,
     w: Option<usize>,
     axes: MtfDirs,
     um: Option<[f64; 2]>,
@@ -53,14 +70,7 @@ pub(super) fn with_pixel(
     let Some(um) = um else {
         return Ok(m);
     };
-    let fr = analysis::mtf_frame::MtfFrame::new(
-        s,
-        FieldSel::Index(i),
-        w.unwrap_or(s.primary),
-        axes.core(),
-    )?;
-    let pt: Vec<f64> = m.freqs.iter().map(|&f| pixel_otf(um, fr.t, f)).collect();
-    let ps: Vec<f64> = m.freqs.iter().map(|&f| pixel_otf(um, fr.s, f)).collect();
+    let (pt, ps) = factors(s, f, w, axes, um, &m.freqs)?;
     m.tan.iter_mut().zip(&pt).for_each(|(v, p)| *v *= p.abs());
     m.sag.iter_mut().zip(&ps).for_each(|(v, p)| *v *= p.abs());
     if let Some(o) = &mut m.otf {
@@ -68,4 +78,30 @@ pub(super) fn with_pixel(
         o.sag.iter_mut().zip(&ps).for_each(|(v, p)| *v *= *p);
     }
     Ok(m)
+}
+
+/// 掃引（mtf-focus・mtf-field・mtf-map）の絶対値の格子に画素の OTF の大きさを掛ける（um が None ならそのまま）。
+/// at は横軸の点の視野（焦点の掃引は同じ視野。像面をずらしても像面の局所の向きは変わらない）。複素 OTF の値
+/// （part real・imaginary・phase）は格子でなく 1 点ごとに [`with_pixel`] で（符号と位相を part の前に）
+pub(super) fn with_pixel_sweep(
+    s: &lensbench_core::System,
+    w: Option<usize>,
+    axes: MtfDirs,
+    um: Option<[f64; 2]>,
+    at: impl Fn(f64) -> FieldSel,
+    m: &mut crate::sweep::MtfSweep,
+) -> Result<()> {
+    let Some(um) = um else {
+        return Ok(());
+    };
+    let freqs = m.freqs().to_vec();
+    let xs = m.x().to_vec();
+    for (j, &x) in xs.iter().enumerate() {
+        let (pt, ps) = factors(s, at(x), w, axes, um, &freqs)?;
+        for k in 0..freqs.len() {
+            m.tan[k][j] *= pt[k].abs();
+            m.sag[k][j] *= ps[k].abs();
+        }
+    }
+    Ok(())
 }
