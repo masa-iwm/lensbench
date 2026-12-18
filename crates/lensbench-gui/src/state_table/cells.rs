@@ -11,6 +11,7 @@ use lensbench_docedit::elem::state_sys::SNAP_KEYS;
 use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_project::doc_ops::{find_block, DocOp};
 use lensbench_project::Project;
 use serde_json::{Map, Value};
@@ -58,9 +59,161 @@ impl McEdit {
                 Some(n) => state_stop_ops(t, n, v),
             },
             Item::Face(f) => face_ops(t, gv, f, st, v, view, now),
+            Item::Sensor(id) => Some(sensor_ops(t, id, st, v).map(|o| (o, None))),
+            Item::Source(id) => Some(source_ops(t, id, st, v).map(|o| (o, None))),
             _ => None,
         }
     }
+}
+
+/// 品の欄の値（品を選ばない値は書けない。品の参照をやめるのは参照の欄で）
+fn part_of(v: &Val) -> Result<&super::Part, String> {
+    match v {
+        Val::Part(Some(p)) => Ok(p),
+        _ => Err(tr("Choose an item from the catalogs").to_string()),
+    }
+}
+
+/// カメラの行: 検出器 id のセンサを品 v の参照に（基本はブロック、状態は状態の `set`）。色はカラーの品だけ（前の参照の
+/// 色、無ければ緑）、モードは同じ品のときだけ残す。状態の値が基本と同じになるか v が None なら、状態の `sensor` を外す
+fn sensor_ops(
+    t: &Project,
+    id: &str,
+    st: Option<&str>,
+    v: Option<&Val>,
+) -> Result<Vec<DocOp>, String> {
+    let block = find_block(&t.blocks, id)
+        .and_then(|b| serde_json::to_value(b).ok())
+        .ok_or_else(|| trf("No element {}", &[&id]))?;
+    let base = block.get("sensor").cloned().unwrap_or(Value::Null);
+    let state = st.and_then(|n| t.states.iter().find(|x| x.name == n));
+    let unset = |n: &str| {
+        let mut f = Map::new();
+        f.insert("sensor".into(), Value::Null);
+        vec![DocOp::SetState {
+            state: n.to_string(),
+            block: Some(id.to_string()),
+            fields: f,
+        }]
+    };
+    let Some(v) = v else {
+        return Ok(st.map(unset).unwrap_or_default());
+    };
+    let p = part_of(v)?;
+    // 今の参照（状態の値があればそれ）
+    let old = state
+        .and_then(|x| x.set.get(id))
+        .and_then(|m| m.get("sensor"))
+        .unwrap_or(&base);
+    let mut r = Map::new();
+    let cat = serde_json::json!({"vendor": p.vendor, "part": p.part});
+    let same = old
+        .get("catalog")
+        .and_then(super::Part::of)
+        .is_some_and(|o| o.vendor == p.vendor && o.part == p.part);
+    r.insert("catalog".into(), cat);
+    if same {
+        if let Some(m) = old.get("mode") {
+            r.insert("mode".into(), m.clone());
+        }
+    }
+    if p.color || (same && old.get("channel").is_some()) {
+        let ch = old.get("channel").cloned().unwrap_or_else(|| "g".into());
+        r.insert("channel".into(), ch);
+    }
+    let new = Value::Object(r);
+    let mut f = Map::new();
+    Ok(match st {
+        None => {
+            f.insert("sensor".into(), new);
+            vec![DocOp::SetBlock {
+                block: id.to_string(),
+                fields: f,
+            }]
+        }
+        Some(n) if new == base => unset(n),
+        Some(n) => {
+            f.insert("sensor".into(), new);
+            vec![DocOp::SetState {
+                state: n.to_string(),
+                block: Some(id.to_string()),
+                fields: f,
+            }]
+        }
+    })
+}
+
+/// 光源 l（JSON）を品 p の参照に（品から決まるスペクトル・出方は外す）
+fn source_with(l: &Value, p: &super::Part) -> Result<Value, String> {
+    let mut m = l.as_object().cloned().unwrap_or_default();
+    if m.contains_key("from_beam") {
+        let id = m
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        return Err(trf(
+            "Light source {} takes its power from a beam, so it can't be a catalog light source",
+            &[&id],
+        ));
+    }
+    m.remove("spectrum");
+    m.remove("emission");
+    m.insert(
+        "catalog".into(),
+        serde_json::json!({"vendor": p.vendor, "part": p.part}),
+    );
+    Ok(Value::Object(m))
+}
+
+/// 光源の行: 光源 id を品 v の参照に。基本はプロジェクトの `sources`、状態は状態のシステムの値 `sources`（並びを
+/// まるごと持つ。無ければ基本の並びから作る）。v が None ならこの光源だけ基本の値に戻し、並びが基本と同じになれば外す
+fn source_ops(
+    t: &Project,
+    id: &str,
+    st: Option<&str>,
+    v: Option<&Val>,
+) -> Result<Vec<DocOp>, String> {
+    let base = serde_json::to_value(&t.sources).map_err(|e| e.to_string())?;
+    let base = base.as_array().cloned().unwrap_or_default();
+    let k = (base.iter())
+        .position(|l| l["id"] == id)
+        .ok_or_else(|| trf("No light source {}", &[&id]))?;
+    let Some(n) = st else {
+        let mut list = base;
+        // 基本の列には「外す」が来ない（Clear は状態の列だけ）。来たら品を選ぶよう促す
+        let v = v.ok_or_else(|| tr("Choose an item from the catalogs"))?;
+        list[k] = source_with(&list[k], part_of(v)?)?;
+        let mut f = Map::new();
+        f.insert("sources".into(), Value::Array(list));
+        return Ok(vec![DocOp::SetProject { fields: f }]);
+    };
+    let own = (t.states.iter().find(|x| x.name == n))
+        .and_then(|x| x.system.get("sources"))
+        .and_then(Value::as_array)
+        .cloned();
+    let mut list = own.unwrap_or_else(|| base.clone());
+    let j = (list.iter())
+        .position(|l| l["id"] == id)
+        .ok_or_else(|| trf("No light source {}", &[&id]))?;
+    list[j] = match v {
+        Some(v) => source_with(&list[j], part_of(v)?)?,
+        None => base[k].clone(),
+    };
+    let mut f = Map::new();
+    f.insert(
+        "sources".into(),
+        if list == base {
+            Value::Null
+        } else {
+            Value::Array(list)
+        },
+    );
+    Ok(vec![DocOp::SetState {
+        state: n.to_string(),
+        block: None,
+        fields: f,
+    }])
 }
 
 /// 系の値の行: 文書の系の値の写しに当て、文書との差の操作と「状態だけの系の値を使う」の印

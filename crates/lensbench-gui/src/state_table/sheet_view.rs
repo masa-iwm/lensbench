@@ -46,6 +46,8 @@ pub(super) struct McSheet<'a> {
     pub surf_no: SurfNo<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
+    /// カタログのカメラ・光源の品（型番の行の候補）
+    pub devs: &'a crate::catalog::devices::Devices,
     pub acts: RefCell<Vec<Act>>,
 }
 
@@ -66,6 +68,21 @@ impl McSheet<'_> {
     }
     fn act(&self, a: Act) {
         self.acts.borrow_mut().push(a);
+    }
+    /// 行 it の型番の候補（カメラの行はカタログのカメラ、光源の行は光源。ほかの行は空）
+    fn parts(&self, it: &Item) -> Vec<Part> {
+        let camera = match it {
+            Item::Sensor(_) => true,
+            Item::Source(_) => false,
+            _ => return Vec::new(),
+        };
+        (self.devs.of_kind(camera))
+            .map(|d| Part {
+                vendor: d.vendor.clone(),
+                part: d.part.clone(),
+                color: d.color(),
+            })
+            .collect()
     }
     /// 絞りの面の候補（表示の名前・値）
     fn stop_items(&self, base: bool) -> Vec<(String, Option<(Id, usize)>)> {
@@ -145,6 +162,12 @@ impl McSheet<'_> {
         for g in 0..c.groups().len() {
             push(Item::Shift(g));
         }
+        for (id, _) in c.detectors() {
+            push(Item::Sensor(id));
+        }
+        for (id, _) in c.sources() {
+            push(Item::Source(id));
+        }
         // 同じ名前の要素があると名前が重なるので、2 つ目からは (2)・(3)… を付けて見分ける
         let mut seen: HashMap<String, usize> = HashMap::new();
         for (l, _) in &mut v {
@@ -164,6 +187,7 @@ fn parse_as(
     t: &str,
     what: &str,
     stops: &[(String, Option<(Id, usize)>)],
+    parts: &[Part],
 ) -> Result<Val, String> {
     let num = |t: &str| -> Result<f64, String> {
         // 平面の曲率半径などは inf と出るので、打つ・貼り戻すのも受ける
@@ -197,6 +221,11 @@ fn parse_as(
         Val::Stop(_) => match stops.iter().find(|(l, _)| l == t) {
             Some((_, at)) => Val::Stop(at.clone()),
             None => return Err(trf("No surface {}", &[&t])),
+        },
+        // 品はカタログにあるものだけ（メーカーと型番、大文字小文字は問わない）
+        Val::Part(_) => match parts.iter().find(|p| p.name().eq_ignore_ascii_case(t)) {
+            Some(p) => Val::Part(Some(p.clone())),
+            None => return Err(trf("{} is not in the catalogs", &[&t])),
         },
         // 読めない値も打ち込めば値になる（数・true/false・文字）
         Val::Unknown => match (t.parse::<f64>(), t) {
@@ -355,6 +384,14 @@ impl Sheet for McSheet<'_> {
                     .collect(),
                 false,
             ),
+            Val::Part(p) => Cell::list(
+                part_text(p.as_ref()),
+                self.parts(it)
+                    .iter()
+                    .map(|p| (p.name(), String::new()))
+                    .collect(),
+                false,
+            ),
             Val::Unknown => Cell::text("").hint("—").tip(tr(
                 "The base value is read from the built system; select Base once to read it",
             )),
@@ -389,7 +426,8 @@ impl Sheet for McSheet<'_> {
                 .unwrap_or(Val::Unknown)
         };
         let what = it.label(self.r());
-        let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()))?;
+        let parts = self.parts(&it);
+        let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()), &parts)?;
         check(&it, &v, &what)?;
         self.act(Act::Set(row, st, v));
         Ok(())

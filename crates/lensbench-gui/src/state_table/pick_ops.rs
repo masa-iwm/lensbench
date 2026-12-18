@@ -452,6 +452,6 @@ fn doc_row(d: &McDoc, t: &Project, it: &Item, air: Option<&str>) -> Option<Value
         Item::Place(l, k) => item(l, format!("tilt/{}", k - 2)),
         Item::ZShift(l, g) => item(l, format!("groups/{g}/shift")),
         Item::Shift(g) => item(d.groups().get(*g)?, "shift".into()),
-        Item::Face(_) | Item::Stop | Item::Comment(_) => None,
+        Item::Face(_) | Item::Stop | Item::Comment(_) | Item::Sensor(_) | Item::Source(_) => None,
     }
 }

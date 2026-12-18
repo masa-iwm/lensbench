@@ -113,6 +113,10 @@ pub(crate) enum Item {
     Path,
     /// コメント行（見え方の `mc_comments` の番号。OpticStudio の MCOM）
     Comment(usize),
+    /// 検出器のセンサのカタログのカメラ（ブロックの `sensor` の参照の型番）
+    Sensor(Id),
+    /// 光源（`sources` の id）のカタログの光源の型番（状態ではシステムの値 `sources`）
+    Source(String),
 }
 
 impl Item {
@@ -124,7 +128,8 @@ impl Item {
             | Item::Air(l)
             | Item::Config(l)
             | Item::Place(l, _)
-            | Item::ZShift(l, _) => Some(l),
+            | Item::ZShift(l, _)
+            | Item::Sensor(l) => Some(l),
             _ => None,
         }
     }
@@ -143,8 +148,34 @@ pub(crate) enum Val {
     Choice(usize, &'static [&'static str]),
     /// 絞りの面（要素の場所と要素の面の番号。None は先頭に自動で置く絞り）
     Stop(Option<(Id, usize)>),
+    /// カタログの品の型番（カメラ・光源の行）。None は品を参照しない（値を書いたセンサ・光源）
+    Part(Option<Part>),
     /// 読めない（今の系に無い面の基本の値など）。打ち込めば値になる
     Unknown,
+}
+
+/// カタログの品（メーカーと型番）。color はカラーのカメラ（参照に色が要る。選んだときだけ分かる）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Part {
+    pub vendor: String,
+    pub part: String,
+    pub color: bool,
+}
+
+impl Part {
+    /// 欄に出す名前（[`crate::catalog::devices::Device::name`] と同じ）
+    pub(crate) fn name(&self) -> String {
+        format!("{} {}", self.vendor, self.part)
+    }
+
+    /// 参照の JSON `{"vendor", "part"}` から
+    pub(crate) fn of(r: &Value) -> Option<Part> {
+        Some(Part {
+            vendor: r.get("vendor")?.as_str()?.to_string(),
+            part: r.get("part")?.as_str()?.to_string(),
+            color: false,
+        })
+    }
 }
 
 /// 面の値を読む: 今の系の面の値（基本の値。読めなければ None）
@@ -502,6 +533,8 @@ impl Item {
             ),
             Item::Path => tr("BS path").to_string(),
             Item::Comment(_) => tr("Comment").to_string(),
+            Item::Sensor(id) => format!("{id} {}", tr("Camera")),
+            Item::Source(id) => trf("Light source {}", &[id]),
         }
     }
 
@@ -553,6 +586,8 @@ impl Item {
                         .unwrap_or_else(|| m.base.clone()),
                 )
             }
+            Item::Sensor(id) => Val::Part(c.sensor_part(id, st)?),
+            Item::Source(id) => Val::Part(c.source_part(id, st)?),
         })
     }
 
@@ -682,6 +717,18 @@ fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
     if owned(&Item::Path) || (all && !c.path_at(None).is_empty()) || pin(&Item::Path) {
         out.push(Item::Path);
     }
+    for (id, part) in c.detectors() {
+        let it = Item::Sensor(id);
+        if owned(&it) || pin(&it) || (all && part) {
+            out.push(it);
+        }
+    }
+    for (id, part) in c.sources() {
+        let it = Item::Source(id);
+        if owned(&it) || pin(&it) || (all && part) {
+            out.push(it);
+        }
+    }
     out.extend((0..c.comment_count()).map(Item::Comment));
     out
 }
@@ -780,6 +827,21 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
             ui.separator();
             for g in gs {
                 let it = Item::Shift(g);
+                let label = it.label(c);
+                pick(ui, it, label);
+            }
+        }
+        let srcs = c.sources();
+        let dets = c.detectors();
+        if !srcs.is_empty() || !dets.is_empty() {
+            ui.separator();
+            for (id, _) in dets {
+                let it = Item::Sensor(id);
+                let label = it.label(c);
+                pick(ui, it, label);
+            }
+            for (id, _) in srcs {
+                let it = Item::Source(id);
                 let label = it.label(c);
                 pick(ui, it, label);
             }
@@ -964,6 +1026,7 @@ pub(crate) fn ui(
     let cols: Vec<Option<String>> = std::iter::once(None)
         .chain(states.into_iter().map(Some))
         .collect();
+    let devs = crate::catalog::devices::get(ui);
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {
         read: c,
@@ -974,6 +1037,7 @@ pub(crate) fn ui(
         stops,
         surf_no,
         ranges,
+        devs: &devs,
         acts: Default::default(),
     };
     changed |= lensbench_gui_kit::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);
@@ -1091,7 +1155,16 @@ fn val_text(c: &dyn McRead, v: &Val) -> String {
         Val::Text(t) => t.clone(),
         Val::Choice(k, keys) => keys.get(*k).copied().unwrap_or("—").into(),
         Val::Stop(at) => stop_label(c, at),
+        Val::Part(p) => part_text(p.as_ref()),
         Val::Unknown => "—".into(),
+    }
+}
+
+/// 品の欄の文字（品を参照しなければ「値」）
+fn part_text(p: Option<&Part>) -> String {
+    match p {
+        Some(p) => p.name(),
+        None => tr("(values)").to_string(),
     }
 }
 
@@ -1174,5 +1247,7 @@ fn pick_menu(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_devices;
 #[cfg(test)]
 mod tests_ops;

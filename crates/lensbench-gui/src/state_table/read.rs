@@ -71,6 +71,14 @@ pub(crate) trait McRead {
     fn fixed(&self, id: &str) -> bool;
     /// 状態 n が、欄の無い系の値（温度・気圧、GLRS、像面など）を持つか
     fn has_more(&self, n: &str) -> bool;
+    /// 要素 id（センサを持つ検出器）の状態 st のセンサのカタログのカメラ（Some(None) はセンサに値を書いた）
+    fn sensor_part(&self, id: &str, st: Option<&str>) -> Option<Option<Part>>;
+    /// 光源 id の状態 st のカタログの光源（Some(None) は値を書いた光源）
+    fn source_part(&self, id: &str, st: Option<&str>) -> Option<Option<Part>>;
+    /// 基本の光源の id と、カタログの光源を参照するか
+    fn sources(&self) -> Vec<(String, bool)>;
+    /// センサを持つ id のある検出器の id と、基本のセンサがカタログのカメラを参照するか
+    fn detectors(&self) -> Vec<(Id, bool)>;
 }
 
 /// 表の行になる要素の種類の違い
@@ -565,6 +573,52 @@ impl McRead for McDoc {
     fn has_more(&self, n: &str) -> bool {
         self.sys.has_state_more(n)
     }
+
+    fn sensor_part(&self, id: &str, st: Option<&str>) -> Option<Option<Part>> {
+        let b = self.json(id, st)?;
+        let s = b.get("sensor").filter(|x| x.is_object())?;
+        Some(s.get("catalog").and_then(Part::of))
+    }
+
+    fn source_part(&self, id: &str, st: Option<&str>) -> Option<Option<Part>> {
+        let l = self.doc(st)?.sources.iter().find(|l| l.id == id)?;
+        Some(l.catalog.as_ref().map(|r| Part {
+            vendor: r.vendor.clone(),
+            part: r.part.clone(),
+            color: false,
+        }))
+    }
+
+    fn detectors(&self) -> Vec<(Id, bool)> {
+        fn walk(blocks: &[Block], out: &mut Vec<(Id, bool)>) {
+            for b in blocks {
+                match b {
+                    Block::Group { blocks, .. } => walk(blocks, out),
+                    Block::Splitter { spec, .. } => {
+                        for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                            walk(k, out);
+                        }
+                    }
+                    Block::Detector(_) if !b.id().is_empty() => {
+                        let v = serde_json::to_value(b).unwrap_or_default();
+                        if let Some(s) = v.get("sensor").filter(|x| x.is_object()) {
+                            out.push((b.id().to_string(), s.get("catalog").is_some()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.base.blocks, &mut out);
+        out
+    }
+
+    fn sources(&self) -> Vec<(String, bool)> {
+        (self.base.sources.iter())
+            .map(|l| (l.id.clone(), l.catalog.is_some()))
+            .collect()
+    }
 }
 
 /// 開口・遮蔽の面のブロック（置き方の行が無い）
@@ -617,6 +671,12 @@ impl McDoc {
                 st?.system.contains_key("path") && self.path_at(Some(n)) != self.path_at(None)
             }
             Item::Comment(k) => self.comments.get(*k)?.values.contains_key(n),
+            Item::Sensor(id) => self.sets(n, id, "sensor"),
+            // 状態の光源は並びをまるごと持つので、この光源の品が基本と違うときだけ
+            Item::Source(id) => {
+                st?.system.contains_key("sources")
+                    && self.source_part(id, Some(n)) != self.source_part(id, None)
+            }
         })
     }
 }

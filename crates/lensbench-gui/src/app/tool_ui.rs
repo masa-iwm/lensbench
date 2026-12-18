@@ -483,13 +483,17 @@ impl Core {
             self.calc(Tag::FitCamera, p);
         }
         // ボタンで合わせた値が今の光源・カメラに合っているか: 合わせた印がある間、文書が変わるたびに 1 回
-        // （系の設定の窓を開いているときだけ。配置図・編集の画面の時間は変えない）
+        // （系の設定の窓を開いているときだけ。配置図・編集の画面の時間は変えない）。確かめは系を変える要求を
+        // 待たずに回るので、文書の変更が場に届いてから頼む（先に回ると前の系の答えが残る）
         let rev = self.d.doc.rev;
+        // 場の系がまだ今の文書でない（組み直しを待つ・読み込み中）
+        let behind =
+            self.busy_core() || self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc);
         let w = &mut self.d.p.sys_tables.waves;
         if self.d.doc.truth_ref().fitted.is_empty() {
             w.check = None;
             w.check_rev = None;
-        } else if w.check_rev != Some(rev) {
+        } else if w.check_rev != Some(rev) && !behind {
             w.check_rev = Some(rev);
             self.calc(Tag::FitCheck, serde_json::json!({}));
         }

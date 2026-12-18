@@ -26,13 +26,13 @@ fn air(id: &str, t: f64) -> Value {
 }
 
 /// 値の無い面の今の値
-fn none(_: &Face) -> Option<Value> {
+pub(super) fn none(_: &Face) -> Option<Value> {
     None
 }
 
 /// 試験の文書: 正と見え方と表の窓の状態
-struct Doc {
-    p: Project,
+pub(super) struct Doc {
+    pub(super) p: Project,
     gv: GuiView,
     view: View,
 }
@@ -50,7 +50,7 @@ impl Doc {
     }
 
     /// 文書の JSON v（相対パスは見本のフォルダから）を開き、状態 states を足す
-    fn open(v: &Value, states: &[&str]) -> Doc {
+    pub(super) fn open(v: &Value, states: &[&str]) -> Doc {
         let dir = crate::expect::root().join("examples/projects");
         let p = lensbench_docedit::doc_open::open(v, &dir).unwrap_or_else(|e| panic!("{e}"));
         let mut d = Doc {
@@ -71,7 +71,7 @@ impl Doc {
     }
 
     /// 表の読み口（窓が読むのと同じ）
-    fn read(&self) -> McDoc {
+    pub(super) fn read(&self) -> McDoc {
         McDoc::of(&self.p, self.gv.state.as_deref(), &self.gv.sys_own).with_view(&self.gv)
     }
 
@@ -93,14 +93,14 @@ impl Doc {
     }
 
     /// 面の今の値の無い表の編集（当たらなければ落とす）
-    fn edit(&mut self, e: McEdit) {
+    pub(super) fn edit(&mut self, e: McEdit) {
         let s = format!("{e:?}");
         self.edit_now(e, &none)
             .unwrap_or_else(|x| panic!("{s}: {x}"));
     }
 
     /// 行 it の、状態 st（None は基本）の値を v に
-    fn set(&mut self, it: &Item, st: Option<&str>, v: Val) {
+    pub(super) fn set(&mut self, it: &Item, st: Option<&str>, v: Val) {
         self.edit(McEdit::Set(it.clone(), st.map(str::to_string), v));
     }
 
@@ -133,7 +133,7 @@ impl Doc {
     }
 
     /// 状態 n の
-    fn state(&self, n: &str) -> &lensbench_project::State {
+    pub(super) fn state(&self, n: &str) -> &lensbench_project::State {
         self.p.states.iter().find(|s| s.name == n).expect("state")
     }
 
@@ -154,12 +154,12 @@ impl Doc {
 
 impl Item {
     /// 状態 n で値を変えているか
-    fn own_in(&self, d: &Doc, n: &str) -> bool {
+    pub(super) fn own_in(&self, d: &Doc, n: &str) -> bool {
         McRead::own(&d.read(), self, n)
     }
 
     /// 状態 st の表に出す値（ピックアップは元の行の今の値から）
-    fn val(&self, d: &Doc, st: Option<&str>, now: FaceNow) -> Option<Val> {
+    pub(super) fn val(&self, d: &Doc, st: Option<&str>, now: FaceNow) -> Option<Val> {
         shown_value(&d.read(), self, st, &d.view, now)
     }
 }
@@ -514,6 +514,7 @@ fn sheet_cells_and_set() {
                 stops: &[],
                 surf_no: &|_, _, _| None,
                 ranges: &[],
+                devs: &Default::default(),
                 acts: Default::default(),
             }
         };
@@ -600,6 +601,7 @@ fn sheet_move_cols_and_add_rows() {
         stops: &[],
         surf_no: &|_, _, _| None,
         ranges: &[],
+        devs: &Default::default(),
         acts: Default::default(),
     };
     assert!(!sh.can_move_col(0) && !sh.can_move_col(1));
@@ -1006,6 +1008,7 @@ fn zmx_ops_filter_and_add() {
         stops: &[],
         surf_no: &surf_no,
         ranges: &[],
+        devs: &Default::default(),
         acts: Default::default(),
     };
     let Some(lensbench_gui_kit::widgets::sheet::Cell {
@@ -1053,6 +1056,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         stops: &[],
         surf_no: &surf_no,
         ranges: &[],
+        devs: &Default::default(),
         acts: Default::default(),
     };
     let ops = sh.addable_ops();
@@ -1178,6 +1182,7 @@ fn out_of_range_cells_warn() {
         stops: &[],
         surf_no: &|_, _, _| None,
         ranges: &ranges,
+        devs: &Default::default(),
         acts: Default::default(),
     };
     for r in 0..2 {

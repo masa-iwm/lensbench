@@ -287,3 +287,109 @@ fn flow_camera_mismatch_after_changing_the_item() {
         "[again] {b:?}"
     );
 }
+
+/// 状態ごとのカメラの型番（多重構成の表）: 見本 P6 にカタログのカメラ（LB CAM-5M-GE）と光源（LB SLD-840）を置いた
+/// プロジェクトで、系の設定の「光源から」で波長を作る → 表の「+ 行」でカメラの行を足し、状態 near の升に
+/// LB CAM-2M-SPEC を打つ → 状態 near のときだけ系の設定に「合っていない」が出る → 保存して開き直すと同じ型番
+#[test]
+fn flow_camera_part_by_state() {
+    let r = root();
+    let text = std::fs::read_to_string(r.join("examples/projects/P6_states_focus_group.json"))
+        .unwrap()
+        // JSON の文字列に埋めるので / 区切りに（Windows の \ は JSON の誤ったエスケープになる）
+        .replace(
+            "../../tests/",
+            &format!("{}/", r.join("tests").display()).replace('\\', "/"),
+        );
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    v["sources"] =
+        json!([{"id": "sld", "power_w": 0.001, "catalog": {"vendor": "LB", "part": "SLD-840"}}]);
+    v["blocks"].as_array_mut().unwrap().push(json!(
+        {"type": "camera", "id": "cam", "sensor": {"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}}}
+    ));
+    let dir = std::env::temp_dir().join(format!("lb_state_parts_{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p6_parts.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let args = || Args {
+        open: Some(f.clone()),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses/LBD").display().to_string()],
+        ..Args::default()
+    };
+    let wait = |d: &mut Drive| {
+        for _ in 0..4 {
+            d.settle();
+            std::thread::sleep(crate::app::timing::SETTLE);
+        }
+        d.settle();
+    };
+    let off = |d: &Drive| {
+        d.h.query_all(by().predicate(|n| {
+            n.value().is_some_and(|v| {
+                v.starts_with("⚠") && v.contains("wavelengths and weights no longer match")
+            })
+        }))
+        .next()
+        .is_some()
+    };
+    let mut d = Drive::new("camera part by state", args());
+    d.menu(&["Panels", "System settings"]);
+    d.type_into("Count", 0, "3");
+    d.press("From the light source");
+    wait(&mut d);
+    assert!(
+        !off(&d),
+        "[fitted] {:?}",
+        d.app().c.d.p.sys_tables.waves.check
+    );
+    // 多重構成の表にカメラの行を足し、状態 near の升に型番を打つ
+    d.press_role("Multi-Config", egui::accesskit::Role::Tab);
+    d.settle();
+    d.press("+ Row");
+    d.press("cam Camera");
+    // P6 の 3 行（物体距離・群の移動・L3 の ON）の後
+    d.press_where("camera row of near", |l| l == "Row 4 near");
+    d.type_cell("LB CAM-2M-SPEC");
+    let t = d.app().c.d.doc.truth_ref();
+    let near = t.states.iter().find(|s| s.name == "near").expect("near");
+    assert_eq!(
+        near.set["cam"]["sensor"],
+        json!({"catalog": {"vendor": "LB", "part": "CAM-2M-SPEC"}}),
+        "[near] {:?}",
+        near.set
+    );
+    // 基本では合っている。状態 near（Ctrl+A で次の構成へ）では QE の形が違うので波長が合っていない
+    d.menu(&["Panels", "System settings"]);
+    wait(&mut d);
+    d.find("From the light source", None);
+    d.settle();
+    assert!(
+        !off(&d),
+        "[base] {:?}",
+        d.app().c.d.p.sys_tables.waves.check
+    );
+    d.h.state_mut().c.msgs.push(Msg::CycleConfig(false));
+    wait(&mut d);
+    assert_eq!(d.app().c.d.doc.gui_view().state.as_deref(), Some("near"));
+    d.find("From the light source", None);
+    d.settle();
+    assert!(off(&d), "[near] {:?}", d.app().c.d.p.sys_tables.waves.check);
+    // 保存して開き直すと同じ
+    let p = d.h.state_mut().c.d.doc.project();
+    lensbench_core::vfs::write(&f, p.to_string()).unwrap();
+    drop(d);
+    let d = Drive::idle("camera part by state (reopened)", args());
+    let t = d.app().c.d.doc.truth_ref();
+    let near = t.states.iter().find(|s| s.name == "near").expect("near");
+    assert_eq!(
+        near.set["cam"]["sensor"]["catalog"]["part"], "CAM-2M-SPEC",
+        "[reopened] {:?}",
+        near.set
+    );
+    assert!(t
+        .states
+        .iter()
+        .all(|s| s.name == "near" || !s.set.contains_key("cam")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

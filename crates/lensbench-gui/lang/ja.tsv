@@ -2681,3 +2681,10 @@ Mount face after	マウントの面
 (flange back not set)	（フランジバックは合わせない）
 Fit to the camera	カメラに合わせる
 From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the air after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is	カタログのカメラの品から、センサの前の板（カバーガラス、IR カットフィルタなど）を品の間隔でセンサの前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの空気換算の長さ（板は厚み ÷ 屈折率で数えます）がカメラのフランジバック（品に無ければマウントの規格の値）になるよう、要素のすぐ後の空気を変えます。マウントの面が無ければセンサの位置は変えません
+Light source {}	光源 {}
+(values)	（値）
+Choose an item from the catalogs	カタログの品を選んでください
+{} is not in the catalogs	{} はカタログにありません
+No element {}	要素 {} はありません
+No light source {}	光源 {} はありません
+Light source {} takes its power from a beam, so it can't be a catalog light source	光源 {} は光束からパワーを取るので、カタログの光源にはできません

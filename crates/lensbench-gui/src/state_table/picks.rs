@@ -63,6 +63,8 @@ pub(super) fn key_of(it: &Item) -> (Option<Id>, String) {
         Item::Place(l, k) => (Some(l.clone()), format!("place:{k}")),
         Item::ZShift(l, g) => (Some(l.clone()), format!("zshift:{g}")),
         Item::Comment(k) => (None, format!("comment:{k}")),
+        Item::Sensor(l) => (Some(l.clone()), "sensor".into()),
+        Item::Source(id) => (None, format!("source:{id}")),
     }
 }
 
@@ -76,6 +78,8 @@ pub(super) fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
         (None, "path") => Item::Path,
         (None, "shift") => Item::Shift(num(rest)?),
         (None, "comment") => Item::Comment(num(rest)?),
+        (None, "source") if !rest.is_empty() => Item::Source(rest.to_string()),
+        (Some(l), "sensor") => Item::Sensor(l.to_string()),
         (Some(l), "face") => {
             let mut it = rest.split(':');
             let surf = num(it.next()?)?;
@@ -122,7 +126,8 @@ impl Src {
 /// id の無い群の移動は持てない）
 pub(super) fn pickable(c: &dyn McRead, it: &Item) -> bool {
     match it {
-        Item::Stop | Item::Comment(_) => false,
+        // 品の参照はまるごと選ぶ値（倍率・オフセットが無い）
+        Item::Stop | Item::Comment(_) | Item::Sensor(_) | Item::Source(_) => false,
         Item::Shift(g) => *g < c.groups().len(),
         Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
         _ => true,
