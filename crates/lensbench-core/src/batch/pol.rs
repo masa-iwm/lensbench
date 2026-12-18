@@ -41,7 +41,7 @@ pub(super) struct PolSoa<V> {
 }
 
 /// a × b（[`cross`] と同じ式）
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cross_l<V: Lanes>(a: &VL<V>, b: &VL<V>) -> VL<V> {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -90,7 +90,7 @@ impl<V: Lanes> PolSoa<V> {
     }
 
     /// 実の行列 m をかける（[`trace::cmv`] と同じ順）
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn mv(&mut self, m: &M3) {
         for v in self.re.iter_mut().chain(self.im.iter_mut()) {
             *v = mv_l(m, v);
@@ -98,7 +98,7 @@ impl<V: Lanes> PolSoa<V> {
     }
 
     /// 実の行列 m の転置をかける（[`trace::cmtv`] と同じ順）
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn mtv(&mut self, m: &M3) {
         for v in self.re.iter_mut().chain(self.im.iter_mut()) {
             *v = mtv_l(m, v);
@@ -106,7 +106,7 @@ impl<V: Lanes> PolSoa<V> {
     }
 
     /// 光線ごとの実数 a をかける
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn scale(&mut self, a: V) {
         for v in self.re.iter_mut().chain(self.im.iter_mut()) {
             *v = [v[0] * a, v[1] * a, v[2] * a];
@@ -123,7 +123,7 @@ impl<V: Lanes> PolSoa<V> {
 
     /// 各入力の電場 x を、係数 (a, b)（複素、x を u・w へ射影した値から作る）で a u + b v に置き換える
     /// （[`trace::pol_surface`] の `comb` と同じ順）。f は射影 (x·u, x·w) から (a, b) を作る
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn recombine(
         &mut self,
         pu: &VL<V>,
@@ -153,25 +153,25 @@ impl<V: Lanes> PolSoa<V> {
 type Cl<V> = (V, V);
 
 /// 複素の数 × 組（[`C64`] の積と同じ式）
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cmul_s<V: Lanes>(m: C64, x: Cl<V>) -> Cl<V> {
     (x.0 * m.re - x.1 * m.im, x.1 * m.re + x.0 * m.im)
 }
 
 /// 組 × 組の複素の積（[`C64`] の積と同じ式）
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cmul<V: Lanes>(t: Cl<V>, x: Cl<V>) -> Cl<V> {
     (t.0 * x.0 - t.1 * x.1, t.0 * x.1 + t.1 * x.0)
 }
 
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cadd<V: Lanes>(a: Cl<V>, b: Cl<V>) -> Cl<V> {
     (a.0 + b.0, a.1 + b.1)
 }
 
 /// 面での電場の変化（[`trace::pol_surface`] の組の版。複屈折材の板を除く）。g = 面の前後の方向・法線・入射角の
 /// cos、act = 処理する光線（ほかの光線の電場は使わない値になる）。係数のエラーは光線ごとに持つ
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
     sys: &System,
     pr: &mut PolLanes<N>,
@@ -235,11 +235,11 @@ pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
 
 /// 開口の外か（光線ごと）。円・遮蔽は半径の 2 乗で十分に離れていればそれで決め、
 /// 境界の近く（と NaN・無限大）だけ [`trace::aperture_out`]（hypot）で決める
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 #[doc(hidden)]
 pub fn aperture_out_l<V: Lanes>(a: Aperture, pl: &VL<V>) -> V::B {
     const M: f64 = crate::tol::RADIUS2_MARGIN;
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn ring<V: Lanes>(
         a: Aperture,
         pl: &VL<V>,

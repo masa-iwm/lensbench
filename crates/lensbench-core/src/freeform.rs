@@ -280,7 +280,7 @@ impl ZernSag {
     }
 
     /// [`ZernSag::eval`] の光線の組の版（追跡の内側用。光線ごとの値は同じビット）
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn eval_l<V: Lanes>(&self, x: V, y: V) -> (V, V, V) {
         if self.groups.heads.is_empty() {
             let zero = V::splat(0.0);
@@ -430,7 +430,7 @@ fn eval_groups(g: &ZPoly, norm: f64, extrapolate: bool, x: f64, y: f64) -> (f64,
 }
 
 /// [`horner`] の光線の組の版
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn horner_l<V: Lanes>(c: &[f64], x: V) -> (V, V) {
     let (mut v, mut d) = (V::splat(0.0), V::splat(0.0));
     for &c in c.iter().rev() {
@@ -442,15 +442,14 @@ fn horner_l<V: Lanes>(c: &[f64], x: V) -> (V, V) {
 
 /// [`eval_groups`] の光線の組の版。同じ演算を同じ順に書いたもので、光線ごとの値は同じビット
 /// （正規化半径の外の光線は、計算した値を捨てて 0 にする）
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) -> (V, V, V) {
     let zero = V::splat(0.0);
     if !(norm > 0.0) {
         return (zero, zero, zero);
     }
     let (u, v) = (x / norm, y / norm);
-    let r2 = u * u + v * v;
-    let x2 = r2 * 2.0 - 1.0;
+    let x2 = (u * u + v * v) * 2.0 - 1.0;
     let (u4, v4) = (u * 4.0, v * 4.0);
     let px = &g.px[..];
     let (mut z, mut zu, mut zv) = (zero, zero, zero);
@@ -489,7 +488,7 @@ fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) 
     if extrapolate {
         (z, zu, zv)
     } else {
-        let out = r2.gt(1.0);
+        let out = (u * u + v * v).gt(1.0);
         (
             V::select(out, zero, z),
             V::select(out, zero, zu),
@@ -561,7 +560,7 @@ impl<'a, V: Lanes> GridLanes<'a, V> {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn eval(&mut self, x: V, y: V) -> (V, V, V) {
         let g = self.g;
         let nan = V::splat(f64::NAN);
@@ -624,7 +623,7 @@ impl<'a, V: Lanes> GridLanes<'a, V> {
 }
 
 /// 升目の左下の格子点と升目の中の位置 (t, s)。格子の外なら None
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn grid_cell(g: &GridSag, x: f64, y: f64) -> Option<(usize, usize, f64, f64)> {
     let (nx, ny) = (g.nx, g.ny);
     let fx = (x - g.xdec) / g.dx + (nx - 1) as f64 / 2.0;
@@ -641,7 +640,7 @@ fn grid_cell(g: &GridSag, x: f64, y: f64) -> Option<(usize, usize, f64, f64)> {
 }
 
 /// 升目の係数の行 j（s^j の係数）の t の多項式と t の微分
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cell_row<V: Copy + std::ops::Add<Output = V> + std::ops::Mul<Output = V>>(
     a: &[V; 16],
     j: usize,
@@ -658,7 +657,7 @@ fn cell_row<V: Copy + std::ops::Add<Output = V> + std::ops::Mul<Output = V>>(
 
 /// 升目の係数 a（t^i s^j の係数が a[4 i + j]）の多項式の値と (∂/∂t, ∂/∂s)。足す順を決めておき、光線の組の版
 /// （[`GridLanes::eval`]）と同じビットにする
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn cell_poly<V: Copy + std::ops::Add<Output = V> + std::ops::Mul<Output = V>>(
     a: &[V; 16],
     t: V,

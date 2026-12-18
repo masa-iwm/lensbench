@@ -6,9 +6,7 @@ cargo test --workspace --release        # CI は --profile ci（同じ最適化�
 python3 scripts/check_public.py --history
 ```
 
-試験は `--release` か `--profile ci` で回す。デフォルトの debug（最適化なし）では追跡の核の関数のスタックの枠が約 1.5 MB になり、
-光線を追跡する試験がスタックあふれで落ちる（`has overflowed its stack`）。debug で回すときはスレッドのスタックを広げる:
-`RUST_MIN_STACK=16777216 cargo test -p lensbench-design --test it`（核だけ最適化する案は、核の debug のビルドが 30 秒から 12 分になるので採らない）
+試験は `--release` か `--profile ci` で回す。デフォルトの debug（`opt-level = 0`、最適化なし）は光線追跡や照合の試験の実行に非常に時間がかかる（大きな試験や照合は数分〜十数分）。
 
 手元で直して組み直しを繰り返すときは、環境変数 `CARGO_PROFILE_CI_INCREMENTAL=true` で `--profile ci` を
 インクリメンタルにすると、クレートの小さな変更の後の組み直しが数分の 1 になる（GUI のクレートで約 88 → 34 秒）。
@@ -17,7 +15,7 @@ python3 scripts/check_public.py --history
 速さ: `cargo bench -p lensbench-core --bench trace`（criterion。tests/refs の A0・C0・A2・C1 を 2 万本、1 スレッドと全コア）。
 ほかの実装と同じシステム・光線数で比べるときは `cargo run --release -p lensbench-core --example bench -- system.zmx --rays 200000 --threads 4 --json`
 （瞳の点列は `examples/bench.rs` の xorshift64 で再現できる）。
-偏光なしの追跡と実光線エイミングは 16 本ずつまとめて追う（SIMD、x86_64 は AVX を実行時に選ぶ）。
+偏光なしの追跡と実光線エイミングは 16 本ずつまとめて追う（SIMD、x86_64 は AVX2 を実行時に選ぶ）。
 結果は 1 本ずつの追跡とビット単位で同じ（`tests/batch.rs`）。比較用に `lensbench_core::par::with_batch(false, || ..)` の中では切れる（計算の文脈。作業のスレッドにも引き継ぐ）。
 実光線エイミングは 1024 本以上のとき、グリッドの光線から初期値をフィッティングして解く。グリッドは入力の瞳座標の範囲に置くので、同じ瞳座標でも
 一度に追う光線の組（1024 本以上か未満か、座標の範囲）で結果がわずかに変わる（絞りでの位置はどちらも収束の許容差の範囲、tests/refs の像面で 2e-11 mm 以下。ビット単位の再現はスレッド数と

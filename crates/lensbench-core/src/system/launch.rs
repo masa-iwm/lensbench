@@ -447,7 +447,7 @@ impl System {
         let mut rec = vec![trace::RecEntry::NAN; nrec];
         let (p, k) = st[0];
         let plan = batch::Plan::new(self, fr, w, last, self.floating_clip);
-        let r = batch::trace_one(&plan, p, k, Some(&mut rec[..]));
+        let r = batch::trace_one(&plan, p, k, Some(&mut rec));
         if r.status.is_ok() {
             for e in &rec {
                 if is_f(e.surf) {
@@ -658,7 +658,7 @@ impl System {
         let one = |i: usize| {
             let (p, k) = start_of(i);
             let mut row = SoaRow { out: &ptrs, i };
-            let rec = if record { Some(&mut row) } else { None };
+            let rec: Option<&mut dyn trace::RecSink> = if record { Some(&mut row) } else { None };
             let mut pr = pol.map(|(inp, surf, _)| {
                 let mut e = Vec::with_capacity(inp.len());
                 e_start(inp, k, &mut e);
@@ -710,7 +710,9 @@ impl System {
                     out: &ptrs,
                     base: b * L,
                 };
-                let r = batch::trace_lanes(plan, &p, &k, record.then_some(&mut sink));
+                let rec: Option<&mut dyn batch::LaneSink> =
+                    if record { Some(&mut sink) } else { None };
+                let r = batch::trace_lanes(plan, &p, &k, rec);
                 for l in 0..(n - b * L).min(L) {
                     let mut x = r[l];
                     if fail[idx[l]] {
@@ -743,8 +745,9 @@ impl System {
                     out: &ptrs,
                     base: b * L,
                 };
-                let mut r =
-                    batch::trace_lanes_pol(plan, &p, &k, record.then_some(&mut sink), &mut pl);
+                let rec: Option<&mut dyn batch::LaneSink> =
+                    if record { Some(&mut sink) } else { None };
+                let mut r = batch::trace_lanes_pol(plan, &p, &k, rec, &mut pl);
                 let m = (n - b * L).min(L);
                 let mut good = [false; L];
                 for l in 0..m {

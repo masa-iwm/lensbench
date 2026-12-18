@@ -323,7 +323,7 @@ impl System {
         let (plan, last, p, k, e) = (&path.plan, path.last, r.p, r.k, r.e.clone());
         let np = e.len();
         let mut lanes = batch::PolLanes::<1>::new(e, np, ps);
-        let r = batch::trace_one_pol::<[RecEntry]>(plan, p, k, None, &mut lanes);
+        let r = batch::trace_one_pol(plan, p, k, None, &mut lanes);
         // 電場は最後の面の局所座標 → 大域へ
         let rot = fr.surf[last].map(|f| f.r);
         let e = lanes

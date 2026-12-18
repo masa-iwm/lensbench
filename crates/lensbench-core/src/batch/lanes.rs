@@ -46,7 +46,7 @@ pub trait Lanes:
     /// 光線ごとに m なら a、でなければ b
     fn select(m: Self::B, a: Self, b: Self) -> Self;
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn from_fn(mut f: impl FnMut(usize) -> f64) -> Self {
         let mut o = Self::splat(0.0);
         for i in 0..Self::N {
@@ -56,13 +56,13 @@ pub trait Lanes:
     }
 
     /// `x.max(0.0)`（NaN は 0）。この追跡で -0 は max に来ない（1 − x・a² − b·c の形で、-0 にならない）
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn max0(self) -> Self {
         Self::select(self.gt(0.0), self, Self::splat(0.0))
     }
 
     /// 有限か（NaN・無限大は false）
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn is_finite(self) -> Self::B {
         self.abs().lt(f64::INFINITY)
     }
@@ -77,7 +77,7 @@ pub trait Mask: Copy + BitAnd<Output = Self> + BitOr<Output = Self> + Not<Output
     fn set(&mut self, i: usize, b: bool);
     fn any(self) -> bool;
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn from_fn(f: impl Fn(usize) -> bool) -> Self {
         let mut o = Self::splat(false);
         for i in 0..Self::N {
@@ -93,14 +93,14 @@ pub trait Rhs<V>: Copy {
     fn lanes(self) -> V;
 }
 impl<V: Lanes> Rhs<V> for f64 {
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn lanes(self) -> V {
         V::splat(self)
     }
 }
 
 /// 光線ごとに m なら a、でなければ b
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 #[doc(hidden)]
 pub fn sel<V: Lanes>(m: V::B, a: V, b: V) -> V {
     V::select(m, a, b)
@@ -133,7 +133,7 @@ pub mod plain {
     pub struct B<const N: usize>([bool; N]);
 
     impl<const N: usize> Rhs<F<N>> for F<N> {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn lanes(self) -> F<N> {
             self
         }
@@ -162,14 +162,14 @@ pub mod plain {
         ($tr:ident, $m:ident, $op:tt) => {
             impl<const N: usize> $tr for F<N> {
                 type Output = F<N>;
-                #[inline(always)]
+                #[cfg_attr(not(debug_assertions), inline(always))]
                 fn $m(self, o: F<N>) -> F<N> {
                     lanes!(i => self.0[i] $op o.0[i])
                 }
             }
             impl<const N: usize> $tr<f64> for F<N> {
                 type Output = F<N>;
-                #[inline(always)]
+                #[cfg_attr(not(debug_assertions), inline(always))]
                 fn $m(self, o: f64) -> F<N> {
                     lanes!(i => self.0[i] $op o)
                 }
@@ -183,14 +183,14 @@ pub mod plain {
 
     impl<const N: usize> Neg for F<N> {
         type Output = F<N>;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn neg(self) -> F<N> {
             lanes!(i => -self.0[i])
         }
     }
 
     impl<const N: usize> AddAssign for F<N> {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn add_assign(&mut self, o: F<N>) {
             *self = *self + o;
         }
@@ -198,13 +198,13 @@ pub mod plain {
 
     impl<const N: usize> Index<usize> for F<N> {
         type Output = f64;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn index(&self, i: usize) -> &f64 {
             &self.0[i]
         }
     }
     impl<const N: usize> IndexMut<usize> for F<N> {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn index_mut(&mut self, i: usize) -> &mut f64 {
             &mut self.0[i]
         }
@@ -212,7 +212,7 @@ pub mod plain {
 
     macro_rules! cmp {
         ($m:ident, $op:tt) => {
-            #[inline(always)]
+            #[cfg_attr(not(debug_assertions), inline(always))]
             fn $m(self, o: impl Rhs<Self>) -> B<N> {
                 let o = o.lanes();
                 lanes_b!(i => self.0[i] $op o.0[i])
@@ -223,19 +223,19 @@ pub mod plain {
     impl<const N: usize> Lanes for F<N> {
         type B = B<N>;
         const N: usize = N;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn splat(x: f64) -> F<N> {
             F([x; N])
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn sqrt(self) -> F<N> {
             lanes!(i => self.0[i].sqrt())
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn abs(self) -> F<N> {
             lanes!(i => self.0[i].abs())
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn signum(self) -> F<N> {
             lanes!(i => self.0[i].signum())
         }
@@ -245,7 +245,7 @@ pub mod plain {
         cmp!(ge, >=);
         cmp!(eq, ==);
         cmp!(ne, !=);
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn select(m: B<N>, a: F<N>, b: F<N>) -> F<N> {
             lanes!(i => if m.0[i] { a.0[i] } else { b.0[i] })
         }
@@ -253,19 +253,19 @@ pub mod plain {
 
     impl<const N: usize> Mask for B<N> {
         const N: usize = N;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn splat(b: bool) -> B<N> {
             B([b; N])
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn at(self, i: usize) -> bool {
             self.0[i]
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn set(&mut self, i: usize, b: bool) {
             self.0[i] = b;
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn any(self) -> bool {
             self.0.iter().any(|&b| b)
         }
@@ -273,21 +273,21 @@ pub mod plain {
 
     impl<const N: usize> BitAnd for B<N> {
         type Output = B<N>;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn bitand(self, o: B<N>) -> B<N> {
             lanes_b!(i => self.0[i] & o.0[i])
         }
     }
     impl<const N: usize> BitOr for B<N> {
         type Output = B<N>;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn bitor(self, o: B<N>) -> B<N> {
             lanes_b!(i => self.0[i] | o.0[i])
         }
     }
     impl<const N: usize> Not for B<N> {
         type Output = B<N>;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn not(self) -> B<N> {
             lanes_b!(i => !self.0[i])
         }
@@ -315,13 +315,13 @@ pub(crate) mod simd {
     pub struct B([v128; NW]);
 
     impl Rhs<F> for F {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn lanes(self) -> F {
             self
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn map1(a: [v128; NW], f: impl Fn(v128) -> v128) -> [v128; NW] {
         let mut o = a;
         for j in 0..NW {
@@ -330,7 +330,7 @@ pub(crate) mod simd {
         o
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn map2(a: [v128; NW], b: [v128; NW], f: impl Fn(v128, v128) -> v128) -> [v128; NW] {
         let mut o = a;
         for j in 0..NW {
@@ -343,14 +343,14 @@ pub(crate) mod simd {
         ($tr:ident, $m:ident, $f:ident) => {
             impl $tr for F {
                 type Output = F;
-                #[inline(always)]
+                #[cfg_attr(not(debug_assertions), inline(always))]
                 fn $m(self, o: F) -> F {
                     F(map2(self.0, o.0, |a, b| $f(a, b)))
                 }
             }
             impl $tr<f64> for F {
                 type Output = F;
-                #[inline(always)]
+                #[cfg_attr(not(debug_assertions), inline(always))]
                 fn $m(self, o: f64) -> F {
                     $tr::$m(self, F::splat(o))
                 }
@@ -364,14 +364,14 @@ pub(crate) mod simd {
 
     impl Neg for F {
         type Output = F;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn neg(self) -> F {
             F(map1(self.0, |x| f64x2_neg(x)))
         }
     }
 
     impl AddAssign for F {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn add_assign(&mut self, o: F) {
             *self = *self + o;
         }
@@ -379,7 +379,7 @@ pub(crate) mod simd {
 
     impl Index<usize> for F {
         type Output = f64;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn index(&self, i: usize) -> &f64 {
             // 安全: [v128; NW] と [f64; L] は大きさが同じで、v128 の並びの方が揃え（16）が厳しい
             let a = unsafe { &*(self as *const F as *const [f64; L]) };
@@ -387,7 +387,7 @@ pub(crate) mod simd {
         }
     }
     impl IndexMut<usize> for F {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn index_mut(&mut self, i: usize) -> &mut f64 {
             // 安全: index と同じ。どのビット列も f64x2 として正しい
             let a = unsafe { &mut *(self as *mut F as *mut [f64; L]) };
@@ -397,7 +397,7 @@ pub(crate) mod simd {
 
     macro_rules! cmp {
         ($m:ident, $f:ident) => {
-            #[inline(always)]
+            #[cfg_attr(not(debug_assertions), inline(always))]
             fn $m(self, o: impl Rhs<Self>) -> B {
                 B(map2(self.0, o.lanes().0, |a, b| $f(a, b)))
             }
@@ -407,19 +407,19 @@ pub(crate) mod simd {
     impl Lanes for F {
         type B = B;
         const N: usize = L;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn splat(x: f64) -> F {
             F([f64x2_splat(x); NW])
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn sqrt(self) -> F {
             F(map1(self.0, |x| f64x2_sqrt(x)))
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn abs(self) -> F {
             F(map1(self.0, |x| f64x2_abs(x)))
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn signum(self) -> F {
             let one = f64x2_splat(1.0);
             let sign = f64x2_splat(-0.0);
@@ -435,7 +435,7 @@ pub(crate) mod simd {
         cmp!(ge, f64x2_ge);
         cmp!(eq, f64x2_eq);
         cmp!(ne, f64x2_ne);
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn select(m: B, a: F, b: F) -> F {
             let mut o = a.0;
             for j in 0..NW {
@@ -446,7 +446,7 @@ pub(crate) mod simd {
     }
 
     impl B {
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn words(&self) -> &[u64; L] {
             // 安全: F の index と同じ
             unsafe { &*(self as *const B as *const [u64; L]) }
@@ -455,21 +455,21 @@ pub(crate) mod simd {
 
     impl Mask for B {
         const N: usize = L;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn splat(b: bool) -> B {
             B([i64x2_splat(-(b as i64)); NW])
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn at(self, i: usize) -> bool {
             self.words()[i] != 0
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn set(&mut self, i: usize, b: bool) {
             // 安全: F の index_mut と同じ
             let w = unsafe { &mut *(self as *mut B as *mut [u64; L]) };
             w[i] = if b { u64::MAX } else { 0 };
         }
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn any(self) -> bool {
             let mut a = self.0[0];
             for j in 1..NW {
@@ -481,21 +481,21 @@ pub(crate) mod simd {
 
     impl BitAnd for B {
         type Output = B;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn bitand(self, o: B) -> B {
             B(map2(self.0, o.0, |a, b| v128_and(a, b)))
         }
     }
     impl BitOr for B {
         type Output = B;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn bitor(self, o: B) -> B {
             B(map2(self.0, o.0, |a, b| v128_or(a, b)))
         }
     }
     impl Not for B {
         type Output = B;
-        #[inline(always)]
+        #[cfg_attr(not(debug_assertions), inline(always))]
         fn not(self) -> B {
             B(map1(self.0, |x| v128_not(x)))
         }

@@ -9,11 +9,11 @@
 //! 光線が面に当たらない・全反射するとその面で止まり（err = 面番号、以後 NaN）、開口の外に出た光線は
 //! 先へ進む（vig = 最初の面）。OpticStudio のバッチ追跡と同じ扱い。
 //!
-//! ネイティブでは組は光線の配列で、演算は素直なループ（コンパイラのベクトル化に任せる）。x86_64 では AVX が
-//! あれば 4 本を 1 命令で計算する版を実行時に選ぶ（AVX は演算の結果を変えない。FMA は有効にしない）。
+//! ネイティブでは組は光線の配列で、演算は素直なループ（コンパイラのベクトル化に任せる）。x86_64 では AVX2 が
+//! あれば 4 本を 1 命令で計算する版を実行時に選ぶ（AVX2 は演算の結果を変えない。FMA は有効にしない）。
 //! wasm ＋ simd128 では f64x2 の命令を名指しする（LLVM が wasm ではこのループをベクトル化しないため）。
 //! トロイダル面・自由曲面・理想レンズ・Fresnel・Binary 2・GRIN の媒質・利用者定義の面・複屈折材の板・開口の
-//! 際どい判定など、まれな・重い処理はその面だけ光線ごとのスカラーで行う（系全体は組のまま）。
+//! 際どい判定など、まれな・重い処理はその面だけ `#[inline(never)]` の関数や光線ごとのスカラーで行う（系全体は組のまま）。
 
 use crate::action::Act;
 use crate::math::*;
@@ -24,7 +24,7 @@ use crate::trace::{RayOut, RecEntry, RecSink};
 use crate::LockExt;
 use std::sync::{Arc, Mutex};
 
-/// 1 回にまとめて追う光線の数（AVX の 4 本 × 4。多いほど面ごとの準備の手間が薄まる）。
+/// 1 回にまとめて追う光線の数（AVX2 の 4 本 × 4。多いほど面ごとの準備の手間が薄まる）。
 /// wasm は 8 本（f64x2 × 4）: 16 本では値の組がレジスタに載らず、読み書きが増えて遅い
 #[cfg(not(target_arch = "wasm32"))]
 pub const L: usize = 16;
@@ -37,6 +37,8 @@ pub(crate) fn use_for(n: usize) -> bool {
     n >= L / 4 && crate::par::batch_enabled()
 }
 
+mod cold;
+mod cold_freeform;
 #[doc(hidden)]
 pub mod kernel;
 #[doc(hidden)]
@@ -536,94 +538,98 @@ impl<'a> Plan<'a> {
 pub(crate) trait LaneSink {
     fn put(&mut self, lane: usize, k: usize, e: RecEntry);
     /// 無視しない面の通し番号 k の記録を受け取るか（受け取らない面は記録の値を作らない。既定は全面）
-    #[inline(always)]
     fn wants(&self, _k: usize) -> bool {
         true
     }
 }
 
-/// 記録しない
-pub(crate) struct NoRec;
-impl LaneSink for NoRec {
-    #[inline(always)]
-    fn put(&mut self, _: usize, _: usize, _: RecEntry) {}
-}
-
 /// 1 本の追跡の記録を [`RecSink`] へ
-struct OneSink<'r, R: RecSink + ?Sized>(&'r mut R);
-impl<R: RecSink + ?Sized> LaneSink for OneSink<'_, R> {
-    #[inline(always)]
+struct OneSink<'r>(&'r mut dyn RecSink);
+impl LaneSink for OneSink<'_> {
+    #[inline]
     fn put(&mut self, _: usize, k: usize, e: RecEntry) {
         self.0.put(k, e);
     }
-    #[inline(always)]
+    #[inline]
     fn wants(&self, k: usize) -> bool {
         self.0.wants(k)
     }
 }
 
-/// 1 本の光線（大域の位置 p・方向 k、光路長 0）を plan のとおりに追跡する。rec には無視しない面ごとに
-/// 1 つずつ（面 1..=last の順に）書く
-pub(crate) fn trace_one<R: RecSink + ?Sized>(
+#[inline(never)]
+fn run_one(
     plan: &Plan,
     p: V3,
     k: V3,
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn RecSink>,
+    pol: Option<&mut PolLanes<1>>,
 ) -> RayOut {
     let mut sink = rec.map(OneSink);
-    kernel::run::<lanes::One, 1, _>(plan, &[p], &[k], sink.as_mut(), None)[0]
+    kernel::run::<lanes::One, 1, false>(
+        plan,
+        &[p],
+        &[k],
+        sink.as_mut().map(|s| s as &mut dyn LaneSink),
+        pol,
+    )[0]
+}
+
+/// 1 本の光線（大域の位置 p・方向 k、光路長 0）を plan のとおりに追跡する。rec には無視しない面ごとに
+/// 1 つずつ（面 1..=last の順に）書く
+pub(crate) fn trace_one(plan: &Plan, p: V3, k: V3, rec: Option<&mut dyn RecSink>) -> RayOut {
+    run_one(plan, p, k, rec, None)
 }
 
 /// [`trace_one`] の記録なし
 pub(crate) fn trace_one_plain(plan: &Plan, p: V3, k: V3) -> RayOut {
-    trace_one::<[RecEntry]>(plan, p, k, None)
+    run_one(plan, p, k, None, None)
 }
 
 /// [`trace_one`] に偏光を加えたもの（電場 pol.e を面ごとに更新する。pol は 1 本分）
-pub(crate) fn trace_one_pol<R: RecSink + ?Sized>(
+pub(crate) fn trace_one_pol(
     plan: &Plan,
     p: V3,
     k: V3,
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn RecSink>,
     pol: &mut PolLanes<1>,
 ) -> RayOut {
-    let mut sink = rec.map(OneSink);
-    kernel::run::<lanes::One, 1, _>(plan, &[p], &[k], sink.as_mut(), Some(pol))[0]
+    run_one(plan, p, k, rec, Some(pol))
 }
 
 /// L 本の光線（大域の位置 p・方向 k、光路長 0）を plan のとおりに追跡する。
 /// 結果は光線ごとに [`trace_one`] と同じビット
-pub(crate) fn trace_lanes<R: LaneSink>(
+pub(crate) fn trace_lanes(
     plan: &Plan,
     p: &[V3; L],
     k: &[V3; L],
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn LaneSink>,
 ) -> [RayOut; L] {
     dispatch(plan, p, k, rec, None)
 }
 
 /// [`trace_lanes`] に偏光を加えたもの（電場 pol.e を面ごとに更新する）。結果は光線ごとに
 /// [`trace_one_pol`] と同じビット
-pub(crate) fn trace_lanes_pol<R: LaneSink>(
+pub(crate) fn trace_lanes_pol(
     plan: &Plan,
     p: &[V3; L],
     k: &[V3; L],
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn LaneSink>,
     pol: &mut PolLanes<L>,
 ) -> [RayOut; L] {
     dispatch(plan, p, k, rec, Some(pol))
 }
 
 #[inline(always)]
-fn dispatch<R: LaneSink>(
+fn dispatch(
     plan: &Plan,
     p: &[V3; L],
     k: &[V3; L],
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn LaneSink>,
     pol: Option<&mut PolLanes<L>>,
 ) -> [RayOut; L] {
     // 組の演算は四則・平方根・比較だけで、浮動小数の積和をまとめる（FMA にする）ことはコンパイラがしないので、
-    // どの命令の版でも結果は同じビット（AVX2 の版はクラウドの Xeon で追跡が 5 % ほど速い）
+    // どの命令の版でも結果は同じビット（AVX2 の版はクラウドの Xeon で追跡が 5 % ほど速い）。
+    // x86_64 は AVX2+FMA 版と SSE2 基準版の 2 通りを選び、AVX1 のみの CPU は同じビットの基準版で追う
     #[cfg(target_arch = "x86_64")]
     {
         if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")
@@ -631,34 +637,30 @@ fn dispatch<R: LaneSink>(
             // 安全: AVX2・FMA があることを上で確かめた
             return unsafe { run_avx2(plan, p, k, rec, pol) };
         }
-        if std::arch::is_x86_feature_detected!("avx") {
-            // 安全: AVX があることを上で確かめた
-            return unsafe { run_avx(plan, p, k, rec, pol) };
-        }
     }
-    kernel::run::<lanes::Wide, L, _>(plan, p, k, rec, pol)
+    run_baseline(plan, p, k, rec, pol)
+}
+
+#[inline(never)]
+fn run_baseline(
+    plan: &Plan,
+    p: &[V3; L],
+    k: &[V3; L],
+    rec: Option<&mut dyn LaneSink>,
+    pol: Option<&mut PolLanes<L>>,
+) -> [RayOut; L] {
+    kernel::run::<lanes::Wide, L, false>(plan, p, k, rec, pol)
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
-unsafe fn run_avx2<R: LaneSink>(
+#[inline(never)]
+unsafe fn run_avx2(
     plan: &Plan,
     p: &[V3; L],
     k: &[V3; L],
-    rec: Option<&mut R>,
+    rec: Option<&mut dyn LaneSink>,
     pol: Option<&mut PolLanes<L>>,
 ) -> [RayOut; L] {
-    kernel::run::<lanes::Wide, L, _>(plan, p, k, rec, pol)
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx")]
-unsafe fn run_avx<R: LaneSink>(
-    plan: &Plan,
-    p: &[V3; L],
-    k: &[V3; L],
-    rec: Option<&mut R>,
-    pol: Option<&mut PolLanes<L>>,
-) -> [RayOut; L] {
-    kernel::run::<lanes::Wide, L, _>(plan, p, k, rec, pol)
+    kernel::run::<lanes::Wide, L, true>(plan, p, k, rec, pol)
 }

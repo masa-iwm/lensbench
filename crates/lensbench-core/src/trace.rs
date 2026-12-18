@@ -167,7 +167,7 @@ pub(crate) trait RecSink {
     }
 }
 
-impl RecSink for [RecEntry] {
+impl RecSink for Vec<RecEntry> {
     #[inline(always)]
     fn put(&mut self, k: usize, e: RecEntry) {
         self[k] = e;

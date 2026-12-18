@@ -56,7 +56,7 @@ python3 scripts/check_public.py                   # 置いてはいけないフ�
 python3 scripts/changelog.py check                # 変更の記録の断片の形
 ```
 
-- 試験は必ず `--profile ci`（か `--release`）で回す。debug では追跡の核がスタックあふれで落ちる
+- 試験は必ず `--profile ci`（か `--release`）で回す（debug の `opt-level = 0` は光線追跡や照合の試験が非常に遅いため）
 - Web 版に入るクレートを変えたら wasm でも通す:
   `cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web -p lensbench-gui -p lensbench-gui-kit -- -D warnings`。
   wasm では `std::time::Instant` が panic する

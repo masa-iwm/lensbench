@@ -288,6 +288,27 @@ fn apertures_and_toroidal_match_scalar() {
     let s = rx.build_raw().unwrap();
     let v = check("A0+Grid Sag", &s, &px, &py);
     assert!(v > 100, "値のない升目で止まる光線が少ない（{v}）");
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::TiltSurf);
+    d.set_asph(vec![0.04, -0.025]);
+    let s = rx.build_raw().unwrap();
+    check("A0+Tilted", &s, &px, &py);
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::OddAsph);
+    d.set_asph(vec![1e-3, 0.0, 2e-5, 0.0, -3e-8]);
+    let s = rx.build_raw().unwrap();
+    check("A0+OddAsphere", &s, &px, &py);
+
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::Irregular);
+    d.set_asph(vec![0.05, -0.03, 0.01, -0.015, 2e-4, -1e-4, 1.5e-4, 25.0]);
+    let s = rx.build_raw().unwrap();
+    check("A0+Irregular", &s, &px, &py);
 }
 
 /// 少ない本数（1 本ずつの方へ回る）と、まとめ追跡の端の組

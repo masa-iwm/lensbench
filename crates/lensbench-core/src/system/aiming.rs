@@ -197,8 +197,7 @@ impl System {
         }
         let at_stop_l = |v: &[[f64; 2]; L]| -> [[f64; 2]; L] {
             let st = v.map(start);
-            let r =
-                batch::trace_lanes::<batch::NoRec>(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
+            let r = batch::trace_lanes(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
             std::array::from_fn(|l| {
                 if r[l].status.surf().is_some() {
                     [f64::NAN; 2]
@@ -360,8 +359,7 @@ impl System {
         const L: usize = batch::L;
         let at_stop_l = |v: &[[f64; 2]; L]| -> [[f64; 2]; L] {
             let st = v.map(|v| geom.ray(v[0], v[1]));
-            let r =
-                batch::trace_lanes::<batch::NoRec>(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
+            let r = batch::trace_lanes(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
             std::array::from_fn(|l| [r[l].xyz[0], r[l].xyz[1]])
         };
         // 光線は互いに独立なので、本数が多ければ並列に（組は入力の順に固定、スレッド数によらず同じビット）
@@ -904,7 +902,7 @@ impl System {
                 ObjSpec::Point(_) => self.start_ray(sp, v[0], v[1]),
             };
             let mut rec = vec![trace::RecEntry::NAN; nrec];
-            let r = batch::trace_one(&plan, p, k, Some(&mut rec[..]));
+            let r = batch::trace_one(&plan, p, k, Some(&mut rec));
             if r.status.surf().is_some() {
                 return [f64::NAN; 2];
             }
