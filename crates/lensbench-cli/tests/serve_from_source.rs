@@ -746,6 +746,42 @@ fn fit_camera_fits_the_state_air_too() {
     g["states"][0]["set"] = json!({"G": {"shift": -0.4}});
     open_s(&g);
     assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes G"));
+    // 群の終わりの入れ子の群の shift は、後の間隔から引く分が群の最後の面の厚さに入り像面までの長さを変えるので誤り
+    // （直す前は群の中とみて断らず、状態の系では長さが合わなかった）
+    let mut g = p.clone();
+    g["blocks"][2] = json!({"type": "group", "id": "G", "blocks": [
+        {"type": "air", "t": 1},
+        {"type": "group", "id": "H", "blocks": [g["blocks"][2].clone()]}]});
+    g["states"][0]["set"] = json!({"H": {"shift": -0.4}});
+    open_s(&g);
+    assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes H"));
+    // 入れ子の群の後ろに群の終わりの空気が続く形、入れ子が 2 段の形でも誤り
+    let lens = p["blocks"][2].clone();
+    for gb in [
+        json!([{"type": "group", "id": "H", "blocks": [lens.clone()]}, {"type": "air", "t": 1}]),
+        json!([{"type": "group", "id": "K", "blocks": [
+            {"type": "group", "id": "H", "blocks": [lens.clone()]}]}]),
+    ] {
+        let mut g = p.clone();
+        g["blocks"][2] = json!({"type": "group", "id": "G", "blocks": gb});
+        g["states"][0]["set"] = json!({"H": {"shift": -0.4}});
+        open_s(&g);
+        assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes H"));
+    }
+    // 群の終わりの入れ子の群が空気だけなら、その前の入れ子の群の終わりの空気も像面までの長さに入るので誤り
+    // （直す前は空気だけの群で見るのをやめ、断らなかった）
+    let mut g = p.clone();
+    g["blocks"][2] = json!({"type": "group", "id": "G", "blocks": [
+        {"type": "group", "id": "K", "blocks": [lens.clone(), {"type": "air", "id": "ka", "t": 1}]},
+        {"type": "group", "blocks": [{"type": "air", "t": 1}]}]});
+    g["states"][0]["set"] = json!({"ka": {"t": 2}});
+    open_s(&g);
+    assert!(err(&sv, "fit_camera", json!({"mount": "G"})).contains("state s changes ka"));
+    // 入れ子の群の中の要素は、群の中と同じく断らない
+    g["states"][0]["set"] = json!({"L": {"decenter": [0.1, 0]}});
+    open_s(&g);
+    let v = call(&sv, "fit_camera", json!({"mount": "G"}));
+    assert!(v["flange"]["air_mm"].as_f64().is_some(), "{v}");
 }
 
 /// 読み込んでいないほかの状態がマウントの後の空気の `t` を持つなら、notes に出す（読み込んだ状態は出さない）

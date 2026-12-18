@@ -473,12 +473,13 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         } else {
             before
         };
-        // 状態が変えると長さが変わるブロック: マウントの後からカメラまでと、マウント（群）の最後の面より後ろの空気
-        // （面を足さない空気は前の面の厚さに入るので、群の最後の空気は像面までの長さに入る）
+        // 状態が変えると長さが変わるブロック: マウントの後からカメラまでと、マウント（群）の最後の面より後ろの空気と、
+        // 群の終わりの入れ子の群自身（面を足さない空気と群の shift の戻りは前の面の厚さに入るので、像面までの長さに入る）。
+        // 群の中のほかの要素の値は、群の最後の面から像面までの長さに依らないので見ない
         let inner: Vec<Value> = {
             // マウントのブロック自身に当てる値（shift・on・off など）も長さを変えるので、id を見る
             let mut v = vec![json!({"id": m})];
-            trailing_air(&blocks[mi], &mut v);
+            let _ = trailing_air(&blocks[mi], &mut v);
             v.extend_from_slice(&blocks[mi + 1..=k]);
             v
         };
@@ -823,8 +824,10 @@ fn state_air(
     }
 }
 
-/// 群 b の終わりに並ぶ空気（その後ろに面が無い）を out に足す（入れ子の群の終わりも）
-fn trailing_air(b: &Value, out: &mut Vec<Value>) {
+/// 群 b の終わりに並ぶ空気（その後ろに面が無い）を out に足す（入れ子の群の終わりも）。終わりの入れ子の群は id も足す
+/// （群の `shift` は後の間隔から引く分が最後の面の厚さに入り、像面までの長さを変える）。空気だけの入れ子の群は
+/// 面を足さないので、その前もたどる。面のあるブロックに着いたら true
+fn trailing_air(b: &Value, out: &mut Vec<Value>) -> bool {
     let Some(kids) = b
         .get("type")
         .and_then(Value::as_str)
@@ -832,18 +835,23 @@ fn trailing_air(b: &Value, out: &mut Vec<Value>) {
         .and_then(|_| b.get("blocks"))
         .and_then(Value::as_array)
     else {
-        return;
+        return true;
     };
     for c in kids.iter().rev() {
         match c.get("type").and_then(Value::as_str) {
             Some("air") => out.push(c.clone()),
             Some("group") => {
-                trailing_air(c, out);
-                return;
+                if let Some(i) = c.get("id") {
+                    out.push(json!({"id": i}));
+                }
+                if trailing_air(c, out) {
+                    return true;
+                }
             }
-            _ => return,
+            _ => return true,
         }
     }
+    false
 }
 
 /// 合わせる空気 air の `t` を、読み込んでいないほかの状態も持つとき、notes に出す（その状態は合わせない）
