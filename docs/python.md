@@ -27,6 +27,7 @@
 
 - **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムの設定の
   「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）。
+  `pixel_mtf` 引数（画素の MTF。`geo_mtf`・`huygens_mtf`・`mtf_focus`・`mtf_field`・`mtf_map` など）も、この版から 4.4 に数える（0.25.0 の配布物は同じ引数を持つが 4.3 のまま）。
   変えたもの: `lensbench.camera_sensor` はカラーの品で `channel` を省くと、色のグリッドのまま（`filter` の `bayer`、色ごとの `qe`）のセンサを返す（前はエラー）
 - **4.3**: 足したもの: カタログの検索 `lensbench.catalog_search(lens_catalogs, kinds=None, vendor="", text="", specs=None, glass_dirs=None)`
   （CLI の `catalog-search` と同じ条件。品の dict の list）と、カタログのカメラの品からプロジェクトのセンサの形を作る

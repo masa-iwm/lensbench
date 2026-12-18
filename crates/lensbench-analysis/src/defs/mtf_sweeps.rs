@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::image::{OtfType, PhaseUnit};
-use super::mtf_pixel::{pixel_mtf_of, with_pixel, with_pixel_sweep};
+use super::mtf_pixel::{pixel_mtf_of, with_pixel, with_pixel_focus, with_pixel_sweep};
 use super::{
     coat_notes, field_unit, fields, freq_unit, map_axes, map_widths, pol_amp_at, wave, Axis,
     MtfDirs,
@@ -77,6 +77,7 @@ impl<'a> One<'a> {
         freqs: &'a [f64],
         axes: MtfDirs,
         pol: bool,
+        pixel: Option<[f64; 2]>,
     ) -> Self {
         One {
             method,
@@ -87,7 +88,7 @@ impl<'a> One<'a> {
             freqs,
             axes,
             pol,
-            pixel: None,
+            pixel,
         }
     }
 
@@ -325,26 +326,27 @@ impl Analysis for MtfFocus {
                         &dz,
                         p.axes.core(),
                     );
-                    with_pixel_sweep(s, w, p.axes, pixel, |_| f, &mut m)?;
+                    with_pixel_focus(s, f, w, p.axes, pixel, &mut m)?;
                     m
                 }
                 _ => {
-                    let one = One {
-                        pixel,
-                        ..One::new(
-                            p.method,
-                            w,
-                            p.n,
-                            p.diff_limit,
-                            huy,
-                            &p.freqs,
-                            p.axes,
-                            p.polarization,
-                        )
-                    };
-                    sweep::through_focus_with(s, f, &p.freqs, &dz, one.bytes(), |d, f| {
-                        one.mtf(d, f)
-                    })
+                    let one = One::new(
+                        p.method,
+                        w,
+                        p.n,
+                        p.diff_limit,
+                        huy,
+                        &p.freqs,
+                        p.axes,
+                        p.polarization,
+                        None,
+                    );
+                    let mut m =
+                        sweep::through_focus_with(s, f, &p.freqs, &dz, one.bytes(), |d, f| {
+                            one.mtf(d, f)
+                        });
+                    with_pixel_focus(s, f, w, p.axes, pixel, &mut m)?;
+                    m
                 }
             };
             for (k, &f) in p.freqs.iter().enumerate() {
@@ -530,19 +532,17 @@ impl Analysis for MtfField {
                     pixel: p.pixel,
                     ..HuygensOpts::default()
                 };
-                let one = One {
+                let one = One::new(
+                    p.method,
+                    w,
+                    p.n,
+                    p.diff_limit,
+                    huy,
+                    &p.freqs,
+                    p.axes,
+                    p.polarization,
                     pixel,
-                    ..One::new(
-                        p.method,
-                        w,
-                        p.n,
-                        p.diff_limit,
-                        huy,
-                        &p.freqs,
-                        p.axes,
-                        p.polarization,
-                    )
-                };
+                );
                 sweep::field_mtf_with(
                     s,
                     ax,
@@ -729,19 +729,17 @@ impl Analysis for MtfMap {
                     pixel: p.pixel,
                     ..HuygensOpts::default()
                 };
-                let one = One {
+                let one = One::new(
+                    p.method,
+                    w,
+                    p.n,
+                    p.diff_limit,
+                    huy,
+                    &p.freqs,
+                    p.axes,
+                    p.polarization,
                     pixel,
-                    ..One::new(
-                        p.method,
-                        w,
-                        p.n,
-                        p.diff_limit,
-                        huy,
-                        &p.freqs,
-                        p.axes,
-                        p.polarization,
-                    )
-                };
+                );
                 sweep::map_mtf_with(s, &pts, &p.freqs, |_, _| one.bytes(), |d, f| one.mtf(d, f))
             }
         };

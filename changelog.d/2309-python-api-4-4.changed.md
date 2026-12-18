@@ -1,0 +1,1 @@
+- **Python の `API_VERSION` は 4.4**: 画素の MTF の引数 `pixel_mtf` も 4.4 に数える（0.25.0 の配布物は同じ引数を持つが 4.3 のまま。`python.md` の変更履歴）

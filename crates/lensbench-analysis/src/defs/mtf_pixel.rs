@@ -1,5 +1,5 @@
 //! MTF に画素の MTF（像面の検出器のセンサの画素の箱の OTF）をかける（mtf・geo-mtf・huygens-mtf・mtf-focus・mtf-field・
-//! mtf-map の pixel_mtf）。1 点の MTF は [`with_pixel`]、掃引の格子は [`with_pixel_sweep`]。どちらも同じ [`factors`] を使う
+//! mtf-map の pixel_mtf）。1 点の MTF は [`with_pixel`]、掃引の格子は [`with_pixel_sweep`]（mtf-field・mtf-map）と [`with_pixel_focus`]（mtf-focus）。どちらも同じ [`factors`] を使う
 
 use super::MtfDirs;
 use crate::analysis;
@@ -80,8 +80,8 @@ pub(super) fn with_pixel(
     Ok(m)
 }
 
-/// 掃引（mtf-focus・mtf-field・mtf-map）の絶対値の格子に画素の OTF の大きさを掛ける（um が None ならそのまま）。
-/// at は横軸の点の視野（焦点の掃引は同じ視野。像面をずらしても像面の局所の向きは変わらない）。複素 OTF の値
+/// 掃引（mtf-field・mtf-map）の絶対値の格子に画素の OTF の大きさを掛ける（um が None ならそのまま）。
+/// at は横軸の点の視野。複素 OTF の値
 /// （part real・imaginary・phase）は格子でなく 1 点ごとに [`with_pixel`] で（符号と位相を part の前に）
 pub(super) fn with_pixel_sweep(
     s: &lensbench_core::System,
@@ -102,6 +102,27 @@ pub(super) fn with_pixel_sweep(
             m.tan[k][j] *= pt[k].abs();
             m.sag[k][j] *= ps[k].abs();
         }
+    }
+    Ok(())
+}
+
+/// 焦点の掃引（mtf-focus）の絶対値の格子に画素の OTF の大きさを掛ける。視野が dz によらないので、画素の OTF は 1 回だけ作る
+/// （[`with_pixel_sweep`] は横軸の点ごとに作る）
+pub(super) fn with_pixel_focus(
+    s: &lensbench_core::System,
+    f: FieldSel,
+    w: Option<usize>,
+    axes: MtfDirs,
+    um: Option<[f64; 2]>,
+    m: &mut crate::sweep::MtfSweep,
+) -> Result<()> {
+    let Some(um) = um else {
+        return Ok(());
+    };
+    let (pt, ps) = factors(s, f, w, axes, um, m.freqs())?;
+    for k in 0..pt.len() {
+        m.tan[k].iter_mut().for_each(|v| *v *= pt[k].abs());
+        m.sag[k].iter_mut().for_each(|v| *v *= ps[k].abs());
     }
     Ok(())
 }
