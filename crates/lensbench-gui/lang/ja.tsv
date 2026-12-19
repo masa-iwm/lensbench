@@ -343,6 +343,8 @@ Index offset dn	屈折率オフセット dn
 Apply	適用
 Quantity	量
 Asphere r², r⁴, …	非球面 r², r⁴, …
+Optical density (r mm OD; …)	光学濃度（r mm OD; …）
+optical density: {} is not a pair of radius and OD	光学濃度: {} は半径と OD の組ではありません
 Surface {}	面 {}
 Reading the surface…	面の値を読んでいます…
 Sequence	順序

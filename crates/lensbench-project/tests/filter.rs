@@ -436,12 +436,12 @@ fn transmission_at(s: &lensbench_core::System, py: f64) -> f64 {
 /// 同じ板の density の無い系の 10^(−OD(高さ)) 倍（裏面のフレネルは同じ）
 #[test]
 fn radial_density_on_plate() {
-    let plate = |d: &str| {
+    let plate_with = |d: &str, edits: &str| {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.55}}],
             "aperture": {{"type": "epd", "value": 20}}, "fields": {{"points": [[0, 0]]}},
             "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
-              {{"type": "lens", "source": {{"surfaces": [{{"semi": 12.5, "t": 1, "medium": "N-BK7"{d}}}, {{"semi": 12.5}}]}}}},
+              {{"type": "lens", "source": {{"surfaces": [{{"semi": 12.5, "t": 1, "medium": "N-BK7"{d}}}, {{"semi": 12.5}}]}}{edits}}},
               {{"type": "air", "t": 10}}]}}"#
         ))
         .unwrap();
@@ -456,6 +456,7 @@ fn radial_density_on_plate() {
         .unwrap()
         .system
     };
+    let plate = |d: &str| plate_with(d, "");
     let a = plate("");
     let b = plate(r#", "density": [[0, 1], [5, 0.5], [10, 0]]"#);
     let od = |r: f64| {
@@ -470,6 +471,17 @@ fn radial_density_on_plate() {
         let r = transmission_at(&b, py) / transmission_at(&a, py);
         assert!((r - want).abs() < 1e-12, "py {py}: {r} {want}");
     }
+    // 面の上書き（surface_edits）で付ける・外す
+    let c = plate_with(
+        "",
+        r#", "surface_edits": [{"surface": 0, "set": {"density": [[0, 1], [5, 0.5], [10, 0]]}}]"#,
+    );
+    assert_eq!(c.surfaces[3].density, b.surfaces[3].density);
+    let d = plate_with(
+        r#", "density": [[0, 1]]"#,
+        r#", "surface_edits": [{"surface": 0, "set": {"density": null}}]"#,
+    );
+    assert!(d.surfaces[3].density.is_none());
     // 表の誤りは展開で誤り
     let p = Project::from_json(
         r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},

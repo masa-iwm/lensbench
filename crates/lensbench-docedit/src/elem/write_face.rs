@@ -50,6 +50,18 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             }
             _ => false,
         },
+        // 半径の光学濃度の表（null で外す）
+        "density" => match v {
+            Value::Array(_) => {
+                set_more(row, key, Some(v.clone()));
+                true
+            }
+            Value::Null => {
+                set_more(row, key, None);
+                true
+            }
+            _ => false,
+        },
         // 偶数次非球面の係数（反転した玉では形が逆なので符号も逆。標準面の形のときだけ）
         "asph" if row.more.get("shape").is_none() => match v {
             Value::Array(a) => {

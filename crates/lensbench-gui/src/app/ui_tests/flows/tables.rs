@@ -439,3 +439,71 @@ fn flow_surface_aperture_hole() {
         d.app().test_state()
     );
 }
+
+/// 面の欄の光学濃度: 自前のレンズの前の面に「r OD; …」を打つ → 面の density の表になる（誤りなく組み直す）。空にすると外れる。
+/// 組でない値は誤りを出して変えない
+#[test]
+fn flow_surface_density() {
+    let v = serde_json::json!({
+        "format": "lensbench-project", "format_version": 2, "name": "density plate",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "stop", "semi": 2},
+            {"type": "air", "t": 5},
+            {"type": "lens", "source": {"surfaces": [
+                {"semi": 12.5, "t": 1, "medium": "N-BK7"},
+                {"semi": 12.5}]}},
+            {"type": "air", "t": 10}
+        ]
+    });
+    let dir = std::env::temp_dir().join(format!("lb-flow-density-{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("density.json");
+    lensbench_core::vfs::write(&f, v.to_string()).unwrap();
+    let mut a = open(P6);
+    a.open = Some(f);
+    let mut d = Drive::new("surface density", a);
+    let density = |d: &Drive| {
+        // 自前のレンズの面の値は要素の面の上書き（surface_edits）に入る
+        let t = serde_json::to_value(&d.app().c.d.doc.truth_ref().blocks).unwrap();
+        t[2]["surface_edits"]
+            .as_array()
+            .and_then(|v| v.iter().rev().find(|e| e["surface"] == 0))
+            .map_or_else(
+                || t[2]["source"]["surfaces"][0]["density"].clone(),
+                |e| e["set"]["density"].clone(),
+            )
+    };
+    const NAME: &str = "Optical density (r mm OD; …)";
+    d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
+    d.press("Details");
+    d.settle();
+    d.type_into(NAME, 0, "0 1; 5 0.5");
+    let got = density(&d);
+    assert_eq!(
+        got,
+        serde_json::json!([[0.0, 1.0], [5.0, 0.5]]),
+        "[surface density] {got} {}",
+        d.app().test_state()
+    );
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    // 組でない値は誤り（表は変わらない）
+    d.type_into(NAME, 0, "0 1 2");
+    assert_eq!(density(&d), serde_json::json!([[0.0, 1.0], [5.0, 0.5]]));
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        true,
+        "{}",
+        d.app().test_state()
+    );
+    // 空にすると外れる
+    d.type_into(NAME, 0, "");
+    assert!(density(&d).is_null(), "[surface density] {}", density(&d));
+}

@@ -43,6 +43,7 @@ pub const SET_KEYS: &[&str] = &[
     "dn",
     "disp",
     "aperture",
+    "density",
     "before",
     "after",
     "action",
@@ -237,7 +238,10 @@ pub fn set_to_fields(
             ("chip" | "dn" | "disp", Value::Null) => {
                 out.insert(k.clone(), json!(0.0));
             }
-            ("coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "aperture", _) => {
+            (
+                "coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "aperture" | "density",
+                _,
+            ) => {
                 out.insert(k.clone(), v.clone());
             }
             ("semi" | "mech", _) => semi_like(&mut out, k, v)?,
@@ -415,7 +419,7 @@ pub fn fields_to_set(
                 let o = v.as_u64().ok_or("cb_order: 0 or 1")?;
                 out.entry("coordinate_break").or_insert_with(|| json!({}))["order"] = json!(o);
             }
-            "coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "aperture" => {
+            "coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "aperture" | "density" => {
                 out.insert(k.clone(), v.clone());
             }
             // 面のデータの前後の傾き偏心（系の面の形）

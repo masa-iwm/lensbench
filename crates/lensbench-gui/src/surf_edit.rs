@@ -411,6 +411,39 @@ pub(crate) fn parse_nums(s: &str) -> Result<Vec<f64>, String> {
         .collect()
 }
 
+/// 半径の光学濃度の表（[[半径 mm, OD], …]）を「r OD; r OD」の文字に（無ければ空）
+fn density_text(v: &Value) -> String {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| nums_text(p).replace(", ", " "))
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+        .unwrap_or_default()
+}
+
+/// 「r OD; r OD」の文字を半径の光学濃度の表に（空は表なし = null）。表の中身の確かめは系を組むとき
+pub(crate) fn parse_density(s: &str) -> Result<Value, String> {
+    let mut out = Vec::new();
+    for p in s.split(';').filter(|x| !x.trim().is_empty()) {
+        match parse_nums(p)?.as_slice() {
+            [r, od] => out.push(json!([r, od])),
+            _ => {
+                return Err(trf(
+                    "optical density: {} is not a pair of radius and OD",
+                    &[&p.trim()],
+                ))
+            }
+        }
+    }
+    Ok(if out.is_empty() {
+        Value::Null
+    } else {
+        Value::Array(out)
+    })
+}
+
 /// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す）
 fn text_field(
     ui: &mut Ui,
@@ -487,6 +520,25 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
                 }
                 ui.end_row();
             }
+            // 半径で変わる光学濃度（偏光追跡の透過）。空は表なし
+            let name = tr("Optical density (r mm OD; …)");
+            label(ui, name);
+            if let Some(t) = text_field(
+                ui,
+                bufs,
+                "density",
+                name,
+                density_text(&d["density"]),
+                260.0,
+            ) {
+                match parse_density(&t) {
+                    Ok(v) => {
+                        data.insert("density".into(), v);
+                    }
+                    Err(e) => err = Some(e),
+                }
+            }
+            ui.end_row();
             // 開口・前後の傾き偏心は専用の欄
             let semi = d["semi"]
                 .as_f64()

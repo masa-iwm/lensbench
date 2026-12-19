@@ -112,7 +112,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`groups` の項目）に `"surface_edits": [{"surface": 1, "set": {"radius": -40, "semi": 8}}]` のように書き、そのブロックの
   面の値を展開の最後に変える。`surface` はそのブロックの面のうち座標ブレークを除いて数えた番号（0 始まり。偏心・チルトを付け外ししても
   変わらない）、`set` は面の書式（`surfaces` の項目）と同じキーで、書いたキーだけを変える: `radius`・`c`（どちらか一方）・`conic`・`asph`・
-  `toroid`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
+  `toroid`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
   面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
   値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
   動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。

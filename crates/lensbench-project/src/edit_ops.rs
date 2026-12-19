@@ -460,8 +460,11 @@ pub(crate) fn surface_with_data(
             )
             .into());
         }
-        // user（利用者定義の面）・shape（利用者定義の形）と semi_auto は無ければ書き出さないので、無くても足せる
-        if !o.contains_key(k) && !["user", "shape", "semi_auto", "bire"].contains(&k.as_str()) {
+        // user（利用者定義の面）・shape（利用者定義の形）・density（半径の光学濃度）と semi_auto は無ければ
+        // 書き出さないので、無くても足せる
+        if !o.contains_key(k)
+            && !["user", "shape", "semi_auto", "bire", "density"].contains(&k.as_str())
+        {
             return Err(format!("no surface item {k}").into());
         }
         let x = coerce(x.clone(), o.get(k), k, k == "bin2");
