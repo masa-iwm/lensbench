@@ -392,6 +392,15 @@ mod web {
             .map(String::from)
             .collect();
         let (glass_dirs, lens_dirs) = default_dirs(&extra, false);
+        // 束で配るフォルダは計算の Web Worker の置き場にだけある（画面で有無を調べない）
+        lensbench_gui::set_web_worker_dirs(
+            extra
+                .glass_dirs
+                .iter()
+                .chain(&extra.lens_dirs)
+                .cloned()
+                .collect(),
+        );
         lensbench_gui::set_web_cad_store(extra.cad_store.map(String::from));
         lensbench_gui::set_web_file_store(extra.file_store.map(String::from));
         let ids = extra

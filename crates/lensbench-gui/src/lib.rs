@@ -295,6 +295,14 @@ pub async fn start_web(
     run_web(canvas, args).await
 }
 
+/// Web 版: 計算の Web Worker だけが持つフォルダ（別の入口が束で配り、Worker の置き場にだけ入れるメーカーのデータ。
+/// `lensbench-web` の `Extra::glass_dirs`・`Extra::lens_dirs`）。起動の前に決める。画面の置き場には無いが、
+/// 系・カタログを読む要求ではそのまま Worker へ渡す
+#[cfg(target_arch = "wasm32")]
+pub fn set_web_worker_dirs(dirs: Vec<String>) {
+    web_store::set_worker_dirs(dirs);
+}
+
 /// Web 版: 品の STEP の共有の置き場の URL（例 `/cad`）。別の入口（`lensbench-web` の `Extra::cad_store`）が起動の前に決める。
 /// 決めてあれば、カタログの詳細の「詳しい形（STEP）を取る」で置き場から取る
 #[cfg(target_arch = "wasm32")]

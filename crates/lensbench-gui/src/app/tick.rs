@@ -230,7 +230,7 @@ impl App {
         let t = self.c.d.doc.truth();
         let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
         let glass = paths(&self.c.s.glass_dirs);
-        let cat = lensbench_project::Registered::load(&paths(&self.c.s.lens_catalogs()));
+        let cat = lensbench_project::Registered::load(&paths(&self.c.s.lens_catalogs_here()));
         let base = (self.c.d.loc.combo_path.as_ref())
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())

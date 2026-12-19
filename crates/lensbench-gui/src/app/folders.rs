@@ -21,10 +21,29 @@ impl Folders {
     }
 }
 
+/// 計算の側にあるフォルダか（画面の置き場にあるか、Web 版で計算の側だけが持つフォルダ）
+fn on_worker(d: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if crate::web_store::worker_has(d) {
+        return true;
+    }
+    lensbench_core::vfs::exists(d)
+}
+
 impl Settings {
-    /// 系・カタログを読むときに渡すレンズのカタログ（[`Self::lens_dirs`] のうち、あるものだけ）。無いフォルダが
-    /// 1 つあると系もカタログも読めなくなるので外す（無いフォルダはカタログのフォルダの窓に ⚠ で出る）
+    /// 系・カタログを読むとき計算の側（Worker）へ渡すレンズのカタログ（[`Self::lens_dirs`] のうち、あるものだけ）。
+    /// 無いフォルダが 1 つあると系もカタログも読めなくなるので外す（無いフォルダはカタログのフォルダの窓に ⚠ で出る）。
+    /// Web 版で計算の側だけが持つフォルダ（`web_store::set_worker_dirs`）は画面に無くても渡す
     pub(crate) fn lens_catalogs(&self) -> Vec<String> {
+        self.lens_dirs
+            .iter()
+            .filter(|d| on_worker(d))
+            .cloned()
+            .collect()
+    }
+
+    /// [`Self::lens_catalogs`] のうち、画面の側で読めるものだけ（画面のスレッドでカタログを読むとき）
+    pub(crate) fn lens_catalogs_here(&self) -> Vec<String> {
         self.lens_dirs
             .iter()
             .filter(|d| lensbench_core::vfs::exists(d))

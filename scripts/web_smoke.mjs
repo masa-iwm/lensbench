@@ -7,6 +7,8 @@
 //
 // 要るもの: npm の playwright（Chromium）
 //
+// LENSES=<数> を渡すと、カタログの別の窓の一覧の品がその数か確かめる（同梱のカタログを足した入口の Web 版を回すとき）
+//
 // STORE=/store/ のように端末をまたいで合わせる置き場の URL を渡すと、その下に約束（lensbench-gui の web_remote.rs）どおりの
 // 置き場をメモリに立てる（置き場を組み込んだ入口の Web 版を回すとき。無いと一覧の GET が 404 で誤りになる）
 import http from "node:http";
@@ -236,7 +238,11 @@ if (!process.env.NO_POPUP) {
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 220);
       await settle("レイアウトの窓で選んだ要素が元のタブで選ばれる", s => s.sel === k);
     } else {
-      await settle("カタログの窓が一覧を読む", s => s.lenses > 0, 120000, popup);
+      const c = await settle("カタログの窓が一覧を読む", s => s.lenses > 0, 120000, popup);
+      // LENSES=<数> は一覧に並ぶはずの品の数（同梱のカタログを足した入口の Web 版で、足した品が並ぶか）
+      const want = process.env.LENSES;
+      if (want && c.lenses !== Number(want)) errors.push(`カタログの一覧の品が ${c.lenses}（${want} のはず）`);
+      else console.log(`カタログの一覧の品: ${c.lenses}`);
     }
   }
 }

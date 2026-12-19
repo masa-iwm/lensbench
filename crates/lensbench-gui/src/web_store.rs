@@ -80,6 +80,22 @@ fn kept(p: &str) -> bool {
     KEEP.iter().any(|k| p.starts_with(k))
 }
 
+/// 計算の側（Web Worker）だけが持つフォルダ（別の入口が束で配るメーカーのデータなど）。画面の置き場には無いので、
+/// 画面で有無を調べると無いことになる
+static WORKER_DIRS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// 計算の側だけが持つフォルダを決める（起動の前に 1 回）
+pub(crate) fn set_worker_dirs(dirs: Vec<String>) {
+    use lensbench_core::sync::LockExt;
+    *WORKER_DIRS.lock_ok() = dirs;
+}
+
+/// d は計算の側だけが持つフォルダか
+pub(crate) fn worker_has(d: &str) -> bool {
+    use lensbench_core::sync::LockExt;
+    WORKER_DIRS.lock_ok().iter().any(|w| w == d)
+}
+
 /// ブラウザに残したファイルを置き場に戻す（起動の前に 1 回）。戻したファイルの数
 pub(crate) async fn restore() -> usize {
     let n = match store_load().await {
