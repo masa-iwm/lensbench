@@ -458,6 +458,16 @@ impl SplitterSpec {
         }
     }
 
+    /// 光束の `turn` で折り返せる面（分けない面。理想面は無し）
+    pub fn turn_faces(&self) -> Vec<BsFace> {
+        let n = match self.form {
+            SplitForm::Cube => 4,
+            SplitForm::Plate => 2,
+            SplitForm::Ideal => 0,
+        };
+        (0..n).filter_map(|k| self.face_name(k)).collect()
+    }
+
     /// 面の番号（[`Self::faces`]）の外の面の名前（分ける面・理想面は None）
     fn face_name(&self, k: usize) -> Option<BsFace> {
         match (self.form, k) {

@@ -54,6 +54,26 @@ pub fn lens_ids(p: &Project) -> Vec<String> {
         .collect()
 }
 
+/// 光束の `turn` で面を折り返せる BS の id とその面（群の外の BS。群の中の BS では折り返せない）
+pub fn bs_faces(p: &Project) -> Vec<(String, Vec<lensbench_project::BsFace>)> {
+    fn walk(bs: &[Block], out: &mut Vec<(String, Vec<lensbench_project::BsFace>)>) {
+        for b in bs {
+            if let Block::Splitter { id, spec, .. } = b {
+                let f = spec.turn_faces();
+                if !id.is_empty() && !f.is_empty() {
+                    out.push((id.clone(), f));
+                }
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    walk(k, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&p.blocks, &mut out);
+    out
+}
+
 /// 光束を v にする操作（同じなら空）
 pub fn beam_ops(p: &Project, v: &[Beam]) -> Result<Vec<DocOp>, String> {
     if p.beams == v {

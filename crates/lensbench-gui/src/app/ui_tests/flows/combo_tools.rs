@@ -53,6 +53,36 @@ fn flow_combo_beams() {
     assert_eq!(d.app().test_state()["status_error"], false);
 }
 
+/// 光束の BS の面の折り返し: 足した光束の折り返しに BS を選ぶと最初の面（a）、面の欄で b を選ぶ。組合せの光束に入る
+#[test]
+fn flow_combo_beam_bs_face() {
+    let mut d = Drive::new("beam-bs", open("examples/projects/P16_twyman_green.json"));
+    let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
+    let n = beams(&d).len();
+    d.press(&if n == 0 {
+        "Beams".to_string()
+    } else {
+        format!("Beams ({n})")
+    });
+    d.press("+ Add a beam");
+    assert_eq!(beams(&d).len(), n + 1, "[beam-bs] the row was not added");
+    d.choose("Turn back at", n, "BS");
+    let t = beams(&d)[n].turn.clone();
+    assert_eq!(
+        (t.len(), t[0].block.as_str(), t[0].face, t[0].surface),
+        (1, "BS", Some(lensbench_project::BsFace::A), None),
+        "[beam-bs] the BS was not chosen: {t:?}"
+    );
+    d.choose("BS face", 0, "b");
+    let t = beams(&d)[n].turn.clone();
+    assert_eq!(
+        t[0].face,
+        Some(lensbench_project::BsFace::B),
+        "[beam-bs] the face was not chosen: {t:?}"
+    );
+    assert_eq!(d.app().test_state()["status_error"], false);
+}
+
 /// 仕上げ: 開く → 足す → 対象を「縁」に → 窓は開いたまま、もう 1 つ足す → 1 行目を消す → 閉じる
 #[test]
 fn flow_combo_finishes() {

@@ -2005,7 +2005,7 @@ Beam {}: no state {}	光束 {}: 状態 {} はありません
 Beam {}: the name is empty	光束 {}: 名前が空です
 Beams	光束
 Include the beam in the default set of the analyses	解析のデフォルトの組に入れます
-Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens surface	名前を付けたビームスプリッターの経路です。状態と同じように名前で選べます（解析・干渉・レイアウトの重ね描き）。折り返しはレンズの面の部分反射で光束を戻します
+Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface	名前を付けたビームスプリッターの経路です。状態と同じように名前で選べます（解析・干渉・レイアウトの重ね描き）。折り返しはレンズか BS の面の部分反射で光束を戻します
 Reference beam	参照光
 Remove the beam	光束を削除
 Role	役割
@@ -2014,10 +2014,13 @@ Stray light	迷光
 Surface of the lens from 0	レンズの面（0 から）
 T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination	BS を通る順の T（透過）・R（反射）です。空なら状態か組合せの経路を使います
 The beams of this project can't be edited here ({})	このプロジェクトの光束はここでは変えられません（{}）
-The lens whose surface partly reflects the beam back along its way (ghost paths, back reflections in interferometers)	面の部分反射で光束を来た道へ戻すレンズ（ゴーストの経路、干渉計の裏面反射など）
+The lens or BS whose surface partly reflects the beam back along its way (ghost paths, back reflections in interferometers)	面の部分反射で光束を来た道へ戻すレンズか BS（ゴーストの経路、干渉計の裏面反射など）
 Turn back at	折り返し
 Two or more beams are named {}	光束 {} が 2 つ以上あります
 Which pass through the lens since the last turn (from 0)	前の折り返しからレンズを何回目に通るか（0 から）
+Which pass through the BS since the last turn, in either direction (from 0)	前の折り返しから BS を何回目に通るか（向きによらず、0 から）
+BS face	BS の面
+The face of the BS that partly reflects the beam (a to d of a cube, front or back of a plate). After a reflection inside the BS, the next letter of the path chooses the port	光束を部分反射で戻す BS の面（キューブは a〜d、平板は front か back）。BS の中で反射した後は、経路の次の文字で口を選びます
 Turn {} at	{} 回目の折り返し
 Turn back again at another surface (the direction alternates: out, back, out…)	もう一度、別の面で折り返します（向きは往路・復路・往路…と入れ替わります）
 Pass	回

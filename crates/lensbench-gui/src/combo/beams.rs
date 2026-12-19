@@ -2,7 +2,7 @@
 //! 値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
-use lensbench_project::{Beam, BeamRole, Project, TurnFace};
+use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
 pub(crate) mod finishes;
 use lensbench_gui_kit::i18n::{tr, trf};
@@ -100,12 +100,13 @@ pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
     };
     let before = v.clone();
     let lenses = lensbench_docedit::beam_doc::lens_ids(p);
+    let bs = lensbench_docedit::beam_doc::bs_faces(p);
     let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
     let has_state = |n: &str| states.iter().any(|s| s == n);
     tool_window(ui, &title, "combo-beams", 560.0, |ui| {
         ui.label(
             RichText::new(tr(
-                "Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens surface",
+                "Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface",
             ))
             .small()
             .color(theme::weak_text(ui.visuals())),
@@ -186,7 +187,7 @@ pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
                                 ui.selectable_value(&mut b.role, r, role_label(r));
                             }
                         }).response.accessible_name(tr("Role"));
-                    turn_cell(ui, i, b, &lenses);
+                    turn_cell(ui, i, b, &lenses, &bs);
                     ui.checkbox(&mut b.analyze, "")
                         .on_hover_text(tr("Include the beam in the default set of the analyses"));
                     if ui
@@ -303,9 +304,26 @@ pub(super) fn tool_window(
 }
 
 /// 折り返す面の欄: 折り返しごとに玉の id・面の番号（座標ブレークを除いて往路の番号で 0 から）・前の折り返しから
-/// 何回目か。向きは折り返すごとに往・復・往…と入れ替わる。「＋」で次の折り返しを足す
-fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
-    let face = |block: String| TurnFace::lens(block, 0);
+/// 何回目か。向きは折り返すごとに往・復・往…と入れ替わる。「＋」で次の折り返しを足す。最後の折り返しは BS の面
+/// でもよい（bs は折り返せる BS の id と面。BS を選ぶと面の名前を選ぶ欄になり、「＋」は出さない）
+fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String], bs: &[(String, Vec<BsFace>)]) {
+    let faces_of = |id: &str| bs.iter().find(|(x, _)| x == id).map(|(_, f)| f.as_slice());
+    // ブロックを id に選び直した折り返し（BS なら最初の面、玉の面の番号は玉どうしなら残す）
+    let pick = |id: String, old: Option<&TurnFace>| {
+        let pass = old.map_or(0, |t| t.pass);
+        match faces_of(&id) {
+            Some(f) => TurnFace {
+                block: id,
+                surface: None,
+                face: f.first().copied(),
+                pass,
+            },
+            None => TurnFace {
+                pass,
+                ..TurnFace::lens(id, old.and_then(|t| t.surface).unwrap_or(0))
+            },
+        }
+    };
     ui.vertical(|ui| {
         let mut drop = None;
         let n = b.turn.len();
@@ -313,11 +331,17 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
             ui.horizontal(|ui| {
                 let now = b.turn.get(k).map(|t| t.block.clone());
                 let mut block = now.clone();
+                // BS の面の折り返しは並びの最後だけ
+                let last = k + 1 >= n;
                 egui::ComboBox::from_id_salt(("beam_turn", i, k))
                     .selected_text(now.clone().unwrap_or_else(|| tr("(none)").to_string()))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut block, None, tr("(none)"));
                         for id in lenses {
+                            ui.selectable_value(&mut block, Some(id.clone()), id.as_str());
+                        }
+                        // 今の値は一覧に残す（読んだファイルで途中の行に BS があっても選び直せる）
+                        for (id, _) in bs.iter().filter(|(x, _)| last || now.as_ref() == Some(x)) {
                             ui.selectable_value(&mut block, Some(id.clone()), id.as_str());
                         }
                     })
@@ -328,25 +352,31 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
                         trf("Turn {} at", &[&(k + 1).to_string()])
                     })
                     .on_hover_text(tr(
-                        "The lens whose surface partly reflects the beam back along its way (ghost paths, back reflections in interferometers)",
+                        "The lens or BS whose surface partly reflects the beam back along its way (ghost paths, back reflections in interferometers)",
                     ));
                 if block != now {
                     match (block, b.turn.get_mut(k)) {
                         (None, _) => drop = Some(k),
-                        // 一覧は玉だけ: BS の面の折り返しを選び直したら玉の面 0 にする
-                        (Some(id), Some(t)) if t.face.is_some() => {
-                            *t = TurnFace {
-                                pass: t.pass,
-                                ..TurnFace::lens(id, 0)
-                            }
-                        }
-                        (Some(id), Some(t)) => t.block = id,
-                        (Some(id), None) => b.turn.push(face(id)),
+                        (Some(id), Some(t)) => *t = pick(id, Some(t)),
+                        (Some(id), None) => b.turn.push(pick(id, None)),
                     }
                 }
                 if let Some(t) = b.turn.get_mut(k) {
-                    if let Some(f) = t.face {
-                        ui.label(format!("{} {}", tr("Surface"), f.name()));
+                    let on_bs = t.face.is_some();
+                    if let Some(f) = t.face.as_mut() {
+                        let list = faces_of(&t.block).unwrap_or_default();
+                        egui::ComboBox::from_id_salt(("beam_turn_face", i, k))
+                            .selected_text(f.name())
+                            .show_ui(ui, |ui| {
+                                for x in list {
+                                    ui.selectable_value(f, *x, x.name());
+                                }
+                            })
+                            .response
+                            .accessible_name(tr("BS face"))
+                            .on_hover_text(tr(
+                                "The face of the BS that partly reflects the beam (a to d of a cube, front or back of a plate). After a reflection inside the BS, the next letter of the path chooses the port",
+                            ));
                     } else {
                         let mut s = t.surface.unwrap_or(0);
                         ui.add(
@@ -362,9 +392,11 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
                             .range(0..=9)
                             .prefix(format!("{} ", tr("Pass"))),
                     )
-                    .on_hover_text(tr(
-                        "Which pass through the lens since the last turn (from 0)",
-                    ));
+                    .on_hover_text(if on_bs {
+                        tr("Which pass through the BS since the last turn, in either direction (from 0)")
+                    } else {
+                        tr("Which pass through the lens since the last turn (from 0)")
+                    });
                 }
             });
         }
