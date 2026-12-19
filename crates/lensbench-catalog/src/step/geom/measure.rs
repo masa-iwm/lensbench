@@ -145,13 +145,24 @@ pub fn pick_hold(bores: &[lensbench_project::BoreSpec]) -> (String, f64) {
 }
 
 /// 保持径の手がかり `hold` [mm] があるときの [`pick_hold`]: ふつうに選んだ穴が手がかりに合えば（[`hold_fits`]）
-/// それを使い、合わなければ手がかりに合う穴のうち手がかりに最も近いもの（同じなら長いもの）。合う穴が無ければ
-/// ふつうに選んだ穴
+/// それを使う。ただしねじでなく、手がかりの径の素子が入る（径が手がかり以上の）もっと細い合う穴があれば、そのうち最も
+/// 細いもの（同じなら長いもの。素子はそこに収まり、太い方は入口の座ぐり・接着の溝）。合わなければ手がかりに合う穴の
+/// うち手がかりに最も近いもの（同じなら長いもの）。合う穴が無ければふつうに選んだ穴
 #[doc(hidden)]
 pub fn pick_hold_near(bores: &[lensbench_project::BoreSpec], hold: f64) -> (String, f64) {
     let (thread, d) = pick_hold(bores);
+    let by_len = |a: &&lensbench_project::BoreSpec, b: &&lensbench_project::BoreSpec| {
+        (b.z1 - b.z0).total_cmp(&(a.z1 - a.z0))
+    };
     if hold_fits(d, hold) {
-        return (thread, d);
+        let narrower = bores
+            .iter()
+            .filter(|b| hold_fits(b.diameter, hold) && b.diameter >= hold && b.diameter < d - 1e-9)
+            .min_by(|a, b| a.diameter.total_cmp(&b.diameter).then_with(|| by_len(a, b)));
+        return match narrower {
+            Some(b) if thread.is_empty() => (String::new(), b.diameter),
+            _ => (thread, d),
+        };
     }
     let near = bores
         .iter()
