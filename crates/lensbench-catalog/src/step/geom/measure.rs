@@ -492,7 +492,16 @@ pub fn hold_candidates(
 fn measure_on(cx: &Ctx, geos: &[Geo], all: &Geo) -> Res<Measure> {
     let (sols, merged) = solids(geos, cx);
     let rings: Vec<&Sol> = sols.iter().filter(|s| s.ring).collect();
-    let glass: Vec<&Sol> = sols.iter().filter(|s| !s.ring && s.r > 0.0).collect();
+    // 保持径の手がかりのある品は機構部品（素子を保持する品）なので、穴の無い別の同軸の立体（つまみ・ねじ・素子の見本）を
+    // ガラスにしない（キネマティックマウントの STEP に入っている見本のミラーやつまみをガラスと読んで、枠付きの品にしていた）。
+    // 枠と 1 つの立体のガラス（末尾の `merged` 個）は残す
+    let own = sols.len() - merged;
+    let glass: Vec<&Sol> = sols
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| !s.ring && s.r > 0.0 && (cx.hold.is_none() || *i >= own))
+        .map(|(_, s)| s)
+        .collect();
     if !rings.is_empty() && !glass.is_empty() {
         return Ok(glass_mount(cx, &sols, &rings, &glass, merged));
     }

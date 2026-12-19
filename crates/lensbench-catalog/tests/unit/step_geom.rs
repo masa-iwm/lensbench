@@ -618,6 +618,69 @@ fn hold_hint_moves_the_axis_to_the_fitting_bore() {
     assert_eq!(frame(Some(12.7)), plain);
 }
 
+/// 円柱の面 `(x, y, z0, z1, 半径, 内向き)`（[`solid`]）
+type Face = (f64, f64, f64, f64, f64, bool);
+
+/// 立体を並べた STEP（組立の置き方なし。立体ごとに円柱の面の並び）
+fn solids(parts: &[&[Face]]) -> String {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    for (i, faces) in parts.iter().enumerate() {
+        let fs: Vec<String> = faces
+            .iter()
+            .map(|f| cyl_face(&mut d, &mut id, (f.0, f.1), (f.2, f.3), f.4, f.5))
+            .collect();
+        let n = 90_000 + 10 * i;
+        d += &format!(
+            "#{n}=CLOSED_SHELL('',({}));\n#{}=MANIFOLD_SOLID_BREP('part{i}',#{n});\n",
+            fs.join(","),
+            n + 1
+        );
+    }
+    d + "ENDSEC;\n"
+}
+
+/// 保持径の手がかりのある品（機構部品）では、穴の無い別の同軸の立体（キネマティックマウントのつまみ・素子の見本）を
+/// ガラスにしない。手がかりが無ければ今までどおりガラスと枠に分ける。見本は枠の中にあるので、長さ・穴は枠のまま
+#[test]
+fn hold_hint_does_not_read_a_knob_as_glass() {
+    let step = solids(&[
+        // 枠: 外径 30、長さ 10、素子（25.4）の入る穴 25.5
+        &[
+            (0.0, 0.0, 0.0, 10.0, 15.0, false),
+            (0.0, 0.0, 0.0, 10.0, 12.75, true),
+        ],
+        // 穴に入った素子の見本（穴の無い径 25.4 の円柱、z 2〜5）
+        &[(0.0, 0.0, 2.0, 5.0, 12.7, false)],
+    ]);
+    let plain = lensbench_catalog::step::read_step(&step, None).unwrap();
+    assert!(!plain.mech, "{plain:?}");
+    assert_eq!(plain.diameter, json!(25.4), "{plain:?}");
+    let s = lensbench_catalog::step::read_step(&step, Some(25.4)).unwrap();
+    assert!(s.mech, "{s:?}");
+    let f = s.frame.unwrap();
+    assert_eq!(f.holds.unwrap().diameter, 25.5, "{f:?}");
+    assert_eq!(f.length, 10.0, "{f:?}");
+    assert_eq!(f.outer_diameter, 30.0, "{f:?}");
+    assert_eq!(
+        f.bores
+            .iter()
+            .map(|b| [b.z0, b.z1, b.diameter])
+            .collect::<Vec<_>>(),
+        [[0.0, 10.0, 25.5]]
+    );
+    // 品の保持径を手がかりにしても同じ（アプリが同じ光軸に置く）
+    assert_eq!(
+        lensbench_catalog::step::read_step(&step, Some(25.5))
+            .unwrap()
+            .frame
+            .unwrap(),
+        f
+    );
+}
+
 /// 手がかりのある保持径の選び方: ふつうに選んだ穴が合えばそれ、合わなければ合う穴のうち手がかりに近いもの
 #[test]
 fn pick_hold_near_prefers_the_fitting_bore() {
