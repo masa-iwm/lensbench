@@ -72,3 +72,95 @@ fn range_errors() {
         assert!(e.contains(want), "{r}: {e}");
     }
 }
+
+/// 見本のカタログ（examples/lenses/LBS のステージ LS-25・LS-1・GS-10・RS-360 と、LBD のカメラ）
+fn stages() -> lensbench_project::Registered {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lenses");
+    lensbench_project::Registered::load(&[root.join("LBS"), root.join("LBD")]).unwrap()
+}
+
+fn resolved(ranges: &str) -> lensbench_core::Result<Vec<(Option<f64>, Option<f64>)>> {
+    let mut p = project(ranges)?;
+    p.resolve_stage_ranges(&stages())?;
+    assert!(!p.has_stage_ranges());
+    Ok(p.ranges.iter().map(|r| (r.min, r.max)).collect())
+}
+
+/// ステージの品から引く範囲: 真ん中は省略で設計の値（A1.t = 20、L1 の偏心 0.3）か center、書いた片側が勝つ。
+/// 傾きは回転のステージで、限りのない回転ステージは範囲を足さない
+#[test]
+fn ranges_from_stage_items() {
+    let r = resolved(
+        r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "LS-25"}},
+            {"value": "L1.decenter/1", "stage": {"vendor": "lb", "part": "ls-1"}},
+            {"value": "A2.t", "stage": {"vendor": "LB", "part": "LS-25"}, "center": 30, "max": 40},
+            {"value": "L1.tilt/0", "stage": {"vendor": "LB", "part": "GS-10"}},
+            {"value": "L1.tilt/2", "stage": {"vendor": "LB", "part": "RS-360"}}]"#,
+    )
+    .unwrap();
+    assert_eq!(r[0], (Some(7.5), Some(32.5)));
+    let (lo, hi) = r[1];
+    assert!((lo.unwrap() + 0.2).abs() < 1e-12 && (hi.unwrap() - 0.8).abs() < 1e-12);
+    assert_eq!(r[2], (Some(17.5), Some(40.0)));
+    assert_eq!(r[3], (Some(-5.0), Some(5.0)));
+    assert_eq!(r[4], (None, None));
+}
+
+/// 範囲を引いた後は、状態の値の確かめと変数の既定の範囲がその範囲を使う（状態 far の A1.t = 31 は [7.5, 32.5] の中）
+#[test]
+fn stage_ranges_feed_checks_and_variables() {
+    let p =
+        project(r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "LS-25"}, "center": 15}]"#)
+            .unwrap();
+    let q = p.with_stage_ranges(|| Ok(stages())).unwrap();
+    assert_eq!(q.var_range("A1.t"), Some((2.5, 27.5)));
+    let ok = |n: &str| q.with_state(n).unwrap().range_values().unwrap()[0].ok;
+    assert!(ok("near"));
+    assert!(!ok("far"));
+    // 引く範囲が無ければカタログを読まない
+    let plain = project(r#"[{"value": "A1.t", "min": 1}]"#).unwrap();
+    let q = plain
+        .with_stage_ranges(
+            || -> lensbench_core::Result<lensbench_project::Registered> {
+                panic!("no catalog needed")
+            },
+        )
+        .unwrap();
+    assert!(matches!(q, std::borrow::Cow::Borrowed(_)));
+}
+
+/// ステージの書き方の誤り: min と max の両方（ステージを使わない）、ステージの無い center、品が無い・ステージでない、
+/// 動きが量に合わない
+#[test]
+fn stage_range_errors() {
+    let e = |r: &str| project(r).unwrap_err().to_string();
+    assert!(e(
+        r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "LS-25"}, "min": 1, "max": 2}]"#
+    )
+    .contains("isn't used"));
+    assert!(e(r#"[{"value": "A1.t", "center": 3}]"#).contains("center needs a stage"));
+    let e = |r: &str| resolved(r).unwrap_err().to_string();
+    assert!(
+        e(r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "LS-99"}}]"#)
+            .contains("LB:LS-99")
+    );
+    assert!(
+        e(r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "CAM-5M-GE"}}]"#)
+            .contains("is not a stage")
+    );
+    assert!(
+        e(r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "GS-10"}}]"#)
+            .contains("a length needs a linear stage")
+    );
+    assert!(
+        e(r#"[{"value": "L1.tilt/1", "stage": {"vendor": "LB", "part": "LS-1"}}]"#)
+            .contains("a tilt needs a rotary stage")
+    );
+    // 書いた片側と品から引いた片側が逆になる（真ん中 30 の LS-25 の上限 42.5 より大きい min 50）
+    let r = r#"[{"value": "A1.t", "stage": {"vendor": "LB", "part": "LS-25"}, "center": 30, "min": 50}]"#;
+    assert!(
+        e(r).contains("stage LB:LS-25: min 50 is larger than max 42.5"),
+        "{}",
+        e(r)
+    );
+}

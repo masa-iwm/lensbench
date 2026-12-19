@@ -4001,6 +4001,14 @@
       "additionalProperties": false,
       "description": "動かす量の範囲（[`Project::ranges`]）",
       "properties": {
+        "center": {
+          "description": "ステージのストロークの真ん中に当たる値（省略で状態を当てないプロジェクトの値。`stage` と一緒にだけ書ける）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "max": {
           "description": "上限（省略で上限なし）",
           "format": "double",
@@ -4016,6 +4024,17 @@
             "number",
             "null"
           ]
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "範囲を引くステージの品（カタログの種類 `stage`。メーカーと型番）。範囲は `center` ± ストロークの半分で、\n書いた `min`・`max` はそちらが勝つ。偏心・群の移動・空気の厚みなど長さの量は直動、傾きは回転のステージ。\n品の値はカタログを引ける所で入れる（[`Project::resolve_stage_ranges`]）"
         },
         "value": {
           "description": "量の住所: ブロックの項目 `ブロック.項目`（状態の `set` と同じ名前。並びの中は `/`: `L1.decenter/0`・\n`G1.shift`・`A3.t`）か、系の値（`object_distance` など）",

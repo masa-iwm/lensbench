@@ -42,6 +42,8 @@ pub enum ItemKind {
     Camera,
     /// 光源（スペクトルと出方。品の欄 `light`）
     Source,
+    /// ステージ（直動・回転のストローク。品の欄 `stage`。プロジェクトの `ranges` が引く）
+    Stage,
     /// 間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）
     Spacer,
     /// 止め輪（チューブ・マウントの中で玉を押さえる）
@@ -70,6 +72,7 @@ impl ItemKind {
             ItemKind::Rod => "rod",
             ItemKind::Camera => "camera",
             ItemKind::Source => "source",
+            ItemKind::Stage => "stage",
             ItemKind::Spacer => "spacer",
             ItemKind::RetainingRing => "retaining_ring",
             ItemKind::Adapter => "adapter",
@@ -89,7 +92,7 @@ impl ItemKind {
                 | ItemKind::Adapter
         )
     }
-    pub const ALL: [ItemKind; 18] = [
+    pub const ALL: [ItemKind; 19] = [
         ItemKind::Lens,
         ItemKind::Mirror,
         ItemKind::Splitter,
@@ -100,6 +103,7 @@ impl ItemKind {
         ItemKind::Prism,
         ItemKind::Camera,
         ItemKind::Source,
+        ItemKind::Stage,
         ItemKind::Tube,
         ItemKind::CagePlate,
         ItemKind::Mount,
@@ -191,6 +195,14 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
         "",
         "スペクトルの出どころ（vendor_table・digitized・gaussian_approx）",
     ),
+    // ステージ（品の欄 stage から作る。直動は mm、回転は度）
+    ("motion", "", "ステージの動き（linear・rotary）"),
+    (
+        "travel",
+        "",
+        "ステージのストローク（端から端。直動は mm、回転は度）",
+    ),
+    ("resolution", "", "ステージの分解能（直動は mm、回転は度）"),
     // 寸法の出どころ（省けば品ページの値）。assumed の値を持つ品を置くと展開の注意を出す（[`assumed_specs`]）
     (
         "thickness_source",

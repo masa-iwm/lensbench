@@ -19,6 +19,10 @@ impl Browser {
             self.fill_req = Some(r.clone());
             return;
         }
+        // ステージは置かない（プロジェクトの範囲が品を引く）
+        if r.kind == RowKind::Stage {
+            return;
+        }
         if r.is_device() {
             self.pending = Some(Action::UseDevice {
                 vendor: r.vendor.clone(),

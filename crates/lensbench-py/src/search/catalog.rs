@@ -8,7 +8,7 @@ use crate::errors::{err, value_err};
 use crate::pyjson::to_py;
 
 /// Search catalog items (as the CLI catalog-search): lens_catalogs are lens catalogs (files or folders), kinds are item kinds
-/// ("lens", "mirror", …, "camera", "source"; all if omitted), vendor is contained in the maker (case, spaces and symbols are ignored),
+/// ("lens", "mirror", …, "camera", "source", "stage"; all if omitted), vendor is contained in the maker (case, spaces and symbols are ignored),
 /// text are words that must all be in the part number, description, tags or specs, and specs are spec conditions such as
 /// "wavelength_nm=633" or, for cameras, "qe@633>0.5". glass_dirs are where to find the glasses (for lens focal lengths).
 /// Returns the list of item dicts (vendor, part, category, specs, url, and for cameras camera, sensor and qe, for light sources light)

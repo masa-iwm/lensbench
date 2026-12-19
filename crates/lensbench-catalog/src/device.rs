@@ -1,7 +1,7 @@
-//! カメラと光源の品の一覧の行: 品の中身から仕様（`pixel_um`・`qe_peak`・`wavelength_nm` など）を作り、
+//! カメラ・光源・ステージの品の一覧の行: 品の中身から仕様（`pixel_um`・`qe_peak`・`wavelength_nm` など）を作り、
 //! 波長ごとの量子効率で絞る（`qe@633>0.5`）ための量子効率の表を行に載せる。
 
-use lensbench_project::device_item::{CameraItem, LightItem, QeFrom, SensorSpec};
+use lensbench_project::device_item::{CameraItem, LightItem, QeFrom, SensorSpec, StageItem};
 use lensbench_project::light::SensorQe;
 use lensbench_project::light::{PixelPitch, Qe};
 use serde_json::{json, Map, Value};
@@ -89,6 +89,19 @@ pub fn light_specs(l: &LightItem) -> Map<String, Value> {
         m.insert("fiber".into(), json!(l.fiber));
     }
     m.insert("spectrum_from".into(), json!(l.spectrum_from.name()));
+    m
+}
+
+/// ステージの品の、品の中身から作る仕様（`motion`・`travel`・`resolution`。直動は mm、回転は度）
+pub fn stage_specs(st: &StageItem) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert("motion".into(), json!(st.motion.name()));
+    if let Some(t) = st.travel {
+        m.insert("travel".into(), json!(t));
+    }
+    if let Some(r) = st.resolution {
+        m.insert("resolution".into(), json!(r));
+    }
     m
 }
 

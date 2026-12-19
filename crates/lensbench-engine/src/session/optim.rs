@@ -221,7 +221,8 @@ pub fn optimize(
             .map(|b| b.as_str().map(str::to_string))
             .collect()
     };
-    let mut notes = lensbench_design::dls_spec::fill_ranges(&mut op.vars, src.project(), &states);
+    let p = stage_ranges(src.project(), &spec)?;
+    let mut notes = lensbench_design::dls_spec::fill_ranges(&mut op.vars, p.as_deref(), &states);
     let (systems, cur_idx) = if op.configs.is_empty() {
         (vec![(*cur).clone()], Some(0))
     } else {
@@ -593,9 +594,10 @@ pub fn zoom(
         .iter()
         .map(|b| b.as_str().map(str::to_string))
         .collect();
+    let p = stage_ranges(src.project(), &spec)?;
     notes.extend(lensbench_design::dls_spec::fill_ranges(
         &mut zp.vars,
-        src.project(),
+        p.as_deref(),
         &states,
     ));
     let zp = &zp;
@@ -783,4 +785,14 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
         slots,
         results: Some(rows),
     })
+}
+
+/// 変数の既定の範囲に使うプロジェクト: ステージの品を引く範囲は、読んだカタログで品のストロークを入れたもの
+fn stage_ranges<'a>(
+    p: Option<&'a lensbench_project::Project>,
+    spec: &LoadSpec,
+) -> Result<Option<std::borrow::Cow<'a, lensbench_project::Project>>, RpcErr> {
+    p.map(|p| p.with_stage_ranges(|| lensbench_project::Registered::load(&spec.lens_catalog)))
+        .transpose()
+        .map_err(RpcErr::from)
 }

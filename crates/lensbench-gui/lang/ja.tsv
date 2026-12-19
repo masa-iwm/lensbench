@@ -2627,6 +2627,8 @@ Puts a camera detector at the image surface whose sensor refers to this catalog 
 💡 Add as a light source	💡 光源に足す
 Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel	このカタログの品を参照する光源をプロジェクトに足します（ダブルクリックでも）。パワーは光量の通し計算のパネルで決めます
 Light source	光源
+Stage	ステージ
+Stage: not placed. Give it as the stage of a range (ranges) in the project file	ステージ: 置きません。プロジェクトファイルの範囲（ranges）の stage に書きます
 {} µm pixels, {} × {}, {}	画素 {} µm、{} × {}、{}
 , QE {} at {} µm	、QE {}（{} µm）
 , QE {}	、QE {}

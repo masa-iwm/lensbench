@@ -1154,11 +1154,15 @@ fn out_of_range_cells_warn() {
             value: "front.shift".into(),
             min: Some(-0.3),
             max: Some(0.5),
+            stage: None,
+            center: None,
         },
         Range {
             value: "object_distance".into(),
             min: Some(1000.0),
             max: None,
+            stage: None,
+            center: None,
         },
     ];
     let g = r.groups().iter().position(|g| g == "front").expect("front");
@@ -1240,4 +1244,32 @@ fn rows_follow_the_element_by_id() {
     let rows = items(&d.read(), false, &pinned);
     assert!(rows.contains(&air) && rows.contains(&pinned[0]), "{rows:?}");
     assert!(air.label(&d.read()).starts_with("P2"));
+}
+
+/// ステージの品を引く範囲: 表の注意はカタログの品のストロークを入れた範囲で見る（front.shift を LS-1 の 1 mm、
+/// 真ん中 0 で [−0.5, 0.5]）。カタログが無ければ書いた側だけ（ここでは限りなし）
+#[test]
+fn stage_ranges_use_the_catalog_travel() {
+    let root = crate::expect::root();
+    let mut p: Project = Project::from_json(
+        &std::fs::read_to_string(root.join("examples/projects/P6_states_focus_group.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    p.ranges = vec![lensbench_project::ranges::Range {
+        value: "front.shift".into(),
+        min: None,
+        max: None,
+        stage: Some(lensbench_project::PartRef {
+            vendor: "LB".into(),
+            part: "LS-1".into(),
+        }),
+        center: Some(0.0),
+    }];
+    let cat = lensbench_project::Registered::load(&[root.join("examples/lenses/LBS")]).unwrap();
+    let r = crate::combo_doc::stage_ranges(&p, Some(&cat));
+    assert_eq!((r[0].min, r[0].max), (Some(-0.5), Some(0.5)));
+    assert!(r[0].stage.is_none());
+    let r = crate::combo_doc::stage_ranges(&p, None);
+    assert_eq!((r[0].min, r[0].max), (None, None));
 }

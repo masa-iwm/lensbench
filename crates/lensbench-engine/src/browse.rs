@@ -526,16 +526,20 @@ fn user_items(
     (rows, Some(cat))
 }
 
-/// カメラ・光源の品の行（[`user_item_row`]）: 種類・品の中身（`camera`・`light`、カメラは引いたセンサ `sensor` と
-/// 量子効率 `qe`）・品の中身から作った仕様
+/// カメラ・光源・ステージの品の行（[`user_item_row`]）: 種類・品の中身（`camera`・`light`・`stage`、カメラは引いた
+/// センサ `sensor` と量子効率 `qe`）・品の中身から作った仕様
 fn device_row(
     row: &mut Value,
     it: &lensbench_project::UserItem,
     cat: &lensbench_project::UserCatalog,
 ) {
     use lensbench_catalog::device;
-    let (kind, mut specs) = match (it.camera(), it.light()) {
-        (Some(c), _) => {
+    let (kind, mut specs) = match (it.camera(), it.light(), it.stage()) {
+        (_, _, Some(st)) => {
+            row["stage"] = json!(st);
+            ("stage", device::stage_specs(st))
+        }
+        (Some(c), _, _) => {
             row["camera"] = json!(c);
             if let Ok(s) = c.sensor_spec(&cat.sensors) {
                 row["sensor"] = json!(s);
@@ -545,11 +549,11 @@ fn device_row(
             }
             ("camera", device::camera_specs(c, &cat.sensors))
         }
-        (None, Some(l)) => {
+        (None, Some(l), _) => {
             row["light"] = json!(l);
             ("source", device::light_specs(l))
         }
-        (None, None) => return,
+        (None, None, None) => return,
     };
     for (k, v) in &it.specs {
         specs.insert(k.clone(), v.clone());
@@ -644,8 +648,8 @@ fn user_item_row(
         }
         return row;
     }
-    // カメラ・光源: 面が無く、ブロックとしては置かない。品の中身から仕様を作る（specs に書いた値が先）
-    if it.camera().is_some() || it.light().is_some() {
+    // カメラ・光源・ステージ: 面が無く、ブロックとしては置かない。品の中身から仕様を作る（specs に書いた値が先）
+    if it.camera().is_some() || it.light().is_some() || it.stage().is_some() {
         device_row(&mut row, it, cat);
         return row;
     }

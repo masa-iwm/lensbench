@@ -2716,6 +2716,11 @@
           "type": "string"
         },
         {
+          "const": "stage",
+          "description": "ステージ（直動・回転のストローク。品の欄 `stage`。プロジェクトの `ranges` が引く）",
+          "type": "string"
+        },
+        {
           "const": "spacer",
           "description": "間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）",
           "type": "string"
@@ -4288,6 +4293,51 @@
         }
       ]
     },
+    "StageItem": {
+      "additionalProperties": false,
+      "description": "ステージの品（品の欄 `stage`）: 動きの向きとストローク。プロジェクトの `ranges` が品を引くと、動かす量の範囲になる\n（[`crate::ranges::Range::stage`]）",
+      "properties": {
+        "motion": {
+          "$ref": "#/$defs/StageMotion",
+          "description": "動き: `linear`（直動。ストロークと分解能は mm）か `rotary`（回転。度）"
+        },
+        "resolution": {
+          "description": "分解能（最小の動き。直動は mm、回転は度）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "travel": {
+          "description": "ストローク（端から端。直動は mm、回転は度）。省略で限りなし（回り続ける回転ステージ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "motion"
+      ],
+      "type": "object"
+    },
+    "StageMotion": {
+      "description": "ステージの動き",
+      "oneOf": [
+        {
+          "const": "linear",
+          "description": "直動（長さ。mm）",
+          "type": "string"
+        },
+        {
+          "const": "rotary",
+          "description": "回転（角度。度）",
+          "type": "string"
+        }
+      ]
+    },
     "SurfAction": {
       "description": "面の働き（無しは屈折）。mirror は反射してから位相・傾きを加える",
       "oneOf": [
@@ -5562,6 +5612,17 @@
           "additionalProperties": true,
           "description": "仕様（名前 → 数・[下限, 上限]・文字列。名前の決まったものは `catalog_spec::SPEC_NAMES`）",
           "type": "object"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StageItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ステージ（動き・ストローク・分解能）。種類 `stage` の品だけで、面・機構の寸法と一緒には持てない"
         },
         "tags": {
           "description": "タグ",

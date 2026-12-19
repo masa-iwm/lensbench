@@ -2758,6 +2758,79 @@ fn range_check_finds_the_state_out_of_range_and_the_collision() {
     );
 }
 
+/// 範囲をカタログのステージの品から引く（例題 P23 の範囲を見本のステージに替えたもの）: A2.t は LS-25（ストローク 25 mm、
+/// 真ん中は設計の値 50）で [37.5, 62.5] になり、far の 70 だけが外。L1.decenter/1 は LS-1（1 mm）を真ん中 0.2 に置き、
+/// 書いた min −1 が勝つので [−1, 0.7]（pushed の 0.5 は中）。部品表にステージの行。カタログを渡さなければ誤り
+#[test]
+fn range_check_takes_ranges_from_stage_items() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let parts = root.join("examples/lenses/LBP/parts.json");
+    let mut v: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("examples/projects/P23_stage_ranges.json")).unwrap(),
+    )
+    .unwrap();
+    v["ranges"] = serde_json::json!([
+        {"value": "A2.t", "stage": {"vendor": "LB", "part": "LS-25"}},
+        {"value": "L1.decenter/1", "stage": {"vendor": "LB", "part": "LS-1"}, "center": 0.2, "min": -1},
+    ]);
+    let text = v.to_string().replace(
+        "../lenses/LBP/parts.json",
+        &parts.display().to_string().replace('\\', "/"),
+    );
+    let dir = std::env::temp_dir().join(format!("lensbench-stage-range-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    std::fs::write(&f, text).unwrap();
+    let f = f.to_str().unwrap();
+    let cat = [
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses/LBS",
+        "--json",
+    ];
+    let mut a = vec!["range-check", f];
+    a.extend(cat);
+    let (ok, out, err) = run(&a);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let r = &v["ranges"];
+    assert_eq!(r[0]["stage"], "LB:LS-25");
+    assert_eq!(
+        (r[0]["min"].as_f64(), r[0]["max"].as_f64()),
+        (Some(37.5), Some(62.5))
+    );
+    assert_eq!(r[1]["stage"], "LB:LS-1");
+    assert_eq!(
+        (r[1]["min"].as_f64(), r[1]["max"].as_f64()),
+        (Some(-1.0), Some(0.7))
+    );
+    let out_of_range: Vec<u64> = v["states"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["out_of_range"].as_u64().unwrap())
+        .collect();
+    assert_eq!(out_of_range, [0, 1, 0]);
+    let mut a = vec!["bom", f];
+    a.extend(cat);
+    let (ok, out, err) = run(&a);
+    assert!(ok, "{err}");
+    let b: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let stages: Vec<(&str, &str)> = b["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "stage")
+        .map(|r| (r["at"].as_str().unwrap(), r["part"].as_str().unwrap()))
+        .collect();
+    assert_eq!(stages, [("A2.t", "LS-25"), ("L1.decenter/1", "LS-1")]);
+    let (ok, _, err) = run(&["range-check", f, "--glass-dir", "tests/glass", "--json"]);
+    assert!(!ok);
+    assert!(err.contains("LB:LS-25"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 偏心の変数の既定の範囲は、最適化する状態を当てた今の値からの動き（状態 pushed が偏心を 0.5 にしていれば、範囲
 /// [−0.2, 1] は動き [−0.7, 0.5]。像の spot が最小になる偏心 0 は動き −0.5）。状態ごとに値が違えば範囲を入れず注意
 #[test]
@@ -2800,6 +2873,14 @@ fn optimize_ranges_start_from_the_state() {
     let (x, err) = opt(&["--states", "home,pushed"]);
     assert!(x.is_finite());
     assert!(err.contains("states move it to different values"), "{err}");
+    // 範囲をステージ LS-1（1 mm）の真ん中 0.8 から引くと [0.3, 1.3] で、spot が最小の偏心 0 は範囲の外なので下限 0.3
+    let text = std::fs::read_to_string(f).unwrap().replace(
+        r#"{"value": "L1.decenter/1", "min": -0.2, "max": 1}"#,
+        r#"{"value": "L1.decenter/1", "stage": {"vendor": "LB", "part": "LS-1"}, "center": 0.8}"#,
+    );
+    std::fs::write(f, text).unwrap();
+    let (x, _) = opt(&["--lens-catalog", "examples/lenses/LBS"]);
+    assert!((x - 0.3).abs() < 1e-3, "{x}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -76,6 +76,19 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
         );
         w.out.push(it);
     }
+    // 範囲を引くステージ（置いた所は範囲の量）
+    for r in &p.ranges {
+        let Some(st) = &r.stage else { continue };
+        let mut it = w.item(&r.value, "", "stage");
+        it.spans.clear();
+        w.catalog(
+            &mut it,
+            &PartSource::Catalog(st.clone()),
+            &env.base,
+            ItemKind::Stage,
+        );
+        w.out.push(it);
+    }
     for (k, m) in p.mechanics.iter().enumerate() {
         let mut it = Item {
             at: String::new(),

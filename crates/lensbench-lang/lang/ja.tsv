@@ -3936,7 +3936,7 @@ states is not a list	states が並びではありません
 the change can't be written as document operations	この変更は文書の操作に書けません
 {} is not after {} in the same list	{} は同じ並びで {} の後にありません
 Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam	範囲の確かめ: 状態・光束ごとに、範囲の外の値・機構部品の当たり・ケラレ
-Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range, the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error	プロジェクトファイルの状態と光束を全部回した範囲の確かめ（どちらも無ければプロジェクトそのもの）: ranges に書いた量（空気の厚み・群の移動・偏心・チルト・システムの値）の値と範囲に入るか、mech-check の機構部品の当たり（collision・overlap・protrude・loose・rod）、部品が最初に切った光線の割合の視野・波長での最大（mech_clipped_max_pct）。範囲の外の値かエラーの当たりがあれば ok は false
+Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error	プロジェクトファイルの状態と光束を全部回した範囲の確かめ（どちらも無ければプロジェクトそのもの）: ranges に書いた量（空気の厚み・群の移動・偏心・チルト・システムの値）の値と範囲に入るか（カタログのステージから引いた範囲は真ん中 ± ストロークの半分）、mech-check の機構部品の当たり（collision・overlap・protrude・loose・rod）、部品が最初に切った光線の割合の視野・波長での最大（mech_clipped_max_pct）。範囲の外の値かエラーの当たりがあれば ok は false
 Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)	機構のケラレを見る瞳のグリッドの一辺の光線の数（単位円の中の点を使う）
 range-check is only for project files (.json)	range-check はプロジェクトファイル（.json）だけです
 {name}: the states move it to different values, so its range in ranges isn't used (give the range with the variable)	{name}: 状態ごとに値が違うので、ranges の範囲は使いません（変数に範囲を書いてください）
@@ -3945,10 +3945,16 @@ ranges: {e}	ranges: {e}
 ranges: {}: a range is for a block item or a system value (not a surface field)	ranges: {}: 範囲はブロックの項目かシステムの値に書きます（面の欄には書けません）
 ranges: two ranges for {}	ranges: {} の範囲が 2 つあります
 ranges: {}: min {a} is larger than max {b}	ranges: {}: min {a} が max {b} より大きいです
-ranges: {}: min and max must be finite	ranges: {}: min・max は有限の数にしてください
+ranges: {}: min, max and center must be finite	ranges: {}: min・max・center は有限の数にしてください
 ranges: {}: no block {b}	ranges: {}: ブロック {b} はありません
 ranges: {}: the value is not a number	ranges: {}: 値が数ではありません
 ranges: {}: no such value	ranges: {}: その値はありません
+ranges: {}: center needs a stage	ranges: {}: center は stage と一緒に書いてください
+ranges: {}: min and max are both given, so the stage {}:{} isn't used (leave out min or max, or the stage)	ranges: {}: min と max の両方を書いたので、ステージ {}:{} は使いません（min か max を省くか、stage を消してください）
+ranges: {v}: stage {part} is a linear stage, but a tilt needs a rotary stage	ranges: {v}: ステージ {part} は直動のステージですが、チルトには回転のステージが必要です
+ranges: {v}: stage {part} is a rotary stage, but a length needs a linear stage	ranges: {v}: ステージ {part} は回転のステージですが、長さの量には直動のステージが必要です
+ranges: {v}: stage {part}: {e}	ranges: {v}: ステージ {part}: {e}
+ranges: {}: stage {part}: min {a} is larger than max {b}	ranges: {}: ステージ {part}: min {a} が max {b} より大きいです
 the removed surface of {} is named by the field condition	消す {} の面を視野の条件が指しています
 the removed surface of {} is named by a mechanical part	消す {} の面を機構部品が指しています
 the removed surface of {} is named by a state	消す {} の面を状態が指しています
@@ -3966,6 +3972,7 @@ camera {item}	カメラ {item}
 no such item in the registered catalogs	登録したカタログにその品がありません
 no such item	その品がありません
 {item} is not a light source	{item} は光源ではありません
+{item} is not a stage	{item} はステージではありません
 sensor catalog reference	センサのカタログの参照
 the spectrum is read from the vendor's graph	スペクトルはメーカーのグラフから読み取ったものです
 the spectrum is a Gaussian from the specified center and width (no measured spectrum)	スペクトルは仕様の中心と幅からのガウス形です（測ったスペクトルはありません）
@@ -3975,11 +3982,11 @@ coating file {} was not found; the system file was saved with it	コーティン
 coating file {} differs from when the system file was saved; the values are computed from the current file	コーティングのファイル {} がシステムファイルを保存したときと違います。値は今のファイルで求めます
 coating file {} was saved with the system file, but the system does not read it now	コーティングのファイル {} はシステムファイルの保存時に使っていましたが、今のシステムは読みません
 # カタログのカメラと光源の品
-both a camera and a light source	カメラと光源の両方があります
-a camera or light source with surfaces, mechanism dimensions, a frame or missing values	カメラ・光源の品に面・機構の寸法・枠・足りない値があります
+more than one of a camera, a light source and a stage	カメラ・光源・ステージのうち 2 つ以上があります
+a camera, light source or stage with surfaces, mechanism dimensions, a frame or missing values	カメラ・光源・ステージの品に面・機構の寸法・枠・足りない値があります
 kind {} for a {}	種類 {} が {} の品に付いています
 kind {} needs {}	種類 {} には {} が必要です
-import {v} {p}: a camera or light source is not placed as a block	インポート {v} {p}: カメラ・光源はブロックとして置けません
+import {v} {p}: a camera, light source or stage is not placed as a block	インポート {v} {p}: カメラ・光源・ステージはブロックとして置けません
 channel is only for a color (bayer) sensor	channel はカラー（ベイヤー）のセンサだけに使えます
 a color (bayer) sensor needs a channel (r, g or b)	カラー（ベイヤー）のセンサには channel（r・g・b）が必要です
 a single qe value needs qe_from single_point	qe が数 1 つのときは qe_from を single_point にしてください
@@ -4027,6 +4034,7 @@ the EMVA 1288 QE wavelength {l} µm is outside the QE curve	EMVA 1288 の量子�
 spectrum_from gaussian_approx needs a gaussian spectrum	spectrum_from が gaussian_approx のときはスペクトルをガウス形にしてください
 spectrum_from digitized error {error} (0 or more)	spectrum_from の digitized の error {error}（0 以上）
 power_max_w {p} (more than 0)	power_max_w {p}（0 より大きい値）
+stage {k} {x} (more than 0)	stage {k} {x}（0 より大きい値）
 unknown item kind {k}	知らない品の種類 {k}
 {what}: the QE {} at {} µm is above 1	{what}: QE {} が {} µm で 1 を超えています
 channel {c} (r, g or b)	channel {c}（r・g・b）

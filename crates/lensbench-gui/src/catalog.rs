@@ -137,9 +137,12 @@ impl LensRow {
     pub(crate) fn placeable(&self) -> bool {
         self.error.is_none() && !self.is_incomplete() && !self.is_device()
     }
-    /// カメラ・光源の品（ブロックでなく、検出器のセンサ・光源に入れる）か
+    /// カメラ・光源・ステージの品（ブロックでなく、検出器のセンサ・光源・範囲が引く）か
     pub(crate) fn is_device(&self) -> bool {
-        matches!(self.kind, RowKind::Camera | RowKind::Source)
+        matches!(
+            self.kind,
+            RowKind::Camera | RowKind::Source | RowKind::Stage
+        )
     }
     pub(crate) fn specs(&self) -> Vec<(&str, &Value)> {
         self.raw["specs"]
@@ -203,6 +206,8 @@ pub(crate) enum RowKind {
     Camera,
     /// 光源（プロジェクトの光源に足す）
     Source,
+    /// ステージ（置かない。プロジェクトの範囲 `ranges` が品を引く）
+    Stage,
 }
 
 fn f(v: &Value) -> f64 {
@@ -269,6 +274,7 @@ pub(crate) fn parse_lenses(v: &Value) -> Vec<LensRow> {
                         Some("mech") => RowKind::Mech,
                         Some("camera") => RowKind::Camera,
                         Some("source") => RowKind::Source,
+                        Some("stage") => RowKind::Stage,
                         _ if l["mirror"] == true && l["radius"].is_number() => RowKind::Mirror,
                         _ => RowKind::Lens,
                     },
@@ -1244,12 +1250,7 @@ impl Browser {
                             self.add_pick(doc, r);
                         }
                     } else if r.is_device() {
-                        let (t, hint) = if r.kind == RowKind::Camera {
-                            (tr("📷 Use as the detector's sensor"), tr("Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system settings"))
-                        } else {
-                            (tr("💡 Add as a light source"), tr("Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel"))
-                        };
-                        if ui.button(t).on_hover_text(hint).clicked() {
+                        if devices::use_button(ui, r) {
                             self.add_pick(doc, r);
                         }
                     } else if ui.button(tr("➕ Add to combination")).clicked() {

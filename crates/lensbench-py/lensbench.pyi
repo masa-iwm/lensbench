@@ -1432,7 +1432,7 @@ class System:
     def range_check(self, grid: int = 11, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam
 
-        Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range, the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error
+        Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             grid: Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)
@@ -2025,7 +2025,7 @@ def camera_sensor(catalog: _StrPath, part: str, mode: str | None = None, channel
 
 def catalog_search(lens_catalogs: Sequence[_StrPath], kinds: Sequence[str] | None = None, vendor: str = "", text: str = "", specs: Sequence[str] | None = None, glass_dirs: Sequence[_StrPath] | None = None) -> list[dict[str, Any]]:
     """Search catalog items (as the CLI catalog-search): lens_catalogs are lens catalogs (files or folders), kinds are item kinds
-    ("lens", "mirror", …, "camera", "source"; all if omitted), vendor is contained in the maker (case, spaces and symbols are ignored),
+    ("lens", "mirror", …, "camera", "source", "stage"; all if omitted), vendor is contained in the maker (case, spaces and symbols are ignored),
     text are words that must all be in the part number, description, tags or specs, and specs are spec conditions such as
     "wavelength_nm=633" or, for cameras, "qe@633>0.5". glass_dirs are where to find the glasses (for lens focal lengths).
     Returns the list of item dicts (vendor, part, category, specs, url, and for cameras camera, sensor and qe, for light sources light)

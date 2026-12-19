@@ -1,0 +1,47 @@
+{
+  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.26/user-catalog.schema.json",
+  "version": 1,
+  "vendor": "LB",
+  "url_template": "https://example.com/lb/{part}",
+  "items": {
+    "LS-25": {
+      "kind": "stage",
+      "title": "直動ステージ 25 mm",
+      "description": "見本の架空の直動ステージ（ストローク 25 mm）",
+      "stage": {
+        "motion": "linear",
+        "travel": 25,
+        "resolution": 0.001
+      }
+    },
+    "LS-1": {
+      "kind": "stage",
+      "title": "直動ステージ 1 mm",
+      "description": "見本の架空の微動の直動ステージ（ストローク 1 mm）",
+      "stage": {
+        "motion": "linear",
+        "travel": 1,
+        "resolution": 0.0001
+      }
+    },
+    "GS-10": {
+      "kind": "stage",
+      "title": "ゴニオステージ ±5°",
+      "description": "見本の架空のゴニオステージ（ストローク 10°）",
+      "stage": {
+        "motion": "rotary",
+        "travel": 10,
+        "resolution": 0.01
+      }
+    },
+    "RS-360": {
+      "kind": "stage",
+      "title": "回転ステージ 360°",
+      "description": "見本の架空の回り続ける回転ステージ",
+      "stage": {
+        "motion": "rotary",
+        "resolution": 0.01
+      }
+    }
+  }
+}

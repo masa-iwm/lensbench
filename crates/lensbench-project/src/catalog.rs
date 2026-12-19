@@ -97,6 +97,8 @@ pub enum ItemBody {
     Camera(crate::device_item::CameraItem),
     /// 光源（ブロックとしては置かない）
     Light(crate::device_item::LightItem),
+    /// ステージ（ブロックとしては置かない。プロジェクトの `ranges` が引く）
+    Stage(crate::device_item::StageItem),
 }
 
 impl Default for ItemBody {
@@ -177,6 +179,9 @@ pub struct RawItem {
     /// 光源（スペクトル・最大の出力・出方）。種類 `source` の品だけで、面・機構の寸法と一緒には持てない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<crate::device_item::LightItem>,
+    /// ステージ（動き・ストローク・分解能）。種類 `stage` の品だけで、面・機構の寸法と一緒には持てない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<crate::device_item::StageItem>,
     /// 品の名前（一覧のページの見出しなど）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
@@ -198,11 +203,12 @@ impl TryFrom<RawItem> for UserItem {
         if r.frame_reversed && r.frame.is_none() {
             return bad("frame_reversed without a frame");
         }
-        let device = match (r.camera, r.light) {
-            (Some(_), Some(_)) => return bad("both a camera and a light source"),
-            (Some(c), None) => Some((ItemBody::Camera(c), catalog_spec::ItemKind::Camera)),
-            (None, Some(l)) => Some((ItemBody::Light(l), catalog_spec::ItemKind::Source)),
-            (None, None) => None,
+        let device = match (r.camera, r.light, r.stage) {
+            (Some(c), None, None) => Some((ItemBody::Camera(c), catalog_spec::ItemKind::Camera)),
+            (None, Some(l), None) => Some((ItemBody::Light(l), catalog_spec::ItemKind::Source)),
+            (None, None, Some(s)) => Some((ItemBody::Stage(s), catalog_spec::ItemKind::Stage)),
+            (None, None, None) => None,
+            _ => return bad("more than one of a camera, a light source and a stage"),
         };
         if let Some((_, k)) = &device {
             if !r.blocks.is_empty()
@@ -211,7 +217,7 @@ impl TryFrom<RawItem> for UserItem {
                 || !r.missing.is_empty()
             {
                 return bad(
-                    "a camera or light source with surfaces, mechanism dimensions, a frame or missing values",
+                    "a camera, light source or stage with surfaces, mechanism dimensions, a frame or missing values",
                 );
             }
             if r.kind.is_some_and(|x| x != *k) {
@@ -221,18 +227,18 @@ impl TryFrom<RawItem> for UserItem {
                     k.as_str()
                 ));
             }
-        } else if let Some(k @ (catalog_spec::ItemKind::Camera | catalog_spec::ItemKind::Source)) =
-            r.kind
+        } else if let Some(
+            k @ (catalog_spec::ItemKind::Camera
+            | catalog_spec::ItemKind::Source
+            | catalog_spec::ItemKind::Stage),
+        ) = r.kind
         {
-            return Err(format!(
-                "kind {} needs {}",
-                k.as_str(),
-                if k == catalog_spec::ItemKind::Camera {
-                    "camera"
-                } else {
-                    "light"
-                }
-            ));
+            let field = match k {
+                catalog_spec::ItemKind::Camera => "camera",
+                catalog_spec::ItemKind::Source => "light",
+                _ => "stage",
+            };
+            return Err(format!("kind {} needs {}", k.as_str(), field));
         }
         let kind = device.as_ref().map(|(_, k)| *k).or(r.kind);
         let body = if let Some((b, _)) = device {
@@ -311,6 +317,7 @@ impl From<UserItem> for RawItem {
             ItemBody::Incomplete { missing } => r.missing = missing,
             ItemBody::Camera(c) => r.camera = Some(c),
             ItemBody::Light(l) => r.light = Some(l),
+            ItemBody::Stage(st) => r.stage = Some(st),
         }
         r
     }
@@ -384,6 +391,13 @@ impl UserItem {
     pub fn light(&self) -> Option<&crate::device_item::LightItem> {
         match &self.body {
             ItemBody::Light(l) => Some(l),
+            _ => None,
+        }
+    }
+    /// ステージの品
+    pub fn stage(&self) -> Option<&crate::device_item::StageItem> {
+        match &self.body {
+            ItemBody::Stage(st) => Some(st),
             _ => None,
         }
     }
@@ -715,6 +729,7 @@ impl UserCatalog {
             match &it.body {
                 ItemBody::Camera(c) => c.check(&self.sensors),
                 ItemBody::Light(l) => l.check(),
+                ItemBody::Stage(st) => st.check(),
                 _ => Ok(()),
             }
             .map_err(|e| format!("items.{k}: {e}"))?;

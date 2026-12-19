@@ -115,11 +115,14 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let (mut systems, mut spans, states) = config_sel::optimize_systems(&c, &sel)?;
     // 範囲を書いていない変数は、プロジェクトの ranges の範囲（構成ごとの状態を当てた値から）
     let src = lensbench_project::open::Source::read(&c.file).ok();
-    for w in lensbench_design::dls_spec::fill_ranges(
-        &mut vars,
-        src.as_ref().and_then(|s| s.project()),
-        &states,
-    ) {
+    let p = src
+        .as_ref()
+        .and_then(|s| s.project())
+        .map(|p| {
+            p.with_stage_ranges(|| lensbench_project::Registered::load(&c.spec().lens_catalog))
+        })
+        .transpose()?;
+    for w in lensbench_design::dls_spec::fill_ranges(&mut vars, p.as_deref(), &states) {
         eprintln!("{}", lensbench_core::i18n::warning(&w));
     }
     let s = systems[0].clone();

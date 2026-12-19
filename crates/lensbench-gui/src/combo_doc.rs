@@ -129,6 +129,8 @@ pub(crate) struct ComboDoc {
     gui_view: crate::gui_view::GuiView,
     /// 数えた版と [`ComboDoc::census`]（毎画面数え直さない）
     census_at: std::cell::Cell<Option<(u64, [usize; 3])>>,
+    /// 品のストロークを入れた範囲と、作った版・カタログ（[`ComboDoc::ranges`]。毎画面引き直さない）
+    ranges_at: std::cell::RefCell<Option<RangesAt>>,
     /// 当てた操作のうち、パネルの設定の変数の名前を付け替えるもの（id の変更・面の番号の付け替え）。
     /// `Core::follow_names` が取り出してパネルに当てる
     pub renames: Vec<lensbench_project::doc_ops::DocOp>,
@@ -203,6 +205,7 @@ impl ComboDoc {
             truth: lensbench_docedit::doc_open::empty(),
             gui_view: Default::default(),
             census_at: Default::default(),
+            ranges_at: Default::default(),
             renames: Vec::new(),
             renames_from: None,
         }
@@ -259,9 +262,28 @@ impl ComboDoc {
         &self.truth
     }
 
-    /// 動かす量の範囲（文書の正の `ranges`。毎フレーム描く表から呼ぶので、組み直しも写しもしない）
-    pub(crate) fn ranges(&self) -> &[lensbench_project::ranges::Range] {
-        &self.truth.ranges
+    /// 動かす量の範囲（文書の正の `ranges`。ステージの品を引く範囲は、最後に読んだカタログで品のストロークを
+    /// 入れたもの。品が引けなければその範囲は限りなし）。毎フレーム描く表から呼ぶので、版とカタログが同じ間は作り直さない
+    pub(crate) fn ranges(&self) -> std::rc::Rc<Vec<lensbench_project::ranges::Range>> {
+        let cat = lensbench_project::Registered::last();
+        let same = |r: &&RangesAt| {
+            r.rev == self.rev
+                && match (&r.cat, &cat) {
+                    (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+                    (None, None) => true,
+                    _ => false,
+                }
+        };
+        if let Some(r) = self.ranges_at.borrow().as_ref().filter(same) {
+            return r.ranges.clone();
+        }
+        let ranges = std::rc::Rc::new(stage_ranges(&self.truth, cat.as_deref()));
+        *self.ranges_at.borrow_mut() = Some(RangesAt {
+            rev: self.rev,
+            cat,
+            ranges: ranges.clone(),
+        });
+        ranges
     }
 
     /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）
@@ -737,6 +759,36 @@ impl ComboDoc {
             self.refocus = true;
         }
     }
+}
+
+/// [`ComboDoc::ranges`] の覚え: 作った版と、そのときのカタログ（持っておき、同じものかを比べる）
+struct RangesAt {
+    rev: u64,
+    cat: Option<std::sync::Arc<lensbench_project::Registered>>,
+    ranges: std::rc::Rc<Vec<lensbench_project::ranges::Range>>,
+}
+
+/// p の範囲の、ステージの品を引く範囲にカタログ cat の品のストロークを入れたもの（[`ComboDoc::ranges`]）。品が
+/// 引けなければ書いた側だけ（ステージの誤りは解析の range-check が出す）
+pub(crate) fn stage_ranges(
+    p: &lensbench_project::Project,
+    cat: Option<&lensbench_project::Registered>,
+) -> Vec<lensbench_project::ranges::Range> {
+    if !p.has_stage_ranges() {
+        return p.ranges.clone();
+    }
+    let mut q = p.clone();
+    if cat.is_some_and(|c| q.resolve_stage_ranges(c).is_ok()) {
+        return q.ranges;
+    }
+    p.ranges
+        .iter()
+        .map(|r| lensbench_project::ranges::Range {
+            stage: None,
+            center: None,
+            ..r.clone()
+        })
+        .collect()
 }
 
 #[cfg(test)]

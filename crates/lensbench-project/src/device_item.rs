@@ -876,3 +876,51 @@ impl LightItem {
         }
     }
 }
+
+/// ステージの品（品の欄 `stage`）: 動きの向きとストローク。プロジェクトの `ranges` が品を引くと、動かす量の範囲になる
+/// （[`crate::ranges::Range::stage`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StageItem {
+    /// 動き: `linear`（直動。ストロークと分解能は mm）か `rotary`（回転。度）
+    pub motion: StageMotion,
+    /// ストローク（端から端。直動は mm、回転は度）。省略で限りなし（回り続ける回転ステージ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel: Option<f64>,
+    /// 分解能（最小の動き。直動は mm、回転は度）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<f64>,
+}
+
+/// ステージの動き
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum StageMotion {
+    /// 直動（長さ。mm）
+    Linear,
+    /// 回転（角度。度）
+    Rotary,
+}
+
+impl StageMotion {
+    pub fn name(self) -> &'static str {
+        match self {
+            StageMotion::Linear => "linear",
+            StageMotion::Rotary => "rotary",
+        }
+    }
+}
+
+impl StageItem {
+    /// 値の誤り
+    pub fn check(&self) -> Result<(), String> {
+        for (k, v) in [("travel", self.travel), ("resolution", self.resolution)] {
+            if let Some(x) = v {
+                if !(x > 0.0 && x.is_finite()) {
+                    return Err(format!("stage {k} {x} (more than 0)"));
+                }
+            }
+        }
+        Ok(())
+    }
+}

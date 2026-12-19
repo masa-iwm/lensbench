@@ -45,10 +45,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 .with_code(lensbench_core::error::code::LENS_NOT_FOUND)
             })?;
         let item = &item;
-        if it.camera().is_some() || it.light().is_some() {
+        if it.camera().is_some() || it.light().is_some() || it.stage().is_some() {
             let (v, p) = src.name();
             return Err(format!(
-                "import {v} {p}: a camera or light source is not placed as a block"
+                "import {v} {p}: a camera, light source or stage is not placed as a block"
             )
             .into());
         }

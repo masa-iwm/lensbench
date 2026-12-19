@@ -1,5 +1,5 @@
-//! プロジェクトからカタログのカメラと光源を引く参照。検出器の `sensor` に書く `{"catalog": {"vendor", "part"}, "mode", "channel"}`
-//! と、光源（`sources`）の `catalog`。解析はカタログを引ける所（[`resolve_text`]）で参照を値に置き換えた写しを読む
+//! プロジェクトからカタログのカメラ・光源・ステージを引く参照。検出器の `sensor` に書く `{"catalog": {"vendor", "part"}, "mode", "channel"}`
+//! と、光源（`sources`）の `catalog`、範囲（`ranges`）の `stage`。解析はカタログを引ける所（[`resolve_text`]）で参照を値に置き換えた写しを読む
 //! （プロジェクトのファイルには参照のまま残る）
 
 use crate::light::Channel;
@@ -85,6 +85,21 @@ pub fn camera_item(
         .camera()
         .cloned()
         .ok_or_else(|| format!("{item} is not a camera").into())
+}
+
+/// ステージの品 r（プロジェクトの `ranges` の `stage`）
+pub fn stage_item(
+    cat: &dyn CatalogAccess,
+    r: &PartRef,
+) -> lensbench_core::Result<crate::device_item::StageItem> {
+    let item = format!("{}:{}", r.vendor, r.part);
+    let c = catalog_of(cat, r)?;
+    item_key(&c, &r.part)
+        .and_then(|k| c.items.get(k))
+        .ok_or_else(|| format!("{item}: no such item"))?
+        .stage()
+        .cloned()
+        .ok_or_else(|| format!("{item} is not a stage").into())
 }
 
 /// 光源の項目 m（鍵 `catalog` を持つ）を、品の `spectrum`・`emission` を入れた値に置き換える
@@ -176,7 +191,15 @@ fn resolve_sensors(
     Ok(())
 }
 
-/// カタログの参照があるか（センサの参照か、光源の `catalog`）
+/// 範囲がステージの品を引くか（プロジェクトの `ranges` の `stage`）
+fn has_stage_ranges(v: &Value) -> bool {
+    v.get("ranges").and_then(Value::as_array).is_some_and(|a| {
+        a.iter()
+            .any(|r| r.get("stage").is_some_and(|s| !s.is_null()))
+    })
+}
+
+/// カタログの参照があるか（センサの参照か、光源の `catalog`、範囲の `stage`）
 fn has_refs(v: &Value) -> bool {
     let sources = v.get("sources").and_then(Value::as_array).is_some_and(|a| {
         a.iter()
@@ -193,10 +216,10 @@ fn has_refs(v: &Value) -> bool {
             _ => false,
         }
     }
-    sources || sensors(v)
+    sources || sensors(v) || has_stage_ranges(v)
 }
 
-/// プロジェクトファイルの JSON text の、カメラ・光源のカタログの参照を値に置き換えた写し（参照が無ければそのまま）。
+/// プロジェクトファイルの JSON text の、カメラ・光源・ステージのカタログの参照を値に置き換えた写し（参照が無ければそのまま）。
 /// カタログは参照があるときだけ cat で引く（引けなければ誤り）。品の値の出どころの注意（読み取った QE・ガウス近似の
 /// スペクトルなど）と、出すパワーが品の最大を超える注意は notes へ
 pub fn resolve_text<'t, C: CatalogAccess>(
@@ -204,7 +227,7 @@ pub fn resolve_text<'t, C: CatalogAccess>(
     cat: impl FnOnce() -> lensbench_core::Result<C>,
     notes: &mut Vec<String>,
 ) -> lensbench_core::Result<Cow<'t, str>> {
-    if !text.contains("\"catalog\"") {
+    if !text.contains("\"catalog\"") && !text.contains("\"stage\"") {
         return Ok(Cow::Borrowed(text));
     }
     let mut v: Value = serde_json::from_str(text).map_err(|e| format!("project: {e}"))?;
@@ -226,6 +249,11 @@ pub fn resolve_value<C: CatalogAccess>(
     }
     let cat = cat()?;
     resolve_sensors(&cat, v, notes)?;
+    if has_stage_ranges(v) {
+        let mut p = crate::Project::from_json(&v.to_string())?;
+        p.resolve_stage_ranges(&cat)?;
+        v["ranges"] = serde_json::to_value(&p.ranges).expect("plain data");
+    }
     if let Some(a) = v.get_mut("sources").and_then(Value::as_array_mut) {
         for s in a {
             if let Some(m) = s

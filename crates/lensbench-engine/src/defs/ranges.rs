@@ -46,7 +46,7 @@ impl Analysis for RangeCheck {
         Meta {
             name: "range-check",
             about: "Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam",
-            help: "Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range, the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error",
+            help: "Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &RangeCheckParams) -> Result<Value> {
@@ -59,19 +59,30 @@ impl Analysis for RangeCheck {
         if a.grid < 2 {
             return Err(Error::Invalid("grid must be 2 or more".into()));
         }
-        let p = lensbench_project::Project::from_json(&text)?;
-        if p.ranges.is_empty() && p.mechanics.is_empty() {
+        let written = lensbench_project::Project::from_json(&text)?;
+        if written.ranges.is_empty() && written.mechanics.is_empty() {
             return Err(Error::Invalid(
                 "the project has no ranges and no mechanical parts".into(),
             ));
         }
+        let mut notes = Vec::new();
+        // ステージの品を引く範囲は、品のストロークを入れたもの
+        let p = if written.has_stage_ranges() {
+            let t = src.project_devices(&mut notes)?.unwrap_or(text);
+            lensbench_project::Project::from_json(&t)?
+        } else {
+            written.clone()
+        };
         let ranges: Vec<Value> = p
             .ranges
             .iter()
-            .map(|r| json!({"value": r.value, "min": r.min, "max": r.max}))
+            .zip(&written.ranges)
+            .map(|(r, w)| {
+                let stage = w.stage.as_ref().map(|s| format!("{}:{}", s.vendor, s.part));
+                json!({"value": r.value, "min": r.min, "max": r.max, "stage": stage})
+            })
             .collect();
         let (px, py) = lensbench_core::mech::pupil_grid(a.grid);
-        let mut notes = Vec::new();
         let mut rows = Vec::new();
         let mut all_ok = true;
         for case in cases(&p) {

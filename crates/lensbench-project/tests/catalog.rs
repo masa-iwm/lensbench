@@ -828,6 +828,37 @@ fn camera_qe_takes_the_ircf_transmission_when_it_does_not_include_it() {
     );
 }
 
+/// ステージの品: 動き・ストローク・分解能を読む。ストロークは 0 より大きく、種類 stage には欄 stage が要り、カメラと一緒には持てない
+#[test]
+fn stage_items_are_read_and_checked() {
+    let read = |items: &str| UserCatalog::from_json(&format!(r#"{{"items": {items}}}"#));
+    let c = read(r#"{"S": {"stage": {"motion": "linear", "travel": 25, "resolution": 0.001}}}"#)
+        .unwrap();
+    let it = &c.items["S"];
+    assert_eq!(
+        it.kind,
+        Some(lensbench_project::catalog_spec::ItemKind::Stage)
+    );
+    let st = it.stage().unwrap();
+    assert_eq!(
+        st.motion,
+        lensbench_project::device_item::StageMotion::Linear
+    );
+    assert_eq!((st.travel, st.resolution), (Some(25.0), Some(0.001)));
+    let bad = |items: &str| read(items).unwrap_err().to_string();
+    let e = bad(r#"{"S": {"stage": {"motion": "rotary", "travel": 0}}}"#);
+    assert!(e.contains("items.S") && e.contains("stage travel 0"), "{e}");
+    let e = bad(r#"{"S": {"kind": "stage"}}"#);
+    assert!(e.contains("kind stage needs stage"), "{e}");
+    let e = bad(
+        r#"{"S": {"stage": {"motion": "linear"}, "light": {"class": "led", "spectrum": {"gaussian": {"center_um": 0.5, "fwhm_um": 0.02}}, "spectrum_from": "gaussian_approx"}}}"#,
+    );
+    assert!(
+        e.contains("more than one of a camera, a light source and a stage"),
+        "{e}"
+    );
+}
+
 #[test]
 fn camera_and_source_items_are_checked_when_read() {
     let bad = |items: &str, sensors: &str| {
@@ -865,7 +896,7 @@ fn camera_and_source_items_are_checked_when_read() {
         r#"{"C": {"camera": {"sensor_model": "S"}, "mech": {"length": 10, "outer_diameter": 25}}}"#,
         s,
     );
-    assert!(e.contains("a camera or light source with"), "{e}");
+    assert!(e.contains("a camera, light source or stage with"), "{e}");
     // 1 つの数の量子効率は single_point だけ、カラーは r・g・b
     let e = bad(
         "{}",
@@ -926,22 +957,28 @@ fn camera_and_source_items_are_checked_when_read() {
     );
 }
 
+/// カメラ・ステージの品はブロックとして置けない
 #[test]
 fn camera_items_are_not_placed_as_blocks() {
-    let lbd = root().join("examples/lenses/LBD");
-    let reg = lensbench_project::Registered::load(std::slice::from_ref(&lbd)).unwrap();
-    let s = format!(
-        r#"{{"format": "lensbench-project", "format_version": 2, "name": "c", {HEAD}
-        "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 5}},
-          {{"type": "import", "id": "C", "source": {{"catalog": {{"vendor": "LB", "part": "CAM-5M-GE"}}}}}}]}}"#
-    );
-    let p: Project = serde_json::from_str(&s).unwrap();
-    let e = Env {
-        catalog: Some(&reg),
-        ..env_at(&root())
-    };
-    let err = expand(&p, &e, &ExpandOpts::default()).unwrap_err();
-    assert!(err.to_string().contains("not placed as a block"), "{err}");
+    let l = root().join("examples/lenses");
+    let reg = lensbench_project::Registered::load(&[l.join("LBD"), l.join("LBS")]).unwrap();
+    for part in ["CAM-5M-GE", "LS-25"] {
+        let s = format!(
+            r#"{{"format": "lensbench-project", "format_version": 2, "name": "c", {HEAD}
+            "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 5}},
+              {{"type": "import", "id": "C", "source": {{"catalog": {{"vendor": "LB", "part": "{part}"}}}}}}]}}"#
+        );
+        let p: Project = serde_json::from_str(&s).unwrap();
+        let e = Env {
+            catalog: Some(&reg),
+            ..env_at(&root())
+        };
+        let err = expand(&p, &e, &ExpandOpts::default()).unwrap_err();
+        assert!(
+            err.to_string().contains("not placed as a block"),
+            "{part}: {err}"
+        );
+    }
 }
 
 #[test]

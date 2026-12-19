@@ -615,9 +615,14 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
     };
     // 範囲を書いていない変数は、プロジェクトの ranges の範囲
     let src = lensbench_project::open::Source::read(&a.file).ok();
+    let p = src
+        .as_ref()
+        .and_then(|s| s.project())
+        .map(|p| p.with_stage_ranges(|| lensbench_project::Registered::load(&a.lens_catalog)))
+        .transpose()?;
     for w in lensbench_design::dls_spec::fill_ranges(
         &mut vars,
-        src.as_ref().and_then(|s| s.project()),
+        p.as_deref(),
         &names.iter().cloned().map(Some).collect::<Vec<_>>(),
     ) {
         eprintln!("{}", lensbench_core::i18n::warning(&w));
