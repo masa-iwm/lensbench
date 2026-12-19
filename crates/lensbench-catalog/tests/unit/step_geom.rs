@@ -711,3 +711,212 @@ fn hold_hint_needs_the_tied_bores_to_agree() {
         m.note
     );
 }
+
+/// x 軸の円柱の面（中心 (y, z)、x の範囲 `x`）を 1 つ書く。`#3`・`#4` は向き (1,0,0)・(0,0,1)。返すのは面の番号
+fn cyl_face_x(
+    d: &mut String,
+    id: &mut u32,
+    c: (f64, f64),
+    x: (f64, f64),
+    r: f64,
+    inward: bool,
+) -> String {
+    let n = *id;
+    let (y, z) = c;
+    *d += &format!(
+        "#{a}=CARTESIAN_POINT('',({x0},{y},{z}));\n#{b}=AXIS2_PLACEMENT_3D('',#{a},#3,#4);\n\
+#{c}=CARTESIAN_POINT('',({x1},{y},{z}));\n#{e}=AXIS2_PLACEMENT_3D('',#{c},#3,#4);\n\
+#{f}=CIRCLE('',#{b},{r});\n#{g}=CIRCLE('',#{e},{r});\n#{h}=CYLINDRICAL_SURFACE('',#{b},{r});\n\
+#{q0}=CARTESIAN_POINT('',({x0},{y},{zr}));\n#{v0}=VERTEX_POINT('',#{q0});\n#{e0}=EDGE_CURVE('',#{v0},#{v0},#{f},.T.);\n\
+#{q1}=CARTESIAN_POINT('',({x1},{y},{zr}));\n#{v1}=VERTEX_POINT('',#{q1});\n#{e1}=EDGE_CURVE('',#{v1},#{v1},#{g},.T.);\n\
+#{i}=ADVANCED_FACE('',(#{e0},#{e1}),#{h},.{o}.);\n",
+        x0 = x.0,
+        x1 = x.1,
+        zr = z + r,
+        a = n,
+        b = n + 1,
+        c = n + 2,
+        e = n + 3,
+        f = n + 4,
+        g = n + 5,
+        h = n + 6,
+        q0 = n + 10,
+        v0 = n + 11,
+        e0 = n + 12,
+        q1 = n + 13,
+        v1 = n + 14,
+        e1 = n + 15,
+        i = n + 16,
+        o = if inward { "F" } else { "T" },
+    );
+    *id += 40;
+    format!("#{}", n + 16)
+}
+
+/// ポストの上のレンズホルダー（OptoSigma の LHF-10S の形）: 最大の円はポスト（z 軸）で、素子の穴はそれに直交する
+/// x 軸にある。平行な穴に合うものが無ければ、ポストの軸に直交しその軸の近くを通る合う穴を光軸にする
+#[test]
+fn hold_hint_takes_the_bore_across_a_post() {
+    let part = |y: f64| post_holder(y);
+    let d = part(0.0);
+    let m = |hold: Option<f64>| lensbench_catalog::step::read_step(&d, hold).unwrap();
+    // 手がかりが無ければポストを光軸に読み、機構部品にならない
+    assert!(!m(None).mech, "{:?}", m(None));
+    let s = m(Some(10.0));
+    assert!(s.mech, "{s:?}");
+    assert!(
+        s.note.contains("perpendicular to the largest circle"),
+        "{}",
+        s.note
+    );
+    let f = s.frame.unwrap();
+    assert_eq!(f.holds.unwrap().diameter, 10.0, "{f:?}");
+    assert_eq!(
+        f.bores
+            .iter()
+            .map(|b| (b.z1 - b.z0, b.diameter))
+            .collect::<Vec<_>>(),
+        [(2.0, 7.0), (10.0, 10.0)]
+    );
+    assert_eq!(f.length, 12.0);
+    // ほかの合う手がかり（10.5）でも同じ（アプリが品の保持径で測り直しても同じ光軸に置く）
+    assert_eq!(m(Some(10.5)).frame, Some(f));
+    // ポストの軸から最大の円の半径より離れた所を通る直交する穴は使わない
+    assert!(
+        !lensbench_catalog::step::read_step(&part(40.0), Some(10.0))
+            .unwrap()
+            .mech
+    );
+}
+
+/// ポスト（Ø12、z −45〜10）と、高さ 15・ポストの軸から y だけ離れた x 軸の素子の穴（x 0〜2 は開口 Ø7、x 2〜12 は保持 Ø10）
+fn post_holder(y: f64) -> String {
+    post_part(&[(y, 15.0, 0.0, 2.0, 3.5), (y, 15.0, 2.0, 12.0, 5.0)])
+}
+
+/// ポスト（Ø12、z −45〜10）と、x 軸の内壁の円柱 (y, z, x0, x1, 半径) の立体
+fn post_part(holes: &[(f64, f64, f64, f64, f64)]) -> String {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n\
+#3=DIRECTION('',(1.,0.,0.));\n#4=DIRECTION('',(0.,0.,1.));\n",
+    );
+    let mut id = 100;
+    let mut fs = vec![cyl_face(
+        &mut d,
+        &mut id,
+        (0.0, 0.0),
+        (-45.0, 10.0),
+        6.0,
+        false,
+    )];
+    for h in holes {
+        fs.push(cyl_face_x(
+            &mut d,
+            &mut id,
+            (h.0, h.1),
+            (h.2, h.3),
+            h.4,
+            true,
+        ));
+    }
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+        fs.join(",")
+    );
+    d
+}
+
+/// 直交する軸の向きは、座（開口の段）が前に来る向き（STEP の座標の向きによらない）。ポストに沿って高さの違う、形の
+/// 違う 2 つの合う穴は別の軸として比べ、光軸を決めず注意を出す。最大の円の軸で機構部品に読める品は直交の穴を使わない
+#[test]
+fn hold_hint_across_a_post_orients_and_compares_axes() {
+    let read = |d: &str| lensbench_catalog::step::read_step(d, Some(10.0)).unwrap();
+    let f = read(&post_holder(0.0)).frame;
+    // 開口を x 10〜12 に置いた形でも、座は段（2）
+    let rev = read(&post_part(&[
+        (0.0, 15.0, 0.0, 10.0, 5.0),
+        (0.0, 15.0, 10.0, 12.0, 3.5),
+    ]));
+    assert!(rev.mech, "{rev:?}");
+    assert_eq!(rev.frame, f);
+    // 最大の円の軸に穴があり機構部品に読める品（ケージキューブ: 外形 Ø30 の軸に Ø23 の穴、横に Ø25.6 のポート）は、
+    // 合う穴が平行に無くても直交するポートを光軸にしない
+    let cube = {
+        let mut d = String::from(
+            "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n\
+#3=DIRECTION('',(1.,0.,0.));\n#4=DIRECTION('',(0.,0.,1.));\n",
+        );
+        let mut id = 100;
+        let fs = [
+            cyl_face(&mut d, &mut id, (0.0, 0.0), (-15.0, 15.0), 15.0, false),
+            cyl_face(&mut d, &mut id, (0.0, 0.0), (-15.0, 15.0), 11.5, true),
+            cyl_face_x(&mut d, &mut id, (0.0, 0.0), (11.5, 15.0), 12.8, true),
+        ];
+        d += &format!(
+            "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+            fs.join(",")
+        );
+        d
+    };
+    let plain = lensbench_catalog::step::read_step(&cube, None).unwrap();
+    assert!(plain.mech, "{plain:?}");
+    let hinted = lensbench_catalog::step::read_step(&cube, Some(25.4)).unwrap();
+    assert_eq!(hinted.frame, plain.frame);
+    assert!(!hinted.note.contains("perpendicular"), "{}", hinted.note);
+    // 高さ 15 と 25 に、形の違う合う穴
+    let two = read(&post_part(&[
+        (0.0, 15.0, 0.0, 2.0, 3.5),
+        (0.0, 15.0, 2.0, 12.0, 5.0),
+        (0.0, 25.0, 0.0, 8.0, 5.0),
+    ]));
+    assert!(
+        two.note
+            .contains("lie on several axes with different shapes"),
+        "{}",
+        two.note
+    );
+}
+
+/// 内ねじを螺旋の曲面で描いた板（Thorlabs の CP38T の形）: 光軸をふさぐ面が無く、両端の面に同じ径の円があり、頂点の
+/// 最小の距離がメスねじ（SM1）の内径なら、そのねじの穴とする。そのねじにねじ込む付属の輪は止め輪
+#[test]
+fn threaded_bore_drawn_without_a_cylinder() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    // 板: 外径 51.689（SM2 のオス）、厚さ 8.89
+    let outer = cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 8.89), 25.8445, false);
+    // 内ねじの面（円柱でない面）: 両端の縁の円 Ø26.111 と、山の頂の頂点（光軸から 12.8016）
+    d += "#50=CARTESIAN_POINT('',(0.,0.,0.));\n#51=AXIS2_PLACEMENT_3D('',#50,#1,#2);\n\
+#52=CARTESIAN_POINT('',(0.,0.,8.89));\n#53=AXIS2_PLACEMENT_3D('',#52,#1,#2);\n\
+#54=CIRCLE('',#51,13.0556);\n#55=CIRCLE('',#53,13.0556);\n\
+#56=CARTESIAN_POINT('',(13.0556,0.,0.));\n#57=VERTEX_POINT('',#56);\n#58=EDGE_CURVE('',#57,#57,#54,.T.);\n\
+#59=CARTESIAN_POINT('',(13.0556,0.,8.89));\n#60=VERTEX_POINT('',#59);\n#61=EDGE_CURVE('',#60,#60,#55,.T.);\n\
+#62=CARTESIAN_POINT('',(0.,12.8016,4.));\n#63=VERTEX_POINT('',#62);\n\
+#64=PLANE('',#51);\n#65=ADVANCED_FACE('',(#58,#61,#63),#64,.T.);\n";
+    d +=
+        &format!("#900=CLOSED_SHELL('',({outer},#65));\n#901=MANIFOLD_SOLID_BREP('plate',#900);\n");
+    // 付属の止め輪（SM1RR の形: 外径 26.289、内径 22.9108、板の奥の端の 2.032）
+    let ro = cyl_face(&mut d, &mut id, (0.0, 0.0), (6.858, 8.89), 13.1445, false);
+    let ri = cyl_face(&mut d, &mut id, (0.0, 0.0), (6.858, 8.89), 11.4554, true);
+    d += &format!(
+        "#910=CLOSED_SHELL('',({ro},{ri}));\n#911=MANIFOLD_SOLID_BREP('ring',#910);\nENDSEC;\n"
+    );
+    for hold in [None, Some(25.4)] {
+        let s = lensbench_catalog::step::read_step(&d, hold).unwrap();
+        assert!(s.mech, "{s:?}");
+        let f = s.frame.clone().unwrap();
+        assert_eq!(f.thread, "SM1", "{f:?}");
+        assert_eq!(f.holds.unwrap().diameter, 25.4);
+        assert_eq!(
+            f.bores
+                .iter()
+                .map(|b| (b.z0, b.z1, b.diameter))
+                .collect::<Vec<_>>(),
+            [(0.0, 8.89, 25.6032)]
+        );
+        assert_eq!(s.retaining_rings.len(), 1, "{s:?}");
+        assert_eq!(s.retaining_rings[0].inner_diameter, 22.9108);
+    }
+}

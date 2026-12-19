@@ -281,7 +281,7 @@ enum Cmd {
         /// STEP files to measure (.step, .stp)
         #[arg(required = true)]
         files: Vec<PathBuf>,
-        /// Diameter of the element the part holds [mm], as a hint for the optical axis. If the bores on the axis of the largest circle have none from 0.5 mm below to 2.6 mm above it, measure again on a fitting bore wall parallel to that axis with its center inside that circle (nearest the axis first), and take the held diameter from the fitting bores
+        /// Diameter of the element the part holds [mm], as a hint for the optical axis. If the bores on the axis of the largest circle have none from 0.5 mm below to 2.6 mm above it, measure again on a fitting bore wall parallel to that axis with its center inside that circle (nearest the axis first), or, if none fits, on one perpendicular to that axis passing within its radius (a holder on a post), and take the held diameter from the fitting bores
         #[arg(long)]
         hold: Option<f64>,
         /// Output JSON
