@@ -547,9 +547,18 @@ fn solid(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     };
     let coax = sd.coaxial();
     let mut faces = Vec::new();
+    // 通しの穴（共軸の立体で、穴が両面の光学面の中にあるときだけ。前の面の局所の円を軸に沿って後ろの面へ）
+    let holes = sd
+        .hole
+        .filter(|_| coax)
+        .and_then(|(c, rh)| hole_rings(sd, c, rh, o.profile_segments.max(32)));
+    let mut hole_edges: Vec<(Circle, Ring)> = Vec::new();
     // 前の面・後ろの面（外向きは立体の向きで −dir、+dir）
     let mut rims: Vec<(Circle, Axes, f64)> = Vec::new();
-    for (f, ax, s) in [(&sd.front, fa, -dir), (&sd.back, ba, dir)] {
+    for (k, (f, ax, s)) in [(&sd.front, fa, -dir), (&sd.back, ba, dir)]
+        .into_iter()
+        .enumerate()
+    {
         let outward = scale(ax.a, s);
         let semi = if f.semi > 0.0 { f.semi } else { sd.rim };
         let flat = Face { semi, ..f.clone() };
@@ -565,7 +574,20 @@ fn solid(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
             Some(sm) => bound_seam(e, &inner, loop_sense(s, true), sm),
             None => bound(e, &inner, loop_sense(s, true), true),
         };
-        faces.push(face(e, &[b], srf, same));
+        let mut bs = vec![b];
+        if let Some(h) = &holes {
+            // 穴の縁（面の上の点を補間した曲線。軸のまわりに反時計回り）は内側の輪郭
+            let edge = spline_edge(e, &h[k]);
+            bs.push(bound(e, &edge, loop_sense(s, false), false));
+            hole_edges.push((
+                edge,
+                Ring {
+                    ctrl: h[k].ctrl.clone(),
+                    knots: h[k].knots.clone(),
+                },
+            ));
+        }
+        faces.push(face(e, &bs, srf, same));
         if sd.rim > semi * (1.0 + 1e-12) {
             // 平らな輪
             let outer = circle(e, ax.o, ax.a, ax.x, zc, sd.rim);
@@ -604,12 +626,60 @@ fn solid(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     let b1 = bound(e, cl, true, true);
     let b2 = bound(e, ch, false, false);
     faces.push(face(e, &[b1, b2], srf, same));
+    if let [(ef, rf), (eb, rb)] = hole_edges.as_slice() {
+        // 穴の壁: 前後の穴の縁を結ぶ線織面。外向き（立体の外）は穴の軸の向きなので、外の側面と向きを逆に
+        let srf = spline_ruled(e, rf, rb);
+        let (hl, hh) = if lo_is_front { (ef, eb) } else { (eb, ef) };
+        let b1 = bound(e, hl, false, true);
+        let b2 = bound(e, hh, true, false);
+        faces.push(face(e, &[b1, b2], srf, !lo_is_front));
+    }
     let fl: Vec<String> = faces.iter().map(|x| format!("#{x}")).collect();
     let shell = e.add(format!("CLOSED_SHELL('',({}))", fl.join(",")));
     e.add(format!(
         "MANIFOLD_SOLID_BREP('{}',#{shell})",
         text(&sd.name)
     ))
+}
+
+/// 通しの穴（前の面の描く円の局所の中心 c、半径 rh）の前後の面の上の縁の曲線。前の面の点を前の面の軸に沿って
+/// 後ろの面へ移す（共軸の立体）。穴が両面の光学面（semi）の中に無いとき、どちらかの面が回転面（非球面・円錐）の
+/// ときは None（回転面の輪郭は極から縁への継ぎ目を通るので、穴が極を囲む・継ぎ目を横切ると立体が壊れる）
+fn hole_rings(sd: &Solid, c: [f64; 2], rh: f64, m: usize) -> Option<[Ring; 2]> {
+    let inside = |f: &Face| {
+        let semi = if f.semi > 0.0 { f.semi } else { sd.rim };
+        let seamless = f.semi <= 0.0 || f.is_spherical();
+        seamless && rh > 0.0 && c[0].hypot(c[1]) + rh < semi * (1.0 - 1e-9)
+    };
+    if !inside(&sd.front) || !inside(&sd.back) {
+        return None;
+    }
+    let fl = |f: &Face| Face {
+        semi: if f.semi > 0.0 { f.semi } else { sd.rim },
+        ..f.clone()
+    };
+    let (front, back) = (fl(&sd.front), fl(&sd.back));
+    let mut rings = Vec::new();
+    for k in 0..2 {
+        let q: Vec<V3> = (0..=m)
+            .map(|i| {
+                let th = std::f64::consts::TAU * (i % m) as f64 / m as f64;
+                let (x, y) = (c[0] + rh * th.cos(), c[1] + rh * th.sin());
+                let p = front.point(x, y);
+                if k == 0 {
+                    return p;
+                }
+                // 後ろの面の局所座標（描く円の中心から）での同じ軸の上の点
+                let l = mtv(&back.frame.r, sub(p, back.frame.o));
+                back.point(l[0] - back.off[0], l[1] - back.off[1])
+            })
+            .collect();
+        let (ctrl, knots) = interpolate3(&q);
+        rings.push(Ring { ctrl, knots });
+    }
+    let b = rings.pop()?;
+    let f = rings.pop()?;
+    Some([f, b])
 }
 
 /// 機構部品の輪 [z0, z1, 内側の半径, 外側の半径] の立体（外側・内側の円柱の面と両端の平面の輪）

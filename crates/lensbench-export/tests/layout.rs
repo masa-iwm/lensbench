@@ -1438,3 +1438,43 @@ fn holed_mirror_is_drawn_with_its_hole() {
     });
     assert_eq!(inside.count(), 0);
 }
+
+/// 穴あきの鏡の STEP: 平面・球面の鏡は前後の面に穴の縁の内側の輪郭、穴の壁の面が 1 つ増える。
+/// 回転面（円錐・非球面）の鏡は継ぎ目が穴を通るので穴を開けない（中心の穴でも、元と同じ形）。
+/// 立体の妥当性（BRepCheck）と体積は OpenCASCADE で別に確かめた（2026-12-19、平面・球面は穴の体積だけ減る）
+#[test]
+fn holed_mirror_step_has_the_hole() {
+    for (shape, cut) in [
+        ("", true),
+        ("\"radius\": -200, ", true),
+        ("\"radius\": -200, \"conic\": -1, ", false),
+    ] {
+        let mk = |hole: bool| {
+            project_with("P3_fold", |t| {
+                let ap = if hole {
+                    "\"aperture\": {\"type\": \"circular\", \"min\": 1.5, \"max\": 10, \"hole_dy\": 7}"
+                } else {
+                    "\"aperture\": {\"type\": \"circular\", \"max\": 10}"
+                };
+                t.replacen("\"semi\": 10\n", &format!("{shape}\"semi\": 10, {ap}\n"), 1)
+            })
+        };
+        let step_of = |s: &System| {
+            let sc = scene::build(s, &Options::default()).unwrap();
+            let mut b = Vec::new();
+            step::write_step(&mut b, &sc, &Default::default()).unwrap();
+            String::from_utf8(b).unwrap()
+        };
+        let (plain, holed) = (step_of(&mk(false)), step_of(&mk(true)));
+        let (a, b) = (check_step(&plain), check_step(&holed));
+        let n = usize::from(cut);
+        // 前後の面の内側の輪郭 2 つと、穴の壁の面（外と内の輪郭）
+        assert_eq!(b["ADVANCED_FACE"], a["ADVANCED_FACE"] + n, "{shape}");
+        assert_eq!(
+            b.get("FACE_BOUND").copied().unwrap_or(0),
+            a.get("FACE_BOUND").copied().unwrap_or(0) + 3 * n,
+            "{shape}"
+        );
+        assert_eq!(b["MANIFOLD_SOLID_BREP"], a["MANIFOLD_SOLID_BREP"]);
+    }
+}
