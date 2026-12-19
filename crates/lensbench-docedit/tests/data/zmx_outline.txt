@@ -53,6 +53,7 @@ tests/gauss_x/crossed_cyl.zmx: lens:L1 air lens:L2 air
 tests/gauss_x/cyl_rot90.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air
 tests/gauss_x/tor_mirror.zmx: mirror:M1 air
 tests/gauss_x/tor_singlet.zmx: lens:L1 air
+tests/grin/G5A/system.zmx: ! load
 tests/grin/G8A/system.zmx: ! load
 tests/grin/G8B/system.zmx: ! load
 tests/grin/G8C/system.zmx: ! load
