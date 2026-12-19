@@ -10,7 +10,7 @@ use super::{
 };
 use lensbench_step::StepFile;
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 /// 向きが平行とみなす余弦の絶対値の下限
 const PARALLEL_COS: f64 = 0.999;
@@ -246,7 +246,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         .collect();
     // 全体の円と頂点（立体が無ければ全部の実体から）
     let all: Geo = if geos.is_empty() {
-        let ids: HashSet<u64> = st.f.ids().collect();
+        let ids: BTreeSet<u64> = st.f.ids().collect();
         st.geo_of(&ids)
     } else {
         let mut g = Geo::default();

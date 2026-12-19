@@ -12,7 +12,7 @@
 
 use lensbench_step::{Arg, StepFile};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub(crate) type V3 = [f64; 3];
 
@@ -129,8 +129,7 @@ impl<'a> Step<'a> {
         // 中心が丸めでずれる STEP がある）
         let mut groups: Vec<(V3, V3, f64, f64)> = Vec::new();
         let mut ids: Vec<(u64, usize)> = Vec::new();
-        let mut keys: Vec<u64> = self.f.ids().collect();
-        keys.sort_unstable();
+        let keys: Vec<u64> = self.f.ids().collect();
         for parts in keys.iter().filter_map(|k| self.f.parts(*k)) {
             let Some(a) = parts
                 .iter()
@@ -253,9 +252,9 @@ impl<'a> Step<'a> {
         None
     }
 
-    /// id からたどれる実体
-    fn reach(&self, start: &[u64]) -> HashSet<u64> {
-        let mut seen = HashSet::new();
+    /// id からたどれる実体（番号の順に並ぶ。円・円柱の並びが回によって変わらないように）
+    fn reach(&self, start: &[u64]) -> BTreeSet<u64> {
+        let mut seen = BTreeSet::new();
         let mut st: Vec<u64> = start.to_vec();
         while let Some(i) = st.pop() {
             if !seen.insert(i) {
@@ -348,7 +347,7 @@ const SOLIDS: [&str; 3] = [
 
 impl<'a> Step<'a> {
     /// 実体の集まりの円と頂点
-    fn geo_of(&self, set: &HashSet<u64>) -> Geo {
+    fn geo_of(&self, set: &BTreeSet<u64>) -> Geo {
         let mut g = Geo::default();
         for &j in set {
             if let Some(c) = self.circle(j) {
@@ -432,16 +431,13 @@ impl<'a> Step<'a> {
 
     /// 立体を共通の座標に置く変換（組立で同じ部品を何度も使えば、その数だけ）
     fn instances(&self) -> Vec<(u64, Rigid)> {
-        let solids: Vec<u64> = {
-            let mut v: Vec<u64> = self
-                .f
-                .iter()
-                .filter(|(_, ps)| ps.iter().any(|(n, _)| SOLIDS.contains(&n.as_str())))
-                .map(|(i, _)| i)
-                .collect();
-            v.sort_unstable();
-            v
-        };
+        // 番号の順（`iter` の順）
+        let solids: Vec<u64> = self
+            .f
+            .iter()
+            .filter(|(_, ps)| ps.iter().any(|(n, _)| SOLIDS.contains(&n.as_str())))
+            .map(|(i, _)| i)
+            .collect();
         if solids.is_empty() {
             return Vec::new();
         }

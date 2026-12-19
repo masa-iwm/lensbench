@@ -138,14 +138,22 @@ impl StepFile {
         self.ents.is_empty()
     }
 
-    /// 実体の番号（並びは決まらない）
+    /// 実体の番号（小さい順。読む順で結果が変わらないように）
     pub fn ids(&self) -> impl Iterator<Item = u64> + '_ {
-        self.ents.keys().copied()
+        let mut v: Vec<u64> = self.ents.keys().copied().collect();
+        v.sort_unstable();
+        v.into_iter()
     }
 
-    /// (番号, 部分) の並び（並びは決まらない）
+    /// (番号, 部分) の並び（番号の小さい順）
     pub fn iter(&self) -> impl Iterator<Item = (u64, &[Part])> + '_ {
-        self.ents.iter().map(|(k, e)| (*k, e.parts.as_slice()))
+        let mut v: Vec<(u64, &[Part])> = self
+            .ents
+            .iter()
+            .map(|(k, e)| (*k, e.parts.as_slice()))
+            .collect();
+        v.sort_unstable_by_key(|x| x.0);
+        v.into_iter()
     }
 
     /// roots から参照で辿れる実体だけの写し（書き出しへの写しに要る分だけを持つ）
@@ -495,6 +503,23 @@ pub fn parse_args(s: &[u8], i: &mut usize) -> Vec<Arg> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 番号の並びは読む順・表の作りによらず小さい順（測る側が並びで同じ値の候補を選ぶので、回によって結果が変わらないように）
+    #[test]
+    fn ids_and_iter_are_in_number_order() {
+        let mut t = String::from("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n");
+        // 番号を飛ばし飛ばし、逆の順に書く
+        for i in (1..=200u64).rev() {
+            t.push_str(&format!("#{}=CARTESIAN_POINT('',(0.,0.,{i}.));\n", i * 7));
+        }
+        t.push_str("ENDSEC;");
+        let want: Vec<u64> = (1..=200u64).map(|i| i * 7).collect();
+        for _ in 0..5 {
+            let f = StepFile::parse(&t).unwrap();
+            assert_eq!(f.ids().collect::<Vec<_>>(), want);
+            assert_eq!(f.iter().map(|x| x.0).collect::<Vec<_>>(), want);
+        }
+    }
 
     #[test]
     fn entities_split_refs() {
