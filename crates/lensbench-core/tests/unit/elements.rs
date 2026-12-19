@@ -69,6 +69,14 @@ fn binary2_lens_reverses_and_zernike_does_not() {
     assert!((efl(&b) - efl(&e[0])).abs() > 1e-3 * efl(&e[0]).abs());
     assert!((efl(&r) - efl(&b)).abs() < 1e-9 * efl(&b).abs());
     assert_eq!(r.surfaces[0].bin2(), b.surfaces[1].bin2());
+    // 玉だけの焦点距離（カタログの一覧・入れ替えの探索が使う）にも位相の屈折力が入る
+    for x in [&b, &r] {
+        assert!(
+            (x.efl(0) - efl(&b)).abs() < 1e-9 * efl(&b).abs(),
+            "{}",
+            x.efl(0)
+        );
+    }
     // 理想レンズの面のある玉は反転しない（前後の媒質で屈折力が変わる）
     let mut q = e[0].clone();
     q.surfaces[0].form = lensbench_core::surface::Form::Paraxial {
@@ -247,6 +255,7 @@ fn lens(surfaces: Vec<Surface>) -> Element {
         from: 0,
         surfaces,
         n: Vec::new(),
+        um: Vec::new(),
         t: 0.0,
         reversed: false,
     }

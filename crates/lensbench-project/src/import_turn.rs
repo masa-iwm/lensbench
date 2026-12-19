@@ -37,6 +37,7 @@ impl FileTurn {
                 from: from.first().copied().unwrap_or(0),
                 surfaces: v,
                 n: Vec::new(),
+                um: Vec::new(),
                 t: 0.0,
                 reversed: false,
             },

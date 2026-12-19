@@ -971,6 +971,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     from: 0,
                     surfaces: v,
                     n: Vec::new(),
+                    um: Vec::new(),
                     t: 0.0,
                     reversed: false,
                 })

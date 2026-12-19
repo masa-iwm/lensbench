@@ -36,6 +36,8 @@ pub struct Element {
     /// 面の後の媒質の屈折率（面ごと・波長ごと、[`split`] で分けた系の値）。系から分けていない玉は空
     /// （[`Element::efl`] は 1 とみなす）
     pub n: Vec<Vec<f64>>,
+    /// 系の波長 [µm]（`n` の波長の並び）。空なら [`Element::abcd`] は Binary 2 の位相の屈折力を入れない
+    pub um: Vec<f64>,
     /// 空気間隔の厚さ [mm]
     pub t: f64,
     /// 反転してあるか
@@ -49,6 +51,7 @@ impl Element {
             from: 0,
             surfaces: Vec::new(),
             n: Vec::new(),
+            um: Vec::new(),
             t,
             reversed: false,
         }
@@ -99,6 +102,15 @@ impl Element {
                 _ if s.is_coord_break() => 0.0,
                 Action::Paraxial { f, .. } => 1.0 / f,
                 Action::User(u) => u.map_or(0.0, |u| u.instance().paraxial_power()),
+                // Binary 2 の位相の 2 次の項（系の近軸の追跡と同じ）: n′u′ に (λ/2π)·2·order·a₁/norm²·y を足す
+                Action::Binary2(Some(b)) => {
+                    let a = b.coef.first().copied().unwrap_or(0.0);
+                    let dphi = self.um.get(w).map_or(0.0, |um| {
+                        um * 1e-3 / (2.0 * std::f64::consts::PI) * b.order * 2.0 * a
+                            / (b.norm * b.norm)
+                    });
+                    (n1 - n0) * s.c - dphi
+                }
                 _ => (n1 - n0) * s.c,
             };
             m = mul(&[[1.0, 0.0], [-p, 1.0]], &m);
@@ -191,6 +203,7 @@ pub fn split_any(s: &System) -> Vec<Element> {
             from: j,
             surfaces: v,
             n: (j..=k).map(|i| s.n(i).to_vec()).collect(),
+            um: s.wavelengths.clone(),
             t: 0.0,
             reversed: false,
         });
