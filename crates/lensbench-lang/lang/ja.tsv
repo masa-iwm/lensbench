@@ -1305,6 +1305,7 @@ join to {splitter}: the way back can't pass a join	{splitter} への合流: 復�
 join to {splitter}: a join must be the last block of its list	{splitter} への合流: 合流はブロックの並びの最後に置きます
 join to {id}: no BS {id} is placed on a path that doesn't go through a join	{id} への合流: 合流を通らない経路に BS {id} が置かれていません
 join to {id}: BS {id} is OFF	{id} への合流: BS {id} は OFF です
+item {item}: an item with a join can be placed only once in another item	品 {item}: 合流を持つ品は、ほかの品の中には 1 か所だけ置けます
 BS {id}: the beam doesn't head into port {name}	BS {id}: 光束が口 {name} へ向かっていません
 BS {id}: at can't be used with decenter or tilt	BS {id}: at は偏心・チルトと一緒に使えません
 BS {id}: a BS placed with at can't be inside a decentered or tilted block, or one kept as air	BS {id}: at で置いた BS は、偏心・チルトしたブロックや空気で残すブロックの中に置けません

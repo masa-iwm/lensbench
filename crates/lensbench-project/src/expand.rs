@@ -459,10 +459,12 @@ pub(crate) fn expand_body(
     face_sites(&p.blocks, &mut sites);
     let mut c = Ctx {
         env,
+        project: p,
         axis_wave: crate::prism::axis_wave(p),
         cache,
         base: env.base.clone(),
         loading: within.to_vec(),
+        item_at: Vec::new(),
         outer: within.len(),
         sf: Vec::new(),
         map: Vec::new(),
@@ -477,7 +479,7 @@ pub(crate) fn expand_body(
         coats: HashMap::new(),
         nstop: 0,
         gaps: Vec::new(),
-        split: mode.split_state(p, env, cache, within, path, search)?,
+        split: mode.split_state(path, search)?,
         turn: TurnState::new(p),
         media: HashMap::new(),
         prisms: Default::default(),

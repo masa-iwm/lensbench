@@ -442,3 +442,217 @@ fn block_frames_reach_mirrors_on_every_arm() {
     let fr = lensbench_project::block_frames(&p, &env(), None).unwrap();
     assert_eq!(fr.keys().collect::<Vec<_>>(), ["M1", "M2"]);
 }
+
+/// 品（ユーザーカタログの項目）の中のマッハツェンダーを、外のマッハツェンダーの BS2 の反射の口に置く。外の合流の先
+/// （BS2）は最初の経路で集まるが、品の中の合流の先（品の BS2）はその後の経路でしか集まらない。置き方を集めるのを外の
+/// 合流の先だけで打ち切らず、品の中の合流も、ほかの経路で置いた品の BS2 の置き方で展開できる
+#[test]
+fn a_join_inside_a_catalog_item_finds_its_bs() {
+    let dir = std::env::temp_dir().join(format!("lb_join_item_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let inner = serde_json::to_string(&mz(-45.0, "ideal").blocks[2])
+        .unwrap()
+        .replace("\"BS1\"", "\"I1\"")
+        .replace("\"BS2\"", "\"I2\"")
+        .replace("\"M1\"", "\"N1\"")
+        .replace("\"M2\"", "\"N2\"");
+    let cat = dir.join("mz.json");
+    std::fs::write(
+        &cat,
+        format!(r#"{{"items": {{"MZ": {{"glass_catalogs": ["SCHOTT"], "blocks": [{inner}]}}}}}}"#),
+    )
+    .unwrap();
+    let item: lensbench_project::Block = serde_json::from_str(&format!(
+        r#"{{"type": "import", "source": {{"user": {{"path": {:?}, "item": "MZ"}}}}}}"#,
+        cat.to_string_lossy()
+    ))
+    .unwrap();
+    let mut p = mz(-45.0, "ideal");
+    match &mut p.blocks[2] {
+        lensbench_project::Block::Splitter { spec, .. } => match &mut spec.ports.b[3] {
+            lensbench_project::Block::Splitter { spec, .. } => spec.ports.c.push(item),
+            _ => panic!("BS2 is the fourth block of BS1's port b"),
+        },
+        _ => panic!("BS1 is the third block"),
+    }
+    let mut ps = lensbench_project::paths(&p, &env()).unwrap();
+    ps.sort();
+    assert_eq!(
+        ps,
+        ["RR", "RTRR", "RTRT", "RTTR", "RTTT", "TRRR", "TRRT", "TRTR", "TRTT", "TT"],
+        "{ps:?}"
+    );
+    for q in &ps {
+        sys(&p, q);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 合流が品の中にしか無くても、合流の経路を展開でき、品の中の合流の先（品の BS2）が集まれば置き方を集めるのを打ち切る: 品の BS2 の
+/// 反射の口の BS3 は後の経路でしか通らないので、打ち切れば集まらない（全部たどれば集まる）
+#[test]
+fn a_join_inside_an_item_stops_early() {
+    let dir = std::env::temp_dir().join(format!("lb_join_stop_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bs = |id: &str, ports: &str| {
+        format!(
+            r#"{{"type": "splitter", "id": "{id}", "form": "ideal", "size": 10, "thickness": 3, "glass": "N-BK7", "semi": 12 {ports}}}"#
+        )
+    };
+    let air = r#"{"type": "air", "t": 30}"#;
+    let bs2 = bs(
+        "BS2",
+        &format!(
+            r#", "ports": {{"b": [{air}], "c": [{air}, {}]}}"#,
+            bs("BS3", "")
+        ),
+    );
+    let bs1 = bs(
+        "BS1",
+        &format!(
+            r#", "ports": {{"b": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {{"semi": 15}}}},
+                  {{"type": "air", "t": 50}}, {bs2}],
+            "c": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M2", "fold": [-45, 0], "surface": {{"semi": 15}}}},
+                  {{"type": "air", "t": 50}}, {{"type": "join", "splitter": "BS2", "port": "d"}}]}}"#
+        ),
+    );
+    std::fs::write(
+        dir.join("mz.json"),
+        format!(r#"{{"items": {{"MZ": {{"glass_catalogs": ["SCHOTT"], "blocks": [{bs1}]}}}}}}"#),
+    )
+    .unwrap();
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.6328}], "glass_catalogs": ["SCHOTT"],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 20},
+                       {"type": "import", "source": {"user": {"path": "mz.json", "item": "MZ"}}}]}"#,
+    )
+    .unwrap();
+    let env = Env {
+        base: dir.clone(),
+        ..env()
+    };
+    let has = |all: bool, id: &str| {
+        lensbench_project::splitter::splitter_place_keys(&p, &env, all)
+            .unwrap()
+            .iter()
+            .any(|k| k.contains("#MZ@") && k.ends_with(&format!("/{id}")))
+    };
+    assert!(has(false, "BS2") && has(true, "BS2"));
+    assert!(has(true, "BS3"));
+    // 合流が品の中にしか無くても、合流の経路は展開できる
+    let mut ps = lensbench_project::paths(&p, &env).unwrap();
+    ps.sort();
+    assert_eq!(ps, ["RR", "RTR", "RTT", "TRR", "TRT", "TT"], "{ps:?}");
+    for q in &ps {
+        let o = ExpandOpts {
+            path: Some(q),
+            ..Default::default()
+        };
+        expand(&p, &env, &o).unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
+    assert!(!has(false, "BS3"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 品の中のマッハツェンダーの品 MZ と、中身が同じ別の項目 MZB を書いたカタログ（試験のフォルダ dir に）
+fn twin_items(dir: &std::path::Path) {
+    let inner = serde_json::to_string(&mz(-45.0, "ideal").blocks[2]).unwrap();
+    std::fs::write(
+        dir.join("mz.json"),
+        format!(
+            r#"{{"items": {{"MZ": {{"glass_catalogs": ["SCHOTT"], "blocks": [{inner}]}},
+                           "MZB": {{"glass_catalogs": ["SCHOTT"], "blocks": [{inner}]}}}}}}"#
+        ),
+    )
+    .unwrap();
+}
+
+/// 同じ品を 2 か所に置いても、それぞれの品の中の合流はその品の BS へ入る（BS の鍵は品を置いた所で分ける）: 外の
+/// BS の透過の口に品 MZ、反射の口に鏡で折り返してもう 1 つ置いた系が、2 つ目を中身の同じ別の項目 MZB にした系と、
+/// 経路の一覧と全部の経路の面で同じ（鏡の向きは、腕が平行な −45° と、2 つ目の品の合流の向きが違う 45°）
+#[test]
+fn the_same_item_twice_joins_its_own_bs() {
+    let dir = std::env::temp_dir().join(format!("lb_join_twice_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    twin_items(&dir);
+    let env = Env {
+        base: dir.clone(),
+        ..env()
+    };
+    for fold in [-45.0, 45.0] {
+        let mk = |second: &str| {
+            Project::from_json(&format!(
+                r#"{{"wavelengths": [{{"um": 0.6328}}], "glass_catalogs": ["SCHOTT"],
+                "aperture": {{"type": "epd", "value": 4}},
+                "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}},
+                  {{"type": "splitter", "id": "B0", "form": "ideal", "size": 10, "thickness": 3, "glass": "N-BK7", "semi": 12,
+                    "ports": {{"b": [{{"type": "air", "t": 40}}, {{"type": "import", "source": {{"user": {{"path": "mz.json", "item": "MZ"}}}}}}],
+                              "c": [{{"type": "air", "t": 77}}, {{"type": "mirror", "id": "MX", "fold": [{fold}, 0], "surface": {{"semi": 15}}}},
+                                    {{"type": "air", "t": 40}}, {{"type": "import", "source": {{"user": {{"path": "mz.json", "item": "{second}"}}}}}}]}}}}]}}"#
+            ))
+            .unwrap()
+        };
+        let (a, b) = (mk("MZ"), mk("MZB"));
+        let mut pa = lensbench_project::paths(&a, &env).unwrap_or_else(|e| panic!("{fold}: {e}"));
+        let mut pb = lensbench_project::paths(&b, &env).unwrap();
+        pa.sort();
+        pb.sort();
+        assert_eq!(pa, pb, "{fold}");
+        assert_eq!(pa.len(), 8, "{fold}: {pa:?}");
+        for q in &pb {
+            let o = ExpandOpts {
+                path: Some(q),
+                ..Default::default()
+            };
+            let sa = expand(&a, &env, &o).map(|r| format!("{:?}", r.system.surfaces));
+            let sb = expand(&b, &env, &o)
+                .map(|r| format!("{:?}", r.system.surfaces).replace("MZB", "MZ"));
+            let (sa, sb) = (
+                sa.unwrap_or_else(|e| panic!("{fold} {q}: {e}")),
+                sb.unwrap_or_else(|e| panic!("{fold} {q}: {e}")),
+            );
+            assert!(sa == sb, "{fold} {q}: the second MZ differs from MZB");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 品の中の品は置いた所を分けないので、合流を持つ品を、ほかの品の中の 2 か所に置くと誤り
+#[test]
+fn an_item_with_a_join_is_placed_once_in_an_item() {
+    let dir = std::env::temp_dir().join(format!("lb_join_twice_in_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    twin_items(&dir);
+    let item = r#"{"type": "import", "source": {"user": {"path": "mz.json", "item": "MZ"}}}"#;
+    std::fs::write(
+        dir.join("outer.json"),
+        format!(
+            r#"{{"items": {{"TWO": {{"glass_catalogs": ["SCHOTT"], "blocks": [
+                {{"type": "splitter", "id": "B0", "form": "ideal", "size": 10, "thickness": 3, "glass": "N-BK7", "semi": 12,
+                  "ports": {{"b": [{{"type": "air", "t": 30}}, {item}], "c": [{{"type": "air", "t": 30}}, {item}]}}}}]}}}}}}"#
+        ),
+    )
+    .unwrap();
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.6328}], "glass_catalogs": ["SCHOTT"],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 20},
+                       {"type": "import", "source": {"user": {"path": "outer.json", "item": "TWO"}}}]}"#,
+    )
+    .unwrap();
+    let env = Env {
+        base: dir.clone(),
+        ..env()
+    };
+    let o = ExpandOpts {
+        path: Some("RRR"),
+        ..Default::default()
+    };
+    let e = expand(&p, &env, &o).unwrap_err().to_string();
+    assert!(
+        e.contains("an item with a join can be placed only once in another item"),
+        "{e}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -573,6 +573,9 @@ pub(crate) struct SplitInfo {
     plevels: Vec<Level>,
     spec: Arc<SplitterSpec>,
     id: String,
+    /// 写した並び・腕のブロック（アドレス）ごとの木の位置（ほかの展開で集めた置き方で合流したときも、腕に置いた品の
+    /// 置いた所（`item_at`）が元のブロックと同じになるように）
+    nodes: Arc<std::collections::HashMap<usize, crate::expand::NodePath>>,
 }
 
 /// 今たどっている並びの段
@@ -605,9 +608,10 @@ pub(crate) struct SplitState {
     pub rings: usize,
     /// strict で輪の周回が [`RING_TRIPS`] を超えた（[`paths`] の一覧に入れない）
     pub over: bool,
-    /// 合流（[`Block::Join`]）の先の BS の置き方（ほかの経路でたどったもの、鍵ごと）
-    pub(crate) places: Arc<std::collections::HashMap<String, SplitInfo>>,
-    /// BS の置き方を集める（合流で経路を終える。[`splitter_places`]）
+    /// 合流（[`Block::Join`]）の先の BS の置き方（ほかの経路でたどったもの、鍵ごと）。最初に合流で要ったときに集める
+    /// （合流は取り込んだ品の中にもありうるので、木を見て前もって集めるかを決めない）
+    pub(crate) places: Option<Arc<std::collections::HashMap<String, SplitInfo>>>,
+    /// BS の置き方を集める（合流で経路を終える。[`join_places::splitter_places`]）
     pub(crate) collect:
         Option<Rc<std::cell::RefCell<std::collections::HashMap<String, SplitInfo>>>>,
 }
@@ -633,13 +637,25 @@ pub(crate) fn parse_path(s: &str) -> lensbench_core::Result<Vec<bool>> {
         .collect()
 }
 
+mod join_places;
+
+/// BS の鍵の、品の前置き（品のファイル・項目・置いた所 at）
+fn item_key(l: &crate::Loading, item: &str, at: &str) -> String {
+    format!("{}#{item}@{at}/", l.file.display())
+}
+pub use join_places::splitter_frames;
+#[doc(hidden)]
+pub use join_places::splitter_place_keys;
+pub(crate) use join_places::splitter_places_cached;
+
 impl<'a, 'b> Ctx<'a, 'b> {
     fn split_key(&self, id: &str) -> String {
         let mut k = String::new();
-        for l in &self.loading[self.outer..] {
-            if let Some(it) = &l.item {
-                k.push_str(&format!("{}#{it}/", l.file.display()));
-            }
+        let items = self.loading[self.outer..]
+            .iter()
+            .filter_map(|l| Some((l, l.item.as_ref()?)));
+        for ((l, it), at) in items.zip(&self.item_at) {
+            k.push_str(&item_key(l, it, at));
         }
         k.push_str(id);
         k
@@ -1032,6 +1048,15 @@ impl<'a, 'b> Ctx<'a, 'b> {
         ] {
             self.alias_nodes(a, b);
         }
+        let mut nodes = std::collections::HashMap::new();
+        for l in [
+            &parent[..],
+            &spec_copy.ports.b,
+            &spec_copy.ports.c,
+            &spec_copy.ports.d,
+        ] {
+            self.copy_nodes(l, &mut nodes);
+        }
         self.split.info.insert(
             key.clone(),
             SplitInfo {
@@ -1044,6 +1069,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 plevels: self.split.levels.clone(),
                 spec: spec_copy,
                 id: id.to_string(),
+                nodes: Arc::new(nodes),
             },
         );
         if !place.on {
@@ -1081,7 +1107,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         Ok(())
     }
 
-    /// BS の置き方を集める（[`splitter_places`] の間だけ。最初にたどった置き方）
+    /// BS の置き方を集める（[`join_places::splitter_places`] の間だけ。最初にたどった置き方）
     fn collect_place(&mut self, key: &str) {
         if let Some(c) = &self.split.collect {
             c.borrow_mut()
@@ -1108,12 +1134,24 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 );
             }
         } else {
-            let Some(info) = self.split.places.get(&key).cloned() else {
+            if self.split.places.is_none() {
+                let within = &self.loading[..self.outer];
+                self.split.places = Some(splitter_places_cached(
+                    self.project,
+                    self.env,
+                    self.cache,
+                    within,
+                )?);
+            }
+            let places = self.split.places.as_ref().expect("collected above");
+            let Some(info) = places.get(&key).cloned() else {
                 return Err(format!(
                     "join to {id}: no BS {id} is placed on a path that doesn't go through a join"
                 )
                 .into());
             };
+            self.nodes
+                .extend(info.nodes.iter().map(|(k, v)| (*k, v.clone())));
             self.split.info.insert(key.clone(), info);
         }
         let info = self.split.info[&key].clone();
@@ -1245,7 +1283,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
 /// 展開のしかた（合流の先の BS の置き方）
 #[derive(Clone)]
 pub(crate) enum Mode {
-    /// ふつう（合流があれば、先に BS の置き方を集める）
+    /// ふつう（合流があれば、BS の置き方を集めて使う）
     Normal,
     /// BS の置き方を集める（合流で経路を終える）
     Collect(Rc<std::cell::RefCell<std::collections::HashMap<String, SplitInfo>>>),
@@ -1255,22 +1293,12 @@ impl Mode {
     /// 展開の始めの BS の状態
     pub(crate) fn split_state(
         &self,
-        p: &crate::Project,
-        env: &crate::Env,
-        cache: Option<&crate::SourceCache>,
-        within: &[crate::Loading],
         path: Option<&str>,
         strict: bool,
     ) -> lensbench_core::Result<SplitState> {
         Ok(SplitState {
             path: parse_path(path.unwrap_or(""))?,
             strict,
-            places: match self {
-                Mode::Normal if has_join(&p.blocks) => {
-                    splitter_places_cached(p, env, cache, within)?
-                }
-                _ => Default::default(),
-            },
             collect: match self {
                 Mode::Collect(c) => Some(c.clone()),
                 Mode::Normal => None,
@@ -1309,142 +1337,6 @@ pub(crate) fn expand_mode(
     .map_err(|error| crate::ExpandError {
         error,
         block: failed.map(|n| crate::BlockAt::new(&p.blocks, n)),
-    })
-}
-
-/// BS の置き方（[`splitter_places`]）を cache に覚えて使い回す（合流のある系は展開のたびに置き方が要るので、
-/// 経路を全部展開する呼び手（[`paths`]・場面の展開）では経路の数の 2 乗の展開になっていた）。覚える鍵は
-/// プロジェクトの中身・環境（基準のフォルダ・ガラスのフォルダ）・外側の展開。集める間に読んだファイルの更新の印が
-/// 変わっていれば集め直す。cache が無ければ毎回集める。当てた光束の `turn`（ファイルに書かない）・経路は外して集める
-pub(crate) fn splitter_places_cached(
-    p: &crate::Project,
-    env: &crate::Env,
-    cache: Option<&crate::SourceCache>,
-    within: &[crate::Loading],
-) -> lensbench_core::Result<Arc<std::collections::HashMap<String, SplitInfo>>> {
-    // BS の置き方はブロックの木で決まる（光束の `turn` で戻る経路では BS を通らないことがある）ので、turn を外して
-    // 集める。経路は集めるときに 1 本ずつ渡すので、プロジェクトの経路も外す（光束ごとの展開で置き方を使い回せる）
-    let plain;
-    let p = if !p.turn.is_empty() || p.path.is_some() {
-        plain = crate::Project {
-            turn: Vec::new(),
-            path: None,
-            ..p.clone()
-        };
-        &plain
-    } else {
-        p
-    };
-    let Some(c) = cache else {
-        return Ok(Arc::new(splitter_places(p, env, None, within, false)?));
-    };
-    let key = places_key(p, env, within);
-    if let Some(got) = c.places_get(&key) {
-        return Ok(got);
-    }
-    let (got, read) =
-        lensbench_core::vfs::recording_stamps(|| splitter_places(p, env, Some(c), within, false));
-    let got = Arc::new(got?);
-    c.places_put(key, read, got.clone());
-    Ok(got)
-}
-
-/// [`splitter_places_cached`] の鍵
-fn places_key(p: &crate::Project, env: &crate::Env, within: &[crate::Loading]) -> String {
-    let mut k = serde_json::to_string(p).unwrap_or_default();
-    k.push_str(&format!("\n{:?}\n{:?}\n", env.base, env.glass_dirs));
-    for l in within {
-        k.push_str(&format!("{l}\n"));
-    }
-    k
-}
-
-/// 合流（[`Block::Join`]）の先の BS の置き方: 合流で経路を終えて経路を全部たどり、BS ごとに最初に置いた置き方を集める。
-/// 合流の先の BS（木の中の合流の `splitter`）が全部集まれば、残りの経路はたどらない（深さ優先の順は同じなので、
-/// 集まる置き方は全部たどったときと同じ。合流の先でない BS の置き方は使わない）。all なら全部の経路をたどる
-pub(crate) fn splitter_places(
-    p: &crate::Project,
-    env: &crate::Env,
-    cache: Option<&crate::SourceCache>,
-    within: &[crate::Loading],
-    all: bool,
-) -> lensbench_core::Result<std::collections::HashMap<String, SplitInfo>> {
-    let mut want = Vec::new();
-    if !all {
-        join_targets(&p.blocks, &mut want);
-    }
-    let col = Rc::new(std::cell::RefCell::new(std::collections::HashMap::new()));
-    let mut todo = vec![String::new()];
-    let mut n = 0;
-    while let Some(q) = todo.pop() {
-        n += 1;
-        if n > 1024 {
-            return Err("more than 1024 paths".into());
-        }
-        let mode = Mode::Collect(col.clone());
-        if let Ok(crate::expand::Walk::Need) =
-            expand_mode(p, env, Some(&q), true, cache, within, mode)
-        {
-            todo.push(format!("{q}R"));
-            todo.push(format!("{q}T"));
-        }
-        if !want.is_empty() && want.iter().all(|w| col.borrow().contains_key(w)) {
-            break;
-        }
-    }
-    let out = col.borrow().clone();
-    Ok(out)
-}
-
-/// プロジェクトの木の BS ごとの大域の置き方（[`At`]、BS の id → 置き方）。BS を大域に置く（`at`）ときに、今の
-/// 置き方から始めるため（この値を `at` に書き、BS の偏心・傾きを外すと、BS は同じ所に置かれる）。どの経路でも
-/// 通らない BS は無い
-pub fn splitter_frames(
-    p: &crate::Project,
-    env: &crate::Env,
-    cache: Option<&crate::SourceCache>,
-) -> lensbench_core::Result<std::collections::BTreeMap<String, At>> {
-    let got = splitter_places(p, env, cache, &[], true)?;
-    Ok(got
-        .into_iter()
-        .map(|(k, v)| {
-            let tilt =
-                lensbench_core::math::xyz_angles(&v.s.1)
-                    .map(|a| if a.abs() < 1e-12 { 0.0 } else { a });
-            (k, At { o: v.s.0, tilt })
-        })
-        .collect())
-}
-
-/// ブロックの木の合流の先の BS の id（並びの中の順、重なりなし）
-fn join_targets(blocks: &[Block], out: &mut Vec<String>) {
-    for b in blocks {
-        match b {
-            Block::Join { splitter, .. } => {
-                if !out.contains(splitter) {
-                    out.push(splitter.clone());
-                }
-            }
-            Block::Group { blocks, .. } => join_targets(blocks, out),
-            Block::Splitter { spec, .. } => {
-                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                    join_targets(l, out);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// ブロックの木に合流があるか
-pub(crate) fn has_join(blocks: &[Block]) -> bool {
-    blocks.iter().any(|b| match b {
-        Block::Join { .. } => true,
-        Block::Group { blocks, .. } => has_join(blocks),
-        Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
-            .iter()
-            .any(|l| has_join(l)),
-        _ => false,
     })
 }
 

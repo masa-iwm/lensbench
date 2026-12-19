@@ -104,10 +104,12 @@ pub fn block_item(
     };
     let mut c = Ctx {
         env,
+        project: p,
         axis_wave: crate::prism::axis_wave(p),
         cache: None,
         base: env.base.clone(),
         loading: Vec::new(),
+        item_at: Vec::new(),
         outer: 0,
         sf: Vec::new(),
         map: Vec::new(),
@@ -122,7 +124,11 @@ pub fn block_item(
         coats: HashMap::new(),
         nstop: 0,
         gaps: Vec::new(),
-        split: SplitState::default(),
+        // 1 つのブロックだけの面: 合流の先の BS の置き方は集めない（合流は誤りになる）
+        split: SplitState {
+            places: Some(Default::default()),
+            ..Default::default()
+        },
         turn: Default::default(),
         media: HashMap::new(),
         prisms: Default::default(),

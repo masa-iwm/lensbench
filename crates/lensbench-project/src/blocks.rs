@@ -67,12 +67,17 @@ impl<'a> Env<'a> {
 
 pub(crate) struct Ctx<'a, 'b> {
     pub(crate) env: &'a Env<'b>,
+    /// 展開しているプロジェクト（合流の先の BS の置き方を集めるため）
+    pub(crate) project: &'a Project,
     pub(crate) cache: Option<&'a SourceCache>,
     /// 相対パスの基準（ユーザーカタログの項目の中ではカタログのフォルダ）
     pub(crate) base: PathBuf,
     /// 展開中のファイル・ユーザーカタログの項目（外側の展開から受けたものが先）。品と取り込んだプロジェクトの
     /// 両方の循環をここで見つける
     pub(crate) loading: Vec<Loading>,
+    /// loading の品（この展開で積んだもの）ごとの、品を置いた所（取り込みのブロックの木の道。品の中の品は空）。
+    /// BS の鍵（`split_key`）で、同じ品を置いた所を分ける
+    pub(crate) item_at: Vec<String>,
     /// loading のうち外側の展開から受けた数（この展開で積んだ項目は後ろ）
     pub(crate) outer: usize,
     pub(crate) sf: Vec<Surface>,
@@ -279,6 +284,36 @@ impl<'a, 'b> Ctx<'a, 'b> {
             self.leaf.pop();
         }
         r
+    }
+
+    /// 品を取り込むブロック b を置いた所（[`Self::item_at`]）
+    pub(crate) fn item_place(&self, b: &Block) -> String {
+        self.nodes
+            .get(&(b as *const Block as usize))
+            .map(|n| format!("{n:?}"))
+            .unwrap_or_default()
+    }
+
+    /// 並び v のブロック（入れ子の群・BS の腕も）の木の位置を out に写す
+    pub(crate) fn copy_nodes(
+        &self,
+        v: &[Block],
+        out: &mut HashMap<usize, crate::expand::NodePath>,
+    ) {
+        for b in v {
+            if let Some(n) = self.nodes.get(&(b as *const Block as usize)) {
+                out.insert(b as *const Block as usize, n.clone());
+            }
+            match b {
+                Block::Group { blocks, .. } => self.copy_nodes(blocks, out),
+                Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        self.copy_nodes(l, out);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// 写したブロックの並び copy（from の写し）の各ブロックを、元と同じ木の位置にする（入れ子の群・BS の腕も）
@@ -628,8 +663,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let (g, dir, key) = self.user_group(b)?;
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
+                self.item_at.push(self.item_place(b));
                 let start = self.sf.len();
                 let r = self.back_block(&g);
+                self.item_at.pop();
                 self.loading.pop();
                 self.base = base;
                 r?;
@@ -1328,11 +1365,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
+                self.item_at.push(self.item_place(b));
                 let start = self.sf.len();
                 // 品の群は取り込みのブロックの所に置く: 群の中の玉で光束の turn の戻る道が群の前へ出たら、取り込みの前の
                 // ブロック（siblings の idx より前）を戻る。群の範囲（turn.left）と id は取り込みのブロックの展開が覚える
                 let r = self.in_node(&g, |c| c.block_inner(&g, siblings, idx));
                 self.turn.alias = None;
+                self.item_at.pop();
                 self.loading.pop();
                 self.base = base;
                 r?;
