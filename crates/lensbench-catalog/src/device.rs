@@ -33,11 +33,17 @@ pub fn camera_specs(c: &CameraItem, sensors: &BTreeMap<String, SensorSpec>) -> M
         "sensor_diag_mm".into(),
         json!((s.diagonal_mm() * 1000.0).round() / 1000.0),
     );
-    let (peak, _) = s.qe.peak();
-    if peak.is_finite() {
-        m.insert("qe_peak".into(), json!(peak));
+    if let Some(q) = &s.qe {
+        let (peak, _) = q.peak();
+        if peak.is_finite() {
+            m.insert("qe_peak".into(), json!(peak));
+        }
     }
-    m.insert("qe_from".into(), json!(s.qe_from.name()));
+    // QE の資料が無い品は none（一覧の「QE なし」の印）
+    m.insert(
+        "qe_from".into(),
+        json!(s.qe_from.as_ref().map_or("none", QeFrom::name)),
+    );
     if let Ok(Some((_, md))) = c.mode_of(None) {
         m.insert("full_well".into(), json!(md.full_well));
         m.insert("read_noise".into(), json!(md.read_noise));
@@ -58,9 +64,9 @@ pub fn camera_specs(c: &CameraItem, sensors: &BTreeMap<String, SensorSpec>) -> M
 /// （`single_point`）は測った波長の 1 行の表にする（ほかの波長の `qe@` には当たらない）
 pub fn qe_row(c: &CameraItem, sensors: &BTreeMap<String, SensorSpec>) -> Option<Value> {
     let s = c.sensor_spec(sensors).ok()?;
-    Some(match &s.qe {
+    Some(match s.qe.as_ref()? {
         SensorQe::One(Qe::Flat(q)) => match s.qe_from {
-            QeFrom::SinglePoint { um } => json!({ "": [[um, q]] }),
+            Some(QeFrom::SinglePoint { um }) => json!({ "": [[um, q]] }),
             // 検査で single_point だけに限っている
             _ => return None,
         },

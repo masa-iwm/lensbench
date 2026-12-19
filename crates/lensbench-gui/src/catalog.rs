@@ -176,7 +176,7 @@ impl LensRow {
             _ => &["coating", "wavelength_nm"],
         };
         let specs = self.specs();
-        let mut out: Vec<String> = Vec::new();
+        let mut out = devices::spec_limit(&specs);
         for k in first {
             if let Some((_, v)) = specs.iter().find(|(n, _)| n == k) {
                 out.push(spec_text(k, v));

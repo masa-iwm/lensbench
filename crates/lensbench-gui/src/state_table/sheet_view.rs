@@ -384,14 +384,22 @@ impl Sheet for McSheet<'_> {
                     .collect(),
                 false,
             ),
-            Val::Part(p) => Cell::list(
-                part_text(p.as_ref()),
-                self.parts(it)
-                    .iter()
-                    .map(|p| (p.name(), String::new()))
-                    .collect(),
-                false,
-            ),
+            Val::Part(p) => {
+                // QE の無いカメラ・幅の無い光源は印を候補の説明と升の説明に
+                let limit = |p: &Part| self.devs.find(&p.vendor, &p.part).and_then(|d| d.limit());
+                let cell = Cell::list(
+                    part_text(p.as_ref()),
+                    self.parts(it)
+                        .iter()
+                        .map(|p| (p.name(), limit(p).unwrap_or_default().to_string()))
+                        .collect(),
+                    false,
+                );
+                match p.as_ref().and_then(limit) {
+                    Some(m) => cell.tip(m),
+                    None => cell,
+                }
+            }
             Val::Unknown => Cell::text("").hint("—").tip(tr(
                 "The base value is read from the built system; select Base once to read it",
             )),

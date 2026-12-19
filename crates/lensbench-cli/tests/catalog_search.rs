@@ -333,12 +333,36 @@ fn camera_and_source_items() {
     ]);
     assert!(ok, "{out}");
     let v: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(parts(&v), ["LED-530", "SLD-840"]);
+    assert_eq!(parts(&v), ["LD-785-NOM", "LED-530", "SLD-840"]);
+    // QE の無いカメラは qe_from none、公称の波長だけの光源は spectrum_from nominal（幅 fwhm_nm は無い）
+    let (ok, out) = cli(&[
+        "catalog-search",
+        "examples/lenses/LBD",
+        "--spec",
+        "qe_from=none",
+        "--json",
+    ]);
+    assert!(ok, "{out}");
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(parts(&v), ["CAM-2C-NOQE"]);
+    assert!(v["lenses"][0]["specs"].get("qe_peak").is_none());
+    let (ok, out) = cli(&[
+        "catalog-search",
+        "examples/lenses/LBD",
+        "--spec",
+        "spectrum_from=nominal",
+        "--json",
+    ]);
+    assert!(ok, "{out}");
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(parts(&v), ["LD-785-NOM"]);
+    assert_eq!(v["lenses"][0]["specs"]["wavelength_nm"], 785.0);
+    assert!(v["lenses"][0]["specs"].get("fwhm_nm").is_none());
     let p = json!({ "lens_catalogs": [root().join("examples/lenses/LBD")] });
     let v = lensbench_engine::Session::new()
         .browse("lenses", &p)
         .unwrap();
-    assert_eq!(parts(&v).len(), 9, "{v}");
+    assert_eq!(parts(&v).len(), 11, "{v}");
     assert!(v["lenses"]
         .as_array()
         .unwrap()

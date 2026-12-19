@@ -27,6 +27,13 @@ pub(super) fn resolve(
     };
     let up = p.beam_source(Some(&link.beam))?;
     let (up, _) = resolve(file, p, up, notes)?;
+    // 元が公称の波長だけの光源なら、つないだ先は表になるのでここで注意（先の光束にも出す）
+    if let Some(n) = up.spectrum.as_ref().and_then(|x| x.note()) {
+        let n = format!("source {}: {n}", up.id);
+        if !notes.contains(&n) {
+            notes.push(n);
+        }
+    }
     let v = Variant {
         beam: Some(link.beam.clone()),
         ..Default::default()

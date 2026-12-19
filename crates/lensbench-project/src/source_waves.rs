@@ -39,7 +39,21 @@ pub fn source_waves(
         return Err(format!("count {count} (1 to {MAX_WAVES})"));
     }
     s.check()?;
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = s.note().into_iter().collect();
+    notes.extend(sensor.and_then(Sensor::no_qe_note));
+    if let Spectrum::Nominal { center_um, .. } = s {
+        // 1 本の線（幅が分からない）はその波長 1 つ。QE が 0 なら光が無い
+        if let Some(x) = sensor {
+            if x.qe_at(*center_um).map_err(|e| e.to_string())? <= 0.0 {
+                return Err(zero(true));
+            }
+        }
+        return Ok(SourceWaves {
+            waves: vec![Wave::um(round_um(*center_um))],
+            primary: 1,
+            notes,
+        });
+    }
     let (mut lo, mut hi) = match s {
         // ±2 FWHM（±4.7 σ）の外は分布の 1e-6 より小さい
         Spectrum::Gaussian { center_um, fwhm_um } => (
@@ -47,8 +61,9 @@ pub fn source_waves(
             center_um + 2.0 * fwhm_um,
         ),
         Spectrum::Table(t) => (t[0][0], t[t.len() - 1][0]),
+        Spectrum::Nominal { .. } => unreachable!("handled above"),
     };
-    if let Some((a, b)) = sensor.and_then(|x| x.qe.table_range()) {
+    if let Some((a, b)) = sensor.and_then(|x| x.qe.as_ref()?.table_range()) {
         if b < lo || a > hi {
             return Err(format!(
                 "the spectrum ({lo}–{hi} µm) is outside the sensor qe table ({a}–{b} µm)"
@@ -178,6 +193,71 @@ mod tests {
             "pixel_um": 5.0, "pixels": [10, 10], "qe": qe
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn no_qe_sensor_weighs_by_power_times_lambda_and_is_noted() {
+        // QE の無いセンサは QE = 1: 重みはパワー × λ（光子の数）で、注意が必ず出る
+        let s = Spectrum::Table(vec![[0.5, 1.0], [0.7, 1.0]]);
+        let no_qe: Sensor =
+            serde_json::from_value(serde_json::json!({"pixel_um": 5.0, "pixels": [10, 10]}))
+                .unwrap();
+        let r = source_waves(&s, Some(&no_qe), 2).unwrap();
+        let flat = source_waves(&s, Some(&sensor(Qe::Flat(1.0))), 2).unwrap();
+        assert_eq!(r.waves, flat.waves);
+        assert!(r.waves[0].weight < r.waves[1].weight);
+        assert_eq!(r.notes, vec![crate::light::NO_QE_NOTE.to_string()]);
+        assert!(flat.notes.is_empty(), "{:?}", flat.notes);
+    }
+
+    #[test]
+    fn nominal_spectrum_gives_its_one_wavelength_with_a_note() {
+        let s = Spectrum::Nominal {
+            center_um: 0.785,
+            kind: crate::light::NominalKind::Laser,
+        };
+        for n in [1, 5] {
+            let r = source_waves(&s, None, n).unwrap();
+            assert_eq!(r.waves, vec![Wave::um(0.785)]);
+            assert!(
+                r.notes[0].contains("only the nominal wavelength 0.785"),
+                "{:?}",
+                r.notes
+            );
+        }
+        // QE の表の外は誤り（表のある所しか QE が分からない）
+        let e = source_waves(
+            &s,
+            Some(&sensor(Qe::Table(vec![[0.4, 0.5], [0.7, 0.5]]))),
+            3,
+        )
+        .unwrap_err();
+        assert!(e.contains("outside the table"), "{e}");
+        // 系の波長の重み: 当たる波長だけ。当たらなければ足す波長を言う
+        assert_eq!(s.weights(&[0.6, 0.785]).unwrap(), vec![0.0, 1.0]);
+        let e = s.weights(&[0.6, 0.78]).unwrap_err().to_string();
+        assert!(e.contains("add it to the system wavelengths"), "{e}");
+        // 幅の要る計算は仮の幅（レーザー 1 nm）のガウスで注意
+        let (g, n) = s.with_assumed_width();
+        assert_eq!(
+            g,
+            Spectrum::Gaussian {
+                center_um: 0.785,
+                fwhm_um: 1e-3
+            }
+        );
+        assert!(n.unwrap().contains("assumed laser FWHM of 1 nm"));
+        let b = Spectrum::Nominal {
+            center_um: 0.84,
+            kind: crate::light::NominalKind::Broadband,
+        };
+        assert!(b
+            .with_assumed_width()
+            .1
+            .unwrap()
+            .contains("broadband FWHM of 42 nm"));
+        let t = Spectrum::Table(vec![[0.5, 1.0], [0.7, 1.0]]);
+        assert_eq!(t.with_assumed_width(), (t.clone(), None));
     }
 
     #[test]

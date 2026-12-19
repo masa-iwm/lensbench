@@ -3305,8 +3305,15 @@
           "type": "array"
         },
         "qe": {
-          "$ref": "#/$defs/SensorQe",
-          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SensorQe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",
@@ -3316,8 +3323,7 @@
       },
       "required": [
         "pixel_um",
-        "pixels",
-        "qe"
+        "pixels"
       ],
       "type": "object"
     },

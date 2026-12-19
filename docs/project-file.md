@@ -280,7 +280,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   光束の `"source": "sld"` で選び、省略した光束（光束の無いプロジェクトのシステムも）は光源が 1 つならそれを使う。状態の `system` で変えられる
   - スペクトル `spectrum`: 省略はシステムの波長とウェイト、`{"gaussian": {"center_um": 0.84, "fwhm_um": 0.05}}`、表
     `{"table": [[µm, 重み], …]}`（波長の順、間は線形、外は 0）。ガウス・表はシステムの波長の点でウェイトを取り、和を 1 にする
-    （システムの波長の点が求積の点。帯域をシステムの波長で覆う）
+    （システムの波長の点が求積の点。帯域をシステムの波長で覆う）。公称の波長だけ（幅が分からない）は `{"nominal": {"center_um": 0.785, "kind": "laser"}}`
+    （`kind` は `laser` か `broadband`）: その 1 本の波長の光として数え（システムの波長にその波長が無ければエラー）、結果に注意を出す。
+    光源から波長を作るとその 1 本。幅が要る計算（干渉の可干渉性など）は仮の幅（`laser` は 1 nm、`broadband` は中心の 5 %）のガウスで
+    計算し、注意を必ず出す（品のデータに幅は書かない）
   - 出方 `emission`: 省略は全パワーがシステムの開口に入る（瞳のウェイトはシステムのアポダイゼーション）。`{"fiber": {"na": 0.12}}` か
     `{"fiber": {"mfd_um": 5.0}}`（ガウスの遠視野。`na` は強度が 1/e² になる半角の sin、`mfd_um` はモードフィールド径で、波長ごとに
     λ/(π w₀)）・`{"point": "isotropic"}`・`{"point": "lambertian"}`・`{"collimated": {"diameter_mm": 2, "profile": "gaussian"}}`
@@ -298,7 +301,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     結果の `from_beam` に波長ごとの内訳
 - 検出器のセンサ `sensor`: `{"pixel_um": 3.45, "pixels": [2448, 2048], "qe": 0.6, "full_well": 10500, "read_noise": 2.3, "bits": 12}`。
   `pixel_um` は数か [x, y]、`qe` は数か `[[µm, QE], …]`（表の外の波長はエラー）。`full_well`（飽和の電子数、0 か省略で飽和しない）・
-  `read_noise` [e⁻ rms]・`bits`（AD 変換、要 `full_well`）は省略で 0。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
+  `read_noise` [e⁻ rms]・`bits`（AD 変換、要 `full_well`）は省略で 0。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形。
+  `qe` の省略は QE が分からない（QE の資料の無いカタログの品）: QE を読む計算（光量の通し計算の電子数、光源から波長を作るときの
+  ウェイト）は QE = 1 として計算し、結果の注意に「the sensor has no QE: computed with QE = 1 …」を必ず出す
+  （信号の絶対値と波長のウェイトは実際のカメラと違う）。画素・センサの面だけを使う計算（画素の MTF・カメラに合わせる）はそのまま
 - 偏光センサは `sensor` に `"filter": {"polarizer": {"layout": [90, 45, 135, 0], "extinction": 300}}`（2×2 の画素の偏光子の透過軸の角度と
   消光比。角度の向きと並びはカタログの品の `filter` と同じ。`extinction` は数か `[[µm, 消光比], …]`、省略で理想の偏光子）。このとき `qe` は
   透過軸に沿った直線偏光での QE で、光量の通し計算など偏光を持たない計算は偏光していない光の QE（`qe × (1 + 1/消光比) / 2`）を使う。
@@ -438,7 +444,9 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     画素から始まる。`qe` は色ごとの透過軸に沿った直線偏光での QE、`extinction` は数・表のほか色ごとの `{"r": 表, "g": 表, "b": 表}` も書ける。
     プロジェクトのセンサには選んだ色の QE とその色の消光比を写す。検索の `filter` は `bayer_polarizer` で、
     `filter=bayer`・`filter=polarizer` には当たらない）
-  - `qe_from`（必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
+  - `qe` と `qe_from` は組で、QE の資料の無い品はどちらも書かない（QE = 1 の曲線のような偽の値は書かない。プロジェクトのセンサも
+    `qe` なしになり、上の「QE が分からない」の扱い。検索の仕様の `qe_from` は `none`、GUI の一覧と選ぶ欄に「QE なし」）
+  - `qe_from`（`qe` があれば必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
     （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた。測った点が無く縦に合わせずに写したときは `scaled_at_um` を書かない）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
     量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
   - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（`emva1288` か `spec_sheet`）・`full_well`（飽和容量）・
@@ -459,7 +467,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     板に `coating` を書くと、そのコーティングで足す（ゴーストに板の反射が出る。損失はシステムでも数えるので、QE や `transmission` が同じ損失を含むなら二重になる。注意を出す）
   - ほかに `camera` の `datasheet`・`mount`・`housing_mm`・`shutter`
   - `light`: `class`（`sld`・`led`・`laser`・`fiber_laser`・`lamp`・`other`）・`spectrum`（光源 `sources` と同じ形）・`spectrum_from`
-    （`vendor_table`・`digitized`・`gaussian_approx`）・`power_max_w`・`emission`（光源と同じ形）・`fiber`・`connector`・`polarization`
+    （`vendor_table`・`digitized`・`gaussian_approx`・`nominal`。`nominal` は仕様に公称の波長しか無い品で、`spectrum` は
+    `{"nominal": {"center_um", "kind"}}`。幅は品に書かない。GUI の一覧と選ぶ欄に「幅なし」）・`power_max_w`・`emission`（光源と同じ形）・`fiber`・`connector`・`polarization`
   - 検索（`catalog-search`・serve の `catalog_search`。GUI のカタログと serve の `lenses` にはまだ並べない）は品の中身から仕様を作る（カメラ `pixel_um`・`pixels_x`・`pixels_y`・`megapixels`・
     `sensor_model`・`filter`・`sensor_diag_mm`・`qe_peak`・`qe_from`・`full_well`・`read_noise`・`bits`・`mount`・`shutter`、光源
     `wavelength_nm`（中心）・`fwhm_nm`・`power_mw`・`class`・`fiber`・`spectrum_from`。`specs` に書いた値が先）。波長ごとの量子効率は

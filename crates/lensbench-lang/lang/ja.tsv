@@ -4142,3 +4142,13 @@ catalog_add: unknown kind {k}	catalog_add: 種類 {k} はありません
 kind {} is not a mechanical part kind	種類 {} は機構部品の種類ではありません
 no mechanical part named {name}	名前が {name} の機構部品はありません
 two or more mechanical parts named {name}	名前が {name} の機構部品が 2 つ以上あります
+the sensor has no QE: computed with QE = 1 (the absolute signal and the wavelength weights differ from the real camera)	センサに QE がありません。QE = 1 として計算しました（信号の絶対値と波長のウェイトは実際のカメラと違います）
+the source has only the nominal wavelength {center_um} µm (no width): add it to the system wavelengths	光源は公称の波長 {center_um} µm だけです（幅がありません）。この波長をシステムの波長に足してください
+the source spectrum is only the nominal wavelength {center_um} µm (no width): used as a single wavelength	光源のスペクトルは公称の波長 {center_um} µm だけです（幅がありません）。1 つの波長として計算しました
+spectrum nominal center_um {center_um} (more than 0)	スペクトルの nominal の center_um {center_um}（0 より大きくしてください）
+sensor qe needs qe_from	センサの qe には qe_from が要ります
+qe_from is only with qe	qe_from は qe があるときだけ書けます
+a nominal spectrum goes with spectrum_from nominal	公称の波長だけのスペクトル（nominal）と spectrum_from の nominal は組で書いてください
+detector {id}	検出器 {id}
+the source has only the nominal wavelength {center_um} µm: computed with an assumed laser FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。レーザーの仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
+the source has only the nominal wavelength {center_um} µm: computed with an assumed broadband FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。広帯域の光源の仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）

@@ -87,6 +87,30 @@ impl Device {
         (names, def)
     }
 
+    /// 使える解析が限られる品の印（QE の無いカメラは「QE なし」、公称の波長だけの光源は「幅なし」）。無ければ None
+    pub(crate) fn limit(&self) -> Option<&'static str> {
+        if let Some(s) = self.camera.as_ref().and_then(|c| c.sensor.as_ref()) {
+            return s.qe.is_none().then(|| tr("no QE"));
+        }
+        self.light
+            .as_ref()
+            .filter(|l| {
+                matches!(
+                    l.spectrum,
+                    lensbench_project::light::Spectrum::Nominal { .. }
+                )
+            })
+            .map(|_| tr("no width"))
+    }
+
+    /// 欄と一覧に出す名前（印があれば後ろに付ける）
+    pub(crate) fn label(&self) -> String {
+        match self.limit() {
+            Some(m) => format!("{} ({m})", self.name()),
+            None => self.name(),
+        }
+    }
+
     /// カラーのセンサ（色 `channel` を選ぶ）か
     pub(crate) fn color(&self) -> bool {
         self.camera
@@ -126,24 +150,34 @@ impl Device {
                     &filter_name(s.filter.name()),
                 ],
             );
-            let (q, l) = s.qe.peak();
-            if q.is_finite() {
-                t.push_str(&match l {
+            match s.qe.as_ref().map(|q| q.peak()) {
+                Some((q, l)) if q.is_finite() => t.push_str(&match l {
                     Some(l) => trf(", QE {} at {} µm", &[&fmt_num(q), &fmt_num(l)]),
                     None => trf(", QE {}", &[&fmt_num(q)]),
-                });
+                }),
+                Some(_) => {}
+                // QE の資料が無い品（解析は QE = 1 として計算し注意を出す）
+                None => {
+                    t.push_str(", ");
+                    t.push_str(tr("no QE"));
+                }
             }
             return t;
         }
         if let Some(l) = &self.light {
             let (c, w) = l.center_fwhm_um();
-            let mut t = trf(
-                "{} µm, FWHM {} µm",
-                &[
-                    &fmt_num((c * 1e4).round() / 1e4),
-                    &fmt_num((w * 1e4).round() / 1e4),
-                ],
-            );
+            let mut t = if w.is_finite() {
+                trf(
+                    "{} µm, FWHM {} µm",
+                    &[
+                        &fmt_num((c * 1e4).round() / 1e4),
+                        &fmt_num((w * 1e4).round() / 1e4),
+                    ],
+                )
+            } else {
+                // 公称の波長だけの品
+                trf("{} µm, no width", &[&fmt_num((c * 1e4).round() / 1e4)])
+            };
             if let Some(p) = l.power_max_w {
                 t.push_str(&trf(", up to {} mW", &[&fmt_num(p * 1e3)]));
             }
@@ -151,6 +185,20 @@ impl Device {
         }
         String::new()
     }
+}
+
+/// 一覧の行の仕様 specs から、使える解析が限られる品の印（[`Device::limit`] と同じ。表の「仕様」の列の頭に出す）。
+/// 印が無ければ空
+pub(crate) fn spec_limit(specs: &[(&str, &Value)]) -> Vec<String> {
+    let is = |k: &str, v: &str| specs.iter().any(|(n, x)| *n == k && x.as_str() == Some(v));
+    let mark = if is("qe_from", "none") {
+        tr("no QE")
+    } else if is("spectrum_from", "nominal") {
+        tr("no width")
+    } else {
+        return Vec::new();
+    };
+    vec![mark.to_string()]
 }
 
 /// センサのフィルタの表示名
@@ -246,7 +294,7 @@ pub(crate) fn pick(
                     d.vendor.eq_ignore_ascii_case(v) && d.part.eq_ignore_ascii_case(p)
                 });
                 let r = ui
-                    .selectable_label(on, d.name())
+                    .selectable_label(on, d.label())
                     .on_hover_text(format!("{}\n{}", d.title, d.summary()));
                 if r.clicked() && !on {
                     out = Some(Some(d.clone()));
@@ -294,8 +342,8 @@ mod tests {
     #[test]
     fn devices_from_rows() {
         let d = Devices::of(&rows(), true);
-        assert_eq!(d.of_kind(true).count(), 6);
-        assert_eq!(d.of_kind(false).count(), 3);
+        assert_eq!(d.of_kind(true).count(), 7);
+        assert_eq!(d.of_kind(false).count(), 4);
         let cam = d.find("lb", "cam-5m-ge").unwrap();
         assert_eq!(
             cam.modes(),
@@ -311,5 +359,38 @@ mod tests {
         assert!(color.sensor(None, Some(Channel::G)).is_ok());
         let sld = d.find("LB", "SLD-840").unwrap();
         assert!(sld.light.is_some() && sld.summary().contains("0.84"));
+        assert_eq!((sld.limit(), cam.limit()), (None, None));
+    }
+
+    /// QE の無いカメラ・公称の波長だけの光源は、選ぶ欄・説明・一覧の「仕様」の列に印
+    #[test]
+    fn items_without_qe_or_width_are_marked() {
+        let rows = rows();
+        let d = Devices::of(&rows, true);
+        let cam = d.find("LB", "CAM-2C-NOQE").unwrap();
+        assert_eq!(cam.limit(), Some("no QE"));
+        assert_eq!(cam.label(), "LB CAM-2C-NOQE (no QE)");
+        assert!(cam.summary().ends_with(", no QE"), "{}", cam.summary());
+        let (s, _) = cam.sensor(None, Some(Channel::R)).unwrap();
+        assert_eq!(s.qe, None);
+        let ld = d.find("LB", "LD-785-NOM").unwrap();
+        assert_eq!(ld.limit(), Some("no width"));
+        assert!(
+            ld.summary().starts_with("0.785 µm, no width"),
+            "{}",
+            ld.summary()
+        );
+        let row = |p: &str| rows.iter().find(|r| r.part == p).unwrap().spec_summary();
+        assert!(
+            row("CAM-2C-NOQE").starts_with("no QE"),
+            "{}",
+            row("CAM-2C-NOQE")
+        );
+        assert!(
+            row("LD-785-NOM").starts_with("no width"),
+            "{}",
+            row("LD-785-NOM")
+        );
+        assert!(!row("CAM-5M-GE").contains("no QE"));
     }
 }

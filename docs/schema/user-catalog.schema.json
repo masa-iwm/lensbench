@@ -3057,6 +3057,21 @@
       ],
       "type": "object"
     },
+    "NominalKind": {
+      "description": "公称の波長だけのスペクトル（[`Spectrum::Nominal`]）の光の種類。幅が要る計算の仮の幅を決める（品のデータには幅を書かない）",
+      "oneOf": [
+        {
+          "const": "laser",
+          "description": "レーザー（仮の幅 1 nm）",
+          "type": "string"
+        },
+        {
+          "const": "broadband",
+          "description": "広帯域の光源（LED・SLD・ランプ。仮の幅は中心の 5 %）",
+          "type": "string"
+        }
+      ]
+    },
     "Num": {
       "anyOf": [
         {
@@ -3897,8 +3912,15 @@
           "type": "array"
         },
         "qe": {
-          "$ref": "#/$defs/SensorQe",
-          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SensorQe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",
@@ -3908,8 +3930,7 @@
       },
       "required": [
         "pixel_um",
-        "pixels",
-        "qe"
+        "pixels"
       ],
       "type": "object"
     },
@@ -4006,19 +4027,31 @@
           "type": "array"
         },
         "qe": {
-          "$ref": "#/$defs/SensorQe",
-          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。\nカラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SensorQe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。\nカラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE。\n省略は QE の資料が無い品（QE を読む解析は QE = 1 として計算し、注意を出す。偽の曲線は書かない）"
         },
         "qe_from": {
-          "$ref": "#/$defs/QeFrom",
-          "description": "量子効率の出どころ"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QeFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "量子効率の出どころ（`qe` があるときだけ、`qe` と組で）"
         }
       },
       "required": [
         "pixel_um",
-        "pixels",
-        "qe",
-        "qe_from"
+        "pixels"
       ],
       "type": "object"
     },
@@ -4213,6 +4246,35 @@
             "table"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "公称の波長だけ（幅が分からない。仕様に波長しか無いカタログの品）。光量の計算と波長を作る計算は、この 1 本の\n波長の光として扱って注意（[`Spectrum::note`]）を出す。幅が要る計算（可干渉距離など）は、光の種類 `kind` の仮の幅\n（[`NominalKind::assumed_fwhm_um`]）のガウスで計算し、注意（[`Spectrum::with_assumed_width`]）を出す",
+          "properties": {
+            "nominal": {
+              "additionalProperties": false,
+              "properties": {
+                "center_um": {
+                  "description": "公称の波長 [µm]",
+                  "format": "double",
+                  "type": "number"
+                },
+                "kind": {
+                  "$ref": "#/$defs/NominalKind",
+                  "description": "光の種類（仮の幅の決め方）"
+                }
+              },
+              "required": [
+                "center_um",
+                "kind"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "nominal"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -4274,6 +4336,11 @@
         {
           "const": "gaussian_approx",
           "description": "仕様の中心と幅からのガウス近似（`spectrum` はガウス形）",
+          "type": "string"
+        },
+        {
+          "const": "nominal",
+          "description": "仕様に公称の波長しか無い（`spectrum` は `nominal`。幅は推定しない）",
           "type": "string"
         }
       ]

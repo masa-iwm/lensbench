@@ -1065,6 +1065,48 @@
         },
         "polarization": "linear"
       }
+    },
+    "CAM-2C-NOQE": {
+      "kind": "camera",
+      "title": "2.3 MP カラー（QE の資料なし）",
+      "description": "見本の架空のカメラ（QE の図が無い品。QE を読む解析は QE = 1 として計算し注意を出す）",
+      "camera": {
+        "sensor": {
+          "pixel_um": 3.45,
+          "pixels": [
+            1920,
+            1200
+          ],
+          "filter": {
+            "bayer": "RGGB"
+          }
+        },
+        "modes": {
+          "12bit": {
+            "bits": 12,
+            "from": "spec_sheet",
+            "full_well": 10000,
+            "read_noise": 2.5
+          }
+        },
+        "mount": "C"
+      }
+    },
+    "LD-785-NOM": {
+      "kind": "source",
+      "title": "LD 785 nm 10 mW（波長だけ）",
+      "description": "見本の架空の半導体レーザー（仕様に公称の波長しか無い品）",
+      "light": {
+        "class": "laser",
+        "spectrum": {
+          "nominal": {
+            "center_um": 0.785,
+            "kind": "laser"
+          }
+        },
+        "spectrum_from": "nominal",
+        "power_max_w": 0.01
+      }
     }
   }
 }

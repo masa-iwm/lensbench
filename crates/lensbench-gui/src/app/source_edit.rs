@@ -373,6 +373,7 @@ fn source_rows(
                 None => 0,
                 Some(Spectrum::Gaussian { .. }) => 1,
                 Some(Spectrum::Table(_)) => 2,
+                Some(Spectrum::Nominal { .. }) => 3,
             };
             let mut items = vec![
                 (0, tr("System wavelengths").to_string()),
@@ -380,6 +381,9 @@ fn source_rows(
             ];
             if let Some(Spectrum::Table(t)) = &s.spectrum {
                 items.push((2, trf("Table ({} points)", &[&t.len()])));
+            }
+            if let Some(Spectrum::Nominal { center_um, .. }) = &s.spectrum {
+                items.push((3, trf("Nominal {} µm (no width)", &[&fmt_num(*center_um)])));
             }
             if let Some(k) = pick(ui, ("source-spec", key), tr("Spectrum"), &kind, &items) {
                 out = Some(Ok(edit(&|s| {

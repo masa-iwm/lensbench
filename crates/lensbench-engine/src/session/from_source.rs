@@ -692,6 +692,16 @@ fn checks(fs: &FileSource) -> Result<(Vec<Value>, Vec<String>), RpcErr> {
         };
         let (ok, note) = match r {
             Ok(v) => {
+                // QE の無いカメラで重みを作った（QE = 1）
+                if v["notes"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|n| n == lensbench_project::light::NO_QE_NOTE))
+                {
+                    let n = lensbench_project::light::NO_QE_NOTE.to_string();
+                    if !notes.contains(&n) {
+                        notes.push(n);
+                    }
+                }
                 let off = v["ops"]
                     .as_array()
                     .into_iter()

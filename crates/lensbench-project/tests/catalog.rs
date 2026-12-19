@@ -635,6 +635,82 @@ fn camera_items_give_the_project_sensor_of_the_mode() {
 }
 
 #[test]
+fn camera_without_qe_and_source_with_only_the_nominal_wavelength() {
+    use lensbench_project::light::{Channel, NO_QE_NOTE};
+    let c = devices();
+    c.check_devices().unwrap();
+    // QE の無い品はプロジェクトのセンサにも QE を書かない（偽の曲線を作らない）。QE を読む計算は QE = 1 で、注意を出す
+    let (s, notes) = c.camera_sensor("CAM-2C-NOQE", None, None).unwrap();
+    assert_eq!(s.qe, None);
+    assert_eq!(s.cells().len(), 3);
+    assert_eq!(s.qe_at(0.55).unwrap(), 1.0);
+    assert_eq!(s.no_qe_note().as_deref(), Some(NO_QE_NOTE));
+    assert!(notes.is_empty(), "{notes:?}");
+    let (g, _) = c
+        .camera_sensor("CAM-2C-NOQE", None, Some(Channel::G))
+        .unwrap();
+    assert_eq!((g.qe.clone(), g.filter.clone()), (None, None));
+    assert_eq!(g.qe_at(1.0).unwrap(), 1.0);
+    // QE のある品は注意なし
+    let (q, _) = c.camera_sensor("CAM-5M-GE", None, None).unwrap();
+    assert_eq!(q.no_qe_note(), None);
+    // qe と qe_from は組
+    let bad = |sensor: &str| {
+        UserCatalog::from_json(&format!(
+            r#"{{"sensors": {{"S": {sensor}}}, "items": {{}}}}"#
+        ))
+        .unwrap_err()
+        .to_string()
+    };
+    let e = bad(r#"{"pixel_um": 3.45, "pixels": [10, 10], "qe": [[0.5, 0.5], [0.6, 0.5]]}"#);
+    assert!(e.contains("sensor qe needs qe_from"), "{e}");
+    let e =
+        bad(r#"{"pixel_um": 3.45, "pixels": [10, 10], "qe_from": {"vendor_table": {"url": "u"}}}"#);
+    assert!(e.contains("qe_from is only with qe"), "{e}");
+    // 公称の波長だけの光源: 幅は無い（推定しない）。公称のスペクトルと出どころ nominal は組
+    let l = c.items["LD-785-NOM"].light().unwrap();
+    let (center, fwhm) = l.center_fwhm_um();
+    assert_eq!(center, 0.785);
+    assert!(fwhm.is_nan());
+    let light = |spectrum: &str, from: &str| {
+        UserCatalog::from_json(&format!(
+            r#"{{"items": {{"L": {{"kind": "source", "light": {{"class": "laser", "spectrum": {spectrum}, "spectrum_from": {from}}}}}}}}}"#
+        ))
+        .map_err(|e| e.to_string())
+    };
+    let e = light(
+        r#"{"nominal": {"center_um": 0.785, "kind": "laser"}}"#,
+        r#""gaussian_approx""#,
+    )
+    .unwrap_err();
+    assert!(e.contains("gaussian_approx needs a gaussian"), "{e}");
+    let e = light(
+        r#"{"nominal": {"center_um": 0.785, "kind": "laser"}}"#,
+        r#"{"vendor_table": {"url": "u"}}"#,
+    )
+    .unwrap_err();
+    assert!(
+        e.contains("nominal spectrum goes with spectrum_from nominal"),
+        "{e}"
+    );
+    let e = light(
+        r#"{"gaussian": {"center_um": 0.785, "fwhm_um": 0.001}}"#,
+        r#""nominal""#,
+    )
+    .unwrap_err();
+    assert!(
+        e.contains("nominal spectrum goes with spectrum_from nominal"),
+        "{e}"
+    );
+    let e = light(
+        r#"{"nominal": {"center_um": 0, "kind": "laser"}}"#,
+        r#""nominal""#,
+    )
+    .unwrap_err();
+    assert!(e.contains("nominal center_um 0"), "{e}");
+}
+
+#[test]
 fn polarizer_camera_carries_the_polarizer() {
     // カタログの qe は透過軸に沿った直線偏光での値。プロジェクトのセンサにはその表と偏光子（並びと消光比）を写し、
     // 偏光していない光の値（qe × (1 + 1/消光比) / 2）は qe_at が出す。EMVA 1288 の 1 点（偏光していない光）と比べても注意は出ない
@@ -679,7 +755,7 @@ fn color_polarizer_camera_carries_the_channel_extinction() {
     let (g, notes) = c
         .camera_sensor("CAM-5PC-GE", None, Some(Channel::G))
         .unwrap();
-    let table = |ch: Channel| match spec.qe.pick(Some(ch)).unwrap() {
+    let table = |ch: Channel| match spec.qe.as_ref().unwrap().pick(Some(ch)).unwrap() {
         lensbench_project::light::Qe::Table(t) => t,
         q => panic!("a table: {q:?}"),
     };
@@ -935,7 +1011,8 @@ fn camera_and_source_items_are_checked_when_read() {
         .sensor_spec(&c.sensors)
         .unwrap()
         .qe_from
-        .note();
+        .as_ref()
+        .and_then(|f| f.note());
     assert_eq!(
         notes.as_deref(),
         Some("the QE curve is copied from V X (not measured on this camera)")

@@ -3607,6 +3607,21 @@
       ],
       "type": "object"
     },
+    "NominalKind": {
+      "description": "公称の波長だけのスペクトル（[`Spectrum::Nominal`]）の光の種類。幅が要る計算の仮の幅を決める（品のデータには幅を書かない）",
+      "oneOf": [
+        {
+          "const": "laser",
+          "description": "レーザー（仮の幅 1 nm）",
+          "type": "string"
+        },
+        {
+          "const": "broadband",
+          "description": "広帯域の光源（LED・SLD・ランプ。仮の幅は中心の 5 %）",
+          "type": "string"
+        }
+      ]
+    },
     "Num": {
       "anyOf": [
         {
@@ -4349,8 +4364,15 @@
           "type": "array"
         },
         "qe": {
-          "$ref": "#/$defs/SensorQe",
-          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SensorQe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",
@@ -4360,8 +4382,7 @@
       },
       "required": [
         "pixel_um",
-        "pixels",
-        "qe"
+        "pixels"
       ],
       "type": "object"
     },
@@ -4602,6 +4623,35 @@
           },
           "required": [
             "table"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "公称の波長だけ（幅が分からない。仕様に波長しか無いカタログの品）。光量の計算と波長を作る計算は、この 1 本の\n波長の光として扱って注意（[`Spectrum::note`]）を出す。幅が要る計算（可干渉距離など）は、光の種類 `kind` の仮の幅\n（[`NominalKind::assumed_fwhm_um`]）のガウスで計算し、注意（[`Spectrum::with_assumed_width`]）を出す",
+          "properties": {
+            "nominal": {
+              "additionalProperties": false,
+              "properties": {
+                "center_um": {
+                  "description": "公称の波長 [µm]",
+                  "format": "double",
+                  "type": "number"
+                },
+                "kind": {
+                  "$ref": "#/$defs/NominalKind",
+                  "description": "光の種類（仮の幅の決め方）"
+                }
+              },
+              "required": [
+                "center_um",
+                "kind"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "nominal"
           ],
           "type": "object"
         }

@@ -2743,3 +2743,7 @@ Saves these dimensions to a user catalog as a mechanical part item, to use in ot
 Saves the part's dimensions as a mechanical part item	部品の寸法を機構部品の製品として保存します
 Section through the axis: light goes left to right; walls are filled, bores are open, the seat is the vertical line and end threads are the thick lines	軸を含む断面です。光は左から右へ進みます。壁は塗り、穴は空け、座は縦の線、端のねじは太い線で描きます
 Give the part a name to save it	保存するには部品に名前を付けてください
+no QE	QE なし
+no width	幅なし
+{} µm, no width	{} µm、幅なし
+Nominal {} µm (no width)	公称 {} µm（幅なし）

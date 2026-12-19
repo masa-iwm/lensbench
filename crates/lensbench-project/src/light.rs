@@ -105,6 +105,42 @@ pub enum Spectrum {
     },
     /// 表 `[[波長 µm, 重み], …]`（波長の順。間は線形に補間し、外は 0）
     Table(Vec<[f64; 2]>),
+    /// 公称の波長だけ（幅が分からない。仕様に波長しか無いカタログの品）。光量の計算と波長を作る計算は、この 1 本の
+    /// 波長の光として扱って注意（[`Spectrum::note`]）を出す。幅が要る計算（可干渉距離など）は、光の種類 `kind` の仮の幅
+    /// （[`NominalKind::assumed_fwhm_um`]）のガウスで計算し、注意（[`Spectrum::with_assumed_width`]）を出す
+    Nominal {
+        /// 公称の波長 [µm]
+        center_um: f64,
+        /// 光の種類（仮の幅の決め方）
+        kind: NominalKind,
+    },
+}
+
+/// 公称の波長だけのスペクトル（[`Spectrum::Nominal`]）の光の種類。幅が要る計算の仮の幅を決める（品のデータには幅を書かない）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NominalKind {
+    /// レーザー（仮の幅 1 nm）
+    Laser,
+    /// 広帯域の光源（LED・SLD・ランプ。仮の幅は中心の 5 %）
+    Broadband,
+}
+
+impl NominalKind {
+    /// 幅が要る計算に当てる仮の半値全幅 [µm]（中心 center_um）。取り込みの道具が以前に品へ書いていた仮の幅と同じ決め方
+    pub fn assumed_fwhm_um(self, center_um: f64) -> f64 {
+        match self {
+            NominalKind::Laser => 1e-3,
+            NominalKind::Broadband => 0.05 * center_um,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            NominalKind::Laser => "laser",
+            NominalKind::Broadband => "broadband",
+        }
+    }
 }
 
 /// 光源の出方（[`LightSource::emission`]）
@@ -176,6 +212,13 @@ impl Spectrum {
     /// システムの波長 waves [µm] の点での重み（和を 1 にする）
     pub fn weights(&self, waves: &[f64]) -> lensbench_core::Result<Vec<f64>> {
         let w: Vec<f64> = waves.iter().map(|&l| self.at(l)).collect();
+        if let Spectrum::Nominal { center_um, .. } = self {
+            return normalize(w).ok_or_else(|| {
+                Error::Invalid(format!(
+                    "the source has only the nominal wavelength {center_um} µm (no width): add it to the system wavelengths"
+                ))
+            });
+        }
         normalize(w).ok_or_else(|| {
             Error::Invalid(
                 "the source spectrum is zero at every system wavelength (add wavelengths under the spectrum)"
@@ -193,7 +236,44 @@ impl Spectrum {
                 (-0.5 * ((l - center_um) / s).powi(2)).exp()
             }
             Spectrum::Table(t) => interp(t, l).unwrap_or(0.0),
+            // 1 本の線: 波長の丸め（0.01 nm）の半分の中だけ
+            Spectrum::Nominal { center_um, .. } => {
+                if (l - center_um).abs() <= NOMINAL_TOL_UM {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
         }
+    }
+
+    /// スペクトルを読む計算が結果の注意に入れる文（公称の波長だけのとき）
+    pub fn note(&self) -> Option<String> {
+        match self {
+            Spectrum::Nominal { center_um, .. } => Some(format!(
+                "the source spectrum is only the nominal wavelength {center_um} µm (no width): used as a single wavelength"
+            )),
+            _ => None,
+        }
+    }
+
+    /// 幅が要る計算のためのスペクトル: 公称の波長だけなら仮の幅のガウスと、結果の注意に必ず入れる文。ほかはそのまま（注意なし）
+    pub fn with_assumed_width(&self) -> (Spectrum, Option<String>) {
+        let Spectrum::Nominal { center_um, kind } = *self else {
+            return (self.clone(), None);
+        };
+        let fwhm_um = kind.assumed_fwhm_um(center_um);
+        let nm = (fwhm_um * 1e6).round() / 1e3;
+        // 種類ごとに文を分ける（訳の表で種類の名前も訳す）
+        let note = match kind {
+            NominalKind::Laser => format!(
+                "the source has only the nominal wavelength {center_um} µm: computed with an assumed laser FWHM of {nm} nm (the coherence differs from the real source)"
+            ),
+            NominalKind::Broadband => format!(
+                "the source has only the nominal wavelength {center_um} µm: computed with an assumed broadband FWHM of {nm} nm (the coherence differs from the real source)"
+            ),
+        };
+        (Spectrum::Gaussian { center_um, fwhm_um }, Some(note))
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
@@ -207,10 +287,23 @@ impl Spectrum {
                 }
             }
             Spectrum::Table(t) => check_table(t, "spectrum table")?,
+            Spectrum::Nominal { center_um, .. } => {
+                if !(*center_um > 0.0 && center_um.is_finite()) {
+                    return Err(format!(
+                        "spectrum nominal center_um {center_um} (more than 0)"
+                    ));
+                }
+            }
         }
         Ok(())
     }
 }
+
+/// QE の無いセンサ（[`Sensor::qe`] を省いた）を QE を読む計算に使ったときの注意
+pub const NO_QE_NOTE: &str = "the sensor has no QE: computed with QE = 1 (the absolute signal and the wavelength weights differ from the real camera)";
+
+/// 公称の波長だけのスペクトル（[`Spectrum::Nominal`]）が系の波長に当たるとみなす幅 [µm]（波長の丸め 0.01 nm の半分）
+const NOMINAL_TOL_UM: f64 = 5e-6;
 
 /// 表 t（[x, y] の並び）の線形の補間。範囲の外は None
 pub fn interp(t: &[[f64; 2]], x: f64) -> Option<f64> {
@@ -502,8 +595,10 @@ pub struct Sensor {
     /// 画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
     pub pixels: [u32; 2],
     /// 量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{"r": 表, "g": 表, "b": 表}`）。
-    /// 表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE
-    pub qe: SensorQe,
+    /// 表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。
+    /// 省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qe: Option<SensorQe>,
     /// 飽和の電子数 [e⁻]（0 か省略で飽和しない）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub full_well: f64,
@@ -861,7 +956,10 @@ impl Sensor {
 
     /// 組 c の、透過軸に沿った直線偏光での量子効率（偏光子が無ければ偏光していない光での量子効率）
     pub fn cell_qe_axis_at(&self, c: &PixelCell, l: f64) -> lensbench_core::Result<f64> {
-        let q = self.qe.pick(c.channel)?;
+        let Some(qe) = &self.qe else {
+            return Ok(1.0);
+        };
+        let q = qe.pick(c.channel)?;
         match &q {
             Qe::Flat(q) => Ok(*q),
             Qe::Table(t) => interp(t, l)
@@ -899,7 +997,10 @@ impl Sensor {
             }),
         };
         Ok(Sensor {
-            qe: SensorQe::One(self.qe.pick(Some(ch))?),
+            qe: match &self.qe {
+                Some(q) => Some(SensorQe::One(q.pick(Some(ch))?)),
+                None => None,
+            },
             filter: polarizer.map(|p| PixelFilter {
                 bayer: None,
                 bayer_cell: 1,
@@ -956,6 +1057,11 @@ impl Sensor {
         out
     }
 
+    /// QE が無い（`qe` を省いた）ときに、QE を読む計算が結果の注意に必ず入れる文（[`NO_QE_NOTE`]）。QE があれば None
+    pub fn no_qe_note(&self) -> Option<String> {
+        self.qe.is_none().then(|| NO_QE_NOTE.to_string())
+    }
+
     /// 波長 l [µm] の光 1 J が作る電子の数（QE × λ / (h c)）
     pub fn electrons_per_joule(&self, l: f64) -> lensbench_core::Result<f64> {
         Ok(self.qe_at(l)? * l * 1e-6 / (PLANCK * LIGHT_SPEED))
@@ -995,20 +1101,21 @@ impl Sensor {
             }
         };
         match (&self.qe, color) {
-            (SensorQe::One(Qe::Flat(q)), false) if !(*q >= 0.0 && *q <= 1.0) => {
+            (None, _) => {}
+            (Some(SensorQe::One(Qe::Flat(q))), false) if !(*q >= 0.0 && *q <= 1.0) => {
                 return Err(format!("sensor qe {q} (0 to 1)"));
             }
-            (SensorQe::One(Qe::Flat(_)), false) => {}
-            (SensorQe::One(Qe::Table(t)), false) => qe_table(t, "sensor qe table")?,
-            (SensorQe::Rgb(t), true) => {
+            (Some(SensorQe::One(Qe::Flat(_))), false) => {}
+            (Some(SensorQe::One(Qe::Table(t))), false) => qe_table(t, "sensor qe table")?,
+            (Some(SensorQe::Rgb(t)), true) => {
                 qe_table(&t.r, "sensor qe r")?;
                 qe_table(&t.g, "sensor qe g")?;
                 qe_table(&t.b, "sensor qe b")?;
             }
-            (SensorQe::One(_), true) => {
+            (Some(SensorQe::One(_)), true) => {
                 return Err("a color (bayer) sensor needs qe r, g and b".into())
             }
-            (SensorQe::Rgb(_), false) => {
+            (Some(SensorQe::Rgb(_)), false) => {
                 return Err("qe r, g and b are for a color (bayer) sensor".into())
             }
         }

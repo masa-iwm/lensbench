@@ -175,7 +175,7 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     (
         "qe_from",
         "",
-        "量子効率の出どころ（vendor_table・same_sensor・digitized・single_point）",
+        "量子効率の出どころ（vendor_table・same_sensor・digitized・single_point。none は QE の資料が無い品）",
     ),
     ("full_well", "e-", "飽和の電子数（既定のモード）"),
     ("read_noise", "e-", "読み出し雑音（既定のモード）"),
@@ -193,7 +193,7 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     (
         "spectrum_from",
         "",
-        "スペクトルの出どころ（vendor_table・digitized・gaussian_approx）",
+        "スペクトルの出どころ（vendor_table・digitized・gaussian_approx。nominal は公称の波長だけ）",
     ),
     // ステージ（品の欄 stage から作る。直動は mm、回転は度）
     ("motion", "", "ステージの動き（linear・rotary）"),

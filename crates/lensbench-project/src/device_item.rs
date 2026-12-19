@@ -30,10 +30,13 @@ pub struct SensorSpec {
     /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は
     /// `{"r": 表, "g": 表, "b": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE
     /// （偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。
-    /// カラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE
-    pub qe: SensorQe,
-    /// 量子効率の出どころ
-    pub qe_from: QeFrom,
+    /// カラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE。
+    /// 省略は QE の資料が無い品（QE を読む解析は QE = 1 として計算し、注意を出す。偽の曲線は書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qe: Option<SensorQe>,
+    /// 量子効率の出どころ（`qe` があるときだけ、`qe` と組で）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qe_from: Option<QeFrom>,
 }
 
 /// 画素の上のフィルタ（[`SensorSpec::filter`]）
@@ -187,12 +190,18 @@ impl SensorSpec {
             g.check()?;
         }
         let color = self.filter.bayer().is_some();
-        match (&self.qe, color) {
+        let (qe, qe_from) = match (&self.qe, &self.qe_from) {
+            (Some(q), Some(f)) => (q, f),
+            (None, None) => return Ok(()),
+            (Some(_), None) => return Err("sensor qe needs qe_from".into()),
+            (None, Some(_)) => return Err("qe_from is only with qe".into()),
+        };
+        match (qe, color) {
             (SensorQe::One(Qe::Flat(q)), _) => {
                 if !(*q >= 0.0 && *q <= 1.0) {
                     return Err(format!("sensor qe {q} (0 to 1)"));
                 }
-                if !matches!(self.qe_from, QeFrom::SinglePoint { .. }) {
+                if !matches!(qe_from, QeFrom::SinglePoint { .. }) {
                     return Err("a single qe value needs qe_from single_point".into());
                 }
             }
@@ -206,15 +215,15 @@ impl SensorSpec {
                 return Err("qe r, g and b are for a color (bayer) sensor".into())
             }
         }
-        if color && !matches!(self.qe, SensorQe::Rgb(_)) {
+        if color && !matches!(qe, SensorQe::Rgb(_)) {
             return Err("a color (bayer) sensor needs qe r, g and b".into());
         }
-        if matches!(self.qe_from, QeFrom::SinglePoint { .. })
-            && !matches!(self.qe, SensorQe::One(Qe::Flat(_)))
+        if matches!(qe_from, QeFrom::SinglePoint { .. })
+            && !matches!(qe, SensorQe::One(Qe::Flat(_)))
         {
             return Err("qe_from single_point needs a single qe value".into());
         }
-        match &self.qe_from {
+        match qe_from {
             QeFrom::SameSensor {
                 scaled_at_um: Some(l),
                 ..
@@ -569,26 +578,34 @@ impl CameraItem {
         channel: Option<Channel>,
     ) -> Result<(Sensor, Vec<String>), String> {
         let s = self.sensor_spec(sensors)?;
-        let mut notes: Vec<String> = s.qe_from.note().into_iter().collect();
+        let mut notes: Vec<String> = s
+            .qe_from
+            .as_ref()
+            .and_then(QeFrom::note)
+            .into_iter()
+            .collect();
         // 色と偏光子の格子のまま写し（組は Sensor::cells）、色を選べばその色だけのセンサ（Sensor::channel_sensor）にする。
         // 偏光センサの qe は透過軸に沿った直線偏光での値のまま（偏光していない光の QE は Sensor::qe_at が直す）
         if channel.is_some() && s.filter.bayer().is_none() {
             return Err("channel is only for a color (bayer) sensor".into());
         }
         let qe = match &s.qe {
-            SensorQe::One(q) => SensorQe::One(self.qe_through_ircf(q.clone(), &mut notes)?),
-            SensorQe::Rgb(t) => {
+            None => None,
+            Some(SensorQe::One(q)) => {
+                Some(SensorQe::One(self.qe_through_ircf(q.clone(), &mut notes)?))
+            }
+            Some(SensorQe::Rgb(t)) => {
                 let mut each = |t: &Vec<[f64; 2]>| -> Result<Vec<[f64; 2]>, String> {
                     match self.qe_through_ircf(Qe::Table(t.clone()), &mut notes)? {
                         Qe::Table(t) => Ok(t),
                         Qe::Flat(_) => unreachable!("a table times a table is a table"),
                     }
                 };
-                SensorQe::Rgb(RgbQe {
+                Some(SensorQe::Rgb(RgbQe {
                     r: each(&t.r)?,
                     g: each(&t.g)?,
                     b: each(&t.b)?,
-                })
+                }))
             }
         };
         let filter = match &s.filter {
@@ -699,7 +716,7 @@ fn qe_times(qe: Qe, t: &[[f64; 2]], notes: &mut Vec<String>) -> Result<Qe, Strin
 /// 測り方が違うので誤りにはしない）
 fn qe_at_note(s: &Sensor, m: &CameraMode) -> Option<String> {
     let [l, q] = m.qe_at?;
-    let SensorQe::One(Qe::Table(_)) = &s.qe else {
+    let Some(SensorQe::One(Qe::Table(_))) = &s.qe else {
         return None;
     };
     // EMVA 1288 は偏光していない光で測るので、偏光センサは偏光していない光の QE と比べる
@@ -762,6 +779,8 @@ pub enum SpectrumFrom {
     },
     /// 仕様の中心と幅からのガウス近似（`spectrum` はガウス形）
     GaussianApprox,
+    /// 仕様に公称の波長しか無い（`spectrum` は `nominal`。幅は推定しない）
+    Nominal,
 }
 
 impl SpectrumFrom {
@@ -770,6 +789,7 @@ impl SpectrumFrom {
             SpectrumFrom::VendorTable { .. } => "vendor_table",
             SpectrumFrom::Digitized { .. } => "digitized",
             SpectrumFrom::GaussianApprox => "gaussian_approx",
+            SpectrumFrom::Nominal => "nominal",
         }
     }
 }
@@ -819,6 +839,11 @@ impl LightItem {
         {
             return Err("spectrum_from gaussian_approx needs a gaussian spectrum".into());
         }
+        if matches!(self.spectrum_from, SpectrumFrom::Nominal)
+            != matches!(self.spectrum, Spectrum::Nominal { .. })
+        {
+            return Err("a nominal spectrum goes with spectrum_from nominal".into());
+        }
         if let SpectrumFrom::Digitized { error, .. } = self.spectrum_from {
             if !(error >= 0.0 && error.is_finite()) {
                 return Err(format!("spectrum_from digitized error {error} (0 or more)"));
@@ -835,10 +860,11 @@ impl LightItem {
         Ok(())
     }
 
-    /// 中心の波長と半値全幅 [µm]（表は重みの重心と、半分の値を超える範囲の幅）
+    /// 中心の波長と半値全幅 [µm]（表は重みの重心と、半分の値を超える範囲の幅。公称の波長だけなら幅は NaN）
     pub fn center_fwhm_um(&self) -> (f64, f64) {
         match &self.spectrum {
             Spectrum::Gaussian { center_um, fwhm_um } => (*center_um, *fwhm_um),
+            Spectrum::Nominal { center_um, .. } => (*center_um, f64::NAN),
             Spectrum::Table(t) => {
                 let (mut sw, mut sl) = (0.0, 0.0);
                 for w in t.windows(2) {

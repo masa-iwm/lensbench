@@ -558,6 +558,82 @@ fn camera_and_source_from_the_catalog() {
     assert!(!ok && err.contains("comes from the catalog item"), "{err}");
 }
 
+/// QE の無いカメラ（センサの qe を省いた。QE の資料の無いカタログの品）は QE = 1 で数え、注意を必ず出す。公称の波長だけの
+/// 光源は、その波長が系の波長にあればその 1 本で数えて注意、無ければ誤り
+#[test]
+fn camera_without_qe_and_nominal_source() {
+    let mut v = hand_system();
+    let cam = v["blocks"].as_array_mut().unwrap().last_mut().unwrap();
+    cam["sensor"].as_object_mut().unwrap().remove("qe");
+    let (ok, a, err) = budget("no_qe", &v, &[]);
+    assert!(ok, "{err}");
+    let mut one = v.clone();
+    one["blocks"][7]["sensor"]["qe"] = json!(1.0);
+    let (ok, b, err) = budget("qe_one", &one, &[]);
+    assert!(ok, "{err}");
+    let peak = |x: &Value| {
+        x["beams"][0]["detector"]["peak_pixel_e_per_s"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_eq!(peak(&a), peak(&b));
+    let has = |x: &Value, t: &str| {
+        x["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().contains(t))
+    };
+    assert!(
+        has(
+            &a,
+            "detector cam: the sensor has no QE: computed with QE = 1"
+        ),
+        "{a}"
+    );
+    assert!(!has(&b, "has no QE"), "{b}");
+    // カタログの品も同じ（カラーの品は色を選ばなければ色の格子のまま、QE はどの色も 1）
+    let cat = ["--lens-catalog", "examples/lenses/LBD"];
+    let mut c = v.clone();
+    c["blocks"][7]["sensor"] = json!({"catalog": {"vendor": "LB", "part": "CAM-2C-NOQE"}});
+    let (ok, r, err) = budget("no_qe_cat", &c, &cat);
+    assert!(ok, "{err}");
+    assert!(has(&r, "the sensor has no QE"), "{r}");
+    // 公称の波長だけの光源（系の波長 0.6328 µm と違う 0.785 µm）は誤り、波長を合わせると 1 本で数えて注意
+    let mut n = one.clone();
+    n["sources"][0]["catalog"] = json!({"vendor": "LB", "part": "LD-785-NOM"});
+    n["sources"][0].as_object_mut().unwrap().remove("emission");
+    let (ok, _, err) = budget("nominal_off", &n, &cat);
+    assert!(
+        !ok && err.contains("add it to the system wavelengths"),
+        "{err}"
+    );
+    n["wavelengths"] = json!([{"um": 0.6}, {"um": 0.785}]);
+    let (ok, r, err) = budget("nominal", &n, &cat);
+    assert!(ok, "{err}");
+    assert!(has(&r, "only the nominal wavelength 0.785 µm"), "{r}");
+    // 光束をつなぐ光源の元が公称の波長だけでも、つないだ先の光束だけを数えるときに注意（つなぐと表になる）
+    let mut l = hand_system();
+    l["blocks"].as_array_mut().unwrap().pop();
+    l["sources"] = json!([
+        {"id": "fib", "power_w": 0.01, "spectrum": {"nominal": {"center_um": 0.6328, "kind": "laser"}},
+         "emission": {"fiber": {"na": 0.1}}},
+        {"id": "fib2", "from_beam": {"beam": "a"}, "emission": {"fiber": {"na": 0.1}}}
+    ]);
+    l["beams"] =
+        json!([{"name": "a", "source": "fib", "analyze": false}, {"name": "b", "source": "fib2"}]);
+    let (ok, r, err) = budget("nominal_link", &l, &[]);
+    assert!(ok, "{err}");
+    assert_eq!(r["beams"].as_array().unwrap().len(), 1);
+    assert!(
+        has(
+            &r,
+            "source fib: the source spectrum is only the nominal wavelength 0.6328 µm"
+        ),
+        "{r}"
+    );
+}
+
 /// カラーの偏光センサ（RGGB の色の升 2 画素 × 偏光子 [90, 45, 135, 0]、消光比 100）では、検出器の結果に組ごとの行
 /// `cells`。x の直線偏光の入射では向き 0 の組が 90 の組の約 100 倍、45 は中間。色の比は QE の比。偏光なしの入射は
 /// 組の電子の数を画素の数で平均すると全体の値

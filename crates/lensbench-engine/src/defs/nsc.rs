@@ -529,9 +529,13 @@ fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(
         None => 1.0,
     };
     let pw = src_w * sw * frac;
-    let info = json!({
+    let mut info = json!({
         "id": src.id, "power_w": src_w, "from_beam": link, "spectral_weight": sw, "coupled": frac,
         "traced_w": pw,
     });
+    // 公称の波長だけの光源は 1 本の波長として数えた
+    if let Some(n) = src.spectrum.as_ref().and_then(|x| x.note()) {
+        info["notes"] = json!([n]);
+    }
     Ok((pw, info))
 }

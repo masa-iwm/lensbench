@@ -538,6 +538,9 @@ impl Analysis for PowerBudget {
             let f = FieldSel::Index(a.field - 1);
             let det = b.map.as_ref().and_then(|m| m.detector.as_ref());
             let cam = det.map(detector_camera).transpose()?.flatten();
+            if let Some((id, _, c)) = &cam {
+                notes.extend(c.sensor.no_qe_note().map(|n| format!("detector {id}: {n}")));
+            }
             // 引数の露光時間が検出器の露光（時間か目標）に勝つ
             let exposure = match (a.exposure, &cam) {
                 (Some(t), _) => Exposure::Time(t),
@@ -554,6 +557,9 @@ impl Analysis for PowerBudget {
                     Some(n) => Error::Invalid(format!("beam {n}: {e}")),
                     None => e,
                 })?;
+            if let Some(n) = source.spectrum.as_ref().and_then(|x| x.note()) {
+                notes.push(format!("source {}: {n}", source.id));
+            }
             let o = run_beam(
                 b,
                 &Resolved { source, link },
