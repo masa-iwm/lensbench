@@ -74,7 +74,7 @@
 | `GRID_SAG` | Grid Sag |
 | `FRESNELS`・`CFRESNEL` | フレネル・円柱フレネル |
 | `BINARY_2` | Binary 2（回折の位相） |
-| `GRINSUR8`・`GRINSUR9`・`GRINSUR5` | Gradium・Gradient 9・Gradient 5（PARM 1〜8: Δt、n0、n_r2・n_r4・n_r6、n_z1・n_z2・n_z3。分散は SGRIN.DAT の GLAS の名前の組。PARM 9 から後が 0 でないものは読まない） |
+| `GRINSUR8`・`GRINSUR9`・`GRINSUR5` | Gradium・Gradient 9・Gradient 5（PARM 1〜8: Δt、n0、Nr2・Nr4、Nz1〜Nz4。分散は SGRIN.DAT の GLAS の名前の組。PARM 9・10 の X・Y Tangent が 0 でないものは読まない） |
 | `TILTSURF` | Tilted |
 | `IRREGULA` | Irregular |
 | `BIRE__IN`・`BIRE_OUT` | 複屈折材の板の入口・出口（形は標準面） |

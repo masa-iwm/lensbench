@@ -594,8 +594,8 @@ impl Surface {
                     (GrinKind::Gradium { cap, .. }, 8) => Some(*cap as f64),
                     (GrinKind::Grad9 { tan, .. }, 2 | 3) => Some(tan[i - 2]),
                     (GrinKind::Grad5 { coef, .. }, 2) => Some(coef.n0),
-                    (GrinKind::Grad5 { coef, .. }, 3..=5) => Some(coef.r[i - 3]),
-                    (GrinKind::Grad5 { coef, .. }, 6..=8) => Some(coef.z[i - 6]),
+                    (GrinKind::Grad5 { coef, .. }, 3 | 4) => Some(coef.r[i - 3]),
+                    (GrinKind::Grad5 { coef, .. }, 5..=8) => Some(coef.z[i - 5]),
                     _ => None,
                 }
             }
@@ -636,8 +636,8 @@ impl Surface {
                     (_, 1) => g.dt = v,
                     (GrinKind::Grad9 { tan, .. }, 2 | 3) => tan[i - 2] = v,
                     // n0 は頂点の屈折率 n も変わるので未対応
-                    (GrinKind::Grad5 { coef, .. }, 3..=5) => coef.r[i - 3] = v,
-                    (GrinKind::Grad5 { coef, .. }, 6..=8) => coef.z[i - 6] = v,
+                    (GrinKind::Grad5 { coef, .. }, 3 | 4) => coef.r[i - 3] = v,
+                    (GrinKind::Grad5 { coef, .. }, 5..=8) => coef.z[i - 5] = v,
                     _ => return false,
                 }
             }

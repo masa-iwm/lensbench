@@ -1,4 +1,4 @@
-//! GRIN の面（Gradium＝GRINSUR8、Gradient 9＝GRINSUR9）を OpticStudio と比べる。
+//! GRIN の面（Gradium＝GRINSUR8、Gradient 9＝GRINSUR9、Gradient 5＝GRINSUR5）を OpticStudio と比べる。
 //!
 //! 基準は tests/grin（独自係数の合成データ LBTEST.GRD・SGRIN.DAT・GRADIENT_9.DAT と
 //! 独自処方の系、OpticStudio 26.1 の OPTH・REAX… と OPDC で測定）。
@@ -6,6 +6,8 @@
 //! - G8B: G8A に偏心 dx 0.1・dy −0.05、傾き tx 0.01・ty 0.02、視野 (0,0)・(0,2)・(2,0)°
 //! - G8C: G8B の偏心・傾きを dx 0.2・dy 0.1・tx 0.05・ty 0.04 に（tx·dx + ty·dy ≠ 0 で dx・dy の符号が効く）
 //! - G9A: Gradient 9（平面、厚さ 4、LBTSLW、tanα 0.05、tanβ −0.1）+ R −15
+//! - G5A: Gradient 5（R 8、厚さ 3、LBTGSF、n0 1.62、n_r2 −0.06、n_r4 0.004、n_z1 0.01、n_z2 −0.003、n_z3 2e-4）
+//!   + R −30、視野 y 0・3°（OpticStudio 26.1 SP1）
 //!
 //! OpticStudio は媒質内を固定刻み Δt で積分する。測定は Δt 0.001（収束した値）。
 //! lensbench は刻みを自動で決めて収束値を出す（Δt は使わない）。
@@ -94,6 +96,14 @@ fn gradium_rays() {
 }
 
 #[test]
+fn grad5_rays() {
+    let (dp, dd, dl, n) = ray_diff("G5A");
+    assert!(n >= 50);
+    // 位置の差は OpticStudio の積分の誤差（y の面内の光線が像面で x −2.1e-7 mm ずれる。対称なので 0 が正しい）
+    assert!(dp < 3e-7 && dd < 1e-7 && dl < 1e-6, "{dp:e} {dd:e} {dl:e}");
+}
+
+#[test]
 fn grad9_rays() {
     let (dp, dd, dl, n) = ray_diff("G9A");
     assert!(n >= 80);
@@ -101,7 +111,8 @@ fn grad9_rays() {
 }
 
 /// 近軸の EFL。lensbench は小さい実光線の極限と一致する（刻みを詰めて確かめた）。OpticStudio の近軸は
-/// GRIN の中を近似しており G8A で 7e-7、G9A で 2.3e-6 ずれる。G8B（分布の軸を傾けた系）は近軸の定義が
+/// GRIN の中を近似しており G8A で 7e-7、G9A で 2.3e-6、G5A で 5.5e-6 ずれる（G5A の小さい実光線の EFL は
+/// 2.58828736、lensbench の近軸は 2.58828737）。G8B（分布の軸を傾けた系）は近軸の定義が
 /// どちらも近似（lensbench は軸上の屈折率の変化だけ入れる）で 5e-5 ずれる。G8C（傾きを大きくした系）は 1.1e-3 ずれる
 /// （小さい実光線の y の EFL 8.460561 に対し lensbench −2.8e-4、OS +7.8e-4。x の EFL は 8.460746 で、近軸の EFL は
 /// 一つに決まらない）
@@ -112,6 +123,7 @@ fn paraxial_efl() {
         ("G8B", 8.46383632380902, 1e-4),
         ("G8C", 8.461342460927407, 1.5e-3),
         ("G9A", 1.9597927422854062, 3e-6),
+        ("G5A", 2.588292856948171, 6e-6),
     ] {
         let (s, _) = load(name);
         let e = s.paraxial().efl;
@@ -141,7 +153,13 @@ fn gradium_ref_n() {
 /// その分 4.5e-4 波ずれる
 #[test]
 fn opd_matches_opdc() {
-    for (name, tol) in [("G8A", 1e-5), ("G8B", 1e-5), ("G8C", 1e-5), ("G9A", 1e-3)] {
+    for (name, tol) in [
+        ("G8A", 1e-5),
+        ("G8B", 1e-5),
+        ("G8C", 1e-5),
+        ("G9A", 1e-3),
+        ("G5A", 1e-4),
+    ] {
         let (s, _) = load(name);
         let dir = root().join("tests/grin").join(name);
         let v: Value =
@@ -164,7 +182,7 @@ fn opd_matches_opdc() {
 fn write_roundtrip() {
     let tmp = std::env::temp_dir().join(format!("lb_grin_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
-    for name in ["G8A", "G8B", "G8C", "G9A"] {
+    for name in ["G8A", "G8B", "G8C", "G9A", "G5A"] {
         let (s, _) = load(name);
         let p = tmp.join(format!("{name}.zmx"));
         std::fs::write(&p, zmx_write::write(&s).unwrap()).unwrap();
@@ -473,13 +491,13 @@ fn grad5_matches_grad9_for_a_parabolic_profile() {
     assert!((e5 - e9).abs() < 1e-12 * e9.abs(), "{e5} {e9}");
 }
 
-/// 軸方向の項（n_z1・n_z2・n_z3）と r⁴・r⁶ の項のある Gradient 5: 近軸の EFL・像の位置が小さい実光線の極限と合い、
+/// 軸方向の項（n_z1〜n_z4）と r⁴ の項のある Gradient 5: 近軸の EFL が小さい実光線の像面での傾きと合い、
 /// 玉を反転しても焦点距離が変わらない（分布の z の原点を出口へ移す）。.zmx に書いて読み直すと同じ追跡になる
 #[test]
 fn grad5_axial_terms_paraxial_reverse_and_roundtrip() {
     let s = grad5_system(
         "LBTGSF",
-        [0.01, 1.62, -0.06, 0.004, -2e-4, 0.01, -3e-3, 2e-4],
+        [0.01, 1.62, -0.06, 0.004, 0.01, -3e-3, 2e-4, -1e-5],
         3.0,
         12.0,
     );

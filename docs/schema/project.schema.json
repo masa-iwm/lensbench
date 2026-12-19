@@ -2580,7 +2580,7 @@
       "type": "object"
     },
     "Grad5Coef": {
-      "description": "Gradient 5 の基準波長の分布の係数（.zmx の PARM 2〜8）",
+      "description": "Gradient 5 の基準波長の分布の係数（.zmx の PARM 2〜8: n0、Nr2、Nr4、Nz1〜Nz4。OpticStudio 26.1 の列の名前）",
       "properties": {
         "n0": {
           "description": "頂点の基準波長の屈折率 n0",
@@ -2588,23 +2588,23 @@
           "type": "number"
         },
         "r": {
-          "description": "n_r2・n_r4・n_r6（r²・r⁴・r⁶ の係数）",
+          "description": "n_r2・n_r4（r²・r⁴ の係数）",
           "items": {
             "format": "double",
             "type": "number"
           },
-          "maxItems": 3,
-          "minItems": 3,
+          "maxItems": 2,
+          "minItems": 2,
           "type": "array"
         },
         "z": {
-          "description": "n_z1・n_z2・n_z3（z・z²・z³ の係数）",
+          "description": "n_z1〜n_z4（z〜z⁴ の係数）",
           "items": {
             "format": "double",
             "type": "number"
           },
-          "maxItems": 3,
-          "minItems": 3,
+          "maxItems": 4,
+          "minItems": 4,
           "type": "array"
         }
       },

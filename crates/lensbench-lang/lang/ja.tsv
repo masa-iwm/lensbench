@@ -660,7 +660,7 @@ a lens with a paraxial surface is not reversed	理想レンズのあるレンズ
 a lens with a GRIN surface without a profile is not reversed	分布のない GRIN の面のあるレンズは反転しません
 a lens with a GRIN medium after its last surface is not reversed	最後の面の後ろに GRIN の媒質があるレンズは反転しません
 a lens whose GRIN medium ends at a surface other than a standard or tilted one is not reversed	GRIN の媒質が標準面・Tilted 面以外の面で終わるレンズは反転しません
-a lens whose Gradium medium ends at a tilted surface is not reversed	Gradium の媒質がチルトの項のある面で終わるレンズは反転しません
+a lens whose Gradium or Gradient 5 medium ends at a tilted surface is not reversed	Gradium・Gradient 5 の媒質がチルトの項のある面で終わるレンズは反転しません
 a lens with a tilted curved Gradient 9 surface after a homogeneous medium is not reversed	一様な媒質の後ろにチルトの項のある Gradient 9 の曲面があるレンズは反転しません
 a lens with a birefringent plate is not reversed	複屈折材の板のあるレンズは反転しません
 a lens with a spider aperture of an odd number of arms is not reversed	アームが奇数本のスパイダー開口のあるレンズは反転しません

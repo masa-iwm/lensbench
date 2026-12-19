@@ -8,7 +8,7 @@
 //!   （SGRIN.DAT の 10 行の組）。面の形は標準面
 //! - Gradient 9: n = n0 (1 − (A/2) r²)、A = (K0 + K1/λ² + K2/λ⁴)²、n0 = B + C/λ²（λ は µm、GRADIENT_9.DAT の
 //!   6 行の組）。面の形は標準面 + x tan α + y tan β
-//! - Gradient 5: 基準波長の屈折率 n_ref = n0 + n_r2 r² + n_r4 r⁴ + n_r6 r⁶ + n_z1 z + n_z2 z² + n_z3 z³（r² = x² + y²、
+//! - Gradient 5: 基準波長の屈折率 n_ref = n0 + n_r2 r² + n_r4 r⁴ + n_z1 z + n_z2 z² + n_z3 z³ + n_z4 z⁴（r² = x² + y²、
 //!   z は面の頂点からの局所の z）。ほかの波長は Gradium と同じ Gradient 5 の分散（SGRIN.DAT の組、名前は
 //!   .zmx の GLAS の欄）。面の形は標準面
 //!
@@ -62,35 +62,40 @@ pub struct GradiumProfile {
     pub flipped: bool,
 }
 
-/// Gradient 5 の基準波長の分布の係数（.zmx の PARM 2〜8）
+/// Gradient 5 の基準波長の分布の係数（.zmx の PARM 2〜8: n0、Nr2、Nr4、Nz1〜Nz4。OpticStudio 26.1 の列の名前）
 #[derive(
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct Grad5Coef {
     /// 頂点の基準波長の屈折率 n0
     pub n0: f64,
-    /// n_r2・n_r4・n_r6（r²・r⁴・r⁶ の係数）
-    pub r: [f64; 3],
-    /// n_z1・n_z2・n_z3（z・z²・z³ の係数）
-    pub z: [f64; 3],
+    /// n_r2・n_r4（r²・r⁴ の係数）
+    pub r: [f64; 2],
+    /// n_z1〜n_z4（z〜z⁴ の係数）
+    pub z: [f64; 4],
 }
 
 impl Grad5Coef {
     /// 局所の z の原点を −c に移す（新しい係数で n(z) = 元の n(z + c)。z の項は多項式なので閉じる）
     pub fn shift(&mut self, c: f64) {
-        let [b1, b2, b3] = self.z;
-        self.n0 += c * (b1 + c * (b2 + c * b3));
-        self.z = [b1 + c * (2.0 * b2 + 3.0 * c * b3), b2 + 3.0 * c * b3, b3];
+        let [b1, b2, b3, b4] = self.z;
+        self.n0 += c * (b1 + c * (b2 + c * (b3 + c * b4)));
+        self.z = [
+            b1 + c * (2.0 * b2 + c * (3.0 * b3 + 4.0 * c * b4)),
+            b2 + c * (3.0 * b3 + 6.0 * c * b4),
+            b3 + 4.0 * c * b4,
+            b4,
+        ];
     }
 
     /// 基準波長の屈折率 n_ref と ∂n_ref/∂(r²)・∂n_ref/∂z（局所の r²・z）
     #[inline]
     fn nref(&self, r2: f64, z: f64) -> (f64, f64, f64) {
-        let [a2, a4, a6] = self.r;
-        let [b1, b2, b3] = self.z;
-        let nr = self.n0 + r2 * (a2 + r2 * (a4 + r2 * a6)) + z * (b1 + z * (b2 + z * b3));
-        let dr2 = a2 + r2 * (2.0 * a4 + 3.0 * r2 * a6);
-        let dz = b1 + z * (2.0 * b2 + 3.0 * z * b3);
+        let [a2, a4] = self.r;
+        let [b1, b2, b3, b4] = self.z;
+        let nr = self.n0 + r2 * (a2 + r2 * a4) + z * (b1 + z * (b2 + z * (b3 + z * b4)));
+        let dr2 = a2 + 2.0 * r2 * a4;
+        let dz = b1 + z * (2.0 * b2 + z * (3.0 * b3 + 4.0 * z * b4));
         (nr, dr2, dz)
     }
 }
@@ -380,7 +385,7 @@ impl Grin {
                     })
                 };
                 let (nv, qv) = nq(z0)?;
-                if coef.z == [0.0; 3] {
+                if coef.z == [0.0; 4] {
                     // 一様な軸方向: Gradient 9 と同じ閉じた形（g² = −2q / n）
                     let l = sgn * t;
                     let g2 = -2.0 * qv / nv;

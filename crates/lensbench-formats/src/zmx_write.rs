@@ -447,7 +447,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 }
             }
             SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
-                // GRINSUR5: PARM 1 Δt、2 n0、3〜5 n_r2 n_r4 n_r6、6〜8 n_z1 n_z2 n_z3。
+                // GRINSUR5: PARM 1 Δt、2 n0、3・4 Nr2 Nr4、5〜8 Nz1〜Nz4。
                 // GRINSUR8: PARM 0 素材の厚さ、1 Δt、2 Δz、3 頂点の基準の屈折率（表示用）、4〜7 dx dy tx ty、8 端の扱い。
                 // GRINSUR9: PARM 1 Δt、2 tan α、3 tan β。分布・材料の名前は GLAS
                 let Some(g) = &d.grin() else {

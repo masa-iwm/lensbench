@@ -1,0 +1,10 @@
+{"system":"G5A",
+"opticstudio":"OpticStudio 26.1 SP1 (ZOS-API, standalone)",
+"delta_t":0.001,
+"adjust_index_to_environment":false,
+"surface1":{"type":"Gradient 5","R":8,"t":3,"glass":"LBTGSF","conic":0,"stop":true,"pars":{"1":["Delta T",0.001],"2":["n0",1.62],"3":["Nr2",-0.06],"4":["Nr4",0.004],"5":["Nz1",0.01],"6":["Nz2",-0.003],"7":["Nz3",0.0002],"8":["Nz4",0],"9":["X Tangent",0],"10":["Y Tangent",0]}},
+"EFFL_operand":2.588292856948171,
+"EFL_sysdata":2.588293,
+"BFL_sysdata":1.446321,
+"INDX_operand":[1.623654401888369,1.62,1.615099668585837],
+"err_vig_records":0}

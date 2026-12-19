@@ -192,14 +192,15 @@ impl Ctx<'_> {
                     }
                     gd.gradium(mat, p(2), [p(4), p(5), p(6), p(7)], cap as u8, p(1))?
                 } else if typ == SurfType::Gradient5 {
-                    // PARM 1 Δt、2 n0、3〜5 n_r2 n_r4 n_r6、6〜8 n_z1 n_z2 n_z3。分散の名前は GLAS
-                    if let Some(i) = (9..=14).find(|&i| p(i) != 0.0) {
+                    // PARM 1 Δt、2 n0、3・4 Nr2 Nr4、5〜8 Nz1〜Nz4、9・10 X・Y Tangent（OpticStudio 26.1 の列）。
+                    // 分散の名前は GLAS。Tangent はまだ扱わない
+                    if let Some(i) = (9..=29).find(|&i| p(i) != 0.0) {
                         notimpl!("surface {k}: Gradient 5 parameter {i} (only 1 to 8 are read)");
                     }
                     let coef = lensbench_core::grin::Grad5Coef {
                         n0: p(2),
-                        r: [p(3), p(4), p(5)],
-                        z: [p(6), p(7), p(8)],
+                        r: [p(3), p(4)],
+                        z: [p(5), p(6), p(7), p(8)],
                     };
                     gd.grad5(mat, coef, p(1))?
                 } else {

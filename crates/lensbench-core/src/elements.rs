@@ -473,7 +473,7 @@ fn move_grin(s: &mut Surface, e: &Element, n: usize, i: usize, mirror: bool) -> 
             match &mut g.kind {
                 GrinKind::Grad9 { tan: t, .. } => *t = tan,
                 GrinKind::Gradium { .. } | GrinKind::Grad5 { .. } if tilted => {
-                    invalid!("a lens whose Gradium medium ends at a tilted surface is not reversed")
+                    invalid!("a lens whose Gradium or Gradient 5 medium ends at a tilted surface is not reversed")
                 }
                 GrinKind::Gradium { .. } | GrinKind::Grad5 { .. } => {}
             }
