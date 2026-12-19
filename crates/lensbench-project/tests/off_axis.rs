@@ -114,7 +114,9 @@ fn an_off_axis_mirror_expands_to_a_decenter_the_parent_and_a_turn() {
             min: 0.0,
             max: 12.7,
             dx: 0.0,
-            dy: oad
+            dy: oad,
+            hdx: 0.0,
+            hdy: 0.0,
         }
     );
     let d = c2.cb();

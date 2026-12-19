@@ -1149,6 +1149,8 @@ pub(crate) fn surface_aperture(s: &System, j: usize) -> Option<Aperture> {
                     max: r,
                     dx: 0.0,
                     dy: 0.0,
+                    hdx: 0.0,
+                    hdy: 0.0,
                 })
             } else {
                 None

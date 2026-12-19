@@ -117,6 +117,19 @@ pub fn signs_at(s: &lensbench_core::System, j: usize) -> (f64, f64) {
     (sc, st)
 }
 
+/// 面のデータの開口（core の `Aperture` の形、`surface_data` の `ap`）を、面の上書きの `aperture`（プロジェクトの形）に。
+/// 浮動の開口は面のクリア半径に従う
+pub fn ap_to_aperture(v: &Value) -> Result<Value, String> {
+    let ap: cs::Aperture = serde_json::from_value(v.clone()).map_err(|e| format!("ap: {e}"))?;
+    let d = cs::Surface {
+        ap,
+        semi_auto: true,
+        ..Default::default()
+    };
+    let a = sf::write::aperture(&d).map(crate::model::SurfAperture::of_row);
+    serde_json::to_value(a).map_err(|e| e.to_string())
+}
+
 /// 面の上書き `set` を系の面の値の名前に（`cb` は座標ブレークの上書き）
 pub fn set_to_fields(
     set: &Map<String, Value>,

@@ -272,7 +272,38 @@ pub fn aperture_out_l<V: Lanes>(a: Aperture, pl: &VL<V>) -> V::B {
         out
     }
     match a {
-        Aperture::Circular { min, max, dx, dy } => ring(
+        // 軸外の穴: 外の円の外か、穴の中（どちらも確かでない光線は [`trace::aperture_out`] で全体を決める）
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } if hdx != 0.0 || hdy != 0.0 => {
+            let outer = ring(
+                a,
+                pl,
+                (dx, dy),
+                (0.0, max + crate::tol::aperture_edge(max)),
+                false,
+            );
+            if min > 0.0 {
+                outer
+                    | ring(
+                        a,
+                        pl,
+                        (dx + hdx, dy + hdy),
+                        (0.0, min - crate::tol::aperture_edge(min)),
+                        true,
+                    )
+            } else {
+                outer
+            }
+        }
+        Aperture::Circular {
+            min, max, dx, dy, ..
+        } => ring(
             a,
             pl,
             (dx, dy),

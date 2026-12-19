@@ -413,6 +413,8 @@ impl PrismSpec {
                         max: r,
                         dx: 0.0,
                         dy: 0.0,
+                        hdx: 0.0,
+                        hdy: 0.0,
                     },
                     semi: r,
                     name: "front",

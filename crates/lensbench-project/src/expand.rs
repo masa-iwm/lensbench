@@ -38,33 +38,6 @@ pub(crate) fn zmx_group_spans(
     Ok(out)
 }
 
-/// 面の開口（JSON）を面の開口に。浮動の開口は半径 semi
-pub(crate) fn surf_ap(ap: Option<SurfAperture>, semi: f64) -> Aperture {
-    match ap {
-        None => Aperture::None,
-        Some(SurfAperture::Circular { min, max, dx, dy }) => {
-            Aperture::Circular { min, max, dx, dy }
-        }
-        Some(SurfAperture::Rect { hx, hy, dx, dy }) => Aperture::Rect { hx, hy, dx, dy },
-        Some(SurfAperture::Ellipse { hx, hy, dx, dy }) => Aperture::Ellipse { hx, hy, dx, dy },
-        Some(SurfAperture::Obscuration { min, max, dx, dy }) => Aperture::Obsc { min, max, dx, dy },
-        Some(SurfAperture::Spider {
-            width,
-            arms,
-            dx,
-            dy,
-        }) => Aperture::Spider {
-            width,
-            arms,
-            dx,
-            dy,
-        },
-        Some(SurfAperture::Floating { semi: s }) => Aperture::Floating {
-            semi: s.unwrap_or(semi),
-        },
-    }
-}
-
 #[doc(hidden)]
 pub fn surf(q: &SurfSpec) -> lensbench_core::Result<Surface> {
     if q.stop || q.object || q.image {

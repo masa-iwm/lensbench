@@ -532,23 +532,19 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
     let n = 48;
     let xz = plane == Plane::XZ;
     let pr = |q: [f64; 3]| if xz { [q[2], q[0]] } else { [q[2], q[1]] };
-    let solid_pts = |sd: &scene::Solid| {
-        if xz {
-            scene::solid_section_xz(sd, n)
-        } else {
-            scene::solid_section(sd, n)
-        }
-    };
+    // 穴あきの鏡は穴で分かれた多角形ごとに 1 つ（名前・面は同じ）
     let solids: Vec<Value> = sc
         .solids
         .iter()
-        .map(|sd| {
-            json!({
-                "name": sd.name,
-                "kind": match sd.kind { scene::SolidKind::Glass => "glass", scene::SolidKind::Mirror => "mirror" },
-                "material": sd.material,
-                "surfaces": [sd.front.surf, sd.back.surf],
-                "pts": solid_pts(sd).into_iter().map(pr).collect::<Vec<_>>(),
+        .flat_map(|sd| {
+            scene::solid_sections(sd, n, xz).into_iter().map(move |pts| {
+                json!({
+                    "name": sd.name,
+                    "kind": match sd.kind { scene::SolidKind::Glass => "glass", scene::SolidKind::Mirror => "mirror" },
+                    "material": sd.material,
+                    "surfaces": [sd.front.surf, sd.back.surf],
+                    "pts": pts.into_iter().map(pr).collect::<Vec<_>>(),
+                })
             })
         })
         .collect();

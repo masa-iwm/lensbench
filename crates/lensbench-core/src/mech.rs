@@ -1131,6 +1131,8 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                         max: e.radius,
                         dx: e.dx,
                         dy: e.dy,
+                        hdx: 0.0,
+                        hdy: 0.0,
                     },
                     ..Default::default()
                 };

@@ -159,6 +159,8 @@ fn apertures_and_toroidal_match_scalar() {
             max: 0.9 * semi,
             dx: 0.05 * semi,
             dy: -0.03 * semi,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         p.surfaces[3].ap = Aperture::Obsc {
             min: 0.0,
@@ -518,6 +520,8 @@ fn pol_matches_scalar() {
             max: 2.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })

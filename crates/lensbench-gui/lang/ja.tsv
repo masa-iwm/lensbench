@@ -2394,6 +2394,8 @@ Elliptical	楕円
 Floating	浮動
 Max radius	最大半径
 Min radius	最小半径
+Hole decenter x	穴の偏心 x
+Hole decenter y	穴の偏心 y
 Press Enter or click outside to apply the text fields. Shape data is JSON (see All fields)	字の欄は Enter・欄の外のクリックで決めます。形のデータは JSON（全項目を参照）
 Reverse the before	前を戻す
 Tilt/decenter before the surface	面の前でチルト・偏心する

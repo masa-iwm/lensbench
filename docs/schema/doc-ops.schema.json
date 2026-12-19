@@ -3884,7 +3884,7 @@
       "description": "面の開口（偏心 dx・dy は省略で 0）",
       "oneOf": [
         {
-          "description": "円（最小・最大半径）",
+          "description": "円（最小・最大半径）。最小の半径は穴で、穴の中を通る光線は止まる（順次の追跡。非順次の追跡では素通り）",
           "properties": {
             "dx": {
               "default": 0.0,
@@ -3898,6 +3898,18 @@
               "format": "double",
               "type": "number"
             },
+            "hole_dx": {
+              "default": 0.0,
+              "description": "穴の中心の、円の中心からのずれ x [mm]（軸外の穴。省略は 0）",
+              "format": "double",
+              "type": "number"
+            },
+            "hole_dy": {
+              "default": 0.0,
+              "description": "穴の中心の、円の中心からのずれ y [mm]（省略は 0）",
+              "format": "double",
+              "type": "number"
+            },
             "max": {
               "description": "最大の半径 [mm]",
               "format": "double",
@@ -3905,7 +3917,7 @@
             },
             "min": {
               "default": 0.0,
-              "description": "最小の半径 [mm]（省略は 0）",
+              "description": "最小の半径 [mm]（穴の半径。省略は 0）",
               "format": "double",
               "type": "number"
             },

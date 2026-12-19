@@ -92,7 +92,7 @@ const AP_KINDS: &[(&str, &str, &[&str])] = &[
     (
         "Circular",
         n_("Circular aperture"),
-        &["min", "max", "dx", "dy"],
+        &["min", "max", "dx", "dy", "hdx", "hdy"],
     ),
     (
         "Obsc",
@@ -112,6 +112,8 @@ fn ap_field_label(k: &str) -> &'static str {
         "max" => n_("Max radius"),
         "dx" => n_("Decenter x"),
         "dy" => n_("Decenter y"),
+        "hdx" => n_("Hole decenter x"),
+        "hdy" => n_("Hole decenter y"),
         "hx" => n_("Half width x"),
         "hy" => n_("Half width y"),
         "width" => n_("Arm width"),
@@ -628,7 +630,9 @@ mod tests {
                 min: 0.0,
                 max: 5.0,
                 dx: 0.0,
-                dy: 0.0
+                dy: 0.0,
+                hdx: 0.0,
+                hdy: 0.0,
             }
         );
         let (k, o) = ap_parts(&v);

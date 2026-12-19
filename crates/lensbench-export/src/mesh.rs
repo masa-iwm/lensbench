@@ -149,6 +149,85 @@ impl Mesh {
     }
 }
 
+impl Mesh {
+    /// 穴あきの円板: 穴の縁（中心 c、半径 rh）から外の縁（中心 0、半径 rim）へ、同じ角度の点を結ぶ輪で張る
+    fn holed_disk(
+        &mut self,
+        f: &Face,
+        rim: f64,
+        sgn: f64,
+        o: &Options3D,
+        (c, rh): ([f64; 2], f64),
+    ) {
+        let na = o.segments.max(8);
+        let nr = o.rings.max(2);
+        let mut prev: Option<u32> = None;
+        for i in 0..=nr {
+            let s = i as f64 / nr as f64;
+            let base = self.pos.len() as u32;
+            for a in 0..na {
+                let t = 2.0 * std::f64::consts::PI * a as f64 / na as f64;
+                let (ct, st) = (t.cos(), t.sin());
+                let x = (1.0 - s) * (c[0] + rh * ct) + s * rim * ct;
+                let y = (1.0 - s) * (c[1] + rh * st) + s * rim * st;
+                self.vert(f.point(x, y), scale(f.normal(x, y), sgn));
+            }
+            if let Some(p) = prev {
+                for a in 0..na as u32 {
+                    let b = (a + 1) % na as u32;
+                    self.tri(p + a, base + a, base + b);
+                    self.tri(p + a, base + b, p + b);
+                }
+            }
+            prev = Some(base);
+        }
+    }
+}
+
+/// 穴あきの鏡（空気中の鏡の円形の開口の最小の半径）: 前後の穴あきの円板、外の側面、穴の壁
+fn holed_mesh(m: &mut Mesh, sd: &Solid, o: &Options3D, (c, rh): ([f64; 2], f64)) {
+    let dir = sd.direction();
+    let bd = if dot(sd.back.axis(), sd.front.axis()) * dir >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    m.holed_disk(&sd.front, sd.rim, -dir, o, (c, rh));
+    m.holed_disk(&sd.back, sd.rim, bd, o, (c, rh));
+    let na = o.segments.max(8);
+    // 外の側面と穴の壁（壁の法線は穴の軸へ向く）
+    for (cc, r, inward) in [([0.0, 0.0], sd.rim, false), (c, rh, true)] {
+        let base = m.pos.len() as u32;
+        for a in 0..na {
+            let t = 2.0 * std::f64::consts::PI * a as f64 / na as f64;
+            let (ct, st) = (t.cos(), t.sin());
+            let (x, y) = (cc[0] + r * ct, cc[1] + r * st);
+            let mut n = mv(&sd.front.frame.r, [ct, st, 0.0]);
+            if inward {
+                n = scale(n, -1.0);
+            }
+            m.vert(sd.front.point(x, y), n);
+            m.vert(sd.back.point(x, y), n);
+        }
+        for a in 0..na as u32 {
+            let b = (a + 1) % na as u32;
+            let (f0, b0, f1, b1) = (
+                base + 2 * a,
+                base + 2 * a + 1,
+                base + 2 * b,
+                base + 2 * b + 1,
+            );
+            if inward {
+                m.tri(f0, b1, b0);
+                m.tri(f0, f1, b1);
+            } else {
+                m.tri(f0, b0, b1);
+                m.tri(f0, b1, f1);
+            }
+        }
+    }
+}
+
 fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
     let (kind, color) = match sd.kind {
         SolidKind::Glass => (MeshKind::Glass, Rgb(170, 205, 240)),
@@ -163,6 +242,10 @@ fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
                 m.tri(v[0], v[k], v[k + 1]);
             }
         }
+        return m;
+    }
+    if let Some(h) = sd.hole {
+        holed_mesh(&mut m, sd, o, h);
         return m;
     }
     let dir = sd.direction();

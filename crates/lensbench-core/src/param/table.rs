@@ -42,10 +42,16 @@ pub(super) fn aperture_os_code(a: &Aperture) -> i64 {
 
 /// 開口の種類を番号 n（0〜2）にする。半径・偏心は今の円形の開口・遮蔽の値（なしにしたら捨てる）
 fn set_aperture_os_code(a: &mut Aperture, n: i64) {
-    let (min, max, dx, dy) = match *a {
-        Aperture::Circular { min, max, dx, dy } | Aperture::Obsc { min, max, dx, dy } => {
-            (min, max, dx, dy)
-        }
+    let (min, max, dx, dy, hdx, hdy) = match *a {
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } => (min, max, dx, dy, hdx, hdy),
+        Aperture::Obsc { min, max, dx, dy } => (min, max, dx, dy, 0.0, 0.0),
         _ => {
             if n == 0 {
                 *a = Aperture::None;
@@ -54,7 +60,14 @@ fn set_aperture_os_code(a: &mut Aperture, n: i64) {
         }
     };
     *a = match n {
-        1 => Aperture::Circular { min, max, dx, dy },
+        1 => Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        },
         2 => Aperture::Obsc { min, max, dx, dy },
         _ => Aperture::None,
     };

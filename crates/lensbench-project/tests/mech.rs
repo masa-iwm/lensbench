@@ -709,7 +709,9 @@ fn shifted_parts_become_decentered_apertures_tilted_ones_are_noted() {
             min: 0.0,
             max: 5.5,
             dx: 0.8,
-            dy: -0.5
+            dy: -0.5,
+            hdx: 0.0,
+            hdy: 0.0,
         }
     );
     for f in [0, 1] {

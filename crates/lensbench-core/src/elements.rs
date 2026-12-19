@@ -328,11 +328,20 @@ fn reverse_with(e: &Element, mirror: bool) -> Result<Element> {
         }
         if mirror {
             s.ap = match s.ap {
-                Aperture::Circular { min, max, dx, dy } => Aperture::Circular {
+                Aperture::Circular {
+                    min,
+                    max,
+                    dx,
+                    dy,
+                    hdx,
+                    hdy,
+                } => Aperture::Circular {
                     min,
                     max,
                     dx: -dx,
                     dy,
+                    hdx: -hdx,
+                    hdy,
                 },
                 Aperture::Rect { hx, hy, dx, dy } => Aperture::Rect {
                     hx,

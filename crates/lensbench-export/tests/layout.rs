@@ -1399,3 +1399,42 @@ fn off_axis_lens_cut_out_ignores_the_parent_mech_semi() {
     assert_eq!(rep.solids, 1);
     check_step(&String::from_utf8(b).unwrap());
 }
+
+/// 穴あきの鏡（円形の開口の min、中心をずらした穴）は、断面を穴で 2 つに分け、面の網に穴を開けて描く
+#[test]
+fn holed_mirror_is_drawn_with_its_hole() {
+    let s = project_with("P3_fold", |t| {
+        t.replacen(
+            "\"semi\": 10\n",
+            "\"semi\": 10, \"aperture\": {\"type\": \"circular\", \"min\": 1.5, \"max\": 10, \"hole_dy\": 7}\n",
+            1,
+        )
+    });
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let m: Vec<_> = sc
+        .solids
+        .iter()
+        .filter(|x| x.material == "MIRROR")
+        .collect();
+    assert_eq!(m.len(), 1);
+    let (c, rh) = m[0].hole.unwrap();
+    assert!(c[0].abs() < 1e-12 && (c[1] - 7.0).abs() < 1e-12, "{c:?}");
+    assert_eq!(rh, 1.5);
+    // 穴の中心を通る YZ の断面は 2 つ、穴を通らない XZ の断面は 1 つ
+    assert_eq!(scene::solid_sections(m[0], 48, false).len(), 2);
+    assert_eq!(scene::solid_sections(m[0], 48, true).len(), 1);
+    // 網の三角形は穴の中に無い（前の面の局所座標で重心を見る）
+    let ms = mesh::meshes(&sc, &Options3D::default(), None);
+    let mm = ms.iter().find(|x| x.name == m[0].name).unwrap();
+    let f = &m[0].front;
+    let inside = mm.tris.iter().filter(|t| {
+        let g = t.iter().fold([0.0; 3], |a, &i| {
+            let p = mm.pos[i as usize];
+            [a[0] + p[0] / 3.0, a[1] + p[1] / 3.0, a[2] + p[2] / 3.0]
+        });
+        let l = mtv(&f.frame.r, sub(g, f.frame.o));
+        let (dx, dy) = (l[0] - f.off[0] - c[0], l[1] - f.off[1] - c[1]);
+        (dx * dx + dy * dy).sqrt() < rh * 0.9
+    });
+    assert_eq!(inside.count(), 0);
+}

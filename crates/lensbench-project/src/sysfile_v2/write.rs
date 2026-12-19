@@ -382,10 +382,24 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
     Ok(r)
 }
 
-fn aperture(d: &Surface) -> Option<Aperture> {
+pub(crate) fn aperture(d: &Surface) -> Option<Aperture> {
     Some(match d.ap {
         cs::Aperture::None => return None,
-        cs::Aperture::Circular { min, max, dx, dy } => Aperture::Circular { min, max, dx, dy },
+        cs::Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } => Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hole_dx: hdx,
+            hole_dy: hdy,
+        },
         cs::Aperture::Rect { hx, hy, dx, dy } => Aperture::Rect { hx, hy, dx, dy },
         cs::Aperture::Floating { semi } => Aperture::Floating {
             // 自動の半直径なら面の値と一緒に求め直す

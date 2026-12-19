@@ -181,6 +181,15 @@ impl WriteFace for Block {
     }
 
     fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String> {
+        // 面のデータの開口（core の形）は、要素の面の上書きの開口（プロジェクトの形）に
+        let (key, value) = if key == "ap" {
+            (
+                "aperture",
+                lensbench_project::surface_edit::ap_to_aperture(&value)?,
+            )
+        } else {
+            (key, value)
+        };
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
             let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");

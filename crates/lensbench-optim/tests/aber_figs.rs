@@ -293,6 +293,8 @@ fn footprint_counts_rays_clipped_at_an_aperture() {
             max: 5.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })

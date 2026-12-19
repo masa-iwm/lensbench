@@ -15,6 +15,8 @@ fn circ(a: f64) -> Aperture {
         max: a,
         dx: 0.0,
         dy: 0.0,
+        hdx: 0.0,
+        hdy: 0.0,
     }
 }
 

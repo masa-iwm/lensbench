@@ -600,8 +600,8 @@ fn edit_fields(
         let a: Option<crate::SurfAperture> =
             serde_json::from_value(a).map_err(|x| format!("aperture: {x}"))?;
         let semi = named.get("semi").and_then(Value::as_f64).unwrap_or(0.0);
-        let ap = serde_json::to_value(crate::expand::surf_ap(a, semi))
-            .map_err(|x| format!("aperture: {x}"))?;
+        let ap =
+            serde_json::to_value(crate::surf_ap(a, semi)).map_err(|x| format!("aperture: {x}"))?;
         data.insert("ap".into(), ap);
     }
     Ok((named, data))

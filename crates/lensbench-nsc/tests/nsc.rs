@@ -929,3 +929,67 @@ fn delay_line_scene_matches_the_passes() {
     let n = compare("P25", &tr, s, &coat, &want, &rays, 1e-9, 1e-9);
     assert_eq!(n, 2 * rays.len(), "{n}");
 }
+
+/// 穴あきの鏡（円形の開口の最小の半径、穴は中心から 7 mm ずれる）: 非順次では穴に入った光線は鏡で反射せず素通りし、
+/// 穴の外は反射する。順次の追跡では穴に当たった光線はけられる
+#[test]
+fn a_hole_in_a_mirror_passes_light() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 20},
+          "fields": {"points": [[0, 0]]},
+          "blocks": [{"type": "stop", "semi": 12}, {"type": "air", "t": 50},
+            {"type": "mirror", "surface": {"radius": -200, "semi": 12.7,
+              "aperture": {"type": "circular", "min": 1.5, "max": 12.7, "hole_dy": 7}}},
+            {"type": "air", "t": -40}]}"#,
+    )
+    .unwrap();
+    let env = env();
+    let xs = expansions(&p, &env).unwrap();
+    let s = &xs[0].1.system;
+    // 順次: 瞳の y 0.7（高さ 7 mm）は穴でけられ、y 0・−0.7 は通る
+    let t = s
+        .try_trace(
+            FieldSel::Index(0),
+            &[0.0, 0.0, 0.0],
+            &[0.0, 0.7, -0.7],
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+    assert!(t.ok(0) && !t.ok(1) && t.ok(2));
+    // 非順次: 鏡の面の前から軸に平行に打つ
+    let coat = Coatings::for_system(s).unwrap();
+    let sc = Scene::from_project(&p, &env).unwrap();
+    let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+    let fi = sc
+        .faces
+        .iter()
+        .position(|f| sc.objects[f.object].kind == ObjectKind::Mirror)
+        .expect("a mirror");
+    let f = &sc.faces[fi];
+    let col = |c: usize| -> V3 { [f.frame.r[0][c], f.frame.r[1][c], f.frame.r[2][c]] };
+    let (ey, ez) = (col(1), col(2));
+    let first_on_mirror = |y: f64| {
+        let o: V3 = [0, 1, 2].map(|a| f.frame.o[a] + ey[a] * y - ez[a] * 5.0);
+        let st = StartRay::polarized(
+            o,
+            ez,
+            [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
+            &f.frame.r,
+            1.0,
+        );
+        let mut out = Vec::new();
+        tr.trace(&st, 0, true, &mut out);
+        out.iter().any(|b| {
+            b.hits
+                .first()
+                .is_some_and(|h| h.face == fi && h.kind == EventKind::Reflect)
+        })
+    };
+    assert!(first_on_mirror(0.0), "outside the hole");
+    assert!(first_on_mirror(-7.0), "the other side");
+    assert!(!first_on_mirror(7.0), "through the hole");
+    assert!(!first_on_mirror(7.0 + 1.4), "near the edge of the hole");
+    assert!(first_on_mirror(7.0 + 1.6), "just outside the hole");
+}

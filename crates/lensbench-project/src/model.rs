@@ -221,9 +221,9 @@ impl Semi {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SurfAperture {
-    /// 円（最小・最大半径）
+    /// 円（最小・最大半径）。最小の半径は穴で、穴の中を通る光線は止まる（順次の追跡。非順次の追跡では素通り）
     Circular {
-        /// 最小の半径 [mm]（省略は 0）
+        /// 最小の半径 [mm]（穴の半径。省略は 0）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         min: f64,
         /// 最大の半径 [mm]
@@ -234,6 +234,12 @@ pub enum SurfAperture {
         /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
+        /// 穴の中心の、円の中心からのずれ x [mm]（軸外の穴。省略は 0）
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        hole_dx: f64,
+        /// 穴の中心の、円の中心からのずれ y [mm]（省略は 0）
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        hole_dy: f64,
     },
     /// 矩形（x・y の半幅）
     Rect {

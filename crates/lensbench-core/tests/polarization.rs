@@ -295,6 +295,8 @@ fn vignetted_rays_out_of_a_table_do_not_stop_the_trace() {
             max: 2.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })
@@ -337,6 +339,8 @@ fn vignetted_rays_out_of_a_table_do_not_stop_the_trace() {
             max: 1e-3,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })

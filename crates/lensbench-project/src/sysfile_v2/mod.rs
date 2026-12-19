@@ -664,7 +664,7 @@ pub struct Plate {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Aperture {
-    /// 円（最小・最大半径、偏心）
+    /// 円（最小・最大半径、偏心）。最小の半径の穴は円の中心から hole_dx・hole_dy ずらせる（軸外の穴）
     Circular {
         #[serde(default, skip_serializing_if = "zero")]
         min: f64,
@@ -673,6 +673,10 @@ pub enum Aperture {
         dx: f64,
         #[serde(default, skip_serializing_if = "zero")]
         dy: f64,
+        #[serde(default, skip_serializing_if = "zero")]
+        hole_dx: f64,
+        #[serde(default, skip_serializing_if = "zero")]
+        hole_dy: f64,
     },
     /// 矩形（x・y の半幅、偏心）
     Rect {

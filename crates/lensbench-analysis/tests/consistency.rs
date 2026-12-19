@@ -346,6 +346,8 @@ fn clipped_pupil_mtf_interp_matches_direct() {
             max: 4.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })

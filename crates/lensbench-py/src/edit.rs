@@ -40,6 +40,8 @@ pub(crate) fn aperture_from(v: &Bound<'_, PyAny>) -> PyResult<Aperture> {
             max: need("max")?,
             dx,
             dy,
+            hdx: get("hole_dx")?,
+            hdy: get("hole_dy")?,
         },
         "obsc" => Aperture::Obsc {
             min: get("min")?,
@@ -84,7 +86,10 @@ pub(crate) fn aperture_dict<'py>(py: Python<'py>, a: &Aperture) -> PyResult<Boun
     let d = PyDict::new(py);
     match *a {
         Aperture::None => return Ok(py.None().into_bound(py)),
-        Aperture::Circular { min, max, dx, dy } | Aperture::Obsc { min, max, dx, dy } => {
+        Aperture::Circular {
+            min, max, dx, dy, ..
+        }
+        | Aperture::Obsc { min, max, dx, dy } => {
             let t = if matches!(a, Aperture::Circular { .. }) {
                 "circular"
             } else {
@@ -95,6 +100,12 @@ pub(crate) fn aperture_dict<'py>(py: Python<'py>, a: &Aperture) -> PyResult<Boun
             d.set_item("max", max)?;
             d.set_item("dx", dx)?;
             d.set_item("dy", dy)?;
+            if let Aperture::Circular { hdx, hdy, .. } = *a {
+                if hdx != 0.0 || hdy != 0.0 {
+                    d.set_item("hole_dx", hdx)?;
+                    d.set_item("hole_dy", hdy)?;
+                }
+            }
         }
         Aperture::Rect { hx, hy, dx, dy } | Aperture::Ellipse { hx, hy, dx, dy } => {
             let t = if matches!(a, Aperture::Rect { .. }) {

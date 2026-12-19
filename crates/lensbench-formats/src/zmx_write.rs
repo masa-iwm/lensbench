@@ -815,7 +815,19 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         }
         match d.ap {
             Aperture::None => {}
-            Aperture::Circular { min, max, dx, dy } => {
+            Aperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hdx,
+                hdy,
+            } => {
+                if min > 0.0 && (hdx != 0.0 || hdy != 0.0) {
+                    notimpl!(
+                        "surface {k}: a circular aperture with an off-center hole can't be written to .zmx (OpticStudio has none)"
+                    );
+                }
                 w(&mut o, format!("  CLAP {} {} 0", f(min), f(max)));
                 w(&mut o, format!("  OBDC {} {}", f(dx), f(dy)));
             }

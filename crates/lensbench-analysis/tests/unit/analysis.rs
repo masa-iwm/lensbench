@@ -85,6 +85,8 @@ fn pupil_jacobian_falls_back_when_the_rim_is_vignetted() {
                 max: rmax,
                 dx: 0.0,
                 dy: 0.0,
+                hdx: 0.0,
+                hdy: 0.0,
             };
             Ok(())
         })

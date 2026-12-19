@@ -205,7 +205,21 @@ pub(crate) fn surface(r: Row) -> Result<Surface, String> {
     }
     if let Some(ap) = r.aperture {
         d.ap = match ap {
-            Aperture::Circular { min, max, dx, dy } => cs::Aperture::Circular { min, max, dx, dy },
+            Aperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hole_dx,
+                hole_dy,
+            } => cs::Aperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hdx: hole_dx,
+                hdy: hole_dy,
+            },
             Aperture::Rect { hx, hy, dx, dy } => cs::Aperture::Rect { hx, hy, dx, dy },
             Aperture::Floating { semi } => cs::Aperture::Floating {
                 semi: semi.unwrap_or(d.semi),

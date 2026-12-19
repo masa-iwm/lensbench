@@ -115,12 +115,17 @@ pub enum After {
 )]
 pub enum Aperture {
     None,
-    /// 最小・最大半径、偏心 x y
+    /// 最小・最大半径、偏心 x y。最小の半径の穴は開口の中心から (hdx, hdy) ずらせる（軸外の穴、穴の中心は
+    /// (dx + hdx, dy + hdy)）
     Circular {
         min: f64,
         max: f64,
         dx: f64,
         dy: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        hdx: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        hdy: f64,
     },
     /// x・y の半幅、偏心
     Rect {

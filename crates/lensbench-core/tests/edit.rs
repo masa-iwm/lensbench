@@ -206,6 +206,8 @@ fn build_singlet() {
             max: 3.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         },
     )
     .unwrap();
@@ -566,6 +568,8 @@ fn configs_surface_tilt_and_aperture() {
             max: 3.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })
@@ -744,6 +748,8 @@ fn configs_aperture_type_and_stop() {
             max: 3.0,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         },
     )
     .unwrap();

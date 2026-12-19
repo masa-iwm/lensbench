@@ -377,3 +377,65 @@ fn flow_catalog_list_keys() {
         "[catalog list keys] ↓ in the search field"
     );
 }
+
+/// 面の欄の開口: 中心をずらした穴のある円形の開口（自前のレンズの前の面）で最小半径を打つ → 穴のずれ（hole_dy）が残る。穴のずれの欄も打てる
+#[test]
+fn flow_surface_aperture_hole() {
+    let v = serde_json::json!({
+        "format": "lensbench-project", "format_version": 2, "name": "holed lens",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "stop", "semi": 2},
+            {"type": "air", "t": 50},
+            {"type": "lens", "source": {"surfaces": [
+                {"radius": 100, "semi": 12.7, "t": 4, "medium": "N-BK7",
+                    "aperture": {"type": "circular", "min": 1.5, "max": 12.7, "hole_dy": 7}},
+                {"radius": -100, "semi": 12.7}]}},
+            {"type": "air", "t": 90}
+        ]
+    });
+    let dir = std::env::temp_dir().join(format!("lb-flow-hole-{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("hole.json");
+    lensbench_core::vfs::write(&f, v.to_string()).unwrap();
+    let mut a = open(P6);
+    a.open = Some(f);
+    let mut d = Drive::new("surface aperture hole", a);
+    let ap = |d: &Drive| {
+        let t = serde_json::to_value(&d.app().c.d.doc.truth_ref().blocks).unwrap();
+        // 面の欄で変えた値は要素の面の上書き（surface_edits）に入る
+        t[2]["surface_edits"]
+            .as_array()
+            .and_then(|v| v.iter().find(|e| e["surface"] == 0))
+            .map_or_else(
+                || t[2]["source"]["surfaces"][0]["aperture"].clone(),
+                |e| e["set"]["aperture"].clone(),
+            )
+    };
+    d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
+    d.press("Details");
+    d.settle();
+    d.type_into("Min radius", 0, "2");
+    d.settle();
+    let a1 = ap(&d);
+    assert_eq!(
+        a1["min"],
+        2.0,
+        "[surface aperture hole] {a1} {}",
+        d.app().test_state()
+    );
+    assert_eq!(a1["hole_dy"], 7.0, "[surface aperture hole] {a1}");
+    d.type_into("Hole decenter y", 0, "5");
+    d.settle();
+    let a2 = ap(&d);
+    assert_eq!(a2["hole_dy"], 5.0, "[surface aperture hole] {a2}");
+    assert_eq!(a2["min"], 2.0, "[surface aperture hole] {a2}");
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+}

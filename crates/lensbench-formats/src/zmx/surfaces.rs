@@ -510,6 +510,8 @@ fn aperture(s: &RawSurf, k: usize, d: &mut Surface, ops: &Ops) {
             max,
             dx,
             dy,
+            hdx: 0.0,
+            hdy: 0.0,
         }
     } else if let Some(c) = &s.sqap {
         Aperture::Rect {
@@ -549,6 +551,8 @@ fn aperture(s: &RawSurf, k: usize, d: &mut Surface, ops: &Ops) {
             max,
             dx,
             dy,
+            hdx: 0.0,
+            hdy: 0.0,
         }
     } else {
         Aperture::None

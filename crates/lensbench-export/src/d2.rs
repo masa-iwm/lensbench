@@ -7,7 +7,7 @@ use std::io::Write;
 use lensbench_core::math::V3;
 
 use crate::notes::Text;
-use crate::scene::{solid_section, solid_section_xz, PlateKind, Scene, SolidKind};
+use crate::scene::{solid_sections, PlateKind, Scene, SolidKind};
 use crate::{palette, Rgb};
 
 /// 検出器のセンサの外形の色（2D の線・3D の網）
@@ -128,25 +128,23 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
     let black = Rgb(0, 0, 0);
     let mut v = Vec::new();
     for sd in &sc.solids {
-        let pts = if o.plane == Plane::YZ {
-            solid_section(sd, n)
-        } else {
-            solid_section_xz(sd, n)
-        };
         let (layer, fill) = match sd.kind {
             SolidKind::Glass => (Layer::Lens, Rgb(205, 228, 248)),
             SolidKind::Mirror => (Layer::Mirror, Rgb(190, 190, 196)),
         };
-        v.push(Shape {
-            layer,
-            pts: pts.into_iter().map(pr).collect(),
-            closed: true,
-            fill: Some(fill),
-            stroke: black,
-            width: 1.2,
-            name: sd.name.clone(),
-            surfs: Some([sd.front.surf, sd.back.surf]),
-        });
+        // 穴あきの鏡は穴で分かれた多角形
+        for pts in solid_sections(sd, n, o.plane == Plane::XZ) {
+            v.push(Shape {
+                layer,
+                pts: pts.into_iter().map(pr).collect(),
+                closed: true,
+                fill: Some(fill),
+                stroke: black,
+                width: 1.2,
+                name: sd.name.clone(),
+                surfs: Some([sd.front.surf, sd.back.surf]),
+            });
+        }
     }
     for m in &sc.mechs {
         for q in m.section(o.plane == Plane::XZ) {

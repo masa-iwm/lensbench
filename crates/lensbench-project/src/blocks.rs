@@ -557,7 +557,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 // 復路で絞りの面を通る位置（絞りにはしない）
                 let s = Surface {
                     semi: *semi,
-                    ap: crate::expand::surf_ap(*aperture, *semi),
+                    ap: crate::surf_ap(*aperture, *semi),
                     comment: "STOP (return)".into(),
                     ..Default::default()
                 };
@@ -1058,7 +1058,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let s = Surface {
                     stop: true,
                     semi: *semi,
-                    ap: crate::expand::surf_ap(*aperture, *semi),
+                    ap: crate::surf_ap(*aperture, *semi),
                     comment: "STOP".into(),
                     ..Default::default()
                 };

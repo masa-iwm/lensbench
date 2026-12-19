@@ -344,6 +344,8 @@ fn spot_ray_counts_add_up() {
             max: 0.3 * semi,
             dx: 0.0,
             dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
         };
         Ok(())
     })

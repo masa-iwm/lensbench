@@ -1125,9 +1125,21 @@ fn friendly_spec(r: &sf::Retarder) -> Option<SurfAction> {
 impl SurfAperture {
     fn row(self) -> sf::Aperture {
         match self {
-            SurfAperture::Circular { min, max, dx, dy } => {
-                sf::Aperture::Circular { min, max, dx, dy }
-            }
+            SurfAperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hole_dx,
+                hole_dy,
+            } => sf::Aperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hole_dx,
+                hole_dy,
+            },
             SurfAperture::Rect { hx, hy, dx, dy } => sf::Aperture::Rect { hx, hy, dx, dy },
             SurfAperture::Ellipse { hx, hy, dx, dy } => sf::Aperture::Ellipse { hx, hy, dx, dy },
             SurfAperture::Obscuration { min, max, dx, dy } => {
@@ -1148,11 +1160,23 @@ impl SurfAperture {
         }
     }
 
-    fn of_row(a: sf::Aperture) -> SurfAperture {
+    pub(crate) fn of_row(a: sf::Aperture) -> SurfAperture {
         match a {
-            sf::Aperture::Circular { min, max, dx, dy } => {
-                SurfAperture::Circular { min, max, dx, dy }
-            }
+            sf::Aperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hole_dx,
+                hole_dy,
+            } => SurfAperture::Circular {
+                min,
+                max,
+                dx,
+                dy,
+                hole_dx,
+                hole_dy,
+            },
             sf::Aperture::Rect { hx, hy, dx, dy } => SurfAperture::Rect { hx, hy, dx, dy },
             sf::Aperture::Ellipse { hx, hy, dx, dy } => SurfAperture::Ellipse { hx, hy, dx, dy },
             sf::Aperture::Obscuration { min, max, dx, dy } => {

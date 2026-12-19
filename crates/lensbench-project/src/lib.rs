@@ -61,9 +61,11 @@ mod spacer;
 #[doc(hidden)]
 pub mod splitter;
 pub mod state_picks;
+mod surf_aperture;
 pub mod surface;
 pub mod surface_edit;
 pub mod surface_ops;
+pub(crate) use surf_aperture::surf_ap;
 pub mod value_at;
 pub mod var_refs;
 pub use surface::{

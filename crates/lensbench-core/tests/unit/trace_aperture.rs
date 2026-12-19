@@ -12,8 +12,19 @@ fn margin_sign_matches_aperture_out() {
             max: 1.2,
             dx: 0.1,
             dy: -0.2,
+            hdx: 0.0,
+            hdy: 0.0,
         },
         Aperture::Floating { semi: 0.9 },
+        // 軸外の穴（穴の中心は (0.1 + 0.5, −0.2 − 0.3)）
+        Aperture::Circular {
+            min: 0.25,
+            max: 1.2,
+            dx: 0.1,
+            dy: -0.2,
+            hdx: 0.5,
+            hdy: -0.3,
+        },
         Aperture::Obsc {
             min: 0.0,
             max: 0.4,
@@ -71,6 +82,8 @@ fn margin_is_the_distance_for_circle_and_rect() {
         max: 2.0,
         dx: 0.0,
         dy: 0.0,
+        hdx: 0.0,
+        hdy: 0.0,
     };
     assert!((aperture_margin(c, 1.5, 0.0) - 0.5).abs() < 1e-15);
     assert!((aperture_margin(c, 0.0, -2.5) + 0.5).abs() < 1e-15);
@@ -82,4 +95,26 @@ fn margin_is_the_distance_for_circle_and_rect() {
     };
     assert!((aperture_margin(r, 0.75, 0.0) - 0.25).abs() < 1e-15);
     assert!((aperture_margin(r, 0.0, 2.5) + 0.5).abs() < 1e-15);
+}
+
+/// 軸外の穴: 穴の中（中心 (dx + hdx, dy + hdy)）と外の円の外は外、穴の縁ちょうどと外の円の縁ちょうどは中
+#[test]
+fn off_center_hole() {
+    let a = Aperture::Circular {
+        min: 1.5,
+        max: 12.7,
+        dx: 0.0,
+        dy: 0.0,
+        hdx: 0.0,
+        hdy: 7.0,
+    };
+    assert!(aperture_out(a, [0.0, 7.0, 0.0]));
+    assert!(aperture_out(a, [1.0, 7.5, 0.0]));
+    assert!(!aperture_out(a, [0.0, 0.0, 0.0]));
+    assert!(!aperture_out(a, [0.0, 8.5, 0.0]));
+    assert!(!aperture_out(a, [0.0, 5.5, 0.0]));
+    assert!(!aperture_out(a, [0.0, -12.7, 0.0]));
+    assert!(aperture_out(a, [0.0, -12.8, 0.0]));
+    assert!((aperture_margin(a, 0.0, 7.0) + 1.5).abs() < 1e-15);
+    assert!((aperture_margin(a, 0.0, 0.0) - 5.5).abs() < 1e-15);
 }

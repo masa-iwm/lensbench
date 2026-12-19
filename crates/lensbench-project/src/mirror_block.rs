@@ -54,6 +54,8 @@ impl Ctx<'_, '_> {
                 max: semi,
                 dx: x0,
                 dy: y0,
+                hdx: 0.0,
+                hdy: 0.0,
             },
             ap => shift_aperture(ap, x0, y0),
         };
@@ -101,11 +103,20 @@ impl Ctx<'_, '_> {
 /// 開口を (dx, dy) だけ偏心する（軸外の鏡の、切り出しの中心から書いた開口を親の面の座標へ）
 fn shift_aperture(ap: Aperture, x: f64, y: f64) -> Aperture {
     match ap {
-        Aperture::Circular { min, max, dx, dy } => Aperture::Circular {
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } => Aperture::Circular {
             min,
             max,
             dx: dx + x,
             dy: dy + y,
+            hdx,
+            hdy,
         },
         Aperture::Rect { hx, hy, dx, dy } => Aperture::Rect {
             hx,

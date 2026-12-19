@@ -65,6 +65,8 @@ fn beam_path_configs_read_back_as_beams() {
         max: 8.0,
         dx: 0.0,
         dy: 0.0,
+        hdx: 0.0,
+        hdy: 0.0,
     };
     tilted.before = Some(lensbench_core::surface::Tilt {
         d: [0.2, -0.1, 1.5, -0.7, 0.0],

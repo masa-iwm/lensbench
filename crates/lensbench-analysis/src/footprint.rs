@@ -82,10 +82,17 @@ pub fn aperture_outline(s: &System, j: usize) -> Vec<Vec<[f64; 2]>> {
     match f.ap {
         Aperture::None => clear(),
         Aperture::Floating { semi: r } => vec![circle(r.abs(), 0.0, 0.0)],
-        Aperture::Circular { min, max, dx, dy } => {
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } => {
             let mut v = vec![circle(max, dx, dy)];
             if min > 0.0 {
-                v.push(circle(min, dx, dy));
+                v.push(circle(min, dx + hdx, dy + hdy));
             }
             v
         }

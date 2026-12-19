@@ -8,7 +8,33 @@ use crate::tol::{aperture_edge, APERTURE_EDGE};
 #[inline]
 pub fn aperture_out(a: Aperture, pl: V3) -> bool {
     match a {
-        Aperture::Circular { min, max, dx, dy } => {
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } if hdx != 0.0 || hdy != 0.0 => {
+            // 軸外の穴: 外の円の外か、穴の中（穴の縁ちょうどは通す）
+            let hi = max + aperture_edge(max);
+            let lo = min - aperture_edge(min);
+            let (u, v) = (pl[0] - dx, pl[1] - dy);
+            let (hu, hv) = (u - hdx, v - hdy);
+            let outer = match ring_side(u, v, 0.0, hi) {
+                Some(inside) => !inside,
+                None => u.hypot(v) > hi,
+            };
+            outer
+                || (lo > 0.0
+                    && match ring_side(hu, hv, 0.0, lo) {
+                        Some(inside) => inside,
+                        None => hu.hypot(hv) < lo,
+                    })
+        }
+        Aperture::Circular {
+            min, max, dx, dy, ..
+        } => {
             let (u, v) = (pl[0] - dx, pl[1] - dy);
             let (lo, hi) = (min - aperture_edge(min), max + aperture_edge(max));
             match ring_side(u, v, lo, hi) {
@@ -68,7 +94,25 @@ pub fn aperture_margin(a: Aperture, x: f64, y: f64) -> f64 {
         }
     };
     match a {
-        Aperture::Circular { min, max, dx, dy } => ring(x - dx, y - dy, min, max),
+        Aperture::Circular {
+            min,
+            max,
+            dx,
+            dy,
+            hdx,
+            hdy,
+        } if hdx != 0.0 || hdy != 0.0 => {
+            let (u, v) = (x - dx, y - dy);
+            let out = max - u.hypot(v);
+            if min > 0.0 {
+                out.min((u - hdx).hypot(v - hdy) - min)
+            } else {
+                out
+            }
+        }
+        Aperture::Circular {
+            min, max, dx, dy, ..
+        } => ring(x - dx, y - dy, min, max),
         Aperture::Floating { semi } => semi - x.hypot(y),
         Aperture::Obsc { min, max, dx, dy } => {
             let r = (x - dx).hypot(y - dy);

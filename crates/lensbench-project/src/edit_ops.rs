@@ -187,6 +187,8 @@ fn aperture(v: &Value) -> lensbench_core::Result<Aperture> {
             max: need("max")?,
             dx,
             dy,
+            hdx: g("hole_dx"),
+            hdy: g("hole_dy"),
         },
         "obsc" => Aperture::Obsc {
             min: g("min"),
@@ -271,8 +273,16 @@ pub fn surf_fields_json(s: &System, j: usize) -> lensbench_core::Result<Value> {
             SurfValue::Bool(b) => Value::from(b),
             SurfValue::Aperture(a) => match a {
                 Aperture::None => Value::Null,
-                Aperture::Circular { min, max, dx, dy } => {
-                    serde_json::json!({"type": "circular", "min": min, "max": max, "dx": dx, "dy": dy})
+                Aperture::Circular {
+                    min,
+                    max,
+                    dx,
+                    dy,
+                    hdx,
+                    hdy,
+                } => {
+                    serde_json::json!({"type": "circular", "min": min, "max": max, "dx": dx, "dy": dy,
+                        "hole_dx": hdx, "hole_dy": hdy})
                 }
                 Aperture::Obsc { min, max, dx, dy } => {
                     serde_json::json!({"type": "obsc", "min": min, "max": max, "dx": dx, "dy": dy})

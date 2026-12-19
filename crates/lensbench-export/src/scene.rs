@@ -224,6 +224,8 @@ pub struct Solid {
     /// 四角い開口の平面 2 枚で挟む立体（ビームスプリッターのキューブの半分の直角プリズムなど）は、
     /// 2 つの長方形の角を囲む凸多面体で描く（外径まで延ばした円板では形が違う）
     pub poly: Option<Poly>,
+    /// 通しの穴（前の面の描く円の局所 x・y の中心、半径）。空気中の鏡の円形の開口の最小の半径（穴あきの鏡）
+    pub hole: Option<([f64; 2], f64)>,
 }
 
 /// 凸多面体（大域座標の頂点と、外から見て反時計回りの頂点の番号で並べた面と外向きの法線）
@@ -626,7 +628,7 @@ fn circle_extent(f: &Frame, z: f64, r: f64, put: &mut impl FnMut(V3)) {
 }
 
 /// 軸外の切り出し: 偏心した円の開口（中心 (dx, dy)、半径 max）。描くのはその円だけ（軸外放物面鏡の親の面の大きな円板を
-/// 描かない）。中心の穴（min）は描かない
+/// 描かない）。穴（min）は [`Solid::hole`] で描く
 fn cut_out(d: &Surface) -> Option<([f64; 2], f64)> {
     match d.ap {
         Aperture::Circular { max, dx, dy, .. } if max > 0.0 && (dx != 0.0 || dy != 0.0) => {
@@ -912,6 +914,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             back: fb,
             rim,
             poly,
+            hole: None,
         });
     }
     fill_split_halves(s, &mut solids);
@@ -933,6 +936,18 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             None => f,
         };
         let semi = f.semi;
+        // 穴（開口の最小の半径。中心は描く円の中心から）
+        let hole = match d.ap {
+            Aperture::Circular {
+                min,
+                dx,
+                dy,
+                hdx,
+                hdy,
+                ..
+            } if min > 0.0 => Some(([dx + hdx - f.off[0], dy + hdy - f.off[1]], min)),
+            _ => None,
+        };
         let k = key_of(&f);
         if keys.contains(&k) {
             continue;
@@ -980,6 +995,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             back,
             rim: semi,
             poly: None,
+            hole,
         });
     }
     // 形を別に持つ立体（プリズム）: 基準の面の座標の点を囲む凸多面体
@@ -1012,6 +1028,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             back: face,
             rim,
             poly: Some(poly),
+            hole: None,
         });
     }
     // 厚さのない面
@@ -1329,6 +1346,53 @@ pub fn solid_section(sd: &Solid, n: usize) -> Vec<V3> {
         pts.push(sd.back_point(0.0, y));
     }
     pts
+}
+
+/// 2D の断面（局所の yz 面、xz なら xz 面）を、穴で切れる所で分けた多角形の並び（穴が断面を横切らなければ
+/// [`solid_section`]・[`solid_section_xz`] の 1 つ）
+pub fn solid_sections(sd: &Solid, n: usize, xz: bool) -> Vec<Vec<V3>> {
+    let whole = || {
+        if xz {
+            solid_section_xz(sd, n)
+        } else {
+            solid_section(sd, n)
+        }
+    };
+    let Some((c, rh)) = sd.hole.filter(|_| sd.poly.is_none()) else {
+        return vec![whole()];
+    };
+    // 断面の線（xz なら y = 0、ほかは x = 0）の上の穴の区間
+    let (across, along) = if xz { (c[1], c[0]) } else { (c[0], c[1]) };
+    if across.abs() >= rh {
+        return vec![whole()];
+    }
+    let w = (rh * rh - across * across).sqrt();
+    let r = sd.rim;
+    let (a, b) = (along - w, along + w);
+    let at = |u: f64| if xz { (u, 0.0) } else { (0.0, u) };
+    let mut out = Vec::new();
+    for (lo, hi) in [(-r, a.min(r)), (b.max(-r), r)] {
+        if hi <= lo {
+            continue;
+        }
+        let m = ((n as f64 * (hi - lo) / (2.0 * r)).ceil() as usize).max(1);
+        let us: Vec<f64> = (0..=m)
+            .map(|i| lo + (hi - lo) * i as f64 / m as f64)
+            .collect();
+        let mut pts: Vec<V3> = us
+            .iter()
+            .map(|&u| {
+                let (x, y) = at(u);
+                sd.front.point(x, y)
+            })
+            .collect();
+        pts.extend(us.iter().rev().map(|&u| {
+            let (x, y) = at(u);
+            sd.back_point(x, y)
+        }));
+        out.push(pts);
+    }
+    out
 }
 
 /// 2D の断面: 面の線（局所の yz 面）
