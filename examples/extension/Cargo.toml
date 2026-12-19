@@ -61,8 +61,9 @@ codegen-units = 16
 incremental = false
 overflow-checks = true
 
-# 直した winit・branches（公開リポジトリの third_party）。外では git のタグで引く（cargo がリポジトリの中から同じ名前の
+# 直した winit・branches・truck-geotrait（公開リポジトリの third_party）。外では git のタグで引く（cargo がリポジトリの中から同じ名前の
 # クレートを探す）。相対パスのままだと写した先で見つからない
 [patch.crates-io]
 winit = { path = "../../third_party/winit" }
 branches = { path = "../../third_party/branches" }
+truck-geotrait = { path = "../../third_party/truck-geotrait" }

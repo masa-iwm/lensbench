@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/lensbench-core", "crates/lensbench-gpu", "crates/lensbench-lang", "crates/lensbench-runs", "crates/lensbench-formats", "crates/lensbench-optim", "crates/lensbench-analysis", "crates/lensbench-project", "crates/lensbench-nsc", "crates/lensbench-step", "crates/lensbench-catalog", "crates/lensbench-design", "crates/lensbench-verify", "crates/lensbench-export", "crates/lensbench-cad", "crates/lensbench-engine", "crates/lensbench-cli", "crates/lensbench-docedit", "crates/lensbench-gui-kit", "crates/lensbench-gui", "crates/lensbench-web", "crates/lensbench-py", "crates/lensbench-sdk"]
-exclude = ["third_party/winit", "third_party/branches"]
+exclude = ["third_party/winit", "third_party/branches", "third_party/truck-geotrait"]
 
 [workspace.package]
 version = "0.26.0-dev"
@@ -51,3 +51,5 @@ overflow-checks = true
 winit = { path = "third_party/winit" }
 # nightly で止まる branches 0.3（truck → rclite が使う）の build.rs を外した版（third_party/branches/LENSBENCH.md）
 branches = { path = "third_party/branches" }
+# 曲面の分割が終わらないことのある truck-geotrait 0.4 に上限を入れた版（third_party/truck-geotrait/LENSBENCH.md）
+truck-geotrait = { path = "third_party/truck-geotrait" }

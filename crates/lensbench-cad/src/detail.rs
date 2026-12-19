@@ -31,7 +31,7 @@ pub fn hold_of(item: &UserItem) -> Option<f64> {
 const DETAIL_TOL_MM: f64 = 0.2;
 
 /// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く）。
-/// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）は除く
+/// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）と、三角形の細かさより小さい球の面は除く
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 pub fn detail_of_step(
     text: &str,
@@ -53,9 +53,12 @@ pub fn detail_of_step(
             let Some(sh) = table.shell.get(&shell) else {
                 continue;
             };
-            let Ok(cs) = table.to_compressed_shell(sh) else {
+            let Ok(mut cs) = table.to_compressed_shell(sh) else {
                 continue;
             };
+            // 許容差より小さい球の面は三角形にできない（truck が panic する）ので除く。描いても見えない大きさ
+            cs.faces
+                .retain(|f| sphere_radius(&f.surface).is_none_or(|r| r.is_finite() && r > tol));
             let ms = cs.robust_triangulation(tol);
             let mut bb = BoundingBox::<Point3>::new();
             for e in &ms.edges {
@@ -104,6 +107,24 @@ pub fn detail_of_step(
             shells: all_poses,
         }),
     })
+}
+
+/// 球の面の半径（面の置き方の倍率を掛けた、ファイルの単位の値）。球でなければ None。
+/// truck は球を「許容差 / 倍率 < 半径」でしか分割できない。倍率は置き方の行列の 3 行 3 列の行列式の 3 乗根で
+/// 小さめに見積もる（truck の倍率は Iwasawa 分解の対角の最大で、これより小さくない）
+#[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
+fn sphere_radius(s: &truck_stepio::r#in::alias::Surface) -> Option<f64> {
+    use truck_meshalgo::prelude::*;
+    use truck_stepio::r#in::alias::{ElementarySurface, Surface};
+    let Surface::ElementarySurface(e) = s else {
+        return None;
+    };
+    let ElementarySurface::Sphere(p) = &**e else {
+        return None;
+    };
+    let m = p.transform();
+    let det = Matrix3::from_cols(m.x.truncate(), m.y.truncate(), m.z.truncate()).determinant();
+    Some(p.entity().0.radius() * det.abs().cbrt() / m.w.w.abs())
 }
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
