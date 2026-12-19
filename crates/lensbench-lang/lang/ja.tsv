@@ -2647,6 +2647,7 @@ inner thread {thread} (for elements of diameter {} mm)	内側のねじ {thread}�
 the seat is the mount end (not known from the STEP)	座の位置はマウントの端（STEP から分かりません）
 the seat is the bore step narrower than the held element	座の位置は保持する光学素子より細い穴の段
 the seat is the face behind the retaining ring	座の位置は止め輪の奥の面
+the bores fitting the element of diameter {} mm lie on several axes with different shapes, so the axis is that of the largest circle	径 {} mm の光学素子に合う穴が形の違う複数の軸にあるので、光軸は最大の円の軸にしました
 the supplied retaining ring (inner diameter {ds} mm) moves with the element, so it isn't part of the mount	付属の止め輪 1 個（内径 {ds} mm）は光学素子に合わせて動かすのでマウントに含めません
 the {n} supplied retaining rings (inner diameter {ds} mm) move with the element, so they aren't part of the mount	付属の止め輪 {n} 個（内径 {ds} mm）は光学素子に合わせて動かすのでマウントに含めません
 largest diameter of {} circles ({} parallel to the axis) and extent of {} vertices along the axis	円 {} 個（軸に平行 {} 個）の最大の直径と、頂点 {} 個の軸の向きの広がり

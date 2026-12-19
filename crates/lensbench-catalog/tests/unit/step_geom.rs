@@ -643,32 +643,71 @@ fn pick_hold_near_prefers_the_fitting_bore() {
 #[test]
 fn hold_candidates_do_not_depend_on_the_reading_order() {
     use lensbench_catalog::step::geom::measure::hold_candidates;
+    let z = [0.0, 0.0, 1.0];
     let at = |deg: f64, rho: f64, d: f64| {
         let t = deg.to_radians();
-        ([rho * t.cos(), rho * t.sin(), 1.0], [0.0, 0.0, 1.0], d, rho)
+        ([rho * t.cos(), rho * t.sin(), 1.0], z, d, rho)
     };
-    // 最大の円の半径 30（近さの幅 0.03 mm）、手がかり 12.7
+    let ds = |v: Vec<(usize, lensbench_catalog::step::geom::measure::HoldCandidate)>| {
+        v.iter().map(|x| (x.0, x.1 .2)).collect::<Vec<_>>()
+    };
+    // 最大の円の半径 30（近さの幅 0.03 mm）、手がかり 12.7。差が幅の中でつながる 3 つは 1 つの組で、径が手がかりに近い順
     let a = at(0.0, 5.00, 13.0);
     let b = at(120.0, 5.02, 12.9);
     let c = at(240.0, 5.04, 12.8);
-    let want = hold_candidates(vec![a, b, c], [0.0, 0.0, 1.0], 30.0, 12.7);
+    let want = hold_candidates(vec![a, b, c], z, 30.0, 12.7);
     for p in [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] {
-        assert_eq!(
-            hold_candidates(p.to_vec(), [0.0, 0.0, 1.0], 30.0, 12.7),
-            want
-        );
+        assert_eq!(hold_candidates(p.to_vec(), z, 30.0, 12.7), want);
     }
+    assert_eq!(ds(want), [(0, 12.8), (0, 12.9), (0, 13.0)]);
+    // 固定の幅の区間の境（0.03 × 167.5 = 5.025）をまたぐごく近い 2 つも同じ組。幅を超えて離れた候補は軸に近い順
+    let p = at(0.0, 5.0249, 13.0);
+    let q = at(90.0, 5.0251, 12.8);
+    let r = at(180.0, 5.2, 12.7);
     assert_eq!(
-        want.iter().map(|x| x.2).collect::<Vec<_>>(),
-        [12.9, 13.0, 12.8]
+        ds(hold_candidates(vec![r, p, q], z, 30.0, 12.7)),
+        [(0, 12.8), (0, 13.0), (1, 12.7)]
     );
     // 同じ軸（中心が軸の向きにだけずれる）の 2 つは、入力の順によらず同じ 1 つを残す
-    let p = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 12.8, 1.0);
-    let q = ([1.0, 0.0, 5.0], [0.0, 0.0, 1.0], 12.8, 1.0);
-    let one = hold_candidates(vec![p, q], [0.0, 0.0, 1.0], 30.0, 12.7);
-    assert_eq!(
-        one,
-        hold_candidates(vec![q, p], [0.0, 0.0, 1.0], 30.0, 12.7)
+    let p = ([1.0, 0.0, 0.0], z, 12.8, 1.0);
+    let q = ([1.0, 0.0, 5.0], z, 12.8, 1.0);
+    let one = hold_candidates(vec![p, q], z, 30.0, 12.7);
+    assert_eq!(one, hold_candidates(vec![q, p], z, 30.0, 12.7));
+    assert_eq!(one, vec![(0, p)]);
+}
+
+/// 同じ距離・同じ径の合う穴が複数あるとき: 同じ形（フィルタホイールの穴）なら測り直し、形が違えば（どちらを選ぶかが
+/// 座標の順だけで決まるので）光軸を変えない
+#[test]
+fn hold_hint_needs_the_tied_bores_to_agree() {
+    let frame = |extra: (f64, f64, f64, f64, f64, bool), hold: Option<f64>| {
+        let part = solid(&[
+            (0.0, 0.0, 0.0, 10.0, 30.0, false),
+            (0.0, 0.0, 0.0, 10.0, 20.0, true),
+            (5.0, 0.0, 2.0, 8.0, 12.75, true),
+            extra,
+        ]);
+        lensbench_catalog::step::read_step(&part, hold)
+            .unwrap()
+            .frame
+            .unwrap()
+    };
+    let same = (-5.0, 0.0, 2.0, 8.0, 12.75, true);
+    let f = frame(same, Some(25.4));
+    assert_eq!(f.holds.unwrap().diameter, 25.5, "{f:?}");
+    // 径 25.3 も手がかりとの差は 0.1 で同じ
+    let other = (-5.0, 0.0, 2.0, 8.0, 12.65, true);
+    assert_eq!(frame(other, Some(25.4)), frame(other, None));
+    let part = solid(&[
+        (0.0, 0.0, 0.0, 10.0, 30.0, false),
+        (0.0, 0.0, 0.0, 10.0, 20.0, true),
+        (5.0, 0.0, 2.0, 8.0, 12.75, true),
+        other,
+    ]);
+    let m = lensbench_catalog::step::read_step(&part, Some(25.4)).unwrap();
+    assert!(
+        m.note.contains("lie on several axes with different shapes"),
+        "{}",
+        m.note
     );
-    assert_eq!(one, vec![p]);
 }

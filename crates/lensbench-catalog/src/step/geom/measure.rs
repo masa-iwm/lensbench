@@ -283,7 +283,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     // 手がかりに合う内壁の円柱のうち、最大の円の軸に平行で、中心がその円の中にあるもの（同じ軸は 1 つ）を、最大の円の
     // 軸に近い順（同じなら手がかりに近い順）に光軸にして測り直す。平行でない穴（45° のマウント・つまみの穴）と、
     // 最大の円の外の穴（取付け・調整ねじ・マイクロメータの穴）は使わない
-    let mut raw: Vec<([f64; 3], [f64; 3], f64, f64)> = Vec::new();
+    let mut raw: Vec<HoldCandidate> = Vec::new();
     for c in geos.iter().flat_map(|g| g.cyls.iter()) {
         let d = 2.0 * c.r * k;
         if !c.inward || !hold_fits(d, h) {
@@ -297,8 +297,16 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         }
         raw.push((c.c, a, d, rho));
     }
-    let cands = hold_candidates(raw, axis, rmax, h);
-    for (c, a, _, _) in cands {
+    // 先に合った候補と、同じ組で径の差も同じ候補（フィルタホイールの同じ形の穴など）も測り、枠が違えば軸が決まらないので
+    // 最大の円の軸の値を返す（どちらを選ぶかが座標の順だけで決まるため）
+    let near = SAME_REL * rmax;
+    let mut found: Option<(usize, f64, Measure)> = None;
+    for (g, (c, a, d, _)) in hold_candidates(raw, axis, rmax, h) {
+        if let Some((g0, d0, _)) = &found {
+            if g != *g0 || ((d - h).abs() - (d0 - h).abs()).abs() > near {
+                break;
+            }
+        }
         // 向きは最大の円の軸にそろえる
         let a = if dot(a, axis) < 0.0 {
             scale(a, -1.0)
@@ -311,50 +319,84 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
             ..cx
         };
         let m = measure_on(&cx, &geos, &all)?;
-        if fits(&m) {
-            return Ok(m);
+        if !fits(&m) {
+            continue;
+        }
+        match &found {
+            None => found = Some((g, d, m)),
+            Some((_, _, m0)) if m0.frame != m.frame => {
+                let mut first = first;
+                let warn = format!(
+                    "the bores fitting the element of diameter {} mm lie on several axes with different shapes, so the axis is that of the largest circle",
+                    super::fmt(h)
+                );
+                first.note = if first.note.is_empty() {
+                    warn
+                } else {
+                    format!("{}. {warn}", first.note)
+                };
+                return Ok(first);
+            }
+            Some(_) => {}
         }
     }
-    Ok(first)
+    Ok(found.map_or(first, |x| x.2))
 }
 
+/// 手がかりの軸の候補（中心・向き・径・最大の円の軸からの距離。[`hold_candidates`]）
+#[doc(hidden)]
+pub type HoldCandidate = ([f64; 3], [f64; 3], f64, f64);
+
 /// 手がかりの軸の候補（中心・向き・径・最大の円の軸からの距離）を試す順に並べ、同じ軸のものを 1 つにする（[`measure`]）。
+/// 返すのは（距離の組の番号, 候補）。
 /// 円柱を読む順は回によって変わりうるので、入力の順によらない全順序で並べてから、同じ軸のうち先のものを残す。
-/// 軸からの距離は `SAME_REL * rmax` の幅の区間の番号で比べる（幅の中の差を「等しい」とする比べ方は推移的でなく、
-/// 並べた結果が入力の順による）。同じ区間なら径が手がかりに近い順、その次は中心・向きの座標の順
+/// 軸からの距離は、距離の順に並べて隣との差が `SAME_REL * rmax` を超える所で分けた組の番号で比べる（幅の中の差を
+/// 「等しい」とする比べ方は推移的でなく、並べた結果が入力の順による。決まった幅の区間で比べると、ごく近い 2 つが
+/// 区間の境で分かれる）。同じ組なら径が手がかりに近い順、その次は中心・向きの座標の順
 #[doc(hidden)]
 pub fn hold_candidates(
-    mut raw: Vec<([f64; 3], [f64; 3], f64, f64)>,
+    mut raw: Vec<HoldCandidate>,
     axis: [f64; 3],
     rmax: f64,
     hold: f64,
-) -> Vec<([f64; 3], [f64; 3], f64, f64)> {
+) -> Vec<(usize, HoldCandidate)> {
+    type C = HoldCandidate;
     let near = SAME_REL * rmax;
-    let key =
-        |x: &([f64; 3], [f64; 3], f64, f64)| ((x.3 / near).round() as i64, (x.2 - hold).abs());
-    raw.sort_by(|x, y| {
-        let (kx, ky) = (key(x), key(y));
-        kx.0.cmp(&ky.0)
-            .then(kx.1.total_cmp(&ky.1))
-            .then_with(|| {
-                (0..3).fold(std::cmp::Ordering::Equal, |o, i| {
-                    o.then(x.0[i].total_cmp(&y.0[i]))
-                })
+    let coords = |x: &C, y: &C| {
+        (0..3)
+            .fold(std::cmp::Ordering::Equal, |o, i| {
+                o.then(x.0[i].total_cmp(&y.0[i]))
             })
             .then_with(|| {
                 (0..3).fold(std::cmp::Ordering::Equal, |o, i| {
                     o.then(x.1[i].total_cmp(&y.1[i]))
                 })
             })
-    });
-    let mut out: Vec<([f64; 3], [f64; 3], f64, f64)> = Vec::new();
+    };
+    // 距離の順に並べ、隣との差が幅を超える所で組を分ける（組の番号は入力の順によらない）
+    raw.sort_by(|x, y| x.3.total_cmp(&y.3).then_with(|| coords(x, y)));
+    let mut keyed: Vec<(usize, C)> = Vec::with_capacity(raw.len());
     for x in raw {
-        let same = |q: &([f64; 3], [f64; 3], f64, f64)| {
-            let off = sub(x.0, q.0);
+        let g = match keyed.last() {
+            Some((g, p)) if x.3 - p.3 > near => g + 1,
+            Some((g, _)) => *g,
+            None => 0,
+        };
+        keyed.push((g, x));
+    }
+    keyed.sort_by(|(gx, x), (gy, y)| {
+        gx.cmp(gy)
+            .then((x.2 - hold).abs().total_cmp(&(y.2 - hold).abs()))
+            .then_with(|| coords(x, y))
+    });
+    let mut out: Vec<(usize, C)> = Vec::new();
+    for (g, x) in keyed {
+        let same = |q: &(usize, C)| {
+            let off = sub(x.0, q.1 .0);
             dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt() <= COAX_REL * rmax + 1e-9
         };
         if !out.iter().any(same) {
-            out.push(x);
+            out.push((g, x));
         }
     }
     out
