@@ -470,6 +470,8 @@ pub struct MechShape {
     pub square: bool,
     /// 詳しい形の STEP のファイルと、裏返して置くか（[`crate::detail`]）
     pub step: Option<(String, bool)>,
+    /// 保持径 [mm]（詳しい形の STEP の光軸の手がかり。[`crate::detail::DetailSource::load`]）。None は保持径の無い部品
+    pub hold: Option<f64>,
 }
 
 impl RayPath {
@@ -1074,6 +1076,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             rings: p.profile(),
             square: p.square,
             step: (!p.step.is_empty()).then(|| (p.step.clone(), p.step_flip)),
+            hold: (p.hold_radius > 0.0).then_some(2.0 * p.hold_radius),
         });
     }
     let ports = s

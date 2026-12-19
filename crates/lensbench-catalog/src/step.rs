@@ -49,14 +49,15 @@ pub type ShellPose = (u64, [[f64; 4]; 3]);
 
 /// STEP の立体の殻（`CLOSED_SHELL` の実体の番号）ごとの、STEP の座標から部品の座標 [mm] への変換（3 行 4 列 `[R | t]`、
 /// 組立の置き方ごとに 1 つ）。部品の座標は [`read_step`] で測った枠・機構部品の寸法の座標（z は枠の端から光軸の向き、
-/// x は角の部品の辺に直交）。取った STEP の形を部品の簡易外形と同じ所に描くのに使う
-pub fn step_shell_poses(text: &str) -> lensbench_core::Result<Vec<ShellPose>> {
-    shell_poses(&StepFile::parse(text)?)
+/// x は角の部品の辺に直交）。取った STEP の形を部品の簡易外形と同じ所に描くのに使う。`hold` は [`read_step`] と同じ
+/// 保持径の手がかり（品の保持径を渡すと、品を作ったときと同じ光軸で置く）
+pub fn step_shell_poses(text: &str, hold: Option<f64>) -> lensbench_core::Result<Vec<ShellPose>> {
+    shell_poses(&StepFile::parse(text)?, hold)
 }
 
 /// 読んだ STEP の [`step_shell_poses`]（読み直さない）
-pub fn shell_poses(f: &StepFile) -> lensbench_core::Result<Vec<ShellPose>> {
-    geom::shell_poses(f, f.unit_mm())
+pub fn shell_poses(f: &StepFile, hold: Option<f64>) -> lensbench_core::Result<Vec<ShellPose>> {
+    geom::shell_poses(f, f.unit_mm(), hold)
 }
 
 fn round6(x: f64) -> f64 {
@@ -70,15 +71,19 @@ fn round6(x: f64) -> f64 {
 /// 厚さ・径はガラスの値で、枠は [`StepSize::frame`]（機構部品の寸法）に入れる。ガラスが無く穴のある立体だけなら機構部品（チューブ・
 /// ケージ板・マウント）として全体を枠にし（[`StepSize::mech`]）、ねじ（SM05〜SM3 の内径）・ケージのロッドの間隔も読む。枠の分からない品は、
 /// 径は軸に平行な円の最大の直径、厚さは頂点と円の中心の軸の向きの広がり。円が無ければ（四角い品）頂点の箱の
-/// 最も短い辺を厚さ、残りを [幅, 高さ] とする
-pub fn read_step(text: &str) -> lensbench_core::Result<StepSize> {
-    measure(&StepFile::parse(text)?)
+/// 最も短い辺を厚さ、残りを [幅, 高さ] とする。
+///
+/// `hold` は保持径の手がかり [mm]（品の素子径か、カタログの品の保持径）。最大の円の軸の機構部品に手がかりに合う穴
+/// （素子径の 0.5 mm 下から 2.6 mm 上まで）が無ければ、手がかりに合う、その軸に平行で中心がその円の中にある内壁の円柱（軸に近い順）を光軸にして測り直し、保持径は合う穴から
+/// 選ぶ（調整機構・押さえ込みの大きい穴を光軸に読む品のため）。None はいつも最大の円の軸
+pub fn read_step(text: &str, hold: Option<f64>) -> lensbench_core::Result<StepSize> {
+    measure(&StepFile::parse(text)?, hold)
 }
 
 /// 読んだ STEP の [`read_step`]（読み直さない）
-pub fn measure(f: &StepFile) -> lensbench_core::Result<StepSize> {
+pub fn measure(f: &StepFile, hold: Option<f64>) -> lensbench_core::Result<StepSize> {
     let k = f.unit_mm();
-    let m = geom::measure(f, k, round6)?;
+    let m = geom::measure(f, k, round6, hold)?;
     Ok(StepSize {
         thickness: m.thickness,
         diameter: m.diameter,

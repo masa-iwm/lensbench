@@ -248,7 +248,7 @@ fn mech_mesh(m: &MechShape, o: &Options3D) -> Mesh {
         if let Some(d) = m
             .step
             .as_ref()
-            .and_then(|(f, flip)| Some((src.load(f)?, *flip)))
+            .and_then(|(f, flip)| Some((src.load(f, m.hold)?, *flip)))
         {
             return detail_mesh(m, &d.0, d.1);
         }

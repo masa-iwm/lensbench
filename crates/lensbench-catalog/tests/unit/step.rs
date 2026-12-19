@@ -18,15 +18,19 @@ fn disc_step(t: f64, r: f64, unit: &str) -> String {
 
 #[test]
 fn step_disc_size() {
-    let s = read_step(&disc_step(3.0, 12.5, "SI_UNIT(.MILLI.,.METRE.)")).unwrap();
+    let s = read_step(&disc_step(3.0, 12.5, "SI_UNIT(.MILLI.,.METRE.)"), None).unwrap();
     assert_eq!(s.thickness, 3.0);
     assert_eq!(s.diameter, json!(25.0));
     assert_eq!(s.unit_mm, 1.0);
     // インチの STEP
-    let s = read_step(&disc_step(0.25, 0.5, "CONVERSION_BASED_UNIT('INCH',#21)")).unwrap();
+    let s = read_step(
+        &disc_step(0.25, 0.5, "CONVERSION_BASED_UNIT('INCH',#21)"),
+        None,
+    )
+    .unwrap();
     assert_eq!(s.thickness, 6.35);
     assert_eq!(s.diameter, json!(25.4));
-    assert!(read_step("not a step").is_err());
+    assert!(read_step("not a step", None).is_err());
 }
 
 #[test]
@@ -45,7 +49,7 @@ fn step_box_size() {
         }
     }
     d += "ENDSEC;\n";
-    let s = read_step(&d).unwrap();
+    let s = read_step(&d, None).unwrap();
     assert_eq!(s.thickness, 1.1);
     assert_eq!(s.diameter, json!([25.0, 35.0]));
 }

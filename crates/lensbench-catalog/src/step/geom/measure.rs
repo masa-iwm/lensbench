@@ -26,6 +26,17 @@ const END_TOL_MM: f64 = 1.0;
 /// 端のねじとする最短の長さ [mm]（ねじの径の浅い座ぐり・刻印などを除く）
 const MIN_THREAD_MM: f64 = 0.5;
 
+/// 保持径の手がかり（品の素子径）に合う穴の幅 [mm]: 素子径 − これ 〜 素子径 + [`HOLD_ABOVE_MM`]。
+/// 品の作り方（測った保持径が素子径と 0.5 mm 以内か、0.5〜2.6 mm 太い座の穴）と同じ幅
+pub const HOLD_BELOW_MM: f64 = 0.5;
+/// 保持径の手がかりに合う穴の、素子径より太い側の幅 [mm]（[`HOLD_BELOW_MM`]）
+pub const HOLD_ABOVE_MM: f64 = 2.6;
+
+/// 径 `d` [mm] の穴が、素子径 `hold` [mm] の素子を保持する穴の幅に入るか
+fn hold_fits(d: f64, hold: f64) -> bool {
+    d >= hold - HOLD_BELOW_MM - 1e-9 && d <= hold + HOLD_ABOVE_MM + 1e-9
+}
+
 /// ケージのロッドの間隔の規格に合わない組を使うときの、ロッドの穴の数
 const ROD_HOLES: usize = 4;
 
@@ -133,7 +144,43 @@ pub fn pick_hold(bores: &[lensbench_project::BoreSpec]) -> (String, f64) {
     named(runs.iter().max_by(by_len).map_or(0.0, |r| r.0))
 }
 
+/// 保持径の手がかり `hold` [mm] があるときの [`pick_hold`]: ふつうに選んだ穴が手がかりに合えば（[`hold_fits`]）
+/// それを使い、合わなければ手がかりに合う穴のうち手がかりに最も近いもの（同じなら長いもの）。合う穴が無ければ
+/// ふつうに選んだ穴
+#[doc(hidden)]
+pub fn pick_hold_near(bores: &[lensbench_project::BoreSpec], hold: f64) -> (String, f64) {
+    let (thread, d) = pick_hold(bores);
+    if hold_fits(d, hold) {
+        return (thread, d);
+    }
+    let near = bores
+        .iter()
+        .filter(|b| hold_fits(b.diameter, hold))
+        .min_by(|a, b| {
+            (a.diameter - hold)
+                .abs()
+                .partial_cmp(&(b.diameter - hold).abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(
+                    (b.z1 - b.z0)
+                        .partial_cmp(&(a.z1 - a.z0))
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                )
+        });
+    match near {
+        Some(b) => {
+            let t = thread_fits(b.diameter, true, &|_| false).filter(|t| t.holds <= 0.0);
+            (
+                t.map_or_else(String::new, |t| t.name.to_string()),
+                b.diameter,
+            )
+        }
+        None => (thread, d),
+    }
+}
+
 /// 光軸と単位（測る途中の共通の値）
+#[derive(Clone, Copy)]
 struct Ctx {
     /// 光軸の上の点・向き（STEP の座標）
     o: V3,
@@ -145,6 +192,8 @@ struct Ctx {
     round: fn(f64) -> f64,
     /// 同じ z とみなす差
     eps: f64,
+    /// 保持径の手がかり [mm]（品の素子径か保持径。[`measure`]）
+    hold: Option<f64>,
 }
 
 impl Ctx {
@@ -175,9 +224,14 @@ impl Ctx {
     }
 }
 
-/// 測る。長さは `k` 倍し `round` で丸める（mm にする）
+/// 測る。長さは `k` 倍し `round` で丸める（mm にする）。
+///
+/// `hold` は保持径の手がかり [mm]（品の素子径か、カタログの品の保持径）。光軸は、ふつうは半周以上の弧の最大の円
+/// （[`find_axis`]）だが、手がかりがあり、その光軸の機構部品の穴に手がかりに合う穴（[`hold_fits`]）が無ければ、
+/// 手がかりに合う、最大の円の軸に平行で中心がその円の中にある内壁の円柱（最大の円の軸に近い順）を光軸にして測り直し、合う穴のある最初の光軸を使う（調整機構・押さえ込みの
+/// 大きい穴を光軸に読む品のため）。どれも合わなければ、ふつうの光軸で測った値。保持径は合う穴から選ぶ（[`mech_part`]）
 #[doc(hidden)]
-pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64) -> Res<Measure> {
+pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -> Res<Measure> {
     // 規格の表（同梱と LENSBENCH_STEP_STANDARDS）が読めなければ誤り
     standards()?;
     let st = Step::new(f);
@@ -211,20 +265,95 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64) -> Res<Measure> {
         k,
         round,
         eps: 1e-6 * rmax,
+        hold,
     };
-    let (sols, merged) = solids(&geos, &cx);
-    let rings: Vec<&Sol> = sols.iter().filter(|s| s.ring).collect();
-    let glass: Vec<&Sol> = sols.iter().filter(|s| !s.ring && s.r > 0.0).collect();
-    if !rings.is_empty() && !glass.is_empty() {
-        return Ok(glass_mount(&cx, &sols, &rings, &glass, merged));
+    let first = measure_on(&cx, &geos, &all)?;
+    let Some(h) = hold else {
+        return Ok(first);
+    };
+    let fits = |m: &Measure| {
+        m.mech
+            && m.frame
+                .as_ref()
+                .is_some_and(|f| f.bores.iter().any(|b| hold_fits(b.diameter, h)))
+    };
+    if fits(&first) {
+        return Ok(first);
     }
-    // ガラスの無い機構部品（チューブ・ケージ板・マウント）: 全体を枠として測る
-    if !rings.is_empty() {
-        if let Some(m) = mech_part(&cx, &geos, &sols, &rings) {
+    // 手がかりに合う内壁の円柱のうち、最大の円の軸に平行で、中心がその円の中にあるもの（同じ軸は 1 つ）を、最大の円の
+    // 軸に近い順（同じなら手がかりに近い順）に光軸にして測り直す。平行でない穴（45° のマウント・つまみの穴）と、
+    // 最大の円の外の穴（取付け・調整ねじ・マイクロメータの穴）は使わない
+    let mut cands: Vec<(V3, V3, f64, f64)> = Vec::new();
+    for c in geos.iter().flat_map(|g| g.cyls.iter()) {
+        let d = 2.0 * c.r * k;
+        if !c.inward || !hold_fits(d, h) {
+            continue;
+        }
+        let Some(a) = unit(c.axis) else { continue };
+        let off = sub(c.c, o);
+        let rho = dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt();
+        if dot(a, axis).abs() <= PARALLEL_COS || rho > rmax * (1.0 + SAME_REL) {
+            continue;
+        }
+        let same = |q: &(V3, V3, f64, f64)| {
+            let off = sub(c.c, q.0);
+            dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt() <= COAX_REL * rmax + 1e-9
+        };
+        if !cands.iter().any(same) {
+            cands.push((c.c, a, d, rho));
+        }
+    }
+    let near = SAME_REL * rmax;
+    cands.sort_by(|a, b| {
+        let by_rho = if (a.3 - b.3).abs() > near {
+            a.3.partial_cmp(&b.3).unwrap_or(std::cmp::Ordering::Equal)
+        } else {
+            std::cmp::Ordering::Equal
+        };
+        by_rho
+            .then(
+                (a.2 - h)
+                    .abs()
+                    .partial_cmp(&(b.2 - h).abs())
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    for (c, a, _, _) in cands {
+        // 向きは最大の円の軸にそろえる
+        let a = if dot(a, axis) < 0.0 {
+            scale(a, -1.0)
+        } else {
+            a
+        };
+        let cx = Ctx {
+            o: c,
+            axis: a,
+            ..cx
+        };
+        let m = measure_on(&cx, &geos, &all)?;
+        if fits(&m) {
             return Ok(m);
         }
     }
-    unknown(&cx, &geos, &all)
+    Ok(first)
+}
+
+/// 光軸 `cx` で測る（[`measure`]）
+fn measure_on(cx: &Ctx, geos: &[Geo], all: &Geo) -> Res<Measure> {
+    let (sols, merged) = solids(geos, cx);
+    let rings: Vec<&Sol> = sols.iter().filter(|s| s.ring).collect();
+    let glass: Vec<&Sol> = sols.iter().filter(|s| !s.ring && s.r > 0.0).collect();
+    if !rings.is_empty() && !glass.is_empty() {
+        return Ok(glass_mount(cx, &sols, &rings, &glass, merged));
+    }
+    // ガラスの無い機構部品（チューブ・ケージ板・マウント）: 全体を枠として測る
+    if !rings.is_empty() {
+        if let Some(m) = mech_part(cx, geos, &sols, &rings) {
+            return Ok(m);
+        }
+    }
+    unknown(cx, geos, all)
 }
 
 /// 光軸（中心・向き・円の半径）。半周以上の弧の円のうち最大のもの（無ければ円の最大）。ロッドの穴の周りの溝など
@@ -626,7 +755,10 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
     // 簡易外形: 幅の最小が軸の円より太ければ角（ケージ板・キューブ）。辺の向きは 0°・90° に揃っているとする
     let square = min_width.is_finite() && min_width > circ + SAME_REL * rmax;
     // 保持する素子（止め輪を除いた全立体の穴から。[`pick_hold`]）
-    let (thread, hold_d) = pick_hold(&bores);
+    let (thread, hold_d) = match cx.hold {
+        Some(h) => pick_hold_near(&bores, h),
+        None => pick_hold(&bores),
+    };
     // 座: 本体と別の止め輪（本体より z の短い輪）が前半にあれば、その奥の面。枠の端から保持する素子の径より
     // 細い穴が続けば、その段（素子が当たる肩）。どちらも無ければ枠の端
     let ring_seat = rrs

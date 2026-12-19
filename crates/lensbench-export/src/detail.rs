@@ -16,14 +16,15 @@ pub struct Detail {
     pub step: Option<crate::step_embed::StepSource>,
 }
 
-/// 詳しい形の読み手: STEP のファイル → 詳しい形（読めなければ None）
+/// 詳しい形の読み手: STEP のファイルと保持径の手がかり [mm]（部品の保持径。品を測ったときと同じ光軸で置くため。
+/// lensbench-catalog の `step::read_step`）→ 詳しい形（読めなければ None）
 pub trait DetailSource: Send + Sync {
-    fn load(&self, path: &str) -> Option<Arc<Detail>>;
+    fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>>;
 }
 
-impl<F: Fn(&str) -> Option<Arc<Detail>> + Send + Sync> DetailSource for F {
-    fn load(&self, path: &str) -> Option<Arc<Detail>> {
-        self(path)
+impl<F: Fn(&str, Option<f64>) -> Option<Arc<Detail>> + Send + Sync> DetailSource for F {
+    fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>> {
+        self(path, hold)
     }
 }
 
@@ -36,12 +37,12 @@ impl Details {
         Details(Arc::new(src))
     }
 
-    /// STEP のファイルの詳しい形（空のパス・読めなければ None）
-    pub fn load(&self, path: &str) -> Option<Arc<Detail>> {
+    /// STEP のファイルの詳しい形（空のパス・読めなければ None。`hold` は [`DetailSource::load`]）
+    pub fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>> {
         if path.is_empty() {
             return None;
         }
-        self.0.load(path)
+        self.0.load(path, hold)
     }
 }
 

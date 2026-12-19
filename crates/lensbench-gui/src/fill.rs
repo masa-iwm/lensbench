@@ -662,7 +662,7 @@ impl FillWin {
             lensbench_core::vfs::read(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|b| {
-                    lensbench_catalog::step::read_step(&String::from_utf8_lossy(&b))
+                    lensbench_catalog::step::read_step(&String::from_utf8_lossy(&b), None)
                         .map_err(String::from)
                 })
         } else {

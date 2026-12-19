@@ -3,9 +3,10 @@
 use lensbench_catalog::{fill, step};
 use lensbench_project::UserItem;
 
-/// STEP を catalog-step と同じ読み方で測り、品の簡易外形と比べる（測った寸法、食い違い・測れなかった理由）
+/// STEP を catalog-step と同じ読み方で測り、品の簡易外形と比べる（測った寸法、食い違い・測れなかった理由）。
+/// 品の保持径（径を選ばず挟む部品を除く）を光軸の手がかりにする（品を作ったときと同じ読み方。[`step::read_step`]）
 pub fn measure(item: &UserItem, text: &[u8]) -> (Option<step::StepSize>, Vec<String>) {
-    match step::read_step(&String::from_utf8_lossy(text)) {
+    match step::read_step(&String::from_utf8_lossy(text), hold_of(item)) {
         Ok(s) => {
             let notes = match item.mech() {
                 Some(m) => fill::cad_check(m, &s),
@@ -17,6 +18,14 @@ pub fn measure(item: &UserItem, text: &[u8]) -> (Option<step::StepSize>, Vec<Str
     }
 }
 
+/// 品の保持径 [mm]（STEP の光軸の手がかり）。径を選ばず挟む部品と、保持径の無い品は None
+pub fn hold_of(item: &UserItem) -> Option<f64> {
+    item.mech()
+        .and_then(|m| m.holds)
+        .filter(|h| !h.is_range() && h.diameter > 0.0)
+        .map(|h| h.diameter)
+}
+
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// 詳しい形の三角形の細かさ [mm]（面からのずれの許し）
 const DETAIL_TOL_MM: f64 = 0.2;
@@ -24,12 +33,15 @@ const DETAIL_TOL_MM: f64 = 0.2;
 /// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く）。
 /// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）は除く
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-pub fn detail_of_step(text: &str) -> lensbench_core::Result<lensbench_export::detail::Detail> {
+pub fn detail_of_step(
+    text: &str,
+    hold: Option<f64>,
+) -> lensbench_core::Result<lensbench_export::detail::Detail> {
     use truck_meshalgo::prelude::*;
     use truck_stepio::r#in::Table;
     // 文字は 1 回だけ読み、置き方・単位・書き出しへの写しが同じ表を使う
     let file = step::StepFile::parse(text)?;
-    let poses = step::shell_poses(&file)?;
+    let poses = step::shell_poses(&file, hold)?;
     let all_poses = poses.clone();
     let upper_unit = file.unit_mm();
     let table = Table::from_step(text).ok_or("the STEP can't be read (truck)")?;
@@ -97,11 +109,15 @@ pub fn detail_of_step(text: &str) -> lensbench_core::Result<lensbench_export::de
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// 詳しい形の読み手（[`details`]）。ファイルごとに読んで覚える。
 /// 更新時刻が変われば読み直し、覚えるのは最近使った [`MEMO_MAX`] 個まで（STEP の全文を持つので増やし続けない）
-pub fn load_detail(path: &str) -> Option<std::sync::Arc<lensbench_export::detail::Detail>> {
+pub fn load_detail(
+    path: &str,
+    hold: Option<f64>,
+) -> Option<std::sync::Arc<lensbench_export::detail::Detail>> {
     use lensbench_core::LockExt;
     use std::sync::{Arc, Mutex};
     type Entry = (
         String,
+        Option<f64>,
         Option<std::time::SystemTime>,
         Option<Arc<lensbench_export::detail::Detail>>,
     );
@@ -110,10 +126,10 @@ pub fn load_detail(path: &str) -> Option<std::sync::Arc<lensbench_export::detail
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     {
         let mut m = MEMO.lock_ok();
-        if let Some(i) = m.iter().position(|e| e.0 == path) {
+        if let Some(i) = m.iter().position(|e| e.0 == path && e.1 == hold) {
             let e = m.remove(i);
-            if e.1 == mtime {
-                let d = e.2.clone();
+            if e.2 == mtime {
+                let d = e.3.clone();
                 m.push(e);
                 return d;
             }
@@ -122,11 +138,11 @@ pub fn load_detail(path: &str) -> Option<std::sync::Arc<lensbench_export::detail
     let d = lensbench_core::vfs::read(path)
         .ok()
         .and_then(|b| gunzip(b, 512 << 20).ok())
-        .and_then(|b| detail_of_step(&String::from_utf8_lossy(&b)).ok())
+        .and_then(|b| detail_of_step(&String::from_utf8_lossy(&b), hold).ok())
         .map(Arc::new);
     let mut m = MEMO.lock_ok();
-    m.retain(|e| e.0 != path);
-    m.push((path.to_string(), mtime, d.clone()));
+    m.retain(|e| !(e.0 == path && e.1 == hold));
+    m.push((path.to_string(), hold, mtime, d.clone()));
     if m.len() > MEMO_MAX {
         let n = m.len() - MEMO_MAX;
         m.drain(..n);

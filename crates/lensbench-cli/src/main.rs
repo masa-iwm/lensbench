@@ -281,6 +281,9 @@ enum Cmd {
         /// STEP files to measure (.step, .stp)
         #[arg(required = true)]
         files: Vec<PathBuf>,
+        /// Diameter of the element the part holds [mm], as a hint for the optical axis. If the bores on the axis of the largest circle have none from 0.5 mm below to 2.6 mm above it, measure again on a fitting bore wall parallel to that axis with its center inside that circle (nearest the axis first), and take the held diameter from the fitting bores
+        #[arg(long)]
+        hold: Option<f64>,
         /// Output JSON
         #[arg(long)]
         json: bool,
@@ -1110,14 +1113,14 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             }
             (json, v)
         }
-        Cmd::CatalogStep { files, json } => {
+        Cmd::CatalogStep { files, hold, json } => {
             let v: Vec<Value> = files
                 .iter()
                 .map(|f| {
                     let r = lensbench_core::vfs::read(f)
                         .map_err(lensbench_core::Error::io_at(f.display()))
                         .and_then(|b| {
-                            lensbench_catalog::step::read_step(&String::from_utf8_lossy(&b))
+                            lensbench_catalog::step::read_step(&String::from_utf8_lossy(&b), hold)
                         });
                     match r {
                         Ok(s) => {

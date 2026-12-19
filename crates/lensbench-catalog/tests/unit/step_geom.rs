@@ -57,7 +57,7 @@ pub(crate) fn assembly_step(nauo: bool) -> String {
 #[test]
 fn framed_assembly_splits_glass_and_frame() {
     for nauo in [false, true] {
-        let s = lensbench_catalog::step::read_step(&assembly_step(nauo)).unwrap();
+        let s = lensbench_catalog::step::read_step(&assembly_step(nauo), None).unwrap();
         assert_eq!(s.thickness, 2.0, "{nauo}: {s:?}");
         assert_eq!(s.diameter, json!(23.9));
         let f = s.frame.expect("枠");
@@ -89,7 +89,7 @@ fn merged_solid_splits_between_caps() {
 #28=PLANE('',#4);\n#29=FACE_OUTER_BOUND('',#11,.T.);\n#30=FACE_BOUND('',#15,.T.);\n\
 #31=ADVANCED_FACE('',(#29,#30),#28,.F.);\n\
 #32=CLOSED_SHELL('',(#14,#18,#21,#24,#27,#31));\n#33=MANIFOLD_SOLID_BREP('one',#32);\nENDSEC;\n";
-    let s = lensbench_catalog::step::read_step(d).unwrap();
+    let s = lensbench_catalog::step::read_step(d, None).unwrap();
     assert_eq!(
         (s.thickness, s.diameter.clone()),
         (5.3, json!(21.0)),
@@ -124,7 +124,7 @@ fn mech_parts_are_measured_as_frames() {
 #46=CIRCLE('',#41,11.4554);\n#47=CIRCLE('',#6,11.4554);\n#48=CYLINDRICAL_SURFACE('',#41,11.4554);\n\
 #49=ADVANCED_FACE('',(#46,#47),#48,.F.);\n\
 #50=CLOSED_SHELL('',(#45,#49));\n#51=MANIFOLD_SOLID_BREP('ring',#50);\nENDSEC;\n";
-    let s = lensbench_catalog::step::read_step(tube).unwrap();
+    let s = lensbench_catalog::step::read_step(tube, None).unwrap();
     assert!(s.mech, "{s:?}");
     let f = s.frame.clone().expect("枠");
     assert_eq!((f.length, f.outer_diameter), (10.0, 30.48));
@@ -207,7 +207,7 @@ fn mech_parts_are_measured_as_frames() {
         "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('plate',#900);\nENDSEC;\n",
         faces.join(",")
     );
-    let s = lensbench_catalog::step::read_step(&d).unwrap();
+    let s = lensbench_catalog::step::read_step(&d, None).unwrap();
     let f = s.frame.clone().expect("枠");
     assert!(s.mech);
     assert_eq!(
@@ -230,7 +230,10 @@ fn print_local_steps() {
     };
     for p in v.split(';').filter(|x| !x.is_empty()) {
         let t = String::from_utf8_lossy(&std::fs::read(p).unwrap()).into_owned();
-        println!("== {p}\n{:#?}", lensbench_catalog::step::read_step(&t));
+        println!(
+            "== {p}\n{:#?}",
+            lensbench_catalog::step::read_step(&t, None)
+        );
     }
 }
 
@@ -336,7 +339,7 @@ fn edmund_threads_and_round_cage_plate() {
         (0.0, 0.0, 5.0, 6.0, 6.8945, true),
         (0.0, 0.0, 6.0, 13.0, 6.4897, true),
     ]);
-    let f = lensbench_catalog::step::read_step(&tube)
+    let f = lensbench_catalog::step::read_step(&tube, None)
         .unwrap()
         .frame
         .unwrap();
@@ -360,7 +363,7 @@ fn edmund_threads_and_round_cage_plate() {
         (0.0, 0.0, 4.826, 5.588, 13.208, true),
         (0.0, 0.0, 5.588, 14.064, 12.7, true),
     ]);
-    let f = lensbench_catalog::step::read_step(&cml)
+    let f = lensbench_catalog::step::read_step(&cml, None)
         .unwrap()
         .frame
         .unwrap();
@@ -376,7 +379,7 @@ fn edmund_threads_and_round_cage_plate() {
         (0.0, 0.0, 0.0, 10.0, 14.975, false),
         (0.0, 0.0, 0.0, 10.0, 12.7, true),
     ]);
-    let f = lensbench_catalog::step::read_step(&ring)
+    let f = lensbench_catalog::step::read_step(&ring, None)
         .unwrap()
         .frame
         .unwrap();
@@ -390,7 +393,7 @@ fn edmund_threads_and_round_cage_plate() {
     for (x, y) in [(q, q), (-q, q), (-q, -q), (q, -q)] {
         plate.push((x, y, 0.0, 10.0, 3.01, true));
     }
-    let f = lensbench_catalog::step::read_step(&solid(&plate))
+    let f = lensbench_catalog::step::read_step(&solid(&plate), None)
         .unwrap()
         .frame
         .unwrap();
@@ -408,7 +411,7 @@ fn edmund_threads_and_round_cage_plate() {
     // 90° おきの組を作るため、ピンの 1 つの直交の向きにも置く
     let t = std::f64::consts::FRAC_PI_2;
     iris.push((17.05 * t.cos(), 17.05 * t.sin(), 0.0, 10.0, 1.5, true));
-    let f = lensbench_catalog::step::read_step(&solid(&iris))
+    let f = lensbench_catalog::step::read_step(&solid(&iris), None)
         .unwrap()
         .frame
         .unwrap();
@@ -483,7 +486,7 @@ fn optosigma_grooves_blank_plate_and_two_rod_patterns() {
     holes.push((15.0, -15.0, 3.1));
     let t = 200f64.to_radians();
     let plate = square_plate(&holes, &[((15.0, 15.0), 45.0, (t, t + 0.05))]);
-    let f = lensbench_catalog::step::read_step(&plate)
+    let f = lensbench_catalog::step::read_step(&plate, None)
         .unwrap()
         .frame
         .unwrap();
@@ -495,12 +498,12 @@ fn optosigma_grooves_blank_plate_and_two_rod_patterns() {
     assert_eq!(f.outline, lensbench_project::MechOutline::Square);
     // 穴の無い板（中心に細い穴も無い）: ロッドの穴の正方形の中心が光軸で、一辺 40
     let blank = square_plate(&rods(3.0), &[]);
-    let s = lensbench_catalog::step::read_step(&blank).unwrap();
+    let s = lensbench_catalog::step::read_step(&blank, None).unwrap();
     assert_eq!(s.diameter, json!(40.0), "{s:?}");
     // 中心に細い穴のある穴の無い板は、枠として測る
     let mut h = vec![(0.0, 0.0, 1.0)];
     h.extend(rods(3.0));
-    let f = lensbench_catalog::step::read_step(&square_plate(&h, &[]))
+    let f = lensbench_catalog::step::read_step(&square_plate(&h, &[]), None)
         .unwrap()
         .frame
         .unwrap();
@@ -515,7 +518,7 @@ fn optosigma_grooves_blank_plate_and_two_rod_patterns() {
         (8.0, -8.0, 2.0),
     ]);
     for _ in 0..4 {
-        let f = lensbench_catalog::step::read_step(&square_plate(&h, &[]))
+        let f = lensbench_catalog::step::read_step(&square_plate(&h, &[]), None)
             .unwrap()
             .frame
             .unwrap();
@@ -542,7 +545,7 @@ fn female_thread_reaches_the_longest_wall() {
         } else {
             f.extend(walls);
         }
-        let m = lensbench_catalog::step::read_step(&solid(&f))
+        let m = lensbench_catalog::step::read_step(&solid(&f), None)
             .unwrap()
             .frame
             .unwrap();
@@ -580,4 +583,57 @@ fn pick_hold_order() {
     // 素子を入れないねじ（C マウントのメス）の穴は、径はそのままでねじの名前を付ける
     let r = lensbench_catalog::step::geom::measure::pick_hold(&[b(0.0, 9.525, 24.5364)]);
     assert_eq!((r.0.as_str(), r.1), ("C-Mount", 24.5364));
+}
+
+/// 保持径の手がかり（素子径）: 最大の円の軸の穴に合う穴が無ければ、それに平行で中心が円の中にある合う内壁を光軸にする。
+/// 円の外の穴（取付け・調整ねじ）と合わない手がかりでは光軸を変えない
+#[test]
+fn hold_hint_moves_the_axis_to_the_fitting_bore() {
+    let part = solid(&[
+        // 外形の円（最大の円）と、調整機構の大きい穴
+        (0.0, 0.0, 0.0, 10.0, 30.0, false),
+        (0.0, 0.0, 0.0, 10.0, 20.0, true),
+        // 素子（25.4）の入る穴: 最大の円の軸から 5 mm ずれた所、長さ 6
+        (5.0, 0.0, 2.0, 8.0, 12.75, true),
+        // 最大の円の外の同じ径の穴（取付けの穴）は使わない
+        (45.0, 0.0, 0.0, 10.0, 12.7, true),
+    ]);
+    let frame = |hold: Option<f64>| {
+        lensbench_catalog::step::read_step(&part, hold)
+            .unwrap()
+            .frame
+            .unwrap()
+    };
+    let plain = frame(None);
+    assert_eq!(plain.holds.unwrap().diameter, 40.0, "{plain:?}");
+    let f = frame(Some(25.4));
+    assert_eq!(f.holds.unwrap().diameter, 25.5, "{f:?}");
+    assert_eq!(
+        f.bores.iter().map(|b| b.diameter).collect::<Vec<_>>(),
+        [25.5]
+    );
+    // 品の保持径（25.5）を手がかりにしても同じ（アプリが品を作ったときと同じ光軸に置く）
+    assert_eq!(frame(Some(25.5)), f);
+    // 合う穴が無い手がかり（12.7: 円の中に合う穴が無い）は、手がかりの無いときと同じ
+    assert_eq!(frame(Some(12.7)), plain);
+}
+
+/// 手がかりのある保持径の選び方: ふつうに選んだ穴が合えばそれ、合わなければ合う穴のうち手がかりに近いもの
+#[test]
+fn pick_hold_near_prefers_the_fitting_bore() {
+    use lensbench_catalog::step::geom::measure::pick_hold_near;
+    let b = |z0: f64, z1: f64, diameter: f64| lensbench_project::BoreSpec { z0, z1, diameter };
+    // 最も長い穴（62）と座（28.5、となりの 25.4 が肩）は素子径 25 に合わないので、合う 25.4 の穴
+    let r = pick_hold_near(
+        &[b(0.0, 30.0, 62.0), b(30.0, 34.0, 25.4), b(34.0, 36.0, 28.5)],
+        25.0,
+    );
+    assert_eq!((r.0.as_str(), r.1), ("", 25.4));
+    // ふつうに選んだ SM1 のねじは素子径 25.4 に合うのでそのまま
+    let sm1 = 1.035 * 25.4;
+    let r = pick_hold_near(&[b(0.0, 3.0, sm1), b(3.0, 20.0, 30.0)], 25.4);
+    assert_eq!((r.0.as_str(), r.1), ("SM1", 25.4));
+    // 合う穴が無ければ、ふつうに選んだ穴
+    let r = pick_hold_near(&[b(0.0, 10.0, 40.0)], 12.7);
+    assert_eq!((r.0.as_str(), r.1), ("", 40.0));
 }

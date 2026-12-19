@@ -53,7 +53,8 @@ fn measure(t: f64, d: f64, glass: &str) -> lensbench_catalog::step::StepSize {
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    let s = lensbench_catalog::step::read_step(&std::fs::read_to_string(&step).unwrap()).unwrap();
+    let s =
+        lensbench_catalog::step::read_step(&std::fs::read_to_string(&step).unwrap(), None).unwrap();
     std::fs::remove_dir_all(&dir).ok();
     s
 }

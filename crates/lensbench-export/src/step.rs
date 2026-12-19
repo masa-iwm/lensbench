@@ -64,7 +64,7 @@ fn embed_mech(
     notes: &mut Vec<String>,
 ) -> Option<Vec<usize>> {
     let (file, flip) = m.step.as_ref()?;
-    let d = details.load(file)?;
+    let d = details.load(file, m.hold)?;
     let src = d.step.as_ref()?;
     let ents = &*src.file;
     // 部品の座標 → 大域: 裏返しは x 軸のまわりの 180°（z → 長さ − z）

@@ -650,8 +650,8 @@ pub(crate) use measure::measure;
 /// STEP の立体の殻（`CLOSED_SHELL` の実体の番号）ごとの、STEP の座標から部品の座標 [mm] への変換（3 行 4 列、
 /// `[R | t]`）。部品の座標は [`measure`] で枠・機構部品として測った座標（z は枠の端から光軸の向き、x は角の部品の
 /// 辺に直交）。同じ殻が組立で何度も置かれていれば、置き方ごとに 1 つ
-pub(crate) fn shell_poses(f: &StepFile, k: f64) -> Res<Vec<super::ShellPose>> {
-    let m = measure(f, k, |x| x)?;
+pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<super::ShellPose>> {
+    let m = measure(f, k, |x| x, hold)?;
     let Some((o, axis, x, z0)) = m.axes else {
         return Err("the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)".into());
     };
