@@ -1066,6 +1066,13 @@ pub fn write_notes(s: &System) -> Vec<String> {
             s.mechanics.len()
         ));
     }
+    for (k, d) in s.surfaces.iter().enumerate() {
+        if d.density.is_some() && !d.ignore {
+            out.push(format!(
+                "surface {k}: the optical density that changes with the radius can't be written to .zmx (OpticStudio has none), so it was left out"
+            ));
+        }
+    }
     if !s.floating_clip {
         out.push(
             "the setting that floating apertures don't clip (floating_clip: false) can't be written to .zmx (they clip when read back)"

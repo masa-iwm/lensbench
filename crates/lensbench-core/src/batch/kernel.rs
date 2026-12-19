@@ -538,6 +538,9 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             if pr.surf[j].user_jones.is_some() {
                 cold::user_jones_step(sys, pr, e, j, &pl, &kl, &err);
             }
+            if pr.surf[j].density.is_some() {
+                cold::density_step(pr, e, j, &pl, &err);
+            }
         }
         // 異常光の道の板の中: 光路長を数える屈折率は m·ŝ のまま。出口を出た光線は等方な媒質へ
         if matches!(st.ext, ExtStep::Inside | ExtStep::Out) {

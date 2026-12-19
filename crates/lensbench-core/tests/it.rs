@@ -10,6 +10,7 @@ mod aim_wide;
 mod birefringent_os;
 mod cardinal;
 mod common;
+mod density;
 mod determinism;
 mod dispersion_range;
 mod double_pass_os;

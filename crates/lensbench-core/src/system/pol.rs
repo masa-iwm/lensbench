@@ -66,6 +66,9 @@ impl System {
                         .and_then(|u| crate::trace::UserJones::of_shape(u, wl)),
                 };
             }
+            if !d.ignore && j > 0 && !d.is_coord_break() {
+                ps.density = d.density.clone();
+            }
             if !d.ignore && j > 0 {
                 ps.cry = match &d.bire {
                     Some(Bire::In { mode, axis, ne }) => {

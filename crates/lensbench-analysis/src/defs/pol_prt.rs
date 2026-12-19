@@ -332,6 +332,16 @@ pub(super) fn chain(
                 ea = comb(a * es, sv, b * ep, pout);
             }
         }
+        // 半径で変わる光学濃度: 交点の半径の振幅の透過を、場と、光の進む側の係数（鏡は反射、ほかは透過）に掛ける
+        if let Some(t) = ps[k].density.as_ref() {
+            let a = t.amplitude(xyz[0], xyz[1]);
+            ea = ea.map(|v| v * a);
+            if mirror {
+                ray_r = ray_r.map(|v| v * a);
+            } else {
+                ray_t = ray_t.map(|v| v * a);
+            }
+        }
         let (field_r, field_t) = match field {
             Some([rs, rp, ts, tp]) => ([rs, rp], [ts, tp]),
             None => (ray_r, ray_t),

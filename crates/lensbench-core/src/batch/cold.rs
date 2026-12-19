@@ -1123,6 +1123,27 @@ pub(super) fn user_jones_step<V: Lanes, const N: usize>(
     }
 }
 
+/// 半径で変わる光学濃度: 局所座標の交点の半径での振幅の透過を全入力の電場にかける
+#[inline(never)]
+pub(super) fn density_step<V: Lanes, const N: usize>(
+    pr: &PolLanes<N>,
+    e: &mut PolSoa<V>,
+    j: usize,
+    pl: &VL<V>,
+    err: &V,
+) {
+    if let Some(t) = pr.surf[j].density.as_ref() {
+        let a = V::from_fn(|i| {
+            if err[i] == 0.0 && pr.err[i].is_none() {
+                t.amplitude(pl[0][i], pl[1][i])
+            } else {
+                1.0
+            }
+        });
+        e.scale(a);
+    }
+}
+
 /// 異常光の道の板の中・出口の後処理
 #[inline(never)]
 pub(super) fn ext_finish<V: Lanes, const N: usize>(

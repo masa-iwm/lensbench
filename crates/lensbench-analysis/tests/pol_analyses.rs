@@ -159,3 +159,38 @@ fn settings_that_dont_fit_are_errors() {
     assert!(err(&s, "pol-phase", json!({ "points": 10001 })).contains("1 to 10000"));
     assert!(err(&s, "pol-ray-trace", json!({ "wave": 9 })).contains("9"));
 }
+
+/// 半径で変わる光学濃度: 偏光の光線追跡（カーネルを通らない）も交点の半径の 10^(−OD) を掛け、transmission と合う
+#[test]
+fn density_in_ray_trace_and_transmission() {
+    let mut s = plate();
+    s.edit_raw(|p| {
+        p.surfaces[1].density = Some(lensbench_core::density::RadialOd(vec![
+            [0.0, 1.0],
+            [2.0, 0.0],
+        ]));
+        Ok(())
+    })
+    .unwrap();
+    // py 0.5 は半径 1 mm（OD 0.5）
+    let d = 10f64.powf(-0.5);
+    let o: PolRayTraceOut = run(
+        &s,
+        "pol-ray-trace",
+        json!({ "py": 0.5, "jx": 1.0, "jy": 0.0 }),
+    );
+    assert!((o.total - T2 * d).abs() < 1e-12, "{}", o.total);
+    let r = &o.surfaces[0];
+    for i in 0..2 {
+        assert!((r.t[i] - T1 * d).abs() < 1e-12, "{r:?}");
+        assert!((r.ray_t[i][0] - (T1 * d).sqrt()).abs() < 1e-12);
+    }
+    assert!((r.i_after - T1 * d).abs() < 1e-12, "{}", r.i_after);
+    // 中心の光線は OD 1
+    let o: PolRayTraceOut = run(
+        &s,
+        "pol-ray-trace",
+        json!({ "py": 0.0, "jx": 1.0, "jy": 0.0 }),
+    );
+    assert!((o.total - T2 * 0.1).abs() < 1e-12, "{}", o.total);
+}

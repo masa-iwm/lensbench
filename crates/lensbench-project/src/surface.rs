@@ -90,6 +90,10 @@ pub struct SurfSpec {
     /// チップ域の幅 [mm]
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub chip: f64,
+    /// 半径で変わる光学濃度: 点 [半径 [mm], OD] の並び（アポダイズ ND など。透過を数える偏光追跡で光線の振幅に
+    /// 10^(−OD/2) を掛ける。点の間は線形、表の外は端の値）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<lensbench_core::density::RadialOd>,
     /// 次の面までの厚さ [mm]
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub t: f64,
@@ -818,6 +822,7 @@ impl SurfSpec {
                 _ => None,
             },
             chip: self.chip,
+            density: self.density.clone(),
         })
     }
 
@@ -839,6 +844,7 @@ impl SurfSpec {
             },
             mech: r.mech.map(Semi::Value),
             chip: r.chip,
+            density: r.density.clone(),
             t: r.t,
             medium: r.medium.as_ref().map(MediumSpec::of_row),
             dn: r.dn,

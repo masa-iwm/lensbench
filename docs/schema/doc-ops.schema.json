@@ -3002,6 +3002,19 @@
       ],
       "description": "量子効率（[`Sensor::qe`]）: 波長によらない数か、表 `[[波長 µm, QE], …]`（間は線形の補間）"
     },
+    "RadialOd": {
+      "description": "光学濃度の半径の表: 点 [r [mm], OD] の並び（r は 0 以上で増える順）。点の間は r について線形に補間し、\n最初の点より内・最後の点より外は端の値",
+      "items": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      },
+      "type": "array"
+    },
     "Ref": {
       "anyOf": [
         {
@@ -4168,6 +4181,17 @@
             }
           ],
           "description": "座標ブレーク（形・働き・媒質は持たない）"
+        },
+        "density": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RadialOd"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "半径で変わる光学濃度: 点 [半径 [mm], OD] の並び（アポダイズ ND など。透過を数える偏光追跡で光線の振幅に\n10^(−OD/2) を掛ける。点の間は線形、表の外は端の値）"
         },
         "disp": {
           "default": 0.0,

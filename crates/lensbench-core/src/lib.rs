@@ -23,6 +23,7 @@ pub mod catalog;
 pub mod coating;
 pub mod configs;
 pub mod coord_return;
+pub mod density;
 pub mod dispersion;
 pub mod edit;
 pub mod elements;

@@ -711,6 +711,16 @@ impl System {
                 d.chip_zone
             );
         }
+        for (j, d) in sf.iter().enumerate() {
+            if let Some(t) = &d.density {
+                if d.is_coord_break() {
+                    invalid!("surface {j}: a coordinate break has no optical density");
+                }
+                if let Err(e) = t.check() {
+                    invalid!("surface {j}: {e}");
+                }
+            }
+        }
         let st = self.stop();
         if st == 0 || st >= sf.len() - 1 {
             invalid!("stop surface {st}");

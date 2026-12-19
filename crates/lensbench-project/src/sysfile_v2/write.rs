@@ -145,6 +145,7 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
         tce: d.tce,
         mech: d.mech_semi,
         chip: d.chip_zone,
+        density: d.density.clone(),
         ..Default::default()
     };
     // 省略は自動（座標ブレークは 0 の固定）なので、既定と同じときだけ書かない

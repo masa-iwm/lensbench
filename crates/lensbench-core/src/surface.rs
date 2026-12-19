@@ -219,6 +219,9 @@ pub struct Surface {
     /// 光線追跡には効かない
     #[serde(default, skip_serializing_if = "is_zero")]
     pub chip_zone: f64,
+    /// 半径で変わる光学濃度（アポダイズ ND など、[`crate::density`]）。透過を数える追跡（偏光追跡）で光線の振幅に掛ける
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<crate::density::RadialOd>,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -465,6 +468,7 @@ impl Default for Surface {
             mech_semi: None,
             coord_return: None,
             chip_zone: 0.0,
+            density: None,
         }
     }
 }

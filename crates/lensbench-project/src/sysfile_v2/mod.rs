@@ -370,6 +370,9 @@ pub struct Row {
     /// チップゾーン [mm]（OpticStudio の Chip Zone）: 面の形をクリア半径からこの幅だけ外へ延ばし、その外を平らにする
     #[serde(default, skip_serializing_if = "zero")]
     pub chip: f64,
+    /// 半径で変わる光学濃度: 点 [半径 [mm], OD] の並び（透過を数える偏光追跡で光線の振幅に 10^(−OD/2) を掛ける）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<lensbench_core::density::RadialOd>,
 }
 
 /// 傾き・偏心（座標ブレーク・面の前後）

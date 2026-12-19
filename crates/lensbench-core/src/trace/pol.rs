@@ -36,6 +36,8 @@ pub struct PolSurf {
     pub la: f64,
     /// 利用者定義の面・形の位置ごとの Jones 行列（面の処理の後に光線ごとにかける）
     pub user_jones: Option<UserJones>,
+    /// 半径で変わる光学濃度（面の処理の後に光線ごとに振幅の透過をかける）
+    pub density: Option<crate::density::RadialOd>,
     /// 境界の係数の cos の表（層の並びの膜。[`crate::coating::CosTable`]）
     pub tab: Option<std::sync::Arc<crate::coating::CosTable>>,
 }
@@ -101,6 +103,7 @@ impl PolSurf {
             it,
             la: it.map_or(0.0, |t| 0.5 * t.ln()),
             user_jones: None,
+            density: None,
             tab: None,
         }
     }

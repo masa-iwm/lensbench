@@ -409,3 +409,85 @@ fn filters_match_opticstudio() {
         "{wdir:.1e} {wspread:.1e} {wmed:.1e}"
     );
 }
+
+/// 光線 (0, py) の強度透過率（x と y の直線偏光の平均）
+fn transmission_at(s: &lensbench_core::System, py: f64) -> f64 {
+    let coat = Coatings::for_system(s).unwrap();
+    let one = C64::new(1.0, 0.0);
+    let zero = C64::new(0.0, 0.0);
+    let t = s
+        .try_trace_pol(
+            FieldSel::Index(0),
+            &[0.0],
+            &[py],
+            None,
+            PolIn::new(&[[one, zero], [zero, one]], &coat).no_phase(),
+        )
+        .unwrap();
+    let e = &t.e[0];
+    e[0].iter()
+        .chain(e[1].iter())
+        .map(|c| c.norm_sqr())
+        .sum::<f64>()
+        / 2.0
+}
+
+/// 半径で変わる光学濃度（アポダイズ ND）: 面の `density` が展開した系の面に入り、軸に平行な光線の強度透過は
+/// 同じ板の density の無い系の 10^(−OD(高さ)) 倍（裏面のフレネルは同じ）
+#[test]
+fn radial_density_on_plate() {
+    let plate = |d: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.55}}],
+            "aperture": {{"type": "epd", "value": 20}}, "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
+              {{"type": "lens", "source": {{"surfaces": [{{"semi": 12.5, "t": 1, "medium": "N-BK7"{d}}}, {{"semi": 12.5}}]}}}},
+              {{"type": "air", "t": 10}}]}}"#
+        ))
+        .unwrap();
+        expand(
+            &p,
+            &env(root()),
+            &ExpandOpts {
+                path: None,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    let a = plate("");
+    let b = plate(r#", "density": [[0, 1], [5, 0.5], [10, 0]]"#);
+    let od = |r: f64| {
+        if r <= 5.0 {
+            1.0 - 0.1 * r
+        } else {
+            0.5 - 0.1 * (r - 5.0)
+        }
+    };
+    for py in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        let want = 10f64.powf(-od(10.0 * py));
+        let r = transmission_at(&b, py) / transmission_at(&a, py);
+        assert!((r - want).abs() < 1e-12, "py {py}: {r} {want}");
+    }
+    // 表の誤りは展開で誤り
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop"}, {"type": "lens", "source": {"surfaces": [
+          {"t": 1, "medium": "N-BK7", "density": [[0, 1], [0, 2]]}, {}]}}, {"type": "air", "t": 5}]}"#,
+    )
+    .unwrap();
+    let e = expand(
+        &p,
+        &env(root()),
+        &ExpandOpts {
+            path: None,
+            ..Default::default()
+        },
+    )
+    .map(|_| ())
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("radii must increase"), "{e}");
+}
