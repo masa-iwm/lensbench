@@ -11,7 +11,7 @@ const KINDS: [PrismKind; 4] = [
     PrismKind::KnifeEdge,
 ];
 
-fn kind_label(k: PrismKind) -> &'static str {
+pub(crate) fn kind_label(k: PrismKind) -> &'static str {
     match k {
         PrismKind::RightAngle => tr("Right-angle prism"),
         PrismKind::Roof => tr("Roof (hollow)"),

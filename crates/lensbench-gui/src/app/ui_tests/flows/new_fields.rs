@@ -518,6 +518,51 @@ fn flow_catalog_prism_detach() {
     assert!(el(&d).prism_source().is_some());
 }
 
+/// カタログのナイフエッジを置く: 見本 P5 の後ろに LBP の KEM-10 を足す → 稜をずらした offset が書かれ、系が誤りなく
+/// 組み直る（offset が無いと光軸が稜に当たって誤りになる）
+#[test]
+fn flow_catalog_knife_edge() {
+    let mut d = Drive::new(
+        "catalog knife edge",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let cat = root().join("examples/lenses/LBP/parts.json");
+    let u = lensbench_project::UserRef {
+        path: cat.display().to_string(),
+        item: "KEM-10".into(),
+    };
+    let p = crate::combo::Block::catalog_prism(lensbench_project::PartSource::User(u));
+    let gen = d.app().c.d.sys_gen;
+    {
+        let n = d.app().c.d.doc.view().len();
+        d.h.state_mut()
+            .c
+            .d
+            .doc
+            .apply_cat(crate::combo_doc::CatEdit::Fig {
+                edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
+                    at: n,
+                    pick: Box::new(p),
+                    air: 10.0,
+                    split: false,
+                    lock: false,
+                }],
+                refocus: false,
+            });
+    }
+    d.settle();
+    let k = d.app().c.d.doc.view().len() - 1;
+    let el = d.app().c.d.doc.picks()[k].block_json();
+    assert!(el["offset"][1].as_f64().is_some_and(|y| y < 0.0), "{el}");
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    assert!(d.app().c.d.sys_gen > gen, "[knife edge] not rebuilt");
+}
+
 /// 軸外の鏡: 見本 P3 の折り曲げの鏡を図で選ぶ → R・コーニック・軸外 y を入れる → 軸外放物面鏡になり、fold は消えて系が
 /// 誤りなく組み直る
 #[test]

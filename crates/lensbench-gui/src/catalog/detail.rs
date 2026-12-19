@@ -10,6 +10,9 @@ pub(super) fn row_detail(r: &LensRow) -> String {
     if r.kind == RowKind::Splitter {
         return splitter_detail(r);
     }
+    if r.kind == RowKind::Prism {
+        return prism_detail(r);
+    }
     if r.kind == RowKind::Mech {
         // 簡易外形（丸は外径、角は一辺）と保持径
         let m = &r.raw["mech"];
@@ -107,6 +110,41 @@ pub(super) fn row_detail(r: &LensRow) -> String {
             &r.glasses.join(" / "),
         ],
     )
+}
+
+/// プリズムの詳細の行（種類と寸法・硝材・膜。焦点距離は持たない）
+fn prism_detail(r: &LensRow) -> String {
+    use lensbench_project::prism::{PrismKind, PrismSpec};
+    let Ok(s) = serde_json::from_value::<PrismSpec>(r.raw["prism"].clone()) else {
+        return String::new();
+    };
+    let kind = crate::combo::prism_fields::kind_label(s.kind);
+    let mut v = vec![if s.kind == PrismKind::CornerCube {
+        let depth = if s.depth > 0.0 {
+            s.depth
+        } else {
+            s.size / std::f64::consts::SQRT_2
+        };
+        trf(
+            "{}: dia. {} mm, depth {} mm",
+            &[&kind, &fmt_num(s.size), &fmt_num(depth)],
+        )
+    } else {
+        let len = if s.length > 0.0 { s.length } else { s.size };
+        trf(
+            "{}: leg {} mm, ridge length {} mm",
+            &[&kind, &fmt_num(s.size), &fmt_num(len)],
+        )
+    }];
+    if !s.glass.is_empty() {
+        v.push(trf("glass {}", &[&s.glass]));
+    } else if s.kind == PrismKind::CornerCube {
+        v.push(tr("hollow").to_string());
+    }
+    if !r.coat.is_empty() {
+        v.push(trf("coating {}", &[&r.coat]));
+    }
+    v.join(tr(", "))
 }
 
 /// BS の詳細の行

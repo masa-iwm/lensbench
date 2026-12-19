@@ -392,6 +392,9 @@ plate, thickness {} mm, dia. {} mm	平板 厚み {} mm、径 {} mm
 Flat mirror: dia. {} mm	平面ミラー: 径 {} mm
 ideal surface	理想の面
 coating {}	コーティング {}
+{}: leg {} mm, ridge length {} mm	{}: 脚 {} mm、稜の長さ {} mm
+{}: dia. {} mm, depth {} mm	{}: 径 {} mm、深さ {} mm
+hollow	中空
 Decenter x	偏心 x
 Inner radius	内側の半径
 Circular obscuration	円形遮蔽

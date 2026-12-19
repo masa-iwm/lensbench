@@ -40,6 +40,20 @@ impl PrismEdit for Block {
         if let Ok(x) = super::raw::read_block(&json!({"type": "prism", "source": src})) {
             p.set_block(x);
         }
+        // ナイフエッジは光軸が稜に当たると展開が誤りになる: 稜をずらして光軸を面 a の中ほどに当てる（roll 0 で +y へ
+        // 曲げる。面 a は稜から +y へ脚の幅の 1/√2 まで広がる）
+        if let Block::Prism {
+            spec,
+            source: Some(s),
+            ..
+        } = &mut p
+        {
+            if let Some(item) =
+                item_spec(s).filter(|i| i.kind == lensbench_project::prism::PrismKind::KnifeEdge)
+            {
+                spec.offset = [0.0, -item.size * std::f64::consts::SQRT_2 / 4.0];
+            }
+        }
         p
     }
 

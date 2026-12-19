@@ -42,6 +42,55 @@ fn tilted_mirror_preview_stop_before_mirror() {
     }
 }
 
+/// カタログのナイフエッジ（LBP の KEM-10）: 置くと稜をずらして光軸を面 a に当て（offset を書く）、プレビューの系が誤りなく
+/// 組めて +y へ曲がる。1 行の説明はプリズムの形で、焦点距離（NaN）を出さない
+#[test]
+fn knife_edge_item_places_off_the_edge() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cat = root.join("examples/lenses/LBP/parts.json");
+    let lbp = root.join("examples/lenses/LBP").display().to_string();
+    let r = LensRow {
+        vendor: "LB".into(),
+        part: "KEM-10".into(),
+        efl: f64::NAN,
+        diameter: 10.0,
+        thickness: 10.0,
+        kind: RowKind::Prism,
+        source: Some(cat.display().to_string()),
+        raw: json!({"prism": {"kind": "knife_edge", "size": 10.0}, "coat": "保護アルミ"}),
+        coat: "保護アルミ".into(),
+        ..Default::default()
+    };
+    let (p, ..) = pick_from(&r);
+    let off = p.prism().expect("prism").offset;
+    assert!(
+        off[0] == 0.0 && (off[1] + 10.0 * std::f64::consts::SQRT_2 / 4.0).abs() < 1e-12,
+        "{off:?}"
+    );
+    let pr = preview_project(&r);
+    let dir = std::env::temp_dir().join(format!("lensbench-gui-keprev-{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    lensbench_core::vfs::write(&f, pr.to_string()).unwrap();
+    let out = lensbench_engine::Session::new().preview_layout(
+        &json!({ "file": f.display().to_string(), "lens_catalogs": [lbp] }),
+        &json!({ "rays": 5 }),
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    let lay = crate::combo::LayoutData::parse(&out.expect("knife-edge preview"));
+    assert!(!lay.rays.is_empty());
+    // 光線は鏡の後で +y へ進む（最後の点の y が大きい）
+    for (_, pts) in &lay.rays {
+        assert!(pts.last().unwrap()[1] > 5.0, "{pts:?}");
+    }
+    let t = super::detail::row_detail(&r);
+    assert!(!t.contains("NaN") && !t.contains("f ="), "{t}");
+    assert!(
+        t.contains("Knife-edge mirror") && t.contains("10 mm"),
+        "{t}"
+    );
+}
+
 /// カタログの玉は既定でロック、鏡・BS はロックしない
 #[test]
 fn catalog_lens_locked_by_default() {

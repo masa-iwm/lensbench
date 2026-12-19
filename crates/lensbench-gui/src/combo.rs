@@ -27,7 +27,7 @@ pub(crate) mod mech;
 mod mirror_fields;
 mod paths;
 mod ports;
-mod prism_fields;
+pub(crate) mod prism_fields;
 mod raw;
 mod solved_gap;
 mod win;
