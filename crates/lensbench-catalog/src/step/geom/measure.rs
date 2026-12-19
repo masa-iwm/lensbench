@@ -283,7 +283,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     // 手がかりに合う内壁の円柱のうち、最大の円の軸に平行で、中心がその円の中にあるもの（同じ軸は 1 つ）を、最大の円の
     // 軸に近い順（同じなら手がかりに近い順）に光軸にして測り直す。平行でない穴（45° のマウント・つまみの穴）と、
     // 最大の円の外の穴（取付け・調整ねじ・マイクロメータの穴）は使わない
-    let mut cands: Vec<(V3, V3, f64, f64)> = Vec::new();
+    let mut raw: Vec<([f64; 3], [f64; 3], f64, f64)> = Vec::new();
     for c in geos.iter().flat_map(|g| g.cyls.iter()) {
         let d = 2.0 * c.r * k;
         if !c.inward || !hold_fits(d, h) {
@@ -295,30 +295,9 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         if dot(a, axis).abs() <= PARALLEL_COS || rho > rmax * (1.0 + SAME_REL) {
             continue;
         }
-        let same = |q: &(V3, V3, f64, f64)| {
-            let off = sub(c.c, q.0);
-            dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt() <= COAX_REL * rmax + 1e-9
-        };
-        if !cands.iter().any(same) {
-            cands.push((c.c, a, d, rho));
-        }
+        raw.push((c.c, a, d, rho));
     }
-    let near = SAME_REL * rmax;
-    cands.sort_by(|a, b| {
-        let by_rho = if (a.3 - b.3).abs() > near {
-            a.3.partial_cmp(&b.3).unwrap_or(std::cmp::Ordering::Equal)
-        } else {
-            std::cmp::Ordering::Equal
-        };
-        by_rho
-            .then(
-                (a.2 - h)
-                    .abs()
-                    .partial_cmp(&(b.2 - h).abs())
-                    .unwrap_or(std::cmp::Ordering::Equal),
-            )
-            .then(a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-    });
+    let cands = hold_candidates(raw, axis, rmax, h);
     for (c, a, _, _) in cands {
         // 向きは最大の円の軸にそろえる
         let a = if dot(a, axis) < 0.0 {
@@ -337,6 +316,48 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         }
     }
     Ok(first)
+}
+
+/// 手がかりの軸の候補（中心・向き・径・最大の円の軸からの距離）を試す順に並べ、同じ軸のものを 1 つにする（[`measure`]）。
+/// 円柱を読む順は回によって変わりうるので、入力の順によらない全順序で並べてから、同じ軸のうち先のものを残す。
+/// 軸からの距離は `SAME_REL * rmax` の幅の区間の番号で比べる（幅の中の差を「等しい」とする比べ方は推移的でなく、
+/// 並べた結果が入力の順による）。同じ区間なら径が手がかりに近い順、その次は中心・向きの座標の順
+#[doc(hidden)]
+pub fn hold_candidates(
+    mut raw: Vec<([f64; 3], [f64; 3], f64, f64)>,
+    axis: [f64; 3],
+    rmax: f64,
+    hold: f64,
+) -> Vec<([f64; 3], [f64; 3], f64, f64)> {
+    let near = SAME_REL * rmax;
+    let key =
+        |x: &([f64; 3], [f64; 3], f64, f64)| ((x.3 / near).round() as i64, (x.2 - hold).abs());
+    raw.sort_by(|x, y| {
+        let (kx, ky) = (key(x), key(y));
+        kx.0.cmp(&ky.0)
+            .then(kx.1.total_cmp(&ky.1))
+            .then_with(|| {
+                (0..3).fold(std::cmp::Ordering::Equal, |o, i| {
+                    o.then(x.0[i].total_cmp(&y.0[i]))
+                })
+            })
+            .then_with(|| {
+                (0..3).fold(std::cmp::Ordering::Equal, |o, i| {
+                    o.then(x.1[i].total_cmp(&y.1[i]))
+                })
+            })
+    });
+    let mut out: Vec<([f64; 3], [f64; 3], f64, f64)> = Vec::new();
+    for x in raw {
+        let same = |q: &([f64; 3], [f64; 3], f64, f64)| {
+            let off = sub(x.0, q.0);
+            dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt() <= COAX_REL * rmax + 1e-9
+        };
+        if !out.iter().any(same) {
+            out.push(x);
+        }
+    }
+    out
 }
 
 /// 光軸 `cx` で測る（[`measure`]）

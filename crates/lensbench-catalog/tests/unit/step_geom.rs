@@ -637,3 +637,38 @@ fn pick_hold_near_prefers_the_fitting_bore() {
     let r = pick_hold_near(&[b(0.0, 10.0, 40.0)], 12.7);
     assert_eq!((r.0.as_str(), r.1), ("", 40.0));
 }
+
+/// 手がかりの軸の候補の順は、円柱を読む順によらない。軸からの距離が近い同士（a≈b・b≈c）でも遠い組（a<c）がある
+/// 3 つで、近さの幅の中を「等しい」とする比べ方は巡回し、並べた結果が入力の順で変わっていた
+#[test]
+fn hold_candidates_do_not_depend_on_the_reading_order() {
+    use lensbench_catalog::step::geom::measure::hold_candidates;
+    let at = |deg: f64, rho: f64, d: f64| {
+        let t = deg.to_radians();
+        ([rho * t.cos(), rho * t.sin(), 1.0], [0.0, 0.0, 1.0], d, rho)
+    };
+    // 最大の円の半径 30（近さの幅 0.03 mm）、手がかり 12.7
+    let a = at(0.0, 5.00, 13.0);
+    let b = at(120.0, 5.02, 12.9);
+    let c = at(240.0, 5.04, 12.8);
+    let want = hold_candidates(vec![a, b, c], [0.0, 0.0, 1.0], 30.0, 12.7);
+    for p in [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] {
+        assert_eq!(
+            hold_candidates(p.to_vec(), [0.0, 0.0, 1.0], 30.0, 12.7),
+            want
+        );
+    }
+    assert_eq!(
+        want.iter().map(|x| x.2).collect::<Vec<_>>(),
+        [12.9, 13.0, 12.8]
+    );
+    // 同じ軸（中心が軸の向きにだけずれる）の 2 つは、入力の順によらず同じ 1 つを残す
+    let p = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 12.8, 1.0);
+    let q = ([1.0, 0.0, 5.0], [0.0, 0.0, 1.0], 12.8, 1.0);
+    let one = hold_candidates(vec![p, q], [0.0, 0.0, 1.0], 30.0, 12.7);
+    assert_eq!(
+        one,
+        hold_candidates(vec![q, p], [0.0, 0.0, 1.0], 30.0, 12.7)
+    );
+    assert_eq!(one, vec![p]);
+}
