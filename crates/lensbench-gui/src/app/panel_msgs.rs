@@ -214,13 +214,7 @@ impl Core {
             combo::Act::Focus => self.request_focus(),
             combo::Act::SaveToCatalog(k) => {
                 self.p.cat_save.open_for(k, &self.d.doc);
-                let c = self.p.cat_save.catalog.trim().to_string();
-                if !c.is_empty() && self.p.cat_save.listed != c {
-                    self.draft_call(
-                        Tag::UserCatalog(CatOp::Items),
-                        Call::CatalogItems { catalog: c },
-                    );
-                }
+                self.list_cat_save();
             }
             combo::Act::Open(k) => {
                 if let Some(id) = self.d.doc.view().ids().get(k) {
@@ -233,6 +227,17 @@ impl Core {
                 }
                 self.msgs.push(Msg::FocusKind(Kind::LensData));
             }
+        }
+    }
+
+    /// 保存の窓のカタログの項目を（まだ読んでいなければ）読む
+    fn list_cat_save(&mut self) {
+        let c = self.p.cat_save.catalog.trim().to_string();
+        if !c.is_empty() && self.p.cat_save.listed != c {
+            self.draft_call(
+                Tag::UserCatalog(CatOp::Items),
+                Call::CatalogItems { catalog: c },
+            );
         }
     }
 
@@ -256,6 +261,10 @@ impl Core {
                 part,
                 camera,
             } => self.use_device(&vendor, &part, camera),
+            catalog::Action::SaveMech(name, kind) => {
+                self.p.cat_save.open_for_mech(&name, kind);
+                self.list_cat_save();
+            }
         }
     }
 

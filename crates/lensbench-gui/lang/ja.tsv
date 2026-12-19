@@ -2733,3 +2733,10 @@ Largest element diameter for holders that clamp any diameter from the holding di
 Thread at this end, checked when parts are connected (the male thread screws into the female one by its length)	この端のねじ。部品をつなぐときに確かめます（オスのねじはその長さだけメスにねじ込みます）
 Thread name (e.g. SM1); mates with the same name	ねじの名前（SM1 など）。同じ名前と合います
 From the end of the part to where the thread starts	部品の端からねじの始まりまで
+Kind	種類
+Kind of the item in the catalog browser	カタログブラウザでの製品の種類
+Save as a catalog item…	製品として保存…
+Saves these dimensions to a user catalog as a mechanical part item, to use in other projects	この寸法を機構部品の製品としてユーザーカタログに保存します（ほかのプロジェクトで使えます）
+Saves the part's dimensions as a mechanical part item	部品の寸法を機構部品の製品として保存します
+Section through the axis: light goes left to right; walls are filled, bores are open, the seat is the vertical line and end threads are the thick lines	軸を含む断面です。光は左から右へ進みます。壁は塗り、穴は空け、座は縦の線、端のねじは太い線で描きます
+Give the part a name to save it	保存するには部品に名前を付けてください

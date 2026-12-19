@@ -159,7 +159,8 @@ pub fn range_system(s: &System, from: usize, to: usize) -> lensbench_core::error
 }
 
 /// `catalog_add` の params: 読み込んだプロジェクト（状態を当てて）のブロック `blocks`（id の並び。1 つか範囲の
-/// 最初と最後）をユーザーカタログ `catalog` の項目 `name` にする。面の表の変更は焼き込む。ファイルが無ければ作る
+/// 最初と最後）か、機構部品 `mech`（名前）の寸法をユーザーカタログ `catalog` の項目 `name` にする。面の表の変更は
+/// 焼き込む。ファイルが無ければ作る
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CatalogAddReq {
     pub catalog: String,
@@ -169,6 +170,10 @@ pub struct CatalogAddReq {
     /// 同じ名前の項目を置き換える
     pub replace: bool,
     pub vendor: Option<String>,
+    /// 機構部品の名前（`blocks` の代わり）
+    pub mech: Option<String>,
+    /// 機構部品の品の種類（`mech` だけ。省略は種類なし）
+    pub kind: Option<lensbench_project::catalog_spec::ItemKind>,
 }
 
 /// `catalog_edit` の params: 項目 `name` の名前・説明の変更か削除
@@ -205,18 +210,33 @@ impl CatalogAddReq {
     pub(super) fn parse(p: &Value) -> Result<CatalogAddReq, RpcErr> {
         let catalog = catalog_of("catalog_add", p)?;
         let name = item_name("catalog_add", p)?;
+        let mech = p["mech"].as_str().map(str::to_string);
+        let kind = match &p["kind"] {
+            Value::Null => None,
+            k => Some(
+                serde_json::from_value(k.clone())
+                    .map_err(|_| RpcErr::params(format!("catalog_add: unknown kind {k}")))?,
+            ),
+        };
+        if kind.is_some() && mech.is_none() {
+            return Err(RpcErr::params("catalog_add: kind is only for mech"));
+        }
         let blocks: Vec<String> = match (&p["blocks"], &p["block"]) {
+            _ if mech.is_some() => {
+                if !p["blocks"].is_null() || !p["block"].is_null() {
+                    return Err(RpcErr::params("catalog_add takes blocks or mech, not both"));
+                }
+                Vec::new()
+            }
             (Value::Array(a), _) => a
                 .iter()
                 .map(|x| x.as_str().map(str::to_string))
                 .collect::<Option<_>>()
                 .ok_or_else(|| RpcErr::params("blocks must be a list of ids"))?,
             (_, Value::String(b)) => vec![b.clone()],
-            _ => {
-                return Err(RpcErr::params(
-                    "catalog_add needs blocks (a list of block ids)",
-                ))
-            }
+            _ => return Err(RpcErr::params(
+                "catalog_add needs blocks (a list of block ids) or mech (a mechanical part name)",
+            )),
         };
         Ok(CatalogAddReq {
             catalog,
@@ -225,6 +245,8 @@ impl CatalogAddReq {
             description: p["description"].as_str().unwrap_or_default().to_string(),
             replace: p["replace"].as_bool() == Some(true),
             vendor: p["vendor"].as_str().map(str::to_string),
+            mech,
+            kind,
         })
     }
 }
@@ -293,7 +315,10 @@ pub(super) fn catalog_add(sess: &Session, r: &CatalogAddReq) -> Result<Value, Rp
         glass_dirs: spec.glass_dir.clone(),
         catalog: Some(&look),
     };
-    let item = lensbench_project::blocks_item(&pr, &env, &r.blocks, &r.description)?;
+    let item = match &r.mech {
+        Some(m) => lensbench_project::mech_item(&pr, &env, m, &r.description, r.kind)?,
+        None => lensbench_project::blocks_item(&pr, &env, &r.blocks, &r.description)?,
+    };
     let cat = UserCatalog::update(&file, |cat| {
         if cat.items.contains_key(name) && !r.replace {
             return Err(

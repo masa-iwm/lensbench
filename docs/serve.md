@@ -188,8 +188,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `catalog_add`
 
-- params: `catalog`（ユーザーカタログのファイル）、`name`、`blocks`（ブロックの id の並び: 1 つか、最上位の並びの範囲の最初と最後）、`description`・`replace`・`vendor`（省略可）
-- result: 読み込んだプロジェクト（状態を当てて）のブロック・範囲（間の空気も）を項目に保存する（CLI の `catalog-add --block`）。ブロックの面の表の変更（`surface_edits`）はレンズの面に焼き込む。ファイルが無ければ作る。結果は `catalog_items` と同じと `added`
+- params: `catalog`（ユーザーカタログのファイル）、`name`、`blocks`（ブロックの id の並び: 1 つか、最上位の並びの範囲の最初と最後）か `mech`（機構部品の名前）、`description`・`replace`・`vendor`（省略可）、`kind`（`mech` だけ。品の種類 `tube`・`cage_plate`・`mount`・`rod`・`spacer`・`retaining_ring`・`adapter`。省略は種類なし）
+- result: 読み込んだプロジェクト（状態を当てて）のブロック・範囲（間の空気も）を項目に保存する（CLI の `catalog-add --block`）。ブロックの面の表の変更（`surface_edits`）はレンズの面に焼き込む。`mech` は機構部品（名前が同じ部品が 2 つ以上あればエラー）の寸法（カタログの品ならその品の寸法。寸法にねじの名前がどれも無ければ品の仕様のねじの系列を `thread` に写す）を機構部品の項目にする（GUI の機構部品の寸法の「製品として保存…」）。ファイルが無ければ作る。結果は `catalog_items` と同じと `added`
 
 #### `catalog_fill`
 

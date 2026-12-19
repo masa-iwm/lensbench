@@ -3,7 +3,8 @@
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
 
-/// 組合せの機構部品: 置く要素・面・ずれ・保持する要素。部品はカタログの機構部品の行から足す
+/// 組合せの機構部品: 置く要素・面・ずれ・保持する要素。部品はカタログの機構部品の行から足す。
+/// 「品として保存…」を押した部品の名前と今の品の種類を返す
 pub(super) fn mech_ui(
     ui: &mut Ui,
     ms: &mut Vec<MechPlacement>,
@@ -11,7 +12,8 @@ pub(super) fn mech_ui(
     airs: &[String],
     lenses: &[LensRow],
     held: &[Option<f64>],
-) {
+) -> Option<(String, Option<lensbench_project::catalog_spec::ItemKind>)> {
+    let mut save = None;
     ui.label(RichText::new(tr("Mechanical parts")).strong()).on_hover_text(tr(
         "Tubes, cage plates and so on. Adding a mechanical part row from the catalog places it at the selected element. Check vignetting with the \"Mechanical vignetting\" analysis",
     ));
@@ -90,12 +92,16 @@ pub(super) fn mech_ui(
                 change_ui(ui, m, lenses, held.get(k).copied().flatten());
             });
             // 3 行目: 寸法（折りたたみ）
-            super::mech_dims::dims_ui(ui, m, k);
+            if super::mech_dims::dims_ui(ui, m, k) {
+                let kind = m.lookup().ok().and_then(|it| it.kind);
+                save = Some((m.name.clone(), kind));
+            }
         });
     }
     if let Some(k) = remove {
         ms.remove(k);
     }
+    save
 }
 
 fn place_ui(

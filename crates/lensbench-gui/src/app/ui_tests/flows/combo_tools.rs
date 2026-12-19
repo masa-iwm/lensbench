@@ -276,3 +276,42 @@ fn flow_mech_dims() {
         m0(&d)
     );
 }
+
+/// 機構部品を品として保存: 寸法を開く → 「製品として保存…」→ 窓は機構部品の形（種類は品の種類）→ カタログの
+/// ファイルを打って保存 → ファイルに品の寸法と種類が入る
+#[test]
+fn flow_mech_save_as_item() {
+    let mut d = Drive::new(
+        "mechanical part item",
+        open("examples/projects/P19_tube_cage.json"),
+    );
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    let r = d.nth_rect("Dimensions", 0);
+    d.click_at(r.center());
+    d.press("Save as a catalog item…");
+    d.expect("Save to a user catalog", "the save window did not open");
+    let name = d.app().c.d.doc.truth_ref().mechanics[0].name.clone();
+    assert_eq!(
+        d.app().c.p.cat_save.mech.as_deref(),
+        Some(name.as_str()),
+        "[mechanical part item] the window is not for the part"
+    );
+    let dir = std::env::temp_dir().join(format!("lb-flow-mech-item-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat = dir.join("mine.json");
+    d.type_into("Catalog", 0, &cat.display().to_string());
+    d.press("💾 Save");
+    d.settle();
+    let m = d.app().c.d.doc.truth_ref().mechanics[0].clone();
+    let want = crate::combo::MechExt::lookup(&m).unwrap();
+    let back = lensbench_project::UserCatalog::load(&cat).unwrap_or_else(|e| {
+        panic!(
+            "[mechanical part item] not saved: {e}; {}",
+            d.app().test_state()
+        )
+    });
+    let it = &back.items[&m.name];
+    assert_eq!(it.mech(), want.mech(), "[mechanical part item]");
+    assert_eq!(it.kind, want.kind, "[mechanical part item]");
+    std::fs::remove_dir_all(&dir).ok();
+}

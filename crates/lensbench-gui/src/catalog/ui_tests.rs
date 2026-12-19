@@ -55,6 +55,7 @@ fn name(a: &Action) -> &'static str {
         Action::Edit(_) => "edit",
         Action::UseDevice { camera: true, .. } => "use_camera",
         Action::UseDevice { .. } => "use_source",
+        Action::SaveMech(..) => "save_mech",
     }
 }
 
@@ -248,7 +249,7 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
             .with_size(egui::vec2(w, 600.0))
             .build_ui_state(
                 |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                    mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[])
+                    mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[]);
                 },
                 ms.clone(),
             );
@@ -303,7 +304,7 @@ fn mech_dims_detach_and_edit_bores() {
         .with_size(egui::vec2(900.0, 700.0))
         .build_ui_state(
             |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[])
+                mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[]);
             },
             ms,
         );
@@ -397,7 +398,7 @@ fn mech_placement_picks_a_spacer_air() {
         .with_size(egui::vec2(900.0, 600.0))
         .build_ui_state(
             |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                mech_rows::mech_ui(ui, ms, &ids, &airs, &[], &[])
+                mech_rows::mech_ui(ui, ms, &ids, &airs, &[], &[]);
             },
             ms,
         );

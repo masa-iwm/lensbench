@@ -561,3 +561,43 @@ pub(crate) fn portable(
         x => x,
     })
 }
+
+/// プロジェクトの機構部品 `name`（同じ名前が複数あれば誤り）の寸法をユーザーカタログの項目にする（GUI の
+/// 「機構部品を品として保存」、serve の `catalog_add` の `mech`）。カタログの品を置いた部品はその品の寸法。種類は `kind`
+/// のとおり（None は種類なし。カタログの品の種類を残すなら呼ぶ側が渡す）。寸法にねじの名前がどれも無ければ、品の仕様の
+/// ねじの系列を寸法の `thread` に写す（間隔環を同じ系列で探せるまま）
+pub fn mech_item(
+    p: &Project,
+    env: &Env,
+    name: &str,
+    description: &str,
+    kind: Option<crate::catalog_spec::ItemKind>,
+) -> lensbench_core::Result<UserItem> {
+    if let Some(k) = kind.filter(|k| !k.is_mech()) {
+        return Err(format!("kind {} is not a mechanical part kind", k.as_str()).into());
+    }
+    let mut named = p
+        .mechanics
+        .iter()
+        .filter(|m| !name.is_empty() && m.name == name);
+    let m = named
+        .next()
+        .ok_or_else(|| format!("no mechanical part named {name}"))?;
+    if named.next().is_some() {
+        return Err(format!("two or more mechanical parts named {name}").into());
+    }
+    let tag = format!("mechanical part {name}");
+    let found = crate::mech_source::mech_spec(m, env, &tag)?;
+    let mut spec = found.spec;
+    if crate::spacer::thread_of(&spec).is_none() {
+        if let Some(t) = found.thread {
+            spec.thread = t;
+        }
+    }
+    Ok(UserItem {
+        description: description.to_string(),
+        body: crate::ItemBody::Mech(spec),
+        kind,
+        ..UserItem::default()
+    })
+}

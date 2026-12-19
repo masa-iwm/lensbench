@@ -532,6 +532,8 @@ pub(crate) enum Action {
     Fail(String),
     /// 組合せの欄の編集（GUI が文書の操作にして当てる）
     Edit(ComboEdit),
+    /// 組合せの機構部品（名前）の寸法をユーザーカタログに品として保存する窓を開く（種類は今の品の種類）
+    SaveMech(String, Option<lensbench_project::catalog_spec::ItemKind>),
     /// カタログのカメラを検出器のセンサに（camera）、光源をプロジェクトの光源に入れる
     UseDevice {
         vendor: String,

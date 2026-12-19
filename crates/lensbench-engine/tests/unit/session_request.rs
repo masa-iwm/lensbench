@@ -20,6 +20,10 @@ fn parsed_requests_survive_serde() {
             "catalog_add",
             json!({ "catalog": "u.json", "name": " A ", "block": "L1", "replace": true }),
         ),
+        (
+            "catalog_add",
+            json!({ "catalog": "u.json", "name": "M", "mech": "tube", "kind": "cage_plate" }),
+        ),
         ("catalog_items", json!({ "catalog": "u.json" })),
         (
             "catalog_edit",

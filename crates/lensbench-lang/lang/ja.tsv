@@ -1460,7 +1460,7 @@ kinds: unknown kind {k}	kinds: 不明な種類 {k} です
 {method} needs catalog (the user catalog file)	{method} には catalog（ユーザーカタログのファイル）が必要です
 {method} needs name (the item name)	{method} には name（項目の名前）が必要です
 blocks must be a list of ids	blocks は id の並びにしてください
-catalog_add needs blocks (a list of block ids)	catalog_add には blocks（ブロックの id の並び）が必要です
+catalog_add needs blocks (a list of block ids) or mech (a mechanical part name)	catalog_add には blocks（ブロックの id の並び）か mech（機構部品の名前）が必要です
 catalog_add only works when a project file (combination) is loaded	catalog_add はプロジェクトファイル（組合せ）を読み込んだときだけ使えます
 item {name} already exists (replace it with replace: true)	項目 {name} はもうあります（置き換えは replace: true）
 no item {name}	項目 {name} はありません
@@ -4116,3 +4116,9 @@ Standard terms weighted by the irradiance, in the circle at {}, {} mm with radiu
 Zernike	Zernike
 Distance from the end plane to the center of the reference sphere of the Zernike fit, along the propagation (positive: a wave converging to a point after the plane; the pilot beam if omitted). Give the distance to the image point to compare with the ray wavefront	終わりの平面から Zernike のフィッティングの基準の球面波の中心までの距離（伝搬の向きに正: 平面の先の点に集まる波。省略ならパイロット）。光線の波面と比べるときは像点までの距離を与える
 reference sphere distance must be finite and nonzero, got {d}	基準の球面波までの距離は 0 でない有限の値にしてください（{d}）
+catalog_add takes blocks or mech, not both	catalog_add には blocks か mech のどちらか一方を書いてください
+catalog_add: kind is only for mech	catalog_add: kind は mech のときだけ書けます
+catalog_add: unknown kind {k}	catalog_add: 種類 {k} はありません
+kind {} is not a mechanical part kind	種類 {} は機構部品の種類ではありません
+no mechanical part named {name}	名前が {name} の機構部品はありません
+two or more mechanical parts named {name}	名前が {name} の機構部品が 2 つ以上あります

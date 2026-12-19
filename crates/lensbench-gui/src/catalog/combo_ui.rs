@@ -130,7 +130,11 @@ impl Browser {
                     let airs = md.spacer_airs();
                     // 写しに描き、変えたら編集にする（文書を直接書かない）
                     let mut ms = t.mechanics.clone();
-                    mech_ui(ui, &mut ms, &ids, &airs, &self.lenses, &held);
+                    if let Some((name, kind)) =
+                        mech_ui(ui, &mut ms, &ids, &airs, &self.lenses, &held)
+                    {
+                        act = Some(Action::SaveMech(name, kind));
+                    }
                     if ms != t.mechanics {
                         edit = Some(ComboEdit::Mechanics(ms));
                     }

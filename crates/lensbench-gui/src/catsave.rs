@@ -1,7 +1,8 @@
-//! 組合せの要素・範囲をユーザーカタログ（lensbench 形式の .json）に保存する窓と、カタログの項目の
+//! 組合せの要素・範囲か機構部品をユーザーカタログ（lensbench 形式の .json）に保存する窓と、カタログの項目の
 //! 名前・説明の変更・削除。
 //!
-//! 保存は serve の `catalog_add`（読み込んだ組合せのプロジェクトのブロックを項目にする。面の表の変更は焼き込む）、
+//! 保存は serve の `catalog_add`（読み込んだ組合せのプロジェクトのブロックか機構部品の寸法を項目にする。面の表の
+//! 変更は焼き込む）、
 //! 一覧・変更は `catalog_items`・`catalog_edit`。カタログをレンズカタログのフォルダに置けば、カタログブラウザに
 //! 品として並ぶ。
 
@@ -14,6 +15,7 @@ use crate::worker::{Call, CatOp};
 use lensbench_engine::{CatalogAddReq, CatalogEditReq};
 use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_project::catalog_spec::ItemKind;
 
 /// カタログの項目（一覧の 1 行）
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +40,10 @@ pub(crate) struct CatSave {
     pub description: String,
     pub vendor: String,
     pub replace: bool,
+    /// 機構部品を保存する（部品の名前。None は要素の範囲）
+    pub mech: Option<String>,
+    /// 機構部品の品の種類
+    pub kind: Option<ItemKind>,
     /// 読んだカタログの項目（catalog の一覧）
     pub items: Vec<Item>,
     /// items を読んだカタログ
@@ -58,10 +64,20 @@ impl CatSave {
         self.from = k;
         self.to = k;
         self.confirm_delete = None;
+        self.mech = None;
         let v = doc.view();
         if k < v.len() {
             self.name = v.label(k);
         }
+    }
+
+    /// 組合せの機構部品 name を品として保存する窓を開く（種類 kind は今の品の種類）
+    pub(crate) fn open_for_mech(&mut self, name: &str, kind: Option<ItemKind>) {
+        self.open = true;
+        self.confirm_delete = None;
+        self.mech = Some(name.to_string());
+        self.kind = kind;
+        self.name = name.to_string();
     }
 
     /// serve の一覧・保存・変更の結果（`catalog_items` と同じ形）を受け取る
@@ -125,6 +141,14 @@ impl CatSave {
             .num_columns(2)
             .spacing([8.0, 4.0])
             .show(ui, |ui| {
+                if let Some(m) = &self.mech {
+                    ui.label(RichText::new(tr("Mechanical part")).color(weak));
+                    ui.label(m);
+                    ui.end_row();
+                    let lbl = ui.label(RichText::new(tr("Kind")).color(weak));
+                    kind_combo(ui, &mut self.kind).labelled_by(lbl.id);
+                    ui.end_row();
+                } else {
                 ui.label(RichText::new(tr("Elements")).color(weak));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("catsave_from")
@@ -144,13 +168,15 @@ impl CatSave {
                         }).response.accessible_name(tr("To element"));
                 });
                 ui.end_row();
-                ui.label(RichText::new(tr("Catalog")).color(weak));
+                }
+                let lbl = ui.label(RichText::new(tr("Catalog")).color(weak));
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.catalog)
                             .hint_text(tr("User catalog .json"))
                             .desired_width(260.0),
-                    );
+                    )
+                    .labelled_by(lbl.id);
                     // レンズカタログのフォルダにある lensbench 形式のカタログ
                     let mut known: Vec<&str> =
                         rows.iter().filter_map(|r| r.source.as_deref()).collect();
@@ -239,16 +265,20 @@ impl CatSave {
                 && !self.name.trim().is_empty()
                 && (!exists || self.replace);
             let ids = view.ids();
-            let blocks: Vec<&String> = if self.from == self.to {
+            let blocks: Vec<&String> = if self.mech.is_some() {
+                Vec::new()
+            } else if self.from == self.to {
                 vec![&ids[self.from]]
             } else {
                 vec![&ids[self.from], &ids[self.to]]
             };
             if ui
                 .add_enabled(ok, egui::Button::new(tr("💾 Save")))
-                .on_hover_text(tr(
-                    "Values changed in the surface table are baked into the lens surfaces",
-                ))
+                .on_hover_text(if self.mech.is_some() {
+                    tr("Saves the part's dimensions as a mechanical part item")
+                } else {
+                    tr("Values changed in the surface table are baked into the lens surfaces")
+                })
                 .clicked()
             {
                 req = Some((
@@ -260,6 +290,8 @@ impl CatSave {
                         description: self.description.clone(),
                         replace: self.replace,
                         vendor: Some(self.vendor.trim().to_string()),
+                        mech: self.mech.clone(),
+                        kind: self.kind.filter(|_| self.mech.is_some()),
                     })),
                 ));
             }
@@ -288,6 +320,7 @@ impl CatSave {
         }
         let view = doc.view();
         let edits: usize = (self.from..=self.to)
+            .filter(|_| self.mech.is_none())
             .map(|k| view.base_edits(k).len())
             .sum();
         if edits > 0 {
@@ -380,6 +413,27 @@ impl CatSave {
         }
         req
     }
+}
+
+/// 機構部品の品の種類を選ぶ（None は種類なし）
+fn kind_combo(ui: &mut Ui, kind: &mut Option<ItemKind>) -> egui::Response {
+    let name = |k: Option<ItemKind>| match k {
+        None => tr("(none)"),
+        Some(k) => crate::catalog::CATEGORIES
+            .iter()
+            .find(|(c, _)| *c == k.as_str())
+            .map_or(k.as_str(), |(_, n)| tr(n)),
+    };
+    egui::ComboBox::from_id_salt("catsave_kind")
+        .selected_text(name(*kind))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(kind, None, name(None));
+            for k in ItemKind::ALL.into_iter().filter(|k| k.is_mech()) {
+                ui.selectable_value(kind, Some(k), name(Some(k)));
+            }
+        })
+        .response
+        .on_hover_text(tr("Kind of the item in the catalog browser"))
 }
 
 #[cfg(test)]
