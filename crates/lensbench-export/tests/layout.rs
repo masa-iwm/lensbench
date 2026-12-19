@@ -30,7 +30,12 @@ fn project(name: &str) -> System {
 /// 見本のプロジェクトの文を `edit` で書き換えてから組み立てる（相対パスは見本のフォルダから引く）
 fn project_with(name: &str, edit: impl FnOnce(String) -> String) -> System {
     let path = format!("{ROOT}/examples/projects/{name}.json");
-    let txt = edit(std::fs::read_to_string(&path).unwrap());
+    // Windows の取り出しでは見本が CRLF になる。試験の置き換えは "\n" の行の終わりで探すのでそろえる
+    let txt = edit(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n"),
+    );
     lensbench_project::Project::from_json(&txt)
         .and_then(|q| {
             lensbench_project::expand(
