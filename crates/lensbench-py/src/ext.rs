@@ -131,6 +131,7 @@ def make(f, name):
     p = list(s.parameters.values())
     if p:
         method.__signature__ = s.replace(parameters=[p[0].replace(name='self')] + p[1:])
+        method.__wrapped__ = f
     return method
 ";
 
