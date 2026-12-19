@@ -579,6 +579,7 @@ surface {k}: {nt} Binary 2 terms	面 {k}: Binary 2 の項の数 {nt}
 surface {k}: Binary 2 normalization radius {norm}	面 {k}: Binary 2 の正規化半径 {norm}
 surface {k}: mirror on a GRIN surface	面 {k}: GRIN の面のミラー
 surface {k}: Gradium end handling {cap}	面 {k}: Gradium の端の扱い {cap}
+surface {k}: Gradient 5 parameter {i} (only 1 to 8 are read)	面 {k}: Gradient 5 のパラメータ {i}（読むのは 1〜8 だけです）
 surface {k}: {nt} Cylinder Fresnel terms	面 {k}: Cylinder Fresnel の項の数 {nt}
 surface {k}: Zernike terms on a toroidal surface ({nz} terms)	面 {k}: トロイダル面の Zernike の項（{nz} 項）
 surface {k}: parameters on a standard surface	面 {k}: 標準面にパラメータ
@@ -698,6 +699,7 @@ no dispersion {} for Gradium profile {name} (SGRIN.DAT)	Gradium の分布 {name}
 Gradium end handling {cap}	Gradium の端の扱い {cap}
 Gradium profile axis tilt {} {}	Gradium の分布の軸のチルト {} {}
 no Gradient 9 material {name} (GRADIENT_9.DAT)	Gradient 9 の材料 {name} がありません（GRADIENT_9.DAT）
+no Gradient 5 dispersion {name} (SGRIN.DAT)	Gradient 5 の分散 {name} がありません（SGRIN.DAT）
 landing derivatives need a trace that records all surfaces (record)	着地点の微分には全面の記録（record）つきの追跡が必要です
 landing derivatives of rays through a paraxial lens or user-defined surface (surface {j})	理想レンズ・ユーザー定義の面（面 {j}）を通る光線の着地点の微分
 landing derivatives of rays through surface {j} ({:?})	面 {j}（{:?}）を通る光線の着地点の微分

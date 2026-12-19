@@ -36,7 +36,8 @@ pub struct Element {
     /// 面の後の媒質の屈折率（面ごと・波長ごと、[`split`] で分けた系の値）。系から分けていない玉は空
     /// （[`Element::efl`] は 1 とみなす）
     pub n: Vec<Vec<f64>>,
-    /// 系の波長 [µm]（`n` の波長の並び）。空なら [`Element::abcd`] は Binary 2 の位相の屈折力を入れない
+    /// 系の波長 [µm]（`n` の波長の並び）。空なら [`Element::abcd`] は Binary 2 の位相の屈折力と GRIN の媒質の
+    /// 屈折力を入れない
     pub um: Vec<f64>,
     /// 空気間隔の厚さ [mm]
     pub t: f64,
@@ -114,10 +115,24 @@ impl Element {
                 _ => (n1 - n0) * s.c,
             };
             m = mul(&[[1.0, 0.0], [-p, 1.0]], &m);
-            if i < last {
-                m = mul(&[[1.0, s.t / n1], [0.0, 1.0]], &m);
+            // GRIN の媒質の中は分布の近軸の受け渡し（系の近軸の追跡と同じ。入口の屈折率は頂点の値）。
+            // 受け渡しは (y, u) について線形なので、基底の 2 本から [y; n u] の行列を作る
+            let lam = self.um.get(w).copied();
+            match (s.grin(), lam) {
+                (Some(g), Some(lam)) if i < last => {
+                    let a = g.paraxial(lam, 1.0, 0.0, 0.0, s.t, 1.0)?;
+                    let b = g.paraxial(lam, 0.0, 1.0, 0.0, s.t, 1.0)?;
+                    let ne = a.2;
+                    m = mul(&[[a.0, b.0 / n1], [ne * a.1, ne * b.1 / n1]], &m);
+                    n0 = ne;
+                }
+                _ => {
+                    if i < last {
+                        m = mul(&[[1.0, s.t / n1], [0.0, 1.0]], &m);
+                    }
+                    n0 = n1;
+                }
             }
-            n0 = n1;
         }
         Some(m)
     }
@@ -237,6 +252,7 @@ pub fn reversible(s: &Surface) -> bool {
             | T::Irregular
             | T::Gradium
             | T::Gradient9
+            | T::Gradient5
             | T::UserShape
     )
 }
@@ -377,7 +393,18 @@ fn reverse_with(e: &Element, mirror: bool) -> Result<Element> {
             s.mat = q.mat.clone();
             (s.dn, s.disp, s.dnd, s.dvd) = (q.dn, q.disp, q.dnd, q.dvd);
         }
-        nv.extend(e.n.get(medium).cloned());
+        // GRIN の媒質は頂点の屈折率（分布の原点を移したので、元の面の値と違う）
+        match (s.grin(), e.n.get(medium)) {
+            (Some(g), Some(nm)) if e.um.len() == nm.len() => {
+                nv.push(
+                    e.um.iter()
+                        .zip(nm)
+                        .map(|(&l, &n)| g.vertex_index(l).unwrap_or(n))
+                        .collect(),
+                );
+            }
+            (_, nm) => nv.extend(nm.cloned()),
+        }
         v.push(s);
     }
     Ok(Element {
@@ -394,8 +421,9 @@ fn reverse_with(e: &Element, mirror: bool) -> Result<Element> {
 fn move_grin(s: &mut Surface, e: &Element, n: usize, i: usize, mirror: bool) -> Result<()> {
     use crate::grin::GrinKind;
     use crate::surface::SurfType as T;
-    let unresolved =
-        |q: &Surface| matches!(q.typ(), T::Gradium | T::Gradient9) && q.grin().is_none();
+    let unresolved = |q: &Surface| {
+        matches!(q.typ(), T::Gradium | T::Gradient9 | T::Gradient5) && q.grin().is_none()
+    };
     let medium = if i + 1 < n {
         let q = &e.surfaces[n - 2 - i];
         if unresolved(q) {
@@ -407,9 +435,11 @@ fn move_grin(s: &mut Surface, e: &Element, n: usize, i: usize, mirror: bool) -> 
             if mirror {
                 g.mirror_x();
             }
-            if let GrinKind::Gradium { dz, .. } = &mut g.kind {
+            match &mut g.kind {
                 // 分布は z′ + Δz で決まる: q の局所座標 z は s の局所座標 z − t
-                *dz -= q.t;
+                GrinKind::Gradium { dz, .. } => *dz -= q.t,
+                GrinKind::Grad5 { coef, .. } => coef.shift(-q.t),
+                GrinKind::Grad9 { .. } => {}
             }
             g
         })
@@ -434,7 +464,7 @@ fn move_grin(s: &mut Surface, e: &Element, n: usize, i: usize, mirror: bool) -> 
         Some(mut g) => {
             if !matches!(
                 s.typ(),
-                T::Standard | T::Gradium | T::Gradient9 | T::TiltSurf
+                T::Standard | T::Gradium | T::Gradient9 | T::Gradient5 | T::TiltSurf
             ) {
                 invalid!(
                     "a lens whose GRIN medium ends at a surface other than a standard or tilted one is not reversed"
@@ -442,10 +472,10 @@ fn move_grin(s: &mut Surface, e: &Element, n: usize, i: usize, mirror: bool) -> 
             }
             match &mut g.kind {
                 GrinKind::Grad9 { tan: t, .. } => *t = tan,
-                GrinKind::Gradium { .. } if tilted => {
+                GrinKind::Gradium { .. } | GrinKind::Grad5 { .. } if tilted => {
                     invalid!("a lens whose Gradium medium ends at a tilted surface is not reversed")
                 }
-                GrinKind::Gradium { .. } => {}
+                GrinKind::Gradium { .. } | GrinKind::Grad5 { .. } => {}
             }
             if plane {
                 s.c = 0.0;

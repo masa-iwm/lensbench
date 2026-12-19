@@ -70,6 +70,8 @@ pub enum Form {
     Gradium { grin: Option<Arc<Grin>> },
     /// Gradient 9: 面の後ろの屈折率分布
     Gradient9 { grin: Option<Arc<Grin>> },
+    /// Gradient 5: 面の後ろの屈折率分布
+    Gradient5 { grin: Option<Arc<Grin>> },
     /// Odd Asphere: β_1..β_8（Σ β_i r^i）
     OddAsph { asph: Vec<f64> },
     /// Tilted: [tan α, tan β]（z = x tan α + y tan β）
@@ -128,6 +130,7 @@ impl Form {
             },
             SurfType::Gradium => Form::Gradium { grin: None },
             SurfType::Gradient9 => Form::Gradient9 { grin: None },
+            SurfType::Gradient5 => Form::Gradient5 { grin: None },
             SurfType::OddAsph => Form::OddAsph { asph: Vec::new() },
             SurfType::TiltSurf => Form::TiltSurf { tan: [0.0; 2] },
             SurfType::Irregular => Form::Irregular { p: [0.0; 8] },
@@ -153,6 +156,7 @@ impl Form {
             Form::Binary2 { .. } => SurfType::Binary2,
             Form::Gradium { .. } => SurfType::Gradium,
             Form::Gradient9 { .. } => SurfType::Gradient9,
+            Form::Gradient5 { .. } => SurfType::Gradient5,
             Form::OddAsph { .. } => SurfType::OddAsph,
             Form::TiltSurf { .. } => SurfType::TiltSurf,
             Form::Irregular { .. } => SurfType::Irregular,
@@ -181,7 +185,9 @@ impl Surface {
             _ => None,
         };
         let grin = match &self.form {
-            Form::Gradium { grin } | Form::Gradient9 { grin } => grin.clone(),
+            Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin } => {
+                grin.clone()
+            }
             _ => None,
         };
         let asph = self.asph().to_vec();
@@ -191,7 +197,9 @@ impl Surface {
             Form::ZernikeStd { zern: z, .. }
             | Form::ZernikeFringe { zern: z, .. }
             | Form::GridSag { zern: z, .. } => *z = zern,
-            Form::Gradium { grin: g } | Form::Gradient9 { grin: g } => *g = grin,
+            Form::Gradium { grin: g }
+            | Form::Gradient9 { grin: g }
+            | Form::Gradient5 { grin: g } => *g = grin,
             _ => {}
         }
     }
@@ -259,7 +267,9 @@ impl Surface {
     /// 面の後ろの屈折率分布（Gradium・Gradient 9）
     pub fn grin(&self) -> Option<&Grin> {
         match &self.form {
-            Form::Gradium { grin } | Form::Gradient9 { grin } => grin.as_deref(),
+            Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin } => {
+                grin.as_deref()
+            }
             _ => None,
         }
     }
@@ -403,7 +413,9 @@ impl Surface {
     /// 屈折率分布の置き場（Gradium・Gradient 9 だけ）
     pub fn grin_mut(&mut self) -> Option<&mut Option<Arc<Grin>>> {
         match &mut self.form {
-            Form::Gradium { grin } | Form::Gradient9 { grin } => Some(grin),
+            Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin } => {
+                Some(grin)
+            }
             _ => None,
         }
     }
@@ -459,7 +471,7 @@ impl Surface {
             axis[2] = -axis[2];
         }
         match &mut self.form {
-            Form::Gradium { grin } | Form::Gradient9 { grin } => {
+            Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin } => {
                 if let Some(g) = grin {
                     Arc::make_mut(g).flip_z();
                 }
@@ -523,7 +535,7 @@ impl Surface {
             axis[0] = -axis[0];
         }
         match &mut self.form {
-            Form::Gradium { grin } | Form::Gradient9 { grin } => {
+            Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin } => {
                 if let Some(g) = grin {
                     Arc::make_mut(g).mirror_x();
                 }
@@ -570,7 +582,7 @@ impl Surface {
             SurfType::Paraxial if i == 1 => Some(d.focal()),
             SurfType::Paraxial if i == 2 => Some(d.opd_mode() as f64),
             SurfType::Jones if (1..=8).contains(&i) => Some(d.jones()[i - 1]),
-            SurfType::Gradium | SurfType::Gradient9 => {
+            SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
                 use crate::grin::GrinKind;
                 let g = d.grin()?;
                 match (&g.kind, i) {
@@ -581,6 +593,9 @@ impl Surface {
                     (GrinKind::Gradium { dec, .. }, 4..=7) => Some(dec[i - 4]),
                     (GrinKind::Gradium { cap, .. }, 8) => Some(*cap as f64),
                     (GrinKind::Grad9 { tan, .. }, 2 | 3) => Some(tan[i - 2]),
+                    (GrinKind::Grad5 { coef, .. }, 2) => Some(coef.n0),
+                    (GrinKind::Grad5 { coef, .. }, 3..=5) => Some(coef.r[i - 3]),
+                    (GrinKind::Grad5 { coef, .. }, 6..=8) => Some(coef.z[i - 6]),
                     _ => None,
                 }
             }
@@ -611,7 +626,7 @@ impl Surface {
                 d.retarder = None;
             }
             // GRIN: Δt と Gradient 9 の形の傾きだけ（Δz などは頂点の屈折率 n も変わるので未対応）
-            (Form::Gradium { grin } | Form::Gradient9 { grin }, _) => {
+            (Form::Gradium { grin } | Form::Gradient9 { grin } | Form::Gradient5 { grin }, _) => {
                 use crate::grin::GrinKind;
                 let Some(g) = grin.as_mut() else {
                     return false;
@@ -620,6 +635,9 @@ impl Surface {
                 match (&mut g.kind, i) {
                     (_, 1) => g.dt = v,
                     (GrinKind::Grad9 { tan, .. }, 2 | 3) => tan[i - 2] = v,
+                    // n0 は頂点の屈折率 n も変わるので未対応
+                    (GrinKind::Grad5 { coef, .. }, 3..=5) => coef.r[i - 3] = v,
+                    (GrinKind::Grad5 { coef, .. }, 6..=8) => coef.z[i - 6] = v,
                     _ => return false,
                 }
             }

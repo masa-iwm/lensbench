@@ -22,6 +22,7 @@ pub(crate) const TYPE_NAMES: &[(&str, &str)] = &[
     ("BINARY_2", "Binary 2"),
     ("GRINSUR8", "GRIN (Gradium)"),
     ("GRINSUR9", "GRIN (Gradient 9)"),
+    ("GRINSUR5", "GRIN (Gradient 5)"),
     ("USER", n_("User defined")),
 ];
 

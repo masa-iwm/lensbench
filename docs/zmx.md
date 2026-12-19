@@ -27,9 +27,9 @@
   マクロを探して解き直し、エクスポートも同じ形で書く。機械半径のほかのソルブと 0 でない列のピックアップは、読込を止めず自動にして読込の注意を出す。
   チップゾーンのピックアップは無い（OpticStudio 2026 R1.01 はソルブの一覧に Pickup を出すが付かず、.zmx の `OEMA … 2` も自動として読む。固定にすると
   値が 0 になる）
-- Gradium（GRINSUR8）・Gradient 9 の近軸は、小さい実光線の極限（媒質の中の近軸の受け渡し）。OpticStudio の近軸（EFFL、曲率の F 値ソルブ）は
+- Gradium（GRINSUR8）・Gradient 9・Gradient 5 の近軸は、小さい実光線の極限（媒質の中の近軸の受け渡し）。OpticStudio の近軸（EFFL、曲率の F 値ソルブ）は
   これと 1% 程度違うシステムがある（付属のサンプルの Gradium のシステムで EFL 37.50 と 37.89）。実光線は面の形が同じなら一致する
-- GRIN（Gradium・Gradient 9）の媒質の中は、1 歩の誤差が 1e-12 以下になるよう刻みを自動で変えて解く（`.zmx` の Δt は刻みの初めの値にだけ使う）。
+- GRIN（Gradium・Gradient 9・Gradient 5）の媒質の中は、1 歩の誤差が 1e-12 以下になるよう刻みを自動で変えて解く（`.zmx` の Δt は刻みの初めの値にだけ使う）。
   そのため媒質の中の追跡は 1 面が球面の数百倍かかる（媒質が長く屈折率の変化が大きいほど歩が増える）
 - 読まないもの: 非順次の部品（`NSOH`、非順次の物体には対応していないと断る）、Binary 2 のほかの回折の面・ホログラム・ユーザー定義（DLL）の面タイプ。
   読む面タイプは下の「読む面タイプ」
@@ -74,7 +74,7 @@
 | `GRID_SAG` | Grid Sag |
 | `FRESNELS`・`CFRESNEL` | フレネル・円柱フレネル |
 | `BINARY_2` | Binary 2（回折の位相） |
-| `GRINSUR8`・`GRINSUR9` | Gradium・Gradient 9 |
+| `GRINSUR8`・`GRINSUR9`・`GRINSUR5` | Gradium・Gradient 9・Gradient 5（PARM 1〜8: Δt、n0、n_r2・n_r4・n_r6、n_z1・n_z2・n_z3。分散は SGRIN.DAT の GLAS の名前の組。PARM 9 から後が 0 でないものは読まない） |
 | `TILTSURF` | Tilted |
 | `IRREGULA` | Irregular |
 | `BIRE__IN`・`BIRE_OUT` | 複屈折材の板の入口・出口（形は標準面） |

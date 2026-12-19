@@ -391,11 +391,12 @@ pub fn document(
     let stop_default = raw.surfs.iter().position(|s| s.stop).unwrap_or(1) as f64;
     let stop = fop(&ops, "STPS", 0, stop_default) as usize;
     // GRIN の材料（PROFILE.GRD・SGRIN.DAT・GRADIENT_9.DAT）。GRIN の面があるときだけ読む
-    let grin_data = if raw
-        .surfs
-        .iter()
-        .any(|r| matches!(r.typ.as_deref(), Some("GRINSUR8") | Some("GRINSUR9")))
-    {
+    let grin_data = if raw.surfs.iter().any(|r| {
+        matches!(
+            r.typ.as_deref(),
+            Some("GRINSUR8") | Some("GRINSUR9") | Some("GRINSUR5")
+        )
+    }) {
         Some(lensbench_core::grin::GrinData::load(
             dirs,
             &raw.grd_file_name(),

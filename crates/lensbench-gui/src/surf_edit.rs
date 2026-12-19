@@ -35,6 +35,7 @@ const TYP_NAMES: &[(&str, &str)] = &[
     ("Irregular", "IRREGULA"),
     ("Gradium", "GRINSUR8"),
     ("Gradient9", "GRINSUR9"),
+    ("Gradient5", "GRINSUR5"),
     ("User", "USER"),
 ];
 
@@ -511,7 +512,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
                     "grid" => typ == "GridSag",
                     "bin2" => typ == "Binary2",
                     "cylf" => typ == "CylFresnel",
-                    "grin" => matches!(typ, "Gradium" | "Gradient9"),
+                    "grin" => matches!(typ, "Gradium" | "Gradient9" | "Gradient5"),
                     "user" => typ == "User",
                     _ => true,
                 };

@@ -178,7 +178,7 @@ impl Ctx<'_> {
                     })),
                 };
             }
-            SurfType::Gradium | SurfType::Gradient9 => {
+            SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
                 if mat.eq_ignore_ascii_case("MIRROR") {
                     notimpl!("surface {k}: mirror on a GRIN surface");
                 }
@@ -191,14 +191,25 @@ impl Ctx<'_> {
                         invalid!("surface {k}: Gradium end handling {cap}");
                     }
                     gd.gradium(mat, p(2), [p(4), p(5), p(6), p(7)], cap as u8, p(1))?
+                } else if typ == SurfType::Gradient5 {
+                    // PARM 1 Δt、2 n0、3〜5 n_r2 n_r4 n_r6、6〜8 n_z1 n_z2 n_z3。分散の名前は GLAS
+                    if let Some(i) = (9..=14).find(|&i| p(i) != 0.0) {
+                        notimpl!("surface {k}: Gradient 5 parameter {i} (only 1 to 8 are read)");
+                    }
+                    let coef = lensbench_core::grin::Grad5Coef {
+                        n0: p(2),
+                        r: [p(3), p(4), p(5)],
+                        z: [p(6), p(7), p(8)],
+                    };
+                    gd.grad5(mat, coef, p(1))?
                 } else {
                     gd.grad9(mat, [p(2), p(3)], p(1))?
                 };
                 let grin = Some(Arc::new(g));
-                d.form = if typ == SurfType::Gradium {
-                    Form::Gradium { grin }
-                } else {
-                    Form::Gradient9 { grin }
+                d.form = match typ {
+                    SurfType::Gradium => Form::Gradium { grin },
+                    SurfType::Gradient5 => Form::Gradient5 { grin },
+                    _ => Form::Gradient9 { grin },
                 };
             }
             SurfType::CylFresnel => {
@@ -240,6 +251,7 @@ impl Ctx<'_> {
                 | SurfType::GridSag
                 | SurfType::Gradium
                 | SurfType::Gradient9
+                | SurfType::Gradient5
                 | SurfType::OddAsph
                 | SurfType::TiltSurf
                 | SurfType::Irregular
@@ -326,6 +338,7 @@ fn surf_type(name: &str, k: usize) -> Result<SurfType> {
         "BINARY_2" => SurfType::Binary2,
         "GRINSUR8" => SurfType::Gradium,
         "GRINSUR9" => SurfType::Gradient9,
+        "GRINSUR5" => SurfType::Gradient5,
         "ODDASPHE" => SurfType::OddAsph,
         "TILTSURF" => SurfType::TiltSurf,
         "IRREGULA" => SurfType::Irregular,

@@ -306,6 +306,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             SurfType::Binary2 => "BINARY_2",
             SurfType::Gradium => "GRINSUR8",
             SurfType::Gradient9 => "GRINSUR9",
+            SurfType::Gradient5 => "GRINSUR5",
             SurfType::OddAsph => "ODDASPHE",
             SurfType::TiltSurf => "TILTSURF",
             SurfType::Irregular => "IRREGULA",
@@ -445,7 +446,8 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                     w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 4, f(*a)));
                 }
             }
-            SurfType::Gradium | SurfType::Gradient9 => {
+            SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
+                // GRINSUR5: PARM 1 Δt、2 n0、3〜5 n_r2 n_r4 n_r6、6〜8 n_z1 n_z2 n_z3。
                 // GRINSUR8: PARM 0 素材の厚さ、1 Δt、2 Δz、3 頂点の基準の屈折率（表示用）、4〜7 dx dy tx ty、8 端の扱い。
                 // GRINSUR9: PARM 1 Δt、2 tan α、3 tan β。分布・材料の名前は GLAS
                 let Some(g) = &d.grin() else {
@@ -475,6 +477,13 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                         w(&mut o, format!("  PARM 1 {}", f(g.dt)));
                         w(&mut o, format!("  PARM 2 {}", f(tan[0])));
                         w(&mut o, format!("  PARM 3 {}", f(tan[1])));
+                    }
+                    lensbench_core::grin::GrinKind::Grad5 { coef, .. } => {
+                        w(&mut o, format!("  PARM 1 {}", f(g.dt)));
+                        w(&mut o, format!("  PARM 2 {}", f(coef.n0)));
+                        for (i, a) in coef.r.iter().chain(&coef.z).enumerate() {
+                            w(&mut o, format!("  PARM {} {}", i + 3, f(*a)));
+                        }
                     }
                 }
             }

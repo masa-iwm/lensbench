@@ -676,6 +676,7 @@ pub fn pupil_interp_ok(s: &System) -> bool {
                 | SurfType::CylFresnel
                 | SurfType::Gradium
                 | SurfType::Gradient9
+                | SurfType::Gradient5
                 | SurfType::User
                 | SurfType::UserShape
         ) && !matches!(f.ap, Aperture::Obsc { .. } | Aperture::Spider { .. })

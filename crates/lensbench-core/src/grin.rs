@@ -1,5 +1,5 @@
-//! 屈折率分布（GRIN）の媒質: OpticStudio の GRINSUR8（Gradium、軸方向の分布）と GRINSUR9（Gradient 9、
-//! 径方向の分布）。面の後ろ（次の面まで）の媒質の屈折率が場所で変わり、光線は曲がりながら進む。
+//! 屈折率分布（GRIN）の媒質: OpticStudio の GRINSUR8（Gradium、軸方向の分布）、GRINSUR9（Gradient 9、
+//! 径方向の分布）と GRINSUR5（Gradient 5、径方向と軸方向の多項式）。面の後ろ（次の面まで）の媒質の屈折率が場所で変わり、光線は曲がりながら進む。
 //!
 //! - Gradium: 基準波長の屈折率 n_ref = Σ_{i=0..11} n_i ((z′ + Δz) / z_max)^i（PROFILE.GRD の 13 行の組）。
 //!   z′ + Δz = t_x (x − d_x) + t_y (y − d_y) + t_z (z + Δz)、t_z = √(1 − t_x² − t_y²)（Δz は傾ける前の軸方向の
@@ -8,6 +8,9 @@
 //!   （SGRIN.DAT の 10 行の組）。面の形は標準面
 //! - Gradient 9: n = n0 (1 − (A/2) r²)、A = (K0 + K1/λ² + K2/λ⁴)²、n0 = B + C/λ²（λ は µm、GRADIENT_9.DAT の
 //!   6 行の組）。面の形は標準面 + x tan α + y tan β
+//! - Gradient 5: 基準波長の屈折率 n_ref = n0 + n_r2 r² + n_r4 r⁴ + n_r6 r⁶ + n_z1 z + n_z2 z² + n_z3 z³（r² = x² + y²、
+//!   z は面の頂点からの局所の z）。ほかの波長は Gradium と同じ Gradient 5 の分散（SGRIN.DAT の組、名前は
+//!   .zmx の GLAS の欄）。面の形は標準面
 //!
 //! 媒質の中は光線の方程式 d²R/dt² = n∇n（dt = ds / n）を Sharma の Runge–Kutta（Appl. Opt. 21, 984 (1982)）で
 //! 解く。刻みは 1 歩の誤差が 1e-12 以下になるよう自動で変える（初めは面の Δt）。OpticStudio は Δt ごとに
@@ -59,6 +62,39 @@ pub struct GradiumProfile {
     pub flipped: bool,
 }
 
+/// Gradient 5 の基準波長の分布の係数（.zmx の PARM 2〜8）
+#[derive(
+    Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+pub struct Grad5Coef {
+    /// 頂点の基準波長の屈折率 n0
+    pub n0: f64,
+    /// n_r2・n_r4・n_r6（r²・r⁴・r⁶ の係数）
+    pub r: [f64; 3],
+    /// n_z1・n_z2・n_z3（z・z²・z³ の係数）
+    pub z: [f64; 3],
+}
+
+impl Grad5Coef {
+    /// 局所の z の原点を −c に移す（新しい係数で n(z) = 元の n(z + c)。z の項は多項式なので閉じる）
+    pub fn shift(&mut self, c: f64) {
+        let [b1, b2, b3] = self.z;
+        self.n0 += c * (b1 + c * (b2 + c * b3));
+        self.z = [b1 + c * (2.0 * b2 + 3.0 * c * b3), b2 + 3.0 * c * b3, b3];
+    }
+
+    /// 基準波長の屈折率 n_ref と ∂n_ref/∂(r²)・∂n_ref/∂z（局所の r²・z）
+    #[inline]
+    fn nref(&self, r2: f64, z: f64) -> (f64, f64, f64) {
+        let [a2, a4, a6] = self.r;
+        let [b1, b2, b3] = self.z;
+        let nr = self.n0 + r2 * (a2 + r2 * (a4 + r2 * a6)) + z * (b1 + z * (b2 + z * b3));
+        let dr2 = a2 + r2 * (2.0 * a4 + 3.0 * r2 * a6);
+        let dz = b1 + z * (2.0 * b2 + 3.0 * z * b3);
+        (nr, dr2, dz)
+    }
+}
+
 /// Gradient 9 の材料（GRADIENT_9.DAT の組）
 #[derive(
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
@@ -100,6 +136,13 @@ pub enum GrinKind {
         /// 形の傾きの項 tan α、tan β
         tan: [f64; 2],
     },
+    /// Gradient 5（径方向と軸方向の多項式）
+    Grad5 {
+        /// 基準波長の分布
+        coef: Grad5Coef,
+        /// 分散（SGRIN.DAT の組）
+        disp: Sgrin,
+    },
 }
 
 /// 面の後ろの屈折率分布
@@ -117,6 +160,7 @@ impl Grin {
         match self.kind {
             GrinKind::Gradium { .. } => SurfType::Gradium,
             GrinKind::Grad9 { .. } => SurfType::Gradient9,
+            GrinKind::Grad5 { .. } => SurfType::Gradient5,
         }
     }
 
@@ -159,6 +203,11 @@ impl Grin {
                 tan[0] = -tan[0];
                 tan[1] = -tan[1];
             }
+            // z の奇数次の項の符号を変える
+            GrinKind::Grad5 { coef, .. } => {
+                coef.z[0] = -coef.z[0];
+                coef.z[2] = -coef.z[2];
+            }
         }
     }
 
@@ -171,6 +220,7 @@ impl Grin {
                 dec[2] = -dec[2];
             }
             GrinKind::Grad9 { tan, .. } => tan[0] = -tan[0],
+            GrinKind::Grad5 { .. } => {}
         }
     }
 
@@ -222,6 +272,20 @@ impl Grin {
                 let g = -n * n0 * a;
                 Some((n, [g * p[0], g * p[1], 0.0]))
             }
+            GrinKind::Grad5 { coef, disp, .. } => {
+                let r2 = p[0] * p[0] + p[1] * p[1];
+                let (nr, dr2, dz) = coef.nref(r2, p[2]);
+                let (n2, dn2) = sgrin_n2(disp, lam, nr);
+                if !(n2 > 0.0) {
+                    return None;
+                }
+                // n∇n = ½ ∇(n²) = ½ d(n²)/dn_ref ∇n_ref、∇n_ref = (2x ∂/∂r², 2y ∂/∂r², ∂/∂z)
+                let g = 0.5 * dn2;
+                Some((
+                    n2.sqrt(),
+                    [g * 2.0 * dr2 * p[0], g * 2.0 * dr2 * p[1], g * dz],
+                ))
+            }
         }
     }
 
@@ -230,6 +294,7 @@ impl Grin {
         match &self.kind {
             GrinKind::Gradium { dec, .. } => dec.iter().all(|&v| v == 0.0),
             GrinKind::Grad9 { tan, .. } => tan[0] == 0.0 && tan[1] == 0.0,
+            GrinKind::Grad5 { .. } => true,
         }
     }
 
@@ -238,7 +303,7 @@ impl Grin {
         self.eval(lam, [0.0; 3]).map(|v| v.0)
     }
 
-    /// 頂点の基準波長の屈折率（Gradium のパラメータ 3。Gradient 9 は None）
+    /// 頂点の基準波長の屈折率（Gradium のパラメータ 3、Gradient 5 の n0。Gradient 9 は None）
     pub fn ref_index(&self) -> Option<f64> {
         match &self.kind {
             GrinKind::Gradium { prof, dz, dec, .. } => {
@@ -247,6 +312,7 @@ impl Grin {
                 Some(profile_nref(prof, (tz * dz - tx * dx - ty * dy) / prof.zmax).0)
             }
             GrinKind::Grad9 { .. } => None,
+            GrinKind::Grad5 { coef, .. } => Some(coef.n0),
         }
     }
 
@@ -302,6 +368,55 @@ impl Grin {
                 let (s, c) = (g * l).sin_cos();
                 Some((y * c + u / g * s, -y * g * s + u * c, n0))
             }
+            GrinKind::Grad5 { coef, disp, .. } => {
+                // 軸の近くで n ≈ n_a(z) + q(z) r²（n_a は軸上の屈折率、q = dn/dn_ref · n_r2）。近軸の光線の方程式
+                // d(n_a dy/dz)/dz = 2 q y を、z の向き（sgn）に合わせて y′ = sgn p / n_a、p′ = sgn 2 q y で解く
+                let nq = |z: f64| {
+                    let (nr, dr2, _) = coef.nref(0.0, z);
+                    let (n2, dn2) = sgrin_n2(disp, lam, nr);
+                    (n2 > 0.0).then(|| {
+                        let n = n2.sqrt();
+                        (n, 0.5 * dn2 / n * dr2)
+                    })
+                };
+                let (nv, qv) = nq(z0)?;
+                if coef.z == [0.0; 3] {
+                    // 一様な軸方向: Gradient 9 と同じ閉じた形（g² = −2q / n）
+                    let l = sgn * t;
+                    let g2 = -2.0 * qv / nv;
+                    let (yo, uo) = if g2 > 0.0 {
+                        let g = g2.sqrt();
+                        let (s, c) = (g * l).sin_cos();
+                        (y * c + u / g * s, -y * g * s + u * c)
+                    } else if g2 < 0.0 {
+                        let g = (-g2).sqrt();
+                        let (s, c) = ((g * l).sinh(), (g * l).cosh());
+                        (y * c + u / g * s, y * g * s + u * c)
+                    } else {
+                        (y + l * u, u)
+                    };
+                    return Some((yo, uo, nv));
+                }
+                // 古典的な 4 次の Runge–Kutta（刻みは 1 µm 以下、少なくとも 256 歩）
+                let steps = ((t.abs() / 1e-3).ceil() as usize).max(256);
+                let h = t / steps as f64;
+                let f = |z: f64, y: f64, p: f64| -> Option<(f64, f64)> {
+                    let (n, q) = nq(z)?;
+                    Some((sgn * p / n, sgn * 2.0 * q * y))
+                };
+                let (mut yy, mut pp) = (y, nv * u);
+                for i in 0..steps {
+                    let z = z0 + h * i as f64;
+                    let (a1, b1) = f(z, yy, pp)?;
+                    let (a2, b2) = f(z + 0.5 * h, yy + 0.5 * h * a1, pp + 0.5 * h * b1)?;
+                    let (a3, b3) = f(z + 0.5 * h, yy + 0.5 * h * a2, pp + 0.5 * h * b2)?;
+                    let (a4, b4) = f(z + h, yy + h * a3, pp + h * b3)?;
+                    yy += h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4);
+                    pp += h / 6.0 * (b1 + 2.0 * b2 + 2.0 * b3 + b4);
+                }
+                let (ne, _) = nq(z0 + t)?;
+                Some((yy, pp / ne, ne))
+            }
         }
     }
 }
@@ -355,19 +470,25 @@ fn gradium_n2(
         }
     }
     let (nr, dnr_du) = profile_nref(p, u);
-    let dnr = dnr_du * slope;
+    let (n2, d) = sgrin_n2(s, lam, nr);
+    Some((n2, d * dnr_du * slope))
+}
+
+/// Gradient 5 の分散（SGRIN.DAT の組 s）: 基準波長の屈折率 nr の点の、波長 lam [µm] の n² と d(n²)/dn_ref
+#[inline]
+fn sgrin_n2(s: &Sgrin, lam: f64, nr: f64) -> (f64, f64) {
     let l2 = lam * lam;
     let q = l2 - s.lref * s.lref;
     let mut n2 = nr * nr;
-    let mut d = 2.0 * nr * dnr;
+    let mut d = 2.0 * nr;
     for i in 0..3 {
         let (k, dk) = poly_d(&s.k[i], nr);
         let (li, dl) = poly_d(&s.l[i], nr);
         let den = l2 - li;
         n2 += k * q / den;
-        d += (dk * q / den + k * q * dl / (den * den)) * dnr;
+        d += dk * q / den + k * q * dl / (den * den);
     }
-    Some((n2, d))
+    (n2, d)
 }
 
 /// Σ_j c_j x^j と d/dx
@@ -971,6 +1092,20 @@ impl GrinData {
                 dz,
                 dec,
                 cap,
+            },
+            dt,
+        })
+    }
+
+    /// Gradient 5 の媒質（分散の名前 name、SGRIN.DAT の組）
+    pub fn grad5(&self, name: &str, coef: Grad5Coef, dt: f64) -> Result<Grin> {
+        let disp = self.sgrin.get(name).ok_or_else(|| {
+            Error::Invalid(format!("no Gradient 5 dispersion {name} (SGRIN.DAT)"))
+        })?;
+        Ok(Grin {
+            kind: GrinKind::Grad5 {
+                coef,
+                disp: disp.clone(),
             },
             dt,
         })

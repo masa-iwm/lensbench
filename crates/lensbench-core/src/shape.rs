@@ -130,7 +130,7 @@ impl Surface {
         };
         let p = |i: usize| self.asph().get(i).copied().unwrap_or(0.0);
         match self.typ() {
-            SurfType::Standard | SurfType::Gradium => Shape::Conic { c, k },
+            SurfType::Standard | SurfType::Gradium | SurfType::Gradient5 => Shape::Conic { c, k },
             SurfType::EvenAsph | SurfType::Binary2 => Shape::EvenAsphere(base),
             SurfType::Toroidal => Shape::Toroid {
                 c,

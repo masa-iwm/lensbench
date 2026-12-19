@@ -196,7 +196,9 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
     };
     let conic = || (!(zero(&c) && zero(&k))).then_some(Shape::Conic { c, k });
     let (shape, action) = match d.typ() {
-        SurfType::Standard | SurfType::Gradium | SurfType::Gradient9 => (conic(), plain_action()?),
+        SurfType::Standard | SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
+            (conic(), plain_action()?)
+        }
         SurfType::EvenAsph => (
             Some(Shape::EvenAsphere {
                 c,

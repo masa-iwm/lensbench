@@ -736,7 +736,7 @@ pub enum MediumData {
         #[serde(default, skip_serializing_if = "zero")]
         dpgf: f64,
     },
-    /// 屈折率分布（Gradium・Gradient 9）
+    /// 屈折率分布（Gradium・Gradient 9・Gradient 5）
     Grin(Box<Grin>),
 }
 

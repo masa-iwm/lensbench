@@ -35,6 +35,8 @@ pub enum SurfType {
     Gradium,
     /// Gradient 9（GRINSUR9）: 形は標準面 + x tan α + y tan β、面の後ろは径方向の屈折率分布
     Gradient9,
+    /// Gradient 5（GRINSUR5）: 形は標準面、面の後ろは径方向と軸方向の多項式の屈折率分布
+    Gradient5,
     /// Odd Asphere（ODDASPHE）: 標準面（c・k）+ Σ β_i r^i（i = 1..8、`asph` に β_1..β_8）
     OddAsph,
     /// Tilted（TILTSURF）: 平面 z = x tan α + y tan β（`asph` に tan α・tan β）。局所座標は傾けない

@@ -385,3 +385,169 @@ fn check_focus(s: &System) {
         assert_eq!((r.rms[0].spot, r.rms[0].wfe), (a.spot, a.wfe), "dz {dz}");
     }
 }
+
+/// Gradient 5（GRINSUR5）の玉: 平らな入口（GRIN、厚さ t）、R −30 の出口、像面までの空気 bfl。p は PARM 1〜8
+fn grad5_system(mat: &str, p: [f64; 8], t: f64, bfl: f64) -> System {
+    grin_system(
+        &format!(
+            "SURF 1\n  STOP\n  TYPE GRINSUR5\n  CURV 0.0\n{}  DISZ {t}\n  GLAS {mat} 0 0 1.5 40 0 0 0 0 0 0\n  DIAM 1 1 0 0 1 \"\"\n",
+            p.iter()
+                .enumerate()
+                .map(|(i, v)| format!("  PARM {} {v:e}\n", i + 1))
+                .collect::<String>()
+        ),
+        bfl,
+    )
+}
+
+/// 面 1（与えた行）、R −30 の出口、像面までの空気 bfl の系（EPD 1、視野 0・3°、波長 0.5・0.55・0.65 µm）
+fn grin_system(surf1: &str, bfl: f64) -> System {
+    let txt = format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 1\nFTYP 0 0 2 3 0 0 0\n\
+         XFLN 0 0\nYFLN 0 3\nFWGN 1 1\nWAVM 1 0.5 1\nWAVM 2 0.55 1\nWAVM 3 0.65 1\nPWAV 2\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n{surf1}\
+         SURF 2\n  TYPE STANDARD\n  CURV {}\n  DISZ {bfl}\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+        -1.0 / 30.0
+    );
+    let raw = zmx::parse_text(&txt).unwrap();
+    zmx::build(
+        &raw,
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+        &[root().join("tests/grin")],
+        None,
+    )
+    .unwrap()
+}
+
+/// 分散のない Gradient 5 の n0 + n_r2 r² は、Gradient 9 の n0 (1 − (A/2) r²)（A = −2 n_r2 / n0、分散なし）と同じ
+/// 媒質: 実光線・近軸の EFL が一致する
+#[test]
+fn grad5_matches_grad9_for_a_parabolic_profile() {
+    let (n0, a) = (1.6, 0.09f64);
+    let g5 = grad5_system(
+        "LBTG5Z",
+        [0.01, n0, -0.5 * n0 * a, 0.0, 0.0, 0.0, 0.0, 0.0],
+        4.0,
+        10.0,
+    );
+    // GRADIENT_9.DAT の B = n0・C = 0・K0 = √A・K1 = K2 = 0 の組を足した探し場所
+    let tmp = std::env::temp_dir().join(format!("lb_grad5_{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::write(
+        tmp.join("GRADIENT_9.DAT"),
+        format!("LBTG9P\n{n0}\n0\n{}\n0\n0\n", a.sqrt()),
+    )
+    .unwrap();
+    let txt = |s1: &str| {
+        format!(
+            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 1\nFTYP 0 0 2 3 0 0 0\n\
+             XFLN 0 0\nYFLN 0 3\nFWGN 1 1\nWAVM 1 0.5 1\nWAVM 2 0.55 1\nWAVM 3 0.65 1\nPWAV 2\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n{s1}\
+             SURF 2\n  TYPE STANDARD\n  CURV {}\n  DISZ 10\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+            -1.0 / 30.0
+        )
+    };
+    let g9 = zmx::build(
+        &zmx::parse_text(&txt(
+            "SURF 1\n  STOP\n  TYPE GRINSUR9\n  CURV 0.0\n  PARM 1 0.01\n  PARM 2 0\n  PARM 3 0\n  DISZ 4\n  GLAS LBTG9P 0 0 1.5 40 0 0 0 0 0 0\n  DIAM 1 1 0 0 1 \"\"\n",
+        ))
+        .unwrap(),
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+        std::slice::from_ref(&tmp),
+        None,
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    let d = max_diff(&image_rays(&g5), &image_rays(&g9));
+    println!("Gradient 5 と Gradient 9 の像面の光線の差 {d:.1e}");
+    assert!(d < 1e-9, "{d:e}");
+    let (e5, e9) = (g5.paraxial().efl, g9.paraxial().efl);
+    assert!((e5 - e9).abs() < 1e-12 * e9.abs(), "{e5} {e9}");
+}
+
+/// 軸方向の項（n_z1・n_z2・n_z3）と r⁴・r⁶ の項のある Gradient 5: 近軸の EFL・像の位置が小さい実光線の極限と合い、
+/// 玉を反転しても焦点距離が変わらない（分布の z の原点を出口へ移す）。.zmx に書いて読み直すと同じ追跡になる
+#[test]
+fn grad5_axial_terms_paraxial_reverse_and_roundtrip() {
+    let s = grad5_system(
+        "LBTGSF",
+        [0.01, 1.62, -0.06, 0.004, -2e-4, 0.01, -3e-3, 2e-4],
+        3.0,
+        12.0,
+    );
+    // 近軸の像の高さ（主波長、y の光線 0.001 mm）と小さい実光線
+    let px = s.paraxial();
+    let eps = 1e-4;
+    let t = s
+        .try_trace(FieldSel::Index(0), &[0.0], &[eps], Some(1), None, false)
+        .unwrap();
+    let r = &t.rays[0];
+    assert!(r.status.is_ok());
+    // 像面での y の傾き（−y / EFL の向き）: 小さい実光線の n·m / y の比と近軸の比
+    let real = r.lmn[1] / (eps * 0.5);
+    let parax = -1.0 / px.efl;
+    println!("Gradient 5 の EFL {}、小さい実光線 {}", px.efl, -1.0 / real);
+    assert!((real - parax).abs() < 1e-6 * parax.abs(), "{real} {parax}");
+    // 反転した玉: 近軸の EFL が同じ
+    let e = lensbench_core::elements::split(&s).unwrap();
+    let li = e
+        .iter()
+        .position(|x| x.kind == lensbench_core::elements::Kind::Lens)
+        .unwrap();
+    let rv = lensbench_core::elements::reverse(&e[li]).unwrap();
+    let mut v = e.clone();
+    v[li] = rv.clone();
+    v[li].surfaces[0].stop = true;
+    let a = lensbench_core::elements::assemble(&s, &v).unwrap();
+    let (ea, es) = (a.paraxial().efl, s.paraxial().efl);
+    println!("反転 {ea}、元 {es}");
+    assert!((ea - es).abs() < 1e-9 * es.abs(), "{ea} {es}");
+    // 玉だけの焦点距離も GRIN の屈折力を含み、系の EFL と合う（後ろは空気）
+    for x in [&e[li], &rv] {
+        assert!((x.efl(1) - es).abs() < 1e-9 * es.abs(), "{} {es}", x.efl(1));
+    }
+    // .zmx に書いて読み直す（反転した系も）
+    for sys in [&s, &a] {
+        let tmp = std::env::temp_dir().join(format!("lb_grad5w_{}.zmx", std::process::id()));
+        std::fs::write(&tmp, zmx_write::write(sys).unwrap()).unwrap();
+        let s2 = zmx::load_with(
+            &tmp,
+            &LoadOptions {
+                cfg: 1,
+                catalog_dirs: vec![root().join("tests/grin")],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        assert_eq!(max_diff(&image_rays(sys), &image_rays(&s2)), 0.0);
+    }
+}
+
+/// PARM 9 から後が 0 でない Gradient 5 は読まない（意味を確かめていない項）
+#[test]
+fn grad5_unknown_parameters_are_rejected() {
+    let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 1\nWAVM 1 0.55 1\nPWAV 1\n\
+               SURF 0\n  TYPE STANDARD\n  DISZ INFINITY\n\
+               SURF 1\n  STOP\n  TYPE GRINSUR5\n  PARM 2 1.6\n  PARM 9 0.1\n  DISZ 2\n  GLAS LBTG5Z 0 0 1.5 40 0 0 0 0 0 0\n\
+               SURF 2\n  TYPE STANDARD\n  DISZ 0\n";
+    let e = zmx::build(
+        &zmx::parse_text(txt).unwrap(),
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+        &[root().join("tests/grin")],
+        None,
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("Gradient 5 parameter 9"), "{e}");
+}
