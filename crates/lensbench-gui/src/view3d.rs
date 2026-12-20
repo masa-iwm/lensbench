@@ -24,6 +24,9 @@ pub(crate) enum Click3 {
     Mech(String),
 }
 
+/// 図の上の点（図の左上を原点とする画素）を指したときの持ち主
+type Hit = Box<dyn Fn([f32; 2]) -> Owner3>;
+
 fn rgba(c: Color32) -> Rgba {
     Rgba(c.to_array())
 }
@@ -40,14 +43,14 @@ pub(crate) fn show(
     ui: &mut Ui,
     resp: &egui::Response,
     full: bool,
-    sc: &Scene3,
+    sc: &std::sync::Arc<Scene3>,
     configs: &[String],
     owner: &dyn Fn([usize; 2]) -> Option<usize>,
     sel: Option<usize>,
     mech_sel: Option<&str>,
     pick_mech: bool,
     accent: Color32,
-    stray: Option<&crate::nsc_view::StrayLines>,
+    stray: Option<&std::sync::Arc<crate::nsc_view::StrayLines>>,
 ) -> Option<Click3> {
     let rect = resp.rect;
     let size = [rect.width(), rect.height()];
@@ -121,39 +124,45 @@ pub(crate) fn show(
         mech_sel,
         pick_mech,
     };
+    let stray_arc = stray;
     let stray: Vec<(Rgba, Vec<[f32; 3]>)> = stray
         .into_iter()
         .flat_map(|s| s.lines.iter())
         .map(|(c, p)| (rgba(*c), p.iter().map(|q| q.map(|x| x as f32)).collect()))
         .collect();
-    let f = d3::frame(sc, &cam, size, &pick, &style, &stray);
-
-    // 塗る: 続く三角形は 1 つの網にまとめる
     let at = |p: [f32; 2]| rect.min + Vec2::new(p[0], p[1]);
-    let mut mesh = egui::Mesh::default();
-    let flush = |mesh: &mut egui::Mesh| {
-        if !mesh.is_empty() {
-            painter.add(egui::Shape::mesh(std::mem::take(mesh)));
-        }
-    };
-    for p in &f.prims {
-        match p {
-            Prim::Tri(q, c, _) => {
-                let i0 = mesh.vertices.len() as u32;
-                for &v in q {
-                    mesh.colored_vertex(at(v), color(*c));
-                }
-                mesh.add_triangle(i0, i0 + 1, i0 + 2);
-            }
-            Prim::Seg(q, c, w) => {
-                flush(&mut mesh);
-                painter.line_segment([at(q[0]), at(q[1])], Stroke::new(*w, color(*c)));
-            }
-        }
-    }
-    flush(&mut mesh);
+    // GPU で描けるなら網を GPU に置いて描く（指すのは指したときだけ求める）。描けなければ CPU で形を並べて塗る
+    let (scale, overlay, labels, hit): (f32, _, _, Hit) =
+        if let Some(gl) = crate::view3d_gl::get(ui.ctx()) {
+            let look = d3::Look::new(sc, &pick, &style, &stray);
+            let owners: Vec<Owner3> = look.meshes.iter().map(|m| m.who).collect();
+            gl.lock().prepare(
+                id,
+                ui.ctx().cumulative_pass_nr(),
+                sc,
+                stray_arc,
+                look,
+                &stray,
+                &cam,
+            );
+            let x = lensbench_draw::gpu3::xform(sc, &cam, size);
+            painter.add(crate::view3d_gl::callback(gl, id, rect, x));
+            let (overlay, labels) = d3::axes(&cam, size);
+            let sc = sc.clone();
+            (
+                d3::pixel_scale(&sc, &cam, size),
+                overlay,
+                labels,
+                Box::new(move |p| d3::hit(&sc, &cam, size, &owners, p)),
+            )
+        } else {
+            let f = d3::frame(sc, &cam, size, &pick, &style, &stray);
+            paint_cpu(&painter, &f, at);
+            let (overlay, labels) = (f.overlay.clone(), f.labels.clone());
+            (f.scale, overlay, labels, Box::new(move |p| f.hit(p)))
+        };
     // 向きの印: 線とその字を 1 本ずつ
-    for (p, l) in f.overlay.iter().zip(&f.labels) {
+    for (p, l) in overlay.iter().zip(&labels) {
         if let Prim::Seg(q, c, w) = p {
             painter.line_segment([at(q[0]), at(q[1])], Stroke::new(*w, color(*c)));
         }
@@ -189,7 +198,7 @@ pub(crate) fn show(
         &painter,
         rect.left_bottom() + Vec2::new(12.0, -6.0),
         egui::Align2::LEFT_BOTTOM,
-        f.scale as f64,
+        scale as f64,
         (rect.width() / 5.0).clamp(40.0, 160.0),
         weak,
     );
@@ -208,9 +217,13 @@ pub(crate) fn show(
     lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
 
     // 要素を指す: 手前から、点を含む三角形
-    let hit = resp.hover_pos().map_or(Owner3::None, |q: Pos2| {
-        f.hit([q.x - rect.min.x, q.y - rect.min.y])
-    });
+    // （回すドラッグの間は求めない。網が大きいと重い）
+    let hit = resp
+        .hover_pos()
+        .filter(|_| !resp.dragged())
+        .map_or(Owner3::None, |q: Pos2| {
+            hit([q.x - rect.min.x, q.y - rect.min.y])
+        });
     let hit = match hit {
         Owner3::El(k) => Click3::El(k),
         Owner3::Mech(i) => Click3::Mech(sc.meshes[i].name.clone()),
@@ -223,6 +236,32 @@ pub(crate) fn show(
         return Some(hit);
     }
     None
+}
+
+/// CPU の描き手の形を egui の網と線で塗る（続く三角形は 1 つの網にまとめる）
+fn paint_cpu(painter: &egui::Painter, f: &d3::Frame, at: impl Fn([f32; 2]) -> Pos2) {
+    let mut mesh = egui::Mesh::default();
+    let flush = |mesh: &mut egui::Mesh| {
+        if !mesh.is_empty() {
+            painter.add(egui::Shape::mesh(std::mem::take(mesh)));
+        }
+    };
+    for p in &f.prims {
+        match p {
+            Prim::Tri(q, c, _) => {
+                let i0 = mesh.vertices.len() as u32;
+                for &v in q {
+                    mesh.colored_vertex(at(v), color(*c));
+                }
+                mesh.add_triangle(i0, i0 + 1, i0 + 2);
+            }
+            Prim::Seg(q, c, w) => {
+                flush(&mut mesh);
+                painter.line_segment([at(q[0]), at(q[1])], Stroke::new(*w, color(*c)));
+            }
+        }
+    }
+    flush(&mut mesh);
 }
 
 #[cfg(test)]
@@ -248,10 +287,10 @@ mod tests {
             ];
             json!({ "name": name, "kind": kind, "surfaces": [0, 0], "pos": pos, "tris": tris.to_vec() })
         };
-        let sc = Scene3::parse(
+        let sc = std::sync::Arc::new(Scene3::parse(
             &json!({ "meshes": [cube("tube", "mech")], "rays": [] }),
             false,
-        );
+        ));
         let ctx = egui::Context::default();
         let size = egui::vec2(400.0, 300.0);
         let run_with = |events: Vec<egui::Event>, pick_mech: bool| {

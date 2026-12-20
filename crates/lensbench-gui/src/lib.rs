@@ -79,6 +79,7 @@ mod tol_catalog;
 mod tol_panel;
 mod tour;
 mod view3d;
+mod view3d_gl;
 #[cfg(target_arch = "wasm32")]
 mod web_bg;
 #[cfg(target_arch = "wasm32")]
@@ -247,6 +248,7 @@ pub fn main() -> std::process::ExitCode {
         options,
         Box::new(move |cc| {
             app::frame::remember_normal_size(cc);
+            view3d_gl::install(cc);
             Ok(Box::new(app::App::new(cc, args)))
         }),
     );
@@ -370,6 +372,7 @@ async fn run_web(
             eframe::WebOptions::default(),
             Box::new(move |cc| {
                 let panel = web_tabs::panel_of_location().is_some();
+                view3d_gl::install(cc);
                 let a = std::rc::Rc::new(std::cell::RefCell::new(app::App::new(cc, args)));
                 TEST_APP.with(|t| *t.borrow_mut() = std::rc::Rc::downgrade(&a));
                 // 元のタブ: 裏に回っている間も別の窓のパネルを動かす

@@ -36,6 +36,8 @@ python3 scripts/check_public.py --history
 | `LB_UPDATE_API` | `lensbench-sdk` の `tests/api.rs` | SDK の約束の型の一覧 `crates/lensbench-sdk/API.txt` を書き直す（変えたら [壊れる変更](changes.md) に書く） |
 | `LB_UPDATE_EXPECT` | `lensbench-docedit` の試験（`tests/unit/expect.rs` を使うもの） | 文書の操作の結果の期待値 `crates/lensbench-docedit/tests/data/expect/*.txt` を書き直す（違いを読んでから） |
 | `LB_PEEK_ROOT`・`LB_PEEK_GLASS`・`LB_PEEK_DUMP`・`LB_PEEK_UNREAD` | `lensbench-gui` の `readable_files_open_as_combos` | 組合せで開けるかを見るフォルダ・足す硝材のフォルダ・開けないファイルの組合せを書くフォルダ・読めない理由を出す |
+| `LB_GUI_3D` | `lensbench-gui` の 3D 表示 | `cpu` なら GPU で描かず、CPU で形を並べて egui の網で塗る（比べる・調べる用。[GUI](gui.md) の「速さの計測」） |
+| `LB_PERF_3D` | `lensbench-gui --perf` | `1` ならレイアウト図を 3D にして開き、3D を回すドラッグも測る（JSON の `drag`・`plane`・`triangles`） |
 | `LENSBENCH_BUILD_COMMIT` | ビルド（`crates/build_info.rs`） | ビルドの身元（`lensbench version`・`lensbench.__build__`）のコミット。git の無い所で組むときに与える（未コミットの変更の有無は「不明」になる） |
 | `LENSBENCH_DOCS_URL` | `lensbench-gui` のビルド | ヘルプから開くマニュアルの場所を差し替える |
 | `LENSBENCH_GPU_TRACE` | GPU の Huygens PSF | 段ごとの時間を標準エラーに出す（調べ用） |

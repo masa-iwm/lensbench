@@ -7,7 +7,9 @@
 //! - [`color`]: 色（premultiplied の sRGB、egui の `Color32` と同じ並び）
 //! - [`rays`]: serve の `layout` の光線の色の番号
 //! - [`view3d`]: レイアウトの 3D 表示
+//! - [`gpu3`]: 3D 表示を GPU で描くための頂点の束・塗る順・写す値（GPU の口に依らない）
 
 pub mod color;
+pub mod gpu3;
 pub mod rays;
 pub mod view3d;

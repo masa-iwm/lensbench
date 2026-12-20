@@ -103,7 +103,7 @@ pub(super) fn figure(
             ms,
             combo.is_some(),
             accent,
-            crate::nsc_view::stray(ui.ctx()).as_deref(),
+            crate::nsc_view::stray(ui.ctx()).as_ref(),
         ) {
             Some(Click3::Mech(n)) if combo.is_some() => {
                 let again = ms == Some(n.as_str());

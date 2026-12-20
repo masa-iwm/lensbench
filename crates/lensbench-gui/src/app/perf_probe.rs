@@ -28,6 +28,8 @@ enum Phase {
     Idle,
     Hover,
     Edit,
+    /// 3D の図を回すドラッグ（`LB_PERF_3D=1` のときだけ。値を変えた後）
+    Drag,
 }
 
 /// 1 つの段の、フレームごとの時間 [ms]
@@ -77,12 +79,19 @@ pub(super) struct Probe {
     since: Option<Instant>,
     idle: Option<Value>,
     hover: Option<Value>,
+    drag: Option<Value>,
+    /// 3D の図を回すドラッグも測る（`LB_PERF_3D=1`。レイアウトの図を 3D にして開く）
+    pub(super) d3: bool,
+    /// ドラッグの真ん中（図の矩形の中心）
+    drag_at: Option<egui::Pos2>,
     /// 値を変える直前の時刻と、その後のフレームの数
     edit: Option<(Instant, u32)>,
     /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]・フレームの数
     applies: Vec<f64>,
     edits: Vec<f64>,
     edit_frames: Vec<u32>,
+    /// 値を変える段のフレーム（ドラッグも測るときは、ドラッグの前に取り分ける）
+    edit_tail: Option<Value>,
     /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
     gl: String,
 }
@@ -106,16 +115,40 @@ impl Probe {
             since: None,
             idle: None,
             hover: None,
+            drag: None,
+            d3: std::env::var("LB_PERF_3D").is_ok_and(|v| v == "1"),
+            drag_at: None,
             edit: None,
             applies: Vec::new(),
             edits: Vec::new(),
             edit_frames: Vec::new(),
+            edit_tail: None,
             gl: gl_name(cc),
         }
     }
 
     /// ポインタを動かす段: 窓の中を斜めに巡る位置へ動かす（フレームごとに 1 つ）
     pub(super) fn input(&mut self, raw: &mut egui::RawInput) {
+        if self.phase == Phase::Drag {
+            // 図の真ん中で押して、左右に 3 px ずつ往復する（1 フレームに 1 つ）
+            let Some(c) = self.drag_at else {
+                return;
+            };
+            let k = self.cur.ui.len();
+            let x = ((k % 80) as f32 - 40.0).abs() * 3.0 - 60.0;
+            let p = egui::pos2(c.x + x, c.y + 0.2 * x);
+            if k == 0 {
+                raw.events.push(egui::Event::PointerMoved(c));
+                raw.events.push(egui::Event::PointerButton {
+                    pos: c,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                });
+            }
+            raw.events.push(egui::Event::PointerMoved(p));
+            return;
+        }
         if self.phase != Phase::Hover {
             return;
         }
@@ -161,6 +194,10 @@ impl App {
         ctx.request_repaint();
         let started = *crate::tour::STARTED.get_or_init(Instant::now);
         let ui = t0.elapsed().as_secs_f64() * 1e3;
+        // 3D のドラッグも測るときは、レイアウトの図を 3D にして開く（最初のフレームで）
+        if p.d3 && p.last.is_none() {
+            self.c.d.ses.view_plane = super::ViewPlane::D3;
+        }
         let frame = p.last.map(|l| (t0 - l).as_secs_f64() * 1e3);
         p.last = Some(t0);
         p.first_frame_s
@@ -199,7 +236,17 @@ impl App {
                         p.edits.push(at.elapsed().as_secs_f64() * 1e3);
                         p.edit_frames.push(*n);
                         p.edit = None;
-                        done |= p.edits.len() >= EDITS;
+                        if p.edits.len() >= EDITS {
+                            if p.d3 {
+                                p.phase = Phase::Drag;
+                                p.since = Some(Instant::now());
+                                p.edit_tail = Some(std::mem::take(&mut p.cur).json(0));
+                                p.drag_at = self.c.d.p.combo_view.fig_rect.map(|r| r.center());
+                                done |= p.drag_at.is_none();
+                            } else {
+                                done = true;
+                            }
+                        }
                     }
                 }
                 None => {
@@ -224,6 +271,10 @@ impl App {
                     }
                 }
             },
+            Phase::Drag if p.phase_full() => {
+                p.drag = Some(std::mem::take(&mut p.cur).json(SKIP));
+                done = true;
+            }
             _ => {}
         }
         if !done {
@@ -241,7 +292,7 @@ impl App {
         analysis.sort_by_key(|a| a.0);
         let analysis: Vec<Value> = analysis.into_iter().map(|a| a.1).collect();
         let v = json!({
-            "ok": !timed_out && p.edits.len() >= EDITS,
+            "ok": !timed_out && p.edits.len() >= EDITS && (!p.d3 || p.drag.is_some()),
             "stopped_in": format!("{:?}", p.phase),
             "version": env!("CARGO_PKG_VERSION"),
             "file": c.d.loc.shown().or(c.d.loc.file.as_ref()).and_then(|f| f.file_name()).map(|f| f.to_string_lossy().into_owned()),
@@ -258,11 +309,14 @@ impl App {
             "settled_s": p.settled_s.map(r3),
             "idle": p.idle,
             "hover": p.hover,
+            "drag": p.drag,
+            "plane": format!("{:?}", c.d.ses.view_plane),
+            "triangles": c.d.layout_data.as_ref().and_then(|d| d.d3.as_ref()).map(|s| s.meshes.iter().map(|m| m.tris.len()).sum::<usize>()),
             "edit": {
                 "apply_ms": p.applies.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_frames": p.edit_frames,
-                "frames": p.cur.json(0),
+                "frames": p.edit_tail.take().unwrap_or_else(|| p.cur.json(0)),
             },
         });
         let text = serde_json::to_string_pretty(&v).unwrap_or_default();

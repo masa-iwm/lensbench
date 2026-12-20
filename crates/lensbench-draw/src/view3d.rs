@@ -286,8 +286,13 @@ impl Cam {
     }
 }
 
+/// 大きさ `size` [px] の図で、場面の座標の 1 あたりの画素の数（縮尺の線に使う。[`Frame::scale`] と同じ）
+pub fn pixel_scale(sc: &Scene3, cam: &Cam, size: [f32; 2]) -> f32 {
+    cam.scale(inner(size), sc.half, sc.radius)
+}
+
 /// 全体表示で入れる広さ（図の大きさから縁の余白を除いたもの）
-fn inner(size: [f32; 2]) -> [f32; 2] {
+pub(crate) fn inner(size: [f32; 2]) -> [f32; 2] {
     [
         (size[0] - 2.0 * MARGIN).max(0.0),
         (size[1] - 2.0 * MARGIN).max(0.0),
@@ -404,89 +409,210 @@ pub fn frame(
     };
     let to_screen = |v: [f32; 3]| [c0[0] + v[0] * s, c0[1] - v[1] * s];
 
-    let light = {
-        let l = [0.35f32, 0.55, 1.0];
-        let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
-        l.map(|x| x / n)
-    };
+    let look = Look::new(sc, pick, style, stray);
     let mut prims: Vec<(f32, Prim)> = Vec::new();
-    for (mi, m) in sc.meshes.iter().enumerate() {
-        let k = (pick.owner)(m.surfaces);
-        let selected = k.is_some() && k == pick.sel;
-        let mech_selected = m.kind == Kind::Mech && pick.mech_sel == Some(m.name.as_str());
-        let who = match (&m.kind, k) {
-            (Kind::Mech, _) if pick.pick_mech && !m.name.is_empty() => Owner3::Mech(mi),
-            (Kind::Mech, _) if pick.pick_mech => Owner3::None,
-            (_, Some(k)) => Owner3::El(k),
-            _ => Owner3::None,
-        };
-        let (col, alpha) = match &m.kind {
-            Kind::Glass if selected => (style.accent, 0.85),
-            Kind::Glass => (style.glass, 0.5),
-            Kind::Mirror => (if selected { style.accent } else { style.mirror }, 0.9),
-            Kind::Plate(k) if k == "sensor" => (style.sensor, 0.8),
-            Kind::Plate(_) => (style.plate, 0.35),
-            Kind::Mech if mech_selected => (style.accent, 0.7),
-            Kind::Mech => (style.mech, 0.45),
-        };
+    for (m, paint) in sc.meshes.iter().zip(&look.meshes) {
         let vs: Vec<[f32; 3]> = m.pos.iter().map(|&p| to_view(p)).collect();
         for t in &m.tris {
             let [a, b, c] = t.map(|i| vs[i as usize]);
-            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-            let n = [
-                u[1] * w[2] - u[2] * w[1],
-                u[2] * w[0] - u[0] * w[2],
-                u[0] * w[1] - u[1] * w[0],
-            ];
-            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            if len <= 0.0 || !len.is_finite() {
+            let Some(n) = unit_normal(a, b, c) else {
                 continue;
-            }
-            // 両面とも照らす（網の向きは書き出しの約束どおりとは限らないので絶対値）
-            let lam = ((n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / len).abs();
-            let f = 0.45 + 0.55 * lam;
+            };
+            let f = shade(n);
+            let col = paint.color;
             let rgb = [col.r(), col.g(), col.b()].map(|x| (x as f32 * f).min(255.0) as u8);
-            let fill = Rgba::unmultiplied(rgb[0], rgb[1], rgb[2], (alpha * 255.0) as u8);
+            let fill = Rgba::unmultiplied(rgb[0], rgb[1], rgb[2], paint.alpha);
             let depth = (a[2] + b[2] + c[2]) / 3.0;
             prims.push((
                 depth,
-                Prim::Tri([to_screen(a), to_screen(b), to_screen(c)], fill, who),
+                Prim::Tri([to_screen(a), to_screen(b), to_screen(c)], fill, paint.who),
             ));
         }
     }
     // 光線は玉と前後が入れ替わるよう、短く切って並べる
-    let piece = sc.radius / 40.0;
-    let ray_col = |f: usize| {
-        let (f, faint) = crate::rays::class_of(f);
-        (style.series)(f.saturating_sub(1)).fade(if faint { 0.25 } else { 0.85 })
-    };
-    let lines = sc
-        .rays
-        .iter()
-        .map(|(f, p)| (ray_col(*f), p))
-        .chain(stray.iter().map(|(c, p)| (*c, p)));
-    for (col, pts) in lines {
-        for w in pts.windows(2) {
-            let (a, b) = (to_view(w[0]), to_view(w[1]));
-            let len =
-                ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
-            let n = ((len / piece).ceil() as usize).clamp(1, 200);
-            for i in 0..n {
-                let t0 = i as f32 / n as f32;
-                let t1 = (i + 1) as f32 / n as f32;
-                let p = |t: f32| [0, 1, 2].map(|j| a[j] + (b[j] - a[j]) * t);
-                let (p0, p1) = (p(t0), p(t1));
-                prims.push((
-                    (p0[2] + p1[2]) / 2.0,
-                    Prim::Seg([to_screen(p0), to_screen(p1)], col, 1.0),
-                ));
-            }
+    for (col, pts) in look.lines(sc, stray) {
+        for (p0, p1) in pieces(sc, pts) {
+            let (p0, p1) = (to_view(p0), to_view(p1));
+            prims.push((
+                (p0[2] + p1[2]) / 2.0,
+                Prim::Seg([to_screen(p0), to_screen(p1)], col, RAY_WIDTH),
+            ));
         }
     }
     prims.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    // 向きの印（左下）: x 赤・y 緑・z 青
+    let (overlay, labels) = axes(cam, size);
+    Frame {
+        prims: prims.into_iter().map(|p| p.1).collect(),
+        overlay,
+        labels,
+        scale: s,
+    }
+}
+
+/// 光線の太さ [px]
+pub const RAY_WIDTH: f32 = 1.0;
+
+/// 光の向き（見る座標、長さ 1）
+pub(crate) fn light() -> [f32; 3] {
+    let l = [0.35f32, 0.55, 1.0];
+    let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
+    l.map(|x| x / n)
+}
+
+/// 見る座標の法線 `n`（長さ 1）の面の明るさの倍率。両面とも照らす（網の向きは書き出しの約束どおりとは
+/// 限らないので絶対値）
+pub fn shade(n: [f32; 3]) -> f32 {
+    let l = light();
+    let lam = (n[0] * l[0] + n[1] * l[1] + n[2] * l[2]).abs();
+    0.45 + 0.55 * lam
+}
+
+/// 三角形の長さ 1 の法線（つぶれた三角形は None）
+pub(crate) fn unit_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Option<[f32; 3]> {
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [
+        u[1] * w[2] - u[2] * w[1],
+        u[2] * w[0] - u[0] * w[2],
+        u[0] * w[1] - u[1] * w[0],
+    ];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    (len > 0.0 && len.is_finite()).then(|| n.map(|x| x / len))
+}
+
+/// 折れ線 `pts` の各区間を、場面の半径の 1/40 ほどの短い線分に切る（光線が玉と前後を入れ替えられるように）
+pub(crate) fn pieces<'a>(
+    sc: &Scene3,
+    pts: &'a [[f32; 3]],
+) -> impl Iterator<Item = ([f32; 3], [f32; 3])> + 'a {
+    let piece = sc.radius / 40.0;
+    pts.windows(2).flat_map(move |w| {
+        let (a, b) = (w[0], w[1]);
+        let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+        let n = ((len / piece).ceil() as usize).clamp(1, 200);
+        let p = move |t: f32| [0, 1, 2].map(|j| a[j] + (b[j] - a[j]) * t);
+        (0..n).map(move |i| (p(i as f32 / n as f32), p((i + 1) as f32 / n as f32)))
+    })
+}
+
+/// 網ごとの塗り（色・不透明度・持ち主）と、光線の色。選択や見た目の色が変わったかはこれを比べて分かる
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Look {
+    /// [`Scene3::meshes`] と同じ順
+    pub meshes: Vec<Paint>,
+    /// [`Scene3::rays`] と同じ順
+    pub rays: Vec<Rgba>,
+    /// 重ねる枝の折れ線の色
+    pub stray: Vec<Rgba>,
+}
+
+/// 網の塗り
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Paint {
+    /// 陰を付ける前の色（不透明の色）
+    pub color: Rgba,
+    pub alpha: u8,
+    pub who: Owner3,
+}
+
+impl Look {
+    pub fn new(sc: &Scene3, pick: &Pick, style: &Style3, stray: &[(Rgba, Vec<[f32; 3]>)]) -> Look {
+        let meshes = sc
+            .meshes
+            .iter()
+            .enumerate()
+            .map(|(mi, m)| {
+                let k = (pick.owner)(m.surfaces);
+                let selected = k.is_some() && k == pick.sel;
+                let mech_selected = m.kind == Kind::Mech && pick.mech_sel == Some(m.name.as_str());
+                let who = match (&m.kind, k) {
+                    (Kind::Mech, _) if pick.pick_mech && !m.name.is_empty() => Owner3::Mech(mi),
+                    (Kind::Mech, _) if pick.pick_mech => Owner3::None,
+                    (_, Some(k)) => Owner3::El(k),
+                    _ => Owner3::None,
+                };
+                let (color, alpha) = match &m.kind {
+                    Kind::Glass if selected => (style.accent, 0.85),
+                    Kind::Glass => (style.glass, 0.5),
+                    Kind::Mirror => (if selected { style.accent } else { style.mirror }, 0.9),
+                    Kind::Plate(k) if k == "sensor" => (style.sensor, 0.8),
+                    Kind::Plate(_) => (style.plate, 0.35),
+                    Kind::Mech if mech_selected => (style.accent, 0.7),
+                    Kind::Mech => (style.mech, 0.45),
+                };
+                Paint {
+                    color,
+                    alpha: (alpha * 255.0) as u8,
+                    who,
+                }
+            })
+            .collect();
+        let rays = sc
+            .rays
+            .iter()
+            .map(|(f, _)| {
+                let (f, faint) = crate::rays::class_of(*f);
+                (style.series)(f.saturating_sub(1)).fade(if faint { 0.25 } else { 0.85 })
+            })
+            .collect();
+        Look {
+            meshes,
+            rays,
+            stray: stray.iter().map(|s| s.0).collect(),
+        }
+    }
+
+    /// 塗る折れ線（光線、重ねる枝の順）と色
+    pub(crate) fn lines<'a>(
+        &'a self,
+        sc: &'a Scene3,
+        stray: &'a [(Rgba, Vec<[f32; 3]>)],
+    ) -> impl Iterator<Item = (Rgba, &'a [[f32; 3]])> + 'a {
+        let rays = self.rays.iter().zip(&sc.rays).map(|(c, r)| (*c, &r.1[..]));
+        rays.chain(stray.iter().map(|(c, p)| (*c, &p[..])))
+    }
+}
+
+/// 点 `p`（図の左上を原点とする画素）を手前から見て最初に含む三角形の持ち主（[`Frame::hit`] と同じ答えを、
+/// 形を並べずに求める。`owners` は網ごとの持ち主、[`Look::meshes`] の `who`）
+pub fn hit(sc: &Scene3, cam: &Cam, size: [f32; 2], owners: &[Owner3], p: [f32; 2]) -> Owner3 {
+    let s = cam.scale(inner(size), sc.half, sc.radius);
+    let c0 = [
+        size[0] / 2.0 + cam.pan[0] * s * sc.radius,
+        size[1] / 2.0 + cam.pan[1] * s * sc.radius,
+    ];
+    let mut best: Option<(f32, Owner3)> = None;
+    for (m, who) in sc.meshes.iter().zip(owners) {
+        let vs: Vec<[f32; 3]> = m
+            .pos
+            .iter()
+            .map(|&q| {
+                cam.view([
+                    q[0] - sc.center[0],
+                    q[1] - sc.center[1],
+                    q[2] - sc.center[2],
+                ])
+            })
+            .collect();
+        let sp = |v: [f32; 3]| [c0[0] + v[0] * s, c0[1] - v[1] * s];
+        for t in &m.tris {
+            let [a, b, c] = t.map(|i| vs[i as usize]);
+            let depth = (a[2] + b[2] + c[2]) / 3.0;
+            // 並べる順は深さの昇順で、同じ深さなら後のものが手前（並べ替えは安定）
+            if best.is_some_and(|b| depth < b.0) || unit_normal(a, b, c).is_none() {
+                continue;
+            }
+            if in_tri(&[sp(a), sp(b), sp(c)], p) {
+                best = Some((depth, *who));
+            }
+        }
+    }
+    best.map_or(Owner3::None, |b| b.1)
+}
+
+/// 向きの印（左下）: x 赤・y 緑・z 青の線と、その字
+pub fn axes(cam: &Cam, size: [f32; 2]) -> (Vec<Prim>, Vec<Label>) {
     let o = [34.0, size[1] - 34.0];
     let mut overlay = Vec::new();
     let mut labels = Vec::new();
@@ -504,12 +630,7 @@ pub fn frame(
             color: AXES[i],
         });
     }
-    Frame {
-        prims: prims.into_iter().map(|p| p.1).collect(),
-        overlay,
-        labels,
-        scale: s,
-    }
+    (overlay, labels)
 }
 
 fn in_tri(t: &[[f32; 2]; 3], p: [f32; 2]) -> bool {
