@@ -76,14 +76,20 @@ where
     C: ParametricCurve,
     C::Point: EuclideanSpace<Scalar = f64> + MetricSpace<Metric = f64> + HashGen<f64>, {
     nonpositive_tolerance!(tol);
+    let mut splits = MAX_DIVISION_SPLITS;
     sub_parameter_division(
         curve,
         range,
         (curve.subs(range.0), curve.subs(range.1)),
         tol,
         100,
+        &mut splits,
     )
 }
+
+/// Upper limit of the splits of one curve, i.e. of the division points (lensbench patch: `trials` bounds only the
+/// depth, so a curve that never gets close to its chords, e.g. near a pole of a rational curve, grows up to `2^trials` points)
+const MAX_DIVISION_SPLITS: usize = 1 << 12;
 
 fn sub_parameter_division<C>(
     curve: &C,
@@ -91,6 +97,7 @@ fn sub_parameter_division<C>(
     ends: (C::Point, C::Point),
     tol: f64,
     trials: usize,
+    splits: &mut usize,
 ) -> (Vec<f64>, Vec<C::Point>)
 where
     C: ParametricCurve,
@@ -101,9 +108,10 @@ where
     let t = range.0 * (1.0 - p) + range.1 * p;
     let mid = ends.0 + (ends.1 - ends.0) * p;
     let dist2 = curve.subs(t).distance2(mid);
-    if dist2 < tol * tol || trials == 0 {
+    if dist2 < tol * tol || trials == 0 || *splits == 0 || !dist2.is_finite() {
         (vec![range.0, range.1], vec![ends.0, ends.1])
     } else {
+        *splits -= 1;
         let mid_param = (range.0 + range.1) / 2.0;
         let mid_value = curve.subs(mid_param);
         let (mut params, mut pts) = sub_parameter_division(
@@ -112,6 +120,7 @@ where
             (ends.0, mid_value),
             tol,
             trials - 1,
+            splits,
         );
         let _ = (params.pop(), pts.pop());
         let (new_params, new_pts) = sub_parameter_division(
@@ -120,6 +129,7 @@ where
             (mid_value, ends.1),
             tol,
             trials - 1,
+            splits,
         );
         params.extend(new_params);
         pts.extend(new_pts);

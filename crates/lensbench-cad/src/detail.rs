@@ -31,7 +31,9 @@ pub fn hold_of(item: &UserItem) -> Option<f64> {
 const DETAIL_TOL_MM: f64 = 0.2;
 
 /// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く）。
-/// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）と、三角形の細かさより小さい球の面は除く
+/// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）と、三角形の細かさより小さい球の面は除く。
+/// 壊れた STEP では truck が panic することがある（ノットの並び・許容差の検査の unwrap など）。読む所の panic は Err に、
+/// 殻を三角形にする所の panic はその殻を除くだけにする（[`no_panic`]。panic=abort の Web 版では受けられない）
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 pub fn detail_of_step(
     text: &str,
@@ -44,7 +46,9 @@ pub fn detail_of_step(
     let poses = step::shell_poses(&file, hold)?;
     let all_poses = poses.clone();
     let upper_unit = file.unit_mm();
-    let table = Table::from_step(text).ok_or("the STEP can't be read (truck)")?;
+    let table = no_panic(|| Table::from_step(text))
+        .flatten()
+        .ok_or("the STEP can't be read (truck)")?;
     let tol = DETAIL_TOL_MM / upper_unit;
     let mut meshed: std::collections::HashMap<u64, Vec<[[f64; 3]; 3]>> = Default::default();
     let mut tris = Vec::new();
@@ -53,13 +57,18 @@ pub fn detail_of_step(
             let Some(sh) = table.shell.get(&shell) else {
                 continue;
             };
-            let Ok(mut cs) = table.to_compressed_shell(sh) else {
+            let Some(ms) = no_panic(|| {
+                let mut cs = table.to_compressed_shell(sh).ok()?;
+                // 許容差より小さい球の面は三角形にできない（truck が panic する）ので除く。描いても見えない大きさ
+                cs.faces
+                    .retain(|f| sphere_radius(&f.surface).is_none_or(|r| r.is_finite() && r > tol));
+                Some(cs.robust_triangulation(tol))
+            })
+            .flatten() else {
+                // 同じ殻を別の置き方で使うとき、同じ panic を繰り返さないよう空で覚える
+                slot.insert(Vec::new());
                 continue;
             };
-            // 許容差より小さい球の面は三角形にできない（truck が panic する）ので除く。描いても見えない大きさ
-            cs.faces
-                .retain(|f| sphere_radius(&f.surface).is_none_or(|r| r.is_finite() && r > tol));
-            let ms = cs.robust_triangulation(tol);
             let mut bb = BoundingBox::<Point3>::new();
             for e in &ms.edges {
                 e.curve.iter().for_each(|p| bb.push(*p));
@@ -107,6 +116,12 @@ pub fn detail_of_step(
             shells: all_poses,
         }),
     })
+}
+
+/// f の panic を None にする（truck の中の panic。panic の hook は動くので、GUI の crash.log には残る）
+#[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
+fn no_panic<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
 /// 球の面の半径（面の置き方の倍率を掛けた、ファイルの単位の値）。球でなければ None。
