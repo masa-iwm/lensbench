@@ -8,9 +8,9 @@ use serde_json::json;
 
 use super::ElemKind;
 
-/// 使い方の項目（カタログのプリズムのブロックに書けるもの）だけを b から a に写す
+/// 使い方の項目（カタログのプリズムのブロックに書けるもの）だけを b から a に写す（b が使い方を書いていなければ a のまま）
 fn usage_into(a: &mut PrismSpec, b: &PrismSpec) {
-    a.mode = b.mode;
+    a.mode = b.mode.or(a.mode);
     a.roll = b.roll;
     a.rotate = b.rotate;
     a.offset = b.offset;
@@ -82,8 +82,11 @@ impl PrismEdit for Block {
             return;
         }
         if let Block::Prism { spec, source, .. } = self {
-            if source.is_some() {
+            if let Some(src) = source.as_ref() {
+                // 品と同じ使い方はブロックに書かない（品の既定に従う）
+                let item = item_spec(src).map(|i| i.use_mode());
                 usage_into(spec, s);
+                spec.mode = s.mode.filter(|m| Some(*m) != item);
             } else {
                 *spec = s.clone();
             }

@@ -753,7 +753,8 @@ fn user_item_row(
                 _ => (spec.size.max(length), spec.size),
             };
             let mut pr = serde_json::to_value(spec).unwrap_or_default();
-            for k in ["mode", "roll", "offset", "order", "clip"] {
+            // 品の使い方（mode）は残す（斜面から入る品の既定の retro を一覧に見せる）
+            for k in ["roll", "offset", "order", "clip"] {
                 pr.as_object_mut().map(|m| m.remove(k));
             }
             Ok(json!({

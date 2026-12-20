@@ -4,11 +4,12 @@ use lensbench_project::prism::{PrismKind, PrismSpec, RightUse};
 
 use super::*;
 
-const KINDS: [PrismKind; 4] = [
+const KINDS: [PrismKind; 5] = [
     PrismKind::RightAngle,
     PrismKind::Roof,
     PrismKind::CornerCube,
     PrismKind::KnifeEdge,
+    PrismKind::HypotenuseMirror,
 ];
 
 pub(crate) fn kind_label(k: PrismKind) -> &'static str {
@@ -17,10 +18,11 @@ pub(crate) fn kind_label(k: PrismKind) -> &'static str {
         PrismKind::Roof => tr("Roof (hollow)"),
         PrismKind::CornerCube => tr("Corner cube"),
         PrismKind::KnifeEdge => tr("Knife-edge mirror"),
+        PrismKind::HypotenuseMirror => tr("Hypotenuse mirror"),
     }
 }
 
-fn use_label(m: RightUse) -> &'static str {
+pub(crate) fn use_label(m: RightUse) -> &'static str {
     match m {
         RightUse::Fold => tr("Fold 90°"),
         RightUse::Retro => tr("Retro (enter the hypotenuse)"),
@@ -36,18 +38,18 @@ fn fit_kind(s: &mut PrismSpec) {
                 s.glass = "N-BK7".into();
             }
         }
-        PrismKind::Roof | PrismKind::KnifeEdge => {
+        PrismKind::Roof | PrismKind::KnifeEdge | PrismKind::HypotenuseMirror => {
             s.depth = 0.0;
             s.glass.clear();
-            s.mode = RightUse::Fold;
+            s.mode = None;
         }
         PrismKind::CornerCube => {
             s.length = 0.0;
-            s.mode = RightUse::Fold;
+            s.mode = None;
         }
     }
-    if s.kind == PrismKind::KnifeEdge
-        || (s.kind == PrismKind::RightAngle && s.mode == RightUse::Fold)
+    if matches!(s.kind, PrismKind::KnifeEdge | PrismKind::HypotenuseMirror)
+        || (s.kind == PrismKind::RightAngle && s.use_mode() == RightUse::Fold)
     {
         // 順を選べない形
         s.order.clear();
@@ -149,22 +151,24 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
                 crate::glass_edit::glass_edit(ui, &mut s.glass, 70.0, tr("Hollow"), false)
                     .on_hover_text(tr("Empty is a hollow corner cube (three mirrors)"));
             }
-            PrismKind::Roof | PrismKind::KnifeEdge => {}
+            PrismKind::Roof | PrismKind::KnifeEdge | PrismKind::HypotenuseMirror => {}
         }
     });
     // 使い方・置き方（カタログのプリズムでも書ける）
     if s.kind == PrismKind::RightAngle {
-        let before = s.mode;
+        let before = s.use_mode();
+        let mut mode = before;
         egui::ComboBox::from_id_salt(("prism_mode", k))
-            .selected_text(use_label(s.mode))
+            .selected_text(use_label(mode))
             .show_ui(ui, |ui| {
                 for m in [RightUse::Fold, RightUse::Retro] {
-                    ui.selectable_value(&mut s.mode, m, use_label(m));
+                    ui.selectable_value(&mut mode, m, use_label(m));
                 }
             })
             .response
             .accessible_name(tr("Prism use"));
-        if s.mode != before {
+        if mode != before {
+            s.mode = Some(mode);
             fit_kind(&mut s);
         }
     }
@@ -178,8 +182,8 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32, 
     num(ui, tr("Rotate y"), &mut s.rotate[1], "°");
     num(ui, tr("Offset x"), &mut s.offset[0], " mm");
     num(ui, tr("Offset y"), &mut s.offset[1], " mm");
-    let orders = s.kind != PrismKind::KnifeEdge
-        && !(s.kind == PrismKind::RightAngle && s.mode == RightUse::Fold);
+    let orders = !matches!(s.kind, PrismKind::KnifeEdge | PrismKind::HypotenuseMirror)
+        && !(s.kind == PrismKind::RightAngle && s.use_mode() == RightUse::Fold);
     if orders {
         let lbl = ui.label(RichText::new(tr("Face order")).color(weak));
         ui.add(

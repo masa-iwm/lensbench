@@ -647,6 +647,39 @@ fn catalog_prism_row_and_detach() {
     assert!(q.detach_prism().is_err());
 }
 
+/// カタログのプリズムの使い方: 品の mode（retro）が欄に見え、fold を選ぶとブロックに mode を書き、品と同じ retro に戻すと
+/// ブロックから消える（品の既定に従う）
+#[test]
+fn catalog_prism_mode_follows_the_item() {
+    use lensbench_project::prism::RightUse;
+    let dir = std::env::temp_dir().join(format!("lensbench-gui-prism-mode-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat = dir.join("cat.json");
+    std::fs::write(
+        &cat,
+        json!({"version": 1, "vendor": "T", "items": {"RE": {"kind": "prism", "glass_catalogs": ["SCHOTT"],
+            "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7", "mode": "retro"}]}}})
+        .to_string(),
+    )
+    .unwrap();
+    let mut p = lensbench_docedit::elem::raw::read_block(
+        &json!({"type": "prism", "id": "P1", "source": {"user": {"path": cat.display().to_string(), "item": "RE"}}}),
+    )
+    .unwrap();
+    assert_eq!(p.prism().unwrap().use_mode(), RightUse::Retro);
+    let mut s = p.prism().unwrap();
+    s.mode = Some(RightUse::Fold);
+    p.set_prism(&s);
+    assert_eq!(p.block("P1")["mode"], "fold");
+    assert_eq!(p.prism().unwrap().use_mode(), RightUse::Fold);
+    let mut s = p.prism().unwrap();
+    s.mode = Some(RightUse::Retro);
+    p.set_prism(&s);
+    assert!(p.block("P1").get("mode").is_none(), "{}", p.block("P1"));
+    assert_eq!(p.prism().unwrap().use_mode(), RightUse::Retro);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// 試験だけ: パネルが返した編集を文書に当てる（GUI と同じ操作、[`ComboDoc::apply_cat`]）
 fn flush(b: &mut Browser, d: &mut ComboDoc) {
     for e in std::mem::take(&mut b.edits) {

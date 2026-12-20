@@ -1,5 +1,5 @@
 //! プリズムのブロック（`"type": "prism"`）: 直角プリズム・ダハ（直交 2 枚鏡）・コーナーキューブ・ナイフエッジの
-//! 直角プリズムミラー。
+//! 直角プリズムミラー・斜面の外側が鏡の直角プリズムミラー。
 //!
 //! 形はブロックの座標（入る光軸が +z、原点は光軸がブロックに入る基準の点）に固定し、光が当たる面を順に座標ブレークで
 //! その位置へ移して足す（BS と同じ）。
@@ -43,6 +43,8 @@ pub enum PrismKind {
     CornerCube,
     /// ナイフエッジの直角プリズムミラー: 2 つの脚の面の外側が鏡で、稜が光に向く。当たった側の面で 90° 曲げる
     KnifeEdge,
+    /// 斜面の外側が鏡の直角プリズムミラー: 斜面の外側で 90° 曲げる（光はプリズムに入らない）。光軸は斜面の中心に当たる
+    HypotenuseMirror,
 }
 
 /// 直角プリズムの使い方
@@ -62,23 +64,24 @@ pub struct PrismSpec {
     /// 種類（省略は `right_angle`）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub kind: PrismKind,
-    /// 寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径
+    /// 寸法 [mm]: 直角プリズム・ダハ・ナイフエッジ・斜面の鏡は脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub size: f64,
-    /// 稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ。0 か省略で size と同じ）
+    /// 稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ・斜面の鏡。0 か省略で size と同じ）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub length: f64,
     /// コーナーキューブの入口の面（中空では縁の面）から頂点までの深さ [mm]。0 か省略で size/√2（入口の円が 3 面の
     /// 縁の三角形に内接する深さ）。それより浅くはできない
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub depth: f64,
-    /// 硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジは書けない）
+    /// 硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub glass: String,
-    /// 直角プリズムの使い方（fold・retro）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub mode: RightUse,
-    /// 形を光軸のまわりに回す角 [deg]。0 では、直角プリズム（fold）・ナイフエッジは y–z の面の中で曲げ、ダハ・
+    /// 直角プリズムの使い方（fold・retro）。省くと fold、カタログのプリズム（`source`）では品に書いた使い方
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "RightUse")]
+    pub mode: Option<RightUse>,
+    /// 形を光軸のまわりに回す角 [deg]。0 では、直角プリズム（fold）・ナイフエッジ・斜面の鏡は y–z の面の中で曲げ、ダハ・
     /// 直角プリズム（retro）の稜は x に平行、コーナーキューブの稜の 1 本（面 b と c の間）は y–z の面の −y の側
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub roll: f64,
@@ -91,14 +94,14 @@ pub struct PrismSpec {
     /// 通った光線に従う（遅延線で V ブロックの片側に当てるなど）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub offset: [f64; 2],
-    /// 反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジは理想の鏡
+    /// 反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジ・斜面の鏡は理想の鏡
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub coat: String,
     /// 透過する面の膜の既定（空なら膜なし）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ar: String,
     /// 面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か
-    /// hyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）
+    /// hyp・a・b（retro）、斜面の鏡は hyp。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faces: BTreeMap<String, String>,
     /// 反射面の順（面の名前を当たる順に並べる、例 "bca"）。省くと光軸が通る順
@@ -198,6 +201,11 @@ fn det(m: &M3) -> f64 {
 }
 
 impl PrismSpec {
+    /// 直角プリズムの使い方（省けば fold）
+    pub fn use_mode(&self) -> RightUse {
+        self.mode.unwrap_or_default()
+    }
+
     /// 形の座標 → ブロックの座標: p ↦ m·p + o（`roll` → `rotate` の x → y → `offset`）
     fn shape(&self) -> (M3, V3) {
         let m = mm(
@@ -219,7 +227,7 @@ impl PrismSpec {
         match self.kind {
             PrismKind::RightAngle => true,
             PrismKind::CornerCube => !self.glass.is_empty(),
-            PrismKind::Roof | PrismKind::KnifeEdge => false,
+            PrismKind::Roof | PrismKind::KnifeEdge | PrismKind::HypotenuseMirror => false,
         }
     }
 
@@ -234,9 +242,9 @@ impl PrismSpec {
 
     /// 反射面の名前（順に書ける面）
     fn mirrors(&self) -> &'static [&'static str] {
-        match (self.kind, self.mode) {
+        match (self.kind, self.use_mode()) {
             (PrismKind::CornerCube, _) => &["a", "b", "c"],
-            (PrismKind::RightAngle, RightUse::Fold) => &["hyp"],
+            (PrismKind::RightAngle, RightUse::Fold) | (PrismKind::HypotenuseMirror, _) => &["hyp"],
             (PrismKind::RightAngle, RightUse::Retro) | (PrismKind::Roof, _) => &["a", "b"],
             (PrismKind::KnifeEdge, _) => &["a", "b"],
         }
@@ -250,14 +258,17 @@ impl PrismSpec {
             PrismKind::CornerCube => vec!["a", "b", "c"],
             PrismKind::RightAngle => vec!["in", "hyp", "out", "a", "b"],
             PrismKind::Roof | PrismKind::KnifeEdge => vec!["a", "b"],
+            PrismKind::HypotenuseMirror => vec!["hyp"],
         }
     }
 
     /// 順を選べる（同じ光線になる順が 2 つ以上ある）か
     fn ordered(&self) -> bool {
         !matches!(
-            (self.kind, self.mode),
-            (PrismKind::RightAngle, RightUse::Fold) | (PrismKind::KnifeEdge, _)
+            (self.kind, self.use_mode()),
+            (PrismKind::RightAngle, RightUse::Fold)
+                | (PrismKind::KnifeEdge, _)
+                | (PrismKind::HypotenuseMirror, _)
         )
     }
 
@@ -277,9 +288,12 @@ impl PrismSpec {
             PrismKind::Roof | PrismKind::KnifeEdge if !self.glass.is_empty() => {
                 return e("a roof or knife-edge mirror has no glass (it reflects on the outside)")
             }
+            PrismKind::HypotenuseMirror if !self.glass.is_empty() => return e(
+                "a hypotenuse mirror has no glass (it reflects on the outside of the hypotenuse)",
+            ),
             _ => {}
         }
-        if self.kind != PrismKind::RightAngle && self.mode != RightUse::Fold {
+        if self.kind != PrismKind::RightAngle && self.use_mode() != RightUse::Fold {
             return e("mode is only for a right-angle prism");
         }
         if self.kind == PrismKind::CornerCube {
@@ -380,7 +394,7 @@ impl PrismSpec {
         let a = self.size;
         let l = self.len();
         let ex = [1.0, 0.0, 0.0];
-        let (through, mirrors) = match (self.kind, self.mode) {
+        let (through, mirrors) = match (self.kind, self.use_mode()) {
             (PrismKind::CornerCube, _) => {
                 let h = self.depth();
                 let apex = [0.0, 0.0, h];
@@ -496,6 +510,17 @@ impl PrismSpec {
                 };
                 (vec![], vec![leg(1.0, "a"), leg(-1.0, "b")])
             }
+            (PrismKind::HypotenuseMirror, _) => {
+                // 斜面は原点が中心で法線 (0, 1, −1)/√2（光の来る側、+y へ曲げる）。立体は斜面の後ろ（z ≥ y）
+                let hyp = Face {
+                    o: [0.0; 3],
+                    r: frame(scale(ex, -1.0), [0.0, s2, s2]),
+                    ap: rect(0.5 * l, a * s2, 0.0, 0.0),
+                    semi: (0.25 * l * l + 0.5 * a * a).sqrt(),
+                    name: "hyp",
+                };
+                (vec![], vec![hyp])
+            }
         };
         let (rz, off) = self.shape();
         let place = |f: Face| Face {
@@ -534,7 +559,7 @@ impl PrismSpec {
             ]
         };
         let below = half([0.0, 0.0, -1.0], 0.0);
-        match (self.kind, self.mode) {
+        match (self.kind, self.use_mode()) {
             (PrismKind::CornerCube, _) => {
                 let h = self.depth();
                 let apex = [0.0, 0.0, h];
@@ -598,6 +623,17 @@ impl PrismSpec {
                 cuts.extend(ends);
                 (cuts, Vec::new())
             }
+            (PrismKind::HypotenuseMirror, _) => {
+                // 斜面 z = y（端は ±(0, a/2, a/2)）の後ろ、脚の面 z = a/2 と y = −a/2
+                let h = 0.5 * a;
+                let mut cuts = vec![
+                    half([0.0, 1.0, -1.0], 0.0),
+                    half([0.0, 0.0, 1.0], h),
+                    half([0.0, -1.0, 0.0], h),
+                ];
+                cuts.extend(ends);
+                (cuts, Vec::new())
+            }
         }
     }
 
@@ -611,14 +647,18 @@ impl PrismSpec {
             .collect()
     }
 
-    /// 描く形（ブロックの座標の凸な立体の頂点と硝材の並び）: 中実は立体 1 つ、中空は反射面ごとの板（厚さは寸法の
-    /// 1/20、光の来ない側へ）
+    /// 描く形（ブロックの座標の凸な立体の頂点と硝材の並び）: 中実と斜面の鏡は立体 1 つ、ほかの中空は反射面ごとの板
+    /// （厚さは寸法の 1/20、光の来ない側へ）
     fn drawn_pieces(&self) -> Vec<(Vec<V3>, String, &'static str)> {
         let cuts = self.block_cuts();
         let size = self.size.max(self.len());
         let all = crate::solid::solid_vertices(&cuts, size);
         if self.solid() {
             return vec![(all, self.glass.clone(), "")];
+        }
+        // 斜面の鏡は光の入らない立体 1 つ（鏡の色で描く）
+        if self.kind == PrismKind::HypotenuseMirror {
+            return vec![(all, String::new(), "")];
         }
         let c = scale(
             all.iter().fold([0.0; 3], |a, &p| add(a, p)),

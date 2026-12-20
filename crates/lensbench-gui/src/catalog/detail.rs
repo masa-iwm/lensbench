@@ -136,6 +136,9 @@ fn prism_detail(r: &LensRow) -> String {
             &[&kind, &fmt_num(s.size), &fmt_num(len)],
         )
     }];
+    if let Some(m) = s.mode {
+        v.push(crate::combo::prism_fields::use_label(m).to_string());
+    }
     if !s.glass.is_empty() {
         v.push(trf("glass {}", &[&s.glass]));
     } else if s.kind == PrismKind::CornerCube {

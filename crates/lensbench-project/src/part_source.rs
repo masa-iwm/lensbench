@@ -315,7 +315,8 @@ fn fill(
                 })?;
                 item_cats(&src, env, cats)?;
                 placed_item(&env.base, env, &src, coats)?;
-                body.mode = use_.mode;
+                // 使い方を書かなければ品の使い方（斜面から入る品は retro など）
+                body.mode = use_.mode.or(body.mode);
                 body.roll = use_.roll;
                 body.rotate = use_.rotate;
                 body.offset = use_.offset;

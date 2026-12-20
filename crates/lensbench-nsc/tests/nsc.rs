@@ -737,6 +737,11 @@ fn prisms_as_solids_match_the_sequential_passes() {
             r#"{"type": "prism", "kind": "knife_edge", "size": 10, "offset": [0, -4]}"#,
             30.0,
         ),
+        (
+            "hypotenuse mirror",
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "length": 12}"#,
+            30.0,
+        ),
     ];
     for (label, prism, back, glrs) in cases.iter().map(|&(l, p, b)| (l, p, b, false)).chain([(
         "solid corner cube with glrs",

@@ -158,6 +158,14 @@ fn folds_turn_the_axis() {
             r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "roll": 90}"#,
             [-1.0, 0.0, 0.0],
         ),
+        (
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 20}"#,
+            [0.0, 1.0, 0.0],
+        ),
+        (
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 20, "roll": 90}"#,
+            [-1.0, 0.0, 0.0],
+        ),
     ] {
         let s = sys(&project("[[0, 0]]", b));
         let (p, k) = ray(&s, 0, 0.0, 0.0, None);
@@ -180,6 +188,7 @@ fn rotate_turns_the_axis_with_the_shape() {
         r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "roll": 90, "rotate": [5, -7]}"#,
         r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "glass": "N-BK7", "size": 20, "rotate": [4, 6]}"#,
         r#"{"type": "prism", "kind": "knife_edge", "size": 20, "offset": [0, -5], "rotate": [8, 3]}"#,
+        r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 20, "rotate": [8, 3]}"#,
         r#"{"type": "prism", "kind": "roof", "size": 20, "offset": [0, 3], "rotate": [3, 4]}"#,
         r#"{"type": "prism", "kind": "corner_cube", "size": 20, "rotate": [5, 5]}"#,
         r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "rotate": [10, 0]},
@@ -195,7 +204,9 @@ fn rotate_turns_the_axis_with_the_shape() {
         let z = lensbench_core::math::col(&f.r, 2);
         assert!(norm(cross(k, z)) < 1e-12, "{b}: {k:?} {z:?}");
         // 曲げる形（fold・ナイフエッジ）は、回さない形と出る向きが違う（回した分だけ光軸が回る。往復は入りの逆に戻る）
-        let bends = b.contains("knife_edge") || (b.contains("right_angle") && !b.contains("retro"));
+        let bends = b.contains("knife_edge")
+            || b.contains("hypotenuse_mirror")
+            || (b.contains("right_angle") && !b.contains("retro"));
         if bends && !b.contains("back") {
             let a = b.find(r#", "rotate""#).unwrap();
             let e = a + b[a..].find(']').unwrap() + 1;
@@ -893,4 +904,82 @@ fn right_angle_legs_take_both_names() {
     let t = 4.0 * n / (1.0 + n).powi(2);
     let r = power("retro");
     assert!((r - 0.25 * t * t).abs() < 1e-4, "{r}");
+}
+
+/// 斜面の外側が鏡の直角プリズムミラー（`hypotenuse_mirror`）: 光はプリズムに入らず、斜面の外側の鏡 1 面だけで曲げる
+/// （硝材の面が無い）。光軸は斜面の中心に当たり、斜面の幅は脚の √2 倍（縁の光線も当たる）。硝材は書けない
+#[test]
+fn hypotenuse_mirror_reflects_outside() {
+    let b = r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "length": 12}"#;
+    let s = sys(&project("[[0, 0]]", b));
+    let mirrors: Vec<_> = s.surfaces.iter().filter(|q| q.is_mirror()).collect();
+    assert_eq!(mirrors.len(), 1);
+    // 絞りの後は空気だけ（硝材へ入らない）
+    assert!(
+        s.surfaces
+            .iter()
+            .all(|q| !format!("{:?}", q.mat).contains("BK7")),
+        "{:?}",
+        s.surfaces
+    );
+    // 光軸が斜面に当たる点は斜面の中心（像面の光軸は +y へ、入りの光軸の上 z = 30 で曲がる）
+    let (p, k) = ray(&s, 0, 0.0, 0.0, None);
+    assert!(norm(sub(k, [0.0, 1.0, 0.0])) < 1e-12, "{k:?}");
+    assert!(
+        (p[2] - 30.0).abs() < 1e-9 && (p[1] - 40.0).abs() < 1e-9,
+        "{p:?}"
+    );
+    // 硝材は書けない、使い方（mode）も書けない
+    for (b, want) in [
+        (
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "glass": "N-BK7"}"#,
+            "a hypotenuse mirror has no glass",
+        ),
+        (
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "mode": "retro"}"#,
+            "mode is only for a right-angle prism",
+        ),
+    ] {
+        let e = expand(&project("[[0, 0]]", b), &env(), &ExpandOpts::default())
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(e.contains(want), "{b}: {e}");
+    }
+}
+
+/// カタログのプリズムの使い方: 品に書いた `mode`（斜面から入る品の retro）が既定で、ブロックに書けば上書き。品に
+/// 書かなければ fold
+#[test]
+fn catalog_prism_mode_defaults_to_the_item() {
+    let dir = std::env::temp_dir().join(format!("lensbench-itemmode-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat = dir.join("cat.json");
+    std::fs::write(
+        &cat,
+        serde_json::json!({"version": 1, "vendor": "T", "items": {
+            "RE": {"glass_catalogs": ["SCHOTT"], "kind": "prism",
+                   "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7", "mode": "retro"}]},
+            "RA": {"glass_catalogs": ["SCHOTT"], "kind": "prism",
+                   "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7"}]}
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    let path = cat.display().to_string().replace('\\', "/");
+    let back = [0.0, 0.0, -1.0];
+    let fold = [0.0, 1.0, 0.0];
+    for (item, mode, want) in [
+        ("RE", "", back),
+        ("RE", r#", "mode": "fold""#, fold),
+        ("RA", "", fold),
+        ("RA", r#", "mode": "retro""#, back),
+    ] {
+        let b = format!(
+            r#"{{"type": "prism", "id": "P", "source": {{"user": {{"path": "{path}", "item": "{item}"}}}}{mode}}}"#
+        );
+        let (_, k) = ray(&sys(&project("[[0, 0]]", &b)), 0, 0.0, 0.0, None);
+        assert!(norm(sub(k, want)) < 1e-12, "{b}: {k:?}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }

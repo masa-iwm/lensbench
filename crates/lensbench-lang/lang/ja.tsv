@@ -1956,6 +1956,7 @@ size must be positive	size は正の数にしてください
 length must be positive	length は正の数にしてください
 a right-angle prism needs glass	直角プリズムには glass が必要です
 a roof or knife-edge mirror has no glass (it reflects on the outside)	ダハ・ナイフエッジのミラーは glass を持ちません（外側で反射します）
+a hypotenuse mirror has no glass (it reflects on the outside of the hypotenuse)	斜面のミラーは glass を持ちません（斜面の外側で反射します）
 mode is only for a right-angle prism	mode は直角プリズムにだけ書けます
 depth must be at least size/√2 = {min} (the circle must fit in the three faces)	depth は size/√2 = {min} 以上にしてください（入口の円が 3 面に収まる深さ）
 depth is only for a corner cube	depth はコーナーキューブにだけ書けます

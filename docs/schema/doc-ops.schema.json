@@ -904,7 +904,7 @@
               "type": "boolean"
             },
             "coat": {
-              "description": "反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジは理想の鏡",
+              "description": "反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジ・斜面の鏡は理想の鏡",
               "type": "string"
             },
             "decenter": {
@@ -931,11 +931,11 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）",
+              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro）、斜面の鏡は hyp。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）",
               "type": "object"
             },
             "glass": {
-              "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジは書けない）",
+              "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
               "type": "string"
             },
             "id": {
@@ -950,14 +950,13 @@
             },
             "length": {
               "default": 0.0,
-              "description": "稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ。0 か省略で size と同じ）",
+              "description": "稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ・斜面の鏡。0 か省略で size と同じ）",
               "format": "double",
               "type": "number"
             },
             "mode": {
               "$ref": "#/$defs/RightUse",
-              "default": "fold",
-              "description": "直角プリズムの使い方（fold・retro）"
+              "description": "直角プリズムの使い方（fold・retro）。省くと fold、カタログのプリズム（`source`）では品に書いた使い方"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
@@ -989,7 +988,7 @@
             },
             "roll": {
               "default": 0.0,
-              "description": "形を光軸のまわりに回す角 [deg]。0 では、直角プリズム（fold）・ナイフエッジは y–z の面の中で曲げ、ダハ・\n直角プリズム（retro）の稜は x に平行、コーナーキューブの稜の 1 本（面 b と c の間）は y–z の面の −y の側",
+              "description": "形を光軸のまわりに回す角 [deg]。0 では、直角プリズム（fold）・ナイフエッジ・斜面の鏡は y–z の面の中で曲げ、ダハ・\n直角プリズム（retro）の稜は x に平行、コーナーキューブの稜の 1 本（面 b と c の間）は y–z の面の −y の側",
               "format": "double",
               "type": "number"
             },
@@ -1009,7 +1008,7 @@
             },
             "size": {
               "default": 0.0,
-              "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
+              "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジ・斜面の鏡は脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
               "format": "double",
               "type": "number"
             },
@@ -2977,6 +2976,11 @@
         {
           "const": "knife_edge",
           "description": "ナイフエッジの直角プリズムミラー: 2 つの脚の面の外側が鏡で、稜が光に向く。当たった側の面で 90° 曲げる",
+          "type": "string"
+        },
+        {
+          "const": "hypotenuse_mirror",
+          "description": "斜面の外側が鏡の直角プリズムミラー: 斜面の外側で 90° 曲げる（光はプリズムに入らない）。光軸は斜面の中心に当たる",
           "type": "string"
         }
       ]

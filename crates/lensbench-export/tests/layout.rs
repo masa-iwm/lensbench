@@ -1025,6 +1025,12 @@ fn prisms_draw_their_real_shapes() {
             2,
             None,
         ),
+        // 斜面の外側が鏡: 光の入らない三角柱 1 つを鏡の色で
+        (
+            r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "length": 12}"#,
+            1,
+            Some(0.5 * 10.0 * 10.0 * 12.0),
+        ),
     ];
     // 戻る鏡（`back`）の後ろでもう 1 度通る面も、プリズムの形に入る（円板として重ねて描かない）
     for ((prism, pieces, volume), back) in cases.iter().flat_map(|&c| [(c, false), (c, true)]) {
@@ -1059,7 +1065,11 @@ fn prisms_draw_their_real_shapes() {
         );
         for sd in sc.solids.iter().filter(|x| x.poly.is_some()) {
             let poly = sd.poly.as_ref().unwrap();
-            assert_eq!(sd.kind == SolidKind::Mirror, pieces > 1, "{prism}");
+            assert_eq!(
+                sd.kind == SolidKind::Mirror,
+                pieces > 1 || prism.contains("hypotenuse_mirror"),
+                "{prism}"
+            );
             let o = Options3D::default();
             let one = scene::Scene {
                 solids: vec![sd.clone()],
