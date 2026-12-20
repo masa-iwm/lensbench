@@ -1,1 +1,0 @@
-- `.zmx` の GRIN の面 Gradient 5（`GRINSUR5`）を読み書きし、追跡する。基準波長の屈折率 n0 + Nr2 r² + Nr4 r⁴ + Nz1 z + Nz2 z² + Nz3 z³ + Nz4 z⁴ に、Gradium と同じ SGRIN.DAT の分散（名前は `GLAS` の欄）。媒質の中は Gradium・Gradient 9 と同じく収束した数値積分、近軸は小さい実光線の極限。玉の反転（分布の z の原点を出口へ移す）、プロジェクト・システムファイル・カタログの品の面の媒質（`grin` の `Grad5`）にも書ける。X・Y Tangent（PARM 9・10）が 0 でない面は読まない
