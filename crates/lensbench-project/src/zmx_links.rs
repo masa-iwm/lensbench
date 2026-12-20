@@ -237,7 +237,7 @@ fn item_coating_file(
         }
         if !it.unmodeled.is_empty() {
             warn.push(Note::new(NoteKind::Coating, None, format!(
-                "{}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated",
+                "{}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated (a mirror face becomes an ideal mirror, reflectance 1)",
                 it.label, it.unmodeled
             )));
         }

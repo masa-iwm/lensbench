@@ -244,7 +244,11 @@ impl Cam {
     /// 1 フレームの操作を当てる（[`Cam::track`] の後に呼ぶ）。`size` は図の大きさ [px]
     pub fn apply(&mut self, nav: &Nav3, sc: &Scene3, size: [f32; 2]) {
         let base = self.scale(inner(size), sc.half, sc.radius) / self.zoom;
-        let per_px = 1.0 / (base * self.zoom * sc.radius);
+        // 図が余白だけの大きさ（倍率 0）のときは動かさない（0 で割って pan が inf・NaN になるのを避ける）
+        let per_px = match base * self.zoom * sc.radius {
+            k if k > 0.0 && k.is_finite() => 1.0 / k,
+            _ => 0.0,
+        };
         match nav.drag {
             Some(d) if nav.drag_pans => {
                 self.pan = [self.pan[0] + d[0] * per_px, self.pan[1] + d[1] * per_px];
@@ -739,5 +743,39 @@ mod tests {
         );
         assert_eq!((p.yaw, p.zoom, p.pan), (c0.yaw, 1.0, [0.0; 2]));
         assert!(p.fit.is_some());
+    }
+
+    #[test]
+    fn pan_on_a_tiny_view_stays_finite() {
+        let sc = Scene3 {
+            half: [1.0, 1.0, 1.0],
+            radius: 1.0,
+            ..Default::default()
+        };
+        for size in [[32.0, 32.0], [10.0, 400.0], [0.0, 0.0]] {
+            let mut cam = Cam::default();
+            cam.apply(
+                &Nav3 {
+                    drag: Some([10.0, 5.0]),
+                    drag_pans: true,
+                    ..Nav3::default()
+                },
+                &sc,
+                size,
+            );
+            cam.apply(
+                &Nav3 {
+                    shift: [3.0, 3.0],
+                    ..Nav3::default()
+                },
+                &sc,
+                size,
+            );
+            assert!(
+                cam.pan.iter().all(|v| v.is_finite()),
+                "{size:?} {:?}",
+                cam.pan
+            );
+        }
     }
 }
