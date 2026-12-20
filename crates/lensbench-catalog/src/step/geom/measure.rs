@@ -31,6 +31,8 @@ const MIN_THREAD_MM: f64 = 0.5;
 pub const HOLD_BELOW_MM: f64 = 0.5;
 /// 保持径の手がかりに合う穴の、素子径より太い側の幅 [mm]（[`HOLD_BELOW_MM`]）
 pub const HOLD_ABOVE_MM: f64 = 2.6;
+/// 最大の円の軸の穴がどれもこの割合より細ければ（素子の径に対して）、直交する穴も光軸に試す（[`measure`]）
+const THIN_BORE: f64 = 0.8;
 
 /// 径 `d` [mm] の穴が、素子径 `hold` [mm] の素子を保持する穴の幅に入るか
 fn hold_fits(d: f64, hold: f64) -> bool {
@@ -316,8 +318,44 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     }
     // 最大の円の軸で機構部品に読めた品（その軸に穴のあるマウント・ケージキューブ）は、直交する穴（キューブの横の
     // ポートなど）を光軸にしない。ポストは軸に穴が無いので機構部品に読めない
-    if first.mech {
-        return Ok(first);
+    // 最大の円と関係のない穴（最大の円が調整ねじのつまみ・受けの玉の座など別の部品の円のキネマティックマウント）。
+    // ほかのどの候補にも合う穴が無いときだけ、最大の円の軸に平行な穴を、最大の円の中心から穴の軸までの近い順に試す
+    // （平行でない円の外の穴は、45° のマウント・つまみの穴なので使わない）
+    let outside = |cands: &[HoldCandidate]| -> Res<Option<Measure>> {
+        let Some(mut m) = hold_axis(&cx, &geos, &all, cands.to_vec(), h, &first)? else {
+            return Ok(None);
+        };
+        if !fits(&m) {
+            return Ok(None);
+        }
+        let say = format!(
+            "the optical axis is the bore fitting the element of diameter {} mm, away from the largest circle (a circle of another part such as an adjuster)",
+            super::fmt(h)
+        );
+        m.note = if m.note.is_empty() {
+            say
+        } else {
+            format!("{}. {say}", m.note)
+        };
+        Ok(Some(m))
+    };
+    let line_dist = |c: V3, a: V3| {
+        let off = sub(o, c);
+        dot(off, off).sub_sq(dot(off, a).powi(2)).sqrt()
+    };
+    let rest = inner(&|c, a| {
+        (dot(a, axis).abs() > PARALLEL_COS && line_dist(c, a) > rmax * (1.0 + SAME_REL))
+            .then(|| line_dist(c, a))
+    });
+    // ただし最大の円の軸の穴がどれも素子の径の THIN_BORE 倍より細い品（ポストのねじ穴・調整ねじの穴を穴に読む、ポストの
+    // 上のホルダー）は直交する穴も試す（素子の径に遠く及ばない穴の軸は光軸でない。ケージキューブの光軸の穴は素子の
+    // 径の 9 割ほどあり、横のポートを試さない）
+    let thin = first
+        .frame
+        .as_ref()
+        .is_some_and(|f| f.bores.iter().all(|b| b.diameter < THIN_BORE * h));
+    if first.mech && !thin {
+        return Ok(outside(&rest)?.unwrap_or(first));
     }
     // 平行な穴に合うものが無ければ、最大の円の軸に直交し、その軸との距離が最大の円の半径以内の穴（ポストの上の
     // レンズホルダー。最大の円はポストで、光軸はそれに直交する）を、ポストの軸に近い順に試す
@@ -342,7 +380,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
             m
         }
         Some(m) => m,
-        None => first,
+        None => outside(&rest)?.unwrap_or(first),
     })
 }
 

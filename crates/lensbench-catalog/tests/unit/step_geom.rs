@@ -1003,3 +1003,255 @@ fn threaded_bore_drawn_without_a_cylinder() {
         assert_eq!(s.retaining_rings[0].inner_diameter, 22.9108);
     }
 }
+
+/// 縁の辺の並び（FACE_OUTER_BOUND → EDGE_LOOP → ORIENTED_EDGE）で面を書く。`edges` は (辺の番号, たどる向きが辺の向きか)。
+/// 返すのは面の番号
+fn bounded_face(d: &mut String, id: &mut u32, edges: &[(u32, bool)], surface: u32) -> String {
+    let n = *id;
+    let oes: Vec<String> = edges
+        .iter()
+        .enumerate()
+        .map(|(i, (e, fwd))| {
+            *d += &format!(
+                "#{}=ORIENTED_EDGE('',*,*,#{e},.{}.);\n",
+                n + i as u32,
+                if *fwd { "T" } else { "F" }
+            );
+            format!("#{}", n + i as u32)
+        })
+        .collect();
+    let m = n + edges.len() as u32;
+    *d += &format!(
+        "#{m}=EDGE_LOOP('',({}));\n#{}=FACE_OUTER_BOUND('',#{m},.T.);\n#{}=ADVANCED_FACE('',(#{}),#{surface},.T.);\n",
+        oes.join(","),
+        m + 1,
+        m + 2,
+        m + 1
+    );
+    *id += 20;
+    format!("#{}", m + 2)
+}
+
+/// B スプラインで描いた円柱の帯（中心 (x, y)、z の範囲、半径）。縁は両端の円と継ぎ目の線で、外向きの法線が軸を向く
+/// （`inward`）かは縁をたどる向きだけで書く（面の形の向きは見ない）
+fn spline_band(
+    d: &mut String,
+    id: &mut u32,
+    c: (f64, f64),
+    z: (f64, f64),
+    r: f64,
+    inward: bool,
+) -> String {
+    let n = *id;
+    let (x, y) = c;
+    *d += &format!(
+        "#{a}=CARTESIAN_POINT('',({x},{y},{z0}));\n#{b}=AXIS2_PLACEMENT_3D('',#{a},#1,#2);\n\
+#{c}=CARTESIAN_POINT('',({x},{y},{z1}));\n#{e}=AXIS2_PLACEMENT_3D('',#{c},#1,#2);\n\
+#{f}=CIRCLE('',#{b},{r});\n#{g}=CIRCLE('',#{e},{r});\n\
+#{p0}=CARTESIAN_POINT('',({xr},{y},{z0}));\n#{v0}=VERTEX_POINT('',#{p0});\n\
+#{p1}=CARTESIAN_POINT('',({xr},{y},{z1}));\n#{v1}=VERTEX_POINT('',#{p1});\n\
+#{e0}=EDGE_CURVE('',#{v0},#{v0},#{f},.T.);\n#{e1}=EDGE_CURVE('',#{v1},#{v1},#{g},.T.);\n\
+#{lv}=VECTOR('',#1,1.);\n#{ln}=LINE('',#{p0},#{lv});\n#{es}=EDGE_CURVE('',#{v0},#{v1},#{ln},.T.);\n\
+#{s}=B_SPLINE_SURFACE_WITH_KNOTS('',1,1,((#{p0},#{p1}),(#{p0},#{p1})),.UNSPECIFIED.,.F.,.F.,.F.,(2,2),(2,2),(0.,1.),(0.,1.),.UNSPECIFIED.);\n",
+        z0 = z.0,
+        z1 = z.1,
+        xr = x + r,
+        a = n,
+        b = n + 1,
+        c = n + 2,
+        e = n + 3,
+        f = n + 4,
+        g = n + 5,
+        p0 = n + 6,
+        v0 = n + 7,
+        p1 = n + 8,
+        v1 = n + 9,
+        e0 = n + 10,
+        e1 = n + 11,
+        lv = n + 12,
+        ln = n + 13,
+        es = n + 14,
+        s = n + 15,
+    );
+    *id += 20;
+    // 外向きの法線が軸から離れる帯は、下の円を軸の周りに正の向きにたどる（面は縁の左）
+    bounded_face(
+        d,
+        id,
+        &[
+            (n + 10, !inward),
+            (n + 14, true),
+            (n + 11, inward),
+            (n + 14, false),
+        ],
+        n + 15,
+    )
+}
+
+/// 面を全部 B スプラインにし、組立の部品を 1 つの面のモデル（SHELL_BASED_SURFACE_MODEL）の閉じた殻として書き出した
+/// STEP: 殻ごとに部品とし、縁の円で円柱を読む（内壁か外壁かは縁をたどる向き）
+#[test]
+fn spline_cylinders_in_a_shell_model() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    // 枠: 外径 30・長さ 10、z 0〜2 は開口 Ø22、z 2〜10 は素子（25.4）の入る Ø25.5
+    let frame = [
+        spline_band(&mut d, &mut id, (0.0, 0.0), (0.0, 10.0), 15.0, false),
+        spline_band(&mut d, &mut id, (0.0, 0.0), (0.0, 2.0), 11.0, true),
+        spline_band(&mut d, &mut id, (0.0, 0.0), (2.0, 10.0), 12.75, true),
+    ];
+    // 離れた所の別の部品（ねじ）
+    let screw = [spline_band(
+        &mut d,
+        &mut id,
+        (40.0, 0.0),
+        (0.0, 6.0),
+        1.5,
+        false,
+    )];
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=CLOSED_SHELL('',({}));\n#902=SHELL_BASED_SURFACE_MODEL('',(#900,#901));\nENDSEC;\n",
+        frame.join(","),
+        screw.join(",")
+    );
+    let s = lensbench_catalog::step::read_step(&d, Some(25.4)).unwrap();
+    assert!(s.mech, "{s:?}");
+    assert!(s.note.starts_with("measured 2 solids"), "{}", s.note);
+    let f = s.frame.unwrap();
+    assert_eq!(f.outer_diameter, 30.0, "{f:?}");
+    assert_eq!(f.length, 10.0, "{f:?}");
+    assert_eq!(
+        f.bores
+            .iter()
+            .map(|b| (b.z0, b.z1, b.diameter))
+            .collect::<Vec<_>>(),
+        [(0.0, 2.0, 22.0), (2.0, 10.0, 25.5)]
+    );
+    assert_eq!(f.holds.unwrap().diameter, 25.5);
+}
+
+/// 縁に円のほかの辺（線・B スプライン）を持つ面（ねじの山の螺旋の面）は、縁の円が 1 つでも光軸をふさぐ面（ガラスの面）に
+/// しない（枠とガラスが 1 つの立体と読み、機構部品にならなかった）
+#[test]
+fn thread_flank_is_not_a_glass_face() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    let mut fs = vec![
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 10.0), 15.0, false),
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 10.0), 12.75, true),
+    ];
+    // ねじの山の面 2 つ（z 1 と 3 の Ø24 の円と、山に沿う線を縁に持つ B スプラインの面）
+    for (k, z) in [1.0, 3.0].into_iter().enumerate() {
+        let n = 600 + 40 * k as u32;
+        d += &format!(
+            "#{a}=CARTESIAN_POINT('',(0.,0.,{z}));\n#{b}=AXIS2_PLACEMENT_3D('',#{a},#1,#2);\n#{c}=CIRCLE('',#{b},12.);\n\
+#{p0}=CARTESIAN_POINT('',(12.,0.,{z}));\n#{v0}=VERTEX_POINT('',#{p0});\n\
+#{p1}=CARTESIAN_POINT('',(12.,0.,{z1}));\n#{v1}=VERTEX_POINT('',#{p1});\n\
+#{ec}=EDGE_CURVE('',#{v0},#{v0},#{c},.T.);\n#{lv}=VECTOR('',#1,1.);\n#{ln}=LINE('',#{p0},#{lv});\n\
+#{el}=EDGE_CURVE('',#{v0},#{v1},#{ln},.T.);\n\
+#{s}=B_SPLINE_SURFACE_WITH_KNOTS('',1,1,((#{p0},#{p1}),(#{p0},#{p1})),.UNSPECIFIED.,.F.,.F.,.F.,(2,2),(2,2),(0.,1.),(0.,1.),.UNSPECIFIED.);\n",
+            z1 = z + 1.0,
+            a = n,
+            b = n + 1,
+            c = n + 2,
+            p0 = n + 3,
+            v0 = n + 4,
+            p1 = n + 5,
+            v1 = n + 6,
+            ec = n + 7,
+            lv = n + 8,
+            ln = n + 9,
+            el = n + 10,
+            s = n + 11,
+        );
+        let mut fid = n + 20;
+        fs.push(bounded_face(
+            &mut d,
+            &mut fid,
+            &[(n + 7, true), (n + 10, true)],
+            n + 11,
+        ));
+    }
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+        fs.join(",")
+    );
+    for hold in [None, Some(25.4)] {
+        let s = lensbench_catalog::step::read_step(&d, hold).unwrap();
+        assert!(s.mech && !s.merged, "{s:?}");
+        assert_eq!(s.frame.unwrap().holds.unwrap().diameter, 25.5);
+    }
+}
+
+/// キネマティックマウントで最大の円が別の部品（調整ねじのつまみ）のとき: その円の中に合う穴が無ければ、円の外の
+/// 平行な合う穴を光軸にする
+#[test]
+fn hold_hint_takes_a_bore_away_from_the_largest_circle() {
+    let step = solids(&[
+        // 前の板: 素子（12.7）の入る Ø13.9 と、奥の縁 Ø10.9（つまみの軸から 30 mm）
+        &[
+            (30.0, 0.0, 0.0, 5.0, 6.95, true),
+            (30.0, 0.0, 5.0, 20.0, 5.45, true),
+        ],
+        // 調整ねじのつまみ: 外径 16（最大の円）、ねじの穴 Ø11
+        &[
+            (0.0, 0.0, -5.0, 20.0, 8.0, false),
+            (0.0, 0.0, -5.0, 20.0, 5.5, true),
+        ],
+    ]);
+    let plain = lensbench_catalog::step::read_step(&step, None).unwrap();
+    assert_eq!(plain.frame.unwrap().bores[0].diameter, 11.0);
+    let s = lensbench_catalog::step::read_step(&step, Some(12.7)).unwrap();
+    assert!(s.mech, "{s:?}");
+    assert!(
+        s.note.contains("away from the largest circle"),
+        "{}",
+        s.note
+    );
+    let f = s.frame.unwrap();
+    assert_eq!(f.holds.unwrap().diameter, 13.9, "{f:?}");
+    assert_eq!(
+        f.bores.iter().map(|b| b.diameter).collect::<Vec<_>>(),
+        [13.9, 10.9]
+    );
+    // 品の保持径を手がかりにしても同じ
+    assert_eq!(
+        lensbench_catalog::step::read_step(&step, Some(13.9))
+            .unwrap()
+            .frame
+            .unwrap(),
+        f
+    );
+}
+
+/// ポストの軸に素子よりずっと細い穴（ポストのねじ穴）があって機構部品に読めても、直交する合う穴を光軸にする
+#[test]
+fn hold_hint_crosses_a_post_with_a_thin_bore() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n\
+#3=DIRECTION('',(1.,0.,0.));\n#4=DIRECTION('',(0.,0.,1.));\n",
+    );
+    let mut id = 100;
+    let fs = [
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (-45.0, 10.0), 6.0, false),
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (-45.0, -35.0), 2.0, true),
+        cyl_face_x(&mut d, &mut id, (0.0, 15.0), (0.0, 2.0), 3.5, true),
+        cyl_face_x(&mut d, &mut id, (0.0, 15.0), (2.0, 12.0), 5.0, true),
+    ];
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+        fs.join(",")
+    );
+    assert!(lensbench_catalog::step::read_step(&d, None).unwrap().mech);
+    let s = lensbench_catalog::step::read_step(&d, Some(10.0)).unwrap();
+    assert!(
+        s.note.contains("perpendicular to the largest circle"),
+        "{}",
+        s.note
+    );
+    assert_eq!(s.frame.unwrap().holds.unwrap().diameter, 10.0);
+}

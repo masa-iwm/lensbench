@@ -110,13 +110,20 @@ pub(crate) struct Step<'a> {
     f: &'a StepFile,
     /// 半周以上の弧の円（CIRCLE）の実体（[`Step::big_arcs`]）
     big: HashSet<u64>,
+    /// 円柱の面（CYLINDRICAL_SURFACE）が 1 つも無い（面を全部 B スプラインにして書き出した STEP。[`Step::spline_cyl`]）
+    spline_only: bool,
+    /// 立体（MANIFOLD_SOLID_BREP・BREP_WITH_VOIDS）が 1 つも無い（組立の全部を面のモデルの殻にした STEP。[`Step::instances`]）
+    shells_only: bool,
 }
 
 impl<'a> Step<'a> {
     pub(crate) fn new(f: &'a StepFile) -> Step<'a> {
+        let has = |ty: &str| f.iter().any(|(_, ps)| ps.iter().any(|(n, _)| n == ty));
         let mut st = Step {
             f,
             big: HashSet::new(),
+            spline_only: !has("CYLINDRICAL_SURFACE"),
+            shells_only: !has("MANIFOLD_SOLID_BREP") && !has("BREP_WITH_VOIDS"),
         };
         st.big = st.big_arcs();
         st
@@ -380,12 +387,29 @@ impl<'a> Step<'a> {
                 continue;
             };
             if self.part(geom, "CYLINDRICAL_SURFACE").is_none() {
+                // B スプラインで描いた円柱（面を全部 B スプラインにして書き出す STEP）
+                if let Some(f) = self.spline_cyl(a, geom) {
+                    g.cyls.push(f);
+                    continue;
+                }
                 // 縁が 1 つの円だけの面（円柱・円錐でない）は帽子
                 let one = a.get(1).and_then(Arg::list).is_some_and(|b| b.len() == 1);
                 if one && self.part(geom, "CONICAL_SURFACE").is_none() {
                     let mut st = Vec::new();
                     push_refs(std::slice::from_ref(&a[1]), &mut st);
-                    let fg = self.geo_of(&self.reach(&st));
+                    let bound = self.reach(&st);
+                    // 縁の辺がどれも円であること（ねじの山の螺旋の面は、縁に端の円と線・B スプラインの辺を持つ）
+                    let all_circles = bound.iter().all(|&j| {
+                        self.part(j, "EDGE_CURVE").is_none_or(|e| {
+                            e.get(3)
+                                .and_then(Arg::r)
+                                .is_some_and(|c| self.part(c, "CIRCLE").is_some())
+                        })
+                    });
+                    if !all_circles {
+                        continue;
+                    }
+                    let fg = self.geo_of(&bound);
                     if let Some(&(c, ax, r)) = fg.circles.first() {
                         let tol = 1e-6 * r + 1e-9;
                         let same = fg.circles.iter().all(|q| {
@@ -429,6 +453,112 @@ impl<'a> Step<'a> {
         g
     }
 
+    /// B スプラインの面が円柱か（[`Step::solid_geo`]）。縁に同じ径で同じ軸の円の辺が光軸の向きに 2 つ以上の位置にあり、
+    /// 面の頂点がどれもその円柱の上（光軸の向きは縁の円の間）にあれば円柱とする。外向きの法線が軸を向くか（穴の内壁か）は
+    /// 面の形からではなく縁のたどる向きで決める: 面は縁の左にあり（面の外向きの法線の側から見て）、外向きの法線が軸から
+    /// 離れる円柱（軸・ボス）では、光軸の向きの下の円を軸の周りに正の向きにたどる
+    fn spline_cyl(&self, face: &[Arg], geom: u64) -> Option<CylFace> {
+        // 円柱の面のある STEP では、B スプラインの面（ねじの山・すみの丸み）を円柱にしない
+        if !self.spline_only {
+            return None;
+        }
+        let spline = self
+            .f
+            .parts(geom)?
+            .iter()
+            .any(|(n, _)| n.starts_with("B_SPLINE_SURFACE"));
+        if !spline {
+            return None;
+        }
+        // 縁の円の辺: (中心, 軸, 半径, たどる向きが円の向きか)
+        let mut circ: Vec<(V3, V3, f64, bool)> = Vec::new();
+        for b in face.get(1).and_then(Arg::list)? {
+            let fb = self
+                .get(b, "FACE_OUTER_BOUND")
+                .or_else(|| self.get(b, "FACE_BOUND"))?;
+            let bo = !matches!(fb.get(2), Some(Arg::Bool(false)));
+            let lp = self.get(fb.get(1)?, "EDGE_LOOP")?;
+            for oe in lp.get(1).and_then(Arg::list)? {
+                let o = self.get(oe, "ORIENTED_EDGE")?;
+                let oo = !matches!(o.get(4), Some(Arg::Bool(false)));
+                let e = self.get(o.get(3)?, "EDGE_CURVE")?;
+                let es = !matches!(e.get(4), Some(Arg::Bool(false)));
+                let Some(ca) = e.get(3).and_then(|x| self.get(x, "CIRCLE")) else {
+                    continue;
+                };
+                let (c, z, _) = ca.get(1).and_then(|x| self.placement(x))?;
+                let r = ca.get(2)?.num()?;
+                circ.push((c, z, r, (oo == es) == bo));
+            }
+        }
+        let &(c0, a0, r0, _) = circ.first()?;
+        let tol = 1e-4 * r0 + 1e-9;
+        let rho = |p: V3| {
+            let d = sub(p, c0);
+            let z = dot(d, a0);
+            (dot(d, d) - z * z).max(0.0).sqrt()
+        };
+        let coax = circ.iter().all(|&(c, a, r, _)| {
+            (r - r0).abs() <= tol && dot(a, a0).abs() > 1.0 - 1e-9 && rho(c) <= tol
+        });
+        if !coax {
+            return None;
+        }
+        // 光軸の向きの位置と、軸 a0 の周りに正の向きにたどるか
+        let at: Vec<(f64, bool)> = circ
+            .iter()
+            .map(|&(c, a, _, fwd)| (dot(sub(c, c0), a0), fwd == (dot(a, a0) > 0.0)))
+            .collect();
+        let lo = at
+            .iter()
+            .copied()
+            .fold((f64::INFINITY, false), |m, x| if x.0 < m.0 { x } else { m });
+        let hi = at.iter().copied().fold(
+            (f64::NEG_INFINITY, false),
+            |m, x| if x.0 > m.0 { x } else { m },
+        );
+        if hi.0 - lo.0 <= tol || lo.1 == hi.1 {
+            return None;
+        }
+        let mut st = Vec::new();
+        push_refs(std::slice::from_ref(face.get(1)?), &mut st);
+        let fg = self.geo_of(&self.reach(&st));
+        let on = fg.verts.iter().all(|v| {
+            let z = dot(sub(*v, c0), a0);
+            (rho(*v) - r0).abs() <= tol && z >= lo.0 - tol && z <= hi.0 + tol
+        });
+        if !on {
+            return None;
+        }
+        Some(CylFace {
+            c: c0,
+            axis: a0,
+            r: r0,
+            inward: !lo.1,
+            pts: fg
+                .verts
+                .iter()
+                .copied()
+                .chain(circ.iter().map(|q| q.0))
+                .collect(),
+        })
+    }
+
+    /// 殻ごとに分ける面のモデル（[`Step::instances`]）: 立体の無い STEP の SHELL_BASED_SURFACE_MODEL で、閉じた殻
+    /// （CLOSED_SHELL）を持つもの。開いた殻だけの面のモデル（部品ごとの面を開いた殻にする書き出し）は今のまま 1 つの立体
+    fn split_model(&self, s: u64) -> Option<&'a Vec<Arg>> {
+        let a = self
+            .part(s, "SHELL_BASED_SURFACE_MODEL")
+            .filter(|_| self.shells_only && self.spline_only)?;
+        let closed = a
+            .get(1)
+            .and_then(Arg::list)?
+            .iter()
+            .filter_map(Arg::r)
+            .any(|sh| self.part(sh, "CLOSED_SHELL").is_some());
+        closed.then_some(a)
+    }
+
     /// 立体を共通の座標に置く変換（組立で同じ部品を何度も使えば、その数だけ）
     fn instances(&self) -> Vec<(u64, Rigid)> {
         // 番号の順（`iter` の順）
@@ -441,6 +571,32 @@ impl<'a> Step<'a> {
         if solids.is_empty() {
             return Vec::new();
         }
+        // 立体の無い STEP の殻の集まりの面のモデル（SHELL_BASED_SURFACE_MODEL）は殻ごとに 1 つの立体とする（組立の全部の
+        // 部品を 1 つの面のモデルの殻として書き出す STEP がある。1 つの立体として測ると、部品ごとの穴・ガラスが分からない）。
+        // 立体と並ぶ面のモデル（ねじの山の面など）はそのまま
+        let mut shells_of: HashMap<u64, u64> = HashMap::new();
+        let models: BTreeSet<u64> = solids
+            .iter()
+            .copied()
+            .filter(|s| self.split_model(*s).is_some())
+            .collect();
+        let solids: Vec<u64> = solids
+            .into_iter()
+            .flat_map(|s| match self.split_model(s) {
+                Some(a) => {
+                    let v: Vec<u64> = a
+                        .get(1)
+                        .and_then(Arg::list)
+                        .map(|l| l.iter().filter_map(Arg::r).collect())
+                        .unwrap_or_default();
+                    for sh in &v {
+                        shells_of.insert(*sh, s);
+                    }
+                    v
+                }
+                None => vec![s],
+            })
+            .collect();
         // 表現（…REPRESENTATION）とその項目
         let mut rep_of_solid: HashMap<u64, u64> = HashMap::new();
         let mut reps: Vec<u64> = Vec::new();
@@ -450,12 +606,17 @@ impl<'a> Step<'a> {
                     if let Some(items) = a.get(1).and_then(Arg::list) {
                         reps.push(id);
                         for it in items.iter().filter_map(Arg::r) {
-                            if solids.contains(&it) {
+                            if solids.contains(&it) || models.contains(&it) {
                                 rep_of_solid.insert(it, id);
                             }
                         }
                     }
                 }
+            }
+        }
+        for (sh, m) in &shells_of {
+            if let Some(r) = rep_of_solid.get(m).copied() {
+                rep_of_solid.insert(*sh, r);
             }
         }
         // 置き方の無い関係（同じ座標）でつながる表現は同じ組
@@ -655,10 +816,16 @@ pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<su
     let st = Step::new(f);
     let mut out = Vec::new();
     for (solid, rg) in st.instances() {
+        // 面のモデルの殻（[`Step::instances`]）はそれ自身が殻
         let Some(shell) = st.f.parts(solid).and_then(|ps| {
             ps.iter()
                 .find(|(n, _)| SOLIDS.contains(&n.as_str()))
                 .and_then(|(_, a)| a.get(1).and_then(Arg::r))
+                .or_else(|| {
+                    ps.iter()
+                        .any(|(n, _)| n == "CLOSED_SHELL" || n == "OPEN_SHELL")
+                        .then_some(solid)
+                })
         }) else {
             continue;
         };
