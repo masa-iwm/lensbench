@@ -5,6 +5,16 @@
 
 ## 次の版（v0.26.0 の後）
 
+- カタログのプリズム（`source` のあるプリズムのブロック）は、ブロックに `mode` を書かなければ品に書いた `mode` で置く（前は品の `mode` を
+  使わず、ブロックに書かなければ `fold` だった）。`"mode": "retro"` の品（retro の直角プリズムをユーザーカタログに保存した項目など）を
+  `mode` なしで置いていたプロジェクトは、fold から retro に変わる。fold のままにするには、ブロックに `"mode": "fold"` を書く（GUI では
+  プリズムの使い方で「90° 折り曲げ」を選ぶ）。品に `mode` が無ければ前と同じ fold
+
+### Rust の API
+- `lensbench_project::prism::PrismSpec` の `mode` は `RightUse` から `Option<RightUse>` になった（`None` は「書いていない」で、カタログの
+  プリズムでは品の `mode` に従う）。使い方を読むときは `PrismSpec::use_mode()`（省けば fold）を使う。`PrismKind` に
+  `HypotenuseMirror`（斜面の外側がミラーの直角プリズムミラー）が増えたので、`match` に腕を足す
+
 ## v0.25.0 の後・v0.26.0 まで
 
 ### Rust の API
