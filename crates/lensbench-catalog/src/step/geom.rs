@@ -297,6 +297,9 @@ struct CylFace {
     inward: bool,
     /// 面の頂点と縁の円の中心（z の範囲を見る）
     pts: Vec<V3>,
+    /// 円柱の面のある STEP の、B スプラインで描いた円柱（ねじの山の谷・セルの内壁）。ふだんの読みには使わず、保持径の
+    /// 手がかりに合う穴がほかに無いときだけ使う（[`Step::spline_cyl`]）
+    spare: bool,
 }
 
 /// 立体 1 つの形（部品の座標か、置き方を当てた共通の座標）
@@ -334,6 +337,7 @@ impl Geo {
                     r: f.r,
                     inward: f.inward,
                     pts: f.pts.iter().map(|p| m.apply(*p)).collect(),
+                    spare: f.spare,
                 })
                 .collect(),
             caps: self
@@ -448,6 +452,7 @@ impl<'a> Step<'a> {
                 r,
                 inward: !same,
                 pts,
+                spare: false,
             });
         }
         g
@@ -458,10 +463,6 @@ impl<'a> Step<'a> {
     /// 面の形からではなく縁のたどる向きで決める: 面は縁の左にあり（面の外向きの法線の側から見て）、外向きの法線が軸から
     /// 離れる円柱（軸・ボス）では、光軸の向きの下の円を軸の周りに正の向きにたどる
     fn spline_cyl(&self, face: &[Arg], geom: u64) -> Option<CylFace> {
-        // 円柱の面のある STEP では、B スプラインの面（ねじの山・すみの丸み）を円柱にしない
-        if !self.spline_only {
-            return None;
-        }
         let spline = self
             .f
             .parts(geom)?
@@ -535,6 +536,7 @@ impl<'a> Step<'a> {
             axis: a0,
             r: r0,
             inward: !lo.1,
+            spare: !self.spline_only,
             pts: fg
                 .verts
                 .iter()

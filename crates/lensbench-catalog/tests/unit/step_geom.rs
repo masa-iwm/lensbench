@@ -1255,3 +1255,80 @@ fn hold_hint_crosses_a_post_with_a_thin_bore() {
     );
     assert_eq!(s.frame.unwrap().holds.unwrap().diameter, 10.0);
 }
+
+/// 内ねじを円柱で描かない STEP（枠の穴は素子より太く、素子を挟む止め輪の外径がねじの谷の径）: 保持径の手がかりに合う
+/// 穴がどの軸にも無ければ、止め輪の外側の面を素子の穴に読む（外径がねじの谷の径なら、そのねじ）。手がかりなしは今までどおり枠の穴
+#[test]
+fn hold_hint_reads_a_retaining_ring_outer_surface() {
+    let step = solids(&[
+        // 枠: 外径 40、長さ 10、穴 30（素子 25.4 より 4.6 太い）
+        &[
+            (0.0, 0.0, 0.0, 10.0, 20.0, false),
+            (0.0, 0.0, 0.0, 10.0, 15.0, true),
+        ],
+        // 止め輪 2 つ: 外径 25.6、内径 22（z 1〜2 と 6〜7）
+        &[
+            (0.0, 0.0, 1.0, 2.0, 12.8, false),
+            (0.0, 0.0, 1.0, 2.0, 11.0, true),
+        ],
+        &[
+            (0.0, 0.0, 6.0, 7.0, 12.8, false),
+            (0.0, 0.0, 6.0, 7.0, 11.0, true),
+        ],
+    ]);
+    let plain = lensbench_catalog::step::read_step(&step, None).unwrap();
+    assert_eq!(plain.frame.unwrap().bores[0].diameter, 30.0);
+    let s = lensbench_catalog::step::read_step(&step, Some(25.4)).unwrap();
+    assert!(s.mech, "{s:?}");
+    assert!(
+        s.note.contains("outer surface of retaining rings"),
+        "{}",
+        s.note
+    );
+    // 止め輪は枠に入れず、外径を穴として読む
+    assert_eq!(s.retaining_rings.len(), 2, "{:?}", s.retaining_rings);
+    let f = s.frame.unwrap();
+    // 止め輪の外径 25.6 は SM1 のねじの谷の径なので SM1 の素子径、座は前の止め輪の裏
+    assert_eq!(f.thread, "SM1");
+    let hd = f.holds.unwrap();
+    assert_eq!((hd.diameter, hd.seat_z), (25.4, 2.0), "{f:?}");
+    assert_eq!(
+        f.bores
+            .iter()
+            .map(|b| (b.z0, b.z1, b.diameter))
+            .collect::<Vec<_>>(),
+        [
+            (0.0, 1.0, 30.0),
+            (1.0, 2.0, 25.6),
+            (2.0, 6.0, 30.0),
+            (6.0, 7.0, 25.6),
+            (7.0, 10.0, 30.0)
+        ]
+    );
+}
+
+/// 素子の外周を凸部で受ける座ぐり（座ぐりは素子より 3.2 mm 太く、内壁から出た 2 か所の円柱の凸部の内側の端が素子径）:
+/// 手がかりに合う穴がどの軸にも無ければ、凸部の内側の端の径を穴に読む
+#[test]
+fn hold_hint_reads_bumps_locating_the_element() {
+    let (a, b) = (0.6f64, 2.5f64);
+    let step = solids(&[&[
+        // 外径 70、座ぐり 54（z 0〜9）、縁 47（z 9〜11）
+        (0.0, 0.0, 0.0, 11.0, 35.0, false),
+        (0.0, 0.0, 0.0, 9.0, 27.0, true),
+        (0.0, 0.0, 9.0, 11.0, 23.5, true),
+        // 凸部: 半径 2 の円柱を軸から 27.4 に 2 か所（内側の端の径 50.8）
+        (27.4 * a.cos(), 27.4 * a.sin(), 0.0, 9.0, 2.0, false),
+        (27.4 * b.cos(), 27.4 * b.sin(), 0.0, 9.0, 2.0, false),
+    ]]);
+    let plain = lensbench_catalog::step::read_step(&step, None).unwrap();
+    assert_eq!(plain.frame.unwrap().bores[0].diameter, 54.0);
+    let s = lensbench_catalog::step::read_step(&step, Some(50.8)).unwrap();
+    assert!(s.note.contains("bumps locating the edge"), "{}", s.note);
+    let f = s.frame.unwrap();
+    assert_eq!(f.holds.unwrap().diameter, 50.8, "{f:?}");
+    assert_eq!(
+        f.bores.iter().map(|b| b.diameter).collect::<Vec<_>>(),
+        [50.8, 47.0]
+    );
+}

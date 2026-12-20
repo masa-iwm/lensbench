@@ -207,6 +207,9 @@ struct Ctx {
     eps: f64,
     /// 保持径の手がかり [mm]（品の素子径か保持径。[`measure`]）
     hold: Option<f64>,
+    /// 止め輪・セルの外径と素子の外周を受ける凸部を穴に読む（[`mech_part`]）。最大の円の軸にもほかの候補の軸にも
+    /// 手がかりに合う穴が無いときの、最大の円の軸での測り直しだけ（[`measure`]）
+    inner_fit: bool,
 }
 
 impl Ctx {
@@ -281,6 +284,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         round,
         eps: 1e-6 * rmax,
         hold,
+        inner_fit: false,
     };
     let first = measure_on(&cx, &geos, &all)?;
     let Some(h) = hold else {
@@ -295,13 +299,35 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     if fits(&first) {
         return Ok(first);
     }
+    // どの軸にも合う穴が無ければ、最大の円の軸で、止め輪・セルの外径と凸部を穴に読んで測り直す
+    let last = |first: Measure| -> Res<Measure> {
+        let m = measure_on(
+            &Ctx {
+                inner_fit: true,
+                ..cx
+            },
+            &geos,
+            &all,
+        )?;
+        if !fits(&m) {
+            return Ok(first);
+        }
+        let say = "the bore fitting the element is read from the outer surface of retaining rings or a cell, or from bumps locating the edge of the element (the STEP has no bore wall of that diameter)";
+        let mut m = m;
+        m.note = if m.note.is_empty() {
+            say.to_string()
+        } else {
+            format!("{}. {say}", m.note)
+        };
+        Ok(m)
+    };
     // 手がかりに合う内壁の円柱のうち、最大の円の軸に平行で、中心がその円の中にあるもの（同じ軸は 1 つ）を、最大の円の
     // 軸に近い順（同じなら手がかりに近い順）に光軸にして測り直す。平行でない穴（45° のマウント・つまみの穴）と、
     // 最大の円の外の穴（取付け・調整ねじ・マイクロメータの穴）は使わない
     let inner = |keep: &dyn Fn(V3, V3) -> Option<f64>| -> Vec<HoldCandidate> {
         geos.iter()
             .flat_map(|g| g.cyls.iter())
-            .filter(|c| c.inward && hold_fits(2.0 * c.r * k, h))
+            .filter(|c| c.inward && !c.spare && hold_fits(2.0 * c.r * k, h))
             .filter_map(|c| {
                 let a = unit(c.axis)?;
                 keep(c.c, a).map(|rho| (c.c, a, 2.0 * c.r * k, rho))
@@ -355,7 +381,10 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         .as_ref()
         .is_some_and(|f| f.bores.iter().all(|b| b.diameter < THIN_BORE * h));
     if first.mech && !thin {
-        return Ok(outside(&rest)?.unwrap_or(first));
+        return match outside(&rest)? {
+            Some(m) => Ok(m),
+            None => last(first),
+        };
     }
     // 平行な穴に合うものが無ければ、最大の円の軸に直交し、その軸との距離が最大の円の半径以内の穴（ポストの上の
     // レンズホルダー。最大の円はポストで、光軸はそれに直交する）を、ポストの軸に近い順に試す
@@ -380,7 +409,10 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
             m
         }
         Some(m) => m,
-        None => outside(&rest)?.unwrap_or(first),
+        None => match outside(&rest)? {
+            Some(m) => m,
+            None => last(first)?,
+        },
     })
 }
 
@@ -668,13 +700,20 @@ struct Sol {
     caps: Vec<(f64, f64)>,
     /// 内壁は円柱の面でないメスねじ（[`edge_bore`]）
     edge: bool,
+    /// B スプラインで描いた内壁（[`CylFace::spare`]。保持径の手がかりに合う穴がほかに無いときだけ使う）
+    spares: Vec<(f64, [f64; 2])>,
 }
 
 /// 光軸と同じ軸の円柱の面（内壁か外向き）の半径と z の範囲
 fn cyl_z(cx: &Ctx, g: &Geo, inward: bool) -> Vec<(f64, [f64; 2])> {
+    cyl_z_of(cx, g, inward, false)
+}
+
+/// [`cyl_z`] の、`spare`（[`CylFace::spare`]）の面だけか、それを除いた面
+fn cyl_z_of(cx: &Ctx, g: &Geo, inward: bool, spare: bool) -> Vec<(f64, [f64; 2])> {
     g.cyls
         .iter()
-        .filter(|f| f.inward == inward && cx.coax(f.c, f.axis))
+        .filter(|f| f.inward == inward && f.spare == spare && cx.coax(f.c, f.axis))
         .filter_map(|f| {
             let (a, b) = f
                 .pts
@@ -738,6 +777,7 @@ fn solids(geos: &[Geo], cx: &Ctx) -> (Vec<Sol>, usize) {
                 outs: cyl_z(cx, g, false),
                 caps,
                 edge,
+                spares: cyl_z_of(cx, g, true, true),
             })
         })
         .collect();
@@ -762,6 +802,7 @@ fn solids(geos: &[Geo], cx: &Ctx) -> (Vec<Sol>, usize) {
                 outs: Vec::new(),
                 caps: Vec::new(),
                 edge: false,
+                spares: Vec::new(),
             })
         })
         .collect();
@@ -937,6 +978,67 @@ fn screwed_in(r: f64, wall: f64) -> bool {
         .is_some_and(|t| (2.0 * r - t.major).abs() <= 0.05 && 2.0 * wall < t.major - 0.05)
 }
 
+/// 素子の外周を受ける凸部（素子より太い座ぐりの内壁から出た、光軸に平行な円柱の面の出っ張り。素子は 2〜3 か所の凸部と
+/// 止めねじで位置が決まる）: 凸部の内側の端が光軸からつくる径が保持径の手がかり `h` [mm] に合い、2 か所以上の違う向きに
+/// あり、その z の内壁より内側にあれば、その径の内壁（z は凸部の範囲）を返す（[`mech_part`]）
+fn bumps(
+    cx: &Ctx,
+    geos: &[Geo],
+    walls: &[(f64, [f64; 2])],
+    h: Option<f64>,
+) -> Vec<(f64, [f64; 2])> {
+    // (内側の端の半径, z の範囲, 光軸に直交する面での中心)
+    let mut found: Vec<(f64, [f64; 2], V3)> = Vec::new();
+    for f in geos.iter().flat_map(|g| g.cyls.iter()) {
+        if f.inward || f.spare || dot(f.axis, cx.axis).abs() <= PARALLEL_COS || cx.coax(f.c, f.axis)
+        {
+            continue;
+        }
+        let d = sub(f.c, cx.o);
+        let p = sub(d, scale(cx.axis, dot(d, cx.axis)));
+        let reach = dot(p, p).sqrt() - f.r;
+        if reach <= 0.0 || h.is_some_and(|h| !hold_fits(2.0 * reach * cx.k, h)) {
+            continue;
+        }
+        let (a, b) = f
+            .pts
+            .iter()
+            .map(|q| cx.z_of(*q))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| {
+                (a.min(z), b.max(z))
+            });
+        if b - a <= cx.eps || reach >= wall_min(cx, walls, 0.5 * (a + b)) - cx.eps {
+            continue;
+        }
+        found.push((reach, [a, b], p));
+    }
+    // 同じ径（0.1 mm まで）の凸部が 2 か所以上の違う向きにある径のうち、最も細いもの
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (r, _, _) in &found {
+        let same: Vec<&(f64, [f64; 2], V3)> = found
+            .iter()
+            .filter(|q| (q.0 - r).abs() * cx.k <= 0.1)
+            .collect();
+        let mut dirs: Vec<V3> = Vec::new();
+        for q in &same {
+            if let Some(u) = unit(q.2) {
+                if !dirs.iter().any(|v| dot(*v, u) > 0.99) {
+                    dirs.push(u);
+                }
+            }
+        }
+        if dirs.len() >= 2 {
+            let z0 = same.iter().map(|q| q.1[0]).fold(f64::INFINITY, f64::min);
+            let z1 = same
+                .iter()
+                .map(|q| q.1[1])
+                .fold(f64::NEG_INFINITY, f64::max);
+            return vec![(*r, [z0, z1])];
+        }
+    }
+    Vec::new()
+}
+
 /// ガラスの無い機構部品（チューブ・ケージ板・マウント）: 止め輪を除いた全体を枠として測る。穴が無ければ None
 fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Measure> {
     let (rmax, eps) = (cx.rmax, cx.eps);
@@ -961,11 +1063,30 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
     let rrs: Vec<&Sol> = rings.iter().copied().filter(|x| is_rr(x)).collect();
     let (all0, all1) = span(&keep);
     let length = cx.sc(all1 - all0);
-    let walls: Vec<(f64, [f64; 2])> = keep
+    let mut walls: Vec<(f64, [f64; 2])> = keep
         .iter()
         .filter(|s| s.ring)
         .flat_map(|s| s.walls.iter().copied())
         .collect();
+    // 素子を挟む止め輪・セルの外側（光軸と同じ軸の外向きの面で、その z の内壁より細い）: 内ねじを円柱で描かない
+    // STEP（止め輪の外径がねじの谷の径で、枠の穴はもっと太い）では、素子はその外径の穴に入る。保持径の手がかりに
+    // 合う穴がほかに無いときだけ、その面を内壁に足す
+    if let Some(h) = cx.hold.filter(|_| cx.inner_fit) {
+        let fits_any = bores_of(cx, &walls, all0, length)
+            .iter()
+            .any(|b| hold_fits(b.diameter, h));
+        if !fits_any {
+            // B スプラインで描いた内壁（ねじを切ったセルの内壁）も同じ
+            let inner: Vec<(f64, [f64; 2])> = sols
+                .iter()
+                .flat_map(|s| s.outs.iter().chain(s.spares.iter()).copied())
+                .filter(|o| hold_fits(2.0 * o.0 * cx.k, h))
+                .filter(|o| o.0 < wall_min(cx, &walls, 0.5 * (o.1[0] + o.1[1])) - eps)
+                .collect();
+            walls.extend(inner);
+            walls.extend(bumps(cx, geos, &walls, Some(h)));
+        }
+    }
     let bores = bores_of(cx, &walls, all0, length);
     if bores.is_empty() {
         return None;
@@ -1123,7 +1244,11 @@ fn rod_spacing(cx: &Ctx, geos: &[Geo], bore_r: f64) -> Option<f64> {
     let mut holes: Vec<(f64, [f64; 2])> = Vec::new();
     for g in geos {
         for f in &g.cyls {
-            if f.inward && dot(f.axis, cx.axis).abs() > PARALLEL_COS && !cx.coax(f.c, f.axis) {
+            if f.inward
+                && !f.spare
+                && dot(f.axis, cx.axis).abs() > PARALLEL_COS
+                && !cx.coax(f.c, f.axis)
+            {
                 let q = plane(f.c);
                 if !holes.iter().any(|h| {
                     (h.0 - f.r).abs() <= COAX_REL * rmax
