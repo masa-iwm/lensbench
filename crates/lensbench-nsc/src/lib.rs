@@ -860,12 +860,25 @@ impl<'a> Tracer<'a> {
                 p: q,
                 power,
             };
+            // 面の光学濃度（素通りする面・開いた絞り・鏡・透過の枝に掛ける）
+            let dens = Self::density(face, &h);
+            let dim = |e: &mut CV3, pw: f64, bud: &mut Budget| -> f64 {
+                if dens == 1.0 {
+                    return pw;
+                }
+                *e = e.map(|z| z * dens);
+                let p2 = power_of(e);
+                bud.absorbed += pw - p2;
+                p2
+            };
             match role {
                 Role::Pass => {
+                    dim(&mut s.e, pw, bud);
                     stack.push(s);
                 }
                 Role::Stop => {
                     if passing {
+                        dim(&mut s.e, pw, bud);
                         stack.push(s);
                     } else {
                         self.wall(s, fi, ng, pw, &mut sx, &mut stack, sink, bud);
@@ -877,9 +890,10 @@ impl<'a> Tracer<'a> {
                 Role::Mirror => {
                     let r = fd.r_if[side].as_ref().expect("mirror coefficients");
                     let kr = reflect(s.k, ng);
-                    let er = coef(r, s.e, s.k, kr, ng, cosk.abs(), true);
+                    let mut er = coef(r, s.e, s.k, kr, ng, cosk.abs(), true);
                     let pr = power_of(&er);
                     bud.absorbed += pw - pr;
+                    let pr = dim(&mut er, pr, bud);
                     s.e = er;
                     s.k = kr;
                     self.go_scatter(
@@ -908,10 +922,11 @@ impl<'a> Tracer<'a> {
                         }
                         _ => (s.e, None),
                     };
-                    let mut pt = power_of(&et);
-                    let pr = er.as_ref().map_or(0.0, |x| power_of(&x.0));
-                    bud.absorbed += pw - pt - pr;
                     let mut et = et;
+                    let pt0 = power_of(&et);
+                    let pr = er.as_ref().map_or(0.0, |x| power_of(&x.0));
+                    bud.absorbed += pw - pt0 - pr;
+                    let mut pt = dim(&mut et, pt0, bud);
                     let mut er = er;
                     // モンテカルロ: 境界と同じく反射か検出かをパワーの比で選び、選んだ方に両方のパワーを持たせる
                     if let (Some(rg), Some((e_r, k_r))) = (&rng, er.take()) {
@@ -1002,9 +1017,10 @@ impl<'a> Tracer<'a> {
                         Some(kt) => {
                             let t = fd.t_if[side].as_ref().expect("boundary coefficients");
                             let er = coef(r, s.e, s.k, kr, ng, cosk.abs(), true);
-                            let et = coef(t, s.e, s.k, kt, ng, cosk.abs(), false);
-                            let (pr, pt) = (power_of(&er), power_of(&et));
-                            bud.absorbed += pw - pr - pt;
+                            let mut et = coef(t, s.e, s.k, kt, ng, cosk.abs(), false);
+                            let (pr, pt0) = (power_of(&er), power_of(&et));
+                            bud.absorbed += pw - pr - pt0;
+                            let pt = dim(&mut et, pt0, bud);
                             match &rng {
                                 None => {
                                     let b = Live {
@@ -1083,6 +1099,18 @@ impl<'a> Tracer<'a> {
             }
         }
         steps
+    }
+
+    /// 面の半径で変わる光学濃度（[`lensbench_core::density`]）の交点 h での振幅の透過（無ければ 1）。順次と同じく
+    /// 面の働きの道（透過・鏡の反射・素通り）にだけ掛け、Fresnel の反射の枝・全反射には掛けない。透過しなかった分は吸収
+    fn density(face: &lensbench_project::scene::Face, h: &LocalHit) -> f64 {
+        match &face.shape {
+            Shape::Optical { surface: d, .. } => d
+                .density
+                .as_ref()
+                .map_or(1.0, |t| t.amplitude(h.p[0], h.p[1])),
+            _ => 1.0,
+        }
     }
 
     /// 絞りの面の交点 h が開口の中か

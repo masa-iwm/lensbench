@@ -993,3 +993,105 @@ fn a_hole_in_a_mirror_passes_light() {
     assert!(!first_on_mirror(7.0 + 1.4), "near the edge of the hole");
     assert!(first_on_mirror(7.0 + 1.6), "just outside the hole");
 }
+
+/// 面の半径で変わる光学濃度: 非順次でも透過の枝と鏡の反射に 10^(−OD(r)) が掛かり（順次と同じ）、Fresnel の
+/// 反射の枝には掛からない。掛からなかった分は吸収に入り、収支が閉じる。直す前は nsc が density を読まず、OD 2 の板で
+/// transmission の 100 倍の光が検出器に着いた
+#[test]
+fn surface_density_dims_the_nsc_paths() {
+    let plate = |dens: &str| {
+        format!(
+            r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 8}},
+              "fields": {{"points": [[0, 0]]}},
+              "blocks": [{{"type": "stop", "semi": 6}}, {{"type": "air", "t": 5}},
+                {{"type": "lens", "source": {{"surfaces": [
+                  {{"medium": "N-BK7", "t": 2, "semi": 6{dens}}}, {{"semi": 6}}]}}}},
+                {{"type": "air", "t": 10}}]}}"#
+        )
+    };
+    let mirror = |dens: &str| {
+        format!(
+            r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 8}},
+              "fields": {{"points": [[0, 0]]}},
+              "blocks": [{{"type": "stop", "semi": 6}}, {{"type": "air", "t": 20}},
+                {{"type": "mirror", "surface": {{"semi": 6{dens}}}}}, {{"type": "air", "t": -10}}]}}"#
+        )
+    };
+    let table = r#", "density": [[0, 1], [4, 3]]"#;
+    // 表の外（4 mm より外）は端の値
+    let od = |r: f64| (1.0 + 0.5 * r).min(3.0);
+    let env = env();
+    // 面 kind の前 5 mm から軸に平行に、高さ y で打った枝
+    let run =
+        |txt: &str, kind: ObjectKind, y: f64| -> (Vec<lensbench_nsc::Branch>, Budget, usize) {
+            let p = Project::from_json(txt).unwrap();
+            let xs = expansions(&p, &env).unwrap();
+            let s = &xs[0].1.system;
+            let coat = Coatings::for_system(s).unwrap();
+            let sc = Scene::from_project(&p, &env).unwrap();
+            let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+            let fi = sc
+                .faces
+                .iter()
+                .position(|f| sc.objects[f.object].kind == kind)
+                .expect("the face");
+            let f = &sc.faces[fi];
+            let col = |c: usize| -> V3 { [f.frame.r[0][c], f.frame.r[1][c], f.frame.r[2][c]] };
+            let (ey, ez) = (col(1), col(2));
+            let o: V3 = [0, 1, 2].map(|a| f.frame.o[a] + ey[a] * y - ez[a] * 5.0);
+            let st = StartRay::polarized(
+                o,
+                ez,
+                [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
+                &f.frame.r,
+                1.0,
+            );
+            let mut out = Vec::new();
+            let b = tr.trace(&st, 0, true, &mut out);
+            (out, b, fi)
+        };
+    let direct = |bs: &[lensbench_nsc::Branch]| -> f64 {
+        bs.iter()
+            .filter(|b| matches!(b.end, End::Detected { .. }))
+            .filter(|b| b.hits.iter().all(|h| h.kind != EventKind::Reflect))
+            .map(|b| b.power)
+            .sum()
+    };
+    let first_reflect = |bs: &[lensbench_nsc::Branch], fi: usize| -> f64 {
+        bs.iter()
+            .filter(|b| {
+                b.hits.len() == 1 && b.hits[0].face == fi && b.hits[0].kind == EventKind::Reflect
+            })
+            .map(|b| b.power)
+            .sum()
+    };
+    for y in [0.0, 2.0, 5.0] {
+        let want = 10f64.powf(-od(y));
+        let (b0, _, fi) = run(&plate(""), ObjectKind::Lens, y);
+        let (b1, bud, _) = run(&plate(table), ObjectKind::Lens, y);
+        let (d0, d1) = (direct(&b0), direct(&b1));
+        assert!(d0 > 0.9, "{d0}");
+        assert!(
+            (d1 / d0 / want - 1.0).abs() < 1e-12,
+            "plate y {y}: {} vs {want}",
+            d1 / d0
+        );
+        let (r0, r1) = (first_reflect(&b0, fi), first_reflect(&b1, fi));
+        assert!(
+            r0 > 0.03 && (r1 - r0).abs() < 1e-15,
+            "front reflection {r0} {r1}"
+        );
+        assert!(
+            bud.absorbed > 0.5 && bud.residual().abs() < 1e-12,
+            "{bud:?}"
+        );
+        // 鏡: 反射の出来事のパワー
+        let (m0, _, mi) = run(&mirror(""), ObjectKind::Mirror, y);
+        let (m1, _, _) = run(&mirror(table), ObjectKind::Mirror, y);
+        let (p0, p1) = (first_reflect(&m0, mi), first_reflect(&m1, mi));
+        assert!(
+            p0 > 0.5 && (p1 / p0 / want - 1.0).abs() < 1e-12,
+            "mirror y {y}: {p0} {p1}"
+        );
+    }
+}

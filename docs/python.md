@@ -5,7 +5,7 @@
 
 - 作り方: `maturin build --release -m crates/lensbench-py/Cargo.toml -o dist` → `pip install dist/lensbench-*.whl`
 - 型スタブ: wheel に `lensbench.pyi` と `py.typed` が入っています。エディタの補完・mypy・pyright がそのまま使えます
-- 例題: [`examples/python/`https://github.com/masa-iwm/lensbench/tree/main/examples/python)（下の「例題」）
+- 例題: [`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python)（下の「例題」）
 - 画面なしの実行: `lensbench run script.py`（下の「lensbench run」）
 
 ## 版と互換
@@ -229,7 +229,7 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 
 ## 例題
 
-[`examples/python/`https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）と硝材（`tests/glass/`）を使い、
+[`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）と硝材（`tests/glass/`）を使い、
 どれも数秒で終わります。CI でも毎回実行し、mypy で型も確かめています。
 
 | ファイル | 内容 |
