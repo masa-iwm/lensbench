@@ -1,6 +1,6 @@
 //! 表の部品（最適化の変数・評価関数の項、公差、差し替え探索、ズームなどで共通）。レンズデータの表と同じ操作にする:
 //! クリックでセルを選び、矢印・Tab・Home・End で移る。打った文字・Enter・F2・ダブルクリックで書き始め、Enter で確定、
-//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる）、
+//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`crate::table_io`]）、
 //! Insert で前に行を足し、Ctrl+Shift+↑↓ で選んだ行を上下へ動かし、Ctrl+D で選んだ行の写しを下に挿入し、Ctrl+Delete で行を消す。右クリックの欄でも同じ操作ができる。
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
@@ -85,6 +85,10 @@ impl Cell {
     pub fn list(t: impl Into<String>, items: Vec<(String, String)>, free: bool) -> Cell {
         Cell::of(t, Kind::List { items, free })
     }
+    /// 数の値: 写す・書き始める字は全桁、見せる字は短く
+    pub fn value(x: f64) -> Cell {
+        Cell::num(crate::table_io::full(x)).shown(lensbench_core::text::fmt_num(x))
+    }
     pub fn boolean(b: bool) -> Cell {
         Cell::of(if b { "true" } else { "false" }, Kind::Bool)
     }
@@ -146,6 +150,19 @@ pub trait Sheet {
     fn cell(&self, row: usize, col: usize) -> Cell;
     /// セルを書き換える（決められなければ理由）
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String>;
+    /// 貼る前の確かめ: text を書けるか（書く字か理由）。既定はセルの種類で見る（[`kind_check`]）。
+    /// 変えられないセル（`ro`）は表の部品の側で除くので、ここでは見なくてよい
+    fn check(&self, row: usize, col: usize, text: &str) -> Result<String, String> {
+        kind_check(&self.cell(row, col), text)
+    }
+    /// 列の名前（見出しつきで写す・貼るときに合わせる。今の状態の ▶ などの飾りを除いた見出し）
+    fn col_name(&self, col: usize) -> String {
+        self.header(col, None)
+    }
+    /// 行の名前の列（見出しつきで貼るとき、行をこの列の値で合わせる。名前の無い表は None で、上から順に当てる）
+    fn key_col(&self) -> Option<usize> {
+        None
+    }
     /// 空の行を at（0..=rows）に足す。足せない表は false
     fn insert(&mut self, _at: usize) -> bool {
         false
@@ -253,6 +270,8 @@ pub struct SheetState {
     note: Option<String>,
     /// キーで今のセルを動かした（次に描くとき、そのセルが見える所までスクロールする）
     reveal: bool,
+    /// 書けない値があって、残りを書くかを聞いている貼り付け
+    pending: Option<io::Pending>,
 }
 
 impl SheetState {
@@ -319,6 +338,10 @@ impl SheetState {
     pub fn editing(&self) -> bool {
         self.edit.is_some()
     }
+    /// 書けない値があって確かめを待っている貼り付け（試験から見る）
+    pub fn pending(&self) -> Option<&crate::table_io::Plan> {
+        self.pending.as_ref().map(|p| &p.plan)
+    }
 }
 
 /// このフレームで決めたこと（描き終えてから当てる）
@@ -345,6 +368,8 @@ struct Out {
     duplicate: Option<RangeInclusive<usize>>,
     remove: Option<RangeInclusive<usize>>,
     copy: bool,
+    /// 表まるごとを見出しつきで写す
+    copy_all: bool,
     /// 表の見えている範囲（はみ出す文字を切る）
     view: Option<egui::Rect>,
     /// 描いた最初の行とその上端（見えていない今のセルの高さを求める）
@@ -473,6 +498,7 @@ pub fn show(
             ui.memory_mut(|mm| mm.surrender_focus(f));
         }
     }
+    io::pending_ui(ui, st, sh, &mut out);
     let changed = apply(ui, st, sh, out);
     if let Some(t) = &st.note {
         ui.label(
@@ -952,6 +978,16 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
         out.copy = true;
         ui.close();
     }
+    if ui
+        .button(tr("Copy table with headings"))
+        .on_hover_text(tr(
+            "Edit in a spreadsheet and paste back: rows and columns are matched by name",
+        ))
+        .clicked()
+    {
+        out.copy_all = true;
+        ui.close();
+    }
     let ins = sh.can_insert();
     if ins
         && ui
@@ -1013,56 +1049,6 @@ fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
     (k / m, k % m)
 }
 
-/// 表の文字（タブ区切り）。範囲を選んでいればその範囲、でなければ今のセル
-fn copy_text(st: &SheetState, sh: &dyn Sheet) -> Option<String> {
-    let (r, c) = st.cur.filter(|x| x.0 < sh.rows())?;
-    if !st.multi() {
-        return Some(sh.cell(r, c).text);
-    }
-    let (rows, cols) = st.sel()?;
-    Some(
-        rows.map(|rr| {
-            cols.clone()
-                .map(|cc| sh.cell(rr, cc).text)
-                .collect::<Vec<_>>()
-                .join("\t")
-        })
-        .collect::<Vec<_>>()
-        .join("\n"),
-    )
-}
-
-/// 貼り付け: 選んだ範囲の左上から右下へ。足りない行は足す。1 つの値を範囲に貼ると範囲を埋める
-fn paste(st: &mut SheetState, sh: &dyn Sheet, out: &mut Out, text: &str) {
-    let Some((rows, cols)) = st.sel() else { return };
-    let (r0, c0) = (*rows.start(), *cols.start());
-    let one = text.trim_end_matches(['\n', '\r']);
-    if st.multi() && !one.contains(['\t', '\n']) {
-        for rr in rows {
-            for cc in cols.clone() {
-                if sh.cell(rr, cc).ro.is_none() {
-                    out.set.push((rr, cc, one.trim().to_string()));
-                }
-            }
-        }
-        return;
-    }
-    let lines: Vec<&str> = one.lines().collect();
-    let n = sh.rows();
-    for (i, line) in lines.iter().enumerate() {
-        let rr = r0 + i;
-        for (j, f) in line.split('\t').enumerate() {
-            let cc = c0 + j;
-            if cc >= sh.cols() {
-                break;
-            }
-            if rr >= n || sh.cell(rr, cc).ro.is_none() {
-                out.set.push((rr, cc, f.trim().to_string()));
-            }
-        }
-    }
-}
-
 /// rows の写しを rows の下に挿入する（空の行を足して、変えられるセルを順に書く。足せない表は false）。
 /// 写せなかったセルの最初の理由を err に
 fn duplicate(sh: &mut dyn Sheet, rows: RangeInclusive<usize>, err: &mut Option<String>) -> bool {
@@ -1102,8 +1088,8 @@ fn duplicate(sh: &mut dyn Sheet, rows: RangeInclusive<usize>, err: &mut Option<S
 /// 決めたことを当てる
 fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     let mut changed = false;
-    if out.copy {
-        if let Some(t) = copy_text(st, sh) {
+    if out.copy || out.copy_all {
+        if let Some(t) = copy_text(st, sh, out.copy_all) {
             ui.ctx().copy_text(t);
         }
     }
@@ -1276,6 +1262,11 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     }
     changed
 }
+
+#[path = "sheet_io.rs"]
+mod io;
+use io::{copy_text, paste};
+pub use io::{kind_check, paste_plan, table_text};
 
 #[path = "sheet_keys.rs"]
 mod keys;

@@ -51,6 +51,9 @@ impl Sheet for Rows {
     fn new_row(&self, _full: bool) -> Option<Cell> {
         self.1.then(|| Cell::text(""))
     }
+    fn key_col(&self) -> Option<usize> {
+        Some(0)
+    }
     fn can_move_col(&self, _col: usize) -> bool {
         self.1
     }
@@ -70,6 +73,8 @@ struct Bench {
     changed: bool,
     /// 表を縦のスクロールの中に置く（パネルの中の表）。Some ならその縦のずれ
     scroll: Option<f32>,
+    /// 最後にクリップボードへ写した字
+    copied: Option<String>,
 }
 
 impl Bench {
@@ -86,6 +91,7 @@ impl Bench {
             ),
             changed: false,
             scroll: None,
+            copied: None,
         }
     }
 
@@ -102,7 +108,7 @@ impl Bench {
         };
         let (st, rows, ch) = (&mut self.st, &mut self.rows, &mut self.changed);
         let scroll = &mut self.scroll;
-        let _ = self.ctx.run_ui(raw, |root| {
+        let full = self.ctx.run_ui(raw, |root| {
             egui::CentralPanel::default().show(root, |ui| match scroll {
                 None => *ch |= show(ui, "t", st, rows),
                 Some(y) => {
@@ -112,6 +118,11 @@ impl Bench {
                 }
             });
         });
+        for c in full.platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = c {
+                self.copied = Some(t);
+            }
+        }
     }
 
     fn frame(&mut self, events: Vec<Event>) {
@@ -759,4 +770,66 @@ fn table_contents_line_up_with_the_content_around() {
         x0("#"),
         x0("above")
     );
+}
+
+/// Ctrl+A・Ctrl+C は見出しつきで全桁を写し、表計算で並べ替えて貼り戻すと行を名前で合わせる
+#[test]
+fn copy_table_and_paste_back_by_name() {
+    let mut b = Bench::new(3);
+    b.rows.0[1][1] = "0.30000000000000004".into();
+    b.frame(vec![]);
+    b.click(b.cell_pos(0, "Name"));
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    b.frame(vec![Event::Copy]);
+    let t = b.copied.clone().expect("copied");
+    assert_eq!(t, "Name\tValue\nv0\t0.5\nv1\t0.30000000000000004\nv2\t2.5");
+    // そのまま貼り戻しても何も変えない
+    b.changed = false;
+    b.click(b.cell_pos(2, "Value"));
+    b.frame(vec![Event::Paste(t)]);
+    b.frame(vec![]);
+    assert!(!b.changed);
+    assert!(b.st.pending().is_none());
+    // 列と行の並びを変えて直した表を貼ると、名前の行に書く
+    b.frame(vec![Event::Paste(
+        "Value\tName\r\n7\tv2\r\n0.5\tv0\r\n".into(),
+    )]);
+    b.frame(vec![]);
+    assert_eq!(b.rows.0[2][1], "7");
+    assert_eq!(b.rows.0[0][1], "0.5");
+    assert_eq!(b.rows.0[2][0], "v2");
+}
+
+/// 読めない値があると貼る前に一覧を出し、「残りを貼る」で残りだけ書く
+#[test]
+fn paste_lists_problems_first() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut st = SheetState::default();
+    st.select(0, 1);
+    let mut h = egui_kittest::Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(500.0, 300.0))
+        .build_ui_state(
+            |ui, (st, rows): &mut (SheetState, Rows)| {
+                show(ui, "t", st, rows);
+            },
+            (st, Bench::new(2).rows),
+        );
+    h.run_steps(2);
+    h.event(Event::Paste("x\n9\n".into()));
+    h.run_steps(2);
+    {
+        let (st, rows) = h.state();
+        let p = st.pending().expect("pending");
+        assert_eq!(p.problems.len(), 1);
+        assert_eq!(p.problems[0].value, "x");
+        assert_eq!(p.writes, vec![(1, 1, "9".to_string())]);
+        assert_eq!(rows.0[1][1], "1.5");
+    }
+    h.get_by_label("Paste the other 1").click();
+    h.run_steps(2);
+    let (st, rows) = h.state();
+    assert!(st.pending().is_none());
+    assert_eq!(rows.0[1][1], "9");
+    assert_eq!(rows.0[0][1], "0.5");
 }

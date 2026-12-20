@@ -24,6 +24,8 @@ use names::{IRR_LABELS, ODD_LABELS, TILT_LABELS};
 
 use std::collections::BTreeSet;
 
+use lensbench_gui_kit::table_io::{self, Sep};
+
 #[cfg(test)]
 use lines::{fold_lines, lines_of, run_end, visible_key, Line};
 pub(crate) use table::ui;
@@ -989,18 +991,14 @@ fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
     }
 }
 
-/// 選んだ行を表の文字に（タブ区切り、1 行に 1 面。Excel に貼れる。たたんだブロックの行は除く）
+/// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）
 fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col]) -> String {
-    sel.iter()
+    let lines: Vec<Vec<String>> = sel
+        .iter()
         .filter_map(|&j| rows.get(j))
-        .map(|r| {
-            cols.iter()
-                .map(|c| c.edit_text(r).replace(['\t', '\n', '\r'], " "))
-                .collect::<Vec<_>>()
-                .join("\t")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .map(|r| cols.iter().map(|c| c.edit_text(r)).collect())
+        .collect();
+    table_io::write(&lines, Sep::Tab)
 }
 
 /// 貼り付け: タブ区切りの文字を、今のセル（行 at、列 ci）から右下へ当てる。1 つの値で範囲を選んでいれば、範囲の行の今の列に。
@@ -1013,21 +1011,20 @@ fn paste_acts(
     text: &str,
     ro: &dyn Fn(usize, Col) -> Option<String>,
 ) -> Vec<Act> {
-    let lines: Vec<Vec<&str>> = text
-        .trim_end_matches(['\r', '\n'])
-        .split('\n')
-        .map(|l| l.trim_end_matches('\r').split('\t').collect())
-        .collect();
+    let lines = table_io::read(text, Sep::Tab);
+    if lines.is_empty() {
+        return Vec::new();
+    }
     let single = lines.len() == 1 && lines[0].len() == 1;
     let mut acts = Vec::new();
     let mut skipped = 0;
-    let mut put = |j: usize, cells: &[&str]| {
+    let mut put = |j: usize, cells: &[String]| {
         let Some(r0) = rows.get(j) else { return };
         let mut r = r0.clone();
         let mut fields = Map::new();
         // 種類の列を先に
-        let order: Vec<(usize, &&str)> = {
-            let mut v: Vec<(usize, &&str)> = cells.iter().enumerate().collect();
+        let order: Vec<(usize, &String)> = {
+            let mut v: Vec<(usize, &String)> = cells.iter().enumerate().collect();
             v.sort_by_key(|(k, _)| cols.get(ci + k) != Some(&Col::Type));
             v
         };

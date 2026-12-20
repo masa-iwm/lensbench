@@ -1,0 +1,157 @@
+use super::*;
+
+/// 名前・数・変えられない列の表（.1 なら行を足せる）
+struct T(Vec<[String; 3]>, bool);
+
+impl T {
+    fn new(rows: &[(&str, &str)]) -> T {
+        T(
+            rows.iter()
+                .map(|(a, b)| [a.to_string(), b.to_string(), format!("ro-{a}")])
+                .collect(),
+            false,
+        )
+    }
+}
+
+impl Grid for T {
+    fn rows(&self) -> usize {
+        self.0.len()
+    }
+    fn cols(&self) -> usize {
+        3
+    }
+    fn col_name(&self, c: usize) -> String {
+        ["Name", "Value", "Note"][c].into()
+    }
+    fn text(&self, r: usize, c: usize) -> String {
+        self.0[r][c].clone()
+    }
+    fn check(&self, _r: usize, c: usize, text: &str) -> Result<String, String> {
+        match c {
+            1 if text.parse::<f64>().is_err() => Err("not a number".into()),
+            2 => Err("fixed".into()),
+            _ => Ok(text.to_string()),
+        }
+    }
+    fn key_col(&self) -> Option<usize> {
+        Some(0)
+    }
+    fn can_add(&self) -> bool {
+        self.1
+    }
+    fn locked(&self, _r: usize, c: usize) -> bool {
+        c == 2
+    }
+}
+
+#[test]
+fn write_read_round_trip() {
+    let rows = vec![
+        vec!["a".to_string(), "1.25".into(), "x\ty".into()],
+        vec!["say \"hi\"".into(), "two\nlines".into(), String::new()],
+        vec!["c,d".into(), String::new(), "e".into()],
+    ];
+    for sep in [Sep::Tab, Sep::Comma] {
+        let t = write(&rows, sep);
+        assert_eq!(read(&t, sep), rows, "{sep:?}: {t}");
+    }
+    // 表計算からの写しは CRLF で最後に改行がある
+    assert_eq!(
+        read("a\tb\r\nc\td\r\n", Sep::Tab),
+        vec![vec!["a", "b"], vec!["c", "d"]]
+    );
+    assert_eq!(read("\u{feff}x,y\n", Sep::Comma), vec![vec!["x", "y"]]);
+    assert!(read("", Sep::Tab).is_empty());
+}
+
+#[test]
+fn full_digits() {
+    for x in [0.1 + 0.2, 1.0 / 3.0, 1e-9, 123456789.123, -0.0] {
+        assert_eq!(full(x).parse::<f64>().unwrap(), x);
+    }
+}
+
+#[test]
+fn copy_with_headers_adds_key() {
+    let t = T::new(&[("a", "1"), ("b", "2")]);
+    assert_eq!(copy(&t, 0..=1, 1..=1, true), "Name\tValue\na\t1\nb\t2");
+    assert_eq!(copy(&t, 0..=0, 1..=2, false), "1\tro-a");
+}
+
+/// 表まるごとを見出しつきで写して貼り戻すと何も書かない（変えられない列も誤りにしない）
+#[test]
+fn round_trip_writes_nothing() {
+    let t = T::new(&[("a", "1.5"), ("b", "2")]);
+    let s = copy(&t, 0..=1, 0..=2, true);
+    let p = plan(&t, &s, (0, 0), None);
+    assert!(p.by_name);
+    assert_eq!(p.writes, vec![]);
+    assert_eq!(p.problems, vec![]);
+    // 数は字が違っても値が同じなら書かない（表計算が 2 を 2.0 にしても）
+    let p = plan(&t, "Name\tValue\nb\t2.0\n", (0, 0), None);
+    assert_eq!(p.writes, vec![]);
+}
+
+/// 見出しつきは行を名前で、列を見出しで合わせる（並びが違っても）
+#[test]
+fn by_name() {
+    let mut t = T::new(&[("a", "1"), ("b", "2")]);
+    let p = plan(&t, "Value\tName\n9\tb\n", (0, 0), None);
+    assert_eq!(p.writes, vec![(1, 1, "9".to_string())]);
+    // 無い名前は行を足せる表なら足す、足せなければ一覧に
+    let p = plan(&t, "Name\tValue\nc\t3\n", (0, 0), None);
+    assert_eq!(p.writes, vec![]);
+    assert_eq!(p.problems.len(), 1);
+    assert_eq!((p.problems[0].line, p.problems[0].value.as_str()), (2, "c"));
+    t.1 = true;
+    let p = plan(&t, "Name\tValue\nc\t3\n", (0, 0), None);
+    assert_eq!(
+        p.writes,
+        vec![(2, 0, "c".to_string()), (2, 1, "3".to_string())]
+    );
+}
+
+/// 貼る前に、読めない値・変えられない欄・無い列を一覧にする（ほかは書く）
+#[test]
+fn problems_listed() {
+    let t = T::new(&[("a", "1"), ("b", "2")]);
+    let p = plan(
+        &t,
+        "Name\tValue\tNote\tMemo\na\tx\tnew\t\nb\t5\tro-b\t\n",
+        (0, 0),
+        None,
+    );
+    assert_eq!(p.writes, vec![(1, 1, "5".to_string())]);
+    let got: Vec<(usize, &str, &str)> = p
+        .problems
+        .iter()
+        .map(|q| (q.line, q.col.as_str(), q.value.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![(1, "", "Memo"), (2, "Value", "x"), (2, "Note", "new")]
+    );
+}
+
+/// 見出しなしは選んだ範囲の左上から。1 つの値は範囲を埋める
+#[test]
+fn positional_and_fill() {
+    let t = T::new(&[("a", "1"), ("b", "2"), ("c", "3")]);
+    let p = plan(&t, "7\n8\n", (1, 1), None);
+    assert_eq!(p.writes, vec![(1, 1, "7".into()), (2, 1, "8".into())]);
+    let p = plan(&t, "4\n", (0, 1), Some((0..=2, 1..=2)));
+    assert_eq!(
+        p.writes,
+        vec![(0, 1, "4".into()), (1, 1, "4".into()), (2, 1, "4".into())]
+    );
+    assert!(p.problems.is_empty());
+    // 範囲を埋める値が読めなければ一覧に（変えられない列は黙って飛ばす）
+    let p = plan(&t, "x\n", (0, 1), Some((0..=1, 1..=2)));
+    assert!(p.writes.is_empty());
+    assert_eq!(p.problems.len(), 2, "{p:?}");
+    // 表の下にはみ出す行は、足せない表なら一覧に
+    let p = plan(&t, "7\n8\n", (2, 1), None);
+    assert_eq!(p.writes, vec![(2, 1, "7".into())]);
+    assert_eq!(p.problems.len(), 1);
+}

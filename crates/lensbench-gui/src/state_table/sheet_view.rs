@@ -278,6 +278,40 @@ pub(super) fn check(it: &Item, v: &Val, what: &str) -> Result<(), String> {
     }
 }
 
+impl McSheet<'_> {
+    /// セル (row, col) に text を書くときの（状態, 値）。値が None なら状態の値を消して基本の値に戻す
+    fn read_cell(
+        &self,
+        row: usize,
+        col: usize,
+        text: &str,
+    ) -> Result<(Option<String>, Option<Val>), String> {
+        let (Row::It(it), Some(st)) = (&self.rows[row], self.col(col)) else {
+            return Err(String::new());
+        };
+        let t = text.trim();
+        if t.is_empty() {
+            return match st {
+                Some(_) => Ok((st.clone(), None)),
+                None => Err(trf("Enter a value for {}", &[&it.label(self.r())])),
+            };
+        }
+        let old = it
+            .shown(self.r(), st.as_deref(), &self.cx())
+            .unwrap_or(Val::Unknown);
+        let what = it.label(self.r());
+        let v = parse_as(
+            &old,
+            t,
+            &what,
+            &self.stop_items(st.is_none()),
+            &self.parts(it),
+        )?;
+        check(it, &v, &what)?;
+        Ok((st.clone(), Some(v)))
+    }
+}
+
 impl Sheet for McSheet<'_> {
     fn rows(&self) -> usize {
         self.rows.len()
@@ -297,6 +331,15 @@ impl Sheet for McSheet<'_> {
                 }
             }
         }
+    }
+    fn col_name(&self, col: usize) -> String {
+        match self.col(col) {
+            None => tr("Value").into(),
+            Some(st) => st.clone().unwrap_or_else(|| tr("Base").to_string()),
+        }
+    }
+    fn key_col(&self) -> Option<usize> {
+        Some(0)
     }
     fn header_tip(&self, col: usize, _cur: Option<usize>) -> String {
         match self.col(col) {
@@ -366,7 +409,7 @@ impl Sheet for McSheet<'_> {
             .then(|| tr("The element is locked").to_string());
         let cell = match &v {
             Val::Bool(b) => Cell::boolean(*b),
-            Val::Num(x) => Cell::num(crate::json_view::fmt_num(*x)),
+            Val::Num(x) => Cell::value(*x),
             Val::Int(k) => Cell::int(k.to_string()),
             Val::Text(t) => Cell::text(t.clone()),
             Val::Choice(k, keys) => Cell::list(
@@ -410,34 +453,21 @@ impl Sheet for McSheet<'_> {
         };
         cell.mark(own).ro(locked)
     }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let Row::It(it) = self.rows[row].clone() else {
-            return Err(String::new());
-        };
-        let Some(st) = self.col(col).cloned() else {
-            return Err(String::new());
-        };
-        let t = text.trim();
-        // 状態の列を空にすると基本の値に戻す
-        if t.is_empty() {
-            return match &st {
-                Some(n) => {
-                    self.act(Act::Clear(row, n.clone()));
-                    Ok(())
-                }
-                None => Err(trf("Enter a value for {}", &[&it.label(self.r())])),
-            };
+    fn check(&self, row: usize, col: usize, text: &str) -> Result<String, String> {
+        match self.read_cell(row, col, text) {
+            Ok(_) => Ok(text.trim().to_string()),
+            Err(e) if e.is_empty() => Err(tr("This cell cannot be changed").into()),
+            Err(e) => Err(e),
         }
-        let old = {
-            let cx = self.cx();
-            it.shown(self.r(), st.as_deref(), &cx)
-                .unwrap_or(Val::Unknown)
-        };
-        let what = it.label(self.r());
-        let parts = self.parts(&it);
-        let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()), &parts)?;
-        check(&it, &v, &what)?;
-        self.act(Act::Set(row, st, v));
+    }
+    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
+        let (st, v) = self.read_cell(row, col, text)?;
+        // 状態の列を空にすると基本の値に戻す
+        self.act(match (st, v) {
+            (Some(n), None) => Act::Clear(row, n),
+            (st, Some(v)) => Act::Set(row, st, v),
+            (None, None) => return Err(String::new()),
+        });
         Ok(())
     }
     fn can_insert(&self) -> bool {

@@ -2755,3 +2755,18 @@ no QE	QE なし
 no width	幅なし
 {} µm, no width	{} µm、幅なし
 Nominal {} µm (no width)	公称 {} µm（幅なし）
+No column of this name	この名前の列はありません
+The row has no name	行の名前がありません
+No row of this name	この名前の行はありません
+Two or more rows have this name	この名前の行が 2 つ以上あります
+Rows cannot be added to this table	この表には行を足せません
+This cell cannot be changed	このセルは変えられません
+Not one of the choices	候補のどれでもありません
+{} values cannot be pasted:	{} 個の値は貼り付けられません:
+Line {}	{} 行目
+Line {}, {}	{} 行目、{}
+… and {} more	… ほか {} 個
+Paste the other {}	残りの {} 個を貼り付ける
+Copy table with headings	見出しつきで表をコピー
+Edit in a spreadsheet and paste back: rows and columns are matched by name	表計算で直して貼り戻すと、行と列を名前で合わせます
+This row appears more than once	この行が 2 回以上あります

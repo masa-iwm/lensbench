@@ -1273,3 +1273,46 @@ fn stage_ranges_use_the_catalog_travel() {
     let r = crate::combo_doc::stage_ranges(&p, None);
     assert_eq!((r[0].min, r[0].max), (None, None));
 }
+
+/// 多重構成の表まるごとを見出しつきで写して貼り戻すと何も変えない（数は全桁で写す）。表計算で直した値と
+/// 読めない値は、行の名前と構成の名前で合わせて、書く前に分ける
+#[test]
+fn sheet_copy_paste_back_keeps_doc() {
+    use lensbench_gui_kit::widgets::sheet::{paste_plan, table_text};
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let third = 1.0 / 3.0;
+    d.set(&Item::Air("P".into()), Some("A"), Val::Num(third));
+    let r = d.read();
+    let cache = HashMap::new();
+    let air = Item::Air("P".into());
+    let sh = sheet_view::McSheet {
+        read: &r,
+        rows: vec![
+            sheet_view::Row::It(air.clone()),
+            sheet_view::Row::It(Item::Sys(SysQ::Telecentric)),
+        ],
+        cols: vec![None, Some("A".into()), Some("B".into())],
+        now: &none,
+        cache: &cache,
+        stops: &[],
+        surf_no: &|_, _, _| None,
+        ranges: &[],
+        devs: &Default::default(),
+        acts: Default::default(),
+    };
+    let t = table_text(&sh);
+    let lines: Vec<&str> = t.lines().collect();
+    assert_eq!(lines[0], format!("{}\t{}\tA\tB", tr("Value"), tr("Base")));
+    assert!(lines[1].contains(&format!("\t{third}\t")), "{t}");
+    let p = paste_plan(&sh, &t, (0, 0));
+    assert!(p.by_name);
+    assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
+    // 構成 B の列と空気の行だけを、並びを変えて貼る
+    let label = air.label(sh.read);
+    let p = paste_plan(&sh, &format!("B\t{}\n12.5\t{label}\n", tr("Value")), (0, 0));
+    assert_eq!(p.writes, vec![(0, 3, "12.5".to_string())], "{p:?}");
+    let p = paste_plan(&sh, &format!("{}\tB\n{label}\tabc\n", tr("Value")), (0, 0));
+    assert!(p.writes.is_empty());
+    assert_eq!(p.problems.len(), 1, "{p:?}");
+    assert_eq!(p.problems[0].col, "B");
+}

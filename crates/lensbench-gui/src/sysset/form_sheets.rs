@@ -4,7 +4,6 @@
 use std::ops::RangeInclusive;
 
 use super::{FieldPt, SysForm, Wave};
-use crate::json_view::fmt_num;
 use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{keep_range, num_in, Cell, Sheet};
 
@@ -66,7 +65,7 @@ impl Sheet for FieldSheet<'_> {
             2 => p.w,
             c => p.vig[(c - 3).min(4)],
         };
-        Cell::num(fmt_num(v))
+        Cell::value(v)
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let what = self.name(col);
@@ -121,8 +120,8 @@ impl Sheet for WaveSheet<'_> {
     fn cell(&self, row: usize, col: usize) -> Cell {
         let w = &self.f.waves[row];
         match col {
-            0 => Cell::num(fmt_num(w.um)),
-            1 => Cell::num(fmt_num(w.weight)),
+            0 => Cell::value(w.um),
+            1 => Cell::value(w.weight),
             _ => Cell::boolean(self.f.primary == row + 1),
         }
     }

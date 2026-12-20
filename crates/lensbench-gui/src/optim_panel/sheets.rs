@@ -14,6 +14,10 @@ pub(super) struct VarSheet<'a> {
 }
 
 impl Sheet for VarSheet<'_> {
+    /// 変数の名前で行を合わせる（表計算から貼り戻すとき）
+    fn key_col(&self) -> Option<usize> {
+        Some(0)
+    }
     fn rows(&self) -> usize {
         self.vars.len()
     }
@@ -43,14 +47,11 @@ impl Sheet for VarSheet<'_> {
             0 => Cell::list(v.name.clone(), self.names.clone(), true)
                 .hint("7.t")
                 .tip(pp::param_desc(&v.name)),
-            1 => Cell::num(
-                var_value(
-                    self.rows,
-                    &crate::var_names::to_system(self.sys, &v.name)
-                        .unwrap_or_else(|| v.name.clone()),
-                )
-                .map_or(String::new(), fmt_num),
+            1 => var_value(
+                self.rows,
+                &crate::var_names::to_system(self.sys, &v.name).unwrap_or_else(|| v.name.clone()),
             )
+            .map_or_else(|| Cell::num(""), Cell::value)
             .hint("—")
             .ro(Some(String::new())),
             2 => Cell::num(v.lo.clone()).hint("−∞"),

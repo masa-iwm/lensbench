@@ -243,6 +243,10 @@ struct VarSheet<'a> {
 }
 
 impl Sheet for VarSheet<'_> {
+    /// 変数の名前で行を合わせる（表計算から貼り戻すとき）
+    fn key_col(&self) -> Option<usize> {
+        Some(0)
+    }
     fn rows(&self) -> usize {
         self.vars.len()
     }

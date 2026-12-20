@@ -2,7 +2,6 @@
 
 use std::ops::RangeInclusive;
 
-use crate::json_view::fmt_num;
 use lensbench_gui_kit::i18n::tr;
 use lensbench_gui_kit::widgets::sheet::{num_in, Cell, Sheet};
 
@@ -36,7 +35,7 @@ impl Sheet for CurveSheet<'_> {
             1 => self.t[row],
             _ => self.r.get(row).copied().unwrap_or(0.0),
         };
-        Cell::num(fmt_num(v))
+        Cell::value(v)
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let what = self.header(col, None);

@@ -69,6 +69,9 @@ impl Sheet for StartSheet<'_> {
             format!("⚠ {n}")
         }
     }
+    fn col_name(&self, col: usize) -> String {
+        self.cols[col].0.clone()
+    }
     fn header_tip(&self, col: usize, _cur: Option<usize>) -> String {
         let (n, ok) = &self.cols[col];
         if *ok {
