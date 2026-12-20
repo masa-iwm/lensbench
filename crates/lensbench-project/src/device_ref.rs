@@ -144,7 +144,8 @@ fn resolve_source(
     }
     let name = format!("source {id} ({item})");
     match l.spectrum_from.name() {
-        "vendor_table" => {}
+        // nominal は公称の波長だけの光源。幅の注意は光源から波長を作るとき（source_waves）に 1 つ出るので、ここでは足さない
+        "vendor_table" | "nominal" => {}
         "digitized" => notes.push(format!("{name}: the spectrum is read from the vendor's graph")),
         _ => notes.push(format!(
             "{name}: the spectrum is a Gaussian from the specified center and width (no measured spectrum)"

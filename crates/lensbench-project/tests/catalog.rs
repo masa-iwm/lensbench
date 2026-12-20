@@ -672,6 +672,23 @@ fn camera_without_qe_and_source_with_only_the_nominal_wavelength() {
     let (center, fwhm) = l.center_fwhm_um();
     assert_eq!(center, 0.785);
     assert!(fwhm.is_nan());
+    // 引いても「仕様の中心と幅からのガウス形」の注意は出ない（公称の波長の注意は波長を作るときの 1 つだけ）
+    let mut v: serde_json::Value = serde_json::from_str(
+        r#"{"sources": [{"id": "s", "catalog": {"vendor": "LB", "part": "LD-785-NOM"}, "power_w": 1e-3}]}"#,
+    )
+    .unwrap();
+    struct Cat;
+    impl lensbench_project::CatalogAccess for Cat {
+        fn zmx(&self, _: &str, _: &str) -> lensbench_core::Result<String> {
+            Err("no zmx".into())
+        }
+        fn item_file(&self, _: &str, _: &str) -> Option<PathBuf> {
+            Some(root().join("examples/lenses/LBD/devices.json"))
+        }
+    }
+    let mut notes = Vec::new();
+    lensbench_project::device_ref::resolve_value(&mut v, || Ok(Cat), &mut notes).unwrap();
+    assert!(!notes.iter().any(|n| n.contains("Gaussian")), "{notes:?}");
     let light = |spectrum: &str, from: &str| {
         UserCatalog::from_json(&format!(
             r#"{{"items": {{"L": {{"kind": "source", "light": {{"class": "laser", "spectrum": {spectrum}, "spectrum_from": {from}}}}}}}}}"#

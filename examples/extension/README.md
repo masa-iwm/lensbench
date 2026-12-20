@@ -19,7 +19,7 @@
 
 1. `[dependencies]` と 2 つの `[target.…dependencies]` の `lensbench-sdk` を git の参照に:
    `lensbench-sdk = { git = "https://github.com/masa-iwm/lensbench", tag = "v0.26.0" }`（`features` はそのまま）
-2. 末尾の `[patch.crates-io]` の `winit`・`branches` も同じ git の参照に（cargo がリポジトリの中から同じ名前の
+2. 末尾の `[patch.crates-io]` の `winit`・`branches`・`truck-geotrait`（3 行とも）も同じ git の参照に（cargo がリポジトリの中から同じ名前の
    クレートを探します）: `winit = { git = "https://github.com/masa-iwm/lensbench", tag = "v0.26.0" }`
 3. 公開リポジトリの同じタグの `rust-toolchain.toml` を、写した先の `Cargo.toml` の隣に写す（SDK は公開の CI と
    同じ Rust の版で組む前提です）

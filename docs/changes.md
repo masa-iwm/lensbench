@@ -8,6 +8,9 @@
 ## v0.25.0 の後・v0.26.0 まで
 
 ### Rust の API
+- `lensbench_project::Sensor::qe` は `SensorQe` から `Option<SensorQe>` になった（`None` は QE の分からない品。QE を読む計算は QE = 1 で注意を出す。
+  `Sensor::no_qe_note` で読む）。`PixelFilter` の `polarizer`（`Option<PixelPolarizer>`）で偏光子を持ち、
+  `PixelPolarizer::extinction_at(l, channel)` は色ごとの表のために色（`Option<Channel>`）を取る。`match` と呼び出しを直す
 - 光束の折り返し `lensbench_project::Beam` の `turn`・`Project` の `turn` の型を `BlockFace` から `TurnFace` に変えた（BS の面
   `face` を足し、`surface` は `Option<usize>`。`coordbrk`・`back` は無い）。玉の面は `TurnFace::lens(id, i)` で作る。
   `turn_points` と `Opened::turns` も `TurnFace`。ファイルの書き方は変わらない（`turn` に `back`・`coordbrk` を書くと、前と同じく誤り）
