@@ -1,0 +1,17 @@
+[package]
+name = "lensbench-draw"
+description = "Figure painters of lensbench's GUI that do not depend on a GUI toolkit (scene, camera and the list of shapes to paint)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

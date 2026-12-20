@@ -950,7 +950,7 @@ fn paint(
     for (f, p) in &d.rays {
         let line = poly_fill::thin(p.iter().map(|&q| xf.to(q)).collect(), 0.2);
         // 機構部品に切られた後ろ（部品で切らない設定のとき）は薄く
-        let (f, faint) = crate::layout_rays::class_of(*f);
+        let (f, faint) = lensbench_draw::rays::class_of(*f);
         let a = if faint { 0.25 } else { 0.85 };
         painter.add(egui::Shape::line(
             line,

@@ -6,12 +6,14 @@
         --root . --rounds 3 --out gui.json
 
 各ラウンドで系ごとに base → head（奇数ラウンドは head → base）の順に 1 回ずつ `lensbench-gui --perf OUT 系` を起こし、
-書かれた JSON の値のラウンドの中央値で比（head ÷ base、1 より小さいと head が速い）を出す。
+書かれた JSON の値のラウンドの中央値（値を変えてから結果までは全部の回の平均）で比（head ÷ base、1 より小さいと head が速い）を出す。
 
 - 最初のフレーム・落ち着くまで: 起動から最初の図まで、開いた系の解析が出そろうまで
 - 画面を組む: 何もしない 1 フレームの画面を組む時間（描画は入らない。面数に比例して重くなっていないかを見る）
 - 1 フレーム: フレームの始まりから次の始まりまで（描画を含む。GPU の無いランナーではソフトウェア描画の時間が大半）
-- 値を変えてから結果まで: レンズデータの欄の編集と同じ道で面の値を 1 つ変えてから、開いている解析が出そろうまで
+- 値を変えてから結果まで（平均）: レンズデータの欄の編集と同じ道で面の値を 1 つ変えてから、開いている解析が出そろうまで。
+  1 回に 20 回変え、全部の回の平均（小さい系では 3 フレームか 4 フレームかの 2 つの山になり、中央値は跳ぶため）。
+  フレームの数の平均も並べる
 - 変えた後の画面を組む・同 95 %: 値を変えてから結果が出そろうまでのフレームの画面を組む時間の中央値と 95 % 点
   （解析の結果を受け取るたびに作り直す見え方が、面数に比例して重くなっていないかを見る）
 
@@ -34,15 +36,19 @@ GLASS = ["--glass-dir", "tests/glass"]
 # 名前、系（{p80}・{p160}・{b16} は作業用のフォルダに作る）
 SYSTEMS = [("A0 9 面", "tests/refs/A0/system.zmx"), ("板 80 枚 249 面", "{p80}"), ("板 160 枚 489 面", "{p160}"),
            ("ブロック 16 状態 249 面", "{b16}")]
-# 表の列: 名前、JSON からの取り出し、単位（s は秒、ms はミリ秒）
+# 表の列: 名前、1 回の JSON からの値の並び、単位（s は秒、ms はミリ秒、回はフレームの数）、ラウンドをまとめる方
+# （median: 1 回ごとの値のラウンドの中央値、mean: 全部の回の値の平均）。
+# 値を変えてから結果までは、小さい系では 3 フレームか 4 フレームかの 2 つの山になり、中央値は山の間で 1 フレーム分
+# 跳ぶので、全部の編集の平均で比べ、フレームの数の平均も出す
 METRICS = [
-    ("最初のフレーム", lambda j: j["first_frame_s"], "s"),
-    ("落ち着くまで", lambda j: j["settled_s"], "s"),
-    ("画面を組む", lambda j: j["idle"]["ui_ms"]["med"], "ms"),
-    ("1 フレーム", lambda j: j["idle"]["frame_ms"]["med"], "ms"),
-    ("値を変えてから結果まで", lambda j: statistics.median(j["edit"]["settled_ms"]), "ms"),
-    ("変えた後の画面を組む", lambda j: j["edit"]["frames"]["ui_ms"]["med"], "ms"),
-    ("同 95 %", lambda j: j["edit"]["frames"]["ui_ms"]["p95"], "ms"),
+    ("最初のフレーム", lambda j: [j["first_frame_s"]], "s", "median"),
+    ("落ち着くまで", lambda j: [j["settled_s"]], "s", "median"),
+    ("画面を組む", lambda j: [j["idle"]["ui_ms"]["med"]], "ms", "median"),
+    ("1 フレーム", lambda j: [j["idle"]["frame_ms"]["med"]], "ms", "median"),
+    ("値を変えてから結果まで（平均）", lambda j: j["edit"]["settled_ms"], "ms", "mean"),
+    ("同 フレームの数（平均）", lambda j: j["edit"].get("settled_frames", []), "回", "mean"),
+    ("変えた後の画面を組む", lambda j: [j["edit"]["frames"]["ui_ms"]["med"]], "ms", "median"),
+    ("同 95 %", lambda j: [j["edit"]["frames"]["ui_ms"]["p95"]], "ms", "median"),
 ]
 # ガラスの探し場所は旗で渡す。環境の LENSBENCH_GLASSCAT・LENSBENCH_THREADS は使わない
 ENV = {k: v for k, v in os.environ.items() if k not in ("LENSBENCH_GLASSCAT", "LENSBENCH_THREADS")}
@@ -74,7 +80,7 @@ def perf(exe, system, root, out, timeout):
 
 
 def fmt(v, unit):
-    return f"{v:.3f} s" if unit == "s" else f"{v:.2f} ms"
+    return {"s": f"{v:.3f} s", "ms": f"{v:.2f} ms"}.get(unit, f"{v:.2f} {unit}")
 
 
 def main():
@@ -127,17 +133,18 @@ def main():
 
     rows = []
     for name, _ in SYSTEMS:
-        for label, get, unit in METRICS:
+        for label, get, unit, agg in METRICS:
             v = {}
             for w in ("base", "head"):
-                xs = [get(j) for j in samples.get((name, w), [])]
+                runs = [get(j) for j in samples.get((name, w), [])]
+                xs = [x for r in runs for x in r] if agg == "mean" else [x for r in runs for x in r[:1]]
                 if xs and (name, w) not in skipped:
-                    v[w] = statistics.median(xs)
+                    v[w] = statistics.fmean(xs) if agg == "mean" else statistics.median(xs)
             rows.append({"system": name, "metric": label, "unit": unit, "base": v.get("base"), "head": v.get("head"),
                          "ratio": v["head"] / v["base"] if len(v) == 2 and v["base"] > 0 else None})
 
     out = [f"## GUI の時間: {a.head_label} ÷ {a.base_label}\n",
-           f"{a.rounds} ラウンドの中央値（base と head を交互に `--perf` で起こす）。比は 1 より小さいと head が速い。"
+           f"{a.rounds} ラウンドの中央値（値を変えてから結果までとそのフレームの数は全部の回の平均。base と head を交互に `--perf` で起こす）。比は 1 より小さいと head が速い。"
            f"描画: {gl.get('head') or gl.get('base') or '不明'}"
            "（llvmpipe などのソフトウェア描画では、1 フレームの大半が描画の時間）。\n",
            "| 系 | 項目 | base | head | 比 |", "|---|---|---|---|---|"]

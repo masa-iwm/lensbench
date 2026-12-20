@@ -22,7 +22,7 @@ fn flow_perf_probe_writes_the_report() {
     let _ = std::fs::remove_file(&out);
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["file"], json!("system.zmx"), "{v}");
-    // 何もしないフレームとポインタを動かすフレームを 200 ずつ（遅い機械では時間で切り上げて 20 以上）、値を 5 回変えて結果まで
+    // 何もしないフレームとポインタを動かすフレームを 200 ずつ（遅い機械では時間で切り上げて 20 以上）、値を 20 回変えて結果まで
     for k in ["idle", "hover"] {
         let n = v[k]["n"].as_u64().unwrap();
         assert!((20..=200).contains(&n), "{v}");
@@ -34,7 +34,12 @@ fn flow_perf_probe_writes_the_report() {
         // 1 フレーム（次のフレームの始まりまで）は画面を組む時間より短くない
         assert!(frame["med"].as_f64() >= ui["med"].as_f64(), "{v}");
     }
-    assert_eq!(v["edit"]["settled_ms"].as_array().unwrap().len(), 5, "{v}");
+    let n = crate::app::perf_probe::EDITS;
+    assert_eq!(v["edit"]["settled_ms"].as_array().unwrap().len(), n, "{v}");
+    // 結果が出そろうまでのフレームの数（変えた後 3 フレーム以上）
+    let frames = v["edit"]["settled_frames"].as_array().unwrap();
+    assert_eq!(frames.len(), n, "{v}");
+    assert!(frames.iter().all(|f| f.as_u64().unwrap() >= 3), "{v}");
     // 解析ごとの計算の時間
     let ana = v["analysis"].as_array().unwrap();
     assert_eq!(ana.len() as u64, v["analyses"].as_u64().unwrap(), "{v}");

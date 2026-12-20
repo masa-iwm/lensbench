@@ -52,7 +52,7 @@ pub(crate) struct LayoutData {
     /// 機構部品の名前と、壁の断面の四角
     pub mechs: Vec<(String, Vec<Vec<[f64; 2]>>)>,
     /// 光線の色の番号（1 始まり。視野、構成を重ねたときは構成。機構部品に切られた後ろの部分は
-    /// [`crate::layout_rays::FAINT`] の印付き）と点
+    /// [`lensbench_draw::rays::FAINT`] の印付き）と点
     pub rays: Vec<(usize, Vec<[f64; 2]>)>,
     /// 重ねた構成の名前（2 つ以上のとき光線は構成ごとの色）
     pub configs: Vec<String>,
@@ -146,8 +146,8 @@ impl LayoutData {
             rays: arr("rays")
                 .iter()
                 .flat_map(|r| {
-                    let c = crate::layout_rays::ray_class(r, color, by_cfg);
-                    crate::layout_rays::split_faint(r, c, pts(&r["pts"]))
+                    let c = lensbench_draw::rays::ray_class(r, color, by_cfg);
+                    lensbench_draw::rays::split_faint(r, c, pts(&r["pts"]))
                 })
                 .collect(),
             configs,
@@ -190,7 +190,7 @@ impl LayoutData {
         let len = 0.5 * d;
         for (c, p) in &mut self.rays {
             // 機構部品に切られた後ろの部分は物点から始まらない
-            if p.len() < 2 || crate::layout_rays::class_of(*c).1 {
+            if p.len() < 2 || lensbench_draw::rays::class_of(*c).1 {
                 continue;
             }
             let (a, b) = (p[0], p[1]);

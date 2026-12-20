@@ -16,8 +16,9 @@ const FRAMES: usize = 220;
 const SKIP: usize = 20;
 const MIN_FRAMES: usize = 40;
 const PHASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(15);
-/// 値を変える回数
-const EDITS: usize = 5;
+/// 値を変える回数。小さい系では結果が出そろうまでが 3 フレームか 4 フレームかの 2 つの山になるので、
+/// 比べるときは全部の回の平均で見る（中央値は山の間で 1 フレーム分跳ぶ）
+pub(super) const EDITS: usize = 20;
 /// 全体の時間の上限
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
@@ -78,9 +79,10 @@ pub(super) struct Probe {
     hover: Option<Value>,
     /// 値を変える直前の時刻と、その後のフレームの数
     edit: Option<(Instant, u32)>,
-    /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]
+    /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]・フレームの数
     applies: Vec<f64>,
     edits: Vec<f64>,
+    edit_frames: Vec<u32>,
     /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
     gl: String,
 }
@@ -107,6 +109,7 @@ impl Probe {
             edit: None,
             applies: Vec::new(),
             edits: Vec::new(),
+            edit_frames: Vec::new(),
             gl: gl_name(cc),
         }
     }
@@ -194,6 +197,7 @@ impl App {
                     *n += 1;
                     if !busy && *n > 2 {
                         p.edits.push(at.elapsed().as_secs_f64() * 1e3);
+                        p.edit_frames.push(*n);
                         p.edit = None;
                         done |= p.edits.len() >= EDITS;
                     }
@@ -257,6 +261,7 @@ impl App {
             "edit": {
                 "apply_ms": p.applies.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+                "settled_frames": p.edit_frames,
                 "frames": p.cur.json(0),
             },
         });

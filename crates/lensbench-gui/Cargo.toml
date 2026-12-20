@@ -49,6 +49,8 @@ lensbench-engine = { path = "../lensbench-engine" }
 # 組合せの文書（画面に依らない値とプロジェクトへの書き出し）
 lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-gui-kit = { path = "../lensbench-gui-kit" }
+# 図の描き手（ツールキットに依らない所）
+lensbench-draw = { path = "../lensbench-draw" }
 # 組み込みの解析の結果の型（図が読む）
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-cad = { path = "../lensbench-cad" }
