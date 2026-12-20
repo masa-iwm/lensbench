@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.26/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.27/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P13 a spherical mirror tilted 8 deg folds the beam into a catalog lens",

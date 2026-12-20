@@ -4,7 +4,7 @@ members = ["crates/lensbench-core", "crates/lensbench-gpu", "crates/lensbench-la
 exclude = ["third_party/winit", "third_party/branches", "third_party/truck-geotrait"]
 
 [workspace.package]
-version = "0.26.0"
+version = "0.27.0-dev"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/masa-iwm/lensbench"
