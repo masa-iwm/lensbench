@@ -1332,3 +1332,40 @@ fn hold_hint_reads_bumps_locating_the_element() {
         [50.8, 47.0]
     );
 }
+
+/// 枠の後ろの、本体の穴の外にある短い輪（キネマティックマウントの後ろの板の、素子の座ぐり。板は角で、光軸と同じ軸の
+/// 外径が無い）は止め輪でなく枠の一部: 枠の長さに入れ、手がかりがあれば座ぐりを素子の穴に読む。座ぐりを止め輪と
+/// 読むと、枠の後ろへはみ出した止め輪になり、手がかりの測りで凸部を穴に読んで穴が枠を超えていた
+#[test]
+fn plate_behind_the_body_is_not_a_retaining_ring() {
+    let step = solids(&[
+        // 本体: 外径 14、穴 13（SM05、z 0.5〜10）、z 0〜10.5
+        &[
+            (0.0, 0.0, 0.0, 10.5, 7.0, false),
+            (0.0, 0.0, 0.5, 10.0, 6.5, true),
+        ],
+        // 後ろの板: 縁 5.35（z 15.1〜15.6）、座ぐり 7.35（z 15.6〜19.6）。外径の円柱は無い
+        &[
+            (0.0, 0.0, 15.1, 15.6, 2.675, true),
+            (0.0, 0.0, 15.6, 19.6, 3.675, true),
+        ],
+    ]);
+    for hint in [None, Some(6.35)] {
+        let s = lensbench_catalog::step::read_step(&step, hint).unwrap();
+        assert!(s.retaining_rings.is_empty(), "{:?}", s.retaining_rings);
+        let f = s.frame.unwrap();
+        assert_eq!(f.length, 19.6, "{f:?}");
+        assert!(f.bores.iter().all(|b| b.z1 <= f.length), "{f:?}");
+        assert_eq!(f.front_thread.as_ref().unwrap().thread, "SM05");
+        assert_eq!(
+            f.bores
+                .iter()
+                .map(|b| (b.z0, b.z1, b.diameter))
+                .collect::<Vec<_>>(),
+            [(0.0, 15.1, 13.0), (15.1, 15.6, 5.35), (15.6, 19.6, 7.35)]
+        );
+        if hint.is_some() {
+            assert_eq!(f.holds.unwrap().diameter, 7.35, "{f:?}");
+        }
+    }
+}

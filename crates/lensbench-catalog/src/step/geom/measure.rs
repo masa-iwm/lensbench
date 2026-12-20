@@ -1050,11 +1050,28 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let body_wall = body.map_or(0.0, |b| b.walls.iter().map(|w| w.0).fold(0.0, f64::max));
+    // 光軸と同じ軸の外径の円柱が無く、穴が段（素子の座ぐりとその奥の細い縁）で、本体から離れていて、どの立体の穴の
+    // 中にも無い輪（キネマティックマウントの後ろの板。板は角で、半径が穴の径になる）は止め輪でなく枠の一部。本体の端に
+    // 接する輪・ほかの立体の穴に入る輪・内径が 1 つの輪は、外径を円柱で描かない止め輪
+    let plate = |x: &Sol, b: &Sol| {
+        let mid = 0.5 * (x.z[0] + x.z[1]);
+        let r0 = x.walls.iter().map(|w| w.0).fold(f64::INFINITY, f64::min);
+        x.outs.is_empty()
+            && x.walls.iter().any(|w| w.0 > r0 + SAME_REL * rmax)
+            && (x.z[0] > b.z[1] + eps || x.z[1] < b.z[0] - eps)
+            && !sols.iter().any(|y| {
+                !std::ptr::eq(x, y)
+                    && y.walls
+                        .iter()
+                        .any(|w| w.1[0] - eps <= mid && mid <= w.1[1] + eps)
+            })
+    };
     let is_rr = |x: &Sol| {
         body.is_some_and(|b| {
             x.ring
                 && !std::ptr::eq(x, b)
                 && x.z[1] - x.z[0] < 0.5 * (b.z[1] - b.z[0])
+                && !plate(x, b)
                 && (x.r <= body_wall + SAME_REL * rmax
                     || (b.edge && screwed_in(x.r * cx.k, body_wall * cx.k)))
         })
