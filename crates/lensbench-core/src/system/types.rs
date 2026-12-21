@@ -35,7 +35,7 @@ pub enum FieldKind {
 }
 
 impl FieldType {
-    /// OpticStudio の視野の種類の番号（.zmx の FTYP・多重構成の FLTP。0 角度、1 物体高、2 近軸像高、3 実像高）。
+    /// OpticStudio の視野の種類の番号（.zmx の FTYP・マルチコンフィグの FLTP。0 角度、1 物体高、2 近軸像高、3 実像高）。
     /// 条件で定める視野は番号が無いので None
     pub fn os_code(self) -> Option<i64> {
         match self {
@@ -189,7 +189,7 @@ pub enum ApertureKind {
 }
 
 impl ApertureKind {
-    /// OpticStudio の開口の種類の番号（.zmx・多重構成の SATP。0 入射瞳径、1 像側 F 値、2 物体側 NA、3 絞り径、
+    /// OpticStudio の開口の種類の番号（.zmx・マルチコンフィグの SATP。0 入射瞳径、1 像側 F 値、2 物体側 NA、3 絞り径、
     /// 4 近軸作動 F 値、5 物体側の開き角）
     pub fn os_code(self) -> i64 {
         match self {
@@ -425,7 +425,7 @@ impl AimPupil {
         *self == AimPupil::default()
     }
 
-    /// 多重構成の行の値（0〜2 ずれ x・y・z、3・4 圧縮 x・y）
+    /// マルチコンフィグの行の値（0〜2 ずれ x・y・z、3・4 圧縮 x・y）
     pub fn value(&self, i: u8) -> f64 {
         match i {
             0..=2 => self.shift[i as usize],
@@ -452,7 +452,7 @@ pub struct GlassTemplate {
     pub enabled: bool,
     /// 上限: 相対価格・耐候性 CR・耐汚染性 FR・耐酸性 SR・耐アルカリ性 AR・耐リン酸塩性 PR（2〜7 番目）
     pub max: [f64; 6],
-    /// 値の無い硝材を除く（Exclude Glasses With Incomplete Data、8 番目）
+    /// 値の無いガラスを除く（Exclude Glasses With Incomplete Data、8 番目）
     pub exclude_incomplete: bool,
     /// 使ってよい状態: 標準・推奨・廃止・特殊（9〜12 番目。溶解は選べず、テンプレートを使うといつも除く）
     pub status: [bool; 4],
@@ -537,7 +537,7 @@ impl InputPolarization {
         })
     }
 
-    /// 多重構成の行の値（0 偏光なし（1 か 0）、1・2 振幅 x・y、3・4 位相 x・y）
+    /// マルチコンフィグの行の値（0 偏光なし（1 か 0）、1・2 振幅 x・y、3・4 位相 x・y）
     pub fn value(&self, i: u8) -> f64 {
         match i {
             0 => self.unpolarized as u8 as f64,

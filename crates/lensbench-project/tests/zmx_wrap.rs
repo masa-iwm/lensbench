@@ -63,7 +63,7 @@ fn zmx_project_writes_multi_config_and_field_solve() {
         },
     )
     .unwrap();
-    // 多重構成の表を持つ系 1 つからも、構成ごとの状態を作る
+    // マルチコンフィグの表を持つ系 1 つからも、構成ごとの状態を作る
     let mut m = s.clone();
     m.set_config_count(3).unwrap();
     let p = lensbench_project::zmx_project(std::slice::from_ref(&m), "x.zmx").unwrap();
@@ -152,7 +152,7 @@ fn glrs_and_vignetting_in_a_project() {
     );
 }
 
-/// 多重構成の .zmx は、構成ごとの状態「Config k」を持つプロジェクトになり、状態 k を当てて作り直すと構成 k の系と同じ
+/// マルチコンフィグの .zmx は、構成ごとの状態「Config k」を持つプロジェクトになり、状態 k を当てて作り直すと構成 k の系と同じ
 #[test]
 fn multi_config_zmx_becomes_states() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -417,10 +417,10 @@ fn zmx_project_roundtrip(
     p
 }
 
-/// 物体空間・像空間が空気でない .zmx（液浸・像側の硝材・硝材の中へ折り返す鏡）も組合せのプロジェクトで同じ系
+/// 物体空間・像空間が空気でない .zmx（液浸・像側のガラス・ガラスの中へ折り返す鏡）も組合せのプロジェクトで同じ系
 #[test]
 fn zmx_project_keeps_non_air_object_and_image_space() {
-    // 物体側の液浸（物体面の硝材はプロジェクトの object の medium へ）
+    // 物体側の液浸（物体面のガラスはプロジェクトの object の medium へ）
     let p = zmx_project_roundtrip(
         "obj",
         |t| {
@@ -450,7 +450,7 @@ fn zmx_project_keeps_non_air_object_and_image_space() {
         },
     );
     assert!(p["object"]["medium"].is_string(), "{p}");
-    // 像空間が硝材（像面の手前の面が硝材を持つ）
+    // 像空間がガラス（像面の手前の面がガラスを持つ）
     zmx_project_roundtrip(
         "ima",
         |t| {
@@ -464,7 +464,7 @@ fn zmx_project_keeps_non_air_object_and_image_space() {
         },
         |_, _| {},
     );
-    // 最後の玉の後ろの硝材のブロックの中で鏡が折り返し、像空間は硝材のまま
+    // 最後の玉の後ろのガラスのブロックの中で鏡が折り返し、像空間はガラスのまま
     zmx_project_roundtrip(
         "fold",
         |t| {

@@ -20,7 +20,7 @@ pub const MODEL_ORDER_RANGE: std::ops::RangeInclusive<usize> = 4..=12;
 /// LBCM 3 の末尾の注記の印（注記のある膜があるときだけ書く）
 pub const MODEL_BIN_NOTES: &[u8] = b"NOTES\n";
 
-/// 暗号化された膜の特性行列モデル（層を読まずに、任意の硝材・向き・波長で使う）。
+/// 暗号化された膜の特性行列モデル（層を読まずに、任意のガラス・向き・波長で使う）。
 ///
 /// 透過は膜ごと・波長ごと・β = n sinθ ごと・偏光ごとの特性行列 M（OpticStudio の位相を含む）を
 /// M = exp(i k ψ) · M̃ と分けて持つ。M̃ は det M̃ = 1 の滑らかな行列、ψ [µm] は OpticStudio が掛ける

@@ -1,4 +1,4 @@
-//! 経路ごとの多重構成の .zmx（`zmx --beam-paths`、構成ごとに違う面を IGNR で無視）を `zmx_beams` で BS と
+//! 経路ごとのマルチコンフィグの .zmx（`zmx --beam-paths`、構成ごとに違う面を IGNR で無視）を `zmx_beams` で BS と
 //! 往路を戻るミラーのプロジェクトに読み戻すと、光束の系が元の経路の系と光線で一致する
 
 use lensbench_core::system::{FieldSel, Frame};

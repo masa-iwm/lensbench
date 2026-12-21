@@ -49,7 +49,7 @@ pub struct OpenSpec<'a> {
     pub glass_dirs: &'a [PathBuf],
     /// プロジェクトファイルのカタログレンズを探すレンズカタログ
     pub lens_catalogs: &'a [PathBuf],
-    /// .zmx の多重構成の番号（1 始まり。0 は誤り）
+    /// .zmx のマルチコンフィグの番号（1 始まり。0 は誤り）
     pub cfg: usize,
     /// プロジェクトファイルの状態の名前
     pub state: Option<&'a str>,

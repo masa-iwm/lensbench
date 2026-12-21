@@ -232,7 +232,7 @@ pub(crate) fn coat_model(a: &CoatModelArgs) -> lensbench_core::Result<Value> {
     Ok(json!({ "out": out.display().to_string(), "models": rep }))
 }
 
-/// 屈折率だけの媒質（`AIR`・`n,k`）の屈折率。硝材の名前などは None
+/// 屈折率だけの媒質（`AIR`・`n,k`）の屈折率。ガラスの名前などは None
 fn model_medium_n(m: &str) -> Option<f64> {
     if m == "AIR" {
         return Some(1.0);
@@ -241,7 +241,7 @@ fn model_medium_n(m: &str) -> Option<f64> {
 }
 
 /// モデル（OpticStudio 互換の位相）を、作った点とは別に測った表と比べる（`coat-model --check`）。
-/// 透過と鏡の係数の差 |Δ| の最大（s・p の大きい方）と、その点。差が tol を超えた点（透過と鏡、硝材側の鏡も）を含む
+/// 透過と鏡の係数の差 |Δ| の最大（s・p の大きい方）と、その点。差が tol を超えた点（透過と鏡、ガラス側の鏡も）を含む
 /// モデルの波長の区間の中点（波数で）を `refine_wl_um` に返す（そこで測り足すと補間がよくなる）。
 /// 屈折率だけの媒質の KEY だけを見る。後ろの媒質の全反射の近く（n2² − β² < 1e-3）とモデルの範囲の外（notimpl）は数えない
 fn check_model(
@@ -551,7 +551,7 @@ pub(crate) fn coat_design(a: &CoatDesignArgs) -> Result<Value, crate::error::App
     if let Some(out) = a.out {
         let note = format!(
             "近似の膜: lensbench coat-design で分光の曲線 {} 点に合わせた（RMS {:.3e}、最大 {:.3e}）。\n\
-             曲線の外（位相・別の角度・硝材の側から）は元の膜と違いうる",
+             曲線の外（位相・別の角度・ガラスの側から）は元の膜と違いうる",
             ts.len(),
             d.rms,
             d.max_err
@@ -596,7 +596,7 @@ fn json_catalogs(file: &std::path::Path) -> Vec<String> {
     }
 }
 
-/// 面の膜の一覧（coatings）。.zmx は多重構成ごと、プロジェクトの .json は状態ごと、系ファイルは 1 つ
+/// 面の膜の一覧（coatings）。.zmx はマルチコンフィグごと、プロジェクトの .json は状態ごと、系ファイルは 1 つ
 pub(crate) fn coatings(a: &CoatingsArgs) -> Result<Value, AppError> {
     let (file, glass_dir, lens_catalog, tables) =
         (a.file.as_path(), &a.glass_dir, &a.lens_catalog, &a.coatings);

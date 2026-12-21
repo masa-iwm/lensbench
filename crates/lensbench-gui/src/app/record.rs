@@ -41,7 +41,7 @@ pub(super) enum Rec {
     RemoveParam {
         index: usize,
     },
-    /// 多重構成の次・前（back）の構成（組合せを変えなかったときだけ）
+    /// マルチコンフィグの次・前（back）の構成（組合せを変えなかったときだけ）
     CycleConfig {
         back: bool,
     },

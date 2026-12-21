@@ -116,7 +116,7 @@ fn zmx_files_open_as_the_expected_documents() {
     }
 }
 
-/// 多重構成の .zmx（`tests/bs_configs`）は構成ごとの状態「Config k」を持つ文書になる。どれも構成 1 で要素に分け、
+/// マルチコンフィグの .zmx（`tests/bs_configs`）は構成ごとの状態「Config k」を持つ文書になる。どれも構成 1 で要素に分け、
 /// 構成の違い（面・座標ブレークの無視や値・鏡の無視）は状態の値に。文書の形は期待値と同じで、状態 k を展開した系は
 /// 構成 k の系と同じ
 #[test]

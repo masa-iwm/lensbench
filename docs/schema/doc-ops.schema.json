@@ -231,7 +231,7 @@
                   "type": "null"
                 }
               ],
-              "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
+              "description": "間隔を満たす媒質（液浸の油・水など、ガラスの名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
             },
             "t": {
               "description": "間隔 [mm]（光の進む向きが正）",
@@ -777,7 +777,7 @@
             },
             "glass": {
               "default": "",
-              "description": "キューブ・平板・六角柱の硝材",
+              "description": "キューブ・平板・六角柱のガラス",
               "type": "string"
             },
             "id": {
@@ -839,7 +839,7 @@
                   "type": "null"
                 }
               ],
-              "description": "カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
+              "description": "カタログの BS: 中身（形・寸法・ガラス・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
             },
             "split_face": {
               "$ref": "#/$defs/SplitFace",
@@ -935,7 +935,7 @@
               "type": "object"
             },
             "glass": {
-              "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
+              "description": "ガラス（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
               "type": "string"
             },
             "id": {
@@ -1021,7 +1021,7 @@
                   "type": "null"
                 }
               ],
-              "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
+              "description": "カタログのプリズム: 形（種類・寸法・ガラス・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
             },
             "tilt": {
               "default": [
@@ -1699,7 +1699,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "取り込み `block` の群（`groups`）の番号を `map` のように付け替えた（前の i 番の群は `map[i]` 番、null は消した群）\nように、群を番号で指す所（状態のピックアップの `groups/i/…`、設計の変数の名前、GUI の多重構成の表の行の並び）\nを付け替える。消した群を指すものは外す。ブロックの中身は変えない（群は `set_block` で書く）",
+          "description": "取り込み `block` の群（`groups`）の番号を `map` のように付け替えた（前の i 番の群は `map[i]` 番、null は消した群）\nように、群を番号で指す所（状態のピックアップの `groups/i/…`、設計の変数の名前、GUI のマルチコンフィグの表の行の並び）\nを付け替える。消した群を指すものは外す。ブロックの中身は変えない（群は `set_block` で書く）",
           "properties": {
             "block": {
               "description": "群を変えた取り込みのブロックの id",

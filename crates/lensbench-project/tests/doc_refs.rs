@@ -598,7 +598,7 @@ fn remove_block_drops_its_design_variables() {
 }
 
 /// 取り込みの群を消す・並べ替えると（`renumber_groups`）、群を番号で指す所（状態のピックアップ・設計の変数・
-/// 多重構成の表の行の並び）も付け替え、消した群を指すものは外す。群の id で指す状態の値は変わらない
+/// マルチコンフィグの表の行の並び）も付け替え、消した群を指すものは外す。群の id で指す状態の値は変わらない
 #[test]
 fn renumber_groups_follows_group_numbers() {
     let d = json!({

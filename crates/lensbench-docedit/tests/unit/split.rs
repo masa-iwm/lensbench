@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
     }
 
-    /// 多重構成の .zmx（ズームのように間隔・曲率・厚さ・材料・波長・絞りの面を構成で変える）は、構成 1 で
+    /// マルチコンフィグの .zmx（ズームのように間隔・曲率・厚さ・材料・波長・絞りの面を構成で変える）は、構成 1 で
     /// 要素に分かれ、構成の違いは状態の値（要素の後の空気・面の上書き・絞りの面・系の値）になる。状態 k は構成 k の系と同じ
     #[test]
     fn a_multi_config_zmx_splits_with_state_values() {
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(comments[0].values["Tele"], "tele  end");
     }
 
-    /// 鏡の後の面（裏返して書く面）を構成で変える多重構成の .zmx も要素に分かれ、鏡の後の間隔・面の値が状態の値になる
+    /// 鏡の後の面（裏返して書く面）を構成で変えるマルチコンフィグの .zmx も要素に分かれ、鏡の後の間隔・面の値が状態の値になる
     /// （系の面の値は鏡の後で符号が逆）。状態 k は構成 k の系と同じ（split_configs の中で確かめる）
     #[test]
     fn a_multi_config_zmx_after_a_mirror_splits() {
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(radius_of(0.0), 0.0);
     }
 
-    /// 機械半径の行（MCSD）・チップゾーンの行（CHZN）のある多重構成の .zmx も要素に分かれ、構成 1 の値はブロックの
+    /// 機械半径の行（MCSD）・チップゾーンの行（CHZN）のあるマルチコンフィグの .zmx も要素に分かれ、構成 1 の値はブロックの
     /// 面の上書き、構成 2 の違いは状態の値になる。1/半径 で戻らない曲率の面があっても分かれる
     #[test]
     fn a_multi_config_zmx_with_mech_and_chip_rows_splits() {
@@ -610,7 +610,7 @@ mod tests {
         }
     }
 
-    /// 多重構成のダブルパス: 鏡までの空気を構成で変えると、往きの空気の状態の値になり（戻りは往路を戻る鏡が受け持つ）、
+    /// マルチコンフィグのダブルパス: 鏡までの空気を構成で変えると、往きの空気の状態の値になり（戻りは往路を戻る鏡が受け持つ）、
     /// 戻りの面の値・鏡の厚さは状態の値にしない
     #[test]
     fn a_multi_config_double_pass_zmx_splits_with_a_returning_mirror() {

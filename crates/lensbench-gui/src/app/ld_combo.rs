@@ -143,7 +143,7 @@ pub(super) fn solved_reason(row: &lens_data::Row, key: &str) -> Option<String> {
     ))
 }
 
-/// 面の表の行 r の面の値 field（面の上書きの JSON の形。平面の曲率半径は inf）。多重構成の表の面の行の基本の値
+/// 面の表の行 r の面の値 field（面の上書きの JSON の形。平面の曲率半径は inf）。マルチコンフィグの表の面の行の基本の値
 pub(crate) fn face_value(r: &lens_data::Row, field: &str) -> Option<Value> {
     Some(match field {
         "r" if r.r == 0.0 || !r.r.is_finite() => json!({ "$f": "inf" }),

@@ -289,7 +289,7 @@ fn flow_camera_mismatch_after_changing_the_item() {
     );
 }
 
-/// 状態ごとのカメラの型番（多重構成の表）: 見本 P6 にカタログのカメラ（LB CAM-5M-GE）と光源（LB SLD-840）を置いた
+/// 状態ごとのカメラの型番（マルチコンフィグの表）: 見本 P6 にカタログのカメラ（LB CAM-5M-GE）と光源（LB SLD-840）を置いた
 /// プロジェクトで、系の設定の「光源から」で波長を作る → 表の「+ 行」でカメラの行を足し、状態 near の升に
 /// LB CAM-2M-SPEC を打つ → 状態 near のときだけ系の設定に「合っていない」が出る → 保存して開き直すと同じ型番
 #[test]
@@ -344,7 +344,7 @@ fn flow_camera_part_by_state() {
         "[fitted] {:?}",
         d.app().c.d.p.sys_tables.waves.check
     );
-    // 多重構成の表にカメラの行を足し、状態 near の升に型番を打つ
+    // マルチコンフィグの表にカメラの行を足し、状態 near の升に型番を打つ
     d.press_role("Multi-Config", egui::accesskit::Role::Tab);
     d.settle();
     d.press("+ Row");

@@ -1,4 +1,4 @@
-//! 硝材置換のテンプレート（プロジェクトの `glass_template`、.zmx の GSTD）の欄。最適化の硝材の置き換えで、候補の絞り込みを
+//! ガラス置換のテンプレート（プロジェクトの `glass_template`、.zmx の GSTD）の欄。最適化のガラスの置き換えで、候補の絞り込みを
 //! 何も指定しないときに使う（lensbench-design の `glass_sub`）
 
 use egui::{RichText, Ui};

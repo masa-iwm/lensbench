@@ -3,7 +3,7 @@
 //! 同じときだけ使い、書けない面（ゴーストの反射など）があれば今までどおり .zmx を取り込む。ZPL マクロはプロジェクトの macros に。
 //! 空気中の鏡は鏡の要素（半径・コーニックで書けない形は行で）。鏡の後の面は光の進む向きに裏返して書く。
 //! SurfSpec の欄で書けない形（Zernike・Grid Sag など）はシステムファイルの行（SurfSpec の row）で書く
-//! 多重構成の .zmx は構成 1 で分け、構成ごとの違いを状態の値（面の上書き・絞りの面・空気・系の値）にする（書けなければ取り込み）
+//! マルチコンフィグの .zmx は構成 1 で分け、構成ごとの違いを状態の値（面の上書き・絞りの面・空気・系の値）にする（書けなければ取り込み）
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -37,7 +37,7 @@ pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Opti
     })
 }
 
-/// 多重構成の .zmx（構成ごとの系 cfgs、p は [`lensbench_project::zmx_project`] の設定と状態「Config k」）を、
+/// マルチコンフィグの .zmx（構成ごとの系 cfgs、p は [`lensbench_project::zmx_project`] の設定と状態「Config k」）を、
 /// 構成 1 で要素に分け、構成 k の違いを状態の値（面の上書き・絞りの面・空気・系の値）にした文書にする。
 /// 面の数・種類・ソルブ・ピックアップが構成で違うなど書けない違いがあるか、状態ごとに同じ系にならなければ None
 pub fn split_configs(
@@ -117,7 +117,7 @@ fn finish(
         return None;
     }
     let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
-    // 構成ごとの展開で同じファイルを読み直さない（多重構成で構成の数の 2 乗になっていた）
+    // 構成ごとの展開で同じファイルを読み直さない（マルチコンフィグで構成の数の 2 乗になっていた）
     let cache = lensbench_project::SourceCache::default();
     let opts = lensbench_project::ExpandOpts {
         cache: Some(&cache),
@@ -673,7 +673,7 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
             None => blk["surface_ops"] = json!([o]),
         }
     }
-    // 固定の機械半径（.zmx の MEMA の固定・多重構成の MCSD）とチップゾーン（CHZN）は面の欄に無いので、ブロックの面の
+    // 固定の機械半径（.zmx の MEMA の固定・マルチコンフィグの MCSD）とチップゾーン（CHZN）は面の欄に無いので、ブロックの面の
     // 上書きに（GUI の表の機械半径・チップゾーンの列と同じ）
     for (j, d) in s.surfaces.iter().enumerate().take(img).skip(1) {
         let mut f = Map::new();

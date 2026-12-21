@@ -263,7 +263,7 @@ fn type_column_matches_by_prefix_then_description() {
     assert!(Col::Type.parse("xyz").is_err());
 }
 
-/// 組合せの多重構成の行にできるパラメータの列: 係数の並びで持つ面タイプ（偶数次・奇数次非球面・傾けた面・Irregular・
+/// 組合せのマルチコンフィグの行にできるパラメータの列: 係数の並びで持つ面タイプ（偶数次・奇数次非球面・傾けた面・Irregular・
 /// トロイダルの係数など）は面の値 asph の番号、座標ブレーク・近軸面・トロイダルの回転半径は行にしない
 #[test]
 fn multi_config_rows_of_surface_parameters() {
@@ -289,7 +289,7 @@ fn multi_config_rows_of_surface_parameters() {
     }
 }
 
-/// セルの「多重構成の行にする」の名前は core の多重構成の名前として読める
+/// セルの「マルチコンフィグの行にする」の名前は core のマルチコンフィグの名前として読める
 #[test]
 fn config_param_names() {
     let cb = Row {
@@ -538,7 +538,7 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     assert_eq!(selection(&[0, 1, 2, 3], None, Some(2)), vec![2]);
 }
 
-/// 鏡の後の戻り（ダブルパス）: 面 4・5 を面 1・2 から逆の順に。曲率はそのまま、間の硝材は元の間、厚さは符号を変える
+/// 鏡の後の戻り（ダブルパス）: 面 4・5 を面 1・2 から逆の順に。曲率はそのまま、間のガラスは元の間、厚さは符号を変える
 #[test]
 fn range_pickup_return_and_flip() {
     use lensbench_core::pickup::pick_kind_parse;
@@ -1090,7 +1090,7 @@ fn material_choices_put_an_exact_match_first() {
 
 #[test]
 fn ui_material_list_selects_the_current_glass_after_the_catalog_arrives() {
-    // 開いたときはカタログがまだ無い（使っている硝材と鏡だけ）。届いた後も今の値（F2）を選ぶ
+    // 開いたときはカタログがまだ無い（使っているガラスと鏡だけ）。届いた後も今の値（F2）を選ぶ
     let mut rows = sample_rows();
     rows[1].material = "N-SK16".into();
     rows[2].material = "F2".into();

@@ -697,7 +697,7 @@ fn drawing_skips_catalog_parts() {
     let (ok, out, err) = run(&a);
     assert!(ok, "{err}");
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    // 単玉 2 つと貼り合わせ 2 つ（硝材ごとに a・b）
+    // 単玉 2 つと貼り合わせ 2 つ（ガラスごとに a・b）
     assert_eq!(v["elements"].as_array().unwrap().len(), 6, "{v}");
     assert_eq!(v["elements"][0]["part"], "LB PCX-100");
     let h = std::fs::read_to_string(&f).unwrap();
@@ -1069,7 +1069,7 @@ fn project_beams() {
         svg_s,
     ]);
     assert!(!ok && err.contains("beam test has its own path"), "{err}");
-    // 経路ごとの多重構成の .zmx を、BS と往路を戻るミラーのプロジェクトに読み戻す（光束 C1・C2 が経路 TR・RT）
+    // 経路ごとのマルチコンフィグの .zmx を、BS と往路を戻るミラーのプロジェクトに読み戻す（光束 C1・C2 が経路 TR・RT）
     let bz = dir.join("bp.zmx");
     let back = dir.join("back.json");
     let (ok, _, err) = run(&[

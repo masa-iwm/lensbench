@@ -33,7 +33,7 @@ pub struct ServeOpts {
     pub file: Option<PathBuf>,
     pub glass_dir: Vec<PathBuf>,
     pub lens_catalog: Vec<PathBuf>,
-    /// 多重構成の番号（1 から）
+    /// マルチコンフィグの番号（1 から）
     pub cfg: usize,
     pub state: Option<String>,
     /// ビームスプリッターの道（T・R の並び）

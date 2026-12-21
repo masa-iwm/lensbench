@@ -20,7 +20,7 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 | デフォルトのスポット・波面のメリットファンクションの求積 | 腕 2·Ring 本 | 腕 4·rings + 2 本（少ない rings でも収束に近い。Ring 2 で 14 % 違う例） | `.zmx` から読んだ行は `quadrature: "opticstudio"` になる |
 | 面の形の図のクリア半径の外 | 0 | null | — |
 | POP の面の扱い（`pop-beam`） | 面を薄い位相板として扱う（曲がった面の後で実光線より 1〜2 % 細い） | 場を実光線の着地点へ写す | `--thin`（[POP](pop.md#システムをまたぐ-poppop-beam)） |
-| 硝材の屈折率の環境の補正（新しく作るプロジェクト） | デフォルトは補正しない（Adjust Index Data To Environment が切） | デフォルトは補正する。基準温度が 25 °C の硝材（OHARA・HOYA）は 20 °C でも屈折率がカタログの値と違う。.zmx を開いたときは .zmx の値のまま | `"adjust_index": false`（[プロジェクトファイル](project-file.md)） |
+| ガラスの屈折率の環境の補正（新しく作るプロジェクト） | デフォルトは補正しない（Adjust Index Data To Environment が切） | デフォルトは補正する。基準温度が 25 °C のガラス（OHARA・HOYA）は 20 °C でも屈折率がカタログの値と違う。.zmx を開いたときは .zmx の値のまま | `"adjust_index": false`（[プロジェクトファイル](project-file.md)） |
 | 定義した視野の間の点のケラレ係数 | 視野の間で段差（x ≠ 0 の視野があると、最も近い視野の係数を使う） | デフォルトは視野の間で連続に補間する | `"vig_interp": "opticstudio"`（[プロジェクトファイル](project-file.md)） |
 | 公差の乱数 | OpticStudio の乱数の列 | 別の乱数。SEED は読むが試行ごとの値は同じにならない（統計は同じ） | 感度・逆感度で比べる（[公差](tolerance.md)） |
 

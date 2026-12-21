@@ -209,7 +209,7 @@ pub const AFOCAL_UNITS: [AfocalUnit; 6] = [
     AfocalUnit::Degrees,
 ];
 
-/// 状態ごとに変えられる系の値（プロジェクトの状態の `system`）。絞りの位置・硝材カタログは全部の状態で共通
+/// 状態ごとに変えられる系の値（プロジェクトの状態の `system`）。絞りの位置・ガラスカタログは全部の状態で共通
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysSnap {

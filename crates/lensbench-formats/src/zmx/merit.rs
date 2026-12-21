@@ -1,4 +1,4 @@
-//! .zmx の評価関数の行（面の後、公差 TOL・多重構成 MNUM の前に、演算子の名前を鍵として字下げせずに書かれる行）。
+//! .zmx の評価関数の行（面の後、公差 TOL・マルチコンフィグ MNUM の前に、演算子の名前を鍵として字下げせずに書かれる行）。
 //!
 //! 行の欄は `名前 P1 P2 P3 P4 P5 P6 目標 重み P7 P8`（P1〜P8 は Merit Function Editor の Param1〜Param8 の列。
 //! OpticStudio 26.1 で実測: 整数の列は整数、実数の列は 17 桁で書き、P7・P8 は目標・重みの後ろ）。BLNK の行は残りの文字が
@@ -132,7 +132,7 @@ pub struct MeritFunction {
     pub rows: Vec<MeritRow>,
     /// レンズ単位の長さ [mm]（UNIT。長さの演算子の目標を mm に直すのに使う）
     pub lens_unit_mm: f64,
-    /// 多重構成の表の行（MCOV などの Op# の順、BLNK も 1 行）: 演算子・番号（面など）・PRAM のパラメータの番号（ほかは 0）
+    /// マルチコンフィグの表の行（MCOV などの Op# の順、BLNK も 1 行）: 演算子・番号（面など）・PRAM のパラメータの番号（ほかは 0）
     pub mce: Vec<(String, i64, i64)>,
 }
 

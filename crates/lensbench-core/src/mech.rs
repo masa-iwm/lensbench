@@ -42,7 +42,7 @@ pub struct Port {
 pub struct DrawnSolid {
     /// 表示用の名前
     pub name: String,
-    /// 硝材（空なら鏡の板）
+    /// ガラス（空なら鏡の板）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub glass: String,
     /// 形を置く基準の面（点はこの面の局所座標）
@@ -1029,7 +1029,7 @@ fn on_vertex(
 /// [`segment_clipped`] と同じ。穴の中に光学面があると（玉を保持する部品）、その面の交点での判定は落ちる。
 /// 端が面の頂点の上にあれば前後の隙間の一方に置く（`on_vertex`）。置けない端（部品が隙間の軸に対して
 /// 傾いている・どの隙間にも無い・頂点の上で面の矢高の向きがそろわない・鏡の頂点の上などで 2 つ以上の隙間に
-/// ある・厚さがソルブかピックアップで決まる隙間・多重構成の系）は書かずに注意を返す
+/// ある・厚さがソルブかピックアップで決まる隙間・マルチコンフィグの系）は書かずに注意を返す
 pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
     let mut notes = Vec::new();
     let mut out = s.clone();

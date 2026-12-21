@@ -192,11 +192,11 @@ pub enum FaceWrite {
         key: String,
         value: Value,
     },
-    /// 硝材の変更で要素を分け直す（glass が空なら自作の玉の中を空気に）
+    /// ガラスの変更で要素を分け直す（glass が空なら自作の玉の中を空気に）
     Reshape { k: usize, rel: usize, glass: String },
 }
 
-/// 硝材の変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスを入れる、または自作の玉の最後で
+/// ガラスの変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスを入れる、または自作の玉の最後で
 /// ない面の後を空気にする
 pub fn material_reshapes(
     kind: Option<ElemKind>,
@@ -333,7 +333,7 @@ impl FaceMap {
         })
     }
 
-    /// 面の値の変更の並び（系の面の番号・値の名前・値）に、要素を分け直す硝材の変更（[`material_reshapes`]）が
+    /// 面の値の変更の並び（系の面の番号・値の名前・値）に、要素を分け直すガラスの変更（[`material_reshapes`]）が
     /// あれば誤り（分け直すと要素の番号と面の範囲が変わり、続く値が別の要素に当たるので、分け直しは 1 つの値だけで）
     pub fn reshape_alone(
         &self,

@@ -123,7 +123,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 - 物の場面（非順次の追跡の段 1）: `lensbench_project::scene::Scene::from_project(プロジェクト, 環境)` は、光束ごと（無ければ BS の経路ごと）の
   展開を全部足して、物（レンズ・ミラー・絞り・面・検出器・機構部品）を大域の座標に 1 回だけ置いた場面を作る（`scene::expansions` が使う展開）。
   往復・別の経路で同じ所・同じ形の面は 1 つの面にまとめ（`SAME_TOL` = 1e-9 mm）、どのシステムの何番の面・どの `FaceId` から来たかを `Face::refs` に持つ。
-  レンズは硝材の区間（`Region`）でつながった面の集まりで、縁は OpticStudio のレンズの形（形はクリア半径＋チップゾーンまで、その外はレンズの半径まで
+  レンズはガラスの区間（`Region`）でつながった面の集まりで、縁は OpticStudio のレンズの形（形はクリア半径＋チップゾーンまで、その外はレンズの半径まで
   平らな輪、側面はレンズの半径の円柱）。軸のそろわない区間・円でない開口の面（BS のキューブ）の縁は作らない（`Object::closed` が false、
   `Scene::notes`）。面の両側の媒質は局所の −z 側 `minus`・+z 側 `plus`（円柱は内側が `minus`）。順次のシステムだけから作るときは `add_system` と `finish`
 - `lensbench_core::usermaterial`（SDK では `lensbench_sdk::material`）: ユーザーが定義する材料の口。`MaterialModel`
@@ -132,8 +132,8 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   カタログと同じに名前で引く（.zmx の GCAT・プロジェクトの `glass_catalogs`・`材料@カタログ`、大文字小文字は問わない。
   フォルダの同じ名前の AGF より先で、システムファイルを読むときは注意を返す。同梱のカタログ SCHOTT・OHARA と同じ名前は
   `Extensions` を入れる時（`install`・`ext`・`check`）のエラー）。屈折率は組み立てた時でなく求める時の拡張の表で決まる（システムはモデルを持たない。
-  表に無ければ材料とカタログの名前を言うエラー）。システムの硝材の表に分散式の枝の 1 つとして入るので、dn・disp・範囲の外の注意・
-  内部透過率は硝材と同じに効く。約束は、`index` がシステムの空気に対する相対屈折率をシステムの温度・気圧で返す（空気・温度の
+  表に無ければ材料とカタログの名前を言うエラー）。システムのガラスの表に分散式の枝の 1 つとして入るので、dn・disp・範囲の外の注意・
+  内部透過率はガラスと同じに効く。約束は、`index` がシステムの空気に対する相対屈折率をシステムの温度・気圧で返す（空気・温度の
   換算はモデルが持つ。屈折率を環境に合わせないときは `tref` と 1 atm で呼ぶ）、状態を持たずどのスレッドから呼んでも
   よい。システムファイルにはカタログの名前だけを書き（hash は空）、カタログを足していないプロセスで読むとカタログが
   無いエラー。.zmx に書くと GCAT にカタログの名前が入るが、OpticStudio には無い（エクスポートの注意に挙げる）。`check_material` で約束を確かめられる
@@ -185,9 +185,9 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   `sys.param("3.c")` のように指定し、`set_param`・`with_params`（軽い複製）で変える。種類は `c` `r` `k` `a2`〜`a16`
   `t` `dx` `dy` `tx` `ty` `tz`（座標ブレークならその値、他の面は前のチルト偏心）、`dn`・`disp`（媒質の屈折率のずれと
   分散の相対変化: n = n0 + dn + disp·(n0 − n0(主波長))）。変えたシステムの追跡は同じ値の .zmx を読み直したシステムとビット一致する。
-  ほかの種類（クリア半径・開口・システムの値・ソルブの条件の値など、多重構成の表の行にするもの）は [パラメータの名前](params.md)
+  ほかの種類（クリア半径・開口・システムの値・ソルブの条件の値など、マルチコンフィグの表の行にするもの）は [パラメータの名前](params.md)
 - `lensbench_core::edit`: システムの編集。`insert_surface`・`delete_surface`・`set_surface_fields`（名前と値の組）・
-  `set_surface_type`・`set_material`・`add_pickup`・`add_solve`・多重構成の表 `Configs`（`set_config_row`・`config(k)`）。
+  `set_surface_type`・`set_material`・`add_pickup`・`add_solve`・マルチコンフィグの表 `Configs`（`set_config_row`・`config(k)`）。
   システムの欄は書き換えられない（読むのは `sys.surfaces` など、文書は `sys.prescription()`）。値を直すときは
   `sys.edit(|p| { p.surfaces[3].t = 5.0; Ok(()) })`（屈折率・ピックアップ・ソルブ・自動のクリア半径を作り直す）か、
   値をそのまま置く `edit_raw`。文書から作るのは `Prescription::build`・`build_raw`。媒質の約束は OpticStudio と同じ

@@ -298,7 +298,7 @@ fn optimize_global_and_glass_apply() {
     assert!(sv.call("optimize", &bad, None).is_err());
 }
 
-/// 多重構成の表に面の材料の行があるとき: 材料が構成で違えば組ごとに置き換え、apply は行の置き換えた構成の欄を書き換える
+/// マルチコンフィグの表に面の材料の行があるとき: 材料が構成で違えば組ごとに置き換え、apply は行の置き換えた構成の欄を書き換える
 #[test]
 fn optimize_glass_config_material_row() {
     let sv = Session::new();

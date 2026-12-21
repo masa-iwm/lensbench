@@ -22,7 +22,7 @@ fn merit_before_mnum() {
     );
 }
 
-/// 多重構成の表の無い系では、構成 2 以降の行（最初の CONF n > 1 から後）を書かずに注意を返す
+/// マルチコンフィグの表の無い系では、構成 2 以降の行（最初の CONF n > 1 から後）を書かずに注意を返す
 #[test]
 fn merit_without_mce_drops_later_configs() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");

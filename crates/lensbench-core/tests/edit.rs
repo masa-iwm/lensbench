@@ -1,4 +1,4 @@
-//! 系の編集: 面の挿入・削除・種類と材料の変更、ピックアップとソルブの付け外し、多重構成の表。
+//! 系の編集: 面の挿入・削除・種類と材料の変更、ピックアップとソルブの付け外し、マルチコンフィグの表。
 
 use crate::common::root;
 use lensbench_core::edit::surf_type_parse;
@@ -364,7 +364,7 @@ fn surface_type_change() {
     assert!(s.set_surface_type(s.stop(), SurfType::CoordBrk).is_err());
 }
 
-/// 多重構成の表: 構成ごとの値を入れた系、面の挿入で行の面番号が付け替わる、消した面の行は外れる
+/// マルチコンフィグの表: 構成ごとの値を入れた系、面の挿入で行の面番号が付け替わる、消した面の行は外れる
 #[test]
 fn configs_table() {
     let mut s = empty();
@@ -407,7 +407,7 @@ fn configs_table() {
     assert!(s.configs().is_none());
 }
 
-/// 多重構成の表の系の値の行（波長・重み・主波長・開口・視野）: 構成の系に入り、範囲の外の値と物点の移動はエラー
+/// マルチコンフィグの表の系の値の行（波長・重み・主波長・開口・視野）: 構成の系に入り、範囲の外の値と物点の移動はエラー
 #[test]
 fn configs_system_values() {
     let mut s = empty();
@@ -491,7 +491,7 @@ fn configs_material_rows() {
     assert_eq!(n(&t), "1.5,60");
 }
 
-/// 温度・気圧・アフォーカル・アポダイゼーション・光線エイミング・OPD の基準も多重構成の行にできる
+/// 温度・気圧・アフォーカル・アポダイゼーション・光線エイミング・OPD の基準もマルチコンフィグの行にできる
 #[test]
 fn configs_environment_and_settings() {
     use lensbench_core::pupil::Apodization;
@@ -538,7 +538,7 @@ fn configs_environment_and_settings() {
     }
 }
 
-/// 面の前後の傾き偏心の値・順序と、開口の最小の半径・偏心・種類も多重構成の行にできる
+/// 面の前後の傾き偏心の値・順序と、開口の最小の半径・偏心・種類もマルチコンフィグの行にできる
 #[test]
 fn configs_surface_tilt_and_aperture() {
     use lensbench_core::surface::{After, Aperture};
@@ -593,7 +593,7 @@ fn configs_surface_tilt_and_aperture() {
         .is_err());
 }
 
-/// モデルガラスの値・熱膨張係数・膜も多重構成の行にできる（モデルガラスの値はモデルガラスの面だけ、膜は名前の行）
+/// モデルガラスの値・熱膨張係数・膜もマルチコンフィグの行にできる（モデルガラスの値はモデルガラスの面だけ、膜は名前の行）
 #[test]
 fn configs_model_glass_tce_and_coating() {
     let mut s = empty();
@@ -643,7 +643,7 @@ fn configs_model_glass_tce_and_coating() {
     assert_eq!(r.name_at(2).unwrap(), "AR");
 }
 
-/// 視野のけられ係数も多重構成の行にできる（名前は vdx1・vdy1・vcx1・vcy1・van1 から）
+/// 視野のけられ係数もマルチコンフィグの行にできる（名前は vdx1・vdy1・vcx1・vcy1・van1 から）
 #[test]
 fn configs_field_vignetting() {
     let mut s = empty();
@@ -669,7 +669,7 @@ fn configs_field_vignetting() {
         .is_err());
 }
 
-/// ソルブ・ピックアップの条件の値も多重構成の行にできる（名前は csp1・tsp1・psp1_n から）。ソルブもピックアップも無い面は断る
+/// ソルブ・ピックアップの条件の値もマルチコンフィグの行にできる（名前は csp1・tsp1・psp1_n から）。ソルブもピックアップも無い面は断る
 #[test]
 fn configs_solve_values() {
     for (n, k) in [
@@ -708,7 +708,7 @@ fn configs_solve_values() {
         .is_err());
 }
 
-/// 開口の種類（OpticStudio の番号）と絞りの面も多重構成の行にできる
+/// 開口の種類（OpticStudio の番号）と絞りの面もマルチコンフィグの行にできる
 #[test]
 fn configs_aperture_type_and_stop() {
     let mut s = empty();
@@ -925,7 +925,7 @@ fn curvature_solve_renumber() {
     assert!(s.solves.is_empty());
 }
 
-/// .zmx の多重構成で、同じ数を違う書き方（10 と 1.0E+01）にした行は構成で変わらない（表に入れない）
+/// .zmx のマルチコンフィグで、同じ数を違う書き方（10 と 1.0E+01）にした行は構成で変わらない（表に入れない）
 #[test]
 fn configs_same_number_other_spelling() {
     let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\n\
@@ -943,7 +943,7 @@ MNUM 2 1\nTHIC 1 1 10 0 0 0 1 1 1 0 0 \"\" 0\nTHIC 1 2 1.0E+01 0 0 0 1 1 1 0 0 \
     assert_eq!(names, ["aper"]);
 }
 
-/// 多重構成の FLTP: 経緯儀の角度（4）は角度（0）として表に読む。レンズ単位が mm でなく、角度と高さが構成で入れ替わるとき、
+/// マルチコンフィグの FLTP: 経緯儀の角度（4）は角度（0）として表に読む。レンズ単位が mm でなく、角度と高さが構成で入れ替わるとき、
 /// 高さの視野は構成ごとの種類で換算し、行の無い視野（元の種類で換算した XFLN・YFLN を使う）があれば断る
 #[test]
 fn configs_field_type_rows() {

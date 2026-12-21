@@ -186,7 +186,7 @@ pub enum DefaultMerit {
 /// 最適化の問題
 #[derive(Debug, Clone)]
 pub struct Problem {
-    /// 構成（多重構成・ズームの各状態）。1 つなら単一の系
+    /// 構成（マルチコンフィグ・ズームの各状態）。1 つなら単一の系
     pub configs: Vec<System>,
     pub vars: Vec<Var>,
     pub terms: Vec<Term>,

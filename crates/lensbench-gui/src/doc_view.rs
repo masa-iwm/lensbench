@@ -20,7 +20,7 @@ pub(crate) struct ViewCache {
     finishes: std::cell::RefCell<Option<std::rc::Rc<crate::combo::beams::finishes::FinishView>>>,
     /// 組合せの版（[`ViewCache::set_rev`]）
     rev: std::cell::Cell<u64>,
-    /// 多重構成の表が読む文書と、作ったときの版（[`ViewCache::mc`]）
+    /// マルチコンフィグの表が読む文書と、作ったときの版（[`ViewCache::mc`]）
     mc: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::state_table::McDoc>)>>,
 }
 
@@ -45,7 +45,7 @@ impl ViewCache {
         }
     }
 
-    /// 版 rev の多重構成の表の読み口（版が進むまで作り直さない）
+    /// 版 rev のマルチコンフィグの表の読み口（版が進むまで作り直さない）
     pub(crate) fn mc(
         &self,
         rev: u64,
@@ -104,7 +104,7 @@ pub(crate) struct DocView {
     lock_place: Vec<bool>,
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub(crate) lead_stop: bool,
-    /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きは多重構成の表）
+    /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きはマルチコンフィグの表）
     base_edits: Vec<Vec<lensbench_docedit::elem::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
     wheres: Vec<String>,

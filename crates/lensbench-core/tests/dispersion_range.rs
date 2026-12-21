@@ -32,7 +32,7 @@ fn warns_outside_formula_range_and_extrapolates() {
     assert!(s.n(1)[1] > 1.5 && s.n(2)[1] > 1.5);
 }
 
-/// 面の硝材の nd・vd のずれ（dnd・dvd、OpticStudio の TIND・TABB）: モデルガラスの式の差を波長ごとに足す
+/// 面のガラスの nd・vd のずれ（dnd・dvd、OpticStudio の TIND・TABB）: モデルガラスの式の差を波長ごとに足す
 #[test]
 fn glass_nd_vd_offsets_add_model_glass_difference() {
     use lensbench_core::glass::model_index;

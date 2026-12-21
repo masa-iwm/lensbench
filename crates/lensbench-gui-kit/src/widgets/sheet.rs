@@ -51,7 +51,7 @@ pub struct Cell {
     pub tip: String,
     /// 出す文字が値と違うとき（候補の訳した名前など）
     pub shown: Option<String>,
-    /// 枠で目立たせる（多重構成の表のその構成で変えた値など）
+    /// 枠で目立たせる（マルチコンフィグの表のその構成で変えた値など）
     pub mark: bool,
     /// 文字を右のセルへはみ出して描く（コメントの行。右のセルは空にしておく）
     pub overflow: bool,

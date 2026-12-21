@@ -1,6 +1,6 @@
 //! OpticStudio の順次モードの .zmx を読む。
 //!
-//! 順次の光線追跡に効くものだけを読み、対応していないもの（未知の面タイプや面の行、扱わない多重構成の
+//! 順次の光線追跡に効くものだけを読み、対応していないもの（未知の面タイプや面の行、扱わないマルチコンフィグの
 //! オペランドが構成で変わる、非順次、mm 以外の単位など）は `Error::NotImplemented` で止める。
 
 use lensbench_core::error::{Error, Result};
@@ -114,7 +114,7 @@ pub struct Raw {
     pub surfs: Vec<RawSurf>,
     /// (オペランド, 番号, 構成, 値, 残り)
     pub mce: Vec<(String, i64, i64, String, Vec<String>)>,
-    /// 多重構成の表の行（MCOV などの Op# の順、BLNK も 1 行）: 演算子・番号・PRAM のパラメータの番号（ほかは 0）
+    /// マルチコンフィグの表の行（MCOV などの Op# の順、BLNK も 1 行）: 演算子・番号・PRAM のパラメータの番号（ほかは 0）
     pub mce_rows: Vec<(String, i64, i64)>,
     pub sysl: HashMap<String, Vec<Vec<String>>>,
     /// 評価関数の行（面の後、TOL・MNUM の前の字下げしない行。[`merit::MeritRow`]）。系を作るときは使わない
@@ -289,7 +289,7 @@ fn file_dirs(opt: &LoadOptions, path: &Path) -> Vec<PathBuf> {
     glass::catalog_dirs(&dirs)
 }
 
-/// 多重構成の .zmx から構成 cfgs（1 始まり、空なら全部）の系をまとめて作る（ファイルは 1 回だけ読む）。
+/// マルチコンフィグの .zmx から構成 cfgs（1 始まり、空なら全部）の系をまとめて作る（ファイルは 1 回だけ読む）。
 /// opt.cfg は使わない。結果は構成ごとに `load_with` で読んだものと同じ
 pub fn load_configs(path: &Path, opt: &LoadOptions, cfgs: &[usize]) -> Result<Vec<System>> {
     load_configs_text(&read_zmx(path)?, path, opt, cfgs)
@@ -325,10 +325,10 @@ pub fn load_configs_text(
         .collect()
 }
 
-/// 構成の多重構成の値（オペランドと 1 番目の番号 → 値）
+/// 構成のマルチコンフィグの値（オペランドと 1 番目の番号 → 値）
 type Ops = HashMap<(String, i64), String>;
 
-/// 多重構成の値 op p1 の数（無い・数でなければ default）
+/// マルチコンフィグの値 op p1 の数（無い・数でなければ default）
 fn fop(ops: &Ops, op: &str, p1: i64, default: f64) -> f64 {
     ops.get(&(op.to_string(), p1))
         .and_then(|v| fv(v).ok())
@@ -437,14 +437,14 @@ pub fn document(
         set.aiming,
         glasses.map,
     )?;
-    // 光線エイミングの瞳のずれ・圧縮（多重構成の表の書いていない構成の値に使うので先に入れる）
+    // 光線エイミングの瞳のずれ・圧縮（マルチコンフィグの表の書いていない構成の値に使うので先に入れる）
     s.edit_raw(|rx| {
         rx.aim_pupil = set.aim_pupil;
         rx.input_pol = set.input_pol;
         rx.glass_template = set.glass_template;
         Ok(())
     })?;
-    // 多重構成の表（表せなければ構成 cfg だけを読んだと知らせる）
+    // マルチコンフィグの表（表せなければ構成 cfg だけを読んだと知らせる）
     let solves = macros::solves(raw);
     let mut config_notes = Vec::new();
     let configs = (ncfg > 1).then(|| {

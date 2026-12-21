@@ -72,7 +72,7 @@ pub(crate) struct Row {
     pub focal: f64,
     /// Jones 行列（実・虚 ×4）
     pub jones: Vec<f64>,
-    /// 媒質の屈折率のずれ dn・分散の相対変化 disp（硝材の追加設定）
+    /// 媒質の屈折率のずれ dn・分散の相対変化 disp（ガラスの追加設定）
     pub dn: f64,
     pub disp: f64,
     /// ソルブ（量 c・t、説明）
@@ -503,7 +503,7 @@ impl Col {
         }
     }
 
-    /// ピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。硝材は dn（材料と一緒に追従し、
+    /// ピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。ガラスは dn（材料と一緒に追従し、
     /// disp も組で足す）、膜は coating（名前を写す）
     pub(crate) fn pick_what(self) -> Option<String> {
         Some(match self {
@@ -519,12 +519,12 @@ impl Col {
         })
     }
 
-    /// セルの右端の [...]（ソルブ・ピックアップ・硝材の追加設定）があるか
+    /// セルの右端の [...]（ソルブ・ピックアップ・ガラスの追加設定）があるか
     pub(crate) fn has_extra(self) -> bool {
         self.solve_what().is_some() || self.pick_what().is_some()
     }
 
-    /// ピックアップの量のうち、この列で組にして足す・外すもの（硝材は dn と disp）
+    /// ピックアップの量のうち、この列で組にして足す・外すもの（ガラスは dn と disp）
     fn pick_set(self) -> Vec<String> {
         match self {
             Col::Material => vec!["dn".into(), "disp".into()],
@@ -616,7 +616,7 @@ impl Col {
         }
     }
 
-    /// 入力できるドロップダウンの列（種類・硝材・膜）
+    /// 入力できるドロップダウンの列（種類・ガラス・膜）
     pub(crate) fn has_list(self) -> bool {
         matches!(self, Col::Type | Col::Material | Col::Coating)
     }
@@ -688,13 +688,13 @@ pub(crate) enum Act {
     Ops(Vec<Value>),
     /// 面 j の全部の項目を読む（serve の surface_data）
     NeedData(usize),
-    /// 硝材の候補（ガラスカタログ）を読む
+    /// ガラスの候補（ガラスカタログ）を読む
     NeedGlasses,
     /// 膜の列を書き換え始めた: 膜の候補（[`Ctx::coats`]）を頼む
     NeedCoatings,
     /// 最適化の変数に足す（名前は serve の set と同じ 4.t など）
     OptVar(String),
-    /// 面 j の列 col の値を多重構成の表（状態の表）の行にする
+    /// 面 j の列 col の値をマルチコンフィグの表（状態の表）の行にする
     ConfigRow { j: usize, col: Col },
     /// 面 j の列 col の面の上書きを外す（組合せの系、要素の元の値に戻す）
     DropOverride { j: usize, col: Col },
@@ -763,7 +763,7 @@ struct Editing {
     list_hover: bool,
     /// 候補を打った文字で絞る（打ち始めたら。開いたときは全部の候補から今の値を選ぶ）
     filtered: bool,
-    /// 候補を ↑↓ で選んだ（硝材は選ばなければ打った文字のまま決める）
+    /// 候補を ↑↓ で選んだ（ガラスは選ばなければ打った文字のまま決める）
     moved: bool,
     /// 決められなかった理由（欄を閉じずに赤枠で出す。Esc で取り消し）
     error: Option<String>,
@@ -790,7 +790,7 @@ struct CellMenu {
     src: String,
     scale: String,
     offset: String,
-    /// 硝材の追加設定の dn・disp の入力（cell の面・列が変わったら今の値から）
+    /// ガラスの追加設定の dn・disp の入力（cell の面・列が変わったら今の値から）
     dn: String,
     disp: String,
     cell: Option<(usize, Col)>,
@@ -842,7 +842,7 @@ impl RowMenu {
     }
 }
 
-/// 硝材の欄の文字を入れられるか: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、カタログのガラス、表で使っている
+/// ガラスの欄の文字を入れられるか: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、カタログのガラス、表で使っている
 /// ガラス。カタログをまだ読んでいなければ serve に任せる
 pub(crate) fn material_ok(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<(), String> {
     let m = text.trim();
@@ -915,7 +915,7 @@ fn commit_act(r: &Row, j: usize, col: Col, text: &str) -> Option<Act> {
     }
 }
 
-/// 面の表の列 col の値の、多重構成の表の面の行の値の名前（面の上書きの名前と、並びの何番目か）。行にできない列は None
+/// 面の表の列 col の値の、マルチコンフィグの表の面の行の値の名前（面の上書きの名前と、並びの何番目か）。行にできない列は None
 pub(crate) fn mc_field(r: &Row, col: Col) -> Option<(&'static str, Option<usize>)> {
     Some(match col {
         Col::R => ("r", None),
@@ -936,7 +936,7 @@ pub(crate) fn mc_field(r: &Row, col: Col) -> Option<(&'static str, Option<usize>
     })
 }
 
-/// 面 j の列 col の多重構成の行の名前（serve の add_config_row の param）。行にできない列は None
+/// 面 j の列 col のマルチコンフィグの行の名前（serve の add_config_row の param）。行にできない列は None
 pub(crate) fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
     let k = match col {
         Col::R => "r".to_string(),
@@ -1150,8 +1150,8 @@ fn range_src(text: &str, blocks: &[Block], n: usize) -> Result<Vec<usize>, Strin
 }
 
 /// 面の並び dst を面の並び src からピックアップする操作（serve の edit の add_pickup）。形（曲率・コーニック・
-/// 面タイプのパラメータ）と膜は対応する面（反転・戻りは逆の順）から、面の間の硝材・厚さは対応する間から。
-/// 1 面だけ（面としてのピックアップ）を同じ向きでするときは、その面の後の硝材も
+/// 面タイプのパラメータ）と膜は対応する面（反転・戻りは逆の順）から、面の間のガラス・厚さは対応する間から。
+/// 1 面だけ（面としてのピックアップ）を同じ向きでするときは、その面の後のガラスも
 pub(crate) fn range_pick_ops(
     rows: &[Row],
     dst: &[usize],
@@ -1402,7 +1402,7 @@ pub(crate) struct Ctx<'a> {
     pub overridden: &'a dyn Fn(usize, Col) -> bool,
     /// 表についての注意（左端の帯の ⓘ に出す）
     pub note: Option<&'a str>,
-    /// 硝材の候補（GUI のガラスカタログ）
+    /// ガラスの候補（GUI のガラスカタログ）
     pub glasses: &'a [GlassChoice],
     /// ガラスカタログを読み終えた（候補が空でも）
     pub glasses_loaded: bool,
@@ -1460,7 +1460,7 @@ pub(crate) fn locked_at(blocks: &[Block], locked: &BTreeSet<String>, j: usize) -
         .map(|b| b.name.clone())
 }
 
-/// 面 j の欄 col を書き換えられないロックのブロック。ロックは中身（面・硝材）だけを止め、
+/// 面 j の欄 col を書き換えられないロックのブロック。ロックは中身（面・ガラス）だけを止め、
 /// ブロックの最後の面の厚さ（= ブロックの後の間隔）は変えられる
 pub(crate) fn locked_cell(
     blocks: &[Block],

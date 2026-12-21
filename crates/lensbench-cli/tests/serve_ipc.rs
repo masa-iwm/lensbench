@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 /// 2 つの構成の干渉計: f 50 の理想レンズで平行にした光をセンサで受ける。構成 1（試料）はレンズとセンサの間が
-/// 0.3 mm 長い（多重構成の THIC）
+/// 0.3 mm 長い（マルチコンフィグの THIC）
 const TWO_CFG: &str = "VERS 260327 42
 MODE SEQ
 UNIT MM X W X CM MR CPMM
@@ -316,7 +316,7 @@ fn interference_like_cli() {
     assert_eq!(got_fg, cli_json(&args));
     assert_eq!(got_fg["grid"].as_array().unwrap().len(), 16 * 16);
 
-    // 構成 1 だけの値（1.t）: 多重構成の表の構成 1 の列が変わり、構成 2 は表のまま（読み直して当て直さないので notes は無い）
+    // 構成 1 だけの値（1.t）: マルチコンフィグの表の構成 1 の列が変わり、構成 2 は表のまま（読み直して当て直さないので notes は無い）
     c.call("set", json!({ "values": { "1.t": 100.5 } }));
     let got = c.call("analyze", params.clone());
     assert_eq!(got["notes"], json!([]));
@@ -562,7 +562,7 @@ fn pipe_keeps_regular_file() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// 読み込んだ後に別アプリがファイルを書き換えても、別の構成の系は読んだときのもの（読み込んだ系の多重構成の表から。
+/// 読み込んだ後に別アプリがファイルを書き換えても、別の構成の系は読んだときのもの（読み込んだ系のマルチコンフィグの表から。
 /// reload で初めて読み直す）。読み込んだ後に構成を足すと、configs・重ね描きにも出る
 #[test]
 fn other_configs_come_from_the_loaded_system() {

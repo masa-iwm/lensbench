@@ -393,7 +393,7 @@ fn a_whole_zmx_import_builds_the_same() {
 }
 
 /// 作業フォルダからの相対パスで開いても（GUI の引数）、取り込みの .zmx のパスは絶対パス。構成で玉が空気に
-/// 変わる（要素の並びが変わる）多重構成は要素に分けずに取り込む。A0 の GLRS 8 は要素の面（像の前のダミー面）
+/// 変わる（要素の並びが変わる）マルチコンフィグは要素に分けずに取り込む。A0 の GLRS 8 は要素の面（像の前のダミー面）
 #[test]
 fn zmx_paths_and_the_global_reference() {
     let gd = vec![root().join("tests/glass")];
@@ -552,7 +552,7 @@ fn import_group_shift_is_kept() {
     );
 }
 
-/// 状態ごとの面の値（多重構成の表の面の行）: 状態の set の surface_edits（基本の上書き＋状態の上書き）をそのまま持ち、
+/// 状態ごとの面の値（マルチコンフィグの表の面の行）: 状態の set の surface_edits（基本の上書き＋状態の上書き）をそのまま持ち、
 /// 基本と違う項目が状態の値。展開した系では状態ごとに面の値が変わり、基本の上書きも残る
 #[test]
 fn state_surface_edits_are_kept() {
@@ -644,7 +644,7 @@ fn state_coordbrk_edits_are_kept() {
     assert_eq!(b.surfaces[j].cb()[0], 0.0);
 }
 
-/// 状態ごとの絞りの面（多重構成の STPS）: 状態の set のブロックの stop。展開した系では状態ごとに絞りの面が変わる
+/// 状態ごとの絞りの面（マルチコンフィグの STPS）: 状態の set のブロックの stop。展開した系では状態ごとに絞りの面が変わる
 #[test]
 fn state_stop_is_kept() {
     use lensbench_project::{expand, Env, ExpandOpts};
@@ -672,7 +672,7 @@ fn state_stop_is_kept() {
     assert_eq!(stop("A"), 3);
 }
 
-/// 系の値（硝材置換のテンプレート・マクロの文・部品表の利用者の欄・波長の重み・視野の正規化・環境・開口と前の絞り）は
+/// 系の値（ガラス置換のテンプレート・マクロの文・部品表の利用者の欄・波長の重み・視野の正規化・環境・開口と前の絞り）は
 /// そのまま持つ。既定のテンプレートは書かない
 #[test]
 fn system_values_are_kept() {

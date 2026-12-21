@@ -52,7 +52,7 @@ pub(super) enum Fwd {
     RemoveParam {
         index: usize,
     },
-    /// 多重構成の次・前（back）の構成
+    /// マルチコンフィグの次・前（back）の構成
     CycleConfig {
         back: bool,
     },
@@ -82,7 +82,7 @@ pub(super) enum Fwd {
     FocusKind {
         kind: Kind,
     },
-    /// 硝材・レンズのフォルダの窓を開く
+    /// ガラス・レンズのフォルダの窓を開く
     Folders,
     /// カタログの組合せを系にして読む（プロジェクトの JSON）
     CatalogBuild {

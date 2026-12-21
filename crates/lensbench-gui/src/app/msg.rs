@@ -51,7 +51,7 @@ pub(super) enum Msg {
     ToggleHelp,
     /// コマンドパレットを開く・閉じる
     TogglePalette,
-    /// 多重構成の次・前（true）の構成
+    /// マルチコンフィグの次・前（true）の構成
     CycleConfig(bool),
     /// 最適化を今の設定で回す・公差を回す・像面を近軸の焦点へ（パレットの実行系）
     RunOpt,

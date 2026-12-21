@@ -18,7 +18,7 @@ pub struct SysSpec {
     pub glass_dir: Vec<PathBuf>,
     /// プロジェクトファイルのカタログレンズを探すレンズカタログ
     pub lens_catalog: Vec<PathBuf>,
-    /// .zmx の多重構成の番号（1 始まり）
+    /// .zmx のマルチコンフィグの番号（1 始まり）
     pub cfg: usize,
     /// プロジェクトファイルの状態の名前
     pub state: Option<String>,
@@ -243,10 +243,10 @@ pub fn tolerance_vendors_in(
         .unwrap_or_default()
 }
 
-/// 重ね描き・多重構成の書き出しで並べる構成
+/// 重ね描き・マルチコンフィグの書き出しで並べる構成
 #[derive(Clone, Default, Debug)]
 pub struct Overlay {
-    /// .zmx の多重構成（1 始まり、カンマ区切り、all で全部）
+    /// .zmx のマルチコンフィグ（1 始まり、カンマ区切り、all で全部）
     pub cfgs: Option<String>,
     /// プロジェクトの状態（名前のカンマ区切り、all で全部）
     pub states: Option<String>,
@@ -346,7 +346,7 @@ pub fn overlay_systems_spans(c: &SysSpec, l: &Overlay) -> lensbench_core::Result
 /// 読み込んだ系（serve）: 読んだときのファイル src と、読み込んだ後の変更の入った系 cur
 pub(crate) type Loaded<'a> = (&'a Source, &'a System);
 
-/// [`overlay_systems`] の重ね描きの系。loaded があればファイルを読み直さずに src から引き、.zmx の多重構成の表を
+/// [`overlay_systems`] の重ね描きの系。loaded があればファイルを読み直さずに src から引き、.zmx のマルチコンフィグの表を
 /// 読めていれば cur の表から、今の状態・経路は cur そのものを使う。系ごとの bool はそうして読み込んだ後の
 /// 変更がもう入っているか（false なら呼ぶ側が当て直す）
 pub(crate) fn overlay_in(
@@ -363,7 +363,7 @@ pub(crate) fn overlay_in(
         if is_json {
             return Err("--cfgs is only for .zmx (projects use --states and --beam-paths)".into());
         }
-        // 多重構成の表を読めていれば、変更の入った系の表から
+        // マルチコンフィグの表を読めていれば、変更の入った系の表から
         if let Some(t) = loaded.and_then(|(_, cur)| cur.configs.as_ref().map(|t| (cur, t.n))) {
             let (cur, n) = t;
             let mut out = Vec::new();

@@ -21,7 +21,7 @@
 //! | `TEDX`・`TEDY`・`TETX`・`TETY`・`TETZ a b` | 面 a〜b の玉の偏心・傾き（範囲の同じ玉があればその玉、無ければ `s{a}_{b}` の名前で作る）。回転の中心は `MPVT` |
 //! | `TARX`・`TARY`・`TARR a b c` | 面 a〜b の玉を面 c の曲率中心のまわりに傾ける（`s{a}_{b}_cc{c}` の玉）。TARX は y 軸まわりを逆の符号、TARY は x 軸まわり、TARR は感度が x 軸まわりで試行では向きが一様 |
 //! | `TRLX`・`TRLY`・`TRLR a b c` | 同じ転がりを、もう一方の端の面の TIR から角度にして（中心のずれ d で縁のサグの差が TIR、角度 asin(d / 曲率中心の距離)） |
-//! | `TMCO r c` | 多重構成の表の行 r（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM）の値。構成が 1 つのファイルだけ |
+//! | `TMCO r c` | マルチコンフィグの表の行 r（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM）の値。構成が 1 つのファイルだけ |
 //! | `TSDI s` | 半直径 `s.semi` |
 //! | `TIND`・`TABB s` | ガラスの nd・vd のずれ `s.nd`・`s.vd` |
 //! | `COMP s c` | 補償子: c = 0 厚さ `s.t`・1 曲率 `s.c`・2 円錐係数 `s.k`（Min・Max を範囲に） |
@@ -393,7 +393,7 @@ fn row(
                 }
             }
         }
-        // 多重構成の表の行 Int1 の、構成 Int2 の値。構成が 1 つのファイルだけ（lensbench の公差は全構成に同じずれを入れる）
+        // マルチコンフィグの表の行 Int1 の、構成 Int2 の値。構成が 1 つのファイルだけ（lensbench の公差は全構成に同じずれを入れる）
         "TMCO" => {
             if d.nconf > 1 {
                 return Err(format!(

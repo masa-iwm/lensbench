@@ -19,7 +19,7 @@ type R<T> = Result<T, String>;
 /// .zmx・システムファイルを組合せにできなかった理由。どの段で止まったかを持つ（1 回の読込で決める）
 #[derive(Debug, Clone, PartialEq)]
 pub enum OpenErr {
-    /// 系として読めない。config は読めなかった構成（多重構成の 2 番目以降の構成だけ読めないとき）
+    /// 系として読めない。config は読めなかった構成（マルチコンフィグの 2 番目以降の構成だけ読めないとき）
     Load { text: String, config: Option<usize> },
     /// 読めるが、組合せで同じ系を書けない
     Combo(String),
@@ -50,7 +50,7 @@ fn load_err(e: impl std::fmt::Display) -> OpenErr {
     }
 }
 
-/// 多重構成の .zmx の文の行（op は MCOM・LTTL）を、行ごとの 構成の番号 → 文 に（構成の番号が戻れば次の行）。
+/// マルチコンフィグの .zmx の文の行（op は MCOM・LTTL）を、行ごとの 構成の番号 → 文 に（構成の番号が戻れば次の行）。
 /// 文は引用符の対の中（空白もそのまま）、引用符が無ければ最初の語。行は「op 0 構成 文 数の欄…」
 fn zmx_text_rows(txt: &str, op: &str, n: usize) -> Vec<BTreeMap<usize, String>> {
     let mut out: Vec<BTreeMap<usize, String>> = Vec::new();
@@ -92,8 +92,8 @@ fn zmx_text_rows(txt: &str, op: &str, n: usize) -> Vec<BTreeMap<usize, String>> 
     out
 }
 
-/// 多重構成の .zmx の文の行を文書 q に: 題名（LTTL）は構成（状態）の名前に（空・重なる題名は「Config k」のまま）。
-/// コメントの行（MCOM）は構成ごとの文のコメント行にして返す（多重構成の表の見え方）。読めなければ何もしない
+/// マルチコンフィグの .zmx の文の行を文書 q に: 題名（LTTL）は構成（状態）の名前に（空・重なる題名は「Config k」のまま）。
+/// コメントの行（MCOM）は構成ごとの文のコメント行にして返す（マルチコンフィグの表の見え方）。読めなければ何もしない
 fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::elem::McComment> {
     let Ok(txt) = lensbench_core::glass::read_text(f) else {
         return Vec::new();
@@ -134,7 +134,7 @@ fn zmx_text_rows_into(q: &mut Project, f: &Path, n: usize) -> Vec<crate::elem::M
     comments
 }
 
-/// 多重構成の .zmx の構成ごとの系。読めない構成があれば、その番号を付けた誤り
+/// マルチコンフィグの .zmx の構成ごとの系。読めない構成があれば、その番号を付けた誤り
 fn load_each_config(
     f: &Path,
     lo: &lensbench_formats::zmx::LoadOptions,
@@ -179,9 +179,9 @@ fn load_each_config(
 }
 
 /// .zmx・システムファイルを、まるごと取り込む zmx ブロック 1 つの開く文書（[`crate::doc_open::open`] の形）にする
-/// （書ければ要素に分ける）と、多重構成の .zmx のコメント行。多重構成の .zmx は構成ごとの状態「Config k」を持つ
+/// （書ければ要素に分ける）と、マルチコンフィグの .zmx のコメント行。マルチコンフィグの .zmx は構成ごとの状態「Config k」を持つ
 /// （書ければ構成 1 で要素に分け、構成ごとの違いを状態の値に。題名は状態の名前に）。プロジェクトで書けない設定があり、
-/// 作り直した系が元（多重構成なら構成ごと）と違えば誤り。誤りは読めなかったか（[`OpenErr::Load`]）、書けないか
+/// 作り直した系が元（マルチコンフィグなら構成ごと）と違えば誤り。誤りは読めなかったか（[`OpenErr::Load`]）、書けないか
 pub fn zmx_doc(
     f: &Path,
     glass_dirs: &[PathBuf],
@@ -198,7 +198,7 @@ pub fn zmx_doc(
     let s = lensbench_project::open::open(f, &o)
         .map_err(load_err)?
         .system;
-    // 多重構成の .zmx は構成ごとの系（表で書けない構成も、ファイルの構成ごとに読む）
+    // マルチコンフィグの .zmx は構成ごとの系（表で書けない構成も、ファイルの構成ごとに読む）
     let is_zmx = f.extension().is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
     let (cfgs, cfg_stamps) = if is_zmx {
         let lo = lensbench_formats::zmx::LoadOptions {
@@ -229,7 +229,7 @@ pub fn zmx_doc(
     Ok((q, comments))
 }
 
-/// 読めた系 s（多重構成なら構成ごとの系 cfgs）を開く文書にする。同じ系を書けなければ誤り
+/// 読めた系 s（マルチコンフィグなら構成ごとの系 cfgs）を開く文書にする。同じ系を書けなければ誤り
 fn written(
     f: &Path,
     s: &lensbench_core::System,
@@ -242,7 +242,7 @@ fn written(
     let p = lensbench_project::zmx_project(cfgs, &name)?;
     let base = f.parent().unwrap_or(Path::new(""));
     // 書ける .zmx は要素に分ける（変更は中身へ）。書けなければ .zmx をまるごと取り込む
-    // 多重構成は構成 1 で分け、構成ごとの違いを状態の値に（書けなければ構成の番号を状態で変える取り込み）
+    // マルチコンフィグは構成 1 で分け、構成ごとの違いを状態の値に（書けなければ構成の番号を状態で変える取り込み）
     let c = if cfgs.len() == 1 {
         crate::split::split(s, &p, base, glass_dirs)
     } else {
@@ -261,7 +261,7 @@ fn written(
             .map(|n| Some(n.to_string()))
             .collect()
     };
-    // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（多重構成の .zmx は構成の数の 2 乗の読み直しになっていた）
+    // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（マルチコンフィグの .zmx は構成の数の 2 乗の読み直しになっていた）
     let cache = lensbench_project::SourceCache::default();
     if cfgs.len() > 1 {
         // 構成ごとの系はもう読んである（[`load_each_config`]）。展開のガラスのフォルダが読んだときと違えば

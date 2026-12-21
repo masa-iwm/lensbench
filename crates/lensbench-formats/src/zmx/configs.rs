@@ -1,8 +1,8 @@
-//! .zmx の多重構成を多重構成の表にする
+//! .zmx のマルチコンフィグをマルチコンフィグの表にする
 
 use super::*;
 
-/// .zmx の多重構成（MCE）を多重構成の表（[`lensbench_core::configs::Configs`]）にする。表せる演算子は THIC・CRVT・CONN と、
+/// .zmx のマルチコンフィグ（MCE）をマルチコンフィグの表（[`lensbench_core::configs::Configs`]）にする。表せる演算子は THIC・CRVT・CONN と、
 /// 偶数次非球面・座標ブレークの PRAM、材料の GLSS、膜の COTN、モデルガラスの MIND・MABB・MDPG（モデルガラスでない面の行は
 /// OpticStudio も使わないので表に入れない）、熱膨張係数の TCEX、機械半径の MCSD・チップゾーンの CHZN、系の値の WAVE・WLWT・PRWV・APER・SATP・STPS・FLTP・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FVAN・FTAN・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR。表せない演算子が構成で変われば、その演算子の名前を Err で返す（構成で変わらない
 /// 演算子・光線追跡に効かない演算子は表に入れない）
@@ -25,7 +25,7 @@ pub(super) fn config_table(
     // 別の行からのピックアップ（先の行の鍵, ピックアップ, 元の行の鍵）。表の行ができてから元の行のパラメータにする
     let mut cross: Vec<(Key, ConfigPick, Key)> = Vec::new();
     // 行の鍵 → rows の番号と、.zmx の行の鍵 → 行の番号（1 始まり）。表の値ごとに探すと行の数 × 値の数になる
-    // （面ごとに行のある多重構成の .zmx で目立った）
+    // （面ごとに行のあるマルチコンフィグの .zmx で目立った）
     let mut at: HashMap<Key, usize> = HashMap::new();
     let mut row_no: HashMap<&Key, usize> = HashMap::new();
     for (i, k) in raw.mce_rows.iter().enumerate() {
@@ -279,7 +279,7 @@ fn numeric_row(
     r
 }
 
-/// 多重構成の行の構成 c のセルの構成のピックアップ（元の行は呼ぶ側で見る。other_row なら元の構成は c でもよい）
+/// マルチコンフィグの行の構成 c のセルの構成のピックアップ（元の行は呼ぶ側で見る。other_row なら元の構成は c でもよい）
 fn config_pick(
     rest: &[String],
     c: i64,
@@ -309,7 +309,7 @@ fn config_pick(
     }))
 }
 
-/// 面 j の材料をピックアップする面（連なっていても。途中に多重構成の GLSS がある面は除く）
+/// 面 j の材料をピックアップする面（連なっていても。途中にマルチコンフィグの GLSS がある面は除く）
 fn material_pickers(raw: &Raw, j: usize) -> Vec<usize> {
     let glss = |k: usize| {
         raw.mce
@@ -332,7 +332,7 @@ fn material_pickers(raw: &Raw, j: usize) -> Vec<usize> {
         .collect()
 }
 
-/// 面の多重構成の表だけの値の演算子（APMN・APDX・APDY・APTP・CBOR・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN、座標の戻りの CROR・CRSR、面の前後の傾き偏心 CBDX〜CBTZ・CADX〜CATZ。
+/// 面のマルチコンフィグの表だけの値の演算子（APMN・APDX・APDY・APTP・CBOR・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN、座標の戻りの CROR・CRSR、面の前後の傾き偏心 CBDX〜CBTZ・CADX〜CATZ。
 /// 値の位置は dx dy tx ty tz の順）の種類（[`lensbench_core::param::set_surface_table_value`] で入れる種類）
 fn surface_table_kind(op: &str) -> Option<lensbench_core::param::Kind> {
     use lensbench_core::param::Kind;
@@ -392,7 +392,7 @@ pub(super) fn apply_solve_values(ops: &Ops, rx: &mut lensbench_core::system::Pre
     }
 }
 
-/// 読む構成の多重構成の値のうち、面・系の値を作るときに見ない演算子（温度・気圧・アフォーカル・アポダイゼーション・光線
+/// 読む構成のマルチコンフィグの値のうち、面・系の値を作るときに見ない演算子（温度・気圧・アフォーカル・アポダイゼーション・光線
 /// エイミング・OPD の基準と、[`surface_table_kind`] の面の値）を rx に入れる（.zmx を今の構成でない構成で読むとき）
 pub(super) fn apply_config_values(ops: &Ops, rx: &mut lensbench_core::system::Prescription) {
     use lensbench_core::pupil::Apodization;

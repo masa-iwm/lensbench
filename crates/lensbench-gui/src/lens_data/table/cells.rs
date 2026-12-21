@@ -221,10 +221,10 @@ fn fold_cell(
     }
 }
 
-/// 書き換え中のセル（入力欄。種類・硝材は入力できるドロップダウン）
+/// 書き換え中のセル（入力欄。種類・ガラスは入力できるドロップダウン）
 fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col: Col) {
     let r = &c.rows[j];
-    // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・硝材の ↑↓ は候補を選ぶ）
+    // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・ガラスの ↑↓ は候補を選ぶ）
     let (resp, keys) = lensbench_gui_kit::widgets::cell::input(
         ui,
         &col.header(None),
@@ -242,7 +242,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
     let fill_key = ui.input(|i| i.modifiers.command);
     let mv = keys.nav(!col.has_list());
     if col.has_list() {
-        // 種類・硝材・膜: 入力できるドロップダウン。開いたときは全部の候補から今の値を選び、
+        // 種類・ガラス・膜: 入力できるドロップダウン。開いたときは全部の候補から今の値を選び、
         // 打ち始めたら絞る（↑↓ で選び Enter、クリックでも）
         if resp.changed() {
             e.filtered = true;
@@ -281,7 +281,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
                 std::sync::Arc::new(m),
             ));
             // 候補が変わった（開いた後にガラスカタログが届いたなど）: 打っても選んでもいなければ、今の値を選び直す
-            // （前の候補での位置のままだと、同じ位置の別の硝材が選ばれる）
+            // （前の候補での位置のままだと、同じ位置の別のガラスが選ばれる）
             if !e.filtered && !e.moved {
                 e.scroll = true;
             }
@@ -328,7 +328,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
         .show(ui, resp.id.with("choices"), resp.rect);
         let chosen = shown.clicked.and_then(|k| m.get(k)).map(|x| x.0.clone());
         let hover = shown.hovered;
-        // 種類は選んでいる候補、硝材は ↑↓ で選んだか打った文字で始まる候補（ほかは打った文字のまま）。膜はどんな名前も
+        // 種類は選んでいる候補、ガラスは ↑↓ で選んだか打った文字で始まる候補（ほかは打った文字のまま）。膜はどんな名前も
         // 書けるので、↑↓ で選んだか同じ名前の候補だけ（打った文字で始まる別の膜に替えない）
         let pick = m.get(e.pick).map(|x| x.0.clone()).filter(|x| {
             e.moved
@@ -443,7 +443,7 @@ fn value_cell(
     let mut extra_at: Option<egui::Pos2> = None;
     let mut drop_open = false;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        // 種類・硝材のドロップダウンの ▾（全部の候補から今の値を選んで開く）
+        // 種類・ガラスのドロップダウンの ▾（全部の候補から今の値を選んで開く）
         if col.has_list() && ro.is_none() && (is_cur || hover) {
             let (rect, b) = ui.allocate_exact_size(egui::vec2(12.0, ROW_H - 4.0), Sense::click());
             if b.hovered() {
@@ -463,7 +463,7 @@ fn value_cell(
                 drop_open = true;
             }
         }
-        // セルの右端の [...]: ソルブ・ピックアップ（と硝材の追加設定）の欄を開く。
+        // セルの右端の [...]: ソルブ・ピックアップ（とガラスの追加設定）の欄を開く。
         // ソルブ・ピックアップがあれば S・P（OpticStudio のセルの右の小さな欄のように）
         if col.has_extra() {
             let show = solved.is_some() || is_cur || hover;

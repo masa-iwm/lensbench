@@ -1,9 +1,9 @@
-//! .zmx の書き出しの多重構成の表の行（演算子・行の番号・書けない行の注意）
+//! .zmx の書き出しのマルチコンフィグの表の行（演算子・行の番号・書けない行の注意）
 
 use lensbench_core::surface::SurfType;
 use lensbench_core::system::System;
 
-/// 多重構成の表の行の .zmx の演算子: (演算子, 番号 1, PARM の番号, 値の換算)。書けない行は None
+/// マルチコンフィグの表の行の .zmx の演算子: (演算子, 番号 1, PARM の番号, 値の換算)。書けない行は None
 pub(super) type ConfigOp = (&'static str, usize, Option<u8>, fn(f64) -> f64);
 pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<ConfigOp> {
     use lensbench_core::param::Kind;
@@ -106,7 +106,7 @@ pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<C
     })
 }
 
-/// 多重構成の表の .zmx に書く行の番号（1 始まり、パラメータごと）。書けない行は数えない
+/// マルチコンフィグの表の .zmx に書く行の番号（1 始まり、パラメータごと）。書けない行は数えない
 pub(super) fn config_row_numbers(
     s: &System,
     c: &lensbench_core::configs::Configs,
@@ -125,7 +125,7 @@ pub(super) fn config_pick_unwritable(r: &lensbench_core::configs::ConfigRow) -> 
     r.is_material() || r.is_coating() || r.param.kind == lensbench_core::param::Kind::Radius
 }
 
-/// 多重構成の表のうち .zmx に書けない行の注意
+/// マルチコンフィグの表のうち .zmx に書けない行の注意
 pub(super) fn config_notes(s: &System) -> Vec<String> {
     let Some(c) = &s.configs else {
         return Vec::new();

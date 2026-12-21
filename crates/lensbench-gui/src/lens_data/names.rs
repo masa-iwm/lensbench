@@ -51,8 +51,8 @@ pub(super) const IRR_LABELS: [&str; 8] = [
     n_("Angle"),
 ];
 
-/// 入力できるドロップダウンの候補（値、説明）。種類は面タイプ、硝材はガラスカタログ（と鏡）、膜は系で使える膜
-/// （names に硝材・膜の候補）。filter なら text で絞る（完全一致を先に、次に前方一致、部分一致）
+/// 入力できるドロップダウンの候補（値、説明）。種類は面タイプ、ガラスはガラスカタログ（と鏡）、膜は系で使える膜
+/// （names にガラス・膜の候補）。filter なら text で絞る（完全一致を先に、次に前方一致、部分一致）
 pub(super) fn list_choices(
     col: Col,
     names: &[GlassChoice],
@@ -103,7 +103,7 @@ pub(super) fn list_choices(
                 .collect()
         }
         Col::Material => {
-            // この系で使っている硝材（カタログに無いものも）を先に、次に鏡、カタログ
+            // この系で使っているガラス（カタログに無いものも）を先に、次に鏡、カタログ
             let all = extra(&|u| u.eq_ignore_ascii_case("MIRROR"))
                 .into_iter()
                 .chain(std::iter::once((
@@ -127,7 +127,7 @@ pub(super) fn list_choices(
     }
 }
 
-/// 硝材の候補（GUI のガラスカタログの名前と、カタログ・nd・νd の説明）
+/// ガラスの候補（GUI のガラスカタログの名前と、カタログ・nd・νd の説明）
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct GlassChoice {
     pub name: String,

@@ -70,7 +70,7 @@ fn bare_glass_is_fresnel() {
         }
         assert!(o.r_p[i] < 1e-3);
     }
-    // 後ろから（硝材から空気へ）: 41.81° より先は全反射
+    // 後ろから（ガラスから空気へ）: 41.81° より先は全反射
     let o = run(&s, json!({ "surface": "1", "reverse": true }));
     assert_eq!(o.key, "-|1.50,0.0|AIR");
     let crit = (1.0f64 / 1.5).asin().to_degrees();
@@ -120,7 +120,7 @@ fn ideal_coating_and_mirror() {
 }
 
 /// OpticStudio 2026 R1.01 の Reflection vs Angle（tests/ghost/reflect_s1.tsv・reflect_s2.tsv: 膜 AR2 の平板の
-/// 面 1 と面 2（硝材から））と、反射率・反射の位相が合う。損失のない膜なので吸収は 0
+/// 面 1 と面 2（ガラスから））と、反射率・反射の位相が合う。損失のない膜なので吸収は 0
 #[test]
 fn reflectance_matches_opticstudio() {
     let s = plate("AR2", "");

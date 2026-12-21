@@ -1,4 +1,4 @@
-//! 多重構成の表: serve の config_table・config_diff と edit の add_config_row・set_config_coatings
+//! マルチコンフィグの表: serve の config_table・config_diff と edit の add_config_row・set_config_coatings
 
 use lensbench_engine::Session;
 use serde_json::{json, Value};
@@ -67,7 +67,7 @@ fn config_table_from_zmx_and_edit() {
         ),
         (Some(2), Some(2), Some(2))
     );
-    // .zmx の多重構成は読込で表になる（構成 2 を読んだので、今の構成は 2）
+    // .zmx のマルチコンフィグは読込で表になる（構成 2 を読んだので、今の構成は 2）
     assert_eq!(t["rows"].as_array().unwrap().len(), 2, "{t}");
 
     // config_diff（.zmx から構成ごとに読み直した表）を当てても同じ

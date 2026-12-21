@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use lensbench_docedit::elem::prelude::*;
 use std::time::{Duration, Instant};
 
-// ガラスの置き換えの反映（多重構成の材料の行）
+// ガラスの置き換えの反映（マルチコンフィグの材料の行）
 mod glass;
 mod mech_card;
 // 文書を 2 つ持つ（画面には出さない）
@@ -434,7 +434,7 @@ fn state_value_without_field_opens_and_stays() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Ctrl+A: 面の表を使っているときは表の全部の行を選び、多重構成の構成は変えない。表を使っていなければ次の構成
+/// Ctrl+A: 面の表を使っているときは表の全部の行を選び、マルチコンフィグの構成は変えない。表を使っていなければ次の構成
 #[test]
 fn ctrl_a_selects_rows_in_the_table() {
     let _g = serial();
@@ -501,7 +501,7 @@ fn update_applies_a_message_and_returns_effects() {
         )),
         "{fx:?}"
     );
-    // 多重構成の次の構成: 状態はすぐ替わる（系の作り直しは次のフレームで組合せの変更として）
+    // マルチコンフィグの次の構成: 状態はすぐ替わる（系の作り直しは次のフレームで組合せの変更として）
     let s0 = app.c.d.doc.gui_view().state.clone();
     app.update(Msg::CycleConfig(false));
     assert_ne!(app.c.d.doc.gui_view().state.clone(), s0);
@@ -1463,7 +1463,7 @@ fn narrow_screen_shows_one_panel() {
 }
 
 /// 何もしない画面では、組合せの大きい欄（要素の並び・状態）を写さず、中まで比べない（毎フレームの丸ごとの写しと
-/// 比べをやめた。[`lensbench_docedit::shared::Shared`]）。組合せの図・多重構成の表・系の設定・カタログ・面の表で
+/// 比べをやめた。[`lensbench_docedit::shared::Shared`]）。組合せの図・マルチコンフィグの表・系の設定・カタログ・面の表で
 #[test]
 fn idle_frames_neither_copy_nor_compare_the_combination() {
     let _g = serial();

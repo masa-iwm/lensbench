@@ -443,7 +443,7 @@ fn combination_list_edits_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 多重構成の表の編集（列の操作と、ON/OFF・後の空気・群の移動・系の値・置き方のセル）が文書の操作で当たり、元に戻せる
+/// マルチコンフィグの表の編集（列の操作と、ON/OFF・後の空気・群の移動・系の値・置き方のセル）が文書の操作で当たり、元に戻せる
 #[test]
 fn table_edits_go_through_document_ops() {
     use crate::state_table::{Item, McEdit, SysQ, Val};
@@ -529,7 +529,7 @@ fn table_edits_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 多重構成の表のピックアップを置く・外す編集と、ピックアップのある表の状態の列の編集が文書の操作で当たり、元に戻せる
+/// マルチコンフィグの表のピックアップを置く・外す編集と、ピックアップのある表の状態の列の編集が文書の操作で当たり、元に戻せる
 #[test]
 fn table_picks_go_through_document_ops() {
     use crate::state_table::{picks::Src, Item, McEdit, Val};
@@ -612,7 +612,7 @@ fn table_picks_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 多重構成の表の行を足す（面の行はどの状態も今の値を持つ）・消す（どの状態の値も基本に戻す）編集が文書の操作で
+/// マルチコンフィグの表の行を足す（面の行はどの状態も今の値を持つ）・消す（どの状態の値も基本に戻す）編集が文書の操作で
 /// 当たり、元に戻せる
 #[test]
 fn table_rows_go_through_document_ops() {

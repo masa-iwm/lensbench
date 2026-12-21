@@ -95,7 +95,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::freeform::is_freeform", "決まり"),
     // マクロの文の誤りを編集中に示す（読むだけで走らせない）
     ("lensbench_core::zpl::Program::parse", "決まり"),
-    // 硝材のファイルの文字の読み方（モデルガラスに置き換えた写しを作る）
+    // ガラスのファイルの文字の読み方（モデルガラスに置き換えた写しを作る）
     ("lensbench_core::glass::decode_text", "決まり"),
     // 同梱のガラスの名前（同梱のカタログから取ったガラスを知らせる）
     ("lensbench_core::glass::builtin::FILES", "決まり"),

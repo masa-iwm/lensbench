@@ -257,7 +257,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
     }
     if s.units.iter().any(|u| u.moved()) {
         // 玉・群の剛体の動きは座標ブレークにして書く（面の番号が変わる）
-        // 面の番号が変わるので多重構成の表は書かない（[`write_notes`] に注意）
+        // 面の番号が変わるのでマルチコンフィグの表は書かない（[`write_notes`] に注意）
         let mut f = s.flatten_units()?.into_prescription();
         f.configs = None;
         return write_as(&f.build_raw()?, coat_file);
@@ -896,7 +896,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             w(&mut o, format!("  SCBD 3 {} {}", c.mode.os_code(), c.surf));
         }
     }
-    // 多重構成の表（MCE）。書ける行だけ（[`config_op`]）
+    // マルチコンフィグの表（MCE）。書ける行だけ（[`config_op`]）
     if let Some(c) = &s.configs {
         w(&mut o, format!("MNUM {} {}", c.n, c.active));
         // 行の番号（1 始まり、構成のピックアップの元の行の欄）。書かない行は数えない
@@ -982,7 +982,7 @@ pub fn save(path: &Path, s: &System) -> Result<Vec<String>> {
 }
 
 /// [`save`] で、メリットファンクションの行（[`crate::zmx::merit::MeritRow`]）も面の後に書く（OpticStudio と
-/// 同じ位置: 面の後、多重構成の表の前）。玉・群を動かした系は面の番号が変わるので、行は書かずに注意を返す
+/// 同じ位置: 面の後、マルチコンフィグの表の前）。玉・群を動かした系は面の番号が変わるので、行は書かずに注意を返す
 pub fn save_with_merit(
     path: &Path,
     s: &System,
@@ -998,7 +998,7 @@ pub fn save_with_merit(
                     .into(),
             );
         } else {
-            // 多重構成の表を書けない系（表の無い系・書けない構成の量）では、構成 2 以降の行（最初の CONF n > 1 から後）を書かない
+            // マルチコンフィグの表を書けない系（表の無い系・書けない構成の量）では、構成 2 以降の行（最初の CONF n > 1 から後）を書かない
             let has_mce = txt.starts_with("MNUM ") || txt.contains("\r\nMNUM ");
             let later = rows
                 .iter()
@@ -1213,10 +1213,10 @@ fn same_wavelengths(t: &lensbench_core::coating::Table) -> Vec<(f64, Vec<[f64; 9
         .collect()
 }
 
-/// 面の並びの違う系（BS の経路・プロジェクトの状態など）を、系ごとに 1 構成の多重構成の .zmx にまとめる。
+/// 面の並びの違う系（BS の経路・プロジェクトの状態など）を、系ごとに 1 構成のマルチコンフィグの .zmx にまとめる。
 ///
 /// 面は「全部の系で同じ先頭の面」＋「系ごとの残りの面」＋「像面」の順に並べ、構成 k では系 k 以外の残りの面を
-/// 無視する（多重構成の IGNR。無視した面は厚さ・座標ブレークも効かない）。先頭の面で厚さだけが違えば THIC、
+/// 無視する（マルチコンフィグの IGNR。無視した面は厚さ・座標ブレークも効かない）。先頭の面で厚さだけが違えば THIC、
 /// 絞りが構成で違えば STPS、像面の半径が違えば SDIA の行を足す。系の値（視野・波長・開口など）は全部の系で同じでなければならない。
 /// ピックアップ・ソルブは値にして書く（構成ごとに面の番号が違うため）。玉・群の動きは座標ブレークにする
 pub fn write_configs(systems: &[System]) -> Result<String> {
@@ -1279,7 +1279,7 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
             );
         }
     }
-    // 同じ先頭の面（物体面から、どの系でも像面の手前まで）。厚さだけの違いは多重構成の THIC にする
+    // 同じ先頭の面（物体面から、どの系でも像面の手前まで）。厚さだけの違いはマルチコンフィグの THIC にする
     let key_t = |d: &lensbench_core::surface::Surface| {
         let mut d = d.clone();
         d.t = 0.0;
@@ -1378,7 +1378,7 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
     }
     let m = m.build_raw()?;
     let mut o = write_as(&m, coat_file)?;
-    // 多重構成の表（OpticStudio 26.1 が書く形: 演算子 番号1 構成 値 0 0 0 1 1 倍率 オフセット 0 "" 0。
+    // マルチコンフィグの表（OpticStudio 26.1 が書く形: 演算子 番号1 構成 値 0 0 0 1 1 倍率 オフセット 0 "" 0。
     // 倍率を落とすと OpticStudio は黙って値を読み違える）
     let n = ss.len();
     let row = |o: &mut String, op: &str, p1: usize, vals: &[f64]| {

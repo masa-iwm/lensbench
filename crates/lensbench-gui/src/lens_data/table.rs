@@ -36,7 +36,7 @@ struct View {
     weak: Color32,
     accent: Color32,
     shift_down: bool,
-    /// 面の複屈折の値（硝材の追加設定。serve の surface_data で読む）
+    /// 面の複屈折の値（ガラスの追加設定。serve の surface_data で読む）
     bire: Option<(usize, Value)>,
     cur_typ: Option<String>,
 }

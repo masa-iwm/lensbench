@@ -11,7 +11,7 @@ pub(super) struct Ctx<'a> {
     pub raw: &'a Raw,
     pub opt: &'a LoadOptions,
     pub ops: &'a Ops,
-    /// 面ごとの厚さ・PARM・材料（ピックアップと多重構成を当てたもの）
+    /// 面ごとの厚さ・PARM・材料（ピックアップとマルチコンフィグを当てたもの）
     pub th: &'a [f64],
     pub parm: &'a [BTreeMap<i64, f64>],
     pub mats: &'a [Material],
@@ -87,7 +87,7 @@ impl Ctx<'_> {
             stop: k == self.stop,
             tce: s.tced.unwrap_or(0.0),
             semi: fop("SDIA", ki, s.diam.unwrap_or(0.0)),
-            // 自動（DIAM … 0、欄がなければ自動）。多重構成の SDIA で値を決める面は固定
+            // 自動（DIAM … 0、欄がなければ自動）。マルチコンフィグの SDIA で値を決める面は固定
             semi_auto: !self.opt.fixed_semi
                 && s.diam_mode.unwrap_or(0) == 0
                 && !self.ops.contains_key(&("SDIA".to_string(), ki)),
@@ -380,7 +380,7 @@ fn birefringent(
     Ok(())
 }
 
-/// 面ごとの材料（名前, モデルガラス）。多重構成の GLSS を当て、材料のピックアップ（GLAS … 2 元の面）は元の面の
+/// 面ごとの材料（名前, モデルガラス）。マルチコンフィグの GLSS を当て、材料のピックアップ（GLAS … 2 元の面）は元の面の
 /// 材料にする（連なっていても、元の面が後ろにあってもよい）
 pub(super) type Material = (String, Option<(f64, f64, f64)>);
 
@@ -397,7 +397,7 @@ pub(super) fn materials(raw: &Raw, ops: &Ops) -> Result<Vec<Material>> {
         .map(|k| {
             let mut j = k;
             for _ in 0..=ns {
-                // 多重構成で材料を与えた面はピックアップより多重構成が勝つ
+                // マルチコンフィグで材料を与えた面はピックアップよりマルチコンフィグが勝つ
                 let picked = raw.surfs[j]
                     .glas_pickup
                     .filter(|_| !ops.contains_key(&("GLSS".to_string(), j as i64)));
@@ -491,7 +491,7 @@ fn tilts(s: &RawSurf, d: &mut Surface, k: usize) -> Result<AfterPick> {
     Ok(pick)
 }
 
-/// k は面の並びの添字（多重構成の行の面の番号。SURF の行の番号 s.n ではない）
+/// k は面の並びの添字（マルチコンフィグの行の面の番号。SURF の行の番号 s.n ではない）
 fn aperture(s: &RawSurf, k: usize, d: &mut Surface, ops: &Ops) {
     let dec = s.obdc.clone().unwrap_or_default();
     let (dx, dy) = (
@@ -544,7 +544,7 @@ fn aperture(s: &RawSurf, k: usize, d: &mut Surface, ops: &Ops) {
             dy,
         }
     } else if let (Some(1.0 | 2.0), Some(max)) = (op(ops, "APTP", k), op(ops, "APMX", k)) {
-        // 今の構成で開口の無い面（CLAP の行が無い）でも、多重構成で円形の開口・遮蔽にする構成は APMN・APMX の値
+        // 今の構成で開口の無い面（CLAP の行が無い）でも、マルチコンフィグで円形の開口・遮蔽にする構成は APMN・APMX の値
         // （OpticStudio 26.1 で確認）。種類・最小の半径・偏心は後で表の値を入れる（configs::apply_config_values）
         Aperture::Circular {
             min: 0.0,
@@ -559,7 +559,7 @@ fn aperture(s: &RawSurf, k: usize, d: &mut Surface, ops: &Ops) {
     };
 }
 
-/// 多重構成の演算子 name・番号 k の今の構成の値
+/// マルチコンフィグの演算子 name・番号 k の今の構成の値
 fn op(ops: &Ops, name: &str, k: i64) -> Option<f64> {
     ops.get(&(name.to_string(), k)).and_then(|v| fv(v).ok())
 }

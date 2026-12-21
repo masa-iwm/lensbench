@@ -1,25 +1,25 @@
-//! ガラスの置き換え: 面の材料をカタログの実在の硝材から選ぶ（OpticStudio のガラス置換・Hammer のガラスの入れ替えに当たる）。
+//! ガラスの置き換え: 面の材料をカタログの実在のガラスから選ぶ（OpticStudio のガラス置換・Hammer のガラスの入れ替えに当たる）。
 //!
-//! 置き換える面ごとに、今の媒質の実効の nd・vd（モデルガラスの値、または硝材に屈折率のずれ dn・分散の変化 disp を
-//! かけた値。d・F・C 線の屈折率から、系の温度・気圧で）に近い硝材を候補の表から [`GlassSubOpts::candidates`] 個選び、
-//! それぞれに入れ替えた系で残りの変数を局所の最適化（[`lensbench_optim::dls`]）にかけ、評価関数の最も良い硝材を残す。
+//! 置き換える面ごとに、今の媒質の実効の nd・vd（モデルガラスの値、またはガラスに屈折率のずれ dn・分散の変化 disp を
+//! かけた値。d・F・C 線の屈折率から、系の温度・気圧で）に近いガラスを候補の表から [`GlassSubOpts::candidates`] 個選び、
+//! それぞれに入れ替えた系で残りの変数を局所の最適化（[`lensbench_optim::dls`]）にかけ、評価関数の最も良いガラスを残す。
 //! 近さは (Δnd / nd_step)² + (Δvd / vd_step)²（既定は nd の 0.01 を vd の 1 と同じに数える。[`Closeness`]）で、
 //! dpgf_step を与えれば (ΔPgF / dpgf_step)² も足す。
 //!
-//! 候補は絞り込み（[`GlassFilter`]、OpticStudio のガラス置換のテンプレートに当たる）に合う硝材だけ: 相対価格・耐性の等級
-//! （CR・FR・SR・AR・PR）の上限、カタログの状態（標準・推奨・廃止・特殊・溶解）、除く硝材の名前。カタログで置き換えから
-//! 除く印（Exclude Substitution）の付いた硝材は使わない。カタログに値の無い性質の上限では除かない。
+//! 候補は絞り込み（[`GlassFilter`]、OpticStudio のガラス置換のテンプレートに当たる）に合うガラスだけ: 相対価格・耐性の等級
+//! （CR・FR・SR・AR・PR）の上限、カタログの状態（標準・推奨・廃止・特殊・溶解）、除くガラスの名前。カタログで置き換えから
+//! 除く印（Exclude Substitution）の付いたガラスは使わない。カタログに値の無い性質の上限では除かない。
 //!
 //! 2 つの経路をこの 1 つで扱う:
-//! - モデルガラス（または dn・disp を変数にした硝材）で最適化した後、近い実在の硝材へ寄せる: モデルガラス・
+//! - モデルガラス（または dn・disp を変数にしたガラス）で最適化した後、近い実在のガラスへ寄せる: モデルガラス・
 //!   屈折率だけの媒質・dn か disp が 0 でない面は、最初の周で必ず候補のどれかに置き換える（今の材料は候補に入れない）
-//! - 実在の硝材を候補と入れ替えて比べる: 硝材の面は今の硝材も候補に入れ、良くなるときだけ入れ替える
+//! - 実在のガラスを候補と入れ替えて比べる: ガラスの面は今のガラスも候補に入れ、良くなるときだけ入れ替える
 //!
 //! 置き換えた面の dn・disp は 0 にし、その面の dn・disp の変数は以後の最適化から外す。面を順に 1 つずつ置き換え
 //! （前の面の置き換えの結果から次の面を始める）、どの面も変わらなくなるまで [`GlassSubOpts::passes`] 周まで繰り返す。
-//! 候補の評価は並列に回す。絞り込みに合わない今の硝材は、モデルガラスと同じく必ず置き換える。
+//! 候補の評価は並列に回す。絞り込みに合わない今のガラスは、モデルガラスと同じく必ず置き換える。
 //!
-//! 多重構成で面の材料が構成によって違う（多重構成の表の材料の行、.zmx の GLSS）ときは、同じ材料の構成の組ごとに
+//! マルチコンフィグで面の材料が構成によって違う（マルチコンフィグの表の材料の行、.zmx の GLSS）ときは、同じ材料の構成の組ごとに
 //! 別々に置き換える（組ごとに目標の nd・vd を取り、その組の構成だけに入れる）。
 
 use lensbench_core::error::{Error, Result};
@@ -41,7 +41,7 @@ const LC: f64 = 0.656_272_5;
 pub struct GlassSubOpts {
     /// 置き換える面の番号
     pub surfaces: Vec<usize>,
-    /// 候補の硝材（名前 → ガラス。名前は系の材料に書く名前）
+    /// 候補のガラス（名前 → ガラス。名前は系の材料に書く名前）
     pub glasses: Arc<HashMap<String, Glass>>,
     /// 面ごとに比べる候補の数（近い順）
     pub candidates: usize,
@@ -63,11 +63,11 @@ pub struct GlassFilter {
     pub max_cost: Option<f64>,
     /// 耐性の等級の上限: 耐候性 CR・耐汚染性 FR・耐酸性 SR・耐アルカリ性 AR・耐リン酸塩性 PR（AGF の OD の 2〜6 番目）
     pub max_resist: [Option<f64>; 5],
-    /// 使ってよい状態（0 標準・1 推奨・2 廃止・3 特殊・4 溶解。None はすべて）。カタログに状態の無い硝材は除かない
+    /// 使ってよい状態（0 標準・1 推奨・2 廃止・3 特殊・4 溶解。None はすべて）。カタログに状態の無いガラスは除かない
     pub status: Option<Vec<u8>>,
-    /// 除く硝材の名前（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）
+    /// 除くガラスの名前（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）
     pub exclude: Vec<String>,
-    /// 上限を入れた性質（上限が 0 のものは除く）に値の無い硝材を除く（OpticStudio の Exclude Glasses With Incomplete Data）。
+    /// 上限を入れた性質（上限が 0 のものは除く）に値の無いガラスを除く（OpticStudio の Exclude Glasses With Incomplete Data）。
     /// OD の -1・OD の行が無いものに加え、相対価格・CR・SR・AR・PR の 0 も値なしとする（FR の 0 は等級。OpticStudio と同じ）
     pub exclude_incomplete: bool,
 }
@@ -88,7 +88,7 @@ impl GlassFilter {
         }
     }
 
-    /// 表の名前 key の硝材 g を候補にしてよいか
+    /// 表の名前 key のガラス g を候補にしてよいか
     pub fn allows(&self, key: &str, g: &Glass) -> bool {
         !g.no_substitute && self.passes(key, g)
     }
@@ -220,7 +220,7 @@ pub struct GlassChange {
     /// 置き換える前の実効の nd・vd
     pub target_nd: f64,
     pub target_vd: f64,
-    /// 選んだ硝材の nd・vd
+    /// 選んだガラスの nd・vd
     pub nd: f64,
     pub vd: f64,
     /// 置き換えた後の評価関数の値
@@ -260,7 +260,7 @@ pub fn effective_nd_vd(s: &System, j: usize) -> Result<(f64, f64)> {
         invalid!("surface {j}: the medium is air");
     }
     let lp = s.wavelengths[s.primary];
-    // 硝材の nd・vd のずれ（dnd・dvd）込み
+    // ガラスの nd・vd のずれ（dnd・dvd）込み
     let b = s
         .surface_medium_index_at(j, &[LD, LF, LC, lp])?
         .ok_or_else(|| format!("surface {j}: no medium"))?;
@@ -269,7 +269,7 @@ pub fn effective_nd_vd(s: &System, j: usize) -> Result<(f64, f64)> {
     Ok((nd, (nd - 1.0) / (nf - nc)))
 }
 
-/// 面 j の今の媒質の ΔPgF（モデルガラスはその値、硝材はカタログの値。無ければ 0）
+/// 面 j の今の媒質の ΔPgF（モデルガラスはその値、ガラスはカタログの値。無ければ 0）
 fn effective_dpgf(s: &System, j: usize) -> f64 {
     match &s.surfaces[j].mat {
         Material::Model { dpgf, .. } => *dpgf,
@@ -282,7 +282,7 @@ fn effective_dpgf(s: &System, j: usize) -> f64 {
     }
 }
 
-/// 硝材 g の系 s の温度・気圧での nd・vd（系の波長の範囲の外の硝材・求められない硝材は None）
+/// ガラス g の系 s の温度・気圧での nd・vd（系の波長の範囲の外のガラス・求められないガラスは None）
 fn glass_nd_vd(s: &System, g: &Glass) -> Option<(f64, f64)> {
     if lensbench_core::usermaterial::missing(g).is_some() {
         return None;
@@ -297,7 +297,7 @@ fn glass_nd_vd(s: &System, g: &Glass) -> Option<(f64, f64)> {
     (nd.is_finite() && vd.is_finite() && nd > 1.0 && vd > 0.0).then_some((nd, vd))
 }
 
-/// 目標の nd・vd・ΔPgF に近い候補 n 個（名前の順で同じ近さを分ける）。絞り込みに合わない硝材と exclude の名前は除く
+/// 目標の nd・vd・ΔPgF に近い候補 n 個（名前の順で同じ近さを分ける）。絞り込みに合わないガラスと exclude の名前は除く
 fn nearest(
     s: &System,
     o: &GlassSubOpts,
@@ -323,7 +323,7 @@ fn nearest(
     v.into_iter().take(n).map(|(_, k, nv)| (k, nv)).collect()
 }
 
-/// 面 j の材料を硝材 name（表 pool のガラス g）にし、dn・disp を 0 にした系と、材料に書いた名前。系に同じ名前で値の違う
+/// 面 j の材料をガラス name（表 pool のガラス g）にし、dn・disp を 0 にした系と、材料に書いた名前。系に同じ名前で値の違う
 /// ガラスがあれば（別のカタログの同じ名前など）、`名前@カタログ` の名前で足す
 fn with_glass(s: &System, j: usize, name: &str, g: &Glass) -> Result<(System, String)> {
     let mut t = s.clone();
@@ -366,7 +366,7 @@ fn with_glass(s: &System, j: usize, name: &str, g: &Glass) -> Result<(System, St
     Ok((t, used))
 }
 
-/// 面 j が必ず置き換える面か（モデルガラス・屈折率だけの媒質・dn・disp・dnd・dvd のある面・絞り込みに合わない硝材の面）
+/// 面 j が必ず置き換える面か（モデルガラス・屈折率だけの媒質・dn・disp・dnd・dvd のある面・絞り込みに合わないガラスの面）
 fn must_replace(s: &System, j: usize, o: &GlassSubOpts) -> bool {
     let d = &s.surfaces[j];
     let filtered = match &d.mat {
@@ -501,7 +501,7 @@ pub fn substitute(p: &Problem, x: &[f64], o: &GlassSubOpts) -> Result<GlassSubRe
                 )));
                 }
                 let mut q = cur.clone();
-                // 面の dn・disp の変数は、どの構成でもこの面の硝材を置き換えれば外す（変数は構成で共有のことがある）
+                // 面の dn・disp の変数は、どの構成でもこの面のガラスを置き換えれば外す（変数は構成で共有のことがある）
                 drop_index_vars(&mut q, j);
                 let evals: Vec<Option<(DlsResult, Problem, String)>> =
                     par::map(&cands, |(name, _)| {
@@ -535,7 +535,7 @@ pub fn substitute(p: &Problem, x: &[f64], o: &GlassSubOpts) -> Result<GlassSubRe
                     }
                     continue;
                 };
-                // 硝材の面は良くなるときだけ（モデルガラス・dn・disp の面は必ず。置き換えた後は硝材の面になる）
+                // ガラスの面は良くなるときだけ（モデルガラス・dn・disp の面は必ず。置き換えた後はガラスの面になる）
                 if !forced && !(r.merit < cur_merit * (1.0 - 1e-9)) {
                     continue;
                 }

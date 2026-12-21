@@ -36,7 +36,7 @@ pub struct LoadReq {
     pub file: PathBuf,
     pub glass_dirs: Vec<PathBuf>,
     pub lens_catalogs: Vec<PathBuf>,
-    /// 多重構成の番号（1 始まり、既定 1）
+    /// マルチコンフィグの番号（1 始まり、既定 1）
     pub cfg: Option<usize>,
     /// プロジェクトの状態の名前
     pub state: Option<String>,
@@ -139,7 +139,7 @@ pub enum Request {
     },
     /// 系の設定（波長・視野・開口など）
     SystemData,
-    /// 多重構成の表
+    /// マルチコンフィグの表
     ConfigTable,
     /// レイアウト図に重ねられる構成
     Configs,
@@ -195,7 +195,7 @@ pub enum Request {
     Surface {
         surface: Ref,
     },
-    /// .zmx の多重構成を表にする edit の操作
+    /// .zmx のマルチコンフィグを表にする edit の操作
     ConfigDiff,
     /// 読み込んだプロジェクトに読み込んだ後の変更を書き戻して保存する
     SaveProject {

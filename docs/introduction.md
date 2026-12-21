@@ -6,7 +6,7 @@ A sequential ray-tracing tool for evaluating and optimizing systems built from s
 **ブラウザで試す: [Web 版](app/)**（GUI をそのままブラウザで動かす。サンプルのシステムだけ同梱）
 
 - Windows の GUI（インストール不要の単一 exe）、Linux・Windows の CLI、Python、ブラウザの Web 版
-- .zmx（面のまま、またはレンズごと）と AGF の硝材カタログを読み、カタログのレンズをブロックで組む
+- .zmx（面のまま、またはレンズごと）と AGF のガラスカタログを読み、カタログのレンズをブロックで組む
 - スポット・波面・Zernike・MTF・PSF・簡易 POP・ゴースト・干渉縞・コーティングと偏光、最適化・モンテカルロ公差・ズーム・カタログレンズの差し替え探索
 - 計算結果は OpticStudio の出力と数値で照合している（照合に使った基準データは `tests/` に置く）
 
@@ -36,7 +36,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-cli` | コマンドライン（`lensbench`）。引数の解釈と serve の要求を運ぶ道（TCP・パイプ） |
 | `crates/lensbench-docedit` | GUI の編集（要素の欄・図・表・システムの設定）を文書の操作にする層と、ファイル・.zmx を開いて編集する文書にする所。画面に依らない（GUI が使う。[ライブラリ](rust.md) の「文書の編集」） |
 | `crates/lensbench-gui-kit` | GUI の部品（欄・表・メニュー・図の拡大縮小・グラフの道具・色・フォント・訳を引く口）。計算のクレートに依らない葉のクレートで、部品を直してもパネルとアプリの組み直しだけで済む |
-| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（場面・見る向き・塗る形の並び）と、図の拡大・移動の操作の決まり（入力の読み方・囲んで拡大・戻る進む・縮尺の刻み）。今は 3D と 2D のレイアウト、スポット図・機構のケラレの瞳・硝材マップ（点と線の図）。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる |
+| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（場面・見る向き・塗る形の並び）と、図の拡大・移動の操作の決まり（入力の読み方・囲んで拡大・戻る進む・縮尺の刻み）。今は 3D と 2D のレイアウト、スポット図・機構のケラレの瞳・ガラスマップ（点と線の図）。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる |
 | `crates/lensbench-gui` | GUI（`lensbench-gui`、eframe・egui）。パネルとアプリ。計算は serve と同じ API をプロセス内で呼ぶ |
 | `crates/lensbench-web` | Web 版（GUI を wasm にしたもの） |
 | `crates/lensbench-py` | Python バインディング（pyo3・maturin、ワークスペースのメンバー） |
@@ -47,7 +47,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `docs` | このドキュメント（mdBook の元）と JSON スキーマ（`docs/schema`） |
 | `scripts/check_public.py` | 公開できないファイル（メーカーのカタログなど）が入っていないかの検査。CI で全履歴に対して実行 |
 
-メーカーのレンズ・硝材・コーティングのカタログはこのリポジトリに含めない。ユーザーが手元のファイルを指定して読む。
+メーカーのレンズ・ガラス・コーティングのカタログはこのリポジトリに含めない。ユーザーが手元のファイルを指定して読む。
 
 ## テスト用データ
 

@@ -593,7 +593,7 @@ mod tests {
             s.title.ends_with("air: 1 → 12.5") || s.title.contains("→ 12.5"),
             "{s:?}"
         );
-        // 面の上書き（面の表・多重構成の表の面の行）
+        // 面の上書き（面の表・マルチコンフィグの表の面の行）
         let mut b = a.clone();
         b["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": {"t": 6.0}}]);
         let s = d(&a, &b, None);

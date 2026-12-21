@@ -20,7 +20,7 @@
 //! | `interferogram` | `wave`・`n`（64）・`beam1`（1）・`beam2`（2、0 で参照球）・`scale`（1）・`xtilt`・`ytilt`（0） | `p`・`delta`・`intensity`（(n, n)、外は NaN）・`pv`・`rms` |
 //! | `ghost` | `first`（1）・`last`（省けば像面） | 組ごとの `a`・`b`・`marginal_y`・`marginal_u`・`focus`（無限遠は inf）・`wfno`・`intensity`（求まらなければ NaN） |
 //!
-//! `interferogram`（単色の干渉縞）の光束は系の多重構成の構成（`System::config`、構成が 1 つなら 1 だけ）。
+//! `interferogram`（単色の干渉縞）の光束は系のマルチコンフィグの構成（`System::config`、構成が 1 つなら 1 だけ）。
 //! `pop` は系の視野で入力の場を作り、`ghost` は視野を使わない（入力なし）。`ghost` の膜は `Context` の膜（なければ
 //! 系の膜ファイル）を使う。
 

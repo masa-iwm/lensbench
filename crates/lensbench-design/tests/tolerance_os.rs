@@ -405,7 +405,7 @@ fn surface_form_tolerances_draw_directions() {
     );
 }
 
-/// A0_1334 の系（s1.zmx。多重構成の表は THIC 3 の 1 行）の公差の行を rows にした系と、補償なし・試行 0 の設定と注意
+/// A0_1334 の系（s1.zmx。マルチコンフィグの表は THIC 3 の 1 行）の公差の行を rows にした系と、補償なし・試行 0 の設定と注意
 fn load_1334_rows(rows: &[&str]) -> (System, Value, Vec<String>) {
     let d = root().join("tests/tolerance_os/A0_1334");
     let f = d.join("s1.zmx");
@@ -443,7 +443,7 @@ fn load_1334_rows(rows: &[&str]) -> (System, Value, Vec<String>) {
     (s, v, z.notes)
 }
 
-/// 転がり（面 Int3 の曲率中心のまわりの玉の傾き。TRL* は TIR から角度）・多重構成の値・半直径・MPVT 2・3（注意つきで前の
+/// 転がり（面 Int3 の曲率中心のまわりの玉の傾き。TRL* は TIR から角度）・マルチコンフィグの値・半直径・MPVT 2・3（注意つきで前の
 /// 頂点）の感度が OpticStudio と同じ。TARX・TARR は Int3 が玉の前の面のとき OpticStudio が Min の側を計算できない
 /// （"Cannot pickup curvature"）ので Max だけ（os.json の S4_01_TARX・S4_03_TARR は Summary の Max の行）。S5 の MPVT 4・1 の後の
 /// TETX 6 7・TETY 6 7 は比べない（OpticStudio 26.1 は感度では MPVT を無視して前の頂点に置き、モンテカルロの系だけで使う。

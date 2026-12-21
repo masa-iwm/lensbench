@@ -131,7 +131,7 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     ("clear_aperture", "mm", "有効径"),
     ("thickness", "mm", "厚さ・キューブの一辺"),
     ("efl", "mm", "焦点距離"),
-    ("material", "", "硝材・基板"),
+    ("material", "", "ガラス・基板"),
     ("coating", "", "膜（AR・反射膜の名前）"),
     ("reflectance", "%", "反射率（帯域の平均など）"),
     ("transmittance", "%", "透過率"),

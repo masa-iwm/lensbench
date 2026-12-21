@@ -211,7 +211,7 @@ pub struct CoatGridReport {
     pub kinks: Vec<f64>,
 }
 
-/// 膜ファイルの膜の層（波長 wl での (複素屈折率, 厚さ [µm])）。材料は膜ファイルの MATE だけ（硝材の名前は使えない）
+/// 膜ファイルの膜の層（波長 wl での (複素屈折率, 厚さ [µm])）。材料は膜ファイルの MATE だけ（ガラスの名前は使えない）
 pub fn coat_layers(
     file: &CoatingFile,
     coat: &str,

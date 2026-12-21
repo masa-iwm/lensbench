@@ -210,7 +210,7 @@ fn mirror_branch_is_stable_against_tiny_noise() {
             "{brs:?}"
         );
     }
-    // 測った波長と中点、β の点と中点で、硝材側の鏡の係数を比べる
+    // 測った波長と中点、β の点と中点で、ガラス側の鏡の係数を比べる
     let mut wls = wavelengths.clone();
     wls.extend(wavelengths.windows(2).map(|w| 0.5 * (w[0] + w[1])));
     let mut worst = 0.0f64;

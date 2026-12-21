@@ -52,8 +52,8 @@ fn lens_edit(
         .map(|e| e.2)
 }
 
-/// ガラスの置き換えの「システムに反映」は、多重構成の材料の行（状態の材料の上書き）も書き換える。上書きの無い状態が
-/// どれも同じ硝材に置き換わったら要素の面の材料を、上書きのある状態はその上書きを。元に戻すと前の材料
+/// ガラスの置き換えの「システムに反映」は、マルチコンフィグの材料の行（状態の材料の上書き）も書き換える。上書きの無い状態が
+/// どれも同じガラスに置き換わったら要素の面の材料を、上書きのある状態はその上書きを。元に戻すと前の材料
 #[test]
 fn glass_substitution_applies_to_state_materials() {
     use lensbench_engine::session::views::{GlassChangeView, GlassView, OptimizeView};
@@ -170,7 +170,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     std::fs::remove_dir_all(&tmp).ok();
 }
 
-/// 上書きの無い状態が 2 つあって違う硝材に置き換わったら、面の材料（基本の系）は基本の構成の状態 Wide の新しい硝材に、
+/// 上書きの無い状態が 2 つあって違うガラスに置き換わったら、面の材料（基本の系）は基本の構成の状態 Wide の新しいガラスに、
 /// Mid はその上書きに。「状態だけに書く」なら面の材料は替えずに両方の状態の上書きを書く。元に戻すと上書きが消える
 #[test]
 fn glass_substitution_splits_states_without_overrides() {
@@ -241,7 +241,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
     assert_eq!(lens_edit(&h, "Mid", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
-    // 面の材料（状態を開かない系）は Wide の新しい硝材
+    // 面の材料（状態を開かない系）は Wide の新しいガラス
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
@@ -262,9 +262,9 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     std::fs::remove_dir_all(&tmp).ok();
 }
 
-/// 要素に分けられない多重構成の .zmx（構成ごとの IGNR で取り込みの中の表になる）: 2 つの構成を一緒に置き換えたら、
-/// 基本の系（構成 1）の面も構成 1 の新しい硝材に、構成 2 の状態はその上書きに。構成 3 を置き換えなかったら、
-/// 構成 3 の前の硝材が分からないので状態の上書きだけにして知らせる
+/// 要素に分けられないマルチコンフィグの .zmx（構成ごとの IGNR で取り込みの中の表になる）: 2 つの構成を一緒に置き換えたら、
+/// 基本の系（構成 1）の面も構成 1 の新しいガラスに、構成 2 の状態はその上書きに。構成 3 を置き換えなかったら、
+/// 構成 3 の前のガラスが分からないので状態の上書きだけにして知らせる
 #[test]
 fn glass_substitution_writes_base_of_unsplit_multiconfig() {
     use lensbench_engine::session::views::{GlassChangeView, GlassView, OptimizeView};
@@ -368,7 +368,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             assert!(base.iter().any(|e| e.1 == "material"), "{base:?}");
             assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
         } else {
-            // 構成 3（Far）の前の硝材が分からないので、基本の系は替えず状態の上書きだけ
+            // 構成 3（Far）の前のガラスが分からないので、基本の系は替えず状態の上書きだけ
             assert_eq!(mat("Wide"), Some(json!("N-SK16")), "{states:?}");
             assert_eq!(mat("Far"), None, "{states:?}");
             assert!(!base.iter().any(|e| e.1 == "material"), "{base:?}");

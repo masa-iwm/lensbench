@@ -6,7 +6,7 @@
 `--max-memory SIZE`（`8G`・`512M`・`50%` など。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分）で解析が使ってよい
 メモリの上限。配列が上限を超える解析はエラーの符号 `resource.memory` で止まり、掃引は上限に収まる数ずつ点を並列に求める
 （Rust からは `lensbench_core::mem::with_budget`）。
-硝材カタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
+ガラスカタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
 （GUI のデフォルトのカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（分散式・熱膨張・密度だけ、内部透過率なし）を使い、注意を出す。
 `lensbench version --json` で版とビルドの身元（組んだコミット・未コミットの変更があったか・プロファイル・対象・rustc、拡張を足した exe か。
 Python の `lensbench.__build__` と同じ中身）。結果をどのビルドで出したかを残すとき、キャッシュの鍵にするときに使う。
@@ -71,7 +71,7 @@ lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注�
 lensbench report   project.json -o report.html                       # 処方・レンズ・部品表・基点・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
-lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 構成の多重構成の .zmx
+lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 構成のマルチコンフィグの .zmx
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとの構成の .zmx を BS と往路を戻るミラーのプロジェクトに（構成 k が光束 C<k>）
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
@@ -89,7 +89,7 @@ lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.
 ```
 
 **腕ごとの構成の .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、を構成ごとに
-書いた多重構成の .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` のエクスポートも同じ形）を、
+書いたマルチコンフィグの .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` のエクスポートも同じ形）を、
 BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。構成 k は光束 `C<k>`（経路は往きと戻りの分ける面の
 T・R、状態 `Config k`）。構成ごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
 ミラーで何度も往復する、などの形はエラー。

@@ -1,4 +1,4 @@
-//! 文書の見え方（保存の `gui.view`）: ロックした要素、今の状態、多重構成の表のコメント行と行の順、
+//! 文書の見え方（保存の `gui.view`）: ロックした要素、今の状態、マルチコンフィグの表のコメント行と行の順、
 //! 「状態だけの値を使う」の印。文書（ブロック）には出ず、GUI だけが持つ。文書の正と一緒に
 //! [`crate::combo_doc::ComboDoc`] が持ち、元に戻すの段・別の窓へ送る形もこれを運ぶ
 
@@ -21,10 +21,10 @@ pub(crate) struct GuiView {
     /// 今の状態（None は基本）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
-    /// 多重構成の表のコメント行
+    /// マルチコンフィグの表のコメント行
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_comments: Vec<McComment>,
-    /// 多重構成の表の行の順（要素の id か None と、行の鍵）
+    /// マルチコンフィグの表の行の順（要素の id か None と、行の鍵）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_order: Vec<(Option<String>, String)>,
     /// 自分の系の値を使うと決めた状態（値がまだ無くても）

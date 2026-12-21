@@ -131,7 +131,7 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// 設定の中のパス（硝材・レンズのフォルダ、最近のファイル、組合せの .zmx）をそれぞれ f で変える
+    /// 設定の中のパス（ガラス・レンズのフォルダ、最近のファイル、組合せの .zmx）をそれぞれ f で変える
     pub(crate) fn map_paths(&mut self, f: impl Fn(&str) -> String) {
         for p in self
             .glass_dirs
@@ -299,7 +299,7 @@ struct Core {
     fails: u64,
     /// まだ当てていない外への作用（計算の要求など）
     fx: msg::Fx,
-    /// レンズデータの硝材の候補（ガラスカタログを読んだときに作る）
+    /// レンズデータのガラスの候補（ガラスカタログを読んだときに作る）
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
     /// 閉じる前に「保存しますか」を聞いている
     close_ask: bool,
@@ -2010,7 +2010,7 @@ impl eframe::App for App {
         eframe::set_value(storage, SESSION_KEY, &ses);
     }
 }
-/// レイアウト図に重ねる構成（.zmx の多重構成・プロジェクトの状態・光束・BS の経路）
+/// レイアウト図に重ねる構成（.zmx のマルチコンフィグ・プロジェクトの状態・光束・BS の経路）
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Overlay {
     /// 選べる構成（serve の layout の鍵 cfgs・states・beams・paths と名前）と、重ねるか
@@ -2312,7 +2312,7 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     } else {
         s.resolve_paths();
         ses.resolve_paths();
-        // 硝材・レンズのフォルダが無ければ、exe の隣の catalogs/ を既定に（リリースを展開してすぐ見える）
+        // ガラス・レンズのフォルダが無ければ、exe の隣の catalogs/ を既定に（リリースを展開してすぐ見える）
         if s.glass_dirs.is_empty() && s.lens_dirs.is_empty() {
             if let Some(d) = crate::portable::exe_dir() {
                 let (g, l) = crate::portable::default_catalogs(&d);

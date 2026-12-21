@@ -238,7 +238,7 @@ impl Core {
 
     /// ガラスの置き換えの結果 gs（問題の構成 i は状態 states[i]。空は開いている系）を組合せに当てる。当てられなければ
     /// None、当てたら元に戻す材料。状態があれば、置き換えた状態の材料を書き、states_only でなければ基本の系の面の
-    /// 材料も基本の構成の状態の新しい硝材にする（書き方は [`crate::optim_panel::plan_glass`]）
+    /// 材料も基本の構成の状態の新しいガラスにする（書き方は [`crate::optim_panel::plan_glass`]）
     pub(super) fn apply_glass(
         &mut self,
         gs: &[crate::optim_panel::GlassApply],

@@ -27,10 +27,10 @@ Catalog folders	カタログのフォルダ
 Catalog folders…	カタログのフォルダ…
 To combine catalog lenses, go to the Catalog panel.	カタログレンズを組み合わせるときは「カタログ」パネルへ。
 Catalog lenses ({})	カタログレンズ（{}）
-Glass	硝材
-{} glasses	硝材 {} 種
-Glass catalogs (folders of .AGF files)	硝材カタログ（.AGF のフォルダ）
-Glasses ({})	硝材（{}）
+Glass	ガラス
+{} glasses	ガラス {} 種
+Glass catalogs (folders of .AGF files)	ガラスカタログ（.AGF のフォルダ）
+Glasses ({})	ガラス（{}）
 Keyboard shortcuts	キーボードショートカット
 Keyboard shortcuts (F1)	キーボードショートカット（F1）
 Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・ワークスペースを名前で検索）
@@ -149,13 +149,13 @@ Number of surfaces	面の数
 (none)	（なし）
 + {}	＋ {}
 + Add parameter	＋ パラメータを追加
-f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}	f = {} mm、径 {} mm、厚み {} mm、{} 枚、硝材 {}
-Folders… (glass {}, lens {})	フォルダ…（硝材 {}・レンズ {}）
+f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}	f = {} mm、径 {} mm、厚み {} mm、{} 枚、ガラス {}
+Folders… (glass {}, lens {})	フォルダ…（ガラス {}・レンズ {}）
 Add lens catalog folders (folders of .zmx files; the folder name is the vendor, the file name the part number) with "Folders…".	レンズカタログのフォルダ（.zmx を入れたフォルダ。メーカーはフォルダの名前、型番はファイル名）を「フォルダ…」で追加してください。
-Add glass catalog (.AGF) folders with "Folders…" (LENSBENCH_GLASSCAT is also used).	硝材カタログ（.AGF）のフォルダを「フォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
+Add glass catalog (.AGF) folders with "Folders…" (LENSBENCH_GLASSCAT is also used).	ガラスカタログ（.AGF）のフォルダを「フォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
 ⟳ Reload	⟳ 再読み込み
 Search	検索
-Part, vendor, glass	型番・メーカー・硝材
+Part, vendor, glass	型番・メーカー・ガラス
 Click a row to select it, double-click to add it to the combination	行をクリックで選択し、ダブルクリックで組合せに追加します
 ➕ Add to combination	➕ 組合せに追加
 Combination	組合せ
@@ -164,7 +164,7 @@ Place the lens reversed	レンズを反転して置く
 ▶ Build a system from this combination	▶ この組合せでシステムを作る
 Writes a project file (.json) and loads it	プロジェクトファイル（.json）に書いて読み込みます
 Clear	空にする
-Glass name	硝材名
+Glass name	ガラス名
 Copy name	名前をコピー
 yes	はい
 no	いいえ
@@ -221,7 +221,7 @@ Mirror	ミラー
 Gap	間隔
 + {}…	＋ {}…
 Lock	ロック
-A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・硝材・反転など）を変えられません。位置・後の空気は変えられます（Ctrl+L でも切り替え）
+A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後の空気は変えられます（Ctrl+L でも切り替え）
 Press "▶ Build system" to see the layout	「▶ システムを作る」でレイアウト図が出ます
 Click to copy the version	クリックでバージョンをコピー
 Mirror: R = {} mm, f = {} mm, diameter {} mm	ミラー: R = {} mm、f = {} mm、径 {} mm
@@ -385,7 +385,7 @@ Two-beam fringes	干渉縞（2 光束）
 AR {}	AR {}
 T {}	T {}
 , 	、
-glass {}	硝材 {}
+glass {}	ガラス {}
 cube, side {} mm	キューブ 一辺 {} mm
 hexagonal prism, port face {} mm, length {} mm, reflection {}°	六角柱 入出力面 {} mm、長さ {} mm、反射 {}°
 Lenses	レンズ
@@ -564,17 +564,17 @@ Values changed in the surface table are baked into the lens surfaces	面の表�
 Delete the item	項目を削除
 💾 Save	💾 保存
 📚 Save to catalog	📚 カタログに保存
-Which multi-configuration of the .zmx to take the lens from	.zmx の多重構成の何番目からレンズを取るか
+Which multi-configuration of the .zmx to take the lens from	.zmx のマルチコンフィグの何番目からレンズを取るか
 Earlier ones take precedence	前ほど優先
 Front is stop	前面を絞りに
 Make the front surface of the lens the stop (only one stop per system)	レンズの前の面を絞りにする（絞りはシステムに 1 つだけ）
-Not in the glass folders	硝材のフォルダにありません
-Glass catalogs	硝材カタログ
-Catalogs for the glass of custom lenses, plates and beam splitters (earlier ones first; SCHOTT if empty). Choices are the AGF files in the glass folders	カスタムレンズ・平板・BS の硝材を引くカタログ（前ほど優先）。空なら SCHOTT。候補は設定の硝材のフォルダの AGF
+Not in the glass folders	ガラスのフォルダにありません
+Glass catalogs	ガラスカタログ
+Catalogs for the glass of custom lenses, plates and beam splitters (earlier ones first; SCHOTT if empty). Choices are the AGF files in the glass folders	カスタムレンズ・平板・BS のガラスを引くカタログ（前ほど優先）。空なら SCHOTT。候補は設定のガラスのフォルダの AGF
 + Add	＋ 追加
 The k-th lens of a .zmx	.zmx の k 番目のレンズ
-Multi-configuration number of the .zmx	.zmx の多重構成の番号
-Multi-configuration number of the .zmx in state {}	状態 {} での .zmx の多重構成の番号
+Multi-configuration number of the .zmx	.zmx のマルチコンフィグの番号
+Multi-configuration number of the .zmx in state {}	状態 {} での .zmx のマルチコンフィグの番号
 .zmx import	.zmx のインポート
 Use the .zmx stop	.zmx の絞りを使う
 Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup	.zmx の面の範囲（デフォルトは面 1〜像面の手前）をまるごと入れる（測定系の中の被検レンズなど）
@@ -595,7 +595,7 @@ Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data t
 Tilt z	チルト z
 Shift	移動
 Select a surface or block to change its settings here (double-click or Enter goes into a block; the mouse back button or Backspace goes out).	面かブロックを選択すると、その設定をここで変えられます（ブロックはダブルクリック・Enter で中へ、マウスの戻るボタン・Backspace で外へ）。
-Multi-Config	多重構成
+Multi-Config	マルチコンフィグ
 Config {}	構成 {}
 A block row cannot be deleted (go into it and delete surfaces)	ブロックの行は削除できません（中に入って面を削除）
 Adjust index to temperature and pressure	屈折率を温度・気圧で補正
@@ -879,7 +879,7 @@ Which surface of the element to place at (0-based)	要素の何番目の面に�
 Elements the part holds (checks protrusion and hold diameter)	部品が保持する要素（はみ出し・保持径を確認する）
 (surface 1)	（面 1）
 Birefringent material	複屈折材
-Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes	常光はこの名前、異常光は名前-E の硝材（空なら理想の位相子）。2 つ目があれば進相軸を直交させた 2 材の組
+Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes	常光はこの名前、異常光は名前-E のガラス（空なら理想の位相子）。2 つ目があれば進相軸を直交させた 2 材の組
 0 derives the thickness from the design retardance (single material)	0 は設計波長のリタデーションから厚みを決める（1 材のとき）
 Compute the semi-diameter from rays of all fields and wavelengths	クリア半径を全視野・全波長の光線から求める
 0 leaves the semi-diameter unwritten (no aperture on the surfaces)	0 はクリア半径を書かない（面に開口を付けない）
@@ -892,9 +892,9 @@ Download the catalog file	カタログのファイルをダウンロードする
 Back to the main tab	元のタブに戻す
 Waiting for the main tab…	元のタブを待っています…
 Catalog lenses (loading…)	カタログレンズ（読み込み中…）
-Glasses (loading…)	硝材（読み込み中…）
+Glasses (loading…)	ガラス（読み込み中…）
 Loading catalog lenses (tens of thousands of lenses take tens of seconds)	カタログレンズを読み込んでいます（数万枚あると数十秒かかります）
-Loading glass catalogs	硝材カタログを読み込んでいます
+Loading glass catalogs	ガラスカタログを読み込んでいます
 Click to collapse	クリックで折りたたむ
 Click to expand	クリックで展開
 Also by double-click or Enter	ダブルクリック・Enter でも
@@ -982,7 +982,7 @@ Use values for state {} only	状態 {} だけの値にする
 Drop the path changed in state {}	状態 {} で変えた経路を破棄
 State {} uses the base values too	状態 {} も基本の値を使う
 Each state can change element ON/OFF, following air, decenter and tilt, the BS path and system settings (aperture, fields, wavelengths, object distance and so on), e.g. inserting a measurement system or zooming. Base is the system with no state selected	状態ごとに要素の ON/OFF・後の空気・偏心・チルト、BS の経路、システムの設定（開口・視野・波長・物体距離など）を変えられます（測定系の出し入れ・ズームなど）。基本は状態を選ばないシステム
-Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)	開口・視野・波長・物体距離・テレセントリック・エイミング・アフォーカルを、この状態だけ変える（絞りの位置・硝材カタログは全部の状態で共通）
+Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)	開口・視野・波長・物体距離・テレセントリック・エイミング・アフォーカルを、この状態だけ変える（絞りの位置・ガラスカタログは全部の状態で共通）
 (same as base)	（基本と同じ）
 One row per line: [incidence angle deg, wavelength µm, Rs, Rp, Ts, Tp] (e.g. a vendor table)	1 行に [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（メーカーの表など）
 ND	ND
@@ -1001,8 +1001,8 @@ Reflection	反射
 Also give reflection	反射も書く
 Use it by writing the name in the coating field of a mirror or BS, or the coating of a surface in the surface table. Takes precedence over the same name in coating files and user catalogs	名前をミラー・BS のコーティングの欄、面の表のコーティング（coating）に書いて使います。コーティングファイル・ユーザーカタログの同じ名前より優先
 Absorptive (no reflection)	吸収型（反射 0）
-Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)	硝材がカタログにありません（モデルガラスは 1.5,60 のように nd,νd で。カタログはファイル > カタログのフォルダ…）
-Not in the glass catalogs (write a glass name, a refractive index, or a model glass as nd,νd like 1.5,60)	硝材がカタログにありません（硝材の名前、屈折率、または 1.5,60 のように nd,νd のモデルガラスで）
+Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)	ガラスがカタログにありません（モデルガラスは 1.5,60 のように nd,νd で。カタログはファイル > カタログのフォルダ…）
+Not in the glass catalogs (write a glass name, a refractive index, or a model glass as nd,νd like 1.5,60)	ガラスがカタログにありません（ガラスの名前、屈折率、または 1.5,60 のように nd,νd のモデルガラスで）
 Effective index	実効屈折率
 In-band transmission	帯域内の透過
 Out-of-band OD	帯域外の OD
@@ -1046,7 +1046,7 @@ Position	位置
 Position (state index, from 0)	位置（状態の番号、0 始まり）
 States and targets	状態と目標
 Select at least one state	状態を 1 つ以上選択してください
-Open a system with states (project states or .zmx configurations) to solve each state.	状態（プロジェクトの states か .zmx の多重構成）のあるシステムを開くと、状態ごとに解けます。
+Open a system with states (project states or .zmx configurations) to solve each state.	状態（プロジェクトの states か .zmx のマルチコンフィグ）のあるシステムを開くと、状態ごとに解けます。
 Target	目標
 Target tolerance (relative)	目標の許容差（相対）
 No target	目標なし
@@ -1095,9 +1095,9 @@ In a project with states, several states can be evaluated together.	状態のあ
 With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; term configs are indices in this list). Space variables are shared; per-state variables get a value for each state.	状態を選択すると、組ごとに選択した状態を同時に最適化します（メリットファンクションは全状態の像の項。項の構成はこの並びの番号）。間隔の変数は全状態で共通、状態ごとに解く変数は状態ごとの値。
 Each combination is optimized from every starting point and the best solution is kept (empty cells use the project values; no rows means one run).	組ごとにすべての出発点から最適化し、メリットファンクションの最も小さい解を採ります（空のセルはプロジェクトの値、行が無ければ 1 回）。
 Extra merit terms	メリットファンクションに追加する項
-If the STEP of a mounted item does not separate the glass from the mount, the thickness and diameter are those of the outer shape including the mount, not of the glass. Check them against the spec table or the drawing on the product page.	マウント付きの製品で STEP が硝材とマウントを分けていないと、厚み・径はマウントを含む外形になり、硝材の厚み・径になりません。仕様表の値か、製品ページの図面で確認してください。
-Measured as a mounted item, with the glass and the mount separated (the thickness and diameter are those of the glass).	マウント付きの製品として、硝材とマウントを分けて測りました（厚み・径は硝材の値）。
-Length {} mm, outer diameter {} mm, smallest bore {} mm, glass front {} mm from the mount end ({})	長さ {} mm、外径 {} mm、最小の内径 {} mm、硝材の前面はマウントの端から {} mm（{}）
+If the STEP of a mounted item does not separate the glass from the mount, the thickness and diameter are those of the outer shape including the mount, not of the glass. Check them against the spec table or the drawing on the product page.	マウント付きの製品で STEP がガラスとマウントを分けていないと、厚み・径はマウントを含む外形になり、ガラスの厚み・径になりません。仕様表の値か、製品ページの図面で確認してください。
+Measured as a mounted item, with the glass and the mount separated (the thickness and diameter are those of the glass).	マウント付きの製品として、ガラスとマウントを分けて測りました（厚み・径はガラスの値）。
+Length {} mm, outer diameter {} mm, smallest bore {} mm, glass front {} mm from the mount end ({})	長さ {} mm、外径 {} mm、最小の内径 {} mm、ガラスの前面はマウントの端から {} mm（{}）
 from the STEP	STEP から
 from the spec table; the glass is assumed centered	仕様表から。座の位置は中央と仮定
 Also save the mount (placed as a mechanical part when the item is added to a combination)	マウントも保存します（組合せに置くと、機構部品として付きます）
@@ -1119,12 +1119,12 @@ Item	項目
 Spec table	仕様表
 Off by {} mm	差 {} mm
 Use spec value	仕様の値を使う
-Sets the glass thickness to the spec table value	硝材の厚みを仕様表の値にします
+Sets the glass thickness to the spec table value	ガラスの厚みを仕様表の値にします
 The spec table "thickness" / "diameter" match the mount length / outer diameter, so they were compared as mount values.	仕様表の「厚み」「径」がマウントの長さ・外径と合うので、マウントの値として比べました。
 Mismatched items are recorded in the saved item's notes. Check them against the drawing on the product page.	食い違う項目は、保存する製品のメモに残します。製品ページの図面で確認してください。
-The STEP models the glass and mount as one solid, so the glass diameter {} mm is the visible diameter. The spec table diameter is {} mm.	STEP の硝材とマウントが 1 つの立体なので、硝材の径 {} mm は見えている径です。仕様表の径は {} mm です。
-Use spec glass diameter	硝材の径を仕様の値にする
-This STEP is a mechanical part without glass (tube, cage plate or mount), so the glass thickness and diameter can't be measured	硝材の無い機構部品（チューブ・ケージプレート・マウント）の STEP なので、硝材の厚み・径は測れません
+The STEP models the glass and mount as one solid, so the glass diameter {} mm is the visible diameter. The spec table diameter is {} mm.	STEP のガラスとマウントが 1 つの立体なので、ガラスの径 {} mm は見えている径です。仕様表の径は {} mm です。
+Use spec glass diameter	ガラスの径を仕様の値にする
+This STEP is a mechanical part without glass (tube, cage plate or mount), so the glass thickness and diameter can't be measured	ガラスの無い機構部品（チューブ・ケージプレート・マウント）の STEP なので、ガラスの厚み・径は測れません
 Connect after {}	{} の後ろにつなぐ
 Connects to the back end of the earlier part. If both ends have threads, checks that they mate and overlaps by the male thread length	前の部品の後ろの端につなぎます。両方の端にねじがあれば、合うか確かめ、オスのねじの分だけ重ねます
 Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)	部品を反転して置きます（光が部品の後ろの端から入ります。穴・座・両端のねじも入れ替わります）
@@ -1364,7 +1364,7 @@ Front face	前の面
 Front/back refer to the lens's own orientation (as in the catalog or .zmx). The same face is used for reversed lenses and lenses traversed twice via a mirror	前・後ろはレンズのもとの向き（カタログ・.zmx の向き）。反転して置いたレンズやミラーで往復するレンズでも同じ面
 State {} ({} / {})	状態 {}（{} / {}）
 {} items. Type to filter (name, catalog, nd)	{} 件。入力して絞ります（名前・カタログ・nd）
-Loading glass catalogs… (type a name or a model glass such as 1.5,60 and press Enter)	硝材カタログを読んでいます…（名前・1.5,60 のようなモデルガラスは入力して Enter）
+Loading glass catalogs… (type a name or a model glass such as 1.5,60 and press Enter)	ガラスカタログを読んでいます…（名前・1.5,60 のようなモデルガラスは入力して Enter）
 block {}	ブロック {}
 Choose from the list (type to filter)	候補から選択（入力して絞り込む）
 Details	詳細
@@ -1394,7 +1394,7 @@ Redo (Ctrl+Y)	やり直す（Ctrl+Y）
 Redo the undone change	元に戻した変更をやり直す
 Undo (Ctrl+Z)	元に戻す（Ctrl+Z）
 Undo a system change (up to 100 steps; inside a text box, its text)	システムの変更を元に戻します（100 段まで。入力欄の中では欄の文字）
-System changes (lens data, multi-config, optimization results, combination) and open, reload and new, up to 100 steps	システムの変更（面の表・多重構成・最適化の結果・組合せ）と、システムを開く・再読み込み・新規を 100 段まで
+System changes (lens data, multi-config, optimization results, combination) and open, reload and new, up to 100 steps	システムの変更（面の表・マルチコンフィグ・最適化の結果・組合せ）と、システムを開く・再読み込み・新規を 100 段まで
 Edit	編集
 Undone	元に戻した
 Redone	やり直した
@@ -1438,19 +1438,19 @@ Flip the splitting surface of the BS	BS の分割面の向きを逆に
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
 Removed the variables of the removed surface: {}	消えた面の変数を外しました: {}
 Added {} to the optimization variables	{} を最適化の変数に追加した
-Cannot open {}: glass {} is not in the catalogs.	{} を開けません: 硝材 {} がカタログにありません。
+Cannot open {}: glass {} is not in the catalogs.	{} を開けません: ガラス {} がカタログにありません。
 ● Unsaved changes (Ctrl+S to save)	● 保存していない変更がある（Ctrl+S で保存）
 Or paste a path and press Enter	またはパスを貼り付けて Enter
 Cancel	キャンセル
 Redo ({}): {}	やり直す（{}）: {}
 Add catalog folders…	カタログのフォルダを追加…
-Glass {} is not in the catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)	硝材 {} がカタログにありません（モデルガラスは 1.5,60 のように nd,νd で。カタログはファイル > カタログのフォルダ…）
-Glass {} has no nd/νd in the file, so it cannot be substituted	硝材 {} は nd・νd が書かれていないので代用できません
-Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)	硝材 {} をモデルガラス（nd・νd）で代用して開きました（元のファイルは変えていません。保存は名前を付けて）
-Glass not found	硝材が見つかりません
+Glass {} is not in the catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)	ガラス {} がカタログにありません（モデルガラスは 1.5,60 のように nd,νd で。カタログはファイル > カタログのフォルダ…）
+Glass {} has no nd/νd in the file, so it cannot be substituted	ガラス {} は nd・νd が書かれていないので代用できません
+Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)	ガラス {} をモデルガラス（nd・νd）で代用して開きました（元のファイルは変えていません。保存は名前を付けて）
+Glass not found	ガラスが見つかりません
 Click to sort	クリックで並べ替え
 Click for the full text and history	クリックで全文と履歴
-Add the folder of the maker's glass catalog (.AGF), or open with model glasses from the nd and νd written in the .zmx.	メーカーの硝材カタログ（.AGF）のフォルダを追加するか、.zmx に書かれた nd・νd のモデルガラスで代用して開けます。
+Add the folder of the maker's glass catalog (.AGF), or open with model glasses from the nd and νd written in the .zmx.	メーカーのガラスカタログ（.AGF）のフォルダを追加するか、.zmx に書かれた nd・νd のモデルガラスで代用して開けます。
 Open with model glasses (nd, νd)	モデルガラス（nd・νd）で代用して開く
 Layout figure (combination)	レイアウト図（組合せ）
 Opens a copy in a temporary folder (the original file is unchanged; use Save As)	一時フォルダにコピーを作って開きます（元のファイルは変えません。保存は名前を付けて）
@@ -1470,7 +1470,7 @@ Collapse all (blocks on one row)	全部折りたたむ（ブロックを 1 行�
 Expand all (show every surface)	全部展開（面を全部見せる）
 Previous result (before the system change)	前の結果（システムを変える前）
 Select the previous / next element	前・次の要素を選択
-No matching glass (names not in the catalogs are refused; write a model glass as nd,νd like 1.5,60)	合う硝材がありません（カタログに無い名前は入れられません。モデルガラスは 1.5,60 のように nd,νd で）
+No matching glass (names not in the catalogs are refused; write a model glass as nd,νd like 1.5,60)	合うガラスがありません（カタログに無い名前は入れられません。モデルガラスは 1.5,60 のように nd,νd で）
 No matching coating (any name can be written: a coating in a coating file, a coating model or a registered coating catalog)	合うコーティングがありません（コーティングファイルのコーティング・コーティングのモデル・登録したコーティングの一覧の名前なら、候補に無くても書けます）
 system settings	システムの設定
 shared store	共有の保管場所
@@ -1495,13 +1495,13 @@ Reloaded	再読み込みしました
 Reload (discard changed values)	再読み込み（変えた値を捨てる）
 Deselect	選択を解除
 {} surface overrides	面の上書き {} 件
-(add glass catalogs in File > Catalog folders…)	（ファイル > カタログのフォルダ… で硝材カタログを追加）
+(add glass catalogs in File > Catalog folders…)	（ファイル > カタログのフォルダ… でガラスカタログを追加）
 (unsaved)	（未保存）
 Select	選択単位
 Insert	挿入
 Fold	開閉
 Current	今の値
-Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…	硝材 {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログはファイル > カタログのフォルダ… で追加できます
+Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…	ガラス {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログはファイル > カタログのフォルダ… で追加できます
 Vignette rays outside fixed semi-diameters	クリア半径を固定した面の外の光線をケラレとする
 Vignette rays at mechanical parts	機構部品の穴の外の光線をケラレとする
 Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part	機構部品（チューブ・ケージプレート・マウント）の穴の外に出た光線を、すべての解析でケラレとし、レイアウト図でも部品で止めます。外すと、ケラレは機構のケラレの解析だけで見ます。レイアウト図では部品より後ろの光線を薄く描きます
@@ -1564,13 +1564,13 @@ Computing ({})	計算中（{}）
 Radius, conic, thickness and semi-diameter are edited in the Lens Data table (surfaces in air only)	曲率半径・コーニック・厚み・クリア半径はレンズデータの表で編集（面は空気中だけ）
 Special surface (values in the Lens Data table)	特殊な面（値はレンズデータの表で）
 + Add a surface	＋ 面を追加
-Starts a surface list with one plane surface. Insert more surfaces from the table, and set a glass after a surface to make a lens	平面 1 枚の面の並びから始めます。面は表から挿入し、面の後に硝材を入れるとレンズになります
+Starts a surface list with one plane surface. Insert more surfaces from the table, and set a glass after a surface to make a lens	平面 1 枚の面の並びから始めます。面は表から挿入し、面の後にガラスを入れるとレンズになります
 A solve or pickup links surfaces that would be in different elements, so the element cannot be split	ソルブ・ピックアップが分けた先で別の要素になる面をつないでいるので、要素を分割できません
-Only a standard surface can be followed by glass	硝材を入れられるのは標準面の後だけです
+Only a standard surface can be followed by glass	ガラスを入れられるのは標準面の後だけです
 This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists	この要素は置き方・状態・ほかの要素からの参照を持つので、レンズと面の並びに分割できません
 This element can't be edited here	この要素はここでは変えられません
 This surface has a stop, solve or pickup; remove them first	この面には絞り・ソルブ・ピックアップがあります。先に外してください
-Unreverse the lens first to change its glass to air	硝材を空気にするには、先にレンズの反転を戻してください
+Unreverse the lens first to change its glass to air	ガラスを空気にするには、先にレンズの反転を戻してください
 This surface list is turned off in some states, so it cannot be removed	この面の並びは状態によって OFF になるので、外せません
 This surface list has spacings for states, and the spacing before it cannot hold them, so it cannot be removed	この面の並びは状態ごとの間隔を持ち、前の間隔には状態ごとの値を持てないので、外せません
 The merit is √(Σ weight × residual² / Σ weight). Its terms have different units, so it has none	メリットファンクションは √(Σ ウェイト × 残差² / Σ ウェイト) です。項の単位が混ざっているので、単位はありません
@@ -1579,7 +1579,7 @@ A save dialog is already open; finish or cancel it first	保存のウィンド�
 Layout figure (2D)	レイアウト図（2D）
 Layout figure (3D)	レイアウト図（3D）
 Spot diagram, {}	スポットダイアグラム（{}）
-Glass map ({} glasses)	硝材マップ（{} 種）
+Glass map ({} glasses)	ガラスマップ（{} 種）
 Show values not changed in any state	どの状態でも変えていない値も出す
 changed	変更あり
 Use base value	基本の値に戻す
@@ -1588,9 +1588,9 @@ shift	移動
 {} can't be split into elements, so it opens as one element that reads the .zmx (a saved project needs the .zmx)	{} は要素に分割できないので、.zmx を読む要素 1 つで開きます（保存したプロジェクトはこの .zmx を使います）
 Inserting surfaces and pasting is not available in a combination	面を挿入して貼り付ける操作は組合せではまだできません
 Air	空気
-Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air	この間隔を満たす媒質（硝材の名前か屈折率。液浸など）。空なら空気
-Curvature, conic, sag, thickness at a point, total thickness, diameter, global vertex position or direction, glass data or parameter of surface surf − target (like CVVA, COVA, SSAG, SAGX, STHI, TTVA, DMVA, GLCX, GLCA, GCOS and PMVA; min or max for CVGT, DMLT etc.). x and y are the point for sag and thick and the direction for total. With to: compare each surface with min or max and sum the excess (MNSD, MNIN etc.)	面 surf の曲率・コーニック・矢高・点の厚み・包む厚み・直径・頂点のグローバル座標・向き・硝材の値・パラメータ − 目標（CVVA・COVA・SSAG・SAGX・STHI・TTVA・DMVA・GLCX・GLCA・GCOS・PMVA 相当。CVGT・DMLT などは min・max）。x・y は sag と thick の点、total の向き。to を書くと面ごとに min か max と比べ、はみ出しを足す（MNSD・MNIN など）
-Volume [cm³] of the elements from surface surf to to, air spaces included, or with mass the mass [g] of the glass elements − target (like VOLU and TMAS). clear: outer radius from the clear semi-diameters instead of the lens edges. cylinder: the smallest cylinder around the surfaces surf to to + 1 instead (like CVOL)	面 surf〜to の要素の体積 [cm³]（空気の間も含む）、mass なら硝材の要素の質量 [g] − 目標（VOLU・TMAS 相当）。clear は外径をレンズの縁でなくクリア半径から。cylinder は代わりに面 surf〜to + 1 を包む最小の円柱（CVOL 相当）
+Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air	この間隔を満たす媒質（ガラスの名前か屈折率。液浸など）。空なら空気
+Curvature, conic, sag, thickness at a point, total thickness, diameter, global vertex position or direction, glass data or parameter of surface surf − target (like CVVA, COVA, SSAG, SAGX, STHI, TTVA, DMVA, GLCX, GLCA, GCOS and PMVA; min or max for CVGT, DMLT etc.). x and y are the point for sag and thick and the direction for total. With to: compare each surface with min or max and sum the excess (MNSD, MNIN etc.)	面 surf の曲率・コーニック・矢高・点の厚み・包む厚み・直径・頂点のグローバル座標・向き・ガラスの値・パラメータ − 目標（CVVA・COVA・SSAG・SAGX・STHI・TTVA・DMVA・GLCX・GLCA・GCOS・PMVA 相当。CVGT・DMLT などは min・max）。x・y は sag と thick の点、total の向き。to を書くと面ごとに min か max と比べ、はみ出しを足す（MNSD・MNIN など）
+Volume [cm³] of the elements from surface surf to to, air spaces included, or with mass the mass [g] of the glass elements − target (like VOLU and TMAS). clear: outer radius from the clear semi-diameters instead of the lens edges. cylinder: the smallest cylinder around the surfaces surf to to + 1 instead (like CVOL)	面 surf〜to の要素の体積 [cm³]（空気の間も含む）、mass ならガラスの要素の質量 [g] − 目標（VOLU・TMAS 相当）。clear は外径をレンズの縁でなくクリア半径から。cylinder は代わりに面 surf〜to + 1 を包む最小の円柱（CVOL 相当）
 Focal length or cardinal point of surfaces from to to − target (like CARD, EFLX and EFLY; empty from and to = surface 1 to the last surface before the image). Object-side points are measured from surface from, image-side points from surface to	面 from〜to の焦点距離・基点 − 目標（CARD・EFLX・EFLY 相当。from・to が空なら面 1 から像面の手前の面まで）。物体空間の点は面 from から、像空間の点は面 to から測る
 Group path [mm], group delay [fs], GDD [fs²], TOD [fs³] or phase path [mm] of one ray at the centre wavelength − target (indices relative to vacuum, derivatives from the dispersion formulas). Match two beams with a diff term	中心波長での 1 本の光線の群路長 [mm]・群遅延 [fs]・GDD [fs²]・TOD [fs³]・位相の光路長 [mm] − 目標（屈折率は真空に対する値、微分は分散式から）。2 本の光束をそろえるときは diff の項で
 Real-ray F-number 1/(n′(sin θ₊ + sin θ₋)) from the chief ray and the two rays at the pupil edge (y for tan, x for sag) − target (like TFNO and SFNO)	主光線と瞳の縁の 2 本（tan は y、sag は x の縁）の実光線の F ナンバー 1/(n′(sin θ₊ + sin θ₋)) − 目標（TFNO・SFNO 相当）
@@ -1682,15 +1682,15 @@ Move the selected rows up / down	選んだ行を上へ・下へ動かす
 + Row	+ 行
 Add a configuration (state) copied from {}	{} を写した構成（状態）を足す
 Add a configuration (state) with the base values	基本の値の構成（状態）を足す
-Add a multi-configuration row	多重構成の行にする
-Adds this value as a row of the Multi-configuration table, so each configuration (state) can have its own value	この値を多重構成の表の行にし、構成（状態）ごとに値を変えられるようにします
+Add a multi-configuration row	マルチコンフィグの行にする
+Adds this value as a row of the Multi-configuration table, so each configuration (state) can have its own value	この値をマルチコンフィグの表の行にし、構成（状態）ごとに値を変えられるようにします
 Copy to a new configuration	写して新しい構成にする
 Every configuration uses the base value	どの構成も基本の値にします
 Field {} x	視野 {} x
 Field {} y	視野 {} y
 No elements	要素がありません
 Object distance	物体距離
-Only surfaces of combination elements can be multi-configuration rows	多重構成の行にできるのは組合せの要素の面だけです
+Only surfaces of combination elements can be multi-configuration rows	マルチコンフィグの行にできるのは組合せの要素の面だけです
 Other system settings	そのほかのシステムの設定
 Rename	名前を変える
 Surfaces are counted within the element from 1, without coordinate breaks. Every configuration starts with its current value	面は要素の中で 1 から、座標ブレークを除いて数えます。どの構成も今の値から始まります
@@ -1759,11 +1759,11 @@ Add a row	行を足す
 Type or pick a value here to add a row	ここに値を打つか選ぶと行を足す
 No row {}	{} という行はない
 Drag a row number / heading	行の番号・見出しのドラッグ
-Move the rows / the column (configuration columns of the multi-configuration table)	行を動かす・列を動かす（多重構成の表の構成の列）
+Move the rows / the column (configuration columns of the multi-configuration table)	行を動かす・列を動かす（マルチコンフィグの表の構成の列）
 Empty last row	最後の空の行
 Type or pick a value in its first cell to add a row	左端のセルに値を打つか選ぶと行を足す
 {} must be from {} to {}	{} は {} から {} まで
-Tables (optimization, tolerance, swap, zoom, multi-configuration, fields, wavelengths, coating curves)	表（最適化・公差・差し替え探索・ズーム・多重構成・視野・波長・コーティングの曲線）
+Tables (optimization, tolerance, swap, zoom, multi-configuration, fields, wavelengths, coating curves)	表（最適化・公差・差し替え探索・ズーム・マルチコンフィグ・視野・波長・コーティングの曲線）
 {} must be 0 or more	{} は 0 以上
 {} must be more than 0	{} は 0 より大きく
 {} must be a whole number 0 or more	{} は 0 以上の整数
@@ -1889,41 +1889,41 @@ Temperatures [°C]	温度 [°C]
 Pressures [atm]	気圧 [atm]
 (current pressure)	（今の気圧）
 Give one or more temperatures	温度を 1 つ以上与えてください
-Glass substitution surfaces: {}	硝材置換の面: {}
-List the surfaces for glass substitution (e.g. 1, 3, 6)	硝材置換の面を並べてください（例 1, 3, 6）
+Glass substitution surfaces: {}	ガラス置換の面: {}
+List the surfaces for glass substitution (e.g. 1, 3, 6)	ガラス置換の面を並べてください（例 1, 3, 6）
 Start {} of {}: best merit {}	始点 {}/{}: 最良のメリットファンクション {}
-Global search and glass substitution	グローバルサーチと硝材置換
+Global search and glass substitution	グローバルサーチとガラス置換
 Start points	始点の数
 Global search: optimize from this many start points (the current values first) in parallel and keep the best solutions. Variables with both bounds are drawn in their range, others around their value. 0 or 1: local optimization only	グローバルサーチ: この数の始点（最初は今の値）から並列に最適化し、良い解を残します。両側に範囲のある変数は範囲の中から、ほかは今の値のまわりから選びます。0・1 はローカルの最適化だけです
 Solutions to keep	残す解の数
 Number of distinct solutions to keep (best first)	残す解の数（良い順、同じ解は 1 つ）
 Spread of unbounded variables	範囲のない変数の振り幅
 Spread of variables without bounds, relative to max(|value|, typical size of the kind)	範囲のない変数を振る幅（max(|値|, 種類ごとの目安の大きさ) に対する比）
-Substitute glasses after optimizing	最適化の後に硝材を置換
-Choose the glass of the listed surfaces from catalog glasses: for each surface, the candidates nearest in nd and vd to its current medium are tried with the variables re-optimized. Model glasses and surfaces with dn/disp are always replaced by a real glass; real glasses only when the merit improves	並べた面の硝材をカタログの硝材から選びます。面ごとに、今の媒質に nd・vd の近い候補を、変数を最適化し直して比べます。モデルガラスと dn・disp のある面は必ず実在の硝材に置き換え、実在の硝材はメリットファンクションが良くなるときだけ置き換えます
+Substitute glasses after optimizing	最適化の後にガラスを置換
+Choose the glass of the listed surfaces from catalog glasses: for each surface, the candidates nearest in nd and vd to its current medium are tried with the variables re-optimized. Model glasses and surfaces with dn/disp are always replaced by a real glass; real glasses only when the merit improves	並べた面のガラスをカタログのガラスから選びます。面ごとに、今の媒質に nd・vd の近い候補を、変数を最適化し直して比べます。モデルガラスと dn・disp のある面は必ず実在のガラスに置き換え、実在のガラスはメリットファンクションが良くなるときだけ置き換えます
 Surfaces to substitute	置換する面
-System glasses	システムの硝材
+System glasses	システムのガラス
 Candidates per surface	面ごとの候補の数
 Max passes	巡回の上限
 Max relative cost	相対価格の上限
-Candidates: upper limits from the catalog (relative cost and resistance classes). Empty: no limit. With no filter at all, the system's glass substitution template (GSTD of a .zmx) is used when it is on. Glasses without the value are kept unless excluded	候補: カタログの値（相対価格と耐性の等級）の上限。空は上限なし。絞り込みを何も入れなければ、システムの硝材置換のテンプレート（.zmx の GSTD）が使う設定ならそれを使います。値の無い硝材は、除く設定にしなければ除きません
-Exclude glasses without the value	値の無い硝材を除く
-Drop candidates that have no value for a property with a limit (a relative cost or class of 0 counts as no value, except FR)	上限を入れた性質に値の無い硝材を候補から除きます（相対価格・等級の 0 も値なしとします。FR の 0 は除きません）
+Candidates: upper limits from the catalog (relative cost and resistance classes). Empty: no limit. With no filter at all, the system's glass substitution template (GSTD of a .zmx) is used when it is on. Glasses without the value are kept unless excluded	候補: カタログの値（相対価格と耐性の等級）の上限。空は上限なし。絞り込みを何も入れなければ、システムのガラス置換のテンプレート（.zmx の GSTD）が使う設定ならそれを使います。値の無いガラスは、除く設定にしなければ除きません
+Exclude glasses without the value	値の無いガラスを除く
+Drop candidates that have no value for a property with a limit (a relative cost or class of 0 counts as no value, except FR)	上限を入れた性質に値の無いガラスを候補から除きます（相対価格・等級の 0 も値なしとします。FR の 0 は除きません）
 Catalog status	カタログの状態
-Candidates: only glasses of the checked statuses. None checked: all. Glasses without a status are kept	候補: 選んだ状態の硝材だけ。どれも選ばなければすべて。状態の無い硝材は除きません
+Candidates: only glasses of the checked statuses. None checked: all. Glasses without a status are kept	候補: 選んだ状態のガラスだけ。どれも選ばなければすべて。状態の無いガラスは除きません
 Preferred	推奨
 Obsolete	廃止
 Special	特殊
 Melt	溶解
-Excluded glasses	除く硝材
-Glass substitution template	硝材置換テンプレート
-Glass substitution template (on)	硝材置換テンプレート（使用中）
+Excluded glasses	除くガラス
+Glass substitution template	ガラス置換テンプレート
+Glass substitution template (on)	ガラス置換テンプレート（使用中）
 Use the template	テンプレートを使う
-Used by the glass substitution of the optimization when it sets no candidate filter of its own (GSTD of a .zmx)	最適化の硝材の置き換えで、候補の絞り込みを何も指定しないときに使います（.zmx の GSTD）
+Used by the glass substitution of the optimization when it sets no candidate filter of its own (GSTD of a .zmx)	最適化のガラスの置き換えで、候補の絞り込みを何も指定しないときに使います（.zmx の GSTD）
 Relative cost	相対価格
-An upper limit of 0 or less is not checked. Melt glasses are always excluded	上限が 0 以下の性質は確かめません。溶解の硝材はいつも除きます
+An upper limit of 0 or less is not checked. Melt glasses are always excluded	上限が 0 以下の性質は確かめません。溶解のガラスはいつも除きます
 ZPL macros	ZPL マクロ
-Glasses never used as candidates (comma-separated; NAME@CATALOG for one catalog's glass). A current glass that fails the filter is always replaced	候補にしない硝材（カンマ区切り。名前@カタログ でそのカタログのものだけ）。絞り込みに合わない今の硝材は必ず置き換えます
+Glasses never used as candidates (comma-separated; NAME@CATALOG for one catalog's glass). A current glass that fails the filter is always replaced	候補にしないガラス（カンマ区切り。名前@カタログ でそのカタログのものだけ）。絞り込みに合わない今のガラスは必ず置き換えます
 Closeness steps	近さの刻み
 Candidates are the nearest in (Δnd / nd step)² + (Δvd / vd step)² (+ (ΔPgF / ΔPgF step)² when given)	候補は (Δnd / nd の刻み)² + (Δvd / vd の刻み)²（ΔPgF の刻みを入れれば + (ΔPgF / ΔPgF の刻み)²）の近い順
 ΔPgF step	ΔPgF の刻み
@@ -1931,12 +1931,12 @@ None	なし
 {}: not a number ({})	{}: 数ではありません（{}）
 {} start points were not run (stopped)	止めたので {} 個の始点は回していません
 {} (configurations {})	{}（構成 {}）
-To apply a substituted glass, its catalog must be one of the system's glass catalogs.	置換した硝材をシステムに適用するには、そのカタログがシステムの硝材カタログに入っている必要があります。
+To apply a substituted glass, its catalog must be one of the system's glass catalogs.	置換したガラスをシステムに適用するには、そのカタログがシステムのガラスカタログに入っている必要があります。
 Global search: {} start points ({} could not be traced), best from start {}	グローバルサーチ: 始点 {}（追跡できなかったもの {}）、最良は始点 {} から
 Solution	解
 Start point	始点
-Glass substitution: merit {} → {} ({} candidates tried)	硝材置換: メリットファンクション {} → {}（候補 {} を評価）
-No glass was changed (none improved the merit)	硝材は変わりませんでした（メリットファンクションの良くなる候補がありません）
+Glass substitution: merit {} → {} ({} candidates tried)	ガラス置換: メリットファンクション {} → {}（候補 {} を評価）
+No glass was changed (none improved the merit)	ガラスは変わりませんでした（メリットファンクションの良くなる候補がありません）
 History	操作の履歴
 Click a step to go back (or forward) to just before it. Newest at the top; redo steps above Now	段を押すと、その段の前まで一度に戻る（やり直す段は進む）。新しい段が上、やり直す段は「今」の上
 ▶ Now	▶ 今
@@ -2000,7 +2000,7 @@ Inverse sensitivity: limit {}, {} tolerances tightened	逆感度: 上限 {}、�
 No tolerance reaches the criterion; the limits are unchanged	評価が上限に届く公差はなく、範囲は変わりません
 On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)	復路では、要素の最初の面の後ろの媒質と間隔は要素の前のものです（そちらで変えてください）
 Change the spacing after an element on its first pass	要素の後ろの間隔は 1 回目の往路で変えてください
-A glass change that splits an element must be made alone (change the other values separately)	要素を分け直す硝材の変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
+A glass change that splits an element must be made alone (change the other values separately)	要素を分け直すガラスの変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
 From serve	serve から
 The combination was changed through serve	serve から組合せが変わりました
 Changed through serve in a way the combination can't hold; the window keeps the combination	serve から組合せに書けない変更がありました。ウィンドウは組合せのままです
@@ -2089,9 +2089,9 @@ Axis range	軸の範囲
 Horizontal axis	横軸
 Vertical axis	縦軸
 Enter numbers with min < max	最小 < 最大 の数を入れてください
-Glass only in the states	硝材は状態だけに
-Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration	置き換えた硝材を状態の上書きにだけ書き、基本のシステム（状態を開いていないシステム）はそのままにします。外すと、基本のシステムは基本の構成の状態の新しい硝材になります
-Surface {}: the glass was written only to the states (the earlier glass of a state that follows the base system is unknown)	面 {}: 硝材は状態にだけ書きました（基本のシステムに従う状態の前の硝材が分からないため）
+Glass only in the states	ガラスは状態だけに
+Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration	置き換えたガラスを状態の上書きにだけ書き、基本のシステム（状態を開いていないシステム）はそのままにします。外すと、基本のシステムは基本の構成の状態の新しいガラスになります
+Surface {}: the glass was written only to the states (the earlier glass of a state that follows the base system is unknown)	面 {}: ガラスは状態にだけ書きました（基本のシステムに従う状態の前のガラスが分からないため）
 Resize panels	パネルの大きさを変える
 Afocal unit	アフォーカルの単位
 Aperture shape	開口の形
@@ -2100,13 +2100,13 @@ This beam splitter is not from a catalog	このビームスプリッターはカ
 The catalog item of this beam splitter cannot be read (check the catalog folders)	このビームスプリッターのカタログの製品を読めません（カタログのフォルダを確かめてください）
 The contents come from the catalog item	中身はカタログの製品の値です
 Detach from catalog	カタログから外す
-Copy the catalog item's form, size, glass, split and coatings into this element so they can be edited (the system does not change)	カタログの製品の形・寸法・硝材・分け方・コーティングをこの要素に写し、編集できるようにします（システムは変わりません）
+Copy the catalog item's form, size, glass, split and coatings into this element so they can be edited (the system does not change)	カタログの製品の形・寸法・ガラス・分け方・コーティングをこの要素に写し、編集できるようにします（システムは変わりません）
 Catalogs in the lens catalog folder	レンズカタログのフォルダのカタログ
 Comparison	比較
 Compensator	コンペンセータ
 Condition	条件
 From element	最初の要素
-Glass catalog	硝材カタログ
+Glass catalog	ガラスカタログ
 Holds	保持
 Operand to add	追加するオペランド
 Placement	置く所
@@ -2582,7 +2582,7 @@ Roof (hollow)	ダハ（中空）
 The catalog item of this prism can't be read	このプリズムのカタログの製品を読めません
 The shape comes from the catalog item	形はカタログの製品の値です
 Width of a leg face (from the ridge to the edge)	脚の面の幅（稜から縁まで）です
-Copy the catalog item's kind, size and glass into this element so they can be edited (the system does not change)	カタログの製品の種類・寸法・硝材をこの要素に写し、編集できるようにします（システムは変わりません）
+Copy the catalog item's kind, size and glass into this element so they can be edited (the system does not change)	カタログの製品の種類・寸法・ガラスをこの要素に写し、編集できるようにします（システムは変わりません）
 From the entrance face to the apex. 0 is size/√2 (the shallowest)	入口の面から頂点まで。0 はサイズ/√2（いちばん浅い）です
 Reflecting faces in the order they are hit (e.g. bca). Empty follows the optical axis	当たる順に並べた反射面（例 bca）。空なら光軸が通る順です
 Cut the reflecting faces to their real shape so only light through this order's section remains	反射面を実際の形で切り、この順の区画を通る光だけを残します

@@ -8,7 +8,7 @@ use super::*;
 pub(super) struct Folders {
     /// 頼んだフォルダの並び（ガラス、レンズ）。None は頼み直す
     asked: Option<(Vec<String>, Vec<String>)>,
-    /// ガラスのフォルダにある AGF の名前（系の設定の硝材カタログの候補）
+    /// ガラスのフォルダにある AGF の名前（系の設定のガラスカタログの候補）
     pub agf: Vec<String>,
     /// 見つからないフォルダ
     pub missing: Vec<String>,

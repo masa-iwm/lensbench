@@ -89,7 +89,7 @@ pub(super) fn run(
             let (s, spec) = sess.current()?;
             let changes = parse_changes(&s, &values)?;
             let mut n = s.with_params(&changes)?;
-            // 多重構成の表の行の値なら、表の今の構成の列も
+            // マルチコンフィグの表の行の値なら、表の今の構成の列も
             n.sync_active_config();
             let names: Vec<String> = changes.iter().map(|(q, _)| n.param_name(*q)).collect();
             let rec = changes
@@ -152,8 +152,8 @@ pub(super) fn run(
             let v = lensbench_project::edit_ops::system_data(&s).map_err(RpcErr::app)?;
             json!({ "data": v })
         }
-        // 多重構成の表: 構成の数 n・今の構成 active・行（パラメータの名前と構成ごとの値）。
-        // .zmx なら、ファイルの多重構成の数 zmx_cfgs と読んだ構成 zmx_cfg も
+        // マルチコンフィグの表: 構成の数 n・今の構成 active・行（パラメータの名前と構成ごとの値）。
+        // .zmx なら、ファイルのマルチコンフィグの数 zmx_cfgs と読んだ構成 zmx_cfg も
         Request::ConfigTable => {
             return Ok((
                 Answer::ConfigTable(Box::new(config_table(sess)?)),
@@ -214,8 +214,8 @@ pub(super) fn run(
                 lensbench_project::edit_ops::surf_fields_json(&s, j).map_err(RpcErr::app)?;
             json!({ "surface": j, "fields": fields })
         }
-        // .zmx の多重構成を表にする edit の操作: 各構成を読み、構成で違うパラメータを行にする。
-        // 表にできない違い（硝材・無視・面の数・半径以外の値）は notes に
+        // .zmx のマルチコンフィグを表にする edit の操作: 各構成を読み、構成で違うパラメータを行にする。
+        // 表にできない違い（ガラス・無視・面の数・半径以外の値）は notes に
         Request::ConfigDiff => {
             let Current { spec, src, .. } = sess.current_full()?;
             config_diff(&spec, &src)?
@@ -250,7 +250,7 @@ pub(super) fn run(
     Ok((Answer::Json(v), Vec::new()))
 }
 
-/// 多重構成の表（`config_table`）
+/// マルチコンフィグの表（`config_table`）
 fn config_table(sess: &Session) -> Result<views::ConfigTable, RpcErr> {
     let Current {
         sys: s, spec, src, ..

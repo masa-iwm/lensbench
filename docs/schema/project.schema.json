@@ -482,7 +482,7 @@
                   "type": "null"
                 }
               ],
-              "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
+              "description": "間隔を満たす媒質（液浸の油・水など、ガラスの名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
             },
             "t": {
               "description": "間隔 [mm]（光の進む向きが正）",
@@ -1028,7 +1028,7 @@
             },
             "glass": {
               "default": "",
-              "description": "キューブ・平板・六角柱の硝材",
+              "description": "キューブ・平板・六角柱のガラス",
               "type": "string"
             },
             "id": {
@@ -1090,7 +1090,7 @@
                   "type": "null"
                 }
               ],
-              "description": "カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
+              "description": "カタログの BS: 中身（形・寸法・ガラス・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
             },
             "split_face": {
               "$ref": "#/$defs/SplitFace",
@@ -1186,7 +1186,7 @@
               "type": "object"
             },
             "glass": {
-              "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
+              "description": "ガラス（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
               "type": "string"
             },
             "id": {
@@ -1272,7 +1272,7 @@
                   "type": "null"
                 }
               ],
-              "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
+              "description": "カタログのプリズム: 形（種類・寸法・ガラス・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
             },
             "tilt": {
               "default": [
@@ -2598,7 +2598,7 @@
         },
         "exclude_incomplete": {
           "default": false,
-          "description": "値の無い硝材を除く（Exclude Glasses With Incomplete Data、8 番目）",
+          "description": "値の無いガラスを除く（Exclude Glasses With Incomplete Data、8 番目）",
           "type": "boolean"
         },
         "max": {
@@ -4769,7 +4769,7 @@
       ]
     },
     "State": {
-      "description": "状態（多重構成に当たる）: 値の変更の組",
+      "description": "状態（マルチコンフィグに当たる）: 値の変更の組",
       "properties": {
         "name": {
           "description": "状態の名前",
@@ -4777,7 +4777,7 @@
         },
         "picks": {
           "default": [],
-          "description": "多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）",
+          "description": "マルチコンフィグのピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）",
           "items": {
             "$ref": "#/$defs/StatePick"
           },
@@ -4899,7 +4899,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
+                    "description": "間隔を満たす媒質（液浸の油・水など、ガラスの名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
                   },
                   "t": {
                     "description": "間隔 [mm]（光の進む向きが正）",
@@ -5384,7 +5384,7 @@
                   },
                   "glass": {
                     "default": "",
-                    "description": "キューブ・平板・六角柱の硝材",
+                    "description": "キューブ・平板・六角柱のガラス",
                     "type": "string"
                   },
                   "off": {
@@ -5441,7 +5441,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
+                    "description": "カタログの BS: 中身（形・寸法・ガラス・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
                   },
                   "split_face": {
                     "$ref": "#/$defs/SplitFace",
@@ -5531,7 +5531,7 @@
                     "type": "object"
                   },
                   "glass": {
-                    "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
+                    "description": "ガラス（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジ・斜面の鏡は書けない）",
                     "type": "string"
                   },
                   "kind": {
@@ -5612,7 +5612,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
+                    "description": "カタログのプリズム: 形（種類・寸法・ガラス・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）\nと置き方だけを書く"
                   },
                   "tilt": {
                     "default": [
@@ -8052,7 +8052,7 @@
     },
     "states": {
       "default": [],
-      "description": "状態の並び（多重構成に当たる）",
+      "description": "状態の並び（マルチコンフィグに当たる）",
       "items": {
         "$ref": "#/$defs/State"
       },

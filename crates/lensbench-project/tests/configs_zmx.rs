@@ -1,4 +1,4 @@
-//! 経路・状態ごとの系を 1 つの多重構成の .zmx にまとめる: 読み戻した各構成が元の系と同じに追跡できる。
+//! 経路・状態ごとの系を 1 つのマルチコンフィグの .zmx にまとめる: 読み戻した各構成が元の系と同じに追跡できる。
 
 use lensbench_core::system::FieldSel;
 use lensbench_core::System;
@@ -176,7 +176,7 @@ fn different_system_values_are_refused() {
 mod bs_configs;
 
 /// OpticStudio との照合（tests/bs_configs/cfg_refs.json、make_cfg_refs.py で作成）: examples/bs_configs.rs で書いた
-/// 多重構成の .zmx を OpticStudio で構成ごとに追跡した像面の局所の位置・方向・光路長が、lensbench の各経路・状態の系と同じ
+/// マルチコンフィグの .zmx を OpticStudio で構成ごとに追跡した像面の局所の位置・方向・光路長が、lensbench の各経路・状態の系と同じ
 #[test]
 fn configs_match_opticstudio() {
     let f = root().join("tests/bs_configs/cfg_refs.json");
@@ -237,7 +237,7 @@ fn configs_match_opticstudio() {
     assert!(wp < 1e-11 && wd < 1e-11 && wl < 1e-9, "{wp} {wd} {wl}");
 }
 
-/// 多重構成の行は OpticStudio が書く形（値の後に 0 0 0 1 1 倍率 オフセット 0 "" 0）。倍率を落とすと OpticStudio は
+/// マルチコンフィグの行は OpticStudio が書く形（値の後に 0 0 0 1 1 倍率 オフセット 0 "" 0）。倍率を落とすと OpticStudio は
 /// エラーを出さずに値を読み違える（IGNR が 0.01 に、THIC が 0 に）
 #[test]
 fn mce_rows_have_opticstudio_layout() {

@@ -1,4 +1,4 @@
-//! 状態の表（多重構成の表）の試験。系は文書（[`lensbench_docedit::doc_open::open`]）で作り、表の編集は窓と同じく
+//! 状態の表（マルチコンフィグの表）の試験。系は文書（[`lensbench_docedit::doc_open::open`]）で作り、表の編集は窓と同じく
 //! [`McEdit`] を文書の操作と見え方にして当て、表の読み口 [`McDoc`] で読む
 
 use super::*;
@@ -1274,7 +1274,7 @@ fn stage_ranges_use_the_catalog_travel() {
     assert_eq!((r[0].min, r[0].max), (None, None));
 }
 
-/// 多重構成の表まるごとを見出しつきで写して貼り戻すと何も変えない（数は全桁で写す）。表計算で直した値と
+/// マルチコンフィグの表まるごとを見出しつきで写して貼り戻すと何も変えない（数は全桁で写す）。表計算で直した値と
 /// 読めない値は、行の名前と構成の名前で合わせて、書く前に分ける
 #[test]
 fn sheet_copy_paste_back_keeps_doc() {

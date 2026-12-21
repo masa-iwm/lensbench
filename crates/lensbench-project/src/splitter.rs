@@ -176,7 +176,7 @@ pub struct SplitterSpec {
     /// 平板の中心の厚さ [mm]（表の法線の向き）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub thickness: f64,
-    /// キューブ・平板・六角柱の硝材
+    /// キューブ・平板・六角柱のガラス
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub glass: String,
     /// 平板・理想面の半径 [mm]（0 なら切らない）
@@ -236,7 +236,7 @@ const HEAD_INTO_MIN: f64 = 1e-6;
 
 /// 面での作用
 enum Act {
-    /// 透過して媒質へ（"AIR" か硝材）
+    /// 透過して媒質へ（"AIR" かガラス）
     T(String),
     /// 反射（反対側の媒質）
     R(String),

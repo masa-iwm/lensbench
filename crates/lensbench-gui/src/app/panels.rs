@@ -25,7 +25,7 @@ pub(super) struct DocPanels {
     pub(super) sel_path: Option<std::rc::Rc<super::sel_sync::SelPath>>,
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
-    /// 組合せの状態の表（組合せでは多重構成の表の代わり）
+    /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
     pub(super) states: crate::state_table::View,
     /// 最適化のパネル
     pub(super) opt: crate::optim_panel::OptPanel,

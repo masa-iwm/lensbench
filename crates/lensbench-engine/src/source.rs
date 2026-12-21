@@ -41,7 +41,7 @@ impl<'a> FileSource<'a> {
     }
 
     /// serve: 読んだときのファイル src と、読み込んだ系 cur から引く。今の構成・状態・経路は cur そのもの、
-    /// .zmx の別の構成は cur の多重構成の表から（変更が入ったまま）、ほかは src から読んで replay で変更を当てる
+    /// .zmx の別の構成は cur のマルチコンフィグの表から（変更が入ったまま）、ほかは src から読んで replay で変更を当てる
     pub fn loaded(c: &'a SysSpec, src: Arc<Source>, cur: &'a System, replay: Replay<'a>) -> Self {
         Self {
             c,

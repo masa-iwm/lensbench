@@ -22,7 +22,7 @@ use crate::system::{step_frame, Prescription, System};
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ReturnMode {
-    /// 戻さない（多重構成の行で構成ごとに切るとき）
+    /// 戻さない（マルチコンフィグの行で構成ごとに切るとき）
     Off,
     /// 向きだけ
     Orientation,

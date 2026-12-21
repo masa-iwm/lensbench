@@ -1,4 +1,4 @@
-//! 多重構成の表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
+//! マルチコンフィグの表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
 
 use super::{picks, FaceNow, Item, McRead, Val, View};
 use crate::gui_view::GuiView;

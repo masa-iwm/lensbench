@@ -535,7 +535,7 @@ pub fn cad_check(mech: &lensbench_project::MechSpec, s: &StepSize) -> Vec<String
     v
 }
 
-/// 基板の名前から硝材（名前・ガラスのカタログ）。分からない基板は N-BK7 で代用し、代用なら true
+/// 基板の名前からガラス（名前・ガラスのカタログ）。分からない基板は N-BK7 で代用し、代用なら true
 pub fn material_glass(material: &str) -> (&'static str, &'static str, bool) {
     let m = material.to_ascii_lowercase();
     let has = |k: &str| m.contains(k);

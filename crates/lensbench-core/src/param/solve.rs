@@ -1,4 +1,4 @@
-//! ソルブ・ピックアップの条件の値（多重構成の表の CSP・TSP・PSP の行、[`Kind::CurvSolve`]・[`Kind::ThickSolve`]・
+//! ソルブ・ピックアップの条件の値（マルチコンフィグの表の CSP・TSP・PSP の行、[`Kind::CurvSolve`]・[`Kind::ThickSolve`]・
 //! [`Kind::ParmSolve`]）。値の番号は OpticStudio のソルブの窓の上からの順（OpticStudio 26.1 で確認）: 周辺光線の高さは
 //! 高さ・瞳の帯、F ナンバーは F ナンバー、ピックアップは元の面・倍率・オフセット（曲率のピックアップは元の面・倍率）
 

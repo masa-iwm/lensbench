@@ -51,7 +51,7 @@ pub fn pick_in(p: &Project, id: &str) -> Option<Block> {
 pub(crate) type AirAfter<'x> = (Option<&'x Block>, &'x str);
 
 /// 並び blocks の中で id のブロックのすぐ後の空気（群・BS の口の先も）。群の最後のブロックの後の空気は群の後の
-/// 空気（入れ子の群ではいちばん外の群まで。多重構成の表と組合せの読み方）。ブロックが無ければ None
+/// 空気（入れ子の群ではいちばん外の群まで。マルチコンフィグの表と組合せの読み方）。ブロックが無ければ None
 pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x>> {
     let next = |i: usize| blocks.get(i + 1).filter(|a| matches!(a, Block::Air { .. }));
     for (i, b) in blocks.iter().enumerate() {
@@ -236,7 +236,7 @@ pub fn face_ops(
 }
 
 /// 面の表の値の変更の当て先 writes のうち、ブロックの操作にならないもの（物体面の厚さ＝物体距離、前の絞りの後の
-/// 間隔、硝材の変更での要素の分け直し）を文書 p の写しに当てる（規則は組合せと同じ）。state は今の状態、sys_own は
+/// 間隔、ガラスの変更での要素の分け直し）を文書 p の写しに当てる（規則は組合せと同じ）。state は今の状態、sys_own は
 /// 自分の系の値を使う状態、locked は要素がロックされているか。ほかの当て先なら None（[`face_ops`] で操作に）
 pub fn face_doc(
     p: &Project,

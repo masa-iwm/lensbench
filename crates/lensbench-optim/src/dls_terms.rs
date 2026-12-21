@@ -362,8 +362,8 @@ pub enum TermKind {
         term: Box<TermKind>,
         target: f64,
     },
-    /// 系のパラメータ（[`System::get_param`]、面の厚み・曲率・多重構成の値など）の値 − target。項の構成の系で求めるので、
-    /// 多重構成の値は構成ごとの項になる（OpticStudio の MCOV・MCOG・MCOL）。微分は差分
+    /// 系のパラメータ（[`System::get_param`]、面の厚み・曲率・マルチコンフィグの値など）の値 − target。項の構成の系で求めるので、
+    /// マルチコンフィグの値は構成ごとの項になる（OpticStudio の MCOV・MCOG・MCOL）。微分は差分
     Param {
         param: lensbench_core::param::Param,
         target: f64,
@@ -493,7 +493,7 @@ pub enum TermKind {
     },
     /// 面 surf の形の量 − target（[`ShapeQ`]: 傾けた向きの矢高・最適球・断面の局所の曲率。OpticStudio の TSAG・BFSD）。微分は差分
     Shape { surf: usize, q: ShapeQ, target: f64 },
-    /// 面 surf から to までの要素の体積 [cm³]（mass なら硝材の要素だけの質量 [g]、密度はカタログ）− target。面 i の要素は
+    /// 面 surf から to までの要素の体積 [cm³]（mass ならガラスの要素だけの質量 [g]、密度はカタログ）− target。面 i の要素は
     /// 面 i と i + 1 の間（空気の間も含む）。外径は 2 面の半径の大きい方（clear ならクリア半径、でなければ玉の半径
     /// [`SurfQ::MechDiam`] の半分）で、面はクリア半径の外で縁の高さのまま平ら。面の局所座標で数値積分（OpticStudio の
     /// VOLU・TMAS）。微分は差分

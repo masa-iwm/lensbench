@@ -313,7 +313,7 @@ pub struct VolumeSpec {
     pub surf: usize,
     /// 最後の面（既定 surf）
     pub to: Option<usize>,
-    /// 硝材の要素だけの質量 [g]（密度はカタログ）。既定は体積
+    /// ガラスの要素だけの質量 [g]（密度はカタログ）。既定は体積
     pub mass: Option<bool>,
     /// 外径をクリア半径でとる。既定は玉の半径（mech_diam の半分）
     pub clear: Option<bool>,
@@ -495,7 +495,7 @@ pub struct EnergySpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ParamSpec {
-    /// パラメータの名前（変数と同じ書き方: "6.t"・"3.c"・"wave1"・"aper" など）。項の構成の系の値で、多重構成の値は
+    /// パラメータの名前（変数と同じ書き方: "6.t"・"3.c"・"wave1"・"aper" など）。項の構成の系の値で、マルチコンフィグの値は
     /// `config` で選ぶ
     pub name: String,
     /// 目標（target・min・max のどれかが要る）

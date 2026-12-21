@@ -78,7 +78,7 @@ impl App {
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
             }
             Step::Zoom => self.tour_zoom(ctx, dir),
-            // ズームの例の状態（wide・mid・tele）を多重構成の表で見せる
+            // ズームの例の状態（wide・mid・tele）をマルチコンフィグの表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
             Step::Encircled | Step::LineSpread => {
                 // 包囲エネルギー（回折限界の破線つき）・線像と縁像のパネルを足して計算する（開いた例の系）
@@ -633,7 +633,7 @@ impl App {
 
     /// 通し確認の段 FreeEdit
     fn tour_free_edit(&mut self, ctx: &egui::Context) {
-        // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足した文書
+        // 空の文書から面を足していく: 平面 1 枚の面の並びに半径とガラスを入れて玉にし、後ろに平面を足した文書
         self.tour_sample(
             include_str!("tour_docs/free_edit.json"),
             Some(tr("Catalog lens combination")),

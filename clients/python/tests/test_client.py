@@ -177,7 +177,7 @@ def test_interference_over_serve(tmp_path):
         f = lb.interference(n=16)
         assert f["nx"] == 16 and f["pv_waves"] > 0 and f["notes"] == []
         lb.set({"1.t": 100.5})  # 構成 1 だけの値
-        # 構成 2 は読み込んだ系の多重構成の表から作るので、当て直しの注意は出ない
+        # 構成 2 は読み込んだ系のマルチコンフィグの表から作るので、当て直しの注意は出ない
         g = lb.interference(n=16)
         assert g["notes"] == [] and g["pv_waves"] != f["pv_waves"]
 

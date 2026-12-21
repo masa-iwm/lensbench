@@ -3,7 +3,7 @@
 use super::surfaces::AfterPick;
 use super::*;
 
-/// 面ごとの厚さ（多重構成の THIC と厚さのピックアップを当てる）。ピックアップの元の面と、ソルブを置ける面かも確かめる
+/// 面ごとの厚さ（マルチコンフィグの THIC と厚さのピックアップを当てる）。ピックアップの元の面と、ソルブを置ける面かも確かめる
 pub(super) fn thicknesses(raw: &Raw, ops: &Ops) -> Result<Vec<f64>> {
     let ns = raw.surfs.len();
     let mut th: Vec<f64> = raw.surfs.iter().map(|s| s.disz.unwrap_or(0.0)).collect();
@@ -52,11 +52,11 @@ pub(super) fn thicknesses(raw: &Raw, ops: &Ops) -> Result<Vec<f64>> {
     Ok(th)
 }
 
-/// 面ごとの PARM の値（構成 cfg の多重構成の PRAM と、同じ列からのパラメータのピックアップを当てる）
+/// 面ごとの PARM の値（構成 cfg のマルチコンフィグの PRAM と、同じ列からのパラメータのピックアップを当てる）
 pub(super) fn parms(raw: &Raw, cfg: i64) -> Result<Vec<BTreeMap<i64, f64>>> {
     let ns = raw.surfs.len();
     let mut parm: Vec<BTreeMap<i64, f64>> = raw.surfs.iter().map(|s| s.parm.clone()).collect();
-    // 多重構成の PRAM（面の PARM の値）: `PRAM 面 構成 値 0 PARM の番号 …`
+    // マルチコンフィグの PRAM（面の PARM の値）: `PRAM 面 構成 値 0 PARM の番号 …`
     for (op, p1, c, v, rest) in &raw.mce {
         if op == "PRAM" && *c == cfg {
             let (Some(k), Some(p)) = (

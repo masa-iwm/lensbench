@@ -170,7 +170,7 @@ pub(crate) fn from_stored(p: &str, base: &Path) -> String {
     clean(&out).to_string_lossy().into_owned()
 }
 
-/// 設定が空のときの既定のカタログ: `dir` の `catalogs/glass`（硝材）と `catalogs/lens`・`catalogs/items`（レンズ）
+/// 設定が空のときの既定のカタログ: `dir` の `catalogs/glass`（ガラス）と `catalogs/lens`・`catalogs/items`（レンズ）
 pub(crate) fn default_catalogs(dir: &Path) -> (Vec<String>, Vec<String>) {
     let c = dir.join("catalogs");
     let has = |n: &str| {

@@ -65,7 +65,7 @@ const AIM_FIT_MIN: usize = 1024;
 /// 頂点の尖った面がある系の瞳を求める主光線の視野 [°]（[`System::cusp_pupil`]）
 const CUSP_FIELD_DEG: f64 = 0.01;
 
-/// 系の文書: 利用者が書く値（面・波長・視野・開口・ピックアップ・ソルブ・多重構成など）。
+/// 系の文書: 利用者が書く値（面・波長・視野・開口・ピックアップ・ソルブ・マルチコンフィグなど）。
 /// [`System`] はこれを [`Arc`] で持ち、書き換えは [`System::edit`] を通す（直した後に座標系・近軸量などを作り直す）
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Prescription {
@@ -91,7 +91,7 @@ pub struct Prescription {
     pub apodization: crate::pupil::Apodization,
     /// 光線エイミングの瞳のずれ・圧縮（OpticStudio の Pupil Shift・Pupil Compress、.zmx の PUSH と RAIM の 10 番目）。
     /// OpticStudio ではエイミングの初めの値で、エイミングなしでは使わず、エイミングありでも収まった光線は変わらない
-    /// （2026 R1.01 で実測）。lensbench の追跡も使わず、読み書き・多重構成の行のために持つ
+    /// （2026 R1.01 で実測）。lensbench の追跡も使わず、読み書き・マルチコンフィグの行のために持つ
     #[serde(default, skip_serializing_if = "AimPupil::is_default")]
     pub aim_pupil: AimPupil,
     /// 系の入射偏光（.zmx の POLS）。膜・偏光を入れる解析（MTF・PSF・相対照度の `polarization`）の入射の偏光。既定は偏光なし
@@ -184,7 +184,7 @@ pub struct Prescription {
     /// 面・玉の縁・機構部品の仕上げ（散乱・光を通さない面の反射率。非順次の追跡だけが使う）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finishes: Vec<crate::scatter::Finish>,
-    /// 多重構成の表（[`crate::edit`]）。None なら構成は 1 つ
+    /// マルチコンフィグの表（[`crate::edit`]）。None なら構成は 1 つ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configs: Option<crate::configs::Configs>,
 }

@@ -1,4 +1,4 @@
-//! lensbench の文書の編集: GUI の編集（要素の欄・図のキーと差し込み・多重構成の表・系の設定・面の表）を、プロジェクトの
+//! lensbench の文書の編集: GUI の編集（要素の欄・図のキーと差し込み・マルチコンフィグの表・系の設定・面の表）を、プロジェクトの
 //! 文書（`lensbench_project::Project`）への文書の操作（`lensbench_project::doc_ops`）にする層と、ファイル・.zmx を開いて
 //! 編集する文書にする所（[`doc_open`]）。画面に依らない（画面は lensbench-gui）。
 //!

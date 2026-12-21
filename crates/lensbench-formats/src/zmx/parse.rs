@@ -1,4 +1,4 @@
-//! .zmx の文を行ごとに読んで [`Raw`] にする（面の行・系の行・多重構成の行）
+//! .zmx の文を行ごとに読んで [`Raw`] にする（面の行・系の行・マルチコンフィグの行）
 
 use super::*;
 
@@ -34,7 +34,7 @@ fn mce_line(line: &str) -> Option<(String, i64, i64, String, Vec<String>)> {
     ))
 }
 
-/// 多重構成の行の値の後の欄: 種類（0 固定・1 変数・2 以上は構成のピックアップで元の構成 + 1）・番号 2・番号 3・
+/// マルチコンフィグの行の値の後の欄: 種類（0 固定・1 変数・2 以上は構成のピックアップで元の構成 + 1）・番号 2・番号 3・
 /// 元の構成・元の行・倍率・オフセット（OpticStudio 26.1 で確認。同じ演算子の別の行からも拾える。別の行からのものは
 /// [`super::configs`] で表の元の行にする）。種類と元の構成が合わないもの（熱のピックアップは元の構成 1 で種類 5 と
 /// 書かれる）は固定（種類 0）にして値を使い、知らせの文を返す
@@ -54,9 +54,9 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
     let mut raw = Raw::default();
     let mut cur: Option<usize> = None;
     let mut in_mce = false;
-    // 多重構成の表の前の文の構成（構成の番号が増えなければ次の行）
+    // マルチコンフィグの表の前の文の構成（構成の番号が増えなければ次の行）
     let mut last_cfg = i64::MAX;
-    // 面の後の字下げしない行は評価関数（OpticStudio は面の後に評価関数・公差（TOL）・多重構成（MNUM）の順で書く）
+    // 面の後の字下げしない行は評価関数（OpticStudio は面の後に評価関数・公差（TOL）・マルチコンフィグ（MNUM）の順で書く）
     let mut in_merit = false;
     // 古い .zmx（Edmund の一部の品など）は面の行を字下げしない。字下げした行が 1 つも無いときは、
     // SURF の後の行を全て面の行として読み、知らない行は飛ばす（小文字の stop は絞り）
@@ -96,7 +96,7 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
             continue;
         }
         if in_mce {
-            // 多重構成の表の空の行（BLNK）は光線追跡に効かない。番号・値の有無に依らず飛ばし、行の番号だけ数える
+            // マルチコンフィグの表の空の行（BLNK）は光線追跡に効かない。番号・値の有無に依らず飛ばし、行の番号だけ数える
             if key == "BLNK" {
                 let cfg = mce_line(line).map_or(i64::MAX, |m| m.2);
                 if cfg == i64::MAX || cfg <= last_cfg {
@@ -372,7 +372,7 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
             "OBDC" => s.obdc = Some(nums()?),
             "SCBD" => s.scbd.push(rest()),
             "STOP" => s.stop = true,
-            // 面の無視（Ignore This Surface）: OpticStudio は HIDE の 6 番目の値を 1 にして書く（IGNR は多重構成の
+            // 面の無視（Ignore This Surface）: OpticStudio は HIDE の 6 番目の値を 1 にして書く（IGNR はマルチコンフィグの
             // 演算子の名前で、面の行にはない）
             "HIDE" => s.ignore = t.get(6).is_some_and(|v| *v != "0"),
             // MEMA 機械半径 固定(1)・自動(0)・ピックアップ(2)・ZPL マクロ(3: MEMA 値 3 0 0 1 "名前"、DIAM の 4 と番号が違う)、OEMA チップゾーン（OpticStudio 26.1 で実測）。ピックアップは

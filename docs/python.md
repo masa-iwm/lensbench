@@ -75,10 +75,10 @@
   `coating_catalogs()` を追加。登録したコーティングは面のコーティングの名前で、.zmx のコーティングファイル・コーティングのフォルダより先に引く（拡張の
   `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。システムはコーティングを一度だけ読むので、使うシステムを読む前に登録する。
 - **2.5**: 熱の構成を作る `System.make_thermal(temps, pressures=None)`（OpticStudio の Make Thermal。新しいシステムと注意の list を返す）を追加。
-- **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）と硝材の置き換え（`glass`）の引数を足した。
+- **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）とガラスの置き換え（`glass`）の引数を足した。
   返り値の dict に、回したときだけ `global_search`・`glass` のキーが付く（[最適化](optimize.md)）。`glass` の dict は候補の絞り込み
   （`max_cost`・`max_cr` …・`status`・`exclude`・`exclude_incomplete`）と近さの刻み（`nd_step`・`vd_step`・`dpgf_step`）も受ける
-- **2.3**: 多重構成の表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
+- **2.3**: マルチコンフィグの表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
   コーティングの名前の空はコーティングなし）と、構成ごとの名前を読む `System.config_names(spec)` を追加。`configs()` の材料・コーティングの行の値は名前の番号。
 - **2.2**: `huygens_psf`・`huygens_mtf` のデフォルトの計算を速い近似（像のグリッドの区画ごとに位相と振幅を 2 次式で）にした。強度は前と
   1e-7 程度で合う。前と同じ厳密な和は、足した引数 `exact=True` で。
@@ -131,7 +131,7 @@ CLI では単数形の旗を繰り返します。
 | `wavelengths` | 波長の値 [µm] の並び（システムの波長を置き換える） | `load(wavelengths=)` | — | — |
 | `beam_path` | プロジェクトのビームスプリッターの経路（T・R） | `beam_path=` | `--beam-path` | `beam_path` |
 | `beam_paths` | 重ねる経路の並び（`all` で全部） | `System.beam_paths()` は一覧 | `--beam-paths` | `beam_paths`（layout） |
-| `glass_dirs` | 硝材カタログを探すフォルダ | `glass_dirs=` | `--glass-dir`（繰り返す） | `glass_dirs` |
+| `glass_dirs` | ガラスカタログを探すフォルダ | `glass_dirs=` | `--glass-dir`（繰り返す） | `glass_dirs` |
 | `lens_catalogs` | レンズカタログ | `lens_catalogs=` | `--lens-catalog`（繰り返す） | `lens_catalogs` |
 | `reference` | RMS の基準（centroid・chief） | `reference=` | `--reference` | `reference` |
 
@@ -161,7 +161,7 @@ CLI では単数形の旗を繰り返します。
   `ReadError`（ファイルの読込）・`CancelledError`（中断した）に分かれます（どれも `lensbench.Error` の子）。範囲外の番号は `IndexError`、型のエラーは `TypeError` です。
   `System.load` はファイルが無い・読めないとき `ReadError`、引数の組み合わせや中身のエラーは `InvalidError` です。
   例外の `code` は機械で見分ける符号です（例 `e.code == "glass.not_found"`。文は表示の言語で変わるので、判定には `code` を使う）。
-  今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（硝材・硝材カタログが無い）・
+  今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`project.bad_id`（ブロックの id に `/`・`:`・前後の空白がある、id が重なる）・`catalog.lens_not_found`（カタログに無い品）・
 `argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
 - 文は「種類: 内容」の形です（`不正:`・`未対応:`・`読込:`）。**面に関わるエラーには面の名札が付きます**:
@@ -229,7 +229,7 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 
 ## 例題
 
-[`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）と硝材（`tests/glass/`）を使い、
+[`examples/python/`](https://github.com/masa-iwm/lensbench/tree/main/examples/python) にあります。リポジトリの中の公開のテスト用のシステム（`tests/refs/`）とガラス（`tests/glass/`）を使い、
 どれも数秒で終わります。CI でも毎回実行し、mypy で型も確かめています。
 
 | ファイル | 内容 |
@@ -261,7 +261,7 @@ exe に Python は入っていません。外の Python を見つけてスクリ
 
   | 引数 | 環境変数 | 効き方 |
   | --- | --- | --- |
-  | `--glass-dir` | `LENSBENCH_GLASSCAT`（前に足す） | `System.load` などが硝材を探す |
+  | `--glass-dir` | `LENSBENCH_GLASSCAT`（前に足す） | `System.load` などがガラスを探す |
   | `--coatings` | `LENSBENCH_COATINGS` | `coatings=` を省いたときのコーティングの実測表・モデル |
   | `--threads` | `LENSBENCH_THREADS`・`RAYON_NUM_THREADS` | `threads=` を省いた計算のスレッド数 |
   | `--max-memory` | `LENSBENCH_MAX_MEMORY` | 解析が使ってよいメモリの上限（`8G`・`512M`・`50%` など。import したときに読む） |

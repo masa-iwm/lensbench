@@ -1,4 +1,4 @@
-//! 体積・質量の項（[`TermKind::Volume`]）: 面の間の要素の体積と、硝材の要素の質量
+//! 体積・質量の項（[`TermKind::Volume`]）: 面の間の要素の体積と、ガラスの要素の質量
 
 use super::surf::{surface_value, SurfQ};
 use super::*;

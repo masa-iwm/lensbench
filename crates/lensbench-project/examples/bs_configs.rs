@@ -1,4 +1,4 @@
-//! BS の経路・状態ごとの多重構成の .zmxの照合用の系を書く（tests/bs_configs の基準を作るとき用）
+//! BS の経路・状態ごとのマルチコンフィグの .zmxの照合用の系を書く（tests/bs_configs の基準を作るとき用）
 //!
 //! cargo run --release -p lensbench-project --example bs_configs -- 出力のフォルダ
 //!

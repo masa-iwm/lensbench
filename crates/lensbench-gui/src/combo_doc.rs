@@ -286,7 +286,7 @@ impl ComboDoc {
         ranges
     }
 
-    /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）
+    /// マルチコンフィグの表が読む文書（文書の正と、状態を当てた写し）
     pub(crate) fn mc_doc(&self) -> std::rc::Rc<crate::state_table::McDoc> {
         let (t, v) = (&self.truth, &self.gui_view);
         self.views.mc(self.rev, || {

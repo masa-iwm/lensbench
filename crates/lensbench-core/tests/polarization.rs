@@ -397,7 +397,7 @@ fn coating_file_stacks_follow_the_opticstudio_conventions() {
     let k = 2.0 * PI / wl;
     let (n1, n2) = (1.0, 1.5);
     let layers = [(C64::new(1.38, 0.0), 0.11), (C64::new(2.1, 0.0), 0.06)];
-    // 空気から硝材: 層は外側から順、位相 exp(i k Σ d (n1 / cosθ1 − β² / q))
+    // 空気からガラス: 層は外側から順、位相 exp(i k Σ d (n1 / cosθ1 − β² / q))
     let f = c.prepare(&s, "AR2|AIR|1.5,0.0", wl, n1, n2).unwrap();
     for deg in [0.0f64, 30.0, 60.0] {
         let th = deg.to_radians();
@@ -415,7 +415,7 @@ fn coating_file_stacks_follow_the_opticstudio_conventions() {
             "{deg}"
         );
     }
-    // 硝材から空気: 基板は前の媒質（層を逆に通る）。透過率は同じ β の空気から硝材と同じ（相反性）
+    // ガラスから空気: 基板は前の媒質（層を逆に通る）。透過率は同じ β の空気からガラスと同じ（相反性）
     let g = c.prepare(&s, "AR2|1.5,0.0|AIR", wl, n2, n1).unwrap();
     for deg in [0.0f64, 20.0, 35.0] {
         let th = deg.to_radians();
@@ -571,7 +571,7 @@ fn coating_model_reproduces_the_stack_it_was_made_from() {
     }
     eprintln!("max |model − stack| {worst:.1e}");
     // 屈折面での反射（ゴースト）: モデルの M から求めた r が層から求めた r と合う（ψ は打ち消し合う）。
-    // 硝材から空気は 41.8° より先で全反射（|r| = 1）
+    // ガラスから空気は 41.8° より先で全反射（|r| = 1）
     for (k, km, n1, n2, amax) in [
         ("AR2|AIR|1.5,0.0|R", "ZAR|AIR|1.5,0.0|R", 1.0, 1.5, 80.0),
         ("AR2|1.5,0.0|AIR|R", "ZAR|1.5,0.0|AIR|R", 1.5, 1.0, 70.0),

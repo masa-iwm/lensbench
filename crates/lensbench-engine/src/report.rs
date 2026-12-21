@@ -571,7 +571,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         Ok((svg, ws, _, _)) => {
             sec.items
                 .push(Item::Html(format!("<figure>{svg}</figure>\n")));
-            // 処方の注意（密度の無い硝材など）は下の注意の節に出すので重ねない
+            // 処方の注意（密度の無いガラスなど）は下の注意の節に出すので重ねない
             notes.extend(
                 ws.into_iter()
                     .filter(|w| !pr.warnings.contains(w))

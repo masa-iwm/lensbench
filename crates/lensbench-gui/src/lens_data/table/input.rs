@@ -153,7 +153,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             _ => None,
         })
     });
-    // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。多重構成の次の構成より先に取る）
+    // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。マルチコンフィグの次の構成より先に取る）
     let all = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A));
     if all && !v.keys.is_empty() {
         let col = st.cur.map_or(Col::R, |x| x.1);

@@ -1,4 +1,4 @@
-//! 状態（多重構成に当たる）と群（ズーム群・フォーカス群）の展開の自己照合
+//! 状態（マルチコンフィグに当たる）と群（ズーム群・フォーカス群）の展開の自己照合
 
 use lensbench_core::system::FieldSel;
 use lensbench_core::System;

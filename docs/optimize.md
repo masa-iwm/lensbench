@@ -15,7 +15,7 @@
 - ヤコビアンは、スポット・波面では解析的な微分（着地点の微分と光路長の微分）。面ごとの随伴を像面から物体へ 1 回逆に運んで
   全部の変数の列を一緒に求めるので、手間は変数の数にほぼよらない（スポットでは位置の成分だけを運ぶ）。変数で
   光線の始め方が変わる列（絞りより前の面・エイミングなど。変数ごとに確かめる）は、始め方の動きだけを ±h のシステムの中心差分で求めて
-  連鎖律で足す（システムは追い直さない）。物点を動かす変数・レンズや群の変数・MTF の項は中心差分。多重構成の光線の項（スポット・波面・光線・OPD）で、変数がその構成では無視して
+  連鎖律で足す（システムは追い直さない）。物点を動かす変数・レンズや群の変数・MTF の項は中心差分。マルチコンフィグの光線の項（スポット・波面・光線・OPD）で、変数がその構成では無視して
   いる面だけを動かすなら列は 0（追わない）。項ごとに解析的に求められる列が 2 個（200 面以上のシステムでは 3 個）より少なければ中心差分にする（そのほうが速い。
   Rust では `Problem::analytic_min`、0 で常に解析的）。`--jac fd` ですべて中心差分、`--jac forward` ですべて前進差分（差分の追跡が
   半分で済むが、誤差は刻みの 1 次）。
@@ -50,7 +50,7 @@ GUI は組合せの変数をこの形で書く（面の番号で打った名前�
 
 ## 複数の構成と、反復を自前で回す口
 
-- Rust の `optim::Problem` は複数の構成（多重構成・ズームの状態）と構成ごとの変数、MTF の項も扱う。`Problem::jacobian` は
+- Rust の `optim::Problem` は複数の構成（マルチコンフィグ・ズームの状態）と構成ごとの変数、MTF の項も扱う。`Problem::jacobian` は
   残差とヤコビアンだけを返す（反復を自前で回す使い方）。Python は `System.optimize(vars, merit=...)`（最適化したシステムは `"system"`）と
   `System.merit_jacobian(vars, ...)`。
 
@@ -115,7 +115,7 @@ lensbench optimize lens.zmx --var 1.c=-0.08:0.08 --var 2.c=-0.08:0.08 ... --star
   `accepted`・最良の解へ戻った数 `restarts`・最良の解の試し `best_trial`（0 は今の値から。回り g の k 番目（0 から）は (g − 1) × batch + k + 1）・
   最良のメリットファンクションの移り `history`（試し 0 と回りごと）・止まった理由 `end`（`rounds`・`time`・`cancelled`・`no_vars`）・経過 `elapsed` [s]・
   残した解 `solutions`（大域の探索と同じ形、`start` は試しの番号）。
-- `--glass-surfaces` があれば、Hammer の後に硝材の置き換えを回す。
+- `--glass-surfaces` があれば、Hammer の後にガラスの置き換えを回す。
 - 例（トリプレット A0 の曲率 6 つ、範囲 ±0.08、上の大域の探索と同じ始点）: 局所の最適化 13.3 µm、大域の探索（始点 33）7.13 µm に対し、
   同じ 33 回の局所の最適化を使う Hammer（4 回り × 8 試し）は 4.89 µm に届く。
   ただしこの 4.89 µm の解は焦点距離 869 mm・F/87 のほぼ屈折力の無いシステム（遅いのでスポットが小さい）。メリットファンクションにスポットしか無いと
@@ -133,7 +133,7 @@ lensbench optimize lens.zmx --var 1.c=-0.08:0.08 --var 2.c=-0.08:0.08 ... --hamm
 ## 非球面にする面の探索
 
 `--best-asphere`（serve・Python は `best_asphere: {"surfaces": [], "terms": 2, "conic": true}`、GUI の「非球面にする面を探す」、
-Rust は `optim::best_asphere`）は、すべての最適化（大域の探索・Hammer・硝材の置き換え）の後に、候補の面を 1 つずつ偶数次非球面にして
+Rust は `optim::best_asphere`）は、すべての最適化（大域の探索・Hammer・ガラスの置き換え）の後に、候補の面を 1 つずつ偶数次非球面にして
 最適化し、メリットファンクションの下がり方で面を並べる（OpticStudio の Find Best Asphere に当たる）。カタログ品で性能が足りないときに、どの面を
 特注の非球面にすれば効くかの見当をつける。結果のシステムは変えない（選んだ面を非球面にして、`N.k`・`N.a4` … を変数に足して最適化し直す）。
 
@@ -161,54 +161,54 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - 変曲点を作らない: `{"type": "local_curv", "surf": 1, "q": "inflection", "min": 0}`（断面の曲率の符号が変わらない）
 - 曲率の大きさ（研磨の工具の半径など）: `{"type": "local_curv", "surf": 1, "q": "max", "max": 0.1}`
 
-## 硝材の置き換え
+## ガラスの置き換え
 
 `--glass-surfaces 1,3,6`（serve・Python は `glass: {"surfaces": [1, 3, 6], ...}`、Rust は `lensbench_design::glass_sub`）は、
-最適化（大域の探索・Hammer）の後に、並べた面の硝材をカタログの実在の硝材から選ぶ（OpticStudio の硝材置換、Hammer の硝材の入れ替えに当たる）。
+最適化（大域の探索・Hammer）の後に、並べた面のガラスをカタログの実在のガラスから選ぶ（OpticStudio のガラス置換、Hammer のガラスの入れ替えに当たる）。
 
-- 面ごとに、今の媒質の実効の nd・vd（d・F・C 線、システムの温度・気圧で）に近い硝材を `--glass-candidates`（デフォルト 8）個選び、
-  それぞれに入れ替えたシステムで残りの変数を最適化し直して、メリットファンクションの最も良い硝材を残す。近さは (Δnd / `--glass-nd-step`)² +
+- 面ごとに、今の媒質の実効の nd・vd（d・F・C 線、システムの温度・気圧で）に近いガラスを `--glass-candidates`（デフォルト 8）個選び、
+  それぞれに入れ替えたシステムで残りの変数を最適化し直して、メリットファンクションの最も良いガラスを残す。近さは (Δnd / `--glass-nd-step`)² +
   (Δvd / `--glass-vd-step`)²（デフォルト 0.01 と 1 で、nd の 0.01 を vd の 1 と同じに数える）。`--glass-dpgf-step` を与えれば (ΔPgF / 刻み)² も足す
-  （今の媒質の ΔPgF はモデルガラスならその値、硝材ならカタログの値、候補はカタログの値。値が無ければ 0）。
-  システムの波長が硝材の分散式の範囲の外になる硝材は候補にしない。
+  （今の媒質の ΔPgF はモデルガラスならその値、ガラスならカタログの値、候補はカタログの値。値が無ければ 0）。
+  システムの波長がガラスの分散式の範囲の外になるガラスは候補にしない。
 - 2 つの使い方を同じ設定で扱う:
-  - **モデルガラスで設計してから実在の硝材へ寄せる**: モデルガラス（`"1.62,36"`）・屈折率だけの媒質・dn か disp が 0 でない面は、
-    必ず候補のどれかに置き換える。硝材の屈折率のずれ `N.dn` と分散の変化 `N.disp` を変数にして最適化すれば、硝材の nd・vd を
+  - **モデルガラスで設計してから実在のガラスへ寄せる**: モデルガラス（`"1.62,36"`）・屈折率だけの媒質・dn か disp が 0 でない面は、
+    必ず候補のどれかに置き換える。ガラスの屈折率のずれ `N.dn` と分散の変化 `N.disp` を変数にして最適化すれば、ガラスの nd・vd を
     動かす設計（OpticStudio のモデルガラスの変数に当たる）になる。置き換えた面の dn・disp は 0 にし、その変数は以後の最適化から外す
     （結果の `x` では 0）。
-  - **実在の硝材を入れ替えて比べる**: 硝材の面は今の硝材も候補に入れ、メリットファンクションが良くなるときだけ入れ替える。
+  - **実在のガラスを入れ替えて比べる**: ガラスの面は今のガラスも候補に入れ、メリットファンクションが良くなるときだけ入れ替える。
 - 面を順に 1 つずつ置き換え（前の面の置き換えの結果から次を始める）、どの面も変わらなくなるまで `--glass-passes`（デフォルト 2）周まで繰り返す。
 - 候補のカタログは `--glass-catalog SCHOTT`（複数可、`--glass-catalog SCHOTT,OHARA` のようにカンマでも並べられる。serve・Python は `catalogs`）。カタログは `--glass-dir`（serve は読込の
-  `glass_dirs`）、`LENSBENCH_GLASSCAT`、同梱の SCHOTT・OHARA の順に探す。省けばシステムに読み込んだ硝材から選ぶ。
-- 候補の絞り込み（OpticStudio の硝材置換のテンプレートに当たる。serve・Python は同じ名前の鍵）:
+  `glass_dirs`）、`LENSBENCH_GLASSCAT`、同梱の SCHOTT・OHARA の順に探す。省けばシステムに読み込んだガラスから選ぶ。
+- 候補の絞り込み（OpticStudio のガラス置換のテンプレートに当たる。serve・Python は同じ名前の鍵）:
   - `--glass-max-cost`（`max_cost`）: 相対価格の上限（AGF の OD の行の 1 番目）。
   - `--glass-max-cr`・`--glass-max-fr`・`--glass-max-sr`・`--glass-max-ar`・`--glass-max-pr`（`max_cr` …）: 耐候性・耐汚染性・耐酸性・
     耐アルカリ性・耐リン酸塩性の等級の上限（OD の 2〜6 番目）。
   - `--glass-status standard,preferred`（`status`）: 使ってよいカタログの状態（`standard` 標準・`preferred` 推奨・`obsolete` 廃止・
     `special` 特殊・`melt` 溶解。AGF の NM の行の 8 番目）。省けばすべて。
-  - `--glass-exclude N-LASF9,F2@OHARA`（`exclude`）: 候補にしない硝材（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）。
-  - `--glass-exclude-incomplete`（`exclude_incomplete`）: 上限を入れた性質（上限 0 は除く）に値の無い硝材を除く（OpticStudio の
+  - `--glass-exclude N-LASF9,F2@OHARA`（`exclude`）: 候補にしないガラス（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）。
+  - `--glass-exclude-incomplete`（`exclude_incomplete`）: 上限を入れた性質（上限 0 は除く）に値の無いガラスを除く（OpticStudio の
     Exclude Glasses With Incomplete Data）。OD の -1・OD の行が無いものに加え、相対価格・CR・SR・AR・PR の 0 も値なしとする（FR の 0 は
     等級。OpticStudio 2026 R1.01 と同じ）。
-  - 絞り込みの欄を何も書かなければ、システムの硝材置換のテンプレート（`glass_template`、.zmx の GSTD）が使う設定ならそれを使う
+  - 絞り込みの欄を何も書かなければ、システムのガラス置換のテンプレート（`glass_template`、.zmx の GSTD）が使う設定ならそれを使う
     （確かめる性質・上限 0 より大きい上限・選んだ状態。溶解はテンプレートでは選べず除く。OpticStudio と同じ）。欄を 1 つでも書けば
     書いた欄だけ。
-  - カタログに値の無い性質（OD の -1、OD の行が無い）・状態の無い硝材は、除く設定にしなければ、その上限・状態では除かない
+  - カタログに値の無い性質（OD の -1、OD の行が無い）・状態の無いガラスは、除く設定にしなければ、その上限・状態では除かない
     （OpticStudio のデフォルトと同じ）。同梱の SCHOTT・OHARA には
     価格・耐性・状態が無いので、絞り込むにはメーカーの AGF を使う。カタログで置き換えから除く印（NM の 7 番目、OpticStudio の
-    Exclude Substitution）の付いた硝材は使わない。
-  - 絞り込みに合わない今の硝材の面は、モデルガラスと同じく必ず置き換える。絞り込みに合う硝材が 1 つも無ければエラー。
-- 多重構成で面の材料が構成によって違う（多重構成の表の材料の行、.zmx の GLSS）ときは、同じ材料の構成の組ごとに別々に置き換える
+    Exclude Substitution）の付いたガラスは使わない。
+  - 絞り込みに合わない今のガラスの面は、モデルガラスと同じく必ず置き換える。絞り込みに合うガラスが 1 つも無ければエラー。
+- マルチコンフィグで面の材料が構成によって違う（マルチコンフィグの表の材料の行、.zmx の GLSS）ときは、同じ材料の構成の組ごとに別々に置き換える
   （組ごとに目標の nd・vd を取り、その組の構成だけに入れる）。`changes` の `configs` が置き換えた構成（渡した構成の順で 1 から。`configs` に 2,3 を渡したなら 1 は .zmx の構成 2。すべての構成なら省く）。
-- 結果の `glass`: 置き換えの記録 `changes`（面・前の材料・選んだ硝材・前の実効の nd・vd・選んだ硝材の nd・vd・置き換えた後のメリットファンクション）、
+- 結果の `glass`: 置き換えの記録 `changes`（面・前の材料・選んだガラス・前の実効の nd・vd・選んだガラスの nd・vd・置き換えた後のメリットファンクション）、
   面ごとの最後の材料 `materials`（最初の構成の材料）、最後の材料が構成で違う面の構成ごとの材料 `config_materials`、置き換えで 0 にした
   変数でない dn・disp とその前の値 `reset`、評価した候補の数 `tried`、置き換える前のメリットファンクション `merit_before`。
 - serve の `apply` と GUI の「システムに反映」は、置き換えた材料も当て、置き換えた面の dn・disp（変数でないものも）を 0 にする。
-  serve の `apply` は、多重構成の表に面の材料の行があればその行の置き換えた構成の欄を書き換える（表の行が面の表の材料より先に効くため）。
-  選んだ硝材のカタログがシステムの硝材カタログに無いときは、serve は何も当てず `notes` に書く（先にカタログをシステムに足す）。
+  serve の `apply` は、マルチコンフィグの表に面の材料の行があればその行の置き換えた構成の欄を書き換える（表の行が面の表の材料より先に効くため）。
+  選んだガラスのカタログがシステムのガラスカタログに無いときは、serve は何も当てず `notes` に書く（先にカタログをシステムに足す）。
   GUI の「システムに反映」は最初の構成の材料を当てる。
-- 例（トリプレットの硝材をモデルガラス 1.64/58・1.60/38・1.64/58 にして最適化し、SCHOTT から選ぶ）: 凸の 2 枚は低分散の
-  クラウン系、凹は高分散のフリント系の硝材になり、置き換えて最適化し直した RMS スポットはモデルガラスのときより小さくなった（9.9 → 5.3 µm）。
+- 例（トリプレットのガラスをモデルガラス 1.64/58・1.60/38・1.64/58 にして最適化し、SCHOTT から選ぶ）: 凸の 2 枚は低分散の
+  クラウン系、凹は高分散のフリント系のガラスになり、置き換えて最適化し直した RMS スポットはモデルガラスのときより小さくなった（9.9 → 5.3 µm）。
 
 ## メリットファンクションの項
 
@@ -224,10 +224,10 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - `coupling`: ファイバ結合効率
 - `thickness`: 面 `surf` から `to` までの中心の厚みの和。OpticStudio の CTVA・TTHI、`min`・`max` で CTGT・CTLT。`edge: true` で縁の厚み（面と次の面の矢高を、それぞれの面の形が終わる半径（クリア半径 + チップゾーン）× `zone`（デフォルト 1）の高さで測る。`clear: true` はクリア半径 × `zone` で測る。`axis` は矢高を測る向き（面のローカル座標の `"+y"`（デフォルト）・`"+x"`・`"-y"`・`"-x"`）。ETVA・ETGT・ETLT（Mode 0・1、Code 0〜3））。`each` は和でなく面ごとに `min`・`max` と比べてはみ出しを足す（`all`・`air`・`glass` の面だけ。MNCT・MNCA・MNCG・MNET・MNEA・MNEG・MX* と同じ値）
 - `calc`: `op`: sum・diff・prod・div・abs・sqrt（√|a|）・reci・max・min・qsum（√Σa²）・sin・cos・tan・asin・acos・atan（ラジアン）を、`args` の数か 1 つの値の項（weight・config・min・max は書かない）に。OpticStudio の SUMM・OSUM・DIFF・PROD・DIVI・ABSO・SQRT・RECI・MAXX・MINN・QSUM・SINE〜ATAN。0 で割る・asin や acos の定義域の外は項のエラー。OpticStudio は 0 で割ると 1e13 や 1e20 の値を返す
-- `surface`: 面 `surf` の量 `q`: `curv` 曲率・`conic` コーニック・`sag` 点 (`x`, `y`) の矢高・`sagx`・`sagy` クリア半径での矢高・`thick` 点 (`x`, `y`) での次の面までの厚み・`total` 包む厚み（中心の厚み + max(0, 次の面の矢高) − min(0, 面の矢高)。矢高はそれぞれの面の形が終わる半径（クリア半径 + チップゾーン。その外で面は平ら）の点で、(`x`, `y`) は測る向き（デフォルト +y））・`total_clear` 矢高をクリア半径の点で測る `total`・`param` 面タイプのパラメータ（`param` に .zmx の PARM の番号。値を持たない番号は 0）・`diam` 直径・`mech_diam` レンズの直径（硝材でつながる面の「縁 + チップゾーン」と固定した機械半径の最大の 2 倍。縁は円形の開口の面なら開口の最大の半径、ほかはクリア半径。無視した面は飛ばす。固定した機械半径が自動より小さければ使わない）・`gx`・`gy`・`gz` 頂点のグローバル座標・`ga`・`gb`・`gc` 面のローカル座標の z 軸のグローバル座標での向き・`nd`・`vd`・`dpgf`・`cost`・`tce` 面の後の硝材の d 線の屈折率・アッベ数（カタログの温度の分散式から）・ΔPgF・相対価格・熱膨張係数（カタログの ED・OD の行。空気は 0。カタログに価格の無い硝材（OD の最初の値が −1 など）はその値のまま）・`surf_tce` 面の熱膨張係数（レンズデータの TCE の列、.zmx の TCED。硝材の面でも面の値で、設定しなければ 0。光線追跡には効かない。TCVA・TCGT・TCLT）・`power` 面のパワー (n′ − n) c・`ynip` 近軸周辺光線の y · n · i・`index` 面の後の屈折率（この 3 つは `wave` で波長を選ぶ。POWR・YNIP・INDX。ミラーの面の `power` と、その面までにミラーのある `ynip` は項のエラー）。OpticStudio の CVVA・COVA・SSAG・SAGX・SAGY・STHI・DMVA（Mode 1・0）・GLCX〜GLCZ・GLCA〜GLCC・GCOS・GTCE・TTVA（Code 0〜3 = +y・+x・−y・−x、Mode 0 は `total`・1 は `total_clear`）・PMVA、`min`・`max` で CVGT・CVLT・COGT・COLT・DMGT・DMLT・TTGT・TTLT・PMGT・PMLT。`to` を書くと面 `surf` から `to` までを面ごとに `min` か `max` と比べてはみ出しを足す（`semi`・`nd`・`vd`・`dpgf`・`cost`・`tce` だけ。硝材の量は硝材の面だけ数える。値は目標 ± Σ はみ出しで、OpticStudio の MNSD・MXSD・MNIN・MXIN・MNAB・MXAB・MNPD・MXPD）。クリア半径を読む `diam`・`mech_diam`・`sagx`・`sagy`・`total`・`total_clear` と縁の厚み・体積の項があれば、自動のクリア半径を評価のたびに求め直す
-- `volume`: 面 `surf` から `to`（デフォルト `surf`）の要素の体積 [cm³]。面 i の要素は面 i と i + 1 の間で、空気の間も含む。`mass: true` で硝材の要素だけの質量 [g]（密度はカタログの ED の行）。外径は 2 面の半径の大きい方（デフォルトはレンズの半径 = `mech_diam` の半分で、面はクリア半径 + チップゾーンの外で縁の高さのまま平ら。`clear: true` は外径をクリア半径にし、面はクリア半径の外で平ら）。面のローカル座標で数値積分する。`cylinder: true` は要素の形でなく、面 `surf` から `to` + 1 を包む最小の円柱（長さは頂点の間の厚みの和、半径は面の半径の最大。矢高は入れない）の体積 [cm³]。OpticStudio の VOLU・TMAS（Mode 0・1）・CVOL（面 Surf1〜Surf2 は `surf` = Surf1、`to` = Surf2 − 1。値はレンズ単位³）。ミラーのあるシステムと、無視する面・座標ブレークに接する要素は項のエラー
+- `surface`: 面 `surf` の量 `q`: `curv` 曲率・`conic` コーニック・`sag` 点 (`x`, `y`) の矢高・`sagx`・`sagy` クリア半径での矢高・`thick` 点 (`x`, `y`) での次の面までの厚み・`total` 包む厚み（中心の厚み + max(0, 次の面の矢高) − min(0, 面の矢高)。矢高はそれぞれの面の形が終わる半径（クリア半径 + チップゾーン。その外で面は平ら）の点で、(`x`, `y`) は測る向き（デフォルト +y））・`total_clear` 矢高をクリア半径の点で測る `total`・`param` 面タイプのパラメータ（`param` に .zmx の PARM の番号。値を持たない番号は 0）・`diam` 直径・`mech_diam` レンズの直径（ガラスでつながる面の「縁 + チップゾーン」と固定した機械半径の最大の 2 倍。縁は円形の開口の面なら開口の最大の半径、ほかはクリア半径。無視した面は飛ばす。固定した機械半径が自動より小さければ使わない）・`gx`・`gy`・`gz` 頂点のグローバル座標・`ga`・`gb`・`gc` 面のローカル座標の z 軸のグローバル座標での向き・`nd`・`vd`・`dpgf`・`cost`・`tce` 面の後のガラスの d 線の屈折率・アッベ数（カタログの温度の分散式から）・ΔPgF・相対価格・熱膨張係数（カタログの ED・OD の行。空気は 0。カタログに価格の無いガラス（OD の最初の値が −1 など）はその値のまま）・`surf_tce` 面の熱膨張係数（レンズデータの TCE の列、.zmx の TCED。ガラスの面でも面の値で、設定しなければ 0。光線追跡には効かない。TCVA・TCGT・TCLT）・`power` 面のパワー (n′ − n) c・`ynip` 近軸周辺光線の y · n · i・`index` 面の後の屈折率（この 3 つは `wave` で波長を選ぶ。POWR・YNIP・INDX。ミラーの面の `power` と、その面までにミラーのある `ynip` は項のエラー）。OpticStudio の CVVA・COVA・SSAG・SAGX・SAGY・STHI・DMVA（Mode 1・0）・GLCX〜GLCZ・GLCA〜GLCC・GCOS・GTCE・TTVA（Code 0〜3 = +y・+x・−y・−x、Mode 0 は `total`・1 は `total_clear`）・PMVA、`min`・`max` で CVGT・CVLT・COGT・COLT・DMGT・DMLT・TTGT・TTLT・PMGT・PMLT。`to` を書くと面 `surf` から `to` までを面ごとに `min` か `max` と比べてはみ出しを足す（`semi`・`nd`・`vd`・`dpgf`・`cost`・`tce` だけ。ガラスの量はガラスの面だけ数える。値は目標 ± Σ はみ出しで、OpticStudio の MNSD・MXSD・MNIN・MXIN・MNAB・MXAB・MNPD・MXPD）。クリア半径を読む `diam`・`mech_diam`・`sagx`・`sagy`・`total`・`total_clear` と縁の厚み・体積の項があれば、自動のクリア半径を評価のたびに求め直す
+- `volume`: 面 `surf` から `to`（デフォルト `surf`）の要素の体積 [cm³]。面 i の要素は面 i と i + 1 の間で、空気の間も含む。`mass: true` でガラスの要素だけの質量 [g]（密度はカタログの ED の行）。外径は 2 面の半径の大きい方（デフォルトはレンズの半径 = `mech_diam` の半分で、面はクリア半径 + チップゾーンの外で縁の高さのまま平ら。`clear: true` は外径をクリア半径にし、面はクリア半径の外で平ら）。面のローカル座標で数値積分する。`cylinder: true` は要素の形でなく、面 `surf` から `to` + 1 を包む最小の円柱（長さは頂点の間の厚みの和、半径は面の半径の最大。矢高は入れない）の体積 [cm³]。OpticStudio の VOLU・TMAS（Mode 0・1）・CVOL（面 Surf1〜Surf2 は `surf` = Surf1、`to` = Surf2 − 1。値はレンズ単位³）。ミラーのあるシステムと、無視する面・座標ブレークに接する要素は項のエラー
 - `tsag`: 面 `surf` のローカル座標の点 `point`（[x, y, z]、デフォルト 0）から、z 軸を `tilt`（x・y・z 軸まわりの角 [deg]、デフォルト 0。向きは Rz(−tz) Ry(−ty) Rx(−tx) ẑ で、tx が正なら +y へ、ty が正なら −x へ傾く）だけ回した向きに面まで測った距離 [レンズ単位]（面が向きの先なら正）。`flat: true` はレンズの半径がクリア半径より大きい面を、クリア半径 + チップゾーンの外で縁の矢高のまま平らにする。OpticStudio の TSAG（Mode 0・1）。線が面に当たらなければ項のエラー（チルト 0 の線が球に当たらない点では OpticStudio は曲率半径を返す）
-- `bfs`: 面 `surf` の y の向きの断面に、半径 `rmin`（デフォルト 0）から `rmax`（デフォルト 0 はクリア半径）でフィッティングした最適球の量 `q`: `curv` 曲率・`radius` 曲率半径（平面は 0。`min`・`max` では小さい値として効く）・`vertex` 球の頂点の z・`depth` 削る深さの最大・`volume` 削る体積 [レンズ単位³]・`slope` 面と球の勾配 dz/dr の差の最大・`depth_rms`・`slope_rms` 深さ・勾配の差の面積のウェイトの RMS。球は面の空気の側に置き（面の後が硝材なら前）、面との差が 0 以上で削る体積が最小になる曲率を 4001 点の台形で探す。OpticStudio の BFSD（Data 0〜7）。曲率は 1.6e-5、ほかの量は 2.7e-3 の相対差で合う
+- `bfs`: 面 `surf` の y の向きの断面に、半径 `rmin`（デフォルト 0）から `rmax`（デフォルト 0 はクリア半径）でフィッティングした最適球の量 `q`: `curv` 曲率・`radius` 曲率半径（平面は 0。`min`・`max` では小さい値として効く）・`vertex` 球の頂点の z・`depth` 削る深さの最大・`volume` 削る体積 [レンズ単位³]・`slope` 面と球の勾配 dz/dr の差の最大・`depth_rms`・`slope_rms` 深さ・勾配の差の面積のウェイトの RMS。球は面の空気の側に置き（面の後がガラスなら前）、面との差が 0 以上で削る体積が最小になる曲率を 4001 点の台形で探す。OpticStudio の BFSD（Data 0〜7）。曲率は 1.6e-5、ほかの量は 2.7e-3 の相対差で合う
 - `local_curv`: 面 `surf` の y の向きの断面の、半径 `rmin`（デフォルト 0）から `rmax`（デフォルト 0 はクリア半径）の局所の曲率 κ = z'' / (1 + z'²)^(3/2) [1/レンズ単位] の量 `q`: `min` 最小・`max` 最大・`inflection` 変曲点の印（κ に |κ| の最も大きい所の κ の符号を掛けた最小。0 以上なら範囲の中で曲率の符号が変わらない＝変曲点が無い）。2001 点で、z'' は勾配の中心差分。OpticStudio に同じ量の演算子は無い。非球面の作りやすさの項の書き方は[非球面にする面の探索](#非球面にする面の探索)
 - `cardinal`: 面 `from` から `to`（デフォルトは面 1 から像面の手前の面まで）の近軸のシステムの量 `q`: `efl` 空気換算の焦点距離 1/パワー・`f_object`・`f_image` 媒質の中の焦点距離・`focal_*` 焦点・`principal_*` 主点・`anti_principal_*` 反主点・`nodal_*` 節点・`anti_nodal_*` 反節点（`*` は `object`・`image`。物体空間の点は面 `from` の頂点から、像空間の点は面 `to` の頂点から測る）。`wave` で波長。OpticStudio の CARD（Data 0〜11）・EFLX・EFLY。.zmx の EFLA は面 Surf と Surf + 1 が空気中の単レンズのときだけ読む（ほかは OpticStudio が 1e8 を返す）。X の向き（EFLX・CARD の Orientation 1）は回転対称のシステムだけ読む
 - `dispersion`: 視野 `field`・正規化瞳 `px`・`py`（デフォルト 0）・中心波長 `wave`（デフォルトは主波長）の 1 本の光線の量 `q`: `phase_path`・`group_path` [mm]・`group_delay` [fs]・`gdd` [fs²]・`tod` [fs³]（解析 `dispersion` と同じ量。屈折率は真空に対する値、微分は分散式から）。2 本の光束の差は `diff` の項で（例: `{"type": "diff", "a": 1, "b": 2, "term": {"type": "dispersion", "q": "gdd", "field": 1}}`）。微分は差分
@@ -240,7 +240,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - `semi`: 面 `surf` から `to`（デフォルト `surf`）のクリア半径を面ごとに `min` か `max` と比べ、はみ出しを足す。OpticStudio の MNSD・MXSD。自動のクリア半径は評価のたびに求め直す
 - `energy`: 視野 `field`・波長 `wave`（省略はウェイトのある全波長）の包囲エネルギー。`size_at` は光量のその割合が入る大きさ [レンズ単位]、`fraction_at` はその大きさに入る光量の割合。`shape` は `circle`（デフォルト、半径）・`x`・`y`（帯の半幅）・`square`（正方形の半幅）、`center` は `chief`（デフォルト、主波長の主光線）・`centroid`・`vertex`（像面の原点）・`middle`（点の広がりの中心。geometric だけ）。`method` は `geometric`（デフォルト、瞳の `n` × `n`（デフォルト 256）の升の中心の光線。波長ごとの光量は波長のウェイト）・`fft`・`huygens`（像面の PSF の画素の光量を画素の中に一様に広げて数える）。`airy: true` は geometric の円で、点ごとに視野・波長ごとの回折限界のエアリー像の半径 r の円の割合をかける。OpticStudio の GENC・GENF・DENC・DENF
 - `strehl`: FFT の PSF のピークの、無収差の PSF のピークに対する比。`wave` 省略は多色。STRH
-- `param`: システムのパラメータ `name`（変数と同じ書き方: `6.t`・`3.c`・`wave1`・`aper` など）の、項の構成 `config` のシステムでの値。.zmx の MCOV・MCOG・MCOL は多重構成の行 Op# のパラメータの構成 Cfg# の項にする（行は THIC・SDIA・CRVT・CONN・PRAM・WAVE・WLWT・PRWV・APER・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FVAN・FTAN・SATP・STPS・IGNR・APMX・APMN・APDX・APDY・APTP・CBDX〜CBTZ・CBOR・CADX〜CATZ・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN・CROR・CRSR・CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR・PSHX〜PSCY・GPIU・GPJX・GPJY・GPPX・GPPY）。エクスポートはしない
+- `param`: システムのパラメータ `name`（変数と同じ書き方: `6.t`・`3.c`・`wave1`・`aper` など）の、項の構成 `config` のシステムでの値。.zmx の MCOV・MCOG・MCOL はマルチコンフィグの行 Op# のパラメータの構成 Cfg# の項にする（行は THIC・SDIA・CRVT・CONN・PRAM・WAVE・WLWT・PRWV・APER・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FVAN・FTAN・SATP・STPS・IGNR・APMX・APMN・APDX・APDY・APTP・CBDX〜CBTZ・CBOR・CADX〜CATZ・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN・CROR・CRSR・CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR・PSHX〜PSCY・GPIU・GPJX・GPJY・GPPX・GPPY）。エクスポートはしない
 - `spread`: 1 つの値の項 `term`（weight・config・min・max は書かない）の、問題のすべての構成での値の最大 − 最小。`max` を付けた厚みの項の `spread` は OpticStudio の ZTHI（Surf2 が像面なら像面の手前まで）。微分は差分で、変数ごとにすべての構成のシステムをずらす
 - `diff`: 1 つの値の項 `term` の、構成 `a` の値 − 構成 `b` の値（`a`・`b` は 1 始まりの構成の番号、`target` は省略で 0）。光束の間の光路長の差（`term` に `{"type": "ray", "q": "opth", ...}`）など。微分は差分で、変数ごとにすべての構成のシステムをずらす
 - `illum`: 視野 `field`・波長 `wave`（デフォルトは主波長）の主光線が像面に当たる点に届く光の、像空間の向きの射影立体角 Ωp から。`q` が `relative` なら軸上の視野に対する相対照度（RELI）、`fno` なら実効 F ナンバー 1/(2 √(Ωp n′² / π))（EFNO）。瞳の縁の各点を通って像点に着く光線を視野を変えて解き、その向きの像面の接平面への成分が囲む面積を Ωp にする。ケラレ係数は使わず、面の開口でケラレる向きは瞳の半径を縮めて縁を探す。`n` は縁の点の数（デフォルト 128）。アフォーカルのシステムは項のエラー
@@ -284,7 +284,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - `min`・`max` はウェイト 0 の行とそれを参照する OPGT・OPLT の 2 行に、MTF の both は MTFT・MTFS の 2 行にする。
 - 読んだ .zmx のレンズ単位が mm でなければ読んだ行は書かない（警告を出す）。
 - 読めなかった行は番号を保つため BLNK にして元の文字をコメントに残す。
-- 構成が 2 つ以上のときは構成 1 のシステムを書き、多重構成の表は読んだ値のまま（表を書けないシステムでは構成 2 以降の行を書かない）。
+- 構成が 2 つ以上のときは構成 1 のシステムを書き、マルチコンフィグの表は読んだ値のまま（表を書けないシステムでは構成 2 以降の行を書かない）。
 - 近軸量の行の波長は主波長の番号で書く。
 - Rust は `lensbench_formats::zmx::merit`（行）、`lensbench_design::merit_zmx`（項と行の写し）、 `lensbench_formats::zmx_write::save_with_merit`。
 

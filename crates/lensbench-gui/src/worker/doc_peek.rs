@@ -55,7 +55,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
 
 /// .zmx・システムファイルを開く文書にして out の doc に（保存の形）。できなければ理由 why と止まった段 stage（load: 系として
 /// 読めない、combo: 読めるが組合せで書けない）、読めなかった構成 config。読込は 1 回だけ（読めないファイルは
-/// 開く側が系として読んで、硝材が無いときの案内などを出す）
+/// 開く側が系として読んで、ガラスが無いときの案内などを出す）
 fn peek_file(
     f: &str,
     glass_dirs: &[std::path::PathBuf],
@@ -238,7 +238,7 @@ fn readable_files_open_as_combos() {
                 eprintln!("not readable: {}: {}", f.display(), v["why"]);
             }
         } else if let Some(e) = not_computable(f, &dirs) {
-            // 読めるが追跡できない（未対応の理想レンズの置き方など）か、多重構成のどれかの構成が読めない: 理由を出して
+            // 読めるが追跡できない（未対応の理想レンズの置き方など）か、マルチコンフィグのどれかの構成が読めない: 理由を出して
             // 開かない（組合せの不足ではない）
             unsupported += 1;
             if std::env::var_os("LB_PEEK_UNREAD").is_some() {
@@ -316,7 +316,7 @@ fn zmx_with_object_comment_and_pickup_opens_as_combo() {
     assert!(v.get("doc").is_some(), "{v}");
 }
 
-/// 構成 1 は読めて構成 2 だけ読めない多重構成の .zmx は、stage が load で読めない構成の番号 config を返す
+/// 構成 1 は読めて構成 2 だけ読めないマルチコンフィグの .zmx は、stage が load で読めない構成の番号 config を返す
 /// （開く側はこれで構成 1 だけを系として開かずに理由を出す）
 #[cfg(test)]
 #[test]
@@ -330,7 +330,7 @@ fn zmx_with_unreadable_second_config_names_it() {
         .map(|c| u16::from_le_bytes(*c))
         .collect();
     let t = String::from_utf16(&u).unwrap();
-    // 面 1 の硝材を構成 2 だけ、どのカタログにも無い名前にする
+    // 面 1 のガラスを構成 2 だけ、どのカタログにも無い名前にする
     let t = t.replacen(
         "MNUM 1 1\r\n",
         "MNUM 2 1\r\nGLSS   1   1 N-SK16 0 0 0 1 1 0 0.0 \"\" 0\r\nGLSS   1   2 NO-SUCH-GLASS 0 0 0 1 1 0 0.0 \"\" 0\r\n",

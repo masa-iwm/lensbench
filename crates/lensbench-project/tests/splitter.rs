@@ -654,7 +654,7 @@ fn paths_match_opticstudio() {
     );
 }
 
-/// 分ける面の膜 BS3 の反射（硝材どうし N-BK7|N-BK7 と空気から AIR|N-BK7）を OpticStudio の
+/// 分ける面の膜 BS3 の反射（ガラスどうし N-BK7|N-BK7 と空気から AIR|N-BK7）を OpticStudio の
 /// Analyze > Coatings > Reflection vs Angle（主波長）と比べる。R はそのまま、位相は膜の側から入るとき
 /// 基準面の違い exp(2 i k n1 cosθ Σd)（ゴーストと同じ約束、tests/ghost.rs）を戻して比べる
 #[test]
@@ -729,7 +729,7 @@ fn faces_of_blocks_in_arms() {
     assert!(r.solves.is_empty());
 }
 
-/// カタログの BS（`source`）は品の中身（形・寸法・硝材・分岐比）を引き、ブロックの使い方（angle・経路）で置く。
+/// カタログの BS（`source`）は品の中身（形・寸法・ガラス・分岐比）を引き、ブロックの使い方（angle・経路）で置く。
 /// 中身を書いた BS と同じ系。`source` のある BS に中身の項目は書けない
 #[test]
 fn a_catalog_bs_takes_its_body_from_the_item() {

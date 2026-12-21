@@ -1,11 +1,11 @@
-//! 多重構成の表（OpticStudio の Multi-Configuration Editor の数の行）と、その編集。
+//! マルチコンフィグの表（OpticStudio の Multi-Configuration Editor の数の行）と、その編集。
 
 use crate::error::Result;
 use crate::invalid;
 use crate::param::{Kind, Param};
 use crate::system::System;
 
-/// 多重構成の表（OpticStudio の Multi-Configuration Editor の数の行に当たる）。
+/// マルチコンフィグの表（OpticStudio の Multi-Configuration Editor の数の行に当たる）。
 /// 行ごとにパラメータ 1 つと、構成ごとの値を持つ。[`System::config`] で構成 k の値を入れた系を作る
 #[derive(
     Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
@@ -19,7 +19,7 @@ pub struct Configs {
     pub rows: Vec<ConfigRow>,
 }
 
-/// 多重構成の表の 1 行
+/// マルチコンフィグの表の 1 行
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct ConfigRow {
     /// 行のパラメータ
@@ -30,12 +30,12 @@ pub struct ConfigRow {
     /// 材料の行の材料の名前（面の表の材料と同じ書き方）、膜の行の膜の名前（空は膜なし）。ほかの行は空で、省く
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<String>,
-    /// 構成のピックアップ（OpticStudio の多重構成の pickup）。無ければ省く
+    /// 構成のピックアップ（OpticStudio のマルチコンフィグの pickup）。無ければ省く
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picks: Vec<ConfigPick>,
 }
 
-/// 多重構成の行の、構成 k の値 = 構成 from の値 × scale + offset（どちらも 1 始まり）。row があれば、構成 from の値は
+/// マルチコンフィグの行の、構成 k の値 = 構成 from の値 × scale + offset（どちらも 1 始まり）。row があれば、構成 from の値は
 /// 同じ表の別の行 row のもの（OpticStudio の構成のピックアップの元の行。同じ量の種類の行だけ。row なら from は k と同じでもよい。
 /// OpticStudio は上の行・前か同じ構成からだけ拾うので、ほかは .zmx に値だけ書く）
 #[derive(
@@ -193,7 +193,7 @@ impl ConfigRow {
 }
 
 impl System {
-    /// 多重構成の表（無ければ None）
+    /// マルチコンフィグの表（無ければ None）
     pub fn configs(&self) -> Option<&Configs> {
         self.configs.as_ref()
     }

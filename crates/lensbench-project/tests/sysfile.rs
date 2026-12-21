@@ -404,7 +404,7 @@ fn integers_in_float_fields() {
     assert!(m.contains("surfaces[1]") && m.contains("`n`"), "{e}");
 }
 
-/// 編集・パラメータ変更・ピックアップ・多重構成の表・玉も残る。違う系は違う hash
+/// 編集・パラメータ変更・ピックアップ・マルチコンフィグの表・玉も残る。違う系は違う hash
 #[test]
 fn edited_system_roundtrip() {
     let mut s = load("A0");

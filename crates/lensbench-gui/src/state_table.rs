@@ -1,4 +1,4 @@
-//! 組合せの状態の表（OpticStudio の多重構成のエディタに当たる表）。列 = 基本と状態（構成）、行 = 状態で変えられる値:
+//! 組合せの状態の表（OpticStudio のマルチコンフィグのエディタに当たる表）。列 = 基本と状態（構成）、行 = 状態で変えられる値:
 //! 系の値（波長・波長の重み・主波長・開口の種類と値・視野の種類・視野・物体距離）、要素の ON/OFF・後の空気・偏心と傾き・
 //! .zmx の取り込みの構成・群の移動・BS の経路、要素の面の値（曲率半径・厚さ・円錐係数・非球面係数・半直径・無視・材料など、
 //! 状態の面の上書き）。状態の列のセルを変えるとその状態の値になり、右クリックの「基本の値に戻す」で
@@ -49,7 +49,7 @@ pub(crate) struct View {
     pub pending: Vec<McEdit>,
 }
 
-/// 要素の面の値（多重構成の面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
+/// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
 /// （[`lensbench_core::edit::SURF_FIELDS`]）、idx は並びの値（asph）の何番目か
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Face {
@@ -96,7 +96,7 @@ pub(crate) type Id = String;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Item {
     Sys(SysQ),
-    /// 絞りの面（多重構成の STPS）
+    /// 絞りの面（マルチコンフィグの STPS）
     Stop,
     Face(Face),
     On(Id),
@@ -378,7 +378,7 @@ fn face_val(field: &str, idx: Option<usize>, v: Option<&Value>) -> Val {
         None => v,
     };
     match field {
-        // 円形の開口・遮蔽の最大の半径（多重構成の APMX）。開口が無ければ 0、ほかの形は読めない
+        // 円形の開口・遮蔽の最大の半径（マルチコンフィグの APMX）。開口が無ければ 0、ほかの形は読めない
         "aperture" if v.is_null() => Val::Num(0.0),
         "aperture" => match (circular(v), v.get("max").and_then(Value::as_f64)) {
             (true, Some(x)) => Val::Num(x),

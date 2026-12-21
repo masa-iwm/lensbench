@@ -181,7 +181,7 @@ pub(crate) fn usage() -> (usize, u64) {
         .fold((0, 0), |(n, s), (_, b)| (n + 1, s + b))
 }
 
-/// 硝材・レンズのフォルダのうち、[`KEEP`] の下で置き場に無いものを外す
+/// ガラス・レンズのフォルダのうち、[`KEEP`] の下で置き場に無いものを外す
 pub(crate) fn prune_dirs(glass: &mut Vec<String>, lens: &mut Vec<String>) {
     let gone = |d: &String| kept(d) && !lensbench_core::vfs::exists(d);
     glass.retain(|d| !gone(d));

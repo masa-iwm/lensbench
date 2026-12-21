@@ -26,7 +26,7 @@ pub struct Extra {
     /// それぞれ読む（2 回目からはブラウザのキャッシュ）。画面はカタログを読まない（一覧・フォルダの様子・STEP の
     /// 照合は下書きの Worker に頼む）ので読まない。束の形は [`unpack`]
     pub packs: Vec<&'static str>,
-    /// 硝材のフォルダ（置き場のパス）
+    /// ガラスのフォルダ（置き場のパス）
     pub glass_dirs: Vec<String>,
     /// レンズカタログのフォルダ（置き場のパス）
     pub lens_dirs: Vec<String>,

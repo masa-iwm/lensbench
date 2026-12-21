@@ -1,4 +1,4 @@
-//! プリズムの要素の欄（種類・寸法・硝材・使い方・置き方・膜・反射の順）
+//! プリズムの要素の欄（種類・寸法・ガラス・使い方・置き方・膜・反射の順）
 
 use lensbench_project::prism::{PrismKind, PrismSpec, RightUse};
 

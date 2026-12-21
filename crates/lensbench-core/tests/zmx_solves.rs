@@ -217,7 +217,7 @@ fn position_solve_keeps_the_length() {
         .with_params(&[(s.param("4.t").unwrap(), 3.0)])
         .unwrap_err();
     assert!(e.message().unwrap_or_default().contains("solve"), "{e}");
-    // 多重構成で前の厚さが変わる（THIC）ときも、コンフィグごとに解き直す
+    // マルチコンフィグで前の厚さが変わる（THIC）ときも、コンフィグごとに解き直す
     let mc = format!(
         "{txt}MNUM 2 1\nTHIC 2 1 30 0 0 0 1 1 1 0 0 \"\" 0\nTHIC 2 2 21.5 0 0 0 1 1 1 0 0 \"\" 0\n"
     );

@@ -1139,7 +1139,7 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
     edit
 }
 
-/// 状態（多重構成に当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
+/// 状態（マルチコンフィグに当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
 /// 後の空気（図の寸法・要素の設定）はその状態の値を変える
 fn states_ui(ui: &mut Ui, w: Win, view: &mut View, weak: Color32) {
     let lbl = ui.label(RichText::new(tr("State")).small().color(weak));

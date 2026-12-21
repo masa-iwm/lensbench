@@ -26,7 +26,7 @@ pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx et
 /// 機構部品の欄の説明
 pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part";
 
-/// 系の設定の欄。cats は硝材のフォルダにある AGF の名前（硝材カタログの候補）。状態を選んでいれば、
+/// 系の設定の欄。cats はガラスのフォルダにある AGF の名前（ガラスカタログの候補）。状態を選んでいれば、
 /// その状態だけの値（開口・視野・波長・物体距離・エイミング・アフォーカル）にもできる
 /// 最後に置く検出器（組み込みのカメラと、拡張が足した検出器のブロック）
 fn detector_ui(
@@ -618,7 +618,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
         r.header_response.scroll_to_me(Some(egui::Align::Min));
     }
     coating_tables_ui(ui, c.sys_mut(), id, weak, tables);
-    // 硝材置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
+    // ガラス置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
     let head = if c.sys().glass_template.enabled {
         tr("Glass substitution template (on)").to_string()
     } else {
@@ -731,7 +731,7 @@ fn coating_tables_ui(
     }
 }
 
-/// 硝材カタログ: 前ほど優先。硝材のフォルダの AGF から足す・外す・順を変える
+/// ガラスカタログ: 前ほど優先。ガラスのフォルダの AGF から足す・外す・順を変える
 fn glass_catalogs_ui(
     ui: &mut Ui,
     s: &mut lensbench_project::Project,
@@ -966,7 +966,7 @@ mod tests {
         assert!(!c.settings_problems().is_empty());
     }
 
-    /// 玉の前面を絞りに・硝材カタログ: 絞りは玉の前面で、前に自動の絞りを置かない。硝材カタログは
+    /// 玉の前面を絞りに・ガラスカタログ: 絞りは玉の前面で、前に自動の絞りを置かない。ガラスカタログは
     /// プロジェクトの glass_catalogs になり、OHARA のガラスも引ける
     #[test]
     fn lens_front_stop_and_glass_catalogs() {

@@ -58,7 +58,7 @@ impl Default for Session {
             params: Vec::new(),
             view_plane: ViewPlane::Yz,
             conds: Conds::default(),
-            // 既定は折りたたみ表示で全部開く（曲率半径・硝材がすぐ見える）
+            // 既定は折りたたみ表示で全部開く（曲率半径・ガラスがすぐ見える）
             ld_tree: true,
             ld_detail: false,
             ld_by_surface: false,

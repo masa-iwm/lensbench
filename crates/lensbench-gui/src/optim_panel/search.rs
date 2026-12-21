@@ -259,14 +259,14 @@ pub(crate) struct GlassPlan {
     pub base: Option<(String, String)>,
     /// 状態の材料の上書き (状態, 材料)
     pub writes: Vec<(String, String)>,
-    /// 基本の系にも書く設定なのに、状態の上書きだけにした（面の材料に従う状態の前の硝材が分からない）
+    /// 基本の系にも書く設定なのに、状態の上書きだけにした（面の材料に従う状態の前のガラスが分からない）
     pub base_kept: bool,
 }
 
 /// 状態のある組合せの要素の面への置き換えの書き方。users は面の材料に従う（その面の材料の上書きの無い）状態と
 /// その .zmx の構成の番号（状態の並びの順）、hits は置き換えた状態の (状態, 前, 後)、base_cfg は基本の系の構成の番号。
 /// states_only なら置き換えた状態の上書きだけを書く。そうでなければ基本の系も置き換える: 面の材料を基本の構成の
-/// 状態（面の材料に従う最初のもの）の新しい硝材にし、ほかの状態は上書きで今の（置き換えたならその）硝材のままにする
+/// 状態（面の材料に従う最初のもの）の新しいガラスにし、ほかの状態は上書きで今の（置き換えたならその）ガラスのままにする
 pub(crate) fn plan_glass(
     users: &[(String, usize)],
     hits: &[(String, String, String)],
@@ -294,7 +294,7 @@ pub(crate) fn plan_glass(
     for (n, cfg) in users {
         let m = match hit(n) {
             Some(h) => h.2.clone(),
-            // 置き換えなかった状態は前の硝材で上書き（同じ構成の、置き換えた状態の前の硝材）
+            // 置き換えなかった状態は前のガラスで上書き（同じ構成の、置き換えた状態の前のガラス）
             None => match users
                 .iter()
                 .find(|u| u.1 == *cfg && hit(&u.0).is_some())

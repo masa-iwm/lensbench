@@ -110,7 +110,7 @@ pub(super) fn macro_pick(ui: &mut Ui, cur: &mut String, macros: &[String], weak:
     });
 }
 
-/// セルの右クリック・[...] の欄: その値のソルブ・ピックアップ（OpticStudio のソルブの小欄のように）。硝材は
+/// セルの右クリック・[...] の欄: その値のソルブ・ピックアップ（OpticStudio のソルブの小欄のように）。ガラスは
 /// 屈折率の追加設定（dn・disp・複屈折）も。bire は面の複屈折の値（読んでいなければ None）
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cell_menu(
@@ -247,7 +247,7 @@ pub(super) fn cell_menu(
             ui.horizontal(|ui| {
                 ui.label(t);
                 if ui.small_button(tr("Remove")).clicked() {
-                    // 硝材は dn・disp の組を外す
+                    // ガラスは dn・disp の組を外す
                     for p in r
                         .pickups
                         .iter()
@@ -258,7 +258,7 @@ pub(super) fn cell_menu(
                 }
             });
         }
-        // 硝材・膜は名前を写すだけ（倍率・オフセットは使わない）
+        // ガラス・膜は名前を写すだけ（倍率・オフセットは使わない）
         let named = matches!(col, Col::Material | Col::Coating);
         ui.horizontal(|ui| {
             field(ui, tr("Source surface"), &mut m.src, "", 40.0);
@@ -297,7 +297,7 @@ pub(super) fn cell_menu(
         }
         ui.separator();
     }
-    // 硝材の追加設定: 屈折率のずれ・分散の変化・複屈折（鏡・座標ブレークには無い）
+    // ガラスの追加設定: 屈折率のずれ・分散の変化・複屈折（鏡・座標ブレークには無い）
     if col == Col::Material && !r.is_cb() && !r.material.eq_ignore_ascii_case("MIRROR") {
         ui.label(RichText::new(tr("Index")).strong());
         let mut fields = Map::new();
@@ -358,7 +358,7 @@ pub(super) fn cell_menu(
         ui.separator();
     }
     if let Some(name) = config_param(r, j, col) {
-        // 最適化の変数にする（硝材の dn は除く）
+        // 最適化の変数にする（ガラスの dn は除く）
         if col != Col::Material
             && ui
                 .button(trf("Make an optimization variable ({})", &[&name]))

@@ -1,4 +1,4 @@
-//! .zmx の公差の行（Tolerance Data Editor。面・評価関数の後、多重構成 MNUM の前に `TOL 名前 Int1 Int2 Min Max …` の形で
+//! .zmx の公差の行（Tolerance Data Editor。面・評価関数の後、マルチコンフィグ MNUM の前に `TOL 名前 Int1 Int2 Min Max …` の形で
 //! 書かれる行）。
 //!
 //! 行の欄は `TOL 名前 Int1 Int2 Min Max Int3 …`（OpticStudio 26.1 で実測: 名前・Int1・Int2 の後に Min・Max を 17 桁で、
@@ -29,9 +29,9 @@ pub struct TolData {
     pub rows: Vec<TolRow>,
     /// レンズ単位の長さ [mm]（UNIT）
     pub lens_unit_mm: f64,
-    /// 多重構成の表の行（TMCO の Int1 の Op#）: 演算子・番号・PRAM のパラメータの番号
+    /// マルチコンフィグの表の行（TMCO の Int1 の Op#）: 演算子・番号・PRAM のパラメータの番号
     pub mce: Vec<(String, i64, i64)>,
-    /// 多重構成の構成の数（MNUM。表が無ければ 1）
+    /// マルチコンフィグの構成の数（MNUM。表が無ければ 1）
     pub nconf: usize,
 }
 

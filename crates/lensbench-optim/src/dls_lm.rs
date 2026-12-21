@@ -227,7 +227,7 @@ fn dls_report(p: &Problem, o: &DlsOpts) -> Result<DlsResult> {
         iterations = it + 1;
         let m = r.len();
         // A = JᵀJ, g = Jᵀr。項ごとの 0 でありうる列（cols）だけを足す（ほかの列の 0 の積を足しても和のビットは
-        // 変わらない。多重構成で変数が 1 つの構成だけに効くときに桁で軽い）。A は行 q ごとに並列（どの要素も残差の
+        // 変わらない。マルチコンフィグで変数が 1 つの構成だけに効くときに桁で軽い）。A は行 q ごとに並列（どの要素も残差の
         // 行 i の順に足すので、スレッド数によらず同じビット）
         let mut a = vec![0.0; nv * nv];
         let mut g = vec![0.0; nv];

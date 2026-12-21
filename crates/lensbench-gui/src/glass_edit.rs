@@ -1,4 +1,4 @@
-//! ガラスの名前（硝材）の欄: 名前の欄の補完（[`lensbench_gui_kit::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い
+//! ガラスの名前の欄: 名前の欄の補完（[`lensbench_gui_kit::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い
 //! 名前の ⚠ を足したもの。
 //!
 //! ガラスの候補は App が画面ごとに egui の記憶に置き（[`set_glasses`]）、欄はそこから読む（要素の欄まで
@@ -40,7 +40,7 @@ pub(crate) fn take_glass_request(ctx: &egui::Context) -> bool {
         .unwrap_or(false)
 }
 
-/// ガラスの名前（硝材）の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
+/// ガラスの名前の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
 /// （間隔の媒質）。カタログに無い名前は ⚠
 pub(crate) fn glass_edit(
     ui: &mut Ui,
@@ -57,7 +57,7 @@ pub(crate) fn glass_edit(
         tr("Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)")
     };
     let r = name_edit(ui, s, width, hint, &glasses, known, unknown);
-    // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表の硝材の欄と同じ）
+    // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表のガラスの欄と同じ）
     if r.has_focus() && glasses.is_empty() {
         ui.data_mut(|d| d.insert_temp(want_id(), true));
     }

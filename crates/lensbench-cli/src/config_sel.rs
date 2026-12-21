@@ -1,11 +1,11 @@
-//! 重ね描き・多重構成の書き出しで並べる構成の選び方（`--cfgs`・`--states`・`--beam-paths`・`--beams`）
+//! 重ね描き・マルチコンフィグの書き出しで並べる構成の選び方（`--cfgs`・`--states`・`--beam-paths`・`--beams`）
 
 use clap::Args;
 use lensbench_core::System;
 
 use crate::Common;
 
-/// 重ね描き・多重構成の書き出しで並べる構成
+/// 重ね描き・マルチコンフィグの書き出しで並べる構成
 #[derive(Args, Clone, Default)]
 pub(crate) struct ConfigSel {
     /// .zmx multi-configurations (from 1, comma-separated, all for every one)

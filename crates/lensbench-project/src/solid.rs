@@ -68,7 +68,7 @@ pub struct Outline {
     pub cuts: Vec<Cut>,
     /// 立体を閉じる、順次の系に無い面（中実だけ）
     pub sides: Vec<Side>,
-    /// 立体の中の硝材（中空なら空）
+    /// 立体の中のガラス（中空なら空）
     pub glass: String,
     /// 寸法の目安 [mm]（内側を見る余裕）
     pub size: f64,

@@ -244,7 +244,7 @@ pub(super) fn completion(items: &[(String, String)], q: &str) -> Option<String> 
         .cloned()
 }
 
-/// 打った文字で絞った候補（説明と同じもの、名前か説明の前方一致を先に。説明は多重構成の表の OpticStudio の演算子名など）
+/// 打った文字で絞った候補（説明と同じもの、名前か説明の前方一致を先に。説明はマルチコンフィグの表の OpticStudio の演算子名など）
 pub fn filter_items(items: &[(String, String)], q: &str) -> Vec<(String, String)> {
     let q = q.trim().to_lowercase();
     if q.is_empty() {

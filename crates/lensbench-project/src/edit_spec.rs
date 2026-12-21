@@ -466,7 +466,7 @@ pub enum EditOp {
     /// 材料を変える
     SetMaterial {
         surface: Ref,
-        /// 材料の名前（硝材・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）
+        /// 材料の名前（ガラス・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）
         material: String,
     },
     /// 面を絞りにする
@@ -550,38 +550,38 @@ pub enum EditOp {
     },
     /// 機構部品を外す
     RemoveMech { mech: Ref },
-    /// 多重構成の数
+    /// マルチコンフィグの数
     SetConfigCount {
         /// 構成の数（1 以上）
         n: usize,
     },
-    /// 多重構成の表の行（パラメータの構成ごとの値）
+    /// マルチコンフィグの表の行（パラメータの構成ごとの値）
     SetConfigRow {
         /// 行のパラメータの名前（`3.c`・`2.t` など）
         param: String,
         /// 構成ごとの値（構成 1 から順に）
         values: Vec<Num>,
     },
-    /// 多重構成の表の材料の行（param は `N.material`、構成ごとの材料の名前）
+    /// マルチコンフィグの表の材料の行（param は `N.material`、構成ごとの材料の名前）
     SetConfigMaterials {
         /// 行の名前（`N.material`）
         param: String,
         /// 構成ごとの材料の名前（構成 1 から順に）
         names: Vec<String>,
     },
-    /// 多重構成の表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）
+    /// マルチコンフィグの表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）
     SetConfigCoatings {
         /// 行の名前（`N.coating`）
         param: String,
         /// 構成ごとの膜の名前（構成 1 から順に、空は膜なし）
         names: Vec<String>,
     },
-    /// 多重構成の表に行を足す（どの構成も今の値）
+    /// マルチコンフィグの表に行を足す（どの構成も今の値）
     AddConfigRow {
         /// 足す行のパラメータの名前
         param: String,
     },
-    /// 多重構成の表の行を外す
+    /// マルチコンフィグの表の行を外す
     RemoveConfigRow {
         /// 外す行のパラメータの名前
         param: String,
@@ -645,7 +645,7 @@ pub enum EditOp {
 }
 
 impl EditOp {
-    /// 多重構成の表の操作か（そうでなければ、変えた値を表の今の構成の列にも写す）
+    /// マルチコンフィグの表の操作か（そうでなければ、変えた値を表の今の構成の列にも写す）
     pub fn is_config(&self) -> bool {
         use EditOp::*;
         matches!(

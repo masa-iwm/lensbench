@@ -72,7 +72,7 @@ def test_optimize_global_and_glass():
     assert "glass" not in g
     # 種が同じなら同じ結果
     assert s.optimize(v, starts=6, seed=2, keep=3, stopped_as_vignetted=True)["x"] == g["x"]
-    # 凹の硝材を dn・disp で動かしてから、同梱の SCHOTT の実在の硝材へ寄せる
+    # 凹のガラスを dn・disp で動かしてから、同梱の SCHOTT の実在のガラスへ寄せる
     w = v + [("3.dn", -0.05, 0.05), ("3.disp", -0.2, 0.2)]
     r = s.optimize(w, glass={"surfaces": [3], "catalogs": ["SCHOTT"], "candidates": 4})
     gl = r["glass"]

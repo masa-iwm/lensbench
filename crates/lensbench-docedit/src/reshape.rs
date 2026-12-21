@@ -1,5 +1,5 @@
 //! レンズデータの表から自由に面を足す（11/16 masa 決定）: 要素の外の空気に面を足すと平面 1 枚の面の並びを置き、
-//! 面の並びの面に硝材を入れると自作の玉に分け、自作の玉の中の硝材を外すと面の並び・2 つの玉に分け直す。
+//! 面の並びの面にガラスを入れると自作の玉に分け、自作の玉の中のガラスを外すと面の並び・2 つの玉に分け直す。
 //! 系（光線の通り方）は変えず、要素の分け方だけを変える
 
 use crate::elem::prelude::*;
@@ -15,7 +15,7 @@ use serde_json::Value;
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
 type Part = (ElemKind, Range<usize>);
 
-/// 面の並び p（後の空気の厚さ air）の面 rel の後を硝材 glass にした面の行と分け方
+/// 面の並び p（後の空気の厚さ air）の面 rel の後をガラス glass にした面の行と分け方
 fn into_surfaces(
     p: &Block,
     air: f64,
@@ -52,7 +52,7 @@ fn into_surfaces(
     Ok((rows, parts))
 }
 
-/// 自作の玉 p（後の空気の厚さ air）の面 rel の後の硝材を外した面の行と分け方
+/// 自作の玉 p（後の空気の厚さ air）の面 rel の後のガラスを外した面の行と分け方
 fn out_of_lens(p: &Block, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     if p.reversed() {
         return Err(tr("Unreverse the lens first to change its glass to air").into());
@@ -260,7 +260,7 @@ fn for_each_own_ref(o: &mut SurfaceOp, f: &mut dyn FnMut(&mut BlockRef)) {
     });
 }
 
-/// 文書 p の面の並び・自作の玉 id の面 rel（座標ブレークを除く）の後を硝材 glass にした（空なら空気にした）、要素を
+/// 文書 p の面の並び・自作の玉 id の面 rel（座標ブレークを除く）の後をガラス glass にした（空なら空気にした）、要素を
 /// 分け直した文書（分けた後の部分の id は
 /// [`crate::fig_edit::new_id`] と同じ決め方）。locked はロックした要素。分けられなければ理由の誤り、要素が無ければ None
 pub fn reshape_doc(
@@ -285,7 +285,7 @@ pub fn reshape_doc(
         .collect();
     let air_id = after.first().map(|a| a.id.clone()).unwrap_or_default();
     let air_t = after.first().map_or(0.0, |a| a.t);
-    // 組合せと同じく硝材で分ける（空なら玉の中を空気に）
+    // 組合せと同じくガラスで分ける（空なら玉の中を空気に）
     let shaped = if glass.is_empty() {
         out_of_lens(&pk, air_t, rel)
     } else {

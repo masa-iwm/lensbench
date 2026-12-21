@@ -1,4 +1,4 @@
-//! 表の操作: レンズデータ・多重構成
+//! 表の操作: レンズデータ・マルチコンフィグ
 
 use super::*;
 
@@ -29,7 +29,7 @@ fn flow_lens_data_cell() {
     );
 }
 
-/// 多重構成: 札を押して表を出す → 状態「far」の升を打つ → 組合せの状態の値が変わる
+/// マルチコンフィグ: 札を押して表を出す → 状態「far」の升を打つ → 組合せの状態の値が変わる
 #[test]
 fn flow_multi_config_cell() {
     let mut d = Drive::new("multi-config", open(P6));
@@ -283,7 +283,7 @@ fn flow_lens_data_object_image() {
     assert_eq!(rows[rows.len() - 1].r, -120.0);
 }
 
-/// 動かす量の範囲: 見本 P6 に範囲（群 front の移動は −0.3〜0.5）を書いたプロジェクトを開く → 多重構成の表を出す →
+/// 動かす量の範囲: 見本 P6 に範囲（群 front の移動は −0.3〜0.5）を書いたプロジェクトを開く → マルチコンフィグの表を出す →
 /// 表が文書の範囲を受け取り、状態 near の移動（−0.4）のセルが範囲の外になる
 #[test]
 fn flow_multi_config_out_of_range() {

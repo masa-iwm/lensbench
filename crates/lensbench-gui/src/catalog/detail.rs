@@ -112,7 +112,7 @@ pub(super) fn row_detail(r: &LensRow) -> String {
     )
 }
 
-/// プリズムの詳細の行（種類と寸法・硝材・膜。焦点距離は持たない）
+/// プリズムの詳細の行（種類と寸法・ガラス・膜。焦点距離は持たない）
 fn prism_detail(r: &LensRow) -> String {
     use lensbench_project::prism::{PrismKind, PrismSpec};
     let Ok(s) = serde_json::from_value::<PrismSpec>(r.raw["prism"].clone()) else {

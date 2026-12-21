@@ -302,7 +302,7 @@ fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
     }
 }
 
-/// 状態ごとの主な値（面の数・物体距離も）と、状態で値の変わる面の曲率半径・厚み・硝材・コーニック。面の行は最初の
+/// 状態ごとの主な値（面の数・物体距離も）と、状態で値の変わる面の曲率半径・厚み・ガラス・コーニック。面の行は最初の
 /// 状態と面の数がそろう状態どうしで並べ、そろわない状態の欄は空けてその旨を 1 行書く
 fn states_sheet(states: &[(String, System)]) -> Result<lensbench_export::xlsx::Sheet> {
     use lensbench_export::xlsx::{Sheet, Style};

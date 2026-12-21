@@ -15,7 +15,7 @@ impl App {
         }
     }
 
-    /// パネルを描いた後のキー: パネルが使わなかったものだけ。Ctrl+A・Ctrl+Shift+A は多重構成の次・前の構成
+    /// パネルを描いた後のキー: パネルが使わなかったものだけ。Ctrl+A・Ctrl+Shift+A はマルチコンフィグの次・前の構成
     /// （入力欄にフォーカスがあるときは全選択、面の表を使っているときは表の全部の行の選択に、パネルが先に取る）
     pub(super) fn handle_late_input(&mut self, ctx: &egui::Context) {
         if let Some(m) = late_input_msg(ctx) {

@@ -8,7 +8,7 @@
 SCHOTT・OHARA の optical のうち、分散式が Sellmeier（AGF の式 2）のガラスを全部書く。温度係数の無いガラスは 0。
 OHARA の熱膨張係数（ED の 1 つ目）は、refractiveindex.info が 2017 年の値のままなので、scripts/ohara_alpha_2025.json の
 今のメーカーの値（2025 年版）で上書きする。
-性質の行 ED（熱膨張係数・比重・ΔPgF）は、比重と熱膨張係数のあるガラスだけ書く（体積から質量、温度の解析、硝材の置き換え）。
+性質の行 ED（熱膨張係数・比重・ΔPgF）は、比重と熱膨張係数のあるガラスだけ書く（体積から質量、温度の解析、ガラスの置き換え）。
 """
 import glob, json, os, sys
 

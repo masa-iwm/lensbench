@@ -17,7 +17,7 @@ pub struct Bs {
     pub form: BsForm,
     /// キューブの一辺・平板の厚さ [mm]
     pub size: f64,
-    /// キューブ・平板の硝材
+    /// キューブ・平板のガラス
     pub glass: String,
     /// 透過率
     pub ratio: f64,
@@ -326,7 +326,7 @@ pub trait BsEdit {
     fn catalog_splitter(src: lensbench_project::PartSource) -> Block;
     /// カタログの BS の品の中身（読めなければ None）
     fn splitter_item(&self) -> Option<Value>;
-    /// カタログの BS をカタログから外す: 品の中身（形・寸法・硝材・分け方・膜）をブロックに写して `source` を消す。
+    /// カタログの BS をカタログから外す: 品の中身（形・寸法・ガラス・分け方・膜）をブロックに写して `source` を消す。
     /// 使い方の項目（id・傾き・腕・口の先・置き方）と、ブロックに書いたほかの項目はそのまま。品が読めなければ誤りで、変えない
     fn detach_splitter(&mut self) -> Result<(), String>;
     /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）

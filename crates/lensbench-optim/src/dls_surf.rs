@@ -49,7 +49,7 @@ pub enum SurfQ {
     Total,
     /// Total の矢高をクリア半径の点で測る（チップゾーンを入れない。TTVA の Mode 1）
     TotalClear,
-    /// 面の熱膨張係数 [10⁻⁶/K]（レンズデータの TCE の列、.zmx の TCED。硝材の面でも面の値で、設定しなければ 0。
+    /// 面の熱膨張係数 [10⁻⁶/K]（レンズデータの TCE の列、.zmx の TCED。ガラスの面でも面の値で、設定しなければ 0。
     /// OpticStudio の TCVA・TCGT・TCLT）
     SurfTce,
     /// 面タイプのパラメータ n（.zmx の PARM の番号。値を持たない番号は 0。OpticStudio の PMVA・PMGT・PMLT）
@@ -208,7 +208,7 @@ pub(super) fn surface_value(
         }
         SurfQ::Parm(n) => lensbench_core::pickup::surf_parm(f, n).unwrap_or(0.0),
         SurfQ::Diam => 2.0 * f.semi,
-        // 無視した面は無いものとして玉をつなぐ（OpticStudio 26.1 の多重構成の IGNR で確かめた）。円形の開口の面は開口の
+        // 無視した面は無いものとして玉をつなぐ（OpticStudio 26.1 のマルチコンフィグの IGNR で確かめた）。円形の開口の面は開口の
         // 最大の半径を縁にする（APMX で、半直径より大きくても小さくても開口の半径を使った）
         SurfQ::MechDiam => 2.0 * s.lens_radius(j),
         SurfQ::Gx | SurfQ::Gy | SurfQ::Gz => {

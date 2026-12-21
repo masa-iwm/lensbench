@@ -22,10 +22,10 @@ fn entry(en: &'static str, ja: &'static str) -> Entry {
 fn templates_match_and_fill() {
     let e = entry(
         "glass {name} is not in the catalogs (surface {s})",
-        "硝材 {name} がカタログにありません（面 {s}）",
+        "ガラス {name} がカタログにありません（面 {s}）",
     );
     let v = matches(&e.en, "glass N-SK16 is not in the catalogs (surface 1)").unwrap();
-    assert_eq!(fill(&e, v), "硝材 N-SK16 がカタログにありません（面 1）");
+    assert_eq!(fill(&e, v), "ガラス N-SK16 がカタログにありません（面 1）");
     // repeated {} in order, reordered in Japanese by name is not possible, but order is kept
     let e = entry("{} must be at most {}", "{} は {} 以下に");
     let v = matches(&e.en, "rings must be at most 50").unwrap();
@@ -129,7 +129,7 @@ fn kinds_are_translated() {
     // 注意の行: 「注意: 」を付け、中の文も訳す
     assert_eq!(
         translate("warning: removed multi-configuration row 3.t"),
-        "注意: 多重構成の行 3.t を外しました"
+        "注意: マルチコンフィグの行 3.t を外しました"
     );
     // 札（{what}）も訳す: 「state 2」→「状態 2」
     assert!(translate(

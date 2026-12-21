@@ -2,14 +2,14 @@
 """速さの見張り（bench_cli.py）で使う重い系を作る。系はリポジトリに置かず、測るたびに作業用のフォルダに書く。
 
     python3 scripts/bench_systems.py plates 80 out.zmx        # 249 面
-    python3 scripts/bench_systems.py pswitch 16 out.zmx       # 多重構成 16（450 面）
+    python3 scripts/bench_systems.py pswitch 16 out.zmx       # マルチコンフィグ 16（450 面）
     python3 scripts/bench_systems.py kind fresnel out.zmx     # 板 40 枚の表を Fresnel にした系
     python3 scripts/bench_systems.py mech 10 out.json         # 機構部品 20 個のプロジェクト
     python3 scripts/bench_systems.py blocks 16 out.json       # ブロック 123 個・状態 16 のプロジェクト（249 面）
 
 - plates N: 平行光の中に、ほぼ度数のない貼り合わせ（N-SK16 と F2、内側の面だけ曲面）を N 組並べ、後ろに
   Cooke トリプレット（tests/refs/A0）。面数は 3N + 9
-- pswitch K: plates 7 のブロック（29 面）を K 個並べ、構成 k はブロック k だけを使う多重構成（IGNR と STPS）
+- pswitch K: plates 7 のブロック（29 面）を K 個並べ、構成 k はブロック k だけを使うマルチコンフィグ（IGNR と STPS）
 - kind KIND [M]: 平行光の中に N-BK7 の板を M 枚（表 = KIND の面、裏 = 平面）、後ろに Cooke トリプレット。
   空気中に置く種類（paraxial・coordbrk・jones）は板の間に入れる
 - mech N: 弱いレンズ N 枚にそれぞれ鏡筒（TUBE-25-30）とケージ板（CP-30）を付けたプロジェクト

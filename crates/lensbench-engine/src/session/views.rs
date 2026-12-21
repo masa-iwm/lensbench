@@ -38,7 +38,7 @@ pub struct UnitView {
     pub disp: Option<f64>,
 }
 
-/// 多重構成の表（config_table の結果）
+/// マルチコンフィグの表（config_table の結果）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigTable {
     /// 構成の数（表が無ければ 1）
@@ -46,7 +46,7 @@ pub struct ConfigTable {
     /// 今の構成（1 始まり）
     pub active: usize,
     pub rows: Vec<ConfigRow>,
-    /// .zmx の多重構成の数（.zmx でなければ 1）と、読んだ構成
+    /// .zmx のマルチコンフィグの数（.zmx でなければ 1）と、読んだ構成
     pub zmx_cfgs: usize,
     pub zmx_cfg: usize,
 }
@@ -63,7 +63,7 @@ impl Default for ConfigTable {
     }
 }
 
-/// 多重構成の表の行
+/// マルチコンフィグの表の行
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ConfigRow {
     /// パラメータの名前（set と同じ: `3.t`・`G1.shift` など）
@@ -265,7 +265,7 @@ pub struct SolutionView {
 pub struct GlassView {
     /// 置き換えた面（置き換えた順）
     pub changes: Vec<GlassChangeView>,
-    /// 置き換える面ごとの最後の材料 (面, 名前)。多重構成では最初の構成の材料
+    /// 置き換える面ごとの最後の材料 (面, 名前)。マルチコンフィグでは最初の構成の材料
     pub materials: Vec<(usize, String)>,
     /// 最後の材料が構成で違う面の、構成ごとの材料 (面, 名前の並び)。無ければ省く
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -124,7 +124,7 @@
           "description": "材料を変える",
           "properties": {
             "material": {
-              "description": "材料の名前（硝材・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）",
+              "description": "材料の名前（ガラス・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）",
               "type": "string"
             },
             "op": {
@@ -631,7 +631,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の数",
+          "description": "マルチコンフィグの数",
           "properties": {
             "n": {
               "description": "構成の数（1 以上）",
@@ -652,7 +652,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の表の行（パラメータの構成ごとの値）",
+          "description": "マルチコンフィグの表の行（パラメータの構成ごとの値）",
           "properties": {
             "op": {
               "const": "set_config_row",
@@ -679,7 +679,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の表の材料の行（param は `N.material`、構成ごとの材料の名前）",
+          "description": "マルチコンフィグの表の材料の行（param は `N.material`、構成ごとの材料の名前）",
           "properties": {
             "names": {
               "description": "構成ごとの材料の名前（構成 1 から順に）",
@@ -706,7 +706,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）",
+          "description": "マルチコンフィグの表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）",
           "properties": {
             "names": {
               "description": "構成ごとの膜の名前（構成 1 から順に、空は膜なし）",
@@ -733,7 +733,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の表に行を足す（どの構成も今の値）",
+          "description": "マルチコンフィグの表に行を足す（どの構成も今の値）",
           "properties": {
             "op": {
               "const": "add_config_row",
@@ -752,7 +752,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "多重構成の表の行を外す",
+          "description": "マルチコンフィグの表の行を外す",
           "properties": {
             "op": {
               "const": "remove_config_row",

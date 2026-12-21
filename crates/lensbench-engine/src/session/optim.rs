@@ -110,7 +110,7 @@ impl Session {
 }
 
 /// 構成（.zmx の構成番号か、プロジェクトの状態の名前）の系。読み込んだ系と同じ構成なら読み込んだ系（set・edit の後）。
-/// .zmx で多重構成の表を読めていれば読み込んだ系の表から（変更が入ったまま）。ほかは読んだときのファイル src から読み、
+/// .zmx でマルチコンフィグの表を読めていれば読み込んだ系の表から（変更が入ったまま）。ほかは読んだときのファイル src から読み、
 /// 読み込んだ後の変更を当てる
 pub(super) fn config_system(
     b: &Value,
@@ -195,7 +195,7 @@ fn face_spans(
 /// vars・merit・terms・reference・rings・iters・jac と、configs（構成の番号か状態の名前の並び。省けば読み込んだ系だけ。
 /// 項・変数の構成の番号はこの並びの順）・apply（最適化した値を読み込んだ系に set する。読み込んだ系の構成に効く変数だけ）。
 /// starts（2 以上で大域の探索）・seed・keep・spread、hammer（Hammer）、glass（ガラスの置き換え）と best_asphere（非球面にする面の探索）も。apply はガラスの置き換えの材料も当てる
-/// （選んだ硝材が読み込んだ系のガラスの表にあるときだけ。無ければ何も当てず notes に書く）
+/// （選んだガラスが読み込んだ系のガラスの表にあるときだけ。無ければ何も当てず notes に書く）
 ///
 /// 同じプロセスからは [`optimize_progress`] で進み具合を読み、[`optimize_cancel`] で止められる
 #[doc(hidden)]
@@ -277,7 +277,7 @@ pub fn optimize(
         .iter()
         .map(|v| cur_idx.is_some_and(|c| v.configs.as_ref().is_none_or(|cs| cs.contains(&c))))
         .collect();
-    // 置き換えた面の最後の材料（置き換えの記録のある面。同じ硝材でも dn・disp を 0 にしたものを含む）。材料が構成で
+    // 置き換えた面の最後の材料（置き換えの記録のある面。同じガラスでも dn・disp を 0 にしたものを含む）。材料が構成で
     // 違う面は、読み込んだ系の構成（無ければ最初の構成）の材料
     let mat_idx = cur_idx.unwrap_or(0);
     let glass_changes: Vec<(usize, String)> = run
@@ -318,9 +318,9 @@ pub fn optimize(
             .filter(|(_, &a)| a)
             .map(|((v, &x), _)| (v.param, x))
             .collect();
-        // 置き換えた硝材は読み込んだ系のガラスの表に同じものがあるときだけ当てられる（別のカタログから選んだときは当てない）
+        // 置き換えたガラスは読み込んだ系のガラスの表に同じものがあるときだけ当てられる（別のカタログから選んだときは当てない）
         let mut missing: Vec<&str> = Vec::new();
-        // 最後の材料（構成ごとのものも）のうち置き換えで入れた硝材
+        // 最後の材料（構成ごとのものも）のうち置き換えで入れたガラス
         let finals: Vec<&str> = run
             .glass
             .iter()
@@ -351,7 +351,7 @@ pub fn optimize(
             use lensbench_project::edit_spec::{EditOp, Num, Ref};
             let mut ops = Vec::new();
             for (j, m) in &glass_changes {
-                // 多重構成の表に面の材料の行があれば、その行の置き換えた構成の欄を書き換える（面の表の材料は行が上書きする）
+                // マルチコンフィグの表に面の材料の行があれば、その行の置き換えた構成の欄を書き換える（面の表の材料は行が上書きする）
                 let row = cur.configs().and_then(|c| {
                     c.rows
                         .iter()

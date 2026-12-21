@@ -67,7 +67,7 @@ impl Core {
             .collect();
         let lead = view.lead_stop;
         let live = view.span_ids();
-        // 面の上書きの印は要素の基本の上書き（状態の上書きは多重構成の表）
+        // 面の上書きの印は要素の基本の上書き（状態の上書きはマルチコンフィグの表）
         let base_edits = |k: usize| view.base_edits(k).to_vec();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
@@ -242,7 +242,7 @@ impl Core {
         let _ = self.apply_mc_edits();
     }
 
-    /// 多重構成の表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
+    /// マルチコンフィグの表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
     /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;

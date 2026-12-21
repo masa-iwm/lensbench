@@ -183,7 +183,7 @@ pub struct Prescription {
     /// 面・玉の縁・機構部品の仕上げ（散乱・光を通さない面の反射率。非順次の追跡）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finishes: Vec<lensbench_core::scatter::Finish>,
-    /// 多重構成の表
+    /// マルチコンフィグの表
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configs: Option<Configs>,
     /// 使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash

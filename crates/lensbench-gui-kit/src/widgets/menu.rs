@@ -1,7 +1,7 @@
 //! メニュー・右クリックの欄・浮かせた一覧の共通の部品。どれも窓に入らなければ縦に送る（Web 版の低い窓で下の項目が
 //! 選べなかった）。GUI のメニューは `ui.menu_button`・`Response::context_menu` を直に呼ばず、ここの [`menu_button`]・
 //! [`context_menu`]・[`scroll`] を使う（`public/clippy.toml`・根の `clippy.toml` の `disallowed-methods` で止める）。
-//! キーボード（Shift+F10）で開く右クリックの欄（レンズデータ・多重構成で共通）もここ。中身は右クリックと同じ関数で描き、
+//! キーボード（Shift+F10）で開く右クリックの欄（レンズデータ・マルチコンフィグで共通）もここ。中身は右クリックと同じ関数で描き、
 //! 選んだ・Esc・外のクリックで閉じる
 
 use egui::{Id, InnerResponse, IntoAtoms, Key, Pos2, Response, Ui};

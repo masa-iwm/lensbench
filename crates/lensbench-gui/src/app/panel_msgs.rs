@@ -36,11 +36,11 @@ impl Core {
                     );
                     return;
                 }
-                // 置き換えた硝材を先に（値の変更が面の並びを作り直す前に）
+                // 置き換えたガラスを先に（値の変更が面の並びを作り直す前に）
                 let cfgs = self.d.p.opt.run_configs.clone();
                 let glasses = op::result_glass_configs(&r, cfgs.len());
                 if !glasses.is_empty() {
-                    // 材料を当てられなければ値も当てない（硝材を替えずに、替えた前提の値だけ入るのを防ぐ）
+                    // 材料を当てられなければ値も当てない（ガラスを替えずに、替えた前提の値だけ入るのを防ぐ）
                     let Some(undo) =
                         self.apply_glass(&glasses, &cfgs, self.d.p.opt.glass_states_only)
                     else {

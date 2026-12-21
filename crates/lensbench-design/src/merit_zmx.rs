@@ -42,14 +42,14 @@ pub struct ZmxSys {
     pub glass: Vec<bool>,
     /// 回転対称か（でなければ X の向きの EFLX・CARD は読まない。lensbench の近軸追跡は Y-Z 面）
     pub symmetric: bool,
-    /// 主波長が多重構成で変わるか（変われば EFFL・PIMH などの波長は主波長と同じ番号でも番号のまま読む。
+    /// 主波長がマルチコンフィグで変わるか（変われば EFFL・PIMH などの波長は主波長と同じ番号でも番号のまま読む。
     /// OpticStudio は Wave 0 を置いたときの主波長の番号にして保存する）
     pub primary_varies: bool,
     /// 波長の数（SPCH の Maxw 0 は最後の波長。0 なら分からない）
     pub waves: usize,
     /// 視野が角度か（グリッド歪曲の係数 ABCD・DISA は角の tan での微分で長さ。高さの視野では長さの比で単位がない）
     pub angle_field: bool,
-    /// 多重構成の表の行（MCOV などの Op# の順、[`MeritFunction::mce`]）。[`terms_from_zmx`] が評価関数から入れる
+    /// マルチコンフィグの表の行（MCOV などの Op# の順、[`MeritFunction::mce`]）。[`terms_from_zmx`] が評価関数から入れる
     pub mce: Vec<(String, i64, i64)>,
     /// 構成の数（ZTHI は構成をまたぐ項で、すべての構成を使う）
     pub configs: usize,
@@ -542,7 +542,7 @@ fn kind_of(
                 // 面の後のガラスの相対価格・熱膨張係数（カタログの OD・ED の行、空気は 0。OpticStudio 26.1 で実測）
                 "GCOS" => ("cost", None),
                 "GTCE" => ("tce", None),
-                // 面の TCE（レンズデータの列。硝材の面でも面の値で、OpticStudio 26.1 の実測で硝材の面は 0）
+                // 面の TCE（レンズデータの列。ガラスの面でも面の値で、OpticStudio 26.1 の実測でガラスの面は 0）
                 _ => ("surf_tce", None),
             };
             m.insert("type".into(), json!("surface"));
@@ -796,7 +796,7 @@ fn kind_of(
         }
         // RELI・EFNO: Int1 標本、Int2 波長（0 は波長 1。OpticStudio 26.1 で実測）、Data1 視野の番号、Data2 偏光（0 だけ）。
         // 標本は読まず lensbench の既定（瞳の縁 128 点）
-        // MCOV・MCOG・MCOL: Int1 の多重構成の行（Op#）の、構成 Int2（Cfg#）の値。lensbench は構成 Cfg# の系のパラメータの
+        // MCOV・MCOG・MCOL: Int1 のマルチコンフィグの行（Op#）の、構成 Int2（Cfg#）の値。lensbench は構成 Cfg# の系のパラメータの
         // param の項（MCOG・MCOL は min・max）
         "MCOV" | "MCOG" | "MCOL" => {
             let k = int(INT1)?;

@@ -356,7 +356,7 @@ pub(crate) enum Kind {
     Analysis(AnaCfg),
     /// 面の表（Lens Data 風）
     LensData,
-    /// 多重構成の表（Multi-Configuration Editor 風）
+    /// マルチコンフィグの表（Multi-Configuration Editor 風）
     MultiConfig,
     /// 最適化
     Optimize,
@@ -732,7 +732,7 @@ impl Preset {
         let ana = |c: &str| Kind::Analysis(AnaCfg::new(c));
         match self {
             Preset::Analysis => {
-                // 左: 系（カタログはタブ）、中央上: レイアウト図、中央下: レンズデータ（多重構成はタブ）、
+                // 左: 系（カタログはタブ）、中央上: レイアウト図、中央下: レンズデータ（マルチコンフィグはタブ）、
                 // 右上: スポット、右下: MTF（波面はタブ）
                 let lay = pane(Kind::Layout);
                 let mut dock = DockState::new(vec![lay]);

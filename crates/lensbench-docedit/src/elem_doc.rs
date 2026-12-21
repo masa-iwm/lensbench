@@ -314,7 +314,7 @@ fn one_shift(map: &[Option<usize>]) -> Option<Option<(usize, bool)>> {
     ok.then_some(Some((at, false)))
 }
 
-/// 状態でやめられる要素の値（多重構成の表の行）
+/// 状態でやめられる要素の値（マルチコンフィグの表の行）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElemItem {
     /// 偏心・傾き（鏡は傾きか折り返しの角度）
@@ -385,7 +385,7 @@ impl ElemDoc {
     }
 }
 
-/// 状態 n の、要素 id と後の空気の値・その要素への多重構成のピックアップをやめる操作
+/// 状態 n の、要素 id と後の空気の値・その要素へのマルチコンフィグのピックアップをやめる操作
 fn clear_ops(p: &Project, n: &str, id: &str) -> Vec<DocOp> {
     let Some(s) = p.states.iter().find(|s| s.name == n) else {
         return Vec::new();

@@ -24,7 +24,7 @@ pub struct LayoutReq {
     pub color: Option<String>,
     /// 機構部品を取った STEP の詳しい形で描く
     pub mech_detail: bool,
-    /// 重ねる構成（.zmx の多重構成・プロジェクトの状態・BS の経路。カンマ区切りか "all"）
+    /// 重ねる構成（.zmx のマルチコンフィグ・プロジェクトの状態・BS の経路。カンマ区切りか "all"）
     pub cfgs: Option<String>,
     pub states: Option<String>,
     pub beam_paths: Option<String>,
@@ -229,8 +229,8 @@ impl LayoutExportReq {
 
 /// 断面図（YZ）の図形と、玉・群・面の位置（GUI のレイアウト図）。座標は [z, y] mm（大域座標）
 ///
-/// `cfgs`・`states`・`paths`（並びか "all"）を与えると、その構成（.zmx の多重構成・プロジェクトの状態・BS の経路）を
-/// 重ねる。構成 k は `offset` [dx, dy, dz] の k 倍ずらす。.zmx の多重構成は読み込んだ系の表から（読み込んだ後の変更
+/// `cfgs`・`states`・`paths`（並びか "all"）を与えると、その構成（.zmx のマルチコンフィグ・プロジェクトの状態・BS の経路）を
+/// 重ねる。構成 k は `offset` [dx, dy, dz] の k 倍ずらす。.zmx のマルチコンフィグは読み込んだ系の表から（読み込んだ後の変更
 /// set・edit が入る）。プロジェクトの別の状態・経路は読んだときのファイルから展開し、読み込んだ後の変更を当てる
 /// （構成で値の違うパラメータの set は当てずに `notes` に書く）。`surfaces`・`units` は読み込んだ系のもの
 #[doc(hidden)]
@@ -397,7 +397,7 @@ pub fn configs(sess: &Session) -> Result<Value, RpcErr> {
         let n = if kind == lensbench_project::open::FileKind::SystemFile {
             1
         } else if let Some(t) = &sys.configs {
-            // 多重構成の表を読めていれば表の構成の数（読み込んだ後に set_config_count で変えたものも）
+            // マルチコンフィグの表を読めていれば表の構成の数（読み込んだ後に set_config_count で変えたものも）
             t.n
         } else {
             // 読み込んだときのファイルの中身から（読み直さない）

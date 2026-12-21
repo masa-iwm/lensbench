@@ -135,7 +135,7 @@ pub(crate) struct Current {
     log: Vec<Change>,
 }
 
-/// 読み込んだ .zmx の今の構成（多重構成の表があれば表の今の構成。set_config で替えたものも）
+/// 読み込んだ .zmx の今の構成（マルチコンフィグの表があれば表の今の構成。set_config で替えたものも）
 fn active_cfg(cur: &System, spec: &LoadSpec) -> usize {
     cur.configs.as_ref().map_or(spec.cfg, |t| t.active)
 }
@@ -1241,7 +1241,7 @@ fn is_zmx(f: &Path) -> bool {
     f.extension().is_some_and(|x| x.eq_ignore_ascii_case("zmx"))
 }
 
-/// .zmx の多重構成を、表（set_config_count・set_config_row・set_config の edit の操作）にする
+/// .zmx のマルチコンフィグを、表（set_config_count・set_config_row・set_config の edit の操作）にする
 fn config_diff(spec: &LoadSpec, src: &Source) -> Result<Value, RpcErr> {
     use lensbench_core::param::{Kind, Param};
     if !is_zmx(&spec.file) {

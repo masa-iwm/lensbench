@@ -1,5 +1,5 @@
-//! ガラスの置き換え: モデルガラスで最適化した色消しのトリプレットが実在の硝材の組（凸に低分散・凹に高分散）になること、
-//! dn・disp を変数にした硝材から寄せる経路、実在の硝材を入れ替えて比べる経路、設定の誤り。
+//! ガラスの置き換え: モデルガラスで最適化した色消しのトリプレットが実在のガラスの組（凸に低分散・凹に高分散）になること、
+//! dn・disp を変数にしたガラスから寄せる経路、実在のガラスを入れ替えて比べる経路、設定の誤り。
 
 fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -60,7 +60,7 @@ fn glass_name(s: &System, j: usize) -> String {
 
 #[test]
 fn model_glass_triplet_becomes_real_glasses() {
-    // 硝材をモデルガラスに替える（凸 2 枚は低分散、凹 1 枚は高分散。どれも実在の硝材からずらした値）
+    // ガラスをモデルガラスに替える（凸 2 枚は低分散、凹 1 枚は高分散。どれも実在のガラスからずらした値）
     let mut s = load("A0");
     s.set_material(1, "1.64,58").unwrap();
     s.set_material(3, "1.60,38").unwrap();
@@ -94,7 +94,7 @@ fn model_glass_triplet_becomes_real_glasses() {
             "{c:?}"
         );
     }
-    // 実在の硝材でも、モデルガラスの性能に近い（色消しが保たれる）
+    // 実在のガラスでも、モデルガラスの性能に近い（色消しが保たれる）
     assert!(
         r.result.merit < 1.5 * m.merit,
         "{} vs model {}",
@@ -112,7 +112,7 @@ fn model_glass_triplet_becomes_real_glasses() {
 
 #[test]
 fn index_offset_variables_snap_to_a_real_glass() {
-    // 凹の硝材 F2 に dn・disp を変数にして最適化してから、近い実在の硝材へ寄せる
+    // 凹のガラス F2 に dn・disp を変数にして最適化してから、近い実在のガラスへ寄せる
     let s = load("A0");
     let mut p = problem(s);
     p.add_var("3.dn").unwrap().lo = -0.05;
@@ -188,7 +188,7 @@ fn glass_sub_checks() {
     assert!(g.contains_key("F2"));
 }
 
-/// 候補の表の硝材 name に相対価格・耐性・状態を付ける
+/// 候補の表のガラス name に相対価格・耐性・状態を付ける
 fn tag(o: &mut GlassSubOpts, name: &str, cost: f64, cr: f64, status: u8) {
     let mut g = (*o.glasses).clone();
     let x = g.get_mut(name).unwrap();
@@ -217,7 +217,7 @@ fn filter_excludes_names_status_cost_and_resistance() {
     let mut o = opts(vec![3], &["SCHOTT"]);
     o.candidates = 1;
     let first = substitute(&pm, &x, &o).unwrap().changes[0].to.clone();
-    // 名前で除くと別の硝材になる（大文字小文字は問わない）
+    // 名前で除くと別のガラスになる（大文字小文字は問わない）
     let mut f = o.clone();
     f.filter.exclude = vec![first.to_lowercase()];
     let second = substitute(&pm, &x, &f).unwrap().changes[0].to.clone();
@@ -227,7 +227,7 @@ fn filter_excludes_names_status_cost_and_resistance() {
     assert_eq!(substitute(&pm, &x, &f).unwrap().changes[0].to, second);
     f.filter.exclude = vec![format!("{first}@OHARA")];
     assert_eq!(substitute(&pm, &x, &f).unwrap().changes[0].to, first);
-    // 状態: 廃止にした硝材は「標準・推奨」だけなら選ばない。状態の無い硝材は除かない
+    // 状態: 廃止にしたガラスは「標準・推奨」だけなら選ばない。状態の無いガラスは除かない
     let mut g = o.clone();
     tag(&mut g, &first, 1.0, 1.0, 2);
     g.filter.status = Some(vec![0, 1]);
@@ -269,7 +269,7 @@ fn filter_excludes_names_status_cost_and_resistance() {
 }
 
 /// 値の無い性質の扱い（OpticStudio 2026 R1.01 のガラス置換のテンプレートの実測）: 既定は除かず、
-/// 除く設定では上限を入れた性質に値の無い硝材を除く。相対価格・CR・SR・AR・PR の 0 は値なし、FR の 0 は等級
+/// 除く設定では上限を入れた性質に値の無いガラスを除く。相対価格・CR・SR・AR・PR の 0 は値なし、FR の 0 は等級
 #[test]
 fn incomplete_data_and_glass_template() {
     use lensbench_core::glass::GlassProps;
@@ -353,7 +353,7 @@ fn incomplete_data_and_glass_template() {
 
 #[test]
 fn glass_failing_the_filter_is_always_replaced() {
-    // 実在の硝材の面は良くなるときだけ入れ替えるが、絞り込みに合わない硝材（ここでは除く一覧の F2）は必ず置き換える
+    // 実在のガラスの面は良くなるときだけ入れ替えるが、絞り込みに合わないガラス（ここでは除く一覧の F2）は必ず置き換える
     let s = load("A0");
     let p = problem(s);
     let m = dls(&p, &DlsOpts::default()).unwrap();
@@ -369,12 +369,12 @@ fn glass_failing_the_filter_is_always_replaced() {
 
 #[test]
 fn catalog_no_substitute_mark_does_not_force_replacement() {
-    // カタログの置き換えから除く印は「候補にしない」だけ。今の硝材 F2 に印があっても、利用者の絞り込みに合っていれば
+    // カタログの置き換えから除く印は「候補にしない」だけ。今のガラス F2 に印があっても、利用者の絞り込みに合っていれば
     // 強制の置き換えにはならず、良くなるときだけ入れ替える
     let s = load("A0");
     let p = problem(s);
     let m = dls(&p, &DlsOpts::default()).unwrap();
-    // 印は系の表（今の硝材を見る）と候補の表の両方の F2 に付ける
+    // 印は系の表（今のガラスを見る）と候補の表の両方の F2 に付ける
     let systems: Vec<_> = m
         .systems
         .iter()
@@ -416,7 +416,7 @@ fn closeness_steps_and_dpgf() {
     let mut o = opts(vec![3], &["SCHOTT"]);
     o.candidates = 1;
     let a = substitute(&pm, &x, &o).unwrap().changes[0].clone();
-    // vd をほとんど見ない刻みなら nd の最も近い硝材
+    // vd をほとんど見ない刻みなら nd の最も近いガラス
     o.closeness = Closeness {
         nd_step: 0.01,
         vd_step: 1e6,
@@ -432,7 +432,7 @@ fn closeness_steps_and_dpgf() {
         ..Default::default()
     };
     assert!(substitute(&pm, &x, &o).is_err());
-    // ΔPgF の刻みは候補の ΔPgF を見る: 最初に選んだ硝材だけ ΔPgF を大きくすると、細かい刻みでは選ばれない
+    // ΔPgF の刻みは候補の ΔPgF を見る: 最初に選んだガラスだけ ΔPgF を大きくすると、細かい刻みでは選ばれない
     let mut gl = (*o.glasses).clone();
     let g = gl.get_mut(&a.to).unwrap();
     g.props = Some(lensbench_core::glass::GlassProps {
@@ -448,7 +448,7 @@ fn closeness_steps_and_dpgf() {
 
 #[test]
 fn configs_with_different_materials_are_substituted_separately() {
-    // 構成 2 だけ面 3 をモデルガラス（多重構成の材料の行に当たる）。構成 1 の F2 は良くなるときだけ入れ替え、
+    // 構成 2 だけ面 3 をモデルガラス（マルチコンフィグの材料の行に当たる）。構成 1 の F2 は良くなるときだけ入れ替え、
     // 構成 2 のモデルガラスは必ず置き換える。それぞれの組の構成だけに入る
     let s1 = load("A0");
     let mut s2 = s1.clone();
@@ -472,7 +472,7 @@ fn configs_with_different_materials_are_substituted_separately() {
     assert_eq!(c2[0].from, "1.7,30");
     let out = &r.problem.configs;
     assert_eq!(glass_name(&out[1], 3), c2[0].to);
-    // 構成 1 は F2 のままか、構成 1 だけの置き換えの硝材
+    // 構成 1 は F2 のままか、構成 1 だけの置き換えのガラス
     let m1 = glass_name(&out[0], 3);
     match r.changes.iter().find(|c| c.configs == Some(vec![0])) {
         Some(c) => assert_eq!(m1, c.to),

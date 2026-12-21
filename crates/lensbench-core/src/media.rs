@@ -127,7 +127,7 @@ impl Prescription {
         Ok((nd, vd, dpgf))
     }
 
-    /// 面 j の後の媒質の、波長 lams [µm] での屈折率（硝材の nd・vd のずれ dnd・dvd 込み、dn・disp をかける前）。
+    /// 面 j の後の媒質の、波長 lams [µm] での屈折率（ガラスの nd・vd のずれ dnd・dvd 込み、dn・disp をかける前）。
     /// 鏡・座標ブレークは None（前の媒質）
     pub fn surface_medium_index_at(&self, j: usize, lams: &[f64]) -> Result<Option<Vec<f64>>> {
         medium_index_at(self, j, lams)

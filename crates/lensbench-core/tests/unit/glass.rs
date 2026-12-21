@@ -162,7 +162,10 @@ fn xct01_unreadable_catalog_reason_reaches_missing_glass_error() {
     // 日本語の表示: 添え書き（{why}）まで訳す
     crate::unit::i18n::ja();
     let ja = lensbench_core::i18n::translate(e.strip_prefix("invalid: ").unwrap_or(&e));
-    assert!(ja.contains("硝材 G（面 1）がカタログにありません"), "{ja}");
+    assert!(
+        ja.contains("ガラス G（面 1）がカタログにありません"),
+        "{ja}"
+    );
     assert!(
         ja.contains("（見つからない・読めなかったカタログ: BADCAT"),
         "{ja}"

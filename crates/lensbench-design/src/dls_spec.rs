@@ -489,7 +489,7 @@ pub struct OptimizeParams {
     /// Hammer（省けばしない）: 局所の最適化か大域の探索の後に、良い解の変数を大きく振っては詰めることを繰り返す
     /// （[`lensbench_optim::hammer`]）。seed・keep・spread はこの設定と共通
     pub hammer: Option<HammerParams>,
-    /// ガラスの置き換え（省けばしない）。最適化（大域の探索・Hammer）の後に、面の硝材をカタログの硝材から選ぶ
+    /// ガラスの置き換え（省けばしない）。最適化（大域の探索・Hammer）の後に、面のガラスをカタログのガラスから選ぶ
     pub glass: Option<GlassParams>,
     /// どの面を非球面にするかの探索（省けばしない）。すべての最適化の後に、面ごとに偶数次非球面にして並べる
     /// （[`lensbench_optim::asphere`]。結果の系は変えない）
@@ -570,9 +570,9 @@ pub struct GlassParams {
     /// 面を一巡する回数の上限
     #[schemars(extend("x-min" = 1))]
     pub passes: usize,
-    /// 候補の相対価格の上限（AGF の OD の 1 番目。値の無い硝材は除かない）
+    /// 候補の相対価格の上限（AGF の OD の 1 番目。値の無いガラスは除かない）
     pub max_cost: Option<f64>,
-    /// 候補の耐候性 CR の等級の上限（AGF の OD の 2 番目。値の無い硝材は除かない）
+    /// 候補の耐候性 CR の等級の上限（AGF の OD の 2 番目。値の無いガラスは除かない）
     pub max_cr: Option<f64>,
     /// 耐汚染性 FR の等級の上限（OD の 3 番目）
     pub max_fr: Option<f64>,
@@ -582,13 +582,13 @@ pub struct GlassParams {
     pub max_ar: Option<f64>,
     /// 耐リン酸塩性 PR の等級の上限（OD の 6 番目）
     pub max_pr: Option<f64>,
-    /// 使ってよいカタログの状態（"standard"・"preferred"・"obsolete"・"special"・"melt"。空ならすべて。状態の無い硝材は除かない）
+    /// 使ってよいカタログの状態（"standard"・"preferred"・"obsolete"・"special"・"melt"。空ならすべて。状態の無いガラスは除かない）
     #[serde(deserialize_with = "seq")]
     pub status: Vec<String>,
-    /// 候補から除く硝材の名前（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）
+    /// 候補から除くガラスの名前（大文字小文字は問わない。`名前@カタログ` ならそのカタログのものだけ）
     #[serde(deserialize_with = "seq")]
     pub exclude: Vec<String>,
-    /// 上限を入れた性質に値の無い硝材を除く（OpticStudio の Exclude Glasses With Incomplete Data。相対価格・CR・SR・AR・PR の
+    /// 上限を入れた性質に値の無いガラスを除く（OpticStudio の Exclude Glasses With Incomplete Data。相対価格・CR・SR・AR・PR の
     /// 0 も値なし、FR の 0 は等級）
     pub exclude_incomplete: bool,
     /// 近さ (Δnd / nd_step)² + (Δvd / vd_step)² の nd の刻み
@@ -629,7 +629,7 @@ impl GlassParams {
         })
     }
 
-    /// 系 s での候補の絞り込み: 絞り込みの欄（上限・状態・除く名前・値の無い硝材を除く）を何も書いていなければ、系の
+    /// 系 s での候補の絞り込み: 絞り込みの欄（上限・状態・除く名前・値の無いガラスを除く）を何も書いていなければ、系の
     /// ガラス置換のテンプレート（.zmx の GSTD、使う設定のとき）。書いていればその欄だけ
     pub fn filter_for(&self, s: &lensbench_core::System) -> Result<crate::glass_sub::GlassFilter> {
         let f = self.filter()?;

@@ -610,7 +610,7 @@ pub fn focus(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<O
         return Ok(None);
     }
     // 着く光線の向き: 像面の前の最後の面の後の向き（像面の前の媒質での向き）。追跡の結果と像面の記録の向きは像面の
-    // 後ろの媒質へ屈折した後で、像が硝子の中にあると曲率が n 倍に見える
+    // 後ろの媒質へ屈折した後で、像がガラスの中にあると曲率が n 倍に見える
     let img = s.image();
     let fr = s.frames();
     let Some((irec, ifr)) = t

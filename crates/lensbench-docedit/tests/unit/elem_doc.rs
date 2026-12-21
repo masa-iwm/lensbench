@@ -265,7 +265,7 @@ fn coordinate_break_references_follow_row_changes() {
     ex.check();
 }
 
-/// 要素の設定の窓で取り込みの前の群を消すと（欄の ✖）、後ろの群を番号で指すピックアップと多重構成の表の行も
+/// 要素の設定の窓で取り込みの前の群を消すと（欄の ✖）、後ろの群を番号で指すピックアップとマルチコンフィグの表の行も
 /// 1 つ前へ付け替わる（群の id で指す状態の値はそのまま）
 #[test]
 fn removing_an_import_group_renumbers_its_references() {

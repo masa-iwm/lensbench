@@ -197,7 +197,7 @@ fn catalog_glass_map_is_named() {
     );
 }
 
-/// 狭いパネルでも硝材の表の行は 1 行の高さのまま（残りの波長の列が細くなって文字が折り返し、行が高くなっていた）
+/// 狭いパネルでもガラスの表の行は 1 行の高さのまま（残りの波長の列が細くなって文字が折り返し、行が高くなっていた）
 #[test]
 fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
     let _g = serial();

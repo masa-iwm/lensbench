@@ -1,6 +1,6 @@
 //! 熱の構成を作る（OpticStudio の Make Thermal に当たる）。
 //!
-//! 温度の一覧から、多重構成の表に温度・気圧の行と、各温度での曲率・厚さ・非球面の係数・半直径・機械半径・
+//! 温度の一覧から、マルチコンフィグの表に温度・気圧の行と、各温度での曲率・厚さ・非球面の係数・半直径・機械半径・
 //! チップゾーンの行を作る。構成 1 は元の系（今の温度・気圧）で、構成 2 以降が与えた温度。屈折率は構成の温度・気圧から
 //! 材料の式で決まる（屈折率を環境に合わせる設定 [`System::adjust_index`] が切れていれば入れる。OpticStudio と同じ）。
 //!
@@ -85,7 +85,7 @@ fn sag(s: &System, j: usize, h: f64) -> f64 {
     s.surfaces[j].shape().sag(0.0, h).0
 }
 
-/// 熱の構成を作る（元の系が多重構成なら、構成 base の系を元にし、表はその系の値で作り直す）
+/// 熱の構成を作る（元の系がマルチコンフィグなら、構成 base の系を元にし、表はその系の値で作り直す）
 pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Thermal> {
     if spec.temps.is_empty() {
         invalid!("give one or more temperatures");
@@ -302,7 +302,7 @@ fn asph_exponent(t: SurfType, i: usize) -> Option<f64> {
     }
 }
 
-/// 熱の構成で伸び縮みさせられない面 j のパラメータの注意（OpticStudio は伸び縮みさせるが、lensbench の多重構成の表に置けないもの）
+/// 熱の構成で伸び縮みさせられない面 j のパラメータの注意（OpticStudio は伸び縮みさせるが、lensbench のマルチコンフィグの表に置けないもの）
 fn unscaled(d: &Surface, j: usize) -> Option<String> {
     Some(match d.typ() {
         SurfType::Toroidal => format!(

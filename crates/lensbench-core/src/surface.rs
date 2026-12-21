@@ -208,7 +208,7 @@ pub struct Surface {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bire: Option<Bire>,
     /// 面の熱膨張係数 [1e-6/°C]（OpticStudio のレンズデータの TCE の列、.zmx の TCED。空気の面の機構の膨張に使う値で、
-    /// 光線追跡には効かない。硝材の面の TCE はカタログの値）
+    /// 光線追跡には効かない。ガラスの面の TCE はカタログの値）
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tce: f64,
     /// 固定した機械半径（OpticStudio の Mech Semi-Dia、.zmx の MEMA の固定）。None は自動。玉の半径

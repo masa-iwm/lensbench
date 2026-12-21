@@ -112,7 +112,7 @@ fn motions_go_through_document_ops() {
     ex.check();
 }
 
-/// 多重構成の表の見え方の編集（今の状態・コメント行・行の並び）とピックアップつきの構成を足す編集は、文書の操作と
+/// マルチコンフィグの表の見え方の編集（今の状態・コメント行・行の並び）とピックアップつきの構成を足す編集は、文書の操作と
 /// 見え方で当たり、期待値の文書と見え方になる。元に戻すと前の文書に戻る
 #[test]
 fn table_view_edits_match_the_expected_documents() {
@@ -220,7 +220,7 @@ fn table_view_edits_match_the_expected_documents() {
     ex.check();
 }
 
-/// レンズデータの表の「多重構成の行にする」は表の「+ 行」と同じ編集（文書の操作）で、どの状態も今の値を持つ面の行を
+/// レンズデータの表の「マルチコンフィグの行にする」は表の「+ 行」と同じ編集（文書の操作）で、どの状態も今の値を持つ面の行を
 /// 足し、元に戻せる。表の行の並びは見え方（`gui.view.mc_order`）から読む
 #[test]
 fn config_row_goes_through_the_table_edit() {

@@ -69,10 +69,10 @@ conic	コーニック
 semi-diameter	クリア半径
 stop	絞り
 ignore	無視
-glass	硝材
+glass	ガラス
 # loading, catalogs and settings
 {what} {v} must be 0 to 1	{what} {v} は 0〜1 にしてください
-glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Pass the maker catalogs with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	硝材 {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
+glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Pass the maker catalogs with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	ガラス {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 type {ty} (one of {})	種類 {ty}（{} のどれか）
 --layers {l}: expected a number of layers N or a range N..M	--layers {l}: 層の数 N か範囲 N..M を書いてください
 PARM({n}, {k}): the parameter (0 to 255) or the surface is out of range	PARM({n}, {k}): パラメータ（0〜255）か面が範囲の外です
@@ -115,7 +115,7 @@ surface {j} can't be written (1 to {img})	面 {j} は書けません（1〜{img}
 ops must be a list of operations	ops は操作の並びにしてください
 operation {} ({name}): {e}	操作 {} ({name}): {e}
 operation {}: {e}	操作 {}: {e}
-surface {j}: glass {mat} is not in the catalogs{HINT}	面 {j}: 硝材 {mat} がカタログにありません{HINT}
+surface {j}: glass {mat} is not in the catalogs{HINT}	面 {j}: ガラス {mat} がカタログにありません{HINT}
 no lens {k} ({} lenses)	レンズ {k} はありません（{} 個）
 {cfg} must be 1 or more	{cfg} は 1 以上にしてください
 {}: a folder (give a system file)	{}: フォルダ（システムのファイルを渡してください）
@@ -315,7 +315,7 @@ surface {j} index {n}	面 {j} の屈折率 {n}
 surface {j} {name} = {v}	面 {j} の {name} = {v}
 global coordinate reference surface {} ({ns} surfaces)	グローバル座標の基準面 {}（面 {ns} 個）
 {} is not a medium	{} は媒質ではありません
-no glass {m} (add catalogs: add_glasses, add_glass_catalogs)	硝材 {m} がありません（カタログを追加: add_glasses・add_glass_catalogs）
+no glass {m} (add catalogs: add_glasses, add_glass_catalogs)	ガラス {m} がありません（カタログを追加: add_glasses・add_glass_catalogs）
 surface {k}: the GRIN vertex is out of range	面 {k}: GRIN の頂点が分布の範囲の外
 surface {j}: the GRIN vertex is outside the profile range	面 {j}: GRIN の頂点が分布の範囲の外
 surface {j}: {e}	面 {j}: {e}
@@ -389,9 +389,9 @@ no row {} in the table	表に {} の行はありません
 configuration pickups go round in a loop ({k})	構成のピックアップが循環します（{k}）
 no pickup on {} configuration {k}	{} の構成 {k} のピックアップはありません
 configuration {k} (there is one configuration)	構成 {k}（構成は 1 つ）
-multi-configuration table ({} configurations, now {})	多重構成の表（構成 {}、今 {}）
-multi-configuration row {} has {} values	多重構成の行 {} の値の数 {}
-multi-configuration row {} pickup {} → {}	多重構成の行 {} のピックアップ {} → {}
+multi-configuration table ({} configurations, now {})	マルチコンフィグの表（構成 {}、今 {}）
+multi-configuration row {} has {} values	マルチコンフィグの行 {} の値の数 {}
+multi-configuration row {} pickup {} → {}	マルチコンフィグの行 {} のピックアップ {} → {}
 solve {n} needs another surface (other)	ソルブ {n} には別の面（other）が必要です
 macro number {param}	マクロの番号 {param}
 solve type {name} ({})	ソルブの種類 {name}（{}）
@@ -404,7 +404,7 @@ no lens or group named {}	名前 {} のレンズ・群がありません
 {t} is the name of a surface and of a lens or group (write unit:{t}.{k} or surf:{t}.{k})	{t} は面の名前でもレンズ・群の名前でもあります（unit:{t}.{k} か surf:{t}.{k} で指してください）
 {kind} (there are {nw} wavelengths)	{kind}（波長は {nw} 個）
 lens or group {} ({} of them)	レンズ・群 {}（{} 個）
-lens or group {unit} has no medium (glass) inside ({medium})	レンズ・群 {unit} の中に媒質（硝材）がありません（{medium}）
+lens or group {unit} has no medium (glass) inside ({medium})	レンズ・群 {unit} の中に媒質（ガラス）がありません（{medium}）
 surface {j} ({:?}) {}	面 {j}（{:?}）の {}
 surface {j} is not an even asphere ({})	面 {j} は偶数次非球面ではありません（{}）
 asphere coefficient {}	非球面の係数 {}
@@ -517,7 +517,7 @@ the angles of measured table {key} are not ascending	実測表 {key} の角度�
 not UTF-8	UTF-8 ではありません
 coating material {name} has no data	コーティングの材料 {name} にデータがありません
 coating material {name} has a positive k ({kk} at {wl} µm); write absorption as k < 0	コーティングの材料 {name} の k が正（波長 {wl} µm で {kk}）。吸収は k < 0 で書いてください
-coating material {name} is neither in the coating file nor in the glass catalogs	コーティングの材料 {name} がコーティングファイルにも硝材カタログにもありません
+coating material {name} is neither in the coating file nor in the glass catalogs	コーティングの材料 {name} がコーティングファイルにもガラスカタログにもありません
 coating table {coat} has no row for angle {a}	コーティングの表 {coat} の角度 {a} に行がありません
 coating {coat} (interface {key}): reflection coefficients need a characteristic matrix model (a measured table is transmission only)	コーティング {coat}（境界 {key}）: 反射の係数には特性行列モデルが必要です（実測表は透過だけ）
 coating {coat} (interface {key}): not in the coating file, and no measured table or model (an encrypted coating?)	コーティング {coat}（境界 {key}）: コーティングファイルになく、実測表もモデルもありません（暗号化されたコーティング？）
@@ -540,7 +540,7 @@ zmx apodization factor {g}: the Gaussian factor must be 0 or more	.zmx のアポ
 zmx apodization type {t} (0, 1 or 2)	.zmx のアポダイゼーションの種類 {t}（0・1・2）
 apodization factor {g} must be 0 or more	アポダイゼーションの係数 {g} は 0 以上
 not a number: {v}	数値ではありません: {v}
-can't read the zmx multi-configuration line: {line}	zmx の多重構成の行を読めません: {line}
+can't read the zmx multi-configuration line: {line}	zmx のマルチコンフィグの行を読めません: {line}
 surface {}: too few GARR values	面 {}: GARR の値が足りません
 zmx surface {surf}: material Offset solve (Δnd {dnd}, Δvd {dvd})	zmx の面 {surf}: 材料の Offset ソルブ（Δnd {dnd}、Δvd {dvd}）
 zmx surface {}: curvature solve {c}	zmx の面 {}: 曲率のソルブ {c}
@@ -552,7 +552,7 @@ zmx surface {}: non-sequential objects (NSOH) are not supported (a non-sequentia
 lens unit {u} (mm, cm, in, m)	レンズ単位 {u}（mm・cm・in・m）
 surface {k}: extra data in lens unit {unit}	面 {k}: レンズ単位 {unit} の拡張データ
 surface {k}: parameter pickup offset in lens unit {unit}	面 {k}: レンズ単位 {unit} のパラメータのピックアップのオフセット
-multi-configuration PRAM {p1}: bad surface or PARM number	多重構成の PRAM {p1}: 面か PARM の番号が不正
+multi-configuration PRAM {p1}: bad surface or PARM number	マルチコンフィグの PRAM {p1}: 面か PARM の番号が不正
 unit conversion of the parameters of surface type {t}	面タイプ {t} のパラメータの単位の換算
 zmx surface {n}: no macro solve name	zmx の面 {n}: マクロのソルブの名前がありません
 surface number {v}	面の番号 {v}
@@ -564,15 +564,15 @@ configurations start at 1 (0)	構成は 1 始まり（0）
 mode {mode} (sequential only)	モード {mode}（順次のみ）
 afocal image space	無焦点の像空間
 configuration {cfg} ({ncfg} in all)	構成 {cfg}（全 {ncfg}）
-multi-configuration operand {op} {p1} changes between configurations	多重構成のオペランド {op} {p1} が構成で変わります
+multi-configuration operand {op} {p1} changes between configurations	マルチコンフィグのオペランド {op} {p1} が構成で変わります
 no wavelength {i}	波長 {i} がありません
 primary wavelength {pw} (there are {nw} wavelengths)	主波長 {pw}（波長は {nw} 個）
 surface {k}: no pickup source surface {src}	面 {k}: ピックアップ元の面 {src} がありません
 surface {k}: thickness solve on the object or image surface	面 {k}: 物体面・像面の厚みのソルブ
-surface {k}: thickness solve and a multi-configuration THIC	面 {k}: 厚みのソルブと多重構成の THIC
+surface {k}: thickness solve and a multi-configuration THIC	面 {k}: 厚みのソルブとマルチコンフィグの THIC
 surface {k}: both a solve and a pickup on the thickness	面 {k}: 厚みにソルブとピックアップの両方
 surface {k}: curvature solve on the object or image surface	面 {k}: 物体面・像面の曲率のソルブ
-surface {k}: curvature solve and a multi-configuration CRVT	面 {k}: 曲率のソルブと多重構成の CRVT
+surface {k}: curvature solve and a multi-configuration CRVT	面 {k}: 曲率のソルブとマルチコンフィグの CRVT
 parameter pickups don't converge (a loop?)	パラメータのピックアップが収束しません（循環？）
 surface {k}: surface type {name}	面 {k}: 面タイプ {name}
 surface {k}: Birefringent In Mode {mode} (0 to 3)	面 {k}: Birefringent In の Mode {mode}（0〜3）
@@ -589,8 +589,8 @@ surface {k}: {nt} Cylinder Fresnel terms	面 {k}: Cylinder Fresnel の項の数 
 surface {k}: Zernike terms on a toroidal surface ({nz} terms)	面 {k}: トロイダル面の Zernike の項（{nz} 項）
 surface {k}: parameters on a standard surface	面 {k}: 標準面にパラメータ
 Jones matrix surface {k} on a curved surface	曲面の Jones 行列面 {k}
-glass {mat} (surface {k}) is not in the catalogs{why}	硝材 {mat}（面 {k}）がカタログにありません{why}
-extraordinary glass {en} of birefringent material {mat} (surface {k}) is not in the catalogs{why}	複屈折材 {mat} の異常光の硝材 {en}（面 {k}）がカタログにありません{why}
+glass {mat} (surface {k}) is not in the catalogs{why}	ガラス {mat}（面 {k}）がカタログにありません{why}
+extraordinary glass {en} of birefringent material {mat} (surface {k}) is not in the catalogs{why}	複屈折材 {mat} の異常光のガラス {en}（面 {k}）がカタログにありません{why}
 surface {k}: no conic pickup source surface {src}	面 {k}: コーニックのピックアップ元の面 {src} がありません
 conic pickups don't converge (a loop?)	コーニックのピックアップが収束しません（循環？）
 system aperture type {satp}	システムの絞りタイプ {satp}
@@ -619,7 +619,7 @@ surface {k}: too few GARR points ({} / {})	面 {k}: GARR の点が足りませ�
 surface {k}: Grid Sag interpolation {interp}	面 {k}: Grid Sag の補間 {interp}
 a field set by a condition ({c:?}) can't be written to .zmx (OpticStudio has none)	条件で定める視野（{c:?}）は .zmx に書けません（OpticStudio にありません）
 surface {k}: an index offset (dn {}, disp {}) can't be written to .zmx	面 {k}: 屈折率オフセット（dn {}、disp {}）は .zmx に書けません
-surface {k}: a glass nd or vd offset (nd {}, vd {}) can't be written to .zmx	面 {k}: 硝材の nd・vd のずれ（nd {}、vd {}）は .zmx に書けません
+surface {k}: a glass nd or vd offset (nd {}, vd {}) can't be written to .zmx	面 {k}: ガラスの nd・vd のずれ（nd {}、vd {}）は .zmx に書けません
 surface {k}: the mechanical semi-diameter pickup has an offset ({}), which can't be written to .zmx	面 {k}: 機械半径のピックアップにオフセット（{}）があり、.zmx に書けません
 surface {k}: a user-defined surface can't be written to .zmx (OpticStudio has none)	面 {k}: ユーザー定義の面は .zmx に書けません（OpticStudio にありません）
 surface {k}: a user-defined shape can't be written to .zmx (OpticStudio has none)	面 {k}: ユーザー定義の形は .zmx に書けません（OpticStudio にありません）
@@ -633,10 +633,10 @@ surface {k}: no GRIN profile	面 {k}: GRIN の分布がありません
 surface {k}: the Grid Sag Zernike terms can only be extrapolated	面 {k}: Grid Sag の Zernike の項は外挿しかありません
 surface {k}: terms of r^18 or higher	面 {k}: r^18 以上の項
 surface {k}: no Grid Sag grid	面 {k}: Grid Sag のグリッドがありません
-surface {k}: writing glass {m} that is not in the catalogs	面 {k}: カタログにない硝材 {m} のエクスポート
+surface {k}: writing glass {m} that is not in the catalogs	面 {k}: カタログにないガラス {m} のエクスポート
 coating name {k:?}: a name with spaces or non-ASCII characters can't go in a coating file	コーティングの名前 {k:?}: 空白・ASCII 以外の文字のある名前はコーティングファイルに書けません
 no system to write	エクスポートするシステムがありません
-configuration {}: systems with a multi-configuration table can't be merged	構成 {}: 多重構成の表を持つシステムはまとめられません
+configuration {}: systems with a multi-configuration table can't be merged	構成 {}: マルチコンフィグの表を持つシステムはまとめられません
 a field set by a condition can't be written to .zmx	条件で定める視野は .zmx に書けません
 configuration {} system values differ from configuration 1 ({d})	構成 {} のシステムの値が構成 1 と違います（{d}）
 the object surface differs between configurations	物体面が構成で違います
@@ -691,7 +691,7 @@ ghost: a system with a GRIN medium (surface {j})	ゴースト: GRIN の媒質（
 ghost: the image surface can only be the first reflecting surface a	ゴースト: 像面は先に反射する面 a にだけなれます
 ghost: surface {k} can't be a reflecting surface (no interface, mirror, coordinate break, etc.)	ゴースト: 面 {k} は反射する面にできません（境界のない面・ミラー・座標ブレークなど）
 {}: value {s:?} is not a number	{}: 数として読めない値 {s:?}
-{}: glass {} dispersion formula {} is not supported (1 to 13)	{}: 硝材 {} の分散式 {} は未対応（1〜13）
+{}: glass {} dispersion formula {} is not supported (1 to 13)	{}: ガラス {} の分散式 {} は未対応（1〜13）
 GRIN data count {v:?}	GRIN のデータの数 {v:?}
 too few GRD set lines ({})	GRD の組の行が足りません（{}）
 GRD header line {:?}	GRD の見出しの行 {:?}
@@ -860,8 +860,8 @@ Python surface {} gave a Jones matrix that is not finite on its grid	Python の�
 material model {name}: the range [{lo}, {hi}] µm is not a valid interval	材料のモデル {name}: 範囲 [{lo}, {hi}] µm が正しい区間ではありません
 material model {name}: the index at {wl} µm, {t} °C, {p} atm is {n} (not a positive number)	材料のモデル {name}: {wl} µm・{t} °C・{p} atm での屈折率が {n} です（正の数ではありません）
 material model {name}: the transmittance row ({wl} µm, {tr}, {th} mm) is out of range	材料のモデル {name}: 内部透過率の行（{wl} µm、{tr}、{th} mm）が範囲の外です
-glass {} is a user-defined material, but the registered material catalog {} has no {}	硝材 {} はユーザー定義の材料ですが、登録された材料のカタログ {} に {} がありません
-glass {} is a user-defined material of catalog {}, but no extension registers that catalog (install the extension that adds it)	硝材 {} はカタログ {} のユーザー定義の材料ですが、そのカタログを登録した拡張がありません（足す拡張を入れてください）
+glass {} is a user-defined material, but the registered material catalog {} has no {}	ガラス {} はユーザー定義の材料ですが、登録された材料のカタログ {} に {} がありません
+glass {} is a user-defined material of catalog {}, but no extension registers that catalog (install the extension that adds it)	ガラス {} はカタログ {} のユーザー定義の材料ですが、そのカタログを登録した拡張がありません（足す拡張を入れてください）
 coating {m} is in both coating catalogs {o} and {c}; give one of them another name	コーティング {m} がコーティングのカタログ {o} と {c} の両方にあります。どちらかの名前を変えてください
 coating name {name:?} is not allowed (empty, contains |, or is - or I.xx)	コーティングの名前 {name:?} は使えません（空、| を含む、- か I.xx）
 coating {c} has no layers	コーティング {c} に層がありません
@@ -883,7 +883,7 @@ coating {coat}: the table in the system is used; the registered coating catalog 
 coating {coat}: the registered coating catalog {} is used; {coat} in the coating file is not used	コーティング {coat}: 登録されたコーティングのカタログ {} のものを使います。コーティングファイルの {coat} は使いません
 coating {coat}: the registered coating catalog {cat} is used; the file {} in the coating folder is not used	コーティング {coat}: 登録されたコーティングのカタログ {cat} のものを使います。コーティングのフォルダのファイル {} は使いません
 {path}: no coating {coat} (the file name and the coating name inside differ)	{path}: コーティング {coat} がありません（ファイル名と中のコーティングの名前が違います）
-material catalog {c} has the name of a built-in glass catalog; give it another name	材料のカタログ {c} は同梱の硝材のカタログと同じ名前です。別の名前にしてください
+material catalog {c} has the name of a built-in glass catalog; give it another name	材料のカタログ {c} は同梱のガラスのカタログと同じ名前です。別の名前にしてください
 no user-defined shape has the number setting {n}	ユーザー定義の形に数の設定 {n} はありません
 no user-defined shape has the number setting {s}	ユーザー定義の形に数の設定 {s} はありません
 surface {j} is not a user-defined shape with the number setting {kind}	面 {j} は数の設定 {kind} を持つユーザー定義の形ではありません
@@ -941,13 +941,13 @@ the original system: {e}	元のシステム: {e}
 {cat}.AGF line {} ({what})	{cat}.AGF の {} 行目（{what}）
 {n}: shape {s}	{n}: 形 {s}
 {n}: square brackets in the description {}	{n}: 説明に角括弧 {}
-birefringent material {}: the ordinary glass {} or extraordinary glass {ename} is not in the catalogs	複屈折材 {} の常光 {} と異常光 {ename} の硝材がカタログにありません
+birefringent material {}: the ordinary glass {} or extraordinary glass {ename} is not in the catalogs	複屈折材 {} の常光 {} と異常光 {ename} のガラスがカタログにありません
 ne − no of birefringent material {} at the design wavelength {} µm is {dn}	複屈折材 {} の設計波長 {} µm の ne − no が {dn}
 write a thickness for each plate of a waveplate with 2 or more plates	板が 2 枚以上の波長板は板ごとに厚みを書いてください
 birefringent material {} plate thickness {}	複屈折材 {} の板の厚み {}
 no file name	ファイル名がありません
 surface {k}: lens unit {unit}	面 {k}: レンズ単位 {unit}
-multi-configuration PRAM {p1}: lens unit {unit}	多重構成の PRAM {p1}: レンズ単位 {unit}
+multi-configuration PRAM {p1}: lens unit {unit}	マルチコンフィグの PRAM {p1}: レンズ単位 {unit}
 zmx {key} value {}	zmx の {key} の {} 番目の値
 zmx FTYP	zmx の FTYP
 macro {name}	マクロ {name}
@@ -1027,11 +1027,11 @@ block {id}: changes to a lens with a coordinate break inside can't be baked in (
 block {id}: the number of surfaces differs from the original lens	ブロック {id}: 面の数が元のレンズと違います
 block {id} surface {k}: {e}	ブロック {id} の面 {k}: {e}
 a mirror surface can't be written	ミラーの面は書けません
-the glass after the exit of a birefringent plate goes to the entrance of the next plate of the same material with thickness 0	複屈折材の板の出口の後の硝材は、厚み 0 で同じ材料の次の板の入口へ
+the glass after the exit of a birefringent plate goes to the entrance of the next plate of the same material with thickness 0	複屈折材の板の出口の後のガラスは、厚み 0 で同じ材料の次の板の入口へ
 two birefringent plate entrances in a row (an exit is needed)	複屈折材の板の入口が続きます（出口が必要です）
 no entrance before the exit of a birefringent plate	複屈折材の板の出口の前に入口がありません
 no other surface can go between the entrance and exit of a birefringent plate	複屈折材の板の入口と出口の間にほかの面は置けません
-a surface list block holds only surfaces in air (glass goes in lenses)	面の並びのブロックは空気中の面だけ（硝材はレンズで）
+a surface list block holds only surfaces in air (glass goes in lenses)	面の並びのブロックは空気中の面だけ（ガラスはレンズで）
 a birefringent plate has no exit	複屈折材の板に出口がありません
 tilt is not supported on a birefringent waveplate	複屈折材の波長板に tilt は未対応
 a block with a mirror can't be 'kept as air'	ミラーを含むブロックは「空気で残す」にできません
@@ -1058,12 +1058,12 @@ a detector must be the last block	検出器は最後のブロックだけ
 {path}: the configuration number must be 1 or more	{path}: 構成の番号は 1 以上
 {path}: a .json system has only configuration 1	{path}: .json のシステムでは構成の番号は 1 だけ
 {}: no item {item}	{}: 項目 {item} はありません
-{item}: glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	{item}: 硝材カタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
+{item}: glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	{item}: ガラスカタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 {}: coating {k}: {e}	{}: コーティング {k}: {e}
 {}: coating {k} differs from another catalog	{}: コーティング {k} がほかのカタログと違います
 lens catalog {vendor} {part}: the catalog can't be read	レンズカタログ {vendor} {part}: カタログを読めません
 a lens needs 1 or more surfaces	レンズには面が 1 つ以上必要です
-lens surface {}: not glass after it	レンズの面 {}: 後が硝材ではありません
+lens surface {}: not glass after it	レンズの面 {}: 後がガラスではありません
 lens surface {}: the first and last surfaces of a lens can't be mirrors	レンズの面 {}: レンズの最初と最後の面はミラーにできません
 both blocks after a mirror and BS branches (a return path going into a BS branch)	ミラーの後のブロックと、BS の分岐の両方があります（復路が BS の分岐へ進む経路）
 a group with a mirror can't be moved (set shift to 0)	ミラーを含む群は動かせません（shift は 0 に）
@@ -1166,12 +1166,12 @@ more than 1024 paths	経路が 1024 より多いです
 path {q}: {e}	経路 {q}: {e}
 a BS (splitter) needs an id	BS（splitter）には id が必要です
 primary wavelength {} (there are {} wavelengths)	主波長 {}（波長は {} 個）
-glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	硝材カタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
+glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	ガラスカタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 path {}: too many letters (the BS is passed {} times)	経路 {}: 文字が多いです（BS を通るのは {} 回）
 {} stops (exactly one is needed)	絞りが {} 個（ちょうど 1 つ必要です）
 internal error: {} surfaces but {} sources	内部エラー: 面 {} 個に出どころ {} 個
-surface {j}: extraordinary glass {en} of birefringent material {} is not in the catalogs	面 {j}: 複屈折材 {} の異常光の硝材 {en} がカタログにありません
-surface {j}: glass {} is not in the catalogs	面 {j}: 硝材 {} がカタログにありません
+surface {j}: extraordinary glass {en} of birefringent material {} is not in the catalogs	面 {j}: 複屈折材 {} の異常光のガラス {en} がカタログにありません
+surface {j}: glass {} is not in the catalogs	面 {j}: ガラス {} がカタログにありません
 coating {k}: {e}	コーティング {k}: {e}
 when the fields type is solve, write the condition in solve	fields の type が solve なら solve に条件を書きます
 field condition: {e}	視野の条件: {e}
@@ -1362,14 +1362,14 @@ system file: no macro {i} for surface {}	システムファイル: 面 {} のマ
 system file: macro solve (surface {})	システムファイル: マクロのソルブ（面 {}）
 system file: range of lens or group {}	システムファイル: レンズ・群 {} の範囲
 system file: global coordinate reference surface {}	システムファイル: グローバル座標の基準面 {}
-glass catalog {} was not found{}	硝材のカタログ {} が見つかりません{}
-glass catalog {} differs from when the file was saved ({}); the values are computed from the current catalog	硝材のカタログ {} が保存したときと違います（{}）。値は今のカタログで求めます
-glass catalog {} has no hash in the system file, so its values can't be checked; the values are computed from the current catalog ({})	硝材のカタログ {} はシステムファイルに hash が無いので値を確かめられません。値は今のカタログ（{}）で求めます
-glass catalog {} was not found in the folders; the built-in catalog is used (dispersion, thermal expansion and density only; no internal transmittance). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	硝材のカタログ {} がフォルダに無いので、同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）を使います。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
-glass catalog {} differs from when the file was saved (built-in catalog); the values are computed from the built-in catalog	硝材のカタログ {} が保存したときと違います（同梱のカタログ）。値は同梱のカタログから求めます
-glass catalog {} is a material catalog registered by an extension; the file of the same name ({}) is not used	硝材のカタログ {} は拡張が登録した材料のカタログです。同じ名前のファイル（{}）は使いません
-glass {}: {} uses catalog {}, not {} of glass_catalogs; named {} in this system	硝材 {}: {} はカタログ {} のもの（glass_catalogs の {} ではない）を使います。このシステムでは {} の名前です
-no file of glass catalog {} has the same values as the system's glasses ({}); the system file records no hash for it, so the values can't be checked when it is read	硝材のカタログ {} のファイルでシステムの硝材（{}）と値が同じものが見つかりません。システムファイルに hash を書けないので、読むときに値を確かめられません
+glass catalog {} was not found{}	ガラスのカタログ {} が見つかりません{}
+glass catalog {} differs from when the file was saved ({}); the values are computed from the current catalog	ガラスのカタログ {} が保存したときと違います（{}）。値は今のカタログで求めます
+glass catalog {} has no hash in the system file, so its values can't be checked; the values are computed from the current catalog ({})	ガラスのカタログ {} はシステムファイルに hash が無いので値を確かめられません。値は今のカタログ（{}）で求めます
+glass catalog {} was not found in the folders; the built-in catalog is used (dispersion, thermal expansion and density only; no internal transmittance). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	ガラスのカタログ {} がフォルダに無いので、同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）を使います。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
+glass catalog {} differs from when the file was saved (built-in catalog); the values are computed from the built-in catalog	ガラスのカタログ {} が保存したときと違います（同梱のカタログ）。値は同梱のカタログから求めます
+glass catalog {} is a material catalog registered by an extension; the file of the same name ({}) is not used	ガラスのカタログ {} は拡張が登録した材料のカタログです。同じ名前のファイル（{}）は使いません
+glass {}: {} uses catalog {}, not {} of glass_catalogs; named {} in this system	ガラス {}: {} はカタログ {} のもの（glass_catalogs の {} ではない）を使います。このシステムでは {} の名前です
+no file of glass catalog {} has the same values as the system's glasses ({}); the system file records no hash for it, so the values can't be checked when it is read	ガラスのカタログ {} のファイルでシステムのガラス（{}）と値が同じものが見つかりません。システムファイルに hash を書けないので、読むときに値を確かめられません
 wavelengths: no wavelength	wavelengths: 波長がありません
 primary: {} ({nw} wavelengths)	primary: {}（波長 {nw}）
 surfaces: too few surfaces ({ns})	surfaces: 面が少なすぎます（{ns}）
@@ -1477,7 +1477,7 @@ params must be an object	params はオブジェクトにしてください
 cmd (the analysis name) is needed	cmd（解析の名前）が必要です
 {cmd} is not an analyze analysis (use method {})	{cmd} は analyze の解析ではありません（メソッド {} で）
 config_diff is only for .zmx systems	config_diff は .zmx のシステムだけに使えます
-this .zmx has no multiple configurations	この .zmx は多重構成ではありません
+this .zmx has no multiple configurations	この .zmx はマルチコンフィグではありません
 configuration {k}	構成 {k}
 the configurations have different numbers of surfaces (no table)	構成で面の数が違います（表にできません）
 {k} must be <f8	{k} は <f8 にしてください
@@ -1686,7 +1686,7 @@ no coating model could be made	作れたコーティングのモデルがあり�
 {}: number on line {}	{}: {} 行目の数値
 {}: polarization {x} (s, p, avg)	{}: 偏光 {x}（s・p・avg）
 {}: quantity {x} (R, T)	{}: 量 {x}（R・T）
-material {name} is neither in the coating file nor in the glass catalogs	材料 {name} がコーティングファイルにも硝材カタログにもありません
+material {name} is neither in the coating file nor in the glass catalogs	材料 {name} がコーティングファイルにもガラスカタログにもありません
 can't be fitted	フィッティングできません
 configuration {cfg}	構成 {cfg}
 state {st}	状態 {st}
@@ -1843,7 +1843,7 @@ removed the pickup of surface {} {:?} (from surface {} {:?})	面 {} の {:?} の
 removed the curvature solve of surface {} ({:?})	面 {} の曲率のソルブ（{:?}）を外しました
 removed the thickness solve of surface {} ({:?})	面 {} の厚みのソルブ（{:?}）を外しました
 removed lens or group {} (its surfaces are gone)	レンズ・群 {} を外しました（面が無くなりました）
-removed multi-configuration row {}	多重構成の行 {} を外しました
+removed multi-configuration row {}	マルチコンフィグの行 {} を外しました
 removed mechanical part {} (its surface {j} was deleted)	機構部品 {} を外しました（置く面 {j} を削除しました）
 the global coordinate reference surface {j} was deleted, so it is now surface 1	グローバル座標の基準面 {j} を削除したので面 1 にしました
 .zmx system line GFAC {} (pupil apodization) is not used because the system is read as catalog lenses	.zmx のシステムの行 GFAC {}（瞳のアポダイゼーション）はカタログのレンズとして読むので使いません
@@ -1853,8 +1853,8 @@ the input polarization needs finite Jx, Jy and phases, not both Jx and Jy 0	入�
 .zmx system line {k} {} was skipped	.zmx のシステムの行 {k} {} を読まずに飛ばしました
 zmx surface {}: line {k} was skipped (an old .zmx without indentation)	zmx の面 {}: 行 {k} を読まずに飛ばしました（字下げのない古い .zmx）
 can't read the merit function line	メリットファンクションの行を読めません
-the .zmx is written from configuration 1; the multi-configuration table keeps the values read	.zmx は構成 1 から書きます。多重構成の表は読んだ値のままです
-the merit function rows of configurations 2 and later were not written (the .zmx has no multi-configuration table)	メリットファンクションの構成 2 以降の行は書きませんでした（.zmx に多重構成の表がありません）
+the .zmx is written from configuration 1; the multi-configuration table keeps the values read	.zmx は構成 1 から書きます。マルチコンフィグの表は読んだ値のままです
+the merit function rows of configurations 2 and later were not written (the .zmx has no multi-configuration table)	メリットファンクションの構成 2 以降の行は書きませんでした（.zmx にマルチコンフィグの表がありません）
 the merit function rows read from the .zmx are not written to --out (its lens unit is not mm)	.zmx から読んだメリットファンクションの行は --out に書きません（レンズ単位が mm ではありません）
 zmx line {} ({}): field {} must be an integer ({v})	zmx の {} 行目（{}）: 欄 {} は整数にしてください（{v}）
 zmx line {} ({})	zmx の {} 行目（{}）
@@ -1935,26 +1935,26 @@ no field	視野がありません
 OpticStudio needs a field number here (not a normalized field)	OpticStudio ではここに視野の番号が要ります（正規化視野は使えません）
 only a ZPL macro given by number can be written as ZPLM	番号で指定した ZPL マクロだけ ZPLM として書けます
 {t} terms have no OpticStudio operand	{t} の項に当たる OpticStudio のオペランドはありません
-only configuration {cfg} (of {ncfg}) of the multi-configuration was read ({why} can't be expressed in the multi-configuration table)	多重構成は構成 {cfg}（全 {ncfg}）だけを読みました（{why} が多重構成の表で表せません）
+only configuration {cfg} (of {ncfg}) of the multi-configuration was read ({why} can't be expressed in the multi-configuration table)	マルチコンフィグは構成 {cfg}（全 {ncfg}）だけを読みました（{why} がマルチコンフィグの表で表せません）
 zmx surface {j}: Birefringent In Mode {mode}: the optical path along the extraordinary ray is counted from its wave vector (n(θ) cos ρ per ray length); OpticStudio counts no per ray length, so OPL and OPD differ from OpticStudio	zmx の面 {j}: Birefringent In の Mode {mode}: 異常光の道の光路長は波数ベクトルから数えます（光線の長さあたり n(θ) cos ρ）。OpticStudio は光線の長さあたり no で数えるので、光路長・OPD は OpticStudio と違います
 zmx surface {j}: Birefringent In Mode {mode}: the crystal axis is tilted from the surface normal, so the retardance differs from OpticStudio, which adds 2π no t (1/cos ρ − 1)/λ for the walk-off	zmx の面 {j}: Birefringent In の Mode {mode}: 結晶軸が面の法線から傾いているので、位相差は OpticStudio と違います（OpticStudio は walk-off の分として 2π no t (1/cos ρ − 1)/λ を足します）
 removed macro solve {name} of surface {} and fixed the saved value: can't solve it again ({e})	面 {} のマクロのソルブ {name} を外して、保存された値で固定しました: 解き直せません（{e}）
 surface {k} material {} ({}): wavelength {l} µm is outside the dispersion formula range {lo} to {hi} µm (the formula is extended)	面 {k} の材料 {}（{}）: 波長 {l} µm が分散式の範囲 {lo}〜{hi} µm の外（式を延ばして計算）
 {what}: the phase changes by up to {step:.2} rad between neighboring pupil samples (pupil grid {np}); above π/2 the value depends on the pupil grid (increase the pupil grid)	{what}: 瞳の隣り合う標本の位相差が最大 {step:.2} rad（瞳のグリッド {np}）。π/2 を超えると値が瞳のグリッドで変わります（瞳のグリッドを増やしてください）
 {what}: the image grid holds {:.1} % of the light; the grid does not cover the PSF (increase the image grid or spacing)	{what}: 像のグリッドに入った光量が全体の {:.1} %。グリッドが PSF を覆えていません（像のグリッド・間隔を増やしてください）
-the multi-configuration table of a system with moved lenses or groups can't be written to .zmx (the surface numbers change)	レンズ・群を動かしたシステムの多重構成の表は .zmx に書けません（面の番号が変わります）
-multi-configuration row {} can't be written to .zmx	多重構成の行 {} は .zmx に書けません
-only the values of the configuration pickups of multi-configuration row {} were written	多重構成の行 {} の構成のピックアップは値だけ書きました
-multi-configuration row {} configuration {}: {why}	多重構成の行 {} の構成 {}: {why}
-multi-configuration row {} {} configuration {}: the configuration pickup from row {} {} was read as its value	多重構成の行 {} {} の構成 {}: 行 {} {} からの構成のピックアップは値として読みました
-multi-configuration row {op} {p1} configuration {c}: the configuration pickup from a row below or a later configuration was read as its value (OpticStudio reads it as fixed)	多重構成の行 {op} {p1} の構成 {c}: 下の行・後の構成からの構成のピックアップは値として読みました（OpticStudio も固定として読みます）
+the multi-configuration table of a system with moved lenses or groups can't be written to .zmx (the surface numbers change)	レンズ・群を動かしたシステムのマルチコンフィグの表は .zmx に書けません（面の番号が変わります）
+multi-configuration row {} can't be written to .zmx	マルチコンフィグの行 {} は .zmx に書けません
+only the values of the configuration pickups of multi-configuration row {} were written	マルチコンフィグの行 {} の構成のピックアップは値だけ書きました
+multi-configuration row {} configuration {}: {why}	マルチコンフィグの行 {} の構成 {}: {why}
+multi-configuration row {} {} configuration {}: the configuration pickup from row {} {} was read as its value	マルチコンフィグの行 {} {} の構成 {}: 行 {} {} からの構成のピックアップは値として読みました
+multi-configuration row {op} {p1} configuration {c}: the configuration pickup from a row below or a later configuration was read as its value (OpticStudio reads it as fixed)	マルチコンフィグの行 {op} {p1} の構成 {c}: 下の行・後の構成からの構成のピックアップは値として読みました（OpticStudio も固定として読みます）
 the solve of kind {t} (a thermal pickup or another one) was read as its value	種類 {t} のソルブ（熱のピックアップなど）は値として読みました
-multi-configuration row {op} {p1}: surface {k} has no solve or pickup it sets (OpticStudio does not use it either); not kept in the table	多重構成の行 {op} {p1}: 面 {k} には、この行が設定するソルブ・ピックアップがありません（OpticStudio も使いません）。表には入れません
+multi-configuration row {op} {p1}: surface {k} has no solve or pickup it sets (OpticStudio does not use it either); not kept in the table	マルチコンフィグの行 {op} {p1}: 面 {k} には、この行が設定するソルブ・ピックアップがありません（OpticStudio も使いません）。表には入れません
 lens and group moves were written as coordinate breaks (the surface numbers change)	レンズ・群の動きは座標ブレークに展開して書きました（面の番号が変わります）
 the {what} pickup of surface {} (from surface {}) can't be written to .zmx, so only the value was written	面 {} の{what}のピックアップ（元の面 {}）は .zmx に書けないので値だけ書きました
 {} mechanical parts can't be written to .zmx (they don't clip rays: mech_clip is false)	機構部品 {} 個は .zmx に書けません（mech_clip が false で、機構部品でケラレとしない設定です）
 the bores of the mechanical parts were written as circular apertures on dummy surfaces at their ends (the surface numbers change)	機構部品の穴は、両端のダミー面の円形開口として書きました（面の番号が変わります）
-{} mechanical parts were not written (a multi-configuration system)	機構部品 {} 個は書きませんでした（多重構成のシステム）
+{} mechanical parts were not written (a multi-configuration system)	機構部品 {} 個は書きませんでした（マルチコンフィグのシステム）
 the bore end {} of mechanical part {} was not written (no surface gap along the part axis holds it)	穴の端 {}（機構部品 {}）は書きませんでした（部品の軸に沿う面の間隔に入りません）
 the bore end {} of mechanical part {} was not written (it lies in more than one surface gap)	穴の端 {}（機構部品 {}）は書きませんでした（2 つ以上の面の間隔に入ります）
 the bore end {} of mechanical part {} was not written (it lies on the vertex of a surface that crosses its plane)	穴の端 {}（機構部品 {}）は書きませんでした（端の平面を横切る面の頂点の上にあります）
@@ -2035,10 +2035,10 @@ Trace every pupil sample of the FFT PSF, encircled energy, line spread and image
 Write the system	システムをエクスポート
 A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied)	拡張子 .json ならシステムファイル（欠けのない lensbench の形式）、.zmx なら .zmx。読むのは .zmx・プロジェクト・システムファイル（--state・--cfg を当てたシステム）
 A .zmx file, or a project file (.json) built from blocks	.zmx ファイル、またはブロックで組んだプロジェクトファイル（.json）
-Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)	硝材カタログを探すフォルダ（複数可。LENSBENCH_GLASSCAT も使う）
+Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)	ガラスカタログを探すフォルダ（複数可。LENSBENCH_GLASSCAT も使う）
 Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)	プロジェクトファイルのカタログレンズ（"vendor"・"part"）を探すレンズカタログ（.zmx のファイル、または .zmx を入れたフォルダ。メーカーはフォルダの名前、型番はファイル名。複数可）
-Multi-configuration number (from 1)	多重構成の番号（1 始まり）
-State name of a project file (.json) (like a multi-configuration)	プロジェクトファイル（.json）の状態の名前（多重構成に当たる）
+Multi-configuration number (from 1)	マルチコンフィグの番号（1 始まり）
+State name of a project file (.json) (like a multi-configuration)	プロジェクトファイル（.json）の状態の名前（マルチコンフィグに当たる）
 Beam splitter path of a project file (T and R in the order the BSs are passed, e.g. TR; if omitted, the project's path and each BS's arm)	プロジェクトファイルのビームスプリッターの経路（BS を通る順の T・R、例 TR。省略でプロジェクトの path・各 BS の arm）
 Output JSON	JSON で出力する
 Print JSON	JSON で出す
@@ -2048,16 +2048,16 @@ a macro solve can't be solved (strict macros): {e}	解けないマクロのソ�
 {n} macro solves can't be solved (strict macros); the first: {e}	解けないマクロのソルブが {n} 個あります（厳密な読込）。最初のもの: {e}
 File to write (.json or .zmx)	エクスポートするファイル（.json か .zmx）
 Make thermal configurations (OpticStudio's Make Thermal)	熱の構成を作る（OpticStudio の Make Thermal）
-Configuration 1 is the system as it is, and one configuration is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the multi-configuration table to --out (.json or .zmx)	構成 1 は今のシステムで、--temps の温度ごとに構成を 1 つ足す。足した構成の温度・気圧と、硝材と空気の間隔（面の TCE の列）の線膨張係数で伸び縮みさせた曲率・厚み・非球面係数・大きさを多重構成の表に書き、--out（.json か .zmx）にエクスポートする
+Configuration 1 is the system as it is, and one configuration is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the multi-configuration table to --out (.json or .zmx)	構成 1 は今のシステムで、--temps の温度ごとに構成を 1 つ足す。足した構成の温度・気圧と、ガラスと空気の間隔（面の TCE の列）の線膨張係数で伸び縮みさせた曲率・厚み・非球面係数・大きさをマルチコンフィグの表に書き、--out（.json か .zmx）にエクスポートする
 Temperatures of the added configurations [°C] (comma-separated)	足す構成の温度 [°C]（カンマ区切り）
 Pressures of the added configurations [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)	足す構成の気圧 [atm]（カンマ区切り、温度と同じ数。省くとシステムの気圧）
 Write the system to .zmx (an expanded project, etc.)	システムを .zmx にエクスポート（プロジェクトの展開など）
-Read a multi-configuration .zmx whose configurations are the arms of a cube BS as a project with a BS and beams	腕ごとの構成の多重構成の .zmx を、キューブの BS と光束のプロジェクトとして読む
+Read a multi-configuration .zmx whose configurations are the arms of a cube BS as a project with a BS and beams	腕ごとの構成のマルチコンフィグの .zmx を、キューブの BS と光束のプロジェクトとして読む
 Each configuration goes into the cube, out through one arm to a mirror, back along the same surfaces (written out in the .zmx) and out of the cube (the form `zmx --beam-paths` writes, or one with the arms ignored per configuration). The arms become BS branches ending in a mirror that sends the light back, and configuration k becomes beam C<k> (state "Config k")	各構成は、キューブに入り、片方の腕からミラーへ出て、同じ面を戻り（.zmx に書き並べたもの）、キューブを出る（`zmx --beam-paths` で出力したもの、または構成ごとに腕を無視した形）。腕は往路を戻るミラーで終わる BS の分岐に、構成 k は光束 C<k>（状態 "Config k"）になる
 .zmx configurations (from 1, comma-separated, all for every one)	.zmx の構成（1 始まり、カンマ区切り、all で全部）
 Project file to write (.json)	エクスポートするプロジェクトのファイル（.json）
-With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)	--beam-paths・--states・--cfgs で、構成ごとに 1 構成の多重構成の .zmx にまとめる（BS の経路ごとなど。面の並びが違う分は IGNR で無視する）
-.zmx multi-configurations (from 1, comma-separated, all for every one)	.zmx の多重構成（1 始まり、カンマ区切り、all で全部）
+With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)	--beam-paths・--states・--cfgs で、構成ごとに 1 構成のマルチコンフィグの .zmx にまとめる（BS の経路ごとなど。面の並びが違う分は IGNR で無視する）
+.zmx multi-configurations (from 1, comma-separated, all for every one)	.zmx のマルチコンフィグ（1 始まり、カンマ区切り、all で全部）
 Project states (comma-separated names, all for every one)	プロジェクトの状態（名前のカンマ区切り、all で全部）
 Beam splitter paths (comma-separated strings of T and R, all for every possible path)	ビームスプリッターの経路（T・R の文字列のカンマ区切り、all でとれる経路の全部）
 Project beams (comma-separated names, all for every beam not marked analyze: false)	プロジェクトの光束（名前のカンマ区切り、all で analyze: false でない光束の全部）
@@ -2090,7 +2090,7 @@ even asphere parameter {n} (1 to 8)	偶数次非球面のパラメータ {n}（1
 a pivot past a coordinate break in the range is not supported	範囲の座標ブレークより後ろを回転の中心にすることにはまだ対応していません
 roll surface {int3} (Int3, one of surfaces {a} to {b})	転がりの面 {int3}（Int3。面 {a}〜{b} のどれか）
 a tolerance on one configuration of {} (only files with one configuration are supported)	{} 個の構成のうち 1 つの公差（構成が 1 つのファイルだけ対応）
-multi-configuration operand {op} (THIC, CRVT, CONN, SDIA, MIND, MABB and even asphere PRAM are supported)	多重構成の演算子 {op}（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM に対応）
+multi-configuration operand {op} (THIC, CRVT, CONN, SDIA, MIND, MABB and even asphere PRAM are supported)	マルチコンフィグの演算子 {op}（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM に対応）
 roll surface {c} for a TIR (the first or last surface, {a} or {b})	TIR の転がりの面 {c}（最初か最後の面 {a}・{b}）
 roll surface {c} is plane (no center of curvature)	転がりの面 {c} が平面です（曲率中心がありません）
 surface {o} (semi-diameter {h}, radius {ro}) for a TIR, or concentric surfaces	TIR の面 {o}（クリア半径 {h}、曲率半径 {ro}）か、同心の面
@@ -2117,7 +2117,7 @@ File to write the system of the trial with the worst merit (after compensation) 
 CSV file to write the compensators of each trial to (with the merit and the size of the x and y tilt pair [arcmin])	試行ごとのコンペンセータ（とメリットファンクション・チルトの x・y の組の大きさ [分]）をエクスポート CSV ファイル
 Zoom trajectory	ズーム軌跡
 Solve the group positions (--var) for each state (the project's states or the .zmx configurations). The merit is the image RMS (all fields, all wavelengths) and the --efl and --pmag targets. --steps follows the path between states by continuation	状態（プロジェクトの states か .zmx の構成）ごとに群の位置（--var）を解く。メリットファンクションは像の RMS（全視野・多色）と、 --efl・--pmag の目標。--steps で状態の間を継続法でたどる
-.zmx (each multi-configuration is a state) or a project file (.json, states are the states)	.zmx（多重構成の各構成が状態）か、プロジェクトファイル（.json、states が状態）
+.zmx (each multi-configuration is a state) or a project file (.json, states are the states)	.zmx（マルチコンフィグの各構成が状態）か、プロジェクトファイル（.json、states が状態）
 States, comma-separated (state names for a project, configuration numbers for .zmx). All if omitted	状態（プロジェクトなら状態の名前、.zmx なら構成の番号）をカンマで並べる。省くとすべて
 Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:20"). More than one allowed. Replaces the parameters of design.zoom	状態ごとに解くパラメータ（"G2.shift"・"7.t"、範囲は "G2.shift=-5:20"）。複数可。design.zoom の解くパラメータを置き換える
 Focal length targets per state (comma-separated, one per state; "-" for no target)	状態ごとの焦点距離の目標（カンマで、状態の数だけ。"-" は目標なし）
@@ -2150,19 +2150,19 @@ Save a lens or block to a user catalog (JSON) (the file is created if missing)	�
 User catalog file	ユーザーカタログのファイル
 Description of the item	製品の説明
 STEP files to measure (.step, .stp)	測る STEP ファイル（.step・.stp）
-Diameter of the element the part holds [mm], as a hint for the optical axis. If the bores on the axis of the largest circle have none from 0.5 mm below to 2.6 mm above it, measure again on a fitting bore wall parallel to that axis with its center inside that circle (nearest the axis first), or, if none fits, on one perpendicular to that axis passing within its radius (a holder on a post, also tried when every bore on that axis is thinner than 0.8 times the element), then on a fitting bore wall parallel to that axis outside that circle (the largest circle belongs to another part such as an adjuster), and if no axis has one, on the axis of the largest circle the outer surface of retaining rings or a cell, a bore wall drawn as a B-spline, or bumps locating the edge of the element, and take the held diameter from the fitting bores. With the hint the part is a holder, so separate coaxial solids without a bore (knobs, screws, sample optics) are not read as glass. A filter wheel drawn with its housing (a solid with three or more evenly spaced bores fitting the element around the axis of the largest circle, and a parallel bore at the same distance in another solid) is measured on the axis of that housing bore, with the wheel turned so that its nearest bore lies on it. A bore fitting the element whose axis is at most 0.5 mm off the axis of the largest circle (a pocket shifted toward the set screw) is read on that axis when the parallel bore would change the outer diameter	部品が保持する光学素子の径 [mm]（光軸の手がかり）。最大の円の軸の穴に、この径の 0.5 mm 下から 2.6 mm 上までの穴が無ければ、その軸に平行で中心がその円の中にある合う内壁の円柱（軸に近い順）を光軸にして測り直し（合うものが無ければ、その軸に直交しその円の半径以内を通る合う内壁。ポストの上のホルダーで、その軸の穴がどれも光学素子の径の 0.8 倍より細いときも試す。それでも無ければ、その軸に平行でその円の外にある合う内壁。最大の円が調整ねじなど別の部品の円のとき。どの軸にも無ければ、最大の円の軸で止め輪・セルの外側の面、B スプラインで描いた内壁、光学素子の縁を受ける凸部）、保持径も合う穴から取る。手がかりがあれば光学素子を保持する部品なので、穴の無い別の同軸の立体（つまみ・ねじ・光学素子のサンプル）を硝材と読まない。ハウジングと組んだフィルタホイール（最大の円の軸のまわりに等間隔に並ぶ、光学素子の径に合う穴が 3 つ以上ある立体と、ほかの立体の同じ距離にある平行な穴）は、ハウジングの穴の軸で、ホイールをいちばん近い穴がそこに来るように回して測る。光学素子に合う穴の軸が最大の円の軸から 0.5 mm 以内なら（止めねじの側へずらした座ぐり）、平行な穴の軸で測ると外径が変わるときは最大の円の軸の穴に読む
+Diameter of the element the part holds [mm], as a hint for the optical axis. If the bores on the axis of the largest circle have none from 0.5 mm below to 2.6 mm above it, measure again on a fitting bore wall parallel to that axis with its center inside that circle (nearest the axis first), or, if none fits, on one perpendicular to that axis passing within its radius (a holder on a post, also tried when every bore on that axis is thinner than 0.8 times the element), then on a fitting bore wall parallel to that axis outside that circle (the largest circle belongs to another part such as an adjuster), and if no axis has one, on the axis of the largest circle the outer surface of retaining rings or a cell, a bore wall drawn as a B-spline, or bumps locating the edge of the element, and take the held diameter from the fitting bores. With the hint the part is a holder, so separate coaxial solids without a bore (knobs, screws, sample optics) are not read as glass. A filter wheel drawn with its housing (a solid with three or more evenly spaced bores fitting the element around the axis of the largest circle, and a parallel bore at the same distance in another solid) is measured on the axis of that housing bore, with the wheel turned so that its nearest bore lies on it. A bore fitting the element whose axis is at most 0.5 mm off the axis of the largest circle (a pocket shifted toward the set screw) is read on that axis when the parallel bore would change the outer diameter	部品が保持する光学素子の径 [mm]（光軸の手がかり）。最大の円の軸の穴に、この径の 0.5 mm 下から 2.6 mm 上までの穴が無ければ、その軸に平行で中心がその円の中にある合う内壁の円柱（軸に近い順）を光軸にして測り直し（合うものが無ければ、その軸に直交しその円の半径以内を通る合う内壁。ポストの上のホルダーで、その軸の穴がどれも光学素子の径の 0.8 倍より細いときも試す。それでも無ければ、その軸に平行でその円の外にある合う内壁。最大の円が調整ねじなど別の部品の円のとき。どの軸にも無ければ、最大の円の軸で止め輪・セルの外側の面、B スプラインで描いた内壁、光学素子の縁を受ける凸部）、保持径も合う穴から取る。手がかりがあれば光学素子を保持する部品なので、穴の無い別の同軸の立体（つまみ・ねじ・光学素子のサンプル）をガラスと読まない。ハウジングと組んだフィルタホイール（最大の円の軸のまわりに等間隔に並ぶ、光学素子の径に合う穴が 3 つ以上ある立体と、ほかの立体の同じ距離にある平行な穴）は、ハウジングの穴の軸で、ホイールをいちばん近い穴がそこに来るように回して測る。光学素子に合う穴の軸が最大の円の軸から 0.5 mm 以内なら（止めねじの側へずらした座ぐり）、平行な穴の軸で測ると外径が変わるときは最大の円の軸の穴に読む
 Item name	項目の名前
 Name of the item	製品の名前
 A .zmx or project file to take the lens from (with --lens), or a project file (with --block)	レンズを取る .zmx かプロジェクトファイル（--lens と）、またはプロジェクトファイル（--block と）
 Lens number (from 1, counting only lenses; the .zmx or project split in lens mode)	レンズの番号（1 始まり、レンズだけを数える。.zmx・プロジェクトをレンズモードで分けたもの）
 Project block ids (two give the range between them in the top-level list; surface table changes in the blocks' surface_edits are baked in)	プロジェクトのブロックの id（2 つ渡すと最上位の並びのその間の範囲。ブロックの surface_edits（面の表の変更）は焼き込む）
 Lens catalogs to search for the project's catalog lenses (same as info, etc.)	プロジェクトのカタログレンズを探すレンズカタログ（info などと同じ）
-.zmx multi-configuration number	.zmx の多重構成の番号
+.zmx multi-configuration number	.zmx のマルチコンフィグの番号
 Replace an item of the same name	同じ名前の項目を置き換える
 Search catalog items	カタログの製品を探す
 Filter the items of lens catalogs (ZMF, .zmx, lensbench .json) by kind, maker, words and specs. Specs are the items' `specs` in .json plus those added by `overlay` and `url_template` in a .json of the same maker (efl, diameter and thickness can also be compared with the listed values)	レンズカタログ（ZMF・.zmx・lensbench 形式の .json）の製品を、種類・メーカー・語・仕様で絞り込む。仕様は .json の製品の `specs` と、同じメーカーの .json の `overlay`・`url_template` で追加したもの（efl・diameter・thickness は一覧の値でも比べられる）
 Lens catalogs (files or folders, more than one allowed)	レンズカタログ（ファイル・フォルダ、複数可）
-Folders to search for glass catalogs (used to find lens focal lengths)	硝材カタログを探すフォルダ（レンズの焦点距離を求めるのに使う）
+Folders to search for glass catalogs (used to find lens focal lengths)	ガラスカタログを探すフォルダ（レンズの焦点距離を求めるのに使う）
 Item kinds (lens, mirror, splitter, polarizer, waveplate, window, filter, prism, camera, source, other; more than one allowed)	製品の種類（lens・mirror・splitter・polarizer・waveplate・window・filter・prism・camera・source・other、複数可）
 Maker (contains; case, spaces and symbols are ignored)	メーカー（含む。大文字小文字・空白・記号は無視）
 Words in the part number, description, tags or specs (separated by spaces, all must be present)	型番・説明・タグ・仕様に含む語（空白で区切るとすべて含む）
@@ -2170,7 +2170,7 @@ Spec conditions (more than one allowed, all must hold): `name` (present), `name=
 Only mechanical parts (tubes, mounts, cage plates) that hold an element of diameter [mm]: holding diameter at least the diameter and no more than 0.25 mm larger	径 [mm] の光学素子が入る機構部品（チューブ・マウント・ケージプレート）だけ: 保持径が径以上、径 + 0.25 mm 以下
 List the specs with fixed names	名前の決まった仕様の一覧を出す
 Measure an item's STEP (.step, .stp)	製品の STEP（.step・.stp）を測る
-Thickness and diameter; glass and frame (`frame`) for mounted items; mechanical parts without glass (tubes, cage plates, mounts) as a whole frame (`mech`; `frame` with the bore, length, outer diameter, threads, rod spacing and the element held)	厚み・径、マウント付きの製品は硝材とマウント（`frame`）、硝材の無い機構部品（チューブ・ケージプレート・マウント）は全体をマウントとして（`mech`、`frame` に穴・長さ・外径・ねじ・ロッドの間隔・保持する光学素子）
+Thickness and diameter; glass and frame (`frame`) for mounted items; mechanical parts without glass (tubes, cage plates, mounts) as a whole frame (`mech`; `frame` with the bore, length, outer diameter, threads, rod spacing and the element held)	厚み・径、マウント付きの製品はガラスとマウント（`frame`）、ガラスの無い機構部品（チューブ・ケージプレート・マウント）は全体をマウントとして（`mech`、`frame` に穴・長さ・外径・ねじ・ロッドの間隔・保持する光学素子）
 Fetch one detailed STEP of an item from its official source (the item's `cad.step`) and put it in the cache	製品の詳しい形の STEP を公式の配布元（製品の `cad.step`）から 1 件だけ取り、キャッシュに置く
 From the second time the cache is used. The fetched STEP is measured like catalog-step and differences from the catalog's simple outline (`mech` length, outer diameter and shape) are shown	2 回目からはキャッシュを使う。取った STEP を catalog-step と同じ読み方で測り、カタログの簡易外形（`mech` の長さ・外径・外形の形）との食い違いを示す
 User catalog	ユーザーカタログ
@@ -2179,8 +2179,8 @@ List the items of a user catalog	ユーザーカタログの項目の一覧
 List the coatings of the surfaces	面のコーティングの一覧
 Interfaces (coating|medium before|medium after) of all configurations and how they are handled. Also shows the interfaces that need a measured table (encrypted coatings, etc.)	全コンフィグの境界（コーティング|前の媒質|後の媒質）と扱い。実測表が要る境界（暗号化されたコーティングなど）も示す
 .zmx file	.zmx ファイル
-A .zmx file (every multi-configuration), a project file (.json, every state) or a system file	.zmx ファイル（多重構成ごと）、プロジェクトファイル（.json、状態ごと）、またはシステムファイル
-Folders to search for glass catalogs (more than one allowed)	硝材カタログを探すフォルダ（複数可）
+A .zmx file (every multi-configuration), a project file (.json, every state) or a system file	.zmx ファイル（マルチコンフィグごと）、プロジェクトファイル（.json、状態ごと）、またはシステムファイル
+Folders to search for glass catalogs (more than one allowed)	ガラスカタログを探すフォルダ（複数可）
 Measured coating tables and models (more than one allowed; same as --coatings of ghost and the analyses)	コーティングの実測表・モデル（複数可。ghost・解析の --coatings と同じ）
 Write the layout (section or 3D) and rays	レイアウト（断面図・立体）と光線をエクスポート
 The format is chosen by the --out extension: 2D svg, png or dxf; 3D gltf, glb, obj or stl; step (stp) for CAD	形式は --out の拡張子で決める:2D は svg・png・dxf、3D は gltf・glb・obj・stl、CAD 用は step（stp）
@@ -2224,8 +2224,8 @@ Fit a multilayer to a spectral curve (reflectance, transmittance) and write an a
 The curves are CSV (columns wl_um or wl_nm, angle_deg, pol (s, p, avg), quantity (R, T), value or value_pct, weight; angle_deg, pol, quantity and weight default to 0, avg, R and 1). Put in a coating file folder, it is used by the coating name	曲線は CSV（列 wl_um か wl_nm、angle_deg、pol（s・p・avg）、quantity（R・T）、value か value_pct、weight。angle_deg・pol・quantity・weight は省けば 0・avg・R・1）。コーティングファイルのフォルダに置くとコーティングの名前で使われる
 Curve CSVs (more than one allowed)	曲線の CSV（複数可）
 Coating name (the COAT name to write)	コーティングの名前（書く COAT の名前）
-Materials (repeated from the outside, e.g. MGF2,TA2O5): MATE of a coating file, or glasses of a glass catalog	材料（外側から繰り返す順、例 MGF2,TA2O5）。コーティングファイルの MATE か、硝材カタログの硝材
-Substrate: an index, or a MATE or glass name of a coating file	基板: 屈折率の数か、コーティングファイルの MATE・硝材の名前
+Materials (repeated from the outside, e.g. MGF2,TA2O5): MATE of a coating file, or glasses of a glass catalog	材料（外側から繰り返す順、例 MGF2,TA2O5）。コーティングファイルの MATE か、ガラスカタログのガラス
+Substrate: an index, or a MATE or glass name of a coating file	基板: 屈折率の数か、コーティングファイルの MATE・ガラスの名前
 Coating files to search for materials (COATING.DAT format)	材料を探すコーティングファイル（COATING.DAT 形式）
 Numbers of layers to try (e.g. 1..12)	試す層の数（例 1..12）
 Number of starting points per number of layers	層の数ごとの初期値の数
@@ -2257,11 +2257,11 @@ Other files to watch besides the system file and the files read by the analysis 
 File to write the status of each run (run, ok, error, elapsed_ms) to (JSON)	1 回ごとの状態（run・ok・error・elapsed_ms）を書くファイル（JSON）
 Print the whole result to standard output (by default a one-line status only; the whole result if --save is not given)	結果の全体を標準出力に出す（デフォルトは 1 行の状態だけ。--save がなければ全体を出す）
 Analysis to run (after --, written as on the CLI, e.g. -- spot sys.zmx --save out.json)	実行する解析（-- の後に CLI と同じ書き方。例: -- spot sys.zmx --save out.json）
-Run a Python script without the GUI (starts an outside Python and passes glasses, coatings, thread count and output folder)	Python のスクリプトを画面なしで実行する（外の Python を起動し、硝材・コーティング・スレッド数・出力先を渡す）
+Run a Python script without the GUI (starts an outside Python and passes glasses, coatings, thread count and output folder)	Python のスクリプトを画面なしで実行する（外の Python を起動し、ガラス・コーティング・スレッド数・出力先を渡す）
 Example: lensbench run --threads 4 --out result sweep.py -- --n 100. The exit code is the script's	例: lensbench run --threads 4 --out result sweep.py -- --n 100。終了コードはスクリプトのもの
 Settings file (JSON: python, glass_dirs, coatings, threads, out, log, env). Relative paths are from this file. Arguments take precedence	設定ファイル（JSON: python・glass_dirs・coatings・threads・out・log・env）。相対パスはこのファイルから。引数で与えたものが優先する
 Python to use (if omitted, LENSBENCH_PYTHON, the virtual environment (VIRTUAL_ENV), then python3, python and py on PATH)	使う Python（省くと LENSBENCH_PYTHON、仮想環境（VIRTUAL_ENV）、PATH の python3・python・py の順）
-Folders to search for glass catalogs (more than one allowed; added before the current LENSBENCH_GLASSCAT)	硝材カタログを探すフォルダ（複数可。今の LENSBENCH_GLASSCAT の前に追加）
+Folders to search for glass catalogs (more than one allowed; added before the current LENSBENCH_GLASSCAT)	ガラスカタログを探すフォルダ（複数可。今の LENSBENCH_GLASSCAT の前に追加）
 Measured coating table and model files (more than one allowed; used when coatings= of System.load is omitted)	コーティングの実測表・モデルのファイル（複数可。System.load の coatings= を省いたときに使う）
 Output folder (created if missing; the script gets it with run_settings()["out"])	出力先のフォルダ（無ければ作る。スクリプトは run_settings()["out"] で受け取る）
 Log file (if omitted, <out>/run.log when --out is given, otherwise none)	ログのファイル（省くと --out があれば <out>/run.log、なければ書かない）
@@ -2431,12 +2431,12 @@ note_digits must be 0..{NOTE_DIGITS} (got {v})	note_digits は 0〜{NOTE_DIGITS}
 Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass	部品表: プロジェクトに置いた品（ブロックと機構部品）ごとのメーカー・型番・個数・置いた所・質量
 Power budget: the power of the project's light sources through each beam, block by block, to the sensor	光量の通し計算: プロジェクトの光源のパワーを光束ごとにブロックを追ってセンサまで
 Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all	プロジェクトファイルの光量の通し計算: 光束ごと（光束の無いプロジェクトは読み込んだシステム）に、光源（sources。光束の source か、ただ 1 つの光源）のパワー、システムの開口に入る分（光源の出方と物体側の開口から）、id を持つブロックごと（いちばん内側のブロック、往復は通るたびに別に）と像面でのパワーを、x・y の成分（その面の局所の軸）、ケラレた分、コーティング・吸収・分岐で失った分と一緒に出します。像面にセンサ（カメラ）を持つ検出器のブロックがあれば、センサの範囲（画素の大きさ × 画素数、像面の頂点が中心）に入るパワー、最大と平均の放射照度、いちばん明るい画素の毎秒の電子数（量子効率をかけてスペクトルで積分）、飽和までの露光時間、露光時間（かカメラの露光の目標＝1 回の露光でのいちばん明るい画素の電子数。これから露光時間が決まる）があればその画素の電子数も出します。検出器は BS の口の最後のブロックでもかまいません。色か偏光子の画素のグリッド（filter）を持つセンサは、色と偏光子の向きが同じ画素の組ごとに、いちばん明るい所にあるその組の画素の電子数の毎秒（偏光子は光線の場の透過軸に沿った成分を通し、直交する成分は 1/消光比）、飽和までの露光時間、露光時間での電子数も出します（cells）。同じ検出器に落ちる光束からは、干渉の山の上限（平方根の和）² も出します。analyze: false の光束は、全部がそうでなければ外します
-Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors (a catalog camera when the detector sensor refers to one), light sources taken from a catalog and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)	プロジェクトファイルの部品表: 置いた品（レンズ・ミラー・ビームスプリッター・波長板・偏光子・フィルタ・検出器（センサがカタログのカメラを引けばそのカメラ）・カタログから引いた光源・機構部品。群・ビームスプリッターの口の先・インポートしたプロジェクトの中も）ごとの種類・メーカー・型番・名前・製品ページ・個数・置いた所（ブロックの id か機構部品の名前）と、硝材の体積と密度から求めた 1 つの質量。カタログに無い品（特注のレンズ・その場で書いたミラーや部品）は出所が custom。by が placement なら置いた品ごとに 1 行で、面と大域の頂点・向きも出す。all_states で全部の状態ごとの行と、全部の状態の和集合（状態 *）の行
+Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors (a catalog camera when the detector sensor refers to one), light sources taken from a catalog and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)	プロジェクトファイルの部品表: 置いた品（レンズ・ミラー・ビームスプリッター・波長板・偏光子・フィルタ・検出器（センサがカタログのカメラを引けばそのカメラ）・カタログから引いた光源・機構部品。群・ビームスプリッターの口の先・インポートしたプロジェクトの中も）ごとの種類・メーカー・型番・名前・製品ページ・個数・置いた所（ブロックの id か機構部品の名前）と、ガラスの体積と密度から求めた 1 つの質量。カタログに無い品（特注のレンズ・その場で書いたミラーや部品）は出所が custom。by が placement なら置いた品ごとに 1 行で、面と大域の頂点・向きも出す。all_states で全部の状態ごとの行と、全部の状態の和集合（状態 *）の行
 Rows: part (one row per part with its count) or placement (one row per placed item with its global vertex and axis)	行の単位: part（品ごとに 1 行、個数つき）か placement（置いた品ごとに 1 行、大域の頂点と向きつき）
 All states: the rows of each state and of the union of all states (state *)	全部の状態: 状態ごとの行と、全部の状態の和集合（状態 *）の行
 the parts list is only for project files (.json)	部品表はプロジェクトファイル（.json）だけです
 parts list: {e}	部品表: {e}
-the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})	質量の和には、硝材のカタログに密度の無い硝材の品 {} 個を入れていません（{}）
+the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})	質量の和には、ガラスのカタログに密度の無いガラスの品 {} 個を入れていません（{}）
 the total price leaves out {unpriced} part(s) without a price	価格の和には、価格の無い品 {unpriced} 個を入れていません
 Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file	光束 1（試料）: .zmx は構成の番号（1 始まり）、プロジェクトファイルは状態か光束の名前
 Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)	光束 2（参照）: 同上。0 か ref で参照球（mode pupil だけ）
@@ -2466,7 +2466,7 @@ Also include the grid in the result (grid, index j·nx + i, row j along +y (j = 
 Find the kinks along wavelength (nodes of the dispersion tables of the coating materials) from measured tables (LBCT)	実測表（LBCT）から、波長方向の折れ目（コーティングの材料の分散表の節）を探す
 Measure the wavelength grid about 4 times finer than the grid chosen from the coating thickness	波長のグリッドはコーティングの厚みから決めたグリッドの 4 倍くらい細かくして測っておく
 Measured tables (LBCT format, more than one allowed)	実測表（LBCT 形式、複数可）
-KEYs to check (can be given more than once; by default the transmission from air and the mirror KEYs; on the glass side the residual is large at high β and detection is weak)	調べる KEY（複数回指定できる。デフォルトは空気から入る透過とミラーの KEY。硝材側は高い β の列で残差が大きく、検出が鈍い）
+KEYs to check (can be given more than once; by default the transmission from air and the mirror KEYs; on the glass side the residual is large at high β and detection is weak)	調べる KEY（複数回指定できる。デフォルトは空気から入る透過とミラーの KEY。ガラス側は高い β の列で残差が大きく、検出が鈍い）
 Make an encrypted coating model (LBCM 2) from measured tables (LBCT) taken with a set of model glasses	暗号化されたコーティングのモデル（LBCM 2）を、モデルガラスの組で測った実測表（LBCT）から作る
 Measured tables (LBCT format, more than one allowed; for the same KEY the later table is used)	実測表（LBCT 形式、複数可。同じ KEY は後の表のものを使う）
 LBCM file to write	エクスポート LBCM ファイル
@@ -2648,12 +2648,12 @@ Measured coating tables (LBCT format, more than one allowed)	コーティング�
 {name} shift	{name} 移動
 
 # catalog filling and STEP measurement notes
-glass thickness	硝材の厚み
-glass diameter	硝材の径
+glass thickness	ガラスの厚み
+glass diameter	ガラスの径
 mount thickness	マウントの厚み
 mount outer diameter	マウントの外径
 {what}: STEP {} mm, spec table {} mm (difference {} mm)	{what}: STEP {} mm、仕様表 {} mm（差 {} mm）
-the mechanical dimensions can't be measured from the STEP (it has glass, no bore, or the like)	STEP から機構部品の寸法を測れません（硝材がある・穴が無いなど）
+the mechanical dimensions can't be measured from the STEP (it has glass, no bore, or the like)	STEP から機構部品の寸法を測れません（ガラスがある・穴が無いなど）
 {what}: catalog {} mm, STEP {} mm (difference {} mm)	{what}: カタログ {} mm、STEP {} mm（差 {} mm）
 outline: catalog round, STEP round	外形: カタログ 丸、STEP 丸
 outline: catalog round, STEP square	外形: カタログ 丸、STEP 角
@@ -2662,19 +2662,19 @@ outline: catalog square, STEP square	外形: カタログ 角、STEP 角
 the spec table of the product page	製品ページの仕様表
 the STEP of the product page	製品ページの STEP
 the user input	ユーザーの入力
-no substrate glass is given, so blocks use N-BK7 instead	基板「なし」の硝材が分からないので blocks は N-BK7 で代用
-the glass of substrate "{material}" is unknown, so blocks use N-BK7 instead	基板「{material}」の硝材が分からないので blocks は N-BK7 で代用
-the glass ({} to {} mm) sticks out of the mount length {len} mm	硝材（{} 〜 {} mm）がマウントの長さ {len} mm からはみ出します
-the seat in the mount isn't in the spec table, so the glass is placed at the middle of the mount	マウントの座の位置は仕様表から分からないので、硝材をマウントの中央に置きました
+no substrate glass is given, so blocks use N-BK7 instead	基板「なし」のガラスが分からないので blocks は N-BK7 で代用
+the glass of substrate "{material}" is unknown, so blocks use N-BK7 instead	基板「{material}」のガラスが分からないので blocks は N-BK7 で代用
+the glass ({} to {} mm) sticks out of the mount length {len} mm	ガラス（{} 〜 {} mm）がマウントの長さ {len} mm からはみ出します
+the seat in the mount isn't in the spec table, so the glass is placed at the middle of the mount	マウントの座の位置は仕様表から分からないので、ガラスをマウントの中央に置きました
 split the mount from {what}: length {} mm, outer diameter {} mm, smallest inner diameter {} mm	マウントを{what}で分けました: 長さ {} mm、外径 {} mm、最小の内径 {} mm
 the thickness and diameter	厚み・径
 the thickness	厚み
 the diameter	径
 filled {what} from {e} ({checked})	{what}を{e}で補いました（{checked}）
-measured {} solids ({} glass, {} mount) placed as in the assembly	立体 {} 個（硝材 {}・マウント {}）を組立の置き方どおりに置いて測りました
-glass thickness {} mm and diameter {} mm, mount length {} mm, outer diameter {} mm and smallest inner diameter (clear aperture) {} mm, glass front {} mm from the mount end	硝材は厚み {} mm・径 {} mm、マウントは長さ {} mm・外径 {} mm・最小の内径（クリア開口）{} mm、硝材の前面はマウントの端から {} mm
-the glass and mount are one solid, so the glass is taken between the faces that block the optical axis, and its diameter is the visible one (the part hidden by the mount is unknown)	硝材とマウントが 1 つの立体なので、光軸をふさぐ面の間を硝材とし、硝材の径は見えている径（マウントに隠れた部分は分かりません）
-measured {} solids ({} with a bore) as the mount of a mechanical part without glass	硝材の無い機構部品として、立体 {} 個（穴のある立体 {}）をマウントとして測りました
+measured {} solids ({} glass, {} mount) placed as in the assembly	立体 {} 個（ガラス {}・マウント {}）を組立の置き方どおりに置いて測りました
+glass thickness {} mm and diameter {} mm, mount length {} mm, outer diameter {} mm and smallest inner diameter (clear aperture) {} mm, glass front {} mm from the mount end	ガラスは厚み {} mm・径 {} mm、マウントは長さ {} mm・外径 {} mm・最小の内径（クリア開口）{} mm、ガラスの前面はマウントの端から {} mm
+the glass and mount are one solid, so the glass is taken between the faces that block the optical axis, and its diameter is the visible one (the part hidden by the mount is unknown)	ガラスとマウントが 1 つの立体なので、光軸をふさぐ面の間をガラスとし、ガラスの径は見えている径（マウントに隠れた部分は分かりません）
+measured {} solids ({} with a bore) as the mount of a mechanical part without glass	ガラスの無い機構部品として、立体 {} 個（穴のある立体 {}）をマウントとして測りました
 length {} mm, outer diameter {} mm (side of the cage plate), rod spacing {} mm, smallest inner diameter (clear aperture) {} mm	長さ {} mm・外径 {} mm（ケージプレートの一辺）・ロッドの間隔 {} mm・最小の内径（クリア開口）{} mm
 length {} mm, outer diameter {} mm, smallest inner diameter (clear aperture) {} mm	長さ {} mm・外径 {} mm・最小の内径（クリア開口）{} mm
 inner thread {thread} (for elements of diameter {} mm)	内側のねじ {thread}（入る光学素子の径 {} mm）
@@ -2762,7 +2762,7 @@ surface {j} after a mirror: {e}	ミラーの後の面 {j}: {e}
 this surface can't be written as a mirror in a lens	この面はレンズの中のミラーとして書けません
 a surface list can't have a mirror (use a mirror block)	面の並びにはミラーを書けません（ミラーのブロックで）
 a gap filled with a medium needs a surface before it	媒質で満たす間隔の前に面が要ります
-a gap filled with {m}: the medium before it is not air (the gap after a mirror or a glass)	{m} で満たす間隔: 前の媒質が空気ではありません（ミラーや硝材の後の間隔）
+a gap filled with {m}: the medium before it is not air (the gap after a mirror or a glass)	{m} で満たす間隔: 前の媒質が空気ではありません（ミラーやガラスの後の間隔）
 the surface of a mirror can't have stop, object, image, t or medium	ミラーの surface には stop・object・image・t・medium を書けません
 the surface of a mirror needs a reflecting action	ミラーの surface には反射の働きが要ります
 the surface of a mirror can't be a coordinate break (use fold or tilt of the block)	ミラーの surface は座標ブレークにできません（ブロックの fold か tilt で）
@@ -2795,8 +2795,8 @@ only the total thickness along +y, +x, −y or −x can be written (TTVA)	書け
 term {i}: volume of surfaces {surf} to {to} (1 to {})	項 {i}: 面 {surf}〜{to} の体積（1〜{}）
 volume of surfaces {surf} to {to}: systems with mirrors are not supported yet	面 {surf}〜{to} の体積: ミラーのあるシステムにはまだ対応していません
 volume of surface {j}: elements next to ignored surfaces or coordinate breaks are not supported yet	面 {j} の体積: 無視する面・座標ブレークに接する要素にはまだ対応していません
-surface {j}: glass {name} has no density in the catalog	面 {j}: 硝材 {name} のカタログに密度がありません
-surface {j}: the material has no density (only catalog glasses)	面 {j}: 材料に密度がありません（カタログの硝材だけ）
+surface {j}: glass {name} has no density in the catalog	面 {j}: ガラス {name} のカタログに密度がありません
+surface {j}: the material has no density (only catalog glasses)	面 {j}: 材料に密度がありません（カタログのガラスだけ）
 the volume of surfaces {surf} to {to} is not finite	面 {surf}〜{to} の体積が有限ではありません
 surface term has no target (or min and max)	surface の項に target（か min・max）がありません
 cardinal term has no target (or min and max)	cardinal の項に target（か min・max）がありません
@@ -2892,29 +2892,29 @@ OPD reference {v} (0 to 3)	OPD の基準 {v}（0〜3）
 {}: surface has no aperture	{}: 面に開口がありません
 {}: the tilt and decenter after the surface reverses the one before	{}: 面の後のチルト・偏心は面の前のものを戻す設定です
 {}: aperture type {v} (0 to 2 can be set)	{}: 開口の種類 {v}（設定できるのは 0〜2）
-multi-configuration row {}: surface {j} has no aperture in the current configuration; add the row {j}.apmax to give its radius	多重構成の行 {}: 面 {j} は今の構成で開口がありません。半径を決める行 {j}.apmax を足してください
+multi-configuration row {}: surface {j} has no aperture in the current configuration; add the row {j}.apmax to give its radius	マルチコンフィグの行 {}: 面 {j} は今の構成で開口がありません。半径を決める行 {j}.apmax を足してください
 {}: surface has no circular aperture or obscuration (its radii are kept)	{}: 面に円形の開口も遮蔽もありません（その半径を使います）
 {}: a coordinate break has no surface tilt or decenter	{}: 座標ブレークには面のチルト・偏心がありません
 a solved field type has no field type number	条件で定める視野には視野の種類の番号がありません
 {}: surface has no circular aperture or obscuration	{}: 面に円形の開口も遮蔽もありません
 {}: set a material or coating row by names	{}: 材料・コーティングの行は名前で設定してください
-multi-configuration row {} configuration {k}: no name {i}	多重構成の行 {} の構成 {k}: 名前 {i} がありません
+multi-configuration row {} configuration {k}: no name {i}	マルチコンフィグの行 {} の構成 {k}: 名前 {i} がありません
 {}: a material is a name, not a number	{}: 材料は名前で、数ではありません
 {}: a coating is a name, not a number	{}: コーティングは名前で、数ではありません
 {}: surface material is not a model glass	{}: 面の材料がモデルガラスではありません
-multi-configuration row {} has names (only material and coating rows do)	多重構成の行 {} に名前があります（名前を持つのは材料・コーティングの行だけです）
+multi-configuration row {} has names (only material and coating rows do)	マルチコンフィグの行 {} に名前があります（名前を持つのは材料・コーティングの行だけです）
 {param} is not a material row	{param} は材料の行ではありません
 {param} is not a coating row	{param} はコーティングの行ではありません
 {spec}: not a material or coating row (set_config_row for numbers)	{spec}: 材料・コーティングの行ではありません（数の行は set_config_row で）
 {spec}: not a material or coating row	{spec}: 材料・コーティングの行ではありません
 {spec}: no row in the table	{spec}: 表に行がありません
-multi-configuration row {}	多重構成の行 {}
+multi-configuration row {}	マルチコンフィグの行 {}
 a semi term or a surface term with to needs min or max	semi の項と to のある surface の項には min か max が要ります
 a surface term with to has no wave, x or y	to のある surface の項に wave・x・y は書けません
 q semi goes with to (or use the semi term)	q の semi は to と一緒に使います（semi の項でも書けます）
 a surface term with to needs min or max	to のある surface の項には min か max が要ります
 term {i}: {} has no range (to)	項 {i}: {} には範囲（to）がありません
-surface {j}: glass {name} is not in the catalogs	面 {j}: 硝材 {name} がカタログにありません
+surface {j}: glass {name} is not in the catalogs	面 {j}: ガラス {name} がカタログにありません
 surface quantity {q} with to	to のある面の量 {q}
 a comment is not a term (it is skipped in a list of terms)	コメントは項ではありません（項の並びでは飛ばします）
 Grid {}	Grid {}
@@ -2946,7 +2946,7 @@ the energy reaches only {:.4} of the total, not {frac}	エネルギーは全体�
 the illumination of an afocal image space is not supported	アフォーカルの像空間の照度には対応していません
 the illumination with polarization is not supported	偏光ありの照度には対応していません
 the square wave MTF needs a positive frequency ({freq})	矩形波の MTF には正の周波数が要ります（{freq}）
-the multi-configuration operand {o} of row {k}	多重構成の行 {k} の演算子 {o}
+the multi-configuration operand {o} of row {k}	マルチコンフィグの行 {k} の演算子 {o}
 the term of a spread term must be a term with a single value	spread の項の term は 1 つの値の項にしてください
 a spread term is evaluated over all the configurations	spread の項はすべての構成で求めます
 the term of a difference term must be a term with a single value	diff の項の term は 1 つの値の項にしてください
@@ -3026,11 +3026,11 @@ temperature {t} °C	温度 {t} °C
 pressure {p} atm	気圧 {p} atm
 surface {j}: no TCE for {name} (taken as 0)	面 {j}: {name} の TCE がありません（0 とします）
 surface {j}: a model glass has no TCE (taken as 0)	面 {j}: モデルガラスには TCE がありません（0 とします）
-turned on adjust index to the environment (the glass indices follow the temperature and pressure)	屈折率を環境に合わせる設定を入れました（硝材の屈折率は温度・気圧に従います）
+turned on adjust index to the environment (the glass indices follow the temperature and pressure)	屈折率を環境に合わせる設定を入れました（ガラスの屈折率は温度・気圧に従います）
 coordinate breaks are left as they are (their thickness doesn't expand)	座標ブレークはそのままです（厚みは伸び縮みしません）
 surface {j}: the thickness can't be expanded (the sag at the semi-diameter is undefined)	面 {j}: 厚みを伸び縮みさせられません（クリア半径の矢高が決まりません）
-surface {j}: the curvature is not scaled (it can't be a configuration row of this surface type)	面 {j}: 曲率は伸び縮みさせません（この面タイプでは多重構成の行に置けません）
-surface {j}: the surface type parameters are not scaled (they can't be configuration rows of this surface type)	面 {j}: 面タイプのパラメータは伸び縮みさせません（この面タイプでは多重構成の行に置けません）
+surface {j}: the curvature is not scaled (it can't be a configuration row of this surface type)	面 {j}: 曲率は伸び縮みさせません（この面タイプではマルチコンフィグの行に置けません）
+surface {j}: the surface type parameters are not scaled (they can't be configuration rows of this surface type)	面 {j}: 面タイプのパラメータは伸び縮みさせません（この面タイプではマルチコンフィグの行に置けません）
 surface {j}: the radius of rotation and the aspheric terms of the toroidal surface are not scaled	面 {j}: トロイダル面の回転半径と非球面の係数は伸び縮みさせません
 surface {j}: the Zernike terms and their normalization radius and decenter are not scaled	面 {j}: Zernike の項と正規化半径・偏心は伸び縮みさせません
 surface {j}: the Zernike terms and the grid of the grid sag surface are not scaled	面 {j}: Grid Sag の Zernike の項とグリッドは伸び縮みさせません
@@ -3041,28 +3041,28 @@ removed the thickness solve of surface {j} (the value of the original system is 
 starts must be 1 or more	starts は 1 以上
 keep must be 1 or more	keep は 1 以上
 spread must be a positive number ({})	spread は正の数に（{}）
-surface {j}: no glass to substitute (mirror, coordinate break or GRIN)	面 {j}: 置き換える硝材がありません（ミラー・座標ブレーク・GRIN）
+surface {j}: no glass to substitute (mirror, coordinate break or GRIN)	面 {j}: 置き換えるガラスがありません（ミラー・座標ブレーク・GRIN）
 surface {j}: the medium is air	面 {j}: 媒質が空気です
-no candidate glasses: name the glass catalogs to choose from	候補の硝材がありません。選ぶ硝材カタログを指定してください
-glass catalogs not found: {}	硝材カタログが見つかりません: {}
-no candidate glasses in {}	{} に候補の硝材がありません
-no surfaces to substitute glass on	硝材を置き換える面がありません
+no candidate glasses: name the glass catalogs to choose from	候補のガラスがありません。選ぶガラスカタログを指定してください
+glass catalogs not found: {}	ガラスカタログが見つかりません: {}
+no candidate glasses in {}	{} に候補のガラスがありません
+no surfaces to substitute glass on	ガラスを置き換える面がありません
 candidates must be 1 or more	candidates は 1 以上
 passes must be 1 or more	passes は 1 以上
-surface {j} to substitute glass on (1 to {})	硝材を置き換える面 {j}（1〜{}）
+surface {j} to substitute glass on (1 to {})	ガラスを置き換える面 {j}（1〜{}）
 surface {j} given twice	面 {j} が 2 回あります
-surface {j}: no candidate glass passes the filter and covers the system wavelengths	面 {j}: 絞り込みに合い、システムの波長をすべて含む候補の硝材がありません
-surface {j}: no candidate glass could be traced and optimized	面 {j}: 追跡・最適化できる候補の硝材がありません
-the result was not applied: the substituted glasses {} are not in the system's glass catalogs (add the catalogs to the system first)	結果をシステムに当てませんでした。置き換えた硝材 {} がシステムの硝材カタログにありません（先にカタログをシステムに追加してください）
+surface {j}: no candidate glass passes the filter and covers the system wavelengths	面 {j}: 絞り込みに合い、システムの波長をすべて含む候補のガラスがありません
+surface {j}: no candidate glass could be traced and optimized	面 {j}: 追跡・最適化できる候補のガラスがありません
+the result was not applied: the substituted glasses {} are not in the system's glass catalogs (add the catalogs to the system first)	結果をシステムに当てませんでした。置き換えたガラス {} がシステムのガラスカタログにありません（先にカタログをシステムに追加してください）
 Global search: number of start points (the current values are the first). Each start is optimized locally (in parallel) and the best solutions are kept. Variables with both bounds are drawn uniformly in their range, others within ±--spread of their size. 0 or 1: local optimization only	グローバルサーチ: 始点の数（最初は今の値）。始点ごとにローカルの最適化を（並列に）かけ、良い解を残す。両側に範囲のある変数は範囲の中から一様に、ほかは大きさの ±--spread の中から選ぶ。0・1 はローカルの最適化だけ
 Global search: random seed (the same seed gives the same start points)	グローバルサーチ: 乱数シード（同じシードなら同じ始点）
 Global search: number of solutions to keep (best first; the same solution once)	グローバルサーチ: 残す解の数（良い順、同じ解は 1 つ）
 Global search: spread of variables without bounds, relative to max(|value|, typical size of the kind)	グローバルサーチ: 範囲のない変数を振る幅（max(|値|, 種類ごとの目安の大きさ) に対する比）
-Glass substitution: surfaces whose glass is chosen from catalog glasses after the optimization (comma-separated, e.g. "1,3,6"). Model glasses and surfaces with dn/disp are replaced by the nearest real glass; real glasses are swapped only when the merit improves	硝材置換: 最適化の後に硝材をカタログの硝材から選ぶ面（カンマ区切り、例 "1,3,6"）。モデルガラスと dn・disp のある面は近い実在の硝材に置き換え、実在の硝材はメリットファンクションが良くなるときだけ入れ替える
-Glass substitution: glass catalogs to choose from (e.g. SCHOTT, or SCHOTT,OHARA; more than one allowed). Default: the glasses loaded for the system	硝材置換: 選ぶ硝材カタログ（例 SCHOTT、SCHOTT,OHARA。複数可）。省けばシステムに読み込んだ硝材
-Glass substitution: candidates compared per surface (nearest in nd and vd to the current medium)	硝材置換: 面ごとに比べる候補の数（今の媒質に nd・vd の近い順）
-Glass substitution: maximum number of passes over the surfaces	硝材置換: 面を巡回する回数の上限
---glass-catalog needs --glass-surfaces (the surfaces to substitute glass on)	--glass-catalog には --glass-surfaces（硝材を置き換える面）が必要です
+Glass substitution: surfaces whose glass is chosen from catalog glasses after the optimization (comma-separated, e.g. "1,3,6"). Model glasses and surfaces with dn/disp are replaced by the nearest real glass; real glasses are swapped only when the merit improves	ガラス置換: 最適化の後にガラスをカタログのガラスから選ぶ面（カンマ区切り、例 "1,3,6"）。モデルガラスと dn・disp のある面は近い実在のガラスに置き換え、実在のガラスはメリットファンクションが良くなるときだけ入れ替える
+Glass substitution: glass catalogs to choose from (e.g. SCHOTT, or SCHOTT,OHARA; more than one allowed). Default: the glasses loaded for the system	ガラス置換: 選ぶガラスカタログ（例 SCHOTT、SCHOTT,OHARA。複数可）。省けばシステムに読み込んだガラス
+Glass substitution: candidates compared per surface (nearest in nd and vd to the current medium)	ガラス置換: 面ごとに比べる候補の数（今の媒質に nd・vd の近い順）
+Glass substitution: maximum number of passes over the surfaces	ガラス置換: 面を巡回する回数の上限
+--glass-catalog needs --glass-surfaces (the surfaces to substitute glass on)	--glass-catalog には --glass-surfaces（ガラスを置き換える面）が必要です
 Waist radius of the embedded Gaussian beam (1/e² intensity, in object space; the mixed-mode beam is √M² times larger)	埋め込みのガウスビームのウエストの半径（強度 1/e²、物体空間。混合モードのビームは √M² 倍）
 Distance from surface 1 to the waist (positive if the waist is after surface 1)	面 1 からウエストまでの距離（ウエストが面 1 より後なら正）
 M² factor of the beam (1 for a pure Gaussian)	ビームの M²（純粋なガウスビームは 1）
@@ -3113,9 +3113,9 @@ the paraxial stop radius is 0	近軸の絞りの半径が 0 です
 the chief ray (wavelength {}) stopped	主光線（波長 {}）が止まりました
 the paraxial focus is on the image surface (wavelength {})	近軸の焦点が像面の上にあります（波長 {}）
 the closeness steps (nd_step, vd_step, dpgf_step) must be positive	近さの刻み（nd_step・vd_step・dpgf_step）は正の数
-no candidate glass passes the filter	絞り込みに合う候補の硝材がありません
-the --glass-* candidate settings need --glass-surfaces (the surfaces to substitute glass on)	--glass-* の候補の設定には --glass-surfaces（硝材を置き換える面）が要ります
-glass status {name} (one of {})	硝材の状態 {name}（{} のどれか）
+no candidate glass passes the filter	絞り込みに合う候補のガラスがありません
+the --glass-* candidate settings need --glass-surfaces (the surfaces to substitute glass on)	--glass-* の候補の設定には --glass-surfaces（ガラスを置き換える面）が要ります
+glass status {name} (one of {})	ガラスの状態 {name}（{} のどれか）
 inverse limit {x} is not finite	逆感度の上限 {x} が有限ではありません
 inverse increment {x} must be positive	逆感度の増分 {x} は正の数
 inverse rtol {} must be positive	逆感度の rtol {} は正の数
@@ -3125,10 +3125,10 @@ inverse limit {limit} must be larger than the nominal merit {}	逆感度の上�
 inverse: give either limit or increment	inverse: limit か increment の一方を指定してください
 inverse.skip: no tolerance named {name}	inverse.skip: 名前が {name} の公差がありません
 tolerance {i}: {n} cannot be relative	公差 {i}: {n} は比にできません
-surface {j}: nd and vd tolerances need a glass or a model glass, not a GRIN surface	面 {j}: nd・vd の公差には硝材かモデルガラスが要ります（屈折率分布の面には使えません）
-nd and vd offsets need a glass or a model glass (nd, vd), not {}	nd・vd のずれには硝材かモデルガラス（nd, vd）が要ります（{} には使えません）
-nd and vd offsets need a glass with dispersion (vd {vd})	nd・vd のずれには分散のある硝材が要ります（vd {vd}）
-surface {j}: nd and vd offsets need a glass or a model glass, not a GRIN surface	面 {j}: nd・vd のずれには硝材かモデルガラスが要ります（屈折率分布の面には使えません）
+surface {j}: nd and vd tolerances need a glass or a model glass, not a GRIN surface	面 {j}: nd・vd の公差にはガラスかモデルガラスが要ります（屈折率分布の面には使えません）
+nd and vd offsets need a glass or a model glass (nd, vd), not {}	nd・vd のずれにはガラスかモデルガラス（nd, vd）が要ります（{} には使えません）
+nd and vd offsets need a glass with dispersion (vd {vd})	nd・vd のずれには分散のあるガラスが要ります（vd {vd}）
+surface {j}: nd and vd offsets need a glass or a model glass, not a GRIN surface	面 {j}: nd・vd のずれにはガラスかモデルガラスが要ります（屈折率分布の面には使えません）
 paraxial focus compensation: the marginal ray is parallel to the axis after surface {m}	近軸の焦点の補償: 面 {m} の後でマージナル光線が光軸と平行です
 the value block of the coating model (LBCM 4) has an unknown transform {x}	コーティングのモデル（LBCM 4）の値のブロックに未知の変換 {x} があります
 the coating model (LBCM 4) has a value that is not finite	コーティングのモデル（LBCM 4）に有限でない値があります
@@ -3141,7 +3141,7 @@ coating model from layers: the characteristic matrix is not finite at {wl} µm, 
 coating model from layers: the mirror wavelengths or β are not ascending, or there are fewer than 4 β points	層から作るコーティングのモデル: ミラーの波長か β が昇順でない、または β が 4 点より少ないです
 coating model from layers: the mirror β {b} is not below the reference index {}	層から作るコーティングのモデル: ミラーの β {b} が基準の屈折率 {} より小さくありません
 coating {coat} is not in the coating file (COAT)	コーティング {coat} がコーティングのファイル（COAT）にありません
-coating material {name} is not in the coating file (MATE); glass materials can't be used here	コーティングの材料 {name} がコーティングのファイル（MATE）にありません。ここでは硝材は使えません
+coating material {name} is not in the coating file (MATE); glass materials can't be used here	コーティングの材料 {name} がコーティングのファイル（MATE）にありません。ここではガラスは使えません
 Make a coating model (LBCM 4) from the layers of a coating in a coating file, without showing the layers	コーティングファイルのコーティングの層から、層を見せないコーティングのモデル（LBCM 4）を作る
 Computes the characteristic matrices on a grid uniform in 1/λ and β², made finer until the coefficients between the grid points differ by less than --tol. For thick multilayers (tens to hundreds of layers) that the measured models can't hold	1/λ・β² に等間隔のグリッドで特性行列を計算し、グリッドの間の係数の差が --tol より小さくなるまでグリッドを細かくする。実測のモデルでは扱えない厚い多層のコーティング（数十〜数百層）向け
 Coating file (COATING.DAT format) with the layers (COAT) and the materials (MATE)	層（COAT）と材料（MATE）のあるコーティングファイル（COATING.DAT 形式）
@@ -3161,7 +3161,7 @@ coating fit: the interpolation order {} is not 0 or 4 to 12	コーティング�
 image simulation: the chief ray doesn't reach the image at {dark} of {} points of the field map (vignetted); they are taken as dark	像の模擬: 写像のグリッドの {} 点のうち {dark} 点で主光線が像面に届きません（ケラレ）。その点は暗いものとします
 image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them	像の模擬: PSF のグリッドの {} 点のうち {cut} 点はすべてケラレます。その点からの光は取りません
 Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)	非順次の追跡: 検出器の放射照度と光線の経路ごとのパワー（反射・ゴースト）
-Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field with the total power shared equally. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout	システムの物の場面（縁で閉じたレンズ・ミラー・絞り・機構部品と、検出器としての像面。プロジェクトはすべての光束か BS の経路の物）での非順次の光線追跡: 次の面は最も近い面で、光線は境界ごとに反射と透過に分かれる（コーティング込みの Fresnel、偏光、硝材の吸収）。面・レンズの縁・機構部品は、プロジェクトか仕上げのファイルの仕上げで散乱（Lambert・Gauss・ABg）させ、光を通さない物は反射させられる。光源は視野ごとの瞳の光線のグリッドで、全体のパワーを等しく分ける。検出器の放射照度 [W/mm²]、検出したパワーの順の光線の経路（イベントの並び）の表と経路ごとの放射照度、エネルギーの収支、レイアウト図に描く一部の光源の光線の検出された枝を返す
+Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field with the total power shared equally. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout	システムの物の場面（縁で閉じたレンズ・ミラー・絞り・機構部品と、検出器としての像面。プロジェクトはすべての光束か BS の経路の物）での非順次の光線追跡: 次の面は最も近い面で、光線は境界ごとに反射と透過に分かれる（コーティング込みの Fresnel、偏光、ガラスの吸収）。面・レンズの縁・機構部品は、プロジェクトか仕上げのファイルの仕上げで散乱（Lambert・Gauss・ABg）させ、光を通さない物は反射させられる。光源は視野ごとの瞳の光線のグリッドで、全体のパワーを等しく分ける。検出器の放射照度 [W/mm²]、検出したパワーの順の光線の経路（イベントの並び）の表と経路ごとの放射照度、エネルギーの収支、レイアウト図に描く一部の光源の光線の検出された枝を返す
 Field number of the source (from 1; all fields if omitted)	光源の視野の番号（1 始まり、省略で全視野）
 Side of the pupil ray grid of the source for each field	視野ごとの光源の瞳の光線のグリッドの一辺
 Total source power [W] (shared equally by the source rays; if omitted, the part of the project's light source (sources) at this wavelength that enters the aperture, else 1 W)	光源の全体のパワー [W]（光源の光線で等しく分ける。省くと、プロジェクトの光源（sources）のこの波長の分のうち開口に入るパワー、光源が無ければ 1 W）
@@ -3330,12 +3330,12 @@ no document (load a project or doc_set first)	文書がありません（先に�
 with --allow-remote, documents can't be set (limit the place with --root to allow it)	--allow-remote では文書を置けません（--root で場所を絞れば置けます）
 the document can't hold the changes made since loading ({}); save or undo them first	読み込んだ後の変更（{}）を文書に書き戻せません。先に保存するか元に戻してください
 Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points	処方のまとめ: システムのデータ、面、縁の厚み、屈折率、グローバル座標、要素の体積、F 値と基点
-Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for model glasses)	処方のまとめ（OpticStudio の Prescription Data）: システムの一般のデータ（主波長の焦点距離・F 値・NA・瞳・全長など）、視野と波長、面の表（種類・半径・厚み・硝材・有効径とレンズの径・コーニック）、次の面までの縁の厚み（厚み + 次の面のクリア半径での矢高 − この面のクリア半径での矢高、x と y の向き）、各媒質の波長ごとの屈折率と熱膨張係数、各面のグローバル座標の頂点・回転行列・チルトと曲率中心（グローバル座標の基準の面に対して）、硝材の要素ごとの体積・密度・質量（小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、視野・波長ごとの作動 F 値（タンジェンシャルとサジタル）、波長ごとの基点。密度と熱膨張係数は硝材のカタログから（モデル硝材には無い）
+Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for model glasses)	処方のまとめ（OpticStudio の Prescription Data）: システムの一般のデータ（主波長の焦点距離・F 値・NA・瞳・全長など）、視野と波長、面の表（種類・半径・厚み・ガラス・有効径とレンズの径・コーニック）、次の面までの縁の厚み（厚み + 次の面のクリア半径での矢高 − この面のクリア半径での矢高、x と y の向き）、各媒質の波長ごとの屈折率と熱膨張係数、各面のグローバル座標の頂点・回転行列・チルトと曲率中心（グローバル座標の基準の面に対して）、ガラスの要素ごとの体積・密度・質量（小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、視野・波長ごとの作動 F 値（タンジェンシャルとサジタル）、波長ごとの基点。密度と熱膨張係数はガラスのカタログから（モデルガラスには無い）
 Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・径・縁の厚み・屈折率と、面・要素のパワー
-Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelength: thickness, clear diameter, edge thickness to the next surface (x and y), the index of the medium after it at each wavelength, the power of the surface (n′ − n)·c as situated (the index after a mirror is negative), and when the surface is a face of a glass element (the glass after it, or the glass before it) the powers of both faces and of the element, its focal length and F-number (focal length / mechanical diameter), the same with the element in air, and the shape factor (R2 + R1)/(R2 − R1)	面のデータ（OpticStudio の Surface Data）: 面 surf の主波長での厚み、クリア径、次の面までの縁の厚み（x と y）、面の後ろの媒質の波長ごとの屈折率、置かれたままの面のパワー (n′ − n)·c（ミラーの後ろの屈折率は負）。面が硝材の要素の面なら（後ろか前が硝材）、両面と要素のパワー、焦点距離と F 値（焦点距離 / レンズの径）、要素を空気中に置いたときの同じ値、形状係数 (R2 + R1)/(R2 − R1)
+Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelength: thickness, clear diameter, edge thickness to the next surface (x and y), the index of the medium after it at each wavelength, the power of the surface (n′ − n)·c as situated (the index after a mirror is negative), and when the surface is a face of a glass element (the glass after it, or the glass before it) the powers of both faces and of the element, its focal length and F-number (focal length / mechanical diameter), the same with the element in air, and the shape factor (R2 + R1)/(R2 − R1)	面のデータ（OpticStudio の Surface Data）: 面 surf の主波長での厚み、クリア径、次の面までの縁の厚み（x と y）、面の後ろの媒質の波長ごとの屈折率、置かれたままの面のパワー (n′ − n)·c（ミラーの後ろの屈折率は負）。面がガラスの要素の面なら（後ろか前がガラス）、両面と要素のパワー、焦点距離と F 値（焦点距離 / レンズの径）、要素を空気中に置いたときの同じ値、形状係数 (R2 + R1)/(R2 − R1)
 Surface (number from 1 to the image surface, or name)	面（1 から像面までの番号か名前）
 surface {j} (from 1 to the image surface {img})	面 {j}（1 から像面 {img} まで）
-no thermal expansion or density for {} in the glass catalogs	硝材のカタログに {} の熱膨張係数・密度がありません
+no thermal expansion or density for {} in the glass catalogs	ガラスのカタログに {} の熱膨張係数・密度がありません
 no angular magnification: the paraxial chief ray is parallel to the axis in object space	角倍率は決まりません: 物体空間の近軸主光線が光軸に平行です
 Also open the GUI window in the same process (lensbench-gui next to this executable). It shows the served system and follows the requests; gui_open brings it to the front. Not with --allow-remote or --root	同じプロセスに GUI のウィンドウも出す（この実行ファイルの隣の lensbench-gui）。serve のシステムを出し、要求に追いつく。gui_open で前に出す。--allow-remote・--root とは使えない
 serve --gui needs lensbench-gui next to {} (it opens the window)	serve --gui には {} の隣に lensbench-gui が要ります（ウィンドウを出す）
@@ -3657,7 +3657,7 @@ Type	タイプ
 Comment	コメント
 Radius	曲率半径
 Thickness	厚み
-Glass	硝材
+Glass	ガラス
 Clear diameter	有効径
 Mech diameter	外径
 Conic	コーニック
@@ -3720,7 +3720,7 @@ ISO 10110-1:2019. 3/ form, 4/ centering (surface tilt), 5/ imperfections, 6/ las
 no elements to draw (catalog elements are drawn with --catalog)	描く要素がありません（カタログ品は --catalog で描きます）
 no elements to draw (catalog elements are drawn with catalog: true)	描く要素がありません（カタログ品は catalog: true で描きます）
 Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, aspheric equation and sag table with the departure from the best-fit sphere, title block	要素の ISO 10110 の図面をエクスポート（デフォルトは特注の要素）: 寸法つきの断面図、面と材料の表、非球面の式と最適球からのずれの矢高の表、表題欄
-One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …). An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per element named <name>-<element>.svg. Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	硝材の要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら要素ごとに <名前>-<要素>.svg。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
+One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …). An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per element named <name>-<element>.svg. Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	ガラスの要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら要素ごとに <名前>-<要素>.svg。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
 File to write (.html for every sheet, .svg)	エクスポートするファイル（全部の図面は .html、.svg）
 Tolerance setting (the JSON file of tolerance) for the tolerance fields	公差の欄に使う公差の設定（tolerance の JSON ファイル）
 Draw catalog elements too	カタログ品の要素も描く
@@ -3939,7 +3939,7 @@ Also run the same analysis on another system file (read with the same --glass-di
 Settings from a JSON file: an object with the same keys as the flags (underscores, as in the GUI and Python). Flags given on the command line take precedence; relative paths in the file are relative to the file	設定を JSON ファイルから読む: 旗と同じ鍵のオブジェクト（GUI・Python と同じく下線）。コマンド行で与えた旗が優先し、ファイルの中の相対パスはファイルの場所から
 surrogate_tol must be positive ({x})	surrogate_tol は正の数（{x}）
 {} residuals (the terms have {})	残差が {} 個（項は {} 個）
-surrogate: the glass offset changes the number of residuals	代理モデル: 硝材のずれで残差の数が変わる
+surrogate: the glass offset changes the number of residuals	代理モデル: ガラスのずれで残差の数が変わる
 shutdown can't be used from a script run by the GUI (close the window instead)	GUI から実行したスクリプトでは shutdown を使えません（代わりにウィンドウを閉じてください）
 the script pipe stopped before it was ready	スクリプト用のパイプが準備の前に止まりました
 # 面の書き方（プロジェクト版 2・システムファイル版 3）と一度きりの変換

@@ -1,12 +1,12 @@
-//! .zmx の系の値: 構成の多重構成の値・波長・ガラス・開口・視野・そのほかの系の設定
+//! .zmx の系の値: 構成のマルチコンフィグの値・波長・ガラス・開口・視野・そのほかの系の設定
 
 use super::*;
 use std::sync::Arc;
 
-/// 構成 cfg の多重構成の値（オペランドと 1 番目の番号 → 値）。扱わないオペランドは構成で変わってはいけない
+/// 構成 cfg のマルチコンフィグの値（オペランドと 1 番目の番号 → 値）。扱わないオペランドは構成で変わってはいけない
 pub(super) fn config_ops(raw: &Raw, cfg: i64) -> Result<Ops> {
     let mut ops: Ops = HashMap::new();
-    // 2 番目の番号（PRAM の PARM の番号など、多重構成の表の config_table と同じ位置）も鍵にする
+    // 2 番目の番号（PRAM の PARM の番号など、マルチコンフィグの表の config_table と同じ位置）も鍵にする
     let key = |op: &String, p1: i64, rest: &[String]| (op.clone(), p1, rest.get(1).cloned());
     let mut vals: HashMap<(String, i64, Option<String>), HashSet<String>> = HashMap::new();
     for (op, p1, c, v, rest) in &raw.mce {
@@ -275,7 +275,7 @@ pub(super) fn settings(raw: &Raw, dirs: &[PathBuf], base: Option<&Path>) -> Resu
         phase_x: pols(3, 0.0)?,
         phase_y: pols(4, 0.0)?,
     };
-    // ガラス置換のテンプレート: GSTD 使う 上限 6 つ 値の無い硝材を除く 状態 4 つ 確かめる 6 つ（OpticStudio 2026 R1.01 で実測）
+    // ガラス置換のテンプレート: GSTD 使う 上限 6 つ 値の無いガラスを除く 状態 4 つ 確かめる 6 つ（OpticStudio 2026 R1.01 で実測）
     let gd = lensbench_core::system::GlassTemplate::default();
     let gs = |i: usize, d: f64| sys_f(raw, "GSTD", i, d);
     let on = |i: usize, d: bool| -> Result<bool> { Ok(gs(i, d as u8 as f64)? != 0.0) };

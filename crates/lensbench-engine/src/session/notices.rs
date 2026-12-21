@@ -12,7 +12,7 @@ use lensbench_project::light::{Sensor, Spectrum};
 pub struct Notice {
     /// 種類: `fit`（ボタンで合わせた値が今の光源・カメラに合っていない）・`catalog`（カタログの品の値の出どころ、
     /// 引けない品）・`no_qe`（QE の無いセンサ）・`nominal_spectrum`（公称の波長だけの光源）・`mech`（機構部品の当たり・
-    /// はみ出し・重なりなど）・`load`（読んだときの注意: 硝材の波長の範囲・マクロ・取り込み）
+    /// はみ出し・重なりなど）・`load`（読んだときの注意: ガラスの波長の範囲・マクロ・取り込み）
     pub kind: String,
     /// 誤り（true）か注意（false）。誤りは結果が出ない・正しくないもの（引けない品、部品の当たり）
     pub error: bool,

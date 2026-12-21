@@ -8,7 +8,7 @@ use serde_json::json;
 pub const ZMX_ID: &str = "zmx";
 
 /// .zmx（`path`）の構成ごとの系 cfgs（cfgs[k - 1] が構成 k）の設定と、`path` をまるごと取り込む zmx ブロック 1 つの
-/// プロジェクト。系 1 つで多重構成の表があれば、表から構成ごとの系を作る。構成が 2 つ以上なら、本体は構成 1 で、
+/// プロジェクト。系 1 つでマルチコンフィグの表があれば、表から構成ごとの系を作る。構成が 2 つ以上なら、本体は構成 1 で、
 /// 構成ごとに状態「Config k」を足す（zmx ブロックの config と、構成で変わる系の値）。
 /// 書いた形が読めなければ誤り
 pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value> {
@@ -94,7 +94,7 @@ fn stop_face(s: &System) -> Option<usize> {
     Some(s.surfaces[1..j].iter().filter(|d| !cb(d)).count())
 }
 
-/// 系 s の設定と zmx ブロック 1 つのプロジェクト（多重構成の表は見ない）
+/// 系 s の設定と zmx ブロック 1 つのプロジェクト（マルチコンフィグの表は見ない）
 pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> {
     let ap = match s.aperture.0 {
         ApertureKind::Epd => "epd",

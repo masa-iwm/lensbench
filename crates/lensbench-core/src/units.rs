@@ -327,7 +327,7 @@ impl System {
         Ok(())
     }
 
-    /// 玉・群を外す（多重構成の表のその玉・群の行も外す）。動き・移動が 0 の玉・群だけ。説明を返す
+    /// 玉・群を外す（マルチコンフィグの表のその玉・群の行も外す）。動き・移動が 0 の玉・群だけ。説明を返す
     pub fn remove_unit(&mut self, u: usize) -> Result<Vec<String>> {
         let Some(cur) = self.units.get(u).cloned() else {
             invalid!("lens or group {u}");

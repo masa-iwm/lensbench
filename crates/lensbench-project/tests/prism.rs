@@ -328,7 +328,7 @@ fn corner_cube_polarization_matches_hand_jones() {
                 PolIn::new(&pols, &co).no_phase(),
             )
             .unwrap();
-        // 硝材の屈折率（入口の面の後）
+        // ガラスの屈折率（入口の面の後）
         let n = s.n(front(&s))[0];
         let normals: Vec<V3> = order.chars().map(face_normal).collect();
         // 行列は全体の位相 1 つを除いて同じ（全体の位相は反射の係数の符号の約束で変わる。2 つの入力で同じ位相）
@@ -419,7 +419,7 @@ fn roof_on_the_way_back() {
     }
 }
 
-/// 誤り: 寸法・硝材・順・面の名前
+/// 誤り: 寸法・ガラス・順・面の名前
 #[test]
 fn prism_errors() {
     let err = |b: &str| {
@@ -693,7 +693,7 @@ fn catalog_parts_bring_their_glass_catalogs() {
 }
 
 /// 品のカタログの膜ファイル（`coating_file`）: 斜面に金属膜（`faces` の `hyp`）の直角プリズムの品を置くと、系の膜ファイルが
-/// カタログのものになり、斜面の反射は硝材と金属の境の Fresnel（手計算）になる（膜ファイルが無いと内部全反射の 1）。
+/// カタログのものになり、斜面の反射はガラスと金属の境の Fresnel（手計算）になる（膜ファイルが無いと内部全反射の 1）。
 /// プロジェクトの膜ファイルに品の膜が無いとき・カタログの膜ファイルが無いときは注意。金属の層は厚く（2 波長）して、
 /// 鏡の基板（既定の金属）が効かないようにする
 #[test]
@@ -907,14 +907,14 @@ fn right_angle_legs_take_both_names() {
 }
 
 /// 斜面の外側が鏡の直角プリズムミラー（`hypotenuse_mirror`）: 光はプリズムに入らず、斜面の外側の鏡 1 面だけで曲げる
-/// （硝材の面が無い）。光軸は斜面の中心に当たり、斜面の幅は脚の √2 倍（縁の光線も当たる）。硝材は書けない
+/// （ガラスの面が無い）。光軸は斜面の中心に当たり、斜面の幅は脚の √2 倍（縁の光線も当たる）。ガラスは書けない
 #[test]
 fn hypotenuse_mirror_reflects_outside() {
     let b = r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "length": 12}"#;
     let s = sys(&project("[[0, 0]]", b));
     let mirrors: Vec<_> = s.surfaces.iter().filter(|q| q.is_mirror()).collect();
     assert_eq!(mirrors.len(), 1);
-    // 絞りの後は空気だけ（硝材へ入らない）
+    // 絞りの後は空気だけ（ガラスへ入らない）
     assert!(
         s.surfaces
             .iter()
@@ -929,7 +929,7 @@ fn hypotenuse_mirror_reflects_outside() {
         (p[2] - 30.0).abs() < 1e-9 && (p[1] - 40.0).abs() < 1e-9,
         "{p:?}"
     );
-    // 硝材は書けない、使い方（mode）も書けない
+    // ガラスは書けない、使い方（mode）も書けない
     for (b, want) in [
         (
             r#"{"type": "prism", "kind": "hypotenuse_mirror", "size": 10, "glass": "N-BK7"}"#,

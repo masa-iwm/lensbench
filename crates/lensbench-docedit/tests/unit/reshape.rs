@@ -1,4 +1,4 @@
-//! `lensbench_docedit::reshape::reshape_doc`（要素の面に硝材を入れる・玉の中を空気にして要素を分け直す）と、
+//! `lensbench_docedit::reshape::reshape_doc`（要素の面にガラスを入れる・玉の中を空気にして要素を分け直す）と、
 //! 平面を外す `doc_edit::remove_plane_ops` の試験。文書を作って当て、結果の文書と系を確かめる
 
 use super::doc_look::{doc_of, elems, glass, kinds, picks, root, state_item, system};
@@ -10,7 +10,7 @@ use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 use lensbench_project::Project;
 use serde_json::{json, Value};
 
-/// 系の面の行（曲率・厚さ・硝材）
+/// 系の面の行（曲率・厚さ・ガラス）
 fn rows(p: &Project) -> Vec<(f64, f64, String)> {
     system(p, &root(), &glass())
         .surfaces
@@ -44,7 +44,7 @@ fn z(r: &[(f64, f64, String)]) -> f64 {
     r[1..r.len() - 1].iter().map(|x| x.1).sum::<f64>()
 }
 
-/// 平面 1 つの面の並びに硝材を入れると出口の平面が付いた玉になり、玉の中を空気にすると面の並びに戻る
+/// 平面 1 つの面の並びにガラスを入れると出口の平面が付いた玉になり、玉の中を空気にすると面の並びに戻る
 #[test]
 fn plane_then_glass_then_air() {
     let p = doc_of(&[("S1", &surfaces(&[(30.0, 0.0)]), "", 20.0)], json!([]));
@@ -56,7 +56,7 @@ fn plane_then_glass_then_air() {
     assert_eq!(after.len(), before.len() + 1);
     assert_eq!(z(&after), z(&before));
     assert!(after.iter().any(|x| x.2 == "N-BK7"));
-    // 分けた玉は玉のブロックの面を持つ（前の面の後が硝材）
+    // 分けた玉は玉のブロックの面を持つ（前の面の後がガラス）
     let e = elems(&q);
     assert_eq!(e[0].pick.lens_rows()[0].glass, "N-BK7");
     // 外すと 2 面の面の並びに
@@ -142,7 +142,7 @@ fn reversed_flag_and_mechanics() {
     ));
 }
 
-/// 面の並びの中の面に硝材を入れると、前後の面の並びと玉に分かれ、空気の間隔は変わらない
+/// 面の並びの中の面にガラスを入れると、前後の面の並びと玉に分かれ、空気の間隔は変わらない
 #[test]
 fn glass_in_the_middle_splits_three() {
     let k = surfaces(&[(0.0, 5.0), (40.0, 4.0), (-40.0, 6.0), (0.0, 0.0)]);

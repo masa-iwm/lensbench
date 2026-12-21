@@ -1,4 +1,4 @@
-"""BS の経路・状態ごとの多重構成の .zmx（lensbench）の基準を OpticStudio で作る（Zemax PC で実行。ZOS-API は zosconn.py、pythonnet）。
+"""BS の経路・状態ごとのマルチコンフィグの .zmx（lensbench）の基準を OpticStudio で作る（Zemax PC で実行。ZOS-API は zosconn.py、pythonnet）。
 
 このフォルダの *.zmx（lensbench の `zmx_write::save_configs` で書いたもの。examples/bs_configs.rs）を開き、
 構成ごとに像面までの実光線（NormUnpol）: 全波長・全視野・下の瞳の点で、像面の局所の X Y Z L M N と光路長

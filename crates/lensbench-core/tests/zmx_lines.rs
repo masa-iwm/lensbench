@@ -355,10 +355,10 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     }
 }
 
-/// 多重構成の PRAM（面の PARM の値を構成ごとに変える）と、光線追跡に効かない行（SCOL・TCED、MCOM・CWGT。TCED は面の熱膨張係数として読む）
+/// マルチコンフィグの PRAM（面の PARM の値を構成ごとに変える）と、光線追跡に効かない行（SCOL・TCED、MCOM・CWGT。TCED は面の熱膨張係数として読む）
 #[test]
 fn pram_and_harmless_lines() {
-    // 多重構成の表の空の行（BLNK）は書き方に依らず読み飛ばす
+    // マルチコンフィグの表の空の行（BLNK）は書き方に依らず読み飛ばす
     // 面 1 の後に座標ブレーク（面 2、PARM 2 = y 偏心）を置き、構成 2 で偏心を変える
     let base = |dec: f64, extra_mce: &str| {
         format!(
@@ -682,7 +682,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
 }
 
 /// OpticStudio が書いた .zmx（構成 1 つでも MNUM・MOFF の行がある）の単位を cm にしても読め、長さが 10 倍の系になる
-/// （以前は多重構成のオペランド MOFF で止まった）
+/// （以前はマルチコンフィグのオペランド MOFF で止まった）
 #[test]
 fn real_zmx_in_cm() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -755,7 +755,7 @@ fn japanese_names_roundtrip() {
     }
 }
 
-/// 読まない系の行は注意に残し、瞳のアポダイゼーションは止める（カタログの玉としてなら注意）。多重構成の読めない行は誤り
+/// 読まない系の行は注意に残し、瞳のアポダイゼーションは止める（カタログの玉としてなら注意）。マルチコンフィグの読めない行は誤り
 #[test]
 fn unread_lines_are_reported() {
     let (txt, opt) = a0_text();
@@ -798,7 +798,7 @@ fn unread_lines_are_reported() {
     assert!(load(&txt.replacen("ENPD ", "ENPD abc ", 1)).is_err());
 }
 
-/// 多重構成の .zmx は多重構成の表として読み、どの構成も構成を選んで読んだ系と同じ。書いて読み直しても表は同じ
+/// マルチコンフィグの .zmx はマルチコンフィグの表として読み、どの構成も構成を選んで読んだ系と同じ。書いて読み直しても表は同じ
 #[test]
 fn multi_config_table_roundtrip() {
     let (txt, opt) = a0_text();
@@ -814,7 +814,7 @@ fn multi_config_table_roundtrip() {
         zmx::build(&zmx::parse_text(t).unwrap(), &o, &o.catalog_dirs, None).unwrap()
     };
     let s = load(&txt, 1);
-    let c = s.configs.as_ref().expect("多重構成の表");
+    let c = s.configs.as_ref().expect("マルチコンフィグの表");
     assert_eq!((c.n, c.active, c.rows.len()), (2, 1, 2), "{c:?}");
     assert!(s.import_notes.is_empty(), "{:?}", s.import_notes);
     for k in 1..=2 {
@@ -877,7 +877,7 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     assert!(e.contains("non-sequential objects (NSOH)"), "{e}");
 }
 
-/// 多重構成の別の行からの構成のピックアップ: 上の行の前か同じ構成からなら表の別の行からのピックアップ。下の行・後の構成からの
+/// マルチコンフィグの別の行からの構成のピックアップ: 上の行の前か同じ構成からなら表の別の行からのピックアップ。下の行・後の構成からの
 /// ものは OpticStudio 2026 R1.01 と同じく値だけ読み、注意を出す。lensbench では付けられ、書き出しは値だけ
 #[test]
 fn config_pickup_from_another_row_needs_a_row_above() {
@@ -930,7 +930,7 @@ THIC 2 1 40 0 0 0 1 1 1 0 0 \"\" 0\nTHIC 2 2 11 {b} 0 \"\" 0\n"
 }
 
 /// 光線エイミングの瞳のずれ・圧縮（PUSH ずれ z・y・x・視野で倍率・圧縮 x・y、RAIM の 10 番目は自動のずれ。OpticStudio 2026 R1.01
-/// で実測）を読み書きし、多重構成の PSHX〜PSCY を表と構成を選んだ読込の両方に入れる。追跡には効かない。インチの系のずれは mm に
+/// で実測）を読み書きし、マルチコンフィグの PSHX〜PSCY を表と構成を選んだ読込の両方に入れる。追跡には効かない。インチの系のずれは mm に
 #[test]
 fn aim_pupil_shift_and_compress() {
     let mce = "MNUM 2 1\n\
@@ -980,7 +980,7 @@ PSCY 0 1 -0.2 0 0 0 1 1 1 0 0 \"\" 0\nPSCY 0 2 -0.3 0 0 0 1 1 1 0 0 \"\" 0\n";
     let inch = build(&base.replacen("UNIT MM", "UNIT IN", 1));
     assert_eq!(inch.aim_pupil.shift, [0.5 * 25.4, 25.4, 2.0 * 25.4]);
     assert_eq!(inch.aim_pupil.compress, [0.1, -0.2]);
-    // 多重構成の行のずれも mm に（表と構成を選んだ読込）、圧縮はそのまま
+    // マルチコンフィグの行のずれも mm に（表と構成を選んだ読込）、圧縮はそのまま
     let txt = (base.clone() + mce).replacen("UNIT MM", "UNIT IN", 1);
     let inch2 = build(&txt);
     let rows = &inch2.configs().unwrap().rows;
@@ -1066,7 +1066,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{mce}"
         "SURF 5\n  TYPE STANDARD\n  SCBD 3 3 1\n",
     );
     assert!(build(&plain).surfaces[5].coord_return.is_none());
-    // 多重構成: 構成 2 は戻さない、構成 3 は面 3 へ
+    // マルチコンフィグ: 構成 2 は戻さない、構成 3 は面 3 へ
     let mce = "MNUM 3 1\n\
 CROR 4 1 3 0 0 0 1 1 0 0 0 \"\" 0\nCROR 4 2 0 0 0 0 1 1 0 0 0 \"\" 0\nCROR 4 3 3 0 0 0 1 1 0 0 0 \"\" 0\n\
 CRSR 4 1 1 0 0 0 1 1 0 0 0 \"\" 0\nCRSR 4 2 1 0 0 0 1 1 0 0 0 \"\" 0\nCRSR 4 3 3 0 0 0 1 1 0 0 0 \"\" 0\n";
@@ -1115,7 +1115,7 @@ fn input_polarization() {
         "{:?}",
         n.import_notes
     );
-    // 多重構成: 構成 2 は偏光なし
+    // マルチコンフィグ: 構成 2 は偏光なし
     let mce = "MNUM 2 1\n\
 GPIU 0 1 0 0 0 0 1 1 0 0 0 \"\" 0\nGPIU 0 2 1 0 0 0 1 1 0 0 0 \"\" 0\n\
 GPJX 0 1 1 0 0 0 1 1 0 0 0 \"\" 0\nGPJX 0 2 0.5 0 0 0 1 1 0 0 0 \"\" 0\n";
@@ -1137,7 +1137,7 @@ GPJX 0 1 1 0 0 0 1 1 0 0 0 \"\" 0\nGPJX 0 2 0.5 0 0 0 1 1 0 0 0 \"\" 0\n";
     assert_eq!(back.input_pol, s.input_pol);
 }
 
-/// ガラス置換のテンプレート（GSTD 使う 上限 6 つ 値の無い硝材を除く 状態 4 つ 確かめる 6 つ。OpticStudio 2026 R1.01 で 1 欄ずつ
+/// ガラス置換のテンプレート（GSTD 使う 上限 6 つ 値の無いガラスを除く 状態 4 つ 確かめる 6 つ。OpticStudio 2026 R1.01 で 1 欄ずつ
 /// 実測）を読み書きする。既定（GSTD 0 100 100 100 100 100 100 0 1 1 0 0 1 1 1 1 1 1）は書かない
 #[test]
 fn glass_substitution_template() {

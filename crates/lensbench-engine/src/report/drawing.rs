@@ -1,4 +1,4 @@
-//! 要素の図面（ISO 10110 の書き方）: 硝材 1 つの要素ごとに、断面図と寸法、表（左の面・材料・右の面）、非球面の式と
+//! 要素の図面（ISO 10110 の書き方）: ガラス 1 つの要素ごとに、断面図と寸法、表（左の面・材料・右の面）、非球面の式と
 //! 係数・矢高の表（最適球からのずれ）、表題欄を A4 横の SVG に描く。
 //!
 //! 表の欄は ISO 10110-1:2019 の書き方（面の欄 R・Ø_e・保護面取り・3/・4/・5/・6/、材料の欄 n_d・ν_d・0/・1/・2/）。
@@ -106,7 +106,7 @@ fn element_tols(s: &System, o: &DrawingOptions, pieces: &[(usize, usize)]) -> Re
     Ok(out)
 }
 
-/// 硝材の n_d・ν_d（20 °C・1 atm、カタログの式）。カタログに無ければ None
+/// ガラスの n_d・ν_d（20 °C・1 atm、カタログの式）。カタログに無ければ None
 fn nd_vd(s: &System, name: &str) -> Option<(f64, f64)> {
     let g = s.glasses.get(name)?;
     let n = |wl: f64| g.index(wl, 20.0, 1.0, false);
@@ -591,7 +591,7 @@ fn sheet(
     Ok(svg)
 }
 
-/// 要素（硝材 1 つ）ごとの図面。カタログ品は o.catalog のときだけ
+/// 要素（ガラス 1 つ）ごとの図面。カタログ品は o.catalog のときだけ
 pub fn drawings(
     s: &System,
     parts: &[CatalogPart],
@@ -599,7 +599,7 @@ pub fn drawings(
 ) -> Result<(Vec<Drawing>, Vec<String>)> {
     let mut notes = Vec::new();
     let els = lensbench_core::elements::split(s)?;
-    // 要素: 玉（貼り合わせは硝材ごと）の (前の面, 後ろの面) と名前
+    // 要素: 玉（貼り合わせはガラスごと）の (前の面, 後ろの面) と名前
     let mut pieces: Vec<(String, usize, usize, String)> = Vec::new();
     for (i, e) in els
         .iter()

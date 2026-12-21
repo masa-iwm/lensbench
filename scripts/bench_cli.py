@@ -12,7 +12,7 @@
 読めない・失敗する項目（古い版に無い旗など）は飛ばして表に書く。
 
 系は tests/refs と examples の公開のもの、swap の候補は examples/lenses/LB（架空のメーカー）の玉を
-曲率だけ変えて焦点距離を振った玉を作業用のフォルダに作って使う。面数の多い系（249 面・多重構成 16）・
+曲率だけ変えて焦点距離を振った玉を作業用のフォルダに作って使う。面数の多い系（249 面・マルチコンフィグ 16）・
 機構部品 20 個のプロジェクト・面の種類ごとの系は scripts/bench_systems.py が作業用のフォルダに作る。
 """
 import argparse
@@ -34,12 +34,12 @@ GLASS = ["--glass-dir", "tests/glass"]
 # 広角（画角の大きい系）: 実光線のエイミングの下ごしらえが重い（解析ごとに数十秒）
 W2 = "tests/aim_wide/W2/system.zmx"
 C0_VARS = [a for v in ["1.c", "2.c", "3.c", "4.c", "6.c", "7.c", "2.t", "4.t", "7.t"] for a in ("--var", v)]
-# 重い系（scripts/bench_systems.py が作業用のフォルダに作る）。{p40}: 129 面、{p80}: 249 面、{ps16}: 多重構成 16（450 面）、
+# 重い系（scripts/bench_systems.py が作業用のフォルダに作る）。{p40}: 129 面、{p80}: 249 面、{ps16}: マルチコンフィグ 16（450 面）、
 # {mech}・{mech0}: 機構部品 20 個（mech_clip あり・なし）、{kind:X}: 板 40 枚の表を面の種類 X にした系
 # 249 面の変数 88: 貼り合わせ 80 組の内側の曲率、トリプレットの曲率 6 つ、厚さ 2 つ
 P80_VARS = [a for v in [f"{3 * k + 2}.c" for k in range(80)] + [f"{s}.c" for s in (241, 242, 243, 244, 246, 247)]
             + ["242.t", "247.t"] for a in ("--var", v)]
-# 多重構成 16 の変数 96: 各ブロック（28 面）のトリプレットの曲率 6 つ
+# マルチコンフィグ 16 の変数 96: 各ブロック（28 面）のトリプレットの曲率 6 つ
 PS16_VARS = [a for b in range(16) for i in (1, 2, 3, 4, 6, 7) for a in ("--var", f"{b * 28 + 21 + i}.c")]
 SURF_KINDS = ["sphere", "evenasph", "toroidal", "zernstd37", "gridsag129", "fresnel", "cylfresnel", "binary2",
               "tilted", "irregular", "paraxial"]

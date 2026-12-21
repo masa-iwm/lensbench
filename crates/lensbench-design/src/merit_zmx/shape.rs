@@ -89,7 +89,7 @@ pub(super) fn kind(r: &MeritRow, unit: f64, image: usize) -> Result<Map<String, 
             };
             m.insert(key.into(), json!(target));
         }
-        // VOLU・TMAS: Int1 から Int2 の面の要素の体積 [cm³]・硝材の質量 [g]（Data2 の Mode 0 は玉の半径、1 はクリア半径）
+        // VOLU・TMAS: Int1 から Int2 の面の要素の体積 [cm³]・ガラスの質量 [g]（Data2 の Mode 0 は玉の半径、1 はクリア半径）
         "VOLU" | "TMAS" => {
             let s1 = int(INT1)?;
             let s2 = int(INT2)?;

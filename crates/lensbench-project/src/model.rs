@@ -419,7 +419,7 @@ pub enum Block {
         id: String,
         /// 間隔 [mm]（光の進む向きが正）
         t: f64,
-        /// 間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質
+        /// 間隔を満たす媒質（液浸の油・水など、ガラスの名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質
         #[serde(default, skip_serializing_if = "Option::is_none")]
         medium: Option<MediumSpec>,
     },
@@ -516,7 +516,7 @@ pub enum Block {
         /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        /// カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）
+        /// カタログの BS: 中身（形・寸法・ガラス・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）
         /// だけを書く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<crate::PartSource>,
@@ -530,7 +530,7 @@ pub enum Block {
         /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        /// カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）
+        /// カタログのプリズム: 形（種類・寸法・ガラス・膜）は品から引き、ブロックには使い方（mode・roll・rotate・offset・order・clip）
         /// と置き方だけを書く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<crate::PartSource>,
@@ -792,7 +792,7 @@ pub struct ZmxGroup {
     pub faces: FaceMods,
 }
 
-/// 状態（多重構成に当たる）: 値の変更の組
+/// 状態（マルチコンフィグに当たる）: 値の変更の組
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
 pub struct State {
     /// 状態の名前
@@ -803,7 +803,7 @@ pub struct State {
     /// 系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub system: Map<String, Value>,
-    /// 多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）
+    /// マルチコンフィグのピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub picks: Vec<crate::state_picks::StatePick>,
 }
@@ -903,7 +903,7 @@ pub struct Project {
     pub vig_interp: Option<lensbench_core::system::VigInterp>,
     /// ブロックの並び（光の通る順）
     pub blocks: Vec<Block>,
-    /// 状態の並び（多重構成に当たる）
+    /// 状態の並び（マルチコンフィグに当たる）
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub states: Vec<State>,
     /// ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる

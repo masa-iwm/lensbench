@@ -108,8 +108,8 @@ pub trait CoatingModel: Send + Sync + std::fmt::Debug {
     }
 }
 
-/// 利用者の膜が約束を守るかを確かめる（拡張の試験から呼ぶ）: [`CoatingModel::example_wavelengths`] の波長で、空気 → 硝材・
-/// 硝材 → 空気の透過と屈折面での反射、鏡について、0〜89° の入射角（透過・反射は全反射の手前まで）で、係数が有限、
+/// 利用者の膜が約束を守るかを確かめる（拡張の試験から呼ぶ）: [`CoatingModel::example_wavelengths`] の波長で、空気 → ガラス・
+/// ガラス → 空気の透過と屈折面での反射、鏡について、0〜89° の入射角（透過・反射は全反射の手前まで）で、係数が有限、
 /// |r|² + |t|² ≤ 1（s・p ごと。鏡は |r|² ≤ 1）、垂直入射で s と p が同じ
 pub fn check_coating_model(m: &dyn CoatingModel) -> Result<()> {
     const TOL: f64 = 1e-9;

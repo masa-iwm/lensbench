@@ -618,7 +618,7 @@ impl Sheet for McSheet<'_> {
 }
 
 impl Item {
-    /// OpticStudio の多重構成の演算子と番号（`WAVE 1`・`THIC 5`・`PRAM 7 2`）。.zmx に書き出すときの演算子
+    /// OpticStudio のマルチコンフィグの演算子と番号（`WAVE 1`・`THIC 5`・`PRAM 7 2`）。.zmx に書き出すときの演算子
     /// （lensbench-formats の zmx_write の config_op）と同じ。面の番号は系の通しの面番号。対応の無い行・面番号の
     /// 分からない行は None
     pub(crate) fn zmx_op(&self, surf_no: SurfNo) -> Option<String> {

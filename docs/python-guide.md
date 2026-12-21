@@ -41,7 +41,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   `s.set_material(j, "MIRROR")`、`s.set_stop(j)`、`s.add_glass_catalogs(["SCHOTT"], dirs=[...])`。
   ピックアップ `s.add_pickup(dst, src, "c", scale=-1)`（面の前・後のチルト偏心も `"before0"`〜`"before4"`・`"after0"`〜`"after4"` で。
   面の後を元の面の前から引くなら `src_what="before0"`）・`remove_pickup`・`pickups()`、厚みのソルブ `s.add_solve(j, height=0)`・
-  `remove_solve`・`solves()`。多重構成の表 `s.set_config_count(3)`・`s.set_config_row("5.t", [10, 12, 14])`・材料・コーティングの行 `s.set_config_names("3.material", ["N-BK7", "N-SF6", "N-BK7"])`・`s.config_names("3.material")`・`s.config(2)`（新しいシステム）・
+  `remove_solve`・`solves()`。マルチコンフィグの表 `s.set_config_count(3)`・`s.set_config_row("5.t", [10, 12, 14])`・材料・コーティングの行 `s.set_config_names("3.material", ["N-BK7", "N-SF6", "N-BK7"])`・`s.config_names("3.material")`・`s.config(2)`（新しいシステム）・
   `s.set_config(2)`・`s.configs()`。熱の構成 `t, notes = s.make_thermal([-20, 60], pressures=None)`（新しいシステムと注意、[エクスポート](export.md) の make-thermal）。どの編集も失敗すればシステムは元のまま。編集の後はピックアップとソルブを解き直し、面番号は付け替える
 - 光路長の微分: `trace(..., grad=["3.t", "objx"])` で `grad`（(波長, 光線, パラメータ)）
 - 多数のシステムをまとめて: `lb.trace_many([s1, s2, ...], 1, px, py, grad=[...])` → システムごとの dict の list。
@@ -49,9 +49,9 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   コアを使い切る（4 コア・256 本・32〜1716 本で、システムごとの 1 スレッドの 2.2〜4.1 倍、システムごとに 4 スレッドで呼ぶときの 3.3〜5.9 倍）
 - 近軸量: `s.cardinal(wave=None)` で基点（OpticStudio の Cardinal Points 相当: 焦点・主点・反主点・節点・反節点、物体空間は面 1 から・像空間は像面から、媒質の中の焦点距離 `focal_length`、空気換算の `efl`、`bfl`・`ffl`。CLI の `cardinal` と同じ dict）、`s.system_data()` でシステムデータ（`effl`・`enpp`・`expp`・`wfno` など OpticStudio のオペランド名の小文字）。変更後のシステムの値
 - ファイバ結合: `s.fiber_coupling(na_source, na_receiver=None, wave=None, source=(0, 0), receiver=(0, 0), grid=101, pol=False, clip_stop=True)` → `eta`・`system`・`receiver`・`phase_step`（グリッドの隣り合う点の位相の差の最大 [rad]、π/2 を超えたら警告を出すので grid を増やす）（pol=True ならコーティング込みの `jones` (2, 2)、入射偏光 e の結合は |jones @ e|²）。送り側は物点、受け側は像面の点の、遠視野 1/e² の NA のガウスモードで、受け側の方向空間で重なり積分をとる（有限物体のシステム）。システムの絞りの外を通る光はデフォルトでシステムの損失 `system` に数える（`clip_stop=False` で無視）
-- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 3）に、書いた値を欠けなく保存し（面・硝材の名前・パラメータの変更・
-  ピックアップ・ソルブ・レンズと群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
-  硝材は名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
+- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 3）に、書いた値を欠けなく保存し（面・ガラスの名前・パラメータの変更・
+  ピックアップ・ソルブ・レンズと群・マルチコンフィグの表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
+  ガラスは名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
   LENSBENCH_GLASSCAT・そのプロセスで読んだカタログの順。中身が保存時と違えば警告を出し、今のカタログの値で追う）。
   `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる。コーティングのファイル（コーティングファイル・その隣の自動の表・`coating_tables`）はパスでなく名前と中身の SHA-256 で入るので、フォルダごと写しても同じで、表を測り直すと変わる）。
   形は [JSON スキーマ](reference/schema.md) の system。
@@ -69,14 +69,14 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   i 番目の組は (種, i) だけで決まる（スレッド数・再開・順序によらない）。相関はガウスのコピュラ（周辺分布はそのまま）。
   同じファイルに同じ計算（頭が同じ）なら終わった組を飛ばす。func の中の lensbench の追跡・解析は GIL を外すので並列に進む
   （Python の計算ばかりの func は並列にならない）。Rust からは `lensbench_runs`（`Sampler`・`Grid`・`run`）
-- pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・硝材・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表と硝材のカタログは同じパスから読み直す（同じ計算機向け）
-- 多重構成をまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全構成、ファイルは 1 回だけ読む）→
+- pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・ガラス・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表とガラスのカタログは同じパスから読み直す（同じ計算機向け）
+- マルチコンフィグをまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全構成、ファイルは 1 回だけ読む）→
   `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳のグリッドで全構成を一度に追跡（絞りの径の切替 APMX・APER なども構成どおり）
 - システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.primary`（主波長の番号、1 始まり）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
   `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.floating_clip`（半径を固定した面の外の光線をケラレさせるか。
   デフォルトは True で、代入で変えられる）、`s.config_count`・`s.active_config`（構成の数と今の構成、1 始まり）。
   警告は `s.dispersion_warnings()`（分散式の有効な範囲の外の波長で屈折率を求めた材料）と `s.macro_warnings()`（解かずに保存の値のままにした ZPL マクロのソルブと、その理由）
-- 編集の続き: `s.remove_config_row("5.t")`（多重構成の表の行を外す。システムの値はそのまま）、`s.set_unit_pivot("G", (0, 0, 1))`（レンズ・群の回転の中心を変える）
+- 編集の続き: `s.remove_config_row("5.t")`（マルチコンフィグの表の行を外す。システムの値はそのまま）、`s.set_unit_pivot("G", (0, 0, 1))`（レンズ・群の回転の中心を変える）
 - 最適化の反復を自分で回す: `r, J = s.merit_jacobian(["3.c", "5.t"], merit=None)` で、今の変数の値でのメリットの残差 r と
   Jacobian J（[残差][変数]）。引数は optimize と同じ（terms も使える）
 - 一括実行の組の値: `plan.draw(i)`（`Sampler`・`Grid` の i 番目の組の {名前: 値}。`Sampler` は設計値＋ずれ）

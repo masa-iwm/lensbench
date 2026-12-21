@@ -226,7 +226,7 @@ fn reflection_keys_and_coefficients() {
     let f = c
         .prepare(&g.sys, "AR2|AIR|1.5,0.0|R", wl, 1.0, 1.5)
         .unwrap();
-    // 硝材から: 基板の側から入る（層は逆）、位相なし
+    // ガラスから: 基板の側から入る（層は逆）、位相なし
     let h = c
         .prepare(&g.sys, "AR2|1.5,0.0|AIR|R", wl, 1.5, 1.0)
         .unwrap();
@@ -336,7 +336,7 @@ fn image_surface_reflects_first_only_when_listed_with_a_coating() {
 }
 
 /// OpticStudio 2026 R1.01 の Analyze > Coatings > Reflection vs Angle（tests/ghost）: 膜 AR2（LBGHOST.DAT）を
-/// 付けた n = 1.5 の平板の面 1（空気から）と面 2（硝材から、層は逆順、41.8° より先は全反射）の Rs・Rp・反射の位相。
+/// 付けた n = 1.5 の平板の面 1（空気から）と面 2（ガラスから、層は逆順、41.8° より先は全反射）の Rs・Rp・反射の位相。
 /// OpticStudio の位相は膜の外側の面を基準にした r = (η0 B − C)/(η0 B + C) の偏角。lensbench は膜の側から入るとき
 /// 基板の面（頂点）を基準にするので exp(2 i k n1 cosθ Σd) だけ違う（基板の側から入る面 2 は同じ）
 #[test]

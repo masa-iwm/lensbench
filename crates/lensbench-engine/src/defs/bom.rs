@@ -167,7 +167,7 @@ fn solid_volume(pts: &[[f64; 3]]) -> f64 {
         / 1000.0
 }
 
-/// 硝材の密度 [g/cm³]（ガラスカタログの値、無ければ NaN）
+/// ガラスの密度 [g/cm³]（ガラスカタログの値、無ければ NaN）
 fn glass_density(s: &System, glass: &str) -> f64 {
     s.glasses
         .get(glass)

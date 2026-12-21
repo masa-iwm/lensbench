@@ -9,7 +9,7 @@ use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem_doc::ElemDoc;
 
 /// 例題とその系の変え方: 要素（先頭の 3 つまで）の置き方・向き・絞り、群の移動、ロック・今の状態・状態だけの値・
-/// 多重構成のコメント
+/// マルチコンフィグのコメント
 #[test]
 fn undo_steps_restore_each_document() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
