@@ -67,14 +67,84 @@ pub fn xlsx(
     o: &Options,
     states: States,
 ) -> Result<Book> {
-    use lensbench_export::xlsx::{Picture, Sheet, Style};
+    use lensbench_export::xlsx::{Sheet, Style};
     let d = build(s, placed, o)?;
     let mut notes = d.notes.clone();
     let mut sheets = Vec::new();
     // 状態が 2 つ以上（か読めなかった）なら、ほかのシートがどの状態の系かを要約に書く
     let multi = states.as_ref().map_or(true, |(v, _)| v.len() > 1);
 
-    // 概要: 題・ファイル・日付・版、系のデータ、視野と波長、右にレイアウトの図
+    // 節の並びのとおりにシートを（要約にシステムデータと視野・波長を足す。注意は最後に 1 枚）
+    let mut states = Some(states);
+    let mut sum_at: Option<usize> = None;
+    let mut warn: Vec<String> = Vec::new();
+    for x in &d.sections {
+        match x.id.as_str() {
+            // 概要: 題・ファイル・日付・版、右にレイアウトの図
+            "summary" => {
+                sum_at = Some(sheets.len());
+                sheets.push(summary_sheet(s, placed, o, &d, multi, &mut notes));
+            }
+            "general" | "fields" => {
+                if let Some(sum) = sum_at.map(|k| &mut sheets[k]) {
+                    sum.gap();
+                    sum.title(x.title.clone());
+                    sheet_items(sum, &x.items);
+                }
+            }
+            // 状態のシート（作れなければ注意に回す）
+            "states" => match states.take() {
+                Some(Ok((v, n))) => {
+                    notes.extend(n);
+                    if v.len() > 1 {
+                        match states_sheet(&v) {
+                            Ok(sh) => sheets.push(sh),
+                            Err(e) => notes.push(format!("states: {e}")),
+                        }
+                    }
+                }
+                Some(Err(e)) => notes.push(format!("states: {e}")),
+                None => {}
+            },
+            "notes" => {
+                for it in &x.items {
+                    if let Item::Notes(v) = it {
+                        warn.extend(v.iter().cloned());
+                    }
+                }
+            }
+            _ => {
+                if let Some(sh) = section_sheet(s, placed, x, &mut notes) {
+                    sheets.push(sh);
+                }
+            }
+        }
+    }
+    // 処方の注意・節の注意に、ブックを作るときの注意を足す
+    warn.extend(notes[d.notes.len()..].iter().map(|w| tr(w)));
+    if !warn.is_empty() {
+        let mut sh = Sheet::new(tr("Notes"));
+        for w in warn {
+            sh.push(vec![(Val::from(w), Style::Plain)]);
+        }
+        sheets.push(sh);
+    }
+    Ok(Book {
+        bytes: lensbench_export::xlsx::write(&sheets),
+        notes,
+    })
+}
+
+/// 要約のシート: 題・ファイル・日付・版（状態が 2 つ以上ならどの状態か）、右にレイアウトの図（作れなければ注意に）
+fn summary_sheet(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    o: &Options,
+    d: &Doc,
+    multi: bool,
+    notes: &mut Vec<String>,
+) -> lensbench_export::xlsx::Sheet {
+    use lensbench_export::xlsx::{Picture, Sheet};
     let mut sum = Sheet::new(tr("System summary"));
     sum.title(d.title.clone());
     sum.key_values(
@@ -97,26 +167,13 @@ pub fn xlsx(
         };
         sum.key_values(vec![(tr("State"), Val::from(st))]);
     }
-    let mut rest = Vec::new();
-    for x in &d.sections {
-        match x.id.as_str() {
-            "summary" => {}
-            "general" | "fields" => {
-                sum.gap();
-                sum.title(x.title.clone());
-                sheet_items(&mut sum, &x.items);
-            }
-            _ => rest.push(x),
-        }
-    }
-    let cols = 9;
     match layout_png(s, placed, o.layout_notes) {
         Ok((png, w, h)) => {
             // 画面で横 760 点ほどに
             let k = 760.0 / f64::from(w.max(1));
             sum.pictures.push(Picture {
                 row: 0,
-                col: cols,
+                col: 9,
                 dx: 0,
                 width: 760,
                 height: (f64::from(h) * k).round() as u32,
@@ -126,93 +183,83 @@ pub fn xlsx(
         }
         Err(e) => notes.push(format!("layout: {e}")),
     }
-    sheets.push(sum);
+    sum
+}
 
-    // 状態のシート（作れなければ注意に回す）
-    match states {
-        Ok((v, n)) => {
-            notes.extend(n);
-            if v.len() > 1 {
-                match states_sheet(&v) {
-                    Ok(sh) => sheets.push(sh),
-                    Err(e) => notes.push(format!("states: {e}")),
-                }
-            }
-        }
-        Err(e) => notes.push(format!("states: {e}")),
+/// 節 1 つのシート（HTML にだけ書く図しか無い節は None）。レイアウトの節は断面図の PNG、解析の図の節は題・表と
+/// 図のグラフと値の表、ほかは表（表が 1 つなら見出しの行を固定）
+fn section_sheet(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    x: &Section,
+    notes: &mut Vec<String>,
+) -> Option<lensbench_export::xlsx::Sheet> {
+    use lensbench_export::xlsx::{Picture, Sheet};
+    if x.items.iter().all(|i| matches!(i, Item::Html(_))) {
+        return None;
     }
-
-    // 注意のシートは最後に、全部の注意から（処方の注意・節の注意に、ブックを作るときの注意を足す）
-    let mut warn: Vec<String> = Vec::new();
-    for x in rest.iter().filter(|x| x.id == "notes") {
-        for it in &x.items {
-            if let Item::Notes(v) = it {
-                warn.extend(v.iter().cloned());
+    let mut sh = Sheet::new(x.title.clone());
+    if let Some(Item::Layout { notes: sel, .. }) = x.items.first() {
+        sh.title(x.title.clone());
+        match layout_png(s, placed, *sel) {
+            Ok((png, w, h)) => {
+                // 画面で横 1000 点ほどに
+                let k = 1000.0 / f64::from(w.max(1));
+                sh.pictures.push(Picture {
+                    row: 1,
+                    col: 0,
+                    dx: 0,
+                    width: 1000,
+                    height: (f64::from(h) * k).round() as u32,
+                    png,
+                    caption: String::new(),
+                });
             }
+            Err(e) => notes.push(format!("layout: {e}")),
         }
+        return Some(sh);
     }
-    warn.extend(notes[d.notes.len()..].iter().map(|w| tr(w)));
-    for x in rest.iter().filter(|x| x.id != "notes") {
-        // HTML にだけ書く図しか無い節は書かない
-        if x.items.iter().all(|i| matches!(i, Item::Html(_))) {
-            continue;
-        }
-        let mut sh = Sheet::new(x.title.clone());
-        let figs: Vec<&lensbench_analysis::figure::Figure> = x
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                Item::Figure { fig, .. } => Some(&**fig),
-                _ => None,
-            })
-            .collect();
-        // 解析の図の節: 題、表（スポットの値など）、図のグラフと値の表
-        if !figs.is_empty() {
-            sh.title(x.title.clone());
-            sheet_items(&mut sh, &x.items);
-            for f in figs {
-                sh.gap();
-                super::figsheet::figure(&mut sh, f);
-            }
-            sheets.push(sh);
-            continue;
-        }
-        let only_table = x.items.len() == 1 && matches!(x.items[0], Item::Table { .. });
-        let tables = x
-            .items
-            .iter()
-            .filter(|i| matches!(i, Item::Table { .. }))
-            .count();
-        if only_table {
-            sh.freeze = (1, 1);
-        } else if tables != 1 {
-            sh.title(x.title.clone());
-        }
-        // 表が 1 つなら見出しの行を固定する（上に文があればその下）
-        if !only_table && tables == 1 {
-            let before = x
-                .items
-                .iter()
-                .take_while(|i| !matches!(i, Item::Table { .. }))
-                .count();
-            if x.items[..before].iter().all(|i| matches!(i, Item::Html(_))) {
-                sh.freeze = (1, 1);
-            }
-        }
+    let figs: Vec<&lensbench_analysis::figure::Figure> = x
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Figure { fig, .. } => Some(&**fig),
+            _ => None,
+        })
+        .collect();
+    if !figs.is_empty() {
+        sh.title(x.title.clone());
         sheet_items(&mut sh, &x.items);
-        sheets.push(sh);
-    }
-    if !warn.is_empty() {
-        let mut sh = Sheet::new(tr("Notes"));
-        for w in warn {
-            sh.push(vec![(Val::from(w), Style::Plain)]);
+        for f in figs {
+            sh.gap();
+            super::figsheet::figure(&mut sh, f);
         }
-        sheets.push(sh);
+        return Some(sh);
     }
-    Ok(Book {
-        bytes: lensbench_export::xlsx::write(&sheets),
-        notes,
-    })
+    let only_table = x.items.len() == 1 && matches!(x.items[0], Item::Table { .. });
+    let tables = x
+        .items
+        .iter()
+        .filter(|i| matches!(i, Item::Table { .. }))
+        .count();
+    if only_table {
+        sh.freeze = (1, 1);
+    } else if tables != 1 {
+        sh.title(x.title.clone());
+    }
+    // 表が 1 つなら見出しの行を固定する（上に文があればその下）
+    if !only_table && tables == 1 {
+        let before = x
+            .items
+            .iter()
+            .take_while(|i| !matches!(i, Item::Table { .. }))
+            .count();
+        if x.items[..before].iter().all(|i| matches!(i, Item::Html(_))) {
+            sh.freeze = (1, 1);
+        }
+    }
+    sheet_items(&mut sh, &x.items);
+    Some(sh)
 }
 
 /// 節の中身をシートの下へ足す（図は書かない。解析の図は [`super::figsheet`]）
@@ -220,7 +267,10 @@ fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
     use lensbench_export::xlsx::Style;
     let mut first = true;
     for it in items {
-        if matches!(it, Item::Html(_) | Item::Figure { .. }) {
+        if matches!(
+            it,
+            Item::Html(_) | Item::Figure { .. } | Item::Layout { .. }
+        ) {
             continue;
         }
         if !first {
@@ -247,7 +297,7 @@ fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
                     sh.push(vec![(Val::from(w.as_str()), Style::Plain)]);
                 }
             }
-            Item::Html(_) | Item::Figure { .. } => {}
+            Item::Html(_) | Item::Figure { .. } | Item::Layout { .. } => {}
         }
     }
 }

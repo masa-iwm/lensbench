@@ -98,7 +98,16 @@ fn chosen_analyses_in_order() {
         analyses: vec!["mtf".into(), "seidel".into(), "mtf".into()],
         ..Default::default()
     };
-    assert_eq!(twice.analysis_names(), ["mtf", "seidel"]);
+    let names: Vec<String> = twice
+        .layout()
+        .items
+        .iter()
+        .filter_map(|x| match x {
+            ReportItem::Analysis { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["mtf", "seidel"]);
     assert!(at("wavefront") < at("seidel") && at("seidel") < at("mtf"));
     assert!(!h.contains(r#"id="spot""#) && !h.contains(r#"id="curvature""#));
     assert!(h.contains(r##"<a href="#seidel">"##));
@@ -249,7 +258,10 @@ fn figure_sheet_charts_and_values() {
         value: Text::raw("W"),
         ..Default::default()
     };
-    let c = Panel::image(ax("x"), ax("y"), im);
+    let mut c = Panel::image(ax("x"), ax("y"), im);
+    c.title = Some(Text::raw("F1"));
+    // 色の図に重ねた線は Excel では描けないので省いた旨を書く
+    c.series = vec![Series::xy(Text::raw("ring"), Tone::Ref, &[0.0], &[0.0])];
     let t = Panel::rows(vec![Row::new(Text::raw("RMS"), Text::raw("0.25"))]);
     let f = Figure {
         title: Text::raw("Fig"),
@@ -277,7 +289,7 @@ fn figure_sheet_charts_and_values() {
     assert_eq!((sh.charts[0].row, sh.charts[0].dx), (0, 0));
     assert_eq!((sh.charts[1].row, sh.charts[1].dx), (0, 496));
     assert_eq!((sh.pictures[0].row, sh.pictures[0].dx), (19, 0));
-    assert_eq!(sh.pictures[0].caption, "Map · W: 1 … 4");
+    assert_eq!(sh.pictures[0].caption, "Map · F1 · W: 1 … 4");
     let r0 = 38;
     let txt = |v: &Val| match v {
         Val::Text(t) => t.clone(),
@@ -317,7 +329,80 @@ fn figure_sheet_charts_and_values() {
     assert_eq!(*sh.get(r0 + 3, 9), Val::Num(0.5));
     assert_eq!(*sh.get(r0 + 3, 11), Val::Num(2.0));
     assert_eq!(*sh.get(r0 + 4, 10), Val::Empty);
-    // 表のグラフ
+    assert!(txt(sh.get(r0, 10)).starts_with("The lines or bars over this figure are left out"));
+    // 表のグラフ（題は前のグラフから継がない）
+    assert_eq!(txt(sh.get(r0, 13)), "Map");
     assert_eq!(txt(sh.get(r0 + 1, 13)), "RMS");
     assert_eq!(*sh.get(r0 + 1, 14), Val::Num(0.25));
+}
+
+/// 節の並び: 並びの順に節（要約は 3 節、状態は HTML に出さない）、同じ解析を重ねると目次の鍵に -2、見出しを変えられ、
+/// 解析の設定を既定に重ねる、レイアウトの節は注記つきの断面図。並びの読みは知らない種類・キーを誤りに
+#[test]
+fn layout_orders_sections() {
+    let s = a0();
+    let v = serde_json::json!({"items": [
+        {"kind": "analysis", "name": "mtf", "title": "MTF at 0.6 µm", "params": {"wave": 1}},
+        {"kind": "states"},
+        {"kind": "summary"},
+        {"kind": "layout", "dims": true},
+        {"kind": "analysis", "name": "mtf"},
+        {"kind": "summary"}
+    ]});
+    let o = Options {
+        layout: Some(ReportLayout::from_value(&v).unwrap()),
+        ..Default::default()
+    };
+    let h = html(&s, &[], &o).unwrap().html;
+    let ids: Vec<&str> = h
+        .match_indices(r#"<h2 id=""#)
+        .map(|(i, m)| {
+            let t = &h[i + m.len()..];
+            &t[..t.find('"').unwrap()]
+        })
+        .collect();
+    assert_eq!(
+        ids[..6],
+        ["mtf", "summary", "general", "fields", "layout", "mtf-2"]
+    );
+    assert!(h.contains(">MTF at 0.6 µm<"));
+    assert!(!h.contains(r#"id="states""#) && !h.contains(r#"id="surfaces""#));
+    assert!(h.contains(r#"<figure class="layout">"#));
+    // 解析を省くと並びの解析も外す
+    let no = Options {
+        no_analyses: true,
+        ..o.clone()
+    };
+    assert!(!html(&s, &[], &no).unwrap().html.contains(r#"id="mtf""#));
+    for (bad, msg) in [
+        (
+            serde_json::json!({"items": [{"kind": "nope"}]}),
+            "report layout item 1: ",
+        ),
+        (
+            serde_json::json!({"items": [{"kind": "summary", "x": 1}]}),
+            "report layout item 1: ",
+        ),
+        (
+            serde_json::json!({"order": []}),
+            "the report layout needs items",
+        ),
+        (
+            serde_json::json!({"items": [], "x": 1}),
+            "the report layout has an unknown key x",
+        ),
+    ] {
+        let e = ReportLayout::from_value(&bad).unwrap_err();
+        assert!(e.starts_with(msg), "{e}");
+    }
+    let bad = ReportLayout::from_value(
+        &serde_json::json!({"items": [{"kind": "analysis", "name": "info"}]}),
+    )
+    .unwrap();
+    assert!(check_layout(&bad).is_err());
+    // 書いて読み戻すと同じ（既定から変えない欄は書かない）
+    let l = o.layout.clone().unwrap();
+    let back = l.to_value();
+    assert_eq!(back["items"][1], serde_json::json!({"kind": "states"}));
+    assert_eq!(ReportLayout::from_value(&back).unwrap(), l);
 }

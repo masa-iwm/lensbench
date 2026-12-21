@@ -52,6 +52,7 @@ pub mod prism;
 pub mod ranges;
 pub mod raypath;
 pub mod refs;
+pub mod report_layout;
 pub mod retarget;
 pub mod rows;
 pub mod scene;

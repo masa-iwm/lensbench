@@ -2011,10 +2011,13 @@
     },
     "Design": {
       "additionalProperties": false,
-      "description": "設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの\nパネル）と同じで、使うときに読む",
+      "description": "設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの\nパネル、系のまとめの並び）と同じで、使うときに読む",
       "properties": {
         "optimize": {
           "description": "最適化の変数と評価関数（[最適化](optimize.md) の設定）"
+        },
+        "report": {
+          "description": "系のまとめ（レポート・Excel のブック）の並び（[`crate::report_layout::ReportLayout`]）"
         },
         "swap": {
           "description": "差し替え探索の設定（`swap.schema.json`）"

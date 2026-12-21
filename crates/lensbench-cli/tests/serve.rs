@@ -929,6 +929,37 @@ fn report_writes_xlsx() {
         .read_to_string(&mut st)
         .unwrap();
     assert!(st.contains(">tele<") && st.contains("<v>45</v>"), "{st}");
+    // 並び（layout）: その順のシートだけ。analyses と一緒には書けない
+    let lay = json!({"items": [{"kind": "surfaces"}, {"kind": "states"}]});
+    sv.call(
+        "report",
+        json!({ "file": f.display().to_string(), "layout": lay }),
+    );
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut wb = String::new();
+    z.by_name("xl/workbook.xml")
+        .unwrap()
+        .read_to_string(&mut wb)
+        .unwrap();
+    let at = |n: &str| wb.find(&format!("name=\"{n}\"")).unwrap_or(usize::MAX);
+    assert!(
+        at("Surfaces") < at("States") && at("States") < usize::MAX,
+        "{wb}"
+    );
+    assert!(
+        !wb.contains("name=\"System summary\"") && !wb.contains("name=\"MTF\""),
+        "{wb}"
+    );
+    let e = sv.error(
+        "report",
+        json!({ "file": f.display().to_string(), "layout": lay, "analyses": ["mtf"] }),
+    );
+    assert!(e.contains("either layout or analyses"), "{e}");
+    let e = sv.error(
+        "report",
+        json!({ "file": f.display().to_string(), "layout": {"items": [{"kind": "nope"}]} }),
+    );
+    assert!(e.contains("report layout item 1"), "{e}");
     sv.stop();
     std::fs::remove_dir_all(&dir).unwrap();
 }

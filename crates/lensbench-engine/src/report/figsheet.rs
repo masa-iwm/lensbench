@@ -76,8 +76,8 @@ pub fn figure(sh: &mut Sheet, f: &Figure) {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" · ");
-            // 同じ見方の題の無いグラフは前のグラフの続き（光線の扇のサジタルなど）
-            if p.title.as_ref().is_none_or(|t| txt(t).is_empty()) {
+            // 同じ見方の題の無い線のグラフは前のグラフの続き（光線の扇のサジタルなど。表のグラフは継がない）
+            if p.table.is_empty() && p.title.as_ref().is_none_or(|t| txt(t).is_empty()) {
                 if let Some(s) = slots.last().filter(|s: &&Slot| s.view == vi) {
                     head = s.head.clone();
                 }
@@ -129,6 +129,17 @@ fn block(
     sh.set(r0, c0, head, Style::Bold);
     if !p.table.is_empty() {
         return table_block(sh, p, r0 + 1, c0);
+    }
+    // Excel のグラフで重ねられないもの（色の図の上の線・棒、線と棒の混ざりの線）は落とした旨を見出しの右に
+    let lines = p.series.iter().any(|s| !s.points.is_empty()) || !p.rules.is_empty();
+    let image = p.image.as_ref().is_some_and(|i| i.has_values());
+    if (image && (lines || !p.bars.is_empty())) || (!p.bars.is_empty() && lines) {
+        sh.set(
+            r0,
+            c0 + 1,
+            tr("The lines or bars over this figure are left out: Excel charts can't draw them here"),
+            Style::Plain,
+        );
     }
     if let Some(im) = p.image.as_ref().filter(|i| i.has_values()) {
         if let Some((row, dx)) = at {

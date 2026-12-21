@@ -606,6 +606,50 @@ fn report_writes_xlsx_with_states() {
     ] {
         assert!(st.contains(t), "{t}: {st}");
     }
+    // 並びのファイル（--layout）: 書いた順のシート、レイアウトの図のシート。--analyses とは一緒に使えない
+    let lay = dir.join("layout.json");
+    std::fs::write(
+        &lay,
+        r#"{"items": [{"kind": "analysis", "name": "mtf", "title": "MTF 1"}, {"kind": "layout", "labels": true}, {"kind": "summary"}]}"#,
+    )
+    .unwrap();
+    let lay = lay.display().to_string();
+    let (ok, _, err) = run(&[
+        "report",
+        "examples/projects/P17_zoom_three_groups.json",
+        "--glass-dir",
+        "tests/glass",
+        "-o",
+        &f,
+        "--layout",
+        &lay,
+    ]);
+    assert!(ok, "{err}");
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut wb = String::new();
+    z.by_name("xl/workbook.xml")
+        .unwrap()
+        .read_to_string(&mut wb)
+        .unwrap();
+    let at = |n: &str| wb.find(&format!("name=\"{n}\"")).unwrap_or(usize::MAX);
+    assert!(
+        at("MTF 1") < at("Layout")
+            && at("Layout") < at("System summary")
+            && at("System summary") < usize::MAX,
+        "{wb}"
+    );
+    assert!(!wb.contains("name=\"Surfaces\""), "{wb}");
+    let (ok, _, err) = run(&[
+        "report",
+        "examples/projects/P17_zoom_three_groups.json",
+        "-o",
+        &f,
+        "--layout",
+        &lay,
+        "--analyses",
+        "mtf",
+    ]);
+    assert!(!ok && err.contains("--analyses"), "{err}");
     // 状態の無い .zmx（構成 1 つ）は状態のシートを作らない
     let (ok, _, err) = run(&[
         "report",

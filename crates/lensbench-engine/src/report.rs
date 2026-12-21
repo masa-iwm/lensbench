@@ -86,36 +86,56 @@ pub struct Options {
     pub source: String,
     /// 作った日（表紙に書く。空なら書かない）
     pub date: String,
-    /// 解析の図を省く
+    /// 解析の図を省く（並びの解析の項目も外す）
     pub no_analyses: bool,
-    /// 載せる解析の図（解析の名前の順、`spot` も。拡張の解析も図の記述があれば）。空なら [`DEFAULT_ANALYSES`]
+    /// 載せる解析の図（解析の名前の順、`spot` も。拡張の解析も図の記述があれば）。空なら [`DEFAULT_ANALYSES`]。
+    /// 並び（layout）があれば使わない
     pub analyses: Vec<String>,
+    /// 節（xlsx のシート）の並び。None なら既定の並びに analyses の解析
+    pub layout: Option<ReportLayout>,
     /// レイアウトの断面図の注記（CLI の `layout --notes` と同じ）
     pub layout_notes: crate::layout::NoteSel,
     /// 書き出す系の状態・構成の名前（xlsx の要約に書く。[`state_label`]）
     pub state: String,
 }
 
-/// レポートに既定で載せる解析の図
-pub const DEFAULT_ANALYSES: [&str; 3] = ["spot", "mtf", "field-curvature"];
+pub use lensbench_project::report_layout::{ReportItem, ReportLayout, DEFAULT_ANALYSES};
 
 impl Options {
-    /// 載せる解析の名前（no_analyses なら空）。同じ名前を重ねても 1 つ（最初の位置）だけ（節の id が重ならないように）
-    pub fn analysis_names(&self) -> Vec<String> {
+    /// 使う並び（layout、無ければ既定の並びに analyses。no_analyses なら解析を外す）
+    pub fn layout(&self) -> ReportLayout {
+        let l = self
+            .layout
+            .clone()
+            .unwrap_or_else(|| ReportLayout::with_analyses(&self.analyses));
         if self.no_analyses {
-            Vec::new()
-        } else if self.analyses.is_empty() {
-            DEFAULT_ANALYSES.iter().map(|s| s.to_string()).collect()
+            l.without_analyses()
         } else {
-            let mut v: Vec<String> = Vec::new();
-            for a in &self.analyses {
-                if !v.contains(a) {
-                    v.push(a.clone());
-                }
-            }
-            v
+            l
         }
     }
+}
+
+/// プロジェクトの `design.report` の並び（無ければ None、読めなければ理由）
+pub fn project_layout(
+    p: Option<&lensbench_project::Project>,
+) -> std::result::Result<Option<ReportLayout>, String> {
+    match p.and_then(|p| p.design.report.as_ref()) {
+        Some(v) => ReportLayout::from_value(v)
+            .map(Some)
+            .map_err(|e| format!("design.report: {e}")),
+        None => Ok(None),
+    }
+}
+
+/// 並びの解析をどれもレポートに載せられるか（[`check_analysis`]）。載せられなければ理由
+pub fn check_layout(l: &ReportLayout) -> std::result::Result<(), String> {
+    for it in &l.items {
+        if let ReportItem::Analysis { name, .. } = it {
+            check_analysis(name)?;
+        }
+    }
+    Ok(())
 }
 
 /// 解析 name をレポートに載せられるか（スポットか、図の記述を作る解析）。載せられなければ理由
@@ -268,6 +288,11 @@ enum Item {
     Para(String),
     /// 図など HTML にだけ書くもの（そのまま）
     Html(String),
+    /// レイアウトの断面図: HTML には svg を、xlsx には同じ注記の PNG を
+    Layout {
+        svg: String,
+        notes: crate::layout::NoteSel,
+    },
     /// 解析の図: HTML には html をそのまま、xlsx には図の記述からグラフと値の表を
     Figure {
         html: String,
@@ -351,6 +376,9 @@ fn html_item(o: &mut String, it: &Item) {
             let _ = writeln!(o, "<p>{}</p>", esc(t));
         }
         Item::Html(h) | Item::Figure { html: h, .. } => o.push_str(h),
+        Item::Layout { svg, .. } => {
+            let _ = writeln!(o, "<figure class=\"layout\">{svg}</figure>");
+        }
         Item::Notes(v) => {
             o.push_str(r#"<ul class="notes">"#);
             for w in v {
@@ -443,7 +471,9 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
     );
     // 目次（注意の節は除く）
     body.push_str("<nav><ol>");
-    for x in d.sections.iter().filter(|x| x.id != "notes") {
+    // 状態の節は xlsx だけ
+    let secs: Vec<&Section> = d.sections.iter().filter(|x| x.id != "states").collect();
+    for x in secs.iter().filter(|x| x.id != "notes") {
         let _ = write!(
             body,
             r##"<li><a href="#{}">{}</a></li>"##,
@@ -452,7 +482,7 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
         );
     }
     body.push_str("</ol></nav>\n");
-    for x in &d.sections {
+    for x in secs {
         h2(&mut body, &x.id, &x.title);
         for it in &x.items {
             html_item(&mut body, it);
@@ -477,10 +507,8 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
 /// レポートの中身を作る
 fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Doc> {
     let parts = crate::defs::bom::parts(placed);
-    let names = o.analysis_names();
-    for n in &names {
-        check_analysis(n)?;
-    }
+    let lay = o.layout();
+    check_layout(&lay)?;
     let mut notes: Vec<String> = Vec::new();
     let a = crate::analyses();
     let cx = Cx::new(s);
@@ -513,15 +541,33 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     ));
 
     // 解析の図（目次に題が要るので先に作る）
-    let analysis: Vec<Section> = names
-        .iter()
-        .map(|n| analysis_section(&mut notes, s, &run, n))
-        .collect();
+    let mut analysis: Vec<Section> = Vec::new();
+    for it in &lay.items {
+        if let ReportItem::Analysis {
+            name,
+            params,
+            title,
+        } = it
+        {
+            let mut sec = analysis_section(&mut notes, s, &run, name, params);
+            if !title.is_empty() {
+                sec.title = title.clone();
+            }
+            // 同じ解析を重ねたら目次の鍵に -2、-3 …
+            let base = sec.id.clone();
+            let mut k = 2;
+            while analysis.iter().any(|x| x.id == sec.id) {
+                sec.id = format!("{base}-{k}");
+                k += 1;
+            }
+            analysis.push(sec);
+        }
+    }
     let mut secs: Vec<Section> = Vec::new();
 
     // 系の要約（要点の数とレイアウト。図が作れなければレイアウトだけ）
     let mut sec = Section::new("summary", tr("System summary"));
-    match figure_of(s, &run, "system-summary") {
+    match figure_of(s, &run, "system-summary", &Default::default()) {
         Ok((svg, ws, _, _)) => {
             sec.items
                 .push(Item::Html(format!("<figure>{svg}</figure>\n")));
@@ -903,7 +949,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     }
     secs.push(sec);
 
-    secs.extend(analysis);
+    let mut secs = arrange(s, placed, &lay, secs, analysis, &mut notes);
 
     let mut warn: Vec<String> = pr.warnings.clone();
     warn.extend(notes.iter().cloned());
@@ -920,6 +966,66 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         notes,
     })
 }
+/// 作った節を並び lay の順に（要約は要約・システムデータ・視野と波長の 3 節、状態は xlsx の印の節、レイアウトは
+/// 断面図の節）。同じ節を 2 度書いた項目と、作らなかった節（品の無い部品表）は飛ばす。注意の節は呼ぶ側が最後に
+fn arrange(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    lay: &ReportLayout,
+    mut made: Vec<Section>,
+    analysis: Vec<Section>,
+    notes: &mut Vec<String>,
+) -> Vec<Section> {
+    let mut out = Vec::new();
+    let mut take = |out: &mut Vec<Section>, id: &str| {
+        if let Some(i) = made.iter().position(|x| x.id == id) {
+            out.push(made.remove(i));
+        }
+    };
+    let mut ana = analysis.into_iter();
+    let mut layouts = 0;
+    for it in &lay.items {
+        match it {
+            ReportItem::Summary => {
+                for id in ["summary", "general", "fields"] {
+                    take(&mut out, id);
+                }
+            }
+            ReportItem::States => {
+                if !out.iter().any(|x: &Section| x.id == "states") {
+                    out.push(Section::new("states", tr("States")));
+                }
+            }
+            ReportItem::Layout { labels, dims } => {
+                let sel = crate::layout::NoteSel {
+                    labels: *labels,
+                    dims: *dims,
+                };
+                match layout_svg(s, placed, sel) {
+                    Ok(svg) => {
+                        layouts += 1;
+                        let id = if layouts == 1 {
+                            "layout".to_string()
+                        } else {
+                            format!("layout-{layouts}")
+                        };
+                        let mut sec = Section::new(&id, tr("Layout"));
+                        sec.items.push(Item::Layout { svg, notes: sel });
+                        out.push(sec);
+                    }
+                    Err(e) => notes.push(format!("layout: {e}")),
+                }
+            }
+            ReportItem::Surfaces => take(&mut out, "surfaces"),
+            ReportItem::Lenses => take(&mut out, "lenses"),
+            ReportItem::Parts => take(&mut out, "parts"),
+            ReportItem::Cardinal => take(&mut out, "cardinal"),
+            ReportItem::Analysis { .. } => out.extend(ana.next()),
+        }
+    }
+    out
+}
+
 /// 視野の種類の表の文字
 fn field_type_text(k: &str) -> String {
     match k {
@@ -972,8 +1078,11 @@ fn layout_svg(
 fn spot_section(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
+    over: &serde_json::Map<String, Value>,
 ) -> Result<Vec<Item>> {
-    let t = run("spot", json!({ "points": true }))?;
+    let mut p = over.clone();
+    p.insert("points".into(), Value::Bool(true));
+    let t = run("spot", Value::Object(p))?;
     let sp: &SpotOut = t.get().ok_or("the spot result has another type")?;
     use lensbench_analysis::figure::{Axis, Figure, Panel, Series, Text, Tone, View};
     let mut panels = Vec::new();
@@ -1095,13 +1204,14 @@ fn spot_section(
     ])
 }
 
-/// 解析 cmd（既定の設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。
+/// 解析 cmd（既定の設定に params を重ねた設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。
 /// 歪曲を求められない系（回転対称でないなど）は歪曲のグラフを出さず、理由を注意に
 fn analysis_section(
     notes: &mut Vec<String>,
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
+    params: &serde_json::Map<String, Value>,
 ) -> Section {
     // 前からの見出しと目次の鍵（リンクを変えない）
     let (id, head) = match cmd {
@@ -1113,13 +1223,13 @@ fn analysis_section(
     let fallback = || head.clone().unwrap_or_else(|| cmd.to_string());
     if cmd == "spot" {
         let mut sec = Section::new(id, fallback());
-        match spot_section(s, run) {
+        match spot_section(s, run, params) {
             Ok(x) => sec.items = x,
             Err(e) => notes.push(format!("spot: {e}")),
         }
         return sec;
     }
-    match figure_of(s, run, cmd) {
+    match figure_of(s, run, cmd, params) {
         Ok((svg, ws, title, fig)) => {
             for w in ws {
                 let w = format!("{cmd}: {w}");
@@ -1142,11 +1252,12 @@ fn analysis_section(
     }
 }
 
-/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）と図の記述
+/// 解析 cmd（既定の設定に over を重ねた設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）と図の記述
 fn figure_of(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
+    over: &serde_json::Map<String, Value>,
 ) -> Result<(
     String,
     Vec<String>,
@@ -1157,6 +1268,7 @@ fn figure_of(
     let def = reg.get(cmd).ok_or_else(|| format!("no analysis {cmd}"))?;
     let mut params = serde_json::Map::new();
     def.figure_params(&mut params);
+    params.extend(over.iter().map(|(k, v)| (k.clone(), v.clone())));
     let t = run(cmd, Value::Object(params))?;
     let mut f = def
         .figure(&t, &FigureCx::of(s))

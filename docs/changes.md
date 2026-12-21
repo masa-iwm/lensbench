@@ -15,6 +15,9 @@
   座になる（`MechSpec::flipped` は厚みを取らない）
 
 ### Rust の API
+- システムのまとめの並び: `lensbench_engine::report::Options` に欄 `layout`（`Option<ReportLayout>`）を足し、`Options::analysis_names()` を
+  消した（使う並びは `Options::layout()`、解析は並びの `ReportItem::Analysis`）。`ReportReq` に欄 `layout`、`lensbench_project::Design` に
+  欄 `report` が増えた。構造体の式で作っているコードは `..Default::default()` を足す
 - 機構部品の詳しい形の読み手 `lensbench_export::detail::DetailSource::load`（と `Details::load`、閉包の形）に、光軸を折る部品の
   置き方 `fold: Option<detail::Fold>` を足した（同軸の部品は `None`）。`lensbench_cad::detail::detail_of_step`・`load_detail` も同じ。
   `lensbench_export::scene::MechShape` に欄 `fold`・`fold_with` が増えた（光軸を折る部品の置き方と対の枝の名前。同軸の部品は `None`・空）

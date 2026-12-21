@@ -22,6 +22,9 @@ pub struct ReportReq {
     /// 注記つきの断面図（`labels`・`dims` のカンマ区切りか `all`。空なら注記なし、layout の `notes` と同じ）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub layout_notes: String,
+    /// 節（シート）の並び（`{"items": [...]}`）。省略はプロジェクトの `design.report`、それも無ければ既定の並びに analyses
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::report::ReportLayout>,
 }
 
 impl ReportReq {
@@ -35,6 +38,7 @@ impl ReportReq {
                 "no_analyses",
                 "analyses",
                 "layout_notes",
+                "layout",
             ],
         )?;
         let file = p["file"]
@@ -71,6 +75,19 @@ impl ReportReq {
         for n in &analyses {
             crate::report::check_analysis(n).map_err(RpcErr::params)?;
         }
+        let layout = match &p["layout"] {
+            Value::Null => None,
+            v => {
+                if !analyses.is_empty() {
+                    return Err(RpcErr::params(
+                        "report takes either layout or analyses, not both",
+                    ));
+                }
+                let l = crate::report::ReportLayout::from_value(v).map_err(RpcErr::params)?;
+                crate::report::check_layout(&l).map_err(RpcErr::params)?;
+                Some(l)
+            }
+        };
         let layout_notes = s("layout_notes")?.unwrap_or_default();
         layout_notes
             .parse::<crate::layout::NoteSel>()
@@ -82,6 +99,7 @@ impl ReportReq {
             no_analyses,
             analyses,
             layout_notes,
+            layout,
         })
     }
 }
@@ -98,6 +116,13 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         date: r.date.clone().unwrap_or_else(crate::report::today),
         no_analyses: r.no_analyses,
         analyses: r.analyses.clone(),
+        layout: match &r.layout {
+            Some(l) => Some(l.clone()),
+            None if r.analyses.is_empty() => {
+                crate::report::project_layout(c.src.project()).map_err(RpcErr::params)?
+            }
+            None => None,
+        },
         layout_notes: r.layout_notes.parse().map_err(RpcErr::params)?,
         state: crate::report::state_label(&c.sys, &c.spec),
     };

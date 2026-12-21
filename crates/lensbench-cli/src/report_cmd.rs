@@ -25,6 +25,9 @@ pub(crate) struct ReportArgs {
     /// Analysis figures to put in, in this order (analysis names with a figure, e.g. spot,mtf,wavefront,psf; default spot,mtf,field-curvature)
     #[arg(long, value_delimiter = ',')]
     analyses: Vec<String>,
+    /// Order of the sections (sheets in .xlsx): a JSON file of items (summary, states, layout, surfaces, lenses, parts, cardinal, and analysis with its name, params and title). If omitted, design.report of the project, otherwise the default order with --analyses
+    #[arg(long, conflicts_with = "analyses")]
+    layout: Option<PathBuf>,
     /// Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)
     #[arg(long)]
     layout_notes: Option<lensbench_engine::layout::NoteSel>,
@@ -41,12 +44,25 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
     let placed = lensbench_engine::defs::bom::placements(
         &lensbench_engine::source::FileSource::new(&spec, None),
     )?;
+    let layout = match &a.layout {
+        Some(p) => {
+            let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let v: Value = serde_json::from_str(&t)
+                .map_err(|e| format!("{} JSON can't be read: {e}", p.display()))?;
+            let l = lensbench_engine::report::ReportLayout::from_value(&v)
+                .map_err(|e| format!("{}: {e}", p.display()))?;
+            Some(l)
+        }
+        None if a.analyses.is_empty() => lensbench_engine::report::project_layout(r.src.project())?,
+        None => None,
+    };
     let o = lensbench_engine::report::Options {
         title: a.title.unwrap_or_default(),
         source: c.file.display().to_string(),
         date: a.date.unwrap_or_else(lensbench_engine::report::today),
         no_analyses: a.no_analyses,
         analyses: a.analyses,
+        layout,
         layout_notes: a.layout_notes.unwrap_or_default(),
         state: lensbench_engine::report::state_label(&r.sys, &spec),
     };

@@ -2206,6 +2206,7 @@ Decimals of the dimensions	寸法の小数の桁数
 Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)	注記つきの断面図を足す: labels（部品の名前を引き出し線で）、dims（空気の間隔と全長）をカンマ区切りで、または all（layout --notes と同じ）
 Write a system report (HTML or Excel): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML か Excel）をエクスポート: 処方・レンズ・カタログ品・基点・レイアウトと主な解析
 An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and one sheet per analysis (its figure as Excel charts over the table of their values; color maps as pictures). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	.html は 1 つで完結するページ（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。.xlsx は節ごとに 1 枚のシートの Excel のブックで、値は全桁: 要約（システムデータ・視野・波長とレイアウトの図）、状態か構成が 2 つ以上なら各状態の値を並べたもの、面、レンズ、部品表、基点、解析ごとのシート（図は値の表を参照する Excel のグラフ、色の図は画像）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
+Order of the sections (sheets in .xlsx): a JSON file of items (summary, states, layout, surfaces, lenses, parts, cardinal, and analysis with its name, params and title). If omitted, design.report of the project, otherwise the default order with --analyses	節（.xlsx ではシート）の並び: 項目（summary・states・layout・surfaces・lenses・parts・cardinal と、名前・設定・見出しつきの analysis）の JSON のファイル。省略はプロジェクトの design.report、それも無ければデフォルトの並びに --analyses
 File to write (.html or .xlsx)	エクスポートするファイル（.html か .xlsx）
 Title (if omitted, the system name, otherwise the file name)	題（省略でシステムの名前、それも無ければファイルの名前）
 Date written on the report (if omitted, today in UTC)	レポートに書く日付（省略で今日、UTC）
@@ -3607,6 +3608,12 @@ Object distance	物体距離
 State	状態
 The surfaces of {} are not compared: their number of surfaces differs from {}	{} の面は比べていません（面の数が {} と違います）
 The values are not written: the grid of {} × {} is larger than {} × {}	値は書いていません（グリッド {} × {} が {} × {} より大きい）
+The lines or bars over this figure are left out: Excel charts can't draw them here	この図に重ねた線・棒は省きました（Excel のグラフでは描けません）
+the report layout needs items (a list)	システムのまとめの並びには items（リスト）が要ります
+the report layout has an unknown key {}	システムのまとめの並びに知らないキー {} があります
+report layout item {}: unknown field `{}`	システムのまとめの並びの項目 {}: 知らない欄 `{}`
+report layout item {}: {}	システムのまとめの並びの項目 {}: {}
+report takes either layout or analyses, not both	report には layout と analyses の片方だけを書きます
 Spot diagram	スポットダイアグラム
 MTF	MTF
 Field curvature and distortion	像面湾曲と歪曲

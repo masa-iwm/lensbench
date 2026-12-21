@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// 設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの
-/// パネル）と同じで、使うときに読む
+/// パネル、系のまとめの並び）と同じで、使うときに読む
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Design {
@@ -23,6 +23,9 @@ pub struct Design {
     /// ズームの軌跡の設定
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom: Option<Value>,
+    /// 系のまとめ（レポート・Excel のブック）の並び（[`crate::report_layout::ReportLayout`]）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<Value>,
 }
 
 impl Design {
