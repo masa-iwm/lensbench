@@ -1335,7 +1335,9 @@ fn hold_hint_reads_bumps_locating_the_element() {
 
 /// 枠の後ろの、本体の穴の外にある短い輪（キネマティックマウントの後ろの板の、素子の座ぐり。板は角で、光軸と同じ軸の
 /// 外径が無い）は止め輪でなく枠の一部: 枠の長さに入れ、手がかりがあれば座ぐりを素子の穴に読む。座ぐりを止め輪と
-/// 読むと、枠の後ろへはみ出した止め輪になり、手がかりの測りで凸部を穴に読んで穴が枠を超えていた
+/// 読むと、枠の後ろへはみ出した止め輪になり、手がかりの測りで凸部を穴に読んで穴が枠を超えていた。
+/// 前の穴 13（SM05 の山の径の幅）は、手がかりが無ければ SM05 のメスに読み、手がかり（6.35）が SM05 の素子径 12.7 と
+/// 違えば素の穴（Edmund 72-570〜573 の図面と STEP では素の Ø13.0 の穴）
 #[test]
 fn plate_behind_the_body_is_not_a_retaining_ring() {
     let step = solids(&[
@@ -1356,7 +1358,8 @@ fn plate_behind_the_body_is_not_a_retaining_ring() {
         let f = s.frame.unwrap();
         assert_eq!(f.length, 19.6, "{f:?}");
         assert!(f.bores.iter().all(|b| b.z1 <= f.length), "{f:?}");
-        assert_eq!(f.front_thread.as_ref().unwrap().thread, "SM05");
+        let front = f.front_thread.as_ref().map(|t| t.thread.as_str());
+        assert_eq!(front, hint.is_none().then_some("SM05"), "{f:?}");
         assert_eq!(
             f.bores
                 .iter()
@@ -1368,6 +1371,26 @@ fn plate_behind_the_body_is_not_a_retaining_ring() {
             assert_eq!(f.holds.unwrap().diameter, 7.35, "{f:?}");
         }
     }
+    // ねじのままの 2 通り: 手がかりがねじの素子径（12.7）のとき、前の内壁をねじの外径（13.589）で描いたとき
+    let front = |r: f64, hint: f64| {
+        let step = solids(&[
+            &[
+                (0.0, 0.0, 0.0, 10.5, 7.0, false),
+                (0.0, 0.0, 0.5, 10.0, r, true),
+            ],
+            &[
+                (0.0, 0.0, 15.1, 15.6, 2.675, true),
+                (0.0, 0.0, 15.6, 19.6, 3.675, true),
+            ],
+        ]);
+        let f = lensbench_catalog::step::read_step(&step, Some(hint))
+            .unwrap()
+            .frame
+            .unwrap();
+        f.front_thread.map(|t| t.thread)
+    };
+    assert_eq!(front(6.5, 12.7).as_deref(), Some("SM05"));
+    assert_eq!(front(6.7945, 6.35).as_deref(), Some("SM05"));
 }
 
 /// 後ろの板の座ぐりに後ろから素子を入れる枠（キネマティックマウントの動く板。図面で、座ぐりは板の外の面から開き、

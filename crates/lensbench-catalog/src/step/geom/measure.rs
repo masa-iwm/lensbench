@@ -1166,8 +1166,8 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         outer,
         z: [all0, all1],
     };
-    let front_thread = end_thread(cx, &ends, all0);
-    let back_thread = end_thread(cx, &ends, all1).filter(|_| pocket.is_none());
+    let front_thread = end_thread(cx, &ends, all0, true);
+    let back_thread = end_thread(cx, &ends, all1, false).filter(|_| pocket.is_none());
     let rings_n = keep.iter().filter(|x| x.ring).count();
     let frame = lensbench_project::MechSpec {
         bores,
@@ -1334,8 +1334,8 @@ struct Ends<'a> {
     z: [f64; 2],
 }
 
-/// 端 `end`（z）のねじ: 端に接する、ねじの谷の径の外向きの円柱（オス、外径より細い）か内壁（メス）
-fn end_thread(cx: &Ctx, e: &Ends, end: f64) -> Option<lensbench_project::ThreadEnd> {
+/// 端 `end`（z）のねじ: 端に接する、ねじの谷の径の外向きの円柱（オス、外径より細い）か内壁（メス）。`front` は前の端
+fn end_thread(cx: &Ctx, e: &Ends, end: f64, front: bool) -> Option<lensbench_project::ThreadEnd> {
     let (rmax, eps) = (cx.rmax, cx.eps);
     let relief = |major: f64| relief_next_to(e.bores, major);
     let thread_of = |r: f64, female: bool| thread_fits(cx.sc(2.0 * r), female, &relief);
@@ -1391,6 +1391,10 @@ fn end_thread(cx: &Ctx, e: &Ends, end: f64) -> Option<lensbench_project::ThreadE
             .then(a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
     })?;
     let t = thread_of(nearest.0, true)?;
+    // 山の径で描いたメスと同じ径の素の穴: 前の端で、手がかりがねじの素子と違い内径の幅にだけ合えば素の穴（奥で保持する枠の前の板）
+    let other = |h: f64| t.holds > 0.0 && (h - t.holds).abs() > HOLD_BELOW_MM;
+    let plain =
+        front && cx.hold.is_some_and(other) && (t.major - cx.sc(2.0 * nearest.0)).abs() > 0.05;
     // ねじの奥: 同じねじの径の内壁が続く範囲（別の立体の短い輪が同じ径の内壁を持っていても、本体の
     // 長い内壁まで。面をたどる順によらない）
     let mut reach = far(nearest.1);
@@ -1417,7 +1421,7 @@ fn end_thread(cx: &Ctx, e: &Ends, end: f64) -> Option<lensbench_project::ThreadE
         dist(nearest.1)
     };
     let stop = if total - reach <= tol { total } else { reach };
-    (dist(nearest.1) < 0.5 * total && cx.sc(stop - start) >= MIN_THREAD_MM).then(|| {
+    (!plain && dist(nearest.1) < 0.5 * total && cx.sc(stop - start) >= MIN_THREAD_MM).then(|| {
         lensbench_project::ThreadEnd {
             thread: t.name.to_string(),
             male: false,
