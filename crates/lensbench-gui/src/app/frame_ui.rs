@@ -1,10 +1,11 @@
 //! 区画の枠を描く: 左に構造、右端に結果、右に設定、中央の下に表、残りに図。境はドラッグで動かし（ダブルクリックで
 //! 既定）、図のほかはたためる（端の帯。押すと開く）。大きさとたたみはアプリの設定（[`Frame`]）が覚え、どこまで
-//! 入るかの決め方は egui に依らない [`Frame::place`]。区画の中はドック（タブ・分割）
+//! 入るかの決め方は egui に依らない [`Frame::place`]。区画の中はドック（タブ・分割）。どの区画も別の窓に出せる
+//! （閉じると本体に戻す。窓の位置と大きさも設定が覚える）
 
 use super::*;
 use crate::layout::Areas;
-use lensbench_gui_kit::frame::{Area, Frame, Placed, Shown, Side, STRIP};
+use lensbench_gui_kit::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRIP};
 
 /// 区画の見出しの高さ
 const HEAD: f32 = 20.0;
@@ -22,6 +23,10 @@ pub(super) struct AreasUi {
     pub(super) drawer: Option<Area>,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
+    /// 別の窓を作ったときの位置と大きさ（窓を作り直さないよう、出している間は変えない）
+    win_init: std::collections::BTreeMap<Area, WinPlace>,
+    /// 前に出す別の窓（パネルを足した・選んだ）
+    raise: Option<Area>,
 }
 
 /// 区画の見出しの文字
@@ -47,6 +52,10 @@ impl App {
             narrow::show(ui, &mut areas, st.last, &mut viewer)
         } else {
             frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
+            // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
+            let dragging = viewer.dragging.take();
+            away_windows(&ctx, &mut areas, &mut frame, &mut st, &mut viewer);
+            viewer.dragging = dragging;
             None
         };
         let out = ViewerOut {
@@ -78,15 +87,29 @@ impl App {
         }
     }
 
-    /// パネルを選んだ・足した区画がたたんであれば帯に印（勝手には開かない）
+    /// 区画を別の窓に出す（true）・本体に戻す（false）
+    pub(super) fn area_window(&mut self, a: Area, on: bool) {
+        if on {
+            self.c.s.frame.detach(a);
+        } else {
+            self.c.s.frame.attach(a);
+            self.areas_ui.win_init.remove(&a);
+        }
+    }
+
+    /// パネルを選んだ・足した区画がたたんであれば帯に印（勝手には開かない）。別の窓なら前に出す
     pub(super) fn mark_if_folded(&mut self, a: Area) {
         self.areas_ui.last = Some(a);
-        let folded = self.c.s.frame.is_folded(a)
-            || self
-                .areas_ui
-                .placed
-                .as_ref()
-                .is_some_and(|p| !p.get(a).is_open());
+        if self.c.s.frame.is_away(a) {
+            self.areas_ui.raise = Some(a);
+            return;
+        }
+        // 前のフレームで帯だったか（中央を埋めている表は、たたんだ印があっても見えている）。まだ並べていなければ
+        // たたんだ印で
+        let folded = match self.areas_ui.placed.as_ref() {
+            Some(p) => matches!(p.get(a), Shown::Strip { .. }),
+            None => self.c.s.frame.is_folded(a),
+        };
         if folded {
             self.areas_ui.marks.insert(a);
         }
@@ -115,6 +138,9 @@ fn frame_ui(
     // 外側から: 左・右端・右・下、残りに図
     for a in [Area::Structure, Area::Results, Area::Settings, Area::Table] {
         let shown = placed.get(a);
+        if shown == Shown::Away {
+            continue;
+        }
         let panel = match a.side() {
             Side::Left => egui::Panel::left(("area", a)),
             Side::Right => egui::Panel::right(("area", a)),
@@ -128,6 +154,7 @@ fn frame_ui(
             .show(ui, |ui| match shown {
                 Shown::Open(_) => open_area(ui, a, areas, frame, st, viewer),
                 Shown::Strip { auto } => strip(ui, a, auto, frame, st),
+                Shown::Away => {}
             });
         if let Shown::Open(v) = shown {
             grip(ui, a, r.response.rect, v, &placed, frame, full);
@@ -135,9 +162,32 @@ fn frame_ui(
     }
     egui::CentralPanel::default()
         .frame(panel_frame)
-        .show(ui, |ui| dock_ui(ui, Area::Figure, areas, st, viewer));
+        .show(ui, |ui| match placed.center {
+            Some(Area::Figure) => {
+                let rect = ui.available_rect_before_wrap();
+                dock_ui(ui, Area::Figure, areas, st, viewer);
+                // 図には見出しが無いので、タブの並びの右端に別の窓へのボタン
+                let at = egui::Rect::from_min_size(
+                    egui::pos2(rect.right() - 28.0, rect.top() + 2.0),
+                    egui::vec2(24.0, 20.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    to_window_button(ui, Area::Figure, frame);
+                });
+            }
+            Some(a) => open_area(ui, a, areas, frame, st, viewer),
+            None => {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    ui.weak(tr("The figure and the tables are in separate windows"));
+                });
+            }
+        });
     // その場だけ帯にした区画を図の上に重ねる（外を押すか Esc で閉じる）
-    if let Some(a) = st.drawer.filter(|&a| !placed.get(a).is_open()) {
+    if let Some(a) = st
+        .drawer
+        .filter(|&a| matches!(placed.get(a), Shown::Strip { .. }))
+    {
         drawer(
             ui,
             a,
@@ -153,7 +203,18 @@ fn frame_ui(
     st.placed = Some(placed);
 }
 
-/// 開いた区画: 見出し（名前とたたむ）と中のドック
+/// 区画を別の窓に出すボタン
+fn to_window_button(ui: &mut Ui, a: Area, frame: &mut Frame) {
+    let b = ui
+        .add(egui::Button::new(RichText::new("⧉").small()).frame(false))
+        .accessible_name(trf("Open {} in a separate window", &[&area_title(a)]))
+        .on_hover_text(tr("Open in a separate window"));
+    if b.clicked() {
+        frame.detach(a);
+    }
+}
+
+/// 開いた区画: 見出し（名前・別の窓へ・たたむ）と中のドック
 fn open_area(
     ui: &mut Ui,
     a: Area,
@@ -172,20 +233,100 @@ fn open_area(
     );
     hu.label(RichText::new(area_title(a)).small().color(weak));
     hu.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let icon = match a.side() {
-            Side::Left => "⏴",
-            Side::Right => "⏵",
-            _ => "⏷",
-        };
-        let b = ui
-            .add(egui::Button::new(RichText::new(icon).small()).frame(false))
-            .accessible_name(trf("Collapse {}", &[&area_title(a)]))
-            .on_hover_text(tr("Collapse"));
-        if b.clicked() {
-            frame.fold(a, true);
+        // 中央を埋めている表（図を別の窓に出したとき）はたたまない
+        if frame.can_fold(a) {
+            let icon = match a.side() {
+                Side::Left => "⏴",
+                Side::Right => "⏵",
+                _ => "⏷",
+            };
+            let b = ui
+                .add(egui::Button::new(RichText::new(icon).small()).frame(false))
+                .accessible_name(trf("Collapse {}", &[&area_title(a)]))
+                .on_hover_text(tr("Collapse"));
+            if b.clicked() {
+                frame.fold(a, true);
+            }
         }
+        to_window_button(ui, a, frame);
     });
     dock_ui(ui, a, areas, st, viewer);
+}
+
+/// 別の窓に出した区画。窓を閉じるか「本体に戻す」で本体の枠に戻す。窓を作れない環境（Web 版・試験）では本体の
+/// 中の窓
+fn away_windows(
+    ctx: &egui::Context,
+    areas: &mut Areas,
+    frame: &mut Frame,
+    st: &mut AreasUi,
+    viewer: &mut Viewer<'_>,
+) {
+    let away: Vec<Area> = frame.away.iter().copied().collect();
+    for a in away {
+        let vid = egui::ViewportId::from_hash_of(("lensbench-area", a));
+        let init = *st.win_init.entry(a).or_insert_with(|| frame.window(a));
+        let name = area_title(a);
+        let mut b = egui::ViewportBuilder::default()
+            .with_title(format!("lensbench — {name}"))
+            .with_icon(icon())
+            .with_inner_size(init.size);
+        if let Some(p) = init.pos {
+            b = b.with_position(p);
+        }
+        if st.raise == Some(a) {
+            st.raise = None;
+            ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
+        }
+        let mut back = false;
+        let mut place = None;
+        let mut body = |ui: &mut Ui, back: &mut bool| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(name).strong());
+                if ui.small_button(tr("Back to main window")).clicked() {
+                    *back = true;
+                }
+            });
+            dock_ui(ui, a, areas, st, viewer);
+        };
+        if ctx.embed_viewports() {
+            // 窓を作れない環境（Web 版・試験）: 本体の中の窓。置き場は本体の真ん中のあたり（区画の見出しやメニューに
+            // かぶせない）
+            let screen = ctx.content_rect();
+            let size = egui::vec2(init.size[0], init.size[1]).min(screen.size() * 0.6);
+            let mut open = true;
+            egui::Window::new(format!("lensbench — {name}"))
+                .id(egui::Id::unique(("area-window", a)))
+                .default_pos(screen.center() - size / 2.0)
+                .default_size(size)
+                .open(&mut open)
+                .show(ctx, |ui| body(ui, &mut back));
+            back |= !open;
+        } else {
+            ctx.show_viewport_immediate(vid, b, |ui, _| {
+                let ctx = ui.ctx().clone();
+                egui::CentralPanel::default().show(ui, |ui| body(ui, &mut back));
+                let (close, outer, inner) = ctx.input(|i| {
+                    let v = i.viewport();
+                    (v.close_requested(), v.outer_rect, v.inner_rect)
+                });
+                back |= close;
+                if let Some(r) = inner {
+                    place = Some(WinPlace {
+                        pos: outer.map(|o| [o.min.x, o.min.y]),
+                        size: [r.width(), r.height()],
+                    });
+                }
+            });
+        }
+        if let Some(w) = place.filter(|w| *w != frame.window(a)) {
+            frame.set_window(a, w);
+        }
+        if back {
+            frame.attach(a);
+            st.win_init.remove(&a);
+        }
+    }
 }
 
 /// 区画のドック。空なら足す一覧

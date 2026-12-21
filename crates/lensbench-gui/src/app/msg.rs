@@ -46,6 +46,8 @@ pub(super) enum Msg {
     FoldArea(crate::layout::Area, bool),
     /// 区画の大きさを全部既定に
     ResetAreas,
+    /// 区画を別の窓に出す（true）・本体に戻す（false）
+    AreaWindow(crate::layout::Area, bool),
     Theme(Mode),
     Accent(usize),
     Lang(Lang),
@@ -430,6 +432,7 @@ impl App {
             Msg::Preset(p) => self.set_layout(p.build()),
             Msg::FoldArea(a, on) => self.fold_area(a, on),
             Msg::ResetAreas => self.c.s.frame.size.clear(),
+            Msg::AreaWindow(a, on) => self.area_window(a, on),
             Msg::Theme(m) => {
                 self.c.s.look.mode = m;
                 self.c.fx.push(Effect::Look);

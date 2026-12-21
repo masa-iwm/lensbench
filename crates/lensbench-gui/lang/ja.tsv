@@ -2816,6 +2816,12 @@ Results	結果
 Structure	構造
 Tables	表
 ＋ Add a panel	＋ パネルを追加
+Area back to main window: {}	区画をメインウィンドウに戻す: {}
+Area to a separate window: {}	区画を別のウィンドウに出す: {}
+In a separate window	別のウィンドウ
+Open {} in a separate window	{} を別のウィンドウに出す
+Open in a separate window	別のウィンドウに出す
+The figure and the tables are in separate windows	図と表は別のウィンドウにあります
 Imaging	結像
 Interferometer	干渉計
 Illumination	照明

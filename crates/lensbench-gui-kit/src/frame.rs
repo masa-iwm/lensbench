@@ -6,6 +6,8 @@
 //!   決めていない区画は窓の大きさの割合（[`Area::default_frac`]）。ダブルクリックで既定に戻す（[`Frame::reset`]）
 //! - 図のほかの区画は端の細い帯にたためる（[`Frame::fold`]）。たたんだ区画は勝手に開かない
 //! - 窓が狭くて最小の大きさでも入らないときは、決めた大きさを変えずに、その場だけ縮める・帯にする（[`Frame::place`]）
+//! - どの区画も別の窓に出せる（[`Frame::detach`]）。出した区画は本体の枠で場所を取らず、図を出したら表が中央を埋める。
+//!   別の窓の位置と大きさは、本体に戻した後も次に出すときのために覚える
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,6 +93,17 @@ impl Area {
         }
     }
 
+    /// 別の窓に初めて出すときの大きさ
+    pub fn window_size(self) -> [f32; 2] {
+        match self {
+            Area::Structure => [420.0, 760.0],
+            Area::Figure => [1100.0, 720.0],
+            Area::Table => [1200.0, 420.0],
+            Area::Settings => [460.0, 760.0],
+            Area::Results => [720.0, 800.0],
+        }
+    }
+
     /// 最小の大きさ（論理ピクセル。結果のカードは 320 より細くしない）
     pub fn min(self) -> f32 {
         match self {
@@ -115,6 +128,18 @@ pub struct Frame {
     pub size: BTreeMap<Area, f32>,
     /// たたんだ区画
     pub folded: BTreeSet<Area>,
+    /// 別の窓に出している区画
+    pub away: BTreeSet<Area>,
+    /// 別の窓の位置と大きさ（出したことのある区画。戻しても残す）
+    pub windows: BTreeMap<Area, WinPlace>,
+}
+
+/// 別の窓の位置と大きさ（論理ピクセル）
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WinPlace {
+    /// 画面上の左上。None は OS に任せる
+    pub pos: Option<[f32; 2]>,
+    pub size: [f32; 2],
 }
 
 /// 1 つの区画の見え方
@@ -124,6 +149,8 @@ pub enum Shown {
     Open(f32),
     /// 帯。`auto` は窓が狭くてその場だけ帯にしたもの（利用者はたたんでいない）
     Strip { auto: bool },
+    /// 別の窓に出している（本体の枠では場所を取らない）。図を出したときに中央を埋める表もこれ
+    Away,
 }
 
 impl Shown {
@@ -136,13 +163,16 @@ impl Shown {
         match self {
             Shown::Open(v) => v,
             Shown::Strip { .. } => STRIP,
+            Shown::Away => 0.0,
         }
     }
 }
 
-/// 窓の大きさに当てた区画の見え方（図は残り）
+/// 窓の大きさに当てた区画の見え方（中央は残り）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
+    /// 中央を埋める区画: ふつうは図、図を別の窓に出したら表、どちらも出したら無し
+    pub center: Option<Area>,
     pub structure: Shown,
     pub table: Shown,
     pub settings: Shown,
@@ -156,8 +186,14 @@ impl Placed {
             Area::Table => self.table,
             Area::Settings => self.settings,
             Area::Results => self.results,
-            Area::Figure => Shown::Open(f32::INFINITY),
+            Area::Figure if self.center == Some(Area::Figure) => Shown::Open(f32::INFINITY),
+            Area::Figure => Shown::Away,
         }
+    }
+
+    /// 本体の枠の中で中身を描くか（開いた区画と中央）
+    pub fn in_main(&self, a: Area) -> bool {
+        self.center == Some(a) || self.get(a).is_open()
     }
 
     fn get_mut(&mut self, a: Area) -> &mut Shown {
@@ -197,9 +233,47 @@ impl Frame {
         self.folded.contains(&a)
     }
 
-    /// たたむ（true）・開く（false）。図はたたまない
+    pub fn is_away(&self, a: Area) -> bool {
+        self.away.contains(&a)
+    }
+
+    /// 別の窓に出す。初めてなら既定の大きさで、OS に置き場を任せる
+    pub fn detach(&mut self, a: Area) {
+        self.away.insert(a);
+        self.windows.entry(a).or_insert(WinPlace {
+            pos: None,
+            size: a.window_size(),
+        });
+    }
+
+    /// 本体に戻す（窓の位置と大きさは覚えたまま）
+    pub fn attach(&mut self, a: Area) {
+        self.away.remove(&a);
+    }
+
+    /// 別の窓の位置と大きさを覚える（窓を動かした・大きさを変えたとき）
+    pub fn set_window(&mut self, a: Area, w: WinPlace) {
+        if w.size.iter().all(|v| v.is_finite() && *v > 0.0) {
+            self.windows.insert(a, w);
+        }
+    }
+
+    /// 別の窓の位置と大きさ（覚えていなければ既定）
+    pub fn window(&self, a: Area) -> WinPlace {
+        self.windows.get(&a).copied().unwrap_or(WinPlace {
+            pos: None,
+            size: a.window_size(),
+        })
+    }
+
+    /// 今たためるか: 図と、図を別の窓に出して中央を埋めている表はたたまない
+    pub fn can_fold(&self, a: Area) -> bool {
+        a.foldable() && !(a == Area::Table && self.is_away(Area::Figure))
+    }
+
+    /// たたむ（true）・開く（false）。今たためない区画（[`Frame::can_fold`]）はたたまない
     pub fn fold(&mut self, a: Area, on: bool) {
-        if !a.foldable() {
+        if !a.foldable() || (on && !self.can_fold(a)) {
             return;
         }
         if on {
@@ -211,16 +285,23 @@ impl Frame {
 
     /// 窓の大きさ（`w`×`h`、区画の枠に使える所）に区画を当てる。決めた大きさで入らなければ、結果・設定・構造の順に
     /// 最小まで縮め、それでも図の最小の幅が残らなければ構造・結果・設定の順にその場だけ帯にする。表は図の最小の
-    /// 高さを残して縮め、入らなければ帯にする。覚えた大きさは変えない
+    /// 高さを残して縮め、入らなければ帯にする。覚えた大きさは変えない。別の窓に出した区画は場所を取らず、図を
+    /// 出したら表（たたんであっても）が中央を埋める
     pub fn place(&self, w: f32, h: f32) -> Placed {
+        let center = [Area::Figure, Area::Table]
+            .into_iter()
+            .find(|&a| !self.is_away(a));
         let open = |a: Area, len: f32| {
-            if self.is_folded(a) {
+            if self.is_away(a) || center == Some(a) {
+                Shown::Away
+            } else if self.is_folded(a) {
                 Shown::Strip { auto: false }
             } else {
                 Shown::Open(self.wanted(a, len))
             }
         };
         let mut p = Placed {
+            center,
             structure: open(Area::Structure, w),
             table: open(Area::Table, h),
             settings: open(Area::Settings, w),
@@ -361,12 +442,45 @@ mod tests {
         assert!(f.folded.is_empty());
     }
 
+    /// 別の窓に出した区画は場所を取らない。図を出したら表が中央を埋め、戻しても窓の位置は覚えている
+    #[test]
+    fn detached_areas_leave_the_frame() {
+        let mut f = Frame::default();
+        f.detach(Area::Results);
+        let p = f.place(2194.0, 1150.0);
+        assert_eq!(p.results, Shown::Away);
+        assert!(!p.in_main(Area::Results));
+        assert_eq!(p.center, Some(Area::Figure));
+        f.fold(Area::Table, true);
+        f.fold(Area::Table, false);
+        f.detach(Area::Figure);
+        // 中央を埋めている表はたたまない
+        assert!(!f.can_fold(Area::Table));
+        f.fold(Area::Table, true);
+        assert!(!f.is_folded(Area::Table));
+        let p = f.place(2194.0, 1150.0);
+        assert_eq!(p.center, Some(Area::Table));
+        assert!(p.in_main(Area::Table) && !p.in_main(Area::Figure));
+        f.detach(Area::Table);
+        assert_eq!(f.place(2194.0, 1150.0).center, None);
+        let at = WinPlace {
+            pos: Some([3000.0, 40.0]),
+            size: [800.0, 600.0],
+        };
+        f.set_window(Area::Results, at);
+        f.attach(Area::Results);
+        assert!(f.place(2194.0, 1150.0).results.is_open());
+        f.detach(Area::Results);
+        assert_eq!(f.window(Area::Results), at);
+    }
+
     /// アプリの設定として書いて読み戻せる
     #[test]
     fn frame_roundtrips_as_json() {
         let mut f = Frame::default();
         f.set(Area::Structure, 280.0);
         f.fold(Area::Results, true);
+        f.detach(Area::Settings);
         let s = serde_json::to_string(&f).unwrap();
         assert_eq!(serde_json::from_str::<Frame>(&s).unwrap(), f);
     }

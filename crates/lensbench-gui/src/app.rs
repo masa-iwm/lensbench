@@ -1680,7 +1680,11 @@ impl App {
         let screen = ctx.content_rect();
         let outer = ctx.input(|i| i.viewport().inner_rect);
         let dragging = ctx.input(|i| i.pointer.any_down());
+        // 別の窓に出した区画のフロートは、その窓の座標なので見ない
         for a in layout::Area::ALL {
+            if self.c.s.frame.is_away(a) {
+                continue;
+            }
             self.float_out_of(a, screen, outer, dragging);
         }
     }

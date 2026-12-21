@@ -123,6 +123,7 @@ impl Rec {
             | Msg::Preset(_)
             | Msg::FoldArea(..)
             | Msg::ResetAreas
+            | Msg::AreaWindow(..)
             | Msg::Theme(_)
             | Msg::Accent(_)
             | Msg::Lang(_)

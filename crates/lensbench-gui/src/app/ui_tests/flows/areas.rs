@@ -119,3 +119,53 @@ fn flow_areas_fit_small_windows() {
         "the catalog went to its own window"
     );
 }
+
+/// 結果の区画を別の窓に出す → 本体の枠で場所を取らず、窓（試験では本体の中の窓）にパネルが出る → 解析を足すと
+/// その窓に入る → 「メインウィンドウに戻す」で戻る。図を出すと表が中央を埋める。出した区画と窓の大きさは設定に入る
+#[test]
+fn flow_areas_to_separate_window() {
+    let mut d = Drive::quiet("areas window", open("tests/refs/A0/system.zmx"));
+    d.press("Open Results in a separate window");
+    assert!(d.app().c.s.frame.is_away(Area::Results));
+    assert_eq!(d.placed(Area::Results), Shown::Away);
+    d.expect("Back to main window", "the separate window has a way back");
+    let n = |d: &Drive| {
+        d.app()
+            .c
+            .d
+            .lay
+            .areas
+            .dock(Area::Results)
+            .iter_all_tabs()
+            .count()
+    };
+    let before = n(&d);
+    d.add_analysis("Spot");
+    assert_eq!(
+        n(&d),
+        before + 1,
+        "the new analysis goes to the results area"
+    );
+    let s = ron::to_string(&d.app().c.s).expect("settings");
+    let back: crate::app::Settings = ron::from_str(&s).expect("settings");
+    assert!(back.frame.is_away(Area::Results));
+    assert!(back.frame.windows.contains_key(&Area::Results));
+    d.press("Back to main window");
+    assert!(!d.app().c.s.frame.is_away(Area::Results));
+    assert!(d.placed(Area::Results).is_open());
+    // 表をたたんでから図を出すと、表が中央に（たたんだ印は残すが見えている）
+    d.press("Collapse Tables");
+    d.press("Open Figure in a separate window");
+    let p = d.app().areas_ui.placed.clone().expect("placed");
+    assert_eq!(p.center, Some(Area::Table));
+    assert_eq!(p.table, Shown::Away);
+    // 中央を埋めている表はたたまない（たたむボタンが無い）。表のパネルを選んでも帯の印は付けない
+    assert!(d.h.query_by_label("Collapse Tables").is_none());
+    d.menu(&["Panels", "Lens Data"]);
+    assert!(!d.app().areas_ui.marks.contains(&Area::Table));
+    d.press("Back to main window");
+    let p = d.app().areas_ui.placed.clone().expect("placed");
+    assert_eq!(p.center, Some(Area::Figure));
+    assert_eq!(p.table, Shown::Strip { auto: false });
+    assert!(!d.app().areas_ui.marks.contains(&Area::Table));
+}

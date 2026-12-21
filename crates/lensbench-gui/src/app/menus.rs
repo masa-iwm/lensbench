@@ -183,6 +183,9 @@ impl App {
         }
         for a in layout::Area::ALL.into_iter().filter(|a| a.foldable()) {
             let folded = self.c.s.frame.is_folded(a);
+            if !folded && !self.c.s.frame.can_fold(a) {
+                continue;
+            }
             let label = if folded {
                 trf("Open area: {}", &[&tr(a.name())])
             } else {
@@ -192,6 +195,19 @@ impl App {
                 label,
                 "area fold collapse open panel",
                 Msg::FoldArea(a, !folded),
+            );
+        }
+        for a in layout::Area::ALL {
+            let away = self.c.s.frame.is_away(a);
+            let label = if away {
+                trf("Area back to main window: {}", &[&tr(a.name())])
+            } else {
+                trf("Area to a separate window: {}", &[&tr(a.name())])
+            };
+            push(
+                label,
+                "area window separate detach main back",
+                Msg::AreaWindow(a, !away),
             );
         }
         push(
@@ -805,8 +821,23 @@ impl App {
             ui.label(RichText::new(tr("Areas")).small().color(weak));
             for a in layout::Area::ALL.into_iter().filter(|a| a.foldable()) {
                 let mut open = !self.c.s.frame.is_folded(a);
-                if ui.checkbox(&mut open, tr(a.name())).changed() {
+                let can = self.c.s.frame.can_fold(a) || !open;
+                if ui
+                    .add_enabled(can, egui::Checkbox::new(&mut open, tr(a.name())))
+                    .changed()
+                {
                     *cmd = Some(Msg::FoldArea(a, !open));
+                }
+            }
+            ui.label(
+                RichText::new(tr("In a separate window"))
+                    .small()
+                    .color(weak),
+            );
+            for a in layout::Area::ALL {
+                let mut away = self.c.s.frame.is_away(a);
+                if ui.checkbox(&mut away, tr(a.name())).changed() {
+                    *cmd = Some(Msg::AreaWindow(a, away));
                 }
             }
             if ui.button(tr("Reset area sizes")).clicked() {
