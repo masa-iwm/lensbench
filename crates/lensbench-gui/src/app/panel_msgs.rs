@@ -250,7 +250,7 @@ impl Core {
         match a {
             catalog::Action::Refresh => self.refresh_catalog(),
             catalog::Action::Settings => self.folders_open = true,
-            catalog::Action::SysSettings => self.msgs.push(Msg::FocusKind(Kind::SysSettings)),
+            catalog::Action::SysSettings => self.msgs.push(Msg::SystemSettings),
             catalog::Action::New => self.msgs.push(Msg::New),
             catalog::Action::Build(p) => self.build_combo(p),
             catalog::Action::Notice(t) => self.info(t),
@@ -285,7 +285,18 @@ impl Core {
                 // 選ばないとき（面単位の選択など）は図の要素も外す。残すと次のフレームで表に戻る
                 if self.d.p.ld.scope.is_empty() {
                     let k = name.and_then(|n| ids.iter().position(|i| *i == n));
+                    // 表で面を押して選んだ要素が変わったときも、右の設定は押した面のまま（面の外のブロックの名前を
+                    // 押したときは要素の欄）
+                    let face = self.d.p.sel.shown_face().is_some();
                     self.d.p.sel.set_elem_index(k, &ids);
+                    let row = self.d.p.ld.cur.map(|c| c.0);
+                    let inside = match k.and_then(|k| spans.get(k).copied().flatten()) {
+                        Some(r) => row.is_some_and(|j| r[0] <= j && j <= r[1]),
+                        None => row.is_some(),
+                    };
+                    if face && inside {
+                        self.d.p.sel.show_face();
+                    }
                 }
             }
             Act::Lock(name, _) if !ids.contains(&name) => {

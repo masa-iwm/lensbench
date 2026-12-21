@@ -63,15 +63,7 @@ impl View {
 
     /// 面 j の列 col を変えられない理由（ロック・組合せ・その面タイプに無いパラメータ）
     fn cell_ro(&self, c: &Ctx, j: usize, col: Col) -> Option<String> {
-        let r = c.rows.get(j)?;
-        if let Col::Par(i) = col {
-            if par_label(&r.typ, i).is_none() {
-                return Some(trf("{} has no parameter {}", &[&r.typ, &i]));
-            }
-        }
-        locked_cell(c.blocks, c.locked, j, col)
-            .map(|n| trf("{} is locked", &[&n]))
-            .or_else(|| (c.read_only)(j, col))
+        cell_ro(c, j, col)
     }
 
     /// 面 j の行の右クリックの欄（面の番号・ブロックの列・セル・キーボードの 4 か所で同じ）
@@ -145,7 +137,7 @@ impl Out {
 }
 
 /// 返す Ui は設定の欄（ブロックの設定はパネルの側でここに描く）
-pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> (Vec<Act>, Ui) {
+pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
     let mut out = Out::default();
     let weak = theme::weak_text(ui.visuals());
     let accent = ui.visuals().selection.stroke.color;
@@ -342,37 +334,15 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> (Vec<Act>, Ui) {
             out.acts.push(Act::NeedData(j));
         }
     }
-    // 詳細設定を出すときは、表と設定に残りを分ける（パネルが低くても設定の欄が押し出されないように。
-    // 横に広く低いパネルでは左右に並べる。境はドラッグで動かせる）。出さないときは表が残りを全部使う
-    let (mut top, bottom) = if st.detail {
-        crate::split::two(ui, "lens_data", (0.5, 0.55), 90.0)
-    } else {
-        let rect = ui.available_rect_before_wrap();
-        ui.allocate_rect(rect, Sense::hover());
-        let child = |ui: &mut Ui, r: egui::Rect, salt: &str| {
-            ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("lens_data_full", salt))
-                    .max_rect(r)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            )
-        };
-        // 下に詳細設定を折りたたんだ帯（クリックで開く）
-        let bar_h = 20.0;
-        let (table_r, bar_r) = if rect.height() > 3.0 * bar_h {
-            let (a, b) = rect.split_top_bottom_at_y(rect.bottom() - bar_h);
-            (a, b)
-        } else {
-            (
-                rect,
-                egui::Rect::from_min_size(rect.left_bottom(), egui::Vec2::ZERO),
-            )
-        };
-        let mut a = child(ui, table_r, "a");
-        // 表は自分の矩形の外（下の帯）に描かない
-        a.set_clip_rect(table_r.intersect(a.clip_rect()));
-        (a, child(ui, bar_r, "b"))
-    };
+    let rect = ui.available_rect_before_wrap();
+    ui.allocate_rect(rect, Sense::hover());
+    let mut top = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("lens_data_full")
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    top.set_clip_rect(rect.intersect(top.clip_rect()));
     table(&mut top, st, c, &v, npar, &mut out);
     if out.cancel {
         st.edit = None;
@@ -383,7 +353,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> (Vec<Act>, Ui) {
     }
     out.acts.append(&mut out.fx.acts);
     if out.fx.detail {
-        st.detail = true;
+        st.show_settings = true;
     }
     if out.clicked_any {
         st.active = true;
@@ -401,9 +371,10 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> (Vec<Act>, Ui) {
     kbd_menu(ui, st, c, &v, &mut out);
     surfaces(st, c, &v, &mut out);
     apply(ui, st, c, &v, &mut out);
-    let mut acts = out.acts;
-    let bottom = detail(bottom, st, c, &v, &mut acts);
-    (acts, bottom)
+    // 右の設定の面の詳細が、選んだ行全部に当てるのに使う
+    st.sel_rows = v.selected.clone();
+    st.cur_folded = st.cur.is_some_and(|(j, _)| v.folded(j).is_some());
+    out.acts
 }
 
 /// 表（見出しと行）。横に流す ScrollArea の中
@@ -512,91 +483,51 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
         });
 }
 
-/// 表の下: 詳細設定の帯と、選んだ面の設定（たたんだブロックの行・ブロックだけを選んだときは、ブロックの設定をパネルの側で）
-fn detail(mut bottom: Ui, st: &mut LensData, c: &Ctx, v: &View, acts: &mut Vec<Act>) -> Ui {
-    st.block_view = None;
-    // 詳細設定の帯: 閉じているときは下に折りたたんだ帯、開いているときは欄の上の見出し（どちらもクリックで開閉）
-    let what = match st.cur.map(|x| x.0).filter(|&j| j < c.rows.len()) {
-        Some(j) => match v.folded(j) {
-            Some((i, _)) => trf("block {}", &[&c.blocks[i].name]),
-            None => trf("Surface {}", &[&j]),
-        },
-        None => st
-            .sel
-            .clone()
-            .map_or(String::new(), |b| trf("block {}", &[&b])),
+/// 面 j の列 col を変えられない理由（パラメータの無い列・ロック・ほか）
+fn cell_ro(c: &Ctx, j: usize, col: Col) -> Option<String> {
+    let r = c.rows.get(j)?;
+    if let Col::Par(i) = col {
+        if par_label(&r.typ, i).is_none() {
+            return Some(trf("{} has no parameter {}", &[&r.typ, &i]));
+        }
+    }
+    locked_cell(c.blocks, c.locked, j, col)
+        .map(|n| trf("{} is locked", &[&n]))
+        .or_else(|| (c.read_only)(j, col))
+}
+
+/// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表で何行か選んでいれば、変えた値は選んだ行
+/// 全部に（変えられない行は飛ばす）
+pub(crate) fn surface_settings(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
+    let mut acts = Vec::new();
+    let Some(j) = st.cur.map(|x| x.0).filter(|&j| j < c.rows.len()) else {
+        return acts;
     };
-    if bottom.max_rect().height() > 1.0 || st.detail {
-        let label = format!(
-            "{} {}{}",
-            if st.detail { "▼" } else { "▶" },
-            tr("Details"),
-            if what.is_empty() {
-                String::new()
-            } else {
-                format!(" — {what}")
-            }
+    if st.insp.data.as_ref().is_none_or(|d| d.0 != j) && st.insp.asked != Some(j) {
+        st.insp.asked = Some(j);
+        acts.push(Act::NeedData(j));
+    }
+    let ro = locked_at(c.blocks, c.locked, j)
+        .map(|n| trf("{} is locked", &[&n]))
+        .or_else(|| (c.read_only)(j, Col::R));
+    // 表が最後に描いた選び（今の面を含むときだけ。表を閉じていれば今の面だけ）
+    let sel: Vec<usize> = if st.sel_rows.contains(&j) {
+        st.sel_rows.clone()
+    } else {
+        vec![j]
+    };
+    if sel.len() > 1 && ro.is_none() {
+        ui.label(
+            RichText::new(trf(
+                "Changes here apply to all {} selected surfaces",
+                &[&sel.len()],
+            ))
+            .small()
+            .color(ui.visuals().warn_fg_color),
         );
-        // 表の下の 1 行: 詳細設定の開閉と、表の使い方の案内（長ければ切る。ポインタを当てると全部）
-        bottom.horizontal(|ui| {
-            let r = ui
-                .add(
-                    egui::Label::new(RichText::new(label).small().color(v.weak))
-                        .sense(Sense::click()),
-                )
-                .on_hover_text(format!(
-                    "{}\n\n{}",
-                    tr("Aperture, tilt/decenter before and after, shape data, all-fields JSON and block settings (click to open/close)"),
-                    tr("Solves/pickups: […] at the right of a cell; dn, dispersion, birefringence: the material's […]; stop, ignore, insert, paste: right-click (Shift+F10). Keys: F1"),
-                ));
-            if r.clicked() {
-                st.detail = !st.detail;
-            }
-        });
     }
-    if !st.detail {
-        return bottom;
-    }
-    match st.cur.map(|x| x.0).filter(|&j| j < c.rows.len()) {
-        Some(j) if v.folded(j).is_none() => {
-            if st.insp.data.as_ref().is_none_or(|d| d.0 != j) && st.insp.asked != Some(j) {
-                st.insp.asked = Some(j);
-                acts.push(Act::NeedData(j));
-            }
-            let ro = locked_at(c.blocks, c.locked, j)
-                .map(|n| trf("{} is locked", &[&n]))
-                .or_else(|| (c.read_only)(j, Col::R));
-            // 選んだ行が複数なら、詳細設定で変えた値は選んだ行全部に（変えられない行は飛ばす）
-            let many = v.selected.len() > 1 && v.selected.contains(&j);
-            if many && ro.is_none() {
-                bottom.label(
-                    RichText::new(trf(
-                        "Changes here apply to all {} selected surfaces",
-                        &[&v.selected.len()],
-                    ))
-                    .small()
-                    .color(bottom.visuals().warn_fg_color),
-                );
-            }
-            egui::ScrollArea::vertical()
-                .id_salt("surf_edit")
-                .auto_shrink([false, false])
-                .show(&mut bottom, |ui| {
-                    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
-                    acts.extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
-                });
-        }
-        Some(j) => {
-            st.block_view = v.folded(j).map(|(i, _)| c.blocks[i].name.clone());
-        }
-        None => match st.sel.clone() {
-            Some(b) => st.block_view = Some(b),
-            None => {
-                bottom.weak(tr(
-                    "Select a surface or block to change its settings here (double-click or Enter goes into a block; the mouse back button or Backspace goes out).",
-                ));
-            }
-        },
-    }
-    bottom
+    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
+    let cell_ro = |k: usize, col: Col| cell_ro(c, k, col);
+    acts.extend(fan_out(a, j, &sel, &cell_ro));
+    acts
 }

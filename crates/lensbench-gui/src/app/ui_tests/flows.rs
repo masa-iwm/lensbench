@@ -22,6 +22,7 @@ mod panels;
 mod perf;
 mod report_order;
 mod selection;
+mod settings;
 mod tables;
 
 /// 見本の系を開く引数（ガラスは試験のカタログ）

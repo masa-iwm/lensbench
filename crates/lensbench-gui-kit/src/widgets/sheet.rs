@@ -771,11 +771,16 @@ fn cell_ui(
     // 名前は外で作る（widget_info の関数は Context を握ったまま呼ばれる）
     let name = trf("Row {} {}", &[&(r + 1), &sh.header(c, Some(r))]);
     let (enabled, value) = (cell.ro.is_none(), cell.text.clone());
-    resp.widget_info(move || {
-        let mut w = egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone());
-        w.current_text_value = Some(value.clone());
-        w
-    });
+    // 変えられるチェックのセルは、名前をチェックに付ける（同じ名前の物が 2 つにならないように）
+    let check = matches!(cell.kind, Kind::Bool) && cell.ro.is_none();
+    let check_name = name.clone();
+    if !check {
+        resp.widget_info(move || {
+            let mut w = egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone());
+            w.current_text_value = Some(value.clone());
+            w
+        });
+    }
     let hover = resp.hovered();
     let alt = ui.input(|i| i.modifiers.alt);
     let grip = egui::Rect::from_min_max(egui::pos2(rect.right() - GRIP_W, rect.top()), rect.max);
@@ -788,7 +793,11 @@ fn cell_ui(
     match &cell.kind {
         Kind::Bool if cell.ro.is_none() => {
             let mut b = cell.text == "true";
-            if ui.checkbox(&mut b, "").changed() {
+            if ui
+                .checkbox(&mut b, "")
+                .accessible_name(check_name)
+                .changed()
+            {
                 out.clicked = true;
                 click_to(st, r, c, false, false);
                 out.set.push((r, c, b.to_string()));

@@ -40,7 +40,8 @@ impl Core {
         }) else {
             return self.system_empty_ui(ui, weak);
         };
-        egui::ScrollArea::vertical().show(ui, |ui| {
+        // 右の設定の中（設定の欄がまとめて送る）
+        ui.scope(|ui| {
             let (name, surfaces) = sum;
             if !name.is_empty() {
                 ui.label(RichText::new(name).strong());

@@ -23,6 +23,8 @@ pub(super) struct DocPanels {
     pub(super) sel: lensbench_docedit::selection::Selection,
     /// 選択を番号に直す並びの写し（[`super::sel_sync`]）
     pub(super) sel_path: Option<std::rc::Rc<super::sel_sync::SelPath>>,
+    /// 何も選んでいないときの右の設定が、系の要約とシステムの設定のどちらか（両方を描くと 1 フレームが重い）
+    pub(super) sys_tab: super::settings_ui::SysTab,
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
@@ -51,6 +53,7 @@ impl Default for DocPanels {
             ld: Default::default(),
             sel: Default::default(),
             sel_path: None,
+            sys_tab: Default::default(),
             combo_view: Default::default(),
             states: Default::default(),
             opt: crate::optim_panel::OptPanel::new(),

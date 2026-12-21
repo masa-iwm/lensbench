@@ -672,7 +672,7 @@ fn drive_glasses(
         };
         let _ = ctx.run_ui(input, |root| {
             egui::CentralPanel::default().show(root, |u| {
-                acts.extend(super::ui(u, st, &c).0);
+                acts.extend(super::ui(u, st, &c));
             });
         });
     }

@@ -163,9 +163,12 @@ pub(crate) fn bs_ports(
             }
             let back = matches!(list.last(), Some(Block::Mirror { back: true, .. }));
             let r = ui.add_enabled_ui(!back, |ui| {
-                lensbench_gui_kit::widgets::menu::menu_button(ui, "＋", |ui| {
+                let m = lensbench_gui_kit::widgets::menu::menu_button(ui, "＋", |ui| {
                     join::add_menu(ui, lensbench_docedit::port_edit::ends(list), &bs_ids)
-                })
+                });
+                // 細い欄では行が折り返して、隣の行の ＋ と見分けにくい
+                m.response.clone().accessible_name(trf("Add {}", &[name]));
+                m
             });
             if let Some(pick) = r.inner.inner.flatten() {
                 edit = Some(PortEdit::Add {

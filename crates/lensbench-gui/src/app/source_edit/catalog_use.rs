@@ -59,7 +59,7 @@ impl Core {
         det.params.insert("sensor".into(), Value::Object(r));
         sd.set_detector(Some(det));
         self.apply_sys_doc(&sd)?;
-        self.msgs.push(Msg::FocusKind(Kind::SysSettings));
+        self.msgs.push(Msg::SystemSettings);
         Ok(trf(
             "The detector's sensor refers to {} (mode and color in the system settings)",
             &[&d.name()],

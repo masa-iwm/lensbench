@@ -522,9 +522,8 @@ impl Core {
         let before = sd.clone();
         let cats = &self.folders.agf;
         let tables = &mut self.d.p.sys_tables;
-        egui::ScrollArea::vertical()
-            .id_salt("sysset_scroll")
-            .show(ui, |ui| crate::sysset::ui(ui, &mut sd, cats, tables));
+        // 右の設定の中（設定の欄がまとめて送る）
+        crate::sysset::ui(ui, &mut sd, cats, tables);
         if sd == before {
             self.d.p.sys_doc = Some((rev, sd));
             return;

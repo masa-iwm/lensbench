@@ -386,7 +386,7 @@ pub(crate) enum Act {
 
 pub(crate) const STOP_GAP: usize = usize::MAX;
 
-/// 要素を足すボタンの並び・図・選んだ要素の設定
+/// 要素を足すボタンの並びと図（選んだ要素の欄は右の設定の [`settings`]）
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
@@ -398,7 +398,6 @@ pub(crate) fn ui(
     accent: Color32,
     paths: &[String],
     views: &ViewCache,
-    changed: &mut Option<element::ElemChange>,
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
@@ -522,22 +521,6 @@ pub(crate) fn ui(
         }
         return act;
     }
-    // 図の下に、選んだ要素・寸法の設定。欄の高さは選んだ要素ではなく組合せ全体で決める（選ぶたびに図の高さ＝全体表示の縮尺が変わらないように。
-    // 欄に収まらなければスクロール）
-    let editor_h = editor_height(w.rows);
-    // 図と設定に残りを分ける（パネルが低くても設定が押し出されないように。横に広く低いと左右に並べる）
-    let avail = ui.available_height().max(1.0);
-    let (mut top, mut bottom) = crate::split::two(
-        ui,
-        "combo_fig",
-        // 図は少なくとも 200 px
-        (
-            ((avail - editor_h).max(200.0) / avail).clamp(0.5, 0.85),
-            0.6,
-        ),
-        80.0,
-    );
-    let ui = &mut top;
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     view.fig_rect = Some(rect);
     lensbench_gui_kit::widgets::name_figure(&resp, || {
@@ -597,22 +580,6 @@ pub(crate) fn ui(
             view.insert_at(at, p.0.clone(), p.1, p.2);
         }
     }
-    let opened = egui::ScrollArea::both()
-        .id_salt("combo_editor")
-        .auto_shrink([false, false])
-        .show(&mut bottom, |ui| {
-            let opened = element::editor(ui, w, view, changed);
-            // 横のスクロールバーが最後の要素に重ならない
-            lensbench_gui_kit::widgets::scroll_gap(ui);
-            opened
-        })
-        .inner;
-    if let Some(k) = opened.or(view.open.take()) {
-        act = Some(Act::Open(k));
-    }
-    if let Some(k) = view.save.take() {
-        act = Some(Act::SaveToCatalog(k));
-    }
     act
 }
 
@@ -651,11 +618,19 @@ fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
     });
 }
 
-/// 図の下の要素の設定の欄に取る高さ。いちばん高い欄（BS の欄・面の並びの表）に合わせ、どの要素を選んでも同じ
-/// （面の並びの表の行は 8 行まで。それより多ければ欄の中でスクロール）。経路の外の口の先も数える
-pub(crate) fn editor_height(rows: &DocView) -> f32 {
-    let base = if rows.has_bs() { 200.0 } else { 96.0 };
-    base + 24.0 * rows.surf_rows().min(8) as f32
+/// 右の設定の、選んだ要素・寸法・先頭の絞りの欄（何も選んでいなければ選び方の案内）。面の表で開く要素・カタログに
+/// 保存する要素を返す
+pub(crate) fn settings(
+    ui: &mut Ui,
+    w: Win,
+    view: &mut View,
+    changed: &mut Option<element::ElemChange>,
+) -> Option<Act> {
+    let opened = element::editor(ui, w, view, changed);
+    if let Some(k) = opened.or(view.open.take()) {
+        return Some(Act::Open(k));
+    }
+    view.save.take().map(Act::SaveToCatalog)
 }
 
 /// レイアウト図の AccessKit の名前（2D か 3D か）
@@ -859,8 +834,6 @@ fn can_reverse(w: Win, k: usize) -> bool {
     lensbench_docedit::elem_doc::ElemDoc::read(w.p, w.state(), id)
         .is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
 }
-
-pub(crate) use element::block_settings;
 
 const ROLES: [(&str, &str); 4] = [
     ("", n_("No role")),

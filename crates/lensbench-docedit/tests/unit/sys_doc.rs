@@ -138,3 +138,42 @@ fn draft_block_matches_block_of() {
     }
     assert!(n > 100, "{n}");
 }
+
+/// 同じ視野の点を書き戻しても文書は変わらない（系の設定の欄は描くたびに欄の値を書き戻す。重みを 1 と書いた文書の
+/// 重みを落とすと、欄を開いただけで変更になる）
+#[test]
+fn same_fields_keep_the_written_weights() {
+    let (_, mut p) = docs(&["examples/projects"], &[])
+        .into_iter()
+        .next()
+        .unwrap();
+    p.fields.points = vec![[0.0, 0.0], [0.0, 1.0]];
+    p.fields.weights = vec![1.0, 1.0];
+    let mut d = SysDoc::new(&p, None, &BTreeSet::new());
+    let before = d.clone();
+    let pts = SysParts::fields(&d);
+    SysParts::set_fields(&mut d, &pts);
+    assert!(d == before, "{:?}", SysParts::sys(&d).fields);
+    // 変えたときは今までどおり（重みが全部 1 なら書かない）
+    SysParts::set_fields(&mut d, &[FieldPt::y(0.0), FieldPt::y(2.0)]);
+    assert!(SysParts::sys(&d).fields.weights.is_empty());
+}
+
+/// 状態の系の値を同じ値で書き戻しても、「この状態だけの値を使う」の印は付かない（欄を開いただけで見え方が変わらない）
+#[test]
+fn same_state_values_leave_the_view_alone() {
+    let mut n = 0;
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        for st in p.states.iter().map(|s| s.name.clone()) {
+            let mut d = SysDoc::new(&p, Some(&st), &BTreeSet::new());
+            let Some(snap) = d.state_snap(&st) else {
+                continue;
+            };
+            let before = d.clone();
+            d.set_state_snap(&st, &snap);
+            assert!(d == before, "{f} {st}");
+            n += 1;
+        }
+    }
+    assert!(n >= 2, "{n}");
+}

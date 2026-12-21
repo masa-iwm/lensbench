@@ -87,8 +87,11 @@ pub trait SysParts {
             .collect()
     }
 
-    /// 視野の点を置き換える
+    /// 視野の点を置き換える（今と同じ点なら書かない: 欄は描くたびに書き戻すので、書いてある重み 1 を落とさない）
     fn set_fields(&mut self, pts: &[FieldPt]) {
+        if self.fields() == pts {
+            return;
+        }
         let f = &mut self.sys_mut().fields;
         f.points = pts.iter().map(|p| [p.x, p.y]).collect();
         f.weights = if pts.iter().any(|p| p.w != 1.0) {
@@ -352,6 +355,10 @@ pub trait SysParts {
 
     /// 状態 n の系の値を s に（基本と違う項目だけを持つ）
     fn set_state_snap(&mut self, n: &str, s: &SysSnap) {
+        // 今と同じ値なら書かない（欄は描くたびに書き戻すので、開いただけで「この状態だけの値」の印を付けない）
+        if self.state_snap(n).as_ref() == Some(s) {
+            return;
+        }
         let base = self.snap().items();
         let items = s.items();
         self.sys_own_mut().insert(n.to_string());

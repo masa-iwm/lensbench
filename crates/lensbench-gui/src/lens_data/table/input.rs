@@ -276,7 +276,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
                 st.active = true;
             }
             if out.fx.detail {
-                st.detail = true;
+                st.show_settings = true;
             }
             // キーボードの欄で選んだ操作（表の右クリックの分は上で渡した）
             out.acts.append(&mut out.fx.acts);

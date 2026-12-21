@@ -123,7 +123,8 @@ fn flow_waves_from_the_light_source() {
     d.type_into("Part, vendor, glass", 0, "SLD");
     pick_row(&mut d, "LB SLD-840");
     d.press("💡 Add as a light source");
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.type_into("Count", 0, "3");
     d.press("From the light source");
     // 返事が届いて欄に入り、文書に当たるまで
@@ -150,7 +151,8 @@ fn flow_aperture_from_the_light_source() {
         "aperture from the light source",
         open("examples/projects/P27_power_budget.json"),
     );
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("Aperture from the light source");
     for _ in 0..3 {
         d.settle();
@@ -266,7 +268,7 @@ fn flow_camera_mismatch_after_changing_the_item() {
     d.settle();
     pick_row(&mut d, "LB CAM-2M-SPEC");
     d.press("📷 Use as the detector's sensor");
-    d.press_role("System settings", egui::accesskit::Role::Tab);
+    d.press_role("Settings", egui::accesskit::Role::Tab);
     wait(&mut d);
     // ボタンの行（注意はその横）を見える所へ
     d.find("Fit to the camera", None);
@@ -335,7 +337,8 @@ fn flow_camera_part_by_state() {
         .is_some()
     };
     let mut d = Drive::new("camera part by state", args());
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.type_into("Count", 0, "3");
     d.press("From the light source");
     wait(&mut d);
@@ -361,7 +364,8 @@ fn flow_camera_part_by_state() {
         near.set
     );
     // 基本では合っている。状態 near（Ctrl+A で次の構成へ）では QE の形が違うので波長が合っていない
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     wait(&mut d);
     d.find("From the light source", None);
     d.settle();

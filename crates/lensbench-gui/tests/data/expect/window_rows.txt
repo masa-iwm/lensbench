@@ -1,44 +1,44 @@
-P10_catalog_four None: 1c0c1d8222b61cc6
-P11_flat_double_pass None: f5fdd805605295db
-P12_tilted_flat_double_pass None: f5fdd805605295db
-P13_spherical_fold None: adc1c13d44ac2463
-P14_tilted_spherical_double_pass None: 71e9d3b23495b8b1
-P16_twyman_green None: 6dfe800857f90eb7
-P16_twyman_green Some("test arm"): bbe7cedf88db79aa
-P16_twyman_green Some("reference arm"): 60cd271118e68ea1
-P17_zoom_three_groups None: af61782c75d3851b
-P17_zoom_three_groups Some("wide"): dbe1478f206c56c3
-P17_zoom_three_groups Some("mid"): 9e08a4b452b10b78
-P17_zoom_three_groups Some("tele"): 50c8a3e16e1eeed2
-P18_swap_two None: ac78572c17ec626e
-P19_tube_cage None: c3bc9c2e61d67866
-P1_tilted None: 54fad43ee52f449a
-P20_mach_zehnder None: 013a8f68c4a2e35c
-P21_dispersion_balance None: a1f835dddf0d9bde
-P22_swap_ideal_pair None: dee5d2bcf2536e3e
-P23_stage_ranges None: f3c82d9c4e9733cf
-P23_stage_ranges Some("home"): 69cb3cd68526a3a7
-P23_stage_ranges Some("far"): 35cc77fc0ed1b53f
-P23_stage_ranges Some("pushed"): 011ea7f90195b8dd
-P24_tube_spacer None: 1bd8347ae3bc5991
-P25_delay_line None: 473e0d50b054d598
-P25_delay_line Some("home"): ab7af6ac0a9c6444
-P25_delay_line Some("far"): ab9054185053e246
-P26_arm_stops None: e6b801078159f705
-P26_arm_stops Some("test arm"): f4eee635d819a3ce
-P26_arm_stops Some("reference arm"): 1ce6c43d6396c987
-P27_power_budget None: c8d67e1148f6daa2
-P2_off_air None: e5267449046e201f
-P3_fold None: ed72e8c38c7ef4d8
-P4_double_pass None: f52d7cde98f28411
-P5_triplet_blocks None: ac626327e765d555
-P6_states_focus_group None: 0858762229555bbe
-P6_states_focus_group Some("far"): 38cb3e4eacf7dd04
-P6_states_focus_group Some("near"): b18b700ad9c731d7
-P6_states_focus_group Some("no L3"): b7839bcd3766da19
-P7_zmx_groups None: 5a4faaceae93d0a2
-P7_zmx_groups Some("g2 forward"): f58731f0b2313feb
-P7_zmx_groups Some("g2 tilted"): 8ac9471e2a217c4e
-P8_catalog_two None: ac78572c17ec626e
-P9_catalog_three None: 4f88475700dc8d3e
-bs_in_group None: 7517f2fb6c346f66
+P10_catalog_four None: dfca97d9814d184c
+P11_flat_double_pass None: 56f382b611384979
+P12_tilted_flat_double_pass None: 56f382b611384979
+P13_spherical_fold None: a6ee471eee577e45
+P14_tilted_spherical_double_pass None: fa85addab6d84cdf
+P16_twyman_green None: 200ea0b30a143959
+P16_twyman_green Some("test arm"): 1714f796139d4bdc
+P16_twyman_green Some("reference arm"): 20718f91488645f7
+P17_zoom_three_groups None: 081812bfab86662d
+P17_zoom_three_groups Some("wide"): bb1d85db376dde15
+P17_zoom_three_groups Some("mid"): ea432f99b0e585de
+P17_zoom_three_groups Some("tele"): fde31c6ba576f744
+P18_swap_two None: 0aa135af988be8bc
+P19_tube_cage None: 87e7928e857cfa34
+P1_tilted None: 2a39761f696cac18
+P20_mach_zehnder None: 059700df7a05f7be
+P21_dispersion_balance None: a351977016ce2520
+P22_swap_ideal_pair None: ac872cc754b6745a
+P23_stage_ranges None: 55d2e74b35294ae5
+P23_stage_ranges Some("home"): 1f9c19aa6f743e5d
+P23_stage_ranges Some("far"): 609e517cdbca64e5
+P23_stage_ranges Some("pushed"): 5b661f320ed97d4f
+P24_tube_spacer None: 5b075a52ccb39fa7
+P25_delay_line None: 6a1e5dcf488a758e
+P25_delay_line Some("home"): d3d02a9a90e2729a
+P25_delay_line Some("far"): 965b12f0217aeec8
+P26_arm_stops None: 2a9afbf03101457f
+P26_arm_stops Some("test arm"): 5f4af6c4ef25dbb0
+P26_arm_stops Some("reference arm"): 9c5aec16ebe52ac5
+P27_power_budget None: ec17fde3cea5a42e
+P2_off_air None: 8b8bc923dd598181
+P3_fold None: df2270c61644361a
+P4_double_pass None: 8e913305f00e8b9f
+P5_triplet_blocks None: 77d103c130844343
+P6_states_focus_group None: 76f628dead01ad8c
+P6_states_focus_group Some("far"): df8126b3f5b3b6ce
+P6_states_focus_group Some("near"): 8acbf83acde70125
+P6_states_focus_group Some("no L3"): 26722f29cbe5976b
+P7_zmx_groups None: 46d37f351ced2aa8
+P7_zmx_groups Some("g2 forward"): e1a81abf3b933581
+P7_zmx_groups Some("g2 tilted"): 3df9625b2355fb04
+P8_catalog_two None: 0aa135af988be8bc
+P9_catalog_three None: 5e819a0cc43a5c14
+bs_in_group None: d597e7ef1194fb54

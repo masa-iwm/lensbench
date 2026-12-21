@@ -99,3 +99,34 @@ fn mech_sits_beside_the_element_and_drops_when_removed() {
     assert!(s.resolve(&a, &ids(&["plate"])));
     assert_eq!((s.elem(), s.mech()), (Some("L1"), None));
 }
+
+#[test]
+fn settings_show_what_was_chosen_last() {
+    let a = ids(&["L1", "L2"]);
+    let spans = [Some([1, 2]), Some([3, 4])];
+    let mut s = Selection::default();
+    assert!(s.is_empty());
+    // 面を選ぶと面の詳細
+    s.set_face_row(Some(3), &a, &spans);
+    assert_eq!(s.shown_face(), s.face());
+    assert!(!s.is_empty());
+    // その後に要素を選ぶと（面の選びは残っても）要素の欄
+    s.set_elem_index(Some(1), &a);
+    assert!(s.face().is_some());
+    assert_eq!(s.shown_face(), None);
+    // 同じ要素の中の別の面を選ぶとまた面
+    s.set_face_row(Some(4), &a, &spans);
+    assert_eq!(
+        s.shown_face(),
+        Some(&Face {
+            elem: Some("L2".into()),
+            k: 1
+        })
+    );
+    // 同じ物を選び直しても変わらない
+    s.set_elem_index(Some(1), &a);
+    assert!(s.shown_face().is_some());
+    s.clear();
+    assert!(s.is_empty());
+    assert_eq!(s.shown_face(), None);
+}

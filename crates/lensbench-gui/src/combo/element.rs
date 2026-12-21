@@ -1,20 +1,10 @@
-//! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS の分岐と
-//! 口の先の並びと群の役割・移動は編集（`FigAct`）を積む。読むのは文書の正・見え方・行（[`Win`]）。図の下は置き方を偏心 y・傾き x
-//! だけにした [`Detail::Compact`]、レンズデータの下は置き方を全部と群の欄を出す [`Detail::Full`]
+//! 要素の設定欄（右の設定の、選んだ要素の欄）。欄は文書の下書き（[`ElemDoc`]）に描き、BS の分岐と口の先の並びと群の
+//! 役割・移動は編集（`FigAct`）を積む。読むのは文書の正・見え方・行（[`Win`]）。置き方は偏心 x・y、傾き x・y・z を全部出す
 
 use egui::{RichText, Ui};
 
 use super::*;
 pub(crate) use lensbench_docedit::elem_doc::ElemDoc;
-
-/// 欄の詳しさ
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Detail {
-    /// 図の下: 置き方は偏心 y・傾き x
-    Compact,
-    /// レンズデータの下: 置き方は偏心 x・y、傾き x・y・z と群の役割
-    Full,
-}
 
 /// 要素の欄の周り（欄が読むだけのもの）
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +58,6 @@ pub(crate) fn element_settings(
     ui: &mut Ui,
     d: &mut ElemDoc,
     cx: &ElemCx,
-    detail: Detail,
     head: impl FnOnce(&mut Ui, &mut Block),
 ) {
     let (k, st) = (cx.k, cx.st.as_deref());
@@ -141,16 +130,11 @@ pub(crate) fn element_settings(
     ui.add_enabled_ui(!(d.locked && d.lock_place), |ui| {
         ui.horizontal_wrapped(|ui| {
             if place_fields(kind) {
-                match detail {
-                    Detail::Full => {
-                        ui.label(RichText::new(tr("Mounting error")).color(weak))
-                            .on_hover_text(tr(
-                                "Decenter and tilt move only this element; the optical axis of the following elements stays where it was",
-                            ));
-                        place_ui(ui, es, &[0, 1], &[0, 1, 2]);
-                    }
-                    Detail::Compact => place_ui(ui, es, &[1], &[0]),
-                }
+                ui.label(RichText::new(tr("Mounting error")).color(weak))
+                    .on_hover_text(tr(
+                        "Decenter and tilt move only this element; the optical axis of the following elements stays where it was",
+                    ));
+                place_ui(ui, es, &[0, 1], &[0, 1, 2]);
             }
             if d.air_gap {
                 let label = if cx.last {
@@ -181,20 +165,6 @@ pub(crate) fn element_settings(
     }
 }
 
-/// 面の表で選んだ要素 k（ブロック）の設定。図の下の欄と同じで、置き方（偏心 x・y、傾き x・y・z）まで全部出す。
-/// 要素の欄の下書きの変更と、BS の分岐・群の欄の編集（[`Core::apply_fig`] で当てる）を返す
-pub(crate) fn block_settings(
-    ui: &mut Ui,
-    w: Win,
-    id: &str,
-    k: usize,
-) -> (Option<ElemChange>, Option<FigAct>) {
-    let last = k + 1 == w.len();
-    let ch = elem_doc_ui(ui, w, id, k, last, Detail::Full, |_, _| {});
-    let a = elem_extras(ui, w, id, k, Detail::Full);
-    (ch, a)
-}
-
 /// 要素 id（経路の k 番目）の欄を文書の下書きに描き、変えたら（前, 後）の下書き。下書きにできない要素は断り書き
 pub(super) fn elem_doc_ui(
     ui: &mut Ui,
@@ -202,7 +172,6 @@ pub(super) fn elem_doc_ui(
     id: &str,
     k: usize,
     last: bool,
-    detail: Detail,
     head: impl FnOnce(&mut Ui, &mut Block),
 ) -> Option<ElemChange> {
     let Some((mut d, cx)) = draft_of(w.p, w.v, id, k, last) else {
@@ -210,19 +179,13 @@ pub(super) fn elem_doc_ui(
         return None;
     };
     let before = d.clone();
-    element_settings(ui, &mut d, &cx, detail, head);
+    element_settings(ui, &mut d, &cx, head);
     (d != before).then_some((before, d))
 }
 
 /// 要素 id（経路の k 番目）の欄のうち BS の分岐と口の先の並び（文書 t に描く）と、群の役割・移動（Full だけ）。
 /// 変えたら編集
-pub(super) fn elem_extras(
-    ui: &mut Ui,
-    w: Win,
-    id: &str,
-    k: usize,
-    detail: Detail,
-) -> Option<FigAct> {
+pub(super) fn elem_extras(ui: &mut Ui, w: Win, id: &str, k: usize) -> Option<FigAct> {
     if k >= w.len() {
         return None;
     }
@@ -237,7 +200,7 @@ pub(super) fn elem_extras(
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
     let g = w.rows.group_path(k);
-    if detail == Detail::Full && !g.is_empty() {
+    if !g.is_empty() {
         if let Some(e) = ui
             .horizontal_wrapped(|ui| groups_ui(ui, w, weak, Some(g)))
             .inner
@@ -320,12 +283,7 @@ pub(super) fn editor(
         }
     }
     let Some(k) = view.sel.filter(|&k| k < n) else {
-        let t = if view.low {
-            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
-        } else {
-            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
-        };
-        ui.label(RichText::new(t).small().color(weak));
+        ui.label(RichText::new(pick_hint(view.low)).small().color(weak));
         return None;
     };
     let where_ = dv.where_label(k).to_string();
@@ -337,7 +295,7 @@ pub(super) fn editor(
     let mut save = false;
     let id = dv.ids().get(k).cloned().unwrap_or_default();
     let last = k + 1 == n;
-    *changed = elem_doc_ui(ui, w, &id, k, last, Detail::Compact, |ui, _| {
+    *changed = elem_doc_ui(ui, w, &id, k, last, |ui, _| {
         if !where_.is_empty() {
             ui.label(RichText::new(trf("(beyond {})", &[&where_])).color(weak))
                 .on_hover_text(tr("An element in the row beyond a BS port"));
@@ -378,7 +336,7 @@ pub(super) fn editor(
             remove = true;
         }
     });
-    if let Some(a) = elem_extras(ui, w, &id, k, Detail::Compact) {
+    if let Some(a) = elem_extras(ui, w, &id, k) {
         view.edits.push(a);
     }
     if save {
@@ -392,6 +350,15 @@ pub(super) fn editor(
         view.push(FigEdit::Swap { k, dir });
     }
     open
+}
+
+/// 図での選び方と操作のキーの案内（low は図が低いとき: 寸法の値は線に当てると出る）
+pub(crate) fn pick_hint(low: bool) -> &'static str {
+    if low {
+        tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+    } else {
+        tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+    }
 }
 
 #[cfg(test)]

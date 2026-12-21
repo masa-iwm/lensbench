@@ -19,8 +19,6 @@ pub(crate) struct Session {
     pub conds: Conds,
     /// レンズデータの表をブロックごとに折りたたむ表示（false はブロックに入って中を見る表示）
     pub ld_tree: bool,
-    /// レンズデータの表の下に詳細設定（開口・傾き偏心・形のデータ・ブロックの設定）を出す
-    pub ld_detail: bool,
     /// レンズデータの表を面単位で選ぶ（ブロックを自動で選ばない）
     pub ld_by_surface: bool,
     /// 最適化・公差・差し替え・ズームのパネルの設定（serve と同じ形。次に開いたときも残す）
@@ -63,7 +61,6 @@ impl Default for Session {
             conds: Conds::default(),
             // 既定は折りたたみ表示で全部開く（曲率半径・ガラスがすぐ見える）
             ld_tree: true,
-            ld_detail: false,
             ld_by_surface: false,
             panels: Value::Null,
             board: Value::Null,

@@ -274,14 +274,16 @@ pub(super) fn strip_ui(
     out.fx.delete |= icon(ui, "－", false)
         .on_hover_text(tr("Delete the selected surface (Delete)"))
         .clicked();
-    // 表の下の詳細設定（標準的な設定は表で。開口・傾き偏心・形のデータ・ブロックの設定は詳細で）
-    if icon(ui, "⚙", st.detail)
-        .on_hover_text(tr(
-            "Show surface details (aperture, tilt/decenter before and after, shape data, all items as JSON) and block settings below the table. Also by double-clicking a surface number",
+    // 面の詳細は右の設定に（標準的な設定は表で。開口・傾き偏心・形のデータは詳細で）
+    if icon(ui, "⚙", false)
+        .on_hover_text(format!(
+            "{}\n\n{}",
+            tr("Show the surface details (aperture, tilt/decenter before and after, shape data, all items as JSON) in the settings on the right. Also by double-clicking a surface number"),
+            tr("Solves/pickups: […] at the right of a cell; dn, dispersion, birefringence: the material's […]; stop, ignore, insert, paste: right-click (Shift+F10). Keys: F1"),
         ))
         .clicked()
     {
-        st.detail = !st.detail;
+        st.show_settings = true;
     }
     // 選んだ面の範囲（玉・群）だけを系ファイルに書き出す（系全体の保存はファイルのメニュー・Ctrl+S）
     out.export_btn |= icon(ui, "📤", false)

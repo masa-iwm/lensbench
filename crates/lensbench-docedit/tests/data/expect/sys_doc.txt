@@ -193,26 +193,26 @@ P5_triplet_blocks None front: 4dfec0008fdc8f85 {}
 P5_triplet_blocks None no front: d757c2d9a81694a5 {}
 P5_triplet_blocks None detector: d757c2d9a81694a5 {}
 P6_states_focus_group None reads: 083cab4009db0497
-P6_states_focus_group None base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group None base: 7de6c80b1c626ee8 {}
 P6_states_focus_group None front: 99703a8069680b6f {}
 P6_states_focus_group None no front: 7a203c1e7d862271 {}
 P6_states_focus_group None detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("far") reads: 083cab4009db0497
-P6_states_focus_group Some("far") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("far") base: 7de6c80b1c626ee8 {}
 P6_states_focus_group Some("far") own on: 02cc3c1da742e08b {"far"}
 P6_states_focus_group Some("far") own off: a1beb4d0f453d0dc {}
 P6_states_focus_group Some("far") front: 99703a8069680b6f {}
 P6_states_focus_group Some("far") no front: 7a203c1e7d862271 {}
 P6_states_focus_group Some("far") detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("near") reads: 083cab4009db0497
-P6_states_focus_group Some("near") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("near") base: 7de6c80b1c626ee8 {}
 P6_states_focus_group Some("near") own on: c549e4f48788eeb3 {"near"}
 P6_states_focus_group Some("near") own off: b4bec92397aa429a {}
 P6_states_focus_group Some("near") front: 99703a8069680b6f {}
 P6_states_focus_group Some("near") no front: 7a203c1e7d862271 {}
 P6_states_focus_group Some("near") detector: 7a203c1e7d862271 {}
 P6_states_focus_group Some("no L3") reads: 083cab4009db0497
-P6_states_focus_group Some("no L3") base: 7de6c80b1c626ee8 {"far", "near"}
+P6_states_focus_group Some("no L3") base: 7de6c80b1c626ee8 {}
 P6_states_focus_group Some("no L3") own on: 5cbcccecf1d1f48a {"no L3"}
 P6_states_focus_group Some("no L3") own off: 7a203c1e7d862271 {}
 P6_states_focus_group Some("no L3") front: 99703a8069680b6f {}

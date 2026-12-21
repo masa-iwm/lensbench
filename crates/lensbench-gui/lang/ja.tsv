@@ -585,10 +585,8 @@ Surfaces	面の並び
 Remove surface	面を削除
 Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data table)	面を追加して貼り合わせ・3 枚レンズなどにする（レンズデータの表で編集）
 + Surface	＋ 面
-{} is not a combination element (select the element for its settings)	{} は組合せの要素ではありません（設定は要素を選択して）
 Tilt z	チルト z
 Shift	移動
-Select a surface or block to change its settings here (double-click or Enter goes into a block; the mouse back button or Backspace goes out).	面かブロックを選択すると、その設定をここで変えられます（ブロックはダブルクリック・Enter で中へ、マウスの戻るボタン・Backspace で外へ）。
 Multi-Config	マルチコンフィグ
 Config {}	構成 {}
 A block row cannot be deleted (go into it and delete surfaces)	ブロックの行は削除できません（中に入って面を削除）
@@ -1309,7 +1307,6 @@ Standard	標準
 Kind: {}	種類: {}
 System (all surfaces)	システム（全部の面）
 Remove stop	絞りを解除
-Show surface details (aperture, tilt/decenter before and after, shape data, all items as JSON) and block settings below the table. Also by double-clicking a surface number	表の下に面の詳細設定（開口・前後のチルト・偏心・形のデータ・全項目 JSON）とブロックの設定を出します。面の番号のダブルクリックでも
 Details (aperture, tilt/decenter, shape data)	詳細設定（開口・チルト・偏心・形のデータ）
 Paraxial lens	近軸レンズ
 Level: {} (click for the list and view mode; Backspace goes up)	階層: {}（クリックで一覧・表示の切り替え。Backspace で 1 つ上へ）
@@ -1359,10 +1356,8 @@ Front/back refer to the lens's own orientation (as in the catalog or .zmx). The 
 State {} ({} / {})	状態 {}（{} / {}）
 {} items. Type to filter (name, catalog, nd)	{} 件。入力して絞ります（名前・カタログ・nd）
 Loading glass catalogs… (type a name or a model glass such as 1.5,60 and press Enter)	ガラスカタログを読んでいます…（名前・1.5,60 のようなモデルガラスは入力して Enter）
-block {}	ブロック {}
 Choose from the list (type to filter)	候補から選択（入力して絞り込む）
 Details	詳細
-Aperture, tilt/decenter before and after, shape data, all-fields JSON and block settings (click to open/close)	開口・前後のチルト・偏心・形のデータ・全項目 JSON とブロックの設定（クリックで開く・閉じる）
 Paste (overwrite, Ctrl+V)	貼り付け（上書き、Ctrl+V）
 used in this system	このシステムで使用
 Move between cells	セルを移る
@@ -2826,3 +2821,10 @@ Imaging	結像
 Interferometer	干渉計
 Illumination	照明
 The settings of the analysis {} can't be read, so it is saved with the default settings	解析 {} の設定が読めないので、デフォルトの設定で保存します
+Clear the selection and show the system settings here (Esc in the figure)	選択を外して、ここにシステムの設定を出します（図では Esc）
+Select an element, a dimension or a surface to change its settings here	要素・寸法・面を選ぶと、ここでその設定を変えられます
+Show the surface details (aperture, tilt/decenter before and after, shape data, all items as JSON) in the settings on the right. Also by double-clicking a surface number	面の詳細（開口・前後のチルト偏心・形のデータ・全項目の JSON）を右の設定に出します。面の番号のダブルクリックでも出ます
+Add {}	{}に足す
+Back to the system settings	システムの設定に戻る
+Show the system summary	システムの要約を出す
+Show the system settings	システムの設定を出す

@@ -28,7 +28,7 @@ use lensbench_gui_kit::table_io::{self, Sep};
 
 #[cfg(test)]
 use lines::{fold_lines, lines_of, run_end, visible_key, Line};
-pub(crate) use table::ui;
+pub(crate) use table::{surface_settings, ui};
 
 use egui::{RichText, Ui};
 use lensbench_engine::session::views;
@@ -1372,14 +1372,16 @@ pub(crate) struct LensData {
     kbd_menu: Option<(usize, Col, egui::Pos2, bool)>,
     /// 欄を開いたフレーム（開いたクリックで「外のクリック」として閉じない）
     kbd_fresh: bool,
-    /// 表の下に面の詳細設定（開口・傾き偏心・形のデータ・全項目）とブロックの設定を出す
-    pub detail: bool,
+    /// 面の詳細を右の設定に出すよう頼まれた（ダブルクリック・Enter・右クリックの「詳細」。パネルの側が受けて消す）
+    pub show_settings: bool,
+    /// 表が最後に描いたときに選んでいた行（右の設定の面の詳細が、選んだ行全部に当てる）
+    pub sel_rows: Vec<usize>,
+    /// 今のセルがたたんだブロックの行か（右の設定は面でなくブロックの要素の欄を出す）
+    pub cur_folded: bool,
     /// キーを表で使う（表をクリックした後）
     active: bool,
     /// 選んだ面の設定の欄
     pub insp: crate::surf_edit::Inspector,
-    /// 設定の欄に出すブロック（たたんだブロックの行を選んだ・ブロックだけを選んだ）。欄はパネルの側で描く
-    pub block_view: Option<String>,
     /// 折りたたみ表示（ブロックをその場で開いて中の面を見せる）。false はブロックに入って中を見る表示
     pub tree: bool,
     /// 折りたたみ表示で開いたブロック

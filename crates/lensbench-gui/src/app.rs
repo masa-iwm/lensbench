@@ -32,6 +32,7 @@ mod report_ui;
 mod result;
 mod save_as;
 mod sel_sync;
+pub(super) mod settings_ui;
 mod status;
 mod sys_copy;
 mod thermal_ui;
@@ -900,7 +901,7 @@ impl Core {
     fn pane_ui(&mut self, ui: &mut Ui, pane: &mut Pane) {
         let (id, shot) = (pane.id, self.sel_in(ui.ctx()));
         match &mut pane.kind {
-            Kind::System => self.system_ui(ui),
+            Kind::Settings => self.settings_ui(ui),
             Kind::Catalog => self.catalog_ui(ui),
             Kind::Layout => self.layout_ui(ui, id),
             Kind::LensData => self.lens_data_ui(ui),
@@ -911,7 +912,6 @@ impl Core {
             Kind::Zoom => self.zoom_ui(ui),
             Kind::History => self.history_ui(ui),
             Kind::Scripts => self.scripts_ui(ui, id),
-            Kind::SysSettings => self.sysset_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }
         self.sel_out(ui.ctx(), shot);
@@ -1012,8 +1012,7 @@ impl Core {
             .map(|x| x.1.clone())
             .collect();
         let busy = self.busy_short();
-        // 窓は文書の正・見え方・行を読む。要素の欄は文書の下書きに描き、図・キー・並びは編集を積む（[`Core::apply_window`]）
-        let mut elem = None;
+        // 窓は文書の正・見え方・行を読む。図・キー・並びは編集を積む（[`Core::apply_window`]。要素の欄は右の設定）
         let rows = self.d.doc.view();
         let act = combo::ui(
             ui,
@@ -1025,9 +1024,8 @@ impl Core {
             accent,
             &paths,
             &self.d.doc.views,
-            &mut elem,
         );
-        self.apply_window(elem);
+        self.apply_window(None);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
         }
@@ -1468,7 +1466,6 @@ impl App {
         app.c.restore_board(&board);
         // レンズデータの見せ方は表の状態が持ち、保存するときだけ写す
         app.c.d.p.ld.tree = app.c.d.ses.ld_tree;
-        app.c.d.p.ld.detail = app.c.d.ses.ld_detail;
         app.c.d.p.ld.by_surface = app.c.d.ses.ld_by_surface;
         app.apply_dock_translations();
         // Web 版: 別の窓のパネルなら、元のタブから写しを受けて自分で描く

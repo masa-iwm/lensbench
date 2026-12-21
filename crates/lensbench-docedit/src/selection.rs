@@ -41,6 +41,8 @@ pub struct Selection {
     face: Option<Face>,
     /// 選んだ機構部品（プロジェクトの部品の名前）。要素の選択と並べて持つ（カタログから足す部品は選んだ要素に置く）
     mech: Option<String>,
+    /// 最後に選んだのが面か（右の設定が面の詳細と要素の欄のどちらを出すか。面を選ぶと true、選んだ物を変えると false）
+    face_last: bool,
     /// 選び直した回数（画面の側が前に読んだ選択から変わったかを見る）
     rev: u64,
 }
@@ -67,6 +69,7 @@ impl Selection {
             return false;
         }
         self.pick = p;
+        self.face_last = false;
         self.rev += 1;
         true
     }
@@ -76,9 +79,30 @@ impl Selection {
         if self.face == f {
             return false;
         }
+        self.face_last = f.is_some();
         self.face = f;
         self.rev += 1;
         true
+    }
+
+    /// 右の設定に出す面（面を選んでいて、その後に別の物を選んでいなければ）
+    pub fn shown_face(&self) -> Option<&Face> {
+        self.face.as_ref().filter(|_| self.face_last)
+    }
+
+    /// 選んでいる面を右の設定に出す（後から要素を選んでいても）。変われば true
+    pub fn show_face(&mut self) -> bool {
+        if self.face.is_none() || self.face_last {
+            return false;
+        }
+        self.face_last = true;
+        self.rev += 1;
+        true
+    }
+
+    /// 何も選んでいない（右の設定はシステムの設定）
+    pub fn is_empty(&self) -> bool {
+        self.pick == Pick::None && self.face.is_none()
     }
 
     pub fn mech(&self) -> Option<&str> {

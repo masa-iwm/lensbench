@@ -230,7 +230,7 @@ impl App {
         }
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
-        self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
+        self.dispatch(ctx, Msg::SystemSettings);
     }
 
     /// 通し確認の段 Coatings
@@ -255,7 +255,7 @@ impl App {
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
         crate::coat_defs::focus(ctx);
-        self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
+        self.dispatch(ctx, Msg::SystemSettings);
     }
 
     /// 通し確認の段 Zoom
@@ -356,8 +356,7 @@ impl App {
                 self.c.build_combo(p);
             }
         }
-        // 最上位で 1 枚目の玉（ブロック）を選び、ブロックの設定（要素の設定）を出す
-        self.c.d.p.ld.detail = true;
+        // 最上位で 1 枚目の玉（ブロック）を選び、右の設定に要素の欄を出す
         if let Some(id) = ids.first() {
             self.c.d.p.ld.scope.clear();
             let p = &mut self.c.d.p;
@@ -406,7 +405,6 @@ impl App {
         let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
         // 面の表の表示・見る面を戻す
         self.c.d.p.ld.tree = false;
-        self.c.d.p.ld.detail = false;
         self.c.d.p.ld.open.clear();
         self.c.d.ses.view_plane = ViewPlane::Yz;
         self.c.request_layout();
@@ -575,7 +573,7 @@ impl App {
         // 系の設定のパネル: 視野に重み、波長を 1 つ足し、エイミングを実光線に（系は自動で作り直す）
         self.dispatch(ctx, Msg::Lang(Lang::Ja));
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
-        self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
+        self.dispatch(ctx, Msg::SystemSettings);
         self.tour_doc(|q| {
             let f = &mut q.fields;
             if !f.points.is_empty() {

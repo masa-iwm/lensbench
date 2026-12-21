@@ -38,6 +38,10 @@ pub(super) enum Msg {
     Focus(u64),
     /// その種類のパネルを表に出す（無ければ足す）
     FocusKind(Kind),
+    /// 選択を外して右の設定にシステムの設定を出す（カタログの「システムの設定」・通し確認）
+    SystemSettings,
+    /// 選んだ面の詳細を右の設定に出す（面の表のダブルクリック・Enter・「詳細」）
+    SurfaceSettings,
     /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
     ToWindow(u64),
@@ -419,6 +423,20 @@ impl App {
                 self.focus(id);
             }
             Msg::Focus(id) => self.focus(id),
+            Msg::SystemSettings => {
+                self.c
+                    .d
+                    .p
+                    .sel
+                    .set_pick(lensbench_docedit::selection::Pick::None);
+                self.c.d.p.sel.set_face(None);
+                self.c.d.p.sys_tab = super::settings_ui::SysTab::Settings;
+                self.update_state(Msg::FocusKind(Kind::Settings));
+            }
+            Msg::SurfaceSettings => {
+                self.c.d.p.sel.show_face();
+                self.update_state(Msg::FocusKind(Kind::Settings));
+            }
             Msg::FocusKind(k) => {
                 let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
                 let id = match self.pane_of(same) {

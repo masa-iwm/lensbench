@@ -621,10 +621,9 @@ fn dialogs_and_analyses_are_effects() {
     settle(&mut h);
 }
 
-/// 低いパネルでも、レンズデータの表の最後の行まで送ると下の「詳細」の帯の上に全部見える（表が自分の矩形の下へ
-/// はみ出さない）
+/// 低いパネルでも、レンズデータの表の最後の行まで送ると全部見える（表が自分の矩形の下へはみ出さない）
 #[test]
-fn last_row_of_the_table_is_above_the_details_bar() {
+fn last_row_of_the_table_stays_in_the_panel() {
     let _g = serial();
     let mut h = Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
@@ -643,20 +642,18 @@ fn last_row_of_the_table_is_above_the_details_bar() {
     }
     h.run_steps(4);
     // 帯の字（ラベルと字の並びの 2 つの節）
-    let bar = h
-        .query_all(
-            egui_kittest::kittest::by()
-                .predicate(|n| n.value().is_some_and(|l| l.contains("Details —"))),
-        )
-        .next()
-        .and_then(|n| n.accesskit_node().bounding_box())
+    // 表の下は窓の下の状態の行（表は自分の矩形の下へはみ出さない）
+    let bottom = h
+        .get_by_label(&super::version())
+        .accesskit_node()
+        .bounding_box()
         .unwrap();
     let last = h
         .get_by_label(&format!("Surface {n} Type"))
         .accesskit_node()
         .bounding_box()
         .unwrap();
-    assert!(last.y1 <= bar.y0, "last row {last:?}, bar {bar:?}");
+    assert!(last.y1 <= bottom.y0, "last row {last:?}, status {bottom:?}");
 }
 
 /// 入れ子の群（要素を群にまとめると表で群の中に玉のブロックが入る）があっても、ブロックの列が 1 行に収まって
@@ -714,20 +711,18 @@ fn nested_group_rows_keep_their_height() {
         h.run_steps(2);
     }
     h.run_steps(4);
-    let bar = h
-        .query_all(
-            egui_kittest::kittest::by()
-                .predicate(|n| n.value().is_some_and(|l| l.contains("Details —"))),
-        )
-        .next()
-        .and_then(|n| n.accesskit_node().bounding_box())
+    // 表の下は窓の下の状態の行（表は自分の矩形の下へはみ出さない）
+    let bottom = h
+        .get_by_label(&super::version())
+        .accesskit_node()
+        .bounding_box()
         .unwrap();
     let last = h
         .get_by_label(&format!("Surface {n} Type"))
         .accesskit_node()
         .bounding_box()
         .unwrap();
-    assert!(last.y1 <= bar.y0, "last row {last:?}, bar {bar:?}");
+    assert!(last.y1 <= bottom.y0, "last row {last:?}, status {bottom:?}");
 }
 
 /// レンズデータの表から群にする・群を解除する: Shift で選んだ範囲を右クリックの欄（Shift+F10）の「群にする」で群に、
@@ -1100,7 +1095,7 @@ fn sysset_wave_and_field_cells_edit() {
     });
     // 表が全部見える高さ（パネルの外に出たセルは下のパネルの部品と重なる）
     h.set_size(egui::vec2(1280.0, 2000.0));
-    h.state_mut().update(Msg::FocusKind(Kind::SysSettings));
+    h.state_mut().update(Msg::SystemSettings);
     settle(&mut h);
     let center = |h: &Harness<'static, App>, row: usize, col: &'static str| {
         let b = h
@@ -1462,7 +1457,7 @@ fn idle_frames_neither_copy_nor_compare_the_combination() {
     for k in [
         Kind::Layout,
         Kind::MultiConfig,
-        Kind::SysSettings,
+        Kind::Settings,
         Kind::Catalog,
         Kind::LensData,
     ] {

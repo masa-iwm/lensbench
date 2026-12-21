@@ -118,7 +118,7 @@ fn flow_combo_join_add() {
         !arm(&d).iter().any(|b| b["type"] == "join"),
         "[join add] the join was not removed"
     );
-    d.press_in_row("＋", "Beyond port C (reflected)");
+    d.press("Add Beyond port C (reflected)");
     d.press("Join a BS");
     let a = arm(&d);
     assert!(
@@ -234,7 +234,8 @@ fn flow_glass_template() {
         "glass template",
         open("examples/projects/P6_states_focus_group.json"),
     );
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
@@ -264,7 +265,8 @@ fn flow_zpl_macros() {
         )]
     });
     d.h.run_steps(2);
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("ZPL macros (1)");
     // 文の欄は複数行の欄（Ctrl+A で全部を選んで打ち替える）
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
@@ -286,7 +288,8 @@ fn flow_copy_system_table_coating() {
         "copy table coating",
         open("tests/filter_os/curve_table.json"),
     );
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("Coating (filter) definitions (7)");
     d.press("Copy a table coating from the system");
     d.settle();

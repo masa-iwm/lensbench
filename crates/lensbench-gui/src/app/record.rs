@@ -118,6 +118,8 @@ impl Rec {
             | Msg::Add(_)
             | Msg::Focus(_)
             | Msg::FocusKind(_)
+            | Msg::SystemSettings
+            | Msg::SurfaceSettings
             | Msg::CyclePanes(_)
             | Msg::ToWindow(_)
             | Msg::Preset(_)

@@ -325,7 +325,8 @@ fn flow_surface_data_by_name() {
 #[test]
 fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("F d C");
     let w = &d.app().c.d.doc.truth_ref().wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
@@ -345,7 +346,8 @@ fn flow_system_settings() {
 #[test]
 fn flow_system_settings_camera() {
     let mut d = Drive::new("system settings camera", open(P6));
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("Detector");
     d.press("Camera");
     d.press("Sensor");
@@ -775,7 +777,8 @@ fn flow_sysset_coating_tables() {
         ..Args::default()
     };
     let mut d = Drive::new("sysset coating tables", args);
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press("Measured coating tables");
     crate::files::answer_next(Some(table.clone()));
     d.press("+ Add a file…");
@@ -794,7 +797,8 @@ fn flow_sysset_coating_tables() {
     assert!(e.is_none(), "[sysset coating tables] {e:?}");
     let ray_t = v.expect("[sysset coating tables] no value")["surfaces"][1]["ray_t"].to_string();
     assert_eq!(ray_t, "[[0.7,0.2],[0.6,-0.1]]", "[sysset coating tables]");
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     d.press_near("✖", "Measured coating tables (1)");
     d.settle();
     let doc = d.h.state_mut().c.d.doc.project();
@@ -810,7 +814,8 @@ fn flow_sysset_coating_tables() {
 #[test]
 fn flow_system_settings_draws_on_the_document() {
     let mut d = Drive::new("system settings doc", open(P6));
-    d.menu(&["Panels", "System settings"]);
+    d.menu(&["Panels", "Settings"]);
+    d.press("Show the system settings");
     let truth = |d: &mut Drive| serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap();
     let t0 = truth(&mut d);
     let (rev, mut sd) = d

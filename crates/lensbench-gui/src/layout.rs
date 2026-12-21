@@ -348,14 +348,12 @@ pub(crate) struct AnaPreset {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Kind {
-    /// 系の要約とパラメータ
-    System,
+    /// 右の設定: 選んだ物（面・要素・寸法）の欄。何も選ばなければ系の要約とシステムの設定
+    Settings,
     /// カタログ（レンズ・ガラス）と組合せ
     Catalog,
     /// 組合せのレイアウト図と要素の操作
     Layout,
-    /// 組合せの系の設定（開口・視野・波長など）
-    SysSettings,
     Analysis(AnaCfg),
     /// 面の表（Lens Data 風）
     LensData,
@@ -386,7 +384,7 @@ impl Kind {
         match self {
             Kind::Catalog => Area::Structure,
             Kind::Layout => Area::Figure,
-            Kind::System | Kind::SysSettings => Area::Settings,
+            Kind::Settings => Area::Settings,
             Kind::Analysis(_) => Area::Results,
             Kind::LensData
             | Kind::MultiConfig
@@ -419,10 +417,10 @@ pub(crate) struct Tool {
 /// 解析でないパネルの一覧（メニューの順）
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
-        kind: Kind::System,
-        title: n_("System"),
-        keywords: "system",
-        name: "system",
+        kind: Kind::Settings,
+        title: n_("Settings"),
+        keywords: "settings system aperture field wavelength aiming inspector properties",
+        name: "settings",
     },
     Tool {
         kind: Kind::Catalog,
@@ -435,12 +433,6 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("Layout"),
         keywords: "layout combo",
         name: "layout",
-    },
-    Tool {
-        kind: Kind::SysSettings,
-        title: n_("System settings"),
-        keywords: "system settings aperture field wavelength aiming",
-        name: "settings",
     },
     Tool {
         kind: Kind::LensData,
@@ -551,7 +543,7 @@ fn node_at(t: &egui_dock::Tree<Pane>, k: NodeIndex) -> Option<&egui_dock::Node<P
 pub(crate) fn probe(id: u64) -> Pane {
     Pane {
         id,
-        kind: Kind::System,
+        kind: Kind::Settings,
     }
 }
 
@@ -755,10 +747,7 @@ impl Preset {
             Area::Table,
             vec![pane(Kind::LensData), pane(Kind::MultiConfig)],
         );
-        areas.set(
-            Area::Settings,
-            vec![pane(Kind::System), pane(Kind::SysSettings)],
-        );
+        areas.set(Area::Settings, vec![pane(Kind::Settings)]);
         let mut windows = Vec::new();
         match self {
             Preset::Analysis => {

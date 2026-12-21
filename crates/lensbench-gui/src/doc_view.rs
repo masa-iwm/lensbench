@@ -114,8 +114,6 @@ pub(crate) struct DocView {
     group_paths: Vec<Vec<String>>,
     /// 木（経路の外の口の先も）に BS がある
     has_bs: bool,
-    /// 木の面の並び（Surfaces）の表のいちばん多い行の数（面の数＋足す行、面の並びが無ければ 0）
-    surf_rows: usize,
 }
 
 /// 木の群 1 つ（組合せの窓の上の並びと要素の欄の「群」）
@@ -137,7 +135,6 @@ struct TreeScan<'a> {
     state: Option<&'a lensbench_project::State>,
     groups: Vec<DocGroup>,
     has_bs: bool,
-    surf_rows: usize,
     wheres: std::collections::HashMap<String, String>,
     /// id ごとの入っている群（同じ並びの中だけ）
     group_paths: std::collections::HashMap<String, Vec<String>>,
@@ -193,9 +190,6 @@ impl TreeScan<'_> {
                     g.push(id.clone());
                     self.elems_in(blocks, at, &g);
                 }
-                Block::Surfaces { surfaces, .. } => {
-                    self.surf_rows = self.surf_rows.max(surfaces.len() + 1)
-                }
                 Block::Splitter { id, spec, .. } => {
                     self.has_bs = true;
                     let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
@@ -243,7 +237,6 @@ impl DocView {
             state: state.and_then(|n| p.states.iter().find(|s| s.name == n)),
             groups: Vec::new(),
             has_bs: false,
-            surf_rows: 0,
             wheres: Default::default(),
             group_paths: Default::default(),
         };
@@ -265,7 +258,6 @@ impl DocView {
                 .collect(),
             groups,
             has_bs: scan.has_bs,
-            surf_rows: scan.surf_rows,
             rev: 0,
             labels,
             kinds: rows
@@ -456,11 +448,6 @@ impl DocView {
         self.has_bs
     }
 
-    /// 木の面の並びの表のいちばん多い行の数（面の数＋足す行、面の並びが無ければ 0）
-    pub(crate) fn surf_rows(&self) -> usize {
-        self.surf_rows
-    }
-
     /// 行 k を同じ並び（最上位か、同じ BS の同じ口の先。群は行の範囲なので越えられる）の前（-1）・後（+1）の行と
     /// 入れ替えられるか。口の先に並びを持つ BS は動かさない
     pub(crate) fn can_swap(&self, k: usize, dir: i32) -> bool {
@@ -620,7 +607,6 @@ mod tests {
                     "state": win.state(),
                     "path": win.p.path,
                     "has_bs": w.has_bs(),
-                    "surf_rows": w.surf_rows(),
                     "stop_gap": w.stop_gap(),
                     "lead_semi": win.lead_semi(),
                 })];

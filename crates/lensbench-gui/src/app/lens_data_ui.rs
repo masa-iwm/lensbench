@@ -21,7 +21,6 @@ impl Core {
 
     /// 面の表: 組合せ（要素の後の空気・面の上書き）を変えて作り直す
     pub(super) fn lens_data_ui(&mut self, ui: &mut Ui) {
-        use lens_data::Col;
         if self.d.sys.summary.is_none() || self.d.sys.ld_rows.is_empty() {
             ui.add_space(8.0);
             ui.label(tr(
@@ -58,19 +57,7 @@ impl Core {
         }
         let view = self.d.doc.view();
         let ids = view.ids();
-        // 今の経路に沿った要素（分岐の無い組合せは並びそのもの）
-        let locked: BTreeSet<String> = ids
-            .iter()
-            .enumerate()
-            .filter(|&(k, _)| view.locked(k))
-            .map(|(_, i)| i.clone())
-            .collect();
         let lead = view.lead_stop;
-        let live = view.span_ids();
-        // 面の上書きの印は要素の基本の上書き（状態の上書きはマルチコンフィグの表）
-        let base_edits = |k: usize| view.base_edits(k).to_vec();
-        let spans =
-            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         // 表のブロックで選べない要素（BS の面・先頭に自動で置く絞りの面は表のブロックの名前を持たない）は、
         // 要素の面の行を選んだ印にする。表で範囲の外の行を選んだら外す
         self.d.p.ld.hl = if !self.d.p.ld.scope.is_empty() {
@@ -101,6 +88,42 @@ impl Core {
                 self.d.p.ld.hl.clear();
             }
         }
+        let acts = self.with_ld_ctx(|ld, ctx| lens_data::ui(ui, ld, ctx));
+        for a in acts {
+            self.msgs.push(Msg::LensData(a));
+        }
+        if std::mem::take(&mut self.d.p.ld.show_settings) {
+            self.msgs.push(Msg::SurfaceSettings);
+        }
+    }
+
+    /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表を閉じていても描ける
+    pub(super) fn surface_settings_ui(&mut self, ui: &mut Ui) {
+        let acts = self.with_ld_ctx(|ld, ctx| lens_data::surface_settings(ui, ld, ctx));
+        for a in acts {
+            self.msgs.push(Msg::LensData(a));
+        }
+    }
+
+    /// 面の表の描き方（変えられない欄・ロック・群・ガラスの候補）を作って f に渡す（表と右の設定の面の詳細で同じ）
+    fn with_ld_ctx<R>(
+        &mut self,
+        f: impl FnOnce(&mut lens_data::LensData, &lens_data::Ctx) -> R,
+    ) -> R {
+        use lens_data::Col;
+        let view = self.d.doc.view();
+        let ids = view.ids();
+        let locked: BTreeSet<String> = ids
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| view.locked(k))
+            .map(|(_, i)| i.clone())
+            .collect();
+        let lead = view.lead_stop;
+        let live = view.span_ids();
+        let base_edits = |k: usize| view.base_edits(k).to_vec();
+        let spans =
+            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         let rows = &self.d.sys.ld_rows;
         // 往路の 2 回目以降・復路の行は、同じ面の往路の行で決める
         let fm = self.face_map(&spans);
@@ -157,40 +180,7 @@ impl Core {
                 "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.",
             )),
         };
-        let (acts, mut bottom) = lens_data::ui(ui, &mut self.d.p.ld, &ctx);
-        for a in acts {
-            self.msgs.push(Msg::LensData(a));
-        }
-        // ブロックの設定（組合せの要素の設定）
-        let view = self.d.p.ld.block_view.clone();
-        if view.is_some() {
-            egui::ScrollArea::vertical()
-                .id_salt("block_edit")
-                .auto_shrink([false, false])
-                .show(&mut bottom, |ui| {
-                    if let Some(name) = &view {
-                        match ids.iter().position(|i| i == name) {
-                            // 要素の欄は文書の下書きに描き、BS の分岐・群の欄は編集を返す（[`Core::apply_elem`]・[`Core::apply_fig`]）
-                            Some(k) => {
-                                let rows = self.d.doc.view();
-                                let w = self.d.doc.win(&rows);
-                                let r = combo::block_settings(ui, w, name, k);
-                                match r {
-                                    (Some(ch), _) => self.apply_elem(ch),
-                                    (None, Some(a)) => self.apply_fig(a),
-                                    (None, None) => {}
-                                }
-                            }
-                            None => {
-                                ui.weak(trf(
-                                    "{} is not a combination element (select the element for its settings)",
-                                    &[name],
-                                ));
-                            }
-                        }
-                    }
-                });
-        }
+        f(&mut self.d.p.ld, &ctx)
     }
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）

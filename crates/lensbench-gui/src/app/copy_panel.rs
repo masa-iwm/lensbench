@@ -82,6 +82,8 @@ pub(super) enum Fwd {
     FocusKind {
         kind: Kind,
     },
+    /// 選択を外して右の設定にシステムの設定を出す
+    SystemSettings,
     /// ガラス・レンズのフォルダの窓を開く
     Folders,
     /// カタログの組合せを系にして読む（プロジェクトの JSON）
@@ -182,9 +184,7 @@ impl Fwd {
             },
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
-            Msg::Catalog(catalog::Action::SysSettings) => Fwd::FocusKind {
-                kind: Kind::SysSettings,
-            },
+            Msg::Catalog(catalog::Action::SysSettings) | Msg::SystemSettings => Fwd::SystemSettings,
             Msg::Catalog(catalog::Action::New) => Fwd::New,
             Msg::Catalog(catalog::Action::Build(p)) => Fwd::CatalogBuild { project: p.clone() },
             Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
@@ -215,6 +215,7 @@ impl Fwd {
             Fwd::OpenElement { index } => Msg::Combo(combo::Act::Open(index)),
             Fwd::SaveToCatalog { index } => Msg::Combo(combo::Act::SaveToCatalog(index)),
             Fwd::FocusKind { kind } => Msg::FocusKind(kind),
+            Fwd::SystemSettings => Msg::SystemSettings,
             Fwd::Folders => Msg::Folders,
             Fwd::CatalogBuild { project } => Msg::Catalog(catalog::Action::Build(project)),
             Fwd::Zoom { params } => Msg::Zoom(params),
@@ -534,7 +535,7 @@ mod tests {
             Msg::FocusImage,
             Msg::Combo(combo::Act::Open(2)),
             Msg::Combo(combo::Act::SaveToCatalog(1)),
-            Msg::FocusKind(Kind::SysSettings),
+            Msg::SystemSettings,
             Msg::Folders,
             Msg::Catalog(catalog::Action::Build(json!({ "surfaces": [] }))),
             Msg::Zoom(json!({ "steps": 2 })),
