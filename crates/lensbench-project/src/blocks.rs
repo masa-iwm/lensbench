@@ -1385,17 +1385,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     } else {
                         id.clone()
                     };
-                    // 逆向きの枠は、品のガラスの厚さ（最初の面から最後の面まで）で座を移す
-                    let f = if rev {
-                        let t: f64 = self.sf[start..self.sf.len() - 1]
-                            .iter()
-                            .filter(|q| !q.is_coord_break())
-                            .map(|q| q.t)
-                            .sum();
-                        f.flipped(t)
-                    } else {
-                        f
-                    };
+                    // 逆向きの枠は、座がガラスの後ろの面を受ける（置くときにガラスの厚みで前面を決める）
+                    let f = if rev { f.flipped() } else { f };
                     let k = self.frames.len();
                     self.frames.push((name, f));
                     for o in &mut self.map[start..] {

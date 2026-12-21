@@ -51,6 +51,41 @@ pub(crate) fn sag_at(d: &Surface, r: f64) -> f64 {
     }
 }
 
+/// 座に当たる面の矢高 [mm]（面の頂点から光の進む向き）。座の縁は、座の前（`back` なら後ろ）で座に接する素子より細い穴の
+/// 半径から素子の縁（機械半径）までの輪で、面はその輪のどこかで座に当たる: 前の面は輪の上の矢高の最小（凸なら穴の縁、
+/// 凹なら素子の縁）、後ろの面は最大のところ。座に接する細い穴が無ければ（止め輪の裏・枠の端）、面の全体が座を越えない
+/// ように置く（凸は頂点、凹は縁が座）
+pub(crate) fn seat_sag(d: &Surface, spec: &MechSpec, seat: f64, back: bool) -> f64 {
+    let edge = d.mech_semi.unwrap_or(d.semi);
+    if !(edge.is_finite() && edge > 0.0) {
+        return 0.0;
+    }
+    let hole = spec
+        .bores
+        .iter()
+        .filter(|b| {
+            let z = if back { b.z0 } else { b.z1 };
+            (z - seat).abs() < 1e-6 && b.diameter < 2.0 * edge
+        })
+        .map(|b| 0.5 * b.diameter)
+        .reduce(f64::min)
+        .unwrap_or(0.0);
+    const N: usize = 16;
+    let sags = (0..=N)
+        .map(|i| sag_at(d, hole + (edge - hole) * i as f64 / N as f64))
+        .filter(|z| z.is_finite());
+    let z = if back {
+        sags.fold(f64::NEG_INFINITY, f64::max)
+    } else {
+        sags.fold(f64::INFINITY, f64::min)
+    };
+    if z.is_finite() {
+        z
+    } else {
+        0.0
+    }
+}
+
 /// `gap` のある機構部品について、その空気の厚さをコバ厚のソルブにする。spec は部品 k の寸法（解けなければ誤り）
 pub(crate) fn apply(
     s: &mut System,

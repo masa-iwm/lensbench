@@ -312,6 +312,7 @@ pub fn page_frame(
         holds: Some(lensbench_project::HoldSpec {
             diameter: glass.filter(|g| *g >= ca && *g <= od).unwrap_or(ca),
             seat_z: seat,
+            seat_back: false,
             max_diameter: 0.0,
         }),
         ..Default::default()
@@ -711,11 +712,12 @@ pub fn complete(
             } else {
                 f.bores.iter().map(|b| b.z1).fold(0.0, f64::max)
             };
-            if h.seat_z < 0.0 || h.seat_z + t > len + 1e-6 {
+            let z0 = h.front_z(t);
+            if z0 < -1e-6 || z0 + t > len + 1e-6 {
                 it.notes.push(format!(
                     "the glass ({} to {} mm) sticks out of the mount length {len} mm",
-                    h.seat_z,
-                    h.seat_z + t
+                    round6(z0),
+                    round6(z0 + t)
                 ));
             }
         }

@@ -369,7 +369,21 @@ fn catalog_item_frame_is_placed_on_the_glass() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// `seat`: 部品の座（holds.seat_z）を、保持する最初の素子の前面に合わせて置く（at は省略できる）
+/// L1（R 60・−60、半径 12.7）の面が径 22 の穴の縁（半径 11）で当たる所の矢高の大きさ
+fn l1_sag_at_11() -> f64 {
+    60.0 - (3600.0_f64 - 121.0).sqrt()
+}
+
+fn assert_offset(m: &lensbench_core::mech::MechPart, z: f64) {
+    assert!(
+        m.offset[0] == 0.0 && m.offset[1] == 0.0 && (m.offset[2] - z).abs() < 1e-12,
+        "{:?} vs {z}",
+        m.offset
+    );
+}
+
+/// `seat`: 部品の座（holds.seat_z）に、保持する最初の素子の前面を当てて置く（at は省略できる）。凸の前面は座の縁の
+/// 穴（径 22）に入り、穴の縁で当たるので、頂点は座より矢高の分だけ前
 #[test]
 fn seat_places_the_part_on_the_held_element() {
     let s = fit_system(
@@ -377,7 +391,20 @@ fn seat_places_the_part_on_the_held_element() {
     );
     let m = &s.mechanics[0];
     assert_eq!(m.surface, m.holds[0], "L1 の前面");
-    assert_eq!(m.offset, [0.0, 0.0, -1.5]);
+    assert_offset(m, 0.5 - (2.0 - l1_sag_at_11()));
+    assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
+    // 座に接する細い穴の無い座（枠の端）は、面の全体が座を越えないように置く: 凸の前面は頂点が座。裏返すと凸の後ろの面の
+    // 頂点が座（後ろの端）に来る
+    let end = |extra: &str| {
+        fit_system(&format!(
+            r#"{{"name": "cell", "mech": {{"bores": [{{"z0": 0, "z1": 12, "diameter": 25.6}}], "length": 12, "outer_diameter": 30, "holds": {{"diameter": 25.6, "seat_z": 0}}}}, "holds": ["L1"], "seat": true{extra}}}"#
+        ))
+    };
+    let s = end("");
+    assert_offset(&s.mechanics[0], 0.0);
+    assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
+    let s = end(r#", "reversed": true"#);
+    assert_offset(&s.mechanics[0], -(12.0 - 5.0));
     assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
     // 座の位置の無い部品・保持する素子の無い部品は誤り（置く所の無い部品は系の最初の面に置く）
     for bad in [
@@ -401,6 +428,27 @@ fn seat_places_the_part_on_the_held_element() {
             "{bad}"
         );
     }
+}
+
+/// `seat_back`: 座は素子の後ろの面が当たる縁（光の入る側の止め輪で押し当てる）。凸の後ろの面は縁の穴（径 22）の縁で当たり、
+/// 素子の前面は後ろの頂点から厚み（L1 は 5 mm）だけ前。裏返すと縁は前面を受けるので、厚みを使わない
+#[test]
+fn seat_back_places_the_element_back_on_the_lip() {
+    let cell = |extra: &str| {
+        format!(
+            r#"{{"name": "cell", "mech": {{"bores": [{{"z0": 0, "z1": 9, "diameter": 25.6}}, {{"z0": 9, "z1": 12, "diameter": 22}}],
+            "length": 12, "outer_diameter": 30, "holds": {{"diameter": 25.6, "seat_z": 9, "seat_back": true}}}},
+            "holds": ["L1"], "seat": true{extra}}}"#
+        )
+    };
+    let s = fit_system(&cell(r#", "offset": [0, 0, 0.5]"#));
+    let m = &s.mechanics[0];
+    assert_eq!(m.surface, m.holds[0], "L1 の前面");
+    assert_offset(m, 0.5 - (9.0 - 5.0 + l1_sag_at_11()));
+    assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
+    let s = fit_system(&cell(r#", "reversed": true"#));
+    assert_offset(&s.mechanics[0], -(3.0 - l1_sag_at_11()));
+    assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
 }
 
 /// `after`: 前の部品の後ろの端につなぐ。オスのねじ（前の端）は前の部品のメスにねじの長さだけ重なる。

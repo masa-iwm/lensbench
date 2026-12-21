@@ -1369,3 +1369,45 @@ fn plate_behind_the_body_is_not_a_retaining_ring() {
         }
     }
 }
+
+/// 前に付属の止め輪がある SM1 の枠（z 0〜8 のメスのねじ、z 8〜10 は素子より細い内径 24 の縁）: 素子は止め輪で奥の縁に
+/// 押し当てるので、座は縁（z 8）で素子の後ろの面を受ける（seat_back。止め輪は素子の厚さに合わせて動く）。止め輪と縁の
+/// 間にもう 1 個の止め輪があれば、素子は 2 個の間に挟むので、座は前の止め輪の裏のまま
+#[test]
+fn ring_retained_seat_is_the_lip_behind_the_ring() {
+    let body: &[Face] = &[
+        (0.0, 0.0, 0.0, 10.0, 15.24, false),
+        (0.0, 0.0, 0.0, 8.0, 13.1445, true),
+        (0.0, 0.0, 8.0, 10.0, 12.0, true),
+    ];
+    let ring = |z0: f64| {
+        [
+            (0.0, 0.0, z0, z0 + 2.0, 13.1, false),
+            (0.0, 0.0, z0, z0 + 2.0, 11.4554, true),
+        ]
+    };
+    let s = lensbench_catalog::step::read_step(&solids(&[body, &ring(0.0)]), None).unwrap();
+    let f = s.frame.clone().expect("枠");
+    assert_eq!(s.retaining_rings.len(), 1, "{s:?}");
+    let h = f.holds.unwrap();
+    assert_eq!(
+        (h.diameter, h.seat_z, h.seat_back),
+        (25.4, 8.0, true),
+        "{f:?}"
+    );
+    assert_eq!(h.front_z(3.0), 5.0);
+    assert!(
+        s.note.contains("fixed lip behind the retaining ring"),
+        "{}",
+        s.note
+    );
+    let s =
+        lensbench_catalog::step::read_step(&solids(&[body, &ring(0.0), &ring(5.0)]), None).unwrap();
+    let h = s.frame.unwrap().holds.unwrap();
+    assert_eq!((h.seat_z, h.seat_back), (2.0, false), "{h:?}");
+    assert!(
+        s.note.contains("face behind the retaining ring"),
+        "{}",
+        s.note
+    );
+}

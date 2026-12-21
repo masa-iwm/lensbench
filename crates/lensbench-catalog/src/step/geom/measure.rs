@@ -3,6 +3,7 @@
 //! （[`rod_spacing`]・[`end_thread`]・[`pick_hold`]）。規格の表（ねじ・ロッドの間隔）は JSON（[`standards`]、
 //! 利用者が足せる）、許容差（`*_COS`・`*_REL`・`*_MM`）は名前のある定数にまとめる
 
+mod seat;
 use super::standards::{standards, Thread};
 use super::{
     add, boxed, cross, dot, notes, perp, scale, sub, unit, Geo, Measure, Res, RetainingRing, Step,
@@ -944,6 +945,7 @@ fn glass_mount(cx: &Ctx, sols: &[Sol], rings: &[&Sol], glass: &[&Sol], merged: u
         holds: Some(lensbench_project::HoldSpec {
             diameter: cx.sc(hold_d),
             seat_z: cx.sc(g0 - all0),
+            seat_back: false,
             max_diameter: 0.0,
         }),
         ..Default::default()
@@ -1145,25 +1147,11 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         Some(h) => pick_hold_near(&bores, h),
         None => pick_hold(&bores),
     };
-    // 座: 本体と別の止め輪（本体より z の短い輪）が前半にあれば、その奥の面。枠の端から保持する素子の径より
-    // 細い穴が続けば、その段（素子が当たる肩）。どちらも無ければ枠の端
-    let ring_seat = rrs
-        .iter()
-        .filter(|s| s.z[0] >= all0 - eps)
-        .map(|s| s.z[1] - all0)
-        .filter(|z| *z < 0.5 * (all1 - all0))
-        .fold(0.0, f64::max);
-    let shoulder_mm = bores
-        .iter()
-        .take_while(|b| b.diameter < hold_d - 1e-6)
-        .map(|b| b.z1)
-        .fold(0.0, f64::max);
-    let shoulder = if shoulder_mm < length - 1e-9 {
-        shoulder_mm
-    } else {
-        0.0
-    };
-    let seat = cx.sc(ring_seat).max(shoulder);
+    let seat::Seat {
+        z: seat,
+        back: seat_back,
+        shoulder,
+    } = seat::mount_seat(cx, &rrs, &bores, hold_d, [all0, all1], length, eps);
     let ends = Ends {
         keep: &keep,
         bores: &bores,
@@ -1182,6 +1170,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         holds: Some(lensbench_project::HoldSpec {
             diameter: hold_d,
             seat_z: seat,
+            seat_back,
             max_diameter: 0.0,
         }),
         front_thread,
@@ -1206,7 +1195,9 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
             rods.is_some(),
             clear,
             &thread,
-            if seat <= 0.0 {
+            if seat_back {
+                notes::Seat::Lip
+            } else if seat <= 0.0 {
                 notes::Seat::End
             } else if seat == shoulder {
                 notes::Seat::Step

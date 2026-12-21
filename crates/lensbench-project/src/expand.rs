@@ -989,25 +989,20 @@ pub(crate) fn place_mechanics(
             file,
             thread,
         } = mech_spec(m, env, &tag)?;
-        // 裏返す（z の大きい端から光が入る）。座に合わせるなら、座は保持する素子の後ろの面に当たる
-        let spec = if m.reversed {
-            let t = if m.seat {
-                m.holds
-                    .first()
-                    .and_then(|b| fwd_run(map, b))
-                    .map_or(0.0, |x| {
-                        (x[0]..x[1])
-                            .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
-                            .map(|j| s.surfaces[j].t)
-                            .sum::<f64>()
-                    })
-            } else {
-                0.0
-            };
-            spec.flipped(t)
-        } else {
-            spec
+        // 保持する最初の素子の厚さ（最初の面から最後の面まで）。座に合わせるときだけ使う
+        let held_t = || {
+            m.holds
+                .first()
+                .and_then(|b| fwd_run(map, b))
+                .map_or(0.0, |x| {
+                    (x[0]..x[1])
+                        .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
+                        .map(|j| s.surfaces[j].t)
+                        .sum::<f64>()
+                })
         };
+        // 裏返す（z の大きい端から光が入る）。前面を受ける座は保持する素子の後ろの面を受ける座になる
+        let spec = if m.reversed { spec.flipped() } else { spec };
         let name = if !m.name.is_empty() {
             m.name.clone()
         } else if !item_name.is_empty() {
@@ -1092,26 +1087,37 @@ pub(crate) fn place_mechanics(
             continue;
         }
         let mut offset = at.map_or(m.offset, |a| a.1);
-        // 座に合わせる: 保持する最初の素子の前面に、部品の座の z を合わせる
+        // 座に合わせる: 保持する最初の素子の面が部品の座に当たるように置く（部品は素子の前面の頂点に置く）。面は座の縁の輪で
+        // 当たるので、その矢高の分だけ頂点がずれる（[`crate::spacer::seat_sag`]）。後ろの面を受ける座は、後ろの面が当たり、
+        // 前面は素子の厚さだけ前
         let seat_at = if m.seat {
-            let seat = spec
-                .holds
-                .ok_or_else(|| {
-                    format!("{tag}: seat needs holds (the seat position) in the part size")
-                })?
-                .seat_z;
+            let hold = spec.holds.ok_or_else(|| {
+                format!("{tag}: seat needs holds (the seat position) in the part size")
+            })?;
             let b = m
                 .holds
                 .first()
                 .ok_or_else(|| format!("{tag}: seat needs holds (the held element)"))?;
-            offset[2] -= seat;
-            match block_face(s, b, 0, map).map_err(|e| format!("{tag}: {e}"))? {
-                Some(j) => Some(j),
-                None => {
-                    warn.push(format!("{tag}: no block {b}, not placed"));
-                    continue;
-                }
-            }
+            let Some(x) = fwd_run(map, b) else {
+                warn.push(format!("{tag}: no block {b}, not placed"));
+                continue;
+            };
+            let faces: Vec<usize> = (x[0]..=x[1])
+                .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
+                .collect();
+            let (Some(&first), Some(&last)) = (faces.first(), faces.last()) else {
+                warn.push(format!("{tag}: no block {b}, not placed"));
+                continue;
+            };
+            // 素子の前面の頂点から見た座の z
+            offset[2] -= if hold.seat_back {
+                hold.seat_z
+                    - held_t()
+                    - crate::spacer::seat_sag(&s.surfaces[last], &spec, hold.seat_z, true)
+            } else {
+                hold.seat_z - crate::spacer::seat_sag(&s.surfaces[first], &spec, hold.seat_z, false)
+            };
+            Some(first)
         } else {
             None
         };
@@ -1186,7 +1192,12 @@ pub(crate) fn place_frames(
         let Some(&first) = faces.first() else {
             continue;
         };
-        let seat = f.holds.map_or(0.0, |h| h.seat_z);
+        // ガラスの厚さ（最初の面から最後の面まで）。後ろの面を受ける座だけ使う
+        let t: f64 = faces[..faces.len() - 1]
+            .iter()
+            .map(|&j| s.surfaces[j].t)
+            .sum();
+        let seat = f.holds.map_or(0.0, |h| h.front_z(t));
         let mut part = f.part(&tag, first, [0.0, 0.0, -seat], [0.0; 3]);
         part.holds = faces;
         out.push(part);

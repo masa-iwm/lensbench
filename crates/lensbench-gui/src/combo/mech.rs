@@ -32,7 +32,11 @@ pub(crate) fn card(m: &MechPlacement) -> Vec<String> {
                 }
                 if let Some(h) = &m.holds {
                     v.push(trf(
-                        "Holding diameter {} mm, seat at z {} mm",
+                        if h.seat_back {
+                            "Holding diameter {} mm, seat at z {} mm (the back of the element)"
+                        } else {
+                            "Holding diameter {} mm, seat at z {} mm"
+                        },
                         &[&fmt_num(h.diameter), &fmt_num(h.seat_z)],
                     ));
                 }

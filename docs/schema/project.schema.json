@@ -2954,9 +2954,13 @@
           "format": "double",
           "type": "number"
         },
+        "seat_back": {
+          "description": "座が素子の後ろの面を受ける（光の入る側の止め輪で、奥の固定の縁に押し当てる部品）。止め輪は素子の厚さに\n合わせて動くので、素子の前面は `seat_z` から素子の厚さだけ前になる",
+          "type": "boolean"
+        },
         "seat_z": {
           "default": 0.0,
-          "description": "素子の前面を当てる座の z [mm]",
+          "description": "素子を当てる座の z [mm]。ふつうは素子の前面の位置（`seat_back` なら後ろの面の位置）",
           "format": "double",
           "type": "number"
         }

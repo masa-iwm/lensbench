@@ -41,6 +41,7 @@ fn frame(len: f64, od: f64, bore: f64) -> lensbench_project::MechSpec {
         holds: Some(lensbench_project::HoldSpec {
             diameter: bore,
             seat_z: 0.5,
+            seat_back: false,
             max_diameter: 0.0,
         }),
         ..Default::default()

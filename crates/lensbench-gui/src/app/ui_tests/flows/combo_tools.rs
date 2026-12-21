@@ -277,6 +277,51 @@ fn flow_mech_dims() {
     );
 }
 
+/// 座は後ろの面（止め輪で奥の縁に押し当てる部品）: 寸法を開く → カタログから外す → 保持を入れる → 「座は後ろの面」を
+/// 入れると部品の寸法の `holds.seat_back` が立ち、系を誤りなく組み直す
+#[test]
+fn flow_mech_seat_back() {
+    let mut d = Drive::new(
+        "mechanical seat back",
+        open("examples/projects/P19_tube_cage.json"),
+    );
+    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    let r = d.nth_rect("Dimensions", 0);
+    d.click_at(r.center());
+    d.press("Detach from catalog");
+    let hold = |d: &Drive| {
+        d.app().c.d.doc.truth_ref().mechanics[0]
+            .mech
+            .as_ref()
+            .and_then(|m| m.holds)
+    };
+    if hold(&d).is_none() {
+        d.press("Holds an element");
+    }
+    assert!(
+        hold(&d).is_some_and(|h| !h.seat_back),
+        "[mechanical seat back] {:?}",
+        hold(&d)
+    );
+    let gen = d.app().c.d.sys_gen;
+    d.press("Seat takes the back");
+    assert!(
+        hold(&d).is_some_and(|h| h.seat_back),
+        "[mechanical seat back] not set: {:?}",
+        hold(&d)
+    );
+    assert!(
+        d.app().c.d.sys_gen > gen,
+        "[mechanical seat back] the system was not rebuilt"
+    );
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+}
+
 /// 機構部品を品として保存: 寸法を開く → 「製品として保存…」→ 窓は機構部品の形（種類は品の種類）→ カタログの
 /// ファイルを打って保存 → ファイルに品の寸法と種類が入る
 #[test]

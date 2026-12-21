@@ -36,6 +36,8 @@ pub(super) enum Seat {
     Step,
     /// 止め輪の奥の面
     Ring,
+    /// 止め輪の奥の固定の縁（素子の後ろの面が当たる）
+    Lip,
 }
 
 /// ガラスの無い機構部品として測った枠。`n` は立体・穴のある立体の数、`cage` はケージ板（外径が一辺）
@@ -79,6 +81,7 @@ pub(super) fn mech(
             Seat::End => "the seat is the mount end (not known from the STEP)",
             Seat::Step => "the seat is the bore step narrower than the held element",
             Seat::Ring => "the seat is the face behind the retaining ring",
+            Seat::Lip => "the back of the element rests on the fixed lip behind the retaining ring, which moves with the element thickness",
         }
         .to_string(),
     );

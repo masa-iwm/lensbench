@@ -507,9 +507,13 @@ pub struct ThreadEnd {
 pub struct HoldSpec {
     /// 保持する素子の径 [mm]（`max_diameter` があれば入る径の下限）
     pub diameter: f64,
-    /// 素子の前面を当てる座の z [mm]
+    /// 素子を当てる座の z [mm]。ふつうは素子の前面の位置（`seat_back` なら後ろの面の位置）
     #[serde(default)]
     pub seat_z: f64,
+    /// 座が素子の後ろの面を受ける（光の入る側の止め輪で、奥の固定の縁に押し当てる部品）。止め輪は素子の厚さに
+    /// 合わせて動くので、素子の前面は `seat_z` から素子の厚さだけ前になる
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seat_back: bool,
     /// 入る径の上限 [mm]。上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品は `diameter`〜これの
     /// 素子を挟む（素子の縁にだけ当たり、穴で切らない）。0 は径の決まった部品
     #[serde(default, skip_serializing_if = "is_zero_f64")]
@@ -520,6 +524,14 @@ impl HoldSpec {
     /// 径を選ばず挟む部品か（[`HoldSpec::max_diameter`]）
     pub fn is_range(&self) -> bool {
         self.max_diameter > self.diameter
+    }
+    /// 厚さ `t` の素子の前面の z [mm]（[`HoldSpec::seat_back`] なら座から厚さだけ前）
+    pub fn front_z(&self, t: f64) -> f64 {
+        if self.seat_back {
+            self.seat_z - t
+        } else {
+            self.seat_z
+        }
     }
     /// 径 `d` の素子を挟めるか（挟む部品だけ。径の決まった部品は false）
     pub fn clamps(&self, d: f64) -> bool {
@@ -532,8 +544,9 @@ pub(crate) fn is_zero_f64(v: &f64) -> bool {
 }
 
 impl MechSpec {
-    /// 光の進む向きを逆にした寸法（z を長さから引く）。`t` は保持する素子の厚さ（座はその前面）
-    pub fn flipped(&self, t: f64) -> MechSpec {
+    /// 光の進む向きを逆にした寸法（z を長さから引く）。素子の前面を受ける座は、逆にすると後ろの面を受ける座になる
+    /// （[`HoldSpec::seat_back`] を入れ替える。置くときに素子の厚みと面の形で前面を決める）
+    pub fn flipped(&self) -> MechSpec {
         let len = if self.length > 0.0 {
             self.length
         } else {
@@ -552,7 +565,8 @@ impl MechSpec {
         MechSpec {
             bores,
             holds: self.holds.map(|h| HoldSpec {
-                seat_z: len - h.seat_z - t,
+                seat_z: len - h.seat_z,
+                seat_back: !h.seat_back,
                 ..h
             }),
             front_thread: self.back_thread.clone(),

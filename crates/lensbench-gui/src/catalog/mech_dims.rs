@@ -151,7 +151,7 @@ fn section(ui: &mut Ui, s: &MechSpec) {
         [egui::pos2(rect.left(), cy), egui::pos2(rect.right(), cy)],
         egui::Stroke::new(1.0, v.weak_text_color()),
     );
-    // 座（保持する要素の前面の位置、保持径）
+    // 座（保持する要素が当たる位置、保持径）
     let accent = v.selection.bg_fill;
     if let Some(h) = &s.holds {
         let r = h.diameter / 2.0;
@@ -251,6 +251,7 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
             s.holds = on.then_some(HoldSpec {
                 diameter: if d > 0.0 { d } else { 25.4 },
                 seat_z: 0.0,
+                seat_back: false,
                 max_diameter: 0.0,
             });
         }
@@ -260,6 +261,10 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
             ui.add(Num::new(&mut h.seat_z).suffix(" mm"))
                 .labelled_by(lbl.id)
                 .on_hover_text(tr("z of the seat the front of the held element rests on"));
+            ui.checkbox(&mut h.seat_back, tr("Seat takes the back"))
+                .on_hover_text(tr(
+                    "The seat is a fixed lip the back of the element rests on, pressed by a retaining ring on the light-entering side (the front of the element is the seat z minus its thickness)",
+                ));
             mm(ui, tr("Max diameter"), &mut h.max_diameter).on_hover_text(tr(
                 "Largest element diameter for holders that clamp any diameter from the holding diameter up to this (0 for a fixed diameter)",
             ));

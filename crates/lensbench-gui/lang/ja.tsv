@@ -2059,6 +2059,7 @@ At {} surface {}, z {} mm	{} の面 {}、z {} mm
 ⌀{} mm (z {}–{} mm)	⌀{} mm（z {}–{} mm）
 Bores {}	穴 {}
 Holding diameter {} mm, seat at z {} mm	保持径 {} mm、座は z {} mm
+Holding diameter {} mm, seat at z {} mm (the back of the element)	保持径 {} mm、座は z {} mm（要素の後ろの面）
 Holds {}	保持: {}
 Change item…	品を変える…
 No mechanical part {}	機構部品 {} がありません
@@ -2740,6 +2741,8 @@ Thread series (e.g. SM1), used to find spacer rings of the same series	ねじの
 Spacing of the cage rods (0 for no cage)	ケージのロッドの間隔（0 はケージなし）
 The part holds an optical element (checks protrusion and hold diameter)	部品が光学素子を保持します（はみ出しと保持径を確かめます）
 z of the seat the front of the held element rests on	保持する要素の前面を当てる座の z
+Seat takes the back	座は後ろの面
+The seat is a fixed lip the back of the element rests on, pressed by a retaining ring on the light-entering side (the front of the element is the seat z minus its thickness)	座は要素の後ろの面が当たる固定の縁で、光の入る側の止め輪で押し当てます（要素の前面は座の z から厚みを引いた位置）
 Largest element diameter for holders that clamp any diameter from the holding diameter up to this (0 for a fixed diameter)	保持径からこの径までの要素を挟むホルダーの、入る径の上限（0 は径の決まった部品）
 Thread at this end, checked when parts are connected (the male thread screws into the female one by its length)	この端のねじ。部品をつなぐときに確かめます（オスのねじはその長さだけメスにねじ込みます）
 Thread name (e.g. SM1); mates with the same name	ねじの名前（SM1 など）。同じ名前と合います
