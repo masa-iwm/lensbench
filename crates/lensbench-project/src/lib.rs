@@ -78,8 +78,8 @@ pub mod writeback;
 use edit_spec::{BlockRef, EditOp, Ref};
 pub use edit_spec::{EndSurf, SurfAt, SurfaceOp};
 pub use splitter::{
-    paths, paths_cached, splitter_frames, Arm, At, BsFace, PbsSpec, Ports, SplitFace, SplitForm,
-    SplitterSpec, RING_TRIPS,
+    paths, paths_cached, splitter_frames, usage_angle, Arm, At, BsFace, PbsSpec, Ports, SplitFace,
+    SplitForm, SplitterSpec, RING_TRIPS,
 };
 use splitter::{Level, SplitState};
 

@@ -718,11 +718,17 @@ fn user_item_row(
             use lensbench_project::SplitForm;
             let (d, t, pieces) = match spec.form {
                 SplitForm::Cube => (spec.size, spec.size, 2),
+                // 六角柱: 径は入出力の面の一辺、厚さは口 A から B まで
+                SplitForm::Hex => (spec.size, spec.length(), 2),
                 SplitForm::Plate => (2.0 * spec.semi, spec.thickness, 1),
                 SplitForm::Ideal => (2.0 * spec.semi, 0.0, 0),
             };
             let mut sp = serde_json::to_value(spec).unwrap_or_default();
+            // 使い方の項目を除く（六角柱の分ける面の傾きは形なので残す）
             for k in ["ports", "arm", "angle"] {
+                if k == "angle" && spec.form == SplitForm::Hex {
+                    continue;
+                }
                 sp.as_object_mut().map(|m| m.remove(k));
             }
             Ok(json!({

@@ -275,3 +275,64 @@ fn cube_from_half_prism() {
     assert!(cube_of_prism(&[[0.0, 0.0], [2.0, 0.0], [1.0, 1.5]]).is_none());
     assert!(cube_of_prism(&[[0.0, 0.0], [1.0, 0.0]]).is_none());
 }
+
+/// BS の立体: 形を別に持つ立体（六角柱の半分、前後の面が同じ）は描き、平板の BS の立体（前後の面が別）は
+/// これまでどおり描かない
+#[test]
+fn hex_bs_halves_are_drawn_but_not_plate_bs() {
+    let quad = |z: f64, surfaces: [usize; 2]| Solid {
+        mirror: false,
+        surfaces,
+        pts: vec![[z, -5.0], [z + 4.0, -5.0], [z + 6.0, 5.0], [z, 7.0]],
+    };
+    // 要素 0: 平板の BS（面 1–2）、要素 1: 六角柱の BS（面 3–4、半分 2 つは面 3 に置いた形）
+    let solids = [quad(0.0, [1, 2]), quad(10.0, [3, 3]), quad(11.0, [3, 3])];
+    let vertices = [
+        Some([-10.0, 0.0]),
+        Some([0.0, 0.0]),
+        Some([2.0, 0.0]),
+        Some([10.0, 0.0]),
+        Some([16.0, 0.0]),
+        Some([30.0, 0.0]),
+    ];
+    let l = Layout2 {
+        solids: &solids,
+        plates: &[],
+        mechs: &[],
+        rays: &[],
+        configs: &[],
+        vertices: &vertices,
+        stop: None,
+        stop_semi: None,
+        xz: false,
+    };
+    let elem = |label: &str, span| Elem {
+        kind: Kind::Splitter,
+        span: Some(span),
+        label: label.into(),
+        semi: 5.0,
+        ap_extent: 0.0,
+        bs_size: 6.0,
+        ap: Vec::new(),
+    };
+    let elems = [elem("BS1", [1, 2]), elem("BS2", [3, 4])];
+    let doc = Doc2 {
+        elems: &elems,
+        gaps: &[],
+        gap_text: &|_| String::new(),
+        lead_semi: 1.0,
+        lead_stop: false,
+        lead_sel: false,
+        sel: None,
+        dim: None,
+        hl_surf: None,
+    };
+    let r = rect(0.0, 0.0, 400.0, 300.0);
+    let f = fit(&l, r, false).unwrap();
+    let xf = f.xform(V2::ZERO, 0.0);
+    let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
+    let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
+    let ks: Vec<Option<usize>> = sc.bodies.iter().map(|b| b.k).collect();
+    assert_eq!(ks, [Some(1), Some(1)]);
+    assert!(sc.cubes.is_empty());
+}

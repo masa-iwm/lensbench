@@ -716,7 +716,7 @@
                 45.0,
                 0.0
               ],
-              "description": "分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ",
+              "description": "分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ、六角柱は 45 より大きく 90 より小さい一方だけ",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -773,11 +773,11 @@
             "form": {
               "$ref": "#/$defs/SplitForm",
               "default": "cube",
-              "description": "形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）"
+              "description": "形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）・六角柱（`hex`）"
             },
             "glass": {
               "default": "",
-              "description": "キューブ・平板の硝材",
+              "description": "キューブ・平板・六角柱の硝材",
               "type": "string"
             },
             "id": {
@@ -826,7 +826,7 @@
             },
             "size": {
               "default": 0.0,
-              "description": "キューブの一辺 [mm]",
+              "description": "キューブの一辺・六角柱の入出力の面の一辺 [mm]",
               "format": "double",
               "type": "number"
             },
@@ -3540,6 +3540,11 @@
         {
           "const": "ideal",
           "description": "厚さのない理想の面（空気中）",
+          "type": "string"
+        },
+        {
+          "const": "hex",
+          "description": "六角柱のプリズム（2 つの台形のプリズムを貼り合わせた形）。入出力の 4 面は一辺 `size` の正方形、柱の高さも\n`size`。分ける面の傾き `angle` は 45° より大きく 90° より小さい 1 軸で、透過と反射の口までの長さが等しい\n（口 A から B までの長さは `size`·tan θ、反射の振れは 180° − 2θ）",
           "type": "string"
         }
       ]

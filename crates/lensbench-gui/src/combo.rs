@@ -1431,7 +1431,7 @@ fn kind_fields(
                 egui::ComboBox::from_id_salt(("bs_form", k))
                     .selected_text(b.form.label())
                     .show_ui(ui, |ui| {
-                        for f in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
+                        for f in [BsForm::Cube, BsForm::Plate, BsForm::Ideal, BsForm::Hex] {
                             ui.selectable_value(&mut b.form, f, f.label());
                         }
                     })
@@ -1440,11 +1440,17 @@ fn kind_fields(
                 if b.form != was {
                     // 形を変えたら寸法を形の初めの値に
                     if b.form != BsForm::Ideal {
-                        b.size = if b.form == BsForm::Cube { 12.7 } else { 1.0 };
+                        b.size = if b.form == BsForm::Plate { 1.0 } else { 12.7 };
+                    }
+                    // 六角柱の分ける面の傾きは 45° より大きい（初めは反射の振れ 67.5° の 56.25°）
+                    if b.form == BsForm::Hex {
+                        b.bs_angle = [56.25, 0.0];
+                    } else if was == BsForm::Hex {
+                        b.bs_angle = [45.0, 0.0];
                     }
                 }
                 match b.form {
-                    BsForm::Cube => num_in(ui, tr("Size"), &mut b.size, " mm", 0.001),
+                    BsForm::Cube | BsForm::Hex => num_in(ui, tr("Size"), &mut b.size, " mm", 0.001),
                     BsForm::Plate => num_in(ui, tr("Thickness"), &mut b.size, " mm", 0.0),
                     BsForm::Ideal => {}
                 }
@@ -1452,7 +1458,7 @@ fn kind_fields(
                     ui.label(RichText::new(tr("Glass")).color(weak));
                     crate::glass_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
                 }
-                if b.form != BsForm::Cube {
+                if !matches!(b.form, BsForm::Cube | BsForm::Hex) {
                     num_in(ui, tr("Semi-diameter"), &mut b.semi, " mm", 0.001);
                 }
                 let mut mode = b.split_mode();

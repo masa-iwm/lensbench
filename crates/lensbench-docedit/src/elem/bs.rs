@@ -83,6 +83,8 @@ pub enum BsForm {
     Plate,
     /// 厚さのない理想の面
     Ideal,
+    /// 六角柱（入出力の 4 面が正方形、分ける面の傾きは 45° より大きく 90° より小さい）
+    Hex,
 }
 
 impl BsForm {
@@ -91,6 +93,7 @@ impl BsForm {
             BsForm::Cube => tr("Cube"),
             BsForm::Plate => tr("Plate"),
             BsForm::Ideal => tr("ideal surface"),
+            BsForm::Hex => tr("Hexagonal prism"),
         }
     }
     pub fn key(self) -> &'static str {
@@ -98,12 +101,13 @@ impl BsForm {
             BsForm::Cube => "cube",
             BsForm::Plate => "plate",
             BsForm::Ideal => "ideal",
+            BsForm::Hex => "hex",
         }
     }
     /// 面ごとの膜を付ける面（分ける面を除く）
     pub fn faces(self) -> &'static [&'static str] {
         match self {
-            BsForm::Cube => &["a", "b", "c", "d"],
+            BsForm::Cube | BsForm::Hex => &["a", "b", "c", "d"],
             BsForm::Plate => &["front", "back"],
             BsForm::Ideal => &[],
         }
@@ -160,6 +164,7 @@ impl Bs {
         b.form = match m["form"].as_str() {
             Some("plate") => BsForm::Plate,
             Some("ideal") => BsForm::Ideal,
+            Some("hex") => BsForm::Hex,
             _ => BsForm::Cube,
         };
         match b.form {
@@ -168,7 +173,7 @@ impl Bs {
                     b.size = x;
                 }
             }
-            BsForm::Cube => {
+            BsForm::Cube | BsForm::Hex => {
                 if let Some(x) = m["size"].as_f64().filter(|x| *x > 0.0) {
                     b.size = x;
                 }
@@ -225,6 +230,17 @@ impl Bs {
         })
     }
 
+    /// 口 A から B までの長さ（図の名前の位置）: キューブ・平板は size、六角柱は size·tan θ
+    pub fn length(&self) -> f64 {
+        match self.form {
+            BsForm::Hex => {
+                let t = self.bs_angle[0].abs().max(self.bs_angle[1].abs());
+                self.size * t.to_radians().tan()
+            }
+            _ => self.size,
+        }
+    }
+
     /// 分ける面の傾き（反射を逆向きにすると x の符号が変わる）
     pub fn split_angle(&self) -> [f64; 2] {
         let a = match self.form {
@@ -247,7 +263,7 @@ impl Bs {
         m.insert("arm".into(), json!(if self.arm_r { "r" } else { "t" }));
         m.insert("angle".into(), json!(self.split_angle()));
         match self.form {
-            BsForm::Cube => {
+            BsForm::Cube | BsForm::Hex => {
                 m.insert("size".into(), json!(self.size));
                 m.insert("glass".into(), json!(self.glass));
             }

@@ -1205,6 +1205,11 @@ impl Solid {
         }
         a.extend(b);
         a.push((self.rim * 1e6).round() as i64);
+        // 形を別に持つ立体は、同じ面に置いた別の立体（六角柱の BS の 2 つの半分など）を頂点の重心で見分ける
+        if let Some(p) = &self.poly {
+            let c = p.pts.iter().fold([0.0; 3], |s, &q| add(s, q));
+            a.extend(c.map(|v| (v / p.pts.len().max(1) as f64 * 1e6).round() as i64));
+        }
         a
     }
 }

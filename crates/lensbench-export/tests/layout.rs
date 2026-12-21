@@ -1493,3 +1493,80 @@ fn holed_mirror_step_has_the_hole() {
         assert_eq!(b["MANIFOLD_SOLID_BREP"], a["MANIFOLD_SOLID_BREP"]);
     }
 }
+
+/// 六角柱の BS は 2 つの半分の立体（閉じていて、合わせた体積は六角柱）で、透過・反射のどちらの光路でも同じ
+#[test]
+fn hex_splitter_is_two_closed_halves() {
+    let txt = r#"{"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}], "primary": 1,
+      "aperture": {"type": "epd", "value": 4}, "fields": {"type": "angle", "points": [[0, 0]]},
+      "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 10},
+        {"type": "splitter", "id": "BS", "form": "hex", "size": 10, "glass": "N-BK7", "angle": [56.25, 0]},
+        {"type": "air", "t": 30}]}"#;
+    let (a, l) = (10.0f64, 10.0 * 56.25f64.to_radians().tan());
+    let d = 67.5f64.to_radians();
+    // 六角形の面積: A・B の面の間の長方形 a·l と、その上下の三角形（底辺 l、高さ a·cos δ）2 つ
+    let hexagon = a * l * (1.0 + d.cos());
+    for path in ["T", "R"] {
+        let q = lensbench_project::Project::from_json(txt).unwrap();
+        let s = lensbench_project::expand(
+            &q,
+            &lensbench_project::Env::for_file(
+                format!("{ROOT}/examples/projects/x.json").as_ref(),
+                &[format!("{ROOT}/tests/glass").into()],
+                None,
+            ),
+            &lensbench_project::ExpandOpts {
+                path: Some(path),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system;
+        // 重ねる（構成が 1 つでも同じ立体をまとめる）と半分が消えていた
+        let sc = scene::overlay(
+            vec![(
+                String::new(),
+                scene::build(&s, &Options::default()).unwrap(),
+            )],
+            [0.0; 3],
+        )
+        .unwrap();
+        let names: Vec<&str> = sc.solids.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["BS a", "BS b"], "{path}");
+        let v: f64 = mesh::meshes(&sc, &Options3D::default(), None)
+            .iter()
+            .filter(|m| m.kind == mesh::MeshKind::Glass)
+            .map(closed_volume)
+            .sum();
+        assert!(
+            (v / (hexagon * a) - 1.0).abs() < 1e-9,
+            "{path} {v} {}",
+            hexagon * a
+        );
+    }
+}
+
+/// 重ねても、同じ面に置いた別の立体（中空のコーナーキューブの 3 枚の鏡）は 1 つにまとめない
+#[test]
+fn overlay_keeps_pieces_on_one_face() {
+    let txt = r#"{"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}], "primary": 1,
+      "aperture": {"type": "epd", "value": 4}, "fields": {"type": "angle", "points": [[0, 0]]},
+      "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 10},
+        {"type": "prism", "id": "P1", "kind": "corner_cube", "size": 15.2}, {"type": "air", "t": 30}]}"#;
+    let q = lensbench_project::Project::from_json(txt).unwrap();
+    let s = lensbench_project::expand(
+        &q,
+        &lensbench_project::Env::for_file(
+            format!("{ROOT}/examples/projects/x.json").as_ref(),
+            &[format!("{ROOT}/tests/glass").into()],
+            None,
+        ),
+        &lensbench_project::ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    let one = scene::build(&s, &Options::default()).unwrap();
+    let sc = scene::overlay(vec![(String::new(), one)], [0.0; 3]).unwrap();
+    let names: Vec<&str> = sc.solids.iter().map(|x| x.name.as_str()).collect();
+    assert_eq!(names, ["P1 a", "P1 b", "P1 c"]);
+}

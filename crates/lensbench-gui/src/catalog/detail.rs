@@ -150,12 +150,38 @@ fn prism_detail(r: &LensRow) -> String {
     v.join(tr(", "))
 }
 
+/// 分ける面が傾いた BS の形（平板・理想面。キューブ・六角柱は面が口に直交する）
+pub(super) fn tilted(form: &str) -> bool {
+    !matches!(form, "cube" | "hex")
+}
+
 /// BS の詳細の行
 fn splitter_detail(r: &LensRow) -> String {
     let sp = r.splitter.clone().unwrap_or_default();
     let form = sp["form"].as_str().unwrap_or("cube");
     let size = if form == "cube" {
         trf("cube, side {} mm", &[&fmt_num(r.diameter)])
+    } else if form == "hex" {
+        // 反射の振れは分ける面の傾き θ から 180° − 2θ（傾きが読めなければ振れを出さない）
+        let th = sp["angle"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_f64())
+                    .fold(0.0f64, |m, x| m.max(x.abs()))
+            })
+            .filter(|t| *t > 0.0);
+        match th {
+            Some(th) => trf(
+                "hexagonal prism, port face {} mm, length {} mm, reflection {}°",
+                &[
+                    &fmt_num(r.diameter),
+                    &fmt_num(r.thickness),
+                    &fmt_num(180.0 - 2.0 * th),
+                ],
+            ),
+            None => tr("Hexagonal prism").to_string(),
+        }
     } else if form == "plate" {
         trf(
             "plate, thickness {} mm, dia. {} mm",

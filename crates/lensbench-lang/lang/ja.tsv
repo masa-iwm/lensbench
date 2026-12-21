@@ -1302,6 +1302,7 @@ an ideal BS has no faces to turn in	理想面の BS には折り返す面があ�
 the face splits the beam (write R in the path for its reflection)	光束を分ける面です（その反射は経路の文字 R で書いてください）
 a plate has the faces front and back	平板の面は front と back です
 a cube has the faces a, b, c and d	キューブの面は a・b・c・d です
+a hexagonal prism has the faces a, b, c and d	六角柱の面は a・b・c・d です
 turn: BS {} face {}: the beam doesn't meet the face on this pass (it goes from port {} to port {})	turn: BS {} の面 {}: この回の光束はその面に当たりません（口 {} から口 {} へ進みます）
 turn: BS {id} is entered by a join, so it can't be turned in	turn: BS {id} には合流で入るので折り返せません
 turn: the beam turned in BS {id} leaves by port {port}, which has no branch (write the arms as the BS ports b, c and d)	turn: BS {id} で折り返した光束は分岐の無い口 {port} から出ます（腕を BS の口の先 b・c・d に書いてください）
@@ -1964,6 +1965,9 @@ no {k} in faces (faces that can take a coating: {})	faces の {k} はありま�
 cube angle must be [±45, 0] or [0, ±45]	キューブの angle は [±45, 0] か [0, ±45]
 a cube needs size (the edge length)	キューブの size（一辺）が必要です
 a cube needs glass	キューブの glass が必要です
+a hexagonal prism's angle must tilt about one axis by more than 45 and less than 90 degrees ([±θ, 0] or [0, ±θ]; 45 is a cube)	六角柱の angle は 1 軸のチルトで 45° より大きく 90° より小さくしてください（[±θ, 0] か [0, ±θ]。45° はキューブ）
+a hexagonal prism needs size (the edge of the port faces)	六角柱の size（入出力の面の一辺）が必要です
+a hexagonal prism needs glass	六角柱の glass が必要です
 prism {name}: {m}	プリズム {name}: {m}
 size must be positive	size は正の数にしてください
 length must be positive	length は正の数にしてください

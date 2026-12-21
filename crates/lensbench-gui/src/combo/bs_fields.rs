@@ -41,6 +41,9 @@ pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Block, id: &str, coats: &[String], 
         }
         if b.form != BsForm::Cube {
             num(ui, tr("Splitting face tilt x"), &mut b.bs_angle[0], "°");
+        }
+        // 六角柱の分ける面は 1 軸のチルト（x）だけ
+        if !matches!(b.form, BsForm::Cube | BsForm::Hex) {
             num(ui, tr("Tilt y"), &mut b.bs_angle[1], "°");
         }
         if b.form == BsForm::Plate {
@@ -61,7 +64,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Block, id: &str, coats: &[String], 
                 ui.label(RichText::new(trf("Surface {}", &[&name])).color(weak));
                 let mut v = b.faces.get(*f).cloned().unwrap_or_default();
                 if lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), coats, |_| true, "")
-                    .on_hover_text(if b.form == BsForm::Cube {
+                    .on_hover_text(if matches!(b.form, BsForm::Cube | BsForm::Hex) {
                         tr("Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating")
                     } else {
                         tr("Coating of the plate's front/back (not applied to the splitting face). Empty uses the other faces' coating")

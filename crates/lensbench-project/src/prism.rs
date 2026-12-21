@@ -819,6 +819,8 @@ pub(crate) struct Prisms {
     pub(crate) ports: Vec<lensbench_core::mech::Port>,
     /// OFF のプリズムの id（それを指す `pass` は素通り）
     pub(crate) off: std::collections::HashSet<String>,
+    /// 六角柱の BS の描く形（[`Prisms::drawn`] の番号、BS の鍵ごと）。最初に通ったときに作り、ほかの通り方は面を足す
+    pub(crate) bs_drawn: std::collections::HashMap<String, Vec<usize>>,
 }
 
 /// 展開中のプリズム（復路で同じ面をたどる）

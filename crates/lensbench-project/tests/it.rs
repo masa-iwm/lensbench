@@ -33,6 +33,7 @@ mod schema;
 mod solve;
 mod spacer;
 mod splitter;
+mod splitter_hex;
 mod states;
 mod surface_edits;
 mod surface_ops;

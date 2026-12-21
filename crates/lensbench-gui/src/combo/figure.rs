@@ -307,7 +307,7 @@ fn elems(dv: &DocView, spans: &[Option<[usize; 2]>], xz: bool, s: f64) -> Vec<d2
                 semi: p.drawn_semi(),
                 ap_extent: if aperture { p.ap_extent() } else { 0.0 },
                 bs_size: if kind == d2::Kind::Splitter {
-                    p.bs().size
+                    p.bs().length()
                 } else {
                     0.0
                 },

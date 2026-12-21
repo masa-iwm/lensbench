@@ -291,7 +291,7 @@ fn fill(
                 let mut body = splitter_item(&src, env).map_err(|e| format!("BS {id}: {e}"))?;
                 item_cats(&src, env, cats)?;
                 placed_item(&env.base, env, &src, coats)?;
-                body.angle = spec.angle;
+                body.angle = crate::splitter::usage_angle(body.form, body.angle, spec.angle);
                 body.arm = spec.arm;
                 body.ports = std::mem::take(&mut spec.ports);
                 body.at = spec.at.take();

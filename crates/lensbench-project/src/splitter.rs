@@ -37,6 +37,21 @@ pub enum SplitForm {
     Plate,
     /// 厚さのない理想の面（空気中）
     Ideal,
+    /// 六角柱のプリズム（2 つの台形のプリズムを貼り合わせた形）。入出力の 4 面は一辺 `size` の正方形、柱の高さも
+    /// `size`。分ける面の傾き `angle` は 45° より大きく 90° より小さい 1 軸で、透過と反射の口までの長さが等しい
+    /// （口 A から B までの長さは `size`·tan θ、反射の振れは 180° − 2θ）
+    Hex,
+}
+
+/// カタログの BS（`source`）の展開に使う分ける面の傾き: 六角柱は品の傾きの大きさ（形）を、ブロックの傾き（使い方）の
+/// 軸と符号で使う（ブロックが 1 軸の傾きでなければブロックのまま）。ほかの形はブロックの傾き
+pub fn usage_angle(form: SplitForm, item: [f64; 2], block: [f64; 2]) -> [f64; 2] {
+    let t = item[0].abs().max(item[1].abs());
+    match (form, block) {
+        (SplitForm::Hex, [x, 0.0]) if x != 0.0 => [t.copysign(x), 0.0],
+        (SplitForm::Hex, [0.0, y]) if y != 0.0 => [0.0, t.copysign(y)],
+        _ => block,
+    }
 }
 
 /// 平板で分ける面
@@ -152,16 +167,16 @@ impl Ports {
 /// splitter ブロックの中身（[`Block::Splitter`]）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct SplitterSpec {
-    /// 形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）
+    /// 形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）・六角柱（`hex`）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub form: SplitForm,
-    /// キューブの一辺 [mm]
+    /// キューブの一辺・六角柱の入出力の面の一辺 [mm]
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub size: f64,
     /// 平板の中心の厚さ [mm]（表の法線の向き）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub thickness: f64,
-    /// キューブ・平板の硝材
+    /// キューブ・平板・六角柱の硝材
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub glass: String,
     /// 平板・理想面の半径 [mm]（0 なら切らない）
@@ -173,7 +188,7 @@ pub struct SplitterSpec {
     /// 平板で分ける面（front: 表、back: 裏）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub split_face: SplitFace,
-    /// 分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ
+    /// 分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ、六角柱は 45 より大きく 90 より小さい一方だけ
     #[serde(default = "default_angle")]
     pub angle: [f64; 2],
     /// 分岐比（偏光によらない理想膜の強度の透過率）。ratio・coat・pbs のどれもなければ 0.5
@@ -278,9 +293,10 @@ impl SplitterSpec {
     }
 
     /// B の口までの軸上の長さ（OFF で空気に残す長さ）
-    pub(crate) fn length(&self) -> f64 {
+    pub fn length(&self) -> f64 {
         match self.form {
             SplitForm::Cube => self.size,
+            SplitForm::Hex => hex::length(self),
             SplitForm::Plate => self.thickness,
             SplitForm::Ideal => 0.0,
         }
@@ -303,7 +319,7 @@ impl SplitterSpec {
             }
         }
         let names: &[&str] = match self.form {
-            SplitForm::Cube => &["a", "b", "c", "d"],
+            SplitForm::Cube | SplitForm::Hex => &["a", "b", "c", "d"],
             SplitForm::Plate => match self.split_face {
                 SplitFace::Front => &["back"],
                 SplitFace::Back => &["front"],
@@ -334,6 +350,7 @@ impl SplitterSpec {
                     return e("a cube needs glass");
                 }
             }
+            SplitForm::Hex => hex::check(self).or_else(|m| e(&m))?,
             SplitForm::Plate => {
                 if self.thickness.is_nan() || self.thickness <= 0.0 {
                     return e("a plate needs thickness");
@@ -361,7 +378,7 @@ impl SplitterSpec {
     /// 反射の光路の光軸は表の頂点で折れる）
     pub(crate) fn split_plane(&self) -> (V3, f64) {
         let depth = match self.form {
-            SplitForm::Cube => self.size / 2.0,
+            SplitForm::Cube | SplitForm::Hex => self.length() / 2.0,
             _ => 0.0,
         };
         (self.dirs().0, depth)
@@ -379,10 +396,12 @@ impl SplitterSpec {
         let r2 = self.fold();
         let (n, dc) = self.dirs();
         match self.form {
-            SplitForm::Cube => {
-                let a = self.size;
+            SplitForm::Cube | SplitForm::Hex => {
+                // 口 A から B までの長さ l（キューブは一辺）。中心から 4 つの口の面までの光路はどれも l / 2
+                let (a, l) = (self.size, self.length());
                 let h = 0.5 * a;
-                let c = [0.0, 0.0, h];
+                let hl = 0.5 * l;
+                let c = [0.0, 0.0, hl];
                 let sq = Aperture::Rect {
                     hx: h,
                     hy: h,
@@ -390,6 +409,8 @@ impl SplitterSpec {
                     dy: 0.0,
                 };
                 let semi = h * std::f64::consts::SQRT_2;
+                // 分ける面の長い向きの半分（キューブは semi）
+                let long = 0.5 * a.hypot(l);
                 let f = |o: V3, r: M3, name: &str| Face {
                     o,
                     r,
@@ -398,15 +419,15 @@ impl SplitterSpec {
                     semi,
                 };
                 let (hx, hy) = if self.angle[0] != 0.0 {
-                    (h, semi)
+                    (h, long)
                 } else {
-                    (semi, h)
+                    (long, h)
                 };
                 vec![
                     f([0.0; 3], I3, "a"),
-                    f([0.0, 0.0, a], I3, "b"),
-                    f(add(c, scale(dc, h)), r2, "c"),
-                    f(add(c, scale(dc, -h)), r2, "d"),
+                    f([0.0, 0.0, l], I3, "b"),
+                    f(add(c, scale(dc, hl)), r2, "c"),
+                    f(add(c, scale(dc, -hl)), r2, "d"),
                     Face {
                         o: c,
                         r,
@@ -476,7 +497,7 @@ impl SplitterSpec {
     /// 光束の `turn` で折り返せる面（分けない面。理想面は無し）
     pub fn turn_faces(&self) -> Vec<BsFace> {
         let n = match self.form {
-            SplitForm::Cube => 4,
+            SplitForm::Cube | SplitForm::Hex => 4,
             SplitForm::Plate => 2,
             SplitForm::Ideal => 0,
         };
@@ -487,10 +508,10 @@ impl SplitterSpec {
     fn face_name(&self, k: usize) -> Option<BsFace> {
         match (self.form, k) {
             _ if k == self.split_index() => None,
-            (SplitForm::Cube, 0) => Some(BsFace::A),
-            (SplitForm::Cube, 1) => Some(BsFace::B),
-            (SplitForm::Cube, 2) => Some(BsFace::C),
-            (SplitForm::Cube, 3) => Some(BsFace::D),
+            (SplitForm::Cube | SplitForm::Hex, 0) => Some(BsFace::A),
+            (SplitForm::Cube | SplitForm::Hex, 1) => Some(BsFace::B),
+            (SplitForm::Cube | SplitForm::Hex, 2) => Some(BsFace::C),
+            (SplitForm::Cube | SplitForm::Hex, 3) => Some(BsFace::D),
             (SplitForm::Plate, 0) => Some(BsFace::Front),
             (SplitForm::Plate, 1) => Some(BsFace::Back),
             _ => None,
@@ -500,7 +521,7 @@ impl SplitterSpec {
     /// 分ける面の番号
     fn split_index(&self) -> usize {
         match (self.form, self.split_face) {
-            (SplitForm::Cube, _) => 4,
+            (SplitForm::Cube | SplitForm::Hex, _) => 4,
             (SplitForm::Plate, SplitFace::Front) => 0,
             (SplitForm::Plate, SplitFace::Back) => 1,
             (SplitForm::Ideal, _) => 0,
@@ -513,7 +534,7 @@ impl SplitterSpec {
         let g = || self.glass.clone();
         let air = || "AIR".to_string();
         let v = match self.form {
-            SplitForm::Cube => vec![
+            SplitForm::Cube | SplitForm::Hex => vec![
                 (p, Act::T(g())),
                 (4, if t { Act::T(g()) } else { Act::R(g()) }),
                 (out, Act::T(air())),
@@ -549,8 +570,8 @@ impl SplitterSpec {
         let r2 = self.fold();
         let (n, dc) = self.dirs();
         let (oc, od) = match self.form {
-            SplitForm::Cube => {
-                let h = 0.5 * self.size;
+            SplitForm::Cube | SplitForm::Hex => {
+                let h = 0.5 * self.length();
                 let c = [0.0, 0.0, h];
                 (add(c, scale(dc, h)), add(c, scale(dc, -h)))
             }
@@ -652,6 +673,7 @@ pub(crate) fn parse_path(s: &str) -> lensbench_core::Result<Vec<bool>> {
         .collect()
 }
 
+mod hex;
 mod join_places;
 
 /// BS の鍵の、品の前置き（品のファイル・項目・置いた所 at）
@@ -762,9 +784,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let coat = sp.split_coat()?;
         let si = sp.split_index();
         let (so, sr) = info.s;
+        // 通った面（系の面の番号）と、最初の面の座標（形を別に描く六角柱の基準）
+        let first = self.sf.len() + 1;
+        let mut first_frame = None;
         for (k, act) in v {
             let f = &faces[k];
             self.goto(add(so, mv(&sr, f.o)), mm(&sr, &f.r));
+            first_frame.get_or_insert_with(|| (self.current_frame(), self.sf.len() + 1));
             let c = if k == si {
                 coat.clone()
             } else {
@@ -793,6 +819,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
             self.put(s);
             if let Some(o) = self.map.last_mut() {
                 o.bs_face = sp.face_name(k);
+            }
+        }
+        if sp.form == SplitForm::Hex {
+            if let Some((fr, j0)) = first_frame {
+                self.hex_drawn(key, fr, j0, (first..=self.sf.len()).collect());
             }
         }
         let (po, pr) = sp.port(out);
@@ -868,7 +899,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         }
         let n = match sp.form {
             SplitForm::Ideal => return err("an ideal BS has no faces to turn in"),
-            SplitForm::Cube => 4,
+            SplitForm::Cube | SplitForm::Hex => 4,
             SplitForm::Plate => 2,
         };
         let Some(k) = (0..n).find(|&k| sp.face_name(k) == Some(face)) else {
@@ -877,6 +908,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     "the face splits the beam (write R in the path for its reflection)"
                 }
                 (SplitForm::Plate, _) => "a plate has the faces front and back",
+                (SplitForm::Hex, _) => "a hexagonal prism has the faces a, b, c and d",
                 _ => "a cube has the faces a, b, c and d",
             });
         };
@@ -910,8 +942,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             .into())
         };
         Ok(match sp.form {
-            SplitForm::Cube if f == p => (vec![(p, Act::R(g()))], p),
-            SplitForm::Cube => {
+            SplitForm::Cube | SplitForm::Hex if f == p => (vec![(p, Act::R(g()))], p),
+            SplitForm::Cube | SplitForm::Hex => {
                 let t1 = self.letter(sp.arm)?;
                 let o1 = pair(p, t1);
                 if f != o1 {

@@ -403,12 +403,15 @@ pub fn scene(
         bs_center[k] = Some(diag[0] + (diag[1] - diag[0]) / 2.0);
         cubes.push(Cube { k, sq, diag });
     }
+    // 形を別に持つ BS の立体（六角柱の半分。前後の面が同じ面）は、キューブにならないのでそのまま描く
+    let cubed = |k: Option<usize>| k.is_some_and(|k| cubes.iter().any(|c: &Cube| c.k == k));
     let bodies = l
         .solids
         .iter()
         .filter_map(|sd| {
             let k = owner(sd);
-            (!is_bs(k)).then(|| Body {
+            let drawn = sd.surfaces[0] == sd.surfaces[1];
+            (!is_bs(k) || (drawn && !cubed(k))).then(|| Body {
                 k,
                 poly: sd.pts.iter().map(|&q| to(q)).collect(),
                 mirror: sd.mirror,

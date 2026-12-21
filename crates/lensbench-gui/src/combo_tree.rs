@@ -61,7 +61,7 @@ mod tests {
             lensbench_engine::Session::new().preview_layout(&load, &json!({}))
         };
         let mut bs = Block::new(ElemKind::Splitter);
-        for form in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
+        for form in [BsForm::Hex, BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
             for split in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
                 bs.edit_bs(|b| {
                     b.form = form;
@@ -69,7 +69,12 @@ mod tests {
                     b.split = Some(split);
                     b.coat = "I.s=0.3,p=0.4".into();
                     b.wedge = [0.5, 0.0];
-                    b.bs_angle = [40.0, 3.0];
+                    // 六角柱は 1 軸のチルトで 45° より大きい
+                    b.bs_angle = if form == BsForm::Hex {
+                        [56.25, 0.0]
+                    } else {
+                        [40.0, 3.0]
+                    };
                     b.ar = "I.s=1,p=1".into();
                     b.faces.insert("b".into(), "I.s=1,p=1".into());
                     b.faces.insert("back".into(), "I.s=1,p=1".into());
@@ -84,6 +89,14 @@ mod tests {
                     bs.edit_bs(|b| b.arm_r = arm);
                     let r = build(&doc(&bs));
                     assert!(r.is_ok(), "{form:?} {split:?} {arm}: {:?}", r.err());
+                }
+                // 六角柱の反射を逆向きに: チルトの符号だけが変わる
+                if form == BsForm::Hex {
+                    bs.edit_bs(|b| b.bs_flip = true);
+                    assert_eq!(doc(&bs)["blocks"][2]["angle"], json!([-56.25, 0.0]));
+                    let r = build(&doc(&bs));
+                    assert!(r.is_ok(), "hex flipped {split:?}: {:?}", r.err());
+                    bs.edit_bs(|b| b.bs_flip = false);
                 }
             }
         }

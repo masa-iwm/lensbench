@@ -792,7 +792,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     // 像面も素子の端より外に置く（絞りが素子に重なり、光線が絞りより前で折れて見えるのを避ける）
     // 平板・理想面の BS は分ける面が傾いている（既定 45°）。表の面がブロックの始まりにあり、径の分だけ前後へ広がる
     let plate = r.splitter.as_ref().and_then(|s| s["form"].as_str());
-    let a = if p.kind() == crate::combo::ElemKind::Splitter && plate.is_some_and(|f| f != "cube") {
+    let a = if p.kind() == crate::combo::ElemKind::Splitter && plate.is_some_and(detail::tilted) {
         p.split_angle()
     } else {
         [0, 1].map(|i| p.base_place().tilt[i])

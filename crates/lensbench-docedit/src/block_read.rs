@@ -218,10 +218,24 @@ impl BlockRead for Block {
         }
         let mut v = serde_json::to_value(self).unwrap_or_default();
         if let Some(mut m) = splitter_item(self) {
+            // 六角柱の傾きの大きさは品の形（展開と同じに、ブロックの傾きからは軸と符号だけ）
+            let a2 = |x: &Value| -> Option<[f64; 2]> {
+                Some([x.get(0)?.as_f64()?, x.get(1)?.as_f64()?])
+            };
+            let hex = m["form"] == "hex";
+            let item_angle = a2(&m["angle"]);
             for k in USAGE {
                 if let Some(x) = v.get(k) {
                     m[k] = x.clone();
                 }
+            }
+            if let (true, Some(ia)) = (hex, item_angle) {
+                let ba = a2(&m["angle"]).unwrap_or([45.0, 0.0]);
+                m["angle"] = serde_json::json!(lensbench_project::usage_angle(
+                    lensbench_project::SplitForm::Hex,
+                    ia,
+                    ba
+                ));
             }
             v = m;
         }
