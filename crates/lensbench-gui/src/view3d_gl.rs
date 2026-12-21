@@ -31,6 +31,13 @@ pub(crate) struct Gl3d {
     gone: Vec<FigGl>,
 }
 
+// SAFETY: atomics の wasm（Web 版の計算の Worker のスレッドありの版）では、web-sys の GL の型が Send で
+// なくなり、egui の置き場と描く関数の境界（Arc<Mutex<Gl3d>> が Send・Sync）を満たさない。その版は
+// lensbench-web の gui の feature なしで組むので画面の入口（start_web → install）が無く、Gl3d は作られない。
+// 画面の wasm は atomics なしで組むので、Gl3d がスレッドをまたぐことはない
+#[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
+unsafe impl Send for Gl3d {}
+
 struct Locs {
     rot: Option<glow::UniformLocation>,
     ndc: Option<glow::UniformLocation>,
