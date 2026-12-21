@@ -19,7 +19,11 @@ pub(super) struct Panels {
 pub(super) struct DocPanels {
     /// 面の表: 状態、面の値、玉・群、木
     pub(super) ld: lens_data::LensData,
-    /// 組合せのレイアウト図の選択・拡大・ドラッグ
+    /// 選んだ物（図・札・面の表・機構部品の欄で同じ物。パネルへは描く前に写す、[`super::sel_sync`]）
+    pub(super) sel: lensbench_docedit::selection::Selection,
+    /// 選択を番号に直す並びの写し（[`super::sel_sync`]）
+    pub(super) sel_path: Option<std::rc::Rc<super::sel_sync::SelPath>>,
+    /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せでは多重構成の表の代わり）
     pub(super) states: crate::state_table::View,
@@ -41,6 +45,8 @@ impl Default for DocPanels {
     fn default() -> Self {
         Self {
             ld: Default::default(),
+            sel: Default::default(),
+            sel_path: None,
             combo_view: Default::default(),
             states: Default::default(),
             opt: crate::optim_panel::OptPanel::new(),

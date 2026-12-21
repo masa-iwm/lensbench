@@ -7,7 +7,7 @@ const P20: &str = "examples/projects/P20_mach_zehnder.json";
 
 impl Drive {
     /// 組合せの図で、今の経路の要素 id をポインタで押して選ぶ
-    fn select_element(&mut self, id: &str) {
+    pub(super) fn select_element(&mut self, id: &str) {
         let ids = self.app().c.d.doc.view().ids();
         let k = ids
             .iter()

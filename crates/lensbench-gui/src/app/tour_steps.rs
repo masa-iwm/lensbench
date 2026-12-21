@@ -160,7 +160,7 @@ impl App {
             }
             Step::Layout3d => {
                 // 3D 表示: 2 枚目を選んだまま
-                self.c.d.p.combo_view.select(1);
+                self.c.select_elem(1);
                 self.c.d.ses.view_plane = ViewPlane::D3;
                 self.c.request_layout();
             }
@@ -341,7 +341,7 @@ impl App {
     /// 通し確認の段 LensData
     fn tour_lens_data(&mut self, ctx: &egui::Context) {
         // 面の表: 1 枚目の玉の前の面の半径を表から変え（組合せの面の上書きで作り直す）、その玉に入る
-        self.c.d.p.combo_view.select(0);
+        self.c.select_elem(0);
         let ids = self.c.d.doc.view().span_ids();
         let spans = lens_data::elem_spans(
             &ids,
@@ -360,8 +360,10 @@ impl App {
         self.c.d.p.ld.detail = true;
         if let Some(id) = ids.first() {
             self.c.d.p.ld.scope.clear();
-            self.c.d.p.ld.sel = Some(id.clone());
-            self.c.d.p.ld.cur = None;
+            let p = &mut self.c.d.p;
+            p.sel
+                .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
+            p.sel.set_face(None);
         }
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
@@ -374,7 +376,11 @@ impl App {
         self.c.d.p.ld.scope.clear();
         if let Some(id) = ids.first() {
             self.c.d.p.ld.open.insert(id.clone());
-            self.c.d.p.ld.sel = Some(id.clone());
+            self.c
+                .d
+                .p
+                .sel
+                .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
             let first = self
                 .c
                 .d
@@ -383,7 +389,14 @@ impl App {
                 .iter()
                 .find(|b| &b.name == id)
                 .and_then(|b| b.surfs.first().copied());
-            self.c.d.p.ld.cur = first.map(|j| (j, lens_data::Col::R));
+            let all = self.c.d.doc.view().ids();
+            let spans = lens_data::elem_spans(
+                &ids,
+                &self.c.d.sys.elem_blocks,
+                self.c.d.doc.view().lead_stop,
+                &self.c.d.sys.ld_rows,
+            );
+            self.c.d.p.sel.set_face_row(first, &all, &spans);
         }
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
@@ -591,7 +604,7 @@ impl App {
         self.c.rays_open = true;
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
-        self.c.d.p.combo_view.select(1);
+        self.c.select_elem(1);
         self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
     }
 
@@ -628,7 +641,7 @@ impl App {
         self.c.d.overlay.items.clear();
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
-        self.c.d.p.combo_view.select(0);
+        self.c.select_elem(0);
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
 

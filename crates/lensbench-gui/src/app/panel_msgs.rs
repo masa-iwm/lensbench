@@ -223,6 +223,10 @@ impl Core {
                     self.d.p.ld.enter(&self.d.sys.ld_blocks, id);
                     if self.d.p.ld.scope.is_empty() {
                         self.d.p.ld.sel = Some(id.clone());
+                        self.d
+                            .p
+                            .sel
+                            .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
                     }
                 }
                 self.msgs.push(Msg::FocusKind(Kind::LensData));
@@ -280,10 +284,8 @@ impl Core {
             Act::Select(name) => {
                 // 選ばないとき（面単位の選択など）は図の要素も外す。残すと次のフレームで表に戻る
                 if self.d.p.ld.scope.is_empty() {
-                    match name.and_then(|n| ids.iter().position(|i| *i == n)) {
-                        Some(k) => self.d.p.combo_view.select(k),
-                        None => self.d.p.combo_view.set_sel(None),
-                    }
+                    let k = name.and_then(|n| ids.iter().position(|i| *i == n));
+                    self.d.p.sel.set_elem_index(k, &ids);
                 }
             }
             Act::Lock(name, _) if !ids.contains(&name) => {

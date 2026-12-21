@@ -58,12 +58,6 @@ impl Core {
         }
         let view = self.d.doc.view();
         let ids = view.ids();
-        // 図で選んだ要素を表でも選ぶ（最上位のとき）
-        if self.d.p.ld.scope.is_empty() {
-            if let Some(k) = self.d.p.combo_view.sel() {
-                self.d.p.ld.sel = ids.get(k).cloned();
-            }
-        }
         // 今の経路に沿った要素（分岐の無い組合せは並びそのもの）
         let locked: BTreeSet<String> = ids
             .iter()
@@ -77,23 +71,6 @@ impl Core {
         let base_edits = |k: usize| view.base_edits(k).to_vec();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
-        // 図で別の要素を選んだら、その要素の外の今の面は外す（図の目立たせと表を合わせる）
-        if self.d.p.combo_view.take_moved() {
-            if let (Some(k), Some((j, _))) = (self.d.p.combo_view.sel(), self.d.p.ld.cur) {
-                let inside = spans
-                    .get(k)
-                    .copied()
-                    .flatten()
-                    .is_some_and(|s| s[0] <= j && j <= s[1]);
-                if !inside {
-                    self.d.p.ld.cur = None;
-                }
-            }
-            // 先頭に自動で置く絞りを選んだ: 絞りの面の行に印（今の面は外す）
-            if self.d.p.combo_view.lead() {
-                self.d.p.ld.cur = None;
-            }
-        }
         // 表のブロックで選べない要素（BS の面・先頭に自動で置く絞りの面は表のブロックの名前を持たない）は、
         // 要素の面の行を選んだ印にする。表で範囲の外の行を選んだら外す
         self.d.p.ld.hl = if !self.d.p.ld.scope.is_empty() {

@@ -595,23 +595,11 @@ impl Core {
                 self.apply_doc_view(&[], v)
             }
             crate::combo::FigAct::Bar(e) => {
-                use lensbench_docedit::bar_edit::{bar_ops, BarEdit};
+                use lensbench_docedit::bar_edit::bar_ops;
                 // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（無ければ外す）
-                let path = matches!(e, BarEdit::Path { .. });
-                let sel = self
-                    .d
-                    .p
-                    .combo_view
-                    .sel()
-                    .and_then(|k| self.d.doc.view().ids().get(k).cloned());
+                // 経路を変えても選択は id のまま（新しい経路に無ければ描く前に外れる）
                 let ops = bar_ops(self.d.doc.truth_ref(), &e);
-                let r = self.apply_doc_ops(&ops);
-                if path && r.is_ok() {
-                    let k =
-                        sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
-                    self.d.p.combo_view.reselect(k);
-                }
-                r
+                self.apply_doc_ops(&ops)
             }
             crate::combo::FigAct::Edit(e) => {
                 let t = self.d.doc.truth();
@@ -637,10 +625,7 @@ impl Core {
                     .ok_or_else(cant)
                     .and_then(|ops| ops.and_then(|ops| self.apply_doc_view(&ops, v)));
                 if let (Ok(()), Some(id)) = (&r, sel) {
-                    let k = self.d.doc.view().ids().iter().position(|x| *x == id);
-                    if let Some(k) = k {
-                        self.d.p.combo_view.select(k);
-                    }
+                    self.select_id(id);
                 }
                 r
             }
@@ -657,9 +642,8 @@ impl Core {
         let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);
             self.apply_doc_view(&ops, v)?;
-            let k = sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
-            if let Some(k) = k {
-                self.d.p.combo_view.select(k);
+            if let Some(id) = sel {
+                self.select_id(id);
             }
             Ok(())
         });

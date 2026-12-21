@@ -17,6 +17,7 @@ mod file_menu;
 mod new_fields;
 mod panels;
 mod perf;
+mod selection;
 mod tables;
 
 /// 見本の系を開く引数（ガラスは試験のカタログ）

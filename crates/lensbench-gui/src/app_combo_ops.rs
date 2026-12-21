@@ -16,15 +16,19 @@ impl Core {
     ) -> Result<bool, String> {
         let lead0 = self.d.doc.view().lead_stop;
         let r = self.combo_ops_inner(spans, ids, ops);
-        // 前の絞りが出入りすると面の番号がずれるので、選んだ面も合わせる
+        // 前の絞り（系の面 1）が出入りすると、それより後ろの要素の外の面（像面など）の番号がずれるので、選んだ面も
+        // 合わせる。物体（面 0）はずれない、消えた絞りの行は外す（要素の中の面は要素の中の何枚目かで持つのでずれない）
         let lead1 = self.d.doc.view().lead_stop;
         if lead0 != lead1 {
-            if let Some((j, c)) = self.d.p.ld.cur {
-                self.d.p.ld.cur = Some(if lead1 {
-                    (j + 1, c)
-                } else {
-                    (j.saturating_sub(1), c)
-                });
+            use lensbench_docedit::selection::Face;
+            if let Some(Face { elem: None, k }) = self.d.p.sel.face().cloned() {
+                let f = match (lead1, k) {
+                    (_, 0) => Some(0),
+                    (true, k) => Some(k + 1),
+                    (false, 1) => None,
+                    (false, k) => Some(k - 1),
+                };
+                self.d.p.sel.set_face(f.map(|k| Face { elem: None, k }));
             }
         }
         r

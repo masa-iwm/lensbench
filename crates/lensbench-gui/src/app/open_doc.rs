@@ -58,6 +58,7 @@ impl Core {
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
             self.d.p.combo_view = combo::View::default();
+            self.d.p.sel = Default::default();
             // .zmx・系ファイルから作った組合せは元のファイルに上書きしない（保存でプロジェクトの書き先を選ばせる）
             let from_zmx = v.is_some_and(|v| v["zmx"] == json!(true));
             self.d.loc.doc_path = (!from_zmx).then(|| p.to_path_buf());
@@ -130,6 +131,7 @@ impl Core {
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
         self.d.p.combo_view = combo::View::default();
+        self.d.p.sel = Default::default();
         self.d.loc.doc_path = Some(p.to_path_buf());
         self.d.loc.doc_from = None;
         {

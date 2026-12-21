@@ -1,0 +1,218 @@
+//! 文書の中で選んだ物（図・要素の札・面の表・機構部品の欄のどこで選んでも同じ物）。画面に依らない。
+//!
+//! 選んだ物は要素の id で持つ（経路の上の番号では持たない）。並べ替え・元に戻す・名前の付け替えの後も同じ物を指し、
+//! 消えた物は [`Selection::resolve`] で外れる。画面の側は描く前に番号へ直して読み（[`Selection::elem_index`] ほか）、
+//! 選び直したら番号から書き戻す（[`Selection::set_elem_index`] ほか）だけで、選択そのものは持たない
+
+/// 選んだ物（要素・先頭の絞り・寸法のどれか 1 つ）
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Pick {
+    #[default]
+    None,
+    /// 組合せの要素（id）
+    Element(String),
+    /// 先頭に自動で置く絞り（要素ではない）
+    Lead,
+    /// 寸法（要素の間の空気）
+    Gap(Gap),
+}
+
+/// 寸法の場所
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gap {
+    /// 先頭の絞りから最初の要素まで
+    Front,
+    /// 要素（id）の後ろの空気
+    After(String),
+}
+
+/// 選んだ面。要素の中の何枚目か（要素の面の範囲の頭から 0 始まり）で持つ。要素の外の面（物体・像面・要素の無い系）は
+/// 系の面の番号（elem が None）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Face {
+    pub elem: Option<String>,
+    pub k: usize,
+}
+
+/// 文書ごとに 1 つの選択
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Selection {
+    pick: Pick,
+    face: Option<Face>,
+    /// 選んだ機構部品（プロジェクトの部品の名前）。要素の選択と並べて持つ（カタログから足す部品は選んだ要素に置く）
+    mech: Option<String>,
+    /// 選び直した回数（画面の側が前に読んだ選択から変わったかを見る）
+    rev: u64,
+}
+
+/// [`Gap::Front`] を番号で書くときの値（画面の寸法の番号と同じ）
+pub const FRONT_GAP: usize = usize::MAX;
+
+impl Selection {
+    pub fn pick(&self) -> &Pick {
+        &self.pick
+    }
+
+    pub fn face(&self) -> Option<&Face> {
+        self.face.as_ref()
+    }
+
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+
+    /// 選んだ物を変える（面の選択はそのまま）。変われば true
+    pub fn set_pick(&mut self, p: Pick) -> bool {
+        if self.pick == p {
+            return false;
+        }
+        self.pick = p;
+        self.rev += 1;
+        true
+    }
+
+    /// 選んだ面を変える。変われば true
+    pub fn set_face(&mut self, f: Option<Face>) -> bool {
+        if self.face == f {
+            return false;
+        }
+        self.face = f;
+        self.rev += 1;
+        true
+    }
+
+    pub fn mech(&self) -> Option<&str> {
+        self.mech.as_deref()
+    }
+
+    /// 選んだ機構部品を変える。変われば true
+    pub fn set_mech(&mut self, name: Option<&str>) -> bool {
+        if self.mech.as_deref() == name {
+            return false;
+        }
+        self.mech = name.map(str::to_string);
+        self.rev += 1;
+        true
+    }
+
+    /// 何も選ばない
+    pub fn clear(&mut self) {
+        self.set_pick(Pick::None);
+        self.set_face(None);
+        self.set_mech(None);
+    }
+
+    /// 選んだ要素の id（要素を選んでいなければ None）
+    pub fn elem(&self) -> Option<&str> {
+        match &self.pick {
+            Pick::Element(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub fn lead(&self) -> bool {
+        self.pick == Pick::Lead
+    }
+
+    /// 選んだ要素の経路の上の番号（ids は経路の上の要素の id の並び）
+    pub fn elem_index(&self, ids: &[String]) -> Option<usize> {
+        self.elem().and_then(|id| ids.iter().position(|i| i == id))
+    }
+
+    /// 選んだ寸法の番号（要素 k の後ろは k、先頭の絞りからは [`FRONT_GAP`]）
+    pub fn gap_index(&self, ids: &[String]) -> Option<usize> {
+        match &self.pick {
+            Pick::Gap(Gap::Front) => Some(FRONT_GAP),
+            Pick::Gap(Gap::After(id)) => ids.iter().position(|i| i == id),
+            _ => None,
+        }
+    }
+
+    /// 経路の上の番号 k の要素を選ぶ（None は要素を選ばない。寸法・先頭の絞りの選びも外す）
+    pub fn set_elem_index(&mut self, k: Option<usize>, ids: &[String]) -> bool {
+        let p = match k.and_then(|k| ids.get(k)) {
+            Some(id) => Pick::Element(id.clone()),
+            None => Pick::None,
+        };
+        self.set_pick(p)
+    }
+
+    /// 番号 g の寸法を選ぶ（[`Selection::gap_index`] と同じ番号）
+    pub fn set_gap_index(&mut self, g: usize, ids: &[String]) -> bool {
+        let p = if g == FRONT_GAP {
+            Pick::Gap(Gap::Front)
+        } else {
+            match ids.get(g) {
+                Some(id) => Pick::Gap(Gap::After(id.clone())),
+                None => Pick::None,
+            }
+        };
+        self.set_pick(p)
+    }
+
+    /// 選んだ面の系の面の番号。spans は経路の上の要素ごとの面の範囲（ids と同じ順、要素の面が系に無ければ None）
+    pub fn face_row(&self, ids: &[String], spans: &[Option<[usize; 2]>]) -> Option<usize> {
+        let f = self.face.as_ref()?;
+        match &f.elem {
+            None => Some(f.k),
+            Some(id) => {
+                let k = ids.iter().position(|i| i == id)?;
+                let s = spans.get(k).copied().flatten()?;
+                let j = s[0] + f.k;
+                (j <= s[1]).then_some(j)
+            }
+        }
+    }
+
+    /// 系の面の番号 row を選ぶ（範囲が row を含む最初の要素の中の何枚目かにする）。None は面を選ばない
+    pub fn set_face_row(
+        &mut self,
+        row: Option<usize>,
+        ids: &[String],
+        spans: &[Option<[usize; 2]>],
+    ) -> bool {
+        let f = row.map(|j| face_at(j, ids, spans));
+        self.set_face(f)
+    }
+
+    /// ids（GUI は今の経路の上の要素の id を渡す）と機構部品（mechs、部品の名前）に無い物を外す。外したら true。
+    /// 経路を替えて外れた要素の選択は、経路を戻しても戻らない
+    pub fn resolve(&mut self, ids: &[String], mechs: &[String]) -> bool {
+        let has = |id: &str| ids.iter().any(|i| i == id);
+        let mut gone = false;
+        let pick_gone = match &self.pick {
+            Pick::Element(id) | Pick::Gap(Gap::After(id)) => !has(id),
+            _ => false,
+        };
+        if pick_gone {
+            gone |= self.set_pick(Pick::None);
+        }
+        let face_gone = self
+            .face
+            .as_ref()
+            .and_then(|f| f.elem.as_deref())
+            .is_some_and(|id| !has(id));
+        if face_gone {
+            gone |= self.set_face(None);
+        }
+        if self.mech.as_ref().is_some_and(|m| !mechs.contains(m)) {
+            gone |= self.set_mech(None);
+        }
+        gone
+    }
+}
+
+/// 系の面の番号 j の面（要素の中なら要素の id と何枚目か）
+fn face_at(j: usize, ids: &[String], spans: &[Option<[usize; 2]>]) -> Face {
+    for (id, s) in ids.iter().zip(spans) {
+        if let Some(s) = s {
+            if s[0] <= j && j <= s[1] && !id.is_empty() {
+                return Face {
+                    elem: Some(id.clone()),
+                    k: j - s[0],
+                };
+            }
+        }
+    }
+    Face { elem: None, k: j }
+}

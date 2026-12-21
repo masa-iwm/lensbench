@@ -24,6 +24,7 @@ pub mod port_edit;
 pub mod reshape;
 pub(crate) mod row_list;
 pub mod row_view;
+pub mod selection;
 pub mod shared;
 pub mod split;
 pub mod sys_doc;

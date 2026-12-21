@@ -225,12 +225,11 @@ pub(crate) fn paraxial_focus(v: &Value) -> Option<f64> {
 /// レイアウト図の画面の状態（選んだ要素・寸法）
 #[derive(Default)]
 pub(crate) struct View {
-    /// 選んだ要素（[`View::sel`]・[`View::set_sel`]。変えると [`View::take_moved`] が知らせる）
+    /// 選んだ要素（[`View::sel`]・[`View::set_sel`]）。文書の選択（`lensbench_docedit::selection`）を描く前に写したもので、
+    /// 図・札・キーで選び直すと描いた後に呼ぶ側が選択へ書き戻す（`Core::sel_in`・`Core::sel_out`）
     sel: Option<usize>,
     /// 最後に描いた図が低い（[`figure::LOW_FIGURE`] 未満。寸法の数字は選んだ・指した要素だけなので案内を替える）
     low: bool,
-    /// 選んだ要素を変えた（面の表が受け取るまで）
-    moved: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）
     lead: bool,
     /// 足す状態の名前の欄
@@ -498,17 +497,25 @@ impl View {
         self.sel
     }
 
-    /// 選ぶ要素を変える（違えば [`View::take_moved`] で知らせる）
+    /// 選ぶ要素を変える
     pub(crate) fn set_sel(&mut self, k: Option<usize>) {
-        self.moved |= self.sel != k || self.lead;
         self.sel = k;
         self.lead = false;
+    }
+
+    /// 文書の選択を写す（描く前。寸法をその場で書き換え中なら、寸法が変わったときだけ書き換えをやめる）
+    pub(crate) fn show_sel(&mut self, k: Option<usize>, lead: bool, dim: Option<usize>) {
+        self.sel = k;
+        self.lead = lead;
+        if self.dim != dim {
+            self.edit = None;
+        }
+        self.dim = dim;
     }
 
     /// 先頭に自動で置く絞りを選ぶ（要素の選択は外す）
     pub(crate) fn select_lead(&mut self) {
         self.set_sel(None);
-        self.moved |= !self.lead;
         self.lead = true;
         self.dim = None;
         self.edit = None;
@@ -517,17 +524,6 @@ impl View {
     /// 先頭に自動で置く絞りを選んでいる
     pub(crate) fn lead(&self) -> bool {
         self.lead
-    }
-
-    /// 前に聞いてから選んだ要素を変えたか（聞くと消える）
-    pub(crate) fn take_moved(&mut self) -> bool {
-        std::mem::take(&mut self.moved)
-    }
-
-    /// 経路を変えた後に選び直す（選んだ寸法は外す。k が None なら要素の選択も）
-    pub(crate) fn reselect(&mut self, k: Option<usize>) {
-        self.set_sel(k);
-        self.dim = None;
     }
 
     /// 要素 k を選ぶ

@@ -1441,7 +1441,7 @@ fn path_bar_goes_through_document_ops() {
         .ids()
         .iter()
         .position(|x| x == "TEST");
-    h.state_mut().c.d.p.combo_view.select(k.expect("TEST"));
+    h.state_mut().c.select_elem(k.expect("TEST"));
     h.state_mut().c.apply_fig(FigAct::Bar(BarEdit::Path {
         state: None,
         path: Some("RT".into()),

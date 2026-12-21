@@ -523,6 +523,7 @@ impl Core {
     /// 画面の表・図・解析を空の文書に合わせる
     fn clear_doc_views(&mut self) {
         self.d.p.combo_view = combo::View::default();
+        self.d.p.sel = Default::default();
         self.d.sys.info = None;
         self.d.rev += 1;
         self.d.layout_data = None;

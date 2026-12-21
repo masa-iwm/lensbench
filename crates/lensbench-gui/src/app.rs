@@ -28,6 +28,7 @@ mod panels;
 mod record;
 mod result;
 mod save_as;
+mod sel_sync;
 mod status;
 mod sys_copy;
 mod thermal_ui;
@@ -969,7 +970,7 @@ impl Core {
 
     // ---- パネル ----
     fn pane_ui(&mut self, ui: &mut Ui, pane: &mut Pane) {
-        let id = pane.id;
+        let (id, shot) = (pane.id, self.sel_in(ui.ctx()));
         match &mut pane.kind {
             Kind::System => self.system_ui(ui),
             Kind::Catalog => self.catalog_ui(ui),
@@ -985,6 +986,7 @@ impl Core {
             Kind::SysSettings => self.sysset_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }
+        self.sel_out(ui.ctx(), shot);
     }
 
     /// レイアウト図を描き直す（重ねる構成を変えたとき）。組合せの系は下書きで
@@ -1013,7 +1015,7 @@ impl Core {
         }
         // 別の系なら階層・選択も戻す（組合せの作り直しは同じ系）
         if new_file != self.d.loc.file {
-            self.d.p.ld.reset();
+            self.reset_selection();
         }
         self.d.loc.file = new_file;
         self.d.sys.elem_blocks = crate::combo::block_spans(&v);
@@ -1081,8 +1083,6 @@ impl Core {
             .filter(|x| x.0 == "paths")
             .map(|x| x.1.clone())
             .collect();
-        // 面の表で選んだ面を図で目立たせる
-        self.d.p.combo_view.hl_surf = self.d.p.ld.cur.map(|x| x.0);
         let busy = self.busy_short();
         // 窓は文書の正・見え方・行を読む。要素の欄は文書の下書きに描き、図・キー・並びは編集を積む（[`Core::apply_window`]）
         let mut elem = None;

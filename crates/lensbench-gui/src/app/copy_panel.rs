@@ -134,11 +134,18 @@ impl ViewCopy {
         }
     }
 
-    /// 見え方を当てる（選んだ要素が変われば図と表に知らせる）
+    /// 見え方を当てる（選択に。図と表へは描く前に写る）
     pub(super) fn apply(&self, c: &mut Core) {
-        if c.d.p.combo_view.sel() != self.sel {
-            c.d.p.combo_view.set_sel(self.sel);
-        }
+        let view = c.d.doc.view();
+        let ids = view.ids();
+        let spans = lens_data::elem_spans(
+            &view.span_ids(),
+            &c.d.sys.elem_blocks,
+            view.lead_stop,
+            &c.d.sys.ld_rows,
+        );
+        c.d.p.sel.set_elem_index(self.sel, &ids);
+        c.d.p.sel.set_face_row(self.cur.map(|x| x.0), &ids, &spans);
         c.d.p.ld.cur = self.cur;
         c.s.auto_build = self.auto;
     }

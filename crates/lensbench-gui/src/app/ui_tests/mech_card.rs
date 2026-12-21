@@ -18,7 +18,7 @@ fn selected_part_card_shows_mech_vignetting() {
     // 選ぶ前は頼まない
     assert!(h.state().c.d.sys.mech_check.is_none());
     let ctx = h.ctx.clone();
-    crate::combo::mech::select(&ctx, Some("cage"));
+    h.state_mut().c.select_mech("cage");
     settle(&mut h);
     settle(&mut h);
     let v = crate::combo::mech::check(&ctx).expect("put");

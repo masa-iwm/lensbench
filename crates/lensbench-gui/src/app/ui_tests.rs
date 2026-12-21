@@ -332,14 +332,14 @@ fn layout_solved_gap_is_read_only() {
         .unwrap_or_else(|| panic!("{sv:?}"));
     assert_eq!(sv.iter().find(|x| x.gap == g).unwrap().mark, 'S');
     // 選ぶと欄は今の値と理由だけ（数の欄・スライダーは出さない）
-    h.state_mut().c.d.p.combo_view.dim = Some(g);
+    h.state_mut().c.select_gap(g);
     h.run_steps(2);
     let why = sv.iter().find(|x| x.gap == g).unwrap().reason();
     h.get_by_label(&why);
     // 要素を選んだときの欄の「後の空気」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
     let x = sv.iter().find(|x| x.gap == g).unwrap().clone();
     let chain = h.state().c.d.doc.view().len();
-    h.state_mut().c.d.p.combo_view.select(g);
+    h.state_mut().c.select_elem(g);
     h.run_steps(2);
     h.get_by_label(if g + 1 == chain {
         "To image"
@@ -887,7 +887,7 @@ fn layout_selection_marks_bs_and_lead_stop_rows() {
             .map(|j| c.d.sys.ld_rows[j].comment.clone())
             .collect()
     };
-    h.state_mut().c.d.p.combo_view.select(0);
+    h.state_mut().c.select_elem(0);
     settle(&mut h);
     assert_eq!(
         comments(&h),
@@ -895,12 +895,12 @@ fn layout_selection_marks_bs_and_lead_stop_rows() {
         "{:?}",
         h.state().c.d.p.ld.hl
     );
-    h.state_mut().c.d.p.combo_view.select_lead();
+    h.state_mut().c.select_lead();
     settle(&mut h);
     let c = &h.state().c;
     assert!(c.d.p.ld.hl.len() == 1 && c.d.sys.ld_rows[c.d.p.ld.hl[0][0]].stop);
     // 表のブロックのある要素はブロックで選ぶ（印は付けない）
-    h.state_mut().c.d.p.combo_view.select(1);
+    h.state_mut().c.select_elem(1);
     settle(&mut h);
     let c = &h.state().c;
     assert!(c.d.p.ld.hl.is_empty());
@@ -1364,7 +1364,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
         .iter()
         .position(|x| x == "BS2")
         .expect("BS2 on the path");
-    h.state_mut().c.d.p.combo_view.select(k);
+    h.state_mut().c.select_elem(k);
     settle(&mut h);
     h.get_by_label("Place in global coordinates")
         .click_accesskit();
