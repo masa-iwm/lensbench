@@ -1259,3 +1259,37 @@ fn splitting_cube_mount_follows_the_split_face_on_both_paths() {
         x.notes
     );
 }
+
+/// 光軸を折るだけのキューブを入れ替えて（reversed）置く: 入る側の筒の、折れる点より先の向こうの口の穴は、出る側の筒の
+/// 後ろ（負の z）に出さず、出る側の穴は筒の 0〜length に収まる
+#[test]
+fn reversed_folding_cube_keeps_exit_bores_in_the_tube() {
+    let m: lensbench_project::MechSpec = serde_json::from_str(
+        r#"{"bores": [{"z0": 0, "z1": 12, "diameter": 20}, {"z0": 12, "z1": 25.4, "diameter": 20}],
+            "length": 25.4, "fold": {"z": 12.7, "angle": 90,
+              "exit": {"bores": [{"z0": 0, "z1": 12.7, "diameter": 20}], "length": 12.7}}}"#,
+    )
+    .unwrap();
+    let s = m.fold_swapped();
+    let f = s.fold.as_ref().unwrap();
+    assert_eq!(f.exit.length, 12.7);
+    assert!(
+        f.exit
+            .bores
+            .iter()
+            .all(|b| b.z0 >= -1e-12 && b.z1 <= f.exit.length + 1e-12),
+        "{:?}",
+        f.exit.bores
+    );
+    // 折れる点までの入る側の穴は出る側に残る（12.7 − 12 = 0.7 と 0.7〜12.7）
+    let ends: Vec<(f64, f64)> = f.exit.bores.iter().map(|b| (b.z0, b.z1)).collect();
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    assert!(
+        (ends[0].0).abs() < 1e-12 && (ends[0].1 - 0.7).abs() < 1e-9,
+        "{ends:?}"
+    );
+    assert!(
+        (ends[1].0 - 0.7).abs() < 1e-9 && (ends[1].1 - 12.7).abs() < 1e-9,
+        "{ends:?}"
+    );
+}

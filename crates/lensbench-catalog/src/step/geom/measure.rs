@@ -4,6 +4,7 @@
 //! 利用者が足せる）、許容差（`*_COS`・`*_REL`・`*_MM`）は名前のある定数にまとめる
 
 mod seat;
+mod wheel;
 use super::standards::{standards, Thread};
 use super::{
     add, boxed, cross, dot, load, notes, perp, scale, sub, unit, Geo, Measure, Res, RetainingRing,
@@ -277,6 +278,10 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
                 .as_ref()
                 .is_some_and(|f| f.bores.iter().any(|b| hold_fits(b.diameter, h)))
     };
+    // フィルタホイールとハウジングの組立: ホイールの穴を窓へ回して、窓の軸で測る（[`wheel`]）
+    if let Some(m) = wheel::measure_turned(&cx, &geos, h, &fits)? {
+        return Ok(m);
+    }
     if fits(&first) {
         return Ok(first);
     }

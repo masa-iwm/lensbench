@@ -74,6 +74,11 @@ fn notes_of_several_sentences() {
         translate("the seat is the mount end (not known from the STEP). inner thread SM1 (for elements of diameter 25.4 mm)"),
         "座の位置はマウントの端（STEP から分かりません）。内側のねじ SM1（入る光学素子の径 25.4 mm）"
     );
+    // フィルタホイールをハウジングの穴へ回して測った注記（ホイールの数は数だけの枠で当てる）
+    assert_eq!(
+        translate("the seat is the lip of the wheel hole. the optical axis is the bore of the housing, with 2 wheel(s) of 12 holes fitting the element turned by up to 6.91° about the axis of the largest circle so that a hole lies on it"),
+        "座の位置はホイールの穴の縁。光軸はハウジングの穴の軸にしました（ホイール 2 輪を、光学素子に合う 12 個の穴の 1 つがそこに来るように、最大の円の軸のまわりに最大 6.91° 回しました）"
+    );
     // 訳の無い文が混ざれば英語のまま
     let s = "the seat is the mount end (not known from the STEP). no such sentence";
     assert_eq!(translate(s), s);

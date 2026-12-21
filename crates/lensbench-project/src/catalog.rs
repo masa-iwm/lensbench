@@ -712,6 +712,16 @@ impl MechSpec {
             v.sort_by(|a, b| a.z0.total_cmp(&b.z0));
             v
         };
+        let clip = |bores: &[BoreSpec], at: f64| -> Vec<BoreSpec> {
+            bores
+                .iter()
+                .filter(|b| b.z0 < at)
+                .map(|b| BoreSpec {
+                    z1: b.z1.min(at),
+                    ..*b
+                })
+                .collect()
+        };
         let exit_od = if f.exit.outer_diameter > 0.0 {
             f.exit.outer_diameter
         } else {
@@ -727,7 +737,9 @@ impl MechSpec {
                 z: le,
                 angle: f.angle,
                 exit: FoldExit {
-                    bores: flip(&self.bores, f.z),
+                    // 入る側の穴のうち折れる点より先（キューブの向こうの口）は、入れ替えると出る光軸の後ろ（負の z）に
+                    // なるので、折れる点までで切る
+                    bores: flip(&clip(&self.bores, f.z), f.z),
                     length: f.z,
                     outer_diameter: self.outer_diameter,
                 },
