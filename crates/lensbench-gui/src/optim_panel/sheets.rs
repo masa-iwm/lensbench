@@ -463,4 +463,43 @@ mod tests {
             terms
         );
     }
+
+    #[test]
+    fn var_and_term_sheets_round_trip() {
+        let mut vars = vec![
+            VarRow {
+                name: "3.t".into(),
+                lo: "0.5".into(),
+                ..Default::default()
+            },
+            VarRow {
+                name: "5.r".into(),
+                hi: "1e3".into(),
+                configs: "1, 2".into(),
+                ..Default::default()
+            },
+        ];
+        let sys = crate::param_pick::Sys::default();
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+            vars: &mut vars,
+            rows: &[],
+            sys: &sys,
+            names: Vec::new(),
+            multi: true,
+        })
+        .unwrap();
+        let mut q = TermRow::new("paraxial");
+        q.set("target", "50.25");
+        let mut terms = vec![q, TermRow::new("ray")];
+        for fold in [false, true] {
+            lensbench_gui_kit::widgets::sheet::round_trip_check(&TermSheet {
+                terms: &mut terms,
+                new_ty: "",
+                npar: par_cols(),
+                vals: None,
+                fold,
+            })
+            .unwrap();
+        }
+    }
 }

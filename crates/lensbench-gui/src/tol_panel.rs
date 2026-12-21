@@ -1291,4 +1291,42 @@ mod tests {
         assert_eq!(h.iter().map(|x| x.2).sum::<usize>(), 4);
         assert!(histogram(&[]).is_empty());
     }
+
+    #[test]
+    fn tolerance_sheets_round_trip() {
+        let mut lenses = vec![LensRow {
+            name: "L1".into(),
+            preset: String::new(),
+        }];
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::LensSheet {
+            lenses: &mut lenses,
+            units: Vec::new(),
+        })
+        .unwrap();
+        let mut groups = vec![GroupRow {
+            name: "G1".into(),
+            decenter: "0.01".into(),
+            tilt: "0.05".into(),
+            shift: String::new(),
+        }];
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::GroupSheet {
+            groups: &mut groups,
+            units: Vec::new(),
+        })
+        .unwrap();
+        // 分布（見せる字は訳した名前、写す字は鍵）・相対・係数の入った行も
+        let t = json!({"param": "3.t", "lo": -0.0123456789, "hi": 1.000000001});
+        let u = json!({"param": "5.r", "pm": 0.01, "relative": true, "dist": "uniform",
+            "scale": [1.23456789e-7, 2.0]});
+        let mut tols = vec![
+            TolRow::from_json(&t).unwrap(),
+            TolRow::from_json(&u).unwrap(),
+        ];
+        assert_eq!(tols[1].dist, "uniform");
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::TolSheet {
+            tols: &mut tols,
+            names: Vec::new(),
+        })
+        .unwrap();
+    }
 }

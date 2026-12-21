@@ -330,3 +330,29 @@ fn gap_range_of(t: &str, what: &str) -> Result<[String; 2], String> {
     lensbench_gui_kit::widgets::parse_num(hi, what)?;
     Ok([lo.into(), hi.into()])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lensbench_gui_kit::widgets::sheet::{round_trip_check, table_text};
+
+    /// 玉の候補の表まるごとを見出しつきで写して貼り戻すと何も書かない
+    #[test]
+    fn slot_sheet_round_trip() {
+        let mut slots = vec![SlotRow {
+            block: "L1".into(),
+            vendor: "Edmund".into(),
+            efl: ["10".into(), "50.5".into()],
+            flip: true,
+            ..Default::default()
+        }];
+        let blocks = vec![("L1".to_string(), "L1".to_string())];
+        let sh = SlotSheet {
+            slots: &mut slots,
+            blocks: &blocks,
+        };
+        let t = table_text(&sh);
+        assert!(t.contains("50.5\t"), "{t}");
+        round_trip_check(&sh).unwrap();
+    }
+}

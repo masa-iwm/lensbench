@@ -565,4 +565,37 @@ mod tests {
         );
         assert!(p.params(&[(true, "2".into())]).is_err());
     }
+
+    #[test]
+    fn zoom_sheets_round_trip() {
+        let mut vars = vec![VarRow {
+            name: "G2.shift".into(),
+            lo: "-1".into(),
+            ..Default::default()
+        }];
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+            vars: &mut vars,
+            names: Vec::new(),
+        })
+        .unwrap();
+        // 使う状態・目標・.zmx の構成（見せる字は「Config 2」）の行も
+        let mut states = BTreeMap::new();
+        states.insert(
+            "W".to_string(),
+            StateRow {
+                on: true,
+                target: "35.5".into(),
+            },
+        );
+        let cands = vec![
+            (false, "W".to_string()),
+            (false, "T".to_string()),
+            (true, "2".to_string()),
+        ];
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&StateSheet {
+            states: &mut states,
+            cands: &cands,
+        })
+        .unwrap();
+    }
 }

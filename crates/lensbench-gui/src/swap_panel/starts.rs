@@ -294,3 +294,25 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lensbench_gui_kit::widgets::sheet::{round_trip_check, table_text};
+
+    /// 出発点の表まるごとを見出しつきで写して貼り戻すと何も書かない（⚠ の付いた列も名前で合う、数は全桁）
+    #[test]
+    fn start_sheet_round_trip() {
+        let mut rows = vec![Start::from([("a.t".to_string(), 1.0 / 3.0)]), Start::new()];
+        let base = vec![("a.t".to_string(), 2.0)];
+        let sh = StartSheet {
+            rows: &mut rows,
+            cols: vec![("a.t".into(), true), ("b.t".into(), false)],
+            base: &base,
+        };
+        let t = table_text(&sh);
+        assert!(t.starts_with("a.t\tb.t\n"), "{t}");
+        assert!(t.contains(&format!("{}", 1.0 / 3.0)), "全桁: {t}");
+        round_trip_check(&sh).unwrap();
+    }
+}

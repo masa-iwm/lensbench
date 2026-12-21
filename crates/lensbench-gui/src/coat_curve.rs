@@ -120,4 +120,17 @@ mod tests {
         assert_eq!(sh.rows(), 2);
         assert_eq!(r.len(), 2);
     }
+
+    #[test]
+    fn curve_sheet_round_trip() {
+        let (mut l, mut t, mut r) = (vec![400.0, 512.5], vec![0.9, 1.0 / 3.0], vec![0.1, 0.2]);
+        let sh = CurveSheet {
+            l: &mut l,
+            t: &mut t,
+            r: &mut r,
+        };
+        let text = lensbench_gui_kit::widgets::sheet::table_text(&sh);
+        assert!(text.contains(&format!("\t{}\t", 1.0 / 3.0)), "全桁: {text}");
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&sh).unwrap();
+    }
 }

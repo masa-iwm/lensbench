@@ -1285,7 +1285,9 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
 #[path = "sheet_io.rs"]
 mod io;
 use io::{copy_text, paste};
-pub use io::{deliver_csv, kind_check, paste_plan, table_text, take_file_requests, FileReq};
+pub use io::{
+    deliver_csv, kind_check, paste_plan, round_trip_check, table_text, take_file_requests, FileReq,
+};
 
 #[path = "sheet_keys.rs"]
 mod keys;

@@ -115,6 +115,29 @@ pub fn paste_plan(sh: &dyn Sheet, text: &str, at: (usize, usize)) -> Plan {
     table_io::plan(&G(sh), text, at, None)
 }
 
+/// 表ごとの試験の確かめ: 表まるごとを見出しつきで写すと見出しつきと見え、貼り戻すと書くもの・一覧が 0 で、
+/// 変えられるセルの写した字はどれもそのセルに書ける（[`Sheet::check`] が受ける）こと。違えば何が違うかの文
+pub fn round_trip_check(sh: &dyn Sheet) -> Result<(), String> {
+    let t = table_text(sh);
+    let p = paste_plan(sh, &t, (0, 0));
+    if !p.by_name {
+        return Err(format!("headings not recognised:\n{t}"));
+    }
+    if !p.writes.is_empty() || !p.problems.is_empty() {
+        return Err(format!("{t}\n{p:?}"));
+    }
+    for r in 0..sh.rows() {
+        for c in 0..sh.cols() {
+            let cell = sh.cell(r, c);
+            if cell.ro.is_none() && !cell.text.is_empty() {
+                sh.check(r, c, &cell.text)
+                    .map_err(|e| format!("({r}, {c}) {:?}: {e}", cell.text))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 貼り付け: 段取りを作り、書けない値が無ければすぐ書く。あれば一覧を出して、残りを書くかを聞く
 pub(super) fn paste(st: &mut SheetState, sh: &dyn Sheet, out: &mut Out, text: &str) {
     let Some(at) = st.cur else { return };

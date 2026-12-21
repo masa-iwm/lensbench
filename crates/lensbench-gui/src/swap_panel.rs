@@ -1110,4 +1110,19 @@ mod tests {
         let d = put_row(&c, &row).unwrap();
         assert_eq!(elem_at(&d, 1).0.part_no(), "BCX-50");
     }
+
+    #[test]
+    fn swap_var_sheet_round_trip() {
+        let mut vars = vec![VarRow {
+            name: "air1.t".into(),
+            lo: "0".into(),
+            hi: "12.5".into(),
+        }];
+        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+            vars: &mut vars,
+            names: Vec::new(),
+            lo0: "0",
+        })
+        .unwrap();
+    }
 }
