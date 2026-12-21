@@ -30,7 +30,8 @@ pub fn hold_of(item: &UserItem) -> Option<f64> {
 /// 詳しい形の三角形の細かさ [mm]（面からのずれの許し）
 const DETAIL_TOL_MM: f64 = 0.2;
 
-/// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く）。
+/// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く。光軸を折る部品
+/// `fold` は [`step::fold_shell_poses`] の置き方で、保持径 `hold` が要る）。
 /// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）と、三角形の細かさより小さい球の面は除く。
 /// 壊れた STEP では truck が panic することがある（ノットの並び・許容差の検査の unwrap など）。読む所の panic は Err に、
 /// 殻を三角形にする所の panic はその殻を除くだけにする（[`no_panic`]。panic=abort の Web 版では受けられない）
@@ -38,12 +39,20 @@ const DETAIL_TOL_MM: f64 = 0.2;
 pub fn detail_of_step(
     text: &str,
     hold: Option<f64>,
+    fold: Option<lensbench_export::detail::Fold>,
 ) -> lensbench_core::Result<lensbench_export::detail::Detail> {
     use truck_meshalgo::prelude::*;
     use truck_stepio::r#in::Table;
     // 文字は 1 回だけ読み、置き方・単位・書き出しへの写しが同じ表を使う
     let file = step::StepFile::parse(text)?;
-    let poses = step::shell_poses(&file, hold)?;
+    // 光軸を折る部品は、系に置いた入る側の部品の座標に置く（保持する素子の径が要る）
+    let poses = match (fold, hold) {
+        (Some(f), Some(h)) => {
+            step::fold_shell_poses(&file, h, f == lensbench_export::detail::Fold::Reversed)?
+        }
+        (Some(_), None) => return Err("a folding part needs the held element's diameter".into()),
+        (None, _) => step::shell_poses(&file, hold)?,
+    };
     let all_poses = poses.clone();
     let upper_unit = file.unit_mm();
     let table = no_panic(|| Table::from_step(text))
@@ -148,12 +157,13 @@ fn sphere_radius(s: &truck_stepio::r#in::alias::Surface) -> Option<f64> {
 pub fn load_detail(
     path: &str,
     hold: Option<f64>,
+    fold: Option<lensbench_export::detail::Fold>,
 ) -> Option<std::sync::Arc<lensbench_export::detail::Detail>> {
     use lensbench_core::LockExt;
     use std::sync::{Arc, Mutex};
     type Entry = (
         String,
-        Option<f64>,
+        (Option<f64>, Option<lensbench_export::detail::Fold>),
         Option<std::time::SystemTime>,
         Option<Arc<lensbench_export::detail::Detail>>,
     );
@@ -162,7 +172,7 @@ pub fn load_detail(
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     {
         let mut m = MEMO.lock_ok();
-        if let Some(i) = m.iter().position(|e| e.0 == path && e.1 == hold) {
+        if let Some(i) = m.iter().position(|e| e.0 == path && e.1 == (hold, fold)) {
             let e = m.remove(i);
             if e.2 == mtime {
                 let d = e.3.clone();
@@ -174,11 +184,11 @@ pub fn load_detail(
     let d = lensbench_core::vfs::read(path)
         .ok()
         .and_then(|b| gunzip(b, 512 << 20).ok())
-        .and_then(|b| detail_of_step(&String::from_utf8_lossy(&b), hold).ok())
+        .and_then(|b| detail_of_step(&String::from_utf8_lossy(&b), hold, fold).ok())
         .map(Arc::new);
     let mut m = MEMO.lock_ok();
-    m.retain(|e| !(e.0 == path && e.1 == hold));
-    m.push((path.to_string(), hold, mtime, d.clone()));
+    m.retain(|e| !(e.0 == path && e.1 == (hold, fold)));
+    m.push((path.to_string(), (hold, fold), mtime, d.clone()));
     if m.len() > MEMO_MAX {
         let n = m.len() - MEMO_MAX;
         m.drain(..n);

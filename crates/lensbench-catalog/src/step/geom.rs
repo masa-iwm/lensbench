@@ -852,6 +852,38 @@ pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<su
     let Some((o, axis, x, z0)) = m.axes else {
         return Err("the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)".into());
     };
+    Ok(poses_at(f, k, add(o, scale(axis, z0)), x, axis))
+}
+
+/// 光軸を折る部品（[`measure::fold::measure_fold`]）の [`shell_poses`]: 部品の座標は、置いた入る側の部品の座標
+/// （z は入る光軸の向きで z = 折れる点の z が折れる点、y は出る光軸の側。lensbench-project の `fold_mech::place`）。
+/// `reversed` は出る側の口から入る置き方（`MechSpec::fold_swapped` の寸法の座標）。`hold` は保持する素子の径 [mm]
+pub(crate) fn fold_shell_poses(
+    f: &StepFile,
+    k: f64,
+    hold: f64,
+    reversed: bool,
+) -> Res<Vec<super::ShellPose>> {
+    // 丸めは品を測ったとき（`read_step_fold`）と同じ（fold.z を同じ値にする）
+    let (m, fp, d_out) = measure::fold::measure_fold(f, k, super::round6, hold)?
+        .ok_or("no folding form in the STEP for the held element")?;
+    let (Some((_, d_in, _, _)), Some(spec)) = (m.axes, m.frame) else {
+        return Err("the folding part's coordinates can't be found from the STEP".into());
+    };
+    let through = spec.fold.as_ref().is_some_and(|x| x.through);
+    // 入る光軸の向きと、出る光軸の向き（素通りの部品の reversed は向こうの口から入り、横の口から出る）
+    let (z, out, sp) = match (reversed, through) {
+        (false, _) => (d_in, d_out, spec),
+        (true, false) => (scale(d_out, -1.0), scale(d_in, -1.0), spec.fold_swapped()),
+        (true, true) => (scale(d_in, -1.0), d_out, spec.fold_swapped()),
+    };
+    let fz = sp.fold.map_or(0.0, |x| x.z);
+    let y = unit(sub(out, scale(z, dot(out, z)))).ok_or("the folding part's axes are parallel")?;
+    Ok(poses_at(f, k, sub(fp, scale(z, fz / k)), cross(y, z), z))
+}
+
+/// 部品の座標（STEP の座標の原点 `o`、局所の x 軸 `x`、z 軸 `axis`）への殻ごとの置き方（[`shell_poses`]）
+fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPose> {
     let y = cross(axis, x);
     let st = Step::new(f);
     let mut out = Vec::new();
@@ -869,17 +901,17 @@ pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<su
         }) else {
             continue;
         };
-        // p → k·B·(R p + t − o) − k·z0·e_z（B の行は x・y・axis）
+        // p → k·B·(R p + t − o)（B の行は x・y・axis）
         let mut mtx = [[0.0; 4]; 3];
         for (i, b) in [x, y, axis].into_iter().enumerate() {
             for (j, v) in mtx[i].iter_mut().take(3).enumerate() {
                 *v = k * (0..3).map(|l| b[l] * rg.r[l][j]).sum::<f64>();
             }
-            mtx[i][3] = k * dot(b, sub(rg.t, o)) - if i == 2 { k * z0 } else { 0.0 };
+            mtx[i][3] = k * dot(b, sub(rg.t, o));
         }
         out.push((shell, mtx));
     }
-    Ok(out)
+    out
 }
 
 trait SubSq {

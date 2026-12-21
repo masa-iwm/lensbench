@@ -11,7 +11,7 @@ const TUBE_BALL: &str = include_str!("data/tube_ball.stp");
 /// panic していた。球の面を除いて、ほかの形は描く
 #[test]
 fn sphere_smaller_than_the_tolerance_is_left_out() {
-    let d = lensbench_cad::detail::detail_of_step(TUBE_BALL, None).expect("三角形にできる");
+    let d = lensbench_cad::detail::detail_of_step(TUBE_BALL, None, None).expect("三角形にできる");
     // 管は全部残る（外径 5 mm。軸の向きは管の高さ 3.5 mm から、半球の残った平らな面 z = 10 mm まで）
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in d.tris.iter().flatten() {
@@ -58,8 +58,8 @@ fn division_far_outside_the_knots_ends() {
 #[test]
 fn panics_in_truck_drop_the_shell() {
     let ball = |text: &str| {
-        let d =
-            lensbench_cad::detail::detail_of_step(text, None).expect("半球の殻は三角形にできる");
+        let d = lensbench_cad::detail::detail_of_step(text, None, None)
+            .expect("半球の殻は三角形にできる");
         let z: Vec<f64> = d.tris.iter().flatten().map(|p| p[2]).collect();
         let (lo, hi) = (
             z.iter().copied().fold(f64::INFINITY, f64::min),

@@ -1046,7 +1046,7 @@
           "type": "string"
         },
         "step_flip": {
-          "description": "STEP の形を裏返して置く（部品を `reversed` で置いた。z → 長さ − z、y → −y）",
+          "description": "STEP の形を裏返して置く（部品を `reversed` で置いた。z → 長さ − z、y → −y）。光軸を折る部品（`fold_with`）の\n入る側の部品は裏返さず、出る口から入る置き方にする（STEP は入る側の部品だけが持つ）",
           "type": "boolean"
         },
         "surface": {

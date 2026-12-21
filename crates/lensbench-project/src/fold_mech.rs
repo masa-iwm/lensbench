@@ -26,8 +26,9 @@ pub(crate) fn no_after(spec: &crate::MechSpec, tag: &str) -> lensbench_core::Res
     Ok(())
 }
 
-/// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法。保持するブロックが系に無ければ
-/// 注意を足して None
+/// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法。詳しい形の STEP `step` は
+/// 入る側の部品が持つ（`step_flip` は裏返しでなく出る口から入る置き方。lensbench-export の `detail::Fold`）。保持するブロックが
+/// 系に無ければ注意を足して None
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn parts(
     s: &System,
@@ -35,6 +36,7 @@ pub(crate) fn parts(
     m: &crate::MechPlacement,
     spec: &crate::MechSpec,
     name: &str,
+    step: &str,
     tag: &str,
     map: &[crate::expand::SurfOrigin],
     warn: &mut Vec<String>,
@@ -83,6 +85,8 @@ pub(crate) fn parts(
     e.holds = held;
     a.fold_with = exit_name;
     e.fold_with = name.to_string();
+    a.step = step.to_string();
+    a.step_flip = m.reversed;
     Ok(Some([(a, spec.clone()), (e, exit)]))
 }
 

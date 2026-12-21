@@ -15,7 +15,7 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    match lensbench_cad::detail::detail_of_step(&text, hold) {
+    match lensbench_cad::detail::detail_of_step(&text, hold, None) {
         Ok(d) => println!("ok {} tris", d.tris.len()),
         Err(e) => println!("err {e}"),
     }

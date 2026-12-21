@@ -13,13 +13,13 @@ const MEET_REL: f64 = 1e-3;
 /// `hold` に合う）の軸 n に斜めの内壁の円柱の軸 d1 と、d1 を n に直交する面で写した軸 d2 が、素子の穴の軸の上の 1 点
 /// （折れる点）で交われば、素子の表（素子の穴が奥へ続かない側）から d1 の向きに入って d2 の向きに出る部品として、
 /// それぞれの軸で枠を測る。入る側の穴は折れる点の手前で、出る側の穴は折れる点の先で、それぞれ穴の半径の分を空ける
-/// （素子に当たる光の幅）。見つからなければ None
+/// （素子に当たる光の幅）。見つからなければ None。測った寸法と、折れる点・出る光軸の向き（STEP の座標。[`super::super::fold_shell_poses`]）
 pub(crate) fn measure_fold(
     f: &StepFile,
     k: f64,
     round: fn(f64) -> f64,
     hold: f64,
-) -> Res<Option<Measure>> {
+) -> Res<Option<(Measure, V3, V3)>> {
     let st = Step::new(f);
     let (geos, all) = load(&st);
     let cyls: Vec<(V3, V3, f64, &[V3])> = geos
@@ -106,7 +106,7 @@ pub(crate) fn measure_fold(
                 super::super::fmt(round(2.0 * re * k)),
                 super::super::fmt(mi.frame.as_ref().and_then(|f| f.fold.as_ref()).map_or(0.0, |f| f.z))
             );
-            return Ok(Some(mi));
+            return Ok(Some((mi, fp, d_out)));
         }
     }
     measure_split(&geos, &all, &cyls, k, round, hold)
@@ -258,7 +258,7 @@ fn measure_split(
     k: f64,
     round: fn(f64) -> f64,
     hold: f64,
-) -> Res<Option<Measure>> {
+) -> Res<Option<(Measure, V3, V3)>> {
     let ports: Vec<&(V3, V3, f64, &[V3])> = cyls
         .iter()
         .filter(|c| 2.0 * c.2 * k >= 0.5 * hold)
@@ -348,5 +348,5 @@ fn measure_split(
         super::super::fmt(m.frame.as_ref().and_then(|f| f.fold.as_ref()).map_or(0.0, |f| f.z)),
         super::super::fmt(fold_angle(&m))
     );
-    Ok(Some(m))
+    Ok(Some((m, fp, d_out)))
 }

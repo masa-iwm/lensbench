@@ -1335,6 +1335,10 @@ BS {id}: a BS placed with at can't be inside a decentered or tilted block, or on
 no DATA section in the STEP	STEP の DATA 部がありません
 no thickness along the circle axis in the STEP	STEP の円の軸の向きに厚みがありません
 the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)	STEP からマウント・機構部品の座標が決まりません（穴のある立体がありません）
+the folding part's coordinates can't be found from the STEP	STEP から光軸を折る部品の座標が決まりません
+no folding form in the STEP for the held element	STEP に、保持する光学素子で光軸を折る形がありません
+the folding part's axes are parallel	光軸を折る部品の入る軸と出る軸が平行です
+a folding part needs the held element's diameter	光軸を折る部品には保持する光学素子の径が要ります
 no points in the STEP	STEP に点がありません
 the STEP shape has no thickness	STEP の形に厚みがありません
 integer {i} is too large	整数 {i} が大きすぎます

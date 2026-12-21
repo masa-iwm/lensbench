@@ -85,7 +85,8 @@ pub struct MechPart {
     /// 部品の詳しい形の STEP（品の公式の STEP を取ったキャッシュのファイル）。描画で詳しい形を選ぶと使う
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub step: String,
-    /// STEP の形を裏返して置く（部品を `reversed` で置いた。z → 長さ − z、y → −y）
+    /// STEP の形を裏返して置く（部品を `reversed` で置いた。z → 長さ − z、y → −y）。光軸を折る部品（`fold_with`）の
+    /// 入る側の部品は裏返さず、出る口から入る置き方にする（STEP は入る側の部品だけが持つ）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub step_flip: bool,
     /// 保持する素子の面（系の面の番号）。はみ出し・保持径の確認に使う

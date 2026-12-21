@@ -470,10 +470,14 @@ pub struct MechShape {
     pub rings: Vec<[f64; 4]>,
     /// 外側が角（外側の半径は正方形の一辺の半分、辺は局所の x・y 軸に沿う）
     pub square: bool,
-    /// 詳しい形の STEP のファイルと、裏返して置くか（[`crate::detail`]）
+    /// 詳しい形の STEP のファイルと、裏返して置くか（[`crate::detail`]。光軸を折る部品は裏返さず `fold` で置く）
     pub step: Option<(String, bool)>,
     /// 保持径 [mm]（詳しい形の STEP の光軸の手がかり。[`crate::detail::DetailSource::load`]）。None は保持径の無い部品
     pub hold: Option<f64>,
+    /// 光軸を折る部品の詳しい形の置き方（STEP は入る側の部品が持つ）。None は同軸の部品
+    pub fold: Option<crate::detail::Fold>,
+    /// 光軸を折る部品の、もう一方の枝の名前（`MechPart::fold_with`）。詳しい形を描いた枝の対の枝は描かない
+    pub fold_with: String,
 }
 
 impl RayPath {
@@ -1087,13 +1091,21 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     for p in &s.mechanics {
         let (o, r) = p.frame(s)?;
         let j = p.surface.min(maps.len() - 1);
+        // 光軸を折る部品の step_flip は出る口から入る置き方（裏返しでない）
+        let fold = (!p.fold_with.is_empty()).then_some(if p.step_flip {
+            crate::detail::Fold::Reversed
+        } else {
+            crate::detail::Fold::Entering
+        });
         mechs.push(MechShape {
             name: p.name.clone(),
             frame: maps[j].1.frame(Frame { o, r }),
             rings: p.profile(),
             square: p.square,
-            step: (!p.step.is_empty()).then(|| (p.step.clone(), p.step_flip)),
+            step: (!p.step.is_empty()).then(|| (p.step.clone(), p.step_flip && fold.is_none())),
             hold: (p.hold_radius > 0.0).then_some(2.0 * p.hold_radius),
+            fold,
+            fold_with: p.fold_with.clone(),
         });
     }
     let ports = s

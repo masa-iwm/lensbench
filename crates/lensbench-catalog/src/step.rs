@@ -60,7 +60,18 @@ pub fn shell_poses(f: &StepFile, hold: Option<f64>) -> lensbench_core::Result<Ve
     geom::shell_poses(f, f.unit_mm(), hold)
 }
 
-fn round6(x: f64) -> f64 {
+/// 光軸を折る部品（[`read_step_fold`] で測れる品）の [`shell_poses`]。部品の座標は、系に置いた入る側の部品の座標
+/// （z は入る光軸の向きで、折れる点が `fold.z`、y は出る光軸の側）。`reversed` は出る側の口から入る置き方（部品を
+/// `reversed` で置いた）。`hold` は保持する素子の径 [mm]
+pub fn fold_shell_poses(
+    f: &StepFile,
+    hold: f64,
+    reversed: bool,
+) -> lensbench_core::Result<Vec<ShellPose>> {
+    geom::fold_shell_poses(f, f.unit_mm(), hold, reversed)
+}
+
+pub(crate) fn round6(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
 }
 
@@ -88,7 +99,7 @@ pub fn read_step(text: &str, hold: Option<f64>) -> lensbench_core::Result<StepSi
 pub fn read_step_fold(text: &str, hold: f64) -> lensbench_core::Result<StepSize> {
     let f = StepFile::parse(text)?;
     let k = f.unit_mm();
-    let m = geom::measure::fold::measure_fold(&f, k, round6, hold)?.ok_or_else(|| {
+    let (m, ..) = geom::measure::fold::measure_fold(&f, k, round6, hold)?.ok_or_else(|| {
         lensbench_core::Error::from(format!(
             "no folding form for the element of diameter {hold} mm (an oblique bore fitting it, and two bore axes mirrored about it meeting on its axis; or, for a cube splitting the light, two perpendicular port axes meeting on a 45 deg element face)"
         ))

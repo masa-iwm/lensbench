@@ -248,3 +248,71 @@ fn splitting_cube_is_measured_with_its_through_axis() {
         assert_eq!(e, [(6.0, 15.0, 12.0)], "{fold:?}");
     }
 }
+
+/// 置き方 `m`（STEP の座標 → 部品の座標）で点を写す
+fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
+    let mut q = [0.0; 3];
+    for (i, r) in m.iter().enumerate() {
+        q[i] = r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
+    }
+    q
+}
+
+fn near(a: [f64; 3], b: [f64; 3]) -> bool {
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+}
+
+/// 光軸を折る部品の STEP は、系に置いた入る側の部品の座標に置く: z は入る光軸の向きで折れる点が fold.z、y は出る光軸の側。
+/// reversed は出る口から入る（z は出る口から折れる点へ、折れる点は出る側の筒の長さ）
+#[test]
+fn folding_mount_step_is_placed_on_the_entering_axis() {
+    let text = mount();
+    let f = lensbench_step::StepFile::parse(&text).unwrap();
+    let fold = lensbench_catalog::step::read_step_fold(&text, 25.4)
+        .unwrap()
+        .frame
+        .unwrap();
+    let (zf, le) = (
+        fold.fold.as_ref().unwrap().z,
+        fold.fold_swapped().fold.unwrap().z,
+    );
+    let p = lensbench_catalog::step::fold_shell_poses(&f, 25.4, false).unwrap();
+    assert_eq!(p.len(), 1);
+    let m = &p[0].1;
+    // 折れる点（原点）・入る口（z の負）・出る口（y の正）
+    assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, zf]), "{m:?}");
+    assert!(
+        near(apply(m, [0.0, 0.0, -10.0]), [0.0, 0.0, zf - 10.0]),
+        "{m:?}"
+    );
+    assert!(near(apply(m, [0.0, 10.0, 0.0]), [0.0, 10.0, zf]), "{m:?}");
+    let r = lensbench_catalog::step::fold_shell_poses(&f, 25.4, true).unwrap();
+    let m = &r[0].1;
+    assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, le]), "{m:?}");
+    assert!(
+        near(apply(m, [0.0, 10.0, 0.0]), [0.0, 0.0, le - 10.0]),
+        "{m:?}"
+    );
+    assert!(near(apply(m, [0.0, 0.0, -10.0]), [0.0, 10.0, le]), "{m:?}");
+    // 回転は鏡映にならない
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    assert!((det - 1.0).abs() < 1e-9, "{det}");
+}
+
+/// 光を分けるキューブ: 入る口（z の正）から素通りの軸の向きが z、横の口が y。reversed は向こうの口から入り、横の口は y のまま
+#[test]
+fn splitting_cube_step_is_placed_on_the_through_axis() {
+    let text = cube(false);
+    let f = lensbench_step::StepFile::parse(&text).unwrap();
+    let p = lensbench_catalog::step::fold_shell_poses(&f, 20.0, false).unwrap();
+    let m = &p[0].1;
+    assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, 15.0]), "{m:?}");
+    assert!(near(apply(m, [0.0, 0.0, 13.0]), [0.0, 0.0, 2.0]), "{m:?}");
+    assert!(near(apply(m, [0.0, 13.0, 0.0]), [0.0, 13.0, 15.0]), "{m:?}");
+    let r = lensbench_catalog::step::fold_shell_poses(&f, 20.0, true).unwrap();
+    let m = &r[0].1;
+    assert!(near(apply(m, [0.0, 0.0, -13.0]), [0.0, 0.0, 2.0]), "{m:?}");
+    assert!(near(apply(m, [0.0, 13.0, 0.0]), [0.0, 13.0, 15.0]), "{m:?}");
+}

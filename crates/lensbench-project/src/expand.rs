@@ -1089,12 +1089,12 @@ pub(crate) fn place_mechanics(
         }
         // 光軸を折る部品: 保持する素子に入る光軸と出る光軸に沿う 2 つの部品
         if spec.fold.is_some() {
-            let Some(two) =
-                crate::fold_mech::parts(s, &p.blocks, m, &spec, &name, &tag, map, warn)?
+            let Some(two) = crate::fold_mech::parts(
+                s, &p.blocks, m, &spec, &name, &step_file, &tag, map, warn,
+            )?
             else {
                 continue;
             };
-            // 詳しい形の STEP は置かない（STEP の置き方の測りが同軸の部品の座標だけ）
             for (part, sp) in two {
                 fins.extend(crate::finish::mech(&part.name, m));
                 out.push(part);

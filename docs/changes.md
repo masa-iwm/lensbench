@@ -14,6 +14,11 @@
   入る凸の面・縁で当たる凹の面の部品は、矢高の分だけ位置が変わる。裏返した部品（`reversed`）の座は、光学素子の後ろの面が当たる
   座になる（`MechSpec::flipped` は厚みを取らない）
 
+### Rust の API
+- 機構部品の詳しい形の読み手 `lensbench_export::detail::DetailSource::load`（と `Details::load`、閉包の形）に、光軸を折る部品の
+  置き方 `fold: Option<detail::Fold>` を足した（同軸の部品は `None`）。`lensbench_cad::detail::detail_of_step`・`load_detail` も同じ。
+  `lensbench_export::scene::MechShape` に欄 `fold`・`fold_with` が増えた（光軸を折る部品の置き方と対の枝の名前。同軸の部品は `None`・空）
+
 ## v0.26.0 の後・v0.27.0 まで
 
 - カタログのプリズム（`source` のあるプリズムのブロック）は、ブロックに `mode` を書かなければ品に書いた `mode` で置く（前は品の `mode` を

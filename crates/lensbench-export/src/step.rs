@@ -63,14 +63,14 @@ fn embed_mech(
     details: &crate::detail::Details,
     notes: &mut Vec<String>,
 ) -> Option<Vec<usize>> {
-    let (file, flip) = m.step.as_ref()?;
-    let d = details.load(file, m.hold)?;
+    let flip = m.step.as_ref()?.1;
+    let d = details.of(m)?;
     let src = d.step.as_ref()?;
     let ents = &*src.file;
     // 部品の座標 → 大域: 裏返しは x 軸のまわりの 180°（z → 長さ − z）
     let len = m.rings.iter().map(|q| q[1]).fold(0.0, f64::max);
     let fr = &m.frame;
-    let (r, o) = if *flip {
+    let (r, o) = if flip {
         let mut r = fr.r;
         for row in r.iter_mut() {
             row[1] = -row[1];
@@ -1078,7 +1078,12 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
         });
         rep.solids += 1;
     }
-    for m in &sc.mechs {
+    // 詳しい形を描く光軸を折る部品の対の枝は書かない
+    let hidden = o.mech_detail.as_ref().map(|d| d.hidden(&sc.mechs));
+    for (k, m) in sc.mechs.iter().enumerate() {
+        if hidden.as_ref().is_some_and(|h| h[k]) {
+            continue;
+        }
         if let Some(src) = &o.mech_detail {
             if let Some(v) = embed_mech(&mut e, m, src, &mut rep.notes) {
                 rep.mechs += v.len();

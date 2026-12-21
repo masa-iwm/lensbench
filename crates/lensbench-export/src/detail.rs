@@ -16,15 +16,27 @@ pub struct Detail {
     pub step: Option<crate::step_embed::StepSource>,
 }
 
-/// 詳しい形の読み手: STEP のファイルと保持径の手がかり [mm]（部品の保持径。品を測ったときと同じ光軸で置くため。
-/// lensbench-catalog の `step::read_step`）→ 詳しい形（読めなければ None）
-pub trait DetailSource: Send + Sync {
-    fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>>;
+/// 光軸を折る部品（`MechPart::fold_with`）の詳しい形の置き方。部品の座標は系に置いた入る側の部品の座標
+/// （lensbench-catalog の `step::fold_shell_poses`）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Fold {
+    /// 品の入る口から入る
+    Entering,
+    /// 出る口から入る（部品を `reversed` で置いた）
+    Reversed,
 }
 
-impl<F: Fn(&str, Option<f64>) -> Option<Arc<Detail>> + Send + Sync> DetailSource for F {
-    fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>> {
-        self(path, hold)
+/// 詳しい形の読み手: STEP のファイルと保持径の手がかり [mm]（部品の保持径。品を測ったときと同じ光軸で置くため。
+/// lensbench-catalog の `step::read_step`）と、光軸を折る部品の置き方（None は同軸の部品）→ 詳しい形（読めなければ None）
+pub trait DetailSource: Send + Sync {
+    fn load(&self, path: &str, hold: Option<f64>, fold: Option<Fold>) -> Option<Arc<Detail>>;
+}
+
+impl<F: Fn(&str, Option<f64>, Option<Fold>) -> Option<Arc<Detail>> + Send + Sync> DetailSource
+    for F
+{
+    fn load(&self, path: &str, hold: Option<f64>, fold: Option<Fold>) -> Option<Arc<Detail>> {
+        self(path, hold, fold)
     }
 }
 
@@ -37,12 +49,30 @@ impl Details {
         Details(Arc::new(src))
     }
 
-    /// STEP のファイルの詳しい形（空のパス・読めなければ None。`hold` は [`DetailSource::load`]）
-    pub fn load(&self, path: &str, hold: Option<f64>) -> Option<Arc<Detail>> {
+    /// STEP のファイルの詳しい形（空のパス・読めなければ None。`hold`・`fold` は [`DetailSource::load`]）
+    pub fn load(&self, path: &str, hold: Option<f64>, fold: Option<Fold>) -> Option<Arc<Detail>> {
         if path.is_empty() {
             return None;
         }
-        self.0.load(path, hold)
+        self.0.load(path, hold, fold)
+    }
+
+    /// 機構部品の詳しい形（[`Details::load`]。STEP の無い部品・読めなければ None）
+    pub fn of(&self, m: &crate::scene::MechShape) -> Option<Arc<Detail>> {
+        let (path, _) = m.step.as_ref()?;
+        self.load(path, m.hold, m.fold)
+    }
+
+    /// 部品ごとに、簡易外形を描かないか: 詳しい形を描く光軸を折る部品の対の枝（その形は詳しい形に入っている）
+    pub fn hidden(&self, ms: &[crate::scene::MechShape]) -> Vec<bool> {
+        let shown: std::collections::HashSet<&str> = ms
+            .iter()
+            .filter(|m| m.fold.is_some() && self.of(m).is_some())
+            .map(|m| m.name.as_str())
+            .collect();
+        ms.iter()
+            .map(|m| m.step.is_none() && shown.contains(m.fold_with.as_str()))
+            .collect()
     }
 }
 

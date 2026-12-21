@@ -328,12 +328,8 @@ fn tube(m: &mut Mesh, pts: &[V3], r: f64) {
 /// 機構部品の網: 輪ごとに外側（円柱か、角なら正方形の柱）・内側の円柱の面と両端の輪の面
 fn mech_mesh(m: &MechShape, o: &Options3D) -> Mesh {
     if let Some(src) = &o.mech_detail {
-        if let Some(d) = m
-            .step
-            .as_ref()
-            .and_then(|(f, flip)| Some((src.load(f, m.hold)?, *flip)))
-        {
-            return detail_mesh(m, &d.0, d.1);
+        if let Some(d) = src.of(m) {
+            return detail_mesh(m, &d, m.step.as_ref().is_some_and(|s| s.1));
         }
     }
     let mut out = Mesh::new(&m.name, MeshKind::Mech, Rgb(150, 140, 128));
@@ -497,7 +493,15 @@ pub fn meshes(sc: &Scene, o: &Options3D, tube_r: Option<f64>) -> Vec<Mesh> {
         );
         v.push(m);
     }
-    v.extend(sc.mechs.iter().map(|m| mech_mesh(m, o)));
+    // 詳しい形を描く光軸を折る部品の対の枝は描かない
+    let hidden = o.mech_detail.as_ref().map(|d| d.hidden(&sc.mechs));
+    v.extend(
+        sc.mechs
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !hidden.as_ref().is_some_and(|h| h[*k]))
+            .map(|(_, m)| mech_mesh(m, o)),
+    );
     // 光線は色ごとに 1 つの網
     let mut groups: Vec<((usize, bool), Mesh)> = Vec::new();
     for r in &sc.rays {
