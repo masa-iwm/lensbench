@@ -540,55 +540,16 @@ impl Core {
             ui.weak(tr("Open a system to analyze it."));
             return;
         }
-        let nf = self.n_fields();
-        let waves = self.waves_um();
-        let fields = self.field_labels();
         let before = cfg.clone();
         let mut rerun = false;
         ui.horizontal_wrapped(|ui| {
             Self::analysis_picker(ui, id, cfg);
-            // 視野・波長の 2 つの選択は 1 つの塊なので、行の残りに入らなければ先に折り返す（塊の中で折り返すと右が切れる）
-            let need = lensbench_gui_kit::widgets::combos_width(ui, 2, 60.0);
-            lensbench_gui_kit::widgets::wrap_before(ui, need);
-            ui.add_enabled_ui(layout::takes_sel(&cfg.cmd), |ui| {
-                let fname = |i: usize| match fields.get(i - 1) {
-                    Some(f) => trf("Field {} {}", &[&i, f]),
-                    None => trf("Field {}", &[&i]),
-                };
-                egui::ComboBox::from_id_salt(("field", id))
-                    .selected_text(if cfg.field == 0 {
-                        tr("All fields").to_string()
-                    } else {
-                        fname(cfg.field)
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut cfg.field, 0, tr("All fields"));
-                        for i in 1..=nf {
-                            ui.selectable_value(&mut cfg.field, i, fname(i));
-                        }
-                    }).response.accessible_name(tr("Field"));
-                let wname = |i: usize| match waves.get(i - 1) {
-                    Some(w) => trf("Wave {} {} µm", &[&i, &fmt_num(*w)]),
-                    None => trf("Wave {}", &[&i]),
-                };
-                egui::ComboBox::from_id_salt(("wave", id))
-                    .selected_text(if cfg.wave == 0 {
-                        tr("Polychromatic").to_string()
-                    } else {
-                        wname(cfg.wave)
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut cfg.wave, 0, tr("Polychromatic"));
-                        for i in 1..=waves.len() {
-                            let w = waves[i - 1];
-                            ui.selectable_value(
-                                &mut cfg.wave,
-                                i,
-                                RichText::new(wname(i)).color(theme::wave_color(w)),
-                            );
-                        }
-                    }).response.accessible_name(tr("Wavelength"));
-            });
+            // 視野・波長（留める・帯に従う）は 1 つの塊なので、行の残りに入らなければ先に折り返す（塊の中で折り返すと右が切れる）
+            if layout::takes_sel(&cfg.cmd) {
+                let need = lensbench_gui_kit::widgets::combos_width(ui, 2, 60.0);
+                lensbench_gui_kit::widgets::wrap_before(ui, need);
+                rerun |= self.pin_ui(ui, id, cfg);
+            }
             ui.checkbox(&mut cfg.live, tr("Auto"))
                 .on_hover_text(tr("Recompute when the system changes"));
             // 比べる相手（ほかの文書が開いているときだけ。相手を閉じたら無しに戻す）
@@ -652,8 +613,7 @@ impl Core {
         // 設定を変えたら計算し直す（追加の引数は Enter か計算ボタン）
         if rerun
             || cfg.cmd != before.cmd
-            || cfg.field != before.field
-            || cfg.wave != before.wave
+            || cfg.pin != before.pin
             || (cfg.view != before.view
                 && (cfg.cmd == "spot" || crate::figures::needs_figure_params(&cfg.cmd)))
             || (cfg.cmd == "spot" && cfg.compare.is_some() != before.compare.is_some())

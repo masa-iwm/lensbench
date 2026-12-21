@@ -172,7 +172,7 @@ impl Core {
     pub(super) fn heavy_fft(&self, id: u64, cfg: &AnaCfg) -> bool {
         // 利用者の格子がもう粗ければ下書きは作らない（普通の重い解析として止まってから回す）
         let coarsens = || {
-            Self::analysis_params(cfg, self.cutoff())
+            Self::analysis_params(cfg, self.ana_conds(cfg), self.cutoff())
                 .ok()
                 .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?, self.full_result(id)))
                 .is_some()

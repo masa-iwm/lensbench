@@ -12,6 +12,7 @@ use super::*;
 use egui_kittest::kittest::by;
 
 mod combo_tools;
+mod conditions;
 mod devices;
 mod file_menu;
 mod new_fields;

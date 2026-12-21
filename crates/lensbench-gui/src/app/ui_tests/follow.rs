@@ -116,7 +116,7 @@ fn gui_open_shows_the_asked_panel() {
         panic!("no spot panel")
     };
     assert_eq!(a.args.get("rings").map(String::as_str), Some("3"));
-    assert_eq!(a.field, 2);
+    assert_eq!(a.pin.map(|c| c.field), Some(2));
     assert_eq!(a.extra, r#"{"extra_thing":{"a":1}}"#);
     // 解析でないパネルに params は誤り
     let e = lensbench_engine::global()

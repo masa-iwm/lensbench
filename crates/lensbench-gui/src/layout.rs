@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use lensbench_gui_kit::i18n::{n_, tr};
 
+pub(crate) use lensbench_docedit::conditions::Conds;
+
 /// 解析の種類（serve の analyze の cmd）、表示名、視野・波長を選べるか
 pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("spot", n_("Spot"), true),
@@ -245,10 +247,9 @@ pub(crate) enum View {
 #[serde(default)]
 pub(crate) struct AnaCfg {
     pub cmd: String,
-    /// 0 は全視野
-    pub field: usize,
-    /// 0 は多色
-    pub wave: usize,
+    /// 留めた視野・波長（None は条件の帯に従う、[`lensbench_docedit::conditions::effective`]）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin: Option<Conds>,
     /// 追加の引数（JSON のオブジェクト。欄の値より後に当てる、上級者向け）
     pub extra: String,
     /// 引数の欄の値（名前 → 文字列。空の欄は持たない）
@@ -271,8 +272,7 @@ impl Default for AnaCfg {
     fn default() -> Self {
         AnaCfg {
             cmd: "spot".into(),
-            field: 0,
-            wave: 0,
+            pin: None,
             extra: String::new(),
             args: BTreeMap::new(),
             sensor: BTreeMap::new(),
@@ -303,13 +303,18 @@ pub(crate) fn set_params(cfg: &mut AnaCfg, m: &serde_json::Map<String, serde_jso
     let sel = takes_sel(&cfg.cmd);
     cfg.args.clear();
     cfg.sensor.clear();
-    (cfg.field, cfg.wave) = (0, 0);
+    cfg.pin = None;
     let mut extra = serde_json::Map::new();
     for (k, v) in m {
         let n = |v: &Value| v.as_u64().map(|x| x as usize);
+        // 視野・波長を与えたら留める（与えなければ帯に従う）
         match (k.as_str(), v) {
-            ("field", v) if sel && n(v).is_some() => cfg.field = n(v).unwrap_or(0),
-            ("wave", v) if sel && n(v).is_some() => cfg.wave = n(v).unwrap_or(0),
+            ("field", v) if sel && n(v).is_some() => {
+                cfg.pin.get_or_insert_with(Conds::default).field = n(v).unwrap_or(0)
+            }
+            ("wave", v) if sel && n(v).is_some() => {
+                cfg.pin.get_or_insert_with(Conds::default).wave = n(v).unwrap_or(0)
+            }
             (_, Value::Object(_)) => {
                 extra.insert(k.clone(), v.clone());
             }

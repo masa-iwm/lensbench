@@ -2777,3 +2777,6 @@ Save table as CSV…	表を CSV で保存…
 Load CSV…	CSV を開く…
 Rows and columns are matched by name, as when pasting with headings	見出しつきの貼り付けと同じく、行と列を名前で合わせます
 save the CSV as UTF-8	CSV は UTF-8 で保存してください
+Conditions	条件
+Pin: keep this panel's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、このパネルの視野と波長を持つ
+Pin the field and wavelength	視野と波長を留める

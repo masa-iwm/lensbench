@@ -195,7 +195,7 @@ impl Core {
     }
 
     /// 印刷の見出し: 系・視野・波長・変えた設定
-    fn print_doc(&self, cfg: &AnaCfg) -> PrintDoc {
+    pub(super) fn print_doc(&self, cfg: &AnaCfg) -> PrintDoc {
         let mut lines = Vec::new();
         let name = self
             .d
@@ -220,15 +220,16 @@ impl Core {
             lines.push((tr("System").to_string(), sys));
         }
         if layout::takes_sel(&cfg.cmd) {
-            let f = if cfg.field == 0 {
+            let c = self.ana_conds(cfg);
+            let f = if c.field == 0 {
                 tr("All fields").to_string()
             } else {
-                trf("Field {}", &[&cfg.field])
+                trf("Field {}", &[&c.field])
             };
-            let w = if cfg.wave == 0 {
+            let w = if c.wave == 0 {
                 tr("Polychromatic").to_string()
             } else {
-                trf("Wave {}", &[&cfg.wave])
+                trf("Wave {}", &[&c.wave])
             };
             lines.push((tr("Field / wavelength").to_string(), format!("{f} · {w}")));
         }
@@ -289,18 +290,18 @@ pub(crate) fn apply_preset(cfg: &mut AnaCfg, p: &AnaPreset) {
     cfg.args_open = open;
 }
 
-/// 設定のファイルの中身（解析に渡す設定の JSON。図のために足す引数は入れない）
+/// 設定のファイルの中身（解析に渡す設定の JSON。図のために足す引数は入れない）。視野・波長は留めたときだけ書く
 pub(crate) fn settings_json(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<String, String> {
     let mut c = cfg.clone();
     c.view = View::Table;
-    let mut v = Core::analysis_params(&c, cutoff)?;
+    let mut v = Core::analysis_params(&c, cfg.pin.unwrap_or_default(), cutoff)?;
     if let Some(m) = v.as_object_mut() {
         m.remove("cmd");
     }
     Ok(serde_json::to_string_pretty(&v).unwrap_or_default() + "\n")
 }
 
-/// 設定のファイルを窓に読む: 欄のある鍵は欄に、視野・波長は上の選択に、ほかは「詳細（追加の引数の JSON）」に
+/// 設定のファイルを窓に読む: 欄のある鍵は欄に、視野・波長は留めた値に（無ければ帯に従う）、ほかは「詳細（追加の引数の JSON）」に
 pub(crate) fn load_settings_json(cfg: &mut AnaCfg, text: &str) -> Result<(), String> {
     let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let Value::Object(m) = v else {
@@ -310,11 +311,13 @@ pub(crate) fn load_settings_json(cfg: &mut AnaCfg, text: &str) -> Result<(), Str
     let sel = layout::takes_sel(&cfg.cmd);
     let mut args = std::collections::BTreeMap::new();
     let mut extra = Map::new();
-    let (mut field, mut wave) = (0, 0);
+    let mut pin: Option<lensbench_docedit::conditions::Conds> = None;
     for (k, x) in m {
         match (k.as_str(), x.as_u64()) {
-            ("field", Some(n)) if sel => field = n as usize,
-            ("wave", Some(n)) if sel => wave = n as usize,
+            ("field", Some(n)) if sel => {
+                pin.get_or_insert_with(Default::default).field = n as usize
+            }
+            ("wave", Some(n)) if sel => pin.get_or_insert_with(Default::default).wave = n as usize,
             _ => match specs.iter().find(|s| s.name == k) {
                 Some(s) if !x.is_object() && s.ty != "json" => {
                     let t = argform::value_text(&x);
@@ -330,8 +333,7 @@ pub(crate) fn load_settings_json(cfg: &mut AnaCfg, text: &str) -> Result<(), Str
     }
     cfg.args = args;
     cfg.sensor.clear();
-    cfg.field = field;
-    cfg.wave = wave;
+    cfg.pin = pin;
     cfg.extra = if extra.is_empty() {
         String::new()
     } else {
@@ -370,18 +372,17 @@ mod tests {
     fn settings_file_round_trip() {
         let _g = crate::serve_lock();
         let mut a = AnaCfg::new("spot");
-        a.field = 2;
-        a.wave = 1;
+        a.pin = Some(lensbench_docedit::conditions::Conds { field: 2, wave: 1 });
         a.args.insert("rings".into(), "5".into());
         let t = settings_json(&a, None).unwrap();
         let v: Value = serde_json::from_str(&t).unwrap();
         assert_eq!(v, json!({"field": 2, "wave": 1, "rings": 5}));
         let mut b = AnaCfg::new("spot");
         load_settings_json(&mut b, &t).unwrap();
-        assert_eq!((b.field, b.wave), (2, 1));
+        assert_eq!(b.pin.map(|c| (c.field, c.wave)), Some((2, 1)));
         assert_eq!(b.args.get("rings").map(String::as_str), Some("5"));
         load_settings_json(&mut b, r#"{"rings": 3, "zzz": [1, 2]}"#).unwrap();
-        assert_eq!(b.field, 0);
+        assert_eq!(b.pin, None);
         assert_eq!(b.extra, r#"{"zzz":[1,2]}"#);
         assert!(load_settings_json(&mut b, "[1]").is_err());
     }

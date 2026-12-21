@@ -4,6 +4,7 @@
 mod bar_edit;
 mod beam_doc;
 mod canon;
+mod conditions;
 mod doc_edit;
 mod doc_look;
 mod doc_open;

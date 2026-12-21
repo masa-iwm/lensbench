@@ -239,8 +239,7 @@ impl App {
                 (Some(id), Kind::Analysis(a)) if set => {
                     for (_, p) in self.c.d.lay.dock.iter_all_tabs_mut() {
                         if let (true, Kind::Analysis(cfg)) = (p.id == id, &mut p.kind) {
-                            cfg.field = a.field;
-                            cfg.wave = a.wave;
+                            cfg.pin = a.pin;
                             cfg.args = a.args.clone();
                             cfg.extra = a.extra.clone();
                             cfg.sensor.clear();

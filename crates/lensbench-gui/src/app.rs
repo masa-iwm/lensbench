@@ -23,6 +23,7 @@ mod msg;
 mod narrow;
 mod panel_msgs;
 use msg::Msg;
+mod cond_bar;
 mod open_doc;
 mod panels;
 mod record;
@@ -84,7 +85,7 @@ use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
 use crate::combo_doc::Snap;
 use crate::json_view::{self, fmt_num};
-use crate::layout::{self, AnaCfg, Kind, Layout, OsWin, Pane, Preset, View};
+use crate::layout::{self, AnaCfg, Conds, Kind, Layout, OsWin, Pane, Preset, View};
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
 use crate::plots::{self, SpotRays, SysInfo};
 use crate::tour::{Args, Step, Tour};
@@ -186,98 +187,8 @@ impl Default for Settings {
     }
 }
 
-/// 次に開いたときに戻す、開いていた文書と画面の様子（好みの [`Settings`] と分ける）。
-/// 保存するときだけ今の文書と画面から作る（毎フレーム写さない）
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Session {
-    #[serde(with = "crate::combo_doc::stored_mark")]
-    pub combo: crate::combo_doc::DocMark,
-    /// 今の並び
-    pub layout: Option<Layout>,
-    /// 系のパネルで見るパラメータ（3.t、G1.shift など）
-    pub params: Vec<String>,
-    /// レイアウト図の見る面
-    pub view_plane: ViewPlane,
-    /// レンズデータの表をブロックごとに折りたたむ表示（false はブロックに入って中を見る表示）
-    pub ld_tree: bool,
-    /// レンズデータの表の下に詳細設定（開口・傾き偏心・形のデータ・ブロックの設定）を出す
-    pub ld_detail: bool,
-    /// レンズデータの表を面単位で選ぶ（ブロックを自動で選ばない）
-    pub ld_by_surface: bool,
-    /// 最適化・公差・差し替え・ズームのパネルの設定（serve と同じ形。次に開いたときも残す）
-    pub panels: Value,
-    /// ほかのタブの文書の様子（タブの並び。前の版の設定には無い）
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub others: Vec<Session>,
-    /// 今のタブの位置（ほかのタブの間の。0 は先頭）
-    #[serde(skip_serializing_if = "is_zero")]
-    pub at: usize,
-    /// 文書の保存先（Ctrl+S の書き先。タブの名前）
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub doc_path: Option<String>,
-    /// 保存先の無い組合せを作った元のファイル（.zmx。タブの名前）
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub doc_from: Option<String>,
-    /// 最後に保存した・開いた組合せ（戻した文書の変更の印。今の組合せと同じなら印なし）
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        with = "crate::combo_doc::stored_mark::opt"
-    )]
-    pub saved: Option<crate::combo_doc::DocMark>,
-}
-
-fn is_zero(n: &usize) -> bool {
-    *n == 0
-}
-
-impl Default for Session {
-    fn default() -> Self {
-        Session {
-            combo: crate::combo_doc::ComboDoc::default().mark_ref(),
-            layout: None,
-            params: Vec::new(),
-            view_plane: ViewPlane::Yz,
-            // 既定は折りたたみ表示で全部開く（曲率半径・硝材がすぐ見える）
-            ld_tree: true,
-            ld_detail: false,
-            ld_by_surface: false,
-            panels: Value::Null,
-            others: Vec::new(),
-            at: 0,
-            doc_path: None,
-            doc_from: None,
-            saved: None,
-        }
-    }
-}
-
-impl Session {
-    /// 読んだ組合せの相対パスを、設定のフォルダから戻す（ポータブル・--settings のとき）
-    fn resolve_paths(&mut self) {
-        if let Some(b) = crate::portable::base() {
-            self.map_combo_paths(&|p: &str| crate::portable::from_stored(p, b));
-        }
-    }
-
-    /// 組合せのパスを書き換える（ほかのタブの文書も）
-    fn map_combo_paths(&mut self, f: &dyn Fn(&str) -> String) {
-        self.combo.map_paths(f);
-        if let Some(c) = &mut self.saved {
-            c.map_paths(f);
-        }
-        for p in [&mut self.doc_path, &mut self.doc_from]
-            .into_iter()
-            .flatten()
-        {
-            *p = f(p);
-        }
-        for o in &mut self.others {
-            o.map_combo_paths(f);
-        }
-    }
-}
+mod session;
+pub(crate) use session::Session;
 
 /// 保存先での [`Session`] の鍵（好みは eframe::APP_KEY）
 const SESSION_KEY: &str = "lensbench_session";
@@ -683,16 +594,16 @@ impl Core {
         (f > 0.0 && um > 0.0).then(|| 1.0 / (um * 1e-3 * f))
     }
 
-    /// 解析の params（cmd・視野・波長と、追加の引数の JSON。図に要る引数も足す）
-    fn analysis_params(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Value, String> {
+    /// 解析の params（cmd・視野・波長 c と、追加の引数の JSON。図に要る引数も足す）
+    fn analysis_params(cfg: &AnaCfg, c: Conds, cutoff: Option<f64>) -> Result<Value, String> {
         let mut m = Map::new();
         m.insert("cmd".into(), json!(cfg.cmd));
         if layout::takes_sel(&cfg.cmd) {
-            if cfg.field > 0 {
-                m.insert("field".into(), json!(cfg.field));
+            if c.field > 0 {
+                m.insert("field".into(), json!(c.field));
             }
-            if cfg.wave > 0 {
-                m.insert("wave".into(), json!(cfg.wave));
+            if c.wave > 0 {
+                m.insert("wave".into(), json!(c.wave));
             }
         }
         // 引数の欄（視野・波長は上の選択）と、拡張の解析の設定のオブジェクトの欄
@@ -751,7 +662,8 @@ impl Core {
         if self.d.sys.summary.is_none() {
             return;
         }
-        match Self::analysis_params(cfg, self.cutoff()) {
+        let c = self.ana_conds(cfg);
+        match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
@@ -775,14 +687,14 @@ impl Core {
         }
         if cfg.cmd == "spot" && cfg.view == View::Figure {
             let (px, py) = plots::pupil_grid(8);
-            let fields: Vec<usize> = if cfg.field > 0 {
-                vec![cfg.field]
+            let fields: Vec<usize> = if c.field > 0 {
+                vec![c.field]
             } else {
                 (1..=self.n_fields()).collect()
             };
             let nw = self.waves_um().len();
-            let waves: Vec<usize> = if cfg.wave > 0 {
-                vec![cfg.wave]
+            let waves: Vec<usize> = if c.wave > 0 {
+                vec![c.wave]
             } else {
                 (1..=nw).collect()
             };

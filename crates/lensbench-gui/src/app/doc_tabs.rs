@@ -296,6 +296,7 @@ impl Core {
             layout: Some(self.d.lay.clone()),
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,
+            conds: self.d.ses.conds,
             ld_tree: self.d.p.ld.tree,
             ld_detail: self.d.p.ld.detail,
             ld_by_surface: self.d.p.ld.by_surface,
