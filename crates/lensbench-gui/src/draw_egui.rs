@@ -1,29 +1,11 @@
 //! `lensbench-draw` の形と egui の間の当て板: 点・矩形・色を写し、2D の図の塗る形の並びを egui の形にして塗る
 
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Shape, Stroke};
 use lensbench_draw::color::Rgba;
-use lensbench_draw::geom::{v2, Align, Rect2, V2};
+use lensbench_draw::geom::{Align, V2};
 use lensbench_draw::view2d::{Font, Prim};
 
-pub(crate) fn pos(p: V2) -> Pos2 {
-    Pos2::new(p.x, p.y)
-}
-
-pub(crate) fn vec(p: V2) -> Vec2 {
-    Vec2::new(p.x, p.y)
-}
-
-pub(crate) fn v(p: Pos2) -> V2 {
-    v2(p.x, p.y)
-}
-
-pub(crate) fn rect(r: Rect2) -> Rect {
-    Rect::from_min_max(pos(r.min), pos(r.max))
-}
-
-pub(crate) fn rect2(r: Rect) -> Rect2 {
-    Rect2::from_min_max(v(r.min), v(r.max))
-}
+pub(crate) use lensbench_gui_kit::draw::{pos, rect, rect2, v, vec, vv};
 
 pub(crate) fn rgba(c: Color32) -> Rgba {
     Rgba(c.to_array())

@@ -206,6 +206,19 @@ impl Rect2 {
             && o.min.y <= self.max.y
     }
 
+    /// 重なる所（重ならなければ幅か高さが負）
+    pub fn intersect(self, o: Rect2) -> Rect2 {
+        Rect2::from_min_max(
+            v2(self.min.x.max(o.min.x), self.min.y.max(o.min.y)),
+            v2(self.max.x.min(o.max.x), self.max.y.min(o.max.y)),
+        )
+    }
+
+    /// 幅も高さも正
+    pub fn is_positive(&self) -> bool {
+        self.min.x < self.max.x && self.min.y < self.max.y
+    }
+
     pub fn contains(&self, p: V2) -> bool {
         self.min.x <= p.x && p.x <= self.max.x && self.min.y <= p.y && p.y <= self.max.y
     }

@@ -2,6 +2,7 @@
 //! グラフの道具（[`plot_tools`]）、色（[`theme`]・[`palette`]）、日本語のフォント（[`fonts`]）、画像（[`image_util`]）、
 //! 訳を引く口（[`i18n`]）、表計算との行き来（[`table_io`]、egui に依らない）。パネルとアプリは lensbench-gui。
 
+pub mod draw;
 pub mod fonts;
 pub mod i18n;
 pub mod image_util;

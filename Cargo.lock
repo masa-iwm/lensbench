@@ -3177,6 +3177,7 @@ dependencies = [
  "egui_kittest",
  "egui_plot",
  "lensbench-core",
+ "lensbench-draw",
  "lensbench-lang",
  "png",
  "serde",

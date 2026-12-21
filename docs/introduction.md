@@ -36,7 +36,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-cli` | コマンドライン（`lensbench`）。引数の解釈と serve の要求を運ぶ道（TCP・パイプ） |
 | `crates/lensbench-docedit` | GUI の編集（要素の欄・図・表・システムの設定）を文書の操作にする層と、ファイル・.zmx を開いて編集する文書にする所。画面に依らない（GUI が使う。[ライブラリ](rust.md) の「文書の編集」） |
 | `crates/lensbench-gui-kit` | GUI の部品（欄・表・メニュー・図の拡大縮小・グラフの道具・色・フォント・訳を引く口）。計算のクレートに依らない葉のクレートで、部品を直してもパネルとアプリの組み直しだけで済む |
-| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（場面・見る向き・塗る形の並び）。今は 3D と 2D のレイアウト。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる |
+| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（場面・見る向き・塗る形の並び）と、図の拡大・移動の操作の決まり（入力の読み方・囲んで拡大・戻る進む・縮尺の刻み）。今は 3D と 2D のレイアウト、スポット図と硝材マップの見え方。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる |
 | `crates/lensbench-gui` | GUI（`lensbench-gui`、eframe・egui）。パネルとアプリ。計算は serve と同じ API をプロセス内で呼ぶ |
 | `crates/lensbench-web` | Web 版（GUI を wasm にしたもの） |
 | `crates/lensbench-py` | Python バインディング（pyo3・maturin、ワークスペースのメンバー） |

@@ -29,34 +29,18 @@ fn panning(ui: &Ui, resp: &egui::Response) -> bool {
 /// 要素も寸法も選んでいない間だけ（選んでいる間は矢印などが要素・寸法を動かす）。inner は図を描く所（画面。
 /// 全体表示のときの中心はその中心）
 fn navigate(ui: &mut Ui, inner: Rect, resp: &egui::Response, view: &mut View) {
-    let fit_center = inner.center();
     let opts = lensbench_gui_kit::widgets::NavOpts {
         full: true,
         keys: view.sel.is_none() && view.dim.is_none() && view.edit.is_none(),
         ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
     let mut pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
-    let mut shown = (view.zoom_log, view.pan);
-    if lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
-        (view.zoom_log, view.pan) = shown;
+    if lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut view.zoom) {
         return;
     }
-    // 囲んで拡大は、余白を除いた描く所いっぱいに広げる（図の場所全体で決めると囲んだ所の端が切れる）
-    if let Some(z) = pz
-        .area
-        .and_then(|b| lensbench_gui_kit::widgets::zoom_to_box(inner, b))
-    {
-        pz = z;
-    }
-    view.pan += pz.pan;
-    if let Some(c) = pz.at {
-        view.zoom_about(fit_center, c, pz.zoom);
-    }
     // ダブルクリックは要素・寸法線の上では別の役なので、ここでは Home と「全体」だけ（何も無い所は interact）
-    if pz.reset && !resp.double_clicked() {
-        view.zoom_log = 0.0;
-        view.pan = Vec2::ZERO;
-    }
+    pz.reset &= !resp.double_clicked();
+    view.zoom.apply(&pz, de::rect2(inner));
 }
 
 /// 図を描き、クリック・ドラッグを扱う
@@ -237,8 +221,7 @@ fn xform(
     if view.nav {
         navigate(ui, inner, resp, view);
     }
-    let pan = lensbench_draw::geom::v2(view.pan.x, view.pan.y);
-    Some((f.xform(pan, view.zoom_log), inner))
+    Some((f.xform(view.zoom.pan, view.zoom.log), inner))
 }
 
 /// serve の `layout` の結果のうち 2D の図に要るもの
@@ -452,8 +435,7 @@ fn interact(
             view.open = Some(k);
         } else if view.nav {
             // 何も無い所のダブルクリックは全体表示
-            view.zoom_log = 0.0;
-            view.pan = Vec2::ZERO;
+            view.zoom = d2::Zoom2::default();
         }
     } else if resp.clicked() {
         if let (Some(g), Some(combo)) = (h.num, combo) {
@@ -498,7 +480,7 @@ fn interact(
         if resp.dragged() {
             // 2 本指の間は pan_zoom が指の中心の動きで動かす
             if lensbench_gui_kit::widgets::multi_touch(ui).is_none() {
-                view.pan += resp.drag_delta();
+                view.zoom.pan += de::vv(resp.drag_delta());
             }
         } else {
             ui.data_mut(|d| d.remove::<bool>(tp));

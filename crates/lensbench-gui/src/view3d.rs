@@ -70,25 +70,12 @@ pub(crate) fn show(
     if !swapped && resp.drag_started() && !pz.changes() {
         lensbench_gui_kit::widgets::fig_nav::history_push(ui, resp, &cam);
     }
-    let v2 = |v: Vec2| [v.x, v.y];
-    let mut nav = Nav3::default();
-    if !swapped {
-        if resp.dragged() && !lensbench_gui_kit::widgets::box_zooming(ui, resp) {
-            nav.drag = Some(v2(resp.drag_delta()));
-            nav.drag_pans = ui.input(|i| i.modifiers.shift)
-                || resp.dragged_by(egui::PointerButton::Middle)
-                || pz.pan != Vec2::ZERO;
-        }
-        nav.shift = v2(pz.pan);
-        nav.zoom = pz.at.is_some().then_some(pz.zoom);
-        nav.reset = pz.reset;
-    }
-    let keys = (resp.hovered() || resp.has_focus())
-        && ui.memory(|m| m.focused().is_none_or(|f| f == resp.id));
-    if keys {
+    // 矢印は修飾キーなしで回す
+    let mut keys = [false; 4];
+    if lensbench_gui_kit::widgets::keys_active(ui, resp) {
         ui.input(|i| {
             if i.modifiers.is_none() {
-                nav.keys = [
+                keys = [
                     Key::ArrowLeft,
                     Key::ArrowRight,
                     Key::ArrowUp,
@@ -98,6 +85,19 @@ pub(crate) fn show(
             }
         });
     }
+    let nav = if swapped {
+        Nav3 {
+            keys,
+            ..Nav3::default()
+        }
+    } else {
+        let drag = (resp.dragged() && !lensbench_gui_kit::widgets::box_zooming(ui, resp))
+            .then(|| resp.drag_delta())
+            .map(|d| [d.x, d.y]);
+        let shift_pans =
+            ui.input(|i| i.modifiers.shift) || resp.dragged_by(egui::PointerButton::Middle);
+        Nav3::from_pz(&pz, drag, shift_pans, keys)
+    };
     cam.apply(&nav, sc, size);
     ui.data_mut(|d| d.insert_temp(id, cam));
 

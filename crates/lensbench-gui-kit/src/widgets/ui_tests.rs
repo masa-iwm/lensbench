@@ -205,7 +205,7 @@ fn pan_zoom_reads_input() {
         let z = pz.get().unwrap();
         if z.zoom > 1.0 {
             zoomed = true;
-            assert_eq!(z.at, Some(at));
+            assert_eq!(z.at, Some(crate::draw::v(at)));
         }
         assert_eq!(rest.get(), Vec2::ZERO, "ホイールを外へ渡さない");
         b.frame(Vec::new(), &body);
@@ -226,7 +226,7 @@ fn pan_zoom_reads_input() {
     let mut zoomed = false;
     for _ in 0..10 {
         let z = pz.get().unwrap();
-        zoomed |= z.zoom > 1.0 && z.at == Some(at);
+        zoomed |= z.zoom > 1.0 && z.at == Some(crate::draw::v(at));
         assert_eq!(rest.get(), Vec2::ZERO, "ホイールを外へ渡さない");
         b.frame(Vec::new(), &body);
     }
@@ -258,7 +258,7 @@ fn pan_zoom_reads_input() {
                 vec![Event::PointerMoved(at + Vec2::new(10.0 * k as f32, 0.0))],
                 &body,
             );
-            moved += pz.get().unwrap().pan;
+            moved += crate::draw::vec(pz.get().unwrap().pan);
         }
         b.frame(
             vec![Event::PointerButton {
@@ -340,15 +340,18 @@ fn pan_zoom_box_and_buttons() {
     let c = r.center();
     let check_box = |frames: &[super::PanZoom], from: Pos2, to: Pos2| {
         for f in &frames[..frames.len() - 1] {
-            assert_eq!(f.pan, Vec2::ZERO, "囲む間は移動しない");
+            assert_eq!(crate::draw::vec(f.pan), Vec2::ZERO, "囲む間は移動しない");
             assert_eq!(f.zoom, 1.0);
         }
         let last = frames.last().unwrap();
         let bx = Rect::from_two_pos(from, to);
         let want = (r.width() / bx.width()).min(r.height() / bx.height());
         assert!((last.zoom - want).abs() < 1e-4, "{last:?}");
-        assert_eq!(last.at, Some(c));
-        assert!((last.pan - (c - bx.center())).length() < 1e-3, "{last:?}");
+        assert_eq!(last.at, Some(crate::draw::v(c)));
+        assert!(
+            (crate::draw::vec(last.pan) - (c - bx.center())).length() < 1e-3,
+            "{last:?}"
+        );
     };
     // Ctrl＋左ドラッグ
     let (from, to) = (
@@ -379,13 +382,14 @@ fn pan_zoom_box_and_buttons() {
     let z = clicked(&mut b, at(0));
     assert!(
         z.iter()
-            .any(|z| z.zoom == super::ZOOM_STEP && z.at == Some(c)),
+            .any(|z| z.zoom == super::ZOOM_STEP && z.at == Some(crate::draw::v(c))),
         "{z:?}"
     );
     let z = clicked(&mut b, at(1));
     assert!(
         z.iter()
-            .any(|z| (z.zoom - 1.0 / super::ZOOM_STEP).abs() < 1e-6 && z.at == Some(c)),
+            .any(|z| (z.zoom - 1.0 / super::ZOOM_STEP).abs() < 1e-6
+                && z.at == Some(crate::draw::v(c))),
         "{z:?}"
     );
     let z = clicked(&mut b, Pos2::new(x0 + 72.0 + 22.0, y));
@@ -403,7 +407,9 @@ fn pan_zoom_box_and_buttons() {
     b.mods = Modifiers::COMMAND;
     let frames = left_drag(&mut b, from, from + Vec2::new(10.0, 2.0), &pz, &body);
     b.mods = Modifiers::NONE;
-    assert!(frames.iter().all(|f| f.zoom == 1.0 && f.pan == Vec2::ZERO));
+    assert!(frames
+        .iter()
+        .all(|f| f.zoom == 1.0 && crate::draw::vec(f.pan) == Vec2::ZERO));
     // 囲む途中の Esc はやめる。ボタンを離すまでの残りのドラッグも移動にしない
     b.mods = Modifiers::COMMAND;
     b.t += 1.0;
@@ -434,7 +440,7 @@ fn pan_zoom_box_and_buttons() {
     rest.push(pz.get().unwrap());
     assert!(
         rest.iter()
-            .all(|f| f.zoom == 1.0 && f.pan == Vec2::ZERO && f.area.is_none()),
+            .all(|f| f.zoom == 1.0 && crate::draw::vec(f.pan) == Vec2::ZERO && f.area.is_none()),
         "{rest:?}"
     );
     assert!(!boxing.get());
@@ -807,7 +813,10 @@ fn pan_zoom_keys() {
         pz.get()
     };
     let z = press(&mut b, Key::Plus, Modifiers::SHIFT);
-    assert!(z.zoom > 1.0 && z.at == Some(rect.get().center()), "{z:?}");
+    assert!(
+        z.zoom > 1.0 && z.at == Some(crate::draw::v(rect.get().center())),
+        "{z:?}"
+    );
     assert!(press(&mut b, Key::Minus, Modifiers::NONE).zoom < 1.0);
     assert!(press(&mut b, Key::F, Modifiers::NONE).reset);
     assert!(press(&mut b, Key::Num0, Modifiers::NONE).reset);
@@ -825,7 +834,7 @@ fn pan_zoom_keys() {
     assert!(press(&mut b, Key::Plus, Modifiers::SHIFT).at.is_none());
     assert_eq!(
         press(&mut b, Key::ArrowRight, Modifiers::NONE).pan,
-        Vec2::ZERO
+        lensbench_draw::geom::V2::ZERO
     );
     assert!(press(&mut b, Key::Home, Modifiers::NONE).reset);
     // ポインタが図の外ならキーを受けない
@@ -850,7 +859,7 @@ fn view_history_back_and_forward() {
         view.set(v);
     };
     let pan = super::PanZoom {
-        pan: Vec2::new(5.0, 0.0),
+        pan: lensbench_draw::geom::v2(5.0, 0.0),
         ..super::PanZoom::NONE
     };
     // 1 つ目の操作（3 フレーム続けて動かす）→ 0 を覚えて 3 に
@@ -917,7 +926,7 @@ fn pan_zoom_touch() {
     let body = |ui: &mut Ui| {
         let (_, resp) = ui.allocate_exact_size(egui::vec2(300.0, 300.0), Sense::click_and_drag());
         let pz = super::pan_zoom(ui, &resp, super::NavOpts::FIGURE);
-        pan.set(pan.get() + pz.pan);
+        pan.set(pan.get() + crate::draw::vec(pz.pan));
         zoom.set(zoom.get() * pz.zoom);
         if pz.at.is_some() {
             at.set(pz.at);

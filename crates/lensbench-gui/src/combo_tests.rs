@@ -362,26 +362,6 @@ mod lock_tests {
     }
 }
 
-mod nav_tests {
-    use super::*;
-
-    /// カーソルの下の点は拡大縮小しても動かない
-    #[test]
-    fn zoom_keeps_point_under_cursor() {
-        let mut v = View::default();
-        let fc = Pos2::new(100.0, 50.0);
-        let c = Pos2::new(160.0, 20.0);
-        // 図の点 w（全体表示の中心からの図の上の差 × s）が画面の c に来ている
-        let world = |v: &View, q: Pos2| (q - (fc + v.pan)) / v.zoom_log.exp();
-        let w0 = world(&v, c);
-        v.zoom_about(fc, c, 2.0);
-        assert!((world(&v, c) - w0).length() < 1e-4);
-        assert!((v.zoom_log - 2f32.ln()).abs() < 1e-6);
-        v.zoom_about(fc, Pos2::new(10.0, 90.0), 0.5);
-        assert!((v.zoom_log).abs() < 1e-6);
-    }
-}
-
 /// 像空間が硝材の .zmx（液浸など）は要素に分かれ、最後の間隔を像空間の媒質で満たす（空気の間隔の medium）。像空間の硝材は
 /// 展開した系に残り、後ろに要素を足すと「その媒質の中」の注意が出る。まるごとの .zmx の取り込みは反転できない（反転の欄を
 /// 出さず、R キーでも反転の印を立てない）

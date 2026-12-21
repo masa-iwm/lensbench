@@ -1,5 +1,6 @@
 //! パネルが共有する小さな部品。文字の欄・表のセルの数の読み、補完の並べ方、JSON の数の読み、図の拡大・移動の操作
 
+use crate::draw as cv;
 use egui::{Pos2, Response, Ui, Vec2};
 use serde_json::Value;
 
@@ -98,85 +99,12 @@ pub fn json_num(v: &Value) -> Option<f64> {
     }
 }
 
-pub use fig_nav::{FigMenu, NavOpts};
+use lensbench_draw::nav::{self as nav, BoxZoom, Tool};
+pub use lensbench_draw::nav::{FigMenu, NavOpts, PanZoom, ZOOM_STEP};
 
-/// 図・グラフの上の拡大・移動の操作（1 フレーム分）。図（レイアウト・スポット・ガラスマップ・3D）も解析のグラフも同じ操作:
-/// Ctrl（Mac は ⌘）＋ホイールかピンチ＝ポインタの所で拡大縮小（Ctrl＋Shift は横だけ、Ctrl＋Alt は縦だけ）。素のホイールは
-/// パネルいっぱいの図（[`NavOpts::full`]）では拡大縮小、スクロールの中の図ではスクロール（拡大の仕方を一瞬出す）。
-/// 中ドラッグと Space+左ドラッグ＝移動、ダブルクリック・Home・0・F＝全体、＋・－＝拡大縮小、矢印＝移動、
-/// Backspace・Alt＋← / Alt＋→＝前の表示に戻る / 進む（[`fig_nav::history`]）。右クリック＝メニュー（全体・戻る・進む・
-/// 画像を写す・保存、グラフは軸の範囲・データを写す）。右下の道具（ポインタが図の上にあるとき。右上はグラフの凡例）＝
-/// ＋・－（押すたびに [`ZOOM_STEP`] 倍）・囲んで拡大・全体。囲んで拡大は Ctrl（⌘）＋左ドラッグでも。
-/// タッチ: 2 本指のドラッグ＝移動、ピンチ＝指の中心で拡大縮小、長押し＝メニュー（egui の右クリックと同じ扱い）、
-/// ダブルタップ＝全体。1 本指のドラッグは left_pans の図では移動（ほかの図は左ドラッグの役。レイアウト図は何も無い所なら
-/// 移動）。道具はタッチの画面では常に、指で押せる大きさで出す
-///
-/// 図は `pan` を先に足し、それから `at` を中心に `zoom` 倍する（囲んで拡大は、囲んだ所の中心を図の中心へ動かして拡大する）
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PanZoom {
-    /// 拡大の倍率（1 は変えない、1 より大きいと拡大）
-    pub zoom: f32,
-    /// 横・縦の拡大の倍率（Ctrl＋Shift／Alt＋ホイールでは片方だけ。ほかは zoom と同じ）。縦横を別に決められる
-    /// 図（グラフ・ガラスマップ）はこちらを使う
-    pub zoom_xy: Vec2,
-    /// 拡大の中心（画面の座標）
-    pub at: Option<Pos2>,
-    /// 移動（画面の px）
-    pub pan: Vec2,
-    /// 全体表示に戻す
-    pub reset: bool,
-    /// 囲んで拡大で囲んだ枠（画面）。縦横を別に決められる図（ガラスマップ）は pan・zoom の代わりにこれを使う
-    pub area: Option<egui::Rect>,
-    /// 前の表示に戻る・進む（[`fig_nav::history`] で当てる）
-    pub back: bool,
-    pub forward: bool,
-    /// 右クリックのメニューで選んだ、描く側がする操作
-    pub menu: Option<FigMenu>,
-}
-
-impl PanZoom {
-    /// 何もしない操作
-    pub const NONE: PanZoom = PanZoom {
-        zoom: 1.0,
-        zoom_xy: Vec2::splat(1.0),
-        at: None,
-        pan: Vec2::ZERO,
-        reset: false,
-        area: None,
-        back: false,
-        forward: false,
-        menu: None,
-    };
-
-    /// 表示を変えるか（戻る・進む・メニューは除く）
-    pub fn changes(&self) -> bool {
-        self.at.is_some() || self.pan != Vec2::ZERO || self.reset || self.area.is_some()
-    }
-}
-
-/// ＋・－のボタン 1 回の倍率
-pub const ZOOM_STEP: f32 = 1.25;
-
-/// 図の右上の道具
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Tool {
-    In,
-    Out,
-    Area,
-    Fit,
-}
-
-/// 囲んで拡大の状態（図ごとに egui の一時データ）
-#[derive(Debug, Clone, Copy, Default)]
-struct BoxZoom {
-    /// 「囲んで拡大」を押した（次の左ドラッグで囲む。1 回囲んだら戻る）
-    armed: bool,
-    /// 囲んでいる間: 始めた所と今の所
-    drag: Option<(Pos2, Pos2)>,
-    /// 囲む途中で Esc を押した（ボタンを離すまでのドラッグは何もしない）
-    cancelled: bool,
-}
-
+/// 図・グラフの上の拡大・移動の操作の当て板。決まり（どの入力が何の操作になるか）は [`lensbench_draw::nav`] にあり、
+/// ここは egui の入力を [`nav::Input`] に直し、囲んで拡大の状態を図ごとに egui の一時データに持ち、右下の道具・
+/// 右クリックのメニュー・案内を egui で出すだけ。タッチの長押しは egui の右クリックと同じ扱いでメニュー
 fn box_id(resp: &Response) -> egui::Id {
     resp.id.with("box_zoom")
 }
@@ -197,35 +125,12 @@ pub fn multi_touch(ui: &Ui) -> Option<(Pos2, Vec2)> {
         .map(|m| (m.center_pos, m.translation_delta))
 }
 
-/// 道具のボタンの場所（右下から左へ。右上はグラフの凡例）。図が狭すぎるときは出さない。touch なら指で押せる大きさ
+/// 道具のボタンの場所（[`nav::tool_rects`] を画面の矩形で）
 fn tool_rects(rect: egui::Rect, touch: bool) -> Vec<(Tool, egui::Rect)> {
-    let h: f32 = if touch { 34.0 } else { 22.0 };
-    const GAP: f32 = 2.0;
-    let widths = [
-        (Tool::In, h),
-        (Tool::Out, h),
-        (Tool::Area, h),
-        (Tool::Fit, 2.0 * h),
-    ];
-    let total: f32 = widths.iter().map(|w| w.1).sum::<f32>() + GAP * 3.0;
-    if rect.width() < total + 16.0 || rect.height() < h + 16.0 {
-        return Vec::new();
-    }
-    let mut x = rect.right() - 8.0 - total;
-    widths
-        .iter()
-        .map(|&(t, w)| {
-            let r =
-                egui::Rect::from_min_size(egui::pos2(x, rect.bottom() - 8.0 - h), egui::vec2(w, h));
-            x += w + GAP;
-            (t, r)
-        })
+    nav::tool_rects(cv::rect2(rect), touch)
+        .into_iter()
+        .map(|(t, r)| (t, cv::rect(r)))
         .collect()
-}
-
-/// 道具を出すか（ポインタが図の上にあるか、囲んで拡大を待っているとき。タッチの画面では常に）
-fn tools_shown(ui: &Ui, resp: &Response, st: &BoxZoom) -> bool {
-    st.armed || st.drag.is_some() || ui.rect_contains_pointer(resp.rect) || touch_screen(ui)
 }
 
 /// 囲んで拡大のドラッグ中か（図は左ドラッグのほかの役（選ぶ・動かす・回す・移動）をしない）
@@ -233,111 +138,122 @@ pub fn box_zooming(ui: &Ui, resp: &Response) -> bool {
     box_state(ui, resp).drag.is_some()
 }
 
-/// 移動のドラッグ中か（中ドラッグ、Space+左ドラッグ、`left_pans` なら左ドラッグも。囲んで拡大の間は除く。
-/// 右ボタンはメニュー）。2 本指で触っている間も移動（図は 1 本目の指のドラッグでほかの役をしない）
-pub fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
-    let space = ui.input(|i| i.key_down(egui::Key::Space));
-    (resp.dragged() && multi_touch(ui).is_some())
-        || resp.dragged_by(egui::PointerButton::Middle)
-        || (resp.dragged_by(egui::PointerButton::Primary)
-            && (left_pans || space)
-            && !box_zooming(ui, resp))
+/// そのフレームのドラッグ（[`nav::pans`] に渡す分）
+fn drag_of(ui: &Ui, resp: &Response) -> nav::Drag {
+    nav::Drag {
+        any: resp.dragged(),
+        primary: resp.dragged_by(egui::PointerButton::Primary),
+        middle: resp.dragged_by(egui::PointerButton::Middle),
+        space: ui.input(|i| i.key_down(egui::Key::Space)),
+        multi_touch: multi_touch(ui).is_some(),
+    }
 }
 
-/// 囲んだ所 b を図の場所 rect いっぱいに広げる操作（b の中心を rect の中心へ動かし、rect の中心で拡大）
-pub fn zoom_to_box(rect: egui::Rect, b: egui::Rect) -> Option<PanZoom> {
-    if b.width() < 4.0 || b.height() < 4.0 {
-        return None;
+/// 移動のドラッグ中か（[`nav::pans`]。囲んで拡大の間は除く）
+pub fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
+    nav::pans(drag_of(ui, resp), left_pans, box_zooming(ui, resp))
+}
+
+/// 図がキーを受けるか: ポインタが図の上にあるか図にフォーカスがあり、ほかの欄（入力欄・表）がキーを取っていない
+pub fn keys_active(ui: &Ui, resp: &Response) -> bool {
+    (resp.hovered() || resp.has_focus()) && ui.memory(|m| m.focused().is_none_or(|f| f == resp.id))
+}
+
+/// egui の修飾キー
+fn mods(m: egui::Modifiers) -> nav::Mods {
+    nav::Mods {
+        command: m.command,
+        alt: m.alt,
+        none: m.is_none(),
     }
-    let zoom = (rect.width() / b.width()).min(rect.height() / b.height());
-    Some(PanZoom {
-        zoom,
-        zoom_xy: Vec2::splat(zoom),
-        at: Some(rect.center()),
-        pan: rect.center() - b.center(),
-        area: Some(b),
-        ..PanZoom::NONE
+}
+
+/// このフレームに押したキー（図がキーを受けないときは空）
+fn keys_of(ui: &Ui, resp: &Response) -> nav::Keys {
+    if !keys_active(ui, resp) {
+        return nav::Keys::default();
+    }
+    use egui::Key;
+    ui.input(|i| {
+        let k = |key| i.key_pressed(key);
+        nav::Keys {
+            active: true,
+            home: k(Key::Home),
+            plus: k(Key::Plus) || k(Key::Equals),
+            minus: k(Key::Minus),
+            fit: k(Key::Num0) || k(Key::F),
+            backspace: k(Key::Backspace),
+            arrows: [
+                Key::ArrowLeft,
+                Key::ArrowRight,
+                Key::ArrowUp,
+                Key::ArrowDown,
+            ]
+            .map(k),
+        }
     })
 }
 
-/// `resp`（click_and_drag で取った図の場所）の上の操作を読む（決め事は [`NavOpts`]）。拡大したホイールは外のスクロールに
-/// 渡さない。右下の道具・囲んだ枠・案内は、図を描いた後に [`paint_zoom_tools`] で描く
+/// `resp`（click_and_drag で取った図の場所）の上の操作を読む（決め事は [`NavOpts`]、決まりは [`nav::read`]）。
+/// 拡大したホイールは外のスクロールに渡さない。右下の道具・囲んだ枠・案内は、図を描いた後に [`paint_zoom_tools`] で描く
 pub fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
-    let mut out = PanZoom::NONE;
     let rect = resp.rect;
     let mut st = box_state(ui, resp);
     let touch = touch_screen(ui);
-    if tools_shown(ui, resp, &st) {
+    let hovered = ui.rect_contains_pointer(rect);
+    let mut tool = None;
+    if st.tools_shown(hovered, touch) {
         for (t, b) in tool_rects(rect, touch) {
             let tip = tool_tip(t);
             let r = ui.interact(b, resp.id.with(("zoom_tool", t)), egui::Sense::click());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-            let r = r.on_hover_text(tip);
-            if r.clicked() {
-                match t {
-                    Tool::In | Tool::Out => {
-                        out.zoom = if t == Tool::In {
-                            ZOOM_STEP
-                        } else {
-                            1.0 / ZOOM_STEP
-                        };
-                        out.zoom_xy = Vec2::splat(out.zoom);
-                        out.at = Some(rect.center());
-                    }
-                    Tool::Area => st.armed = !st.armed,
-                    Tool::Fit => out.reset = true,
-                }
+            if r.on_hover_text(tip).clicked() {
+                tool = Some(t);
             }
         }
     }
-    if (st.armed || st.drag.is_some()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        st.armed = false;
-        st.cancelled = st.drag.is_some();
-    }
-    // 囲んで拡大（「囲んで拡大」を押した後か Ctrl・⌘ を押しての左ドラッグ）
-    let started = resp.drag_started_by(egui::PointerButton::Primary)
-        && (st.armed || ui.input(|i| i.modifiers.command));
-    if started {
-        let p0 = ui
-            .input(|i| i.pointer.press_origin())
-            .or(resp.interact_pointer_pos());
-        st.drag = p0.map(|p| (p, resp.interact_pointer_pos().unwrap_or(p)));
-    } else if let Some((p0, p1)) = st.drag {
-        if resp.dragged_by(egui::PointerButton::Primary) {
-            st.drag = Some((p0, resp.interact_pointer_pos().unwrap_or(p1)));
-        } else {
-            let p1 = resp.interact_pointer_pos().unwrap_or(p1);
-            let cancelled = st.cancelled;
-            st = BoxZoom::default();
-            if let Some(z) =
-                zoom_to_box(rect, egui::Rect::from_two_pos(p0, p1)).filter(|_| !cancelled)
-            {
-                out = z;
-            }
-        }
-    }
+    // resp の値は ctx の入力を読むので、ui.input の中では読まない（同じ錠を二度取って止まる）
+    let (mods, escape, press_origin, zoom_delta, zoom_delta_2d, scroll) = ui.input(|i| {
+        (
+            mods(i.modifiers),
+            i.key_pressed(egui::Key::Escape),
+            i.pointer.press_origin(),
+            i.zoom_delta(),
+            i.zoom_delta_2d(),
+            i.smooth_scroll_delta,
+        )
+    });
+    let inp = nav::Input {
+        rect: cv::rect2(rect),
+        hovered,
+        hover: resp.hover_pos().map(cv::v),
+        tool,
+        escape,
+        drag_started: resp.drag_started_by(egui::PointerButton::Primary),
+        press_origin: press_origin.map(cv::v),
+        pointer: resp.interact_pointer_pos().map(cv::v),
+        drag: drag_of(ui, resp),
+        drag_delta: cv::vv(resp.drag_delta()),
+        double_clicked: resp.double_clicked(),
+        multi: multi_touch(ui).map(|(c, d)| (cv::v(c), cv::vv(d))),
+        mods,
+        keys: keys_of(ui, resp),
+        zoom_delta,
+        zoom_delta_2d: cv::vv(zoom_delta_2d),
+        scroll: cv::vv(scroll),
+    };
+    let r = nav::read(&inp, &mut st, opts);
     ui.data_mut(|d| d.insert_temp(box_id(resp), st));
-    let multi = multi_touch(ui).filter(|(c, _)| rect.contains(*c));
-    if let Some((_, d)) = multi {
-        // 2 本指: 指の中心の動きで移動（拡大縮小はピンチの zoom_delta を下で）
-        out.pan = d;
-    } else if st.drag.is_none() && pan_zoom_pans(ui, resp, opts.left_pans) {
-        out.pan = resp.drag_delta();
+    let mut out = r.pz;
+    if r.eat_scroll {
+        ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
     }
-    out.reset |= resp.double_clicked();
-    fig_nav::read_keys(ui, resp, opts, &mut out);
-    if let Some(p) = multi.map(|m| m.0).or(resp.hover_pos()) {
-        if let Some(f) = take_wheel_zoom(ui) {
-            out.zoom = f;
-            out.zoom_xy = ui.input(|i| i.zoom_delta_2d());
-            out.at = Some(p);
-        } else {
-            fig_nav::plain_wheel(ui, resp, opts, &mut out);
-        }
+    if r.hint {
+        fig_nav::show_hint(ui, resp);
     }
     fig_nav::context_menu(resp, opts, &mut out);
     fig_nav::tick_shot(ui, resp);
-    if (st.armed || st.drag.is_some()) && ui.rect_contains_pointer(rect) {
+    if r.crosshair {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
     out
@@ -374,8 +290,7 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
     fig_nav::paint_hint(ui, resp);
     let st = box_state(ui, resp);
     let p = ui.painter_at(resp.rect);
-    if let Some((p0, p1)) = st.drag.filter(|_| !st.cancelled) {
-        let b = egui::Rect::from_two_pos(p0, p1);
+    if let Some(b) = st.shown_box().map(cv::rect) {
         let c = ui.visuals().selection.bg_fill;
         p.rect(
             b,
@@ -385,10 +300,10 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
             egui::StrokeKind::Inside,
         );
     }
-    if !tools_shown(ui, resp, &st) {
+    let touch = touch_screen(ui);
+    if !st.tools_shown(ui.rect_contains_pointer(resp.rect), touch) {
         return;
     }
-    let touch = touch_screen(ui);
     for (t, b) in tool_rects(resp.rect, touch) {
         let id = resp.id.with(("zoom_tool", t));
         let w = match ui.ctx().read_response(id) {

@@ -15,6 +15,7 @@ doctest = false
 
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
+lensbench-draw = { path = "../lensbench-draw" }
 lensbench-lang = { path = "../lensbench-lang" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 serde = { version = "1", features = ["derive"] }

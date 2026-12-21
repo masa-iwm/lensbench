@@ -1,128 +1,15 @@
-//! 図・グラフの操作の続き（[`super::pan_zoom`] から使う）: 図ごとの決め事、キー、右クリックのメニュー、
-//! 戻る・進むの履歴、図の画像の写し・保存、スクロールの中の図で素のホイールを回したときの案内
+//! 図・グラフの操作の続き（[`super::pan_zoom`] から使う）: 右クリックのメニュー、戻る・進むの履歴を図ごとに持つ所、
+//! 図の画像の写し・保存、スクロールの中の図で素のホイールを回したときの案内。決まりは [`lensbench_draw::nav`]
 
-use super::PanZoom;
+use super::{FigMenu, NavOpts, PanZoom};
 use crate::i18n::tr;
-use egui::{Response, Ui, Vec2};
+use egui::{Response, Ui};
+use lensbench_draw::nav::History;
 
-/// 図ごとの操作の決め事（[`super::pan_zoom`] に渡す）
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NavOpts {
-    /// 左ドラッグでも移動する（ガラスマップ・グラフなど、左ドラッグにほかの役が無い図）
-    pub left_pans: bool,
-    /// パネルいっぱいの図（スクロールの中に無い）。素のホイールで拡大縮小する。false の図（スクロールの中）では
-    /// 素のホイールはスクロールに残し、拡大の仕方を一瞬出す
-    pub full: bool,
-    /// 矢印キーで移動する（3D は回すので false）
-    pub arrows: bool,
-    /// ＋・－・0・F・矢印・戻るのキーを受ける（レイアウト図は要素・寸法を選んでいる間は、そのキーの役に譲って false）
-    pub keys: bool,
-    /// グラフ（右クリックのメニューに「軸の範囲」と「データを写す」を出す）
-    pub graph: bool,
-}
-
-impl NavOpts {
-    /// スクロールの中の図の既定
-    pub const FIGURE: NavOpts = NavOpts {
-        left_pans: false,
-        full: false,
-        arrows: true,
-        keys: true,
-        graph: false,
-    };
-}
-
-/// 右クリックのメニューで選んだ、図を描く側がする操作
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FigMenu {
-    /// 軸の範囲を数で決める
-    AxisRange,
-    /// 曲線の点を CSV で写す
-    CopyData,
-}
-
-/// キーを受けるか: ポインタが図の上にあるか図にフォーカスがあり、ほかの欄（入力欄・表）がキーを取っていない
-fn keys_active(ui: &Ui, resp: &Response) -> bool {
-    (resp.hovered() || resp.has_focus()) && ui.memory(|m| m.focused().is_none_or(|f| f == resp.id))
-}
-
-/// ＋・－・0・F・Home・矢印・Backspace・Alt＋←→ を out に足す
-pub(super) fn read_keys(ui: &Ui, resp: &Response, opts: NavOpts, out: &mut PanZoom) {
-    let active = keys_active(ui, resp);
-    // Home は前から（選んでいる間も）全体表示
-    if active && ui.input(|i| i.key_pressed(egui::Key::Home)) {
-        out.reset = true;
-    }
-    if !(active && opts.keys) {
-        return;
-    }
-    let rect = resp.rect;
-    ui.input(|i| {
-        let m = i.modifiers;
-        // ＋ は多くの配列で Shift が要るので Shift は見ない
-        let plain = !m.command && !m.alt;
-        if plain && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals)) {
-            out.zoom = super::ZOOM_STEP;
-            out.zoom_xy = Vec2::splat(out.zoom);
-            out.at = Some(rect.center());
-        }
-        if plain && i.key_pressed(egui::Key::Minus) {
-            out.zoom = 1.0 / super::ZOOM_STEP;
-            out.zoom_xy = Vec2::splat(out.zoom);
-            out.at = Some(rect.center());
-        }
-        if m.is_none() && (i.key_pressed(egui::Key::Num0) || i.key_pressed(egui::Key::F)) {
-            out.reset = true;
-        }
-        if (m.is_none() && i.key_pressed(egui::Key::Backspace))
-            || (m.alt && i.key_pressed(egui::Key::ArrowLeft))
-        {
-            out.back = true;
-        }
-        if m.alt && i.key_pressed(egui::Key::ArrowRight) {
-            out.forward = true;
-        }
-        if opts.arrows && m.is_none() {
-            // 地図と同じく、矢印の向きの先が見えるように中身を逆へ（見えている幅の 1 割）
-            let s = rect.size() * 0.1;
-            let mut d = Vec2::ZERO;
-            if i.key_pressed(egui::Key::ArrowLeft) {
-                d.x += s.x;
-            }
-            if i.key_pressed(egui::Key::ArrowRight) {
-                d.x -= s.x;
-            }
-            if i.key_pressed(egui::Key::ArrowUp) {
-                d.y += s.y;
-            }
-            if i.key_pressed(egui::Key::ArrowDown) {
-                d.y -= s.y;
-            }
-            out.pan += d;
-        }
-    });
-}
-
-/// 素のホイール（Ctrl・⌘ なし）: パネルいっぱいの図は拡大縮小、スクロールの中の図はスクロールに残して案内を出す
-pub(super) fn plain_wheel(ui: &Ui, resp: &Response, opts: NavOpts, out: &mut PanZoom) {
-    let Some(p) = resp.hover_pos() else {
-        return;
-    };
-    let (d, m) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers));
-    if d == Vec2::ZERO || m.command {
-        return;
-    }
-    if opts.full {
-        // egui の Ctrl＋ホイールと同じくらいの効き（1 目盛り 50 点ほどで 1.28 倍）
-        let f = ((d.y + d.x) / 200.0).exp();
-        ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
-        out.zoom = f;
-        out.zoom_xy = Vec2::splat(f);
-        out.at = Some(p);
-    } else {
-        let now = ui.input(|i| i.time);
-        ui.data_mut(|dd| dd.insert_temp(hint_id(resp), now));
-    }
+/// スクロールの中の図で素のホイールを回した: 拡大の仕方を一瞬出す（[`paint_hint`]）
+pub(super) fn show_hint(ui: &Ui, resp: &Response) {
+    let now = ui.input(|i| i.time);
+    ui.data_mut(|dd| dd.insert_temp(hint_id(resp), now));
 }
 
 fn hint_id(resp: &Response) -> egui::Id {
@@ -217,32 +104,8 @@ fn exports(ctx: &egui::Context) -> bool {
 
 // ---- 戻る・進む ----
 
-/// 図の表示の履歴（図ごとに egui の一時データ）
-#[derive(Clone)]
-struct Hist<T> {
-    back: Vec<T>,
-    fwd: Vec<T>,
-    /// 最後に表示が変わった時刻
-    last: f64,
-}
-
-impl<T> Default for Hist<T> {
-    fn default() -> Self {
-        Hist {
-            back: Vec::new(),
-            fwd: Vec::new(),
-            last: f64::NEG_INFINITY,
-        }
-    }
-}
-
-/// 戻れる数
-const HIST_MAX: usize = 50;
-/// 前の操作からこれだけ空いたら、新しい操作として今の表示を覚える [s]（ドラッグやホイールの続きは 1 つに）
-const HIST_GAP: f64 = 0.5;
-
-/// 戻る・進む。図の表示 `view` を pz で変える前に呼ぶ。戻る・進むなら view を入れ替えて true を返す（このフレームは
-/// pz のほかの操作を当てない）。表示を変える操作が始まる所で、変える前の view を覚える
+/// 戻る・進む（[`History::step`]、履歴は図ごとに egui の一時データ）。図の表示 `view` を pz で変える前に呼ぶ。
+/// 戻る・進むなら view を入れ替えて true を返す（このフレームは pz のほかの操作を当てない）
 pub fn history<T: Clone + Send + Sync + 'static>(
     ui: &Ui,
     resp: &Response,
@@ -251,42 +114,17 @@ pub fn history<T: Clone + Send + Sync + 'static>(
 ) -> bool {
     let id = resp.id.with("view_hist");
     let now = ui.input(|i| i.time);
-    let mut h: Hist<T> = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    let mut swapped = false;
-    if pz.back {
-        if let Some(v) = h.back.pop() {
-            h.fwd.push(std::mem::replace(view, v));
-            swapped = true;
-        }
-    } else if pz.forward {
-        if let Some(v) = h.fwd.pop() {
-            h.back.push(std::mem::replace(view, v));
-            swapped = true;
-        }
-    } else if pz.changes() {
-        if now - h.last > HIST_GAP {
-            h.back.push(view.clone());
-            if h.back.len() > HIST_MAX {
-                h.back.remove(0);
-            }
-            h.fwd.clear();
-        }
-        h.last = now;
-    }
+    let mut h: History<T> = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    let swapped = h.step(pz, view, now);
     ui.data_mut(|d| d.insert_temp(id, h));
     swapped
 }
 
-/// pz 以外で表示を変える前（数で決めた軸の範囲など）に、今の表示を覚える
+/// pz 以外で表示を変える前（数で決めた軸の範囲など）に、今の表示を覚える（[`History::push`]）
 pub fn history_push<T: Clone + Send + Sync + 'static>(ui: &Ui, resp: &Response, view: &T) {
     let id = resp.id.with("view_hist");
-    let mut h: Hist<T> = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    h.back.push(view.clone());
-    if h.back.len() > HIST_MAX {
-        h.back.remove(0);
-    }
-    h.fwd.clear();
-    h.last = f64::NEG_INFINITY;
+    let mut h: History<T> = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    h.push(view);
     ui.data_mut(|d| d.insert_temp(id, h));
 }
 

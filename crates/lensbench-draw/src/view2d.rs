@@ -202,6 +202,41 @@ impl Fit {
     }
 }
 
+/// 2D の図の拡大縮小・移動: 全体表示からの移動 `pan` [px] と、拡大の倍率の対数 `log`
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Zoom2 {
+    pub log: f32,
+    pub pan: V2,
+}
+
+impl Zoom2 {
+    /// 画面の点 c を中心に f 倍する（c の下の図の点は動かない）。fit_center は全体表示の中心
+    pub fn zoom_about(&mut self, fit_center: V2, c: V2, f: f32) {
+        let old = self.log;
+        self.log = (self.log + f.ln()).clamp(-3.0, 8.0);
+        let k = (self.log - old).exp();
+        let o = fit_center + self.pan;
+        self.pan = (o - c) * k + c - fit_center;
+    }
+
+    /// 操作 pz を当てる（戻る・進むは先に [`crate::nav::History::step`] で）。inner は図を描く所（画面。全体表示の
+    /// ときの中心はその中心）。囲んで拡大は、余白を除いた描く所いっぱいに広げる（図の場所全体で決めると囲んだ所の
+    /// 端が切れる）
+    pub fn apply(&mut self, pz: &crate::nav::PanZoom, inner: Rect2) {
+        let pz = pz
+            .area
+            .and_then(|b| crate::nav::zoom_to_box(inner, b))
+            .unwrap_or(*pz);
+        self.pan += pz.pan;
+        if let Some(c) = pz.at {
+            self.zoom_about(inner.center(), c, pz.zoom);
+        }
+        if pz.reset {
+            *self = Zoom2::default();
+        }
+    }
+}
+
 /// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [px]
 pub const LOW_FIGURE: f32 = 120.0;
 

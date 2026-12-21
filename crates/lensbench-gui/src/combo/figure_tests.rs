@@ -415,7 +415,7 @@ fn folded_labels_follow_view() {
     let xs = area.x_range();
     // 玉の真ん中が図の左・右の端の少し外（玉の縁は見えている）
     for dx in [area.left() - r / 2.0 - x, area.right() + r / 2.0 - x] {
-        f.view.pan = egui::vec2(dx, 0.0);
+        f.view.zoom.pan = lensbench_draw::geom::v2(dx, 0.0);
         let sh = f.frame(Vec::new());
         let m = sh.sc.marks.iter().find(|m| m.k == 2).unwrap();
         assert!(
@@ -430,14 +430,14 @@ fn folded_labels_follow_view() {
     }
     // 全部図の外: 名前は寄せず、寸法線は描かない
     for dx in [-3000.0, 3000.0] {
-        f.view.pan = egui::vec2(dx, 0.0);
+        f.view.zoom.pan = lensbench_draw::geom::v2(dx, 0.0);
         let sh = f.frame(Vec::new());
         let m = sh.sc.marks.iter().find(|m| m.k == 2).unwrap();
         assert!(!de::rect(m.label).intersects(area), "{dx}: {:?}", m.label);
         assert!(sh.sc.dims.iter().all(|d| d.g != 1), "{dx}");
     }
     // 光軸が横の要素も同じ: 図を縦へ大きく動かすと先頭の玉の名前は寄せない
-    f.view.pan = egui::vec2(0.0, 3000.0);
+    f.view.zoom.pan = lensbench_draw::geom::v2(0.0, 3000.0);
     let sh = f.frame(Vec::new());
     let m = sh.sc.marks.iter().find(|m| m.k == 0).unwrap();
     assert!(!de::rect(m.label).intersects(area), "{:?}", m.label);

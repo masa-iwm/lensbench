@@ -251,9 +251,8 @@ pub(crate) struct View {
     d3: bool,
     /// 2D の図の拡大縮小・移動を使う（レイアウトのパネルの図。カタログのプレビューは使わない）
     pub nav: bool,
-    /// 2D の図の拡大率の対数（0 で全体表示）と、画面の上の移動 [pt]
-    zoom_log: f32,
-    pan: Vec2,
+    /// 2D の図の拡大縮小・移動（拡大率の対数は 0 で全体表示、移動は画面の pt）
+    zoom: lensbench_draw::view2d::Zoom2,
     /// 面の表で選んだ面（図で目立たせる）
     pub hl_surf: Option<usize>,
     /// ポインタの下の玉の面の範囲（開いた系の図のクリックで面の表の行を選ぶ）
@@ -303,15 +302,6 @@ impl View {
     #[cfg(test)]
     pub(crate) fn mid(&self, k: usize) -> Option<Pos2> {
         self.mids.get(k).copied().flatten()
-    }
-
-    /// 2D の図を画面の点 c を中心に f 倍する（c の下の図の点は動かない）。fit_center は全体表示の中心
-    fn zoom_about(&mut self, fit_center: Pos2, c: Pos2, f: f32) {
-        let old = self.zoom_log;
-        self.zoom_log = (self.zoom_log + f.ln()).clamp(-3.0, 8.0);
-        let k = (self.zoom_log - old).exp();
-        let o = fit_center + self.pan;
-        self.pan = (o - c) * k + c.to_vec2() - fit_center.to_vec2();
     }
 
     /// 図の縦の向きの偏心の番号（yz 面は y、xz 面は x）

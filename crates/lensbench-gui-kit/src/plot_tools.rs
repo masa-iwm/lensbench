@@ -115,7 +115,7 @@ pub fn nav_with<R>(
         None
     };
     if pending.is_none() {
-        if let Some(a) = pz.area {
+        if let Some(a) = pz.area.map(crate::draw::rect) {
             // 囲んだ枠をそのまま範囲に（縦横を別に決める。縦横比を固定した図は egui_plot が広げて合わせる）
             let p0 = t.value_from_position(a.left_bottom());
             let p1 = t.value_from_position(a.right_top());
@@ -124,12 +124,12 @@ pub fn nav_with<R>(
                 [p0.x.max(p1.x), p0.y.max(p1.y)],
             ));
         } else {
-            if pz.pan != egui::Vec2::ZERO {
+            if pz.pan != lensbench_draw::geom::V2::ZERO {
                 t.translate_bounds((-pz.pan.x as f64, -pz.pan.y as f64));
             }
-            if let Some(at) = pz.at {
+            if let Some(at) = pz.at.map(crate::draw::pos) {
                 let z = if free_axes {
-                    pz.zoom_xy
+                    crate::draw::vec(pz.zoom_xy)
                 } else {
                     egui::Vec2::splat(pz.zoom)
                 };

@@ -6,6 +6,7 @@ use lensbench_analysis::defs::SpotOut;
 
 use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
+use lensbench_draw::spot::SpotView;
 use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
@@ -93,38 +94,17 @@ fn delta_text(vis: &egui::Visuals, now: f64, prev: Option<f64>) -> Option<(Strin
 }
 
 /// スポット図の拡大・移動を 1 つの枠の操作で更新する。`s0` は倍率 1 の px/µm
-fn spot_view(
-    ui: &Ui,
-    resp: &egui::Response,
-    view: (f32, egui::Vec2),
-    s0: f32,
-) -> (f32, egui::Vec2) {
+fn spot_view(ui: &Ui, resp: &egui::Response, view: SpotView, s0: f32) -> SpotView {
     let opts = lensbench_gui_kit::widgets::NavOpts {
         left_pans: true,
         ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
     let pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
-    let mut shown = view;
-    if lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut shown) {
-        return shown;
+    let mut v = view;
+    if !lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut v) {
+        v.apply(&pz, crate::draw_egui::v(resp.rect.center()), s0);
     }
-    if pz.reset {
-        return (1.0, egui::Vec2::ZERO);
-    }
-    let (mut z, mut off) = view;
-    // 画面の px の差を µm に（y は上が正）
-    let to_um = |v: egui::Vec2, z: f32| egui::vec2(v.x, -v.y) / (s0 * z);
-    off -= to_um(pz.pan, z);
-    if let Some(p) = pz.at {
-        let d = p - resp.rect.center();
-        let under = off + to_um(d, z);
-        z = (z * pz.zoom).clamp(1.0, 1e4);
-        off = under - to_um(d, z);
-    }
-    if z <= 1.0 + 1e-4 {
-        off = egui::Vec2::ZERO;
-    }
-    (z, off)
+    v
 }
 
 /// スポット図。点は µm、中心は各視野の主波長の重心（無ければ全体の重心）
@@ -227,7 +207,7 @@ pub(crate) fn spot(
     let box_um = if st.spot_bar > 0.0 {
         st.spot_bar
     } else {
-        lensbench_gui_kit::widgets::scale_bar::nice_up(fit_um * 1e-3).map_or(fit_um, |mm| mm * 1e3)
+        lensbench_draw::scale::nice_up(fit_um * 1e-3).map_or(fit_um, |mm| mm * 1e3)
     };
     let half_um = box_um / 2.0;
     let n = fields.len();
@@ -236,13 +216,16 @@ pub(crate) fn spot(
     let vis = ui.visuals().clone();
     // 拡大・移動（全視野で共通。倍率と中心のずれ µm）。ホイール＝拡大、右・中ドラッグ＝移動、
     // ダブルクリック・Home＝全体
-    let mut view: (f32, egui::Vec2) = (st.spot_zoom, egui::Vec2::from(st.spot_pan));
+    let mut view = SpotView {
+        z: st.spot_zoom,
+        off: lensbench_draw::geom::V2::from(st.spot_pan),
+    };
     // 狭いパネルでは折り返す（横にはみ出すと枠を並べる幅も広がる）
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(trf(
                 "Half width of a box {} µm",
-                &[&fmt_sig(half_um / view.0 as f64, 3)],
+                &[&fmt_sig(half_um / view.z as f64, 3)],
             ))
             .small()
             .color(theme::weak_text(&vis)),
@@ -357,9 +340,9 @@ pub(crate) fn spot(
                     let painter = painter.with_clip_rect(rect.intersect(ui.clip_rect()));
                     let s0 = (cell / 2.0 - 4.0) / half_um as f32;
                     view = spot_view(ui, &resp, view, s0);
-                    let s = s0 * view.0;
-                    // 拡大の中心（重心から view.1 µm ずれた所）を枠の中央に
-                    let c = rect.center() - egui::vec2(view.1.x, -view.1.y) * s;
+                    let s = s0 * view.z;
+                    // 拡大の中心（重心から view.off µm ずれた所）を枠の中央に
+                    let c = rect.center() - egui::vec2(view.off.x, -view.off.y) * s;
                     let grid = vis.widgets.noninteractive.bg_stroke.color;
                     painter.line_segment(
                         [
@@ -409,7 +392,7 @@ pub(crate) fn spot(
                     let at = br.rect.left_bottom() + egui::vec2(4.0, -1.0);
                     let al = egui::Align2::LEFT_BOTTOM;
                     let weak = theme::weak_text(&vis);
-                    if (view.0 - 1.0).abs() < 1e-4 {
+                    if (view.z - 1.0).abs() < 1e-4 {
                         lensbench_gui_kit::widgets::scale_bar::draw_len(
                             &bp,
                             at,
@@ -469,7 +452,7 @@ pub(crate) fn spot(
                 }
             }
         });
-    (st.spot_zoom, st.spot_pan) = (view.0, view.1.into());
+    (st.spot_zoom, st.spot_pan) = (view.z, view.off.into());
 }
 
 /// 視野の座標の文字の並び（画面の一時データの鍵。解析パネルが描く前に入れる）

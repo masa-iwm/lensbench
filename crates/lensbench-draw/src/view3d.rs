@@ -191,6 +191,29 @@ pub struct Nav3 {
     pub keys: [bool; 4],
 }
 
+impl Nav3 {
+    /// 図の上の操作 pz（[`crate::nav::read`]、戻る・進むはその前に当てる）から作る。drag はドラッグの動き [px]
+    /// （囲んで拡大のドラッグの間は None）、shift_pans はドラッグを回さず動かす入力（Shift・中ドラッグ）、keys は
+    /// 修飾キーなしで押した矢印（左・右・上・下）。移動のドラッグ（pz.pan のあるドラッグ）も回さず動かす。
+    /// 拡大・移動・全体表示はほかの図と同じ操作で、右下の＋・－・囲んで拡大は図の中心で拡大する
+    pub fn from_pz(
+        pz: &crate::nav::PanZoom,
+        drag: Option<[f32; 2]>,
+        shift_pans: bool,
+        keys: [bool; 4],
+    ) -> Nav3 {
+        let pans = pz.pan != crate::geom::V2::ZERO;
+        Nav3 {
+            drag,
+            drag_pans: drag.is_some() && (shift_pans || pans),
+            shift: [pz.pan.x, pz.pan.y],
+            zoom: pz.at.is_some().then_some(pz.zoom),
+            reset: pz.reset,
+            keys,
+        }
+    }
+}
+
 impl Cam {
     /// 大域座標（真ん中からの差）を見る座標 [右, 上, 手前] に
     pub fn view(&self, p: [f32; 3]) -> [f32; 3] {
