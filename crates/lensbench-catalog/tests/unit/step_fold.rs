@@ -148,3 +148,103 @@ fn folding_mount_is_measured_on_two_axes() {
     // 素子径に合う斜めの穴が無ければ誤り
     assert!(lensbench_catalog::step::read_step_fold(&mount(), 12.7).is_err());
 }
+
+/// 平面の面（外向きの法線 `n`、点 `o` を通る）。縁は持たない（測りは面の置き方と向きだけを見る）
+fn plane(d: &mut String, id: &mut u32, o: [f64; 3], n: [f64; 3]) -> String {
+    let k = *id;
+    let f = |p: [f64; 3]| format!("({},{},{})", p[0], p[1], p[2]);
+    *d += &format!(
+        "#{k}=DIRECTION('',{});\n#{}=CARTESIAN_POINT('',{});\n#{}=AXIS2_PLACEMENT_3D('',#{},#{k},$);\n\
+#{}=PLANE('',#{});\n#{}=ADVANCED_FACE('',(),#{},.T.);\n",
+        f(n),
+        k + 1,
+        f(o),
+        k + 2,
+        k + 1,
+        k + 3,
+        k + 2,
+        k + 4,
+        k + 3,
+    );
+    *id += 10;
+    format!("#{}", k + 4)
+}
+
+/// ダイクロイックのキューブ: 素通りの軸は z（Ø12 の口が z −15〜−11 と 11〜15）、横の口は y の正の側（Ø12、y 11〜15）、
+/// 素子の面は原点を通り外向きの法線が (0, 1, 1)。外形は z 軸の Ø30（z −15〜15）
+fn cube(side_neg: bool) -> String {
+    let mut d = String::from("ISO-10303-21;\nDATA;\n");
+    let mut id = 100;
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let y = if side_neg { -1.0 } else { 1.0 };
+    let fs = [
+        cyl(
+            &mut d,
+            &mut id,
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            (-15.0, -11.0),
+            6.0,
+            true,
+        ),
+        cyl(
+            &mut d,
+            &mut id,
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            (11.0, 15.0),
+            6.0,
+            true,
+        ),
+        cyl(
+            &mut d,
+            &mut id,
+            [0.0; 3],
+            [0.0, y, 0.0],
+            (11.0, 15.0),
+            6.0,
+            true,
+        ),
+        cyl(
+            &mut d,
+            &mut id,
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            (-15.0, 15.0),
+            15.0,
+            false,
+        ),
+        plane(&mut d, &mut id, [0.0; 3], [0.0, s, s]),
+        // 素子の裏の面（3 mm 奥）と、外形の角の 45° の面取り（折れる点から遠い）は素子の面にしない
+        plane(&mut d, &mut id, [0.0, -3.0 * s, -3.0 * s], [0.0, -s, -s]),
+        plane(&mut d, &mut id, [0.0, 14.0, 14.0], [0.0, s, -s]),
+    ];
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+        fs.join(",")
+    );
+    d
+}
+
+/// 光を分けるキューブ: 素子の面の外向きの側の口（z の正の側）から入り、素通りの軸に沿う 2 つの口は入る側の筒に、
+/// 反射した向き（y の正）の口は出る側の筒になる。横の口が反射の向きに無ければ、素通りの軸の向こうの口から入る。
+/// 穴は口から折れる点のまわりの空き（穴の半径）まで続く（口と素子の間に壁が無い）
+#[test]
+fn splitting_cube_is_measured_with_its_through_axis() {
+    for side_neg in [false, true] {
+        let m = lensbench_catalog::step::read_step_fold(&cube(side_neg), 20.0).unwrap();
+        let f = m.frame.unwrap();
+        let fold = f.fold.clone().expect("fold");
+        assert!(fold.through && fold.angle == 90.0, "{fold:?}");
+        assert_eq!(fold.z, 15.0, "{fold:?}");
+        let b: Vec<_> = f.bores.iter().map(|b| (b.z0, b.z1, b.diameter)).collect();
+        assert_eq!(b, [(0.0, 9.0, 12.0), (21.0, 30.0, 12.0)], "{f:?}");
+        let e: Vec<_> = fold
+            .exit
+            .bores
+            .iter()
+            .map(|b| (b.z0, b.z1, b.diameter))
+            .collect();
+        assert_eq!(e, [(6.0, 15.0, 12.0)], "{fold:?}");
+    }
+}

@@ -920,7 +920,7 @@ pub(crate) fn expand_body(
     s.update_semi();
     let mut mw = Vec::new();
     let mut fins = crate::finish::specs(p)?;
-    let mut mech = place_mechanics(&s, &p.mechanics, env, &map, &spacers, &mut mw, &mut fins)?;
+    let mut mech = place_mechanics(&s, p, env, &map, &spacers, &mut mw, &mut fins)?;
     {
         let specs: Vec<(usize, MechSpec)> = spacers
             .iter()
@@ -970,7 +970,7 @@ pub(crate) fn expand_body(
 /// spacers は空気を決める間隔環（[`crate::spacer::apply`]）で、前の面の当たる所に置く
 pub(crate) fn place_mechanics(
     s: &System,
-    ms: &[MechPlacement],
+    p: &Project,
     env: &Env<'_>,
     map: &[SurfOrigin],
     spacers: &[crate::spacer::Spacer],
@@ -980,7 +980,7 @@ pub(crate) fn place_mechanics(
     let mut out = Vec::new();
     // 置いた部品の寸法（after でねじを見る）
     let mut specs: Vec<MechSpec> = Vec::new();
-    for (k, m) in ms.iter().enumerate() {
+    for (k, m) in p.mechanics.iter().enumerate() {
         let tag = format!("mechanics {}", k + 1);
         let MechFound {
             spec,
@@ -1089,7 +1089,9 @@ pub(crate) fn place_mechanics(
         }
         // 光軸を折る部品: 保持する素子に入る光軸と出る光軸に沿う 2 つの部品
         if spec.fold.is_some() {
-            let Some(two) = crate::fold_mech::parts(s, m, &spec, &name, &tag, map, warn)? else {
+            let Some(two) =
+                crate::fold_mech::parts(s, &p.blocks, m, &spec, &name, &tag, map, warn)?
+            else {
                 continue;
             };
             // 詳しい形の STEP は置かない（STEP の置き方の測りが同軸の部品の座標だけ）

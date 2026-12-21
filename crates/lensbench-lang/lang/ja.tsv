@@ -1103,6 +1103,8 @@ mechanism fold: the exit has no bores	機構の折り返し: 出る側に穴が�
 mechanism fold exit bore {}: inner diameter {} z {} to {}	機構の折り返しの出る側の穴 {}: 内径 {}、z {}〜{}
 the held element has no surface	保持する光学素子に面がありません
 no surface after the held element (the exit axis is not known)	保持する光学素子の後ろに面がありません（出る光軸が決まりません）
+the optical axis passes the held element straight, but no surface of it is tilted by {} deg (the side port's direction is not known)	光軸は保持する光学素子を素通りしますが、{}° 傾いた面がありません（横の口の向きが決まりません）
+a splitting part placed reversed has its side port opposite to the reflected light (the reflected path hits its wall); place it without reversed	光を分ける部品を reversed で置くと、横の口が反射した光の反対の側に来ます（反射の光路は壁に当たります）。reversed を外して置いてください
 negative mechanism length or outer diameter	機構の長さ・外径が負
 user catalog: {e}	ユーザーカタログ: {e}
 {}: over {limit} bytes when inflated	{}: 展開すると {limit} バイトを超えます

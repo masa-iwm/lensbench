@@ -1290,7 +1290,7 @@ pub(crate) fn zmx_dirs(blocks: &[Block], base: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// 子のブロックの並び（群・BS の枝）
-fn kids(b: &Block) -> Vec<&Vec<Block>> {
+pub(crate) fn kids(b: &Block) -> Vec<&Vec<Block>> {
     match b {
         Block::Group { blocks, .. } => vec![blocks],
         Block::Splitter { spec, .. } => vec![&spec.ports.b, &spec.ports.c, &spec.ports.d],

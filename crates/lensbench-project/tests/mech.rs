@@ -1167,3 +1167,95 @@ fn folding_mount_axes_ignore_lateral_decenters() {
         "{fold:?}"
     );
 }
+
+/// 光を分ける部品（ダイクロイックのキューブ、`through`）: BS を反射の光路でも素通りの光路でも置け、どちらでも出る側の筒は
+/// 分ける面で反射した向き（横の口）で、入る側の筒は素通りの軸。素通りで系が折れなくても注意を出さない。分ける面が裏の
+/// 平板も、反射の光路と同じく表の頂点で折れる。reversed（向こうの口から入る）は素通りの光路だけで、横の口は反射の反対の側（反射の光路は誤り）。
+/// 光を分けない部品を素通りの光路に置くと注意
+#[test]
+fn splitting_cube_mount_follows_the_split_face_on_both_paths() {
+    let run = |form: &str, path: &str, through: bool, reversed: bool| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 8}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "splitter", "id": "BS", {form}, "angle": [45, 0]}},
+              {{"type": "air", "t": 30}}],
+            "mechanics": [{{"name": "Q", "mech": {{"bores": [{{"z0": 0, "z1": 4, "diameter": 25.4}},
+              {{"z0": 34, "z1": 38, "diameter": 25.4}}], "length": 38, "outer_diameter": 38, "outline": "square",
+              "holds": {{"diameter": 25.4}},
+              "fold": {{"z": 19, "angle": 90, "through": {through},
+                "exit": {{"bores": [{{"z0": 15, "z1": 19, "diameter": 25.4}}], "length": 19}}}}}},
+              "holds": ["BS"], "seat": true, "reversed": {reversed}}}]}}"#
+        ))
+        .unwrap();
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                path: Some(path),
+                ..Default::default()
+            },
+        )
+    };
+    let near = |a: [f64; 3], b: [f64; 3], tol: f64| (0..3).all(|i| (a[i] - b[i]).abs() < tol);
+    let plate_back =
+        r#""form": "plate", "thickness": 3, "glass": "N-BK7", "semi": 15, "split_face": "back""#;
+    for form in [
+        r#""form": "cube", "size": 12, "glass": "N-BK7""#,
+        r#""form": "plate", "thickness": 3, "glass": "N-BK7", "semi": 15"#,
+        plate_back,
+        r#""form": "ideal""#,
+    ] {
+        let mut exits = Vec::new();
+        let mut folds = Vec::new();
+        for path in ["T", "R"] {
+            let x = run(form, path, true, false).unwrap();
+            let s = &x.system;
+            assert_eq!(s.mechanics.len(), 2, "{form} {path}: {:?}", x.notes);
+            assert!(
+                !x.notes.iter().any(|n| n.text.contains("folds by")),
+                "{form} {path}: {:?}",
+                x.notes
+            );
+            let f0 = s.mechanics[0].frame(s).unwrap();
+            let f1 = s.mechanics[1].frame(s).unwrap();
+            // 入る側は大域の +z、折れる点は分ける面の上（キューブは入る面の頂点から 6 mm、表の平板・理想の面は z 20）
+            assert!(
+                near(lensbench_core::mech::axis(&f0), [0.0, 0.0, 1.0], 1e-9),
+                "{form} {path}"
+            );
+            let fold = lensbench_core::mech::to_global(&f0, [0.0, 0.0, 19.0]);
+            assert!(near(f1.0, fold, 1e-9), "{form} {path}: {:?}", f1.0);
+            let c = if form.contains("cube") { 26.0 } else { 20.0 };
+            assert!(near(fold, [0.0, 0.0, c], 1e-9), "{form} {path}: {fold:?}");
+            folds.push(fold);
+            exits.push(lensbench_core::mech::axis(&f1));
+            let (px, py) = pupil(7);
+            let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+            assert_eq!(v[0].passed, px.len(), "{form} {path}: {v:?}");
+        }
+        // 出る側の筒は、素通りでも反射でも同じ横の口の向き、同じ折れる点
+        assert!(near(exits[0], exits[1], 1e-9), "{form}: {exits:?}");
+        assert!(exits[0][2].abs() < 1e-9, "{exits:?}");
+        assert!(near(folds[0], folds[1], 1e-9), "{form}: {folds:?}");
+        // reversed: 素通りの光路では横の口が反射の反対の側。反射の光路は誤り
+        let x = run(form, "T", true, true).unwrap();
+        let s = &x.system;
+        let f1 = s.mechanics[1].frame(s).unwrap();
+        let e = lensbench_core::mech::axis(&f1);
+        assert!(
+            near(e, [-exits[0][0], -exits[0][1], -exits[0][2]], 1e-9),
+            "{form}: {e:?}"
+        );
+        let err = run(form, "R", true, true).unwrap_err().to_string();
+        assert!(err.contains("placed reversed"), "{form}: {err}");
+    }
+    // 光を分けない部品は、素通りの光路で「折る角が違う」注意
+    let x = run(r#""form": "ideal""#, "T", false, false).unwrap();
+    assert!(
+        x.notes.iter().any(|n| n.text.contains("folds by 0.0 deg")),
+        "{:?}",
+        x.notes
+    );
+}

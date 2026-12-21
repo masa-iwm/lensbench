@@ -312,6 +312,8 @@ struct Geo {
     cyls: Vec<CylFace>,
     /// 縁が 1 つの円だけの面（円板・球の帽子）: (円の中心, 軸, 半径)。光軸をふさぐ面（ガラスの面）
     caps: Vec<(V3, V3, f64)>,
+    /// 平面の面: (面の置き方の点, 外向きの法線)。光を分ける素子の斜めの面を探す（[`fold`]）
+    planes: Vec<(V3, V3)>,
 }
 
 impl Geo {
@@ -344,6 +346,11 @@ impl Geo {
                 .caps
                 .iter()
                 .map(|(c, a, r)| (m.apply(*c), m.rot(*a), *r))
+                .collect(),
+            planes: self
+                .planes
+                .iter()
+                .map(|(p, n)| (m.apply(*p), m.rot(*n)))
                 .collect(),
         }
     }
@@ -390,6 +397,14 @@ impl<'a> Step<'a> {
             let Some(geom) = a.get(2).and_then(Arg::r) else {
                 continue;
             };
+            if let Some((p, n, _)) = self
+                .part(geom, "PLANE")
+                .and_then(|pl| pl.get(1))
+                .and_then(|x| self.placement(x))
+            {
+                let same = !matches!(a.get(3), Some(Arg::Bool(false)));
+                g.planes.push((p, if same { n } else { scale(n, -1.0) }));
+            }
             if self.part(geom, "CYLINDRICAL_SURFACE").is_none() {
                 // B スプラインで描いた円柱（面を全部 B スプラインにして書き出す STEP）
                 if let Some(f) = self.spline_cyl(a, geom) {

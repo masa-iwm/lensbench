@@ -467,6 +467,11 @@ pub struct FoldSpec {
     pub angle: f64,
     /// 出る側の筒。z は折れる点から出る光軸に沿う
     pub exit: FoldExit,
+    /// 素子が光を分ける（ダイクロイック・ビームスプリッタのキューブ）: 入る側の筒は折れる点の先へまっすぐ続き（素通りの
+    /// 光の口）、系の光軸が素子で折れずに素通りしても置ける。素通りのとき、出る側の筒は保持する素子の斜めの面で
+    /// 反射した向き。`reversed`（素通りの軸の向こうの口から入る）は素通りの光路だけで、横の口は反射の向きの反対の側
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub through: bool,
 }
 
 /// 光軸を折る部品の出る側の筒（[`FoldSpec::exit`]）。外形の形は入る側と同じ
@@ -665,12 +670,27 @@ impl MechSpec {
         Ok(())
     }
 
-    /// 光軸を折る部品の入る口と出る口を入れ替えた寸法（光が出る側の口から入る。`reversed` で置いたとき）。折らない部品は
-    /// そのまま
+    /// 光軸を折る部品の入る口と出る口を入れ替えた寸法（光が出る側の口から入る。`reversed` で置いたとき）。光を分ける部品
+    /// （[`FoldSpec::through`]）は素通りの軸の向こうの口から入る。折らない部品はそのまま
     pub fn fold_swapped(&self) -> MechSpec {
         let Some(f) = &self.fold else {
             return self.clone();
         };
+        if f.through {
+            // 光を分ける部品は、素通りの軸の向こうの口から入る（出る側の筒の向きは系の光軸と素子の面で決まる）
+            let len = if self.length > 0.0 {
+                self.length
+            } else {
+                self.bores.iter().map(|b| b.z1).fold(0.0, f64::max)
+            };
+            let mut m = self.flipped();
+            m.holds = self.holds;
+            m.fold = Some(FoldSpec {
+                z: len - f.z,
+                ..f.clone()
+            });
+            return m;
+        }
         let end = |bores: &[BoreSpec], length: f64| {
             if length > 0.0 {
                 length
@@ -711,6 +731,7 @@ impl MechSpec {
                     length: f.z,
                     outer_diameter: self.outer_diameter,
                 },
+                through: false,
             }),
             ..self.clone()
         }

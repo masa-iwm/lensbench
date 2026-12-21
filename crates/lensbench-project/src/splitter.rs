@@ -356,6 +356,17 @@ impl SplitterSpec {
         )
     }
 
+    /// 分ける面（BS の座標）: (法線, A の口の頂点から分ける面までの軸上の長さ)。光軸を折る機構部品を素通りの光路に
+    /// 置くとき、横の口の向きを決める（[`crate::fold_mech`]。斜めの面の無いキューブだけが使う。平板は裏で分けても、
+    /// 反射の光路の光軸は表の頂点で折れる）
+    pub(crate) fn split_plane(&self) -> (V3, f64) {
+        let depth = match self.form {
+            SplitForm::Cube => self.size / 2.0,
+            _ => 0.0,
+        };
+        (self.dirs().0, depth)
+    }
+
     /// 分ける面の法線（BS の座標）と、A から入る軸の反射の向き dC
     fn dirs(&self) -> (V3, V3) {
         let n = col(&self.tilt(), 2);
