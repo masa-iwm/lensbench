@@ -28,6 +28,8 @@ pub enum Answer {
     ConfigTable(Box<ConfigTable>),
     /// `analyze` の解析の結果（書き出さないとき）。同梱の解析は結果の型のまま、型を消した拡張は JSON
     Analysis(Box<Typed>),
+    /// `layout` の 3D の図（plane "3d"）
+    Layout3d(Box<super::Layout3d>),
 }
 
 impl Answer {
@@ -41,6 +43,7 @@ impl Answer {
             Answer::Swap(v) => json!(v),
             Answer::Tolerance(v) => json!(v),
             Answer::ConfigTable(v) => json!(v),
+            Answer::Layout3d(t) => t.to_json(),
             // ズーム軌跡の notes は空でも書く（serve の結果の形）
             Answer::Zoom(z) => {
                 let notes = z.notes.clone();

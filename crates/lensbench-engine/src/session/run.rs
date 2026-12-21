@@ -186,14 +186,16 @@ pub(super) fn run(
             return Ok((Answer::Surfaces(Box::new(surfaces_view(sess)?)), Vec::new()))
         }
         Request::Analyze(r) => return Ok((analyze(sess, &r)?, Vec::new())),
-        Request::Layout(r) => layout(sess, &r)?,
+        Request::Layout(r) => return Ok((layout(sess, &r)?, Vec::new())),
         // レイアウトをファイルに書き出す（GUI の書き出し。形式は拡張子で、CLI の layout -o と同じ）
         Request::LayoutExport(r) => layout_export(sess, &r)?,
         // 系のレポート（HTML）を書き出す（GUI のメニュー。CLI の report と同じ中身）
         Request::Report(r) => report(sess, &r)?,
         // 要素の図面（ISO 10110）を書き出す（GUI のメニュー。CLI の drawing と同じ中身）
         Request::Drawing(r) => drawing(sess, &r)?,
-        Request::Preview { load, layout } => preview_of(sess, &load, &layout)?,
+        Request::Preview { load, layout } => {
+            return Ok((preview_of(sess, &load, &layout)?, Vec::new()))
+        }
         Request::Trace(r) => return trace(sess, &r, bins).map(|(v, b)| (Answer::Json(v), b)),
         Request::Plugin(r) => return plugin(sess, &r, bins).map(|(v, b)| (Answer::Json(v), b)),
         Request::Ping => json!({ "version": lensbench_core::VERSION }),

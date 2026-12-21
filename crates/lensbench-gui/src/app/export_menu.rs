@@ -13,8 +13,12 @@ pub(super) enum ResOut {
 }
 
 /// 結果をクリップボードに写すメニュー（図の画像・JSON・テキスト（タブ区切り）・CSV）。解析のグラフとレイアウト図で
-/// 同じ並び。図の画像を頼まれたら true（画面の写しを待って切り出すのは呼ぶ側）
-pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
+/// 同じ並び。図の画像を頼まれたら true（画面の写しを待って切り出すのは呼ぶ側）。写す中身 `v` は押したときに求める
+pub(super) fn copy_menu<V: std::ops::Deref<Target = Value>>(
+    ui: &mut Ui,
+    v: impl Fn() -> V,
+    fig: bool,
+) -> bool {
     use crate::export_table::{delimited, tables};
     let mut shot = false;
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
@@ -24,7 +28,7 @@ pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
         }
         if ui.button(tr("JSON")).clicked() {
             ui.ctx()
-                .copy_text(serde_json::to_string_pretty(v).unwrap_or_default());
+                .copy_text(serde_json::to_string_pretty(&*v()).unwrap_or_default());
             ui.close();
         }
         if ui
@@ -34,11 +38,11 @@ pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
             ))
             .clicked()
         {
-            ui.ctx().copy_text(delimited(&tables(v), '\t'));
+            ui.ctx().copy_text(delimited(&tables(&v()), '\t'));
             ui.close();
         }
         if ui.button(tr("CSV")).clicked() {
-            ui.ctx().copy_text(delimited(&tables(v), ','));
+            ui.ctx().copy_text(delimited(&tables(&v()), ','));
             ui.close();
         }
     });
@@ -48,7 +52,7 @@ pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
 /// 解析の結果を写す・保存するメニュー（JSON・テキスト（タブ区切り）・CSV。図の画像）
 pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
     use crate::export_table::{delimited, tables};
-    let mut out = copy_menu(ui, v, fig).then_some(ResOut::Shot(true));
+    let mut out = copy_menu(ui, || v, fig).then_some(ResOut::Shot(true));
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| {
         for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
             if ui.button(label).clicked() {

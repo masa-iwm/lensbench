@@ -15,17 +15,30 @@ use crate::view3d::{inner, pieces, unit_normal, Cam, Look, Scene3, RAY_WIDTH};
 
 /// 1 つの頂点の大きさ [byte]
 ///
-/// 並び（little endian）: 位置 `a_pos` f32×3（場面の真ん中からの差）、`a_aux` f32×3（三角形は法線、光線は線分の
-/// 向き）、色 `a_color` u8×4（三角形は premultiply していない色、光線は premultiplied）、`a_w` f32（三角形は 0、
-/// 光線は線分の片側を表す符号つきの太さ [点]）
-pub const VERT_BYTES: usize = 32;
+/// 並び（little endian）: 位置 `a_pos` f32×3（場面の真ん中からの差）、色 `a_color` u8×4（三角形は premultiply して
+/// いない色、光線は premultiplied）、`a_aux` i16×4 を −1〜1 に直したもの（光線は線分の向き（長さ 1）と、線分の片側を
+/// 表す符号つきの太さ [点] の 1/[`WIDTH_SCALE`]。三角形は 0）。網の頂点は三角形どうしで分け合い、三角形の法線は
+/// 塗るときに画素の微分で求める
+pub const VERT_BYTES: usize = 24;
 
-/// 頂点の属性: 名前、成分の数、byte の位置（色だけ u8 を 0〜1 に直す、ほかは f32）
-pub const ATTRIBUTES: [(&str, i32, i32); 4] = [
-    ("a_pos", 3, 0),
-    ("a_aux", 3, 12),
-    ("a_color", 4, 24),
-    ("a_w", 1, 28),
+/// `a_aux` の 4 つ目に入れる太さの縮め方（太さ [点] / これ が −1〜1 に入る。[`GLSL_VERTEX`] の `8.0` と同じ）
+pub const WIDTH_SCALE: f32 = 8.0;
+
+/// 頂点の属性の型
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attr {
+    F32,
+    /// u8 を 0〜1 に
+    U8Norm,
+    /// i16 を −1〜1 に
+    I16Norm,
+}
+
+/// 頂点の属性: 名前、成分の数、型、byte の位置
+pub const ATTRIBUTES: [(&str, i32, Attr, i32); 3] = [
+    ("a_pos", 3, Attr::F32, 0),
+    ("a_color", 4, Attr::U8Norm, 12),
+    ("a_aux", 4, Attr::I16Norm, 16),
 ];
 
 /// GPU に置く頂点の束
@@ -33,8 +46,8 @@ pub const ATTRIBUTES: [(&str, i32, i32); 4] = [
 pub struct Batch {
     /// 頂点（[`VERT_BYTES`] ずつ）
     pub verts: Vec<u8>,
-    /// 塗る形ごとの最初の頂点の番号。三角形は 3 つ、光線の線分は 4 つ（2 つの三角形）の頂点を使う
-    first: Vec<u32>,
+    /// 塗る形ごとの頂点の番号。三角形は 3 つ、光線の線分は最初の頂点（続く 4 つの頂点で 2 つの三角形）
+    prims: Vec<[u32; 3]>,
     quad: Vec<bool>,
     /// 塗る形の重心（場面の真ん中からの差）。並べる順を決める
     centers: Vec<[f32; 3]>,
@@ -44,31 +57,43 @@ impl Batch {
     /// 場面 `sc` を塗り `look` で頂点にする（`stray` はレイアウトに重ねる枝の折れ線、`look.stray` と同じ順）
     pub fn new(sc: &Scene3, look: &Look, stray: &[(Rgba, Vec<[f32; 3]>)]) -> Batch {
         let tris: usize = sc.meshes.iter().map(|m| m.tris.len()).sum();
+        let verts: usize = sc.meshes.iter().map(|m| m.pos.len()).sum();
         let mut b = Batch::default();
-        b.verts.reserve(tris * 3 * VERT_BYTES);
-        b.first.reserve(tris);
+        b.verts.reserve(verts * VERT_BYTES);
+        b.prims.reserve(tris);
         b.quad.reserve(tris);
         b.centers.reserve(tris);
         let rel = |p: [f32; 3]| [0, 1, 2].map(|i| p[i] - sc.center[i]);
         for (m, paint) in sc.meshes.iter().zip(&look.meshes) {
             let c = paint.color;
             let color = [c.r(), c.g(), c.b(), paint.alpha];
+            let base = b.len() as u32;
+            let pos: Vec<[f32; 3]> = m.pos.iter().map(|&p| rel(p)).collect();
+            for &p in &pos {
+                b.push(p, color, [0.0; 3], 0.0);
+            }
             for t in &m.tris {
-                let [a, bb, cc] = t.map(|i| rel(m.pos[i as usize]));
-                let Some(n) = unit_normal(a, bb, cc) else {
+                let [a, bb, cc] = t.map(|i| pos[i as usize]);
+                // 面積の無い三角形は塗らない（CPU の描き手と同じ）
+                if unit_normal(a, bb, cc).is_none() {
                     continue;
-                };
-                b.start(false, [0, 1, 2].map(|i| (a[i] + bb[i] + cc[i]) / 3.0));
-                for p in [a, bb, cc] {
-                    b.push(p, n, color, 0.0);
                 }
+                b.prims.push(t.map(|i| base + i));
+                b.quad.push(false);
+                b.centers
+                    .push([0, 1, 2].map(|i| (a[i] + bb[i] + cc[i]) / 3.0));
             }
         }
         for (col, pts) in look.lines(sc, stray) {
             for (p0, p1) in pieces(sc, pts) {
                 let (p0, p1) = (rel(p0), rel(p1));
                 let d = [0, 1, 2].map(|i| p1[i] - p0[i]);
-                b.start(true, [0, 1, 2].map(|i| (p0[i] + p1[i]) / 2.0));
+                let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let d = if l > 0.0 { d.map(|x| x / l) } else { [0.0; 3] };
+                let v = b.len() as u32;
+                b.prims.push([v, v, v]);
+                b.quad.push(true);
+                b.centers.push([0, 1, 2].map(|i| (p0[i] + p1[i]) / 2.0));
                 // 片側（+）が 0 と 2、反対側（−）が 1 と 3
                 for (p, w) in [
                     (p0, RAY_WIDTH),
@@ -76,26 +101,23 @@ impl Batch {
                     (p1, RAY_WIDTH),
                     (p1, -RAY_WIDTH),
                 ] {
-                    b.push(p, d, col.0, w);
+                    b.push(p, col.0, d, w);
                 }
             }
         }
         b
     }
 
-    fn start(&mut self, quad: bool, center: [f32; 3]) {
-        self.first.push((self.verts.len() / VERT_BYTES) as u32);
-        self.quad.push(quad);
-        self.centers.push(center);
-    }
-
-    fn push(&mut self, p: [f32; 3], aux: [f32; 3], color: [u8; 4], w: f32) {
+    fn push(&mut self, p: [f32; 3], color: [u8; 4], dir: [f32; 3], w: f32) {
         let mut v = [0u8; VERT_BYTES];
-        for (k, x) in p.iter().chain(&aux).enumerate() {
+        for (k, x) in p.iter().enumerate() {
             v[4 * k..4 * k + 4].copy_from_slice(&x.to_le_bytes());
         }
-        v[24..28].copy_from_slice(&color);
-        v[28..32].copy_from_slice(&w.to_le_bytes());
+        v[12..16].copy_from_slice(&color);
+        for (k, x) in dir.iter().chain([w / WIDTH_SCALE].iter()).enumerate() {
+            let q = (x.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+            v[16 + 2 * k..18 + 2 * k].copy_from_slice(&q.to_le_bytes());
+        }
         self.verts.extend_from_slice(&v);
     }
 
@@ -121,13 +143,15 @@ impl Batch {
             .iter()
             .map(|c| sortable(c[0] * z[0] + c[1] * z[1] + c[2] * z[2]))
             .collect();
-        let mut out = Vec::with_capacity(self.len() / 2 * 3);
+        let quads = self.quad.iter().filter(|q| **q).count();
+        let mut out = Vec::with_capacity(3 * (self.prims.len() + quads));
         for k in radix_order(&keys) {
-            let v = self.first[k as usize];
+            let t = self.prims[k as usize];
             if self.quad[k as usize] {
+                let v = t[0];
                 out.extend_from_slice(&[v, v + 2, v + 3, v, v + 3, v + 1]);
             } else {
-                out.extend_from_slice(&[v, v + 1, v + 2]);
+                out.extend_from_slice(&t);
             }
         }
         out
@@ -172,38 +196,40 @@ pub fn xform(sc: &Scene3, cam: &Cam, size: [f32; 2]) -> Xform {
     }
 }
 
-/// 頂点の陰の付け方（`u_px` は図の大きさ [画素]、`u_ppp` は 1 点あたりの画素の数）。三角形は面の法線で陰を付け、
-/// 光線の線分は画面の上で太さの分だけ横へ広げ、縁の 1 px をぼかす（egui の線と同じ）
+/// 頂点の陰の付け方（`u_px` は図の大きさ [画素]、`u_ppp` は 1 点あたりの画素の数）。光線の線分は画面の上で太さの
+/// 分だけ横へ広げ、縁の 1 px をぼかす（egui の線と同じ）。三角形の陰は塗るときに（[`GLSL_FRAGMENT`]）
 pub const GLSL_VERTEX: &str = r#"
 uniform mat3 u_rot;
 uniform vec4 u_ndc;
-uniform vec3 u_light;
 uniform vec2 u_px;
 uniform float u_ppp;
 in vec3 a_pos;
-in vec3 a_aux;
 in vec4 a_color;
-in float a_w;
+in vec4 a_aux;
 out vec4 v_color;
-out float v_shade;
+out vec3 v_view;
+out float v_line;
 out float v_edge;
 out float v_hw;
 void main() {
     vec3 v = u_rot * a_pos;
     vec2 p = v.xy * u_ndc.xy + u_ndc.zw;
     v_color = a_color;
-    if (a_w == 0.0) {
-        v_shade = 0.45 + 0.55 * abs(dot(u_rot * a_aux, u_light));
+    v_view = v;
+    float w = a_aux.w * 8.0;
+    // 三角形は 0（GL の版で i16 の 0 が厳密に 0 にならないことがあるので、太さ 1 点の半分で見分ける）
+    if (abs(w) < 0.5) {
+        v_line = 0.0;
         v_edge = 0.0;
         v_hw = 1.0;
     } else {
-        vec2 d = (u_rot * a_aux).xy * u_ndc.xy * u_px * 0.5;
+        vec2 d = (u_rot * a_aux.xyz).xy * u_ndc.xy * u_px * 0.5;
         float l = length(d);
         vec2 n = l > 1e-6 ? vec2(-d.y, d.x) / l : vec2(0.0, 1.0);
-        float hw = 0.5 * abs(a_w) * u_ppp + 0.5;
-        float side = a_w > 0.0 ? 1.0 : -1.0;
+        float hw = 0.5 * abs(w) * u_ppp + 0.5;
+        float side = w > 0.0 ? 1.0 : -1.0;
         p += n * side * hw * 2.0 / u_px;
-        v_shade = -1.0;
+        v_line = 1.0;
         v_edge = side * hw;
         v_hw = hw;
     }
@@ -211,16 +237,23 @@ void main() {
 }
 "#;
 
-/// 塗りの陰の付け方（出すのは premultiplied の色。egui と同じく sRGB のまま混ぜる）
+/// 塗りの陰の付け方（出すのは premultiplied の色。egui と同じく sRGB のまま混ぜる）。三角形は見る座標の画素の
+/// 微分から面の法線を求めて陰を付ける（三角形の中で同じ値、CPU の描き手の面ごとの陰と同じ）
 pub const GLSL_FRAGMENT: &str = r#"
+uniform vec3 u_light;
 in vec4 v_color;
-in float v_shade;
+in vec3 v_view;
+in float v_line;
 in float v_edge;
 in float v_hw;
 out vec4 o_color;
 void main() {
-    if (v_shade >= 0.0) {
-        o_color = vec4(min(v_color.rgb * v_shade, vec3(1.0)) * v_color.a, v_color.a);
+    // 微分は分岐の外で取る
+    vec3 n = cross(dFdx(v_view), dFdy(v_view));
+    float l = length(n);
+    if (v_line < 0.5) {
+        float shade = l > 0.0 ? 0.45 + 0.55 * abs(dot(n / l, u_light)) : 1.0;
+        o_color = vec4(min(v_color.rgb * shade, vec3(1.0)) * v_color.a, v_color.a);
     } else {
         o_color = v_color * clamp(v_hw - abs(v_edge), 0.0, 1.0);
     }
@@ -315,6 +348,10 @@ mod tests {
         f32::from_le_bytes(b[i..i + 4].try_into().unwrap())
     }
 
+    fn i16_at(b: &[u8], i: usize) -> i16 {
+        i16::from_le_bytes(b[i..i + 2].try_into().unwrap())
+    }
+
     /// 塗る順は CPU の描き手の順と同じ（三角形どうし、三角形と光線の線分の前後）
     #[test]
     fn order_matches_cpu_painter() {
@@ -335,7 +372,7 @@ mod tests {
             let mut kinds = Vec::new();
             while k < ord.len() {
                 let v = ord[k] as usize;
-                let quad = f32_at(&b.verts, v * VERT_BYTES + 28) != 0.0;
+                let quad = i16_at(&b.verts, v * VERT_BYTES + 22) != 0;
                 kinds.push((quad, f32_at(&b.verts, v * VERT_BYTES + 8)));
                 k += if quad { 6 } else { 3 };
             }
@@ -431,6 +468,23 @@ mod tests {
             t1,
             t.elapsed() - t1
         );
+    }
+
+    /// 陰の付け方の太さの戻し方は [`WIDTH_SCALE`] と同じ。網の頂点は三角形どうしで分け合う
+    #[test]
+    fn vertices_are_shared_and_small() {
+        assert!(GLSL_VERTEX.contains(&format!("a_aux.w * {WIDTH_SCALE:.1}")));
+        // 陰の付け方は太さ 0.5 点より細いものを三角形と見る
+        assert!(RAY_WIDTH > 0.5 && GLSL_VERTEX.contains("abs(w) < 0.5"));
+        let sc = scene();
+        let b = Batch::new(&sc, &look(&sc), &[]);
+        let mesh_verts: usize = sc.meshes.iter().map(|m| m.pos.len()).sum();
+        let segs = b.quad.iter().filter(|q| **q).count();
+        assert_eq!(b.len(), mesh_verts + 4 * segs);
+        // 光線の頂点の太さは戻すと RAY_WIDTH
+        let v = b.prims[b.quad.iter().position(|q| *q).unwrap()][0] as usize;
+        let w = i16_at(&b.verts, v * VERT_BYTES + 22) as f32 / 32767.0 * WIDTH_SCALE;
+        assert!((w - RAY_WIDTH).abs() < 1e-3, "{w}");
     }
 
     #[test]

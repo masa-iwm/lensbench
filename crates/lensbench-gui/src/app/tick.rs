@@ -175,8 +175,9 @@ impl App {
             // 失敗は系の読み込みの方で出す。組合せの図は返事を複製せずに受け取る（コピー用に持つ）
             if d.tag == Tag::Preview {
                 if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
+                    let typed = d.take_typed();
                     let (_, v) = d.take_first();
-                    self.c.d.layout_data = Some(combo::LayoutData::from_value(v));
+                    self.c.d.layout_data = Some(combo::LayoutData::from_answer(v, typed));
                 }
                 continue;
             }

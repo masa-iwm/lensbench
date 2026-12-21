@@ -21,6 +21,9 @@
 - 機構部品の詳しい形の読み手 `lensbench_export::detail::DetailSource::load`（と `Details::load`、閉包の形）に、光軸を折る部品の
   置き方 `fold: Option<detail::Fold>` を足した（同軸の部品は `None`）。`lensbench_cad::detail::detail_of_step`・`load_detail` も同じ。
   `lensbench_export::scene::MechShape` に欄 `fold`・`fold_with` が増えた（光軸を折る部品の置き方と対の枝の名前。同軸の部品は `None`・空）
+- 3D のレイアウト図の答え: `Session::preview` は `Answer` を返す（前は `Value`）。`layout`・`preview` の `plane: "3d"` の答えは
+  `Answer::Layout3d`（網と光線を型のまま持つ `lensbench_engine::Layout3d`）になった。JSON（serve の結果と同じ形）が要るときは
+  `Answer::into_json` か `Layout3d::to_json`。断面図の答えは今までどおり `Answer::Json`。`Session::preview_layout` と serve の結果は変わらない
 
 ## v0.26.0 の後・v0.27.0 まで
 

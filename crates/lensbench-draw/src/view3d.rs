@@ -33,6 +33,18 @@ pub enum Kind {
     Plate(String),
 }
 
+impl Kind {
+    /// serve の `layout` の網の kind から
+    pub fn of(kind: &str) -> Kind {
+        match kind {
+            "glass" => Kind::Glass,
+            "mirror" => Kind::Mirror,
+            "mech" => Kind::Mech,
+            k => Kind::Plate(k.to_string()),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Mesh3 {
     pub kind: Kind,
@@ -60,12 +72,7 @@ impl Scene3 {
                     .collect();
                 let n = f.len() / 3;
                 Mesh3 {
-                    kind: match m["kind"].as_str().unwrap_or_default() {
-                        "glass" => Kind::Glass,
-                        "mirror" => Kind::Mirror,
-                        "mech" => Kind::Mech,
-                        k => Kind::Plate(k.to_string()),
-                    },
+                    kind: Kind::of(m["kind"].as_str().unwrap_or_default()),
                     name: m["name"].as_str().unwrap_or_default().to_string(),
                     surfaces: [us(&m["surfaces"][0]), us(&m["surfaces"][1])],
                     pos: f
@@ -87,7 +94,9 @@ impl Scene3 {
         let rays: Vec<(usize, Vec<[f32; 3]>)> = arr(&v["rays"])
             .iter()
             .flat_map(|r| {
-                let c = crate::rays::ray_class(r, v["color"].as_str().unwrap_or_default(), by_cfg);
+                let tag = crate::rays::RayTag::read(r);
+                let c =
+                    crate::rays::ray_class(&tag, v["color"].as_str().unwrap_or_default(), by_cfg);
                 let pts = arr(&r["pts"])
                     .iter()
                     .filter_map(|p| {
@@ -98,9 +107,14 @@ impl Scene3 {
                         ])
                     })
                     .collect();
-                crate::rays::split_faint(r, c, pts)
+                crate::rays::split_faint(tag.faint, c, pts)
             })
             .collect();
+        Scene3::new(meshes, rays)
+    }
+
+    /// 網と光線（色の番号と点）から、真ん中と広がりを求めて
+    pub fn new(meshes: Vec<Mesh3>, rays: Vec<(usize, Vec<[f32; 3]>)>) -> Scene3 {
         let mut lo = [f32::INFINITY; 3];
         let mut hi = [f32::NEG_INFINITY; 3];
         for p in meshes

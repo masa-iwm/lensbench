@@ -614,3 +614,57 @@ fn inserted_elements_start_with_their_kind_air() {
         assert_eq!(w.win().rows.air(0), Some(k.new_air()), "{k:?}");
     }
 }
+
+/// 同じプロセスの 3D の図（JSON を通さず型のまま）と、Web 版の JSON から読んだ図は同じ（座標は JSON の丸め
+/// 0.1 µm まで）
+#[test]
+fn layout3d_typed_matches_json() {
+    let p = lens_doc(2.5, 2.0, &[5.0, 5.0]);
+    let f = std::env::temp_dir().join(format!("lensbench-ct3d-{}.json", std::process::id()));
+    lensbench_core::vfs::write(&f, serde_json::to_string(&p).unwrap()).unwrap();
+    let load = lensbench_engine::LoadReq {
+        file: f.clone(),
+        glass_dirs: vec![crate::expect::root().join("tests/glass")],
+        ..Default::default()
+    };
+    let opts = lensbench_engine::LayoutReq {
+        plane: lensbench_engine::layout::View::D3,
+        ..Default::default()
+    };
+    let a = lensbench_engine::Session::new()
+        .preview(&load, &opts)
+        .unwrap();
+    lensbench_core::vfs::remove_file(&f).ok();
+    let v = a.clone().into_json().unwrap();
+    let (typed, json) = (
+        LayoutData::from_answer(Value::Null, Some(a)),
+        LayoutData::from_value(v.clone()),
+    );
+    assert_eq!(typed.json(), json.json());
+    assert_eq!(typed.plates, json.plates);
+    assert_eq!(typed.blocks, json.blocks);
+    assert_eq!(typed.stop, json.stop);
+    assert!(typed.rays.is_empty() && json.rays.is_empty());
+    let (s, t) = (typed.d3.unwrap(), json.d3.unwrap());
+    assert!(!s.meshes.is_empty() && !s.rays.is_empty());
+    assert_eq!(s.meshes.len(), t.meshes.len());
+    let close = |a: &[[f32; 3]], b: &[[f32; 3]]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(p, q)| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-4))
+    };
+    for (m, n) in s.meshes.iter().zip(&t.meshes) {
+        assert_eq!(
+            (&m.kind, &m.name, m.surfaces, &m.tris),
+            (&n.kind, &n.name, n.surfaces, &n.tris)
+        );
+        assert!(close(&m.pos, &n.pos), "{}", m.name);
+    }
+    assert_eq!(s.rays.len(), t.rays.len());
+    for (r, q) in s.rays.iter().zip(&t.rays) {
+        assert_eq!(r.0, q.0);
+        assert!(close(&r.1, &q.1));
+    }
+    assert!((0..3).all(|i| (s.center[i] - t.center[i]).abs() < 1e-4));
+}

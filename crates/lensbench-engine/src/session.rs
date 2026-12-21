@@ -531,6 +531,8 @@ mod from_source;
 pub use from_source::fit_notes;
 #[doc(hidden)]
 pub mod layout;
+mod layout3d;
+pub use layout3d::{Layout3d, Mesh3d};
 pub mod notices;
 #[doc(hidden)]
 pub mod optim;
@@ -1070,11 +1072,13 @@ impl Session {
             Ok((LoadReq::parse(load)?, LayoutReq::parse(opts)?))
         };
         let (l, o) = f().map_err(CallError::from)?;
-        self.preview(&l, &o)
+        self.preview(&l, &o)?
+            .into_json()
+            .map_err(|e| CallError::from(RpcErr::from(e)))
     }
 
-    /// [`Session::preview_layout`] の型の口
-    pub fn preview(&self, load: &LoadReq, opts: &LayoutReq) -> Result<Value, CallError> {
+    /// [`Session::preview_layout`] の型の口（3D の図は [`Answer::Layout3d`]、断面図は JSON）
+    pub fn preview(&self, load: &LoadReq, opts: &LayoutReq) -> Result<Answer, CallError> {
         let f = || self.enter(|| preview_of(self, load, opts));
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
             .unwrap_or_else(|_| Err(RpcErr::app("internal error (panic)")))
@@ -1114,13 +1118,13 @@ impl Session {
 }
 
 /// [`Session::preview`]（読み込んだ系は変えない）
-fn preview_of(sess: &Session, load: &LoadReq, opts: &LayoutReq) -> Result<Value, RpcErr> {
+fn preview_of(sess: &Session, load: &LoadReq, opts: &LayoutReq) -> Result<Answer, RpcErr> {
     let spec = load.spec(sess)?;
     let r = sess.read_cached(&spec, false, false)?;
-    let mut v = layout_with(&r.sys, &spec, opts, None, r.detector.as_ref())?;
+    let mut a = layout_with(&r.sys, &spec, opts, None, r.detector.as_ref())?;
     // 要素ごとの面の範囲（GUI の組合せの図・レンズデータの要素の行）
-    v["blocks"] = json!(r.blocks);
-    Ok(v)
+    layout::fields(&mut a)["blocks"] = json!(r.blocks);
+    Ok(a)
 }
 
 /// 答えの bin を名前と f64 の並びに（整数・真偽も f64、複素数は 名前.re・名前.im の 2 つ）

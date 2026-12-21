@@ -1,6 +1,7 @@
 //! 3D のレイアウトを GPU で描く egui の当て板（eframe の OpenGL、Web 版は WebGL2）。
 //!
-//! 頂点の束・塗る順・写す値は [`lensbench_draw::gpu3`] が作り、ここは GL に置いて描くだけ。網は場面・色・選択が
+//! 頂点の束（網の頂点は三角形どうしで分け合う）・塗る順・写す値は [`lensbench_draw::gpu3`] が作り、ここは GL に
+//! 置いて描くだけ。網は場面・色・選択が
 //! 変わったときだけ GPU に送り直し、回したときは塗る順（三角形の番号の束）だけ、動かす・拡大するだけなら uniform
 //! だけを送る。GL 3 / GLSL 1.40（Web は GLSL ES 3.00）が無いとき・`LB_GUI_3D=cpu` のときは入れず、図は CPU の
 //! 描き手（[`lensbench_draw::view3d::frame`] の形を egui の網で塗る）のまま。
@@ -24,7 +25,7 @@ const KEEP_PASSES: u64 = 600;
 pub(crate) struct Gl3d {
     prog: glow::Program,
     loc: Locs,
-    attrs: [Option<u32>; 4],
+    attrs: [Option<u32>; 3],
     figs: HashMap<egui::Id, Fig>,
     /// 捨てる束（次に描くときに GL から消す）
     gone: Vec<FigGl>,
@@ -47,8 +48,7 @@ struct Fig {
     batch: Batch,
     /// 塗る順を決めた向き（yaw・pitch）
     turned: Option<[f32; 2]>,
-    idx: Vec<u8>,
-    n_idx: i32,
+    idx: Vec<u32>,
     /// GPU へ送り直すもの
     send_verts: bool,
     send_idx: bool,
@@ -191,7 +191,6 @@ impl Gl3d {
                         look,
                         turned: None,
                         idx: Vec::new(),
-                        n_idx: 0,
                         send_verts: true,
                         send_idx: true,
                         used: pass,
@@ -204,9 +203,7 @@ impl Gl3d {
         f.used = pass;
         // 正射影なので、塗る順は回したときだけ変わる
         if f.turned != Some([cam.yaw, cam.pitch]) {
-            let idx = f.batch.order(cam);
-            f.n_idx = idx.len() as i32;
-            f.idx = idx.iter().flat_map(|i| i.to_le_bytes()).collect();
+            f.idx = f.batch.order(cam);
             f.turned = Some([cam.yaw, cam.pitch]);
             f.send_idx = true;
         }
@@ -254,14 +251,14 @@ impl Gl3d {
                 };
                 gl.bind_vertex_array(Some(vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-                for (a, (_, n, off)) in self.attrs.iter().zip(gpu3::ATTRIBUTES) {
+                for (a, (_, n, ty, off)) in self.attrs.iter().zip(gpu3::ATTRIBUTES) {
                     let Some(a) = *a else {
                         continue;
                     };
-                    let (ty, norm) = if n == 4 {
-                        (glow::UNSIGNED_BYTE, true)
-                    } else {
-                        (glow::FLOAT, false)
+                    let (ty, norm) = match ty {
+                        gpu3::Attr::F32 => (glow::FLOAT, false),
+                        gpu3::Attr::U8Norm => (glow::UNSIGNED_BYTE, true),
+                        gpu3::Attr::I16Norm => (glow::SHORT, true),
                     };
                     gl.vertex_attrib_pointer_f32(a, n, ty, norm, gpu3::VERT_BYTES as i32, off);
                     gl.enable_vertex_attrib_array(a);
@@ -280,7 +277,10 @@ impl Gl3d {
             }
             if f.send_idx {
                 gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(g.ibo));
-                gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &f.idx, glow::DYNAMIC_DRAW);
+                // 番号は u32 のまま（GL はこの機械の並びの byte で読む）
+                let bytes =
+                    std::slice::from_raw_parts(f.idx.as_ptr().cast::<u8>(), f.idx.len() * 4);
+                gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes, glow::DYNAMIC_DRAW);
                 f.send_idx = false;
             }
             let vp = info.viewport_in_pixels();
@@ -296,7 +296,7 @@ impl Gl3d {
                 vp.height_px.max(1) as f32,
             );
             gl.uniform_1_f32(self.loc.ppp.as_ref(), info.pixels_per_point);
-            gl.draw_elements(glow::TRIANGLES, f.n_idx, glow::UNSIGNED_INT, 0);
+            gl.draw_elements(glow::TRIANGLES, f.idx.len() as i32, glow::UNSIGNED_INT, 0);
             gl.bind_vertex_array(None);
         }
     }

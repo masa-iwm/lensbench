@@ -987,7 +987,7 @@ impl Core {
                 }
                 // 解析のグラフと同じコピーメニュー（図の画像と、図の元の数値）
                 if let Some(d) = &self.d.layout_data {
-                    if copy_menu(ui, &d.json, true) {
+                    if copy_menu(ui, || d.json(), true) {
                         self.shot = Some((id, true, "layout".into()));
                         image_util::request_screenshot(ui.ctx());
                     }

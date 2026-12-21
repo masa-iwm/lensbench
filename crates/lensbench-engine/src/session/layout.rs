@@ -234,26 +234,32 @@ impl LayoutExportReq {
 /// set・edit が入る）。プロジェクトの別の状態・経路は読んだときのファイルから展開し、読み込んだ後の変更を当てる
 /// （構成で値の違うパラメータの set は当てずに `notes` に書く）。`surfaces`・`units` は読み込んだ系のもの
 #[doc(hidden)]
-pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Value, RpcErr> {
+pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Answer, RpcErr> {
     let c = sess.current_full()?;
-    let mut v = layout_with(&c.sys, &c.spec, r, Some(&c), c.detector.as_ref().as_ref())?;
+    let mut a = layout_with(&c.sys, &c.spec, r, Some(&c), c.detector.as_ref().as_ref())?;
     // ブロックごとの面の範囲（読んだときのもの。面を足す・消す edit の後は空。GUI の組合せの図）
     if let Some(b) = sess.served().as_ref().map(|x| x.blocks.clone()) {
-        v["blocks"] = json!(*b);
+        fields(&mut a)["blocks"] = json!(*b);
     }
-    Ok(v)
+    Ok(a)
 }
 
-/// [`layout`]。loaded は読み込んだ系（None は s をファイルから読んだばかりの系として、重ねる構成もファイルから）
+/// [`layout`]。loaded は読み込んだ系（None は s をファイルから読んだばかりの系として、重ねる構成もファイルから）。
+/// 3D は網と光線を型のまま（[`Layout3d`]）、断面図は JSON
 pub(super) fn layout_with(
     s: &System,
     spec: &LoadSpec,
     r: &LayoutReq,
     loaded: Option<&Current>,
     det: Option<&Value>,
-) -> Result<Value, RpcErr> {
+) -> Result<Answer, RpcErr> {
     let (sc, notes) = layout_scene(s, spec, r, loaded, det)?;
-    let mut v = view_json(s, &sc, r)?;
+    let mut a = if r.plane == View::D3 {
+        Answer::Layout3d(Box::new(Layout3d::build(s, &sc, r.mech_detail)))
+    } else {
+        Answer::Json(view_json(s, &sc, r))
+    };
+    let v = fields(&mut a);
     if !notes.is_empty() {
         v["notes"] = json!(notes);
     }
@@ -261,7 +267,16 @@ pub(super) fn layout_with(
     if let Some(c) = &r.color {
         v["color"] = json!(c);
     }
-    Ok(v)
+    Ok(a)
+}
+
+/// レイアウトの答えの、網と光線のほかの欄（[`layout_with`] の答えは JSON か 3D の図）
+pub(super) fn fields(a: &mut Answer) -> &mut Value {
+    match a {
+        Answer::Layout3d(t) => &mut t.rest,
+        Answer::Json(v) => v,
+        _ => unreachable!("layout answers are JSON or a 3D layout"),
+    }
 }
 
 /// layout_export: 2D（svg・png・dxf）は plane の面（"3d" なら yz）、3D（gltf・glb・obj・stl・step）は 3D の場面
@@ -417,15 +432,8 @@ pub fn configs(sess: &Session) -> Result<Value, RpcErr> {
     }))
 }
 
-/// 見る面に合わせて、場面を断面図（yz・xz）か 3D の網（"3d"）の JSON に
-fn view_json(
-    s: &System,
-    sc: &lensbench_export::scene::Scene,
-    r: &LayoutReq,
-) -> Result<Value, RpcErr> {
-    if r.plane == View::D3 {
-        return Ok(scene3d_json(s, sc, r.mech_detail));
-    }
+/// 場面を断面図（yz・xz）の JSON に
+fn view_json(s: &System, sc: &lensbench_export::scene::Scene, r: &LayoutReq) -> Value {
     let mut v = scene_json(s, sc, r.plane.plane());
     if r.unfold {
         // 面の頂点も展開した位置に（寸法線・群の位置）
@@ -442,98 +450,7 @@ fn view_json(
         }
         v["unfold"] = json!(true);
     }
-    Ok(v)
-}
-
-/// 場面を GUI の 3D 表示の JSON に: 立体・面・光線の網（座標は大域 [x, y, z] mm を平らに並べたもの）。
-/// 立体と面は `surfaces`（面の番号）を持ち、組合せの要素の選択に使う
-fn scene3d_json(s: &System, sc: &lensbench_export::scene::Scene, mech_detail: bool) -> Value {
-    use lensbench_export::mesh::{self, MeshKind};
-    use lensbench_export::scene;
-    let o = mesh::Options3D {
-        segments: 32,
-        rings: 6,
-        mech_detail: mech_detail.then(lensbench_cad::detail::details).flatten(),
-        ..Default::default()
-    };
-    // 立体と面だけ網に（光線は折れ線で別に）
-    let only = scene::Scene {
-        name: sc.name.clone(),
-        solids: sc.solids.clone(),
-        plates: sc.plates.clone(),
-        mechs: sc.mechs.clone(),
-        rays: Vec::new(),
-        fields: sc.fields,
-        waves: sc.waves.clone(),
-        configs: sc.configs.clone(),
-        ports: Vec::new(),
-    };
-    let ms = mesh::meshes(&only, &o, None);
-    let ns = sc.solids.len();
-    let np = sc.plates.len();
-    // 小数 4 桁（0.1 µm）に丸めて JSON を小さく
-    let r4 = |v: f64| (v * 1e4).round() / 1e4;
-    let meshes: Vec<Value> = ms
-        .iter()
-        .enumerate()
-        .map(|(i, m)| {
-            let (surfs, kind) = if i < ns {
-                let k = if m.kind == MeshKind::Mirror {
-                    "mirror"
-                } else {
-                    "glass"
-                };
-                ([sc.solids[i].front.surf, sc.solids[i].back.surf], k)
-            } else if i >= ns + np {
-                // 機構部品: 面の番号なし
-                ([0, 0], "mech")
-            } else {
-                let pl = &sc.plates[i - ns];
-                let k = match pl.kind {
-                    scene::PlateKind::Image => "image",
-                    scene::PlateKind::Object => "object",
-                    scene::PlateKind::Paraxial => "paraxial",
-                    scene::PlateKind::Sensor => "sensor",
-                };
-                ([pl.face.surf, pl.face.surf], k)
-            };
-            json!({
-                "name": m.name,
-                "kind": kind,
-                "surfaces": surfs,
-                "pos": m.pos.iter().flat_map(|p| p.map(r4)).collect::<Vec<_>>(),
-                "tris": m.tris.iter().flatten().collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    let rays: Vec<Value> = sc
-        .rays
-        .iter()
-        .filter(|r| r.points.len() >= 2)
-        .map(|r| {
-            let mut o = json!({
-                "field": r.field + 1, "wave": r.wave + 1, "cfg": r.cfg, "px": r.px, "py": r.py,
-                "pts": r.points.iter().map(|q| q.map(r4)).collect::<Vec<_>>(),
-            });
-            if let Some(k) = r.faint {
-                o["faint"] = json!(k);
-            }
-            o
-        })
-        .collect();
-    let fr = s.frames();
-    let surfaces: Vec<Value> = (0..s.surfaces.len())
-        .map(|j| json!({ "vertex": fr.surf[j].map(|f| f.o), "stop": j == s.stop() }))
-        .collect();
-    let units: Vec<Value> = s
-        .units
-        .iter()
-        .map(|u| json!({ "name": u.name, "spans": u.spans }))
-        .collect();
-    json!({
-        "meshes": meshes, "rays": rays, "surfaces": surfaces, "units": units, "configs": sc.configs,
-        "plane": "3d",
-    })
+    v
 }
 
 /// 場面を GUI の断面図の JSON に（座標は [z, y]、xz 面なら [z, x]）

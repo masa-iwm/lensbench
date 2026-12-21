@@ -565,7 +565,7 @@ fn preview_call(
         // 組合せの図の下書き（系をファイルから読む。読み込んだ系は変えない）
         Call::Preview { load, layout } => sess
             .preview(load, layout)
-            .map(|v| (Answer::Json(v), Vec::new()))
+            .map(|a| (a, Vec::new()))
             .map_err(Into::into),
         // カタログの一覧・ユーザーカタログの一覧と変更（読み込んだ系は要らない）
         c @ (Call::Glasses(_)

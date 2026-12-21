@@ -442,7 +442,7 @@ impl Plate {
 }
 
 /// 光線の折れ線（大域座標）
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RayPath {
     /// 視野・波長（0 始まり）
     pub field: usize,

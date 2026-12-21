@@ -1065,7 +1065,7 @@ fn layout_copy_menu() {
         .pane_of(|k| matches!(k, Kind::Layout))
         .expect("layout pane");
     let c = &h.state().c;
-    let v = c.d.layout_data.as_ref().expect("layout").json.clone();
+    let v = c.d.layout_data.as_ref().expect("layout").json();
     assert!(
         v["surfaces"].as_array().is_some_and(|a| !a.is_empty()),
         "{v}"
