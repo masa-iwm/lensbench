@@ -65,6 +65,8 @@ pub struct FaceMap {
     /// serve の `blocks` の往路・復路の範囲
     pub fwd: Vec<(String, Vec<[usize; 2]>)>,
     pub back: Vec<(String, Vec<[usize; 2]>)>,
+    /// 光束の `turn` で折り返しながらたどった面: [系の面, 要素の面の番号]（[`crate::elem::block_turned`]）
+    pub turned: Vec<(String, Vec<[usize; 2]>)>,
 }
 
 impl FaceMap {
@@ -88,6 +90,49 @@ impl FaceMap {
     /// 面 a から j の前までの、座標ブレークでない面の数
     fn rel(&self, a: usize, j: usize) -> usize {
         (a..j).filter(|&i| !self.rows[i].cb).count()
+    }
+
+    /// 面 j が光束の `turn` で折り返しながらたどった面なら、要素の面の番号
+    fn turned_face(&self, id: &str, j: usize) -> Option<usize> {
+        let (_, v) = self.turned.iter().find(|(n, _)| n == id)?;
+        v.iter().find(|x| x[0] == j).map(|x| x[1])
+    }
+
+    /// 面 j が光束の折り返す面（鏡として入る玉の面）か。後ろの媒質・間隔は手前のもの
+    pub fn is_turn(&self, j: usize) -> bool {
+        self.rows.get(j).is_some_and(|r| r.mirror)
+            && (self.turned.iter()).any(|(_, v)| v.iter().any(|x| x[0] == j))
+    }
+
+    /// 面 j の欄 field を、折り返しのために当てられない理由（復路の最初の面の後ろ・折り返した後の媒質と間隔、光束が中で
+    /// 折り返す、面を直接持たない玉の厚さと材料）。kind は経路に沿った要素の種類
+    pub fn blocked(
+        &self,
+        j: usize,
+        field: &str,
+        kind: &dyn Fn(usize) -> Option<ElemKind>,
+    ) -> Option<&'static str> {
+        if !BEHIND.contains(&field) {
+            return None;
+        }
+        let p = self.pass_row(j);
+        // 要素の後ろへ出る行の厚さは要素の後の空気
+        if field == "t" && p.is_some_and(|p| p.exit) {
+            return None;
+        }
+        if self.is_turn(j) || p.is_some_and(|p| p.turned) {
+            return Some(tr("After the beam turns back inside an element, change the medium and spacing on the rows before the turn"));
+        }
+        // 面を直接持たない玉（カタログ・ファイル）は、展開が中の厚さと材料の上書きを受けない
+        let k = self.elem_at(j);
+        if k.is_some_and(|k| {
+            self.turned_face(&self.ids[k], j).is_some() && kind(k) != Some(ElemKind::Lens)
+        }) {
+            return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)"));
+        }
+        p.filter(|p| p.row_for(field).is_none()).map(|_| {
+            tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)")
+        })
     }
 
     /// 面 j が要素の往路の範囲の外で、同じ要素のブロックを往路でもう一度通る範囲か復路の範囲（範囲の面を往路の逆の順に
@@ -119,12 +164,25 @@ impl FaceMap {
                 continue;
             }
             let own = faces(s);
+            // 玉の中で折り返した範囲は玉の途中から始まる・途中で終わるので、面の番号で引く
+            if let Some(i) = self.turned_face(id, j) {
+                let fwd = !runs(&self.fwd, id).is_empty();
+                return Some(PassRow {
+                    own: *own.get(i)?,
+                    prev: None,
+                    back: !fwd,
+                    turned: true,
+                    exit: fwd && !rows[j].mirror && self.turned_face(id, j + 1).is_none(),
+                });
+            }
             if let Some(r) = runs(&self.fwd, id).first() {
                 let i = faces(*r).iter().position(|&x| x == j)?;
                 return Some(PassRow {
                     own: *own.get(i)?,
                     prev: None,
                     back: false,
+                    turned: false,
+                    exit: false,
                 });
             }
             if let Some(r) = runs(&self.back, id).first() {
@@ -135,6 +193,8 @@ impl FaceMap {
                     own: *own.get(i)?,
                     prev: i.checked_sub(1).and_then(|p| own.get(p).copied()),
                     back: true,
+                    turned: false,
+                    exit: false,
                 });
             }
         }
@@ -151,12 +211,21 @@ pub struct PassRow {
     pub prev: Option<usize>,
     /// 復路の行
     pub back: bool,
+    /// 光束の `turn` で玉の中で折り返した範囲の行（後ろの媒質・間隔は折り返す前の行で変える）
+    pub turned: bool,
+    /// turned の行のうち、要素の後ろへ出る最後の行（厚さは要素の後の空気）
+    pub exit: bool,
 }
+
+/// 面の後ろの媒質・間隔の欄
+const BEHIND: [&str; 4] = ["t", "material", "dn", "disp"];
 
 impl PassRow {
     /// 欄 field を書く往路の行（復路の行の媒質・間隔は 1 つ前の面）。書けなければ None
     pub fn row_for(&self, field: &str) -> Option<usize> {
-        if self.back && matches!(field, "t" | "material" | "dn" | "disp") {
+        if self.turned && BEHIND.contains(&field) {
+            None
+        } else if self.back && BEHIND.contains(&field) {
             self.prev
         } else {
             Some(self.own)
@@ -185,6 +254,8 @@ pub enum FaceWrite {
     StopGap(f64),
     /// 経路に沿った要素 k の後の空気（0 以上）
     Gap { k: usize, t: f64 },
+    /// 経路に沿った要素 k（分岐した BS）を 2 回目に通った後の空気（口 D の先の頭、0 以上）
+    BackGap { k: usize, t: f64 },
     /// 要素 k の面 rel（座標ブレークを除く、系の並びの向き）の値。値はブロックを光が進む向きの符号
     Face {
         k: usize,
@@ -240,15 +311,37 @@ impl FaceMap {
             return Ok((vec![w], out));
         }
         let mut to: Vec<(usize, String, Value)> = Vec::new();
+        // 行 j の後ろの間隔のうち、往路の行へ写さずに当てるもの
+        let mut after = None;
+        if let Some(why) = fields.keys().find_map(|k| m.blocked(j, k, kind)) {
+            return Err(why.into());
+        }
         match m.pass_row(j) {
             None => to.extend(fields.into_iter().map(|(k, v)| (j, k, v))),
             Some(p) => {
                 for (key, value) in fields {
-                    let row = p.row_for(&key).ok_or_else(|| {
-                        tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").to_string()
-                    })?;
-                    let last = m.spans.iter().flatten().any(|s| s[1] == row);
-                    if !p.back && key == "t" && last {
+                    // 折り返して要素の後ろへ出る行の厚さは、要素の後の空気
+                    if let (true, "t", Some(x)) = (p.exit, key.as_str(), value.as_f64()) {
+                        let k = m.elem_at(p.own).ok_or("no element")?;
+                        after = Some(FaceWrite::Gap {
+                            k,
+                            t: m.gap_of(j, x)?,
+                        });
+                        continue;
+                    }
+                    let Some(row) = p.row_for(&key) else {
+                        return Err(tr("This value cannot be changed here").into());
+                    };
+                    let last = m.spans.iter().position(|s| s.is_some_and(|s| s[1] == row));
+                    if let Some(k) = last.filter(|_| !p.back && key == "t") {
+                        // 分岐した BS を戻りに通った後の間隔は、1 回目の後とは別の空気（口 D の先）
+                        if let (Some(ElemKind::Splitter), Some(x)) = (kind(k), value.as_f64()) {
+                            after = Some(FaceWrite::BackGap {
+                                k,
+                                t: m.gap_of(j, x)?,
+                            });
+                            continue;
+                        }
                         return Err(
                             tr("Change the spacing after an element on its first pass").into()
                         );
@@ -260,9 +353,11 @@ impl FaceMap {
                     };
                     to.push((row, key, value));
                 }
-                out.notes.push(
-                    tr("The value also applies to the other passes through the element").into(),
-                );
+                if !to.is_empty() {
+                    out.notes.push(
+                        tr("The value also applies to the other passes through the element").into(),
+                    );
+                }
             }
         }
         if to.len() > 1 {
@@ -273,11 +368,26 @@ impl FaceMap {
         if let Some(why) = to.iter().find_map(|(row, k, _)| solved(*row, k)) {
             return Err(why);
         }
-        let writes = to
+        if after.is_some() {
+            if let Some(why) = solved(j, "t") {
+                return Err(why);
+            }
+        }
+        let mut writes = to
             .into_iter()
             .map(|(row, key, value)| m.write_of(row, &key, value, kind))
             .collect::<Result<Vec<_>, _>>()?;
+        writes.extend(after);
         Ok((writes, out))
+    }
+
+    /// 表の行 j に打った厚さ x を間隔（0 以上）に（鏡の後は符号が逆）
+    fn gap_of(&self, j: usize, x: f64) -> Result<f64, String> {
+        let t = if self.rows[j].t < 0.0 { -x } else { x };
+        if t < 0.0 {
+            return Err(tr("The spacing must be 0 or more").into());
+        }
+        Ok(t)
     }
 
     /// 系の面 j の値 key の当て先（要素の最後の面の厚さは後の空気、ほかは要素の中身か面の上書き）。往路の 2 回目以降・
@@ -298,12 +408,11 @@ impl FaceMap {
             // 前の絞りの厚さ = 絞りから最初の要素まで
             (None, "t", Some(x)) if x >= 0.0 && row.stop => FaceWrite::StopGap(x),
             (Some(k), "t", Some(x)) if m.spans[k].is_some_and(|s| s[1] == j) => {
-                // 要素の最後の面の厚さ = 後の空気（鏡の後は符号が逆）
-                let t = if row.t < 0.0 { -x } else { x };
-                if t < 0.0 {
-                    return Err(tr("The spacing must be 0 or more").into());
+                // 要素の最後の面の厚さ = 後の空気
+                FaceWrite::Gap {
+                    k,
+                    t: m.gap_of(j, x)?,
                 }
-                FaceWrite::Gap { k, t }
             }
             (Some(k), "material", _) if material_reshapes(kind(k), m, k, j, &value) => {
                 // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）

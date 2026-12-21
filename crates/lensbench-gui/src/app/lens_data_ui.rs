@@ -106,7 +106,7 @@ impl Core {
     }
 
     /// 面の表の描き方（変えられない欄・ロック・群・ガラスの候補）を作って f に渡す（表と右の設定の面の詳細で同じ）
-    fn with_ld_ctx<R>(
+    pub(super) fn with_ld_ctx<R>(
         &mut self,
         f: impl FnOnce(&mut lens_data::LensData, &lens_data::Ctx) -> R,
     ) -> R {
@@ -130,22 +130,52 @@ impl Core {
         let passes: HashMap<usize, ld_combo::PassRow> = (0..rows.len())
             .filter_map(|j| Some((j, fm.pass_row(j)?)))
             .collect();
+        let turns = !fm.turned.is_empty();
         let pass_to = |j: usize, col: Col| -> Result<usize, ()> {
             match passes.get(&j) {
                 None => Ok(j),
                 Some(p) => p.row_for(ld_combo::override_fields(col)[0]).ok_or(()),
             }
         };
+        let truth = self.d.doc.truth_ref();
         let read_only = |j: usize, col: Col| -> Option<String> {
+            let pass = passes.get(&j);
+            // 折り返した範囲・復路の、面の後ろの媒質と間隔
+            if turns || pass.is_some() {
+                let field = ld_combo::override_fields(col)[0];
+                if let Some(why) = fm.blocked(j, field, &|k| Some(view.kind(k))) {
+                    return Some(why.into());
+                }
+            }
+            if let (Col::T, Some(p)) = (col, pass.filter(|p| p.exit)) {
+                // 折り返して要素の後ろへ出る行の厚さは、要素の後の空気
+                let k = fm.elem_at(p.own)?;
+                return ld_combo::gap_fixed(&view, k)
+                    .or_else(|| ld_combo::solved_reason(rows.get(j)?, "t"));
+            }
+            if col == Col::T && fm.rows.get(j).is_some_and(|r| r.mirror) {
+                let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
+                if let Some(id) = spans.iter().position(end).and_then(|k| live.get(k)) {
+                    if lensbench_docedit::doc_edit::returns_in_place(truth, id) {
+                        return Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into());
+                    }
+                }
+            }
             match pass_to(j, col) {
-                Ok(r) if col == Col::T
-                    && passes.get(&j).is_some_and(|p| !p.back)
-                    && spans.iter().flatten().any(|s| s[1] == r) =>
+                Ok(r)
+                    if col == Col::T
+                        && passes.get(&j).is_some_and(|p| !p.back)
+                        && spans.iter().flatten().any(|s| s[1] == r) =>
                 {
+                    let k = spans.iter().position(|s| s.is_some_and(|s| s[1] == r));
+                    if k.is_some_and(|k| view.back_to_d(k)) {
+                        // 分岐した BS を戻りに通った後の間隔（口 D の先の頭の空気）
+                        return ld_combo::solved_reason(rows.get(j)?, "t");
+                    }
                     Some(tr("Change the spacing after an element on its first pass").into())
                 }
                 Ok(r) => ld_combo::read_only(rows, &spans, &view, lead, r, col),
-                Err(()) => Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into()),
+                Err(()) => Some(tr("This value cannot be changed here").into()),
             }
         };
         let overridden = |j: usize, col: Col| {
@@ -202,7 +232,7 @@ impl Core {
         };
         let name = names[k].clone();
         let mut v = self.d.doc.gui_view().clone();
-        v.state = Some(name.clone());
+        v.set_state(Some(name.clone()));
         if let Err(e) = self.apply_doc_view(&[], v) {
             return self.fail(e);
         }
@@ -378,7 +408,7 @@ impl Core {
         use lensbench_docedit::doc_edit::{face_doc, face_ops};
         let v = self.d.doc.gui_view().clone();
         let state = v.state.as_deref();
-        if let Some(ops) = face_ops(t, &m.ids, state, &writes) {
+        if let Some(ops) = face_ops(&v.on_path(t), &m.ids, state, &writes) {
             return ops.and_then(|ops| self.apply_doc_ops(&ops));
         }
         let locked = |id: &str| v.is_locked(id);
@@ -394,7 +424,8 @@ impl Core {
     pub(super) fn set_image_gap(&mut self, t: f64) -> Result<(), String> {
         use lensbench_project::Block;
         let truth = self.d.doc.truth();
-        let rs = lensbench_project::rows::rows(&truth);
+        let on = self.d.doc.gui_view().on_path(&truth).into_owned();
+        let rs = lensbench_project::rows::rows(&on);
         let Some(last) = rs.last() else {
             return Ok(());
         };
@@ -413,25 +444,21 @@ impl Core {
             }
             // 鏡の後に空気が無ければ置く（基本の値。前の当て方と同じ）
             let st = self.d.doc.gui_view().state.clone();
-            let ops = match lensbench_docedit::doc_edit::air_ops(
-                &truth,
-                &last.id,
-                st.as_deref(),
-                Some(t),
-            ) {
-                Some(ops) => ops,
-                None if st.is_none() => {
-                    let mut f = serde_json::Map::new();
-                    f.insert("t".into(), t.into());
-                    // 群の最後の鏡は群の後ろ（いちばん外の群）
-                    let after = last.groups.first().unwrap_or(&last.id).clone();
-                    vec![lensbench_project::doc_ops::DocOp::SetAir {
-                        after: Some(after),
-                        fields: f,
-                    }]
-                }
-                None => return Err(tr("This value cannot be changed here").to_string()),
-            };
+            let ops =
+                match lensbench_docedit::doc_edit::air_ops(&on, &last.id, st.as_deref(), Some(t)) {
+                    Some(ops) => ops,
+                    None if st.is_none() => {
+                        let mut f = serde_json::Map::new();
+                        f.insert("t".into(), t.into());
+                        // 群の最後の鏡は群の後ろ（いちばん外の群）
+                        let after = last.groups.first().unwrap_or(&last.id).clone();
+                        vec![lensbench_project::doc_ops::DocOp::SetAir {
+                            after: Some(after),
+                            fields: f,
+                        }]
+                    }
+                    None => return Err(tr("This value cannot be changed here").to_string()),
+                };
             return self.apply_doc_ops(&ops);
         }
         let k = rs.len() - 1;
@@ -460,6 +487,7 @@ impl Core {
             ids: self.d.doc.view().span_ids(),
             fwd: self.d.sys.elem_blocks.clone(),
             back: self.d.sys.elem_back.clone(),
+            turned: self.d.sys.elem_turned.clone(),
         }
     }
 

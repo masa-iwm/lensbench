@@ -1,11 +1,14 @@
-//! 文書の中で選んだ物（図・要素の札・面の表・機構部品の欄のどこで選んでも同じ物）。画面に依らない。
+//! 文書の中で選んだ物（図・要素の札・面の表・機構部品の欄・光束と光源の札のどこで選んでも同じ物）。画面に依らない。
 //!
 //! 選んだ物は要素の id で持つ（経路の上の番号では持たない）。並べ替え・元に戻す・名前の付け替えの後も同じ物を指し、
 //! 消えた物は [`Selection::resolve`] で外れる。画面の側は描く前に番号へ直して読み（[`Selection::elem_index`] ほか）、
 //! 選び直したら番号から書き戻す（[`Selection::set_elem_index`] ほか）だけで、選択そのものは持たない
 
-/// 選んだ物（要素・先頭の絞り・寸法のどれか 1 つ）
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+/// 選んだ物（要素・先頭の絞り・寸法・光束・光源のどれか 1 つ）
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Pick {
     #[default]
     None,
@@ -15,10 +18,37 @@ pub enum Pick {
     Lead,
     /// 寸法（要素の間の空気）
     Gap(Gap),
+    /// 光束（プロジェクトの `beams` の名前）
+    Beam(String),
+    /// 光源（プロジェクトの `sources` の id）
+    Source(String),
+}
+
+/// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Names {
+    /// 機構部品の名前
+    pub mechs: Vec<String>,
+    /// 光束の名前
+    pub beams: Vec<String>,
+    /// 光源の id
+    pub sources: Vec<String>,
+}
+
+impl Names {
+    /// 文書 p の名前
+    pub fn of(p: &lensbench_project::Project) -> Names {
+        Names {
+            mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
+            beams: p.beams.iter().map(|b| b.name.clone()).collect(),
+            sources: p.sources.iter().map(|s| s.id.clone()).collect(),
+        }
+    }
 }
 
 /// 寸法の場所
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Gap {
     /// 先頭の絞りから最初の要素まで
     Front,
@@ -69,6 +99,21 @@ impl Selection {
             return false;
         }
         self.pick = p;
+        self.face_last = false;
+        self.rev += 1;
+        true
+    }
+
+    /// 物 p を選んで右の設定に出す（同じ物の選び直しでも、面の詳細から戻る）。変われば true
+    pub fn choose(&mut self, p: Pick) -> bool {
+        self.set_pick(p) | self.show_pick()
+    }
+
+    /// 選んでいる物を右の設定に出す（後から面を選んでいても）。変われば true
+    pub fn show_pick(&mut self) -> bool {
+        if !self.face_last {
+            return false;
+        }
         self.face_last = false;
         self.rev += 1;
         true
@@ -199,13 +244,29 @@ impl Selection {
         self.set_face(f)
     }
 
-    /// ids（GUI は今の経路の上の要素の id を渡す）と機構部品（mechs、部品の名前）に無い物を外す。外したら true。
+    /// 文書の名前が old から new に変わった: 名前だけを変えた光束・光源を新しい名前で指す（元に戻すの後も）
+    pub fn follow(&mut self, old: &Names, new: &Names) {
+        use crate::beam_doc::follow_name;
+        let to = match &self.pick {
+            Pick::Beam(n) => follow_name(&old.beams, &new.beams, n).map(Pick::Beam),
+            Pick::Source(n) => follow_name(&old.sources, &new.sources, n).map(Pick::Source),
+            _ => return,
+        };
+        if let Some(p) = to.filter(|p| *p != self.pick) {
+            self.pick = p;
+            self.rev += 1;
+        }
+    }
+
+    /// ids（GUI は今の経路の上の要素の id を渡す）と文書の名前 names に無い物を外す。外したら true。
     /// 経路を替えて外れた要素の選択は、経路を戻しても戻らない
-    pub fn resolve(&mut self, ids: &[String], mechs: &[String]) -> bool {
+    pub fn resolve(&mut self, ids: &[String], names: &Names) -> bool {
         let has = |id: &str| ids.iter().any(|i| i == id);
         let mut gone = false;
         let pick_gone = match &self.pick {
             Pick::Element(id) | Pick::Gap(Gap::After(id)) => !has(id),
+            Pick::Beam(n) => !names.beams.contains(n),
+            Pick::Source(n) => !names.sources.contains(n),
             _ => false,
         };
         if pick_gone {
@@ -219,7 +280,7 @@ impl Selection {
         if face_gone {
             gone |= self.set_face(None);
         }
-        if self.mech.as_ref().is_some_and(|m| !mechs.contains(m)) {
+        if self.mech.as_ref().is_some_and(|m| !names.mechs.contains(m)) {
             gone |= self.set_mech(None);
         }
         gone

@@ -1,9 +1,16 @@
 //! 選択（`selection`）の試験: id で持つので並べ替え・消すの後も同じ物を指し、消えた物は外れる
 
-use lensbench_docedit::selection::{Face, Gap, Pick, Selection, FRONT_GAP};
+use lensbench_docedit::selection::{Face, Gap, Names, Pick, Selection, FRONT_GAP};
 
 fn ids(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
+}
+
+fn mechs(v: &[&str]) -> Names {
+    Names {
+        mechs: ids(v),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -20,9 +27,9 @@ fn element_follows_reorder_and_drops_when_removed() {
     assert!(!s.set_elem_index(Some(0), &b));
     assert_eq!(s.rev(), rev);
     // 消えたら外れる
-    assert!(s.resolve(&ids(&["L1", "L3"]), &[]));
+    assert!(s.resolve(&ids(&["L1", "L3"]), &Names::default()));
     assert_eq!(s.pick(), &Pick::None);
-    assert!(!s.resolve(&ids(&["L1", "L3"]), &[]));
+    assert!(!s.resolve(&ids(&["L1", "L3"]), &Names::default()));
 }
 
 #[test]
@@ -42,7 +49,7 @@ fn gap_and_lead() {
     assert!(s.lead());
     // 寸法の要素が消えたら外れる
     s.set_gap_index(0, &a);
-    assert!(s.resolve(&ids(&["L2"]), &[]));
+    assert!(s.resolve(&ids(&["L2"]), &Names::default()));
 }
 
 #[test]
@@ -71,7 +78,7 @@ fn face_is_kept_inside_its_element() {
     assert_eq!(s.face_row(&a, &[None, Some([3, 5])]), None);
     assert!(s.face().is_some());
     // 要素が消えたら外れる
-    s.resolve(&ids(&["L2"]), &[]);
+    s.resolve(&ids(&["L2"]), &Names::default());
     assert!(s.face().is_none());
     // OFF の要素（span の id が空）は面の持ち主にしない
     s.set_face_row(Some(1), &ids(&["", "L2"]), &spans);
@@ -95,8 +102,8 @@ fn mech_sits_beside_the_element_and_drops_when_removed() {
     s.set_elem_index(Some(0), &a);
     assert!(s.set_mech(Some("tube")));
     assert_eq!((s.elem(), s.mech()), (Some("L1"), Some("tube")));
-    assert!(!s.resolve(&a, &ids(&["tube"])));
-    assert!(s.resolve(&a, &ids(&["plate"])));
+    assert!(!s.resolve(&a, &mechs(&["tube"])));
+    assert!(s.resolve(&a, &mechs(&["plate"])));
     assert_eq!((s.elem(), s.mech()), (Some("L1"), None));
 }
 
@@ -129,4 +136,38 @@ fn settings_show_what_was_chosen_last() {
     s.clear();
     assert!(s.is_empty());
     assert_eq!(s.shown_face(), None);
+}
+
+/// 光束・光源の選び: 名前だけを変えたら新しい名前で指し、消えたら外れる。同じ物を選び直すと面の詳細から戻る
+#[test]
+fn beams_and_sources_follow_their_names() {
+    let n = |beams: &[&str], sources: &[&str]| Names {
+        beams: ids(beams),
+        sources: ids(sources),
+        ..Default::default()
+    };
+    let mut s = Selection::default();
+    s.choose(Pick::Beam("b".into()));
+    let (a, b) = (n(&["a", "b"], &[]), n(&["a", "test"], &[]));
+    s.follow(&a, &b);
+    assert_eq!(s.pick(), &Pick::Beam("test".into()));
+    assert!(!s.resolve(&[], &b));
+    // 前の光束を消すと場所はずれるが、同じ名前の光束を指す
+    let c = n(&["test"], &[]);
+    s.follow(&b, &c);
+    assert!(!s.resolve(&[], &c));
+    assert_eq!(s.pick(), &Pick::Beam("test".into()));
+    // 面を選んだ後で同じ光束を選び直す
+    s.set_face(Some(Face { elem: None, k: 1 }));
+    assert!(s.shown_face().is_some());
+    assert!(s.choose(Pick::Beam("test".into())));
+    assert!(s.shown_face().is_none());
+    // 消えたら外れる
+    s.follow(&c, &n(&[], &[]));
+    assert!(s.resolve(&[], &n(&[], &[])));
+    assert_eq!(s.pick(), &Pick::None);
+    // 光源
+    s.choose(Pick::Source("S1".into()));
+    s.follow(&n(&[], &["S1"]), &n(&[], &["laser"]));
+    assert_eq!(s.pick(), &Pick::Source("laser".into()));
 }

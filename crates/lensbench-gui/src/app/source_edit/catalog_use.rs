@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::catalog::devices::Device;
+use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 
 impl Lights {
@@ -45,7 +46,8 @@ impl Core {
     fn use_camera(&mut self, d: &Device) -> Result<String, String> {
         use lensbench_docedit::sys_doc::SysDoc;
         let v = self.d.doc.gui_view();
-        let mut sd = SysDoc::new(self.d.doc.truth_ref(), v.state.as_deref(), &v.sys_own);
+        let mut sd = SysDoc::new(self.d.doc.truth_ref(), v.state.as_deref(), &v.sys_own)
+            .on_beam(v.beam.as_deref());
         if let Some(b) = sd.detector_blocked() {
             return Err(tr(b).to_string());
         }
@@ -73,8 +75,9 @@ impl Core {
         let id = l.add_catalog(d);
         let l = l.checked(&p)?;
         self.msgs.push(Msg::DocOps(l.ops()));
+        self.msgs.push(Msg::Pick(Pick::Source(id.clone())));
         Ok(trf(
-            "Added light source {} ({}). Set its power in the power budget panel",
+            "Added light source {} ({}). Set its power in the settings on the right",
             &[&id, &d.name()],
         ))
     }

@@ -2,7 +2,8 @@
 //!
 //! 読むだけの所（図・面の表・差し替え・状態の行など）は行を読み、組合せの要素（[`crate::combo::Block`]）を読まない。
 //! 行はブロックの木から毎回作る見え方で、組合せが変わったときだけ作り直す（[`crate::combo_doc::ComboDoc::view`]）。
-//! 状態を選んでいれば、その状態を当てたブロックから作る。経路は組合せの経路（要素の番号を組合せと合わせる）
+//! 状態・光束を選んでいれば、それを当てたブロックから、その経路に沿って作る（当てる側は
+//! [`crate::gui_view::GuiView::on_path`] の写しで同じ番号を引く）
 
 use crate::combo::ElemKind;
 use lensbench_project::rows::{self, Row};
@@ -36,7 +37,7 @@ impl ViewCache {
         match &*x {
             Some(d) if d.rev == rev => d.clone(),
             _ => {
-                let mut d = DocView::build(p, v.state.as_deref(), v);
+                let mut d = DocView::build(p, v.shown(), v);
                 d.rev = rev;
                 let d = std::rc::Rc::new(d);
                 *x = Some(d.clone());
@@ -206,16 +207,14 @@ impl TreeScan<'_> {
 }
 
 impl DocView {
-    /// 文書 p（文書の正）から作る。state は今の状態、見え方（`gui.view` のロック）は view から
+    /// 文書 p（文書の正）から作る。on は当てる状態か光束の名前（[`crate::gui_view::GuiView::shown`]、None は基本）、
+    /// ロックは見え方 view から
     pub(crate) fn build(
         p: &lensbench_project::Project,
-        state: Option<&str>,
+        on: Option<&str>,
         view: &crate::gui_view::GuiView,
     ) -> DocView {
-        let q = state.and_then(|n| p.with_state(n).ok()).map(|mut q| {
-            q.path = p.path.clone();
-            q
-        });
+        let q = on.and_then(|n| p.with_state(n).ok());
         let rows = rows::rows(q.as_ref().unwrap_or(p));
         use lensbench_docedit::block_read::BlockRead;
         let base_edits = match &q {
@@ -233,6 +232,11 @@ impl DocView {
             .iter()
             .map(lensbench_docedit::row_view::label)
             .collect();
+        // 光束を当てたら、群の移動の状態の値は光束の状態から
+        let state = match on.and_then(|n| p.beam(n)) {
+            Some(b) => b.state.as_deref(),
+            None => on,
+        };
         let mut scan = TreeScan {
             state: state.and_then(|n| p.states.iter().find(|s| s.name == n)),
             groups: Vec::new(),
@@ -378,6 +382,11 @@ impl DocView {
         }
     }
 
+    /// 要素 k が、出る口の先で往路を戻って口 D へ出る分岐した BS か
+    pub(crate) fn back_to_d(&self, k: usize) -> bool {
+        self.rows.get(k).is_some_and(|r| r.back_to_d)
+    }
+
     /// 行 k の入れ子の深さ（BS の口の先に入るたびに 1）
     pub(crate) fn depth(&self, k: usize) -> usize {
         self.rows.get(k).map_or(0, |r| {
@@ -505,7 +514,7 @@ mod tests {
                 assert!(std::rc::Rc::ptr_eq(&a, &doc.view()), "{f}");
                 let t = doc.truth();
                 let g = doc.gui_view().clone();
-                let b = DocView::build(&t, g.state.as_deref(), &g);
+                let b = DocView::build(&t, g.shown(), &g);
                 assert_eq!(a.ids(), b.ids(), "{f}");
                 assert_eq!(a.labels, b.labels, "{f}");
                 assert_eq!(a.kinds, b.kinds, "{f}");

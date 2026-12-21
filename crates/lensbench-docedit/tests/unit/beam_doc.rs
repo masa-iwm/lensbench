@@ -2,7 +2,9 @@
 //! beam_ops.txt`。組合せに書いて書き出した前の当て方と同じだったもの）と同じ（例題の全部）
 
 use super::expect::{digest, docs, outcome, Expect};
-use lensbench_docedit::beam_doc::{beam_ops, elem_ids, finish_ops, finishes, lens_ids};
+use lensbench_docedit::beam_doc::{
+    beam_ops, elem_ids, finish_ops, finishes, follow_name, lens_ids, on_path, rename_beam_ops,
+};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
@@ -84,4 +86,58 @@ fn beam_and_finish_ops_give_the_expected_documents() {
     }
     assert!(systems > 20, "{systems}");
     ex.check();
+}
+
+/// 選んだ光束・状態の経路で見た写し: 光束の経路が状態の経路より先、無ければ状態、どちらも無ければ文書のまま
+#[test]
+fn on_path_prefers_the_beam() {
+    let p: lensbench_project::Project = serde_json::from_value(serde_json::json!({
+        "name": "t", "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 1.0},
+        "path": "TT", "blocks": [],
+        "states": [{"name": "A", "system": {"path": "RT"}}, {"name": "B"}],
+        "beams": [{"name": "x", "path": "RR", "state": "A"}, {"name": "y", "state": "A"},
+                  {"name": "z", "path": "TT", "state": "A"}],
+    }))
+    .unwrap();
+    let at = |st, b| {
+        let q = on_path(&p, st, b);
+        // どの経路でも、状態を当てた系と同じ経路
+        let name = b.or(st);
+        if let Some(n) = name {
+            assert_eq!(q.path, p.with_state(n).unwrap().path, "{n}");
+        }
+        if let Some(n) = st {
+            assert_eq!(q.with_state(n).unwrap().path, q.path, "{n}");
+        }
+        q.path.clone().unwrap_or_default()
+    };
+    assert_eq!(at(None, None), "TT");
+    assert_eq!(at(Some("A"), None), "RT");
+    assert_eq!(at(Some("B"), None), "TT");
+    assert_eq!(at(Some("A"), Some("x")), "RR");
+    assert_eq!(at(Some("A"), Some("y")), "RT");
+    assert_eq!(at(Some("A"), Some("z")), "TT");
+}
+
+/// 光束の名前を変えると、つないだ光源と合わせた印の光束も付いていく
+#[test]
+fn renaming_a_beam_follows_its_references() {
+    let p: lensbench_project::Project = serde_json::from_value(serde_json::json!({
+        "name": "t", "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 1.0}, "blocks": [],
+        "beams": [{"name": "x"}, {"name": "y"}],
+        "sources": [{"id": "S1", "power_w": 1.0}, {"id": "S2", "from_beam": {"beam": "x"}}],
+        "fitted": [{"fit": "aperture", "beam": "x", "scale": 1.0}],
+    }))
+    .unwrap();
+    let q = apply(&p, &rename_beam_ops(&p, 0, "z").unwrap()).unwrap();
+    assert_eq!(q.beams[0].name, "z");
+    assert_eq!(q.sources[1].from_beam.as_ref().unwrap().beam, "z");
+    assert_eq!(q.fitted[0].beam(), Some("z"));
+    let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let f = |a: &[&str], b: &[&str], x| follow_name(&n(a), &n(b), x);
+    assert_eq!(f(&["x", "y"], &["z", "y"], "x").as_deref(), Some("z"));
+    assert_eq!(f(&["x", "y"], &["y"], "x"), None);
+    assert_eq!(f(&["x", "y"], &["y", "x"], "x").as_deref(), Some("x"));
+    // 消して別のを足した（同じ場所が前からある名前）は追わない
+    assert_eq!(f(&["x", "y"], &["y", "w"], "x"), None);
 }

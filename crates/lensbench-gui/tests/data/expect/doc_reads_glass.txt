@@ -20,10 +20,10 @@ examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1"):
 examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2"): 70af63125aebc73f
 examples/projects/P16_twyman_green.json plain None: 53fc119f6644e0e3
 examples/projects/P16_twyman_green.json plain Some("test arm"): 53fc119f6644e0e3
-examples/projects/P16_twyman_green.json plain Some("reference arm"): 53fc119f6644e0e3
+examples/projects/P16_twyman_green.json plain Some("reference arm"): aa4640e18f746b7c
 examples/projects/P16_twyman_green.json valued None: c9ab2432e950e2d3
 examples/projects/P16_twyman_green.json valued Some("test arm"): c9ab2432e950e2d3
-examples/projects/P16_twyman_green.json valued Some("reference arm"): c9ab2432e950e2d3
+examples/projects/P16_twyman_green.json valued Some("reference arm"): aa4640e18f746b7c
 examples/projects/P17_zoom_three_groups.json plain None: 8b9e6aa31b60f9f0
 examples/projects/P17_zoom_three_groups.json plain Some("wide"): 8b9e6aa31b60f9f0
 examples/projects/P17_zoom_three_groups.json plain Some("mid"): 8b9e6aa31b60f9f0
@@ -76,10 +76,10 @@ examples/projects/P25_delay_line.json valued Some("home"): 49e3397968bd56eb
 examples/projects/P25_delay_line.json valued Some("far"): 49e3397968bd56eb
 examples/projects/P26_arm_stops.json plain None: 99012968b226efc4
 examples/projects/P26_arm_stops.json plain Some("test arm"): 99012968b226efc4
-examples/projects/P26_arm_stops.json plain Some("reference arm"): 99012968b226efc4
+examples/projects/P26_arm_stops.json plain Some("reference arm"): 7c5c90c55e4a6e16
 examples/projects/P26_arm_stops.json valued None: 6a409fa50dc671e6
 examples/projects/P26_arm_stops.json valued Some("test arm"): 6a409fa50dc671e6
-examples/projects/P26_arm_stops.json valued Some("reference arm"): 6a409fa50dc671e6
+examples/projects/P26_arm_stops.json valued Some("reference arm"): 7c5c90c55e4a6e16
 examples/projects/P27_power_budget.json plain None: 4deda2eda33848f1
 examples/projects/P27_power_budget.json valued None: a62b1c27cb8039e9
 examples/projects/P27_power_budget.json valued Some("Config 1"): a62b1c27cb8039e9

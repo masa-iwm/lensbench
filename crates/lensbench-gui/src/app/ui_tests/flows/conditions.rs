@@ -89,3 +89,71 @@ fn flow_conditions_bar() {
         .any(|a| a.cmd == pinned && a.pin == Some(Conds::default())));
     assert!(cfgs.iter().any(|a| a.cmd == follow && a.pin.is_none()));
 }
+
+/// 光束を帯で選ぶ: 見本 P20（既定の経路 TT）で「arm R」にすると、図・要素の札・解析が反射の腕（RR）になる。その腕の
+/// 図の寸法を変えるとその腕の間隔が変わり、「Base」に戻すと外れる。右の設定の「この光束で計算」でも選べる
+#[test]
+fn flow_conditions_beam() {
+    use crate::combo::FigAct;
+    use lensbench_docedit::fig_edit::FigEdit;
+    use lensbench_docedit::selection::Pick;
+    let mut d = Drive::new(
+        "beam condition",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    d.add_analysis("Spot");
+    let ids = |d: &Drive| d.app().c.d.doc.view().ids();
+    let on_axis = |d: &Drive| -> Vec<String> {
+        let c = &d.app().c;
+        c.d.sys.elem_blocks.iter().map(|b| b.0.clone()).collect()
+    };
+    let (base, base_sys) = (ids(&d), on_axis(&d));
+    d.choose("State or beam", 0, "arm R");
+    d.settle();
+    let v = d.app().c.d.doc.gui_view().clone();
+    assert_eq!((v.shown(), v.state.as_deref()), (Some("arm R"), None));
+    let (arm, arm_sys) = (ids(&d), on_axis(&d));
+    assert_ne!(
+        arm, base,
+        "[beam condition] the elements stayed on the path"
+    );
+    assert_ne!(arm_sys, base_sys, "[beam condition] the system stayed");
+    // 要素の並びと読み込んだ系は同じ経路
+    for id in arm.iter().filter(|x| !base.contains(x)) {
+        assert!(arm_sys.contains(id), "{id}: {arm_sys:?}");
+    }
+    assert_eq!(d.app().test_state()["status_error"], false);
+    d.expect_result("spot");
+    // 反射の腕だけにある要素の後の間隔（番号は画面の並び）
+    let k = (0..arm.len())
+        .find(|&k| {
+            !base.contains(&arm[k]) && d.app().c.d.doc.view().gap_after(k).is_some_and(|t| t > 1.0)
+        })
+        .expect("a gap in the arm");
+    let t = d.app().c.d.doc.view().gap_after(k).unwrap() + 0.5;
+    d.h.state_mut()
+        .c
+        .apply_fig(FigAct::Edit(FigEdit::Gap { k: Some(k), t }));
+    d.settle();
+    let now = d.app().c.d.doc.view().gap_after(k).unwrap();
+    assert!((now - t).abs() < 1e-12, "{now} {t}");
+    assert_eq!(d.app().c.d.doc.truth_ref().path.as_deref(), None);
+    d.choose("State or beam", 0, "Base");
+    assert_eq!(d.app().c.d.doc.gui_view().shown(), None);
+    assert_eq!(ids(&d), base);
+    // 右の設定から
+    d.press("Beams (2)");
+    d.press_role("arm R", egui::accesskit::Role::Button);
+    assert_eq!(d.app().c.d.p.sel.pick(), &Pick::Beam("arm R".into()));
+    d.press("Compute with this beam");
+    assert_eq!(d.app().c.d.doc.gui_view().beam.as_deref(), Some("arm R"));
+    // 名前を変えても選んだまま
+    d.type_into("Beam name", 0, "reflected");
+    assert_eq!(
+        d.app().c.d.doc.gui_view().beam.as_deref(),
+        Some("reflected")
+    );
+    d.settle();
+    assert_eq!(ids(&d), arm);
+    assert_eq!(d.app().test_state()["status_error"], false);
+}

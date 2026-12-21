@@ -1,0 +1,193 @@
+//! 右の設定の光束・光源の欄（選んだ光束・光源 1 つ）と、光束・光源を選ぶ札の並び（欄の上と光量の通し計算のパネル）。
+//! 変更は文書の操作で当て、選んだ物は文書の選択（[`lensbench_docedit::selection`]）が持つ
+
+use super::bom_edit::text_cell;
+use super::source_edit::{beam_rows, beam_source, source_rows, Lights};
+use super::*;
+use crate::combo::beams;
+use crate::combo::FigAct;
+use lensbench_docedit::beam_doc::{beam_ops, rename_beam_ops};
+use lensbench_docedit::selection::Pick;
+use lensbench_project::doc_ops::DocOp;
+
+impl Core {
+    /// 光束・光源の札の並び: 押すと選んで右の設定に出す。足すと足した物を選ぶ
+    pub(super) fn light_chips(&mut self, ui: &mut Ui, key: u64) {
+        let p = self.d.doc.truth_ref();
+        let sel = self.d.p.sel.pick();
+        let weak = theme::weak_text(ui.visuals());
+        // 選ぶ物と、その前に当てる操作
+        let mut pick: Option<Pick> = None;
+        let mut ops: Option<Result<Vec<DocOp>, String>> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr("Beams")).small().color(weak))
+                .on_hover_text(tr(beams::BEAM_HINT));
+            for b in &p.beams {
+                let x = Pick::Beam(b.name.clone());
+                if ui.selectable_label(*sel == x, b.name.as_str()).clicked() {
+                    pick = Some(x);
+                }
+            }
+            if ui.small_button(trf("+ {}", &[&tr("Add a beam")])).clicked() {
+                let (name, v) = beams::added(p);
+                ops = Some(beam_ops(p, &v));
+                pick = Some(Pick::Beam(name));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr("Light sources")).small().color(weak))
+                .on_hover_text(tr(
+                    "Saved in the project's sources. A beam uses its source, or the only source",
+                ));
+            for s in &p.sources {
+                let x = Pick::Source(s.id.clone());
+                if ui.selectable_label(*sel == x, s.id.as_str()).clicked() {
+                    pick = Some(x);
+                }
+            }
+            let mut add = |l: Lights| {
+                pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
+                ops = Some(l.checked(p).map(|l| l.ops()));
+            };
+            if ui.small_button(tr("Add source")).clicked() {
+                let mut l = Lights::of(p);
+                l.add();
+                add(l);
+            }
+            let devs = crate::catalog::devices::get(ui);
+            let label = tr("Add a catalog light source");
+            let at = ("source-add-cat", key);
+            if let Some(Some(d)) =
+                crate::catalog::devices::pick(ui, at, label, &devs, false, None, Some(label))
+            {
+                let mut l = Lights::of(p);
+                l.add_catalog(&d);
+                add(l);
+            }
+        });
+        if p.beams.is_empty() && p.sources.len() > 1 {
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                tr("A project without beams uses its only source: keep one source, or add beams and choose their sources"),
+            );
+        }
+        match ops {
+            // 組み直しで解析も回り直す
+            Some(Ok(o)) => self.msgs.push(Msg::DocOps(o)),
+            Some(Err(e)) => return self.fail(e),
+            None => {}
+        }
+        if let Some(x) = pick {
+            self.msgs.push(Msg::Pick(x));
+        }
+    }
+
+    /// 選んだ光束の欄: 計算に使うか・名前・経路・状態・役割・折り返し・光源・消す
+    pub(super) fn beam_settings_ui(&mut self, ui: &mut Ui) {
+        self.light_chips(ui, 0);
+        ui.separator();
+        let p = self.d.doc.truth_ref();
+        let Pick::Beam(name) = self.d.p.sel.pick() else {
+            return;
+        };
+        let Some(i) = p.beams.iter().position(|b| b.name == *name) else {
+            return;
+        };
+        let has_state = |n: &str| p.states.iter().any(|s| s.name == n);
+        let mut act = None;
+        let mut on = self.d.doc.gui_view().beam.as_ref() == Some(name);
+        if ui
+            .checkbox(&mut on, tr("Compute with this beam"))
+            .on_hover_text(tr(
+                "Chooses the beam in the conditions bar: the layout and the analyses use the path, state and turns of the beam",
+            ))
+            .changed()
+        {
+            act = Some(if on {
+                FigAct::Beam(name.clone())
+            } else {
+                FigAct::State(p.beams[i].state.clone())
+            });
+        }
+        let mut v = p.beams.clone();
+        let mut ops: Option<Result<Vec<DocOp>, String>> = None;
+        ui.push_id(("beam", i), |ui| {
+            egui::Grid::new("beam-fields")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label(tr("Name"));
+                    let key = egui::Id::unique(("beam-name", i));
+                    if let Some(to) = text_cell(ui, key, tr("Beam name"), name, 120.0) {
+                        ops = Some(renamed(p, i, &to));
+                    }
+                    ui.end_row();
+                    beams::fields(ui, p, &mut v[i]);
+                    if !p.sources.is_empty() {
+                        ui.label(tr("Source"));
+                        ui.vertical(|ui| {
+                            if let Some(l) = beam_source(ui, &Lights::of(p), i) {
+                                ops = Some(l.checked(p).map(|l| l.ops()));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+        if ui.button(tr("Remove the beam")).clicked() {
+            v.remove(i);
+        }
+        for e in beams::problems(has_state, &p.beams) {
+            ui.colored_label(theme::error(ui.visuals()), e);
+        }
+        if ops.is_none() && v != p.beams {
+            ops = Some(beam_ops(p, &v));
+        }
+        if let Some(o) = ops {
+            act = Some(FigAct::Doc(o));
+        }
+        if let Some(a) = act {
+            self.apply_fig(a);
+        }
+    }
+
+    /// 選んだ光源の欄: id・パワー・スペクトル・出方・消すと、光束ごとの光源
+    pub(super) fn source_settings_ui(&mut self, ui: &mut Ui) {
+        self.light_chips(ui, 0);
+        ui.separator();
+        let p = self.d.doc.truth_ref();
+        let Pick::Source(id) = self.d.p.sel.pick() else {
+            return;
+        };
+        let Some(i) = p.sources.iter().position(|s| s.id == *id) else {
+            return;
+        };
+        let cur = Lights::of(p);
+        let mut new = source_rows(ui, &cur, i);
+        if !cur.beams.is_empty() {
+            ui.separator();
+            if let Some(l) = beam_rows(ui, &cur) {
+                new = Some(Ok(l));
+            }
+        }
+        match new.map(|r| r.and_then(|l| l.checked(p))) {
+            Some(Ok(l)) => self.msgs.push(Msg::DocOps(l.ops())),
+            Some(Err(e)) => self.fail(e),
+            None => {}
+        }
+    }
+}
+
+/// 光束 i の名前を to に変える操作。使えない名前（空・重なり・状態と同じ・参照球の名前）は理由の誤り
+fn renamed(p: &lensbench_project::Project, i: usize, to: &str) -> Result<Vec<DocOp>, String> {
+    let has_state = |n: &str| p.states.iter().any(|s| s.name == n);
+    let mut v = p.beams.clone();
+    let old = beams::problems(has_state, &v);
+    v[i].name = to.to_string();
+    match beams::problems(has_state, &v)
+        .into_iter()
+        .find(|e| !old.contains(e))
+    {
+        Some(e) => Err(e),
+        None => rename_beam_ops(p, i, to),
+    }
+}

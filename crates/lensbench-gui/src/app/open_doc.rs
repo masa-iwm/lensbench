@@ -168,7 +168,7 @@ impl Core {
         self.info(trf("Reading {}…", &[&file]));
     }
 
-    /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態）
+    /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態・光束）
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
         let combo = self.d.loc.combo_path.as_deref() == Some(p);
@@ -176,8 +176,10 @@ impl Core {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
             lens_catalogs: dirs(&self.s.lens_catalogs()),
-            // 組合せの今の状態
-            state: combo.then(|| self.d.doc.gui_view().state.clone()).flatten(),
+            // 組合せの今の状態か光束（光束の名前なら、光束の経路・状態・折り返しを当てた系）
+            state: combo
+                .then(|| self.d.doc.gui_view().shown().map(str::to_string))
+                .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
             history: match (

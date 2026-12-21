@@ -542,7 +542,7 @@ fn interact(
                 .sel
                 .and_then(|k| {
                     let from = lensbench_docedit::fig_edit::drag_from_doc(
-                        combo.p,
+                        &combo.v.on_path(combo.p),
                         combo.state(),
                         k,
                         vert,

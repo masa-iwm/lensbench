@@ -1,11 +1,17 @@
-//! 光束の組（プロジェクトの `beams`）の一覧と、足す・消す・変える欄（組合せの道具の列の「光束」）。
-//! 値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
+//! 光束の組（プロジェクトの `beams`）を選ぶ・足すメニュー（組合せの道具の列の「光束」）、状態・光束の一覧（条件の帯）と、
+//! 光束 1 つの欄（右の設定、`app/beam_ui.rs`）。値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みは
+//! そのまま往復する
 
 use egui::{RichText, Ui};
+use lensbench_docedit::selection::Pick;
+use lensbench_project::doc_ops::DocOp;
+use lensbench_project::light::LightSource;
 use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
+use super::FigAct;
+
 pub(crate) mod finishes;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_kit::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
@@ -90,136 +96,202 @@ pub(crate) fn add_stray(
     Ok((name, lensbench_docedit::beam_doc::beam_ops(p, &v)?))
 }
 
-/// 道具の列の「光束」のメニュー: 文書 p の光束の一覧と、足す・消す・変える欄。変えたら新しい光束の並び
-pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
+/// 光源を 1 つ足した並びの新しい光源（id は空いている `S1`・`S2`…、1 mW、系の波長と開口）
+pub(crate) fn new_source(v: &[LightSource]) -> LightSource {
+    LightSource {
+        id: (1..)
+            .map(|k| format!("S{k}"))
+            .find(|id| !v.iter().any(|s| &s.id == id))
+            .unwrap_or_default(),
+        catalog: None,
+        power_w: Some(1e-3),
+        from_beam: None,
+        spectrum: None,
+        emission: None,
+    }
+}
+
+/// 光束を 1 つ足す（名前は空いている `beam1`…）。足した光束の名前と、足した並び
+pub(crate) fn added(p: &Project) -> (String, Vec<Beam>) {
+    let name = new_name(|n| p.states.iter().any(|s| s.name == n), &p.beams);
     let mut v = p.beams.clone();
-    let title = if v.is_empty() {
+    v.push(Beam {
+        name: name.clone(),
+        path: None,
+        state: None,
+        role: None,
+        source: None,
+        turn: Vec::new(),
+        analyze: true,
+    });
+    (name, v)
+}
+
+/// 道具の列の「光束」のメニュー: 光束・光源を選ぶ（右の設定で変える）・足す。足したものは選ぶ
+pub(crate) fn menu(ui: &mut Ui, p: &Project, out: &mut Vec<FigAct>) {
+    let title = if p.beams.is_empty() {
         tr("Beams").to_string()
     } else {
-        format!("{} ({})", tr("Beams"), v.len())
+        format!("{} ({})", tr("Beams"), p.beams.len())
     };
-    let before = v.clone();
-    let lenses = lensbench_docedit::beam_doc::lens_ids(p);
-    let bs = lensbench_docedit::beam_doc::bs_faces(p);
-    let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
-    let has_state = |n: &str| states.iter().any(|s| s == n);
-    tool_window(ui, &title, "combo-beams", 560.0, |ui| {
-        ui.label(
-            RichText::new(tr(
-                "Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface",
-            ))
-            .small()
-            .color(theme::weak_text(ui.visuals())),
-        );
-        let mut drop = None;
-        // 名前の欄はいちばん長い名前が入る幅（固定の幅では `main` が `mair` と切れた）
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let name_w = v
-            .iter()
-            .map(|b| {
-                ui.fonts_mut(|f| {
-                    f.layout_no_wrap(b.name.clone(), font.clone(), egui::Color32::WHITE)
-                        .size()
-                        .x
-                })
-            })
-            .fold(64.0_f32, f32::max)
-            + 2.0 * ui.spacing().button_padding.x
-            + 8.0;
-        egui::Grid::new("combo_beams")
-            .striped(true)
-            .num_columns(7)
-            .show(ui, |ui| {
-                for h in [
-                    tr("Name"),
-                    tr("BS path"),
-                    tr("State"),
-                    tr("Role"),
-                    tr("Turn back at"),
-                    tr("Analyze"),
-                    "",
-                ] {
-                    ui.label(RichText::new(h).small().strong());
-                }
-                ui.end_row();
-                for (i, b) in v.iter_mut().enumerate() {
-                    ui.push_id(i, |ui| {
-                        ui.add_sized(
-                            [name_w, ui.spacing().interact_size.y],
-                            egui::TextEdit::singleline(&mut b.name),
-                        );
-                    });
-                    let mut path = b.path.clone().unwrap_or_default();
-                    let r = ui.push_id(("path", i), |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut path)
-                                .desired_width(48.0)
-                                .hint_text(tr("Default")),
-                        )
-                    });
-                    r.inner.on_hover_text(tr(
-                        "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination",
-                    ));
-                    let path: String = path
-                        .chars()
-                        .map(|c| c.to_ascii_uppercase())
-                        .filter(|c| matches!(c, 'T' | 'R'))
-                        .collect();
-                    b.path = (!path.is_empty()).then_some(path);
-                    let shown = b.state.clone().unwrap_or_else(|| tr("(none)").to_string());
-                    egui::ComboBox::from_id_salt(("beam_state", i))
-                        .selected_text(shown)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut b.state, None, tr("(none)"));
-                            for s in &states {
-                                ui.selectable_value(&mut b.state, Some(s.clone()), s.as_str());
-                            }
-                        }).response.accessible_name(tr("State"));
-                    egui::ComboBox::from_id_salt(("beam_role", i))
-                        .selected_text(role_label(b.role))
-                        .show_ui(ui, |ui| {
-                            for r in [
-                                None,
-                                Some(BeamRole::Sample),
-                                Some(BeamRole::Reference),
-                                Some(BeamRole::Stray),
-                            ] {
-                                ui.selectable_value(&mut b.role, r, role_label(r));
-                            }
-                        }).response.accessible_name(tr("Role"));
-                    turn_cell(ui, i, b, &lenses, &bs);
-                    ui.checkbox(&mut b.analyze, "")
-                        .on_hover_text(tr("Include the beam in the default set of the analyses"));
-                    if ui
-                        .small_button("✖")
-                        .on_hover_text(tr("Remove the beam"))
-                        .clicked()
-                    {
-                        drop = Some(i);
-                    }
-                    ui.end_row();
-                }
-            });
-        if let Some(i) = drop {
-            v.remove(i);
+    lensbench_gui_kit::widgets::menu::menu_button(ui, title, |ui| {
+        for b in &p.beams {
+            if ui.button(b.name.as_str()).clicked() {
+                out.push(FigAct::Pick(Pick::Beam(b.name.clone())));
+                ui.close();
+            }
         }
         if ui.button(trf("+ {}", &[&tr("Add a beam")])).clicked() {
-            let name = new_name(has_state, &v);
-            v.push(Beam {
-                name,
-                path: None,
-                state: None,
-                role: None,
-                source: None,
-                turn: Vec::new(),
-                analyze: true,
+            let (name, v) = added(p);
+            out.push(FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(p, &v)));
+            out.push(FigAct::Pick(Pick::Beam(name)));
+            ui.close();
+        }
+        ui.separator();
+        ui.label(
+            RichText::new(tr("Light sources"))
+                .small()
+                .color(theme::weak_text(ui.visuals())),
+        );
+        for s in &p.sources {
+            if ui.button(s.id.as_str()).clicked() {
+                out.push(FigAct::Pick(Pick::Source(s.id.clone())));
+                ui.close();
+            }
+        }
+        if ui.button(tr("Add source")).clicked() {
+            let mut v = p.sources.clone();
+            let s = new_source(&v);
+            let id = s.id.clone();
+            v.push(s);
+            let ops = serde_json::to_value(v).map_err(|e| e.to_string()).map(|v| {
+                vec![DocOp::SetProject {
+                    fields: serde_json::Map::from_iter([("sources".to_string(), v)]),
+                }]
             });
+            out.push(FigAct::Doc(ops));
+            out.push(FigAct::Pick(Pick::Source(id)));
+            ui.close();
         }
-        for e in problems(has_state, &v) {
-            ui.colored_label(theme::error(ui.visuals()), e);
-        }
-    });
-    (v != before).then_some(v)
+    })
+    .response
+    .on_hover_text(tr(BEAM_HINT));
+}
+
+/// 光束の説明（メニューと右の設定）
+pub(crate) const BEAM_HINT: &str = n_("Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface");
+
+/// 状態・光束の選びの名前（光束があれば光束も選べる）
+pub(crate) fn state_label(p: &Project) -> &'static str {
+    if p.beams.is_empty() {
+        tr("State")
+    } else {
+        tr("State or beam")
+    }
+}
+
+/// 状態か光束を 1 つ選ぶ一覧（条件の帯とレイアウトの札）。光束を選ぶと図も解析も光束の経路・状態・折り返しの系になる。
+/// 選び直したら操作
+pub(crate) fn state_combo(
+    ui: &mut Ui,
+    salt: &str,
+    p: &Project,
+    v: &crate::gui_view::GuiView,
+) -> (egui::Response, Option<FigAct>) {
+    let mut act = None;
+    let r = egui::ComboBox::from_id_salt(salt)
+        .selected_text(v.shown().unwrap_or(tr("Base")))
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(v.shown().is_none(), tr("Base"))
+                .clicked()
+            {
+                act = Some(FigAct::State(None));
+            }
+            for s in &p.states {
+                let on = v.beam.is_none() && v.state.as_ref() == Some(&s.name);
+                if ui.selectable_label(on, s.name.as_str()).clicked() && !on {
+                    act = Some(FigAct::State(Some(s.name.clone())));
+                }
+            }
+            if !p.beams.is_empty() {
+                ui.separator();
+                ui.label(
+                    RichText::new(tr("Beams"))
+                        .small()
+                        .color(theme::weak_text(ui.visuals())),
+                );
+            }
+            for b in &p.beams {
+                let on = v.beam.as_ref() == Some(&b.name);
+                if ui.selectable_label(on, b.name.as_str()).clicked() && !on {
+                    act = Some(FigAct::Beam(b.name.clone()));
+                }
+            }
+        })
+        .response;
+    (r, act)
+}
+
+/// 光束 b の欄（経路・状態・役割・折り返し・解析の既定の組に入れるか）。名前と光源は呼ぶ側
+pub(crate) fn fields(ui: &mut Ui, p: &Project, b: &mut Beam) {
+    let lenses = lensbench_docedit::beam_doc::lens_ids(p);
+    let bs = lensbench_docedit::beam_doc::bs_faces(p);
+    ui.label(tr("BS path"));
+    let mut path = b.path.clone().unwrap_or_default();
+    ui.add(
+        egui::TextEdit::singleline(&mut path)
+            .desired_width(64.0)
+            .hint_text(tr("Default")),
+    )
+    .accessible_name(tr("BS path"))
+    .on_hover_text(tr(
+        "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination",
+    ));
+    let path: String = path
+        .chars()
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| matches!(c, 'T' | 'R'))
+        .collect();
+    b.path = (!path.is_empty()).then_some(path);
+    ui.end_row();
+    ui.label(tr("State"));
+    let shown = b.state.clone().unwrap_or_else(|| tr("(none)").to_string());
+    egui::ComboBox::from_id_salt("beam_state")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut b.state, None, tr("(none)"));
+            for s in &p.states {
+                ui.selectable_value(&mut b.state, Some(s.name.clone()), s.name.as_str());
+            }
+        })
+        .response
+        .accessible_name(tr("State of the beam"));
+    ui.end_row();
+    ui.label(tr("Role"));
+    egui::ComboBox::from_id_salt("beam_role")
+        .selected_text(role_label(b.role))
+        .show_ui(ui, |ui| {
+            for r in [
+                None,
+                Some(BeamRole::Sample),
+                Some(BeamRole::Reference),
+                Some(BeamRole::Stray),
+            ] {
+                ui.selectable_value(&mut b.role, r, role_label(r));
+            }
+        })
+        .response
+        .accessible_name(tr("Role"));
+    ui.end_row();
+    ui.label(tr("Turn back at"));
+    turn_cell(ui, b, &lenses, &bs);
+    ui.end_row();
+    ui.label(tr("Analyze"));
+    ui.checkbox(&mut b.analyze, "")
+        .accessible_name(tr("Analyze"))
+        .on_hover_text(tr("Include the beam in the default set of the analyses"));
+    ui.end_row();
 }
 
 /// tour の見本: 試験の腕（TR）と参照の腕（RR）の光束にする操作
@@ -249,7 +321,7 @@ fn tool_window_id(key: &str) -> egui::Id {
     egui::Id::unique(("combo-tool-window", key))
 }
 
-/// 道具の窓（"combo-beams"・"combo-finishes"）を開く・閉じる（tour が窓を撮るとき）
+/// 道具の窓（"combo-finishes"）を開く・閉じる（tour が窓を撮るとき）
 pub(crate) fn set_tool_window(ctx: &egui::Context, key: &str, open: bool) {
     ctx.data_mut(|d| d.insert_temp(tool_window_id(key), open));
 }
@@ -306,7 +378,7 @@ pub(super) fn tool_window(
 /// 折り返す面の欄: 折り返しごとに玉の id・面の番号（座標ブレークを除いて往路の番号で 0 から）・前の折り返しから
 /// 何回目か。向きは折り返すごとに往・復・往…と入れ替わる。「＋」で次の折り返しを足す。最後の折り返しは BS の面
 /// でもよい（bs は折り返せる BS の id と面。BS を選ぶと面の名前を選ぶ欄になり、「＋」は出さない）
-fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String], bs: &[(String, Vec<BsFace>)]) {
+fn turn_cell(ui: &mut Ui, b: &mut Beam, lenses: &[String], bs: &[(String, Vec<BsFace>)]) {
     let faces_of = |id: &str| bs.iter().find(|(x, _)| x == id).map(|(_, f)| f.as_slice());
     // ブロックを id に選び直した折り返し（BS なら最初の面、玉の面の番号は玉どうしなら残す）
     let pick = |id: String, old: Option<&TurnFace>| {
@@ -333,7 +405,7 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String], bs: &[(Stri
                 let mut block = now.clone();
                 // BS の面の折り返しは並びの最後だけ
                 let last = k + 1 >= n;
-                egui::ComboBox::from_id_salt(("beam_turn", i, k))
+                egui::ComboBox::from_id_salt(("beam_turn", k))
                     .selected_text(now.clone().unwrap_or_else(|| tr("(none)").to_string()))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut block, None, tr("(none)"));
@@ -365,7 +437,7 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String], bs: &[(Stri
                     let on_bs = t.face.is_some();
                     if let Some(f) = t.face.as_mut() {
                         let list = faces_of(&t.block).unwrap_or_default();
-                        egui::ComboBox::from_id_salt(("beam_turn_face", i, k))
+                        egui::ComboBox::from_id_salt(("beam_turn_face", k))
                             .selected_text(f.name())
                             .show_ui(ui, |ui| {
                                 for x in list {

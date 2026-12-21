@@ -84,6 +84,10 @@ pub(super) enum Fwd {
     },
     /// 選択を外して右の設定にシステムの設定を出す
     SystemSettings,
+    /// 光束・光源を選んで右の設定に出す
+    Pick {
+        pick: lensbench_docedit::selection::Pick,
+    },
     /// ガラス・レンズのフォルダの窓を開く
     Folders,
     /// カタログの組合せを系にして読む（プロジェクトの JSON）
@@ -185,6 +189,7 @@ impl Fwd {
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
             Msg::Catalog(catalog::Action::SysSettings) | Msg::SystemSettings => Fwd::SystemSettings,
+            Msg::Pick(p) => Fwd::Pick { pick: p.clone() },
             Msg::Catalog(catalog::Action::New) => Fwd::New,
             Msg::Catalog(catalog::Action::Build(p)) => Fwd::CatalogBuild { project: p.clone() },
             Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
@@ -216,6 +221,7 @@ impl Fwd {
             Fwd::SaveToCatalog { index } => Msg::Combo(combo::Act::SaveToCatalog(index)),
             Fwd::FocusKind { kind } => Msg::FocusKind(kind),
             Fwd::SystemSettings => Msg::SystemSettings,
+            Fwd::Pick { pick } => Msg::Pick(pick),
             Fwd::Folders => Msg::Folders,
             Fwd::CatalogBuild { project } => Msg::Catalog(catalog::Action::Build(project)),
             Fwd::Zoom { params } => Msg::Zoom(params),

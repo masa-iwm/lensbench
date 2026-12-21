@@ -5,7 +5,7 @@ P13_spherical_fold None: a6ee471eee577e45
 P14_tilted_spherical_double_pass None: fa85addab6d84cdf
 P16_twyman_green None: 200ea0b30a143959
 P16_twyman_green Some("test arm"): 1714f796139d4bdc
-P16_twyman_green Some("reference arm"): 20718f91488645f7
+P16_twyman_green Some("reference arm"): ed3b45f3558c17c7
 P17_zoom_three_groups None: 081812bfab86662d
 P17_zoom_three_groups Some("wide"): bb1d85db376dde15
 P17_zoom_three_groups Some("mid"): ea432f99b0e585de
@@ -26,7 +26,7 @@ P25_delay_line Some("home"): d3d02a9a90e2729a
 P25_delay_line Some("far"): 965b12f0217aeec8
 P26_arm_stops None: 2a9afbf03101457f
 P26_arm_stops Some("test arm"): 5f4af6c4ef25dbb0
-P26_arm_stops Some("reference arm"): 9c5aec16ebe52ac5
+P26_arm_stops Some("reference arm"): f593006b3dbcfab5
 P27_power_budget None: ec17fde3cea5a42e
 P2_off_air None: 8b8bc923dd598181
 P3_fold None: df2270c61644361a

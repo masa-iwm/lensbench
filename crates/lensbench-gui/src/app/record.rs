@@ -120,6 +120,7 @@ impl Rec {
             | Msg::FocusKind(_)
             | Msg::SystemSettings
             | Msg::SurfaceSettings
+            | Msg::Pick(_)
             | Msg::CyclePanes(_)
             | Msg::ToWindow(_)
             | Msg::Preset(_)

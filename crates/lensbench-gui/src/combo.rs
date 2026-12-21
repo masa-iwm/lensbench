@@ -101,6 +101,8 @@ pub(crate) struct View {
     pub fig_rect: Option<egui::Rect>,
     /// ソルブ・ピックアップで決まる寸法。図・欄・キーでは変えず、系の今の値を出す
     pub solved: Vec<SolvedGap>,
+    /// 描いた間に利用者が選んだ（同じ物の選び直しと、何も無い所を押したのも。[`View::show_sel`] で戻す）
+    pub picked: bool,
     /// キーで頼んだ編集（呼ぶ側が文書の操作で当てる、`Core::apply_fig`）
     pub edits: Vec<FigAct>,
 }
@@ -118,7 +120,11 @@ pub(crate) enum FigAct {
     Bar(BarEdit),
     /// 状態を選ぶ（見え方、None は基本）
     State(Option<String>),
-    /// 文書の操作そのもの（光束・仕上げの窓。作れなければ誤り）
+    /// 光束を選ぶ（見え方。文書の `beams` の名前）
+    Beam(String),
+    /// 光束・光源を選んで右の設定に出す
+    Pick(lensbench_docedit::selection::Pick),
+    /// 文書の操作そのもの（光束・光源の欄と仕上げの窓。作れなければ誤り）
     Doc(Result<Vec<lensbench_project::doc_ops::DocOp>, String>),
 }
 
@@ -177,7 +183,7 @@ impl View {
         if edits.is_empty() {
             return w.gap(g);
         }
-        let mut q = w.p.clone();
+        let mut q = w.v.on_path(w.p).into_owned();
         // 文書の操作にできない編集は、当てる側（`Core::apply_fig`）も断って文書を変えないので、ここでも飛ばす
         for e in edits {
             if let Some(Ok(ops)) = lensbench_docedit::fig_edit::fig_ops(&q, w.state(), e) {
@@ -186,7 +192,7 @@ impl View {
                 }
             }
         }
-        let rows = DocView::build(&q, w.state(), w.v);
+        let rows = DocView::build(&q, w.v.shown(), w.v);
         Win {
             p: &q,
             rows: &rows,
@@ -322,12 +328,14 @@ impl View {
 
     /// 選ぶ要素を変える
     pub(crate) fn set_sel(&mut self, k: Option<usize>) {
+        self.picked = true;
         self.sel = k;
         self.lead = false;
     }
 
     /// 文書の選択を写す（描く前。寸法をその場で書き換え中なら、寸法が変わったときだけ書き換えをやめる）
     pub(crate) fn show_sel(&mut self, k: Option<usize>, lead: bool, dim: Option<usize>) {
+        self.picked = false;
         self.sel = k;
         self.lead = lead;
         if self.dim != dim {
@@ -457,16 +465,13 @@ pub(crate) fn ui(
         }
         // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（当てた後に `Core::apply_fig` が）
         if let Some(e) = path_select(ui, w, paths) {
-            view.edits.push(FigAct::Bar(e));
+            view.edits.push(e);
         }
         // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
         // 文書の正を描き、変えたら文書の操作
         if !w.rows.is_empty() {
             let p = w.p;
-            if let Some(v) = beams::menu(ui, p) {
-                view.edits
-                    .push(FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(p, &v)));
-            }
+            beams::menu(ui, p, &mut view.edits);
             let fv = views.finishes(p);
             if let Some(r) = beams::finishes::menu(ui, p, &fv) {
                 view.edits.push(FigAct::Doc(r));
@@ -953,26 +958,15 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
 /// 状態（マルチコンフィグに当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
 /// 後の空気（図の寸法・要素の設定）はその状態の値を変える
 fn states_ui(ui: &mut Ui, w: Win, view: &mut View, weak: Color32) {
-    let lbl = ui.label(RichText::new(tr("State")).small().color(weak));
+    let lbl = ui.label(RichText::new(beams::state_label(w.p)).small().color(weak));
     let cur = w.state().map(str::to_string);
-    let mut sel = cur.clone();
-    egui::ComboBox::from_id_salt("combo_state")
-        .selected_text(cur.clone().unwrap_or_else(|| tr("Base").into()))
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut sel, None, tr("Base"));
-            for s in &w.p.states {
-                ui.selectable_value(&mut sel, Some(s.name.clone()), &s.name);
-            }
-        })
-        .response
-        .labelled_by(lbl.id)
+    let (r, act) = beams::state_combo(ui, "combo_state", w.p, w.v);
+    r.labelled_by(lbl.id)
         .on_hover_text(tr(
             "Each state can change element ON/OFF, following air, decenter and tilt, the BS path and system settings (aperture, fields, wavelengths, object distance and so on), e.g. inserting a measurement system or zooming. Base is the system with no state selected",
         ));
     // 選ぶのは見え方、足す・消すは文書の操作（呼ぶ側が `Core::apply_fig` で当てる）
-    if sel != cur {
-        view.edits.push(FigAct::State(sel));
-    }
+    view.edits.extend(act);
     let r = ui
         .add(
             egui::TextEdit::singleline(&mut view.new_state)

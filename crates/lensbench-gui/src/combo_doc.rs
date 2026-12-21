@@ -380,7 +380,7 @@ impl ComboDoc {
         self.rev += 1;
         self.truth = truth;
         let v = &self.gui_view;
-        let x = crate::doc_view::DocView::build(&self.truth, v.state.as_deref(), v);
+        let x = crate::doc_view::DocView::build(&self.truth, v.shown(), v);
         self.views.put(self.rev, x);
         self.views.set_rev(self.rev);
     }
@@ -697,7 +697,11 @@ impl ComboDoc {
                     FigEdit::Insert { pick, .. } => Some(new_id(t, pick)),
                     _ => None,
                 });
-                let (mut d, mut all, mut locks) = (t.clone(), Vec::new(), Vec::new());
+                let (mut d, mut all, mut locks) = (
+                    self.gui_view.on_path(t).into_owned(),
+                    Vec::new(),
+                    Vec::new(),
+                );
                 for e in edits {
                     if let FigEdit::Insert {
                         pick, lock: true, ..

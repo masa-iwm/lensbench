@@ -67,15 +67,15 @@ fn face_ops_match_the_expected_documents() {
         let st = st_name.as_deref();
         let rows = core.d.sys.ld_rows.clone();
         assert!(rows.len() > 2, "{f}");
-        // 往路を戻って口 D へ出る分岐した BS（後の間隔は D の先の頭の空気。組合せは出る口の先に書いていた）
+        // 往路を戻って口 D へ出る分岐した BS（1 回目の後の間隔は出る口、戻りに通った後の間隔は D の先の頭の空気）と出る口
         let on_path = match st {
             Some(n) => t.with_state(n).unwrap(),
             None => t.clone(),
         };
-        let back_d: Vec<String> = lensbench_project::rows::rows(&on_path)
+        let back_d: Vec<(String, usize)> = lensbench_project::rows::rows(&on_path)
             .into_iter()
             .filter(|r| r.back_to_d)
-            .map(|r| r.id)
+            .filter_map(|r| Some((r.id, r.port?)))
             .collect();
         let kind = |k: usize| {
             use lensbench_docedit::block_read::BlockRead;
@@ -110,7 +110,13 @@ fn face_ops_match_the_expected_documents() {
                     continue;
                 };
                 let mut via_doc = false;
-                let new = match lensbench_docedit::doc_edit::face_ops(&t, &m.ids, st, &writes) {
+                let new = match lensbench_docedit::doc_edit::face_ops(
+                    // 当てる側（`Core::apply_writes`）と同じく、今の経路で見た写しから
+                    &core.d.doc.gui_view().on_path(&t),
+                    &m.ids,
+                    st,
+                    &writes,
+                ) {
                     Some(ops) => ops.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops)),
                     None => {
                         // ブロックの操作にならない当て先は文書の写しに当てる
@@ -127,15 +133,17 @@ fn face_ops_match_the_expected_documents() {
                         sd.map(|sd| sd.doc())
                     }
                 };
-                let to_d = writes.iter().find_map(|w| match w {
-                    FaceWrite::Gap { k, t: x } if back_d.contains(&m.ids[*k]) => Some((k, *x)),
+                let port_of = |k: &usize| Some(back_d.iter().find(|(id, _)| *id == m.ids[*k])?.1);
+                let to_port = writes.iter().find_map(|w| match w {
+                    FaceWrite::Gap { k, t: x } => Some((k, port_of(k)?, *x)),
+                    FaceWrite::BackGap { k, t: x } => Some((k, 2, *x)),
                     _ => None,
                 });
-                if let Some((k, x)) = to_d {
+                if let Some((k, port, x)) = to_port {
                     let q = new.expect("the gap after the BS");
                     let d = match lensbench_docedit::doc_edit::find_block(&q.blocks, &m.ids[*k]) {
                         Some(lensbench_project::Block::Splitter { spec, .. }) => {
-                            match spec.ports.d.first() {
+                            match [&spec.ports.b, &spec.ports.c, &spec.ports.d][port].first() {
                                 Some(lensbench_project::Block::Air { t, .. }) => Some(*t),
                                 _ => None,
                             }
@@ -147,7 +155,7 @@ fn face_ops_match_the_expected_documents() {
                         format_args!("{f} {st:?} surface {j} {key}={value} back"),
                         crate::expect::digest(&q),
                     );
-                    back += 1;
+                    back += usize::from(port == 2);
                     continue;
                 }
                 let new = new.map(|p| {
@@ -190,7 +198,7 @@ fn face_ops_match_the_expected_documents() {
     assert!(docs > 20 && splits > 1, "{docs} {splits}");
     // 分岐した BS の面と、口の先の頭の空気も操作になる
     assert!(bs > 5, "{bs}");
-    // 往路を戻って D へ出る BS の後の間隔は D の先の頭の空気に書く（P16・P26 の状態ごと）
+    // 戻りに BS を通った後の間隔は D の先の頭の空気に書く（P16・P26 の状態ごと）
     assert!(back >= 5, "{back}");
     ex.check();
 }

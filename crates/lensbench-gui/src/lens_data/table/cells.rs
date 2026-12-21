@@ -664,3 +664,19 @@ fn num_drag(
         ui.data_mut(|d| d.insert_temp(dd, (x0, dx)));
     }
 }
+
+/// セルを選ぶ（Shift は範囲を広げる、keep は範囲を残す＝範囲の中の右クリック）
+fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
+    st.ins_at = None;
+    if shift {
+        if st.anchor.is_none() {
+            st.anchor = Some(st.cur.map_or(j, |x| x.0));
+        }
+    } else if !keep {
+        st.anchor = None;
+    }
+    if !keep {
+        st.cur = Some((j, col));
+        st.picked = true;
+    }
+}

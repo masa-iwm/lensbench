@@ -224,7 +224,7 @@ fn flow_combo_beam_turns() {
         (lenses[1].as_str(), lenses[0].as_str()),
         "[beam turns] {t:?}"
     );
-    d.expect("+ Add a beam", "the window closed");
+    d.expect("+ Add a beam", "the beam settings are gone");
 }
 
 /// ガラス置換のテンプレート: 系の設定で見出しを開く → 使う → 相対価格の上限を打つ → 系の設定に入る

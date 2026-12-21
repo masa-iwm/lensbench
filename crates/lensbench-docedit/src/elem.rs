@@ -13,7 +13,7 @@ use crate::i18n::tr;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
-pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
+pub use layout_json::{block_back_spans, block_spans, block_turned, spans_in};
 mod access;
 /// 要素のブロックを読み書きする口（[`lensbench_project::Block`] のトレイト）をまとめて入れる
 pub mod prelude {

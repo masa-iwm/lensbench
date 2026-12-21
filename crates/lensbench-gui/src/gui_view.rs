@@ -1,4 +1,4 @@
-//! 文書の見え方（保存の `gui.view`）: ロックした要素、今の状態、マルチコンフィグの表のコメント行と行の順、
+//! 文書の見え方（保存の `gui.view`）: ロックした要素、今の状態・光束、マルチコンフィグの表のコメント行と行の順、
 //! 「状態だけの値を使う」の印。文書（ブロック）には出ず、GUI だけが持つ。文書の正と一緒に
 //! [`crate::combo_doc::ComboDoc`] が持ち、元に戻すの段・別の窓へ送る形もこれを運ぶ
 
@@ -18,9 +18,12 @@ pub(crate) struct GuiView {
     /// 位置もロックした要素（id、要素の順）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lock_place: Vec<String>,
-    /// 今の状態（None は基本）
+    /// 今の状態（None は基本）。光束を選んでいれば光束の状態（変えるのは [`GuiView::set_state`]・[`GuiView::set_beam`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    /// 今の光束（文書の `beams` の名前、None は選ばない）。図も解析も光束の経路・状態・折り返しで計算する
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beam: Option<String>,
     /// マルチコンフィグの表のコメント行
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_comments: Vec<McComment>,
@@ -33,6 +36,45 @@ pub(crate) struct GuiView {
 }
 
 impl GuiView {
+    /// 状態を選ぶ（None は基本）。光束の選びは外れる
+    pub(crate) fn set_state(&mut self, st: Option<String>) {
+        self.state = st;
+        self.beam = None;
+    }
+
+    /// 文書 p の光束 name を選ぶ（今の状態は光束の状態になる。無い光束なら何もしない）
+    pub(crate) fn set_beam(&mut self, p: &lensbench_project::Project, name: &str) {
+        if let Some(b) = p.beam(name) {
+            self.beam = Some(b.name.clone());
+            self.state.clone_from(&b.state);
+        }
+    }
+
+    /// 計算する系の名前（光束か状態。None は基本。読み込みの `state` に渡す）
+    pub(crate) fn shown(&self) -> Option<&str> {
+        self.beam.as_deref().or(self.state.as_deref())
+    }
+
+    /// 文書 p を今の経路で見た写し（[`lensbench_docedit::beam_doc::on_path`]）
+    pub(crate) fn on_path<'a>(
+        &self,
+        p: &'a lensbench_project::Project,
+    ) -> std::borrow::Cow<'a, lensbench_project::Project> {
+        lensbench_docedit::beam_doc::on_path(p, self.state.as_deref(), self.beam.as_deref())
+    }
+
+    /// 文書の光束が old から q のものに変わった: 名前だけを変えた光束を追い、消えた光束の選びを外し、状態を光束の
+    /// 状態に合わせる
+    fn settle_beam(&mut self, old: &[String], q: &lensbench_project::Project) {
+        let Some(n) = self.beam.take() else {
+            return;
+        };
+        let new: Vec<String> = q.beams.iter().map(|b| b.name.clone()).collect();
+        if let Some(n) = lensbench_docedit::beam_doc::follow_name(old, &new, &n) {
+            self.set_beam(q, &n);
+        }
+    }
+
     /// ロックの並びを文書 q の要素の順にそろえる（ロックを付け外しした順で、同じ見え方が違って見えない）
     fn order_by(&mut self, q: &lensbench_project::Project) {
         fn walk(bs: &Value, out: &mut Vec<String>) {
@@ -69,6 +111,10 @@ impl GuiView {
         states: bool,
     ) -> Result<(lensbench_project::Project, GuiView), String> {
         use lensbench_project::doc_ops::DocOp;
+        let old: Vec<String> = match &self.beam {
+            Some(_) => t.beams.iter().map(|b| b.name.clone()).collect(),
+            None => Vec::new(),
+        };
         let touches_gui = ops.iter().any(|op| {
             matches!(
                 op,
@@ -138,12 +184,13 @@ impl GuiView {
                                 }
                             }
                         }
-                        v.state = Some(state.clone());
+                        v.set_state(Some(state.clone()));
                     }
                     _ => {}
                 }
             }
         }
+        v.settle_beam(&old, &q);
         let has = |s: &str| q.states.iter().any(|x| x.name == s);
         v.state = v.state.filter(|s| has(s));
         v.sys_own.retain(|s| has(s));
@@ -160,6 +207,7 @@ impl GuiView {
             locked: serde_json::from_value(get("locked")).unwrap_or_default(),
             lock_place: serde_json::from_value(get("lock_place")).unwrap_or_default(),
             state: get("state").as_str().map(str::to_string),
+            beam: get("beam").as_str().map(str::to_string),
             mc_comments: serde_json::from_value(get("mc_comments")).unwrap_or_default(),
             mc_order: serde_json::from_value(get("mc_order")).unwrap_or_default(),
             sys_own: serde_json::from_value(get("sys_own")).unwrap_or_default(),
@@ -228,5 +276,39 @@ mod tests {
         );
         assert_eq!(GuiView::from_map(&m), v);
         assert!(GuiView::default().to_map().is_empty());
+    }
+
+    /// 光束の選び: 状態は光束の状態になり、光束の状態・名前を変えると付いていく。状態を選ぶか光束を消すと外れる
+    #[test]
+    fn the_chosen_beam_brings_its_state() {
+        use lensbench_docedit::beam_doc::{beam_ops, rename_beam_ops};
+        let mut p: lensbench_project::Project = serde_json::from_value(serde_json::json!({
+            "name": "t", "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 1.0}, "blocks": [],
+            "states": [{"name": "A"}, {"name": "B"}],
+            "beams": [{"name": "x", "path": "TR", "state": "A"}, {"name": "y"}],
+        }))
+        .unwrap();
+        let mut v = GuiView::default();
+        v.set_beam(&p, "x");
+        assert_eq!((v.shown(), v.state.as_deref()), (Some("x"), Some("A")));
+        assert_eq!(GuiView::from_map(&v.to_map()), v);
+        assert_eq!(v.on_path(&p).path.as_deref(), Some("TR"));
+        let mut apply = |v: &GuiView, ops: Vec<_>| {
+            let (q, v) = v.apply_with(p.clone(), &ops, true).unwrap();
+            p = q;
+            (p.clone(), v)
+        };
+        let mut b = apply(&v, Vec::new()).0.beams;
+        b[0].state = Some("B".into());
+        let ops = beam_ops(&apply(&v, Vec::new()).0, &b).unwrap();
+        let (q, v) = apply(&v, ops);
+        assert_eq!((v.shown(), v.state.as_deref()), (Some("x"), Some("B")));
+        let (q, v) = apply(&v, rename_beam_ops(&q, 0, "z").unwrap());
+        assert_eq!((v.shown(), v.state.as_deref()), (Some("z"), Some("B")));
+        let mut w = v.clone();
+        w.set_state(Some("A".into()));
+        assert_eq!((w.shown(), w.beam.as_deref()), (Some("A"), None));
+        let (_, v) = apply(&v, beam_ops(&q, &q.beams[1..]).unwrap());
+        assert_eq!((v.beam.as_deref(), v.state.as_deref()), (None, Some("B")));
     }
 }

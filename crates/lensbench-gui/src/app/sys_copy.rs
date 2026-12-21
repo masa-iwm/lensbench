@@ -20,6 +20,8 @@ pub(super) struct SysCopy {
     pub(super) elem_blocks: Vec<(String, Vec<[usize; 2]>)>,
     /// 同じブロックの復路の面の範囲（load の `blocks` の back。復路の行の値を往路の面へ書く）
     pub(super) elem_back: Vec<(String, Vec<[usize; 2]>)>,
+    /// 光束の `turn` で玉の中で折り返しながらたどった面: [系の面, 要素の面の番号]（load の `blocks` の turned）
+    pub(super) elem_turned: Vec<(String, Vec<[usize; 2]>)>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
 }

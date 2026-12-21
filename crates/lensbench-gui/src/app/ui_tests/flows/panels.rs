@@ -235,13 +235,14 @@ fn flow_bom_prices() {
     assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
 }
 
-/// 光量の通し計算の光源: 光源の無い系で足す → 光源を足す → 計算される → パワーとスペクトル・出方を変える →
+/// 光量の通し計算の光源: 光源の無い系で足す → 光源を足す → 右の設定に光源の欄が出て計算される → パワーとスペクトル・出方を変える →
 /// プロジェクトの sources に入り、計算し直す → 消すと光源が無くなる
 #[test]
 fn flow_power_budget_sources() {
     let mut d = Drive::new("power budget sources", open(P6));
     d.add_analysis("Power budget");
     d.press("Add source");
+    d.expect("Source id", "the settings do not show the source");
     // 系を組み直した後、重い解析は止まってから回る
     let rest = |d: &mut Drive| {
         d.settle();

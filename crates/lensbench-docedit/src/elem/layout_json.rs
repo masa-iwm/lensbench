@@ -12,6 +12,13 @@ pub fn block_back_spans(v: &Value) -> Vec<(String, Vec<[usize; 2]>)> {
     runs_of(v, "back")
 }
 
+/// serve の `blocks` の、光束の `turn` で折り返しながらたどった面: [系の面, 要素の面の番号（座標ブレークを除く）]
+pub fn block_turned(v: &Value) -> Vec<(String, Vec<[usize; 2]>)> {
+    let mut out = runs_of(v, "turned");
+    out.retain(|b| !b.1.is_empty());
+    out
+}
+
 fn runs_of(v: &Value, key: &str) -> Vec<(String, Vec<[usize; 2]>)> {
     let us = |x: &Value| x.as_u64().unwrap_or(0) as usize;
     v["blocks"]
@@ -43,109 +50,28 @@ pub fn pts(v: &Value) -> Vec<[f64; 2]> {
 }
 
 /// 要素ごとの面の範囲（[`super::LayoutData::spans_for`]）。blocks は serve の `blocks`、stop は絞りの面（表の行から
-/// 引けるので、レイアウト図の結果を作らずに引ける）
+/// 引けるので、レイアウト図の結果を作らずに引ける）。範囲は前の要素より後の、往路の 1 続きの通り（光束の `turn` で
+/// 玉の中で折り返すと、折り返す面まで）
 pub fn spans_in(
     blocks: &[(String, Vec<[usize; 2]>)],
     stop: Option<usize>,
     ids: &[String],
     lead_stop: bool,
 ) -> Vec<Option<[usize; 2]>> {
-    let mut v: Vec<Option<[usize; 2]>> = Vec::with_capacity(ids.len());
+    // id → 通りの範囲（要素ごとにブロックを回して id を比べない）。同じ id のブロックが重なれば最初のもの
+    let mut by_id: std::collections::HashMap<&str, &[[usize; 2]]> =
+        std::collections::HashMap::with_capacity(blocks.len());
+    for (n, s) in blocks {
+        by_id.entry(n.as_str()).or_insert(s);
+    }
     let mut prev = if lead_stop { stop } else { None };
-    let ix = SpanIndex::new(blocks, ids);
-    for id in ids {
+    let mut span = |id: &String| {
         // 空の id（OFF の要素）は系に無い
-        let s = (!id.is_empty()).then(|| ix.after(id, prev)).flatten();
-        if let Some(s) = s {
-            prev = Some(s[1]);
-        }
-        v.push(s);
-    }
-    v
-}
-
-/// 要素の面の範囲を引く表（[`block_after`] を要素ごとに呼ぶと、ブロックを毎回回し id を文字列で比べるので要素の数の
-/// 3 乗になる。数百面の系でレイアウト図のフレームの 3 割を占めていた）: id → ブロックの番号と、要素（ids）のブロックの
-/// 通りの始めの面（昇順、ブロックの番号つき）
-struct SpanIndex<'a> {
-    blocks: &'a [(String, Vec<[usize; 2]>)],
-    by_id: std::collections::HashMap<&'a str, usize>,
-    starts: Vec<(usize, usize)>,
-}
-
-impl<'a> SpanIndex<'a> {
-    fn new(blocks: &'a [(String, Vec<[usize; 2]>)], ids: &[String]) -> Self {
-        let mut by_id = std::collections::HashMap::with_capacity(blocks.len());
-        for (k, (n, _)) in blocks.iter().enumerate() {
-            // 同じ id のブロックが重なれば最初のもの（[`block_after`] の find と同じ）
-            by_id.entry(n.as_str()).or_insert(k);
-        }
-        let used: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let mut starts: Vec<(usize, usize)> = (blocks.iter().enumerate())
-            .filter(|(_, (n, _))| used.contains(n.as_str()))
-            .flat_map(|(k, (_, s))| s.iter().map(move |x| (x[0], k)))
-            .collect();
-        starts.sort_unstable();
-        SpanIndex {
-            blocks,
-            by_id,
-            starts,
-        }
-    }
-
-    /// [`block_after`] と同じ
-    fn after(&self, id: &str, after: Option<usize>) -> Option<[usize; 2]> {
-        let &k = self.by_id.get(id)?;
-        let mut sp: Vec<[usize; 2]> = self.blocks[k].1.clone();
-        sp.sort();
-        let first = sp
-            .iter()
-            .copied()
-            .find(|s| after.is_none_or(|a| s[0] > a))
-            .or_else(|| sp.first().copied())?;
-        // ほかの要素のブロック（同じ id でないもの）の通りの始めで、first より後の最初のもの
-        let from = self.starts.partition_point(|&(x, _)| x <= first[0]);
-        let limit = self.starts[from..]
-            .iter()
-            .find(|&&(_, j)| self.blocks[j].0 != id)
-            .map_or(usize::MAX, |&(x, _)| x);
-        let end = sp
-            .iter()
-            .filter(|s| s[0] >= first[0] && s[0] < limit)
-            .map(|s| s[1])
-            .max()
-            .unwrap_or(first[1]);
-        Some([first[0], end])
-    }
-}
-
-/// id のブロックの、面 after より後の往路の通りの範囲。続く通りは、ほかの要素（ids）の面が間に入るまでつなぐ
-pub fn block_after(
-    blocks: &[(String, Vec<[usize; 2]>)],
-    id: &str,
-    after: Option<usize>,
-    ids: &[String],
-) -> Option<[usize; 2]> {
-    let (_, all) = blocks.iter().find(|(n, _)| n == id)?;
-    let mut sp: Vec<[usize; 2]> = all.clone();
-    sp.sort();
-    let first = sp
-        .iter()
-        .copied()
-        .find(|s| after.is_none_or(|a| s[0] > a))
-        .or_else(|| sp.first().copied())?;
-    let limit = blocks
-        .iter()
-        .filter(|(n, _)| n != id && ids.contains(n))
-        .flat_map(|(_, s)| s.iter().map(|x| x[0]))
-        .filter(|&x| x > first[0])
-        .min()
-        .unwrap_or(usize::MAX);
-    let end = sp
-        .iter()
-        .filter(|s| s[0] >= first[0] && s[0] < limit)
-        .map(|s| s[1])
-        .max()
-        .unwrap_or(first[1]);
-    Some([first[0], end])
+        let sp = by_id.get(id.as_str()).filter(|_| !id.is_empty())?;
+        let next = sp.iter().filter(|s| prev.is_none_or(|a| s[0] > a)).min();
+        let s = *next.or_else(|| sp.iter().min())?;
+        prev = Some(s[1]);
+        Some(s)
+    };
+    ids.iter().map(&mut span).collect()
 }

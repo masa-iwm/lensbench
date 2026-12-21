@@ -976,21 +976,6 @@ impl LensData {
     }
 }
 
-/// セルを選ぶ（Shift は範囲を広げる、keep は範囲を残す＝範囲の中の右クリック）
-fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
-    st.ins_at = None;
-    if shift {
-        if st.anchor.is_none() {
-            st.anchor = Some(st.cur.map_or(j, |x| x.0));
-        }
-    } else if !keep {
-        st.anchor = None;
-    }
-    if !keep {
-        st.cur = Some((j, col));
-    }
-}
-
 /// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）。
 /// headers なら 1 行目に列の名前（パラメータは番号の名前。貼り戻すと列を名前で合わせる）
 fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool) -> String {
@@ -1356,6 +1341,8 @@ pub(crate) struct LensData {
     pub hl: Vec<[usize; 2]>,
     /// 今のセル（面、列）
     pub cur: Option<(usize, Col)>,
+    /// 今のセルを押した・キーで動かした（同じ面の選び直しでも右の設定を面の詳細にする。パネルの側が受けて消す）
+    pub picked: bool,
     /// 書き換え中のセル
     edit: Option<Editing>,
     /// セルの右クリックの欄（ソルブ・ピックアップの入力）

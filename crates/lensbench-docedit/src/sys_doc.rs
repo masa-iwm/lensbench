@@ -24,6 +24,8 @@ pub struct SysDoc {
     pub sys_own: BTreeSet<String>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
+    /// 今の光束（絞りを探す経路。None は状態か基本の経路）
+    beam: Option<String>,
 }
 
 impl SysDoc {
@@ -39,6 +41,23 @@ impl SysDoc {
             solve,
             sys_own: sys_own.iter().filter(|n| has(n)).cloned().collect(),
             state: state.filter(|n| has(n)).map(str::to_string),
+            beam: None,
+        }
+    }
+
+    /// 光束 beam の経路で見る（絞りの行をその経路の上で探す。値の当て先は状態のまま）
+    pub fn on_beam(mut self, beam: Option<&str>) -> SysDoc {
+        self.beam = beam.map(str::to_string);
+        self
+    }
+
+    /// 今の状態・光束を当てた文書（行を数える経路）
+    fn shown(&self) -> Project {
+        let q = self.doc();
+        let name = self.beam.as_deref().or(self.active_state());
+        match name.map(|n| q.with_state(n)) {
+            Some(Ok(x)) => x,
+            _ => q,
         }
     }
 
@@ -148,10 +167,7 @@ impl SysParts for SysDoc {
     fn stop_at(&self) -> StopAt {
         // 今の状態の経路の上の行（往復で 2 度通るブロックは 1 つ）。面を絞りにした要素があればそれを、無ければ
         // 絞りの要素を数える（番号は経路の行の順）
-        let q = match self.active_state() {
-            Some(n) => self.doc().with_state(n).unwrap_or_else(|_| self.doc()),
-            None => self.doc(),
-        };
+        let q = self.shown();
         let mut seen = BTreeSet::new();
         let picks: Vec<(usize, Block)> = lensbench_project::rows::rows(&q)
             .into_iter()
@@ -254,7 +270,7 @@ impl SysHead for SysDoc {
     }
 
     fn stop_label(&self, k: usize) -> String {
-        let q = self.doc();
+        let q = self.shown();
         lensbench_project::rows::rows(&q)
             .get(k)
             .map(crate::row_view::label)

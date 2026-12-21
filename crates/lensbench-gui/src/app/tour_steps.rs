@@ -115,16 +115,17 @@ impl App {
                 self.c.run(id, &cfg);
             }
             Step::ComboBeams => {
-                // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、道具の列の「光束」の窓を開く
+                // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、光束を選んで右の設定に出す
                 self.tour_ops(combo::beams::tour_sample);
                 self.tour_ops(combo::beams::finishes::tour_sample);
-                combo::beams::set_tool_window(ctx, "combo-beams", true);
                 self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
+                let beam = lensbench_docedit::selection::Pick::Beam("test_arm".into());
+                self.dispatch(ctx, Msg::Pick(beam));
             }
             Step::ComboFinishes => {
-                // 「光束」を閉じて「仕上げ」の窓を開く（2 つはボタンの下の同じ所に出る）
-                combo::beams::set_tool_window(ctx, "combo-beams", false);
+                // 光束の選びを外して「仕上げ」の窓を開く
+                self.c.d.p.sel.clear();
                 combo::beams::set_tool_window(ctx, "combo-finishes", true);
             }
             Step::Pop => {
@@ -224,7 +225,7 @@ impl App {
             }];
         });
         let mut v = self.c.d.doc.gui_view().clone();
-        v.state = Some("参照".into());
+        v.set_state(Some("参照".into()));
         if let Err(e) = self.c.apply_doc_view(&[], v) {
             self.c.fail(e);
         }

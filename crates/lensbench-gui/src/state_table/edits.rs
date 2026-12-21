@@ -59,7 +59,7 @@ impl McEdit {
                     v.sys_own.insert(name.to_string());
                 }
             }
-            v.state = Some(name.to_string());
+            v.set_state(Some(name.to_string()));
         };
         match self {
             McEdit::AddState { name, from, .. } => add(&mut v, name, from.as_deref()),
@@ -102,7 +102,7 @@ impl McEdit {
         let mut v = v.clone();
         let mut ops = Vec::new();
         match self {
-            McEdit::Current(s) => v.state.clone_from(s),
+            McEdit::Current(s) => v.set_state(s.clone()),
             McEdit::AddComment => {
                 // 状態が無ければ構成を 2 つ足す（組合せの add_comment と同じ）
                 if c.states().is_empty() {
@@ -116,7 +116,7 @@ impl McEdit {
                         from: Some("Config 1".into()),
                         after: None,
                     });
-                    v.state = Some("Config 2".into());
+                    v.set_state(Some("Config 2".into()));
                 }
                 v.mc_comments.push(Default::default());
             }

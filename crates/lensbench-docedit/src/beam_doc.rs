@@ -6,6 +6,7 @@ use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::finish::FinishSpec;
 use lensbench_project::{Beam, Block, Project};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 
 /// 要素のブロックの `type`（[`lensbench_project::Block`] の空気・群・検出器のほか）
 pub const ELEMS: [&str; 9] = [
@@ -87,6 +88,72 @@ pub fn beam_ops(p: &Project, v: &[Beam]) -> Result<Vec<DocOp>, String> {
     let mut fields = Map::new();
     fields.insert("beams".into(), val);
     Ok(vec![DocOp::SetProject { fields }])
+}
+
+/// 光束 i の名前を to に変える操作（光束をつなぐ光源の元の光束・合わせた印の光束も付け替える）。名前にできなければ理由の誤り
+pub fn rename_beam_ops(p: &Project, i: usize, to: &str) -> Result<Vec<DocOp>, String> {
+    let mut v = p.beams.clone();
+    let b = v.get_mut(i).ok_or_else(|| format!("no beam {i}"))?;
+    let from = std::mem::replace(&mut b.name, to.to_string());
+    let mut ops = beam_ops(p, &v)?;
+    let Some(DocOp::SetProject { fields }) = ops.first_mut() else {
+        return Ok(ops);
+    };
+    let mut j = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    for (list, at) in [("sources", "/from_beam/beam"), ("fitted", "/beam")] {
+        let mut hit = false;
+        for x in j[list].as_array_mut().into_iter().flatten() {
+            if let Some(n) = x.pointer_mut(at).filter(|n| **n == *from) {
+                *n = Value::from(to);
+                hit = true;
+            }
+        }
+        if hit {
+            fields.insert(list.into(), j[list].take());
+        }
+    }
+    Ok(ops)
+}
+
+/// 名前の並びが old から new に変わった後の、名前 name の物の名前。残っていれば同じ名前、並びの数が同じで同じ場所に
+/// 前に無かった名前があればその名前（名前だけを変えた）、どちらでもなければ None（消えた）
+pub fn follow_name(old: &[String], new: &[String], name: &str) -> Option<String> {
+    if new.iter().any(|n| n == name) {
+        return Some(name.to_string());
+    }
+    let i = old.iter().position(|n| n == name)?;
+    let to = new.get(i).filter(|_| old.len() == new.len())?;
+    (!old.contains(to)).then(|| to.clone())
+}
+
+/// 文書 p を、選んでいる状態 state か光束 beam の経路で見た写し: 基本の `path` をその経路にし、状態の経路は外す。経路に
+/// 沿った行の番号で当てる編集（図・面の表）は、画面の並びと同じこの写しから操作を作る（操作は経路によらない）。経路が
+/// 基本と同じなら p のまま
+pub fn on_path<'a>(p: &'a Project, state: Option<&str>, beam: Option<&str>) -> Cow<'a, Project> {
+    let own = |n: &str| {
+        let s = p.states.iter().find(|s| s.name == n)?;
+        Some(
+            s.system
+                .get("path")?
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        )
+    };
+    let at_state = state.and_then(own);
+    let at_beam = beam.and_then(|n| p.beam(n)?.path.clone());
+    let base = p.path.as_deref().unwrap_or_default();
+    match at_beam.or_else(|| at_state.clone()) {
+        Some(x) if x != base || at_state.is_some_and(|s| s != x) => {
+            let mut q = p.clone();
+            q.path = (!x.is_empty()).then_some(x);
+            for s in &mut q.states {
+                s.system.remove("path");
+            }
+            Cow::Owned(q)
+        }
+        _ => Cow::Borrowed(p),
+    }
 }
 
 /// 文書 p の仕上げの一覧（要素の面・玉の縁・機構部品に書いたものを集めて）。読めない値は誤り

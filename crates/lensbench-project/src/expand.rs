@@ -229,8 +229,8 @@ pub struct BlockSpans {
     /// 鏡の `back` で復路にたどった範囲
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub back: Vec<[usize; 2]>,
-    /// 光束の `turn` で折り返しながらたどった玉の面: (系の面, 玉の面の番号)（[`SurfOrigin::part`]）
-    #[serde(skip)]
+    /// 光束の `turn` で折り返しながらたどった玉の面: (系の面, 玉の面の番号)
+    #[serde(rename = "turned", skip_serializing_if = "Vec::is_empty")]
     pub(crate) parts: Vec<(usize, usize)>,
 }
 

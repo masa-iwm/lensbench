@@ -5,7 +5,7 @@ examples/projects/P13_spherical_fold.json None: f6e01a1765b1ba4e
 examples/projects/P14_tilted_spherical_double_pass.json None: d6a85ba8e0e9aad2
 examples/projects/P16_twyman_green.json None: 5a68fd936d1c668f
 examples/projects/P16_twyman_green.json Some("test arm"): 5a68fd936d1c668f
-examples/projects/P16_twyman_green.json Some("reference arm"): 5a68fd936d1c668f
+examples/projects/P16_twyman_green.json Some("reference arm"): 2e0c8394e3c32898
 examples/projects/P17_zoom_three_groups.json None: 1047921a29c509e4
 examples/projects/P17_zoom_three_groups.json Some("wide"): 1047921a29c509e4
 examples/projects/P17_zoom_three_groups.json Some("mid"): 1047921a29c509e4
@@ -26,7 +26,7 @@ examples/projects/P25_delay_line.json Some("home"): 862b6707b799b45b
 examples/projects/P25_delay_line.json Some("far"): 9806dd1c08ce37ad
 examples/projects/P26_arm_stops.json None: bfe28c6526cc859d
 examples/projects/P26_arm_stops.json Some("test arm"): bfe28c6526cc859d
-examples/projects/P26_arm_stops.json Some("reference arm"): bfe28c6526cc859d
+examples/projects/P26_arm_stops.json Some("reference arm"): bba573de87774eda
 examples/projects/P27_power_budget.json None: 7faea97e43f0de23
 examples/projects/P2_off_air.json None: 4d2ffda3dcad94d9
 examples/projects/P3_fold.json None: 1de503e561acc9df

@@ -59,7 +59,7 @@ impl TestWin {
     }
 
     pub(crate) fn with_view(p: lensbench_project::Project, v: crate::gui_view::GuiView) -> TestWin {
-        let rows = DocView::build(&p, v.state.as_deref(), &v);
+        let rows = DocView::build(&p, v.shown(), &v);
         TestWin { p, v, rows }
     }
 
@@ -98,17 +98,28 @@ impl TestWin {
             }
             FigAct::State(st) => {
                 let mut v = self.v.clone();
-                v.state = st;
+                v.set_state(st);
                 *self = TestWin::with_view(self.p.clone(), v);
                 Ok(())
             }
+            FigAct::Beam(n) => {
+                let mut v = self.v.clone();
+                v.set_beam(&self.p, &n);
+                *self = TestWin::with_view(self.p.clone(), v);
+                Ok(())
+            }
+            FigAct::Pick(_) => Ok(()),
             FigAct::Bar(e) => {
                 let ops = lensbench_docedit::bar_edit::bar_ops(&self.p, &e);
                 self.put(&ops)
             }
             FigAct::Edit(e) => {
-                let ops = lensbench_docedit::fig_edit::fig_ops(&self.p, self.state(), &e)
-                    .ok_or_else(cant)??;
+                let ops = lensbench_docedit::fig_edit::fig_ops(
+                    &self.v.on_path(&self.p),
+                    self.state(),
+                    &e,
+                )
+                .ok_or_else(cant)??;
                 self.put(&ops)
             }
         }

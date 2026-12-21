@@ -327,6 +327,33 @@ fn unreached_turns_are_named() {
     assert_eq!(s.surfaces.iter().filter(|d| d.is_mirror()).count(), 2);
 }
 
+/// 玉の中で折り返して通らない面があっても、面の上書きの曲率・半径は通った面の全部の回に当たる（復路の面の数が往路と違う）
+#[test]
+fn surface_edits_reach_the_faces_a_turn_passes() {
+    let p = |edit: &str| {
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}{edit}}},
+              {{"type": "air", "t": 20}}],
+              "beams": [{{"name": "g", "turn": [{{"block": "L", "surface": 1}}, {{"block": "L", "surface": 0}}]}}]}}"#
+        );
+        sys(&Project::from_json(&txt).unwrap(), Some("g"), None)
+    };
+    let (a, b) = (
+        p(""),
+        p(r#", "surface_edits": [{"surface": 0, "set": {"radius": 80.0}}]"#),
+    );
+    // 往路の面 0・面 1 で反射・面 0 で反射・面 1（面 0 を通る 2 回だけが変わる）
+    let changed: Vec<usize> = (0..a.surfaces.len())
+        .filter(|&j| a.surfaces[j].c != b.surfaces[j].c)
+        .collect();
+    assert_eq!(changed.len(), 2, "{changed:?}");
+    for j in changed {
+        assert!((b.surfaces[j].c.abs() - 1.0 / 80.0).abs() < 1e-15);
+    }
+}
+
 /// turn で玉の面 0 で折り返すと、同じ形の鏡で戻る系と光線の道は同じで、強さは境界の反射率
 #[test]
 fn turn_reflects_at_a_lens_face() {

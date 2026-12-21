@@ -3,17 +3,21 @@
 use super::*;
 use lensbench_docedit::sys_parts::SysParts;
 
-/// 光束: 開く → 足す → 役割を選ぶ → 窓は開いたまま、もう 1 つ足せる → 閉じる。組合せの光束に入る
+/// 光束: メニューで足す → 右の設定にその光束の欄が出る → 役割を選ぶ → 札の「+」でもう 1 つ → 名前を変えても選んだまま
+/// → 重なる名前は断る → 消すとシステムの設定に戻る
 #[test]
 fn flow_combo_beams() {
+    use lensbench_docedit::selection::Pick;
     let mut d = Drive::new("beams", open("examples/projects/P5_triplet_blocks.json"));
     let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
+    let picked = |d: &Drive| d.app().c.d.p.sel.pick().clone();
     assert!(beams(&d).is_empty());
     d.press("Beams");
     d.press("+ Add a beam");
-    assert_eq!(beams(&d).len(), 1, "[beams] the row was not added");
+    assert_eq!(beams(&d).len(), 1, "[beams] the beam was not added");
+    assert_eq!(picked(&d), Pick::Beam("beam1".into()));
+    d.expect("Beam name", "the settings do not show the beam");
     d.choose("Role", 0, "Reference beam");
-    d.expect("+ Add a beam", "the window closed after choosing in a list");
     assert_eq!(
         beams(&d)[0].role,
         Some(lensbench_project::BeamRole::Reference),
@@ -21,36 +25,25 @@ fn flow_combo_beams() {
         beams(&d)
     );
     d.press("+ Add a beam");
-    assert_eq!(beams(&d).len(), 2, "[beams] the second row was not added");
-    // 行を足すと道具の列が下がる。窓はボタンにかぶらず、ボタンで閉じられる（先に見る: 動かした窓では確かめにならない）
-    let button = d.find("Beams (2)", Some(egui::accesskit::Role::Button));
-    let w = d.find("Beams (2)", Some(egui::accesskit::Role::Window));
-    assert!(
-        !w.intersects(button),
-        "[beams] the window covers its button: {w:?} {button:?}"
-    );
-    d.press_role("Beams (2)", egui::accesskit::Role::Button);
-    assert!(!d.shown("+ Add a beam"), "[beams] the window did not close");
-    // 開き直して、題の帯を持って下へ動かした窓は、ボタンについて戻らない
-    d.press_role("Beams (2)", egui::accesskit::Role::Button);
-    d.expect("+ Add a beam", "the window did not open again");
-    let w = d.find("Beams (2)", Some(egui::accesskit::Role::Window));
-    let grip = egui::pos2(w.center().x, w.top() + 10.0);
-    d.drag(grip, grip + egui::vec2(0.0, 150.0));
-    let moved = d.find("Beams (2)", Some(egui::accesskit::Role::Window));
-    assert!(
-        (moved.top() - w.top() - 150.0).abs() < 3.0,
-        "[beams] the window did not stay where it was dragged: {w:?} -> {moved:?}"
-    );
-    d.press("+ Add a beam");
-    let again = d.find("Beams (3)", Some(egui::accesskit::Role::Window));
-    assert!(
-        (again.top() - moved.top()).abs() < 3.0,
-        "[beams] the dragged window went back: {moved:?} -> {again:?}"
-    );
-    d.press_role("Beams (3)", egui::accesskit::Role::Button);
-    assert!(!d.shown("+ Add a beam"), "[beams] the window did not close");
+    assert_eq!(beams(&d).len(), 2, "[beams] the second beam was not added");
+    assert_eq!(picked(&d), Pick::Beam("beam2".into()));
+    d.type_into("Beam name", 0, "test");
+    assert_eq!(beams(&d)[1].name, "test");
+    assert_eq!(picked(&d), Pick::Beam("test".into()));
     assert_eq!(d.app().test_state()["status_error"], false);
+    // 札で 1 つ目に替え、重なる名前にはできない
+    d.press_role("beam1", egui::accesskit::Role::Button);
+    assert_eq!(picked(&d), Pick::Beam("beam1".into()));
+    d.type_into("Beam name", 0, "test");
+    assert_eq!(beams(&d)[0].name, "beam1");
+    assert_eq!(d.app().test_state()["status_error"], true);
+    d.press("Remove the beam");
+    assert_eq!(beams(&d).len(), 1);
+    assert_eq!(picked(&d), Pick::None);
+    d.expect(
+        "Show the system summary",
+        "the system settings are not back",
+    );
 }
 
 /// 光束の BS の面の折り返し: 足した光束の折り返しに BS を選ぶと最初の面（a）、面の欄で b を選ぶ。組合せの光束に入る
@@ -58,23 +51,19 @@ fn flow_combo_beams() {
 fn flow_combo_beam_bs_face() {
     let mut d = Drive::new("beam-bs", open("examples/projects/P16_twyman_green.json"));
     let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
-    let n = beams(&d).len();
-    d.press(&if n == 0 {
-        "Beams".to_string()
-    } else {
-        format!("Beams ({n})")
-    });
+    assert!(beams(&d).is_empty());
+    d.press("Beams");
     d.press("+ Add a beam");
-    assert_eq!(beams(&d).len(), n + 1, "[beam-bs] the row was not added");
-    d.choose("Turn back at", n, "BS");
-    let t = beams(&d)[n].turn.clone();
+    assert_eq!(beams(&d).len(), 1, "[beam-bs] the beam was not added");
+    d.choose("Turn back at", 0, "BS");
+    let t = beams(&d)[0].turn.clone();
     assert_eq!(
         (t.len(), t[0].block.as_str(), t[0].face, t[0].surface),
         (1, "BS", Some(lensbench_project::BsFace::A), None),
         "[beam-bs] the BS was not chosen: {t:?}"
     );
     d.choose("BS face", 0, "b");
-    let t = beams(&d)[n].turn.clone();
+    let t = beams(&d)[0].turn.clone();
     assert_eq!(
         t[0].face,
         Some(lensbench_project::BsFace::B),

@@ -227,7 +227,7 @@ impl Core {
                 // 要素の前か、像面の前（経路の最後の要素の後）
                 let (ops, _) = match ids.get(pos).filter(|id| !id.is_empty()) {
                     Some(id) => de::plane_ops(&t, id),
-                    None => de::plane_end_ops(&t),
+                    None => de::plane_end_ops(&self.d.doc.gui_view().on_path(&t)),
                 }
                 .ok_or_else(outside)?;
                 return self.apply_doc_ops(&ops);

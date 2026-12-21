@@ -123,7 +123,9 @@ fn flow_waves_from_the_light_source() {
     d.type_into("Part, vendor, glass", 0, "SLD");
     pick_row(&mut d, "LB SLD-840");
     d.press("💡 Add as a light source");
-    d.menu(&["Panels", "Settings"]);
+    // 足した光源を選んで右の設定に出すので、システムの設定に戻る
+    d.expect("Source id", "the settings do not show the added source");
+    d.press("Back to the system settings");
     d.press("Show the system settings");
     d.type_into("Count", 0, "3");
     d.press("From the light source");

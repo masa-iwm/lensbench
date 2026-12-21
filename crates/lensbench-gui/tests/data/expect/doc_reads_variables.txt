@@ -42,13 +42,13 @@ examples/projects/P16_twyman_green.json plain None airs: d04fd973cfb41fa6
 examples/projects/P16_twyman_green.json plain None moves: 9f948fe9e8bd5b2f
 examples/projects/P16_twyman_green.json plain Some("test arm") airs: d04fd973cfb41fa6
 examples/projects/P16_twyman_green.json plain Some("test arm") moves: 9f948fe9e8bd5b2f
-examples/projects/P16_twyman_green.json plain Some("reference arm") airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json plain Some("reference arm") airs: 3f9e5f49ba59f0fd
 examples/projects/P16_twyman_green.json plain Some("reference arm") moves: 9f948fe9e8bd5b2f
 examples/projects/P16_twyman_green.json valued None airs: d04fd973cfb41fa6
 examples/projects/P16_twyman_green.json valued None moves: 9d567d9b1b810262
 examples/projects/P16_twyman_green.json valued Some("test arm") airs: d04fd973cfb41fa6
 examples/projects/P16_twyman_green.json valued Some("test arm") moves: 9d567d9b1b810262
-examples/projects/P16_twyman_green.json valued Some("reference arm") airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json valued Some("reference arm") airs: 3f9e5f49ba59f0fd
 examples/projects/P16_twyman_green.json valued Some("reference arm") moves: 9d567d9b1b810262
 examples/projects/P17_zoom_three_groups.json plain None airs: 3ce3e9c16b6d946e
 examples/projects/P17_zoom_three_groups.json plain None moves: abe60710572d79ae
@@ -154,13 +154,13 @@ examples/projects/P26_arm_stops.json plain None airs: 4e849d7e3c1b9fe5
 examples/projects/P26_arm_stops.json plain None moves: 1a90df0a8e233c32
 examples/projects/P26_arm_stops.json plain Some("test arm") airs: 4e849d7e3c1b9fe5
 examples/projects/P26_arm_stops.json plain Some("test arm") moves: 1a90df0a8e233c32
-examples/projects/P26_arm_stops.json plain Some("reference arm") airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json plain Some("reference arm") airs: 0b72fb7df3023069
 examples/projects/P26_arm_stops.json plain Some("reference arm") moves: 1a90df0a8e233c32
 examples/projects/P26_arm_stops.json valued None airs: 4e849d7e3c1b9fe5
 examples/projects/P26_arm_stops.json valued None moves: b28d26fb4deed2e9
 examples/projects/P26_arm_stops.json valued Some("test arm") airs: 4e849d7e3c1b9fe5
 examples/projects/P26_arm_stops.json valued Some("test arm") moves: b28d26fb4deed2e9
-examples/projects/P26_arm_stops.json valued Some("reference arm") airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json valued Some("reference arm") airs: 0b72fb7df3023069
 examples/projects/P26_arm_stops.json valued Some("reference arm") moves: b28d26fb4deed2e9
 examples/projects/P27_power_budget.json plain None airs: 0cb4438eda60a3c2
 examples/projects/P27_power_budget.json plain None moves: e1758ffb06d1d574

@@ -42,6 +42,8 @@ pub(super) enum Msg {
     SystemSettings,
     /// 選んだ面の詳細を右の設定に出す（面の表のダブルクリック・Enter・「詳細」）
     SurfaceSettings,
+    /// 物（光束・光源）を選んで右の設定に出す
+    Pick(lensbench_docedit::selection::Pick),
     /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
     ToWindow(u64),
@@ -435,6 +437,10 @@ impl App {
             }
             Msg::SurfaceSettings => {
                 self.c.d.p.sel.show_face();
+                self.update_state(Msg::FocusKind(Kind::Settings));
+            }
+            Msg::Pick(p) => {
+                self.c.d.p.sel.choose(p);
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }
             Msg::FocusKind(k) => {

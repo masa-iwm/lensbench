@@ -156,6 +156,14 @@ pub(crate) fn changed(a: &Value, b: &Value) -> Option<Map<String, Value>> {
     Some(f)
 }
 
+/// 要素 id が、後に空気の無い、往路を戻る鏡か（鏡の後の間隔は、鏡の前の空気をもう一度通る）
+pub fn returns_in_place(p: &Project, id: &str) -> bool {
+    matches!(
+        find_block(&p.blocks, id),
+        Some(Block::Mirror { back: true, .. })
+    ) && matches!(air_after(&p.blocks, id), Some((None, _)))
+}
+
 /// 面の表の値の変更の当て先 writes（[`crate::face_edit::FaceMap::route`]）を文書 p の操作にする。ids は経路に
 /// 沿った要素の id（`FaceMap::ids`）、state は今の状態。操作にできない当て先があれば None（呼ぶ側は組合せの写しに
 /// 当てて差を取る）。要素に書けない値は誤り
@@ -180,8 +188,12 @@ pub fn face_ops(
             // 分岐した BS は経路が出る口の先の頭の空気
             FaceWrite::Gap { k, t } => {
                 let id = ids.get(*k)?;
-                if nested_bs(find_block(&p.blocks, id)?) {
-                    match port_head_ops(p, id, state, *t)? {
+                let b = find_block(&p.blocks, id)?;
+                if returns_in_place(p, id) {
+                    return Some(Err(crate::i18n::tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into()));
+                }
+                if nested_bs(b) {
+                    match port_head_ops(p, id, state, false, *t)? {
                         Ok(o) => airs.extend(o),
                         Err(e) => return Some(Err(e)),
                     }
@@ -189,6 +201,10 @@ pub fn face_ops(
                     airs.extend(air_ops(p, id, state, Some(*t))?);
                 }
             }
+            FaceWrite::BackGap { k, t } => match port_head_ops(p, ids.get(*k)?, state, true, *t)? {
+                Ok(o) => airs.extend(o),
+                Err(e) => return Some(Err(e)),
+            },
             // 物体面・像面の面の値（物体面の厚さ＝物体距離は状態の系の値と絡むので前の当て方に回す）
             FaceWrite::End {
                 image, j, fields, ..
@@ -358,13 +374,13 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
     Some(ops)
 }
 
-/// 分岐した BS id の後の間隔（面の表の BS の範囲の最後の間隔）を t にする操作: 経路（状態 state を選んでいればその
-/// 状態の経路）が出る口の先の頭の空気。出る口の先で往路を戻って口 D へ出るなら D の先の頭の空気（表に出ている間隔。
-/// 組合せは出る口の先に書いていた）。口の先の頭の空気は状態ごとの値を持たない
+/// 分岐した BS id の後の間隔を t にする操作: 経路（状態 state を選んでいればその状態の経路）が出る口の先の頭の空気。
+/// back は戻りに BS を通った後の間隔（口 D の先の頭の空気）。口の先の頭の空気は状態ごとの値を持たない
 fn port_head_ops(
     p: &Project,
     id: &str,
     state: Option<&str>,
+    back: bool,
     t: f64,
 ) -> Option<Result<Vec<DocOp>, String>> {
     let q;
@@ -378,7 +394,17 @@ fn port_head_ops(
     let r = lensbench_project::rows::rows(at)
         .into_iter()
         .find(|r| r.id == id)?;
-    let port = if r.back_to_d { 2 } else { r.port? };
+    let port = match (back, r.back_to_d) {
+        (false, _) => r.port?,
+        (true, true) => 2,
+        // 口 A へ戻る: 後の間隔は BS の前の空気
+        (true, false) => {
+            return Some(Err(crate::i18n::tr(
+                "Change the spacing after an element on its first pass",
+            )
+            .into()));
+        }
+    };
     let e = crate::port_edit::PortEdit::Air {
         bs: id.to_string(),
         port,

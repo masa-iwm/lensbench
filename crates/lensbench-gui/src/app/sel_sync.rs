@@ -3,7 +3,7 @@
 //! 選択はパネルが持たないので、どのパネルを開いているか・描く順に依らずに同じ物を指す
 
 use super::*;
-use lensbench_docedit::selection::Pick;
+use lensbench_docedit::selection::{Names, Pick};
 
 /// 写した値（描いた後にパネルの値と比べ、変わった分だけ書き戻す）
 pub(super) struct SelShot {
@@ -21,7 +21,7 @@ pub(super) struct SelPath {
     rev: u64,
     ids: Vec<String>,
     spans: Vec<Option<[usize; 2]>>,
-    mechs: Vec<String>,
+    names: Names,
 }
 
 impl Core {
@@ -38,15 +38,17 @@ impl Core {
             view.lead_stop,
             &self.d.sys.ld_rows,
         );
-        let mechs = (self.d.doc.truth_ref().mechanics.iter())
-            .map(|m| m.name.clone())
-            .collect();
+        let names = Names::of(self.d.doc.truth_ref());
+        // 名前だけを変えた光束・光源を選んだままにする
+        if let Some(old) = &self.d.p.sel_path {
+            self.d.p.sel.follow(&old.names, &names);
+        }
         let p = std::rc::Rc::new(SelPath {
             ids: view.ids(),
             view,
             rev,
             spans,
-            mechs,
+            names,
         });
         self.d.p.sel_path = Some(p.clone());
         p
@@ -56,7 +58,7 @@ impl Core {
     pub(super) fn sel_in(&mut self, ctx: &egui::Context) -> SelShot {
         let p = self.sel_path();
         let s = &mut self.d.p.sel;
-        s.resolve(&p.ids, &p.mechs);
+        s.resolve(&p.ids, &p.names);
         let elem = s.elem_index(&p.ids);
         let (lead, dim) = (s.lead(), s.gap_index(&p.ids));
         let row = s.face_row(&p.ids, &p.spans);
@@ -97,10 +99,11 @@ impl Core {
     pub(super) fn sel_out(&mut self, ctx: &egui::Context, shot: SelShot) {
         let p = self.sel_path();
         let cv = &self.d.p.combo_view;
+        let picked = cv.picked;
         let (elem, lead, dim) = (cv.sel(), cv.lead(), cv.dim);
         let s = &mut self.d.p.sel;
-        // 図・札・キー: 要素・先頭の絞り・寸法
-        if (elem, lead, dim) != (shot.elem, shot.lead, shot.dim) {
+        // 図・札・キー: 要素・先頭の絞り・寸法。同じ物の選び直しでも、右の設定は面の詳細・光束からその物に戻る
+        if picked || (elem, lead, dim) != (shot.elem, shot.lead, shot.dim) {
             let changed = if lead {
                 s.set_pick(Pick::Lead)
             } else if let Some(g) = dim {
@@ -108,6 +111,7 @@ impl Core {
             } else {
                 s.set_elem_index(elem, &p.ids)
             };
+            s.show_pick();
             // 別の要素・先頭の絞りを選んだら、その外の面の選びは外す（図の目立たせと表を合わせる）
             if changed {
                 let inside = |k: usize| {
@@ -121,10 +125,14 @@ impl Core {
             }
         }
         // 面の表の今のセル
-        let ld = &self.d.p.ld;
+        let ld = &mut self.d.p.ld;
         let row = ld.cur.map(|c| c.0);
-        if row != shot.row {
+        let picked = std::mem::take(&mut ld.picked) && row.is_some();
+        if picked || row != shot.row {
             s.set_face_row(row, &p.ids, &p.spans);
+        }
+        if picked {
+            s.show_face();
         }
         // 機構部品の欄・図
         let mech = crate::combo::mech::selected(ctx);

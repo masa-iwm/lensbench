@@ -3,7 +3,8 @@
 use super::*;
 
 /// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら編集（文書の操作にする）
-pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<BarEdit> {
+/// 経路を持つ光束を選んでいれば、その光束の経路を変える
+pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAct> {
     if !w.rows.has_bs() {
         return None;
     }
@@ -15,7 +16,17 @@ pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<BarEd
         let x = s.system.get("path")?;
         Some(x.as_str().unwrap_or_default().to_string())
     };
+    // 選んでいる光束（経路を持つものだけ。持たなければ状態か基本の経路のまま）
+    let beam = (w.v.beam.as_deref()).and_then(|n| {
+        w.p.beams
+            .iter()
+            .position(|b| b.name == n && b.path.is_some())
+    });
     let mut path = match &st {
+        _ if beam.is_some() => {
+            let b = beam.and_then(|i| w.p.beams[i].path.clone());
+            b.unwrap_or_default()
+        }
         Some(n) => state_path(n).unwrap_or(base.clone()),
         None => base.clone(),
     };
@@ -48,6 +59,18 @@ pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<BarEd
         .map(|c| c.to_ascii_uppercase())
         .filter(|c| matches!(c, 'T' | 'R'))
         .collect();
+    if let Some(i) = beam {
+        ui.label(
+            RichText::new(trf("(beam {})", &[&w.p.beams[i].name]))
+                .small()
+                .color(theme::weak_text(ui.visuals())),
+        );
+        return (path != was).then(|| {
+            let mut v = w.p.beams.clone();
+            v[i].path = (!path.is_empty()).then_some(path);
+            FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(w.p, &v))
+        });
+    }
     if let Some(n) = &st {
         let own = state_path(n).is_some();
         if own {
@@ -56,10 +79,10 @@ pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<BarEd
                 .on_hover_text(trf("Drop the path changed in state {}", &[n]))
                 .clicked()
             {
-                return Some(BarEdit::Path {
+                return Some(FigAct::Bar(BarEdit::Path {
                     state: Some(n.clone()),
                     path: None,
-                });
+                }));
             }
         } else {
             ui.label(
@@ -70,8 +93,8 @@ pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<BarEd
             .on_hover_text(trf("Changing it makes a path for state {} only", &[n]));
         }
     }
-    (path != was).then_some(BarEdit::Path {
+    (path != was).then_some(FigAct::Bar(BarEdit::Path {
         state: st,
         path: Some(path),
-    })
+    }))
 }

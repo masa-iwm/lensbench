@@ -1,5 +1,6 @@
-//! 条件の帯（文書のタブの行の右）: 状態・視野・波長を文書に 1 つ持ち、留めていない解析のパネルが従う（[`lensbench_docedit::conditions`]）。
-//! パネルは「留める」と自分の視野・波長を持つ。状態は文書の見え方（`gui.view` の `state`）のまま全体で 1 つ
+//! 条件の帯（文書のタブの行の右）: 状態か光束・視野・波長を文書に 1 つ持ち、留めていない解析のパネルが従う（[`lensbench_docedit::conditions`]）。
+//! パネルは「留める」と自分の視野・波長を持つ。状態と光束は文書の見え方（`gui.view` の
+//! `state`・`beam`）のまま全体で 1 つ（計算する系そのものが変わるので、パネルごとには留めない）
 
 use super::*;
 use lensbench_docedit::conditions::effective;
@@ -115,7 +116,7 @@ fn cond_text(c: Conds) -> String {
 }
 
 impl App {
-    /// 条件の帯（系を開いているときだけ）: 状態・視野・波長。変えたら、帯に従う解析のパネルを計算し直す
+    /// 条件の帯（系を開いているときだけ）: 状態か光束・視野・波長。変えたら、帯に従う解析のパネルを計算し直す
     pub(super) fn cond_bar(&mut self, ui: &mut Ui) {
         if self.c.d.sys.summary.is_none() {
             return;
@@ -123,25 +124,14 @@ impl App {
         ui.horizontal(|ui| {
             ui.separator();
             ui.weak(tr("Conditions"));
-            // 状態（文書の見え方。選ぶのはレイアウトの札と同じ操作）
-            let states: Vec<String> = (self.c.d.doc.truth_ref().states.iter())
-                .map(|s| s.name.clone())
-                .collect();
-            if !states.is_empty() {
-                let cur = self.c.d.doc.gui_view().state.clone();
-                let mut sel = cur.clone();
-                egui::ComboBox::from_id_salt("cond_state")
-                    .selected_text(cur.clone().unwrap_or_else(|| tr("Base").into()))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut sel, None, tr("Base"));
-                        for s in &states {
-                            ui.selectable_value(&mut sel, Some(s.clone()), s);
-                        }
-                    })
-                    .response
-                    .accessible_name(tr("State"));
-                if sel != cur {
-                    self.c.apply_fig(crate::combo::FigAct::State(sel));
+            // 状態・光束（文書の見え方。選ぶのはレイアウトの札と同じ操作）
+            let p = self.c.d.doc.truth_ref();
+            if !p.states.is_empty() || !p.beams.is_empty() {
+                let (r, act) =
+                    combo::beams::state_combo(ui, "cond_state", p, self.c.d.doc.gui_view());
+                r.accessible_name(combo::beams::state_label(p));
+                if let Some(a) = act {
+                    self.c.apply_fig(a);
                 }
             }
             let mut c = self.c.fit(self.c.d.ses.conds);

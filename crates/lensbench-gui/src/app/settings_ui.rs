@@ -1,7 +1,8 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、何も選ばなければ系の要約とシステムの設定
+//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、光束・光源ならその欄、何も選ばなければ系の要約とシステムの設定
 
 use super::*;
+use lensbench_docedit::selection::Pick;
 
 /// 右の設定に出す物
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,10 @@ pub(crate) enum Shown {
     Element,
     /// 面（表で選んだ。系の面の番号）
     Surface(usize),
+    /// 光束
+    Beam,
+    /// 光源
+    Source,
 }
 
 /// 何も選んでいないときに出す物
@@ -38,6 +43,8 @@ impl Core {
             {
                 Shown::Surface(j)
             }
+            _ if matches!(s.pick(), Pick::Beam(_)) => Shown::Beam,
+            _ if matches!(s.pick(), Pick::Source(_)) => Shown::Source,
             _ if cv.sel().is_some() || cv.lead() || cv.dim.is_some() => Shown::Element,
             _ => Shown::System,
         }
@@ -115,11 +122,18 @@ impl Core {
                     lensbench_gui_kit::widgets::scroll_gap(ui);
                 }
                 Shown::Surface(_) => self.surface_settings_ui(ui),
+                Shown::Beam => self.beam_settings_ui(ui),
+                Shown::Source => self.source_settings_ui(ui),
             });
     }
 
-    /// 選んだ要素・寸法・先頭の絞りの名前（右の設定の頭）
+    /// 選んだ要素・寸法・先頭の絞り・光束・光源の名前（右の設定の頭）
     fn picked_name(&self) -> String {
+        match self.d.p.sel.pick() {
+            Pick::Beam(n) => return trf("Beam {}", &[n]),
+            Pick::Source(n) => return trf("Light source {}", &[n]),
+            _ => {}
+        }
         let cv = &self.d.p.combo_view;
         let rows = self.d.doc.view();
         if cv.lead() {

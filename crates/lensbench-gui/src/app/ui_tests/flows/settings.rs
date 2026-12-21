@@ -40,6 +40,12 @@ fn flow_settings_follow_the_selection() {
         "Tilt/decenter before the surface",
         "the settings show the surface details",
     );
+    // 図で、面の入っている同じ要素を押し直しても要素の欄に戻る
+    let same = d.app().c.d.p.sel.elem().expect("an element").to_string();
+    d.select_element(&same);
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
+    assert_eq!(d.app().c.settings_shown(), Shown::Surface(2));
     // 図で別の要素を選ぶと要素の欄
     let other = d.app().c.d.doc.view().ids()[1].clone();
     d.select_element(&other);

@@ -117,12 +117,12 @@ impl TurnAt {
     }
 }
 
-/// 光束の `turn` で折り返しながらたどったブロック id の玉の面: (系の面, 玉の面の番号)
+/// 光束の `turn` で折り返しながらたどったブロック id の玉の面: (系の面, 玉の面の番号)。偏心・傾きのある玉も
 pub(crate) fn parts(map: &[crate::SurfOrigin], id: &str) -> Vec<(usize, usize)> {
     map.iter()
         .enumerate()
         .filter(|(_, o)| o.is_in(id))
-        .filter_map(|(j, o)| Some((j, o.part?.0)))
+        .filter_map(|(j, o)| Some((j, o.part.map(|p| p.0).or(o.lens_face)?)))
         .collect()
 }
 

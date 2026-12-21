@@ -24,8 +24,10 @@ pub(super) fn read_only(
         }
         return Some(tr("Surface outside the combination elements (only the thickness of the leading stop can be changed)").into());
     };
-    if view.fixed(k) && col == Col::T && spans[k].is_some_and(|s| s[1] == j) {
-        return Some(tr("The gap after an element locked with its position cannot change").into());
+    if col == Col::T && spans[k].is_some_and(|s| s[1] == j) {
+        if let Some(why) = gap_fixed(view, k) {
+            return Some(why);
+        }
     }
     if view.kind(k) == combo::ElemKind::Splitter {
         return Some(tr("Set the BS in the element settings").into());
@@ -38,6 +40,12 @@ pub(super) fn read_only(
         return Some(tr("Set decenter and tilt in the element settings").into());
     }
     None
+}
+
+/// 要素 k の後の間隔を変えられない理由（位置ごとのロック）
+pub(super) fn gap_fixed(view: &crate::doc_view::DocView, k: usize) -> Option<String> {
+    (view.fixed(k))
+        .then(|| tr("The gap after an element locked with its position cannot change").into())
 }
 
 /// 物体面（object）・像面の行の列 col を変えられない理由（プロジェクトの `object`・`image` に書けない値）。

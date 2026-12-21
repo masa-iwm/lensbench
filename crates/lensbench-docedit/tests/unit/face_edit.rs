@@ -2,6 +2,7 @@
 
 use lensbench_docedit::face_edit::*;
 use lensbench_docedit::sys_parts::SysParts;
+use serde_json::{json, Map};
 
 fn map(
     rows: Vec<FaceAt>,
@@ -14,6 +15,7 @@ fn map(
         ids: vec!["L".to_string()],
         fwd,
         back,
+        ..Default::default()
     }
 }
 
@@ -43,7 +45,9 @@ fn later_pass_rows_map_to_the_element_span() {
         Some(PassRow {
             own: 3,
             prev: Some(2),
-            back: true
+            back: true,
+            turned: false,
+            exit: false,
         })
     );
     let first = m.pass_row(7).unwrap();
@@ -52,7 +56,9 @@ fn later_pass_rows_map_to_the_element_span() {
         PassRow {
             own: 1,
             prev: None,
-            back: true
+            back: true,
+            turned: false,
+            exit: false,
         }
     );
     assert_eq!(first.row_for("r"), Some(1));
@@ -66,10 +72,51 @@ fn later_pass_rows_map_to_the_element_span() {
         Some(PassRow {
             own: 2,
             prev: None,
-            back: false
+            back: false,
+            turned: false,
+            exit: false,
         })
     );
     assert_eq!(m.pass_row(10).unwrap().row_for("t"), Some(2));
+}
+
+/// 玉の中で折り返した範囲は面の番号で引く: 折り返す面と折り返した後の媒質・間隔は当てず、要素の後ろへ出る行の
+/// 厚さだけ要素の後の空気に
+#[test]
+fn turned_rows_map_by_the_face_number() {
+    use lensbench_docedit::elem::ElemKind;
+    // 面 0・1 の玉を通り、面 1 と面 0 で折り返して後ろへ出る
+    let mut rows = vec![FaceAt::default(); 6];
+    for (j, t) in [(1, 5.0), (2, -5.0), (3, 5.0), (4, 40.0)] {
+        rows[j].t = t;
+    }
+    rows[2].mirror = true;
+    rows[3].mirror = true;
+    let l = |v: &[[usize; 2]]| vec![("L".to_string(), v.to_vec())];
+    let mut m = map(rows, l(&[[1, 2], [4, 4]]), l(&[[3, 3]]));
+    m.spans = vec![Some([1, 2])];
+    m.turned = l(&[[1, 0], [2, 1], [3, 0], [4, 1]]);
+    let own = |j: usize| m.pass_row(j).map(|p| (p.own, p.back, p.exit));
+    assert_eq!(own(3), Some((1, true, false)));
+    assert_eq!(own(4), Some((2, false, true)));
+    let set = |j: usize, key: &str, x: f64| {
+        let f = Map::from_iter([(key.to_string(), json!(x))]);
+        m.route(j, f, &|_, _| None, &|_| Some(ElemKind::Lens))
+            .map(|r| r.0)
+    };
+    assert!(set(2, "t", -6.0).is_err() && set(3, "t", 6.0).is_err());
+    assert_eq!(
+        set(4, "t", 41.0),
+        Ok(vec![FaceWrite::Gap { k: 0, t: 41.0 }])
+    );
+    let face = |rel, key: &str, x: f64| FaceWrite::Face {
+        k: 0,
+        rel,
+        key: key.into(),
+        value: json!(x),
+    };
+    assert_eq!(set(1, "t", 6.0), Ok(vec![face(0, "t", 6.0)]));
+    assert_eq!(set(4, "semi", 6.0), Ok(vec![face(1, "semi", 6.0)]));
 }
 
 /// 物体面の厚さは物体距離: 今の状態が自分の物体距離を持てばその状態の値を、持たなければ基本の値を変える（最初の
@@ -79,7 +126,6 @@ fn object_thickness_follows_the_state() {
     use lensbench_docedit::elem::end_face::end_fields;
     use lensbench_docedit::sys_doc::SysDoc;
     use lensbench_docedit::sys_parts::SysHead;
-    use serde_json::json;
     let f = super::expect::root().join("examples/projects/P6_states_focus_group.json");
     let p = super::expect::open_file(&f).unwrap();
     let mut c = SysDoc::new(&p, Some("near"), &Default::default());

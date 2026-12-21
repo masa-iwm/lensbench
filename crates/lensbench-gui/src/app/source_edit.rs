@@ -1,4 +1,4 @@
-//! 光源（プロジェクトの `sources`）と光束の光源（`beams` の `source`）を、光量の通し計算のパネルから入れる・直す。
+//! 光源（プロジェクトの `sources`）と光束の光源（`beams` の `source`）の欄（右の設定、`app/beam_ui.rs` が置く）。
 //! 変更は系の値の操作（`set_project` の `sources`・`beams`）で当て、当てる前に光源の検査（`check_sources`）を通す
 
 use super::bom_edit::text_cell;
@@ -53,20 +53,10 @@ impl Lights {
         vec![DocOp::SetProject { fields }]
     }
 
-    /// 光源を 1 つ足す（id は空いている `S1`・`S2`…、1 mW、系の波長と開口）
+    /// 光源を 1 つ足す（[`crate::combo::beams::new_source`]）
     pub(super) fn add(&mut self) {
-        let id = (1..)
-            .map(|k| format!("S{k}"))
-            .find(|id| !self.sources.iter().any(|s| &s.id == id))
-            .unwrap_or_default();
-        self.sources.push(LightSource {
-            id,
-            catalog: None,
-            power_w: Some(1e-3),
-            from_beam: None,
-            spectrum: None,
-            emission: None,
-        });
+        let s = crate::combo::beams::new_source(&self.sources);
+        self.sources.push(s);
     }
 
     /// i 番目の光源を消す（それを指す光束は光源を選ばない形に戻す）
@@ -214,74 +204,9 @@ fn need(x: Result<Option<f64>, String>, name: &str) -> Result<f64, String> {
     x?.ok_or_else(|| trf("{} is empty", &[&name]))
 }
 
-impl Core {
-    /// 光量の通し計算のパネルの「光源」の欄（プロジェクトの `sources` と、光束ごとの光源）
-    pub(super) fn source_edit_ui(&mut self, ui: &mut Ui, id: u64) {
-        // 文書の正から読む（組合せは光源を持たない）。読めなければ欄を出さない
-        let p = self.d.doc.truth();
-        let cur = Lights::of(&p);
-        let mut new: Option<Result<Lights, String>> = None;
-        egui::CollapsingHeader::new(tr("Light sources"))
-            .id_salt(("source-edit", id))
-            .default_open(cur.sources.is_empty())
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(tr(
-                        "Saved in the project's sources. A beam uses its source, or the only source",
-                    ))
-                    .small()
-                    .color(theme::weak_text(ui.visuals())),
-                );
-                for i in 0..cur.sources.len() {
-                    ui.separator();
-                    if let Some(r) = source_rows(ui, (id, i), &cur, i) {
-                        new = Some(r);
-                    }
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Add source")).clicked() {
-                        let mut l = cur.clone();
-                        l.add();
-                        new = Some(Ok(l));
-                    }
-                    let devs = crate::catalog::devices::get(ui);
-                    let label = tr("Add a catalog light source");
-                    if let Some(Some(d)) = crate::catalog::devices::pick(ui, ("source-add-cat", id), label, &devs, false, None, Some(label)) {
-                        let mut l = cur.clone();
-                        l.add_catalog(&d);
-                        new = Some(Ok(l));
-                    }
-                });
-                if cur.beams.is_empty() && cur.sources.len() > 1 {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        tr("A project without beams uses its only source: keep one source, or add beams and choose their sources"),
-                    );
-                }
-                if !cur.beams.is_empty() && !cur.sources.is_empty() {
-                    ui.separator();
-                    if let Some(l) = beam_rows(ui, id, &cur) {
-                        new = Some(Ok(l));
-                    }
-                }
-            });
-        match new.map(|r| r.and_then(|l| l.checked(&p))) {
-            // 組み直しで解析も回り直す
-            Some(Ok(l)) => self.msgs.push(Msg::DocOps(l.ops())),
-            Some(Err(e)) => self.fail(e),
-            None => {}
-        }
-    }
-}
-
 /// 光源 i の欄（id・パワーか光束をつなぐ・スペクトル・出方・消す）。変えたら新しい値
-fn source_rows(
-    ui: &mut Ui,
-    key: (u64, usize),
-    cur: &Lights,
-    i: usize,
-) -> Option<Result<Lights, String>> {
-    let s = &cur.sources[i];
+pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, String>> {
+    let (s, key) = (&cur.sources[i], i);
     let cell = |f: &str| egui::Id::unique(("source-cell", key, f));
     let edit = |f: &dyn Fn(&mut LightSource)| {
         let mut l = cur.clone();
@@ -359,7 +284,7 @@ fn source_rows(
         }
     });
     if s.from_beam.is_none() {
-        if let Some(r) = catalog_row(ui, key, cur, i) {
+        if let Some(r) = catalog_row(ui, cur, i) {
             out = Some(r);
         }
     }
@@ -491,14 +416,9 @@ fn source_rows(
 }
 
 /// 光源 i のスペクトル・出方の出どころ（欄の値か、カタログの光源の品の参照）。変えたら新しい値
-fn catalog_row(
-    ui: &mut Ui,
-    key: (u64, usize),
-    cur: &Lights,
-    i: usize,
-) -> Option<Result<Lights, String>> {
+fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, String>> {
     use crate::catalog::devices;
-    let s = &cur.sources[i];
+    let (s, key) = (&cur.sources[i], i);
     let devs = devices::get(ui);
     let shown = s
         .catalog
@@ -566,39 +486,47 @@ fn catalog_row(
     out
 }
 
-/// 光束ごとの光源の欄（省くと光源が 1 つならそれ）。変えたら新しい値
-fn beam_rows(ui: &mut Ui, id: u64, cur: &Lights) -> Option<Lights> {
-    let mut out = None;
+/// 光束 k の光源の欄（省くと光源が 1 つならそれ）。変えたら新しい値
+pub(super) fn beam_source(ui: &mut Ui, cur: &Lights, k: usize) -> Option<Lights> {
     let mut items = vec![(None, tr("Only source").to_string())];
     items.extend(
         cur.sources
             .iter()
             .map(|s| (Some(s.id.clone()), s.id.clone())),
     );
+    let b = &cur.beams[k];
+    let v = pick(
+        ui,
+        ("source-of-beam", k),
+        tr("Source of the beam"),
+        &b.source,
+        &items,
+    );
     // 光源が 2 つ以上なら、光束ごとに選ばないと解析が誤りにする
-    let must = cur.sources.len() > 1;
-    egui::Grid::new(("source-beams", id)).show(ui, |ui| {
+    if cur.sources.len() > 1 && b.source.is_none() {
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            tr("Choose a source: there is more than one"),
+        );
+    }
+    v.map(|v| {
+        let mut l = cur.clone();
+        l.beams[k].source = v;
+        l
+    })
+}
+
+/// 光束ごとの光源の表。変えたら新しい値
+pub(super) fn beam_rows(ui: &mut Ui, cur: &Lights) -> Option<Lights> {
+    let mut out = None;
+    egui::Grid::new("source-beams").show(ui, |ui| {
         ui.label(RichText::new(tr("Beam")).strong());
         ui.label(RichText::new(tr("Source")).strong());
         ui.end_row();
         for (k, b) in cur.beams.iter().enumerate() {
             ui.label(&b.name);
-            if let Some(v) = pick(
-                ui,
-                ("source-of-beam", id, k),
-                tr("Source of the beam"),
-                &b.source,
-                &items,
-            ) {
-                let mut l = cur.clone();
-                l.beams[k].source = v;
+            if let Some(l) = beam_source(ui, cur, k) {
                 out = Some(l);
-            }
-            if must && b.source.is_none() {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
-                    tr("Choose a source: there is more than one"),
-                );
             }
             ui.end_row();
         }

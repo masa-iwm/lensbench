@@ -223,7 +223,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     状態の `system` で `beams` は変えられない。`info` が光束の一覧（`beams`）を出す。
     `layout --beams all` で光束を重ねて描き（`zmx --beams all` は光束ごとに 1 構成の .zmx）、解析 `beams`（光束の表）が光束ごとの
     瞳で平均した透過率（コーティング・フレネル・分岐比、偏光なし）・ケラレた光線の割合・主光線の像面までの光路長と参照の光束（`reference`、
-    省略は `role` が `reference` の最初の光束）との差を出す。GUI は組合せの道具の列の「光束」で一覧・編集、Python は `System.beams`・
+    省略は `role` が `reference` の最初の光束）との差を出す。GUI は組合せの道具の列の「光束」で選び、右の設定で編集、Python は `System.beams`・
     `System.load_beams`・`System.beam_table`
   - 光束の `turn`: `{"name": "ghost", "path": "TT", "turn": {"block": "W", "surface": 0}}` のように、レンズ（`lens` ブロック）の面で
     部分反射して来た道を戻る経路（光学窓・試料の裏面の反射、迷光の経路）。`block`・`surface` は面の参照と同じで、面の番号は往路の番号
@@ -356,7 +356,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   あるとみた値で、露光時間は全体と同じ。偏光子のある組は、像面の光線の場の局所の x・y の成分から、透過軸に沿った成分と直交する成分の
   1/消光比を通し、QE は透過軸に沿った直線偏光での値（その色の表）
   サンプルは `examples/projects/P27_power_budget.json`（ファイバーの光源 → ND フィルタ → BS → 近軸レンズ → カメラ）
-- GUI では解析「光量の通し計算」のパネルの「光源」の欄で `sources` と光束ごとの `source` を入れられる（スペクトルの表の中身はファイルで）
+- GUI では組合せの道具の列の「光束」か解析「光量の通し計算」のパネルの札で光源・光束を選び、右の設定で `sources` と光束ごとの `source` を入れられる（スペクトルの表の中身はファイルで）
 - 像面のセンサは、光量の通し計算のほかに次の解析が暗黙に読む（結果の読み方が変わるだけで、追跡は変えない。アフォーカル像空間では読まない）:
   `mtf`・`geo-mtf`・`huygens-mtf` はナイキスト周波数 1 / (2 × 画素) を結果の `nyquist`（x, y、cycles/mm）と図の点線に、`spot` は画素の大きさを
   `pixel_um` と図の画素の升に、`image-sim` は省いた画素の大きさ・数に、`system-summary` はセンサの大きさ・画素・対角、像円（全視野の主波長の

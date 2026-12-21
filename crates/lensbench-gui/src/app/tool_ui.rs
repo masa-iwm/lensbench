@@ -511,7 +511,8 @@ impl Core {
         let mut sd = match self.d.p.sys_doc.take() {
             Some((r, sd)) if r == rev => sd,
             old => {
-                let mut sd = SysDoc::new(t, v.state.as_deref(), &v.sys_own);
+                let mut sd =
+                    SysDoc::new(t, v.state.as_deref(), &v.sys_own).on_beam(v.beam.as_deref());
                 // 打ちかけ（読めない）の視野の条件は作り直しても残す
                 if let Some((_, o)) = old.filter(|(_, o)| o.field_solve.spec().is_err()) {
                     sd.field_solve = o.field_solve;
@@ -590,8 +591,18 @@ impl Core {
             }
             crate::combo::FigAct::State(st) => {
                 let mut v = self.d.doc.gui_view().clone();
-                v.state = st;
+                v.set_state(st);
                 self.apply_doc_view(&[], v)
+            }
+            crate::combo::FigAct::Beam(n) => {
+                let mut v = self.d.doc.gui_view().clone();
+                v.set_beam(self.d.doc.truth_ref(), &n);
+                self.apply_doc_view(&[], v)
+            }
+            crate::combo::FigAct::Pick(p) => {
+                // 前の編集（足した光束など）が当たってから選ぶ
+                self.msgs.push(Msg::Pick(p));
+                Ok(())
             }
             crate::combo::FigAct::Bar(e) => {
                 use lensbench_docedit::bar_edit::bar_ops;
@@ -620,7 +631,7 @@ impl Core {
                 };
                 let v = self.d.doc.gui_view().locking(&locks);
                 // 当てる先が無い（行が無い・間隔の無い所）編集は断る
-                let r = fig_ops(&t, st.as_deref(), &e)
+                let r = fig_ops(&v.on_path(&t), st.as_deref(), &e)
                     .ok_or_else(cant)
                     .and_then(|ops| ops.and_then(|ops| self.apply_doc_view(&ops, v)));
                 if let (Ok(()), Some(id)) = (&r, sel) {

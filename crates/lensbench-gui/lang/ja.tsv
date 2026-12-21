@@ -1987,6 +1987,8 @@ Compensation: {}	補償のしかた: {}
 Inverse sensitivity: increment {} (criterion limit {}), {} tolerances tightened	逆感度: 増分 {}（評価の上限 {}）、締めた公差 {} 個
 Inverse sensitivity: limit {}, {} tolerances tightened	逆感度: 上限 {}、締めた公差 {} 個
 No tolerance reaches the criterion; the limits are unchanged	評価が上限に届く公差はなく、範囲は変わりません
+The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)	光束が中で折り返しているため、このレンズの厚みと材料は変えられません（レンズ自体を変えてください）
+After the beam turns back inside an element, change the medium and spacing on the rows before the turn	光束が要素の中で折り返した後の媒質と間隔は、折り返す前の行で変えてください
 On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)	復路では、要素の最初の面の後ろの媒質と間隔は要素の前のものです（そちらで変えてください）
 Change the spacing after an element on its first pass	要素の後ろの間隔は 1 回目の往路で変えてください
 A glass change that splits an element must be made alone (change the other values separately)	要素を分け直すガラスの変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
@@ -2661,7 +2663,7 @@ Full well {} e⁻, read noise {} e⁻, {} bits	飽和 {} e⁻、読み出し雑�
 The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor	カメラは仮の値で始まります。カタログのカメラを選ぶか、センサの欄にお使いのカメラの値を入れてください
 {} {}: no such item in the catalogs	{} {}: カタログにその品がありません
 The detector's sensor refers to {} (mode and color in the system settings)	検出器のセンサを {} の参照にしました（モードと色はシステムの設定で選びます）
-Added light source {} ({}). Set its power in the power budget panel	光源 {}（{}）を足しました。パワーは光量の通し計算のパネルで決めます
+Added light source {} ({}). Set its power in the settings on the right	光源 {}（{}）を足しました。パワーは右の設定で決めます
 Add a catalog light source	カタログの光源を足す
 Spectrum and emission from	スペクトルと出方
 Catalog light source	カタログの光源
@@ -2828,3 +2830,10 @@ Add {}	{}に足す
 Back to the system settings	システムの設定に戻る
 Show the system summary	システムの要約を出す
 Show the system settings	システムの設定を出す
+State or beam	状態・光束
+State of the beam	光束の状態
+(beam {})	（光束 {}）
+Beam {}	光束 {}
+Beam name	光束の名前
+Compute with this beam	この光束で計算
+Chooses the beam in the conditions bar: the layout and the analyses use the path, state and turns of the beam	条件の帯でこの光束を選びます。レイアウトも解析も、光束の経路・状態・折り返しで計算します

@@ -187,6 +187,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
                 st.anchor = None;
             }
             st.cur = Some(m);
+            st.picked = true;
             st.hscroll = left || right;
             match v
                 .child_of(m.0)

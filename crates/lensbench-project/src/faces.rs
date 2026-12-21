@@ -688,7 +688,7 @@ fn apply_surface_edit(
                 ));
             }
             for v in back {
-                if let (true, Some(Some(j))) = (v.len() == n, v.get(i)) {
+                if let (true, Some(Some(j))) = (v.len() == n || turned, v.get(i)) {
                     edit_ops::set_surface_data(s, *j, &data).map_err(err)?;
                 }
             }
@@ -697,7 +697,8 @@ fn apply_surface_edit(
         // （厚さ・材料）は n−2−i に（厚さは符号が逆）。往路の最後の面の後はブロックの外（後の空気）なので、往復する
         // ブロックでは変えない
         for v in back {
-            if v.len() != n {
+            // 光束の turn で折り返した範囲は、玉の面の番号で並び、通らない面が無い
+            if v.len() != n && !turned {
                 return Err(err(format!(
                     "{} surfaces on the return path ({n} on the way out)",
                     v.len()
@@ -708,7 +709,7 @@ fn apply_surface_edit(
                 .iter()
                 .cloned()
                 .partition(|(k, _)| !matches!(k.as_str(), "t" | "material" | "dn" | "disp"));
-            if let (false, Some(j)) = (face.is_empty(), v[i]) {
+            if let (false, Some(Some(j))) = (face.is_empty(), v.get(i).copied()) {
                 s.set_surface_fields(j, &face).map_err(err)?;
             }
             if !gap.is_empty() {
@@ -727,7 +728,7 @@ fn apply_surface_edit(
                         (_, x) => (k, x),
                     })
                     .collect();
-                if let Some(j) = v[i + 1] {
+                if let Some(Some(j)) = v.get(i + 1).copied() {
                     s.set_surface_fields(j, &gap).map_err(err)?;
                 }
             }

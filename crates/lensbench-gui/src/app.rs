@@ -47,6 +47,7 @@ use sys_copy::SysCopy;
 pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
+mod beam_ui;
 mod board_doc;
 mod bom_edit;
 mod calc_panel;
@@ -948,6 +949,7 @@ impl Core {
         self.d.loc.file = new_file;
         self.d.sys.elem_blocks = crate::combo::block_spans(&v);
         self.d.sys.elem_back = crate::combo::block_back_spans(&v);
+        self.d.sys.elem_turned = crate::combo::block_turned(&v);
         self.d.sys.summary = Some(v);
         self.d.sys.info = None;
         self.refresh();
