@@ -12,6 +12,14 @@
 //! 中断・停止・進み具合の問い合わせを受ける（`monitor_*`）。
 #![allow(clippy::unwrap_used, clippy::panic)] // 入口の exe（計算の中身のクレートは検査の内）
 
+#[cfg(target_arch = "wasm32")]
+mod grow;
+
+/// メモリを大きめに広げる割り当て（[`grow`]。画面と計算の Web Worker の wasm の両方）
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static ALLOC: grow::Grow = grow::Grow;
+
 /// 並列: rayon のスレッドを Web Worker で作る（JS の initThreadPool(n)）。作った後に threads_ready
 #[cfg(all(target_arch = "wasm32", feature = "threads"))]
 pub use wasm_bindgen_rayon::init_thread_pool;

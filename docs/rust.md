@@ -56,6 +56,8 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   置かない。公開の exe・wheel は mimalloc を使っていて、外で組む exe・wheel も同じ速さにするには、入口を作るクレートに
   `#[global_allocator] static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;` を 1 つ置く（雛形の `src/lib.rs`。
   wasm では置かない）。置かないと OS のアロケータで動き、値は同じで、光線追跡・カタログの読み込みが遅くなる。
+  wasm のアロケータは `lensbench-web`（`lensbench_sdk::web`）が持つ（メモリを大きめに広げる。Windows の Chrome では
+  少しずつ広げると大きな一覧で数十秒かかる）ので、外で組む Web の入口では置かない（置くと 2 つになって組めない）。
 - Web 版: 雛形の `web`（wasm32 だけ）が `#[wasm_bindgen(start)]` で拡張を入れる（wasm-bindgen は
   `lensbench_sdk::web::wasm_bindgen`）。組み立ては同じタグの公開リポジトリで
   `CRATE=<パッケージ名> MANIFEST=<外の Cargo.toml> scripts/build_web.sh <出力先>`。画面用（feature `gui`）・
