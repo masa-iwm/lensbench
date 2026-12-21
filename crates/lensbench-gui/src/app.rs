@@ -87,13 +87,14 @@ use crate::combo_doc::Snap;
 use crate::json_view::{self, fmt_num};
 use crate::layout::{self, AnaCfg, Conds, Kind, Layout, OsWin, Pane, Preset, View};
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
-use crate::plots::{self, SpotRays, SysInfo};
+use crate::plots::{self, SysInfo};
 use crate::tour::{Args, Step, Tour};
 use crate::worker::{
     get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, Engine, GetReq, LayoutReq,
     Tag, TraceReq, Worker,
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
+use lensbench_draw::spot::SpotRays;
 use lensbench_gui_kit::i18n::{n_, tr, trf, Lang};
 use lensbench_gui_kit::palette::{Item, Palette};
 use lensbench_gui_kit::theme::{self, Look, Mode};

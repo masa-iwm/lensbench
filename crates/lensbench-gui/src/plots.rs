@@ -4,23 +4,12 @@
 use egui::{Color32, RichText, Sense, Ui};
 use lensbench_analysis::defs::SpotOut;
 
+use crate::draw_egui as de;
 use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
-use lensbench_draw::spot::SpotView;
+use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_kit::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-
-/// スポット図の光線の点（1 視野・1 波長）
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct SpotRays {
-    /// 視野の番号（1 始まり）
-    pub field: usize,
-    /// 波長の番号（1 始まり）
-    pub wave: usize,
-    /// 像面の局所座標 [レンズの単位]（通った光線だけ）
-    pub x: Vec<f64>,
-    pub y: Vec<f64>,
-}
 
 /// 瞳の点（同心円。中心と、k 番目の輪に 6k 点）。最初の点は主光線（0, 0）
 pub(crate) fn pupil_grid(rings: usize) -> (Vec<f64>, Vec<f64>) {
@@ -36,32 +25,6 @@ pub(crate) fn pupil_grid(rings: usize) -> (Vec<f64>, Vec<f64>) {
         }
     }
     (px, py)
-}
-
-/// trace の結果（配列）から通った光線の点を取る
-pub(crate) fn rays_from(field: usize, wave: usize, arrays: &[(String, Vec<f64>)]) -> SpotRays {
-    let get = |k: &str| {
-        arrays
-            .iter()
-            .find(|(n, _)| n == k)
-            .map(|(_, v)| v.as_slice())
-            .unwrap_or(&[])
-    };
-    let (x, y, err, vig) = (get("x"), get("y"), get("err"), get("vig"));
-    let mut r = SpotRays {
-        field,
-        wave,
-        ..Default::default()
-    };
-    for i in 0..x.len().min(y.len()) {
-        let ok =
-            err.get(i).copied().unwrap_or(0.0) == 0.0 && vig.get(i).copied().unwrap_or(0.0) == 0.0;
-        if ok && x[i].is_finite() && y[i].is_finite() {
-            r.x.push(x[i]);
-            r.y.push(y[i]);
-        }
-    }
-    r
 }
 
 /// 図に要る系の値
@@ -107,74 +70,6 @@ fn spot_view(ui: &Ui, resp: &egui::Response, view: SpotView, s0: f32) -> SpotVie
     v
 }
 
-/// スポット図。点は µm、中心は各視野の主波長の重心（無ければ全体の重心）
-/// 視野の番号（昇順）・視野ごとの中心・全視野で共通の縮尺（中心からの最大の距離 mm）
-fn spot_scale(rays: &[SpotRays], primary: usize) -> (Vec<usize>, Vec<(f64, f64)>, f64) {
-    let mut fields: Vec<usize> = rays.iter().map(|r| r.field).collect();
-    fields.sort();
-    fields.dedup();
-    // 視野ごとの中心と、全視野で共通の縮尺
-    let centers: Vec<(f64, f64)> = fields
-        .iter()
-        .map(|&f| {
-            let pick = |only_primary: bool| {
-                let (mut sx, mut sy, mut n) = (0.0, 0.0, 0usize);
-                for r in rays
-                    .iter()
-                    .filter(|r| r.field == f && (!only_primary || r.wave == primary))
-                {
-                    for i in 0..r.x.len() {
-                        sx += r.x[i];
-                        sy += r.y[i];
-                        n += 1;
-                    }
-                }
-                (n > 0).then(|| (sx / n as f64, sy / n as f64))
-            };
-            pick(true).or_else(|| pick(false)).unwrap_or((0.0, 0.0))
-        })
-        .collect();
-    let mut rmax: f64 = 0.0;
-    for r in rays {
-        let c = centers[fields.iter().position(|&f| f == r.field).unwrap()];
-        for i in 0..r.x.len() {
-            rmax = rmax.max(((r.x[i] - c.0).powi(2) + (r.y[i] - c.1).powi(2)).sqrt());
-        }
-    }
-    (fields, centers, rmax)
-}
-
-/// スポット図の枠どうしの間
-const SPOT_GAP: f32 = 8.0;
-
-/// スポット図の列の数と枠の一辺。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。
-/// 枠の下には縮尺など（below）と名前の行（高さ line）。名前の行は幅 label_w で、枠より広ければ 2 行に折り返す。
-/// 枠は 260 まで、狭すぎるときは 60 を下限にしてはみ出す
-fn spot_grid(n: usize, w: f32, h: f32, below: f32, line: f32, label_w: f32) -> (usize, f32) {
-    let n = n.max(1);
-    if !h.is_finite() {
-        // 高さの決まらない所では幅だけで決める
-        let cols = ((w / 150.0).floor() as usize).clamp(1, n);
-        let c = (w - SPOT_GAP * (cols as f32 - 1.0)) / cols as f32;
-        return (cols, c.clamp(60.0, 260.0));
-    }
-    let mut best = (1, f32::MIN);
-    for cols in 1..=n {
-        let rows = n.div_ceil(cols) as f32;
-        let cw = (w - SPOT_GAP * (cols as f32 - 1.0)) / cols as f32;
-        let fit = |lines: f32| {
-            let ch = (h - (below + line * lines + SPOT_GAP) * rows) / rows;
-            cw.min(ch).min(260.0)
-        };
-        let c1 = fit(1.0);
-        let c = if c1 >= label_w { c1 } else { fit(2.0) };
-        if c > best.1 + 0.5 {
-            best = (cols, c);
-        }
-    }
-    (best.0, best.1.max(60.0))
-}
-
 /// スポット図。rays_gen は光線の世代（届くたびに変わる。中心・縮尺はそのときだけ求める）
 pub(crate) fn spot(
     ui: &mut Ui,
@@ -186,7 +81,7 @@ pub(crate) fn spot(
     st: &mut crate::figures::FigState,
 ) {
     let scale = crate::figures::memo(ui, ("spot-scale", sys.primary), rays_gen, || {
-        spot_scale(rays, sys.primary)
+        sp::scale(rays, sys.primary)
     });
     let (fields, centers, rmax) = (&scale.0, &scale.1, scale.2);
     if fields.is_empty() {
@@ -317,12 +212,12 @@ pub(crate) fn spot(
             })
             .fold(0.0f32, f32::max)
     });
-    let (cols, cell) = spot_grid(n, avail_w, ui.available_height(), below, line, label_w);
+    let (cols, cell) = sp::grid(n, avail_w, ui.available_height(), below, line, label_w);
     // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける
     let two_lines = cell < label_w;
     let small = ui.text_style_height(&egui::TextStyle::Small);
     egui::Grid::new(ui.next_auto_id())
-        .spacing([SPOT_GAP, SPOT_GAP])
+        .spacing([sp::GAP, sp::GAP])
         .show(ui, |ui| {
             for (k, &f) in fields.iter().enumerate() {
                 ui.vertical(|ui| {
@@ -340,52 +235,29 @@ pub(crate) fn spot(
                     let painter = painter.with_clip_rect(rect.intersect(ui.clip_rect()));
                     let s0 = (cell / 2.0 - 4.0) / half_um as f32;
                     view = spot_view(ui, &resp, view, s0);
-                    let s = s0 * view.z;
-                    // 拡大の中心（重心から view.off µm ずれた所）を枠の中央に
-                    let c = rect.center() - egui::vec2(view.off.x, -view.off.y) * s;
-                    let grid = vis.widgets.noninteractive.bg_stroke.color;
-                    painter.line_segment(
-                        [
-                            egui::pos2(rect.left() + 4.0, c.y),
-                            egui::pos2(rect.right() - 4.0, c.y),
-                        ],
-                        (0.5, grid),
+                    let cl = view.cell(de::rect2(rect), s0);
+                    let s = cl.s;
+                    let wave_col = |w: usize| {
+                        de::rgba(theme::wave_color(
+                            sys.waves_um.get(w - 1).copied().unwrap_or(0.55),
+                        ))
+                    };
+                    let style = sp::Style {
+                        grid: de::rgba(vis.widgets.noninteractive.bg_stroke.color),
+                        airy: de::rgba(theme::weak_text(&vis).gamma_multiply(0.7)),
+                    };
+                    de::paint2(
+                        &painter,
+                        sp::paint(
+                            de::rect2(rect),
+                            cl,
+                            airy_um,
+                            centers[k],
+                            rays.iter().filter(|r| r.field == f),
+                            &wave_col,
+                            style,
+                        ),
                     );
-                    painter.line_segment(
-                        [
-                            egui::pos2(c.x, rect.top() + 4.0),
-                            egui::pos2(c.x, rect.bottom() - 4.0),
-                        ],
-                        (0.5, grid),
-                    );
-                    if let Some(a) = airy_um {
-                        let pts: Vec<egui::Pos2> = (0..=48)
-                            .map(|j| {
-                                let t = std::f32::consts::TAU * j as f32 / 48.0;
-                                c + egui::vec2(t.cos(), t.sin()) * a as f32 * s
-                            })
-                            .collect();
-                        painter.add(egui::Shape::dashed_line(
-                            &pts,
-                            (1.0, theme::weak_text(&vis).gamma_multiply(0.7)),
-                            3.0,
-                            3.0,
-                        ));
-                    }
-                    let cc = centers[k];
-                    for r in rays.iter().filter(|r| r.field == f) {
-                        let col = theme::wave_color(
-                            sys.waves_um.get(r.wave - 1).copied().unwrap_or(0.55),
-                        );
-                        for i in 0..r.x.len() {
-                            let p = c + egui::vec2(
-                                ((r.x[i] - cc.0) * 1e3) as f32 * s,
-                                // 像の y は上が正
-                                -((r.y[i] - cc.1) * 1e3) as f32 * s,
-                            );
-                            painter.circle_filled(p, 1.3, col);
-                        }
-                    }
                     lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
                     // 枠の下に縮尺（OpticStudio と同じく倍率 1 では枠の幅、拡大したら見えている幅までのきりのよい長さ）
                     let (br, bp) = ui.allocate_painter(egui::vec2(cell, bar_h), Sense::hover());
@@ -413,11 +285,11 @@ pub(crate) fn spot(
                     }
                     // 指した所の座標（重心から µm）
                     if let Some(p) = resp.hover_pos() {
-                        let d = (p - c) / s;
+                        let d = cl.at(de::v(p));
                         resp.clone().on_hover_text_at_pointer(format!(
                             "x {} µm, y {} µm",
                             fmt_sig(d.x as f64, 3),
-                            fmt_sig(-d.y as f64, 3)
+                            fmt_sig(d.y as f64, 3)
                         ));
                     }
                     let rms_row = |ui: &mut Ui| {
@@ -471,31 +343,10 @@ pub(crate) fn field_namer(ui: &Ui) -> impl Fn(usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn spot_grid_fits_height() {
-        use super::{spot_grid, SPOT_GAP};
-        let (below, line) = (22.0, 22.0);
-        // 幅 380・高さ 300・視野 4・名前の行 150: 最後の行の縮尺・名前（折り返しも）まで入る
-        let (cols, cell) = spot_grid(4, 380.0, 300.0, below, line, 150.0);
-        let rows = 4usize.div_ceil(cols) as f32;
-        let lines = if cell >= 150.0 { 1.0 } else { 2.0 };
-        assert!(rows * (cell + below + line * lines + SPOT_GAP) <= 300.0 + 1e-3);
-        assert!(cols as f32 * cell + (cols as f32 - 1.0) * SPOT_GAP <= 380.0 + 1e-3);
-        // 横長なら 1 行、縦長なら 1 列
-        assert_eq!(spot_grid(4, 1200.0, 300.0, below, line, 100.0).0, 4);
-        assert_eq!(spot_grid(4, 200.0, 1200.0, below, line, 100.0).0, 1);
-        // 1 つだけなら上限 260
-        assert_eq!(spot_grid(1, 1000.0, 1000.0, below, line, 100.0), (1, 260.0));
-        // 狭すぎるときは下限 60
-        assert_eq!(spot_grid(9, 100.0, 100.0, below, line, 100.0).1, 60.0);
-        // 高さが決まらないときは幅だけ
-        assert_eq!(spot_grid(4, 500.0, f32::INFINITY, below, line, 100.0).0, 3);
-    }
-
     use super::*;
 
     #[test]
-    fn grid_and_rays() {
+    fn pupil_points() {
         let (px, py) = pupil_grid(3);
         assert_eq!(px.len(), 1 + 6 + 12 + 18);
         assert_eq!((px[0], py[0]), (0.0, 0.0));
@@ -503,15 +354,6 @@ mod tests {
             .iter()
             .zip(&py)
             .all(|(x, y)| x * x + y * y <= 1.0 + 1e-12));
-        let a = vec![
-            ("x".to_string(), vec![0.0, 1.0, 2.0]),
-            ("y".to_string(), vec![0.0, 1.0, f64::NAN]),
-            ("err".to_string(), vec![0.0, 0.0, 0.0]),
-            ("vig".to_string(), vec![0.0, 1.0, 0.0]),
-        ];
-        let r = rays_from(2, 1, &a);
-        assert_eq!(r.x, vec![0.0]);
-        assert_eq!(r.field, 2);
     }
 
     #[test]

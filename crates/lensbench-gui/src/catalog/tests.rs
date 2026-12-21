@@ -4,19 +4,6 @@ use super::*;
 use crate::combo::MechExt;
 use serde_json::json;
 
-#[test]
-fn map_ticks() {
-    let (t, d) = ticks(15.0, 95.0, 8);
-    assert_eq!(t, vec![20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0]);
-    assert_eq!(d, 0);
-    let (t, d) = ticks(1.4, 2.1, 7);
-    assert_eq!(t.len(), 8);
-    assert_eq!(d, 1);
-    let (t, d) = ticks(1.512, 1.53, 7);
-    assert_eq!(d, 3);
-    assert!(t.iter().all(|&x| (1.512..=1.53).contains(&x)));
-}
-
 fn lens(v: &str, p: &str, efl: f64, d: f64) -> LensRow {
     LensRow {
         vendor: v.into(),

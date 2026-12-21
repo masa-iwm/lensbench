@@ -8,20 +8,24 @@
 //! - [`nav`]: 図・グラフの上の操作の決まり（入力を PanZoom に直す・囲んで拡大・戻る進む）
 //! - [`scale`]: 縮尺の棒の長さ（1・2・5 の刻み）と置き方
 //! - [`geom`]: 平面の点・向き・矩形（2D の図の画素の座標）
+//! - [`prim`]: 2D の図の塗る形と字（レイアウトの 2D と点と線の図で共通）
 //! - [`poly`]: 2D の図の多角形の分け方・折れ線の間引き
 //! - [`rays`]: serve の `layout` の光線の色の番号
 //! - [`view2d`]: レイアウトの 2D 表示
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`spot`]: スポット図の見え方（点は µm）
 //! - [`glass_map`]: ガラスマップ（アッベ図、νd と nd の見える範囲）
+//! - [`mech_pupil`]: 機構のケラレの瞳の図（点ごとの結果の升、0 は通る）
 //! - [`gpu3`]: 3D 表示を GPU で描くための頂点の束・塗る順・写す値（GPU の口に依らない）
 
 pub mod color;
 pub mod geom;
 pub mod glass_map;
 pub mod gpu3;
+pub mod mech_pupil;
 pub mod nav;
 pub mod poly;
+pub mod prim;
 pub mod rays;
 pub mod scale;
 pub mod spot;

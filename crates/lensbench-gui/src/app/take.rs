@@ -320,7 +320,7 @@ impl Core {
                             return None;
                         };
                         let (f, w) = (t.field?, t.wave?);
-                        Some(plots::rays_from(f, w, a))
+                        Some(lensbench_draw::spot::rays_from(f, w, a))
                     })
                     .collect();
                 let r = self.d.results.entry(id).or_default();

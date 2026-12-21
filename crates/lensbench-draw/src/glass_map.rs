@@ -1,7 +1,153 @@
-//! ガラスマップ（アッベ図）の見えている範囲（拡大・移動・囲んで拡大）
+//! ガラスマップ（アッベ図。横 νd（右ほど小さい）、縦 nd）: 見えている範囲（拡大・移動・囲んで拡大）、目盛り、
+//! 塗る形、指した点。ガラスの一覧と色はツールキットの側が渡す
 
-use crate::geom::{Rect2, V2};
+use crate::color::Rgba;
+use crate::geom::{v2, Align, Rect2, V2};
 use crate::nav::PanZoom;
+use crate::prim::{Font, Prim, Text};
+use std::borrow::Cow;
+
+/// lo..hi に n 本ほどのきりのよい（1・2・5×10^n の間隔の）目盛りと、その小数の桁
+pub fn ticks(lo: f64, hi: f64, n: usize) -> (Vec<f64>, usize) {
+    let (lo, hi) = (lo.min(hi), lo.max(hi));
+    let raw = (hi - lo) / n.max(1) as f64;
+    if !(raw.is_finite() && raw > 0.0) {
+        return (vec![], 0);
+    }
+    let p = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|m| m * p)
+        .find(|&s| s >= raw * (1.0 - 1e-9))
+        .unwrap_or(10.0 * p);
+    let digits = (-step.log10().floor()).max(0.0) as usize;
+    let mut v = vec![];
+    let mut k = (lo / step).ceil();
+    // 10^digits（掛けて作る。10 の整数乗は桁が小さい間は丸めが無い）
+    let q = (0..digits).fold(1.0, |q, _| q * 10.0);
+    while k * step <= hi + step * 1e-9 {
+        v.push((k * step * q).round() / q);
+        k += 1.0;
+    }
+    (v, digits)
+}
+
+/// 図の場所 r の中の、点を描く所（左に nd の目盛り、下に νd の目盛りの分をあける）
+pub fn plot_rect(r: Rect2) -> Rect2 {
+    Rect2::from_min_max(r.min + v2(40.0, 22.0), r.max - v2(12.0, 32.0))
+}
+
+/// 塗る形の色
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Style {
+    /// 目盛りの字（線はこれを薄めた色）
+    pub axis: Rgba,
+    /// ガラスの点
+    pub dot: Rgba,
+    /// 選んだガラスの輪
+    pub highlight: Rgba,
+}
+
+/// 指した点に近いと見なす距離 [px]
+const NEAR: f32 = 12.0;
+
+impl MapView {
+    /// (νd, nd) の、点を描く所 rect の上の画面の点
+    pub fn to(&self, rect: Rect2, vd: f64, nd: f64) -> V2 {
+        v2(
+            rect.left() + ((vd - self.vd0) / (self.vd1 - self.vd0)) as f32 * rect.width(),
+            rect.bottom() - ((nd - self.nd0) / (self.nd1 - self.nd0)) as f32 * rect.height(),
+        )
+    }
+
+    /// 目盛りの線と字・軸の名前・案内（全体表示でないとき hint）。rect は点を描く所
+    pub fn axes<'a>(&self, rect: Rect2, axis: Rgba, hint: &'a str) -> Vec<Prim<'a>> {
+        let mut out = Vec::new();
+        let font = Font::Prop(10.0);
+        let line = axis.fade(0.3);
+        let text = |pos: V2, align: [Align; 2], t: Cow<'a, str>| {
+            Prim::Text(Text {
+                pos,
+                align,
+                text: t,
+                font,
+                color: axis,
+            })
+        };
+        let MapView { vd0, vd1, nd0, nd1 } = *self;
+        let (vts, vdig) = ticks(vd1, vd0, 8);
+        for vd in vts {
+            let p = self.to(rect, vd, nd0);
+            out.push(Prim::Seg([p, self.to(rect, vd, nd1)], line, 0.5));
+            out.push(text(
+                p + v2(0.0, 2.0),
+                [Align::Center, Align::Min],
+                Cow::Owned(format!("{vd:.vdig$}")),
+            ));
+        }
+        let (nts, ndig) = ticks(nd0, nd1, 7);
+        for nd in nts {
+            let p = self.to(rect, vd0, nd);
+            out.push(Prim::Seg([p, self.to(rect, vd1, nd)], line, 0.5));
+            out.push(text(
+                p - v2(3.0, 0.0),
+                [Align::Max, Align::Center],
+                Cow::Owned(format!("{nd:.ndig$}")),
+            ));
+        }
+        let bottom = v2(rect.center().x, rect.bottom());
+        out.push(text(
+            bottom + v2(0.0, 16.0),
+            [Align::Center, Align::Min],
+            Cow::Borrowed("νd"),
+        ));
+        out.push(text(
+            rect.min - v2(0.0, 6.0),
+            [Align::Center, Align::Max],
+            Cow::Borrowed("nd"),
+        ));
+        if !self.is_full() {
+            out.push(text(
+                rect.min + v2(16.0, -6.0),
+                [Align::Min, Align::Max],
+                Cow::Borrowed(hint),
+            ));
+        }
+        out
+    }
+
+    /// ガラスの点（(νd, nd) の並び。有限でないものは描かない）と、選んだガラスの輪
+    pub fn points(
+        &self,
+        rect: Rect2,
+        pts: impl Iterator<Item = (f64, f64)>,
+        sel: Option<(f64, f64)>,
+        style: Style,
+    ) -> Vec<Prim<'static>> {
+        let ok = |vd: f64, nd: f64| nd.is_finite() && vd.is_finite();
+        let mut out: Vec<Prim> = pts
+            .filter(|&(vd, nd)| ok(vd, nd))
+            .map(|(vd, nd)| Prim::Dot(self.to(rect, vd, nd), 2.0, style.dot))
+            .collect();
+        if let Some((vd, nd)) = sel.filter(|&(vd, nd)| ok(vd, nd)) {
+            out.push(Prim::Ring(self.to(rect, vd, nd), 5.0, style.highlight, 2.0));
+        }
+        out
+    }
+
+    /// 画面の点 p にいちばん近いガラス（pts の何番目か。点を描く所の外や、近くに無ければ None）
+    pub fn near(&self, rect: Rect2, pts: impl Iterator<Item = (f64, f64)>, p: V2) -> Option<usize> {
+        if !rect.expand(3.0).contains(p) {
+            return None;
+        }
+        pts.enumerate()
+            .filter(|&(_, (vd, nd))| nd.is_finite() && vd.is_finite())
+            .map(|(i, (vd, nd))| (i, (self.to(rect, vd, nd) - p).length()))
+            .filter(|&(_, d)| d < NEAR)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+}
 
 /// ガラスマップの見えている範囲（νd は vd0 が左。左ほど大きい）
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -159,6 +305,63 @@ impl Default for MapView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_ticks() {
+        let (t, d) = ticks(15.0, 95.0, 8);
+        assert_eq!(t, vec![20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0]);
+        assert_eq!(d, 0);
+        let (t, d) = ticks(1.4, 2.1, 7);
+        assert_eq!(t.len(), 8);
+        assert_eq!(d, 1);
+        let (t, d) = ticks(1.512, 1.53, 7);
+        assert_eq!(d, 3);
+        assert!(t.iter().all(|&x| (1.512..=1.53).contains(&x)));
+        assert_eq!(ticks(1.0, 1.0, 5), (vec![], 0));
+    }
+
+    /// 点は見える範囲の写しで置き、指した点はいちばん近いもの（遠い・外は無し）。全体表示では案内を出さない
+    #[test]
+    fn map_points_axes_and_near() {
+        let rect = plot_rect(Rect2::from_min_size(V2::ZERO, v2(852.0, 754.0)));
+        assert_eq!(rect, Rect2::from_min_max(v2(40.0, 22.0), v2(840.0, 722.0)));
+        let v = MapView::FULL;
+        // νd 95 が左、nd 1.4 が下
+        assert_eq!(v.to(rect, 95.0, 1.4), v2(40.0, 722.0));
+        assert!((v.to(rect, 55.0, 1.75) - rect.center()).length() < 1e-3);
+        let st = Style {
+            axis: Rgba::rgb(100, 100, 100),
+            dot: Rgba::rgb(1, 2, 3),
+            highlight: Rgba::rgb(4, 5, 6),
+        };
+        let pts = [(55.0, 1.75), (f64::NAN, 1.5), (60.0, 1.75)];
+        let p = v.points(rect, pts.into_iter(), Some(pts[2]), st);
+        assert_eq!(p.len(), 3);
+        assert!(matches!(p[2], Prim::Ring(_, 5.0, c, 2.0) if c == st.highlight));
+        let c = rect.center();
+        assert_eq!(v.near(rect, pts.into_iter(), c + v2(3.0, 0.0)), Some(0));
+        assert_eq!(v.near(rect, pts.into_iter(), c - v2(48.0, 0.0)), Some(2));
+        assert_eq!(v.near(rect, pts.into_iter(), c + v2(0.0, 30.0)), None);
+        assert_eq!(v.near(rect, pts.into_iter(), v2(0.0, 0.0)), None);
+        let texts = |p: &[Prim]| {
+            p.iter()
+                .filter_map(|q| match q {
+                    Prim::Text(t) => Some(t.text.to_string()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let a = v.axes(rect, st.axis, "hint");
+        let t = texts(&a);
+        assert!(t.contains(&"90".to_owned()) && t.contains(&"1.4".to_owned()));
+        assert!(!t.contains(&"hint".to_owned()));
+        assert!(a
+            .iter()
+            .any(|q| matches!(q, Prim::Seg(_, c, 0.5) if *c == st.axis.fade(0.3))));
+        let mut z = v;
+        z.zoom(55.0, 1.75, 2.0);
+        assert!(texts(&z.axes(rect, st.axis, "hint")).contains(&"hint".to_owned()));
+    }
     use crate::geom::v2 as pos2;
 
     /// アッベ図の拡大は指した点を動かさず、縮小は全体まで、移動は全体の外へ出ない

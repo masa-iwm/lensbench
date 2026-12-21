@@ -3,7 +3,7 @@
 use egui::{Align2, Color32, FontId, Painter, Pos2, Shape, Stroke};
 use lensbench_draw::color::Rgba;
 use lensbench_draw::geom::{Align, V2};
-use lensbench_draw::view2d::{Font, Prim};
+use lensbench_draw::prim::{Font, Prim};
 
 pub(crate) use lensbench_gui_kit::draw::{pos, rect, rect2, v, vec, vv};
 
@@ -75,6 +75,12 @@ pub(crate) fn paint2(painter: &Painter, prims: Vec<Prim>) {
             }
             Prim::Ring(c, r, col, w) => {
                 painter.circle_stroke(pos(c), r, Stroke::new(w, color(col)));
+            }
+            Prim::Dot(c, r, col) => {
+                painter.circle_filled(pos(c), r, color(col));
+            }
+            Prim::Fill(r, col) => {
+                painter.rect_filled(rect(r), 0.0, color(col));
             }
             Prim::Text(t) => {
                 // Painter::text と同じ（字を複製しないよう組むところから）

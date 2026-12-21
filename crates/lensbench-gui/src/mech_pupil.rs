@@ -1,8 +1,10 @@
 //! 機構のケラレ（`mech-check`）の瞳の図: 視野・波長ごとに瞳の格子の点を、通る・開口で切れる・止まる・最初に切った
 //! 部品で色分けして並べる（フットプリントのような見た目）。点の結果は結果の `pupil`（点）と各行の `state`
-//! （0 = 通る、-1 = 開口、-2 = 止まる、k ≥ 1 = 部品 k）。
+//! （0 = 通る、-1 = 開口、-2 = 止まる、k ≥ 1 = 部品 k）。塗る形は [`lensbench_draw::mech_pupil`]、ここは色・字・凡例
 
-use egui::{Color32, Rect, RichText, Sense, Ui, Vec2};
+use crate::draw_egui as de;
+use egui::{Color32, RichText, Sense, Ui, Vec2};
+use lensbench_draw::mech_pupil::{paint, pitch};
 use serde_json::Value;
 
 use lensbench_gui_kit::i18n::{tr, trf};
@@ -24,18 +26,6 @@ fn state_color(vis: &egui::Visuals, q: i64) -> Color32 {
         -1 => theme::weak_text(vis),
         k if k >= 1 => part_color(k as usize - 1),
         _ => theme::error(vis),
-    }
-}
-
-/// 格子の間隔（正規化した瞳で）: 点の x の違う値の数から
-fn pitch(px: &[f64]) -> f64 {
-    let mut xs: Vec<f64> = px.to_vec();
-    xs.sort_by(f64::total_cmp);
-    xs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    if xs.len() < 2 {
-        2.0
-    } else {
-        2.0 / (xs.len() - 1) as f64
     }
 }
 
@@ -86,20 +76,17 @@ pub(crate) fn show(ui: &mut Ui, v: &Value, parts: &[&str]) {
                     .small(),
                 );
                 let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SIDE), Sense::hover());
-                let pnt = ui.painter_at(rect);
-                pnt.circle_stroke(
-                    rect.center(),
-                    SIDE * 0.5 - 1.0,
-                    (1.0, theme::weak_text(&vis).gamma_multiply(0.5)),
+                let col = |q: i64| de::rgba(state_color(&vis, q));
+                let prims = paint(
+                    de::rect2(rect),
+                    &px,
+                    &py,
+                    d,
+                    st.iter().map(|q| q.as_i64().unwrap_or(-2)),
+                    &col,
+                    de::rgba(theme::weak_text(&vis).gamma_multiply(0.5)),
                 );
-                // 正規化した瞳の半径 1 が図の半径（の少し内側）、上が +y
-                let scale = (SIDE * 0.5 - 2.0) as f64 / (1.0 + 0.5 * d);
-                let cell = ((d * scale) as f32 * 0.9).max(1.0);
-                for ((x, y), q) in px.iter().zip(&py).zip(st) {
-                    let c = rect.center() + Vec2::new((x * scale) as f32, -(y * scale) as f32);
-                    let col = state_color(&vis, q.as_i64().unwrap_or(-2));
-                    pnt.rect_filled(Rect::from_center_size(c, Vec2::splat(cell)), 0.0, col);
-                }
+                de::paint2(&ui.painter_at(rect), prims);
                 resp.on_hover_text(trf(
                     "Passes {} %, aperture {} %",
                     &[
@@ -117,9 +104,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pitch_of_the_grid_and_colors_of_the_states() {
-        assert!((pitch(&[-1.0, 0.0, 1.0, 0.0]) - 1.0).abs() < 1e-12);
-        assert_eq!(pitch(&[0.0]), 2.0);
+    fn colors_of_the_states() {
         let vis = egui::Visuals::dark();
         assert_eq!(state_color(&vis, 0), theme::ok(&vis));
         assert_eq!(state_color(&vis, 2), part_color(1));

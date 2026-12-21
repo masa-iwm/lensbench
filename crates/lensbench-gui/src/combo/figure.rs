@@ -374,7 +374,7 @@ fn scene(
         hl_surf: view.hl_surf,
     };
     // 字は塗るときと同じ色で測る（多くは弱い色。組んだ字の覚えを塗るときにも使う）
-    let mut measure = |t: &str, f: d2::Font| {
+    let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
         de::v(
             painter
                 .layout_no_wrap(t.to_string(), de::font(f), weak)

@@ -4,7 +4,7 @@
 //! `"type": "lens"` の `source` に vendor・part）にして `load` で読む。系の中の面を直す編集は
 //! 系の編集の上に作る。
 
-use egui::{vec2, RichText, Sense, Ui};
+use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_gui_kit::theme;
@@ -30,6 +30,7 @@ use std::sync::Arc;
 use filter::{changed_filters, filter_rows, filter_status, range_ui, COMPACT_H};
 pub(crate) use filter::{filter_glasses, filter_lenses};
 
+use crate::draw_egui as de;
 use crate::json_view::fmt_num;
 use lensbench_gui_kit::i18n::{n_, tr, trf};
 
@@ -1490,31 +1491,6 @@ impl Browser {
     }
 }
 
-/// カタログの行を組合せの要素にする
-/// 目盛り（lo..=hi の中の、1・2・5 × 10^k 刻みの値と小数の桁数）。おおよそ n 本
-fn ticks(lo: f64, hi: f64, n: usize) -> (Vec<f64>, usize) {
-    let (lo, hi) = (lo.min(hi), lo.max(hi));
-    let raw = (hi - lo) / n.max(1) as f64;
-    if !(raw.is_finite() && raw > 0.0) {
-        return (vec![], 0);
-    }
-    let p = 10f64.powf(raw.log10().floor());
-    let step = [1.0, 2.0, 5.0, 10.0]
-        .into_iter()
-        .map(|m| m * p)
-        .find(|&s| s >= raw * (1.0 - 1e-9))
-        .unwrap_or(10.0 * p);
-    let digits = (-step.log10().floor()).max(0.0) as usize;
-    let mut v = vec![];
-    let mut k = (lo / step).ceil();
-    let q = lensbench_core::jet::powi(10f64, digits as i32);
-    while k * step <= hi + step * 1e-9 {
-        v.push((k * step * q).round() / q);
-        k += 1.0;
-    }
-    (v, digits)
-}
-
 /// ガラスマップ（横 νd（右ほど小さい）、縦 nd）。クリックした点に一番近いガラスを返す。
 /// ホイールで拡大・縮小、ドラッグで移動、ダブルクリック・Home で全体表示
 fn glass_map(
@@ -1530,95 +1506,29 @@ fn glass_map(
     );
     let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
     lensbench_gui_kit::widgets::name_figure(&resp, || trf("Glass map ({} glasses)", &[&idx.len()]));
-    let r = resp.rect;
-    let rect = egui::Rect::from_min_max(r.min + vec2(40.0, 22.0), r.max - vec2(12.0, 32.0));
+    let rect = lensbench_draw::glass_map::plot_rect(de::rect2(resp.rect));
     // 操作（描く前に範囲を決める）。操作はほかの図と同じ（widgets::pan_zoom）。左ドラッグでも移動する
-    map_view::navigate(view, ui, &resp, rect);
-    let MapView { vd0, vd1, nd0, nd1 } = *view;
+    map_view::navigate(view, ui, &resp, de::rect(rect));
     let vis = ui.visuals();
     painter.rect_filled(resp.rect, 2.0, vis.extreme_bg_color);
-    let to = |vd: f64, nd: f64| {
-        egui::pos2(
-            rect.left() + ((vd - vd0) / (vd1 - vd0)) as f32 * rect.width(),
-            rect.bottom() - ((nd - nd0) / (nd1 - nd0)) as f32 * rect.height(),
-        )
+    let style = lensbench_draw::glass_map::Style {
+        axis: de::rgba(vis.weak_text_color()),
+        dot: de::rgba(vis.selection.bg_fill),
+        highlight: de::rgba(theme::highlight(vis)),
     };
-    let axis = vis.weak_text_color();
-    let font = egui::FontId::proportional(10.0);
-    let (vts, vdig) = ticks(vd1, vd0, 8);
-    for vd in vts {
-        let p = to(vd, nd0);
-        painter.line_segment([p, to(vd, nd1)], (0.5, axis.gamma_multiply(0.3)));
-        painter.text(
-            p + egui::vec2(0.0, 2.0),
-            egui::Align2::CENTER_TOP,
-            format!("{vd:.vdig$}"),
-            font.clone(),
-            axis,
-        );
-    }
-    let (nts, ndig) = ticks(nd0, nd1, 7);
-    for nd in nts {
-        let p = to(vd0, nd);
-        painter.line_segment([p, to(vd1, nd)], (0.5, axis.gamma_multiply(0.3)));
-        painter.text(
-            p - egui::vec2(3.0, 0.0),
-            egui::Align2::RIGHT_CENTER,
-            format!("{nd:.ndig$}"),
-            font.clone(),
-            axis,
-        );
-    }
-    painter.text(
-        rect.center_bottom() + egui::vec2(0.0, 16.0),
-        egui::Align2::CENTER_TOP,
-        "νd",
-        font.clone(),
-        axis,
+    de::paint2(
+        &painter,
+        view.axes(rect, style.axis, tr("Double-click for full view")),
     );
-    painter.text(
-        rect.left_top() - egui::vec2(0.0, 6.0),
-        egui::Align2::CENTER_BOTTOM,
-        "nd",
-        font.clone(),
-        axis,
-    );
-    if !view.is_full() {
-        painter.text(
-            rect.left_top() + egui::vec2(16.0, -6.0),
-            egui::Align2::LEFT_BOTTOM,
-            tr("Double-click for full view"),
-            font,
-            axis,
-        );
-    }
-    let dot = vis.selection.bg_fill;
+    let pts = || idx.iter().map(|&i| (rows[i].vd, rows[i].nd));
+    let sel = sel.and_then(|i| rows.get(i)).map(|g| (g.vd, g.nd));
     // 点は軸の内側だけに描く
-    let painter = painter.with_clip_rect(rect.expand(3.0));
-    for &i in idx {
-        let g = &rows[i];
-        if g.nd.is_finite() && g.vd.is_finite() {
-            painter.circle_filled(to(g.vd, g.nd), 2.0, dot);
-        }
-    }
-    if let Some(g) = sel.and_then(|i| rows.get(i)) {
-        if g.nd.is_finite() && g.vd.is_finite() {
-            painter.circle_stroke(to(g.vd, g.nd), 5.0, (2.0, theme::highlight(ui.visuals())));
-        }
-    }
+    de::paint2(
+        &painter.with_clip_rect(de::rect(rect.expand(3.0))),
+        view.points(rect, pts(), sel, style),
+    );
     lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
-    let near = |p: egui::Pos2| {
-        if !rect.expand(3.0).contains(p) {
-            return None;
-        }
-        idx.iter()
-            .copied()
-            .filter(|&i| rows[i].nd.is_finite() && rows[i].vd.is_finite())
-            .map(|i| (i, to(rows[i].vd, rows[i].nd).distance(p)))
-            .filter(|&(_, d)| d < 12.0)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
-    };
+    let near = |p: egui::Pos2| view.near(rect, pts(), de::v(p)).map(|k| idx[k]);
     if let Some(p) = resp.hover_pos() {
         if !resp.dragged() {
             if let Some(i) = near(p) {
