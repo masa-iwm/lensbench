@@ -1,11 +1,16 @@
-//! 系のレポート（HTML）: 処方・玉・カタログ品・基点・レイアウトと主な解析の図を 1 つの文書にまとめる。
+//! 系のレポート（HTML）と系のまとめの Excel のブック（xlsx）: 処方・玉・カタログ品・基点・レイアウトと主な解析を
+//! 1 つの文書にまとめる。中身は 1 つ（build）で、HTML は桁を整えた字、xlsx は値を全桁で書く。
 //!
-//! 1 つのファイルで完結する HTML（図は中に書いた SVG、外の CSS・スクリプトなし）。ブラウザーの印刷で PDF にできる
-//! （A4 縦の印刷の CSS）。見出し・表の名前は文言の言語（[`lensbench_core::i18n`]）で書く。
+//! HTML は 1 つのファイルで完結する（図は中に書いた SVG、外の CSS・スクリプトなし）。ブラウザーの印刷で PDF にできる
+//! （A4 縦の印刷の CSS）。xlsx は節ごとのシート（概要に系のデータ・視野・波長とレイアウトの図、状態が 2 つ以上なら
+//! 状態ごとの値）。見出し・表の名前は文言の言語（[`lensbench_core::i18n`]）で書く。
 //! CLI の `report`・serve の `report`・GUI のメニューから使う
 
 pub mod drawing;
 pub mod plot;
+
+mod book;
+pub use book::{is_xlsx, state_label, states_of, states_sel, xlsx, Book, States};
 
 use std::fmt::Write as _;
 
@@ -14,6 +19,7 @@ use lensbench_analysis::figure::FigureCx;
 use lensbench_analysis::Cx;
 use lensbench_core::i18n::tr;
 use lensbench_core::{Result, System};
+use lensbench_export::xlsx::Val;
 use lensbench_export::{d2, palette, scene};
 use serde_json::{json, Value};
 
@@ -83,6 +89,8 @@ pub struct Options {
     pub analyses: Vec<String>,
     /// レイアウトの断面図の注記（CLI の `layout --notes` と同じ）
     pub layout_notes: crate::layout::NoteSel,
+    /// 書き出す系の状態・構成の名前（xlsx の要約に書く。[`state_label`]）
+    pub state: String,
 }
 
 /// レポートに既定で載せる解析の図
@@ -197,8 +205,107 @@ pub fn len(v: f64) -> String {
     }
 }
 
-/// 表を 1 つ書く
-fn table(o: &mut String, head: &[String], rows: &[Vec<String>]) {
+/// 表のセル: 見せる字（HTML、桁を整えたもの）と値（xlsx、全桁）
+#[derive(Debug, Clone)]
+struct C {
+    shown: String,
+    val: Val,
+}
+
+/// 数（有効数字 sig 桁で見せる）。無限・NaN は値も見せる字（∞・—）
+fn cn(v: f64, sig: usize) -> C {
+    num_cell(v, num(v, sig))
+}
+
+/// 長さ（小数 4 桁まで見せる）
+fn cl(v: f64) -> C {
+    num_cell(v, len(v))
+}
+
+fn num_cell(v: f64, shown: String) -> C {
+    C {
+        val: if v.is_finite() {
+            Val::Num(v)
+        } else {
+            Val::from(shown.as_str())
+        },
+        shown,
+    }
+}
+
+/// 文字
+fn ct(t: impl Into<String>) -> C {
+    let shown = t.into();
+    C {
+        val: Val::from(shown.as_str()),
+        shown,
+    }
+}
+
+/// 番号・個数
+fn ci(k: usize) -> C {
+    C {
+        shown: k.to_string(),
+        val: Val::from(k),
+    }
+}
+
+/// 節の中身 1 つ
+#[derive(Debug, Clone)]
+enum Item {
+    /// 名前と値の 2 列の表
+    Kv(Vec<(String, C)>),
+    /// 表（wrap なら横に流れる枠に入れる）
+    Table {
+        head: Vec<String>,
+        rows: Vec<Vec<C>>,
+        wrap: bool,
+    },
+    /// 文 1 段
+    Para(String),
+    /// 図など HTML にだけ書くもの（そのまま）
+    Html(String),
+    /// 注意の並び
+    Notes(Vec<String>),
+}
+
+fn table(head: Vec<String>, rows: Vec<Vec<C>>) -> Item {
+    Item::Table {
+        head,
+        rows,
+        wrap: false,
+    }
+}
+
+/// 節（HTML の見出し 1 つ、xlsx のシート）
+#[derive(Debug, Clone)]
+struct Section {
+    id: String,
+    title: String,
+    items: Vec<Item>,
+}
+
+impl Section {
+    fn new(id: &str, title: String) -> Section {
+        Section {
+            id: id.into(),
+            title,
+            items: Vec::new(),
+        }
+    }
+}
+
+/// レポートの中身（HTML と xlsx が同じものを書く）
+struct Doc {
+    title: String,
+    /// ファイル・日付・版（名前と値）
+    meta: Vec<(String, String)>,
+    sections: Vec<Section>,
+    /// 書けなかった節など
+    notes: Vec<String>,
+}
+
+fn html_table(o: &mut String, head: &[String], rows: &[Vec<C>]) {
     o.push_str("<table><thead><tr>");
     for h in head {
         let _ = write!(o, "<th>{}</th>", esc(h));
@@ -207,26 +314,48 @@ fn table(o: &mut String, head: &[String], rows: &[Vec<String>]) {
     for r in rows {
         o.push_str("<tr>");
         for c in r {
-            let _ = write!(o, "<td>{}</td>", esc(c));
+            let _ = write!(o, "<td>{}</td>", esc(&c.shown));
         }
         o.push_str("</tr>");
     }
     o.push_str("</tbody></table>\n");
 }
 
-/// 名前と値の 2 列の表
-fn kv_table(o: &mut String, rows: &[(String, String)]) {
-    o.push_str(r#"<table class="kv"><tbody>"#);
-    for (k, v) in rows {
-        let _ = write!(o, "<tr><th>{}</th><td>{}</td></tr>", esc(k), esc(v));
+fn html_item(o: &mut String, it: &Item) {
+    match it {
+        Item::Kv(rows) => {
+            o.push_str(r#"<table class="kv"><tbody>"#);
+            for (k, v) in rows {
+                let _ = write!(o, "<tr><th>{}</th><td>{}</td></tr>", esc(k), esc(&v.shown));
+            }
+            o.push_str("</tbody></table>\n");
+        }
+        Item::Table { head, rows, wrap } => {
+            if *wrap {
+                o.push_str(r#"<div class="wrap">"#);
+            }
+            html_table(o, head, rows);
+            if *wrap {
+                o.push_str("</div>");
+            }
+        }
+        Item::Para(t) => {
+            let _ = writeln!(o, "<p>{}</p>", esc(t));
+        }
+        Item::Html(h) => o.push_str(h),
+        Item::Notes(v) => {
+            o.push_str(r#"<ul class="notes">"#);
+            for w in v {
+                let _ = write!(o, "<li>{}</li>", esc(w));
+            }
+            o.push_str("</ul>\n");
+        }
     }
-    o.push_str("</tbody></table>\n");
 }
 
 fn h2(o: &mut String, id: &str, t: &str) {
     let _ = writeln!(o, r#"<h2 id="{id}">{}</h2>"#, esc(t));
 }
-
 const CSS: &str = r#"
 :root { color-scheme: light; }
 body { font-family: "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 13px; color: #111;
@@ -285,6 +414,60 @@ fn kind_label(kind: &str) -> &str {
 
 /// 系のレポートの HTML。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）
 pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Report> {
+    let d = build(s, placed, o)?;
+    let mut body = String::new();
+    let _ = writeln!(body, "<h1>{}</h1>", esc(&d.title));
+    let meta: Vec<String> = d
+        .meta
+        .iter()
+        .map(|(k, v)| {
+            if k.is_empty() {
+                v.clone()
+            } else {
+                format!("{k}: {v}")
+            }
+        })
+        .collect();
+    let _ = writeln!(
+        body,
+        r#"<div class="meta">{}</div>"#,
+        esc(&meta.join(" · "))
+    );
+    // 目次（注意の節は除く）
+    body.push_str("<nav><ol>");
+    for x in d.sections.iter().filter(|x| x.id != "notes") {
+        let _ = write!(
+            body,
+            r##"<li><a href="#{}">{}</a></li>"##,
+            x.id,
+            esc(&x.title)
+        );
+    }
+    body.push_str("</ol></nav>\n");
+    for x in &d.sections {
+        h2(&mut body, &x.id, &x.title);
+        for it in &x.items {
+            html_item(&mut body, it);
+        }
+    }
+    let lang = if lensbench_core::i18n::is_ja() {
+        "ja"
+    } else {
+        "en"
+    };
+    let html = format!(
+        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"lensbench {}\">\n<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+        lensbench_core::VERSION,
+        esc(&d.title)
+    );
+    Ok(Report {
+        html,
+        notes: d.notes,
+    })
+}
+
+/// レポートの中身を作る
+fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Doc> {
     let parts = crate::defs::bom::parts(placed);
     let names = o.analysis_names();
     for n in &names {
@@ -309,54 +492,31 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             .map(|x| x.to_string_lossy().into_owned())
             .unwrap_or_else(|| tr("System report"))
     };
-
-    let mut body = String::new();
-    let _ = writeln!(body, "<h1>{}</h1>", esc(&title));
     let mut meta = Vec::new();
     if !o.source.is_empty() {
-        meta.push(format!("{}: {}", tr("File"), o.source));
+        meta.push((tr("File"), o.source.clone()));
     }
     if !o.date.is_empty() {
-        meta.push(format!("{}: {}", tr("Date"), o.date));
+        meta.push((tr("Date"), o.date.clone()));
     }
-    meta.push(format!("lensbench {}", lensbench_core::VERSION));
-    let _ = writeln!(
-        body,
-        r#"<div class="meta">{}</div>"#,
-        esc(&meta.join(" · "))
-    );
+    meta.push((
+        String::new(),
+        format!("lensbench {}", lensbench_core::VERSION),
+    ));
 
-    // 目次
-    let mut toc: Vec<(&str, String)> = vec![
-        ("summary", tr("System summary")),
-        ("general", tr("System data")),
-        ("fields", tr("Fields and wavelengths")),
-        ("surfaces", tr("Surfaces")),
-        ("lenses", tr("Lenses")),
-    ];
-    if !parts.is_empty() {
-        toc.push(("parts", tr("Parts list")));
-    }
-    toc.push(("cardinal", tr("Cardinal points")));
     // 解析の図（目次に題が要るので先に作る）
-    let sections: Vec<(String, String, String)> = names
+    let analysis: Vec<Section> = names
         .iter()
         .map(|n| analysis_section(&mut notes, s, &run, n))
         .collect();
-    for (id, t, _) in &sections {
-        toc.push((id.as_str(), t.clone()));
-    }
-    body.push_str("<nav><ol>");
-    for (id, t) in &toc {
-        let _ = write!(body, r##"<li><a href="#{id}">{}</a></li>"##, esc(t));
-    }
-    body.push_str("</ol></nav>\n");
+    let mut secs: Vec<Section> = Vec::new();
 
     // 系の要約（要点の数とレイアウト。図が作れなければレイアウトだけ）
-    h2(&mut body, "summary", &tr("System summary"));
+    let mut sec = Section::new("summary", tr("System summary"));
     match figure_of(s, &run, "system-summary") {
         Ok((svg, ws, _)) => {
-            let _ = writeln!(body, "<figure>{svg}</figure>");
+            sec.items
+                .push(Item::Html(format!("<figure>{svg}</figure>\n")));
             // 処方の注意（密度の無い硝材など）は下の注意の節に出すので重ねない
             notes.extend(
                 ws.into_iter()
@@ -368,9 +528,9 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             notes.push(format!("system-summary: {e}"));
             if !o.layout_notes.any() {
                 match layout_svg(s, placed, o.layout_notes) {
-                    Ok(svg) => {
-                        let _ = writeln!(body, "<figure>{svg}</figure>");
-                    }
+                    Ok(svg) => sec
+                        .items
+                        .push(Item::Html(format!("<figure>{svg}</figure>\n"))),
                     Err(e) => notes.push(format!("layout: {e}")),
                 }
             }
@@ -379,151 +539,151 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
     // 注記つきの断面図（品の名前・型番、間隔の寸法）
     if o.layout_notes.any() {
         match layout_svg(s, placed, o.layout_notes) {
-            Ok(svg) => {
-                let _ = writeln!(body, r#"<figure class="layout">{svg}</figure>"#);
-            }
+            Ok(svg) => sec.items.push(Item::Html(format!(
+                "<figure class=\"layout\">{svg}</figure>\n"
+            ))),
             Err(e) => notes.push(format!("layout: {e}")),
         }
     }
+    secs.push(sec);
 
     // 系のデータ
-    h2(&mut body, "general", &tr("System data"));
     let g = &pr.general;
     let unit = &pr.unit;
-    let mut kv: Vec<(String, String)> = vec![
-        (tr("Surfaces"), g.surfaces.to_string()),
-        (tr("Stop surface"), g.stop.to_string()),
+    let mut kv: Vec<(String, C)> = vec![
+        (tr("Surfaces"), ci(g.surfaces)),
+        (tr("Stop surface"), ci(g.stop)),
         (
             format!("{} [{unit}]", tr("Effective focal length")),
-            num(g.effl, 7),
+            cn(g.effl, 7),
         ),
         (
             format!("{} [{unit}]", tr("Back focal length")),
-            num(g.bfl, 7),
+            cn(g.bfl, 7),
         ),
         (
             format!("{} [{unit}]", tr("Total track")),
-            num(g.total_track, 7),
+            cn(g.total_track, 7),
         ),
-        (tr("Image space F/#"), num(g.image_fno, 5)),
-        (tr("Working F/#"), num(g.wfno, 5)),
-        (tr("Image space NA"), num(g.image_na, 5)),
-        (tr("Object space NA"), num(g.object_na, 5)),
+        (tr("Image space F/#"), cn(g.image_fno, 5)),
+        (tr("Working F/#"), cn(g.wfno, 5)),
+        (tr("Image space NA"), cn(g.image_na, 5)),
+        (tr("Object space NA"), cn(g.object_na, 5)),
         (
             format!("{} [{unit}]", tr("Entrance pupil diameter")),
-            num(g.epd, 6),
+            cn(g.epd, 6),
         ),
         (
             format!("{} [{unit}]", tr("Entrance pupil position")),
-            num(g.enpp, 6),
+            cn(g.enpp, 6),
         ),
         (
             format!("{} [{unit}]", tr("Exit pupil diameter")),
-            num(g.expd, 6),
+            cn(g.expd, 6),
         ),
         (
             format!("{} [{unit}]", tr("Exit pupil position")),
-            num(g.expp, 6),
+            cn(g.expp, 6),
         ),
         (
             format!("{} [{unit}]", tr("Paraxial image height")),
-            num(g.paraxial_image_height, 6),
+            cn(g.paraxial_image_height, 6),
         ),
-        (tr("Paraxial magnification"), num(g.paraxial_mag, 6)),
-        (tr("Angular magnification"), num(g.angular_mag, 6)),
+        (tr("Paraxial magnification"), cn(g.paraxial_mag, 6)),
+        (tr("Angular magnification"), cn(g.angular_mag, 6)),
         (
             format!("{} [µm]", tr("Primary wavelength")),
-            num(g.primary_wavelength, 7),
+            cn(g.primary_wavelength, 7),
         ),
-        (tr("Field type"), field_type_text(&g.field_type)),
-        (tr("Maximum field"), num(g.max_field, 6)),
-        (format!("{} [°C]", tr("Temperature")), num(g.temperature, 4)),
-        (format!("{} [atm]", tr("Pressure")), num(g.pressure, 4)),
+        (tr("Field type"), ct(field_type_text(&g.field_type))),
+        (tr("Maximum field"), cn(g.max_field, 6)),
+        (format!("{} [°C]", tr("Temperature")), cn(g.temperature, 4)),
+        (format!("{} [atm]", tr("Pressure")), cn(g.pressure, 4)),
     ];
     if pr.total_mass.is_finite() && pr.total_mass > 0.0 {
         kv.push((
             format!("{} [g]", tr("Total mass of the lenses")),
-            num(pr.total_mass, 4),
+            cn(pr.total_mass, 4),
         ));
     }
-    kv_table(&mut body, &kv);
+    let mut sec = Section::new("general", tr("System data"));
+    sec.items.push(Item::Kv(kv));
+    secs.push(sec);
 
     // 視野と波長
-    h2(&mut body, "fields", &tr("Fields and wavelengths"));
-    let rows: Vec<Vec<String>> = pr
+    let mut sec = Section::new("fields", tr("Fields and wavelengths"));
+    let rows: Vec<Vec<C>> = pr
         .fields
         .iter()
         .enumerate()
         .map(|(i, f)| {
             vec![
-                (i + 1).to_string(),
-                num(f.x, 6),
-                num(f.y, 6),
-                num(f.weight, 4),
-                num(f.vdx, 4),
-                num(f.vdy, 4),
-                num(f.vcx, 4),
-                num(f.vcy, 4),
+                ci(i + 1),
+                cn(f.x, 6),
+                cn(f.y, 6),
+                cn(f.weight, 4),
+                cn(f.vdx, 4),
+                cn(f.vdy, 4),
+                cn(f.vcx, 4),
+                cn(f.vcy, 4),
             ]
         })
         .collect();
-    table(
-        &mut body,
-        &[tr("Field"), "X".into(), "Y".into(), tr("Weight")]
+    sec.items.push(table(
+        [tr("Field"), "X".into(), "Y".into(), tr("Weight")]
             .into_iter()
             .chain(["VDX", "VDY", "VCX", "VCY"].map(String::from))
-            .collect::<Vec<_>>(),
-        &rows,
-    );
-    let rows: Vec<Vec<String>> = pr
+            .collect(),
+        rows,
+    ));
+    let rows: Vec<Vec<C>> = pr
         .wavelengths
         .iter()
         .enumerate()
         .map(|(i, w)| {
-            vec![
-                format!("{}{}", i + 1, if i + 1 == pr.primary { " *" } else { "" }),
-                num(w.wavelength, 7),
-                num(w.weight, 4),
-            ]
+            // 主波長の印は見せる字だけ（値は番号）
+            let mut k = ci(i + 1);
+            if i + 1 == pr.primary {
+                k.shown.push_str(" *");
+            }
+            vec![k, cn(w.wavelength, 7), cn(w.weight, 4)]
         })
         .collect();
-    table(
-        &mut body,
-        &[tr("Wavelength"), "λ [µm]".into(), tr("Weight")],
-        &rows,
-    );
+    sec.items.push(table(
+        vec![tr("Wavelength"), "λ [µm]".into(), tr("Weight")],
+        rows,
+    ));
+    secs.push(sec);
 
     // 面
-    h2(&mut body, "surfaces", &tr("Surfaces"));
     let prim = pr.primary.saturating_sub(1);
-    let rows: Vec<Vec<String>> = pr
+    let rows: Vec<Vec<C>> = pr
         .surfaces
         .iter()
         .map(|x| {
             let name = if x.stop {
-                format!("{} STO", x.surf)
+                ct(format!("{} STO", x.surf))
             } else {
-                x.surf.to_string()
+                ci(x.surf)
             };
             vec![
                 name,
-                x.kind.clone(),
-                x.comment.clone(),
-                num(x.radius, 7),
-                len(x.thickness),
-                x.glass.clone(),
-                x.index.get(prim).map_or("—".into(), |n| num(*n, 7)),
-                len(x.clear_diameter),
-                len(x.mech_diameter),
-                num(x.conic, 6),
-                len(x.edge[1]),
+                ct(x.kind.clone()),
+                ct(x.comment.clone()),
+                cn(x.radius, 7),
+                cl(x.thickness),
+                ct(x.glass.clone()),
+                x.index.get(prim).map_or(ct("—"), |n| cn(*n, 7)),
+                cl(x.clear_diameter),
+                cl(x.mech_diameter),
+                cn(x.conic, 6),
+                cl(x.edge[1]),
             ]
         })
         .collect();
-    body.push_str(r#"<div class="wrap">"#);
-    table(
-        &mut body,
-        &[
+    let mut sec = Section::new("surfaces", tr("Surfaces"));
+    sec.items.push(Item::Table {
+        head: vec![
             tr("Surface"),
             tr("Type"),
             tr("Comment"),
@@ -536,13 +696,14 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             tr("Conic"),
             tr("Edge thickness"),
         ],
-        &rows,
-    );
-    body.push_str("</div>");
+        rows,
+        wrap: true,
+    });
     // 非球面などの係数は面の種類ごとに違うので、ここでは書かない（要素の図面に書く）
+    secs.push(sec);
 
     // 玉
-    h2(&mut body, "lenses", &tr("Lenses"));
+    let mut sec = Section::new("lenses", tr("Lenses"));
     let part_of = |a: usize, b: usize| -> String {
         placed
             .iter()
@@ -561,18 +722,17 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             let (a, b) = (e.from, e.from + e.surfaces.len().saturating_sub(1));
             let p = part_of(a, b);
             rows.push(vec![
-                format!("{a}–{b}"),
-                e.materials().join(" / "),
-                num(e.efl(w), 7),
-                len(e.length()),
-                len(2.0 * s.lens_radius(a)),
-                if p.is_empty() { tr("custom") } else { p },
+                ct(format!("{a}–{b}")),
+                ct(e.materials().join(" / ")),
+                cn(e.efl(w), 7),
+                cl(e.length()),
+                cl(2.0 * s.lens_radius(a)),
+                ct(if p.is_empty() { tr("custom") } else { p }),
             ]);
         }
     }
-    table(
-        &mut body,
-        &[
+    sec.items.push(table(
+        vec![
             tr("Surfaces"),
             tr("Glass"),
             format!("{} [{unit}]", tr("Focal length")),
@@ -580,55 +740,55 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             format!("{} [{unit}]", tr("Diameter")),
             tr("Source"),
         ],
-        &rows,
-    );
-    let rows: Vec<Vec<String>> = pr
+        rows,
+    ));
+    let rows: Vec<Vec<C>> = pr
         .elements
         .iter()
         .map(|e| {
             vec![
-                format!("{}–{}", e.first, e.last),
-                e.glass.clone(),
-                num(e.volume, 5),
-                num(e.density, 4),
-                num(e.mass, 5),
+                ct(format!("{}–{}", e.first, e.last)),
+                ct(e.glass.clone()),
+                cn(e.volume, 5),
+                cn(e.density, 4),
+                cn(e.mass, 5),
             ]
         })
         .collect();
     if !rows.is_empty() {
-        table(
-            &mut body,
-            &[
+        sec.items.push(table(
+            vec![
                 tr("Element"),
                 tr("Glass"),
                 format!("{} [cm³]", tr("Volume")),
                 format!("{} [g/cm³]", tr("Density")),
                 format!("{} [g]", tr("Mass")),
             ],
-            &rows,
-        );
+            rows,
+        ));
     }
+    secs.push(sec);
 
     // 部品表（置いた品を品ごとにまとめたもの）
     if !parts.is_empty() {
-        h2(&mut body, "parts", &tr("Parts list"));
-        let rows: Vec<Vec<String>> = parts
+        let mut sec = Section::new("parts", tr("Parts list"));
+        let mut rows: Vec<Vec<C>> = parts
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 vec![
-                    (i + 1).to_string(),
-                    tr(kind_label(&p.kind)),
-                    p.vendor.clone(),
-                    if p.origin == lensbench_project::bom::Origin::Custom {
+                    ci(i + 1),
+                    ct(tr(kind_label(&p.kind))),
+                    ct(p.vendor.clone()),
+                    ct(if p.origin == lensbench_project::bom::Origin::Custom {
                         tr("custom")
                     } else {
                         p.part.clone()
-                    },
-                    p.title.clone(),
-                    p.count.to_string(),
-                    p.at.clone(),
-                    p.mass_g.map(|m| num(m, 4)).unwrap_or_default(),
+                    }),
+                    ct(p.title.clone()),
+                    ci(p.count),
+                    ct(p.at.clone()),
+                    p.mass_g.map(|m| cn(m, 4)).unwrap_or_else(|| ct("")),
                 ]
             })
             .collect();
@@ -646,33 +806,31 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
         let user = parts
             .iter()
             .any(|p| p.price.is_some() || !p.lead_time.is_empty() || !p.note.is_empty());
-        let mut rows = rows;
         if user {
             head.extend([tr("Price"), tr("Amount"), tr("Lead time"), tr("Note")]);
             for (r, p) in rows.iter_mut().zip(parts.iter()) {
+                // 値は数（通貨は見せる字だけ）
                 let money = |x: Option<f64>| {
-                    x.map(|x| {
-                        format!("{} {}", money_text(x), p.currency)
+                    x.map(|x| C {
+                        shown: format!("{} {}", money_text(x), p.currency)
                             .trim()
-                            .to_string()
+                            .to_string(),
+                        val: Val::from(x),
                     })
-                    .unwrap_or_default()
+                    .unwrap_or_else(|| ct(""))
                 };
                 r.extend([
                     money(p.price),
                     money(p.amount),
-                    p.lead_time.clone(),
-                    p.note.clone(),
+                    ct(p.lead_time.clone()),
+                    ct(p.note.clone()),
                 ]);
             }
         }
-        table(&mut body, &head, &rows);
+        sec.items.push(table(head, rows));
         let n: usize = parts.iter().map(|p| p.count).sum();
-        let _ = writeln!(
-            body,
-            "<p>{}</p>",
-            esc(&format!("{}: {n}", tr("Total parts")))
-        );
+        sec.items
+            .push(Item::Para(format!("{}: {n}", tr("Total parts"))));
         // 価格の和（通貨ごと。品ごとの行は状態が 1 つの表）
         let mut totals: Vec<(String, f64)> = Vec::new();
         for p in parts.iter() {
@@ -687,33 +845,30 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
                 .iter()
                 .map(|(c, a)| format!("{} {c}", money_text(*a)).trim().to_string())
                 .collect();
-            let _ = writeln!(
-                body,
-                "<p>{}</p>",
-                esc(&format!("{}: {}", tr("Total price"), t.join(", ")))
-            );
+            sec.items.push(Item::Para(format!(
+                "{}: {}",
+                tr("Total price"),
+                t.join(", ")
+            )));
         }
+        secs.push(sec);
     }
 
     // 基点
-    h2(&mut body, "cardinal", &tr("Cardinal points"));
+    let mut sec = Section::new("cardinal", tr("Cardinal points"));
     if let Some(c) = pr.cardinal.get(prim) {
-        let _ = writeln!(
-            body,
-            "<p>{}</p>",
-            esc(&format!(
-                "{} {} ({} µm), {} {}–{}. {}",
-                tr("Wavelength"),
-                c.wave,
-                num(c.wavelength, 6),
-                tr("surfaces"),
-                c.first,
-                c.last,
-                tr("Object space from the first surface, image space from the last surface.")
-            ))
-        );
+        sec.items.push(Item::Para(format!(
+            "{} {} ({} µm), {} {}–{}. {}",
+            tr("Wavelength"),
+            c.wave,
+            num(c.wavelength, 6),
+            tr("surfaces"),
+            c.first,
+            c.last,
+            tr("Object space from the first surface, image space from the last surface.")
+        )));
         let row = |k: &str, p: &lensbench_analysis::defs::CardinalPair| {
-            vec![tr(k), num(p.object, 7), num(p.image, 7)]
+            vec![ct(tr(k)), cn(p.object, 7), cn(p.image, 7)]
         };
         let rows = vec![
             row("Focal length", &c.focal_length),
@@ -723,55 +878,40 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
             row("Nodal plane", &c.nodal),
             row("Anti-nodal plane", &c.anti_nodal),
         ];
-        table(
-            &mut body,
-            &[format!("[{unit}]"), tr("Object space"), tr("Image space")],
-            &rows,
-        );
-        kv_table(
-            &mut body,
-            &[
-                (
-                    format!("{} [{unit}]", tr("Front focal length")),
-                    num(c.ffl, 7),
-                ),
-                (
-                    format!("{} [{unit}]", tr("Back focal length")),
-                    num(c.bfl, 7),
-                ),
-            ],
-        );
+        sec.items.push(table(
+            vec![format!("[{unit}]"), tr("Object space"), tr("Image space")],
+            rows,
+        ));
+        sec.items.push(Item::Kv(vec![
+            (
+                format!("{} [{unit}]", tr("Front focal length")),
+                cn(c.ffl, 7),
+            ),
+            (
+                format!("{} [{unit}]", tr("Back focal length")),
+                cn(c.bfl, 7),
+            ),
+        ]));
     }
+    secs.push(sec);
 
-    for (id, t, html) in &sections {
-        h2(&mut body, id, t);
-        body.push_str(html);
-    }
+    secs.extend(analysis);
 
     let mut warn: Vec<String> = pr.warnings.clone();
     warn.extend(notes.iter().cloned());
     if !warn.is_empty() {
-        h2(&mut body, "notes", &tr("Notes"));
-        body.push_str(r#"<ul class="notes">"#);
-        for w in &warn {
-            let _ = write!(body, "<li>{}</li>", esc(&tr(w)));
-        }
-        body.push_str("</ul>\n");
+        let mut sec = Section::new("notes", tr("Notes"));
+        sec.items
+            .push(Item::Notes(warn.iter().map(|w| tr(w)).collect()));
+        secs.push(sec);
     }
-
-    let lang = if lensbench_core::i18n::is_ja() {
-        "ja"
-    } else {
-        "en"
-    };
-    let html = format!(
-        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"lensbench {}\">\n<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
-        lensbench_core::VERSION,
-        esc(&title)
-    );
-    Ok(Report { html, notes })
+    Ok(Doc {
+        title,
+        meta,
+        sections: secs,
+        notes,
+    })
 }
-
 /// 視野の種類の表の文字
 fn field_type_text(k: &str) -> String {
     match k {
@@ -784,12 +924,12 @@ fn field_type_text(k: &str) -> String {
     }
 }
 
-/// レイアウト（YZ の断面、視野ごとの光線）の SVG（XML の宣言を除き、幅は CSS で）
-fn layout_svg(
+/// レイアウト（YZ の断面、視野ごとの光線）の場面と描き方
+fn layout_scene(
     s: &System,
     placed: &[crate::defs::bom::BomRow],
     notes: crate::layout::NoteSel,
-) -> Result<String> {
+) -> Result<(scene::Scene, d2::Options2D)> {
     let so = crate::layout::RaySel::default().options(s, crate::layout::View::YZ)?;
     let sc = scene::build(s, &so)?;
     let (mut o2, _) = crate::layout::Draw {
@@ -800,6 +940,16 @@ fn layout_svg(
     if let Some(n) = o2.notes.as_mut().filter(|_| notes.labels) {
         n.labels = crate::layout::note_labels(placed);
     }
+    Ok((sc, o2))
+}
+
+/// レイアウトの SVG（XML の宣言を除き、幅は CSS で）
+fn layout_svg(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    notes: crate::layout::NoteSel,
+) -> Result<String> {
+    let (sc, o2) = layout_scene(s, placed, notes)?;
     let mut buf = Vec::new();
     d2::write_svg(&mut buf, &sc, &o2).map_err(|e| e.to_string())?;
     let t = String::from_utf8(buf).map_err(|e| e.to_string())?;
@@ -814,7 +964,7 @@ fn layout_svg(
 fn spot_section(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
-) -> Result<String> {
+) -> Result<Vec<Item>> {
     let t = run("spot", json!({ "points": true }))?;
     let sp: &SpotOut = t.get().ok_or("the spot result has another type")?;
     let mut panels = Vec::new();
@@ -871,41 +1021,42 @@ fn spot_section(
         ));
     }
     let _ = writeln!(o, "<p>{}</p>", legend.join(" &nbsp; "));
-    let rows: Vec<Vec<String>> = sp
+    let rows: Vec<Vec<C>> = sp
         .spot
         .iter()
         .map(|r| {
             vec![
-                r.field.to_string(),
-                num(r.rms_chief * 1000.0, 5),
-                num(r.rms_centroid * 1000.0, 5),
-                num(r.geo * 1000.0, 5),
-                format!("{}, {}", num(r.chief[0], 6), num(r.chief[1], 6)),
+                ci(r.field),
+                cn(r.rms_chief * 1000.0, 5),
+                cn(r.rms_centroid * 1000.0, 5),
+                cn(r.geo * 1000.0, 5),
+                ct(format!("{}, {}", num(r.chief[0], 6), num(r.chief[1], 6))),
             ]
         })
         .collect();
-    table(
-        &mut o,
-        &[
-            tr("Field"),
-            format!("{} [µm]", tr("RMS radius (chief)")),
-            format!("{} [µm]", tr("RMS radius (centroid)")),
-            format!("{} [µm]", tr("GEO radius")),
-            format!("{} [{}]", tr("Chief ray x, y"), sp.unit),
-        ],
-        &rows,
-    );
-    Ok(o)
+    Ok(vec![
+        Item::Html(o),
+        table(
+            vec![
+                tr("Field"),
+                format!("{} [µm]", tr("RMS radius (chief)")),
+                format!("{} [µm]", tr("RMS radius (centroid)")),
+                format!("{} [µm]", tr("GEO radius")),
+                format!("{} [{}]", tr("Chief ray x, y"), sp.unit),
+            ],
+            rows,
+        ),
+    ])
 }
 
-/// 解析 cmd（既定の設定）の節: (目次の鍵, 見出し, 図の HTML)。解析の注意は図から外して notes に（`cmd: 注意`）。
+/// 解析 cmd（既定の設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。
 /// 歪曲を求められない系（回転対称でないなど）は歪曲のグラフを出さず、理由を注意に
 fn analysis_section(
     notes: &mut Vec<String>,
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
-) -> (String, String, String) {
+) -> Section {
     // 前からの見出しと目次の鍵（リンクを変えない）
     let (id, head) = match cmd {
         "spot" => ("spot", Some(tr("Spot diagram"))),
@@ -915,13 +1066,12 @@ fn analysis_section(
     };
     let fallback = || head.clone().unwrap_or_else(|| cmd.to_string());
     if cmd == "spot" {
-        return match spot_section(s, run) {
-            Ok(x) => (id.into(), fallback(), x),
-            Err(e) => {
-                notes.push(format!("spot: {e}"));
-                (id.into(), fallback(), String::new())
-            }
-        };
+        let mut sec = Section::new(id, fallback());
+        match spot_section(s, run) {
+            Ok(x) => sec.items = x,
+            Err(e) => notes.push(format!("spot: {e}")),
+        }
+        return sec;
     }
     match figure_of(s, run, cmd) {
         Ok((svg, ws, title)) => {
@@ -932,11 +1082,14 @@ fn analysis_section(
                 }
             }
             let t = head.clone().unwrap_or(title);
-            (id.into(), t, format!("<figure>{svg}</figure>\n"))
+            let mut sec = Section::new(id, t);
+            sec.items
+                .push(Item::Html(format!("<figure>{svg}</figure>\n")));
+            sec
         }
         Err(e) => {
             notes.push(format!("{cmd}: {e}"));
-            (id.into(), fallback(), String::new())
+            Section::new(id, fallback())
         }
     }
 }

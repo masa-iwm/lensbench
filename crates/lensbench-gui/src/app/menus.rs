@@ -98,6 +98,11 @@ impl App {
             Msg::Report,
         );
         push(
+            tr("System summary (Excel)…").into(),
+            "excel xlsx workbook spreadsheet report summary",
+            Msg::ReportExcel,
+        );
+        push(
             tr("Element drawings (ISO 10110)…").into(),
             "drawing iso 10110 element asphere print",
             Msg::Drawing,
@@ -509,6 +514,19 @@ impl App {
             {
                 ui.close();
                 *cmd = Some(Msg::Report);
+            }
+            if ui
+                .add_enabled(
+                    self.c.d.sys.summary.is_some(),
+                    egui::Button::new(tr("System summary (Excel)…")),
+                )
+                .on_hover_text(tr(
+                    "Writes the system data, states, surfaces, lenses, parts list, cardinal points and analysis tables as one Excel workbook, one sheet each, values at full precision",
+                ))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::ReportExcel);
             }
             if ui
                 .add_enabled(

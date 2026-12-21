@@ -3108,6 +3108,7 @@ dependencies = [
  "ndarray-npy",
  "png",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

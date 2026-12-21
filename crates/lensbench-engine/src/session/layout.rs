@@ -323,25 +323,15 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
     }))
 }
 
-/// layout・layout_export の場面（構成を選べば重ねる）と、読み直した構成に変更を当てられなかった説明
-pub(super) fn layout_scene(
-    s: &System,
+/// 選んだ構成の系と名前と、読み直した構成に変更を当てられなかった説明。ファイルから展開した構成には、読み込んだ
+/// 後の変更（set・edit）を当てる
+pub(super) fn overlaid(
     spec: &LoadSpec,
-    r: &LayoutReq,
+    sel: &crate::load::Overlay,
     loaded: Option<&Current>,
-    det: Option<&Value>,
-) -> Result<(lensbench_export::scene::Scene, Vec<String>), RpcErr> {
-    let sel = r.overlay();
-    if !sel.any() {
-        // 像面の検出器のセンサの外形（読んだときの検出器のブロックから。重ね描きでは構成ごとの検出器を引けないので描かない）
-        let mut notes = Vec::new();
-        let mut opt = r.scene_opts(s)?;
-        opt.sensor = crate::layout::sensor(det, &spec.lens_catalog, &mut notes);
-        return Ok((lensbench_export::scene::build(s, &opt)?, notes));
-    }
-    // ファイルから展開した構成には、読み込んだ後の変更（set・edit）を当てる
+) -> Result<crate::load::Overlaid, RpcErr> {
     let (systems, mut notes) =
-        crate::load::overlay_in(spec, &sel, loaded.map(|c| (&*c.src, &*c.sys)))?;
+        crate::load::overlay_in(spec, sel, loaded.map(|c| (&*c.src, &*c.sys)))?;
     let log = loaded.map_or(&[][..], |c| &c.log[..]);
     let from = loaded.map_or(&[][..], |c| &c.faces[..]);
     let systems = systems
@@ -359,6 +349,26 @@ pub(super) fn layout_scene(
         })
         .collect::<lensbench_core::Result<Vec<_>>>()
         .map_err(RpcErr::app)?;
+    Ok((systems, notes))
+}
+
+/// layout・layout_export の場面（構成を選べば重ねる）と、読み直した構成に変更を当てられなかった説明
+pub(super) fn layout_scene(
+    s: &System,
+    spec: &LoadSpec,
+    r: &LayoutReq,
+    loaded: Option<&Current>,
+    det: Option<&Value>,
+) -> Result<(lensbench_export::scene::Scene, Vec<String>), RpcErr> {
+    let sel = r.overlay();
+    if !sel.any() {
+        // 像面の検出器のセンサの外形（読んだときの検出器のブロックから。重ね描きでは構成ごとの検出器を引けないので描かない）
+        let mut notes = Vec::new();
+        let mut opt = r.scene_opts(s)?;
+        opt.sensor = crate::layout::sensor(det, &spec.lens_catalog, &mut notes);
+        return Ok((lensbench_export::scene::build(s, &opt)?, notes));
+    }
+    let (systems, notes) = overlaid(spec, &sel, loaded)?;
     let offset = if r.offset.is_empty() {
         [0.0; 3]
     } else {

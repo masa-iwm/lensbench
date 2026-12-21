@@ -56,12 +56,22 @@ impl Core {
         });
     }
 
-    /// 系のレポート（HTML）を書き出す（保存先を選ぶ）
-    pub(super) fn write_report(&mut self) {
-        let d = crate::files::FileDialog::new()
-            .add_filter("HTML", &["html"])
-            .set_file_name("report.html");
-        self.save_as(d, |c, p| {
+    /// 系のレポート（HTML）か系のまとめの Excel のブックを書き出す（保存先を選ぶ）
+    pub(super) fn write_report(&mut self, xlsx: bool) {
+        let d = if xlsx {
+            crate::files::FileDialog::new()
+                .add_filter("Excel", &["xlsx"])
+                .set_file_name("system.xlsx")
+        } else {
+            crate::files::FileDialog::new()
+                .add_filter("HTML", &["html"])
+                .set_file_name("report.html")
+        };
+        self.save_as(d, move |c, mut p| {
+            // 拡張子で HTML と Excel を分けるので、無ければ付ける（Linux の窓は補わない）
+            if p.extension().is_none() {
+                p.set_extension(if xlsx { "xlsx" } else { "html" });
+            }
             c.call(
                 Tag::Report,
                 Call::Report(Box::new(lensbench_engine::ReportReq {

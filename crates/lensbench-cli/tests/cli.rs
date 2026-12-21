@@ -497,6 +497,115 @@ fn report_writes_one_html() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// report の .xlsx: 系のまとめのブック。状態のある系は状態ごとの値と状態で変わる面の厚みのシート、値は全桁、
+/// 概要にレイアウトの図
+#[test]
+fn report_writes_xlsx_with_states() {
+    use std::io::Read as _;
+    let dir = std::env::temp_dir().join(format!("lensbench-report-xlsx-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("s.xlsx").display().to_string();
+    let (ok, out, err) = run(&[
+        "report",
+        "examples/projects/P17_zoom_three_groups.json",
+        "--glass-dir",
+        "tests/glass",
+        "-o",
+        &f,
+        "--date",
+        "2026-12-01",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["parts"], 3);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut read = |n: &str| {
+        let mut s = String::new();
+        z.by_name(n).unwrap().read_to_string(&mut s).unwrap();
+        s
+    };
+    let wb = read("xl/workbook.xml");
+    for n in [
+        "System summary",
+        "States",
+        "Surfaces",
+        "Lenses",
+        "Parts list",
+        "Cardinal points",
+        "Spot diagram",
+    ] {
+        assert!(wb.contains(&format!("name=\"{n}\"")), "{n}: {wb}");
+    }
+    // 図だけの解析（MTF・像面湾曲）は表が無いのでシートにしない
+    assert!(!wb.contains("name=\"MTF\""), "{wb}");
+    let sum = read("xl/worksheets/sheet1.xml");
+    assert!(sum.contains(">2026-12-01<") && sum.contains("<drawing r:id=\"rId1\"/>"));
+    // 有効焦点距離は全桁の値（HTML は 97.31868）
+    assert!(sum.contains("<v>97.318679983780"), "{sum}");
+    let st = read("xl/worksheets/sheet2.xml");
+    for t in [">wide<", ">mid<", ">tele<", ">Surface 3 Thickness [mm]<"] {
+        assert!(st.contains(t), "{t}: {st}");
+    }
+    assert!(st.contains("<v>40</v>") && st.contains("<v>42</v>") && st.contains("<v>45</v>"));
+    assert!(z.by_name("xl/media/image1.png").is_ok());
+    // 要約に、ほかのシートがどの状態の系か（状態を選ばなければ「none」）
+    assert!(sum.contains(">State<") && sum.contains(">none<"), "{sum}");
+    // 面の数が状態で違う（P6 の no L3）: 物体距離と、面の数がそろう状態どうしの面の行は残し、そろわない状態は 1 行で知らせる
+    let (ok, _, err) = run(&[
+        "report",
+        "examples/projects/P6_states_focus_group.json",
+        "--glass-dir",
+        "tests/glass",
+        "--state",
+        "near",
+        "-o",
+        &f,
+        "--no-analyses",
+    ]);
+    assert!(ok, "{err}");
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut read = |n: &str| {
+        let mut s = String::new();
+        z.by_name(n).unwrap().read_to_string(&mut s).unwrap();
+        s
+    };
+    let sum = read("xl/worksheets/sheet1.xml");
+    assert!(sum.contains(">State<") && sum.contains(">near<"), "{sum}");
+    let st = read("xl/worksheets/sheet2.xml");
+    for t in [
+        ">Object distance [mm]<",
+        "<v>100000.3</v>",
+        "<v>499.6</v>",
+        ">Surface 4 Thickness [mm]<",
+        ">The surfaces of no L3 are not compared: their number of surfaces differs from far<",
+    ] {
+        assert!(st.contains(t), "{t}: {st}");
+    }
+    // 状態の無い .zmx（構成 1 つ）は状態のシートを作らない
+    let (ok, _, err) = run(&[
+        "report",
+        ZMX,
+        "--glass-dir",
+        "tests/glass",
+        "-o",
+        &f,
+        "--no-analyses",
+    ]);
+    assert!(ok, "{err}");
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut wb = String::new();
+    z.by_name("xl/workbook.xml")
+        .unwrap()
+        .read_to_string(&mut wb)
+        .unwrap();
+    assert!(
+        !wb.contains("name=\"States\"") && wb.contains("name=\"Surfaces\""),
+        "{wb}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// drawing: 特注の要素の図面。カタログ品だけのプロジェクトは --catalog が無ければ描くものが無い
 #[test]
 fn drawing_skips_catalog_parts() {

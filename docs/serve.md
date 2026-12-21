@@ -115,7 +115,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `layout` | （下の節） | （下の節） |
 | `layout_export` | （下の節） | （下の節） |
 | `drawing` | `file`（`.html` は全部の図面を 1 つに、`.svg` は要素ごと）、`tolerance`（tolerance の JSON のオブジェクトか、そのファイル）・`catalog`（true でカタログ品も）・`elements`（描く要素の名前の並び）・`title`・`date` | `written`（書いたファイルの並び）・`elements`（`name`・`surfaces` [前, 後]・`part`）・`notes`。中身は CLI の `drawing`（[エクスポート](export.md)）と同じ。GUI の「要素の図面（ISO 10110）…」 |
-| `report` | `file`（エクスポートする .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く）・`analyses`（載せる図の解析の名前の並び、省略は `spot`・`mtf`・`field-curvature`）・`layout_notes`（`"labels,dims"`・`"all"` で注記つきのレイアウト図を足す） | `written`・`parts`（部品表の置いた品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[エクスポート](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
+| `report` | `file`（エクスポートする .html か .xlsx）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く）・`analyses`（載せる図の解析の名前の並び、省略は `spot`・`mtf`・`field-curvature`）・`layout_notes`（`"labels,dims"`・`"all"` で注記つきのレイアウト図を足す） | `written`・`parts`（部品表の置いた品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[エクスポート](export.md)）と同じ。.xlsx は状態ごとのシステムにも読み込んだ後の変更を当てる。GUI の「システムのレポート（HTML）…」「システムのまとめ（Excel）…」 |
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |

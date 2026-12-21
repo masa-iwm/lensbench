@@ -31,6 +31,8 @@ lensbench-step = { path = "../lensbench-step" }
 lensbench-formats = { path = "../lensbench-formats" }
 ndarray = "0.17"
 ndarray-npy = "0.11"
+# 書いた xlsx を読み直して確かめる
+zip = { version = "9", default-features = false, features = ["deflate"] }
 lensbench-project = { path = "../lensbench-project" }
 
 # 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）

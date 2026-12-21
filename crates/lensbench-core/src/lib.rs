@@ -85,6 +85,7 @@ pub mod usersource;
 pub mod usersurf;
 pub mod vfs;
 pub mod waves;
+pub mod zip;
 pub mod zpl;
 pub mod zpl_solve;
 

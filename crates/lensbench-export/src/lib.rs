@@ -1,4 +1,4 @@
-//! lensbench の書き出し: レイアウト（2D: SVG・PNG・DXF、3D: glTF・OBJ・STL・STEP）と追跡結果（CSV・JSON・npz）。
+//! lensbench の書き出し: レイアウト（2D: SVG・PNG・DXF、3D: glTF・OBJ・STL・STEP）と追跡結果（CSV・JSON・npz）、Excel のブック（xlsx）。
 //!
 //! レイアウトは [`scene::build`] で系から場面（玉の立体・鏡・面・光線）を作り、各形式の書き手に渡す。
 
@@ -15,6 +15,7 @@ pub mod scene;
 pub mod step;
 pub mod step_embed;
 pub mod table;
+pub mod xlsx;
 
 use std::path::Path;
 

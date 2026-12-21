@@ -2,6 +2,7 @@
 
 use serde_json::json;
 
+use lensbench_core::zip::*;
 use lensbench_export::table::*;
 
 /// 上限を小さくして zip64 の欄（大きさ・位置・数）を書かせ、npz の読み手で読み直す

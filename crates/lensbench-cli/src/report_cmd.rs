@@ -3,14 +3,14 @@
 use super::*;
 
 // `report` の引数と説明（main.rs を大きくしないようここに置く）
-/// Write a system report (HTML): prescription, lenses, catalog parts, cardinal points, layout and the main analyses
+/// Write a system report (HTML or Excel): prescription, lenses, catalog parts, cardinal points, layout and the main analyses
 ///
-/// One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses
+/// An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and the tables of the analyses. The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses
 #[derive(clap::Args)]
 pub(crate) struct ReportArgs {
     #[command(flatten)]
     pub(crate) c: Common,
-    /// HTML file to write
+    /// File to write (.html or .xlsx)
     #[arg(long, short, required = true)]
     out: PathBuf,
     /// Title (if omitted, the system name, otherwise the file name)
@@ -48,19 +48,26 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         no_analyses: a.no_analyses,
         analyses: a.analyses,
         layout_notes: a.layout_notes.unwrap_or_default(),
+        state: lensbench_engine::report::state_label(&r.sys, &spec),
     };
-    let rep = lensbench_engine::report::html(&r.sys, &placed, &o)?;
-    lensbench_core::vfs::write(&a.out, rep.html.as_bytes())
-        .map_err(|e| format!("{}: {e}", a.out.display()))?;
+    let (bytes, notes) = if lensbench_engine::report::is_xlsx(&a.out) {
+        let states = lensbench_engine::report::states_of(&spec);
+        let b = lensbench_engine::report::xlsx(&r.sys, &placed, &o, states)?;
+        (b.bytes, b.notes)
+    } else {
+        let rep = lensbench_engine::report::html(&r.sys, &placed, &o)?;
+        (rep.html.into_bytes(), rep.notes)
+    };
+    lensbench_core::vfs::write(&a.out, &bytes).map_err(|e| format!("{}: {e}", a.out.display()))?;
     if !c.json {
-        for n in &rep.notes {
+        for n in &notes {
             eprintln!("{}", lensbench_core::i18n::warning(n));
         }
     }
     Ok(json!({
         "written": a.out.display().to_string(),
         "parts": placed.len(),
-        "notes": rep.notes,
+        "notes": notes,
     }))
 }
 

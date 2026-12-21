@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// `report` の params: 書き出すファイル（.html）と題・日付・解析の図を省くか・載せる解析の図
+/// `report` の params: 書き出すファイル（.html か .xlsx）と題・日付・解析の図を省くか・載せる解析の図
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReportReq {
@@ -86,7 +86,7 @@ impl ReportReq {
     }
 }
 
-/// report: 読み込んだ系（読み込んだ後の変更の入ったもの）のレポートを HTML で書く。プロジェクトならカタログの玉の表も
+/// report: 読み込んだ系（読み込んだ後の変更の入ったもの）のレポートを HTML か Excel のブック（.xlsx）で書く。プロジェクトならカタログの玉の表も
 #[doc(hidden)]
 pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
     let path = sess.files.check_path(Path::new(&r.file), true)?;
@@ -99,14 +99,26 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         no_analyses: r.no_analyses,
         analyses: r.analyses.clone(),
         layout_notes: r.layout_notes.parse().map_err(RpcErr::params)?,
+        state: crate::report::state_label(&c.sys, &c.spec),
     };
-    let rep = crate::report::html(&c.sys, &placed, &o)?;
-    lensbench_core::vfs::write(&path, rep.html.as_bytes())
+    let (bytes, notes) = if crate::report::is_xlsx(&path) {
+        // 状態ごとの系にも読み込んだ後の変更を当てる（当てられなければ注意、読めなければ状態のシートを省いて注意）
+        let states = match crate::report::states_sel(&c.spec) {
+            Some(l) => super::layout::overlaid(&c.spec, &l, Some(&c)).map_err(|e| e.msg),
+            None => Ok((Vec::new(), Vec::new())),
+        };
+        let b = crate::report::xlsx(&c.sys, &placed, &o, states)?;
+        (b.bytes, b.notes)
+    } else {
+        let rep = crate::report::html(&c.sys, &placed, &o)?;
+        (rep.html.into_bytes(), rep.notes)
+    };
+    lensbench_core::vfs::write(&path, &bytes)
         .map_err(|e| RpcErr::app(format!("{}: {e}", path.display())))?;
     Ok(json!({
         "written": path.display().to_string(),
         "parts": placed.len(),
-        "notes": rep.notes,
+        "notes": notes,
     }))
 }
 

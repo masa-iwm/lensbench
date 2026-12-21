@@ -896,6 +896,43 @@ fn report_writes_html() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// report の .xlsx: 状態のあるプロジェクトは状態のシートつきのブック
+#[test]
+fn report_writes_xlsx() {
+    use std::io::Read as _;
+    let dir = std::env::temp_dir().join(format!("lensbench-report-xlsx-sv-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut sv = Server::start(&[]);
+    sv.call(
+        "load",
+        json!({
+            "file": Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json").display().to_string(),
+            "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
+        }),
+    );
+    let f = dir.join("s.xlsx");
+    let v = sv.call("report", json!({ "file": f.display().to_string() }));
+    assert_eq!(v["parts"], 3, "{v}");
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+    let mut wb = String::new();
+    z.by_name("xl/workbook.xml")
+        .unwrap()
+        .read_to_string(&mut wb)
+        .unwrap();
+    assert!(
+        wb.contains("name=\"States\"") && wb.contains("name=\"Surfaces\""),
+        "{wb}"
+    );
+    let mut st = String::new();
+    z.by_name("xl/worksheets/sheet2.xml")
+        .unwrap()
+        .read_to_string(&mut st)
+        .unwrap();
+    assert!(st.contains(">tele<") && st.contains("<v>45</v>"), "{st}");
+    sv.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// drawing: 特注の要素の図面（ISO 10110）。公差の設定はオブジェクトで、カタログ品は catalog のときだけ
 #[test]
 fn drawing_writes_sheets() {
