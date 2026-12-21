@@ -162,6 +162,7 @@ fn arms(
             eps: 1e-6 * rmax,
             hold: None,
             inner_fit: false,
+            slack: false,
         };
         let m = measure_on(&cx, geos, all)?;
         let Some((o, a, _, z0)) = m.axes else {

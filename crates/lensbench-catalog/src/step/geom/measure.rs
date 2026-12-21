@@ -4,6 +4,7 @@
 //! 利用者が足せる）、許容差（`*_COS`・`*_REL`・`*_MM`）は名前のある定数にまとめる
 
 mod seat;
+mod slack;
 mod wheel;
 use super::standards::{standards, Thread};
 use super::{
@@ -211,6 +212,9 @@ struct Ctx {
     /// 止め輪・セルの外径と素子の外周を受ける凸部を穴に読む（[`mech_part`]）。最大の円の軸にもほかの候補の軸にも
     /// 手がかりに合う穴が無いときの、最大の円の軸での測り直しだけ（[`measure`]）
     inner_fit: bool,
+    /// 保持径の手がかりに合う平行な穴で、軸のずれが [`slack::SLACK_MM`] 以下のもの（止めねじの側へ少しずらした座ぐり）を
+    /// 光軸と同じ軸の穴に読む（[`measure`]）
+    slack: bool,
 }
 
 impl Ctx {
@@ -267,6 +271,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         eps: 1e-6 * rmax,
         hold,
         inner_fit: false,
+        slack: false,
     };
     let first = measure_on(&cx, &geos, &all)?;
     let Some(h) = hold else {
@@ -325,7 +330,21 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         let rho = dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt();
         (dot(a, axis).abs() > PARALLEL_COS && rho <= rmax * (1.0 + SAME_REL)).then_some(rho)
     });
-    if let Some(m) = hold_axis(&cx, &geos, &all, par, h, &first)? {
+    let par_m = hold_axis(&cx, &geos, &all, par, h, &first)?;
+    let outer = |m: &Measure| m.frame.as_ref().map(|f| f.outer_diameter);
+    // 光軸から少しずれた、手がかりに合う座ぐり（[`Ctx::slack`]。薄いミラーマウントの、止めねじの側へずらした座ぐり）。
+    // 平行な穴の軸で測ると枠の外径が変わる（枠の外形が光軸と同じ軸でなくなる）か、合う平行な穴が無いときだけ
+    let mut sm = measure_on(&Ctx { slack: true, ..cx }, &geos, &all)?;
+    if fits(&sm) && par_m.as_ref().is_none_or(|p| outer(p) != outer(&first)) {
+        let say = "the bore fitting the element is off the axis by at most 0.5 mm (a pocket shifted toward the set screw), so it is read on the axis and the element is placed on the axis";
+        sm.note = if sm.note.is_empty() {
+            say.to_string()
+        } else {
+            format!("{}. {say}", sm.note)
+        };
+        return Ok(sm);
+    }
+    if let Some(m) = par_m {
         return Ok(m);
     }
     // 最大の円の軸で機構部品に読めた品（その軸に穴のあるマウント・ケージキューブ）は、直交する穴（キューブの横の
@@ -702,7 +721,7 @@ fn cyl_z(cx: &Ctx, g: &Geo, inward: bool) -> Vec<(f64, [f64; 2])> {
 fn cyl_z_of(cx: &Ctx, g: &Geo, inward: bool, spare: bool) -> Vec<(f64, [f64; 2])> {
     g.cyls
         .iter()
-        .filter(|f| f.inward == inward && f.spare == spare && cx.coax(f.c, f.axis))
+        .filter(|f| f.inward == inward && f.spare == spare && (cx.coax(f.c, f.axis) || cx.loose(f)))
         .filter_map(|f| {
             let (a, b) = f
                 .pts

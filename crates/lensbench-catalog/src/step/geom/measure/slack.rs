@@ -1,0 +1,62 @@
+//! 光軸から少しずれた、保持径の手がかりに合う座ぐりを光軸と同じ軸の穴に読む（[`Ctx::slack`]）
+use super::{hold_fits, Ctx, PARALLEL_COS};
+use crate::step::geom::{dot, unit, CylFace};
+
+/// 保持径の手がかりに合う穴が光軸から少しずれているとき、同じ軸の穴に読むずれの上限 [mm]（薄いミラーマウントの座ぐりは
+/// 止めねじの側へ 0.4 mm ずれている。素子は光軸に置く）
+pub(super) const SLACK_MM: f64 = 0.5;
+
+impl Ctx {
+    /// 穴の内壁 `f` が、手がかりに合い、光軸からのずれが [`SLACK_MM`] 以下の平行な穴か（[`Ctx::slack`]）
+    pub(super) fn loose(&self, f: &CylFace) -> bool {
+        let Some(h) = self.hold.filter(|_| self.slack && f.inward) else {
+            return false;
+        };
+        let d = 2.0 * f.r * self.k;
+        hold_fits(d, h)
+            && d > h
+            && unit(f.axis).is_some_and(|a| dot(a, self.axis).abs() > PARALLEL_COS)
+            && self.rho(f.c) * self.k <= SLACK_MM
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cx(slack: bool) -> Ctx {
+        Ctx {
+            o: [0.0; 3],
+            axis: [0.0, 0.0, 1.0],
+            rmax: 28.0,
+            k: 1.0,
+            round: |x| x,
+            eps: 3e-5,
+            hold: Some(50.8),
+            inner_fit: false,
+            slack,
+        }
+    }
+
+    fn bore(x: f64, r: f64) -> CylFace {
+        CylFace {
+            c: [x, 0.0, 0.0],
+            axis: [0.0, 0.0, -1.0],
+            r,
+            inward: true,
+            pts: vec![[x + r, 0.0, 0.0], [x + r, 0.0, 9.0]],
+            spare: false,
+        }
+    }
+
+    /// 薄いミラーマウントの座ぐり（Ø51.2、軸から 0.4 mm）は同じ軸に読む。0.5 mm より離れた穴、手がかりに合わない穴、
+    /// 素子より細い穴、slack でない測りでは読まない
+    #[test]
+    fn a_pocket_slightly_off_the_axis_is_on_the_axis() {
+        assert!(cx(true).loose(&bore(0.4, 25.6)));
+        assert!(!cx(true).loose(&bore(0.6, 25.6)));
+        assert!(!cx(true).loose(&bore(0.4, 28.0)));
+        assert!(!cx(true).loose(&bore(0.4, 25.2)));
+        assert!(!cx(false).loose(&bore(0.4, 25.6)));
+    }
+}

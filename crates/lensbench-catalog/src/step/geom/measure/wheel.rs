@@ -367,6 +367,7 @@ mod tests {
             eps: 5e-5,
             hold: Some(25.4),
             inner_fit: false,
+            slack: false,
         }
     }
 
