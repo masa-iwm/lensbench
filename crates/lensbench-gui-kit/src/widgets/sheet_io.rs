@@ -5,7 +5,8 @@ use egui::{RichText, Ui};
 
 use super::{Cell, Kind, Out, Sheet, SheetState};
 use crate::i18n::{tr, trf};
-use crate::table_io::{self, Grid, Plan};
+use crate::table_io::{self, Grid, Plan, Sep};
+use std::cell::RefCell;
 
 /// 表の部品を行き来の形に
 struct G<'a>(&'a dyn Sheet);
@@ -93,14 +94,15 @@ pub(super) fn copy_text(st: &SheetState, sh: &dyn Sheet, all: bool) -> Option<St
             0..=sh.rows() - 1,
             0..=sh.cols() - 1,
             true,
+            Sep::Tab,
         ));
     }
     let (r, c) = st.cur.filter(|x| x.0 < sh.rows())?;
     if !st.multi() {
-        return Some(table_io::copy(&g, r..=r, c..=c, false));
+        return Some(table_io::copy(&g, r..=r, c..=c, false, Sep::Tab));
     }
     let (rows, cols) = st.sel()?;
-    Some(table_io::copy(&g, rows, cols, false))
+    Some(table_io::copy(&g, rows, cols, false, Sep::Tab))
 }
 
 /// 表まるごとを見出しつきで写した字（Ctrl+A・Ctrl+C と同じ。表ごとの試験から使う）
@@ -195,6 +197,63 @@ pub(super) fn pending_ui(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: 
                 st.pending = Some(q);
             }
         }
+        st.active = true;
+    }
+}
+
+/// 表の CSV のファイルの頼み。表の部品はファイルの窓を持たないので、アプリが毎フレーム
+/// [`take_file_requests`] で受けて窓を出し、開いたファイルの中身を [`deliver_csv`] で返す
+#[derive(Debug, Clone, PartialEq)]
+pub enum FileReq {
+    /// 表まるごとを CSV で保存する（中身は頼んだときの表）
+    Save { text: String },
+    /// CSV を開いて表 id に貼る
+    Open { id: egui::Id },
+}
+
+thread_local! {
+    static REQS: RefCell<Vec<FileReq>> = const { RefCell::new(Vec::new()) };
+    static INBOX: RefCell<Vec<(egui::Id, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 表から出た CSV のファイルの頼み（受けたら消える）
+pub fn take_file_requests() -> Vec<FileReq> {
+    REQS.with(|r| std::mem::take(&mut *r.borrow_mut()))
+}
+
+/// 開いた CSV の中身を表 id に渡す（次にその表を描くとき、見出しつきの貼り付けと同じに当てる）
+pub fn deliver_csv(id: egui::Id, text: String) {
+    INBOX.with(|r| r.borrow_mut().push((id, text)));
+}
+
+/// 右クリックの「CSV で保存」「CSV を開く」を頼む
+pub(super) fn request(sh: &dyn Sheet, out: &Out) {
+    let req = if out.save_csv {
+        FileReq::Save {
+            text: table_io::csv_file(&G(sh)),
+        }
+    } else if let (true, Some(id)) = (out.open_csv, out.id) {
+        FileReq::Open { id }
+    } else {
+        return;
+    };
+    REQS.with(|r| r.borrow_mut().push(req));
+}
+
+/// 表 id に届いた CSV を、表の左上から見出しつきの貼り付けと同じに当てる
+pub(super) fn take_delivered(st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) {
+    let Some(id) = out.id else { return };
+    let got = INBOX.with(|r| {
+        let mut r = r.borrow_mut();
+        r.iter().position(|x| x.0 == id).map(|k| r.remove(k).1)
+    });
+    if let Some(text) = got {
+        let tsv = table_io::csv_to_tsv(&text);
+        let (cur, anchor) = (st.cur, st.anchor);
+        st.cur = Some((0, 0));
+        st.anchor = None;
+        paste(st, sh, out, &tsv);
+        (st.cur, st.anchor) = (cur, anchor);
         st.active = true;
     }
 }

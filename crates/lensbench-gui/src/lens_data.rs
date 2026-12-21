@@ -991,13 +991,18 @@ fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
     }
 }
 
-/// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）
-fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col]) -> String {
-    let lines: Vec<Vec<String>> = sel
-        .iter()
-        .filter_map(|&j| rows.get(j))
-        .map(|r| cols.iter().map(|c| c.edit_text(r)).collect())
-        .collect();
+/// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）。
+/// headers なら 1 行目に列の名前（パラメータは番号の名前。貼り戻すと列を名前で合わせる）
+fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool) -> String {
+    let mut lines: Vec<Vec<String>> = Vec::new();
+    if headers {
+        lines.push(cols.iter().map(|c| c.header(None)).collect());
+    }
+    lines.extend(
+        sel.iter()
+            .filter_map(|&j| rows.get(j))
+            .map(|r| cols.iter().map(|c| c.edit_text(r)).collect::<Vec<_>>()),
+    );
     table_io::write(&lines, Sep::Tab)
 }
 
@@ -1006,12 +1011,30 @@ fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col]) -> String {
 fn paste_acts(
     rows: &[Row],
     targets: &[usize],
+    all: &[usize],
     cols: &[Col],
     ci: usize,
     text: &str,
     ro: &dyn Fn(usize, Col) -> Option<String>,
 ) -> Vec<Act> {
-    let lines = table_io::read(text, Sep::Tab);
+    let mut lines = table_io::read(text, Sep::Tab);
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    // 1 行目が列の名前なら見出しつき（全部の面を写した字）: 列を名前で合わせ、行は今のセルに依らず最初の面から
+    let names: Vec<String> = cols.iter().map(|c| c.header(None)).collect();
+    let mut targets = targets;
+    let colmap: Vec<Option<Col>> = match table_io::header_columns(&names, &lines[0]) {
+        Some(m) => {
+            lines.remove(0);
+            targets = all;
+            m.into_iter().map(|c| c.map(|c| cols[c])).collect()
+        }
+        None => {
+            let w = lines.iter().map(Vec::len).max().unwrap_or(0);
+            (0..w).map(|k| cols.get(ci + k).copied()).collect()
+        }
+    };
     if lines.is_empty() {
         return Vec::new();
     }
@@ -1025,11 +1048,11 @@ fn paste_acts(
         // 種類の列を先に
         let order: Vec<(usize, &String)> = {
             let mut v: Vec<(usize, &String)> = cells.iter().enumerate().collect();
-            v.sort_by_key(|(k, _)| cols.get(ci + k) != Some(&Col::Type));
+            v.sort_by_key(|(k, _)| colmap.get(*k).copied().flatten() != Some(Col::Type));
             v
         };
         for (k, t) in order {
-            let Some(&col) = cols.get(ci + k) else {
+            let Some(col) = colmap.get(k).copied().flatten() else {
                 continue;
             };
             if ro(j, col).is_some() {

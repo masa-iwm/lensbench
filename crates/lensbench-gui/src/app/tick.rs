@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "table_files.rs"]
+mod table_files;
+
 impl App {
     /// 毎フレームの描かない処理。画面を描く前に呼ぶ（[`eframe::App::update`]）。Web 版で元のタブが裏に
     /// 回っている間は [`App::background`] からも呼ぶ
@@ -16,6 +19,7 @@ impl App {
         self.c.poll_open();
         self.c.poll_replay();
         self.c.poll_saves();
+        self.c.table_files();
         crate::files::flush_downloads();
         if crate::files::take_failed() {
             self.c.fail(tr("Could not open the file dialog (Linux needs zenity). You can also drop files onto the window"));

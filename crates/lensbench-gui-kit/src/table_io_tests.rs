@@ -75,15 +75,18 @@ fn full_digits() {
 #[test]
 fn copy_with_headers_adds_key() {
     let t = T::new(&[("a", "1"), ("b", "2")]);
-    assert_eq!(copy(&t, 0..=1, 1..=1, true), "Name\tValue\na\t1\nb\t2");
-    assert_eq!(copy(&t, 0..=0, 1..=2, false), "1\tro-a");
+    assert_eq!(
+        copy(&t, 0..=1, 1..=1, true, Sep::Tab),
+        "Name\tValue\na\t1\nb\t2"
+    );
+    assert_eq!(copy(&t, 0..=0, 1..=2, false, Sep::Tab), "1\tro-a");
 }
 
 /// 表まるごとを見出しつきで写して貼り戻すと何も書かない（変えられない列も誤りにしない）
 #[test]
 fn round_trip_writes_nothing() {
     let t = T::new(&[("a", "1.5"), ("b", "2")]);
-    let s = copy(&t, 0..=1, 0..=2, true);
+    let s = copy(&t, 0..=1, 0..=2, true, Sep::Tab);
     let p = plan(&t, &s, (0, 0), None);
     assert!(p.by_name);
     assert_eq!(p.writes, vec![]);
@@ -154,4 +157,16 @@ fn positional_and_fill() {
     let p = plan(&t, "7\n8\n", (2, 1), None);
     assert_eq!(p.writes, vec![(2, 1, "7".into())]);
     assert_eq!(p.problems.len(), 1);
+}
+
+/// CSV のファイルに書いて読み戻すと、見出しつきの貼り付けとして何も書かない
+#[test]
+fn csv_file_round_trip() {
+    let t = T::new(&[("a,1", "1.5"), ("b", "2")]);
+    let f = csv_file(&t);
+    assert!(f.starts_with('\u{feff}'));
+    assert_eq!(read(&f, Sep::Comma)[1][0], "a,1");
+    let p = plan(&t, &csv_to_tsv(&f), (0, 0), None);
+    assert!(p.by_name);
+    assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
 }

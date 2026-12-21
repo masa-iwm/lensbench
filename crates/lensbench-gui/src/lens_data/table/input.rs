@@ -89,7 +89,11 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             .filter(|&j| v.folded(j).is_none())
             .collect();
         if !sel.is_empty() {
-            ui.ctx().copy_text(copy_text(c.rows, &sel, &v.cols));
+            // 全部の面（Ctrl+A）を写すときは見出しつき（表計算で直して貼り戻すと列を名前で合わせる）
+            let all = v.keys.iter().filter(|&&j| v.folded(j).is_none()).count();
+            let headers = sel.len() > 1 && sel.len() == all;
+            ui.ctx()
+                .copy_text(copy_text(c.rows, &sel, &v.cols, headers));
         }
     }
     // Ctrl+Shift+V・右クリックの「挿入して貼り付け」は面を挿入して（右クリックは次のフレームの Paste まで覚える）
@@ -123,9 +127,16 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         .collect();
         let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
         // 貼り付けは 1 つの操作（元に戻すは 1 段）
+        let all: Vec<usize> = v
+            .keys
+            .iter()
+            .copied()
+            .filter(|&k| v.folded(k).is_none())
+            .collect();
         out.acts.extend(batch(paste_acts(
             c.rows,
             &targets,
+            &all,
             &v.cols,
             ci,
             &t,
@@ -410,9 +421,16 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         let fill = std::mem::take(&mut out.fill) && v.selected.len() > 1 && v.selected.contains(&j);
         if fill && !matches!(act, Some(Act::Refused(_))) {
             let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
+            let all: Vec<usize> = v
+                .keys
+                .iter()
+                .copied()
+                .filter(|&k| v.folded(k).is_none())
+                .collect();
             out.acts.extend(batch(paste_acts(
                 c.rows,
                 &v.selected,
+                &all,
                 &v.cols,
                 ci,
                 &text,

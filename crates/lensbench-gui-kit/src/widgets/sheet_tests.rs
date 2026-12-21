@@ -833,3 +833,19 @@ fn paste_lists_problems_first() {
     assert_eq!(rows.0[1][1], "9");
     assert_eq!(rows.0[0][1], "0.5");
 }
+
+/// 開いた CSV を表に渡すと、見出しつきの貼り付けと同じに名前の行へ書く
+#[test]
+fn delivered_csv_pastes_by_name() {
+    let mut b = Bench::new(2);
+    b.frame(vec![]);
+    deliver_csv(
+        egui::Id::unique("t"),
+        "\u{feff}Name,Value\r\nv1,\"7\"\r\n".into(),
+    );
+    b.frame(vec![]);
+    b.frame(vec![]);
+    assert_eq!(b.rows.0[1][1], "7");
+    assert_eq!(b.rows.0[0][1], "0.5");
+    assert!(take_file_requests().is_empty());
+}

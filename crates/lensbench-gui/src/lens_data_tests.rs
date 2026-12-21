@@ -456,7 +456,8 @@ fn copy_and_paste_rows_as_tab_separated_text() {
         },
     ];
     let cols = Col::all(8);
-    let t = copy_text(&rows, &[1, 2], &cols);
+    let all = [0, 1, 2, 3];
+    let t = copy_text(&rows, &[1, 2], &cols, false);
     let lines: Vec<&str> = t.lines().collect();
     assert_eq!(lines.len(), 2);
     assert!(
@@ -466,7 +467,15 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     );
     let ro = |_: usize, _: Col| None;
     // 1 行を別の行へ（Excel の \r\n も）: 違う値だけ変える
-    let acts = paste_acts(&rows, &[2], &cols, 0, &format!("{}\r\n", lines[0]), &ro);
+    let acts = paste_acts(
+        &rows,
+        &[2],
+        &all,
+        &cols,
+        0,
+        &format!("{}\r\n", lines[0]),
+        &ro,
+    );
     assert_eq!(acts.len(), 1);
     let Act::Fields { j: 2, fields } = &acts[0] else {
         panic!("{acts:?}")
@@ -474,12 +483,13 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     assert_eq!(fields.len(), 3, "{fields:?}"); // r・t・material
     assert_eq!(fields["material"], json!("N-BK7"));
     // 1 つの値を選んだ範囲の行の今の列に
-    let acts = paste_acts(&rows, &[1, 2], &cols, 3, "7", &ro);
+    let acts = paste_acts(&rows, &[1, 2], &all, &cols, 3, "7", &ro);
     assert_eq!(acts.len(), 2);
     // 種類を変えてからパラメータ（EVENASPH の r⁴）
     let acts = paste_acts(
         &rows,
         &[1],
+        &all,
         &[Col::Type, Col::Par(1), Col::Par(2)],
         0,
         "EVENASPH\t0\t1e-5",
@@ -500,9 +510,29 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     // 変えられないセルは飛ばす
     let no = |_: usize, _: Col| Some(String::from("x"));
     assert!(matches!(
-        paste_acts(&rows, &[1], &cols, 3, "7", &no)[0],
+        paste_acts(&rows, &[1], &all, &cols, 3, "7", &no)[0],
         Act::Refused(_)
     ));
+    // 全部の面を見出しつきで写して貼り戻すと何も変えない。列の並びを変えて一部の列だけ貼ると、名前の列に書く
+    let t = copy_text(&rows, &all, &cols, true);
+    assert!(t.starts_with(&format!("{}\t", tr("Type"))), "{t}");
+    assert!(paste_acts(&rows, &all, &all, &cols, 0, &t, &ro).is_empty());
+    // 見出しつきは今のセル（行 2）に依らず最初の面から当てる
+    let edited = format!(
+        "{}\t{}\n10\t\n5\t50\n40\t-60\n",
+        tr("Thickness"),
+        tr("Radius")
+    );
+    let acts = paste_acts(&rows, &[2], &all, &cols, 0, &edited, &ro);
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    let Act::Fields { j: 2, fields } = &acts[0] else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(
+        (fields.len(), &fields["r"]),
+        (1, &json!(-60.0)),
+        "{fields:?}"
+    );
     // 選択の範囲
     assert_eq!(selection(&[0, 1, 2, 3], Some(3), Some(1)), vec![1, 2, 3]);
     assert_eq!(selection(&[0, 1, 2, 3], None, Some(2)), vec![2]);

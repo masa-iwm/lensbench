@@ -241,4 +241,32 @@ mod tests {
         sh.remove(0..=1);
         assert_eq!((sh.rows(), sh.f.primary), (1, 1));
     }
+
+    /// 視野と波長の表まるごとを見出しつきで写して貼り戻すと何も書かない（全桁）。表計算で変えた値だけ書く
+    #[test]
+    fn copy_paste_back_keeps_values() {
+        use lensbench_gui_kit::widgets::sheet::{paste_plan, table_text};
+        let mut v = vec![FieldPt::y(0.0), FieldPt::y(1.0 / 3.0)];
+        let sh = FieldSheet {
+            fields: &mut v,
+            vig: true,
+            unit: "°",
+        };
+        let t = table_text(&sh);
+        assert!(t.contains(&format!("{}", 1.0 / 3.0)), "{t}");
+        let p = paste_plan(&sh, &t, (0, 0));
+        assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
+        let mut f = SysForm::of_combo(&lensbench_docedit::sys_doc::SysDoc::blank());
+        f.waves = [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec();
+        f.primary = 2;
+        let sh = WaveSheet { f: &mut f };
+        let t = table_text(&sh);
+        assert!(t.contains("0.4861327\t"), "{t}");
+        let p = paste_plan(&sh, &t, (0, 0));
+        assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
+        // 表計算は true を TRUE に変える: 同じ値と見る。変えた主波長だけ書く
+        let up = t.replace("true", "TRUE").replacen("false", "TRUE", 1);
+        let p = paste_plan(&sh, &up, (0, 0));
+        assert_eq!(p.writes, vec![(0, 2, "true".to_string())], "{p:?}");
+    }
 }

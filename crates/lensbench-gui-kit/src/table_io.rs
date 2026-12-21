@@ -132,12 +132,13 @@ pub trait Grid {
     }
 }
 
-/// 範囲を写す。headers なら 1 行目に列の名前を置き、名前の列が範囲の外なら左に足す
+/// 範囲を写す（sep で区切る）。headers なら 1 行目に列の名前を置き、名前の列が範囲の外なら左に足す
 pub fn copy(
     g: &dyn Grid,
     rows: RangeInclusive<usize>,
     cols: RangeInclusive<usize>,
     headers: bool,
+    sep: Sep,
 ) -> String {
     let mut cs: Vec<usize> = cols.collect();
     if headers {
@@ -152,7 +153,23 @@ pub fn copy(
     for r in rows.filter(|&r| r < g.rows()) {
         out.push(cs.iter().map(|&c| g.text(r, c)).collect());
     }
-    write(&out, Sep::Tab)
+    write(&out, sep)
+}
+
+/// 表まるごとを CSV のファイルの中身に（見出しつき。表計算が UTF-8 と読むよう頭に BOM を置く）
+pub fn csv_file(g: &dyn Grid) -> String {
+    if g.rows() == 0 || g.cols() == 0 {
+        return String::new();
+    }
+    format!(
+        "\u{feff}{}\n",
+        copy(g, 0..=g.rows() - 1, 0..=g.cols() - 1, true, Sep::Comma)
+    )
+}
+
+/// CSV の中身を貼り付けの字（タブ区切り）に
+pub fn csv_to_tsv(text: &str) -> String {
+    write(&read(text, Sep::Comma), Sep::Tab)
 }
 
 /// 書けない値 1 つ
@@ -189,9 +206,10 @@ fn norm(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-/// 1 行目が見出しか: 列の名前に合う欄が 2 つ以上（1 列の表は 1 つ）で、空でない欄の半分以上
-fn header_map(g: &dyn Grid, first: &[String]) -> Option<Vec<Option<usize>>> {
-    let names: Vec<String> = (0..g.cols()).map(|c| norm(&g.col_name(c))).collect();
+/// 1 行目が見出しか: 列の名前 names に合う欄が 2 つ以上（1 列の表は 1 つ）で、空でない欄の半分以上。
+/// 見出しなら欄ごとの列の番号（合わない欄は None）
+pub fn header_columns(names: &[String], first: &[String]) -> Option<Vec<Option<usize>>> {
+    let names: Vec<String> = names.iter().map(|n| norm(n)).collect();
     let mut used = vec![false; names.len()];
     let map: Vec<Option<usize>> = first
         .iter()
@@ -214,7 +232,12 @@ fn header_map(g: &dyn Grid, first: &[String]) -> Option<Vec<Option<usize>>> {
         .zip(&map)
         .filter(|(_, c)| c.is_some())
         .all(|(f, _)| f.trim().parse::<f64>().is_ok());
-    (hit >= g.cols().min(2) && hit > 0 && 2 * hit >= filled && !all_nums).then_some(map)
+    (hit >= names.len().min(2) && hit > 0 && 2 * hit >= filled && !all_nums).then_some(map)
+}
+
+fn header_map(g: &dyn Grid, first: &[String]) -> Option<Vec<Option<usize>>> {
+    let names: Vec<String> = (0..g.cols()).map(|c| g.col_name(c)).collect();
+    header_columns(&names, first)
 }
 
 /// 貼る文字 text を、今のセル at（選んだ範囲 sel）を元に当てる段取り

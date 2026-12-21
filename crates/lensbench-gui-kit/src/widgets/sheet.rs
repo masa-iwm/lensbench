@@ -370,6 +370,9 @@ struct Out {
     copy: bool,
     /// 表まるごとを見出しつきで写す
     copy_all: bool,
+    /// 表まるごとを CSV で保存する・CSV を開いて貼る（アプリが窓を出す）
+    save_csv: bool,
+    open_csv: bool,
     /// 表の見えている範囲（はみ出す文字を切る）
     view: Option<egui::Rect>,
     /// 描いた最初の行とその上端（見えていない今のセルの高さを求める）
@@ -498,6 +501,8 @@ pub fn show(
             ui.memory_mut(|mm| mm.surrender_focus(f));
         }
     }
+    io::take_delivered(st, sh, &mut out);
+    io::request(sh, &out);
     io::pending_ui(ui, st, sh, &mut out);
     let changed = apply(ui, st, sh, out);
     if let Some(t) = &st.note {
@@ -988,6 +993,20 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
         out.copy_all = true;
         ui.close();
     }
+    if ui.button(tr("Save table as CSV…")).clicked() {
+        out.save_csv = true;
+        ui.close();
+    }
+    if ui
+        .button(tr("Load CSV…"))
+        .on_hover_text(tr(
+            "Rows and columns are matched by name, as when pasting with headings",
+        ))
+        .clicked()
+    {
+        out.open_csv = true;
+        ui.close();
+    }
     let ins = sh.can_insert();
     if ins
         && ui
@@ -1266,7 +1285,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
 #[path = "sheet_io.rs"]
 mod io;
 use io::{copy_text, paste};
-pub use io::{kind_check, paste_plan, table_text};
+pub use io::{deliver_csv, kind_check, paste_plan, table_text, take_file_requests, FileReq};
 
 #[path = "sheet_keys.rs"]
 mod keys;
