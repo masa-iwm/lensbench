@@ -39,6 +39,8 @@ pub(super) struct DocPanels {
     pub(super) sys_tables: crate::coat_defs::SysTables,
     /// 系の設定の窓が描く文書の写しと、作ったときの文書の版（版が進めば正から作り直す）
     pub(super) sys_doc: Option<(u64, lensbench_docedit::sys_doc::SysDoc)>,
+    /// 系のまとめの並び（プロジェクトの `design.report`。None はアプリの既定、[`super::report_ui`]）
+    pub(super) report: Option<lensbench_project::report_layout::ReportLayout>,
 }
 
 impl Default for DocPanels {
@@ -55,6 +57,7 @@ impl Default for DocPanels {
             zoom: Default::default(),
             sys_tables: Default::default(),
             sys_doc: None,
+            report: None,
         }
     }
 }

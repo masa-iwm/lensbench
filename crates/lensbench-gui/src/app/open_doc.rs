@@ -50,7 +50,8 @@ impl Core {
                     &[&name, &e],
                 ));
             }
-            // パネルの設定は開けてから（開けなければ前のファイルの設定のまま）
+            // パネルの設定は開けてから（開けなければ前のファイルの設定のまま）。並びは文書の物なので前の文書から持ち越さない
+            self.d.p.report = None;
             if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }

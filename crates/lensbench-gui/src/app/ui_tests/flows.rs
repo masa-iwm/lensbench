@@ -18,6 +18,7 @@ mod file_menu;
 mod new_fields;
 mod panels;
 mod perf;
+mod report_order;
 mod selection;
 mod tables;
 

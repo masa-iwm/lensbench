@@ -27,6 +27,7 @@ mod cond_bar;
 mod open_doc;
 mod panels;
 mod record;
+mod report_ui;
 mod result;
 mod save_as;
 mod sel_sync;
@@ -128,6 +129,8 @@ pub(crate) struct Settings {
     /// 計測を表示する（下の行に 1 フレームの時間、解析のパネルに計算と変更から結果までの時間）
     pub show_timing: bool,
     pub scripts: crate::scripts::ScriptSet,
+    /// 系のまとめの既定の並び（並びの JSON の字、空は同梱の並び。並びの無い文書が使う、[`report_ui`]）
+    pub report_order: String,
 }
 
 impl Settings {
@@ -184,6 +187,7 @@ impl Default for Settings {
             max_memory: String::new(),
             show_timing: false,
             scripts: Default::default(),
+            report_order: String::new(),
         }
     }
 }
@@ -462,6 +466,9 @@ impl Core {
         if let Some(p) = self.d.p.zoom.saved() {
             v.insert("zoom".into(), p);
         }
+        if let Some(l) = &self.d.p.report {
+            v.insert("report".into(), l.to_value());
+        }
         if v.is_empty() {
             Value::Null
         } else {
@@ -482,6 +489,12 @@ impl Core {
         }
         if let Some(p) = v.get("zoom") {
             self.d.p.zoom.restore(p);
+        }
+        if let Some(p) = v.get("report") {
+            match report_ui::parse(p) {
+                Ok(l) => self.d.p.report = Some(l),
+                Err(e) => self.fail(format!("design.report: {e}")),
+            }
         }
     }
 

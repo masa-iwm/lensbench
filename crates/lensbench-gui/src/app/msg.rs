@@ -26,6 +26,8 @@ pub(super) enum Msg {
     Report,
     /// 系のまとめを Excel のブックに書き出す
     ReportExcel,
+    /// 系のまとめの並びの窓を開く
+    ReportOrder,
     /// 要素の図面（ISO 10110）を書き出す
     Drawing,
     /// 熱の構成を作って .zmx に書き出す窓を開く
@@ -402,6 +404,7 @@ impl App {
             Msg::WriteZmx => self.c.write_zmx(),
             Msg::Report => self.c.write_report(false),
             Msg::ReportExcel => self.c.write_report(true),
+            Msg::ReportOrder => self.c.open_report_layout(),
             Msg::Drawing => self.c.write_drawings(),
             Msg::MakeThermal => self.c.open_thermal(),
             Msg::Save(as_new) => self.c.save(as_new),

@@ -103,6 +103,11 @@ impl App {
             Msg::ReportExcel,
         );
         push(
+            tr("Report order…").into(),
+            "report order layout sections sheets excel customize",
+            Msg::ReportOrder,
+        );
+        push(
             tr("Element drawings (ISO 10110)…").into(),
             "drawing iso 10110 element asphere print",
             Msg::Drawing,
@@ -527,6 +532,16 @@ impl App {
             {
                 ui.close();
                 *cmd = Some(Msg::ReportExcel);
+            }
+            if ui
+                .button(tr("Report order…"))
+                .on_hover_text(tr(
+                    "Choose and order the sections of the system report and the sheets of the Excel workbook, for this document or as the app default",
+                ))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::ReportOrder);
             }
             if ui
                 .add_enabled(

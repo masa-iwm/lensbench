@@ -93,6 +93,31 @@ impl Core {
             }
             ui.separator();
             if ui
+                .add_enabled(
+                    lensbench_engine::report::check_analysis(&cfg.cmd).is_ok(),
+                    egui::Button::new(tr("Add to the system report")),
+                )
+                .on_hover_text(tr(
+                    "Add this analysis with these settings to the report order of this document (File > Report order…)",
+                ))
+                .clicked()
+            {
+                ui.close();
+                match settings_json(cfg, self.cutoff())
+                    .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
+                {
+                    Ok(Value::Object(params)) => {
+                        self.add_report_item(lensbench_project::report_layout::ReportItem::Analysis {
+                            name: cfg.cmd.clone(),
+                            params,
+                            title: String::new(),
+                        })
+                    }
+                    Ok(_) => self.fail(tr("The settings must be a JSON object")),
+                    Err(e) => self.fail(e),
+                }
+            }
+            if ui
                 .button(tr("Save the settings to a file…"))
                 .on_hover_text(tr(
                     "JSON with the analysis settings; the CLI reads it with --params-file",

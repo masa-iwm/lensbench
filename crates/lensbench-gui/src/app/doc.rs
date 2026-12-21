@@ -13,6 +13,8 @@ pub(super) struct Doc {
     pub(super) p: DocPanels,
     /// 熱の構成を作って書き出す窓（開いていれば）
     pub(super) thermal: Option<thermal_ui::ThermalDlg>,
+    /// 系のまとめの並びの窓（開いていれば）
+    pub(super) report_dlg: Option<report_ui::ReportDlg>,
     /// 答えを待っている「はい・いいえ」の確かめ（[`Core::ask`]）
     pub(super) ask: Option<ask::Ask>,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
@@ -125,6 +127,7 @@ impl Doc {
             lay,
             p: Default::default(),
             thermal: None,
+            report_dlg: None,
             ask: None,
             missing_glass: None,
             ses,

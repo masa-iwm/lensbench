@@ -111,6 +111,7 @@ impl Rec {
             | Msg::WriteZmx
             | Msg::Report
             | Msg::ReportExcel
+            | Msg::ReportOrder
             | Msg::Drawing
             | Msg::MakeThermal
             | Msg::Save(_)

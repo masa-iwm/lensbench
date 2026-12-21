@@ -72,10 +72,12 @@ impl Core {
             if p.extension().is_none() {
                 p.set_extension(if xlsx { "xlsx" } else { "html" });
             }
+            let layout = Some(c.report_layout_to_write());
             c.call(
                 Tag::Report,
                 Call::Report(Box::new(lensbench_engine::ReportReq {
                     file: p.display().to_string(),
+                    layout,
                     ..Default::default()
                 })),
             )

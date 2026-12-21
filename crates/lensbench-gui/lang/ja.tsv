@@ -2785,3 +2785,29 @@ save the CSV as UTF-8	CSV は UTF-8 で保存してください
 Conditions	条件
 Pin: keep this panel's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、このパネルの視野と波長を持つ
 Pin the field and wavelength	視野と波長を留める
+Report order…	レポートの並び…
+Report order	レポートの並び
+Choose and order the sections of the system report and the sheets of the Excel workbook, for this document or as the app default	システムのレポートの節と Excel のブックのシートを選んで並べます（この文書の並びか、アプリのデフォルト）
+Order of the sections of the system report (sheets of the Excel workbook). The order of the document is saved in the project and comes first; documents without one use the app default	システムのレポートの節（Excel のブックのシート）の並び。文書の並びはプロジェクトに保存され、こちらが優先です。並びの無い文書はアプリのデフォルトを使います
+This document	この文書
+App default	アプリのデフォルト
+This document has its own order.	この文書には独自の並びがあります。
+Use the app default	アプリのデフォルトを使う
+Remove the order of this document	この文書の並びを外します
+This document uses the app default.	この文書はアプリのデフォルトを使っています。
+Customize for this document	この文書用に変える
+Reset to the built-in order	同梱の並びに戻す
+Heading (empty: the analysis title)	見出し（空なら解析の名前）
+(default settings)	（デフォルトの設定）
+Settings changed from the defaults (JSON, the same as the CLI --params-file)	デフォルトから変える設定（JSON、CLI の --params-file と同じ）
+The settings must be a JSON object	設定は JSON のオブジェクトにしてください
+Add a section	節を追加
+Import…	インポート…
+Read the order from a JSON file (the same as the CLI report --layout)	並びを JSON のファイルから読みます（CLI の report --layout と同じ）
+Write the order to a JSON file (the same as the CLI report --layout)	並びを JSON のファイルに書きます（CLI の report --layout と同じ）
+Loaded the report order from {}	{} からレポートの並びを読みました
+Added {} to the report order of this document	この文書のレポートの並びに {} を追加しました
+Add to the system report	システムのレポートに追加
+Add this analysis with these settings to the report order of this document (File > Report order…)	この解析をこの設定のまま、この文書のレポートの並びに追加します（ファイル > レポートの並び…）
+The app default report order can't be used ({}); the built-in order is written	アプリのデフォルトのレポートの並びが使えません（{}）。同梱の並びで書きます
+The app default order can't be used: {}	アプリのデフォルトの並びが使えません: {}
