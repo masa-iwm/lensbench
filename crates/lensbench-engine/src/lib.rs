@@ -29,5 +29,6 @@ pub use session::{
     global, init_global, note_panic, range_system, AnalyzeReq, Answer, Arrays, Bin, BrowseReq,
     CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data, DrawingReq, Files,
     GetReq, GuiErr, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, PluginInput,
-    PluginReq, PluginValue, ReportReq, Request, Scope, SearchReq, Session, ThermalReq, TraceReq,
+    PluginReq, PluginValue, ReportReq, Request, Scope, SearchReq, Session, StepReq, ThermalReq,
+    TraceReq,
 };

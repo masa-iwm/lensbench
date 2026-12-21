@@ -5,12 +5,15 @@
 //!   feature `mesh`（既定で有効）。外すか `--cfg lensbench_no_mesh` で組むと
 //!   [`detail::details`] は None（詳しい形は描かない）
 //! - 取る・置き場（[`Store`]）・アップロード（ネイティブだけ）
+//! - [`measure_cached`] はキャッシュにある STEP を測る（ネイティブと Web 版。serve の `cad_step` の Web 版はこれだけ）
 //! - [`cache`] は取った STEP のキャッシュのフォルダ・ファイルの名前（ネイティブと Web 版）
 //! - [`coat_remote`] は膜のモデルを置き場から取る口（ネイティブだけ）
 
 pub mod cache;
 pub mod detail;
+mod found;
 pub use cache::{cached_step, cad_cache_dir, cad_cache_find, cad_cache_path, set_cad_cache_dir};
+pub use found::{measure_cached, CadStep, Source};
 #[cfg(not(target_arch = "wasm32"))]
 mod fetch;
 #[cfg(not(target_arch = "wasm32"))]

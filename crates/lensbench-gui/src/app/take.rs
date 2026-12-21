@@ -408,9 +408,12 @@ impl Core {
                 return None;
             }
             // 下書きの Worker の分（tick で受け取る）
-            Tag::Preview | Tag::LensPreview(_) | Tag::Folders | Tag::CadMeasure | Tag::OpenDoc => {
-                return None
-            }
+            Tag::Preview
+            | Tag::LensPreview(_)
+            | Tag::Folders
+            | Tag::CadStep
+            | Tag::CatalogStep
+            | Tag::OpenDoc => return None,
             // 先頭で受け取る（ここには来ない）
             Tag::PopupDoc => return None,
             Tag::Focus => {

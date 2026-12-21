@@ -167,8 +167,56 @@ fn step_is_fetched_once_and_cached() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["cached"], true, "{v}");
+    // Web 版の cad_step の測り（キャッシュから、取りに行かない）はネイティブで取った結果と同じ
+    let before = hits.load(Ordering::SeqCst);
+    let item = lensbench_project::UserCatalog::load(&cat).unwrap().items["CP-A"].clone();
+    let m = lensbench_cad::measure_cached(&cache, "CP-A", &item)
+        .unwrap()
+        .to_json();
+    for k in ["path", "measured", "notes", "cached", "source"] {
+        assert_eq!(m[k], a2[k], "{k}");
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), before, "取りに行かない");
+    let none = lensbench_project::UserCatalog::load(&cat).unwrap().items["CP-D"].clone();
+    assert!(lensbench_cad::measure_cached(&cache, "CP-D", &none).is_err());
+    step_is_measured_like_the_cli(&dir);
     detail_is_drawn(&dir, &cat, &cache);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// serve の catalog_step は CLI の catalog-step --json と同じ結果。読めないファイルは error
+fn step_is_measured_like_the_cli(dir: &std::path::Path) {
+    let step = dir.join("p.step");
+    let bad = dir.join("missing.step");
+    let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .args(["catalog-step", "--json"])
+        .arg(&step)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let cli: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let sess = lensbench_engine::Session::new();
+    let v = sess
+        .call(
+            "catalog_step",
+            &json!({ "files": [step.to_str().unwrap(), bad.to_str().unwrap()] }),
+            None,
+        )
+        .unwrap();
+    assert_eq!(v["files"][0], cli["files"][0], "{v}");
+    assert_eq!(v["files"][0]["frame"]["outline"], "square", "{v}");
+    assert!(v["files"][1]["error"].is_string(), "{v}");
+    // GUI は結果を測った値の型に読み戻す
+    let s: lensbench_catalog::step::StepSize =
+        serde_json::from_value(v["files"][0].clone()).unwrap();
+    assert!(s.mech, "{s:?}");
+    for p in [
+        json!({}),
+        json!({ "files": ["a.step"], "fold": true }),
+        json!({ "files": ["a.step"], "hold": -1 }),
+    ] {
+        assert!(sess.call("catalog_step", &p, None).is_err(), "{p}");
+    }
 }
 
 /// 詳しい形: キャッシュに STEP のある品を置き、layout --mech-detail で STL・STEP に取った STEP の形を書く

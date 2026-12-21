@@ -548,7 +548,7 @@ pub mod views;
 use args::{known_keys, opt_f64, opt_usize, str_list};
 pub use catalog::range_system;
 pub use catalog::{
-    BrowseReq, CadStepReq, CatalogAddReq, CatalogEditReq, CatalogFillReq, SearchReq,
+    BrowseReq, CadStepReq, CatalogAddReq, CatalogEditReq, CatalogFillReq, SearchReq, StepReq,
 };
 use hist::{change_label, config_only, history_json, snap_was_load, summary, CONFIG_KEY};
 use layout::{configs, layout, layout_export, layout_with};
@@ -1093,10 +1093,12 @@ impl Session {
             Request::CatalogItems { catalog } => catalog::catalog_items(sess, catalog),
             Request::CatalogEdit(r) => catalog::catalog_edit(sess, r),
             Request::CatalogFill(r) => catalog::catalog_fill(sess, r),
+            Request::CadStep(r) => catalog::cad_step(sess, r),
+            Request::CatalogStep(r) => catalog::catalog_step(sess, r),
             r => {
                 let m = r.method();
                 Err(RpcErr::params(format!(
-                    "{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit or catalog_fill"
+                    "{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit, catalog_fill, cad_step or catalog_step"
                 )))
             }
         };

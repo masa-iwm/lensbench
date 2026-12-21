@@ -1124,29 +1124,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         } => {
             let v: Vec<Value> = files
                 .iter()
-                .map(|f| {
-                    let r = lensbench_core::vfs::read(f)
-                        .map_err(lensbench_core::Error::io_at(f.display()))
-                        .and_then(|b| {
-                            let text = String::from_utf8_lossy(&b);
-                            match (fold, hold) {
-                                (true, Some(h)) => {
-                                    lensbench_catalog::step::read_step_fold(&text, h)
-                                }
-                                _ => lensbench_catalog::step::read_step(&text, hold),
-                            }
-                        });
-                    match r {
-                        Ok(s) => {
-                            let mut v = serde_json::to_value(&s).unwrap_or(Value::Null);
-                            v["file"] = json!(f.display().to_string());
-                            v
-                        }
-                        Err(e) => {
-                            json!({ "file": f.display().to_string(), "error": String::from(e) })
-                        }
-                    }
-                })
+                .map(|f| lensbench_engine::browse::step_size(f, hold, fold))
                 .collect();
             let bad = v.iter().filter(|x| x.get("error").is_some()).count();
             if bad > 0 {

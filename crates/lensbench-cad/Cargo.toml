@@ -23,6 +23,7 @@ lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-export = { path = "../lensbench-export" }
 # 置き場の STEP（gzip）を展開する（ネイティブと Web 版）
 flate2 = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 
 # 取った STEP を読んで三角形にする（Web 版でも）。--cfg lensbench_no_mesh では組まない
 [target.'cfg(not(lensbench_no_mesh))'.dependencies]
@@ -36,4 +37,3 @@ truck-meshalgo = { version = "0.4", optional = true, default-features = false, f
 # （cmake と C で組む。Windows は MSVC、mingw でも組める）
 ureq = { version = "3.6", features = ["platform-verifier"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
-serde_json = { version = "1", features = ["preserve_order"] }

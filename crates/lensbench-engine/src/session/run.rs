@@ -244,6 +244,8 @@ pub(super) fn run(
         Request::CatalogFill(r) => catalog::catalog_fill(sess, &r)?,
         // 品の詳しい形の STEP を 1 件取ってキャッシュに置き、簡易外形と比べる（CLI の cad-step）
         Request::CadStep(r) => catalog::cad_step(sess, &r)?,
+        // STEP のファイルを測る（CLI の catalog-step）
+        Request::CatalogStep(r) => catalog::catalog_step(sess, &r)?,
     };
     Ok((Answer::Json(v), Vec::new()))
 }

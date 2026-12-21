@@ -504,6 +504,10 @@ pub(crate) struct FillWin {
     read: Option<(String, PageRead)>,
     /// 測った STEP（ファイルと結果）
     step: Option<(String, Result<StepSize, String>)>,
+    /// 頼む STEP の測り（serve の `catalog_step` の params）
+    step_call: Option<Value>,
+    /// 返事を待っている STEP のファイル（品を替える [`FillWin::start`] で消える。別の品・前のファイルの返事は捨てる）
+    step_wait: Option<String>,
     /// 枠付きの品の枠と、その出どころ（step・page）
     frame: Option<(MechSpec, &'static str)>,
     /// 枠も保存する
@@ -649,7 +653,7 @@ impl FillWin {
         self.read = Some((url, r));
     }
 
-    /// STEP を測って、空の欄に入れる
+    /// STEP を測るよう頼む（下書きの Worker の serve の `catalog_step`。結果は [`FillWin::stepped`]）
     #[cfg(not(target_arch = "wasm32"))]
     fn take_step(&mut self, path: PathBuf) {
         let name = path.display().to_string();
@@ -657,17 +661,34 @@ impl FillWin {
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
-        let res = if ext == "step" || ext == "stp" {
-            // STEP の文字は ASCII（見出しのファイル名などに Latin-1 の文字が混じることがある）
-            lensbench_core::vfs::read(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|b| {
-                    lensbench_catalog::step::read_step(&String::from_utf8_lossy(&b), None)
-                        .map_err(String::from)
-                })
+        if ext == "step" || ext == "stp" {
+            self.step_call = Some(serde_json::json!({ "files": [&name] }));
+            self.step_wait = Some(name);
+            self.step = None;
         } else {
-            Err(tr("Not a STEP file (.step, .stp)").to_string())
-        };
+            self.step = Some((name, Err(tr("Not a STEP file (.step, .stp)").to_string())));
+        }
+    }
+
+    /// 頼む `catalog_step` の params（毎フレーム呼ぶ）
+    pub(crate) fn take_step_call(&mut self) -> Option<Value> {
+        self.step_call.take()
+    }
+
+    /// `catalog_step` の結果: 測った値を空の欄に入れる
+    pub(crate) fn stepped(&mut self, params: &Value, r: Result<&Value, &str>) {
+        let name = params["files"][0].as_str().unwrap_or_default().to_string();
+        if self.step_wait.as_deref() != Some(name.as_str()) {
+            return;
+        }
+        self.step_wait = None;
+        let res = r.map_err(lensbench_core::i18n::tr).and_then(|v| {
+            let f = &v["files"][0];
+            match f["error"].as_str() {
+                Some(e) => Err(lensbench_core::i18n::tr(e)),
+                None => serde_json::from_value::<StepSize>(f.clone()).map_err(|e| e.to_string()),
+            }
+        });
         // ガラスの無い機構部品の STEP は、ガラスの厚さ・径にならない
         let res = res.and_then(|s| {
             if s.mech {
@@ -916,6 +937,12 @@ impl FillWin {
                 ui.label(format!("{}: {}  →  {v}", f.label, f.raw));
             }
         }
+        if let Some(name) = &self.step_wait {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(trf("Measuring the STEP ({})…", &[name]));
+            });
+        }
         if let Some((name, res)) = &self.step {
             ui.label(RichText::new(trf("STEP ({})", &[name])).strong());
             match res {
@@ -1092,6 +1119,32 @@ mod tests {
         w.take_page("u".into(), "Access denied");
         assert_eq!(w.thickness, "2");
         assert!(w.read.as_ref().unwrap().1.found.is_empty());
+    }
+
+    /// 測った STEP の返事（serve の catalog_step）は、頼んだファイルの分だけ欄に入れる。品を替えた後・別のファイルの
+    /// 返事は捨てる
+    #[test]
+    fn step_reply_fills_only_the_asked_item() {
+        let reply = |t: f64| {
+            json!({ "files": [{ "file": "a.step", "thickness": t, "diameter": 25.0, "unit_mm": 1.0,
+                "note": "", "frame": null, "merged": false, "mech": false, "retaining_rings": [] }] })
+        };
+        let ask = json!({ "files": ["a.step"] });
+        let mut w = FillWin::default();
+        w.start(row(&["thickness"]));
+        w.take_step("a.step".into());
+        assert_eq!(w.take_step_call(), Some(ask.clone()));
+        // 別のファイルの返事は捨てる
+        w.stepped(&json!({ "files": ["b.step"] }), Ok(&reply(9.0)));
+        assert!(w.thickness.is_empty() && w.step_wait.is_some());
+        w.stepped(&ask, Ok(&reply(3.0)));
+        assert_eq!((w.thickness.as_str(), w.from), ("3", "step"));
+        assert!(w.step_wait.is_none());
+        // 品を替えた後に届いた前の品の返事は捨てる
+        w.take_step("a.step".into());
+        w.start(row(&["thickness"]));
+        w.stepped(&ask, Ok(&reply(4.0)));
+        assert!(w.thickness.is_empty() && w.step.is_none());
     }
 
     #[test]

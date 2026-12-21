@@ -183,7 +183,8 @@ impl App {
             let (_, params, r) = d.first();
             match (&d.tag, r) {
                 (Tag::Folders, Ok(v)) => self.c.take_folders(params, v),
-                (Tag::CadMeasure, r) => self.c.browser.cad.measured(params, r.map_err(|e| &**e)),
+                (Tag::CadStep, r) => self.c.browser.cad.answered(params, r.map_err(|e| &**e)),
+                (Tag::CatalogStep, r) => self.c.p.fill.stepped(params, r.map_err(|e| &**e)),
                 // 読めないファイルは系の読み込みの方で誤りを出す
                 (Tag::OpenDoc, r) => {
                     if let Some(f) = params["file"].as_str() {
@@ -203,9 +204,12 @@ impl App {
                 _ => {}
             }
         }
-        // 取った品の STEP と簡易外形の照合（Web 版。品の載ったカタログは下書きの Worker が持つ）
-        for p in self.c.browser.cad.take_measure() {
-            self.c.draft(Tag::CadMeasure, p);
+        // 品の STEP の取得と簡易外形との照合、未完の品を補う窓の STEP の測り（下書きの Worker の serve の口）
+        for p in self.c.browser.cad.take_calls() {
+            self.c.draft(Tag::CadStep, p);
+        }
+        if let Some(p) = self.c.p.fill.take_step_call() {
+            self.c.draft(Tag::CatalogStep, p);
         }
         // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから
         let settle = super::timing::SETTLE;

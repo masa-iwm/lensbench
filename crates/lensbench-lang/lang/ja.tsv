@@ -1451,7 +1451,7 @@ stop what must be optimize, tolerance or swap	stop の what は optimize・toler
 load needs file	load には file が必要です
 beam_path must be a string (the BS path, e.g. "TR")	beam_path は文字列にしてください（BS の経路、例 "TR"）
 the BS path has too few letters	BS の経路の文字が足りません
-{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit or catalog_fill	{m} は glasses・lenses・catalog_search・catalog_items・catalog_edit・catalog_fill のどれかにしてください
+{m} must be glasses, lenses, catalog_search, catalog_items, catalog_edit, catalog_fill, cad_step or catalog_step	{m} は glasses・lenses・catalog_search・catalog_items・catalog_edit・catalog_fill・cad_step・catalog_step のどれかにしてください
 {what} must be a list of strings	{what} は文字列の並びにしてください
 {k} must be an integer 0 or more	{k} は 0 以上の整数にしてください
 {k} must be a number	{k} は数にしてください
@@ -1490,8 +1490,12 @@ item {name} already exists (replace it with replace: true)	項目 {name} はも�
 no item {name}	項目 {name} はありません
 empty rename name	rename の名前が空です
 item {to} already exists	項目 {to} はもうあります
-getting STEP files is not available in the web version	STEP の取得は Web 版では使えません
 cad_step needs {k}	cad_step には {k} が必要です
+catalog_step files must be strings	catalog_step の files は文字列の並びにします
+catalog_step needs files	catalog_step には files が必要です
+catalog_step hold must be a positive number	catalog_step の hold は正の数にします
+catalog_step fold needs hold	catalog_step の fold には hold が必要です
+the STEP of {name} is not in the cache	{name} の STEP はキャッシュにありません
 no item {name} in {}	{} に項目 {name} がありません
 {e} (product page: {})	{e}（製品ページ: {}）
 catalog_fill needs {k}	catalog_fill には {k} が必要です

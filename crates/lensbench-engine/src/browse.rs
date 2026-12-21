@@ -842,3 +842,27 @@ fn user_lens_summary(
         .map(|x| x.system)?;
     system_summary(&s, f64::NAN)
 }
+
+/// STEP のファイルを測る（CLI の `catalog-step`、serve の `catalog_step`）。`hold` は保つ素子の径の目安 [mm]、
+/// `fold` は光軸を折る部品として測る（`hold` が要る）。測った値（[`lensbench_catalog::step::StepSize`]）に `file` を
+/// 足したもの。読めなければ `file` と `error`
+pub fn step_size(file: &std::path::Path, hold: Option<f64>, fold: bool) -> Value {
+    let r = vfs::read(file)
+        .map_err(lensbench_core::Error::io_at(file.display()))
+        .and_then(|b| {
+            // STEP の文字は ASCII（見出しのファイル名などに Latin-1 の文字が混じることがある）
+            let text = String::from_utf8_lossy(&b);
+            match (fold, hold) {
+                (true, Some(h)) => lensbench_catalog::step::read_step_fold(&text, h),
+                _ => lensbench_catalog::step::read_step(&text, hold),
+            }
+        });
+    match r {
+        Ok(s) => {
+            let mut v = serde_json::to_value(&s).unwrap_or(Value::Null);
+            v["file"] = json!(file.display().to_string());
+            v
+        }
+        Err(e) => json!({ "file": file.display().to_string(), "error": String::from(e) }),
+    }
+}

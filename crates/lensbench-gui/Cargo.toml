@@ -37,7 +37,6 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-lensbench-formats = { path = "../lensbench-formats" }
 # カタログの仕様の条件・単位
 lensbench-project = { path = "../lensbench-project" }
 lensbench-catalog = { path = "../lensbench-catalog" }
@@ -133,6 +132,8 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"], optio
 winresource = "0.1"
 
 [dev-dependencies]
+# .zmx を組合せで開く試験が、読み込んだ系と比べる
+lensbench-formats = { path = "../lensbench-formats" }
 # 画面の振る舞いのテスト。窓も GPU も使わず、AccessKit の木でボタンを探して押す
 egui_kittest = { version = "0.38", features = ["eframe"] }
 # Web 版の書き出しのメニューの形式を書き出しの側と突き合わせる

@@ -43,6 +43,7 @@ pub const METHODS: &[&str] = &[
     "catalog_edit",
     "catalog_fill",
     "cad_step",
+    "catalog_step",
     "analysis_args",
     "plugin",
     "layout",

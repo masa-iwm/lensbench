@@ -1265,7 +1265,6 @@ impl Browser {
                         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
                     }
                     link_button(ui, &r.url);
-                    self.cad.poll();
                     self.cad.ui(ui, r);
                 });
             });

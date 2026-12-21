@@ -35,6 +35,10 @@ fn parsed_requests_survive_serde() {
                     "diameter": [10, 20], "spec": { "thickness": 3.0 } }),
         ),
         ("cad_step", json!({ "catalog": "c.json", "item": "X" })),
+        (
+            "catalog_step",
+            json!({ "files": ["a.step"], "hold": 25.4, "fold": true }),
+        ),
         ("surface", json!({ "surface": 3 })),
         ("analysis_args", json!({ "cmd": "spot" })),
         ("save_project", json!({ "path": "p.json" })),

@@ -109,6 +109,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `catalog_edit` | `catalog`、`name`、`rename`・`description`・`delete: true`・`vendor`（どれか） | 項目の名前の変更・説明の変更・削除。結果は `catalog_items` と同じ |
 | `catalog_fill` | （下の節） | （下の節） |
 | `cad_step` | （下の節） | （下の節） |
+| `catalog_step` | `files`（測る STEP のファイルの並び）、`hold`（部品が保つ光学素子の径の目安 mm、省略可）、`fold`（true で光軸を折る部品として測る。`hold` が要る） | `files`（ファイルごとに CLI の `catalog-step --json` と同じ測った値に `file`。読めないファイルは `file` と `error`）。GUI の未完の品を補うウィンドウの「STEP を測る」 |
 | `plugin` | `name`、`config`（数・文字列・数の並び）、`inputs`（JSON の数の並び、入れ子で多次元）か bin | プラグインを 1 回呼ぶ。システムの要るもの（spot・mtf など）には読み込んだシステム（`set`・`edit` の後）とコーティングを渡す。出力は bin（`<f8`・`<c16`・`|b1`、形つき）、数 1 つの出力は `values` にも入れる。コーティングの注意（同じ名前のコーティングのどれを使ったかなど）は `warnings` |
 | `trace` | `px`・`py`（bin か JSON の並び）、`field`（1 始まり）か `hx`・`hy`、`wave`、`last`、`global` | `rays`・`ok`・`hx`・`hy`・`wave`・`last`、bin に `x y z l m n opl`（<f8）・`err vig`（<i4） |
 | `layout` | （下の節） | （下の節） |
@@ -200,7 +201,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `cad_step`
 
 - params: `catalog`（ユーザーカタログ）、`item`、`cache`（省略可。キャッシュのフォルダ。省略で CLI の cad-step と同じデフォルトの場所。`--root` のときはその中だけ）
-- result: 品の STEP を 1 件だけ取ってキャッシュに置く（キャッシュ → 共有の保管場所 → `cad.step` の配布元の順。保管場所は docs/project-file.md）。結果は `item`・`url`・`path`（キャッシュのファイル）・`cached`・`source`（`cache`・`store`（共有の保管場所から）・`vendor`・`vendor_uploaded`（配布元から取り保管場所にも上げた））・`store_notes`（保管場所を読めない・上げられない理由）・`measured`（catalog-step と同じ測った値）・`notes`（簡易外形の長さ・外径・外形の形との食い違い。空なら合う）。取れなければエラー（品ページの URL を添える）。Web 版では使えない
+- result: 品の STEP を 1 件だけ取ってキャッシュに置く（キャッシュ → 共有の保管場所 → `cad.step` の配布元の順。保管場所は docs/project-file.md）。結果は `item`・`url`・`path`（キャッシュのファイル）・`cached`・`source`（`cache`・`store`（共有の保管場所から）・`vendor`・`vendor_uploaded`（配布元から取り保管場所にも上げた））・`store_notes`（保管場所を読めない・上げられない理由）・`measured`（catalog-step と同じ測った値）・`notes`（簡易外形の長さ・外径・外形の形との食い違い。空なら合う）。取れなければエラー（品ページの URL を添える）。Web 版は取りに行かず、キャッシュ（`/cad`）にある STEP を測るだけ（GUI が共有の保管場所から取ってキャッシュに入れる）。無ければエラー
 
 #### `layout`
 

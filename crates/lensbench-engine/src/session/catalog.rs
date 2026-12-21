@@ -400,6 +400,58 @@ impl CadStepReq {
     }
 }
 
+/// `catalog_step` の params: 測る STEP のファイル `files`（並び）、保つ素子の径の目安 `hold` [mm]、光軸を折る部品として
+/// 測るか `fold`（`hold` が要る）。CLI の `catalog-step` と同じ
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StepReq {
+    pub files: Vec<String>,
+    pub hold: Option<f64>,
+    pub fold: bool,
+}
+
+impl StepReq {
+    pub(super) fn parse(p: &Value) -> Result<StepReq, RpcErr> {
+        let files: Vec<String> = match &p["files"] {
+            Value::Array(a) => a
+                .iter()
+                .map(|f| f.as_str().map(str::to_string))
+                .collect::<Option<_>>()
+                .ok_or_else(|| RpcErr::params("catalog_step files must be strings"))?,
+            _ => Vec::new(),
+        };
+        if files.is_empty() {
+            return Err(RpcErr::params("catalog_step needs files"));
+        }
+        let hold = match &p["hold"] {
+            Value::Null => None,
+            v => Some(
+                v.as_f64()
+                    .filter(|d| d.is_finite() && *d > 0.0)
+                    .ok_or_else(|| RpcErr::params("catalog_step hold must be a positive number"))?,
+            ),
+        };
+        let fold = p["fold"].as_bool().unwrap_or(false);
+        if fold && hold.is_none() {
+            return Err(RpcErr::params("catalog_step fold needs hold"));
+        }
+        Ok(StepReq { files, hold, fold })
+    }
+}
+
+/// `catalog_step` → {files: [ファイルごとの測った値か error]}（CLI の `catalog-step --json` と同じ）
+pub(super) fn catalog_step(sess: &Session, r: &StepReq) -> Result<Value, RpcErr> {
+    let v: Vec<Value> = r
+        .files
+        .iter()
+        .map(|f| match sess.files.check_path(Path::new(f), false) {
+            Ok(p) => crate::browse::step_size(&p, r.hold, r.fold),
+            // 読ませないファイルも、ほかのファイルと同じくファイルごとの誤り
+            Err(e) => json!({ "file": f, "error": e.msg }),
+        })
+        .collect();
+    Ok(json!({ "files": v }))
+}
+
 /// params の k の文字列（前後の空白を除いて空でないこと）
 fn need_str(method: &str, p: &Value, k: &str) -> Result<String, RpcErr> {
     p[k].as_str()
@@ -415,41 +467,34 @@ fn need_str(method: &str, p: &Value, k: &str) -> Result<String, RpcErr> {
         })
 }
 
-/// `cad_step` → {item, url, path, cached, measured, notes}。取れなければ誤りで、品ページの URL を添える
+/// `cad_step` → {item, url, path, cached, measured, notes}。取れなければ誤りで、品ページの URL を添える。
+/// Web 版は取りに行けない（画面が置き場から取ってキャッシュの `/cad` に入れる）ので、キャッシュにある STEP を測るだけ
 pub(super) fn cad_step(sess: &Session, r: &CadStepReq) -> Result<Value, RpcErr> {
+    let src = sess.files.check_path(Path::new(&r.catalog), false)?;
+    let name = r.item.as_str();
+    let cat = lensbench_project::UserCatalog::load(&src)?;
+    let it = cat
+        .items
+        .get(name)
+        .ok_or_else(|| RpcErr::app(format!("no item {name} in {}", src.display())))?;
+    let dir = match &r.cache {
+        Some(d) => sess.files.check_path(Path::new(d), true)?,
+        // 既定の場所も --root の中でなければ書かない
+        None => sess
+            .files
+            .check_path(&lensbench_cad::cad_cache_dir(), true)?,
+    };
     #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (sess, r);
-        Err(RpcErr::app(
-            "getting STEP files is not available in the web version",
-        ))
-    }
+    let r = lensbench_cad::measure_cached(&dir, name, it);
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let src = sess.files.check_path(Path::new(&r.catalog), false)?;
-        let name = r.item.as_str();
-        let cat = lensbench_project::UserCatalog::load(&src)?;
-        let it = cat
-            .items
-            .get(name)
-            .ok_or_else(|| RpcErr::app(format!("no item {name} in {}", src.display())))?;
-        let dir = match &r.cache {
-            Some(d) => sess.files.check_path(Path::new(d), true)?,
-            // 既定の場所も --root の中でなければ書かない
-            None => sess
-                .files
-                .check_path(&lensbench_cad::default_cache_dir(), true)?,
-        };
-        lensbench_cad::fetch_item(&dir, name, it)
-            .map(|r| r.to_json())
-            .map_err(|e| {
-                if it.url.is_empty() {
-                    RpcErr::app(e)
-                } else {
-                    RpcErr::app(format!("{e} (product page: {})", it.url))
-                }
-            })
-    }
+    let r = lensbench_cad::fetch_item(&dir, name, it);
+    r.map(|r| r.to_json()).map_err(|e| {
+        if it.url.is_empty() {
+            RpcErr::app(e)
+        } else {
+            RpcErr::app(format!("{e} (product page: {})", it.url))
+        }
+    })
 }
 
 /// `catalog_fill` の params: カタログ `catalog` の未完の品 `item` に `thickness`・`diameter`（数か [幅, 高さ]、mm）を

@@ -1,42 +1,27 @@
 //! カタログの品の詳しい形（公式の STEP）を 1 件だけ取る。
 //!
 //! 品の一覧で選んだ品に `cad.step` があれば「詳しい形（STEP）を取る」ボタンを出し、押したときにその 1 ファイルだけを
-//! 裏のスレッドで取る（serve の `cad_step` と同じ [`lensbench_cad`]）。キャッシュは設定のフォルダの `cad`。
-//! 取れたら簡易外形との食い違いを示し、取れなければ品ページのリンクを出す（表示は簡易外形のまま）。
+//! 下書きの Worker の serve の `cad_step` で取る（画面は計算・取得のクレートを呼ばない）。キャッシュは設定のフォルダの
+//! `cad`。取れたら簡易外形との食い違いを示し、取れなければ品ページのリンクを出す（表示は簡易外形のまま）。
 //! Web 版は配布元からは取れない（CORS）。共有の置き場（[`set_web_store`]、同じサイトの口）があればそこから取り、
-//! 置き場（vfs）の `/cad` に入れる（計算の Web Worker にも写り、詳しい形の描画に使う）。
+//! 置き場（vfs）の `/cad` に入れてから `cad_step` で測る（計算の Web Worker にも写り、詳しい形の描画に使う）。
 
 use egui::{RichText, Ui};
 #[cfg(target_arch = "wasm32")]
 use lensbench_core::LockExt;
 use serde_json::Value;
-use std::collections::HashMap;
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
 
 use crate::catalog::LensRow;
 use lensbench_gui_kit::i18n::{tr, trf};
 
-/// キャッシュのフォルダ（設定のフォルダの `cad`）
+/// キャッシュのフォルダを設定のフォルダの `cad` に決める（起動時に 1 回。無ければ CLI と同じ既定の場所）。
+/// 系を開くとき（詳しい形の描画）と `cad_step` は同じキャッシュを見る
 #[cfg(not(target_arch = "wasm32"))]
-static CAD_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-/// キャッシュのフォルダを決める（起動時に 1 回。無ければ CLI と同じ既定の場所）
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn set_cad_dir(settings_dir: Option<PathBuf>) {
+pub(crate) fn set_cad_dir(settings_dir: Option<std::path::PathBuf>) {
     if let Some(d) = settings_dir {
-        let _ = CAD_DIR.set(d.join("cad"));
-        // 系を開くときも同じキャッシュを見る（詳しい形の描画）
         lensbench_cad::set_cad_cache_dir(d.join("cad"));
     }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn cad_dir() -> PathBuf {
-    CAD_DIR
-        .get()
-        .cloned()
-        .unwrap_or_else(lensbench_cad::default_cache_dir)
 }
 
 /// Web 版の共有の置き場の URL（例 `/cad`。別の入口が [`crate::set_web_cad_store`] で決める）
@@ -53,16 +38,11 @@ fn web_store() -> Option<String> {
     WEB_STORE.lock_ok().clone()
 }
 
-/// Web 版: 置き場から品の STEP を取って vfs に入れる。簡易外形との照合は、品の載ったカタログを持つ下書きの Worker
-/// で行う（画面はメーカーのデータを持たない）。返すのはその要求（[`measure_call`]）の引数。
-/// step は品の `cad.step`（一覧の行にある。キャッシュのファイル名に使う）
+/// Web 版: 置き場から品の STEP を取って vfs のキャッシュに入れる（キャッシュにあれば取らない）。簡易外形との照合は、
+/// 品の載ったカタログを持つ下書きの Worker の `cad_step` で行う（画面はメーカーのデータを持たない）。
+/// 置き場から取ったら true。step は品の `cad.step`（一覧の行にある。キャッシュのファイル名に使う）
 #[cfg(target_arch = "wasm32")]
-async fn web_fetch(
-    store: String,
-    catalog: String,
-    name: String,
-    step: String,
-) -> Result<Value, String> {
+async fn web_fetch(store: String, name: String, step: String) -> Result<bool, String> {
     use js_sys::{Function, Promise, Reflect};
     use lensbench_cad::{cad_cache_dir, cad_cache_find, cad_cache_path};
     use wasm_bindgen::JsCast;
@@ -124,47 +104,7 @@ async fn web_fetch(
         lensbench_core::vfs::write(&path, lensbench_cad::detail::gzip(&b))
             .map_err(|e| e.to_string())?;
     }
-    let path = path.display().to_string();
-    Ok(serde_json::json!({
-        "catalog": catalog,
-        "item": name,
-        "path": path,
-        "base": {
-            "item": name,
-            "url": step,
-            "path": path,
-            "cached": cached,
-            "source": if cached { "cache" } else { "store" },
-            "store_notes": [],
-        },
-    }))
-}
-
-/// 下書きの Worker の `cad_measure` {catalog, item, path, base}: 置き場に入れた STEP（gzip）を品の簡易外形と照らし、
-/// base に measured・notes を足して serve の `cad_step` と同じ形の結果にする
-pub(crate) fn measure_call(p: &Value) -> Result<Value, String> {
-    let s = |k: &str| {
-        p[k].as_str()
-            .ok_or_else(|| format!("cad_measure needs {k}"))
-    };
-    let (catalog, name, path) = (s("catalog")?, s("item")?, s("path")?);
-    let cat = lensbench_project::UserCatalog::load(std::path::Path::new(catalog))
-        .map_err(|e| e.to_string())?;
-    let it = cat
-        .items
-        .get(name)
-        .ok_or_else(|| trf("{} has no item {}", &[&catalog, &name]))?;
-    let text = lensbench_cad::detail::gunzip(
-        lensbench_core::vfs::read(path).map_err(|e| format!("{path}: {e}"))?,
-        512 << 20,
-    )?;
-    let (measured, notes) = lensbench_cad::detail::measure(it, &text);
-    let mut v = p["base"].clone();
-    v["measured"] = measured
-        .and_then(|m| serde_json::to_value(m).ok())
-        .unwrap_or(Value::Null);
-    v["notes"] = serde_json::json!(notes);
-    Ok(v)
+    Ok(!cached)
 }
 
 /// 品の取得の状態
@@ -180,19 +120,17 @@ pub(crate) enum CadState {
 #[derive(Default)]
 pub(crate) struct CadFetcher {
     pub state: HashMap<(String, String), CadState>,
-    rx: Option<std::sync::mpsc::Receiver<((String, String), Msg)>>,
-    tx: Option<std::sync::mpsc::Sender<((String, String), Msg)>>,
-    /// 下書きの Worker に頼む照合（[`measure_call`] の引数、Web 版）。[`CadFetcher::take_measure`] で出す
-    measure: Vec<Value>,
+    /// 下書きの Worker に頼む `cad_step` の params。[`CadFetcher::take_calls`] で出す
+    calls: Vec<Value>,
+    /// 置き場から取ってキャッシュに入れた品（Web 版。`cad_step` はキャッシュから測るので、結果の source を直す）
+    from_store: HashSet<(String, String)>,
+    /// Web 版: 置き場から取り終えた品（取れなければ理由）
+    #[cfg(target_arch = "wasm32")]
+    fetched: Fetched,
 }
 
-/// 裏の取得から届くもの
-enum Msg {
-    State(CadState),
-    /// 取り終えた。照合を下書きの Worker に頼む（Web 版）
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    Measure(Value),
-}
+#[cfg(target_arch = "wasm32")]
+type Fetched = std::sync::Arc<std::sync::Mutex<Vec<((String, String), Result<bool, String>)>>>;
 
 /// 行の品のカタログのファイルと名前（lensbench 形式のカタログの品だけ）
 fn key_of(r: &LensRow) -> Option<(String, String)> {
@@ -202,91 +140,72 @@ fn key_of(r: &LensRow) -> Option<(String, String)> {
     ))
 }
 
+/// 品の `cad_step` の params
+fn call_of((catalog, item): &(String, String)) -> Value {
+    serde_json::json!({ "catalog": catalog, "item": item })
+}
+
 impl CadFetcher {
-    /// 終わった取得の結果を受け取る
-    pub(crate) fn poll(&mut self) {
-        if let Some(rx) = &self.rx {
-            while let Ok((k, m)) = rx.try_recv() {
-                match m {
-                    Msg::State(s) => {
-                        self.state.insert(k, s);
+    /// 下書きの Worker に頼む `cad_step` の params。毎フレーム呼ぶ（Web 版は置き場から取り終えた品の分も）
+    pub(crate) fn take_calls(&mut self) -> Vec<Value> {
+        #[cfg(target_arch = "wasm32")]
+        for (key, r) in std::mem::take(&mut *self.fetched.lock_ok()) {
+            match r {
+                Ok(stored) => {
+                    if stored {
+                        self.from_store.insert(key.clone());
                     }
-                    Msg::Measure(p) => self.measure.push(p),
+                    self.calls.push(call_of(&key));
+                }
+                Err(e) => {
+                    self.state.insert(key, CadState::Failed(e));
                 }
             }
         }
+        std::mem::take(&mut self.calls)
     }
 
-    /// 下書きの Worker に頼む照合（`cad_measure` の引数）。毎フレーム呼ぶ
-    pub(crate) fn take_measure(&mut self) -> Vec<Value> {
-        self.poll();
-        std::mem::take(&mut self.measure)
-    }
-
-    /// 照合の結果（下書きの Worker の `cad_measure`）を受け取る
-    pub(crate) fn measured(&mut self, params: &Value, r: Result<&Value, &str>) {
+    /// `cad_step` の結果（下書きの Worker）を受け取る
+    pub(crate) fn answered(&mut self, params: &Value, r: Result<&Value, &str>) {
         let (Some(c), Some(n)) = (params["catalog"].as_str(), params["item"].as_str()) else {
             return;
         };
+        let key = (c.to_string(), n.to_string());
         let s = match r {
-            Ok(v) => CadState::Done(v.clone()),
+            Ok(v) => {
+                let mut v = v.clone();
+                if self.from_store.remove(&key) {
+                    v["source"] = Value::from("store");
+                }
+                CadState::Done(v)
+            }
             Err(e) => CadState::Failed(e.to_string()),
         };
-        self.state.insert((c.to_string(), n.to_string()), s);
+        self.state.insert(key, s);
     }
 
-    /// 選んだ品の 1 件だけを裏で取る（Web 版は置き場から非同期に）
+    /// 選んだ品の 1 件だけを取る（Web 版は先に置き場から非同期に取ってキャッシュに入れる）
     /// step は品の `cad.step`
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
     fn start(&mut self, ctx: &egui::Context, key: (String, String), step: String) {
         if matches!(self.state.get(&key), Some(CadState::Pending)) {
             return;
         }
-        if self.tx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel();
-            self.tx = Some(tx);
-            self.rx = Some(rx);
-        }
-        let tx = self.tx.clone().unwrap();
         self.state.insert(key.clone(), CadState::Pending);
-        let ctx = ctx.clone();
-        let done = move |key, r: Result<Value, String>| {
-            let m = match r {
-                // Web 版は取り終えたら照合へ（結果はまだ Pending のまま）
-                Ok(v) if cfg!(target_arch = "wasm32") => Msg::Measure(v),
-                Ok(v) => Msg::State(CadState::Done(v)),
-                Err(e) => Msg::State(CadState::Failed(e)),
-            };
-            let _ = tx.send((key, m));
-            ctx.request_repaint();
-        };
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = step;
-            let dir = cad_dir();
-            std::thread::spawn(move || {
-                let r = lensbench_project::UserCatalog::load(std::path::Path::new(&key.0))
-                    .map_err(|e| e.to_string())
-                    .and_then(|cat| {
-                        let it = cat
-                            .items
-                            .get(&key.1)
-                            .ok_or_else(|| trf("{} has no item {}", &[&key.0, &key.1]))?;
-                        lensbench_cad::fetch_item(&dir, &key.1, it)
-                            .map(|r| r.to_json())
-                            .map_err(String::from)
-                    });
-                done(key, r);
-            });
-        }
+        self.calls.push(call_of(&key));
         #[cfg(target_arch = "wasm32")]
         {
             let Some(store) = web_store() else {
-                done(key, Err(tr("No store is set").to_string()));
+                self.state
+                    .insert(key, CadState::Failed(tr("No store is set").to_string()));
                 return;
             };
+            let (out, ctx) = (self.fetched.clone(), ctx.clone());
             wasm_bindgen_futures::spawn_local(async move {
-                let r = web_fetch(store, key.0.clone(), key.1.clone(), step).await;
-                done(key, r);
+                let r = web_fetch(store, key.1.clone(), step).await;
+                out.lock_ok().push((key, r));
+                ctx.request_repaint();
             });
         }
     }

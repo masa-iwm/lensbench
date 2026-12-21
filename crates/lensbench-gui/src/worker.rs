@@ -83,8 +83,10 @@ pub(crate) enum Tag {
     Refresh,
     /// カタログのフォルダの様子（下書きの folders。AGF の名前・見つからないフォルダ）
     Folders,
-    /// 取った品の STEP と簡易外形の照合（下書きの cad_measure、Web 版）
-    CadMeasure,
+    /// 品の STEP を取って簡易外形と照らす（serve の cad_step。Web 版は置き場から取ってキャッシュに入れた後）
+    CadStep,
+    /// 選んだ STEP のファイルを測る（serve の catalog_step、未完の品を補う窓）
+    CatalogStep,
     /// 開くプロジェクトの .json の gui・blocks を見る（下書きの doc_peek）
     OpenDoc,
     /// Web 版: 解析のパネルを出した別の窓に写す系を書き出す（serve の save。別の窓はそれを読んで自分で計算する）
@@ -155,7 +157,8 @@ impl Tag {
             Tag::Tolerance => "tolerance",
             Tag::Zoom => "zoom",
             Tag::Folders => "folders",
-            Tag::CadMeasure => "cad_measure",
+            Tag::CadStep => "cad_step",
+            Tag::CatalogStep => "catalog_step",
             Tag::OpenDoc => "doc_peek",
             Tag::PopupDoc => "save",
             Tag::Follow => "doc_get",
@@ -229,9 +232,13 @@ impl Tag {
         Call::from_json(m, &params).unwrap_or_else(|_| Call::json(m, params))
     }
 
-    /// 長い計算（ネイティブは別のスレッドで回し、[`Worker::busy_core`]・[`Worker::busy_short`] に数えない）
+    /// 長い計算（ネイティブは別のスレッドで回し、[`Worker::busy_core`]・[`Worker::busy_short`] に数えない）。
+    /// 下書きの Worker の `cad_step`（配布元から大きい STEP を取る）も、図の下書きとカタログの一覧を待たせない
     pub(crate) fn long(&self) -> bool {
-        matches!(self, Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom)
+        matches!(
+            self,
+            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::CadStep
+        )
     }
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
@@ -566,7 +573,9 @@ fn preview_call(
         | Call::CatalogSearch(_)
         | Call::CatalogItems { .. }
         | Call::CatalogEdit(_)
-        | Call::CatalogFill(_)) => sess
+        | Call::CatalogFill(_)
+        | Call::CadStep(_)
+        | Call::CatalogStep(_)) => sess
             .catalog(c)
             .map(|v| (Answer::Json(v), Vec::new()))
             .map_err(Into::into),
@@ -578,9 +587,6 @@ fn preview_json(m: &str, p: &Value, _: Option<usize>) -> Result<(Value, Arrays),
     match m {
         // カタログのフォルダの様子（Web 版の画面はメーカーのデータを持たないので、こちらで調べる）
         "folders" => Ok((folders(p), Vec::new())),
-        "cad_measure" => crate::cad_fetch::measure_call(p)
-            .map(|v| (v, Vec::new()))
-            .map_err(Into::into),
         // 開くファイルが組合せを同梱しているか（画面のスレッドで丸ごと読まない）
         "doc_peek" => doc_peek(p).map(|v| (v, Vec::new())).map_err(Into::into),
         _ => Err(format!("{m} is not available for drafts").into()),
@@ -764,7 +770,7 @@ impl Worker {
         &self.engine
     }
 
-    /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_measure`・`doc_peek` だけを受ける。serve の系・順番待ちとは
+    /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_step`・`catalog_step`・`doc_peek` だけを受ける。serve の系・順番待ちとは
     /// 別に回すので、解析を回している間も図とカタログが出る）
     pub(crate) fn preview(
         engine: (Engine, u64),
@@ -822,7 +828,8 @@ impl Worker {
                     })
                     .expect("cannot start the computation thread");
             };
-            let long = cancels.then(|| {
+            // 長い要求のスレッドは本体の Worker と、下書きの Worker（品の STEP の取得）に
+            let long = (cancels || !matches!(kind, Kind::Main)).then(|| {
                 let (tx, jobs) = channel::<Job>();
                 // 長い要求は解析の中断の印を使わない（止めるのは stop）
                 let r = Runner {

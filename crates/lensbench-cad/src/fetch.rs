@@ -9,6 +9,7 @@
 //! 置き場を見て、配布元から取った STEP は置き場にも上げる。置き場の鍵はキャッシュのファイル名
 //! （`<品>-<URL のハッシュ>.step`）。`cad.step` の URL の無い品も、置き場に上げてあれば取れる。
 //! 口は `GET <url>/<鍵>`（無ければ 404）と `PUT <url>/<鍵>`（本文は STEP）だけ。
+use crate::found::{CadStep, Source, MAX_STEP};
 use lensbench_core::LockExt;
 use lensbench_project::UserItem;
 use std::io::Read;
@@ -16,8 +17,6 @@ use std::path::{Path, PathBuf};
 
 /// 置き場とやりとりする本文の大きさの上限（受け口の上限と同じ。STEP は gzip で約 1/4 になる）
 const MAX_BYTES: u64 = 64 << 20;
-/// STEP（展開したもの）の大きさの上限。配布元の STEP には 100 MB を超えるものがある
-const MAX_STEP: u64 = 512 << 20;
 
 /// キャッシュのフォルダ（[`crate::cache::cad_cache_dir`]。GUI は設定のフォルダの `cad` に決める）
 pub fn default_cache_dir() -> PathBuf {
@@ -27,63 +26,6 @@ pub fn default_cache_dir() -> PathBuf {
 /// キャッシュのファイル（[`crate::cache::cad_cache_path`]）
 pub fn cache_path(dir: &Path, item: &str, url: &str) -> PathBuf {
     crate::cache::cad_cache_path(dir, item, url)
-}
-
-/// STEP をどこから取ったか
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Source {
-    Cache,
-    /// 共有の置き場
-    Store,
-    /// 配布元（置き場は無いか、上げられなかった）
-    Vendor,
-    /// 配布元から取り、置き場にも上げた
-    VendorUploaded,
-}
-
-impl Source {
-    pub fn key(self) -> &'static str {
-        match self {
-            Source::Cache => "cache",
-            Source::Store => "store",
-            Source::Vendor => "vendor",
-            Source::VendorUploaded => "vendor_uploaded",
-        }
-    }
-}
-
-/// 取った STEP
-#[derive(Debug, Clone)]
-pub struct CadStep {
-    pub item: String,
-    pub url: String,
-    /// キャッシュのファイル
-    pub path: PathBuf,
-    /// キャッシュにあった（取りに行かなかった）
-    pub cached: bool,
-    /// どこから取ったか
-    pub source: Source,
-    /// 置き場を読めなかった・上げられなかった理由（STEP は取れている）
-    pub store_notes: Vec<String>,
-    /// STEP から測った寸法（測れなければ None、理由は `notes`）
-    pub measured: Option<lensbench_catalog::step::StepSize>,
-    /// 簡易外形との食い違い・測れなかった理由（空なら合う）
-    pub notes: Vec<String>,
-}
-
-impl CadStep {
-    pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "item": self.item,
-            "url": self.url,
-            "path": self.path.display().to_string(),
-            "cached": self.cached,
-            "source": self.source.key(),
-            "store_notes": self.store_notes,
-            "measured": self.measured.as_ref().map(|m| serde_json::to_value(m).unwrap_or_default()),
-            "notes": self.notes,
-        })
-    }
 }
 
 /// 品の STEP を取る。キャッシュ → 置き場 → 配布元（`cad.step`）の順に見て、配布元から取ったら置き場にも上げる。
@@ -110,11 +52,7 @@ pub fn fetch_item_with(
     let mut source = Source::Cache;
     let mut store_notes = Vec::new();
     let text = if cached {
-        crate::detail::gunzip(
-            std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?,
-            MAX_STEP,
-        )
-        .map_err(|e| format!("{}: {e}", path.display()))?
+        crate::found::read_cached(&path)?
     } else {
         let key = store_key(&path);
         let from_store = match store {

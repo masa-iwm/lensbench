@@ -76,6 +76,8 @@ extern crate self as lensbench_gui;
 #[cfg(test)]
 #[path = "../tests/argform_titles.rs"]
 mod argform_titles;
+#[cfg(test)]
+mod compute_calls_tests;
 mod tol_catalog;
 mod tol_panel;
 mod tour;

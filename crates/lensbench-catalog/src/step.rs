@@ -14,8 +14,8 @@ use serde_json::Value;
 /// 測る関数の結果（誤りは core の Error）
 pub(crate) type Res<T> = lensbench_core::Result<T>;
 
-/// STEP から測った大きさ
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+/// STEP から測った大きさ（serve の `catalog_step` の結果の形。GUI は結果を読み戻す）
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StepSize {
     /// 厚さ [mm]（円の軸の向きの長さ。円が無ければ箱の最も短い辺）
     pub thickness: f64,
@@ -36,7 +36,7 @@ pub struct StepSize {
 }
 
 /// 機構部品の付属の止め輪 [mm]
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RetainingRing {
     pub z0: f64,
     pub z1: f64,

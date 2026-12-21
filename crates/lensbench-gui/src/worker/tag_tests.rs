@@ -12,8 +12,9 @@ fn every_tag_method_is_answered() {
         "catalog_items",
         "catalog_edit",
         "catalog_fill",
+        "cad_step",
+        "catalog_step",
         "folders",
-        "cad_measure",
         "doc_peek",
     ];
     let tags = [
@@ -48,7 +49,8 @@ fn every_tag_method_is_answered() {
         Tag::Tolerance,
         Tag::Zoom,
         Tag::Folders,
-        Tag::CadMeasure,
+        Tag::CadStep,
+        Tag::CatalogStep,
         Tag::OpenDoc,
         Tag::PopupDoc,
         Tag::Coatings,

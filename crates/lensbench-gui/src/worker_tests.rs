@@ -29,6 +29,9 @@ fn fake(
         std::thread::sleep(Duration::from_millis(100));
         LOADED.store(true, Ordering::SeqCst);
     }
+    if m == "slow" {
+        std::thread::sleep(Duration::from_millis(300));
+    }
     if m == "loaded" {
         return Ok((
             Value::from(LOADED.load(Ordering::SeqCst)).into(),
@@ -115,5 +118,26 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
     assert_eq!(tags, vec![Tag::Load, Tag::Zoom]);
     assert_eq!(d[1].first().2, Ok(&Value::from(true)));
+    assert!(!w.busy());
+}
+
+/// 下書きの Worker: 品の STEP の取得（配布元から大きい STEP を取る `cad_step`）は別のスレッドで回し、その間も
+/// 組合せの図の下書きとカタログの一覧は先に返る
+#[test]
+fn draft_cad_step_does_not_hold_previews() {
+    let mut w = Worker::with_call(
+        (Default::default(), 0),
+        None,
+        || {},
+        false,
+        Kind::Test(fake),
+    );
+    w.send_batch(Tag::CadStep, vec![Call::json("slow", Value::Null)]);
+    // 長い要求のスレッドに渡ってから（待っている下書きが無いときに出した長い要求はすぐ渡る）
+    w.send_batch(Tag::Preview, vec![Call::json("preview", Value::Null)]);
+    w.send_batch(Tag::Lenses, vec![Call::json("lenses", Value::Null)]);
+    let d = wait_all(&mut w, 3);
+    let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
+    assert_eq!(tags, vec![Tag::Preview, Tag::Lenses, Tag::CadStep]);
     assert!(!w.busy());
 }

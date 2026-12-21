@@ -4,7 +4,7 @@
 
 use super::args::{known_keys, opt_usize, str_list};
 use super::catalog::{
-    BrowseReq, CadStepReq, CatalogAddReq, CatalogEditReq, CatalogFillReq, SearchReq,
+    BrowseReq, CadStepReq, CatalogAddReq, CatalogEditReq, CatalogFillReq, SearchReq, StepReq,
 };
 use super::layout::{LayoutExportReq, LayoutReq};
 use super::optim::{SwapReq, TolReq};
@@ -225,6 +225,8 @@ pub enum Request {
     CatalogFill(Box<CatalogFillReq>),
     /// 品の STEP を取ってキャッシュに置く
     CadStep(Box<CadStepReq>),
+    /// STEP のファイルを測る（CLI の catalog-step）
+    CatalogStep(Box<StepReq>),
     /// 型をまだ付けていない method（params は serve の JSON）
     Json {
         method: String,
@@ -290,6 +292,7 @@ impl Request {
             Request::CatalogEdit(_) => "catalog_edit",
             Request::CatalogFill(_) => "catalog_fill",
             Request::CadStep(_) => "cad_step",
+            Request::CatalogStep(_) => "catalog_step",
             Request::Json { method, .. } => method,
         }
     }
@@ -421,6 +424,7 @@ impl Request {
             "catalog_edit" => Request::CatalogEdit(Box::new(CatalogEditReq::parse(p)?)),
             "catalog_fill" => Request::CatalogFill(Box::new(CatalogFillReq::parse(p)?)),
             "cad_step" => Request::CadStep(Box::new(CadStepReq::parse(p)?)),
+            "catalog_step" => Request::CatalogStep(Box::new(StepReq::parse(p)?)),
             m => Request::json(m, p.clone()),
         })
     }
