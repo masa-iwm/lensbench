@@ -3,125 +3,6 @@
 use super::*;
 use serde_json::json;
 
-fn sq(x0: f32, y0: f32, w: f32) -> Vec<Pos2> {
-    vec![
-        Pos2::new(x0, y0),
-        Pos2::new(x0 + w, y0),
-        Pos2::new(x0 + w, y0 + w),
-        Pos2::new(x0, y0 + w),
-    ]
-}
-
-/// 当たり判定は描かずに決まり、後に描くもの（BS → 玉 → 開口・絞り・名前）ほど上
-#[test]
-fn hits_follow_paint_order() {
-    let ctx = egui::Context::default();
-    let _ = ctx.run_ui(Default::default(), |_| {
-        let galley = ctx.fonts_mut(|f| {
-            f.layout_no_wrap("L1".into(), FontId::proportional(11.0), Color32::WHITE)
-        });
-        let mark = |k, kind, pos: Pos2, label: Rect| Mark {
-            k,
-            kind,
-            pos,
-            u: Vec2::X,
-            n: Vec2::new(0.0, -1.0),
-            r: 10.0,
-            ap: if kind == ElemKind::Aperture {
-                vec![(10.0, 20.0), (-20.0, -10.0)]
-            } else {
-                Vec::new()
-            },
-            label,
-            galley: galley.clone(),
-            sel: false,
-        };
-        let sc = Scene {
-            cubes: vec![Cube {
-                k: 0,
-                sq: sq(0.0, 0.0, 20.0),
-                diag: [Pos2::ZERO, Pos2::new(20.0, 20.0)],
-            }],
-            // 玉 1 は BS に重なる
-            bodies: vec![Body {
-                k: Some(1),
-                poly: sq(10.0, 0.0, 20.0),
-                mirror: false,
-                surfaces: [3, 4],
-            }],
-            hl: Vec::new(),
-            hl_vertex: None,
-            mechs: vec![("tube".into(), vec![sq(100.0, 0.0, 10.0)])],
-            stop: None,
-            lead: false,
-            lead_sel: false,
-            marks: vec![
-                // 名前が玉 1 の上にある要素 2
-                mark(
-                    2,
-                    ElemKind::Lens,
-                    Pos2::new(60.0, 60.0),
-                    Rect::from_min_size(Pos2::new(25.0, 5.0), egui::vec2(10.0, 10.0)),
-                ),
-                mark(
-                    3,
-                    ElemKind::Aperture,
-                    Pos2::new(200.0, 100.0),
-                    Rect::from_min_size(Pos2::new(300.0, 300.0), egui::vec2(1.0, 1.0)),
-                ),
-                mark(
-                    4,
-                    ElemKind::Stop,
-                    Pos2::new(250.0, 100.0),
-                    Rect::from_min_size(Pos2::new(300.0, 300.0), egui::vec2(1.0, 1.0)),
-                ),
-            ],
-            dims: vec![Dim {
-                g: 7,
-                sel: false,
-                thin: [[Pos2::ZERO; 2]; 2],
-                seg: [Pos2::new(0.0, 200.0), Pos2::new(100.0, 200.0)],
-                dir: Vec2::X,
-                arrows: true,
-                text: Rect::from_min_size(Pos2::new(45.0, 185.0), egui::vec2(10.0, 12.0)),
-                galley: galley.clone(),
-            }],
-            sel: None,
-            axes: Vec::new(),
-            mids: Vec::new(),
-        };
-        let at = |x, y| hits(&sc, Some(Pos2::new(x, y)));
-        assert_eq!(hits(&sc, None), Hits::default());
-        assert_eq!(at(5.0, 10.0).el, Some(0));
-        let h = at(15.0, 10.0);
-        assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));
-        let h = at(27.0, 10.0);
-        assert_eq!((h.el, h.surfs), (Some(2), Some([3, 4])));
-        assert_eq!(at(105.0, 5.0).mechs, vec![(0, 0)]);
-        // 開口: 光を遮る区間の上（n は上向き）と、区間の外（光が通る所）
-        assert_eq!(at(200.0, 85.0).el, Some(3));
-        assert_eq!(at(200.0, 100.0).el, None);
-        // 絞り: 面の線の近く（半径 + 14 まで）
-        assert_eq!(at(252.0, 78.0).el, Some(4));
-        assert_eq!(at(260.0, 100.0).el, None);
-        // 寸法: 数字の上は数字と線、線の近くは線だけ
-        let h = at(50.0, 190.0);
-        assert_eq!((h.num, h.dim), (Some(7), Some(7)));
-        let h = at(80.0, 204.0);
-        assert_eq!((h.num, h.dim), (None, Some(7)));
-        assert_eq!(at(80.0, 210.0).dim, None);
-        // 先頭に自動で置く絞りが BS の平らな前面に重なる（間隔 0）: 面の線の上は絞り、少し中は BS
-        let mut sc = sc;
-        sc.lead = true;
-        sc.stop = Some((Pos2::new(0.0, 10.0), Vec2::new(0.0, -1.0), 5.0));
-        let at = |x, y| hits(&sc, Some(Pos2::new(x, y)));
-        let h = at(1.0, 10.0);
-        assert_eq!((h.lead, h.el), (true, None));
-        let h = at(5.0, 10.0);
-        assert_eq!((h.lead, h.el), (true, Some(0)));
-    });
-}
-
 /// 図を画面無しで回す。文書（玉 2 枚、絞りから 5 mm・10 mm・20 mm）と、serve の layout の結果
 struct Fig {
     ctx: egui::Context,
@@ -137,7 +18,7 @@ struct Fig {
 
 /// 1 フレームの後の画面の上の形（寸法の数字の位置を知るため）
 struct Shot {
-    sc: Scene,
+    sc: d2::Scene,
 }
 
 impl Fig {
@@ -245,8 +126,8 @@ impl Fig {
                         d,
                         view,
                         accent,
-                        accent,
-                    ),
+                    )
+                    .0,
                 });
             });
         });
@@ -278,7 +159,7 @@ impl Fig {
 
     fn dim_text(&mut self, g: usize) -> Pos2 {
         let sh = self.frame(Vec::new());
-        sh.sc.dims.iter().find(|d| d.g == g).unwrap().text.center()
+        de::pos(sh.sc.dims.iter().find(|d| d.g == g).unwrap().text.center())
     }
 
     /// 寸法線の上で数字から離れた所（線の 1/4）
@@ -287,7 +168,7 @@ impl Fig {
         let d = sh.sc.dims.iter().find(|d| d.g == g).unwrap();
         let p = d.seg[0] + (d.seg[1] - d.seg[0]) / 4.0;
         assert!(!d.text.expand(4.0).contains(p));
-        p
+        de::pos(p)
     }
 }
 
@@ -339,7 +220,7 @@ fn click_selects_lead_stop() {
     for p in [c, c + n * (r + 7.0)] {
         f.click(Pos2::new(5.0, 5.0));
         assert!(!f.view.lead());
-        f.click(p);
+        f.click(de::pos(p));
         assert!(f.view.lead() && f.view.sel.is_none(), "{p:?}");
         assert!(f.frame(Vec::new()).sc.lead_sel);
     }
@@ -509,37 +390,6 @@ fn figure_keys() {
     assert_eq!((f.w.win().len(), f.view.sel), (1, None));
 }
 
-/// 名前・寸法を図の中へ寄せる計算（光軸がどの向きでも同じ: 横・縦・斜め）
-#[test]
-fn labels_and_dims_stay_in_view() {
-    let area = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(100.0, 50.0));
-    // 名前: 寄せる軸だけずらす（もう一方の軸ははみ出たまま）
-    let r = Rect::from_min_size(Pos2::new(120.0, 70.0), egui::vec2(20.0, 10.0));
-    let x = keep_in(r, area, 0);
-    assert_eq!((x.min.x, x.min.y), (80.0, 70.0));
-    let y = keep_in(r, area, 1);
-    assert_eq!((y.min.x, y.min.y), (120.0, 40.0));
-    let l = keep_in(r.translate(egui::vec2(-150.0, 0.0)), area, 0);
-    assert_eq!(l.min.x, 0.0);
-    // 寸法の数字: 見える部分の中へ。区間が見えなければそのまま
-    assert_eq!(along_in(-200.0, 100.0, area.x_range(), 10.0), 5.0);
-    assert_eq!(along_in(-400.0, -200.0, area.x_range(), 10.0), -300.0);
-    // 斜めの寸法線: ずらす量を詰める
-    let n = egui::vec2(1.0, 1.0).normalized();
-    let t = fit_along(Pos2::new(10.0, 10.0), n, 200.0, area);
-    let p = Pos2::new(10.0, 10.0) + n * t;
-    assert!(area.contains(p) && (p.y - 50.0).abs() < 1e-3);
-    // 横向きの n で、点が縦に外れていればそのまま
-    assert_eq!(
-        fit_along(Pos2::new(10.0, 80.0), egui::Vec2::X, 200.0, area),
-        200.0
-    );
-    assert_eq!(
-        fit_along(Pos2::new(10.0, 10.0), egui::Vec2::X, 200.0, area),
-        90.0
-    );
-}
-
 /// 鏡で光軸を縦へ折った後の要素も、図を横へ動かして要素が少しはみ出たとき名前と寸法線が図の中に残る
 /// （光軸が横の要素で、図を縦へ動かしたときと同じ）。全部図の外へ出たら寄せない
 #[test]
@@ -583,14 +433,14 @@ fn folded_labels_follow_view() {
         f.view.pan = egui::vec2(dx, 0.0);
         let sh = f.frame(Vec::new());
         let m = sh.sc.marks.iter().find(|m| m.k == 2).unwrap();
-        assert!(!m.label.intersects(area), "{dx}: {:?}", m.label);
+        assert!(!de::rect(m.label).intersects(area), "{dx}: {:?}", m.label);
         assert!(sh.sc.dims.iter().all(|d| d.g != 1), "{dx}");
     }
     // 光軸が横の要素も同じ: 図を縦へ大きく動かすと先頭の玉の名前は寄せない
     f.view.pan = egui::vec2(0.0, 3000.0);
     let sh = f.frame(Vec::new());
     let m = sh.sc.marks.iter().find(|m| m.k == 0).unwrap();
-    assert!(!m.label.intersects(area), "{:?}", m.label);
+    assert!(!de::rect(m.label).intersects(area), "{:?}", m.label);
 }
 
 /// 機構部品の壁をクリックすると部品を選び（要素の選択は外れる）、図の右下の説明に品番・種類と寸法・置いた所が出る。
@@ -615,15 +465,16 @@ fn click_selects_mechanical_part() {
             .iter()
             .map(|p| {
                 let n = p.len() as f32;
-                Pos2::new(
+                lensbench_draw::geom::v2(
                     p.iter().map(|q| q.x).sum::<f32>() / n,
                     p.iter().map(|q| q.y).sum::<f32>() / n,
                 )
             })
             .find(|&q| {
-                let h = hits(&sh.sc, Some(q));
+                let h = d2::hits(&sh.sc, Some(q));
                 h.el.is_none() && h.mech.as_deref() == Some(name)
             })
+            .map(de::pos)
             .unwrap()
     };
     let (tube, cage) = (wall("tube"), wall("cage"));
@@ -675,7 +526,9 @@ fn concave_body_fill_stays_inside() {
     )
     .unwrap();
     let d = LayoutData::parse(&v);
-    let area = |p: &[Pos2]| {
+    use lensbench_draw::geom::{v2, V2};
+    use lensbench_draw::poly::{inside, triangulate};
+    let area = |p: &[V2]| {
         let n = p.len();
         (0..n)
             .map(|i| p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y)
@@ -686,16 +539,16 @@ fn concave_body_fill_stays_inside() {
     let mut concave = 0;
     for sd in &d.solids {
         // mm を 10 倍して画面の点に見立てる
-        let poly: Vec<Pos2> = sd
+        let poly: Vec<V2> = sd
             .pts
             .iter()
-            .map(|q| Pos2::new(10.0 * q[0] as f32, 10.0 * q[1] as f32))
+            .map(|q| v2(10.0 * q[0] as f32, 10.0 * q[1] as f32))
             .collect();
-        let tris = poly_fill::triangulate(&poly);
+        let tris = triangulate(&poly);
         let mut sum = 0.0;
         for t in &tris {
             let tri = [poly[t[0]], poly[t[1]], poly[t[2]]];
-            let g = Pos2::new(
+            let g = v2(
                 (tri[0].x + tri[1].x + tri[2].x) / 3.0,
                 (tri[0].y + tri[1].y + tri[2].y) / 3.0,
             );
@@ -713,30 +566,6 @@ fn concave_body_fill_stays_inside() {
         }
     }
     assert!(concave >= 1, "P17 に凹面のある玉が無い");
-}
-
-/// 近い 2 枚の名前: 図の端へ寄せて同じ行に来ても、もう一方の行へずらす（図の外へは出さない）
-#[test]
-fn close_labels_do_not_stack() {
-    let area = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(200.0, 100.0));
-    let a = Rect::from_min_size(Pos2::new(40.0, 0.0), egui::vec2(60.0, 12.0));
-    // 上の端に寄せた 2 枚目（光軸から離す向き＝上は図の外なので、下へ 1 行）
-    let b = Rect::from_min_size(Pos2::new(70.0, 0.0), egui::vec2(60.0, 12.0));
-    let c = unstack(b, [a].into_iter(), -14.0, Some(area));
-    assert_eq!((c.min.x, c.min.y), (70.0, 14.0));
-    assert!(!c.intersects(a));
-    // 図の中なら光軸から離す向きを先に
-    let a2 = a.translate(egui::vec2(0.0, 50.0));
-    let c = unstack(
-        b.translate(egui::vec2(0.0, 50.0)),
-        [a2].into_iter(),
-        -14.0,
-        Some(area),
-    );
-    assert_eq!(c.min.y, 36.0);
-    // 重ならなければそのまま
-    let far = b.translate(egui::vec2(100.0, 0.0));
-    assert_eq!(unstack(far, [a].into_iter(), -14.0, Some(area)), far);
 }
 
 /// 低い図（窓が小さいときのレイアウトのパネル）でも、縮尺は図の大きさに合う（余白と寸法線の分で内側が無くなり、

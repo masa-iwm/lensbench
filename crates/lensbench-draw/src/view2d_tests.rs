@@ -1,0 +1,277 @@
+//! 2D の描き手の試験（ツールキット無し。字の大きさは字の数から決める）
+
+use super::*;
+
+fn sq(x0: f32, y0: f32, w: f32) -> Vec<V2> {
+    vec![
+        v2(x0, y0),
+        v2(x0 + w, y0),
+        v2(x0 + w, y0 + w),
+        v2(x0, y0 + w),
+    ]
+}
+
+fn rect(x0: f32, y0: f32, w: f32, h: f32) -> Rect2 {
+    Rect2::from_min_size(v2(x0, y0), v2(w, h))
+}
+
+/// 当たり判定は描かずに決まり、後に描くもの（BS → 玉 → 開口・絞り・名前）ほど上
+#[test]
+fn hits_follow_paint_order() {
+    let mark = |k, kind, pos: V2, label: Rect2| Mark {
+        k,
+        kind,
+        pos,
+        u: V2::X,
+        n: v2(0.0, -1.0),
+        r: 10.0,
+        ap: if kind == Kind::Aperture {
+            vec![(10.0, 20.0), (-20.0, -10.0)]
+        } else {
+            Vec::new()
+        },
+        label,
+        sel: false,
+    };
+    let sc = Scene {
+        cubes: vec![Cube {
+            k: 0,
+            sq: sq(0.0, 0.0, 20.0),
+            diag: [V2::ZERO, v2(20.0, 20.0)],
+        }],
+        // 玉 1 は BS に重なる
+        bodies: vec![Body {
+            k: Some(1),
+            poly: sq(10.0, 0.0, 20.0),
+            mirror: false,
+            surfaces: [3, 4],
+        }],
+        mechs: vec![("tube".into(), vec![sq(100.0, 0.0, 10.0)])],
+        marks: vec![
+            // 名前が玉 1 の上にある要素 2
+            mark(2, Kind::Other, v2(60.0, 60.0), rect(25.0, 5.0, 10.0, 10.0)),
+            mark(
+                3,
+                Kind::Aperture,
+                v2(200.0, 100.0),
+                rect(300.0, 300.0, 1.0, 1.0),
+            ),
+            mark(
+                4,
+                Kind::Stop,
+                v2(250.0, 100.0),
+                rect(300.0, 300.0, 1.0, 1.0),
+            ),
+        ],
+        dims: vec![Dim {
+            g: 7,
+            sel: false,
+            thin: [[V2::ZERO; 2]; 2],
+            seg: [v2(0.0, 200.0), v2(100.0, 200.0)],
+            dir: V2::X,
+            arrows: true,
+            text: rect(45.0, 185.0, 10.0, 12.0),
+            num: "5".into(),
+        }],
+        ..Default::default()
+    };
+    let at = |x, y| hits(&sc, Some(v2(x, y)));
+    assert_eq!(hits(&sc, None), Hits::default());
+    assert_eq!(at(5.0, 10.0).el, Some(0));
+    let h = at(15.0, 10.0);
+    assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));
+    let h = at(27.0, 10.0);
+    assert_eq!((h.el, h.surfs), (Some(2), Some([3, 4])));
+    assert_eq!(at(105.0, 5.0).mechs, vec![(0, 0)]);
+    // 開口: 光を遮る区間の上（n は上向き）と、区間の外（光が通る所）
+    assert_eq!(at(200.0, 85.0).el, Some(3));
+    assert_eq!(at(200.0, 100.0).el, None);
+    // 絞り: 面の線の近く（半径 + 14 まで）
+    assert_eq!(at(252.0, 78.0).el, Some(4));
+    assert_eq!(at(260.0, 100.0).el, None);
+    // 寸法: 数字の上は数字と線、線の近くは線だけ
+    let h = at(50.0, 190.0);
+    assert_eq!((h.num, h.dim), (Some(7), Some(7)));
+    let h = at(80.0, 204.0);
+    assert_eq!((h.num, h.dim), (None, Some(7)));
+    assert_eq!(at(80.0, 210.0).dim, None);
+    // 先頭に自動で置く絞りが BS の平らな前面に重なる（間隔 0）: 面の線の上は絞り、少し中は BS
+    let mut sc = sc;
+    sc.lead = true;
+    sc.stop = Some((v2(0.0, 10.0), v2(0.0, -1.0), 5.0));
+    let at = |x, y| hits(&sc, Some(v2(x, y)));
+    let h = at(1.0, 10.0);
+    assert_eq!((h.lead, h.el), (true, None));
+    let h = at(5.0, 10.0);
+    assert_eq!((h.lead, h.el), (true, Some(0)));
+}
+
+/// 名前・寸法を図の中へ寄せる計算（光軸がどの向きでも同じ: 横・縦・斜め）
+#[test]
+fn labels_and_dims_stay_in_view() {
+    let area = Rect2::from_min_max(v2(0.0, 0.0), v2(100.0, 50.0));
+    // 名前: 寄せる軸だけずらす（もう一方の軸ははみ出たまま）
+    let r = rect(120.0, 70.0, 20.0, 10.0);
+    let x = keep_in(r, area, 0);
+    assert_eq!((x.min.x, x.min.y), (80.0, 70.0));
+    let y = keep_in(r, area, 1);
+    assert_eq!((y.min.x, y.min.y), (120.0, 40.0));
+    let l = keep_in(r.translate(v2(-150.0, 0.0)), area, 0);
+    assert_eq!(l.min.x, 0.0);
+    // 寸法の数字: 見える部分の中へ。区間が見えなければそのまま
+    assert_eq!(along_in(-200.0, 100.0, area.range(0), 10.0), 5.0);
+    assert_eq!(along_in(-400.0, -200.0, area.range(0), 10.0), -300.0);
+    // 斜めの寸法線: ずらす量を詰める
+    let n = v2(1.0, 1.0).normalized();
+    let t = fit_along(v2(10.0, 10.0), n, 200.0, area);
+    let p = v2(10.0, 10.0) + n * t;
+    assert!(area.contains(p) && (p.y - 50.0).abs() < 1e-3);
+    // 横向きの n で、点が縦に外れていればそのまま
+    assert_eq!(fit_along(v2(10.0, 80.0), V2::X, 200.0, area), 200.0);
+    assert_eq!(fit_along(v2(10.0, 10.0), V2::X, 200.0, area), 90.0);
+}
+
+/// 近い 2 枚の名前: 図の端へ寄せて同じ行に来ても、もう一方の行へずらす（図の外へは出さない）
+#[test]
+fn close_labels_do_not_stack() {
+    let area = Rect2::from_min_max(v2(0.0, 0.0), v2(200.0, 100.0));
+    let a = rect(40.0, 0.0, 60.0, 12.0);
+    // 上の端に寄せた 2 枚目（光軸から離す向き＝上は図の外なので、下へ 1 行）
+    let b = rect(70.0, 0.0, 60.0, 12.0);
+    let c = unstack(b, [a].into_iter(), -14.0, Some(area));
+    assert_eq!((c.min.x, c.min.y), (70.0, 14.0));
+    assert!(!c.intersects(a));
+    // 図の中なら光軸から離す向きを先に
+    let a2 = a.translate(v2(0.0, 50.0));
+    let c = unstack(
+        b.translate(v2(0.0, 50.0)),
+        [a2].into_iter(),
+        -14.0,
+        Some(area),
+    );
+    assert_eq!(c.min.y, 36.0);
+    // 重ならなければそのまま
+    let far = b.translate(v2(100.0, 0.0));
+    assert_eq!(unstack(far, [a].into_iter(), -14.0, Some(area)), far);
+}
+
+/// 玉 2 枚と間の寸法線 1 本の図を、ツールキット無しで写し・形・当たり・塗る並びまで通す
+#[test]
+fn two_lenses_without_a_toolkit() {
+    let lens = |z: f64, surfaces: [usize; 2]| Solid {
+        mirror: false,
+        surfaces,
+        pts: vec![[z, -5.0], [z + 2.0, -5.0], [z + 2.0, 5.0], [z, 5.0]],
+    };
+    let solids = [lens(0.0, [1, 2]), lens(10.0, [3, 4])];
+    let vertices = [
+        Some([-10.0, 0.0]),
+        Some([0.0, 0.0]),
+        Some([2.0, 0.0]),
+        Some([10.0, 0.0]),
+        Some([12.0, 0.0]),
+        Some([30.0, 0.0]),
+    ];
+    let rays = [(1, vec![[-10.0, 0.0], [30.0, 0.0]])];
+    let plates = [("image".to_string(), 5, vec![[30.0, -5.0], [30.0, 5.0]])];
+    let l = Layout2 {
+        solids: &solids,
+        plates: &plates,
+        mechs: &[],
+        rays: &rays,
+        configs: &[],
+        vertices: &vertices,
+        stop: None,
+        stop_semi: None,
+        xz: false,
+    };
+    let elem = |label: &str, span| Elem {
+        kind: Kind::Other,
+        span: Some(span),
+        label: label.into(),
+        semi: 5.0,
+        ap_extent: 0.0,
+        bs_size: 0.0,
+        ap: Vec::new(),
+    };
+    let elems = [elem("L1", [1, 2]), elem("L2", [3, 4])];
+    let gaps = [Gap {
+        g: 0,
+        a: [2.0, 0.0],
+        b: [10.0, 0.0],
+    }];
+    let doc = Doc2 {
+        elems: &elems,
+        gaps: &gaps,
+        gap_text: &|_| "8".into(),
+        lead_semi: 1.0,
+        lead_stop: false,
+        lead_sel: false,
+        sel: Some(1),
+        dim: None,
+        hl_surf: None,
+    };
+    let r = rect(0.0, 0.0, 400.0, 300.0);
+    let f = fit(&l, r, false).unwrap();
+    let xf = f.xform(V2::ZERO, 0.0);
+    let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
+    let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
+    assert_eq!((sc.bodies.len(), sc.marks.len(), sc.dims.len()), (2, 2, 1));
+    // 名前は玉の上（光軸から離れる向き）、光軸の向きは +z
+    assert!(sc.marks[0].label.bottom() < sc.marks[0].pos.y);
+    assert_eq!(sc.axes, vec![V2::X, V2::X]);
+    // 玉 2 の真ん中を指すと要素 1 と面 3・4
+    let h = hits(&sc, sc.mids[1]);
+    assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));
+    let style = Style2 {
+        accent: Rgba::rgb(0, 0, 255),
+        weak: Rgba::rgb(128, 128, 128),
+        glass: Rgba::rgb(200, 220, 255),
+        mirror: Rgba::rgb(220, 220, 220),
+        mech_fill: Rgba::rgb(90, 90, 90),
+        mech_line: Rgba::rgb(60, 60, 60),
+        highlight: Rgba::rgb(255, 160, 0),
+        axis: Rgba::rgb(100, 100, 100),
+        image: Rgba::rgb(0, 0, 0),
+        sensor: Rgba::rgb(255, 0, 0),
+        series: &|_| Rgba::rgb(0, 160, 0),
+    };
+    let prims = paint(&l, &elems, &sc, &h, xf, r, &style, (None, None));
+    let texts: Vec<(&str, Rgba)> = prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Text(t) => Some((t.text.as_ref(), t.color)),
+            _ => None,
+        })
+        .collect();
+    // 選んだ要素の名前は強調の色、寸法の数字は弱い色
+    assert_eq!(
+        texts,
+        vec![("L1", style.weak), ("L2", style.accent), ("8", style.weak)]
+    );
+    // 選んだ玉の縁は太く
+    let outlines: Vec<f32> = prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Body(_, _, _, c, w) if *c == style.accent || *c == style.accent.fade(0.75) => {
+                Some(*w)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outlines, vec![1.0, 2.2]);
+}
+
+/// BS: キューブの半分の三角形から正方形と分ける面
+#[test]
+fn cube_from_half_prism() {
+    let [sq, diag] = cube_of_prism(&[[16.0, -6.35], [28.7, 6.35], [16.0, 6.35]]).unwrap();
+    assert_eq!(diag, vec![[16.0, -6.35], [28.7, 6.35]]);
+    let has = |q: [f64; 2]| {
+        sq.iter()
+            .any(|p| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
+    };
+    assert!(has([28.7, -6.35]) && has([16.0, 6.35]) && sq.len() == 4);
+    assert!(cube_of_prism(&[[0.0, 0.0], [2.0, 0.0], [1.0, 1.5]]).is_none());
+    assert!(cube_of_prism(&[[0.0, 0.0], [1.0, 0.0]]).is_none());
+}

@@ -1,0 +1,1033 @@
+//! レイアウトの 2D 表示。段に分ける:
+//!
+//! 1. [`fit`]・[`Fit::xform`]：図の範囲から画面への写し方（拡大縮小・移動はツールキットの側が操作から決めて渡す）
+//! 2. [`scene`]：画面の上の形（BS・玉・機構部品・開口・要素の名前・寸法線）を求める。塗らず、ポインタも見ない
+//! 3. [`hits`]：ポインタの下にある要素・寸法線・寸法の数字・玉の面の範囲・機構部品
+//! 4. [`paint`]：塗る形の並び（指した機構部品の名前だけ 3 の結果を使う）
+//!
+//! 座標はツールキットの画素（下が正）で、図の矩形と同じ原点。字の大きさだけはツールキットに測ってもらう
+//! （[`scene`] の `measure`）。
+
+use crate::color::Rgba;
+use crate::geom::{anchor, v2, Align, Rect2, V2};
+use crate::poly::{inside, thin, triangulate_cached};
+use std::borrow::Cow;
+use std::sync::Arc;
+
+/// serve の `layout` の玉・鏡の断面
+#[derive(Debug, Clone, Default)]
+pub struct Solid {
+    pub mirror: bool,
+    pub surfaces: [usize; 2],
+    pub pts: Vec<[f64; 2]>,
+}
+
+/// serve の `layout` の結果（図の座標 [z, y] の mm。持ち主はツールキットの側）
+#[derive(Debug, Clone, Copy)]
+pub struct Layout2<'a> {
+    pub solids: &'a [Solid],
+    /// 像面・物体面などの線（種類・面の番号・点）
+    pub plates: &'a [(String, usize, Vec<[f64; 2]>)],
+    /// 機構部品の名前と、壁の断面の四角
+    pub mechs: &'a [(String, Vec<Vec<[f64; 2]>>)],
+    /// 光線の色の番号（[`crate::rays`]）と点
+    pub rays: &'a [(usize, Vec<[f64; 2]>)],
+    /// 重ねた構成の名前（2 つ以上のとき光線は構成ごとの色）
+    pub configs: &'a [String],
+    /// 面の頂点
+    pub vertices: &'a [Option<[f64; 2]>],
+    /// 絞りの面と、その半径 [mm]
+    pub stop: Option<usize>,
+    pub stop_semi: Option<f64>,
+    /// 縦が x の図（開口の断面の向き）
+    pub xz: bool,
+}
+
+/// 要素の種類のうち、図の描き方が違うもの
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// ビームスプリッター（キューブ）
+    Splitter,
+    Mirror,
+    Stop,
+    /// 開口・遮蔽
+    Aperture,
+    /// ほかの要素（玉・平板・プリズムなど）
+    Other,
+}
+
+/// 経路に沿った要素 1 つ（文書から読んだもの）
+#[derive(Debug, Clone)]
+pub struct Elem {
+    pub kind: Kind,
+    /// 要素の面の範囲（最初・最後）。無ければ図に出ない
+    pub span: Option<[usize; 2]>,
+    /// 名前の字
+    pub label: String,
+    /// 図に描く半径 [mm]
+    pub semi: f64,
+    /// 開口が光を遮る所の外までの半径 [mm]（開口だけ）
+    pub ap_extent: f64,
+    /// BS の一辺 [mm]（BS だけ）
+    pub bs_size: f64,
+    /// 開口・遮蔽が断面で光を遮る区間（要素の真ん中から縦の向きの [mm]）
+    pub ap: Vec<(f64, f64)>,
+}
+
+/// 寸法線 1 本（図の座標の両端。出す字は [`Doc2::gap_text`]）
+#[derive(Debug, Clone)]
+pub struct Gap {
+    /// 寸法の番号（要素 g の後の空気。ツールキットの側の決まり）
+    pub g: usize,
+    pub a: [f64; 2],
+    pub b: [f64; 2],
+}
+
+/// 文書と画面の状態のうち、図に効くもの
+#[derive(Clone, Copy)]
+pub struct Doc2<'a> {
+    pub elems: &'a [Elem],
+    pub gaps: &'a [Gap],
+    /// 寸法線 g に出す数（図に見える寸法線だけ組む）
+    pub gap_text: &'a dyn Fn(usize) -> String,
+    /// 前の絞りの半径 [mm]（絞りの面の半径が無いとき）
+    pub lead_semi: f64,
+    /// 先頭に自動で置く絞り（要素ではない）があるか、それを選んでいるか
+    pub lead_stop: bool,
+    pub lead_sel: bool,
+    /// 選んだ要素・寸法
+    pub sel: Option<usize>,
+    pub dim: Option<usize>,
+    /// 面の表で選んだ面
+    pub hl_surf: Option<usize>,
+}
+
+/// 字の組み方
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Font {
+    /// 比例の字（大きさ [px]）
+    Prop(f32),
+    /// 等幅の字
+    Mono(f32),
+}
+
+/// 置く字。`align` の合わせ方で点 `pos` に置く
+#[derive(Debug, Clone, PartialEq)]
+pub struct Text<'a> {
+    pub pos: V2,
+    pub align: [Align; 2],
+    pub text: Cow<'a, str>,
+    pub font: Font,
+    pub color: Rgba,
+}
+
+/// 塗る形（並びの順に塗る）。字は場面・文書から借りる
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prim<'a> {
+    /// 線分・色・太さ
+    Seg([V2; 2], Rgba, f32),
+    /// 折れ線・色・太さ
+    Line(Vec<V2>, Rgba, f32),
+    /// 破線（折れ線・色・太さ・線の長さ・間の長さ）
+    Dashed(Vec<V2>, Rgba, f32, f32, f32),
+    /// 凸の多角形（塗り・縁の色・縁の太さ。太さ 0 は縁なし）
+    Convex(Vec<V2>, Rgba, Rgba, f32),
+    /// 閉じた折れ線（最後の点は最初と同じ）の中を三角形（点の番号）に分けて塗り、縁を引く
+    /// （閉じた線・三角形・塗り・縁の色・縁の太さ）
+    Body(Vec<V2>, Arc<Vec<[usize; 3]>>, Rgba, Rgba, f32),
+    /// 円の縁（中心・半径・色・太さ）
+    Ring(V2, f32, Rgba, f32),
+    Text(Text<'a>),
+}
+
+/// 色（ツールキットの見た目の設定から）
+pub struct Style2<'a> {
+    pub accent: Rgba,
+    /// 名前・寸法などの弱い字
+    pub weak: Rgba,
+    pub glass: Rgba,
+    pub mirror: Rgba,
+    pub mech_fill: Rgba,
+    pub mech_line: Rgba,
+    /// 面の表で選んだ面
+    pub highlight: Rgba,
+    /// 光軸の破線
+    pub axis: Rgba,
+    /// 像面の線・検出器のセンサの線
+    pub image: Rgba,
+    pub sensor: Rgba,
+    /// 視野・構成ごとの色（0 始まり）
+    pub series: &'a dyn Fn(usize) -> Rgba,
+}
+
+/// 図の座標 [z, y] から画面へ
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Xform {
+    pub center: V2,
+    pub cz: f64,
+    pub cy: f64,
+    /// 図の 1 mm の画面の長さ [px]
+    pub s: f64,
+}
+
+impl Xform {
+    pub fn to(&self, p: [f64; 2]) -> V2 {
+        v2(
+            self.center.x + ((p[0] - self.cz) * self.s) as f32,
+            self.center.y - ((p[1] - self.cy) * self.s) as f32,
+        )
+    }
+}
+
+/// 図を収める範囲と、全体を収める縮尺
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fit {
+    /// 図を描く所（余白と寸法線の分を除いた所）
+    pub inner: Rect2,
+    /// 全体が収まる 1 mm の長さ [px]
+    pub fit: f64,
+    /// 図の範囲の真ん中 [z, y]
+    pub center: [f64; 2],
+}
+
+impl Fit {
+    /// 移動 `pan` [px] と拡大 `exp(zoom_log)` を当てた写し方
+    pub fn xform(&self, pan: V2, zoom_log: f32) -> Xform {
+        Xform {
+            center: self.inner.center() + pan,
+            cz: self.center[0],
+            cy: self.center[1],
+            s: self.fit * (zoom_log as f64).exp(),
+        }
+    }
+}
+
+/// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [px]
+pub const LOW_FIGURE: f32 = 120.0;
+
+/// 図の範囲（寸法線の分、下に余白。`empty` は要素が無い）を矩形 `rect` に収める。描くものが無ければ None
+pub fn fit(l: &Layout2, rect: Rect2, empty: bool) -> Option<Fit> {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    let mut grow = |p: &[f64; 2]| {
+        for i in 0..2 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    };
+    l.solids
+        .iter()
+        .flat_map(|s| s.pts.iter())
+        .for_each(&mut grow);
+    l.plates.iter().flat_map(|p| p.2.iter()).for_each(&mut grow);
+    l.mechs
+        .iter()
+        .flat_map(|m| m.1.iter().flatten())
+        .for_each(&mut grow);
+    l.rays.iter().flat_map(|r| r.1.iter()).for_each(&mut grow);
+    if !lo[0].is_finite() {
+        return None;
+    }
+    // 余白と寸法線の分（要素が無ければ 0）。低い図では図に比べて小さく（固定だと内側が無くなり縮尺が極端に小さかった）
+    let pad = v2(
+        24.0_f32.min(rect.width() * 0.05),
+        16.0_f32.min(rect.height() * 0.08),
+    );
+    let inner = rect.shrink2(pad);
+    let dim_room = if empty {
+        0.0
+    } else {
+        44.0_f32.min(rect.height() * 0.25)
+    };
+    let inner = Rect2::from_min_max(
+        inner.min,
+        v2(inner.max.x, (inner.max.y - dim_room).max(inner.min.y + 1.0)),
+    );
+    let w = (hi[0] - lo[0]).max(1e-6);
+    let h = (hi[1] - lo[1]).max(1e-6);
+    Some(Fit {
+        inner,
+        fit: (inner.width() as f64 / w).min(inner.height() as f64 / h),
+        center: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0],
+    })
+}
+
+/// BS（経路に沿った要素 k）の正方形と、分ける面
+#[derive(Debug, Clone)]
+pub struct Cube {
+    pub k: usize,
+    pub sq: Vec<V2>,
+    pub diag: [V2; 2],
+}
+
+/// 玉の断面（BS のものは [`Cube`]）
+#[derive(Debug, Clone)]
+pub struct Body {
+    /// 持ち主の要素（経路に沿った番号）
+    pub k: Option<usize>,
+    pub poly: Vec<V2>,
+    pub mirror: bool,
+    pub surfaces: [usize; 2],
+}
+
+/// 要素の印: 名前と、開口・絞りの当たり
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub k: usize,
+    pub kind: Kind,
+    /// 要素の真ん中
+    pub pos: V2,
+    /// 画面の上の光軸の向きと、名前を出す側（光軸に垂直）
+    pub u: V2,
+    pub n: V2,
+    /// 名前を出す半径 [px]
+    pub r: f32,
+    /// 開口・遮蔽が光を遮る区間（pos から n の向きの [px]）
+    pub ap: Vec<(f32, f32)>,
+    /// 名前の範囲（字は [`Elem::label`]）
+    pub label: Rect2,
+    pub sel: bool,
+}
+
+/// 寸法線
+#[derive(Debug, Clone)]
+pub struct Dim {
+    pub g: usize,
+    pub sel: bool,
+    /// 頂点から寸法線への細い線 2 本
+    pub thin: [[V2; 2]; 2],
+    /// 寸法線と、その始まりの向き（矢印は長さが 12 px を超えるときだけ）
+    pub seg: [V2; 2],
+    pub dir: V2,
+    pub arrows: bool,
+    /// 数字の範囲と字
+    pub text: Rect2,
+    pub num: String,
+}
+
+/// 画面の上の形
+#[derive(Debug, Clone, Default)]
+pub struct Scene {
+    pub cubes: Vec<Cube>,
+    pub bodies: Vec<Body>,
+    /// 面の表で選んだ面を持つ玉の縁（閉じた線）と、その面の頂点
+    pub hl: Vec<Vec<V2>>,
+    pub hl_vertex: Option<(V2, usize)>,
+    /// 機構部品の名前と壁の断面
+    pub mechs: Vec<(String, Vec<Vec<V2>>)>,
+    /// 絞りの面の中心・光軸に垂直な向き・半径 [px]
+    pub stop: Option<(V2, V2, f32)>,
+    /// 先頭に自動で置く絞り（要素ではない）があるか、それを選んでいるか
+    pub lead: bool,
+    pub lead_sel: bool,
+    pub marks: Vec<Mark>,
+    pub dims: Vec<Dim>,
+    /// 選んだ要素（縁を太く）
+    pub sel: Option<usize>,
+    /// 要素ごとの画面の上の光軸の向き・真ん中
+    pub axes: Vec<V2>,
+    pub mids: Vec<Option<V2>>,
+}
+
+/// 字 text を font で組んだ大きさを測る（ツールキットの側）
+pub type Measure<'a> = dyn FnMut(&str, Font) -> V2 + 'a;
+
+/// 画面の上の形を求める。rect は図の矩形、inner は [`Fit::inner`]
+pub fn scene(
+    l: &Layout2,
+    doc: &Doc2,
+    xf: Xform,
+    rect: Rect2,
+    inner: Rect2,
+    measure: &mut Measure,
+) -> Scene {
+    let to = |p: [f64; 2]| xf.to(p);
+    let s = xf.s;
+    // 名前・寸法を寄せる、図の見える範囲
+    let view_area = rect.shrink(6.0);
+    let elems = doc.elems;
+    let kind = |k: usize| elems[k].kind;
+    // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
+    let vtx = |j: usize| l.vertices.get(j).copied().flatten().map(to);
+    // 面 j へ入ってくる向き（前の面の頂点から）
+    let incoming = |j: usize| {
+        let a = vtx(j)?;
+        (0..j).rev().find_map(|i| {
+            let u = a - vtx(i)?;
+            (u.length() > 1.0).then(|| u.normalized())
+        })
+    };
+    let axes: Vec<V2> = elems
+        .iter()
+        .map(|e| {
+            let sp = e.span?;
+            // BS は入ってくる向き（反射側へ進むと、前後の面の差は光軸の向きにならない）
+            if e.kind == Kind::Splitter {
+                return incoming(sp[0]);
+            }
+            let (a, b) = (vtx(sp[0])?, vtx(sp[1])?);
+            let u = b - a;
+            if u.length() > 1.0 {
+                return Some(u.normalized());
+            }
+            // 面が 1 枚（鏡・絞り）: 入ってくる向き
+            incoming(sp[0])
+        })
+        .map(|u| u.unwrap_or(V2::X))
+        .collect();
+    let owner = |sd: &Solid| {
+        elems.iter().position(|e| {
+            e.span
+                .is_some_and(|sp| sp[0] <= sd.surfaces[0] && sd.surfaces[0] <= sp[1])
+        })
+    };
+    // BS: serve の断面（キューブの半分の直角プリズム = 直角三角形）から正方形と分ける面を作る。
+    // 反射側へ進むと、通るのは片方の半分だけなので、もう半分は直角の頂点を斜辺の中点で折り返して補う
+    let is_bs = |k: Option<usize>| k.is_some_and(|k| kind(k) == Kind::Splitter);
+    let mut cubes = Vec::new();
+    let mut bs_center: Vec<Option<V2>> = vec![None; elems.len()];
+    for k in 0..elems.len() {
+        if kind(k) != Kind::Splitter {
+            continue;
+        }
+        let Some([sq, diag]) = l
+            .solids
+            .iter()
+            .filter(|sd| owner(sd) == Some(k))
+            .find_map(|sd| cube_of_prism(&sd.pts))
+        else {
+            continue;
+        };
+        let sq: Vec<V2> = sq.iter().map(|&q| to(q)).collect();
+        let diag = [to(diag[0]), to(diag[1])];
+        bs_center[k] = Some(diag[0] + (diag[1] - diag[0]) / 2.0);
+        cubes.push(Cube { k, sq, diag });
+    }
+    let bodies = l
+        .solids
+        .iter()
+        .filter_map(|sd| {
+            let k = owner(sd);
+            (!is_bs(k)).then(|| Body {
+                k,
+                poly: sd.pts.iter().map(|&q| to(q)).collect(),
+                mirror: sd.mirror,
+                surfaces: sd.surfaces,
+            })
+        })
+        .collect();
+    let closed = |pts: &[[f64; 2]]| {
+        let mut v: Vec<V2> = pts.iter().map(|&q| to(q)).collect();
+        if let Some(f) = v.first().copied() {
+            v.push(f);
+        }
+        v
+    };
+    let (hl, hl_vertex) = match doc.hl_surf {
+        Some(j) => (
+            l.solids
+                .iter()
+                .filter(|sd| sd.surfaces[0] <= j && j <= sd.surfaces[1])
+                .map(|sd| closed(&sd.pts))
+                .collect(),
+            l.vertices.get(j).copied().flatten().map(|v| (to(v), j)),
+        ),
+        None => (Vec::new(), None),
+    };
+    let mechs = l
+        .mechs
+        .iter()
+        .map(|(name, quads)| {
+            let polys = quads
+                .iter()
+                .map(|q| q.iter().map(|&p| to(p)).collect())
+                .collect();
+            (name.clone(), polys)
+        })
+        .collect();
+    // 絞り（面の上下に短い線）。絞りの要素なら、その光軸に垂直に
+    let stop = l.stop.and_then(|j| {
+        let c = vtx(j)?;
+        let r = (l.stop_semi.unwrap_or(doc.lead_semi) * s) as f32;
+        let u = elems
+            .iter()
+            .position(|e| e.span.is_some_and(|sp| sp[0] <= j && j <= sp[1]))
+            .and_then(|k| axes.get(k).copied())
+            .unwrap_or(V2::X);
+        Some((c, v2(u.y, -u.x), r))
+    });
+    // 要素の名前（鏡・絞り・BS など玉で描かれない要素は頂点の位置に）
+    let mut mids = vec![None; elems.len()];
+    let mut marks: Vec<Mark> = Vec::new();
+    for (k, e) in elems.iter().enumerate() {
+        let Some(sp) = e.span else { continue };
+        let Some(front) = vtx(sp[0]) else {
+            continue;
+        };
+        let u = axes.get(k).copied().unwrap_or(V2::X);
+        // 名前は要素の真ん中から
+        let pos = if let Some(c) = bs_center[k] {
+            // BS は立方体の中心（反射側へ進むと、出る面は光軸の先にない）
+            c
+        } else if e.kind == Kind::Splitter {
+            front + u * (e.bs_size * s) as f32 / 2.0
+        } else {
+            vtx(sp[1]).map_or(front, |b| front + (b - front) / 2.0)
+        };
+        mids[k] = Some(pos);
+        let sel = doc.sel == Some(k);
+        let r = (if e.kind == Kind::Aperture {
+            e.ap_extent + 14.0 / s
+        } else {
+            e.semi
+        }
+        .max(1.0)
+            * s) as f32;
+        // 名前は光軸に垂直に、要素の外へ（折り曲げなしなら上。鏡は折れた先と重ならないよう反対側）
+        let n = v2(u.y, -u.x) * if e.kind == Kind::Mirror { -1.0 } else { 1.0 };
+        let ap =
+            e.ap.iter()
+                .map(|(a, b)| ((a * s) as f32, (b * s) as f32))
+                .collect();
+        let across_y = n.y.abs() >= n.x.abs();
+        let (label_pos, align) = if across_y {
+            let y = if n.y < 0.0 {
+                pos.y - r - 10.0
+            } else {
+                pos.y + r + 10.0
+            };
+            (
+                v2(pos.x, y),
+                if n.y < 0.0 {
+                    [Align::Center, Align::Max]
+                } else {
+                    [Align::Center, Align::Min]
+                },
+            )
+        } else if n.x < 0.0 {
+            (v2(pos.x - r - 10.0, pos.y), [Align::Max, Align::Center])
+        } else {
+            (v2(pos.x + r + 10.0, pos.y), [Align::Min, Align::Center])
+        };
+        let size = measure(&e.label, Font::Prop(11.0));
+        // 要素が少しでも見えていれば、光軸に垂直な向きに図の中へ寄せる（要素がはみ出ても名前は見える。
+        // 光軸の向きは寄せない）。要素が全部図の外なら寄せない
+        let label = anchor(align, label_pos, size);
+        let keep = Rect2::from_center_size(pos, V2::splat(2.0 * r)).intersects(rect);
+        let label = if keep {
+            keep_in(label, view_area, if across_y { 1 } else { 0 })
+        } else {
+            label
+        };
+        // 前の要素の名前と重なれば 1 行ずつずらす（近い 2 枚の札の字が重なっていた）。図の中へ寄せた後で比べる（前は寄せる前に比べていて、2 枚とも図の端へ寄せると同じ行に重なった）
+        let away = if across_y && n.y >= 0.0 { 1.0 } else { -1.0 };
+        let label = unstack(
+            label,
+            marks.iter().map(|m| m.label),
+            away * (size.y + 2.0),
+            keep.then_some(view_area),
+        );
+        marks.push(Mark {
+            k,
+            kind: e.kind,
+            pos,
+            u,
+            n,
+            r,
+            ap,
+            label,
+            sel,
+        });
+    }
+    let dim_y = inner.bottom() + 26.0;
+    // 縦の寸法線を光軸からどれだけ離すか（要素の半径の最大 + 余白）
+    let vr = (elems.iter().map(|e| e.semi).fold(doc.lead_semi, f64::max) * s) as f32 + 24.0;
+    // 寸法線は、間隔の両側の要素（光軸の区間を要素の半径の最大だけ広げた所）が少しでも見えている間だけ描く
+    let dims = doc
+        .gaps
+        .iter()
+        .map(|gp| (gp, to(gp.a), to(gp.b)))
+        .filter(|&(_, a, b)| Rect2::from_two_pos(a, b).expand(vr).intersects(rect))
+        .map(|(gp, a, b)| {
+            let sel = doc.dim == Some(gp.g);
+            let num = (doc.gap_text)(gp.g);
+            let size = measure(&num, Font::Mono(11.0));
+            let (dx, dy) = ((b.x - a.x).abs(), (b.y - a.y).abs());
+            let (thin, seg, dir, arrows, at, align) = if dy < 1.0 || (dx > 1.0 && dy / dx < 0.02) {
+                // 横の間隔: 図の下にそろえる
+                let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
+                (
+                    [[a, v2(a.x, dim_y + 4.0)], [b, v2(b.x, dim_y + 4.0)]],
+                    [v2(x0, dim_y), v2(x1, dim_y)],
+                    V2::X,
+                    x1 - x0 > 12.0,
+                    v2(along_in(x0, x1, view_area.range(0), size.x), dim_y - 3.0),
+                    [Align::Center, Align::Max],
+                )
+            } else if dx < 1.0 || dx / dy < 0.02 {
+                // 縦の間隔（折り曲げの後）: 光軸の右に
+                // 横の寸法線を図の下にそろえるのと同じく、光軸がはみ出ても寸法線は図の中へ寄せる
+                let x = (a.x.max(b.x) + vr)
+                    .min(view_area.right() - size.x - 5.0)
+                    .max(view_area.left());
+                let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
+                (
+                    [[a, v2(x + 4.0, a.y)], [b, v2(x + 4.0, b.y)]],
+                    [v2(x, y0), v2(x, y1)],
+                    V2::Y,
+                    y1 - y0 > 12.0,
+                    v2(x + 5.0, along_in(y0, y1, view_area.range(1), size.y)),
+                    [Align::Min, Align::Center],
+                )
+            } else {
+                // 斜めの間隔: 光軸に平行に、右側へずらす（横・縦への射影ではなく、光軸に沿った長さ）
+                let u = (b - a).normalized();
+                let mut n = v2(-u.y, u.x);
+                if n.x < 0.0 {
+                    n = -n;
+                }
+                // 縦の間隔と同じく、ずらす量を図の中に入るよう詰める（文字の分は右を空ける）
+                let mut area = view_area;
+                area.max.x -= size.x + 5.0;
+                let t = fit_along(a + (b - a) / 2.0, n, vr, area);
+                let (a2, b2) = (a + n * t, b + n * t);
+                (
+                    [[a, a2 + n * 4.0], [b, b2 + n * 4.0]],
+                    [a2, b2],
+                    u,
+                    (b2 - a2).length() > 12.0,
+                    a2 + (b2 - a2) / 2.0 + n * 5.0,
+                    [Align::Min, Align::Center],
+                )
+            };
+            Dim {
+                g: gp.g,
+                sel,
+                thin,
+                seg,
+                dir,
+                arrows,
+                text: anchor(align, at, size),
+                num,
+            }
+        })
+        .collect();
+    Scene {
+        cubes,
+        bodies,
+        hl,
+        hl_vertex,
+        mechs,
+        stop,
+        lead: doc.lead_stop,
+        lead_sel: doc.lead_stop && doc.lead_sel,
+        marks,
+        dims,
+        sel: doc.sel,
+        axes,
+        mids,
+    }
+}
+
+/// 名前の枠 r が前の名前 placed のどれかと重なれば、縦に step ずつ（光軸から離す向きを先に、だめなら反対へ）
+/// 4 行までずらして、重ならない所にする。area があれば、その中に収まる所だけを選ぶ。どこも重なれば元のまま
+pub fn unstack(
+    r: Rect2,
+    placed: impl Iterator<Item = Rect2> + Clone,
+    step: f32,
+    area: Option<Rect2>,
+) -> Rect2 {
+    let free = |c: Rect2| !placed.clone().any(|p| p.intersects(c));
+    if free(r) {
+        return r;
+    }
+    let fits = |c: Rect2| area.is_none_or(|a| c.top() >= a.top() && c.bottom() <= a.bottom());
+    for i in 1..=4 {
+        for sgn in [1.0, -1.0] {
+            let c = r.translate(v2(0.0, sgn * step * i as f32));
+            if fits(c) && free(c) {
+                return c;
+            }
+        }
+    }
+    r
+}
+
+/// 矩形 r を、軸 axis（0 = 横、1 = 縦）の向きだけ area の中へずらす（area より大きければ area の始まりにそろえる）
+pub fn keep_in(r: Rect2, area: Rect2, axis: usize) -> Rect2 {
+    let d = (area.max.at(axis) - r.max.at(axis)).min(0.0)
+        + (area.min.at(axis) - r.min.at(axis)).max(0.0);
+    let d = if r.max.at(axis) - r.min.at(axis) > area.max.at(axis) - area.min.at(axis) {
+        area.min.at(axis) - r.min.at(axis)
+    } else {
+        d
+    };
+    r.translate(V2::ZERO.with(axis, d))
+}
+
+/// 寸法の数字の位置（区間 [lo, hi] の真ん中）を、見える範囲 vis に入る区間の部分へ寄せる。
+/// w は数字のその向きの大きさ。区間が見えなければ真ん中のまま
+pub fn along_in(lo: f32, hi: f32, vis: [f32; 2], w: f32) -> f32 {
+    let c = (lo + hi) / 2.0;
+    let (a, b) = (lo.max(vis[0] + w / 2.0), hi.min(vis[1] - w / 2.0));
+    if a <= b {
+        c.clamp(a, b)
+    } else {
+        c
+    }
+}
+
+/// 点 m から向き n へ t だけ離した所が area に入るよう t を詰める。入る t が無ければそのまま
+pub fn fit_along(m: V2, n: V2, t: f32, area: Rect2) -> f32 {
+    let (mut lo, mut hi) = (f32::NEG_INFINITY, f32::INFINITY);
+    for ax in 0..2 {
+        if n.at(ax).abs() < 1e-6 {
+            if m.at(ax) < area.min.at(ax) || m.at(ax) > area.max.at(ax) {
+                return t;
+            }
+            continue;
+        }
+        let (p, q) = (
+            (area.min.at(ax) - m.at(ax)) / n.at(ax),
+            (area.max.at(ax) - m.at(ax)) / n.at(ax),
+        );
+        lo = lo.max(p.min(q));
+        hi = hi.min(p.max(q));
+    }
+    if lo <= hi {
+        t.clamp(lo, hi)
+    } else {
+        t
+    }
+}
+
+/// ポインタの下にあるもの
+#[derive(Debug, Default, PartialEq)]
+pub struct Hits {
+    /// 要素（後に描くものほど上: BS → 玉 → 開口・絞り・名前）
+    pub el: Option<usize>,
+    /// 先頭に自動で置く絞り（要素ではない）の面の線の近く
+    pub lead: bool,
+    /// 寸法線（数字の近くか、線から 5 px 以内）
+    pub dim: Option<usize>,
+    /// 寸法の数字の上
+    pub num: Option<usize>,
+    /// 玉の面の範囲
+    pub surfs: Option<[usize; 2]>,
+    /// 指した機構部品の壁（[`Scene::mechs`] の番号と壁の番号）。名前を出す
+    pub mechs: Vec<(usize, usize)>,
+    /// 一番上の指した機構部品の名前
+    pub mech: Option<String>,
+}
+
+/// ポインタ q の下にあるものを、描く順に後のものを上として決める
+pub fn hits(sc: &Scene, q: Option<V2>) -> Hits {
+    let mut h = Hits::default();
+    let Some(q) = q else {
+        return h;
+    };
+    for c in &sc.cubes {
+        if inside(&c.sq, q) {
+            h.el = Some(c.k);
+        }
+    }
+    for b in &sc.bodies {
+        if inside(&b.poly, q) {
+            h.surfs = Some(b.surfaces);
+            if let Some(k) = b.k {
+                h.el = Some(k);
+            }
+        }
+    }
+    // 先頭に自動で置く絞り: 要素の絞りと同じく、面の線（光軸に垂直）の近く（厚さが無いので玉の中の判定では選べない）
+    if let (true, Some((c, n, r))) = (sc.lead, sc.stop) {
+        let w = q - c;
+        let u = v2(-n.y, n.x);
+        if w.dot(u).abs() < 6.0 && w.dot(n).abs() < r + 14.0 {
+            h.lead = true;
+            // 面の線の上（3 px 以内）なら、重なる BS・玉より絞り（間隔 0 で最初の要素の平らな前面に重なるとき）
+            if w.dot(u).abs() < 3.0 {
+                h.el = None;
+            }
+        }
+    }
+    for (i, polys) in sc.mechs.iter().map(|m| &m.1).enumerate() {
+        for (j, poly) in polys.iter().enumerate() {
+            if inside(poly, q) {
+                h.mechs.push((i, j));
+                h.mech = Some(sc.mechs[i].0.clone());
+            }
+        }
+    }
+    for m in &sc.marks {
+        let w = q - m.pos;
+        // 開口・遮蔽: 光を遮る太線の近く
+        if m.kind == Kind::Aperture {
+            let t = w.dot(m.n);
+            if w.dot(m.u).abs() < 6.0 && m.ap.iter().any(|(a, b)| t >= a - 4.0 && t <= b + 4.0) {
+                h.el = Some(m.k);
+            }
+        }
+        // 絞りは面の線（光軸に垂直）の近くでも選べる
+        if m.kind == Kind::Stop && w.dot(m.u).abs() < 6.0 && w.dot(m.n).abs() < m.r + 14.0 {
+            h.el = Some(m.k);
+        }
+        if m.label.expand(3.0).contains(q) {
+            h.el = Some(m.k);
+        }
+    }
+    for dm in &sc.dims {
+        if dm.text.expand(4.0).contains(q) {
+            h.num = Some(dm.g);
+        }
+        // 数字の近くか、寸法線から 5 px 以内
+        let (p0, p1) = (dm.seg[0], dm.seg[1]);
+        let w = p1 - p0;
+        let t = ((q - p0).dot(w) / w.length_sq().max(1e-6)).clamp(0.0, 1.0);
+        if dm.text.expand(3.0).contains(q) || (q - (p0 + w * t)).length() <= 5.0 {
+            h.dim = Some(dm.g);
+        }
+    }
+    h
+}
+
+/// 塗る形の並び。rect は図の矩形、`mech` は選んだ機構部品の名前と、指した部品に出す字。
+/// 要素の名前の字は elems（[`Doc2::elems`]）から借りる
+#[allow(clippy::too_many_arguments)]
+pub fn paint<'a>(
+    l: &Layout2<'a>,
+    elems: &'a [Elem],
+    sc: &'a Scene,
+    h: &Hits,
+    xf: Xform,
+    rect: Rect2,
+    st: &Style2,
+    (mech_sel, mech_hover): (Option<&'a str>, Option<&'a str>),
+) -> Vec<Prim<'a>> {
+    let mut out = Vec::new();
+    let text = |pos: V2, align: [Align; 2], t: Cow<'a, str>, font: Font, color: Rgba| {
+        Prim::Text(Text {
+            pos,
+            align,
+            text: t,
+            font,
+            color,
+        })
+    };
+    const TOP_LEFT: [Align; 2] = [Align::Min, Align::Min];
+    const BOTTOM_LEFT: [Align; 2] = [Align::Min, Align::Max];
+    // 光軸
+    let axis_y = xf.to([0.0, 0.0]).y;
+    if rect.top() <= axis_y && axis_y <= rect.bottom() {
+        out.push(Prim::Dashed(
+            vec![
+                v2(rect.left() + 8.0, axis_y),
+                v2(rect.right() - 8.0, axis_y),
+            ],
+            st.axis,
+            1.0,
+            6.0,
+            4.0,
+        ));
+    }
+    // 光線（視野ごとの色）
+    for (f, p) in l.rays {
+        let line = thin(p.iter().map(|&q| xf.to(q)).collect(), 0.2);
+        // 機構部品に切られた後ろ（部品で切らない設定のとき）は薄く
+        let (f, faint) = crate::rays::class_of(*f);
+        let a = if faint { 0.25 } else { 0.85 };
+        out.push(Prim::Line(
+            line,
+            (st.series)(f.saturating_sub(1)).fade(a),
+            1.0,
+        ));
+    }
+    // 構成を重ねたときは構成の名前と色（左上）
+    if l.configs.len() > 1 {
+        for (k, name) in l.configs.iter().enumerate() {
+            let p = rect.min + v2(10.0, 10.0 + 15.0 * k as f32);
+            let c = (st.series)(k);
+            out.push(Prim::Seg([p + v2(0.0, 6.0), p + v2(14.0, 6.0)], c, 2.0));
+            out.push(text(
+                p + v2(18.0, 0.0),
+                TOP_LEFT,
+                Cow::Borrowed(name),
+                Font::Prop(11.0),
+                st.weak,
+            ));
+        }
+    }
+    let outline = |selected: bool| {
+        if selected {
+            (st.accent, 2.2)
+        } else {
+            (st.accent.fade(0.75), 1.0)
+        }
+    };
+    let sel = |k: Option<usize>| k.is_some() && k == sc.sel;
+    for c in &sc.cubes {
+        let (oc, ow) = outline(sel(Some(c.k)));
+        out.push(Prim::Convex(c.sq.clone(), st.glass, oc, ow));
+        out.push(Prim::Seg(c.diag, st.mirror, 1.5));
+    }
+    for b in &sc.bodies {
+        // 縁は見分けられない点を間引く。凹面のある玉（両凹・メニスカス）の断面は凸でないので、三角形に分けて塗る
+        let closed = thin(b.poly.iter().chain(b.poly.first()).copied().collect(), 0.2);
+        let fill = if b.mirror { st.mirror } else { st.glass };
+        let tris = triangulate_cached(&closed[..closed.len().saturating_sub(1)]);
+        let (oc, ow) = outline(sel(b.k));
+        out.push(Prim::Body(closed, tris, fill, oc, ow));
+    }
+    // 面の表で選んだ面: その面を持つ玉の縁と、面の頂点の印
+    for line in &sc.hl {
+        out.push(Prim::Line(line.clone(), st.highlight, 2.0));
+    }
+    if let Some((c, j)) = sc.hl_vertex {
+        out.push(Prim::Ring(c, 4.0, st.highlight, 2.0));
+        out.push(text(
+            c + v2(5.0, -5.0),
+            BOTTOM_LEFT,
+            Cow::Owned(format!("S{j}")),
+            Font::Prop(11.0),
+            st.highlight,
+        ));
+    }
+    // 機構部品: 壁の断面。選んだ部品は輪郭を目立たせ、指した壁には名前と品番
+    for (i, (name, polys)) in sc.mechs.iter().enumerate() {
+        let (sc_, sw) = if mech_sel == Some(name.as_str()) {
+            (st.accent, 2.2)
+        } else {
+            (st.mech_line, 1.0)
+        };
+        for (j, poly) in polys.iter().enumerate() {
+            out.push(Prim::Convex(poly.clone(), st.mech_fill, sc_, sw));
+            if h.mechs.last() == Some(&(i, j)) {
+                if let Some(c) = poly.first() {
+                    out.push(text(
+                        *c,
+                        BOTTOM_LEFT,
+                        Cow::Borrowed(mech_hover.unwrap_or(name)),
+                        Font::Prop(11.0),
+                        st.mech_line,
+                    ));
+                }
+            }
+        }
+    }
+    // 像面・物体面（検出器のセンサの外形は太い線で）
+    for (kind, _, p) in l.plates {
+        let line: Vec<V2> = p.iter().map(|&q| xf.to(q)).collect();
+        let (w, c) = match kind.as_str() {
+            "image" => (1.5, st.image),
+            "sensor" => (3.0, st.sensor),
+            _ => (1.5, st.weak),
+        };
+        out.push(Prim::Line(line, c, w));
+    }
+    // 絞り（面の上下に短い線）
+    if let Some((c, n, r)) = sc.stop {
+        let (w, col) = if sc.lead_sel {
+            (3.0, st.accent)
+        } else {
+            (2.0, st.weak)
+        };
+        for sgn in [-1.0f32, 1.0] {
+            out.push(Prim::Seg(
+                [c + n * sgn * r, c + n * sgn * (r + 14.0)],
+                col,
+                w,
+            ));
+        }
+        if sc.lead_sel {
+            out.push(Prim::Ring(c, 6.0, st.accent, 2.0));
+        }
+    }
+    // 要素: 開口・遮蔽の光を遮る所の太線、名前（低い図では重なるので選んだ・指した要素だけ）、選んだ鏡・絞り・開口の丸
+    let crowded = rect.height() < LOW_FIGURE;
+    for m in &sc.marks {
+        let col = if m.sel { st.accent } else { st.weak };
+        for (a, b) in &m.ap {
+            out.push(Prim::Seg(
+                [m.pos + m.n * *a, m.pos + m.n * *b],
+                col,
+                if m.sel { 3.0 } else { 2.5 },
+            ));
+        }
+        if !crowded || m.sel || h.el == Some(m.k) {
+            let t = Cow::Borrowed(elems[m.k].label.as_str());
+            out.push(text(m.label.min, TOP_LEFT, t, Font::Prop(11.0), col));
+        }
+        if matches!(m.kind, Kind::Stop | Kind::Mirror | Kind::Aperture) && m.sel {
+            out.push(Prim::Ring(m.pos, 6.0, st.accent, 2.0));
+        }
+    }
+    // 寸法線（低い図では数字は選んだ・指した寸法だけ）
+    for dm in &sc.dims {
+        let col = if dm.sel { st.accent } else { st.weak };
+        let w = if dm.sel { 1.5 } else { 1.0 };
+        let thin_col = col.fade(0.5);
+        let arrow = |tip: V2, dir: V2| {
+            let side = v2(-dir.y, dir.x) * 3.0;
+            Prim::Convex(
+                vec![tip, tip + dir * 6.0 + side, tip + dir * 6.0 - side],
+                col,
+                Rgba::default(),
+                0.0,
+            )
+        };
+        out.push(Prim::Seg(dm.thin[0], thin_col, 0.5));
+        out.push(Prim::Seg(dm.thin[1], thin_col, 0.5));
+        out.push(Prim::Seg(dm.seg, col, w));
+        if dm.arrows {
+            out.push(arrow(dm.seg[0], dm.dir));
+            out.push(arrow(dm.seg[1], -dm.dir));
+        }
+        if !crowded || dm.sel || h.dim == Some(dm.g) {
+            let t = Cow::Borrowed(dm.num.as_str());
+            out.push(text(dm.text.min, TOP_LEFT, t, Font::Mono(11.0), col));
+        }
+    }
+    out
+}
+
+/// キューブの半分（直角三角形の断面 [z, y]）から、キューブの正方形（4 隅）と分ける面（斜辺）
+pub fn cube_of_prism(pts: &[[f64; 2]]) -> Option<[Vec<[f64; 2]>; 2]> {
+    // 重なった点（断面の端で同じ角が 2 度出ることがある）は 1 つに
+    let mut q: Vec<[f64; 2]> = Vec::new();
+    for p in pts {
+        let tol = 1e-6 * (1.0 + p[0].abs() + p[1].abs());
+        if !q
+            .iter()
+            .any(|r| (r[0] - p[0]).abs() < tol && (r[1] - p[1]).abs() < tol)
+        {
+            q.push(*p);
+        }
+    }
+    let pts = &q[..];
+    if pts.len() != 3 {
+        return None;
+    }
+    let sub = |a: [f64; 2], b: [f64; 2]| [a[0] - b[0], a[1] - b[1]];
+    let len = |v: [f64; 2]| v[0].hypot(v[1]);
+    // 直角の頂点: 残りの 2 点への向きの内積がいちばん小さい
+    let (i, cosv) = (0..3)
+        .map(|i| {
+            let (c, a, b) = (pts[i], pts[(i + 1) % 3], pts[(i + 2) % 3]);
+            let (u, v) = (sub(a, c), sub(b, c));
+            (
+                i,
+                (u[0] * v[0] + u[1] * v[1]) / (len(u) * len(v)).max(1e-300),
+            )
+        })
+        .min_by(|x, y| x.1.abs().total_cmp(&y.1.abs()))?;
+    if cosv.abs() > 1e-3 {
+        return None;
+    }
+    let (c, a, b) = (pts[i], pts[(i + 1) % 3], pts[(i + 2) % 3]);
+    let o = [a[0] + b[0] - c[0], a[1] + b[1] - c[1]];
+    Some([vec![a, c, b, o], vec![a, b]])
+}
+
+#[cfg(test)]
+#[path = "view2d_tests.rs"]
+mod tests;

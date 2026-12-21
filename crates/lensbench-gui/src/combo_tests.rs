@@ -31,31 +31,6 @@ fn focus_distance() {
     assert_eq!(paraxial_focus(&v), None);
 }
 
-#[test]
-fn point_in_polygon() {
-    let sq = [
-        Pos2::new(0.0, 0.0),
-        Pos2::new(1.0, 0.0),
-        Pos2::new(1.0, 1.0),
-        Pos2::new(0.0, 1.0),
-    ];
-    assert!(inside(&sq, Pos2::new(0.5, 0.5)));
-    assert!(!inside(&sq, Pos2::new(1.5, 0.5)));
-}
-
-/// BS: キューブの半分の三角形から正方形と分ける面
-#[test]
-fn cube_from_half_prism() {
-    let [sq, diag] = cube_of_prism(&[[16.0, -6.35], [28.7, 6.35], [16.0, 6.35]]).unwrap();
-    assert_eq!(diag, vec![[16.0, -6.35], [28.7, 6.35]]);
-    let has = |q: [f64; 2]| {
-        sq.iter()
-            .any(|p| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
-    };
-    assert!(has([28.7, -6.35]) && has([16.0, 6.35]) && sq.len() == 4);
-    assert!(cube_of_prism(&[[0.0, 0.0], [2.0, 0.0], [1.0, 1.5]]).is_none());
-    assert!(cube_of_prism(&[[0.0, 0.0], [1.0, 0.0]]).is_none());
-}
 /// 構成を重ねた layout では光線の色は構成ごと、1 つなら視野ごと
 #[test]
 fn ray_color_by_config() {

@@ -1,26 +1,17 @@
-//! 図の形の下ごしらえ。
-//! - 凸でない多角形（凹面のある玉の断面など）の塗り。egui の `convex_polygon` は先頭の点からの扇で
-//!   埋めるので、両凹・メニスカスの断面では面の外まで塗ってしまう。耳切りで三角形に分けて塗る
-//! - 折れ線の間引き（[`thin`]）
+//! 図の形の下ごしらえ（ツールキットに依らない）。
+//! - 凸でない多角形（凹面のある玉の断面など）の三角形への分け方（[`triangulate`]）。先頭の点からの扇で
+//!   埋めると、両凹・メニスカスの断面では面の外まで塗ってしまう。耳切りで分ける
+//! - 折れ線の間引き（[`thin`]）・点が多角形の中か（[`inside`]）
 
-use egui::{Color32, Pos2, Shape};
-
-/// 多角形を塗る形（縁の線は無し）。点は輪郭の順（向きはどちらでもよい）
-pub(crate) fn filled(poly: &[Pos2], color: Color32) -> Shape {
-    let mut mesh = egui::Mesh::default();
-    for &p in poly {
-        mesh.colored_vertex(p, color);
-    }
-    for &[a, b, c] in triangulate_cached(poly).iter() {
-        mesh.add_triangle(a as u32, b as u32, c as u32);
-    }
-    Shape::mesh(mesh)
-}
+#[cfg(test)]
+use crate::geom::v2;
+use crate::geom::V2;
+use std::sync::Arc;
 
 /// 前のフレームと同じ点の多角形は分け方を覚えておく（耳切りは点の数の 2 乗。数百の要素の図では毎フレームの
 /// 3 割近くを占めていた）。覚える数が増えすぎたら（図を動かしている間など）捨てる
-fn triangulate_cached(poly: &[Pos2]) -> std::rc::Rc<Vec<[usize; 3]>> {
-    type Memo = std::collections::HashMap<u64, (Vec<Pos2>, std::rc::Rc<Vec<[usize; 3]>>)>;
+pub fn triangulate_cached(poly: &[V2]) -> Arc<Vec<[usize; 3]>> {
+    type Memo = std::collections::HashMap<u64, (Vec<V2>, Arc<Vec<[usize; 3]>>)>;
     thread_local! {
         static MEMO: std::cell::RefCell<Memo> = Default::default();
     }
@@ -42,14 +33,14 @@ fn triangulate_cached(poly: &[Pos2]) -> std::rc::Rc<Vec<[usize; 3]>> {
         if m.len() >= 4096 {
             m.clear();
         }
-        let t = std::rc::Rc::new(triangulate(poly));
+        let t = Arc::new(triangulate(poly));
         m.insert(key, (poly.to_vec(), t.clone()));
         t
     })
 }
 
 /// 点の座標がビットまで同じ（NaN・-0 もハッシュと同じに扱う）
-fn same_points(a: &[Pos2], b: &[Pos2]) -> bool {
+fn same_points(a: &[V2], b: &[V2]) -> bool {
     a.len() == b.len()
         && a.iter()
             .zip(b)
@@ -59,7 +50,7 @@ fn same_points(a: &[Pos2], b: &[Pos2]) -> bool {
 /// 折れ線から、画面で見分けられない点（前後の点を結ぶ線から tol 以内）を除く（Douglas–Peucker）。両端は残す。
 /// 面の多い系の光線は面ごとに点を持ち、数百の点がほぼ一直線に 1 画素足らずの間隔で並ぶ。線は点ごとに
 /// 三角形に分けて描くので、GPU の無い PC ではその数がそのまま 1 フレームの時間になっていた
-pub(crate) fn thin(pts: Vec<Pos2>, tol: f32) -> Vec<Pos2> {
+pub fn thin(pts: Vec<V2>, tol: f32) -> Vec<V2> {
     let n = pts.len();
     if n < 3 {
         return pts;
@@ -95,13 +86,13 @@ pub(crate) fn thin(pts: Vec<Pos2>, tol: f32) -> Vec<Pos2> {
         .collect()
 }
 
-fn cross(o: Pos2, a: Pos2, b: Pos2) -> f32 {
+fn cross(o: V2, a: V2, b: V2) -> f32 {
     (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
 }
 
 /// 単純な多角形を三角形（点の番号）に分ける（耳切り）。重なった点・一直線の点は飛ばす。
 /// 自分と交わる輪郭などで耳が見つからなくなったら、残りは扇で埋める
-pub(crate) fn triangulate(poly: &[Pos2]) -> Vec<[usize; 3]> {
+pub fn triangulate(poly: &[V2]) -> Vec<[usize; 3]> {
     let n = poly.len();
     if n < 3 {
         return Vec::new();
@@ -174,6 +165,19 @@ pub(crate) fn triangulate(poly: &[Pos2]) -> Vec<[usize; 3]> {
     out
 }
 
+/// 点が多角形の中か
+pub fn inside(poly: &[V2], p: V2) -> bool {
+    let mut c = false;
+    let n = poly.len();
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + n - 1) % n]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            c = !c;
+        }
+    }
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,11 +185,11 @@ mod tests {
     /// 両凹の断面（凹面を 2 本の弧に見立てる）: 三角形の重心がどれも断面の中で、面積の和が断面の面積
     #[test]
     fn biconcave_triangles_stay_inside() {
-        let arc = |x0: f32, bulge: f32, rev: bool| -> Vec<Pos2> {
-            let mut v: Vec<Pos2> = (0..=16)
+        let arc = |x0: f32, bulge: f32, rev: bool| -> Vec<V2> {
+            let mut v: Vec<V2> = (0..=16)
                 .map(|i| {
                     let y = -4.0 + 8.0 * i as f32 / 16.0;
-                    Pos2::new(x0 + bulge * (1.0 - (y / 4.0).powi(2)), y)
+                    v2(x0 + bulge * (1.0 - (y / 4.0).powi(2)), y)
                 })
                 .collect();
             if rev {
@@ -198,12 +202,12 @@ mod tests {
         poly.extend(arc(4.0, -1.5, true));
         let tris = triangulate(&poly);
         assert_eq!(tris.len(), poly.len() - 2);
-        let area = |a: Pos2, b: Pos2, c: Pos2| cross(a, b, c).abs() / 2.0;
+        let area = |a: V2, b: V2, c: V2| cross(a, b, c).abs() / 2.0;
         let mut sum = 0.0;
         for t in &tris {
             let (a, b, c) = (poly[t[0]], poly[t[1]], poly[t[2]]);
-            let g = Pos2::new((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
-            assert!(super::super::inside(&poly, g), "{t:?} {g:?}");
+            let g = v2((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
+            assert!(inside(&poly, g), "{t:?} {g:?}");
             sum += area(a, b, c);
         }
         let n = poly.len();
@@ -225,12 +229,12 @@ mod tests {
     #[test]
     fn handles_reverse_order_and_duplicates() {
         let mut poly = vec![
-            Pos2::new(0.0, 0.0),
-            Pos2::new(0.0, 0.0),
-            Pos2::new(4.0, 0.0),
-            Pos2::new(2.0, 1.0),
-            Pos2::new(4.0, 2.0),
-            Pos2::new(0.0, 2.0),
+            v2(0.0, 0.0),
+            v2(0.0, 0.0),
+            v2(4.0, 0.0),
+            v2(2.0, 1.0),
+            v2(4.0, 2.0),
+            v2(0.0, 2.0),
         ];
         let a = triangulate(&poly).len();
         poly.reverse();
@@ -241,12 +245,10 @@ mod tests {
     /// 覚えた分け方は同じ点の多角形にだけ使う（点の数が同じ別の多角形には作り直す）
     #[test]
     fn cache_reuses_only_for_same_points() {
-        let a = [(0.0, 0.0), (4.0, 0.0), (2.0, 1.0), (4.0, 2.0), (0.0, 2.0)]
-            .map(|(x, y)| Pos2::new(x, y));
-        let b = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 1.0), (0.0, 2.0)]
-            .map(|(x, y)| Pos2::new(x, y));
+        let a = [(0.0, 0.0), (4.0, 0.0), (2.0, 1.0), (4.0, 2.0), (0.0, 2.0)].map(|(x, y)| v2(x, y));
+        let b = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 1.0), (0.0, 2.0)].map(|(x, y)| v2(x, y));
         let ta = triangulate_cached(&a);
-        assert!(std::rc::Rc::ptr_eq(&ta, &triangulate_cached(&a)));
+        assert!(Arc::ptr_eq(&ta, &triangulate_cached(&a)));
         assert_eq!(*triangulate_cached(&b), triangulate(&b));
         assert!(same_points(&a, &a) && !same_points(&a, &b));
     }
@@ -254,18 +256,21 @@ mod tests {
     /// 間引き: 一直線に並んだ点は両端だけ、折れた所は残す。tol より外れた点は残す
     #[test]
     fn thin_keeps_only_visible_bends() {
-        let mut v: Vec<Pos2> = (0..=100)
-            .map(|i| Pos2::new(i as f32, 0.01 * (i % 2) as f32))
+        let mut v: Vec<V2> = (0..=100)
+            .map(|i| v2(i as f32, 0.01 * (i % 2) as f32))
             .collect();
-        v.extend((1..=50).map(|i| Pos2::new(100.0, i as f32)));
+        v.extend((1..=50).map(|i| v2(100.0, i as f32)));
         let t = thin(v.clone(), 0.2);
         assert_eq!(t, vec![v[0], v[100], v[150]]);
-        let w = vec![
-            Pos2::new(0.0, 0.0),
-            Pos2::new(5.0, 0.5),
-            Pos2::new(10.0, 0.0),
-        ];
+        let w = vec![v2(0.0, 0.0), v2(5.0, 0.5), v2(10.0, 0.0)];
         assert_eq!(thin(w.clone(), 0.2), w);
         assert_eq!(thin(w[..2].to_vec(), 0.2).len(), 2);
+    }
+
+    #[test]
+    fn point_in_polygon() {
+        let sq = [v2(0.0, 0.0), v2(1.0, 0.0), v2(1.0, 1.0), v2(0.0, 1.0)];
+        assert!(inside(&sq, v2(0.5, 0.5)));
+        assert!(!inside(&sq, v2(1.5, 0.5)));
     }
 }

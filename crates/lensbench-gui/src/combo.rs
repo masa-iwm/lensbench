@@ -34,9 +34,9 @@ mod win;
 pub(crate) use bs_fields::{bs_fields, bs_ports};
 use custom_lens::semi_edit;
 use figure::figure;
-#[cfg(test)]
-use figure::{cube_of_prism, inside};
 use lensbench_docedit::bar_edit::BarEdit;
+#[cfg(test)]
+use lensbench_draw::view2d::cube_of_prism;
 use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
 pub(crate) use win::Win;
@@ -75,12 +75,7 @@ pub(crate) struct LayoutData {
     pub json: std::sync::Arc<Value>,
 }
 
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Solid {
-    pub mirror: bool,
-    pub surfaces: [usize; 2],
-    pub pts: Vec<[f64; 2]>,
-}
+pub(crate) use lensbench_draw::view2d::Solid;
 
 impl LayoutData {
     /// [`LayoutData::parse`] して、返事そのものもコピー用に持つ（複製しない）

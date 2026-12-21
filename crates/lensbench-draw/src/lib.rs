@@ -5,11 +5,17 @@
 //! （egui の網・GPU の頂点の束）で描き、文字・縮尺・操作の案内などの枠だけを足す。
 //!
 //! - [`color`]: 色（premultiplied の sRGB、egui の `Color32` と同じ並び）
+//! - [`geom`]: 平面の点・向き・矩形（2D の図の画素の座標）
+//! - [`poly`]: 2D の図の多角形の分け方・折れ線の間引き
 //! - [`rays`]: serve の `layout` の光線の色の番号
+//! - [`view2d`]: レイアウトの 2D 表示
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`gpu3`]: 3D 表示を GPU で描くための頂点の束・塗る順・写す値（GPU の口に依らない）
 
 pub mod color;
+pub mod geom;
 pub mod gpu3;
+pub mod poly;
 pub mod rays;
+pub mod view2d;
 pub mod view3d;

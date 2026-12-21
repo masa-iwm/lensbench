@@ -22,6 +22,7 @@ use lensbench_docedit::{doc_from, group_edit};
 mod combo_tree;
 mod crash;
 mod doc_view;
+mod draw_egui;
 #[cfg(test)]
 mod expect;
 mod export_table;

@@ -5,6 +5,7 @@
 //! 操作: ドラッグで回す、Shift・右・中ドラッグで動かす、ホイールで拡大、ダブルクリックで初めの向き、クリックで
 //! 要素を選ぶ。キーは ← → ↑ ↓ で回す、+ − で拡大、Home で初めの向き。
 
+use crate::draw_egui::{color, rgba};
 use egui::{Color32, Key, Pos2, Stroke, Ui, Vec2};
 
 use lensbench_draw::color::Rgba;
@@ -26,14 +27,6 @@ pub(crate) enum Click3 {
 
 /// 図の上の点（図の左上を原点とする画素）を指したときの持ち主
 type Hit = Box<dyn Fn([f32; 2]) -> Owner3>;
-
-fn rgba(c: Color32) -> Rgba {
-    Rgba(c.to_array())
-}
-
-fn color(c: Rgba) -> Color32 {
-    Color32::from_rgba_premultiplied(c.0[0], c.0[1], c.0[2], c.0[3])
-}
 
 /// 図の中の 3D 表示。クリックしたもの（要素か機構部品か何も無い所）を返す。mech_sel は選んでいる機構部品の名前。
 /// `pick_mech` が false（組合せでない図）なら機構部品は選べず、その網は面の範囲を持つ要素のものにする
