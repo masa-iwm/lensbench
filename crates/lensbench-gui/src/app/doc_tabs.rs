@@ -301,6 +301,7 @@ impl Core {
             ld_detail: self.d.p.ld.detail,
             ld_by_surface: self.d.p.ld.by_surface,
             panels: self.panels_value(),
+            board: self.board_now().0.to_value(),
             others: Vec::new(),
             at: 0,
             doc_path: self

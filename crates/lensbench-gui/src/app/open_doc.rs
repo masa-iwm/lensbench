@@ -55,6 +55,7 @@ impl Core {
             if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }
+            self.open_board(v.and_then(|v| v.pointer("/gui/board")), p.parent());
             self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();

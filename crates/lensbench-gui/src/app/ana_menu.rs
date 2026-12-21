@@ -107,11 +107,13 @@ impl Core {
                     .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
                 {
                     Ok(Value::Object(params)) => {
-                        self.add_report_item(lensbench_project::report_layout::ReportItem::Analysis {
-                            name: cfg.cmd.clone(),
-                            params,
-                            title: String::new(),
-                        })
+                        self.add_report_item(lensbench_project::report_layout::ReportItem::Analysis(
+                            lensbench_project::report_layout::AnalysisItem {
+                                name: cfg.cmd.clone(),
+                                params,
+                                title: String::new(),
+                            },
+                        ))
                     }
                     Ok(_) => self.fail(tr("The settings must be a JSON object")),
                     Err(e) => self.fail(e),

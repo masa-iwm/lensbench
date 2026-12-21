@@ -172,7 +172,8 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   画面の言葉（行・欄・図の場所）は知らない
 - **lensbench-docedit（文書の編集）**: GUI の編集を文書の操作にする。要素の欄（`elem_doc`）・図のキー・ドラッグ・差し込み
   （`fig_edit`）・BS の口の先（`port_edit`）・上の並びの状態・群・経路（`bar_edit`）・光束と仕上げ（`beam_doc`）・システムの設定
-  （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。図・要素の札・面の表で選んだ物（`selection`、要素の id と要素の中の面の番号で持つ）も
+  （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。図・要素の札・面の表で選んだ物（`selection`、要素の id と要素の中の面の番号で持つ）と、
+  計算の条件の帯（`conditions`）、結果のボードのカード・組・比べる相手・文書の控え（`board`。カードの解析はレポートの並びの `AnalysisItem` と同じ型）も
   ここに置き、画面は描く前に番号へ直して読むだけ。ファイル・.zmx を開いて編集する
   文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。文書を書き換えるのは操作を当てる側（GUI）だけ
 

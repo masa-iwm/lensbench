@@ -50,7 +50,7 @@ pub(crate) fn item_label(it: &ReportItem) -> String {
         ReportItem::Lenses => "Lenses",
         ReportItem::Parts => "Parts list",
         ReportItem::Cardinal => "Cardinal points",
-        ReportItem::Analysis { name, .. } => return layout::analysis_label(name),
+        ReportItem::Analysis(a) => return layout::analysis_label(&a.name),
     };
     tr(en).to_string()
 }
@@ -74,7 +74,7 @@ fn fixed_items() -> [ReportItem; 7] {
 /// 同じ種類の節か（解析は名前まで）
 fn same_kind(a: &ReportItem, b: &ReportItem) -> bool {
     match (a, b) {
-        (ReportItem::Analysis { name: x, .. }, ReportItem::Analysis { name: y, .. }) => x == y,
+        (ReportItem::Analysis(x), ReportItem::Analysis(y)) => x.name == y.name,
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }
@@ -123,7 +123,7 @@ impl ReportDlg {
         self.params.resize_with(l.items.len(), Default::default);
         for (b, it) in self.params.iter_mut().zip(&l.items) {
             let m = match it {
-                ReportItem::Analysis { params, .. } => params.clone(),
+                ReportItem::Analysis(a) => a.params.clone(),
                 _ => Map::new(),
             };
             if b.0 != m || (b.1.is_empty() && !m.is_empty()) {
@@ -182,7 +182,11 @@ impl ReportDlg {
                                         changed |= ui.checkbox(labels, tr("Part labels")).changed();
                                         changed |= ui.checkbox(dims, tr("Dimensions")).changed();
                                     }
-                                    ReportItem::Analysis { name, params, title } => {
+                                    ReportItem::Analysis(lensbench_project::report_layout::AnalysisItem {
+                                        name,
+                                        params,
+                                        title,
+                                    }) => {
                                         changed |= ui
                                             .add(
                                                 egui::TextEdit::singleline(title)
@@ -482,13 +486,16 @@ mod tests {
         let n = l.items.len();
         assert_eq!(l.items[n - 3], ReportItem::analysis("spot"));
         // 解析の設定の欄も行と一緒に動く
-        if let ReportItem::Analysis { params, .. } = &mut l.items[n - 3] {
+        if let ReportItem::Analysis(lensbench_project::report_layout::AnalysisItem {
+            params, ..
+        }) = &mut l.items[n - 3]
+        {
             params.insert("rays".into(), json!(5));
         }
         d.sync(&l);
         assert_eq!(d.params[n - 3].1, r#"{"rays":5}"#);
         d.apply(&mut l, Op::Up(n - 3));
-        assert!(matches!(&l.items[n - 4], ReportItem::Analysis { name, .. } if name == "spot"));
+        assert!(matches!(&l.items[n - 4], ReportItem::Analysis(a) if a.name == "spot"));
         assert_eq!(d.params[n - 4].1, r#"{"rays":5}"#);
         d.apply(&mut l, Op::Remove(0));
         assert_eq!(l.items.len(), n - 1);

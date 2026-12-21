@@ -34,14 +34,33 @@ pub enum ReportItem {
     Parts,
     /// 基点
     Cardinal,
-    /// 解析（name は解析の名前、params は既定から変える設定、title は見出し。空なら解析の見出し）
-    Analysis {
-        name: String,
-        #[serde(default, skip_serializing_if = "Map::is_empty")]
-        params: Map<String, Value>,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        title: String,
-    },
+    /// 解析（結果のボードのカードと同じ形）
+    Analysis(AnalysisItem),
+}
+
+/// 設定つきの解析 1 つ。系のまとめの解析の節と、GUI の結果のボードのカード（`lensbench_docedit::board`）が同じ形で持つ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisItem {
+    /// 解析の名前（CLI のサブコマンド・serve の `analyze` の `cmd`）
+    pub name: String,
+    /// 既定から変える設定（serve の `analyze` の引数と同じ名前）
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub params: Map<String, Value>,
+    /// 見出し（空なら解析の見出し）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+}
+
+impl AnalysisItem {
+    /// 既定の設定の解析
+    pub fn new(name: impl Into<String>) -> AnalysisItem {
+        AnalysisItem {
+            name: name.into(),
+            params: Map::new(),
+            title: String::new(),
+        }
+    }
 }
 
 /// 既定の並びの解析（スポットダイアグラム・多色の MTF・像面湾曲と歪曲）
@@ -50,11 +69,7 @@ pub const DEFAULT_ANALYSES: [&str; 3] = ["spot", "mtf", "field-curvature"];
 impl ReportItem {
     /// 既定の設定の解析
     pub fn analysis(name: impl Into<String>) -> ReportItem {
-        ReportItem::Analysis {
-            name: name.into(),
-            params: Map::new(),
-            title: String::new(),
-        }
+        ReportItem::Analysis(AnalysisItem::new(name))
     }
 }
 
@@ -124,8 +139,7 @@ impl ReportLayout {
 
     /// 解析の項目を外した並び（解析を省くとき）
     pub fn without_analyses(mut self) -> ReportLayout {
-        self.items
-            .retain(|x| !matches!(x, ReportItem::Analysis { .. }));
+        self.items.retain(|x| !matches!(x, ReportItem::Analysis(_)));
         self
     }
 }

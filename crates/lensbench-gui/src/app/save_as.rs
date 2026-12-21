@@ -95,6 +95,20 @@ impl Core {
                     v["design"][k] = x.clone();
                 }
             }
+            let (mut board, errs) = self.board_now();
+            // 控えの文書も本体と同じく、保存先のフォルダの中のファイルは相対パスで
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                for k in &mut board.keeps {
+                    lensbench_project::doc_ops::relativize(&mut k.project, dir);
+                }
+            }
+            let board = board.to_value();
+            if !board.is_null() {
+                v["gui"]["board"] = board;
+            }
+            for e in errs {
+                self.fail(trf("The settings of the analysis {} can't be read, so it is saved with the default settings", &[&e]));
+            }
             let r = lensbench_core::vfs::write(
                 &path,
                 lensbench_project::schema::pretty_with_schema(&v, "project"),

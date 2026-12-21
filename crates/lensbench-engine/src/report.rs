@@ -131,8 +131,8 @@ pub fn project_layout(
 /// 並びの解析をどれもレポートに載せられるか（[`check_analysis`]）。載せられなければ理由
 pub fn check_layout(l: &ReportLayout) -> std::result::Result<(), String> {
     for it in &l.items {
-        if let ReportItem::Analysis { name, .. } = it {
-            check_analysis(name)?;
+        if let ReportItem::Analysis(a) = it {
+            check_analysis(&a.name)?;
         }
     }
     Ok(())
@@ -543,11 +543,11 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     // 解析の図（目次に題が要るので先に作る）
     let mut analysis: Vec<Section> = Vec::new();
     for it in &lay.items {
-        if let ReportItem::Analysis {
+        if let ReportItem::Analysis(lensbench_project::report_layout::AnalysisItem {
             name,
             params,
             title,
-        } = it
+        }) = it
         {
             let mut sec = analysis_section(&mut notes, s, &run, name, params);
             if !title.is_empty() {
@@ -1020,7 +1020,7 @@ fn arrange(
             ReportItem::Lenses => take(&mut out, "lenses"),
             ReportItem::Parts => take(&mut out, "parts"),
             ReportItem::Cardinal => take(&mut out, "cardinal"),
-            ReportItem::Analysis { .. } => out.extend(ana.next()),
+            ReportItem::Analysis(_) => out.extend(ana.next()),
         }
     }
     out

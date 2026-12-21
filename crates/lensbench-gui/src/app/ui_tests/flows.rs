@@ -11,6 +11,7 @@
 use super::*;
 use egui_kittest::kittest::by;
 
+mod board;
 mod combo_tools;
 mod conditions;
 mod devices;

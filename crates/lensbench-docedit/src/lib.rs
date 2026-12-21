@@ -10,6 +10,7 @@
 pub mod bar_edit;
 pub mod beam_doc;
 pub mod block_read;
+pub mod board;
 pub mod conditions;
 pub mod doc_edit;
 pub mod doc_from;

@@ -2811,3 +2811,7 @@ Add to the system report	システムのレポートに追加
 Add this analysis with these settings to the report order of this document (File > Report order…)	この解析をこの設定のまま、この文書のレポートの並びに追加します（ファイル > レポートの並び…）
 The app default report order can't be used ({}); the built-in order is written	アプリのデフォルトのレポートの並びが使えません（{}）。同梱の並びで書きます
 The app default order can't be used: {}	アプリのデフォルトの並びが使えません: {}
+Imaging	結像
+Interferometer	干渉計
+Illumination	照明
+The settings of the analysis {} can't be read, so it is saved with the default settings	解析 {} の設定が読めないので、デフォルトの設定で保存します

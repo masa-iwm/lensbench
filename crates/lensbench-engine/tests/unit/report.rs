@@ -103,7 +103,7 @@ fn chosen_analyses_in_order() {
         .items
         .iter()
         .filter_map(|x| match x {
-            ReportItem::Analysis { name, .. } => Some(name.clone()),
+            ReportItem::Analysis(a) => Some(a.name.clone()),
             _ => None,
         })
         .collect();

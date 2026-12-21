@@ -45,6 +45,7 @@ use sys_copy::SysCopy;
 pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
+mod board_doc;
 mod bom_edit;
 mod calc_panel;
 mod compare;
@@ -1456,6 +1457,8 @@ impl App {
         // 前に閉じたときの最適化・公差・差し替えの設定
         let panels = std::mem::take(&mut app.c.d.ses.panels);
         app.c.set_panels(&panels);
+        let board = std::mem::take(&mut app.c.d.ses.board);
+        app.c.restore_board(&board);
         // レンズデータの見せ方は表の状態が持ち、保存するときだけ写す
         app.c.d.p.ld.tree = app.c.d.ses.ld_tree;
         app.c.d.p.ld.detail = app.c.d.ses.ld_detail;
@@ -1584,33 +1587,7 @@ impl App {
     }
 
     fn add_pane(&mut self, kind: Kind) -> u64 {
-        let id = self.c.new_id();
-        // いちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）
-        let big = self
-            .c
-            .d
-            .lay
-            .dock
-            .main_surface()
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| n.is_leaf())
-            .filter_map(|(i, n)| n.rect().map(|r| (i, r.area())))
-            .filter(|(_, a)| a.is_finite() && *a > 0.0)
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| NodeIndex(i));
-        if let Some(n) = big {
-            self.c
-                .d
-                .lay
-                .dock
-                .set_focused_node_and_surface(egui_dock::NodePath {
-                    surface: SurfaceIndex::main(),
-                    node: n,
-                });
-        }
-        self.c.d.lay.dock.push_to_focused_leaf(Pane { id, kind });
-        id
+        self.c.push_pane(kind)
     }
 
     /// パネルを表に出して選ぶ

@@ -25,6 +25,9 @@ pub(crate) struct Session {
     pub ld_by_surface: bool,
     /// 最適化・公差・差し替え・ズームのパネルの設定（serve と同じ形。次に開いたときも残す）
     pub panels: Value,
+    /// 結果のボードの比べる相手と控え（[`lensbench_docedit::board::Board`] の JSON。カードは並びの解析のパネル）
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub board: Value,
     /// ほかのタブの文書の様子（タブの並び。前の版の設定には無い）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<Session>,
@@ -63,6 +66,7 @@ impl Default for Session {
             ld_detail: false,
             ld_by_surface: false,
             panels: Value::Null,
+            board: Value::Null,
             others: Vec::new(),
             at: 0,
             doc_path: None,

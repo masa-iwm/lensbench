@@ -3,6 +3,7 @@
 
 mod bar_edit;
 mod beam_doc;
+mod board;
 mod canon;
 mod conditions;
 mod doc_edit;
