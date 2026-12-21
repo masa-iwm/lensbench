@@ -2,10 +2,13 @@
 //!
 //! 部品は、系の面 `surface` の局所座標から `offset` だけずらし、x → y の順に `tilt` だけ傾けた座標に置く
 //! （光学系の位置は変えない）。部品の穴（[`Bore`]）は部品の z 軸のまわりの円柱で、z の範囲 `z0`〜`z1` の中で
-//! 半径 `radius` の外に出た光線を切る。光線は面 1 から（物体面から面 1 までの区間は見ない）。
+//! 半径 `radius` の外の壁に当たった光線を切る。壁は部品の外形（[`Outline`]）までで、外形の外を通る光線は切らない
+//! （光軸を折る系では、ほかの腕の光路が部品の z の範囲を横切る）。外形の寸法が無い部品は、穴の外をすべて壁とする。
+//! 光線は面 1 から（物体面から面 1 までの区間は見ない）。部品が保持するミラーの外（保持径の外）でミラー面に当たった光線も
+//! 切る（[`Landing`]）。
 //!
-//! 光線の面と面の間は直線なので、穴の座標で z の範囲に切り取った区間の端で半径を見ればよい
-//! （直線の上の x² + y² は助変数の 2 次の凸関数で、区間の最大は端）。
+//! 光線の面と面の間は直線なので、穴の座標で z の範囲と外形の内側に切り取った区間の端で半径を見ればよい
+//! （外形は凸なので切り取った残りは 1 つの区間。直線の上の x² + y² は助変数の 2 次の凸関数で、区間の最大は端）。
 use crate::error::{Error, Result};
 use crate::math::{add, col, dot, mm, mtv, mv, norm, rot, sub, M3, V3};
 use crate::system::{FieldSel, System};
@@ -156,7 +159,78 @@ impl MechPart {
     }
 }
 
+/// 部品の外形の、軸に垂直な断面（z によらない）
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outline {
+    /// 丸なら半径、角なら一辺の半分 [mm]（無限大なら外形の外は無い）
+    pub half: f64,
+    /// 角（正方形、辺は部品の x・y 軸に沿う）
+    pub square: bool,
+}
+
+impl Outline {
+    /// 部品の座標の点が外形の内側にあるか（境は外）
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        if self.square {
+            x.abs().max(y.abs()) < self.half
+        } else {
+            x * x + y * y < self.half * self.half
+        }
+    }
+
+    /// 線分 a → b の助変数の区間 [t0, t1] のうち外形の内側の部分。無ければ None
+    fn clip(&self, a: V3, b: V3, t0: f64, t1: f64) -> Option<(f64, f64)> {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let inside = |t: f64| self.contains(a[0] + t * dx, a[1] + t * dy);
+        // 外形は凸なので、両端が内側なら全部内側
+        if inside(t0) && inside(t1) {
+            return Some((t0, t1));
+        }
+        let (mut lo, mut hi) = (t0, t1);
+        if self.square {
+            for (p, d) in [(a[0], dx), (a[1], dy)] {
+                if d == 0.0 {
+                    if p.abs() >= self.half {
+                        return None;
+                    }
+                    continue;
+                }
+                let (u, v) = ((-self.half - p) / d, (self.half - p) / d);
+                lo = lo.max(u.min(v));
+                hi = hi.min(u.max(v));
+            }
+        } else {
+            // |a + t d|² = half² の 2 根の間
+            let qa = dx * dx + dy * dy;
+            let qb = a[0] * dx + a[1] * dy;
+            let qc = a[0] * a[0] + a[1] * a[1] - self.half * self.half;
+            let disc = qb * qb - qa * qc;
+            if !(qa > 0.0 && disc > 0.0) {
+                return None;
+            }
+            let q = disc.sqrt();
+            lo = lo.max((-qb - q) / qa);
+            hi = hi.min((-qb + q) / qa);
+        }
+        (lo < hi).then_some((lo, hi))
+    }
+}
+
 impl MechPart {
+    /// ケラレを見る外形。外径の寸法（`outer_radius`）が無い部品は外形が分からないので、穴の外はすべて壁とする
+    #[doc(hidden)]
+    pub fn outline(&self) -> Outline {
+        Outline {
+            half: if self.outer_radius > 0.0 {
+                self.outer_radius
+            } else {
+                f64::INFINITY
+            },
+            square: self.square,
+        }
+    }
+
     /// 外形の半径（`outer_radius`、0 なら一番太い穴・保持径の半径 + 1.5 mm）
     pub fn outer(&self) -> f64 {
         if self.outer_radius > 0.0 {
@@ -298,14 +372,33 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
             if held && !part.fold_with.is_empty() {
                 continue;
             }
-            // 当たり: 部品の z の範囲の中で、縁が壁の内側の半径より外
+            // 当たり: 部品の z の範囲の中で、縁が壁の中。縁が外形の外なら、縁の高さの円板（縁から中心へ向かう線分）が
+            // 壁をまたぐとき（部品より太い素子）だけ
+            let body = Outline {
+                half: part.outer(),
+                square: part.square,
+            };
+            let face = s.frames().surf.get(*j).copied().flatten();
             let mut worst = 0.0f64;
             for &g in pts {
                 let q = local(k, g);
                 let r = (q[0] * q[0] + q[1] * q[1]).sqrt();
                 for ring in &prof {
                     if q[2] > ring[0] + TOL && q[2] < ring[1] - TOL && r > ring[2] + TOL {
-                        worst = worst.max(r.min(ring[3]) - ring[2]);
+                        let reach = if body.contains(q[0], q[1]) {
+                            r
+                        } else {
+                            let Some(f) = face else { continue };
+                            let rim_z = mtv(&f.r, sub(g, f.o))[2];
+                            let c = local(k, add(f.o, mv(&f.r, [0.0, 0.0, rim_z])));
+                            let Some((t0, t1)) = solid_range(q, c, ring[0], ring[1], &body) else {
+                                continue;
+                            };
+                            let at =
+                                |t: f64| (q[0] + t * (c[0] - q[0])).hypot(q[1] + t * (c[1] - q[1]));
+                            at(t0).max(at(t1))
+                        };
+                        worst = worst.max(reach.min(ring[3]) - ring[2]);
                     }
                 }
             }
@@ -634,31 +727,156 @@ fn wall_points(p: &MechPart, n: usize) -> Vec<V3> {
     v
 }
 
-/// 部品の座標の 2 点 a・b を結ぶ線分が穴の外に出るか
-#[doc(hidden)]
-pub fn segment_clipped(a: V3, b: V3, bore: &Bore) -> bool {
-    let (z0, z1) = (bore.z0.min(bore.z1), bore.z0.max(bore.z1));
+/// 線分 a → b（部品の座標）のうち z の範囲 [z0, z1] に入る助変数の区間
+fn z_part(a: V3, b: V3, z0: f64, z1: f64) -> Option<(f64, f64)> {
     let dz = b[2] - a[2];
-    // z の範囲に入る助変数の区間 [t0, t1]
-    let (t0, t1) = if dz.abs() < 1e-300 {
-        if a[2] < z0 || a[2] > z1 {
-            return false;
-        }
-        (0.0, 1.0)
-    } else {
-        let (ta, tb) = ((z0 - a[2]) / dz, (z1 - a[2]) / dz);
-        let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(1.0));
-        if lo > hi {
-            return false;
-        }
-        (lo, hi)
-    };
+    if dz.abs() < 1e-300 {
+        return (z0..=z1).contains(&a[2]).then_some((0.0, 1.0));
+    }
+    let (ta, tb) = ((z0 - a[2]) / dz, (z1 - a[2]) / dz);
+    let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(1.0));
+    (lo <= hi).then_some((lo, hi))
+}
+
+/// 線分 a → b（部品の座標）のうち z の範囲 [z0, z1] で外形の内側にある助変数の区間
+fn solid_range(a: V3, b: V3, z0: f64, z1: f64, outline: &Outline) -> Option<(f64, f64)> {
+    let (t0, t1) = z_part(a, b, z0, z1)?;
+    outline.clip(a, b, t0, t1)
+}
+
+/// 線分 a → b（部品の座標）が穴 `bore` の壁（穴の外で外形 `outline` の内側）に当たるなら、穴の z の範囲で外形の
+/// 内側にある助変数の区間
+fn wall_range(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<(f64, f64)> {
+    let (t0, t1) = z_part(a, b, bore.z0.min(bore.z1), bore.z0.max(bore.z1))?;
     let r2 = bore.radius * bore.radius;
-    [t0, t1].iter().any(|&t| {
+    let out = |t: f64| {
         let x = a[0] + t * (b[0] - a[0]);
         let y = a[1] + t * (b[1] - a[1]);
         x * x + y * y > r2 * (1.0 + 1e-12)
-    })
+    };
+    if !(out(t0) || out(t1)) {
+        return None;
+    }
+    // 外形が穴より細く書かれた部品も、穴の縁に薄い壁があるとみなす
+    let body = Outline {
+        half: outline.half.max(bore.radius * (1.0 + 1e-6)),
+        ..*outline
+    };
+    let (t0, t1) = body.clip(a, b, t0, t1)?;
+    (out(t0) || out(t1)).then_some((t0, t1))
+}
+
+/// 部品の座標の 2 点 a・b を結ぶ線分が穴の外の壁に当たるか（外形 `outline` の外を通るだけなら当たらない）
+#[doc(hidden)]
+pub fn segment_clipped(a: V3, b: V3, bore: &Bore, outline: &Outline) -> bool {
+    wall_range(a, b, bore, outline).is_some()
+}
+
+/// 部品が保持する空気中のミラー面の、素子のある範囲。壁は外形までなので、外形の外を通ってこの範囲の外でミラー面に当たる
+/// 光線は、素子の無い所に来ている（ミラー面には、レンズの縁のような浮動開口が付かない）
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Landing {
+    /// ミラーの面
+    pub surface: usize,
+    /// 部品の番号
+    pub part: usize,
+    o: V3,
+    r: M3,
+    /// 素子の中心（座標 `r` の x・y）と範囲
+    center: [f64; 2],
+    body: Outline,
+}
+
+impl Landing {
+    /// 大域座標の交点 `p` が素子の範囲の外か
+    pub fn misses(&self, p: V3) -> bool {
+        let q = mtv(&self.r, sub(p, self.o));
+        !self
+            .body
+            .contains(q[0] - self.center[0], q[1] - self.center[1])
+    }
+}
+
+/// 部品 `parts`（座標系 `frames`、決まらない部品は None）が保持するミラー面の範囲（面の順）。範囲は保持径、無ければ外形
+/// （どちらも無い部品は範囲が分からないので入れない）。面に半径（`semi`）の指定があれば、面の接平面で部品の軸と交わる点から
+/// 測り、指定の方が大きければそちらを使う。指定が無ければ部品の軸からの距離で見る（斜めのミラーは部品の軸の向きに見た範囲）。
+/// 開口のある面は開口が切るので入れない
+#[doc(hidden)]
+pub fn landings(s: &System, parts: &[MechPart], frames: &[Option<(V3, M3)>]) -> Vec<Landing> {
+    let mut out = Vec::new();
+    for (k, (p, f)) in parts.iter().zip(frames).enumerate() {
+        let Some((o, m)) = f else { continue };
+        let body = if p.hold_radius > 0.0 {
+            Outline {
+                half: p.hold_radius,
+                square: false,
+            }
+        } else {
+            p.outline()
+        };
+        if !body.half.is_finite() {
+            continue;
+        }
+        for &j in &p.holds {
+            let (Some(d), Some(g)) = (s.surfaces.get(j), s.frames().surf.get(j).copied().flatten())
+            else {
+                continue;
+            };
+            // 前の媒質が空気（鏡・座標ブレークは前の媒質のまま）
+            let air = (0..j)
+                .rev()
+                .map(|i| &s.surfaces[i])
+                .find(|q| !q.is_mirror() && !q.is_coord_break())
+                .is_none_or(|q| matches!(q.mat, crate::surface::Material::Air));
+            if !d.is_mirror() || !air || !matches!(d.ap, crate::surface::Aperture::None) {
+                continue;
+            }
+            let axis = col(m, 2);
+            let tilt = dot(axis, col(&g.r, 2));
+            let fixed = !d.semi_auto && d.semi > 0.0 && tilt.abs() > 1e-6;
+            out.push(if fixed {
+                // 部品の軸と面の接平面の交わる点
+                let q = mtv(&g.r, sub(*o, g.o));
+                let a = mtv(&g.r, axis);
+                let t = -q[2] / a[2];
+                let edge = if body.square {
+                    body.half * std::f64::consts::SQRT_2
+                } else {
+                    body.half
+                };
+                Landing {
+                    surface: j,
+                    part: k,
+                    o: g.o,
+                    r: g.r,
+                    center: [q[0] + t * a[0], q[1] + t * a[1]],
+                    body: Outline {
+                        half: edge.max(d.semi * (1.0 + 1e-9)),
+                        square: false,
+                    },
+                }
+            } else {
+                Landing {
+                    surface: j,
+                    part: k,
+                    o: *o,
+                    r: *m,
+                    center: [0.0; 2],
+                    body,
+                }
+            });
+        }
+    }
+    out.sort_by_key(|l| (l.surface, l.part));
+    out
+}
+
+/// 面 `j` の [`Landing`]（`lands` は面の順）
+pub(crate) fn landings_at(lands: &[Landing], j: usize) -> &[Landing] {
+    let a = lands.partition_point(|l| l.surface < j);
+    let n = lands[a..].iter().take_while(|l| l.surface == j).count();
+    &lands[a..a + n]
 }
 
 /// 視野・波長ごとの集計
@@ -672,7 +890,7 @@ pub struct MechVig {
     pub failed: usize,
     /// 系の開口で切れた光線（どの部品より先に）
     pub optical: usize,
-    /// 部品ごとの、その部品の穴の外に出た光線の数（ほかの部品・開口で先に切れたものも数える）
+    /// 部品ごとの、その部品の穴の外の壁に当たった光線の数（ほかの部品・開口で先に切れたものも数える）
     pub clipped: Vec<usize>,
     /// 部品ごとの、最初にその部品で切れた光線の数（光の通る順で最初。系の開口より先のものだけ）
     pub first: Vec<usize>,
@@ -713,6 +931,8 @@ pub fn vignetting(
     };
     let img = s.image();
     let frames: Vec<(V3, M3)> = parts.iter().map(|p| p.frame(s)).collect::<Result<_>>()?;
+    let lands = clip_landings(s, parts, &frames);
+    let outlines: Vec<Outline> = parts.iter().map(MechPart::outline).collect();
     let mut out = Vec::new();
     for &fi in fields {
         for &w in waves {
@@ -745,7 +965,13 @@ pub fn vignetting(
                     for seg in pts.windows(2) {
                         let a = mtv(m, sub(seg[0].1, *o));
                         let b = mtv(m, sub(seg[1].1, *o));
-                        if p.bores.iter().any(|bo| segment_clipped(a, b, bo)) {
+                        if p.bores
+                            .iter()
+                            .any(|bo| segment_clipped(a, b, bo, &outlines[k]))
+                            || landings_at(&lands, seg[1].0)
+                                .iter()
+                                .any(|l| l.part == k && l.misses(seg[1].1))
+                        {
                             hit[k] = Some(seg[1].0);
                             break;
                         }
@@ -757,7 +983,7 @@ pub fn vignetting(
                     }
                 }
                 // 最初に切った部品: 区間の番号が一番小さいもの（同じ区間なら、区間の中で先に切ったもの）
-                let first = first_clip(&pts, parts, &frames, &hit);
+                let first = first_clip(&pts, parts, &frames, &lands, &hit);
                 // 区間は開口で切れた面までなので、部品で切れたなら開口より先
                 match (first, r.vig != 0) {
                     (Some((k, _)), _) => {
@@ -785,12 +1011,15 @@ fn first_clip(
     pts: &[(usize, V3)],
     parts: &[MechPart],
     frames: &[(V3, M3)],
-    _hit: &[Option<usize>],
+    lands: &[Landing],
+    hit: &[Option<usize>],
 ) -> Option<(usize, usize)> {
-    clip_point(pts, parts, frames).map(|c| (c.part, c.surface))
+    // どの部品も切らない光線（多い）は見直さない
+    hit.iter().flatten().next()?;
+    clip_point(pts, parts, frames, lands).map(|c| (c.part, c.surface))
 }
 
-/// 光線が最初に部品の穴の外に出る所（[`clip_point`]）
+/// 光線が最初に部品の壁に当たる所（[`clip_point`]）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClipPoint {
     /// 部品の番号
@@ -799,23 +1028,13 @@ pub struct ClipPoint {
     pub surface: usize,
     /// 区間の終わりの点の、点の並びでの位置
     pub index: usize,
-    /// 穴の外に出る点（大域座標）。穴の端の面で外にいればその面の上、途中で出れば穴の壁の上
+    /// 壁に当たる点（大域座標）。穴の端の面で壁の中にいればその面の上、途中で出れば穴の壁の上、外から当たれば外形の上
     pub point: V3,
 }
 
-/// 部品の座標の線分 a → b が穴の外に出る最初の助変数（0〜1）。出なければ None
-fn exit_param(a: V3, b: V3, bore: &Bore) -> Option<f64> {
-    if !segment_clipped(a, b, bore) {
-        return None;
-    }
-    let (z0, z1) = (bore.z0.min(bore.z1), bore.z0.max(bore.z1));
-    let dz = b[2] - a[2];
-    let (t0, t1) = if dz.abs() < 1e-300 {
-        (0.0, 1.0)
-    } else {
-        let (ta, tb) = ((z0 - a[2]) / dz, (z1 - a[2]) / dz);
-        (ta.min(tb).max(0.0), ta.max(tb).min(1.0))
-    };
+/// 部品の座標の線分 a → b が穴の外の壁に当たる最初の助変数（0〜1）。当たらなければ None
+fn exit_param(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<f64> {
+    let (t0, t1) = wall_range(a, b, bore, outline)?;
     let r2 = bore.radius * bore.radius;
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let at = |t: f64| (a[0] + t * dx).powi(2) + (a[1] + t * dy).powi(2);
@@ -836,12 +1055,13 @@ fn exit_param(a: V3, b: V3, bore: &Bore) -> Option<f64> {
     Some(t1)
 }
 
-/// 光の通る順の点の並び `pts`（面の番号, 大域座標）で、光線が最初に部品の穴の外に出る所。
-/// 同じ区間で複数の部品が切るなら、区間の中で先に出る部品
+/// 光の通る順の点の並び `pts`（面の番号, 大域座標）で、光線が最初に部品の壁に当たる所。
+/// 同じ区間で複数の部品が切るなら、区間の中で先に当たる部品。`lands` は部品が保持するミラーの範囲（[`clip_landings`]）
 pub fn clip_point(
     pts: &[(usize, V3)],
     parts: &[MechPart],
     frames: &[(V3, M3)],
+    lands: &[Landing],
 ) -> Option<ClipPoint> {
     for (s, seg) in pts.windows(2).enumerate() {
         let mut best: Option<(f64, usize)> = None;
@@ -849,12 +1069,19 @@ pub fn clip_point(
             let u = mtv(m, sub(seg[0].1, *o));
             let v = mtv(m, sub(seg[1].1, *o));
             for bo in &p.bores {
-                if let Some(t) = exit_param(u, v, bo) {
+                if let Some(t) = exit_param(u, v, bo, &p.outline()) {
                     if best.is_none_or(|(bt, _)| t < bt) {
                         best = Some((t, k));
                     }
                 }
             }
+        }
+        // 保持するミラーの外に当たった光線は、面の交点で切れる（途中の壁が先）
+        if best.is_none() {
+            best = landings_at(lands, seg[1].0)
+                .iter()
+                .find(|l| l.misses(seg[1].1))
+                .map(|l| (1.0, l.part));
         }
         if let Some((t, k)) = best {
             let (a, b) = (seg[0].1, seg[1].1);
@@ -867,6 +1094,12 @@ pub fn clip_point(
         }
     }
     None
+}
+
+/// 座標系の並び `frames` の部品の [`landings`]（[`clip_point`] に渡す）
+pub fn clip_landings(s: &System, parts: &[MechPart], frames: &[(V3, M3)]) -> Vec<Landing> {
+    let frames: Vec<Option<(V3, M3)>> = frames.iter().copied().map(Some).collect();
+    landings(s, parts, &frames)
 }
 
 /// 系の部品の座標系（座標の決まらない部品はエラー）
@@ -1027,6 +1260,7 @@ fn on_vertex(
 ///
 /// 面と面の間の直線の上の x² + y² の最大は z の範囲の端なので、穴の中に光学面が無い隙間では端の 2 面の判定は
 /// [`segment_clipped`] と同じ。穴の中に光学面があると（玉を保持する部品）、その面の交点での判定は落ちる。
+/// 部品の外形の外を通る光線も開口の面では切れる。隙間の軸が外形の外を通る隙間（折った光路のほかの腕）には置かない。
 /// 端が面の頂点の上にあれば前後の隙間の一方に置く（`on_vertex`）。置けない端（部品が隙間の軸に対して
 /// 傾いている・どの隙間にも無い・頂点の上で面の矢高の向きがそろわない・鏡の頂点の上などで 2 つ以上の隙間に
 /// ある・厚さがソルブかピックアップで決まる隙間・マルチコンフィグの系）は書かずに注意を返す
@@ -1070,6 +1304,7 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
         for p in &s.mechanics {
             let (o, m) = p.frame(s)?;
             let n = col(&m, 2);
+            let outline = p.outline();
             for b in &p.bores {
                 for (z, end) in [(b.z0, "z0"), (b.z1, "z1")] {
                     let q = add(o, crate::math::scale(n, z));
@@ -1081,6 +1316,11 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                         .filter_map(|&(j, a, ax, t, _)| {
                             let v = sub(q, a);
                             let d = dot(v, ax[2]);
+                            // 隙間の軸が部品の外形の外を通る（折った光路のほかの腕）
+                            let c = sub(crate::math::scale(ax[2], d), v);
+                            if !outline.contains(dot(c, col(&m, 0)), dot(c, col(&m, 1))) {
+                                return None;
+                            }
                             let inside = if t >= 0.0 {
                                 (-1e-9..=t + 1e-9).contains(&d)
                             } else {

@@ -19,8 +19,9 @@ fn a0() -> System {
     zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap()
 }
 
-/// 部品の座標の 2 点を結ぶ線分が穴の外に出るか（追跡の判定の元の形をそのまま写したもの）
-fn clipped_ref(a: V3, b: V3, bore: &Bore) -> bool {
+/// 部品の座標の 2 点を結ぶ線分が穴の外の壁に当たるか。追跡の判定とは別の解き方: 穴の z の範囲の区間を細かく分け、
+/// 軸からの距離が穴の半径より大きく外形の内側にある点を探す（端の点も見る）
+fn clipped_ref(a: V3, b: V3, bore: &Bore, p: &MechPart) -> bool {
     let (z0, z1) = (bore.z0.min(bore.z1), bore.z0.max(bore.z1));
     let dz = b[2] - a[2];
     let (t0, t1) = if dz.abs() < 1e-300 {
@@ -37,10 +38,26 @@ fn clipped_ref(a: V3, b: V3, bore: &Bore) -> bool {
         (lo, hi)
     };
     let r2 = bore.radius * bore.radius;
-    [t0, t1].iter().any(|&t| {
+    let ro = if p.outer_radius > 0.0 {
+        p.outer_radius
+    } else {
+        f64::INFINITY
+    };
+    let n = if ro.is_finite() { 400 } else { 1 };
+    (0..=n).any(|i| {
+        let t = if i == n {
+            t1
+        } else {
+            t0 + (t1 - t0) * i as f64 / n as f64
+        };
         let x = a[0] + t * (b[0] - a[0]);
         let y = a[1] + t * (b[1] - a[1]);
-        x * x + y * y > r2 * (1.0 + 1e-12)
+        let inside = if p.square {
+            x.abs().max(y.abs()) < ro
+        } else {
+            x.hypot(y) < ro
+        };
+        x * x + y * y > r2 * (1.0 + 1e-12) && inside
     })
 }
 
@@ -71,7 +88,7 @@ fn with_parts(n: usize, seed: u64) -> System {
         let plain = k % 2 == 0;
         let semi = semis[j].max(1.0);
         let nb = 1 + (rng.next() * 3.0) as usize;
-        let bores = (0..nb)
+        let bores: Vec<Bore> = (0..nb)
             .map(|_| {
                 let z0 = rng.range(-6.0, 6.0);
                 Bore {
@@ -81,6 +98,13 @@ fn with_parts(n: usize, seed: u64) -> System {
                 }
             })
             .collect();
+        // 3 つに 2 つは外形の寸法があり（丸と角）、光束の端がその外を通る
+        let widest = bores.iter().map(|b| b.radius).fold(0.0, f64::max);
+        let outer_radius = if k % 3 == 0 {
+            0.0
+        } else {
+            widest + 0.02 * semi
+        };
         parts.push(MechPart {
             name: format!("p{k}"),
             surface: j,
@@ -100,10 +124,10 @@ fn with_parts(n: usize, seed: u64) -> System {
             },
             bores,
             length: 0.0,
-            outer_radius: 0.0,
+            outer_radius,
             hold_radius: 0.0,
             rod_spacing: 0.0,
-            square: false,
+            square: k % 3 == 2,
             step: String::new(),
             step_flip: false,
             holds: Vec::new(),
@@ -151,7 +175,7 @@ fn expected(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<(usize, Option
             for seg in pts.windows(2) {
                 let hit = off.mechanics.iter().zip(&frames).any(|(p, (o, m))| {
                     let (u, w) = (mtv(m, sub(seg[0].1, *o)), mtv(m, sub(seg[1].1, *o)));
-                    p.bores.iter().any(|bo| clipped_ref(u, w, bo))
+                    p.bores.iter().any(|bo| clipped_ref(u, w, bo, p))
                 });
                 if hit {
                     return (seg[1].0, None);

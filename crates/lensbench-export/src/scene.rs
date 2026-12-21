@@ -715,6 +715,9 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let mut reach = vec![0.0f64; s.surfaces.len()];
     // 機構部品の座標系（座標の決まらない部品があれば、部品で切る点を求めない）
     let mframes = lensbench_core::mech::frames(s, &s.mechanics).ok();
+    let lands = mframes.as_ref().map_or(Vec::new(), |f| {
+        lensbench_core::mech::clip_landings(s, &s.mechanics, f)
+    });
     let mut trace_into = |fi: usize, w: usize, px: &[f64], py: &[f64], keep: bool| -> Result<()> {
         let t = s.try_trace(FieldSel::Index(fi), px, py, Some(w), Some(last), true)?;
         for i in 0..px.len() {
@@ -729,7 +732,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                         .map(|rs| (rs.surf, rs.entry(i).p))
                         .take_while(|q| q.1.iter().all(|v| v.is_finite()))
                         .collect();
-                    lensbench_core::mech::clip_point(&raw, &s.mechanics, mf)
+                    lensbench_core::mech::clip_point(&raw, &s.mechanics, mf, &lands)
                 }
                 _ => None,
             };

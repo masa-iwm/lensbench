@@ -9,6 +9,11 @@ fn segment_clipped_checks_the_ends_inside_the_range() {
         z1: 10.0,
         radius: 5.0,
     };
+    let wall = Outline {
+        half: f64::INFINITY,
+        square: false,
+    };
+    let segment_clipped = |a, b, bore: &Bore| segment_clipped(a, b, bore, &wall);
     // 範囲の中で半径 4 → 通る
     assert!(!segment_clipped([0.0, 4.0, -5.0], [0.0, 4.0, 15.0], &b));
     // 範囲の外では半径 6 でも、範囲の中では 4〜5 → 通る
@@ -22,4 +27,87 @@ fn segment_clipped_checks_the_ends_inside_the_range() {
     assert!(!segment_clipped([0.0, -10.0, -10.0], [0.0, 10.0, 20.0], &b));
     // 軸に垂直な区間
     assert!(segment_clipped([0.0, 0.0, 5.0], [6.0, 0.0, 5.0], &b));
+}
+
+/// 外形の外を通る光線は壁に当たらない（折った光路のほかの腕）。外形を横切れば当たる
+#[test]
+fn segment_clipped_ignores_light_outside_the_outline() {
+    let b = Bore {
+        z0: 0.0,
+        z1: 10.0,
+        radius: 5.0,
+    };
+    let round = Outline {
+        half: 8.0,
+        square: false,
+    };
+    let square = Outline {
+        half: 8.0,
+        square: true,
+    };
+    for o in [round, square] {
+        // 軸に平行: 外形の外は通り、壁の中は切れ、穴の中は通る
+        assert!(!segment_clipped(
+            [0.0, 60.0, -5.0],
+            [0.0, 60.0, 15.0],
+            &b,
+            &o
+        ));
+        assert!(!segment_clipped([0.0, 8.0, -5.0], [0.0, 8.0, 15.0], &b, &o));
+        assert!(segment_clipped([0.0, 7.0, -5.0], [0.0, 7.0, 15.0], &b, &o));
+        assert!(!segment_clipped([0.0, 4.0, -5.0], [0.0, 4.0, 15.0], &b, &o));
+        // 軸に直交: 部品を横切れば切れ、手前で終わる・横を素通りする・端より先なら通る
+        assert!(segment_clipped([0.0, -60.0, 5.0], [0.0, 60.0, 5.0], &b, &o));
+        assert!(!segment_clipped([0.0, 60.0, 5.0], [0.0, 9.0, 5.0], &b, &o));
+        assert!(!segment_clipped(
+            [9.0, -60.0, 5.0],
+            [9.0, 60.0, 5.0],
+            &b,
+            &o
+        ));
+        assert!(!segment_clipped(
+            [0.0, -60.0, 11.0],
+            [0.0, 60.0, 11.0],
+            &b,
+            &o
+        ));
+        // 穴から外形の外まで抜ける線分・外から穴へ入る線分は壁を通る
+        assert!(segment_clipped([0.0, 0.0, 5.0], [0.0, 60.0, 5.0], &b, &o));
+        assert!(segment_clipped([0.0, 60.0, 5.0], [0.0, 0.0, 5.0], &b, &o));
+        // 斜め: z の範囲の中では外形の外
+        assert!(!segment_clipped([0.0, 60.0, 0.0], [0.0, 0.0, 60.0], &b, &o));
+    }
+    // 角の外形の隅（丸の外形なら外）
+    let c = 7.0;
+    assert!(segment_clipped([c, c, -5.0], [c, c, 15.0], &b, &square));
+    assert!(!segment_clipped([c, c, -5.0], [c, c, 15.0], &b, &round));
+    // 外形が穴より細く書かれていても、穴の縁を横切る光は切れる
+    let thin = Outline {
+        half: 3.0,
+        square: false,
+    };
+    assert!(segment_clipped([0.0, 0.0, 5.0], [0.0, 9.0, 5.0], &b, &thin));
+    assert!(!segment_clipped(
+        [0.0, 4.0, -5.0],
+        [0.0, 4.0, 15.0],
+        &b,
+        &thin
+    ));
+}
+
+/// 外から部品の横に当たる光線の、切れる点は外形の上
+#[test]
+fn clip_point_from_outside_is_on_the_outline() {
+    let p: MechPart = serde_json::from_str(
+        r#"{"name": "T", "surface": 1, "bores": [{"z0": 0, "z1": 10, "radius": 5}], "length": 10, "outer_radius": 8}"#,
+    )
+    .unwrap();
+    let f = (
+        [0.0; 3],
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    );
+    let pts = [(1, [0.0, 60.0, 5.0]), (2, [0.0, -60.0, 5.0])];
+    let c = clip_point(&pts, &[p], &[f], &[]).unwrap();
+    assert_eq!((c.part, c.surface, c.index), (0, 2, 1));
+    assert!((c.point[1] - 8.0).abs() < 1e-9, "{c:?}");
 }

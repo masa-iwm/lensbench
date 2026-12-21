@@ -325,7 +325,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             let live = err.eq(0.0) & vig.eq(0.0);
             let out = cold::mech_step::<V, N, AVX2>(
                 &plan.mech,
-                &st.f,
+                (j, &st.f),
                 &pl,
                 &mut mprev,
                 &mut mhints,

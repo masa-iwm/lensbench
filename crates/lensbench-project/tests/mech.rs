@@ -602,6 +602,7 @@ fn trace_clips_like_mech_check() {
         assert!(s.mech_clip, "既定はける");
         let off = with_mech_clip(&s, false);
         let frames = lensbench_core::mech::frames(&s, &s.mechanics).unwrap();
+        let lands = lensbench_core::mech::clip_landings(&s, &s.mechanics, &frames);
         for f in [0, 1] {
             let v = vignetting(&s, &s.mechanics, &[f], &[0], &px, &py).unwrap();
             let t = s
@@ -620,7 +621,7 @@ fn trace_clips_like_mech_check() {
                     .filter(|q| q.surf >= 1)
                     .map(|q| (q.surf, q.entry(i).p))
                     .collect();
-                let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames);
+                let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames, &lands);
                 assert!(r.status.is_ok());
                 assert_eq!(t.rays[i].vig, c.map_or(0, |c| c.surface), "光線 {i}");
                 // 切れる点は穴の壁か端の面の上（部品の座標で半径 ≥ 穴の半径）
@@ -1063,6 +1064,149 @@ fn folding_mount_follows_the_mirror_axes() {
         "{:?}",
         x.notes
     );
+}
+
+/// 折る部品 2 つの U ターン: 戻りの光とほかの部品のミラーは、部品の z の範囲を横切るが外形の外なので、切れず当たらない
+/// （直す前は全光線がケラレ、ミラーが壁に当たる誤りが出た）
+#[test]
+fn folding_mounts_ignore_light_and_elements_outside_their_outline() {
+    let run = |gap: f64, outline: &str| {
+        let part = |name: &str, id: &str| {
+            format!(
+                r#"{{"name": "{name}", "mech": {{"bores": [{{"z0": 0, "z1": 3, "diameter": 12}}], "length": 15,
+                "outer_diameter": 30, "outline": "{outline}", "holds": {{"diameter": 25.4}},
+                "fold": {{"z": 10, "angle": 90, "exit": {{"bores": [{{"z0": 7, "z1": 12, "diameter": 12}}]}}}}}},
+                "holds": ["{id}"], "seat": true}}"#
+            )
+        };
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 40}},
+              {{"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {{"semi": 12.7}}}},
+              {{"type": "air", "t": {gap}}},
+              {{"type": "mirror", "id": "M2", "fold": [45, 0], "surface": {{"semi": 12.7}}}},
+              {{"type": "air", "t": 60}}],
+            "mechanics": [{}, {}]}}"#,
+            part("A", "M1"),
+            part("B", "M2")
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap().system
+    };
+    let (px, py) = pupil(9);
+    for outline in ["round", "square"] {
+        let s = run(60.0, outline);
+        assert_eq!(s.mechanics.len(), 4);
+        let v = vignetting(&s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+        assert_eq!(v[0].passed, px.len(), "{outline}: {v:?}");
+        // 追跡（mech_clip）も同じ
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        assert!(
+            s.mech_clip && t.rays.iter().all(|r| r.vig == 0),
+            "{outline}"
+        );
+        let fit = lensbench_core::mech::fit_check(&s, &s.mechanics).unwrap();
+        assert!(fit.iter().all(|f| !f.error), "{outline}: {fit:?}");
+        // .zmx に書く開口の面も、外形の外を通るほかの腕の隙間には置かない
+        let (ap, notes) = lensbench_core::mech::as_apertures(&s).unwrap();
+        assert!(notes.is_empty(), "{outline}: {notes:?}");
+        let t = ap
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        assert!(t.rays.iter().all(|r| r.vig == 0), "{outline}");
+        // 戻りの光がもう一方の部品に当たる近さ（25 mm、外形の半分は 15 mm）では、部品どうしも重なる
+        let s = run(25.0, outline);
+        let fit = lensbench_core::mech::fit_check(&s, &s.mechanics).unwrap();
+        assert!(
+            fit.iter().any(|f| f.kind == "overlap"),
+            "{outline}: {fit:?}"
+        );
+        // 戻りの光が部品 A の壁を通る近さ（18 mm、光の幅は ±5 mm）では切れる
+        let s = run(18.0, outline);
+        let v = vignetting(&s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+        assert!(
+            v[0].passed < px.len() && v[0].clipped[0] > 0,
+            "{outline}: {v:?}"
+        );
+    }
+}
+
+/// 部品が保持する空気中のミラーの外に当たった光線は、外形の外を通っても通らない（ミラーの無い所で反射しない）。
+/// 追跡・`vignetting`・`clip_point` で同じ判定
+#[test]
+fn light_missing_a_held_mirror_is_clipped() {
+    let tube = r#"{"name": "T", "mech": {"bores": [{"z0": 0, "z1": 10, "diameter": 25.5}], "length": 10,
+        "outer_diameter": 30.5, "holds": {"diameter": 25.5, "seat_z": 5}}, "holds": ["M1"], "seat": true}"#;
+    let fold = r#"{"name": "T", "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 25.4}], "length": 15,
+        "outer_diameter": 30, "holds": {"diameter": 25.5},
+        "fold": {"z": 10, "angle": 90, "exit": {"bores": [{"z0": 13, "z1": 15, "diameter": 25.4}]}}},
+        "holds": ["M1"], "seat": true}"#;
+    let (px, py) = pupil(41);
+    for (mech, mirror, tilted) in [
+        (tube, r#""surface": {"radius": -200, "semi": 12.7}"#, false),
+        (tube, r#""surface": {"radius": -200}"#, false),
+        (fold, r#""fold": [45, 0], "surface": {"semi": 12.7}"#, true),
+    ] {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 60}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "mirror", "id": "M1", {mirror}}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{mech}]}}"#
+        ))
+        .unwrap();
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let off = with_mech_clip(&s, false);
+        let u = off
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, true)
+            .unwrap();
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        let v = vignetting(&s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+        let frames = lensbench_core::mech::frames(&s, &s.mechanics).unwrap();
+        let lands = lensbench_core::mech::clip_landings(&s, &s.mechanics, &frames);
+        let j = (1..s.image()).find(|&j| s.surfaces[j].is_mirror()).unwrap();
+        let (mut passed, mut inside) = (0, 0);
+        for i in 0..px.len() {
+            let (x, y) = (30.0 * px[i], 30.0 * py[i]);
+            // ミラーの面の中の、中心からの距離（45° では y の向きに √2 倍に伸びる）
+            let r = x.hypot(if tilted {
+                y * std::f64::consts::SQRT_2
+            } else {
+                y
+            });
+            let ok = t.rays[i].vig == 0;
+            assert!(!ok || r < 12.76, "{mirror}: r {r}");
+            passed += usize::from(ok);
+            inside += usize::from(r < 12.75);
+            assert_eq!(ok, v[0].state[i] == 0, "{mirror}: 光線 {i}");
+            let pts: Vec<(usize, [f64; 3])> = u
+                .rec
+                .iter()
+                .filter(|q| q.surf >= 1)
+                .map(|q| (q.surf, q.entry(i).p))
+                .collect();
+            let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames, &lands);
+            assert_eq!(
+                t.rays[i].vig,
+                c.map_or(0, |c| c.surface),
+                "{mirror}: 光線 {i}"
+            );
+        }
+        assert!(t.rays.iter().any(|r| r.vig == j));
+        // ミラーの中の光は通る（折る部品では口の穴も切る）
+        assert!(
+            passed > 0 && passed <= inside,
+            "{mirror}: {passed} {inside}"
+        );
+        if !tilted {
+            assert_eq!(passed, inside, "{mirror}");
+        }
+    }
 }
 
 /// 光軸を折る部品は保持する素子の座に置く（座の無い置き方・on・after は誤り）

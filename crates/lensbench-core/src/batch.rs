@@ -185,12 +185,24 @@ pub struct Plan<'a> {
 /// 調べればよい（部品の数によらず、区間ごとに 0〜数個）
 #[derive(Default)]
 pub(crate) struct MechSet {
-    pub(crate) parts: Vec<(V3, M3, Vec<crate::mech::Bore>)>,
+    pub(crate) parts: Vec<MechBody>,
     /// 部品ごとの一番細い穴の半径の 2 乗（少し内側に）。線分の両端がこの内側なら穴の外に出ない
     pub(crate) inner2: Vec<f64>,
     /// 部品の回転が単位行列（部品の座標は大域座標のずらしだけ）
     pub(crate) plain: Vec<bool>,
     pub(crate) groups: Vec<MechGroup>,
+    /// 部品が保持するミラーの範囲（面の順）
+    pub(crate) lands: Vec<crate::mech::Landing>,
+}
+
+/// 光線をける機構部品 1 つ
+pub(crate) struct MechBody {
+    /// 大域座標の原点
+    pub(crate) o: V3,
+    /// 列が軸の回転
+    pub(crate) m: M3,
+    pub(crate) bores: Vec<crate::mech::Bore>,
+    pub(crate) outline: crate::mech::Outline,
 }
 
 /// 軸の向きが同じ部品: 軸上の範囲 (下, 上, 部品の番号) を下の順に
@@ -202,9 +214,9 @@ pub(crate) struct MechGroup {
 }
 
 impl MechSet {
-    fn new(parts: Vec<(V3, M3, Vec<crate::mech::Bore>)>) -> MechSet {
+    fn new(parts: Vec<MechBody>, lands: Vec<crate::mech::Landing>) -> MechSet {
         let mut groups: Vec<MechGroup> = Vec::new();
-        for (k, (o, m, bores)) in parts.iter().enumerate() {
+        for (k, MechBody { o, m, bores, .. }) in parts.iter().enumerate() {
             // 部品の座標の z は 軸・(p − o)（mtv の 3 つ目）
             let axis = col(m, 2);
             let z = dot(axis, *o);
@@ -234,22 +246,27 @@ impl MechSet {
         }
         let inner2 = parts
             .iter()
-            .map(|(_, _, bores)| {
-                let r = bores.iter().map(|b| b.radius).fold(f64::INFINITY, f64::min);
+            .map(|p| {
+                let r = p
+                    .bores
+                    .iter()
+                    .map(|b| b.radius)
+                    .fold(f64::INFINITY, f64::min);
                 r * r * (1.0 - 1e-9)
             })
             .collect();
-        let plain = parts.iter().map(|(_, m, _)| *m == I3).collect();
+        let plain = parts.iter().map(|p| p.m == I3).collect();
         MechSet {
             parts,
             inner2,
             plain,
             groups,
+            lands,
         }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.parts.is_empty()
+        self.parts.is_empty() && self.lands.is_empty()
     }
 }
 
@@ -380,16 +397,27 @@ impl<'a> Plan<'a> {
         Ok(p)
     }
 
-    /// 系の機構部品の穴の外に出た光線をける（面と面の間の線分を [`crate::mech::segment_clipped`] で見る。
+    /// 系の機構部品の壁に当たった光線をける（面と面の間の線分を [`crate::mech::segment_clipped`] で見る。
     /// 物体面から最初の面までの区間は見ない）。座標の決まらない部品は飛ばす
     pub(crate) fn with_mech(mut self, fr: &Frames) -> Self {
+        let parts = &self.sys.mechanics;
+        let at: Vec<_> = parts.iter().map(|p| p.frame_in(fr).ok()).collect();
+        let lands = crate::mech::landings(self.sys, parts, &at);
         self.mech = MechSet::new(
             self.sys
                 .mechanics
                 .iter()
                 .filter(|p| !p.bores.is_empty())
-                .filter_map(|p| p.frame_in(fr).ok().map(|(o, r)| (o, r, p.bores.clone())))
+                .filter_map(|p| {
+                    p.frame_in(fr).ok().map(|(o, m)| MechBody {
+                        o,
+                        m,
+                        bores: p.bores.clone(),
+                        outline: p.outline(),
+                    })
+                })
                 .collect(),
+            lands,
         );
         self
     }
