@@ -4,7 +4,7 @@
 //! 図はすべて serve の analyze の JSON から描く（波面は `map` を足して頼む: [`figure_params`]）。
 //! 干渉縞は波面の格子から GUI で求める（参照球との干渉、OpticStudio の Interferogram の式）。
 
-use egui::{Color32, ColorImage, RichText, TextureHandle, TextureOptions, Ui};
+use egui::{RichText, TextureHandle, TextureOptions, Ui};
 use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
@@ -174,101 +174,8 @@ pub(crate) fn show(
 /// 色の表（図の記述と同じ表: GUI・SVG で同じ色）
 pub(crate) use lensbench_analysis::figure::Colormap as Cmap;
 
-/// t（0〜1）の色
-pub(crate) fn cmap(c: Cmap, t: f64) -> Color32 {
-    let [r, g, b] = c.rgb(t);
-    Color32::from_rgb(r, g, b)
-}
-
-/// 2 次元の値の格子（行 0 が上 = +y）。NaN は透明
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Grid {
-    pub w: usize,
-    pub h: usize,
-    pub v: Vec<f64>,
-    /// 図の座標の範囲 [x0, x1, y0, y1]（画素の端）
-    pub extent: [f64; 4],
-}
-
-impl Grid {
-    /// 有限な値の最小・最大
-    pub(crate) fn range(&self) -> Option<(f64, f64)> {
-        let mut r: Option<(f64, f64)> = None;
-        for &x in self.v.iter().filter(|x| x.is_finite()) {
-            r = Some(r.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
-        }
-        r
-    }
-
-    /// 図の座標 (x, y) の値
-    pub(crate) fn at(&self, x: f64, y: f64) -> Option<f64> {
-        let [x0, x1, y0, y1] = self.extent;
-        let ix = ((x - x0) / (x1 - x0) * self.w as f64).floor();
-        let iy = ((y1 - y) / (y1 - y0) * self.h as f64).floor();
-        if ix < 0.0 || iy < 0.0 || ix >= self.w as f64 || iy >= self.h as f64 {
-            return None;
-        }
-        let v = self.v[iy as usize * self.w + ix as usize];
-        v.is_finite().then_some(v)
-    }
-
-    fn image(&self, c: Cmap, lo: f64, hi: f64) -> ColorImage {
-        let span = if hi > lo { hi - lo } else { 1.0 };
-        let px: Vec<Color32> = self
-            .v
-            .iter()
-            .map(|&x| {
-                if x.is_finite() {
-                    cmap(c, (x - lo) / span)
-                } else {
-                    Color32::TRANSPARENT
-                }
-            })
-            .collect();
-        ColorImage::new([self.w, self.h], px)
-    }
-
-    /// 値を k 倍の細かさに双一次で補間する（4 つの隣が有限な所だけ。干渉縞を滑らかに）
-    pub(crate) fn upsample(&self, k: usize) -> Grid {
-        if k <= 1 || self.w < 2 || self.h < 2 {
-            return self.clone();
-        }
-        let (w, h) = (self.w * k, self.h * k);
-        let mut v = vec![f64::NAN; w * h];
-        let g = |x: usize, y: usize| self.v[y * self.w + x];
-        for oy in 0..h {
-            // 画素の中心の位置（元の画素の単位）
-            let fy = ((oy as f64 + 0.5) / k as f64 - 0.5).clamp(0.0, (self.h - 1) as f64);
-            let y0 = (fy.floor() as usize).min(self.h - 2);
-            let ty = fy - y0 as f64;
-            for ox in 0..w {
-                let fx = ((ox as f64 + 0.5) / k as f64 - 0.5).clamp(0.0, (self.w - 1) as f64);
-                let x0 = (fx.floor() as usize).min(self.w - 2);
-                let tx = fx - x0 as f64;
-                let near = g(
-                    (fx.round() as usize).min(self.w - 1),
-                    (fy.round() as usize).min(self.h - 1),
-                );
-                if !near.is_finite() {
-                    continue;
-                }
-                let q = [g(x0, y0), g(x0 + 1, y0), g(x0, y0 + 1), g(x0 + 1, y0 + 1)];
-                v[oy * w + ox] = if q.iter().all(|x| x.is_finite()) {
-                    (q[0] * (1.0 - tx) + q[1] * tx) * (1.0 - ty)
-                        + (q[2] * (1.0 - tx) + q[3] * tx) * ty
-                } else {
-                    near
-                };
-            }
-        }
-        Grid {
-            w,
-            h,
-            v,
-            extent: self.extent,
-        }
-    }
-}
+/// 2 次元の値の格子（行 0 が上 = +y、NaN は透明）。色の画素の束にするのは描き手の側
+pub(crate) use lensbench_draw::raster::Grid;
 
 /// 格子を色の図で描く（軸・拡大・ホバーで値）。lo・hi は色の範囲
 #[allow(clippy::too_many_arguments)]
@@ -300,18 +207,7 @@ pub(crate) fn heatmap_aspect(
 ) {
     let id = ui.make_persistent_id(&salt);
     // 図の画像は値が変わったときだけ作り直す
-    // 毎フレーム全画素を通すので、SipHash ではなく 64 ビットずつ混ぜる軽いもの
-    let key = {
-        let mix = |h: u64, x: u64| (h.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-        let mut h = 0u64;
-        for x in &g.v {
-            h = mix(h, x.to_bits());
-        }
-        for x in [g.w as u64, g.h as u64, c as u64, lo.to_bits(), hi.to_bits()] {
-            h = mix(h, x);
-        }
-        h
-    };
+    let key = g.key(lo, hi, c as u64);
     let tex = ui
         .ctx()
         .data_mut(|d| d.get_temp::<(u64, TextureHandle)>(id));
@@ -320,7 +216,7 @@ pub(crate) fn heatmap_aspect(
         _ => {
             let t = ui.ctx().load_texture(
                 format!("fig-{:?}", id),
-                g.image(c, lo, hi),
+                crate::draw_egui::image(g.w, g.h, g.pixels(lo, hi, |t| c.rgb(t))),
                 TextureOptions::NEAREST,
             );
             ui.ctx().data_mut(|d| d.insert_temp(id, (key, t.clone())));
@@ -377,16 +273,10 @@ fn colorbar(ui: &mut Ui, c: Cmap, lo: f64, hi: f64, height: f32) {
         ui.label(RichText::new(fmt_sig(hi, 3)).small().monospace());
         let bh = (height - 40.0).max(20.0);
         let (r, painter) = ui.allocate_painter(egui::vec2(12.0, bh), egui::Sense::hover());
-        let n = 32;
-        for k in 0..n {
-            let t0 = k as f32 / n as f32;
-            let t1 = (k + 1) as f32 / n as f32;
-            let rr = egui::Rect::from_min_max(
-                egui::pos2(r.rect.left(), r.rect.bottom() - t1 * bh),
-                egui::pos2(r.rect.right(), r.rect.bottom() - t0 * bh),
-            );
-            painter.rect_filled(rr, 0.0, cmap(c, (t0 + t1) as f64 / 2.0));
-        }
+        crate::draw_egui::paint2(
+            &painter,
+            lensbench_draw::raster::colorbar(crate::draw_egui::rect2(r.rect), |t| c.rgb(t)),
+        );
         painter.rect_stroke(
             r.rect,
             0.0,
@@ -472,24 +362,9 @@ impl Default for FringeCfg {
     }
 }
 
-/// 参照球との干渉縞: Δ = scale·W + (xtilt·px + ytilt·py)/2、I = (1 + cos 2πΔ)/2（OpticStudio の Interferogram）
+/// 参照球との干渉縞（[`Grid::interferogram`]、OpticStudio の Interferogram）
 pub(crate) fn interferogram(g: &Grid, f: &FringeCfg) -> Grid {
-    let [x0, x1, y0, y1] = g.extent;
-    let mut out = g.clone();
-    for iy in 0..g.h {
-        let py = y1 - (iy as f64 + 0.5) / g.h as f64 * (y1 - y0);
-        for ix in 0..g.w {
-            let px = x0 + (ix as f64 + 0.5) / g.w as f64 * (x1 - x0);
-            let w = g.v[iy * g.w + ix];
-            out.v[iy * g.w + ix] = if w.is_finite() {
-                let d = f.scale * w + (f.xtilt * px + f.ytilt * py) / 2.0;
-                0.5 * (1.0 + (std::f64::consts::TAU * d).cos())
-            } else {
-                f64::NAN
-            };
-        }
-    }
-    out
+    g.interferogram(f.scale, f.xtilt, f.ytilt)
 }
 
 #[cfg(test)]

@@ -131,3 +131,11 @@ fn short_form_reads() {
     let s = &f.views[0].panels[0].series[0];
     assert!(s.legend && s.tone == Tone::Index(0) && s.points[1][1].is_nan());
 }
+
+#[test]
+fn colormap_colors() {
+    // 色の表の端の色（GUI・SVG で同じ色）。NaN は下の端
+    assert_eq!(Colormap::Gray.rgb(1.0), [255, 255, 255]);
+    assert_eq!(Colormap::Viridis.rgb(0.0), [0x44, 0x01, 0x54]);
+    assert_eq!(Colormap::CoolWarm.rgb(f64::NAN), [0x3B, 0x4C, 0xC0]);
+}

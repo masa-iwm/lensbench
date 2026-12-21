@@ -367,14 +367,13 @@ fn rgb_panel(
     h: f32,
 ) {
     let tex = crate::figures::memo(ui, ("fig-rgb", salt), gen, || {
-        let px: Vec<Color32> = im
-            .pixels(0.0, 1.0)
-            .into_iter()
-            .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
-            .collect();
         ui.ctx().load_texture(
             format!("fig-rgb-{salt:?}"),
-            egui::ColorImage::new([im.w, im.h], px),
+            crate::draw_egui::image(
+                im.w,
+                im.h,
+                lensbench_draw::raster::unmultiplied(&im.pixels(0.0, 1.0)),
+            ),
             egui::TextureOptions::NEAREST,
         )
     });

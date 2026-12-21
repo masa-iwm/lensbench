@@ -27,45 +27,20 @@ fn params_and_freqs() {
 }
 
 #[test]
-fn fringes() {
-    // 行 0 が +y の 3×3 の波面
+fn fringes_pass_the_settings() {
+    // 格子の式は lensbench-draw の raster の試験。ここは FringeCfg の値が渡るかだけ
     let g = Grid {
-        w: 3,
-        h: 3,
-        v: vec![
-            f64::NAN,
-            0.5,
-            f64::NAN,
-            0.0,
-            0.25,
-            0.0,
-            f64::NAN,
-            0.0,
-            f64::NAN,
-        ],
-        extent: [-1.5, 1.5, -1.5, 1.5],
+        w: 1,
+        h: 1,
+        v: vec![0.25],
+        extent: [-1.0, 1.0, -1.0, 1.0],
     };
-    assert_eq!(g.at(0.0, 1.0), Some(0.5));
-    assert_eq!(g.range(), Some((0.0, 0.5)));
-    let ig = interferogram(&g, &FringeCfg::default());
-    // W = 0.25 波 → cos(π/2) = 0 → 0.5、W = 0.5 → 0
-    assert!((ig.v[4] - 0.5).abs() < 1e-12);
-    assert!(ig.v[1].abs() < 1e-12);
-    assert!(ig.v[0].is_nan());
-    let up = g.upsample(2);
-    assert_eq!((up.w, up.h), (6, 6));
-    assert!(up.v.iter().any(|x| x.is_finite()));
-}
-
-#[test]
-fn colors() {
-    assert_eq!(cmap(Cmap::Gray, 1.0), Color32::from_gray(255));
-    assert_eq!(
-        cmap(Cmap::Viridis, 0.0),
-        Color32::from_rgb(0x44, 0x01, 0x54)
-    );
-    assert_eq!(
-        cmap(Cmap::CoolWarm, f64::NAN),
-        Color32::from_rgb(0x3B, 0x4C, 0xC0)
-    );
+    // 既定（scale 1、傾きなし）: W = 0.25 波 → 0.5
+    assert!((interferogram(&g, &FringeCfg::default()).v[0] - 0.5).abs() < 1e-12);
+    // scale 2（ダブルパス）: Δ = 0.5 → 0
+    let f = FringeCfg {
+        scale: 2.0,
+        ..FringeCfg::default()
+    };
+    assert!(interferogram(&g, &f).v[0].abs() < 1e-12);
 }

@@ -15,6 +15,11 @@ pub(crate) fn color(c: Rgba) -> Color32 {
     Color32::from_rgba_premultiplied(c.0[0], c.0[1], c.0[2], c.0[3])
 }
 
+/// 画素の束（行 0 が上）を egui の画像に
+pub(crate) fn image(w: usize, h: usize, px: Vec<Rgba>) -> egui::ColorImage {
+    egui::ColorImage::new([w, h], px.into_iter().map(color).collect())
+}
+
 pub(crate) fn font(f: Font) -> FontId {
     match f {
         Font::Prop(s) => FontId::proportional(s),

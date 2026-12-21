@@ -54,19 +54,10 @@ fn grid_of(d: &Value, g: &[f64]) -> Option<Grid> {
     let ys = f64s(&d["y"]);
     let (nx, ny) = (xs.len(), ys.len());
     let h = f64s(&d["half_mm"]);
-    if nx == 0 || ny == 0 || g.len() != nx * ny || h.len() != 2 {
+    if h.len() != 2 {
         return None;
     }
-    let mut out = Vec::with_capacity(nx * ny);
-    for j in (0..ny).rev() {
-        out.extend_from_slice(&g[j * nx..(j + 1) * nx]);
-    }
-    Some(Grid {
-        w: nx,
-        h: ny,
-        v: out,
-        extent: [-h[0], h[0], -h[1], h[1]],
-    })
+    Grid::from_bottom_rows(nx, ny, g, [-h[0], h[0], -h[1], h[1]])
 }
 
 /// 経路の表の行 row（`pixels` の [画素, 照度] の疎な並び）の照度を、その検出器 d の格子に
@@ -86,25 +77,20 @@ pub(crate) fn path_grid(d: &Value, row: &Value) -> Option<Grid> {
 
 /// 照度の図（線形か対数）
 fn irradiance_map(ui: &mut Ui, salt: (u64, usize, usize), g: &Grid, log: bool, h: f32) {
-    let peak = g.range().map(|r| r.1).filter(|x| *x > 0.0).unwrap_or(1.0);
     if log {
-        let floor = peak * 10f64.powf(-DECADES);
-        let mut lg = g.clone();
-        for x in lg.v.iter_mut() {
-            *x = x.max(floor).log10();
-        }
-        let hi = peak.log10();
+        let (lg, lo, hi) = g.log10(DECADES);
         heatmap(
             ui,
             ("nsc", salt, true),
             &lg,
             Cmap::Viridis,
-            hi - DECADES,
+            lo,
             hi,
             ("x [mm]", "y [mm]", tr("log10 irradiance [W/mm²]")),
             h,
         );
     } else {
+        let peak = g.range().map(|r| r.1).filter(|x| *x > 0.0).unwrap_or(1.0);
         heatmap(
             ui,
             ("nsc", salt, false),
