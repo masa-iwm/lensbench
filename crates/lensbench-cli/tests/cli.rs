@@ -537,8 +537,32 @@ fn report_writes_xlsx_with_states() {
     ] {
         assert!(wb.contains(&format!("name=\"{n}\"")), "{n}: {wb}");
     }
-    // 図だけの解析（MTF・像面湾曲）は表が無いのでシートにしない
-    assert!(!wb.contains("name=\"MTF\""), "{wb}");
+    // 解析は 1 枚ずつ: 図は Excel のグラフで、下の値の表のセルを参照する（スポットは視野ごとの点の図）
+    for n in ["MTF", "Field curvature and distortion"] {
+        assert!(wb.contains(&format!("name=\"{n}\"")), "{n}: {wb}");
+    }
+    let charts: Vec<String> = (1..)
+        .map_while(|k| {
+            let mut s = String::new();
+            z.by_name(&format!("xl/charts/chart{k}.xml"))
+                .ok()?
+                .read_to_string(&mut s)
+                .ok()?;
+            Some(s)
+        })
+        .collect();
+    for n in [
+        "'MTF'!$",
+        "'Field curvature and distortion'!$",
+        "'Spot diagram'!$",
+    ] {
+        assert!(charts.iter().any(|c| c.contains(n)), "{n}");
+    }
+    let mut read = |n: &str| {
+        let mut s = String::new();
+        z.by_name(n).unwrap().read_to_string(&mut s).unwrap();
+        s
+    };
     let sum = read("xl/worksheets/sheet1.xml");
     assert!(sum.contains(">2026-12-01<") && sum.contains("<drawing r:id=\"rId1\"/>"));
     // 有効焦点距離は全桁の値（HTML は 97.31868）

@@ -206,3 +206,118 @@ fn tilted_system_has_no_distortion_chart() {
     );
     assert!(!r.html.contains("Distortion [%]"));
 }
+
+/// 図をシートに: 横の値が同じ線は 1 列に、違う線は x・y の組、題の無いグラフは前の題、縦線は直に書いた 2 点の線（凡例なし）、
+/// 縦横 1:1 のグラフは範囲を決める、色の図は見出しつきの PNG と y × x の値の表（NaN は空）、表のグラフは名前と値（数の字は数に）。グラフは見方の列の数で横に並ぶ
+#[test]
+fn figure_sheet_charts_and_values() {
+    use lensbench_analysis::figure::*;
+    use lensbench_export::xlsx::{Range, Sheet, Val};
+    let ax = |t: &str| Axis::new(Text::raw(t));
+    let mut a = Panel::new(ax("f"), ax("MTF"));
+    a.title = Some(Text::raw("Field 1"));
+    a.series = vec![
+        Series::xy(Text::raw("T"), Tone::Field(1), &[0.0, 10.0], &[1.0, 0.5]),
+        Series::xy(
+            Text::raw("S"),
+            Tone::Field(1),
+            &[0.0, 10.0],
+            &[1.0, f64::NAN],
+        ),
+    ];
+    a.rules = vec![Rule {
+        vertical: true,
+        at: 5.0,
+        ..Default::default()
+    }];
+    let mut b = Panel::new(ax("px"), ax("ey"));
+    b.series = vec![
+        Series::xy(Text::raw("w1"), Tone::Wave(1), &[0.0, 1.0], &[0.0, 0.1]),
+        Series::xy(
+            Text::raw("w2"),
+            Tone::Wave(2),
+            &[0.0, 0.5, 1.0],
+            &[0.0, 0.0, 0.2],
+        ),
+    ];
+    let im = Image {
+        w: 2,
+        h: 2,
+        values: vec![1.0, 2.0, f64::NAN, 4.0],
+        extent: [-1.0, 1.0, -1.0, 1.0],
+        range: [1.0, 4.0],
+        value: Text::raw("W"),
+        ..Default::default()
+    };
+    let c = Panel::image(ax("x"), ax("y"), im);
+    let t = Panel::rows(vec![Row::new(Text::raw("RMS"), Text::raw("0.25"))]);
+    let f = Figure {
+        title: Text::raw("Fig"),
+        views: vec![
+            View {
+                label: Text::raw("Curves"),
+                columns: 2,
+                panels: vec![a, b],
+                ..Default::default()
+            },
+            View {
+                label: Text::raw("Map"),
+                columns: 1,
+                panels: vec![c, t],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut sh = Sheet::new("Fig");
+    figure_sheet(&mut sh, &f);
+    // グラフ 3 枚（a・b・c）は 2 列: 2 段 × 19 行の下から値の表
+    assert_eq!(sh.charts.len(), 2);
+    assert_eq!(sh.pictures.len(), 1);
+    assert_eq!((sh.charts[0].row, sh.charts[0].dx), (0, 0));
+    assert_eq!((sh.charts[1].row, sh.charts[1].dx), (0, 496));
+    assert_eq!((sh.pictures[0].row, sh.pictures[0].dx), (19, 0));
+    assert_eq!(sh.pictures[0].caption, "Map · W: 1 … 4");
+    let r0 = 38;
+    let txt = |v: &Val| match v {
+        Val::Text(t) => t.clone(),
+        _ => String::new(),
+    };
+    // a: x の列 1 つと T・S
+    assert_eq!(txt(sh.get(r0, 0)), "Curves · Field 1");
+    assert_eq!(txt(sh.get(r0 + 2, 0)), "f");
+    assert_eq!(txt(sh.get(r0 + 1, 1)), "T");
+    assert_eq!(*sh.get(r0 + 4, 0), Val::Num(10.0));
+    assert_eq!(*sh.get(r0 + 4, 2), Val::Empty);
+    let s0 = &sh.charts[0].series;
+    assert_eq!(s0.len(), 3);
+    assert_eq!(
+        s0[1].x,
+        Range::Cells {
+            col: 0,
+            rows: [r0 + 3, r0 + 4]
+        }
+    );
+    assert_eq!(s0[2].x, Range::Lit(vec![5.0, 5.0]));
+    assert!(!s0[2].legend);
+    // b: 題は前のグラフの題、線ごとに x・y（3 列目の後に 1 列空けて 4 列目から）
+    assert_eq!(txt(sh.get(r0, 4)), "Curves · Field 1");
+    assert_eq!(txt(sh.get(r0 + 1, 6)), "w2");
+    assert_eq!(*sh.get(r0 + 5, 6), Val::Num(1.0));
+    assert_eq!(
+        sh.charts[1].series[1].y,
+        Range::Cells {
+            col: 7,
+            rows: [r0 + 3, r0 + 5]
+        }
+    );
+    // c: y × x の値（行 0 が上 = +y）
+    assert_eq!(txt(sh.get(r0 + 1, 9)), "W");
+    assert_eq!(*sh.get(r0 + 2, 10), Val::Num(-0.5));
+    assert_eq!(*sh.get(r0 + 3, 9), Val::Num(0.5));
+    assert_eq!(*sh.get(r0 + 3, 11), Val::Num(2.0));
+    assert_eq!(*sh.get(r0 + 4, 10), Val::Empty);
+    // 表のグラフ
+    assert_eq!(txt(sh.get(r0 + 1, 13)), "RMS");
+    assert_eq!(*sh.get(r0 + 1, 14), Val::Num(0.25));
+}

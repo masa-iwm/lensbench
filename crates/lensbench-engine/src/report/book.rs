@@ -117,9 +117,11 @@ pub fn xlsx(
             sum.pictures.push(Picture {
                 row: 0,
                 col: cols,
+                dx: 0,
                 width: 760,
                 height: (f64::from(h) * k).round() as u32,
                 png,
+                caption: String::new(),
             });
         }
         Err(e) => notes.push(format!("layout: {e}")),
@@ -151,11 +153,30 @@ pub fn xlsx(
     }
     warn.extend(notes[d.notes.len()..].iter().map(|w| tr(w)));
     for x in rest.iter().filter(|x| x.id != "notes") {
-        // 図だけの節（解析の図）は次の段で
+        // HTML にだけ書く図しか無い節は書かない
         if x.items.iter().all(|i| matches!(i, Item::Html(_))) {
             continue;
         }
         let mut sh = Sheet::new(x.title.clone());
+        let figs: Vec<&lensbench_analysis::figure::Figure> = x
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Figure { fig, .. } => Some(&**fig),
+                _ => None,
+            })
+            .collect();
+        // 解析の図の節: 題、表（スポットの値など）、図のグラフと値の表
+        if !figs.is_empty() {
+            sh.title(x.title.clone());
+            sheet_items(&mut sh, &x.items);
+            for f in figs {
+                sh.gap();
+                super::figsheet::figure(&mut sh, f);
+            }
+            sheets.push(sh);
+            continue;
+        }
         let only_table = x.items.len() == 1 && matches!(x.items[0], Item::Table { .. });
         let tables = x
             .items
@@ -194,12 +215,12 @@ pub fn xlsx(
     })
 }
 
-/// 節の中身をシートの下へ足す（図は書かない）
+/// 節の中身をシートの下へ足す（図は書かない。解析の図は [`super::figsheet`]）
 fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
     use lensbench_export::xlsx::Style;
     let mut first = true;
     for it in items {
-        if matches!(it, Item::Html(_)) {
+        if matches!(it, Item::Html(_) | Item::Figure { .. }) {
             continue;
         }
         if !first {
@@ -226,7 +247,7 @@ fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
                     sh.push(vec![(Val::from(w.as_str()), Style::Plain)]);
                 }
             }
-            Item::Html(_) => {}
+            Item::Html(_) | Item::Figure { .. } => {}
         }
     }
 }

@@ -116,7 +116,7 @@ const LINE: f64 = 16.0;
 pub const CLIP_PAD: f64 = 1.5;
 
 /// 色の意味（[`Tone`]）の色。白い紙の上で見える濃さ
-fn tone_rgb(t: Tone, waves: &[f64]) -> Rgb {
+pub(super) fn tone_rgb(t: Tone, waves: &[f64]) -> Rgb {
     match t {
         Tone::Field(n) => palette(n.saturating_sub(1)),
         Tone::Wave(n) => match n.checked_sub(1).and_then(|i| waves.get(i)) {

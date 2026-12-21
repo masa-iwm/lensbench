@@ -10,7 +10,10 @@ pub mod drawing;
 pub mod plot;
 
 mod book;
+mod figsheet;
 pub use book::{is_xlsx, state_label, states_of, states_sel, xlsx, Book, States};
+#[doc(hidden)]
+pub use figsheet::figure as figure_sheet;
 
 use std::fmt::Write as _;
 
@@ -265,6 +268,11 @@ enum Item {
     Para(String),
     /// 図など HTML にだけ書くもの（そのまま）
     Html(String),
+    /// 解析の図: HTML には html をそのまま、xlsx には図の記述からグラフと値の表を
+    Figure {
+        html: String,
+        fig: Box<lensbench_analysis::figure::Figure>,
+    },
     /// 注意の並び
     Notes(Vec<String>),
 }
@@ -342,7 +350,7 @@ fn html_item(o: &mut String, it: &Item) {
         Item::Para(t) => {
             let _ = writeln!(o, "<p>{}</p>", esc(t));
         }
-        Item::Html(h) => o.push_str(h),
+        Item::Html(h) | Item::Figure { html: h, .. } => o.push_str(h),
         Item::Notes(v) => {
             o.push_str(r#"<ul class="notes">"#);
             for w in v {
@@ -514,7 +522,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     // 系の要約（要点の数とレイアウト。図が作れなければレイアウトだけ）
     let mut sec = Section::new("summary", tr("System summary"));
     match figure_of(s, &run, "system-summary") {
-        Ok((svg, ws, _)) => {
+        Ok((svg, ws, _, _)) => {
             sec.items
                 .push(Item::Html(format!("<figure>{svg}</figure>\n")));
             // 処方の注意（密度の無い硝材など）は下の注意の節に出すので重ねない
@@ -967,7 +975,10 @@ fn spot_section(
 ) -> Result<Vec<Item>> {
     let t = run("spot", json!({ "points": true }))?;
     let sp: &SpotOut = t.get().ok_or("the spot result has another type")?;
+    use lensbench_analysis::figure::{Axis, Figure, Panel, Series, Text, Tone, View};
     let mut panels = Vec::new();
+    // xlsx の図（HTML の図と同じ点・色、視野ごとに 1 枚）
+    let mut fps = Vec::new();
     let mut scale: f64 = 0.0;
     for f in 0..s.fields.len() {
         let row = sp.spot.iter().find(|x| x.field == f + 1);
@@ -975,21 +986,40 @@ fn spot_section(
             continue;
         };
         let mut waves = Vec::new();
+        let mut series = Vec::new();
         for w in pw {
             for q in &w.points {
                 scale = scale.max(q[0].abs()).max(q[1].abs());
             }
             waves.push((palette(w.wave - 1), w.points.clone()));
+            let um = s.wavelengths.get(w.wave - 1).copied().unwrap_or(f64::NAN);
+            series.push(
+                Series::new(
+                    Text::raw(format!("{} µm", num(um, 6))),
+                    Tone::Index(w.wave - 1),
+                    w.points.clone(),
+                )
+                .dots(),
+            );
         }
         let fl = &s.fields[f];
+        let title = format!(
+            "{} {} ({}, {})",
+            tr("Field"),
+            f + 1,
+            num(fl.x, 4),
+            num(fl.y, 4)
+        );
+        let mut fp = Panel::new(
+            Axis::new(Text::raw(format!("x [{}]", sp.unit))),
+            Axis::new(Text::raw(format!("y [{}]", sp.unit))),
+        );
+        fp.title = Some(Text::raw(title.clone()));
+        fp.series = series;
+        fp.equal = true;
+        fps.push(fp);
         panels.push(SpotPanel {
-            title: format!(
-                "{} {} ({}, {})",
-                tr("Field"),
-                f + 1,
-                num(fl.x, 4),
-                num(fl.y, 4)
-            ),
+            title,
             waves,
             note: row.map_or(String::new(), |r| {
                 format!(
@@ -1021,6 +1051,19 @@ fn spot_section(
         ));
     }
     let _ = writeln!(o, "<p>{}</p>", legend.join(" &nbsp; "));
+    for p in &mut fps {
+        p.x.range = Some([-scale, scale]);
+        p.y.range = Some([-scale, scale]);
+    }
+    let fig = Figure {
+        title: Text::raw(tr("Spot diagram")),
+        views: vec![View {
+            columns: fps.len().min(3),
+            panels: fps,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
     let rows: Vec<Vec<C>> = sp
         .spot
         .iter()
@@ -1035,7 +1078,10 @@ fn spot_section(
         })
         .collect();
     Ok(vec![
-        Item::Html(o),
+        Item::Figure {
+            html: o,
+            fig: Box::new(fig),
+        },
         table(
             vec![
                 tr("Field"),
@@ -1074,7 +1120,7 @@ fn analysis_section(
         return sec;
     }
     match figure_of(s, run, cmd) {
-        Ok((svg, ws, title)) => {
+        Ok((svg, ws, title, fig)) => {
             for w in ws {
                 let w = format!("{cmd}: {w}");
                 if !notes.contains(&w) {
@@ -1083,8 +1129,10 @@ fn analysis_section(
             }
             let t = head.clone().unwrap_or(title);
             let mut sec = Section::new(id, t);
-            sec.items
-                .push(Item::Html(format!("<figure>{svg}</figure>\n")));
+            sec.items.push(Item::Figure {
+                html: format!("<figure>{svg}</figure>\n"),
+                fig: Box::new(fig),
+            });
             sec
         }
         Err(e) => {
@@ -1094,12 +1142,17 @@ fn analysis_section(
     }
 }
 
-/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）
+/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）と図の記述
 fn figure_of(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
-) -> Result<(String, Vec<String>, String)> {
+) -> Result<(
+    String,
+    Vec<String>,
+    String,
+    lensbench_analysis::figure::Figure,
+)> {
     let reg = crate::analyses();
     let def = reg.get(cmd).ok_or_else(|| format!("no analysis {cmd}"))?;
     let mut params = serde_json::Map::new();
@@ -1119,7 +1172,8 @@ fn figure_of(
         })
         .unwrap_or_default();
     f.notes.retain(|n| !ws.contains(&n.key));
-    Ok((figure_svg(&f), ws, f.title.localize(&|k| tr(k))))
+    let title = f.title.localize(&|k| tr(k));
+    Ok((figure_svg(&f), ws, title, f))
 }
 
 /// 図の記述の SVG（文字は今の言語）。CLI の `--plot`・レポートが使う

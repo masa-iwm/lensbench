@@ -2205,7 +2205,7 @@ Text height of the notes [px] (for a 1600 px wide drawing)	注記の文字の高
 Decimals of the dimensions	寸法の小数の桁数
 Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)	注記つきの断面図を足す: labels（部品の名前を引き出し線で）、dims（空気の間隔と全長）をカンマ区切りで、または all（layout --notes と同じ）
 Write a system report (HTML or Excel): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML か Excel）をエクスポート: 処方・レンズ・カタログ品・基点・レイアウトと主な解析
-An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and the tables of the analyses. The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	.html は 1 つで完結するページ（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。.xlsx は節ごとに 1 枚のシートの Excel のブックで、値は全桁: 要約（システムデータ・視野・波長とレイアウトの図）、状態か構成が 2 つ以上なら各状態の値を並べたもの、面、レンズ、部品表、基点、解析の表。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
+An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and one sheet per analysis (its figure as Excel charts over the table of their values; color maps as pictures). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	.html は 1 つで完結するページ（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。.xlsx は節ごとに 1 枚のシートの Excel のブックで、値は全桁: 要約（システムデータ・視野・波長とレイアウトの図）、状態か構成が 2 つ以上なら各状態の値を並べたもの、面、レンズ、部品表、基点、解析ごとのシート（図は値の表を参照する Excel のグラフ、色の図は画像）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
 File to write (.html or .xlsx)	エクスポートするファイル（.html か .xlsx）
 Title (if omitted, the system name, otherwise the file name)	題（省略でシステムの名前、それも無ければファイルの名前）
 Date written on the report (if omitted, today in UTC)	レポートに書く日付（省略で今日、UTC）
@@ -3606,6 +3606,7 @@ Item	項目
 Object distance	物体距離
 State	状態
 The surfaces of {} are not compared: their number of surfaces differs from {}	{} の面は比べていません（面の数が {} と違います）
+The values are not written: the grid of {} × {} is larger than {} × {}	値は書いていません（グリッド {} × {} が {} × {} より大きい）
 Spot diagram	スポットダイアグラム
 MTF	MTF
 Field curvature and distortion	像面湾曲と歪曲

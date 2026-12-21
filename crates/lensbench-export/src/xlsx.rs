@@ -1,9 +1,13 @@
 //! Excel のブック（.xlsx）を書く（読み込みは持たない）。系のまとめの書き出しの入れ物。
 //!
-//! [`Sheet`] にセルの値（数・真偽・文字）と書式（見出し・題）、固定する行と列、PNG の図を置き、[`write`] で 1 冊にする。
+//! [`Sheet`] にセルの値（数・真偽・文字）と書式（見出し・題）、固定する行と列、PNG の図、セルを参照するグラフ（[`Chart`]）を
+//! 置き、[`write`] で 1 冊にする。
 //! 数は値として全桁で書き、列の幅は中身の字の数から決める。入れ物は無圧縮の zip（[`lensbench_core::zip`]）
 
 use lensbench_core::zip::{Zip, ZIP_LIMITS};
+
+mod chart;
+pub use chart::{Chart, ChartAxis, ChartKind, ChartSeries, Dash, Range};
 
 /// セルの値
 #[derive(Debug, Clone, PartialEq)]
@@ -85,15 +89,21 @@ impl Style {
     }
 }
 
-/// 図（PNG）。左上をセル (row, col) に置き、幅・高さは画面の点（px）
+/// 図（PNG）。左上をセル (row, col) から右へ dx 点の所に置き、幅・高さは画面の点（px）。caption があれば
+/// 置き場の行に字の枠（高さ [`CAPTION`] 点）を置き、図は次の行から
 #[derive(Debug, Clone)]
 pub struct Picture {
     pub row: usize,
     pub col: usize,
+    pub dx: u32,
     pub width: u32,
     pub height: u32,
     pub png: Vec<u8>,
+    pub caption: String,
 }
+
+/// 図の見出しの字の枠の高さ（点）
+pub const CAPTION: u32 = 22;
 
 /// シート 1 枚
 #[derive(Debug, Clone, Default)]
@@ -106,6 +116,7 @@ pub struct Sheet {
     /// 列の幅の上限（字の数）
     pub max_width: usize,
     pub pictures: Vec<Picture>,
+    pub charts: Vec<Chart>,
 }
 
 impl Sheet {
@@ -163,6 +174,14 @@ impl Sheet {
         }
     }
 
+    /// セル (row, col) の値（無ければ空）
+    pub fn get(&self, row: usize, col: usize) -> &Val {
+        self.cells
+            .get(row)
+            .and_then(|r| r.get(col))
+            .map_or(&Val::Empty, |c| &c.0)
+    }
+
     /// 空の行を足す
     pub fn gap(&mut self) {
         self.push(Vec::new());
@@ -182,11 +201,11 @@ pub fn write(sheets: &[Sheet]) -> Vec<u8> {
         ),
         ("xl/styles.xml".into(), STYLES.into()),
     ];
-    let mut img = 0;
+    let (mut img, mut cht) = (0, 0);
     for (k, s) in sheets.iter().enumerate() {
         let n = k + 1;
         parts.push((format!("xl/worksheets/sheet{n}.xml"), sheet_xml(s).into()));
-        if s.pictures.is_empty() {
+        if s.pictures.is_empty() && s.charts.is_empty() {
             continue;
         }
         parts.push((
@@ -196,6 +215,7 @@ pub fn write(sheets: &[Sheet]) -> Vec<u8> {
             )
             .into(),
         ));
+        // 図は rId1 …、グラフはその後
         let mut rels = String::new();
         for (j, p) in s.pictures.iter().enumerate() {
             img += 1;
@@ -204,6 +224,23 @@ pub fn write(sheets: &[Sheet]) -> Vec<u8> {
                 j + 1
             ));
             parts.push((format!("xl/media/image{img}.png"), p.png.clone()));
+        }
+        for (j, c) in s.charts.iter().enumerate() {
+            cht += 1;
+            rels.push_str(&format!(
+                r#"<Relationship Id="rId{}" Type="{DOC_REL}/chart" Target="../charts/chart{cht}.xml"/>"#,
+                s.pictures.len() + j + 1
+            ));
+            let text = match &c.series.first().map(|x| &x.x) {
+                Some(Range::Cells { col, rows }) => {
+                    (rows[0]..=rows[1]).any(|r| matches!(s.get(r, *col), Val::Text(_)))
+                }
+                _ => false,
+            };
+            parts.push((
+                format!("xl/charts/chart{cht}.xml"),
+                chart::chart_xml(c, &names[k], text).into(),
+            ));
         }
         parts.push((
             format!("xl/drawings/_rels/drawing{n}.xml.rels"),
@@ -266,9 +303,12 @@ fn content_types(sheets: &[Sheet]) -> String {
     for (k, sh) in sheets.iter().enumerate() {
         let n = k + 1;
         s.push_str(&format!(r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#));
-        if !sh.pictures.is_empty() {
+        if !sh.pictures.is_empty() || !sh.charts.is_empty() {
             s.push_str(&format!(r#"<Override PartName="/xl/drawings/drawing{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#));
         }
+    }
+    for k in 1..=sheets.iter().map(|x| x.charts.len()).sum::<usize>() {
+        s.push_str(&format!(r#"<Override PartName="/xl/charts/chart{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#));
     }
     s.push_str("</Types>");
     s
@@ -338,19 +378,9 @@ fn sheet_xml(sh: &Sheet) -> String {
     }
     if cols > 0 {
         s.push_str("<cols>");
-        for c in 0..cols {
-            // 題は隣の列へはみ出して見えるので幅に数えない
-            let w = sh
-                .cells
-                .iter()
-                .filter_map(|r| r.get(c))
-                .filter(|(_, st)| *st != Style::Title)
-                .map(|(v, _)| width(v))
-                .max()
-                .unwrap_or(0);
+        for (c, w) in col_widths(sh).into_iter().enumerate() {
             s.push_str(&format!(
-                "<col min=\"{n}\" max=\"{n}\" width=\"{}\" customWidth=\"1\"/>",
-                (w + 2).clamp(8, sh.max_width.max(8)),
+                "<col min=\"{n}\" max=\"{n}\" width=\"{w}\" customWidth=\"1\"/>",
                 n = c + 1
             ));
         }
@@ -385,27 +415,86 @@ fn sheet_xml(sh: &Sheet) -> String {
         s.push_str("</row>");
     }
     s.push_str("</sheetData>");
-    if !sh.pictures.is_empty() {
+    if !sh.pictures.is_empty() || !sh.charts.is_empty() {
         s.push_str(r#"<drawing r:id="rId1"/>"#);
     }
     s.push_str("</worksheet>");
     s
 }
 
-/// 図の置き場（左上のセルと大きさ）
+/// 列の幅（字の数）。中身の字の数から、上限は [`Sheet::max_width`]
+fn col_widths(sh: &Sheet) -> Vec<usize> {
+    let cols = sh.cells.iter().map(Vec::len).max().unwrap_or(0);
+    (0..cols)
+        .map(|c| {
+            // 題は隣の列へはみ出して見えるので幅に数えない
+            let w = sh
+                .cells
+                .iter()
+                .filter_map(|r| r.get(c))
+                .filter(|(_, st)| *st != Style::Title)
+                .map(|(v, _)| width(v))
+                .max()
+                .unwrap_or(0);
+            (w + 2).clamp(8, sh.max_width.max(8))
+        })
+        .collect()
+}
+
+/// セル (row, col) から右へ dx 点の所の置き場の左上（列は幅の字の数 w を 7w + 5 点と見る。幅の無い列は 64 点）
+fn from(widths: &[usize], row: usize, col: usize, dx: u32) -> String {
+    let (mut c, mut dx) = (col, u64::from(dx));
+    loop {
+        let px = widths.get(c).map_or(64, |w| *w as u64 * 7 + 5);
+        if dx < px {
+            break;
+        }
+        dx -= px;
+        c += 1;
+    }
+    format!(
+        "<xdr:from><xdr:col>{c}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+        dx * 9525
+    )
+}
+
+/// 図とグラフの置き場（左上のセルと大きさ）
 fn drawing(sh: &Sheet) -> String {
+    let widths = col_widths(sh);
     let mut s = format!(
         r#"{XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{DOC_REL}">"#
     );
     // 1 px = 9525 EMU
+    // 見出しの字の枠の id はグラフの後から
+    let mut shape = sh.pictures.len() + sh.charts.len();
     for (j, p) in sh.pictures.iter().enumerate() {
         let id = j + 1;
+        let cx = u64::from(p.width) * 9525;
+        let cy = u64::from(p.height) * 9525;
+        // 見出しは置き場の行に、図は次の行から
+        let mut down = 0;
+        if !p.caption.is_empty() {
+            shape += 1;
+            down = 1;
+            let off = u64::from(CAPTION) * 9525;
+            s.push_str(&format!(
+                r#"<xdr:oneCellAnchor>{}<xdr:ext cx="{cx}" cy="{off}"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{shape}" name="Caption {shape}"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{off}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></xdr:spPr><xdr:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100" b="1"><a:latin typeface="Calibri"/></a:rPr><a:t>{}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"#,
+                from(&widths, p.row, p.col, p.dx),
+                escape(&p.caption)
+            ));
+        }
         s.push_str(&format!(
-            r#"<xdr:oneCellAnchor><xdr:from><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="{cx}" cy="{cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="{id}" name="Picture {id}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId{id}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>"#,
-            p.col,
-            p.row,
-            cx = u64::from(p.width) * 9525,
-            cy = u64::from(p.height) * 9525,
+            r#"<xdr:oneCellAnchor>{}<xdr:ext cx="{cx}" cy="{cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="{id}" name="Picture {id}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId{id}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>"#,
+            from(&widths, p.row + down, p.col, p.dx),
+        ));
+    }
+    for (j, c) in sh.charts.iter().enumerate() {
+        let id = sh.pictures.len() + j + 1;
+        s.push_str(&format!(
+            r#"<xdr:oneCellAnchor>{}<xdr:ext cx="{cx}" cy="{cy}"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="{id}" name="Chart {id}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId{id}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>"#,
+            from(&widths, c.row, c.col, c.dx),
+            cx = u64::from(c.width) * 9525,
+            cy = u64::from(c.height) * 9525,
         ));
     }
     s.push_str("</xdr:wsDr>");
