@@ -531,6 +531,7 @@ mod from_source;
 pub use from_source::fit_notes;
 #[doc(hidden)]
 pub mod layout;
+pub mod notices;
 #[doc(hidden)]
 pub mod optim;
 #[doc(hidden)]

@@ -61,6 +61,7 @@ pub const METHODS: &[&str] = &[
     "aperture_from_source",
     "fit_camera",
     "fit_check",
+    "notices",
 ];
 
 /// 書式の版（枠組み・method の約束を壊す変更で上げる）
@@ -85,7 +86,7 @@ impl Access {
             | "surface_data" | "system_data" | "config_table" | "configs" | "analyze" | "trace"
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
             | "catalog_search" | "preview" | "doc_get" | "doc_list" | "waves_from_source"
-            | "fit_check" => Access::Read,
+            | "fit_check" | "notices" => Access::Read,
             "optimize" | "tolerance" | "swap" | "zoom" => Access::Long,
             _ => Access::Write,
         }

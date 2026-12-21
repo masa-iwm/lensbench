@@ -24,6 +24,7 @@ mod serve_docs;
 mod serve_from_source;
 mod serve_http;
 mod serve_ipc;
+mod serve_notices;
 mod serve_optimize;
 mod serve_rev;
 mod serve_swap;

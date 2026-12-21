@@ -4169,6 +4169,9 @@ kind {} is not a mechanical part kind	種類 {} は機構部品の種類では�
 no mechanical part named {name}	名前が {name} の機構部品はありません
 two or more mechanical parts named {name}	名前が {name} の機構部品が 2 つ以上あります
 the sensor has no QE: computed with QE = 1 (the absolute signal and the wavelength weights differ from the real camera)	センサに QE がありません。QE = 1 として計算しました（信号の絶対値と波長のウェイトは実際のカメラと違います）
+detector	検出器
+the source has only the nominal wavelength {center_um} µm (no width): computed as a single wavelength, or with an assumed width where a width is needed	光源は公称の波長 {center_um} µm だけです（幅がありません）。1 つの波長として、幅の要る計算は仮の幅で計算します
+can't check the mechanical parts: {e}	機構部品を確かめられません: {e}
 the source has only the nominal wavelength {center_um} µm (no width): add it to the system wavelengths	光源は公称の波長 {center_um} µm だけです（幅がありません）。この波長をシステムの波長に足してください
 the source spectrum is only the nominal wavelength {center_um} µm (no width): used as a single wavelength	光源のスペクトルは公称の波長 {center_um} µm だけです（幅がありません）。1 つの波長として計算しました
 spectrum nominal center_um {center_um} (more than 0)	スペクトルの nominal の center_um {center_um}（0 より大きくしてください）
