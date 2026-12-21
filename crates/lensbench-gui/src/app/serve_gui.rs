@@ -237,7 +237,7 @@ impl App {
             match (open, k) {
                 // 設定を与えた解析は、同じ解析のパネルの設定を置き換えて計算し直す（見せ方・図の見方は残す）
                 (Some(id), Kind::Analysis(a)) if set => {
-                    for (_, p) in self.c.d.lay.dock.iter_all_tabs_mut() {
+                    for p in self.c.d.lay.areas.tabs_mut() {
                         if let (true, Kind::Analysis(cfg)) = (p.id == id, &mut p.kind) {
                             cfg.pin = a.pin;
                             cfg.args = a.args.clone();

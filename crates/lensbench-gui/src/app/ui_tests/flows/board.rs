@@ -11,9 +11,8 @@ impl Drive {
     /// 解析のパネルの設定（ドック・別の窓の順）
     fn ana_cfgs(&self) -> Vec<AnaCfg> {
         let l = &self.app().c.d.lay;
-        l.dock
-            .iter_all_tabs()
-            .map(|(_, p)| p)
+        l.areas
+            .tabs()
             .chain(l.windows.iter().map(|w| &w.pane))
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some(a.clone()),
@@ -40,7 +39,7 @@ fn flow_board_in_the_document() {
     let zmx = dir.join("kept.zmx");
     {
         let c = &mut d.h.state_mut().c;
-        for (_, p) in c.d.lay.dock.iter_all_tabs_mut() {
+        for p in c.d.lay.areas.tabs_mut() {
             if let Kind::Analysis(a) = &mut p.kind {
                 if a.cmd == "rms" {
                     a.pin = Some(Conds { field: 1, wave: 0 });

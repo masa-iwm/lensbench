@@ -19,6 +19,7 @@ mod combo;
 mod combo_doc;
 /// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-docedit）
 use lensbench_docedit::{doc_from, group_edit};
+mod areas;
 mod combo_tree;
 mod crash;
 mod doc_view;

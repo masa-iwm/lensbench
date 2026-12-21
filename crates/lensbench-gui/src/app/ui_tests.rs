@@ -48,7 +48,7 @@ fn harness(args: Args) -> Harness<'static, App> {
     let mut h = Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
         .allow_missing_glyphs()
-        .with_size(egui::vec2(1280.0, 820.0))
+        .with_size(flows::SIZE)
         .with_max_steps(1000)
         .build_eframe(move |cc| App::new(cc, args));
     // 言語は英語に揃える（文言で探す。App::new は設定の「自動」を当てる）
@@ -62,7 +62,7 @@ fn harness(args: Args) -> Harness<'static, App> {
 fn harness_quiet(args: Args) -> Harness<'static, App> {
     let mut h = Harness::builder()
         .allow_missing_glyphs()
-        .with_size(egui::vec2(1280.0, 820.0))
+        .with_size(flows::SIZE)
         .with_max_steps(1000)
         .build_eframe(move |cc| App::new(cc, args));
     i18n::set(i18n::Lang::En);
@@ -77,8 +77,8 @@ fn close_analyses(h: &mut Harness<'static, App>) {
         .c
         .d
         .lay
-        .dock
-        .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
+        .areas
+        .retain(|p| !matches!(p.kind, Kind::Analysis(_)));
     h.run_steps(1);
 }
 
@@ -341,11 +341,13 @@ fn layout_solved_gap_is_read_only() {
     let chain = h.state().c.d.doc.view().len();
     h.state_mut().c.select_elem(g);
     h.run_steps(2);
-    h.get_by_label(if g + 1 == chain {
+    // 要素の札の並びのほかの要素の欄にも同じ名前がある（広い画面では並びが全部見える）
+    let after = if g + 1 == chain {
         "To image"
     } else {
         "Air after"
-    });
+    };
+    assert!(h.query_all_by_label(after).next().is_some(), "{after}");
     h.get_by_label(&format!(
         "{} mm S",
         crate::json_view::fmt_num((x.value * 1e4).round() / 1e4)
@@ -520,15 +522,7 @@ fn update_applies_a_message_and_returns_effects() {
 fn ctrl_shift_tab_cycles_backwards() {
     let _g = serial();
     let mut h = harness(Args::default());
-    let focused = |h: &mut Harness<'static, App>| {
-        h.state_mut()
-            .c
-            .d
-            .lay
-            .dock
-            .find_active_focused()
-            .map(|(_, p)| p.id)
-    };
+    let focused = |h: &mut Harness<'static, App>| h.state().focused_pane().map(|p| p.id);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
     h.run_steps(2);
     let a = focused(&mut h);
@@ -1438,15 +1432,7 @@ fn narrow_screen_shows_one_panel() {
     let st = h.state().test_state();
     assert_eq!(st["narrow"], true, "{st}");
     let shown = st["pane"].as_str().expect("pane").to_owned();
-    let titles: Vec<String> = h
-        .state()
-        .c
-        .d
-        .lay
-        .dock
-        .iter_all_tabs()
-        .map(|(_, p)| p.title())
-        .collect();
+    let titles: Vec<String> = h.state().c.d.lay.areas.tabs().map(|p| p.title()).collect();
     assert!(titles.len() >= 2, "{titles:?}");
     let other = titles.iter().find(|t| **t != shown).unwrap().clone();
     // 下のタブ（選べるボタン）で選ぶ

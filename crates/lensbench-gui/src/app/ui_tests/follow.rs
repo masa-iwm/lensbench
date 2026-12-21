@@ -76,20 +76,12 @@ fn gui_open_shows_the_asked_panel() {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .filter(|(_, p)| f(&p.kind))
+            .areas
+            .tabs()
+            .filter(|p| f(&p.kind))
             .count()
     };
-    let active = |h: &mut Harness<'static, App>| {
-        h.state_mut()
-            .c
-            .d
-            .lay
-            .dock
-            .find_active_focused()
-            .map(|(_, p)| p.kind.clone())
-    };
+    let active = |h: &mut Harness<'static, App>| h.state().focused_pane().map(|p| p.kind.clone());
     open(json!("History")).unwrap();
     settle(&mut h);
     assert_eq!(active(&mut h), Some(Kind::History));

@@ -9,8 +9,8 @@ use super::*;
 pub(crate) struct Session {
     #[serde(with = "crate::combo_doc::stored_mark")]
     pub combo: crate::combo_doc::DocMark,
-    /// 今の並び
-    pub layout: Option<Layout>,
+    /// 今のパネルの並び（区画ごと。区画の大きさは好みの `frame`）
+    pub panes: Option<Layout>,
     /// 系のパネルで見るパラメータ（3.t、G1.shift など）
     pub params: Vec<String>,
     /// レイアウト図の見る面
@@ -57,7 +57,7 @@ impl Default for Session {
     fn default() -> Self {
         Session {
             combo: crate::combo_doc::ComboDoc::default().mark_ref(),
-            layout: None,
+            panes: None,
             params: Vec::new(),
             view_plane: ViewPlane::Yz,
             conds: Conds::default(),

@@ -54,12 +54,10 @@ impl App {
                 "error": c.d.p.zoom.error,
                 "ready": c.d.popup_doc.copies.recv.tool.set.is_some(),
             },
-            // 狭い画面でパネルを 1 枚ずつ出しているか、ドックで選んでいるパネルの名前、パネルの数
+            // 狭い画面でパネルを 1 枚ずつ出しているか、最後に触った区画で選んでいるパネルの名前、パネルの数
             "narrow": narrow::LAST_NARROW.load(std::sync::atomic::Ordering::Relaxed),
-            "pane": narrow::shown_id(&self.c.d.lay.dock)
-                .and_then(|id| self.c.d.lay.dock.iter_all_tabs().find(|(_, p)| p.id == id))
-                .map(|(_, p)| p.title()),
-            "panes": self.c.d.lay.dock.iter_all_tabs().count(),
+            "pane": self.focused_pane().map(|p| p.title()),
+            "panes": self.c.d.lay.areas.tabs().count(),
             "tabs": narrow::TAB_RECTS.lock().map(|t| json!(*t)).unwrap_or_default(),
             "layout_zoom": c.d.p.combo_view.zoom_pan().0,
             "layout_pan": [c.d.p.combo_view.zoom_pan().1.x, c.d.p.combo_view.zoom_pan().1.y],
@@ -115,10 +113,10 @@ impl App {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .find(|(_, p)| matches!(p.kind, Kind::Analysis(_)))
-            .map(|(_, p)| p.id);
+            .areas
+            .tabs()
+            .find(|p| matches!(p.kind, Kind::Analysis(_)))
+            .map(|p| p.id);
         if let Some(id) = id {
             self.detach(id);
         }

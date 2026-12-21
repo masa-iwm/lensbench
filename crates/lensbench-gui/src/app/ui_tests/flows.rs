@@ -11,6 +11,7 @@
 use super::*;
 use egui_kittest::kittest::by;
 
+mod areas;
 mod board;
 mod combo_tools;
 mod conditions;
@@ -64,8 +65,8 @@ impl Drive {
                 app.c
                     .d
                     .lay
-                    .dock
-                    .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
+                    .areas
+                    .retain(|p| !matches!(p.kind, Kind::Analysis(_)));
                 app
             });
         i18n::set(i18n::Lang::En);
@@ -422,8 +423,8 @@ impl Drive {
     }
 }
 
-/// 試験の画面の大きさ
-const SIZE: egui::Vec2 = egui::vec2(1400.0, 900.0);
+/// 試験の画面の大きさ（持ち主の画面: 4K・175 % を最大化した論理の大きさ）
+pub(super) const SIZE: egui::Vec2 = egui::vec2(2194.0, 1234.0);
 
 /// 部品を選ぶ条件（文言・役割）
 type Match = std::rc::Rc<dyn Fn(&str, egui::accesskit::Role) -> bool>;

@@ -18,6 +18,7 @@ mod history;
 mod ld_combo;
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
+mod frame_ui;
 mod menus;
 mod msg;
 mod narrow;
@@ -75,7 +76,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use egui::{Color32, Key, Modifiers, RichText, Stroke, Ui};
-use egui_dock::{DockArea, NodeIndex, SurfaceIndex, TabViewer};
+use egui_dock::{DockArea, TabViewer};
 use lensbench_engine::session::views;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -111,8 +112,8 @@ pub(crate) struct Settings {
     pub recent: Vec<String>,
     pub look: Look,
     pub lang: Lang,
-    /// 名前を付けて保存した並び
-    pub layouts: Vec<(String, Layout)>,
+    /// 区画の大きさとたたみ
+    pub frame: lensbench_gui_kit::frame::Frame,
     /// 組合せを変えたらすぐ系を作り直す
     pub auto_build: bool,
     /// レイアウト図・書き出しの光線と書き出しの設定
@@ -178,7 +179,7 @@ impl Default for Settings {
             recent: Vec::new(),
             look: Look::default(),
             lang: Lang::Auto,
-            layouts: Vec::new(),
+            frame: Default::default(),
             auto_build: true,
             rays: Default::default(),
             lens_hide: Vec::new(),
@@ -286,10 +287,8 @@ struct Core {
     browser: Browser,
     folders_open: bool,
     help_open: bool,
-    save_layout_open: bool,
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
     drawing_in: Option<u64>,
-    layout_name: String,
     /// レイアウトの光線・書き出しの設定の欄を次の描画で開く（通し確認）
     rays_open: bool,
     font: Option<String>,
@@ -357,6 +356,8 @@ pub(crate) struct App {
     win_init: HashMap<u64, ([f32; 2], Option<[f32; 2]>)>,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
+    /// 区画の枠の画面の様子（最後に触った区画・帯の印）
+    areas_ui: frame_ui::AreasUi,
     /// 画面の通し確認（--tour）
     tour: Option<Tour>,
     /// 速さの計測（--perf）
@@ -1322,8 +1323,11 @@ fn dir_list(ui: &mut Ui, title: &str, dirs: &mut Vec<String>, missing: &[String]
 /// egui_dock にパネルの中身を描かせる
 struct Viewer<'a> {
     c: &'a mut Core,
+    /// 今描いている区画（「＋」の一覧はこの区画のパネルだけ。狭い画面では None で全部）
+    area: Option<layout::Area>,
     to_window: Vec<u64>,
-    added: Vec<(SurfaceIndex, NodeIndex, Kind)>,
+    /// 足すパネルと足す所（区画とドックの葉。None は種類の区画）
+    added: Vec<(Option<(layout::Area, egui_dock::NodePath)>, Kind)>,
     /// このフレームでタブを引きずり始めたパネル
     dragging: Option<u64>,
 }
@@ -1359,8 +1363,8 @@ impl TabViewer for Viewer<'_> {
         // 解析の窓は同じ設定の窓をもう 1 つ（同じ所のタブに）
         if let Kind::Analysis(a) = &tab.kind {
             if ui.button(tr("Clone window")).clicked() {
-                self.added
-                    .push((path.surface, path.node, Kind::Analysis(a.clone())));
+                let at = self.area.map(|ar| (ar, path));
+                self.added.push((at, Kind::Analysis(a.clone())));
                 ui.close();
             }
         }
@@ -1373,14 +1377,16 @@ impl TabViewer for Viewer<'_> {
 
     fn add_popup(&mut self, ui: &mut Ui, path: egui_dock::NodePath) {
         ui.set_min_width(160.0);
-        if let Some(k) = menus::add_list(ui) {
-            self.added.push((path.surface, path.node, k));
+        if let Some(k) = menus::add_list(ui, self.area) {
+            let at = self.area.map(|a| (a, path));
+            self.added.push((at, k));
         }
     }
 
-    /// どのパネルも窓に入らなければ縦に送る（残りの高さを使う図・表は入る間は送りが出ない）
-    fn scroll_bars(&self, _tab: &Pane) -> [bool; 2] {
-        [false, true]
+    /// どのパネルも区画に入らなければ縦に送る（残りの高さを使う図・表は入る間は送りが出ない）。解析は横にも送る
+    /// （結果の区画は細く、部品表などの幅の広い表がはみ出す）
+    fn scroll_bars(&self, tab: &Pane) -> [bool; 2] {
+        [matches!(tab.kind, Kind::Analysis(_)), true]
     }
 }
 
@@ -1432,6 +1438,7 @@ impl App {
             palette: Palette::default(),
             win_init: HashMap::new(),
             dragging_tab: None,
+            areas_ui: Default::default(),
             tour: None,
             perf: args.perf.clone().map(|f| perf_probe::Probe::new(f, cc)),
             decorations: None,
@@ -1475,7 +1482,7 @@ impl App {
         if args.tour.is_none() {
             app.tabs = Some(crate::web_tabs::Tabs::new(&cc.egui_ctx));
             for w in std::mem::take(&mut app.c.d.lay.windows) {
-                crate::layout::redock(&mut app.c.d.lay.dock, w.pane, w.home.as_ref());
+                app.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
             }
         }
         // ほかのタブの文書を開き直す（作業の保存。組合せから系を作る）
@@ -1486,7 +1493,7 @@ impl App {
         if args.tour.is_none() {
             for d in &mut app.c.others {
                 for w in std::mem::take(&mut d.lay.windows) {
-                    crate::layout::redock(&mut d.lay.dock, w.pane, w.home.as_ref());
+                    d.lay.areas.put_back(w.pane, w.home.as_ref());
                 }
             }
         }
@@ -1531,9 +1538,9 @@ impl App {
 
     /// ドックの文言を今の言語に（すべての文書のドック）
     fn apply_dock_translations(&mut self) {
-        translate_dock(&mut self.c.d.lay.dock);
+        translate_areas(&mut self.c.d.lay.areas);
         for d in &mut self.c.others {
-            translate_dock(&mut d.lay.dock);
+            translate_areas(&mut d.lay.areas);
         }
     }
 
@@ -1541,17 +1548,11 @@ impl App {
         self.c.d.results.clear();
         self.c.unique_ids(&mut l);
         self.c.next_id = self.c.next_id.max(l.max_id());
-        self.c.d.lay.dock = l.dock;
+        l.areas.tidy();
+        self.c.d.lay.areas = l.areas;
         self.c.d.lay.windows = l.windows;
         self.apply_dock_translations();
         self.c.d.rerun = Some(false);
-    }
-
-    fn layout(&self) -> Layout {
-        Layout {
-            dock: self.c.d.lay.dock.clone(),
-            windows: self.c.d.lay.windows.clone(),
-        }
     }
 
     /// 解析のパネル（id と設定）
@@ -1559,9 +1560,8 @@ impl App {
         self.c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .map(|(_, p)| p)
+            .areas
+            .tabs()
             .chain(
                 self.c
                     .d
@@ -1587,46 +1587,33 @@ impl App {
     }
 
     fn add_pane(&mut self, kind: Kind) -> u64 {
-        self.c.push_pane(kind)
+        let a = kind.area();
+        let id = self.c.push_pane(kind);
+        self.mark_if_folded(a);
+        id
     }
 
-    /// パネルを表に出して選ぶ
+    /// パネルを区画の中で表に出して選ぶ（区画がたたんであれば開かずに帯に印）
     fn focus(&mut self, id: u64) {
-        let probe = Pane {
-            id,
-            kind: Kind::System,
-        };
-        if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
-            // 見つけたばかりの所なので失敗しない
-            let _ = self.c.d.lay.dock.set_active_tab(path);
-            self.c
-                .d
-                .lay
-                .dock
-                .set_focused_node_and_surface(path.node_path());
+        if let Some(a) = self.c.d.lay.areas.focus(id) {
+            self.mark_if_folded(a);
         }
     }
 
     /// 次（前）のパネルへ
     fn cycle(&mut self, back: bool) {
-        let ids: Vec<u64> = self
-            .c
-            .d
-            .lay
-            .dock
-            .iter_all_tabs()
-            .map(|(_, p)| p.id)
-            .collect();
+        let ids: Vec<u64> = self.c.d.lay.areas.tabs().map(|p| p.id).collect();
         if ids.is_empty() {
             return;
         }
+        let last = self.areas_ui.last.unwrap_or(layout::Area::Figure);
         let cur = self
             .c
             .d
             .lay
-            .dock
-            .find_active_focused()
-            .map(|(_, p)| p.id)
+            .areas
+            .shown(last)
+            .map(|p| p.id)
             .and_then(|id| ids.iter().position(|&x| x == id))
             .unwrap_or(0);
         let k = if back {
@@ -1678,55 +1665,13 @@ impl App {
     }
 
     fn detach_at(&mut self, id: u64, pos: Option<[f32; 2]>) {
-        let probe = Pane {
-            id,
-            kind: Kind::System,
-        };
-        if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
-            let home = crate::layout::home_of(&self.c.d.lay.dock, path);
-            if let Some(p) = self.c.d.lay.dock.remove_tab(path) {
-                self.c.d.lay.windows.push(OsWin {
-                    pane: p,
-                    pos,
-                    size: [720.0, 520.0],
-                    home,
-                });
-            }
-        }
-    }
-
-    fn save_layout_window(&mut self, ctx: &egui::Context) {
-        if !self.c.save_layout_open {
-            return;
-        }
-        let mut open = true;
-        let mut done = false;
-        egui::Window::new(tr("Save current workspace"))
-            .open(&mut open)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                let lbl = ui.label(tr("Name (an existing name is overwritten)"));
-                let r = ui
-                    .text_edit_singleline(&mut self.c.layout_name)
-                    .labelled_by(lbl.id);
-                r.request_focus();
-                let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                if (ui.button(tr("Save")).clicked() || enter)
-                    && !self.c.layout_name.trim().is_empty()
-                {
-                    let name = self.c.layout_name.trim().to_string();
-                    let l = self.layout();
-                    if let Some(x) = self.c.s.layouts.iter_mut().find(|(n, _)| *n == name) {
-                        x.1 = l;
-                    } else {
-                        self.c.s.layouts.push((name.clone(), l));
-                    }
-                    self.c.info(trf("Saved workspace \"{}\"", &[&name]));
-                    done = true;
-                }
+        if let Some((pane, home)) = self.c.d.lay.areas.take(id) {
+            self.c.d.lay.windows.push(OsWin {
+                pane,
+                pos,
+                size: [720.0, 520.0],
+                home,
             });
-        if done || !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.c.save_layout_open = false;
         }
     }
 
@@ -1735,10 +1680,24 @@ impl App {
         let screen = ctx.content_rect();
         let outer = ctx.input(|i| i.viewport().inner_rect);
         let dragging = ctx.input(|i| i.pointer.any_down());
+        for a in layout::Area::ALL {
+            self.float_out_of(a, screen, outer, dragging);
+        }
+    }
+
+    /// 区画のドックのフロートの窓のうち、本体の窓の外に置いたもの
+    fn float_out_of(
+        &mut self,
+        a: layout::Area,
+        screen: egui::Rect,
+        outer: Option<egui::Rect>,
+        dragging: bool,
+    ) {
+        let dock = self.c.d.lay.areas.dock_mut(a);
         let mut out = Vec::new();
-        for k in 1..self.c.d.lay.dock.surfaces_count() {
+        for k in 1..dock.surfaces_count() {
             let si = egui_dock::SurfaceIndex(k);
-            let Some(ws) = self.c.d.lay.dock.get_window_state(si) else {
+            let Some(ws) = dock.get_window_state(si) else {
                 continue;
             };
             let r = ws.rect();
@@ -1748,7 +1707,7 @@ impl App {
             out.push((si, r));
         }
         for (si, r) in out.into_iter().rev() {
-            let Some(surface) = self.c.d.lay.dock.remove_surface(si) else {
+            let Some(surface) = self.c.d.lay.areas.dock_mut(a).remove_surface(si) else {
                 continue;
             };
             let egui_dock::Surface::Window(tree, _) = surface else {
@@ -1842,7 +1801,7 @@ impl App {
                 t.blocked.remove(&w.pane.id);
             }
             self.win_init.remove(&w.pane.id);
-            crate::layout::redock(&mut self.c.d.lay.dock, w.pane, w.home.as_ref());
+            self.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
         }
         // 窓を出している間に足された窓（パネルの右クリックなど）
         wins.append(&mut self.c.d.lay.windows);
@@ -1850,13 +1809,7 @@ impl App {
     }
 
     fn pane_of(&self, f: impl Fn(&Kind) -> bool) -> Option<u64> {
-        self.c
-            .d
-            .lay
-            .dock
-            .iter_all_tabs()
-            .find(|(_, p)| f(&p.kind))
-            .map(|(_, p)| p.id)
+        self.c.d.lay.areas.tabs().find(|p| f(&p.kind)).map(|p| p.id)
     }
 }
 
@@ -2238,9 +2191,7 @@ impl Core {
             browser: Browser::default(),
             folders_open: false,
             help_open: false,
-            save_layout_open: false,
             drawing_in: None,
-            layout_name: String::new(),
             rays_open: false,
             folders: Default::default(),
             font,
@@ -2251,6 +2202,13 @@ impl Core {
             fails: 0,
             fx: Default::default(),
         }
+    }
+}
+
+/// 区画のドックの文言を今の言語に
+fn translate_areas(a: &mut layout::Areas) {
+    for k in layout::Area::ALL {
+        translate_dock(a.dock_mut(k));
     }
 }
 
@@ -2265,13 +2223,9 @@ fn translate_dock(d: &mut egui_dock::DockState<Pane>) {
 }
 
 /// 保存した好みと開いていた文書（通し確認では使わない）に、引数のカタログのフォルダを足す
-/// eframe の保存から読む（[`eframe::get_value`] と同じ）。読めなければ、egui_dock 0.16（lensbench 0.9 まで）の
-/// 並び（今の並び・名前を付けた並び）を今の形に書き換えて読み直す（並びが読めないと設定がまるごと既定に戻る）
+/// eframe の保存から読む（[`eframe::get_value`] と同じ）
 fn get_value<T: serde::de::DeserializeOwned>(st: &dyn eframe::Storage, key: &str) -> Option<T> {
-    let s = st.get_string(key)?;
-    ron::from_str(&s)
-        .ok()
-        .or_else(|| ron::from_str(&crate::layout::migrate_dock_016(&s)?).ok())
+    ron::from_str(&st.get_string(key)?).ok()
 }
 
 fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Session) {

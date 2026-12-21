@@ -1119,7 +1119,9 @@ impl Browser {
         // 右に組合せ、左に一覧（狭ければ上に一覧、下に組合せ）
         let w = ui.available_width();
         let wide = w >= 640.0;
-        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160.0));
+        // 一覧の最低の高さは、低い区画ではパネルの高さの 6 割まで（下の組合せがパネルの外へ押し出されない）
+        let low = (0.6 * ui.available_height()).max(0.0);
+        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160f32.min(low)));
         let builder = if wide {
             builder.size(Size::exact((w * 0.38).clamp(260.0, 400.0)))
         } else {
@@ -1463,7 +1465,9 @@ impl Browser {
         // 左に表、右にガラスマップ（狭ければ下に）
         let w = ui.available_width();
         let wide = w >= 640.0;
-        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160.0));
+        // 一覧の最低の高さは、低い区画ではパネルの高さの 6 割まで（下の硝材マップがパネルの外へ押し出されない）
+        let low = (0.6 * ui.available_height()).max(0.0);
+        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160f32.min(low)));
         let builder = if wide {
             builder.size(Size::exact((w * 0.4).clamp(240.0, 420.0)))
         } else {

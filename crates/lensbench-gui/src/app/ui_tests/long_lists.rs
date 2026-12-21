@@ -70,7 +70,14 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
         }
         .title();
         let layout = k == Kind::Layout;
-        h.state_mut().c.d.lay.dock = egui_dock::DockState::new(vec![Pane { id: 999, kind: k }]);
+        // パネルの区画だけ開いて広げる（ほかはたたむ。細い区画では横に送る帯がホイールを取る）
+        let area = k.area();
+        let f = &mut h.state_mut().c.s.frame;
+        for a in crate::layout::Area::ALL {
+            f.fold(a, a != area);
+        }
+        f.set(area, 560.0);
+        h.state_mut().c.d.lay.areas = crate::layout::Areas::one(Pane { id: 999, kind: k });
         settle(&mut h);
         h.run_steps(6);
         // レイアウトは設定を開いて縦に長くする
@@ -97,26 +104,34 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
         let Some((last, x0)) = lowest(&h) else {
             continue;
         };
-        // その部品の列の左の余白の上でホイールを回す（中の表・図の送りに取られない所。カタログの一覧と組合せの
-        // ように左右に並んだ列は、列ごとに送る）
-        let x = (x0 - 4.0).max(20.0);
-        h.event(egui::Event::PointerMoved(egui::pos2(x, H / 2.0)));
-        for _ in 0..60 {
-            h.event(egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0.0, -200.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Unknown,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run_steps(1);
+        // その部品の列の左の端か左の余白の上でホイールを回す（中の表・図の送りに取られない所。カタログの一覧と
+        // 組合せのように左右に並んだ列は、列ごとに送る。余白が区画の境のつかむ所に近いときは端で、細い区画で横に
+        // 送る帯がその高さにあるときや、中の一覧が別に送るときは下の方で）
+        let mut seen = false;
+        'at: for y in [H / 2.0, H - 40.0, H - 70.0, H - 100.0] {
+            for x in [x0 + 2.0, (x0 - 4.0).max(20.0)] {
+                h.event(egui::Event::PointerMoved(egui::pos2(x, y)));
+                for _ in 0..60 {
+                    h.event(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -200.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    h.run_steps(1);
+                }
+                h.run_steps(10);
+                // 設定の欄の名前は、見出しと欄（読み上げの名前）の 2 つの部品に付く。同じ行なのでどちらかが見えればよい
+                seen = h
+                    .query_all_by_label(&last)
+                    .filter_map(|n| n.accesskit_node().bounding_box())
+                    .any(|b| b.y1 <= H as f64 + 1.0);
+                if seen {
+                    break 'at;
+                }
+            }
         }
-        h.run_steps(10);
-        // 設定の欄の名前は、見出しと欄（読み上げの名前）の 2 つの部品に付く。同じ行なのでどちらかが見えればよい
-        let seen = h
-            .query_all_by_label(&last)
-            .filter_map(|n| n.accesskit_node().bounding_box())
-            .any(|b| b.y1 <= H as f64 + 1.0);
         if !seen {
             bad.push(format!("{name}: {last}"));
         }

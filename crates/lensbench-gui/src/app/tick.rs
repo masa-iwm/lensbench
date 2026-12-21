@@ -308,9 +308,8 @@ impl App {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .map(|(_, p)| p)
+            .areas
+            .tabs()
             .chain(self.c.d.lay.windows.iter().map(|w| &w.pane))
             .find_map(|p| match &p.kind {
                 Kind::Analysis(a) if a.cmd == "nsc" && a.fig.nsc.layout => {
@@ -457,7 +456,7 @@ impl App {
                         if let Kind::Analysis(cfg) = &w.pane.kind {
                             self.c.run(id, cfg);
                         }
-                        crate::layout::redock(&mut self.c.d.lay.dock, w.pane, w.home.as_ref());
+                        self.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
                     }
                 }
             }

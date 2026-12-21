@@ -315,11 +315,11 @@ fn compare_overlays_the_other_document() {
     // MTF のパネルで相手を選ぶ
     let mtf = {
         let c = &mut h.state_mut().c;
-        let (_, p) =
+        let p =
             c.d.lay
-                .dock
-                .iter_all_tabs_mut()
-                .find(|(_, p)| matches!(&p.kind, Kind::Analysis(a) if a.cmd == "mtf"))
+                .areas
+                .tabs_mut()
+                .find(|p| matches!(&p.kind, Kind::Analysis(a) if a.cmd == "mtf"))
                 .expect("mtf panel");
         let Kind::Analysis(a) = &mut p.kind else {
             unreachable!()
@@ -353,17 +353,10 @@ fn compare_overlays_the_other_document() {
     // 相手を閉じると無しに戻る（選びの欄を描いたときに）
     h.state_mut().c.close_doc_now(second);
     settle(&mut h);
-    let compare = h
-        .state()
-        .c
-        .d
-        .lay
-        .dock
-        .iter_all_tabs()
-        .find_map(|(_, p)| match &p.kind {
-            Kind::Analysis(a) if p.id == mtf => Some(a.compare),
-            _ => None,
-        });
+    let compare = h.state().c.d.lay.areas.tabs().find_map(|p| match &p.kind {
+        Kind::Analysis(a) if p.id == mtf => Some(a.compare),
+        _ => None,
+    });
     assert_eq!(compare, Some(None));
 }
 
@@ -416,6 +409,7 @@ fn wait_compare(h: &mut Harness<'static, App>, id: u64) -> Value {
 
 /// 比べる相手を選んだ解析のパネルを足す
 fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
+    // 足したパネルは id がいちばん大きい（同じ解析のパネルが前からあっても）
     let mut a = AnaCfg::new(cmd);
     a.compare = Some(other);
     h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(a)));
@@ -423,9 +417,10 @@ fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
     h.state()
         .analyses()
         .into_iter()
-        .find(|x| x.1.cmd == cmd)
+        .filter(|x| x.1.cmd == cmd)
+        .map(|x| x.0)
+        .max()
         .expect("panel")
-        .0
 }
 
 #[test]
@@ -715,7 +710,7 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     let _g = serial();
     let mut h = harness(a0());
     // A0 の MTF の自動の点数（32〜49）は下書きの格子より粗いので、点数を細かく指定する
-    for (_, p) in h.state_mut().c.d.lay.dock.iter_all_tabs_mut() {
+    for p in h.state_mut().c.d.lay.areas.tabs_mut() {
         if let Kind::Analysis(a) = &mut p.kind {
             if a.cmd == "mtf" {
                 a.args.insert("n".into(), "128".into());
@@ -947,9 +942,9 @@ fn script_results_are_kept_across_runs() {
         .c
         .d
         .lay
-        .dock
-        .iter_all_tabs()
-        .find_map(|(_, p)| match &p.kind {
+        .areas
+        .tabs()
+        .find_map(|p| match &p.kind {
             Kind::Analysis(a) if a.cmd == "spot" => Some(a.clone()),
             _ => None,
         })

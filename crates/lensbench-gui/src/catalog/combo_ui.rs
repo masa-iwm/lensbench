@@ -52,75 +52,114 @@ impl Browser {
                     .striped(true)
                     .num_columns(4)
                     .show(ui, |ui| {
+                        // 見えない行は同じ大きさの空きにする（板の多い系で毎フレーム全部の行を組まない）。行の高さと
+                        // 列の幅は組んだ行で測って覚える（列の幅が変わると下の欄の折り返しが変わる）
+                        let mid = ui.scope_id().with("picks-measure");
+                        let (mut row_h, mut cols): (f32, [f32; 4]) =
+                            ui.data(|d| d.get_temp(mid)).unwrap_or((
+                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y,
+                                [0.0; 4],
+                            ));
+                        let clip = ui.clip_rect();
                         for k in 0..n {
+                            let top = ui.cursor().top();
+                            if k > 0 && (top > clip.bottom() || top + row_h < clip.top()) {
+                                let gap = (row_h - ui.spacing().item_spacing.y).max(0.0);
+                                for (c, &cw) in cols.iter().enumerate() {
+                                    let h = if c == 0 { gap } else { 0.0 };
+                                    ui.allocate_exact_size(egui::vec2(cw, h), egui::Sense::hover());
+                                }
+                                ui.end_row();
+                                continue;
+                            }
                             let indent = "  ".repeat(2 * w.depth(k));
-                            ui.label(if w.branched(k) {
-                                // 分岐の先は組合せの図・要素の設定で
-                                trf(
-                                    "{}. {} (branched)",
-                                    &[&format!("{indent}{}", k + 1), &w.label(k)],
-                                )
-                            } else {
-                                format!("{indent}{}. {}", k + 1, w.label(k))
-                            });
-                            if w.reversible(k) {
+                            let mut cell = [0.0f32; 4];
+                            cell[0] = ui
+                                .label(if w.branched(k) {
+                                    // 分岐の先は組合せの図・要素の設定で
+                                    trf(
+                                        "{}. {} (branched)",
+                                        &[&format!("{indent}{}", k + 1), &w.label(k)],
+                                    )
+                                } else {
+                                    format!("{indent}{}. {}", k + 1, w.label(k))
+                                })
+                                .rect
+                                .width();
+                            cell[1] = if w.reversible(k) {
                                 let mut rev = w.reversed(k);
-                                if ui
+                                let r = ui
                                     .add_enabled(
                                         !w.locked(k),
                                         egui::Checkbox::new(&mut rev, tr("Reverse")),
                                     )
-                                    .on_hover_text(tr("Place the lens reversed"))
-                                    .changed()
-                                {
+                                    .on_hover_text(tr("Place the lens reversed"));
+                                if r.changed() {
                                     edit = Some(ComboEdit::Reverse(k, rev));
                                 }
+                                r.rect.width()
                             } else {
-                                ui.label("");
-                            }
-                            ui.horizontal(|ui| {
-                                if let Some(was) = w.air(k) {
-                                    let lbl = ui.label(if k + 1 == n {
-                                        tr("To image")
-                                    } else {
-                                        tr("Air after")
-                                    });
-                                    let mut t = was;
-                                    ui.add_enabled(
-                                        !w.fixed(k),
-                                        lensbench_gui_kit::widgets::Num::new(&mut t)
-                                            .range(0.0..=f64::INFINITY)
-                                            .suffix(" mm"),
-                                    )
-                                    .labelled_by(lbl.id);
-                                    if t != was {
-                                        edit = Some(ComboEdit::Air(k, t));
+                                ui.label("").rect.width()
+                            };
+                            cell[2] = ui
+                                .horizontal(|ui| {
+                                    if let Some(was) = w.air(k) {
+                                        let lbl = ui.label(if k + 1 == n {
+                                            tr("To image")
+                                        } else {
+                                            tr("Air after")
+                                        });
+                                        let mut t = was;
+                                        ui.add_enabled(
+                                            !w.fixed(k),
+                                            lensbench_gui_kit::widgets::Num::new(&mut t)
+                                                .range(0.0..=f64::INFINITY)
+                                                .suffix(" mm"),
+                                        )
+                                        .labelled_by(lbl.id);
+                                        if t != was {
+                                            edit = Some(ComboEdit::Air(k, t));
+                                        }
                                     }
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .add_enabled(w.can_swap(k, -1), egui::Button::new("↑"))
-                                    .clicked()
-                                {
-                                    op = Some((k, -1));
-                                }
-                                if ui
-                                    .add_enabled(w.can_swap(k, 1), egui::Button::new("↓"))
-                                    .clicked()
-                                {
-                                    op = Some((k, 1));
-                                }
-                                if ui
-                                    .button("✖")
-                                    .on_hover_text(tr("Remove (Ctrl+Z to undo)"))
-                                    .clicked()
-                                {
-                                    op = Some((k, 0));
-                                }
-                            });
+                                })
+                                .response
+                                .rect
+                                .width();
+                            cell[3] = ui
+                                .horizontal(|ui| {
+                                    if ui
+                                        .add_enabled(w.can_swap(k, -1), egui::Button::new("↑"))
+                                        .clicked()
+                                    {
+                                        op = Some((k, -1));
+                                    }
+                                    if ui
+                                        .add_enabled(w.can_swap(k, 1), egui::Button::new("↓"))
+                                        .clicked()
+                                    {
+                                        op = Some((k, 1));
+                                    }
+                                    if ui
+                                        .button("✖")
+                                        .on_hover_text(tr("Remove (Ctrl+Z to undo)"))
+                                        .clicked()
+                                    {
+                                        op = Some((k, 0));
+                                    }
+                                })
+                                .response
+                                .rect
+                                .width();
                             ui.end_row();
+                            let h = ui.cursor().top() - top;
+                            if h > 0.0 {
+                                row_h = h;
+                            }
+                            for (c, v) in cols.iter_mut().zip(cell) {
+                                *c = c.max(v);
+                            }
                         }
+                        ui.data_mut(|d| d.insert_temp(mid, (row_h, cols)));
                     });
                 if let Some(t) = Some(doc.truth_ref()).filter(|t| !t.mechanics.is_empty()) {
                     ui.separator();

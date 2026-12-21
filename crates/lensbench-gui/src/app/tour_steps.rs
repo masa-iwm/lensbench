@@ -614,19 +614,13 @@ impl App {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .filter(|(_, p)| matches!(&p.kind, Kind::Analysis(c) if cmds.contains(&c.cmd.as_str())))
-            .map(|(_, p)| p.id)
+            .areas
+            .tabs()
+            .filter(|p| matches!(&p.kind, Kind::Analysis(c) if cmds.contains(&c.cmd.as_str())))
+            .map(|p| p.id)
             .collect();
         for id in ids {
-            let probe = Pane {
-                id,
-                kind: Kind::System,
-            };
-            if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
-                self.c.d.lay.dock.remove_tab(path);
-            }
+            self.c.d.lay.areas.take(id);
             self.c.d.results.remove(&id);
         }
     }

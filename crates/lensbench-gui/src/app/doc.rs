@@ -107,11 +107,9 @@ impl Doc {
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
-        let mut lay = ses
-            .layout
-            .take()
-            .unwrap_or_else(|| Preset::Analysis.build());
-        translate_dock(&mut lay.dock);
+        let mut lay = ses.panes.take().unwrap_or_else(|| Preset::Analysis.build());
+        lay.areas.tidy();
+        translate_areas(&mut lay.areas);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
         let built_combo = if open {
             Snap::of(&doc)

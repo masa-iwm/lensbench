@@ -362,11 +362,11 @@ impl App {
     pub(super) fn start_calc(&mut self, ctx: &egui::Context, id: u64, sid: String) {
         self.calc = Some(crate::web_tabs::Calc::new(ctx, id, sid));
         self.c.d.popup_doc.copies.follower = true;
-        self.c.d.lay.dock = egui_dock::DockState::new(Vec::new());
+        self.c.d.lay.areas = Default::default();
         // serve が配った埋め込みで解析を URL で指定したら、パネルは元から届くのを待たずに作る
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
             let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
-            self.c.d.lay.dock = egui_dock::DockState::new(vec![Pane { id, kind }]);
+            self.c.d.lay.areas = crate::layout::Areas::one(Pane { id, kind });
             self.c.d.rerun = Some(false);
         }
         self.c.d.lay.windows.clear();
@@ -388,7 +388,7 @@ impl App {
             match e {
                 CalcEv::Pane(v) => {
                     if let Ok(p) = serde_json::from_value::<Pane>(v) {
-                        self.c.d.lay.dock = egui_dock::DockState::new(vec![p]);
+                        self.c.d.lay.areas = crate::layout::Areas::one(p);
                         self.apply_dock_translations();
                         self.c.d.rerun = Some(false);
                     }
@@ -442,14 +442,7 @@ impl App {
             self.calc_flat = f;
         }
         // 長い計算のパネル: 設定（揃っている設定として覚える）と走り
-        let kind0 = self
-            .c
-            .d
-            .lay
-            .dock
-            .iter_all_tabs()
-            .next()
-            .map(|(_, p)| p.kind.clone());
+        let kind0 = self.c.d.lay.areas.tabs().next().map(|p| p.kind.clone());
         if let Some(kind) = kind0 {
             let c = &mut self.c;
             for tool in std::mem::take(&mut c.d.popup_doc.copies.recv.tool.pending) {
@@ -480,14 +473,7 @@ impl App {
                 k.ask_flat();
             }
         }
-        let kind = self
-            .c
-            .d
-            .lay
-            .dock
-            .iter_all_tabs()
-            .next()
-            .map(|(_, p)| p.kind.clone());
+        let kind = self.c.d.lay.areas.tabs().next().map(|p| p.kind.clone());
         // 解析のパネルは系の写しを、文書のパネルは組合せの写し（履歴のパネルは段の一覧）を受けるまで待つ
         let waiting = match &kind {
             None => true,
@@ -514,10 +500,10 @@ impl App {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
+            .areas
+            .tabs()
             .next()
-            .map(|(_, p)| p.title())
+            .map(|p| p.title())
             .unwrap_or_default();
         egui::Panel::top("calc-bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -556,9 +542,9 @@ impl App {
         });
         let c = &mut self.c;
         // ドックは今の文書が持つ。描く間だけ取り出す
-        let mut dock = std::mem::replace(&mut c.d.lay.dock, egui_dock::DockState::new(Vec::new()));
+        let mut areas = std::mem::take(&mut c.d.lay.areas);
         egui::CentralPanel::default().show(ui, |ui| {
-            let pane = dock.iter_all_tabs_mut().next().map(|(_, p)| p);
+            let pane = areas.tabs_mut().next();
             match pane {
                 Some(p) if !waiting => c.pane_ui(ui, p),
                 _ => {
@@ -566,7 +552,7 @@ impl App {
                 }
             }
         });
-        c.d.lay.dock = dock;
+        c.d.lay.areas = areas;
         if c.d.ask.is_some() {
             c.ask_ui(ctx);
         }
@@ -613,10 +599,10 @@ impl App {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
+            .areas
+            .tabs()
             .next()
-            .and_then(|(_, p)| serde_json::to_value(p).ok());
+            .and_then(|p| serde_json::to_value(p).ok());
         if let (Some(k), Some(v)) = (self.calc.as_mut(), pane) {
             k.set_title(&title);
             k.send_pane(v);

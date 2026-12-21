@@ -12,9 +12,9 @@ impl Drive {
             .c
             .d
             .lay
-            .dock
-            .iter_all_tabs()
-            .find_map(|(_, p)| match &p.kind {
+            .areas
+            .tabs()
+            .find_map(|p| match &p.kind {
                 Kind::Analysis(a) if a.cmd == cmd => Some(a.clone()),
                 _ => None,
             })
@@ -30,8 +30,8 @@ fn flow_conditions_bar() {
     assert!(d.app().c.n_fields() >= 2, "A0 has fields");
     d.add_analysis("Spot");
     d.add_analysis("RMS");
-    // 最初の 📌 を押す（どちらのパネルが留まったかを見て、もう片方を従う側にする）
-    d.press("Pin the field and wavelength");
+    // RMS のパネルの 📌 を押す（RMS の「視野ごと」は視野を 1 つに絞ると計算できないので、従う側はスポット）
+    d.press_near("Pin the field and wavelength", "RMS");
     let (spot, rms) = (d.ana_cfg("spot"), d.ana_cfg("rms"));
     let (pinned, follow) = match (spot.pin, rms.pin) {
         (Some(_), None) => ("spot", "rms"),
@@ -75,11 +75,11 @@ fn flow_conditions_bar() {
     let back: crate::app::Session = serde_json::from_value(ses).expect("session");
     assert_eq!(back.conds.field, 2);
     let cfgs: Vec<AnaCfg> = back
-        .layout
+        .panes
         .expect("layout")
-        .dock
-        .iter_all_tabs()
-        .filter_map(|(_, p)| match &p.kind {
+        .areas
+        .tabs()
+        .filter_map(|p| match &p.kind {
             Kind::Analysis(a) => Some(a.clone()),
             _ => None,
         })

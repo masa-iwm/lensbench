@@ -103,8 +103,7 @@ fn flow_combo_finishes() {
     d.press("+ Add a finish");
     assert_eq!(fin(&d).len(), 2, "[finishes] the second row was not added");
     // 1 行目の ✖ で消すと、縁の行が消えて面の行が残る
-    let x = d.nth_rect("✖", 0);
-    d.click_at(x.center());
+    d.press_near("✖", "Applies to");
     assert_eq!(fin(&d).len(), 1, "[finishes] the row was not removed");
     assert!(fin(&d)[0].face.is_some(), "[finishes] {:?}", fin(&d));
     d.press_role("Finishes (1)", egui::accesskit::Role::Button);

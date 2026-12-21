@@ -38,12 +38,14 @@ pub(super) enum Msg {
     Focus(u64),
     /// その種類のパネルを表に出す（無ければ足す）
     FocusKind(Kind),
-    /// ドックのパネルを順に表に出す（true は逆順）
+    /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
     ToWindow(u64),
     Preset(Preset),
-    Layout(usize),
-    SaveLayout,
+    /// 区画をたたむ（true）・開く（false）
+    FoldArea(crate::layout::Area, bool),
+    /// 区画の大きさを全部既定に
+    ResetAreas,
     Theme(Mode),
     Accent(usize),
     Lang(Lang),
@@ -426,13 +428,8 @@ impl App {
             Msg::CyclePanes(back) => self.cycle(back),
             Msg::ToWindow(id) => self.detach(id),
             Msg::Preset(p) => self.set_layout(p.build()),
-            Msg::Layout(i) => {
-                if let Some((_, l)) = self.c.s.layouts.get(i) {
-                    let l = l.clone();
-                    self.set_layout(l);
-                }
-            }
-            Msg::SaveLayout => self.c.save_layout_open = true,
+            Msg::FoldArea(a, on) => self.fold_area(a, on),
+            Msg::ResetAreas => self.c.s.frame.size.clear(),
             Msg::Theme(m) => {
                 self.c.s.look.mode = m;
                 self.c.fx.push(Effect::Look);

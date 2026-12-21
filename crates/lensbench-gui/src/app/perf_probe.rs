@@ -300,7 +300,7 @@ impl App {
             "threads": std::thread::available_parallelism().map_or(0, usize::from),
             "window": ctx.content_rect().size().to_string(),
             "pixels_per_point": ctx.pixels_per_point(),
-            "panes": c.d.lay.dock.iter_all_tabs().count(),
+            "panes": c.d.lay.areas.tabs().count(),
             "analyses": analysis.len(),
             "analysis": analysis,
             "status": c.d.status.text,

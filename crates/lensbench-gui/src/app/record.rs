@@ -121,8 +121,8 @@ impl Rec {
             | Msg::CyclePanes(_)
             | Msg::ToWindow(_)
             | Msg::Preset(_)
-            | Msg::Layout(_)
-            | Msg::SaveLayout
+            | Msg::FoldArea(..)
+            | Msg::ResetAreas
             | Msg::Theme(_)
             | Msg::Accent(_)
             | Msg::Lang(_)

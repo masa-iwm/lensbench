@@ -153,7 +153,7 @@ impl App {
             };
             push(label, &hint, Msg::Add(k));
         }
-        for (_, p) in self.c.d.lay.dock.iter_all_tabs() {
+        for p in self.c.d.lay.areas.tabs() {
             let name = match (&p.kind, p.kind.tool()) {
                 (Kind::Analysis(a), _) => a.cmd.clone(),
                 (_, Some(t)) => t.name.to_string(),
@@ -181,17 +181,23 @@ impl App {
                 Msg::Preset(p),
             );
         }
-        for (i, (n, _)) in self.c.s.layouts.iter().enumerate() {
+        for a in layout::Area::ALL.into_iter().filter(|a| a.foldable()) {
+            let folded = self.c.s.frame.is_folded(a);
+            let label = if folded {
+                trf("Open area: {}", &[&tr(a.name())])
+            } else {
+                trf("Collapse area: {}", &[&tr(a.name())])
+            };
             push(
-                trf("Saved workspace: {}", &[n]),
-                "layout saved",
-                Msg::Layout(i),
+                label,
+                "area fold collapse open panel",
+                Msg::FoldArea(a, !folded),
             );
         }
         push(
-            tr("Save current workspace…").into(),
-            "save layout",
-            Msg::SaveLayout,
+            tr("Reset area sizes").into(),
+            "area size reset layout",
+            Msg::ResetAreas,
         );
         push(
             tr("Theme: dark").into(),
@@ -796,29 +802,16 @@ impl App {
                 }
             }
             ui.separator();
-            ui.label(RichText::new(tr("Saved workspaces")).small().color(weak));
-            if self.c.s.layouts.is_empty() {
-                ui.label(tr("(none)"));
+            ui.label(RichText::new(tr("Areas")).small().color(weak));
+            for a in layout::Area::ALL.into_iter().filter(|a| a.foldable()) {
+                let mut open = !self.c.s.frame.is_folded(a);
+                if ui.checkbox(&mut open, tr(a.name())).changed() {
+                    *cmd = Some(Msg::FoldArea(a, !open));
+                }
             }
-            let mut del = None;
-            for (i, (n, _)) in self.c.s.layouts.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if ui.button(n).clicked() {
-                        ui.close();
-                        *cmd = Some(Msg::Layout(i));
-                    }
-                    if ui.small_button("✖").on_hover_text(tr("Delete")).clicked() {
-                        del = Some(i);
-                    }
-                });
-            }
-            if let Some(i) = del {
-                self.c.s.layouts.remove(i);
-            }
-            ui.separator();
-            if ui.button(tr("Save current workspace…")).clicked() {
+            if ui.button(tr("Reset area sizes")).clicked() {
                 ui.close();
-                *cmd = Some(Msg::SaveLayout);
+                *cmd = Some(Msg::ResetAreas);
             }
         });
     }
@@ -928,11 +921,14 @@ impl App {
     }
 }
 
-/// パネルの「＋」の一覧（種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
-pub(super) fn add_list(ui: &mut Ui) -> Option<Kind> {
+/// 足せるパネルの一覧（`area` があればその区画に入る種類だけ。種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
+pub(super) fn add_list(ui: &mut Ui, area: Option<layout::Area>) -> Option<Kind> {
     let mut picked = None;
     lensbench_gui_kit::widgets::menu::scroll(ui, |ui| {
-        for k in add_kinds() {
+        for k in add_kinds()
+            .into_iter()
+            .filter(|k| area.is_none_or(|a| k.area() == a))
+        {
             let label = Pane {
                 id: 0,
                 kind: k.clone(),

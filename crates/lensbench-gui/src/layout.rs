@@ -1,11 +1,14 @@
-//! パネルと並び（レイアウト）。パネルは egui_dock でドッキング・タブ・フロートでき、別の OS の窓（別モニター）にも
-//! 出せる。並びは名前を付けて保存・呼び出しでき、初期の並びをいくつか用意する。
+//! パネルと並び（レイアウト）。パネルは種類ごとに役割の決まった区画（[`Area`]、[`crate::areas`]）に入り、区画の
+//! 中では egui_dock でタブ・分割でき、別の OS の窓（別モニター）にも出せる。初期の並びをいくつか用意する。
 //!
 //! 保存するのはパネルの種類と設定（解析の種類・視野・波長など）だけで、計算結果は保存しない。
 
 use std::collections::BTreeMap;
 
 use egui_dock::{DockState, NodeIndex};
+
+pub(crate) use crate::areas::Areas;
+pub(crate) use lensbench_gui_kit::frame::Area;
 use serde::{Deserialize, Serialize};
 
 use lensbench_gui_kit::i18n::{n_, tr};
@@ -378,6 +381,24 @@ impl Kind {
         !matches!(self, Kind::Analysis(_))
     }
 
+    /// 入る区画（区画の役割は固定）
+    pub(crate) fn area(&self) -> Area {
+        match self {
+            Kind::Catalog => Area::Structure,
+            Kind::Layout => Area::Figure,
+            Kind::System | Kind::SysSettings => Area::Settings,
+            Kind::Analysis(_) => Area::Results,
+            Kind::LensData
+            | Kind::MultiConfig
+            | Kind::Optimize
+            | Kind::Swap
+            | Kind::Tolerance
+            | Kind::Zoom
+            | Kind::History
+            | Kind::Scripts => Area::Table,
+        }
+    }
+
     /// 解析でないパネルの定義（解析は None）
     pub(crate) fn tool(&self) -> Option<&'static Tool> {
         TOOLS.iter().find(|t| t.kind == *self)
@@ -527,7 +548,7 @@ fn node_at(t: &egui_dock::Tree<Pane>, k: NodeIndex) -> Option<&egui_dock::Node<P
     (k.0 < t.len()).then(|| &t[k])
 }
 
-fn probe(id: u64) -> Pane {
+pub(crate) fn probe(id: u64) -> Pane {
     Pane {
         id,
         kind: Kind::System,
@@ -664,35 +685,31 @@ pub(crate) fn redock(dock: &mut DockState<Pane>, pane: Pane, home: Option<&Home>
     dock.push_to_focused_leaf(pane);
 }
 
+/// 文書のパネルの並び: 区画ごとのドックと、別の OS の窓に出したパネル
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Layout {
-    pub dock: DockState<Pane>,
+    pub areas: Areas,
     pub windows: Vec<OsWin>,
 }
 
 impl Layout {
     /// パネルの id の最大
     pub(crate) fn max_id(&self) -> u64 {
-        self.dock
-            .iter_all_tabs()
-            .map(|(_, p)| p.id)
-            .chain(self.windows.iter().map(|w| w.pane.id))
-            .max()
-            .unwrap_or(0)
+        self.ids().into_iter().max().unwrap_or(0)
     }
 
     /// パネルの id の一覧
     pub(crate) fn ids(&self) -> Vec<u64> {
-        self.dock
-            .iter_all_tabs()
-            .map(|(_, p)| p.id)
+        self.areas
+            .tabs()
+            .map(|p| p.id)
             .chain(self.windows.iter().map(|w| w.pane.id))
             .collect()
     }
 
     /// パネルの id を `by` だけずらす（ほかの文書のパネルと id が重ならないように）
     pub(crate) fn shift_ids(&mut self, by: u64) {
-        for (_, p) in self.dock.iter_all_tabs_mut() {
+        for p in self.areas.tabs_mut() {
             p.id += by;
         }
         for w in &mut self.windows {
@@ -704,11 +721,11 @@ impl Layout {
 /// 初期の並び
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Preset {
-    /// 系・レイアウト図・レンズデータ・スポット・MTF
+    /// 結果にスポット・MTF・波面
     Analysis,
-    /// 組合せのレイアウト図を大きく、横にカタログと解析
+    /// 結果にスポットと MTF のタブ（図を広く）
     Catalog,
-    /// 2 画面: 本体に系とカタログ、解析は別の窓
+    /// 2 画面: 解析は別の窓
     TwoScreens,
 }
 
@@ -723,6 +740,7 @@ impl Preset {
         }
     }
 
+    /// 区画は固定なので、違うのは結果の区画の解析だけ。ほかの区画は同じパネル
     pub(crate) fn build(self) -> Layout {
         let mut id = 0;
         let mut pane = |kind: Kind| {
@@ -730,157 +748,43 @@ impl Preset {
             Pane { id, kind }
         };
         let ana = |c: &str| Kind::Analysis(AnaCfg::new(c));
+        let mut areas = Areas::default();
+        areas.set(Area::Figure, vec![pane(Kind::Layout)]);
+        areas.set(Area::Structure, vec![pane(Kind::Catalog)]);
+        areas.set(
+            Area::Table,
+            vec![pane(Kind::LensData), pane(Kind::MultiConfig)],
+        );
+        areas.set(
+            Area::Settings,
+            vec![pane(Kind::System), pane(Kind::SysSettings)],
+        );
+        let mut windows = Vec::new();
         match self {
             Preset::Analysis => {
-                // 左: 系（カタログはタブ）、中央上: レイアウト図、中央下: レンズデータ（マルチコンフィグはタブ）、
-                // 右上: スポット、右下: MTF（波面はタブ）
-                let lay = pane(Kind::Layout);
-                let mut dock = DockState::new(vec![lay]);
-                let sys = pane(Kind::System);
-                let catalog = pane(Kind::Catalog);
-                let spot = pane(ana("spot"));
-                let mtf = pane(ana("mtf"));
-                let wf = pane(ana("wavefront"));
-                let lens = pane(Kind::LensData);
-                let mce = pane(Kind::MultiConfig);
-                let m = dock.main_surface_mut();
-                let [center, _] = m.split_left(NodeIndex::root(), 0.22, vec![sys, catalog]);
-                let [center, right] = m.split_right(center, 0.6, vec![spot]);
-                m.split_below(right, 0.5, vec![mtf, wf]);
-                // レイアウト図を広く（既定の窓で図が潰れない）
-                m.split_below(center, 0.62, vec![lens, mce]);
-                Layout {
-                    dock,
-                    windows: Vec::new(),
-                }
+                areas.set(Area::Results, vec![pane(ana("spot"))]);
+                let mtf = vec![pane(ana("mtf")), pane(ana("wavefront"))];
+                areas
+                    .dock_mut(Area::Results)
+                    .main_surface_mut()
+                    .split_below(NodeIndex::root(), 0.5, mtf);
             }
             Preset::Catalog => {
-                let lay = pane(Kind::Layout);
-                let mut dock = DockState::new(vec![lay]);
-                let catalog = pane(Kind::Catalog);
-                let sys = pane(Kind::System);
-                let settings = pane(Kind::SysSettings);
-                let spot = pane(ana("spot"));
-                let mtf = pane(ana("mtf"));
-                let lens = pane(Kind::LensData);
-                let m = dock.main_surface_mut();
-                let [center, _] =
-                    m.split_left(NodeIndex::root(), 0.3, vec![catalog, sys, settings]);
-                m.split_below(center, 0.68, vec![lens]);
-                let [_, right] = m.split_right(center, 0.62, vec![spot]);
-                m.split_below(right, 0.5, vec![mtf]);
-                Layout {
-                    dock,
-                    windows: Vec::new(),
-                }
+                areas.set(Area::Results, vec![pane(ana("spot")), pane(ana("mtf"))]);
             }
             Preset::TwoScreens => {
-                let catalog = pane(Kind::Catalog);
-                let mut dock = DockState::new(vec![catalog]);
-                let sys = pane(Kind::System);
-                dock.main_surface_mut()
-                    .split_left(NodeIndex::root(), 0.25, vec![sys]);
-                let windows = vec![
-                    OsWin {
-                        pane: pane(ana("spot")),
+                for (c, h) in [("spot", 560.0), ("mtf", 480.0)] {
+                    windows.push(OsWin {
+                        pane: pane(ana(c)),
                         pos: None,
-                        size: [720.0, 560.0],
+                        size: [720.0, h],
                         home: None,
-                    },
-                    OsWin {
-                        pane: pane(ana("mtf")),
-                        pos: None,
-                        size: [720.0, 480.0],
-                        home: None,
-                    },
-                ];
-                Layout { dock, windows }
-            }
-        }
-    }
-}
-
-/// egui_dock 0.16（lensbench 0.9 まで）で保存した並びの RON を、egui_dock 0.22 の形に書き換える。
-/// 0.22 はノードの `Horizontal(rect: …)`・`Vertical(…)`・`Leaf(…)` を中の構造体で包む（`Leaf((rect: …))`）。
-/// 欄の名前は同じで、増えた欄（`tab_bar_hidden`）は既定の値で読め、消えた欄（`translations`）は読み飛ばされる。
-/// 書き換える所が無ければ None。文字列（パネルの設定の文字）の中は触らない
-pub(crate) fn migrate_dock_016(s: &str) -> Option<String> {
-    fn wrap(s: &str, changed: &mut bool) -> String {
-        let b = s.as_bytes();
-        let mut out = String::with_capacity(s.len() + 64);
-        let mut i = 0;
-        let mut last = 0;
-        while i < b.len() {
-            match b[i] {
-                b'"' => i = skip_str(b, i),
-                b'H' | b'V' | b'L' if i == 0 || !is_ident(b[i - 1]) => {
-                    let name = ["Horizontal", "Vertical", "Leaf"]
-                        .into_iter()
-                        .find(|n| s[i..].starts_with(&format!("{n}(rect:")));
-                    let Some(name) = name else {
-                        i += 1;
-                        continue;
-                    };
-                    let open = i + name.len();
-                    let Some(close) = matching(b, open) else {
-                        i += 1;
-                        continue;
-                    };
-                    out.push_str(&s[last..open]);
-                    out.push_str("((");
-                    out.push_str(&wrap(&s[open + 1..close], changed));
-                    out.push_str("))");
-                    *changed = true;
-                    i = close + 1;
-                    last = i;
+                    });
                 }
-                _ => i += 1,
             }
         }
-        out.push_str(&s[last..]);
-        out
+        Layout { areas, windows }
     }
-    fn is_ident(c: u8) -> bool {
-        c.is_ascii_alphanumeric() || c == b'_'
-    }
-    /// b[i] は `"`。閉じの `"` の次
-    fn skip_str(b: &[u8], mut i: usize) -> usize {
-        i += 1;
-        while i < b.len() {
-            match b[i] {
-                b'\\' => i += 2,
-                b'"' => return i + 1,
-                _ => i += 1,
-            }
-        }
-        i
-    }
-    /// b[open] は `(`。対になる `)` の位置
-    fn matching(b: &[u8], open: usize) -> Option<usize> {
-        let mut depth = 0usize;
-        let mut i = open;
-        while i < b.len() {
-            match b[i] {
-                b'"' => {
-                    i = skip_str(b, i);
-                    continue;
-                }
-                b'(' | b'[' | b'{' => depth += 1,
-                b')' | b']' | b'}' => {
-                    depth = depth.checked_sub(1)?;
-                    if depth == 0 {
-                        return (b[i] == b')').then_some(i);
-                    }
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-        None
-    }
-    let mut changed = false;
-    let out = wrap(s, &mut changed);
-    changed.then_some(out)
 }
 
 #[cfg(test)]
@@ -934,53 +838,27 @@ mod tests {
         ));
     }
 
-    /// egui_dock 0.16 で保存した並び（lensbench 0.9 までの設定）を書き換えて読める
-    #[test]
-    fn dock_016_layout_migrates() {
-        let old = concat!(
-            r#"(dock:(surfaces:[Main((nodes:[Horizontal(rect:(min:(x:inf,y:inf),max:(x:-inf,y:-inf)),"#,
-            r#"fraction:0.22,fully_collapsed:false,collapsed_leaf_count:0),Leaf(rect:(min:(x:inf,y:inf),"#,
-            r#"max:(x:-inf,y:-inf)),viewport:(min:(x:inf,y:inf),max:(x:-inf,y:-inf)),tabs:[(id:2,kind:System),"#,
-            r#"(id:3,kind:Catalog)],active:(0),scroll:0.0,collapsed:false),Vertical(rect:(min:(x:inf,y:inf),"#,
-            r#"max:(x:-inf,y:-inf)),fraction:0.5,fully_collapsed:false,collapsed_leaf_count:0),Empty,Empty,"#,
-            r#"Leaf(rect:(min:(x:inf,y:inf),max:(x:-inf,y:-inf)),viewport:(min:(x:inf,y:inf),max:(x:-inf,"#,
-            r#"y:-inf)),tabs:[(id:1,kind:Layout)],active:(0),scroll:0.0,collapsed:false),Leaf(rect:(min:"#,
-            r#"(x:inf,y:inf),max:(x:-inf,y:-inf)),viewport:(min:(x:inf,y:inf),max:(x:-inf,y:-inf)),"#,
-            r#"tabs:[(id:4,kind:LensData)],active:(0),scroll:0.0,collapsed:false)],focused_node:Some((6)),"#,
-            r#"collapsed:false,collapsed_leaf_count:0))],focused_surface:None,translations:(tab_context_menu:"#,
-            r#"(close_button:"Close (x)",eject_button:"Eject")))"#,
-            r#",windows:[])"#
-        );
-        assert!(ron::from_str::<Layout>(old).is_err());
-        let new = migrate_dock_016(old).expect("old nodes");
-        let l: Layout = ron::from_str(&new).unwrap();
-        assert_eq!(l.max_id(), 4);
-        assert_eq!(l.dock.iter_all_tabs().count(), 4);
-        // 今の形はそのまま（書き換えない）
-        let now = ron::to_string(&Preset::Analysis.build()).unwrap();
-        assert_eq!(migrate_dock_016(&now), None);
-    }
-
+    /// 初期の並びはパネルの id が重ならず、どのパネルも自分の種類の区画にあり、保存して読み直せる
     #[test]
     fn presets_have_unique_ids_and_roundtrip() {
         for p in Preset::ALL {
             let l = p.build();
-            let mut ids: Vec<u64> = l
-                .dock
-                .iter_all_tabs()
-                .map(|(_, t)| t.id)
-                .chain(l.windows.iter().map(|w| w.pane.id))
-                .collect();
+            let mut ids = l.ids();
             let n = ids.len();
             ids.sort();
             ids.dedup();
             assert_eq!(ids.len(), n, "{p:?}");
             assert!(n >= 3);
             assert_eq!(l.max_id(), n as u64);
+            for a in Area::ALL {
+                for (_, t) in l.areas.dock(a).iter_all_tabs() {
+                    assert_eq!(t.kind.area(), a, "{p:?} {}", t.title());
+                }
+            }
             // 保存して読み直せる（eframe の保存と同じ RON）
             let s = ron::to_string(&l).unwrap();
             let back: Layout = ron::from_str(&s).unwrap();
-            assert_eq!(back.max_id(), l.max_id());
+            assert_eq!(back.ids(), l.ids());
             assert_eq!(back.windows.len(), l.windows.len());
         }
     }

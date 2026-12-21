@@ -88,13 +88,12 @@ pub(super) fn cfg_of(card: &Card) -> AnaCfg {
 }
 
 impl Core {
-    /// 解析のパネル（ドック、別の窓の順）
+    /// 解析のパネル（区画、別の窓の順）
     fn analysis_panes(&self) -> Vec<&AnaCfg> {
         self.d
             .lay
-            .dock
-            .iter_all_tabs()
-            .map(|(_, p)| p)
+            .areas
+            .tabs()
             .chain(self.d.lay.windows.iter().map(|w| &w.pane))
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some(a),
@@ -161,9 +160,8 @@ impl Core {
         let panes = self
             .d
             .lay
-            .dock
-            .iter_all_tabs_mut()
-            .map(|(_, p)| p)
+            .areas
+            .tabs_mut()
             .chain(self.d.lay.windows.iter_mut().map(|w| &mut w.pane));
         for p in panes {
             if !matches!(p.kind, Kind::Analysis(_)) {
@@ -180,67 +178,37 @@ impl Core {
                 }
             }
         }
-        self.d.lay.dock.retain_tabs(|p| !drop.contains(&p.id));
+        self.d.lay.areas.retain(|p| !drop.contains(&p.id));
         self.d.lay.windows.retain(|w| !drop.contains(&w.pane.id));
         for id in used.iter().chain(&drop) {
             self.d.results.remove(id);
         }
-        let mut at = last.and_then(|id| {
-            self.d.lay.dock.find_tab(&Pane {
-                id,
-                kind: Kind::System,
-            })
-        });
+        // 足りない分は、最後に当てた解析と同じタブの並びに（無ければ結果の区画のいちばん広い所に）
+        let mut at = last.and_then(|id| self.d.lay.areas.find(id));
         for c in it {
             match at {
-                Some(path) => {
+                Some((area, path)) => {
                     let id = self.new_id();
-                    self.d
-                        .lay
-                        .dock
-                        .set_focused_node_and_surface(path.node_path());
-                    self.d.lay.dock.push_to_focused_leaf(Pane {
+                    let dock = self.d.lay.areas.dock_mut(area);
+                    dock.set_focused_node_and_surface(path.node_path());
+                    dock.push_to_focused_leaf(Pane {
                         id,
                         kind: Kind::Analysis(c),
                     });
                 }
                 None => {
                     let id = self.push_pane(Kind::Analysis(c));
-                    at = self.d.lay.dock.find_tab(&Pane {
-                        id,
-                        kind: Kind::System,
-                    });
+                    at = self.d.lay.areas.find(id);
                 }
             }
         }
         self.d.rerun = Some(false);
     }
 
-    /// パネルをいちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）
+    /// パネルを種類の区画のいちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）
     pub(super) fn push_pane(&mut self, kind: Kind) -> u64 {
         let id = self.new_id();
-        let big = self
-            .d
-            .lay
-            .dock
-            .main_surface()
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| n.is_leaf())
-            .filter_map(|(i, n)| n.rect().map(|r| (i, r.area())))
-            .filter(|(_, a)| a.is_finite() && *a > 0.0)
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| NodeIndex(i));
-        if let Some(n) = big {
-            self.d
-                .lay
-                .dock
-                .set_focused_node_and_surface(egui_dock::NodePath {
-                    surface: SurfaceIndex::main(),
-                    node: n,
-                });
-        }
-        self.d.lay.dock.push_to_focused_leaf(Pane { id, kind });
+        self.d.lay.areas.push(Pane { id, kind });
         id
     }
 }

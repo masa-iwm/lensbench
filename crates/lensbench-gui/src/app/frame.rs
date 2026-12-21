@@ -75,7 +75,7 @@ impl App {
         }
     }
 
-    /// 上の帯・下の行・ドック・別の窓のパネル
+    /// 上の帯・下の行・区画の枠・別の窓のパネル
     pub(super) fn show_panels(&mut self, ui: &mut egui::Ui) {
         let ctx = &ui.ctx().clone();
         egui::Panel::top("header")
@@ -104,50 +104,15 @@ impl App {
             });
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         lensbench_gui_kit::theme::follow_touch(ctx, &self.c.s.look);
-        // ドックは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
-        let mut dock = std::mem::replace(
-            &mut self.c.d.lay.dock,
-            egui_dock::DockState::new(Vec::new()),
-        );
-        let mut viewer = Viewer {
-            c: &mut self.c,
-            to_window: Vec::new(),
-            added: Vec::new(),
-            dragging: None,
-        };
-        // 狭い画面はドックの代わりにパネルを 1 枚ずつ（下のタブで切り替える）
-        let pick = if narrow::narrow(ctx) {
-            narrow::show(ui, &mut dock, &mut viewer)
-        } else {
-            let mut style = egui_dock::Style::from_egui(ctx.global_style().as_ref());
-            style.tab_bar.corner_radius = egui::CornerRadius::same(6);
-            style.tab.tab_body.inner_margin = egui::Margin::same(10);
-            // 残りの広さにドック（egui_dock 0.16 の DockArea::show と同じ、余白なし・透明の枠）
-            egui::CentralPanel::default()
-                .frame(
-                    egui::Frame::central_panel(&ctx.global_style())
-                        .inner_margin(egui::Margin::ZERO)
-                        .fill(egui::Color32::TRANSPARENT),
-                )
-                .show(ui, |ui| {
-                    DockArea::new(&mut dock)
-                        .style(style)
-                        .show_add_buttons(true)
-                        .show_add_popup(true)
-                        .show_leaf_collapse_buttons(false)
-                        // フロートの窓を本体の外まで動かせるように（外に置くと別の OS の窓にする）
-                        .window_bounds(egui::Rect::EVERYTHING)
-                        .show_inside(ui, &mut viewer);
-                });
-            None
-        };
-        let Viewer {
-            to_window,
-            added,
-            dragging,
-            ..
-        } = viewer;
-        self.c.d.lay.dock = dock;
+        // パネルは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
+        let (
+            pick,
+            frame_ui::ViewerOut {
+                to_window,
+                added,
+                dragging,
+            },
+        ) = self.show_areas(ui);
         if let Some(id) = pick {
             self.focus(id);
         }
@@ -178,26 +143,30 @@ impl App {
         self.os_windows(ctx);
     }
 
-    /// 「＋」で足したパネルをドックに入れて選ぶ（1 枚だけのパネルがもうあれば、2 枚目を作らず表に出す）
-    fn push_added(&mut self, added: Vec<(SurfaceIndex, NodeIndex, Kind)>) {
-        for (s, n, k) in added {
+    /// 「＋」で足したパネルを区画に入れて選ぶ（1 枚だけのパネルがもうあれば、2 枚目を作らず表に出す）。
+    /// 足す所（区画のドックの葉）が種類の区画ならそこに、違えば種類の区画に
+    fn push_added(&mut self, added: Vec<(Option<(layout::Area, egui_dock::NodePath)>, Kind)>) {
+        for (at, k) in added {
             if k.single() {
-                let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
-                if let Some(id) = self.pane_of(same) {
+                if let Some(id) = self.c.d.lay.areas.single_of(&k) {
                     self.focus(id);
                     continue;
                 }
             }
             let id = self.c.new_id();
-            self.c
-                .d
-                .lay
-                .dock
-                .set_focused_node_and_surface(egui_dock::NodePath {
-                    surface: s,
-                    node: n,
-                });
-            self.c.d.lay.dock.push_to_focused_leaf(Pane { id, kind: k });
+            match at.filter(|(a, _)| *a == k.area()) {
+                Some((a, path)) => {
+                    let d = self.c.d.lay.areas.dock_mut(a);
+                    d.set_focused_node_and_surface(path);
+                    d.push_to_focused_leaf(Pane { id, kind: k });
+                    self.mark_if_folded(a);
+                }
+                None => {
+                    let a = k.area();
+                    self.c.d.lay.areas.push(Pane { id, kind: k });
+                    self.mark_if_folded(a);
+                }
+            }
         }
     }
 
@@ -227,7 +196,6 @@ impl App {
         self.c.fill_window(ctx);
         self.c.thermal_window(ctx);
         self.c.report_layout_window(ctx);
-        self.save_layout_window(ctx);
         self.c.preset_save_window(ctx);
         // 別の窓で出た確かめはその窓に出す（窓が閉じていれば本体に）
         #[cfg(target_arch = "wasm32")]

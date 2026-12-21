@@ -1,8 +1,9 @@
-//! 狭い画面（スマートフォンの縦など）: ドックの代わりにパネルを 1 枚ずつ出し、下のタブで切り替える。
-//! パネルの並び・中身はドックのまま（広げればドックに戻る）。出すのはドックで今選んでいるパネル（フォーカスのある
-//! 葉の表のタブ）で、下のタブで選ぶとドックでもそのパネルを選ぶ
+//! 狭い画面（スマートフォンの縦など）: 区画の枠の代わりにパネルを 1 枚ずつ出し、下のタブで切り替える。
+//! パネルの並び・中身は区画のまま（広げれば枠に戻る）。出すのは最後に触った区画で今選んでいるパネルで、下のタブで
+//! 選ぶと区画でもそのパネルを選ぶ
 
 use super::*;
+use crate::layout::Areas;
 
 /// これより狭い（pt）とドックの代わりにパネルを 1 枚ずつ出す。タブレットの縦（768）はドックのまま
 pub(crate) const NARROW_W: f32 = 720.0;
@@ -27,12 +28,11 @@ pub(super) static LAST_NARROW: std::sync::atomic::AtomicBool =
 pub(super) static TAB_RECTS: std::sync::Mutex<Vec<(String, [f32; 4])>> =
     std::sync::Mutex::new(Vec::new());
 
-/// ドックで今選んでいるパネル（フォーカスのある葉の表のタブ。どこにもフォーカスが無ければ最初のパネル）
-pub(super) fn shown_id(dock: &egui_dock::DockState<Pane>) -> Option<u64> {
-    dock.focused_leaf()
-        .and_then(|path| dock.leaf(path).ok())
-        .and_then(|leaf| leaf.tabs.get(leaf.active.0))
-        .or_else(|| dock.iter_all_tabs().next().map(|(_, p)| p))
+/// 出すパネル: 最後に触った区画（無ければ図）で選んでいるパネル。その区画が空なら最初のパネル
+pub(super) fn shown_id(areas: &Areas, last: Option<layout::Area>) -> Option<u64> {
+    areas
+        .shown(last.unwrap_or(layout::Area::Figure))
+        .or_else(|| areas.tabs().next())
         .map(|p| p.id)
 }
 
@@ -40,14 +40,12 @@ pub(super) fn shown_id(dock: &egui_dock::DockState<Pane>) -> Option<u64> {
 /// （ドックで選ぶのは呼ぶ側。viewer が Core を借りているので）
 pub(super) fn show(
     ui: &mut Ui,
-    dock: &mut egui_dock::DockState<Pane>,
+    areas: &mut Areas,
+    last: Option<layout::Area>,
     viewer: &mut Viewer<'_>,
 ) -> Option<u64> {
-    let tabs: Vec<(u64, String)> = dock
-        .iter_all_tabs()
-        .map(|(_, p)| (p.id, p.title()))
-        .collect();
-    let shown = shown_id(dock);
+    let tabs: Vec<(u64, String)> = areas.tabs().map(|p| (p.id, p.title())).collect();
+    let shown = shown_id(areas, last);
     LAST_NARROW.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut pick = None;
     let mut rects = Vec::new();
@@ -82,16 +80,14 @@ pub(super) fn show(
                                 pick = Some(*id);
                             }
                         }
-                        // パネルを足す（ドックの「＋」と同じ一覧）
-                        let path = dock
-                            .focused_leaf()
-                            .or_else(|| dock.iter_leaves().next().map(|(p, _)| p));
-                        if let Some(path) = path {
-                            let b =
-                                ui.add(egui::Button::new("＋").min_size(egui::vec2(40.0, 36.0)));
-                            let b = b.on_hover_text(tr("Add a panel"));
-                            egui::Popup::menu(&b).show(|ui| viewer.add_popup(ui, path));
-                        }
+                        // パネルを足す（全部の種類。種類の区画に入る）
+                        let b = ui.add(egui::Button::new("＋").min_size(egui::vec2(40.0, 36.0)));
+                        let b = b.on_hover_text(tr("Add a panel"));
+                        egui::Popup::menu(&b).show(|ui| {
+                            if let Some(k) = menus::add_list(ui, None) {
+                                viewer.added.push((None, k));
+                            }
+                        });
                     });
                 });
         });
@@ -104,10 +100,8 @@ pub(super) fn show(
                 .inner_margin(egui::Margin::same(8)),
         )
         .show(ui, |ui| {
-            let pane = dock
-                .iter_all_tabs_mut()
-                .map(|(_, p)| p)
-                .find(|p| Some(p.id) == shown);
+            viewer.area = None;
+            let pane = areas.tabs_mut().find(|p| Some(p.id) == shown);
             if let Some(pane) = pane {
                 ui.push_id(("pane", pane.id), |ui| viewer.ui(ui, pane));
             } else {
