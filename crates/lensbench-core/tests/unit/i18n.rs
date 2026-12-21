@@ -80,6 +80,7 @@ fn notes_of_several_sentences() {
         "座の位置はホイールの穴の縁。光軸はハウジングの穴の軸にしました（ホイール 2 輪を、光学素子に合う 12 個の穴の 1 つがそこに来るように、最大の円の軸のまわりに最大 6.91° 回しました）"
     );
     assert_eq!(translate("the bore fitting the element is off the axis by at most 0.5 mm (a pocket shifted toward the set screw), so it is read on the axis and the element is placed on the axis"), "光学素子に合う穴は光軸から 0.5 mm 以内ずれている（止めねじの側へずらした座ぐり）ので、光軸と同じ軸の穴に読み、光学素子は光軸に置きました");
+    assert_eq!(translate("the element goes into the pocket of the rear plate from the back, and its front rests on the lip in front of the pocket"), "光学素子は後ろの板の座ぐりに後ろから入り、前の面が座ぐりの前の縁に当たります");
     // 訳の無い文が混ざれば英語のまま
     let s = "the seat is the mount end (not known from the STEP). no such sentence";
     assert_eq!(translate(s), s);

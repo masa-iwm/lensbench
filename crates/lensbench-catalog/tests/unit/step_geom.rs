@@ -1370,6 +1370,52 @@ fn plate_behind_the_body_is_not_a_retaining_ring() {
     }
 }
 
+/// 後ろの板の座ぐりに後ろから素子を入れる枠（キネマティックマウントの動く板。図面で、座ぐりは板の外の面から開き、
+/// 奥の縁に素子の前の面が当たる）: 手がかりがあれば座は座ぐりの前の端。座ぐりが SM05 と同じ径 13 でも、手がかりが
+/// ねじの素子径 12.7 と違えば素の穴（後ろのねじにしない）。手がかりが 12.7 なら板に切ったねじ（後ろの板に SM ねじの
+/// あるキネマティックマウント）のまま、座は枠の端
+#[test]
+fn element_goes_into_the_rear_plate_pocket_from_the_back() {
+    let step = |pocket: f64| {
+        solids(&[
+            &[
+                (0.0, 0.0, 0.0, 10.5, 7.0, false),
+                (0.0, 0.0, 0.5, 10.0, 6.5, true),
+            ],
+            &[
+                (0.0, 0.0, 15.1, 15.6, 2.675, true),
+                (0.0, 0.0, 15.6, 19.6, 0.5 * pocket, true),
+            ],
+        ])
+    };
+    let seat = |pocket: f64, hint: Option<f64>| {
+        let s = lensbench_catalog::step::read_step(&step(pocket), hint).unwrap();
+        let f = s.frame.unwrap();
+        let h = f.holds.unwrap();
+        (
+            h.diameter,
+            h.seat_z,
+            h.seat_back,
+            f.back_thread.map(|t| t.thread),
+            s.note,
+        )
+    };
+    let (d, z, back, rear, note) = seat(7.35, Some(6.35));
+    assert_eq!((d, z, back, rear), (7.35, 15.6, false, None));
+    assert!(
+        note.contains("pocket of the rear plate from the back"),
+        "{note}"
+    );
+    assert_eq!(seat(7.35, None).1, 0.0);
+    let (d, z, _, rear, _) = seat(13.0, Some(12.0));
+    assert_eq!((d, z, rear), (13.0, 15.6, None));
+    let (d, z, _, rear, note) = seat(13.0, Some(12.7));
+    assert_eq!((d, z, rear.as_deref()), (12.7, 0.0, Some("SM05")), "{note}");
+    // 座ぐりに合わない手がかり（SM05 の板に 6.35）は、ねじのまま
+    let (_, z, _, rear, note) = seat(13.0, Some(6.35));
+    assert_eq!((z, rear.as_deref()), (0.0, Some("SM05")), "{note}");
+}
+
 /// 前に付属の止め輪がある SM1 の枠（z 0〜8 のメスのねじ、z 8〜10 は素子より細い内径 24 の縁）: 素子は止め輪で奥の縁に
 /// 押し当てるので、座は縁（z 8）で素子の後ろの面を受ける（seat_back。止め輪は素子の厚さに合わせて動く）。止め輪と縁の
 /// 間にもう 1 個の止め輪があれば、素子は 2 個の間に挟むので、座は前の止め輪の裏のまま

@@ -1062,19 +1062,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
     // 光軸と同じ軸の外径の円柱が無く、穴が段（素子の座ぐりとその奥の細い縁）で、本体から離れていて、どの立体の穴の
     // 中にも無い輪（キネマティックマウントの後ろの板。板は角で、半径が穴の径になる）は止め輪でなく枠の一部。本体の端に
     // 接する輪・ほかの立体の穴に入る輪・内径が 1 つの輪は、外径を円柱で描かない止め輪
-    let plate = |x: &Sol, b: &Sol| {
-        let mid = 0.5 * (x.z[0] + x.z[1]);
-        let r0 = x.walls.iter().map(|w| w.0).fold(f64::INFINITY, f64::min);
-        x.outs.is_empty()
-            && x.walls.iter().any(|w| w.0 > r0 + SAME_REL * rmax)
-            && (x.z[0] > b.z[1] + eps || x.z[1] < b.z[0] - eps)
-            && !sols.iter().any(|y| {
-                !std::ptr::eq(x, y)
-                    && y.walls
-                        .iter()
-                        .any(|w| w.1[0] - eps <= mid && mid <= w.1[1] + eps)
-            })
-    };
+    let plate = |x: &Sol, b: &Sol| seat::is_plate(cx, sols, x, b);
     let is_rr = |x: &Sol| {
         body.is_some_and(|b| {
             x.ring
@@ -1150,15 +1138,28 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
     // 簡易外形: 幅の最小が軸の円より太ければ角（ケージ板・キューブ）。辺の向きは 0°・90° に揃っているとする
     let square = min_width.is_finite() && min_width > circ + SAME_REL * rmax;
     // 保持する素子（止め輪を除いた全立体の穴から。[`pick_hold`]）
-    let (thread, hold_d) = match cx.hold {
+    let (mut thread, mut hold_d) = match cx.hold {
         Some(h) => pick_hold_near(&bores, h),
         None => pick_hold(&bores),
     };
+    // 後ろの板の座ぐり: 手がかりがあり、穴がねじでないか手がかりがねじの素子径と違うとき（板に切った SM ねじの品を除く）
+    let sure = cx
+        .hold
+        .is_some_and(|h| thread.is_empty() || (h - hold_d).abs() > HOLD_BELOW_MM);
+    let plates: Vec<[f64; 2]> = (keep
+        .iter()
+        .filter(|x| sure && body.is_some_and(|b| x.ring && plate(x, b))))
+    .map(|x| [cx.sc(x.z[0] - all0), cx.sc(x.z[1] - all0)])
+    .collect();
     let seat::Seat {
         z: seat,
         back: seat_back,
         shoulder,
-    } = seat::mount_seat(cx, &rrs, &bores, hold_d, [all0, all1], length, eps);
+        pocket,
+    } = seat::mount_seat(cx, &rrs, &bores, hold_d, [all0, all1], length, &plates);
+    if let Some(d) = pocket {
+        (thread, hold_d) = (String::new(), d);
+    }
     let ends = Ends {
         keep: &keep,
         bores: &bores,
@@ -1166,7 +1167,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         z: [all0, all1],
     };
     let front_thread = end_thread(cx, &ends, all0);
-    let back_thread = end_thread(cx, &ends, all1);
+    let back_thread = end_thread(cx, &ends, all1).filter(|_| pocket.is_none());
     let rings_n = keep.iter().filter(|x| x.ring).count();
     let frame = lensbench_project::MechSpec {
         bores,
@@ -1205,6 +1206,8 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
             &thread,
             if seat_back {
                 notes::Seat::Lip
+            } else if pocket.is_some() {
+                notes::Seat::Plate
             } else if seat <= 0.0 {
                 notes::Seat::End
             } else if seat == shoulder {
