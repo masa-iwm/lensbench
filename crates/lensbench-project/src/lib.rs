@@ -39,6 +39,7 @@ pub mod filter;
 pub mod finish;
 pub mod finish_json;
 pub mod fit_mark;
+mod fold_mech;
 mod ids;
 pub mod lenient;
 pub mod light;

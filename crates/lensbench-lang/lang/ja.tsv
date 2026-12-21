@@ -1096,6 +1096,13 @@ no source {id}	光源 {id} がありません
 {who} has no source and the project has two or more ({}); give the beam a source	{who} に光源が無く、プロジェクトの光源が 2 つ以上あります（{}）。光束に source を書いてください
 mechanism bore {}: inner diameter {}	機構の穴 {}: 内径 {}
 mechanism bore {}: z range {} to {}	機構の穴 {}: z の範囲 {}〜{}
+mechanism fold: angle {} (0 to 180 deg)	機構の折り返し: 角 {}（0〜180°）
+mechanism fold: z is not a number	機構の折り返し: z が数ではありません
+negative mechanism fold exit length or outer diameter	機構の折り返しの出る側の長さか外径が負です
+mechanism fold: the exit has no bores	機構の折り返し: 出る側に穴がありません
+mechanism fold exit bore {}: inner diameter {} z {} to {}	機構の折り返しの出る側の穴 {}: 内径 {}、z {}〜{}
+the held element has no surface	保持する光学素子に面がありません
+no surface after the held element (the exit axis is not known)	保持する光学素子の後ろに面がありません（出る光軸が決まりません）
 negative mechanism length or outer diameter	機構の長さ・外径が負
 user catalog: {e}	ユーザーカタログ: {e}
 {}: over {limit} bytes when inflated	{}: 展開すると {limit} バイトを超えます
@@ -1172,6 +1179,10 @@ block {id} is not made a lens or group parameter: {e}	ブロック {id} をレ�
 {tag}: item {item} in {} is not a mechanical part (no mech)	{tag}: {} の製品 {item} は機構部品ではありません（mech がありません）
 {tag}: write a part with mech or with source, not both	{tag}: 部品は mech か source のどちらか一方で書いてください
 {tag}: after can't be used with on or seat	{tag}: after は on・seat と一緒に使えません
+{tag}: a folding part is placed by seat on the held element (on, at and gap can't be used)	{tag}: 光軸を折る部品は保持する光学素子の座に置きます（on・at・gap は使えません）
+{tag}: a folding part is placed by seat on the held element (after can't be used)	{tag}: 光軸を折る部品は保持する光学素子の座に置きます（after は使えません）
+{tag}: the optical axis folds by {d:.1} deg at {b}, but {name} folds by {} deg	{tag}: 光軸は {b} で {d:.1}° 折れますが、{name} の折る角は {}° です
+{tag}: not a folding part	{tag}: 光軸を折る部品ではありません
 {tag}: gap can't be used with on, seat or after (the spacer is placed in the gap)	{tag}: gap は on・seat・after と一緒に使えません（間隔環は間隔に置きます）
 {tag}: no air block {id} for gap	{tag}: gap の空気のブロック {id} がありません
 {tag}: air {id} is after a mirror (gap needs a forward air)	{tag}: 空気 {id} はミラーの後ろです（gap は往路の空気にしてください）

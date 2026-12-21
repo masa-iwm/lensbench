@@ -6,12 +6,11 @@
 mod seat;
 use super::standards::{standards, Thread};
 use super::{
-    add, boxed, cross, dot, notes, perp, scale, sub, unit, Geo, Measure, Res, RetainingRing, Step,
-    SubSq, V3,
+    add, boxed, cross, dot, load, notes, perp, scale, sub, unit, Geo, Measure, Res, RetainingRing,
+    Step, SubSq, V3,
 };
 use lensbench_step::StepFile;
 use serde_json::json;
-use std::collections::{BTreeSet, HashMap};
 
 /// 向きが平行とみなす余弦の絶対値の下限
 const PARALLEL_COS: f64 = 0.999;
@@ -254,26 +253,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     // 規格の表（同梱と LENSBENCH_STEP_STANDARDS）が読めなければ誤り
     standards()?;
     let st = Step::new(f);
-    let inst = st.instances();
-    // 立体ごとの形（共通の座標）
-    let mut cache: HashMap<u64, Geo> = HashMap::new();
-    let geos: Vec<Geo> = inst
-        .iter()
-        .map(|(s, m)| cache.entry(*s).or_insert_with(|| st.solid_geo(*s)).moved(m))
-        .collect();
-    // 全体の円と頂点（立体が無ければ全部の実体から）
-    let all: Geo = if geos.is_empty() {
-        let ids: BTreeSet<u64> = st.f.ids().collect();
-        st.geo_of(&ids)
-    } else {
-        let mut g = Geo::default();
-        for x in &geos {
-            g.circles.extend(x.circles.iter().copied());
-            g.arcs.extend(x.arcs.iter().copied());
-            g.verts.extend(x.verts.iter().copied());
-        }
-        g
-    };
+    let (geos, all) = load(&st);
     let Some((o, axis, rmax)) = find_axis(&all, k) else {
         return boxed(&st, &all, |x| round(x * k));
     };
@@ -595,6 +575,9 @@ fn measure_on(cx: &Ctx, geos: &[Geo], all: &Geo) -> Res<Measure> {
     }
     unknown(cx, geos, all)
 }
+
+#[path = "fold.rs"]
+pub(crate) mod fold;
 
 /// 光軸（中心・向き・円の半径）。半周以上の弧の円のうち最大のもの（無ければ円の最大）。ロッドの穴の周りの溝など
 /// の、半径の大きい短い弧を光軸に取らないように。円が無ければ None
@@ -1180,6 +1163,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         } else {
             lensbench_project::MechOutline::Round
         },
+        fold: None,
     };
     let clear = frame
         .bores

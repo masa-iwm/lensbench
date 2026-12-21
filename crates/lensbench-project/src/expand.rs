@@ -1002,7 +1002,7 @@ pub(crate) fn place_mechanics(
                 })
         };
         // 裏返す（z の大きい端から光が入る）。前面を受ける座は保持する素子の後ろの面を受ける座になる
-        let spec = if m.reversed { spec.flipped() } else { spec };
+        let spec = crate::fold_mech::oriented(spec, m.reversed);
         let name = if !m.name.is_empty() {
             m.name.clone()
         } else if !item_name.is_empty() {
@@ -1016,6 +1016,7 @@ pub(crate) fn place_mechanics(
             if m.seat || m.on.is_some() {
                 return Err(format!("{tag}: after can't be used with on or seat").into());
             }
+            crate::fold_mech::no_after(&spec, &tag)?;
             if m.tilt != [0.0; 3] {
                 return Err(format!(
                     "{tag}: tilt can't be used with after (it takes the previous part's tilt)"
@@ -1084,6 +1085,19 @@ pub(crate) fn place_mechanics(
             fins.extend(crate::finish::mech(&part0.name, m));
             out.push(part0);
             specs.push(spec);
+            continue;
+        }
+        // 光軸を折る部品: 保持する素子に入る光軸と出る光軸に沿う 2 つの部品
+        if spec.fold.is_some() {
+            let Some(two) = crate::fold_mech::parts(s, m, &spec, &name, &tag, map, warn)? else {
+                continue;
+            };
+            // 詳しい形の STEP は置かない（STEP の置き方の測りが同軸の部品の座標だけ）
+            for (part, sp) in two {
+                fins.extend(crate::finish::mech(&part.name, m));
+                out.push(part);
+                specs.push(sp);
+            }
             continue;
         }
         let mut offset = at.map_or(m.offset, |a| a.1);

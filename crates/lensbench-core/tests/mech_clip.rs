@@ -108,6 +108,7 @@ fn with_parts(n: usize, seed: u64) -> System {
             step_flip: false,
             holds: Vec::new(),
             spacers: Vec::new(),
+            fold_with: String::new(),
         });
     }
     s.edit(|p| {

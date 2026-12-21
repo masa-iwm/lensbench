@@ -5,5 +5,6 @@ mod device;
 mod fill;
 mod spec;
 mod step;
+mod step_fold;
 mod step_geom;
 mod step_geom_standards;

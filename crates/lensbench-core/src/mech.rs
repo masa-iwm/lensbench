@@ -95,6 +95,10 @@ pub struct MechPart {
     /// [`fit_check`] が選ぶ
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spacers: Vec<SpacerStock>,
+    /// 光軸を折る部品（45° のマウント）の枝なら、もう一方の枝の部品の名前。保持する素子は部品の軸に斜めなので、
+    /// [`fit_check`] は保持する素子の当たり・はみ出し・保持径と、もう一方の枝との重なりを確かめない
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fold_with: String,
 }
 
 /// 部品に入る間隔環の品
@@ -290,6 +294,9 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
         let [lo, hi] = part.z_range();
         for (j, semi, pts) in &rims {
             let held = part.holds.contains(j);
+            if held && !part.fold_with.is_empty() {
+                continue;
+            }
             // 当たり: 部品の z の範囲の中で、縁が壁の内側の半径より外
             let mut worst = 0.0f64;
             for &g in pts {
@@ -378,6 +385,9 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
         .collect();
     for a in 0..parts.len() {
         for b in a + 1..parts.len() {
+            if !parts[a].fold_with.is_empty() && parts[a].fold_with == parts[b].name {
+                continue;
+            }
             let hit = samples[a]
                 .iter()
                 .any(|&g| parts[b].inside_wall(local(b, g), TOL))

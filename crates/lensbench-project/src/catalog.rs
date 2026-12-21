@@ -450,6 +450,38 @@ pub struct MechSpec {
     /// 配置図・3D・書き出しはこの簡易外形で描く
     #[serde(default, skip_serializing_if = "MechOutline::is_round")]
     pub outline: MechOutline,
+    /// 光軸を折る保持（45°・直角のマウント）。この寸法（`bores`・`length`・`outer_diameter`）は入る側で、z は入る光軸に
+    /// 沿う。光軸は z = `fold.z` の点で折れ、出る側の筒は [`FoldSpec::exit`]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold: Option<FoldSpec>,
+}
+
+/// 光軸を折る機構部品（45° のミラーマウント・直角プリズムのマウントなど）の、折れる点と出る側の筒（[`MechSpec::fold`]）。
+/// 系に置くと、保持する素子に入る光軸と出る光軸に沿う 2 つの部品（入る側と出る側、どちらも同軸の穴）になる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FoldSpec {
+    /// 光軸の折れる点の z [mm]（入る側の寸法の座標）
+    pub z: f64,
+    /// 品の折る角 [deg]（入る光軸と出る光軸の間の角。45° のミラーマウントは 90）。系の光軸の折れる角と 0.5° より違えば注意
+    pub angle: f64,
+    /// 出る側の筒。z は折れる点から出る光軸に沿う
+    pub exit: FoldExit,
+}
+
+/// 光軸を折る部品の出る側の筒（[`FoldSpec::exit`]）。外形の形は入る側と同じ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FoldExit {
+    /// 光の通る穴（z は折れる点から出る光軸に沿う）
+    #[serde(default)]
+    pub bores: Vec<BoreSpec>,
+    /// 長さ [mm]（外形の z の範囲 0〜length。0 なら穴の範囲）
+    #[serde(default)]
+    pub length: f64,
+    /// 外径 [mm]（角の外形は一辺。0 は入る側と同じ）
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub outer_diameter: f64,
 }
 
 /// 機構部品の簡易外形の形
@@ -591,6 +623,34 @@ impl MechSpec {
         if !(self.length >= 0.0 && self.outer_diameter >= 0.0) {
             return Err("negative mechanism length or outer diameter".into());
         }
+        if let Some(f) = &self.fold {
+            if !(f.angle > 0.0 && f.angle <= 180.0) {
+                return Err(format!("mechanism fold: angle {} (0 to 180 deg)", f.angle).into());
+            }
+            if !f.z.is_finite() {
+                return Err("mechanism fold: z is not a number".into());
+            }
+            if !(f.exit.length >= 0.0 && f.exit.outer_diameter >= 0.0) {
+                return Err("negative mechanism fold exit length or outer diameter".into());
+            }
+            if f.exit.bores.is_empty() {
+                return Err("mechanism fold: the exit has no bores".into());
+            }
+            for (k, b) in f.exit.bores.iter().enumerate() {
+                if !(b.diameter > 0.0 && b.diameter.is_finite())
+                    || !(b.z0.is_finite() && b.z1.is_finite() && b.z1 >= b.z0)
+                {
+                    return Err(format!(
+                        "mechanism fold exit bore {}: inner diameter {} z {} to {}",
+                        k + 1,
+                        b.diameter,
+                        b.z0,
+                        b.z1
+                    )
+                    .into());
+                }
+            }
+        }
         if let Some(h) = &self.holds {
             if h.max_diameter != 0.0
                 && !(h.max_diameter >= h.diameter && h.max_diameter.is_finite())
@@ -603,6 +663,73 @@ impl MechSpec {
             }
         }
         Ok(())
+    }
+
+    /// 光軸を折る部品の入る口と出る口を入れ替えた寸法（光が出る側の口から入る。`reversed` で置いたとき）。折らない部品は
+    /// そのまま
+    pub fn fold_swapped(&self) -> MechSpec {
+        let Some(f) = &self.fold else {
+            return self.clone();
+        };
+        let end = |bores: &[BoreSpec], length: f64| {
+            if length > 0.0 {
+                length
+            } else {
+                bores.iter().map(|b| b.z1).fold(0.0, f64::max)
+            }
+        };
+        let le = end(&f.exit.bores, f.exit.length);
+        let li = end(&self.bores, self.length);
+        let flip = |bores: &[BoreSpec], at: f64| {
+            let mut v: Vec<BoreSpec> = bores
+                .iter()
+                .map(|b| BoreSpec {
+                    z0: at - b.z1,
+                    z1: at - b.z0,
+                    diameter: b.diameter,
+                })
+                .collect();
+            v.sort_by(|a, b| a.z0.total_cmp(&b.z0));
+            v
+        };
+        let exit_od = if f.exit.outer_diameter > 0.0 {
+            f.exit.outer_diameter
+        } else {
+            self.outer_diameter
+        };
+        MechSpec {
+            bores: flip(&f.exit.bores, le),
+            length: le + (li - f.z).max(0.0),
+            outer_diameter: exit_od,
+            front_thread: None,
+            back_thread: None,
+            fold: Some(FoldSpec {
+                z: le,
+                angle: f.angle,
+                exit: FoldExit {
+                    bores: flip(&self.bores, f.z),
+                    length: f.z,
+                    outer_diameter: self.outer_diameter,
+                },
+            }),
+            ..self.clone()
+        }
+    }
+
+    /// 光軸を折る部品の出る側の筒を、同軸の部品の寸法にしたもの（素子は持たない）。折らない部品は None
+    pub fn fold_exit(&self) -> Option<MechSpec> {
+        let f = self.fold.as_ref()?;
+        Some(MechSpec {
+            bores: f.exit.bores.clone(),
+            length: f.exit.length,
+            outer_diameter: if f.exit.outer_diameter > 0.0 {
+                f.exit.outer_diameter
+            } else {
+                self.outer_diameter
+            },
+            outline: self.outline,
+            ..MechSpec::default()
+        })
     }
 
     /// 系に置いた部品（[`lensbench_core::mech::MechPart`]）
@@ -640,6 +767,7 @@ impl MechSpec {
             step_flip: false,
             holds: Vec::new(),
             spacers: Vec::new(),
+            fold_with: String::new(),
         }
     }
 }

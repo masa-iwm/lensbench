@@ -800,6 +800,29 @@ use super::{Res, RetainingRing};
 
 mod notes;
 
+/// 立体ごとの形（共通の座標）と、全体の円と頂点（立体が無ければ全部の実体から）
+fn load(st: &Step) -> (Vec<Geo>, Geo) {
+    let inst = st.instances();
+    let mut cache: HashMap<u64, Geo> = HashMap::new();
+    let geos: Vec<Geo> = inst
+        .iter()
+        .map(|(s, m)| cache.entry(*s).or_insert_with(|| st.solid_geo(*s)).moved(m))
+        .collect();
+    let all: Geo = if geos.is_empty() {
+        let ids: BTreeSet<u64> = st.f.ids().collect();
+        st.geo_of(&ids)
+    } else {
+        let mut g = Geo::default();
+        for x in &geos {
+            g.circles.extend(x.circles.iter().copied());
+            g.arcs.extend(x.arcs.iter().copied());
+            g.verts.extend(x.verts.iter().copied());
+        }
+        g
+    };
+    (geos, all)
+}
+
 #[doc(hidden)]
 pub mod measure;
 #[doc(hidden)]

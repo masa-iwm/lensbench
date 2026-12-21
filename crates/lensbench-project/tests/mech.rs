@@ -983,3 +983,187 @@ fn catalog_form_parts_come_from_registered_catalogs() {
     );
     assert!(both.is_err());
 }
+
+/// 光軸を折る部品（45° のミラーマウント）: 入る側は来た光軸、出る側は反射した光軸に沿い、どちらも折れる点（ミラーの頂点）で
+/// 交わる。出る側の穴も光線を切る。系の折る角が品と違えば注意。穴は折れる点のまわりの空き（ミラーに当たる光の幅）の外
+#[test]
+fn folding_mount_follows_the_mirror_axes() {
+    let run_r = |fold: f64, exit_d: f64, reversed: bool| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M1", "fold": [{fold}, 0], "surface": {{"semi": 12.7}}}},
+              {{"type": "air", "t": 30}}],
+            "mechanics": [{{"name": "H", "mech": {{"bores": [{{"z0": 0, "z1": 3, "diameter": 12}}], "length": 15,
+              "outer_diameter": 30, "outline": "square", "holds": {{"diameter": 25.4}},
+              "fold": {{"z": 10, "angle": 90, "exit": {{"bores": [{{"z0": 7, "z1": 12, "diameter": {exit_d}}}]}}}}}},
+              "holds": ["M1"], "seat": true, "reversed": {reversed}}}]}}"#
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap()
+    };
+    let run = |fold: f64, exit_d: f64| run_r(fold, exit_d, false);
+    let x = run(45.0, 12.0);
+    let s = &x.system;
+    assert_eq!(s.mechanics.len(), 2, "{:?}", x.notes);
+    assert_eq!(s.mechanics[1].name, "H exit");
+    let f0 = s.mechanics[0].frame(s).unwrap();
+    let f1 = s.mechanics[1].frame(s).unwrap();
+    let ax0 = lensbench_core::mech::axis(&f0);
+    let ax1 = lensbench_core::mech::axis(&f1);
+    let mirror = s
+        .frames()
+        .surf
+        .iter()
+        .enumerate()
+        .find(|(j, f)| f.is_some() && s.surfaces[*j].is_mirror())
+        .and_then(|(_, f)| *f)
+        .expect("mirror");
+    // 入る側は大域の +z、z = 10 がミラーの頂点。出る側は原点がミラーの頂点で、入る側と 90°
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+    assert!(near(ax0, [0.0, 0.0, 1.0]), "{ax0:?}");
+    assert!(near(
+        lensbench_core::mech::to_global(&f0, [0.0, 0.0, 10.0]),
+        mirror.o
+    ));
+    assert!(near(f1.0, mirror.o), "{:?} {:?}", f1.0, mirror.o);
+    let c = ax0[0] * ax1[0] + ax0[1] * ax1[1] + ax0[2] * ax1[2];
+    assert!(c.abs() < 1e-9, "{ax1:?}");
+    assert!(
+        !x.notes.iter().any(|n| n.text.contains("folds by")),
+        "{:?}",
+        x.notes
+    );
+    // 当たりの確かめ: 保持するミラーは部品の壁の誤りにならない
+    let fit = lensbench_core::mech::fit_check(s, &s.mechanics).unwrap();
+    assert!(fit.iter().all(|f| !f.error), "{fit:?}");
+    // 光線は入る側・出る側の穴を通る。出る側を細くすると、出る側の部品が切る
+    let (px, py) = pupil(9);
+    let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+    assert_eq!(v[0].passed, px.len(), "{v:?}");
+    let x = run(45.0, 6.0);
+    let s = &x.system;
+    let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+    assert_eq!(v[0].clipped[0], 0, "{v:?}");
+    assert!(v[0].first[1] > 0, "{v:?}");
+    // reversed は出る側の口から入る: Ø6 の口が入る側になり、入る側の部品が切る
+    let x = run_r(45.0, 6.0, true);
+    let s = &x.system;
+    let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+    assert!(v[0].first[0] > 0 && v[0].clipped[1] == 0, "{v:?}");
+    let f0 = s.mechanics[0].frame(s).unwrap();
+    assert!((lensbench_core::mech::axis(&f0)[2] - 1.0).abs() < 1e-9);
+    // 30° の fold は光軸を 120° 折る: 品の 90° と違うので注意
+    let x = run(30.0, 12.0);
+    assert!(
+        x.notes
+            .iter()
+            .any(|n| n.text.contains("folds by 120.0 deg")),
+        "{:?}",
+        x.notes
+    );
+}
+
+/// 光軸を折る部品は保持する素子の座に置く（座の無い置き方・on・after は誤り）
+#[test]
+fn folding_mount_needs_a_seat() {
+    for bad in [
+        r#""holds": ["M1"]"#,
+        r#""holds": ["M1"], "seat": true, "on": {"block": "M1"}"#,
+        r#""seat": true"#,
+        r#""after": "x""#,
+    ] {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M1", "fold": [45, 0]}}, {{"type": "air", "t": 30}}],
+            "mechanics": [{{"mech": {{"bores": [{{"z0": 0, "z1": 10, "diameter": 12}}],
+              "fold": {{"z": 10, "angle": 90, "exit": {{"bores": [{{"z0": 0, "z1": 12, "diameter": 12}}]}}}}}}, {bad}}}]}}"#
+        ))
+        .unwrap();
+        assert!(expand(&p, &env(), &ExpandOpts::default()).is_err(), "{bad}");
+    }
+}
+
+/// 直角プリズムを保持する折る部品: 折れる点は入る光軸と出る光軸の交わる所（斜面の中心）
+#[test]
+fn folding_mount_on_a_right_angle_prism_turns_at_the_hypotenuse() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 20},
+          {"type": "prism", "id": "P", "kind": "right_angle", "glass": "N-BK7", "size": 10},
+          {"type": "air", "t": 30}],
+        "mechanics": [{"name": "R", "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 9}], "length": 14,
+          "fold": {"z": 8, "angle": 90, "exit": {"bores": [{"z0": 6, "z1": 9, "diameter": 9}]}}},
+          "holds": ["P"], "seat": true}]}"#,
+    )
+    .unwrap();
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+    let s = &x.system;
+    assert_eq!(s.mechanics.len(), 2, "{:?}", x.notes);
+    assert!(
+        !x.notes.iter().any(|n| n.text.contains("folds by")),
+        "{:?}",
+        x.notes
+    );
+    let f0 = s.mechanics[0].frame(s).unwrap();
+    let f1 = s.mechanics[1].frame(s).unwrap();
+    // 入る面の頂点（z 20）から 5 mm 奥が斜面の中心
+    let fold = lensbench_core::mech::to_global(&f0, [0.0, 0.0, 8.0]);
+    assert!(
+        (fold[2] - 25.0).abs() < 1e-9 && fold[0].abs() < 1e-9 && fold[1].abs() < 1e-9,
+        "{fold:?}"
+    );
+    assert!(
+        (0..3).all(|i| (f1.0[i] - fold[i]).abs() < 1e-9),
+        "{:?}",
+        f1.0
+    );
+    let (px, py) = pupil(7);
+    let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+    assert_eq!(v[0].passed, px.len(), "{v:?}");
+    let fit = lensbench_core::mech::fit_check(s, &s.mechanics).unwrap();
+    assert!(fit.iter().all(|f| !f.error), "{fit:?}");
+}
+
+/// 光軸を折る部品の入る・出る光軸は面の局所の z で取る: ミラーの前後に横の偏心の座標ブレークがあっても軸は傾かない
+#[test]
+fn folding_mount_axes_ignore_lateral_decenters() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 50},
+          {"type": "surfaces", "surfaces": [{"coordinate_break": {"decenter": [5, 0]}}]},
+          {"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {"semi": 12.7}},
+          {"type": "surfaces", "surfaces": [{"coordinate_break": {"decenter": [0, 3]}}]},
+          {"type": "air", "t": 30}],
+        "mechanics": [{"name": "H", "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 12}], "length": 15,
+          "fold": {"z": 10, "angle": 90, "exit": {"bores": [{"z0": 7, "z1": 12, "diameter": 12}]}}},
+          "holds": ["M1"], "seat": true}]}"#,
+    )
+    .unwrap();
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+    let s = &x.system;
+    assert!(
+        !x.notes.iter().any(|n| n.text.contains("folds by")),
+        "{:?}",
+        x.notes
+    );
+    let f0 = s.mechanics[0].frame(s).unwrap();
+    let f1 = s.mechanics[1].frame(s).unwrap();
+    let ax0 = lensbench_core::mech::axis(&f0);
+    let ax1 = lensbench_core::mech::axis(&f1);
+    assert!((ax0[2] - 1.0).abs() < 1e-9, "{ax0:?}");
+    assert!(
+        ax1[2].abs() < 1e-9 && (ax1[1].abs() - 1.0).abs() < 1e-9,
+        "{ax1:?}"
+    );
+    // 折れる点はずらしたミラーの頂点（x 5）
+    let fold = lensbench_core::mech::to_global(&f0, [0.0, 0.0, 10.0]);
+    assert!(
+        (fold[0] - 5.0).abs() < 1e-9 && (fold[2] - 50.0).abs() < 1e-9,
+        "{fold:?}"
+    );
+}

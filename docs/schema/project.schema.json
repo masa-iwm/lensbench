@@ -2486,6 +2486,58 @@
         }
       ]
     },
+    "FoldExit": {
+      "additionalProperties": false,
+      "description": "光軸を折る部品の出る側の筒（[`FoldSpec::exit`]）。外形の形は入る側と同じ",
+      "properties": {
+        "bores": {
+          "default": [],
+          "description": "光の通る穴（z は折れる点から出る光軸に沿う）",
+          "items": {
+            "$ref": "#/$defs/BoreSpec"
+          },
+          "type": "array"
+        },
+        "length": {
+          "default": 0.0,
+          "description": "長さ [mm]（外形の z の範囲 0〜length。0 なら穴の範囲）",
+          "format": "double",
+          "type": "number"
+        },
+        "outer_diameter": {
+          "description": "外径 [mm]（角の外形は一辺。0 は入る側と同じ）",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "FoldSpec": {
+      "additionalProperties": false,
+      "description": "光軸を折る機構部品（45° のミラーマウント・直角プリズムのマウントなど）の、折れる点と出る側の筒（[`MechSpec::fold`]）。\n系に置くと、保持する素子に入る光軸と出る光軸に沿う 2 つの部品（入る側と出る側、どちらも同軸の穴）になる",
+      "properties": {
+        "angle": {
+          "description": "品の折る角 [deg]（入る光軸と出る光軸の間の角。45° のミラーマウントは 90）。系の光軸の折れる角と 0.5° より違えば注意",
+          "format": "double",
+          "type": "number"
+        },
+        "exit": {
+          "$ref": "#/$defs/FoldExit",
+          "description": "出る側の筒。z は折れる点から出る光軸に沿う"
+        },
+        "z": {
+          "description": "光軸の折れる点の z [mm]（入る側の寸法の座標）",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "z",
+        "angle",
+        "exit"
+      ],
+      "type": "object"
+    },
     "FromBeam": {
       "additionalProperties": false,
       "description": "光束をつなぐ光源（[`LightSource::from_beam`]）: 光束 `beam`（光源はファイバーの端）の像面の点（視野 `field` の\n主光線が届く点）に、この光源のファイバーの端を置き、単一モードの結合効率（`fiber-coupling` と同じ重なり積分、\n膜の透過と入射の偏光を含む）× 接続の損失 をパワーにする。波長ごとのパワーが、この光源のスペクトルになる",
@@ -3510,6 +3562,17 @@
             "$ref": "#/$defs/BoreSpec"
           },
           "type": "array"
+        },
+        "fold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FoldSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "光軸を折る保持（45°・直角のマウント）。この寸法（`bores`・`length`・`outer_diameter`）は入る側で、z は入る光軸に\n沿う。光軸は z = `fold.z` の点で折れ、出る側の筒は [`FoldSpec::exit`]"
         },
         "front_thread": {
           "anyOf": [
