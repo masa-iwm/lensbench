@@ -150,7 +150,7 @@ impl Core {
 }
 
 /// 寸法 g の両端の名前（「 L1 → L2」）
-fn rows_gap_name(rows: &crate::doc_view::DocView, g: usize) -> String {
+fn rows_gap_name(rows: &lensbench_docedit::doc_view::DocView, g: usize) -> String {
     let n = rows.len();
     if g == crate::combo::STOP_GAP {
         return format!(" {}", tr("Stop → first element"));

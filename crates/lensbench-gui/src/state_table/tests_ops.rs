@@ -37,7 +37,7 @@ fn opened(f: &str, states: bool) -> Option<Project> {
 }
 
 /// 文書 p の見え方と表の読み口
-fn read_of(p: &Project) -> (crate::gui_view::GuiView, McDoc) {
+fn read_of(p: &Project) -> (lensbench_docedit::gui_view::GuiView, McDoc) {
     let v = serde_json::to_value(p).unwrap();
     let gv = crate::combo_doc::DocMark::of_file(&v)
         .map(|m| m.view)
@@ -434,7 +434,7 @@ fn with_picks_skips_air_rows_that_cannot_be_written() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
     let none = |_: &Face| None;
     let view = View::default();
-    let gv = crate::gui_view::GuiView::default();
+    let gv = lensbench_docedit::gui_view::GuiView::default();
     let mut skipped = 0;
     // (例題, BS の例題か)
     for (f, bs) in [

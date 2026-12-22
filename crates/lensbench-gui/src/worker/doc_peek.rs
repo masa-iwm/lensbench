@@ -65,7 +65,7 @@ fn peek_file(
     let path = std::path::Path::new(f);
     match crate::doc_from::zmx_doc(path, glass_dirs, lens_catalogs) {
         Ok((truth, mc_comments)) => {
-            let view = crate::gui_view::GuiView {
+            let view = lensbench_docedit::gui_view::GuiView {
                 mc_comments,
                 ..Default::default()
             };

@@ -15,50 +15,6 @@ use lensbench_gui_base::colors;
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
-/// 同じプロセスの serve の 3D の図を場面に（JSON から読む [`Scene3::parse`] と同じ場面。`color` は layout の
-/// `color`、`by_cfg` は構成を重ねた図か）
-pub(crate) fn scene_of(t: &lensbench_engine::Layout3d, color: &str, by_cfg: bool) -> Scene3 {
-    use lensbench_draw::rays::{ray_class, split_faint, RayTag};
-    let f = |p: &[f64; 3]| p.map(|x| x as f32);
-    let meshes = t
-        .meshes
-        .iter()
-        .map(|m| {
-            let n = m.pos.len();
-            d3::Mesh3 {
-                kind: d3::Kind::of(m.kind),
-                name: m.name.clone(),
-                surfaces: m.surfaces,
-                pos: m.pos.iter().map(f).collect(),
-                tris: m
-                    .tris
-                    .iter()
-                    .filter(|c| c.iter().all(|&i| (i as usize) < n))
-                    .copied()
-                    .collect(),
-            }
-        })
-        .collect();
-    let rays = t
-        .rays
-        .iter()
-        .flat_map(|r| {
-            let tag = RayTag {
-                field: r.field + 1,
-                wave: r.wave + 1,
-                cfg: r.cfg,
-                faint: r.faint,
-            };
-            split_faint(
-                tag.faint,
-                ray_class(&tag, color, by_cfg),
-                r.points.iter().map(f).collect(),
-            )
-        })
-        .collect();
-    Scene3::new(meshes, rays)
-}
-
 /// 3D 表示でクリックしたもの
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Click3 {

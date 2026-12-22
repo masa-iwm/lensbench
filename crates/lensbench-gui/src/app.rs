@@ -949,9 +949,9 @@ impl Core {
             self.reset_selection();
         }
         self.d.loc.file = new_file;
-        self.d.sys.elem_blocks = crate::combo::block_spans(&v);
-        self.d.sys.elem_back = crate::combo::block_back_spans(&v);
-        self.d.sys.elem_turned = crate::combo::block_turned(&v);
+        self.d.sys.elem_blocks = lensbench_draw::blocks::block_spans(&v);
+        self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
+        self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
         self.d.sys.summary = Some(v);
         self.d.sys.info = None;
         self.refresh();
@@ -1006,7 +1006,7 @@ impl Core {
                 self.request_layout();
             }
         }
-        let data = self.d.layout_data.as_ref();
+        let data = self.d.layout_data.as_ref().map(|d| &d.data);
         let paths: Vec<String> = self
             .d
             .overlay
@@ -1060,7 +1060,12 @@ impl Core {
 
     /// 像面の前の面まで、軸上の細い光線を追う
     fn request_focus(&mut self) {
-        let Some(img) = self.d.layout_data.as_ref().and_then(|d| d.image_surface()) else {
+        let Some(img) = self
+            .d
+            .layout_data
+            .as_ref()
+            .and_then(|d| d.data.image_surface())
+        else {
             return;
         };
         if img < 2 {
@@ -2135,7 +2140,7 @@ fn sample_combos_open() {
         let p = &m.truth;
         let sd = lensbench_docedit::sys_doc::SysDoc::new(p, None, &Default::default());
         assert!(sd.settings_problems().is_empty(), "{f:?}");
-        let rows = crate::doc_view::DocView::build(p, None, &m.view);
+        let rows = lensbench_docedit::doc_view::DocView::build(p, None, &m.view);
         for k in 0..rows.len() {
             if rows.catalog_part(k).is_some() {
                 assert!(rows.locked(k), "{f:?} {k}");

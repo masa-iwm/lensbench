@@ -16,7 +16,7 @@ pub(crate) fn opened(
         .or_else(|| v.get("gui"))
         .and_then(|g| g.get("view"))
         .and_then(Value::as_object)
-        .map(crate::gui_view::GuiView::from_map)
+        .map(lensbench_docedit::gui_view::GuiView::from_map)
         .unwrap_or_default();
     Ok(crate::combo_doc::DocMark { truth, view })
 }

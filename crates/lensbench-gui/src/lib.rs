@@ -22,7 +22,6 @@ use lensbench_docedit::{doc_from, group_edit};
 mod areas;
 mod combo_tree;
 mod crash;
-mod doc_view;
 mod draw_egui;
 #[cfg(test)]
 mod expect;
@@ -33,7 +32,6 @@ mod figures;
 mod files;
 mod fill;
 mod glass_edit;
-mod gui_view;
 mod i18n;
 mod json_view;
 mod layout;
@@ -84,6 +82,7 @@ mod tol_panel;
 mod tour;
 mod view3d;
 mod view3d_gl;
+mod view_cache;
 #[cfg(target_arch = "wasm32")]
 mod web_bg;
 #[cfg(target_arch = "wasm32")]

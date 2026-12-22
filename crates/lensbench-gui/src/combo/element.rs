@@ -26,7 +26,7 @@ pub(crate) struct ElemCx {
 /// 文書の正 t の経路の k 番目の要素（id）の下書きと欄の周り。見え方 v のロックを写しに置く
 pub(crate) fn draft_of(
     t: &lensbench_project::Project,
-    v: &crate::gui_view::GuiView,
+    v: &lensbench_docedit::gui_view::GuiView,
     id: &str,
     k: usize,
     last: bool,

@@ -1,0 +1,391 @@
+//! 文書の見え方: 保存の形（ブロックと `gui.view`）から作る行（経路に沿った要素 1 つと後ろの空気）の並び。
+//!
+//! 読むだけの所（図・要素の木・面の表・差し替え・状態の行など）は行を読む。状態・光束を選んでいれば、それを当てた
+//! ブロックから、その経路に沿って作る（当てる側は [`GuiView::on_path`] の写しで同じ番号を引く）。作り直す時は画面が決める
+
+use crate::elem::ElemKind;
+use crate::gui_view::GuiView;
+use lensbench_project::rows::{self, Row};
+
+/// 文書の行と、行ごとの見え方
+#[derive(Default)]
+pub struct DocView {
+    pub rows: Vec<Row>,
+    labels: Vec<String>,
+    kinds: Vec<ElemKind>,
+    /// ロックした行・位置もロックした行（`gui.view`）
+    locked: Vec<bool>,
+    lock_place: Vec<bool>,
+    /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
+    pub lead_stop: bool,
+    /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きはマルチコンフィグの表）
+    base_edits: Vec<Vec<crate::elem::SurfEdit>>,
+    /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
+    wheres: Vec<String>,
+    /// 木の群（[`DocView::groups`]）
+    groups: Vec<DocGroup>,
+    /// 行ごとの入っている群の id（外から内、行の並びの中だけ。[`DocView::group_path`]）
+    group_paths: Vec<Vec<String>>,
+    /// 木（経路の外の口の先も）に BS がある
+    has_bs: bool,
+}
+
+/// 木の群 1 つ（組合せの窓の上の並びと要素の欄の「群」）
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocGroup {
+    /// 群のブロックの id（群の名前として出す）
+    pub id: String,
+    /// 役割（`zoom`・`focus`・`fixed`、無ければ空）
+    pub role: String,
+    /// 基本の移動 [mm]
+    pub shift: f64,
+    /// 今の状態の移動（状態が書いていなければ None）
+    pub state_shift: Option<f64>,
+}
+
+/// 木を見て、群（並びごとに、並びの群を前から入れ子ごと、その後に並びの BS の口の先）・BS の有無・面の並びの
+/// 表のいちばん多い行の数・id ごとの口の先の場所を集める。群の順は組合せの `groups` と同じ
+struct TreeScan<'a> {
+    state: Option<&'a lensbench_project::State>,
+    groups: Vec<DocGroup>,
+    has_bs: bool,
+    wheres: std::collections::HashMap<String, String>,
+    /// id ごとの入っている群（同じ並びの中だけ）
+    group_paths: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl TreeScan<'_> {
+    fn list(&mut self, blocks: &[lensbench_project::Block], at: &[String]) {
+        self.groups_in(blocks);
+        self.elems_in(blocks, at, &[]);
+    }
+
+    fn groups_in(&mut self, blocks: &[lensbench_project::Block]) {
+        for b in blocks {
+            if let lensbench_project::Block::Group {
+                id,
+                role,
+                shift,
+                blocks,
+                ..
+            } = b
+            {
+                let role = role
+                    .and_then(|r| serde_json::to_value(r).ok())
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                let state_shift = self
+                    .state
+                    .and_then(|s| s.set.get(id))
+                    .and_then(|m| m.get("shift"))
+                    .and_then(serde_json::Value::as_f64);
+                self.groups.push(DocGroup {
+                    id: id.clone(),
+                    role,
+                    shift: *shift,
+                    state_shift,
+                });
+                self.groups_in(blocks);
+            }
+        }
+    }
+
+    /// 並びの要素（gp は並びの中で入っている群、BS の口の先で空に戻る）
+    fn elems_in(&mut self, blocks: &[lensbench_project::Block], at: &[String], gp: &[String]) {
+        use lensbench_project::Block;
+        for b in blocks {
+            if !b.id().is_empty() {
+                self.wheres.insert(b.id().to_string(), at.join(" › "));
+                self.group_paths.insert(b.id().to_string(), gp.to_vec());
+            }
+            match b {
+                Block::Group { id, blocks, .. } => {
+                    let mut g = gp.to_vec();
+                    g.push(id.clone());
+                    self.elems_in(blocks, at, &g);
+                }
+                Block::Splitter { id, spec, .. } => {
+                    self.has_bs = true;
+                    let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
+                    for (i, list) in ports.into_iter().enumerate() {
+                        let mut sub = at.to_vec();
+                        sub.push(format!("{id}:{}", crate::face_items::PORTS[i]));
+                        self.list(list, &sub);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl DocView {
+    /// 文書 p（文書の正）から作る。on は当てる状態か光束の名前（[`GuiView::shown`]、None は基本）、
+    /// ロックは見え方 view から
+    pub fn build(p: &lensbench_project::Project, on: Option<&str>, view: &GuiView) -> DocView {
+        let q = on.and_then(|n| p.with_state(n).ok());
+        let rows = rows::rows(q.as_ref().unwrap_or(p));
+        use crate::block_read::BlockRead;
+        let base_edits = match &q {
+            // 状態を当てたら、基本のブロックの上書きを id で引く
+            Some(_) => {
+                let base: std::collections::HashMap<String, lensbench_project::Block> =
+                    rows::rows(p).into_iter().map(|r| (r.id, r.block)).collect();
+                rows.iter()
+                    .map(|r| base.get(&r.id).map(|b| b.edits()).unwrap_or_default())
+                    .collect()
+            }
+            None => rows.iter().map(|r| r.block.edits()).collect(),
+        };
+        let labels = rows.iter().map(crate::row_view::label).collect();
+        // 光束を当てたら、群の移動の状態の値は光束の状態から
+        let state = match on.and_then(|n| p.beam(n)) {
+            Some(b) => b.state.as_deref(),
+            None => on,
+        };
+        let mut scan = TreeScan {
+            state: state.and_then(|n| p.states.iter().find(|s| s.name == n)),
+            groups: Vec::new(),
+            has_bs: false,
+            wheres: Default::default(),
+            group_paths: Default::default(),
+        };
+        scan.list(&p.blocks, &[]);
+        let mut groups: Vec<DocGroup> = Vec::new();
+        for g in scan.groups {
+            if !groups.iter().any(|x| x.id == g.id) {
+                groups.push(g);
+            }
+        }
+        DocView {
+            wheres: rows
+                .iter()
+                .map(|r| scan.wheres.get(&r.id).cloned().unwrap_or_default())
+                .collect(),
+            group_paths: rows
+                .iter()
+                .map(|r| scan.group_paths.get(&r.id).cloned().unwrap_or_default())
+                .collect(),
+            groups,
+            has_bs: scan.has_bs,
+            labels,
+            kinds: rows
+                .iter()
+                .map(|r| crate::row_view::kind(&r.block))
+                .collect(),
+            locked: rows.iter().map(|r| view.is_locked(&r.id)).collect(),
+            lock_place: rows.iter().map(|r| view.place_locked(&r.id)).collect(),
+            rows,
+            lead_stop: rows::lead_stop(p),
+            base_edits,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// 最上位の並び（BS の口の先でない）の行の数（行の頭から続く）
+    pub fn top_len(&self) -> usize {
+        self.rows
+            .iter()
+            .take_while(|r| {
+                !r.node
+                    .0
+                    .iter()
+                    .any(|s| matches!(s, lensbench_project::NodeStep::Arm(..)))
+            })
+            .count()
+    }
+
+    /// 行のブロックの id（経路の順）
+    pub fn ids(&self) -> Vec<String> {
+        self.rows.iter().map(|r| r.id.clone()).collect()
+    }
+
+    /// 要素と系の玉の対応に使う id（OFF の行は空）
+    pub fn span_ids(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .map(|r| if r.on() { r.id.clone() } else { String::new() })
+            .collect()
+    }
+
+    pub fn label(&self, k: usize) -> String {
+        self.labels.get(k).cloned().unwrap_or_default()
+    }
+
+    /// 行 k の要素の種類（範囲の外は [`ElemKind::Raw`]）
+    pub fn kind(&self, k: usize) -> ElemKind {
+        self.kinds.get(k).copied().unwrap_or(ElemKind::Raw)
+    }
+
+    /// 玉（カタログの玉・自作の玉・.zmx の玉。差し替えられる）
+    pub fn lens_like(&self, k: usize) -> bool {
+        matches!(
+            self.kind(k),
+            ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
+        )
+    }
+
+    /// 行 k がカタログの玉（メーカーと型番）なら、その組
+    pub fn catalog_part(&self, k: usize) -> Option<(&str, &str)> {
+        match &self.rows.get(k)?.block {
+            lensbench_project::Block::Lens {
+                source: lensbench_project::LensSource::Catalog { vendor, part },
+                ..
+            } => Some((vendor, part)),
+            _ => None,
+        }
+    }
+
+    /// 行 k の基本（状態を当てる前）の面の上書き
+    pub fn base_edits(&self, k: usize) -> &[crate::elem::SurfEdit] {
+        self.base_edits.get(k).map_or(&[], Vec::as_slice)
+    }
+
+    /// 中身をロックしている
+    pub fn locked(&self, k: usize) -> bool {
+        self.locked.get(k).copied().unwrap_or(false)
+    }
+
+    /// 位置もロックしている（図・キーで動かせない）
+    pub fn fixed(&self, k: usize) -> bool {
+        self.locked(k) && self.lock_place.get(k).copied().unwrap_or(false)
+    }
+
+    /// 行 k の玉を反転して置いている
+    pub fn reversed(&self, k: usize) -> bool {
+        matches!(
+            self.rows.get(k).map(|r| &r.block),
+            Some(lensbench_project::Block::Lens { reversed: true, .. })
+        )
+    }
+
+    /// 行 k を反転できる種類（玉。lensbench 形式の品は群として入るので除く）
+    pub fn reversible(&self, k: usize) -> bool {
+        self.lens_like(k)
+            && self
+                .rows
+                .get(k)
+                .is_some_and(|r| r.block.item_source().is_none())
+    }
+
+    /// 行 k が口の先に並びを持つ BS（分岐の先は組合せの図・要素の設定で）
+    pub fn branched(&self, k: usize) -> bool {
+        match self.rows.get(k).map(|r| &r.block) {
+            Some(lensbench_project::Block::Splitter { spec, .. }) => {
+                [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .iter()
+                    .any(|l| !l.is_empty())
+            }
+            _ => false,
+        }
+    }
+
+    /// 要素 k が、出る口の先で往路を戻って口 D へ出る分岐した BS か
+    pub fn back_to_d(&self, k: usize) -> bool {
+        self.rows.get(k).is_some_and(|r| r.back_to_d)
+    }
+
+    /// 行 k の入れ子の深さ（BS の口の先に入るたびに 1）
+    pub fn depth(&self, k: usize) -> usize {
+        self.rows.get(k).map_or(0, |r| {
+            r.node
+                .0
+                .iter()
+                .filter(|s| matches!(s, lensbench_project::NodeStep::Arm(..)))
+                .count()
+        })
+    }
+
+    /// 行 k の後ろの空気の厚さ（今の状態の値。空気のブロックが無ければ 0）。空気を持てない行（往路を戻る鏡・合流・
+    /// 口の先に並びを持つ BS。BS の空気は口の先の頭の空気で、組合せの図・要素の設定で）は None
+    pub fn air(&self, k: usize) -> Option<f64> {
+        use lensbench_project::Block;
+        let r = self.rows.get(k)?;
+        let none = self.branched(k)
+            || matches!(
+                r.block,
+                Block::Mirror { back: true, .. } | Block::Join { .. }
+            );
+        (!none).then(|| r.air_t().unwrap_or(0.0))
+    }
+
+    /// 行 k の後の間隔の今の値（状態の値。図の寸法 k）。分岐した BS は出る口の先の頭の空気、空気のブロックが
+    /// 無ければ 0。往路を戻る鏡・合流は間隔が無いので None
+    pub fn gap_after(&self, k: usize) -> Option<f64> {
+        use lensbench_project::Block;
+        let r = self.rows.get(k)?;
+        match r.block {
+            Block::Mirror { back: true, .. } | Block::Join { .. } => None,
+            _ if self.branched(k) => r.air_t(),
+            _ => Some(r.air_t().unwrap_or(0.0)),
+        }
+    }
+
+    /// 前の絞りから最初の要素までの間隔（前の絞りが無ければ None）
+    pub fn stop_gap(&self) -> Option<f64> {
+        if !self.lead_stop {
+            return None;
+        }
+        Some(
+            self.rows
+                .first()
+                .and_then(|r| r.lead.as_ref())
+                .map_or(0.0, |a| a.t),
+        )
+    }
+
+    /// 行 k の BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
+    pub fn where_label(&self, k: usize) -> &str {
+        self.wheres.get(k).map_or("", String::as_str)
+    }
+
+    /// 行 k の入っている群の id（外から内）。行の並びの中の群だけ（BS の口の先の要素に、BS を入れた外の群は
+    /// 入れない。要素の欄の「群」の役割・移動に出す群）
+    pub fn group_path(&self, k: usize) -> &[String] {
+        self.group_paths.get(k).map_or(&[], Vec::as_slice)
+    }
+
+    /// 木の群（外の群から、出てくる順に 1 回ずつ。BS の口の先の群も）
+    pub fn groups(&self) -> &[DocGroup] {
+        &self.groups
+    }
+
+    /// 木（経路の外の口の先も）に BS がある
+    pub fn has_bs(&self) -> bool {
+        self.has_bs
+    }
+
+    /// 行 k を同じ並び（最上位か、同じ BS の同じ口の先。群は行の範囲なので越えられる）の前（-1）・後（+1）の行と
+    /// 入れ替えられるか。口の先に並びを持つ BS は動かさない
+    pub fn can_swap(&self, k: usize, dir: i32) -> bool {
+        let Some(j) = k.checked_add_signed(dir as isize) else {
+            return false;
+        };
+        let list = |k: usize| {
+            self.rows.get(k).map(|r| {
+                let s = &r.node.0;
+                let end = s
+                    .iter()
+                    .rposition(|x| matches!(x, lensbench_project::NodeStep::Arm(..)));
+                match end {
+                    Some(e) => {
+                        let mut v = s[..e].to_vec();
+                        if let lensbench_project::NodeStep::Arm(a, _) = s[e] {
+                            v.push(lensbench_project::NodeStep::Arm(a, 0));
+                        }
+                        v
+                    }
+                    None => Vec::new(),
+                }
+            })
+        };
+        list(k).is_some() && list(k) == list(j) && !self.branched(k) && !self.branched(j)
+    }
+}

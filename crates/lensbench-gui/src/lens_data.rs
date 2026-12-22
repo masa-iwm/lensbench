@@ -226,7 +226,7 @@ pub(crate) fn elem_spans(
     rows: &[Row],
 ) -> Vec<Option<[usize; 2]>> {
     // ブロックの表は写さない（画面ごとに呼ぶ）
-    crate::combo::spans_in(blocks, rows.iter().position(|r| r.stop), ids, lead_stop)
+    lensbench_draw::blocks::spans_in(blocks, rows.iter().position(|r| r.stop), ids, lead_stop)
 }
 
 /// 表の列（変えられる値）。Par は面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号）

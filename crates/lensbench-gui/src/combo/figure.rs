@@ -9,9 +9,9 @@
 //! 3D の図は [`crate::view3d::show`] が描き、要素の選択だけを返す。
 
 use super::*;
-use crate::doc_view::DocView;
 use ap_seg::ap_segments;
 use lensbench_docedit::block_read::BlockRead;
+use lensbench_docedit::doc_view::DocView;
 mod ap_seg;
 use crate::draw_egui as de;
 use egui::{Align2, FontId, Galley, Painter};

@@ -5,8 +5,8 @@
 use super::cells::CellOps;
 use super::picks::{self, Src};
 use super::{Cx, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
-use crate::gui_view::GuiView;
 use lensbench_docedit::doc_edit as de;
+use lensbench_docedit::gui_view::GuiView;
 use lensbench_project::doc_ops::{apply, find_block, DocOp};
 use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
 use lensbench_project::{Block, Project};

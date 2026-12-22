@@ -17,7 +17,7 @@ pub(super) struct SelShot {
 /// 選択を経路の上の番号に直すための並び（文書の行と系の写しが変わったときだけ作り直す。パネルごとに写すので）
 pub(super) struct SelPath {
     /// 作ったときの文書の行（持っておき、同じ物かを `Rc::ptr_eq` で見る）と系の写しの版
-    view: std::rc::Rc<crate::doc_view::DocView>,
+    view: std::rc::Rc<lensbench_docedit::doc_view::DocView>,
     rev: u64,
     ids: Vec<String>,
     spans: Vec<Option<[usize; 2]>>,

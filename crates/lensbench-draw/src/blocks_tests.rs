@@ -1,6 +1,4 @@
-//! `lensbench_docedit::elem::layout_json` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
-
-use lensbench_docedit::elem::layout_json::*;
+use super::*;
 
 /// 要素ごとの範囲は、前の要素より後の 1 続きの通り（ブロックが行き来する系・同じ id・OFF の要素・玉の中の折り返し）
 #[test]

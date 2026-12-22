@@ -6,7 +6,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(crate) struct Win<'a> {
     pub(crate) p: &'a lensbench_project::Project,
-    pub(crate) v: &'a crate::gui_view::GuiView,
+    pub(crate) v: &'a lensbench_docedit::gui_view::GuiView,
     pub(crate) rows: &'a DocView,
 }
 
@@ -47,7 +47,7 @@ impl Win<'_> {
 #[cfg(test)]
 pub(crate) struct TestWin {
     pub(crate) p: lensbench_project::Project,
-    pub(crate) v: crate::gui_view::GuiView,
+    pub(crate) v: lensbench_docedit::gui_view::GuiView,
     rows: DocView,
 }
 
@@ -55,10 +55,13 @@ pub(crate) struct TestWin {
 impl TestWin {
     /// 文書 p（見え方は既定）
     pub(crate) fn new(p: lensbench_project::Project) -> TestWin {
-        TestWin::with_view(p, crate::gui_view::GuiView::default())
+        TestWin::with_view(p, lensbench_docedit::gui_view::GuiView::default())
     }
 
-    pub(crate) fn with_view(p: lensbench_project::Project, v: crate::gui_view::GuiView) -> TestWin {
+    pub(crate) fn with_view(
+        p: lensbench_project::Project,
+        v: lensbench_docedit::gui_view::GuiView,
+    ) -> TestWin {
         let rows = DocView::build(&p, v.shown(), &v);
         TestWin { p, v, rows }
     }

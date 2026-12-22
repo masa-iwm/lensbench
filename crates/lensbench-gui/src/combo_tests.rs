@@ -637,10 +637,11 @@ fn layout3d_typed_matches_json() {
     lensbench_core::vfs::remove_file(&f).ok();
     let v = a.clone().into_json().unwrap();
     let (typed, json) = (
-        LayoutData::from_answer(Value::Null, Some(a)),
-        LayoutData::from_value(v.clone()),
+        LayoutAnswer::new(Value::Null, Some(a)),
+        LayoutAnswer::new(v.clone(), None),
     );
     assert_eq!(typed.json(), json.json());
+    let (typed, json) = (typed.data, json.data);
     assert_eq!(typed.plates, json.plates);
     assert_eq!(typed.blocks, json.blocks);
     assert_eq!(typed.stop, json.stop);

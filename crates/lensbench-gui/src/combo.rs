@@ -7,8 +7,9 @@ use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec
 use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
-use crate::doc_view::{DocView, ViewCache};
 use crate::json_view::fmt_num;
+use crate::view_cache::ViewCache;
+use lensbench_docedit::doc_view::DocView;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::fig_edit::FigEdit;
@@ -23,11 +24,10 @@ pub(crate) use element::ElemChange;
 pub(crate) use lensbench_docedit::elem_doc::ElemState;
 mod figure;
 pub(crate) mod join;
-mod layout_data;
+mod layout_answer;
 pub(crate) mod mech;
 mod mirror_fields;
 mod paths;
-mod ports;
 pub(crate) mod prism_fields;
 mod raw;
 mod solved_gap;
@@ -44,8 +44,8 @@ pub(crate) use win::Win;
 #[cfg(test)]
 pub(crate) use win::{lens_doc, test_doc, test_lens, TestWin};
 
-pub(crate) use layout_data::LayoutData;
-pub(crate) use lensbench_draw::view2d::Solid;
+pub(crate) use layout_answer::LayoutAnswer;
+pub(crate) use lensbench_draw::layout::LayoutData;
 
 /// 像面の前の面から近軸の焦点までの空気（光の進む向きに正）。v は像面の前の面までの cardinal の結果: 後側焦点距離
 /// `bfl` は面の局所の z（鏡が奇数枚なら像の空間の屈折率が負で、z は光の進む向きと逆）。無限（アフォーカル）なら None
@@ -908,7 +908,7 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Block, weak: Color32) {
 /// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。
 /// only はその群だけ（面の表の要素の設定: 要素の入っている群）。変えたら編集（文書の操作にする）
 fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Option<BarEdit> {
-    let groups: Vec<&crate::doc_view::DocGroup> = w
+    let groups: Vec<&lensbench_docedit::doc_view::DocGroup> = w
         .rows
         .groups()
         .iter()

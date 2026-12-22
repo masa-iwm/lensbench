@@ -402,7 +402,7 @@ impl Core {
                 );
             }
             Tag::Layout => {
-                self.d.layout_data = Some(combo::LayoutData::from_answer(v, typed));
+                self.d.layout_data = Some(combo::LayoutAnswer::new(v, typed));
                 // 前の図の誤り（別の系で残った重ねる経路など）は、図が描けたら消す
                 self.set_done_status(&d.tag, String::new());
                 return None;

@@ -8,7 +8,7 @@ use lensbench_project::doc_ops::DocOp;
 fn air_ops(d: &ComboDoc, k: usize, dt: f64) -> Vec<DocOp> {
     use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
     let t = d.truth_ref();
-    let now = crate::doc_view::DocView::build(t, None, d.gui_view())
+    let now = lensbench_docedit::doc_view::DocView::build(t, None, d.gui_view())
         .air(k)
         .unwrap();
     fig_ops(

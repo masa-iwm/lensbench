@@ -1,7 +1,7 @@
 //! マルチコンフィグの表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
 
 use super::{picks, FaceNow, Item, McRead, Val, View};
-use crate::gui_view::GuiView;
+use lensbench_docedit::gui_view::GuiView;
 
 /// 編集の文書の操作と、変わった見え方
 pub(crate) type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<GuiView>);

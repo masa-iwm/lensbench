@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
-use crate::doc_view::DocView;
 use crate::state_table::{field_label, SysQ, PLACE};
+use lensbench_docedit::doc_view::DocView;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 
@@ -554,7 +554,7 @@ pub(in crate::app) fn msg_kind(msg: &Msg) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gui_view::GuiView;
+    use lensbench_docedit::gui_view::GuiView;
 
     /// 前の絞りと玉 L1・L2（後の空気は 1 mm）
     fn sample() -> Value {
@@ -565,7 +565,7 @@ mod tests {
     fn describe(a: &Value, va: &GuiView, b: &Value, vb: &GuiView, kind: Option<&str>) -> Step {
         let side = |v: &Value, view: &GuiView| {
             let p: Project = serde_json::from_value(v.clone()).unwrap();
-            let rows = crate::doc_view::DocView::build(&p, None, view);
+            let rows = lensbench_docedit::doc_view::DocView::build(&p, None, view);
             (p, rows)
         };
         let ((pa, ra), (pb, rb)) = (side(a, va), side(b, vb));

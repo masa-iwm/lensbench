@@ -58,7 +58,7 @@ pub(super) struct Doc {
     /// 組合せ（GUI が持つ文書）と、カタログから足す位置
     pub(super) doc: crate::combo_doc::ComboDoc,
     /// 組合せのレイアウト図（serve の layout）
-    pub(super) layout_data: Option<combo::LayoutData>,
+    pub(super) layout_data: Option<combo::LayoutAnswer>,
     /// レイアウト図に重ねる構成
     pub(super) overlay: Overlay,
     /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）

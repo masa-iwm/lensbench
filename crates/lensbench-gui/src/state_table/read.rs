@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::combo::{McComment, McPick};
-use crate::gui_view::GuiView;
 use lensbench_docedit::block_read::BlockRead;
+use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_project::{Block, ImportSource, Project};
 
@@ -1180,7 +1180,7 @@ mod air_tests {
                 t = lensbench_project::doc_ops::apply(&t, &[op]).unwrap();
             }
             let st = t.states.last().unwrap().name.clone();
-            let gv = crate::gui_view::GuiView::default();
+            let gv = lensbench_docedit::gui_view::GuiView::default();
             let c = McDoc::of(&t, None, &gv.sys_own);
             for el in c.elems() {
                 let id = el.id;

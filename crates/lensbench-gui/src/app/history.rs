@@ -45,7 +45,7 @@ pub(super) struct ComboHist {
 #[derive(Clone)]
 pub(super) struct Side {
     mark: crate::combo_doc::DocMark,
-    rows: std::rc::Rc<crate::doc_view::DocView>,
+    rows: std::rc::Rc<lensbench_docedit::doc_view::DocView>,
 }
 
 impl Side {
@@ -53,7 +53,7 @@ impl Side {
     fn of(d: &mut crate::combo_doc::ComboDoc) -> Side {
         let mark = d.mark();
         // 名前の行は基本の文書から（今の状態を替えただけで要素の変更に見えない）
-        let rows = std::rc::Rc::new(crate::doc_view::DocView::build(
+        let rows = std::rc::Rc::new(lensbench_docedit::doc_view::DocView::build(
             &mark.truth,
             None,
             d.gui_view(),
@@ -75,12 +75,12 @@ impl Side {
 /// 組合せの元に戻すの 1 段
 pub(super) enum Undo {
     /// 文書の操作: ops は今いる側の文書を段の向こう側の文書にする（元に戻す段なら前の文書へ、やり直す段なら後へ）。
-    /// to・from は向こう側・今いる側の見え方（[`crate::gui_view::GuiView`]）。当てたら逆向きの操作を作って反対の段に移す
+    /// to・from は向こう側・今いる側の見え方（[`lensbench_docedit::gui_view::GuiView`]）。当てたら逆向きの操作を作って反対の段に移す
     /// （[`Undo::apply`]。積むときに作る操作は片向きだけ）
     Ops {
         ops: Vec<DocOp>,
-        to: Box<crate::gui_view::GuiView>,
-        from: Box<crate::gui_view::GuiView>,
+        to: Box<lensbench_docedit::gui_view::GuiView>,
+        from: Box<lensbench_docedit::gui_view::GuiView>,
         /// 試験だけ: 向こう側・今いる側の正（戻した正が同じかを見る）
         #[cfg(test)]
         truths: Box<[lensbench_project::Project; 2]>,
@@ -256,7 +256,10 @@ pub(super) struct NewSnap {
 }
 
 /// 変更の名前（要素の追加・削除・どの要素か・系の設定）。a・b は前後の文書の行
-pub(super) fn combo_change(a: &crate::doc_view::DocView, b: &crate::doc_view::DocView) -> String {
+pub(super) fn combo_change(
+    a: &lensbench_docedit::doc_view::DocView,
+    b: &lensbench_docedit::doc_view::DocView,
+) -> String {
     use std::cmp::Ordering;
     let first_diff = |n: usize| (0..n).find(|&k| a.rows[k].id != b.rows[k].id).unwrap_or(n);
     match b.len().cmp(&a.len()) {

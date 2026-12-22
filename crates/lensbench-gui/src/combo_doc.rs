@@ -3,14 +3,15 @@
 
 use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::MechExt;
-use crate::doc_view::{DocView, ViewCache};
+use crate::view_cache::ViewCache;
+use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::prelude::*;
 use lensbench_gui_base::i18n::{tr, trf};
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
 #[derive(Clone)]
 pub(crate) struct DocMark {
     pub truth: lensbench_project::Project,
-    pub view: crate::gui_view::GuiView,
+    pub view: lensbench_docedit::gui_view::GuiView,
 }
 
 impl Default for DocMark {
@@ -41,7 +42,7 @@ impl DocMark {
             .and_then(|g| {
                 g.get("view")
                     .and_then(serde_json::Value::as_object)
-                    .map(crate::gui_view::GuiView::from_map)
+                    .map(lensbench_docedit::gui_view::GuiView::from_map)
             })
             .unwrap_or_default();
         Ok(DocMark { truth: p, view })
@@ -126,7 +127,7 @@ pub(crate) struct ComboDoc {
     /// 文書の正（型つきのプロジェクト）
     truth: lensbench_project::Project,
     /// 見え方（ロック・今の状態・表のコメント行と行の順・状態だけの値の印）
-    gui_view: crate::gui_view::GuiView,
+    gui_view: lensbench_docedit::gui_view::GuiView,
     /// 数えた版と [`ComboDoc::census`]（毎画面数え直さない）
     census_at: std::cell::Cell<Option<(u64, [usize; 3])>>,
     /// 品のストロークを入れた範囲と、作った版・カタログ（[`ComboDoc::ranges`]。毎画面引き直さない）
@@ -356,7 +357,7 @@ impl ComboDoc {
     }
 
     /// 見え方（保存の `gui.view`）
-    pub(crate) fn gui_view(&self) -> &crate::gui_view::GuiView {
+    pub(crate) fn gui_view(&self) -> &lensbench_docedit::gui_view::GuiView {
         &self.gui_view
     }
 
@@ -375,22 +376,26 @@ impl ComboDoc {
     }
 
     /// 文書を正 truth と見え方 view にする。版を進め、画面の行も正から作る
-    fn set_doc(&mut self, truth: lensbench_project::Project, view: crate::gui_view::GuiView) {
+    fn set_doc(
+        &mut self,
+        truth: lensbench_project::Project,
+        view: lensbench_docedit::gui_view::GuiView,
+    ) {
         self.gui_view = view;
         self.rev += 1;
         self.truth = truth;
         let v = &self.gui_view;
-        let x = crate::doc_view::DocView::build(&self.truth, v.shown(), v);
+        let x = lensbench_docedit::doc_view::DocView::build(&self.truth, v.shown(), v);
         self.views.put(self.rev, x);
         self.views.set_rev(self.rev);
     }
 
     /// 文書の操作を正に当てる。見え方は view（元に戻すの段・窓が決めた見え方）か、無ければ今の見え方を操作に
-    /// 合わせたもの（[`crate::gui_view::GuiView::apply_with`]）
+    /// 合わせたもの（[`lensbench_docedit::gui_view::GuiView::apply_with`]）
     pub(crate) fn apply_ops(
         &mut self,
         ops: &[lensbench_project::doc_ops::DocOp],
-        view: Option<&crate::gui_view::GuiView>,
+        view: Option<&lensbench_docedit::gui_view::GuiView>,
     ) -> Result<(), String> {
         use lensbench_project::doc_ops::DocOp;
         let renames: Vec<DocOp> = ops
@@ -425,7 +430,7 @@ impl ComboDoc {
     pub(crate) fn put_doc(
         &mut self,
         q: lensbench_project::Project,
-        view: &crate::gui_view::GuiView,
+        view: &lensbench_docedit::gui_view::GuiView,
     ) -> Result<(), String> {
         let (q, v) = view.apply_with(q, &[], false)?;
         self.set_doc(q, v);
@@ -457,7 +462,7 @@ impl ComboDoc {
 
     /// 試験だけ: 見え方を f で変える
     #[cfg(test)]
-    pub(crate) fn edit_view(&mut self, f: impl FnOnce(&mut crate::gui_view::GuiView)) {
+    pub(crate) fn edit_view(&mut self, f: impl FnOnce(&mut lensbench_docedit::gui_view::GuiView)) {
         let mut v = self.gui_view.clone();
         f(&mut v);
         self.apply_ops(&[], Some(&v))
@@ -820,7 +825,7 @@ mod tests {
         let mut d = ComboDoc::default();
         assert!(d.view().is_empty());
         assert_eq!(d.census(), [0; 3]);
-        assert!(*d.gui_view() == crate::gui_view::GuiView::default());
+        assert!(*d.gui_view() == lensbench_docedit::gui_view::GuiView::default());
         let want = serde_json::to_value(lensbench_docedit::doc_open::empty()).unwrap();
         assert_eq!(d.project_file(), want);
     }

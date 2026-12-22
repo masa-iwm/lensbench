@@ -2,7 +2,7 @@
 //! 窓の編集は文書の操作と見え方で当てる（`Core::apply_doc_ops`・`apply_doc_view`）
 
 use super::*;
-use crate::gui_view::GuiView;
+use lensbench_docedit::gui_view::GuiView;
 use lensbench_project::doc_ops::DocOp;
 
 /// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`。状態だけの値の印も）
@@ -190,7 +190,7 @@ mod tests {
         let mut d = changed(&doc, |d| set_c2(d, 99.0));
         let (pa, pb) = (doc.truth(), d.truth());
         let rows = |p: &lensbench_project::Project| {
-            crate::doc_view::DocView::build(p, None, &GuiView::default())
+            lensbench_docedit::doc_view::DocView::build(p, None, &GuiView::default())
         };
         let (ra, rb) = (rows(&pa), rows(&pb));
         let t = web_time::Instant::now();

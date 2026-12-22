@@ -1,4 +1,4 @@
-//! serve の layout・load の返事から読む小さな部品
+//! serve の `layout`・`load` の返事の `blocks`（id のあるブロック・群が通る面の範囲）と点の並び
 
 use serde_json::Value;
 
@@ -49,7 +49,7 @@ pub fn pts(v: &Value) -> Vec<[f64; 2]> {
         .unwrap_or_default()
 }
 
-/// 要素ごとの面の範囲（[`super::LayoutData::spans_for`]）。blocks は serve の `blocks`、stop は絞りの面（表の行から
+/// 要素ごとの面の範囲（[`crate::layout::LayoutData::spans_for`]）。blocks は serve の `blocks`、stop は絞りの面（表の行から
 /// 引けるので、レイアウト図の結果を作らずに引ける）。範囲は前の要素より後の、往路の 1 続きの通り（光束の `turn` で
 /// 玉の中で折り返すと、折り返す面まで）
 pub fn spans_in(
@@ -75,3 +75,7 @@ pub fn spans_in(
     };
     ids.iter().map(&mut span).collect()
 }
+
+#[cfg(test)]
+#[path = "blocks_tests.rs"]
+mod tests;

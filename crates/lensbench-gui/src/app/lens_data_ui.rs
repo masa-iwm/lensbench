@@ -544,7 +544,7 @@ fn face_now(
 
 /// 群 g を解除すると消える役割・移動（状態の移動も。状態の並び states から数える）
 fn group_settings(
-    g: &crate::doc_view::DocGroup,
+    g: &lensbench_docedit::doc_view::DocGroup,
     states: &[lensbench_project::State],
 ) -> Option<String> {
     let mut v: Vec<String> = Vec::new();

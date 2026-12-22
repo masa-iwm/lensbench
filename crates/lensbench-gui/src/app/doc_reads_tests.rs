@@ -34,7 +34,7 @@ fn systems() -> Vec<(String, Project)> {
 /// 表の編集 e を文書 p に当てる（当てられなければそのまま）
 fn edit(p: &mut Project, e: McEdit) {
     let view = crate::state_table::View::default();
-    let gv = crate::gui_view::GuiView::default();
+    let gv = lensbench_docedit::gui_view::GuiView::default();
     let read = McDoc::of(p, None, &gv.sys_own);
     if let Some(Ok((ops, _))) = e.ops(p, &read, &gv, &view, &|_| None) {
         if let Ok(q) = lensbench_project::doc_ops::apply(p, &ops) {
@@ -104,7 +104,7 @@ fn docs() -> Vec<(String, ComboDoc)> {
                 .chain(p.states.iter().map(|s| Some(s.name.clone())))
                 .collect();
             for st in states {
-                let mut view = crate::gui_view::GuiView::default();
+                let mut view = lensbench_docedit::gui_view::GuiView::default();
                 view.state.clone_from(&st);
                 let mut d = ComboDoc::default();
                 if d.put_mark(DocMark {

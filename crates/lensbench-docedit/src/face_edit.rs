@@ -58,14 +58,14 @@ impl FaceMap {
 #[derive(Debug, Clone, Default)]
 pub struct FaceMap {
     pub rows: Vec<FaceAt>,
-    /// 経路に沿った要素ごとの往路の面の範囲（[`crate::elem::spans_in`]）
+    /// 経路に沿った要素ごとの往路の面の範囲（lensbench-draw の `blocks::spans_in`）
     pub spans: Vec<Option<[usize; 2]>>,
     /// 要素のブロックの id
     pub ids: Vec<String>,
     /// serve の `blocks` の往路・復路の範囲
     pub fwd: Vec<(String, Vec<[usize; 2]>)>,
     pub back: Vec<(String, Vec<[usize; 2]>)>,
-    /// 光束の `turn` で折り返しながらたどった面: [系の面, 要素の面の番号]（[`crate::elem::block_turned`]）
+    /// 光束の `turn` で折り返しながらたどった面: [系の面, 要素の面の番号]（同じく `block_turned`）
     pub turned: Vec<(String, Vec<[usize; 2]>)>,
 }
 

@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn read_only(
     rows: &[lens_data::Row],
     spans: &[Option<[usize; 2]>],
-    view: &crate::doc_view::DocView,
+    view: &lensbench_docedit::doc_view::DocView,
     lead: bool,
     j: usize,
     col: lens_data::Col,
@@ -43,7 +43,7 @@ pub(super) fn read_only(
 }
 
 /// 要素 k の後の間隔を変えられない理由（位置ごとのロック）
-pub(super) fn gap_fixed(view: &crate::doc_view::DocView, k: usize) -> Option<String> {
+pub(super) fn gap_fixed(view: &lensbench_docedit::doc_view::DocView, k: usize) -> Option<String> {
     (view.fixed(k))
         .then(|| tr("The gap after an element locked with its position cannot change").into())
 }
@@ -88,7 +88,7 @@ pub(super) fn override_fields(col: lens_data::Col) -> &'static [&'static str] {
 pub(super) fn solved_gaps(
     rows: &[lens_data::Row],
     spans: &[Option<[usize; 2]>],
-    view: &crate::doc_view::DocView,
+    view: &lensbench_docedit::doc_view::DocView,
     lead: bool,
 ) -> Vec<combo::SolvedGap> {
     let at = |gap: usize, j: usize| {

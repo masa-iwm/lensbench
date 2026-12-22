@@ -136,7 +136,7 @@ pub(crate) fn air_names(
 /// 変わる動きは候補に出さない（当てるときに断る値）。要素は名前の順、群は木の順（groups）
 pub(crate) fn doc_moves(
     t: &lensbench_project::Project,
-    groups: &[crate::doc_view::DocGroup],
+    groups: &[lensbench_docedit::doc_view::DocGroup],
     units: &[String],
 ) -> Vec<(String, bool, bool)> {
     use lensbench_project::Block;

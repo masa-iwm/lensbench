@@ -177,7 +177,7 @@ impl App {
                 if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
                     let typed = d.take_typed();
                     let (_, v) = d.take_first();
-                    self.c.d.layout_data = Some(combo::LayoutData::from_answer(v, typed));
+                    self.c.d.layout_data = Some(combo::LayoutAnswer::new(v, typed));
                 }
                 continue;
             }

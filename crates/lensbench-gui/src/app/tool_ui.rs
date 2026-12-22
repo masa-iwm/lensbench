@@ -691,7 +691,7 @@ impl Core {
     pub(super) fn apply_doc_view(
         &mut self,
         ops: &[lensbench_project::doc_ops::DocOp],
-        v: crate::gui_view::GuiView,
+        v: lensbench_docedit::gui_view::GuiView,
     ) -> Result<(), String> {
         let same = v == *self.d.doc.gui_view();
         if ops.is_empty() && same {

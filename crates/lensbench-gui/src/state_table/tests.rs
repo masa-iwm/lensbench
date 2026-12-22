@@ -2,7 +2,7 @@
 //! [`McEdit`] を文書の操作と見え方にして当て、表の読み口 [`McDoc`] で読む
 
 use super::*;
-use crate::gui_view::GuiView;
+use lensbench_docedit::gui_view::GuiView;
 use lensbench_project::Project;
 
 /// 平行平板の要素（厚さ 3 mm）

@@ -11,7 +11,7 @@ fn face_edits(
 ) -> Vec<(usize, String, serde_json::Value)> {
     use lensbench_docedit::block_read::BlockRead;
     // 状態を当てたブロック（表・欄が読む行）
-    let v = crate::doc_view::DocView::build(p, n, &Default::default());
+    let v = lensbench_docedit::doc_view::DocView::build(p, n, &Default::default());
     let Some(k) = v.ids().iter().position(|x| x == id) else {
         return Vec::new();
     };

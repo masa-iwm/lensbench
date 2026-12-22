@@ -31,7 +31,7 @@ fn undo_steps_restore_each_document() {
         |p| p.set_reversed(!p.reversed()),
     ];
     // 見え方を f で変える
-    fn view(d: &mut ComboDoc, f: impl FnOnce(&mut crate::gui_view::GuiView)) {
+    fn view(d: &mut ComboDoc, f: impl FnOnce(&mut lensbench_docedit::gui_view::GuiView)) {
         let mut v = d.gui_view().clone();
         f(&mut v);
         d.apply_ops(&[], Some(&v)).unwrap();

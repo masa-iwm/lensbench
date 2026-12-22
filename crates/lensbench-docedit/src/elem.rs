@@ -12,8 +12,6 @@ use std::collections::BTreeMap;
 use crate::i18n::tr;
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-pub use layout_json::pts;
-pub use layout_json::{block_back_spans, block_spans, block_turned, spans_in};
 mod access;
 /// 要素のブロックを読み書きする口（[`lensbench_project::Block`] のトレイト）をまとめて入れる
 pub mod prelude {
@@ -48,8 +46,6 @@ mod element;
 pub mod end_face;
 mod finishes;
 pub mod join;
-#[doc(hidden)]
-pub mod layout_json;
 pub mod mech;
 mod mirror;
 mod prism;

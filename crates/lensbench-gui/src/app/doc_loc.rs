@@ -20,7 +20,8 @@ pub(super) struct DocLoc {
     pub(super) built_key: Option<super::follow::DocKey>,
     /// 組んだプロジェクト（型で読み直した形）とそのときの見え方（新しい順、[`MADE_MAX`] まで）。serve の段から
     /// 戻った・追った文書が前に組んだものなら、その見え方に戻す
-    pub(super) made: std::collections::VecDeque<(super::follow::DocKey, crate::gui_view::GuiView)>,
+    pub(super) made:
+        std::collections::VecDeque<(super::follow::DocKey, lensbench_docedit::gui_view::GuiView)>,
     /// 最後に系を作った文書（今の文書と違えば作り直す）
     pub(super) built_combo: crate::combo_doc::Snap,
     /// 最後に保存した・開いた文書（今の文書と違えば未保存の変更あり）
@@ -36,7 +37,7 @@ impl DocLoc {
         &mut self,
         project: &Value,
         key: Option<super::follow::DocKey>,
-        view: &crate::gui_view::GuiView,
+        view: &lensbench_docedit::gui_view::GuiView,
     ) {
         let Some(k) = key.or_else(|| super::follow::norm(project)) else {
             self.built_key = None;

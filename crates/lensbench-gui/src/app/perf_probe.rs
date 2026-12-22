@@ -311,7 +311,7 @@ impl App {
             "hover": p.hover,
             "drag": p.drag,
             "plane": format!("{:?}", c.d.ses.view_plane),
-            "triangles": c.d.layout_data.as_ref().and_then(|d| d.d3.as_ref()).map(|s| s.meshes.iter().map(|m| m.tris.len()).sum::<usize>()),
+            "triangles": c.d.layout_data.as_ref().and_then(|d| d.data.d3.as_ref()).map(|s| s.meshes.iter().map(|m| m.tris.len()).sum::<usize>()),
             "edit": {
                 "apply_ms": p.applies.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),

@@ -196,7 +196,7 @@ pub(crate) fn state_combo(
     ui: &mut Ui,
     salt: &str,
     p: &Project,
-    v: &crate::gui_view::GuiView,
+    v: &lensbench_docedit::gui_view::GuiView,
 ) -> (egui::Response, Option<FigAct>) {
     let mut act = None;
     let r = egui::ComboBox::from_id_salt(salt)

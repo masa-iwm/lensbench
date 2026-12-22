@@ -995,7 +995,7 @@ mod tests {
 
     /// 文書の行 k の要素と後の空気
     fn elem_at(q: &lensbench_project::Project, k: usize) -> (Block, Option<f64>) {
-        let rows = crate::doc_view::DocView::build(q, None, &Default::default());
+        let rows = lensbench_docedit::doc_view::DocView::build(q, None, &Default::default());
         let id = &rows.ids()[k];
         (
             lensbench_docedit::doc_edit::pick_in(q, id).unwrap(),

@@ -91,7 +91,7 @@ struct Choices {
     mechs: Vec<String>,
 }
 
-/// 組合せの仕上げの一覧と選べる対象（組合せの版ごとに 1 度だけ作る、[`crate::doc_view::ViewCache::finishes`]）。
+/// 組合せの仕上げの一覧と選べる対象（組合せの版ごとに 1 度だけ作る、[`crate::view_cache::ViewCache::finishes`]）。
 /// 一覧は要素のブロック・機構部品を全部読んで集めるので、毎画面は作らない
 pub(crate) struct FinishView {
     now: Result<Vec<FinishSpec>, String>,
@@ -576,7 +576,7 @@ mod view_tests {
     #[test]
     fn finish_view_is_built_once_per_revision() {
         let c = super::tests::one_lens();
-        let views = crate::doc_view::ViewCache::default();
+        let views = crate::view_cache::ViewCache::default();
         views.set_rev(1);
         let a = views.finishes(&c);
         assert!(std::rc::Rc::ptr_eq(&a, &views.finishes(&c)));
