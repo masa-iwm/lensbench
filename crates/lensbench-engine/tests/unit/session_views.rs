@@ -102,3 +102,31 @@ fn history_needs_its_keys() {
     .unwrap();
     assert_eq!((h.undo, h.undo_list.len()), (1, 1));
 }
+
+/// 断面図と 3D の答えの `units` は同じ（3D にも、読込で作った名前かの `auto` と動きが入る）
+#[test]
+fn layout_units_are_the_same_in_every_plane() {
+    use lensbench_engine::session::{Files, Scope, Session};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let s = Session::with_scope(
+        Files::Any,
+        Scope {
+            glass_dirs: Some(vec![root.join("tests/glass")]),
+            ..Default::default()
+        },
+    );
+    let load = json!({ "file": root.join("examples/projects/P5_triplet_blocks.json") });
+    s.call("load", &load, Some(1)).unwrap();
+    let units = |plane: &str| {
+        let v = s
+            .call("layout", &json!({ "plane": plane }), Some(1))
+            .unwrap();
+        v["units"].clone()
+    };
+    let d3 = units("3d");
+    let a = d3.as_array().unwrap();
+    assert!(a.iter().any(|u| u["auto"] == json!(true)), "{d3}");
+    assert!(a.iter().all(|u| u["motion"].is_array()), "{d3}");
+    assert_eq!(d3, units("yz"));
+    assert_eq!(d3, units("xz"));
+}

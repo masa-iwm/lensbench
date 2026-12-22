@@ -93,15 +93,10 @@ impl Layout3d {
         let surfaces: Vec<Value> = (0..s.surfaces.len())
             .map(|j| json!({ "vertex": fr.surf[j].map(|f| f.o), "stop": j == s.stop() }))
             .collect();
-        let units: Vec<Value> = s
-            .units
-            .iter()
-            .map(|u| json!({ "name": u.name, "spans": u.spans }))
-            .collect();
         Layout3d {
             meshes,
             rays,
-            rest: json!({ "surfaces": surfaces, "units": units, "configs": sc.configs, "plane": "3d" }),
+            rest: json!({ "surfaces": surfaces, "units": super::layout::units_json(s), "configs": sc.configs, "plane": "3d" }),
         }
     }
 

@@ -453,6 +453,14 @@ fn view_json(s: &System, sc: &lensbench_export::scene::Scene, r: &LayoutReq) -> 
     v
 }
 
+/// 図の答えの `units`: レンズ・群の名前と面の範囲、動き、名前が自動か（断面図と 3D で同じ）
+pub(super) fn units_json(s: &System) -> Vec<Value> {
+    s.units
+        .iter()
+        .map(|u| json!({ "name": u.name, "spans": u.spans, "motion": u.motion, "shift": u.shift, "auto": u.auto }))
+        .collect()
+}
+
 /// 場面を GUI の断面図の JSON に（座標は [z, y]、xz 面なら [z, x]）
 fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> Value {
     use lensbench_export::scene;
@@ -539,13 +547,8 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
         .iter()
         .map(|q| json!({ "surface": q.surf, "out": q.out, "pt": pr(q.p) }))
         .collect();
-    let units: Vec<Value> = s
-        .units
-        .iter()
-        .map(|u| json!({ "name": u.name, "spans": u.spans, "motion": u.motion, "shift": u.shift, "auto": u.auto }))
-        .collect();
     json!({
-        "solids": solids, "plates": plates, "mechs": mechs, "rays": rays, "surfaces": surfaces, "units": units,
+        "solids": solids, "plates": plates, "mechs": mechs, "rays": rays, "surfaces": surfaces, "units": units_json(s),
         "configs": sc.configs, "plane": if xz { "xz" } else { "yz" }, "ports": ports,
     })
 }
