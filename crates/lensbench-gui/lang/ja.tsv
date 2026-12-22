@@ -1369,6 +1369,7 @@ Undone	元に戻した
 Redone	やり直した
 Nothing to undo	元に戻す変更がありません
 Nothing to redo	やり直す変更がありません
+The edits made while waiting don't fit the undone system, so they were kept as they are	待つ間の編集が戻した後のシステムに合わないため、元に戻さずに編集を残しました
 Change {} elements	{} 個の要素を変える
 Redo up to	ここまでやり直す
 Undo up to	ここまで元に戻す

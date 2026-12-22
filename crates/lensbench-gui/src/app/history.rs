@@ -21,6 +21,11 @@ pub(super) struct ComboHist {
     hist: History<Undo, Step>,
     /// 読みに出して返事を待っている段（[`Self::land`] で serve の段か [`Self::hist`] になる）
     flight: Option<Flight>,
+    /// 最後に組んだ文書より新しい段の数（組んだ後に積んだ段は、その読み込みには入らない）。組んだ文書より前に戻って
+    /// いれば None（組んだファイルはもう今の段の途中に無い）
+    newer: Option<usize>,
+    /// 元に戻す・やり直すを待たせてから（[`Doc::pending_undo`]）積んだ段の数。待たせた分は、これより前の段に当てる
+    later: usize,
     /// serve の段より前の段（serve に初めて読む前の変更。serve の段が尽きたらここで戻す）
     base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
@@ -50,6 +55,15 @@ struct Flight {
     step: Option<String>,
     /// serve の段を残す読み方（段に積む・段をそのまま）
     push: bool,
+    /// 読むファイル（返事が来るまで書き直さない、[`Core::build_combo_with`]）
+    file: PathBuf,
+}
+
+/// 元に戻す・やり直すを待つ間にした編集の 1 段（[`ComboHist::peel`]・[`ComboHist::replay`]）
+struct Later {
+    before: Side,
+    after: Side,
+    what: Step,
 }
 
 /// from の元に戻す段を、to の元に戻す段の後ろに移す（どちらのやり直す段もそのまま）
@@ -382,6 +396,27 @@ impl ComboHist {
         self.sent.drain(..over);
         let undo = Undo::between(&last, cur);
         self.hist.record(undo, what);
+        self.later += 1;
+        self.shifted(false, 1);
+    }
+
+    /// 手元の段を n 段戻した（back）・積んだ: [`Self::newer`] を合わせる
+    fn shifted(&mut self, back: bool, n: usize) {
+        self.newer = match self.newer {
+            Some(k) if back => k.checked_sub(n),
+            Some(k) => Some(k + n),
+            None => None,
+        };
+    }
+
+    /// 今の文書を組んだ
+    pub(super) fn built(&mut self) {
+        self.newer = Some(0);
+    }
+
+    /// 最後に組んだファイルを読んでよいか（組んだ後に、その文書より前へ戻っていない）
+    pub(super) fn can_read_built(&self) -> bool {
+        self.newer.is_some()
     }
 
     /// 今の文書を落ち着いた文書にする（段にしない）
@@ -449,6 +484,7 @@ impl ComboHist {
         self.commit(doc);
         let r = walk(&mut self.hist, doc, back, n);
         if r.0 > 0 {
+            self.shifted(back, r.0);
             self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
             self.settle(doc);
             self.last_at.set(None);
@@ -467,6 +503,7 @@ impl ComboHist {
         if r.0 > 0 {
             self.serve_keep = false;
             self.serve_step = None;
+            self.newer = None;
             self.settle(doc);
             self.last_at.set(None);
         }
@@ -475,14 +512,107 @@ impl ComboHist {
 
     /// 組合せを serve に読みに出した: まだ積んでいない段の行き先は返事で決まる（[`Self::land`]）。push は serve の
     /// 段を残す読み方（段に積む・段をそのまま）
-    pub(super) fn sent_to_serve(&mut self, push: bool) {
+    pub(super) fn sent_to_serve(&mut self, push: bool, file: &Path) {
         let mut steps = History::default();
         pour(&mut self.hist, &mut steps);
+        // 組んだ後に積んだ段は手元に残す
+        let newer: Vec<_> = (0..self.newer.unwrap_or(0))
+            .map_while(|_| steps.pop(true))
+            .collect();
+        for x in newer.into_iter().rev() {
+            self.hist.pass(false, x);
+        }
         self.flight = Some(Flight {
             steps,
-            step: self.serve_step.take(),
+            step: self.sent_step(),
             push,
+            file: file.to_path_buf(),
         });
+        // 残した段は次に組んだときに積む
+        self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
+    }
+
+    /// 最後に組んだ文書を読むときに serve の段に積む名前（組んだ後に積んだ段は除く。無ければ段をそのまま）
+    pub(super) fn sent_step(&self) -> Option<String> {
+        match self.newer {
+            Some(k) if k > 0 => {
+                let x = self.hist.labels(true).nth(k);
+                x.map(|s| s.title.clone())
+            }
+            _ => self.serve_step.clone(),
+        }
+    }
+
+    /// 読みに出して返事を待っているファイル
+    pub(super) fn reading(&self) -> Option<&Path> {
+        self.flight.as_ref().map(|f| f.file.as_path())
+    }
+
+    /// 新しい方の n 段の編集を文書 doc から外す（古い順に返す）。[`Self::replay`] と組で使う
+    fn peel(&mut self, doc: &mut crate::combo_doc::ComboDoc, n: usize) -> Vec<Later> {
+        let mut out = Vec::new();
+        for _ in 0..n {
+            let Some((mut x, what)) = self.hist.pop(true) else {
+                break;
+            };
+            let after = Side::of(doc);
+            if x.apply(doc).is_err() {
+                self.hist.pass(false, (x, what));
+                break;
+            }
+            out.push(Later {
+                before: Side::of(doc),
+                after,
+                what,
+            });
+        }
+        out.reverse();
+        self.shifted(true, out.len());
+        if !out.is_empty() {
+            self.settle(doc);
+            self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
+        }
+        out
+    }
+
+    /// 外した編集を、元に戻した・やり直した文書 doc に当て直して積む。編集が変えた値だけを当てる（同じ項目の別の所に、
+    /// 戻した値が復活しないように。[`lensbench_docedit::undo_part::redo_part`]）。当たらない編集があれば（戻して無くなった要素を
+    /// 変えたなど）、編集の後の文書をそのまま残す 1 段にして false（元に戻すは当たらなかったことになる）
+    fn replay(&mut self, doc: &mut crate::combo_doc::ComboDoc, edits: Vec<Later>) -> bool {
+        self.later = 0;
+        let mut fits = true;
+        let last = edits.last().map(|e| (e.after.clone(), e.what.clone()));
+        for e in edits {
+            let prev = Side::of(doc);
+            let (a, b) = (&e.before.mark, &e.after.mark);
+            let view =
+                lensbench_docedit::gui_view::GuiView::redo_part(&a.view, &b.view, &prev.mark.view);
+            let now = &prev.mark.truth;
+            let done = lensbench_docedit::undo_part::redo_part(&a.truth, &b.truth, now)
+                .and_then(|p| lensbench_project::doc_ops::diff(now, &p).ok())
+                .is_some_and(|ops| doc.apply_ops(&ops, Some(&view)).is_ok());
+            let mut what = e.what;
+            if !done {
+                fits = false;
+                if let Some((side, w)) = last.clone() {
+                    what = w;
+                    // 開いていた文書の写しなので当たる
+                    let _ = side.put(doc);
+                }
+            }
+            if !prev.is(doc) {
+                let undo = Undo::between(&prev, &Side::of(doc));
+                self.serve_step = Some(what.title.clone());
+                self.hist.record(undo, what);
+                self.later += 1;
+                self.shifted(false, 1);
+            }
+            if !fits {
+                break;
+            }
+        }
+        self.settle(doc);
+        fits
     }
 
     /// 読みに出した組合せの返事が来た。読めた（ok）なら、段は serve の 1 段になったので消す（段を空から読んだなら、
@@ -573,6 +703,9 @@ impl Core {
         // 戻すときは serve の段を空から読むので、返事を待っている段も手元に。待たせた元に戻すはこの文書のもの
         self.d.combo_hist.land(false);
         self.d.pending_undo = None;
+        // 待っている読み込みはこの文書のもの
+        self.d.sys.loading = Default::default();
+        self.d.sys.loaded = Default::default();
         self.drop_kept(self.d.id);
         NewSnap {
             combo: {
@@ -806,6 +939,19 @@ impl Core {
     pub(super) fn undo(&mut self, back: bool, n: usize) {
         let n = n.max(1);
         if let Some((b, m)) = self.d.pending_undo {
+            self.d.combo_hist.commit(&mut self.d.doc);
+            let later = self.d.combo_hist.later;
+            if later > 0 {
+                // 待たせた後に編集した: 戻すのはその編集から。変えた後なので、やり直す段は無い（serve に送った後の編集は
+                // ここを通らず、送ったやり直しの返事に当て直す: 送ったものは取り消せない）
+                if back {
+                    self.step_local(true, n.min(later));
+                    self.d.combo_hist.later = later.saturating_sub(n);
+                } else {
+                    self.info(tr("Nothing to redo"));
+                }
+                return;
+            }
             // 前に押した分がまだ当たっていない: 同じ向きなら足し、逆向きなら差し引く
             self.d.pending_undo = match (b == back, m.cmp(&n)) {
                 (true, _) => Some((back, m + n)),
@@ -836,6 +982,7 @@ impl Core {
             self.busy_core()
         };
         if wait {
+            self.d.combo_hist.later = 0;
             self.d.pending_undo = Some((back, n));
             return 0;
         }
@@ -858,15 +1005,14 @@ impl Core {
         let k = [local, serve, base][usize::from(layer)];
         if layer == 1 {
             // 組み直しを読み終えてから送る（[`Core::send_undo`]）
+            self.d.combo_hist.later = 0;
             self.d.pending_undo = Some((back, n.min(k)));
             return 0;
         }
-        let (moved, err) = if layer == 0 {
-            if back {
-                self.d.serve_hist.cut_redo();
-            }
-            self.d.combo_hist.step(&mut self.d.doc, back, n.min(k))
-        } else {
+        if layer == 0 {
+            return self.step_local(back, n.min(k));
+        }
+        let r = {
             if back && !self.d.serve_hist.list(false).is_empty() {
                 // serve のやり直す段はここで無くなるので、その先の段もやり直せない
                 self.d.combo_hist.hist.clear_redo();
@@ -874,6 +1020,20 @@ impl Core {
             self.d.serve_hist.clear();
             self.d.combo_hist.step_base(&mut self.d.doc, back, n.min(k))
         };
+        self.stepped(back, r)
+    }
+
+    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す
+    fn step_local(&mut self, back: bool, n: usize) -> usize {
+        if back {
+            self.d.serve_hist.cut_redo();
+        }
+        let r = self.d.combo_hist.step(&mut self.d.doc, back, n);
+        self.stepped(back, r)
+    }
+
+    /// その場で動かした後: 組み直して知らせる。動かした段の数を返す
+    fn stepped(&mut self, back: bool, (moved, err): (usize, Option<String>)) -> usize {
         if let Some(e) = err {
             self.info(trf("Can't undo or redo this step: {}", &[&e]));
         }
@@ -902,18 +1062,43 @@ impl Core {
         if self.busy_core() {
             return;
         }
-        let local = back && !self.d.combo_hist.hist.is_empty(true);
+        self.d.combo_hist.commit(&mut self.d.doc);
+        // 待たせた後の編集は残し、その前の段を動かす
+        let later = self.d.combo_hist.later;
+        debug_assert!(later <= self.d.combo_hist.hist.len(true));
+        let local = back && self.d.combo_hist.hist.len(true) > later;
         if local || self.serve_list(back).is_empty() {
             // 読み込みが誤りになって手元に戻った段・serve の段より前になった段・手元のやり直す段
             self.d.pending_undo = None;
-            let moved = self.step_layer(back, n);
-            // 続けて押した分が層を越えるなら、残りは次の画面で（動かせなければやめる）
+            if later > 0 && !back {
+                // 変えた後なので、やり直す段は無い
+                self.info(tr("Nothing to redo"));
+                return;
+            }
+            let edits = self.d.combo_hist.peel(&mut self.d.doc, later);
+            let h = &self.d.combo_hist;
+            let moved = if edits.is_empty() || !h.hist.is_empty(true) || !h.base.is_empty(true) {
+                self.step_layer(back, n)
+            } else {
+                // 残りは文書を替えた段だけ: 編集した文書のまま
+                0
+            };
+            if !edits.is_empty() {
+                self.replay_later(edits);
+                if !self.s.auto_build {
+                    self.build_doc();
+                }
+            }
+            // 続けて押した分が層を越えるなら、残りも（動かせなければやめる）。組む前に続ける: 組むと、当て直した編集が
+            // serve の段になり、残りがそれを戻す
             if moved > 0 && moved < n {
                 self.d.pending_undo = Some((back, n - moved));
+                self.send_undo();
             }
             return;
         }
-        if self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc) {
+        // 待たせた後の編集があれば、serve の場はその前の文書のまま: 組み直す前に送り、編集は返事の後に当て直す
+        if later == 0 && (self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc)) {
             return;
         }
         let k = n.min(self.serve_list(back).len());
@@ -925,25 +1110,57 @@ impl Core {
     /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
     /// そのまま）
     pub(super) fn undone(&mut self, v: &Value, back: bool) {
+        // 返事を待つ間の編集（頼んだときは、手元の段は待たせた後の編集だけ）は、戻した文書に当て直す
+        self.d.combo_hist.commit(&mut self.d.doc);
+        let n = self.d.combo_hist.hist.len(true);
+        let edits = self.d.combo_hist.peel(&mut self.d.doc, n);
+        let moved = self.adopt_undone(v);
+        if !moved && edits.is_empty() {
+            return;
+        }
+        let fits = edits.is_empty() || self.replay_later(edits);
+        if fits && moved {
+            self.info(tr(if back { "Undone" } else { "Redone" }));
+        }
+        if self.d.pending_undo.is_some() {
+            // 続けて押した残りを先に（組むと、当て直した編集が serve の段になり、残りがそれを戻す）
+            self.send_undo();
+            if self.s.auto_build || self.d.pending_undo.is_some() {
+                return;
+            }
+        }
+        let p = self.d.doc.project();
+        self.build_combo(p);
+    }
+
+    /// 外した編集を当て直す（当たらず、元に戻すをやめたら知らせて false）
+    fn replay_later(&mut self, edits: Vec<Later>) -> bool {
+        let fits = self.d.combo_hist.replay(&mut self.d.doc, edits);
+        if !fits {
+            self.info(tr(
+                "The edits made while waiting don't fit the undone system, so they were kept as they are",
+            ));
+        }
+        fits
+    }
+
+    /// serve の undo・redo の返事の文書を今の文書にする（段にしない）。追えない文書なら変えずに false
+    fn adopt_undone(&mut self, v: &Value) -> bool {
         let Some(m) = self.doc_mark(&v["project"], false) else {
             // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
             self.info(tr(
                 "Undone through serve to a system that is not this combination; the window keeps the combination",
             ));
-            return;
+            return false;
         };
         // 戻した段の文書をそのまま正と組合せにする（段は文書の写しなので、差の操作にしない。組合せは前に作った
         // ものなので、作り直すと文書に出ない値（空気の id の残りなど）が変わる）
         if let Err(e) = self.d.doc.put_mark(m) {
             self.fail(e);
-            return;
+            return false;
         }
         self.d.combo_hist.adopt(&mut self.d.doc);
-        {
-            let p = self.d.doc.project();
-            self.build_combo(p);
-        }
-        self.info(tr(if back { "Undone" } else { "Redone" }));
+        true
     }
 }
 

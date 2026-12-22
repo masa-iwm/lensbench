@@ -50,8 +50,7 @@ pub(super) struct GapBase {
 /// 読み込んだ中身がどの文書のものか
 #[derive(Default)]
 pub(super) enum Loading {
-    /// 読み込みは無い、または待っている間に組合せのファイルを書き直したので、どの文書を読んだか決まらない（続けて
-    /// 読み直すので、それまで前の [`SysCopy::gaps`] を使う）
+    /// 読み込みは無い、または前の文書のもの
     #[default]
     Unknown,
     /// 組合せの文書

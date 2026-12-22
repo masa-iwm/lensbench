@@ -145,14 +145,45 @@ impl Drive {
 
     /// 要素 id の x の偏心を変えて組み直す（読める変更）
     fn shift(&mut self, id: &str, x: f64) {
+        self.shift_now(id, x);
+        self.settle();
+        assert!(!self.failed(), "{}", self.app().test_state());
+    }
+
+    /// 要素 id の x の偏心を変える（画面は進めない）
+    fn shift_now(&mut self, id: &str, x: f64) {
         let fields = serde_json::from_value(json!({ "decenter": [x, 0.0] })).unwrap();
         let op = lensbench_project::doc_ops::DocOp::SetBlock {
             block: id.into(),
             fields,
         };
         self.h.state_mut().c.apply_doc_ops(&[op]).unwrap();
-        self.settle();
-        assert!(!self.failed(), "{}", self.app().test_state());
+    }
+
+    /// 要素 id の x の偏心
+    fn x_of(&self, id: &str) -> f64 {
+        fn find(v: &serde_json::Value, id: &str) -> Option<f64> {
+            if v["id"] == id {
+                return Some(v["decenter"][0].as_f64().unwrap_or(0.0));
+            }
+            match v {
+                serde_json::Value::Array(a) => a.iter().find_map(|x| find(x, id)),
+                serde_json::Value::Object(o) => o.values().find_map(|x| find(x, id)),
+                _ => None,
+            }
+        }
+        find(&serde_json::to_value(self.doc().blocks).unwrap(), id).unwrap()
+    }
+
+    /// 元に戻すを頼む。sent なら serve に送った所まで進める（返事はまだ受け取らない）
+    fn ask_undo(&mut self, sent: bool) {
+        let c = &mut self.h.state_mut().c;
+        c.undo(true, 1);
+        assert!(c.d.pending_undo.is_some());
+        if sent {
+            c.send_undo();
+            assert!(c.d.pending_undo.is_none() && c.busy_core());
+        }
     }
 
     fn failed(&self) -> bool {
@@ -279,4 +310,222 @@ fn flow_undo_keys_mix_failed_and_loaded_edits() {
     assert!(!d.failed(), "{}", d.app().test_state());
     d.command(egui::Key::Y);
     assert_eq!(d.doc(), docs[2]);
+}
+
+/// 元に戻す返事を待つ間（送る前・送った後）の編集は消えず、戻した文書に当たる。その後も 1 回ずつ戻る
+#[test]
+fn flow_edits_made_while_undoing_are_kept() {
+    let mut d = Drive::quiet(
+        "edit while undoing",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let first = d.doc();
+    for sent in [false, true] {
+        d.shift("M1", 0.1);
+        d.ask_undo(sent);
+        d.shift_now("M2", 0.2);
+        d.settle();
+        assert_eq!((d.x_of("M1"), d.x_of("M2")), (0.0, 0.2), "sent {sent}");
+        d.command(egui::Key::Z);
+        assert!(d.doc() == first, "sent {sent}");
+        d.command(egui::Key::Y);
+        assert_eq!((d.x_of("M1"), d.x_of("M2")), (0.0, 0.2), "sent {sent}");
+        d.command(egui::Key::Z);
+        // 待たせた後の編集を先に戻す
+        d.shift("M1", 0.1);
+        d.ask_undo(sent);
+        d.shift_now("M2", 0.2);
+        d.h.state_mut().c.undo(true, 1);
+        assert_eq!(d.x_of("M2"), 0.0);
+        d.settle();
+        assert!(d.doc() == first, "sent {sent}");
+        assert!(!d.app().c.can_undo(true), "sent {sent}");
+    }
+    // 読み込みが誤りになって手元に戻る段でも
+    d.double("M1");
+    d.h.step();
+    d.h.state_mut().c.undo(true, 1);
+    d.shift_now("M2", 0.2);
+    d.settle();
+    d.shift_now("M2", 0.0);
+    d.settle();
+    assert!(d.doc() == first && !d.failed());
+}
+
+/// 待つ間の編集が、戻す変更と同じ項目の別の所（偏心の x と y、別の波長の重み）でも、戻した値は復活しない
+#[test]
+fn flow_edits_beside_an_undone_value_do_not_bring_it_back() {
+    use lensbench_project::doc_ops::DocOp;
+    // k 番目の値だけを変える（操作は項目を丸ごと置く）
+    let offset = |d: &mut Drive, k: usize, x: f64| {
+        let mut v = json!([d.x_of("M1"), 0.0]);
+        v[k] = json!(x);
+        let fields = serde_json::from_value(json!({ "decenter": v })).unwrap();
+        let block = "M1".into();
+        let op = DocOp::SetBlock { block, fields };
+        d.h.state_mut().c.apply_doc_ops(&[op]).unwrap();
+    };
+    let weight = |d: &mut Drive, k: usize, x: f64| {
+        let mut v = serde_json::to_value(d.doc()).unwrap()["wavelengths"].take();
+        v[2 * k]["weight"] = json!(x);
+        let fields = serde_json::from_value(json!({ "wavelengths": v })).unwrap();
+        let op = DocOp::SetProject { fields };
+        d.h.state_mut().c.apply_doc_ops(&[op]).unwrap();
+    };
+    type Edit<'a> = &'a dyn Fn(&mut Drive, usize, f64);
+    let cases: [(&str, Edit); 2] = [
+        ("examples/projects/P20_mach_zehnder.json", &offset),
+        (P5, &weight),
+    ];
+    for (file, edit) in cases {
+        let mut d = Drive::quiet("edit beside an undone value", open(file));
+        let first = d.doc();
+        edit(&mut d, 1, 0.2);
+        d.settle();
+        let want = d.doc();
+        d.command(egui::Key::Z);
+        assert!(d.doc() == first && want != first);
+        for sent in [false, true] {
+            edit(&mut d, 0, 0.1);
+            d.settle();
+            d.ask_undo(sent);
+            edit(&mut d, 1, 0.2);
+            d.settle();
+            assert!(d.doc() == want, "{file}, sent {sent}: the value is back");
+            assert!(!d.failed(), "{}", d.app().test_state());
+            d.command(egui::Key::Z);
+            assert!(d.doc() == first, "{file}, sent {sent}");
+        }
+    }
+}
+
+/// 待つ間の編集が、戻すと無くなる要素のものなら、元に戻さずに編集を残す
+#[test]
+fn flow_edits_of_an_undone_element_are_kept() {
+    let mut d = Drive::quiet("edit of an undone element", open(P5));
+    let first = d.doc();
+    let id = d.ids()[0].clone();
+    d.double(&id);
+    d.settle();
+    assert!(!d.failed(), "{}", d.app().test_state());
+    let new = d.ids()[1].clone();
+    d.ask_undo(true);
+    d.shift_now(&new, 0.2);
+    let edited = d.doc();
+    d.settle();
+    assert!(d.doc() == edited, "the edit is lost");
+    d.command(egui::Key::Z);
+    assert!(d.doc() == first);
+    d.command(egui::Key::Y);
+    assert!(d.doc() == edited);
+}
+
+/// 読み込みを頼んだ後、読まれる前に次の編集をしても、1 回ずつ戻る（前の段に後の編集が入らない）
+#[test]
+fn flow_quick_edits_undo_one_by_one() {
+    let mut d = Drive::quiet(
+        "quick edits",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let first = d.doc();
+    let build = |d: &mut Drive| {
+        let c = &mut d.h.state_mut().c;
+        c.d.combo_hist.commit(&mut c.d.doc);
+        c.build_doc();
+        assert!(c.busy_core());
+    };
+    // 書くファイルが替わっても、選択・開いた系は同じ
+    d.select_element("M1");
+    let sel = format!("{:?}", d.app().c.d.p.sel);
+    d.shift_now("M1", 0.1);
+    build(&mut d);
+    d.shift_now("M2", 0.2);
+    build(&mut d);
+    let both = d.doc();
+    d.settle();
+    assert_eq!(format!("{:?}", d.app().c.d.p.sel), sel);
+    for _ in 0..2 {
+        assert!(d.doc() == both);
+        d.command(egui::Key::Z);
+        assert_eq!((d.x_of("M1"), d.x_of("M2")), (0.1, 0.0));
+        d.command(egui::Key::Z);
+        assert!(d.doc() == first);
+        d.command(egui::Key::Y);
+        d.command(egui::Key::Y);
+    }
+}
+
+/// 組んで読み込みを待たせた後に積んだ段は、その読み込みの段に入らない（読んだ文書と段が食い違うと、やり直す段が
+/// 別の文書に当たる）
+#[test]
+fn flow_steps_newer_than_the_build_stay() {
+    let mut d = Drive::quiet(
+        "steps after the build",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let mut docs = vec![d.doc()];
+    for (k, x) in [0.1, 0.2, 0.3].into_iter().enumerate() {
+        d.shift_now(["M1", "M2", "M1"][k], x);
+        let c = &mut d.h.state_mut().c;
+        c.d.combo_hist.commit(&mut c.d.doc);
+        // 3 つ目は組まない
+        if k < 2 {
+            c.build_doc();
+        }
+        docs.push(d.doc());
+    }
+    // 1 つ目の返事が来て、2 つ目のファイルを読みに出すまで（今の文書はまだ組まない）
+    let c = &mut d.h.state_mut().c;
+    assert!(c.d.load_stale);
+    c.d.combo_hist.land(true);
+    let p = c.d.loc.combo_path.clone().unwrap();
+    c.open(&p);
+    c.d.load_stale = false;
+    d.settle();
+    for _ in 0..2 {
+        assert!(d.doc() == docs[3]);
+        for k in (0..3).rev() {
+            d.command(egui::Key::Z);
+            assert!(d.doc() == docs[k], "back to {k}");
+        }
+        for x in &docs[1..] {
+            d.command(egui::Key::Y);
+            assert!(d.doc() == *x);
+        }
+    }
+}
+
+/// 待つ間に続けて押した Ctrl+Z が層を越えても、その後の編集は残り、その前の段だけが戻る
+#[test]
+fn flow_edit_after_undos_across_layers_is_kept() {
+    let mut d = Drive::quiet(
+        "undo across layers",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let first = d.doc();
+    for sent in [false, true] {
+        // 組む前に新規にして戻すと、その段は serve の段より前になる
+        d.shift_now("M1", 0.1);
+        {
+            let c = &mut d.h.state_mut().c;
+            c.d.combo_hist.commit(&mut c.d.doc);
+            c.new_system();
+        }
+        d.settle();
+        d.command(egui::Key::Z);
+        assert_eq!(d.x_of("M1"), 0.1);
+        d.shift("M1", 0.2);
+        d.ask_undo(false);
+        d.h.state_mut().c.undo(true, 1);
+        if sent {
+            let c = &mut d.h.state_mut().c;
+            c.send_undo();
+            assert!(c.busy_core() && c.d.pending_undo.is_some());
+        }
+        d.shift_now("M2", 0.3);
+        d.settle();
+        assert_eq!((d.x_of("M1"), d.x_of("M2")), (0.0, 0.3), "sent {sent}");
+        d.command(egui::Key::Z);
+        assert!(d.doc() == first, "sent {sent}");
+    }
 }

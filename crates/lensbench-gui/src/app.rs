@@ -723,18 +723,19 @@ impl Core {
                 }
             })
             .collect();
-        let path = dir.join(format!(
-            "{}.json",
-            if name.is_empty() {
-                "combo".into()
-            } else {
-                name
-            }
-        ));
+        let name = if name.is_empty() {
+            "combo".into()
+        } else {
+            name
+        };
+        let mut path = dir.join(format!("{name}.json"));
+        // 返事を待っている読み込みのファイルは書き直さない（まだ読んでいなければ、後の編集まで前の段に入る）
+        if self.d.combo_hist.reading() == Some(&*path) {
+            path = dir.join(format!("{name}~.json"));
+        }
         // 失敗しても同じ組合せを毎フレーム書き直さない
         self.d.loc.built_combo = Snap::of(&self.d.doc);
-        // 前に頼んだ読み込みが、書き直した中身を読むかもしれない
-        self.d.sys.loading = Default::default();
+        self.d.combo_hist.built();
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -749,6 +750,10 @@ impl Core {
             Ok(()) => {
                 self.d.loc.remember_or(&project, key, self.d.doc.gui_view());
                 self.d.loc.built = Some(project);
+                if self.serve_doc() {
+                    // 読み込んである系は同じ組合せ（書くファイルが替わるだけ）
+                    self.d.loc.file = Some(path.clone());
+                }
                 self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
                 self.draft_call(
@@ -761,6 +766,7 @@ impl Core {
                 if self.busy_core() {
                     self.d.load_stale = true;
                 } else {
+                    self.d.load_stale = false;
                     self.drop_queued();
                     self.open(&path);
                 }
@@ -890,7 +896,11 @@ impl Core {
 
     /// 系を読んだ（開いた・読み直した・それを戻した）後: ファイル名・概要を置き、面の表・解析を読み直す
     fn on_loaded(&mut self, v: Value) {
-        let new_file = v["file"].as_str().map(PathBuf::from);
+        // 今の組合せなら、返事を待つ間に書くファイルが替わっていても同じ系
+        let new_file = match &self.d.sys.loaded {
+            sys_copy::Loading::Combo(..) => self.d.loc.combo_path.clone(),
+            _ => v["file"].as_str().map(PathBuf::from),
+        };
         if new_file != self.d.loc.file {
             // 別の系: 前との差は出さない
             for r in self.d.results.values_mut() {
@@ -999,7 +1009,9 @@ impl Core {
     pub(super) fn auto_build(&mut self) {
         if self.d.load_stale && !self.busy_core() {
             self.d.load_stale = false;
-            if let Some(p) = self.d.loc.combo_path.clone() {
+            // 組んだ後に前へ戻ったなら、そのファイルは読まずに今の文書を組む（下）
+            let read = !self.s.auto_build || self.d.combo_hist.can_read_built();
+            if let Some(p) = self.d.loc.combo_path.clone().filter(|_| read) {
                 self.drop_queued();
                 self.open(&p);
             }

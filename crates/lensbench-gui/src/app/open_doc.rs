@@ -155,7 +155,7 @@ impl Core {
         if self.d.loc.combo_path.as_deref() == Some(p) && self.d.loc.built_combo.get().is_some() {
             self.d
                 .combo_hist
-                .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear);
+                .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear, p);
             // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）
             if !std::mem::replace(&mut self.d.combo_hist.serve_keep, true) {
                 self.d.serve_hist.clear();
@@ -178,6 +178,7 @@ impl Core {
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
         let combo = self.d.loc.combo_path.as_deref() == Some(p);
+        let step = self.d.combo_hist.sent_step();
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
@@ -188,17 +189,12 @@ impl Core {
                 .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
-            history: match (
-                &self.d.combo_hist.serve_step,
-                combo && self.d.combo_hist.serve_keep,
-            ) {
+            history: match (&step, combo && self.d.combo_hist.serve_keep) {
                 (_, false) => lensbench_engine::LoadHistory::Clear,
                 (Some(_), true) => lensbench_engine::LoadHistory::Push,
                 (None, true) => lensbench_engine::LoadHistory::Keep,
             },
-            step: combo
-                .then(|| self.d.combo_hist.serve_step.clone())
-                .flatten(),
+            step: step.filter(|_| combo),
             ..Default::default()
         }
     }

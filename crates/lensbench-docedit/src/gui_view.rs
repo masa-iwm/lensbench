@@ -35,7 +35,39 @@ pub struct GuiView {
     pub sys_own: BTreeSet<String>,
 }
 
+/// 並びの a → b の変更を n に当てる: b の順で、n で無くなった物を除き、n で増えた物を後ろに
+fn redo_list<T: PartialEq + Clone>(a: &[T], b: &[T], n: &[T]) -> Vec<T> {
+    if a == b {
+        return n.to_vec();
+    }
+    let kept = b.iter().filter(|x| n.contains(x) || !a.contains(x));
+    let mut out: Vec<T> = kept.cloned().collect();
+    for x in n.iter().filter(|x| !a.contains(x)) {
+        if !out.contains(x) {
+            out.push(x.clone());
+        }
+    }
+    out
+}
+
 impl GuiView {
+    /// before から after への見え方の変更だけを、別の見え方 onto に当てたもの（[`crate::undo_part::redo_part`] の見え方の分）
+    pub fn redo_part(before: &GuiView, after: &GuiView, onto: &GuiView) -> GuiView {
+        let (a, b, n) = (before, after, onto);
+        let own = |v: &GuiView| v.sys_own.iter().cloned().collect::<Vec<_>>();
+        let shown = |v: &GuiView| (v.state.clone(), v.beam.clone());
+        let (state, beam) = shown(if shown(a) == shown(b) { n } else { b });
+        GuiView {
+            locked: redo_list(&a.locked, &b.locked, &n.locked),
+            lock_place: redo_list(&a.lock_place, &b.lock_place, &n.lock_place),
+            state,
+            beam,
+            mc_comments: redo_list(&a.mc_comments, &b.mc_comments, &n.mc_comments),
+            mc_order: redo_list(&a.mc_order, &b.mc_order, &n.mc_order),
+            sys_own: redo_list(&own(a), &own(b), &own(n)).into_iter().collect(),
+        }
+    }
+
     /// 状態を選ぶ（None は基本）。光束の選びは外れる
     pub fn set_state(&mut self, st: Option<String>) {
         self.state = st;

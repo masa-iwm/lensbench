@@ -36,4 +36,4 @@ pub mod sys_doc;
 pub mod sys_parts;
 pub mod sysset;
 pub mod tree;
-mod undo_part;
+pub mod undo_part;
