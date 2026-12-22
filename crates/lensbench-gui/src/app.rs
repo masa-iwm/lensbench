@@ -71,6 +71,7 @@ mod test_state;
 mod tool_copy;
 mod tool_ui;
 mod tour_steps;
+mod tree_ui;
 #[cfg(test)]
 mod ui_tests;
 mod var_sys;

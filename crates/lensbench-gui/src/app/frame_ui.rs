@@ -339,7 +339,7 @@ fn away_windows(
     }
 }
 
-/// 区画のドック（結果の区画はボードの格子）。空なら足す一覧
+/// 区画の中身: パネルのドック（結果の区画はボードの格子）。構造の区画はその上に木
 fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &mut Viewer<'_>) {
     let rect = ui.available_rect_before_wrap();
     if ui.input(|i| i.pointer.any_pressed())
@@ -350,6 +350,19 @@ fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &m
     {
         st.last = Some(a);
     }
+    if a == Area::Structure {
+        // 上に構造の木、下に部品の検索（カタログ）のドック。境はドラッグで動かす
+        // 木の既定の高さは行の全部が入る分（閉じても変えない）で、区画の 4 割まで
+        let want = viewer.c.tree_height() / ui.available_height().max(1.0);
+        let (mut tree, mut rest) = crate::split::two(ui, "structure", (want.min(0.4), 0.4), 120.0);
+        viewer.c.tree_ui(&mut tree);
+        return tabs_ui(&mut rest, a, areas, viewer);
+    }
+    tabs_ui(ui, a, areas, viewer);
+}
+
+/// 区画のパネルのタブ。空なら足す一覧
+fn tabs_ui(ui: &mut Ui, a: Area, areas: &mut Areas, viewer: &mut Viewer<'_>) {
     viewer.area = Some(a);
     let Some(dock) = areas.dock_mut(a) else {
         return board_ui::board_ui(ui, areas, viewer);

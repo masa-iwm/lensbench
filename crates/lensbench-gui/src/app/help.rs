@@ -89,6 +89,16 @@ impl Core {
                             ("Esc", tr("Deselect")),
                         ],
                     ),
+                    (
+                        tr("Tree in the structure area"),
+                        vec![
+                            ("↑ ↓ / PageUp PageDown / Home End", tr("Move between rows (elements, groups, beams and parts are selected on the way)")),
+                            ("← →", tr("Collapse / open, or go to the parent / first child")),
+                            ("Enter", tr("Show the surfaces, compute the state or beam")),
+                            ("Ctrl+L / R / Delete / Esc", tr("Lock, reverse, remove, deselect as in the figure")),
+                            ("Shift+F10", tr("Right-click menu")),
+                        ],
+                    ),
                 ] {
                     ui.separator();
                     ui.strong(title);

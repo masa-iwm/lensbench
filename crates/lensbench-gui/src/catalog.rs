@@ -1197,6 +1197,9 @@ impl Browser {
         // 右に組合せ、左に一覧（狭ければ上に一覧、下に組合せ）
         let w = ui.available_width();
         let wide = w >= 640.0;
+        if !wide && ui.available_height() < combo_ui::STACK_H {
+            return self.lens_stack(ui, doc, w).or(self.pending.take());
+        }
         // 一覧の最低の高さは、低い区画ではパネルの高さの 6 割まで（下の組合せがパネルの外へ押し出されない）
         let low = (0.6 * ui.available_height()).max(0.0);
         let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160f32.min(low)));

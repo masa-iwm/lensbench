@@ -61,6 +61,8 @@ pub(crate) struct View {
     /// 選んだ要素（[`View::sel`]・[`View::set_sel`]）。文書の選択（`lensbench_docedit::selection`）を描く前に写したもので、
     /// 図・札・キーで選び直すと描いた後に呼ぶ側が選択へ書き戻す（`Core::sel_in`・`Core::sel_out`）
     sel: Option<usize>,
+    /// 選んだ群の要素（目立たせるだけ。描く前に写す）
+    pub group: Vec<usize>,
     /// 最後に描いた図が低い（[`figure::LOW_FIGURE`] 未満。寸法の数字は選んだ・指した要素だけなので案内を替える）
     low: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）
@@ -638,6 +640,13 @@ pub(crate) fn settings(
     view.save.take().map(Act::SaveToCatalog)
 }
 
+/// 右の設定の、選んだ群の欄（役割・移動）。変えたら編集
+pub(crate) fn group_settings(ui: &mut Ui, w: Win, id: &str) -> Option<BarEdit> {
+    let weak = theme::weak_text(ui.visuals());
+    ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, Some(&[id.to_string()])))
+        .inner
+}
+
 /// レイアウト図の AccessKit の名前（2D か 3D か）
 fn fig_name(d3: bool) -> &'static str {
     if d3 {
@@ -829,7 +838,7 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
 
 /// 行 k の要素を反転できる（要素の欄の読み方で文書から読む。R のキーを押したときだけ）。欄で書けないブロックは
 /// 窓の「反転」と同じく反転しない
-fn can_reverse(w: Win, k: usize) -> bool {
+pub(crate) fn can_reverse(w: Win, k: usize) -> bool {
     let id = w
         .rows
         .rows

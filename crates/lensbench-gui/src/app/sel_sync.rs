@@ -54,6 +54,12 @@ impl Core {
         p
     }
 
+    /// 名前だけが変わった物を追い、今の経路に無い要素・消えた物の選びを外す
+    pub(super) fn settle_selection(&mut self) {
+        let p = self.sel_path();
+        self.d.p.sel.resolve(&p.ids, &p.names);
+    }
+
     /// 選択をパネルへ写す（パネルを描く前）。今の経路に無い要素・無い機構部品の選択は外す
     pub(super) fn sel_in(&mut self, ctx: &egui::Context) -> SelShot {
         let p = self.sel_path();
@@ -64,18 +70,32 @@ impl Core {
         let row = s.face_row(&p.ids, &p.spans);
         let mech = s.mech().map(str::to_string);
         self.d.p.combo_view.show_sel(elem, lead, dim);
+        // 選んだ群: 図では群の要素（経路の上の）を目立たせる
+        let group = &mut self.d.p.combo_view.group;
+        group.clear();
+        if let Some(g) = self.d.p.sel.group() {
+            let rows = p.view.rows.iter().enumerate();
+            group.extend(
+                rows.filter(|(_, r)| r.groups.iter().any(|x| x == g))
+                    .map(|(k, _)| k),
+            );
+        }
         self.d.p.combo_view.hl_surf = row;
-        // 面の表の最上位のブロックの選び: 表のブロックのある要素を選んでいればその要素。表のブロックの無い要素（BS・
-        // 先頭の絞り）は面の行の印（`ld.hl`）で見せる。表で選んだ群（要素でないブロック）は残す。表で選び直したのは
+        // 面の表の最上位のブロックの選び: 表のブロックのある要素・群を選んでいればそのブロック。表のブロックの無い要素（BS・
+        // 先頭の絞り）は面の行の印（`ld.hl`）で見せる。要素でも群でもないブロックの選びは残す。表で選び直したのは
         // 表の知らせ（`lens_data::Act::Select`）で選択に入る
-        let block = (self.d.p.sel.elem())
+        let block = (self.d.p.sel.elem().or(self.d.p.sel.group()))
             .filter(|id| self.d.sys.ld_blocks.iter().any(|b| b.name == *id))
             .map(str::to_string);
         let ld = &mut self.d.p.ld;
         if ld.scope.is_empty() {
             match block {
                 Some(id) => ld.sel = Some(id),
-                None if ld.sel.as_ref().is_some_and(|n| p.ids.contains(n)) => ld.sel = None,
+                None if (ld.sel.as_ref())
+                    .is_some_and(|n| p.ids.contains(n) || p.names.groups.contains(n)) =>
+                {
+                    ld.sel = None
+                }
                 None => {}
             }
         }
@@ -154,6 +174,24 @@ impl Core {
         if self.d.doc.view().ids().contains(&id) {
             self.d.p.sel.set_pick(Pick::Element(id));
         }
+    }
+
+    /// 物 p を選んで右の設定に出す（構造の木から）。図で選んだときと同じく、別の物の面・機構部品の選びは外す
+    pub(super) fn choose(&mut self, p: Pick) {
+        let s = &mut self.d.p.sel;
+        s.choose(p);
+        if s.face().is_some_and(|f| f.elem.as_deref() != s.elem()) {
+            s.set_face(None);
+        }
+        s.set_mech(None);
+    }
+
+    /// 機構部品を選ぶ（構造の木から）。図で壁を押したときと同じく要素・面の選びは外し、カタログの欄をその行まで送る
+    pub(super) fn choose_mech(&mut self, ctx: &egui::Context, name: &str) {
+        let s = &mut self.d.p.sel;
+        s.clear();
+        s.set_mech(Some(name));
+        ctx.data_mut(|d| d.insert_temp(crate::combo::mech::scroll_id(), true));
     }
 
     /// 経路の上の番号 k の要素を選ぶ（通し確認の段・試験の筋書き）

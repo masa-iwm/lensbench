@@ -208,6 +208,7 @@ fn two_lenses_without_a_toolkit() {
         lead_stop: false,
         lead_sel: false,
         sel: Some(1),
+        also: &[],
         dim: None,
         hl_surf: None,
     };
@@ -324,6 +325,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         lead_stop: false,
         lead_sel: false,
         sel: None,
+        also: &[],
         dim: None,
         hl_surf: None,
     };

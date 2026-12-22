@@ -370,6 +370,11 @@ impl ComboDoc {
         self.views.get(&self.truth, &self.gui_view)
     }
 
+    /// 構造の木の行（版が前に作ったときと同じなら作り直さない）
+    pub(crate) fn tree(&self) -> std::rc::Rc<lensbench_docedit::tree::Tree> {
+        self.views.tree(&self.truth, &self.gui_view)
+    }
+
     /// 組合せの窓が読む文書（正・見え方と行 rows＝[`ComboDoc::view`]）
     pub(crate) fn win<'a>(&'a self, rows: &'a DocView) -> crate::combo::Win<'a> {
         crate::combo::Win {

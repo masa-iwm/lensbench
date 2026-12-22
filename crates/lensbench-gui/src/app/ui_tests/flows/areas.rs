@@ -8,6 +8,11 @@ impl Drive {
     /// 部品をダブルクリック
     pub(super) fn double_click(&mut self, label: &str) {
         let p = self.find(label, None).center();
+        self.double_click_at(p);
+    }
+
+    /// 位置 p をダブルクリック
+    pub(super) fn double_click_at(&mut self, p: egui::Pos2) {
         self.h.hover_at(p);
         // 前の押しから間を空ける（近いと 3 回目の押しに数えられてダブルクリックにならない）
         self.h.run_steps(40);

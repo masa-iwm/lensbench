@@ -97,6 +97,8 @@ pub struct Doc2<'a> {
     pub lead_sel: bool,
     /// 選んだ要素・寸法
     pub sel: Option<usize>,
+    /// 選んだ群の要素（要素と同じく縁を太く）
+    pub also: &'a [usize],
     pub dim: Option<usize>,
     /// 面の表で選んだ面
     pub hl_surf: Option<usize>,
@@ -319,8 +321,8 @@ pub struct Scene {
     pub lead_sel: bool,
     pub marks: Vec<Mark>,
     pub dims: Vec<Dim>,
-    /// 選んだ要素（縁を太く）
-    pub sel: Option<usize>,
+    /// 選んだ要素・群の要素（縁を太く）
+    pub sel: Vec<usize>,
     /// 要素ごとの画面の上の光軸の向き・真ん中
     pub axes: Vec<V2>,
     pub mids: Vec<Option<V2>>,
@@ -475,7 +477,7 @@ pub fn scene(
             vtx(sp[1]).map_or(front, |b| front + (b - front) / 2.0)
         };
         mids[k] = Some(pos);
-        let sel = doc.sel == Some(k);
+        let sel = doc.sel == Some(k) || doc.also.contains(&k);
         let r = (if e.kind == Kind::Aperture {
             e.ap_extent + 14.0 / s
         } else {
@@ -623,7 +625,7 @@ pub fn scene(
         lead_sel: doc.lead_stop && doc.lead_sel,
         marks,
         dims,
-        sel: doc.sel,
+        sel: doc.sel.iter().chain(doc.also).copied().collect(),
         axes,
         mids,
     }
@@ -864,7 +866,7 @@ pub fn paint<'a>(
             (st.accent.fade(0.75), 1.0)
         }
     };
-    let sel = |k: Option<usize>| k.is_some() && k == sc.sel;
+    let sel = |k: Option<usize>| k.is_some_and(|k| sc.sel.contains(&k));
     for c in &sc.cubes {
         let (oc, ow) = outline(sel(Some(c.k)));
         out.push(Prim::Convex(c.sq.clone(), st.glass, oc, ow));

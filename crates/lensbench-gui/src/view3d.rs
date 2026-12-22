@@ -41,6 +41,7 @@ pub(crate) fn show(
     configs: &[String],
     owner: &dyn Fn([usize; 2]) -> Option<usize>,
     sel: Option<usize>,
+    also: &[usize],
     mech_sel: Option<&str>,
     pick_mech: bool,
     accent: Color32,
@@ -106,6 +107,7 @@ pub(crate) fn show(
     let pick = d3::Pick {
         owner,
         sel,
+        also,
         mech_sel,
         pick_mech,
     };
@@ -298,6 +300,7 @@ mod tests {
                         &[],
                         &|_| Some(0),
                         None,
+                        &[],
                         Some("tube"),
                         pick_mech,
                         Color32::RED,

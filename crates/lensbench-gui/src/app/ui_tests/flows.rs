@@ -24,6 +24,7 @@ mod perf;
 mod report_order;
 mod selection;
 mod settings;
+mod structure;
 mod tables;
 
 /// 見本の系を開く引数（ガラスは試験のカタログ）
@@ -174,7 +175,17 @@ impl Drive {
             }
         }
         self.h.run_steps(3);
-        let v = self.rects(&f);
+        // 送りの途中の位置で押さない（低い一覧では送りが 4 フレーム目まで続き、隣の行を押した）
+        let mut v = self.rects(&f);
+        for _ in 0..20 {
+            self.h.run_steps(2);
+            let now = self.rects(&f);
+            let still = now.len() == v.len() && (now.iter().zip(&v)).all(|(a, b)| a.min == b.min);
+            v = now;
+            if still {
+                break;
+            }
+        }
         let r = *v
             .get(pick(&v).unwrap_or(i))
             .unwrap_or_else(|| panic!("[{}] {what} is gone after scrolling", self.flow));

@@ -46,21 +46,26 @@ pub struct Row {
 }
 
 impl Row {
-    /// ON か（ON/OFF を持たないブロックはいつも ON）
+    /// ON か（[`is_on`]）
     pub fn on(&self) -> bool {
-        match &self.block {
-            Block::Lens { place, .. }
-            | Block::Surfaces { place, .. }
-            | Block::Import { place, .. }
-            | Block::Splitter { place, .. }
-            | Block::Mirror { place, .. } => place.on,
-            _ => true,
-        }
+        is_on(&self.block)
     }
 
     /// 後ろの空気の厚さ（無ければ None）
     pub fn air_t(&self) -> Option<f64> {
         self.air.as_ref().map(|a| a.t)
+    }
+}
+
+/// ブロックが ON か（ON/OFF を持たないブロックはいつも ON）
+pub fn is_on(b: &Block) -> bool {
+    match b {
+        Block::Lens { place, .. }
+        | Block::Surfaces { place, .. }
+        | Block::Import { place, .. }
+        | Block::Splitter { place, .. }
+        | Block::Mirror { place, .. } => place.on,
+        _ => true,
     }
 }
 

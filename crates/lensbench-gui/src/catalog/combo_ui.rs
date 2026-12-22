@@ -3,7 +3,31 @@
 use super::*;
 use lensbench_docedit::sys_parts::SysParts;
 
+/// カタログのレンズの一覧（検索・絞り込み・品の操作・表の最低の行）に要る高さ
+const LOW_LIST_H: f32 = 340.0;
+/// 一覧と組合せを上下に分ける最低の高さ（一覧が 65 % で [`LOW_LIST_H`] を割らない）
+pub(super) const STACK_H: f32 = LOW_LIST_H / 0.65;
+
 impl Browser {
+    /// 一覧と組合せを上下に分けると表の行が残らない低い区画（構造の木の下など）: 一覧に要る高さを取り、組合せまで通して
+    /// 縦に送る。w はパネルの幅
+    pub(super) fn lens_stack(&mut self, ui: &mut Ui, doc: &ComboDoc, w: f32) -> Option<Action> {
+        egui::ScrollArea::vertical()
+            .id_salt("lens_stack")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(w);
+                let size = egui::vec2(ui.available_width(), LOW_LIST_H);
+                ui.allocate_ui(size, |ui| {
+                    ui.set_min_height(LOW_LIST_H);
+                    self.lens_list(ui, doc);
+                });
+                ui.separator();
+                self.combo_ui(ui, doc)
+            })
+            .inner
+    }
+
     pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
         let mut act = None;
         let mut edit = None;

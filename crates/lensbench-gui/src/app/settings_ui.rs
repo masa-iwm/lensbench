@@ -1,5 +1,5 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、光束・光源・結果のボードのカードならその欄、何も選ばなければ系の要約とシステムの設定
+//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカードならその欄、何も選ばなければ系の要約とシステムの設定
 
 use super::*;
 use lensbench_docedit::selection::Pick;
@@ -11,6 +11,8 @@ pub(crate) enum Shown {
     System,
     /// 要素・寸法・先頭の絞り（図・札で選んだ）
     Element,
+    /// 群
+    Group,
     /// 面（表で選んだ。系の面の番号）
     Surface(usize),
     /// 光束
@@ -45,6 +47,7 @@ impl Core {
             {
                 Shown::Surface(j)
             }
+            _ if s.group().is_some() => Shown::Group,
             _ if matches!(s.pick(), Pick::Beam(_)) => Shown::Beam,
             _ if matches!(s.pick(), Pick::Source(_)) => Shown::Source,
             _ if s.card().is_some() && self.d.p.board_ui.editing.is_some() => Shown::Card,
@@ -124,6 +127,13 @@ impl Core {
                     }
                     lensbench_gui_kit::widgets::scroll_gap(ui);
                 }
+                Shown::Group => {
+                    let rows = self.d.doc.view();
+                    let id = self.d.p.sel.group().unwrap_or_default();
+                    if let Some(e) = crate::combo::group_settings(ui, self.d.doc.win(&rows), id) {
+                        self.apply_fig(crate::combo::FigAct::Bar(e));
+                    }
+                }
                 Shown::Surface(_) => self.surface_settings_ui(ui),
                 Shown::Beam => self.beam_settings_ui(ui),
                 Shown::Source => self.source_settings_ui(ui),
@@ -134,6 +144,7 @@ impl Core {
     /// 選んだ要素・寸法・先頭の絞り・光束・光源の名前（右の設定の頭）
     fn picked_name(&self) -> String {
         match self.d.p.sel.pick() {
+            Pick::Group(n) => return trf("Group {}", &[n]),
             Pick::Beam(n) => return trf("Beam {}", &[n]),
             Pick::Source(n) => return trf("Light source {}", &[n]),
             Pick::Card(_) => {

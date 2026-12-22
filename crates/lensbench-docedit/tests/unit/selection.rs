@@ -171,3 +171,20 @@ fn beams_and_sources_follow_their_names() {
     s.follow(&n(&[], &["S1"]), &n(&[], &["laser"]));
     assert_eq!(s.pick(), &Pick::Source("laser".into()));
 }
+
+/// 群の選択: BS の口の先の群も名前に入り、群が無くなると外れる
+#[test]
+fn group_is_dropped_with_its_block() {
+    let p: lensbench_project::Project =
+        serde_json::from_str(include_str!("../data/bs_in_group.json")).unwrap();
+    let names = Names::of(&p);
+    assert!(!names.groups.is_empty());
+    let mut s = Selection::default();
+    let g = names.groups[0].clone();
+    s.choose(Pick::Group(g.clone()));
+    assert_eq!(s.group(), Some(g.as_str()));
+    assert_eq!(s.elem(), None);
+    assert!(!s.resolve(&[], &names));
+    assert!(s.resolve(&[], &Names::default()));
+    assert_eq!(s.pick(), &Pick::None);
+}

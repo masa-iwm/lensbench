@@ -107,11 +107,16 @@ pub fn part(b: &Block) -> Option<(String, String)> {
 
 /// 一覧・図に出す名前。part はブロックに書かないカタログの品名（鏡・BS など。保存の `gui.view.parts`）
 pub fn label(r: &Row) -> String {
-    match &r.block {
+    block_label(&r.block)
+}
+
+/// ブロック b の名前（[`label`]。行にならないブロックも）
+pub fn block_label(b: &Block) -> String {
+    match b {
         Block::Lens { source, .. } => match source {
             LensSource::Catalog { vendor, part } => format!("{vendor} {part}"),
             LensSource::Zmx { zmx, lens, .. } => format!("{} #{lens}", file_name(zmx)),
-            LensSource::Surfaces { .. } => kind(&r.block).label().to_string(),
+            LensSource::Surfaces { .. } => kind(b).label().to_string(),
         },
         // ユーザーカタログの品の社名はカタログの vendor（無ければフォルダの名前）
         Block::Import {

@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// 選んだ物（要素・先頭の絞り・寸法・光束・光源のどれか 1 つ）
+/// 選んだ物（要素・群・先頭の絞り・寸法・光束・光源のどれか 1 つ）
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pick {
@@ -16,6 +16,8 @@ pub enum Pick {
     Element(String),
     /// 先頭に自動で置く絞り（要素ではない）
     Lead,
+    /// 群（id）
+    Group(String),
     /// 寸法（要素の間の空気）
     Gap(Gap),
     /// 光束（プロジェクトの `beams` の名前）
@@ -29,6 +31,8 @@ pub enum Pick {
 /// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
+    /// 群の id（BS の口の先の群も）
+    pub groups: Vec<String>,
     /// 機構部品の名前
     pub mechs: Vec<String>,
     /// 光束の名前
@@ -40,7 +44,27 @@ pub struct Names {
 impl Names {
     /// 文書 p の名前
     pub fn of(p: &lensbench_project::Project) -> Names {
+        fn groups(bs: &[lensbench_project::Block], out: &mut Vec<String>) {
+            use lensbench_project::Block;
+            for b in bs {
+                match b {
+                    Block::Group { id, blocks, .. } => {
+                        out.push(id.clone());
+                        groups(blocks, out);
+                    }
+                    Block::Splitter { spec, .. } => {
+                        for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                            groups(l, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut gs = Vec::new();
+        groups(&p.blocks, &mut gs);
         Names {
+            groups: gs,
             mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
             beams: p.beams.iter().map(|b| b.name.clone()).collect(),
             sources: p.sources.iter().map(|s| s.id.clone()).collect(),
@@ -181,6 +205,14 @@ impl Selection {
         }
     }
 
+    /// 選んだ群の id（群を選んでいなければ None）
+    pub fn group(&self) -> Option<&str> {
+        match &self.pick {
+            Pick::Group(id) => Some(id),
+            _ => None,
+        }
+    }
+
     /// 選んだカードの番号
     pub fn card(&self) -> Option<u64> {
         match self.pick {
@@ -275,6 +307,7 @@ impl Selection {
         let mut gone = false;
         let pick_gone = match &self.pick {
             Pick::Element(id) | Pick::Gap(Gap::After(id)) => !has(id),
+            Pick::Group(id) => !names.groups.contains(id),
             Pick::Beam(n) => !names.beams.contains(n),
             Pick::Source(n) => !names.sources.contains(n),
             _ => false,

@@ -316,11 +316,23 @@ impl Core {
             Act::Select(name) => {
                 // 選ばないとき（面単位の選択など）は図の要素も外す。残すと次のフレームで表に戻る
                 if self.d.p.ld.scope.is_empty() {
-                    let k = name.and_then(|n| ids.iter().position(|i| *i == n));
+                    let k = (name.as_ref()).and_then(|n| ids.iter().position(|i| i == n));
+                    let groups = self.d.doc.view();
+                    let group = name.filter(|n| groups.groups().iter().any(|g| g.id == *n));
                     // 表で面を押して選んだ要素が変わったときも、右の設定は押した面のまま（面の外のブロックの名前を
                     // 押したときは要素の欄）
                     let face = self.d.p.sel.shown_face().is_some();
-                    self.d.p.sel.set_elem_index(k, &ids);
+                    match group {
+                        Some(g) if k.is_none() => {
+                            self.d
+                                .p
+                                .sel
+                                .set_pick(lensbench_docedit::selection::Pick::Group(g));
+                        }
+                        _ => {
+                            self.d.p.sel.set_elem_index(k, &ids);
+                        }
+                    }
                     let row = self.d.p.ld.cur.map(|c| c.0);
                     let inside = match k.and_then(|k| spans.get(k).copied().flatten()) {
                         Some(r) => row.is_some_and(|j| r[0] <= j && j <= r[1]),

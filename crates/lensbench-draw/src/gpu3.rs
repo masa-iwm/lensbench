@@ -411,6 +411,7 @@ mod tests {
         Pick {
             owner: &|_| Some(0),
             sel: None,
+            also: &[],
             mech_sel: None,
             pick_mech: true,
         }

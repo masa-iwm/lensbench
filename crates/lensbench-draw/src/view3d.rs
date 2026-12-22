@@ -357,6 +357,8 @@ pub struct Pick<'a> {
     pub owner: &'a dyn Fn([usize; 2]) -> Option<usize>,
     /// 選んでいる要素の番号・機構部品の名前
     pub sel: Option<usize>,
+    /// 選んでいる群の要素の番号
+    pub also: &'a [usize],
     pub mech_sel: Option<&'a str>,
     /// false（組合せでない図）なら機構部品は選べず、その網は面の範囲を持つ要素のものにする
     pub pick_mech: bool,
@@ -561,7 +563,7 @@ impl Look {
             .enumerate()
             .map(|(mi, m)| {
                 let k = (pick.owner)(m.surfaces);
-                let selected = k.is_some() && k == pick.sel;
+                let selected = k.is_some_and(|k| pick.sel == Some(k) || pick.also.contains(&k));
                 let mech_selected = m.kind == Kind::Mech && pick.mech_sel == Some(m.name.as_str());
                 let who = match (&m.kind, k) {
                     (Kind::Mech, _) if pick.pick_mech && !m.name.is_empty() => Owner3::Mech(mi),
@@ -788,6 +790,7 @@ mod tests {
         let pick = |pick_mech, mech_sel| Pick {
             owner: &|_| Some(0),
             sel: None,
+            also: &[],
             mech_sel,
             pick_mech,
         };
@@ -825,6 +828,7 @@ mod tests {
             &Pick {
                 owner: &|_| None,
                 sel: None,
+                also: &[],
                 mech_sel: None,
                 pick_mech: true,
             },

@@ -2843,6 +2843,20 @@ Beam {}	光束 {}
 Beam name	光束の名前
 Compute with this beam	この光束で計算
 Chooses the beam in the conditions bar: the layout and the analyses use the path, state and turns of the beam	条件の帯でこの光束を選びます。レイアウトも解析も、光束の経路・状態・折り返しで計算します
+Structure tree	構造の木
+Show the surfaces in the lens data	レンズデータで面を見る
+No beam or state passes {}: change the BS path to select it	{} を通る光束・状態がありません。BS の経路を変えると選べます
+Not on the current path. Double-click to choose a beam or state that passes it	今の経路に無い要素です。ダブルクリックで、通る光束・状態に切り替えます
+Double-click to show its surfaces in the lens data	ダブルクリックでレンズデータの面を表示
+Click to compute this state	クリックでこの状態を計算
+Double-click to compute this beam	ダブルクリックでこの光束を計算
+Group {}	群 {}
+State {}	状態 {}
+Tree in the structure area	構造の区画の木
+Move between rows (elements, groups, beams and parts are selected on the way)	行を移る（要素・群・光束・部品は移った先を選ぶ）
+Collapse / open, or go to the parent / first child	折りたたむ・開く、または親・最初の子へ
+Show the surfaces, compute the state or beam	面を見る・状態や光束を計算する
+Lock, reverse, remove, deselect as in the figure	ロック・反転・削除・選択を外す（図と同じ）
 ＋ Add card	＋ カードを足す
 Add an analysis to the board	結果のボードに解析を足す
 No cards on the board	ボードにカードがありません

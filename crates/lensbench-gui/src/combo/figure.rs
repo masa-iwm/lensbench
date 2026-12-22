@@ -88,6 +88,7 @@ pub(super) fn figure(
             &d.configs,
             &owner,
             view.sel,
+            &view.group,
             ms,
             combo.is_some(),
             accent,
@@ -371,6 +372,7 @@ fn scene(
         lead_stop: dv.lead_stop,
         lead_sel: view.lead(),
         sel: view.sel,
+        also: &view.group,
         dim: view.dim,
         hl_surf: view.hl_surf,
     };
