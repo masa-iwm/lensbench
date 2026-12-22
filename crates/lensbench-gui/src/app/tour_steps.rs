@@ -359,9 +359,9 @@ impl App {
                 self.c.build_combo(p);
             }
         }
-        // 最上位で 1 枚目の玉（ブロック）を選び、右の設定に要素の欄を出す
+        // 「面」の見せ方で 1 枚目の玉（ブロック）を選び、右の設定に要素の欄を出す
+        self.c.s.lens_table.show = lens_data::Show::Surfaces;
         if let Some(id) = ids.first() {
-            self.c.d.p.ld.scope.clear();
             let p = &mut self.c.d.p;
             p.sel
                 .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
@@ -372,10 +372,9 @@ impl App {
 
     /// 通し確認の段 LensDataTree
     fn tour_lens_data_tree(&mut self, ctx: &egui::Context) {
-        // 折りたたみ表示: 1 枚目の玉をその場で開き、中の面を選ぶ
+        // 「ブロック」の見せ方: 1 枚目の玉をその場で開き、中の面を選ぶ
         let ids = self.c.d.doc.view().span_ids();
-        self.c.d.p.ld.tree = true;
-        self.c.d.p.ld.scope.clear();
+        self.c.s.lens_table.show = lens_data::Show::Blocks;
         if let Some(id) = ids.first() {
             self.c.d.p.ld.open.insert(id.clone());
             self.c
@@ -407,7 +406,7 @@ impl App {
     fn tour_combo_spot(&mut self) {
         let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
         // 面の表の表示・見る面を戻す
-        self.c.d.p.ld.tree = false;
+        self.c.s.lens_table.show = lens_data::Show::Surfaces;
         self.c.d.p.ld.open.clear();
         self.c.d.ses.view_plane = ViewPlane::Yz;
         self.c.request_layout();

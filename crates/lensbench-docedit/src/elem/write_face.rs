@@ -154,6 +154,8 @@ pub trait WriteFace {
     fn delete_rows(&mut self, rel: usize) -> Result<(), String>;
     /// 面を足す（[`Self::insert_rows`]）。この要素の面の上書き・絞り・ソルブ・ピックアップは番号をずらして残す
     fn insert_face(&mut self, pos: usize) -> Result<(), String>;
+    /// 面 rel の写し（値と面の上書き）をすぐ後ろに足す。絞り・ソルブ・ピックアップは写さない
+    fn copy_face(&mut self, rel: usize) -> Result<(), String>;
     /// 面を消す（[`Self::delete_rows`]）。消した面の上書き・操作は外し、後ろの面の番号を詰める
     fn delete_face(&mut self, rel: usize) -> Result<(), String>;
     /// この要素の面（座標ブレークを除く番号）を map で付け替える。None になった面の上書き・操作は外す
@@ -469,6 +471,60 @@ impl WriteFace for Block {
                 }
             });
         }
+        Ok(())
+    }
+
+    fn copy_face(&mut self, rel: usize) -> Result<(), String> {
+        let rows = self.lens_rows();
+        let n = rows.len();
+        // 端の後に足すときの形・ガラス・膜の移し方は面を足すときと同じ
+        self.insert_face(rel + 1)?;
+        match self.kind() {
+            ElemKind::Lens if rel + 1 < n => {
+                // 裏返した玉では、系で面の後のガラス・厚さは中身の 1 つ前の行が持つ
+                let (from, at, gap) = if self.reversed() {
+                    (n - 1 - rel, n - 1 - rel, n - 2 - rel)
+                } else {
+                    (rel, rel + 1, rel)
+                };
+                let mut new = rows[from].clone();
+                new.glass.clone_from(&rows[gap].glass);
+                new.t = rows[gap].t;
+                let mut out = rows;
+                out.insert(at, new);
+                self.set_lens_rows(&out);
+            }
+            ElemKind::Lens => {
+                // 最後の面: 形は端の面の写し、ガラスと厚さは足した行のまま
+                let mut out = self.lens_rows();
+                let (end, old) = if self.reversed() { (0, 0) } else { (n, n - 1) };
+                out[end] = SurfRow {
+                    glass: out[end].glass.clone(),
+                    t: out[end].t,
+                    ..rows[old].clone()
+                };
+                self.set_lens_rows(&out);
+            }
+            _ => {
+                let mut out = self.surf_rows();
+                let faces: Vec<usize> = (0..out.len())
+                    .filter(|&i| out[i].kind != SurfKind::Coordbrk)
+                    .collect();
+                if let (Some(&a), Some(&b)) = (faces.get(rel), faces.get(rel + 1)) {
+                    out[b] = out[a].clone();
+                    self.set_surf_rows(&out);
+                }
+            }
+        }
+        self.with_edits(|v| {
+            let mut new: Vec<SurfEdit> = v
+                .iter()
+                .filter(|e| e.surface == rel && !e.field.starts_with(crate::face_items::CB_FIELD))
+                .cloned()
+                .collect();
+            new.iter_mut().for_each(|e| e.surface = rel + 1);
+            v.extend(new);
+        });
         Ok(())
     }
 

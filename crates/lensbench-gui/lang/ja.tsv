@@ -279,13 +279,11 @@ Set the BS in the element settings	BS は要素のプロパティで
 Saved to {}	保存しました: {}
 {} is locked	{} はロック中
 {} is not a number	{} は数ではありません
-Lock {}	{} をロック
 This value cannot be changed here	この値は変えられません
 The change could not be applied	変更を適用できませんでした
 View and edit this element's surfaces in the Lens Data table (or double-click the element in the figure)	この要素の面をレンズデータの表で見る・変える（図の要素のダブルクリックでも）
 Comment	コメント
 Conic	コーニック
-Also by double-click or Ctrl+Enter	ダブルクリック・Ctrl+Enter でも
 Blocks	ブロック
 Lens Data	レンズデータ
 Enter	中へ
@@ -593,8 +591,6 @@ The object and image surfaces cannot be deleted	物体面・像面は削除で�
 Environment	環境
 Rectangular	矩形
 Coating file	コーティングファイル
-Insert a surface before the selected row (Insert; Alt+Insert inserts after)	選択した行の前に面を挿入（Insert。後は Alt+Insert）
-Delete the selected surface (Delete)	選択した面を削除（Delete）
 The range has no .zmx stop surface	範囲に .zmx の絞りの面がありません
 OPD of one ray [waves] − target (like OPDC)	1 本の光線の OPD [波] − 目標（OPDC 相当）
 x or y of the beam centroid on the image − target (same rays as the spot term; e.g. a compensator that centres the returned spot with a mirror tilt)	像面の光束の重心の x か y − 目標（スポットの項と同じ光線。ミラーのチルトで像点を合わせる補償など）
@@ -872,15 +868,9 @@ Loading catalog lenses (tens of thousands of lenses take tens of seconds)	カタ
 Loading glass catalogs	ガラスカタログを読み込んでいます
 Click to collapse	クリックで折りたたむ
 Click to expand	クリックで展開
-Also by double-click or Enter	ダブルクリック・Enter でも
-Show only the inside of the block	ブロックの中だけを見る
-Fold each block to one row; double-click to go inside and edit its surfaces	ブロックを 1 行に折りたたみ、ダブルクリックで中に入って面を変える
-Expand blocks in place (▶/▼) and edit their surfaces without going inside	ブロックをその場で開いて（▶/▼）、中に入らずに面を変える
 Collapse all	全部折りたたむ
 Expand all	全部展開
-Collapsible	折りたたみ
 Expand	展開
-Drill-down	階層
 Not a STEP file (.step, .stp)	STEP（.step・.stp）でないファイル
 STEP ({})	STEP（{}）
 Completed {} {} and saved to {}	{} {} を補って {} に保存
@@ -1246,8 +1236,6 @@ Pickup: {}	ピックアップ: {}
 {} decides this gap. To change it, remove it in the Lens Data table (right-click the thickness cell)	{} で決まる間隔です。変えるにはレンズデータの表で外してください（厚みのセルを右クリック）
 A pickup needs the source surface number	ピックアップには元の面の番号が要る
 Fresnel	フレネル
-Block: {} (click to select, lock, enter)	ブロック: {}（クリックで選択・ロック・中へ）
-Blocks (click to select, lock, enter)	ブロック（クリックで選択・ロック・中へ）
 Surfaces of a locked block (and its inner blocks) cannot be changed (Ctrl+L also toggles)	ロックしたブロック（と中のブロック）の面は変えられません（Ctrl+L でも切り替え）
 Decenter X	偏心 X
 Decenter Y	偏心 Y
@@ -1283,22 +1271,15 @@ No matching surface type	合う面タイプがありません
 Radius of rotation	回転半径
 Standard	標準
 Kind: {}	種類: {}
-System (all surfaces)	システム（全部の面）
 Remove stop	絞りを解除
 Details (aperture, tilt/decenter, shape data)	詳細設定（開口・チルト・偏心・形のデータ）
 Paraxial lens	近軸レンズ
-Level: {} (click for the list and view mode; Backspace goes up)	階層: {}（クリックで一覧・表示の切り替え。Backspace で 1 つ上へ）
-Level: all surfaces (click for the list and view mode)	階層: システムの全部の面（クリックで一覧・表示の切り替え）
 Surface {} details	面 {} の詳細設定
-Surfaces {}–{}	面 {}〜{}
-Surfaces {}–{} (click to enter)	面 {}〜{}（クリックで中へ）
 Order is 0 (decenter then tilt) or 1 (tilt then decenter)	順序は 0（偏心してからチルト）か 1（チルトしてから偏心）
 + Make solve	＋ ソルブにする
 + Make pickup	＋ ピックアップにする
 The paste target cells cannot be changed	貼り付け先は変えられないセル
 No deletable surface in the selection	選択した範囲に削除できる面がありません
-Selection: by surface (only the chosen surfaces are highlighted). Click for by block	選択方法: 面単位（選択した面だけをハイライト）。クリックでブロック単位に
-Selection: by block (choosing a surface selects its whole block). Click for by surface	選択方法: ブロック単位（面を選択するとそのブロック全体を選択）。クリックで面単位に
 Pickup, index offset, dispersion, birefringence	ピックアップ・屈折率オフセット・分散・複屈折
 Solve / pickup	ソルブ・ピックアップ
 Follows the source surface's material (and dn, disp)	元の面の材料（dn・disp も）に追従する
@@ -1335,13 +1316,11 @@ State {} ({} / {})	状態 {}（{} / {}）
 {} items. Type to filter (name, catalog, nd)	{} 件。入力して絞ります（名前・カタログ・nd）
 Loading glass catalogs… (type a name or a model glass such as 1.5,60 and press Enter)	ガラスカタログを読んでいます…（名前・1.5,60 のようなモデルガラスは入力して Enter）
 Choose from the list (type to filter)	候補から選択（入力して絞り込む）
-Details	詳細
 Paste (overwrite, Ctrl+V)	貼り付け（上書き、Ctrl+V）
 used in this system	このシステムで使用
 Move between cells	セルを移る
 Move between cells (Shift+↑ ↓ / Shift+click select a row range)	セルを移る（Shift+↑ ↓・Shift+クリックで行の範囲）
 Lock a block	ブロックのロック
-Enter / leave a block	ブロックの中へ・外へ
 Paste over cells from the current one	今のセルから上書きで貼り付け
 Insert a surface before the current one	今の面の前に面を挿入
 Insert a surface after the current one	今の面の後に面を挿入
@@ -1351,7 +1330,6 @@ Edit (typing also starts editing)	編集（文字を入力しても始まる）
 Edit (typing also starts editing). Enter commits, Esc cancels	編集（文字を入力しても始まります）。Enter で決め、Esc で取り消し
 Copy selected rows as tab-separated text	選択した行をタブ区切りでコピー
 Delete the selected surfaces	選択した面を削除
-Solves/pickups: […] at the right of a cell; dn, dispersion, birefringence: the material's […]; stop, ignore, insert, paste: right-click (Shift+F10). Keys: F1	ソルブ・ピックアップはセル右端の […]、dn・分散・複屈折は材料の […]、絞り・無視・挿入・貼り付けは右クリック（Shift+F10）。キーの一覧は F1
 Lenses / groups	レンズ・群
 Object position X	物体の位置 X
 Object position Y	物体の位置 Y
@@ -1432,8 +1410,6 @@ Move along the axis (the selected gap if a dimension is selected): 0.1, Shift 1,
 Type a number to edit the selected dimension, drag its number to change it (Alt+drag on the line too), PageUp/PageDown ×10	寸法を選んで数を打てば書き換え、数字のドラッグで増減（線の上は Alt+ドラッグ）、PageUp/PageDown は 10 倍
 Dimension	寸法
 Copy full text	全文をコピー
-Collapse all (blocks on one row)	全部折りたたむ（ブロックを 1 行に）
-Expand all (show every surface)	全部展開（面を全部見せる）
 Previous result (before the system change)	前の結果（システムを変える前）
 Select the previous / next element	前・次の要素を選択
 No matching glass (names not in the catalogs are refused; write a model glass as nd,νd like 1.5,60)	合うガラスがありません（カタログに無い名前は入れられません。モデルガラスは 1.5,60 のように nd,νd で）
@@ -1460,9 +1436,7 @@ Deselect	選択を解除
 {} surface overrides	面の上書き {} 件
 (add glass catalogs in File > Catalog folders…)	（ファイル > カタログのフォルダ… でガラスカタログを追加）
 (unsaved)	（未保存）
-Select	選択単位
 Insert	挿入
-Fold	開閉
 Current	今の値
 Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…	ガラス {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログはファイル > カタログのフォルダ… で追加できます
 Vignette rays outside fixed semi-diameters	クリア半径を固定した面の外の光線をケラレとする
@@ -2810,7 +2784,6 @@ Illumination	照明
 The settings of the analysis {} can't be read, so it is saved with the default settings	解析 {} の設定が読めないので、デフォルトの設定で保存します
 Clear the selection and show the system settings here (Esc in the figure)	選択を外して、ここにシステムのプロパティを出します（図では Esc）
 Select an element, a dimension or a surface to change its settings here	要素・寸法・面を選ぶと、ここでその設定を変えられます
-Show the surface details (aperture, tilt/decenter before and after, shape data, all items as JSON) in the settings on the right. Also by double-clicking a surface number	面の詳細（開口・前後のチルト偏心・形のデータ・全項目の JSON）をプロパティに出します。面の番号のダブルクリックでも出ます
 Add {}	{}に足す
 Back to the system settings	システムのプロパティに戻る
 Show the system summary	システムの要約を出す
@@ -2982,6 +2955,22 @@ Fits {}	{} に合う
 Show only the mechanical parts that hold {} (diameter {} mm)	{}（径 {} mm）が入る機構部品だけを一覧に出す
 Show the details of {}	{} の詳細を開く
 Hide the details of {}	{} の詳細をたたむ
+About the lens data	レンズデータについて
+Add a surface after the selected row, or before the image if nothing is selected (Alt+Insert; Insert adds before the row)	選んだ行の後ろに面を足す。選んでいなければ像面の前に足す（Alt+Insert。Insert は行の前に足す）
+Choose the columns to show (also by right-clicking a heading)	出す列を選ぶ（見出しの右クリックでも）
+Click to select the block	クリックでブロックを選ぶ
+Columns ({} hidden)	列（{} 列を隠している）
+Duplicate this surface (Ctrl+D)	この面を複製（Ctrl+D）
+Every surface on its own row. Choosing a surface highlights only that surface	全部の面を 1 行ずつ並べる。面を選ぶと、その面だけをハイライトする
+Export the selected surfaces…	選んだ面をエクスポート…
+More lens data actions	レンズデータのその他の操作
+One row per lens or group. ▶ opens it in place, and choosing a surface selects the whole block	レンズ・群を 1 行にたたむ。▶ でその場で開き、面を選ぶとブロック全体を選ぶ
+Only whole elements can be duplicated or removed here	ここで複製・削除できるのは要素だけ
+Reset column widths	列の幅を戻す
+The object and image surfaces cannot be duplicated	物体面・像面は複製できない
+All surfaces	面
+Duplicate the surface or the folded block	面（たたんだブロックの行では要素）を複製
+Open / fold a block in the Blocks view	「ブロック」の見せ方でブロックを開く・たたむ
 Non-sequential trace settings	非順次の追跡の設定
 Stray light PST settings	迷光の PST の設定
 Ghost settings	ゴーストの設定

@@ -53,6 +53,91 @@ fn flow_multi_config_cell() {
     );
 }
 
+/// 境を引いて変えた列の幅は好みに残り、列を隠して並べ直しても同じ幅。引いていない列は覚えない
+#[test]
+fn flow_lens_data_column_width() {
+    let mut d = Drive::quiet(
+        "column width",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let cell = |d: &Drive| d.h.get_by_label("Surface 1 Radius").rect();
+    let widths = |d: &Drive| d.app().c.s.lens_table.widths.clone();
+    assert!(widths(&d).is_empty());
+    let was = cell(&d);
+    // 見出しの高さで、曲率半径の列の右の境
+    let y = d.h.get_by_label("Surface 0 Radius").rect().center().y;
+    let p = egui::pos2(was.right() + 4.0, y);
+    d.drag(p, p + egui::vec2(60.0, 0.0));
+    let now = cell(&d).width();
+    assert!(now > was.width() + 30.0, "{} -> {now}", was.width());
+    let kept = widths(&d);
+    assert_eq!(kept.keys().collect::<Vec<_>>(), ["r"]);
+    assert!((kept["r"] - now).abs() < 1.0, "{kept:?} {now}");
+    d.h.state_mut().c.s.lens_table.hide = vec!["coating".into()];
+    d.settle();
+    assert!((cell(&d).width() - now).abs() < 1.0);
+    assert_eq!(widths(&d), kept);
+    d.press("More lens data actions");
+    d.press("Reset column widths");
+    assert!(widths(&d).is_empty());
+    assert!((cell(&d).width() - was.width()).abs() < 1.0);
+}
+
+/// 断られた複製の後で面を消しても、今のセルは消した所のまま（断った複製の先へ飛ばない）
+#[test]
+fn flow_lens_data_refused_duplicate() {
+    let mut d = Drive::quiet("refused duplicate", Args::default());
+    d.press("+ Add a surface");
+    for _ in 0..5 {
+        d.press("+ Surface");
+    }
+    let rows = |d: &Drive| d.app().c.d.sys.ld_rows.len();
+    let n = rows(&d);
+    d.press("Surface 1 Radius");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.settle();
+    assert_eq!(rows(&d), n, "the leading stop was duplicated");
+    assert_eq!(d.app().test_state()["status_error"], true);
+    for _ in 0..4 {
+        d.h.key_press(egui::Key::ArrowDown);
+        d.settle();
+    }
+    let cur = d.app().c.d.p.ld.cur;
+    assert_eq!(cur.map(|c| c.0), Some(5));
+    d.h.key_press(egui::Key::Delete);
+    d.settle();
+    assert_eq!(rows(&d), n - 1);
+    assert_eq!(d.app().c.d.p.ld.cur, cur);
+}
+
+/// 位置もロックした要素は、たたんだ行の Delete で消えず、理由が出る
+#[test]
+fn flow_lens_data_delete_locked() {
+    let mut d = Drive::quiet(
+        "delete locked",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let ids = d.app().c.d.doc.view().ids();
+    let mut v = d.app().c.d.doc.gui_view().clone();
+    v.set_lock(&ids[0], true, true);
+    d.h.state_mut().c.apply_doc_view(&[], v).unwrap();
+    d.press_role("Blocks", egui::accesskit::Role::Button);
+    let b = &d.app().c.d.sys.ld_blocks;
+    let last = *b
+        .iter()
+        .find(|b| b.name == ids[0])
+        .unwrap()
+        .surfs
+        .last()
+        .unwrap();
+    d.press(&format!("Surface {last} Thickness"));
+    d.h.key_press(egui::Key::Delete);
+    d.settle();
+    let s = d.app().test_state();
+    assert_eq!(d.app().c.d.doc.view().ids(), ids);
+    assert!(s["status"].as_str().unwrap().contains("is locked"), "{s}");
+}
+
 /// マクロのソルブ: プロジェクトにマクロを置く → 厚さのセルの欄で種類 macro_thick とマクロを選んでソルブにする →
 /// 系の設定でマクロの名前を変えると、ソルブの指す名前も変わる
 #[test]
@@ -415,8 +500,6 @@ fn flow_surface_aperture_hole() {
             )
     };
     d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
-    d.press("Details");
-    d.settle();
     d.type_into("Min radius", 0, "2");
     d.settle();
     let a1 = ap(&d);
@@ -478,8 +561,6 @@ fn flow_surface_density() {
     };
     const NAME: &str = "Optical density (r mm OD; …)";
     d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
-    d.press("Details");
-    d.settle();
     d.type_into(NAME, 0, "0 1; 5 0.5");
     let got = density(&d);
     assert_eq!(
@@ -506,4 +587,80 @@ fn flow_surface_density() {
     // 空にすると外れる
     d.type_into(NAME, 0, "");
     assert!(density(&d).is_null(), "[surface density] {}", density(&d));
+}
+
+/// レンズデータの「ブロック」の見せ方: 1 行にたたみ、▶ でその場で開く。たたんだ行の Ctrl+D は要素の写し、Delete は要素を
+/// 外す（どちらも元に戻すは 1 段）。木の「面を見る」はたたんだままその行を選ぶ
+#[test]
+fn flow_lens_data_blocks() {
+    let mut d = Drive::quiet(
+        "lens data blocks",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let ids = d.app().c.d.doc.view().ids();
+    let id = ids[0].clone();
+    let surfs = (d.app().c.d.sys.ld_blocks.iter())
+        .find(|b| b.name == id)
+        .expect("the first element is a block")
+        .surfs
+        .clone();
+    let (first, last) = (surfs[0], surfs[surfs.len() - 1]);
+    let radius = format!("Surface {first} Radius");
+    assert!(d.shown(&radius));
+    d.press_role("Blocks", egui::accesskit::Role::Button);
+    assert!(!d.shown(&radius), "the block is not folded");
+    d.press(&format!("▶ {id}"));
+    assert!(d.shown(&radius), "the block did not open in place");
+    d.press(&format!("▼ {id}"));
+    assert!(!d.shown(&radius));
+    let count = |d: &Drive| d.app().c.d.doc.view().len();
+    let n = count(&d);
+    let undo = |d: &mut Drive| {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    };
+    let gap = format!("Surface {last} Thickness");
+    d.press(&gap);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.settle();
+    assert_eq!(count(&d), n + 1, "{}", d.app().test_state());
+    undo(&mut d);
+    assert_eq!(d.app().c.d.doc.view().ids(), ids);
+    d.press(&gap);
+    d.h.key_press(egui::Key::Delete);
+    d.settle();
+    assert!(!d.app().c.d.doc.view().ids().contains(&id));
+    undo(&mut d);
+    assert_eq!(d.app().c.d.doc.view().ids(), ids);
+}
+
+/// レンズデータの帯: 「列」で隠した列は表から消え、好みに残る。「+ 面」は選んだ面の後ろに足し、Ctrl+D はその写し
+#[test]
+fn flow_lens_data_bar() {
+    let mut d = Drive::quiet("lens data bar", Args::default());
+    d.press("+ Add a surface");
+    let rows = |d: &Drive| d.app().c.d.sys.ld_rows.len();
+    let n = rows(&d);
+    assert!(d.shown("Surface 1 Conic"));
+    d.press("Columns");
+    // 同じ名前の見出しではなく欄のチェック
+    d.press_role("Conic", egui::accesskit::Role::CheckBox);
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    assert!(!d.shown("Surface 1 Conic"));
+    assert_eq!(d.app().c.s.lens_table.hide, ["k"]);
+    assert!(d.shown("Columns (1 hidden)"));
+    d.press("Surface 2 Radius");
+    d.type_cell("40");
+    d.press("Surface 2 Radius");
+    d.press("+ Surface");
+    assert_eq!(rows(&d), n + 1, "{}", d.app().test_state());
+    d.press("Surface 2 Radius");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.settle();
+    let r: Vec<f64> = d.app().c.d.sys.ld_rows.iter().map(|r| r.r).collect();
+    assert_eq!((r.len(), r[2], r[3]), (n + 2, 40.0, 40.0), "{r:?}");
+    assert_eq!(d.app().c.d.p.ld.cur.map(|c| c.0), Some(3));
+    d.press("More lens data actions");
+    d.expect("Export the selected surfaces…", "the more menu is empty");
 }

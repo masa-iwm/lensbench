@@ -18,16 +18,12 @@ impl Core {
             }
             combo::Act::Open(k) => {
                 if let Some(id) = self.d.doc.view().ids().get(k) {
-                    // 面の表がまだ前の系なら、木に無い名前は入れない（最上位で選ぶ）
-                    self.d.p.ld.scope.clear();
-                    self.d.p.ld.enter(&self.d.sys.ld_blocks, id);
-                    if self.d.p.ld.scope.is_empty() {
-                        self.d.p.ld.sel = Some(id.clone());
-                        self.d
-                            .p
-                            .sel
-                            .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
-                    }
+                    // 面の表のその要素の面を見える所へ
+                    self.d.p.ld.reveal = Some(id.clone());
+                    self.d
+                        .p
+                        .sel
+                        .set_pick(lensbench_docedit::selection::Pick::Element(id.clone()));
                 }
                 self.msgs.push(Msg::FocusKind(Kind::LensData));
             }
@@ -76,10 +72,13 @@ impl Core {
                 | Act::DropOverride { .. }
                 | Act::MakeGroup { .. }
                 | Act::DropPick { .. }
+                | Act::Duplicate(_)
+                | Act::Remove(_)
                 | Act::OptVar(_)
         );
         if writes {
             if let Err(e) = self.rows_ready() {
+                self.d.p.ld.insert_refused();
                 return self.fail(e);
             }
         }
@@ -96,8 +95,8 @@ impl Core {
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         match a {
             Act::Select(name) => {
-                // 選ばないとき（面単位の選択など）は図の要素も外す。残すと次のフレームで表に戻る
-                if self.d.p.ld.scope.is_empty() {
+                // 選ばないとき（ブロックの外の面）は図の要素も外す。残すと次のフレームで表に戻る
+                {
                     let k = (name.as_ref()).and_then(|n| ids.iter().position(|i| i == n));
                     let groups = self.d.doc.view();
                     let group = name.filter(|n| groups.groups().iter().any(|g| g.id == *n));
@@ -125,6 +124,14 @@ impl Core {
                     }
                 }
             }
+            Act::Duplicate(name) => match ids.iter().position(|i| *i == name) {
+                Some(k) => self.duplicate_elem(k, &name),
+                None => self.fail(tr("Only whole elements can be duplicated or removed here")),
+            },
+            Act::Remove(name) => match ids.iter().position(|i| *i == name) {
+                Some(k) => self.remove_elem(k),
+                None => self.fail(tr("Only whole elements can be duplicated or removed here")),
+            },
             Act::Lock(name, _) if !ids.contains(&name) => {
                 self.fail(tr("In a combination, lock whole elements"));
             }
@@ -201,7 +208,10 @@ impl Core {
                         }
                     }
                 }
-                Err(e) => self.fail(e),
+                Err(e) => {
+                    self.d.p.ld.insert_refused();
+                    self.fail(e);
+                }
             },
             Act::ConfigRow { j, col } => {
                 let field = self

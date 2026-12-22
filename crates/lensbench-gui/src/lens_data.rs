@@ -1,20 +1,19 @@
 //! 面の表（OpticStudio の Lens Data のような表）と、ブロック（玉・群）の階層・ロック。
 //!
 //! 表は serve の `surface`（全部の面と、玉・群の面の範囲 `units`）から作る。ブロックは玉・群の面の範囲の入れ子で
-//! 木にする（読込で作った玉 lens1 … は、名前のあるブロックの中にあれば出さない）。最初は系の全部の面と最上位の
-//! ブロックを見せ、ブロックをダブルクリックするとそのブロックに入って中のブロックと面だけを見せる。
-//!
-//! 折りたたみ表示（[`LensData::tree`]）では、ブロックに入らずにその場で開いて（▶/▼）中の面を表で直接変えられる。
+//! 木にする（読込で作った玉 lens1 … は、名前のあるブロックの中にあれば出さない）。見せ方は 2 つ（[`Show`]）:
+//! 「面」は全部の面を並べ、「ブロック」は玉・群を 1 行にたたんで、その場で開いて（▶/▼）中の面を変える。
 //!
 //! 値の変更は [`Act::Edit`] で GUI に返す（開いた系は serve の `edit`、組合せの系は組合せの要素の値と面の上書き）。
 //! ロックしたブロック（と、その中のブロック）の面は変えられない。
 
+mod bar;
 mod batch;
 mod cell_menu;
 mod group_menu;
 mod lines;
 mod names;
-mod strip;
+mod prefs;
 mod table;
 pub(crate) use batch::{batch, fan_out};
 use cell_menu::{cell_menu, override_item};
@@ -28,6 +27,7 @@ use lensbench_gui_base::table_io::{self, Sep};
 
 #[cfg(test)]
 use lines::{fold_lines, lines_of, run_end, visible_key, Line};
+pub(crate) use prefs::{LensTable, Show};
 pub(crate) use table::{surface_settings, ui};
 
 use egui::{RichText, Ui};
@@ -309,40 +309,10 @@ const JONES_LABELS: [&str; 8] = [
     n_("D im"),
 ];
 
-/// レンズデータの左の帯のアイコン
-const ICONS: [&str; 11] = ["🗀", "▶", "▼", "▦", "▣", "▭", "＋", "－", "⚙", "⊞", "📤"];
-
-/// レンズデータの左の帯のアイコンの字（帯の幅があるとき）
-fn icon_label(t: &str) -> Option<&'static str> {
-    Some(match t {
-        "🗀" => "Drill-down",
-        "▶" | "▼" => "Fold",
-        "▦" => "Blocks",
-        "▣" | "▭" => "Select",
-        "＋" => "Insert",
-        "－" => "Delete",
-        "⚙" => "Details",
-        "⊞" => "Lenses / groups",
-        "📤" => "Export",
-        _ => return None,
-    })
-}
-
 /// tr で引く名前（パラメータの名前・面タイプの説明。訳の表の検査用）
 #[cfg(test)]
 pub(crate) fn labels() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = TYPE_NAMES.iter().map(|x| x.1).collect();
-    v.extend([
-        "Drill-down",
-        "Fold",
-        "Blocks",
-        "Select",
-        "Insert",
-        "Delete",
-        "Details",
-        "Lenses / groups",
-        "Export",
-    ]);
     v.extend(ASPH_LABELS);
     v.extend(TOR_LABELS);
     v.extend(CB_LABELS);
@@ -673,6 +643,10 @@ pub(crate) enum Act {
     Select(Option<String>),
     /// ブロックのロックを切り替える
     Lock(String, bool),
+    /// ブロック（要素）の写しをその後ろに足す
+    Duplicate(String),
+    /// ブロック（要素）を外す
+    Remove(String),
     /// 面の範囲 [最初, 最後] だけを系ファイルに書き出す（serve の save_range）
     ExportRange([usize; 2]),
     /// 表に出ない理由（ロック・組合せの要素の設定で変える値など）
@@ -821,7 +795,11 @@ struct RowMenu {
     /// 前に挿入（Insert）
     insert_before: bool,
     delete: bool,
+    /// 面・ブロックの写しを後ろに足す
+    duplicate: bool,
     detail: bool,
+    /// 開く・たたむブロック
+    toggle: Option<String>,
     /// 貼り付け（false は上書き、true は面を挿入して）
     paste: Option<bool>,
 }
@@ -829,14 +807,24 @@ struct RowMenu {
 impl RowMenu {
     /// 右クリックの欄（4 か所）の結果をこのフレームの操作に足す。何か選んだら true
     fn merge(&mut self, m: RowMenu) -> bool {
-        let any = !m.acts.is_empty() || m.insert || m.delete || m.detail || m.paste.is_some();
+        let any = !m.acts.is_empty()
+            || m.insert
+            || m.delete
+            || m.duplicate
+            || m.detail
+            || m.toggle.is_some()
+            || m.paste.is_some();
         self.acts.extend(m.acts);
         self.insert |= m.insert;
         self.insert_before |= m.insert_before;
         if m.paste.is_some() {
             self.paste = m.paste;
         }
+        if m.toggle.is_some() {
+            self.toggle = m.toggle;
+        }
         self.delete |= m.delete;
+        self.duplicate |= m.duplicate;
         self.detail |= m.detail;
         any
     }
@@ -974,6 +962,11 @@ impl LensData {
             *at = row;
         }
     }
+
+    /// 面を足す頼みが断られた: 今のセルを移す先を忘れる（残すと、次に面の数が変わったとき別の面へ飛ぶ）
+    pub(crate) fn insert_refused(&mut self) {
+        self.ins_at = None;
+    }
 }
 
 /// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）。
@@ -993,11 +986,13 @@ fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool) -> String
 
 /// 貼り付け: タブ区切りの文字を、今のセル（行 at、列 ci）から右下へ当てる。1 つの値で範囲を選んでいれば、範囲の行の今の列に。
 /// 変えられないセル（ro が理由を返す）・同じ値は飛ばす。種類は先に変える（パラメータの意味が種類で変わる）
+#[allow(clippy::too_many_arguments)]
 fn paste_acts(
     rows: &[Row],
     targets: &[usize],
     all: &[usize],
     cols: &[Col],
+    all_cols: &[Col],
     ci: usize,
     text: &str,
     ro: &dyn Fn(usize, Col) -> Option<String>,
@@ -1006,14 +1001,15 @@ fn paste_acts(
     if lines.is_empty() {
         return Vec::new();
     }
-    // 1 行目が列の名前なら見出しつき（全部の面を写した字）: 列を名前で合わせ、行は今のセルに依らず最初の面から
-    let names: Vec<String> = cols.iter().map(|c| c.header(None)).collect();
+    // 1 行目が列の名前なら見出しつき（全部の面を写した字）: 列を名前で合わせ（隠した列も）、行は今のセルに依らず
+    // 最初の面から
+    let names: Vec<String> = all_cols.iter().map(|c| c.header(None)).collect();
     let mut targets = targets;
     let colmap: Vec<Option<Col>> = match table_io::header_columns(&names, &lines[0]) {
         Some(m) => {
             lines.remove(0);
             targets = all;
-            m.into_iter().map(|c| c.map(|c| cols[c])).collect()
+            m.into_iter().map(|c| c.map(|c| all_cols[c])).collect()
         }
         None => {
             let w = lines.iter().map(Vec::len).max().unwrap_or(0);
@@ -1244,6 +1240,12 @@ fn row_menu(
         m.paste = Some(false);
     }
     m.insert |= m.insert_before;
+    m.duplicate = ui
+        .add_enabled(
+            !edge && locked.is_none(),
+            egui::Button::new(tr("Duplicate this surface (Ctrl+D)")),
+        )
+        .clicked();
     m.delete = ui
         .add_enabled(
             !edge && !r.stop,
@@ -1305,23 +1307,10 @@ fn row_menu(
     m.detail = ui
         .button(tr("Details (aperture, tilt/decenter, shape data)"))
         .clicked();
-    if !m.acts.is_empty() || m.insert || m.delete || m.detail {
+    if !m.acts.is_empty() || m.insert || m.delete || m.duplicate || m.detail {
         ui.close();
     }
     m
-}
-
-/// 左端の帯のアイコンの下に出す欄（押すたびに開く・閉じる、外のクリックで閉じる）
-fn popup(ui: &mut Ui, r: &egui::Response, id: &str, add: impl FnOnce(&mut Ui)) {
-    let id = ui.make_persistent_id(id);
-    egui::Popup::from_toggle_button_response(r)
-        .id(id)
-        .align(egui::RectAlign::BOTTOM_START)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            ui.set_min_width(220.0);
-            lensbench_gui_kit::widgets::menu::scroll(ui, add);
-        });
 }
 
 /// 表の状態
@@ -1333,8 +1322,6 @@ pub(crate) struct LensData {
     paste_insert: Option<bool>,
     /// 貼り付けを頼んだ画面の回（届かなければ数回で忘れる。次の Ctrl+V が挿入にならない）
     paste_asked: u64,
-    /// 入っているブロックの名前（外から順。空は系の全部）
-    pub scope: Vec<String>,
     /// 選んだブロック
     pub sel: Option<String>,
     /// 選んだ印を付ける面の範囲（図で選んだ要素のうち、表のブロックで選べないもの: BS・先頭に自動で置く絞り）
@@ -1347,8 +1334,8 @@ pub(crate) struct LensData {
     edit: Option<Editing>,
     /// セルの右クリックの欄（ソルブ・ピックアップの入力）
     menu: CellMenu,
-    /// 面単位の選択（ブロックの中の面を選んでもブロックを選ばない・ブロック全体をハイライトしない）
-    pub by_surface: bool,
+    /// 右の設定が面の詳細を出している（「面」の見せ方で、ブロック全体でなく選んだ面だけを目立たせる）
+    pub on_face: bool,
     /// 足した面（面の数が変わったら今のセルをそこへ。面の数）
     ins_at: Option<(usize, usize)>,
     /// 今のセルを横にも見える所へスクロールする（キーで列を動かしたとき）
@@ -1369,12 +1356,10 @@ pub(crate) struct LensData {
     active: bool,
     /// 選んだ面の設定の欄
     pub insp: crate::surf_edit::Inspector,
-    /// 折りたたみ表示（ブロックをその場で開いて中の面を見せる）。false はブロックに入って中を見る表示
-    pub tree: bool,
-    /// 折りたたみ表示で開いたブロック
+    /// 「ブロック」の見せ方で開いたブロック
     pub open: BTreeSet<String>,
-    /// 一度でも見たブロック（新しいブロックは開いた状態で出す。たたむのは利用者が選んだときだけ）
-    seen: BTreeSet<String>,
+    /// 次に描くとき、このブロックを見える所へ送る（木・図の「面を見る」）
+    pub reveal: Option<String>,
     /// 最後に見える所へスクロールした面（選んだ面が変わったときだけスクロールし、手で動かせるように）
     scrolled: Option<usize>,
 }
@@ -1389,7 +1374,7 @@ pub(crate) struct Ctx<'a> {
     pub read_only: &'a dyn Fn(usize, Col) -> Option<String>,
     /// 面 j の列 c に組合せの要素の面の上書きがある（カタログの玉・取り込み。セルに印、右クリックで外す）
     pub overridden: &'a dyn Fn(usize, Col) -> bool,
-    /// 表についての注意（左端の帯の ⓘ に出す）
+    /// 表についての注意（帯の「?」に出す）
     pub note: Option<&'a str>,
     /// ガラスの候補（GUI のガラスカタログ）
     pub glasses: &'a [GlassChoice],
@@ -1404,28 +1389,9 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl LensData {
-    /// 系が変わった（別のファイル）: 階層・選択・ロックを戻す
+    /// 系が変わった（別のファイル）: 選択・開いたブロックを戻す
     pub(crate) fn reset(&mut self) {
-        // 表示の切り替えは系が変わっても残す
-        *self = LensData {
-            tree: self.tree,
-            ..LensData::default()
-        };
-    }
-
-    /// ブロック name に入る（name までの道をたどる）
-    pub(crate) fn enter(&mut self, blocks: &[Block], name: &str) {
-        if let Some(path) = path_to(blocks, name) {
-            self.scope = path;
-            self.sel = None;
-            self.cur = None;
-            self.edit = None;
-        }
-    }
-
-    fn scope_index(&self, blocks: &[Block]) -> Option<usize> {
-        let last = self.scope.last()?;
-        blocks.iter().position(|b| &b.name == last)
+        *self = LensData::default();
     }
 }
 

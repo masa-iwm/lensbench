@@ -120,19 +120,6 @@ fn click(h: &mut Harness<'static, App>, label: &str) {
     settle(h);
 }
 
-/// レンズデータの左の帯のアイコンを押す。文言は「記号 字」だが、記号の字形が無いフォント（日本語フォントの無い
-/// Linux など）では字だけ、帯が狭いと記号だけになる（fonts::glyph_or）ので、どれでも探す
-fn click_icon(h: &mut Harness<'static, App>, sym: &str, word: &str) {
-    let both = format!("{sym} {word}");
-    let (sym, word) = (sym.to_owned(), word.to_owned());
-    h.get(egui_kittest::kittest::by().predicate(move |n| {
-        n.label()
-            .is_some_and(|l| l == both || l == word || l == sym)
-    }))
-    .click_accesskit();
-    settle(h);
-}
-
 /// 空の文書の「面を追加」で平面 1 枚の面の並びができ、表に出る（11/16 masa 決定: 表から自由に面を足す）
 #[test]
 fn empty_doc_add_surface() {
@@ -199,24 +186,23 @@ fn compute_analysis() {
     assert!(a.iter().all(|x| x["error"].is_null()), "{st}");
 }
 
-/// 空の文書から表の「挿入」「削除」で面を足し引きする。前の絞りの行の前に足すと面は絞りの後に入り、
-/// 今のセルもそちらへ移る（移らないと続けて押した「削除」が絞りに当たる）
+/// 空の文書から表の「+ 面」と Delete で面を足し引きする。今のセルは足した面へ移る（移らないと続けて押した Delete が
+/// ほかの面に当たる）
 #[test]
 fn free_edit_insert_delete() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
     let rows0 = h.state().c.d.sys.ld_rows.len();
-    // 帯のアイコンの名前は字形・帯の幅に依らず字だけ
-    assert!(h.query_by_label("Insert").is_some());
-    click_icon(&mut h, "＋", "Insert");
+    click(&mut h, "+ Surface");
     assert_eq!(
         h.state().c.d.sys.ld_rows.len(),
         rows0 + 1,
         "{}",
         h.state().test_state()
     );
-    click_icon(&mut h, "－", "Delete");
+    h.key_press(Key::Delete);
+    settle(&mut h);
     assert_eq!(
         h.state().c.d.sys.ld_rows.len(),
         rows0,

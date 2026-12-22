@@ -10,6 +10,7 @@ pub mod a11y;
 pub mod cell;
 pub mod choices;
 pub mod fig_nav;
+pub mod help;
 pub mod menu;
 pub mod name_edit;
 pub mod num;

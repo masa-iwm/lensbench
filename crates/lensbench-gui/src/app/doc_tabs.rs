@@ -327,7 +327,7 @@ impl App {
 }
 
 impl Core {
-    /// 今の文書の開いていた様子（作業の保存。パネルの並び・設定・レンズデータの見せ方も）
+    /// 今の文書の開いていた様子（作業の保存。パネルの並び・設定も）
     pub(super) fn doc_session(&self) -> Session {
         Session {
             combo: self.d.doc.mark_ref(),
@@ -335,8 +335,6 @@ impl Core {
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,
             conds: self.d.ses.conds,
-            ld_tree: self.d.p.ld.tree,
-            ld_by_surface: self.d.p.ld.by_surface,
             panels: self.panels_value(),
             board: self.board_now().0.to_value(),
             keeps_unsaved: self.d.p.keeps_unsaved,

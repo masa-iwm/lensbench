@@ -57,7 +57,8 @@ impl Core {
                             ("Ctrl+Shift+V", tr("Insert as many surfaces as copied rows and paste")),
                             ("Shift+F10", tr("Right-click menu")),
                             ("Ctrl+L", tr("Lock a block")),
-                            ("Enter / Backspace", tr("Enter / leave a block")),
+                            ("Ctrl+D", tr("Duplicate the surface or the folded block")),
+                            ("Enter / Ctrl+Enter", tr("Open / fold a block in the Blocks view")),
                         ],
                     ),
                     (

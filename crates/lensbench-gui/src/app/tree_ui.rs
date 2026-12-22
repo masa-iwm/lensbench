@@ -441,21 +441,12 @@ impl Core {
                     self.apply_fig(FigAct::Edit(FigEdit::Reverse(at)));
                 }
             }
-            (Do::Duplicate(_), Some(at)) => {
-                match duplicate_edits(self.d.doc.truth_ref(), &rows, at) {
-                    Some((edits, refocus)) => {
-                        self.apply_cat(crate::combo_doc::CatEdit::Fig { edits, refocus });
-                    }
-                    None => self.info(trf("{} cannot be duplicated", &[&n.name])),
-                }
-            }
+            (Do::Duplicate(_), Some(at)) => self.duplicate_elem(at, &n.name),
             (Do::Move(_, dir), Some(at)) if rows.can_swap(at, dir) => {
                 self.apply_fig(FigAct::Edit(FigEdit::Swap { k: at, dir }));
             }
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
-            (Do::Remove(_), Some(at)) if !rows.fixed(at) => {
-                self.apply_fig(FigAct::Edit(FigEdit::Remove(at)));
-            }
+            (Do::Remove(_), Some(at)) => self.remove_elem(at),
             (Do::Remove(_), None) => {
                 if let What::Mech(m) = &n.what {
                     self.edit_mech(m, |_| false);
@@ -471,6 +462,26 @@ impl Core {
             }
             _ => {}
         }
+    }
+
+    /// 今の経路の要素 at（名前 name）の写しを後ろに足す（木・レンズデータの表から）
+    pub(super) fn duplicate_elem(&mut self, at: usize, name: &str) {
+        let rows = self.d.doc.view();
+        match duplicate_edits(self.d.doc.truth_ref(), &rows, at) {
+            Some((edits, refocus)) => {
+                self.apply_cat(crate::combo_doc::CatEdit::Fig { edits, refocus });
+            }
+            None => self.info(trf("{} cannot be duplicated", &[&name])),
+        }
+    }
+
+    /// 今の経路の要素 at を外す（位置をロックした要素は外さず、理由を出す）
+    pub(super) fn remove_elem(&mut self, at: usize) {
+        let rows = self.d.doc.view();
+        if rows.fixed(at) {
+            return self.fail(trf("{} is locked", &[&rows.label(at)]));
+        }
+        self.apply_fig(FigAct::Edit(FigEdit::Remove(at)));
     }
 
     /// 行の物を選ぶ

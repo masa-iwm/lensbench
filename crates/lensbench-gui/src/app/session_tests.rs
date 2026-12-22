@@ -32,7 +32,6 @@ fn gar17_settings_and_session_are_separate() {
         "params",
         "panels",
         "locked",
-        "ld_tree",
     ] {
         assert!(!st.contains(k), "{k} in {st}");
     }
@@ -71,7 +70,7 @@ fn session_paths_round_trip() {
 fn gar17_old_settings_read_as_session() {
     let ses = Session {
         params: vec!["G1.shift".into()],
-        ld_tree: false,
+        view_plane: ViewPlane::Xz,
         ..Session::default()
     };
     // 前の版の形: 好みの欄と様子の欄が同じ構造体に並ぶ（eframe は RON の構造体で書く）
@@ -80,5 +79,5 @@ fn gar17_old_settings_read_as_session() {
     let old = format!("({},{})", &a[1..a.len() - 1], &b[1..b.len() - 1]);
     let back: Session = ron::from_str(&old).unwrap();
     assert_eq!(back.params, ses.params);
-    assert!(!back.ld_tree);
+    assert_eq!(back.view_plane, ViewPlane::Xz);
 }

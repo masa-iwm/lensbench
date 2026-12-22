@@ -472,6 +472,7 @@ fn copy_and_paste_rows_as_tab_separated_text() {
         &[2],
         &all,
         &cols,
+        &cols,
         0,
         &format!("{}\r\n", lines[0]),
         &ro,
@@ -483,7 +484,7 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     assert_eq!(fields.len(), 3, "{fields:?}"); // r・t・material
     assert_eq!(fields["material"], json!("N-BK7"));
     // 1 つの値を選んだ範囲の行の今の列に
-    let acts = paste_acts(&rows, &[1, 2], &all, &cols, 3, "7", &ro);
+    let acts = paste_acts(&rows, &[1, 2], &all, &cols, &cols, 3, "7", &ro);
     assert_eq!(acts.len(), 2);
     // 種類を変えてからパラメータ（EVENASPH の r⁴）
     let acts = paste_acts(
@@ -491,6 +492,7 @@ fn copy_and_paste_rows_as_tab_separated_text() {
         &[1],
         &all,
         &[Col::Type, Col::Par(1), Col::Par(2)],
+        &cols,
         0,
         "EVENASPH\t0\t1e-5",
         &ro,
@@ -510,20 +512,20 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     // 変えられないセルは飛ばす
     let no = |_: usize, _: Col| Some(String::from("x"));
     assert!(matches!(
-        paste_acts(&rows, &[1], &all, &cols, 3, "7", &no)[0],
+        paste_acts(&rows, &[1], &all, &cols, &cols, 3, "7", &no)[0],
         Act::Refused(_)
     ));
     // 全部の面を見出しつきで写して貼り戻すと何も変えない。列の並びを変えて一部の列だけ貼ると、名前の列に書く
     let t = copy_text(&rows, &all, &cols, true);
     assert!(t.starts_with(&format!("{}\t", tr("Type"))), "{t}");
-    assert!(paste_acts(&rows, &all, &all, &cols, 0, &t, &ro).is_empty());
+    assert!(paste_acts(&rows, &all, &all, &cols, &cols, 0, &t, &ro).is_empty());
     // 見出しつきは今のセル（行 2）に依らず最初の面から当てる
     let edited = format!(
         "{}\t{}\n10\t\n5\t50\n40\t-60\n",
         tr("Thickness"),
         tr("Radius")
     );
-    let acts = paste_acts(&rows, &[2], &all, &cols, 0, &edited, &ro);
+    let acts = paste_acts(&rows, &[2], &all, &cols, &cols, 0, &edited, &ro);
     assert_eq!(acts.len(), 1, "{acts:?}");
     let Act::Fields { j: 2, fields } = &acts[0] else {
         panic!("{acts:?}")
@@ -634,6 +636,19 @@ fn drive_glasses(
     locked: &BTreeSet<String>,
     frames: Vec<(Vec<egui::Event>, &[GlassChoice])>,
 ) -> Vec<Act> {
+    let pf = &mut LensTable::default();
+    drive_table(st, pf, rows, blocks, locked, frames)
+}
+
+/// [`drive_glasses`]。見せ方の好みも渡す
+fn drive_table(
+    st: &mut LensData,
+    pf: &mut LensTable,
+    rows: &[Row],
+    blocks: &[Block],
+    locked: &BTreeSet<String>,
+    frames: Vec<(Vec<egui::Event>, &[GlassChoice])>,
+) -> Vec<Act> {
     let ctx = egui::Context::default();
     let ro = |_: usize, _: Col| None;
     let mut acts = Vec::new();
@@ -672,7 +687,7 @@ fn drive_glasses(
         };
         let _ = ctx.run_ui(input, |root| {
             egui::CentralPanel::default().show(root, |u| {
-                acts.extend(super::ui(u, st, &c));
+                acts.extend(super::ui(u, st, pf, &c));
             });
         });
     }
@@ -818,11 +833,10 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
         vec![vec![key(egui::Key::Escape)], Vec::new()],
     );
     assert_eq!(st.cur, None, "Esc で選びをやめる");
-    // ブロックの中の面へ動くと、ブロックを選ぶ（面単位の選択でなければ）
+    // ブロックの中の面へ動くと、ブロックを選ぶ
     let (rows, blocks) = rows_and_lens();
     let mut st = LensData {
         active: true,
-        tree: true,
         cur: Some((1, Col::T)),
         ..Default::default()
     };
@@ -839,13 +853,11 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
             .any(|a| matches!(a, Act::Select(Some(n)) if n == "L1")),
         "{acts:?}"
     );
-    // 面単位の選択では、ブロックの中の面へ動くとブロックの選びを外す（ブロック全体をハイライトしない）
+    // ブロックの外の面へ動くと、ブロックの選びを外す
     let mut st = LensData {
         active: true,
-        tree: true,
-        by_surface: true,
         sel: Some("L1".into()),
-        cur: Some((1, Col::T)),
+        cur: Some((3, Col::T)),
         ..Default::default()
     };
     let acts = drive_with(
@@ -855,7 +867,7 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
         &BTreeSet::new(),
         vec![Vec::new(), vec![key(egui::Key::ArrowDown)], Vec::new()],
     );
-    assert_eq!(st.cur, Some((2, Col::T)));
+    assert_eq!(st.cur, Some((4, Col::T)));
     assert_eq!(st.sel, None);
     assert!(
         acts.iter().any(|a| matches!(a, Act::Select(None))),
@@ -975,7 +987,6 @@ fn ui_locked_block_refuses_typing_but_ctrl_l_unlocks() {
     let locked: BTreeSet<String> = ["L1".to_string()].into();
     let mut st = LensData {
         active: true,
-        tree: true,
         cur: Some((2, Col::R)),
         sel: Some("L1".into()),
         ..Default::default()
@@ -1009,63 +1020,162 @@ fn ui_locked_block_refuses_typing_but_ctrl_l_unlocks() {
     );
 }
 
+/// 「ブロック」の見せ方で 1 フレームずつ回す（[`drive_with`]）
+fn drive_blocks(st: &mut LensData, frames: Vec<Vec<egui::Event>>) -> Vec<Act> {
+    let (rows, blocks) = rows_and_lens();
+    let mut pf = LensTable {
+        show: Show::Blocks,
+        ..Default::default()
+    };
+    let frames = frames.into_iter().map(|e| (e, &[][..])).collect();
+    drive_table(st, &mut pf, &rows, &blocks, &BTreeSet::new(), frames)
+}
+
 #[test]
 fn ui_enter_on_a_folded_block_opens_it_and_ctrl_enter_folds_it_again() {
-    let (rows, blocks) = rows_and_lens();
-    // 折りたたみ表示でたたんだ L1 の行（鍵は最後の面 3）で Enter → 開く
+    // たたんだ L1 の行（鍵は最後の面 3）で Enter → 開く
     let mut st = LensData {
         active: true,
-        tree: true,
         cur: Some((3, Col::R)),
         ..Default::default()
     };
-    st.seen.insert("L1".into());
-    let none = BTreeSet::new();
-    drive_with(
-        &mut st,
-        &rows,
-        &blocks,
-        &none,
-        vec![vec![key(egui::Key::Enter)], Vec::new()],
-    );
+    drive_blocks(&mut st, vec![vec![key(egui::Key::Enter)], Vec::new()]);
     assert!(st.open.contains("L1"), "Enter で開く");
     // 開いた L1 の中の面で Ctrl+Enter → たたむ（今のセルはたたんだ行へ）
     st.cur = Some((2, Col::R));
-    drive_with(
-        &mut st,
-        &rows,
-        &blocks,
-        &none,
-        vec![
-            vec![key_mod(egui::Key::Enter, egui::Modifiers::COMMAND)],
-            Vec::new(),
-        ],
-    );
+    let fold = key_mod(egui::Key::Enter, egui::Modifiers::COMMAND);
+    drive_blocks(&mut st, vec![vec![fold], Vec::new()]);
     assert!(!st.open.contains("L1"), "Ctrl+Enter でたたむ");
     assert_eq!(st.cur.map(|x| x.0), Some(3));
-    // ブロックに入る表示では Enter で中へ
-    let mut st = LensData {
+}
+
+/// たたんだ行の Delete・Ctrl+D は要素ごと、面の行の Ctrl+D は面の写し
+#[test]
+fn ui_block_rows_delete_and_duplicate_the_element() {
+    let dup = || key_mod(egui::Key::D, egui::Modifiers::COMMAND);
+    let at = |j| LensData {
         active: true,
-        cur: Some((3, Col::R)),
+        cur: Some((j, Col::R)),
         ..Default::default()
     };
-    drive_with(
-        &mut st,
-        &rows,
-        &blocks,
-        &none,
-        vec![vec![key(egui::Key::Enter)], Vec::new()],
-    );
-    assert_eq!(st.scope, vec!["L1".to_string()], "Enter で中へ");
-    drive_with(
-        &mut st,
-        &rows,
-        &blocks,
-        &none,
-        vec![vec![key(egui::Key::Backspace)], Vec::new()],
-    );
-    assert!(st.scope.is_empty(), "Backspace で外へ");
-    assert_eq!(st.sel.as_deref(), Some("L1"), "出たブロックを選ぶ");
+    let acts = drive_blocks(&mut at(3), vec![vec![dup()], vec![key(egui::Key::Delete)]]);
+    assert!(acts.contains(&Act::Duplicate("L1".into())), "{acts:?}");
+    assert!(acts.contains(&Act::Remove("L1".into())), "{acts:?}");
+    let (rows, blocks) = rows_and_lens();
+    let none = BTreeSet::new();
+    let acts = drive_with(&mut at(2), &rows, &blocks, &none, vec![vec![dup()]]);
+    let op = json!({ "op": "duplicate_surface", "surface": 2 });
+    assert!(acts.contains(&Act::Ops(vec![op])), "{acts:?}");
+}
+
+/// ロックしたブロックの中には足せないが、前後には足せる
+#[test]
+fn ui_insert_is_refused_only_inside_a_locked_block() {
+    let (rows, blocks) = rows_and_lens();
+    let locked: BTreeSet<String> = ["L1".to_string()].into();
+    let after = |j| {
+        let mut st = LensData {
+            active: true,
+            cur: Some((j, Col::R)),
+            ..Default::default()
+        };
+        let k = key_mod(egui::Key::Insert, egui::Modifiers::ALT);
+        let acts = drive_with(&mut st, &rows, &blocks, &locked, vec![vec![k]]);
+        acts.iter().any(|a| matches!(a, Act::Ops(_)))
+    };
+    assert!(after(1), "L1 の前");
+    assert!(!after(2), "L1 の中");
+    assert!(after(3), "L1 の後");
+}
+
+/// 隠した列は出さず、矢印でも飛ばす。隠した列のセルは曲率半径に移る。見出しつきの貼り付けは隠した列にも入る
+#[test]
+fn ui_hidden_columns_are_skipped_but_pasted_by_name() {
+    let rows = sample_rows();
+    let mut pf = LensTable {
+        hide: vec!["material".into(), "coating".into(), "r".into()],
+        ..Default::default()
+    };
+    let cols = pf.cols(0);
+    assert!(!cols.contains(&Col::Material) && !cols.contains(&Col::Coating));
+    assert!(cols.contains(&Col::R), "曲率半径は隠せない");
+    let mut st = LensData {
+        active: true,
+        cur: Some((2, Col::Material)),
+        ..Default::default()
+    };
+    let none = BTreeSet::new();
+    let mut go = |st: &mut LensData, e: Vec<egui::Event>| {
+        let frames = vec![(Vec::new(), &[][..]), (e, &[][..])];
+        drive_table(st, &mut pf, &rows, &[], &none, frames)
+    };
+    go(&mut st, Vec::new());
+    assert_eq!(st.cur, Some((2, Col::R)));
+    go(&mut st, vec![key(egui::Key::ArrowRight)]);
+    go(&mut st, vec![key(egui::Key::ArrowRight)]);
+    assert_eq!(st.cur, Some((2, Col::Semi)));
+    let t = format!("{}\t{}\n\t1\nN-BK7\t2\n", tr("Material"), tr("Thickness"));
+    let acts = go(&mut st, vec![egui::Event::Paste(t)]);
+    let Some(Act::Fields { j: 1, fields }) = acts.first() else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(fields["material"], json!("N-BK7"));
+}
+
+/// 覚えた列の幅で出し、境を引かなければ書き換えない
+#[test]
+fn ui_column_widths_come_from_the_preferences() {
+    let rows = sample_rows();
+    let widths = |w: Option<f32>| {
+        let mut pf = LensTable::default();
+        pf.widths.extend(w.map(|w| ("comment".to_string(), w)));
+        let was = pf.clone();
+        let mut st = LensData::default();
+        let frames = (0..4).map(|_| (Vec::new(), &[][..])).collect();
+        drive_table(&mut st, &mut pf, &rows, &[], &BTreeSet::new(), frames);
+        assert_eq!(pf, was);
+    };
+    widths(None);
+    widths(Some(163.0));
+}
+
+/// 長いブロック名で広がった列と、今のセルの面で変わったパラメータの見出しは、利用者の幅として覚えない
+#[test]
+fn ui_content_does_not_set_column_widths() {
+    let (rows, mut blocks) = rows_and_lens();
+    blocks[0].name = "A quite long catalog lens name #2".into();
+    for show in [Show::Surfaces, Show::Blocks] {
+        let mut pf = LensTable {
+            show,
+            ..Default::default()
+        };
+        let mut st = LensData::default();
+        let frames = (0..6).map(|_| (Vec::new(), &[][..])).collect();
+        drive_table(&mut st, &mut pf, &rows, &blocks, &BTreeSet::new(), frames);
+        assert!(pf.widths.is_empty(), "{show:?}: {:?}", pf.widths);
+    }
+    let mut rows = sample_rows();
+    rows[2].typ = "EVENASPH".into();
+    rows[2].asph = vec![0.0; 8];
+    let mut pf = LensTable::default();
+    let mut st = LensData {
+        active: true,
+        cur: Some((1, Col::R)),
+        ..Default::default()
+    };
+    let mut frames: Vec<(Vec<egui::Event>, &[GlassChoice])> = Vec::new();
+    for ev in [
+        vec![],
+        vec![],
+        vec![key(egui::Key::ArrowDown)],
+        vec![],
+        vec![],
+    ] {
+        frames.push((ev, &[][..]));
+    }
+    drive_table(&mut st, &mut pf, &rows, &[], &BTreeSet::new(), frames);
+    assert_eq!(st.cur.map(|c| c.0), Some(2));
+    assert!(pf.widths.is_empty(), "{:?}", pf.widths);
 }
 
 fn glass(n: &str) -> GlassChoice {

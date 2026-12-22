@@ -60,9 +60,8 @@ impl Core {
         let lead = view.lead_stop;
         // 表のブロックで選べない要素（BS の面・先頭に自動で置く絞りの面は表のブロックの名前を持たない）は、
         // 要素の面の行を選んだ印にする。表で範囲の外の行を選んだら外す
-        self.d.p.ld.hl = if !self.d.p.ld.scope.is_empty() {
-            Vec::new()
-        } else if self.d.p.combo_view.lead() && lead {
+        self.d.p.ld.on_face = self.d.p.sel.shown_face().is_some();
+        self.d.p.ld.hl = if self.d.p.combo_view.lead() && lead {
             self.d
                 .sys
                 .ld_rows
@@ -88,7 +87,7 @@ impl Core {
                 self.d.p.ld.hl.clear();
             }
         }
-        let acts = self.with_ld_ctx(|ld, ctx| lens_data::ui(ui, ld, ctx));
+        let acts = self.with_ld_ctx(|ld, pf, ctx| lens_data::ui(ui, ld, pf, ctx));
         for a in acts {
             self.msgs.push(Msg::LensData(a));
         }
@@ -99,7 +98,7 @@ impl Core {
 
     /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表を閉じていても描ける
     pub(super) fn surface_settings_ui(&mut self, ui: &mut Ui) {
-        let acts = self.with_ld_ctx(|ld, ctx| lens_data::surface_settings(ui, ld, ctx));
+        let acts = self.with_ld_ctx(|ld, _, ctx| lens_data::surface_settings(ui, ld, ctx));
         for a in acts {
             self.msgs.push(Msg::LensData(a));
         }
@@ -108,7 +107,7 @@ impl Core {
     /// 面の表の描き方（変えられない欄・ロック・群・ガラスの候補）を作って f に渡す（表と右の設定の面の詳細で同じ）
     pub(super) fn with_ld_ctx<R>(
         &mut self,
-        f: impl FnOnce(&mut lens_data::LensData, &lens_data::Ctx) -> R,
+        f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
         use lens_data::Col;
         let view = self.d.doc.view();
@@ -224,7 +223,7 @@ impl Core {
                 "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.",
             )),
         };
-        f(&mut self.d.p.ld, &ctx)
+        f(&mut self.d.p.ld, &mut self.s.lens_table, &ctx)
     }
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）

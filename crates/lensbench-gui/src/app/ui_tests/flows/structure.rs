@@ -126,8 +126,6 @@ fn flow_structure_keyboard_menu() {
     menu(&mut d);
     d.press("Show the surfaces in the lens data");
     assert!(!d.shown("Show the surfaces in the lens data"));
-    // 表はその要素のブロックの中
-    assert_eq!(d.app().c.d.p.ld.scope, std::slice::from_ref(&id));
     assert_eq!(d.elem(), Some(id.as_str()));
 }
 

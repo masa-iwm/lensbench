@@ -8,7 +8,12 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
     let fold = v.folded(j);
     if let Some((i, a)) = fold {
         let resp = ui.interact(ui.max_rect(), ui.scope_id().with("ld_num"), Sense::click());
-        ui.label(RichText::new(format!("{a}–{j}")).monospace().color(v.weak));
+        let nums = if a == j {
+            j.to_string()
+        } else {
+            format!("{a}–{j}")
+        };
+        ui.label(RichText::new(nums).monospace().color(v.weak));
         if resp.clicked() || resp.secondary_clicked() {
             out.clicked_any = true;
             let col = st.cur.map_or(Col::R, |x| x.1);
@@ -16,8 +21,11 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
             out.select(st, c, i);
         }
         if resp.double_clicked() {
-            out.open_or_enter(c, v.tree, i);
+            out.fx.toggle = Some(c.blocks[i].name.clone());
         }
+        lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
+            out.fx.merge(block_menu(ui, c, i, Some(false)));
+        });
         return;
     }
     let t = if j == 0 {
@@ -68,7 +76,7 @@ pub(super) fn block_cell(
     j: usize,
 ) {
     let fold = v.folded(j);
-    let blk = v.child_of(j).filter(|&i| Some(i) != v.scope);
+    let blk = v.child_of(j);
     // セル全体（ブロック名の外）: 行を選ぶ・右クリックで行の欄（面の番号の列と同じ）。
     // ブロック名は後に足すので、名前の上はブロックの操作が勝つ
     let cell = ui.interact(
@@ -82,12 +90,13 @@ pub(super) fn block_cell(
         let keep = cell.secondary_clicked() && v.selected.contains(&j);
         click_to(st, j, col, v.shift_down, keep);
     }
-    if fold.is_none() {
-        lensbench_gui_kit::widgets::menu::context_menu(&cell, |ui| {
-            let m = v.row_menu(ui, &mut st.menu, c, j);
-            out.fx.merge(m);
-        });
-    }
+    lensbench_gui_kit::widgets::menu::context_menu(&cell, |ui| {
+        let m = match fold {
+            Some((i, _)) => block_menu(ui, c, i, Some(false)),
+            None => v.row_menu(ui, &mut st.menu, c, j),
+        };
+        out.fx.merge(m);
+    });
     let (depth, heads) = v
         .line(j)
         .map_or((0, Vec::new()), |l| (l.depth, l.heads.clone()));
@@ -108,42 +117,33 @@ pub(super) fn block_cell(
         for (i, opened) in marks {
             let b = &c.blocks[i];
             let lk = block_locked(c.blocks, c.locked, i);
-            let text = match (v.tree, opened, lk) {
-                (false, _, true) => format!("■ {}", b.name),
-                (false, _, false) => format!("▶ {}", b.name),
-                (true, o, l) => format!(
-                    "{} {}{}",
-                    if o { "▼" } else { "▶" },
-                    b.name,
-                    if l { " ■" } else { "" }
-                ),
+            let mark = match (v.fold, opened) {
+                (false, _) => "",
+                (true, true) => "▼ ",
+                (true, false) => "▶ ",
             };
-            let hint = match (v.tree, opened) {
-                (false, _) => tr("Double-click to enter"),
+            let text = format!("{mark}{}{}", b.name, if lk { " ■" } else { "" });
+            let hint = match (v.fold, opened) {
+                (false, _) => tr("Click to select the block"),
                 (true, true) => tr("Click to collapse"),
                 (true, false) => tr("Click to expand"),
             };
             let r = ui
                 .add(
-                    egui::Label::new(RichText::new(text).color(v.accent).strong())
+                    egui::Label::new(RichText::new(&text).color(v.accent).strong())
                         .sense(Sense::click()),
                 )
                 .on_hover_text(hint);
-            // 群の名前の右クリック: 群を解除
-            if c.groups.iter().any(|g| g.0 == b.name) {
-                lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
-                    if ui.button(trf("Ungroup {}", &[&b.name])).clicked() {
-                        out.acts.push(Act::Ungroup(b.name.clone()));
-                        ui.close();
-                    }
-                });
+            // 押せるので、読み上げの名前を持つボタンにする
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text.as_str()));
+            // 名前の右クリック: ブロックの欄
+            lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
+                out.fx.merge(block_menu(ui, c, i, v.fold.then_some(opened)));
+            });
+            if v.fold && r.clicked() {
+                out.fx.toggle = Some(b.name.clone());
             }
-            if v.tree && r.clicked() {
-                out.toggle = Some(b.name.clone());
-            }
-            if !v.tree && r.double_clicked() {
-                out.enter = Some(b.name.clone());
-            } else if r.clicked() {
+            if r.clicked() {
                 st.sel = Some(b.name.clone());
                 out.acts.push(Act::Select(st.sel.clone()));
             }
@@ -172,7 +172,7 @@ pub(super) fn cell(
     value_cell(ui, st, c, v, out, j, col);
 }
 
-/// たたんだブロックの行のセル: 厚さ（ブロックの後の間隔）だけ見せて変えられる。ほかはダブルクリックで中へ
+/// たたんだブロックの行のセル: 厚さ（ブロックの後の間隔）だけ見せて変えられる。ほかはダブルクリックで開く
 #[allow(clippy::too_many_arguments)]
 fn fold_cell(
     ui: &mut Ui,
@@ -186,7 +186,6 @@ fn fold_cell(
     a: usize,
 ) {
     let text = match col {
-        Col::Type => tr("Blocks").to_string(),
         Col::Comment => trf(
             "{} surfaces",
             &[&c.blocks[i]
@@ -211,13 +210,16 @@ fn fold_cell(
             egui::StrokeKind::Inside,
         );
     }
-    if resp.clicked() || resp.double_clicked() {
+    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
         out.clicked_any = true;
         click_to(st, j, col, v.shift_down, false);
         out.select(st, c, i);
     }
+    lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
+        out.fx.merge(block_menu(ui, c, i, Some(false)));
+    });
     if resp.double_clicked() {
-        out.open_or_enter(c, v.tree, i);
+        out.fx.toggle = Some(c.blocks[i].name.clone());
     }
 }
 
@@ -383,8 +385,7 @@ fn value_cell(
     col: Col,
 ) {
     let r = &c.rows[j];
-    let fold = v.folded(j);
-    let blk = v.child_of(j).filter(|&i| Some(i) != v.scope);
+    let blk = v.child_of(j);
     let is_cur = st.cur == Some((j, col));
     let ro = v.cell_ro(c, j, col);
     // Alt+ドラッグで数を増減（共通の表と同じ量、widgets::num::drag_value）。離したときに 1 回で決める
@@ -396,7 +397,9 @@ fn value_cell(
         }
         None => col.text(r),
     };
-    let mut rt = RichText::new(&text);
+    // ほとんどの面は標準の面なので、種類は標準でないときだけ見せる（読み上げ・書き換えの字はそのまま）
+    let plain = col == Col::Type && text == "STANDARD";
+    let mut rt = RichText::new(if plain { "" } else { &text });
     if col.numeric() {
         rt = rt.monospace();
     }
@@ -557,7 +560,7 @@ fn value_cell(
         // 範囲を選んでいる行の右クリックは範囲を残す（今のセルも動かさない）
         let keep = resp.secondary_clicked() && v.selected.len() > 1 && v.selected.contains(&j);
         click_to(st, j, col, v.shift_down, keep);
-        match blk.filter(|_| fold.is_some() || !st.by_surface) {
+        match blk {
             Some(i) => out.select(st, c, i),
             None => out.unselect(st),
         }
@@ -592,7 +595,7 @@ pub(super) fn row_end(
     j: usize,
 ) {
     let fold = v.folded(j);
-    let blk = v.child_of(j).filter(|&i| Some(i) != v.scope);
+    let blk = v.child_of(j);
     // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
     if j + 1 < c.rows.len()
         && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)
@@ -629,12 +632,12 @@ pub(super) fn row_end(
         let col = st.cur.map_or(Col::R, |x| x.1);
         click_to(st, j, col, v.shift_down, false);
         st.edit = None;
-        match blk.filter(|_| fold.is_some() || !st.by_surface) {
+        match blk {
             Some(i) => out.select(st, c, i),
             None => out.unselect(st),
         }
         if let (true, Some((i, _))) = (rr.double_clicked(), fold) {
-            out.open_or_enter(c, v.tree, i);
+            out.fx.toggle = Some(c.blocks[i].name.clone());
         }
     }
 }

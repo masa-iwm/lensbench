@@ -1,7 +1,7 @@
 //! 面の表を描く（[`ui`]）。1 つの関数だった描画・キー・編集の確定・メニューを、表の段（[`View`]・[`Out`]）と
 //! セル・キー・確定・詳細設定の関数に分けた（lens_data.rs から分けた）
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use egui::{Color32, Key, RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
@@ -9,22 +9,24 @@ use egui_extras::{Column, TableBuilder};
 mod cells;
 mod input;
 
+use super::bar::{bar_ui, block_menu};
 use super::lines::{lines_of, run_end, visible_key, Line};
-use super::strip::{strip_ui, StripCtx, StripOut};
+use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
 use input::{apply, kbd_menu, key_input, surfaces};
 
 /// このフレームの表（行・列・選択など、描く前に一度だけ求めるもの）
 struct View {
-    /// 入っているブロック
-    scope: Option<usize>,
     lines: Vec<Line>,
     /// 面 → 行（行ごとに何度も引くので表にする）
     line_ix: HashMap<usize, usize>,
     /// 行の鍵の面
     keys: Vec<usize>,
+    /// 出している列
     cols: Vec<Col>,
+    /// 全部の列（見出しつきの貼り付けは、隠した列にも名前で当てる）
+    all_cols: Vec<Col>,
     /// 選んだ行（Shift+クリック・Shift+↑↓ で範囲。コピー・貼り付け・削除・玉や群を作る）
     selected: Vec<usize>,
     /// 選んだ行の面の範囲（たたんだ行はブロックの最初の面から）
@@ -32,7 +34,8 @@ struct View {
     sel_block: Option<String>,
     /// 像面の番号
     last: usize,
-    tree: bool,
+    /// 「ブロック」の見せ方（たたむ・開く）
+    fold: bool,
     weak: Color32,
     accent: Color32,
     shift_down: bool,
@@ -43,6 +46,40 @@ struct View {
 
 const ROW_H: f32 = 20.0;
 
+/// 列の並びの見分け（パラメータの列の数・言語・隠した列・覚えた幅が無いか）
+type ColLook = (u8, bool, Vec<String>, bool);
+
+/// 列の幅を覚えるために、前のフレームから持ち越すもの
+#[derive(Clone)]
+struct SeenCols {
+    look: ColLook,
+    widths: Vec<f32>,
+    /// 利用者が境を引いた（ダブルクリックした）列と、あと何フレームその列の変化を利用者のものとするか
+    held: Option<(usize, u8)>,
+}
+
+/// 利用者が境を触っている列。表の部品（egui_extras）が境に付ける id で見る（`flow_lens_data_column_width` が確かめる）
+fn held_col(ui: &Ui, table: egui::Id, n: usize) -> Option<usize> {
+    let id = table.with("resize_column");
+    (0..n).find(|&i| {
+        let r = ui.ctx().read_response(id.with(i));
+        r.is_some_and(|r| r.dragged() || r.drag_stopped() || r.double_clicked())
+    })
+}
+
+/// ブロック i が name か、その中にあるか
+fn in_block(blocks: &[Block], mut i: usize, name: Option<&str>) -> bool {
+    loop {
+        if Some(blocks[i].name.as_str()) == name {
+            return true;
+        }
+        match blocks[i].parent {
+            Some(p) => i = p,
+            None => return false,
+        }
+    }
+}
+
 impl View {
     fn line(&self, j: usize) -> Option<&Line> {
         self.line_ix.get(&j).map(|&i| &self.lines[i])
@@ -52,7 +89,7 @@ impl View {
         self.line(j).and_then(|l| l.fold)
     }
 
-    /// 面 j の行の属するブロック（選ぶ・入る・開くブロック）
+    /// 面 j の行の属するブロック（選ぶ・開くブロック）
     fn child_of(&self, j: usize) -> Option<usize> {
         self.line(j).and_then(|l| l.blk)
     }
@@ -102,11 +139,6 @@ struct Out {
     cur_pos: Option<egui::Pos2>,
     /// 横に見える所へスクロールする今のセル（表の中の縦のスクロールは横の行き先を捨てるので、外の横のスクロールで）
     hscroll_to: Option<egui::Rect>,
-    /// 開く・たたむブロック（折りたたみ表示）
-    toggle: Option<String>,
-    /// 入るブロック
-    enter: Option<String>,
-    go: Option<usize>,
     export_btn: bool,
 }
 
@@ -119,32 +151,19 @@ impl Out {
         }
     }
 
-    /// ブロックを選ばない（面単位の選択でブロックの中の面・ブロックの外の面を選んだとき。選んでいたときだけ知らせる）
+    /// ブロックを選ばない（ブロックの外の面を選んだとき。選んでいたときだけ知らせる）
     fn unselect(&mut self, st: &mut LensData) {
         if st.sel.take().is_some() {
             self.acts.push(Act::Select(None));
         }
     }
-
-    /// ブロック i を開く・たたむ（折りたたみ表示）か、中へ入る
-    fn open_or_enter(&mut self, c: &Ctx, tree: bool, i: usize) {
-        if tree {
-            self.toggle = Some(c.blocks[i].name.clone());
-        } else {
-            self.enter = Some(c.blocks[i].name.clone());
-        }
-    }
 }
 
-/// 返す Ui は設定の欄（ブロックの設定はパネルの側でここに描く）
-pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
+/// 表のパネルを描く: 上に 1 行の帯、下に表
+pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) -> Vec<Act> {
     let mut out = Out::default();
     let weak = theme::weak_text(ui.visuals());
     let accent = ui.visuals().selection.stroke.color;
-    // 消えたブロックに入っていたら外へ
-    while !st.scope.is_empty() && st.scope_index(c.blocks).is_none() {
-        st.scope.pop();
-    }
     if st
         .sel
         .as_ref()
@@ -152,37 +171,24 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
     {
         st.sel = None;
     }
-    // マウスの戻るボタン（パネルの上）で親のブロックへ
-    let mouse_back = ui.rect_contains_pointer(ui.max_rect())
-        && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Extra1));
-    if mouse_back && !st.scope.is_empty() {
-        st.sel = st.scope.pop();
-        st.cur = None;
-        st.edit = None;
-        st.active = true;
-    }
-    let scope = st.scope_index(c.blocks);
-    let surfs: Vec<usize> = match scope {
-        Some(i) => c.blocks[i].surfs.clone(),
-        None => (0..c.rows.len()).collect(),
-    };
-    let children: Vec<usize> = (0..c.blocks.len())
-        .filter(|&i| c.blocks[i].parent == scope)
-        .collect();
-    // 消えたブロックは開いた組から外す。新しいブロックは開く（折りたたみ表示で面が全部見える）
+    let bar = bar_ui(ui, st, pf, c);
+    out.export_btn = bar.export;
+    out.fx = bar.fx;
+    ui.add_space(2.0);
+    // 消えたブロックは開いた組から外す
     st.open.retain(|n| c.blocks.iter().any(|b| &b.name == n));
-    for b in c.blocks {
-        if st.seen.insert(b.name.clone()) {
-            st.open.insert(b.name.clone());
-        }
+    // 木・図の「面を見る」: たたんだ外のブロックを開いて見えるように
+    if let Some(path) = st.reveal.as_ref().and_then(|n| path_to(c.blocks, n)) {
+        st.open.extend(path);
     }
-    // 表の行: 今の階層の面と、直下のブロックを 1 行にたたんだもの（OpticStudio の Black Box のように。中は入って見る）。
-    // 折りたたみ表示では開いたブロックの中の面もその場に並べる
-    let tree = st.tree;
+    // 表の行: 「面」は全部の面、「ブロック」は玉・群を 1 行にたたみ（OpticStudio の Black Box のように）、開いたブロックの
+    // 中の面をその場に並べる
+    let fold = pf.show == Show::Blocks;
+    let surfs: Vec<usize> = (0..c.rows.len()).collect();
     let lines = {
         let open_set = &st.open;
-        let is_open = |i: usize| tree && open_set.contains(&c.blocks[i].name);
-        lines_of(c.blocks, scope, &surfs, &is_open, 0)
+        let is_open = |i: usize| !fold || open_set.contains(&c.blocks[i].name);
+        lines_of(c.blocks, None, &surfs, &is_open, 0)
     };
     let keys: Vec<usize> = lines.iter().map(|l| l.key).collect();
     let line_ix: HashMap<usize, usize> =
@@ -195,100 +201,13 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
             st.anchor = None;
         }
     }
-    // 今のセルが見えない面（たたんだブロックの中・表示の切り替え・全部たたむの後）なら、それを含むたたんだ行へ
+    // 今のセルが見えない面（たたんだブロックの中）なら、それを含むたたんだ行へ
     if let (Some((j, col)), None) = (st.cur, st.ins_at) {
         let vis = visible_key(&lines, c.blocks, j);
         if vis != Some(j) {
             st.cur = vis.map(|k| (k, col));
             st.edit = None;
         }
-    }
-    // 今の階層の中のブロック（全部開く・たたむ）
-    let scope_surfs: BTreeSet<usize> = surfs.iter().copied().collect();
-    let inside: Vec<String> = c
-        .blocks
-        .iter()
-        .enumerate()
-        .filter(|&(i, b)| match scope {
-            Some(s) => i != s && b.surfs.iter().all(|x| scope_surfs.contains(x)),
-            None => true,
-        })
-        .map(|(_, b)| b.name.clone())
-        .collect();
-
-    // 左端の縦の帯: 階層・ブロック・面の挿入削除・詳細設定・玉群・保存のアイコン。押したときだけ中身（一覧・ドロップダウン）を出す
-    let full = ui.available_rect_before_wrap();
-    ui.allocate_rect(full, Sense::hover());
-    // 幅があるときは帯のアイコンに字も出す（絵だけでは意味が分からない）
-    // 記号がフォントに無い（豆腐 □ になる）ときも字を出す
-    let tofu = |t: &&str| !ui.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(15.0), t));
-    let wide = full.width() >= 760.0 || ICONS.iter().any(tofu);
-    // 字を出すときの幅は、いちばん長い字（言語で変わる）に合わせる（訳語が長いと折り返す）
-    let strip_w = if wide {
-        let pad = 2.0 * ui.spacing().button_padding.x + 6.0;
-        let longest = ICONS
-            .iter()
-            .filter_map(|t| icon_label(t).map(|l| format!("{t} {}", tr(l))))
-            .map(|s| {
-                ui.fonts_mut(|f| {
-                    f.layout_no_wrap(s, egui::FontId::proportional(12.0), Color32::WHITE)
-                        .size()
-                        .x
-                })
-            })
-            .fold(0.0_f32, f32::max);
-        (longest + pad).clamp(74.0, 120.0)
-    } else {
-        30.0
-    };
-    let strip_r = egui::Rect::from_min_size(full.min, egui::vec2(strip_w, full.height()));
-    let body_r = egui::Rect::from_min_max(
-        egui::pos2(full.left() + strip_w + 5.0, full.top()),
-        full.max,
-    );
-    ui.painter().vline(
-        strip_r.right() + 2.0,
-        strip_r.y_range(),
-        ui.visuals().widgets.noninteractive.bg_stroke,
-    );
-    let mut strip = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("ld_strip")
-            .max_rect(strip_r)
-            .layout(egui::Layout::top_down(egui::Align::Center)),
-    );
-    let mut body = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("ld_body")
-            .max_rect(body_r)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    let mut so = StripOut::default();
-    strip_ui(
-        &mut strip,
-        st,
-        c,
-        &StripCtx {
-            inside: &inside,
-            wide,
-            strip_w,
-            weak,
-            children: &children,
-            tree,
-        },
-        &mut so,
-        &mut out.acts,
-    );
-    out.go = so.go;
-    out.enter = so.enter;
-    out.export_btn = so.export_btn;
-    out.toggle = so.toggle;
-    out.fx = so.fx;
-    let ui = &mut body;
-    if let Some(n) = out.go {
-        st.scope.truncate(n);
-        st.cur = None;
-        st.edit = None;
     }
 
     let bire = st
@@ -299,17 +218,25 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
     let selected = selection(&keys, st.anchor, st.cur.map(|x| x.0));
     // パラメータの列は系の面タイプの最大の数（OpticStudio の Par 1〜）
     let npar = c.rows.iter().map(|r| par_count(&r.typ)).max().unwrap_or(0);
+    let cols = pf.cols(npar);
+    // 隠した列のセルは選んでおかない
+    if let Some((j, col)) = st.cur {
+        if !cols.contains(&col) {
+            st.cur = Some((j, Col::R));
+            st.edit = None;
+        }
+    }
     let mut v = View {
-        scope,
         lines,
         line_ix,
         keys,
-        cols: Col::all(npar),
+        cols,
+        all_cols: Col::all(npar),
         selected,
         sel_span: None,
         sel_block: st.sel.clone(),
         last: c.rows.len().saturating_sub(1),
-        tree,
+        fold,
         weak,
         accent,
         shift_down: ui.input(|i| i.modifiers.shift),
@@ -343,7 +270,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     top.set_clip_rect(rect.intersect(top.clip_rect()));
-    table(&mut top, st, c, &v, npar, &mut out);
+    table(&mut top, st, pf, c, &v, npar, &mut out);
     if out.cancel {
         st.edit = None;
         st.active = true;
@@ -378,7 +305,16 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
 }
 
 /// 表（見出しと行）。横に流す ScrollArea の中
-fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut Out) {
+#[allow(clippy::too_many_arguments)]
+fn table(
+    top: &mut Ui,
+    st: &mut LensData,
+    pf: &mut LensTable,
+    c: &Ctx,
+    v: &View,
+    npar: u8,
+    out: &mut Out,
+) {
     let cols = &v.cols;
     let cur_typ = v.cur_typ.as_deref();
     // 幅が足りなければ横に流す（見出しと横のスクロールバーの分を引く）
@@ -404,9 +340,20 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                 .size()
                 .x + 2.0 * ui.spacing().item_spacing.x
                     + 4.0;
+            // 列の並びが変わったら、覚えた幅から決め直す
+            let look = (
+                npar,
+                lensbench_gui_base::i18n::is_ja(),
+                pf.hide.clone(),
+                pf.widths.is_empty(),
+            );
+            let seen_id = egui::Id::unique("lens_data_widths");
+            let seen: Option<SeenCols> = ui.data(|d| d.get_temp(seen_id));
+            let seen = seen.filter(|s| s.look == look);
+            let table_id = ui.scope_id().with(egui::IdSalt::new("lens_data"));
             let mut table = TableBuilder::new(ui)
                 .edge_margin(false)
-                .id_salt(("lens_data", npar, lensbench_gui_base::i18n::is_ja()))
+                .id_salt("lens_data")
                 .max_scroll_height(table_h)
                 // 低いパネルでも表は自分の矩形に収める（既定の 200 だと矩形の下へはみ出し、最後の行が下の帯に隠れる）
                 .min_scrolled_height(0.0)
@@ -414,18 +361,22 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                 .striped(true)
                 .resizable(true)
                 .sense(Sense::click())
-                .column(Column::initial(surf_w.max(40.0)).at_least(30.0))
-                .column(Column::initial(70.0).at_least(30.0));
+                .column(Column::initial(pf.width("surface", surf_w.max(40.0))).at_least(30.0))
+                .column(Column::initial(pf.width("block", 70.0)).at_least(30.0));
+            if seen.is_none() {
+                table.reset();
+            }
             for (n, &col) in cols.iter().enumerate() {
                 table = table.column(if n + 1 == cols.len() {
                     Column::remainder().at_least(50.0)
                 } else {
-                    match col {
-                        Col::Type => Column::initial(80.0).at_least(40.0),
-                        Col::Par(_) => Column::initial(70.0).at_least(40.0),
-                        c if c.numeric() => Column::initial(80.0).at_least(40.0),
-                        _ => Column::initial(90.0).at_least(40.0),
-                    }
+                    let usual = match col {
+                        Col::Type | Col::Par(_) => 70.0,
+                        // 平らな面の「Infinity」が切れない幅
+                        c if c.numeric() => 92.0,
+                        _ => 90.0,
+                    };
+                    Column::initial(pf.width(&col.key(), usual)).at_least(40.0)
                 });
             }
             let cur = st.cur.map(|x| x.0);
@@ -435,32 +386,58 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                 }
                 st.scrolled = cur;
             }
+            // 「面を見る」のブロックの最初の行（表のブロックの無い要素は印を付けた面）
+            if let Some(name) = st.reveal.take() {
+                let block = c.blocks.iter().find(|b| b.name == name);
+                let first = block
+                    .and_then(|b| b.surfs.first().copied())
+                    .or(st.hl.first().map(|r| r[0]));
+                let line = first.and_then(|j| visible_key(&v.lines, c.blocks, j));
+                if let Some(pos) = line.and_then(|k| v.keys.iter().position(|&x| x == k)) {
+                    table = table.scroll_to_row(pos, Some(egui::Align::Center));
+                }
+            }
+            let mut widths = Vec::with_capacity(cols.len() + 2);
             table
                 .header(22.0, |mut h| {
                     // 見出しは折り返さない（2 行に折れて行に重ならない）
-                    h.col(|ui| {
-                        ui.add(egui::Label::new(RichText::new(tr("Surface")).strong()).truncate());
-                    });
-                    h.col(|ui| {
-                        ui.add(egui::Label::new(RichText::new(tr("Blocks")).strong()).truncate());
-                    });
-                    for &col in cols {
+                    let mut head = |t: &str, hint: Option<String>| {
                         h.col(|ui| {
-                            let t = col.header(cur_typ);
-                            let r = ui.add(egui::Label::new(RichText::new(&t).strong()).truncate());
-                            if let Col::Par(i) = col {
-                                r.on_hover_text(trf("Par {}: {}", &[&i, &t]));
+                            // 列の幅（`col` が返す矩形は字の範囲なので使わない）
+                            widths.push(ui.max_rect().width());
+                            let r = ui.add(
+                                egui::Label::new(RichText::new(t).strong())
+                                    .sense(Sense::click())
+                                    .truncate(),
+                            );
+                            lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
+                                columns_menu(ui, pf)
+                            });
+                            if let Some(hint) = hint {
+                                r.on_hover_text(hint);
                             }
                         });
+                    };
+                    head(tr("Surface"), None);
+                    head(tr("Blocks"), None);
+                    for &col in cols {
+                        let t = col.header(cur_typ);
+                        let hint = match col {
+                            Col::Par(i) => Some(trf("Par {}: {}", &[&i, &t])),
+                            _ => None,
+                        };
+                        head(&t, hint);
                     }
                 })
                 .body(|body| {
                     body.rows(ROW_H, v.keys.len(), |mut row| {
                         let j = v.keys[row.index()];
-                        let blk = v.child_of(j).filter(|&i| Some(i) != v.scope);
-                        let in_sel =
-                            blk.is_some_and(|i| Some(&c.blocks[i].name) == v.sel_block.as_ref());
-                        let in_hl = st.hl.iter().any(|r| r[0] <= j && j <= r[1]);
+                        // 「面」の見せ方で面を選んだら、選んだ行だけを目立たせる
+                        let whole = v.fold || !st.on_face;
+                        let in_sel = whole
+                            && v.child_of(j)
+                                .is_some_and(|i| in_block(c.blocks, i, v.sel_block.as_deref()));
+                        let in_hl = whole && st.hl.iter().any(|r| r[0] <= j && j <= r[1]);
                         row.set_selected(in_sel || in_hl || v.selected.contains(&j));
                         row.col(|ui| num_cell(ui, st, c, v, out, j));
                         row.col(|ui| block_cell(ui, st, c, v, out, j));
@@ -470,6 +447,27 @@ fn table(top: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, npar: u8, out: &mut
                         row_end(&row.response(), st, c, v, out, j);
                     });
                 });
+            // 境を引いて変えた幅を覚える（最後の列は残りの幅なので覚えない）。長い名前などの中身で広がった幅は、
+            // 利用者が決めたものではないので覚えない。幅は次のフレームに出るので、離した後も少し見る
+            let old = seen.filter(|s| s.widths.len() == widths.len());
+            let held = match held_col(ui, table_id, widths.len() - 1) {
+                Some(i) => Some((i, 2)),
+                None => (old.as_ref().and_then(|s| s.held))
+                    .and_then(|(i, k)| Some((i, k.checked_sub(1)?))),
+            };
+            if let (Some(old), Some((i, _))) = (&old, held) {
+                if (old.widths[i] - widths[i]).abs() > 0.5 {
+                    let name = match i {
+                        0 => "surface".to_string(),
+                        1 => "block".to_string(),
+                        _ => cols[i - 2].key(),
+                    };
+                    pf.widths.insert(name, widths[i]);
+                }
+            }
+            let look = (look.0, look.1, look.2, pf.widths.is_empty());
+            let seen = SeenCols { look, widths, held };
+            ui.data_mut(|d| d.insert_temp(seen_id, seen));
             if let Some(r) = out.hscroll_to {
                 // 縦は表が scroll_to_row で合わせるので、横だけ（縦の範囲は今の見える所）
                 let vis = ui.clip_rect();

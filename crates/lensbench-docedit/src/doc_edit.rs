@@ -600,6 +600,28 @@ pub fn face_count_ops(
     } else {
         pk.insert_face(pos)?;
     }
+    face_count_done(renum, ed)
+}
+
+/// 要素 id（自作の玉・面の並び）の面 pos の写しをすぐ後ろに足す操作。写すのは面の値と上書きで、絞り・ソルブ・
+/// ピックアップは写さない。足せなければ理由の誤り
+pub fn face_copy_ops(p: &Project, id: &str, pos: usize) -> Result<Vec<DocOp>, String> {
+    let renum = DocOp::RenumberSurfaces {
+        block: id.to_string(),
+        at: pos + 1,
+        remove: false,
+        coordbrk: false,
+    };
+    let q = lensbench_project::doc_ops::apply(p, std::slice::from_ref(&renum))?;
+    let mut ed = Edited::new();
+    ed.pick(&q, id)
+        .ok_or_else(|| crate::i18n::tr("Surface outside the combination elements").to_string())?
+        .copy_face(pos)?;
+    face_count_done(renum, ed)
+}
+
+/// 番号の付け替え renum と、中身を書き換えた要素 ed の操作
+fn face_count_done(renum: DocOp, ed: Edited) -> Result<Vec<DocOp>, String> {
     let mut ops = vec![renum];
     ops.extend(
         ed.ops()

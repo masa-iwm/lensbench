@@ -34,6 +34,8 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
     out.fx.insert |= ins_k;
     out.fx.insert_before |= ins_shift;
     out.fx.delete |= del_k;
+    // Ctrl+D: 面・ブロックの写し
+    out.fx.duplicate |= ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::D));
     // Alt+↑↓・PageUp/PageDown: 今のセルの数を増減する（共通の表と同じ刻み、widgets::num）。矢印の移動より先に取る
     if let (Some((n, m)), Some((j, col))) =
         (lensbench_gui_kit::widgets::num::take_alt_arrows(ui), st.cur)
@@ -54,7 +56,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             }
         }
     }
-    let (up, down, left, right, enter_k, f2, back, esc, ctrl, lkey) = ui.input(|i| {
+    let (up, down, left, right, enter_k, f2, esc, ctrl, lkey) = ui.input(|i| {
         (
             i.key_pressed(Key::ArrowUp),
             i.key_pressed(Key::ArrowDown),
@@ -62,7 +64,6 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             i.key_pressed(Key::ArrowRight) || (i.key_pressed(Key::Tab) && !i.modifiers.shift),
             i.key_pressed(Key::Enter),
             i.key_pressed(Key::F2),
-            i.key_pressed(Key::Backspace),
             i.key_pressed(Key::Escape),
             i.modifiers.command,
             // 文字を打つと書き換えを始めるので、ロックは Ctrl+L
@@ -138,6 +139,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             &targets,
             &all,
             &v.cols,
+            &v.all_cols,
             ci,
             &t,
             &|j, col| v.cell_ro(c, j, col),
@@ -189,25 +191,17 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             st.cur = Some(m);
             st.picked = true;
             st.hscroll = left || right;
-            match v
-                .child_of(m.0)
-                .filter(|&i| Some(i) != v.scope && (v.folded(m.0).is_some() || !st.by_surface))
-            {
+            match v.child_of(m.0) {
                 Some(i) => out.select(st, c, i),
-                None if st.by_surface => out.unselect(st),
-                None => {}
+                None => out.unselect(st),
             }
         }
         if let Some((j, col)) = st.cur {
             let on_block = v.folded(j).filter(|_| col != Col::T);
-            if v.tree && ((ctrl && enter_k) || (enter_k && on_block.is_some())) {
-                // 折りたたみ表示: たたんだ行は Enter で開く、開いたブロックの中の面は Ctrl+Enter でそのブロックをたたむ
+            if v.fold && ((ctrl && enter_k) || (enter_k && on_block.is_some())) {
+                // たたんだ行は Enter で開く、開いたブロックの中の面は Ctrl+Enter でそのブロックをたたむ
                 if let Some(i) = v.child_of(j) {
-                    out.toggle = Some(c.blocks[i].name.clone());
-                }
-            } else if (ctrl && enter_k) || (enter_k && on_block.is_some()) {
-                if let Some(i) = v.child_of(j) {
-                    out.enter = Some(c.blocks[i].name.clone());
+                    out.fx.toggle = Some(c.blocks[i].name.clone());
                 }
             } else if on_block.is_some() {
                 // たたんだブロックの行のほかの列は書き換えない
@@ -224,11 +218,6 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             let now = c.locked.contains(&s);
             out.acts.push(Act::Lock(s, !now));
         }
-    }
-    if back && !st.scope.is_empty() {
-        let out = st.scope.pop();
-        st.sel = out;
-        st.cur = None;
     }
     if esc {
         st.cur = None;
@@ -299,14 +288,31 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
         }
     }
     // 面の挿入・削除（serve の edit の insert_surface・delete_surface）
-    if out.fx.insert || out.fx.delete {
-        let cur = st.cur.map(|x| x.0).or(v.keys.first().copied());
+    if out.fx.insert || out.fx.delete || out.fx.duplicate {
+        // 選んでいなければ像面の前に足す
+        let cur = (st.cur.map(|x| x.0)).or(out.fx.insert.then_some(v.last));
         match cur {
             None => {}
             Some(j) => {
+                // 帯・右クリックから足した後も、続けて表のキーで直せるようにする
+                st.active = true;
                 // たたんだブロックの行は、ブロックの最初の面
                 let first = v.folded(j).map_or(j, |(_, a)| a);
-                let lock = locked_at(c.blocks, c.locked, first);
+                // たたんだ行の写し・削除は要素ごとなので、中身のロックでは止めない（木・図と同じ）。挿入は、足す所が
+                // ロックしたブロックの中のときだけ止める（端の前後は要素の外）
+                let lock = if out.fx.insert {
+                    let at = if out.fx.insert_before { first } else { j + 1 };
+                    let inside = |b: &&Block| {
+                        b.surfs.contains(&at)
+                            && at.checked_sub(1).is_some_and(|k| b.surfs.contains(&k))
+                    };
+                    let mut held = c.blocks.iter().filter(|b| c.locked.contains(&b.name));
+                    held.find(inside).map(|b| b.name.clone())
+                } else if v.folded(j).is_some() && v.selected.len() < 2 {
+                    None
+                } else {
+                    locked_at(c.blocks, c.locked, first)
+                };
                 if let Some(n) = lock {
                     out.acts.push(Act::Refused(trf("{} is locked", &[&n])));
                 } else if out.fx.insert {
@@ -324,6 +330,8 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
                     ops[0]["after"] = serde_json::json!(after);
                     out.acts.push(Act::Ops(ops));
                     st.ins_at = Some((at, c.rows.len()));
+                } else if out.fx.duplicate {
+                    duplicate(st, c, v, out, j);
                 } else if v.selected.len() > 1 {
                     // 選んだ範囲の面をまとめて消す（後ろから。OBJ・IMA・ブロックの行・絞り・ロックした面は残す）
                     let mut del: Vec<usize> = v
@@ -355,10 +363,8 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
                             st.cur.map_or(Col::R, |x| x.1),
                         ));
                     }
-                } else if v.folded(j).is_some() {
-                    out.acts.push(Act::Refused(
-                        tr("A block row cannot be deleted (go into it and delete surfaces)").into(),
-                    ));
+                } else if let Some((i, _)) = v.folded(j) {
+                    out.acts.push(Act::Remove(c.blocks[i].name.clone()));
                 } else if j == 0 || j + 1 == c.rows.len() {
                     out.acts.push(Act::Refused(
                         tr("The object and image surfaces cannot be deleted").into(),
@@ -378,7 +384,23 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     }
 }
 
-/// 決めたことを当てる: 書き換えの開始・確定、開く・たたむ・入る、右クリックの貼り付け
+/// 選んだ行の写しを後ろに足す: たたんだ行はブロック（要素）ごと、面は同じ値の面を
+fn duplicate(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, j: usize) {
+    if let Some((i, _)) = v.folded(j) {
+        out.acts.push(Act::Duplicate(c.blocks[i].name.clone()));
+    } else if j == 0 || j == v.last {
+        out.acts.push(Act::Refused(
+            tr("The object and image surfaces cannot be duplicated").into(),
+        ));
+    } else {
+        out.acts.push(Act::Ops(vec![
+            serde_json::json!({ "op": "duplicate_surface", "surface": j }),
+        ]));
+        st.ins_at = Some((j + 1, c.rows.len()));
+    }
+}
+
+/// 決めたことを当てる: 書き換えの開始・確定、開く・たたむ、右クリックの貼り付け
 pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     if let Some((j, col, typed)) = out.start.take() {
         st.cur = Some((j, col));
@@ -433,6 +455,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
                 &v.selected,
                 &all,
                 &v.cols,
+                &v.all_cols,
                 ci,
                 &text,
                 &|k, col| v.cell_ro(c, k, col),
@@ -476,7 +499,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             st.hscroll = dc != 0;
         }
     }
-    if let Some(name) = out.toggle.take() {
+    if let Some(name) = out.fx.toggle.take() {
         if st.open.remove(&name) {
             // たたんだブロックの中の面を選んでいたら、たたんだ行（続く面の最後）へ
             if let (Some((j, col)), Some(b)) = (st.cur, c.blocks.iter().find(|b| b.name == name)) {
@@ -489,10 +512,6 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             // 外のブロックも開く（たたんだ外のブロックの中では見えないので）
             st.open.extend(path);
         }
-        st.active = true;
-    }
-    if let Some(name) = out.enter.take() {
-        st.enter(c.blocks, &name);
         st.active = true;
     }
     // 右クリックの貼り付け: クリップボードを頼み、次のフレームの Paste で貼る

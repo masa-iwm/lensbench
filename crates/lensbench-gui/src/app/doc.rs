@@ -352,8 +352,6 @@ impl Core {
         self.set_panels(&panels);
         let board = std::mem::take(&mut self.d.ses.board);
         self.restore_board(&board);
-        self.d.p.ld.tree = self.d.ses.ld_tree;
-        self.d.p.ld.by_surface = self.d.ses.ld_by_surface;
         self.d.rerun = Some(false);
         id
     }

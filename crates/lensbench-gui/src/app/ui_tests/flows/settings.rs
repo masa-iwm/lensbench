@@ -78,6 +78,7 @@ fn flow_settings_follow_the_selection() {
     assert_eq!(d.app().c.d.p.sel.elem(), Some(last.as_str()));
     assert_eq!(d.app().c.settings_shown(), Shown::Surface(row));
     // その要素のブロックをたたむと、右は面でなく要素の欄
+    d.press_where("the block view", |l| l == "Blocks");
     d.h.state_mut().c.d.p.ld.open.remove(&last);
     d.settle();
     assert!(d.app().c.d.p.ld.cur_folded);

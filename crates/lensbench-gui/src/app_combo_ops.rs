@@ -136,6 +136,12 @@ impl Core {
                 self.face_count(spans, ids, j, ins, after)?;
                 continue;
             }
+            // 面の写し（GUI だけの操作）
+            if op["op"] == "duplicate_surface" {
+                let j = op["surface"].as_u64().ok_or_else(outside)? as usize;
+                self.copy_face(spans, ids, j)?;
+                continue;
+            }
             let name = op["op"].as_str().unwrap_or_default().to_string();
             let op = EditOp::deserialize(op).map_err(|e| format!("{name}: {e}"))?;
             match op {
@@ -275,6 +281,23 @@ impl Core {
         // ほかの所の面の参照の番号を付け替え（renumber_surfaces）、要素の中身を書く
         let pos = if ins { i + usize::from(after) } else { i };
         let ops = de::face_count_ops(&t, id, pos, !ins)?;
+        self.apply_doc_ops(&ops)
+    }
+
+    /// 面の表の面 j の写しをすぐ後ろに足す（自作のレンズ・面の並びの中だけ）
+    fn copy_face(
+        &mut self,
+        spans: &[Option<[usize; 2]>],
+        ids: &[String],
+        j: usize,
+    ) -> Result<(), String> {
+        let outside = || tr("Surface outside the combination elements").to_string();
+        let (k, i) = self.combo_face(spans, j).ok_or_else(outside)?;
+        let id = ids.get(k).filter(|id| !id.is_empty()).ok_or_else(outside)?;
+        if self.d.doc.gui_view().is_locked(id) {
+            return Err(tr("A locked element cannot be changed").into());
+        }
+        let ops = lensbench_docedit::doc_edit::face_copy_ops(&self.d.doc.truth(), id, i)?;
         self.apply_doc_ops(&ops)
     }
 

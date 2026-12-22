@@ -82,23 +82,21 @@ impl Core {
             );
         }
         self.d.p.combo_view.hl_surf = row;
-        // 面の表の最上位のブロックの選び: 表のブロックのある要素・群を選んでいればそのブロック。表のブロックの無い要素（BS・
+        // 面の表のブロックの選び: 表のブロックのある要素・群を選んでいればそのブロック。表のブロックの無い要素（BS・
         // 先頭の絞り）は面の行の印（`ld.hl`）で見せる。要素でも群でもないブロックの選びは残す。表で選び直したのは
         // 表の知らせ（`lens_data::Act::Select`）で選択に入る
         let block = (self.d.p.sel.elem().or(self.d.p.sel.group()))
             .filter(|id| self.d.sys.ld_blocks.iter().any(|b| b.name == *id))
             .map(str::to_string);
         let ld = &mut self.d.p.ld;
-        if ld.scope.is_empty() {
-            match block {
-                Some(id) => ld.sel = Some(id),
-                None if (ld.sel.as_ref())
-                    .is_some_and(|n| p.ids.contains(n) || p.names.groups.contains(n)) =>
-                {
-                    ld.sel = None
-                }
-                None => {}
+        match block {
+            Some(id) => ld.sel = Some(id),
+            None if (ld.sel.as_ref())
+                .is_some_and(|n| p.ids.contains(n) || p.names.groups.contains(n)) =>
+            {
+                ld.sel = None
             }
+            None => {}
         }
         // 今のセル: 行を選んだ面に（列はそのまま）
         if ld.cur.map(|c| c.0) != row {
@@ -164,7 +162,7 @@ impl Core {
 }
 
 impl Core {
-    /// 別の系を開いた: 選択と面の表の階層を戻す
+    /// 別の系を開いた: 選択と面の表の開いたブロックを戻す
     pub(super) fn reset_selection(&mut self) {
         self.d.p.ld.reset();
         self.d.p.sel = Default::default();

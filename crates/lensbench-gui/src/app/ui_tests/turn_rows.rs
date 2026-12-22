@@ -88,7 +88,7 @@ fn rows_take_the_value(
             }
             let at = format!("{what} surface {j} {key}");
             let c = &mut h.state_mut().c;
-            let open = c.with_ld_ctx(|_, ctx| (ctx.read_only)(j, col).is_none());
+            let open = c.with_ld_ctx(|_, _, ctx| (ctx.read_only)(j, col).is_none());
             let view = c.d.doc.view();
             let spans = lens_data::elem_spans(
                 &view.span_ids(),

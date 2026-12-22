@@ -357,6 +357,60 @@ fn faces_shift_with_insert_and_delete() {
     assert!(e[1].ops().is_empty());
 }
 
+/// 面の写しはすぐ後ろに入り、値と面の上書きを写す（絞りは写さない）。裏返した玉でも系の並びで後ろ。最後の面の写しは形と膜を
+/// 持って端になり、間は同じガラス
+#[test]
+fn face_copies_go_right_behind() {
+    let run = |reversed: bool, pos: usize| {
+        let mut p = lens();
+        let mut rows = p.lens_rows();
+        rows[1].glass = "F2".into();
+        rows[1].t = 2.0;
+        rows[1].conic = -0.5;
+        rows.push(SurfRow {
+            radius: -80.0,
+            conic: -1.5,
+            ..SurfRow::default()
+        });
+        p.set_lens_rows(&rows);
+        p.set_reversed(reversed);
+        p.set_edit(pos, "coating", json!("AR"));
+        p.set_stop(Some(pos));
+        let pr = super::doc_look::doc_of(&[("L1", &p, "", 5.0)], json!([]));
+        let ops = lensbench_docedit::doc_edit::face_copy_ops(&pr, "L1", pos).unwrap();
+        let q = lensbench_project::doc_ops::apply(&pr, &ops).unwrap();
+        let b = super::doc_look::picks(&q).remove(0);
+        (rows, b)
+    };
+    let on = |b: &Block| {
+        let mut v: Vec<usize> = b.edits().iter().map(|e| e.surface).collect();
+        v.sort_unstable();
+        v
+    };
+    // 中の面: 後のガラスと厚さも同じ
+    let (r, b) = run(false, 1);
+    assert_eq!(
+        b.lens_rows(),
+        [&r[0], &r[1], &r[1], &r[2]].map(Clone::clone)
+    );
+    assert_eq!((on(&b), b.stop()), (vec![1, 2], Some(1)));
+    // 裏返した玉の中の面: 系で後ろの間（中身の 1 つ前の行のガラスと厚さ）がもう 1 つ
+    let (r, b) = run(true, 1);
+    let mut mid = r[1].clone();
+    mid.glass.clone_from(&r[0].glass);
+    mid.t = r[0].t;
+    assert_eq!(b.lens_rows(), [&r[0], &mid, &r[1], &r[2]].map(Clone::clone));
+    assert_eq!((on(&b), b.stop()), (vec![1, 2], Some(1)));
+    // 最後の面
+    let (r, b) = run(false, 2);
+    let got = b.lens_rows();
+    assert_eq!(got.len(), 4);
+    assert_eq!((got[3].radius, got[3].conic), (r[2].radius, r[2].conic));
+    assert_eq!((got[2].glass.as_str(), got[2].t), ("F2", 0.0));
+    assert_eq!(got[3].glass, "");
+    assert_eq!((on(&b), b.stop()), (vec![3], Some(2)));
+}
+
 /// 玉の端に足すと、端の面の膜の上書きは新しい端の面へ移る（中に足したときは番号がずれるだけ）
 #[test]
 fn coating_moves_to_new_end() {

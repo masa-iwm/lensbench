@@ -136,6 +136,8 @@ pub(crate) struct Settings {
     pub rays: crate::layout_rays::RaySet,
     /// カタログの部品の区画の好み（隠す列・欄の高さ）
     pub parts: lensbench_gui_base::parts::PartsPrefs,
+    /// レンズデータの表の見せ方（ブロック・面）・隠す列・列の幅
+    pub lens_table: lens_data::LensTable,
     /// アプリ版で OS のタイトルバーを使う（false は上の帯をタイトルバーにする）
     pub os_titlebar: bool,
     /// 品の STEP の共有の置き場（アプリ版。空なら環境変数 LENSBENCH_CAD_STORE、なければ配布元だけ）
@@ -200,6 +202,7 @@ impl Default for Settings {
             auto_build: true,
             rays: Default::default(),
             parts: Default::default(),
+            lens_table: Default::default(),
             os_titlebar: false,
             cad_store: Default::default(),
             board_sets: Vec::new(),
@@ -1481,9 +1484,6 @@ impl App {
         app.c.set_panels(&panels);
         let board = std::mem::take(&mut app.c.d.ses.board);
         app.c.restore_board(&board);
-        // レンズデータの見せ方は表の状態が持ち、保存するときだけ写す
-        app.c.d.p.ld.tree = app.c.d.ses.ld_tree;
-        app.c.d.p.ld.by_surface = app.c.d.ses.ld_by_surface;
         app.apply_dock_translations();
         // Web 版: 別の窓のパネルなら、元のタブから写しを受けて自分で描く
         #[cfg(target_arch = "wasm32")]

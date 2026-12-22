@@ -17,10 +17,6 @@ pub(crate) struct Session {
     pub view_plane: ViewPlane,
     /// 条件の帯の視野・波長（留めていない解析のパネルが従う）
     pub conds: Conds,
-    /// レンズデータの表をブロックごとに折りたたむ表示（false はブロックに入って中を見る表示）
-    pub ld_tree: bool,
-    /// レンズデータの表を面単位で選ぶ（ブロックを自動で選ばない）
-    pub ld_by_surface: bool,
     /// 最適化・公差・差し替え・ズームのパネルの設定（serve と同じ形。次に開いたときも残す）
     pub panels: Value,
     /// 結果のボードの比べる相手と控え（[`lensbench_docedit::board::Board`] の JSON。カードは並びの解析のパネル）
@@ -62,9 +58,6 @@ impl Default for Session {
             params: Vec::new(),
             view_plane: ViewPlane::Yz,
             conds: Conds::default(),
-            // 既定は折りたたみ表示で全部開く（曲率半径・ガラスがすぐ見える）
-            ld_tree: true,
-            ld_by_surface: false,
             panels: Value::Null,
             board: Value::Null,
             keeps_unsaved: false,
