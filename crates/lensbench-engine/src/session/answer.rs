@@ -1,8 +1,8 @@
-//! 要求の答え（[`Answer`]）: 結果の型が決まっている method（面の表・最適化・差し替え探索・公差・ズーム軌跡）は
+//! 要求の答え（[`Answer`]）: 結果の型が決まっている method（面の表・最適化・差し替え探索・公差・ズーム軌跡・熱の構成）は
 //! 型のまま返し、同じプロセスの呼び手（GUI）は JSON を通さずに受け取る（[`super::Session::call_answer`]）。
 //! 要求を運ぶ道（serve・Python）と [`super::Session::call`] は JSON に書く（[`Answer::into_json`]、形は前と同じ）
 
-use super::views::{ConfigTable, OptimizeView, SurfacesView, ZoomView};
+use super::views::{ConfigTable, OptimizeView, SurfacesView, ThermalView, ZoomView};
 use super::{RpcErr, Session};
 use lensbench_analysis::Typed;
 use lensbench_design::swap::SwapReply;
@@ -24,6 +24,8 @@ pub enum Answer {
     Tolerance(Box<ToleranceReport>),
     /// `zoom`
     Zoom(Box<ZoomView>),
+    /// `thermal`
+    Thermal(Box<ThermalView>),
     /// `config_table`
     ConfigTable(Box<ConfigTable>),
     /// `analyze` の解析の結果（書き出さないとき）。同梱の解析は結果の型のまま、型を消した拡張は JSON
@@ -43,6 +45,7 @@ impl Answer {
             Answer::Swap(v) => json!(v),
             Answer::Tolerance(v) => json!(v),
             Answer::ConfigTable(v) => json!(v),
+            Answer::Thermal(v) => json!(v),
             Answer::Layout3d(t) => t.to_json(),
             // ズーム軌跡の notes は空でも書く（serve の結果の形）
             Answer::Zoom(z) => {

@@ -1,0 +1,64 @@
+//! ファイルへの書き出し（.zmx・系のレポートと Excel のブック・要素の図面）。熱の構成の .zmx は実行のパネルから
+//! （[`super::run_ops`]）
+
+use super::*;
+
+impl Core {
+    /// 今の系を .zmx に書き出す
+    pub(super) fn write_zmx(&mut self) {
+        let d = crate::files::FileDialog::new().add_filter("Zemax", &["zmx"]);
+        self.save_as(d, |c, p| {
+            c.call(
+                Tag::Write,
+                Call::Write {
+                    path: p,
+                    thermal: None,
+                },
+            )
+        });
+    }
+
+    /// 系のレポート（HTML）か系のまとめの Excel のブックを書き出す（保存先を選ぶ）
+    pub(super) fn write_report(&mut self, xlsx: bool) {
+        let d = if xlsx {
+            crate::files::FileDialog::new()
+                .add_filter("Excel", &["xlsx"])
+                .set_file_name("system.xlsx")
+        } else {
+            crate::files::FileDialog::new()
+                .add_filter("HTML", &["html"])
+                .set_file_name("report.html")
+        };
+        self.save_as(d, move |c, mut p| {
+            // 拡張子で HTML と Excel を分けるので、無ければ付ける（Linux の窓は補わない）
+            if p.extension().is_none() {
+                p.set_extension(if xlsx { "xlsx" } else { "html" });
+            }
+            let layout = Some(c.report_layout_to_write());
+            c.call(
+                Tag::Report,
+                Call::Report(Box::new(lensbench_engine::ReportReq {
+                    file: p.display().to_string(),
+                    layout,
+                    ..Default::default()
+                })),
+            )
+        });
+    }
+
+    /// 要素の図面（ISO 10110、特注の要素）を HTML に書き出す（保存先を選ぶ）
+    pub(super) fn write_drawings(&mut self) {
+        let d = crate::files::FileDialog::new()
+            .add_filter("HTML", &["html"])
+            .set_file_name("drawings.html");
+        self.save_as(d, |c, p| {
+            c.call(
+                Tag::Drawing,
+                Call::Drawing(Box::new(lensbench_engine::DrawingReq {
+                    file: p.display().to_string(),
+                    ..Default::default()
+                })),
+            )
+        });
+    }
+}

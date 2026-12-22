@@ -1,4 +1,4 @@
-//! 実行のパネル（最適化・差し替え探索・ズーム軌跡・公差で共通の枠）の操作: 回す・反映・元に戻す・履歴・比べる
+//! 実行のパネル（最適化・差し替え探索・ズーム軌跡・公差・熱の構成で共通の枠）の操作: 回す・反映・元に戻す・履歴・比べる
 
 use super::*;
 use crate::run_data::Run;
@@ -233,5 +233,52 @@ fn flow_run_swap_refuses_another_document() {
     d.settle();
     let r = d.run(RunKind::Swap);
     assert!(*d.app().c.d.doc.truth_ref() == t0 && r.applied.is_none() && r.note.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 熱の構成: ファイルのメニューで実行のパネルが出る → 温度が無いと押せない → 回す → 結果の表 → .zmx に書き出す（文書は
+/// 変わらない）→ 履歴に残る → 系を変えた後は書かずに理由を出す
+#[test]
+fn flow_run_thermal_and_export() {
+    let mut d = Drive::new("run thermal", open(P6));
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    d.menu(&["File", "Make thermal configurations…"]);
+    let k = RunKind::Thermal;
+    assert_eq!(d.app().c.run_pane_kind(), Some(k));
+    assert!(d.app().c.run_ready(k).is_err());
+    d.type_into("Temperatures [°C]", 0, "-20, 60");
+    d.press(RUN);
+    let id = d.run(k).id;
+    assert_eq!(d.run(k).error(), None);
+    let Some(crate::run_data::RunResult::Thermal(r)) = &d.run(k).result.result else {
+        panic!("[run thermal] no result");
+    };
+    assert_eq!(r.configs.len(), 3);
+    assert_eq!(d.run(k).summary.metrics[0].0, "Largest focus shift");
+    d.expect("Result #1", "no result");
+    let dir = std::env::temp_dir().join(format!("lensbench-thermal-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("thermal.zmx");
+    crate::files::answer_next(Some(out.clone()));
+    d.press("Export to .zmx…");
+    let text = std::fs::read(&out).unwrap_or_else(|e| panic!("[run thermal] {e}"));
+    let text = String::from_utf8_lossy(&text).replace('\0', "");
+    assert!(text.contains("TEMP"), "[run thermal] no temperature row");
+    std::fs::remove_file(&out).unwrap();
+    assert!(*d.app().c.d.doc.truth_ref() == t0, "the document changed");
+    // 系を変えた後の古い結果は書かない
+    let mut t1 = t0.clone();
+    t1.aperture.value *= 0.9;
+    let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    d.press("Export to .zmx…");
+    assert!(!out.exists(), "[run thermal] an old result was exported");
+    assert!(d.app().c.d.p.runs.get(id).unwrap().note.is_some());
+    // 回し直せば書ける
+    d.press(RUN);
+    crate::files::answer_next(Some(out.clone()));
+    d.press("Export to .zmx…");
+    assert!(out.exists(), "[run thermal] not exported after a new run");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,10 +1,12 @@
-//! 「実行」のパネル: 最適化・差し替え探索・ズーム軌跡・公差を同じ 5 段（設定・実行・進み・結果・文書に反映か戻す）で
-//! 出す。どの種類を出すかはパネルが持ち（[`Kind::Run`]）、上の札で切り替える。履歴は文書ごとに 1 つで、種類によらず
+//! 「実行」のパネル: 最適化・差し替え探索・ズーム軌跡・公差・熱の構成を同じ 5 段（設定・実行・進み・結果・文書に
+//! 反映か戻す。熱の構成は書き出す）で出す。どの種類を出すかはパネルが持ち（[`Kind::Run`]）、上の札で切り替える。履歴は文書ごとに 1 つで、種類によらず
 //! 並べ、選ぶとその種類に替わる
 
 use super::*;
 use crate::run_data::{Run, RunResult, Runs};
-use crate::{optim_panel as op, swap_panel as sp, tol_panel as tp, zoom_panel as zp};
+use crate::{
+    optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp, zoom_panel as zp,
+};
 use lensbench_docedit::runs::{compare, metric_label, plan_text, Pair, Progress, RunState};
 
 /// 履歴を横に並べる幅（これより狭いパネルでは上にたたんで出す）
@@ -238,6 +240,16 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
         {
             acts.push(RunAct::Apply(r.id, None));
         }
+        if r.kind == RunKind::Thermal
+            && ui
+                .add_enabled(done, egui::Button::new(tr("Export to .zmx…")))
+                .on_hover_text(tr(
+                    "Writes these configurations as a .zmx. The opened system is not changed",
+                ))
+                .clicked()
+        {
+            acts.push(RunAct::Export(r.id));
+        }
         if r.kind.applicable()
             && ui
                 .add_enabled(
@@ -418,6 +430,7 @@ impl Core {
                         }
                     }
                     RunResult::Zoom(x) => zp::result_ui(ui, x),
+                    RunResult::Thermal(x) => hp::result_ui(ui, &mut p.thermal, x),
                     RunResult::Tolerance(x) => match tp::result(ui, &mut p.tol, x) {
                         Some(tp::Export::Json) => acts.push(RunAct::SaveResult(r.id)),
                         Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
@@ -457,6 +470,7 @@ impl Core {
                 zp::settings(ui, &mut self.d.p.zoom, &c, &sys);
             }
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol, &cands),
+            RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
         }
         false
     }

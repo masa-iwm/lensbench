@@ -1846,9 +1846,6 @@ The elements and inner groups stay	中の要素と内側の群は残る
 Ungrouping {} also removes: {}	{} を解除すると消える: {}
 The range cuts element {} (select whole elements to make a group)	範囲が要素 {} の途中で切れる（群にするには要素をまるごと選ぶ）
 Make thermal configurations…	熱の構成を作る…
-Make thermal configurations	熱の構成を作る
-Writes a .zmx with configurations at other temperatures (OpticStudio's Make Thermal)	別の温度の構成を足した .zmx をエクスポートする（OpticStudio の Make Thermal）
-Writes a .zmx whose configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	構成 1 を今のシステム、ほかを与えた温度でのシステム（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）にした .zmx をエクスポートします。開いているシステムは変えません
 Temperatures [°C]	温度 [°C]
 Pressures [atm]	気圧 [atm]
 (current pressure)	（今の気圧）
@@ -2923,6 +2920,26 @@ Duplicate	複製
 {} cannot be duplicated	{} は複製できません
 Give the mechanical part a name	機構部品の名前を入れてください
 Another mechanical part is named {}	同じ名前（{}）の機構部品があります
+Thermal configurations	熱の構成
+Thermal configuration settings	熱の構成の設定
+Thermal configurations made ({} ms)	熱の構成 完了（{} ms）
+Makes configurations at other temperatures in the Run panel and exports them as a .zmx (OpticStudio's Make Thermal)	別の温度の構成を実行のパネルで作り、.zmx にエクスポートする（OpticStudio の Make Thermal）
+Configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	構成 1 が今のシステム、ほかが与えた温度でのシステムです（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）。開いているシステムは変えません
+Writes these configurations as a .zmx. The opened system is not changed	この構成を .zmx に書く。開いているシステムは変えない
+The system changed after the configurations were made, so they were not exported (run again)	構成を作った後にシステムが変わったので、エクスポートしませんでした（もう一度実行してください）
+{} pressures for {} temperatures	気圧が {} 個、温度が {} 個です（同じ数にしてください）
+{} temperatures	温度 {} 個
+Temperature [°C]	温度 [°C]
+Pressure [atm]	気圧 [atm]
+Paraxial focus [mm]	近軸の焦点 [mm]
+Focus shift [mm]	焦点のずれ [mm]
+Paraxial image position from the image surface of that configuration	その構成の像面から近軸の像までの距離
+Change of the paraxial focus from configuration 1	構成 1 からの近軸の焦点の変化
+Values of the configurations ({})	構成ごとの値（{}）
+Largest focus shift	焦点のずれの最大
+Configurations	構成の数
+Focal length, {}	焦点距離、{}
+Focus shift, {}	焦点のずれ、{}
 Add glass catalog (.AGF) folders with "Catalog folders…" in the "…" menu (LENSBENCH_GLASSCAT is also used).	ガラスカタログ（.AGF）のフォルダを「…」の「カタログのフォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
 Catalog folders… (glass {}, lens {})	カタログのフォルダ…（ガラス {}・レンズ {}）
 Clear all	全部外す

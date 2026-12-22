@@ -41,6 +41,11 @@ pub(super) fn run(
         }
         // ズーム軌跡（GUI のズームのパネル）
         Request::Zoom(z) => return Ok((Answer::Zoom(Box::new(zoom(sess, &z)?)), Vec::new())),
+        // 熱の構成の表（読み込んだ系は変えない。.zmx に書くのは write の thermal）
+        Request::Thermal(t) => {
+            let (s, _) = sess.current()?;
+            return Ok((Answer::Thermal(Box::new(thermal::view(&s, t)?)), Vec::new()));
+        }
         Request::Load(r) => {
             let spec = r.spec(sess)?;
             let l = sess.read_cached(&spec, false, false)?;
@@ -108,12 +113,7 @@ pub(super) fn run(
             let mut warnings = Vec::new();
             let s = match thermal {
                 Some(t) => {
-                    let spec = lensbench_core::thermal::ThermalSpec {
-                        temps: t.temps,
-                        pressures: t.pressures,
-                    };
-                    let base = s.configs().map_or(1, |c| c.active);
-                    let th = lensbench_core::thermal::make_thermal(&s, base, &spec)?;
+                    let th = thermal::make(&s, t)?;
                     warnings = th.warnings;
                     std::sync::Arc::new(th.system)
                 }
@@ -257,20 +257,7 @@ fn config_table(sess: &Session) -> Result<views::ConfigTable, RpcErr> {
     let Current {
         sys: s, spec, src, ..
     } = sess.current_full()?;
-    let rows: Vec<views::ConfigRow> = s
-        .configs()
-        .map(|c| {
-            c.rows
-                .iter()
-                .map(|r| views::ConfigRow {
-                    param: s.param_name(r.param),
-                    values: r.values.clone(),
-                    names: r.names.clone(),
-                    picks: r.picks.clone(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let rows = views::ConfigRow::of(&s);
     let (n, active) = s.configs().map_or((1, 1), |c| (c.n, c.active));
     // 読み込んだときのファイルの中身から（.zmx でなければ 1）
     let zmx_cfgs = src.configurations()?;

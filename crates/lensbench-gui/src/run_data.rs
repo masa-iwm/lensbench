@@ -1,4 +1,4 @@
-//! 実行（最適化・差し替え探索・ズーム軌跡・公差）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
 //! 画面に依らない [`lensbench_docedit::runs`]
 
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lensbench_design::swap::SwapReply;
 use lensbench_design::tolerance::ToleranceReport;
 use lensbench_docedit::runs::{RunKind, Summary};
-use lensbench_engine::session::views::{self, OptimizeView, ZoomView};
+use lensbench_engine::session::views::{self, OptimizeView, ThermalView, ZoomView};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -24,6 +24,7 @@ pub(crate) enum RunResult {
     Swap(Arc<SwapReply>),
     Zoom(Arc<ZoomView>),
     Tolerance(Arc<ToleranceReport>),
+    Thermal(Arc<ThermalView>),
 }
 
 impl RunResult {
@@ -34,6 +35,7 @@ impl RunResult {
             RunKind::Swap => RunResult::Swap(Arc::new(views::read(v)?)),
             RunKind::Zoom => RunResult::Zoom(Arc::new(views::read(v)?)),
             RunKind::Tolerance => RunResult::Tolerance(Arc::new(views::read(v)?)),
+            RunKind::Thermal => RunResult::Thermal(Arc::new(views::read(v)?)),
         })
     }
 
@@ -43,6 +45,7 @@ impl RunResult {
             RunResult::Swap(r) => serde_json::to_value(&**r),
             RunResult::Zoom(r) => serde_json::to_value(&**r),
             RunResult::Tolerance(r) => serde_json::to_value(&**r),
+            RunResult::Thermal(r) => serde_json::to_value(&**r),
         }
         .unwrap_or_default()
     }
@@ -53,7 +56,7 @@ impl RunResult {
             RunResult::Optimize(r) => r.stop == "cancelled",
             RunResult::Swap(r) => r.cancelled == Some(true),
             RunResult::Tolerance(r) => r.cancelled,
-            RunResult::Zoom(_) => false,
+            RunResult::Zoom(_) | RunResult::Thermal(_) => false,
         }
     }
 }
@@ -144,6 +147,8 @@ pub(crate) enum RunAct {
     /// 結果の JSON・試行ごとの補償子の CSV を保存する（公差）
     SaveResult(u64),
     SaveCsv(u64),
+    /// 結果の系を .zmx に書き出す（熱の構成）
+    Export(u64),
 }
 
 impl RunAct {

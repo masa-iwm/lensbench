@@ -240,6 +240,24 @@ fn plans_say_how_much_is_computed() {
         plan_text(RunKind::Tolerance, &json!({"trials": 50})),
         "50 trials"
     );
+    assert_eq!(
+        plan_text(RunKind::Thermal, &json!({"temps": [-20.0, 60.0]})),
+        "2 temperatures"
+    );
+}
+
+/// 熱の構成の要点: 焦点のずれは構成 1 からで、符号つきの一番大きいもの。像が無限遠（null）なら出さない
+#[test]
+fn thermal_summary_takes_the_largest_focus_shift() {
+    let at = |t: f64, f: Value| json!({"temperature": t, "pressure": 1.0, "efl": 50.0, "focus": f});
+    let r = json!({"configs": [at(20.0, json!(0.5)), at(-20.0, json!(0.2)), at(60.0, json!(0.6))]});
+    let s = Summary::of(RunKind::Thermal, &r, (1.0, ""));
+    assert_eq!(s.metrics[0].0, "Largest focus shift");
+    assert!((s.metrics[0].1 + 0.3).abs() < 1e-12, "{:?}", s.metrics);
+    assert_eq!((s.metrics[1].1, s.values.len()), (3.0, 6));
+    let r = json!({"configs": [at(20.0, Value::Null), at(60.0, Value::Null)]});
+    let s = Summary::of(RunKind::Thermal, &r, (1.0, ""));
+    assert_eq!(s.metrics.len(), 1);
 }
 
 #[test]

@@ -75,6 +75,8 @@ pub(crate) enum Tag {
     Tolerance,
     /// ズーム軌跡（serve の zoom）
     Zoom,
+    /// 熱の構成（serve の thermal）
+    Thermal,
     /// 系を変えた後の表の読み直し（面の表と要約を 1 つの要求で。[`Done::split`] で分ける）
     Refresh,
     /// カタログのフォルダの様子（下書きの folders。AGF の名前・見つからないフォルダ）
@@ -151,6 +153,7 @@ impl Tag {
             Tag::Swap => "swap",
             Tag::Tolerance => "tolerance",
             Tag::Zoom => "zoom",
+            Tag::Thermal => "thermal",
             Tag::Folders => "folders",
             Tag::CadStep => "cad_step",
             Tag::CatalogStep => "catalog_step",
@@ -229,7 +232,13 @@ impl Tag {
     pub(crate) fn long(&self) -> bool {
         matches!(
             self,
-            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::CadStep | Tag::Lenses
+            Tag::Optimize
+                | Tag::Swap
+                | Tag::Tolerance
+                | Tag::Zoom
+                | Tag::Thermal
+                | Tag::CadStep
+                | Tag::Lenses
         )
     }
 

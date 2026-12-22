@@ -78,6 +78,7 @@ extern crate self as lensbench_gui;
 mod argform_titles;
 #[cfg(test)]
 mod compute_calls_tests;
+mod thermal_panel;
 mod tol_catalog;
 mod tol_panel;
 mod tour;

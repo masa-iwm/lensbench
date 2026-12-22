@@ -1,4 +1,4 @@
-//! 実行（最適化・差し替え探索・ズーム軌跡・公差）の操作を当てる: 回す・止める・結果を受ける・文書に反映する・戻す・
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の操作を当てる: 回す・止める・結果を受ける・文書に反映する・戻す・
 //! 履歴。状態と履歴の持ち方は画面に依らない [`lensbench_docedit::runs`]、描くのは [`super::run_ui`]
 
 use super::*;
@@ -15,6 +15,7 @@ fn tag_of(k: RunKind) -> Tag {
         RunKind::Swap => Tag::Swap,
         RunKind::Zoom => Tag::Zoom,
         RunKind::Tolerance => Tag::Tolerance,
+        RunKind::Thermal => Tag::Thermal,
     }
 }
 
@@ -35,6 +36,7 @@ fn settings_label(k: RunKind) -> &'static str {
         RunKind::Swap => tr("Swap search settings"),
         RunKind::Zoom => tr("Zoom track settings"),
         RunKind::Tolerance => tr("Tolerance settings"),
+        RunKind::Thermal => tr("Thermal configuration settings"),
     }
 }
 
@@ -110,6 +112,7 @@ impl Core {
             RunKind::Swap => p.swap.spec(),
             RunKind::Tolerance => p.tol.spec(),
             RunKind::Zoom => p.zoom.params(&self.zoom_cands()),
+            RunKind::Thermal => p.thermal.params(),
         }
     }
 
@@ -192,6 +195,7 @@ impl Core {
                     None => {}
                 }
             }
+            RunAct::Export(id) => self.export_run(id),
         }
     }
 
@@ -210,11 +214,11 @@ impl Core {
         if k == RunKind::Swap {
             p["top"] = json!(self.d.p.swap.top);
         }
-        // 計算の側の場は最後に組んだ系（自動で組み直さない設定では今の文書より古いことがある）
-        // （差し替え探索は今の文書を送る）
-        let base = match self.d.loc.built_combo.get() {
-            Some(m) if k != RunKind::Swap => Base::of(&m.truth, &m.view),
-            _ => Base::of(self.d.doc.truth_ref(), self.d.doc.gui_view()),
+        // 差し替え探索は今の文書を送る
+        let base = if k == RunKind::Swap {
+            Base::of(self.d.doc.truth_ref(), self.d.doc.gui_view())
+        } else {
+            self.serve_base()
         };
         let settings = self.d.p.tool_set(k).unwrap_or_default();
         let id = self.d.p.runs.begin(k, p.clone(), check, Some(base));
@@ -226,6 +230,55 @@ impl Core {
             p["project"] = sp::doc_project(self.d.doc.truth_ref()).0;
         }
         self.calc(tag_of(k), p);
+    }
+
+    /// 計算の側の場の系: 最後に組んだ系（自動で組み直さない設定では今の文書より古いことがある）
+    fn serve_base(&self) -> Base {
+        match self.d.loc.built_combo.get() {
+            Some(m) => Base::of(&m.truth, &m.view),
+            None => Base::of(self.d.doc.truth_ref(), self.d.doc.gui_view()),
+        }
+    }
+
+    /// 熱の構成の実行 id を、回したときの設定で .zmx に書き出せるか。計算の側は今の場の系から作り直して書くので、
+    /// 回したときと同じ系のときだけ（違えば理由を実行に出して None）
+    fn export_spec(&mut self, id: u64) -> Option<lensbench_engine::ThermalReq> {
+        let run = self.d.p.runs.get(id)?;
+        if !matches!(run.result.result, Some(RunResult::Thermal(_))) {
+            return None;
+        }
+        let spec = serde_json::from_value(run.params.clone()).ok()?;
+        let now = self.serve_base();
+        let same = (run.base.as_ref()).is_some_and(|b| now.is_of(b));
+        if !same || self.busy_core() {
+            self.refuse_run(id, tr("The system changed after the configurations were made, so they were not exported (run again)"));
+            return None;
+        }
+        if let Some(r) = self.d.p.runs.get_mut(id) {
+            r.note = None;
+        }
+        Some(spec)
+    }
+
+    /// 熱の構成の実行 id を .zmx に書き出す（保存先を選ぶ）
+    fn export_run(&mut self, id: u64) {
+        if self.export_spec(id).is_none() {
+            return;
+        }
+        let d = crate::files::FileDialog::new().add_filter("Zemax", &["zmx"]);
+        self.save_as(d, move |c, path| {
+            // 保存先を選んでいる間に系が変わっていれば書かない
+            let Some(thermal) = c.export_spec(id) else {
+                return;
+            };
+            c.call(
+                Tag::Write,
+                Call::Write {
+                    path,
+                    thermal: Some(thermal),
+                },
+            )
+        });
     }
 
     /// 種類 k の実行が終わった: 結果か誤りを履歴に入れる
@@ -303,7 +356,7 @@ impl Core {
                     }
                 }
             }
-            RunResult::Zoom(_) | RunResult::Tolerance(_) => return,
+            RunResult::Zoom(_) | RunResult::Tolerance(_) | RunResult::Thermal(_) => return,
         };
         let truth = before.truth.clone();
         if matches!(put, Put::Failed) {
@@ -418,7 +471,7 @@ impl Core {
             Err(e) => return self.fail(e),
         };
         let txt = match k {
-            RunKind::Optimize | RunKind::Zoom => {
+            RunKind::Optimize | RunKind::Zoom | RunKind::Thermal => {
                 serde_json::to_string_pretty(&v).unwrap_or_default()
             }
             k => pretty_with_schema(&v, k.name()),
@@ -447,6 +500,7 @@ impl Core {
                     RunKind::Swap => p.swap.set_spec(&v),
                     RunKind::Tolerance => p.tol.set_spec(&v),
                     RunKind::Zoom => p.zoom.set_saved(&v),
+                    RunKind::Thermal => p.thermal.set_params(&v),
                 });
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));

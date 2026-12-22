@@ -77,6 +77,23 @@ pub struct ConfigRow {
     pub picks: Vec<ConfigPick>,
 }
 
+impl ConfigRow {
+    /// 系 s のマルチコンフィグの表の行（表が無ければ空）
+    pub(super) fn of(s: &lensbench_core::System) -> Vec<ConfigRow> {
+        let Some(c) = s.configs() else {
+            return Vec::new();
+        };
+        (c.rows.iter())
+            .map(|r| ConfigRow {
+                param: s.param_name(r.param),
+                values: r.values.clone(),
+                names: r.names.clone(),
+                picks: r.picks.clone(),
+            })
+            .collect()
+    }
+}
+
 /// 構成のピックアップ（core の型をそのまま）
 pub use lensbench_core::configs::ConfigPick;
 
@@ -417,6 +434,33 @@ pub struct ZoomPoint {
     /// 近軸量（`quantity` の名前の鍵）と変数の値（変数の名前の鍵）
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
+}
+
+/// 熱の構成（thermal）の結果。構成 1 が今の系で、2 から与えた温度の順
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThermalView {
+    pub configs: Vec<ThermalPoint>,
+    /// マルチコンフィグの表（構成ごとの温度・気圧・曲率・厚さなど）
+    pub rows: Vec<ConfigRow>,
+    pub warnings: Vec<String>,
+}
+
+/// 熱の構成の 1 つの構成（主波長）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThermalPoint {
+    /// 温度 [°C]
+    pub temperature: f64,
+    /// 気圧 [atm]
+    pub pressure: f64,
+    /// 焦点距離（アフォーカルなら null）
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub efl: f64,
+    /// 作動 F 値（実光線から。系のまとめ [`lensbench_core::report::system_data`] の `wfno` と同じ値。アフォーカルなら null）
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub wfno: f64,
+    /// 像面から近軸の像までの距離（像面の局所 z。像が無限遠なら null）
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub focus: f64,
 }
 
 /// 面の値（surface の結果の surfaces の 1 つ）。鍵と並びは `edit_ops::surf_fields_json` と同じで、面のソルブ・ピックアップを

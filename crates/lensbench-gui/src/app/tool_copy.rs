@@ -1,6 +1,6 @@
-//! Web 版: 実行（最適化・差し替え探索・ズーム軌跡・公差）のパネルも、別の窓が写しを持って自分で描く。
+//! Web 版: 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）のパネルも、別の窓が写しを持って自分で描く。
 //!
-//! - 設定（4 つのパネルの表の行・欄の値）は窓と元のタブの間で写し合う（[`DocPanels::tool_sets`]）。窓で変えた設定は
+//! - 設定（パネルの表の行・欄の値）は窓と元のタブの間で写し合う（[`DocPanels::tool_sets`]）。窓で変えた設定は
 //!   [`super::copy_panel::Fwd::Tool`] で元のタブへ送り、元のタブで変えた設定（設定のファイルの読み込みなど）は窓へ
 //!   送る。受けたものは送り返さない
 //! - 実行の履歴（[`ToolRun`]）は元のタブだけが変え、窓へ写す。「始める」「止める」「反映する」などの操作は窓から
@@ -79,6 +79,7 @@ impl DocPanels {
             RunKind::Tolerance => serde_json::to_value(&self.tol).ok(),
             RunKind::Swap => serde_json::to_value(&self.swap).ok(),
             RunKind::Zoom => serde_json::to_value(&self.zoom).ok(),
+            RunKind::Thermal => serde_json::to_value(&self.thermal).ok(),
         }
     }
 
@@ -89,10 +90,11 @@ impl DocPanels {
             RunKind::Tolerance => set_copy(&mut self.tol, v, keep_tol),
             RunKind::Swap => set_copy(&mut self.swap, v, keep_swap),
             RunKind::Zoom => self.zoom.set_copy(v),
+            RunKind::Thermal => self.thermal.set_copy(v),
         }
     }
 
-    /// 4 つの設定（種類の名前 → 設定）
+    /// 種類ごとの設定（種類の名前 → 設定）
     pub(super) fn tool_sets(&self) -> Value {
         RunKind::ALL
             .into_iter()
@@ -101,7 +103,7 @@ impl DocPanels {
             .into()
     }
 
-    /// 写した 4 つの設定のうち違うものを当てる
+    /// 写した設定のうち違うものを当てる
     pub(super) fn set_tool_sets(&mut self, v: &Value) {
         for k in RunKind::ALL {
             let Some(x) = v.get(k.name()) else {

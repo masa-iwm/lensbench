@@ -139,8 +139,8 @@
     面タイプ 10 種（Standard・Odd Asphere・Toroidal・Zernike Standard/Fringe Sag・Binary 2・Tilted・Irregular・Fresnel・Paraxial）の単レンズを
     −30 °C・70 °C にした表も、上の表に置けないもののほかは 1e-12 で一致（像面までの空気の厚みは変化量の 3 % 以内。自動のクリア半径が
     OpticStudio と少し違う Paraxial のシステムの分）
-  - GUI は「ファイル > 熱の構成を作る…」（開いているシステムは変えずに .zmx にエクスポートする）、Python は `s.make_thermal([-20, 60])`、
-    serve は `write` の `thermal` か `edit` の `make_thermal`
+  - GUI は「ファイル > 熱の構成を作る…」（[実行](gui.md#熱の構成)のパネル。開いているシステムは変えずに .zmx にエクスポートする）、Python は `s.make_thermal([-20, 60])`、
+    serve は `write` の `thermal`・`edit` の `make_thermal`、表だけなら `thermal`
 - `rays`: 光線の面ごとの交点（局所・大域）・方向余弦・光路長・ケラレ（1 行 = 1 光線 × 1 面）。`--pupil 0,1,0.5,0`（px,py の組の並び）で
   瞳座標を直接、`--surface` で面を選ぶ。`--all-waves` で全波長。`--save` の拡張子で csv・json・npz（csv・npz は表を全部メモリに作らずに、視野・波長の組ごとに書き足す。途中でエラーになると、csv は出力先を消す（前にあった中身も残らない）。npz は出力先の隣に列ごとの一時ファイル `<名前>.part<k>` を作り、書き終えたら消す。npz は光線を全部追ってから組むので、追跡中のエラーでは出力先を変えず、組む途中のエラーでは出力先を消す）
 - `--save`（info・spot・wavefront・zernike・mtf・mtf-focus・mtf-field・rms・psf・geo-mtf・elements・mech-check・layout。rays・pop は自分の形で）: 結果を `json`（そのまま）・`csv`・`npz`（表にし、配列は `coef_1`… の列に）でエクスポートする。

@@ -191,7 +191,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   25 °C など）は 20 °C でも屈折率がカタログの値と違う（OpticStudio のデフォルトは補正しない。.zmx を開いたプロジェクトは .zmx の値を書く）。
   ガラスの屈折率はこの環境で計算し、インポートした .zmx の環境と違えば注意を出す。
 - 設計の設定は `design` に置く: `optimize`（最適化の変数とメリットファンクション、[最適化](optimize.md)）・`tolerance`（[公差](tolerance.md)、
-  `tolerance.schema.json`）・`swap`（[差し替え探索](swap.md)、`swap.schema.json`）・`zoom`（[ズーム](zoom.md)）・`report`（システムのまとめの並び、[エクスポート](export.md) の `report`）。形は CLI の設定と同じで、
+  `tolerance.schema.json`）・`swap`（[差し替え探索](swap.md)、`swap.schema.json`）・`zoom`（[ズーム](zoom.md)）・`thermal`（熱の構成の温度と気圧、[エクスポート](export.md) の make-thermal）・`report`（システムのまとめの並び、[エクスポート](export.md) の `report`）。形は CLI の設定と同じで、
   GUI のパネルが保存・読込する。展開には使わない。
 - 知らないキー（綴りの違いなど）はエラーにする（`design` の中の項目名も）。GUI は見え方（組合せの表など）を `gui` に残す。
   `gui.board` は結果のボード（`cards` に解析のカード `{"analysis": {"name", "params", "title"}, "pin", "size", "view", "live", "look"}`。`look` は GUI の図の見せ方で、中身は GUI が決める、`keeps` に

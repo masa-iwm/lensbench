@@ -30,8 +30,6 @@ pub(super) enum Msg {
     ReportOrder,
     /// 要素の図面（ISO 10110）を書き出す
     Drawing,
-    /// 熱の構成を作って .zmx に書き出す窓を開く
-    MakeThermal,
     /// 保存（true は名前を付けて保存）
     Save(bool),
     Add(Kind),
@@ -444,7 +442,6 @@ impl App {
             Msg::ReportExcel => self.c.write_report(true),
             Msg::ReportOrder => self.c.open_report_layout(),
             Msg::Drawing => self.c.write_drawings(),
-            Msg::MakeThermal => self.c.open_thermal(),
             Msg::Save(as_new) => self.c.save(as_new),
             // 1 枚だけのパネルは、あれば表に出す
             Msg::Add(k) if k.single() => self.update_state(Msg::FocusKind(k)),

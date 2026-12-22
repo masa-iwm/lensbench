@@ -1,5 +1,5 @@
-//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差）: どれも同じ 5 段（設定・実行・進み・結果・文書に反映か
-//! 戻す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
+//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）: どれも同じ 5 段（設定・実行・進み・結果・
+//! 文書に反映か戻す。熱の構成は反映せず .zmx に書き出す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
 //!
 //! - 1 回の実行（[`Run`]）は、回したときの設定（serve の params）、始めたときの文書（[`Base`]）、進みの状態、結果の要点
 //!   （[`Summary`]）、文書に反映した印（[`Applied`]）を持つ。結果そのものは画面の側の型 `R` で持つ
@@ -30,15 +30,18 @@ pub enum RunKind {
     Swap,
     Zoom,
     Tolerance,
+    /// 熱の構成を作る（OpticStudio の Make Thermal）
+    Thermal,
 }
 
 impl RunKind {
     /// 画面に並べる順
-    pub const ALL: [RunKind; 4] = [
+    pub const ALL: [RunKind; 5] = [
         RunKind::Optimize,
         RunKind::Swap,
         RunKind::Zoom,
         RunKind::Tolerance,
+        RunKind::Thermal,
     ];
 
     /// serve の要求の名前（CLI のサブコマンドと同じ）
@@ -48,6 +51,7 @@ impl RunKind {
             RunKind::Swap => "swap",
             RunKind::Zoom => "zoom",
             RunKind::Tolerance => "tolerance",
+            RunKind::Thermal => "thermal",
         }
     }
 
@@ -58,12 +62,13 @@ impl RunKind {
             RunKind::Swap => n_("Swap search"),
             RunKind::Zoom => n_("Zoom track"),
             RunKind::Tolerance => n_("Tolerance"),
+            RunKind::Thermal => n_("Thermal configurations"),
         }
     }
 
     /// 途中で止められるか（止めるとそこまでの結果が返る）
     pub fn stoppable(self) -> bool {
-        self != RunKind::Zoom
+        !matches!(self, RunKind::Zoom | RunKind::Thermal)
     }
 
     /// 結果を文書に反映できるか
@@ -175,6 +180,7 @@ pub fn plan_text(kind: RunKind, params: &Value) -> String {
             Some(k) => trf("{} trials", &[&k]),
             None => String::new(),
         },
+        RunKind::Thermal => trf("{} temperatures", &[&len("temps")]),
     }
 }
 
@@ -202,6 +208,8 @@ const METRICS: &[&str] = &[
     n_("Failed"),
     n_("Worst image merit"),
     n_("Points"),
+    n_("Largest focus shift"),
+    n_("Configurations"),
 ];
 
 /// 要の数の名前 key の今の言語の文字列（知らない名前はそのまま）
@@ -298,6 +306,31 @@ impl Summary {
                         .push((text(&x["label"]), w.map_or(Value::Null, Value::from)));
                 }
             }
+            RunKind::Thermal => {
+                let configs = list(&r["configs"]);
+                let focus0 = configs.first().and_then(|c| c["focus"].as_f64());
+                let shift = |c: &Value| Some(c["focus"].as_f64()? - focus0?);
+                let worst = (configs.iter().skip(1).filter_map(shift)).reduce(|a, b| {
+                    if b.abs() > a.abs() {
+                        b
+                    } else {
+                        a
+                    }
+                });
+                s.put("Largest focus shift", worst, "mm");
+                s.put("Configurations", Some(configs.len() as f64), "");
+                for c in configs {
+                    let at = format!(
+                        "{} °C, {} atm",
+                        text(&c["temperature"]),
+                        text(&c["pressure"])
+                    );
+                    s.values
+                        .push((trf("Focal length, {}", &[&at]), c["efl"].clone()));
+                    let d = shift(c).map_or(Value::Null, Value::from);
+                    s.values.push((trf("Focus shift, {}", &[&at]), d));
+                }
+            }
         }
         s
     }
@@ -341,7 +374,16 @@ impl Base {
 
     /// 今の文書と見え方が、始めたときと同じ系か
     pub fn is(&self, truth: &Project, view: &GuiView) -> bool {
-        self.state == view.state && self.beam == view.beam && self.same_system(truth)
+        self.is_same(truth, &view.state, &view.beam)
+    }
+
+    fn is_same(&self, truth: &Project, state: &Option<String>, beam: &Option<String>) -> bool {
+        self.state == *state && self.beam == *beam && self.same_system(truth)
+    }
+
+    /// 始めたとき（old）と同じ系か
+    pub fn is_of(&self, old: &Base) -> bool {
+        old.is_same(&self.truth, &self.state, &self.beam)
     }
 
     /// 今の文書が、始めたときと同じ系か（見ている状態・光束によらない結果に）

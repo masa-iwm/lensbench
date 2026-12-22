@@ -12,7 +12,7 @@ pub(crate) fn run(w: &super::Worker, k: RunKind) -> Value {
         RunKind::Optimize => serde_json::to_value(w.engine().optimize_progress()).ok(),
         RunKind::Tolerance => serde_json::to_value(w.engine().tolerance_progress()).ok(),
         RunKind::Swap => serde_json::to_value(w.engine().swap_progress()).ok(),
-        RunKind::Zoom => None,
+        RunKind::Zoom | RunKind::Thermal => None,
     };
     #[cfg(target_arch = "wasm32")]
     let v = k

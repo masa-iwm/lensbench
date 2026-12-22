@@ -74,6 +74,7 @@ fn parsed_requests_survive_serde() {
             json!({ "vars": ["8.t", "7.t=0.5:3"], "merit": "spot", "configs": [1, "B"] }),
         ),
         ("zoom", json!({ "vars": ["G2.shift"], "efl": [50, null] })),
+        ("thermal", json!({ "temps": [-20, 60] })),
         ("swap", json!({ "slots": [{ "block": "A" }], "top": 3 })),
         ("tolerance", json!({ "configs": [1], "trials": 10 })),
         (

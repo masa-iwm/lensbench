@@ -88,7 +88,7 @@ impl AnalyzeReq {
     }
 }
 
-/// `write` の熱の構成（[`lensbench_core::thermal::ThermalSpec`]）: 足す構成の温度 [°C] と気圧 [atm]（空なら今の気圧）
+/// `thermal` の params と `write` の熱の構成（[`lensbench_core::thermal::ThermalSpec`]）: 足す構成の温度 [°C] と気圧 [atm]（空なら今の気圧）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThermalReq {
@@ -185,6 +185,8 @@ pub enum Request {
     Tolerance(Box<TolReq>),
     /// ズーム軌跡
     Zoom(Box<ZoomParams>),
+    /// 熱の構成の表
+    Thermal(ThermalReq),
     /// 版
     Ping,
     /// 版・プロトコル・method・解析の名前
@@ -276,6 +278,7 @@ impl Request {
             Request::Swap(_) => "swap",
             Request::Tolerance(_) => "tolerance",
             Request::Zoom(_) => "zoom",
+            Request::Thermal(_) => "thermal",
             Request::Ping => "ping",
             Request::Describe => "describe",
             Request::Shutdown => "shutdown",
@@ -394,6 +397,10 @@ impl Request {
                 lensbench_design::dls_spec::read(p)
                     .map_err(|e| RpcErr::params(format!("zoom: {e}")))?,
             )),
+            "thermal" => Request::Thermal(
+                serde_json::from_value(p.clone())
+                    .map_err(|e| RpcErr::params(format!("thermal: {e}")))?,
+            ),
             "ping" => Request::Ping,
             "describe" => Request::Describe,
             "shutdown" => Request::Shutdown,

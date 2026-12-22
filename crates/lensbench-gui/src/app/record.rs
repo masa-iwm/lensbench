@@ -110,7 +110,6 @@ impl Rec {
             | Msg::ReportExcel
             | Msg::ReportOrder
             | Msg::Drawing
-            | Msg::MakeThermal
             | Msg::Save(_)
             | Msg::Add(_)
             | Msg::Focus(_)

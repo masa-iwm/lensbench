@@ -23,6 +23,9 @@ pub struct Design {
     /// ズームの軌跡の設定
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom: Option<Value>,
+    /// 熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<Value>,
     /// 系のまとめ（レポート・Excel のブック）の並び（[`crate::report_layout::ReportLayout`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<Value>,

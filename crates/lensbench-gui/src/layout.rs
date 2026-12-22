@@ -272,6 +272,12 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "zoom",
     },
     Tool {
+        kind: Kind::Run(RunKind::Thermal),
+        title: n_("Thermal configurations"),
+        keywords: "thermal temperature pressure make configurations zmx",
+        name: "thermal",
+    },
+    Tool {
         kind: Kind::History,
         title: n_("History"),
         keywords: "history undo redo steps",

@@ -119,6 +119,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |
+| `thermal` | `temps`（足す構成の温度 [°C]）・`pressures`（足す構成の気圧 [atm]、省くと今の気圧） | 熱の構成を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。構成 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、マルチコンフィグの表の行 `rows`（`config_table` と同じ形）、`warnings` |
 | `swap` | （下の節） | （下の節） |
 | `configs` | | 重ねて描ける構成: `cfgs`（.zmx の構成の数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
 | `echo` | 任意の bin | 同じ bin を返す（通信の時間を測る） |
@@ -351,7 +352,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 - システムのファイルを与えると、serve が読んだ後にウィンドウも同じファイルを組合せとして開き、それを serve の文書にする（`doc_get` で読める）。
   準備ができた知らせはウィンドウが読み終えてから（30 秒で打ち切る）
 - `gui_open` の `panel` は解析でないパネルの名前（`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
-  `optimize`・`swap`・`tolerance`・`zoom`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
+  `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
   `settings` は右の設定（選んだ物の欄。何も選んでいなければシステムの要約かシステムの設定）。
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
 - `params`（解析の `panel` のときだけ）は、そのパネルの設定を置き換えて計算し直す: 欄のある引数は欄に、`field`・`wave` は視野・波長の選びに、

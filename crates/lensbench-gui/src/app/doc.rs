@@ -13,8 +13,6 @@ pub(super) struct Doc {
     pub(super) lay: Layout,
     /// パネルの状態のうち文書に付く物（面の表・最適化など）
     pub(super) p: DocPanels,
-    /// 熱の構成を作って書き出す窓（開いていれば）
-    pub(super) thermal: Option<thermal_ui::ThermalDlg>,
     /// 系のまとめの並びの窓（開いていれば）
     pub(super) report_dlg: Option<report_ui::ReportDlg>,
     /// 答えを待っている「はい・いいえ」の確かめ（[`Core::ask`]）
@@ -130,7 +128,6 @@ impl Doc {
             kept: None,
             lay,
             p: Default::default(),
-            thermal: None,
             report_dlg: None,
             ask: None,
             missing_glass: None,

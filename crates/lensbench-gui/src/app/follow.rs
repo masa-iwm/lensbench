@@ -3,12 +3,12 @@
 use super::*;
 
 /// 名前を付け替える長い計算のパネル
-const TOOL_KINDS: [RunKind; 4] = RunKind::ALL;
+const TOOL_KINDS: [RunKind; RunKind::ALL.len()] = RunKind::ALL;
 /// 覚えておく名前の段の数
 const NAME_STEPS: usize = 50;
 
 /// パネルの設定（[`TOOL_KINDS`] の順）
-type NamePanels = [Option<Value>; 4];
+type NamePanels = [Option<Value>; RunKind::ALL.len()];
 
 /// パネルの変数の名前を付け替えた 1 段: 前と後の文書の正とパネルの設定
 pub(super) struct NameStep {

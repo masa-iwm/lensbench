@@ -72,6 +72,7 @@ impl App {
                     RunKind::Tolerance,
                     "run tolerance tolerancing tol monte carlo",
                 ),
+                (RunKind::Thermal, "run make thermal temperature"),
             ] {
                 push(
                     trf("Run with the current settings: {}", &[&tr(k.label())]),
@@ -116,11 +117,6 @@ impl App {
             tr("Element drawings (ISO 10110)…").into(),
             "drawing iso 10110 element asphere print",
             Msg::Drawing,
-        );
-        push(
-            tr("Make thermal configurations…").into(),
-            "thermal temperature make zmx",
-            Msg::MakeThermal,
         );
         push(tr("Save (Ctrl+S)").into(), "save ctrl+s", Msg::Save(false));
         push(
@@ -589,12 +585,12 @@ impl App {
                     egui::Button::new(tr("Make thermal configurations…")),
                 )
                 .on_hover_text(tr(
-                    "Writes a .zmx with configurations at other temperatures (OpticStudio's Make Thermal)",
+                    "Makes configurations at other temperatures in the Run panel and exports them as a .zmx (OpticStudio's Make Thermal)",
                 ))
                 .clicked()
             {
                 ui.close();
-                *cmd = Some(Msg::MakeThermal);
+                *cmd = Some(Msg::FocusKind(Kind::Run(RunKind::Thermal)));
             }
             let can_save = self.c.d.loc.file.is_some() || !self.c.d.doc.view().is_empty();
             // Web 版で Drive・OneDrive から開いたプロジェクトは、保存でそこへ書き戻す（ほかはダウンロード）

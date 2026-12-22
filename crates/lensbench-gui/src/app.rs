@@ -12,6 +12,7 @@ mod doc_loc;
 mod doc_tabs;
 mod edit;
 mod export_menu;
+mod export_ui;
 mod folders;
 mod help;
 mod history;
@@ -40,7 +41,6 @@ mod sel_sync;
 pub(super) mod settings_ui;
 mod status;
 mod sys_copy;
-mod thermal_ui;
 mod tick;
 mod timing;
 mod view_plane;
@@ -268,6 +268,7 @@ fn method_label(m: &str) -> String {
         "tolerance" => "Tolerance",
         "swap" => "Swap",
         "zoom" => "Zoom",
+        "thermal" => "Thermal configurations",
         "surface" => "Lens Data",
         "history" => "Revert",
         _ => return m.to_string(),
@@ -485,6 +486,11 @@ impl Core {
         if let Some(p) = self.d.p.zoom.saved() {
             v.insert("zoom".into(), p);
         }
+        if !self.d.p.thermal.is_empty() {
+            if let Ok(p) = self.d.p.thermal.params() {
+                v.insert("thermal".into(), p);
+            }
+        }
         if let Some(l) = &self.d.p.report {
             v.insert("report".into(), l.to_value());
         }
@@ -508,6 +514,9 @@ impl Core {
         }
         if let Some(p) = v.get("zoom") {
             self.d.p.zoom.restore(p);
+        }
+        if let Some(p) = v.get("thermal") {
+            let _ = self.d.p.thermal.set_params(p);
         }
         if let Some(p) = v.get("report") {
             match report_ui::parse(p) {

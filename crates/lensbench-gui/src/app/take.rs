@@ -204,7 +204,7 @@ impl Core {
         match d.tag {
             // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
             Tag::Compare(..) => return None,
-            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom => {
+            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::Thermal => {
                 let k = super::run_ops::kind_of(&d.tag)?;
                 return Some(self.job_done(k, (v, typed), ms, text));
             }
@@ -642,6 +642,7 @@ impl Core {
                 Ok(RunResult::Tolerance(Arc::new(*r)))
             }
             (RunKind::Zoom, Some(Answer::Zoom(r))) => Ok(RunResult::Zoom(Arc::new(*r))),
+            (RunKind::Thermal, Some(Answer::Thermal(r))) => Ok(RunResult::Thermal(Arc::new(*r))),
             (k, _) => RunResult::read(k, &v),
         };
         let counted = matches!(&r, Ok(RunResult::Swap(r)) if r.results.is_none());
@@ -654,6 +655,7 @@ impl Core {
             RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
             RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
             RunKind::Zoom => trf("Zoom track done ({} ms)", &[&t]),
+            RunKind::Thermal => trf("Thermal configurations made ({} ms)", &[&t]),
         }
     }
 

@@ -130,3 +130,87 @@ fn layout_units_are_the_same_in_every_plane() {
     assert_eq!(d3, units("yz"));
     assert_eq!(d3, units("xz"));
 }
+
+/// 熱の構成の作動 F 値は、系のまとめと同じ実光線の値（近軸の値と差の出る見本 P6 で）
+#[test]
+fn thermal_working_fnumber_is_that_of_the_system_data() {
+    use lensbench_engine::session::Session;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sess = Session::new();
+    let call = |m: &str, p: serde_json::Value| {
+        sess.call(m, &p, None)
+            .unwrap_or_else(|e| panic!("{m}: {e:?}"))
+    };
+    call(
+        "load",
+        json!({ "file": root.join("examples/projects/P6_states_focus_group.json"), "glass_dirs": [root.join("tests/glass")] }),
+    );
+    let info = call("analyze", json!({ "cmd": "info" }));
+    let (w, p) = (
+        info["wfno"].as_f64().unwrap(),
+        info["paraxial_wfno"].as_f64().unwrap(),
+    );
+    assert!((w - p).abs() > 0.01, "{w} {p}");
+    let t: ThermalView = read(&call("thermal", json!({ "temps": [60] }))).unwrap();
+    assert_eq!(t.configs[0].wfno, w);
+}
+
+/// 熱の構成の表: 構成 1 は今の系、近軸の像の位置は後側焦点と同じ、write の thermal と同じ表で、読み込んだ系は変わらない
+#[test]
+fn thermal_lists_the_configurations_and_keeps_the_system() {
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_engine::session::Session;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sess = Session::new();
+    let call = |m: &str, p: serde_json::Value| {
+        sess.call(m, &p, None)
+            .unwrap_or_else(|e| panic!("{m}: {e:?}"))
+    };
+    call(
+        "load",
+        json!({ "file": root.join("tests/refs/A0/system.zmx"), "glass_dirs": [root.join("tests/glass")] }),
+    );
+    let before = call("surface", json!({}));
+    let v = call(
+        "thermal",
+        json!({ "temps": [-20, 60], "pressures": [1, 0.5] }),
+    );
+    let t: ThermalView = read(&v).unwrap();
+    assert_eq!(t.configs.len(), 3);
+    assert_eq!(
+        (t.configs[1].temperature, t.configs[2].pressure),
+        (-20.0, 0.5)
+    );
+    assert!(t.configs[1].efl != t.configs[0].efl && t.configs[1].focus != t.configs[0].focus);
+    let dir = std::env::temp_dir().join(format!("lb-thermal-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("t.zmx");
+    call(
+        "write",
+        json!({ "path": out, "thermal": { "temps": [-20, 60], "pressures": [1, 0.5] } }),
+    );
+    assert_eq!(call("surface", json!({})), before);
+    for (k, c) in t.configs.iter().enumerate() {
+        let opt = lensbench_formats::zmx::LoadOptions {
+            cfg: k + 1,
+            catalog_dirs: vec![root.join("tests/glass")],
+            ..Default::default()
+        };
+        let s = lensbench_formats::zmx::load_with(&out, &opt).unwrap();
+        assert_eq!(
+            s.get_param(Param::system(Kind::Temp)).unwrap(),
+            c.temperature
+        );
+        let q = lensbench_core::report::cardinal(&s, s.primary);
+        assert!(
+            (q.focal_image - c.focus).abs() < 1e-9,
+            "{k}: {} {}",
+            q.focal_image,
+            c.focus
+        );
+        assert!((s.paraxial().efl - c.efl).abs() < 1e-9, "{k}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(sess.call("thermal", &json!({ "temps": [] }), None).is_err());
+    assert!(sess.call("thermal", &json!({ "temp": [1] }), None).is_err());
+}

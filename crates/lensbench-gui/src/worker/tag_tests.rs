@@ -47,6 +47,7 @@ fn every_tag_method_is_answered() {
         Tag::Swap,
         Tag::Tolerance,
         Tag::Zoom,
+        Tag::Thermal,
         Tag::Folders,
         Tag::CadStep,
         Tag::CatalogStep,
