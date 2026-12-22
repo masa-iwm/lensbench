@@ -115,6 +115,11 @@ await page.evaluate(() => {
 // 画面の今の様子（wasm の試験用の口 test_state、GAR-25）。画面は canvas なので DOM からは見えない。
 // index.html が読んだのと同じモジュール（ES モジュールは 1 回だけ読まれる）
 const state = (p = page) => p.evaluate(async () => JSON.parse((await import("./lensbench_web.js")).test_state()));
+// 操作（画面の操作の JSON）を入れる。形が合わず読めなければ誤りに足す（黙って進むと、待ちの時間切れだけが出て元が分からない）
+async function sendOp(p, who, o) {
+  const ok = await p.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+  if (!ok) errors.push(`${who}: 操作を入れられない（${JSON.stringify(o)}）`);
+}
 // 要求が片付き、cond を満たすまで待つ（固定の時間で待たない）。待ちきれなければ最後の様子を返して誤りに足す
 async function settle(what, cond, timeout = 120000, p = page) {
   const t = Date.now();
@@ -208,9 +213,7 @@ if (!process.env.NO_POPUP) {
       s => s.calc_window && s.copy_ready && s.system && s.combo.picks === before.combo.picks, 120000, popup);
     const gap2 = Math.round((p0.combo.stop_gap + 1.25) * 100) / 100;
     // 前の絞りの後の空気を変える文書の操作（serve の doc_edit と同じ形）
-    const op = JSON.stringify({ op: "edit", edit: { ops: [{ op: "set_air", fields: { t: gap2 } }] } });
-    const sent = await popup.evaluate(async o => (await import("./lensbench_web.js")).test_send(o), op);
-    if (!sent) errors.push("文書の窓: 操作を入れられない");
+    await sendOp(popup, "文書の窓", { op: "edit", edit: { ops: [{ op: "set_air", fields: { t: gap2 } }] } });
     for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 200);
     const m1 = await settle("元のタブが窓の操作を当てる", s => s.combo.stop_gap === gap2);
     if (!(m1.hist > before.hist)) errors.push(`元のタブに元に戻す段が積まれない（${before.hist} → ${m1.hist}）`);
@@ -233,8 +236,9 @@ if (!process.env.NO_POPUP) {
     const p0 = await settle(`${kind} の窓が写しを受ける`, s => s.calc_window && s.copy_ready && s.system, 120000, popup);
     if (kind === "Layout") {
       const k = p0.sel === 1 ? 0 : 1;
-      const op = JSON.stringify({ op: "view", view: { pick: { element: ["PCX-100", "ACH-45"][k] }, cur: null, auto: true } });
-      await popup.evaluate(async o => (await import("./lensbench_web.js")).test_send(o), op);
+      // 見え方の写しの欄は全部書く（1 つでも欠けると読めない。型は lensbench-gui の copy_panel.rs の ViewCopy）
+      const pick = { element: ["PCX-100", "ACH-45"][k] };
+      await sendOp(popup, "レイアウトの窓", { op: "view", view: { pick, cur: null, auto: true, glass_to: null, report: null, report_order: "" } });
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 220);
       await settle("レイアウトの窓で選んだ要素が元のタブで選ばれる", s => s.sel === k);
     } else {
@@ -262,7 +266,7 @@ if (!process.env.NO_POPUP) {
     const z0 = await settle("ズームの窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system, 120000, popup);
     const steps = z0.zoom.steps + 3;
     const send = async o => {
-      await popup.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+      await sendOp(popup, "ズームの窓", o);
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 240);
     };
     // 窓で設定を変えたことにする（窓は揃っている設定と違えば元のタブへ送る）
@@ -284,7 +288,7 @@ if (!process.env.NO_POPUP) {
   for (const o of [
     { op: "tool", set: { optimize: { set: { iters: "2" }, vars: [{ name: "3.t" }] } } },
     { op: "run", act: { start: "optimize" } },
-  ]) await page.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+  ]) await sendOp(page, "最初の最適化", o);
   await settle("元のタブの最初の最適化", s => s.opt.run && !s.opt.run.running, 180000);
   const popupP = context.waitForEvent("page", { timeout: 60000 });
   const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"Run":"optimize"}'));
@@ -297,7 +301,7 @@ if (!process.env.NO_POPUP) {
     const o0 = await settle("最適化の窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system && s.opt.run, 120000, popup);
     const iters = Number(o0.opt.iters) + 2;
     const send = async o => {
-      await popup.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+      await sendOp(popup, "最適化の窓", o);
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 260);
     };
     // パネルの設定の欄は `set`（欄の名前 → 打った文字。空の欄は既定）で写る
@@ -313,10 +317,7 @@ if (!process.env.NO_POPUP) {
 // 実行の解析の停止と進み（スレッドありの版だけ）。計算の Web Worker は要求を 1 つずつ回すので、実行はボードのカードの
 // 解析の後ろで待つことがある。待っている間は、カードの進みを実行の進みとして出さず、止めると実行だけを始めずに終わらせる
 if (iso[1] === "worker.js?mt") {
-  const send = async o => {
-    const ok = await page.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
-    if (!ok) errors.push(`非順次の実行: 操作を入れられない（${JSON.stringify(o)}）`);
-  };
+  const send = o => sendOp(page, "非順次の実行", o);
   // 画面は入力が無いと描き直さないので、マウスを動かしながら cond を待つ（計算の途中の様子を見るので settle は使わない）
   const until = async (what, cond, timeout = 120000) => {
     const t = Date.now();
