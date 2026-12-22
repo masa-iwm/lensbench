@@ -193,27 +193,36 @@ impl Core {
             .unwrap_or_default();
         let cres = vs.and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
         let cgen = cres.map_or(0, |c| c.gen);
+        // 図のために足したスポットの点は、写し・保存に入れない（設定で点を頼んだときは入れる）
+        let asked = cfg
+            .args
+            .get("points")
+            .is_some_and(|p| p == "true" || p == "1");
+        let strip = r.cmd == "spot" && cfg.view == View::Figure && !asked;
+        let bare = strip.then(|| figures::memo(ui, ("spot-bare", id), r.gen, || without_points(v)));
+        let mine: &Value = bare.as_deref().unwrap_or(v);
         let merged = cres.and_then(|c| {
             let cv = c.value.as_ref()?;
             let key = {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
-                (r.gen, c.gen, &cname).hash(&mut h);
+                (r.gen, c.gen, &cname, strip).hash(&mut h);
                 h.finish()
             };
             Some(figures::memo(ui, ("cmp-json", id), key, || {
                 let axes = lensbench_engine::analyses()
                     .get(&cfg.cmd)
                     .map_or(&[][..], |d| d.axes());
-                lensbench_analysis::compare::merge(v, cv, &cname, axes)
+                let theirs = strip.then(|| without_points(cv));
+                lensbench_analysis::compare::merge(
+                    mine,
+                    theirs.as_ref().unwrap_or(cv),
+                    &cname,
+                    axes,
+                )
             }))
         });
-        let shown: &Value = merged.as_deref().unwrap_or(v);
-        // 図のために足したスポットの点は、写し・保存に入れない（設定で点を頼んだときは入れる）
-        let asked = cfg.args.get("points").is_some_and(|p| p == "true");
-        let bare = (r.cmd == "spot" && cfg.view == View::Figure && !asked)
-            .then(|| figures::memo(ui, ("spot-bare", id, cgen), r.gen, || without_points(shown)));
-        let shown: &Value = bare.as_deref().unwrap_or(shown);
+        let shown: &Value = merged.as_deref().unwrap_or(mine);
         // 狭いパネルでは折り返す
         let mut busy = false;
         ui.horizontal_wrapped(|ui| {

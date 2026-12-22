@@ -121,13 +121,8 @@ fn flow_board_card_settings() {
     assert!(!d.shown("Rings"));
 }
 
-/// スポットの図のまま「写す」→ CSV: 視野ごとの値だけが入り、図のために足した点は入らない
-#[test]
-fn flow_board_copy_spot_values() {
-    let mut d = Drive::new("copy spot values", open(A0));
-    let spot = d.card_id("spot");
-    let v = d.app().c.d.results[&spot].value.clone().unwrap();
-    assert!(v["spot"][0]["points"].is_array(), "the figure has points");
+/// スポットのカードの「写す」→ CSV を押して、写した文字を返す
+fn copy_spot_csv(d: &mut Drive) -> String {
     d.press_near("Copy ▼", "Spot");
     let at = d.rects(&named("CSV", None))[0].center();
     d.h.hover_at(at);
@@ -150,7 +145,17 @@ fn flow_board_copy_spot_values() {
             })
         });
     }
-    let t = copied.expect("nothing copied");
+    copied.expect("nothing copied")
+}
+
+/// スポットの図のまま「写す」→ CSV: 視野ごとの値だけが入り、図のために足した点は入らない
+#[test]
+fn flow_board_copy_spot_values() {
+    let mut d = Drive::new("copy spot values", open(A0));
+    let spot = d.card_id("spot");
+    let v = d.app().c.d.results[&spot].value.clone().unwrap();
+    assert!(v["spot"][0]["points"].is_array(), "the figure has points");
+    let t = copy_spot_csv(&mut d);
     assert!(t.contains("rms_centroid"), "{t}");
     assert!(!t.contains("points"), "{t}");
 }
@@ -182,6 +187,10 @@ fn flow_board_compare() {
             "no compared results"
         );
     }
+    // 相手の点（`points_other`）と差も、写した表には入らない
+    let t = copy_spot_csv(&mut d);
+    assert!(t.contains("rms_centroid_other"), "{t}");
+    assert!(!t.contains("points"), "{t}");
     d.choose("Compare with", 0, "None");
     assert_eq!(d.app().c.d.p.board.compare, None);
 }
