@@ -30,8 +30,6 @@ pub(super) struct DocPanels {
     pub(super) glass_put: Option<(crate::glass_edit::Field, String)>,
     /// 構造の木の開閉と今の行（[`super::tree_ui`]）
     pub(super) tree: lensbench_docedit::tree::TreeView,
-    /// 何も選んでいないときの右の設定が、系の要約とシステムの設定のどちらか（両方を描くと 1 フレームが重い）
-    pub(super) sys_tab: super::settings_ui::SysTab,
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
@@ -81,7 +79,6 @@ impl Default for DocPanels {
             glass_to: None,
             glass_put: None,
             tree: Default::default(),
-            sys_tab: Default::default(),
             combo_view: Default::default(),
             states: Default::default(),
             opt: crate::optim_panel::OptPanel::new(),

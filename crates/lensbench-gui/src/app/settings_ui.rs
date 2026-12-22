@@ -1,5 +1,5 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、機構部品ならその欄、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカード・実行ならその欄、何も選ばなければ系の要約とシステムの設定
+//! 面を選んでいれば面の詳細、機構部品ならその欄、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカード・実行ならその欄、何も選ばなければシステムの設定
 
 use super::*;
 use lensbench_docedit::selection::Pick;
@@ -7,7 +7,7 @@ use lensbench_docedit::selection::Pick;
 /// 右の設定に出す物
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shown {
-    /// 何も選んでいない: 系の要約とシステムの設定
+    /// 何も選んでいない: システムの設定
     System,
     /// 要素・寸法・先頭の絞り（図・札で選んだ）
     Element,
@@ -25,16 +25,6 @@ pub(crate) enum Shown {
     Card,
     /// 今の種類の実行
     Run,
-}
-
-/// 何も選んでいないときに出す物
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum SysTab {
-    /// 系の要約（焦点距離・F 値などと見るパラメータ）
-    #[default]
-    Summary,
-    /// システムの設定
-    Settings,
 }
 
 impl Core {
@@ -93,8 +83,13 @@ impl Core {
             });
             ui.separator();
         }
-        let marks = shown != Shown::System || self.d.p.sys_tab == SysTab::Settings;
-        if marks && self.d.loc.combo_path.is_some() {
+        // 系を開いていれば、システムの設定の目次は送っても頭に残す
+        let can_set = self.d.sys.summary.is_some() || self.d.loc.combo_path.is_some();
+        if shown == Shown::System && can_set {
+            crate::sysset::toc(ui);
+            ui.separator();
+        }
+        if self.d.loc.combo_path.is_some() {
             self.begin_state_marks(shown);
         }
         // 横にも送る（BS の口の並びなど、細い区画に収まらない行がある）
@@ -113,20 +108,10 @@ impl Core {
                         )
                         .on_hover_text(crate::combo::element::pick_hint(false));
                     }
-                    let can_set = self.d.sys.summary.is_some() || self.d.loc.combo_path.is_some();
                     if can_set {
-                        let tab = &mut self.d.p.sys_tab;
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(tab, SysTab::Summary, tr("System summary"))
-                                .accessible_name(tr("Show the system summary"));
-                            ui.selectable_value(tab, SysTab::Settings, tr("System settings"))
-                                .accessible_name(tr("Show the system settings"));
-                        });
-                        ui.separator();
-                    }
-                    match self.d.p.sys_tab {
-                        SysTab::Settings if can_set => self.sysset_ui(ui),
-                        _ => self.system_ui(ui),
+                        self.sysset_ui(ui);
+                    } else {
+                        self.system_empty_ui(ui);
                     }
                 }
                 Shown::Element => self.element_settings_ui(ui),

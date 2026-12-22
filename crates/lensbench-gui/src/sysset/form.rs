@@ -9,10 +9,10 @@ use egui::{RichText, Ui};
 use lensbench_core::system::{AfocalUnit, FieldNorm, VigInterp};
 use lensbench_project::Environment;
 
+use super::{section, ApertureField, Choice, Sec};
 use super::{
     Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
-use super::{ApertureField, Choice};
 use crate::state_table::{mark, SysQ};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_gui_base::i18n::tr;
@@ -53,7 +53,7 @@ pub(crate) trait Extra {
     fn aperture_rows(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
     /// 開口の表の後
     fn after_aperture(&mut self, _ui: &mut Ui, _f: &SysForm) {}
-    /// エイミングなどの表の初めの行（2 列の Grid の中）
+    /// 視野の節の初めの行（物体。2 列の Grid の中）
     fn option_rows(&mut self, _ui: &mut Ui) {}
     /// 波長の表の後
     fn after_waves(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
@@ -147,141 +147,139 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
     let id = ui.scope_id().with("sysform");
     let mut busy = false;
 
-    // 開口
-    egui::Grid::new(id.with("ap"))
-        .num_columns(2)
-        .spacing([8.0, 4.0])
-        .show(ui, |ui| {
-            let lbl = marked(ui, tr("Aperture type").into(), SysQ::ApType);
-            let before = f.aperture;
-            egui::ComboBox::from_id_salt(id.with("apk"))
-                .selected_text(f.aperture.label())
-                .show_ui(ui, |ui| {
-                    for &k in ApertureKind::ALL {
-                        ui.selectable_value(&mut f.aperture, k, k.label());
-                    }
-                })
-                .response
-                .labelled_by(lbl.id);
-            if f.aperture != before && f.aperture.has_value() {
-                f.ap_value = f.aperture.initial();
-            }
-            ui.end_row();
-            if f.aperture.has_value() {
-                let lbl = marked(ui, f.aperture.label().into(), SysQ::ApValue);
-                drag(
-                    ui,
-                    lbl.id,
-                    lensbench_gui_kit::widgets::Num::new(&mut f.ap_value)
-                        .range(1e-6..=1e6)
-                        .max_decimals(6)
-                        .suffix(f.aperture.unit()),
-                    &mut busy,
-                );
+    section(ui, Sec::Aperture, |ui| {
+        egui::Grid::new(id.with("ap"))
+            .num_columns(2)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                let lbl = marked(ui, tr("Aperture type").into(), SysQ::ApType);
+                let before = f.aperture;
+                egui::ComboBox::from_id_salt(id.with("apk"))
+                    .selected_text(f.aperture.label())
+                    .show_ui(ui, |ui| {
+                        for &k in ApertureKind::ALL {
+                            ui.selectable_value(&mut f.aperture, k, k.label());
+                        }
+                    })
+                    .response
+                    .labelled_by(lbl.id);
+                if f.aperture != before && f.aperture.has_value() {
+                    f.ap_value = f.aperture.initial();
+                }
                 ui.end_row();
-            } else if f.aperture == ApertureKind::Epd {
-                let lbl = marked(ui, tr("Entrance pupil diameter [mm]").into(), SysQ::ApValue);
-                drag(
-                    ui,
-                    lbl.id,
-                    lensbench_gui_kit::widgets::Num::new(&mut f.epd)
-                        .range(1e-3..=1e4)
-                        .max_decimals(4),
-                    &mut busy,
-                );
-                ui.end_row();
+                if f.aperture.has_value() {
+                    let lbl = marked(ui, f.aperture.label().into(), SysQ::ApValue);
+                    drag(
+                        ui,
+                        lbl.id,
+                        lensbench_gui_kit::widgets::Num::new(&mut f.ap_value)
+                            .range(1e-6..=1e6)
+                            .max_decimals(6)
+                            .suffix(f.aperture.unit()),
+                        &mut busy,
+                    );
+                    ui.end_row();
+                } else if f.aperture == ApertureKind::Epd {
+                    let lbl = marked(ui, tr("Entrance pupil diameter [mm]").into(), SysQ::ApValue);
+                    drag(
+                        ui,
+                        lbl.id,
+                        lensbench_gui_kit::widgets::Num::new(&mut f.epd)
+                            .range(1e-3..=1e4)
+                            .max_decimals(4),
+                        &mut busy,
+                    );
+                    ui.end_row();
+                }
+                ex.aperture_rows(ui, f);
+            });
+        ex.after_aperture(ui, f);
+        ui.separator();
+        // 像空間・エイミング・浮動開口
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Ray aiming"));
+            for &a in Aiming::ALL {
+                ui.radio_value(&mut f.aiming, a, a.label());
             }
-            ex.aperture_rows(ui, f);
         });
-    ex.after_aperture(ui, f);
-    ui.separator();
-
-    // エイミング・像空間・テレセントリック・浮動開口
-    egui::Grid::new(id.with("opt"))
-        .num_columns(2)
-        .spacing([8.0, 4.0])
-        .show(ui, |ui| {
-            ex.option_rows(ui);
-            if ex.telecentric() {
-                ui.label("");
+        egui::Grid::new(id.with("opt"))
+            .num_columns(2)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                if ex.telecentric() {
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut f.telecentric, tr("Telecentric in object space"));
+                        mark::sys(ui, SysQ::Telecentric);
+                    });
+                    ui.end_row();
+                }
+                ui.label(tr("Image space"));
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut f.telecentric, tr("Telecentric in object space"));
-                    mark::sys(ui, SysQ::Telecentric);
+                    let mut on = f.afocal.is_some();
+                    if ui.checkbox(&mut on, tr("Afocal")).changed() {
+                        f.afocal = on.then(AfocalUnit::default);
+                    }
+                    if let Some(u) = f.afocal.as_mut() {
+                        egui::ComboBox::from_id_salt(id.with("afu"))
+                            .selected_text(u.label())
+                            .width(80.0)
+                            .show_ui(ui, |ui| {
+                                for x in AFOCAL_UNITS {
+                                    ui.selectable_value(u, x, x.label());
+                                }
+                            })
+                            .response
+                            .accessible_name(tr("Afocal unit"));
+                    }
                 });
                 ui.end_row();
-            }
-            ui.label(tr("Ray aiming"));
-            ui.horizontal(|ui| {
-                for &a in Aiming::ALL {
-                    ui.radio_value(&mut f.aiming, a, a.label());
-                }
             });
-            ui.end_row();
-            ui.label(tr("Image space"));
-            ui.horizontal(|ui| {
-                let mut on = f.afocal.is_some();
-                if ui.checkbox(&mut on, tr("Afocal")).changed() {
-                    f.afocal = on.then(AfocalUnit::default);
-                }
-                if let Some(u) = f.afocal.as_mut() {
-                    egui::ComboBox::from_id_salt(id.with("afu"))
-                        .selected_text(u.label())
-                        .width(80.0)
-                        .show_ui(ui, |ui| {
-                            for x in AFOCAL_UNITS {
-                                ui.selectable_value(u, x, x.label());
-                            }
-                        })
-                        .response
-                        .accessible_name(tr("Afocal unit"));
-                }
-            });
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(
-                &mut f.floating_clip,
-                tr("Vignette rays outside fixed semi-diameters"),
-            )
-            .on_hover_text(tr(super::FLOATING_CLIP_HINT));
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(&mut f.mech_clip, tr("Vignette rays at mechanical parts"))
-                .on_hover_text(tr(super::MECH_CLIP_HINT));
-            ui.end_row();
-        });
-    ui.separator();
-
-    fields_ui(ui, f, id, &mut busy);
-    ui.separator();
-    waves_ui(ui, f, id, &mut busy);
-    ex.after_waves(ui, f);
-    ui.separator();
-
-    // 環境
-    ui.label(RichText::new(tr("Environment")).strong());
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(RichText::new(tr("Temperature")).color(weak));
-        drag(
-            ui,
-            lbl.id,
-            lensbench_gui_kit::widgets::Num::new(&mut f.env.temperature_c)
-                .range(-273.15..=1e4)
-                .suffix(" °C"),
-            &mut busy,
-        );
-        let lbl = ui.label(RichText::new(tr("Pressure")).color(weak));
-        drag(
-            ui,
-            lbl.id,
-            lensbench_gui_kit::widgets::Num::new(&mut f.env.pressure_atm)
-                .range(0.0..=1e3)
-                .suffix(" atm"),
-            &mut busy,
-        );
+        // 長い字の欄は 2 列の表の外に置く（細いエリアでは折り返す。表の中では折り返さず、節の幅を広げてしまう）
         ui.checkbox(
-            &mut f.env.adjust_index,
-            tr("Adjust index to temperature and pressure"),
-        );
+            &mut f.floating_clip,
+            tr("Vignette rays outside fixed semi-diameters"),
+        )
+        .on_hover_text(tr(super::FLOATING_CLIP_HINT));
+        ui.checkbox(&mut f.mech_clip, tr("Vignette rays at mechanical parts"))
+            .on_hover_text(tr(super::MECH_CLIP_HINT));
+    });
+    section(ui, Sec::Fields, |ui| {
+        egui::Grid::new(id.with("obj"))
+            .num_columns(2)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| ex.option_rows(ui));
+        fields_ui(ui, f, id, &mut busy);
+    });
+    section(ui, Sec::Waves, |ui| {
+        waves_ui(ui, f, id, &mut busy);
+        ex.after_waves(ui, f);
+    });
+    section(ui, Sec::Env, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let lbl = ui.label(RichText::new(tr("Temperature")).color(weak));
+            drag(
+                ui,
+                lbl.id,
+                lensbench_gui_kit::widgets::Num::new(&mut f.env.temperature_c)
+                    .range(-273.15..=1e4)
+                    .suffix(" °C"),
+                &mut busy,
+            );
+            let lbl = ui.label(RichText::new(tr("Pressure")).color(weak));
+            drag(
+                ui,
+                lbl.id,
+                lensbench_gui_kit::widgets::Num::new(&mut f.env.pressure_atm)
+                    .range(0.0..=1e3)
+                    .suffix(" atm"),
+                &mut busy,
+            );
+            ui.checkbox(
+                &mut f.env.adjust_index,
+                tr("Adjust index to temperature and pressure"),
+            );
+        });
     });
     busy
 }
@@ -290,7 +288,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
 fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let weak = theme::weak_text(ui.visuals());
     ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(RichText::new(tr("Fields")).strong());
+        let lbl = ui.label(RichText::new(tr("Field type")).color(weak));
         egui::ComboBox::from_id_salt(id.with("fk"))
             .selected_text(f.field_kind.label())
             .show_ui(ui, |ui| {
@@ -373,7 +371,6 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
 /// 波長の表と既定の組
 fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let weak = theme::weak_text(ui.visuals());
-    ui.label(RichText::new(tr("Wavelengths")).strong());
     let (_, b) = lensbench_gui_kit::widgets::sheet::show_temp(
         ui,
         id.with("waves"),

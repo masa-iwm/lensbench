@@ -111,7 +111,6 @@ fn flow_state_mark() {
 #[test]
 fn flow_state_mark_system() {
     let mut d = Drive::quiet("state mark, system", open(P6));
-    d.press("Show the system settings");
     let has = |d: &Drive| {
         let p = &d.app().c.d.p.states.pinned;
         p.contains(&crate::state_table::Item::Sys(
@@ -149,9 +148,6 @@ fn flow_state_from_cell_menu_then_type() {
         let mut d = Drive::quiet("state from a cell menu", open("tests/refs/A0/system.zmx"));
         if split {
             d.press("Split the tables in two");
-        }
-        if cell.starts_with("Row") {
-            d.press("Show the system settings");
         }
         let (was, _) = base(&d);
         d.right_click(cell);
@@ -205,7 +201,6 @@ fn flow_type_after_clicking_another_table() {
             }
             let mut d = Drive::quiet("type in another table", open("tests/refs/A0/system.zmx"));
             d.press("Split the tables in two");
-            d.press("Show the system settings");
             // 行は先に全部作る（確定で上に行が増えると、押したセルの番号が変わる）
             for c in ["Row 1 Wavelengths [µm]", "Row 2 x [°]", "Row 3 y [°]"] {
                 d.right_click(c);

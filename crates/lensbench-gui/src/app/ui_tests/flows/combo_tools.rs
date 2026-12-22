@@ -39,10 +39,7 @@ fn flow_combo_beams() {
     d.press("Remove the beam");
     assert_eq!(beams(&d).len(), 1);
     assert_eq!(picked(&d), Pick::None);
-    d.expect(
-        "Show the system summary",
-        "the system settings are not back",
-    );
+    d.expect("Go to Fields", "the system settings are not back");
 }
 
 /// 光束の BS の面の折り返し: 足した光束の折り返しに BS を選ぶと最初の面（a）、面の欄で b を選ぶ。組合せの光束に入る

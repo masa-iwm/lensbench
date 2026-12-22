@@ -8,14 +8,19 @@ use crate::sys_parts::{SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
 use lensbench_project::edit_ops::SurfaceOp;
 use lensbench_project::{FieldSolveSpec, Project, State};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::sync::{Arc, OnceLock};
 
-/// 文書の写しと系の窓の下書き
-#[derive(Debug, Clone, PartialEq)]
+/// 文書の写しと系の窓の下書き。窓は毎フレーム写しを複製して比べるので、文書は変えるまで共有する（面の数に比例する
+/// 複製と比べをしない）
+#[derive(Debug, Clone)]
 pub struct SysDoc {
     /// 文書（ブロック・状態も持つ。系の値はプロジェクトの上の項目）。視野の条件（`fields.solve`）は下書きから書く
-    /// （[`SysDoc::doc`]）
-    p: Project,
+    /// （[`SysDoc::doc`]）。変えるのは [`SysDoc::p_mut`] から
+    p: Arc<Project>,
+    /// 絞りの場所の控え（文書を変えたら捨てる）
+    stop: OnceLock<StopSeen>,
     /// 条件の視野の面の下書き（打った文字のまま）
     pub field_solve: FieldSolve,
     /// 文書の視野の条件（下書きが読めない間はこれを書く）
@@ -28,6 +33,25 @@ pub struct SysDoc {
     beam: Option<String>,
 }
 
+/// 状態 state で見た絞りの場所と、1 つに決まるときのその要素の名前
+#[derive(Debug, Clone)]
+struct StopSeen {
+    state: Option<String>,
+    at: StopAt,
+    label: Option<String>,
+}
+
+impl PartialEq for SysDoc {
+    fn eq(&self, o: &SysDoc) -> bool {
+        (self.shares(o) || self.p == o.p)
+            && self.field_solve == o.field_solve
+            && self.solve == o.solve
+            && self.sys_own == o.sys_own
+            && self.state == o.state
+            && self.beam == o.beam
+    }
+}
+
 impl SysDoc {
     /// 文書 p と見え方（`gui.view` の `state`・`sys_own`）から
     pub fn new(p: &Project, state: Option<&str>, sys_own: &BTreeSet<String>) -> SysDoc {
@@ -36,7 +60,8 @@ impl SysDoc {
         let solve = p.fields.solve.take();
         let field_solve = draft_of(solve.clone());
         SysDoc {
-            p,
+            p: Arc::new(p),
+            stop: OnceLock::new(),
             field_solve,
             solve,
             sys_own: sys_own.iter().filter(|n| has(n)).cloned().collect(),
@@ -48,16 +73,80 @@ impl SysDoc {
     /// 光束 beam の経路で見る（絞りの行をその経路の上で探す。値の当て先は状態のまま）
     pub fn on_beam(mut self, beam: Option<&str>) -> SysDoc {
         self.beam = beam.map(str::to_string);
+        self.stop = OnceLock::new();
         self
     }
 
+    /// 文書を写しのまま共有しているか（どちらも、分けてから変える口を通っていない）
+    pub fn shares(&self, o: &SysDoc) -> bool {
+        Arc::ptr_eq(&self.p, &o.p)
+    }
+
+    /// 文書を変える口
+    fn p_mut(&mut self) -> &mut Project {
+        self.stop = OnceLock::new();
+        Arc::make_mut(&mut self.p)
+    }
+
     /// 今の状態・光束を当てた文書（行を数える経路）
-    fn shown(&self) -> Project {
-        let q = self.doc();
+    fn shown(&self) -> Cow<'_, Project> {
         let name = self.beam.as_deref().or(self.active_state());
-        match name.map(|n| q.with_state(n)) {
-            Some(Ok(x)) => x,
-            _ => q,
+        match name.map(|n| self.p.with_state(n)) {
+            Some(Ok(x)) => Cow::Owned(x),
+            _ => Cow::Borrowed(&*self.p),
+        }
+    }
+
+    /// 絞りの場所を探す（面の数に比例する。ふつうは控えの [`SysDoc::stop_seen`] を読む）
+    fn find_stop(&self) -> StopSeen {
+        // 今の状態の経路の上の行（往復で 2 度通るブロックは 1 つ）。面を絞りにした要素があればそれを、無ければ
+        // 絞りの要素を数える（番号は経路の行の順）
+        let q = self.shown();
+        let rows = lensbench_project::rows::rows(&q);
+        let mut seen = BTreeSet::new();
+        let picks: Vec<(usize, Block)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.id.is_empty() || seen.insert(r.id.clone()))
+            .filter_map(|(k, r)| Some((k, crate::doc_from::draft_block(r.block.clone()).ok()?)))
+            .collect();
+        let of = |f: &dyn Fn(&Block) -> bool| -> Vec<usize> {
+            picks
+                .iter()
+                .filter(|(_, p)| f(p))
+                .map(|(k, _)| *k)
+                .collect()
+        };
+        let ops = of(&|p| p.stop().is_some());
+        let ks = if ops.is_empty() {
+            of(&Block::is_stop)
+        } else {
+            ops
+        };
+        let at = match ks.as_slice() {
+            [] if self.lead_stop() => StopAt::Lead,
+            [] => StopAt::Off,
+            [k] => StopAt::Pick(*k),
+            _ => StopAt::Many(ks),
+        };
+        let label = match &at {
+            StopAt::Pick(k) => rows.get(*k).map(crate::row_view::label),
+            _ => None,
+        };
+        StopSeen {
+            state: self.state.clone(),
+            at,
+            label,
+        }
+    }
+
+    /// 絞りの場所（控えがあればそれ。状態だけを直に変えた写しでは探し直す）
+    fn stop_seen(&self) -> Cow<'_, StopSeen> {
+        let s = self.stop.get_or_init(|| self.find_stop());
+        if s.state == self.state {
+            Cow::Borrowed(s)
+        } else {
+            Cow::Owned(self.find_stop())
         }
     }
 
@@ -69,7 +158,7 @@ impl SysDoc {
     /// 書いた文書（視野の条件は下書きが読めれば下書きから、読めない間は前の文書のまま。開口が EPD なら前の絞りの
     /// 半径は入射瞳径の半分。組合せと同じ）
     pub fn doc(&self) -> Project {
-        let mut q = self.p.clone();
+        let mut q = Project::clone(&self.p);
         if q.aperture.kind == ApertureKind::Epd && self.lead_stop() {
             if let Some(Block::Stop { semi, .. }) = q.blocks.first_mut() {
                 *semi = q.aperture.value / 2.0;
@@ -120,7 +209,7 @@ impl SysParts for SysDoc {
         &self.p
     }
     fn sys_mut(&mut self) -> &mut Project {
-        &mut self.p
+        self.p_mut()
     }
     fn field_solve(&self) -> &FieldSolve {
         &self.field_solve
@@ -132,7 +221,7 @@ impl SysParts for SysDoc {
         &self.p.states
     }
     fn states_mut(&mut self) -> &mut Vec<State> {
-        &mut self.p.states
+        &mut self.p_mut().states
     }
     fn sys_own(&self) -> &BTreeSet<String> {
         &self.sys_own
@@ -165,35 +254,7 @@ impl SysParts for SysDoc {
         }
     }
     fn stop_at(&self) -> StopAt {
-        // 今の状態の経路の上の行（往復で 2 度通るブロックは 1 つ）。面を絞りにした要素があればそれを、無ければ
-        // 絞りの要素を数える（番号は経路の行の順）
-        let q = self.shown();
-        let mut seen = BTreeSet::new();
-        let picks: Vec<(usize, Block)> = lensbench_project::rows::rows(&q)
-            .into_iter()
-            .enumerate()
-            .filter(|(_, r)| r.id.is_empty() || seen.insert(r.id.clone()))
-            .filter_map(|(k, r)| Some((k, crate::doc_from::draft_block(r.block).ok()?)))
-            .collect();
-        let of = |f: &dyn Fn(&Block) -> bool| -> Vec<usize> {
-            picks
-                .iter()
-                .filter(|(_, p)| f(p))
-                .map(|(k, _)| *k)
-                .collect()
-        };
-        let ops = of(&|p| p.stop().is_some());
-        let ks = if ops.is_empty() {
-            of(&Block::is_stop)
-        } else {
-            ops
-        };
-        match ks.as_slice() {
-            [] if self.lead_stop() => StopAt::Lead,
-            [] => StopAt::Off,
-            [k] => StopAt::Pick(*k),
-            _ => StopAt::Many(ks),
-        }
+        self.stop_seen().at.clone()
     }
 }
 
@@ -210,7 +271,7 @@ impl SysHead for SysDoc {
     }
 
     fn set_stop_semi(&mut self, r: f64) {
-        if let Some(Block::Stop { id, semi, .. }) = self.p.blocks.first_mut() {
+        if let Some(Block::Stop { id, semi, .. }) = self.p_mut().blocks.first_mut() {
             if id.is_empty() {
                 *semi = r;
             }
@@ -228,9 +289,9 @@ impl SysHead for SysDoc {
         if !self.lead_stop() {
             return;
         }
-        match self.p.blocks.get_mut(1) {
+        match self.p_mut().blocks.get_mut(1) {
             Some(Block::Air { id, t: at, .. }) if id.is_empty() => *at = t,
-            _ => self.p.blocks.insert(1, air(t)),
+            _ => self.p_mut().blocks.insert(1, air(t)),
         }
     }
 
@@ -242,13 +303,13 @@ impl SysHead for SysDoc {
         let has = self.front_air_block().is_some();
         match (t, has) {
             (Some(t), true) => {
-                if let Some(Block::Air { t: at, .. }) = self.p.blocks.first_mut() {
+                if let Some(Block::Air { t: at, .. }) = self.p_mut().blocks.first_mut() {
                     *at = t;
                 }
             }
-            (Some(t), false) if !self.lead_stop() => self.p.blocks.insert(0, air(t)),
+            (Some(t), false) if !self.lead_stop() => self.p_mut().blocks.insert(0, air(t)),
             (None, true) => {
-                self.p.blocks.remove(0);
+                self.p_mut().blocks.remove(0);
             }
             _ => {}
         }
@@ -263,13 +324,17 @@ impl SysHead for SysDoc {
         let id = (1..)
             .map(|k| format!("{base}{k}"))
             .find(|x| !taken.contains(x))?;
-        if let Some(Block::Stop { id: at, .. }) = self.p.blocks.first_mut() {
+        if let Some(Block::Stop { id: at, .. }) = self.p_mut().blocks.first_mut() {
             *at = id;
         }
         Some(0)
     }
 
     fn stop_label(&self, k: usize) -> String {
+        let s = self.stop_seen();
+        if let (true, Some(l)) = (s.at == StopAt::Pick(k), &s.label) {
+            return l.clone();
+        }
         let q = self.shown();
         lensbench_project::rows::rows(&q)
             .get(k)
@@ -320,15 +385,15 @@ impl SysHead for SysDoc {
                 }
             }
         }
-        go(&mut self.p.blocks, f);
+        go(&mut self.p_mut().blocks, f);
     }
 
     fn set_detector(&mut self, d: Option<DetectorBlock>) {
         if let Some(Block::Detector(_)) = self.p.blocks.last() {
-            self.p.blocks.pop();
+            self.p_mut().blocks.pop();
         }
         if let Some(d) = d {
-            self.p.blocks.push(Block::Detector(d));
+            self.p_mut().blocks.push(Block::Detector(d));
         }
     }
 }

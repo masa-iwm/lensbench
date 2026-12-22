@@ -16,6 +16,7 @@ mod curve;
 /// 次の描画で膜の定義の欄を開いて見せる（通し確認）
 pub(crate) fn focus(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("lensbench_coat_focus"), true));
+    crate::sysset::goto(ctx, crate::sysset::Sec::Catalogs);
 }
 
 /// [`focus`] を受け取る（一度だけ true）

@@ -60,7 +60,6 @@ fn flow_undo_keys_work_after_any_press() {
     });
     d.undo_after("the settings", |d| {
         d.press_row("System");
-        d.press("Show the system settings");
     });
     // 別の窓に出した区画（試験では本体の中の窓）
     d.press("Open Structure in a separate window");

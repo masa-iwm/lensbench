@@ -30,111 +30,9 @@ impl Core {
         labels
     }
 
-    /// 系の要約（大きな数）とパラメータ
-    pub(super) fn system_ui(&mut self, ui: &mut Ui) {
-        let weak = theme::weak_text(ui.visuals());
-        let Some(sum) = self.d.sys.summary.as_ref().map(|s| {
-            (
-                s["name"].as_str().unwrap_or_default().to_string(),
-                s["surfaces"].to_string(),
-            )
-        }) else {
-            return self.system_empty_ui(ui, weak);
-        };
-        // 右の設定の中（設定の欄がまとめて送る）
-        ui.scope(|ui| {
-            let (name, surfaces) = sum;
-            if !name.is_empty() {
-                ui.label(RichText::new(name).strong());
-            }
-            ui.add_space(4.0);
-            let card = |ui: &mut Ui, label: &str, v: Option<f64>, unit: &str, digits: f64| {
-                egui::Frame::group(ui.style())
-                    .fill(ui.visuals().faint_bg_color)
-                    .corner_radius(8.0)
-                    .inner_margin(egui::Margin::symmetric(10, 6))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(RichText::new(label).small().color(weak));
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(
-                                    v.map(|x| fmt_num((x * digits).round() / digits))
-                                        .unwrap_or("—".into()),
-                                )
-                                .size(19.0)
-                                .monospace()
-                                .strong(),
-                            );
-                            if !unit.is_empty() {
-                                ui.label(RichText::new(unit).small().color(weak));
-                            }
-                        });
-                    });
-            };
-            for row in [
-                [
-                    (tr("Focal length"), self.info_num("effl"), "mm", 1e3),
-                    (tr("Working F/#"), self.info_num("wfno"), "", 1e3),
-                ],
-                [
-                    (tr("Image space NA"), self.info_num("image_na"), "", 1e4),
-                    (tr("Total track"), self.info_num("total_track"), "mm", 1e3),
-                ],
-            ] {
-                ui.columns(2, |cols| {
-                    for (ui, (l, v, u, d)) in cols.iter_mut().zip(row) {
-                        card(ui, l, v, u, d);
-                    }
-                });
-            }
-            ui.add_space(4.0);
-            let fields = self.field_labels();
-            egui::Grid::new("summary")
-                .num_columns(2)
-                .striped(true)
-                .show(ui, |ui| {
-                    // 値は折り返す（視野が多くてもパネルの右で切れない）
-                    let mut row = |k: &str, v: RichText| {
-                        ui.label(RichText::new(k).color(weak));
-                        ui.add(egui::Label::new(v).wrap());
-                        ui.end_row();
-                    };
-                    let n = |x: Option<f64>| {
-                        x.map(|x| fmt_num((x * 1e4).round() / 1e4))
-                            .unwrap_or("—".into())
-                    };
-                    row(
-                        tr("Entrance pupil diameter [mm]"),
-                        RichText::new(n(self.info_num("epd"))),
-                    );
-                    row(
-                        tr("Paraxial image height [mm]"),
-                        RichText::new(n(self.info_num("paraxial_image_height"))),
-                    );
-                    row(tr("Number of surfaces"), RichText::new(surfaces));
-                    row(tr("Fields"), RichText::new(fields.join(" ")));
-                });
-            // 波長（色付き）
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr("Wavelengths [µm]")).color(weak));
-                let p = self.primary();
-                for (i, w) in self.waves_um().iter().enumerate() {
-                    let t = RichText::new(fmt_num(*w)).color(theme::wave_color(*w));
-                    ui.label(if i + 1 == p {
-                        t.strong().underline()
-                    } else {
-                        t
-                    });
-                }
-            });
-            ui.separator();
-            self.params_ui(ui, weak);
-        });
-    }
-
     /// 系を開いていないときのシステムのパネル: 開く・最近のファイル
-    fn system_empty_ui(&mut self, ui: &mut Ui, weak: Color32) {
+    pub(super) fn system_empty_ui(&mut self, ui: &mut Ui) {
+        let weak = theme::weak_text(ui.visuals());
         ui.add_space(8.0);
         ui.label(tr(
             "Open a system file (.zmx or project .json), or drop it onto the window.",
@@ -160,8 +58,8 @@ impl Core {
     }
 
     /// 見るパラメータ（値を変えると開いている解析を計算し直す）と読み直し
-    fn params_ui(&mut self, ui: &mut Ui, weak: Color32) {
-        ui.label(RichText::new(tr("Parameters")).small().strong().color(weak));
+    pub(super) fn params_ui(&mut self, ui: &mut Ui) {
+        let weak = theme::weak_text(ui.visuals());
         ui.label(
             RichText::new(tr(
                 "Changing a value recomputes the open analyses right away (↑↓ keys also work)",

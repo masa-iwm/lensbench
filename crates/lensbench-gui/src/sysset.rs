@@ -27,6 +27,93 @@ pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx et
 /// 機構部品の欄の説明
 pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part";
 
+/// 系の設定の節（目次の並び）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(crate) enum Sec {
+    #[default]
+    Aperture,
+    Fields,
+    Waves,
+    Env,
+    Catalogs,
+    Detector,
+    Other,
+    /// 見るパラメータ（文書の値ではなく、作業の様子。[`crate::app`] が描く）
+    Params,
+}
+
+impl Sec {
+    const ALL: [Sec; 8] = [
+        Sec::Aperture,
+        Sec::Fields,
+        Sec::Waves,
+        Sec::Env,
+        Sec::Catalogs,
+        Sec::Detector,
+        Sec::Other,
+        Sec::Params,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Sec::Aperture => tr("Aperture and stop"),
+            Sec::Fields => tr("Fields"),
+            Sec::Waves => tr("Wavelengths"),
+            Sec::Env => tr("Environment"),
+            Sec::Catalogs => tr("Catalogs and coatings"),
+            Sec::Detector => tr("Detector"),
+            Sec::Other => tr("Other"),
+            Sec::Params => tr("Parameters"),
+        }
+    }
+}
+
+fn goto_id() -> egui::Id {
+    egui::Id::unique("lensbench-sysset-goto")
+}
+
+/// 次に描くとき、節 s を開いて頭まで送る
+pub(crate) fn goto(ctx: &egui::Context, s: Sec) {
+    ctx.data_mut(|d| d.insert_temp(goto_id(), s));
+}
+
+/// 頭の目次: 押すとその節へ
+pub(crate) fn toc(ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 2.0);
+        for s in Sec::ALL {
+            let b = ui
+                .small_button(s.name())
+                .accessible_name(trf("Go to {}", &[&s.name()]));
+            if b.clicked() {
+                goto(ui.ctx(), s);
+            }
+        }
+    });
+}
+
+/// 1 つの節（見出しでたためる）
+pub(crate) fn section(ui: &mut Ui, s: Sec, body: impl FnOnce(&mut Ui)) {
+    section_as(ui, s, s.name().to_string(), true, body);
+}
+
+/// 見出しの字と、初めに開いているかを決める節
+fn section_as(ui: &mut Ui, s: Sec, head: String, open: bool, body: impl FnOnce(&mut Ui)) {
+    let here = ui.data(|d| d.get_temp::<Sec>(goto_id())) == Some(s);
+    if here {
+        ui.data_mut(|d| d.remove_temp::<Sec>(goto_id()));
+    }
+    ui.add_space(4.0);
+    let r = egui::CollapsingHeader::new(RichText::new(head).strong())
+        .id_salt(("sysset", s))
+        .default_open(open)
+        .open(here.then_some(true))
+        .show_unindented(ui, body);
+    if here {
+        r.header_response.scroll_to_me(Some(egui::Align::Min));
+    }
+}
+
 /// 系の設定の欄。cats はガラスのフォルダにある AGF の名前（ガラスカタログの候補）。状態を選んでいれば、
 /// その状態だけの値（開口・視野・波長・物体距離・エイミング・アフォーカル）にもできる
 /// 最後に置く検出器（組み込みのカメラと、拡張が足した検出器のブロック）
@@ -40,131 +127,140 @@ fn detector_ui(
     if kinds.is_empty() && det.is_none() {
         return;
     }
-    ui.add_space(6.0);
     let head = match det.as_ref().and_then(|d| crate::ext::detector(&d.kind)) {
         Some(d) => format!("{} ({})", tr("Detector"), tr(d.object.title)),
         None => tr("Detector").to_string(),
     };
-    egui::CollapsingHeader::new(RichText::new(head).strong())
-        .id_salt(id.with("detector"))
-        .show(ui, |ui| {
-            let weak = theme::weak_text(ui.visuals());
-            let cur = det.as_ref().map(|d| d.kind.clone());
-            ui.horizontal_wrapped(|ui| {
-                if ui.selectable_label(cur.is_none(), tr("Off")).clicked() {
-                    *det = None;
+    section_as(ui, Sec::Detector, head, det.is_some(), |ui| {
+        let weak = theme::weak_text(ui.visuals());
+        let cur = det.as_ref().map(|d| d.kind.clone());
+        ui.horizontal_wrapped(|ui| {
+            if ui.selectable_label(cur.is_none(), tr("Off")).clicked() {
+                *det = None;
+            }
+            for d in &kinds {
+                if ui
+                    .selectable_label(cur.as_deref() == Some(d.kind), tr(d.object.title))
+                    .clicked()
+                    && cur.as_deref() != Some(d.kind)
+                {
+                    *det = Some(crate::combo::new_detector(d.kind));
                 }
-                for d in &kinds {
-                    if ui
-                        .selectable_label(cur.as_deref() == Some(d.kind), tr(d.object.title))
-                        .clicked()
-                        && cur.as_deref() != Some(d.kind)
-                    {
-                        *det = Some(crate::combo::new_detector(d.kind));
-                    }
-                }
-            });
+            }
+        });
+        ui.label(
+            RichText::new(tr(
+                "Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults",
+            ))
+            .small()
+            .color(weak),
+        );
+        // 並びの終わりが分岐のある BS・合流なら、検出器は置かれない（状態の行の短い文だけでは分かりにくい）
+        if let Some(b) = blocked {
+            ui.colored_label(theme::error(ui.visuals()), tr(b));
+        }
+        let Some(d) = det.as_mut() else {
+            return;
+        };
+        if d.kind == "camera" {
             ui.label(
                 RichText::new(tr(
-                    "Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults",
+                    "The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor",
                 ))
                 .small()
                 .color(weak),
             );
-            // 並びの終わりが分岐のある BS・合流なら、検出器は置かれない（状態の行の短い文だけでは分かりにくい）
-            if let Some(b) = blocked {
-                ui.colored_label(theme::error(ui.visuals()), tr(b));
-            }
-            let Some(d) = det.as_mut() else {
-                return;
-            };
-            if d.kind == "camera" {
-                ui.label(
-                    RichText::new(tr(
-                        "The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor",
-                    ))
-                    .small()
-                    .color(weak),
-                );
-            }
-            let Some(kind) = crate::ext::detector(&d.kind) else {
-                ui.label(trf("Detector {} is not available in this build (its settings are kept)", &[&d.kind]));
-                return;
-            };
-            // センサはカタログのカメラの参照にもできる（参照ならセンサの欄は出さない）
-            let is_ref = crate::ext::takes_sensor(&d.kind)
-                && sensor_ref::ui(ui, &d.id, &mut d.params, id.with("sensor_ref"));
-            let shown = |p: &serde_json::Map<String, serde_json::Value>| {
-                let mut p = p.clone();
-                if is_ref {
-                    p.remove("sensor");
-                }
-                flatten(&serde_json::Value::Object(p))
-            };
-            // 欄の文字は下書き（打ちかけの値を持つ）。ブロックが外で変わったら（元に戻す・開き直し）作り直し、
-            // 読める値になったときだけブロックに書く
-            let did = id.with("detector_draft");
-            let mut draft: DetectorDraft = ui.data(|m| m.get_temp(did)).unwrap_or_default();
-            if draft.kind != d.kind || draft.params != d.params {
-                draft = DetectorDraft {
-                    kind: d.kind.clone(),
-                    params: d.params.clone(),
-                    vals: shown(&d.params),
-                    err: None,
-                };
-            }
-            let vals0 = draft.vals.clone();
-            let mut specs = crate::argform::object_specs(&kind.object, None);
+        }
+        let Some(kind) = crate::ext::detector(&d.kind) else {
+            ui.label(trf(
+                "Detector {} is not available in this build (its settings are kept)",
+                &[&d.kind],
+            ));
+            return;
+        };
+        // センサはカタログのカメラの参照にもできる（参照ならセンサの欄は出さない）
+        let is_ref = crate::ext::takes_sensor(&d.kind)
+            && sensor_ref::ui(ui, &d.id, &mut d.params, id.with("sensor_ref"));
+        let shown = |p: &serde_json::Map<String, serde_json::Value>| {
+            let mut p = p.clone();
             if is_ref {
-                specs.retain(|s| !s.name.starts_with("sensor."));
+                p.remove("sensor");
             }
-            let mut done = vec![false; specs.len()];
-            let mut groups: Vec<(&str, Vec<&ArgSpec>)> = Vec::new();
-            for (prefix, title) in kind.object.groups {
-                let g: Vec<usize> = (0..specs.len())
-                    .filter(|&k| !done[k] && specs[k].name.starts_with(prefix))
-                    .collect();
-                for &k in &g {
-                    done[k] = true;
-                }
-                groups.push((title, g.into_iter().map(|k| &specs[k]).collect()));
+            flatten(&serde_json::Value::Object(p))
+        };
+        // 欄の文字は下書き（打ちかけの値を持つ）。ブロックが外で変わったら（元に戻す・開き直し）作り直し、
+        // 読める値になったときだけブロックに書く
+        let did = id.with("detector_draft");
+        let mut draft: DetectorDraft = ui.data(|m| m.get_temp(did)).unwrap_or_default();
+        if draft.kind != d.kind || draft.params != d.params {
+            draft = DetectorDraft {
+                kind: d.kind.clone(),
+                params: d.params.clone(),
+                vals: shown(&d.params),
+                err: None,
+            };
+        }
+        let vals0 = draft.vals.clone();
+        let mut specs = crate::argform::object_specs(&kind.object, None);
+        if is_ref {
+            specs.retain(|s| !s.name.starts_with("sensor."));
+        }
+        let mut done = vec![false; specs.len()];
+        let mut groups: Vec<(&str, Vec<&ArgSpec>)> = Vec::new();
+        for (prefix, title) in kind.object.groups {
+            let g: Vec<usize> = (0..specs.len())
+                .filter(|&k| !done[k] && specs[k].name.starts_with(prefix))
+                .collect();
+            for &k in &g {
+                done[k] = true;
             }
-            let rest: Vec<&ArgSpec> =
-                (0..specs.len()).filter(|&k| !done[k]).map(|k| &specs[k]).collect();
-            if !rest.is_empty() {
-                groups.push(("", rest));
+            groups.push((title, g.into_iter().map(|k| &specs[k]).collect()));
+        }
+        let rest: Vec<&ArgSpec> = (0..specs.len())
+            .filter(|&k| !done[k])
+            .map(|k| &specs[k])
+            .collect();
+        if !rest.is_empty() {
+            groups.push(("", rest));
+        }
+        for (title, g) in groups {
+            if g.is_empty() {
+                continue;
             }
-            for (title, g) in groups {
-                if g.is_empty() {
-                    continue;
-                }
-                egui::CollapsingHeader::new(if title.is_empty() { tr("Others") } else { tr(title) })
-                    .id_salt(id.with(("detector_group", title)))
-                    .show(ui, |ui| {
-                        crate::argform::form(ui, ("detector", title), &g, &mut draft.vals);
-                    });
-            }
-            draft.vals.retain(|_, t| !t.trim().is_empty());
-            if draft.vals != vals0 {
-                match crate::ext::detector_json(&d.kind, &draft.vals) {
-                    Some(Ok(serde_json::Value::Object(mut m))) => {
-                        // 参照のセンサは欄に無いので、ブロックの値を残す
-                        if let Some(r) = d.params.get("sensor").filter(|_| is_ref) {
-                            m.insert("sensor".into(), r.clone());
-                        }
-                        d.params = m.clone();
-                        draft.params = m;
-                        draft.err = None;
+            egui::CollapsingHeader::new(if title.is_empty() {
+                tr("Others")
+            } else {
+                tr(title)
+            })
+            .id_salt(id.with(("detector_group", title)))
+            .show(ui, |ui| {
+                crate::argform::form(ui, ("detector", title), &g, &mut draft.vals);
+            });
+        }
+        draft.vals.retain(|_, t| !t.trim().is_empty());
+        if draft.vals != vals0 {
+            match crate::ext::detector_json(&d.kind, &draft.vals) {
+                Some(Ok(serde_json::Value::Object(mut m))) => {
+                    // 参照のセンサは欄に無いので、ブロックの値を残す
+                    if let Some(r) = d.params.get("sensor").filter(|_| is_ref) {
+                        m.insert("sensor".into(), r.clone());
                     }
-                    Some(Err(e)) => draft.err = Some(e),
-                    _ => {}
+                    d.params = m.clone();
+                    draft.params = m;
+                    draft.err = None;
                 }
+                Some(Err(e)) => draft.err = Some(e),
+                _ => {}
             }
-            if let Some(e) = &draft.err {
-                ui.colored_label(theme::error(ui.visuals()), trf("Detector settings: {}", &[e]));
-            }
-            ui.data_mut(|m| m.insert_temp(did, draft));
-        });
+        }
+        if let Some(e) = &draft.err {
+            ui.colored_label(
+                theme::error(ui.visuals()),
+                trf("Detector settings: {}", &[e]),
+            );
+        }
+        ui.data_mut(|m| m.insert_temp(did, draft));
+    });
 }
 
 /// 検出器の欄の下書き（[`detector_ui`]）: 種類・書いたときのブロックの項目・欄の文字・読めなかった誤り
@@ -336,9 +432,9 @@ impl form::Extra for ComboExtra<'_> {
                 (false, Some(_)) => c.sys_mut().object_distance = None,
                 _ => {}
             }
-            if let Some(d) = c.sys_mut().object_distance.as_mut() {
+            if let Some(mut d) = c.sys().object_distance {
                 ui.add(
-                    lensbench_gui_kit::widgets::Num::new(d)
+                    lensbench_gui_kit::widgets::Num::new(&mut d)
                         .range(0.0..=1e9)
                         .max_decimals(4)
                         .suffix(" mm"),
@@ -346,6 +442,9 @@ impl form::Extra for ComboExtra<'_> {
                 .on_hover_text(tr(
                     "From the object surface to the first element (or the leading stop)",
                 ));
+                if c.sys().object_distance != Some(d) {
+                    c.sys_mut().object_distance = Some(d);
+                }
             }
         });
         ui.end_row();
@@ -587,66 +686,72 @@ impl SourceWaves {
 fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
-    let mut f = form::SysForm::of_combo(c);
+    let shown = form::SysForm::of_combo(c);
+    let mut f = shown.clone();
     form::ui(ui, &mut f, &mut ComboExtra(c, &mut tables.waves));
-    f.apply_to(c);
-    ui.separator();
-    glass_catalogs_ui(ui, c.sys_mut(), cats, weak);
+    // 書き戻しは径と開口の値をそろえるので、欄を変えていないのに当てると、描いただけで文書が変わる
+    if f != shown {
+        f.apply_to(c);
+    }
     let probs = c.settings_problems();
     if !probs.is_empty() {
-        ui.separator();
         for p in probs {
             let c = lensbench_gui_kit::theme::error(ui.visuals());
             ui.label(RichText::new(format!("⚠ {p}")).color(c));
         }
     }
-    // 膜（フィルタ）の定義（プロジェクトの coatings）
-    ui.add_space(6.0);
-    let head = if c.sys().coatings.is_empty() {
-        tr("Coating (filter) definitions").to_string()
-    } else {
-        format!(
-            "{} ({})",
-            tr("Coating (filter) definitions"),
-            c.sys().coatings.len()
-        )
-    };
-    // 通し確認では開いて見せる（[`crate::coat_defs::focus`]）
-    let focus = crate::coat_defs::take_focus(ui.ctx());
-    let r = egui::CollapsingHeader::new(RichText::new(head).strong())
-        .id_salt(id.with("coat_defs"))
-        .open(focus.then_some(true))
-        .show(ui, |ui| {
-            crate::coat_defs::ui(ui, &mut c.sys_mut().coatings, tables);
-        });
-    if focus {
-        r.header_response.scroll_to_me(Some(egui::Align::Min));
-    }
-    coating_tables_ui(ui, c.sys_mut(), id, weak, tables);
-    // ガラス置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
-    let head = if c.sys().glass_template.enabled {
-        tr("Glass substitution template (on)").to_string()
-    } else {
-        tr("Glass substitution template").to_string()
-    };
-    egui::CollapsingHeader::new(RichText::new(head).strong())
-        .id_salt(id.with("glass_tpl"))
-        .show(ui, |ui| {
-            // 既定のテンプレートは書かない（無いのと同じ）
-            let mut g = (!c.sys().glass_template.is_default()).then_some(c.sys().glass_template);
-            glass_tpl::ui(ui, &mut g, weak);
-            c.sys_mut().glass_template = g.unwrap_or_default();
-        });
-    // ZPL マクロ（マクロのソルブが呼ぶもの）
-    let head = match c.sys().macros.len() {
-        0 => tr("ZPL macros").to_string(),
-        n => format!("{} ({n})", tr("ZPL macros")),
-    };
-    egui::CollapsingHeader::new(RichText::new(head).strong())
-        .id_salt(id.with("macros"))
-        .show(ui, |ui| {
-            macros::ui(ui, c, weak);
-        });
+    section(ui, Sec::Catalogs, |ui| {
+        // 写しを書き換える口（sys_mut）は文書を複製するので、変わったときだけ当てる
+        let mut v = c.sys().glass_catalogs.clone();
+        glass_catalogs_ui(ui, &mut v, cats, weak);
+        if v != c.sys().glass_catalogs {
+            c.sys_mut().glass_catalogs = v;
+        }
+        // 膜（フィルタ）の定義（プロジェクトの coatings）
+        let head = if c.sys().coatings.is_empty() {
+            tr("Coating (filter) definitions").to_string()
+        } else {
+            format!(
+                "{} ({})",
+                tr("Coating (filter) definitions"),
+                c.sys().coatings.len()
+            )
+        };
+        // 通し確認では開いて見せる（[`crate::coat_defs::focus`]）
+        let focus = crate::coat_defs::take_focus(ui.ctx());
+        let r = egui::CollapsingHeader::new(RichText::new(head).strong())
+            .id_salt(id.with("coat_defs"))
+            .open(focus.then_some(true))
+            .show(ui, |ui| {
+                crate::coat_defs::ui(ui, &mut c.sys_mut().coatings, tables);
+            });
+        if focus {
+            r.header_response.scroll_to_me(Some(egui::Align::Min));
+        }
+        let mut v = c.sys().coating_tables.clone();
+        coating_tables_ui(ui, &mut v, id, weak, tables);
+        if v != c.sys().coating_tables {
+            c.sys_mut().coating_tables = v;
+        }
+        // ガラス置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
+        let head = if c.sys().glass_template.enabled {
+            tr("Glass substitution template (on)").to_string()
+        } else {
+            tr("Glass substitution template").to_string()
+        };
+        egui::CollapsingHeader::new(RichText::new(head).strong())
+            .id_salt(id.with("glass_tpl"))
+            .show(ui, |ui| {
+                // 既定のテンプレートは書かない（無いのと同じ）
+                let mut g =
+                    (!c.sys().glass_template.is_default()).then_some(c.sys().glass_template);
+                glass_tpl::ui(ui, &mut g, weak);
+                let g = g.unwrap_or_default();
+                if g != c.sys().glass_template {
+                    c.sys_mut().glass_template = g;
+                }
+            });
+    });
     let mut det = c.detector().cloned();
     detector_ui(ui, &mut det, c.detector_blocked(), id);
     if det.as_ref() != c.detector() {
@@ -675,18 +780,30 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
             .collect();
         tables.waves.camera_ui(ui, &ids, id);
     }
+    section(ui, Sec::Other, |ui| {
+        // ZPL マクロ（マクロのソルブが呼ぶもの）
+        let head = match c.sys().macros.len() {
+            0 => tr("ZPL macros").to_string(),
+            n => format!("{} ({n})", tr("ZPL macros")),
+        };
+        egui::CollapsingHeader::new(RichText::new(head).strong())
+            .id_salt(id.with("macros"))
+            .show(ui, |ui| {
+                macros::ui(ui, c, weak);
+            });
+    });
 }
 
 /// 膜の実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す
 fn coating_tables_ui(
     ui: &mut Ui,
-    s: &mut lensbench_project::Project,
+    s: &mut Vec<String>,
     id: egui::Id,
     weak: Color32,
     tables: &mut SysTables,
 ) {
-    let before = s.coating_tables.len();
-    let head = match s.coating_tables.len() {
+    let before = s.len();
+    let head = match s.len() {
         0 => tr("Measured coating tables").to_string(),
         n => format!("{} ({n})", tr("Measured coating tables")),
     };
@@ -701,7 +818,7 @@ fn coating_tables_ui(
                 .color(weak),
             );
             let mut drop = None;
-            for (k, p) in s.coating_tables.iter().enumerate() {
+            for (k, p) in s.iter().enumerate() {
                 ui.horizontal(|ui| {
                     if ui
                         .small_button("✖")
@@ -714,7 +831,7 @@ fn coating_tables_ui(
                 });
             }
             if let Some(k) = drop {
-                s.coating_tables.remove(k);
+                s.remove(k);
             }
             let start = ui.button(tr("+ Add a file…")).clicked();
             if let Some(p) = crate::files::open("sysset-coat-table", start, || {
@@ -724,30 +841,25 @@ fn coating_tables_ui(
                 )
             }) {
                 let p = p.display().to_string();
-                if !s.coating_tables.contains(&p) {
-                    s.coating_tables.push(p);
+                if !s.contains(&p) {
+                    s.push(p);
                 }
             }
         });
     // 「システムの表のコーティングを写す」の一覧を開いていれば、変わった表で読み直す
-    if s.coating_tables.len() != before && tables.open {
+    if s.len() != before && tables.open {
         tables.want = true;
         tables.list = None;
     }
 }
 
 /// ガラスカタログ: 前ほど優先。ガラスのフォルダの AGF から足す・外す・順を変える
-fn glass_catalogs_ui(
-    ui: &mut Ui,
-    s: &mut lensbench_project::Project,
-    cats: &[String],
-    weak: Color32,
-) {
+fn glass_catalogs_ui(ui: &mut Ui, s: &mut Vec<String>, cats: &[String], weak: Color32) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Glass catalogs")).strong());
-        let n = s.glass_catalogs.len();
+        let n = s.len();
         let (mut up, mut del) = (None, None);
-        for (i, name) in s.glass_catalogs.iter().enumerate() {
+        for (i, name) in s.iter().enumerate() {
             let missing = !cats.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(name));
             let t = RichText::new(name.as_str());
             ui.label(if missing {
@@ -771,20 +883,20 @@ fn glass_catalogs_ui(
             }
         }
         if let Some(i) = up {
-            s.glass_catalogs.swap(i - 1, i);
+            s.swap(i - 1, i);
         }
         if let Some(i) = del {
-            s.glass_catalogs.remove(i);
+            s.remove(i);
         }
         let rest: Vec<&String> = cats
             .iter()
-            .filter(|x| !s.glass_catalogs.iter().any(|y| y.eq_ignore_ascii_case(x)))
+            .filter(|x| !s.iter().any(|y| y.eq_ignore_ascii_case(x)))
             .collect();
         if !rest.is_empty() {
             lensbench_gui_kit::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
                     if ui.button(x.as_str()).clicked() {
-                        s.glass_catalogs.push(x.clone());
+                        s.push(x.clone());
                         ui.close();
                     }
                 }
@@ -911,6 +1023,40 @@ mod tests {
             json!({"cond": "dir_sum", "s1": {"block": "L1", "surface": 0},
                 "s2": {"block": "L1", "surface": 1, "back": true}})
         );
+    }
+
+    /// 描いただけでは文書を複製しない（毎フレーム、面の数に比例する複製と比べをしない）
+    #[test]
+    fn drawing_does_not_copy_the_document() {
+        let lens = lead_lens(4.0, 5.0, 5.0);
+        // 先頭の絞りのある系と、絞りの要素の前に空気のある系
+        let mut open = vec![json!({"type": "air", "t": 3.0})];
+        open.extend(lens[1..].iter().filter(|b| b["type"] != "air").cloned());
+        for blocks in [lens, open] {
+            let mut sd = sys_of(epd(8.0), blocks);
+            sd.sys_mut().object_distance = Some(100.0);
+            let before = sd.clone();
+            let _ = egui::Context::default().run_ui(Default::default(), |root| {
+                egui::CentralPanel::default().show(root, |u| {
+                    ui(u, &mut sd, &[], &mut SysTables::default());
+                });
+            });
+            assert!(sd.shares(&before));
+        }
+    }
+
+    /// 開口の値と先頭の絞りの径が違う文書（外から開口だけ変えた）も、描いただけでは変わらない
+    #[test]
+    fn drawing_keeps_a_stop_that_differs_from_the_aperture() {
+        let doc = test_doc(epd(6.0), lead_lens(4.0, 5.0, 5.0));
+        let mut sd = SysDoc::new(&doc, None, &Default::default());
+        let before = sd.clone();
+        let _ = egui::Context::default().run_ui(Default::default(), |root| {
+            egui::CentralPanel::default().show(root, |u| {
+                ui(u, &mut sd, &[], &mut SysTables::default());
+            });
+        });
+        assert_eq!(sd, before);
     }
 
     /// 先頭に自動で置く絞りの径（入射瞳径以外の種類）は欄の値 f.epd で変え、apply_to で文書の写しに残る。

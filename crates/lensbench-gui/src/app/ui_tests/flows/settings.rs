@@ -10,12 +10,7 @@ const P5: &str = "examples/projects/P5_triplet_blocks.json";
 fn flow_settings_follow_the_selection() {
     let mut d = Drive::new("settings", open(P5));
     assert_eq!(d.app().c.settings_shown(), Shown::System);
-    // 何も選ばないと系の要約。切り替えでシステムの設定（片方だけ描く）
-    assert!(
-        !d.shown("ZPL macros"),
-        "the summary and the system settings are both drawn"
-    );
-    d.press("Show the system settings");
+    // 何も選ばないとシステムの設定
     d.expect(
         "ZPL macros",
         "the settings show the system settings with nothing selected",
@@ -83,4 +78,35 @@ fn flow_settings_follow_the_selection() {
     d.settle();
     assert!(d.app().c.d.p.ld.cur_folded);
     assert_eq!(d.app().c.settings_shown(), Shown::Element);
+}
+
+/// システムのプロパティの目次: 押した節が目次の下まで来て、たたんだ節は開く。目次は送っても残り、視野の表は
+/// エリアの幅いっぱいに広がる
+#[test]
+fn flow_system_sections() {
+    let mut d = Drive::new("system sections", open(P5));
+    assert_eq!(d.app().c.settings_shown(), Shown::System);
+    let find = |d: &Drive, l: &str| d.rects(&named(l, None));
+    let first = find(&d, "Go to Aperture and stop")[0];
+    let toc = find(&d, "Go to Parameters")[0];
+    // 節の見出し: 目次の下で、左の端がそろうもの
+    let head = |d: &Drive, l: &str| {
+        let mut v = find(d, l);
+        v.retain(|r| r.top() >= toc.bottom() && (r.left() - first.left()).abs() < 30.0);
+        *v.first().unwrap_or_else(|| panic!("no heading {l}"))
+    };
+    // 終わりのほうの節へ送ると頭の節は隠れ、視野へ戻すと見出しが目次のすぐ下に来る。目次は動かない
+    d.press("Go to Catalogs and coatings");
+    head(&d, "Catalogs and coatings");
+    assert_eq!(find(&d, "Go to Parameters")[0], toc);
+    d.press("Go to Fields");
+    let r = head(&d, "Fields");
+    assert!(r.top() < toc.bottom() + 40.0, "{r:?} is far from {toc:?}");
+    assert_eq!(find(&d, "Go to Parameters")[0], toc);
+    d.expect("Field type", "the section is open");
+    let at = head(&d, "Fields");
+    d.click_at(egui::pos2(at.left() + 20.0, at.center().y));
+    assert!(!d.shown("Field type"), "the section is still open");
+    d.press("Go to Fields");
+    d.expect("Field type", "the section did not open");
 }

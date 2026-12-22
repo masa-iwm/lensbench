@@ -145,6 +145,10 @@ pub trait Sheet {
     fn header_tip(&self, _col: usize, _cur: Option<usize>) -> String {
         String::new()
     }
+    /// 列を表の幅いっぱいに等分して広げるか（[`Sheet::width`] は最小の幅になる）
+    fn stretch(&self) -> bool {
+        false
+    }
     /// 目立たせる列の色（見出しの字と、セルの薄い地）
     fn col_tint(&self, _col: usize) -> Option<egui::Color32> {
         None
@@ -626,7 +630,12 @@ fn table(
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                 .column(Column::exact(26.0));
             for c in 0..m {
-                tb = tb.column(Column::initial(sh.width(c)).at_least(24.0).clip(true));
+                let col = if sh.stretch() {
+                    Column::remainder().at_least(sh.width(c))
+                } else {
+                    Column::initial(sh.width(c)).at_least(24.0)
+                };
+                tb = tb.column(col.clip(true));
             }
             tb = tb.column(Column::exact(20.0));
             tb.header(ROW_H, |mut h| {

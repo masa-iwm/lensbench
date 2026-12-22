@@ -96,6 +96,9 @@ Field {} Y	視野 {} の Y
 Aperture value	開口の値
 Stop surface	絞りの面
 Field type	視野の種類
+Aperture and stop	開口と絞り
+Catalogs and coatings	カタログとコーティング
+Go to {}	{} へ移る
 Delete	削除
 Ready	準備完了
 Focal length	焦点距離
@@ -2759,8 +2762,6 @@ Clear the selection and show the system settings here (Esc in the figure)	選択
 Select an element, a dimension or a surface to change its settings here	要素・寸法・面を選ぶと、ここでその設定を変えられます
 Add {}	{}に足す
 Back to the system settings	システムのプロパティに戻る
-Show the system summary	システムの要約を出す
-Show the system settings	システムのプロパティを出す
 State or beam	状態・光束
 State of the beam	光束の状態
 Beam {}	光束 {}

@@ -17,7 +17,10 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sy
             .on_hover_text(tr(
                 "Air between the object and the first element (a returning mirror also passes it on the way back)",
             ));
-        c.set_front_air(Some(t));
+        // 変えたときだけ書く（書く口は文書の写しを複製する）
+        if c.front_air() != Some(t) {
+            c.set_front_air(Some(t));
+        }
         if ui.small_button(tr("Remove")).clicked() {
             c.set_front_air(None);
         }

@@ -52,11 +52,15 @@ impl Sheet for FieldSheet<'_> {
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
         self.name(col)
     }
+    fn stretch(&self) -> bool {
+        true
+    }
     fn width(&self, col: usize) -> f32 {
+        // 初めの幅のプロパティのエリアに x・y・ウェイトが入る幅
         if col < 2 {
-            70.0
+            52.0
         } else {
-            56.0
+            44.0
         }
     }
     fn cell(&self, row: usize, col: usize) -> Cell {
@@ -124,6 +128,9 @@ impl Sheet for WaveSheet<'_> {
     }
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
         [tr("Wavelengths [µm]"), tr("Weight"), tr("Primary")][col].into()
+    }
+    fn stretch(&self) -> bool {
+        true
     }
     fn width(&self, col: usize) -> f32 {
         [90.0, 56.0, 56.0][col]

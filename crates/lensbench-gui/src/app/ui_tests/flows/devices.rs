@@ -122,7 +122,6 @@ fn flow_waves_from_the_light_source() {
     // 足した光源を選んで右の設定に出すので、システムの設定に戻る
     d.expect("Source id", "the settings do not show the added source");
     d.press("Back to the system settings");
-    d.press("Show the system settings");
     d.type_into("Count", 0, "3");
     d.press("From the light source");
     // 返事が届いて欄に入り、文書に当たるまで
@@ -150,7 +149,6 @@ fn flow_aperture_from_the_light_source() {
         open("examples/projects/P27_power_budget.json"),
     );
     d.menu(&["Panels", "Settings"]);
-    d.press("Show the system settings");
     d.press("Aperture from the light source");
     for _ in 0..3 {
         d.settle();
@@ -332,7 +330,6 @@ fn flow_camera_part_by_state() {
     };
     let mut d = Drive::new("camera part by state", args());
     d.menu(&["Panels", "Settings"]);
-    d.press("Show the system settings");
     d.type_into("Count", 0, "3");
     d.press("From the light source");
     wait(&mut d);
@@ -359,7 +356,6 @@ fn flow_camera_part_by_state() {
     );
     // 基本では合っている。状態 near（Ctrl+A で次の構成へ）では QE の形が違うので波長が合っていない
     d.menu(&["Panels", "Settings"]);
-    d.press("Show the system settings");
     wait(&mut d);
     d.find("From the light source", None);
     d.settle();

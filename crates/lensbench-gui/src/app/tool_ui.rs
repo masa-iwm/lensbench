@@ -259,6 +259,7 @@ impl Core {
         self.ask_folders();
         self.doc_name_ui(ui);
         self.sysset_doc_ui(ui);
+        crate::sysset::section(ui, crate::sysset::Sec::Params, |ui| self.params_ui(ui));
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
                 Tag::Coatings,
