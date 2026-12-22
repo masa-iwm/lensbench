@@ -580,21 +580,26 @@ impl Preset {
         };
         let ana = |c: &str| Kind::Analysis(AnaCfg::new(c));
         let mut areas = Areas::default();
-        areas.set(Area::Figure, vec![pane(Kind::Layout)]);
-        areas.set(Area::Structure, vec![pane(Kind::Catalog)]);
-        areas.set(
-            Area::Table,
-            vec![pane(Kind::LensData), pane(Kind::MultiConfig)],
-        );
-        areas.set(Area::Settings, vec![pane(Kind::Settings)]);
+        for k in [
+            Kind::Layout,
+            Kind::Catalog,
+            Kind::LensData,
+            Kind::MultiConfig,
+            Kind::Settings,
+        ] {
+            areas.push(pane(k));
+        }
+        // 表はレンズデータを表に出す
+        if let Some(id) = areas.single_of(&Kind::LensData) {
+            areas.focus(id);
+        }
         let mut windows = Vec::new();
         match self {
             Preset::Analysis => {
-                let cards = ["spot", "mtf", "wavefront"].map(|c| pane(ana(c)));
-                areas.set(Area::Results, cards.into());
+                areas.cards = ["spot", "mtf", "wavefront"].map(|c| pane(ana(c))).into();
             }
             Preset::Catalog => {
-                areas.set(Area::Results, vec![pane(ana("spot")), pane(ana("mtf"))]);
+                areas.cards = ["spot", "mtf"].map(|c| pane(ana(c))).into();
             }
             Preset::TwoScreens => {
                 for (c, h) in [("spot", 560.0), ("mtf", 480.0)] {

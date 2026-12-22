@@ -228,6 +228,7 @@ fn flow_os_window_keys_bring_the_main_window() {
 fn flow_os_window_table_takes_select_all() {
     let mut d = Drive::quiet("os window table", open(P17));
     d.press("Open Tables in a separate window");
+    d.press("All tables");
     let w = Win::host(&mut d);
     w.press(&mut d, "Surface 1 Thickness");
     let first = d.app().c.d.p.ld.cur;

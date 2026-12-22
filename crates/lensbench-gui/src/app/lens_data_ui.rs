@@ -274,7 +274,12 @@ impl Core {
         let fresh = self.rows_current();
         let st = &mut self.d.p.states;
         st.fresh = fresh;
-        crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges);
+        let sel = self.d.p.sel.pick();
+        crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges, sel);
+        // 動かした行の要素を文書の選択に（レンズデータの表・図でも同じ要素が目立つ）
+        if let Some(p) = self.d.p.states.picked.take() {
+            self.d.p.sel.choose(p);
+        }
         let _ = self.apply_mc_edits();
     }
 

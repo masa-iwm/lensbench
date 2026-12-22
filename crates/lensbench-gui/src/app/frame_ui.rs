@@ -1,20 +1,25 @@
 //! 区画の枠を描く: 左に構造、右端に結果、右に設定、中央の下に表、残りに図。境はドラッグで動かし（ダブルクリックで
 //! 既定）、図のほかはたためる（端の帯。押すと開く）。大きさとたたみはアプリの設定（[`Frame`]）が覚え、どこまで
-//! 入るかの決め方は egui に依らない [`Frame::place`]。区画の中はドック（タブ・分割）。どの区画も別の窓に出せる
-//! （閉じると本体に戻す。窓の位置と大きさも設定が覚える）
+//! 入るかの決め方は egui に依らない [`Frame::place`]。どの区画も別の窓に出せる（閉じると本体に戻す。窓の位置と大きさも
+//! 設定が覚える）。
+//!
+//! 見出しは 1 行。表の区画はタブの行が見出しを兼ね（タブは分割でき、1 枚ずつ別の窓に出せる）、ほかは区画の名前。右端に
+//! 別の窓へ・たたむの印。見出しのダブルクリックでその区画だけを枠いっぱいに広げ、もう一度か Esc で戻す（覚えない）
 
 use super::*;
 use crate::layout::Areas;
 use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRIP};
 
-/// 区画の見出しの高さ
-const HEAD: f32 = 20.0;
+/// 区画の見出しの高さ（表の区画のタブの行も同じ）
+pub(super) const HEAD: f32 = 24.0;
 /// 境のつかむ所の太さ
 const GRIP: f32 = 6.0;
-/// egui_dock のタブの並びの右端の閉じるボタンの幅（向こうの Style::TAB_CLOSE_ALL_BUTTON_SIZE、非公開）
-pub(super) const DOCK_CLOSE: f32 = 24.0;
+/// 表の区画を割る向き: 窓の幅（論理ピクセル）がこれ以上なら左右、狭ければ上下
+const SPLIT_SIDE_W: f32 = 1600.0;
 /// 別の窓へのボタンの字（egui のフォントにある字。OS のフォントにしか無い字は四角になることがある）
 pub(super) const TO_WINDOW: &str = "🗗";
+/// 広げた区画を戻すボタンの字（戻すキー）
+const UNZOOM: &str = "Esc";
 
 /// たたむボタンの字（区画の寄る向き。[`TO_WINDOW`] と同じく egui のフォントにある字）
 pub(super) fn fold_icon(a: Area) -> &'static str {
@@ -25,6 +30,9 @@ pub(super) fn fold_icon(a: Area) -> &'static str {
     }
 }
 
+/// パネルの中身のまわりの余白
+const PANE_MARGIN: egui::Margin = egui::Margin::same(10);
+
 /// 枠の画面の様子（保存しない）
 #[derive(Default)]
 pub(super) struct AreasUi {
@@ -34,6 +42,12 @@ pub(super) struct AreasUi {
     pub(super) marks: std::collections::BTreeSet<Area>,
     /// 窓が狭くてその場だけ帯にした区画を、図の上に重ねて開いている
     pub(super) drawer: Option<Area>,
+    /// 一時的に枠いっぱいに広げている区画
+    pub(super) zoomed: Option<Area>,
+    /// Esc で広げた区画を戻さないか: 前のフレームの終わりに欄・メニュー・窓が開いていた（Esc はそれを閉じる）
+    esc_busy: bool,
+    /// 前のフレームの終わりの選択の版（Esc で選択が外れたフレームでは広げた区画を戻さない）
+    sel_rev: u64,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
     /// 別の窓を作ったときの位置と大きさ（窓を作り直さないよう、出している間は変えない）
@@ -47,6 +61,15 @@ fn area_title(a: Area) -> &'static str {
     tr(a.name())
 }
 
+impl AreasUi {
+    /// 区画を枠いっぱいに広げる・戻す
+    fn toggle_zoom(&mut self, a: Area) {
+        self.zoomed = (self.zoomed != Some(a)).then_some(a);
+        self.drawer = None;
+        self.marks.remove(&a);
+    }
+}
+
 impl App {
     /// 区画の枠と中のパネル。狭い画面（Web 版）はパネルを 1 枚ずつ。選び直したパネルを返す
     pub(super) fn show_areas(&mut self, ui: &mut Ui) -> (Option<u64>, ViewerOut) {
@@ -57,10 +80,10 @@ impl App {
         let mut st = std::mem::take(&mut self.areas_ui);
         let mut viewer = Viewer {
             c: &mut self.c,
-            area: None,
             to_window: Vec::new(),
             added: Vec::new(),
             dragging: None,
+            head_twice: false,
         };
         let pick = if narrow::narrow(&ctx) {
             narrow::show(ui, &mut areas, st.last, &mut viewer)
@@ -95,11 +118,33 @@ impl App {
 
     /// 区画をたたむ・開く（メニュー・パレット・帯から）。開いたら印を消す
     pub(super) fn fold_area(&mut self, a: Area, on: bool) {
+        self.areas_ui.zoomed = None;
         self.c.s.frame.fold(a, on);
         if !on {
             self.areas_ui.marks.remove(&a);
             self.areas_ui.drawer = None;
         }
+    }
+
+    /// 区画を枠いっぱいに広げる・戻す（パレットから）
+    pub(super) fn zoom_area(&mut self, a: Area) {
+        self.areas_ui.toggle_zoom(a);
+    }
+
+    /// Esc: 広げた区画を戻す。欄・メニュー・窓を閉じる Esc と、選択を外す Esc では戻さない（もう一度押すと戻る）
+    pub(super) fn unzoom_on_esc(&mut self, ctx: &egui::Context) {
+        let esc = ctx.input(|i| i.key_pressed(Key::Escape));
+        let rev = self.c.d.p.sel.rev();
+        let st = &mut self.areas_ui;
+        if esc && !st.esc_busy && st.sel_rev == rev {
+            st.zoomed = None;
+        }
+        st.sel_rev = rev;
+        st.esc_busy = self.palette.open
+            || self.c.help_open
+            || ctx.text_edit_focused()
+            || egui::Popup::is_any_open(ctx)
+            || ctx.memory(|m| m.top_modal_layer().is_some());
     }
 
     /// 区画を別の窓に出す（true）・本体に戻す（false）
@@ -115,6 +160,13 @@ impl App {
     /// パネルを選んだ・足した区画がたたんであれば帯に印（勝手には開かない）。別の窓なら前に出す
     pub(super) fn mark_if_folded(&mut self, a: Area) {
         self.areas_ui.last = Some(a);
+        // ほかの区画を広げていれば戻す（選んだパネルが見えるように）
+        if self.areas_ui.zoomed.is_some_and(|z| z != a) {
+            self.areas_ui.zoomed = None;
+            if !self.c.s.frame.is_away(a) && !self.c.s.frame.is_folded(a) {
+                return;
+            }
+        }
         if self.c.s.frame.is_away(a) {
             self.areas_ui.raise = Some(a);
             return;
@@ -134,7 +186,7 @@ impl App {
 /// [`Viewer`] がこのフレームに集めた操作（区画の外で当てる）
 pub(super) struct ViewerOut {
     pub(super) to_window: Vec<u64>,
-    pub(super) added: Vec<(Option<(Area, egui_dock::NodePath)>, Kind)>,
+    pub(super) added: Vec<(Option<egui_dock::NodePath>, Kind)>,
     pub(super) dragging: Option<u64>,
 }
 
@@ -146,7 +198,11 @@ fn frame_ui(
     viewer: &mut Viewer<'_>,
 ) {
     let full = ui.available_rect_before_wrap();
-    let placed = frame.place(full.width(), full.height());
+    st.zoomed = st.zoomed.filter(|&a| !frame.is_away(a));
+    let placed = match st.zoomed {
+        Some(a) => Placed::only(a),
+        None => frame.place(full.width(), full.height()),
+    };
     let panel_frame = egui::Frame::central_panel(&ui.ctx().global_style())
         .inner_margin(egui::Margin::ZERO)
         .fill(egui::Color32::TRANSPARENT);
@@ -178,18 +234,6 @@ fn frame_ui(
     egui::CentralPanel::default()
         .frame(panel_frame)
         .show(ui, |ui| match placed.center {
-            Some(Area::Figure) => {
-                let rect = ui.available_rect_before_wrap();
-                dock_ui(ui, Area::Figure, areas, st, viewer);
-                // 図には見出しが無いので、タブの並びの右端（egui_dock の閉じるボタンの左）に別の窓へのボタン
-                let at = egui::Rect::from_min_size(
-                    egui::pos2(rect.right() - DOCK_CLOSE - 26.0, rect.top() + 2.0),
-                    egui::vec2(24.0, 20.0),
-                );
-                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-                    to_window_button(ui, Area::Figure, frame);
-                });
-            }
             Some(a) => open_area(ui, a, areas, frame, st, viewer),
             None => {
                 ui.vertical_centered(|ui| {
@@ -218,18 +262,123 @@ fn frame_ui(
     st.placed = Some(placed);
 }
 
-/// 区画を別の窓に出すボタン
-fn to_window_button(ui: &mut Ui, a: Area, frame: &mut Frame) {
-    let b = ui
-        .add(egui::Button::new(RichText::new(TO_WINDOW).small()).frame(false))
-        .accessible_name(trf("Open {} in a separate window", &[&area_title(a)]))
-        .on_hover_text(tr("Open in a separate window"));
-    if b.clicked() {
-        frame.detach(a);
+/// 見出しの印のボタン（字と名前と説明）
+fn head_icon(ui: &mut Ui, icon: &str, name: String, tip: &str) -> egui::Response {
+    ui.add(egui::Button::new(RichText::new(icon).small()).frame(false))
+        .accessible_name(name)
+        .on_hover_text(tip)
+}
+
+/// 区画を別の窓に出すボタン。表の区画はタブ 1 枚か全部かを選ぶ
+fn to_window_button(
+    ui: &mut Ui,
+    a: Area,
+    areas: &Areas,
+    frame: &mut Frame,
+    viewer: &mut Viewer<'_>,
+) {
+    let name = trf("Open {} in a separate window", &[&area_title(a)]);
+    let b = head_icon(ui, TO_WINDOW, name, tr("Open in a separate window"));
+    if a == Area::Table {
+        egui::Popup::menu(&b).show(|ui| {
+            for p in areas.panes(a) {
+                if ui.button(p.title()).clicked() {
+                    viewer.to_window.push(p.id);
+                }
+            }
+            if !frame.is_away(a) {
+                ui.separator();
+                if ui.button(tr("All tables")).clicked() {
+                    frame.detach(a);
+                }
+            }
+        });
+    } else if b.clicked() {
+        // Web 版は区画の窓が本体の中にしか出ないので、パネルをブラウザの別の窓に出す
+        match areas.fixed(a).filter(|_| cfg!(target_arch = "wasm32")) {
+            Some(p) => viewer.to_window.push(p.id),
+            None => frame.detach(a),
+        }
     }
 }
 
-/// 開いた区画: 見出し（名前・別の窓へ・たたむ）と中のドック
+/// 表の区画を 2 つに割る・1 つに戻すボタン（字のフォントに依らないよう、割った形を線で描く）
+fn split_button(ui: &mut Ui, areas: &mut Areas) {
+    let side = ui.ctx().content_rect().width() >= SPLIT_SIDE_W;
+    let split = areas.table_split();
+    let can = split || areas.panes(Area::Table).nth(1).is_some();
+    let name = if split {
+        tr("Put the tables back in one row of tabs")
+    } else {
+        tr("Split the tables in two")
+    };
+    let b = ui
+        .add_enabled(
+            can,
+            egui::Button::new("")
+                .frame(false)
+                .min_size(egui::vec2(18.0, 16.0)),
+        )
+        .accessible_name(name)
+        .on_hover_text(name)
+        .on_disabled_hover_text(tr("Add another table first"));
+    let r = egui::Rect::from_center_size(b.rect.center(), egui::vec2(11.0, 9.0));
+    let line = egui::Stroke::new(1.0_f32, ui.style().interact(&b).fg_stroke.color);
+    let p = ui.painter();
+    p.rect_stroke(r, 1.0, line, egui::StrokeKind::Inside);
+    if !split && side {
+        p.vline(r.center().x, r.y_range(), line);
+    } else if !split {
+        p.hline(r.x_range(), r.center().y, line);
+    }
+    if b.clicked() {
+        if split {
+            areas.join_table();
+        } else {
+            areas.split_table(side);
+        }
+    }
+}
+
+/// 見出しの右端のボタン（右から並べる）。`win` は別の窓の中
+fn head_buttons(
+    ui: &mut Ui,
+    a: Area,
+    areas: &mut Areas,
+    frame: &mut Frame,
+    st: &mut AreasUi,
+    viewer: &mut Viewer<'_>,
+    win: bool,
+) {
+    if !win {
+        if st.zoomed == Some(a) {
+            let name = trf("Restore {}", &[&area_title(a)]);
+            if head_icon(ui, UNZOOM, name, tr("Restore (Esc)")).clicked() {
+                st.zoomed = None;
+            }
+        } else if frame.can_fold(a) {
+            // 中央を埋めている表（図を別の窓に出したとき）はたたまない
+            let name = trf("Collapse {}", &[&area_title(a)]);
+            if head_icon(ui, fold_icon(a), name, tr("Collapse")).clicked() {
+                frame.fold(a, true);
+            }
+        }
+    }
+    to_window_button(ui, a, areas, frame, viewer);
+    if a == Area::Table {
+        split_button(ui, areas);
+    }
+}
+
+/// 見出しの行の地（表の区画のタブの行と同じ色と下の線）
+fn head_fill(ui: &Ui, rect: egui::Rect) {
+    let bar = egui_dock::Style::from_egui(ui.style()).tab_bar;
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, bar.bg_fill);
+    p.hline(rect.x_range(), rect.bottom() - 0.5, (1.0, bar.hline_color));
+}
+
+/// 本体で開いた区画: 見出しの 1 行（名前・別の窓へ・たたむ。表はタブ）と中身
 fn open_area(
     ui: &mut Ui,
     a: Area,
@@ -238,33 +387,66 @@ fn open_area(
     st: &mut AreasUi,
     viewer: &mut Viewer<'_>,
 ) {
-    let weak = theme::weak_text(ui.visuals());
-    let (head, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), HEAD), egui::Sense::hover());
+    if a == Area::Table {
+        return area_body(ui, a, areas, frame, st, viewer, false);
+    }
+    let size = egui::vec2(ui.available_width(), HEAD);
+    let (head, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    head_fill(ui, head);
+    // 地のダブルクリックで広げる（ボタンは後に描くので、上にある）
+    let resp = head_click(ui, a, head, 0);
+    if resp.double_clicked() {
+        st.toggle_zoom(a);
+    }
     let mut hu = ui.new_child(
         egui::UiBuilder::new()
+            .id_salt("head")
             .max_rect(head.shrink2(egui::vec2(6.0, 1.0)))
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    hu.label(RichText::new(area_title(a)).small().color(weak));
-    hu.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        // 中央を埋めている表（図を別の窓に出したとき）はたたまない
-        if frame.can_fold(a) {
-            let b = ui
-                .add(egui::Button::new(RichText::new(fold_icon(a)).small()).frame(false))
-                .accessible_name(trf("Collapse {}", &[&area_title(a)]))
-                .on_hover_text(tr("Collapse"));
-            if b.clicked() {
-                frame.fold(a, true);
-            }
-        }
-        to_window_button(ui, a, frame);
+    head_buttons(&mut hu, a, areas, frame, st, viewer, false);
+    hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.add(egui::Label::new(area_title(a)).truncate().selectable(false));
     });
-    dock_ui(ui, a, areas, st, viewer);
+    area_body(ui, a, areas, frame, st, viewer, false);
 }
 
-/// 別の窓に出した区画。窓を閉じるか「本体に戻す」で本体の枠に戻す。窓を作れない環境（Web 版・試験）では本体の
-/// 中の窓
+/// 見出しの地の応答（ダブルクリックで広げる・戻す）
+fn head_click(ui: &Ui, a: Area, rect: egui::Rect, k: usize) -> egui::Response {
+    ui.interact(
+        rect,
+        egui::Id::unique(("area-head", a, k)),
+        egui::Sense::click(),
+    )
+    .on_hover_text(tr(
+        "Double-click to enlarge this area, again or Esc to restore",
+    ))
+}
+
+/// 窓を作れない環境（Web 版・試験）で、別の窓の代わりに本体の中に出す窓。置き場は本体の真ん中のあたり（区画の見出しや
+/// メニューにかぶせない）。× で閉じたら false
+pub(super) fn inner_window(
+    ctx: &egui::Context,
+    id: egui::Id,
+    title: String,
+    size: [f32; 2],
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    let screen = ctx.content_rect();
+    let size = egui::Vec2::from(size).min(screen.size() * 0.6);
+    let mut open = true;
+    egui::Window::new(title)
+        .id(id)
+        .collapsible(false)
+        .default_pos(screen.center() - size / 2.0)
+        .default_size(size)
+        .open(&mut open)
+        .show(ctx, body);
+    open
+}
+
+/// 別の窓に出した区画。中身だけを出し（名前は窓の題）、窓を閉じると本体の枠に戻す。窓を作れない環境（Web 版・試験）
+/// では本体の中の窓（[`inner_window`]）
 fn away_windows(
     ctx: &egui::Context,
     areas: &mut Areas,
@@ -291,32 +473,15 @@ fn away_windows(
         let mut back = false;
         let mut place = None;
         let mut keys = Vec::new();
-        let mut body = |ui: &mut Ui, back: &mut bool| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(name).strong());
-                if ui.small_button(tr("Back to main window")).clicked() {
-                    *back = true;
-                }
-            });
-            dock_ui(ui, a, areas, st, viewer);
-        };
+        let body = |ui: &mut Ui| area_body(ui, a, areas, frame, st, viewer, true);
         if ctx.embed_viewports() {
-            // 窓を作れない環境（Web 版・試験）: 本体の中の窓。置き場は本体の真ん中のあたり（区画の見出しやメニューに
-            // かぶせない）
-            let screen = ctx.content_rect();
-            let size = egui::vec2(init.size[0], init.size[1]).min(screen.size() * 0.6);
-            let mut open = true;
-            egui::Window::new(format!("lensbench — {name}"))
-                .id(egui::Id::unique(("area-window", a)))
-                .default_pos(screen.center() - size / 2.0)
-                .default_size(size)
-                .open(&mut open)
-                .show(ctx, |ui| body(ui, &mut back));
-            back |= !open;
+            let id = egui::Id::unique(("area-window", a));
+            back = !inner_window(ctx, id, format!("lensbench — {name}"), init.size, body);
         } else {
+            let mut body = body;
             ctx.show_viewport_immediate(vid, b, |ui, _| {
                 let ctx = ui.ctx().clone();
-                let (msgs, shut) = super::frame::os_window(ui, Some(a), |ui| body(ui, &mut back));
+                let (msgs, shut) = super::frame::os_window(ui, Some(a), &mut body);
                 keys = msgs;
                 let (close, outer, inner) = ctx.input(|i| {
                     let v = i.viewport();
@@ -342,8 +507,16 @@ fn away_windows(
     }
 }
 
-/// 区画の中身: パネルのドック（結果の区画はボードの格子）。構造の区画はその上に木
-fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &mut Viewer<'_>) {
+/// 区画の中身: 構造は木と部品、図・設定はパネル、表はタブ（見出しを兼ねる）、結果はボードの格子。`win` は別の窓の中
+fn area_body(
+    ui: &mut Ui,
+    a: Area,
+    areas: &mut Areas,
+    frame: &mut Frame,
+    st: &mut AreasUi,
+    viewer: &mut Viewer<'_>,
+    win: bool,
+) {
     let rect = ui.available_rect_before_wrap();
     if ui.input(|i| i.pointer.any_pressed())
         && ui
@@ -353,26 +526,118 @@ fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &m
     {
         st.last = Some(a);
     }
-    if a == Area::Structure {
-        // 上に構造の木、下に部品の検索（カタログ）のドック。境はドラッグで動かす
-        // 木の既定の高さは行の全部が入る分（閉じても変えない）で、区画の 4 割まで
-        let want = viewer.c.tree_height() / ui.available_height().max(1.0);
-        let (mut tree, mut rest) = crate::split::two(ui, "structure", (want.min(0.4), 0.4), 120.0);
-        viewer.c.tree_ui(&mut tree);
-        return tabs_ui(&mut rest, a, areas, viewer);
-    }
-    tabs_ui(ui, a, areas, viewer);
+    // 広げても・別の窓に出しても同じ id（スクロールの位置などを保つ）
+    let at = egui::UiBuilder::new()
+        .scope_id(egui::Id::unique(("area-body", a)))
+        .max_rect(rect);
+    ui.scope_builder(at, |ui| match a {
+        Area::Structure => {
+            // 上に構造の木、下に部品の検索（カタログ）。境はドラッグで動かす
+            // 木の既定の高さは行の全部が入る分（閉じても変えない）で、区画の 4 割まで
+            let want = viewer.c.tree_height() / ui.available_height().max(1.0);
+            let (mut tree, mut rest) =
+                crate::split::two(ui, "structure", (want.min(0.4), 0.4), 120.0);
+            viewer.c.tree_ui(&mut tree);
+            parts_head(&mut rest, areas, viewer);
+            pane_body(&mut rest, a, areas, viewer);
+        }
+        Area::Figure | Area::Settings => pane_body(ui, a, areas, viewer),
+        Area::Results => board_ui::board_ui(ui, areas, viewer),
+        Area::Table => table_ui(ui, areas, frame, st, viewer, win),
+    });
 }
 
-/// 区画のパネルのタブ。空なら足す一覧
-fn tabs_ui(ui: &mut Ui, a: Area, areas: &mut Areas, viewer: &mut Viewer<'_>) {
-    viewer.area = Some(a);
-    let Some(dock) = areas.dock_mut(a) else {
-        return board_ui::board_ui(ui, areas, viewer);
+/// 構造の区画の下半分（部品）の見出し: 名前と、部品だけを別の窓に出すボタン
+fn parts_head(ui: &mut Ui, areas: &Areas, viewer: &mut Viewer<'_>) {
+    let Some(p) = areas.fixed(Area::Structure) else {
+        return;
     };
-    if dock.iter_all_tabs().next().is_none() {
+    let size = egui::vec2(ui.available_width(), HEAD);
+    let (head, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    head_fill(ui, head);
+    let mut hu = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("head")
+            .max_rect(head.shrink2(egui::vec2(6.0, 1.0)))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    let name = trf("Open {} in a separate window", &[&p.title()]);
+    let tip = tr("Open in a separate window");
+    if head_icon(&mut hu, TO_WINDOW, name, tip).clicked() {
+        viewer.to_window.push(p.id);
+    }
+    hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.add(egui::Label::new(p.title()).truncate().selectable(false));
+    });
+}
+
+/// 決まったパネル 1 枚の区画の中身（入らなければ縦に送る）。パネルを別の窓に出している間は、その窓を出すボタン
+fn pane_body(ui: &mut Ui, a: Area, areas: &mut Areas, viewer: &mut Viewer<'_>) {
+    let rect = ui.available_rect_before_wrap();
+    ui.painter()
+        .rect_filled(rect, 0.0, ui.visuals().window_fill());
+    let Some(pane) = areas.fixed_mut(a).and_then(|p| p.as_mut()) else {
         ui.vertical_centered(|ui| {
             ui.add_space(12.0);
+            ui.weak(tr("This panel is in a separate window"));
+            if ui.button(tr("Show the window")).clicked() {
+                let own = layout::TOOLS.iter().find(|t| t.kind.area() == a);
+                viewer.added.extend(own.map(|t| (None, t.kind.clone())));
+            }
+        });
+        return;
+    };
+    ui.push_id(("pane", pane.id), |ui| {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Frame::new().inner_margin(PANE_MARGIN).show(ui, |ui| {
+                    // 残りの高さを使う図は、区画の高さいっぱいに
+                    ui.expand_to_include_rect(ui.available_rect_before_wrap());
+                    viewer.c.pane_ui(ui, pane);
+                });
+            });
+    });
+}
+
+/// 表の区画: タブ（見出しを兼ねる。右端に割る・別の窓へ・たたむの印）と表。空なら足す一覧
+fn table_ui(
+    ui: &mut Ui,
+    areas: &mut Areas,
+    frame: &mut Frame,
+    st: &mut AreasUi,
+    viewer: &mut Viewer<'_>,
+    win: bool,
+) {
+    let a = Area::Table;
+    let rect = ui.available_rect_before_wrap();
+    let head = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), HEAD));
+    let empty = areas.panes(a).next().is_none();
+    if empty {
+        head_fill(ui, head);
+    }
+    // 見出しの地（割っているときは両側のタブの行）。タブとボタンは後に描くので、上にある
+    let mut bars: Vec<egui::Rect> = (areas.table.main_surface().iter())
+        .filter(|n| n.is_leaf())
+        .filter_map(|n| n.rect())
+        .map(|r| egui::Rect::from_min_size(r.min, egui::vec2(r.width(), HEAD)))
+        .filter(|r| r.is_positive() && rect.contains_rect(*r))
+        .collect();
+    if empty {
+        bars = vec![head];
+    }
+    let mut zoom = false;
+    if !win {
+        for (k, r) in bars.into_iter().enumerate() {
+            zoom |= head_click(ui, a, r, k).double_clicked();
+        }
+    }
+    // ボタンの幅は前のフレームで測ったもの（egui_dock はタブの行の左右の余白を先に決める）
+    let key = egui::Id::unique("table-head-buttons");
+    let w = ui.data(|d| d.get_temp::<f32>(key)).unwrap_or(72.0);
+    if empty {
+        ui.vertical_centered(|ui| {
+            ui.add_space(HEAD + 12.0);
             ui.weak(tr("No panel"));
             let b = ui.button(tr("＋ Add a panel"));
             egui::Popup::menu(&b).show(|ui| {
@@ -381,21 +646,40 @@ fn tabs_ui(ui: &mut Ui, a: Area, areas: &mut Areas, viewer: &mut Viewer<'_>) {
                 }
             });
         });
-        return;
+    } else {
+        let mut style = egui_dock::Style::from_egui(ui.ctx().global_style().as_ref());
+        style.tab_bar.corner_radius = egui::CornerRadius::ZERO;
+        style.tab_bar.height = HEAD;
+        style.tab_bar.inner_margin.right = (w + 6.0).clamp(0.0, 127.0) as i8;
+        style.tab.tab_body.inner_margin = PANE_MARGIN;
+        // タブを端へ引くとその側に割れる（真ん中の小さな印を狙わせない）
+        style.overlay.overlay_type = egui_dock::OverlayType::HighlightedAreas;
+        DockArea::new(&mut areas.table)
+            .id(egui::Id::unique(("dock", a)))
+            .style(style)
+            .show_add_buttons(true)
+            .show_add_popup(true)
+            .show_leaf_collapse_buttons(false)
+            .show_leaf_close_all_buttons(false)
+            // フロートの窓を本体の外まで動かせるように（外に置くと別の OS の窓にする）
+            .window_bounds(egui::Rect::EVERYTHING)
+            .show_inside(ui, viewer);
     }
-    let ctx = ui.ctx().clone();
-    let mut style = egui_dock::Style::from_egui(ctx.global_style().as_ref());
-    style.tab_bar.corner_radius = egui::CornerRadius::same(6);
-    style.tab.tab_body.inner_margin = egui::Margin::same(10);
-    DockArea::new(dock)
-        .id(egui::Id::unique(("dock", a)))
-        .style(style)
-        .show_add_buttons(a != Area::Figure)
-        .show_add_popup(true)
-        .show_leaf_collapse_buttons(false)
-        // フロートの窓を本体の外まで動かせるように（外に置くと別の OS の窓にする）
-        .window_bounds(egui::Rect::EVERYTHING)
-        .show_inside(ui, viewer);
+    let mut hu = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("head")
+            .max_rect(head.shrink2(egui::vec2(6.0, 1.0)))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    head_buttons(&mut hu, a, areas, frame, st, viewer, win);
+    let now = hu.min_rect().width();
+    if (now - w).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(key, now));
+        ui.ctx().request_repaint();
+    }
+    if (zoom | std::mem::take(&mut viewer.head_twice)) && !win {
+        st.toggle_zoom(a);
+    }
 }
 
 /// たたんだ区画の帯（名前。押すと開く。たたんでいる間に選んだ・足したパネルがあれば印）
@@ -577,7 +861,11 @@ fn drawer(
         && ctx.pointer_interact_pos().is_some_and(|p| {
             !r.response.rect.contains(p) && ctx.layer_id_at(p) != Some(r.response.layer_id)
         });
-    if outside || ui.input(|i| i.key_pressed(egui::Key::Escape)) || frame.is_folded(a) {
+    if outside
+        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+        || frame.is_folded(a)
+        || st.zoomed.is_some()
+    {
         st.drawer = None;
     }
     st.marks.remove(&a);

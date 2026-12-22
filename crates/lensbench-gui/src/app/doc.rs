@@ -108,7 +108,7 @@ impl Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
         let mut lay = ses
-            .arrange
+            .area_panes
             .take()
             .unwrap_or_else(|| Preset::Analysis.build());
         lay.areas.tidy();

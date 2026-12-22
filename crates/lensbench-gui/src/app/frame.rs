@@ -20,6 +20,7 @@ impl App {
         if let Some(m) = late_input_msg(ctx) {
             self.dispatch(ctx, m);
         }
+        self.unzoom_on_esc(ctx);
     }
 
     /// 窓の題（開いている文書と変更の印）と、OS の枠を使うか
@@ -143,8 +144,8 @@ impl App {
     }
 
     /// 「＋」で足したパネルを区画に入れて選ぶ（1 枚だけのパネルがもうあれば、2 枚目を作らず表に出す）。
-    /// 足す所（区画のドックの葉）が種類の区画ならそこに、違えば種類の区画に
-    fn push_added(&mut self, added: Vec<(Option<(layout::Area, egui_dock::NodePath)>, Kind)>) {
+    /// 表の区画の「＋」はその葉に、ほかは種類の区画に
+    fn push_added(&mut self, added: Vec<(Option<egui_dock::NodePath>, Kind)>) {
         for (at, k) in added {
             if k.single() {
                 if let Some(id) = self.c.d.lay.areas.single_of(&k) {
@@ -159,17 +160,12 @@ impl App {
             let a = k.area();
             let areas = &mut self.c.d.lay.areas;
             let pane = Pane { id, kind: k };
-            let path = at.filter(|x| x.0 == a).map(|x| x.1);
-            let rest = match (path, areas.dock_mut(a)) {
-                (Some(path), Some(d)) => {
-                    d.set_focused_node_and_surface(path);
-                    d.push_to_focused_leaf(pane);
-                    None
+            match at.filter(|_| a == layout::Area::Table) {
+                Some(path) => {
+                    areas.table.set_focused_node_and_surface(path);
+                    areas.table.push_to_focused_leaf(pane);
                 }
-                _ => Some(pane),
-            };
-            if let Some(pane) = rest {
-                areas.push(pane);
+                None => areas.push(pane),
             }
             self.mark_if_folded(a);
         }

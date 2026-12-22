@@ -61,7 +61,7 @@ impl Area {
     pub fn name(self) -> &'static str {
         match self {
             Area::Structure => n_("Structure"),
-            Area::Figure => n_("Figure"),
+            Area::Figure => n_("Layout"),
             Area::Table => n_("Tables"),
             Area::Settings => n_("Settings"),
             Area::Results => n_("Results"),
@@ -149,7 +149,8 @@ pub enum Shown {
     Open(f32),
     /// 帯。`auto` は窓が狭くてその場だけ帯にしたもの（利用者はたたんでいない）
     Strip { auto: bool },
-    /// 別の窓に出している（本体の枠では場所を取らない）。図を出したときに中央を埋める表もこれ
+    /// 本体の枠の縁では場所を取らない: 別の窓に出している・中央を埋めている（図を出したときの表、一時的に広げた
+    /// 区画）・ほかの区画を広げている
     Away,
 }
 
@@ -171,7 +172,7 @@ impl Shown {
 /// 窓の大きさに当てた区画の見え方（中央は残り）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
-    /// 中央を埋める区画: ふつうは図、図を別の窓に出したら表、どちらも出したら無し
+    /// 中央を埋める区画: ふつうは図、図を別の窓に出したら表、どちらも出したら無し。広げている区画があればそれ
     pub center: Option<Area>,
     pub structure: Shown,
     pub table: Shown,
@@ -180,6 +181,17 @@ pub struct Placed {
 }
 
 impl Placed {
+    /// 区画 a だけを枠いっぱいに出す（見出しのダブルクリックで一時的に広げたとき）
+    pub fn only(a: Area) -> Placed {
+        Placed {
+            center: Some(a),
+            structure: Shown::Away,
+            table: Shown::Away,
+            settings: Shown::Away,
+            results: Shown::Away,
+        }
+    }
+
     pub fn get(&self, a: Area) -> Shown {
         match a {
             Area::Structure => self.structure,

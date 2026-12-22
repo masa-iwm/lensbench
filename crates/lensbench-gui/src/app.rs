@@ -1345,13 +1345,13 @@ fn dir_list(ui: &mut Ui, title: &str, dirs: &mut Vec<String>, missing: &[String]
 /// egui_dock にパネルの中身を描かせる
 struct Viewer<'a> {
     c: &'a mut Core,
-    /// 今描いている区画（「＋」の一覧はこの区画のパネルだけ。狭い画面では None で全部）
-    area: Option<layout::Area>,
     to_window: Vec<u64>,
-    /// 足すパネルと足す所（区画とドックの葉。None は種類の区画）
-    added: Vec<(Option<(layout::Area, egui_dock::NodePath)>, Kind)>,
+    /// 足すパネルと足す所（表の区画のドックの葉。None は種類の区画）
+    added: Vec<(Option<egui_dock::NodePath>, Kind)>,
     /// このフレームでタブを引きずり始めたパネル
     dragging: Option<u64>,
+    /// このフレームでタブをダブルクリックした（見出しのダブルクリックと同じ）
+    head_twice: bool,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -1362,6 +1362,7 @@ impl TabViewer for Viewer<'_> {
         if response.is_pointer_button_down_on() {
             self.dragging = Some(tab.id);
         }
+        self.head_twice |= response.double_clicked();
     }
 
     fn title(&mut self, tab: &mut Pane) -> egui::WidgetText {
@@ -1391,9 +1392,8 @@ impl TabViewer for Viewer<'_> {
 
     fn add_popup(&mut self, ui: &mut Ui, path: egui_dock::NodePath) {
         ui.set_min_width(160.0);
-        if let Some(k) = menus::add_list(ui, self.area) {
-            let at = self.area.map(|a| (a, path));
-            self.added.push((at, k));
+        if let Some(k) = menus::add_list(ui, Some(layout::Area::Table)) {
+            self.added.push((Some(path), k));
         }
     }
 
@@ -1697,26 +1697,11 @@ impl App {
         let screen = ctx.content_rect();
         let outer = ctx.input(|i| i.viewport().inner_rect);
         let dragging = ctx.input(|i| i.pointer.any_down());
-        // 別の窓に出した区画のフロートは、その窓の座標なので見ない
-        for a in layout::Area::ALL {
-            if self.c.s.frame.is_away(a) {
-                continue;
-            }
-            self.float_out_of(a, screen, outer, dragging);
-        }
-    }
-
-    /// 区画のドックのフロートの窓のうち、本体の窓の外に置いたもの
-    fn float_out_of(
-        &mut self,
-        a: layout::Area,
-        screen: egui::Rect,
-        outer: Option<egui::Rect>,
-        dragging: bool,
-    ) {
-        let Some(dock) = self.c.d.lay.areas.dock_mut(a) else {
+        // 別の窓に出した表の区画のフロートは、その窓の座標なので見ない
+        if self.c.s.frame.is_away(layout::Area::Table) {
             return;
-        };
+        }
+        let dock = &mut self.c.d.lay.areas.table;
         let mut out = Vec::new();
         for k in 1..dock.surfaces_count() {
             let si = egui_dock::SurfaceIndex(k);
@@ -1787,23 +1772,13 @@ impl App {
                 None => w.pane.title(),
             };
             let (pane, pos, wsize) = (&mut w.pane, &mut w.pos, &mut w.size);
-            ctx.show_viewport_immediate(vid, b, |ui, class| {
-                let ctx = &ui.ctx().clone();
-                let mut body = |ui: &mut Ui, c: &mut Core, ret: &mut bool| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&title).strong());
-                        if ui.small_button(tr("Back to main window")).clicked() {
-                            *ret = true;
-                        }
-                    });
-                    ui.separator();
-                    c.pane_ui(ui, pane);
-                };
-                if class == egui::ViewportClass::EmbeddedWindow {
-                    // 別の窓を作れない環境では、egui が本体の中の窓（egui::Window）に入れて呼ぶ
-                    body(ui, c, &mut ret);
-                } else {
-                    let (keys, shut) = frame::os_window(ui, None, |ui| body(ui, c, &mut ret));
+            if ctx.embed_viewports() {
+                let id = egui::Id::unique(("pane-window", pane.id));
+                ret = !frame_ui::inner_window(ctx, id, title, isize, |ui| c.pane_ui(ui, pane));
+            } else {
+                ctx.show_viewport_immediate(vid, b, |ui, _| {
+                    let ctx = &ui.ctx().clone();
+                    let (keys, shut) = frame::os_window(ui, None, |ui| c.pane_ui(ui, pane));
                     c.msgs.extend(keys);
                     let (close, rect) =
                         ctx.input(|i| (i.viewport().close_requested(), i.viewport().outer_rect));
@@ -1814,8 +1789,8 @@ impl App {
                     if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
                         *wsize = [r.width(), r.height()];
                     }
-                }
-            });
+                });
+            }
             if ret {
                 back.push(k);
             }
@@ -2247,23 +2222,14 @@ impl Core {
     }
 }
 
-/// 区画のドックの文言を今の言語に
+/// 表の区画のドックの文言（閉じる・フロートなど）を今の言語に
 fn translate_areas(a: &mut layout::Areas) {
-    for k in layout::Area::ALL {
-        if let Some(d) = a.dock_mut(k) {
-            translate_dock(d);
-        }
-    }
-}
-
-/// ドックの文言（閉じる・フロートなど）を今の言語に
-fn translate_dock(d: &mut egui_dock::DockState<Pane>) {
     let mut t = egui_dock::Translations::english();
     t.tab_context_menu.close_button = tr("Close").into();
     t.tab_context_menu.eject_button = tr("Float").into();
     t.leaf.close_all_button = tr("Close window").into();
     t.leaf.minimize_button = tr("Collapse").into();
-    d.translations = t;
+    a.table.translations = t;
 }
 
 /// 保存した好みと開いていた文書（通し確認では使わない）に、引数のカタログのフォルダを足す

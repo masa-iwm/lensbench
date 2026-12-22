@@ -506,6 +506,7 @@ fn sheet_cells_and_set() {
     macro_rules! mk {
         ($c:expr) => {
             sheet_view::McSheet {
+                sel: &Pick::None,
                 read: $c,
                 rows: rows.clone(),
                 cols: cols.clone(),
@@ -542,6 +543,11 @@ fn sheet_cells_and_set() {
     let r = d.read();
     let sh = mk!(&r);
     assert_eq!(sh.cols(), 4);
+    // 文書で選んでいる要素の行だけが目立つ
+    assert!(!sh.lit(0) && !sh.lit(1));
+    let el = Pick::Element("P".into());
+    let sh = sheet_view::McSheet { sel: &el, ..sh };
+    assert!(sh.lit(0) && !sh.lit(1));
     assert!(sh.cell(0, 0).ro.is_some());
     assert!(matches!(sh.cell(0, 2).kind, Kind::Num { .. }));
     assert_eq!(sh.cell(1, 2).kind, Kind::Bool);
@@ -593,6 +599,7 @@ fn sheet_move_cols_and_add_rows() {
     let cache = HashMap::new();
     let tele = Item::Sys(SysQ::Telecentric);
     let mut sh = sheet_view::McSheet {
+        sel: &Pick::None,
         read: &r,
         rows: vec![sheet_view::Row::It(tele.clone())],
         cols: vec![None, Some("A".into()), Some("B".into())],
@@ -654,7 +661,7 @@ fn sheet_keys_reach_state_values() {
         let view = &mut d.view;
         let _ = ctx.run_ui(raw, |root| {
             egui::CentralPanel::default().show(root, |ui| {
-                super::ui(ui, &r, view, &none, &[], &|_, _, _| None, &[]);
+                super::ui(ui, &r, view, &none, &[], &|_, _, _| None, &[], &Pick::None);
             });
         });
         // 当てる側の代わりに、表の編集を文書に当てる
@@ -1000,6 +1007,7 @@ fn zmx_ops_filter_and_add() {
     let r = d.read();
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
+        sel: &Pick::None,
         read: &r,
         rows: Vec::new(),
         cols: vec![None, Some("A".into()), Some("B".into())],
@@ -1048,6 +1056,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     };
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
+        sel: &Pick::None,
         read: &r,
         rows: Vec::new(),
         cols: vec![None, Some("A".into())],
@@ -1178,6 +1187,7 @@ fn out_of_range_cells_warn() {
     let (near, far) = (col("near"), col("far"));
     let cache = HashMap::new();
     let sh = sheet_view::McSheet {
+        sel: &Pick::None,
         read: &r,
         rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
         cols: cols.clone(),
@@ -1286,6 +1296,7 @@ fn sheet_copy_paste_back_keeps_doc() {
     let cache = HashMap::new();
     let air = Item::Air("P".into());
     let sh = sheet_view::McSheet {
+        sel: &Pick::None,
         read: &r,
         rows: vec![
             sheet_view::Row::It(air.clone()),

@@ -51,6 +51,8 @@ pub(super) enum Msg {
     Preset(Preset),
     /// 区画をたたむ（true）・開く（false）
     FoldArea(crate::layout::Area, bool),
+    /// 区画を一時的に枠いっぱいに広げる・戻す
+    ZoomArea(crate::layout::Area),
     /// 区画の大きさを全部既定に
     ResetAreas,
     /// 区画を別の窓に出す（true）・本体に戻す（false）
@@ -480,6 +482,7 @@ impl App {
             Msg::ToWindow(id) => self.detach(id),
             Msg::Preset(p) => self.set_layout(p.build()),
             Msg::FoldArea(a, on) => self.fold_area(a, on),
+            Msg::ZoomArea(a) => self.zoom_area(a),
             Msg::ResetAreas => self.c.s.frame.size.clear(),
             Msg::AreaWindow(a, on) => self.area_window(a, on),
             Msg::Theme(m) => {

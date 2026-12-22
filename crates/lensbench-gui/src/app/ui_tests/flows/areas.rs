@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::layout::Area;
-use lensbench_gui_base::frame::{Shown, STRIP};
+use lensbench_gui_base::frame::Shown;
 
 impl Drive {
     /// 部品をダブルクリック
@@ -93,47 +93,32 @@ fn flow_areas_fit_small_windows() {
     assert!(!d.app().c.s.frame.is_folded(Area::Structure));
     d.press("Open Structure");
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
-    d.expect("Parts", "the drawer shows the catalog");
-    // 重ねた区画の中から開いたメニュー（区画の幅からはみ出す）を押しても閉じず、選んだ操作が効く: タブの右クリックの
-    // メニューで別のウィンドウに出す
-    let tab = d.find("Parts", Some(egui::accesskit::Role::Tab)).center();
-    d.h.hover_at(tab);
-    for pressed in [true, false] {
-        d.h.event(egui::Event::PointerButton {
-            pos: tab,
-            button: egui::PointerButton::Secondary,
-            pressed,
-            modifiers: egui::Modifiers::default(),
-        });
-        d.h.run();
-    }
-    d.settle();
-    let item = d.find("Move to separate window (another monitor)", None);
-    // 区画の外にはみ出した所を押す
-    let at = egui::pos2(item.right() - 4.0, item.center().y);
-    assert!(at.x > STRIP + Area::Structure.min(), "{item:?}");
-    d.click_at(at);
-    assert!(
-        d.app()
-            .c
-            .d
-            .lay
-            .windows
-            .iter()
-            .any(|w| matches!(w.pane.kind, crate::layout::Kind::Catalog)),
-        "the catalog went to its own window"
+    d.expect(
+        "Open Parts in a separate window",
+        "the drawer shows the parts",
     );
+    // 重ねた区画の中から開いた一覧（区画の外へはみ出しうる）を押しても閉じない
+    d.press("Open Parts in a separate window");
+    assert!(
+        (d.app().c.d.lay.windows.iter())
+            .any(|w| matches!(w.pane.kind, crate::layout::Kind::Catalog)),
+        "the parts went to their own window"
+    );
+    assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
+    d.expect("Show the window", "the area says where the panel is");
+    d.press("Close window");
+    assert!(d.app().c.d.lay.windows.is_empty());
+    assert!(d.app().c.d.lay.areas.structure.is_some());
 }
 
 /// 結果の区画を別の窓に出す → 本体の枠で場所を取らず、窓（試験では本体の中の窓）にパネルが出る → 解析を足すと
-/// その窓に入る → 「メインウィンドウに戻す」で戻る。図を出すと表が中央を埋める。出した区画と窓の大きさは設定に入る
+/// その窓に入る → 窓の × で戻る。図を出すと表が中央を埋める。出した区画と窓の大きさは設定に入る
 #[test]
 fn flow_areas_to_separate_window() {
     let mut d = Drive::quiet("areas window", open("tests/refs/A0/system.zmx"));
     d.press("Open Results in a separate window");
     assert!(d.app().c.s.frame.is_away(Area::Results));
     assert_eq!(d.placed(Area::Results), Shown::Away);
-    d.expect("Back to main window", "the separate window has a way back");
     let n = |d: &Drive| d.app().c.d.lay.areas.cards.len();
     let before = n(&d);
     d.add_analysis("Spot");
@@ -146,12 +131,12 @@ fn flow_areas_to_separate_window() {
     let back: crate::app::Settings = ron::from_str(&s).expect("settings");
     assert!(back.frame.is_away(Area::Results));
     assert!(back.frame.windows.contains_key(&Area::Results));
-    d.press("Back to main window");
+    d.press("Close window");
     assert!(!d.app().c.s.frame.is_away(Area::Results));
     assert!(d.placed(Area::Results).is_open());
     // 表をたたんでから図を出すと、表が中央に（たたんだ印は残すが見えている）
     d.press("Collapse Tables");
-    d.press("Open Figure in a separate window");
+    d.press("Open Layout in a separate window");
     let p = d.app().areas_ui.placed.clone().expect("placed");
     assert_eq!(p.center, Some(Area::Table));
     assert_eq!(p.table, Shown::Away);
@@ -159,7 +144,7 @@ fn flow_areas_to_separate_window() {
     assert!(d.h.query_by_label("Collapse Tables").is_none());
     d.menu(&["Panels", "Lens Data"]);
     assert!(!d.app().areas_ui.marks.contains(&Area::Table));
-    d.press("Back to main window");
+    d.press("Close window");
     let p = d.app().areas_ui.placed.clone().expect("placed");
     assert_eq!(p.center, Some(Area::Figure));
     assert_eq!(p.table, Shown::Strip { auto: false });
@@ -180,16 +165,131 @@ fn area_icons_are_in_the_bundled_fonts() {
     });
 }
 
-/// 図の区画の「別の窓へ」は、同じ行の右端にあるタブの閉じるボタンにかぶらない
+/// 区画の見出しは 1 行: 図・設定・構造・結果の区画にタブの行が無く、タブは表の区画だけ。固定のパネルに閉じる・足すの印が無い
 #[test]
-fn flow_figure_window_button_clears_the_close_button() {
-    let mut d = Drive::quiet("areas figure button", open("tests/refs/A0/system.zmx"));
-    let b = d.find("Open Figure in a separate window", None);
+fn flow_only_the_table_area_has_tabs() {
+    let mut d = Drive::quiet("areas heads", open("tests/refs/A0/system.zmx"));
+    let tabs: Vec<_> = (d.h)
+        .query_all_by_role(egui::accesskit::Role::Tab)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(tabs, ["Lens Data", "Multi-Config"]);
+    // 見出しは区画の上の縁から 1 行（図の右端の印が図の区画の上の 24 px に入る）
+    let head = crate::app::frame_ui::HEAD;
+    let top = d.find("Collapse Settings", None).center().y;
+    for n in [
+        "Open Layout in a separate window",
+        "Open Settings in a separate window",
+        "Collapse Structure",
+        "Collapse Results",
+    ] {
+        assert!((d.find(n, None).center().y - top).abs() < head / 2.0, "{n}");
+    }
+}
+
+/// 見出しのダブルクリックでその区画だけを枠いっぱいに広げ、もう一度・Esc・ほかの区画のパネルを選ぶと戻る。設定には
+/// 残らない。表はタブのダブルクリックで
+#[test]
+fn flow_double_click_on_the_head_enlarges_the_area() {
+    let mut d = Drive::quiet("areas enlarge", open("tests/refs/A0/system.zmx"));
+    let frame = d.app().c.s.frame.clone();
+    let head = d
+        .find("Open Layout in a separate window", None)
+        .left_center()
+        - egui::vec2(120.0, 0.0);
+    d.double_click_at(head);
+    assert_eq!(d.app().areas_ui.zoomed, Some(Area::Figure));
+    let p = d.app().areas_ui.placed.clone().expect("placed");
+    assert_eq!(p.center, Some(Area::Figure));
+    assert_eq!(p.results, Shown::Away);
+    assert!(d.h.query_by_label("Collapse Results").is_none());
+    d.key(egui::Key::Escape);
+    assert_eq!(d.app().areas_ui.zoomed, None);
+    assert!(d.placed(Area::Results).is_open());
+    // 表: タブのダブルクリック、戻すのは印
+    let tab = d
+        .find("Lens Data", Some(egui::accesskit::Role::Tab))
+        .center();
+    d.double_click_at(tab);
+    assert_eq!(d.app().areas_ui.zoomed, Some(Area::Table));
+    d.press("Restore Tables");
+    assert_eq!(d.app().areas_ui.zoomed, None);
+    // 広げている間にほかの区画のパネルを選ぶと戻る
+    let ctx = d.h.ctx.clone();
+    d.h.state_mut().dispatch(&ctx, Msg::TogglePalette);
+    d.settle();
+    d.type_enter("Enlarge area: Results");
+    assert_eq!(d.app().areas_ui.zoomed, Some(Area::Results));
+    d.menu(&["Panels", "Lens Data"]);
+    assert_eq!(d.app().areas_ui.zoomed, None);
+    assert_eq!(d.app().c.s.frame, frame, "nothing is remembered");
+}
+
+/// 表の区画を割ってレンズデータとマルチコンフィグを並べる（広い窓では左右）→ 片方で選んだ要素の行がもう片方でも
+/// 選ばれる → 割り方は作業の保存に残る → 1 つに戻す
+#[test]
+fn flow_split_tables_follow_one_selection() {
+    let mut d = Drive::quiet(
+        "areas split",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    d.press("Split the tables in two");
+    assert!(d.app().c.d.lay.areas.table_split());
+    let tab = |d: &mut Drive, n: &str| d.find(n, Some(egui::accesskit::Role::Tab));
+    let (l, m) = (tab(&mut d, "Lens Data"), tab(&mut d, "Multi-Config"));
+    assert!((l.top() - m.top()).abs() < 1.0 && m.left() > l.right());
+    // 状態の表で群 G3 の移動の行を選ぶ → レンズデータでも G3 のブロック
+    d.press("Row 2 wide");
+    assert_eq!(d.app().c.d.p.sel.group(), Some("G3"));
+    assert_eq!(d.app().c.d.p.ld.sel.as_deref(), Some("G3"));
+    // ほかで別の群を選んだ後は、同じ行を押し直しても・同じ行の別の列でも戻る
+    for cell in ["Row 2 wide", "Row 2 mid"] {
+        let g2 = lensbench_docedit::selection::Pick::Group("G2".into());
+        d.h.state_mut().c.d.p.sel.choose(g2);
+        d.settle();
+        assert_eq!(d.app().c.d.p.sel.group(), Some("G2"));
+        // 右の列は表の幅で切れているので、見えている左の端を押す
+        let r = d.find(cell, None);
+        d.click_at(r.left_center() + egui::vec2(12.0, 0.0));
+        assert_eq!(d.app().c.d.p.sel.group(), Some("G3"), "{cell}");
+    }
+    // 行を動かしても選んだ物はそのまま。その後の矢印は移った先の行を選ぶ
+    let m = Modifiers::COMMAND | Modifiers::SHIFT;
+    d.h.key_press_modifiers(m, egui::Key::ArrowUp);
+    d.settle();
+    assert_eq!(d.app().c.d.p.states.sheet.cur().map(|c| c.0), Some(0));
+    assert_eq!(
+        d.app().c.d.p.sel.group(),
+        Some("G3"),
+        "after moving the row"
+    );
+    d.h.key_press(egui::Key::ArrowDown);
+    d.settle();
+    assert_eq!(d.app().c.d.p.sel.group(), Some("G2"), "after the arrow key");
+    let s = ron::to_string(&d.app().c.d.lay).expect("layout");
+    let back: crate::layout::Layout = ron::from_str(&s).expect("layout");
+    assert!(back.areas.table_split());
+    d.press("Put the tables back in one row of tabs");
+    assert!(!d.app().c.d.lay.areas.table_split());
+}
+
+/// 表のタブを区画の右端へ引くと割れ、見出しの印の一覧から 1 枚だけを別の窓に出せる（× で元の並びに戻る）
+#[test]
+fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
+    let mut d = Drive::quiet("areas tabs", open("tests/refs/A0/system.zmx"));
+    let from = d
+        .find("Multi-Config", Some(egui::accesskit::Role::Tab))
+        .center();
     let right =
         super::SIZE.x - d.placed(Area::Results).extent() - d.placed(Area::Settings).extent();
-    assert!(
-        b.right() <= right - crate::app::frame_ui::DOCK_CLOSE,
-        "{b:?} / {right}"
-    );
-    assert!(b.left() > right - 80.0, "{b:?} / {right}");
+    d.drag(from, egui::pos2(right - 30.0, from.y + 150.0));
+    assert!(d.app().c.d.lay.areas.table_split());
+    d.press("Open Tables in a separate window");
+    d.press_role("Multi-Config", egui::accesskit::Role::Button);
+    assert_eq!(d.app().c.d.lay.windows.len(), 1);
+    assert!(!d.app().c.d.lay.areas.table_split());
+    d.expect("+ Configuration", "the states table is in the window");
+    d.press("Close window");
+    assert!(d.app().c.d.lay.windows.is_empty());
+    assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }

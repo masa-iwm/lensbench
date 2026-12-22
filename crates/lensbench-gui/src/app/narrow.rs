@@ -100,7 +100,6 @@ pub(super) fn show(
                 .inner_margin(egui::Margin::same(8)),
         )
         .show(ui, |ui| {
-            viewer.area = None;
             let pane = areas.tabs_mut().find(|p| Some(p.id) == shown);
             if let Some(pane) = pane {
                 ui.push_id(("pane", pane.id), |ui| viewer.ui(ui, pane));

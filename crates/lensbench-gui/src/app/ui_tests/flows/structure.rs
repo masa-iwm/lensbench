@@ -58,7 +58,7 @@ impl Drive {
         t.cursor().map(|k| t.tree().nodes[k].name.clone())
     }
 
-    fn key(&mut self, k: egui::Key) {
+    pub(super) fn key(&mut self, k: egui::Key) {
         self.h.key_press(k);
         self.settle();
     }

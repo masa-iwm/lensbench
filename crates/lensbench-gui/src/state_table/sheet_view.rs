@@ -35,6 +35,8 @@ pub(super) enum Act {
 }
 
 pub(super) struct McSheet<'a> {
+    /// 文書で選んでいる物（その要素・群の行を目立たせる）
+    pub sel: &'a Pick,
     /// 値を読む文書
     pub read: &'a dyn McRead,
     pub rows: Vec<Row>,
@@ -350,6 +352,9 @@ impl Sheet for McSheet<'_> {
             Some(None) => tr("Double-click to show the base values (no state)").into(),
             None => String::new(),
         }
+    }
+    fn lit(&self, row: usize) -> bool {
+        matches!(&self.rows[row], Row::It(it) if it.is_of(self.r(), self.sel))
     }
     fn width(&self, col: usize) -> f32 {
         if col == 0 {

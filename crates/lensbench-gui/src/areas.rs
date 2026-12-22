@@ -1,20 +1,22 @@
-//! 文書のパネルを区画（[`Area`]）ごとに持つ。パネルの種類が入る区画は決まっていて（[`Kind::area`]）、図・構造・表・設定の
-//! 区画の中ではタブ・分割を egui_dock に任せ、結果の区画は解析のカードの並び（[`crate::app`] の結果のボード）を持つ。区画をまたいでパネルを動かすことはない。
+//! 文書のパネルを区画（[`Area`]）ごとに持つ。パネルの種類が入る区画は決まっていて（[`Kind::area`]）、構造・図・設定の
+//! 区画は決まったパネル 1 枚、表の区画はタブと分割（egui_dock）、結果の区画は解析のカードの並び（[`crate::app`] の
+//! 結果のボード）を持つ。区画をまたいでパネルを動かすことはない。
 //! 区画の大きさ・たたみはアプリの設定（[`lensbench_gui_base::frame::Frame`]）で、ここには持たない
 
-use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabPath};
+use egui_dock::{DockState, Node, NodeIndex, NodePath, Split, SurfaceIndex, TabIndex, TabPath};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{home_of, probe, redock, Home, Kind, Pane};
 use lensbench_gui_base::frame::Area;
 
-/// 区画ごとのドック（図・構造・表・設定）と、結果のボードのカード（解析のパネル、並びの順）
+/// 決まったパネル 1 枚の区画（構造・図・設定。別の窓に出している間は None）、表のドック、結果のボードのカード（解析の
+/// パネル、並びの順）
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Areas {
-    pub structure: DockState<Pane>,
-    pub figure: DockState<Pane>,
+    pub structure: Option<Pane>,
+    pub figure: Option<Pane>,
     pub table: DockState<Pane>,
-    pub settings: DockState<Pane>,
+    pub settings: Option<Pane>,
     pub cards: Vec<Pane>,
     /// 最後に表に出した（足した・選んだ）カード
     #[serde(skip)]
@@ -24,14 +26,16 @@ pub(crate) struct Areas {
 /// パネルのある所
 #[derive(Clone, Copy)]
 enum At {
-    Dock(Area, TabPath),
+    Fixed(Area),
+    Table(TabPath),
     Card(usize),
 }
 
 impl At {
     fn area(self) -> Area {
         match self {
-            At::Dock(a, _) => a,
+            At::Fixed(a) => a,
+            At::Table(_) => Area::Table,
             At::Card(_) => Area::Results,
         }
     }
@@ -39,12 +43,11 @@ impl At {
 
 impl Default for Areas {
     fn default() -> Self {
-        let e = || DockState::new(Vec::new());
         Areas {
-            structure: e(),
-            figure: e(),
-            table: e(),
-            settings: e(),
+            structure: None,
+            figure: None,
+            table: DockState::new(Vec::new()),
+            settings: None,
             cards: Vec::new(),
             card: None,
         }
@@ -52,32 +55,22 @@ impl Default for Areas {
 }
 
 impl Areas {
-    /// 区画のドック（結果の区画はカードの格子なので無い）
-    pub(crate) fn dock(&self, a: Area) -> Option<&DockState<Pane>> {
+    /// 決まったパネル 1 枚の区画の中身（表・結果の区画は None）
+    pub(crate) fn fixed(&self, a: Area) -> Option<&Pane> {
         match a {
-            Area::Structure => Some(&self.structure),
-            Area::Figure => Some(&self.figure),
-            Area::Table => Some(&self.table),
-            Area::Settings => Some(&self.settings),
-            Area::Results => None,
+            Area::Structure => self.structure.as_ref(),
+            Area::Figure => self.figure.as_ref(),
+            Area::Settings => self.settings.as_ref(),
+            Area::Table | Area::Results => None,
         }
     }
 
-    pub(crate) fn dock_mut(&mut self, a: Area) -> Option<&mut DockState<Pane>> {
+    pub(crate) fn fixed_mut(&mut self, a: Area) -> Option<&mut Option<Pane>> {
         match a {
             Area::Structure => Some(&mut self.structure),
             Area::Figure => Some(&mut self.figure),
-            Area::Table => Some(&mut self.table),
             Area::Settings => Some(&mut self.settings),
-            Area::Results => None,
-        }
-    }
-
-    /// 区画のパネルを入れ替える（ドックはタブ 1 列）
-    pub(crate) fn set(&mut self, a: Area, tabs: Vec<Pane>) {
-        match self.dock_mut(a) {
-            Some(d) => *d = DockState::new(tabs),
-            None => self.cards = tabs,
+            Area::Table | Area::Results => None,
         }
     }
 
@@ -87,9 +80,14 @@ impl Areas {
             Area::Results => &self.cards[..],
             _ => &[],
         };
-        self.dock(a)
+        let table = (a == Area::Table).then_some(&self.table);
+        self.fixed(a)
             .into_iter()
-            .flat_map(|d| d.iter_all_tabs().map(|(_, p)| p))
+            .chain(
+                table
+                    .into_iter()
+                    .flat_map(|d| d.iter_all_tabs().map(|(_, p)| p)),
+            )
             .chain(cards)
     }
 
@@ -99,22 +97,19 @@ impl Areas {
     }
 
     pub(crate) fn tabs_mut(&mut self) -> impl Iterator<Item = &mut Pane> {
-        [
-            &mut self.structure,
-            &mut self.figure,
-            &mut self.table,
-            &mut self.settings,
-        ]
-        .into_iter()
-        .flat_map(|d| d.iter_all_tabs_mut().map(|(_, p)| p))
-        .chain(&mut self.cards)
+        (self.structure.iter_mut())
+            .chain(&mut self.figure)
+            .chain(self.table.iter_all_tabs_mut().map(|(_, p)| p))
+            .chain(&mut self.settings)
+            .chain(&mut self.cards)
     }
 
     fn find(&self, id: u64) -> Option<At> {
-        let probe = probe(id);
         Area::ALL
             .into_iter()
-            .find_map(|a| Some(At::Dock(a, self.dock(a)?.find_tab(&probe)?)))
+            .find(|&a| self.fixed(a).is_some_and(|p| p.id == id))
+            .map(At::Fixed)
+            .or_else(|| self.table.find_tab(&probe(id)).map(At::Table))
             .or_else(|| self.cards.iter().position(|p| p.id == id).map(At::Card))
     }
 
@@ -128,11 +123,11 @@ impl Areas {
     pub(crate) fn focus(&mut self, id: u64) -> Option<Area> {
         let at = self.find(id)?;
         match at {
-            At::Dock(a, path) => {
-                let d = self.dock_mut(a)?;
+            At::Fixed(_) => {}
+            At::Table(path) => {
                 // 見つけたばかりの所なので失敗しない
-                let _ = d.set_active_tab(path);
-                d.set_focused_node_and_surface(path.node_path());
+                let _ = self.table.set_active_tab(path);
+                self.table.set_focused_node_and_surface(path.node_path());
             }
             At::Card(_) => self.card = Some(id),
         }
@@ -141,12 +136,12 @@ impl Areas {
 
     /// 区画で選んでいるパネル（フォーカスのある葉の表のタブ・最後に表に出したカード。無ければ区画の最初のパネル）
     pub(crate) fn shown(&self, a: Area) -> Option<&Pane> {
-        let cur = match self.dock(a) {
-            Some(d) => d
-                .focused_leaf()
-                .and_then(|path| d.leaf(path).ok())
+        let cur = match a {
+            Area::Table => (self.table.focused_leaf())
+                .and_then(|path| self.table.leaf(path).ok())
                 .and_then(|leaf| leaf.tabs.get(leaf.active.0)),
-            None => self.cards.iter().find(|p| Some(p.id) == self.card),
+            Area::Results => self.cards.iter().find(|p| Some(p.id) == self.card),
+            _ => None,
         };
         cur.or_else(|| self.panes(a).next())
     }
@@ -154,10 +149,10 @@ impl Areas {
     /// パネルを取り出す。戻す先（[`Self::put_back`]）も返す
     pub(crate) fn take(&mut self, id: u64) -> Option<(Pane, Option<Home>)> {
         match self.find(id)? {
-            At::Dock(a, path) => {
-                let d = self.dock_mut(a)?;
-                let home = home_of(d, path);
-                d.remove_tab(path).map(|p| (p, home))
+            At::Fixed(a) => self.fixed_mut(a)?.take().map(|p| (p, None)),
+            At::Table(path) => {
+                let home = home_of(&self.table, path);
+                self.table.remove_tab(path).map(|p| (p, home))
             }
             At::Card(index) => Some((self.cards.remove(index), Some(Home::Card { index }))),
         }
@@ -165,25 +160,32 @@ impl Areas {
 
     /// 取り出したパネルを、自分の区画の覚えた所（無ければ選んでいる所・ボードの最後）に戻す
     pub(crate) fn put_back(&mut self, pane: Pane, home: Option<&Home>) {
-        match self.dock_mut(pane.kind.area()) {
-            Some(d) => redock(d, pane, home),
-            None => {
+        match pane.kind.area() {
+            Area::Table => redock(&mut self.table, pane, home),
+            Area::Results => {
                 let at = match home {
                     Some(Home::Card { index }) => (*index).min(self.cards.len()),
                     _ => self.cards.len(),
                 };
                 self.cards.insert(at, pane);
             }
+            _ => self.push(pane),
         }
     }
 
-    /// パネルを自分の区画に足す。解析はボードの最後のカードに、ほかは区画のいちばん広い葉のタブに（フォーカスのある
-    /// 小さな所に入って潰れない）
+    /// パネルを自分の区画に足す。解析はボードの最後のカードに、表は区画のいちばん広い葉のタブに（フォーカスのある
+    /// 小さな所に入って潰れない）、ほかは区画のただ 1 枚に
     pub(crate) fn push(&mut self, pane: Pane) {
-        let Some(d) = self.dock_mut(pane.kind.area()) else {
+        let a = pane.kind.area();
+        if let Some(slot) = self.fixed_mut(a) {
+            *slot = Some(pane);
+            return;
+        }
+        if a == Area::Results {
             self.cards.push(pane);
             return;
-        };
+        }
+        let d = &mut self.table;
         let big = d
             .main_surface()
             .iter()
@@ -194,12 +196,63 @@ impl Areas {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| NodeIndex(i));
         if let Some(n) = big {
-            d.set_focused_node_and_surface(egui_dock::NodePath {
+            d.set_focused_node_and_surface(NodePath {
                 surface: SurfaceIndex::main(),
                 node: n,
             });
         }
         d.push_to_focused_leaf(pane);
+    }
+
+    /// 表の区画を割っているか（フロートの窓は数えない）
+    pub(crate) fn table_split(&self) -> bool {
+        self.table.main_surface().iter().any(|n| n.is_parent())
+    }
+
+    /// 表の区画を 2 つに割る（`side` は左右、でなければ上下）: 選んでいるタブを残し、隣のタブを向こう側に出す。
+    /// 並びの順は保つ（隣が前のタブなら左・上に）。タブが 1 枚なら何もしない
+    pub(crate) fn split_table(&mut self, side: bool) {
+        let root = NodePath {
+            surface: SurfaceIndex::main(),
+            node: NodeIndex::root(),
+        };
+        let Some((n, active)) = (self.table.leaf(root).ok()).map(|l| (l.tabs.len(), l.active.0))
+        else {
+            return;
+        };
+        if n < 2 {
+            return;
+        }
+        let (k, before) = if active + 1 < n {
+            (active + 1, false)
+        } else {
+            (active - 1, true)
+        };
+        let Some(p) = self.table.remove_tab((root, TabIndex(k)).into()) else {
+            return;
+        };
+        let to = match (side, before) {
+            (true, false) => Split::Right,
+            (true, true) => Split::Left,
+            (false, false) => Split::Below,
+            (false, true) => Split::Above,
+        };
+        let [stay, _] = self.table.split(root, to, 0.5, Node::leaf(p));
+        self.table.set_focused_node_and_surface(NodePath {
+            surface: SurfaceIndex::main(),
+            node: stay,
+        });
+    }
+
+    /// 割った表の区画を 1 つのタブの並びに戻す（選んでいるタブはそのまま。フロートの窓も入れる）
+    pub(crate) fn join_table(&mut self) {
+        let cur = self.shown(Area::Table).map(|p| p.id);
+        let tabs: Vec<Pane> = self.panes(Area::Table).cloned().collect();
+        let t = self.table.translations.clone();
+        self.table = DockState::new(tabs).with_translations(t);
+        if let Some(id) = cur {
+            self.focus(id);
+        }
     }
 
     /// カード id を、カード to の前（after なら後ろ）へ動かす
@@ -245,10 +298,11 @@ impl Areas {
     #[cfg(test)]
     pub(crate) fn retain(&mut self, keep: impl Fn(&Pane) -> bool) {
         for a in Area::ALL {
-            if let Some(d) = self.dock_mut(a) {
-                d.retain_tabs(|p| keep(p));
+            if let Some(slot) = self.fixed_mut(a) {
+                *slot = slot.take().filter(|p| keep(p));
             }
         }
+        self.table.retain_tabs(|p| keep(p));
         self.cards.retain(|p| keep(p));
     }
 
@@ -289,6 +343,39 @@ mod tests {
         assert_eq!(a.single_of(&Kind::LensData), Some(3));
         assert_eq!(a.focus(3), Some(Area::Table));
         assert_eq!(a.shown(Area::Table).map(|p| p.id), Some(3));
+    }
+
+    /// 表の区画を割ると選んだタブと隣のタブが並び、順は変わらない。戻すと 1 つの並びになり、選んだタブはそのまま
+    #[test]
+    fn the_table_area_splits_and_joins() {
+        let mut a = Areas::default();
+        a.push(pane(1, Kind::LensData));
+        a.split_table(true);
+        assert!(!a.table_split(), "one tab does not split");
+        a.push(pane(2, Kind::MultiConfig));
+        a.push(pane(3, Kind::Glasses));
+        let leaves = |a: &Areas| -> Vec<Vec<u64>> {
+            (a.table.main_surface().iter())
+                .filter_map(|n| n.tabs().map(|t| t.iter().map(|p| p.id).collect()))
+                .collect()
+        };
+        for (cur, want) in [
+            (1, vec![vec![1, 3], vec![2]]),
+            (2, vec![vec![3], vec![1, 2]]),
+        ] {
+            a.focus(cur);
+            a.split_table(cur == 1);
+            assert!(a.table_split());
+            assert_eq!(leaves(&a), want);
+            assert_eq!(a.shown(Area::Table).map(|p| p.id), Some(cur));
+            // 割り方は保存して読み戻せる（区画の大きさと違い、文書の並びと一緒に覚える）
+            let s = ron::to_string(&a).unwrap();
+            assert_eq!(leaves(&ron::from_str::<Areas>(&s).unwrap()), want);
+            a.join_table();
+            assert!(!a.table_split());
+            assert_eq!(a.shown(Area::Table).map(|p| p.id), Some(cur));
+        }
+        assert_eq!(leaves(&a), [[3, 1, 2]]);
     }
 
     /// カードの並べ替えと、別の窓に出したカードを元の位置へ戻す

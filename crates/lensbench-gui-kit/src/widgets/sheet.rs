@@ -159,6 +159,10 @@ pub trait Sheet {
     fn col_name(&self, col: usize) -> String {
         self.header(col, None)
     }
+    /// 目立たせる行か（ほかの表・図で選んだ物の行）
+    fn lit(&self, _row: usize) -> bool {
+        false
+    }
     /// 行の名前の列（見出しつきで貼るとき、行をこの列の値で合わせる。名前の無い表は None で、上から順に当てる）
     fn key_col(&self) -> Option<usize> {
         None
@@ -270,6 +274,8 @@ pub struct SheetState {
     note: Option<String>,
     /// キーで今のセルを動かした（次に描くとき、そのセルが見える所までスクロールする）
     reveal: bool,
+    /// 利用者がこのフレームに表を押したか、キーで今のセルを移した（行を動かして番号が変わっただけなら含まない）
+    aimed: bool,
     /// 書けない値があって、残りを書くかを聞いている貼り付け
     pending: Option<io::Pending>,
 }
@@ -331,6 +337,10 @@ impl SheetState {
     pub fn select(&mut self, r: usize, c: usize) {
         self.cur = Some((r, c));
         self.active = true;
+    }
+    /// 利用者がこのフレームに押した・キーで移った行（[`show`] の後に読む。同じ行を押し直しても返す）
+    pub fn aimed_row(&self) -> Option<usize> {
+        self.cur.filter(|_| self.aimed).map(|c| c.0)
     }
     pub fn cur(&self) -> Option<(usize, usize)> {
         self.cur
@@ -477,6 +487,8 @@ pub fn show(
         lp.vline(x, y0..=rect.bottom(), line);
     }
     let mut free = free;
+    st.aimed = out.clicked;
+    let at = st.cur;
     if out.clicked {
         st.active = true;
         st.note = None;
@@ -501,6 +513,7 @@ pub fn show(
             ui.memory_mut(|mm| mm.surrender_focus(f));
         }
     }
+    st.aimed |= st.cur != at;
     io::take_delivered(st, sh, &mut out);
     io::request(sh, &out);
     io::pending_ui(ui, st, sh, &mut out);
@@ -754,7 +767,7 @@ fn cell_ui(
     }
     let rect = ui.max_rect();
     let is_cur = st.cur == Some((r, c));
-    if st.in_sel(r, c) {
+    if st.in_sel(r, c) || sh.lit(r) {
         ui.painter().rect_filled(
             rect,
             0.0,

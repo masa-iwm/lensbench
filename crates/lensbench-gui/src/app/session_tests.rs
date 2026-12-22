@@ -25,7 +25,14 @@ fn gar17_settings_and_session_are_separate() {
     assert_eq!(back.view_plane, ViewPlane::Xz);
     let st = ron::to_string(&Settings::default()).unwrap();
     for k in [
-        "combo", "layout:", "lay:", "arrange", "params", "panels", "locked", "ld_tree",
+        "combo",
+        "layout:",
+        "lay:",
+        "area_panes",
+        "params",
+        "panels",
+        "locked",
+        "ld_tree",
     ] {
         assert!(!st.contains(k), "{k} in {st}");
     }

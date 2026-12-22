@@ -219,6 +219,21 @@ impl App {
                 Msg::AreaWindow(a, !away),
             );
         }
+        for a in layout::Area::ALL {
+            if self.c.s.frame.is_away(a) {
+                continue;
+            }
+            let label = if self.areas_ui.zoomed == Some(a) {
+                trf("Restore area: {}", &[&tr(a.name())])
+            } else {
+                trf("Enlarge area: {}", &[&tr(a.name())])
+            };
+            push(
+                label,
+                "area enlarge maximize zoom restore",
+                Msg::ZoomArea(a),
+            );
+        }
         push(
             tr("Reset area sizes").into(),
             "area size reset layout",

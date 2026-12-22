@@ -6,6 +6,7 @@
 //! 右クリックで写して足す・名前を変える・消す
 
 use egui::{RichText, Ui};
+use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::SysParts;
 
 use serde_json::{json, Value};
@@ -47,6 +48,8 @@ pub(crate) struct View {
     pub fresh: bool,
     /// 表の選択と書き換え中の文字
     pub sheet: lensbench_gui_kit::widgets::sheet::SheetState,
+    /// 今のセルを動かした行の要素・群（文書の選択にする。当てる側が取り出す）
+    pub picked: Option<Pick>,
     /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
     pub pending: Vec<McEdit>,
 }
@@ -133,6 +136,26 @@ impl Item {
             | Item::ZShift(l, _)
             | Item::Sensor(l) => Some(l),
             _ => None,
+        }
+    }
+
+    /// 行の値を持つ要素か群（文書の選択の形。システムの値・コメントの行は None）
+    fn pick(&self, c: &dyn McRead) -> Option<Pick> {
+        match self {
+            Item::Shift(g) => c.groups().get(*g).cloned().map(Pick::Group),
+            Item::Source(s) => Some(Pick::Source(s.clone())),
+            it => it.id().map(|id| Pick::Element(id.to_string())),
+        }
+    }
+
+    /// 文書で選んでいる物 sel の行か
+    fn is_of(&self, c: &dyn McRead, sel: &Pick) -> bool {
+        match (self, sel) {
+            (Item::Shift(_) | Item::Source(_), Pick::Group(_) | Pick::Source(_)) => {
+                self.pick(c).as_ref() == Some(sel)
+            }
+            (it, Pick::Element(e)) => it.id() == Some(e),
+            _ => false,
         }
     }
 }
@@ -955,6 +978,7 @@ pub(crate) fn ui(
     stops: &[(Id, usize)],
     surf_no: SurfNo,
     ranges: &[lensbench_project::ranges::Range],
+    sel: &Pick,
 ) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
@@ -1041,9 +1065,14 @@ pub(crate) fn ui(
         ranges,
         devs: &devs,
         acts: Default::default(),
+        sel,
     };
     changed |= lensbench_gui_kit::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);
     let acts = sh.acts.take();
+    // 行を動かしただけでは選び直さない（番号が変わるだけで、同じ物を見ている）
+    if let Some(i) = view.sheet.aimed_row() {
+        view.picked = rows.get(i).and_then(|it| it.pick(c));
+    }
     let mut head = None;
     for a in acts {
         match a {

@@ -122,6 +122,7 @@ impl Rec {
             | Msg::ToWindow(_)
             | Msg::Preset(_)
             | Msg::FoldArea(..)
+            | Msg::ZoomArea(_)
             | Msg::ResetAreas
             | Msg::AreaWindow(..)
             | Msg::Theme(_)
