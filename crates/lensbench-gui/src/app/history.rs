@@ -844,6 +844,10 @@ impl Core {
         self.d.sys.ld_units.clear();
         self.d.sys.ld_blocks.clear();
         self.d.sys.param_vals.clear();
+        // 注意と、その行の元（元に戻すと集め直す）
+        self.d.sys.notices = Default::default();
+        self.d.sys.builtin_glass.clear();
+        self.d.sys.mech_check = None;
         self.d.pending_set.clear();
         for r in self.d.results.values_mut() {
             r.value = None;

@@ -179,6 +179,8 @@ pub(crate) enum Kind {
     Definitions,
     /// レポートと Excel のブックの並び
     ReportOrder,
+    /// 文書の誤りと注意の一覧
+    Notices,
     /// ガラスの一覧とガラスマップ
     Glasses,
 }
@@ -210,6 +212,7 @@ impl Kind {
             | Kind::RunTable(_)
             | Kind::Definitions
             | Kind::ReportOrder
+            | Kind::Notices
             | Kind::Glasses => Area::Table,
         }
     }
@@ -340,6 +343,12 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("Report order"),
         keywords: "report order sections excel output",
         name: "report order",
+    },
+    Tool {
+        kind: Kind::Notices,
+        title: n_("Notices"),
+        keywords: "notices warnings errors problems list",
+        name: "notices",
     },
     Tool {
         kind: Kind::Glasses,
@@ -760,6 +769,7 @@ impl Preset {
             Kind::Catalog,
             Kind::LensData,
             Kind::MultiConfig,
+            Kind::Notices,
             Kind::Settings,
         ] {
             areas.push(pane(k));

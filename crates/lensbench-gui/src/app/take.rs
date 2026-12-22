@@ -128,6 +128,7 @@ impl Core {
             Tag::SourceAperture => self.d.p.sys_tables.waves.ap.done(Err(e.to_string())),
             Tag::FitCamera => self.d.p.sys_tables.waves.cam.done(Err(e.to_string())),
             Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
+            Tag::Notices => self.d.sys.notices.took(None),
             Tag::MechCheck => self
                 .d
                 .sys
@@ -265,6 +266,10 @@ impl Core {
             }
             Tag::FitCheck => {
                 self.d.p.sys_tables.waves.checked(Some(&v));
+                return None;
+            }
+            Tag::Notices => {
+                self.d.sys.notices.took(Some(&v));
                 return None;
             }
             // 開口・アポダイゼーション（状態が開口を持てばその状態）、カバーガラス・フランジバックの操作を文書に当てる
@@ -477,11 +482,13 @@ impl Core {
                     self.note_history(notes);
                 }
                 if let Some(m) = self.d.missing_glass.take() {
-                    if m.model.is_some() {
+                    if let Some(copy) = m.model {
+                        let names = m.names.join(lensbench_gui_base::i18n::tr(", "));
                         text = trf(
                             "Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)",
-                            &[&m.names.join(lensbench_gui_base::i18n::tr(", "))],
+                            &[&names],
                         );
+                        self.d.model_glass = Some((copy, names));
                     }
                 }
                 self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);
@@ -532,11 +539,9 @@ impl Core {
                         &crate::worker::agf_names(&self.s.glass_dirs),
                     );
                     if !used.is_empty() && !self.d.status.error {
-                        self.info(trf(
-                                "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
-                                &[&used.join(lensbench_gui_base::i18n::tr(", "))],
-                            ));
+                        self.info(super::notices_ui::builtin_text(&used));
                     }
+                    self.d.sys.builtin_glass = used;
                 }
                 return None;
             }

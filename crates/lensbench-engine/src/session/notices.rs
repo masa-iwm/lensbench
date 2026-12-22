@@ -116,7 +116,8 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     if !sys.mechanics.is_empty() {
         match lensbench_core::mech::fit_check(&sys, &sys.mechanics) {
             Ok(fs) => out.extend(fs.iter().map(|f| {
-                let name = sys.mechanics[f.part].name.clone();
+                // 展開した枝（出る側・裏の脚）は文書に無いので、本体を指す
+                let name = lensbench_core::mech::owner(&sys.mechanics, f.part).to_string();
                 notice("mech", f.error, f.message.clone(), Some(Target::Mech(name)))
             })),
             Err(e) => out.push(notice(

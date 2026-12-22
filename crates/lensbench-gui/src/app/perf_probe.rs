@@ -202,7 +202,7 @@ impl App {
         p.last = Some(t0);
         p.first_frame_s
             .get_or_insert(started.elapsed().as_secs_f64());
-        let busy = self.c.busy()
+        let busy = self.c.pending_results() > 0
             || self.c.preview_busy()
             || self.c.browser.lenses_pending
             || self.c.browser.glasses_pending;

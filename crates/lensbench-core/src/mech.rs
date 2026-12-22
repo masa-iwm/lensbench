@@ -301,10 +301,25 @@ impl MechPart {
         } else {
             r
         };
+        // 外形の外なら、断面の輪を作らずに終える（部品どうしの重なりは、離れた組がほとんど）
+        let [lo, hi] = self.z_range();
+        if p[2] <= lo || p[2] >= hi || ro >= self.outer() {
+            return false;
+        }
         self.profile()
             .iter()
             .any(|q| p[2] > q[0] + eps && p[2] < q[1] - eps && r > q[2] + eps && ro < q[3] - eps)
     }
+}
+
+/// `parts[k]` を置いた、文書の部品の名前。光軸を折る部品の出る側と裏の脚は、先に並ぶ本体（[`MechPart::fold_with`]）の
+/// 名前、ほかは自分の名前
+pub fn owner(parts: &[MechPart], k: usize) -> &str {
+    let p = &parts[k];
+    let body = parts[..k]
+        .iter()
+        .find(|q| !p.fold_with.is_empty() && q.name == p.fold_with);
+    &body.unwrap_or(p).name
 }
 
 /// 機構の配置の確認の結果
@@ -495,8 +510,22 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                 .collect()
         })
         .collect();
+    // 部品を包む球（中心・半径）。球が離れた組は見ない（部品の多い系では、ほとんどの組が離れている）
+    let balls: Vec<(V3, f64)> = parts
+        .iter()
+        .zip(&frames)
+        .map(|(p, f)| {
+            let [lo, hi] = p.z_range();
+            let half = 0.5 * (hi - lo);
+            let r = (std::f64::consts::SQRT_2 * p.outer()).hypot(half);
+            (to_global(f, [0.0, 0.0, lo + half]), r)
+        })
+        .collect();
     for a in 0..parts.len() {
         for b in a + 1..parts.len() {
+            if norm(sub(balls[a].0, balls[b].0)) > balls[a].1 + balls[b].1 {
+                continue;
+            }
             let pair = |a: usize, b: usize| {
                 !parts[a].fold_with.is_empty()
                     && (parts[a].fold_with == parts[b].name

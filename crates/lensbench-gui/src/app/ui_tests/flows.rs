@@ -21,6 +21,7 @@ mod devices;
 mod figure_bar;
 mod file_menu;
 mod new_fields;
+mod notices;
 mod os_window;
 mod panels;
 mod perf;

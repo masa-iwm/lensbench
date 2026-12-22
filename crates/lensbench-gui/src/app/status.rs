@@ -10,7 +10,8 @@ impl App {
         ui.horizontal(|ui| {
             // 行の全体の幅（右の数値の置き方を前のフレームの左の幅に頼らずに決める）
             let row_w = ui.available_width();
-            let busy = self.c.busy();
+            let pending = self.c.pending_results();
+            let busy = pending > 0;
             self.c.auto_build_toggle(ui);
             let (dot, col) = if busy {
                 ("●", theme::warn(ui.visuals()))
@@ -22,9 +23,10 @@ impl App {
             ui.label(RichText::new(dot).color(col));
             if busy {
                 ui.spinner();
-                ui.label(RichText::new(trf("Computing ({})", &[&self.c.pending()])).color(weak));
+                ui.label(RichText::new(trf("Computing ({})", &[&pending])).color(weak));
             }
             self.c.run_status(ui);
+            self.c.notices_mark(ui);
             let text = if self.c.d.status.text.is_empty() {
                 tr("Ready").to_string()
             } else {

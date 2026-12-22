@@ -36,6 +36,10 @@ pub(super) struct SysCopy {
     pub(super) asked_back: Option<u64>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
+    /// 文書の注意（[`super::notices_ui`]）
+    pub(super) notices: super::notices_ui::Notices,
+    /// 同梱のカタログ（屈折率だけ）から取ったガラスの名前
+    pub(super) builtin_glass: Vec<String>,
 }
 
 /// [`SysCopy::gaps`]

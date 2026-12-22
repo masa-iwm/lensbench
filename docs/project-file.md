@@ -632,7 +632,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`passed_pct`）、部品より先にシステムの開口で切れた割合（`optical_pct`）、追跡が止まった割合（`failed_pct`）、部品ごとに最初に切った割合
   （`first_pct`、光の通る順で最初）を出す。この 4 つの合計は 100 %。部品ごとの、壁に当たった光線の割合（`clipped_pct`、ほかで先に
   切れた光線も数える）も出す。瞳の点ごとの結果も出す（`pupil.px`・`pupil.py` が正規化した瞳の点、各行の `state` が点ごとに 0 = 通る、
-  -1 = 開口、-2 = 止まる、k ≥ 1 = `parts` の k 番目が最初に切った）。`mech_clip` は設定の値。例は `examples/projects/P19_tube_cage.json`（20° の光線はチューブとケージプレートで
+  -1 = 開口、-2 = 止まる、k ≥ 1 = `parts` の k 番目が最初に切った）。光軸を折る部品の出る側と裏の脚は別の行になり、`parts` の
+  `part_of` に文書の部品の名前が付く。`mech_clip` は設定の値。例は `examples/projects/P19_tube_cage.json`（20° の光線はチューブとケージプレートで
   全部切れる）。Python は `System.mech_check()`（CLI の `mech-check` と同じ dict）。GUI の「機構のケラレ」は行が視野・波長の 1 枚の表と、
   視野・波長ごとの瞳の点を通る・どこで切れたかで色分けした図。
 - 枠付きの品: ユーザーカタログの品に `frame`（`mech` と同じ形。z は枠の端から光の進む向き、`holds.seat_z` はガラスの前面の位置）を

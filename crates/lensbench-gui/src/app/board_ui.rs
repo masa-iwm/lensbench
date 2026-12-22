@@ -506,6 +506,10 @@ pub(super) fn card_edit_out(b: &mut BoardUi, areas: &mut Areas) {
     };
     for p in &mut areas.cards {
         if let (true, Kind::Analysis(a)) = (p.id == *id, &mut p.kind) {
+            // 図の見方は解析ごとに違う
+            if a.cmd != new.cmd {
+                a.fig.view = 0;
+            }
             a.cmd = new.cmd.clone();
             a.pin = new.pin;
             a.extra = new.extra.clone();

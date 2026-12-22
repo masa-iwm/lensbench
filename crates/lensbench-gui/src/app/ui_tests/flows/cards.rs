@@ -213,6 +213,11 @@ fn flow_board_card_head() {
     let wave = d.card_id("wavefront");
     d.figure_view("Wavefront Map", "Field 2 (0, 14)");
     assert_eq!(d.card(wave).fig.view, 1);
+    // 解析の種類を替えると、見方は先頭から
+    d.press("Wavefront Map");
+    d.choose("Analysis", 0, "Huygens MTF");
+    assert_eq!(d.card(wave).cmd, "huygens-mtf");
+    assert_eq!(d.card(wave).fig.view, 0);
     // 図の無い解析
     let mut cfg = AnaCfg::new("cardinal");
     cfg.size = CardSize::Large;

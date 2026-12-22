@@ -11,6 +11,8 @@ const BUSY_AFTER: f64 = 0.25;
 #[derive(Default)]
 pub(super) struct AnaRes {
     pub(super) cmd: String,
+    /// 最後に頼んだ解析（誤りのときは cmd が前の結果のもの）
+    pub(super) asked: String,
     /// 結果を出したときの引数（設定を変えただけなら前の結果は出さない）
     pub(super) params: Value,
     pub(super) value: Option<Value>,

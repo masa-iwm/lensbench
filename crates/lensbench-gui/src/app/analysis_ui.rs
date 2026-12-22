@@ -326,6 +326,7 @@ impl Core {
 
     /// 解析の種類の選択: 群に分けた一覧と、打って絞り込む欄（Enter で最初の候補）
     pub(super) fn analysis_picker(ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
+        let was = cfg.cmd.clone();
         let fkey = egui::Id::unique(("ana-filter", id));
         let r = egui::ComboBox::from_id_salt(("cmd", id))
             .selected_text(layout::analysis_label(&cfg.cmd))
@@ -382,6 +383,10 @@ impl Core {
                     ui.weak(tr("No matching analysis"));
                 }
             });
+        if cfg.cmd != was {
+            // 図の見方は解析ごとに違う
+            cfg.fig.view = 0;
+        }
         let r = {
             // 閉じたら絞り込みを忘れる
             if r.inner.is_none() {

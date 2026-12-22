@@ -3188,3 +3188,21 @@ Coating name	コーティング名
 Write	出力
 This document has its own order. Removes it	この文書には独自の並びがあります。それを外します
 This document uses the app default. Gives it an order of its own	この文書はアプリのデフォルトを使っています。この文書だけの並びを作ります
+Notices	注意
+Notice	注意
+Last operation	最後の操作
+Fitted values	合わせた値
+Mechanics	機構部品
+Reading the file	ファイルの読み込み
+Vignetting	ケラレ
+{}: clips up to {} % of the rays of a field	{}: 視野の光線を最大 {} % 切っています
+Computed with model glasses (nd, νd) in place of {}, which is not in the catalogs	カタログに無い {} を、モデルガラス（nd・νd）で代用して計算しています
+{} (click for the list)	{}（クリックで一覧）
+Show the notices	注意の一覧を表示
+{} errors · {} notices	エラー {} 件・注意 {} 件
+No errors or notices	エラーも注意もありません
+Copy the notices	注意の一覧をコピー
+Copy the list as a table (tab-separated)	一覧を表としてコピーします（タブ区切り）
+Level	レベル
+Text	文
+Click to select it	クリックで選択します

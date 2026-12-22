@@ -172,7 +172,7 @@ fn flow_only_the_table_area_has_tabs() {
         .query_all_by_role(egui::accesskit::Role::Tab)
         .filter_map(|n| n.accesskit_node().label())
         .collect();
-    assert_eq!(tabs, ["Lens Data", "States"]);
+    assert_eq!(tabs, ["Lens Data", "States", "Notices"]);
     // 見出しは区画の上の縁から 1 行（図の右端の印が図の区画の上の 24 px に入る）
     let head = crate::app::frame_ui::HEAD;
     let top = d.find("Collapse Settings", None).center().y;

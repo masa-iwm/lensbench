@@ -573,11 +573,17 @@ impl Analysis for MechCheck {
             .map(|(k, m)| {
                 let worst = v.iter().map(|r| pct(r.clipped[k], r.launched)).fold(0.0, f64::max);
                 let first = v.iter().map(|r| pct(r.first[k], r.launched)).fold(0.0, f64::max);
-                json!({
+                let mut row = json!({
                     "name": m.name, "surface": m.surface,
                     "clipped_max_pct": worst, "first_max_pct": first,
                     "bores": m.bores.iter().map(|b| json!({"z0": b.z0, "z1": b.z1, "diameter": 2.0 * b.radius})).collect::<Vec<_>>(),
-                })
+                });
+                // 展開した枝（出る側・裏の脚）は、文書の部品の名前も
+                let of = lensbench_core::mech::owner(&s.mechanics, k);
+                if of != m.name {
+                    row["part_of"] = json!(of);
+                }
+                row
             })
             .collect();
         let rows: Vec<Value> = v

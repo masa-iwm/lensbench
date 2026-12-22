@@ -255,6 +255,9 @@ fn fit_overlap_and_cage() {
     assert!(kinds(&s).is_empty());
     let s = fit_system(&[tube(5.0, 32.0, 40.0), tube(5.0, 20.0, 30.0)].join(","));
     assert!(kinds(&s).is_empty());
+    // 離れた筒と、その先で重なる 2 本
+    let far = [5.0, 60.0, 68.0].map(|z| tube(z, 20.0, 30.0)).join(",");
+    assert_eq!(kinds(&fit_system(&far)), vec![("overlap", 1, Some(2), 0.0)]);
     // 横にずらした筒は重ならない
     let s = fit_system(&format!(
         "{},{}",

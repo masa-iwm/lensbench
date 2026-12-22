@@ -71,6 +71,7 @@ mod finish_ui;
 mod follow;
 mod glass_ask;
 mod lens_data_ui;
+mod notices_ui;
 mod perf_probe;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_results_ui;
@@ -703,6 +704,7 @@ impl Core {
             return;
         }
         let c = self.ana_conds(cfg);
+        self.d.results.entry(id).or_default().asked = cfg.cmd.clone();
         match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
@@ -882,6 +884,7 @@ impl Core {
             Kind::RunTable(t) => self.run_table_ui(ui, *t),
             Kind::Definitions => self.definitions_ui(ui),
             Kind::ReportOrder => self.report_order_ui(ui),
+            Kind::Notices => self.notices_ui(ui),
             Kind::Glasses => self.glasses_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }
@@ -915,6 +918,7 @@ impl Core {
                 r.typed = None;
                 r.prev_typed = None;
             }
+            self.d.sys.notices = Default::default();
         }
         // 別の系なら階層・選択も戻す（組合せの作り直しは同じ系）
         // （写しを持つ別の窓の選択は、元のタブから届いたもの）

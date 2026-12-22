@@ -130,6 +130,7 @@ impl App {
         self.c.send_undo();
         self.c.follow_serve();
         self.c.auto_build();
+        self.c.notices_tick();
         self.sync_stray(ctx);
         self.nsc_request(ctx);
         self.bs_at_request(ctx);
@@ -155,6 +156,8 @@ impl App {
             } else if d.tag == Tag::FitCheck {
                 // 系が変わって捨てた: 窓が開いていれば次の描画で頼み直す
                 self.c.d.p.sys_tables.waves.check_rev = None;
+            } else if d.tag == Tag::Notices {
+                self.c.d.sys.notices.skipped();
             } else if d.tag == Tag::Coatings {
                 // 「システムの表のコーティングを写す」の一覧を待っている間に系が変わって捨てた: 頼み直す（待ちの印が残らない）
                 let t = &mut self.c.d.p.sys_tables;

@@ -576,6 +576,19 @@ impl Core {
         }
     }
 
+    /// ブロック id を選ぶ: システムの検出器はシステムの設定に、今の経路の外の要素は通る光束・状態に替えて
+    pub(super) fn show_block(&mut self, id: &str) {
+        let main = |b: &lensbench_project::Block| matches!(b, lensbench_project::Block::Detector(d) if d.id == id);
+        if self.d.doc.truth_ref().blocks.last().is_some_and(main) {
+            self.msgs.push(Msg::SystemSettings);
+        } else if self.d.doc.view().ids().iter().any(|i| i == id) {
+            self.choose(Pick::Element(id.to_string()));
+            self.msgs.push(Msg::FocusKind(Kind::Settings));
+        } else {
+            self.reach_element(id);
+        }
+    }
+
     /// 今の経路の外の要素を、通る光束・状態に替えて選ぶ
     fn reach_element(&mut self, id: &str) {
         let p = self.d.doc.truth_ref();

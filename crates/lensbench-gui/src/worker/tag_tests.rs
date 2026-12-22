@@ -61,6 +61,7 @@ fn every_tag_method_is_answered() {
         Tag::SourceAperture,
         Tag::FitCamera,
         Tag::FitCheck,
+        Tag::Notices,
     ];
     for t in &tags {
         let m = t.method().unwrap();
@@ -72,10 +73,12 @@ fn every_tag_method_is_answered() {
     assert_eq!(Tag::Refresh.method(), None);
 }
 
-/// 合わせた値の確かめは画面が自分で頼む要求で、値の送信（core の列）を待たせない（系が変われば捨てる）
+/// 合わせた値の確かめと注意の一覧は画面が自分で頼む要求で、値の送信（core の列）を待たせない（系が変われば捨てる）
 #[test]
 fn fit_check_does_not_hold_the_core_queue() {
-    assert!(Tag::FitCheck.quiet() && Tag::FitCheck.skippable());
+    for t in [Tag::FitCheck, Tag::Notices] {
+        assert!(t.quiet() && t.skippable(), "{t:?}");
+    }
 }
 
 /// 実行の種類と計算の印は 1 対 1 で、カードの解析は実行のパネルの計算と取り違えない（Web 版の停止と進みはこの印で見分ける）
