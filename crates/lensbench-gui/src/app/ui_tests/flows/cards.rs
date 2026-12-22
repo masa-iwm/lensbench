@@ -359,6 +359,94 @@ fn flow_board_keep_follows_the_built_state() {
     );
 }
 
+/// 自分の系だけを変えたとき、変わっていない控えは計算し直さず手元の結果で重ねる。横軸（MTF の周波数）が変わったときは、
+/// 値を変えるのが止まってから今の横軸で計算し直す
+#[test]
+fn flow_board_keep_reuses_its_result() {
+    let mut d = Drive::new("keep reuse", open(A0));
+    d.keep_as("start");
+    let gen = |d: &Drive, cmd: &str| {
+        let r = &d.app().c.d.results[&d.card_id(cmd)];
+        (r.gen, r.cmp.as_ref().map(|c| c.gen))
+    };
+    d.compared("spot");
+    d.compared("mtf");
+    let before = gen(&d, "spot");
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        p.aperture.value *= 0.7;
+    });
+    // 今の周波数のどれにも、相手の同じ周波数の点がある
+    let on_axis = |mine: &Value, theirs: &Value| {
+        let f = |v: &Value| -> Vec<f64> {
+            serde_json::from_value(v["mtf"][1]["freqs"].clone()).unwrap()
+        };
+        let (a, b) = (f(mine), f(theirs));
+        let near = lensbench_analysis::compare::NEAR * a.last().unwrap();
+        (a.iter()).all(|x| b.iter().any(|y| (x - y).abs() <= near))
+    };
+    let t0 = Instant::now();
+    loop {
+        d.compared("spot");
+        let (mine, theirs) = d.compared("mtf");
+        let moved = gen(&d, "spot").0 != before.0;
+        if moved && mine != theirs && on_axis(&mine, &theirs) {
+            break;
+        }
+        let late = t0.elapsed() > Duration::from_secs(30);
+        assert!(!late, "the kept MTF is not on the axis of the document");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(gen(&d, "spot").1, before.1, "the kept spot ran again");
+}
+
+/// 横軸を合わせる計算（重い）は、値を変えた直後には頼まない。頼んで待つ間に自分の結果が変わっても、届いてすぐ次を頼まない
+#[test]
+fn flow_board_keep_waits_to_align() {
+    let mut d = Drive::new("keep wait", open(A0));
+    d.keep_as("start");
+    d.compared("mtf");
+    d.settle_rest();
+    let id = d.card_id("mtf");
+    let step_until = |d: &mut Drive, what: &str, f: &dyn Fn(&AnaRes) -> bool| {
+        let t0 = Instant::now();
+        while !f(&d.app().c.d.results[&id]) {
+            assert!(t0.elapsed() < Duration::from_secs(30), "no {what}");
+            d.h.step();
+        }
+    };
+    let gens = |d: &Drive| {
+        let r = &d.app().c.d.results[&id];
+        (r.gen, r.cmp.as_ref().unwrap().gen)
+    };
+    let before = gens(&d);
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        p.aperture.value *= 0.7;
+    });
+    step_until(&mut d, "new result", &|r| {
+        r.gen != before.0 && r.inflight == 0
+    });
+    let c = d.app().c.d.results[&id].cmp.as_ref().unwrap();
+    assert!(!c.inflight, "aligned at once");
+    assert_eq!(c.gen, before.1);
+    // 止まったので頼んだ: 待つ間に自分の結果が（横軸も）変わったことにする
+    step_until(&mut d, "request on the new axis", &|r| {
+        r.cmp.as_ref().is_some_and(|c| c.inflight)
+    });
+    let r = d.h.state_mut().c.d.results.get_mut(&id).unwrap();
+    let asked = r.gen;
+    r.gen += 1;
+    for m in r.value.as_mut().unwrap()["mtf"].as_array_mut().unwrap() {
+        for x in m["freqs"].as_array_mut().unwrap() {
+            *x = json!(x.as_f64().unwrap() * 1.1);
+        }
+    }
+    step_until(&mut d, "reply", &|r| {
+        r.cmp.as_ref().is_some_and(|c| !c.inflight)
+    });
+    let c = d.app().c.d.results[&id].cmp.as_ref().unwrap();
+    assert_eq!(c.extra.as_ref().unwrap().0, asked, "aligned again at once");
+}
+
 /// 控えの既定の名前は、途中の控えを消した後も残っている控えと重ならない
 #[test]
 fn flow_board_keep_names_do_not_collide() {

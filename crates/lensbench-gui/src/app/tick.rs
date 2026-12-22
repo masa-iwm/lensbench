@@ -150,7 +150,7 @@ impl App {
                 }
             }
         }
-        self.sync_compares();
+        self.sync_compares(ctx);
         // 系が変わって捨てた解析: 自動のパネルは系の変更のあとにまとめて回し直すので、自動でないパネル
         // （頼まれて回していたもの）だけ新しい系で頼み直す
         if !redo.is_empty() {

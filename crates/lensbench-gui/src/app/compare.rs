@@ -6,6 +6,9 @@ use super::*;
 use crate::worker::Answer;
 use lensbench_docedit::board::Compare;
 
+/// 自分の結果がこの間変わらなければ、相手を今の横軸で計算し直す（値を続けて変えている間は頼まない）
+const ALIGN_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// 比べる相手の結果
 #[derive(Default)]
 pub(super) struct CmpRes {
@@ -18,6 +21,10 @@ pub(super) struct CmpRes {
     pub gen: u64,
     /// 頼んだときの（相手の系の世代、自分の結果の世代）。同じなら頼み直さない
     pub key: Option<(u64, u64)>,
+    /// value を計算した（相手の系の世代、解析の引数。横軸を合わせる extra は除く）。同じなら value を使い回せる
+    pub made: Option<(u64, Value)>,
+    /// 横軸を合わせて頼み直すのを待っている（自分の結果の世代、待ち始めた時刻）
+    pub quiet: Option<(u64, web_time::Instant)>,
     /// 返事を待っている
     pub inflight: bool,
     /// 頼んだときの相手の系の波長・視野（相手の図の色・名前と、視野・波長が違うかの注意に）
@@ -75,16 +82,19 @@ impl Core {
         if d.skipped {
             // 相手の系が変わって捨てた: 次のフレームで頼み直す
             c.key = None;
+            c.made = None;
             return;
         }
         let typed = d.take_typed();
         match d.replies.into_iter().next().map(|r| r.result) {
             Some(Ok((v, _))) => {
-                // 横軸（周波数など）が今の結果と違えば、今の横軸で頼み直す（差を同じ点どうしで。1 度だけ）
+                // 横軸（周波数など）が今の結果と違えば、今の横軸で頼み直す（差を同じ点どうしで。1 度だけ）。待つ間に
+                // 自分の結果が変わっていたら（値を続けて変えている）、止まるのを待つ道（[`App::sync_compares`]）に任せる
+                let same = c.key.is_some_and(|k| k.1 == gen);
                 let def = lensbench_engine::analyses().get(&cmd).cloned();
                 let extra = match (&mine, def, given.as_object()) {
                     (Some(m), Some(def), Some(g))
-                        if c.extra.as_ref().is_none_or(|e| e.0 != gen) =>
+                        if same && c.extra.as_ref().is_none_or(|e| e.0 != gen) =>
                     {
                         lensbench_analysis::compare::align_params(m, &v, def.axes(), g)
                     }
@@ -216,7 +226,7 @@ impl App {
 
     /// 今の文書の解析を比べる相手でも計算する: 届いた返事を受け取り、相手の系か自分の結果が変われば相手の文書で
     /// 同じ引数の解析を頼む（自動でないパネルは自分の結果が変わったときだけ）
-    pub(super) fn sync_compares(&mut self) {
+    pub(super) fn sync_compares(&mut self, ctx: &egui::Context) {
         let me = self.c.d.id;
         let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.c.cmp_box)
             .into_iter()
@@ -250,6 +260,7 @@ impl App {
         else {
             return;
         };
+        let mut later = false;
         for (id, cfg) in self.analyses() {
             let Some(r) = self.c.d.results.get_mut(&id) else {
                 continue;
@@ -276,7 +287,39 @@ impl App {
             if c.key == Some(want) {
                 continue;
             }
+            // 相手も引数も同じで、変わったのは自分の結果だけなら、相手の結果は手元のもののまま。横軸が今の結果と
+            // 違うときだけ、今の横軸で頼み直す（点が多く重いので、自分の結果が [`ALIGN_WAIT`] の間変わらなくなってから。
+            // それまでの差は補間で）
+            let made = (want.0, params);
+            // 届いた返事の横軸が違って、すぐ頼み直すところ（[`Core::took_compare`]）
+            let again = c.extra.as_ref().is_some_and(|e| e.0 == gen);
+            if let (Some(theirs), false, true) = (&c.value, again, c.made.as_ref() == Some(&made)) {
+                let since = c.quiet.filter(|q| q.0 == gen).map(|q| q.1);
+                if since.is_some_and(|t| t.elapsed() < ALIGN_WAIT) {
+                    later = true;
+                    continue;
+                }
+                let def = lensbench_engine::analyses().get(&r.cmd).cloned();
+                let extra = match (&r.value, def, made.1.as_object()) {
+                    (Some(m), Some(def), Some(g)) => {
+                        lensbench_analysis::compare::align_params(m, theirs, def.axes(), g)
+                    }
+                    _ => None,
+                };
+                let Some(x) = extra else {
+                    c.key = Some(want);
+                    continue;
+                };
+                if since.is_none() {
+                    c.quiet = Some((gen, web_time::Instant::now()));
+                    later = true;
+                    continue;
+                }
+                c.extra = Some((gen, x));
+            }
             c.key = Some(want);
+            let params = made.1.clone();
+            c.made = Some(made);
             c.inflight = true;
             // 横軸を今の結果に合わせる引数（自分の結果が同じ世代のとき）
             let params = match (&c.extra, params) {
@@ -294,6 +337,9 @@ impl App {
             // 作用の列はアプリで 1 つ（当てるのは今の文書）なので、相手の順番待ちへ直に渡す
             self.c
                 .with_doc(o, |c| c.d.worker.send(Tag::Compare(id, me), call));
+        }
+        if later {
+            ctx.request_repaint_after(ALIGN_WAIT);
         }
     }
 }
