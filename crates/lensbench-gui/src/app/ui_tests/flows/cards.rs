@@ -63,7 +63,7 @@ fn flow_board_arrange_cards() {
     let ses = ron::to_string(&d.app().c.doc_session()).expect("session");
     let back: crate::app::Session = ron::from_str(&ses).expect("session");
     let kept: Vec<CardSize> = back
-        .lay
+        .arrange
         .expect("layout")
         .areas
         .cards

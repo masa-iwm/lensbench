@@ -37,12 +37,6 @@ pub(crate) struct ZoomPanel {
     pub rings: usize,
     pub iters: usize,
     pub tol: f64,
-    #[serde(skip)]
-    pub running: bool,
-    #[serde(skip)]
-    pub result: Option<std::sync::Arc<ZoomView>>,
-    #[serde(skip)]
-    pub error: Option<String>,
     /// 状態・変数の表の選択と書き換え中の文字
     #[serde(skip)]
     pub states_sheet: SheetState,
@@ -64,9 +58,6 @@ impl Default for ZoomPanel {
             rings: d.rings,
             iters: d.iters,
             tol: d.tol,
-            running: false,
-            result: None,
-            error: None,
             states_sheet: SheetState::default(),
             vars_sheet: SheetState::default(),
         }
@@ -113,14 +104,23 @@ impl ZoomPanel {
         }
     }
 
-    /// 写した設定（[`ZoomPanel`] の serde の形）を当てる。走り・結果・表の選択は残す。読めなければ何もしない
+    /// ファイルに保存する形（プロジェクトの `design.zoom` と同じ）
+    pub(crate) fn saved_json(&self) -> Value {
+        serde_json::to_value(self.saved_form()).unwrap_or_default()
+    }
+
+    /// 保存したファイル（[`ZoomPanel::saved_json`] の形）から
+    pub(crate) fn set_saved(&mut self, v: &Value) -> Result<(), String> {
+        serde_json::from_value::<ZoomSaved>(v.clone()).map_err(|e| e.to_string())?;
+        self.restore(v);
+        Ok(())
+    }
+
+    /// 写した設定（[`ZoomPanel`] の serde の形）を当てる。表の選択は残す。読めなければ何もしない
     pub(crate) fn set_copy(&mut self, v: &Value) {
         let Ok(mut n) = serde_json::from_value::<ZoomPanel>(v.clone()) else {
             return;
         };
-        n.running = self.running;
-        n.result = self.result.take();
-        n.error = self.error.take();
         n.states_sheet = std::mem::take(&mut self.states_sheet);
         n.vars_sheet = std::mem::take(&mut self.vars_sheet);
         *self = n;
@@ -142,47 +142,16 @@ impl ZoomPanel {
     }
 }
 
-/// パネルを描く。走らせるなら params を返す。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
-pub(crate) fn ui(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp::Sys) -> Option<Value> {
-    let mut run = None;
+/// 設定の欄を描く。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
+pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp::Sys) {
     let weak = theme::weak_text(ui.visuals());
-    egui::ScrollArea::vertical()
-        .id_salt("zoom_scroll")
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if p.running {
-                    ui.spinner();
-                    ui.label(tr("Solving…"));
-                } else if ui
-                    .button(RichText::new(tr("Solve track")).strong())
-                    .clicked()
-                {
-                    match p.params(cands) {
-                        Ok(v) => {
-                            p.error = None;
-                            run = Some(v);
-                        }
-                        Err(e) => p.error = Some(e),
-                    }
-                }
-            });
-            if let Some(e) = &p.error {
-                ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
-            }
-            if let Some(r) = &p.result {
-                section(ui, "zoom_result_sec", tr("Result"), |ui| {
-                    result_ui(ui, r, weak)
-                });
-            }
-            section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
-                states_ui(ui, p, cands, weak)
-            });
-            section(ui, "zoom_vars_sec", tr("Parameters to solve"), |ui| {
-                vars_ui(ui, p, sys, weak)
-            });
-            section(ui, "zoom_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
-        });
-    run
+    section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
+        states_ui(ui, p, cands, weak)
+    });
+    section(ui, "zoom_vars_sec", tr("Parameters to solve"), |ui| {
+        vars_ui(ui, p, sys, weak)
+    });
+    section(ui, "zoom_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
 }
 
 /// 解く状態の表（使う・状態・目標）。行は選べる状態で決まる（足す・消すはしない）
@@ -413,7 +382,9 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
     );
 }
 
-fn result_ui(ui: &mut Ui, r: &ZoomView, weak: egui::Color32) {
+/// 結果を描く
+pub(crate) fn result_ui(ui: &mut Ui, r: &ZoomView) {
+    let weak = theme::weak_text(ui.visuals());
     let q = r.quantity.as_str();
     let f = |v: Option<f64>| v.filter(|x| x.is_finite()).map_or("—".into(), fmt_num);
     let key = |pt: &ZoomPoint, k: &str| pt.extra.get(k).and_then(Value::as_f64);
@@ -500,7 +471,6 @@ mod tests {
             },
         );
         p.pmag = true;
-        p.result = Some(std::sync::Arc::new(ZoomView::default()));
         let v = p.saved().unwrap();
         let mut q = ZoomPanel::default();
         q.restore(&v);
@@ -508,7 +478,6 @@ mod tests {
             (q.vars.clone(), q.states.clone(), q.pmag),
             (p.vars, p.states, true)
         );
-        assert!(q.result.is_none());
     }
 
     #[test]

@@ -1,0 +1,896 @@
+//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差）: どれも同じ 5 段（設定・実行・進み・結果・文書に反映か
+//! 戻す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
+//!
+//! - 1 回の実行（[`Run`]）は、回したときの設定（serve の params）、始めたときの文書（[`Base`]）、進みの状態、結果の要点
+//!   （[`Summary`]）、文書に反映した印（[`Applied`]）を持つ。結果そのものは画面の側の型 `R` で持つ
+//! - 反映は 1 回の操作で、前と後の文書を覚える。戻すのは反映で変わった所だけ（[`Runs::revert_ops`]）で、反映の後に
+//!   変えたほかの所は残る。同じ所を変えていれば断る
+//! - 履歴は文書を開いている間だけ持ち（保存しない）、古いものから捨てる（[`KEEP`] 回まで）
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use lensbench_project::doc_ops::{self, DocOp};
+use lensbench_project::Project;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::gui_view::GuiView;
+use crate::i18n::{n_, tr, trf};
+use crate::undo_part::undo_part;
+
+/// 履歴に残す実行の数（反映したままの実行はこれを超えても残す）
+pub const KEEP: usize = 30;
+
+/// 実行の種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Optimize,
+    Swap,
+    Zoom,
+    Tolerance,
+}
+
+impl RunKind {
+    /// 画面に並べる順
+    pub const ALL: [RunKind; 4] = [
+        RunKind::Optimize,
+        RunKind::Swap,
+        RunKind::Zoom,
+        RunKind::Tolerance,
+    ];
+
+    /// serve の要求の名前（CLI のサブコマンドと同じ）
+    pub fn name(self) -> &'static str {
+        match self {
+            RunKind::Optimize => "optimize",
+            RunKind::Swap => "swap",
+            RunKind::Zoom => "zoom",
+            RunKind::Tolerance => "tolerance",
+        }
+    }
+
+    /// 画面の名前（訳の鍵）
+    pub fn label(self) -> &'static str {
+        match self {
+            RunKind::Optimize => n_("Optimize"),
+            RunKind::Swap => n_("Swap search"),
+            RunKind::Zoom => n_("Zoom track"),
+            RunKind::Tolerance => n_("Tolerance"),
+        }
+    }
+
+    /// 途中で止められるか（止めるとそこまでの結果が返る）
+    pub fn stoppable(self) -> bool {
+        self != RunKind::Zoom
+    }
+
+    /// 結果を文書に反映できるか
+    pub fn applicable(self) -> bool {
+        matches!(self, RunKind::Optimize | RunKind::Swap)
+    }
+}
+
+/// 実行の状態
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    Running,
+    Done,
+    /// 途中で止めた（そこまでの結果がある）
+    Stopped,
+    /// 誤り（結果は無い）
+    Failed(String),
+}
+
+/// 進み具合
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Progress {
+    pub done: usize,
+    /// 全体の数（分からなければ None: 最適化の反復は収束で終わる）
+    pub total: Option<usize>,
+    /// 評価関数のこれまでの値（最適化だけ。始めの値を含む）
+    pub history: Vec<f64>,
+}
+
+impl Progress {
+    /// 計算の側の進み具合の値 v（最適化は評価関数の履歴、ほかは [終えた数, 全体の数]）を読む。params は回した設定。
+    /// まだ知らせが無ければ None
+    pub fn read(kind: RunKind, v: &Value, params: &Value) -> Option<Progress> {
+        let a = v.as_array()?;
+        if kind == RunKind::Optimize {
+            let history: Vec<f64> = a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect();
+            // 大域の探索は始点が終わるたびに 1 つ増える（Hammer・反復は終わりの数が決まっていない）
+            let starts = params["starts"].as_u64().filter(|n| *n >= 2);
+            return Some(Progress {
+                done: history.len().saturating_sub(1),
+                total: starts
+                    .filter(|_| !hammer(params))
+                    .and_then(|n| usize::try_from(n).ok()),
+                history,
+            });
+        }
+        let n = |i: usize| Some(a.get(i)?.as_u64()? as usize);
+        Some(Progress {
+            done: n(0)?,
+            total: n(1),
+            history: Vec::new(),
+        })
+    }
+
+    /// 全体に対する割合（全体が分からない・まだ数えていなければ None）
+    pub fn fraction(&self) -> Option<f64> {
+        let n = self.total.filter(|n| *n > 0)?;
+        Some((self.done as f64 / n as f64).min(1.0))
+    }
+
+    /// 1 行の文
+    pub fn text(&self, kind: RunKind, params: &Value) -> String {
+        let done = &self.done;
+        match (kind, self.total) {
+            (RunKind::Optimize, total) => {
+                let m = match self.history.last() {
+                    Some(m) => format!("{m:.6e}"),
+                    None => "—".into(),
+                };
+                match total {
+                    Some(n) => trf("Start {} of {}: best merit {}", &[done, &n, &m]),
+                    None if hammer(params) => trf("Hammer trial {}: best merit {}", &[done, &m]),
+                    None => trf("Iteration {}: merit {}", &[done, &m]),
+                }
+            }
+            (RunKind::Swap, Some(n)) => trf("Set {}/{}", &[done, &n]),
+            (_, Some(n)) => format!("{done} / {n}"),
+            (_, None) => done.to_string(),
+        }
+    }
+}
+
+fn hammer(params: &Value) -> bool {
+    !matches!(params["hammer"], Value::Null | Value::Bool(false))
+}
+
+/// 設定 params で回す計算の量の見込みの 1 行（分からなければ空）
+pub fn plan_text(kind: RunKind, params: &Value) -> String {
+    let len = |k: &str| list(&params[k]).len();
+    let n = |k: &str| params[k].as_u64();
+    match kind {
+        RunKind::Optimize => {
+            let mut t = match n("iters") {
+                Some(i) => trf("{} variables, up to {} iterations", &[&len("vars"), &i]),
+                None => trf("{} variables", &[&len("vars")]),
+            };
+            if let Some(s) = n("starts").filter(|s| *s >= 2) {
+                t = format!("{t} × {}", trf("{} start points", &[&s]));
+            }
+            t
+        }
+        RunKind::Swap => trf("{} lenses to swap", &[&len("slots")]),
+        RunKind::Zoom => trf(
+            "{} states, {} parameters to solve",
+            &[&len("configs"), &len("vars")],
+        ),
+        RunKind::Tolerance => match n("trials") {
+            Some(k) => trf("{} trials", &[&k]),
+            None => String::new(),
+        },
+    }
+}
+
+/// 結果の要点（履歴の行と比べる表に出す）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Summary {
+    /// 要の数（訳の鍵の名前、値、単位）。先頭が一番大事な数
+    pub metrics: Vec<(String, f64, String)>,
+    /// 求めた値（パラメータの名前と、数か材料の名前）
+    pub values: Vec<(String, Value)>,
+}
+
+/// 要の数の名前
+const METRICS: &[&str] = &[
+    n_("Merit"),
+    n_("Merit before"),
+    n_("Iterations"),
+    n_("Best merit"),
+    n_("Sets evaluated"),
+    n_("Sets"),
+    n_("Mean merit"),
+    n_("Std. dev."),
+    n_("Nominal merit"),
+    n_("Trials"),
+    n_("Failed"),
+    n_("Worst image merit"),
+    n_("Points"),
+];
+
+/// 要の数の名前 key の今の言語の文字列（知らない名前はそのまま）
+pub fn metric_label(key: &str) -> String {
+    match METRICS.iter().find(|m| **m == key) {
+        Some(m) => tr(m).to_string(),
+        None => key.to_string(),
+    }
+}
+
+impl Summary {
+    /// 結果の JSON（serve の返事と同じ形）から作る。unit は評価関数の倍率と単位
+    pub fn of(kind: RunKind, r: &Value, unit: (f64, &str)) -> Summary {
+        let mut s = Summary::default();
+        let merit = |v: &Value| v.as_f64().map(|x| x * unit.0);
+        match kind {
+            RunKind::Optimize => {
+                s.put("Merit", merit(&r["merit"]), unit.1);
+                let names = r["names"].as_array().map_or(&[][..], Vec::as_slice);
+                // 評価だけ（変数なし）なら前の値は同じ
+                if !names.is_empty() {
+                    s.put("Merit before", merit(&r["merit0"]), unit.1);
+                    s.put("Iterations", r["iterations"].as_f64(), "");
+                }
+                for (i, n) in names.iter().enumerate() {
+                    s.values.push((text(n), r["x"][i].clone()));
+                }
+                for m in list(&r["glass"]["materials"]) {
+                    s.values
+                        .push((trf("Surface {} material", &[&m[0]]), m[1].clone()));
+                }
+            }
+            RunKind::Swap => {
+                if let Some(best) = r["results"].get(0) {
+                    s.put("Best merit", merit(&best["merit"]), unit.1);
+                    let lenses: Vec<String> = list(&best["lenses"])
+                        .iter()
+                        .map(|l| {
+                            let two = &l["second"];
+                            let rev = if l["reversed"] == true { " ↔" } else { "" };
+                            let sep = if two.is_object() { " + " } else { "" };
+                            format!("{}{rev}{sep}{}", text(&l["part"]), text(&two["part"]))
+                        })
+                        .collect();
+                    for (i, l) in lenses.into_iter().enumerate() {
+                        s.values
+                            .push((trf("Lens {}", &[&(i + 1)]), Value::String(l)));
+                    }
+                    for v in list(&best["vars"]) {
+                        let name = match v["state"].as_str() {
+                            Some(st) => format!("{} ({st})", text(&v["name"])),
+                            None => text(&v["name"]),
+                        };
+                        s.values.push((name, v["x"].clone()));
+                    }
+                }
+                s.put("Sets", r["count"].as_f64(), "");
+                s.put("Sets evaluated", r["done"].as_f64(), "");
+                s.put("Failed", r["failed"].as_f64(), "");
+            }
+            RunKind::Zoom => {
+                let path = list(&r["path"]);
+                let worst = path
+                    .iter()
+                    .filter_map(|p| p["merit"].as_f64())
+                    .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x))));
+                s.put("Worst image merit", worst, "");
+                s.put("Points", Some(path.len() as f64), "");
+                let bad = path.iter().filter(|p| p["error"].is_string()).count();
+                s.put("Failed", Some(bad as f64), "");
+                for p in path.iter().filter(|p| p["state"].is_string()) {
+                    for v in list(&r["vars"]) {
+                        let v = text(v);
+                        s.values
+                            .push((format!("{v} ({})", text(&p["state"])), p[&v].clone()));
+                    }
+                }
+            }
+            RunKind::Tolerance => {
+                s.put("Mean merit", merit(&r["merit"]["mean"]), unit.1);
+                s.put("Std. dev.", merit(&r["merit"]["std"]), unit.1);
+                for p in list(&r["merit"]["percentiles"]) {
+                    if let (Some(q), Some(x)) = (p[0].as_f64(), merit(&p[1])) {
+                        s.metrics.push((format!("{q} %"), x, unit.1.into()));
+                    }
+                }
+                s.put("Nominal merit", merit(&r["nominal"]["merit"]), unit.1);
+                s.put("Trials", r["trials"].as_f64(), "");
+                s.put("Failed", r["failed"].as_f64(), "");
+                // 感度の悪い順（評価関数の変化の大きい方）
+                for x in list(&r["sensitivity"]) {
+                    let w = x["worst"].as_f64().map(|w| w * unit.0);
+                    s.values
+                        .push((text(&x["label"]), w.map_or(Value::Null, Value::from)));
+                }
+            }
+        }
+        s
+    }
+
+    fn put(&mut self, key: &'static str, v: Option<f64>, unit: &str) {
+        debug_assert!(METRICS.contains(&key), "{key}");
+        if let Some(x) = v {
+            self.metrics.push((key.into(), x, unit.into()));
+        }
+    }
+}
+
+fn list(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        v => v.to_string(),
+    }
+}
+
+/// 実行を始めたときの文書（結果の変数は、この文書のこの状態・光束の系の値）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Base {
+    truth: Project,
+    state: Option<String>,
+    beam: Option<String>,
+}
+
+impl Base {
+    pub fn of(truth: &Project, view: &GuiView) -> Base {
+        Base {
+            truth: truth.clone(),
+            state: view.state.clone(),
+            beam: view.beam.clone(),
+        }
+    }
+
+    /// 今の文書と見え方が、始めたときと同じ系か
+    pub fn is(&self, truth: &Project, view: &GuiView) -> bool {
+        self.state == view.state && self.beam == view.beam && self.same_system(truth)
+    }
+
+    /// 今の文書が、始めたときと同じ系か（見ている状態・光束によらない結果に）
+    pub fn same_system(&self, truth: &Project) -> bool {
+        self.truth == *truth || self.only_named(truth)
+    }
+
+    /// 違いが空気に id を付けたことだけか（変数に選んだ空気には、回し始めた後のフレームで名前が付くことがある。
+    /// 系は変わらない）
+    fn only_named(&self, truth: &Project) -> bool {
+        /// a の空気の id が空の所だけ b と違ってよい
+        fn same(a: &Value, b: &Value) -> bool {
+            match (a, b) {
+                (Value::Object(x), Value::Object(y)) => {
+                    let air = x.get("type").is_some_and(|t| t == "air");
+                    let free = |k: &str| {
+                        let id = x.get("id").and_then(Value::as_str);
+                        air && k == "id" && id.is_none_or(str::is_empty)
+                    };
+                    x.keys().all(|k| free(k) || y.contains_key(k))
+                        && (y.iter()).all(|(k, v)| free(k) || x.get(k).is_some_and(|w| same(w, v)))
+                }
+                (Value::Array(x), Value::Array(y)) => {
+                    x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
+                }
+                _ => a == b,
+            }
+        }
+        match (
+            serde_json::to_value(&self.truth),
+            serde_json::to_value(truth),
+        ) {
+            (Ok(a), Ok(b)) => same(&a, &b),
+            _ => false,
+        }
+    }
+}
+
+/// 結果を文書に反映した印
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Applied {
+    /// 入れた結果の行（差し替え探索の組。ほかは None）
+    pub row: Option<usize>,
+    /// 反映した順（大きいほど後）
+    order: u64,
+    /// 反映の前と後の文書（別の窓の写しには入れない）。後は、返事を待って当たる値が入るまで None
+    #[serde(skip)]
+    before: Option<Arc<Project>>,
+    #[serde(skip)]
+    after: Option<Arc<Project>>,
+}
+
+/// 1 回の実行。結果は画面の側の型 R で持つ（写しには入れない）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(bound = "R: Default")]
+pub struct Run<R> {
+    /// 履歴の番号（1 から。文書の中で重ならない）
+    pub id: u64,
+    pub kind: RunKind,
+    /// 回した設定（serve の params。差し替え探索はプロジェクトを除く）
+    pub params: Value,
+    /// 確かめだけ（最適化の「評価」・差し替え探索の「組を数える」）。次の実行を始めると履歴から消える
+    pub check: bool,
+    pub state: RunState,
+    /// かかった時間 [s]
+    pub secs: Option<f64>,
+    pub summary: Summary,
+    pub applied: Option<Applied>,
+    /// 反映・戻すを断った理由（次にできたら消す）
+    pub note: Option<String>,
+    #[serde(skip)]
+    pub base: Option<Arc<Base>>,
+    #[serde(skip)]
+    pub result: R,
+}
+
+impl<R> Run<R> {
+    pub fn running(&self) -> bool {
+        self.state == RunState::Running
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        match &self.state {
+            RunState::Failed(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+/// 比べる表の 1 行（名前、1 つ目の値、2 つ目の値。片方に無い行は None）
+pub type Pair = (String, Option<Value>, Option<Value>);
+
+/// 2 つの実行を比べた表
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Comparison {
+    pub metrics: Vec<Pair>,
+    pub values: Vec<Pair>,
+    /// 違う設定だけ（params の中の道と値）
+    pub settings: Vec<Pair>,
+}
+
+/// a の並びに b にだけある名前を続けた、名前ごとの組
+fn pairs(a: Vec<(String, Value)>, b: Vec<(String, Value)>) -> Vec<Pair> {
+    let mut b: Vec<(String, Option<Value>)> = b.into_iter().map(|(n, v)| (n, Some(v))).collect();
+    let mut out: Vec<Pair> = a
+        .into_iter()
+        .map(|(n, v)| {
+            let w = b
+                .iter_mut()
+                .find(|(m, w)| *m == n && w.is_some())
+                .and_then(|(_, w)| w.take());
+            (n, Some(v), w)
+        })
+        .collect();
+    out.extend(
+        b.into_iter()
+            .filter(|(_, v)| v.is_some())
+            .map(|(n, v)| (n, None, v)),
+    );
+    out
+}
+
+/// JSON の葉を道（`terms[0].weight`）と値に並べる
+fn leaves(at: &str, v: &Value, out: &mut Vec<(String, Value)>) {
+    match v {
+        Value::Object(m) if !m.is_empty() => {
+            for (k, x) in m {
+                let p = if at.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{at}.{k}")
+                };
+                leaves(&p, x, out);
+            }
+        }
+        Value::Array(a) if a.iter().any(|x| x.is_object() || x.is_array()) => {
+            for (i, x) in a.iter().enumerate() {
+                leaves(&format!("{at}[{i}]"), x, out);
+            }
+        }
+        x => out.push((at.to_string(), x.clone())),
+    }
+}
+
+/// 2 つの実行の要点と設定を比べる
+pub fn compare<R>(a: &Run<R>, b: &Run<R>) -> Comparison {
+    let metrics = |r: &Run<R>| {
+        r.summary
+            .metrics
+            .iter()
+            .map(|(n, x, u)| {
+                let n = metric_label(n);
+                let n = if u.is_empty() {
+                    n
+                } else {
+                    format!("{n} [{u}]")
+                };
+                (n, Value::from(*x))
+            })
+            .collect::<Vec<_>>()
+    };
+    let settings = |r: &Run<R>| {
+        let mut v = Vec::new();
+        leaves("", &r.params, &mut v);
+        v
+    };
+    let mut c = Comparison {
+        metrics: pairs(metrics(a), metrics(b)),
+        values: pairs(a.summary.values.clone(), b.summary.values.clone()),
+        settings: Vec::new(),
+    };
+    // 種類が違えば設定の項目も違うので並べない
+    if a.kind == b.kind {
+        c.settings = pairs(settings(a), settings(b));
+        c.settings.retain(|(_, x, y)| x != y);
+    }
+    c
+}
+
+/// 文書 1 つの実行の履歴
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(bound = "R: Default")]
+pub struct Runs<R> {
+    /// 始めた順
+    list: Vec<Run<R>>,
+    /// 最後に使った番号
+    last: u64,
+    /// 種類ごとの、見ている実行（無ければその種類の最後の実行）
+    shown: BTreeMap<RunKind, u64>,
+    /// 見ている実行と比べる実行
+    versus: Option<u64>,
+    /// 反映の後の文書を待っている実行（返事を待って当たる値がある）
+    #[serde(skip)]
+    settling: Option<u64>,
+    /// 変わるたびに増える（別の窓へ送る写しが変わったか）
+    rev: u64,
+}
+
+impl<R> Default for Runs<R> {
+    fn default() -> Self {
+        Runs {
+            list: Vec::new(),
+            last: 0,
+            shown: BTreeMap::new(),
+            versus: None,
+            settling: None,
+            rev: 0,
+        }
+    }
+}
+
+impl<R: Default> Runs<R> {
+    /// 始めた: 履歴の最後に足し、その種類で見ている実行にする
+    pub fn begin(&mut self, kind: RunKind, params: Value, check: bool, base: Option<Base>) -> u64 {
+        self.rev += 1;
+        self.list
+            .retain(|r| r.kind != kind || !r.check || r.running());
+        // 同じ文書から続けて回した実行は文書を 1 つで持つ
+        let base = base.map(|b| {
+            let same = self.list.iter().rev().find_map(|r| r.base.as_ref());
+            match same {
+                Some(s) if **s == b => s.clone(),
+                _ => Arc::new(b),
+            }
+        });
+        self.last += 1;
+        self.list.push(Run {
+            id: self.last,
+            kind,
+            params,
+            check,
+            state: RunState::Running,
+            secs: None,
+            summary: Summary::default(),
+            applied: None,
+            note: None,
+            base,
+            result: R::default(),
+        });
+        self.shown.remove(&kind);
+        let over = self.list.len().saturating_sub(KEEP);
+        let mut n = 0;
+        self.list.retain(|r| {
+            let drop = n < over && !r.running() && r.applied.is_none();
+            n += usize::from(drop);
+            !drop
+        });
+        self.forget_gone();
+        self.last
+    }
+}
+
+impl<R> Runs<R> {
+    /// 始めた順の履歴
+    pub fn list(&self) -> &[Run<R>] {
+        &self.list
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    /// 変わるたびに増える番号
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Run<R>> {
+        self.list.iter().find(|r| r.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut Run<R>> {
+        self.rev += 1;
+        self.list.iter_mut().find(|r| r.id == id)
+    }
+
+    /// 結果だけを書き換える（写した窓が受けた結果を入れる。写しの番号は進めない）
+    pub fn results_mut(&mut self) -> impl Iterator<Item = (u64, &mut R)> {
+        self.list.iter_mut().map(|r| (r.id, &mut r.result))
+    }
+
+    /// 回っている実行（種類ごとに 1 つまで）
+    pub fn running(&self, kind: RunKind) -> Option<&Run<R>> {
+        self.list.iter().find(|r| r.kind == kind && r.running())
+    }
+
+    /// 終わった: 回っている kind の実行に、状態・時間・要点・結果を入れる。回っていなければ None
+    pub fn finish(
+        &mut self,
+        kind: RunKind,
+        secs: f64,
+        r: Result<(R, Summary, bool), String>,
+    ) -> Option<u64> {
+        let run = self
+            .list
+            .iter_mut()
+            .find(|r| r.kind == kind && r.running())?;
+        run.secs = Some(secs);
+        match r {
+            Ok((result, summary, stopped)) => {
+                run.result = result;
+                run.summary = summary;
+                run.state = if stopped {
+                    RunState::Stopped
+                } else {
+                    RunState::Done
+                };
+            }
+            Err(e) => run.state = RunState::Failed(e),
+        }
+        self.rev += 1;
+        Some(run.id)
+    }
+
+    /// 種類 kind で見ている実行（選んでいなければ最後の実行）
+    pub fn shown(&self, kind: RunKind) -> Option<&Run<R>> {
+        let id = self.shown.get(&kind);
+        self.list
+            .iter()
+            .rev()
+            .find(|r| r.kind == kind && id.is_none_or(|i| *i == r.id))
+    }
+
+    /// 実行 id を見る
+    pub fn show(&mut self, id: u64) {
+        let Some(kind) = self.get(id).map(|r| r.kind) else {
+            return;
+        };
+        self.shown.insert(kind, id);
+        if self.versus == Some(id) {
+            self.versus = None;
+        }
+        self.rev += 1;
+    }
+
+    /// 見ている実行と比べる実行（None はやめる）
+    pub fn compare_with(&mut self, id: Option<u64>) {
+        self.versus = id.filter(|i| self.get(*i).is_some());
+        self.rev += 1;
+    }
+
+    /// 種類 kind で見ている実行と比べる実行（自分自身・回っている実行とは比べない）
+    pub fn versus(&self, kind: RunKind) -> Option<&Run<R>> {
+        let me = self.shown(kind)?.id;
+        self.get(self.versus?)
+            .filter(|r| r.id != me && !r.running())
+    }
+
+    /// 履歴から消す（回っている実行は消さない）
+    pub fn remove(&mut self, id: u64) {
+        self.list.retain(|r| r.id != id || r.running());
+        self.forget_gone();
+        self.rev += 1;
+    }
+
+    /// 終わった実行を全部消す（反映したままの実行は、戻せるように残す）
+    pub fn clear(&mut self) {
+        self.list.retain(|r| r.running() || r.applied.is_some());
+        self.forget_gone();
+        self.rev += 1;
+    }
+
+    /// 文書を替える: 終わった実行を取り出す（前の文書と一緒にしまう）。回っている実行は、結果が今の画面に届くので残す。
+    /// 反映の残りの返事は替えた後の文書には当たらないので、待つのをやめる（入った一部は、戻れば元に戻せる）
+    pub fn leave(&mut self) -> Runs<R> {
+        let (on, done) = std::mem::take(&mut self.list)
+            .into_iter()
+            .partition(Run::running);
+        self.list = on;
+        self.rev += 1;
+        let mut old = Runs {
+            list: done,
+            last: self.last,
+            shown: self.shown.clone(),
+            versus: self.versus,
+            settling: None,
+            rev: self.rev,
+        };
+        self.settling = None;
+        self.forget_gone();
+        old.forget_gone();
+        old
+    }
+
+    /// 前の文書に戻る: しまっておいた履歴 old に替える（回っている実行は後ろに続ける）
+    pub fn rejoin(&mut self, old: Runs<R>) {
+        self.list.retain(Run::running);
+        let on = std::mem::replace(&mut self.list, old.list);
+        self.list.extend(on);
+        self.last = self.last.max(old.last);
+        self.shown = old.shown;
+        self.versus = old.versus;
+        self.settling = old.settling;
+        self.rev = self.rev.max(old.rev) + 1;
+        self.forget_gone();
+    }
+
+    fn forget_gone(&mut self) {
+        let list = &self.list;
+        let has = |i: &u64| list.iter().any(|r| r.id == *i);
+        self.shown.retain(|_, i| has(i));
+        self.versus = self.versus.filter(has);
+        self.settling = self.settling.filter(has);
+    }
+
+    /// 反映した: before は反映の前の文書、row は入れた結果の行。同じ実行を続けて反映した（差し替え探索の別の組）なら、
+    /// 戻す先は、前の反映だけを戻した文書（間に変えた所は残す。分けられなければ before）。後の文書は
+    /// [`Runs::settle`] で入れる
+    pub fn applied(&mut self, id: u64, before: Project, row: Option<usize>) {
+        let order = 1 + self
+            .list
+            .iter()
+            .filter_map(|r| r.applied.as_ref())
+            .map(|a| a.order)
+            .max()
+            .unwrap_or(0);
+        let Some(run) = self.get_mut(id) else {
+            return;
+        };
+        let before = run
+            .applied
+            .take()
+            .and_then(|a| {
+                let (b, a) = (a.before?, a.after?);
+                if *a == before {
+                    Some(b)
+                } else {
+                    undo_part(&b, &a, &before).map(Arc::new)
+                }
+            })
+            .unwrap_or_else(|| Arc::new(before));
+        run.note = None;
+        run.applied = Some(Applied {
+            row,
+            order,
+            before: Some(before),
+            after: None,
+        });
+        self.settling = Some(id);
+    }
+
+    /// 反映した値の一部だけが文書 now に入り、残りの返事を待つ（[`Self::settle`] か [`Self::give_up`] で終わる）
+    pub fn half_applied(&mut self, now: &Project) {
+        let id = self.settling;
+        if let Some(a) = id
+            .and_then(|i| self.get_mut(i))
+            .and_then(|r| r.applied.as_mut())
+        {
+            a.after = Some(Arc::new(now.clone()));
+        }
+    }
+
+    /// 残りの値を文書に入れられなかった（理由 why）: 印を外して理由を出し、入っていた一部を今の文書 now から戻す操作を
+    /// 返す（待っていなければ・戻せなければ空）
+    pub fn give_up(&mut self, now: &Project, why: &str) -> Vec<DocOp> {
+        let Some(id) = self.settling.take() else {
+            return Vec::new();
+        };
+        let ops = self.revert_ops(id, now).unwrap_or_default();
+        if let Some(r) = self.get_mut(id) {
+            r.applied = None;
+            r.note = Some(why.to_string());
+        }
+        ops
+    }
+
+    /// 反映した値が文書 now に入り終わった（待っていなければ何もしない）
+    pub fn settle(&mut self, now: &Project) {
+        let Some(id) = self.settling.take() else {
+            return;
+        };
+        if let Some(a) = self.get_mut(id).and_then(|r| r.applied.as_mut()) {
+            a.after = Some(Arc::new(now.clone()));
+        }
+        self.follow(now);
+    }
+
+    /// 反映したままの実行があるか
+    pub fn any_applied(&self) -> bool {
+        self.list.iter().any(|r| r.applied.is_some())
+    }
+
+    /// 文書が now になった: 元に戻すなどで反映の前の文書に戻った実行と、それより後に反映した実行は、反映の印を外す
+    pub fn follow(&mut self, now: &Project) {
+        let settling = self.settling;
+        let first = (self.list.iter())
+            .filter(|r| settling != Some(r.id))
+            .filter_map(|r| r.applied.as_ref())
+            .filter(|a| a.after.is_some() && a.before.as_deref() == Some(now))
+            .map(|a| a.order)
+            .min();
+        let Some(first) = first else {
+            return;
+        };
+        for r in self.list.iter_mut().filter(|r| settling != Some(r.id)) {
+            if r.applied.as_ref().is_some_and(|a| a.order >= first) {
+                r.applied = None;
+                self.rev += 1;
+            }
+        }
+    }
+
+    /// 今の文書 now が、実行 id を反映したときのままなら、その反映の前の文書（別の組に替えるときはこれに入れる。
+    /// 反映した後の文書に重ねると、前の組が足した空気などが残る）
+    pub fn before_of(&self, id: u64, now: &Project) -> Option<Arc<Project>> {
+        let a = self.get(id)?.applied.as_ref()?;
+        let same = self.settling != Some(id) && a.after.as_deref() == Some(now);
+        a.before.clone().filter(|_| same)
+    }
+
+    /// 最後に反映した実行か（反映は後のものから戻す）
+    pub fn last_applied(&self, id: u64) -> bool {
+        self.list
+            .iter()
+            .filter_map(|r| Some((r.applied.as_ref()?.order, r.id)))
+            .max()
+            .is_some_and(|(_, i)| i == id)
+    }
+
+    /// 実行 id の反映を戻す、今の文書 now への操作。反映の後に変えたほかの所は残す。同じ所を変えている・後に反映した実行がある・まだ当たり終わっていないなら断る
+    pub fn revert_ops(&self, id: u64, now: &Project) -> Result<Vec<DocOp>, String> {
+        let a = self.get(id).and_then(|r| r.applied.as_ref());
+        let Some(Applied {
+            before: Some(before),
+            after,
+            ..
+        }) = a
+        else {
+            return Err(tr("This result is not applied").to_string());
+        };
+        let (Some(after), false) = (after, self.settling == Some(id)) else {
+            return Err(tr("The values are still being applied").to_string());
+        };
+        if !self.last_applied(id) {
+            return Err(tr("Revert the result applied after this one first").to_string());
+        }
+        undo_part(before, after, now)
+            .and_then(|p| doc_ops::diff(now, &p).ok())
+            .ok_or_else(|| {
+                tr("The document changed after the result was applied, so it cannot be reverted alone (use Undo)")
+                    .to_string()
+            })
+    }
+
+    /// 反映を戻した
+    pub fn reverted(&mut self, id: u64) {
+        if let Some(r) = self.get_mut(id) {
+            r.applied = None;
+            r.note = None;
+        }
+    }
+}

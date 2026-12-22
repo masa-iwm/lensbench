@@ -64,16 +64,21 @@ impl App {
         push(tr("Reload the system").into(), "reload", Msg::Reload);
         // 実行系。設定はそれぞれのパネルのまま
         if self.c.d.sys.summary.is_some() {
-            push(
-                tr("Optimize (current settings)").into(),
-                "run optimize opt",
-                Msg::RunOpt,
-            );
-            push(
-                tr("Run tolerancing (current settings)").into(),
-                "run tolerance tol monte carlo",
-                Msg::RunTol,
-            );
+            for (k, words) in [
+                (RunKind::Optimize, "run optimize opt"),
+                (RunKind::Swap, "run swap search catalog"),
+                (RunKind::Zoom, "run solve zoom track"),
+                (
+                    RunKind::Tolerance,
+                    "run tolerance tolerancing tol monte carlo",
+                ),
+            ] {
+                push(
+                    trf("Run with the current settings: {}", &[&tr(k.label())]),
+                    words,
+                    Msg::Run(RunAct::Open(k)),
+                );
+            }
         }
         if self.c.d.loc.file.is_some() && self.c.d.layout_data.is_some() {
             push(

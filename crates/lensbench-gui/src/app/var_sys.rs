@@ -198,17 +198,15 @@ pub(crate) fn doc_moves(
 
 /// 玉・群の動き（偏心 x・y、傾き x・y・z と群の移動）
 type Motions = std::collections::BTreeMap<String, [Option<f64>; 6]>;
-/// 動かす前の要素・群の置き方（id と偏心・傾き）
-pub(crate) type PlaceUndo = Vec<(String, combo::StatePlace)>;
 
 impl Core {
     /// 変数の値 vals のうち、玉・群の動き（`L1.decenter/0`・`L1.dx`・`G1.shift` …）を要素・群の置き方に足す。
     /// ブロックの住所の面・空気の名前は今の系の面の番号の名前にして返す（[`Core::apply_values`] が当てる）。
-    /// 足した要素・群の前の置き方を返す。当てられない動きがあれば何も変えずに Err
+    /// 当てられない動きがあれば何も変えずに Err
     pub(super) fn apply_motions(
         &mut self,
         vals: &[(String, f64)],
-    ) -> Result<(Vec<(String, f64)>, PlaceUndo), String> {
+    ) -> Result<Vec<(String, f64)>, String> {
         let sys = self.param_sys();
         let mut moves = Motions::new();
         let mut rest = Vec::new();
@@ -222,48 +220,23 @@ impl Core {
             }
         }
         let t = self.d.doc.truth();
-        let (q, undo) = motion_doc(&t, &moves)?;
+        let q = motion_doc(&t, &moves)?;
         // 正との差の操作で当てる
         let ops = lensbench_project::doc_ops::diff(&t, &q)?;
         if !ops.is_empty() {
             self.apply_doc_ops(&ops)?;
         }
-        Ok((rest, undo))
-    }
-
-    /// [`Core::apply_motions`] の前の置き方に戻す
-    pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
-        let t = self.d.doc.truth();
-        let mut q = t.clone();
-        for (id, pl) in undo {
-            if let Some(p) = lensbench_project::find_block_mut(&mut q.blocks, id)
-                .and_then(lensbench_project::Block::place_mut)
-            {
-                p.decenter = pl.decenter;
-                p.tilt = pl.tilt;
-            }
-        }
-        let r = lensbench_project::doc_ops::diff(&t, &q).and_then(|ops| {
-            if ops.is_empty() {
-                Ok(())
-            } else {
-                self.apply_doc_ops(&ops)
-            }
-        });
-        if let Err(e) = r {
-            self.fail(e);
-        }
+        Ok(rest)
     }
 }
 
-/// 文書 t の要素・群に動き moves を足した写しと、動かした要素・群の前の置き方（規則は組合せのときと同じ: 動くのは
+/// 文書 t の要素・群に動き moves を足した写し（規則は組合せのときと同じ: 動くのは
 /// 置き方を持つ玉など（鏡を除く）と群、状態が置き方・移動を変えていれば断る）
 fn motion_doc(
     t: &lensbench_project::Project,
     moves: &Motions,
-) -> Result<(lensbench_project::Project, PlaceUndo), String> {
+) -> Result<lensbench_project::Project, String> {
     let mut q = t.clone();
-    let mut undo = Vec::new();
     let in_state = |id: &str, k: &str| {
         t.states
             .iter()
@@ -290,13 +263,6 @@ fn motion_doc(
                 *place = old
                     .moved_by(d)
                     .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
-                undo.push((
-                    id.clone(),
-                    combo::StatePlace {
-                        decenter: old.decenter,
-                        tilt: old.tilt,
-                    },
-                ));
             }
             continue;
         }
@@ -315,13 +281,9 @@ fn motion_doc(
             return Err(cant(tr("configurations change its decenter or tilt")));
         }
         let p = b.place_mut().ok_or_else(|| cant("no element"))?;
-        let old = combo::StatePlace {
+        let base = lensbench_project::Place {
             decenter: p.decenter,
             tilt: p.tilt,
-        };
-        let base = lensbench_project::Place {
-            decenter: old.decenter,
-            tilt: old.tilt,
             ..Default::default()
         };
         let new = base
@@ -329,7 +291,6 @@ fn motion_doc(
             .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
         p.decenter = new.decenter;
         p.tilt = new.tilt;
-        undo.push((id.clone(), old));
     }
-    Ok((q, undo))
+    Ok(q)
 }

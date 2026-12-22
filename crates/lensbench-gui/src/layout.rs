@@ -11,8 +11,9 @@ pub(crate) use crate::areas::Areas;
 pub(crate) use lensbench_gui_base::frame::Area;
 use serde::{Deserialize, Serialize};
 
+use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::analyses;
-use lensbench_gui_base::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
 
@@ -170,14 +171,8 @@ pub(crate) enum Kind {
     LensData,
     /// マルチコンフィグの表（Multi-Configuration Editor 風）
     MultiConfig,
-    /// 最適化
-    Optimize,
-    /// カタログレンズの差し替え探索
-    Swap,
-    /// モンテカルロ公差
-    Tolerance,
-    /// ズーム軌跡
-    Zoom,
+    /// 実行（最適化・差し替え探索・ズーム軌跡・公差の 1 つを出す。中で切り替えられる）
+    Run(RunKind),
     /// 操作の履歴（元に戻す・やり直す段の一覧）
     History,
     /// Python のスクリプトを流す（アプリ版だけ）
@@ -197,14 +192,9 @@ impl Kind {
             Kind::Layout => Area::Figure,
             Kind::Settings => Area::Settings,
             Kind::Analysis(_) => Area::Results,
-            Kind::LensData
-            | Kind::MultiConfig
-            | Kind::Optimize
-            | Kind::Swap
-            | Kind::Tolerance
-            | Kind::Zoom
-            | Kind::History
-            | Kind::Scripts => Area::Table,
+            Kind::LensData | Kind::MultiConfig | Kind::Run(_) | Kind::History | Kind::Scripts => {
+                Area::Table
+            }
         }
     }
 
@@ -258,25 +248,25 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "multi configuration",
     },
     Tool {
-        kind: Kind::Optimize,
+        kind: Kind::Run(RunKind::Optimize),
         title: n_("Optimize"),
         keywords: "optimize optimization merit function dls",
         name: "optimize",
     },
     Tool {
-        kind: Kind::Swap,
+        kind: Kind::Run(RunKind::Swap),
         title: n_("Swap search"),
         keywords: "swap search catalog lens replace",
         name: "swap",
     },
     Tool {
-        kind: Kind::Tolerance,
+        kind: Kind::Run(RunKind::Tolerance),
         title: n_("Tolerance"),
         keywords: "tolerance monte carlo sensitivity",
         name: "tolerance",
     },
     Tool {
-        kind: Kind::Zoom,
+        kind: Kind::Run(RunKind::Zoom),
         title: n_("Zoom track"),
         keywords: "zoom cam track states focal length",
         name: "zoom",
@@ -313,6 +303,7 @@ impl Pane {
     pub(crate) fn title(&self) -> String {
         match &self.kind {
             Kind::Analysis(a) => analysis_label(&a.cmd),
+            Kind::Run(k) => trf("Run: {}", &[&tr(k.label())]),
             k => k
                 .tool()
                 .map(|t| tr(t.title).to_string())

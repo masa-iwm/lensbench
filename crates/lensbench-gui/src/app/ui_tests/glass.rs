@@ -2,6 +2,31 @@
 
 use super::*;
 
+/// 最適化の結果 r（構成の並び cfgs）が返ったことにして反映する。履歴の番号を返す
+fn put_optimized(
+    c: &mut Core,
+    r: lensbench_engine::session::views::OptimizeView,
+    cfgs: &[&str],
+) -> u64 {
+    use crate::run_data::RunResult;
+    use lensbench_docedit::runs::Base;
+    let base = Base::of(c.d.doc.truth_ref(), c.d.doc.gui_view());
+    let k = RunKind::Optimize;
+    let id =
+        c.d.p
+            .runs
+            .begin(k, json!({ "configs": cfgs }), false, Some(base));
+    c.run_done(k, 0.1, Ok(RunResult::Optimize(std::sync::Arc::new(r))));
+    c.on_run(RunAct::Apply(id, None));
+    id
+}
+
+/// 反映の印が付き、断った理由が無い
+fn assert_applied(h: &Harness<'static, App>, id: u64) {
+    let r = h.state().c.d.p.runs.get(id).expect("the run");
+    assert!(r.applied.is_some() && r.note.is_none(), "{:?}", r.note);
+}
+
 /// 文書 p の要素 id の面の上書き（要素の面の番号・項目・値、表が読む形）。n が None なら基本のブロック、
 /// Some なら状態 n の値
 fn face_edits(
@@ -113,32 +138,25 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
         }),
         ..Default::default()
     };
-    let apply = |h: &mut Harness<'static, App>, r: OptimizeView, cfgs: &[&str]| {
-        let c = &mut h.state_mut().c;
-        c.d.p.opt.result = Some(std::sync::Arc::new(r));
-        c.d.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
-        c.d.p.opt.gen = c.d.sys_gen;
-        c.on_opt(crate::optim_panel::Action::Apply);
+    let apply = |h: &mut Harness<'static, App>, r: OptimizeView, cfgs: &[&str]| -> u64 {
+        let id = put_optimized(&mut h.state_mut().c, r, cfgs);
         settle(h);
+        assert_applied(h, id);
+        id
     };
-    apply(
+    let id = apply(
         &mut h,
         result(Some(vec![]), vec!["N-SK16", "N-LAK9"]),
         &["Wide", "Tele"],
     );
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    assert!(
-        h.state().c.d.p.opt.error.is_none(),
-        "{:?}",
-        h.state().c.d.p.opt.error
-    );
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
     // 開いている系（基本 = 構成 1）の面 4 は N-SK16
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     // 元に戻す
-    h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
+    h.state_mut().c.on_run(RunAct::Revert(id));
     settle(&mut h);
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
@@ -223,38 +241,32 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
         }),
         ..Default::default()
     };
-    let apply = |h: &mut Harness<'static, App>, only: bool| {
+    let apply = |h: &mut Harness<'static, App>, only: bool| -> u64 {
         let c = &mut h.state_mut().c;
-        c.d.p.opt.result = Some(std::sync::Arc::new(r.clone()));
-        c.d.p.opt.run_configs = ["Wide", "Mid", "Tele"].map(String::from).to_vec();
         c.d.p.opt.glass_states_only = only;
-        c.d.p.opt.gen = c.d.sys_gen;
-        c.on_opt(crate::optim_panel::Action::Apply);
+        let id = put_optimized(c, r.clone(), &["Wide", "Mid", "Tele"]);
         settle(h);
-        assert!(
-            h.state().c.d.p.opt.error.is_none(),
-            "{:?}",
-            h.state().c.d.p.opt.error
-        );
+        assert_applied(h, id);
+        id
     };
-    apply(&mut h, false);
+    let id = apply(&mut h, false);
     assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
     assert_eq!(lens_edit(&h, "Mid", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     // 面の材料（状態を開かない系）は Wide の新しいガラス
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
-    h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
+    h.state_mut().c.on_run(RunAct::Revert(id));
     settle(&mut h);
     assert_eq!(lens_edit(&h, "Mid", 0, "material"), None);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態だけに書く
-    apply(&mut h, true);
+    let id = apply(&mut h, true);
     assert_eq!(lens_edit(&h, "Wide", 0, "material"), Some(json!("N-SK16")));
     assert_eq!(lens_edit(&h, "Mid", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     // 面の材料（状態を開かない系）は N-BK7 のまま
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
-    h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
+    h.state_mut().c.on_run(RunAct::Revert(id));
     settle(&mut h);
     assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
     assert_eq!(lens_edit(&h, "Mid", 0, "material"), None);
@@ -341,19 +353,9 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             }),
             ..Default::default()
         };
-        {
-            let c = &mut h.state_mut().c;
-            c.d.p.opt.result = Some(std::sync::Arc::new(res));
-            c.d.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
-            c.d.p.opt.gen = c.d.sys_gen;
-            c.on_opt(crate::optim_panel::Action::Apply);
-        }
+        let id = put_optimized(&mut h.state_mut().c, res, &cfgs);
         settle(&mut h);
-        assert!(
-            h.state().c.d.p.opt.error.is_none(),
-            "{:?}",
-            h.state().c.d.p.opt.error
-        );
+        assert_applied(&h, id);
         let (states, base) = lens_states(&h).expect("written");
         let mat = |n: &str| {
             states

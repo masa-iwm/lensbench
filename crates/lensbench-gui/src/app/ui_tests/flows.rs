@@ -23,6 +23,7 @@ mod os_window;
 mod panels;
 mod perf;
 mod report_order;
+mod runs;
 mod selection;
 mod settings;
 mod structure;

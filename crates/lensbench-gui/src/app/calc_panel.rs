@@ -444,17 +444,17 @@ impl App {
         }
         // 長い計算のパネル: 設定（揃っている設定として覚える）と走り
         let kind0 = self.c.d.lay.areas.tabs().next().map(|p| p.kind.clone());
-        if let Some(kind) = kind0 {
+        if kind0.is_some_and(|k| super::tool_copy::is_tool(&k)) {
             let c = &mut self.c;
             for tool in std::mem::take(&mut c.d.popup_doc.copies.recv.tool.pending) {
                 if tool["set"].is_object() {
-                    c.d.p.set_tool_set(&kind, &tool["set"]);
-                    c.d.popup_doc.copies.recv.tool.set = c.d.p.tool_set(&kind);
+                    c.d.p.set_tool_sets(&tool["set"]);
+                    c.d.popup_doc.copies.recv.tool.set = Some(c.d.p.tool_sets());
                 }
                 if let Ok(r) =
                     serde_json::from_value::<super::tool_copy::ToolRun>(tool["run"].clone())
                 {
-                    c.d.p.set_tool_run(&kind, &r);
+                    c.d.p.set_tool_run(&r);
                     c.d.popup_doc.copies.recv.tool.progress = r.progress;
                 }
             }
@@ -495,6 +495,17 @@ impl App {
         let keys: Vec<Msg> = super::frame::input_msgs(ctx)
             .into_iter()
             .filter(|m| !matches!(m, Msg::OpenFile(_)))
+            // 回す・止めるは、この窓に出ている種類で決める（元のタブに実行のパネルが無いことがある）
+            .filter_map(|m| match m {
+                Msg::Run(RunAct::Toggle) => {
+                    let k = self.c.run_pane_kind()?;
+                    Some(Msg::Run(match self.c.d.p.runs.running(k) {
+                        Some(_) => RunAct::Stop(k),
+                        None => RunAct::Start(k),
+                    }))
+                }
+                m => Some(m),
+            })
             .collect();
         self.c.msgs.extend(keys);
         let title = self
@@ -561,9 +572,9 @@ impl App {
         use super::copy_panel::{Fwd, ViewCopy};
         let mut fwd: Vec<Fwd> = Vec::new();
         // 長い計算のパネルの設定が変わった: 操作（「解く」など）より先に送る（元のタブは同じ設定で走らせる）
-        if let Some(k) = kind.as_ref() {
-            let now = self.c.d.p.tool_set(k);
-            fwd.extend(self.c.d.popup_doc.copies.recv.tool.changed(k, now));
+        if kind.as_ref().is_some_and(super::tool_copy::is_tool) {
+            let now = self.c.d.p.tool_sets();
+            fwd.extend(self.c.d.popup_doc.copies.recv.tool.changed(now));
         }
         fwd.extend(self.c.msgs.iter().filter_map(Fwd::from_msg));
         // カタログから足した玉の像面合わせの印・見え方（選んだ要素・今のセル・自動の作り直し）も元のタブへ
@@ -609,10 +620,8 @@ impl App {
             k.send_pane(v);
             // 長い計算が走っている間は知らせを細かくし、元のタブに進み具合を送らせる（裏に回った元のタブも
             // 知らせを受けて動く）
-            k.fast = kind
-                .as_ref()
-                .and_then(|kd| self.c.d.p.tool_run(kd, Value::Null))
-                .is_some_and(|(r, _)| r.running);
+            k.fast = kind.as_ref().is_some_and(super::tool_copy::is_tool)
+                && self.c.d.p.runs.list().iter().any(|r| r.running());
         }
     }
 }

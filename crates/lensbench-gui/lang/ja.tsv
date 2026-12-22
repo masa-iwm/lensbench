@@ -648,7 +648,6 @@ To optimize several configurations together, list .zmx configuration numbers or 
 Stopped	止めた
 Stop	止める
 Apply to system	システムに反映
-Open a system or build one from a combination to optimize.	システムを開くか、組合せでシステムを作ると最適化できます。
 Combination: variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the combination.	組合せのシステム: 変数はブロックで書きます（L1:0.c・L1_air.t・L1.decenter/0）。結果を組合せに当てられるのは面の厚み（間隔）・曲率半径・コーニック・形の係数（非球面の係数など）と、要素・群の偏心・チルトです。
 Fields, wavelengths and configurations start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・構成は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
 Analytic (where possible)	解析的（できる所）
@@ -676,7 +675,6 @@ Put this set into the combination	この組を組合せに入れる
 Candidates are catalog lenses filtered by focal length, diameter and vendor (empty fields do not filter; focal length may be negative).	候補はカタログのレンズを焦点距離・径・メーカーで絞ったものです（空の欄は絞らない、焦点距離は負も可）。
 Image merit	像の評価
 Use	入れる
-Undo use	入れる前に戻す
 Try both orientations (doubles the number of sets)	向きを両方試す（組の数が 2 倍）
 Variable {} cannot be put into the combination (only gaps dK.t)	変数 {} は組合せに入れられません（間隔 dK.t だけ）
 No lens can be swapped (add catalog lenses or ideal lenses to the combination, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズを組合せに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
@@ -686,7 +684,6 @@ Swap search done ({} ms)	差し替え探索 完了（{} ms）
 Swap search settings	差し替え探索の設定
 Swap search settings are not an object	差し替え探索の設定がオブジェクトではありません
 Unknown key in swap search settings: {}	差し替え探索の設定のキー {}
-Run search	探索する
 Target focal length	焦点距離の目標
 Lens	レンズ
 Add lens	レンズを追加
@@ -698,7 +695,6 @@ Gaps are optimized per set by damped least squares and the sets are sorted by me
 Iterations per set	組ごとの反復
 Max sets	組の上限
 Count sets	組の数を数える
-Build a system from a combination to run a swap search.	組合せでシステムを作ると差し替え探索ができます。
 {} is not in the combination (run again after changing the combination)	組合せに {} がありません（組合せを変えた後は再実行して）
 Combination gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the combination.	組合せの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。組合せに入れられるのは間隔だけです。
 Table rows	表の行
@@ -787,7 +783,6 @@ Tilt	チルト
 Tolerance	公差
 Tolerance done ({} ms)	公差解析 完了（{} ms）
 Tolerance settings	公差の設定
-Run tolerancing	公差解析を実行
 Nominal	公称
 Distribution	分布
 The same seed gives the same result (regardless of thread count). With several configurations, the same deviations are applied to all of them.	同じ種なら同じ結果になります（スレッド数によりません）。構成を並べると、同じずれをすべての構成に与えます。
@@ -802,7 +797,6 @@ Settings without fields (used as is): {}	欄のない設定（そのまま使う
 Ratio	比
 Set per lens	レンズごとの組
 Lens tolerance set	レンズの公差の組
-Open a system or build one from a combination to run tolerancing.	システムを開くか、組合せでシステムを作ると公差解析を実行できます。
 Cumulative [%]	累積 [%]
 Cumulative distribution	累積分布
 A set covers radius, center thickness, wedge, index, dispersion, lens decenter and tilt, and the air gap after the lens (commercial: ±0.2%, ±0.15 mm, 3′, ±0.001, ±1%, ±0.1 mm, 3′, ±0.1 mm).	組は曲率半径・中心厚・ウェッジ・屈折率・分散・レンズの偏心とチルト・レンズの後の間隔（一般: ±0.2%・±0.15 mm・3′・±0.001・±1%・±0.1 mm・3′・±0.1 mm）。
@@ -1043,13 +1037,10 @@ Target	目標
 Target tolerance (relative)	目標の許容差（相対）
 No target	目標なし
 Pupil rings	瞳のリング数
-Open a system to solve a zoom track.	システムを開くとズーム軌跡を解けます。
 Add group shift	群の移動を追加
 Group shifts (G2.shift), spaces after surfaces (7.t), etc. Each state is solved by damped least squares.	群の移動（G2.shift）や面の後の間隔（7.t）など。状態ごとに減衰最小二乗で解きます。
-Solving…	解いています…
 Parameters to solve	解くパラメータ
 Add parameters to solve (G2.shift, 7.t, etc.)	解くパラメータ（G2.shift・7.t など）を追加してください
-Solve track	軌跡を解く
 Paraxial magnification	近軸倍率
 The selected states are solved in order. A state with an empty target is solved for the image only.	選択した状態を並びの順に解きます。目標が空の状態は像だけで解きます（目標がすべて空なら像だけ）。
 Points between states	間の点の数
@@ -1465,7 +1456,6 @@ shared store	共有の保管場所
 Figure as image	図の画像
 Figure as image (PNG)…	図の画像（PNG）…
 Copied the figure as an image	図を画像でコピーしました
-Add at least one variable to enable	変数を 1 つ以上追加すると押せる
 Add at least one variable (a name like 4.t in the Variables table below, or pick with […])	変数を 1 つ以上追加（下の「変数」の表に 4.t のような名前、または […] から選択）
 Remove (Ctrl+Z to undo)	削除（Ctrl+Z で元に戻す）
 Next state of the combination (Shift: previous). In the Lens Data table, selects all rows	組合せの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
@@ -1494,6 +1484,7 @@ Vignette rays at mechanical parts	機構部品の穴の外の光線をケラレ�
 Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part	機構部品（チューブ・ケージプレート・マウント）の穴の外に出た光線を、すべての解析でケラレとし、レイアウト図でも部品で止めます。外すと、ケラレは機構のケラレの解析だけで見ます。レイアウト図では部品より後ろの光線を薄く描きます
 Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)	浮動開口（.zmx の FLAP など）。オフにするとクリア半径でケラレない（クリア半径でケラレない従来のモデルと比べるとき）
 The system changed after the optimization started, so the result was not applied (optimize again)	最適化を始めた後にシステムが変わったので当てません（もう一度最適化してください）
+The system changed after the swap search started, so the set was not put in (search again)	差し替え探索を始めた後にシステムが変わったので入れません（もう一度探索してください）
 Show panel: {}	パネルを出す: {}
 Add analysis	解析を追加
 Single panel; brings it to the front if already open	1 枚だけのパネル。あれば表に出します
@@ -1513,8 +1504,6 @@ PV (centroid)	PV（重心基準）
 RMS of fit	フィッティングの RMS
 Max fit error	フィッティングの最大の差
 Could not open the file dialog (Linux needs zenity). You can also drop files onto the window	ファイル選択ダイアログを開けませんでした（Linux は zenity が必要です）。ファイルはウィンドウにドロップしても開けます
-Run tolerancing (current settings)	公差解析を実行（今の設定で）
-Optimize (current settings)	最適化を実行（今の設定で）
 Computing…	計算しています…
 Cannot read the store ({}): {}	保管場所を読めません（{}）: {}
 The stored file is not STEP: {}	保管場所のファイルが STEP ではありません: {}
@@ -2885,6 +2874,59 @@ Close {}	{} を閉じる
 Show the settings of this card on the right	このカードの設定を右の設定に出す
 {} changed	変えた設定 {} 個
 Drag to move the card, double-click to fill the board and back	ドラッグでカードを動かす、ダブルクリックでボードいっぱいに広げる・戻す
+({} s left)	（残り {} 秒）
+Add at least one lens to swap	差し替えるレンズを 1 つ以上足してください
+Applied	反映済み
+Apply the result	結果の反映
+Best merit	最良のメリットファンクション
+Clear the history	履歴を消す
+Click to show the Run panel	クリックで実行のパネルを出す
+Compare	比べる
+Compare this run with the shown one	この実行を、見ている実行と比べる
+Computing… {}	計算しています… {}
+Difference	差
+Error	エラー
+Failed	失敗
+Iterations	反復
+Lens {}	レンズ {}
+Mean merit	メリットファンクションの平均
+Merit	メリットファンクション
+Merit before	前のメリットファンクション
+Nominal merit	公称のメリットファンクション
+Open a system or build one from a combination to run a calculation.	計算を実行するには、システムを開くか組合せからシステムを作ってください。
+Puts the settings of this run back into the fields below	この実行の設定を下の欄に戻す
+Remove from the history	履歴から消す
+Removes the finished runs (applied runs stay so that they can be reverted)	終わった実行を消す（反映済みの実行は、元に戻せるように残す）
+Revert the result	結果の反映を元に戻す
+Revert the result applied after this one first	この後に反映した結果を先に元に戻してください
+Run the calculation in the Run panel (press again to stop)	実行のパネルの計算を回す（もう一度押すと止める）
+Run with the current settings: {}	今の設定で実行: {}
+Run: {}	実行: {}
+Runs	実行の履歴
+Runs ({})	実行の履歴（{}）
+Sets	組の数
+Sets evaluated	評価した組
+Settings that differ	違う設定
+Solved values	求めた値
+Stop: {}	止める: {}
+Surface {} material	面 {} の材料
+Take the applied result back out of the system. Changes made after it stay	反映した結果をシステムから外す。その後に変えた所は残る
+The document changed after the result was applied, so it cannot be reverted alone (use Undo)	反映の後に文書が変わったので、これだけを元に戻せません（「元に戻す」を使ってください）
+The values are still being applied	値を反映している途中です
+This result is not applied	この結果は反映していません
+Use its settings	この設定を使う
+Worst image merit	像の評価の最悪
+Zoom track settings	ズーム軌跡の設定
+last run {}	前回 {}
+{} lenses to swap	差し替えるレンズ {} 個
+{} s	{} 秒
+{} start points	始点 {} 個
+{} states, {} parameters to solve	状態 {} 個、解くパラメータ {} 個
+{} trials	試行 {} 回
+{} variables	変数 {} 個
+{} variables, up to {} iterations	変数 {} 個、反復は最大 {} 回
+■ Stop (F9)	■ 止める（F9）
+▶ Run (F9)	▶ 実行（F9）
 Adds it after {}	{} の後に追加します
 Adds it before the first element	最初の要素の前に追加します
 Adds it at the end	最後に追加します

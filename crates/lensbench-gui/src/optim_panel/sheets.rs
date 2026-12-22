@@ -420,7 +420,7 @@ mod tests {
         }
         let mut p = OptPanel::new();
         p.terms = vec![c, q];
-        p.run_terms = p.terms.clone();
+        let params = p.params().unwrap();
         let tv = |default: bool, value: f64| TermValue {
             default,
             value0: value,
@@ -430,11 +430,17 @@ mod tests {
             contrib: 100.0,
             rays: None,
         };
-        p.result = Some(std::sync::Arc::new(OptimizeView {
+        let r = OptimizeView {
             terms: vec![tv(true, 1.0), tv(false, 49.0)],
             ..Default::default()
-        }));
-        assert_eq!(p.term_vals(), vec![None, Some((49.0, 100.0))]);
+        };
+        assert_eq!(
+            p.term_vals(Some((&r, &params))),
+            vec![None, Some((49.0, 100.0))]
+        );
+        // 回した後に変えた行には出さない
+        p.terms[1].weight = "3".into();
+        assert_eq!(p.term_vals(Some((&r, &params))), vec![None, None]);
     }
 
     #[test]

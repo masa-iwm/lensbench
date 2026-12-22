@@ -3,7 +3,7 @@
 use super::*;
 
 /// 名前を付け替える長い計算のパネル
-const TOOL_KINDS: [Kind; 4] = [Kind::Optimize, Kind::Tolerance, Kind::Swap, Kind::Zoom];
+const TOOL_KINDS: [RunKind; 4] = RunKind::ALL;
 /// 覚えておく名前の段の数
 const NAME_STEPS: usize = 50;
 
@@ -19,13 +19,13 @@ pub(super) struct NameStep {
 impl Core {
     /// 長い計算のパネル（最適化・公差・差し替え探索・ズーム）の設定
     fn name_panels(&self) -> NamePanels {
-        TOOL_KINDS.map(|k| self.d.p.tool_set(&k))
+        TOOL_KINDS.map(|k| self.d.p.tool_set(k))
     }
 
     fn put_name_panels(&mut self, v: &NamePanels) {
         for (k, x) in TOOL_KINDS.iter().zip(v) {
             if let Some(x) = x {
-                self.d.p.set_tool_set(k, x);
+                self.d.p.set_tool_set(*k, x);
             }
         }
     }
@@ -75,7 +75,7 @@ impl Core {
                 }
             }
             if Some(&v) != x.as_ref() {
-                self.d.p.set_tool_set(kind, &v);
+                self.d.p.set_tool_set(*kind, &v);
             }
         }
         let after = self.name_panels();

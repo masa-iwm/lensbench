@@ -536,10 +536,8 @@ fn show_val(v: Option<&Value>) -> String {
 /// 操作の種類の名前（段の名前の頭）。欄の書き換え・表示だけの操作は None
 pub(in crate::app) fn msg_kind(msg: &Msg) -> Option<&'static str> {
     Some(match msg {
-        Msg::Opt(_) | Msg::RunOpt => tr("Optimize"),
-        Msg::Swap(_) => tr("Swap search"),
-        Msg::Zoom(_) => tr("Zoom"),
-        Msg::Tol(_) | Msg::RunTol => tr("Tolerance"),
+        Msg::Run(RunAct::Revert(_)) => tr("Revert the result"),
+        Msg::Run(_) => tr("Apply the result"),
         Msg::Catalog(_) => tr("Catalog"),
         Msg::LensData(_) => tr("Lens Data"),
         Msg::Combo(_) => tr("Combination"),

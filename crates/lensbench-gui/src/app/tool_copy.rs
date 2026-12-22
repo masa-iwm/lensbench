@@ -1,70 +1,44 @@
-//! Web 版: 長い計算のパネル（最適化・公差・差し替え探索・ズーム）も、別の窓が写しを持って自分で描く。
+//! Web 版: 実行（最適化・差し替え探索・ズーム軌跡・公差）のパネルも、別の窓が写しを持って自分で描く。
 //!
-//! - 設定（表の行・欄の値）は窓と元のタブの間で写し合う（[`Core::tool_set`]）。窓で変えた設定は [`super::copy_panel::Fwd::Tool`]
-//!   で元のタブへ送り、元のタブで変えた設定（設定のファイルの読み込みなど）は窓へ送る。受けたものは送り返さない
-//! - 走り（走っているか・進み具合・結果・誤り・元に戻せるか。[`ToolRun`]）は元のタブだけが変え、窓へ写す。
-//!   「始める」「止める」「当てる」などの操作は窓から元のタブへ送り、計算は元のタブだけで回す（二重に回さない）
-//! - 進み具合は 0.2 秒より細かくは送らない。結果は変わったときだけ送る（大きいことがあるので、毎回は比べない）
+//! - 設定（4 つのパネルの表の行・欄の値）は窓と元のタブの間で写し合う（[`DocPanels::tool_sets`]）。窓で変えた設定は
+//!   [`super::copy_panel::Fwd::Tool`] で元のタブへ送り、元のタブで変えた設定（設定のファイルの読み込みなど）は窓へ
+//!   送る。受けたものは送り返さない
+//! - 実行の履歴（[`ToolRun`]）は元のタブだけが変え、窓へ写す。「始める」「止める」「反映する」などの操作は窓から
+//!   元のタブへ送り、計算は元のタブだけで回す（二重に回さない）
+//! - 進み具合は 0.2 秒より細かくは送らない。結果は見ている実行の分を 1 回だけ送る（大きいことがある）
 
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use super::*;
+use crate::run_data::{RunResult, Runs};
+use std::collections::BTreeMap;
 
 /// 進み具合だけが変わったときに送る間 [s]
 const PROGRESS_EVERY: f64 = 0.2;
 
-/// 長い計算のパネルか（設定と走りを写す）
+/// 実行のパネルか（設定と履歴を写す）
 pub(super) fn is_tool(kind: &Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Optimize | Kind::Tolerance | Kind::Swap | Kind::Zoom
-    )
+    matches!(kind, Kind::Run(_))
 }
 
-/// 元のタブから窓へ写す走り
+/// 進み具合（種類ごとの [`crate::worker::progress::run`] の値）
+type ProgressAll = BTreeMap<RunKind, Value>;
+
+/// 元のタブから窓へ写す実行
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(super) struct ToolRun {
-    pub running: bool,
-    pub error: Option<String>,
-    /// 進み具合（[`crate::worker::progress`] の値の JSON。走っていなければ null）
-    pub progress: Value,
-    /// 元に戻せる（最適化で当てた値・差し替え探索で入れた組）
-    #[serde(default)]
-    pub undo: bool,
-    /// 差し替え探索で組合せに入れた結果の行
-    #[serde(default)]
-    pub inserted: Option<usize>,
-    /// 結果（結果の印が変わったときだけ入れる。null は結果なし）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<Value>,
+    /// 履歴（[`Runs`]。結果は入れない）。変わったときだけ入れる
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runs: Option<Value>,
+    /// 回っている実行の進み具合
+    pub progress: ProgressAll,
+    /// まだ送っていない結果（履歴の番号と [`RunResult::json`]）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<(u64, Value)>,
 }
 
-/// 結果の印: 結果の Arc そのもの（同じ結果かを中身を比べずに指す先で見る。印を持つ間は同じ番地が別の結果に
-/// 使い回されない）
-type ResultKey = Option<std::sync::Arc<dyn std::any::Any>>;
-
-fn arc_key<T: 'static>(r: &Option<std::sync::Arc<T>>) -> ResultKey {
-    r.clone().map(|a| a as std::sync::Arc<dyn std::any::Any>)
-}
-
-fn same_key(a: &ResultKey, b: &ResultKey) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(x), Some(y)) => {
-            std::ptr::addr_eq(std::sync::Arc::as_ptr(x), std::sync::Arc::as_ptr(y))
-        }
-        _ => false,
-    }
-}
-
-/// 結果の JSON を Arc に戻す（null・読めない形は None）
-fn arc_of<T: serde::de::DeserializeOwned>(v: &Value) -> Option<std::sync::Arc<T>> {
-    serde_json::from_value(v.clone())
-        .ok()
-        .map(std::sync::Arc::new)
-}
-
-/// 写した設定 v（パネルの serde の形）を p に当てる。keep(新, 旧) で写さない欄（走り・表の選択）を旧から移す。
+/// 写した設定 v（パネルの serde の形）を p に当てる。keep(新, 旧) で写さない欄（表の選択）を旧から移す。
 /// 読めなければ何もしない
 fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value, keep: fn(&mut T, &mut T)) {
     if let Ok(mut n) = serde_json::from_value::<T>(v.clone()) {
@@ -73,28 +47,16 @@ fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value, keep: fn(&mut 
     }
 }
 
-/// 最適化のパネルの写さない欄を旧 o から新 n へ（公差のパネルの補償子の欄も同じ）
+/// 最適化の設定の写さない欄を旧 o から新 n へ（公差の補償子の欄も同じ）
 fn keep_opt(n: &mut crate::optim_panel::OptPanel, o: &mut crate::optim_panel::OptPanel) {
     use std::mem::take;
-    n.run_unit = o.run_unit;
-    n.undo_glass = o.undo_glass.take();
-    n.run_configs = take(&mut o.run_configs);
-    n.running = o.running;
-    n.result = o.result.take();
-    n.error = o.error.take();
-    n.undo = o.undo.take();
-    n.gen = o.gen;
     n.vars_sheet = take(&mut o.vars_sheet);
     n.terms_sheet = take(&mut o.terms_sheet);
-    n.eval_asked = o.eval_asked;
 }
 
 fn keep_tol(n: &mut crate::tol_panel::TolPanel, o: &mut crate::tol_panel::TolPanel) {
     use std::mem::take;
     keep_opt(&mut n.opt, &mut o.opt);
-    n.running = o.running;
-    n.result = o.result.take();
-    n.error = o.error.take();
     n.lens_sheet = take(&mut o.lens_sheet);
     n.group_sheet = take(&mut o.group_sheet);
     n.tol_sheet = take(&mut o.tol_sheet);
@@ -102,11 +64,6 @@ fn keep_tol(n: &mut crate::tol_panel::TolPanel, o: &mut crate::tol_panel::TolPan
 
 fn keep_swap(n: &mut crate::swap_panel::SwapPanel, o: &mut crate::swap_panel::SwapPanel) {
     use std::mem::take;
-    n.running = o.running;
-    n.result = o.result.take();
-    n.error = o.error.take();
-    n.inserted = o.inserted;
-    n.undo = o.undo.take();
     n.slots_sheet = take(&mut o.slots_sheet);
     n.vars_sheet = take(&mut o.vars_sheet);
     n.starts_sheet = take(&mut o.starts_sheet);
@@ -115,154 +72,116 @@ fn keep_swap(n: &mut crate::swap_panel::SwapPanel, o: &mut crate::swap_panel::Sw
 }
 
 impl DocPanels {
-    /// 長い計算のパネル kind の設定（写す形）
-    pub(super) fn tool_set(&self, kind: &Kind) -> Option<Value> {
+    /// 実行 kind の設定（写す形）
+    pub(super) fn tool_set(&self, kind: RunKind) -> Option<Value> {
         match kind {
-            Kind::Optimize => serde_json::to_value(&self.opt).ok(),
-            Kind::Tolerance => serde_json::to_value(&self.tol).ok(),
-            Kind::Swap => serde_json::to_value(&self.swap).ok(),
-            Kind::Zoom => serde_json::to_value(&self.zoom).ok(),
-            _ => None,
+            RunKind::Optimize => serde_json::to_value(&self.opt).ok(),
+            RunKind::Tolerance => serde_json::to_value(&self.tol).ok(),
+            RunKind::Swap => serde_json::to_value(&self.swap).ok(),
+            RunKind::Zoom => serde_json::to_value(&self.zoom).ok(),
         }
     }
 
-    /// 写した設定 v を当てる（走り・表の選択は残す）
-    pub(super) fn set_tool_set(&mut self, kind: &Kind, v: &Value) {
+    /// 写した設定 v を当てる（表の選択は残す）
+    pub(super) fn set_tool_set(&mut self, kind: RunKind, v: &Value) {
         match kind {
-            Kind::Optimize => set_copy(&mut self.opt, v, keep_opt),
-            Kind::Tolerance => set_copy(&mut self.tol, v, keep_tol),
-            Kind::Swap => set_copy(&mut self.swap, v, keep_swap),
-            Kind::Zoom => self.zoom.set_copy(v),
-            _ => {}
+            RunKind::Optimize => set_copy(&mut self.opt, v, keep_opt),
+            RunKind::Tolerance => set_copy(&mut self.tol, v, keep_tol),
+            RunKind::Swap => set_copy(&mut self.swap, v, keep_swap),
+            RunKind::Zoom => self.zoom.set_copy(v),
         }
     }
 
-    /// 長い計算のパネル kind の走り（結果は入れない。progress は進み具合）と、結果の印
-    pub(super) fn tool_run(&self, kind: &Kind, progress: Value) -> Option<(ToolRun, ResultKey)> {
-        let mut r = ToolRun {
-            progress,
-            ..Default::default()
-        };
-        let key = match kind {
-            Kind::Optimize => {
-                let p = &self.opt;
-                (r.running, r.error) = (p.running, p.error.clone());
-                r.undo = p.undo.is_some() || p.undo_glass.is_some();
-                arc_key(&p.result)
-            }
-            Kind::Tolerance => {
-                let p = &self.tol;
-                (r.running, r.error) = (p.running, p.error.clone());
-                arc_key(&p.result)
-            }
-            Kind::Swap => {
-                let p = &self.swap;
-                (r.running, r.error) = (p.running, p.error.clone());
-                r.undo = p.undo.is_some();
-                r.inserted = p.inserted;
-                arc_key(&p.result)
-            }
-            Kind::Zoom => {
-                let p = &self.zoom;
-                (r.running, r.error) = (p.running, p.error.clone());
-                arc_key(&p.result)
-            }
-            _ => return None,
-        };
-        Some((r, key))
+    /// 4 つの設定（種類の名前 → 設定）
+    pub(super) fn tool_sets(&self) -> Value {
+        RunKind::ALL
+            .into_iter()
+            .filter_map(|k| Some((k.name().to_string(), self.tool_set(k)?)))
+            .collect::<Map<String, Value>>()
+            .into()
     }
 
-    /// 走りに入れる結果の JSON
-    fn tool_result(&self, kind: &Kind) -> Value {
-        let r = match kind {
-            Kind::Optimize => serde_json::to_value(&self.opt.result),
-            Kind::Tolerance => serde_json::to_value(&self.tol.result),
-            Kind::Swap => serde_json::to_value(&self.swap.result),
-            Kind::Zoom => serde_json::to_value(&self.zoom.result),
-            _ => return Value::Null,
-        };
-        r.unwrap_or_default()
+    /// 写した 4 つの設定のうち違うものを当てる
+    pub(super) fn set_tool_sets(&mut self, v: &Value) {
+        for k in RunKind::ALL {
+            let Some(x) = v.get(k.name()) else {
+                continue;
+            };
+            if self.tool_set(k).as_ref() != Some(x) {
+                self.set_tool_set(k, x);
+            }
+        }
     }
 
-    /// 窓: 写した走りを当てる（進み具合は呼ぶ側が持つ）。元に戻す値・前の組合せは元のタブだけが持つので、窓には
-    /// 「元に戻せる」の印（空の値）だけを置く
-    pub(super) fn set_tool_run(&mut self, kind: &Kind, r: &ToolRun) {
-        match kind {
-            Kind::Optimize => {
-                let p = &mut self.opt;
-                (p.running, p.error) = (r.running, r.error.clone());
-                p.undo = r.undo.then(Vec::new);
-                p.undo_glass = None;
-                if let Some(v) = &r.result {
-                    p.result = arc_of(v);
+    /// 窓: 写した実行を当てる（進み具合は呼ぶ側が持つ）。前に受けた結果は残す
+    pub(super) fn set_tool_run(&mut self, r: &ToolRun) {
+        if let Some(mut n) = (r.runs.as_ref()).and_then(|v| Runs::deserialize(v).ok()) {
+            let mut old: HashMap<u64, _> = (self.runs.results_mut())
+                .map(|(id, d)| (id, std::mem::take(d)))
+                .collect();
+            for (id, d) in n.results_mut() {
+                if let Some(o) = old.remove(&id) {
+                    *d = o;
                 }
             }
-            Kind::Tolerance => {
-                let p = &mut self.tol;
-                (p.running, p.error) = (r.running, r.error.clone());
-                if let Some(v) = &r.result {
-                    p.result = arc_of(v);
+            self.runs = n;
+        }
+        for (id, v) in &r.results {
+            let Some((kind, params)) = self.runs.get(*id).map(|r| (r.kind, r.params.clone()))
+            else {
+                continue;
+            };
+            if let Ok(res) = RunResult::read(kind, v) {
+                for (i, d) in self.runs.results_mut() {
+                    if i == *id {
+                        d.put(kind, &params, res.clone());
+                    }
                 }
             }
-            Kind::Swap => {
-                let p = &mut self.swap;
-                (p.running, p.error) = (r.running, r.error.clone());
-                p.undo = r.undo.then(Default::default);
-                p.inserted = r.inserted;
-                if let Some(v) = &r.result {
-                    p.result = arc_of(v);
-                }
-            }
-            Kind::Zoom => {
-                let p = &mut self.zoom;
-                (p.running, p.error) = (r.running, r.error.clone());
-                if let Some(v) = &r.result {
-                    p.result = arc_of(v);
-                }
-            }
-            _ => {}
         }
     }
 }
 
 impl Core {
-    /// 長い計算のパネル kind の今の進み具合（[`crate::worker::progress`] の値の JSON。窓では写し）
-    pub(super) fn tool_progress(&self, kind: &Kind) -> Value {
-        use crate::worker::progress;
+    /// 実行 kind の今の進み具合（[`crate::worker::progress::run`] の値。窓では写し。走っていなければ null）
+    pub(super) fn tool_progress(&self, kind: RunKind) -> Value {
         if self.d.popup_doc.copies.follower {
-            return self.d.popup_doc.copies.recv.tool.progress.clone();
+            let p = &self.d.popup_doc.copies.recv.tool.progress;
+            return p.get(&kind).cloned().unwrap_or_default();
         }
-        let v = match kind {
-            Kind::Optimize if self.d.p.opt.running => {
-                serde_json::to_value(progress::optimize(&self.d.worker))
-            }
-            Kind::Tolerance if self.d.p.tol.running => {
-                serde_json::to_value(progress::tolerance(&self.d.worker))
-            }
-            Kind::Swap if self.d.p.swap.running => {
-                serde_json::to_value(progress::swap(&self.d.worker))
-            }
-            _ => return Value::Null,
-        };
-        v.unwrap_or_default()
+        if self.d.p.runs.running(kind).is_none() {
+            return Value::Null;
+        }
+        crate::worker::progress::run(&self.d.worker, kind)
     }
 
-    /// [`Self::tool_progress`] を型に（走っていない・まだ無ければ None）
-    pub(super) fn tool_progress_as<T: serde::de::DeserializeOwned>(
-        &self,
-        kind: &Kind,
-    ) -> Option<T> {
-        serde_json::from_value(self.tool_progress(kind)).ok()
+    /// 回っている実行の進み具合
+    pub(super) fn tool_progress_all(&self) -> ProgressAll {
+        RunKind::ALL
+            .into_iter()
+            .map(|k| (k, self.tool_progress(k)))
+            .filter(|(_, v)| !v.is_null())
+            .collect()
     }
 }
 
-/// 元のタブ: 窓ごとに送った（窓から受けた）設定と走り
+/// 窓に送った履歴
+struct SentRuns {
+    /// 履歴の版（[`Runs::rev`]）
+    rev: u64,
+    /// 結果を送った実行の番号
+    results: Vec<u64>,
+    progress: ProgressAll,
+    at: web_time::Instant,
+}
+
+/// 元のタブ: 窓ごとに送った（窓から受けた）設定と実行
 #[derive(Default)]
 pub(super) struct ToolSync {
     /// 窓 id → 送った・受けた設定
     set: HashMap<u64, Value>,
-    /// 窓 id → 送った走り（結果の印を含む）と送った時刻
-    run: HashMap<u64, (ToolRun, ResultKey, web_time::Instant)>,
+    /// 窓 id → 送った実行
+    run: HashMap<u64, SentRuns>,
 }
 
 impl ToolSync {
@@ -286,42 +205,57 @@ impl ToolSync {
         &mut self,
         id: u64,
         p: &DocPanels,
-        kind: &Kind,
-        progress: Value,
+        progress: ProgressAll,
     ) -> Option<Value> {
-        let now = web_time::Instant::now();
-        let mut out = serde_json::Map::new();
-        if let Some(s) = p.tool_set(kind) {
-            if self.set.get(&id) != Some(&s) {
-                self.set.insert(id, s.clone());
-                out.insert("set".into(), s);
-            }
+        let mut out = Map::new();
+        let s = p.tool_sets();
+        if self.set.get(&id) != Some(&s) {
+            self.set.insert(id, s.clone());
+            out.insert("set".into(), s);
         }
-        if let Some((run, key)) = p.tool_run(kind, progress) {
-            let send = match self.run.get(&id) {
-                None => true,
-                Some((r, k, at)) => {
-                    let same =
-                        |a: &ToolRun, b: &ToolRun| a.running == b.running && a.error == b.error;
-                    !same_key(k, &key)
-                        || !same(r, &run)
-                        || (r.progress != run.progress
-                            && now.saturating_duration_since(*at).as_secs_f64() >= PROGRESS_EVERY)
-                }
-            };
-            if send {
-                let new_result = self.run.get(&id).is_none_or(|(_, k, _)| !same_key(k, &key));
-                self.run.insert(id, (run.clone(), key, now));
-                let mut run = run;
-                if new_result {
-                    run.result = Some(p.tool_result(kind));
-                }
-                if let Ok(v) = serde_json::to_value(run) {
-                    out.insert("run".into(), v);
-                }
+        if let Some(run) = self.run_for(id, &p.runs, progress) {
+            if let Ok(v) = serde_json::to_value(run) {
+                out.insert("run".into(), v);
             }
         }
         (!out.is_empty()).then(|| Value::Object(out))
+    }
+
+    fn run_for(&mut self, id: u64, runs: &Runs, progress: ProgressAll) -> Option<ToolRun> {
+        let now = web_time::Instant::now();
+        let old = self.run.get(&id);
+        let new_runs = old.is_none_or(|o| o.rev != runs.rev());
+        let due = old.is_some_and(|o| {
+            o.progress != progress
+                && now.saturating_duration_since(o.at).as_secs_f64() >= PROGRESS_EVERY
+        });
+        if !new_runs && !due {
+            return None;
+        }
+        // 履歴に無くなった実行（文書を替えた）の結果は窓も捨てるので、戻ってきたら送り直す
+        let mut sent = old.map(|o| o.results.clone()).unwrap_or_default();
+        sent.retain(|i| runs.get(*i).is_some());
+        let mut results = Vec::new();
+        for r in RunKind::ALL.into_iter().filter_map(|k| runs.shown(k)) {
+            if let Some(x) = r.result.result.as_ref().filter(|_| !sent.contains(&r.id)) {
+                sent.push(r.id);
+                results.push((r.id, x.json()));
+            }
+        }
+        self.run.insert(
+            id,
+            SentRuns {
+                rev: runs.rev(),
+                results: sent,
+                progress: progress.clone(),
+                at: now,
+            },
+        );
+        Some(ToolRun {
+            runs: new_runs.then(|| serde_json::to_value(runs).ok()).flatten(),
+            progress,
+            results,
+        })
     }
 }
 
@@ -330,35 +264,26 @@ impl ToolSync {
 pub(super) struct ToolRecv {
     pub set: Option<Value>,
     /// 受けた進み具合
-    pub progress: Value,
+    pub progress: ProgressAll,
     /// パネルが届く前に受けた写し（`{set, run}`。パネルが届いたら順に当てる）
     pub pending: Vec<Value>,
 }
 
 impl ToolRecv {
     /// 窓: 今の設定 now が揃っているものと違えば、元のタブへ送る操作（受ける前は送らない）
-    pub(super) fn changed(
-        &mut self,
-        kind: &Kind,
-        now: Option<Value>,
-    ) -> Option<super::copy_panel::Fwd> {
-        let (Some(have), Some(now)) = (self.set.as_ref(), now) else {
-            return None;
-        };
-        if *have == now {
+    pub(super) fn changed(&mut self, now: Value) -> Option<super::copy_panel::Fwd> {
+        if self.set.as_ref().is_none_or(|have| *have == now) {
             return None;
         }
         self.set = Some(now.clone());
-        Some(super::copy_panel::Fwd::Tool {
-            kind: kind.clone(),
-            set: now,
-        })
+        Some(super::copy_panel::Fwd::Tool { set: now })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run_data::{finished, RunResult};
 
     fn panels() -> DocPanels {
         let mut p = DocPanels::default();
@@ -366,75 +291,105 @@ mod tests {
         p
     }
 
-    /// 設定は変わったときだけ送り、窓から受けたものは送り返さない。窓は写しを当てても走りを残す
+    fn none() -> ProgressAll {
+        Default::default()
+    }
+
+    /// 設定は変わったときだけ送り、窓から受けたものは送り返さない
     #[test]
-    fn zoom_settings_copy_both_ways() {
+    fn settings_copy_both_ways() {
         let mut main = panels();
         let mut sync = ToolSync::default();
-        let v = sync.copy_for(3, &main, &Kind::Zoom, Value::Null).unwrap();
+        let v = sync.copy_for(3, &main, none()).unwrap();
         assert!(v["set"].is_object() && v["run"].is_object());
-        assert_eq!(sync.copy_for(3, &main, &Kind::Zoom, Value::Null), None);
+        assert_eq!(sync.copy_for(3, &main, none()), None);
         // 窓: 受けた設定を当て、表を書き換えたら送る
         let mut win = DocPanels::default();
-        win.zoom.running = true;
-        win.set_tool_set(&Kind::Zoom, &v["set"]);
+        win.set_tool_sets(&v["set"]);
         assert_eq!(win.zoom.steps, 4);
-        assert!(
-            win.zoom.running,
-            "the run state is not part of the settings"
-        );
         let mut recv = ToolRecv {
-            set: win.tool_set(&Kind::Zoom),
+            set: Some(win.tool_sets()),
             ..Default::default()
         };
-        assert!(recv
-            .changed(&Kind::Zoom, win.tool_set(&Kind::Zoom))
-            .is_none());
+        assert!(recv.changed(win.tool_sets()).is_none());
         win.zoom.steps = 7;
-        let f = recv
-            .changed(&Kind::Zoom, win.tool_set(&Kind::Zoom))
-            .unwrap();
-        let super::super::copy_panel::Fwd::Tool { set, .. } = f else {
+        let f = recv.changed(win.tool_sets()).unwrap();
+        let super::super::copy_panel::Fwd::Tool { set } = f else {
             panic!("{f:?}")
         };
         // 元のタブ: 当てて、送り返さない
-        main.set_tool_set(&Kind::Zoom, &set);
+        main.set_tool_sets(&set);
         sync.got(3, set);
         assert_eq!(main.zoom.steps, 7);
-        assert_eq!(sync.copy_for(3, &main, &Kind::Zoom, Value::Null), None);
+        assert_eq!(sync.copy_for(3, &main, none()), None);
         // 元のタブで変えた設定は送る
         main.zoom.steps = 9;
-        let v = sync.copy_for(3, &main, &Kind::Zoom, Value::Null).unwrap();
+        let v = sync.copy_for(3, &main, none()).unwrap();
         assert!(v["set"].is_object() && v.get("run").is_none());
     }
 
-    /// 走りは元のタブから窓へ。結果は変わったときだけ入れる。進み具合だけの変化は間を空ける
+    /// 実行は元のタブから窓へ。結果は 1 回だけ入れ、窓は前の結果を残す。進み具合だけの変化は間を空ける
     #[test]
-    fn zoom_run_is_copied_with_new_results_only() {
+    fn runs_are_copied_with_new_results_only() {
+        let k = RunKind::Zoom;
         let mut main = panels();
-        let mut sync = ToolSync::default();
-        let v = sync.copy_for(1, &main, &Kind::Zoom, Value::Null).unwrap();
-        assert_eq!(v["run"]["result"], Value::Null);
-        main.zoom.running = true;
-        let v = sync.copy_for(1, &main, &Kind::Zoom, Value::Null).unwrap();
-        assert!(v["run"].get("result").is_none());
-        assert_eq!(v["run"]["running"], true);
-        // 進み具合だけが変わった: 0.2 秒たつまで送らない
-        assert_eq!(sync.copy_for(1, &main, &Kind::Zoom, json!([1.0])), None);
-        main.zoom.running = false;
-        main.zoom.result = Some(std::sync::Arc::new(Default::default()));
-        let v = sync.copy_for(1, &main, &Kind::Zoom, Value::Null).unwrap();
-        assert!(v["run"]["result"].is_object());
         let mut win = DocPanels::default();
-        let r: ToolRun = serde_json::from_value(v["run"].clone()).unwrap();
-        win.set_tool_run(&Kind::Zoom, &r);
-        assert!(win.zoom.result.is_some() && !win.zoom.running);
-        // 結果の入らない走りは窓の結果を消さない
-        win.set_tool_run(&Kind::Zoom, &ToolRun::default());
-        assert!(win.zoom.result.is_some());
+        let mut sync = ToolSync::default();
+        let send = |sync: &mut ToolSync, main: &DocPanels, win: &mut DocPanels| {
+            let v = sync.copy_for(1, main, none())?;
+            let r: ToolRun = serde_json::from_value(v["run"].clone()).unwrap();
+            win.set_tool_run(&r);
+            Some(r)
+        };
+        assert!(send(&mut sync, &main, &mut win).unwrap().results.is_empty());
+        let a = main.runs.begin(k, json!({}), false, None);
+        send(&mut sync, &main, &mut win).unwrap();
+        assert!(win.runs.running(k).is_some());
+        // 進み具合だけが変わった: 0.2 秒たつまで送らない
+        assert_eq!(sync.copy_for(1, &main, [(k, json!([1, 2]))].into()), None);
+        let done = finished(
+            main.runs.get(a).unwrap(),
+            RunResult::Zoom(std::sync::Arc::new(Default::default())),
+        );
+        main.runs.finish(k, 1.0, Ok(done));
+        let r = send(&mut sync, &main, &mut win).unwrap();
+        assert_eq!(r.results.len(), 1);
+        assert!(win.runs.get(a).unwrap().result.result.is_some());
+        assert!(win.runs.running(k).is_none());
+        // 次の実行が始まっても、窓の前の結果は残る（送り直さない）
+        main.runs.begin(k, json!({}), false, None);
+        let r = send(&mut sync, &main, &mut win).unwrap();
+        assert!(r.results.is_empty());
+        assert!(win.runs.get(a).unwrap().result.result.is_some());
         // 窓を開き直した: 全部を送り直す
         sync.restart(1);
-        let v = sync.copy_for(1, &main, &Kind::Zoom, Value::Null).unwrap();
-        assert!(v["set"].is_object() && v["run"]["result"].is_object());
+        main.runs.show(a);
+        let r = send(&mut sync, &main, &mut DocPanels::default()).unwrap();
+        assert!(r.runs.is_some() && r.results.len() == 1);
+    }
+
+    /// 文書を替えて戻ると、窓が捨てた前の結果を送り直す
+    #[test]
+    fn results_come_back_after_new_and_undo() {
+        let k = RunKind::Zoom;
+        let (mut main, mut win, mut sync) = (panels(), DocPanels::default(), ToolSync::default());
+        let mut send = |main: &DocPanels, win: &mut DocPanels| {
+            if let Some(v) = sync.copy_for(1, main, none()) {
+                win.set_tool_run(&serde_json::from_value(v["run"].clone()).unwrap());
+            }
+        };
+        let a = main.runs.begin(k, json!({}), false, None);
+        let done = finished(
+            main.runs.get(a).unwrap(),
+            RunResult::Zoom(std::sync::Arc::new(Default::default())),
+        );
+        main.runs.finish(k, 1.0, Ok(done));
+        send(&main, &mut win);
+        let old = main.runs.leave();
+        send(&main, &mut win);
+        assert!(win.runs.get(a).is_none());
+        main.runs.rejoin(old);
+        send(&main, &mut win);
+        assert!(win.runs.get(a).unwrap().result.result.is_some());
     }
 }

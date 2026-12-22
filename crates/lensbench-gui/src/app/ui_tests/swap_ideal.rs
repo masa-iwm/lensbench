@@ -42,24 +42,32 @@ fn swap_panel_puts_a_pair_into_the_ideal_lens() {
     h.state_mut()
         .c
         .msgs
-        .push(Msg::Swap(crate::swap_panel::Action::Run(spec.clone())));
+        .push(Msg::Run(RunAct::Start(RunKind::Swap)));
     settle(&mut h);
     let t0 = Instant::now();
-    while h.state().c.d.p.swap.running {
+    while h.state().c.d.p.runs.running(RunKind::Swap).is_some() {
         assert!(t0.elapsed() < Duration::from_secs(60), "swap still running");
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(20));
     }
-    let reply = h.state().c.d.p.swap.result.clone().expect("a result");
+    let run = h.state().c.d.p.runs.shown(RunKind::Swap).expect("a run");
+    let id = run.id;
+    let Some(crate::run_data::RunResult::Swap(reply)) = run.result.result.clone() else {
+        panic!("{:?}", run.error());
+    };
     let row = reply.results.as_ref().expect("rows")[0].clone();
     assert!(row.lenses[0].second.is_some(), "{row:?}");
     // 結果の 1 行目を入れる
     h.state_mut()
         .c
         .msgs
-        .push(Msg::Swap(crate::swap_panel::Action::Insert(0)));
+        .push(Msg::Run(RunAct::Apply(id, Some(0))));
     settle(&mut h);
-    assert!(h.state().c.d.p.swap.inserted == Some(0));
+    let used = |h: &Harness<'static, App>| {
+        let r = h.state().c.d.p.runs.get(id)?.applied.as_ref()?.row;
+        r
+    };
+    assert_eq!(used(&h), Some(0));
     let got = h.state_mut().c.d.doc.truth();
     // swap --write と同じ: GUI が送ったプロジェクトと設定で回し、同じ組を入れたプロジェクト
     let cat = LensCatalog::load(&[lenses.join("LB")], &[&ZmxFileSource]).unwrap();

@@ -12,13 +12,10 @@
 
 use super::*;
 
-/// 組合せの写しも要るパネルか（解析・ズーム・最適化・公差のパネルは系の写しだけで描ける）。どのパネルも別の窓は
-/// 元のタブの写しを持って自分で描き、長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）
+/// 組合せの写しも要るパネルか（解析のパネルは系の写しだけで描ける）。どのパネルも別の窓は元のタブの写しを持って
+/// 自分で描き、実行のパネルは設定と実行の履歴も写す（[`super::tool_copy`]）
 pub(super) fn needs_combo(kind: &Kind) -> bool {
-    !matches!(
-        kind,
-        Kind::Analysis(_) | Kind::Zoom | Kind::Optimize | Kind::Tolerance
-    )
+    !matches!(kind, Kind::Analysis(_))
 }
 
 /// 別の窓から元のタブへ送る操作（[`Msg`] のうち文書・元のタブの状態を変えるもの）
@@ -96,26 +93,13 @@ pub(super) enum Fwd {
     View {
         view: ViewCopy,
     },
-    /// 長い計算のパネル kind の設定が変わった（[`super::tool_copy`]、パネルの serde の形）
+    /// 実行の設定が変わった（[`super::tool_copy`]、4 つのパネルの serde の形）
     Tool {
-        kind: Kind,
         set: Value,
     },
-    /// 最適化のパネルの操作（始める・止める・当てる・元に戻す）
-    Opt {
-        act: crate::optim_panel::Action,
-    },
-    /// 公差のパネルの操作（始める・止める）
-    Tol {
-        act: crate::tol_panel::Action,
-    },
-    /// 差し替え探索のパネルの操作（数える・始める・止める・組合せに入れる・元に戻す）
-    Swap {
-        act: crate::swap_panel::Action,
-    },
-    /// ズームの軌跡を解く（serve の zoom の params）
-    Zoom {
-        params: Value,
+    /// 実行の操作（始める・止める・反映する・戻す・履歴）
+    Run {
+        act: RunAct,
     },
 }
 
@@ -186,10 +170,7 @@ impl Fwd {
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
             Msg::SystemSettings => Fwd::SystemSettings,
             Msg::Pick(p) => Fwd::Pick { pick: p.clone() },
-            Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
-            Msg::Opt(a) if !local(m) => Fwd::Opt { act: a.clone() },
-            Msg::Tol(a) if !local(m) => Fwd::Tol { act: a.clone() },
-            Msg::Swap(a) if !local(m) => Fwd::Swap { act: a.clone() },
+            Msg::Run(a) if !local(m) => Fwd::Run { act: a.clone() },
             _ => return None,
         })
     }
@@ -217,10 +198,7 @@ impl Fwd {
             Fwd::SystemSettings => Msg::SystemSettings,
             Fwd::Pick { pick } => Msg::Pick(pick),
             Fwd::Folders => Msg::Folders,
-            Fwd::Zoom { params } => Msg::Zoom(params),
-            Fwd::Opt { act } => Msg::Opt(act),
-            Fwd::Tol { act } => Msg::Tol(act),
-            Fwd::Swap { act } => Msg::Swap(act),
+            Fwd::Run { act } => Msg::Run(act),
             Fwd::Refocus | Fwd::View { .. } | Fwd::Tool { .. } => return None,
         })
     }
@@ -236,8 +214,8 @@ impl Core {
                 // 送ってきた窓には送り返さない（ほかの窓には送る）
                 self.d.popup_doc.copies.sync.view.insert(id, view);
             }
-            Fwd::Tool { kind, set } => {
-                self.d.p.set_tool_set(&kind, &set);
+            Fwd::Tool { set } => {
+                self.d.p.set_tool_sets(&set);
                 // 送ってきた窓には送り返さない
                 self.d.popup_doc.copies.sync.tool.got(id, set);
             }
@@ -251,19 +229,11 @@ impl Core {
 }
 
 /// 別の窓の中で当てる操作か（文書を変えない: 解析の計算、カタログの一覧の読み直し、表の選び方・候補と面のデータの
-/// 読み込み・断る理由、長い計算のパネルの設定のファイルの読み書きと結果の保存）
+/// 読み込み・断る理由、実行の設定のファイルの読み書きと結果の保存）
 pub(super) fn local(m: &Msg) -> bool {
-    use crate::{optim_panel as op, swap_panel as sp, tol_panel as tp};
     use lens_data::Act as L;
     match m {
-        Msg::Opt(op::Action::Load | op::Action::Save(_))
-        | Msg::Swap(sp::Action::Load | sp::Action::Save(_))
-        | Msg::Tol(
-            tp::Action::Load
-            | tp::Action::Save(_)
-            | tp::Action::SaveResult(_)
-            | tp::Action::SaveCsv(_),
-        ) => true,
+        Msg::Run(a) => a.local(),
         Msg::Analyze(_) | Msg::Catalog(catalog::Action::Refresh) => true,
         Msg::LensData(a) => matches!(
             a,
@@ -361,7 +331,7 @@ pub(super) struct CopySync {
     hist: HashMap<u64, HistCopy>,
     /// 窓 id → 送った（窓から受けた）見え方
     view: HashMap<u64, ViewCopy>,
-    /// 長い計算のパネルの設定と走り
+    /// 実行の設定と履歴
     pub tool: super::tool_copy::ToolSync,
 }
 
@@ -443,7 +413,7 @@ pub(super) struct CopyRecv {
     pub hist: Option<(HistCopy, web_time::Instant)>,
     /// 元のタブと揃っている見え方（受けたか、送ったもの）
     pub view: Option<ViewCopy>,
-    /// 長い計算のパネルの設定と進み具合
+    /// 実行の設定と進み具合
     pub tool: super::tool_copy::ToolRecv,
 }
 
@@ -536,11 +506,12 @@ mod tests {
             Msg::Combo(combo::Act::SaveToCatalog(1)),
             Msg::SystemSettings,
             Msg::Folders,
-            Msg::Zoom(json!({ "steps": 2 })),
-            Msg::Opt(crate::optim_panel::Action::Run(json!({ "iters": 3 }))),
-            Msg::Opt(crate::optim_panel::Action::Apply),
-            Msg::Tol(crate::tol_panel::Action::Stop),
-            Msg::Swap(crate::swap_panel::Action::Insert(2)),
+            Msg::Run(RunAct::Start(RunKind::Zoom)),
+            Msg::Run(RunAct::Evaluate),
+            Msg::Run(RunAct::Stop(RunKind::Tolerance)),
+            Msg::Run(RunAct::Apply(3, Some(2))),
+            Msg::Run(RunAct::Revert(3)),
+            Msg::Run(RunAct::Compare(None)),
         ];
         for m in msgs {
             let f = Fwd::from_msg(&m).unwrap_or_else(|| panic!("{m:?}"));
@@ -554,9 +525,9 @@ mod tests {
             Msg::LensData(lens_data::Act::NeedData(2)),
             Msg::LensData(lens_data::Act::Select(None)),
             Msg::TogglePalette,
-            Msg::Opt(crate::optim_panel::Action::Load),
-            Msg::Tol(crate::tol_panel::Action::SaveCsv("a".into())),
-            Msg::Swap(crate::swap_panel::Action::Save(json!({}))),
+            Msg::Run(RunAct::Load(RunKind::Optimize)),
+            Msg::Run(RunAct::SaveCsv(1)),
+            Msg::Run(RunAct::Save(RunKind::Swap)),
         ] {
             assert_eq!(Fwd::from_msg(&m), None, "{m:?}");
         }

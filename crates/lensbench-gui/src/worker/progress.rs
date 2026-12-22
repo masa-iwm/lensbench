@@ -2,31 +2,24 @@
 //! （Worker の場の [`lensbench_engine::Session::optimize_progress`] など）、Web 版は計算の Web Worker の見張りのスレッドに訊く
 //! （スレッドありの版だけ。1 スレッドの版では進み具合は出ず、止められない）
 
-/// 最適化の反復ごとの評価関数の値（走っていなければ None）
-#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-pub(crate) fn optimize(w: &super::Worker) -> Option<Vec<f64>> {
-    #[cfg(not(target_arch = "wasm32"))]
-    return w.engine().optimize_progress();
-    #[cfg(target_arch = "wasm32")]
-    super::remote::progress(w, "optimize").and_then(|v| serde_json::from_value(v).ok())
-}
+use lensbench_docedit::runs::RunKind;
+use serde_json::Value;
 
-/// 公差の（終えた数、全体の数）
-#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-pub(crate) fn tolerance(w: &super::Worker) -> Option<(usize, usize)> {
+/// 実行 k の進み具合（[`lensbench_docedit::runs::Progress::read`] の形の JSON。走っていない・知らせが無ければ null）
+pub(crate) fn run(w: &super::Worker, k: RunKind) -> Value {
     #[cfg(not(target_arch = "wasm32"))]
-    return w.engine().tolerance_progress();
+    let v = match k {
+        RunKind::Optimize => serde_json::to_value(w.engine().optimize_progress()).ok(),
+        RunKind::Tolerance => serde_json::to_value(w.engine().tolerance_progress()).ok(),
+        RunKind::Swap => serde_json::to_value(w.engine().swap_progress()).ok(),
+        RunKind::Zoom => None,
+    };
     #[cfg(target_arch = "wasm32")]
-    super::remote::progress(w, "tolerance").and_then(|v| serde_json::from_value(v).ok())
-}
-
-/// 差し替え探索の（終えた数、全体の数）
-#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-pub(crate) fn swap(w: &super::Worker) -> Option<(usize, usize)> {
-    #[cfg(not(target_arch = "wasm32"))]
-    return w.engine().swap_progress();
-    #[cfg(target_arch = "wasm32")]
-    super::remote::progress(w, "swap").and_then(|v| serde_json::from_value(v).ok())
+    let v = k
+        .stoppable()
+        .then(|| super::remote::progress(w, k.name()))
+        .flatten();
+    v.unwrap_or_default()
 }
 
 /// 回している解析の進み具合（解析が知らせる段: 視野 × 波長など。[`lensbench_core::par::with_steps`]）

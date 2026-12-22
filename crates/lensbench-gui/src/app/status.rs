@@ -23,6 +23,7 @@ impl App {
                 ui.spinner();
                 ui.label(RichText::new(trf("Computing ({})", &[&self.c.pending()])).color(weak));
             }
+            self.c.run_status(ui);
             let text = if self.c.d.status.text.is_empty() {
                 tr("Ready").to_string()
             } else {

@@ -246,6 +246,11 @@ fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
         (Modifiers::COMMAND, Key::O, Msg::Open),
         (Modifiers::COMMAND, Key::K, Msg::TogglePalette),
         (Modifiers::NONE, Key::F5, Msg::RunAll),
+        (
+            Modifiers::NONE,
+            Key::F9,
+            Msg::Run(crate::run_data::RunAct::Toggle),
+        ),
         (Modifiers::COMMAND, Key::R, Msg::Reload),
         (Modifiers::NONE, Key::F1, Msg::ToggleHelp),
         (

@@ -23,6 +23,7 @@ mod opened_docs;
 mod port_edit;
 mod reshape;
 mod rows;
+mod runs;
 mod selection;
 mod split;
 mod split_reversed;

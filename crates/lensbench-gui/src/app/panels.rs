@@ -15,7 +15,7 @@ pub(super) struct Panels {
     pub(super) scripts: crate::scripts::Runner,
 }
 
-/// パネルの状態のうち文書に付く物（面の表の選択・図の見方・最適化などの設定と結果）
+/// パネルの状態のうち文書に付く物（面の表の選択・図の見方・最適化などの設定と実行の履歴）
 pub(super) struct DocPanels {
     /// 面の表: 状態、面の値、玉・群、木
     pub(super) ld: lens_data::LensData,
@@ -33,14 +33,18 @@ pub(super) struct DocPanels {
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
     pub(super) states: crate::state_table::View,
-    /// 最適化のパネル
+    /// 最適化の設定
     pub(super) opt: crate::optim_panel::OptPanel,
-    /// 差し替え探索のパネル
+    /// 差し替え探索の設定
     pub(super) swap: crate::swap_panel::SwapPanel,
-    /// モンテカルロ公差のパネル
+    /// モンテカルロ公差の設定
     pub(super) tol: crate::tol_panel::TolPanel,
-    /// ズームのパネル
+    /// ズームの設定
     pub(super) zoom: crate::zoom_panel::ZoomPanel,
+    /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の状態と履歴
+    pub(super) runs: crate::run_data::Runs,
+    /// 反映の印を文書に合わせたときの文書の版
+    pub(super) runs_rev: u64,
     /// 系の設定の「系の表の膜を写す」の一覧
     pub(super) sys_tables: crate::coat_defs::SysTables,
     /// 系の設定の窓が描く文書の写しと、作ったときの文書の版（版が進めば正から作り直す）
@@ -72,6 +76,8 @@ impl Default for DocPanels {
             swap: Default::default(),
             tol: Default::default(),
             zoom: Default::default(),
+            runs: Default::default(),
+            runs_rev: 0,
             sys_tables: Default::default(),
             sys_doc: None,
             report: None,

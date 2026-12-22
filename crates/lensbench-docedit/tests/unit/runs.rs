@@ -1,0 +1,450 @@
+//! 実行の履歴（`runs`）の試験: 始める・終わる・見る・比べる、文書への反映と戻す、別の窓への写し
+
+use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::runs::{
+    compare, plan_text, Base, Progress, RunKind, RunState, Runs, Summary, KEEP,
+};
+use lensbench_project::{doc_ops, Project};
+use serde_json::{json, Value};
+
+type R = Runs<Option<u32>>;
+
+/// 間隔 t1・t2 の文書
+fn doc(t1: f64, t2: f64) -> Project {
+    let v = json!({
+        "format": "lensbench-project",
+        "format_version": 2,
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [
+            {"type": "air", "id": "a", "t": t1},
+            {"type": "surfaces", "id": "L", "surfaces": [{"action": {"paraxial": {"f": 50}}}]},
+            {"type": "air", "id": "b", "t": t2},
+        ]
+    });
+    Project::from_json(&v.to_string()).unwrap()
+}
+
+fn done(r: &mut R, k: RunKind, x: u32) -> u64 {
+    r.begin(k, json!({}), false, None);
+    r.finish(k, 1.5, Ok((Some(x), Summary::default(), false)))
+        .unwrap()
+}
+
+#[test]
+fn a_run_goes_from_running_to_its_result() {
+    let mut r = R::default();
+    assert!(r.is_empty() && r.running(RunKind::Optimize).is_none());
+    let a = r.begin(RunKind::Optimize, json!({"iters": 5}), false, None);
+    assert_eq!(r.running(RunKind::Optimize).map(|x| x.id), Some(a));
+    // ほかの種類の終わりは受けない
+    assert_eq!(
+        r.finish(RunKind::Swap, 1.0, Ok((None, Summary::default(), false))),
+        None
+    );
+    let s = Summary::default();
+    assert_eq!(
+        r.finish(RunKind::Optimize, 2.0, Ok((Some(7), s, true))),
+        Some(a)
+    );
+    let x = r.get(a).unwrap();
+    assert_eq!((x.result, x.secs), (Some(7), Some(2.0)));
+    assert_eq!(x.state, RunState::Stopped);
+    let b = r.begin(RunKind::Optimize, json!({}), false, None);
+    r.finish(RunKind::Optimize, 0.1, Err("no".into()));
+    assert_eq!(r.get(b).unwrap().error(), Some("no"));
+    // 前の結果は残る
+    assert_eq!(r.get(a).unwrap().result, Some(7));
+    assert_eq!(r.list().len(), 2);
+}
+
+#[test]
+fn the_shown_run_is_the_last_unless_one_is_chosen() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    let s = done(&mut r, RunKind::Swap, 2);
+    let b = done(&mut r, RunKind::Optimize, 3);
+    let shown = |r: &R, k| r.shown(k).map(|x| x.id);
+    assert_eq!(shown(&r, RunKind::Optimize), Some(b));
+    assert_eq!(shown(&r, RunKind::Swap), Some(s));
+    r.show(a);
+    assert_eq!(shown(&r, RunKind::Optimize), Some(a));
+    r.compare_with(Some(b));
+    assert_eq!(r.versus(RunKind::Optimize).map(|x| x.id), Some(b));
+    // 見ている実行は自分と比べない
+    r.show(b);
+    assert!(r.versus(RunKind::Optimize).is_none());
+    // 消した実行は見ない
+    r.show(a);
+    r.remove(a);
+    assert_eq!(shown(&r, RunKind::Optimize), Some(b));
+    // 始めると新しい実行を見る。回っている実行は消えない
+    let c = r.begin(RunKind::Optimize, json!({}), false, None);
+    r.remove(c);
+    r.clear();
+    assert_eq!(shown(&r, RunKind::Optimize), Some(c));
+    assert_eq!(r.list().len(), 1);
+}
+
+#[test]
+fn checks_and_old_runs_leave_the_history() {
+    let mut r = R::default();
+    r.begin(RunKind::Optimize, json!({}), true, None);
+    r.finish(
+        RunKind::Optimize,
+        0.1,
+        Ok((Some(0), Summary::default(), false)),
+    );
+    // 確かめだけの実行は次を始めると消える
+    let a = done(&mut r, RunKind::Optimize, 1);
+    assert_eq!(r.list().iter().map(|x| x.id).collect::<Vec<_>>(), [a]);
+    // 反映したままの実行は数を超えても残る
+    r.applied(a, doc(1.0, 2.0), None);
+    for i in 0..KEEP as u32 + 5 {
+        done(&mut r, RunKind::Zoom, i);
+    }
+    assert_eq!(r.list().len(), KEEP);
+    assert!(r.get(a).is_some());
+}
+
+#[test]
+fn applying_and_reverting_keeps_later_edits() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    let before = doc(1.0, 2.0);
+    assert!(r.revert_ops(a, &before).is_err(), "not applied yet");
+    r.applied(a, before.clone(), None);
+    // 当たる値の返事を待っている間は戻せない
+    assert!(r.revert_ops(a, &before).is_err());
+    r.settle(&doc(1.5, 2.0));
+    assert!(r.last_applied(a));
+    // 反映の後に別の間隔を変えた: 戻しても残る
+    let now = doc(1.5, 9.0);
+    let ops = r.revert_ops(a, &now).unwrap();
+    let back = doc_ops::apply(&now, &ops).unwrap();
+    assert_eq!(
+        serde_json::to_value(&back.blocks).unwrap(),
+        serde_json::to_value(doc(1.0, 9.0).blocks).unwrap()
+    );
+    r.reverted(a);
+    assert!(r.get(a).unwrap().applied.is_none());
+}
+
+#[test]
+fn applied_results_revert_from_the_last() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    let b = done(&mut r, RunKind::Optimize, 2);
+    let (d0, d1, d2) = (doc(1.0, 2.0), doc(1.5, 2.0), doc(1.5, 3.0));
+    r.applied(a, d0.clone(), None);
+    r.settle(&d1);
+    r.applied(b, d1.clone(), None);
+    r.settle(&d2);
+    assert!(r.revert_ops(a, &d2).is_err(), "b was applied after a");
+    assert!(r.revert_ops(b, &d2).is_ok());
+    // 元に戻す（Ctrl+Z）で反映の前の文書に戻れば印が外れる
+    r.follow(&d1);
+    assert!(r.get(b).unwrap().applied.is_none());
+    assert!(r.last_applied(a));
+    r.follow(&d0);
+    assert!(!r.any_applied());
+    // 続けて別の行を入れた: 戻す先は最初の反映の前
+    let s = done(&mut r, RunKind::Swap, 3);
+    r.applied(s, d0.clone(), Some(0));
+    r.settle(&d1);
+    r.applied(s, d1, Some(2));
+    r.settle(&d2);
+    assert_eq!(r.get(s).unwrap().applied.as_ref().unwrap().row, Some(2));
+    let ops = r.revert_ops(s, &d2).unwrap();
+    assert!(doc_ops::apply(&d2, &ops).unwrap() == d0);
+}
+
+#[test]
+fn the_base_is_the_document_and_the_open_state() {
+    let v = GuiView::default();
+    let b = Base::of(&doc(1.0, 2.0), &v);
+    assert!(b.is(&doc(1.0, 2.0), &v));
+    assert!(!b.is(&doc(1.0, 2.5), &v));
+    let mut w = v.clone();
+    w.state = Some("tele".into());
+    assert!(!b.is(&doc(1.0, 2.0), &w));
+    // 選択・錠など、系を変えない見え方は見ない
+    let mut w = v;
+    w.locked = vec!["L".into()];
+    assert!(b.is(&doc(1.0, 2.0), &w));
+    // 空気に名前が付いただけなら同じ系。名前と一緒に値も変われば別
+    let unnamed = |t: f64| {
+        let mut p = doc(1.0, t);
+        if let Some(lensbench_project::Block::Air { id, .. }) = p.blocks.last_mut() {
+            id.clear();
+        }
+        p
+    };
+    let v = GuiView::default();
+    let b = Base::of(&unnamed(2.0), &v);
+    assert!(b.is(&doc(1.0, 2.0), &v));
+    assert!(!b.is(&doc(1.0, 2.5), &v));
+}
+
+#[test]
+fn leaving_a_document_keeps_the_running_run() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    let b = r.begin(RunKind::Swap, json!({}), false, None);
+    let old = r.leave();
+    assert_eq!(r.list().iter().map(|x| x.id).collect::<Vec<_>>(), [b]);
+    assert_eq!(old.list().iter().map(|x| x.id).collect::<Vec<_>>(), [a]);
+    let c = done(&mut r, RunKind::Optimize, 2);
+    assert!(c > b, "ids don't repeat");
+    let rev = r.rev();
+    r.rejoin(old);
+    assert_eq!(r.list().iter().map(|x| x.id).collect::<Vec<_>>(), [a, b]);
+    assert!(r.rev() > rev);
+    assert_eq!(done(&mut r, RunKind::Zoom, 3), c + 1);
+}
+
+#[test]
+fn progress_reads_what_the_calculation_reports() {
+    let k = RunKind::Optimize;
+    assert_eq!(Progress::read(k, &Value::Null, &json!({})), None);
+    let p = Progress::read(k, &json!([4.0, 2.0, 1.0]), &json!({})).unwrap();
+    assert_eq!((p.done, p.total, p.history.len()), (2, None, 3));
+    assert_eq!(p.fraction(), None);
+    assert_eq!(p.text(k, &json!({})), "Iteration 2: merit 1.000000e0");
+    let g = json!({"starts": 8});
+    let p = Progress::read(k, &json!([4.0, 2.0]), &g).unwrap();
+    assert_eq!(p.fraction(), Some(0.125));
+    assert_eq!(p.text(k, &g), "Start 1 of 8: best merit 2.000000e0");
+    let p = Progress::read(RunKind::Tolerance, &json!([3, 12]), &json!({})).unwrap();
+    assert_eq!(p.fraction(), Some(0.25));
+    assert_eq!(p.text(RunKind::Tolerance, &json!({})), "3 / 12");
+    assert_eq!(
+        p.text(RunKind::Swap, &json!({})),
+        "Set 3/12",
+        "the count of sets"
+    );
+    // 全体の数がまだ 0
+    let p = Progress::read(RunKind::Swap, &json!([0, 0]), &json!({})).unwrap();
+    assert_eq!(p.fraction(), None);
+}
+
+#[test]
+fn plans_say_how_much_is_computed() {
+    let p = json!({"vars": [{}, {}], "iters": 20, "starts": 4});
+    assert_eq!(
+        plan_text(RunKind::Optimize, &p),
+        "2 variables, up to 20 iterations × 4 start points"
+    );
+    assert_eq!(
+        plan_text(RunKind::Tolerance, &json!({"trials": 50})),
+        "50 trials"
+    );
+}
+
+#[test]
+fn comparison_lines_up_metrics_values_and_changed_settings() {
+    let mut r = R::default();
+    let mut run = |params: Value, merit: f64, names: Value, x: Value| {
+        let v = json!({"merit": merit, "merit0": 2.0, "iterations": 3, "names": names, "x": x});
+        let s = Summary::of(RunKind::Optimize, &v, (1000.0, "µm"));
+        r.begin(RunKind::Optimize, params, false, None);
+        r.finish(RunKind::Optimize, 1.0, Ok((None, s, false)))
+            .unwrap()
+    };
+    let a = run(
+        json!({"iters": 5, "terms": [{"type": "ray", "weight": 1.0}]}),
+        0.5,
+        json!(["a.t", "b.t"]),
+        json!([1.0, 2.0]),
+    );
+    let b = run(
+        json!({"iters": 5, "terms": [{"type": "ray", "weight": 2.0}], "qr": true}),
+        0.25,
+        json!(["b.t"]),
+        json!([3.0]),
+    );
+    let c = compare(r.get(a).unwrap(), r.get(b).unwrap());
+    assert_eq!(
+        c.metrics[0],
+        ("Merit [µm]".into(), Some(json!(500.0)), Some(json!(250.0)))
+    );
+    assert_eq!(
+        c.values,
+        [
+            ("a.t".to_string(), Some(json!(1.0)), None),
+            ("b.t".to_string(), Some(json!(2.0)), Some(json!(3.0))),
+        ]
+    );
+    assert_eq!(
+        c.settings,
+        [
+            (
+                "terms[0].weight".to_string(),
+                Some(json!(1.0)),
+                Some(json!(2.0))
+            ),
+            ("qr".to_string(), None, Some(json!(true))),
+        ]
+    );
+}
+
+#[test]
+fn a_copy_leaves_the_results_and_documents_out() {
+    let mut r = R::default();
+    let a = r.begin(
+        RunKind::Swap,
+        json!({"top": 3}),
+        false,
+        Some(Base::of(&doc(1.0, 2.0), &GuiView::default())),
+    );
+    let s = Summary::of(RunKind::Swap, &json!({"count": 4, "done": 4}), (1.0, ""));
+    r.finish(RunKind::Swap, 1.0, Ok((Some(9), s, false)));
+    r.applied(a, doc(1.0, 2.0), Some(1));
+    r.settle(&doc(1.5, 2.0));
+    let v = serde_json::to_value(&r).unwrap();
+    assert!(!v.to_string().contains("blocks"), "{v}");
+    let mut w: R = serde_json::from_value(v).unwrap();
+    let x = w.get(a).unwrap();
+    assert_eq!(x.result, None);
+    assert_eq!(x.applied.as_ref().unwrap().row, Some(1));
+    assert_eq!(x.summary, r.get(a).unwrap().summary);
+    assert_eq!(w.rev(), r.rev());
+    // 結果を入れても版は進まない
+    for (_, x) in w.results_mut() {
+        *x = Some(9);
+    }
+    assert_eq!(w.rev(), r.rev());
+}
+
+/// 値の一部が入った後に残りが断られたら、入った一部だけを戻す操作になり、印が外れて理由が残る
+#[test]
+fn a_half_applied_result_is_taken_back() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    r.applied(a, doc(1.0, 2.0), None);
+    r.half_applied(&doc(1.5, 2.0));
+    assert!(r.revert_ops(a, &doc(1.5, 2.0)).is_err());
+    // 返事を待つ間に変えた別の間隔は残る
+    let now = doc(1.5, 3.0);
+    let ops = r.give_up(&now, "refused");
+    let back = lensbench_project::doc_ops::apply(&now, &ops).unwrap();
+    assert!(back == doc(1.0, 3.0));
+    let x = r.get(a).unwrap();
+    assert!(x.applied.is_none() && x.note.as_deref() == Some("refused"));
+    // 一部も入っていなければ戻す物は無く、待っていなければ何もしない
+    r.applied(a, doc(1.0, 2.0), None);
+    r.half_applied(&doc(1.0, 2.0));
+    r.follow(&doc(1.0, 2.0));
+    assert!(r.get(a).unwrap().applied.is_some());
+    assert!(r.give_up(&doc(1.0, 2.0), "refused").is_empty());
+    assert!(r.give_up(&doc(1.0, 2.0), "refused").is_empty());
+}
+
+/// 状態 states を持つ文書
+fn with_states(t1: f64, states: Value) -> Project {
+    let mut v = serde_json::to_value(doc(t1, 2.0)).unwrap();
+    v["states"] = states;
+    Project::from_json(&v.to_string()).unwrap()
+}
+
+/// before → after と反映した実行を、文書 now で戻した文書
+fn reverted(before: &Project, after: &Project, now: &Project) -> Result<Project, String> {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    r.applied(a, before.clone(), None);
+    r.settle(after);
+    let ops = r.revert_ops(a, now)?;
+    Ok(doc_ops::apply(now, &ops).unwrap())
+}
+
+/// 反映した値を後から変えていれば断り、後の変更を消さない。反映より前の文書に一度に戻っていても、反映の前の値を書かない
+#[test]
+fn reverting_never_drops_a_later_edit() {
+    let (b, a) = (doc(1.0, 2.0), doc(1.5, 2.0));
+    assert!(reverted(&b, &a, &doc(9.0, 2.0)).is_err());
+    assert!(reverted(&doc(2.0, 2.0), &a, &b).is_err());
+    assert!(reverted(&b, &a, &doc(1.5, 7.0)).unwrap() == doc(1.0, 7.0));
+}
+
+/// 状態の値の反映は、ほかの状態を変えた・状態を足した・消した後でも戻せて、その変更が残る
+#[test]
+fn reverting_state_values_keeps_the_other_states() {
+    let s = |n: &str, t: f64| json!({ "name": n, "set": { "a": { "t": t } } });
+    let b = with_states(1.0, json!([s("w", 1.0), s("t", 3.0)]));
+    let a = with_states(1.0, json!([s("w", 1.5), s("t", 3.0)]));
+    let now = with_states(1.0, json!([s("new", 5.0), s("w", 1.5), s("t", 4.0)]));
+    let want = with_states(1.0, json!([s("new", 5.0), s("w", 1.0), s("t", 4.0)]));
+    assert!(reverted(&b, &a, &now).unwrap() == want);
+    let now = with_states(1.0, json!([s("w", 1.5)]));
+    assert!(reverted(&b, &a, &now).unwrap() == with_states(1.0, json!([s("w", 1.0)])));
+    // 反映した状態そのものを変えた・消したなら断る
+    let now = with_states(1.0, json!([s("w", 2.0), s("t", 3.0)]));
+    assert!(reverted(&b, &a, &now).is_err());
+    let now = with_states(1.0, json!([s("t", 3.0)]));
+    assert!(reverted(&b, &a, &now).is_err());
+}
+
+/// 反映がブロックを入れ替えても、後の別の所の変更は残る。入れ替えたブロックを変えていれば断る
+#[test]
+fn reverting_a_replaced_block_keeps_edits_elsewhere() {
+    let with = |id: &str, f: f64, t2: f64| {
+        let mut v = serde_json::to_value(doc(1.0, t2)).unwrap();
+        v["blocks"][1] = json!({ "type": "surfaces", "id": id,
+            "surfaces": [{ "action": { "paraxial": { "f": f } } }] });
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let (b, a) = (with("L", 50.0, 2.0), with("M", 60.0, 2.5));
+    assert!(reverted(&b, &a, &a).unwrap() == b);
+    let mut now = a.clone();
+    now.aperture.value = 3.0;
+    let mut want = b.clone();
+    want.aperture.value = 3.0;
+    assert!(reverted(&b, &a, &now).unwrap() == want);
+    assert!(reverted(&b, &a, &with("M", 70.0, 2.5)).is_err());
+}
+
+/// 同じ実行の別の組を続けて入れた: 間に変えた所は、戻しても残る
+#[test]
+fn a_second_row_keeps_the_edit_between() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Swap, 1);
+    r.applied(a, doc(1.0, 2.0), Some(0));
+    r.settle(&doc(1.5, 2.0));
+    assert!(*r.before_of(a, &doc(1.5, 2.0)).unwrap() == doc(1.0, 2.0));
+    assert!(r.before_of(a, &doc(1.5, 7.0)).is_none());
+    r.applied(a, doc(1.5, 7.0), Some(1));
+    r.settle(&doc(1.6, 7.0));
+    let now = doc(1.6, 7.0);
+    let ops = r.revert_ops(a, &now).unwrap();
+    assert!(doc_ops::apply(&now, &ops).unwrap() == doc(1.0, 7.0));
+}
+
+/// 残りの返事を待つ間に文書を替えて戻った: 入っていた一部を元に戻せる。遅れた返事は替えた先の文書を変えない
+#[test]
+fn leaving_while_values_are_pending_stays_revertible() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    r.applied(a, doc(1.0, 2.0), None);
+    r.half_applied(&doc(1.5, 2.0));
+    let old = r.leave();
+    assert!(r.give_up(&doc(3.0, 3.0), "late").is_empty());
+    r.rejoin(old);
+    let now = doc(1.5, 2.0);
+    let ops = r.revert_ops(a, &now).unwrap();
+    assert!(doc_ops::apply(&now, &ops).unwrap() == doc(1.0, 2.0));
+}
+
+/// 2 つ反映した後、両方の前の文書へ一度に戻ったら、両方の印が外れる
+#[test]
+fn going_back_past_two_results_clears_both() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    r.applied(a, doc(1.0, 2.0), None);
+    r.settle(&doc(1.5, 2.0));
+    let b = done(&mut r, RunKind::Swap, 2);
+    r.applied(b, doc(1.5, 2.0), Some(0));
+    r.settle(&doc(1.5, 3.0));
+    r.follow(&doc(1.0, 2.0));
+    assert!(!r.any_applied());
+}

@@ -281,6 +281,8 @@ pub(super) struct NewSnap {
     doc_path: Option<PathBuf>,
     doc_from: Option<PathBuf>,
     saved_combo: crate::combo_doc::Snap,
+    /// 実行の履歴（回っている実行は今の画面に残す）
+    runs: crate::run_data::Runs,
     /// 比べる相手と控え、控えの変更をまだ保存していないか
     board: (lensbench_docedit::board::Board, bool),
 }
@@ -588,6 +590,7 @@ impl Core {
             doc_path: self.d.loc.doc_path.take(),
             doc_from: self.d.loc.doc_from.take(),
             saved_combo: std::mem::take(&mut self.d.loc.saved_combo),
+            runs: self.d.p.runs.leave(),
             board: (
                 std::mem::take(&mut self.d.p.board),
                 std::mem::take(&mut self.d.p.keeps_unsaved),
@@ -681,6 +684,7 @@ impl Core {
         self.d.loc.doc_path = n.doc_path;
         self.d.loc.doc_from = n.doc_from;
         self.d.loc.saved_combo = n.saved_combo;
+        self.d.p.runs.rejoin(n.runs);
         (self.d.p.board, self.d.p.keeps_unsaved) = n.board;
         (n.summary, n.file)
     }

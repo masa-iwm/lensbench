@@ -31,6 +31,10 @@ mod panels;
 mod record;
 mod report_ui;
 mod result;
+mod run_ops;
+mod run_ui;
+#[cfg(test)]
+pub(crate) use run_ui::head as run_head;
 mod save_as;
 mod sel_sync;
 pub(super) mod settings_ui;
@@ -97,12 +101,14 @@ use crate::json_view::{self, fmt_num};
 use crate::layout::{self, AnaCfg, Conds, Kind, Layout, OsWin, Pane, Preset, View};
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
 use crate::plots::{self, SysInfo};
+use crate::run_data::RunAct;
 use crate::tour::{Args, Step, Tour};
 use crate::worker::{
     get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, Engine, GetReq, LayoutReq,
     Tag, Worker,
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
+use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
 use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
@@ -862,10 +868,7 @@ impl Core {
             Kind::Layout => self.layout_ui(ui, id),
             Kind::LensData => self.lens_data_ui(ui),
             Kind::MultiConfig => self.config_ui(ui),
-            Kind::Optimize => self.optimize_ui(ui),
-            Kind::Swap => self.swap_ui(ui),
-            Kind::Tolerance => self.tolerance_ui(ui),
-            Kind::Zoom => self.zoom_ui(ui),
+            Kind::Run(k) => self.run_ui(ui, id, k),
             Kind::History => self.history_ui(ui),
             Kind::Scripts => self.scripts_ui(ui, id),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),

@@ -96,10 +96,7 @@ impl Rec {
             Msg::Edit(_)
             | Msg::DocOps(_)
             | Msg::Combo(_)
-            | Msg::Opt(_)
-            | Msg::Tol(_)
-            | Msg::Swap(_)
-            | Msg::Zoom(_)
+            | Msg::Run(_)
             | Msg::Catalog(_)
             | Msg::New
             | Msg::Doc(_)
@@ -135,8 +132,6 @@ impl Rec {
             | Msg::Help
             | Msg::ToggleHelp
             | Msg::TogglePalette
-            | Msg::RunOpt
-            | Msg::RunTol
             | Msg::FocusImage
             | Msg::Analyze(_)
             | Msg::SetCompare(_)

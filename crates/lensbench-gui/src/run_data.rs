@@ -1,0 +1,157 @@
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
+//! 画面に依らない [`lensbench_docedit::runs`]
+
+use std::sync::Arc;
+
+use lensbench_design::swap::SwapReply;
+use lensbench_design::tolerance::ToleranceReport;
+use lensbench_docedit::runs::{RunKind, Summary};
+use lensbench_engine::session::views::{self, OptimizeView, ZoomView};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::optim_panel::{merit_unit, OptPanel};
+
+/// 文書の実行の履歴
+pub(crate) type Runs = lensbench_docedit::runs::Runs<RunData>;
+/// 1 回の実行
+pub(crate) type Run = lensbench_docedit::runs::Run<RunData>;
+
+/// 実行の結果（計算の側の型のまま）
+#[derive(Clone, Debug)]
+pub(crate) enum RunResult {
+    Optimize(Arc<OptimizeView>),
+    Swap(Arc<SwapReply>),
+    Zoom(Arc<ZoomView>),
+    Tolerance(Arc<ToleranceReport>),
+}
+
+impl RunResult {
+    /// 種類 kind の結果の JSON を読む
+    pub(crate) fn read(kind: RunKind, v: &Value) -> Result<RunResult, String> {
+        Ok(match kind {
+            RunKind::Optimize => RunResult::Optimize(Arc::new(views::read(v)?)),
+            RunKind::Swap => RunResult::Swap(Arc::new(views::read(v)?)),
+            RunKind::Zoom => RunResult::Zoom(Arc::new(views::read(v)?)),
+            RunKind::Tolerance => RunResult::Tolerance(Arc::new(views::read(v)?)),
+        })
+    }
+
+    pub(crate) fn json(&self) -> Value {
+        match self {
+            RunResult::Optimize(r) => serde_json::to_value(&**r),
+            RunResult::Swap(r) => serde_json::to_value(&**r),
+            RunResult::Zoom(r) => serde_json::to_value(&**r),
+            RunResult::Tolerance(r) => serde_json::to_value(&**r),
+        }
+        .unwrap_or_default()
+    }
+
+    /// 途中で止めた結果か
+    fn stopped(&self) -> bool {
+        match self {
+            RunResult::Optimize(r) => r.stop == "cancelled",
+            RunResult::Swap(r) => r.cancelled == Some(true),
+            RunResult::Tolerance(r) => r.cancelled,
+            RunResult::Zoom(_) => false,
+        }
+    }
+}
+
+/// 実行ごとに画面が持つもの（別の窓への写しには入れない）
+#[derive(Clone, Debug)]
+pub(crate) struct RunData {
+    pub result: Option<RunResult>,
+    /// 評価関数の値の倍率と単位（最適化。ほかは単位なし）
+    pub unit: (f64, &'static str),
+    /// 始めたときのパネルの設定（「この設定を使う」で戻す）
+    pub settings: Value,
+    /// 始めた時刻
+    pub started: web_time::Instant,
+}
+
+impl Default for RunData {
+    fn default() -> Self {
+        RunData {
+            result: None,
+            unit: (1.0, ""),
+            settings: Value::Null,
+            started: web_time::Instant::now(),
+        }
+    }
+}
+
+/// 回した設定 params の評価関数の単位
+fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
+    let mut p = OptPanel::new();
+    match kind {
+        RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p),
+        _ => (1.0, ""),
+    }
+}
+
+impl RunData {
+    /// 結果 r を入れる
+    pub(crate) fn put(&mut self, kind: RunKind, params: &Value, r: RunResult) {
+        self.unit = unit_of(kind, params);
+        self.result = Some(r);
+    }
+}
+
+/// 終わった実行に入れるもの: 結果、要点、途中で止めたか
+pub(crate) fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
+    let mut d = run.result.clone();
+    let stopped = r.stopped();
+    let json = r.json();
+    d.put(run.kind, &run.params, r);
+    let s = Summary::of(run.kind, &json, d.unit);
+    (d, s, stopped)
+}
+
+/// 「実行」のパネルの操作（id は履歴の番号）
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RunAct {
+    /// パネルを出して今の設定で回す（コマンドパレット）
+    Open(RunKind),
+    /// パネルに出ている種類を回す・回っていれば止める（F9）
+    Toggle,
+    /// 今の設定で回す
+    Start(RunKind),
+    /// 系を変えずに評価関数と項の値だけ求める（最適化）
+    Evaluate,
+    /// 組の数と候補だけ数える（差し替え探索）
+    Count,
+    /// 止める（そこまでの結果が出る）
+    Stop(RunKind),
+    /// 履歴の実行を見る
+    Show(u64),
+    /// 見ている実行と比べる（None はやめる）
+    Compare(Option<u64>),
+    /// 履歴から消す
+    Remove(u64),
+    /// 終わった実行を消す
+    Clear,
+    /// 結果を文書に反映する（row は差し替え探索の結果の行）
+    Apply(u64, Option<usize>),
+    /// 反映を戻す
+    Revert(u64),
+    /// 回したときの設定をパネルに戻す
+    UseSettings(u64),
+    /// 今の設定をファイルに保存する・読む
+    Save(RunKind),
+    Load(RunKind),
+    /// 結果の JSON・試行ごとの補償子の CSV を保存する（公差）
+    SaveResult(u64),
+    SaveCsv(u64),
+}
+
+impl RunAct {
+    /// 文書も実行も変えない操作か（Web 版の別の窓は自分の写しでする）
+    pub(crate) fn local(&self) -> bool {
+        matches!(
+            self,
+            RunAct::Save(_) | RunAct::Load(_) | RunAct::SaveResult(_) | RunAct::SaveCsv(_)
+        )
+    }
+}

@@ -94,13 +94,14 @@ fn motions_go_through_document_ops() {
                     .zip(d)
                     .map(|(k, x)| (format!("{id}.{k}"), x))
                     .collect();
+            let before = core.d.doc.mark();
             let got = core.apply_motions(&vals);
             match got {
-                Ok((_, undo)) => {
+                Ok(_) => {
                     let mut b = serde_json::to_value(core.d.doc.truth()).unwrap();
                     b.as_object_mut().unwrap().remove("gui");
                     ex.line(format_args!("{f} {id}"), crate::expect::digest(&b));
-                    core.undo_motions(&undo);
+                    core.back_to_doc(before).unwrap();
                     assert_eq!(core.d.doc.truth(), t0, "{f} {id} undo");
                     n += 1;
                 }
@@ -418,24 +419,8 @@ fn glass_state_writes_go_through_document_ops() {
         for id in ids.iter().filter(|x| !x.is_empty()) {
             for st in &states {
                 let t0 = core.d.doc.truth();
-                // 状態の面 0 の材料の上書き（ガラスの置き換えの元に戻すが書き戻す値）
-                let before = t0
-                    .states
-                    .iter()
-                    .find(|s| s.name == *st)
-                    .and_then(|s| {
-                        s.set
-                            .get(id.as_str())?
-                            .get("surface_edits")?
-                            .as_array()
-                            .cloned()
-                    })
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|e| lensbench_docedit::face_items::edit_items(&e).unwrap_or_default())
-                    .find(|(k, field, _)| *k == 0 && field == "material")
-                    .map(|(_, _, v)| v);
                 let w = [(st.clone(), Some(json!("N-SF5")))];
+                let mark = core.d.doc.mark();
                 let got = core.state_materials(id, 0, &w);
                 let mut new = serde_json::to_value(core.d.doc.truth()).unwrap();
                 new.as_object_mut().unwrap().remove("gui");
@@ -448,13 +433,7 @@ fn glass_state_writes_go_through_document_ops() {
                 };
                 assert_eq!(got, *id, "{f}");
                 ex.line(format_args!("{f} {id} {st}"), crate::expect::digest(&new));
-                // ガラスの置き換えの元に戻すの道で戻す
-                core.undo_glass(&[crate::optim_panel::GlassUndo::State {
-                    id: got,
-                    face: 0,
-                    state: st.clone(),
-                    old: before,
-                }]);
+                core.back_to_doc(mark).unwrap();
                 let back = core.d.doc.truth();
                 assert_eq!(
                     serde_json::to_value(&back).unwrap(),

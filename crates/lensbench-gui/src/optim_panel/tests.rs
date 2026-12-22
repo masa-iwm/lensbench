@@ -459,8 +459,7 @@ fn result_glasses_configs_and_resets() {
             },
         ]
     );
-    assert_eq!(result_resets(&r, false), vec![("6.dn".to_string(), 0.0)]);
-    assert_eq!(result_resets(&r, true), vec![("6.dn".to_string(), 0.01)]);
+    assert_eq!(result_resets(&r), vec![("6.dn".to_string(), 0.0)]);
 }
 
 /// 状態への置き換えの書き方: 基本の系にも書く・状態だけに書く・前のガラスが分からない状態があるとき

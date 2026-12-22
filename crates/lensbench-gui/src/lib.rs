@@ -54,6 +54,7 @@ mod print;
 mod pst_view;
 #[cfg(any(target_arch = "wasm32", test))]
 mod remote_plan;
+mod run_data;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
 #[cfg(not(target_arch = "wasm32"))]

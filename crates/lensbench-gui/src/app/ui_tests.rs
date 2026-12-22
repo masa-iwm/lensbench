@@ -491,9 +491,11 @@ fn update_applies_a_message_and_returns_effects() {
     assert_eq!(app.c.s.look.mode, Mode::Light);
     assert_eq!(fx, vec![msg::Effect::Look]);
     // 公差: パネルを表に出し、公差の計算を頼む
-    let fx = app.update(Msg::RunTol);
-    assert!(app.pane_of(|k| matches!(k, Kind::Tolerance)).is_some());
-    assert!(app.c.d.p.tol.running);
+    let fx = app.update(Msg::Run(RunAct::Open(RunKind::Tolerance)));
+    assert!(app
+        .pane_of(|k| matches!(k, Kind::Run(RunKind::Tolerance)))
+        .is_some());
+    assert!(app.c.d.p.runs.running(RunKind::Tolerance).is_some());
     assert!(
         fx.iter().any(|e| matches!(
             e,
@@ -551,21 +553,29 @@ fn panel_messages_apply_without_a_frame() {
     let fx = app.update(Msg::LensData(lens_data::Act::OptVar("T3".into())));
     assert!(fx.is_empty(), "{fx:?}");
     assert!(app.c.d.p.opt.vars.iter().any(|v| v.name == "T3"));
-    assert!(app.pane_of(|k| matches!(k, Kind::Optimize)).is_none());
+    assert!(app.pane_of(|k| matches!(k, Kind::Run(_))).is_none());
     assert!(matches!(
         app.c.msgs.as_slice(),
-        [Msg::FocusKind(Kind::Optimize)]
+        [Msg::FocusKind(Kind::Run(RunKind::Optimize))]
     ));
     h.run_steps(1);
-    assert!(h.state().pane_of(|k| matches!(k, Kind::Optimize)).is_some());
-    // ズームのパネル: 軌跡を解く要求を出す
-    let fx = h.state_mut().update(Msg::Zoom(json!({})));
-    assert!(h.state().c.d.p.zoom.running);
+    assert_eq!(h.state().c.run_pane_kind(), Some(RunKind::Optimize));
+    // 同じパネルをズーム軌跡に替え、軌跡を解く要求を出す（パネルは 1 枚のまま）
+    let z = RunKind::Zoom;
+    let fx = h.state_mut().update(Msg::FocusKind(Kind::Run(z)));
+    assert!(fx.is_empty(), "{fx:?}");
+    assert_eq!(h.state().c.run_pane_kind(), Some(z));
+    let c = &mut h.state_mut().c;
+    c.start_run(z, Ok(json!({})), false);
+    // 回っている間は重ねて始めない
+    c.start_run(z, Ok(json!({})), false);
+    assert_eq!(c.d.p.runs.list().len(), 1);
+    let fx = c.fx.take();
     assert!(matches!(
         fx.as_slice(),
         [msg::Effect::Calc { tag: Tag::Zoom, .. }]
     ));
-    h.state_mut().c.d.p.zoom.running = false;
+    c.run_done(z, 0.0, Err("not run".into()));
 }
 
 /// ファイルの窓・解析の計算・見るパラメータも操作で当てる: 開く・名前を付けて保存は窓を出す作用を返し、解析の

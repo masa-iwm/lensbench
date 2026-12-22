@@ -1,7 +1,6 @@
 //! 最適化のパネルの大域の探索とガラスの置き換え: 設定の欄、設定の JSON、結果の表、システムに当てる材料
 
 use egui::{RichText, Ui};
-use serde_json::Value;
 
 use super::OptPanel;
 use lensbench_engine::session::views::OptimizeView;
@@ -229,26 +228,12 @@ pub(crate) fn result_glass_configs(r: &OptimizeView, n: usize) -> Vec<GlassApply
     out
 }
 
-/// ガラスの置き換えを当てる前の材料（元に戻す）。状態の上書きを先に、面の材料を後に当てた順
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum GlassUndo {
-    /// 系の面 j の材料（要素の面の材料）
-    Base(usize, String),
-    /// 要素 id の面 face（座標ブレークを除いた番号）の状態 state の材料の上書き。None は上書きが無かった
-    State {
-        id: String,
-        face: usize,
-        state: String,
-        old: Option<Value>,
-    },
-}
-
-/// ガラスの置き換えで 0 にした、変数でない dn・disp の値 (名前, 値)。before なら置き換える前の値、でなければ 0
-pub(crate) fn result_resets(r: &OptimizeView, before: bool) -> Vec<(String, f64)> {
+/// ガラスの置き換えで 0 にした、変数でない dn・disp の値 (名前, 0)
+pub(crate) fn result_resets(r: &OptimizeView) -> Vec<(String, f64)> {
     r.glass
         .iter()
         .flat_map(|g| &g.reset)
-        .map(|(n, x)| (n.clone(), if before { *x } else { 0.0 }))
+        .map(|(n, _)| (n.clone(), 0.0))
         .collect()
 }
 
@@ -321,38 +306,12 @@ pub(crate) fn plan_glass(
     }
 }
 
-/// 結果の「システムに反映」「反映を元に戻す」と、ガラスの置き換えを状態だけに書くかのチェック
-pub(super) fn apply_ui(
-    ui: &mut Ui,
-    p: &mut OptPanel,
-    r: &OptimizeView,
-    acts: &mut Vec<super::Action>,
-) {
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(tr("Apply to system"))
-            .on_hover_text(tr(
-                "Apply the optimized values to the open system (combination)",
-            ))
-            .clicked()
-        {
-            acts.push(super::Action::Apply);
-        }
-        if ui
-            .add_enabled(
-                p.undo.is_some() || p.undo_glass.is_some(),
-                egui::Button::new(tr("Undo apply")),
-            )
-            .clicked()
-        {
-            acts.push(super::Action::Undo);
-        }
-        // ガラスを置き換えたときだけ（状態の無い組合せでは効かない）
-        if r.glass.as_ref().is_some_and(|g| !g.changes.is_empty()) {
-            ui.checkbox(&mut p.glass_states_only, tr("Glass only in the states"))
-                .on_hover_text(tr("Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration"));
-        }
-    });
+/// 反映のしかた: ガラスを置き換えたときだけ（状態の無い組合せでは効かない）
+pub(super) fn glass_apply_ui(ui: &mut Ui, p: &mut OptPanel, r: &OptimizeView) {
+    if r.glass.as_ref().is_some_and(|g| !g.changes.is_empty()) {
+        ui.checkbox(&mut p.glass_states_only, tr("Glass only in the states"))
+            .on_hover_text(tr("Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration"));
+    }
 }
 
 /// どの面を非球面にするかの探索の結果: 面ごとの最良（良い順）

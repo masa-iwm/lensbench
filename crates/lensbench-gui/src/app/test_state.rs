@@ -53,9 +53,7 @@ impl App {
             // 長い計算のパネル（別の窓は元のタブの写し）: 設定の 1 つと走り
             "zoom": {
                 "steps": c.d.p.zoom.steps,
-                "running": c.d.p.zoom.running,
-                "result": c.d.p.zoom.result.is_some(),
-                "error": c.d.p.zoom.error,
+                "run": run_state(&c.d.p.runs, RunKind::Zoom),
                 "ready": c.d.popup_doc.copies.recv.tool.set.is_some(),
             },
             // 狭い画面でパネルを 1 枚ずつ出しているか、最後に触った区画で選んでいるパネルの名前、パネルの数
@@ -68,9 +66,7 @@ impl App {
             "layout_rect": c.d.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
             "opt": {
                 "iters": c.d.p.opt.val("iters"),
-                "running": c.d.p.opt.running,
-                "result": c.d.p.opt.result.is_some(),
-                "error": c.d.p.opt.error,
+                "run": run_state(&c.d.p.runs, RunKind::Optimize),
             },
         })
     }
@@ -92,8 +88,11 @@ impl App {
         let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
         let id = match self.pane_of(same) {
             Some(id) => id,
-            None => self.add_pane(k),
+            None => self.add_pane(k.clone()),
         };
+        if let Kind::Run(r) = k {
+            self.c.show_run_kind(r);
+        }
         self.detach(id);
         true
     }
@@ -126,4 +125,17 @@ impl App {
         }
         id.is_some()
     }
+}
+
+/// 見ている実行の様子（実行が無ければ null）
+fn run_state(runs: &crate::run_data::Runs, k: RunKind) -> Value {
+    runs.shown(k).map_or(Value::Null, |r| {
+        json!({
+            "id": r.id,
+            "running": r.running(),
+            "result": r.result.result.is_some(),
+            "error": r.error(),
+            "applied": r.applied.is_some(),
+        })
+    })
 }

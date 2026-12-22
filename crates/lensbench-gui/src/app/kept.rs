@@ -122,7 +122,7 @@ impl Core {
         let ses = Session {
             combo: crate::combo_doc::DocMark::of_file(&keep.project)?,
             // パネルを持たない
-            lay: Some(Layout {
+            arrange: Some(Layout {
                 areas: Default::default(),
                 windows: Vec::new(),
             }),

@@ -26,7 +26,7 @@ pub(crate) use keys::TERM_TYPES;
 pub(crate) use kinds::merit_unit;
 use kinds::{defaults, type_hint};
 use lensbench_engine::session::views::{OptimizeView, TermValue};
-pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply, GlassUndo};
+pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply};
 
 /// 項のキーの値の書き方
 #[derive(Clone, Copy, PartialEq)]
@@ -98,20 +98,7 @@ impl TermRow {
     }
 }
 
-/// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Action {
-    Run(Value),
-    Stop,
-    /// 結果の値を系（組合せ）に当てる
-    Apply,
-    /// 当てる前の値に戻す
-    Undo,
-    Save(Value),
-    Load,
-}
-
-/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・元に戻す値・表の選択は写さない
+/// 設定は serde で往復する（Web 版の別の窓との写し）。走りと結果は実行の履歴（[`crate::run_data::Runs`]）が持つ。表の選択は写さない
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct OptPanel {
@@ -119,43 +106,15 @@ pub(crate) struct OptPanel {
     pub terms: Vec<TermRow>,
     /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
     pub set: std::collections::BTreeMap<String, String>,
-    /// 走らせたときの評価関数の値の倍率と単位（[`merit_unit`]）
-    #[serde(skip)]
-    pub run_unit: (f64, &'static str),
-    /// 系に当てる前の材料（ガラスの置き換えを当てたとき。元に戻す）・走らせたときの構成（状態の名前。空は開いている系）・置き換えを状態だけに書くか
-    #[serde(skip)]
-    pub undo_glass: Option<Vec<GlassUndo>>,
-    /// 玉・群の動きを当てる前の置き方（要素・群の id と偏心・傾き。元に戻す）
-    #[serde(skip)]
-    pub undo_place: Option<Vec<(String, lensbench_docedit::elem::StatePlace)>>,
+    /// ガラスの置き換えを反映するとき、状態だけに書くか
     pub glass_states_only: bool,
-    #[serde(skip)]
-    pub run_configs: Vec<String>,
     pub new_var: String,
     pub new_term: String,
-    #[serde(skip)]
-    pub running: bool,
-    /// serve の optimize の結果
-    #[serde(skip)]
-    pub result: Option<std::sync::Arc<OptimizeView>>,
-    #[serde(skip)]
-    pub error: Option<String>,
-    /// 系に当てる前の値（元に戻す）
-    #[serde(skip)]
-    pub undo: Option<Vec<(String, f64)>>,
-    /// 最適化を始めたときの系の世代（[`crate::app`] の sys_gen。変わっていれば結果を当てない）
-    #[serde(skip)]
-    pub gen: u64,
     /// 変数・項の表の選択と書き換え中の文字
     #[serde(skip)]
     pub vars_sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     #[serde(skip)]
     pub terms_sheet: TermsState,
-    /// 走らせたときの項（結果の値をどの行に出すか。行が変わったら出さない）
-    pub run_terms: Vec<TermRow>,
-    /// 「評価」を押した（変数なしで回す。ui の最後で Run にする）
-    #[serde(skip)]
-    pub eval_asked: bool,
 }
 
 impl OptPanel {
@@ -191,9 +150,12 @@ impl OptPanel {
         fields::DESC.ui(ui, salt, &mut self.set, names)
     }
 
-    /// 項の表の値の列: 走らせたときと同じ行なら結果の（後の）値と寄与
-    pub(crate) fn term_vals(&self) -> Vec<Option<(f64, f64)>> {
-        let Some(r) = &self.result else {
+    /// 項の表の値の列: 結果 r を出した設定 params の項と同じ行なら、結果の（後の）値と寄与
+    pub(crate) fn term_vals(
+        &self,
+        run: Option<(&OptimizeView, &Value)>,
+    ) -> Vec<Option<(f64, f64)>> {
+        let Some((r, params)) = run else {
             return vec![None; self.terms.len()];
         };
         let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
@@ -207,7 +169,7 @@ impl OptPanel {
                     return None;
                 }
                 k += 1;
-                (self.run_terms.get(i) == Some(t))
+                (term_json(t).ok().as_ref() == params["terms"].get(i))
                     .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
                     .flatten()
             })
@@ -487,126 +449,37 @@ pub(crate) fn var_value(rows: &[crate::lens_data::Row], name: &str) -> Option<f6
     .filter(|x| x.is_finite() || f == "r")
 }
 
-/// パネルを描く。`progress` は走っている間の評価関数の履歴
-pub(crate) fn ui(
+/// 変数があるか（無ければ回せない）
+pub(crate) fn has_vars(p: &OptPanel) -> bool {
+    p.vars.iter().any(|v| !v.name.trim().is_empty())
+}
+
+/// 設定の欄を描く。run は見ている実行の結果と設定（項の表に値と寄与を出す）。「評価」を押したら true
+pub(crate) fn settings(
     ui: &mut Ui,
     p: &mut OptPanel,
     c: &Cands,
-    progress: Option<&[f64]>,
-) -> Vec<Action> {
-    let mut acts = Vec::new();
+    run: Option<(&OptimizeView, &Value)>,
+) -> bool {
     let weak = theme::weak_text(ui.visuals());
-    egui::ScrollArea::vertical()
-        .id_salt("optim_scroll")
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if p.running {
-                    if ui.button(tr("Stop")).clicked() {
-                        acts.push(Action::Stop);
-                    }
-                    ui.spinner();
-                } else {
-                    let no_var = p.vars.iter().all(|v| v.name.trim().is_empty());
-                    let check = if no_var { Err(String::new()) } else { p.params().map(|_| ()) };
-                    let run = ui
-                        .add_enabled(
-                            check.is_ok(),
-                            egui::Button::new(RichText::new(tr("Optimize")).strong()),
-                        )
-                        .on_disabled_hover_text(if no_var {
-                            tr("Add at least one variable (a name like 4.t in the Variables table below, or pick with […])").to_string()
-                        } else {
-                            check.clone().err().unwrap_or_default()
-                        });
-                    // 押せない理由を横にも出す
-                    if no_var {
-                        ui.label(
-                            RichText::new(tr("Add at least one variable to enable"))
-                                .small()
-                                .color(ui.visuals().warn_fg_color),
-                        );
-                    } else if let Err(e) = &check {
-                        ui.label(
-                            RichText::new(format!("⚠ {e}"))
-                                .small()
-                                .color(ui.visuals().error_fg_color),
-                        );
-                    }
-                    if run.clicked() {
-                        match p.params() {
-                            Ok(v) => {
-                                p.error = None;
-                                p.run_unit = merit_unit(p);
-                                p.run_terms = p.terms.clone();
-                                acts.push(Action::Run(v));
-                            }
-                            Err(e) => p.error = Some(e),
-                        }
-                    }
-                }
-                ui.add_enabled_ui(!p.running, |ui| {
-                    if ui.button(tr("Save settings…")).clicked() {
-                        match p.params() {
-                            Ok(v) => acts.push(Action::Save(v)),
-                            Err(e) => p.error = Some(e),
-                        }
-                    }
-                    if ui.button(tr("Load settings…")).clicked() {
-                        acts.push(Action::Load);
-                    }
-                });
-            });
-            if let Some(e) = &p.error {
-                ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
-            }
-            if let Some(h) = progress {
-                // 大域の探索は始点が、Hammer は試しが終わるたびに、それまでの最良の値
-                let n = h.len().saturating_sub(1);
-                let m = fmt_g(*h.last().unwrap_or(&f64::NAN));
-                ui.label(if p.on("hammer") {
-                    trf("Hammer trial {}: best merit {}", &[&n, &m])
-                } else if p.starts() >= 2 {
-                    trf("Start {} of {}: best merit {}", &[&n, &p.starts(), &m])
-                } else {
-                    trf("Iteration {}: merit {}", &[&n, &m])
-                });
-                history_plot(ui, h);
-            } else if let Some(r) = p.result.clone() {
-                egui::CollapsingHeader::new(RichText::new(tr("Result")).strong())
-                    .id_salt("opt_result")
-                    .default_open(true)
-                    .show(ui, |ui| result_ui(ui, p, &r, &mut acts, weak));
-            }
-            ui.separator();
-            ui.add_enabled_ui(!p.running, |ui| {
-                section(ui, "opt_vars_sec", tr("Variables"), |ui| {
-                    vars_ui(ui, p, c, weak)
-                });
-                section(ui, "opt_merit_sec", tr("Merit function"), |ui| {
-                    merit_ui(ui, p, true, weak)
-                });
-                section(ui, "opt_settings_sec", tr("Settings"), |ui| {
-                    settings_ui(ui, p)
-                });
-                section(ui, "opt_search_sec", tr("Global search and glass substitution"), |ui| {
-                    search::search_ui(ui, p)
-                });
-            });
-        });
-    // 「評価」: 変数なしで回す（系は変えず、評価関数と項の値だけ求める）
-    if std::mem::take(&mut p.eval_asked) && !p.running {
-        match p.params() {
-            Ok(mut v) => {
-                v["vars"] = json!([]);
-                p.error = None;
-                p.run_unit = merit_unit(p);
-                p.run_terms = p.terms.clone();
-                acts.push(Action::Run(v));
-            }
-            Err(e) => p.error = Some(e),
-        }
-    }
-    acts
+    let mut eval = false;
+    section(ui, "opt_vars_sec", tr("Variables"), |ui| {
+        vars_ui(ui, p, c, weak)
+    });
+    section(ui, "opt_merit_sec", tr("Merit function"), |ui| {
+        let vals = p.term_vals(run);
+        eval = merit_ui(ui, p, Some(&vals), weak);
+    });
+    section(ui, "opt_settings_sec", tr("Settings"), |ui| {
+        settings_ui(ui, p)
+    });
+    section(
+        ui,
+        "opt_search_sec",
+        tr("Global search and glass substitution"),
+        |ui| search::search_ui(ui, p),
+    );
+    eval
 }
 
 pub(crate) fn section(ui: &mut Ui, id: &str, title: &str, f: impl FnOnce(&mut Ui)) {
@@ -676,8 +549,13 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
     }
 }
 
-/// 評価関数の欄。vals は項の表に値・寄与の列と「評価」を出す（最適化のパネル）
-pub(crate) fn merit_ui(ui: &mut Ui, p: &mut OptPanel, vals: bool, weak: egui::Color32) {
+/// 評価関数の欄。vals は項の表に出す値・寄与の列（最適化。公差は None で、列と「評価」を出さない）。「評価」を押したら true
+pub(crate) fn merit_ui(
+    ui: &mut Ui,
+    p: &mut OptPanel,
+    vals: Option<&[Option<(f64, f64)>]>,
+    weak: egui::Color32,
+) -> bool {
     p.fields_ui(ui, "merit", &["merit"]);
     if p.merit() != "none" {
         p.fields_ui(ui, "rings", &["rings", "reference"]);
@@ -689,39 +567,27 @@ pub(crate) fn merit_ui(ui: &mut Ui, p: &mut OptPanel, vals: bool, weak: egui::Co
             .color(weak),
         );
     }
-    if !vals {
-        terms_ui(
-            ui,
-            "opt",
-            &mut p.terms,
-            &mut p.new_term,
-            &mut p.terms_sheet,
-            None,
-            weak,
-        );
-        return;
+    let mut eval = false;
+    if vals.is_some() {
+        ui.horizontal_wrapped(|ui| {
+            eval = ui
+                .button(tr("Evaluate"))
+                .on_hover_text(tr(
+                    "Compute the merit function and the value of each term for the current system without changing it",
+                ))
+                .clicked();
+        });
     }
-    let vals = p.term_vals();
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(tr("Evaluate"))
-            .on_hover_text(tr(
-                "Compute the merit function and the value of each term for the current system without changing it",
-            ))
-            .clicked()
-        {
-            p.eval_asked = true;
-        }
-    });
     terms_ui(
         ui,
         "opt",
         &mut p.terms,
         &mut p.new_term,
         &mut p.terms_sheet,
-        Some(&vals),
+        vals,
         weak,
     );
+    eval
 }
 
 /// 評価関数の項の表の選択と、パラメータの列を畳んだか
@@ -817,7 +683,8 @@ fn settings_ui(ui: &mut Ui, p: &mut OptPanel) {
     );
 }
 
-fn history_plot(ui: &mut Ui, h: &[f64]) {
+/// 評価関数の履歴（反復ごと）の図
+pub(crate) fn history_plot(ui: &mut Ui, h: &[f64]) {
     let pts: Vec<[f64; 2]> = h
         .iter()
         .enumerate()
@@ -844,15 +711,15 @@ fn stop_label(s: &str) -> &'static str {
     }
 }
 
-fn result_ui(
+/// 結果を描く。params は回した設定、(scale, unit) は評価関数の単位（項の単位が混ざると単位なし）
+pub(crate) fn result_ui(
     ui: &mut Ui,
     p: &mut OptPanel,
     r: &OptimizeView,
-    acts: &mut Vec<Action>,
-    weak: egui::Color32,
+    params: &Value,
+    (scale, unit): (f64, &str),
 ) {
-    // 評価関数の単位（走らせたときの項が同じ単位のときだけ。混ざると単位なし）
-    let (scale, unit) = p.run_unit;
+    let weak = theme::weak_text(ui.visuals());
     let v = |x: f64| {
         if unit.is_empty() {
             fmt_g(x)
@@ -916,7 +783,7 @@ fn result_ui(
                 ui.label(RichText::new(tr("After")).small().color(weak));
                 ui.end_row();
                 for (i, t) in extra.iter().enumerate() {
-                    let ty = p.terms.get(i).map(|t| t.ty.as_str()).unwrap_or("");
+                    let ty = params["terms"][i]["type"].as_str().unwrap_or("");
                     ui.label(format!("{} {ty}", i + 1));
                     ui.monospace(fmt_g(t.value0));
                     ui.monospace(fmt_g(t.value));
@@ -931,17 +798,16 @@ fn result_ui(
                 .color(weak),
         );
     }
-    search::apply_ui(ui, p, r, acts);
+    search::glass_apply_ui(ui, p, r);
 }
 
-/// 結果の (名前, 値) のうち開いている系に当てられるもの。before なら最適化の前の値
-pub(crate) fn result_values(r: &OptimizeView, before: bool) -> Vec<(String, f64)> {
-    let x = if before { &r.x0 } else { &r.x };
+/// 結果の (名前, 値) のうち開いている系に当てられるもの
+pub(crate) fn result_values(r: &OptimizeView) -> Vec<(String, f64)> {
     r.names
         .iter()
         .enumerate()
         .filter(|(i, _)| r.applicable.get(*i) != Some(&false))
-        .filter_map(|(i, n)| Some((n.clone(), *x.get(i).filter(|v| v.is_finite())?)))
+        .filter_map(|(i, n)| Some((n.clone(), *r.x.get(i).filter(|v| v.is_finite())?)))
         .collect()
 }
 

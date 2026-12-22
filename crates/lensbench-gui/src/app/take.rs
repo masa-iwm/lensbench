@@ -109,9 +109,8 @@ impl Core {
             method_label(method),
             super::status::plain_error(e)
         );
-        if let Some((running, error)) = self.job(&d.tag) {
-            *running = false;
-            *error = Some(e.to_string());
+        if let Some(k) = super::run_ops::kind_of(&d.tag) {
+            self.run_done(k, d.ms / 1000.0, Err(e.to_string()));
         }
         match &d.tag {
             // 系の膜ファイルが読めない: 前に開いた系の膜の候補を残さない
@@ -135,7 +134,10 @@ impl Core {
                     self.d.sys.param_vals.remove(p);
                 }
             }
-            Tag::WriteBack => self.d.sys.asked_back = None,
+            Tag::WriteBack => {
+                self.d.sys.asked_back = None;
+                self.give_up_run(&lensbench_core::i18n::tr(e));
+            }
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
@@ -203,7 +205,8 @@ impl Core {
             // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
             Tag::Compare(..) => return None,
             Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom => {
-                return Some(self.job_done(&d.tag, (v, typed), ms, text));
+                let k = super::run_ops::kind_of(&d.tag)?;
+                return Some(self.job_done(k, (v, typed), ms, text));
             }
             Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill => {
                 return Some(self.catalog_done(d, v, ms, text));
@@ -367,9 +370,16 @@ impl Core {
             }
             Tag::WriteBack => {
                 match self.take_write_back(&v) {
-                    Ok(true) if !self.s.auto_build => self.build_doc(),
-                    Ok(_) => {}
-                    Err(e) => self.fail(e),
+                    Ok(changed) => {
+                        if changed && !self.s.auto_build {
+                            self.build_doc();
+                        }
+                        self.settle_run();
+                    }
+                    Err(e) => {
+                        self.give_up_run(&e);
+                        self.fail(e);
+                    }
                 }
                 let notes: Vec<String> = v["notes"]
                     .as_array()
@@ -615,94 +625,36 @@ impl Core {
         text
     }
 
-    /// 長い計算のパネル（最適化・差し替え・公差・ズーム）の動いている印と誤りの欄
-    fn job(&mut self, tag: &Tag) -> Option<(&mut bool, &mut Option<String>)> {
-        let p = &mut self.d.p;
-        Some(match tag {
-            Tag::Optimize => (&mut p.opt.running, &mut p.opt.error),
-            Tag::Swap => (&mut p.swap.running, &mut p.swap.error),
-            Tag::Tolerance => (&mut p.tol.running, &mut p.tol.error),
-            Tag::Zoom => (&mut p.zoom.running, &mut p.zoom.error),
-            _ => return None,
-        })
-    }
-
-    /// 長い計算が終わった: 動いている印と誤りを下ろして結果を入れる。下の行に出す文を返す
+    /// 長い計算が終わった: 結果を実行の履歴に入れる。下の行に出す文を返す
     fn job_done(
         &mut self,
-        tag: &Tag,
+        k: RunKind,
         (v, typed): (Value, Option<Answer>),
         ms: f64,
-        mut text: String,
+        text: String,
     ) -> String {
-        if let Some((running, error)) = self.job(tag) {
-            *running = false;
-            *error = None;
+        use crate::run_data::RunResult;
+        use std::sync::Arc;
+        let r = match (k, typed) {
+            (RunKind::Optimize, Some(Answer::Optimize(r))) => Ok(RunResult::Optimize(Arc::new(*r))),
+            (RunKind::Swap, Some(Answer::Swap(r))) => Ok(RunResult::Swap(Arc::new(*r))),
+            (RunKind::Tolerance, Some(Answer::Tolerance(r))) => {
+                Ok(RunResult::Tolerance(Arc::new(*r)))
+            }
+            (RunKind::Zoom, Some(Answer::Zoom(r))) => Ok(RunResult::Zoom(Arc::new(*r))),
+            (k, _) => RunResult::read(k, &v),
+        };
+        let counted = matches!(&r, Ok(RunResult::Swap(r)) if r.results.is_none());
+        self.run_done(k, ms / 1000.0, r);
+        let t = fmt_num((ms * 10.0).round() / 10.0);
+        match k {
+            // 数えただけ
+            RunKind::Swap if counted => text,
+            RunKind::Swap => trf("Swap search done ({} ms)", &[&t]),
+            RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
+            RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
+            RunKind::Zoom => trf("Zoom track done ({} ms)", &[&t]),
         }
-        match tag {
-            Tag::Optimize => {
-                self.d.p.opt.undo = None;
-                text = trf(
-                    "Optimization done ({} ms)",
-                    &[&fmt_num((ms * 10.0).round() / 10.0)],
-                );
-                let r = match typed {
-                    Some(Answer::Optimize(r)) => Ok(*r),
-                    _ => views::read::<views::OptimizeView>(&v),
-                };
-                (self.d.p.opt.result, self.d.p.opt.error) = r.map_or_else(
-                    |e| (None, Some(String::from(e))),
-                    |r| (Some(std::sync::Arc::new(r)), None),
-                );
-            }
-            Tag::Swap => {
-                self.d.p.swap.inserted = None;
-                let r = match typed {
-                    Some(Answer::Swap(r)) => Ok(*r),
-                    _ => views::read::<lensbench_design::swap::SwapReply>(&v),
-                };
-                if r.as_ref().is_ok_and(|r| r.results.is_some()) {
-                    text = trf(
-                        "Swap search done ({} ms)",
-                        &[&fmt_num((ms * 10.0).round() / 10.0)],
-                    );
-                }
-                (self.d.p.swap.result, self.d.p.swap.error) = r.map_or_else(
-                    |e| (None, Some(String::from(e))),
-                    |r| (Some(std::sync::Arc::new(r)), None),
-                );
-            }
-            Tag::Tolerance => {
-                text = trf(
-                    "Tolerance done ({} ms)",
-                    &[&fmt_num((ms * 10.0).round() / 10.0)],
-                );
-                let r = match typed {
-                    Some(Answer::Tolerance(r)) => Ok(*r),
-                    _ => views::read::<lensbench_design::tolerance::ToleranceReport>(&v),
-                };
-                (self.d.p.tol.result, self.d.p.tol.error) = match r {
-                    Ok(r) => (Some(std::sync::Arc::new(r)), None),
-                    Err(e) => (None, Some(format!("tolerance: {e}"))),
-                };
-            }
-            Tag::Zoom => {
-                text = trf(
-                    "Zoom track done ({} ms)",
-                    &[&fmt_num((ms * 10.0).round() / 10.0)],
-                );
-                let r = match typed {
-                    Some(Answer::Zoom(r)) => Ok(*r),
-                    _ => views::read::<views::ZoomView>(&v),
-                };
-                (self.d.p.zoom.result, self.d.p.zoom.error) = r.map_or_else(
-                    |e| (None, Some(String::from(e))),
-                    |r| (Some(std::sync::Arc::new(r)), None),
-                );
-            }
-            _ => {}
-        }
-        text
     }
 
     /// 要求がうまくいったときの下の行。画面が自分で頼んだ要求（[`Tag::quiet`]）は、同じ要求が出した誤りを

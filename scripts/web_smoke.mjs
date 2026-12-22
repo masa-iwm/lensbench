@@ -252,7 +252,7 @@ if (!process.env.NO_POPUP) {
   const zname = await drop(path.resolve("examples/projects/P17_zoom_three_groups.json"));
   await settle("状態を持つ見本の解析", s => s.system && (s.file === zname || s.doc === zname) && (s.analyses ?? []).some(a => a.ok || a.error));
   const popupP = context.waitForEvent("page", { timeout: 60000 });
-  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('"Zoom"'));
+  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"Run":"zoom"}'));
   for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 360);
   const popup = moved ? await popupP.catch(() => null) : null;
   if (!popup) errors.push(`ズームの別の窓が開かない（${JSON.stringify(await state())}）`);
@@ -267,21 +267,21 @@ if (!process.env.NO_POPUP) {
     };
     // 窓で設定を変えたことにする（窓は揃っている設定と違えば元のタブへ送る）
     // （欄の無い設定は既定のまま読む）
-    await send({ op: "tool", kind: "Zoom", set: { steps } });
+    await send({ op: "tool", set: { zoom: { steps, states: { wide: { on: true }, tele: { on: true } }, vars: [{ name: "G2.shift" }] } } });
     await settle("窓の設定が元のタブに写る", s => s.zoom.steps === steps);
     // 解く（元のタブが回し、結果か誤りが窓に戻る）
-    await send({ op: "zoom", params: { configs: ["wide", "tele"], vars: [{ name: "G2.shift" }], steps: 1 } });
-    await settle("元のタブがズームを回し終える", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 120000);
-    const zw = await settle("ズームの結果が窓に写る", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 60000, popup);
-    console.log(`ズーム（窓）: 結果 ${zw.zoom.result}、誤り ${zw.zoom.error}`);
+    await send({ op: "run", act: { start: "zoom" } });
+    await settle("元のタブがズームを回し終える", s => s.zoom.run && !s.zoom.run.running, 120000);
+    const zw = await settle("ズームの結果が窓に写る", s => s.zoom.run && !s.zoom.run.running, 60000, popup);
+    console.log(`ズーム（窓）: 結果 ${zw.zoom.run?.result}、誤り ${zw.zoom.run?.error}`);
     // 誤りで終わっても緑にしない（前は送る形の誤りで毎回誤りになっていたのに気づけなかった）
-    if (!zw.zoom.result || zw.zoom.error) errors.push(`ズーム（窓）が結果を返さない（誤り: ${zw.zoom.error}）`);
+    if (!zw.zoom.run?.result || zw.zoom.run?.error) errors.push(`ズーム（窓）が結果を返さない（誤り: ${zw.zoom.run?.error}）`);
   }
 }
 // 最適化のパネルの別の窓も同じ（設定を写し合い、「始める」は元のタブが回して結果が窓に戻る）
 if (!process.env.NO_POPUP) {
   const popupP = context.waitForEvent("page", { timeout: 60000 });
-  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('"Optimize"'));
+  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"Run":"optimize"}'));
   for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 380);
   const popup = moved ? await popupP.catch(() => null) : null;
   if (!popup) errors.push(`最適化の別の窓が開かない（${JSON.stringify(await state())}）`);
@@ -295,12 +295,12 @@ if (!process.env.NO_POPUP) {
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 260);
     };
     // パネルの設定の欄は `set`（欄の名前 → 打った文字。空の欄は既定）で写る
-    await send({ op: "tool", kind: "Optimize", set: { set: { iters: String(iters) } } });
+    await send({ op: "tool", set: { optimize: { set: { iters: String(iters) }, vars: [{ name: "3.t" }] } } });
     await settle("最適化の窓の設定が元のタブに写る", s => Number(s.opt.iters) === iters);
-    await send({ op: "opt", act: { Run: { iters: 2, vars: [{ name: "3.t" }] } } });
-    await settle("元のタブが最適化を回し終える", s => !s.opt.running && (s.opt.result || s.opt.error), 180000);
-    const ow = await settle("最適化の結果が窓に写る", s => !s.opt.running && (s.opt.result || s.opt.error), 60000, popup);
-    console.log(`最適化（窓）: 結果 ${ow.opt.result}、誤り ${ow.opt.error}`);
+    await send({ op: "run", act: { start: "optimize" } });
+    await settle("元のタブが最適化を回し終える", s => s.opt.run && !s.opt.run.running, 180000);
+    const ow = await settle("最適化の結果が窓に写る", s => s.opt.run && !s.opt.run.running, 60000, popup);
+    console.log(`最適化（窓）: 結果 ${ow.opt.run?.result}、誤り ${ow.opt.run?.error}`);
   }
 }
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);

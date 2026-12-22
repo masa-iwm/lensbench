@@ -290,14 +290,9 @@ impl App {
                     (false, n.to_string())
                 })
                 .to_vec();
-        match z.params(&cands) {
-            Ok(p) => {
-                z.running = true;
-                self.c.calc(Tag::Zoom, p);
-            }
-            Err(e) => self.c.fail(e),
-        }
-        self.dispatch(ctx, Msg::FocusKind(Kind::Zoom));
+        let p = z.params(&cands);
+        self.c.start_run(RunKind::Zoom, p, false);
+        self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Zoom)));
     }
 
     /// 通し確認の段 Combo
@@ -417,7 +412,7 @@ impl App {
     /// 通し確認の段 Optimize
     fn tour_optimize(&mut self, ctx: &egui::Context) {
         // 最適化: 像面の前の間隔を変数に、既定の RMS スポットと縁の光線の項で回す
-        self.dispatch(ctx, Msg::FocusKind(Kind::Optimize));
+        self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Optimize)));
         let img = self.c.d.sys.ld_rows.len().saturating_sub(1);
         let o = &mut self.c.d.p.opt;
         o.vars = vec![crate::optim_panel::VarRow {
@@ -428,32 +423,34 @@ impl App {
         let mut t = crate::optim_panel::TermRow::new("ray");
         t.weight = "0.1".into();
         o.terms = vec![t];
-        if let Ok(p) = o.params() {
-            o.running = true;
-            o.gen = self.c.d.sys_gen;
-            self.c.calc(Tag::Optimize, p);
-        }
+        self.c.on_run(RunAct::Start(RunKind::Optimize));
     }
 
     /// 通し確認の段 OptApply
     fn tour_opt_apply(&mut self) {
         // 結果を組合せに当てる（後の空気が変わり、系を作り直して解析も計算し直す）
-        match self.c.d.p.opt.result.clone() {
-            Some(r) => {
-                let v = crate::optim_panel::result_values(&r, false);
-                if self.c.apply_values(&v) {
-                    self.c.d.p.opt.undo = Some(crate::optim_panel::result_values(&r, true));
+        match self.tour_result(RunKind::Optimize) {
+            Some(id) => {
+                self.c.on_run(RunAct::Apply(id, None));
+                if let Some(n) = self.c.d.p.runs.get(id).and_then(|r| r.note.clone()) {
+                    self.c.fail(n);
                 }
             }
             None => self.c.fail("最適化の結果がない"),
         }
     }
 
+    /// 種類 k で見ている実行の番号（結果があるときだけ）
+    fn tour_result(&self, k: RunKind) -> Option<u64> {
+        let r = self.c.d.p.runs.shown(k)?;
+        r.result.result.as_ref().map(|_| r.id)
+    }
+
     /// 通し確認の段 Swap
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
-        self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = crate::swap_panel::doc_project(self.c.d.doc.truth_ref());
+        self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Swap)));
+        let (_, cands) = crate::swap_panel::doc_project(self.c.d.doc.truth_ref());
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
@@ -466,42 +463,47 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let n = self.c.d.doc.view().len();
-        sw.vars = [(1, "0.5"), (n, "1")]
-            .iter()
-            .map(|(k, lo)| crate::swap_panel::VarRow {
-                name: format!("d{k}.t"),
-                lo: lo.to_string(),
-                hi: String::new(),
+        // 間隔の名前は、空気に id が付いていればその id（前の段の最適化で像面の前の空気に付く）
+        let gaps = &cands.gaps;
+        sw.vars = [(gaps.get(1), "0.5"), (gaps.last(), "1")]
+            .into_iter()
+            .filter_map(|(g, lo)| {
+                Some(crate::swap_panel::VarRow {
+                    name: format!("{}.t", g?.0),
+                    lo: lo.to_string(),
+                    hi: String::new(),
+                })
             })
             .collect();
-        if let Ok(mut v) = sw.spec() {
-            v["project"] = proj;
-            v["top"] = json!(sw.top);
-            sw.running = true;
-            self.c.calc(Tag::Swap, v);
-        }
+        self.c.on_run(RunAct::Start(RunKind::Swap));
     }
 
     /// 通し確認の段 SwapInsert
     fn tour_swap_insert(&mut self) {
         // 1 位の組を組合せに入れる（パネルの「入れる」と同じ道。系を作り直して解析も計算し直す）
-        let has = self
-            .c
-            .d
-            .p
-            .swap
-            .result
-            .as_ref()
-            .and_then(|r| r.results.as_ref())
-            .is_some_and(|r| !r.is_empty());
-        if !has {
+        let Some(id) = self.tour_result(RunKind::Swap) else {
             self.c.fail("差し替え探索の結果がない".to_string());
+            return;
+        };
+        // 1 位の組が誤りなら、どの組も求まっていない
+        let run = self.c.d.p.runs.get(id);
+        let first = match run.and_then(|r| r.result.result.as_ref()) {
+            Some(crate::run_data::RunResult::Swap(r)) => {
+                r.results.as_ref().and_then(|x| x.first()).cloned()
+            }
+            _ => None,
+        };
+        let why = match first {
+            Some(r) => r.error,
+            None => Some("差し替え探索の組がない".to_string()),
+        };
+        if let Some(e) = why {
+            self.c.fail(format!("差し替え探索: {e}"));
             return;
         }
         let fails = self.c.fails;
-        self.c.on_swap(crate::swap_panel::Action::Insert(0));
-        // 自動で組み直さない設定では on_swap が組み直している
+        self.c.on_run(RunAct::Apply(id, Some(0)));
+        // 自動で組み直さない設定では on_run が組み直している
         if self.c.fails == fails && self.c.s.auto_build {
             let p = self.c.d.doc.project();
             self.c.build_combo(p);
@@ -511,7 +513,7 @@ impl App {
     /// 通し確認の段 Tolerance
     fn tour_tolerance(&mut self, ctx: &egui::Context) {
         // モンテカルロ公差: 精密の組、像面の前の間隔を補償子に、30 回
-        self.dispatch(ctx, Msg::FocusKind(Kind::Tolerance));
+        self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Tolerance)));
         let img = self.c.d.sys.ld_rows.len().saturating_sub(1);
         let t = &mut self.c.d.p.tol;
         for (k, v) in [
@@ -530,13 +532,7 @@ impl App {
             name: format!("{}.t", img.saturating_sub(1)),
             ..Default::default()
         }];
-        match t.spec() {
-            Ok(p) => {
-                t.running = true;
-                self.c.calc(Tag::Tolerance, p);
-            }
-            Err(e) => self.c.fail(e),
-        }
+        self.c.on_run(RunAct::Start(RunKind::Tolerance));
     }
 
     /// 通し確認の段 Glasses

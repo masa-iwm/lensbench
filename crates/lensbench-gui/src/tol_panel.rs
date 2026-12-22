@@ -88,19 +88,6 @@ pub(crate) struct TolRow {
     pub label: String,
 }
 
-/// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Action {
-    Run(Value),
-    Stop,
-    Save(Value),
-    Load,
-    /// 結果の JSON を保存する
-    SaveResult(Value),
-    /// 試行ごとの補償子の CSV を保存する
-    SaveCsv(String),
-}
-
 /// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・表の選択は写さない
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -114,12 +101,6 @@ pub(crate) struct TolPanel {
     pub tols: Vec<TolRow>,
     /// 補償子（vars）・評価関数（merit・terms）・構成（configs）
     pub opt: OptPanel,
-    #[serde(skip)]
-    pub running: bool,
-    #[serde(skip)]
-    pub result: Option<std::sync::Arc<ToleranceReport>>,
-    #[serde(skip)]
-    pub error: Option<String>,
     /// 結果の補償子の分布の図: 選んだ補償子（補償子、続いて傾きの大きさ）と、累積分布で出すか（false はヒストグラム）
     pub comp_sel: usize,
     pub comp_cdf: bool,
@@ -145,9 +126,6 @@ impl Default for TolPanel {
             groups: Vec::new(),
             tols: Vec::new(),
             opt,
-            running: false,
-            result: None,
-            error: None,
             comp_sel: 0,
             comp_cdf: false,
             extra: Map::new(),
@@ -391,7 +369,6 @@ impl TolPanel {
             }
         }
         // 欄に出ていない lenses・tols の項目は extra に残し、spec で欄の分と合わせて送る
-        n.result = self.result.take();
         n.comp_sel = self.comp_sel;
         n.comp_cdf = self.comp_cdf;
         *self = n;
@@ -399,111 +376,61 @@ impl TolPanel {
     }
 }
 
-/// パネルを描く。progress は走っている間の (終えた数, 全体の数)
-pub(crate) fn ui(
-    ui: &mut Ui,
-    p: &mut TolPanel,
-    c: &op::Cands,
-    progress: Option<(usize, usize)>,
-) -> Vec<Action> {
-    let mut acts = Vec::new();
+/// 設定の欄を描く
+pub(crate) fn settings(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
     let weak = theme::weak_text(ui.visuals());
-    egui::ScrollArea::vertical().id_salt("tol_scroll").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            if p.running {
-                if ui.button(tr("Stop")).clicked() {
-                    acts.push(Action::Stop);
-                }
-                ui.spinner();
-            } else {
-                // 欄の誤りがあれば押せなくして理由を出す
-                let check = p.spec();
-                let r = ui
-                    .add_enabled(
-                        check.is_ok(),
-                        egui::Button::new(RichText::new(tr("Run tolerancing")).strong()),
-                    )
-                    .on_disabled_hover_text(check.clone().err().unwrap_or_default());
-                if let Err(e) = &check {
-                    ui.label(
-                        RichText::new(format!("⚠ {e}"))
-                            .small()
-                            .color(ui.visuals().error_fg_color),
-                    );
-                }
-                if r.clicked() {
-                    if let Ok(v) = check {
-                        p.error = None;
-                        acts.push(Action::Run(v));
-                    }
-                }
-            }
-            ui.add_enabled_ui(!p.running, |ui| {
-                if ui.button(tr("Save settings…")).clicked() {
-                    match p.spec() {
-                        Ok(v) => acts.push(Action::Save(v)),
-                        Err(e) => p.error = Some(e),
-                    }
-                }
-                if ui.button(tr("Load settings…")).clicked() {
-                    acts.push(Action::Load);
-                }
-            });
-        });
-        if let Some(e) = &p.error {
-            ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
-        }
-        if let Some((k, n)) = progress {
-            let f = if n > 0 { k as f32 / n as f32 } else { 0.0 };
-            ui.add(egui::ProgressBar::new(f).text(format!("{k} / {n}")));
-        } else if let Some(r) = p.result.clone() {
-            egui::CollapsingHeader::new(RichText::new(tr("Result")).strong())
-                .id_salt("tol_result")
-                .default_open(true)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let to_json = || serde_json::to_value(&*r).unwrap_or_default();
-                        if ui.button(tr("Save results…")).clicked() {
-                            acts.push(Action::SaveResult(to_json()));
-                        }
-                        let has_comp = !r.compensators.is_empty();
-                        if ui
-                            .add_enabled(has_comp, egui::Button::new(tr("Compensator CSV…")))
-                            .on_hover_text(tr("Merit, compensators and tilt magnitudes [arcmin] for each trial"))
-                            .clicked()
-                        {
-                            match lensbench_design::tolerance::compensators_csv(&to_json()) {
-                                Ok(t) => acts.push(Action::SaveCsv(t)),
-                                Err(e) => p.error = Some(String::from(e)),
-                            }
-                        }
-                        if r.samples.is_none() {
-                            ui.label(
-                                RichText::new(tr("Turn on samples under Settings to include each trial's perturbations in the results"))
-                                    .small()
-                                    .color(weak),
-                            );
-                        }
-                    });
-                    result_ui(ui, &r, &mut p.comp_sel, &mut p.comp_cdf, weak)
-                });
-        }
-        ui.separator();
-        ui.add_enabled_ui(!p.running, |ui| {
-            section(ui, "tol_set_sec", tr("Tolerance"), |ui| tol_ui(ui, p, c, weak));
-            section(ui, "tol_comp_sec", tr("Compensators"), |ui| {
-                op::vars_ui(ui, &mut p.opt, c, weak);
-                ui.label(
-                    RichText::new(tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.)."))
-                        .small()
-                        .color(weak),
-                );
-            });
-            section(ui, "tol_merit_sec", tr("Merit function"), |ui| op::merit_ui(ui, &mut p.opt, false, weak));
-            section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
-        });
+    section(ui, "tol_set_sec", tr("Tolerance"), |ui| {
+        tol_ui(ui, p, c, weak)
     });
-    acts
+    section(ui, "tol_comp_sec", tr("Compensators"), |ui| {
+        op::vars_ui(ui, &mut p.opt, c, weak);
+        ui.label(
+            RichText::new(tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.)."))
+                .small()
+                .color(weak),
+        );
+    });
+    section(ui, "tol_merit_sec", tr("Merit function"), |ui| {
+        op::merit_ui(ui, &mut p.opt, None, weak);
+    });
+    section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
+}
+
+/// 結果の書き出しのボタン
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Export {
+    /// 結果の JSON
+    Json,
+    /// 試行ごとの補償子の CSV
+    Csv,
+}
+
+/// 結果を描く。書き出すボタンを押したらその種類
+pub(crate) fn result(ui: &mut Ui, p: &mut TolPanel, r: &ToleranceReport) -> Option<Export> {
+    let weak = theme::weak_text(ui.visuals());
+    let mut out = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tr("Save results…")).clicked() {
+            out = Some(Export::Json);
+        }
+        let has_comp = !r.compensators.is_empty();
+        if ui
+            .add_enabled(has_comp, egui::Button::new(tr("Compensator CSV…")))
+            .on_hover_text(tr("Merit, compensators and tilt magnitudes [arcmin] for each trial"))
+            .clicked()
+        {
+            out = Some(Export::Csv);
+        }
+        if r.samples.is_none() {
+            ui.label(
+                RichText::new(tr("Turn on samples under Settings to include each trial's perturbations in the results"))
+                    .small()
+                    .color(weak),
+            );
+        }
+    });
+    result_ui(ui, r, &mut p.comp_sel, &mut p.comp_cdf, weak);
+    out
 }
 
 fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {

@@ -68,15 +68,11 @@ pub(super) enum Msg {
     TogglePalette,
     /// マルチコンフィグの次・前（true）の構成
     CycleConfig(bool),
-    /// 最適化を今の設定で回す・公差を回す・像面を近軸の焦点へ（パレットの実行系）
-    RunOpt,
-    RunTol,
+    /// 像面を近軸の焦点へ
     FocusImage,
-    /// パネルの操作: 最適化・公差・差し替え探索・ズーム（軌跡を解く）・組合せの図・カタログ
-    Opt(crate::optim_panel::Action),
-    Tol(crate::tol_panel::Action),
-    Swap(crate::swap_panel::Action),
-    Zoom(Value),
+    /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の操作
+    Run(crate::run_data::RunAct),
+    /// パネルの操作: 組合せの図・カタログ
     Combo(combo::Act),
     Catalog(catalog::Action),
     /// レンズデータの表の操作
@@ -475,8 +471,11 @@ impl App {
                 if let Some(id) = self.pane_of(same) {
                     self.focus(id);
                 } else if !self.raise_single(&k) {
-                    let id = self.add_pane(k);
+                    let id = self.add_pane(k.clone());
                     self.focus(id);
+                }
+                if let Kind::Run(r) = k {
+                    self.c.show_run_kind(r);
                 }
             }
             Msg::CyclePanes(back) => self.cycle(back),
@@ -511,19 +510,8 @@ impl App {
                 }
             }
             Msg::CycleConfig(back) => self.c.cycle_config(back),
-            Msg::RunOpt => {
-                self.update_state(Msg::FocusKind(Kind::Optimize));
-                self.c.start_optimize();
-            }
-            Msg::RunTol => {
-                self.update_state(Msg::FocusKind(Kind::Tolerance));
-                self.c.start_tolerance();
-            }
             Msg::FocusImage => self.c.request_focus(),
-            Msg::Opt(a) => self.c.on_opt(a),
-            Msg::Tol(a) => self.c.on_tol(a),
-            Msg::Swap(a) => self.c.on_swap(a),
-            Msg::Zoom(p) => self.c.on_zoom(p),
+            Msg::Run(a) => self.on_run(a),
             Msg::Combo(a) => self.c.on_combo(a),
             Msg::Catalog(a) => self.c.on_catalog(a),
             Msg::LensData(a) => self.c.on_ld(a),
@@ -581,41 +569,6 @@ impl App {
                 }
                 self.c.replayed(i, fails);
             }
-        }
-    }
-}
-
-impl Core {
-    /// 最適化を今の設定で回す（回していれば何もしない）
-    pub(super) fn start_optimize(&mut self) {
-        if self.d.p.opt.running {
-            return;
-        }
-        match self.d.p.opt.params() {
-            Ok(p) => {
-                self.d.p.opt.error = None;
-                self.d.p.opt.running = true;
-                self.d.p.opt.result = None;
-                self.d.p.opt.gen = self.d.sys_gen;
-                self.calc(Tag::Optimize, p);
-            }
-            Err(e) => self.d.p.opt.error = Some(e),
-        }
-    }
-
-    /// 公差を今の設定で回す（回していれば何もしない）
-    pub(super) fn start_tolerance(&mut self) {
-        if self.d.p.tol.running {
-            return;
-        }
-        match self.d.p.tol.spec() {
-            Ok(p) => {
-                self.d.p.tol.error = None;
-                self.d.p.tol.running = true;
-                self.d.p.tol.result = None;
-                self.calc(Tag::Tolerance, p);
-            }
-            Err(e) => self.d.p.tol.error = Some(e),
         }
     }
 }

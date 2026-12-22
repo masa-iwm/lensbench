@@ -302,7 +302,7 @@ impl Core {
     pub(super) fn doc_session(&self) -> Session {
         Session {
             combo: self.d.doc.mark_ref(),
-            lay: Some(self.d.lay.clone()),
+            arrange: Some(self.d.lay.clone()),
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,
             conds: self.d.ses.conds,

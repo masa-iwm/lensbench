@@ -386,7 +386,7 @@ fn flow_system_settings_camera() {
 #[test]
 fn flow_optimize() {
     let mut d = Drive::new("optimize", open(P6));
-    d.menu(&["Panels", "Optimize"]);
+    d.menu(&["Panels", "Run: Optimize"]);
     d.choose("Default", 0, "RMS wavefront");
     assert_eq!(
         d.app().c.d.p.opt.merit(),
@@ -394,10 +394,11 @@ fn flow_optimize() {
         "[optimize] the merit was not set"
     );
     d.press("Evaluate");
+    let run = d.app().c.d.p.runs.shown(RunKind::Optimize);
     assert!(
-        d.app().c.d.p.opt.result.is_some(),
+        run.is_some_and(|r| r.check && r.result.result.is_some()),
         "[optimize] no evaluation: {:?}",
-        d.app().c.d.p.opt.error
+        run.and_then(|r| r.error())
     );
     let n = d.app().c.d.p.opt.terms.len();
     d.press("Add term");
@@ -414,7 +415,7 @@ fn flow_optimize() {
 #[test]
 fn flow_optimize_block_vars() {
     let mut d = Drive::new("optimize vars", open(P6));
-    d.menu(&["Panels", "Optimize"]);
+    d.menu(&["Panels", "Run: Optimize"]);
     let sys = d.app().c.param_sys();
     let j = sys.faces.iter().position(Option::is_some).expect("a face");
     let (id, i) = sys.faces[j].clone().unwrap();
@@ -476,11 +477,16 @@ fn flow_optimize_block_vars() {
             .base_place()
     };
     let before = place(&d);
-    let ok = d.h.state_mut().c.apply_values(&[
+    let t0 = d.h.state_mut().c.d.doc.mark();
+    let put = d.h.state_mut().c.apply_values(&[
         (format!("{mv}.decenter/1"), 0.25),
         (format!("{mv}.tilt/0"), 1.5),
     ]);
-    assert!(ok, "[optimize vars] {}", d.app().c.d.status.text);
+    assert!(
+        matches!(put, crate::app::run_ops::Put::Done),
+        "[optimize vars] {}",
+        d.app().c.d.status.text
+    );
     d.settle();
     let after = place(&d);
     assert!(
@@ -488,8 +494,7 @@ fn flow_optimize_block_vars() {
         "{after:?}"
     );
     assert!((after.tilt[0] - 1.5).abs() < 1e-12, "{after:?}");
-    let undo = d.app().c.d.p.opt.undo_place.clone().expect("undo");
-    d.h.state_mut().c.undo_motions(&undo);
+    d.h.state_mut().c.back_to_doc(t0).unwrap();
     assert_eq!(place(&d), before);
     d.expect("Evaluate", "the panel closed");
 }
@@ -498,7 +503,7 @@ fn flow_optimize_block_vars() {
 #[test]
 fn flow_tolerance() {
     let mut d = Drive::new("tolerance", open(P6));
-    d.menu(&["Panels", "Tolerance"]);
+    d.menu(&["Panels", "Run: Tolerance"]);
     let spec = |d: &Drive| d.app().c.d.p.tol.spec().expect("tolerance spec");
     let n = d.app().c.d.p.tol.tols.len();
     d.type_into("Trials", 0, "7");
@@ -513,14 +518,14 @@ fn flow_tolerance() {
         n + 1,
         "[tolerance] the row was not added"
     );
-    d.expect("Run tolerancing", "the panel closed");
+    d.expect("▶ Run (F9)", "the panel closed");
 }
 
 /// ズーム: パネルを開く → 目標を「倍率」に → 間の点の数を打つ
 #[test]
 fn flow_zoom() {
     let mut d = Drive::new("zoom", open(P6));
-    d.menu(&["Panels", "Zoom track"]);
+    d.menu(&["Panels", "Run: Zoom track"]);
     d.press("Paraxial magnification");
     assert!(
         d.app().c.d.p.zoom.pmag,
@@ -532,7 +537,7 @@ fn flow_zoom() {
         3,
         "[zoom] the points were not set"
     );
-    d.expect("Solve track", "the panel closed");
+    d.expect("▶ Run (F9)", "the panel closed");
 }
 
 /// スルーフォーカス MTF の求め方: 足す → 計算される → 設定で求め方を geometric に → 幾何 MTF で計算し直す

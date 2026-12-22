@@ -21,6 +21,7 @@ impl Core {
                         ("Ctrl+N", tr("New (clear the combination)")),
                         ("Ctrl+O", tr("Open a system file")),
                         ("F5", tr("Recompute all open analyses")),
+                        ("F9", tr("Run the calculation in the Run panel (press again to stop)")),
                         ("Ctrl+R", tr("Reload the system (discard changed values)")),
                         ("Ctrl+Z", tr("Undo a system change (up to 100 steps; inside a text box, its text)")),
                         ("Ctrl+Y / Ctrl+Shift+Z", tr("Redo the undone change")),

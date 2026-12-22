@@ -1,50 +1,10 @@
-//! 最適化・ズーム・公差・差し替え・系の設定のパネル（app.rs から分けた）
+//! 実行の結果（値・ガラス）を組合せに当てる、系の設定のパネル（app.rs から分けた）
 
+use super::run_ops::Put;
 use super::*;
 use lensbench_docedit::elem::prelude::*;
 
 impl Core {
-    /// 最適化
-    pub(super) fn optimize_ui(&mut self, ui: &mut Ui) {
-        use crate::optim_panel as op;
-        if self.d.sys.summary.is_none() {
-            ui.add_space(8.0);
-            ui.label(tr(
-                "Open a system or build one from a combination to optimize.",
-            ));
-            return;
-        }
-        let cands = op::Cands {
-            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
-            combo: true,
-            sys: self.param_sys(),
-            rows: &self.d.sys.ld_rows,
-        };
-        let progress = if self.d.p.opt.running {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(150));
-            self.tool_progress_as::<Vec<f64>>(&Kind::Optimize)
-        } else {
-            None
-        };
-        let acts = op::ui(ui, &mut self.d.p.opt, &cands, progress.as_deref());
-        self.sync_var_names();
-        for a in acts {
-            self.msgs.push(Msg::Opt(a));
-        }
-        // 設定の読み込み（窓は操作が出す。選び終わった後のフレームで返るので毎フレーム見る）
-        if let Some(path) = crate::files::open("opt-load", false, crate::files::FileDialog::new) {
-            let r = lensbench_core::vfs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.d.p.opt.set_params(&v));
-            if let Err(e) = r {
-                self.fail(format!("{}: {e}", path.display()));
-            }
-        }
-    }
-
-    /// モンテカルロ公差
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
     pub(super) fn zoom_cands(&self) -> Vec<crate::zoom_panel::Cand> {
         self.d
@@ -56,19 +16,6 @@ impl Core {
             .collect()
     }
 
-    pub(super) fn zoom_ui(&mut self, ui: &mut Ui) {
-        if self.d.sys.summary.is_none() {
-            ui.add_space(8.0);
-            ui.label(tr("Open a system to solve a zoom track."));
-            return;
-        }
-        let cands = self.zoom_cands();
-        let sys = self.param_sys();
-        if let Some(p) = crate::zoom_panel::ui(ui, &mut self.d.p.zoom, &cands, &sys) {
-            self.msgs.push(Msg::Zoom(p));
-        }
-    }
-
     /// 文字列をファイルに保存する（保存先はダイアログで選ぶ）
     pub(super) fn save_text(&mut self, filter: &str, ext: &str, name: &str, txt: String) {
         let d = crate::files::FileDialog::new()
@@ -77,98 +24,20 @@ impl Core {
         self.save_as(d, move |c, p| c.write_reported(&p, txt));
     }
 
-    pub(super) fn tolerance_ui(&mut self, ui: &mut Ui) {
-        use crate::tol_panel as tp;
-        if self.d.sys.summary.is_none() {
-            ui.add_space(8.0);
-            ui.label(tr(
-                "Open a system or build one from a combination to run tolerancing.",
-            ));
-            return;
-        }
-        let cands = crate::optim_panel::Cands {
-            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
-            // 補償子は系の中で動かすだけ（組合せに当てない）ので、面の値の種類を絞らない
-            combo: false,
-            sys: self.param_sys(),
-            rows: &self.d.sys.ld_rows,
-        };
-        let progress = if self.d.p.tol.running {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(200));
-            Some(self.tool_progress_as(&Kind::Tolerance).unwrap_or((0, 0)))
-        } else {
-            None
-        };
-        let acts = tp::ui(ui, &mut self.d.p.tol, &cands, progress);
-        for a in acts {
-            self.msgs.push(Msg::Tol(a));
-        }
-        // 設定の読み込み（窓は操作が出す。選び終わった後のフレームで返るので毎フレーム見る）
-        if let Some(path) = crate::files::open("tol-load", false, crate::files::FileDialog::new) {
-            let r = lensbench_core::vfs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.d.p.tol.set_spec(&v));
-            if let Err(e) = r {
-                self.fail(format!("{}: {e}", path.display()));
-            }
-        }
-    }
-
-    /// 差し替え探索
-    pub(super) fn swap_ui(&mut self, ui: &mut Ui) {
-        use crate::swap_panel as sp;
-        if self.d.sys.summary.is_none() {
-            ui.add_space(8.0);
-            ui.label(tr(
-                "Build a system from a combination to run a swap search.",
-            ));
-            return;
-        }
-        let t = self.d.doc.truth_ref();
-        let (_, mut cands) = sp::doc_project(t);
-        let progress = if self.d.p.swap.running {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(150));
-            self.tool_progress_as::<(usize, usize)>(&Kind::Swap)
-        } else {
-            None
-        };
-        cands.sys = self.param_sys();
-        let acts = sp::ui(ui, &mut self.d.p.swap, &cands, progress);
-        for a in acts {
-            self.msgs.push(Msg::Swap(a));
-        }
-        // 設定の読み込み（窓は操作が出す。選び終わった後のフレームで返るので毎フレーム見る）
-        if let Some(path) = crate::files::open("swap-load", false, crate::files::FileDialog::new) {
-            let r = lensbench_core::vfs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.d.p.swap.set_spec(&v));
-            if let Err(e) = r {
-                self.fail(format!("{}: {e}", path.display()));
-            }
-        }
-    }
-
     /// 変数の値を組合せの要素に当てて作り直す。
-    /// 当てられない値があれば何もせず false
-    pub(super) fn apply_values(&mut self, vals: &[(String, f64)]) -> bool {
+    /// 途中で当てられない値があれば、それまでの分は当たったまま [`Put::Failed`]（呼ぶ側が文書ごと戻す）
+    pub(super) fn apply_values(&mut self, vals: &[(String, f64)]) -> Put {
         if vals.is_empty() {
-            return false;
+            return Put::Failed;
         }
         // 玉・群の動きは要素・群の置き方へ、ブロックの住所の面・空気は今の系の面の番号へ
-        let (vals, moved) = match self.apply_motions(vals) {
+        let vals = match self.apply_motions(vals) {
             Ok(x) => x,
             Err(e) => {
                 self.fail(e);
-                return false;
+                return Put::Failed;
             }
         };
-        if !moved.is_empty() {
-            self.d.p.opt.undo_place = Some(moved);
-        }
         if vals.is_empty() {
             if !self.s.auto_build {
                 {
@@ -176,7 +45,7 @@ impl Core {
                     self.build_combo(p);
                 }
             }
-            return true;
+            return Put::Done;
         }
         let vals = vals.as_slice();
         // 厚さ・半径・コーニックは要素の欄に。ほかの値（非球面係数・偏心など）があれば、serve の write_back で
@@ -196,16 +65,16 @@ impl Core {
                 .collect();
             if let Err(e) = self.ask_write_back(ops) {
                 self.fail(e);
-                return false;
+                return Put::Failed;
             }
-            return true;
+            return Put::Asked;
         };
         let ids = self.d.doc.view().span_ids();
         let lead = self.d.doc.view().lead_stop;
         let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         for (j, key, value) in edits {
             if !self.combo_surface_edit(&spans, j, key, value) {
-                return false;
+                return Put::Failed;
             }
         }
         if !self.s.auto_build {
@@ -214,7 +83,7 @@ impl Core {
                 self.build_combo(p);
             }
         }
-        true
+        Put::Done
     }
 
     /// 面の材料を組合せの要素に当てる（ガラスの置き換えの結果）。当てられなければ false
@@ -240,37 +109,14 @@ impl Core {
     }
 
     /// ガラスの置き換えの結果 gs（問題の構成 i は状態 states[i]。空は開いている系）を組合せに当てる。当てられなければ
-    /// None、当てたら元に戻す材料。状態があれば、置き換えた状態の材料を書き、states_only でなければ基本の系の面の
-    /// 材料も基本の構成の状態の新しいガラスにする（書き方は [`crate::optim_panel::plan_glass`]）
+    /// None（それまでに書いた分は残る。呼ぶ側が文書ごと戻す）。状態があれば、置き換えた状態の材料を書き、states_only で
+    /// なければ基本の系の面の材料も基本の構成の状態の新しいガラスにする（書き方は [`crate::optim_panel::plan_glass`]）
     pub(super) fn apply_glass(
         &mut self,
         gs: &[crate::optim_panel::GlassApply],
         states: &[String],
         states_only: bool,
-    ) -> Option<Vec<crate::optim_panel::GlassUndo>> {
-        let mut undo = Vec::new();
-        if self
-            .apply_glass_into(gs, states, states_only, &mut undo)
-            .is_some()
-        {
-            return Some(undo);
-        }
-        // 途中で当てられなくなったら、それまでに書いた状態の上書きを戻す（半端に替わった組合せを残さない）
-        if !undo.is_empty() {
-            self.undo_glass(&undo);
-        }
-        None
-    }
-
-    /// [`Self::apply_glass`] の本体。書いた分の元に戻す材料を undo に足していく
-    fn apply_glass_into(
-        &mut self,
-        gs: &[crate::optim_panel::GlassApply],
-        states: &[String],
-        states_only: bool,
-        undo: &mut Vec<crate::optim_panel::GlassUndo>,
     ) -> Option<()> {
-        use crate::optim_panel::GlassUndo;
         use crate::state_table::McRead;
         let names = self.d.doc.mc_doc().states();
         // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
@@ -289,15 +135,15 @@ impl Core {
             &self.d.sys.ld_rows,
         );
         let mut base: Vec<(usize, String)> = Vec::new();
-        let mut base_old: Vec<(usize, String)> = Vec::new();
+        // 状態の上書きを書いたか
+        let mut wrote = false;
         // 基本の系にも書く設定で、状態の上書きだけにした面（系の面の番号）
         let mut kept: Vec<usize> = Vec::new();
         for g in gs {
             let j = g.surface;
             if probs.is_empty() {
-                if let Some(Some((from, to))) = g.per.first() {
+                if let Some(Some((_, to))) = g.per.first() {
                     base.push((j, to.clone()));
-                    base_old.push((j, from.clone()));
                 }
                 continue;
             }
@@ -337,10 +183,8 @@ impl Core {
             if plan.base_kept {
                 kept.push(j);
             }
-            let olds: Vec<Option<Value>> = plan.writes.iter().map(|(n, _)| own(n)).collect();
-            if let Some((from, m)) = plan.base {
+            if let Some((_, m)) = plan.base {
                 base.push((j, m));
-                base_old.push((j, from));
             }
             if !plan.writes.is_empty() {
                 let writes: Vec<(String, Option<Value>)> = plan
@@ -348,22 +192,11 @@ impl Core {
                     .iter()
                     .map(|(n, m)| (n.clone(), Some(json!(m))))
                     .collect();
-                match self.state_materials(&id, face, &writes) {
-                    Ok(id) => {
-                        undo.extend(plan.writes.into_iter().zip(olds).map(|((n, _), old)| {
-                            GlassUndo::State {
-                                id: id.clone(),
-                                face,
-                                state: n,
-                                old,
-                            }
-                        }))
-                    }
-                    Err(e) => {
-                        self.fail(e);
-                        return None;
-                    }
+                if let Err(e) = self.state_materials(&id, face, &writes) {
+                    self.fail(e);
+                    return None;
                 }
+                wrote = true;
             }
         }
         if !kept.is_empty() {
@@ -381,58 +214,13 @@ impl Core {
             if !self.apply_materials(&base) {
                 return None;
             }
-            undo.extend(base_old.into_iter().map(|(j, m)| GlassUndo::Base(j, m)));
-        } else if !undo.is_empty() && !self.s.auto_build {
+        } else if wrote && !self.s.auto_build {
             {
                 let p = self.d.doc.project();
                 self.build_combo(p);
             }
         }
         Some(())
-    }
-
-    /// ガラスの置き換えを当てる前の材料に戻す（[`Self::apply_glass`] の逆）
-    pub(super) fn undo_glass(&mut self, undo: &[crate::optim_panel::GlassUndo]) {
-        use crate::optim_panel::GlassUndo;
-        let mut base = Vec::new();
-        // 同じ要素・面の状態の上書きは 1 回の操作でまとめて戻す
-        let mut i = 0;
-        while i < undo.len() {
-            match &undo[i] {
-                GlassUndo::Base(j, m) => {
-                    base.push((*j, m.clone()));
-                    i += 1;
-                }
-                GlassUndo::State { id, face, .. } => {
-                    let mut w = Vec::new();
-                    while let Some(GlassUndo::State {
-                        id: x,
-                        face: f,
-                        state,
-                        old,
-                        ..
-                    }) = undo.get(i)
-                    {
-                        if x != id || f != face {
-                            break;
-                        }
-                        w.push((state.clone(), old.clone()));
-                        i += 1;
-                    }
-                    if let Err(e) = self.state_materials(id, *face, &w) {
-                        self.fail(e);
-                    }
-                }
-            }
-        }
-        if !base.is_empty() {
-            self.apply_materials(&base);
-        } else if !undo.is_empty() && !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
-        }
     }
 
     /// 要素 id の面 face の、状態ごとの材料の上書き writes（状態, 値。None は上書きをやめる）を文書の操作で当てる。

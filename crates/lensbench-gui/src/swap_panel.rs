@@ -40,22 +40,6 @@ pub(crate) struct VarRow {
     pub hi: String,
 }
 
-/// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Action {
-    /// 組の数と候補だけ数える（spec）
-    Count(Value),
-    /// 回す（spec）
-    Run(Value),
-    Stop,
-    /// 結果の行 i の組を組合せに入れる
-    Insert(usize),
-    /// 入れる前の組合せに戻す
-    Undo,
-    Save(Value),
-    Load,
-}
-
 /// 候補（差し替えられる玉・間隔）
 #[derive(Default)]
 pub(crate) struct Cands {
@@ -91,19 +75,6 @@ pub(crate) struct SwapPanel {
     /// 表に出す組の数
     pub top: usize,
     pub new_var: String,
-    #[serde(skip)]
-    pub running: bool,
-    /// serve の swap の結果（count_only なら組の数と候補だけ）
-    #[serde(skip)]
-    pub result: Option<std::sync::Arc<SwapReply>>,
-    #[serde(skip)]
-    pub error: Option<String>,
-    /// 組合せに入れた行（表で印を付ける）
-    #[serde(skip)]
-    pub inserted: Option<usize>,
-    /// 入れる前の文書（元に戻す）
-    #[serde(skip)]
-    pub undo: Option<crate::combo_doc::DocMark>,
     /// レンズ・変数・項の表の選択と書き換え中の文字
     #[serde(skip)]
     pub slots_sheet: SheetState,
@@ -131,11 +102,6 @@ impl Default for SwapPanel {
             new_state_var: String::new(),
             top: 50,
             new_var: String::new(),
-            running: false,
-            result: None,
-            error: None,
-            inserted: None,
-            undo: None,
             slots_sheet: SheetState::default(),
             vars_sheet: SheetState::default(),
             starts_sheet: SheetState::default(),
@@ -315,100 +281,37 @@ pub(crate) fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
     (p, cands)
 }
 
-/// パネルを描く。`progress` は走っている間の (終えた組, 組の数)
-pub(crate) fn ui(
-    ui: &mut Ui,
-    p: &mut SwapPanel,
-    c: &Cands,
-    progress: Option<(usize, usize)>,
-) -> Vec<Action> {
-    let mut acts = Vec::new();
+/// 差し替える所があるか（無ければ回せない）
+pub(crate) fn has_slots(p: &SwapPanel) -> bool {
+    p.slots.iter().any(|s| !s.block.trim().is_empty())
+}
+
+/// 設定の欄を描く
+pub(crate) fn settings(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
     let weak = theme::weak_text(ui.visuals());
-    egui::ScrollArea::vertical()
-        .id_salt("swap_scroll")
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if p.running {
-                    if ui.button(tr("Stop")).clicked() {
-                        acts.push(Action::Stop);
-                    }
-                    ui.spinner();
-                } else {
-                    let ok = p.slots.iter().any(|s| !s.block.trim().is_empty());
-                    let run = ui.add_enabled(
-                        ok,
-                        egui::Button::new(RichText::new(tr("Run search")).strong()),
-                    );
-                    let count = ui.add_enabled(ok, egui::Button::new(tr("Count sets")));
-                    for (r, f) in [
-                        (run, Action::Run as fn(Value) -> Action),
-                        (count, Action::Count),
-                    ] {
-                        if r.clicked() {
-                            match p.spec() {
-                                Ok(v) => {
-                                    p.error = None;
-                                    acts.push(f(v));
-                                }
-                                Err(e) => p.error = Some(e),
-                            }
-                        }
-                    }
-                }
-                ui.add_enabled_ui(!p.running, |ui| {
-                    if ui.button(tr("Save settings…")).clicked() {
-                        match p.spec() {
-                            Ok(v) => acts.push(Action::Save(v)),
-                            Err(e) => p.error = Some(e),
-                        }
-                    }
-                    if ui.button(tr("Load settings…")).clicked() {
-                        acts.push(Action::Load);
-                    }
-                });
-            });
-            if let Some(e) = &p.error {
-                ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
-            }
-            if let Some((d, n)) = progress {
-                ui.add(
-                    egui::ProgressBar::new(if n > 0 { d as f32 / n as f32 } else { 0.0 })
-                        .text(trf("Set {}/{}", &[&d, &n])),
-                );
-            } else if let Some(r) = p.result.clone() {
-                egui::CollapsingHeader::new(RichText::new(tr("Result")).strong())
-                    .id_salt("swap_result")
-                    .default_open(true)
-                    .show(ui, |ui| result_ui(ui, p, &r, &mut acts, weak));
-            }
-            ui.separator();
-            ui.add_enabled_ui(!p.running, |ui| {
-                section(ui, "swap_slots_sec", tr("Lenses to swap"), |ui| {
-                    slots_ui(ui, p, c, weak)
-                });
-                section(ui, "swap_vars_sec", tr("Gaps optimized per set"), |ui| {
-                    vars_ui(ui, p, c, weak)
-                });
-                section(ui, "swap_terms_sec", tr("Extra merit terms"), |ui| {
-                    terms_ui(
-                        ui,
-                        "swap",
-                        &mut p.terms,
-                        &mut p.new_term,
-                        &mut p.terms_sheet,
-                        None,
-                        weak,
-                    );
-                });
-                section(ui, "swap_states_sec", tr("Starts and states"), |ui| {
-                    starts::ui(ui, p, c, weak)
-                });
-                section(ui, "swap_settings_sec", tr("Settings"), |ui| {
-                    settings_ui(ui, p)
-                });
-            });
-        });
-    acts
+    section(ui, "swap_slots_sec", tr("Lenses to swap"), |ui| {
+        slots_ui(ui, p, c, weak)
+    });
+    section(ui, "swap_vars_sec", tr("Gaps optimized per set"), |ui| {
+        vars_ui(ui, p, c, weak)
+    });
+    section(ui, "swap_terms_sec", tr("Extra merit terms"), |ui| {
+        terms_ui(
+            ui,
+            "swap",
+            &mut p.terms,
+            &mut p.new_term,
+            &mut p.terms_sheet,
+            None,
+            weak,
+        );
+    });
+    section(ui, "swap_states_sec", tr("Starts and states"), |ui| {
+        starts::ui(ui, p, c, weak)
+    });
+    section(ui, "swap_settings_sec", tr("Settings"), |ui| {
+        settings_ui(ui, p)
+    });
 }
 
 /// 組ごとに最適化する変数の表
@@ -619,13 +522,15 @@ fn cand_text(l: &SwapCand) -> String {
     pair_text(&l.vendor, &l.part, l.reversed, l.second.as_ref())
 }
 
-fn result_ui(
+/// 結果を描く。params は回した設定、used は組合せに入れた行。入れる行を押したらその番号
+pub(crate) fn result_ui(
     ui: &mut Ui,
-    p: &mut SwapPanel,
     r: &SwapReply,
-    acts: &mut Vec<Action>,
-    weak: egui::Color32,
-) {
+    params: &Value,
+    used: Option<usize>,
+) -> Option<usize> {
+    let weak = theme::weak_text(ui.visuals());
+    let mut pick = None;
     let count = r.count;
     let Some(rows) = &r.results else {
         // 数えただけ
@@ -636,14 +541,14 @@ fn result_ui(
         ));
         for (k, s) in r.slots.iter().enumerate() {
             let names: Vec<String> = s.iter().map(cand_text).collect();
-            let b = p.slots.get(k).map(|s| s.block.as_str()).unwrap_or("");
+            let b = params["slots"][k]["block"].as_str().unwrap_or("");
             egui::CollapsingHeader::new(format!("{b}: {}", names.len()))
                 .id_salt(("swap_cands", k))
                 .show(ui, |ui| {
                     ui.label(RichText::new(names.join(lensbench_gui_base::i18n::tr(", "))).small());
                 });
         }
-        return;
+        return None;
     };
     ui.label(trf(
         "{} sets ({} evaluated, {} failed, {} s){}",
@@ -684,14 +589,14 @@ fn result_ui(
                 }
                 ui.end_row();
                 for (i, x) in rows.iter().enumerate() {
-                    let mark = if p.inserted == Some(i) { " ✔" } else { "" };
+                    let mark = if used == Some(i) { " ✔" } else { "" };
                     ui.label(format!("{}{mark}", i + 1));
                     if ui
                         .add_enabled(x.error.is_none(), egui::Button::new(tr("Use")).small())
                         .on_hover_text(tr("Put this set into the combination"))
                         .clicked()
                     {
-                        acts.push(Action::Insert(i));
+                        pick = Some(i);
                     }
                     let ls: Vec<String> = x
                         .lenses
@@ -727,12 +632,7 @@ fn result_ui(
             });
             lensbench_gui_kit::widgets::scroll_gap(ui);
         });
-    if ui
-        .add_enabled(p.undo.is_some(), egui::Button::new(tr("Undo use")))
-        .clicked()
-    {
-        acts.push(Action::Undo);
-    }
+    pick
 }
 
 #[cfg(test)]

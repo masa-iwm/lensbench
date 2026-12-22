@@ -63,6 +63,8 @@ impl App {
         self.take_replies(ctx);
         // 文書の id・面の番号の付け替えをパネルの変数の名前に
         self.c.follow_names();
+        self.c.follow_runs();
+        self.c.take_run_settings();
         self.c.follow_beams();
         // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
         if self.c.d.popup_doc.copies.follower {
@@ -500,13 +502,13 @@ impl App {
             // 長い計算のパネル: 設定と走り（進み具合・結果）
             if super::tool_copy::is_tool(&w.pane.kind) {
                 let c = &mut self.c;
-                let progress = c.tool_progress(&w.pane.kind);
+                let progress = c.tool_progress_all();
                 if let Some(v) =
                     c.d.popup_doc
                         .copies
                         .sync
                         .tool
-                        .copy_for(id, &c.d.p, &w.pane.kind, progress)
+                        .copy_for(id, &c.d.p, progress)
                 {
                     t.send_copy(id, &json!({ "tool": v }));
                 }
