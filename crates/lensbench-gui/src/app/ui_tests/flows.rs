@@ -18,6 +18,7 @@ mod close_docs;
 mod combo_tools;
 mod conditions;
 mod devices;
+mod figure_bar;
 mod file_menu;
 mod new_fields;
 mod os_window;

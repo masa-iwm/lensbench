@@ -11,6 +11,7 @@ impl App {
             // 行の全体の幅（右の数値の置き方を前のフレームの左の幅に頼らずに決める）
             let row_w = ui.available_width();
             let busy = self.c.busy();
+            self.c.auto_build_toggle(ui);
             let (dot, col) = if busy {
                 ("●", theme::warn(ui.visuals()))
             } else if self.c.d.status.error {
@@ -280,6 +281,27 @@ impl Core {
 }
 
 impl Core {
+    /// 変えたらすぐ作り直すかの切り替えと、切のとき（か、まだ系が無いとき）の「更新」
+    fn auto_build_toggle(&mut self, ui: &mut Ui) {
+        if self.d.doc.view().is_empty() {
+            return;
+        }
+        let auto = self.s.auto_build;
+        if ui
+            .selectable_label(auto, "⟳")
+            .accessible_name(tr("Auto update"))
+            .on_hover_text(tr("Auto update: rebuild the system on every change"))
+            .clicked()
+        {
+            self.s.auto_build = !auto;
+        }
+        if (!auto || (self.d.layout_data.is_none() && !self.busy_short()))
+            && ui.button(tr("Update")).clicked()
+        {
+            self.msgs.push(Msg::Combo(combo::Act::Build));
+        }
+    }
+
     /// 組合せを組み直さない（[`Core::auto_build`]）: 組んだ組合せのままか、系の設定の問題で組めない。組めないときは
     /// 前の系のままなことを下の行に出し（毎フレーム呼ぶので誤りの数は数えない）、組めるようになったら消す
     pub(super) fn build_blocked(&mut self) -> bool {

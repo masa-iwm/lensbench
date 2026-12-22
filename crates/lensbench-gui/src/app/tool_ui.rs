@@ -412,11 +412,6 @@ impl Core {
                 v.set_beam(self.d.doc.truth_ref(), &n);
                 self.apply_doc_view(&[], v)
             }
-            crate::combo::FigAct::Pick(p) => {
-                // 前の編集（足した光束など）が当たってから選ぶ
-                self.msgs.push(Msg::Pick(p));
-                Ok(())
-            }
             crate::combo::FigAct::Bar(e) => {
                 use lensbench_docedit::bar_edit::bar_ops;
                 // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（無ければ外す）

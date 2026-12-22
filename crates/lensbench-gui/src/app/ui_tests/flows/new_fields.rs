@@ -31,7 +31,7 @@ impl Drive {
     }
 
     /// 文言 anchor の部品（行の札）と同じ高さで一番近い label の部品を押す（行ごとに同じ名前のボタンがあるとき）
-    fn press_in_row(&mut self, label: &str, anchor: &str) {
+    pub(super) fn press_in_row(&mut self, label: &str, anchor: &str) {
         let a = self.find(anchor, None);
         let r = self.target(
             &format!("{label:?} in the row of {anchor:?}"),
@@ -206,8 +206,7 @@ fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
     let lenses = lensbench_docedit::beam_doc::lens_ids(d.app().c.d.doc.truth_ref());
     assert!(lenses.len() >= 2, "{lenses:?}");
-    d.press("Beams");
-    d.press("+ Add a beam");
+    d.add_thing("Beam");
     d.choose("Turn back at", 0, &lenses[1]);
     let turn = |d: &Drive| d.app().c.d.doc.truth_ref().beams[0].turn.clone();
     assert_eq!(turn(&d).len(), 1, "[beam turns] the turn was not set");

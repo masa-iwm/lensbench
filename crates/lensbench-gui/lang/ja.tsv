@@ -176,8 +176,6 @@ Element from .zmx	.zmx のレンズ
 {} → {}	{} → {}
 {} → image	{} → 像面
 ← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number	← → でも動かせます（Shift で 1 mm、Ctrl で 0.01 mm、PageUp/PageDown は 10 倍）。数を打つか数字のドラッグでも変えられます
-▶ Build system	▶ 更新
-Double-click a row in the Parts panel, or drag it onto the layout	「部品」パネルで行をダブルクリック、またはレイアウト図へドラッグ
 Catalog element	カタログのレンズ
 Beam splitter	ビームスプリッター
 Size	サイズ
@@ -192,7 +190,6 @@ Semi-diameter	クリア半径
 Follow reflected arm	反射側へ進む
 Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.	図の要素をクリックで選択し、横にドラッグで光軸に沿って動かします（Shift で縦に偏心）。寸法の数字をクリック（または寸法を選択して Enter）でその場で入力、寸法線のクリックは選択するだけ。キーは [ ] で選択、← → で動かす、↑ ↓ で偏心、Shift+↑ ↓ でチルト、R で反転、F で BS の反射を逆向きに、Delete で削除、Ctrl+L でロック。
 Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.	図の要素をクリックで選択し、横にドラッグで光軸に沿って動かします（Shift で縦に偏心）。図が低いので寸法の数字は寸法線を指すと出ます。その数字をクリック（または寸法を選択して Enter）でその場で入力。キーは [ ] で選択、← → で動かす、↑ ↓ で偏心、Shift+↑ ↓ でチルト、R で反転、F で BS の反射を逆向きに、Delete で削除、Ctrl+L でロック。
-Rebuild on every change	自動で更新
 Plate	平板
 Later	後へ
 Set the last air gap to where a thin on-axis ray crosses the axis	最後の間隔を、軸上の細い光線が軸と交わる所までにする
@@ -200,7 +197,6 @@ Building the system…	システムを作っています…
 Aperture stop	絞り
 Stop → first element	絞り → 最初の要素
 Custom lens	カスタムレンズ
-Add elements to see the layout here (light travels left to right).	要素を追加すると、ここにレイアウト図が出ます（光は左から右へ）。
 Add	追加
 No paraxial focus (the system is afocal)	近軸の焦点がありません（アフォーカルなシステム）
 Mirror	ミラー
@@ -208,7 +204,6 @@ Gap	間隔
 + {}…	＋ {}…
 Lock	ロック
 A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後ろの間隔は変えられます（Ctrl+L でも切り替え）
-Press "▶ Build system" to see the layout	「▶ 更新」でレイアウト図が出ます
 Click to copy the version	クリックでバージョンをコピー
 Mirror: R = {} mm, f = {} mm, diameter {} mm	ミラー: R = {} mm、f = {} mm、径 {} mm
 New	新規
@@ -257,7 +252,6 @@ Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる
 Stop diameter (drawing only) [mm]	絞りの径（図だけ）[mm]
 {} stop elements on the path (keep only one)	経路の上に絞りの要素が {} 個（1 つだけにする）
-Place a "Stop" from the element palette anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りは要素パレットの「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
 Make the stop an element	絞りを要素にする
 No fields	視野がありません
 Angle	角度
@@ -395,7 +389,6 @@ Elliptical aperture	楕円開口
 Rectangular aperture	矩形開口
 Aperture / obscuration	開口・遮蔽
 no coating	コーティングなし
-View plane	表示面
 Unfolded	展開
 Sections after mirror/BS folds laid out along the original axis (moves along the axis only)	ミラー・BS で折れた後の区間を、折れる前の光軸の延長に並べ直した図（光軸に沿う操作だけ）
 Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more	ドラッグで回す・Shift か中ドラッグで動かす・ホイールかピンチで拡大・ダブルクリックで戻す・右クリックでほかの操作
@@ -543,7 +536,6 @@ Change	変更
 Choose a new or an existing catalog	新しいカタログか既存のカタログを選択
 Really delete	本当に削除
 The combination has no elements	システムに要素がありません
-Rebuild the system of the combination before saving (automatic rebuild or ▶ Build system)	システムを更新してから保存できます（自動更新か「▶ 更新」）
 Elements	要素
 Description	説明
 {} values changed in the surface table will be baked in (lenses only)	面の表で変えた値 {} 件を焼き込みます（レンズだけ）
@@ -700,13 +692,8 @@ Return along the path	往路を戻る
 Shape, semi-diameter and coating as a system file row	形・クリア半径・コーティングはシステムファイルの行で
 ON/OFF in state {} (an OFF element is left out of the system)	状態 {} での ON/OFF（OFF の要素はシステムに入らない）
 Values of state {}	状態 {} の値
-Delete state {}	状態 {} を削除
-State name	状態の名前
-+ State	＋ 状態
-Select an OFF element (turn it back ON in the settings below)	OFF の要素を選択（下の設定で ON に戻せる）
 OFF	OFF
 An element in the row beyond a BS port	BS のポートの先の並びの要素
-Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn with "Overlay configurations"	BS を通る順の透過 T・反射 R（足りない文字は各 BS のデフォルトのポート）。図・解析はこの経路。ほかの経路は「重ねる状態」で重ねて描けます
 {} (returns)	{}（戻る）
 Wedge x	ウェッジ x
 Wedge y	ウェッジ y
@@ -735,7 +722,6 @@ Light reflected by the mirror returns along its path (double pass, end of an int
 (beyond {})	（{} の先）
 Group .zmx surfaces from–to into one group (lens/group parameters). Without groups, one per lens automatically	.zmx の面 from〜to をまとめて 1 つの群（レンズ・群のパラメータ）にします。無ければレンズごとに自動
 {} is the same as an element name (not grouped)	{} は要素の名前と同じ（群にしない）
-Positive along the light. Added to the gap before and subtracted from the gap after	光の進む向きが正。前の間隔に足し、後の間隔から引きます
 Lens groups	レンズの群
 Shift 	移動 
 Group	群
@@ -746,10 +732,7 @@ Zoom	ズーム
 Focus	フォーカス
 Fixed	固定
 Exported the layout to {}	レイアウトを {} にエクスポートした
-2D drawing	2D の図
-3D solids	3D の立体
 Export…	エクスポート…
-Export with the current view and overlaid configurations. The format follows the extension: svg, png, dxf for 2D; step, glb, gltf, obj, stl for 3D	今の表示面・重ねた状態でエクスポート。形式は拡張子で: 2D は svg・png・dxf、3D は step・glb・gltf・obj・stl
 Export with the current view and overlaid configurations. 2D formats draw the section, 3D formats the solids	今の表示面・重ねた状態でエクスポート。2D の形式は断面、3D の形式は立体を描く
 seed is not an integer	seed が整数ではありません
 trials is not an integer	trials が整数ではありません
@@ -908,7 +891,6 @@ Number of arms	アームの本数
 Drawn radius	図の半径
 The values could not be decided from the page, so the window is shown	ページから値が決まらなかったので、ウィンドウに出しました
 PNG width [px]	PNG の横幅 [px]
-Notes (2D export)	注記（2D のエクスポート）
 Part labels	品の名前
 Block ids, catalog part numbers and mechanical part names with leader lines (projects)	ブロックの id・カタログの型番・機構部品の名前を引き出し線で（プロジェクト）
 Dimensions	寸法
@@ -917,7 +899,6 @@ Text size [px]	文字の大きさ [px]
 Decimals	小数の桁
 Primary wavelength	主波長
 Ray tube radius [mm]	光線の管の半径 [mm]
-Rays and export settings	光線・エクスポートの設定
 Segments (3D radial)	分割数（3D の半径）
 Segments (circumference, surface lines)	分割数（周・面の線）
 Surfaces drawn	描く面
@@ -941,9 +922,7 @@ Changing it makes a path for state {} only	変えると状態 {} だけの経路
 Use values for state {} only	状態 {} だけの値にする
 Drop the path changed in state {}	状態 {} で変えた経路を破棄
 State {} uses the base values too	状態 {} も基本の値を使う
-Each state can change element ON/OFF, following air, decenter and tilt, the BS path and system settings (aperture, fields, wavelengths, object distance and so on), e.g. inserting a measurement system or zooming. Base is the system with no state selected	状態ごとに要素の ON/OFF・後ろの間隔・偏心・チルト、BS の経路、システムの設定（開口・視野・波長・物体距離など）を変えられます（測定系の出し入れ・ズームなど）。基本は状態を選ばないシステム
 Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)	開口・視野・波長・物体距離・テレセントリック・エイミング・アフォーカルを、この状態だけ変える（絞りの位置・ガラスカタログは全部の状態で共通）
-(same as base)	（基本と同じ）
 One row per line: [incidence angle deg, wavelength µm, Rs, Rp, Ts, Tp] (e.g. a vendor table)	1 行に [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（メーカーの表など）
 ND	ND
 {}°	{}°
@@ -1789,7 +1768,6 @@ Vignetting plot: fraction of unvignetted rays versus field	ケラレ図: 視野�
 Rim points	縁の点の数
 Ignore vignetting factors	ケラレ係数を使わない
 Replace vignetting factors with apertures	ケラレ係数を開口に置き換える
-Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group	続く要素に同じ名前を付けると 1 つの群になる（役割・移動はこの下か、レイアウトのパネルの「群」で）。入れ子の群は外から内へ / で区切る（G1/G2）。レンズデータの表で Shift で面を選び、右クリックでも群にできる
 Enter a group name	群の名前を入れる
 A group name cannot contain /	群の名前に / は使えない
 {} is the same as an element name	{} は要素の名前と同じ
@@ -2785,7 +2763,6 @@ Show the system summary	システムの要約を出す
 Show the system settings	システムのプロパティを出す
 State or beam	状態・光束
 State of the beam	光束の状態
-(beam {})	（光束 {}）
 Beam {}	光束 {}
 Beam name	光束の名前
 Compute with this beam	この光束で計算
@@ -2979,6 +2956,32 @@ Adds a card of this analysis with the settings of this run. The card follows the
 The system changed after this run, so its branches are not drawn on the layout (run again)	実行の後にシステムが変わったので、レイアウト図に枝を重ねていません（もう一度実行してください）
 Stopped before the end, so there is no result	途中で停止したので、結果はありません
 This result was dropped to save memory (run again with its settings)	メモリを節約するため、この結果は破棄しました（この設定でもう一度実行してください）
+Auto update	自動で更新
+Add elements from the structure tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
+Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます
+Place a "Stop" from the structure tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りはツリーの「＋」の「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
+Update the system before saving (Auto update or the Update button in the status bar)	システムを更新してから保存できます（「自動で更新」か、下の状態の行の「更新」）
+Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn over it from the display settings of the figure	BS を通る順の透過 T・反射 R（足りない文字は各 BS のデフォルトのポート）。図・解析はこの経路。ほかの経路は図の「表示の設定」で重ねられます
+Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too	光の進む向きが正。前の間隔に足し、後ろの間隔から引きます。ツリーで群を選んでいれば、図でその要素をドラッグしても動きます
+Notes	注記
+Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group	続く要素に同じ名前を付けると 1 つの群になる（役割・移動はこの下か、ツリーで群を選んだときのプロパティで）。入れ子の群は外から内へ / で区切る（G1/G2）。レンズデータの表で Shift で面を選び、右クリックでも群にできる
+Auto update: rebuild the system on every change	自動で更新: 変えるたびにシステムを更新する
+Update	更新
+Add to the system	システムに追加
+Add an element after the selected one (at the end if nothing is selected), a beam or a light source	選んだ要素の後ろ（選んでいなければ最後）に要素を追加。光束・光源も追加できます
+Display settings	表示の設定
+Element names	要素の名前
+Show in 2D	2D に出すもの
+Export the layout	レイアウトをエクスポート
+Export the layout…	レイアウトをエクスポート…
+Follow the conditions bar	条件の帯に従う
+How to use the layout	レイアウトの操作
+More for the layout	レイアウトのその他の操作
+Path of the beam {}	光束 {} の経路
+Path: {}	経路: {}
+Surface finishes	表面の仕上げ
+Wheel to zoom, middle-drag or Space+drag to pan, double-click an empty place to fit. In 3D, drag to rotate	ホイールで拡大縮小、中ドラッグか Space＋ドラッグで移動、何もない所のダブルクリックで全体を表示。3D はドラッグで回転
+With a group selected in the structure tree, drag any of its elements to move the group along the axis	ツリーで群を選んでいると、その要素のどれかをドラッグして群を光軸に沿って動かせます
 Click to show the run settings	クリックで実行の設定を出す
 About the merit function terms	メリットファンクションの項について
 About the variables	変数について

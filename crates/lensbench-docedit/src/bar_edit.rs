@@ -1,17 +1,13 @@
-//! 組合せの窓の上の並び（状態を足す・消す、群の役割・移動、BS の経路）の編集を、文書（[`Project`]）の操作にする。
+//! 群の役割・移動と BS の経路の編集を、文書（[`Project`]）の操作にする。
 //! 状態は名前、群は群のブロックの id で指す。状態を選ぶのは見え方（[`crate`] の外の `GuiView::state`）で、ここでは扱わない
 
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
-/// 上の並びの編集 1 つ
+/// 編集 1 つ
 #[derive(Debug, Clone, PartialEq)]
 pub enum BarEdit {
-    /// 空の状態を最後に足す
-    AddState(String),
-    /// 状態を消す
-    RemoveState(String),
     /// BS の経路を path に（state があればその状態の経路で、None は基本に従う。基本の空は各 BS の既定）
     Path {
         state: Option<String>,
@@ -41,12 +37,6 @@ fn state_path(s: &lensbench_project::State) -> Option<&str> {
 /// 編集 e を文書 p の操作にする。状態の経路は基本と同じなら書かない（基本に従う。組合せの書き出しと同じ）
 pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
     match e {
-        BarEdit::AddState(n) => vec![DocOp::AddState {
-            state: n.clone(),
-            from: None,
-            after: None,
-        }],
-        BarEdit::RemoveState(n) => vec![DocOp::RemoveState { state: n.clone() }],
         BarEdit::Path { state: None, path } => {
             let path = path.clone().unwrap_or_default();
             let mut ops = vec![DocOp::SetProject {

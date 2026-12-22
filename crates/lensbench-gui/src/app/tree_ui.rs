@@ -8,6 +8,8 @@ use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::{Pick, Place};
 use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
 
+/// 右上の「＋」に空ける幅
+const ADD: f32 = 40.0;
 /// 行の高さ
 const ROW: f32 = 20.0;
 /// 1 段の字下げと、開閉の印の幅
@@ -105,7 +107,13 @@ impl Core {
                 let last = ((view.max.y / ROW).ceil().max(0.0) as usize).min(n);
                 for i in first..last {
                     let k = self.d.p.tree.rows()[i];
-                    let r = self.tree_row(ui, row(i), k, &tree.nodes[k], &mut todo);
+                    // 右上の「＋」（行より少し高い）にかかる行は、字をその手前で切る
+                    let text = if row(i).top() < rect.top() + ROW + 6.0 {
+                        width - ADD
+                    } else {
+                        width
+                    };
+                    let r = self.tree_row(ui, (row(i), text), k, &tree.nodes[k], &mut todo);
                     if r.clicked() || r.secondary_clicked() {
                         focus.request_focus();
                     }
@@ -132,6 +140,14 @@ impl Core {
                     }
                 }
             });
+        // 足すボタンは右上に浮かせる（送っても残る）
+        let at = egui::Rect::from_min_size(
+            egui::pos2(rect.right() - ADD, rect.top()),
+            egui::vec2(28.0, ROW),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+            self.add_button(ui, "＋");
+        });
         if let Some(at) = menu_at {
             ui.data_mut(|d| d.insert_temp(menu_id, at));
         }
@@ -169,7 +185,7 @@ impl Core {
     fn tree_row(
         &self,
         ui: &mut Ui,
-        rect: egui::Rect,
+        (rect, text_width): (egui::Rect, f32),
         k: usize,
         n: &Node,
         todo: &mut Vec<Do>,
@@ -242,7 +258,9 @@ impl Core {
             job.append(&s, 0.0, f);
         }
         let at = x + ARROW + 2.0;
-        job.wrap = egui::text::TextWrapping::truncate_at_width((rect.right() - at - 2.0).max(8.0));
+        job.wrap = egui::text::TextWrapping::truncate_at_width(
+            (rect.left() + text_width - at - 2.0).max(8.0),
+        );
         let g = ui.painter().layout_job(job);
         let y = rect.center().y - g.size().y / 2.0;
         ui.painter().galley(egui::pos2(at, y), g, color);

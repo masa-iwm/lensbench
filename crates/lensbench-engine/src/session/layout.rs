@@ -390,13 +390,16 @@ pub(super) fn layout_scene(
         crate::layout::offset(&r.offset)?
     };
     use lensbench_export::scene;
-    let mut opt = r.scene_opts(s)?;
     // 描き始める面をそろえる（物体面から描けない構成があれば全部面 1 から。CLI の layout と同じ）
-    if opt.first.is_none() && systems.iter().any(|x| scene::auto_first(&x.1) != 0) {
-        opt.first = Some(1);
-    }
+    let first = systems
+        .iter()
+        .any(|x| scene::auto_first(&x.1) != 0)
+        .then_some(1);
     let mut parts = Vec::with_capacity(systems.len());
     for (name, sy) in &systems {
+        // 視野・波長の数は構成ごとに違いうるので、選びも構成ごとに
+        let mut opt = r.scene_opts(sy)?;
+        opt.first = opt.first.or(first);
         let sc = scene::build(sy, &opt).map_err(|x| RpcErr::app(format!("{name}: {x}")))?;
         parts.push((name.clone(), sc));
     }

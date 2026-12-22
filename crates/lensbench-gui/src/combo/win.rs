@@ -111,7 +111,6 @@ impl TestWin {
                 *self = TestWin::with_view(self.p.clone(), v);
                 Ok(())
             }
-            FigAct::Pick(_) => Ok(()),
             FigAct::Bar(e) => {
                 let ops = lensbench_docedit::bar_edit::bar_ops(&self.p, &e);
                 self.put(&ops)

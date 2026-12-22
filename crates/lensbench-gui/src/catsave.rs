@@ -315,7 +315,7 @@ impl CatSave {
         if !ready {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                tr("Rebuild the system of the combination before saving (automatic rebuild or ▶ Build system)"),
+                tr("Update the system before saving (Auto update or the Update button in the status bar)"),
             );
         }
         let view = doc.view();

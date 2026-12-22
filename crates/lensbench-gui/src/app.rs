@@ -4,8 +4,9 @@
 //! 計算はすべて serve と同じ method（load・analyze・get・set・write・trace・glasses・lenses）を [`Worker`] に頼む。
 //! 系のブロック編集とレイアウト図は、系の編集・保存形式の上にパネルとして足す。
 
+mod add_ui;
 mod ask;
-use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
+use export_menu::{result_export_menu, ResOut};
 mod close_docs;
 mod doc;
 pub(crate) mod doc_file;
@@ -14,6 +15,7 @@ mod doc_tabs;
 mod edit;
 mod export_menu;
 mod export_ui;
+mod figure_bar;
 mod folders;
 mod help;
 mod history;
@@ -131,8 +133,10 @@ pub(crate) struct Settings {
     pub frame: lensbench_gui_base::frame::Frame,
     /// 組合せを変えたらすぐ系を作り直す
     pub auto_build: bool,
-    /// レイアウト図・書き出しの光線と書き出しの設定
+    /// レイアウト図の「表示の設定」
     pub rays: crate::layout_rays::RaySet,
+    /// レイアウト図の書き出しの細かさ
+    pub export: crate::layout_rays::ExportSet,
     /// カタログの部品の区画の好み（隠す列・欄の高さ）
     pub parts: lensbench_gui_base::parts::PartsPrefs,
     /// レンズデータの表の見せ方（ブロック・面）・隠す列・列の幅
@@ -200,6 +204,7 @@ impl Default for Settings {
             frame: Default::default(),
             auto_build: true,
             rays: Default::default(),
+            export: Default::default(),
             parts: Default::default(),
             lens_table: Default::default(),
             os_titlebar: false,
@@ -309,8 +314,11 @@ struct Core {
     help_open: bool,
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
     drawing_in: Option<u64>,
-    /// レイアウトの光線・書き出しの設定の欄を次の描画で開く（通し確認）
-    rays_open: bool,
+    /// レイアウト図の「表示の設定」を次の描画で開く・閉じる（通し確認）
+    show_display: Option<bool>,
+    /// レイアウト図の書き出しの窓を開いているか、選んだ形式（拡張子。None は見る面から）
+    export_open: bool,
+    export_ext: Option<&'static str>,
     font: Option<String>,
     next_id: u64,
     /// パネルの中から頼まれた操作（パネルを描いた後に当てる）
@@ -597,9 +605,7 @@ impl Core {
     /// serve の layout の params（重ねる構成・見る面と光線の設定）
     fn layout_params(&self) -> LayoutReq {
         let mut r = self.d.overlay.req_in(self.d.ses.view_plane);
-        self.s
-            .rays
-            .apply(&mut r, self.n_fields(), self.waves_um().len());
+        self.s.rays.apply(&mut r, self.d.ses.conds);
         r
     }
 
@@ -829,37 +835,6 @@ impl Core {
         self.save_to(path);
     }
 
-    /// レイアウトを書き出す（形式は拡張子 `ext`。None なら見る面から）。今の見る面・重ねた構成で。2D は断面、3D は立体
-    fn export_layout(&mut self, ext: Option<&str>) {
-        let base = self
-            .d
-            .loc
-            .file
-            .as_ref()
-            .and_then(|f| f.file_stem())
-            .map(|x| x.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "layout".into());
-        let ext = ext.unwrap_or(if self.d.ses.view_plane == ViewPlane::D3 {
-            "step"
-        } else {
-            "svg"
-        });
-        let d = crate::files::FileDialog::new()
-            .add_filter(tr("2D drawing"), &["svg", "png", "dxf"])
-            .add_filter(
-                tr("3D solids"),
-                &["step", "stp", "glb", "gltf", "obj", "stl"],
-            )
-            .set_file_name(format!("{base}.{ext}"));
-        self.save_as(d, |c, p| {
-            let mut layout = c.d.overlay.req_in(c.d.ses.view_plane);
-            c.s.rays
-                .apply(&mut layout, c.n_fields(), c.waves_um().len());
-            let r = c.s.rays.export_req(layout, p.display().to_string());
-            c.call(Tag::LayoutExport, Call::LayoutExport(Box::new(r)));
-        });
-    }
-
     /// 値の変更を送る（計算中なら終わってからまとめて）
     /// 値の変更を送る。解析でない要求（読み込み・前の値の変更）を待っている間だけ待つ。解析が回っている間は
     /// 送れば中断する（Set は系を変える）が、動かし続けると解析が 1 つも出ないので 250 ms に 1 回まで
@@ -954,76 +929,29 @@ impl Core {
         self.d.rerun = Some(false);
     }
 
-    /// 組合せのレイアウト図と要素の操作（id はパネル。図を画像でコピーするときの切り出しに使う）
+    /// 組合せのレイアウト図（id はパネル。図を画像でコピーするときの切り出しに使う）
     fn layout_ui(&mut self, ui: &mut Ui, id: u64) {
         let accent = theme::accent(&self.s.look);
         if self.d.loc.file.is_some() {
-            let mut changed = false;
-            // 狭いパネル（スマートフォンの縦）では折り返す（パネルより広い行があると図もはみ出す）
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr("View plane"));
-                for p in ViewPlane::ALL {
-                    let r = ui.selectable_value(&mut self.d.ses.view_plane, p, p.label());
-                    let r = match p {
-                        ViewPlane::Unfold => r.on_hover_text(tr(
-                            "Sections after mirror/BS folds laid out along the original axis (moves along the axis only)",
-                        )),
-                        ViewPlane::D3 => r.on_hover_text(tr(
-                            "Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more",
-                        )),
-                        _ => r,
-                    };
-                    changed |= r.changed();
-                }
-                ui.separator();
-                if let Some(ext) = layout_export_menu(ui) {
-                    self.export_layout(ext);
-                }
-                // 解析のグラフと同じコピーメニュー（図の画像と、図の元の数値）
-                if let Some(d) = &self.d.layout_data {
-                    if copy_menu(ui, || d.json(), true) {
-                        self.shot = Some((id, true, "layout".into()));
-                        image_util::request_screenshot(ui.ctx());
-                    }
-                }
-            });
-            changed |= self.d.overlay.ui(ui, self.d.ses.view_plane.vert());
-            let (nf, nw) = (self.n_fields(), self.waves_um().len());
-            let open = std::mem::take(&mut self.rays_open);
-            changed |= self.s.rays.header_ui(ui, open, nf, nw);
-            if changed {
-                self.request_layout();
-            }
+            self.figure_bar(ui, id);
         }
+        let cv = &mut self.d.p.combo_view;
+        (cv.hide_names, cv.hide_dims) = (!self.s.rays.names, !self.s.rays.dims);
         let data = self.d.layout_data.as_ref().map(|d| &d.data);
-        let paths: Vec<String> = self
-            .d
-            .overlay
-            .items
-            .iter()
-            .filter(|x| x.0 == "paths")
-            .map(|x| x.1.clone())
-            .collect();
         let busy = self.busy_short();
-        // 窓は文書の正・見え方・行を読む。図・キー・並びは編集を積む（[`Core::apply_window`]。要素の欄は右の設定）
+        // 図は文書の正・見え方・行を読む。図・キーは編集を積む（[`Core::apply_window`]。要素の欄は右の設定）
         let rows = self.d.doc.view();
-        let act = combo::ui(
+        combo::ui(
             ui,
             self.d.doc.win(&rows),
             data,
             &mut self.d.p.combo_view,
-            &mut self.s.auto_build,
             busy,
             accent,
-            &paths,
-            &self.d.doc.views,
         );
         self.apply_window(None);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
-        }
-        if let Some(a) = act {
-            self.msgs.push(Msg::Combo(a));
         }
     }
 
@@ -1105,6 +1033,10 @@ impl Core {
     }
 
     fn catalog_ui(&mut self, ui: &mut Ui) {
+        // 狭い画面には構造の木が無いので、足すボタンをここに
+        if narrow::narrow(ui.ctx()) {
+            self.add_button(ui, &trf("+ {}", &[&tr("Add")]));
+        }
         if !self.browser.loaded {
             self.refresh_catalog();
         }
@@ -2059,40 +1991,45 @@ impl Overlay {
         r
     }
 
-    /// 選ぶ欄（選べる構成が無ければ出さない）。変えたら true。vert は図の縦の軸の名前
-    pub(crate) fn ui(&mut self, ui: &mut Ui, vert: &str) -> bool {
+    /// 何か重ねているか
+    pub(crate) fn any(&self) -> bool {
+        self.items.iter().any(|x| x.2)
+    }
+
+    /// 選ぶ欄（選べる構成が無ければ出さない）。vert は図の縦の軸の名前
+    pub(crate) fn ui(&mut self, ui: &mut Ui, vert: &str) {
         if self.items.is_empty() {
-            return false;
+            return;
         }
-        let mut changed = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Overlay"));
-            let mut last = "";
-            for (key, name, on) in &mut self.items {
-                if *key != last {
-                    last = key;
-                    ui.weak(match *key {
-                        "cfgs" => tr("Config"),
-                        "states" => tr("State"),
-                        "beams" => tr("Beam"),
-                        _ => tr("BS path"),
-                    });
-                }
-                changed |= ui.checkbox(on, name.as_str()).changed();
+        use crate::layout_rays::field_row;
+        ui.separator();
+        ui.label(tr("Overlay"));
+        let kinds = [
+            ("cfgs", tr("Config")),
+            ("states", tr("State")),
+            ("beams", tr("Beam")),
+            ("paths", tr("BS path")),
+        ];
+        let any = self.any();
+        for (key, label) in kinds {
+            if !self.items.iter().any(|x| x.0 == key) {
+                continue;
             }
-            if self.items.iter().any(|x| x.2) {
-                ui.separator();
-                ui.label(tr("Offset by"));
+            field_row(ui, label, |ui, _| {
+                for (_, name, on) in self.items.iter_mut().filter(|x| x.0 == key) {
+                    ui.checkbox(on, name.as_str());
+                }
+            });
+        }
+        if any {
+            field_row(ui, tr("Offset by"), |ui, _| {
                 for (i, l) in ["z", vert].into_iter().enumerate() {
                     let lbl = ui.weak(l);
-                    changed |= ui
-                        .add(widgets::Num::new(&mut self.offset[i]).suffix(" mm"))
-                        .labelled_by(lbl.id)
-                        .changed();
+                    ui.add(widgets::Num::new(&mut self.offset[i]).suffix(" mm"))
+                        .labelled_by(lbl.id);
                 }
-            }
-        });
-        changed
+            });
+        }
     }
 }
 
@@ -2208,7 +2145,9 @@ impl Core {
             folders_open: false,
             help_open: false,
             drawing_in: None,
-            rays_open: false,
+            show_display: None,
+            export_open: false,
+            export_ext: None,
             folders: Default::default(),
             font,
             next_id,

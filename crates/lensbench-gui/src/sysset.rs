@@ -306,7 +306,7 @@ impl form::Extra for ComboExtra<'_> {
         });
         ui.label(
             RichText::new(tr(
-                "Place a \"Stop\" from the element palette anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.",
+                "Place a \"Stop\" from the structure tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.",
             ))
             .small()
             .color(weak),

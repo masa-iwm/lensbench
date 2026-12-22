@@ -19,6 +19,7 @@ impl App {
         self.c.poll_open();
         self.c.poll_replay();
         self.c.poll_saves();
+        self.c.poll_adds();
         self.c.table_files();
         crate::files::flush_downloads();
         if crate::files::take_failed() {

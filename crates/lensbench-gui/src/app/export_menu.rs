@@ -12,47 +12,48 @@ pub(super) enum ResOut {
     Save(crate::files::FileDialog, String),
 }
 
-/// 結果をクリップボードに写すメニュー（図の画像・JSON・テキスト（タブ区切り）・CSV）。解析のグラフとレイアウト図で
-/// 同じ並び。図の画像を頼まれたら true（画面の写しを待って切り出すのは呼ぶ側）。写す中身 `v` は押したときに求める
-pub(super) fn copy_menu<V: std::ops::Deref<Target = Value>>(
+/// 結果をクリップボードに写す欄（図の画像・JSON・テキスト（タブ区切り）・CSV）。解析のグラフの「コピー」とレイアウト図の
+/// 「…」で同じ並び。図の画像を頼まれたら true（画面の写しを待って切り出すのは呼ぶ側）。写す中身 `v` は押したときに求める
+pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
     ui: &mut Ui,
     v: impl Fn() -> V,
     fig: bool,
 ) -> bool {
     use crate::export_table::{delimited, tables};
     let mut shot = false;
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
-        if fig && ui.button(tr("Figure as image")).clicked() {
-            shot = true;
-            ui.close();
-        }
-        if ui.button(tr("JSON")).clicked() {
-            ui.ctx()
-                .copy_text(serde_json::to_string_pretty(&*v()).unwrap_or_default());
-            ui.close();
-        }
-        if ui
-            .button(tr("Text (tab-separated)"))
-            .on_hover_text(tr(
-                "Pastes into a spreadsheet. Multiple tables are separated by \"# name\" lines",
-            ))
-            .clicked()
-        {
-            ui.ctx().copy_text(delimited(&tables(&v()), '\t'));
-            ui.close();
-        }
-        if ui.button(tr("CSV")).clicked() {
-            ui.ctx().copy_text(delimited(&tables(&v()), ','));
-            ui.close();
-        }
-    });
+    if fig && ui.button(tr("Figure as image")).clicked() {
+        shot = true;
+        ui.close();
+    }
+    if ui.button(tr("JSON")).clicked() {
+        ui.ctx()
+            .copy_text(serde_json::to_string_pretty(&*v()).unwrap_or_default());
+        ui.close();
+    }
+    if ui
+        .button(tr("Text (tab-separated)"))
+        .on_hover_text(tr(
+            "Pastes into a spreadsheet. Multiple tables are separated by \"# name\" lines",
+        ))
+        .clicked()
+    {
+        ui.ctx().copy_text(delimited(&tables(&v()), '\t'));
+        ui.close();
+    }
+    if ui.button(tr("CSV")).clicked() {
+        ui.ctx().copy_text(delimited(&tables(&v()), ','));
+        ui.close();
+    }
     shot
 }
 
 /// 解析の結果を写す・保存するメニュー（JSON・テキスト（タブ区切り）・CSV。図の画像）
 pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
     use crate::export_table::{delimited, tables};
-    let mut out = copy_menu(ui, || v, fig).then_some(ResOut::Shot(true));
+    let copy = lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
+        copy_items(ui, || v, fig)
+    });
+    let mut out = (copy.inner == Some(true)).then_some(ResOut::Shot(true));
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| {
         for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
             if ui.button(label).clicked() {
@@ -76,8 +77,7 @@ pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -
     out
 }
 
-/// Web 版のレイアウトの書き出しの形式（メニューの名前・拡張子）。2D は断面、3D は立体
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// レイアウトの書き出しの形式（窓に出す名前・拡張子）。2D は断面、3D は立体
 pub(crate) const LAYOUT_EXPORT_FORMATS: [(&str, &str); 8] = [
     ("SVG (2D)", "svg"),
     ("PNG (2D)", "png"),
@@ -89,45 +89,13 @@ pub(crate) const LAYOUT_EXPORT_FORMATS: [(&str, &str); 8] = [
     ("STL (3D)", "stl"),
 ];
 
-/// レイアウトの「エクスポート…」。押したら Some(拡張子)（None は保存の窓で選ぶ）。
-/// アプリ版はボタン（形式は保存の窓のフィルタ・拡張子で選ぶ）。Web 版は保存の窓のフィルタが効かない
-/// （そのままダウンロードになる）ので、形式を選ぶメニューにする
-pub(super) fn layout_export_menu(ui: &mut Ui) -> Option<Option<&'static str>> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        ui.button(tr("Export…"))
-            .on_hover_text(tr(
-                "Export with the current view and overlaid configurations. The format follows the extension: svg, png, dxf for 2D; step, glb, gltf, obj, stl for 3D",
-            ))
-            .clicked()
-            .then_some(None)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut pick = None;
-        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Export…"), |ui| {
-            for (name, ext) in LAYOUT_EXPORT_FORMATS {
-                if ui.button(name).clicked() {
-                    pick = Some(Some(ext));
-                    ui.close();
-                }
-            }
-        })
-        .response
-        .on_hover_text(tr(
-            "Export with the current view and overlaid configurations. 2D formats draw the section, 3D formats the solids",
-        ));
-        pick
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::LAYOUT_EXPORT_FORMATS;
     use lensbench_export::LayoutFormat;
     use std::path::Path;
 
-    /// Web 版のメニューの形式は全部書き出せて、名前の 2D・3D が書き出しの側と合う
+    /// 書き出しの窓の形式は全部書き出せて、名前の 2D・3D が書き出しの側と合う
     #[test]
     fn layout_export_formats_are_writable() {
         for (name, ext) in LAYOUT_EXPORT_FORMATS {

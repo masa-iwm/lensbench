@@ -163,9 +163,6 @@ impl Fwd {
             Msg::Combo(combo::Act::Focus) | Msg::FocusImage => Fwd::FocusImage,
             Msg::Combo(combo::Act::Open(k)) => Fwd::OpenElement { index: *k },
             Msg::Combo(combo::Act::SaveToCatalog(k)) => Fwd::SaveToCatalog { index: *k },
-            Msg::Combo(combo::Act::Catalog) => Fwd::FocusKind {
-                kind: Kind::Catalog,
-            },
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
             Msg::SystemSettings => Fwd::SystemSettings,

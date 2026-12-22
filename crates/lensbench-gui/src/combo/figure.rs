@@ -137,10 +137,13 @@ pub(super) fn figure(
     let (sc, elems) = scene(&painter, rect, inner, xf, lead_semi, dv, d, view, weak);
     view.axes = sc.axes.iter().map(|&u| de::vec(u)).collect();
     view.mids = sc.mids.iter().map(|m| m.map(de::pos)).collect();
-    let h = d2::hits(
-        &sc,
-        resp.interact_pointer_pos().or(resp.hover_pos()).map(de::v),
-    );
+    // ドラッグの始まりは、数 px 動いて始まった所でなく押した所の物（薄い玉をつかみ損ねない）
+    let at = (resp.drag_started())
+        .then(|| ui.input(|i| i.pointer.press_origin()))
+        .flatten()
+        .or(resp.interact_pointer_pos())
+        .or(resp.hover_pos());
+    let h = d2::hits(&sc, at.map(de::v));
     if h.surfs.is_some() {
         view.hover_surfs = h.surfs;
     }
@@ -358,8 +361,15 @@ fn scene(
     weak: Color32,
 ) -> (d2::Scene, Vec<d2::Elem>) {
     let spans = d.spans_for(&dv.span_ids(), dv.lead_stop);
-    let elems = elems(dv, &spans, d.xz, xf.s);
-    let gaps = gaps(dv, d, &spans);
+    let mut elems = elems(dv, &spans, d.xz, xf.s);
+    if view.hide_names {
+        elems.iter_mut().for_each(|e| e.label.clear());
+    }
+    let gaps = if view.hide_dims {
+        Vec::new()
+    } else {
+        gaps(dv, d, &spans)
+    };
     let doc = d2::Doc2 {
         elems: &elems,
         gaps: &gaps,
@@ -509,11 +519,16 @@ fn interact(
         return;
     }
     if resp.drag_started_by(egui::PointerButton::Primary) && !pan_drag {
-        if let Some(k) = h.el {
+        let p = resp.interact_pointer_pos();
+        let group = match (h.el, p, combo) {
+            (Some(k), Some(p), Some(w)) => view.grab_group(w, k, p),
+            _ => false,
+        };
+        if let Some(k) = h.el.filter(|_| !group) {
             view.set_sel(Some(k));
             view.dim = None;
         }
-        if let (Some(p), Some(combo)) = (resp.interact_pointer_pos(), combo) {
+        if let (Some(p), Some(combo), false) = (p, combo, group) {
             let vert = view.vert();
             let from = view
                 .sel
@@ -540,11 +555,16 @@ fn interact(
     if resp.dragged_by(egui::PointerButton::Primary) && !pan_drag {
         let fixed = |k: usize| k >= dv.len() || dv.fixed(k);
         if let Some(p) = resp.interact_pointer_pos() {
-            view.drag_frame(combo, p, s, ui.input(|i| i.modifiers.shift), fixed);
+            if view.group_drag.is_some() {
+                view.drag_group(combo, p, s);
+            } else {
+                view.drag_frame(combo, p, s, ui.input(|i| i.modifiers.shift), fixed);
+            }
         }
     }
     if resp.drag_stopped() {
         view.drag0 = None;
+        view.group_drag = None;
     }
 }
 

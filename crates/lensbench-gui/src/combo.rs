@@ -9,7 +9,6 @@ use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use crate::json_view::fmt_num;
-use crate::view_cache::ViewCache;
 use lensbench_docedit::doc_view::DocView;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
@@ -17,6 +16,7 @@ use lensbench_docedit::fig_edit::FigEdit;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
+pub(crate) mod add;
 pub(crate) mod beams;
 mod bs_fields;
 mod custom_lens;
@@ -28,7 +28,7 @@ pub(crate) mod join;
 mod layout_answer;
 pub(crate) mod mech;
 mod mirror_fields;
-mod paths;
+pub(crate) mod paths;
 pub(crate) mod prism_fields;
 mod raw;
 mod solved_gap;
@@ -39,7 +39,6 @@ use figure::figure;
 use lensbench_docedit::bar_edit::BarEdit;
 #[cfg(test)]
 use lensbench_draw::view2d::cube_of_prism;
-use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
 pub(crate) use win::Win;
 #[cfg(test)]
@@ -64,12 +63,17 @@ pub(crate) struct View {
     sel: Option<usize>,
     /// 選んだ群の要素（目立たせるだけ。描く前に写す）
     pub group: Vec<usize>,
+    /// 選んだ群の id（描く前に写す）。図で群の要素をつかむと群ごと動かす
+    pub group_id: Option<String>,
+    /// 群をつかんで動かしている
+    group_drag: Option<GroupDrag>,
+    /// 要素の名前・寸法線を出さない（表示の設定、描く前に写す）
+    pub hide_names: bool,
+    pub hide_dims: bool,
     /// 最後に描いた図が低い（[`figure::LOW_FIGURE`] 未満。寸法の数字は選んだ・指した要素だけなので案内を替える）
     low: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）
     lead: bool,
-    /// 足す状態の名前の欄
-    pub new_state: String,
     /// 選んだ寸法（要素 k の後の空気。usize::MAX は絞りから最初の要素）
     pub dim: Option<usize>,
     /// ドラッグの始まり（ドラッグ中の動きを始まりからの差で決める）
@@ -84,6 +88,8 @@ pub(crate) struct View {
     open: Option<usize>,
     /// ユーザーカタログに保存する要素
     save: Option<usize>,
+    /// 像面を近軸の焦点に合わせる（最後の間隔の欄のボタン）
+    focus: bool,
     /// 図が xz 面（[`LayoutData::xz`]）
     xz: bool,
     /// 偏心・傾きの操作を止める（展開した図・3D）
@@ -121,16 +127,25 @@ pub(crate) enum FigAct {
     Lock(usize),
     /// BS の分岐の欄の編集
     Port(lensbench_docedit::port_edit::PortEdit),
-    /// 上の並び（状態を足す・消す、群、経路）の編集
+    /// 群の役割・移動と経路の編集
     Bar(BarEdit),
     /// 状態を選ぶ（見え方、None は基本）
     State(Option<String>),
     /// 光束を選ぶ（見え方。文書の `beams` の名前）
     Beam(String),
-    /// 光束・光源を選んで右の設定に出す
-    Pick(lensbench_docedit::selection::Pick),
     /// 文書の操作そのもの（光束・光源の欄と仕上げの窓。作れなければ誤り）
     Doc(Result<Vec<lensbench_project::doc_ops::DocOp>, String>),
+}
+
+/// 図でつかんだ群
+struct GroupDrag {
+    id: String,
+    /// 押した画面の点と、つかんだ要素（動きはこの要素の光軸に沿う量）
+    p: Pos2,
+    k: usize,
+    /// 始めの移動と、最後に積んだ移動 [mm]
+    from: f64,
+    last: f64,
 }
 
 /// 図の要素のドラッグの始まり
@@ -158,6 +173,11 @@ impl View {
     #[cfg(test)]
     pub(crate) fn mid(&self, k: usize) -> Option<Pos2> {
         self.mids.get(k).copied().flatten()
+    }
+
+    /// 最後に描いた図が低い（操作の案内を替える）
+    pub(crate) fn low(&self) -> bool {
+        self.low
     }
 
     /// 図の縦の向きの偏心の番号（yz 面は y、xz 面は x）
@@ -237,21 +257,6 @@ impl View {
         });
     }
 
-    /// 選んだ要素の後（無ければ最後）に要素 p を足す編集を積む（＋足す）。間に入れても空気は分けない（足した
-    /// 要素の後の空気は初めの値）
-    fn insert(&mut self, w: Win, p: Block) {
-        let n = w.len();
-        let at = self.sel.map(|k| k + 1).unwrap_or(n).min(n);
-        let air = p.kind().new_air();
-        self.push(FigEdit::Insert {
-            at,
-            pick: Box::new(p),
-            air,
-            split: false,
-            lock: false,
-        });
-    }
-
     /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの動きを、光軸に沿う量
     /// （Shift なら縦の偏心）にして、前のフレームから変わった分だけ編集に積む。始めの値から置き直すので、Shift を
     /// 離せば偏心は戻る。fixed(k) は動かさない要素
@@ -296,6 +301,44 @@ impl View {
         }
         if let Some(d) = self.drag0.as_mut() {
             d.last = now;
+        }
+    }
+
+    /// 選んだ群の要素 k をつかむ（群の移動を始める）。k が選んだ群の要素でなければ false
+    fn grab_group(&mut self, w: Win, k: usize, p: Pos2) -> bool {
+        let id = self.group_id.as_ref().filter(|_| self.group.contains(&k));
+        let Some(g) = id.and_then(|id| w.rows.groups().iter().find(|g| g.id == *id)) else {
+            return false;
+        };
+        let from = group_shift(w, g);
+        self.group_drag = Some(GroupDrag {
+            id: g.id.clone(),
+            p,
+            k,
+            from,
+            last: from,
+        });
+        true
+    }
+
+    /// 群のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの光軸に沿う動きを、始めの移動に足す
+    fn drag_group(&mut self, w: Win, p: Pos2, s: f64) {
+        let Some((k, p0)) = self.group_drag.as_ref().map(|g| (g.k, g.p)) else {
+            return;
+        };
+        let d = self.along(k, p - p0).0 as f64 / s;
+        let Some(g) = self.group_drag.as_mut() else {
+            return;
+        };
+        let x = ((g.from + d) * 100.0).round() / 100.0;
+        // 押しただけ（動いていない）なら、始めの値の端数を丸めない
+        if d != 0.0 && x != g.last {
+            g.last = x;
+            self.edits.push(FigAct::Bar(BarEdit::GroupShift {
+                group: g.id.clone(),
+                state: w.state().map(str::to_string),
+                x,
+            }));
         }
     }
 
@@ -392,8 +435,6 @@ impl View {
 /// 画面から GUI に頼むこと
 #[derive(Clone, Debug)]
 pub(crate) enum Act {
-    /// カタログのパネルを出す
-    Catalog,
     /// 像面を近軸の焦点に合わせる
     Focus,
     /// 今の組合せで系を作る
@@ -406,124 +447,20 @@ pub(crate) enum Act {
 
 pub(crate) const STOP_GAP: usize = usize::MAX;
 
-/// 要素を足すボタンの並びと図（選んだ要素の欄は右の設定の [`settings`]）
-#[allow(clippy::too_many_arguments)]
+/// レイアウト図（選んだ要素の欄は右の設定の [`settings`]）
 pub(crate) fn ui(
     ui: &mut Ui,
     w: Win,
     data: Option<&LayoutData>,
     view: &mut View,
-    auto: &mut bool,
     building: bool,
     accent: Color32,
-    paths: &[String],
-    views: &ViewCache,
-) -> Option<Act> {
-    let mut act = None;
+) {
     let weak = theme::weak_text(ui.visuals());
-    // 窓は文書の正を描く
-    // 要素のパレット: 足すものは 1 つのメニューに（図の高さを取らない）
-    const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
-    let mut zmx_start = [false; 2];
-    ui.horizontal_wrapped(|ui| {
-        lensbench_gui_kit::widgets::menu::menu_button(ui, trf("+ {}", &[&tr("Add")]), |ui| {
-            if ui
-                .button(trf("{}…", &[&tr("Catalog element")]))
-                .on_hover_text(tr(
-                    "Double-click a row in the Parts panel, or drag it onto the layout",
-                ))
-                .clicked()
-            {
-                act = Some(Act::Catalog);
-                ui.close();
-            }
-            for k in [
-                ElemKind::Lens,
-                ElemKind::Plate,
-                ElemKind::Mirror,
-                ElemKind::Stop,
-                ElemKind::Aperture,
-                ElemKind::Splitter,
-                ElemKind::Prism,
-                ElemKind::Surfaces,
-            ] {
-                if ui.button(k.label()).clicked() {
-                    view.insert(w, Block::new(k));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            let hints = [
-                tr("The k-th lens of a .zmx"),
-                tr("Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup"),
-            ];
-            for (i, kind) in ZMX.into_iter().enumerate() {
-                if ui.button(trf("{}…", &[&kind.label()])).on_hover_text(hints[i]).clicked() {
-                    zmx_start[i] = true;
-                    ui.close();
-                }
-            }
-        });
-        ui.separator();
-        if ui
-            .add_enabled(
-                !w.rows.is_empty(),
-                egui::Button::new(tr("Image at paraxial focus")),
-            )
-            .on_hover_text(tr("Set the last air gap to where a thin on-axis ray crosses the axis"))
-            .clicked()
-        {
-            act = Some(Act::Focus);
-        }
-        // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（当てた後に `Core::apply_fig` が）
-        if let Some(e) = path_select(ui, w, paths) {
-            view.edits.push(e);
-        }
-        // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
-        // 文書の正を描き、変えたら文書の操作
-        if !w.rows.is_empty() {
-            let p = w.p;
-            beams::menu(ui, p, &mut view.edits);
-            let fv = views.finishes(p);
-            if let Some(r) = beams::finishes::menu(ui, p, &fv) {
-                view.edits.push(FigAct::Doc(r));
-            }
-        }
-        ui.checkbox(auto, tr("Rebuild on every change"));
-        if (!*auto || (data.is_none() && !building)) && ui.button(tr("▶ Build system")).clicked()
-        {
-            act = Some(Act::Build);
-        }
-    });
-    // .zmx を選ぶ窓（閉じた後も毎フレーム見る）
-    for (i, kind) in ZMX.into_iter().enumerate() {
-        let key = format!("combo-zmx-{:?}", kind);
-        if let Some(p) = crate::files::open(&key, zmx_start[i], || {
-            // lensbench の系（系ファイル・プロジェクトの .json）も取り込める
-            crate::files::FileDialog::new()
-                .add_filter(tr("System (.zmx / .json)"), &["zmx", "json"])
-        }) {
-            let file = p.display().to_string();
-            let e = if kind == ElemKind::Zmx {
-                Block::new_zmx_lens(&file, 1)
-            } else {
-                Block::new_zmx_range(&file)
-            };
-            view.insert(w, e);
-        }
-    }
-    if !w.rows.is_empty() {
-        ui.horizontal_wrapped(|ui| states_ui(ui, w, view, weak));
-        let g = ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, None));
-        if let Some(e) = g.inner {
-            view.edits.push(FigAct::Bar(e));
-        }
-    }
-    ui.separator();
     if w.rows.is_empty() {
         let r = ui
             .weak(tr(
-                "Add elements to see the layout here (light travels left to right).",
+                "Add elements from the structure tree (＋) or the Parts panel to see the layout here (light travels left to right).",
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
         if let Some((p, air, lock)) = (r.dnd_release_payload::<DropPart>()).and_then(|p| p.block())
@@ -537,7 +474,7 @@ pub(crate) fn ui(
                 egui::StrokeKind::Inside,
             );
         }
-        return act;
+        return;
     }
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     view.fig_rect = Some(rect);
@@ -559,7 +496,7 @@ pub(crate) fn ui(
             if building {
                 tr("Building the system…")
             } else {
-                tr("Press \"▶ Build system\" to see the layout")
+                tr("Press \"Update\" in the status bar to see the layout")
             },
             egui::FontId::proportional(14.0),
             weak,
@@ -608,7 +545,6 @@ pub(crate) fn ui(
             }
         }
     }
-    act
 }
 
 /// 先頭に自動で置く絞り（図でクリックして選んだ）の設定: 最初の要素までの間隔と、要素にするボタン
@@ -658,13 +594,16 @@ pub(crate) fn settings(
     if let Some(k) = opened.or(view.open.take()) {
         return Some(Act::Open(k));
     }
+    if std::mem::take(&mut view.focus) {
+        return Some(Act::Focus);
+    }
     view.save.take().map(Act::SaveToCatalog)
 }
 
 /// 右の設定の、選んだ群の欄（役割・移動）。変えたら編集
 pub(crate) fn group_settings(ui: &mut Ui, w: Win, id: &str) -> Option<BarEdit> {
     let weak = theme::weak_text(ui.visuals());
-    ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, Some(&[id.to_string()])))
+    ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, &[id.to_string()]))
         .inner
 }
 
@@ -936,14 +875,19 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Block, weak: Color32) {
     p.with_zgroups(|v| *v = gs);
 }
 
+/// 群 g の今の移動（状態を選んでいればその状態の値、無ければ基本の値）
+fn group_shift(w: Win, g: &lensbench_docedit::doc_view::DocGroup) -> f64 {
+    w.state().and(g.state_shift).unwrap_or(g.shift)
+}
+
 /// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。
-/// only はその群だけ（面の表の要素の設定: 要素の入っている群）。変えたら編集（文書の操作にする）
-fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Option<BarEdit> {
+/// only の群だけ（要素の入っている群か、選んだ群）。変えたら編集（文書の操作にする）
+fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: &[String]) -> Option<BarEdit> {
     let groups: Vec<&lensbench_docedit::doc_view::DocGroup> = w
         .rows
         .groups()
         .iter()
-        .filter(|g| only.is_none_or(|o| o.contains(&g.id)))
+        .filter(|g| only.contains(&g.id))
         .collect();
     if groups.is_empty() {
         return None;
@@ -953,7 +897,6 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
     ui.label(RichText::new(tr("Group")).small().color(weak));
     for d in groups {
         let n = d.id.clone();
-        let state_shift = st.as_ref().and(d.state_shift);
         ui.label(RichText::new(&n).strong());
         let mut role = d.role.clone();
         role_combo(ui, ("g_role", n.as_str()), &mut role);
@@ -963,7 +906,7 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
                 role,
             });
         }
-        let cur = state_shift.unwrap_or(d.shift);
+        let cur = group_shift(w, d);
         let mut x = cur;
         ui.add(
             lensbench_gui_kit::widgets::Num::new(&mut x)
@@ -972,7 +915,7 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
                 .suffix(" mm"),
         )
         .on_hover_text(tr(
-            "Positive along the light. Added to the gap before and subtracted from the gap after",
+            "Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too",
         ));
         if x != cur {
             edit = Some(BarEdit::GroupShift {
@@ -984,68 +927,6 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Opt
         ui.add_space(8.0);
     }
     edit
-}
-
-/// 状態（マルチコンフィグに当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
-/// 後の空気（図の寸法・要素の設定）はその状態の値を変える
-fn states_ui(ui: &mut Ui, w: Win, view: &mut View, weak: Color32) {
-    let lbl = ui.label(RichText::new(beams::state_label(w.p)).small().color(weak));
-    let cur = w.state().map(str::to_string);
-    let (r, act) = beams::state_combo(ui, "combo_state", w.p, w.v);
-    r.labelled_by(lbl.id)
-        .on_hover_text(tr(
-            "Each state can change element ON/OFF, following air, decenter and tilt, the BS path and system settings (aperture, fields, wavelengths, object distance and so on), e.g. inserting a measurement system or zooming. Base is the system with no state selected",
-        ));
-    // 選ぶのは見え方、足す・消すは文書の操作（呼ぶ側が `Core::apply_fig` で当てる）
-    view.edits.extend(act);
-    let r = ui
-        .add(
-            egui::TextEdit::singleline(&mut view.new_state)
-                .hint_text(tr("State name"))
-                .desired_width(90.0),
-        )
-        .accessible_name(tr("State name"));
-    let name = view.new_state.trim().to_string();
-    let ok = !name.is_empty() && !w.p.states.iter().any(|s| s.name == name);
-    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-    let add = ui
-        .add_enabled(ok, egui::Button::new(tr("+ State")))
-        .clicked();
-    if ok && (add || enter) {
-        view.edits
-            .push(FigAct::Bar(BarEdit::AddState(name.clone())));
-        view.edits.push(FigAct::State(Some(name)));
-        view.new_state.clear();
-    }
-    if let Some(n) = cur {
-        if ui
-            .button("✖")
-            .on_hover_text(trf("Delete state {}", &[&n]))
-            .clicked()
-        {
-            view.edits.push(FigAct::Bar(BarEdit::RemoveState(n)));
-            view.edits.push(FigAct::State(None));
-        }
-    }
-    // OFF の要素は図に出ないので、ここから選ぶ（ON に戻すなど）
-    let dv = w.rows;
-    let off: Vec<usize> = (0..dv.len()).filter(|&k| !dv.rows[k].on()).collect();
-    if !off.is_empty() {
-        ui.separator();
-        ui.label(RichText::new(tr("OFF")).small().color(weak));
-        for k in off {
-            if ui
-                .selectable_label(view.sel == Some(k), dv.label(k))
-                .on_hover_text(tr(
-                    "Select an OFF element (turn it back ON in the settings below)",
-                ))
-                .clicked()
-            {
-                view.set_sel(Some(k));
-                view.dim = None;
-            }
-        }
-    }
 }
 
 /// 要素の ON/OFF・OFF の残し方・鏡の往路を戻る。状態 st を選んでいれば ON/OFF と後の空気はその状態の値。k は欄の id
@@ -1097,7 +978,7 @@ pub(crate) fn onoff_ui(
     // 入れ子の群は外から内へ「/」で区切る（G1/G2）
     let mut text = group.join("/");
     let r = lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
-        "Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
+        "Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
     ));
     if r.changed() {
         *group = crate::group_edit::group_path_of(&text);

@@ -20,7 +20,8 @@ fn flow_open_and_save_as() {
     let st = d.app().test_state();
     assert_eq!(st["system"], true, "[open] {st}");
     assert!(!d.app().c.d.doc.view().is_empty(), "[open] {st}");
-    d.type_into("State name", 0, "flows");
+    d.add_state();
+    let name = d.app().c.d.doc.truth_ref().states[0].name.clone();
     let dir = std::env::temp_dir().join(format!("lensbench-flows-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("saved.json");
@@ -29,7 +30,7 @@ fn flow_open_and_save_as() {
     let text = std::fs::read_to_string(&out).unwrap_or_else(|e| panic!("[save as] {e}"));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        text.contains("\"flows\""),
+        text.contains(&format!("\"{name}\"")),
         "[save as] the state is not in the file"
     );
     assert_eq!(

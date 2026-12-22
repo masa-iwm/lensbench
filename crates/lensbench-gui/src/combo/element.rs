@@ -198,13 +198,10 @@ pub(super) fn elem_extras(ui: &mut Ui, w: Win, id: &str, k: usize) -> Option<Fig
             .inner
             .map(FigAct::Port);
     }
-    // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
+    // 要素の群の役割・移動（群を選んだときの欄と同じ）
     let g = w.rows.group_path(k);
     if !g.is_empty() {
-        if let Some(e) = ui
-            .horizontal_wrapped(|ui| groups_ui(ui, w, weak, Some(g)))
-            .inner
-        {
+        if let Some(e) = ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, g)).inner {
             edit = Some(FigAct::Bar(e));
         }
     }
@@ -247,6 +244,15 @@ pub(super) fn editor(
             });
             ui.label(RichText::new(sv.reason()).small().color(weak));
             return None;
+        }
+        // 最後の間隔（像面まで）: 近軸の焦点に合わせる
+        if g != STOP_GAP && g + 1 == n {
+            view.focus |= ui
+                .button(tr("Image at paraxial focus"))
+                .on_hover_text(tr(
+                    "Set the last air gap to where a thin on-axis ray crosses the axis",
+                ))
+                .clicked();
         }
         let mut x = v0;
         let v = &mut x;

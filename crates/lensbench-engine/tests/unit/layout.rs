@@ -24,6 +24,18 @@ fn defaults_follow_the_view() {
         ..Default::default()
     };
     assert!(r.options(&s, View::YZ).is_err());
+    // Present は系にある番号だけ（無ければ省略と同じ）
+    let present = |v: &[usize]| {
+        let r = RaySel {
+            fields: Some(Pick::Present(v.to_vec())),
+            waves: Some(Pick::Present(v.to_vec())),
+            ..Default::default()
+        };
+        let o = r.options(&s, View::YZ).unwrap();
+        (o.fields, o.waves)
+    };
+    assert_eq!(present(&[2, 9]), (Some(vec![1]), Some(vec![1])));
+    assert_eq!(present(&[9]), (None, None));
     let r = RaySel {
         unfold: true,
         rays: Some(1000),

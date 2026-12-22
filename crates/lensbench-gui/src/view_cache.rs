@@ -64,7 +64,7 @@ impl ViewCache {
         *self.view.borrow_mut() = Some((rev, std::rc::Rc::new(x)));
     }
 
-    /// 文書 p の仕上げの一覧と選べる対象（道具の列の「仕上げ」が毎画面読む。版が進むまで作り直さない）
+    /// 文書 p の仕上げの一覧と選べる対象（「仕上げ」の窓が毎画面読む。版が進むまで作り直さない）
     pub(crate) fn finishes(
         &self,
         p: &lensbench_project::Project,

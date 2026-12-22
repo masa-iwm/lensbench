@@ -1,4 +1,4 @@
-//! 面の仕上げ（プロジェクトでは面の行・玉の縁・機構部品などの `scatter`・`reflectance`）の一覧と、足す・消す・変える欄（組合せの道具の列の「仕上げ」）。
+//! 面の仕上げ（プロジェクトでは面の行・玉の縁・機構部品などの `scatter`・`reflectance`）の一覧と、足す・消す・変える欄（図の「…」から開く「仕上げ」の窓）。
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
 //! 値は要素の面・玉の縁・機構部品にあるまま持ち、一覧（[`FinishSpec`]）は組合せが集めた見え方
 
@@ -113,27 +113,52 @@ impl FinishView {
     }
 }
 
-/// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら文書 p の操作。fv は文書の版の
-/// 一覧（当てた後は次の画面で作り直される）
-pub(crate) fn menu(
-    ui: &mut Ui,
+/// 図の「…」の欄の「仕上げ…」: 窓を開く・閉じる
+pub(crate) fn item(ui: &mut Ui, fv: &FinishView) {
+    let ctx = ui.ctx().clone();
+    let open = super::tool_window_open(&ctx, WINDOW);
+    let r = ui.add_enabled(
+        fv.now.is_ok(),
+        egui::Button::selectable(open, title(fv) + "…"),
+    );
+    if r.clicked() {
+        super::set_tool_window(&ctx, WINDOW, !open);
+        ui.close();
+    }
+    if let Err(e) = &fv.now {
+        r.on_disabled_hover_text(trf(
+            "The finishes of this project can't be edited here ({})",
+            &[e],
+        ));
+    }
+}
+
+/// 窓の題（仕上げがあれば数も）
+fn title(fv: &FinishView) -> String {
+    match fv.now.as_ref().map_or(0, Vec::len) {
+        0 => tr("Surface finishes").to_string(),
+        n => format!("{} ({n})", tr("Surface finishes")),
+    }
+}
+
+/// 仕上げの窓（[`super::tool_window`]）の名前
+pub(crate) const WINDOW: &str = "combo-finishes";
+
+/// 仕上げの窓（開いているときだけ）: 仕上げの一覧と、足す・消す・変える欄。変えたら文書 p の操作。fv は文書の版の
+/// 一覧（当てた後は次の画面で作り直される）。below は初めに窓の右上の角を置く所
+pub(crate) fn window(
+    ctx: &egui::Context,
     p: &Project,
     fv: &FinishView,
+    below: egui::Pos2,
 ) -> Option<Result<Vec<DocOp>, String>> {
-    let now = match &fv.now {
-        Ok(v) => v.clone(),
-        Err(e) => {
-            ui.label(RichText::new(tr("Finishes")).color(theme::weak_text(ui.visuals())))
-                .on_hover_text(trf(
-                    "The finishes of this project can't be edited here ({})",
-                    &[&e],
-                ));
-            return None;
-        }
-    };
+    if !super::tool_window_open(ctx, WINDOW) {
+        return None;
+    }
+    let now = fv.now.as_ref().ok()?.clone();
     // 行は下書き（足した順・まだ書けない行も持つ）。組合せの仕上げが外で変わったら（元に戻す・開き直し）作り直す
     let did = egui::Id::unique("combo-finishes-draft");
-    let mut draft: FinishDraft = ui.data(|m| m.get_temp(did)).unwrap_or_default();
+    let mut draft: FinishDraft = ctx.data(|m| m.get_temp(did)).unwrap_or_default();
     if draft.synced != now {
         draft = FinishDraft {
             synced: now.clone(),
@@ -141,14 +166,9 @@ pub(crate) fn menu(
         };
     }
     let mut v = draft.rows.clone();
-    let title = if v.is_empty() {
-        tr("Finishes").to_string()
-    } else {
-        format!("{} ({})", tr("Finishes"), v.len())
-    };
     let before = v.clone();
     let ch = &fv.ch;
-    super::tool_window(ui, &title, "combo-finishes", 640.0, |ui| {
+    super::tool_window(ctx, &title(fv), WINDOW, below, 640.0, |ui| {
         ui.label(
             RichText::new(tr(
                 "Scatter and reflectance of surfaces, lens edges and mechanical parts. Only the non-sequential trace and the stray light PST use them",
@@ -203,7 +223,7 @@ pub(crate) fn menu(
         }
     });
     if v == before {
-        ui.data_mut(|m| m.insert_temp(did, draft));
+        ctx.data_mut(|m| m.insert_temp(did, draft));
         return None;
     }
     let r = lensbench_docedit::beam_doc::finish_ops(p, &v).map(|(ops, back)| {
@@ -211,7 +231,7 @@ pub(crate) fn menu(
         ops
     });
     draft.rows = v;
-    ui.data_mut(|m| m.insert_temp(did, draft));
+    ctx.data_mut(|m| m.insert_temp(did, draft));
     Some(r)
 }
 
@@ -530,26 +550,21 @@ mod tests {
             .with_size(egui::vec2(900.0, 900.0))
             .build_ui_state(
                 |ui, p: &mut Project| {
-                    // ボタンを下げておく（窓が左上に出るとボタンより上にかぶる）
-                    ui.add_space(200.0);
                     let fv = FinishView::build(p);
-                    if let Some(r) = menu(ui, p, &fv) {
+                    item(ui, &fv);
+                    let below = egui::pos2(700.0, 200.0);
+                    if let Some(r) = window(ui.ctx(), p, &fv, below) {
                         *p = lensbench_project::doc_ops::apply(p, &r.unwrap()).unwrap();
                     }
                 },
                 one_lens(),
             );
         h.run_steps(1);
-        let button = h.get_by_label("Finishes").rect();
-        h.get_by_label("Finishes").click();
+        h.get_by_label("Surface finishes…").click();
         h.run_steps(2);
-        // 窓はボタンの下に出る
+        // 窓は渡した所の下に出る
         let add = h.get_by_label("+ Add a finish");
-        assert!(
-            add.rect().top() > button.bottom(),
-            "{:?} {button:?}",
-            add.rect()
-        );
+        assert!(add.rect().top() > 200.0, "{:?}", add.rect());
         add.click();
         h.run_steps(2);
         assert_eq!(now(h.state()).len(), 1);

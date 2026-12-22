@@ -1,0 +1,314 @@
+//! 図の上の帯（1 行）と、図から移した操作: 表示の設定・書き出しの窓・木の「＋」・群の移動・像面を近軸の焦点へ・
+//! 自動で更新
+
+use super::*;
+use egui::accesskit::Role;
+use lensbench_docedit::selection::Pick;
+
+const P5: &str = "examples/projects/P5_triplet_blocks.json";
+const P17: &str = "examples/projects/P17_zoom_three_groups.json";
+
+impl Drive {
+    /// 構造の木の「＋」の一覧から足す
+    pub(super) fn add_thing(&mut self, what: &str) {
+        self.press("Add to the system");
+        self.press_role(what, Role::Button);
+    }
+
+    fn view_ids(&self) -> Vec<String> {
+        self.app().c.d.doc.view().ids()
+    }
+
+    /// 図の「…」の一覧から選ぶ
+    pub(super) fn figure_more(&mut self, item: &str) {
+        self.press("More for the layout");
+        self.press(item);
+    }
+
+    /// 帯の部品（左の端・右の端・表示の設定）の位置
+    fn bar(&mut self) -> Vec<egui::Rect> {
+        [
+            "YZ",
+            "3D",
+            "Display settings",
+            "More for the layout",
+            "How to use the layout",
+        ]
+        .map(|l| self.find(l, Some(Role::Button)))
+        .to_vec()
+    }
+}
+
+/// 帯は 1 行で、1600×1000 の窓で図の高さは区画（タブの下から図の下の端まで）の 8 割以上。高さ 600 の窓でも
+/// 帯・木の「＋」・自動で更新が押せる
+#[test]
+fn flow_figure_bar_is_one_row() {
+    let mut d = Drive::new("figure bar", open(P5));
+    for size in [egui::vec2(1600.0, 1000.0), egui::vec2(1280.0, 600.0)] {
+        d.h.set_size(size);
+        d.h.run_steps(8);
+        d.settle();
+        let bar = d.bar();
+        let y = bar[0].center().y;
+        assert!(
+            bar.iter().all(|r| (r.center().y - y).abs() < 4.0),
+            "[figure bar] {size:?}: not one row: {bar:?}"
+        );
+        assert!(
+            bar.windows(2).all(|w| w[0].right() <= w[1].left() + 1.0),
+            "[figure bar] {size:?}: overlapping: {bar:?}"
+        );
+        let head = d.find("Open Layout in a separate window", None);
+        let fig = *(d.app().c.fig_rects.values())
+            .find(|r| r.top() > y && r.x_range().contains(bar[0].center().x))
+            .expect("the figure");
+        let share = fig.height() / (fig.bottom() - head.bottom());
+        assert!(
+            share >= 0.8,
+            "[figure bar] {size:?}: {share} {fig:?} {head:?}"
+        );
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for l in ["Add to the system", "Auto update"] {
+            let r = d.find(l, None);
+            assert!(screen.contains_rect(r), "[figure bar] {size:?}: {l} {r:?}");
+        }
+    }
+}
+
+/// 表示の設定: 視野は条件の帯に従う → この図だけの視野を選ぶと帯を変えても変わらない → 「条件の帯に従う」で戻る。
+/// 名前を消せて、「デフォルトに戻す」で元に戻る
+#[test]
+fn flow_display_settings() {
+    use lensbench_engine::layout::Pick as Nums;
+    let mut d = Drive::new("display settings", open(P5));
+    let fields = |d: &Drive| d.app().c.layout_params().fields;
+    let label = |d: &Drive, i: usize| format!("Field {i} {}", d.app().c.field_labels()[i - 1]);
+    assert_eq!(fields(&d), None);
+    let two = label(&d, 2);
+    d.choose("Field", 0, &two);
+    assert_eq!(fields(&d), Some(Nums::Present(vec![2])), "follows the bar");
+    d.press("Display settings");
+    d.press_in_row("1", "Follow the conditions bar");
+    assert_eq!(fields(&d), Some(Nums::Present(vec![1])), "own fields");
+    d.expect("Element names", "the settings closed after a click");
+    d.press("Element names");
+    assert!(!d.app().c.s.rays.names);
+    d.press("Display settings");
+    assert!(!d.shown("Element names"), "the settings did not close");
+    let one = label(&d, 1);
+    d.choose("Field", 0, "All fields");
+    d.choose("Field", 0, &one);
+    d.choose("Field", 0, &two);
+    assert_eq!(fields(&d), Some(Nums::Present(vec![1])), "own fields stay");
+    d.press("Display settings");
+    d.press("Reset to default");
+    assert!(d.app().c.s.rays.is_default());
+    assert_eq!(fields(&d), Some(Nums::Present(vec![2])), "follows again");
+}
+
+/// 書き出しの窓: 「…」→ 窓 → 形式を選ぶ → 保存先 → ファイルができ、窓は閉じる
+#[test]
+fn flow_export_layout() {
+    let mut d = Drive::new("export layout", open(P5));
+    d.figure_more("Export the layout…");
+    let dir = std::env::temp_dir().join(format!("lb-flow-export-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, ext, head) in [
+        ("DXF (2D)", "dxf", "0"),
+        ("STEP (3D)", "step", "ISO-10303-21"),
+    ] {
+        if !d.shown(name) {
+            d.figure_more("Export the layout…");
+        }
+        d.press(name);
+        let out = dir.join(format!("fig.{ext}"));
+        crate::files::answer_next(Some(out.clone()));
+        d.press_near("Export…", "Export the layout");
+        d.settle();
+        let text = std::fs::read_to_string(&out)
+            .unwrap_or_else(|e| panic!("[export layout] {e}; {}", d.app().test_state()));
+        assert!(
+            text.trim_start().starts_with(head),
+            "[export layout] {name}"
+        );
+        assert!(!d.shown(name), "[export layout] the window did not close");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 木の「＋」: 選んだ要素の後ろに入り、足した物が選ばれる。光束・光源も足せて、右の設定にその欄が出る
+#[test]
+fn flow_add_from_tree() {
+    let mut d = Drive::new("add from tree", open(P5));
+    let was = d.view_ids();
+    d.press_row(&was[0]);
+    d.add_thing("Plate");
+    let now = d.view_ids();
+    assert_eq!(now.len(), was.len() + 1, "[add from tree] {now:?}");
+    assert_eq!((&now[0], &now[2..]), (&was[0], &was[1..]), "{now:?}");
+    assert_eq!(d.app().c.d.p.combo_view.sel(), Some(1), "not selected");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.view_ids(), was, "[add from tree] undo");
+    d.add_thing("Light source");
+    let t = d.app().c.d.doc.truth_ref();
+    assert_eq!(t.sources.len(), 1);
+    let name = t.sources[0].id.clone();
+    assert_eq!(d.app().c.d.p.sel.pick(), &Pick::Source(name));
+    // ファイルの取り込み
+    let file = root().join("examples/projects/P5_triplet_blocks.json");
+    crate::files::answer_next(Some(file));
+    d.press("Add to the system");
+    d.press_where(".zmx lens…", |l| {
+        l.starts_with(".zmx") && l.ends_with('…')
+    });
+    d.settle();
+    assert_eq!(d.view_ids().len(), was.len() + 1, "{:?}", d.view_ids());
+}
+
+/// 群: 木で群を選ぶ → 図で群の要素を引きずると群の移動になり、Ctrl+Z 1 回で戻る
+#[test]
+fn flow_group_drag() {
+    let mut d = Drive::new("group drag", open(P17));
+    let set = |d: &Drive| serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+    let was = set(&d);
+    d.press_row("G2");
+    let k = d.app().c.d.p.combo_view.group[0];
+    let from = d.app().c.d.p.combo_view.mid(k).expect("drawn");
+    d.drag(from, from + egui::vec2(24.0, 0.0));
+    let now = set(&d);
+    assert_ne!(now, was, "[group drag] {}", d.app().test_state());
+    assert_eq!(
+        d.app().c.d.p.sel.group(),
+        Some("G2"),
+        "the group is not selected any more"
+    );
+    // 変わったのは群の移動だけ
+    let shift = |v: &Value| -> Option<f64> {
+        let b = v["blocks"].as_array()?.iter().find(|b| b["id"] == "G2")?;
+        b["shift"].as_f64()
+    };
+    assert!(shift(&now).is_some_and(|x| x > 0.0), "{:?}", shift(&now));
+    assert_eq!(
+        now["blocks"].as_array().map(Vec::len),
+        was["blocks"].as_array().map(Vec::len)
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(set(&d), was, "[group drag] one undo does not bring it back");
+}
+
+/// 像面を近軸の焦点へ: 最後の間隔を変える → 右の設定のボタン・「編集」のメニューのどちらでも焦点に戻る
+#[test]
+fn flow_image_at_paraxial_focus() {
+    use lensbench_docedit::selection::Gap;
+    let mut d = Drive::new("paraxial focus", open(P5));
+    let last = d.view_ids().last().cloned().unwrap();
+    // 寸法は字として出ていないので、選ぶのだけは直に
+    let gap_sel = Msg::Pick(Pick::Gap(Gap::After(last)));
+    d.h.state_mut().update(gap_sel);
+    d.settle();
+    let gap = |d: &Drive| {
+        let v = d.app().c.d.doc.view();
+        v.air(v.len() - 1).unwrap()
+    };
+    d.press("Image at paraxial focus");
+    let focus = gap(&d);
+    let v = d.app().c.d.doc.view();
+    let id = &format!("{} → image", v.label(v.len() - 1));
+    d.type_into(id, 0, "10");
+    assert!((gap(&d) - 10.0).abs() < 1e-9 && (focus - 10.0).abs() > 1.0);
+    d.press("Image at paraxial focus");
+    assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
+    d.type_into(id, 0, "10");
+    d.menu(&["Edit", "Image at paraxial focus"]);
+    assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
+}
+
+/// 自動で更新: 切ると値を変えても系を作り直さず、「更新」で作り直す。入れると「更新」は消える
+#[test]
+fn flow_auto_update() {
+    let mut d = Drive::new("auto update", open(P5));
+    assert!(!d.shown("Update"));
+    d.press("Auto update");
+    assert!(!d.app().c.s.auto_build);
+    let gen = d.app().c.d.sys_gen;
+    let id = d.view_ids()[0].clone();
+    d.select_element(&id);
+    d.type_into("Air after", 0, "7");
+    assert_eq!(d.app().c.d.sys_gen, gen, "[auto update] rebuilt while off");
+    d.press("Update");
+    assert!(d.app().c.d.sys_gen > gen, "[auto update] not rebuilt");
+    d.press("Auto update");
+    assert!(d.app().c.s.auto_build && !d.shown("Update"));
+}
+
+/// 視野の数の違う状態・重ねる状態・視野を減らす編集でも、図は今の系を描く（帯の視野がその系に無ければ全視野。前は要求が
+/// 黙って失敗し、前の系の図が残った）
+#[test]
+fn flow_figure_follows_systems_with_fewer_fields() {
+    let r = root();
+    let mut v: Value =
+        serde_json::from_str(&std::fs::read_to_string(r.join(P17)).unwrap()).unwrap();
+    v["states"].as_array_mut().unwrap().push(json!({
+        "name": "one",
+        "set": { "G2": { "shift": 5 } },
+        "system": { "fields": { "type": "angle", "points": [[0, 0]] } },
+    }));
+    let f = std::env::temp_dir().join(format!("lb-flow-few-fields-{}.json", std::process::id()));
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::new("fewer fields", open(&f.display().to_string()));
+    let _ = std::fs::remove_file(&f);
+    // 図に描いた（構成, 視野）の組と、面の頂点
+    let drawn = |d: &Drive| {
+        let v = d.app().c.d.layout_data.as_ref().expect("a figure").json();
+        let rays: std::collections::BTreeSet<(u64, u64)> = (v["rays"].as_array().unwrap().iter())
+            .map(|r| (r["cfg"].as_u64().unwrap_or(0), r["field"].as_u64().unwrap()))
+            .collect();
+        (rays, v["surfaces"].clone())
+    };
+    let (all, base) = drawn(&d);
+    assert_eq!(all.len(), 3, "[fewer fields] {all:?}");
+    let first = *all.first().unwrap();
+    let two = format!("Field 2 {}", d.app().c.field_labels()[1]);
+    d.choose("Field", 0, &two);
+    let (second, _) = drawn(&d);
+    assert!(second.len() == 1 && !second.contains(&first), "{second:?}");
+    d.choose("State", 0, "one");
+    let (one, moved) = drawn(&d);
+    assert_eq!(one, [first].into(), "[fewer fields] the state is not drawn");
+    assert_ne!(moved, base, "[fewer fields] the group did not move");
+    d.choose("State", 0, "Base");
+    assert_eq!(
+        drawn(&d),
+        (second.clone(), base.clone()),
+        "[fewer fields] back to the base"
+    );
+    // 重ねる: 基本は視野 2、状態は自分の 1 つの視野
+    d.press("Display settings");
+    d.press_role("one", Role::CheckBox);
+    d.press_role("wide", Role::CheckBox);
+    let (over, _) = drawn(&d);
+    let n = |c: u64| over.iter().filter(|x| x.0 == c).count();
+    assert_eq!(
+        (n(0), n(1), over.len()),
+        (1, 1, 2),
+        "[fewer fields] overlay: {over:?}"
+    );
+    d.press_role("one", Role::CheckBox);
+    d.press_role("wide", Role::CheckBox);
+    d.press("Display settings");
+    assert_eq!(drawn(&d).0, second);
+    // 視野を 1 つに減らす
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        let mut f = serde_json::to_value(&p.fields).unwrap();
+        f["points"].as_array_mut().unwrap().truncate(1);
+        p.fields = serde_json::from_value(f).unwrap();
+    });
+    d.settle();
+    assert_eq!(
+        drawn(&d).0,
+        [first].into(),
+        "[fewer fields] after removing fields"
+    );
+}

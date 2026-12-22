@@ -361,7 +361,6 @@ fn flow_board_keep_and_compare() {
 /// 控えに無い状態で比べるときは、カードに断りを出す
 #[test]
 fn flow_board_keep_follows_the_built_state() {
-    use lensbench_docedit::bar_edit::BarEdit;
     let mut d = Drive::quiet(
         "keep state",
         open("examples/projects/P17_zoom_three_groups.json"),
@@ -389,7 +388,13 @@ fn flow_board_keep_follows_the_built_state() {
 
     d.h.state_mut()
         .c
-        .apply_fig(crate::combo::FigAct::Bar(BarEdit::AddState("new".into())));
+        .apply_fig(crate::combo::FigAct::Doc(Ok(vec![
+            lensbench_project::doc_ops::DocOp::AddState {
+                state: "new".into(),
+                from: None,
+                after: None,
+            },
+        ])));
     d.settle();
     state(&mut d, "new");
     d.compared("spot");

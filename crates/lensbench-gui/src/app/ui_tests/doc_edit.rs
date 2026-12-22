@@ -1130,7 +1130,7 @@ fn figure_gap_edits_survive_the_selected_dimension_field() {
     }
 }
 
-/// 道具の列の光束・仕上げの窓は文書の操作で当て（組合せの写しを通らない）、元に戻すで戻る
+/// 光束・仕上げの窓は文書の操作で当て（組合せの写しを通らない）、元に戻すで戻る
 #[test]
 fn beams_and_finishes_go_through_document_ops() {
     use crate::combo::FigAct;
@@ -1388,9 +1388,15 @@ fn state_group_and_path_bar_goes_through_document_ops() {
             state: Some("near".into()),
             x: -0.75,
         }),
-        FigAct::Bar(BarEdit::AddState("extra".into())),
+        FigAct::Doc(Ok(vec![lensbench_project::doc_ops::DocOp::AddState {
+            state: "extra".into(),
+            from: None,
+            after: None,
+        }])),
         FigAct::State(Some("extra".into())),
-        FigAct::Bar(BarEdit::RemoveState("no L3".into())),
+        FigAct::Doc(Ok(vec![lensbench_project::doc_ops::DocOp::RemoveState {
+            state: "no L3".into(),
+        }])),
         FigAct::State(None),
     ];
     for (k, a) in acts.into_iter().enumerate() {

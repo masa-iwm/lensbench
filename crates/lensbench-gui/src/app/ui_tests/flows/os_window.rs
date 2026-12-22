@@ -208,7 +208,7 @@ fn flow_os_window_keys_bring_the_main_window() {
     assert_eq!(d.app().areas_ui.last, Some(Area::Structure));
 
     // すべて閉じる: 窓は閉じず、本体を前に出してそこで聞く
-    d.type_into("State name", 0, "front");
+    d.add_state();
     let (front, _) = w.key(&mut d, CTRL | SHIFT, Key::W);
     assert!(away(&d, Area::Structure), "Ctrl+Shift+W closed the window");
     assert_eq!(front, main);

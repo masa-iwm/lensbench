@@ -72,6 +72,7 @@ impl Core {
         let mech = s.mech().map(str::to_string);
         self.d.p.combo_view.show_sel(elem, lead, dim);
         // 選んだ群: 図では群の要素（経路の上の）を目立たせる
+        self.d.p.combo_view.group_id = self.d.p.sel.group().map(str::to_string);
         let group = &mut self.d.p.combo_view.group;
         group.clear();
         if let Some(g) = self.d.p.sel.group() {

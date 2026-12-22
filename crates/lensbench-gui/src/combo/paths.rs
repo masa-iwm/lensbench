@@ -1,10 +1,10 @@
-//! 組合せの道具の列の BS の経路を選ぶ欄（combo.rs から分けた）
+//! 条件の帯の BS の経路を選ぶ欄
 
 use super::*;
 
 /// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら編集（文書の操作にする）
 /// 経路を持つ光束を選んでいれば、その光束の経路を変える
-pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAct> {
+pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAct> {
     if !w.rows.has_bs() {
         return None;
     }
@@ -31,67 +31,75 @@ pub(super) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAc
         None => base.clone(),
     };
     let was = path.clone();
-    ui.separator();
-    let lbl = ui.label(RichText::new(tr("Path")).color(theme::weak_text(ui.visuals())))
-        .on_hover_text(tr("Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn with \"Overlay configurations\""));
     let shown = if path.is_empty() {
         tr("Default").to_string()
     } else {
         path.clone()
     };
+    let shown = trf("Path: {}", &[&shown]);
+    let mut own = false;
+    let weak = theme::weak_text(ui.visuals());
+    // 中に打つ欄があるので、選ぶか外を押すまで開いておく
     egui::ComboBox::from_id_salt("combo_path")
         .selected_text(shown)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut path, String::new(), tr("Default"));
-            for p in paths {
-                ui.selectable_value(&mut path, p.clone(), p.as_str());
+            let list = std::iter::once("").chain(paths.iter().map(String::as_str));
+            for p in list {
+                let label = if p.is_empty() { tr("Default") } else { p };
+                if ui.selectable_label(path == p, label).clicked() {
+                    path = p.to_string();
+                    ui.close();
+                }
+            }
+            ui.horizontal(|ui| {
+                let lbl = ui.label(tr("Other"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut path)
+                        .desired_width(64.0)
+                        .hint_text("TR…"),
+                )
+                .labelled_by(lbl.id);
+            });
+            // どこの経路を変えるか
+            if let Some(i) = beam {
+                let t = trf("Path of the beam {}", &[&w.p.beams[i].name]);
+                ui.label(RichText::new(t).small().color(weak));
+            } else if let Some(n) = &st {
+                if state_path(n).is_some() {
+                    own = ui
+                        .small_button(tr("Use the base path"))
+                        .on_hover_text(trf("Drop the path changed in state {}", &[n]))
+                        .clicked();
+                    if own {
+                        ui.close();
+                    }
+                } else {
+                    let t = trf("Changing it makes a path for state {} only", &[n]);
+                    ui.label(RichText::new(t).small().color(weak));
+                }
             }
         })
         .response
-        .labelled_by(lbl.id);
-    ui.add(
-        egui::TextEdit::singleline(&mut path)
-            .desired_width(48.0)
-            .hint_text("TR…"),
-    );
+        .accessible_name(tr("Path"))
+        .on_hover_text(tr("Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn over it from the display settings of the figure"));
     path = path
         .chars()
         .map(|c| c.to_ascii_uppercase())
         .filter(|c| matches!(c, 'T' | 'R'))
         .collect();
     if let Some(i) = beam {
-        ui.label(
-            RichText::new(trf("(beam {})", &[&w.p.beams[i].name]))
-                .small()
-                .color(theme::weak_text(ui.visuals())),
-        );
         return (path != was).then(|| {
             let mut v = w.p.beams.clone();
             v[i].path = (!path.is_empty()).then_some(path);
             FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(w.p, &v))
         });
     }
-    if let Some(n) = &st {
-        let own = state_path(n).is_some();
-        if own {
-            if ui
-                .small_button(tr("Use the base path"))
-                .on_hover_text(trf("Drop the path changed in state {}", &[n]))
-                .clicked()
-            {
-                return Some(FigAct::Bar(BarEdit::Path {
-                    state: Some(n.clone()),
-                    path: None,
-                }));
-            }
-        } else {
-            ui.label(
-                RichText::new(tr("(same as base)"))
-                    .small()
-                    .color(theme::weak_text(ui.visuals())),
-            )
-            .on_hover_text(trf("Changing it makes a path for state {} only", &[n]));
-        }
+    if own {
+        return Some(FigAct::Bar(BarEdit::Path {
+            state: st,
+            path: None,
+        }));
     }
     (path != was).then_some(FigAct::Bar(BarEdit::Path {
         state: st,

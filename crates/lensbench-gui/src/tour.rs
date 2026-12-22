@@ -175,9 +175,9 @@ pub(crate) enum Step {
     Encircled,
     /// 線像・縁像のパネル
     LineSpread,
-    /// 組合せの道具の列の「光束」の窓（行のある表）
+    /// 図の「…」から開く「光束」の窓（行のある表）
     ComboBeams,
-    /// 組合せの道具の列の「仕上げ」の窓（行のある表）
+    /// 図の「…」から開く「仕上げ」の窓（行のある表）
     ComboFinishes,
     /// Zernike 係数と視野のパネル
     ZernikeField,
@@ -350,7 +350,12 @@ impl Tour {
             return false;
         }
         self.idle += 1;
-        self.idle >= SETTLE
+        // 開いたばかりのウィンドウは半透明から出るので、出きるまで待つ
+        let settle = match self.step {
+            Step::ComboFinishes => 5 * SETTLE,
+            _ => SETTLE,
+        };
+        self.idle >= settle
     }
 
     pub(crate) fn timed_out(&self) -> bool {

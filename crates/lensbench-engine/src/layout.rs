@@ -52,12 +52,14 @@ impl View {
     }
 }
 
-/// 視野・波長の選び方: 全部か、番号（1 始まり）の並び
+/// 視野・波長の選び方: 全部か、番号（1 始まり）の並び。系に無い番号は誤り。`Present` は描く系ごとに、その系にある番号
+/// だけを使い、1 つも無ければ省略と同じ（視野・波長の数の違う系をまたいで同じ選びを使う GUI の図。文字の形は無い）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pick {
     All,
     List(Vec<usize>),
+    Present(Vec<usize>),
 }
 
 impl std::str::FromStr for Pick {
@@ -92,10 +94,14 @@ pub struct RaySel {
 }
 
 fn index0(v: &Option<Pick>, n: usize, what: &str) -> Result<Option<Vec<usize>>> {
+    if let Some(Pick::Present(v)) = v {
+        let v: Vec<usize> = (v.iter().filter(|k| (1..=n).contains(*k)).map(|k| k - 1)).collect();
+        return Ok((!v.is_empty()).then_some(v));
+    }
     v.as_ref()
         .map(|v| match v {
             Pick::All => Ok((0..n).collect()),
-            Pick::List(v) => v
+            Pick::List(v) | Pick::Present(v) => v
                 .iter()
                 .map(|&k| {
                     if k >= 1 && k <= n {

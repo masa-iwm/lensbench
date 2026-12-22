@@ -595,7 +595,7 @@ fn gap_keys_see_edits_of_the_same_frame() {
     assert!((w.gap(0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
 }
 
-/// 図の＋足すで足した要素の後の空気は種類の初めの値（`ElemKind::new_air`）。空の文書に種類ごとに 1 つ
+/// 「＋」で足した要素の後の空気は種類の初めの値（`ElemKind::new_air`）。空の文書に種類ごとに 1 つ
 #[test]
 fn inserted_elements_start_with_their_kind_air() {
     use crate::combo::{Block, ElemKind};
@@ -609,7 +609,11 @@ fn inserted_elements_start_with_their_kind_air() {
     ] {
         let mut w = TestWin::new(lensbench_docedit::doc_open::empty());
         let mut v = View::default();
-        v.insert(w.win(), Block::new(k));
+        let doc = lensbench_docedit::doc_view::DocView::default();
+        let place = lensbench_docedit::selection::Place::End;
+        let (edits, _) =
+            lensbench_docedit::fig_edit::add_edits(&doc, place, Block::new(k), k.new_air(), false);
+        v.edits.extend(edits.into_iter().map(FigAct::Edit));
         w.take(&mut v);
         assert_eq!(w.win().rows.air(0), Some(k.new_air()), "{k:?}");
     }

@@ -211,7 +211,7 @@ impl App {
                 }
                 // 重ねた構成と光線の設定の欄を閉じ、非順次の枝だけを重ねて見せる
                 self.c.d.overlay.items.clear();
-                self.c.rays_open = false;
+                self.c.show_display = Some(false);
                 self.c.request_layout();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
             }
@@ -605,13 +605,13 @@ impl App {
         // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ。物体高 0・0.5 mm、
         // NA 0.02、波長 0.6328 µm
         self.tour_sample(include_str!("tour_docs/twyman_green.json"), None);
-        // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる
+        // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、「表示の設定」も開いて見せる
         self.c.d.overlay.items = ["TR", "RR"]
             .map(|x| ("paths", x.to_string(), true))
             .to_vec();
-        self.c.s.rays.fields = vec![1];
+        self.c.s.rays.own_fields = Some(vec![1]);
         self.c.s.rays.fan = "cross".into();
-        self.c.rays_open = true;
+        self.c.show_display = Some(true);
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.c.select_elem(1);

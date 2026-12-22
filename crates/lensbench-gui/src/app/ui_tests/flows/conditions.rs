@@ -145,8 +145,7 @@ fn flow_conditions_beam() {
     assert_eq!(d.app().c.d.doc.gui_view().shown(), None);
     assert_eq!(ids(&d), base);
     // 右の設定から
-    d.press("Beams (2)");
-    d.press_role("arm R", egui::accesskit::Role::Button);
+    d.press_row("Beam arm R");
     assert_eq!(d.app().c.d.p.sel.pick(), &Pick::Beam("arm R".into()));
     d.press("Compute with this beam");
     assert_eq!(d.app().c.d.doc.gui_view().beam.as_deref(), Some("arm R"));

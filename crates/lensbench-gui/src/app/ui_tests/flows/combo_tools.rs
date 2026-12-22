@@ -1,9 +1,9 @@
-//! 組合せの道具の列（レイアウトのパネルの上の帯）の窓: 光束・仕上げ
+//! 光束（構造の木の「＋」）・仕上げの窓（図の「…」）・状態・機構部品
 
 use super::*;
 use lensbench_docedit::sys_parts::SysParts;
 
-/// 光束: メニューで足す → 右の設定にその光束の欄が出る → 役割を選ぶ → 札の「+」でもう 1 つ → 名前を変えても選んだまま
+/// 光束: 木の「＋」で足す → 右の設定にその光束の欄が出る → 役割を選ぶ → 札の「+」でもう 1 つ → 名前を変えても選んだまま
 /// → 重なる名前は断る → 消すとシステムの設定に戻る
 #[test]
 fn flow_combo_beams() {
@@ -12,8 +12,7 @@ fn flow_combo_beams() {
     let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
     let picked = |d: &Drive| d.app().c.d.p.sel.pick().clone();
     assert!(beams(&d).is_empty());
-    d.press("Beams");
-    d.press("+ Add a beam");
+    d.add_thing("Beam");
     assert_eq!(beams(&d).len(), 1, "[beams] the beam was not added");
     assert_eq!(picked(&d), Pick::Beam("beam1".into()));
     d.expect("Beam name", "the settings do not show the beam");
@@ -52,8 +51,7 @@ fn flow_combo_beam_bs_face() {
     let mut d = Drive::new("beam-bs", open("examples/projects/P16_twyman_green.json"));
     let beams = |d: &Drive| d.app().c.d.doc.truth_ref().beams.clone();
     assert!(beams(&d).is_empty());
-    d.press("Beams");
-    d.press("+ Add a beam");
+    d.add_thing("Beam");
     assert_eq!(beams(&d).len(), 1, "[beam-bs] the beam was not added");
     d.choose("Turn back at", 0, "BS");
     let t = beams(&d)[0].turn.clone();
@@ -80,7 +78,7 @@ fn flow_combo_finishes() {
         lensbench_docedit::beam_doc::finishes(d.app().c.d.doc.truth_ref()).expect("finishes")
     };
     assert!(fin(&d).is_empty());
-    d.press("Finishes");
+    d.figure_more("Surface finishes…");
     d.press("+ Add a finish");
     assert_eq!(fin(&d).len(), 1, "[finishes] the row was not added");
     d.choose("Applies to", 0, "Lens edge");
@@ -95,27 +93,34 @@ fn flow_combo_finishes() {
     d.press_near("✖", "Applies to");
     assert_eq!(fin(&d).len(), 1, "[finishes] the row was not removed");
     assert!(fin(&d)[0].face.is_some(), "[finishes] {:?}", fin(&d));
-    d.press_role("Finishes (1)", egui::accesskit::Role::Button);
+    d.figure_more("Surface finishes (1)…");
     assert!(
         !d.shown("+ Add a finish"),
         "[finishes] the window did not close"
     );
 }
 
-/// 状態: 名前を打って Enter で足す → その状態が選ばれる → 一覧で「Base」に戻す
+impl Drive {
+    /// マルチコンフィグの表を開いて状態を足す
+    pub(super) fn add_state(&mut self) {
+        self.press_role("Multi-Config", egui::accesskit::Role::Tab);
+        self.press("+ Configuration");
+    }
+}
+
+/// 状態: マルチコンフィグの表で足す → 条件の帯で選ぶ → 「Base」に戻す
 #[test]
 fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
-    d.type_into("State name", 0, "wide");
+    d.add_state();
+    let name = (d.app().c.d.doc.truth_ref().states.last())
+        .map(|s| s.name.clone())
+        .expect("[states] not added");
+    d.choose("State", 0, &name);
     let doc = &d.app().c.d.doc;
-    let states = &doc.truth_ref().states;
-    assert!(
-        states.iter().any(|s| s.name == "wide"),
-        "[states] {states:?}"
-    );
     assert_eq!(
         doc.gui_view().state.as_deref(),
-        Some("wide"),
+        Some(name.as_str()),
         "[states] not selected"
     );
     d.choose("State", 0, "Base");

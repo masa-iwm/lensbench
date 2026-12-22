@@ -8,7 +8,7 @@
     全長を寸法線（まっすぐなシステム）か「Total track」の文字で書く（重ね描きのときは断る）。文字の高さは `--note-size`（px、1600 px の図の長い辺に
     対して。デフォルト 14、4〜200）、寸法の小数の桁は `--note-digits`（デフォルト 2、0〜6）。SVG は `<g id="notes">`（線）と `<g id="notes-text">`（文字）、
     DXF は NOTES の層の線と TEXT、PNG は同梱の等幅の字で書く。serve の `layout_export` の `notes`・`note_size`・`note_digits`、GUI の
-    「光線・エクスポートの設定」の「注記」、レポートの `--layout-notes` でも同じ
+    レイアウトの「…」→「レイアウトをエクスポート…」の「注記」、レポートの `--layout-notes` でも同じ
   - 3D: `gltf`（バッファ埋め込み）・`glb`（m 単位）、`obj`・`stl`（mm）。STL は線を持てないので光線は細い管（`--tube` で半径）
   - CAD 用: `step`・`stp`（AP214）。レンズとミラーは B-rep の立体（球面・平面はそのまま、非球面は断面の 3 次の B スプライン曲線を軸のまわりに回した
     SURFACE_OF_REVOLUTION で、断面の区間は中点で面のサグとの差が 1e-6 mm 以下になるまで倍にする。レンズの中に偏心・チルトがあれば

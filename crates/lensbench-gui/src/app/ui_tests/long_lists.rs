@@ -72,7 +72,6 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
             kind: k.clone(),
         }
         .title();
-        let layout = k == Kind::Layout;
         // パネルの区画だけ開いて広げる（ほかはたたむ。細い区画では横に送る帯がホイールを取る）
         let area = k.area();
         let f = &mut h.state_mut().c.s.frame;
@@ -83,11 +82,6 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
         h.state_mut().c.d.lay.areas = crate::layout::Areas::one(Pane { id: 999, kind: k });
         settle(&mut h);
         h.run_steps(6);
-        // レイアウトは設定を開いて縦に長くする
-        if layout {
-            click(&mut h, "Rays and export settings");
-            h.run_steps(6);
-        }
         // 窓の下にある名前の付いた部品で、いちばん下のもの（名前が 1 つだけのもの。✖ などは並ぶ）
         let lowest = |h: &Harness<'static, App>| {
             let all: Vec<_> = h

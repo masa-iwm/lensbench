@@ -756,6 +756,18 @@ impl App {
                 ui.close();
                 *cmd = Some(Msg::Undo(false, 1));
             }
+            let can = self.c.d.loc.file.is_some() && !self.c.d.doc.view().is_empty();
+            if ui
+                .add_enabled(can, egui::Button::new(tr("Image at paraxial focus")))
+                .on_hover_text(tr(
+                    "Set the last air gap to where a thin on-axis ray crosses the axis",
+                ))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::FocusImage);
+            }
+            ui.separator();
             // 段の一覧: 選んだ段まで（その段を含めて）まとめて戻す・やり直す
             for (back, title) in [(true, tr("Undo up to")), (false, tr("Redo up to"))] {
                 let list = self.c.undo_list(back);

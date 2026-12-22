@@ -6,7 +6,6 @@ impl Core {
     /// 組合せのレイアウト図の操作
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
-            combo::Act::Catalog => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
             combo::Act::Build => {
                 let p = self.d.doc.project();
                 self.build_combo(p)

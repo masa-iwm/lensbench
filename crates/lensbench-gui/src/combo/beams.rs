@@ -1,10 +1,8 @@
-//! 光束の組（プロジェクトの `beams`）を選ぶ・足すメニュー（組合せの道具の列の「光束」）、状態・光束の一覧（条件の帯）と、
+//! 光束の組（プロジェクトの `beams`）: 足す光束、状態・光束の一覧（条件の帯）と、
 //! 光束 1 つの欄（右の設定、`app/beam_ui.rs`）。値は文書の `beams` にプロジェクトの形のまま持ち、保存・読み込みは
 //! そのまま往復する
 
 use egui::{RichText, Ui};
-use lensbench_docedit::selection::Pick;
-use lensbench_project::doc_ops::DocOp;
 use lensbench_project::light::LightSource;
 use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
@@ -127,58 +125,7 @@ pub(crate) fn added(p: &Project) -> (String, Vec<Beam>) {
     (name, v)
 }
 
-/// 道具の列の「光束」のメニュー: 光束・光源を選ぶ（右の設定で変える）・足す。足したものは選ぶ
-pub(crate) fn menu(ui: &mut Ui, p: &Project, out: &mut Vec<FigAct>) {
-    let title = if p.beams.is_empty() {
-        tr("Beams").to_string()
-    } else {
-        format!("{} ({})", tr("Beams"), p.beams.len())
-    };
-    lensbench_gui_kit::widgets::menu::menu_button(ui, title, |ui| {
-        for b in &p.beams {
-            if ui.button(b.name.as_str()).clicked() {
-                out.push(FigAct::Pick(Pick::Beam(b.name.clone())));
-                ui.close();
-            }
-        }
-        if ui.button(trf("+ {}", &[&tr("Add a beam")])).clicked() {
-            let (name, v) = added(p);
-            out.push(FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(p, &v)));
-            out.push(FigAct::Pick(Pick::Beam(name)));
-            ui.close();
-        }
-        ui.separator();
-        ui.label(
-            RichText::new(tr("Light sources"))
-                .small()
-                .color(theme::weak_text(ui.visuals())),
-        );
-        for s in &p.sources {
-            if ui.button(s.id.as_str()).clicked() {
-                out.push(FigAct::Pick(Pick::Source(s.id.clone())));
-                ui.close();
-            }
-        }
-        if ui.button(tr("Add source")).clicked() {
-            let mut v = p.sources.clone();
-            let s = new_source(&v);
-            let id = s.id.clone();
-            v.push(s);
-            let ops = serde_json::to_value(v).map_err(|e| e.to_string()).map(|v| {
-                vec![DocOp::SetProject {
-                    fields: serde_json::Map::from_iter([("sources".to_string(), v)]),
-                }]
-            });
-            out.push(FigAct::Doc(ops));
-            out.push(FigAct::Pick(Pick::Source(id)));
-            ui.close();
-        }
-    })
-    .response
-    .on_hover_text(tr(BEAM_HINT));
-}
-
-/// 光束の説明（メニューと右の設定）
+/// 光束の説明（右の設定）
 pub(crate) const BEAM_HINT: &str = n_("Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface");
 
 /// 状態・光束の選びの名前（光束があれば光束も選べる）
@@ -190,7 +137,7 @@ pub(crate) fn state_label(p: &Project) -> &'static str {
     }
 }
 
-/// 状態か光束を 1 つ選ぶ一覧（条件の帯とレイアウトの札）。光束を選ぶと図も解析も光束の経路・状態・折り返しの系になる。
+/// 状態か光束を 1 つ選ぶ一覧（条件の帯）。光束を選ぶと図も解析も光束の経路・状態・折り返しの系になる。
 /// 選び直したら操作
 pub(crate) fn state_combo(
     ui: &mut Ui,
@@ -321,58 +268,39 @@ fn tool_window_id(key: &str) -> egui::Id {
     egui::Id::unique(("combo-tool-window", key))
 }
 
-/// 道具の窓（"combo-finishes"）を開く・閉じる（tour が窓を撮るとき）
+/// 道具の窓（"combo-finishes"）を開く・閉じる
 pub(crate) fn set_tool_window(ctx: &egui::Context, key: &str, open: bool) {
     ctx.data_mut(|d| d.insert_temp(tool_window_id(key), open));
 }
 
-/// 表を開く窓: ボタンで開く・閉じる。中のクリック（入れ子の一覧を含む）では閉じない。メニューは中のクリックで
-/// 閉じるので、欄を直す表には使わない
+/// 道具の窓が開いているか
+pub(super) fn tool_window_open(ctx: &egui::Context, key: &str) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(tool_window_id(key)))
+        .unwrap_or(false)
+}
+
+/// 表を開く窓（開いているときだけ描く）。中のクリック（入れ子の一覧を含む）では閉じない。初めは図の右上の below に
+/// 右上の角を置き、動かした後は置いた所に出す
 pub(super) fn tool_window(
-    ui: &mut Ui,
+    ctx: &egui::Context,
     title: &str,
     key: &str,
+    below: egui::Pos2,
     width: f32,
     add: impl FnOnce(&mut Ui),
 ) {
-    let id = tool_window_id(key);
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    let b = ui.selectable_label(open, title);
-    if b.clicked() {
-        open = !open;
-    }
-    // ボタンのすぐ下に出す（左上だとメニューの列にかぶる）。動かすまではボタンについて行く: 光束を足すと
-    // レイアウトの上に光束を選ぶ行が出て道具の列が下がり、置いたままの窓がボタンにかぶって閉じられなくなる
-    let below = b.rect.left_bottom() + egui::vec2(0.0, 4.0);
-    let placed_id = id.with("placed");
-    let placed = open && ui.data(|d| d.get_temp::<bool>(placed_id)).unwrap_or(false);
-    let win_id = id.with("win");
-    // egui 0.37 の窓は題の帯でつかむ形のとき current_pos を前の位置で上書きするので、覚えている位置を直に替える
-    if !placed {
-        if let Some(mut st) = egui::AreaState::load(ui.ctx(), win_id) {
-            if st.pivot_pos != Some(below) {
-                st.pivot_pos = Some(below);
-                ui.ctx().memory_mut(|m| {
-                    m.areas_mut()
-                        .set_state(egui::LayerId::new(egui::Order::Middle, win_id), st)
-                });
-            }
-        }
-    }
-    let w = egui::Window::new(title)
-        .id(win_id)
-        .default_pos(below)
+    let mut open = true;
+    egui::Window::new(title)
+        .id(tool_window_id(key).with("win"))
+        .default_pos(egui::pos2((below.x - width).max(0.0), below.y))
         .open(&mut open)
         .default_width(width)
         .resizable(true)
-        .collapsible(false);
-    // 持って動かした・左か上の縁で大きさを変えたら（ドラッグの間に窓の角が動いたら）、その後は置いた所に
-    let dragging = ui.input(|i| i.pointer.is_decidedly_dragging());
-    let moved = w
-        .show(ui.ctx(), add)
-        .is_some_and(|r| dragging && r.response.rect.min.distance(below) > 2.0);
-    ui.data_mut(|d| d.insert_temp(placed_id, placed || moved));
-    ui.data_mut(|d| d.insert_temp(id, open));
+        .collapsible(false)
+        .show(ctx, add);
+    if !open {
+        set_tool_window(ctx, key, false);
+    }
 }
 
 /// 折り返す面の欄: 折り返しごとに玉の id・面の番号（座標ブレークを除いて往路の番号で 0 から）・前の折り返しから

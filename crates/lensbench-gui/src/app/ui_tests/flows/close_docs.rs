@@ -79,7 +79,7 @@ impl Drive {
 fn flow_close_all_asks_once() {
     let mut d = Drive::quiet("close all", open(P5));
     let first = d.app().c.d.id;
-    d.type_into("State name", 0, "edited");
+    d.add_state();
     let second = d.open_tab(root().join(P6));
     assert_ne!(first, second);
     d.menu(&["File", "Close all (Ctrl+Shift+W)"]);
@@ -118,7 +118,8 @@ fn flow_close_all_saves_each_document() {
     let blank = d.app().c.d.id;
     assert!(d.app().c.d.loc.doc_path.is_none() && d.app().c.dirty());
     let named = d.open_tab(a.clone());
-    d.type_into("State name", 0, "kept in a");
+    d.add_state();
+    let kept = d.app().c.d.doc.truth_ref().states[0].name.clone();
     assert_eq!(d.app().c.order, [first, blank, named]);
 
     crate::files::answer_next(None);
@@ -137,7 +138,10 @@ fn flow_close_all_saves_each_document() {
     d.save_all();
     d.expect_blank();
     let text = std::fs::read_to_string(&a).unwrap();
-    assert!(text.contains("\"kept in a\""), "a.json was not saved");
+    assert!(
+        text.contains(&format!("\"{kept}\"")),
+        "a.json was not saved"
+    );
     assert!(b.is_file(), "b.json was not written");
     let _ = std::fs::remove_dir_all(&dir);
 }

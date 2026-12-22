@@ -92,10 +92,7 @@ impl App {
             .show(ui, |ui| {
                 // 文書のタブと同じ行の右に条件の帯（高さを取らない。帯の幅を残してタブを並べる）
                 ui.horizontal(|ui| {
-                    let bar = match self.c.d.sys.summary {
-                        Some(_) => lensbench_gui_kit::widgets::combos_width(ui, 3, 90.0),
-                        None => 0.0,
-                    };
+                    let bar = self.cond_bar_width(ui);
                     let w = (ui.available_width() - bar).max(120.0);
                     let h = ui.available_height();
                     ui.allocate_ui(egui::vec2(w, h), |ui| self.doc_tabs(ui));
@@ -196,6 +193,7 @@ impl App {
             self.c.cat_save_window(ctx);
         }
         self.c.fill_window(ctx);
+        self.c.export_window(ctx);
         self.c.report_layout_window(ctx);
         self.c.name_window(ctx);
         // 別の窓で出た確かめはその窓に出す（窓が閉じていれば本体に）

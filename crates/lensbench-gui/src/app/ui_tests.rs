@@ -1076,11 +1076,12 @@ fn layout_copy_menu() {
     assert_eq!(ray.rows.len(), n_pts);
     assert!(!t.iter().any(|t| t.name.contains(".pts[")));
     assert!(c.fig_rects.get(&id).is_some_and(|r| r.area() > 0.0));
-    // 図があればレイアウトのパネルにも「コピー ▼」が出る（解析のパネルの分と数で見分ける）
-    let n = h.get_all_by_label("Copy ▼").count();
+    // 図の「…」の写す項目は、図があるときだけ
+    click(&mut h, "More for the layout");
+    assert!(h.query_by_label("Figure as image").is_some());
     h.state_mut().c.d.layout_data = None;
     h.run_steps(1);
-    assert_eq!(h.get_all_by_label("Copy ▼").count() + 1, n);
+    assert!(h.query_by_label("Figure as image").is_none());
 }
 
 /// システムの設定の波長・視野の表: 主の波長のチェックを押した後でも、セルをクリックして打ち、Enter で値が変わる

@@ -19,6 +19,7 @@ impl Core {
         // 選ぶ物と、その前に当てる操作
         let mut pick: Option<Pick> = None;
         let mut ops: Option<Result<Vec<DocOp>, String>> = None;
+        let (mut add_beam, mut add_source) = (false, false);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Beams")).small().color(weak))
                 .on_hover_text(tr(beams::BEAM_HINT));
@@ -28,11 +29,7 @@ impl Core {
                     pick = Some(x);
                 }
             }
-            if ui.small_button(trf("+ {}", &[&tr("Add a beam")])).clicked() {
-                let (name, v) = beams::added(p);
-                ops = Some(beam_ops(p, &v));
-                pick = Some(Pick::Beam(name));
-            }
+            add_beam = ui.small_button(trf("+ {}", &[&tr("Add a beam")])).clicked();
         });
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Light sources")).small().color(weak))
@@ -45,15 +42,7 @@ impl Core {
                     pick = Some(x);
                 }
             }
-            let mut add = |l: Lights| {
-                pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
-                ops = Some(l.checked(p).map(|l| l.ops()));
-            };
-            if ui.small_button(tr("Add source")).clicked() {
-                let mut l = Lights::of(p);
-                l.add();
-                add(l);
-            }
+            add_source = ui.small_button(tr("Add source")).clicked();
             let devs = crate::catalog::devices::get(ui);
             let label = tr("Add a catalog light source");
             let at = ("source-add-cat", key);
@@ -62,7 +51,8 @@ impl Core {
             {
                 let mut l = Lights::of(p);
                 l.add_catalog(&d);
-                add(l);
+                pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
+                ops = Some(l.checked(p).map(|l| l.ops()));
             }
         });
         if p.beams.is_empty() && p.sources.len() > 1 {
@@ -71,6 +61,17 @@ impl Core {
                 tr("A project without beams uses its only source: keep one source, or add beams and choose their sources"),
             );
         }
+        if add_beam {
+            self.add_beam();
+        } else if add_source {
+            self.add_source();
+        } else {
+            self.light_edit(ops, pick);
+        }
+    }
+
+    /// 光束・光源の操作 ops を当て、pick を選ぶ（当てられなければ選ばない）
+    fn light_edit(&mut self, ops: Option<Result<Vec<DocOp>, String>>, pick: Option<Pick>) {
         match ops {
             // 組み直しで解析も回り直す
             Some(Ok(o)) => self.msgs.push(Msg::DocOps(o)),
@@ -80,6 +81,24 @@ impl Core {
         if let Some(x) = pick {
             self.msgs.push(Msg::Pick(x));
         }
+    }
+
+    /// 光束を 1 つ足して選ぶ
+    pub(super) fn add_beam(&mut self) {
+        let p = self.d.doc.truth_ref();
+        let (name, v) = beams::added(p);
+        let ops = beam_ops(p, &v);
+        self.light_edit(Some(ops), Some(Pick::Beam(name)));
+    }
+
+    /// 光源を 1 つ足して選ぶ
+    pub(super) fn add_source(&mut self) {
+        let p = self.d.doc.truth_ref();
+        let mut l = Lights::of(p);
+        l.add();
+        let pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
+        let ops = l.checked(p).map(|l| l.ops());
+        self.light_edit(Some(ops), pick);
     }
 
     /// 選んだ光束の欄: 計算に使うか・名前・経路・状態・役割・折り返し・光源・消す
