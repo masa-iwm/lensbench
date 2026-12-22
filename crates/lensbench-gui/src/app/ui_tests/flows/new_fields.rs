@@ -226,14 +226,14 @@ fn flow_combo_beam_turns() {
     d.expect("Beam name", "the beam settings are gone");
 }
 
-/// ガラス置換のテンプレート: 系の設定で見出しを開く → 使う → 相対価格の上限を打つ → 系の設定に入る
+/// ガラス置換のテンプレート: タブ「定義」で選ぶ → 使う → 相対価格の上限を打つ → 系の設定に入る
 #[test]
 fn flow_glass_template() {
     let mut d = Drive::new(
         "glass template",
         open("examples/projects/P6_states_focus_group.json"),
     );
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["Panels", "Definitions"]);
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
@@ -242,10 +242,9 @@ fn flow_glass_template() {
         g.enabled && g.check[0] && g.max[0] == 2.5,
         "[glass template] {g:?}"
     );
-    d.expect(
-        "Glass substitution template (on)",
-        "the heading does not show the template is on",
-    );
+    // システムの設定には、使っている印とタブを開くボタンだけが残る
+    d.menu(&["Panels", "Settings"]);
+    d.expect("Open the definitions", "no button to the definitions");
 }
 
 /// ZPL マクロ: 系の設定の見出しを開く → 文の欄を押して書き換える → 組合せに入る（誤りの行の表示は sysset::macros の試験）
@@ -277,7 +276,7 @@ fn flow_zpl_macros() {
     d.expect("ZPL macros (1)", "the section closed");
 }
 
-/// 系の表の膜を写す: 系の設定の膜の定義を開く → 「系の表の膜を写す」で系の表の膜を読む → 先頭（BP550、
+/// 系の表の膜を写す: タブ「定義」の「システムの表から写す」で系の表の膜を読む → 先頭（BP550、
 /// 帯域フィルタで定義）を上書きすると表の種類になる。写した表は「写し済み」で押せない
 #[test]
 fn flow_copy_system_table_coating() {
@@ -285,9 +284,8 @@ fn flow_copy_system_table_coating() {
         "copy table coating",
         open("tests/filter_os/curve_table.json"),
     );
-    d.menu(&["Panels", "Settings"]);
-    d.press("Coating (filter) definitions (7)");
-    d.press("Copy a table coating from the system");
+    d.menu(&["Panels", "Definitions"]);
+    d.press("Copy from the system's tables");
     d.settle();
     d.expect("Copied", "the table coating TB is not marked as copied");
     let x = d.nth_rect("Overwrite", 0);
@@ -298,10 +296,40 @@ fn flow_copy_system_table_coating() {
         "[copy table coating] {:?}",
         c["BP550"]
     );
-    d.expect(
-        "Copy a table coating from the system",
-        "the list closed after copying",
+    d.expect("Copied", "the list closed after copying");
+}
+
+/// コーティングの定義: タブ「定義」で足す → 名前を打って Enter で変える → 種類を変える → 使われている名前は断る → 消す
+#[test]
+fn flow_coating_definitions() {
+    let mut d = Drive::new(
+        "coating definitions",
+        open("examples/projects/P6_states_focus_group.json"),
     );
+    let names = |d: &Drive| -> Vec<String> {
+        let p = d.app().c.d.doc.truth_ref();
+        p.coatings.keys().cloned().collect()
+    };
+    d.menu(&["Panels", "Definitions"]);
+    d.press("＋ Add coating");
+    d.press("＋ Add coating");
+    assert_eq!(names(&d), ["FILTER1", "FILTER2"], "[coating definitions]");
+    d.press("FILTER1");
+    d.type_into("Coating name", 0, "BP");
+    assert_eq!(names(&d), ["BP", "FILTER2"], "[coating definitions]");
+    // 名前を変えた物を選んだまま、種類を変えられる
+    d.choose("Type", 0, "Bandpass");
+    let c = &d.app().c.d.doc.truth_ref().coatings;
+    let bp = matches!(
+        &c["BP"],
+        lensbench_project::filter::CoatSpec::Bandpass { .. }
+    );
+    assert!(bp, "[coating definitions] {c:?}");
+    d.type_into("Coating name", 0, "FILTER2");
+    assert_eq!(names(&d), ["BP", "FILTER2"], "[coating definitions]");
+    d.press("Delete this coating");
+    assert_eq!(names(&d), ["FILTER2"], "[coating definitions]");
+    d.expect("Edge [nm]", "the remaining coating is not shown");
 }
 
 /// カタログの BS をカタログから外す: 見本 P5 の後ろにカタログの BS（LBP の BS-127）を置く → 図で選ぶ →

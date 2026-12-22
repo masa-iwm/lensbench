@@ -120,20 +120,21 @@ impl App {
                 }
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、光束を選んで右の設定に出す
                 self.tour_ops(combo::beams::tour_sample);
-                self.tour_ops(combo::beams::finishes::tour_sample);
+                self.tour_ops(finish_ui::tour_sample);
                 self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 let beam = lensbench_docedit::selection::Pick::Beam("test_arm".into());
                 self.dispatch(ctx, Msg::Pick(beam));
             }
             Step::ComboFinishes => {
-                // 光束の選びを外して「仕上げ」の窓を開く
-                self.c.d.p.sel.clear();
-                combo::beams::set_tool_window(ctx, "combo-finishes", true);
+                // 最初の仕上げを選んでプロパティに出す
+                let names = lensbench_docedit::selection::Names::of(self.c.d.doc.truth_ref());
+                if let Some(at) = names.finishes.into_iter().next() {
+                    let pick = lensbench_docedit::selection::Pick::Finish(at);
+                    self.dispatch(ctx, Msg::Pick(pick));
+                }
             }
             Step::Pop => {
-                // 道具の窓を閉じる（後の段の画像にかぶる）
-                combo::beams::set_tool_window(ctx, "combo-finishes", false);
                 // 簡易 POP のパネルを足して計算する（像面の前の面から像面まで）
                 let cfg = AnaCfg::new("pop");
                 let id = self.add_pane(Kind::Analysis(cfg.clone()));
@@ -263,8 +264,7 @@ impl App {
         });
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
-        crate::coat_defs::focus(ctx);
-        self.dispatch(ctx, Msg::SystemSettings);
+        self.dispatch(ctx, Msg::FocusKind(Kind::Definitions));
     }
 
     /// 通し確認の段 Zoom

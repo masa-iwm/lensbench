@@ -62,7 +62,7 @@ pub(super) fn prism_fields(ui: &mut Ui, p: &mut Block, k: usize, coats: &[String
     if p.prism_source().is_some() {
         bs_fields::detach_row(
             ui,
-            ("prism", k),
+            ("prism", p.id().to_string()),
             tr("The shape comes from the catalog item"),
             tr("Copy the catalog item's kind, size and glass into this element so they can be edited (the system does not change)"),
             || p.detach_prism(),

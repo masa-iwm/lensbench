@@ -13,7 +13,7 @@ use crate::doc_view::DocView;
 use crate::elem::MechExt;
 use crate::gui_view::GuiView;
 use crate::i18n::tr;
-use crate::selection::{Pick, Place, Selection};
+use crate::selection::{FinishAt, Pick, Place, Selection};
 
 /// 木の見出し
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,7 @@ pub enum Section {
     Beams,
     Sources,
     Mechanics,
+    Finishes,
 }
 
 /// 行の物
@@ -46,6 +47,8 @@ pub enum What {
     Beam(String),
     Source(String),
     Mech(String),
+    /// 表面の仕上げ
+    Finish(FinishAt),
 }
 
 /// 行を押したときにすること
@@ -110,6 +113,9 @@ impl Node {
             What::Beam(n) => format!("beam:{n}"),
             What::Source(n) => format!("source:{n}"),
             What::Mech(n) => format!("mech:{n}"),
+            What::Finish(FinishAt::Face(id, k)) => format!("finish:face:{k}:{id}"),
+            What::Finish(FinishAt::Edge(id)) => format!("finish:edge:{id}"),
+            What::Finish(FinishAt::Mech(n)) => format!("finish:mech:{n}"),
         }
     }
 
@@ -126,6 +132,7 @@ impl Node {
             What::Beam(n) => Act::Pick(Pick::Beam(n.clone())),
             What::Source(n) => Act::Pick(Pick::Source(n.clone())),
             What::Mech(n) => Act::Mech(n.clone()),
+            What::Finish(at) => Act::Pick(Pick::Finish(at.clone())),
             _ => return None,
         })
     }
@@ -158,6 +165,7 @@ impl Node {
             | (What::Group(a), Pick::Group(b))
             | (What::Beam(a), Pick::Beam(b))
             | (What::Source(a), Pick::Source(b)) => a == b,
+            (What::Finish(a), Pick::Finish(b)) => a == b,
             (What::Mech(n), _) => s.mech() == Some(n),
             _ => false,
         }
@@ -308,6 +316,11 @@ impl Tree {
         let mechs = (p.mechanics.iter())
             .map(|m| Node::new(What::Mech(m.name.clone()), m.name.as_str(), m.item()));
         w.section(Section::Mechanics, tr("Mechanical parts"), mechs);
+        let finishes = crate::beam_doc::finishes(p).unwrap_or_default();
+        let finishes = (finishes.iter())
+            .filter_map(|f| Some((FinishAt::of(f)?, crate::beam_doc::finish_note(f))))
+            .map(|(at, note)| Node::new(What::Finish(at.clone()), at.label(), note));
+        w.section(Section::Finishes, tr("Surface finishes"), finishes);
         Tree { nodes: w.out }
     }
 

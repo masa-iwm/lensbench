@@ -53,12 +53,16 @@ pub(super) struct DocPanels {
     pub(super) runs: crate::run_data::Runs,
     /// 反映の印を文書に合わせたときの文書の版
     pub(super) runs_rev: u64,
-    /// 系の設定の「系の表の膜を写す」の一覧
+    /// タブ「定義」の一覧で選んだ物
+    pub(super) def_sel: super::definitions_ui::DefSel,
+    /// タブ「定義」の「システムの表から写す」の一覧
     pub(super) sys_tables: crate::coat_defs::SysTables,
     /// 系の設定の窓が描く文書の写しと、作ったときの文書の版（版が進めば正から作り直す）
     pub(super) sys_doc: Option<(u64, lensbench_docedit::sys_doc::SysDoc)>,
     /// 系のまとめの並び（プロジェクトの `design.report`。None はアプリの既定、[`super::report_ui`]）
     pub(super) report: Option<lensbench_project::report_layout::ReportLayout>,
+    /// 並びのタブ（[`super::report_ui`]）の欄
+    pub(super) report_ed: super::report_ui::ReportEd,
     /// 結果のボードの比べる相手と控え（カードは並びの解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
     pub(super) board: lensbench_docedit::board::Board,
     /// 前に見た光束の名前と文書の版（[`Core::follow_beams`]）
@@ -91,9 +95,11 @@ impl Default for DocPanels {
             run_size: Default::default(),
             runs: Default::default(),
             runs_rev: 0,
+            def_sel: Default::default(),
             sys_tables: Default::default(),
             sys_doc: None,
             report: None,
+            report_ed: Default::default(),
             board: Default::default(),
             beams_seen: None,
             keeps_unsaved: false,

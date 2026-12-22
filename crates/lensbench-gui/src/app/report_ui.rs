@@ -1,11 +1,11 @@
-//! 系のまとめ（レポートと Excel のブック）の並びの窓: 節（シート）を足す・外す・上下に動かす。並びは文書（プロジェクトの
+//! 系のまとめ（レポートと Excel のブック）の並びのタブ（表のエリア）: 節（シート）を足す・外す・上下に動かす。並びは文書（プロジェクトの
 //! `design.report`）とアプリの設定の既定の 2 つを持ち、書き出しは文書の並び、無ければアプリの既定、それも無ければ
 //! 同梱の並び（[`ReportLayout::with_analyses`]）。並びのファイル（CLI の `report --layout` と同じ JSON）を読み書きする
 
 use super::*;
 use lensbench_project::report_layout::{ReportItem, ReportLayout};
 
-/// 窓で直す並び
+/// タブで直す並び
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Target {
     /// 今の文書の並び（保存でプロジェクトの `design.report` に入る）
@@ -15,9 +15,9 @@ pub(super) enum Target {
     App,
 }
 
-/// 並びの窓の欄
+/// 並びのタブの欄
 #[derive(Default)]
-pub(super) struct ReportDlg {
+pub(super) struct ReportEd {
     pub(super) target: Target,
     /// 解析の設定の欄（項目ごと: 欄を作ったときの設定と、欄の字。設定が欄の外で変われば作り直す）
     params: Vec<(Map<String, Value>, String)>,
@@ -117,7 +117,7 @@ enum Op {
     Remove(usize),
 }
 
-impl ReportDlg {
+impl ReportEd {
     /// 欄を並びに合わせる（設定が欄の外で変わった項目は作り直す）
     fn sync(&mut self, l: &ReportLayout) {
         self.params.resize_with(l.items.len(), Default::default);
@@ -166,8 +166,7 @@ impl ReportDlg {
         let mut op = None;
         let n = l.items.len();
         ui.add_enabled_ui(enabled, |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(360.0)
+            egui::ScrollArea::horizontal()
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     egui::Grid::new("report-layout-grid")
@@ -331,116 +330,64 @@ impl Core {
         ));
     }
 
-    /// 並びの窓を開く
-    pub(super) fn open_report_layout(&mut self) {
-        if self.d.report_dlg.is_none() {
-            self.d.report_dlg = Some(ReportDlg::default());
-        }
-    }
-
-    /// 並びの窓
-    pub(super) fn report_layout_window(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.d.report_dlg.take() else {
-            return;
-        };
-        let mut open = true;
-        let mut export = None;
-        let mut import = false;
-        let mut write = None;
-        egui::Window::new(tr("Report order"))
-            .open(&mut open)
-            .default_width(560.0)
-            .show(ctx, |ui| {
-                ui.label(
-                    RichText::new(tr(
-                        "Order of the sections of the system report (sheets of the Excel workbook). The order of the document is saved in the project and comes first; documents without one use the app default",
-                    ))
-                    .small()
-                    .weak(),
-                );
-                ui.horizontal(|ui| {
-                    let before = dlg.target;
-                    ui.selectable_value(&mut dlg.target, Target::Doc, tr("This document"));
-                    ui.selectable_value(&mut dlg.target, Target::App, tr("App default"));
-                    if dlg.target != before {
-                        dlg.params.clear();
-                    }
-                });
-                ui.separator();
-                let mut shown = match dlg.target {
-                    Target::Doc => {
-                        let own = self.d.p.report.is_some();
-                        ui.horizontal(|ui| {
-                            if own {
-                                ui.label(tr("This document has its own order."));
-                                if ui
-                                    .button(tr("Use the app default"))
-                                    .on_hover_text(tr("Remove the order of this document"))
-                                    .clicked()
-                                {
-                                    self.d.p.report = None;
-                                    dlg.params.clear();
-                                }
-                            } else {
-                                ui.label(tr("This document uses the app default."));
-                                if ui.button(tr("Customize for this document")).clicked() {
-                                    self.d.p.report =
-                                        Some(self.app_report_layout().unwrap_or_else(builtin));
-                                }
-                            }
-                        });
-                        self.report_layout().unwrap_or_else(builtin)
-                    }
-                    Target::App => {
-                        // 読めない並びの字も戻せるように、字があるかで見る
-                        let own = !self.s.report_order.trim().is_empty();
-                        if let Err(e) = self.app_report_layout_checked() {
-                            ui.colored_label(
-                                ui.visuals().error_fg_color,
-                                trf("The app default order can't be used: {}", &[&e]),
-                            );
+    /// 並びのタブ: 上の 1 行に直す並びと書き出し、下に並び
+    pub(super) fn report_order_ui(&mut self, ui: &mut Ui) {
+        let mut ed = std::mem::take(&mut self.d.p.report_ed);
+        let (mut export, mut import) = (false, false);
+        ui.horizontal_wrapped(|ui| {
+            let before = ed.target;
+            ui.selectable_value(&mut ed.target, Target::Doc, tr("This document"));
+            ui.selectable_value(&mut ed.target, Target::App, tr("App default"));
+            if ed.target != before {
+                ed.params.clear();
+            }
+            ui.separator();
+            self.report_owner_ui(ui, &mut ed);
+            ui.separator();
+            // 書き出すのは系を持つ本体（写しを持つ別の窓は書き出せない）
+            if !self.d.popup_doc.copies.follower {
+                let can = self.d.sys.summary.is_some();
+                lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Write"), |ui| {
+                    for (name, m) in [
+                        (tr("System report (HTML)…"), Msg::Report),
+                        (tr("System summary (Excel)…"), Msg::ReportExcel),
+                    ] {
+                        if ui.add_enabled(can, egui::Button::new(name)).clicked() {
+                            self.msgs.push(m);
+                            ui.close();
                         }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(own, egui::Button::new(tr("Reset to the built-in order")))
-                                .clicked()
-                            {
-                                self.set_app_report_layout(None);
-                                dlg.params.clear();
-                            }
-                        });
-                        self.app_report_layout().unwrap_or_else(builtin)
-                    }
-                };
-                let enabled = dlg.target == Target::App || self.d.p.report.is_some();
-                if dlg.edit(ui, &mut shown, enabled) {
-                    match dlg.target {
-                        Target::Doc => self.d.p.report = Some(shown.clone()),
-                        Target::App => self.set_app_report_layout(Some(&shown)),
-                    }
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    import = ui
-                        .button(tr("Import…"))
-                        .on_hover_text(tr("Read the order from a JSON file (the same as the CLI report --layout)"))
-                        .clicked();
-                    if ui
-                        .button(tr("Export…"))
-                        .on_hover_text(tr("Write the order to a JSON file (the same as the CLI report --layout)"))
-                        .clicked()
-                    {
-                        export = Some(file_text(&shown));
-                    }
-                    ui.separator();
-                    let can = self.d.sys.summary.is_some();
-                    if ui.add_enabled(can, egui::Button::new(tr("System report (HTML)…"))).clicked() {
-                        write = Some(false);
-                    }
-                    if ui.add_enabled(can, egui::Button::new(tr("System summary (Excel)…"))).clicked() {
-                        write = Some(true);
                     }
                 });
+            }
+            let more = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
+                let hint = tr("Read the order from a JSON file (the same as the CLI report --layout)");
+                import = ui.button(tr("Import…")).on_hover_text(hint).clicked();
+                let hint = tr("Write the order to a JSON file (the same as the CLI report --layout)");
+                export = ui.button(tr("Export…")).on_hover_text(hint).clicked();
+                if import || export {
+                    ui.close();
+                }
+            });
+            more.response
+                .accessible_name(tr("More for the report order"));
+            ui.label("?").on_hover_text(tr(
+                "Order of the sections of the system report (sheets of the Excel workbook). The order of the document is saved in the project and comes first; documents without one use the app default",
+            ));
+        });
+        ui.separator();
+        let mut shown = match ed.target {
+            Target::Doc => self.report_layout(),
+            Target::App => self.app_report_layout(),
+        }
+        .unwrap_or_else(builtin);
+        let enabled = ed.target == Target::App || self.d.p.report.is_some();
+        egui::ScrollArea::vertical()
+            .id_salt("report-order")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if ed.edit(ui, &mut shown, enabled) {
+                    self.put_report_layout(ed.target, shown.clone());
+                }
             });
         // 読み込み（窓は押したフレームに出し、選び終わった後のフレームで返る）
         if let Some(p) = crate::files::open("report-layout-load", import, || {
@@ -452,24 +399,64 @@ impl Core {
                 .and_then(|v| parse(&v));
             match r {
                 Ok(l) => {
-                    match dlg.target {
-                        Target::Doc => self.d.p.report = Some(l),
-                        Target::App => self.set_app_report_layout(Some(&l)),
-                    }
-                    dlg.params.clear();
+                    self.put_report_layout(ed.target, l);
+                    ed.params.clear();
                     self.info(trf("Loaded the report order from {}", &[&p.display()]));
                 }
                 Err(e) => self.fail(format!("{}: {e}", p.display())),
             }
         }
-        if open {
-            self.d.report_dlg = Some(dlg);
+        self.d.p.report_ed = ed;
+        if export {
+            self.save_text("JSON", "json", "report-order.json", file_text(&shown));
         }
-        if let Some(t) = export {
-            self.save_text("JSON", "json", "report-order.json", t);
+    }
+
+    /// 並び l を、文書かアプリの既定に置く
+    fn put_report_layout(&mut self, to: Target, l: ReportLayout) {
+        match to {
+            Target::Doc => self.d.p.report = Some(l),
+            Target::App => self.set_app_report_layout(Some(&l)),
         }
-        if let Some(x) = write {
-            self.write_report(x);
+    }
+
+    /// 今の並びが文書のものか既定かと、切り替えるボタン
+    fn report_owner_ui(&mut self, ui: &mut Ui, ed: &mut ReportEd) {
+        match ed.target {
+            Target::Doc if self.d.p.report.is_some() => {
+                let b = ui.button(tr("Use the app default"));
+                if b.on_hover_text(tr("This document has its own order. Removes it"))
+                    .clicked()
+                {
+                    self.d.p.report = None;
+                    ed.params.clear();
+                }
+            }
+            Target::Doc => {
+                let b = ui.button(tr("Customize for this document"));
+                if b.on_hover_text(tr(
+                    "This document uses the app default. Gives it an order of its own",
+                ))
+                .clicked()
+                {
+                    self.d.p.report = Some(self.app_report_layout().unwrap_or_else(builtin));
+                }
+            }
+            Target::App => {
+                // 読めない並びの字も戻せるように、字があるかで見る
+                let own = !self.s.report_order.trim().is_empty();
+                let b = egui::Button::new(tr("Reset to the built-in order"));
+                if ui.add_enabled(own, b).clicked() {
+                    self.set_app_report_layout(None);
+                    ed.params.clear();
+                }
+                if let Err(e) = self.app_report_layout_checked() {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        trf("The app default order can't be used: {}", &[&e]),
+                    );
+                }
+            }
         }
     }
 }
@@ -481,7 +468,7 @@ mod tests {
     #[test]
     fn rows_move_and_remove_with_their_settings() {
         let mut l = builtin();
-        let mut d = ReportDlg::default();
+        let mut d = ReportEd::default();
         d.sync(&l);
         let n = l.items.len();
         assert_eq!(l.items[n - 3], ReportItem::analysis("spot"));

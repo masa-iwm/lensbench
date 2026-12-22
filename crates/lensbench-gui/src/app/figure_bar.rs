@@ -3,8 +3,6 @@
 
 use super::export_menu::{copy_items, LAYOUT_EXPORT_FORMATS};
 use super::*;
-use crate::combo::beams::finishes;
-use crate::combo::FigAct;
 
 /// 帯がこれより狭ければ「表示の設定」を印だけにする
 const SHORT: f32 = 360.0;
@@ -60,9 +58,8 @@ impl Core {
             });
     }
 
-    /// 「…」: 写す・書き出す・仕上げの窓
+    /// 「…」: 写す・書き出す
     fn figure_menu(&mut self, ui: &mut Ui, id: u64) {
-        let fv = self.d.doc.views.finishes(self.d.doc.truth_ref());
         let (mut shot, mut export) = (false, false);
         let r = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
             if let Some(d) = &self.d.layout_data {
@@ -79,23 +76,14 @@ impl Core {
             if export {
                 ui.close();
             }
-            if !self.d.doc.view().is_empty() {
-                ui.separator();
-                finishes::item(ui, &fv);
-            }
         });
-        let r = r.response.accessible_name(tr("More for the layout"));
+        r.response.accessible_name(tr("More for the layout"));
         if shot {
             self.shot = Some((id, true, "layout".into()));
             image_util::request_screenshot(ui.ctx());
         }
         if export {
             self.export_open = true;
-        }
-        let below = r.rect.right_bottom() + egui::vec2(0.0, 6.0);
-        let ops = finishes::window(ui.ctx(), self.d.doc.truth_ref(), &fv, below);
-        if let Some(ops) = ops {
-            self.apply_fig(FigAct::Doc(ops));
         }
     }
 

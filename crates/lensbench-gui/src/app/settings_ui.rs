@@ -1,5 +1,5 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、機構部品ならその欄、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカード・実行ならその欄、何も選ばなければシステムの設定
+//! 面を選んでいれば面の詳細、機構部品ならその欄、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・表面の仕上げ・結果のボードのカード・実行ならその欄、何も選ばなければシステムの設定
 
 use super::*;
 use lensbench_docedit::selection::Pick;
@@ -21,6 +21,8 @@ pub(crate) enum Shown {
     Beam,
     /// 光源
     Source,
+    /// 表面の仕上げ
+    Finish,
     /// 結果のボードのカード
     Card,
     /// 今の種類の実行
@@ -45,6 +47,7 @@ impl Core {
             _ if s.group().is_some() => Shown::Group,
             _ if matches!(s.pick(), Pick::Beam(_)) => Shown::Beam,
             _ if matches!(s.pick(), Pick::Source(_)) => Shown::Source,
+            _ if matches!(s.pick(), Pick::Finish(_)) => Shown::Finish,
             _ if matches!(s.pick(), Pick::Run) => Shown::Run,
             _ if s.card().is_some() && self.d.p.board_ui.editing.is_some() => Shown::Card,
             _ if cv.sel().is_some() || cv.lead() || cv.dim.is_some() => Shown::Element,
@@ -139,6 +142,7 @@ impl Core {
                 Shown::Surface(_) => self.surface_settings_ui(ui),
                 Shown::Beam => self.beam_settings_ui(ui),
                 Shown::Source => self.source_settings_ui(ui),
+                Shown::Finish => self.finish_settings_ui(ui),
                 Shown::Card => self.card_settings_ui(ui),
                 Shown::Run => self.run_set_ui(ui),
             });
@@ -276,6 +280,7 @@ impl Core {
             Pick::Group(n) => return trf("Group {}", &[n]),
             Pick::Beam(n) => return trf("Beam {}", &[n]),
             Pick::Source(n) => return trf("Light source {}", &[n]),
+            Pick::Finish(at) => return trf("Finish on {}", &[&at.label()]),
             Pick::Run => return trf("Run: {}", &[&tr(self.d.p.run_kind.label())]),
             Pick::Card(_) => {
                 let cmd = self.d.p.board_ui.editing.as_ref().map(|e| &e.1.cmd);

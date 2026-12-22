@@ -65,9 +65,11 @@ pub(super) fn ap_fields(ui: &mut Ui, p: &mut Block, k: usize) {
 pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
     let id = ui.scope_id().with(("raw", k));
     let now = serde_json::to_string_pretty(&p.block_json()).unwrap_or_default();
-    let mut text: String = ui
-        .data_mut(|d| d.get_temp(id))
-        .unwrap_or_else(|| now.clone());
+    // 打ちかけの字は、打ち始めたときの中身と一緒に持つ。中身が外で変わった（元に戻す・別のブロック）なら書き直す
+    let (_, mut text) = ui
+        .data_mut(|d| d.get_temp::<(String, String)>(id))
+        .filter(|(at, _)| *at == now)
+        .unwrap_or_else(|| (now.clone(), now.clone()));
     let block = |t: &str| {
         serde_json::from_str::<Value>(t)
             .ok()
@@ -79,63 +81,36 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
             })
             .and_then(|v| lensbench_docedit::elem::raw::read_block(&v).ok())
     };
-    // 欄はパネルの下に隠れやすいので、JSON は別の窓で直す（要素の欄を 1 つにするまで）
-    let open_id = id.with("open");
-    let mut open: bool = ui.data_mut(|d| d.get_temp(open_id)).unwrap_or(false);
-    // 狭い行でも押せるように、説明はボタンのホバーに
-    if ui
-        .button(tr("Edit JSON…"))
-        .on_hover_text(tr(
-            "Kept as written in the file (the combination has no fields for it)",
-        ))
-        .clicked()
-    {
-        open = true;
-    }
-    let mut keep = open;
-    egui::Window::new(p.raw_label())
-        .id(id.with("win"))
-        .open(&mut keep)
-        .default_size([420.0, 260.0])
-        .resizable(true)
-        .collapsible(false)
-        .show(ui.ctx(), |ui| {
-            let lbl = ui.label(RichText::new(tr("Edit the JSON of the block:")).weak());
-            let r = egui::ScrollArea::vertical()
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(&mut text)
-                            .id(id.with("text"))
-                            .code_editor()
-                            .desired_rows(10)
-                            .desired_width(f32::INFINITY),
-                    )
-                    .labelled_by(lbl.id)
-                })
-                .inner;
-            match block(&text) {
-                Some(b) if r.changed() => p.set_block(b),
-                // 外で変わった（元に戻すなど）: 書き直す
-                Some(b)
-                    if !r.has_focus() && serde_json::to_value(&b).ok() != Some(p.block_json()) =>
-                {
-                    text = now.clone()
-                }
-                Some(_) => {}
-                None => {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        tr("Not a block (JSON with \"type\", no branches)"),
-                    );
-                }
+    let text_id = id.with("text");
+    super::fields::section(ui, "block-json", &p.raw_label(), true, |ui| {
+        let lbl = ui
+            .label(RichText::new(tr("Edit the JSON of the block:")).weak())
+            .on_hover_text(tr(
+                "Kept as written in the file (there are no fields for it)",
+            ));
+        let r = ui
+            .add(
+                egui::TextEdit::multiline(&mut text)
+                    .id(text_id)
+                    .code_editor()
+                    .desired_rows(10)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(lbl.id);
+        match block(&text) {
+            Some(b) if r.changed() => p.set_block(b),
+            Some(_) => {}
+            None => {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    tr("Not a block (JSON with \"type\", no branches)"),
+                );
             }
-        });
-    // 窓を閉じている間は今の中身に合わせる
-    if !keep {
-        text = now;
-    }
-    ui.data_mut(|d| d.insert_temp(open_id, keep));
-    ui.data_mut(|d| d.insert_temp(id, text));
+        }
+    });
+    // 書いた後の中身で持つ（自分の書き換えを外の変更と取り違えない）
+    let at = serde_json::to_string_pretty(&p.block_json()).unwrap_or_default();
+    ui.data_mut(|d| d.insert_temp(id, (at, text)));
 }
 
 #[cfg(test)]
@@ -165,9 +140,9 @@ mod tests {
         assert_eq!(p.raw_label(), "Block (lens)");
     }
 
-    /// 窓の JSON を書き換えると要素に入る。読めない JSON は入れない。外で変わったら欄を書き直す
+    /// 欄の JSON を書き換えると要素に入る。読めない JSON は入れない。外で変わったら欄を書き直す
     #[test]
-    fn raw_window_edits() {
+    fn raw_json_edits() {
         let ctx = egui::Context::default();
         let mut p =
             lensbench_docedit::elem::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
@@ -192,8 +167,6 @@ mod tests {
                 });
             });
         };
-        frame(&mut p, vec![], &mut base);
-        ctx.data_mut(|d| d.insert_temp(base.with("open"), true));
         frame(&mut p, vec![], &mut base);
         let text_id = base.with("text");
         ctx.memory_mut(|m| m.request_focus(text_id));
@@ -225,7 +198,7 @@ mod tests {
                 .unwrap(),
         );
         frame(&mut p, vec![], &mut base);
-        let text: String = ctx.data_mut(|d| d.get_temp(base).unwrap());
+        let (_, text) = ctx.data_mut(|d| d.get_temp::<(String, String)>(base).unwrap());
         assert_eq!(
             serde_json::from_str::<Value>(&text).unwrap(),
             p.block_json()

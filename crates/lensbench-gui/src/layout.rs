@@ -175,6 +175,10 @@ pub(crate) enum Kind {
     Run(RunKind),
     /// 実行の設定の表（変数・メリット関数・公差。今の種類の分を出す）
     RunTable(RunTable),
+    /// 名前や設定で使う物の定義（コーティング・実測表のファイル・ガラス置換のテンプレート）
+    Definitions,
+    /// レポートと Excel のブックの並び
+    ReportOrder,
     /// ガラスの一覧とガラスマップ
     Glasses,
     /// 操作の履歴（元に戻す・やり直す段の一覧）
@@ -206,6 +210,8 @@ impl Kind {
             Kind::LensData
             | Kind::MultiConfig
             | Kind::RunTable(_)
+            | Kind::Definitions
+            | Kind::ReportOrder
             | Kind::Glasses
             | Kind::History => Area::Table,
         }
@@ -325,6 +331,18 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("Ghosts"),
         keywords: "ghost double reflection bounce",
         name: "ghosts",
+    },
+    Tool {
+        kind: Kind::Definitions,
+        title: n_("Definitions"),
+        keywords: "definitions coating filter table glass substitution template",
+        name: "definitions",
+    },
+    Tool {
+        kind: Kind::ReportOrder,
+        title: n_("Report order"),
+        keywords: "report order sections excel output",
+        name: "report order",
     },
     Tool {
         kind: Kind::Glasses,

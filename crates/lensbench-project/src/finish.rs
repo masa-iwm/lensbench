@@ -128,6 +128,21 @@ pub(crate) fn specs(p: &Project) -> Result<Vec<FinishSpec>> {
     Ok(out)
 }
 
+/// プロジェクトに書いてある仕上げの一覧（要素の面・玉の縁、機構部品の順）。対象や値の確かめはしない。
+/// 名前の無い機構部品は mech1, mech2, …（[`crate::finish_json`] と同じ）
+pub fn list(p: &Project) -> Result<Vec<FinishSpec>> {
+    let mut out = Vec::new();
+    collect(&p.blocks, &mut out)?;
+    for (k, m) in p.mechanics.iter().enumerate() {
+        if m.name.is_empty() {
+            out.extend(mech(&format!("mech{}", k + 1), m));
+        } else {
+            out.extend(mech(&m.name, m));
+        }
+    }
+    Ok(out)
+}
+
 /// 機構部品 m（置いた名前 name）の仕上げ
 pub(crate) fn mech(name: &str, m: &crate::MechPlacement) -> Option<FinishSpec> {
     (m.scatter.is_some() || m.reflectance.is_some()).then(|| FinishSpec {
@@ -168,7 +183,9 @@ fn collect(blocks: &[Block], out: &mut Vec<FinishSpec>) -> Result<()> {
                 if let LensSource::Surfaces { surfaces } = source {
                     inline(surfaces, *reversed, out);
                 }
-                if let Some(e) = edge {
+                if let Some(e) =
+                    (edge.as_ref()).filter(|e| e.reflectance.is_some() || e.scatter.is_some())
+                {
                     out.push(FinishSpec {
                         edge: Some(at(id, 0)),
                         reflect: e.reflectance,

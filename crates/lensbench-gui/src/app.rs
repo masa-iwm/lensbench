@@ -64,8 +64,10 @@ mod calc_panel;
 mod card_head;
 mod compare;
 mod copy_panel;
+mod definitions_ui;
 #[cfg(test)]
 mod doc_reads_tests;
+mod finish_ui;
 mod follow;
 mod glass_ask;
 mod lens_data_ui;
@@ -875,6 +877,8 @@ impl Core {
             Kind::MultiConfig => self.config_ui(ui),
             Kind::Run(k) => self.run_card_ui(ui, id, *k),
             Kind::RunTable(t) => self.run_table_ui(ui, *t),
+            Kind::Definitions => self.definitions_ui(ui),
+            Kind::ReportOrder => self.report_order_ui(ui),
             Kind::Glasses => self.glasses_ui(ui),
             Kind::History => self.history_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),

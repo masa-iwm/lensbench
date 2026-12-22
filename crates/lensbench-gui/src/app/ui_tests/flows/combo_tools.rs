@@ -68,34 +68,44 @@ fn flow_combo_beam_bs_face() {
     assert_eq!(d.app().test_state()["status_error"], false);
 }
 
-/// 仕上げ: 開く → 足す → 対象を「縁」に → 窓は開いたまま、もう 1 つ足す → 1 行目を消す → 閉じる
+/// 表面の仕上げ: ツリーで要素を選んで「＋」から足す → プロパティで縁に替え、反射率を付ける → 選びは付いていく →
+/// もう 1 つ足す → 「…」から消す → 元に戻すと戻る
 #[test]
 fn flow_combo_finishes() {
+    use lensbench_docedit::selection::{FinishAt, Pick};
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
     let fin = |d: &Drive| {
         lensbench_docedit::beam_doc::finishes(d.app().c.d.doc.truth_ref()).expect("finishes")
     };
+    let id = d.app().c.d.doc.view().ids()[1].clone();
     assert!(fin(&d).is_empty());
-    d.figure_more("Surface finishes…");
-    d.press("+ Add a finish");
-    assert_eq!(fin(&d).len(), 1, "[finishes] the row was not added");
-    d.choose("Applies to", 0, "Lens edge");
-    d.expect(
-        "+ Add a finish",
-        "the window closed after choosing in a list",
-    );
-    assert!(fin(&d)[0].edge.is_some(), "[finishes] {:?}", fin(&d));
-    d.press("+ Add a finish");
-    assert_eq!(fin(&d).len(), 2, "[finishes] the second row was not added");
-    // 1 行目の ✖ で消すと、縁の行が消えて面の行が残る
-    d.press_near("✖", "Applies to");
-    assert_eq!(fin(&d).len(), 1, "[finishes] the row was not removed");
-    assert!(fin(&d)[0].face.is_some(), "[finishes] {:?}", fin(&d));
-    d.figure_more("Surface finishes (1)…");
+    d.h.state_mut()
+        .c
+        .msgs
+        .push(Msg::Pick(Pick::Element(id.clone())));
+    d.settle();
+    d.add_thing("Surface finish");
+    let at = |d: &Drive| d.app().c.d.p.sel.pick().clone();
+    assert_eq!(at(&d), Pick::Finish(FinishAt::Face(id.clone(), 0)));
     assert!(
-        !d.shown("+ Add a finish"),
-        "[finishes] the window did not close"
+        !d.shown("Set the reflectance"),
+        "[finishes] optical surface"
     );
+    d.choose("Applies to", 0, "Lens edge");
+    assert_eq!(at(&d), Pick::Finish(FinishAt::Edge(id.clone())));
+    d.press("Set the reflectance");
+    let f = fin(&d);
+    assert_eq!((f.len(), f[0].reflect), (1, Some(0.04)), "[finishes] {f:?}");
+    d.add_thing("Surface finish");
+    assert_eq!(fin(&d).len(), 2, "[finishes] the second was not added");
+    d.press("More for the selected item");
+    d.press("Remove");
+    let f = fin(&d);
+    assert_eq!((f.len(), f[0].reflect), (1, Some(0.04)), "[finishes] {f:?}");
+    assert_eq!(at(&d), Pick::None, "[finishes] still selected");
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert_eq!(fin(&d).len(), 2, "[finishes] undo");
 }
 
 impl Drive {

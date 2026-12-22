@@ -7,13 +7,13 @@ use lensbench_design::glass_sub::RESIST_NAMES;
 
 use lensbench_gui_base::i18n::tr;
 
-/// 欄を描いて g を変える（既定に戻ったら None）。変えたら true
-pub(crate) fn ui(ui: &mut Ui, g: &mut Option<GlassTemplate>, weak: egui::Color32) -> bool {
-    let mut t = g.unwrap_or_default();
+/// 欄を描いて t を変える
+pub(crate) fn ui(ui: &mut Ui, t: &mut GlassTemplate) {
     ui.checkbox(&mut t.enabled, tr("Use the template"))
         .on_hover_text(tr(
             "Used by the glass substitution of the optimization when it sets no candidate filter of its own (GSTD of a .zmx)",
         ));
+    let weak = lensbench_gui_kit::theme::weak_text(ui.visuals());
     ui.add_enabled_ui(t.enabled, |ui| {
         egui::Grid::new(ui.scope_id().with("glass_tpl_max"))
             .num_columns(2)
@@ -50,8 +50,4 @@ pub(crate) fn ui(ui: &mut Ui, g: &mut Option<GlassTemplate>, weak: egui::Color32
             .color(weak),
         );
     });
-    let new = (!t.is_default()).then_some(t);
-    let changed = new != *g;
-    *g = new;
-    changed
 }

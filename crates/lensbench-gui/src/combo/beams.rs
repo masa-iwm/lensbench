@@ -8,7 +8,6 @@ use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
 use super::FigAct;
 
-pub(crate) mod finishes;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields::{check, row};
@@ -264,46 +263,6 @@ pub(crate) fn tour_sample(
             beam("ref_arm", "RR", BeamRole::Reference),
         ],
     )
-}
-
-/// 道具の窓（[`tool_window`]）の開いているかを覚える id（レイアウトのパネルは 1 枚だけなので、パネルによらない）
-fn tool_window_id(key: &str) -> egui::Id {
-    egui::Id::unique(("combo-tool-window", key))
-}
-
-/// 道具の窓（"combo-finishes"）を開く・閉じる
-pub(crate) fn set_tool_window(ctx: &egui::Context, key: &str, open: bool) {
-    ctx.data_mut(|d| d.insert_temp(tool_window_id(key), open));
-}
-
-/// 道具の窓が開いているか
-pub(super) fn tool_window_open(ctx: &egui::Context, key: &str) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(tool_window_id(key)))
-        .unwrap_or(false)
-}
-
-/// 表を開く窓（開いているときだけ描く）。中のクリック（入れ子の一覧を含む）では閉じない。初めは図の右上の below に
-/// 右上の角を置き、動かした後は置いた所に出す
-pub(super) fn tool_window(
-    ctx: &egui::Context,
-    title: &str,
-    key: &str,
-    below: egui::Pos2,
-    width: f32,
-    add: impl FnOnce(&mut Ui),
-) {
-    let mut open = true;
-    egui::Window::new(title)
-        .id(tool_window_id(key).with("win"))
-        .default_pos(egui::pos2((below.x - width).max(0.0), below.y))
-        .open(&mut open)
-        .default_width(width)
-        .resizable(true)
-        .collapsible(false)
-        .show(ctx, add);
-    if !open {
-        set_tool_window(ctx, key, false);
-    }
 }
 
 /// 折り返す面の欄: 折り返しごとに玉の id・面の番号（座標ブレークを除いて往路の番号で 0 から）・前の折り返しから

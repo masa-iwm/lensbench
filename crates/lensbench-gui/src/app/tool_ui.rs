@@ -260,11 +260,8 @@ impl Core {
         self.doc_name_ui(ui);
         self.sysset_doc_ui(ui);
         crate::sysset::section(ui, crate::sysset::Sec::Params, |ui| self.params_ui(ui));
-        if std::mem::take(&mut self.d.p.sys_tables.want) {
-            self.calc(
-                Tag::Coatings,
-                serde_json::json!({ "cmd": "coatings", "table_rows": true }),
-            );
+        if std::mem::take(&mut self.d.p.sys_tables.show) {
+            self.msgs.push(Msg::FocusKind(Kind::Definitions));
         }
         if let Some(p) = self.d.p.sys_tables.waves.want.take() {
             self.calc(Tag::SourceWaves, p);

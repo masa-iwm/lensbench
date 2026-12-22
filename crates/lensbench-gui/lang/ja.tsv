@@ -944,10 +944,7 @@ Out-of-band OD	帯域外の OD
 Without it, reflection is 0 (absorptive)	書かなければ反射 0（吸収）
 Wavelength [nm]	波長 [nm]
 Transmission per wavelength	波長ごとの透過
-Coating name	コーティングの名前
 Coating interfaces	コーティングの境界
-Name of a coating in a coating file (COATING.DAT, etc.), a coating model, a registered coating catalog, or one defined in system settings. Empty keeps an ideal mirror or the split ratio	コーティングファイル（COATING.DAT など）・コーティングモデル・登録されたコーティングのカタログのコーティングの名前、システムのプロパティで定義したコーティングの名前。空なら理想のミラー・分岐比のまま
-Coating (filter) definitions	コーティング（フィルタ）の定義
 No rows	行がありません
 Table (per angle and wavelength)	表（角度・波長ごと）
 Transmission	透過
@@ -1444,8 +1441,6 @@ Air before the first element	最初の要素の前の空気
 Air between the object and the first element (a returning mirror also passes it on the way back)	物体と最初の要素の間の空気（往路を戻るミラーは復路でもここを通る）
 Block (as written)	ブロック（書いたまま）
 Block ({})	ブロック（{}）
-Kept as written in the file (the combination has no fields for it)	ファイルに書いたまま持つ（システムに欄が無い）
-Edit JSON…	JSON を直す…
 Edit the JSON of the block:	ブロックの JSON を直す:
 Not a block (JSON with "type", no branches)	ブロックでない（"type" のある JSON で、分岐は書けない）
 {} surfaces (edit them in the Lens Data table)	{} 面（レンズデータの表で編集）
@@ -2060,20 +2055,12 @@ Gaussian	ガウス
 Reflect and transmit	反射と透過
 Reflect only	反射だけ
 Transmit only	透過だけ
-Finish {}: choose the target	表面の仕上げ {}: 対象を選択してください
-Finish {}: {}	表面の仕上げ {}: {}
 Finishes	表面の仕上げ
-The finishes of this project can't be edited here ({})	このプロジェクトの表面の仕上げはここでは編集できません（{}）
-Scatter and reflectance of surfaces, lens edges and mechanical parts. Only the non-sequential trace and the stray light PST use them	面・レンズの縁・機構部品の散乱と反射率。非順次の追跡と迷光の PST だけが使います
 Reflectance	反射率
 Scatter	散乱
-Remove the finish	表面の仕上げを削除
-Add a finish	表面の仕上げを追加
 Element	要素
 Surface of the element from 0 (a stop or an aperture: the plate outside the opening)	要素の面（0 から。絞り・開口は開口の外の板）
-A surface of the lens from 0 (the edge of that lens)	レンズの面（0 から。そのレンズの縁）
 Reflectance of the opaque surface (the rest is absorbed). On a lens edge it makes the edge opaque (a painted edge)	光を通さない面の反射率（残りは吸収）。レンズの縁に付けると縁は光を通さなくなります（塗った縁）
-The reflection of an optical surface comes from the Fresnel equations with its coating	光学面の反射はコーティング込みの Fresnel の式で決まります
 Fraction of the light that scatters (0 to 1)	散乱する光の割合（0〜1）
 Width of the Gaussian in direction cosine space	方向余弦の空間での Gauss の幅
 BSDF = A / (B + |β − β0|^g) [1/sr]; the scattered fraction follows from the BSDF	BSDF = A / (B + |β − β0|^g) [1/sr]。散乱する割合は BSDF から決まります
@@ -2295,7 +2282,6 @@ Macro solve	マクロのソルブ
 + Make macro solve	+ マクロのソルブにする
 macro {}	マクロ {}
 Memory for analyses	解析のメモリ
-Copy a table coating from the system	システムの表のコーティングを写す
 Copy a TABLE coating of the system (the coating file of a .zmx, or the measured coating tables) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、コーティングの実測表）を定義に写し、ここで編集できるようにする
 Reading the system	システムを読んでいます
 The system has no table coatings	システムに表のコーティングはありません
@@ -2689,10 +2675,7 @@ Choose and order the sections of the system report and the sheets of the Excel w
 Order of the sections of the system report (sheets of the Excel workbook). The order of the document is saved in the project and comes first; documents without one use the app default	システムのレポートの節（Excel のブックのシート）の並び。文書の並びはプロジェクトに保存され、こちらが優先です。並びの無い文書はアプリのデフォルトを使います
 This document	この文書
 App default	アプリのデフォルト
-This document has its own order.	この文書には独自の並びがあります。
 Use the app default	アプリのデフォルトを使う
-Remove the order of this document	この文書の並びを外します
-This document uses the app default.	この文書はアプリのデフォルトを使っています。
 Customize for this document	この文書用に変える
 Reset to the built-in order	同梱の並びに戻す
 Heading (empty: the analysis title)	見出し（空なら解析の名前）
@@ -3122,7 +3105,6 @@ Consecutive elements with the same name form one group (role and shift below, or
 Auto update: rebuild the system on every change	自動で更新: 変えるたびにシステムを更新する
 Update	更新
 Add to the system	システムに追加
-Add an element after the selected one (at the end if nothing is selected), a beam or a light source	選んだ要素の後ろ（選んでいなければ最後）に要素を追加。光束・光源も追加できます
 Display settings	表示の設定
 Element names	要素の名前
 Show in 2D	2D に出すもの
@@ -3179,3 +3161,29 @@ Tilt/decenter	チルト/偏心
 Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt under Placement are mounting errors that the axis does not follow	軸が入る点のまわりにプリズムの形を回し、ずらします。後ろの要素の光軸は、回した形を通る光について行きます。「置き方」の偏心・チルトは取り付けのずれで、軸はついて行きません
 Values per state	状態ごとの値
 Which lens of the .zmx to take, from 1	.zmx の何番目のレンズを使うか（1 から）
+{} edge	{} の縁
+{} already has a finish	{} にはもう仕上げがあります
+{} cannot have a finish	{} には仕上げを付けられません
+Finish on {}	仕上げ: {}
+Surface finish	表面の仕上げ
+Definitions	定義
+Coatings	コーティング
+Files	ファイル
+On	オン
+No coatings are defined	コーティングの定義はありません
+Open the definitions	定義を開く
+Set the reflectance	反射率を指定
+Copy from the system's tables	システムの表から写す
+Two or more coatings are named {}	コーティングの名前 {} が重なっています
+More for the report order	レポートの並びのその他の操作
+Kept as written in the file (there are no fields for it)	ファイルに書いてあるまま持ちます（欄の無いブロックです）
+Only the non-sequential trace and the stray light PST use it	非順次の追跡と迷光の PST だけが使います
+Scatter, or the reflectance of an opaque surface, on the selected surface, element or mechanical part. Only the non-sequential trace and the stray light PST use it	選んだ面・要素・機構部品に、散乱か、光を通さない面の反射率を付けます。非順次の追跡と迷光の PST だけが使います
+There is no surface or part left to put a finish on	仕上げを付けられる面・部品がありません
+Shows the Definitions tab in the table area: coatings (filters), measured coating tables and the glass substitution template	表のエリアのタブ「定義」を出します（コーティング（フィルタ）・コーティングの実測表・ガラス置換テンプレート）
+Add an element after the selected one (at the end if nothing is selected), a beam, a light source or a surface finish	選んだ要素の後ろ（選んでいなければ最後）に要素を追加。光束・光源・表面の仕上げも追加できます
+Name of a coating in a coating file (COATING.DAT, etc.), a coating model, a registered coating catalog, or one defined in the Definitions tab. Empty keeps an ideal mirror or the split ratio	コーティングファイル（COATING.DAT など）・コーティングモデル・登録されたコーティングのカタログのコーティングの名前、タブ「定義」で定義したコーティングの名前。空なら理想のミラー・分岐比のまま
+Coating name	コーティング名
+Write	出力
+This document has its own order. Removes it	この文書には独自の並びがあります。それを外します
+This document uses the app default. Gives it an order of its own	この文書はアプリのデフォルトを使っています。この文書だけの並びを作ります

@@ -114,13 +114,17 @@ pub(super) enum Fwd {
 }
 
 /// 窓の間で写す見え方: 選んだ物（結果のカードと実行の選びは窓ごと。写すときは None）、面の表の今のセル、組合せを変えたら自動で系を作り直すか、
-/// ガラスの一覧の「使う」の行き先の欄（右の設定を描く窓が決める）
+/// ガラスの一覧の「使う」の行き先の欄（右の設定を描く窓が決める）、レポートの並び
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct ViewCopy {
     pub pick: Pick,
     pub cur: Option<(usize, lens_data::Col)>,
     pub auto: bool,
     pub glass_to: Option<crate::glass_edit::Field>,
+    /// レポートの並び（文書のもの）
+    pub report: Option<lensbench_project::report_layout::ReportLayout>,
+    /// レポートの並び（アプリの既定、設定の字のまま）
+    pub report_order: String,
 }
 
 /// 窓の間で写す選びか
@@ -138,6 +142,8 @@ impl ViewCopy {
             cur: c.d.p.ld.cur,
             auto: c.s.auto_build,
             glass_to: c.d.p.glass_to.clone(),
+            report: c.d.p.report.clone(),
+            report_order: c.s.report_order.clone(),
         }
     }
 
@@ -159,6 +165,8 @@ impl ViewCopy {
         c.d.p.ld.cur = self.cur;
         c.s.auto_build = self.auto;
         c.d.p.glass_to.clone_from(&self.glass_to);
+        c.d.p.report.clone_from(&self.report);
+        c.s.report_order.clone_from(&self.report_order);
     }
 }
 
@@ -596,6 +604,8 @@ mod tests {
                 cur: Some((3, lens_data::Col::R)),
                 auto: false,
                 glass_to: None,
+                report: None,
+                report_order: String::new(),
             },
         };
         let j = serde_json::to_value(&v).unwrap();
@@ -662,6 +672,8 @@ mod tests {
             cur: None,
             auto: true,
             glass_to: None,
+            report: None,
+            report_order: String::new(),
         };
         assert!(sync.view_for(4, v.clone()).is_some());
         assert!(sync.view_for(4, v.clone()).is_none());

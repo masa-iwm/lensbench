@@ -732,6 +732,7 @@ fn flow_sysset_coating_tables() {
     };
     let mut d = Drive::new("sysset coating tables", args);
     d.menu(&["Panels", "Settings"]);
+    d.press("Open the definitions");
     d.press("Measured coating tables");
     crate::files::answer_next(Some(table.clone()));
     d.press("+ Add a file…");
@@ -750,8 +751,7 @@ fn flow_sysset_coating_tables() {
     assert!(e.is_none(), "[sysset coating tables] {e:?}");
     let ray_t = v.expect("[sysset coating tables] no value")["surfaces"][1]["ray_t"].to_string();
     assert_eq!(ray_t, "[[0.7,0.2],[0.6,-0.1]]", "[sysset coating tables]");
-    d.menu(&["Panels", "Settings"]);
-    d.press_near("✖", "Measured coating tables (1)");
+    d.press("Remove the file");
     d.settle();
     let doc = d.h.state_mut().c.d.doc.project();
     std::fs::remove_dir_all(&dir).ok();

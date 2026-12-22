@@ -1,12 +1,16 @@
-//! 組合せの光束・面の仕上げの窓が描く文書の読み口と、変えた一覧の文書の操作。
+//! 光束・表面の仕上げの欄が描く文書の読み口と、変えた一覧の文書の操作。
 //! 光束はプロジェクトの `beams`、仕上げは要素の面・玉の縁・機構部品の項目に書いたもの（一覧は
 //! [`lensbench_project::finish_json`] の形で集めた見え方）
 
+use lensbench_core::scatter::ScatterModel;
 use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::finish::FinishSpec;
 use lensbench_project::{Beam, Block, Project};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+
+use crate::i18n::{tr, trf};
+use crate::selection::FinishAt;
 
 /// 要素のブロックの `type`（[`lensbench_project::Block`] の空気・群・検出器のほか）
 pub const ELEMS: [&str; 9] = [
@@ -158,9 +162,25 @@ pub fn on_path<'a>(p: &'a Project, state: Option<&str>, beam: Option<&str>) -> C
 
 /// 文書 p の仕上げの一覧（要素の面・玉の縁・機構部品に書いたものを集めて）。読めない値は誤り
 pub fn finishes(p: &Project) -> Result<Vec<FinishSpec>, String> {
-    let mut v = serde_json::to_value(p).map_err(|e| e.to_string())?;
-    let list = lensbench_project::finish_json::gather(&mut v);
-    serde_json::from_value(Value::Array(list)).map_err(|e| e.to_string())
+    lensbench_project::finish::list(p).map_err(|e| e.to_string())
+}
+
+/// 散乱のモデルの名前
+pub fn scatter_label(m: ScatterModel) -> &'static str {
+    match m {
+        ScatterModel::Lambert => tr("Lambertian"),
+        ScatterModel::Gauss => tr("Gaussian"),
+        ScatterModel::Abg => "ABg",
+    }
+}
+
+/// 仕上げの短い説明（散乱のモデル、無ければ反射率）
+pub fn finish_note(f: &FinishSpec) -> String {
+    match (&f.scatter, f.reflect) {
+        (Some(s), _) => scatter_label(s.model).to_string(),
+        (None, Some(r)) => format!("R {} %", lensbench_core::text::fmt_sig(100.0 * r, 3)),
+        (None, None) => String::new(),
+    }
 }
 
 /// 仕上げを v にする操作（前の仕上げは消し、一覧の項目を要素のブロック・機構部品に書く）と、書いた後の一覧
@@ -177,4 +197,46 @@ pub fn finish_ops(p: &Project, v: &[FinishSpec]) -> Result<(Vec<DocOp>, Vec<Fini
     let q: Project = serde_json::from_value(j).map_err(|e| e.to_string())?;
     let ops = doc_ops::diff(p, &q)?;
     Ok((ops, finishes(&q)?))
+}
+
+/// 仕上げを 1 つ付けられる空いた所: まず prefer、無ければ機構部品・要素の最初の面・玉の縁の順
+pub fn free_finish(p: &Project, prefer: Option<FinishAt>) -> Option<FinishAt> {
+    let list = finishes(p).ok()?;
+    let taken: Vec<FinishAt> = list.iter().filter_map(FinishAt::of).collect();
+    let edge = match &prefer {
+        Some(FinishAt::Face(id, _)) if lens_ids(p).contains(id) => Some(FinishAt::Edge(id.clone())),
+        _ => None,
+    };
+    let mechs = p.mechanics.iter().map(|m| FinishAt::Mech(m.name.clone()));
+    let faces = elem_ids(p).into_iter().map(|id| FinishAt::Face(id, 0));
+    let edges = lens_ids(p).into_iter().map(FinishAt::Edge);
+    (prefer.into_iter().chain(edge).chain(mechs))
+        .chain(faces)
+        .chain(edges)
+        .find(|x| !taken.contains(x))
+}
+
+/// 所 at の仕上げを to にする操作（at が None なら足す、to が None なら消す）。対象に別の仕上げがある・書けない所なら
+/// 理由の誤り
+pub fn put_finish(
+    p: &Project,
+    at: Option<&FinishAt>,
+    to: Option<FinishSpec>,
+) -> Result<Vec<DocOp>, String> {
+    let mut list = finishes(p)?;
+    list.retain(|f| at.is_none() || FinishAt::of(f).as_ref() != at);
+    let want = to.as_ref().and_then(FinishAt::of);
+    if let Some(w) = &want {
+        if list.iter().any(|f| FinishAt::of(f).as_ref() == Some(w)) {
+            return Err(trf("{} already has a finish", &[&w.label()]));
+        }
+    }
+    list.extend(to);
+    let (ops, back) = finish_ops(p, &list)?;
+    match want {
+        Some(w) if !back.iter().any(|f| FinishAt::of(f).as_ref() == Some(&w)) => {
+            Err(trf("{} cannot have a finish", &[&w.label()]))
+        }
+        _ => Ok(ops),
+    }
 }

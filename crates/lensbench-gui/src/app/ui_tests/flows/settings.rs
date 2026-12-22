@@ -85,6 +85,9 @@ fn flow_settings_follow_the_selection() {
 #[test]
 fn flow_system_sections() {
     let mut d = Drive::new("system sections", open(P5));
+    // 欄が区画に収まりきると視野の見出しまで送れないので、低い窓で
+    d.h.set_size(egui::vec2(super::SIZE.x, 800.0));
+    d.settle();
     assert_eq!(d.app().c.settings_shown(), Shown::System);
     let find = |d: &Drive, l: &str| d.rects(&named(l, None));
     let first = find(&d, "Go to Aperture and stop")[0];

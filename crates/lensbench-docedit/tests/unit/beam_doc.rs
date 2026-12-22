@@ -141,3 +141,48 @@ fn renaming_a_beam_follows_its_references() {
     // 消して別のを足した（同じ場所が前からある名前）は追わない
     assert_eq!(f(&["x", "y"], &["y", "w"], "x"), None);
 }
+
+/// 仕上げを 1 つずつ足す・替える・消す: 空いた所を選び、使っている所・要素に無い面は断る
+#[test]
+fn put_finish_changes_one_finish() {
+    use lensbench_docedit::beam_doc::{finish_note, free_finish, put_finish};
+    use lensbench_docedit::selection::{FinishAt, Names, Pick, Selection};
+    let mut p: lensbench_project::Project = serde_json::from_value(serde_json::json!({
+        "name": "t", "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 1.0},
+        "blocks": [
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 50.0, "semi": 5.0, "t": 2.0, "medium": "N-BK7"},
+                {"radius": -50.0, "semi": 5.0}]}},
+            {"type": "air", "t": 5.0},
+            {"type": "mirror", "id": "M1"}],
+    }))
+    .unwrap();
+    let of = |at: &FinishAt| {
+        let mut f = FinishSpec {
+            scatter: Some(lensbench_core::scatter::Scatter::lambert(0.01)),
+            ..Default::default()
+        };
+        at.put(&mut f);
+        f
+    };
+    let (face, edge) = (FinishAt::Face("L1".into(), 0), FinishAt::Edge("L1".into()));
+    assert_eq!(free_finish(&p, None), Some(face.clone()));
+    p = apply(&p, &put_finish(&p, None, Some(of(&face))).unwrap()).unwrap();
+    assert_eq!(finish_note(&finishes(&p).unwrap()[0]), "Lambertian");
+    // 使っている所は選ばない・断る。同じ玉なら縁に
+    assert_eq!(free_finish(&p, Some(face.clone())), Some(edge.clone()));
+    assert!(put_finish(&p, None, Some(of(&face))).is_err());
+    let far = FinishAt::Face("L1".into(), 5);
+    assert!(put_finish(&p, Some(&face), Some(of(&far))).is_err());
+    // 対象を替えると、選びも付いていく
+    let mut s = Selection::default();
+    s.choose(Pick::Finish(face.clone()));
+    let old = Names::of(&p);
+    let q = apply(&p, &put_finish(&p, Some(&face), Some(of(&edge))).unwrap()).unwrap();
+    s.follow(&old, &Names::of(&q));
+    assert_eq!(s.pick(), &Pick::Finish(edge.clone()));
+    let gone = apply(&q, &put_finish(&q, Some(&edge), None).unwrap()).unwrap();
+    assert!(finishes(&gone).unwrap().is_empty());
+    assert!(s.resolve(&[], &Names::of(&gone)));
+    assert_eq!(s.pick(), &Pick::None);
+}

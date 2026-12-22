@@ -12,7 +12,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 pub(crate) mod form;
-mod glass_tpl;
+pub(crate) mod glass_tpl;
 mod macros;
 mod sensor_ref;
 /// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-docedit）
@@ -707,50 +707,9 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
         if v != c.sys().glass_catalogs {
             c.sys_mut().glass_catalogs = v;
         }
-        // 膜（フィルタ）の定義（プロジェクトの coatings）
-        let head = if c.sys().coatings.is_empty() {
-            tr("Coating (filter) definitions").to_string()
-        } else {
-            format!(
-                "{} ({})",
-                tr("Coating (filter) definitions"),
-                c.sys().coatings.len()
-            )
-        };
-        // 通し確認では開いて見せる（[`crate::coat_defs::focus`]）
-        let focus = crate::coat_defs::take_focus(ui.ctx());
-        let r = egui::CollapsingHeader::new(RichText::new(head).strong())
-            .id_salt(id.with("coat_defs"))
-            .open(focus.then_some(true))
-            .show(ui, |ui| {
-                crate::coat_defs::ui(ui, &mut c.sys_mut().coatings, tables);
-            });
-        if focus {
-            r.header_response.scroll_to_me(Some(egui::Align::Min));
+        if definitions_link(ui, c) {
+            tables.show = true;
         }
-        let mut v = c.sys().coating_tables.clone();
-        coating_tables_ui(ui, &mut v, id, weak, tables);
-        if v != c.sys().coating_tables {
-            c.sys_mut().coating_tables = v;
-        }
-        // ガラス置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
-        let head = if c.sys().glass_template.enabled {
-            tr("Glass substitution template (on)").to_string()
-        } else {
-            tr("Glass substitution template").to_string()
-        };
-        egui::CollapsingHeader::new(RichText::new(head).strong())
-            .id_salt(id.with("glass_tpl"))
-            .show(ui, |ui| {
-                // 既定のテンプレートは書かない（無いのと同じ）
-                let mut g =
-                    (!c.sys().glass_template.is_default()).then_some(c.sys().glass_template);
-                glass_tpl::ui(ui, &mut g, weak);
-                let g = g.unwrap_or_default();
-                if g != c.sys().glass_template {
-                    c.sys_mut().glass_template = g;
-                }
-            });
     });
     let mut det = c.detector().cloned();
     detector_ui(ui, &mut det, c.detector_blocked(), id);
@@ -794,63 +753,32 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     });
 }
 
-/// 膜の実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す
-fn coating_tables_ui(
-    ui: &mut Ui,
-    s: &mut Vec<String>,
-    id: egui::Id,
-    weak: Color32,
-    tables: &mut SysTables,
-) {
-    let before = s.len();
-    let head = match s.len() {
-        0 => tr("Measured coating tables").to_string(),
-        n => format!("{} ({n})", tr("Measured coating tables")),
-    };
-    egui::CollapsingHeader::new(RichText::new(head).strong())
-        .id_salt(id.with("coat_tables"))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(tr(
-                    "Coating tables and models (LBCT, LBCM) with amplitudes and phases per angle and wavelength, used by polarization traces. Later files win",
-                ))
-                .small()
-                .color(weak),
-            );
-            let mut drop = None;
-            for (k, p) in s.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if ui
-                        .small_button("✖")
-                        .on_hover_text(tr("Remove the file"))
-                        .clicked()
-                    {
-                        drop = Some(k);
-                    }
-                    ui.label(p);
-                });
+/// コーティング・実測表・ガラス置換のテンプレート（タブ「定義」で直す）の数と、タブを開くボタン。押したら true
+fn definitions_link(ui: &mut Ui, c: &SysWin) -> bool {
+    let sys = c.sys();
+    ui.horizontal_wrapped(|ui| {
+        let mut has = Vec::new();
+        for (n, name) in [
+            (sys.coatings.len(), tr("Coatings")),
+            (sys.coating_tables.len(), tr("Measured coating tables")),
+        ] {
+            if n > 0 {
+                has.push(format!("{name} {n}"));
             }
-            if let Some(k) = drop {
-                s.remove(k);
-            }
-            let start = ui.button(tr("+ Add a file…")).clicked();
-            if let Some(p) = crate::files::open("sysset-coat-table", start, || {
-                crate::files::FileDialog::new().add_filter(
-                    tr("Coating table or model"),
-                    &["lbct", "ctab", "lbcm", "lbcb"],
-                )
-            }) {
-                let p = p.display().to_string();
-                if !s.contains(&p) {
-                    s.push(p);
-                }
-            }
-        });
-    // 「システムの表のコーティングを写す」の一覧を開いていれば、変わった表で読み直す
-    if s.len() != before && tables.open {
-        tables.want = true;
-        tables.list = None;
-    }
+        }
+        if sys.glass_template.enabled {
+            has.push(tr("Glass substitution template (on)").to_string());
+        }
+        if !has.is_empty() {
+            ui.label(has.join(" · "));
+        }
+        ui.button(tr("Open the definitions"))
+            .on_hover_text(tr(
+                "Shows the Definitions tab in the table area: coatings (filters), measured coating tables and the glass substitution template",
+            ))
+            .clicked()
+    })
+    .inner
 }
 
 /// ガラスカタログ: 前ほど優先。ガラスのフォルダの AGF から足す・外す・順を変える

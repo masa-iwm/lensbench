@@ -39,7 +39,7 @@ pub(super) fn split_fields(ui: &mut Ui, p: &mut Block, k: usize, coats: &[String
     if p.splitter_source().is_some() {
         detach_row(
             ui,
-            ("bs", k),
+            ("bs", p.id().to_string()),
             tr("The contents come from the catalog item"),
             tr("Copy the catalog item's form, size, glass, split and coatings into this element so they can be edited (the system does not change)"),
             || p.detach_splitter(),

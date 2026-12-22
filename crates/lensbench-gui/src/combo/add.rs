@@ -13,6 +13,8 @@ pub(crate) enum Add {
     File(ElemKind),
     Beam,
     Source,
+    /// 表面の仕上げ
+    Finish,
 }
 
 /// 一覧。選んだら欄を閉じて返す
@@ -55,6 +57,15 @@ pub(crate) fn menu(ui: &mut Ui) -> Option<Add> {
     }
     if ui.button(tr("Light source")).clicked() {
         out = Some(Add::Source);
+    }
+    if ui
+        .button(tr("Surface finish"))
+        .on_hover_text(tr(
+            "Scatter, or the reflectance of an opaque surface, on the selected surface, element or mechanical part. Only the non-sequential trace and the stray light PST use it",
+        ))
+        .clicked()
+    {
+        out = Some(Add::Finish);
     }
     if out.is_some() {
         ui.close();

@@ -456,7 +456,7 @@ impl App {
             Msg::WriteZmx => self.c.write_zmx(),
             Msg::Report => self.c.write_report(false),
             Msg::ReportExcel => self.c.write_report(true),
-            Msg::ReportOrder => self.c.open_report_layout(),
+            Msg::ReportOrder => self.update_state(Msg::FocusKind(Kind::ReportOrder)),
             Msg::Drawing => self.c.write_drawings(),
             Msg::Save(as_new) => self.c.save(as_new),
             // 1 枚だけのパネルは、あれば表に出す

@@ -13,8 +13,6 @@ pub(super) struct Doc {
     pub(super) lay: Layout,
     /// パネルの状態のうち文書に付く物（面の表・最適化など）
     pub(super) p: DocPanels,
-    /// 系のまとめの並びの窓（開いていれば）
-    pub(super) report_dlg: Option<report_ui::ReportDlg>,
     /// 答えを待っている「はい・いいえ」の確かめ（[`Core::ask`]）
     pub(super) ask: Option<ask::Ask>,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
@@ -128,7 +126,6 @@ impl Doc {
             kept: None,
             lay,
             p: Default::default(),
-            report_dlg: None,
             ask: None,
             missing_glass: None,
             ses,

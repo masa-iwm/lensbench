@@ -22,7 +22,7 @@ impl Core {
         r.response
             .accessible_name(tr("Add to the system"))
             .on_hover_text(tr(
-                "Add an element after the selected one (at the end if nothing is selected), a beam or a light source",
+                "Add an element after the selected one (at the end if nothing is selected), a beam, a light source or a surface finish",
             ));
         if let Some(a) = r.inner.flatten() {
             self.add_thing(a);
@@ -35,6 +35,7 @@ impl Core {
             Add::File(k) => self.add_file(k, true),
             Add::Beam => self.add_beam(),
             Add::Source => self.add_source(),
+            Add::Finish => self.add_finish(),
         }
     }
 

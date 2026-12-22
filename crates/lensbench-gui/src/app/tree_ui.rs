@@ -332,7 +332,7 @@ impl Core {
                 let del = ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
                 return rev.or(to.then_some(Do::Swap(k))).or(del);
             }
-            What::Beam(_) | What::Source(_) => {
+            What::Beam(_) | What::Source(_) | What::Finish(_) => {
                 return ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
             }
             _ => return None,
@@ -521,6 +521,7 @@ impl Core {
                 What::Mech(m) => self.edit_mech(m, |_| false),
                 What::Beam(b) => self.remove_beam(b),
                 What::Source(s) => self.remove_source(s),
+                What::Finish(at) => self.remove_finish(at),
                 _ => {}
             },
             (Do::Save(_), Some(at)) => self.msgs.push(Msg::Combo(combo::Act::SaveToCatalog(at))),
@@ -563,7 +564,9 @@ impl Core {
             Some(Act::System) => {
                 self.msgs.push(Msg::SystemSettings);
             }
-            Some(Act::Pick(p @ (Pick::Beam(_) | Pick::Source(_)))) => self.msgs.push(Msg::Pick(p)),
+            Some(Act::Pick(p @ (Pick::Beam(_) | Pick::Source(_) | Pick::Finish(_)))) => {
+                self.msgs.push(Msg::Pick(p))
+            }
             Some(Act::Pick(p)) => self.choose(p),
             Some(Act::Mech(m)) => self.choose_mech(&m),
             Some(Act::State(s)) if !n.current(self.d.doc.gui_view()) => {
@@ -604,7 +607,7 @@ fn drop_mark(ui: &Ui, r: egui::Rect, line: bool) {
 fn has_menu(n: &Node) -> bool {
     match n.what {
         What::Element(_) | What::Mech(_) => n.on_path,
-        What::Beam(_) | What::Source(_) => true,
+        What::Beam(_) | What::Source(_) | What::Finish(_) => true,
         _ => false,
     }
 }
@@ -615,6 +618,7 @@ fn row_name(n: &Node) -> String {
         What::State(_) => trf("State {}", &[&n.name]),
         What::Beam(b) => trf("Beam {}", &[b]),
         What::Source(s) => trf("Light source {}", &[s]),
+        What::Finish(at) => trf("Finish on {}", &[&at.label()]),
         _ if n.note.is_empty() => n.name.clone(),
         _ => format!("{} — {}", n.name, n.note),
     }

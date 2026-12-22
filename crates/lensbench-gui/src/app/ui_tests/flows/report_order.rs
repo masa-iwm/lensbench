@@ -1,9 +1,9 @@
-//! レポートの並びの窓: 文書の並びを作る → 解析を足して上へ動かす → エクスポート → 保存したプロジェクトの `design.report`
+//! レポートの並びのタブ: 文書の並びを作る → 解析を足して上へ動かす → エクスポート → 保存したプロジェクトの `design.report`
 
 use super::*;
 use lensbench_project::report_layout::ReportItem;
 
-/// 並びの窓を開く → この文書用に変える → 光線収差の図を足して 1 つ上へ → エクスポートと保存に同じ並び
+/// 並びのタブを開く → この文書用に変える → 光線収差の図を足して 1 つ上へ → エクスポートと保存に同じ並び
 #[test]
 fn flow_report_order() {
     let mut d = Drive::quiet(
@@ -16,7 +16,7 @@ fn flow_report_order() {
     d.press("Add a section");
     d.press("Analysis");
     d.press("Ray fan");
-    d.expect("Report order", "the window closed after adding");
+    d.expect("Report order", "the tab closed after adding");
     let l = d.app().c.d.p.report.clone().unwrap();
     assert_eq!(l.items.len(), base.items.len() + 1, "[add] {l:?}");
     assert_eq!(l.items.last(), Some(&ReportItem::analysis("ray-fan")));
@@ -34,7 +34,8 @@ fn flow_report_order() {
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("order.json");
     crate::files::answer_next(Some(out.clone()));
-    // レイアウトのパネルにも「エクスポート…」があるので、後に描く窓の方
+    d.press("More for the report order");
+    // ほかのパネルにも「エクスポート…」があるので、後に描くメニューの方
     let r = *d
         .rects(&named("Export…", None))
         .last()
@@ -43,9 +44,6 @@ fn flow_report_order() {
     let text = std::fs::read_to_string(&out).unwrap_or_else(|e| panic!("[export] {e}"));
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(super::super::report_ui::parse(&v).unwrap(), l, "[export]");
-    // 窓を閉じてから保存する（窓がファイルのメニューの下の項目にかぶる）
-    d.h.state_mut().c.d.report_dlg = None;
-    d.settle();
     let saved = dir.join("saved.json");
     crate::files::answer_next(Some(saved.clone()));
     d.menu(&["File", "Save As… (Ctrl+Shift+S)"]);

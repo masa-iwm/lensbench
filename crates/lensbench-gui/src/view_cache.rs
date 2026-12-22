@@ -12,8 +12,6 @@ use lensbench_docedit::doc_view::DocView;
 pub(crate) struct ViewCache {
     /// 行と、作ったときの版
     view: std::cell::RefCell<Option<(u64, std::rc::Rc<DocView>)>>,
-    /// 仕上げの一覧と選べる対象（[`ViewCache::finishes`]）
-    finishes: std::cell::RefCell<Option<std::rc::Rc<crate::combo::beams::finishes::FinishView>>>,
     /// 構造の木の行（[`ViewCache::tree`]）
     tree: std::cell::RefCell<Option<std::rc::Rc<lensbench_docedit::tree::Tree>>>,
     /// 組合せの版（[`ViewCache::set_rev`]）
@@ -64,19 +62,6 @@ impl ViewCache {
         *self.view.borrow_mut() = Some((rev, std::rc::Rc::new(x)));
     }
 
-    /// 文書 p の仕上げの一覧と選べる対象（「仕上げ」の窓が毎画面読む。版が進むまで作り直さない）
-    pub(crate) fn finishes(
-        &self,
-        p: &lensbench_project::Project,
-    ) -> std::rc::Rc<crate::combo::beams::finishes::FinishView> {
-        self.finishes
-            .borrow_mut()
-            .get_or_insert_with(|| {
-                std::rc::Rc::new(crate::combo::beams::finishes::FinishView::build(p))
-            })
-            .clone()
-    }
-
     /// 文書 p と見え方 v の構造の木（左の区画が毎画面読む。版が進むまで作り直さない）
     pub(crate) fn tree(
         &self,
@@ -96,7 +81,6 @@ impl ViewCache {
     pub(crate) fn set_rev(&self, rev: u64) {
         if self.rev.replace(rev) != rev {
             self.view.borrow_mut().take();
-            self.finishes.borrow_mut().take();
             self.tree.borrow_mut().take();
         }
     }

@@ -4,7 +4,10 @@
 //! 消えた物は [`Selection::resolve`] で外れる。画面の側は描く前に番号へ直して読み（[`Selection::elem_index`] ほか）、
 //! 選び直したら番号から書き戻す（[`Selection::set_elem_index`] ほか）だけで、選択そのものは持たない
 
+use lensbench_project::finish::FinishSpec;
 use serde::{Deserialize, Serialize};
+
+use crate::i18n::trf;
 
 /// 選んだ物（要素・群・先頭の絞り・寸法・光束・光源のどれか 1 つ）
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,10 +27,59 @@ pub enum Pick {
     Beam(String),
     /// 光源（プロジェクトの `sources` の id）
     Source(String),
+    /// 表面の仕上げ（付けた所）
+    Finish(FinishAt),
     /// 結果のボードのカード（画面のカードの番号。開いている間だけの番号）
     Card(u64),
     /// 今の種類の実行（右の設定に実行の設定を出す）
     Run,
+}
+
+/// 表面の仕上げを付けた所（1 つの所に仕上げは 1 つ）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishAt {
+    /// 要素（id）の面（座標ブレークを除いて 0 から）
+    Face(String, usize),
+    /// 玉（id）の縁
+    Edge(String),
+    /// 機構部品（名前）
+    Mech(String),
+}
+
+impl FinishAt {
+    /// 仕上げ f の付いた所（対象が無ければ None）
+    pub fn of(f: &FinishSpec) -> Option<FinishAt> {
+        let face = (f.face.as_ref()).map(|b| FinishAt::Face(b.block.clone(), b.surface));
+        face.or_else(|| f.edge.as_ref().map(|b| FinishAt::Edge(b.block.clone())))
+            .or_else(|| f.mech.clone().map(FinishAt::Mech))
+    }
+
+    /// 仕上げ f の対象をここにする
+    pub fn put(&self, f: &mut FinishSpec) {
+        let at = |block: &str, surface| lensbench_project::edit_ops::BlockFace {
+            block: block.to_string(),
+            surface,
+            coordbrk: false,
+            back: false,
+            pass: 0,
+        };
+        (f.face, f.edge, f.mech) = (None, None, None);
+        match self {
+            FinishAt::Face(id, k) => f.face = Some(at(id, *k)),
+            FinishAt::Edge(id) => f.edge = Some(at(id, 0)),
+            FinishAt::Mech(n) => f.mech = Some(n.clone()),
+        }
+    }
+
+    /// 画面に出す名前
+    pub fn label(&self) -> String {
+        match self {
+            FinishAt::Face(id, k) => trf("{} surface {}", &[id, k]),
+            FinishAt::Edge(id) => trf("{} edge", &[id]),
+            FinishAt::Mech(n) => n.clone(),
+        }
+    }
 }
 
 /// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
@@ -41,6 +93,8 @@ pub struct Names {
     pub beams: Vec<String>,
     /// 光源の id
     pub sources: Vec<String>,
+    /// 表面の仕上げの付いた所
+    pub finishes: Vec<FinishAt>,
 }
 
 impl Names {
@@ -70,8 +124,15 @@ impl Names {
             mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
             beams: p.beams.iter().map(|b| b.name.clone()).collect(),
             sources: p.sources.iter().map(|s| s.id.clone()).collect(),
+            finishes: finishes_at(p),
         }
     }
+}
+
+/// 文書 p の仕上げの付いた所（読めない値があれば空）
+fn finishes_at(p: &lensbench_project::Project) -> Vec<FinishAt> {
+    let list = crate::beam_doc::finishes(p).unwrap_or_default();
+    list.iter().filter_map(FinishAt::of).collect()
 }
 
 /// 寸法の場所
@@ -245,7 +306,9 @@ impl Selection {
                     });
                 face.or(mech).map_or(Place::End, after)
             }
-            Pick::Beam(_) | Pick::Source(_) | Pick::Card(_) | Pick::Run => Place::End,
+            Pick::Beam(_) | Pick::Source(_) | Pick::Finish(_) | Pick::Card(_) | Pick::Run => {
+                Place::End
+            }
         }
     }
 
@@ -358,6 +421,7 @@ impl Selection {
         let to = match &self.pick {
             Pick::Beam(n) => follow_name(&old.beams, &new.beams, n).map(Pick::Beam),
             Pick::Source(n) => follow_name(&old.sources, &new.sources, n).map(Pick::Source),
+            Pick::Finish(at) => follow_finish(&old.finishes, &new.finishes, at).map(Pick::Finish),
             _ => return,
         };
         if let Some(p) = to.filter(|p| *p != self.pick) {
@@ -376,6 +440,7 @@ impl Selection {
             Pick::Group(id) => !names.groups.contains(id),
             Pick::Beam(n) => !names.beams.contains(n),
             Pick::Source(n) => !names.sources.contains(n),
+            Pick::Finish(at) => !names.finishes.contains(at),
             _ => false,
         };
         if pick_gone {
@@ -394,6 +459,18 @@ impl Selection {
         }
         gone
     }
+}
+
+/// 仕上げの付いた所が old から new に変わった後の、at の仕上げの所。残っていれば同じ所、数が同じで前に無かった所が
+/// 1 つだけならそこ（対象を選び直した・付いている物の名前を変えた）、どちらでもなければ None。並びは文書の順なので、
+/// 対象を選び直すと場所も変わる（[`crate::beam_doc::follow_name`] のように場所では探せない）
+fn follow_finish(old: &[FinishAt], new: &[FinishAt], at: &FinishAt) -> Option<FinishAt> {
+    if new.contains(at) {
+        return Some(at.clone());
+    }
+    let mut fresh = new.iter().filter(|x| !old.contains(x));
+    let to = fresh.next().filter(|_| old.len() == new.len())?;
+    fresh.next().is_none().then(|| to.clone())
 }
 
 /// 系の面の番号 j の面（要素の中なら要素の id と何枚目か）
