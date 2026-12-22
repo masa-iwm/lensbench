@@ -83,8 +83,10 @@ pub(super) enum Msg {
     LensData(lens_data::Act),
     /// 解析のパネルを今の設定で計算する
     Analyze(u64),
-    /// 結果のボードの比べる相手（開いているほかの文書。None は比べない）
-    SetCompare(Option<u64>),
+    /// 結果のボードの比べる相手（開いているほかの文書か控え。None は比べない）
+    SetCompare(Option<lensbench_docedit::board::Compare>),
+    /// 結果のボードの組・控え・レポートとの行き来（[`super::board_sets`]）
+    Board(super::board_sets::BoardCmd),
     /// 見るパラメータを足す・外す、値を変える（システムのパネル）
     AddParam(String),
     RemoveParam(usize),
@@ -535,6 +537,7 @@ impl App {
                 }
             }
             Msg::SetCompare(o) => self.set_compare(o),
+            Msg::Board(b) => self.board_cmd(b),
             Msg::AddParam(p) => self.c.call(Tag::Get, Call::Get(GetReq::One(p))),
             Msg::RemoveParam(i) => {
                 if i < self.c.d.ses.params.len() {

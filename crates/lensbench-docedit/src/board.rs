@@ -5,6 +5,7 @@
 //! 留めたカードだけ自分の値を持つ（[`crate::conditions`]）。ボードは文書の `gui.board` に、組はアプリの設定に入る
 
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
+use lensbench_project::{BeamRole, Project};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -185,15 +186,66 @@ const BUILTIN: [(&str, &[&str]); 4] = [
     ),
 ];
 
+/// 最初から持つ組の名前（訳す前の英語、[`builtin_sets`] の順）
+pub fn builtin_names() -> [&'static str; BUILTIN.len()] {
+    BUILTIN.map(|b| b.0)
+}
+
 /// 最初から持つ組（結像・アフォーカル・干渉計・照明）。名前は訳す前の英語
 pub fn builtin_sets() -> Vec<BoardSet> {
-    BUILTIN
-        .iter()
-        .map(|(name, cards)| BoardSet {
-            name: name.to_string(),
-            cards: cards.iter().map(|c| Card::new(*c)).collect(),
-        })
-        .collect()
+    (0..BUILTIN.len()).map(builtin).collect()
+}
+
+/// 最初から持つ組 k 番（[`BUILTIN`] の順）
+fn builtin(k: usize) -> BoardSet {
+    let (name, cards) = BUILTIN[k];
+    BoardSet {
+        name: name.to_string(),
+        cards: cards.iter().map(|c| Card::new(*c)).collect(),
+    }
+}
+
+/// 文書 p の系の種類に合う最初の組: 参照光の光束があれば干渉計（干渉のカードには試料と参照の光束の名前を入れる）、
+/// 像空間がアフォーカルならアフォーカル、ほかは結像。照明は文書からは決まらないので選ばない
+pub fn fitting_set(p: &Project) -> BoardSet {
+    let beam = |r: BeamRole| p.beams.iter().find(|b| b.role == Some(r));
+    if let Some(reference) = beam(BeamRole::Reference) {
+        let mut s = builtin(2);
+        if let Some(sample) = beam(BeamRole::Sample) {
+            for c in s
+                .cards
+                .iter_mut()
+                .filter(|c| c.analysis.name == INTERFERENCE)
+            {
+                for (k, b) in ARMS.into_iter().zip([sample, reference]) {
+                    c.analysis.params.insert(k.into(), b.name.clone().into());
+                }
+            }
+        }
+        return s;
+    }
+    builtin(if p.afocal { 1 } else { 0 })
+}
+
+/// 2 つの光束の干渉縞の解析
+pub const INTERFERENCE: &str = "interference";
+/// 干渉の 2 つの光束の引数
+pub const ARMS: [&str; 2] = ["beam1", "beam2"];
+
+/// カードが最初から持つ組のまま（[`fitting_set`] が入れた光束の名前のほか、設定・大きさ・並びを変えていない）か。
+/// 文書を開いたとき、自分で並べたボードは替えず、組のままのボードだけを系の種類に合わせるのに使う
+pub fn is_builtin(cards: &[Card]) -> bool {
+    let plain = |c: &Card| {
+        let mut c = c.clone();
+        if c.analysis.name == INTERFERENCE {
+            for k in ARMS {
+                c.analysis.params.remove(k);
+            }
+        }
+        c
+    };
+    let cards: Vec<Card> = cards.iter().map(plain).collect();
+    builtin_sets().iter().any(|s| s.cards == cards)
 }
 
 /// オブジェクト o の知らないキー（allowed の外）があれば誤り
@@ -356,15 +408,38 @@ impl Board {
         self.cards = s.cards.clone();
     }
 
-    /// カードを系のまとめの並びの解析の項目に（帯の値 band を帯に従うカードに入れる）。要約・面の表などは
-    /// [`ReportLayout::with_analyses`] と同じ既定の並び。takes_sel は、その名前の解析が帯で視野・波長を選ぶか
-    pub fn report_layout(&self, band: Conds, takes_sel: impl Fn(&str) -> bool) -> ReportLayout {
-        let mut l = ReportLayout::with_analyses(&[]).without_analyses();
-        l.items.extend(
-            self.cards
-                .iter()
-                .map(|c| ReportItem::Analysis(c.report_item(band, takes_sel(&c.analysis.name)))),
-        );
+    /// カードを系のまとめの並びの解析の項目に（帯の値 band を帯に従うカードに入れる）。並び base の解析の項目をカードに
+    /// 替え、ほかの項目（要約・面の表など）はそのまま残す（カードは base の最初の解析の所、無ければ最後に）。base に同じ
+    /// 設定の解析があれば、その題を使う。takes_sel は、その名前の解析が帯で視野・波長を選ぶか
+    pub fn report_layout(
+        &self,
+        base: &ReportLayout,
+        band: Conds,
+        takes_sel: impl Fn(&str) -> bool,
+    ) -> ReportLayout {
+        let old: Vec<&AnalysisItem> = base
+            .items
+            .iter()
+            .filter_map(|x| match x {
+                ReportItem::Analysis(a) => Some(a),
+                _ => None,
+            })
+            .collect();
+        let at = base
+            .items
+            .iter()
+            .position(|x| matches!(x, ReportItem::Analysis(_)))
+            .unwrap_or(base.items.len());
+        let cards = self.cards.iter().map(|c| {
+            let mut a = c.report_item(band, takes_sel(&c.analysis.name));
+            let same = |o: &&&AnalysisItem| o.name == a.name && o.params == a.params;
+            if let Some(o) = old.iter().find(same) {
+                a.title.clone_from(&o.title);
+            }
+            ReportItem::Analysis(a)
+        });
+        let mut l = base.clone().without_analyses();
+        l.items.splice(at..at, cards);
         l
     }
 
@@ -393,6 +468,21 @@ impl BoardSet {
             .to_string();
         let cards = cards_of(v.get("cards"), &format!("board set {name}"))?;
         Ok(BoardSet { name, cards })
+    }
+
+    /// 組を sets に足す（同じ名前の組は置き換える。位置はそのまま）。名前の無い組・カードの無い組は誤り
+    pub fn save_in(self, sets: &mut Vec<BoardSet>) -> Result<(), String> {
+        if self.name.is_empty() {
+            return Err("a board set needs a name".into());
+        }
+        if self.cards.is_empty() {
+            return Err("a board set needs a card".into());
+        }
+        match sets.iter_mut().find(|x| x.name == self.name) {
+            Some(x) => *x = self,
+            None => sets.push(self),
+        }
+        Ok(())
     }
 }
 

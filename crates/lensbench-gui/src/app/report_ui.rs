@@ -24,7 +24,7 @@ pub(super) struct ReportDlg {
 }
 
 /// 同梱の並び
-fn builtin() -> ReportLayout {
+pub(super) fn builtin() -> ReportLayout {
     ReportLayout::with_analyses(&[])
 }
 

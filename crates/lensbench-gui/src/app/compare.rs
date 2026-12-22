@@ -1,6 +1,7 @@
-//! 比べる相手（結果のボード全体で 1 つ）: 開いているほかの文書を選ぶと、どの解析も同じ引数でその文書でも計算し、図に重ねる
+//! 比べる相手（結果のボード全体で 1 つ）: 開いているほかの文書か、この文書の控えを選ぶと、どの解析も同じ引数でその文書でも計算し、図に重ねる
 //! （[`lensbench_analysis::figure::Figure::overlay`]）。相手の文書の順番待ちで回し、返事はパネルを持つ文書へ渡す
 
+use super::board_sets::BoardCmd;
 use super::*;
 use crate::worker::Answer;
 use lensbench_docedit::board::Compare;
@@ -119,39 +120,78 @@ impl Core {
             .collect()
     }
 
-    /// 今の文書のボードが比べている、開いているほかの文書
+    /// 今の文書のボードが比べている、開いているほかの文書（控えなら、控えを計算する裏の文書。[`super::kept`]）
     pub(super) fn compare_doc(&self) -> Option<u64> {
-        match self.d.p.board.compare {
-            Some(Compare::Doc(o)) if o != self.d.id && self.doc_by_id(o).is_some() => Some(o),
-            _ => None,
+        match &self.d.p.board.compare {
+            Some(Compare::Doc(o)) => {
+                Some(*o).filter(|&o| o != self.d.id && self.doc_by_id(o).is_some())
+            }
+            Some(Compare::Keep(n)) => self.kept_doc(n),
+            None => None,
         }
     }
 
-    /// 比べる相手の選び（ほかの文書が開いているときだけ）
+    /// 比べる相手の選び: なし・開いているほかの文書・この文書の控え。今の文書を控えに残す・控えを消すのもここから
     pub(super) fn compare_ui(&mut self, ui: &mut Ui, salt: u64) {
         let choices = self.compare_choices();
-        if choices.is_empty() {
+        let board = &self.d.p.board;
+        let can_keep = !self.d.doc.view().is_empty();
+        if choices.is_empty() && board.keeps.is_empty() && !can_keep {
             return;
         }
-        let now = self.compare_doc();
-        let mut sel = now;
-        let name = now
-            .and_then(|o| choices.iter().find(|c| c.0 == o))
-            .map_or_else(|| tr("None").to_string(), |c| c.1.clone());
+        let now = board.compare.clone();
+        let mut sel = now.clone();
+        let name = match &now {
+            Some(Compare::Doc(o)) => choices.iter().find(|c| c.0 == *o).map(|c| c.1.clone()),
+            Some(Compare::Keep(n)) => Some(n.clone()),
+            None => None,
+        }
+        .unwrap_or_else(|| tr("None").to_string());
+        let mut cmd = None;
         egui::ComboBox::from_id_salt(("compare", salt))
             .selected_text(trf("Compare: {}", &[&name]))
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut sel, None, tr("None"));
                 for (o, n) in &choices {
-                    ui.selectable_value(&mut sel, Some(*o), n);
+                    ui.selectable_value(&mut sel, Some(Compare::Doc(*o)), n);
+                }
+                if !board.keeps.is_empty() {
+                    ui.separator();
+                    ui.weak(tr("Kept systems"));
+                }
+                for k in &board.keeps {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut sel, Some(Compare::Keep(k.name.clone())), &k.name);
+                        if ui
+                            .small_button("✖")
+                            .on_hover_text(tr("Delete"))
+                            .accessible_name(trf("Delete {}", &[&k.name]))
+                            .clicked()
+                        {
+                            cmd = Some(BoardCmd::DropKeep(k.name.clone()));
+                        }
+                    });
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(can_keep, egui::Button::new(tr("Keep the current system…")))
+                    .on_hover_text(tr(
+                        "Keep the system as it is now under a name in this document and compare with it while you change the system",
+                    ))
+                    .clicked()
+                {
+                    cmd = Some(BoardCmd::AskKeep);
+                    ui.close();
                 }
             })
             .response
             .on_hover_text(tr(
-                "Overlay the same analyses of another open document on all cards (its curves are dotted)",
+                "Overlay the same analyses of another open document or of a kept system on all cards (its curves are dotted)",
             ))
             .accessible_name(tr("Compare with"));
-        if sel != now {
+        if let Some(c) = cmd {
+            self.msgs.push(Msg::Board(c));
+        } else if sel != now {
             self.msgs.push(Msg::SetCompare(sel));
         }
     }
@@ -159,12 +199,12 @@ impl Core {
 
 impl App {
     /// ボードの比べる相手を替える（None は比べない）。スポット図は比べる間だけ点が要るので、有無が変われば計算し直す
-    pub(super) fn set_compare(&mut self, o: Option<u64>) {
-        let before = self.c.compare_doc().is_some();
-        if let Err(e) = self.c.d.p.board.set_compare(o.map(Compare::Doc)) {
+    pub(super) fn set_compare(&mut self, o: Option<Compare>) {
+        let before = self.c.d.p.board.compare.is_some();
+        if let Err(e) = self.c.d.p.board.set_compare(o) {
             return self.c.fail(e);
         }
-        if self.c.compare_doc().is_some() == before {
+        if self.c.d.p.board.compare.is_some() == before {
             return;
         }
         for (id, cfg) in self.analyses() {
@@ -188,6 +228,20 @@ impl App {
         let Some(o) = self.c.compare_doc() else {
             return;
         };
+        if let Some(e) = self.c.kept_error(o) {
+            for r in self.c.d.results.values_mut() {
+                let c = r.cmp.get_or_insert_with(Default::default);
+                if c.doc != o || c.error.as_ref() != Some(&e) {
+                    *c = CmpRes {
+                        doc: o,
+                        error: Some(e.clone()),
+                        gen: next_gen(),
+                        ..Default::default()
+                    };
+                }
+            }
+            return;
+        }
         let Some(their) = self
             .c
             .doc_by_id(o)

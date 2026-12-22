@@ -7,6 +7,8 @@ use super::*;
 pub(super) struct Doc {
     /// 文書の番号（プロセスの中で一意。1 つ目は 0）
     pub(super) id: u64,
+    /// 控えを比べるために裏で計算する文書か（タブに出さず、保存しない。[`super::kept`]）
+    pub(super) kept: Option<super::kept::KeptOf>,
     /// パネルの並び（ドックと別の窓。文書ごとにパネル一式を持つ）
     pub(super) lay: Layout,
     /// パネルの状態のうち文書に付く物（面の表・最適化など）
@@ -122,6 +124,7 @@ impl Doc {
         let saved = ses.saved.take();
         Doc {
             id,
+            kept: None,
             lay,
             p: Default::default(),
             thermal: None,
@@ -179,9 +182,11 @@ impl Doc {
 }
 
 impl Doc {
-    /// 保存していない変更がある（タブの印。保存先の無い文書は組合せに要素があれば）
+    /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
-        if self.loc.saved_combo.is_none() {
+        if self.p.keeps_unsaved {
+            true
+        } else if self.loc.saved_combo.is_none() {
             !self.doc.view().is_empty()
         } else {
             !self.loc.saved_combo.same(&self.doc)
@@ -220,13 +225,13 @@ pub(super) enum DocAct {
 }
 
 impl Core {
-    /// 開いている文書の数
+    /// 開いている文書（タブ）の数。控えを計算する裏の文書は数えない
     pub(super) fn doc_count(&self) -> usize {
-        1 + self.others.len()
+        1 + self.others.iter().filter(|d| d.kept.is_none()).count()
     }
 
     /// 今でない文書の番号 id の位置
-    fn other_index(&self, id: u64) -> Option<usize> {
+    pub(super) fn other_index(&self, id: u64) -> Option<usize> {
         self.others.iter().position(|d| d.id == id)
     }
 
@@ -272,7 +277,7 @@ impl Core {
     }
 
     /// 新しい文書の計算の場: 今の文書の場と同じパスの扱い・計算の既定（Web 版は計算の Web Worker が持つ）
-    fn new_engine(&self) -> Engine {
+    pub(super) fn new_engine(&self) -> Engine {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let e = self.d.worker.engine();
@@ -342,6 +347,7 @@ impl Core {
 
     /// 文書を閉じる（確かめた後）。今の文書なら隣のタブに切り替え、最後の 1 つなら空の文書にする。場と作業のファイルを消す
     pub(super) fn close_doc_now(&mut self, id: u64) {
+        self.drop_kept(id);
         if self.doc_count() == 1 {
             // 最後の文書: 空の文書を作ってから閉じる
             self.add_doc(Session::default());
@@ -355,12 +361,17 @@ impl Core {
         let Some(i) = self.other_index(id) else {
             return;
         };
-        let d = self.others.swap_remove(i);
+        self.remove_doc(i);
         for o in std::iter::once(&mut self.d).chain(&mut self.others) {
             o.p.board.doc_closed(id);
         }
         self.order.retain(|&k| k != id);
         self.saves.forget_doc(id);
+    }
+
+    /// 今でない文書 i を捨てる: 回している計算を止め、作業のファイルを消す
+    pub(super) fn remove_doc(&mut self, i: usize) {
+        let d = self.others.swap_remove(i);
         // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す
         let work = d.work.clone();
         drop(d);
@@ -376,11 +387,14 @@ impl Core {
     /// タブに出す文書の名前（保存先・開いた元のファイルの名前、無ければ「無題」）と変更の印
     pub(super) fn doc_label(&self, id: u64) -> Option<(String, bool)> {
         let d = self.doc_by_id(id)?;
+        if let Some(k) = &d.kept {
+            return Some((k.name.clone(), false));
+        }
         let dirty = d.dirty();
         // 同じファイル名のほかの文書があれば親のフォルダの名前も（`A0/system.zmx`）
         let others = std::iter::once(&self.d)
             .chain(&self.others)
-            .filter(|o| o.id != id)
+            .filter(|o| o.id != id && o.kept.is_none())
             .filter_map(|o| o.loc.shown().map(|p| p.as_path()));
         let name = d
             .loc
@@ -395,7 +409,7 @@ impl Core {
     pub(super) fn losing_doc(&self) -> Option<u64> {
         std::iter::once(&self.d)
             .chain(&self.others)
-            .find(|d| d.close_loses())
+            .find(|d| d.kept.is_none() && d.close_loses())
             .map(|d| d.id)
     }
 }

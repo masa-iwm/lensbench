@@ -102,9 +102,8 @@ fn flow_conditions_beam() {
         open("examples/projects/P20_mach_zehnder.json"),
     );
     d.add_analysis("Spot");
-    // この系は平行光が平行光のまま出るので、MTF はどの経路でも「像側の開口が 0」の誤りになる。その誤りが下の行に残るかは
-    // 返事の順で変わるので、閉じてから確かめる
-    d.press("Close Diffraction MTF");
+    // この系は平行光が平行光のまま出て、MTF はどの経路でも誤りになる。干渉計の組で開くので MTF のカードは無い
+    assert!(!d.cards().iter().any(|c| c == "mtf"));
     let ids = |d: &Drive| d.app().c.d.doc.view().ids();
     let on_axis = |d: &Drive| -> Vec<String> {
         let c = &d.app().c;
@@ -159,5 +158,7 @@ fn flow_conditions_beam() {
     );
     d.settle_rest();
     assert_eq!(ids(&d), arm);
+    // 干渉のカードの光束も新しい名前で計算する
+    assert_eq!(d.expect_result("interference")["beam2"], "reflected");
     assert_eq!(d.app().test_state()["status_error"], false);
 }

@@ -1,11 +1,12 @@
 //! 結果のボードの持ち方（`board`）の試験: JSON の行き来、留めた条件、比べる相手と控え、組、系のまとめの並びとの行き来
 
 use lensbench_docedit::board::{
-    builtin_sets, pack, place, Board, BoardSet, Card, CardSize, CardView, Cell, Compare, Placed,
-    CARD_MIN,
+    builtin_sets, fitting_set, is_builtin, pack, place, Board, BoardSet, Card, CardSize, CardView,
+    Cell, Compare, Placed, CARD_MIN,
 };
 use lensbench_docedit::conditions::Conds;
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
+use lensbench_project::Project;
 use serde_json::{json, Value};
 
 fn board() -> Board {
@@ -113,7 +114,12 @@ fn field_and_wave_in_the_settings_become_the_pin() {
 #[test]
 fn the_board_and_the_report_layout_share_the_analysis_items() {
     let b = board();
-    let l = b.report_layout(Conds { field: 0, wave: 1 }, |_| true);
+    // 並びの解析だけを替え、ほかの節の順は残す。同じ設定の解析の題は引き継ぐ
+    let mut base = ReportLayout::with_analyses(&["psf".into()]);
+    let mut titled = b.cards[0].report_item(Conds { field: 0, wave: 1 }, true);
+    titled.title = "My spot".into();
+    base.items.insert(1, ReportItem::Analysis(titled));
+    let l = b.report_layout(&base, Conds { field: 0, wave: 1 }, |_| true);
     let ana: Vec<&AnalysisItem> = l
         .items
         .iter()
@@ -127,6 +133,8 @@ fn the_board_and_the_report_layout_share_the_analysis_items() {
     assert_eq!(ana[0].params.get("wave"), Some(&json!(1)));
     assert_eq!(ana[1].params.get("field"), Some(&json!(2)));
     assert!(!ana[1].params.contains_key("wave"));
+    assert_eq!(ana[0].title, "My spot");
+    assert!(matches!(l.items[1], ReportItem::Analysis(_)));
     // 要約などの既定の節はそのまま、既定の解析は入らない
     assert_eq!(
         l.items.len(),
@@ -188,7 +196,11 @@ fn analyses_without_the_band_keep_their_own_field() {
         cards: vec![c.clone()],
         ..Default::default()
     }
-    .report_layout(Conds { field: 1, wave: 3 }, |_| false);
+    .report_layout(
+        &ReportLayout::with_analyses(&[]),
+        Conds { field: 1, wave: 3 },
+        |_| false,
+    );
     assert_eq!(Board::cards_of_report(&l, |_| false), vec![c]);
 }
 
@@ -246,4 +258,54 @@ fn cards_fill_the_board_or_scroll() {
         }
     }
     assert_eq!(place(&[], 500.0, 500.0), Placed::default());
+}
+
+/// 系の種類に合う組: 参照光の光束があれば干渉計（干渉のカードに光束の名前）、アフォーカルならアフォーカル、ほかは結像。
+/// どれも「最初の組のまま」と見なし、設定か大きさを変えたら見なさない
+#[test]
+fn the_set_fits_the_kind_of_system() {
+    let project = |v: Value| -> Project {
+        let mut p = json!({
+            "wavelengths": [{"um": 0.55}], "blocks": [],
+            "aperture": {"type": "epd", "value": 1.0}, "fields": {"type": "angle", "points": []},
+        });
+        p.as_object_mut()
+            .unwrap()
+            .extend(v.as_object().unwrap().clone());
+        serde_json::from_value(p).unwrap()
+    };
+    let of = |v: Value| fitting_set(&project(v));
+    let plain = of(json!({}));
+    assert_eq!(plain.name, "Imaging");
+    assert_eq!(of(json!({"afocal": true})).name, "Afocal");
+    let arms = of(json!({"beams": [
+        {"name": "S", "path": "T", "role": "sample"},
+        {"name": "R", "path": "R", "role": "reference"},
+    ]}));
+    assert_eq!(arms.name, "Interferometer");
+    assert_eq!(arms.cards[0].analysis.params["beam1"], "S");
+    assert_eq!(arms.cards[0].analysis.params["beam2"], "R");
+    assert!(is_builtin(&plain.cards) && is_builtin(&arms.cards));
+    let mut mine = plain.cards.clone();
+    mine[0].size = CardSize::Large;
+    assert!(!is_builtin(&mine));
+    assert!(!is_builtin(&plain.cards[..2]));
+    assert!(!is_builtin(&[]));
+}
+
+#[test]
+fn saving_a_set_replaces_the_same_name() {
+    let mut sets = Vec::new();
+    let b = board();
+    b.to_set("a").save_in(&mut sets).unwrap();
+    b.to_set("b").save_in(&mut sets).unwrap();
+    let one = Board {
+        cards: vec![Card::new("psf")],
+        ..Default::default()
+    };
+    one.to_set("a").save_in(&mut sets).unwrap();
+    assert_eq!(sets.len(), 2);
+    assert_eq!(sets[0].cards, one.cards);
+    assert!(one.to_set(" ").save_in(&mut sets).is_err());
+    assert!(Board::default().to_set("c").save_in(&mut sets).is_err());
 }

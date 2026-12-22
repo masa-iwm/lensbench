@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::app::doc::DocAct;
+use lensbench_docedit::board::Compare;
 
 /// 系の目印（load の概要の面の数・視野・ブロック）
 fn sig(s: Option<&Value>) -> Value {
@@ -316,7 +317,10 @@ fn compare_overlays_the_other_document() {
         .state()
         .pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == "mtf"))
         .expect("mtf card");
-    h.state_mut().c.msgs.push(Msg::SetCompare(Some(second)));
+    h.state_mut()
+        .c
+        .msgs
+        .push(Msg::SetCompare(Some(Compare::Doc(second))));
     let theirs = wait_compare(&mut h, mtf);
     let r = &h.state().c.d.results[&mtf];
     let mine = r.value.clone().unwrap();
@@ -396,7 +400,10 @@ fn wait_compare(h: &mut Harness<'static, App>, id: u64) -> Value {
 /// 比べる相手を選んで解析のカードを足す
 fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
     // 足したパネルは id がいちばん大きい（同じ解析のパネルが前からあっても）
-    h.state_mut().c.msgs.push(Msg::SetCompare(Some(other)));
+    h.state_mut()
+        .c
+        .msgs
+        .push(Msg::SetCompare(Some(Compare::Doc(other))));
     let k = Kind::Analysis(AnaCfg::new(cmd));
     h.state_mut().c.msgs.push(Msg::Add(k));
     settle(h);

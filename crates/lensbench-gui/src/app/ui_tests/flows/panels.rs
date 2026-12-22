@@ -659,34 +659,11 @@ fn flow_system_summary() {
     );
 }
 
-/// カードのメニュー（☰）: 設定に名前を付けて保存 → 設定を変える → 呼び出すと戻る → カードを複製すると同じ設定のカードが増える
+/// カードのメニュー（☰）: カードを複製すると同じ設定のカードが増える
 #[test]
 fn flow_window_menu() {
     let mut d = Drive::new("window menu", open(P6));
     d.expect_result("spot");
-    d.press_near("⚙ Settings", "Spot");
-    d.type_into("Rings", 0, "2");
-    d.press_near("☰", "Spot");
-    d.press("Save the settings as…");
-    d.type_into("Settings name", 0, "two rings");
-    let saved = &d.app().c.s.ana_presets;
-    assert_eq!(saved.len(), 1, "[window menu] not saved");
-    assert_eq!(saved[0].name, "two rings");
-    assert_eq!(
-        saved[0].cfg.args.get("rings").map(String::as_str),
-        Some("2")
-    );
-    d.type_into("Rings", 0, "4");
-    let p = d.expect_result("spot");
-    assert!(p.to_string().contains("\"rings\":4"), "{p}");
-    d.press_near("☰", "Spot");
-    d.press("Load settings");
-    d.press("two rings");
-    let p = d.expect_result("spot");
-    assert!(
-        p.to_string().contains("\"rings\":2"),
-        "[window menu] not loaded: {p}"
-    );
     d.press_near("☰", "Spot");
     d.press("Duplicate card");
     d.settle();

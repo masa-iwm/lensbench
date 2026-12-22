@@ -253,6 +253,8 @@ pub(super) struct NewSnap {
     doc_path: Option<PathBuf>,
     doc_from: Option<PathBuf>,
     saved_combo: crate::combo_doc::Snap,
+    /// 比べる相手と控え、控えの変更をまだ保存していないか
+    board: (lensbench_docedit::board::Board, bool),
 }
 
 /// 変更の名前（要素の追加・削除・どの要素か・系の設定）。a・b は前後の文書の行
@@ -504,6 +506,7 @@ impl Core {
 
     /// 今の文書を写しに移す（文書の欄は空になる）
     fn take_snap(&mut self) -> NewSnap {
+        self.drop_kept(self.d.id);
         NewSnap {
             combo: {
                 let m = self.d.doc.mark();
@@ -520,6 +523,10 @@ impl Core {
             doc_path: self.d.loc.doc_path.take(),
             doc_from: self.d.loc.doc_from.take(),
             saved_combo: std::mem::take(&mut self.d.loc.saved_combo),
+            board: (
+                std::mem::take(&mut self.d.p.board),
+                std::mem::take(&mut self.d.p.keeps_unsaved),
+            ),
         }
     }
 
@@ -544,13 +551,14 @@ impl Core {
             r.typed = None;
             r.prev_typed = None;
             r.error = None;
+            r.cmp = None;
         }
     }
 
     /// 文書を替える前に、今の文書を「元に戻す」の段に積む（空なら積まない）。label は段の名前。積んだか
     pub(super) fn push_doc(&mut self, label: String) -> bool {
         self.d.docs.opening = false;
-        if self.doc_empty() {
+        if self.doc_empty() && self.d.p.board.keeps.is_empty() {
             return false;
         }
         let snap = self.take_snap();
@@ -608,6 +616,7 @@ impl Core {
         self.d.loc.doc_path = n.doc_path;
         self.d.loc.doc_from = n.doc_from;
         self.d.loc.saved_combo = n.saved_combo;
+        (self.d.p.board, self.d.p.keeps_unsaved) = n.board;
         (n.summary, n.file)
     }
 

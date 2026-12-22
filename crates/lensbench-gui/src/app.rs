@@ -15,6 +15,7 @@ mod export_menu;
 mod folders;
 mod help;
 mod history;
+mod kept;
 mod ld_combo;
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
@@ -49,6 +50,7 @@ mod ana_menu;
 mod analysis_ui;
 mod beam_ui;
 mod board_doc;
+mod board_sets;
 mod board_ui;
 mod bom_edit;
 mod calc_panel;
@@ -131,8 +133,9 @@ pub(crate) struct Settings {
     pub os_titlebar: bool,
     /// 品の STEP の共有の置き場（アプリ版。空なら環境変数 LENSBENCH_CAD_STORE、なければ配布元だけ）
     pub cad_store: crate::cad_store::CadStore,
-    /// 名前を付けて保存した解析の窓の設定
-    pub ana_presets: Vec<layout::AnaPreset>,
+    /// 名前を付けて保存したカードの組（読めない組は落とす）
+    #[serde(deserialize_with = "board_sets::read")]
+    pub board_sets: Vec<lensbench_docedit::board::BoardSet>,
     /// 解析が使ってよいメモリ（[`lensbench_core::mem::parse`] の形。空なら環境変数 LENSBENCH_MAX_MEMORY、無ければ実メモリの半分）
     pub max_memory: String,
     /// 計測を表示する（下の行に 1 フレームの時間、解析のパネルに計算と変更から結果までの時間）
@@ -192,7 +195,7 @@ impl Default for Settings {
             lens_hide: Vec::new(),
             os_titlebar: false,
             cad_store: Default::default(),
-            ana_presets: Vec::new(),
+            board_sets: Vec::new(),
             max_memory: String::new(),
             show_timing: false,
             scripts: Default::default(),
@@ -318,8 +321,8 @@ struct Core {
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
     print_shot: Option<(u64, String, crate::print::PrintDoc)>,
-    /// 名前を付けて保存する解析の窓の設定と、打っている名前（☰ の「設定に名前を付けて保存…」の窓）
-    preset_save: Option<(AnaCfg, String)>,
+    /// 名前を付けて残す物（カードの組・控え）と、打っている名前の窓
+    name_dlg: Option<board_sets::NameDlg>,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
@@ -660,7 +663,8 @@ impl Core {
         match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
                 // 比べる相手のあるスポット図は図の記述で重ねる（点が要る）
-                if cfg.cmd == "spot" && cfg.view == View::Figure && self.compare_doc().is_some() {
+                if cfg.cmd == "spot" && cfg.view == View::Figure && self.d.p.board.compare.is_some()
+                {
                     if let Some(m) = p.as_object_mut() {
                         m.entry("points").or_insert(Value::Bool(true));
                     }
@@ -2190,7 +2194,7 @@ impl Core {
             status_log: Vec::new(),
             shot: None,
             print_shot: None,
-            preset_save: None,
+            name_dlg: None,
             fig_rects: HashMap::new(),
             status_log_open: false,
             close_ok: false,

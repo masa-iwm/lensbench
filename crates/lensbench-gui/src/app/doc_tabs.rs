@@ -55,9 +55,16 @@ impl App {
         }
         let msgs = std::mem::take(&mut self.c.msgs);
         let fx = self.c.fx.take();
-        for i in 0..self.c.others.len() {
+        let me = self.c.d.id;
+        // 裏の文書を回す間に、控えの裏の文書が増減することがある（番号で引く）
+        let ids: Vec<u64> = self.c.others.iter().map(|d| d.id).collect();
+        for id in ids {
+            let Some(i) = self.c.other_index(id) else {
+                continue;
+            };
             self.c.swap_doc(i);
             self.take_replies(ctx);
+            self.c.build_kept();
             self.c.send_undo();
             self.c.follow_serve();
             self.c.auto_build();
@@ -67,7 +74,9 @@ impl App {
             self.web_tabs_later(ctx);
             self.dispatch_queued(ctx);
             self.flush_fx(ctx);
-            self.c.swap_doc(i);
+            if let Some(i) = self.c.other_index(me) {
+                self.c.swap_doc(i);
+            }
         }
         self.c.msgs = msgs;
         for e in fx {
@@ -301,6 +310,7 @@ impl Core {
             ld_by_surface: self.d.p.ld.by_surface,
             panels: self.panels_value(),
             board: self.board_now().0.to_value(),
+            keeps_unsaved: self.d.p.keeps_unsaved,
             others: Vec::new(),
             at: 0,
             doc_path: self

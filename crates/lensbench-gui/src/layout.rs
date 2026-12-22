@@ -157,13 +157,6 @@ pub(crate) fn set_params(cfg: &mut AnaCfg, m: &serde_json::Map<String, serde_jso
     };
 }
 
-/// 名前を付けて保存した解析の窓の設定（解析の窓の ☰ メニュー。好み [`crate::app::Settings`] に持つ）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct AnaPreset {
-    pub name: String,
-    pub cfg: AnaCfg,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Kind {
     /// 右の設定: 選んだ物（面・要素・寸法）の欄。何も選ばなければ系の要約とシステムの設定

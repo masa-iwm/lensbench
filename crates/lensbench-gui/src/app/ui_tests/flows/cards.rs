@@ -2,6 +2,7 @@
 //! 比べる相手はボード全体で 1 つ
 
 use super::*;
+use crate::app::board_sets::BoardCmd;
 use crate::layout::Conds;
 use lensbench_docedit::board::{CardSize, Compare};
 use lensbench_docedit::selection::Pick;
@@ -10,7 +11,7 @@ const A0: &str = "tests/refs/A0/system.zmx";
 
 impl Drive {
     /// ボードのカードの解析の種類（並びの順）
-    fn cards(&self) -> Vec<String> {
+    pub(super) fn cards(&self) -> Vec<String> {
         let cards = &self.app().c.d.lay.areas.cards;
         cards.iter().map(|p| self.card(p.id).cmd).collect()
     }
@@ -120,7 +121,6 @@ fn flow_board_card_settings() {
 #[test]
 fn flow_board_compare() {
     let mut d = Drive::new("board compare", open(A0));
-    assert!(!d.shown("Compare with"), "nothing to compare with yet");
     let first = d.app().c.d.id;
     let p5 = root().join("examples/projects/P5_triplet_blocks.json");
     crate::files::answer_next(Some(p5));
@@ -172,4 +172,277 @@ fn flow_board_settings_in_a_window() {
         Some("3")
     );
     assert_eq!(d.expect_result("spot")["rings"], 3);
+}
+
+impl Drive {
+    /// 今のシステムを名前 name の控えに残す
+    fn keep_as(&mut self, name: &str) {
+        self.press("Compare with");
+        self.press("Keep the current system…");
+        self.type_into("Name to save", 0, name);
+    }
+
+    /// 解析 cmd の結果が、相手の結果と同じになるまで待つ（同じ系どうし）。その結果
+    fn compared_same(&mut self, cmd: &str) -> Value {
+        let t0 = Instant::now();
+        loop {
+            // 組み直しと頼み直しが終わってから
+            for _ in 0..5 {
+                self.settle();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let (mine, theirs) = self.compared(cmd);
+            if mine == theirs {
+                return mine;
+            }
+            let late = t0.elapsed() > Duration::from_secs(20);
+            assert!(!late, "[{}] the same system differs", self.flow);
+        }
+    }
+
+    /// カード cmd の、今の系と比べた相手の結果が届くまで回す
+    fn compared(&mut self, cmd: &str) -> (Value, Value) {
+        let t0 = Instant::now();
+        loop {
+            self.settle();
+            let r = self.app().c.d.results.get(&self.card_id(cmd));
+            let idle = r.filter(|r| r.inflight == 0);
+            let cmp = idle.and_then(|r| r.cmp.as_ref()).filter(|c| !c.inflight);
+            if let Some(v) = cmp.and_then(|c| c.value.clone()) {
+                return (idle.and_then(|r| r.value.clone()).unwrap(), v);
+            }
+            assert!(
+                t0.elapsed() < Duration::from_secs(30),
+                "no compared {cmd}: {}; kept: {:?}",
+                self.app().test_state(),
+                (self.app().c.others.iter())
+                    .map(|d| (&d.status.text, &d.status_err, d.sys_gen))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+/// カードの組: 設定を変えたカードを ☰ から組に残す → 最初の組に替える → 残した組のカードを後ろに足すと設定も戻る →
+/// 今のカードを組に残して呼び出す → 組を消す。文書を替えても使える
+#[test]
+fn flow_board_card_sets() {
+    let mut d = Drive::new("card sets", open(A0));
+    assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
+    d.press("Spot");
+    d.type_into("Rings", 0, "2");
+    d.press_near("☰", "Spot");
+    d.press("Save as a card set…");
+    d.type_into("Name to save", 0, "two rings");
+    assert_eq!(d.app().c.s.board_sets.len(), 1);
+    d.press("Card sets");
+    d.press("Afocal");
+    assert_eq!(d.cards(), ["wavefront", "zernike", "footprint"]);
+    d.press("Card sets");
+    d.press("Add the cards of two rings");
+    assert_eq!(d.cards(), ["wavefront", "zernike", "footprint", "spot"]);
+    let spot = d.card_id("spot");
+    assert_eq!(
+        d.card(spot).args.get("rings").map(String::as_str),
+        Some("2")
+    );
+    assert_eq!(d.expect_result("spot")["rings"], 2);
+    d.press("Card sets");
+    d.press("Save these cards as a set…");
+    d.type_into("Name to save", 0, "all four");
+    d.press("Card sets");
+    d.press("Imaging ●");
+    assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
+    d.press("Card sets");
+    d.press("all four");
+    assert_eq!(d.cards(), ["wavefront", "zernike", "footprint", "spot"]);
+    d.press("Card sets");
+    d.press("Delete two rings");
+    let names: Vec<&str> = (d.app().c.s.board_sets.iter())
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(names, ["all four"]);
+}
+
+/// 控え: 今のシステムを控えに残す（比べる相手になる）→ 面の厚さを変えると、変える前の値と比べる → 保存していない変更の印が付く →
+/// 控えはタブにならない → 別のタブに替えて戻っても比べる → 控えを消すと「なし」に戻る
+#[test]
+fn flow_board_keep_and_compare() {
+    let mut d = Drive::new("keep", open(A0));
+    let tabs = d.app().c.doc_count();
+    d.keep_as("start");
+    let kept = Some(Compare::Keep("start".into()));
+    assert_eq!(d.app().c.d.p.board.compare, kept);
+    let (mine, before) = d.compared("spot");
+    assert_eq!(mine, before, "the same system");
+    assert_eq!(d.app().c.doc_count(), tabs, "a kept system is not a tab");
+    let id = d.app().c.d.id;
+    assert!(d.app().c.doc_label(id).unwrap().1, "not marked as changed");
+    // 絞りを変える: 自分の結果だけが変わる
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        p.aperture.value *= 0.7;
+    });
+    let t0 = Instant::now();
+    loop {
+        let (mine, theirs) = d.compared("spot");
+        assert_eq!(theirs, before, "the kept system moved");
+        if mine != before {
+            break;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(30), "no new result");
+    }
+    // 控えと比べている文書を裏に回しても、戻っても、そのまま比べる。作業の保存にも残る
+    d.menu(&["File", "New tab (Ctrl+T)"]);
+    d.settle();
+    assert_ne!(d.app().c.d.id, id);
+    assert_eq!(d.app().c.doc_count(), tabs + 1);
+    d.h.state_mut().c.switch_doc(id);
+    assert_eq!(d.compared("spot").1, before);
+    let ses = d.h.state_mut().c.all_sessions();
+    assert_eq!(
+        ses.others.len(),
+        1,
+        "the kept system must not be saved as a tab"
+    );
+    d.press("Compare with");
+    d.press("Delete start");
+    d.settle();
+    assert_eq!(d.app().c.d.p.board.compare, None);
+    assert!(d.app().c.d.p.board.keeps.is_empty());
+    let kept = d.app().c.others.iter().any(|d| d.kept.is_some());
+    assert!(!kept, "the kept system still runs");
+}
+
+/// 「変えたらすぐ作り直す」を切って状態を替えても、控えは今の結果を作った状態のまま（同じ系なので差が出ない）。
+/// 控えに無い状態で比べるときは、カードに断りを出す
+#[test]
+fn flow_board_keep_follows_the_built_state() {
+    use lensbench_docedit::bar_edit::BarEdit;
+    let mut d = Drive::quiet(
+        "keep state",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    d.add_analysis("Spot");
+    d.keep_as("start");
+    let state = |d: &mut Drive, s: &str| {
+        d.h.state_mut()
+            .c
+            .apply_fig(crate::combo::FigAct::State(Some(s.into())));
+        d.settle();
+    };
+    state(&mut d, "tele");
+    let tele = d.compared_same("spot");
+    d.h.state_mut().c.s.auto_build = false;
+    state(&mut d, "wide");
+    assert_eq!(d.compared_same("spot"), tele, "[keep state] auto off");
+    let id = d.app().c.compare_doc().unwrap();
+    let kept = d.app().c.doc_by_id(id).unwrap().doc.gui_view().clone();
+    assert_eq!(kept.state.as_deref(), Some("tele"));
+    d.h.state_mut().c.s.auto_build = true;
+    state(&mut d, "mid");
+    assert_ne!(d.compared_same("spot"), tele, "[keep state] auto on");
+    assert_eq!(d.app().c.kept_note(), None);
+
+    d.h.state_mut()
+        .c
+        .apply_fig(crate::combo::FigAct::Bar(BarEdit::AddState("new".into())));
+    d.settle();
+    state(&mut d, "new");
+    d.compared("spot");
+    d.settle();
+    let note = d.app().c.kept_note().expect("a note on the missing state");
+    assert!(note.contains("start") && note.contains("new"), "{note}");
+    let f = by().predicate(move |n| n.value().is_some_and(|v| v == note));
+    assert!(
+        d.h.query_all(f).next().is_some(),
+        "the note is not on the card"
+    );
+}
+
+/// 控えの既定の名前は、途中の控えを消した後も残っている控えと重ならない
+#[test]
+fn flow_board_keep_names_do_not_collide() {
+    let mut d = Drive::quiet("keep names", open(A0));
+    let names = |d: &Drive| -> Vec<String> {
+        let keeps = &d.app().c.d.p.board.keeps;
+        keeps.iter().map(|k| k.name.clone()).collect()
+    };
+    let keep = |d: &mut Drive| {
+        d.press("Compare with");
+        d.press("Keep the current system…");
+        d.h.key_press(egui::Key::Enter);
+        d.settle();
+    };
+    keep(&mut d);
+    keep(&mut d);
+    assert_eq!(names(&d), ["Kept 1", "Kept 2"]);
+    let drop = BoardCmd::DropKeep("Kept 1".into());
+    d.h.state_mut().c.msgs.push(Msg::Board(drop));
+    d.settle();
+    keep(&mut d);
+    let mut now = names(&d);
+    now.sort();
+    assert_eq!(now, ["Kept 1", "Kept 2"]);
+}
+
+/// 「このタブに開く」・新規で替えた文書を元に戻すと、保存していない控えと比べる相手も戻る
+#[test]
+fn flow_board_keeps_come_back_with_undo() {
+    let mut d = Drive::quiet("keep undo", open(A0));
+    d.add_analysis("Spot");
+    d.keep_as("start");
+    let (_, before) = d.compared("spot");
+    let kept = Some(Compare::Keep("start".into()));
+    for new in [true, false] {
+        if new {
+            d.h.state_mut().c.msgs.push(Msg::New);
+        } else {
+            let p5 = root().join("examples/projects/P5_triplet_blocks.json");
+            crate::files::answer_next(Some(p5));
+            d.menu(&["File", "Open in this tab…"]);
+        }
+        d.settle();
+        let p = &d.app().c.d.p;
+        assert!(p.board.keeps.is_empty() && !p.keeps_unsaved, "{new}");
+        d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+        d.settle();
+        let p = &d.app().c.d.p;
+        assert_eq!((&p.board.compare, p.keeps_unsaved), (&kept, true), "{new}");
+        assert_eq!(p.board.keeps.len(), 1);
+        assert_eq!(d.compared("spot").1, before, "{new}");
+    }
+}
+
+/// ボードとレポートの並び: カードを文書の並びの解析にする（ほかの節はそのまま）→ 組を替えてから、並びの解析をカードに戻す
+#[test]
+fn flow_board_and_the_report_order() {
+    let mut d = Drive::new("board report", open(A0));
+    d.press("Card sets");
+    d.press("Use the cards in the system report");
+    let l = d.app().c.d.p.report.clone().expect("a report order");
+    let v = l.to_value().to_string();
+    for c in ["spot", "mtf", "wavefront"] {
+        assert!(v.contains(&format!("\"{c}\"")), "{v}");
+    }
+    d.press("Card sets");
+    d.press("Afocal");
+    d.press("Card sets");
+    d.press("Show the report analyses as cards");
+    assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
+}
+
+/// ファイルを開くと、最初の組のままのボードは系の種類に合う組になる（干渉計は光束の名前も入る）。自分で並べたボードはそのまま
+#[test]
+fn flow_board_fits_the_kind_of_system() {
+    let p20 = root().join("examples/projects/P20_mach_zehnder.json");
+    let mut d = Drive::new("fitting set", open(A0));
+    crate::files::answer_next(Some(p20.clone()));
+    d.menu(&["File", "Open in this tab…"]);
+    assert_eq!(d.cards(), ["interference", "wavefront", "zernike"]);
+    let v = d.result("interference").and_then(|r| r.1).cloned();
+    assert!(v.is_some(), "{}", d.app().test_state());
+    d.press("Close Wavefront Map");
+    crate::files::answer_next(Some(root().join(A0)));
+    d.menu(&["File", "Open in this tab…"]);
+    assert_eq!(d.cards(), ["interference", "zernike"]);
 }

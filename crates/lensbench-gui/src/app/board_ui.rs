@@ -119,6 +119,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                 viewer.c.msgs.push(Msg::Add(k));
             }
         });
+        viewer.c.sets_ui(ui);
         viewer.c.compare_ui(ui, 0);
     });
     if areas.cards.is_empty() {

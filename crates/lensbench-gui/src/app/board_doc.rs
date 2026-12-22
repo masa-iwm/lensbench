@@ -3,7 +3,9 @@
 //! 開くときはカードを解析のパネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
 
 use super::*;
-use lensbench_docedit::board::{Board, Card, CardView};
+use lensbench_docedit::board::{
+    fitting_set, is_builtin, Board, BoardSet, Card, CardView, ARMS, INTERFERENCE,
+};
 use lensbench_project::report_layout::AnalysisItem;
 
 fn card_view(v: View) -> CardView {
@@ -125,14 +127,18 @@ impl Core {
     pub(super) fn restore_board(&mut self, v: &Value) {
         self.d.p.board = Board::from_value(v).unwrap_or_default();
         self.d.p.board.cards.clear();
+        self.d.p.keeps_unsaved = self.d.ses.keeps_unsaved;
     }
 
     /// 開いたファイルの `gui.board`: 比べる相手と控えを持ち、カードがあれば今の解析のパネルをそれに置き換える
-    /// （無ければパネルはそのまま）。控えの相対パスはファイルのフォルダ dir から。読めなければ下の行に誤りを出し、ボードは空
+    /// （無ければ [`Core::fit_board`]）。控えの相対パスはファイルのフォルダ dir から。読めなければ下の行に誤りを出し、ボードは空
     pub(super) fn open_board(&mut self, v: Option<&Value>, dir: Option<&Path>) {
         self.d.p.board = Board::default();
+        self.d.p.keeps_unsaved = false;
+        self.d.p.beams_seen = None;
+        self.drop_kept(self.d.id);
         let Some(v) = v.filter(|v| !v.is_null()) else {
-            return;
+            return self.fit_board();
         };
         let mut b = match Board::from_value(v) {
             Ok(b) => b,
@@ -145,9 +151,61 @@ impl Core {
             }
         }
         self.d.p.board = b;
-        if !cards.is_empty() {
+        if cards.is_empty() {
+            self.fit_board();
+        } else {
             self.set_analysis_panes(cards.iter().map(cfg_of).collect());
         }
+    }
+
+    /// 光束の名前だけを変えたら、干渉のカードの光束も新しい名前にする（系の種類に合う組が入れた名前も、自分で書いた名前も）
+    pub(super) fn follow_beams(&mut self) {
+        let rev = self.d.doc.rev;
+        if self.d.p.beams_seen.as_ref().is_some_and(|s| s.0 == rev) {
+            return;
+        }
+        let beams = &self.d.doc.truth_ref().beams;
+        let now: Vec<String> = beams.iter().map(|b| b.name.clone()).collect();
+        let old = self.d.p.beams_seen.replace((rev, now.clone()));
+        let Some((_, old)) = old.filter(|o| o.1 != now) else {
+            return;
+        };
+        let l = &mut self.d.lay;
+        let wins = l.windows.iter_mut().map(|w| &mut w.pane);
+        for p in l.areas.cards.iter_mut().chain(wins) {
+            let Kind::Analysis(a) = &mut p.kind else {
+                continue;
+            };
+            for k in ARMS.iter().filter(|_| a.cmd == INTERFERENCE) {
+                let Some(n) = a.args.get_mut(*k).filter(|n| old.contains(n)) else {
+                    continue;
+                };
+                if let Some(new) = lensbench_docedit::beam_doc::follow_name(&old, &now, n) {
+                    *n = new;
+                }
+            }
+        }
+    }
+
+    /// 最初から持つ組のままのボードを、今の文書の系の種類に合う組にする（自分で並べたボードはそのまま）
+    fn fit_board(&mut self) {
+        let now = self.board_now().0.cards;
+        let set = fitting_set(self.d.doc.truth_ref());
+        if now != set.cards && is_builtin(&now) {
+            self.set_analysis_panes(set.cards.iter().map(cfg_of).collect());
+        }
+    }
+
+    /// カードの組に置き換える。add なら今のカードの後ろに足す
+    pub(super) fn apply_set(&mut self, set: &BoardSet, add: bool) {
+        if !add {
+            return self.set_analysis_panes(set.cards.iter().map(cfg_of).collect());
+        }
+        for c in &set.cards {
+            let id = self.push_pane(Kind::Analysis(cfg_of(c)));
+            self.d.p.board_ui.show(id);
+        }
+        self.d.rerun = Some(false);
     }
 
     /// 解析のパネルを cfgs に置き換える: ボードのカード、別の窓の解析の順に当て、余った窓は閉じ、足りない分はカードを足す

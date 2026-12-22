@@ -56,6 +56,18 @@ fn flow_board_in_the_document() {
             .set_compare(Some(Compare::Keep("before".into())))
             .unwrap();
     }
+    // 控えの中のファイルが無いので計算できない: 選びは残し、理由をカードに出す
+    let t0 = Instant::now();
+    let told = |a: &App| {
+        a.c.d.results.values().all(|r| {
+            let e = r.cmp.as_ref().and_then(|c| c.error.as_deref());
+            e.is_some_and(|e| e.contains("kept.zmx"))
+        })
+    };
+    while !told(d.app()) {
+        assert!(t0.elapsed() < Duration::from_secs(30), "[keep] no reason");
+        d.settle();
+    }
     d.settle();
     let want: Vec<String> = d.ana_cfgs().iter().map(|a| a.cmd.clone()).collect();
     assert!(want.contains(&"rms".to_string()), "[add] {want:?}");

@@ -47,6 +47,10 @@ pub(super) struct DocPanels {
     pub(super) report: Option<lensbench_project::report_layout::ReportLayout>,
     /// 結果のボードの比べる相手と控え（カードは並びの解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
     pub(super) board: lensbench_docedit::board::Board,
+    /// 前に見た光束の名前と文書の版（[`Core::follow_beams`]）
+    pub(super) beams_seen: Option<(u64, Vec<String>)>,
+    /// 控えを残したか消してから、ファイルに保存していない
+    pub(super) keeps_unsaved: bool,
     /// 結果のボードの画面の様子
     pub(super) board_ui: super::board_ui::BoardUi,
 }
@@ -69,6 +73,8 @@ impl Default for DocPanels {
             sys_doc: None,
             report: None,
             board: Default::default(),
+            beams_seen: None,
+            keeps_unsaved: false,
             board_ui: Default::default(),
         }
     }

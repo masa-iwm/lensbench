@@ -299,6 +299,9 @@ impl Core {
                     .color(ui.visuals().error_fg_color),
             );
         }
+        if let Some(n) = cres.and_then(|_| self.kept_note()) {
+            ui.label(RichText::new(n).small().color(ui.visuals().warn_fg_color));
+        }
         let cmp = cres.and_then(|c| {
             Some(figures::Cmp {
                 out: figures::Out::new(c.value.as_ref()?, c.typed.as_ref()),

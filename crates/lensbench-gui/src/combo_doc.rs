@@ -48,6 +48,11 @@ impl DocMark {
         Ok(DocMark { truth: p, view })
     }
 
+    /// 写しの見え方
+    pub(crate) fn view(&self) -> &lensbench_docedit::gui_view::GuiView {
+        &self.view
+    }
+
     /// 空の文書（[`lensbench_docedit::doc_open::empty`]、見え方は既定）の写し
     pub(crate) fn empty() -> DocMark {
         DocMark {

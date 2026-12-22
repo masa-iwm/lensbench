@@ -140,6 +140,7 @@ impl Rec {
             | Msg::FocusImage
             | Msg::Analyze(_)
             | Msg::SetCompare(_)
+            | Msg::Board(_)
             | Msg::Record
             | Msg::Replay => return None,
             Msg::Replayed(_, m) => return Rec::from_msg(m),

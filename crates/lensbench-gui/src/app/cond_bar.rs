@@ -12,7 +12,7 @@ impl Core {
     }
 
     /// 系の視野・波長の数に収めた値（系の外の番号は全部）。選びの表示も計算と同じこの値にする
-    fn fit(&self, c: Conds) -> Conds {
+    pub(super) fn fit(&self, c: Conds) -> Conds {
         c.within(self.n_fields(), self.waves_um().len())
     }
 

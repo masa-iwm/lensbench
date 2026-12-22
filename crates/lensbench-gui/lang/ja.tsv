@@ -2363,16 +2363,6 @@ Duplicate card	カードを複製
 Add another card of this analysis with the same settings	同じ設定でこの解析のカードをもう 1 枚足す
 Print…	印刷…
 Open the figure (or the tables) with the settings in the browser and print it (or save it as PDF)	図（か表）と設定をブラウザで開いて印刷する（PDF にも保存できる）
-Save the settings as…	設定に名前を付けて保存…
-Keep these settings under a name to load them in any window of this analysis	この設定に名前を付けて残し、この解析のどのウィンドウでも呼び出せるようにする
-Save the analysis settings	解析の設定を保存
-Name (the same name of this analysis is overwritten)	名前（この解析の同じ名前は上書き）
-Settings name	設定の名前
-Saved the settings {}	設定 {} を保存しました
-Load settings	設定を読む
-No saved settings for this analysis	この解析の保存した設定はありません
-Other analyses	ほかの解析
-Loaded the settings {}	設定 {} を読みました
 Save the settings to a file…	設定をファイルに保存…
 JSON with the analysis settings; the CLI reads it with --params-file	解析の設定の JSON。CLI は --params-file で読む
 Load the settings from a file…	設定をファイルから読む…
@@ -2442,7 +2432,18 @@ Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
 Next tab	次のタブ
 Previous tab	前のタブ
 Compare: {}	比べる相手: {}
-Overlay the same analyses of another open document on all cards (its curves are dotted)	開いているほかの文書の同じ解析を、すべてのカードに重ねる（相手の曲線は点線）
+Overlay the same analyses of another open document or of a kept system on all cards (its curves are dotted)	開いているほかの文書か控えの同じ解析を、すべてのカードに重ねる（相手の曲線は点線）
+Difference from {}	{} との差
+{}: difference from {}	{}: {} との差
+The kept system {} has no state or beam {}, so its base system is compared	控え {} に状態・光束 {} が無いので、控えは基本のシステムで比べています
+Kept systems	控え
+Keep the current system…	今のシステムを控えに残す…
+Keep the current system	今のシステムを控えに残す
+Keep the system as it is now under a name in this document and compare with it while you change the system	今のシステムに名前を付けてこの文書に残し、システムを変えながら比べる
+Name (a kept system of the same name is overwritten)	名前（同じ名前の控えは上書き）
+Kept {}	控え {}
+The kept system {} can't be computed: {}	控え {} を計算できません: {}
+Delete {}	{} を削除
 Compare with	比べる相手
 Previous result (this run failed)	前の結果（今回の計算はエラー）
 Show timings	計測を表示
@@ -2859,6 +2860,26 @@ Collapse / open, or go to the parent / first child	折りたたむ・開く、�
 Show the surfaces, compute the state or beam	面を見る・状態や光束を計算する
 Lock, reverse, remove, deselect as in the figure	ロック・反転・削除・選択を外す（図と同じ）
 ＋ Add card	＋ カードを足す
+Card sets	カードの組
+Replace the cards by a set, save the cards as a set, exchange them with the report order	カードを組に置き換える、組として保存する、レポートの並びとやり取りする
+Fits the kind of this system	このシステムの種類に合う組
+Add these cards after the cards on the board	今のカードの後ろに足す
+Add the cards of {}	{} のカードを足す
+Save as a card set…	カードの組として保存…
+Save as a card set	カードの組として保存
+Keep this card with its settings under a name (add it to any board from the card sets)	このカードを設定ごと名前を付けて残す（「カードの組」からどのボードにも足せる）
+Name (a set of the same name is overwritten)	名前（同じ名前の組は上書き）
+Name to save	保存する名前
+Saved the card set {}	カードの組 {} を保存しました
+Save these cards as a set…	今のカードを組として保存…
+Keep the cards with their settings, sizes and order under a name to use them in any document	カードを設定・大きさ・並びごと名前を付けて残し、どの文書でも使う
+Use the cards in the system report	カードをレポートの解析にする
+Replace the analyses in the report order of this document by the cards (the other sections stay)	この文書のレポートの並びの解析を、ボードのカードに替える（ほかの節はそのまま）
+Show the report analyses as cards	レポートの解析をカードにする
+Replace the cards by the analyses in the report order of this document	ボードのカードを、この文書のレポートの並びの解析に替える
+The report order of this document now has the {} cards of the board	この文書のレポートの並びの解析を、ボードのカード {} 枚にしました
+These cards can't go in the system report: {}	レポートに載せられないカード: {}
+The report order has no analyses	レポートの並びに解析がありません
 Add an analysis to the board	結果のボードに解析を足す
 No cards on the board	ボードにカードがありません
 Card size	カードの大きさ
