@@ -145,3 +145,34 @@ fn maps_subtract_and_units_must_match() {
     assert!(m.get("map_diff").is_none());
     assert_eq!(m["unit_other"], json!("mm"));
 }
+
+/// 合わせる引数は今の横軸だけで決まる: 合わせて計算し直した相手で、いちばん広い視野の横軸だけが同じになっても変わらない
+#[test]
+fn align_params_stay_after_realigning() {
+    let keys = [
+        AxisKey {
+            key: "freqs",
+            rerun: Rerun::Points("freqs"),
+        },
+        AxisKey {
+            key: "radius",
+            rerun: Rerun::Max("max"),
+        },
+    ];
+    let rows = |f: [&[f64]; 2], r: [&[f64]; 2]| json!({"rows": [{"freqs": f[0], "radius": r[0]}, {"freqs": f[1], "radius": r[1]}]});
+    let (wide, narrow) = ([0.0, 10.0, 20.0, 30.0], [0.0, 10.0, 20.0]);
+    let (far, near) = ([0.0, 2.0, 4.0], [0.0, 1.0, 2.0]);
+    let now = rows([&wide, &narrow], [&far, &near]);
+    let first = rows([&[0.0, 12.0], &[0.0, 12.0]], [&near, &near]);
+    let e = align_params(&now, &first, &keys, &Map::new()).unwrap();
+    assert_eq!(e["freqs"], json!(wide));
+    assert_eq!(e["max"], json!(4.0));
+    let aligned = rows([&wide, &wide], [&far, &far]);
+    assert_eq!(
+        align_params(&now, &aligned, &keys, &Map::new()),
+        Some(e),
+        "asked for other points after realigning"
+    );
+    // どの視野も同じなら渡さない
+    assert!(align_params(&now, &now, &keys, &Map::new()).is_none());
+}

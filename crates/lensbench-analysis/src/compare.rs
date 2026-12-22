@@ -273,9 +273,10 @@ fn merge_value(a: &Value, b: &Value, cx: &mut Cx) -> Value {
     }
 }
 
-/// 今と相手で違う横軸（鍵と今の値。同じ鍵が何か所にもあれば（視野ごとの周波数など）今の値を合わせて並べたもの）
+/// 今と相手で違う横軸（鍵と今の値。同じ鍵が何か所にもあれば（視野ごとの周波数など）、1 か所でも違えば全部の今の値を合わせて
+/// 並べたもの。違う所だけ集めると、相手を計算し直した後に、たまたま同じだった所の分だけ違う並びになる）
 pub fn differing_axes(now: &Value, other: &Value, keys: &[AxisKey]) -> Vec<(String, Vec<f64>)> {
-    fn walk(a: &Value, b: &Value, keys: &[AxisKey], out: &mut Vec<(String, Vec<f64>)>) {
+    fn walk(a: &Value, b: &Value, keys: &[AxisKey], out: &mut Vec<(String, Vec<f64>, bool)>) {
         match (a, b) {
             (Value::Object(ao), Value::Object(bo)) => {
                 for (k, x) in ao {
@@ -285,11 +286,13 @@ pub fn differing_axes(now: &Value, other: &Value, keys: &[AxisKey]) -> Vec<(Stri
                         continue;
                     }
                     if let (Some(p), Some(q)) = (mono(x), mono(y)) {
-                        if !same_axis(&p, &q) {
-                            match out.iter_mut().find(|o| &o.0 == k) {
-                                Some(o) => o.1.extend(p),
-                                None => out.push((k.clone(), p)),
+                        let differs = !same_axis(&p, &q);
+                        match out.iter_mut().find(|o| &o.0 == k) {
+                            Some(o) => {
+                                o.1.extend(p);
+                                o.2 |= differs;
                             }
+                            None => out.push((k.clone(), p, differs)),
                         }
                     }
                 }
@@ -304,6 +307,7 @@ pub fn differing_axes(now: &Value, other: &Value, keys: &[AxisKey]) -> Vec<(Stri
     }
     let mut out = Vec::new();
     walk(now, other, keys, &mut out);
+    out.retain(|o| o.2);
     for o in &mut out {
         o.1.sort_by(f64::total_cmp);
         // 視野ごとの横軸で丸めだけ違う点（14.137667 と 14.138）は 1 つにする（間は横軸の幅の [`NEAR`] 以下なので、
@@ -311,7 +315,7 @@ pub fn differing_axes(now: &Value, other: &Value, keys: &[AxisKey]) -> Vec<(Stri
         let span = o.1.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
         o.1.dedup_by(|b, a| (*b - *a).abs() <= NEAR * span);
     }
-    out
+    out.into_iter().map(|(k, a, _)| (k, a)).collect()
 }
 
 /// 視野ごとの横軸を合わせるとき、同じ点とみなす間隔（横軸の幅に対して）

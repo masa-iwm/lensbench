@@ -446,6 +446,17 @@ fn flow_board_keep_waits_to_align() {
     });
     let c = d.app().c.d.results[&id].cmp.as_ref().unwrap();
     assert_eq!(c.extra.as_ref().unwrap().0, asked, "aligned again at once");
+    // 止まるとそろう。その後、横軸の動かない変更では頼み直さない
+    let done = |r: &AnaRes| {
+        let c = r.cmp.as_ref().unwrap();
+        !c.inflight && c.key.is_some_and(|k| k.1 == r.gen) && c.aligned.is_some()
+    };
+    step_until(&mut d, "aligned result", &done);
+    let theirs = gens(&d).1;
+    let c = &mut d.h.state_mut().c;
+    c.d.results.get_mut(&id).unwrap().gen += 1;
+    step_until(&mut d, "settled comparison", &done);
+    assert_eq!(gens(&d).1, theirs, "computed again on the same axis");
 }
 
 /// 控えの既定の名前は、途中の控えを消した後も残っている控えと重ならない

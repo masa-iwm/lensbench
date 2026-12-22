@@ -23,6 +23,8 @@ pub(super) struct CmpRes {
     pub key: Option<(u64, u64)>,
     /// value を計算した（相手の系の世代、解析の引数。横軸を合わせる extra は除く）。同じなら value を使い回せる
     pub made: Option<(u64, Value)>,
+    /// value を頼んだときに足した、横軸を合わせる引数
+    pub aligned: Option<serde_json::Map<String, Value>>,
     /// 横軸を合わせて頼み直すのを待っている（自分の結果の世代、待ち始めた時刻）
     pub quiet: Option<(u64, web_time::Instant)>,
     /// 返事を待っている
@@ -251,7 +253,7 @@ impl App {
         else {
             return;
         };
-        let mut later = false;
+        let mut later: Option<std::time::Duration> = None;
         for (id, cfg) in self.analyses() {
             let Some(r) = self.c.d.results.get_mut(&id) else {
                 continue;
@@ -286,8 +288,9 @@ impl App {
             let again = c.extra.as_ref().is_some_and(|e| e.0 == gen);
             if let (Some(theirs), false, true) = (&c.value, again, c.made.as_ref() == Some(&made)) {
                 let since = c.quiet.filter(|q| q.0 == gen).map(|q| q.1);
-                if since.is_some_and(|t| t.elapsed() < ALIGN_WAIT) {
-                    later = true;
+                let left = since.and_then(|t| ALIGN_WAIT.checked_sub(t.elapsed()));
+                if let Some(left) = left.filter(|x| !x.is_zero()) {
+                    later = Some(later.map_or(left, |l| l.min(left)));
                     continue;
                 }
                 let def = lensbench_engine::analyses().get(&r.cmd).cloned();
@@ -297,13 +300,15 @@ impl App {
                     }
                     _ => None,
                 };
-                let Some(x) = extra else {
+                // 手元の相手の結果が、もう今の横軸で計算したものなら頼まない（相手の軸は全部の視野の点なので、軸が動いて
+                // いなくても違うと出る）
+                let Some(x) = extra.filter(|x| c.aligned.as_ref() != Some(x)) else {
                     c.key = Some(want);
                     continue;
                 };
                 if since.is_none() {
                     c.quiet = Some((gen, web_time::Instant::now()));
-                    later = true;
+                    later = Some(later.map_or(ALIGN_WAIT, |l| l.min(ALIGN_WAIT)));
                     continue;
                 }
                 c.extra = Some((gen, x));
@@ -313,6 +318,7 @@ impl App {
             c.made = Some(made);
             c.inflight = true;
             // 横軸を今の結果に合わせる引数（自分の結果が同じ世代のとき）
+            c.aligned = (c.extra.as_ref().filter(|e| e.0 == gen)).map(|e| e.1.clone());
             let params = match (&c.extra, params) {
                 (Some((g, x)), Value::Object(mut p)) if *g == gen => {
                     p.extend(x.clone());
@@ -329,8 +335,8 @@ impl App {
             self.c
                 .with_doc(o, |c| c.d.worker.send(Tag::Compare(id, me), call));
         }
-        if later {
-            ctx.request_repaint_after(ALIGN_WAIT);
+        if let Some(t) = later {
+            ctx.request_repaint_after(t);
         }
     }
 }
