@@ -143,6 +143,7 @@ impl Core {
             }
             self.d.follow_rev = r;
             self.d.following = true;
+            self.d.follow_from = self.d.loc.built_key.clone();
             self.call(Tag::Follow, Call::json("doc_get", json!({})));
         }
     }
@@ -156,13 +157,18 @@ impl Core {
     }
 
     /// 場の文書（`doc_get` の返事 v）が、GUI が最後に組んだ文書と違えば（serve の外で変えた）、それを今の組合せにして
-    /// 組み直す（組合せの段にも積む）。GUI が組んでいる途中・組んだ後に変えて組み直す前なら、GUI の方を残す
+    /// 組み直す（組合せの段にも積む）。GUI が組んでいる途中・組んだ後に変えて組み直す前・頼んだ後に別の文書を組んだ
+    /// （読み込みはこの返事を待っている）なら、GUI の方を残す
     pub(super) fn followed(&mut self, v: &Value) {
         self.d.following = false;
+        let from = self.d.follow_from.take();
         if let Some(r) = v["rev"].as_u64() {
             self.d.follow_rev = r;
         }
-        if self.busy_core() || !self.d.loc.built_combo.same(&self.d.doc) {
+        if self.busy_core()
+            || !self.d.loc.built_combo.same(&self.d.doc)
+            || from != self.d.loc.built_key
+        {
             return;
         }
         // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）

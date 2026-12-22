@@ -30,6 +30,8 @@ pub(super) struct Doc {
     /// serve の場の版を見た値と、場の組合せを頼んでいる間（serve の外から組合せが変わったら追う、[`Core::follow_serve`]）
     pub(super) follow_rev: u64,
     pub(super) following: bool,
+    /// 場の組合せを頼んだときに、最後に組んでいた文書（待つ間に別の文書を組んだら、返事は古い。[`Core::followed`]）
+    pub(super) follow_from: Option<follow::DocKey>,
     /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
     pub(super) serve_hist: history::ServeHist,
     /// パネルの変数の名前を付け替えた段（元に戻す・やり直すでパネルを文書に合わせる、[`Core::follow_names`]）
@@ -138,6 +140,7 @@ impl Doc {
             preview,
             load_stale: false,
             following: false,
+            follow_from: None,
             serve_hist: Default::default(),
             name_steps: Vec::new(),
             name_rev: None,

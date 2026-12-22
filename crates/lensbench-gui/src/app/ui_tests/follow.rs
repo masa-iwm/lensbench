@@ -61,6 +61,43 @@ fn gui_follows_combination_changed_through_serve() {
     );
 }
 
+/// serve の外から変わった文書を頼んでいる間に GUI で編集すると、後から届いた前の文書で編集を消さない
+#[test]
+fn an_edit_made_while_asking_serve_is_kept() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    let gap = h.state().c.d.doc.view().stop_gap().unwrap();
+    let air = |t: f64| json!({ "op": "set_air", "fields": { "t": t } });
+    let ext = json!({ "ops": [air(gap + 3.0)] });
+    lensbench_engine::global()
+        .call("doc_edit", &ext, None)
+        .unwrap();
+    let op = serde_json::from_value(air(gap + 5.0)).unwrap();
+    h.state_mut().c.apply_doc_ops(&[op]).unwrap();
+    // 同じ画面の中で、場の文書を頼み、編集した文書を組む（読み込みはその返事の後）
+    h.run_steps(1);
+    let c = &h.state().c;
+    assert!(c.d.following && c.d.load_stale);
+    assert!(c.d.loc.built_combo.same(&c.d.doc));
+    settle(&mut h);
+    let app = h.state();
+    let now = app.c.d.doc.view().stop_gap().unwrap();
+    assert_eq!(now, gap + 5.0, "{}", app.test_state());
+    // 場も編集した文書になり、外の変更はその後も追う
+    let served = lensbench_engine::global()
+        .call("doc_get", &json!({}), None)
+        .unwrap();
+    let key = |v: &Value| super::super::follow::norm(v);
+    assert_eq!(key(&served["project"]), app.c.d.loc.built_key);
+    let ext = json!({ "ops": [air(gap + 7.0)] });
+    lensbench_engine::global()
+        .call("doc_edit", &ext, None)
+        .unwrap();
+    settle(&mut h);
+    assert_eq!(h.state().c.d.doc.view().stop_gap().unwrap(), gap + 7.0);
+}
+
 /// serve --gui の窓は serve の gui_open を受け、頼まれたパネルを表に出す（解析は同じ解析のパネルがあればそれを）。
 /// 知らないパネルは引数の誤り
 #[test]
