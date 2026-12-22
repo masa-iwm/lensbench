@@ -299,17 +299,19 @@ impl Core {
             }
         }
         ui.separator();
+        self.runs_list(ui, |_| true);
+    }
+
+    /// 実行の履歴のうち、f の種類の分
+    pub(super) fn runs_list(&mut self, ui: &mut Ui, f: impl Fn(RunKind) -> bool) {
         let runs = &self.d.p.runs;
-        if runs.is_empty() {
+        let n = runs.list().iter().filter(|r| f(r.kind)).count();
+        if n == 0 {
             ui.weak(tr("No runs yet"));
             return;
         }
-        ui.label(
-            RichText::new(trf("Runs ({})", &[&runs.list().len()]))
-                .small()
-                .weak(),
-        );
-        let acts = run_ui::history(ui, runs);
+        ui.label(RichText::new(trf("Runs ({})", &[&n])).small().weak());
+        let acts = run_ui::history(ui, runs, f);
         self.msgs.extend(acts.into_iter().map(Msg::Run));
     }
 }

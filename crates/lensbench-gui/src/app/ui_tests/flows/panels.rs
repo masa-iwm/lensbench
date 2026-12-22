@@ -298,7 +298,7 @@ fn flow_surface_data_by_name() {
 #[test]
 fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.press("F d C");
     let w = &d.app().c.d.doc.truth_ref().wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
@@ -318,7 +318,7 @@ fn flow_system_settings() {
 #[test]
 fn flow_system_settings_camera() {
     let mut d = Drive::new("system settings camera", open(P6));
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.press("Detector");
     d.press("Camera");
     d.press("Sensor");
@@ -356,7 +356,7 @@ fn flow_system_settings_camera() {
 #[test]
 fn flow_optimize() {
     let mut d = Drive::new("optimize", open(P6));
-    d.menu(&["Panels", "Run: Optimize"]);
+    d.menu(&["Run", "Optimize"]);
     d.choose("Default", 0, "RMS wavefront");
     assert_eq!(
         d.app().c.d.p.opt.merit(),
@@ -386,7 +386,7 @@ fn flow_optimize() {
 #[test]
 fn flow_optimize_block_vars() {
     let mut d = Drive::new("optimize vars", open(P6));
-    d.menu(&["Panels", "Run: Optimize"]);
+    d.menu(&["Run", "Optimize"]);
     let sys = d.app().c.param_sys();
     let j = sys.faces.iter().position(Option::is_some).expect("a face");
     let (id, i) = sys.faces[j].clone().unwrap();
@@ -474,7 +474,7 @@ fn flow_optimize_block_vars() {
 #[test]
 fn flow_tolerance() {
     let mut d = Drive::new("tolerance", open(P6));
-    d.menu(&["Panels", "Run: Tolerance"]);
+    d.menu(&["Run", "Tolerance"]);
     let spec = |d: &Drive| d.app().c.d.p.tol.spec().expect("tolerance spec");
     let n = d.app().c.d.p.tol.tols.len();
     d.type_into("Trials", 0, "7");
@@ -496,7 +496,7 @@ fn flow_tolerance() {
 #[test]
 fn flow_zoom() {
     let mut d = Drive::new("zoom", open(P6));
-    d.menu(&["Panels", "Run: Zoom curves"]);
+    d.menu(&["Run", "Zoom curves"]);
     d.press("Paraxial magnification");
     assert!(
         d.app().c.d.p.zoom.pmag,
@@ -731,7 +731,7 @@ fn flow_sysset_coating_tables() {
         ..Args::default()
     };
     let mut d = Drive::new("sysset coating tables", args);
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.press("Open the definitions");
     d.press("Measured coating tables");
     crate::files::answer_next(Some(table.clone()));
@@ -766,7 +766,7 @@ fn flow_sysset_coating_tables() {
 #[test]
 fn flow_system_settings_draws_on_the_document() {
     let mut d = Drive::new("system settings doc", open(P6));
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     let truth = |d: &mut Drive| serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap();
     let t0 = truth(&mut d);
     let (rev, mut sd) = d

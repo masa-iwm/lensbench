@@ -40,7 +40,7 @@ impl Drive {
 
     /// 最後の空気だけを変数にした最適化のパネルを出す
     fn optimize_panel(&mut self) {
-        self.menu(&["Panels", "Run: Optimize"]);
+        self.menu(&["Run", "Optimize"]);
         let c = &mut self.h.state_mut().c;
         let img = c.d.sys.ld_rows.len().saturating_sub(1);
         c.d.p.opt.vars = vec![crate::optim_panel::VarRow {
@@ -57,7 +57,7 @@ impl Drive {
         self.h.query_all(p).next().is_some()
     }
 
-    fn hit(&mut self, k: egui::Key) {
+    pub(super) fn hit(&mut self, k: egui::Key) {
         self.h.key_press(k);
         self.settle();
     }
@@ -143,12 +143,15 @@ fn flow_run_history_and_comparison() {
     let t = d.run(RunKind::Tolerance);
     assert_eq!(t.error(), None);
     assert!(t.summary.metrics.iter().any(|m| m.0 == "Mean merit"));
-    assert_eq!(d.run_cards(), 2);
+    // 公差の実行は公差の場、最適化の実行は設計の場に
+    assert_eq!(d.app().c.s.space, Space::Tolerance);
+    assert_eq!(d.run_cards(), 1);
     // 履歴の最適化の行で種類も戻る
     d.in_drawer("#2 Optimize");
     assert_eq!(d.app().c.d.p.run_kind, k);
     assert_eq!(d.run(k).id, b);
-    assert_eq!(d.run_cards(), 2);
+    assert_eq!(d.app().c.s.space, Space::Design);
+    assert_eq!(d.run_cards(), 1);
     d.in_drawer("Clear the history");
     assert!(d.app().c.d.p.runs.is_empty());
     assert_eq!(d.run_cards(), 0);
@@ -214,7 +217,7 @@ fn flow_run_settings_and_tables() {
 fn flow_run_button_stops_and_card_returns() {
     let mut d = Drive::quiet("run button", open(P6));
     let k = RunKind::Nsc;
-    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    d.menu(&["Run", "Non-sequential trace"]);
     let set = |d: &mut Drive, grid: &str| {
         let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(k).unwrap();
         cfg.args.insert("grid".into(), grid.into());
@@ -343,7 +346,7 @@ fn flow_run_swap_refuses_another_document() {
 fn flow_run_thermal_and_export() {
     let mut d = Drive::new("run thermal", open(P6));
     let t0 = d.app().c.d.doc.truth_ref().clone();
-    d.menu(&["File", "Make thermal configurations…"]);
+    d.menu(&["System", "Make thermal states…"]);
     let k = RunKind::Thermal;
     assert_eq!(d.app().c.d.p.run_kind, k);
     assert!(d.app().c.run_ready(k).is_err());
@@ -407,7 +410,7 @@ impl Drive {
 fn flow_run_nsc_and_branches() {
     let mut d = Drive::new("run nsc", open(P6));
     let k = RunKind::Nsc;
-    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    d.menu(&["Run", "Non-sequential trace"]);
     d.press_run();
     let a = d.run_json(k);
     assert!(a["detectors"][0]["power_w"].as_f64().unwrap() > 0.0);
@@ -473,7 +476,7 @@ fn flow_run_nsc_and_branches() {
 #[test]
 fn flow_run_pst_and_ghosts() {
     let mut d = Drive::new("run pst", open(P6));
-    d.menu(&["Panels", "Run: Stray light PST"]);
+    d.menu(&["Run", "Stray light PST"]);
     d.type_into("Source angles", 0, "0, 7");
     d.press_run();
     let v = d.run_json(RunKind::Pst);
@@ -511,7 +514,7 @@ fn flow_run_pst_and_ghosts() {
 fn flow_run_nsc_stops() {
     let mut d = Drive::quiet("run nsc stop", open(P6));
     let k = RunKind::Nsc;
-    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    d.menu(&["Run", "Non-sequential trace"]);
     let set = |d: &mut Drive, grid: &str| {
         let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(k).unwrap();
         cfg.args.insert("grid".into(), grid.into());
@@ -545,7 +548,7 @@ fn flow_run_nsc_stops() {
 fn flow_run_stop_a_waiting_run() {
     let mut d = Drive::quiet("run stop waiting", open(P6));
     let (pst, nsc) = (RunKind::Pst, RunKind::Nsc);
-    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    d.menu(&["Run", "Non-sequential trace"]);
     for (k, grid) in [(pst, "101"), (nsc, "1001")] {
         let c = &mut d.h.state_mut().c;
         let cfg = c.d.p.ana.cfg_mut(k).unwrap();

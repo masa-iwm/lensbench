@@ -191,7 +191,8 @@ fn flow_structure_edits_the_order() {
     d.press_row(&ids0[0]);
     let r = d.find("LB PCX-100", Some(egui::accesskit::Role::Row));
     d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
-    d.press("➕ Add");
+    let add = d.find_last("➕ Add");
+    d.click_at(add.center());
     let added = d.ids();
     assert_eq!(added.len(), ids0.len() + 1);
     assert_eq!(added[1], "PCX-100", "{added:?}");
@@ -244,7 +245,7 @@ fn flow_parts_add_in_a_low_window() {
     d.press_row(&ids0[1]);
     let row = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
     d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
-    let add = d.find("➕ Add", None);
+    let add = d.find_last("➕ Add");
     let seen = (d.h.query_all_by_label_contains("LB "))
         .filter(|x| x.accesskit_node().role() == egui::accesskit::Role::Row)
         .filter_map(|x| x.accesskit_node().bounding_box())
@@ -273,7 +274,8 @@ fn flow_parts_add_in_a_low_window() {
     d.settle();
     assert_eq!(d.ids(), ids0);
     d.press_row(&ids0[1]);
-    d.press("➕ Add");
+    let add = d.find_last("➕ Add");
+    d.click_at(add.center());
     let now = d.ids();
     assert_eq!(now.len(), ids0.len() + 1);
     assert_eq!(now[2], "BCX-50", "{now:?}");
@@ -540,13 +542,15 @@ fn flow_undo_add_with_refocus_in_one_step() {
         if from_catalog {
             let row = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
             d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
-            d.press("➕ Add");
+            // 上の「追加」メニューでなく、カタログのボタン
+            let add = d.find_last("➕ Add");
+            d.click_at(add.center());
         } else {
             d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
             d.settle();
         }
         let after = d.app().c.d.doc.truth_ref().clone();
-        assert_ne!(after, before);
+        assert!(after != before, "{from_catalog}: {:?}", d.app().c.s.space);
         assert_eq!(d.app().c.undo_list(true).len(), 1, "{from_catalog}");
         d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         d.settle();

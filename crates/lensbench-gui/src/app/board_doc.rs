@@ -3,9 +3,7 @@
 //! 開くときはカードを解析のパネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
 
 use super::*;
-use lensbench_docedit::board::{
-    fitting_set, is_builtin, Board, BoardSet, Card, CardView, ARMS, INTERFERENCE,
-};
+use lensbench_docedit::board::{Board, BoardSet, Card, CardView, ARMS, INTERFERENCE};
 use lensbench_project::report_layout::AnalysisItem;
 
 fn card_view(v: View) -> CardView {
@@ -89,33 +87,63 @@ pub(super) fn cfg_of(card: &Card) -> AnaCfg {
     cfg
 }
 
-impl Core {
-    /// 解析のパネル（区画、別の窓の順）
-    fn analysis_panes(&self) -> Vec<&AnaCfg> {
-        (self.d.lay.panes())
-            .filter_map(|p| match &p.kind {
-                Kind::Analysis(a) => Some(a),
-                _ => None,
-            })
-            .collect()
-    }
+/// カードが従う文書の物（[`Core::follow_cards`]）
+#[derive(Clone)]
+pub(super) struct CardsSeen {
+    /// 見たときの文書の版
+    rev: u64,
+    beams: Vec<String>,
+    /// 測定の場の最初のカード
+    measure: Vec<Card>,
+}
 
-    /// 今の文書のボード（カードは解析のパネルから）と、設定が読めずに既定で書いたカードの誤り
+/// 解析のパネルをカードに。設定が読めなければ既定のカードにして、誤りを errs に
+fn cards_in<'a>(
+    panes: impl IntoIterator<Item = &'a Pane>,
+    cutoff: Option<f64>,
+    errs: &mut Vec<String>,
+) -> Vec<Card> {
+    let mut out = Vec::new();
+    for p in panes {
+        let Kind::Analysis(cfg) = &p.kind else {
+            continue;
+        };
+        out.push(card_of(cfg, cutoff).unwrap_or_else(|e| {
+            errs.push(format!("{}: {e}", layout::analysis_label(&cfg.cmd)));
+            let mut c = Card::new(cfg.cmd.clone());
+            c.pin = cfg.pin;
+            c
+        }));
+    }
+    out
+}
+
+impl Core {
+    /// 今の文書の今の場のボード（カードは解析のパネルから）と、設定が読めずに既定で書いたカードの誤り
     pub(super) fn board_now(&self) -> (Board, Vec<String>) {
         let mut b = self.d.p.board.clone();
         let mut errs = Vec::new();
-        b.cards = self
-            .analysis_panes()
-            .into_iter()
-            .map(|cfg| {
-                card_of(cfg, self.cutoff()).unwrap_or_else(|e| {
-                    errs.push(format!("{}: {e}", layout::analysis_label(&cfg.cmd)));
-                    let mut c = Card::new(cfg.cmd.clone());
-                    c.pin = cfg.pin;
-                    c
-                })
-            })
-            .collect();
+        b.cards = cards_in(self.d.lay.panes(), self.cutoff(), &mut errs);
+        (b, errs)
+    }
+
+    /// 文書に保存するボード: [`Core::board_now`] に、ほかの場のカード（最初のままの場は書かない）も入れたもの
+    pub(super) fn board_file(&self) -> (Board, Vec<String>) {
+        let (mut b, mut errs) = self.board_now();
+        let areas = &self.d.lay.areas;
+        let p = self.d.doc.truth_ref();
+        if areas.space != Space::Build {
+            let now = std::mem::take(&mut b.cards);
+            b.spaces.insert(areas.space, now);
+        }
+        for (s, v) in &areas.parked {
+            let cards = cards_in(v, self.cutoff(), &mut errs);
+            match s {
+                Space::Build => b.cards = cards,
+                _ => drop(b.spaces.insert(*s, cards)),
+            }
+        }
+        b.spaces.retain(|s, v| *v != s.first_cards(p));
         (b, errs)
     }
 
@@ -131,7 +159,7 @@ impl Core {
     pub(super) fn open_board(&mut self, v: Option<&Value>, dir: Option<&Path>) {
         self.d.p.board = Board::default();
         self.d.p.keeps_unsaved = false;
-        self.d.p.beams_seen = None;
+        self.d.p.cards_seen = None;
         self.drop_kept(self.d.id);
         let Some(v) = v.filter(|v| !v.is_null()) else {
             return self.fit_board();
@@ -140,33 +168,88 @@ impl Core {
             Ok(b) => b,
             Err(e) => return self.fail(format!("gui.board: {e}")),
         };
-        let cards = std::mem::take(&mut b.cards);
+        let build = std::mem::take(&mut b.cards);
+        let mut spaces = std::mem::take(&mut b.spaces);
+        if !build.is_empty() {
+            spaces.insert(Space::Build, build);
+        }
         if let Some(dir) = dir.filter(|d| !d.as_os_str().is_empty()) {
             for k in &mut b.keeps {
                 lensbench_project::doc_ops::absolutize(&mut k.project, dir);
             }
         }
         self.d.p.board = b;
-        if cards.is_empty() {
-            self.fit_board();
-        } else {
-            self.set_analysis_panes(cards.iter().map(cfg_of).collect());
+        if spaces.is_empty() {
+            return self.fit_board();
+        }
+        // ファイルのボードに替える。カードの無い場は最初のカード（しまってある場は次に開いたときに作る）
+        let now = self.d.lay.areas.space;
+        let cards =
+            (spaces.remove(&now)).unwrap_or_else(|| now.first_cards(self.d.doc.truth_ref()));
+        for p in std::mem::take(&mut self.d.lay.areas.parked)
+            .values()
+            .flatten()
+        {
+            self.d.results.remove(&p.id);
+        }
+        for (s, v) in spaces {
+            let v = v.iter().map(|c| self.new_card(c)).collect();
+            self.d.lay.areas.parked.insert(s, v);
+        }
+        self.set_analysis_panes(cards.iter().map(cfg_of).collect());
+    }
+
+    /// 文書の変更にカードを合わせる: 測定の場の最初のカードと、光束の名前
+    pub(super) fn follow_cards(&mut self) {
+        let rev = self.d.doc.rev;
+        if self.d.p.cards_seen.as_ref().is_some_and(|s| s.rev == rev) {
+            return;
+        }
+        let p = self.d.doc.truth_ref();
+        let now = CardsSeen {
+            rev,
+            beams: p.beams.iter().map(|b| b.name.clone()).collect(),
+            measure: Space::Measure.first_cards(p),
+        };
+        let Some(old) = self.d.p.cards_seen.replace(now.clone()) else {
+            return;
+        };
+        if old.measure != now.measure {
+            self.fit_measure(&old.measure, &now.measure);
+        }
+        if old.beams != now.beams {
+            self.follow_beams(&old.beams, &now.beams);
         }
     }
 
-    /// 光束の名前だけを変えたら、干渉のカードの光束も新しい名前にする（系の種類に合う組が入れた名前も、自分で書いた名前も）
-    pub(super) fn follow_beams(&mut self) {
-        let rev = self.d.doc.rev;
-        if self.d.p.beams_seen.as_ref().is_some_and(|s| s.0 == rev) {
+    /// 測定の場が最初のカード old のままなら、文書を変えた後の最初のカード new にする（光源を足すと光量の通し計算が出る）
+    fn fit_measure(&mut self, old: &[Card], new: &[Card]) {
+        if self.d.lay.areas.space == Space::Measure {
+            if self.board_now().0.cards == old {
+                self.set_analysis_panes(new.iter().map(cfg_of).collect());
+            }
             return;
         }
-        let beams = &self.d.doc.truth_ref().beams;
-        let now: Vec<String> = beams.iter().map(|b| b.name.clone()).collect();
-        let old = self.d.p.beams_seen.replace((rev, now.clone()));
-        let Some((_, old)) = old.filter(|o| o.1 != now) else {
+        let Some(v) = self.d.lay.areas.parked.get(&Space::Measure) else {
             return;
         };
-        for p in self.d.lay.panes_mut() {
+        if cards_in(v, self.cutoff(), &mut Vec::new()) != old {
+            return;
+        }
+        let new: Vec<Pane> = new.iter().map(|c| self.new_card(c)).collect();
+        let v = self.d.lay.areas.parked.entry(Space::Measure).or_default();
+        for p in v.extract_if(.., |p| matches!(p.kind, Kind::Analysis(_))) {
+            self.d.results.remove(&p.id);
+        }
+        v.splice(0..0, new);
+    }
+
+    /// 光束の名前だけを変えたら、干渉のカードの光束も新しい名前にする（系の種類に合う組が入れた名前も、自分で書いた名前も）
+    fn follow_beams(&mut self, old: &[String], now: &[String]) {
+        let lay = &mut self.d.lay;
+        let parked = std::mem::take(&mut lay.areas.parked);
+        let mut parked = parked;
+        for p in lay.panes_mut().chain(parked.values_mut().flatten()) {
             let Kind::Analysis(a) = &mut p.kind else {
                 continue;
             };
@@ -174,19 +257,116 @@ impl Core {
                 let Some(n) = a.args.get_mut(*k).filter(|n| old.contains(n)) else {
                     continue;
                 };
-                if let Some(new) = lensbench_docedit::beam_doc::follow_name(&old, &now, n) {
+                if let Some(new) = lensbench_docedit::beam_doc::follow_name(old, now, n) {
                     *n = new;
                 }
             }
         }
+        lay.areas.parked = parked;
     }
 
-    /// 最初から持つ組のままのボードを、今の文書の系の種類に合う組にする（自分で並べたボードはそのまま）
+    /// 最初のままのボードを、今の文書の系の種類に合うカードにする（自分で並べたボードはそのまま）
     fn fit_board(&mut self) {
+        // しまってある場も同じ: 最初のままなら忘れ、次に開いたときに今の文書から作る
+        let cut = self.cutoff();
+        let results = &mut self.d.results;
+        self.d.lay.areas.parked.retain(|s, v| {
+            let own = !s.is_first(&cards_in(&*v, cut, &mut Vec::new()));
+            if !own {
+                for p in v {
+                    results.remove(&p.id);
+                }
+            }
+            own
+        });
         let now = self.board_now().0.cards;
-        let set = fitting_set(self.d.doc.truth_ref());
-        if now != set.cards && is_builtin(&now) {
-            self.set_analysis_panes(set.cards.iter().map(cfg_of).collect());
+        let s = self.d.lay.areas.space;
+        let first = s.first_cards(self.d.doc.truth_ref());
+        if now != first && s.is_first(&now) {
+            self.set_analysis_panes(first.iter().map(cfg_of).collect());
+        }
+    }
+
+    fn new_card(&mut self, c: &Card) -> Pane {
+        Pane {
+            id: self.new_id(),
+            kind: Kind::Analysis(cfg_of(c)),
+        }
+    }
+
+    /// 作業の場を替える（どの文書でも同じ場になる）。区画の大きさとたたみも場ごと
+    pub(super) fn set_space(&mut self, to: Space) {
+        if self.s.space != to {
+            self.s.frame.switch(self.s.space.key(), to.key());
+            self.s.space = to;
+        }
+        self.follow_space();
+    }
+
+    /// 今の文書のボードを、アプリの作業の場のカードにする（文書を替えた・足したときも）。しまっている間にシステムか条件が
+    /// 変わったカードは計算し直す
+    pub(super) fn follow_space(&mut self) {
+        let to = self.s.space;
+        let from = self.d.lay.areas.space;
+        if from == to {
+            return;
+        }
+        let at = |c: &Core| (c.d.sys_gen, c.d.ses.conds);
+        let settled = self.d.rerun.is_none()
+            && (self.d.lay.areas.cards.iter())
+                .all(|p| self.d.results.get(&p.id).is_none_or(|r| r.inflight == 0));
+        let now = at(self);
+        if settled {
+            self.d.p.parked_at.insert(from, now);
+        }
+        if !self.d.lay.areas.switch(to) {
+            let first = to.first_cards(self.d.doc.truth_ref());
+            self.d.lay.areas.cards = first.iter().map(|c| self.new_card(c)).collect();
+        }
+        self.pull_run_cards(|k| Space::of_run(k) == to);
+        let fresh = self.d.p.parked_at.remove(&to) == Some(now);
+        self.d.p.board_ui.big = None;
+        self.d.p.board_ui.goto = None;
+        self.d.p.sel.put_aside();
+        let areas = &self.d.lay.areas;
+        for (panes, parked) in
+            (areas.parked.values().map(|v| (v, true))).chain([(&areas.cards, false)])
+        {
+            for p in panes {
+                if let Some(r) = self.d.results.get_mut(&p.id) {
+                    r.parked = parked;
+                }
+            }
+        }
+        if let Some(k) = crate::run_data::kinds().find(|k| Space::of_run(*k) == to) {
+            if Space::of_run(self.d.p.run_kind) != to {
+                self.d.p.run_kind = k;
+            }
+        }
+        // 作り直しを待っているなら、その後にどのカードも計算する
+        if self.d.rerun.is_some() {
+            return;
+        }
+        let cards: Vec<(u64, AnaCfg)> = (self.d.lay.areas.cards.iter())
+            .filter_map(|p| match &p.kind {
+                Kind::Analysis(a) => Some((p.id, a.clone())),
+                _ => None,
+            })
+            .collect();
+        for (id, cfg) in cards {
+            let none = !self.d.results.contains_key(&id);
+            if none || (cfg.live && !fresh) {
+                self.run(id, &cfg);
+            }
+        }
+    }
+
+    /// ほかの場にしまってある実行のカードのうち、f の種類を今の場へ持ってくる
+    pub(super) fn pull_run_cards(&mut self, f: impl Fn(RunKind) -> bool) {
+        let a = &mut self.d.lay.areas;
+        for v in a.parked.values_mut() {
+            let hit = |p: &mut Pane| matches!(p.kind, Kind::Run(k) if f(k));
+            a.cards.extend(v.extract_if(.., hit));
         }
     }
 

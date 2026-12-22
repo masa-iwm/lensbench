@@ -16,6 +16,102 @@ const ROW: f32 = 20.0;
 const INDENT: f32 = 12.0;
 const ARROW: f32 = 16.0;
 
+/// 物への操作（木の右クリック・プロパティの「…」・「編集」のメニュー・木のキー）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum NodeAct {
+    /// 面をレンズデータの表に出す
+    Surfaces,
+    Lock,
+    Reverse,
+    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
+    Move(i32),
+    /// ユーザーカタログに保存する
+    Save,
+    /// カタログの品と差し替える（部品のパネルを出す）
+    Swap,
+    /// 写しを後ろに足す
+    Duplicate,
+    Remove,
+}
+
+/// 物への操作の一覧の 1 行
+pub(super) struct NodeItem {
+    pub(super) act: NodeAct,
+    pub(super) label: &'static str,
+    /// 説明（無ければ空）
+    pub(super) tip: &'static str,
+    pub(super) on: bool,
+    /// 印（ロック）
+    pub(super) check: Option<bool>,
+    /// 前に区切り
+    pub(super) sep: bool,
+}
+
+impl NodeItem {
+    fn new(act: NodeAct, label: &'static str, on: bool) -> NodeItem {
+        NodeItem {
+            act,
+            label,
+            tip: "",
+            on,
+            check: None,
+            sep: false,
+        }
+    }
+
+    fn tip(self, tip: &'static str) -> NodeItem {
+        NodeItem { tip, ..self }
+    }
+
+    fn sep(self) -> NodeItem {
+        NodeItem { sep: true, ..self }
+    }
+}
+
+/// 並びの要素に今できる操作
+struct ElementCan {
+    locked: bool,
+    reverse: bool,
+    earlier: bool,
+    later: bool,
+    swap: bool,
+    duplicate: bool,
+    remove: bool,
+}
+
+fn swap_item(on: bool) -> NodeItem {
+    let name = tr("Replace from the catalog…");
+    NodeItem::new(NodeAct::Swap, name, on).tip(tr(
+        "Shows the Parts panel: choose a part there and press Replace",
+    ))
+}
+
+/// 要素への操作の一覧（要素を選んでいなければ全部押せない）
+fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
+    let on = |f: fn(&ElementCan) -> bool| can.as_ref().is_some_and(f);
+    let mut lock = NodeItem::new(NodeAct::Lock, tr("Lock"), can.is_some()).sep();
+    lock.check = can.as_ref().map(|c| c.locked);
+    vec![
+        NodeItem::new(
+            NodeAct::Surfaces,
+            tr("Show the surfaces in the lens data"),
+            can.is_some(),
+        ),
+        lock,
+        NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)),
+        NodeItem::new(NodeAct::Move(-1), tr("Earlier"), on(|c| c.earlier)),
+        NodeItem::new(NodeAct::Move(1), tr("Later"), on(|c| c.later)),
+        NodeItem::new(NodeAct::Save, tr("Save to catalog…"), can.is_some())
+            .tip(tr(
+                "Save this element (or a range) as an item of a user catalog",
+            ))
+            .sep(),
+        swap_item(on(|c| c.swap)),
+        NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), on(|c| c.duplicate)),
+        NodeItem::new(NodeAct::Remove, tr("Remove"), on(|c| c.remove)),
+    ]
+}
+
 /// 行への操作
 #[derive(Clone, Copy)]
 enum Do {
@@ -25,17 +121,8 @@ enum Do {
     Open(usize),
     /// 開閉
     Toggle(usize),
-    Lock(usize),
-    Reverse(usize),
-    Remove(usize),
-    /// 写しを後ろに足す
-    Duplicate(usize),
-    /// ユーザーカタログに保存する
-    Save(usize),
-    /// カタログの品と差し替える（部品のパネルを出す）
-    Swap(usize),
-    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
-    Move(usize, i32),
+    /// 物への操作
+    Node(NodeAct, usize),
 }
 
 impl Core {
@@ -297,11 +384,16 @@ impl Core {
         })
     }
 
+    /// 木で選んでいる、操作のある物
+    fn picked_node(&self, tree: &Tree) -> Option<usize> {
+        let sel = &self.d.p.sel;
+        (tree.nodes.iter()).position(|n| has_menu(n) && n.selected(sel))
+    }
+
     /// 選んだ物の「…」（プロパティの見出し）: 木の右クリックと同じ操作。木に無い・操作の無い物なら何も出さない
     pub(super) fn picked_menu(&mut self, ui: &mut Ui) {
         let tree = self.d.doc.tree();
-        let sel = &self.d.p.sel;
-        let Some(k) = (tree.nodes.iter()).position(|n| has_menu(n) && n.selected(sel)) else {
+        let Some(k) = self.picked_node(&tree) else {
             return;
         };
         let todo = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
@@ -320,75 +412,82 @@ impl Core {
         }
     }
 
+    /// 選んでいる物への操作（「編集」のメニュー・パレット）。選んでいなければ要素の操作を押せない形で
+    pub(super) fn picked_acts(&self) -> Vec<NodeItem> {
+        let tree = self.d.doc.tree();
+        match self.picked_node(&tree) {
+            Some(k) => self.node_acts(&tree.nodes[k]),
+            None => element_acts(None),
+        }
+    }
+
+    /// 選んでいる物に操作を当てる
+    pub(super) fn on_picked(&mut self, a: NodeAct) {
+        let tree = self.d.doc.tree();
+        if let Some(k) = self.picked_node(&tree) {
+            self.tree_do(&tree, Do::Node(a, k));
+        }
+    }
+
+    /// 物 w を選ぶ（状態は替える。今の経路の外の要素は、通る光束・状態に替えて）
+    pub(super) fn reveal(&mut self, w: &What) {
+        let tree = self.d.doc.tree();
+        let Some(k) = tree.nodes.iter().position(|n| n.what == *w) else {
+            return;
+        };
+        let on_path = tree.nodes[k].on_path;
+        self.tree_do(&tree, if on_path { Do::Pick(k) } else { Do::Open(k) });
+    }
+
+    /// 物への操作の一覧（木の右クリック・プロパティの「…」・「編集」のメニュー）
+    fn node_acts(&self, n: &Node) -> Vec<NodeItem> {
+        match &n.what {
+            What::Element(id) => {
+                let rows = self.d.doc.view();
+                let Some(at) = rows.rows.iter().position(|r| r.id == *id) else {
+                    return Vec::new();
+                };
+                let locked = rows.locked(at);
+                element_acts(Some(ElementCan {
+                    locked,
+                    reverse: !locked && crate::combo::can_reverse(self.d.doc.win(&rows), at),
+                    earlier: rows.can_swap(at, -1),
+                    later: rows.can_swap(at, 1),
+                    swap: rows.lens_like(at),
+                    duplicate: duplicate_edits(self.d.doc.truth_ref(), &rows, at).is_some(),
+                    remove: !rows.fixed(at),
+                }))
+            }
+            What::Mech(_) => vec![
+                NodeItem::new(NodeAct::Reverse, tr("Reverse"), true),
+                swap_item(true),
+                NodeItem::new(NodeAct::Remove, tr("Remove"), true),
+            ],
+            What::Beam(_) | What::Source(_) | What::Finish(_) => {
+                vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// 行の右クリックの欄
     fn tree_menu(&self, ui: &mut Ui, n: &Node, k: usize) -> Option<Do> {
-        let swap = tr("Replace from the catalog…");
-        let swap_hint = tr("Shows the Parts panel: choose a part there and press Replace");
-        let id = match &n.what {
-            What::Element(id) => id,
-            What::Mech(_) => {
-                let rev = ui.button(tr("Reverse")).clicked().then_some(Do::Reverse(k));
-                let to = ui.button(swap).on_hover_text(swap_hint).clicked();
-                let del = ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
-                return rev.or(to.then_some(Do::Swap(k))).or(del);
-            }
-            What::Beam(_) | What::Source(_) | What::Finish(_) => {
-                return ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
-            }
-            _ => return None,
-        };
-        let rows = self.d.doc.view();
-        let at = rows.rows.iter().position(|r| r.id == *id)?;
         let mut out = None;
-        if ui
-            .button(tr("Show the surfaces in the lens data"))
-            .clicked()
-        {
-            out = Some(Do::Open(k));
-        }
-        ui.separator();
-        let mut lock = rows.locked(at);
-        if ui.checkbox(&mut lock, tr("Lock")).changed() {
-            out = Some(Do::Lock(k));
-        }
-        let can = !rows.locked(at) && crate::combo::can_reverse(self.d.doc.win(&rows), at);
-        if ui
-            .add_enabled(can, egui::Button::new(tr("Reverse")))
-            .clicked()
-        {
-            out = Some(Do::Reverse(k));
-        }
-        for (dir, text) in [(-1, tr("Earlier")), (1, tr("Later"))] {
-            let b = egui::Button::new(text);
-            if ui.add_enabled(rows.can_swap(at, dir), b).clicked() {
-                out = Some(Do::Move(k, dir));
+        for it in self.node_acts(n) {
+            if it.sep {
+                ui.separator();
             }
-        }
-        ui.separator();
-        if ui
-            .button(tr("Save to catalog…"))
-            .on_hover_text(tr(
-                "Save this element (or a range) as an item of a user catalog",
-            ))
-            .clicked()
-        {
-            out = Some(Do::Save(k));
-        }
-        if ui
-            .add_enabled(rows.lens_like(at), egui::Button::new(swap))
-            .on_hover_text(swap_hint)
-            .clicked()
-        {
-            out = Some(Do::Swap(k));
-        }
-        let b = egui::Button::new(tr("Duplicate"));
-        let dup = duplicate_edits(self.d.doc.truth_ref(), &rows, at).is_some();
-        if ui.add_enabled(dup, b).clicked() {
-            out = Some(Do::Duplicate(k));
-        }
-        let b = egui::Button::new(tr("Remove"));
-        if ui.add_enabled(!rows.fixed(at), b).clicked() {
-            out = Some(Do::Remove(k));
+            let r = match it.check {
+                Some(mut on) => ui.checkbox(&mut on, it.label),
+                None => ui.add_enabled(it.on, egui::Button::new(it.label)),
+            };
+            let r = match it.tip {
+                "" => r,
+                t => r.on_hover_text(t),
+            };
+            if r.clicked() {
+                out = Some(Do::Node(it.act, k));
+            }
         }
         out
     }
@@ -416,19 +515,19 @@ impl Core {
             let cur = t.cursor();
             let to = match key {
                 egui::Key::L if m.command => {
-                    todo.extend(cur.map(Do::Lock));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Lock, k)));
                     None
                 }
                 egui::Key::D if m.command => {
-                    todo.extend(cur.map(Do::Duplicate));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Duplicate, k)));
                     None
                 }
                 egui::Key::ArrowUp if m.alt => {
-                    todo.extend(cur.map(|k| Do::Move(k, -1)));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Move(-1), k)));
                     None
                 }
                 egui::Key::ArrowDown if m.alt => {
-                    todo.extend(cur.map(|k| Do::Move(k, 1)));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Move(1), k)));
                     None
                 }
                 _ if !m.is_none() => None,
@@ -445,11 +544,11 @@ impl Core {
                     None
                 }
                 egui::Key::R => {
-                    todo.extend(cur.map(Do::Reverse));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Reverse, k)));
                     None
                 }
                 egui::Key::Delete => {
-                    todo.extend(cur.map(Do::Remove));
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Remove, k)));
                     None
                 }
                 egui::Key::Escape => {
@@ -471,16 +570,7 @@ impl Core {
 
     /// 行への操作を当てる
     fn tree_do(&mut self, tree: &Tree, a: Do) {
-        let (Do::Pick(k)
-        | Do::Open(k)
-        | Do::Toggle(k)
-        | Do::Lock(k)
-        | Do::Reverse(k)
-        | Do::Remove(k)
-        | Do::Duplicate(k)
-        | Do::Save(k)
-        | Do::Swap(k)
-        | Do::Move(k, _)) = a;
+        let (Do::Pick(k) | Do::Open(k) | Do::Toggle(k) | Do::Node(_, k)) = a;
         let n = &tree.nodes[k];
         self.d.p.tree.set_cursor(k);
         // 今の経路の上の番号（要素のほか・経路の外は None）
@@ -495,7 +585,9 @@ impl Core {
                 self.d.p.tree.set_open(k, !open);
             }
             (Do::Pick(_), _) => self.tree_pick(n),
-            (Do::Open(_), Some(at)) => self.msgs.push(Msg::Combo(combo::Act::Open(at))),
+            (Do::Open(_) | Do::Node(NodeAct::Surfaces, _), Some(at)) => {
+                self.msgs.push(Msg::Combo(combo::Act::Open(at)))
+            }
             (Do::Open(_), None) => match &n.what {
                 What::Element(id) => self.reach_element(id),
                 What::Beam(b) => self.apply_fig(FigAct::Beam(b.clone())),
@@ -505,28 +597,30 @@ impl Core {
                 }
                 _ => self.tree_pick(n),
             },
-            (Do::Lock(_), Some(at)) => self.apply_fig(FigAct::Lock(at)),
-            (Do::Reverse(_), Some(at)) => {
+            (Do::Node(NodeAct::Lock, _), Some(at)) => self.apply_fig(FigAct::Lock(at)),
+            (Do::Node(NodeAct::Reverse, _), Some(at)) => {
                 if !rows.locked(at) && crate::combo::can_reverse(self.d.doc.win(&rows), at) {
                     self.apply_fig(FigAct::Edit(FigEdit::Reverse(at)));
                 }
             }
-            (Do::Duplicate(_), Some(at)) => self.duplicate_elem(at, &n.name),
-            (Do::Move(_, dir), Some(at)) if rows.can_swap(at, dir) => {
+            (Do::Node(NodeAct::Duplicate, _), Some(at)) => self.duplicate_elem(at, &n.name),
+            (Do::Node(NodeAct::Move(dir), _), Some(at)) if rows.can_swap(at, dir) => {
                 self.apply_fig(FigAct::Edit(FigEdit::Swap { k: at, dir }));
             }
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
-            (Do::Remove(_), Some(at)) => self.remove_elem(at),
-            (Do::Remove(_), None) => match &n.what {
+            (Do::Node(NodeAct::Remove, _), Some(at)) => self.remove_elem(at),
+            (Do::Node(NodeAct::Remove, _), None) => match &n.what {
                 What::Mech(m) => self.edit_mech(m, |_| false),
                 What::Beam(b) => self.remove_beam(b),
                 What::Source(s) => self.remove_source(s),
                 What::Finish(at) => self.remove_finish(at),
                 _ => {}
             },
-            (Do::Save(_), Some(at)) => self.msgs.push(Msg::Combo(combo::Act::SaveToCatalog(at))),
-            (Do::Swap(_), _) => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
-            (Do::Reverse(_), None) => {
+            (Do::Node(NodeAct::Save, _), Some(at)) => {
+                self.msgs.push(Msg::Combo(combo::Act::SaveToCatalog(at)))
+            }
+            (Do::Node(NodeAct::Swap, _), _) => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
+            (Do::Node(NodeAct::Reverse, _), None) => {
                 if let What::Mech(m) = &n.what {
                     self.edit_mech(m, |m| {
                         m.reversed = !m.reversed;

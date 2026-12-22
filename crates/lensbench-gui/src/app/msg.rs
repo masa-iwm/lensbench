@@ -42,6 +42,34 @@ pub(super) enum Msg {
     UseGlass(Box<crate::glass_edit::Field>, String),
     /// 選択を外して右の設定にシステムの設定を出す（カタログの「システムの設定」・通し確認）
     SystemSettings,
+    /// 選択を外してシステムの設定を出し、その節まで送る（「システム」のメニュー）
+    SystemSec(crate::sysset::Sec),
+    /// 物を並びに足す（「足す」のメニュー）
+    AddThing(combo::add::Add),
+    /// 選んでいる物への操作（「編集」のメニュー）
+    Picked(super::tree_ui::NodeAct),
+    /// ツリーの物を選ぶ・状態を替える（パレット）
+    Reveal(lensbench_docedit::tree::What),
+    /// カタログの品（メーカー・品番）を、選んでいる物の後ろに足す（パレット）
+    AddPart(String, String),
+    /// パラメータを「システム」の「パラメータ」に出す（パレット）
+    ShowParam(String),
+    /// 図の表示面
+    Plane(ViewPlane),
+    /// 図の「表示の設定」を開く
+    DisplaySettings,
+    /// 図を書き出す窓を開く
+    ExportLayout,
+    /// マニュアルのページをブラウザで開く
+    Manual(&'static str),
+    /// OS のタイトルバーを使う
+    #[cfg(not(target_arch = "wasm32"))]
+    OsTitlebar(bool),
+    /// 計測を表示する
+    ShowTimings(bool),
+    /// アプリを終える
+    #[cfg(not(target_arch = "wasm32"))]
+    Quit,
     /// 選んだ面の詳細を右の設定に出す（面の表のダブルクリック・Enter・「詳細」）
     SurfaceSettings,
     /// 物（光束・光源・ボードのカード）を選んで右の設定に出す
@@ -62,7 +90,10 @@ pub(super) enum Msg {
     TabBack(u64),
     /// 条件の帯の視野・波長を変える（別の窓の札から）
     Conds(Conds),
-    Preset(Preset),
+    /// 作業の場を替える
+    Space(Space),
+    /// 次（true は前）の区画へキーのフォーカスを移す
+    NextArea(bool),
     /// 区画をたたむ（true）・開く（false）
     FoldArea(crate::layout::Area, bool),
     /// 区画を一時的に枠いっぱいに広げる・戻す
@@ -157,6 +188,11 @@ pub(super) enum Effect {
     Lang,
     /// 本体の窓を前に出す
     Front,
+    /// ブラウザで開く
+    Url(String),
+    /// 本体の窓を閉じる（保存していなければ確かめる）
+    #[cfg(not(target_arch = "wasm32"))]
+    Quit,
     /// 画面を描き直す（パネルを描いた後に当てた書き換えを、先に描いたパネルにも出す）
     Repaint,
     /// ファイルの窓を出す（答えは同じ id で受ける）
@@ -378,6 +414,9 @@ impl App {
                 Effect::Look => theme::apply(ctx, &self.c.s.look),
                 Effect::Lang => lensbench_gui_kit::fonts::follow_lang(ctx),
                 Effect::Front => frame::to_front(ctx),
+                Effect::Url(u) => ctx.open_url(egui::OpenUrl::new_tab(u)),
+                #[cfg(not(target_arch = "wasm32"))]
+                Effect::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 Effect::Repaint => ctx.request_repaint(),
                 Effect::Dialog { id, kind, dialog } => crate::files::start(&id, kind, dialog),
                 Effect::Calc { .. } | Effect::DropQueued => {}
@@ -473,6 +512,34 @@ impl App {
                 self.c.d.p.sel.clear();
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }
+            Msg::SystemSec(s) => {
+                self.c.sys_goto = Some(s);
+                self.update_state(Msg::SystemSettings);
+            }
+            Msg::AddThing(a) => self.c.add_thing(a),
+            Msg::Picked(a) => self.c.on_picked(a),
+            Msg::Reveal(w) => self.c.reveal(&w),
+            Msg::AddPart(vendor, part) => self.c.add_catalog_part(&vendor, &part),
+            Msg::ShowParam(p) => {
+                self.update_state(Msg::AddParam(p));
+                self.update_state(Msg::SystemSec(crate::sysset::Sec::Params));
+            }
+            Msg::Plane(p) => {
+                self.c.d.ses.view_plane = p;
+                self.update_state(Msg::FocusKind(Kind::Layout));
+                self.c.request_layout();
+            }
+            Msg::DisplaySettings => {
+                self.c.show_display = Some(true);
+                self.update_state(Msg::FocusKind(Kind::Layout));
+            }
+            Msg::ExportLayout => self.c.export_open = true,
+            Msg::Manual(page) => self.c.fx.push(Effect::Url(docs_url(page))),
+            #[cfg(not(target_arch = "wasm32"))]
+            Msg::OsTitlebar(on) => self.c.s.os_titlebar = on,
+            Msg::ShowTimings(on) => self.c.s.show_timing = on,
+            #[cfg(not(target_arch = "wasm32"))]
+            Msg::Quit => self.c.fx.push(Effect::Quit),
             Msg::SurfaceSettings => {
                 self.c.d.p.sel.show_face();
                 self.update_state(Msg::FocusKind(Kind::Settings));
@@ -492,6 +559,11 @@ impl App {
             }
             Msg::FocusKind(Kind::Run(k)) => self.open_run(k),
             Msg::FocusKind(k) => {
+                // 部品は組むの場の左の区画だけにある（別の窓に出していれば、そのまま前に出す）
+                let there = |x: &Kind| k.same(x);
+                if k == Kind::Catalog && self.pane_of(there).is_some() {
+                    self.c.set_space(Space::Build);
+                }
                 if let Some(id) = self.pane_of(|x| k.same(x)) {
                     self.focus(id);
                 } else if !self.raise_single(&k) {
@@ -513,7 +585,8 @@ impl App {
                 self.c.d.lay.bring_back(id);
             }
             Msg::Conds(c) => self.set_conds(c),
-            Msg::Preset(p) => self.set_layout(p.build()),
+            Msg::Space(s) => self.c.set_space(s),
+            Msg::NextArea(back) => self.next_area(back),
             Msg::FoldArea(a, on) => self.fold_area(a, on),
             Msg::ZoomArea(a) => self.zoom_area(a),
             Msg::ResetAreas => self.c.s.frame.size.clear(),

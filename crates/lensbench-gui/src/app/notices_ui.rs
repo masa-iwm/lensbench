@@ -121,21 +121,29 @@ impl Core {
         self.calc(Tag::Notices, json!({}));
     }
 
-    /// 今の文書の、計算できなかったカード（番号・解析・誤り。番号の順）。区画を描いている間はカードの並びが
+    /// 今の文書の今の場の、計算できなかったカード（番号・解析・誤り。番号の順）。区画を描いている間はカードの並びが
     /// 文書に無いので、結果の側から
     fn failed_cards(&self) -> Vec<(u64, &str, &str)> {
         let mut v: Vec<_> = (self.d.results.iter())
+            .filter(|(_, r)| !r.parked)
             .filter_map(|(id, r)| Some((*id, r.asked.as_str(), r.error.as_deref()?)))
             .collect();
         v.sort_unstable_by_key(|c| c.0);
         v
     }
 
-    /// 最後の操作の誤り（カードの誤りと同じものは除く）
+    /// 最後の操作の誤り（カードの誤りと同じものは、しまったカードの分も除く）
     fn last_error(&self) -> Option<&str> {
         let s = &self.d.status;
         let card = |e: &str| s.text.contains(&*lensbench_core::i18n::tr(e));
-        (s.error && !self.failed_cards().iter().any(|c| card(c.2))).then_some(s.text.as_str())
+        (s.error
+            && !self
+                .d
+                .results
+                .values()
+                .filter_map(|r| r.error.as_deref())
+                .any(card))
+        .then_some(s.text.as_str())
     }
 
     /// 今の系で計算してあるケラレ（部品を選んだときの確かめか、機構のケラレのカード）

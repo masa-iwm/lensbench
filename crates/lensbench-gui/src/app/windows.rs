@@ -362,7 +362,7 @@ impl App {
     }
 
     /// 中にパレットを出している窓が `mine` に当たれば、パレットの行（そうでなければ空）
-    pub(super) fn window_palette(&self, mine: impl Fn(WinKey) -> bool) -> Vec<Item<Msg>> {
+    pub(super) fn window_palette(&mut self, mine: impl Fn(WinKey) -> bool) -> Vec<Item<Msg>> {
         if self.palette.open && self.wins.palette.is_some_and(mine) {
             self.palette_items()
         } else {

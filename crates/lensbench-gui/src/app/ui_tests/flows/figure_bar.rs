@@ -220,7 +220,7 @@ fn flow_image_at_paraxial_focus() {
     d.press("Image at paraxial focus");
     assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
     d.type_into(id, 0, "10");
-    d.menu(&["Edit", "Image at paraxial focus"]);
+    d.menu(&["System", "Image at paraxial focus"]);
     assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
 }
 

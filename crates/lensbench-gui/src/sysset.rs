@@ -54,7 +54,7 @@ impl Sec {
         Sec::Params,
     ];
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Sec::Aperture => tr("Aperture and stop"),
             Sec::Fields => tr("Fields"),

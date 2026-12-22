@@ -128,12 +128,22 @@ pub struct Frame {
     pub size: BTreeMap<Area, f32>,
     /// たたんだ区画
     pub folded: BTreeSet<Area>,
+    /// ほかの作業の場での大きさとたたみ（場の鍵ごと。今の場の分は `size`・`folded`）
+    pub kept: BTreeMap<String, Sizes>,
     /// 別の窓に出している区画
     pub away: BTreeSet<Area>,
     /// 別の窓の位置と大きさ（出したことのある区画。戻しても残す）
     pub windows: BTreeMap<Area, WinPlace>,
     /// パネルを 1 枚ずつ出した別の窓の位置と大きさ（パネルの種類ごと。次に同じ種類を出すときの既定）
     pub pane_windows: BTreeMap<String, WinPlace>,
+}
+
+/// 1 つの作業の場での区画の大きさとたたみ
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sizes {
+    pub size: BTreeMap<Area, f32>,
+    pub folded: BTreeSet<Area>,
 }
 
 /// 別の窓の最小の大きさ
@@ -243,6 +253,23 @@ impl Placed {
 }
 
 impl Frame {
+    /// 作業の場を `from` から `to` に替える: 今の大きさとたたみを `from` に残し、`to` で前に使っていたものにする（初めて
+    /// なら今のまま）
+    pub fn switch(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        let now = Sizes {
+            size: self.size.clone(),
+            folded: self.folded.clone(),
+        };
+        self.kept.insert(from.to_string(), now);
+        if let Some(s) = self.kept.remove(to) {
+            self.size = s.size;
+            self.folded = s.folded;
+        }
+    }
+
     /// 区画の大きさ（決めた値か、窓の大きさ `len`（左右の区画は幅、表は高さ）の割合）。最小より小さくしない
     pub fn wanted(&self, a: Area, len: f32) -> f32 {
         self.size
@@ -540,6 +567,25 @@ mod tests {
         assert!(f.place(2194.0, 1150.0).results.is_open());
         f.detach(Area::Results);
         assert_eq!(f.window(Area::Results), at);
+    }
+
+    /// 場ごとに大きさとたたみを覚える。初めての場は今のまま始まる
+    #[test]
+    fn each_space_keeps_its_sizes() {
+        let mut f = Frame::default();
+        f.set(Area::Table, 300.0);
+        f.switch("build", "design");
+        assert_eq!(f.size[&Area::Table], 300.0);
+        f.set(Area::Table, 420.0);
+        f.fold(Area::Structure, true);
+        f.switch("design", "build");
+        assert_eq!(f.size[&Area::Table], 300.0);
+        assert!(f.folded.is_empty());
+        f.switch("build", "build");
+        f.switch("build", "design");
+        assert_eq!(f.size[&Area::Table], 420.0);
+        assert!(f.is_folded(Area::Structure));
+        assert_eq!(f.kept.len(), 1);
     }
 
     /// アプリの設定として書いて読み戻せる

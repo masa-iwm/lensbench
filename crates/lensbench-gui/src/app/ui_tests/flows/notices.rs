@@ -77,6 +77,14 @@ fn flow_notices_list() {
     d.press_notice("Error: Analysis: ");
     let id = d.card_id("mech-check");
     assert_eq!(d.app().c.d.p.sel.card(), Some(id));
+    // ほかの場へ移ると、しまったカードの誤りは一覧にも最後の操作にも残らない。戻るとまた出る
+    d.space_key(egui::Key::Num2);
+    d.settle_rest();
+    let rows = d.rows();
+    assert!(!rows.iter().any(|r| r.starts_with("Error: ")), "{rows:?}");
+    d.space_key(egui::Key::Num1);
+    d.settle_rest();
+    assert!(d.rows()[0].starts_with("Error: Analysis: "));
     // 光源を値に
     let t0 = d.app().c.d.doc.truth_ref().clone();
     let mut t1 = serde_json::to_value(&t0).unwrap();

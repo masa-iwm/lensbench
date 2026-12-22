@@ -64,7 +64,7 @@ impl Core {
                     egui::Button::new(tr("Add to the system report")),
                 )
                 .on_hover_text(tr(
-                    "Add this analysis with these settings to the report order of this document (File > Report order…)",
+                    "Add this analysis with these settings to the report order of this document (File > Export > Report order…)",
                 ))
                 .clicked()
             {

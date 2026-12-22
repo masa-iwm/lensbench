@@ -164,6 +164,8 @@ pub struct Selection {
     face_last: bool,
     /// 最後に選んだのが機構部品か（右の設定が部品の欄を出すか。要素・面を選び直すと false）
     mech_last: bool,
+    /// 選んだまま脇に置いた（[`Selection::put_aside`]）。選び直すと false
+    aside: bool,
     /// 選び直した回数（画面の側が前に読んだ選択から変わったかを見る）
     rev: u64,
 }
@@ -204,6 +206,7 @@ impl Selection {
         self.pick = p;
         self.face_last = false;
         self.mech_last = false;
+        self.aside &= self.pick == Pick::None;
         self.rev += 1;
         true
     }
@@ -215,11 +218,12 @@ impl Selection {
 
     /// 選んでいる物を右の設定に出す（後から面・機構部品を選んでいても）。変われば true
     pub fn show_pick(&mut self) -> bool {
-        if !self.face_last && !self.mech_last {
+        if !self.face_last && !self.mech_last && !self.aside {
             return false;
         }
         self.face_last = false;
         self.mech_last = false;
+        self.aside = false;
         self.rev += 1;
         true
     }
@@ -230,6 +234,7 @@ impl Selection {
             return false;
         }
         self.face_last = f.is_some();
+        self.aside &= f.is_none();
         self.mech_last &= f.is_none();
         self.face = f;
         self.rev += 1;
@@ -248,13 +253,24 @@ impl Selection {
 
     /// 選んでいる面を右の設定に出す（後から要素を選んでいても）。変われば true
     pub fn show_face(&mut self) -> bool {
-        if self.face.is_none() || (self.face_last && !self.mech_last) {
+        if self.face.is_none() || (self.face_last && !self.mech_last && !self.aside) {
             return false;
         }
         self.face_last = true;
         self.mech_last = false;
+        self.aside = false;
         self.rev += 1;
         true
+    }
+
+    /// 選んだ物はそのまま、選び直すまで右の設定にはほかの物を出す（作業の場の既定の設定）。選び直すのは同じ物でもよい。
+    /// 選んだ物が無くなって外れただけなら、脇に置いたまま
+    pub fn put_aside(&mut self) {
+        self.aside = true;
+    }
+
+    pub fn aside(&self) -> bool {
+        self.aside
     }
 
     /// 何も選んでいない（右の設定はシステムの設定）
@@ -271,6 +287,7 @@ impl Selection {
         if self.mech.as_deref() == name {
             return false;
         }
+        self.aside &= name.is_none();
         self.mech = name.map(str::to_string);
         self.mech_last = name.is_some();
         self.rev += 1;
@@ -317,6 +334,7 @@ impl Selection {
         self.set_pick(Pick::None);
         self.set_face(None);
         self.set_mech(None);
+        self.aside = false;
     }
 
     /// 選んだ要素の id（要素を選んでいなければ None）

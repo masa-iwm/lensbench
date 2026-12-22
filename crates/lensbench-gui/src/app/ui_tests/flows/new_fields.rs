@@ -233,7 +233,7 @@ fn flow_glass_template() {
         "glass template",
         open("examples/projects/P6_states_focus_group.json"),
     );
-    d.menu(&["Panels", "Definitions"]);
+    d.menu(&["System", "Definitions"]);
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
@@ -243,7 +243,7 @@ fn flow_glass_template() {
         "[glass template] {g:?}"
     );
     // システムの設定には、使っている印とタブを開くボタンだけが残る
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.expect("Open the definitions", "no button to the definitions");
 }
 
@@ -262,7 +262,7 @@ fn flow_zpl_macros() {
         )]
     });
     d.h.run_steps(2);
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.press("ZPL macros (1)");
     // 文の欄は複数行の欄（Ctrl+A で全部を選んで打ち替える）
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
@@ -284,7 +284,7 @@ fn flow_copy_system_table_coating() {
         "copy table coating",
         open("tests/filter_os/curve_table.json"),
     );
-    d.menu(&["Panels", "Definitions"]);
+    d.menu(&["System", "Definitions"]);
     d.press("Copy from the system's tables");
     d.settle();
     d.expect("Copied", "the table coating TB is not marked as copied");
@@ -310,7 +310,7 @@ fn flow_coating_definitions() {
         let p = d.app().c.d.doc.truth_ref();
         p.coatings.keys().cloned().collect()
     };
-    d.menu(&["Panels", "Definitions"]);
+    d.menu(&["System", "Definitions"]);
     d.press("＋ Add coating");
     d.press("＋ Add coating");
     assert_eq!(names(&d), ["FILTER1", "FILTER2"], "[coating definitions]");

@@ -148,7 +148,7 @@ fn flow_aperture_from_the_light_source() {
         "aperture from the light source",
         open("examples/projects/P27_power_budget.json"),
     );
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.press("Aperture from the light source");
     for _ in 0..3 {
         d.settle();
@@ -329,7 +329,7 @@ fn flow_camera_part_by_state() {
         .is_some()
     };
     let mut d = Drive::new("camera part by state", args());
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     d.type_into("Count", 0, "3");
     d.press("From the light source");
     wait(&mut d);
@@ -355,7 +355,7 @@ fn flow_camera_part_by_state() {
         near.set
     );
     // 基本では合っている。状態 near（Ctrl+A で次の構成へ）では QE の形が違うので波長が合っていない
-    d.menu(&["Panels", "Settings"]);
+    d.menu(&["System", "Aperture and stop"]);
     wait(&mut d);
     d.find("From the light source", None);
     d.settle();

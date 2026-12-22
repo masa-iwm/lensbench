@@ -109,10 +109,7 @@ impl Doc {
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
-        let mut lay = ses
-            .area_tabs
-            .take()
-            .unwrap_or_else(|| Preset::Analysis.build());
+        let mut lay = ses.area_tabs.take().unwrap_or_else(layout::start);
         lay.tidy();
         translate_areas(&mut lay.areas);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
@@ -304,16 +301,6 @@ impl Core {
         }
         #[cfg(target_arch = "wasm32")]
         lensbench_engine::global().clone()
-    }
-
-    /// 並び l のパネルの id がほかの文書のパネルと重なれば、重ならないようにずらす（別の窓・図の矩形は id で引く）
-    pub(super) fn unique_ids(&self, l: &mut Layout) {
-        let mut used: Vec<u64> = self.others.iter().flat_map(|d| d.lay.ids()).collect();
-        if l.ids().iter().any(|i| used.contains(i)) {
-            used.extend(self.d.lay.ids());
-            let top = used.into_iter().max().unwrap_or(0).max(self.next_id);
-            l.shift_ids(top);
-        }
     }
 
     /// 開いていた様子 ses から文書を作り、タブの並びの今の文書の後ろに足して今の文書にする（番号を返す）

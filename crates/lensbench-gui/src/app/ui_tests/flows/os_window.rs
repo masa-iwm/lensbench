@@ -196,7 +196,7 @@ fn flow_os_window_keys_bring_the_main_window() {
     assert!(!d.app().palette.open);
     assert_eq!(front, []);
     // 窓の文書に当たるだけの操作は窓のまま、結果が本体に出る操作は本体が前に出る
-    for (typed, brings) in [("Reload", false), ("Collapse area: Results", true)] {
+    for (typed, brings) in [("Reload", false), ("Areas: Results", true)] {
         w.key(&mut d, CTRL, Key::K);
         let text = egui::Event::Text(typed.into());
         w.0.borrow_mut().send.push(text);

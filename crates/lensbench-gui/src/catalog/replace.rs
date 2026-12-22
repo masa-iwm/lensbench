@@ -13,6 +13,12 @@ impl Browser {
         self.edits.push(doc.add_mech_for(mech, lens, &self.lenses));
     }
 
+    /// 文書に足す（パレットから）。カメラ・光源を系に入れる操作は返す
+    pub(crate) fn add_part(&mut self, doc: &ComboDoc, r: &LensRow) -> Option<Action> {
+        self.add_pick(doc, r);
+        self.pending.take()
+    }
+
     /// 文書に足す。未完の品は置かず、補う窓を開く
     pub(crate) fn add_pick(&mut self, doc: &ComboDoc, r: &LensRow) {
         if r.is_incomplete() {

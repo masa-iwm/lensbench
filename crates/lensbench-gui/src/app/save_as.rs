@@ -95,7 +95,7 @@ impl Core {
                     v["design"][k] = x.clone();
                 }
             }
-            let (mut board, errs) = self.board_now();
+            let (mut board, errs) = self.board_file();
             // 控えの文書も本体と同じく、保存先のフォルダの中のファイルは相対パスで
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 for k in &mut board.keeps {

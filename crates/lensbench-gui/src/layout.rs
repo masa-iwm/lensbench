@@ -648,6 +648,7 @@ impl Layout {
     /// パネルと窓の番号の一覧
     pub(crate) fn ids(&self) -> Vec<u64> {
         (self.areas.tabs().map(|p| p.id))
+            .chain(self.areas.parked.values().flatten().map(|p| p.id))
             .chain(self.away().map(|p| p.id))
             .chain(self.wins.iter().map(|w| w.id))
             .collect()
@@ -656,6 +657,9 @@ impl Layout {
     /// パネルと窓の番号を `by` だけずらす（ほかの文書のものと重ならないように）
     pub(crate) fn shift_ids(&mut self, by: u64) {
         for p in self.panes_mut() {
+            p.id += by;
+        }
+        for p in self.areas.parked.values_mut().flatten() {
             p.id += by;
         }
         for w in &mut self.wins {
@@ -733,79 +737,28 @@ impl Layout {
     }
 }
 
-/// 初期の並び
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Preset {
-    /// 結果にスポット・MTF・波面
-    Analysis,
-    /// 結果にスポットと MTF
-    Catalog,
-    /// 2 画面: 解析は別の窓
-    TwoScreens,
-}
-
-impl Preset {
-    pub(crate) const ALL: [Preset; 3] = [Preset::Analysis, Preset::Catalog, Preset::TwoScreens];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Preset::Analysis => tr("Analysis-focused"),
-            Preset::Catalog => tr("Catalog and combination"),
-            Preset::TwoScreens => tr("Two screens (analyses in separate windows)"),
-        }
+/// 初めて開いた文書の並び: 決まったパネルと、組むの場のカード
+pub(crate) fn start() -> Layout {
+    let kinds = [
+        Kind::Layout,
+        Kind::Catalog,
+        Kind::LensData,
+        Kind::MultiConfig,
+        Kind::Notices,
+        Kind::Settings,
+    ];
+    let cards = ["spot", "mtf", "wavefront"].map(|c| Kind::Analysis(AnaCfg::new(c)));
+    let mut areas = Areas::default();
+    for (id, kind) in (1..).zip(kinds.into_iter().chain(cards)) {
+        areas.push(Pane { id, kind });
     }
-
-    /// 区画は固定なので、違うのは結果の区画の解析だけ。ほかの区画は同じパネル
-    pub(crate) fn build(self) -> Layout {
-        let mut id = 0;
-        let mut pane = |kind: Kind| {
-            id += 1;
-            Pane { id, kind }
-        };
-        let ana = |c: &str| Kind::Analysis(AnaCfg::new(c));
-        let mut areas = Areas::default();
-        for k in [
-            Kind::Layout,
-            Kind::Catalog,
-            Kind::LensData,
-            Kind::MultiConfig,
-            Kind::Notices,
-            Kind::Settings,
-        ] {
-            areas.push(pane(k));
-        }
-        // 表はレンズデータを表に出す
-        if let Some(id) = areas.single_of(&Kind::LensData) {
-            areas.focus(id);
-        }
-        let mut wins = Vec::new();
-        match self {
-            Preset::Analysis => {
-                areas.cards = ["spot", "mtf", "wavefront"].map(|c| pane(ana(c))).into();
-            }
-            Preset::Catalog => {
-                areas.cards = ["spot", "mtf"].map(|c| pane(ana(c))).into();
-            }
-            Preset::TwoScreens => {
-                let cards = ["spot", "mtf"].map(|c| pane(ana(c)));
-                for p in cards {
-                    id += 1;
-                    wins.push(OsWin {
-                        id,
-                        shown: 0,
-                        place: WinPlace {
-                            pos: None,
-                            size: p.kind.window_size(),
-                        },
-                        tabs: vec![WinTab {
-                            pane: p,
-                            home: None,
-                        }],
-                    });
-                }
-            }
-        }
-        Layout { areas, wins }
+    // 表はレンズデータを表に出す
+    if let Some(id) = areas.single_of(&Kind::LensData) {
+        areas.focus(id);
+    }
+    Layout {
+        areas,
+        wins: Vec::new(),
     }
 }
 
@@ -894,28 +847,27 @@ mod tests {
         ));
     }
 
-    /// 初期の並びはパネルの id が重ならず、どのパネルも自分の種類の区画にあり、保存して読み直せる
+    /// 初期の並びはパネルの id が重ならず、どのパネルも自分の種類の区画にあり、しまってある場のカードも数えて保存して読み直せる
     #[test]
-    fn presets_have_unique_ids_and_roundtrip() {
-        for p in Preset::ALL {
-            let l = p.build();
-            let mut ids = l.ids();
-            let n = ids.len();
-            ids.sort();
-            ids.dedup();
-            assert_eq!(ids.len(), n, "{p:?}");
-            assert!(n >= 3);
-            assert_eq!(l.max_id(), n as u64);
-            for a in Area::ALL {
-                for t in l.areas.panes(a) {
-                    assert_eq!(t.kind.area(), a, "{p:?} {}", t.title());
-                }
+    fn the_first_layout_has_unique_ids_and_roundtrips() {
+        let mut l = start();
+        assert_eq!(l.ids(), [2, 1, 3, 4, 5, 6, 7, 8, 9]);
+        for a in Area::ALL {
+            for t in l.areas.panes(a) {
+                assert_eq!(t.kind.area(), a, "{}", t.title());
             }
-            // 保存して読み直せる（eframe の保存と同じ RON）
-            let s = ron::to_string(&l).unwrap();
-            let back: Layout = ron::from_str(&s).unwrap();
-            assert_eq!(back.ids(), l.ids());
-            assert_eq!(back.wins.len(), l.wins.len());
         }
+        assert!(!l.areas.switch(lensbench_docedit::board::Space::Design));
+        l.shift_ids(10);
+        assert_eq!(l.areas.panes(Area::Results).count(), 0);
+        let mut ids = l.ids();
+        ids.sort();
+        assert_eq!(ids, (11..=19).collect::<Vec<u64>>());
+        // 保存して読み直せる（eframe の保存と同じ RON）
+        let s = ron::to_string(&l).unwrap();
+        let mut back: Layout = ron::from_str(&s).unwrap();
+        assert_eq!(back.ids(), l.ids());
+        assert!(back.areas.switch(Default::default()));
+        assert_eq!(back.areas.cards.len(), 3);
     }
 }

@@ -4,6 +4,8 @@
 //! カードの解析は、系のまとめの並びの解析の項目（[`AnalysisItem`]）と同じ形で持つ。カードの条件は条件の帯に従い、
 //! 留めたカードだけ自分の値を持つ（[`crate::conditions`]）。ボードは文書の `gui.board` に、組はアプリの設定に入る
 
+use std::collections::BTreeMap;
+
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
 use lensbench_project::{BeamRole, Project};
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,116 @@ use serde_json::{Map, Value};
 
 use crate::conditions::Conds;
 use crate::i18n::n_;
+use crate::runs::RunKind;
+
+/// 作業の場: 作業の段ごとに、結果のボードのカードと、左の区画の一覧・右の設定の既定を分ける。図・表・選択は場によらず 1 つ
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Space {
+    /// システムを組む
+    #[default]
+    Build,
+    /// 解析で評価する
+    Evaluate,
+    /// 最適化・差し替え・ズーム・温度の状態
+    Design,
+    Tolerance,
+    /// 光束・検出器と、非順次・迷光・スクリプトの計算
+    Measure,
+    /// レポート・図面・書き出し
+    Output,
+}
+
+impl Space {
+    /// 画面に並べる順
+    pub const ALL: [Space; 6] = [
+        Space::Build,
+        Space::Evaluate,
+        Space::Design,
+        Space::Tolerance,
+        Space::Measure,
+        Space::Output,
+    ];
+
+    /// 名前（tr の鍵）
+    pub fn name(self) -> &'static str {
+        match self {
+            Space::Build => n_("Build"),
+            Space::Evaluate => n_("Evaluate"),
+            Space::Design => n_("Design"),
+            Space::Tolerance => n_("Tolerance"),
+            Space::Measure => n_("Measure"),
+            Space::Output => n_("Output"),
+        }
+    }
+
+    /// 大きさなどを場ごとに覚える鍵（文書の `gui.board.spaces` の鍵と同じ）
+    pub fn key(self) -> &'static str {
+        match self {
+            Space::Build => "build",
+            Space::Evaluate => "evaluate",
+            Space::Design => "design",
+            Space::Tolerance => "tolerance",
+            Space::Measure => "measure",
+            Space::Output => "output",
+        }
+    }
+
+    /// 種類 k の実行をする場
+    pub fn of_run(k: RunKind) -> Space {
+        match k {
+            RunKind::Optimize | RunKind::Swap | RunKind::Zoom | RunKind::Thermal => Space::Design,
+            RunKind::Tolerance => Space::Tolerance,
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => Space::Measure,
+            RunKind::Script => Space::Output,
+        }
+    }
+
+    /// 文書 p でこの場を初めて開いたときのカード。組む・評価は系の種類に合う組、測定は干渉計なら干渉縞・光源があれば
+    /// パワーの収支（どちらも無い系では計算できないので出さない）、公差は実行のカードだけなので空
+    pub fn first_cards(self, p: &Project) -> Vec<Card> {
+        match self {
+            Space::Build | Space::Evaluate => fitting_set(p).cards,
+            Space::Measure => {
+                let mut v = fitting_set(p).cards;
+                v.retain(|c| c.analysis.name == INTERFERENCE);
+                if !p.sources.is_empty() {
+                    v.push(Card::new(POWER));
+                }
+                v
+            }
+            _ => (self.fixed_cards().iter()).map(|c| Card::new(*c)).collect(),
+        }
+    }
+
+    /// 系の種類によらない場の最初のカード（組む・評価・測定は空）
+    fn fixed_cards(self) -> &'static [&'static str] {
+        match self {
+            Space::Build | Space::Evaluate | Space::Measure | Space::Tolerance => &[],
+            Space::Design => &["spot"],
+            Space::Output => &["bom", "info"],
+        }
+    }
+
+    /// カードがこの場の最初のまま（どの系の種類のものでも）か。文書を開いたとき、自分で並べたボードは替えない
+    pub fn is_first(self, cards: &[Card]) -> bool {
+        match self {
+            Space::Build | Space::Evaluate => is_builtin(cards),
+            Space::Measure => {
+                let names = [INTERFERENCE, POWER].map(Card::new);
+                cards.len() <= names.len()
+                    && cards.windows(2).all(|w| w[0] != w[1])
+                    && cards.iter().all(|c| names.contains(&plain(c)))
+            }
+            _ => {
+                let v = self.fixed_cards();
+                cards.len() == v.len() && cards.iter().zip(v).all(|(c, n)| *c == Card::new(*n))
+            }
+        }
+    }
+}
 
 /// カードの格子の大きさ（横×縦の升の数）
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,8 +268,10 @@ pub struct Keep {
 /// 結果のボード（文書に 1 つ）
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Board {
-    /// カードの並び（格子に左上から）
+    /// 組むの場のカードの並び（格子に左上から）
     pub cards: Vec<Card>,
+    /// ほかの場のカード（無い場は最初のカード、[`Space::first_cards`]）
+    pub spaces: BTreeMap<Space, Vec<Card>>,
     pub compare: Compare,
     /// 文書の控え（残した順）
     pub keeps: Vec<Keep>,
@@ -232,23 +346,27 @@ pub fn fitting_set(p: &Project) -> BoardSet {
     builtin(if p.afocal { 1 } else { 0 })
 }
 
+/// 光源から検出器までのパワーの収支の解析
+const POWER: &str = "power-budget";
 /// 2 つの光束の干渉縞の解析
 pub const INTERFERENCE: &str = "interference";
 /// 干渉の 2 つの光束の引数
 pub const ARMS: [&str; 2] = ["beam1", "beam2"];
 
+/// 干渉のカードから、[`fitting_set`] が入れる光束の名前を除いたもの
+fn plain(c: &Card) -> Card {
+    let mut c = c.clone();
+    if c.analysis.name == INTERFERENCE {
+        for k in ARMS {
+            c.analysis.params.remove(k);
+        }
+    }
+    c
+}
+
 /// カードが最初から持つ組のまま（[`fitting_set`] が入れた光束の名前のほか、設定・大きさ・並びを変えていない）か。
 /// 文書を開いたとき、自分で並べたボードは替えず、組のままのボードだけを系の種類に合わせるのに使う
 pub fn is_builtin(cards: &[Card]) -> bool {
-    let plain = |c: &Card| {
-        let mut c = c.clone();
-        if c.analysis.name == INTERFERENCE {
-            for k in ARMS {
-                c.analysis.params.remove(k);
-            }
-        }
-        c
-    };
     let cards: Vec<Card> = cards.iter().map(plain).collect();
     builtin_sets().iter().any(|s| s.cards == cards)
 }
@@ -283,8 +401,19 @@ fn cards_of(v: Option<&Value>, what: &str) -> Result<Vec<Card>, String> {
 impl Board {
     /// 文書の `gui.board` の JSON から。知らないキー・控えに無い比較の基準は誤り
     pub fn from_value(v: &Value) -> Result<Board, String> {
-        unknown_key(v, &["cards", "compare", "keeps"], "the board")?;
+        unknown_key(v, &["cards", "spaces", "compare", "keeps"], "the board")?;
         let cards = cards_of(v.get("cards"), "board")?;
+        let mut spaces = BTreeMap::new();
+        if let Some(o) = v.get("spaces") {
+            let others = Space::ALL.into_iter().filter(|s| *s != Space::Build);
+            let keys: Vec<&str> = others.clone().map(Space::key).collect();
+            unknown_key(o, &keys, "board spaces")?;
+            for s in others {
+                if let Some(x) = o.get(s.key()) {
+                    spaces.insert(s, cards_of(Some(x), &format!("board {}", s.key()))?);
+                }
+            }
+        }
         let keeps: Vec<Keep> = match v.get("keeps") {
             None => Vec::new(),
             Some(k) => {
@@ -299,6 +428,7 @@ impl Board {
         };
         let mut b = Board {
             cards,
+            spaces,
             compare: Compare::Before,
             keeps,
         };
@@ -318,6 +448,12 @@ impl Board {
             m.insert(
                 "cards".into(),
                 serde_json::to_value(&self.cards).unwrap_or(Value::Null),
+            );
+        }
+        if !self.spaces.is_empty() {
+            m.insert(
+                "spaces".into(),
+                serde_json::to_value(&self.spaces).unwrap_or(Value::Null),
             );
         }
         match &self.compare {

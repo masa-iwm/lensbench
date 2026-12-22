@@ -10,7 +10,7 @@ fn flow_report_order() {
         "report order",
         open("examples/projects/P5_triplet_blocks.json"),
     );
-    d.menu(&["File", "Report order…"]);
+    d.menu(&["File", "Export", "Report order…"]);
     d.press("Customize for this document");
     let base = d.app().c.d.p.report.clone().expect("[customize] no order");
     d.press("Add a section");

@@ -65,10 +65,12 @@ pub(super) struct DocPanels {
     pub(super) report_ed: super::report_ui::ReportEd,
     /// 結果のボードの比べる相手と控え（カードは並びの解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
     pub(super) board: lensbench_docedit::board::Board,
-    /// 前に見た光束の名前と文書の版（[`Core::follow_beams`]）
-    pub(super) beams_seen: Option<(u64, Vec<String>)>,
+    /// 前に見た文書の、カードが従う物（[`Core::follow_cards`]）
+    pub(super) cards_seen: Option<super::board_doc::CardsSeen>,
     /// 控えを残したか消してから、ファイルに保存していない
     pub(super) keeps_unsaved: bool,
+    /// 場のカードをしまったときの系の世代と条件（計算の途中でしまった場は入れない）
+    pub(super) parked_at: std::collections::BTreeMap<Space, (u64, Conds)>,
     /// 結果のボードの画面の様子
     pub(super) board_ui: super::board_ui::BoardUi,
 }
@@ -101,8 +103,9 @@ impl Default for DocPanels {
             report: None,
             report_ed: Default::default(),
             board: Default::default(),
-            beams_seen: None,
+            cards_seen: None,
             keeps_unsaved: false,
+            parked_at: Default::default(),
             board_ui: Default::default(),
         }
     }

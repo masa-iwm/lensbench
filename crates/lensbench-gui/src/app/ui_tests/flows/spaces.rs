@@ -1,0 +1,249 @@
+//! 作業の場: 左端の列とキーで替え、カード・区画の大きさ・左の区画の一覧・右の設定の既定が場ごとに替わる。どの場のカードも
+//! 文書に残る
+
+use super::*;
+use crate::app::settings_ui::Shown;
+use crate::combo::FigAct;
+use lensbench_docedit::board::Card;
+use lensbench_docedit::fig_edit::FigEdit;
+use lensbench_gui_base::frame::Area;
+
+const P5: &str = "examples/projects/P5_triplet_blocks.json";
+
+impl Drive {
+    fn board_cards(&self) -> Vec<(u64, String)> {
+        (self.app().c.d.lay.areas.cards.iter())
+            .map(|p| match &p.kind {
+                Kind::Analysis(a) => (p.id, a.cmd.clone()),
+                k => (p.id, format!("{k:?}")),
+            })
+            .collect()
+    }
+
+    fn cmds(&self) -> Vec<String> {
+        self.board_cards().into_iter().map(|c| c.1).collect()
+    }
+
+    /// Ctrl+k（1 始まりの場の番号）
+    pub(super) fn space_key(&mut self, k: egui::Key) {
+        self.h.key_press_modifiers(egui::Modifiers::COMMAND, k);
+        self.settle();
+    }
+
+    /// 今の場の、系が変わると計算し直すカードの結果がどれも今の系のもの
+    fn fresh(&self) -> bool {
+        let c = &self.app().c;
+        c.d.lay.areas.cards.iter().all(|p| {
+            !matches!(p.kind, Kind::Analysis(_))
+                || (c.d.results.get(&p.id)).is_some_and(|r| r.sys_gen == c.d.sys_gen)
+        })
+    }
+}
+
+/// 評価の場で一覧から解析を足す → 組むに戻ると前のカードのまま → 系を変えて評価に戻ると計算し直す → 設計の場の右の設定は
+/// 実行、要素を選ぶとその要素 → 部品を開くと組むの場 → 表の高さは場ごと
+#[test]
+fn flow_workspaces_have_their_own_cards() {
+    let mut d = Drive::new("workspaces", open(P5));
+    let build = d.board_cards();
+    assert_eq!(d.cmds(), ["spot", "mtf", "wavefront"]);
+    d.press("Workspace: Evaluate");
+    assert_eq!(d.app().c.s.space, Space::Evaluate);
+    assert_eq!(d.cmds(), ["spot", "mtf", "wavefront"]);
+    assert!(d.board_cards().iter().all(|c| !build.contains(c)));
+    assert!(d.fresh(), "the new cards are computed");
+    // 左の区画の一覧から足す
+    d.press("+ Relative illumination");
+    assert_eq!(
+        d.cmds().last().map(String::as_str),
+        Some("relative-illumination")
+    );
+    let h0 = d.app().c.s.frame.size.get(&Area::Table).copied();
+    d.h.state_mut().c.s.frame.set(Area::Table, 400.0);
+    d.space_key(egui::Key::Num1);
+    assert_eq!(d.board_cards(), build);
+    assert_eq!(d.app().c.s.frame.size.get(&Area::Table).copied(), h0);
+    // しまっている間は計算しない。戻ると計算し直す
+    let k = Some(0);
+    let act = FigAct::Edit(FigEdit::Gap { k, t: 5.5 });
+    d.h.state_mut().c.apply_fig(act);
+    d.settle_rest();
+    assert!(d.fresh());
+    d.space_key(egui::Key::Num2);
+    d.settle_rest();
+    assert_eq!(d.cmds().len(), 4);
+    assert!(d.fresh(), "the cards follow the change");
+    assert_eq!(d.app().c.s.frame.size[&Area::Table], 400.0);
+    // 設計: 右の設定は、選び直すまで実行
+    d.space_key(egui::Key::Num3);
+    assert_eq!(d.app().c.settings_shown(), Shown::Run);
+    assert_eq!(d.cmds(), ["spot"]);
+    d.press("Zoom curves");
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Zoom);
+    d.space_key(egui::Key::Num4);
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Tolerance);
+    assert_eq!(d.app().c.settings_shown(), Shown::Run);
+    assert!(d.board_cards().is_empty());
+    d.press("Back to the system settings");
+    assert_eq!(d.app().c.settings_shown(), Shown::System);
+    // 出力の一覧から、レポートの並びの表
+    d.space_key(egui::Key::Num6);
+    assert_eq!(d.cmds(), ["bom", "info"]);
+    d.press("Report order…");
+    let shown = d.app().c.d.lay.areas.shown(Area::Table);
+    assert!(shown.is_some_and(|p| p.kind == Kind::ReportOrder));
+    // スクリプトも出力の場にある
+    d.press("Script");
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Script);
+    assert_eq!(d.app().c.s.space, Space::Output);
+    // 部品は組むの場にある
+    d.menu(&["Add", "Part from the catalog…"]);
+    assert_eq!(d.app().c.s.space, Space::Build);
+    assert_eq!(d.board_cards(), build);
+}
+
+/// F11 で図だけにして Esc で戻す。F6 で区画を順に回り、Shift+F6 で逆に
+#[test]
+fn flow_workspace_keys() {
+    let mut d = Drive::new("workspace keys", open(P5));
+    d.hit(egui::Key::F11);
+    assert_eq!(d.app().areas_ui.zoomed, Some(Area::Figure));
+    d.hit(egui::Key::Escape);
+    assert_eq!(d.app().areas_ui.zoomed, None);
+    for a in [Area::Structure, Area::Figure, Area::Table] {
+        d.hit(egui::Key::F6);
+        assert_eq!(d.app().areas_ui.keyed, Some(a));
+        let id = egui::Id::unique(("area-key", a));
+        assert_eq!(d.h.ctx.memory(|m| m.focused()), Some(id));
+    }
+    (d.h).key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F6);
+    d.settle();
+    assert_eq!(d.app().areas_ui.keyed, Some(Area::Figure));
+    // 中の欄へ移ると印は消える
+    d.hit(egui::Key::Tab);
+    assert_eq!(d.app().areas_ui.keyed, None);
+}
+
+/// どの場のカードも `gui.board` に残り（最初のままの場は書かない）、開くと場ごとに戻る。別の文書を開いても同じ場のまま
+#[test]
+fn flow_workspace_cards_are_saved() {
+    let mut d = Drive::new("workspace cards", open(P5));
+    d.space_key(egui::Key::Num3);
+    d.add_analysis("RMS");
+    d.space_key(egui::Key::Num5);
+    let (b, errs) = d.app().c.board_file();
+    assert!(errs.is_empty(), "{errs:?}");
+    let names = |v: &[Card]| -> Vec<String> { v.iter().map(|c| c.analysis.name.clone()).collect() };
+    assert_eq!(names(&b.cards), ["spot", "mtf", "wavefront"]);
+    assert_eq!(
+        b.spaces.keys().copied().collect::<Vec<_>>(),
+        [Space::Design]
+    );
+    assert_eq!(names(&b.spaces[&Space::Design]), ["spot", "rms"]);
+    let v = b.to_value();
+    d.space_key(egui::Key::Num2);
+    d.add_analysis("Relative illumination");
+    d.h.state_mut().c.open_board(Some(&v), None);
+    d.settle();
+    // カードの無い場は最初のカードに戻る
+    assert_eq!(d.cmds(), ["spot", "mtf", "wavefront"]);
+    d.space_key(egui::Key::Num3);
+    assert_eq!(d.cmds(), ["spot", "rms"]);
+    d.hit_doc_new();
+    assert_eq!(d.app().c.s.space, Space::Design);
+    assert_eq!(d.app().c.d.lay.areas.space, Space::Design);
+    assert_eq!(d.cmds(), ["spot"]);
+}
+
+impl Drive {
+    /// 新しいタブ
+    fn hit_doc_new(&mut self) {
+        self.space_key(egui::Key::T);
+        assert_eq!(self.app().c.doc_count(), 2);
+    }
+}
+
+/// パレットで物を探す: メニューの項目（場の切り替え）・ツリーの要素・パラメータの値を変える
+#[test]
+fn flow_palette_finds_things_and_parameters() {
+    let mut d = Drive::new("palette things", open(P5));
+    let find = |d: &mut Drive, q: &str| {
+        d.space_key(egui::Key::K);
+        assert!(d.app().palette.open);
+        d.h.event(egui::Event::Text(q.into()));
+        d.settle();
+        d.hit(egui::Key::Enter);
+        assert!(!d.app().palette.open, "{q}");
+    };
+    find(&mut d, "ctrl+4");
+    assert_eq!(d.app().c.s.space, Space::Tolerance);
+    let id = d.ids()[0].clone();
+    find(&mut d, &format!("Element: {id}"));
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    // 選んだ物の名前でなく値: 2 面の厚み
+    find(&mut d, "2.t = 6.25");
+    let t = d.app().c.d.doc.view().gap_after(0).unwrap();
+    assert!((t - 6.25).abs() < 1e-9, "{t}");
+}
+
+/// 選んだまま設計・公差に入ると実行の設定で、同じ物を選び直すとその物に戻る。カードを選んだまま入っても実行
+#[test]
+fn flow_design_shows_the_run_until_picked_again() {
+    let mut d = Drive::quiet("run settings", open(P5));
+    let id = d.ids()[1].clone();
+    d.press_row(&id);
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    d.space_key(egui::Key::Num3);
+    assert_eq!(d.app().c.settings_shown(), Shown::Run);
+    let what = lensbench_docedit::tree::What::Element(id);
+    d.h.state_mut().c.msgs.push(Msg::Reveal(what));
+    d.settle();
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    // 選んだカードは設計の場に無いので外れる
+    d.space_key(egui::Key::Num2);
+    let card = d.app().c.d.lay.areas.cards[0].id;
+    let pick = lensbench_docedit::selection::Pick::Card(card);
+    d.h.state_mut().c.msgs.push(Msg::Pick(pick.clone()));
+    d.settle();
+    assert_eq!(d.app().c.settings_shown(), Shown::Card);
+    for k in [egui::Key::Num3, egui::Key::Num4] {
+        d.h.state_mut().c.msgs.push(Msg::Pick(pick.clone()));
+        d.space_key(k);
+        assert_eq!(d.app().c.settings_shown(), Shown::Run, "{k:?}");
+    }
+}
+
+/// 測定の場を開いてから光源を足す・元に戻すと、最初のままのカードは文書に従う。自分で閉じたカードは戻さない
+#[test]
+fn flow_measure_cards_follow_the_sources() {
+    let mut d = Drive::quiet("measure sources", open(P5));
+    let saved = |d: &Drive| {
+        d.app()
+            .c
+            .board_file()
+            .0
+            .spaces
+            .contains_key(&Space::Measure)
+    };
+    for away in [false, true] {
+        d.space_key(egui::Key::Num5);
+        assert!(d.cmds().is_empty(), "{away}: {:?}", d.cmds());
+        if away {
+            d.space_key(egui::Key::Num1);
+        }
+        d.h.state_mut().c.add_thing(crate::combo::add::Add::Source);
+        d.settle_rest();
+        d.space_key(egui::Key::Num5);
+        assert_eq!(d.cmds(), ["power-budget"], "{away}");
+        assert!(!saved(&d), "{away}");
+        d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+        d.settle_rest();
+    }
+    d.h.state_mut().c.msgs.push(Msg::Undo(false, 1));
+    d.settle_rest();
+    d.h.state_mut().c.d.lay.areas.cards.clear();
+    d.h.state_mut().c.add_thing(crate::combo::add::Add::Source);
+    d.settle_rest();
+    assert!(d.cmds().is_empty(), "{:?}", d.cmds());
+    assert!(saved(&d));
+}

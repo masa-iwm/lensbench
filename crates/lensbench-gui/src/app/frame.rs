@@ -225,6 +225,16 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
     out
 }
 
+/// 作業の場のキー（Ctrl と一緒に。[`Space::ALL`] の順）
+const SPACE_KEYS: [Key; 6] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+];
+
 /// キーの操作（パネルを描く前）
 pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
     let mut out = Vec::new();
@@ -244,6 +254,13 @@ pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
             Key::F9,
             Msg::Run(crate::run_data::RunAct::Toggle),
         ),
+        (
+            Modifiers::NONE,
+            Key::F11,
+            Msg::ZoomArea(layout::Area::Figure),
+        ),
+        (Modifiers::SHIFT, Key::F6, Msg::NextArea(true)),
+        (Modifiers::NONE, Key::F6, Msg::NextArea(false)),
         (Modifiers::COMMAND, Key::R, Msg::Reload),
         (Modifiers::NONE, Key::F1, Msg::ToggleHelp),
         (
@@ -264,6 +281,11 @@ pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
         ),
     ];
     ctx.input_mut(|i| {
+        for (s, k) in Space::ALL.into_iter().zip(SPACE_KEYS) {
+            if i.consume_key(Modifiers::COMMAND, k) {
+                out.push(Msg::Space(s));
+            }
+        }
         for (m, k, msg) in keys {
             if i.consume_key(m, k) {
                 out.push(msg);

@@ -17,55 +17,63 @@ pub(crate) enum Add {
     Finish,
 }
 
+impl Add {
+    /// 一覧の並びと、前に区切りを置くか
+    pub(crate) const ALL: [(Add, bool); 13] = [
+        (Add::Element(ElemKind::Lens), false),
+        (Add::Element(ElemKind::Plate), false),
+        (Add::Element(ElemKind::Mirror), false),
+        (Add::Element(ElemKind::Stop), false),
+        (Add::Element(ElemKind::Aperture), false),
+        (Add::Element(ElemKind::Splitter), false),
+        (Add::Element(ElemKind::Prism), false),
+        (Add::Element(ElemKind::Surfaces), false),
+        (Add::File(ElemKind::Zmx), true),
+        (Add::File(ElemKind::ZmxRange), false),
+        (Add::Beam, true),
+        (Add::Source, false),
+        (Add::Finish, false),
+    ];
+
+    pub(crate) fn label(self) -> String {
+        match self {
+            Add::Element(k) => k.label().to_string(),
+            Add::File(k) => trf("{}…", &[&k.label()]),
+            Add::Beam => tr("Beam").to_string(),
+            Add::Source => tr("Light source").to_string(),
+            Add::Finish => tr("Surface finish").to_string(),
+        }
+    }
+
+    /// 説明（無ければ空）
+    pub(crate) fn tip(self) -> &'static str {
+        match self {
+            Add::File(ElemKind::Zmx) => tr("The k-th lens of a .zmx"),
+            Add::File(_) => tr("Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup"),
+            Add::Beam => tr(super::beams::BEAM_HINT),
+            Add::Finish => tr(
+                "Scatter, or the reflectance of an opaque surface, on the selected surface, element or mechanical part. Only the non-sequential trace and the stray light PST use it",
+            ),
+            Add::Element(_) | Add::Source => "",
+        }
+    }
+}
+
 /// 一覧。選んだら欄を閉じて返す
 pub(crate) fn menu(ui: &mut Ui) -> Option<Add> {
     let mut out = None;
-    for k in [
-        ElemKind::Lens,
-        ElemKind::Plate,
-        ElemKind::Mirror,
-        ElemKind::Stop,
-        ElemKind::Aperture,
-        ElemKind::Splitter,
-        ElemKind::Prism,
-        ElemKind::Surfaces,
-    ] {
-        if ui.button(k.label()).clicked() {
-            out = Some(Add::Element(k));
+    for (a, group) in Add::ALL {
+        if group {
+            ui.separator();
         }
-    }
-    ui.separator();
-    for (k, hint) in [
-        (ElemKind::Zmx, tr("The k-th lens of a .zmx")),
-        (
-            ElemKind::ZmxRange,
-            tr("Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup"),
-        ),
-    ] {
-        let b = ui.button(trf("{}…", &[&k.label()]));
-        if b.on_hover_text(hint).clicked() {
-            out = Some(Add::File(k));
+        let b = ui.button(a.label());
+        let b = match a.tip() {
+            "" => b,
+            t => b.on_hover_text(t),
+        };
+        if b.clicked() {
+            out = Some(a);
         }
-    }
-    ui.separator();
-    if ui
-        .button(tr("Beam"))
-        .on_hover_text(tr(super::beams::BEAM_HINT))
-        .clicked()
-    {
-        out = Some(Add::Beam);
-    }
-    if ui.button(tr("Light source")).clicked() {
-        out = Some(Add::Source);
-    }
-    if ui
-        .button(tr("Surface finish"))
-        .on_hover_text(tr(
-            "Scatter, or the reflectance of an opaque surface, on the selected surface, element or mechanical part. Only the non-sequential trace and the stray light PST use it",
-        ))
-        .clicked()
-    {
-        out = Some(Add::Finish);
     }
     if out.is_some() {
         ui.close();

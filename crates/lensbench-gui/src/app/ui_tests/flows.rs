@@ -30,6 +30,7 @@ mod report_order;
 mod runs;
 mod selection;
 mod settings;
+mod spaces;
 mod structure;
 mod tables;
 mod undo_keys;
@@ -206,6 +207,11 @@ impl Drive {
         r
     }
 
+    /// 文言の部品の最後のもの（上の帯のメニューと同じ文言の、パネルのボタン）
+    fn find_last(&mut self, label: &str) -> egui::Rect {
+        self.target(label, named(label, None), |v| v.len().checked_sub(1))
+    }
+
     /// 文言の部品の最初のもの（記号の字形が無いと文言が字だけになる（fonts::glyph_or）ので、記号を除いた文言でも
     /// 探す）。role を与えればその役割のものだけ
     fn find(&mut self, label: &str, role: Option<egui::accesskit::Role>) -> egui::Rect {
@@ -373,9 +379,11 @@ impl Drive {
 
     /// 解析のパネルを足す（Panels → Add analysis → + 名前）
     fn add_analysis(&mut self, name: &str) {
-        self.press_role("Panels", egui::accesskit::Role::Button);
-        self.press("Add analysis");
-        self.press(&format!("+ {name}"));
+        let cmd = (layout::analyses().iter())
+            .find(|a| a.1 == name)
+            .map(|a| a.0);
+        let group = analyses::group(cmd.unwrap_or_else(|| panic!("no analysis {name}")));
+        self.menu(&["Analyses", group, &format!("+ {name}")]);
     }
 
     /// 文言が条件 f に合う部品の真ん中を押す（表の升など、文言が「Row 1 Weight」の形のもの）
@@ -432,7 +440,7 @@ impl Drive {
         p.clone()
     }
 
-    /// 上の帯のメニューから項目を選ぶ（例: `["Panels", "Optimization"]`）
+    /// 上の帯のメニューから項目を選ぶ（例: `["View", "Tables", "Lens Data"]`）
     fn menu(&mut self, path: &[&str]) {
         for (i, p) in path.iter().enumerate() {
             if i == 0 {

@@ -48,6 +48,11 @@ pub(super) struct AreasUi {
     esc_busy: bool,
     /// 前のフレームの終わりの選択の版（Esc で選択が外れたフレームでは広げた区画を戻さない）
     sel_rev: u64,
+    /// キー（F6）で移った区画と、これからフォーカスを移すか
+    pub(super) keyed: Option<Area>,
+    pub(super) key_to: bool,
+    /// 組むのほかの作業の場で、左の区画に出す一覧
+    pub(super) list: Vec<super::menu_items::Row>,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
 }
@@ -76,6 +81,7 @@ impl App {
         let mut areas = std::mem::take(&mut self.c.d.lay.areas);
         let mut frame = self.c.s.frame.clone();
         let mut st = std::mem::take(&mut self.areas_ui);
+        st.list = self.space_rows();
         let mut viewer = Viewer {
             c: &mut self.c,
             to_window: Vec::new(),
@@ -86,6 +92,8 @@ impl App {
         let pick = if narrow::narrow(&ctx) {
             narrow::show(ui, &mut areas, st.last, &mut viewer)
         } else {
+            let to = space_ui::rail(ui, viewer.c.s.space);
+            viewer.c.msgs.extend(to);
             frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
             // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
             let dragging = viewer.dragging.take();
@@ -411,7 +419,8 @@ fn open_area(
     );
     head_buttons(&mut hu, a, areas, frame, st, viewer, false);
     hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.add(egui::Label::new(area_title(a)).truncate().selectable(false));
+        let name = space_ui::head_name(a, viewer.c.s.space);
+        ui.add(egui::Label::new(name).truncate().selectable(false));
     });
     area_body(ui, a, areas, frame, st, viewer, false);
 }
@@ -447,11 +456,15 @@ pub(super) fn area_body(
     {
         st.last = Some(a);
     }
+    key_stop(ui, a, rect, st);
     // 広げても・別の窓に出しても同じ id（スクロールの位置などを保つ）
     let at = egui::UiBuilder::new()
         .scope_id(egui::Id::unique(("area-body", a)))
         .max_rect(rect);
     ui.scope_builder(at, |ui| match a {
+        Area::Structure if viewer.c.s.space != Space::Build => {
+            space_ui::list_ui(ui, &st.list, viewer.c);
+        }
         Area::Structure => {
             // 上に構造の木、下に部品の検索（カタログ）。境はドラッグで動かす
             // 木の既定の高さは行の全部が入る分（閉じても変えない）で、区画の 4 割まで
@@ -466,6 +479,25 @@ pub(super) fn area_body(
         Area::Results => board_ui::board_ui(ui, areas, viewer),
         Area::Table => table_ui(ui, areas, frame, st, viewer, win),
     });
+}
+
+/// キー（F6）で区画に入る所: フォーカスがある間は区画を線で囲む。Tab で中の最初の欄へ
+fn key_stop(ui: &Ui, a: Area, rect: egui::Rect, st: &mut AreasUi) {
+    if st.keyed != Some(a) {
+        return;
+    }
+    let id = egui::Id::unique(("area-key", a));
+    let r = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
+    if std::mem::take(&mut st.key_to) {
+        r.request_focus();
+    } else if !r.has_focus() {
+        st.keyed = None;
+        return;
+    }
+    let line = egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color);
+    let top = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("area-grips"));
+    let p = ui.ctx().layer_painter(top);
+    p.rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
 }
 
 /// 構造の区画の下半分（部品）の見出し: 名前と、部品だけを別の窓に出すボタン

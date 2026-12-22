@@ -57,6 +57,8 @@ impl App {
                 }
             }
         }
+        // 替えた・足した文書のボードも、アプリの作業の場に
+        self.c.follow_space();
         if let Some(e) = self.c.sync_kept() {
             self.set_compare(Default::default());
             self.c.fail(e);
@@ -68,7 +70,7 @@ impl App {
         self.c.poll_script(ctx);
         self.c.follow_runs();
         self.c.take_run_settings();
-        self.c.follow_beams();
+        self.c.follow_cards();
         // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
         if self.c.d.popup_doc.copies.follower {
             self.c.d.doc.sync();

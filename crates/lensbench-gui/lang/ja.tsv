@@ -1,6 +1,5 @@
 # 画面の文字列の和訳（English<TAB>日本語）。鍵はコードの tr・trf・n_ の英語の文字列
 Export to .zmx…	.zmx にエクスポート…
-Two screens (analyses in separate windows)	2 画面（解析を別のウィンドウに）
 No MTF result	MTF の結果がありません
 Follow the OS	OS に合わせる
 nd and νd come from the dispersion formula at the catalog temperature. Click a row or a point on the map to select	nd・νd はカタログ温度の分散式から。表の行か図の点をクリックで選択します
@@ -22,7 +21,6 @@ Collapse	折りたたむ
 Accent color	アクセント色
 Accent color {}	アクセント色 {}
 Catalog	カタログ
-Catalog and combination	カタログとシステム
 Catalog folders	カタログのフォルダ
 Catalog folders…	カタログのフォルダ…
 To combine catalog lenses, go to the Parts panel.	カタログレンズを組み合わせるときは「部品」パネルへ。
@@ -31,12 +29,11 @@ Glass	ガラス
 Glass catalogs (folders of .AGF files)	ガラスカタログ（.AGF のフォルダ）
 Keyboard shortcuts	キーボードショートカット
 Keyboard shortcuts (F1)	キーボードショートカット（F1）
-Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・ワークスペースを名前で検索）
+Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・作業の場を名前で検索）
 Panels	パネル
 Move between fields and buttons in a panel	パネルの中の入力欄・ボタンを順に移る
 Drag a tab to reorder, split or float panels. Right-click a tab to move it to a separate window (another monitor).	パネルはタブをドラッグして並べ替え・分割・フロートできます。タブを右クリックすると別のウィンドウ（別モニター）に出せます。
 Go to panel: {}	パネルへ移る: {}
-Add panel: {}	パネルを追加: {}
 Parameters	パラメータ
 Close the palette or a window	パレット・ウィンドウを閉じる
 File	ファイル
@@ -48,7 +45,7 @@ Lens catalogs (folders of .zmx files; the folder name is the vendor, the file na
 Max	最大
 Min	最小
 Layout	レイアウト
-Workspace: {}	ワークスペース: {}
+Workspace: {}	作業の場: {}
 Working F/#	作動 F 値
 Save	保存
 Changing a value recomputes the open analyses right away (↑↓ keys also work)	値を変えると、開いている解析をすぐ再計算します（↑↓ キーでも動かせます）
@@ -60,7 +57,6 @@ Tracing rays…	光線を追跡しています…
 Entrance pupil diameter [mm]	入射瞳径 [mm]
 All fields	全視野
 Total track	全長
-Preset workspaces	プリセットのワークスペース
 Move to separate window (another monitor)	別のウィンドウに出す（別モニターへ）
 Thickness	厚み
 Reverse	反転
@@ -73,13 +69,12 @@ Polychromatic	多色
 Dia.	径
 Diameter [mm]	径 [mm]
 Air after	後ろの間隔
-Search actions, analyses, panels, workspaces	操作・解析・パネル・ワークスペースを検索
+Search actions, analyses, panels, workspaces	操作・解析・パネル・作業の場を検索
 No Japanese font found	日本語のフォントが見つかりません
 Light	ライト
 Dark	ダーク
 Recent files	最近のファイル
 Clear recent files	最近のファイルの一覧を消す
-Recent file: {}	最近のファイル: {}
 Half width of a box {} {}	枠の半幅 {} {}
 Box width	枠の幅
 Width of each box and length of the scale bar below it (0: automatic), like Scale in OpticStudio	各枠の幅と、枠の下の縮尺の長さ（0 は自動）。OpticStudio の Scale と同じ
@@ -107,7 +102,6 @@ Dashed circle: Airy radius {} µm	破線の円は Airy 半径 {} µm
 Close window	ウィンドウを閉じる
 System	システム
 Open a system file	システムのファイルを開く
-Open a system file…	システムのファイルを開く…
 Open a system file (.zmx or project .json), or drop it onto the window.	システムのファイル（.zmx・プロジェクトの .json）を開くか、ウィンドウにドロップします。
 Recompute when the system changes	システムの値が変わったら再計算
 Reload the system	システムを再読み込み
@@ -125,18 +119,13 @@ Field {}	視野 {}
 Field {} tangential	視野 {} タンジェンシャル
 Field {} sagittal	視野 {} サジタル
 Search analyses, panels, actions	解析・パネル・操作を探す
-Analysis-focused	解析向け
 Language	言語
-Language: {}	言語: {}
 Reload (Ctrl+R)	再読み込み（Ctrl+R）
 Negative	負
 Paraxial image height [mm]	近軸像高 [mm]
 Extra arguments: {}	追加の引数: {}
 Extra arguments must be a JSON object (e.g. {"freqs": [10, 20]})	追加の引数は JSON のオブジェクト（例 {"freqs": [10, 20]}）
 Theme	テーマ
-Theme: follow the OS	テーマ: OS に合わせる
-Theme: light	テーマ: ライト
-Theme: dark	テーマ: ダーク
 Close	閉じる
 Recompute all open analyses	開いている解析をすべて再計算
 Open… (Ctrl+O)	開く…（Ctrl+O）
@@ -203,7 +192,6 @@ Add	追加
 No paraxial focus (the system is afocal)	近軸の焦点がありません（アフォーカルなシステム）
 Mirror	ミラー
 Gap	間隔
-+ {}…	＋ {}…
 Lock	ロック
 A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後ろの間隔は変えられます（Ctrl+L でも切り替え）
 Click to copy the version	クリックでバージョンをコピー
@@ -1304,7 +1292,6 @@ Redo the undone change	元に戻した変更をやり直す
 Undo (Ctrl+Z)	元に戻す（Ctrl+Z）
 Undo	元に戻す
 Undo a system change (up to 100 steps; inside a text box, its text)	システムの変更を元に戻します（100 段まで。入力欄の中では欄の文字）
-System changes (lens data, multi-config, optimization results, combination) and open, reload and new, up to 100 steps	システムの変更（面の表・状態・最適化の結果・要素）と、システムを開く・再読み込み・新規を 100 段まで
 Edit	編集
 Undone	元に戻した
 Redone	やり直した
@@ -1405,10 +1392,8 @@ Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are 
 Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)	浮動開口（.zmx の FLAP など）。オフにするとクリア半径でケラレない（クリア半径でケラレない従来のモデルと比べるとき）
 The system changed after the optimization started, so the result was not applied (optimize again)	最適化を始めた後にシステムが変わったので当てません（もう一度最適化してください）
 The system changed after the swap search started, so the set was not put in (search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（もう一度探索してください）
-Show panel: {}	パネルを出す: {}
 Add analysis	解析を追加
-Single panel; brings it to the front if already open	1 枚だけのパネル。あれば表に出します
-Workspace	ワークスペース
+Workspace	作業の場
 Cannot write the samples: {}	サンプルを書き込めません: {}
 … (truncated at {} characters; use Copy or Save for the full text)	…（長いので {} 字で切りました。全文は「コピー」「保存」で）
 The stop surface cannot be deleted (move the stop to another surface first)	絞りの面は削除できません（先に絞りを別の面へ移してください）
@@ -1759,7 +1744,6 @@ The elements and inner groups stay. Also removes: {}	中の要素と内側の群
 The elements and inner groups stay	中の要素と内側の群は残る
 Ungrouping {} also removes: {}	{} を解除すると消える: {}
 The range cuts element {} (select whole elements to make a group)	範囲が要素 {} の途中で切れる（群にするには要素をまるごと選ぶ）
-Make thermal configurations…	温度の状態を作る…
 Temperatures [°C]	温度 [°C]
 Pressures [atm]	気圧 [atm]
 (current pressure)	（今の気圧）
@@ -2167,8 +2151,6 @@ Field points x	視野の点の数 x
 Field points y	視野の点の数 y
 Field width x	視野の幅 x
 Field width y	視野の幅 y
-Undo: {}	元に戻す: {}
-Redo: {}	やり直す: {}
 Set {}	{} を設定
 Edit surfaces (serve)	面の編集（serve）
 Reload {}	{} を再読み込み
@@ -2690,22 +2672,18 @@ Write the order to a JSON file (the same as the CLI report --layout)	並びを J
 Loaded the report order from {}	{} からレポートの並びを読みました
 Added {} to the report order of this document	この文書のレポートの並びに {} を追加しました
 Add to the system report	システムのレポートに追加
-Add this analysis with these settings to the report order of this document (File > Report order…)	この解析をこの設定のまま、この文書のレポートの並びに追加します（ファイル > レポートの並び…）
+Add this analysis with these settings to the report order of this document (File > Export > Report order…)	この解析をこの設定のまま、この文書のレポートの並びに追加します（ファイル > エクスポート > レポートの並び…）
 The app default report order can't be used ({}); the built-in order is written	アプリのデフォルトのレポートの並びが使えません（{}）。同梱の並びで書きます
 The app default order can't be used: {}	アプリのデフォルトの並びが使えません: {}
 Areas	エリア
-Collapse area: {}	エリアを折りたたむ: {}
 Collapse {}	{} を折りたたむ
 No panel	パネルがありません
-Open area: {}	エリアを開く: {}
 Reset area sizes	エリアの大きさをデフォルトに戻す
 Resize {}	{} の大きさを変える
 Results	結果
 Structure	ツリー
 Tables	表
 ＋ Add a panel	＋ パネルを追加
-Area back to main window: {}	エリアをメインウィンドウに戻す: {}
-Area to a separate window: {}	エリアを別のウィンドウに出す: {}
 In a separate window	別のウィンドウ
 Open {} in a separate window	{} を別のウィンドウに出す
 Open in a separate window	別のウィンドウに出す
@@ -2849,7 +2827,6 @@ Another mechanical part is named {}	同じ名前（{}）の機構部品があり
 Thermal states	温度の状態を作る
 Thermal states settings	温度の状態の設定
 Thermal states made ({} ms)	温度の状態 完了（{} ms）
-Makes configurations at other temperatures in the Run panel and exports them as a .zmx (OpticStudio's Make Thermal)	別の温度の状態を実行のパネルで作り、.zmx にエクスポートする（OpticStudio の Make Thermal）
 Configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	状態 1 が今のシステム、ほかが与えた温度でのシステムです（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）。開いているシステムは変えません
 Writes these configurations as a .zmx. The opened system is not changed	この状態を .zmx に書く。開いているシステムは変えない
 The system changed after the configurations were made, so they were not exported (run again)	状態を作った後にシステムが変わったので、エクスポートしませんでした（もう一度実行してください）
@@ -3170,7 +3147,6 @@ Surface finish	表面の仕上げ
 Definitions	定義
 Coatings	コーティング
 Files	ファイル
-On	オン
 No coatings are defined	コーティングの定義はありません
 Open the definitions	定義を開く
 Set the reflectance	反射率を指定
@@ -3188,6 +3164,32 @@ Coating name	コーティング名
 Write	出力
 This document has its own order. Removes it	この文書には独自の並びがあります。それを外します
 This document uses the app default. Gives it an order of its own	この文書はアプリのデフォルトを使っています。この文書だけの並びを作ります
+Analyses	解析
+Run	実行
+Make thermal states…	温度の状態を作る…
+Makes states at other temperatures and exports them as a .zmx (OpticStudio's Make Thermal)	ほかの温度の状態を作り、.zmx にエクスポートします（OpticStudio の Make Thermal）
+Earlier runs	これまでの実行
+Rays to draw, overlaid states, names and dimensions in the layout	レイアウトに描く光線・重ねる状態・名前と寸法
+Part from the catalog…	カタログの部品…
+Shows the Parts panel in the structure area	構造のエリアに「部品」パネルを出します
+Set {} to {}	{} を {} にする
+Parameter: {}	パラメータ: {}
+Add part: {}	部品を追加: {}
+On	オン
+Build	組む
+Design	設計
+Measure	測定
+Output	出力
+Build the system: the tree and the parts of the catalog	システムを組む（ツリーとカタログの部品）
+Evaluate the system: the list of analyses and the card sets	システムを評価する（解析の一覧とカードのセット）
+Change the design: optimization, lens swap, zoom curves and thermal states	設計を変える（最適化・レンズの差し替え・ズームカーブ・温度の状態）
+Tolerance the system: the tolerances and the Monte Carlo runs	公差を見る（公差の表とモンテカルロ）
+Beams, sources and detectors, non-sequential tracing and stray light	光束・光源・検出器と、ノンシーケンシャル・迷光の計算
+Reports, parts list, drawings, exports and scripts	レポート・部品表・図面・エクスポート・スクリプト
+Beams and sources	光束と光源
+Calculations	計算
+Only the figure (F11)	図だけにする（F11）
+Enlarges the figure to the whole window, again or Esc to restore	図をウィンドウいっぱいに広げます。もう一度か Esc で戻ります
 Notices	注意
 Notice	注意
 Last operation	最後の操作

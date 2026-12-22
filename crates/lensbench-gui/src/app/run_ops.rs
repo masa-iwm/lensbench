@@ -59,6 +59,7 @@ impl App {
             RunAct::Show(id) => {
                 self.c.on_run(RunAct::Show(id));
                 if let Some(k) = self.c.d.p.runs.get(id).map(|r| r.kind) {
+                    self.c.set_space(Space::of_run(k));
                     self.c.d.p.run_kind = k;
                     self.c.run_card(k);
                     self.raise_single(&Kind::Run(k));
@@ -77,6 +78,7 @@ impl App {
 
     /// 種類 k を今の実行の種類にし、右の設定に設定を、表の区画に表を出す。結果のカードがあれば見える所へ送る
     pub(super) fn open_run(&mut self, k: RunKind) {
+        self.c.set_space(Space::of_run(k));
         self.c.d.p.run_kind = k;
         for t in k.tables().iter().rev() {
             self.update_state(Msg::FocusKind(Kind::RunTable(*t)));
@@ -95,6 +97,8 @@ impl Core {
         if self.d.lay.away().any(|p| card.same(&p.kind)) {
             return;
         }
+        // ほかの場に出ていれば今の場へ持ってくる
+        self.pull_run_cards(|x| x == k);
         let id = match self.d.lay.areas.single_of(&card) {
             Some(id) => id,
             None => self.push_pane(card),
@@ -111,6 +115,9 @@ impl Core {
             _ => true,
         };
         self.d.lay.areas.cards.retain(keep);
+        for v in self.d.lay.areas.parked.values_mut() {
+            v.retain(keep);
+        }
     }
 
     /// 種類 k が回っているか（スクリプトは窓で 1 本なので、ほかの文書のタブで始めた分も）

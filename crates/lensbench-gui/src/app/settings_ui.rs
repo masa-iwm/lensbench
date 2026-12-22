@@ -35,6 +35,11 @@ impl Core {
         let s = &self.d.p.sel;
         let cv = &self.d.p.combo_view;
         let row = self.d.p.ld.cur.map(|c| c.0);
+        // 設計・公差の場は、選び直すまで実行の設定
+        let runs = matches!(self.s.space, Space::Design | Space::Tolerance);
+        if runs && s.aside() {
+            return Shown::Run;
+        }
         match row {
             _ if s.shown_mech().is_some() => Shown::Mech,
             Some(j)
@@ -67,6 +72,7 @@ impl Core {
         if shown != Shown::System {
             let what = match shown {
                 Shown::Surface(j) => trf("Surface {}", &[&j]),
+                Shown::Run => trf("Run: {}", &[&tr(self.d.p.run_kind.label())]),
                 _ => self.picked_name(),
             };
             let kind = self.picked_kind();
@@ -85,7 +91,7 @@ impl Core {
                     self.msgs.push(Msg::SystemSettings);
                 }
                 // 面の詳細では出さない（操作は面でなく要素にかかり、要素ごと消える）
-                if !matches!(shown, Shown::Surface(_)) {
+                if !matches!(shown, Shown::Surface(_) | Shown::Run) {
                     self.picked_menu(ui);
                 }
                 let left = egui::Layout::left_to_right(egui::Align::Center);
@@ -102,6 +108,9 @@ impl Core {
         // 系を開いていれば、システムの設定の目次は送っても頭に残す
         let can_set = self.d.sys.summary.is_some() || self.d.loc.combo_path.is_some();
         if shown == Shown::System && can_set {
+            if let Some(s) = self.sys_goto.take() {
+                crate::sysset::goto(ui.ctx(), s);
+            }
             crate::sysset::toc(ui);
             ui.separator();
         }

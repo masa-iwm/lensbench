@@ -141,7 +141,7 @@ fn flow_areas_to_separate_window() {
     assert_eq!(p.table, Shown::Away);
     // 中央を埋めている表はたたまない（たたむボタンが無い）。表のパネルを選んでも帯の印は付けない
     assert!(d.h.query_by_label("Collapse Tables").is_none());
-    d.menu(&["Panels", "Lens Data"]);
+    d.menu(&["View", "Tables", "Lens Data"]);
     assert!(!d.app().areas_ui.marks.contains(&Area::Table));
     d.press("Close window");
     let p = d.app().areas_ui.placed.clone().expect("placed");
@@ -219,7 +219,7 @@ fn flow_double_click_on_the_head_enlarges_the_area() {
     d.settle();
     d.type_enter("Enlarge area: Results");
     assert_eq!(d.app().areas_ui.zoomed, Some(Area::Results));
-    d.menu(&["Panels", "Lens Data"]);
+    d.menu(&["View", "Tables", "Lens Data"]);
     assert_eq!(d.app().areas_ui.zoomed, None);
     assert_eq!(d.app().c.s.frame, frame, "nothing is remembered");
 }

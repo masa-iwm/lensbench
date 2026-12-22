@@ -66,7 +66,7 @@ impl Rec {
                 param: p.clone(),
                 value: *x,
             },
-            Msg::AddParam(p) => Rec::AddParam { param: p.clone() },
+            Msg::AddParam(p) | Msg::ShowParam(p) => Rec::AddParam { param: p.clone() },
             Msg::RemoveParam(i) => Rec::RemoveParam { index: *i },
             Msg::CycleConfig(back) => Rec::CycleConfig { back: *back },
             Msg::Combo(combo::Act::Build) => Rec::Build,
@@ -119,6 +119,16 @@ impl Rec {
             | Msg::ShowGlass(_)
             | Msg::UseGlass(..)
             | Msg::SystemSettings
+            | Msg::SystemSec(_)
+            | Msg::AddThing(_)
+            | Msg::Picked(_)
+            | Msg::Reveal(_)
+            | Msg::AddPart(..)
+            | Msg::Plane(_)
+            | Msg::DisplaySettings
+            | Msg::ExportLayout
+            | Msg::Manual(_)
+            | Msg::ShowTimings(_)
             | Msg::SurfaceSettings
             | Msg::Pick(_)
             | Msg::CyclePanes(_)
@@ -129,7 +139,8 @@ impl Rec {
             | Msg::CloseWindow(_)
             | Msg::TabBack(_)
             | Msg::Conds(_)
-            | Msg::Preset(_)
+            | Msg::Space(_)
+            | Msg::NextArea(_)
             | Msg::FoldArea(..)
             | Msg::ZoomArea(_)
             | Msg::ResetAreas
@@ -148,6 +159,8 @@ impl Rec {
             | Msg::Board(_)
             | Msg::Record
             | Msg::Replay => return None,
+            #[cfg(not(target_arch = "wasm32"))]
+            Msg::Quit | Msg::OsTitlebar(_) => return None,
             Msg::Replayed(_, m) => return Rec::from_msg(m),
         })
     }

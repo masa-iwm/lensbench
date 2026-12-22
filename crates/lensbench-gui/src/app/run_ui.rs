@@ -40,10 +40,10 @@ fn cell_text(v: &Option<Value>) -> String {
 }
 
 /// 履歴の一覧（新しい順）。行を押すとその種類のカードに出し、「比べる」は同じ種類の見ている実行と比べる
-pub(super) fn history(ui: &mut Ui, runs: &Runs) -> Vec<RunAct> {
+pub(super) fn history(ui: &mut Ui, runs: &Runs, f: impl Fn(RunKind) -> bool) -> Vec<RunAct> {
     let mut acts = Vec::new();
     let weak = theme::weak_text(ui.visuals());
-    for r in runs.list().iter().rev() {
+    for r in runs.list().iter().rev().filter(|r| f(r.kind)) {
         ui.push_id(r.id, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let me = runs.shown(r.kind).is_some_and(|s| s.id == r.id);
@@ -76,7 +76,7 @@ pub(super) fn history(ui: &mut Ui, runs: &Runs) -> Vec<RunAct> {
             ui.horizontal_wrapped(|ui| run_mark(ui, r, weak));
         });
     }
-    if runs.list().iter().any(|r| !r.running())
+    if runs.list().iter().any(|r| f(r.kind) && !r.running())
         && ui
             .button(tr("Clear the history"))
             .on_hover_text(tr(

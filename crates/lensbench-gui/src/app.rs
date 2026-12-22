@@ -24,6 +24,7 @@ mod ld_combo;
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
 mod frame_ui;
+mod menu_items;
 mod menus;
 mod msg;
 mod narrow;
@@ -31,6 +32,7 @@ mod panel_msgs;
 use msg::Msg;
 mod cond_bar;
 mod open_doc;
+mod palette_items;
 mod panels;
 mod record;
 mod report_ui;
@@ -42,6 +44,7 @@ mod run_ui;
 mod save_as;
 mod sel_sync;
 pub(super) mod settings_ui;
+mod space_ui;
 mod status;
 mod sys_copy;
 mod tick;
@@ -108,7 +111,7 @@ use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
 use crate::combo_doc::Snap;
 use crate::json_view::{self, fmt_num};
-use crate::layout::{self, AnaCfg, Conds, Kind, Layout, Pane, Preset, View};
+use crate::layout::{self, AnaCfg, Conds, Kind, Layout, Pane, View};
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
 use crate::plots::{self, SysInfo};
 use crate::run_data::RunAct;
@@ -118,6 +121,7 @@ use crate::worker::{
     Tag, Worker,
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
+use lensbench_docedit::board::Space;
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
@@ -138,6 +142,8 @@ pub(crate) struct Settings {
     pub lang: Lang,
     /// 区画の大きさとたたみ
     pub frame: lensbench_gui_base::frame::Frame,
+    /// 今の作業の場（どの文書でも同じ場。カードは文書ごと）
+    pub space: Space,
     /// 組合せを変えたらすぐ系を作り直す
     pub auto_build: bool,
     /// レイアウト図の「表示の設定」
@@ -209,6 +215,7 @@ impl Default for Settings {
             look: Look::default(),
             lang: Lang::Auto,
             frame: Default::default(),
+            space: Space::default(),
             auto_build: true,
             rays: Default::default(),
             export: Default::default(),
@@ -323,6 +330,8 @@ struct Core {
     drawing_in: Option<u64>,
     /// レイアウト図の「表示の設定」を次の描画で開く・閉じる（通し確認）
     show_display: Option<bool>,
+    /// 次に描くシステムの設定で開く節
+    sys_goto: Option<crate::sysset::Sec>,
     /// レイアウト図の書き出しの窓を開いているか、選んだ形式（拡張子。None は見る面から）
     export_open: bool,
     export_ext: Option<&'static str>,
@@ -390,6 +399,8 @@ struct Core {
 pub(crate) struct App {
     c: Core,
     palette: Palette,
+    /// パレットに打った字で探した物
+    found: palette_items::Found,
     /// 別の窓の画面の様子
     wins: windows::Wins,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
@@ -1078,14 +1089,33 @@ impl Core {
         // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
         let act = self.browser.ui(ui, &self.d.doc, gd, ld);
-        for e in std::mem::take(&mut self.browser.edits) {
-            self.apply_cat(e);
-        }
+        self.apply_catalog_edits();
         self.s.parts.clone_from(&self.browser.parts.prefs);
         self.lens_preview();
         if let Some(a) = act {
             self.msgs.push(Msg::Catalog(a));
         }
+    }
+
+    /// カタログの足す・差し替える編集を当てる
+    fn apply_catalog_edits(&mut self) {
+        for e in std::mem::take(&mut self.browser.edits) {
+            self.apply_cat(e);
+        }
+    }
+
+    /// カタログの品を、選んでいる物の後ろに足す（未完の品は補う窓、カメラ・光源は系に入れる）
+    fn add_catalog_part(&mut self, vendor: &str, part: &str) {
+        let b = &mut self.browser;
+        let same = |r: &&catalog::LensRow| r.vendor == vendor && r.part == part;
+        let Some(r) = b.lenses.iter().find(same).cloned() else {
+            return;
+        };
+        self.place_from_selection();
+        if let Some(a) = self.browser.add_part(&self.d.doc, &r) {
+            self.msgs.push(Msg::Catalog(a));
+        }
+        self.apply_catalog_edits();
     }
 
     /// ガラスの一覧とマップ。選んだガラスは、右の設定で選んでいる物のガラスの欄へ返す
@@ -1420,6 +1450,7 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             served: None,
             palette: Palette::default(),
+            found: Default::default(),
             wins: Default::default(),
             dragging_tab: None,
             history_open: false,
@@ -1520,17 +1551,6 @@ impl App {
         for d in &mut self.c.others {
             translate_areas(&mut d.lay.areas);
         }
-    }
-
-    fn set_layout(&mut self, mut l: Layout) {
-        self.c.d.results.clear();
-        self.c.unique_ids(&mut l);
-        self.c.next_id = self.c.next_id.max(l.max_id());
-        l.tidy();
-        self.c.d.lay.areas = l.areas;
-        self.c.d.lay.wins = l.wins;
-        self.apply_dock_translations();
-        self.c.d.rerun = Some(false);
     }
 
     /// 解析のパネル（id と設定）
@@ -1990,6 +2010,7 @@ impl Core {
             help_open: false,
             drawing_in: None,
             show_display: None,
+            sys_goto: None,
             export_open: false,
             export_ext: None,
             folders: Default::default(),

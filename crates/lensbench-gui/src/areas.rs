@@ -3,10 +3,13 @@
 //! 結果のボード）を持つ。区画をまたいでパネルを動かすことはない。
 //! 区画の大きさ・たたみはアプリの設定（[`lensbench_gui_base::frame::Frame`]）で、ここには持たない
 
+use std::collections::BTreeMap;
+
 use egui_dock::{DockState, Node, NodeIndex, NodePath, Split, SurfaceIndex, TabIndex, TabPath};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{home_of, probe, redock, Home, Kind, Pane};
+use lensbench_docedit::board::Space;
 use lensbench_gui_base::frame::Area;
 
 /// 決まったパネル 1 枚の区画（構造・図・設定。別の窓に出している間は None）、表のドック、結果のボードのカード（解析の
@@ -18,6 +21,10 @@ pub(crate) struct Areas {
     pub table: DockState<Pane>,
     pub settings: Option<Pane>,
     pub cards: Vec<Pane>,
+    /// `cards` を出している作業の場
+    pub space: Space,
+    /// ほかの場のカード（開いたことのある場。計算も描きもしない）
+    pub parked: BTreeMap<Space, Vec<Pane>>,
     /// 最後に表に出した（足した・選んだ）カード
     #[serde(skip)]
     pub card: Option<u64>,
@@ -49,6 +56,8 @@ impl Default for Areas {
             table: DockState::new(Vec::new()),
             settings: None,
             cards: Vec::new(),
+            space: Space::default(),
+            parked: BTreeMap::new(),
             card: None,
         }
     }
@@ -102,6 +111,21 @@ impl Areas {
             .chain(self.table.iter_all_tabs_mut().map(|(_, p)| p))
             .chain(&mut self.settings)
             .chain(&mut self.cards)
+    }
+
+    /// 作業の場を `to` に替える: 今のカードをしまい、`to` のカードを出す。`to` を初めて開くなら false（カードは空）
+    pub(crate) fn switch(&mut self, to: Space) -> bool {
+        let now = std::mem::take(&mut self.cards);
+        self.parked.insert(self.space, now);
+        self.space = to;
+        self.card = None;
+        match self.parked.remove(&to) {
+            Some(c) => {
+                self.cards = c;
+                true
+            }
+            None => false,
+        }
     }
 
     fn find(&self, id: u64) -> Option<At> {

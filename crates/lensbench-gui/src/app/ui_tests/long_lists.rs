@@ -152,7 +152,9 @@ fn every_top_menu_scrolls_to_its_last_item_in_a_low_window() {
             .filter_map(|n| n.accesskit_node().label())
             .collect()
     };
-    for m in ["File", "Edit", "Panels", "Workspace", "View", "Help"] {
+    for m in [
+        "File", "Edit", "Add", "System", "Analyses", "Run", "View", "Help",
+    ] {
         // メニューの項目は開いて新しく出た部品
         let before = labels(&h);
         h.get_by_label(m).click_accesskit();
@@ -166,13 +168,10 @@ fn every_top_menu_scrolls_to_its_last_item_in_a_low_window() {
             })
             .filter(|(l, _)| !before.contains(l))
             .collect();
-        let Some(top) = items
-            .iter()
-            .map(|x| x.1)
-            .min_by(|a, b| a.y0.total_cmp(&b.y0))
-        else {
+        if items.is_empty() {
             continue;
-        };
+        }
+        let button = h.get_by_label(m).rect();
         let lowest = h
             .root()
             .children_recursive()
@@ -184,11 +183,10 @@ fn every_top_menu_scrolls_to_its_last_item_in_a_low_window() {
             .max_by(|a, b| a.1.y0.total_cmp(&b.1.y0))
             .map(|(l, _)| l);
         if let Some(last) = lowest {
-            // メニューの最初の項目の上でホイールを回す
-            h.event(egui::Event::PointerMoved(egui::pos2(
-                (top.x0 + 10.0) as f32,
-                ((top.y0 + top.y1) / 2.0) as f32,
-            )));
+            // メニューのボタンのすぐ下（最初の項目のあたり）でホイールを回す
+            h.event(egui::Event::PointerMoved(
+                button.left_bottom() + egui::vec2(20.0, 30.0),
+            ));
             for _ in 0..40 {
                 h.event(egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Point,

@@ -29,7 +29,7 @@ impl Core {
         }
     }
 
-    fn add_thing(&mut self, a: Add) {
+    pub(super) fn add_thing(&mut self, a: Add) {
         match a {
             Add::Element(k) => self.add_element(Block::new(k)),
             Add::File(k) => self.add_file(k, true),

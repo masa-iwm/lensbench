@@ -2,7 +2,7 @@
 
 use lensbench_docedit::board::{
     builtin_sets, fitting_set, is_builtin, pack, place, Board, BoardSet, Card, CardSize, CardView,
-    Cell, Compare, Placed, CARD_MIN,
+    Cell, Compare, Placed, Space, CARD_MIN,
 };
 use lensbench_docedit::conditions::Conds;
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
@@ -314,4 +314,43 @@ fn saving_a_set_replaces_the_same_name() {
     assert_eq!(sets[0].cards, one.cards);
     assert!(one.to_set(" ").save_in(&mut sets).is_err());
     assert!(Board::default().to_set("c").save_in(&mut sets).is_err());
+}
+
+/// 場ごとのカードは `spaces` に書いて読み戻せる。組むの場は `cards` で、知らない場は誤り
+#[test]
+fn each_space_has_its_cards() {
+    let v = json!({
+        "cards": [{"analysis": {"name": "spot"}}],
+        "spaces": {"design": [{"analysis": {"name": "rms"}}], "tolerance": []},
+    });
+    let b = Board::from_value(&v).unwrap();
+    assert_eq!(b.cards.len(), 1);
+    assert_eq!(b.spaces[&Space::Design][0].analysis.name, "rms");
+    assert!(b.spaces[&Space::Tolerance].is_empty());
+    assert_eq!(Board::from_value(&b.to_value()).unwrap(), b);
+    for (bad, what) in [
+        (
+            json!({"build": []}),
+            "board spaces has an unknown key build",
+        ),
+        (json!({"design": [{"analysis": 1}]}), "board design card 1"),
+    ] {
+        let e = Board::from_value(&json!({"spaces": bad})).unwrap_err();
+        assert!(e.contains(what), "{e}");
+    }
+    for s in Space::ALL {
+        let p: Project = serde_json::from_value(json!({
+            "wavelengths": [{"um": 0.55}], "blocks": [],
+            "aperture": {"type": "epd", "value": 1.0}, "fields": {"type": "angle", "points": []},
+        }))
+        .unwrap();
+        assert!(s.is_first(&s.first_cards(&p)), "{s:?}");
+        assert!(!s.is_first(&[Card::new("rms")]));
+        // 光源の無い系の測定の場に、計算できないカードを出さない
+        if s == Space::Measure {
+            assert!(s.first_cards(&p).is_empty());
+            assert!(s.is_first(&[Card::new("interference"), Card::new("power-budget")]));
+        }
+        assert_eq!(serde_json::to_value(s).unwrap(), s.key());
+    }
 }
