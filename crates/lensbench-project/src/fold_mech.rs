@@ -71,10 +71,15 @@ pub(crate) fn parts(
     let bs = split_of(blocks, b);
     // BS の分ける面（BS の座標の法線と、入る口の頂点からの軸上の長さ）
     let split = bs.map(|q| q.split_plane());
-    // 保持する素子の面（当たりの確かめで、斜めの素子を壁と比べない）
-    let held: Vec<usize> = (x[0]..=x[1])
-        .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
-        .collect();
+    // 保持する素子の面（当たりの確かめで、斜めの素子を壁と比べない）。置き方は最初のブロックの最初にたどった範囲 x だけで
+    // 決める（後のブロックは、同じミラーに 2 回目に当たる面をブロックに分けて書いたものなど）
+    let mut held: Vec<usize> = Vec::new();
+    for b in &m.holds {
+        match crate::held::block_faces(s, map, b) {
+            Some(x) => held.extend(x),
+            None => warn.push(format!("{tag}: no block {b} for holds")),
+        }
+    }
     if let Some(want) = spec.incidence {
         let axes = light_axes(s, x).map_err(|e| format!("{tag}: {e}"))?;
         let (surf, off, rot, diff) =

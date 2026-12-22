@@ -294,6 +294,19 @@ fn catalog_item_frame_is_placed_on_the_glass() {
                       "length": 3.5, "outer_diameter": 25, "holds": {"diameter": 24.08, "seat_z": 0.4}}}}}"#,
     )
     .unwrap();
+    // 往復で 2 回通る品は、復路の面も枠が保持する（番号は通った順）
+    let p = Project::from_json(&format!(
+        r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+        "fields": {{"points": [[0, 0]]}},
+        "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 10}},
+          {{"type": "import", "id": "F", "source": {{"user": {{"path": {:?}, "item": "F25"}}}}}},
+          {{"type": "air", "t": 20}}, {{"type": "mirror", "back": true}}]}}"#,
+        cat.to_str().unwrap()
+    ))
+    .unwrap();
+    let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    assert_eq!(s.mechanics.len(), 1);
+    assert_eq!(s.mechanics[0].holds, vec![2, 3, 5, 6]);
     let sys = |epd: f64| {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": {epd}}},
@@ -1207,6 +1220,194 @@ fn light_missing_a_held_mirror_is_clipped() {
             assert_eq!(passed, inside, "{mirror}");
         }
     }
+}
+
+/// 往復で同じミラーに 2 回目に当たる光も、ミラーの外なら通らない（1 回目は全部ミラーの中、2 回目は光束がミラーと部品の
+/// 外形より太い）。空気中で反射する BS を 2 回通る経路と、2 回目の面を別のブロックに書いた系
+#[test]
+fn light_missing_a_held_mirror_on_the_return_is_clipped() {
+    let part = |mech: &str, holds: &str| {
+        format!(r#"{{"name": "T", "mech": {{{mech}}}, "holds": [{holds}], "seat": true}}"#)
+    };
+    let tube = r#""bores": [{"z0": 0, "z1": 10, "diameter": 25.5}], "length": 10, "outer_diameter": 30.5,
+        "holds": {"diameter": 25.5, "seat_z": 5}"#;
+    let fold = r#""bores": [{"z0": 0, "z1": 3, "diameter": 25.4}], "length": 15, "outer_diameter": 30,
+        "holds": {"diameter": 25.5},
+        "fold": {"z": 10, "angle": 90, "exit": {"bores": [{"z0": 13, "z1": 15, "diameter": 25.4}]}}"#;
+    let behind = r#""bores": [{"z0": 0, "z1": 6, "diameter": 25.5}], "length": 25.7, "outer_diameter": 29.5,
+        "holds": {"diameter": 25.5, "seat_z": 6, "seat_back": true}, "incidence": 45"#;
+    let mirror = |id: &str, fold: &str| {
+        format!(r#"{{"type": "mirror", "id": "{id}"{fold}, "surface": {{"semi": 12.7}}}}"#)
+    };
+    let ideal = r#"{"type": "splitter", "id": "M1", "form": "ideal", "angle": [45, 0]}"#;
+    let plate = r#"{"type": "splitter", "id": "M1", "form": "plate", "angle": [45, 0], "thickness": 5, "glass": "N-BK7"}"#;
+    // 平行光（EPD 10）を、M1 の先の凸面ミラー（R 100、焦点距離 50）で広げて戻す。M1 に戻る光束は直径 32
+    let far = |back: bool| {
+        format!(
+            r#"{{"type": "air", "t": 110}}, {{"type": "mirror", "back": {back}, "surface": {{"radius": 100, "semi": 20}}}}"#
+        )
+    };
+    // 戻りの光は逆向きに来るので、同じミラーの折り曲げの角は逆の符号
+    let twice = |fold: &str, again: &str| {
+        format!(
+            r#"{}, {}, {{"type": "air", "t": 110}}, {}, {{"type": "air", "t": 60}}"#,
+            mirror("M1", fold),
+            far(false),
+            mirror("M2", again)
+        )
+    };
+    let bent = || twice(r#", "fold": [45, 0]"#, r#", "fold": [-45, 0]"#);
+    let split = |bs: &str| format!("{bs}, {}", far(true));
+    let both = r#""M1", "M2""#;
+    // 最後の欄は、ミラーの範囲を部品の軸のまわりで見る系（半径の指定の無い BS）
+    let (px, py) = pupil(41);
+    for (what, blocks, mech, path, along) in [
+        ("tube", twice("", ""), part(tube, both), None, false),
+        ("fold", bent(), part(fold, both), None, false),
+        ("incidence", bent(), part(behind, both), None, false),
+        (
+            "fold BS",
+            split(ideal),
+            part(fold, r#""M1""#),
+            Some("RR"),
+            true,
+        ),
+        (
+            "incidence BS",
+            split(plate),
+            part(behind, r#""M1""#),
+            Some("RR"),
+            true,
+        ),
+    ] {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}}, {blocks}],
+            "mechanics": [{mech}]}}"#
+        ))
+        .unwrap();
+        let opts = ExpandOpts {
+            path,
+            ..Default::default()
+        };
+        let s = expand(&p, &env(), &opts).unwrap().system;
+        assert!(s.mech_clip && !s.mechanics.is_empty(), "{what}");
+        let hits: Vec<usize> = (1..s.image())
+            .filter(|&j| s.surfaces[j].is_mirror())
+            .collect();
+        let (m1, m2) = (hits[0], hits[2]);
+        for q in &s.mechanics {
+            assert!(
+                q.holds.contains(&m1) && q.holds.contains(&m2),
+                "{what}: {q:?}"
+            );
+        }
+        let off = with_mech_clip(&s, false);
+        let u = off
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, true)
+            .unwrap();
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        let v = vignetting(&s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+        let frames = lensbench_core::mech::frames(&s, &s.mechanics).unwrap();
+        let lands = lensbench_core::mech::clip_landings(&s, &s.mechanics, &frames);
+        let f = s.frames().surf[m2].unwrap();
+        // 2 回目の面は 1 回目と同じ所
+        let f1 = s.frames().surf[m1].unwrap();
+        let turn = lensbench_core::math::dot(
+            lensbench_core::math::col(&f1.r, 2),
+            lensbench_core::math::col(&f.r, 2),
+        );
+        assert!(
+            lensbench_core::math::norm(lensbench_core::math::sub(f1.o, f.o)) < 1e-9
+                && turn.abs() > 1.0 - 1e-12,
+            "{what}"
+        );
+        let (mut inside, mut outside, mut wide) = (0, 0, 0.0f64);
+        for i in 0..px.len() {
+            let pts: Vec<(usize, [f64; 3])> = u
+                .rec
+                .iter()
+                .filter(|q| q.surf >= 1)
+                .map(|q| (q.surf, q.entry(i).p))
+                .collect();
+            // 2 回目にミラーに当たる点の、ミラーの中心からの距離
+            let g = pts.iter().find(|q| q.0 == m2).unwrap().1;
+            let d = lensbench_core::math::sub(g, f.o);
+            let mut r = lensbench_core::math::norm(d);
+            if along {
+                let z = lensbench_core::mech::axis(&frames[0]);
+                r = (r * r - lensbench_core::math::dot(d, z).powi(2)).sqrt();
+            }
+            let ok = t.rays[i].vig == 0;
+            wide = wide.max(r);
+            if r > 12.76 {
+                outside += 1;
+                assert!(!ok, "{what}: 光線 {i} が中心から {r} のミラーの外を通った");
+            } else if ok {
+                inside += 1;
+            }
+            assert_eq!(ok, v[0].state[i] == 0, "{what}: 光線 {i}");
+            let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames, &lands);
+            assert_eq!(
+                t.rays[i].vig,
+                c.map_or(0, |c| c.surface),
+                "{what}: 光線 {i}"
+            );
+        }
+        assert!(wide > 15.25 && outside > 0 && inside > 0, "{what}: {wide}");
+        // 2 回目の面で切れた光線がある（部品の壁だけでは切れない）
+        assert!(t.rays.iter().any(|r| r.vig == m2), "{what}");
+        // 折る部品では、2 回目の面も保持する素子として、部品の壁との当たりを見ない
+        let fit = lensbench_core::mech::fit_check(&s, &s.mechanics).unwrap();
+        assert!(along || fit.is_empty(), "{what}: {fit:?}");
+        assert!(!mech.contains("exit") || fit.is_empty(), "{what}: {fit:?}");
+    }
+}
+
+/// 光が 2 回通る保持したレンズの確認（はみ出し・保持径・間隔環）は、面ごとに 1 回だけ出る
+#[test]
+fn fit_of_a_lens_passed_twice_is_reported_once() {
+    let run = |back: bool, bore: &str, t: f64| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "group", "id": "G", "blocks": [
+                {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"t": {t}, "medium": "N-BK7", "semi": 12.7}}, {{"semi": 12.7}}]}}}},
+                {{"type": "air", "t": 6}},
+                {{"type": "lens", "id": "L2", "source": {{"surfaces": [{{"t": {t}, "medium": "N-BK7", "semi": 12.7}}, {{"semi": 12.7}}]}}}}]}},
+              {{"type": "air", "t": 60}}, {{"type": "mirror", "back": {back}, "surface": {{"semi": 20}}}},
+              {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "T", "mech": {{{bore}, "outer_diameter": 34, "holds": {{"diameter": 30}}}},
+              "on": {{"block": "stop"}}, "holds": ["G"]}}]}}"#
+        ))
+        .unwrap();
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let fit = lensbench_core::mech::fit_check(&s, &s.mechanics).unwrap();
+        let mut n: Vec<_> = fit.iter().map(|f| (f.kind, f.surface)).collect();
+        n.sort_unstable();
+        (s.mechanics[0].holds.len(), n)
+    };
+    let bore = r#""bores": [{"z0": 0, "z1": 32, "diameter": 28}]"#;
+    let (one, once) = run(false, bore, 4.0);
+    let (two, twice) = run(true, bore, 4.0);
+    assert_eq!((one, two), (4, 8));
+    for k in ["loose", "protrude", "spacer"] {
+        assert!(once.iter().any(|x| x.0 == k), "{k}: {once:?}");
+    }
+    assert_eq!(once, twice);
+    // 厚さ 0 の素子の表と裏は、重なっていても別の面
+    let (_, once) = run(false, bore, 0.0);
+    let (_, twice) = run(true, bore, 0.0);
+    assert_eq!(
+        once.iter().filter(|x| x.0 == "loose").count(),
+        4,
+        "{once:?}"
+    );
+    assert_eq!(once, twice);
 }
 
 /// 素子の表が外に出たマウント（`incidence`）: 本体は素子の裏にあり、有効径の中の光は本体に触れず全部通る。2 枚目の

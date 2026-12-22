@@ -92,7 +92,8 @@ pub struct MechPart {
     /// 入る側の部品は裏返さず、出る口から入る置き方にする（STEP は入る側の部品だけが持つ）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub step_flip: bool,
-    /// 保持する素子の面（系の面の番号）。はみ出し・保持径の確認に使う
+    /// 保持する素子の面（系の面の番号）。光が同じ素子を 2 回以上通る系では、どの回の面も入れる。はみ出し・保持径の確認と、
+    /// ミラーの外に当たった光線のケラレに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<usize>,
     /// この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を
@@ -371,6 +372,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
     for (k, part) in parts.iter().enumerate() {
         let prof = part.profile();
         let [lo, hi] = part.z_range();
+        let once = held_once(s, part);
         for (j, semi, pts) in &rims {
             let held = part.holds.contains(j);
             if held && !part.fold_with.is_empty() {
@@ -421,7 +423,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     ),
                 });
             }
-            if !held {
+            if !once.contains(j) {
                 continue;
             }
             // はみ出し: 保持する素子の縁・頂点が部品の z の範囲の外
@@ -591,6 +593,31 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
     Ok(out)
 }
 
+/// 部品が保持する面（面の順）。光が 2 回以上通る同じ面（頂点と法線が重なる面）は最初の 1 つだけ。続けて通る 2 つの面は、
+/// 重なっていても（厚さ 0 の素子の表と裏）別の面
+fn held_once(s: &System, part: &MechPart) -> Vec<usize> {
+    let fr = s.frames();
+    let mut held = part.holds.clone();
+    held.sort_unstable();
+    let mut out: Vec<usize> = Vec::new();
+    for j in held {
+        let at = |k: usize| fr.surf.get(k).copied().flatten();
+        let seen = out.iter().any(|&k| {
+            let next = (k + 1..j).all(|i| s.surfaces.get(i).is_some_and(|d| d.is_coord_break()));
+            k == j
+                || !next
+                    && at(k).zip(at(j)).is_some_and(|(a, b)| {
+                        norm(sub(a.o, b.o)) < 1e-6
+                            && dot(col(&a.r, 2), col(&b.r, 2)).abs() > 1.0 - 1e-9
+                    })
+        });
+        if !seen {
+            out.push(j);
+        }
+    }
+    out
+}
+
 /// 保持する玉の間の間隔環: 同じ部品が保持する、空気をはさんで隣り合う 2 つの面の縁（半径 semi）の間の部品の軸に
 /// 沿った長さ（前の面の縁のいちばん後ろから、後の面の縁のいちばん前まで）。その間に同じ軸の別の部品（置いた
 /// 間隔環など、玉を保持しないもの）の z の範囲が重なれば出さない。部品に間隔環の品があれば、1 個か 2 個の組でいちばん近いものを添える
@@ -612,10 +639,7 @@ fn spacer_fits(
     for (k, part) in parts.iter().enumerate() {
         let (o, m) = frames[k];
         let local = |g: V3| mtv(&m, sub(g, o));
-        let mut held: Vec<usize> = part.holds.clone();
-        held.sort_unstable();
-        held.dedup();
-        for w in held.windows(2) {
+        for w in held_once(s, part).windows(2) {
             let (a, b) = (w[0], w[1]);
             // 間が空気だけ（ミラー・ガラスをはさまない）
             if (a..b).any(|j| glass(&s.surfaces[j].mat) || s.surfaces[j].is_mirror()) {

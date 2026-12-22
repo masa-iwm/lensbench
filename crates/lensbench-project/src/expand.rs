@@ -1073,10 +1073,8 @@ pub(crate) fn place_mechanics(
                 return Err(format!("{tag}: offset is not a number").into());
             }
             for b in &m.holds {
-                match fwd_run(map, b) {
-                    Some(x) => part0
-                        .holds
-                        .extend((x[0]..=x[1]).filter(|&j| !s.surfaces[j].is_coord_break())),
+                match crate::held::block_faces(s, map, b) {
+                    Some(x) => part0.holds.extend(x),
                     None => warn.push(format!("{tag}: no block {b} for holds")),
                 }
             }
@@ -1165,10 +1163,8 @@ pub(crate) fn place_mechanics(
         }
         let mut part = spec.part(&name, surface, offset, tilt);
         for b in &m.holds {
-            match fwd_run(map, b) {
-                Some(x) => part
-                    .holds
-                    .extend((x[0]..=x[1]).filter(|&j| !s.surfaces[j].is_coord_break())),
+            match crate::held::block_faces(s, map, b) {
+                Some(x) => part.holds.extend(x),
                 None => warn.push(format!("{tag}: no block {b} for holds")),
             }
         }
@@ -1215,7 +1211,7 @@ pub(crate) fn place_frames(
             .sum();
         let seat = f.holds.map_or(0.0, |h| h.front_z(t));
         let mut part = f.part(&tag, first, [0.0, 0.0, -seat], [0.0; 3]);
-        part.holds = faces;
+        part.holds = crate::held::item_faces(s, map, k);
         out.push(part);
     }
     out
