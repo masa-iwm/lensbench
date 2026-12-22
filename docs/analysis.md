@@ -14,7 +14,7 @@ OPD の勾配から自動で決める（`--n` で指定も可）。OpticStudio �
 `--polarization` でコーティングの透過とフレネル損失を瞳の振幅に入れる（システムの入射偏光 `input_pol`（デフォルトは偏光なし、.zmx の POLS）とシステムのコーティングを使う。OpticStudio の Use Polarization に当たる。
 `psf`・`huygens-mtf` も）。システムのコーティングの注意（登録したコーティングの一覧のコーティングがコーティングファイルの同じ名前のコーティングより先に使われた、など）は結果の `warnings` に入る
 （`relative-illumination` の `--polarization`・`ghost`・`interference` の `--polarized`・serve の `plugin` も同じ。GUI は結果の上に出す）。瞳のアポダイゼーションは常に入る。照合は `crates/lensbench-verify/src/mtf_refs.rs`（OpticStudio の FFT MTF の sampling 512・256 と 24 本で 3e-4〜2e-3）。
-`--each-wave` で多色に加えて波長ごとの MTF（`waves`）も出す（波長ごとの計算を使い回すので別々に求めるより約 2 倍速い）。
+`--each-wave` で多色に加えて波長ごとの MTF（`waves`）も出す（波長ごとの計算を使い回すので別々に求めるより約 2 倍速い。図は視野ごとのグラフに分け、多色と波長ごとの線を描く）。
 `--method fft` は瞳関数（直径 512〜4096 点のグリッド）の自己相関を FFT で全周波数まとめて求める: 時間が周波数の数によらないので、
 周波数が多いとき（目安 100 点超）や収差の大きいシステムで速い。求積との差は 24 本で 1e-4 以下（`examples/mtf_fft.rs`）。
 `--n` を省いて自動で決めた求積の点の数が 1024 を超えるシステム（収差が大きいシステム。E0・E1 の軸外）で、周波数が 8 個以上のときは、

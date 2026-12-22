@@ -65,7 +65,8 @@ fn ts_pair(t_name: Text, s_name: Text, tone: Tone, x: &[f64], t: &[f64], s: &[f6
 
 // ------------------------------------------------------------------------------------- MTF
 
-/// 回折 MTF・Huygens MTF・幾何 MTF: 視野ごとに色、子午は実線・球欠は破線。回折限界は弱い色
+/// 回折 MTF・Huygens MTF・幾何 MTF: 視野ごとに色、子午は実線・球欠は破線。回折限界は弱い色。
+/// 波長ごとの値（[`MtfRow::waves`]）があれば視野ごとにグラフを分け、多色を文字の色、各波長を波長の色で描く
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mtf(
     title: Text,
@@ -82,14 +83,14 @@ pub(super) fn mtf(
         return None;
     }
     let (yl, lo, hi) = otf_axis(part, phase_unit);
-    let mut p = Panel::new(
+    let mut base = Panel::new(
         Axis::new(Text::with("Spatial frequency [{}]", &[&unit]))
             .unit(unit)
             .include(&[0.0]),
         Axis::new(yl).include(&[lo, hi]),
     );
     if let Some(d) = dl {
-        p.series.extend(ts_pair(
+        base.series.extend(ts_pair(
             Text::new("Diffraction limit tangential"),
             Text::new("Diffraction limit sagittal"),
             Tone::Ref,
@@ -98,20 +99,28 @@ pub(super) fn mtf(
             &d.sagittal,
         ));
     }
-    for r in rows {
-        p.series.extend(ts_pair(
-            Text::with("Field {} tangential", &[&r.field]),
-            Text::with("Field {} sagittal", &[&r.field]),
-            Tone::Field(r.field),
-            &r.freqs,
-            &r.tangential,
-            &r.sagittal,
-        ));
-    }
     let mut key = ts_keys();
-    for f in distinct(rows.iter().map(|r| r.field)) {
-        key.push(Key::tone(Tone::Field(f), fx.field_name(f)));
-    }
+    let mut panels: Vec<Panel> = if rows.iter().any(|r| r.waves.is_some()) {
+        key.push(Key::tone(Tone::Ink, Text::new("Polychromatic")));
+        let waves = rows.iter().flat_map(|r| r.waves.iter().flatten());
+        key.extend(wave_keys(fx, &distinct(waves.map(|w| w.wave))));
+        rows.iter().map(|r| mtf_by_wave(&base, r, fx)).collect()
+    } else {
+        for f in distinct(rows.iter().map(|r| r.field)) {
+            key.push(Key::tone(Tone::Field(f), fx.field_name(f)));
+        }
+        for r in rows {
+            base.series.extend(ts_pair(
+                Text::with("Field {} tangential", &[&r.field]),
+                Text::with("Field {} sagittal", &[&r.field]),
+                Tone::Field(r.field),
+                &r.freqs,
+                &r.tangential,
+                &r.sagittal,
+            ));
+        }
+        vec![base]
+    };
     if dl.is_some() {
         key.push(Key::tone(Tone::Ref, Text::new("Diffraction limit")));
     }
@@ -132,13 +141,13 @@ pub(super) fn mtf(
             .into_iter()
             .filter(|&(f, _)| f > 0.0 && f <= top)
             .collect();
-        for &(at, _) in &lines {
-            p.rules.push(Rule {
+        for p in &mut panels {
+            p.rules.extend(lines.iter().map(|&(at, _)| Rule {
                 vertical: true,
                 at,
                 tone: Tone::Ink,
                 stroke: Stroke::Dotted,
-            });
+            }));
         }
         if !lines.is_empty() {
             let vals: Vec<String> = lines
@@ -161,10 +170,40 @@ pub(super) fn mtf(
         }
     }
     let v = View {
+        columns: panels.len().min(3),
+        panels,
         key,
-        ..View::single(p)
+        ..Default::default()
     };
     Some(Figure::new(title, fx, vec![v]).warnings(warnings))
+}
+
+/// 1 視野の多色と波長ごとの MTF のグラフ（base は軸と回折限界の線）
+fn mtf_by_wave(base: &Panel, r: &MtfRow, fx: &FigureCx) -> Panel {
+    let mut p = Panel {
+        title: Some(fx.field_name(r.field)),
+        ..base.clone()
+    };
+    for w in r.waves.iter().flatten() {
+        // 名前は番号で（比べる相手の線を波長の番号で合わせる）
+        p.series.extend(ts_pair(
+            Text::with("Wavelength {} tangential", &[&w.wave]),
+            Text::with("Wavelength {} sagittal", &[&w.wave]),
+            Tone::Wave(w.wave),
+            &r.freqs,
+            &w.tangential,
+            &w.sagittal,
+        ));
+    }
+    p.series.extend(ts_pair(
+        Text::new("Polychromatic tangential"),
+        Text::new("Polychromatic sagittal"),
+        Tone::Ink,
+        &r.freqs,
+        &r.tangential,
+        &r.sagittal,
+    ));
+    p
 }
 
 /// フィールド MTF: 周波数ごとに色、子午は実線・球欠は破線。横軸は正規化視野

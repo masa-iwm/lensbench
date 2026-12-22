@@ -308,6 +308,42 @@ fn flow_mech_seat_back() {
     );
 }
 
+/// 保持する要素は並びで持つ: 2 つ保持する部品の欄に両方と、無くなった要素（⚠）が出て、1 つを足す・外すとほかは残る
+#[test]
+fn flow_mech_holds_several() {
+    let dir = std::env::temp_dir().join(format!("lb-flow-mech-holds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let text = std::fs::read_to_string(root.join("projects/P19_tube_cage.json")).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    for m in v["mechanics"].as_array_mut().unwrap() {
+        m["source"]["user"]["path"] = json!(root.join("lenses/LBP/parts.json"));
+    }
+    v["mechanics"][0]["holds"] = json!(["L1", "gone"]);
+    let file = dir.join("holds.json");
+    std::fs::write(&file, v.to_string()).unwrap();
+    let mut d = Drive::new("held elements", open(&file.display().to_string()));
+    d.pick_first_part();
+    let holds = |d: &Drive| d.app().c.d.doc.truth_ref().mechanics[0].holds.clone();
+    let shown = |d: &Drive| {
+        let n = d.h.get_by_label("Holds");
+        n.accesskit_node().value().unwrap_or_default()
+    };
+    assert_eq!(shown(&d), "L1, ⚠ gone");
+    let r = d.nth_rect("Holds", 0);
+    d.click_at(r.center());
+    // 開いたまま続けて選ぶ
+    d.press_role("stop", egui::accesskit::Role::CheckBox);
+    assert_eq!(holds(&d), ["L1", "gone", "stop"], "[held elements] add");
+    d.press_role("⚠ gone", egui::accesskit::Role::CheckBox);
+    assert_eq!(holds(&d), ["L1", "stop"], "[held elements] remove");
+    assert_eq!(shown(&d), "L1, stop");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(holds(&d), ["L1", "gone", "stop"], "[held elements] undo");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// 機構部品を品として保存: 寸法を開く → 「製品として保存…」→ 窓は機構部品の形（種類は品の種類）→ カタログの
 /// ファイルを打って保存 → ファイルに品の寸法と種類が入る
 #[test]

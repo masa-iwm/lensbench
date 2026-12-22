@@ -1189,6 +1189,48 @@ fn psf_result_table_is_on_the_budget() {
     );
 }
 
+/// mtf の each_wave は図にも出る: 視野ごとのグラフに多色と全部の波長の線（値は結果の waves）。入れなければ 1 枚のまま
+#[test]
+fn mtf_figure_draws_each_wave() {
+    use lensbench_analysis::figure::{FigureCx, Tone};
+    let s = a0();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let def = Analyses::builtin().get("mtf").unwrap();
+    let run = |each: bool| {
+        let p = json!({ "each_wave": each, "freq_steps": 4, "n": 32, "show_diff_limit": true });
+        let t = def.run_typed(&cx, &p).unwrap();
+        let f = def.figure(&t, &FigureCx::of(&s)).unwrap();
+        (t, f)
+    };
+    let (_, plain) = run(false);
+    assert_eq!(plain.views[0].panels.len(), 1);
+    let (t, f) = run(true);
+    let o: &lensbench_analysis::defs::MtfOut = t.get().unwrap();
+    let v = &f.views[0];
+    assert_eq!((f.views.len(), v.panels.len()), (1, s.fields.len()));
+    for (p, r) in v.panels.iter().zip(&o.mtf) {
+        assert!(p.title.is_some());
+        // 回折限界・波長ごと・多色の、子午と球欠
+        assert_eq!(p.series.len(), 2 * (s.wavelengths.len() + 2));
+        let ys = |tone: Tone| -> Vec<Vec<f64>> {
+            let of = p.series.iter().filter(|x| x.tone == tone);
+            of.map(|x| x.points.iter().map(|q| q[1]).collect())
+                .collect()
+        };
+        assert_eq!(ys(Tone::Ink), [r.tangential.clone(), r.sagittal.clone()]);
+        let waves = r.waves.as_ref().unwrap();
+        assert_eq!(waves.len(), s.wavelengths.len());
+        for w in waves {
+            assert_eq!(
+                ys(Tone::Wave(w.wave)),
+                [w.tangential.clone(), w.sagittal.clone()]
+            );
+        }
+    }
+    // 凡例: 線の種類 2・多色・波長・回折限界
+    assert_eq!(v.key.len(), 4 + s.wavelengths.len());
+}
+
 /// spot の points は既定で出さず、図（--plot）は points から視野ごとの点の図。範囲は全部の視野で同じ
 #[test]
 fn spot_points_and_figure() {

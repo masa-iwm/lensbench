@@ -210,34 +210,7 @@ fn place_ui(
             ))
             .labelled_by(lbl.id);
     });
-    let held = m.holds.first().cloned().unwrap_or_default();
-    let mut sel = held.clone();
-    egui::ComboBox::from_id_salt(("mech-holds", k))
-        .selected_text(if sel.is_empty() {
-            tr("Holds nothing").to_string()
-        } else {
-            show(&sel)
-        })
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut sel, String::new(), tr("Holds nothing"));
-            for id in ids {
-                ui.selectable_value(&mut sel, id.clone(), id);
-            }
-        })
-        .response
-        .accessible_name(tr("Holds"))
-        .on_hover_text(if stale_id(&held, ids) {
-            gone
-        } else {
-            tr("Elements the part holds (checks protrusion and hold diameter)")
-        });
-    if sel != held {
-        m.holds = if sel.is_empty() {
-            Vec::new()
-        } else {
-            vec![sel]
-        };
-    }
+    holds_ui(ui, &mut m.holds, k, ids);
     ui.add_enabled(
         !m.holds.is_empty() && m.after_name().is_empty() && m.gap.is_none(),
         egui::Checkbox::new(&mut m.seat, tr("Seat on element")),
@@ -245,6 +218,56 @@ fn place_ui(
     .on_hover_text(tr("Places the part so that its seat (the face the held element rests on) meets the front of the held element (instead of the element and face to place on; z is an offset from there)"));
     ui.checkbox(&mut m.reversed, tr("Reverse"))
         .on_hover_text(tr("Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)"));
+}
+
+/// 保持する要素の欄: 閉じていれば並びの名前、開くと要素ごとのチェック（いくつでも）。足した要素は並びの最後に入る
+/// （座に合わせるのは最初の要素）。一覧に無い要素も ⚠ を付けて並べ、外せる
+fn holds_ui(ui: &mut Ui, holds: &mut Vec<String>, k: usize, ids: &[String]) {
+    /// 閉じた欄に出す名前の数（残りは数だけ。名前は開くか、マウスを載せると全部出る）
+    const SHOWN: usize = 3;
+    let mark = |id: &String| {
+        if stale_id(id, ids) {
+            format!("⚠ {id}")
+        } else {
+            id.clone()
+        }
+    };
+    let names: Vec<String> = holds.iter().map(mark).collect();
+    let text = match names.len() {
+        0 => tr("Holds nothing").to_string(),
+        n if n > SHOWN => format!("{} +{}", names[..SHOWN].join(", "), n - SHOWN),
+        _ => names.join(", "),
+    };
+    let mut hover = if holds.iter().any(|h| stale_id(h, ids)) {
+        tr("The element is gone (removed or renamed). Choose it again").to_string()
+    } else {
+        tr("Elements the part holds (checks protrusion and hold diameter). The seat takes the first one")
+            .to_string()
+    };
+    if names.len() > SHOWN {
+        hover = format!("{}\n{hover}", names.join(", "));
+    }
+    let gone: Vec<String> = (holds.iter())
+        .filter(|h| stale_id(h, ids))
+        .cloned()
+        .collect();
+    egui::ComboBox::from_id_salt(("mech-holds", k))
+        .selected_text(text)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            for id in ids.iter().chain(&gone) {
+                let mut on = holds.contains(id);
+                if ui.checkbox(&mut on, mark(id)).changed() {
+                    holds.retain(|h| h != id);
+                    if on {
+                        holds.push(id.clone());
+                    }
+                }
+            }
+        })
+        .response
+        .accessible_name(tr("Holds"))
+        .on_hover_text(hover);
 }
 
 /// 文書 p の部品 m が保持する要素（holds の最初）の径。自作の玉は面の半径の最大の 2 倍、カタログの品（玉・鏡）は

@@ -855,7 +855,7 @@ Mechanical parts	機構部品
 Offset from the placement surface along the light direction	置いた面から光の進む向きへのずれ
 Element to place at	置く要素
 Which surface of the element to place at (0-based)	要素の何番目の面に置くか（0 始まり）
-Elements the part holds (checks protrusion and hold diameter)	部品が保持する要素（はみ出し・保持径を確認する）
+Elements the part holds (checks protrusion and hold diameter). The seat takes the first one	部品が保持する要素（はみ出し・保持径を確認する）。座に合わせるのは最初の要素
 (surface 1)	（面 1）
 Birefringent material	複屈折材
 Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes	常光はこの名前、異常光は名前-E のガラス（空なら理想の位相子）。2 つ目があれば進相軸を直交させた 2 材の組

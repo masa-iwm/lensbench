@@ -3788,6 +3788,9 @@ OTF real part	OTF の実部
 Paraxial Gaussian beam	近軸ガウスビーム
 Phase	位相
 Phase [deg]	位相 [deg]
+Polychromatic	多色
+Polychromatic sagittal	多色 サジタル
+Polychromatic tangential	多色 タンジェンシャル
 Position [{}]	位置 [{}]
 Position along the axis [{}]	光軸に沿った位置 [{}]
 Pupil aberration [{}]	瞳の収差 [{}]
@@ -3820,6 +3823,8 @@ Vignetting plot	ケラレ図
 Wavefront	波面
 Wavelength [µm]	波長 [µm]
 Wavelength {}	波長 {}
+Wavelength {} sagittal	波長 {} サジタル
+Wavelength {} tangential	波長 {} タンジェンシャル
 Wavelengths [µm]	波長 [µm]
 Zernike coefficients vs. field	視野ごとの Zernike 係数
 sagittal	サジタル
