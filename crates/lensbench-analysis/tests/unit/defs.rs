@@ -1204,11 +1204,8 @@ fn spot_points_and_figure() {
     assert_eq!(o.spot.len(), s.fields.len());
     for r in &o.spot {
         assert_eq!(r.points.len(), s.wavelengths.len());
-        // 主波長の軸上の視野は中心の光線が主光線（0, 0）
-        assert!(r.points.iter().all(|w| w.points.len() > 100));
     }
-    let c = &o.spot[0].points[s.primary].points[0];
-    assert!(c[0].abs() < 1e-12 && c[1].abs() < 1e-12, "{c:?}");
+    assert!(o.warnings.is_empty());
     let f = def
         .figure(&t, &lensbench_analysis::figure::FigureCx::of(&s))
         .unwrap();
@@ -1227,6 +1224,53 @@ fn spot_points_and_figure() {
             &lensbench_analysis::figure::FigureCx::of(&s)
         )
         .is_none());
+}
+
+/// 図の点は値を求めた光線そのもの: 輪の数で本数が変わり、点の重心からの最大の距離が GEO。輪の数が上限を超えると
+/// 図だけ上限の輪で描いて注意を出し、値は変えない
+#[test]
+fn spot_points_follow_rings() {
+    let s = a0();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let def = Analyses::builtin().get("spot").unwrap();
+    let run = |p: serde_json::Value| -> lensbench_analysis::defs::SpotOut {
+        serde_json::from_value(def.run_json(&cx, &p).unwrap()).unwrap()
+    };
+    let count = |o: &lensbench_analysis::defs::SpotOut, f: usize| -> usize {
+        o.spot[f].points.iter().map(|w| w.points.len()).sum()
+    };
+    for rings in [2, 3, 8] {
+        let o = run(json!({ "rings": rings, "points": true }));
+        assert!(o.warnings.is_empty());
+        for (f, r) in o.spot.iter().enumerate() {
+            let y = &r.rays;
+            assert_eq!(y.total, s.wavelengths.len() * rings * (4 * rings + 2));
+            assert_eq!(
+                count(&o, f),
+                y.total - y.vignetted - y.missed - y.tir - y.aim_failed
+            );
+            // 点は主波長の主光線から
+            let c = [r.centroid[0] - r.chief[0], r.centroid[1] - r.chief[1]];
+            let geo = r
+                .points
+                .iter()
+                .flat_map(|w| &w.points)
+                .map(|q| (q[0] - c[0]).hypot(q[1] - c[1]))
+                .fold(0.0, f64::max);
+            assert!((geo - r.geo).abs() < 1e-12, "{geo} {}", r.geo);
+        }
+    }
+    let (o, plain) = (
+        run(json!({ "rings": 40, "points": true })),
+        run(json!({ "rings": 40 })),
+    );
+    let top = run(json!({ "rings": 32, "points": true }));
+    assert_eq!(count(&o, 0), count(&top, 0));
+    assert_eq!(o.warnings.len(), 1, "{:?}", o.warnings);
+    assert!(top.warnings.is_empty() && plain.warnings.is_empty());
+    for (a, b) in o.spot.iter().zip(&plain.spot) {
+        assert_eq!((a.rms_centroid, a.geo), (b.rms_centroid, b.geo));
+    }
 }
 
 /// 瞳の格子が自動のとき、結果の表の判定は最小の格子で見積もり、計算は表の分を引いた予算で格子を選ぶ（予算が小さくても

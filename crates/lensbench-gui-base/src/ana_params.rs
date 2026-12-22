@@ -81,7 +81,7 @@ pub fn analysis_params(a: &Input) -> Result<Map<String, Value>, String> {
     Ok(m)
 }
 
-/// 画面が自分で描く光線の絵の図（図の記述を使わない。spot は記述もある（CLI の --plot）が、画面は Airy 円・拡大のある絵）
+/// 画面が自分で描く光線の絵の図（spot は図の記述もある（CLI の --plot）が、画面は同じ点を Airy 円・拡大のある絵で描く）
 pub fn own_figure(cmd: &str) -> bool {
     matches!(cmd, "spot" | "nsc" | "pst")
 }
@@ -102,7 +102,7 @@ pub fn figure_params(
     cutoff: Option<f64>,
     figure: Option<&Figure>,
 ) {
-    if let Some(f) = figure.filter(|_| !own_figure(cmd)) {
+    if let Some(f) = figure {
         (f.add)(m);
     }
     match (cmd, figure) {
@@ -273,11 +273,11 @@ mod tests {
         };
         assert_eq!(p("pop", Some(&fig)), json!({ "grid": true }));
         assert_eq!(p("pop", None), json!({}));
-        // 画面が自分で描く図には登録簿の引数を足さない
-        assert_eq!(p("spot", Some(&fig)), json!({}));
+        // 画面が自分で描く図にも登録簿の引数を足す
+        assert_eq!(p("spot", Some(&fig)), json!({ "grid": true }));
         assert_eq!(
             p("nsc", Some(&fig)),
-            json!({ "layout_rays": 100, "sequential": true, "out": "/g" })
+            json!({ "grid": true, "layout_rays": 100, "sequential": true, "out": "/g" })
         );
         assert_eq!(p("mtf-map", None), json!({ "freqs": [33.0, 81.0, 160.0] }));
         assert_eq!(default_freqs(None), vec![10.0, 20.0, 40.0]);

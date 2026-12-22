@@ -23,9 +23,6 @@ pub(super) struct AnaRes {
     pub(super) prev_gen: u64,
     /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
     pub(super) ms: f64,
-    pub(super) rays: Vec<SpotRays>,
-    /// 光線の世代（届いたときの rev。スポット図の中心・縮尺を作り直す目安）
-    pub(super) rays_gen: u64,
     pub(super) error: Option<String>,
     /// 結果の世代（届くたびに変わる。図の格子を作り直す目安）
     pub(super) gen: u64,
@@ -340,8 +337,7 @@ impl Core {
                     };
                     plots::spot(
                         ui,
-                        &r.rays,
-                        r.rays_gen,
+                        (id, r.gen),
                         out.get::<SpotOut>(ui, ("spot", id, "now"), r.gen).as_deref(),
                         prev.and_then(|p| p.get::<SpotOut>(ui, ("spot", id, "prev"), r.gen))
                             .as_deref(),
@@ -349,7 +345,10 @@ impl Core {
                         &mut cfg.fig,
                     );
                     ui.separator();
-                    json_view::show(ui, shown);
+                    // 下の表は値だけ
+                    let key = ("spot-rows", id, cgen);
+                    let rows = figures::memo(ui, key, r.gen, || spot_values(shown));
+                    json_view::show(ui, &rows);
                 } else if cfg.view == View::Json {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
                     let key = egui::Id::unique(("res-json", id));
@@ -387,6 +386,20 @@ impl Core {
                 }
             });
     }
+}
+
+/// スポットの結果の値だけ（図が出す点と注意を除く）
+fn spot_values(v: &Value) -> Value {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("warnings");
+    }
+    for r in v["spot"].as_array_mut().into_iter().flatten() {
+        if let Some(o) = r.as_object_mut() {
+            o.remove("points");
+        }
+    }
+    v
 }
 
 /// 解析の結果の warnings のうち、系の膜の注意（[`lensbench_core::coating::Coatings::notes`]、`coating <名前>: …`）を訳したもの

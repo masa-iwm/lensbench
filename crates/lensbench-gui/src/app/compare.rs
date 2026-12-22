@@ -208,19 +208,10 @@ impl Core {
 }
 
 impl App {
-    /// ボードの比べる相手を替える（None は比べない）。スポット図は比べる間だけ点が要るので、有無が変われば計算し直す
+    /// ボードの比べる相手を替える（None は比べない）
     pub(super) fn set_compare(&mut self, o: Option<Compare>) {
-        let before = self.c.d.p.board.compare.is_some();
         if let Err(e) = self.c.d.p.board.set_compare(o) {
-            return self.c.fail(e);
-        }
-        if self.c.d.p.board.compare.is_some() == before {
-            return;
-        }
-        for (id, cfg) in self.analyses() {
-            if cfg.cmd == "spot" && cfg.view == View::Figure {
-                self.c.run(id, &cfg);
-            }
+            self.c.fail(e);
         }
     }
 

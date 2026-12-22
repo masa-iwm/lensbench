@@ -137,7 +137,7 @@ impl App {
             }
             if !d.skipped {
                 self.c.take(d);
-            } else if let Tag::Analyze(id) | Tag::Rays(id) = d.tag {
+            } else if let Tag::Analyze(id) = d.tag {
                 redo.push(id);
             } else if d.tag == Tag::FitCheck {
                 // 系が変わって捨てた: 窓が開いていれば次の描画で頼み直す

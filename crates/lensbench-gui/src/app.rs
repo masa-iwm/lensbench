@@ -100,10 +100,9 @@ use crate::plots::{self, SysInfo};
 use crate::tour::{Args, Step, Tour};
 use crate::worker::{
     get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, Engine, GetReq, LayoutReq,
-    Tag, TraceReq, Worker,
+    Tag, Worker,
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
-use lensbench_draw::spot::SpotRays;
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
 use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
@@ -652,7 +651,7 @@ impl Core {
         Ok(Value::Object(m))
     }
 
-    /// 解析パネルを計算する（スポットの図なら光線も追跡する）
+    /// 解析パネルを計算する
     fn run(&mut self, id: u64, cfg: &AnaCfg) {
         self.run_with(id, cfg, false);
     }
@@ -665,13 +664,6 @@ impl Core {
         let c = self.ana_conds(cfg);
         match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
-                // 比べる相手のあるスポット図は図の記述で重ねる（点が要る）
-                if cfg.cmd == "spot" && cfg.view == View::Figure && self.d.p.board.compare.is_some()
-                {
-                    if let Some(m) = p.as_object_mut() {
-                        m.entry("points").or_insert(Value::Bool(true));
-                    }
-                }
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
                     && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
@@ -689,35 +681,7 @@ impl Core {
             Err(e) => {
                 self.d.results.entry(id).or_default().error = Some(e.clone());
                 self.fail(e);
-                return;
             }
-        }
-        if cfg.cmd == "spot" && cfg.view == View::Figure {
-            let (px, py) = plots::pupil_grid(8);
-            let fields: Vec<usize> = if c.field > 0 {
-                vec![c.field]
-            } else {
-                (1..=self.n_fields()).collect()
-            };
-            let nw = self.waves_um().len();
-            let waves: Vec<usize> = if c.wave > 0 {
-                vec![c.wave]
-            } else {
-                (1..=nw).collect()
-            };
-            let mut calls = Vec::new();
-            for &f in &fields {
-                for &w in &waves {
-                    calls.push(Call::Trace(Box::new(TraceReq {
-                        px: Some(px.clone()),
-                        py: Some(py.clone()),
-                        field: Some(f),
-                        wave: Some(w),
-                        ..Default::default()
-                    })));
-                }
-            }
-            self.call_each(Tag::Rays(id), calls);
         }
     }
 

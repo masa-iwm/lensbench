@@ -158,7 +158,8 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 
 ### スポット（spot）
 
-視野ごとの RMS・GEO 半径。図は同じシステムを `rays --save rays.npz` でエクスポートした像面の交点を描いたもの。
+視野ごとの RMS・GEO 半径。`--plot` の図の点は値を求めた光線で、`--rings` で細かさが変わる（図は 32 リングまで。超えると注意を出し、
+値は指定のリング数で求める）。下の図は同じシステムを `rays --save rays.npz` でエクスポートした像面の交点を描いたもの。
 
 {{#include gen/spot.md}}
 

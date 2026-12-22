@@ -23,10 +23,10 @@ pub(super) struct SpotParams {
     pub field: Option<usize>,
     /// Wavelength number (from 1; polychromatic if omitted)
     pub wave: Option<usize>,
-    /// Number of rings of the Gaussian quadrature
+    /// Number of rings of the Gaussian quadrature (the values and the spot diagram; the diagram has at most 32 rings)
     #[schemars(extend("x-min" = 1))]
     pub rings: usize,
-    /// Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
+    /// Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
     pub points: bool,
 }
 
@@ -41,8 +41,8 @@ impl Default for SpotParams {
     }
 }
 
-/// スポットダイアグラムの環の数（[`analysis::hexapolar`]。レポートと同じ）
-const DIAGRAM_RINGS: usize = 8;
+/// スポットダイアグラムに描く輪の数の上限（1 視野・1 波長で 4160 点）。値は上限なしで求める
+const DIAGRAM_MAX_RINGS: usize = 32;
 
 /// スポットダイアグラムの 1 波長の点
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -110,6 +110,9 @@ pub struct SpotOut {
     /// 像面の検出器のセンサの画素の大きさ [µm]（x, y）。センサのある検出器を置いたプロジェクトだけ（図に画素の升を描く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixel_um: Option<[f64; 2]>,
+    /// 注意（図の輪の数を上限で止めたなど）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 pub(super) struct Spot;
@@ -131,6 +134,14 @@ impl Analysis for Spot {
     fn run(&self, cx: &Cx<'_>, p: &SpotParams) -> Result<SpotOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
+        let capped = p.points && p.rings > DIAGRAM_MAX_RINGS;
+        let mut warnings = Vec::new();
+        if capped {
+            warnings.push(format!(
+                "the spot diagram is drawn with {} rings (the most it draws); the values use {} rings",
+                DIAGRAM_MAX_RINGS, p.rings
+            ));
+        }
         let mut v = Vec::new();
         for i in fields(s, p.field)? {
             let sp = analysis::spot(s, FieldSel::Index(i), Waves::all_or(w), p.rings)?;
@@ -139,7 +150,19 @@ impl Analysis for Spot {
                     Some(w) => vec![w],
                     None => (0..s.wavelengths.len()).collect(),
                 };
-                analysis::spot_points(s, FieldSel::Index(i), &ws, DIAGRAM_RINGS)
+                // 値と同じ光線。輪の数が上限を超えるときだけ、図の分を上限の輪で追い直す
+                let few = if capped {
+                    let all = Waves::all_or(w);
+                    Some(analysis::spot(
+                        s,
+                        FieldSel::Index(i),
+                        all,
+                        DIAGRAM_MAX_RINGS,
+                    )?)
+                } else {
+                    None
+                };
+                analysis::spot_points(s, FieldSel::Index(i), few.as_ref().unwrap_or(&sp), &ws)?
                     .into_iter()
                     .map(|(w, points)| SpotPoints {
                         wave: w + 1,
@@ -163,13 +186,14 @@ impl Analysis for Spot {
         let pixel_um = if s.afocal {
             None
         } else {
-            // スポットに注意の欄は無いので、読めなければ升を描かないだけ
+            // 画素の升は図の添え物なので、読めなければ注意を出さずに描かない
             crate::detector::DetectorPixels::of(cx, &mut Vec::new()).map(|d| d.pixel_um)
         };
         Ok(SpotOut {
             unit: spot_unit(s),
             spot: v,
             pixel_um,
+            warnings,
         })
     }
 }

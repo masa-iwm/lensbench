@@ -5,6 +5,9 @@
 
 ## 次の版（v0.27.0 の後）
 
+- `spot` の `points`（スポットダイアグラムの点）は、値を求めた光線の点になった。前は `rings` によらず 8 リングの六角の点で、先頭が
+  主光線だった。前と近い細かさの点が要るときは `rings` を 8 にする（値も 8 リングで求まる）。主光線の位置は `chief` で読む。Rust の
+  `analysis::spot_points(s, field, sp, waves)` は `analysis::spot` の結果を渡す形になり、`analysis::hexapolar` は無くなった
 - GUI の「システム」と「システムの設定」のパネルは、右の設定（選んだ物に従う 1 枚のパネル）になった。serve の `gui_open` の `panel` の
   `system` は無くなり、`settings` は右の設定を出す（選んでいる物があればその欄。システムの設定を見るには選択を外す）。`system` を
   渡していたコードは `settings` にする

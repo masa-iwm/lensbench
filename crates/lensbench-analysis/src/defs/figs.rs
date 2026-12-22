@@ -506,7 +506,7 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
         key,
         ..Default::default()
     };
-    Some(Figure::new(Text::new("Spot diagram"), fx, vec![view]))
+    Some(Figure::new(Text::new("Spot diagram"), fx, vec![view]).warnings(&v.warnings))
 }
 
 // ------------------------------------------------------------------------------------- 収差図

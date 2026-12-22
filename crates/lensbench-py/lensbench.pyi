@@ -1677,8 +1677,8 @@ class System:
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1; all fields if omitted)
             wave: Wavelength number (from 1; polychromatic if omitted)
-            rings: Number of rings of the Gaussian quadrature
-            points: Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
+            rings: Number of rings of the Gaussian quadrature (the values and the spot diagram; the diagram has at most 32 rings)
+            points: Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
 
         The same as System.run("spot", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

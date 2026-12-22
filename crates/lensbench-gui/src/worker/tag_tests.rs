@@ -21,7 +21,6 @@ fn every_tag_method_is_answered() {
         Tag::Load,
         Tag::Info,
         Tag::Analyze(0),
-        Tag::Rays(0),
         Tag::Glasses,
         Tag::Lenses,
         Tag::Get,

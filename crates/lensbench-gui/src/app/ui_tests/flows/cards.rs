@@ -94,6 +94,10 @@ fn flow_board_card_settings() {
         d.card(spot).args.get("rings").map(String::as_str),
         Some("3")
     );
+    // 図の点も 3 リングの光線（1 波長で 3 × 14 本まで）
+    let v = d.app().c.d.results[&spot].value.clone().unwrap();
+    let pts = v["spot"][0]["points"][0]["points"].as_array().unwrap();
+    assert!((1..=42).contains(&pts.len()), "{} points", pts.len());
     let combos = |d: &Drive| d.rects(&named("Field", Some(egui::accesskit::Role::ComboBox)));
     let before = combos(&d).len();
     d.press("Auto");
@@ -144,11 +148,8 @@ fn flow_board_compare() {
             "no compared results"
         );
     }
-    // 重ねるスポット図は点が要る
-    assert_eq!(d.expect_result("spot")["points"], true);
     d.choose("Compare with", 0, "None");
     assert_eq!(d.app().c.d.p.board.compare, None);
-    assert_ne!(d.expect_result("spot")["points"], true);
 }
 
 /// 「設定」のパネルを別の窓に出してからカードの題を押す → その窓に設定が出て（本体に 2 枚目を足さない）、変えるとカードに入る

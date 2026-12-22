@@ -1074,12 +1074,12 @@ fn layout_svg(
     Ok(t)
 }
 
-/// スポットの図（視野ごと、全波長、主波長の主光線から。点は spot の points）と RMS の表
+/// スポットの図（視野ごと、全波長、主波長の主光線から。点は spot の points）と RMS の表、spot の注意
 fn spot_section(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     over: &serde_json::Map<String, Value>,
-) -> Result<Vec<Item>> {
+) -> Result<(Vec<Item>, Vec<String>)> {
     let mut p = over.clone();
     p.insert("points".into(), Value::Bool(true));
     let t = run("spot", Value::Object(p))?;
@@ -1186,7 +1186,7 @@ fn spot_section(
             ]
         })
         .collect();
-    Ok(vec![
+    let items = vec![
         Item::Figure {
             html: o,
             fig: Box::new(fig),
@@ -1201,7 +1201,8 @@ fn spot_section(
             ],
             rows,
         ),
-    ])
+    ];
+    Ok((items, sp.warnings.clone()))
 }
 
 /// 解析 cmd（既定の設定に params を重ねた設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。
@@ -1224,7 +1225,10 @@ fn analysis_section(
     if cmd == "spot" {
         let mut sec = Section::new(id, fallback());
         match spot_section(s, run, params) {
-            Ok(x) => sec.items = x,
+            Ok((x, ws)) => {
+                sec.items = x;
+                notes.extend(ws.iter().map(|w| format!("spot: {w}")));
+            }
             Err(e) => notes.push(format!("spot: {e}")),
         }
         return sec;

@@ -47,14 +47,35 @@ pub fn draw_len(
     mm: f64,
     color: Color32,
 ) {
-    let galley = painter.layout_no_wrap(text::length(mm), font(), color);
+    draw_text(
+        painter,
+        anchor,
+        align,
+        px_per_mm,
+        mm,
+        text::length(mm),
+        color,
+    );
+}
+
+/// [`draw_len`] で、字 label を決めたもの（mm でない単位の図。px_per と len はその単位で）
+pub fn draw_text(
+    painter: &Painter,
+    anchor: Pos2,
+    align: Align2,
+    px_per: f64,
+    len: f64,
+    label: String,
+    color: Color32,
+) {
+    let galley = painter.layout_no_wrap(label, font(), color);
     let one = |a: egui::Align| match a {
         egui::Align::Min => Align::Min,
         egui::Align::Center => Align::Center,
         egui::Align::Max => Align::Max,
     };
     let al = [one(align.x()), one(align.y())];
-    let Some(b) = scale::bar(cv::v(anchor), al, px_per_mm, mm, cv::vv(galley.size())) else {
+    let Some(b) = scale::bar(cv::v(anchor), al, px_per, len, cv::vv(galley.size())) else {
         return;
     };
     let st = Stroke::new(1.5_f32, color);

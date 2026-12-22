@@ -17,9 +17,7 @@ use web_time::Instant;
 use lensbench_core::par::CancelToken;
 use serde_json::{Map, Value};
 
-pub(crate) use lensbench_engine::{
-    AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call, TraceReq,
-};
+pub(crate) use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
 
 mod doc_peek;
 #[cfg(test)]
@@ -34,8 +32,6 @@ pub(crate) enum Tag {
     Analyze(u64),
     /// 比べる相手の文書で回す、ほかの文書のパネルの解析（パネルの番号と、パネルを持つ文書の番号）
     Compare(u64, u64),
-    /// スポット図の光線（視野・波長ごとの trace）
-    Rays(u64),
     Glasses,
     Lenses,
     Get,
@@ -132,7 +128,6 @@ impl Tag {
             | Tag::Coatings
             | Tag::MechCheck
             | Tag::Focus => "analyze",
-            Tag::Rays(_) => "trace",
             Tag::Glasses => "glasses",
             Tag::Lenses => "lenses",
             Tag::Get | Tag::Gets => "get",
@@ -173,10 +168,7 @@ impl Tag {
 
     /// 解析と、合わせた値の確かめ（系が変われば、待っている分は捨ててよい。値の送信を待たせない）
     pub(crate) fn skippable(&self) -> bool {
-        matches!(
-            self,
-            Tag::Analyze(_) | Tag::Compare(..) | Tag::Rays(_) | Tag::FitCheck
-        )
+        matches!(self, Tag::Analyze(_) | Tag::Compare(..) | Tag::FitCheck)
     }
 
     /// 利用者の操作でなく、画面が自分で頼む要求（解析・一覧・表の読み直し）。うまくいっても下の行の文を
@@ -189,7 +181,6 @@ impl Tag {
                 | Tag::Follow
                 | Tag::Analyze(_)
                 | Tag::Compare(..)
-                | Tag::Rays(_)
                 | Tag::Glasses
                 | Tag::Lenses
                 | Tag::Get
@@ -416,12 +407,8 @@ impl Done {
 
     /// 最初の呼び出しと結果を取り出す（深い複製をしない）。エラーなら結果は null。
     /// 取り出した後の replies[0] の呼び出しは中身の無いもの、結果の値は null（method と配列は残る）。
-    /// 光線（Rays）は返事ごとの params・配列を見るので取り出さず、中身の無いものを返す
     pub(crate) fn take_first(&mut self) -> (Call, Value) {
         let empty = || Call::json("", Value::Null);
-        if matches!(self.tag, Tag::Rays(_)) {
-            return (empty(), Value::Null);
-        }
         let r = &mut self.replies[0];
         let v = match &mut r.result {
             Ok((v, _)) => v.take(),

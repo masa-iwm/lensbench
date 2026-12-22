@@ -28,6 +28,7 @@ const USES: &[(&str, &str)] = &[
     // lensbench_analysis
     ("lensbench_analysis::Typed", "型"),
     ("lensbench_analysis::defs::SpotOut", "型"),
+    ("lensbench_analysis::defs::SpotPoints", "型"),
     // 図の記述（ツールキットに依らない）と、それを作る型つきの結果の読み方
     ("lensbench_analysis::figure::", "型"),
     ("lensbench_analysis::compare::align_params", "結果を並べる"),

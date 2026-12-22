@@ -2,7 +2,7 @@
 //! ほかの解析の図は figures.rs。
 
 use egui::{Color32, RichText, Sense, Ui};
-use lensbench_analysis::defs::SpotOut;
+use lensbench_analysis::defs::{SpotOut, SpotPoints};
 
 use crate::draw_egui as de;
 use crate::json_view::fmt_num;
@@ -10,22 +10,6 @@ use lensbench_core::text::fmt_sig;
 use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-
-/// 瞳の点（同心円。中心と、k 番目の輪に 6k 点）。最初の点は主光線（0, 0）
-pub(crate) fn pupil_grid(rings: usize) -> (Vec<f64>, Vec<f64>) {
-    let mut px = vec![0.0];
-    let mut py = vec![0.0];
-    for k in 1..=rings {
-        let r = k as f64 / rings as f64;
-        let n = 6 * k;
-        for j in 0..n {
-            let a = std::f64::consts::TAU * j as f64 / n as f64;
-            px.push(r * a.cos());
-            py.push(r * a.sin());
-        }
-    }
-    (px, py)
-}
 
 /// 図に要る系の値
 pub(crate) struct SysInfo<'a> {
@@ -70,25 +54,54 @@ fn spot_view(ui: &Ui, resp: &egui::Response, view: SpotView, s0: f32) -> SpotVie
     v
 }
 
-/// スポット図。rays_gen は光線の世代（届くたびに変わる。中心・縮尺はそのときだけ求める）
+/// スポットの値の見せ方: 結果の単位から図の単位への倍率と、その名前（mm は µm で。アフォーカルの角度はそのまま）
+fn spot_unit(v: &SpotOut) -> (f64, &str) {
+    match v.unit.as_str() {
+        "mm" => (1e3, "µm"),
+        u => (1.0, u),
+    }
+}
+
+/// 図の点（視野・波長ごと）。描き手は 1e3 倍して使うので、図の単位の値の 1/1000 で渡す
+fn spot_rays(v: &SpotOut) -> Vec<SpotRays> {
+    let k = spot_unit(v).0 / 1e3;
+    let of = |field: usize, w: &SpotPoints| SpotRays {
+        field,
+        wave: w.wave,
+        x: w.points.iter().map(|q| q[0] * k).collect(),
+        y: w.points.iter().map(|q| q[1] * k).collect(),
+    };
+    v.spot
+        .iter()
+        .flat_map(|r| r.points.iter().map(move |w| of(r.field, w)))
+        .collect()
+}
+
+/// スポット図。点は値を求めた光線（結果の points）。key はパネルの番号と結果の世代（点・中心・縮尺は世代ごとに
+/// 1 度だけ求める）
 pub(crate) fn spot(
     ui: &mut Ui,
-    rays: &[SpotRays],
-    rays_gen: u64,
+    key: (u64, u64),
     result: Option<&SpotOut>,
     prev: Option<&SpotOut>,
     sys: &SysInfo,
     st: &mut crate::figures::FigState,
 ) {
-    let scale = crate::figures::memo(ui, ("spot-scale", sys.primary), rays_gen, || {
-        sp::scale(rays, sys.primary)
+    let made = crate::figures::memo(ui, ("spot-rays", key.0, sys.primary), key.1, || {
+        let rays = result.map(spot_rays).unwrap_or_default();
+        let scale = sp::scale(&rays, sys.primary);
+        (rays, scale)
     });
-    let (fields, centers, rmax) = (&scale.0, &scale.1, scale.2);
+    let (rays, (fields, centers, rmax)) = (&made.0, &made.1);
+    let rmax = *rmax;
+    let (k, unit) = result.map_or((1e3, "µm"), spot_unit);
+    // Airy 円は長さなので、角度の図（アフォーカル）には描かない
+    let is_len = unit == "µm";
     if fields.is_empty() {
         ui.weak(tr("Tracing rays…"));
         return;
     }
-    let airy_um = sys.wfno.map(|f| {
+    let airy_um = sys.wfno.filter(|_| is_len).map(|f| {
         1.22 * sys
             .waves_um
             .get(sys.primary.saturating_sub(1))
@@ -96,6 +109,16 @@ pub(crate) fn spot(
             .unwrap_or(0.55)
             * f
     });
+    // 注意（膜の注意はパネルが出す）
+    for w in result.iter().flat_map(|r| &r.warnings) {
+        if !w.starts_with("coating ") {
+            ui.label(
+                RichText::new(lensbench_core::i18n::warning(w))
+                    .small()
+                    .color(ui.visuals().warn_fg_color),
+            );
+        }
+    }
     // 枠の幅（µm）は OpticStudio の Scale と同じ: 指定（spot_bar）があればその長さ、無ければ点と Airy 円が入る
     // きりのよい長さ（1・2・5×10^n）。枠の下の縮尺は倍率 1 のとき枠の幅
     let fit_um = (rmax * 1e3).max(airy_um.unwrap_or(0.0)).max(1e-3) * 2.3;
@@ -119,8 +142,8 @@ pub(crate) fn spot(
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(trf(
-                "Half width of a box {} µm",
-                &[&fmt_sig(half_um / view.z as f64, 3)],
+                "Half width of a box {} {}",
+                &[&fmt_sig(half_um / view.z as f64, 3), &unit],
             ))
             .small()
             .color(theme::weak_text(&vis)),
@@ -138,14 +161,14 @@ pub(crate) fn spot(
                     if v <= 0.0 {
                         tr("Auto").to_string()
                     } else {
-                        format!("{} µm", fmt_sig(v, 6))
+                        format!("{} {unit}", fmt_sig(v, 6))
                     }
                 })
                 // 「40 µm」も「40」も読む。数でなければ（「自動」など）0＝自動
                 .custom_parser(|t| {
                     Some(
                         t.trim()
-                            .trim_end_matches("µm")
+                            .trim_end_matches(unit)
                             .trim()
                             .parse::<f64>()
                             .unwrap_or(0.0),
@@ -202,11 +225,11 @@ pub(crate) fn spot(
                     // 前との差の表示も同じ行に並ぶ
                     let d = delta_text(
                         &vis,
-                        r * 1e3,
-                        prev.and_then(|p| spot_rms(p, f)).map(|x| x * 1e3),
+                        r * k,
+                        prev.and_then(|p| spot_rms(p, f)).map(|x| x * k),
                     )
                     .map_or(0.0, |(t, _)| sp.item_spacing.x + w(t, &smallf));
-                    sp.item_spacing.x + w(format!("RMS {} µm", fmt_sig(r * 1e3, 3)), &mono) + d
+                    sp.item_spacing.x + w(format!("RMS {} {unit}", fmt_sig(r * k, 3)), &mono) + d
                 });
                 w(namer(f), &body) + rms
             })
@@ -219,7 +242,7 @@ pub(crate) fn spot(
     egui::Grid::new(ui.next_auto_id())
         .spacing([sp::GAP, sp::GAP])
         .show(ui, |ui| {
-            for (k, &f) in fields.iter().enumerate() {
+            for (n, &f) in fields.iter().enumerate() {
                 ui.vertical(|ui| {
                     // 名前の行が枠より広ければ折り返す（列の幅を枠に揃える）
                     ui.set_max_width(cell);
@@ -252,7 +275,7 @@ pub(crate) fn spot(
                             de::rect2(rect),
                             cl,
                             airy_um,
-                            centers[k],
+                            centers[n],
                             rays.iter().filter(|r| r.field == f),
                             &wave_col,
                             style,
@@ -264,44 +287,41 @@ pub(crate) fn spot(
                     let at = br.rect.left_bottom() + egui::vec2(4.0, -1.0);
                     let al = egui::Align2::LEFT_BOTTOM;
                     let weak = theme::weak_text(&vis);
-                    if (view.z - 1.0).abs() < 1e-4 {
-                        lensbench_gui_kit::widgets::scale_bar::draw_len(
-                            &bp,
-                            at,
-                            al,
-                            s as f64 * 1e3,
-                            box_um * 1e-3,
-                            weak,
-                        );
+                    let len = if (view.z - 1.0).abs() < 1e-4 {
+                        Some(box_um)
                     } else {
-                        lensbench_gui_kit::widgets::scale_bar::draw(
-                            &bp,
-                            at,
-                            al,
-                            s as f64 * 1e3,
-                            cell - 8.0,
-                            weak,
+                        lensbench_draw::scale::auto_length(s as f64, cell - 8.0)
+                    };
+                    if let Some(len) = len {
+                        let label = if is_len {
+                            lensbench_gui_base::text::length(len * 1e-3)
+                        } else {
+                            format!("{} {unit}", fmt_sig(len, 3))
+                        };
+                        lensbench_gui_kit::widgets::scale_bar::draw_text(
+                            &bp, at, al, s as f64, len, label, weak,
                         );
                     }
                     // 指した所の座標（重心から µm）
                     if let Some(p) = resp.hover_pos() {
                         let d = cl.at(de::v(p));
                         resp.clone().on_hover_text_at_pointer(format!(
-                            "x {} µm, y {} µm",
+                            "x {} {unit}, y {} {unit}",
                             fmt_sig(d.x as f64, 3),
                             fmt_sig(d.y as f64, 3)
                         ));
                     }
                     let rms_row = |ui: &mut Ui| {
                         if let Some(rms) = result.and_then(|r| spot_rms(r, f)) {
-                            let um = rms * 1e3;
-                            let t = RichText::new(format!("RMS {} µm", fmt_sig(um, 3))).monospace();
+                            let um = rms * k;
+                            let t =
+                                RichText::new(format!("RMS {} {unit}", fmt_sig(um, 3))).monospace();
                             // 2 行に分けるほど狭いときは小さい字にして折り返しを避ける
                             ui.label(if two_lines { t.size(small) } else { t });
                             if let Some((t, col)) = delta_text(
                                 &vis,
                                 um,
-                                prev.and_then(|p| spot_rms(p, f)).map(|x| x * 1e3),
+                                prev.and_then(|p| spot_rms(p, f)).map(|x| x * k),
                             ) {
                                 ui.label(RichText::new(t).small().color(col))
                                     .on_hover_text(tr("Difference from before the change"));
@@ -319,7 +339,7 @@ pub(crate) fn spot(
                         });
                     }
                 });
-                if (k + 1) % cols == 0 {
+                if (n + 1) % cols == 0 {
                     ui.end_row();
                 }
             }
@@ -345,15 +365,25 @@ pub(crate) fn field_namer(ui: &Ui) -> impl Fn(usize) -> String {
 mod tests {
     use super::*;
 
+    /// 図の点は長さなら µm、アフォーカルの角度ならその単位（描き手が 1e3 倍する前の値）
     #[test]
-    fn pupil_points() {
-        let (px, py) = pupil_grid(3);
-        assert_eq!(px.len(), 1 + 6 + 12 + 18);
-        assert_eq!((px[0], py[0]), (0.0, 0.0));
-        assert!(px
-            .iter()
-            .zip(&py)
-            .all(|(x, y)| x * x + y * y <= 1.0 + 1e-12));
+    fn spot_rays_in_the_unit_of_the_figure() {
+        let out = |unit: &str| -> SpotOut {
+            serde_json::from_value(serde_json::json!({ "unit": unit, "spot": [{
+                "field": 2, "rms_centroid": 0.1, "rms_chief": 0.1, "geo": 0.1,
+                "centroid": [0.0, 0.0], "chief": [0.0, 0.0],
+                "rays": { "total": 1, "vignetted": 0, "missed": 0, "tir": 0, "aim_failed": 0 },
+                "points": [{ "wave": 3, "points": [[0.5, -0.25]] }],
+            }] }))
+            .unwrap()
+        };
+        let (mm, rad) = (out("mm"), out("mrad"));
+        assert_eq!(spot_unit(&mm), (1e3, "µm"));
+        assert_eq!(spot_unit(&rad), (1.0, "mrad"));
+        let r = spot_rays(&mm);
+        assert_eq!((r[0].field, r[0].wave), (2, 3));
+        assert_eq!((r[0].x[0], r[0].y[0]), (0.5, -0.25));
+        assert_eq!(spot_rays(&rad)[0].x[0], 0.5e-3);
     }
 
     #[test]

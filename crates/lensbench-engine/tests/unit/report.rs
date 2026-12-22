@@ -16,10 +16,6 @@ fn dates_and_numbers() {
     assert_eq!(num(5.8e-15, 7), "0");
     assert_eq!(len(3.0), "3");
     assert_eq!(len(51.50000000000001), "51.5");
-    assert_eq!(
-        lensbench_analysis::analysis::hexapolar(2).0.len(),
-        1 + 6 + 12
-    );
 }
 
 fn a0() -> System {

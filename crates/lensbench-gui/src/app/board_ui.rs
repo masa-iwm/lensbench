@@ -384,8 +384,7 @@ fn card_ui(
 pub(super) fn needs_run(before: &AnaCfg, cfg: &AnaCfg) -> bool {
     cfg.cmd != before.cmd
         || cfg.pin != before.pin
-        || (cfg.view != before.view
-            && (cfg.cmd == "spot" || crate::figures::needs_figure_params(&cfg.cmd)))
+        || (cfg.view != before.view && crate::figures::needs_figure_params(&cfg.cmd))
 }
 
 impl App {

@@ -13,35 +13,9 @@ pub struct SpotRays {
     pub field: usize,
     /// 波長の番号（1 始まり）
     pub wave: usize,
-    /// 像面の局所座標 [レンズの単位]（通った光線だけ）
+    /// 像面の点 [レンズの単位]（通った光線だけ。原点は視野ごとに同じならどこでもよい）
     pub x: Vec<f64>,
     pub y: Vec<f64>,
-}
-
-/// trace の結果（配列）から通った光線の点を取る
-pub fn rays_from(field: usize, wave: usize, arrays: &[(String, Vec<f64>)]) -> SpotRays {
-    let get = |k: &str| {
-        arrays
-            .iter()
-            .find(|(n, _)| n == k)
-            .map(|(_, v)| v.as_slice())
-            .unwrap_or(&[])
-    };
-    let (x, y, err, vig) = (get("x"), get("y"), get("err"), get("vig"));
-    let mut r = SpotRays {
-        field,
-        wave,
-        ..Default::default()
-    };
-    for i in 0..x.len().min(y.len()) {
-        let ok =
-            err.get(i).copied().unwrap_or(0.0) == 0.0 && vig.get(i).copied().unwrap_or(0.0) == 0.0;
-        if ok && x[i].is_finite() && y[i].is_finite() {
-            r.x.push(x[i]);
-            r.y.push(y[i]);
-        }
-    }
-    r
 }
 
 /// 点の中心と縮尺: 視野の番号（昇順）・視野ごとの中心（各視野の主波長の重心、無ければ全体の重心）・全視野で
@@ -255,17 +229,9 @@ mod tests {
         }
     }
 
-    /// 通った光線だけを取り、中心は主波長の重心、縮尺は中心からの最大の距離
+    /// 中心は主波長の重心、縮尺は中心からの最大の距離
     #[test]
     fn rays_centers_and_scale() {
-        let arrays = vec![
-            ("x".to_owned(), vec![0.0, 1.0, f64::NAN, 3.0]),
-            ("y".to_owned(), vec![0.0, 1.0, 2.0, 3.0]),
-            ("err".to_owned(), vec![0.0, 0.0, 0.0, 0.0]),
-            ("vig".to_owned(), vec![0.0, 0.0, 0.0, 1.0]),
-        ];
-        let r = rays_from(2, 1, &arrays);
-        assert_eq!((r.x, r.y), (vec![0.0, 1.0], vec![0.0, 1.0]));
         let all = [
             rays(2, 1, &[(1.0, 0.0), (3.0, 0.0)]),
             rays(2, 2, &[(10.0, 0.0)]),

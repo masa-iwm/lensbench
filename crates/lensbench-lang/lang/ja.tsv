@@ -2284,7 +2284,8 @@ Spot (RMS and GEO radius)	スポット（RMS・GEO 半径）
 Field number (from 1; all fields if omitted)	視野の番号（1 始まり、省略で全視野）
 Wavelength number (from 1; polychromatic if omitted)	波長の番号（1 始まり、省略で多色）
 Number of rings of the Gaussian quadrature	ガウス求積のリング数
-Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)	スポットダイアグラムも出す（"points": 波長ごとに、8 環の六角の瞳の点のうちケラレずに届いた光線。主波長の主光線から。--plot とレポートの図）
+Number of rings of the Gaussian quadrature (the values and the spot diagram; the diagram has at most 32 rings)	ガウス求積のリング数（値とスポットダイアグラムの両方。図は 32 リングまで）
+Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)	スポットダイアグラムも出す（"points": 波長ごとに、求積の光線のうちケラレずに届いたもの。主波長の主光線から。--plot とレポートの図）
 Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面収差（主光線基準の OPD、P-V・RMS [波]）
 Grid side	グリッドサイズ
 Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)	波面のグリッドも出す（"p": 正規化瞳座標、"map": W[iy][ix]、瞳の外・ケラレは null。GUI の波面図）
@@ -3311,6 +3312,7 @@ the obscuration ratio must be 0 or more and below 1 ({eps})	遮蔽比は 0 以�
 surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)	面 {first}〜{last}（1 から像面 {img} まで、first ≤ last）
 no field point could be fitted ({why})	フィッティングできた視野の点がありません（{why}）
 no point inside the grid	グリッドの中に点がありません
+the spot diagram is drawn with {} rings (the most it draws); the values use {} rings	スポットダイアグラムは上限の {} リングで描いています（値は {} リングで求めています）
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}); the MTF changes by at most {dd} from half that sampling, so it is close to the fully sampled one; omit n_max or give n to sample it fully	瞳の自動の標本数を n_max {cap} で止めました（波面の勾配からは視野 {field} で {want}）。半分の標本数との MTF の差は {dd} 以下で、十分に標本を取った値に近いです。n_max を省くか n を指定すると十分に標本を取ります
 the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}): the wavefront phase is undersampled and the MTF may be wrong (it changes by up to {dd} from half that sampling); omit n_max or give n to sample it fully	瞳の自動の標本数を n_max {cap} で止めました（波面の勾配からは視野 {field} で {want}）: 波面の位相の標本が足りず、MTF が誤っているかもしれません（半分の標本数との差は最大 {dd}）。n_max を省くか n を指定すると十分に標本を取ります

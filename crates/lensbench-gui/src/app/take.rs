@@ -127,7 +127,7 @@ impl Core {
                 .d
                 .sys
                 .took_mech_check(serde_json::json!({ "error": e.to_string() })),
-            Tag::Analyze(id) | Tag::Rays(id) => {
+            Tag::Analyze(id) => {
                 self.d.results.entry(*id).or_default().error = Some(e.to_string());
             }
             Tag::Get => {
@@ -315,25 +315,6 @@ impl Core {
                 r.error = None;
                 r.gen = gen;
                 r.sys_gen = self.d.sys_gen;
-            }
-            Tag::Rays(id) => {
-                let rays = d
-                    .replies
-                    .iter()
-                    .filter_map(|r| {
-                        let (_, a) = r.result.as_ref().ok()?;
-                        let Call::Trace(t) = &r.call else {
-                            return None;
-                        };
-                        let (f, w) = (t.field?, t.wave?);
-                        Some(lensbench_draw::spot::rays_from(f, w, a))
-                    })
-                    .collect();
-                let r = self.d.results.entry(id).or_default();
-                r.rays = rays;
-                // 要求ごとに進む rev（パネルの結果を消した後も前の世代と重ならない）
-                r.rays_gen = self.d.rev;
-                return None;
             }
             Tag::Get => {
                 if let (Some(p), Some(x)) = (got.as_deref(), v["value"].as_f64()) {
