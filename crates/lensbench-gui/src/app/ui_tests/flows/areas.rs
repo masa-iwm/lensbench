@@ -160,3 +160,31 @@ fn flow_areas_to_separate_window() {
     assert_eq!(p.table, Shown::Strip { auto: false });
     assert!(!d.app().areas_ui.marks.contains(&Area::Table));
 }
+
+/// 区画の見出しの印（別の窓へ・たたむ）は egui に同梱のフォントだけで出る（日本語のフォントに無い字だと、その PC では
+/// 四角になる）
+#[test]
+fn area_icons_are_in_the_bundled_fonts() {
+    use crate::app::frame_ui::{fold_icon, TO_WINDOW};
+    let ctx = egui::Context::default();
+    let _ = ctx.run_ui(Default::default(), |ui| {
+        let id = egui::FontId::proportional(12.0);
+        for s in Area::ALL.map(fold_icon).into_iter().chain([TO_WINDOW]) {
+            assert!(ui.fonts_mut(|f| f.has_glyphs(&id, s)), "{s}");
+        }
+    });
+}
+
+/// 図の区画の「別の窓へ」は、同じ行の右端にあるタブの閉じるボタンにかぶらない
+#[test]
+fn flow_figure_window_button_clears_the_close_button() {
+    let mut d = Drive::quiet("areas figure button", open("tests/refs/A0/system.zmx"));
+    let b = d.find("Open Figure in a separate window", None);
+    let right =
+        super::SIZE.x - d.placed(Area::Results).extent() - d.placed(Area::Settings).extent();
+    assert!(
+        b.right() <= right - crate::app::frame_ui::DOCK_CLOSE,
+        "{b:?} / {right}"
+    );
+    assert!(b.left() > right - 80.0, "{b:?} / {right}");
+}

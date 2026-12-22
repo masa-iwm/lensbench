@@ -11,6 +11,19 @@ use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRI
 const HEAD: f32 = 20.0;
 /// 境のつかむ所の太さ
 const GRIP: f32 = 6.0;
+/// egui_dock のタブの並びの右端の閉じるボタンの幅（向こうの Style::TAB_CLOSE_ALL_BUTTON_SIZE、非公開）
+pub(super) const DOCK_CLOSE: f32 = 24.0;
+/// 別の窓へのボタンの字（egui のフォントにある字。OS のフォントにしか無い字は四角になることがある）
+pub(super) const TO_WINDOW: &str = "🗗";
+
+/// たたむボタンの字（区画の寄る向き。[`TO_WINDOW`] と同じく egui のフォントにある字）
+pub(super) fn fold_icon(a: Area) -> &'static str {
+    match a.side() {
+        Side::Left => "⏴",
+        Side::Right => "⏵",
+        _ => "⏷",
+    }
+}
 
 /// 枠の画面の様子（保存しない）
 #[derive(Default)]
@@ -168,9 +181,9 @@ fn frame_ui(
             Some(Area::Figure) => {
                 let rect = ui.available_rect_before_wrap();
                 dock_ui(ui, Area::Figure, areas, st, viewer);
-                // 図には見出しが無いので、タブの並びの右端に別の窓へのボタン
+                // 図には見出しが無いので、タブの並びの右端（egui_dock の閉じるボタンの左）に別の窓へのボタン
                 let at = egui::Rect::from_min_size(
-                    egui::pos2(rect.right() - 28.0, rect.top() + 2.0),
+                    egui::pos2(rect.right() - DOCK_CLOSE - 26.0, rect.top() + 2.0),
                     egui::vec2(24.0, 20.0),
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
@@ -208,7 +221,7 @@ fn frame_ui(
 /// 区画を別の窓に出すボタン
 fn to_window_button(ui: &mut Ui, a: Area, frame: &mut Frame) {
     let b = ui
-        .add(egui::Button::new(RichText::new("⧉").small()).frame(false))
+        .add(egui::Button::new(RichText::new(TO_WINDOW).small()).frame(false))
         .accessible_name(trf("Open {} in a separate window", &[&area_title(a)]))
         .on_hover_text(tr("Open in a separate window"));
     if b.clicked() {
@@ -237,13 +250,8 @@ fn open_area(
     hu.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         // 中央を埋めている表（図を別の窓に出したとき）はたたまない
         if frame.can_fold(a) {
-            let icon = match a.side() {
-                Side::Left => "⏴",
-                Side::Right => "⏵",
-                _ => "⏷",
-            };
             let b = ui
-                .add(egui::Button::new(RichText::new(icon).small()).frame(false))
+                .add(egui::Button::new(RichText::new(fold_icon(a)).small()).frame(false))
                 .accessible_name(trf("Collapse {}", &[&area_title(a)]))
                 .on_hover_text(tr("Collapse"));
             if b.clicked() {
