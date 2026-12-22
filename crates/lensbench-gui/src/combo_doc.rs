@@ -6,6 +6,7 @@ use crate::combo::MechExt;
 use crate::view_cache::ViewCache;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::selection::Place;
 use lensbench_gui_base::i18n::{tr, trf};
 /// 文書の写し: 正と見え方（前の文書に戻す `Core::back_to_doc`・元に戻すの段・保存した文書・系を組んだ文書）
 #[derive(Clone)]
@@ -120,8 +121,10 @@ pub(crate) mod stored_mark {
 
 /// 文書（正と見え方）と、カタログから足すときの位置
 pub(crate) struct ComboDoc {
-    /// 足す玉をこの要素の直後へ（組合せの図で選んでいる要素。無ければ後ろ）
-    pub insert_after: Option<usize>,
+    /// カタログから部品を足す所（文書の選択から、[`lensbench_docedit::selection::Selection::place`]）
+    pub place: Place,
+    /// 選んでいる要素（経路の上の番号。カタログの玉に差し替える相手）
+    pub picked: Option<usize>,
     /// 最後に玉を足した: 系ができたら像面を近軸の焦点へ動かす
     pub refocus: bool,
     /// 文書の版。文書を置くたび（[`ComboDoc::set_doc`]）に 1 つ進める（写しと同じかは版で見て、毎フレーム文書を
@@ -208,7 +211,8 @@ impl ComboDoc {
     /// 何も置いていない文書（置く前だけ）
     fn blank() -> Self {
         ComboDoc {
-            insert_after: None,
+            place: Place::End,
+            picked: None,
             refocus: false,
             rev: 0,
             views: ViewCache::default(),
@@ -544,27 +548,28 @@ impl ComboDoc {
         let same = |k: usize| view.catalog_part(k) == Some((&lens.vendor, &lens.part));
         // 同じ玉が 2 つ以上あれば、選んでいる方を優先
         let k = self
-            .insert_after
+            .picked
             .filter(|&k| same(k))
             .or_else(|| (0..view.len()).find(|&k| same(k)));
-        self.add_row_at(k.or(self.insert_after), mech, lenses)
+        self.add_row_at(k.map_or(self.place, Place::After), mech, lenses)
     }
 
     /// カタログの行を足す編集（未完の品は呼び手が除く）。`lenses` は機構部品が保持する玉を探す一覧
     pub(crate) fn add_row(&self, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
-        self.add_row_at(self.insert_after, r, lenses)
+        self.add_row_at(self.place, r, lenses)
     }
 
-    /// [`ComboDoc::add_row`] の、選んでいる要素を after とした形
-    fn add_row_at(&self, after: Option<usize>, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
-        use lensbench_docedit::fig_edit::FigEdit;
-        // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く）
+    /// [`ComboDoc::add_row`] の、足す所を place とした形
+    fn add_row_at(&self, place: Place, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
+        // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く。無ければ最初の要素）
         if r.kind == RowKind::Mech {
             let ids = self.view().ids();
-            let at = after
-                .and_then(|k| ids.get(k).cloned())
-                .or_else(|| ids.iter().find(|x| !x.is_empty()).cloned())
-                .unwrap_or_default();
+            let at = match place {
+                Place::After(k) => ids.get(k).cloned(),
+                _ => None,
+            }
+            .or_else(|| ids.iter().find(|x| !x.is_empty()).cloned())
+            .unwrap_or_default();
             // 名前は文書の中で別々に（つなぐ相手を名前で選ぶので）
             let mut ms = self.mechanics();
             let mut name = r.part.clone();
@@ -593,34 +598,10 @@ impl ComboDoc {
             ms.push(m);
             return CatEdit::Mechanics(ms);
         }
-        let view = self.view();
-        let n = view.len();
-        let at = after.map_or(n, |k| k + 1);
         let (pick, air, lock) = pick_from(r);
-        let mut edits = Vec::new();
-        // 最後に足す: 前の最後の要素の後（像面までだった空気）は小さな間隔にし、足した玉の後の空気は系ができたら
-        // 近軸の焦点まで（2 枚目で像面が遠くに残って像が崩れない）。間に入れるときは前の空気を半分ずつ分ける
-        let last = at >= n && n > 0;
-        if last {
-            let air_after = view.air(n - 1).is_some();
-            if air_after {
-                edits.push(FigEdit::Gap {
-                    k: Some(n - 1),
-                    t: 5.0,
-                });
-            }
-        }
-        edits.push(FigEdit::Insert {
-            at,
-            pick: Box::new(pick),
-            air,
-            split: !last,
-            lock,
-        });
-        CatEdit::Fig {
-            edits,
-            refocus: last || n == 0,
-        }
+        let (edits, refocus) =
+            lensbench_docedit::fig_edit::add_edits(&self.view(), place, pick, air, lock);
+        CatEdit::Fig { edits, refocus }
     }
 }
 
@@ -776,7 +757,7 @@ impl ComboDoc {
         self.apply_ops(&ops, Some(&v))
             .unwrap_or_else(|e| panic!("{e}"));
         if let Some(k) = sel.and_then(|id| self.view().ids().iter().position(|x| *x == id)) {
-            self.insert_after = Some(k);
+            (self.place, self.picked) = (Place::After(k), Some(k));
         }
         if let CatEdit::Fig { refocus: true, .. } = e {
             self.refocus = true;
@@ -915,7 +896,7 @@ mod tests {
             thickness: 3.0,
             ..Default::default()
         };
-        d.insert_after = None;
+        d.place = Place::End;
         let e = d.add_row(&row("AAA"), &[]);
         d.apply_cat(e);
         let t2 = serde_json::to_value(d.truth()).unwrap();

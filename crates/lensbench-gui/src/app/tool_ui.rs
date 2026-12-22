@@ -469,6 +469,7 @@ impl Core {
     /// 組合せの系の設定
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
+        self.doc_name_ui(ui);
         self.sysset_doc_ui(ui);
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
@@ -499,6 +500,24 @@ impl Core {
         } else if w.check_rev != Some(rev) && !behind {
             w.check_rev = Some(rev);
             self.calc(Tag::FitCheck, serde_json::json!({}));
+        }
+    }
+
+    /// 文書の名前（プロジェクトの `name`。システムを作るファイル・レポートの名前になる）
+    fn doc_name_ui(&mut self, ui: &mut Ui) {
+        let mut name = self.d.doc.name().to_string();
+        let r = ui.horizontal(|ui| {
+            let lbl = ui.label(tr("Name"));
+            let w = (ui.available_width() - 2.0 * ui.spacing().button_padding.x).clamp(60.0, 260.0);
+            ui.add(egui::TextEdit::singleline(&mut name).desired_width(w))
+                .labelled_by(lbl.id)
+        });
+        if r.inner.changed() {
+            let fields = serde_json::Map::from_iter([("name".to_string(), name.into())]);
+            let op = lensbench_project::doc_ops::DocOp::SetProject { fields };
+            if let Err(e) = self.apply_doc_ops(&[op]) {
+                self.fail(e);
+            }
         }
     }
 
@@ -652,9 +671,21 @@ impl Core {
     /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: crate::combo_doc::CatEdit) {
         use crate::combo_doc::CatEdit;
+        // 足した機構部品（前に無い名前）
+        let new_mech = match &e {
+            CatEdit::Mechanics(ms) => {
+                let old = &self.d.doc.truth_ref().mechanics;
+                (ms.iter().find(|m| old.iter().all(|o| o.name != m.name))).map(|m| m.name.clone())
+            }
+            _ => None,
+        };
         let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);
             self.apply_doc_view(&ops, v)?;
+            // 右の設定にその欄を出す。要素の選びは残す（続けて足すと同じ要素に置く）
+            if let Some(n) = &new_mech {
+                self.d.p.sel.set_mech(Some(n));
+            }
             if let Some(id) = sel {
                 self.select_id(id);
             }

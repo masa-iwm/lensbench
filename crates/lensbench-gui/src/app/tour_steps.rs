@@ -324,7 +324,7 @@ impl App {
         self.tour_clear();
         // カタログのパネルと同じく、足した玉の後ろへ続けて足す編集を文書の操作で当てる
         for l in pos.iter().take(2) {
-            self.c.d.doc.insert_after = self.c.d.p.combo_view.sel();
+            self.c.place_from_selection();
             let e = self.c.d.doc.add_row(l, &self.c.browser.lenses);
             self.c.apply_cat(e);
         }

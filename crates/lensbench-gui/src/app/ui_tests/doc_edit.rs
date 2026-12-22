@@ -402,10 +402,11 @@ fn plane_and_stop_edits_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 組合せの欄の編集（名前・裏返し・後の空気・入れ替え・外す）が文書の操作で当たり、元に戻せる
+/// 並びの編集（裏返し・後の空気・入れ替え・外す）が文書の操作で当たり、元に戻せる
 #[test]
-fn combination_list_edits_go_through_document_ops() {
-    use crate::catalog::{Action, ComboEdit as E};
+fn element_list_edits_go_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_docedit::fig_edit::FigEdit as E;
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -428,28 +429,26 @@ fn combination_list_edits_go_through_document_ops() {
             .collect()
     };
     let edits = [
-        E::Name("renamed".into()),
-        E::Reverse(k, true),
-        E::Air(k, 7.5),
-        E::Swap(k, 1),
+        E::Reverse(k),
+        E::Gap { k: Some(k), t: 7.5 },
+        E::Swap { k, dir: 1 },
         E::Remove(k),
     ];
     for e in edits {
         let before = h.state_mut().c.d.doc.project();
-        h.state_mut().c.on_catalog(Action::Edit(e.clone()));
+        h.state_mut().c.apply_fig(FigAct::Edit(e.clone()));
         settle(&mut h);
         assert_eq!(h.state().test_state()["status_error"], false, "{e:?}");
         let after = h.state_mut().c.d.doc.project();
         assert_ne!(before, after, "{e:?}");
         match &e {
-            E::Name(n) => assert_eq!(after["name"], json!(n)),
-            E::Swap(..) => assert_ne!(order(&before), order(&after)),
+            E::Swap { .. } => assert_ne!(order(&before), order(&after)),
             E::Remove(_) => assert_eq!(order(&after).len() + 1, order(&before).len()),
             _ => {}
         }
     }
     // 全部元に戻すと開いたときの文書
-    for _ in 0..5 {
+    for _ in 0..4 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
     }
@@ -955,9 +954,7 @@ fn mechanics_field_edits_the_document() {
     assert!(n >= 2, "{t0}");
     let mut ms = h.state().c.d.doc.truth_ref().mechanics.clone();
     ms.pop();
-    h.state_mut().c.on_catalog(crate::catalog::Action::Edit(
-        crate::catalog::ComboEdit::Mechanics(ms),
-    ));
+    h.state_mut().c.set_mechanics(ms).unwrap();
     settle(&mut h);
     let t1 = truth(&mut h);
     assert_eq!(

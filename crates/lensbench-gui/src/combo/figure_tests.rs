@@ -672,3 +672,21 @@ fn prism_dims_run_from_the_ports() {
         );
     }
 }
+
+/// 部品 → 要素 → 同じ部品と押すと、また部品が選ばれる（要素を押したときに部品の選びが残って、外れていた）
+#[test]
+fn click3_picks_the_part_again_after_an_element() {
+    use crate::view3d::Click3;
+    let mut v = View::default();
+    let tube = || Click3::Mech("tube".into());
+    let a = click3(&mut v, None, tube());
+    assert_eq!(a.as_deref(), Some("tube"));
+    let b = click3(&mut v, a.as_deref(), Click3::El(1));
+    assert_eq!((b.as_deref(), v.sel()), (None, Some(1)));
+    let c = click3(&mut v, b.as_deref(), tube());
+    assert_eq!(c.as_deref(), Some("tube"));
+    // 続けてもう一度押すと外す。何も無い所でも外れる
+    assert_eq!(click3(&mut v, c.as_deref(), tube()), None);
+    assert_eq!(click3(&mut v, c.as_deref(), Click3::Empty), None);
+    assert_eq!(v.sel(), None);
+}

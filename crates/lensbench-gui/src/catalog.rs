@@ -10,13 +10,12 @@ use lensbench_docedit::elem::prelude::*;
 use lensbench_gui_base::colors;
 use lensbench_gui_kit::theme;
 use serde_json::{json, Value};
-mod combo_ui;
 mod detail;
 pub(crate) mod devices;
 mod filter;
 mod map_view;
 mod mech_dims;
-mod mech_rows;
+pub(crate) mod mech_rows;
 mod pick;
 pub(crate) use pick::pick_from;
 mod replace;
@@ -24,7 +23,6 @@ mod tables;
 use detail::{dim_cell, num_cell, row_detail};
 pub(crate) use filter::CATEGORIES;
 pub(crate) use map_view::MapView;
-use mech_rows::mech_ui;
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -603,41 +601,17 @@ pub(crate) enum Tab {
 pub(crate) enum Action {
     /// 一覧を読み直す
     Refresh,
-    /// 組合せを系にして読む
-    Build(Value),
     /// 設定（フォルダ）を開く
     Settings,
-    /// 系の設定のパネルを開く
-    SysSettings,
-    /// 新規（組合せを空にする）
-    New,
     /// 状態の行に出す知らせ（差し替えた品など）と誤り
     Notice(String),
     Fail(String),
-    /// 組合せの欄の編集（GUI が文書の操作にして当てる）
-    Edit(ComboEdit),
-    /// 組合せの機構部品（名前）の寸法をユーザーカタログに品として保存する窓を開く（種類は今の品の種類）
-    SaveMech(String, Option<lensbench_project::catalog_spec::ItemKind>),
     /// カタログのカメラを検出器のセンサに（camera）、光源をプロジェクトの光源に入れる
     UseDevice {
         vendor: String,
         part: String,
         camera: bool,
     },
-}
-
-/// 組合せの欄の編集。要素は経路に沿った番号
-#[derive(Clone, Debug)]
-pub(crate) enum ComboEdit {
-    Name(String),
-    Reverse(usize, bool),
-    /// 要素の後の空気（状態を選んでいれば状態の値）
-    Air(usize, f64),
-    Remove(usize),
-    /// 前（-1）・後（+1）と入れ替える
-    Swap(usize, i32),
-    /// 機構部品の並び（欄で書き換えた後）
-    Mechanics(Vec<crate::combo::MechPlacement>),
 }
 
 #[derive(Default)]
@@ -678,7 +652,7 @@ pub(crate) struct Browser {
     /// 何万件のカタログで毎フレーム作り直すと 1 フレームが遅くなり、egui がポインタの動きを
     /// 見落としてツールチップが出なくなる（クリックの後、動いた時刻が更新されない）
     pub cache: ListCache,
-    /// 一覧の側で起きた GUI への頼み（差し替えの知らせなど。[`Browser::lens_ui`] が返す）
+    /// 一覧の側で起きた GUI への頼み（差し替えの知らせなど。[`Browser::ui`] が返す）
     pub pending: Option<Action>,
     /// 一覧のカメラ・光源の品（検出器のセンサ・光源の欄が選ぶ。[`devices::share`]）
     pub devices: Arc<devices::Devices>,
@@ -1173,9 +1147,8 @@ impl Browser {
                 } else if n_lens_dirs == 0 && self.lenses.is_empty() {
                     ui.label(tr("Add lens catalog folders (folders of .zmx files; the folder name is the vendor, the file name the part number) with \"Folders…\"."));
                 }
-                if let Some(a) = self.lens_ui(ui, doc) {
-                    act = Some(a);
-                }
+                self.lens_list(ui, doc);
+                act = act.or(self.pending.take());
             }
             Tab::Glasses => {
                 if self.glasses_pending {
@@ -1190,55 +1163,6 @@ impl Browser {
             }
         }
         act
-    }
-
-    fn lens_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
-        let mut act = None;
-        // 右に組合せ、左に一覧（狭ければ上に一覧、下に組合せ）
-        let w = ui.available_width();
-        let wide = w >= 640.0;
-        if !wide && ui.available_height() < combo_ui::STACK_H {
-            return self.lens_stack(ui, doc, w).or(self.pending.take());
-        }
-        // 一覧の最低の高さは、低い区画ではパネルの高さの 6 割まで（下の組合せがパネルの外へ押し出されない）
-        let low = (0.6 * ui.available_height()).max(0.0);
-        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160f32.min(low)));
-        let builder = if wide {
-            builder.size(Size::exact((w * 0.38).clamp(260.0, 400.0)))
-        } else {
-            // 上の一覧（絞り込みの欄・断面・表）に高さを多く
-            builder.size(Size::relative(0.35))
-        };
-        // 上下に並べるときの欄の幅はパネルの幅まで（StripBuilder の縦の欄は中身に合わせて広がり、折り返す行も
-        // パネルの外で折り返して切れる）
-        let cap = |ui: &mut Ui| {
-            if !wide {
-                ui.set_max_width(w);
-            }
-        };
-        let mut cells = |mut strip: egui_extras::Strip| {
-            strip.cell(|ui| {
-                cap(ui);
-                self.lens_list(ui, doc)
-            });
-            strip.cell(|ui| {
-                cap(ui);
-                egui::ScrollArea::vertical()
-                    .id_salt("combo_scroll")
-                    .show(ui, |ui| {
-                        ui.add_space(2.0);
-                        if let Some(a) = self.combo_ui(ui, doc) {
-                            act = Some(a);
-                        }
-                    });
-            });
-        };
-        if wide {
-            builder.horizontal(&mut cells);
-        } else {
-            builder.vertical(cells);
-        }
-        act.or(self.pending.take())
     }
 
     fn lens_list(&mut self, ui: &mut Ui, doc: &ComboDoc) {
@@ -1303,7 +1227,7 @@ impl Browser {
                     ui.separator();
                     let Some(r) = &picked else {
                         ui.weak(tr(
-                            "Click a row to select it, double-click to add it to the combination",
+                            "Click a row to select it, double-click to add it to the system",
                         ));
                         return;
                     };
@@ -1337,7 +1261,11 @@ impl Browser {
                         if devices::use_button(ui, r) {
                             self.add_pick(doc, r);
                         }
-                    } else if ui.button(tr("➕ Add to combination")).clicked() {
+                    } else if ui
+                        .button(tr("➕ Add"))
+                        .on_hover_text(place_hint(doc, r))
+                        .clicked()
+                    {
                         self.add_pick(doc, r);
                     }
                     if let Some(a) = replace::replace_ui(ui, doc, r, &self.lenses, &mut self.edits) {
@@ -1465,7 +1393,7 @@ impl Browser {
             });
         })
         .response
-        .on_hover_text(tr("Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the combination's mechanics (if this item is in the combination, it holds it and seats it)"));
+        .on_hover_text(tr("Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the system's mechanical parts (if this item is in the system, it holds it and seats it)"));
         if filter {
             self.lens_q.fit = Some(FitFilter {
                 mode: FitMode::MechFor,
@@ -1576,6 +1504,19 @@ impl Browser {
     }
 }
 
+/// 品 r を足すとどこに入るか（「足す」のホバー）
+fn place_hint(doc: &ComboDoc, r: &LensRow) -> String {
+    use lensbench_docedit::selection::Place;
+    let v = doc.view();
+    match doc.place {
+        Place::After(k) if r.kind == RowKind::Mech => trf("Places it at {}", &[&v.label(k)]),
+        Place::After(k) => trf("Adds it after {}", &[&v.label(k)]),
+        Place::Front if r.kind != RowKind::Mech => tr("Adds it before the first element").into(),
+        _ if r.kind == RowKind::Mech => tr("Places it at the first element").into(),
+        _ => tr("Adds it at the end").into(),
+    }
+}
+
 /// ガラスマップ（横 νd（右ほど小さい）、縦 nd）。クリックした点に一番近いガラスを返す。
 /// ホイールで拡大・縮小、ドラッグで移動、ダブルクリック・Home で全体表示
 fn glass_map(
@@ -1646,5 +1587,7 @@ mod ui_tests;
 /// 機構部品が保持する要素の径（試験用。カタログの一覧なし）
 #[cfg(test)]
 pub(crate) fn held_diameters_for_tests(p: &lensbench_project::Project) -> Vec<Option<f64>> {
-    mech_rows::held_diameters(p, &[])
+    (p.mechanics.iter())
+        .map(|m| mech_rows::held_diameter(p, m, &[]))
+        .collect()
 }

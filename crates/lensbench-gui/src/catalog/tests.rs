@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::combo::MechExt;
+use lensbench_docedit::selection::Place;
 use serde_json::json;
 
 fn lens(v: &str, p: &str, efl: f64, d: f64) -> LensRow {
@@ -61,7 +62,7 @@ fn add_pick_goes_after_selected() {
         b.add_pick(&d, &lens("LB", p, 50.0, 25.4));
         flush(&mut b, &mut d);
     }
-    d.insert_after = None;
+    (d.place, d.picked) = (Place::End, None);
     let order = |d: &ComboDoc| {
         let v = d.view();
         (0..v.len())
@@ -69,13 +70,13 @@ fn add_pick_goes_after_selected() {
             .collect::<Vec<_>>()
     };
     assert_eq!(order(&d), ["A", "B", "C"]);
-    d.insert_after = Some(0);
+    (d.place, d.picked) = (Place::After(0), Some(0));
     b.add_pick(&d, &lens("LB", "X", 50.0, 25.4));
     flush(&mut b, &mut d);
     b.add_pick(&d, &lens("LB", "Y", 50.0, 25.4));
     flush(&mut b, &mut d);
     assert_eq!(order(&d), ["A", "X", "Y", "B", "C"]);
-    assert_eq!(d.insert_after, Some(2));
+    assert_eq!(d.place, Place::After(2));
 }
 
 /// カタログの鏡は鏡のブロック（面は品から引く）として組合せに入る
@@ -359,7 +360,7 @@ fn mech_group_and_fit_filters() {
         ("L25", vec!["L25".to_string()], true)
     );
     // 入らない玉の所に置くときは保持しない
-    d.insert_after = Some(0);
+    (d.place, d.picked) = (Place::After(0), Some(0));
     b.add_pick(&d, &rows[2]);
     flush(&mut b, &mut d);
     let mp = &d.truth_ref().mechanics[1];
@@ -384,7 +385,7 @@ fn catalog_mech_becomes_mechanics() {
     flush(&mut b, &mut d);
     b.add_pick(&d, &lens("LB", "B", 50.0, 25.4));
     flush(&mut b, &mut d);
-    d.insert_after = Some(1);
+    (d.place, d.picked) = (Place::After(1), Some(1));
     b.add_pick(&d, &rows[0]);
     flush(&mut b, &mut d);
     assert_eq!(d.view().len(), 2);
@@ -471,7 +472,7 @@ fn project_ids_are_unique() {
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
     for _ in 0..2 {
-        d.insert_after = None;
+        (d.place, d.picked) = (Place::End, None);
         b.add_pick(&d, &lens("LB", "PCX-100", 100.0, 25.4));
         flush(&mut b, &mut d);
     }

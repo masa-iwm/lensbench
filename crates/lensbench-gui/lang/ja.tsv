@@ -151,13 +151,10 @@ Add glass catalog (.AGF) folders with "Folders…" (LENSBENCH_GLASSCAT is also u
 ⟳ Reload	⟳ 再読み込み
 Search	検索
 Part, vendor, glass	型番・メーカー・ガラス
-Click a row to select it, double-click to add it to the combination	行をクリックで選択し、ダブルクリックで組合せに追加します
-➕ Add to combination	➕ 組合せに追加
+Click a row to select it, double-click to add it to the system	行をクリックで選択し、ダブルクリックでシステムに追加します
+➕ Add	➕ 追加
 Combination	組合せ
 Name	名前
-Place the lens reversed	レンズを反転して置く
-▶ Build a system from this combination	▶ この組合せでシステムを作る
-Writes a project file (.json) and loads it	プロジェクトファイル（.json）に書いて読み込みます
 Clear	空にする
 Glass name	ガラス名
 Copy name	名前をコピー
@@ -284,8 +281,6 @@ Position at a surface	面での位置
 Object-space telecentricity needs an object space NA or object cone angle aperture	物体側テレセントリックの開口は物体空間 NA か物体の円錐角
 {} · {} {} points · {} wavelengths · {}	{} · {} {} 点 · 波長 {} · {}
 Stop diameter	絞りの径
-⚙ System settings	⚙ システムの設定
-Aperture, fields, wavelengths and weights, ray aiming, object distance, stop position, and more	開口・視野・波長とウェイト・エイミング・物体距離・絞りの位置など
 Double-click for full view	ダブルクリックで全体表示
 Set the BS in the element settings	BS は組合せの要素の設定で
 Saved to {}	保存しました: {}
@@ -730,7 +725,6 @@ Select an OFF element (turn it back ON in the settings below)	OFF の要素を�
 OFF	OFF
 An element in the row beyond a BS port	BS のポートの先の並びの要素
 Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn with "Overlay configurations"	BS を通る順の透過 T・反射 R（足りない文字は各 BS のデフォルトのポート）。図・解析はこの経路。ほかの経路は「重ねる構成」で重ねて描けます
-{}. {} (branched)	{}. {}（分岐）
 {} (returns)	{}（戻る）
 Wedge x	ウェッジ x
 Wedge y	ウェッジ y
@@ -867,7 +861,6 @@ Cannot write to {}; settings are saved in the OS location	{} に書けないの�
 (not saved)	（保存しない）
 Settings file (portable; paths inside its folder are saved as relative)	設定の保存先（ポータブル。フォルダの中のパスは相対で保存）
 Settings file (OS location; put lensbench.portable next to the exe to make it portable)	設定の保存先（OS の場所。exe の隣に lensbench.portable を置くとポータブル）
-Tubes, cage plates and so on. Adding a mechanical part row from the catalog places it at the selected element. Check vignetting with the "Mechanical vignetting" analysis	チューブ・ケージプレートなど。カタログの機構部品の行を追加すると、選択している要素に置きます。ケラレは解析の「機構のケラレ」で見ます
 Holds nothing	保持なし
 Mechanical vignetting	機構のケラレ
 Parts list	部品表
@@ -1411,7 +1404,7 @@ Mechanics that hold {} (diameter {} mm)	{}（径 {} mm）が入る機構部品
 , clamps optics of diameter {}–{} mm	、径 {}〜{} mm の光学素子を挟む
 Optics that {} clamps (diameter {}–{} mm)	{} が挟む光学素子（径 {}〜{} mm）
 Show only lenses, mirrors etc. whose diameter is {}–{} mm (the range this holder clamps)	径が {}〜{} mm（このホルダーが挟める範囲）のレンズ・ミラーなどだけを一覧に出します
-Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the combination's mechanics (if this item is in the combination, it holds it and seats it)	この製品の径が入るチューブ・マウント・ケージプレート。選択すると組合せの機構部品に追加します（組合せにこの製品があれば、それを保持して座に合わせます）
+Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the system's mechanical parts (if this item is in the system, it holds it and seats it)	この製品の径が入るチューブ・マウント・ケージプレート。選択するとシステムの機構部品に追加します（システムにこの製品があれば、それを保持して座に合わせます）
 Remove this filter	この絞り込みを解除します
 No catalog mechanics has a holding diameter this item fits	カタログの機構部品に、この径が入る保持径のものがありません
 Show only the mechanics this item fits (remove the filter with ✖ next to the fields)	一覧をこの製品が入る機構部品だけに絞ります（絞り込みは欄の ✖ で解除）
@@ -1450,7 +1443,6 @@ Add the folder of the maker's glass catalog (.AGF), or open with model glasses f
 Open with model glasses (nd, νd)	モデルガラス（nd・νd）で代用して開く
 Layout figure (combination)	レイアウト図（組合せ）
 Opens a copy in a temporary folder (the original file is unchanged; use Save As)	一時フォルダにコピーを作って開きます（元のファイルは変えません。保存は名前を付けて）
-Double-click a row in the list (or "Add to combination") to add it right after the element selected in the layout figure (or at the end). The list is in the order light travels (indented rows are behind a BS branch).	一覧の行をダブルクリック（または「組合せに追加する」）で、レイアウト図で選択している要素の直後（無ければ後ろ）に追加します。一覧は光の進む順（字下げは BS の分岐の先）。
 Only .zmx files can be substituted	代用は .zmx だけ
 Unsaved changes	保存していない変更
 There are unsaved changes. Save before closing?	保存していない変更があります。閉じる前に保存しますか？
@@ -1477,7 +1469,6 @@ Add at least one variable to enable	変数を 1 つ以上追加すると押せ�
 Add at least one variable (a name like 4.t in the Variables table below, or pick with […])	変数を 1 つ以上追加（下の「変数」の表に 4.t のような名前、または […] から選択）
 Remove (Ctrl+Z to undo)	削除（Ctrl+Z で元に戻す）
 Next state of the combination (Shift: previous). In the Lens Data table, selects all rows	組合せの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
-Same as New (Ctrl+N). Ctrl+Z to undo	新規（Ctrl+N）と同じ。Ctrl+Z で戻します
 New (Ctrl+Z to undo)	新規（Ctrl+Z で戻す）
 Adds it to the Variables table of the Optimize panel and shows the panel	最適化のパネルの変数の表に追加して、パネルを出す
 Make an optimization variable ({})	最適化の変数にする（{}）
@@ -2069,9 +2060,9 @@ Only a catalog lens can replace a lens	レンズはカタログのレンズで�
 Only a lens can be replaced with a catalog lens	カタログのレンズで差し替えられるのはレンズだけです
 Only a mechanical part can replace a mechanical part	機構部品は機構部品でだけ差し替えられます
 Replaced {} with {}	{} を {} に差し替えました
-Replaces the item of the mechanical part selected in the layout figure (or in the mechanical parts list) with this part. Placement, held elements, seat, connection and reversal are kept (undo with Ctrl+Z)	レイアウト図（か機構部品の欄）で選択している機構部品の品をこの部品に差し替えます。置く所・保持する要素・座・つなぎ・反転はそのままです（Ctrl+Z で元に戻せます）
+Replaces the item of the selected mechanical part with this part. Placement, held elements, seat, connection and reversal are kept (undo with Ctrl+Z)	選択している機構部品の品をこの部品に差し替えます。置く所・保持する要素・座・つなぎ・反転はそのままです（Ctrl+Z で元に戻せます）
 Replaces the item with another part of the same kind; placement, held elements, seat, connection and reversal are kept	同じ種類のほかの品に差し替えます。置く所・保持する要素・座・つなぎ・反転はそのままです
-Replaces the lens selected in the layout figure with this lens. Its id, the gaps before and after, its group and its place are kept (undo with Ctrl+Z)	レイアウト図で選択しているレンズをこのレンズに差し替えます。id・前後の間隔・群・置き方はそのままです（Ctrl+Z で元に戻せます）
+Replaces the selected lens with this lens. Its id, the gaps before and after, its group and its place are kept (undo with Ctrl+Z)	選択しているレンズをこのレンズに差し替えます。id・前後の間隔・群・置き方はそのままです（Ctrl+Z で元に戻せます）
 The held element does not fit the holding diameter	保持する要素が保持径に入りません
 ⇄ Replace {}	⇄ {} を差し替え
 {} has no catalog file	{} にカタログのファイルがありません
@@ -2858,6 +2849,8 @@ Tree in the structure area	構造の区画の木
 Move between rows (elements, groups, beams and parts are selected on the way)	行を移る（要素・群・光束・部品は移った先を選ぶ）
 Collapse / open, or go to the parent / first child	折りたたむ・開く、または親・最初の子へ
 Show the surfaces, compute the state or beam	面を見る・状態や光束を計算する
+Swap with the previous / next element	前後の要素と入れ替え
+Duplicate right after the element	すぐ後ろに複製（状態だけの値は写さない）
 Lock, reverse, remove, deselect as in the figure	ロック・反転・削除・選択を外す（図と同じ）
 ＋ Add card	＋ カードを足す
 Card sets	カードの組
@@ -2892,3 +2885,13 @@ Close {}	{} を閉じる
 Show the settings of this card on the right	このカードの設定を右の設定に出す
 {} changed	変えた設定 {} 個
 Drag to move the card, double-click to fill the board and back	ドラッグでカードを動かす、ダブルクリックでボードいっぱいに広げる・戻す
+Adds it after {}	{} の後に追加します
+Adds it before the first element	最初の要素の前に追加します
+Adds it at the end	最後に追加します
+Places it at {}	{} に置きます
+Places it at the first element	最初の要素に置きます
+Mechanical part {}	機構部品 {}
+Duplicate	複製
+{} cannot be duplicated	{} は複製できません
+Give the mechanical part a name	機構部品の名前を入れてください
+Another mechanical part is named {}	同じ名前（{}）の機構部品があります

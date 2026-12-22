@@ -191,17 +191,15 @@ fn flow_arm_stops_rebuild() {
     );
 }
 
-/// 機構部品（カタログのパネル）: 品番を押して選ぶ → 軸の位置を打つ → 部品が動き、系を組み直す
+/// 機構部品: 構造の木で選ぶ → 右の設定で軸の位置を打つ → 部品が動き、系を組み直す
 #[test]
 fn flow_mech_parts() {
     let mut d = Drive::new(
         "mechanical parts",
         open("examples/projects/P19_tube_cage.json"),
     );
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
     let name = d.app().c.d.doc.truth_ref().mechanics[0].name.clone();
-    let item = crate::combo::MechExt::item(&d.app().c.d.doc.truth_ref().mechanics[0]).to_string();
-    d.press(&item);
+    d.press_row(&name);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
         Some(name.as_str()),
@@ -217,7 +215,7 @@ fn flow_mech_parts() {
     );
 }
 
-/// 機構部品の寸法（カタログのパネル）: 寸法を開く → カタログから外す → 穴の z1 を変える → 部品の寸法が変わり、
+/// 機構部品の寸法（右の設定）: 寸法を開く → カタログから外す → 穴の z1 を変える → 部品の寸法が変わり、
 /// 系を誤りなく組み直す。Ctrl+Z で品に戻る
 #[test]
 fn flow_mech_dims() {
@@ -225,7 +223,7 @@ fn flow_mech_dims() {
         "mechanical dimensions",
         open("examples/projects/P19_tube_cage.json"),
     );
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.pick_first_part();
     let m0 = |d: &Drive| d.app().c.d.doc.truth_ref().mechanics[0].clone();
     assert!(m0(&d).source.is_some());
     let r = d.nth_rect("Dimensions", 0);
@@ -273,7 +271,7 @@ fn flow_mech_seat_back() {
         "mechanical seat back",
         open("examples/projects/P19_tube_cage.json"),
     );
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.pick_first_part();
     let r = d.nth_rect("Dimensions", 0);
     d.click_at(r.center());
     d.press("Detach from catalog");
@@ -318,7 +316,7 @@ fn flow_mech_save_as_item() {
         "mechanical part item",
         open("examples/projects/P19_tube_cage.json"),
     );
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.pick_first_part();
     let r = d.nth_rect("Dimensions", 0);
     d.click_at(r.center());
     d.press("Save as a catalog item…");

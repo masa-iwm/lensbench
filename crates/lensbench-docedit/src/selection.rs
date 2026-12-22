@@ -99,8 +99,22 @@ pub struct Selection {
     mech: Option<String>,
     /// 最後に選んだのが面か（右の設定が面の詳細と要素の欄のどちらを出すか。面を選ぶと true、選んだ物を変えると false）
     face_last: bool,
+    /// 最後に選んだのが機構部品か（右の設定が部品の欄を出すか。要素・面を選び直すと false）
+    mech_last: bool,
     /// 選び直した回数（画面の側が前に読んだ選択から変わったかを見る）
     rev: u64,
+}
+
+/// 部品を足す所（経路の上の並びでの場所）
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Place {
+    /// 並びの最後
+    #[default]
+    End,
+    /// 最初の要素の前
+    Front,
+    /// 経路の上の番号 k の要素の後ろ
+    After(usize),
 }
 
 /// [`Gap::Front`] を番号で書くときの値（画面の寸法の番号と同じ）
@@ -126,6 +140,7 @@ impl Selection {
         }
         self.pick = p;
         self.face_last = false;
+        self.mech_last = false;
         self.rev += 1;
         true
     }
@@ -135,12 +150,13 @@ impl Selection {
         self.set_pick(p) | self.show_pick()
     }
 
-    /// 選んでいる物を右の設定に出す（後から面を選んでいても）。変われば true
+    /// 選んでいる物を右の設定に出す（後から面・機構部品を選んでいても）。変われば true
     pub fn show_pick(&mut self) -> bool {
-        if !self.face_last {
+        if !self.face_last && !self.mech_last {
             return false;
         }
         self.face_last = false;
+        self.mech_last = false;
         self.rev += 1;
         true
     }
@@ -151,6 +167,7 @@ impl Selection {
             return false;
         }
         self.face_last = f.is_some();
+        self.mech_last &= f.is_none();
         self.face = f;
         self.rev += 1;
         true
@@ -158,22 +175,28 @@ impl Selection {
 
     /// 右の設定に出す面（面を選んでいて、その後に別の物を選んでいなければ）
     pub fn shown_face(&self) -> Option<&Face> {
-        self.face.as_ref().filter(|_| self.face_last)
+        (self.face.as_ref()).filter(|_| self.face_last && !self.mech_last)
+    }
+
+    /// 右の設定に出す機構部品（部品を選んでいて、その後に別の物を選んでいなければ）
+    pub fn shown_mech(&self) -> Option<&str> {
+        self.mech().filter(|_| self.mech_last)
     }
 
     /// 選んでいる面を右の設定に出す（後から要素を選んでいても）。変われば true
     pub fn show_face(&mut self) -> bool {
-        if self.face.is_none() || self.face_last {
+        if self.face.is_none() || (self.face_last && !self.mech_last) {
             return false;
         }
         self.face_last = true;
+        self.mech_last = false;
         self.rev += 1;
         true
     }
 
     /// 何も選んでいない（右の設定はシステムの設定）
     pub fn is_empty(&self) -> bool {
-        self.pick == Pick::None && self.face.is_none()
+        self.pick == Pick::None && self.face.is_none() && self.mech.is_none()
     }
 
     pub fn mech(&self) -> Option<&str> {
@@ -186,8 +209,42 @@ impl Selection {
             return false;
         }
         self.mech = name.map(str::to_string);
+        self.mech_last = name.is_some();
         self.rev += 1;
         true
+    }
+
+    /// カタログから部品を足す所: 選んだ要素・寸法・面のある要素の後ろ、群はその最後の要素の後ろ、先頭の絞りとその後の
+    /// 寸法は最初の要素の前、機構部品だけを選んでいればそれを置いた（か保持する）要素の後ろ。どれでもなければ並びの最後。
+    /// v は文書 p の今の経路の並び
+    pub fn place(&self, v: &crate::doc_view::DocView, p: &lensbench_project::Project) -> Place {
+        use crate::elem::MechExt;
+        let ids = v.ids();
+        let after = |id: &str| {
+            let k = ids.iter().position(|i| !id.is_empty() && i == id);
+            k.map_or(Place::End, Place::After)
+        };
+        match &self.pick {
+            Pick::Element(id) | Pick::Gap(Gap::After(id)) => after(id),
+            Pick::Lead | Pick::Gap(Gap::Front) => Place::Front,
+            Pick::Group(id) => {
+                let last = v.rows.iter().rposition(|r| r.groups.contains(id));
+                last.map_or(Place::End, Place::After)
+            }
+            Pick::None => {
+                let face = self.face.as_ref().and_then(|f| f.elem.as_deref());
+                let mech = (self.mech.as_deref())
+                    .and_then(|n| p.mechanics.iter().find(|m| m.name == n))
+                    .and_then(|m| {
+                        [m.at()]
+                            .into_iter()
+                            .chain(m.holds.first().map(String::as_str))
+                            .find(|x| !x.is_empty())
+                    });
+                face.or(mech).map_or(Place::End, after)
+            }
+            Pick::Beam(_) | Pick::Source(_) | Pick::Card(_) => Place::End,
+        }
     }
 
     /// 何も選ばない
@@ -286,9 +343,16 @@ impl Selection {
         self.set_face(f)
     }
 
-    /// 文書の名前が old から new に変わった: 名前だけを変えた光束・光源を新しい名前で指す（元に戻すの後も）
+    /// 文書の名前が old から new に変わった: 名前だけを変えた光束・光源・機構部品を新しい名前で指す（元に戻すの後も）
     pub fn follow(&mut self, old: &Names, new: &Names) {
         use crate::beam_doc::follow_name;
+        if let Some(to) = (self.mech.as_deref())
+            .and_then(|n| follow_name(&old.mechs, &new.mechs, n))
+            .filter(|to| Some(to.as_str()) != self.mech.as_deref())
+        {
+            self.mech = Some(to);
+            self.rev += 1;
+        }
         let to = match &self.pick {
             Pick::Beam(n) => follow_name(&old.beams, &new.beams, n).map(Pick::Beam),
             Pick::Source(n) => follow_name(&old.sources, &new.sources, n).map(Pick::Source),

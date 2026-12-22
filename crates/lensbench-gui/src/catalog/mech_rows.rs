@@ -1,107 +1,112 @@
-//! 組合せの機構部品の欄（部品ごとに、名前・品番・種類と寸法の行と、置く所・保持・反転の行）。catalog.rs から分けた
+//! 機構部品 1 つの欄（右の設定に出す）: 名前・品番・種類と寸法、置く所・保持・反転、寸法。差し替えの候補はカタログの一覧から
 
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
 
-/// 組合せの機構部品: 置く要素・面・ずれ・保持する要素。部品はカタログの機構部品の行から足す。
-/// 「品として保存…」を押した部品の名前と今の品の種類を返す
-pub(super) fn mech_ui(
+/// 機構部品の欄でした操作（値の書き換えのほか）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum MechAct {
+    /// 文書から外す
+    Remove,
+    /// 寸法をユーザーカタログの品として保存する窓を開く（今の品の種類）
+    Save(Option<lensbench_project::catalog_spec::ItemKind>),
+    /// 名前を変える（空・ほかの部品と重なる名前を断るのは呼ぶ側）
+    Rename(String),
+}
+
+/// 打ちかけの部品の名前（今の名前と、欄の字）。欄が描かれないまま選択が替わっても、呼ぶ側が当てられるように持つ
+pub(crate) type NameDraft = Option<(String, String)>;
+
+/// 部品の名前の欄（Enter・フォーカスを外したときに決める）
+fn name_ui(ui: &mut Ui, cur: &str, draft: &mut NameDraft) -> Option<String> {
+    let lbl = ui.label(tr("Name"));
+    let mut buf = match draft.take() {
+        Some((n, b)) if n == cur => b,
+        _ => cur.to_string(),
+    };
+    let r = ui
+        .add(egui::TextEdit::singleline(&mut buf).desired_width(120.0))
+        .on_hover_text(tr("Name of the part in the project"))
+        .labelled_by(lbl.id);
+    if r.has_focus() {
+        *draft = Some((cur.to_string(), buf));
+        return None;
+    }
+    Some(buf.trim().to_string()).filter(|n| n != cur)
+}
+
+/// 部品の欄の選択肢の元
+pub(crate) struct MechRefs<'a> {
+    /// 保持する要素
+    pub ids: &'a [String],
+    /// 間隔環を置ける空気
+    pub airs: &'a [String],
+    /// カタログの一覧（差し替えの候補）
+    pub lenses: &'a [LensRow],
+    /// 保持する要素の径
+    pub held: Option<f64>,
+}
+
+/// 機構部品の並び ms の k 番目の欄: 名前・品番・種類と寸法、置く要素・面・ずれ・保持する要素、寸法。値は ms の写しに
+/// 書く（変えたら呼ぶ側が文書の操作にする）。draft は打ちかけの名前。
+pub(crate) fn mech_ui(
     ui: &mut Ui,
-    ms: &mut Vec<MechPlacement>,
-    ids: &[String],
-    airs: &[String],
-    lenses: &[LensRow],
-    held: &[Option<f64>],
-) -> Option<(String, Option<lensbench_project::catalog_spec::ItemKind>)> {
-    let mut save = None;
-    ui.label(RichText::new(tr("Mechanical parts")).strong()).on_hover_text(tr(
-        "Tubes, cage plates and so on. Adding a mechanical part row from the catalog places it at the selected element. Check vignetting with the \"Mechanical vignetting\" analysis",
-    ));
-    let mut remove = None;
-    let names: Vec<String> = ms.iter().map(|m| m.name.clone()).collect();
-    let sel = crate::combo::mech::selected(ui.ctx());
-    let scroll = crate::combo::mech::scroll_id();
-    for (k, m) in ms.iter_mut().enumerate() {
-        if k > 0 {
-            ui.separator();
+    ms: &mut [MechPlacement],
+    k: usize,
+    refs: &MechRefs<'_>,
+    draft: &mut NameDraft,
+) -> Option<MechAct> {
+    let &MechRefs {
+        ids,
+        airs,
+        lenses,
+        held,
+    } = refs;
+    let mut act = None;
+    let prev: Vec<String> = ms[..k].iter().map(|m| m.name.clone()).collect();
+    ui.horizontal(|ui| {
+        if let Some(n) = name_ui(ui, &ms[k].name, draft) {
+            act = Some(MechAct::Rename(n));
         }
-        ui.push_id(("mech-row", k), |ui| {
-            // 1 行目: 名前・品番・種類と寸法（収まらなければ切って、指すと全体）・✖
-            ui.horizontal(|ui| {
-                let was = m.name.clone();
-                let te = ui
-                    .add(egui::TextEdit::singleline(&mut m.name).desired_width(90.0))
-                    .on_hover_text(tr("Name of the part in the project"));
-                // 選んでいる部品の名前を書き換えたら、選択も新しい名前に付け替える（名前で覚えているので）
-                if te.changed() && sel.as_deref() == Some(was.as_str()) {
-                    crate::combo::mech::select(ui.ctx(), Some(&m.name));
-                }
-                let found = m
-                    .lookup()
-                    .map(|it| (crate::combo::mech::mech_info(&it), it.description.clone()));
-                let from = if m.vendor().is_empty() {
-                    m.catalog()
-                } else {
-                    m.vendor()
-                };
-                let src = trf("Catalog {}", &[&from]);
-                // 品番を押すと部品を選ぶ（レイアウト図でもその壁が目立つ。図で選んでもここが目立つ）
-                let selected = sel.as_deref() == Some(m.name.as_str());
-                let (text, hover) = match &found {
-                    Ok((_, desc)) if desc.is_empty() => (RichText::new(m.item()).strong(), src),
-                    Ok((_, desc)) => (RichText::new(m.item()).strong(), format!("{desc}\n{src}")),
-                    Err(e) => (
-                        RichText::new(format!("⚠ {}", m.item())).color(ui.visuals().warn_fg_color),
-                        e.clone(),
-                    ),
-                };
-                let r = ui.selectable_label(selected, text).on_hover_text(hover);
-                if r.clicked() {
-                    let name = (!selected).then_some(m.name.as_str());
-                    crate::combo::mech::select(ui.ctx(), name);
-                }
-                if selected
-                    && ui
-                        .ctx()
-                        .data_mut(|d| d.remove_temp::<bool>(scroll).is_some())
-                {
-                    r.scroll_to_me(Some(egui::Align::Center));
-                }
-                let w = (ui.available_width() - 28.0).max(0.0);
-                if let Ok((info, _)) = &found {
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(w, ui.spacing().interact_size.y),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(egui::Label::new(RichText::new(info).weak()).truncate())
-                                .on_hover_text(info);
-                        },
-                    );
-                } else {
-                    ui.add_space(w);
-                }
-                if ui.button("✖").on_hover_text(tr("Remove")).clicked() {
-                    remove = Some(k);
-                }
-            });
-            // 2 行目: 置く所・面と z・保持・座に合わせる・反転。幅が足りなければ部品ごとに折り返す
-            // （字の途中では折り返さない。前は列の幅が足りずチェックの字が 1 字ずつ縦に並んでいた）
-            ui.horizontal_wrapped(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                place_ui(ui, m, k, &names[..k], ids, airs);
-                change_ui(ui, m, lenses, held.get(k).copied().flatten());
-            });
-            // 3 行目: 寸法（折りたたみ）
-            if super::mech_dims::dims_ui(ui, m, k) {
-                let kind = m.lookup().ok().and_then(|it| it.kind);
-                save = Some((m.name.clone(), kind));
-            }
-        });
+        if ui.button(tr("Remove")).clicked() {
+            act = Some(MechAct::Remove);
+        }
+    });
+    let m = &mut ms[k];
+    let from = if m.vendor().is_empty() {
+        m.catalog()
+    } else {
+        m.vendor()
+    };
+    let src = trf("Catalog {}", &[&from]);
+    match m.lookup() {
+        Ok(it) => {
+            let hover = if it.description.is_empty() {
+                src
+            } else {
+                format!("{}\n{src}", it.description)
+            };
+            ui.label(RichText::new(m.item()).strong())
+                .on_hover_text(hover);
+            ui.add(
+                egui::Label::new(RichText::new(crate::combo::mech::mech_info(&it)).weak()).wrap(),
+            );
+        }
+        Err(e) => {
+            let t = RichText::new(format!("⚠ {}", m.item())).color(ui.visuals().warn_fg_color);
+            ui.label(t).on_hover_text(e);
+        }
     }
-    if let Some(k) = remove {
-        ms.remove(k);
+    // 置く所・面と z・保持・座に合わせる・反転。幅が足りなければ部品ごとに折り返す（字の途中では折り返さない）
+    ui.horizontal_wrapped(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        place_ui(ui, m, k, &prev, ids, airs);
+        change_ui(ui, m, lenses, held);
+    });
+    if super::mech_dims::dims_ui(ui, m, k) {
+        act = Some(MechAct::Save(m.lookup().ok().and_then(|it| it.kind)));
     }
-    save
+    act
 }
 
 fn place_ui(
@@ -242,30 +247,26 @@ fn place_ui(
         .on_hover_text(tr("Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)"));
 }
 
-/// 部品ごとの、保持する要素（holds の最初）の径。文書 p のブロックから読む。自作の玉は面の半径の最大の 2 倍、
-/// カタログの品（玉・鏡）は一覧の径
-pub(super) fn held_diameters(
+/// 文書 p の部品 m が保持する要素（holds の最初）の径。自作の玉は面の半径の最大の 2 倍、カタログの品（玉・鏡）は
+/// 一覧の径
+pub(crate) fn held_diameter(
     p: &lensbench_project::Project,
+    m: &MechPlacement,
     lenses: &[LensRow],
-) -> Vec<Option<f64>> {
+) -> Option<f64> {
     use lensbench_docedit::block_read::BlockRead;
-    p.mechanics
-        .iter()
-        .map(|m| {
-            let b = lensbench_docedit::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
-            let d = match lensbench_docedit::row_view::part(b) {
-                Some((vendor, part)) => {
-                    lenses
-                        .iter()
-                        .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)?
-                        .diameter
-                }
-                // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
-                None => 2.0 * b.drawn_semi(),
-            };
-            (d.is_finite() && d > 0.0).then_some(d)
-        })
-        .collect()
+    let b = lensbench_docedit::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
+    let d = match lensbench_docedit::row_view::part(b) {
+        Some((vendor, part)) => {
+            lenses
+                .iter()
+                .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)?
+                .diameter
+        }
+        // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
+        None => 2.0 * b.drawn_semi(),
+    };
+    (d.is_finite() && d > 0.0).then_some(d)
 }
 
 /// 差し替えの候補: 部品と同じ種類の品（部品のカタログのファイルの品と、一覧の機構部品の行）。

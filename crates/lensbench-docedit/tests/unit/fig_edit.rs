@@ -159,3 +159,46 @@ fn catalog_ids_avoid_bad_characters() {
     assert_eq!(id(" LA1/2:B "), "LA1-2-B");
     assert_eq!(id("  "), ElemKind::Catalog.prefix().to_string() + "1");
 }
+
+/// 見本の全部の要素を複製しても、系を作れない設定（絞りが 2 つなど）は増えない。絞りだけの要素は複製しない
+#[test]
+fn duplicates_do_not_add_settings_problems() {
+    use lensbench_docedit::doc_view::DocView;
+    use lensbench_docedit::fig_edit::duplicate_edits;
+    use lensbench_docedit::sys_doc::SysDoc;
+    use lensbench_docedit::sys_parts::SysParts as _;
+    let problems = |p: &Project| SysDoc::new(p, None, &Default::default()).settings_problems();
+    let root = super::expect::root();
+    let glass = [root.join("tests/glass")];
+    let env = lensbench_project::Env::in_dir(&root.join("examples/projects"), &glass, None);
+    let (mut copied, mut stops, mut expanded) = (0, 0, 0);
+    for (f, p) in docs(&["examples/projects"], &[]) {
+        let v = DocView::build(&p, None, &Default::default());
+        for (k, r) in v.rows.iter().enumerate() {
+            let Some((edits, _)) = duplicate_edits(&p, &v, k) else {
+                continue;
+            };
+            assert_ne!(pick(&r.block).kind(), ElemKind::Stop, "{f}: {}", r.id);
+            stops += usize::from(pick(&r.block).is_stop());
+            let mut q = p.clone();
+            for e in &edits {
+                q = apply(&q, &fig_ops(&q, None, e).unwrap().unwrap()).unwrap();
+            }
+            assert_eq!(problems(&q), problems(&p), "{f}: {}", r.id);
+            // 展開しても、絞りが 2 つ・id が重なる、の誤りにならない（カタログの品は引かないので展開できない）
+            let e = lensbench_project::expand(&q, &env, &Default::default()).err();
+            let e = e.map(|e| e.to_string()).unwrap_or_default();
+            assert!(
+                !e.contains("stops") && !e.contains("twice"),
+                "{f}: {}: {e}",
+                r.id
+            );
+            expanded += usize::from(e.is_empty());
+            copied += 1;
+        }
+    }
+    assert!(
+        copied > 40 && stops >= 3 && expanded >= 20,
+        "{copied} {stops} {expanded}"
+    );
+}

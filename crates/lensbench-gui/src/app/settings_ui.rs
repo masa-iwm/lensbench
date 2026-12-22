@@ -1,5 +1,5 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカードならその欄、何も選ばなければ系の要約とシステムの設定
+//! 面を選んでいれば面の詳細、機構部品ならその欄、要素・寸法・先頭の絞りなら要素の欄、群・光束・光源・結果のボードのカードならその欄、何も選ばなければ系の要約とシステムの設定
 
 use super::*;
 use lensbench_docedit::selection::Pick;
@@ -11,6 +11,8 @@ pub(crate) enum Shown {
     System,
     /// 要素・寸法・先頭の絞り（図・札で選んだ）
     Element,
+    /// 機構部品
+    Mech,
     /// 群
     Group,
     /// 面（表で選んだ。系の面の番号）
@@ -40,6 +42,7 @@ impl Core {
         let cv = &self.d.p.combo_view;
         let row = self.d.p.ld.cur.map(|c| c.0);
         match row {
+            _ if s.shown_mech().is_some() => Shown::Mech,
             Some(j)
                 if s.shown_face().is_some()
                     && !self.d.p.ld.cur_folded
@@ -134,6 +137,7 @@ impl Core {
                         self.apply_fig(crate::combo::FigAct::Bar(e));
                     }
                 }
+                Shown::Mech => self.mech_settings_ui(ui),
                 Shown::Surface(_) => self.surface_settings_ui(ui),
                 Shown::Beam => self.beam_settings_ui(ui),
                 Shown::Source => self.source_settings_ui(ui),
@@ -141,8 +145,56 @@ impl Core {
             });
     }
 
-    /// 選んだ要素・寸法・先頭の絞り・光束・光源の名前（右の設定の頭）
+    /// 選んだ機構部品の欄（置く所・保持・寸法・差し替え）
+    fn mech_settings_ui(&mut self, ui: &mut Ui) {
+        use crate::catalog::mech_rows::{held_diameter, mech_ui, MechAct, MechRefs};
+        let t = self.d.doc.truth_ref();
+        let name = self.d.p.sel.shown_mech();
+        let Some(k) = name.and_then(|n| t.mechanics.iter().position(|m| m.name == n)) else {
+            return;
+        };
+        // 差し替えの候補・保持する要素の径はカタログの一覧から
+        let lenses = &self.browser.lenses;
+        let held = held_diameter(t, &t.mechanics[k], lenses);
+        let ids: Vec<String> = (self.d.doc.view().ids().into_iter())
+            .filter(|x| !x.is_empty())
+            .collect();
+        let airs = self.d.doc.mc_doc().spacer_airs();
+        // 写しに描き、変えたら文書の操作にする
+        let mut ms = t.mechanics.clone();
+        let draft = &mut self.d.p.mech_name;
+        let refs = MechRefs {
+            ids: &ids,
+            airs: &airs,
+            lenses,
+            held,
+        };
+        let act = mech_ui(ui, &mut ms, k, &refs, draft);
+        let changed = ms != t.mechanics;
+        let name = ms[k].name.clone();
+        if act == Some(MechAct::Remove) {
+            ms.remove(k);
+        }
+        if changed || act == Some(MechAct::Remove) {
+            if let Err(e) = self.set_mechanics(ms) {
+                self.fail(e);
+            }
+        }
+        match act {
+            Some(MechAct::Save(kind)) => {
+                self.p.cat_save.open_for_mech(&name, kind);
+                self.list_cat_save();
+            }
+            Some(MechAct::Rename(n)) => self.rename_mech(&name, n),
+            _ => {}
+        }
+    }
+
+    /// 選んだ要素・寸法・先頭の絞り・光束・光源・機構部品の名前（右の設定の頭）
     fn picked_name(&self) -> String {
+        if let Some(n) = self.d.p.sel.shown_mech() {
+            return trf("Mechanical part {}", &[&n]);
+        }
         match self.d.p.sel.pick() {
             Pick::Group(n) => return trf("Group {}", &[n]),
             Pick::Beam(n) => return trf("Beam {}", &[n]),

@@ -90,10 +90,6 @@ pub(super) enum Fwd {
     },
     /// ガラス・レンズのフォルダの窓を開く
     Folders,
-    /// カタログの組合せを系にして読む（プロジェクトの JSON）
-    CatalogBuild {
-        project: Value,
-    },
     /// 足した玉の系ができたら像面を近軸の焦点へ（カタログから足したときの印）
     Refocus,
     /// 見え方（選んだ要素・面の表の今のセル・自動で作り直すか）が変わった
@@ -188,10 +184,8 @@ impl Fwd {
             },
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
-            Msg::Catalog(catalog::Action::SysSettings) | Msg::SystemSettings => Fwd::SystemSettings,
+            Msg::SystemSettings => Fwd::SystemSettings,
             Msg::Pick(p) => Fwd::Pick { pick: p.clone() },
-            Msg::Catalog(catalog::Action::New) => Fwd::New,
-            Msg::Catalog(catalog::Action::Build(p)) => Fwd::CatalogBuild { project: p.clone() },
             Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
             Msg::Opt(a) if !local(m) => Fwd::Opt { act: a.clone() },
             Msg::Tol(a) if !local(m) => Fwd::Tol { act: a.clone() },
@@ -223,7 +217,6 @@ impl Fwd {
             Fwd::SystemSettings => Msg::SystemSettings,
             Fwd::Pick { pick } => Msg::Pick(pick),
             Fwd::Folders => Msg::Folders,
-            Fwd::CatalogBuild { project } => Msg::Catalog(catalog::Action::Build(project)),
             Fwd::Zoom { params } => Msg::Zoom(params),
             Fwd::Opt { act } => Msg::Opt(act),
             Fwd::Tol { act } => Msg::Tol(act),
@@ -543,7 +536,6 @@ mod tests {
             Msg::Combo(combo::Act::SaveToCatalog(1)),
             Msg::SystemSettings,
             Msg::Folders,
-            Msg::Catalog(catalog::Action::Build(json!({ "surfaces": [] }))),
             Msg::Zoom(json!({ "steps": 2 })),
             Msg::Opt(crate::optim_panel::Action::Run(json!({ "iters": 3 }))),
             Msg::Opt(crate::optim_panel::Action::Apply),

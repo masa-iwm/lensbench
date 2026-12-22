@@ -51,14 +51,9 @@ pub(crate) fn card(m: &MechPlacement) -> Vec<String> {
     v
 }
 
-/// レイアウト図と組合せの機構部品の欄で選んだ部品の名前（egui のメモリ。どちらで選んでも両方で目立つ）
+/// 選んだ機構部品の名前（egui のメモリ。文書の選択を描く前に写す）
 pub(crate) fn sel_id() -> egui::Id {
     egui::Id::unique("lensbench-mech-sel")
-}
-
-/// 図で選んだので、欄のその部品の行まで送る（欄が受け取ったら消す）
-pub(crate) fn scroll_id() -> egui::Id {
-    egui::Id::unique("lensbench-mech-sel-scroll")
 }
 
 /// 選んでいる部品の名前

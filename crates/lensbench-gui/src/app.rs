@@ -1089,17 +1089,19 @@ impl Core {
         }
     }
 
+    /// カタログから足す所と差し替える相手を、文書の選択から決める
+    fn place_from_selection(&mut self) {
+        let v = self.d.doc.view();
+        self.d.doc.place = self.d.p.sel.place(&v, self.d.doc.truth_ref());
+        self.d.doc.picked = self.d.p.sel.elem_index(&v.ids());
+    }
+
     fn catalog_ui(&mut self, ui: &mut Ui) {
         if !self.browser.loaded {
             self.refresh_catalog();
         }
-        // ダブルクリックで足す玉は、組合せで選んでいる要素の直後へ
-        self.d.doc.insert_after = self
-            .d
-            .p
-            .combo_view
-            .sel()
-            .filter(|&k| k < self.d.doc.view().len());
+        // 足す部品は、文書で選んでいる物の直後へ
+        self.place_from_selection();
         self.browser.lens_hide.clone_from(&self.s.lens_hide);
         // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());

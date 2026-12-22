@@ -96,6 +96,8 @@ impl Core {
                             ("↑ ↓ / PageUp PageDown / Home End", tr("Move between rows (elements, groups, beams and parts are selected on the way)")),
                             ("← →", tr("Collapse / open, or go to the parent / first child")),
                             ("Enter", tr("Show the surfaces, compute the state or beam")),
+                            ("Alt+↑ ↓", tr("Swap with the previous / next element")),
+                            ("Ctrl+D", tr("Duplicate right after the element")),
                             ("Ctrl+L / R / Delete / Esc", tr("Lock, reverse, remove, deselect as in the figure")),
                             ("Shift+F10", tr("Right-click menu")),
                         ],

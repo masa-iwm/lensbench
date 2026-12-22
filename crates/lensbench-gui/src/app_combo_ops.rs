@@ -34,35 +34,60 @@ impl Core {
         r
     }
 
-    /// 組合せの欄の編集を文書の操作にして当てる。間隔は面の表と同じ当て先（[`Self::apply_writes`]）。操作にできない形
-    /// （分岐した BS を裏返す・入れ替える）は断る
-    pub(super) fn combo_edit(&mut self, e: crate::catalog::ComboEdit) -> Result<(), String> {
-        use crate::catalog::ComboEdit as E;
-        use lensbench_docedit::doc_edit as de;
-        let ids = self.d.doc.view().span_ids();
+    /// 機構部品の並びを ms にする（文書の正との差の操作で）
+    pub(super) fn set_mechanics(
+        &mut self,
+        ms: Vec<crate::combo::MechPlacement>,
+    ) -> Result<(), String> {
         let t = self.d.doc.truth();
-        let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
-        let ops = match &e {
-            E::Name(n) => Some(vec![lensbench_project::doc_ops::DocOp::SetProject {
-                fields: Map::from_iter([("name".to_string(), json!(n))]),
-            }]),
-            E::Reverse(k, on) => id(*k).and_then(|i| de::reverse_ops(&t, i, *on)),
-            E::Air(k, x) => {
-                let w = lensbench_docedit::face_edit::FaceWrite::Gap { k: *k, t: *x };
-                let m = self.face_map(&[]);
-                return self.apply_writes(&t, &m, vec![w]);
-            }
-            E::Remove(k) => id(*k).and_then(|i| de::remove_elem_ops(&t, i)),
-            E::Swap(k, d) => id(*k).and_then(|i| de::swap_ops(&t, i, *d)),
-            // 機構部品の並びは正の写しに置いた差の操作
-            E::Mechanics(ms) => {
-                let mut d = t.clone();
-                d.mechanics = ms.clone();
-                Some(lensbench_project::doc_ops::diff(&t, &d)?)
-            }
+        let mut d = t.clone();
+        d.mechanics = ms;
+        self.apply_doc_ops(&lensbench_project::doc_ops::diff(&t, &d)?)
+    }
+
+    /// 機構部品 name の名前を n にする。選択・ほかの部品の「後ろ」は名前で指すので、空・ほかの部品と重なる名前は断る
+    pub(super) fn rename_mech(&mut self, name: &str, n: String) {
+        if n.is_empty() {
+            return self.fail(tr("Give the mechanical part a name"));
+        }
+        if self.d.doc.truth_ref().mechanics.iter().any(|m| m.name == n) {
+            return self.fail(trf("Another mechanical part is named {}", &[&n]));
+        }
+        self.edit_mech(name, |m| {
+            m.name = n;
+            true
+        });
+    }
+
+    /// 打ちかけの名前の部品から選択が替わっていれば、その名前を当てる（木・図は右の設定より先に描くので、欄は
+    /// フォーカスが外れたのを受け取らないまま消える）
+    pub(super) fn settle_mech_name(&mut self) {
+        let p = &mut self.d.p;
+        let sel = &p.sel;
+        let left = p
+            .mech_name
+            .take_if(|d| sel.shown_mech() != Some(d.0.as_str()));
+        if let Some((name, n)) = left.filter(|(name, n)| n.trim() != name) {
+            self.rename_mech(&name, n.trim().to_string());
+        }
+    }
+
+    /// 機構部品 name を f で変える（f が false なら外す）。当てられなければ誤りを出す
+    pub(super) fn edit_mech(
+        &mut self,
+        name: &str,
+        f: impl FnOnce(&mut crate::combo::MechPlacement) -> bool,
+    ) {
+        let mut ms = self.d.doc.truth_ref().mechanics.clone();
+        let Some(k) = ms.iter().position(|m| m.name == name) else {
+            return;
         };
-        let ops = ops.ok_or_else(|| tr("The element can't be written back").to_string())?;
-        self.apply_doc_ops(&ops)
+        if !f(&mut ms[k]) {
+            ms.remove(k);
+        }
+        if let Err(e) = self.set_mechanics(ms) {
+            self.fail(e);
+        }
     }
 
     /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）文書の操作（[`lensbench_docedit::doc_edit::stop_ops`]。

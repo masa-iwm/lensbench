@@ -52,7 +52,7 @@ impl Drive {
     }
 
     /// 要素 id のブロック（基本の値）
-    fn block_of(&self, id: &str) -> serde_json::Value {
+    pub(super) fn block_of(&self, id: &str) -> serde_json::Value {
         let t = self.app().c.d.doc.truth_ref();
         lensbench_docedit::doc_edit::pick_in(t, id)
             .expect("element")

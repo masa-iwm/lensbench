@@ -520,7 +520,9 @@ fn catalog_edits_go_through_document_ops() {
         cases.extend((0..len).flat_map(|k| [(Some(k), false), (Some(k), true)]));
         for (at, repl) in cases {
             let mark = core.d.doc.mark();
-            core.d.doc.insert_after = at;
+            let end = lensbench_docedit::selection::Place::End;
+            core.d.doc.place = at.map_or(end, lensbench_docedit::selection::Place::After);
+            core.d.doc.picked = at;
             let e = match (repl, at) {
                 (true, Some(k)) => match core.d.doc.replace_row(k, &lens) {
                     Ok((_, e)) => e,
@@ -553,11 +555,12 @@ fn catalog_edits_go_through_document_ops() {
     ex.check();
 }
 
-/// 像面の行に面を足す（経路の最後の要素の後の平面）と、群の端の要素を外す・入れ替える組合せの欄の編集は文書の操作で
+/// 像面の行に面を足す（経路の最後の要素の後の平面）と、群の端の要素を外す・入れ替える編集は文書の操作で
 /// 当たり、期待値の文書になる（外せない・入れ替えられない所は断る）。元に戻すと前の文書
 #[test]
 fn image_plane_and_group_edges_go_through_document_ops() {
-    use crate::catalog::ComboEdit as E;
+    use crate::combo::FigAct;
+    use lensbench_docedit::fig_edit::FigEdit as E;
     let _g = serial();
     let r = root();
     let mut n = 0;
@@ -602,10 +605,13 @@ fn image_plane_and_group_edges_go_through_document_ops() {
             if !in_group {
                 continue;
             }
-            for (e, d) in [(E::Remove(k), 0), (E::Swap(k, -1), -1), (E::Swap(k, 1), 1)] {
-                let r = h.state_mut().c.combo_edit(e);
+            let swap = |dir| (E::Swap { k, dir }, dir);
+            for (e, d) in [(E::Remove(k), 0), swap(-1), swap(1)] {
+                let fails = h.state().c.fails;
+                h.state_mut().c.apply_fig(FigAct::Edit(e));
+                let ok = h.state().c.fails == fails;
                 settle(&mut h);
-                if r.is_ok() {
+                if ok {
                     ex.line(
                         format_args!("{f} {k} {d}"),
                         crate::expect::digest(&now(&mut h)),

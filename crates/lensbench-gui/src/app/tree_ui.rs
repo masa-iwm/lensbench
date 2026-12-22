@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::combo::FigAct;
-use lensbench_docedit::fig_edit::FigEdit;
+use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
 
@@ -26,6 +26,10 @@ enum Do {
     Lock(usize),
     Reverse(usize),
     Remove(usize),
+    /// 写しを後ろに足す
+    Duplicate(usize),
+    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
+    Move(usize, i32),
 }
 
 impl Core {
@@ -119,13 +123,10 @@ impl Core {
         }
         if let Some(at) = ui.data(|d| d.get_temp::<egui::Pos2>(menu_id)) {
             let row = (self.d.p.tree.cursor()).filter(|&k| tree.nodes[k].on_path);
-            let elem = row.and_then(|k| match &tree.nodes[k].what {
-                What::Element(id) => Some((k, id)),
-                _ => None,
-            });
-            let close = elem.is_none_or(|(k, elem)| {
+            let row = row.filter(|&k| has_menu(&tree.nodes[k]));
+            let close = row.is_none_or(|k| {
                 lensbench_gui_kit::widgets::menu::float_menu(ui, menu_id, at, 320.0, fresh, |ui| {
-                    let a = self.tree_menu(ui, elem, k);
+                    let a = self.tree_menu(ui, &tree.nodes[k], k);
                     todo.extend(a);
                     a.is_some()
                 })
@@ -135,7 +136,7 @@ impl Core {
             }
         }
         for a in todo {
-            self.tree_do(ui.ctx(), &tree, a);
+            self.tree_do(&tree, a);
         }
     }
 
@@ -230,9 +231,9 @@ impl Core {
         } else if resp.clicked() || (resp.secondary_clicked() && n.act().is_some()) {
             todo.push(Do::Pick(k));
         }
-        if let (What::Element(id), true) = (&n.what, n.on_path) {
+        if has_menu(n) {
             lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
-                if let Some(a) = self.tree_menu(ui, id, k) {
+                if let Some(a) = self.tree_menu(ui, n, k) {
                     todo.push(a);
                     ui.close();
                 }
@@ -249,10 +250,19 @@ impl Core {
         })
     }
 
-    /// 要素の右クリックの欄（図のキーと同じ操作）
-    fn tree_menu(&self, ui: &mut Ui, id: &str, k: usize) -> Option<Do> {
+    /// 要素・機構部品の右クリックの欄
+    fn tree_menu(&self, ui: &mut Ui, n: &Node, k: usize) -> Option<Do> {
+        let id = match &n.what {
+            What::Element(id) => id,
+            What::Mech(_) => {
+                let rev = ui.button(tr("Reverse")).clicked().then_some(Do::Reverse(k));
+                let del = ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
+                return rev.or(del);
+            }
+            _ => return None,
+        };
         let rows = self.d.doc.view();
-        let at = rows.rows.iter().position(|r| r.id == id)?;
+        let at = rows.rows.iter().position(|r| r.id == *id)?;
         let mut out = None;
         if ui
             .button(tr("Show the surfaces in the lens data"))
@@ -272,6 +282,17 @@ impl Core {
         {
             out = Some(Do::Reverse(k));
         }
+        for (dir, text) in [(-1, tr("Earlier")), (1, tr("Later"))] {
+            let b = egui::Button::new(text);
+            if ui.add_enabled(rows.can_swap(at, dir), b).clicked() {
+                out = Some(Do::Move(k, dir));
+            }
+        }
+        let b = egui::Button::new(tr("Duplicate"));
+        let dup = duplicate_edits(self.d.doc.truth_ref(), &rows, at).is_some();
+        if ui.add_enabled(dup, b).clicked() {
+            out = Some(Do::Duplicate(k));
+        }
         let b = egui::Button::new(tr("Remove"));
         if ui.add_enabled(!rows.fixed(at), b).clicked() {
             out = Some(Do::Remove(k));
@@ -280,7 +301,8 @@ impl Core {
     }
 
     /// 木のキー: ↑↓・Home・End・PageUp・PageDown で行を動く（選べる物なら選ぶ）、← → で閉じる・開く、Enter で開く、
-    /// Esc で選択を外す。Delete・Ctrl+L・R は図のキーと同じ。行を動いたら true
+    /// Esc で選択を外す。Delete・Ctrl+L・R は図のキーと同じ、Ctrl+D で複製、Alt+↑↓ で前後の要素と入れ替え。行を動いたら
+    /// true
     fn tree_keys(&mut self, ui: &Ui, tree: &Tree, todo: &mut Vec<Do>) -> bool {
         let ev: Vec<(egui::Key, egui::Modifiers)> = ui.input(|i| {
             (i.events.iter())
@@ -302,6 +324,18 @@ impl Core {
             let to = match key {
                 egui::Key::L if m.command => {
                     todo.extend(cur.map(Do::Lock));
+                    None
+                }
+                egui::Key::D if m.command => {
+                    todo.extend(cur.map(Do::Duplicate));
+                    None
+                }
+                egui::Key::ArrowUp if m.alt => {
+                    todo.extend(cur.map(|k| Do::Move(k, -1)));
+                    None
+                }
+                egui::Key::ArrowDown if m.alt => {
+                    todo.extend(cur.map(|k| Do::Move(k, 1)));
                     None
                 }
                 _ if !m.is_none() => None,
@@ -343,13 +377,15 @@ impl Core {
     }
 
     /// 行への操作を当てる
-    fn tree_do(&mut self, ctx: &egui::Context, tree: &Tree, a: Do) {
+    fn tree_do(&mut self, tree: &Tree, a: Do) {
         let (Do::Pick(k)
         | Do::Open(k)
         | Do::Toggle(k)
         | Do::Lock(k)
         | Do::Reverse(k)
-        | Do::Remove(k)) = a;
+        | Do::Remove(k)
+        | Do::Duplicate(k)
+        | Do::Move(k, _)) = a;
         let n = &tree.nodes[k];
         self.d.p.tree.set_cursor(k);
         // 今の経路の上の番号（要素のほか・経路の外は None）
@@ -363,7 +399,7 @@ impl Core {
                 let open = self.d.p.tree.is_open(k);
                 self.d.p.tree.set_open(k, !open);
             }
-            (Do::Pick(_), _) => self.tree_pick(ctx, n),
+            (Do::Pick(_), _) => self.tree_pick(n),
             (Do::Open(_), Some(at)) => self.msgs.push(Msg::Combo(combo::Act::Open(at))),
             (Do::Open(_), None) => match &n.what {
                 What::Element(id) => self.reach_element(id),
@@ -372,7 +408,7 @@ impl Core {
                     let open = self.d.p.tree.is_open(k);
                     self.d.p.tree.set_open(k, !open);
                 }
-                _ => self.tree_pick(ctx, n),
+                _ => self.tree_pick(n),
             },
             (Do::Lock(_), Some(at)) => self.apply_fig(FigAct::Lock(at)),
             (Do::Reverse(_), Some(at)) => {
@@ -380,24 +416,47 @@ impl Core {
                     self.apply_fig(FigAct::Edit(FigEdit::Reverse(at)));
                 }
             }
+            (Do::Duplicate(_), Some(at)) => {
+                match duplicate_edits(self.d.doc.truth_ref(), &rows, at) {
+                    Some((edits, refocus)) => {
+                        self.apply_cat(crate::combo_doc::CatEdit::Fig { edits, refocus });
+                    }
+                    None => self.info(trf("{} cannot be duplicated", &[&n.name])),
+                }
+            }
+            (Do::Move(_, dir), Some(at)) if rows.can_swap(at, dir) => {
+                self.apply_fig(FigAct::Edit(FigEdit::Swap { k: at, dir }));
+            }
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
             (Do::Remove(_), Some(at)) if !rows.fixed(at) => {
                 self.apply_fig(FigAct::Edit(FigEdit::Remove(at)));
+            }
+            (Do::Remove(_), None) => {
+                if let What::Mech(m) = &n.what {
+                    self.edit_mech(m, |_| false);
+                }
+            }
+            (Do::Reverse(_), None) => {
+                if let What::Mech(m) = &n.what {
+                    self.edit_mech(m, |m| {
+                        m.reversed = !m.reversed;
+                        true
+                    });
+                }
             }
             _ => {}
         }
     }
 
     /// 行の物を選ぶ
-    fn tree_pick(&mut self, ctx: &egui::Context, n: &Node) {
+    fn tree_pick(&mut self, n: &Node) {
         match n.act() {
             Some(Act::System) => {
-                self.d.p.sel.set_mech(None);
                 self.msgs.push(Msg::SystemSettings);
             }
             Some(Act::Pick(p @ (Pick::Beam(_) | Pick::Source(_)))) => self.msgs.push(Msg::Pick(p)),
             Some(Act::Pick(p)) => self.choose(p),
-            Some(Act::Mech(m)) => self.choose_mech(ctx, &m),
+            Some(Act::Mech(m)) => self.choose_mech(&m),
             Some(Act::State(s)) if !n.current(self.d.doc.gui_view()) => {
                 self.apply_fig(FigAct::State(s));
             }
@@ -419,6 +478,11 @@ impl Core {
             )),
         }
     }
+}
+
+/// 右クリック・Shift+F10 の欄のある行
+fn has_menu(n: &Node) -> bool {
+    matches!(n.what, What::Element(_) | What::Mech(_)) && n.on_path
 }
 
 /// 行の名前（読み上げ・ホバー）

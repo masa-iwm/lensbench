@@ -1,6 +1,6 @@
 //! 選択（`selection`）の試験: id で持つので並べ替え・消すの後も同じ物を指し、消えた物は外れる
 
-use lensbench_docedit::selection::{Face, Gap, Names, Pick, Selection, FRONT_GAP};
+use lensbench_docedit::selection::{Face, Gap, Names, Pick, Place, Selection, FRONT_GAP};
 
 fn ids(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
@@ -187,4 +187,63 @@ fn group_is_dropped_with_its_block() {
     assert!(!s.resolve(&[], &names));
     assert!(s.resolve(&[], &Names::default()));
     assert_eq!(s.pick(), &Pick::None);
+}
+
+/// 機構部品を選ぶと右の設定はその部品に、要素・面を選び直すとそちらに替わる。名前を変えても選んだまま
+#[test]
+fn mech_is_shown_until_another_pick() {
+    let mut s = Selection::default();
+    s.set_pick(Pick::Element("L1".into()));
+    s.set_mech(Some("tube"));
+    assert_eq!(s.shown_mech(), Some("tube"));
+    s.follow(&mechs(&["tube", "cage"]), &mechs(&["barrel", "cage"]));
+    assert_eq!(s.shown_mech(), Some("barrel"));
+    // 同じ要素の選び直しでも要素に戻る
+    assert!(s.choose(Pick::Element("L1".into())));
+    assert_eq!((s.shown_mech(), s.mech()), (None, Some("barrel")));
+    s.set_mech(None);
+    s.set_mech(Some("cage"));
+    s.set_face(Some(Face { elem: None, k: 0 }));
+    assert!(s.shown_mech().is_none() && s.shown_face().is_some());
+}
+
+/// カタログから足す所: 要素・寸法・面の後ろ、群はその最後の要素の後ろ、先頭の絞りは最初の要素の前
+#[test]
+fn parts_go_after_the_selection() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let read = |f: &str| {
+        let t = std::fs::read_to_string(root.join(f)).unwrap();
+        lensbench_project::Project::from_json(&t).unwrap()
+    };
+    let view = |p: &lensbench_project::Project| {
+        lensbench_docedit::doc_view::DocView::build(p, None, &Default::default())
+    };
+    let p = read("P17_zoom_three_groups.json");
+    let v = view(&p);
+    let ids = v.ids();
+    let mut s = Selection::default();
+    assert_eq!(s.place(&v, &p), Place::End);
+    s.set_pick(Pick::Group("G2".into()));
+    let last = (v.rows.iter())
+        .rposition(|r| r.groups.iter().any(|g| g == "G2"))
+        .unwrap();
+    assert!(last + 1 < v.len());
+    assert_eq!(s.place(&v, &p), Place::After(last));
+    s.set_pick(Pick::Gap(Gap::After(ids[0].clone())));
+    assert_eq!(s.place(&v, &p), Place::After(0));
+    s.set_pick(Pick::Lead);
+    assert_eq!(s.place(&v, &p), Place::Front);
+    s.set_pick(Pick::None);
+    s.set_face(Some(Face {
+        elem: Some(ids[0].clone()),
+        k: 0,
+    }));
+    assert_eq!(s.place(&v, &p), Place::After(0));
+    // 機構部品だけを選んでいれば、置いた要素の後ろ
+    let p = read("P19_tube_cage.json");
+    let v = view(&p);
+    s.clear();
+    s.set_mech(Some("tube"));
+    let at = v.ids().iter().position(|i| i == "stop").unwrap();
+    assert_eq!(s.place(&v, &p), Place::After(at));
 }

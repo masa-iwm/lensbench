@@ -37,6 +37,12 @@ impl Drive {
         self.double_click_at(p);
     }
 
+    /// 最初の機構部品を選ぶ
+    pub(super) fn pick_first_part(&mut self) {
+        let name = self.app().c.d.doc.truth_ref().mechanics[0].name.clone();
+        self.press_row(&name);
+    }
+
     fn row_shown(&self, name: &str) -> bool {
         !self.rects(&row(name)).is_empty()
     }
@@ -172,4 +178,127 @@ fn flow_structure_reaches_other_arm() {
     assert_eq!(d.app().c.d.p.sel.pick(), &Pick::Beam("arm R".into()));
     d.open_row("Beam arm R");
     assert_eq!(d.app().c.d.doc.gui_view().beam.as_deref(), Some("arm R"));
+}
+
+/// 木で選んだ要素の後ろにカタログの玉が入り、木で入れ替え・複製・裏返し・外すができる。どれも 1 段で元に戻る
+#[test]
+fn flow_structure_edits_the_order() {
+    let mut args = open(P5);
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("structure edit", args);
+    let ids0 = d.ids();
+    // 一覧は見える行だけを描くので、検索で絞る
+    d.type_into("Part, vendor, glass", 0, "PCX-100");
+    d.press_row(&ids0[0]);
+    let r = d.find("LB PCX-100", Some(egui::accesskit::Role::Row));
+    d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
+    d.press("➕ Add");
+    let added = d.ids();
+    assert_eq!(added.len(), ids0.len() + 1);
+    assert_eq!(added[1], "PCX-100", "{added:?}");
+    assert_eq!(d.elem(), Some("PCX-100"));
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.ids(), ids0);
+    // 前後の入れ替え（Alt+↓）。選んだまま
+    let b = ids0[1].clone();
+    d.press_row(&b);
+    d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    d.settle();
+    assert_eq!(d.ids()[2], b);
+    assert_eq!(d.elem(), Some(b.as_str()));
+    d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    d.settle();
+    assert_eq!(d.ids(), ids0);
+    // 複製（Ctrl+D）: すぐ後ろに同じ中身。写しが選ばれる
+    let last = ids0.last().unwrap().clone();
+    d.press_row(&last);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.settle();
+    let now = d.ids();
+    assert_eq!(now.len(), ids0.len() + 1);
+    let copy = now.last().unwrap().clone();
+    assert_eq!(d.elem(), Some(copy.as_str()));
+    let body = |id: &str| {
+        let mut v = d.block_of(id);
+        v.as_object_mut().unwrap().remove("id");
+        v
+    };
+    assert_eq!(body(&copy), body(&last));
+    // 裏返す（R）・外す（Delete）
+    let was = d.app().c.d.doc.view().reversed(now.len() - 1);
+    d.key(egui::Key::R);
+    assert_ne!(d.app().c.d.doc.view().reversed(now.len() - 1), was);
+    d.key(egui::Key::Delete);
+    assert_eq!(d.ids(), ids0);
+}
+
+/// 部品の名前を打ち、Enter を押さずにほかの所を押しても、打った名前が入る（木の要素・別の部品・システム、図、表）
+#[test]
+fn flow_structure_part_name_is_kept_when_leaving() {
+    let mut d = Drive::quiet("part name", open(P19));
+    let has = |d: &Drive, n: &str| {
+        let t = d.app().c.d.doc.truth_ref();
+        t.mechanics.iter().any(|m| m.name == n)
+    };
+    let mut name = "tube".to_string();
+    for (k, to) in ["L1", "cage", "System", "figure", "table"]
+        .iter()
+        .enumerate()
+    {
+        d.press_row(&name);
+        let r = d.find("Name", Some(egui::accesskit::Role::TextInput));
+        d.click_at(r.center());
+        d.key(egui::Key::End);
+        d.h.event(egui::Event::Text(k.to_string()));
+        d.settle();
+        name.push_str(&k.to_string());
+        assert!(!has(&d, &name), "{to}: written while typing");
+        match *to {
+            "figure" => d.select_element("L1"),
+            "table" => d.press("Surface 2 Thickness"),
+            row => d.press_row(row),
+        }
+        assert!(has(&d, &name), "{to}: {name} is lost");
+    }
+}
+
+/// 機構部品: 木で選ぶと右の設定が部品の欄になり、名前を変えても選んだまま。Delete で外れる
+#[test]
+fn flow_structure_part_settings() {
+    let mut d = Drive::quiet("part settings", open(P19));
+    let n = d.app().c.d.doc.truth_ref().mechanics.len();
+    d.press_row("tube");
+    assert_eq!(d.app().c.settings_shown(), Shown::Mech);
+    d.type_into("Name", 0, "barrel");
+    assert_eq!(d.app().c.d.p.sel.mech(), Some("barrel"));
+    assert_eq!(d.app().c.settings_shown(), Shown::Mech);
+    // ほかの部品と同じ名前は受けず、選んだまま
+    let other = (d.app().c.d.doc.truth_ref().mechanics.iter())
+        .map(|m| m.name.clone())
+        .find(|n| n != "barrel")
+        .unwrap();
+    d.type_into("Name", 0, &other);
+    assert!(d.app().c.d.status.error, "{other}");
+    assert_eq!(d.app().c.d.p.sel.mech(), Some("barrel"));
+    // 打っている途中でほかの名前と重なっても、欄は開いたまま
+    d.type_into("Name", 0, &format!("{other}2"));
+    assert_eq!(d.app().c.d.p.sel.mech(), Some(&*format!("{other}2")));
+    d.press_role("Name", egui::accesskit::Role::TextInput);
+    d.key(egui::Key::End);
+    d.key(egui::Key::Backspace);
+    assert_eq!(d.app().c.settings_shown(), Shown::Mech);
+    d.type_into("Name", 0, "barrel");
+    assert_eq!(d.app().c.d.p.sel.mech(), Some("barrel"));
+    // 要素を選び直すと要素の欄に
+    d.press_row("L1");
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    d.press_row("barrel");
+    d.key(egui::Key::Delete);
+    assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n - 1);
+    assert_eq!(d.app().c.settings_shown(), Shown::System);
+    // 文書の名前はシステムの設定に
+    d.press_row("System");
+    d.type_into("Name", 0, "renamed");
+    assert_eq!(d.app().c.d.doc.name(), "renamed");
 }

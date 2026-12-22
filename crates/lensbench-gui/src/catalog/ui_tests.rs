@@ -46,16 +46,11 @@ struct St {
 fn name(a: &Action) -> &'static str {
     match a {
         Action::Refresh => "refresh",
-        Action::Build(_) => "build",
         Action::Settings => "settings",
-        Action::SysSettings => "sys_settings",
-        Action::New => "new",
         Action::Notice(_) => "notice",
         Action::Fail(_) => "fail",
-        Action::Edit(_) => "edit",
         Action::UseDevice { camera: true, .. } => "use_camera",
         Action::UseDevice { .. } => "use_source",
-        Action::SaveMech(..) => "save_mech",
     }
 }
 
@@ -104,6 +99,19 @@ fn loaded() -> Browser {
     ]);
     b.set_glasses(vec![glass("SCHOTT", "N-BK7"), glass("OHARA", "S-BSL7")]);
     b
+}
+
+/// 部品 ms の欄を全部並べる（右の設定は選んだ 1 つだけ）
+fn all_mechs(ui: &mut Ui, ms: &mut [crate::combo::MechPlacement], ids: &[String], airs: &[String]) {
+    let refs = mech_rows::MechRefs {
+        ids,
+        airs,
+        lenses: &[],
+        held: None,
+    };
+    for k in 0..ms.len() {
+        ui.push_id(k, |ui| mech_rows::mech_ui(ui, ms, k, &refs, &mut None));
+    }
 }
 
 /// タブの件数、「Reload」「Folders…」が返す操作、タブの切り替え
@@ -249,7 +257,7 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
             .with_size(egui::vec2(w, 600.0))
             .build_ui_state(
                 |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                    mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[]);
+                    all_mechs(ui, ms, &ids, &[]);
                 },
                 ms.clone(),
             );
@@ -277,8 +285,8 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
                 .y0
         };
         let step = y("CP-30") - y("TUBE-25-30");
-        // 寸法の札（閉じた折りたたみ）の 1 行分を足す
-        let max = if w > 500.0 { 70.0 + 24.0 } else { 120.0 + 24.0 };
+        // 名前・品番・種類と寸法・置き方・寸法の札（閉じた折りたたみ）
+        let max = if w > 500.0 { 140.0 } else { 200.0 };
         assert!(step > 0.0 && step < max, "w {w}: {step}");
     }
 }
@@ -304,7 +312,7 @@ fn mech_dims_detach_and_edit_bores() {
         .with_size(egui::vec2(900.0, 700.0))
         .build_ui_state(
             |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[]);
+                all_mechs(ui, ms, &ids, &[]);
             },
             ms,
         );
@@ -398,7 +406,7 @@ fn mech_placement_picks_a_spacer_air() {
         .with_size(egui::vec2(900.0, 600.0))
         .build_ui_state(
             |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                mech_rows::mech_ui(ui, ms, &ids, &airs, &[], &[]);
+                all_mechs(ui, ms, &ids, &airs);
             },
             ms,
         );
@@ -423,8 +431,8 @@ fn mech_placement_picks_a_spacer_air() {
     assert!(seat.accesskit_node().is_disabled());
 }
 
-/// 組合せの図で玉を選び（insert_after）、一覧でカタログの玉を選ぶと「⇄ Replace L1」が出て、押すと差し替えて
-/// 知らせを返す。機構部品は選んだ部品（図・欄の品番）を一覧の機構部品で差し替える
+/// 玉を選び（picked）、一覧でカタログの玉を選ぶと「⇄ Replace L1」が出て、押すと差し替えて
+/// 知らせを返す。機構部品は選んだ部品を一覧の機構部品で差し替える
 #[test]
 fn replace_buttons_swap_the_selected_lens_and_part() {
     let _g = serial();
@@ -449,13 +457,13 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     b.set_lenses(vec![sl, cp]);
     b.lens_sel = Some(0);
     let mut doc = doc;
-    doc.insert_after = Some(k);
+    doc.picked = Some(k);
     let mut h = Harness::builder()
         .allow_missing_glyphs()
         .with_size(egui::vec2(1100.0, 900.0))
         .build_ui_state(
             |ui, st: &mut St| {
-                st.doc.insert_after = Some(k);
+                st.doc.picked = Some(k);
                 if let Some(a) = st.b.ui(ui, &st.doc, st.dirs.0, st.dirs.1) {
                     st.acts.push(name(&a));
                 }
@@ -585,7 +593,10 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     m.holds = vec!["S1".into()];
     let mut p = p;
     p.mechanics.push(m);
-    assert_eq!(mech_rows::held_diameters(&p, &[]), [Some(8.0)]);
+    assert_eq!(
+        mech_rows::held_diameter(&p, &p.mechanics[0], &[]),
+        Some(8.0)
+    );
 }
 
 /// ガラスの一覧: 行を押した後、↓・End・Home で選ぶ行が動く（品の一覧と同じ部品）。行は読み上げの名前で探せる

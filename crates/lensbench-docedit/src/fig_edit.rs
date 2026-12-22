@@ -60,6 +60,73 @@ pub enum FigEdit {
     MakeStop,
 }
 
+/// 並び v の所 place に要素 pick を後の空気 air で足す編集と、像面を近軸の焦点へ動かすか。並びの最後に足すときは、前の
+/// 最後の要素の後（像面までだった空気）を小さな間隔にし、足した要素の後の空気は系ができたら近軸の焦点までにする（2 枚目で
+/// 像面が遠くに残って像が崩れない）。間に入れるときは前の空気を半分ずつ分ける
+pub fn add_edits(
+    v: &crate::doc_view::DocView,
+    place: crate::selection::Place,
+    pick: Block,
+    air: f64,
+    lock: bool,
+) -> (Vec<FigEdit>, bool) {
+    use crate::selection::Place;
+    let n = v.len();
+    let at = match place {
+        Place::End => n,
+        Place::Front => 0,
+        Place::After(k) => (k + 1).min(n),
+    };
+    let last = at >= n && n > 0;
+    let mut edits = Vec::new();
+    if last && v.air(n - 1).is_some() {
+        edits.push(FigEdit::Gap {
+            k: Some(n - 1),
+            t: 5.0,
+        });
+    }
+    edits.push(FigEdit::Insert {
+        at,
+        pick: Box::new(pick),
+        air,
+        split: !last,
+        lock,
+    });
+    (edits, last || n == 0)
+}
+
+/// 並び v（文書 p の今の経路）の要素 k の写しをその後ろに足す編集（[`add_edits`] と同じ間隔）。写すのは基本の値と中身の
+/// ロックで、状態だけの値は写さない。写しは絞りにしない（絞りは系に 1 つ）。写せないもの（口の先に並びのある BS・合流・
+/// 往路を戻る鏡・絞りだけの要素・絞りか群を持つ .zmx の並び）は None
+pub fn duplicate_edits(
+    p: &Project,
+    v: &crate::doc_view::DocView,
+    k: usize,
+) -> Option<(Vec<FigEdit>, bool)> {
+    let air = v.air(k)?;
+    let ids = v.ids();
+    let id = ids.get(k).filter(|x| !x.is_empty())?;
+    if let Block::Splitter { spec, .. } = crate::doc_edit::find_block(&p.blocks, id)? {
+        let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
+        if ports.iter().any(|l| !l.is_empty()) {
+            return None;
+        }
+    }
+    let mut pick = crate::doc_edit::pick_in(p, id).filter(|b| !b.is_join())?;
+    // .zmx の並びは、絞りか群を持つものを写さない（絞りも群の id も系に 1 つ）
+    if matches!(&pick, Block::Import { groups, .. } if !groups.is_empty() || pick.is_stop()) {
+        return None;
+    }
+    if let Some(f) = pick.faces_mut() {
+        f.stop = None;
+    }
+    if pick.is_stop() {
+        return None;
+    }
+    let place = crate::selection::Place::After(k);
+    Some(add_edits(v, place, pick, air, v.locked(k)))
+}
+
 /// 行の前と後の間隔（無い側は None）
 pub type Gaps = (Option<f64>, Option<f64>);
 

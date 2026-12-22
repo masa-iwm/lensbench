@@ -457,12 +457,7 @@ impl App {
             }
             Msg::Focus(id) => self.focus(id),
             Msg::SystemSettings => {
-                self.c
-                    .d
-                    .p
-                    .sel
-                    .set_pick(lensbench_docedit::selection::Pick::None);
-                self.c.d.p.sel.set_face(None);
+                self.c.d.p.sel.clear();
                 self.c.d.p.sys_tab = super::settings_ui::SysTab::Settings;
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }

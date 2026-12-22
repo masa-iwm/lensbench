@@ -62,6 +62,7 @@ impl Core {
 
     /// 選択をパネルへ写す（パネルを描く前）。今の経路に無い要素・無い機構部品の選択は外す
     pub(super) fn sel_in(&mut self, ctx: &egui::Context) -> SelShot {
+        self.settle_mech_name();
         let p = self.sel_path();
         let s = &mut self.d.p.sel;
         s.resolve(&p.ids, &p.names);
@@ -186,12 +187,11 @@ impl Core {
         s.set_mech(None);
     }
 
-    /// 機構部品を選ぶ（構造の木から）。図で壁を押したときと同じく要素・面の選びは外し、カタログの欄をその行まで送る
-    pub(super) fn choose_mech(&mut self, ctx: &egui::Context, name: &str) {
+    /// 機構部品を選ぶ（構造の木から）。図で壁を押したときと同じく要素・面の選びは外す
+    pub(super) fn choose_mech(&mut self, name: &str) {
         let s = &mut self.d.p.sel;
         s.clear();
         s.set_mech(Some(name));
-        ctx.data_mut(|d| d.insert_temp(crate::combo::mech::scroll_id(), true));
     }
 
     /// 経路の上の番号 k の要素を選ぶ（通し確認の段・試験の筋書き）

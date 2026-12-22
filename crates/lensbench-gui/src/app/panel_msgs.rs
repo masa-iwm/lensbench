@@ -241,7 +241,7 @@ impl Core {
     }
 
     /// 保存の窓のカタログの項目を（まだ読んでいなければ）読む
-    fn list_cat_save(&mut self) {
+    pub(super) fn list_cat_save(&mut self) {
         let c = self.p.cat_save.catalog.trim().to_string();
         if !c.is_empty() && self.p.cat_save.listed != c {
             self.draft_call(
@@ -256,25 +256,13 @@ impl Core {
         match a {
             catalog::Action::Refresh => self.refresh_catalog(),
             catalog::Action::Settings => self.folders_open = true,
-            catalog::Action::SysSettings => self.msgs.push(Msg::SystemSettings),
-            catalog::Action::New => self.msgs.push(Msg::New),
-            catalog::Action::Build(p) => self.build_combo(p),
             catalog::Action::Notice(t) => self.info(t),
             catalog::Action::Fail(e) => self.fail(e),
-            catalog::Action::Edit(e) => {
-                if let Err(e) = self.combo_edit(e) {
-                    self.fail(e);
-                }
-            }
             catalog::Action::UseDevice {
                 vendor,
                 part,
                 camera,
             } => self.use_device(&vendor, &part, camera),
-            catalog::Action::SaveMech(name, kind) => {
-                self.p.cat_save.open_for_mech(&name, kind);
-                self.list_cat_save();
-            }
         }
     }
 

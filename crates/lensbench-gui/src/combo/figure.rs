@@ -20,6 +20,19 @@ pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
 use lensbench_gui_base::colors;
 use std::sync::Arc;
 
+/// 3D の図で押した物を選ぶ。2D と同じく、要素・何も無い所を押したら機構部品の選びは外し、選んでいる部品をもう一度押すと外す。
+/// ms は選んでいる部品、返すのは押した後の部品（部品を押したときの要素の選びは右の欄の側が決める）
+fn click3(view: &mut View, ms: Option<&str>, hit: crate::view3d::Click3) -> Option<String> {
+    use crate::view3d::Click3;
+    match hit {
+        Click3::Mech(n) => return (ms != Some(n.as_str())).then_some(n),
+        Click3::El(k) => view.set_sel(Some(k)),
+        Click3::Empty => view.set_sel(None),
+    }
+    view.dim = None;
+    None
+}
+
 fn panning(ui: &Ui, resp: &egui::Response) -> bool {
     lensbench_gui_kit::widgets::pan_zoom_pans(ui, resp, false)
 }
@@ -79,8 +92,7 @@ pub(super) fn figure(
             .then(|| super::mech::selected(ui.ctx()))
             .flatten();
         let ms = mech_sel.as_deref();
-        use crate::view3d::Click3;
-        match crate::view3d::show(
+        if let Some(hit) = crate::view3d::show(
             ui,
             resp,
             view.nav,
@@ -94,23 +106,7 @@ pub(super) fn figure(
             accent,
             crate::nsc_view::stray(ui.ctx()).as_ref(),
         ) {
-            Some(Click3::Mech(n)) if combo.is_some() => {
-                let again = ms == Some(n.as_str());
-                super::mech::select(ui.ctx(), (!again).then_some(n.as_str()));
-                if !again {
-                    ui.ctx()
-                        .data_mut(|d| d.insert_temp(super::mech::scroll_id(), true));
-                }
-            }
-            Some(Click3::El(k)) => {
-                view.set_sel(Some(k));
-                view.dim = None;
-            }
-            Some(_) => {
-                view.set_sel(None);
-                view.dim = None;
-            }
-            None => {}
+            super::mech::select(ui.ctx(), click3(view, ms, hit).as_deref());
         }
         if let Some(m) = ms.and_then(|n| mechanics.iter().find(|m| m.name == n)) {
             let vis = ui.visuals().clone();
@@ -430,9 +426,8 @@ fn interact(
         } else if h.el.is_none() && h.lead && combo.is_some() {
             view.select_lead();
         } else if let (None, Some(n), true) = (h.el, h.mech.as_deref(), combo.is_some()) {
-            // 要素の無い所の機構部品の壁: その部品を選ぶ（説明を図の右下に、欄のその行まで送る）
+            // 要素の無い所の機構部品の壁: その部品を選ぶ（説明を図の右下に、欄を右の設定に出す）
             super::mech::select(ui.ctx(), Some(n));
-            ui.data_mut(|d| d.insert_temp(super::mech::scroll_id(), true));
             view.set_sel(None);
             view.dim = None;
         } else {

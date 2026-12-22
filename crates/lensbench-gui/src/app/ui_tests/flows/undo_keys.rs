@@ -12,7 +12,7 @@ impl Drive {
         self.settle();
     }
 
-    fn ids(&self) -> Vec<String> {
+    pub(super) fn ids(&self) -> Vec<String> {
         self.app().c.d.doc.view().ids()
     }
 
