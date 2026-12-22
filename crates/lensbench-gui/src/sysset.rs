@@ -93,7 +93,7 @@ fn detector_ui(
             };
             // センサはカタログのカメラの参照にもできる（参照ならセンサの欄は出さない）
             let is_ref = crate::ext::takes_sensor(&d.kind)
-                && sensor_ref::ui(ui, &mut d.params, id.with("sensor_ref"));
+                && sensor_ref::ui(ui, &d.id, &mut d.params, id.with("sensor_ref"));
             let shown = |p: &serde_json::Map<String, serde_json::Value>| {
                 let mut p = p.clone();
                 if is_ref {
@@ -256,6 +256,7 @@ impl form::Extra for ComboExtra<'_> {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Aperture stop")).strong());
+            crate::state_table::mark::mark(ui, crate::state_table::Item::Stop);
             match c.stop_at() {
                 StopAt::Lead => {
                     ui.label(tr("Before the first element (automatic)"));
@@ -322,7 +323,10 @@ impl form::Extra for ComboExtra<'_> {
 
     fn option_rows(&mut self, ui: &mut Ui) {
         let c = &mut *self.0;
-        ui.label(tr("Object"));
+        ui.horizontal(|ui| {
+            ui.label(tr("Object"));
+            crate::state_table::mark::sys(ui, crate::state_table::SysQ::ObjDist);
+        });
         ui.horizontal(|ui| {
             let mut finite = c.sys().object_distance.is_some();
             ui.radio_value(&mut finite, false, tr("Infinity"));

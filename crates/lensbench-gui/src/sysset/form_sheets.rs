@@ -1,9 +1,11 @@
 //! 系の設定の視野・波長の表（[`lensbench_gui_kit::widgets::sheet`] の中身）。行の挿入・複製・移動・貼り付け・最後の空の行で足すのは
 //! 表の部品のとおり。少なくとも 1 行は残す
 
+use egui::Ui;
 use std::ops::RangeInclusive;
 
 use super::{FieldPt, SysForm, Wave};
+use crate::state_table::{mark, SysQ};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{keep_range, num_in, Cell, Sheet};
 
@@ -97,6 +99,15 @@ impl Sheet for FieldSheet<'_> {
     fn new_row(&self, _full: bool) -> Option<Cell> {
         Some(Cell::num(""))
     }
+    fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
+        let q = match col {
+            0 => SysQ::FieldX(row),
+            1 => SysQ::FieldY(row),
+            2 => SysQ::FieldW(row),
+            _ => return,
+        };
+        mark::menu(ui, q);
+    }
 }
 
 /// 波長の表（波長・ウェイト・主波長）
@@ -185,6 +196,16 @@ impl Sheet for WaveSheet<'_> {
     }
     fn new_row(&self, _full: bool) -> Option<Cell> {
         Some(Cell::num(""))
+    }
+    fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
+        mark::menu(
+            ui,
+            match col {
+                0 => SysQ::Wave(row),
+                1 => SysQ::WaveW(row),
+                _ => SysQ::Primary,
+            },
+        );
     }
 }
 

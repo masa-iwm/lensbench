@@ -258,12 +258,12 @@ fn add_row(
             from: from.map(str::to_string),
             after: None,
         };
-        let ops = vec![add("Config 1", None), add("Config 2", Some("Config 1"))];
+        let ops = vec![add("State 1", None), add("State 2", Some("State 1"))];
         if let Err(e) = s.push(ops) {
             return Some(Err(e));
         }
         let mut v = gv.clone();
-        v.state = Some("Config 2".into());
+        v.state = Some("State 2".into());
         s.view = Some(v);
     }
     let Item::Face(f) = it else {

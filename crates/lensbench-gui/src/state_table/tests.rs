@@ -180,23 +180,23 @@ fn rows_follow_state_values() {
         "source": {"file": {"path": "../../tests/refs/A0/system.zmx"}}});
     let mut d = Doc::new(
         vec![z, air("Za", 5.0), plate("P"), air("Pa", 10.0)],
-        &["Config 1", "Config 2"],
+        &["State 1", "State 2"],
     );
     assert!(items(&d.read(), false, &[]).is_empty());
     let cf = Item::Config("Z".into());
-    d.set(&cf, Some("Config 2"), Val::Int(2));
+    d.set(&cf, Some("State 2"), Val::Int(2));
     assert_eq!(items(&d.read(), false, &[]), vec![cf.clone()]);
-    d.set(&cf, Some("Config 1"), Val::Int(1));
+    d.set(&cf, Some("State 1"), Val::Int(1));
     // 基本と同じ値は状態の値として書かない（文書の状態は基本との差だけを持つ）。基本と違う値なら状態の値
-    assert!(!cf.own_in(&d, "Config 1") && cf.own_in(&d, "Config 2"));
-    assert_eq!(d.read().config("Z", Some("Config 2")), Some(2));
-    d.edit(McEdit::Clear(cf.clone(), "Config 2".into()));
-    assert_eq!(d.read().config("Z", Some("Config 2")), Some(1));
+    assert!(!cf.own_in(&d, "State 1") && cf.own_in(&d, "State 2"));
+    assert_eq!(d.read().config("Z", Some("State 2")), Some(2));
+    d.edit(McEdit::Clear(cf.clone(), "State 2".into()));
+    assert_eq!(d.read().config("Z", Some("State 2")), Some(1));
     // 全部: 要素の ON/OFF・後の空気・構成
     let all = items(&d.read(), true, &[]);
     assert!(all.contains(&Item::On("P".into())) && all.contains(&Item::Air("P".into())));
-    d.set(&Item::Air("P".into()), Some("Config 2"), Val::Num(7.0));
-    assert_eq!(d.read().air("P", Some("Config 2")), Some(7.0));
+    d.set(&Item::Air("P".into()), Some("State 2"), Val::Num(7.0));
+    assert_eq!(d.read().air("P", Some("State 2")), Some(7.0));
     assert_eq!(d.read().air("P", None), Some(10.0));
 }
 
@@ -207,19 +207,14 @@ fn off_axis_mirror_tilts_in_states() {
         "surface": {"radius": -50.8, "conic": -1, "semi": 12.7}});
     let mut d = Doc::new(
         vec![json!({"type": "stop"}), air("Sa", 20.0), m, air("Ma", 50.8)],
-        &["Config 1", "Config 2"],
+        &["State 1", "State 2"],
     );
     let it = Item::Place("M".into(), 2);
-    d.set(&it, Some("Config 2"), Val::Num(0.1));
-    assert_eq!(d.read().place("M", Some("Config 2"), 2), Some(0.1));
+    d.set(&it, Some("State 2"), Val::Num(0.1));
+    assert_eq!(d.read().place("M", Some("State 2"), 2), Some(0.1));
     assert_eq!(d.read().place("M", None, 2), Some(0.0));
-    assert!(it.own_in(&d, "Config 2") && !it.own_in(&d, "Config 1"));
-    let st =
-        &d.p.states
-            .iter()
-            .find(|s| s.name == "Config 2")
-            .unwrap()
-            .set["M"];
+    assert!(it.own_in(&d, "State 2") && !it.own_in(&d, "State 1"));
+    let st = &d.p.states.iter().find(|s| s.name == "State 2").unwrap().set["M"];
     assert!(
         st.contains_key("tilt") && !st.contains_key("fold"),
         "{st:?}"
@@ -272,17 +267,17 @@ fn face_rows() {
     // 状態が無ければ構成 2 つを足す
     d.edit_now(McEdit::AddRow(it.clone()), &now).unwrap();
     d.view.pinned.push(it.clone());
-    assert_eq!(d.states(), ["Config 1", "Config 2"]);
-    assert_eq!(d.state_face("Config 2", "P", 0, "t"), Some(json!(3.0)));
+    assert_eq!(d.states(), ["State 1", "State 2"]);
+    assert_eq!(d.state_face("State 2", "P", 0, "t"), Some(json!(3.0)));
     assert!(items(&d.read(), false, &d.view.pinned).contains(&it));
     let set = |d: &mut Doc, it: &Item, st: &str, v: f64| {
         let e = McEdit::Set(it.clone(), Some(st.into()), Val::Num(v));
         d.edit_now(e, &now).unwrap();
     };
-    set(&mut d, &it, "Config 2", 5.0);
-    assert_eq!(it.val(&d, Some("Config 2"), &now), Some(Val::Num(5.0)));
-    assert_eq!(it.val(&d, Some("Config 1"), &now), Some(Val::Num(3.0)));
-    assert_eq!(d.state_face("Config 2", "P", 0, "t"), Some(json!(5.0)));
+    set(&mut d, &it, "State 2", 5.0);
+    assert_eq!(it.val(&d, Some("State 2"), &now), Some(Val::Num(5.0)));
+    assert_eq!(it.val(&d, Some("State 1"), &now), Some(Val::Num(3.0)));
+    assert_eq!(d.state_face("State 2", "P", 0, "t"), Some(json!(5.0)));
     // 並びの値（非球面）は番号の所だけ変える
     let asph = |k| {
         Item::Face(Face {
@@ -293,27 +288,27 @@ fn face_rows() {
         })
     };
     let a = asph(1);
-    set(&mut d, &a, "Config 1", -2e-5);
+    set(&mut d, &a, "State 1", -2e-5);
     assert_eq!(
-        d.state_face("Config 1", "P", 0, "asph"),
+        d.state_face("State 1", "P", 0, "asph"),
         Some(json!([0.0, -2e-5]))
     );
     assert!(items(&d.read(), false, &[]).contains(&a));
     // 1 つの番号の行を基本に戻す・消すと、ほかの番号の状態の値は残る
     let a2 = asph(2);
-    set(&mut d, &a2, "Config 1", 3e-7);
-    d.edit_now(McEdit::Clear(a2.clone(), "Config 1".into()), &now)
+    set(&mut d, &a2, "State 1", 3e-7);
+    d.edit_now(McEdit::Clear(a2.clone(), "State 1".into()), &now)
         .unwrap();
     assert_eq!(
-        d.state_face("Config 1", "P", 0, "asph"),
+        d.state_face("State 1", "P", 0, "asph"),
         Some(json!([0.0, -2e-5, 0.0]))
     );
     d.edit_now(McEdit::RemoveRows(vec![a2]), &now).unwrap();
-    assert!(d.state_face("Config 1", "P", 0, "asph").is_some());
+    assert!(d.state_face("State 1", "P", 0, "asph").is_some());
     d.edit_now(McEdit::RemoveRows(vec![it.clone()]), &now)
         .unwrap();
     d.view.pinned.clear();
-    assert!(d.state_face("Config 2", "P", 0, "t").is_none());
+    assert!(d.state_face("State 2", "P", 0, "t").is_none());
     assert!(!items(&d.read(), false, &d.view.pinned).contains(&it));
 }
 
@@ -516,6 +511,7 @@ fn sheet_cells_and_set() {
                 surf_no: &|_, _, _| None,
                 ranges: &[],
                 devs: &Default::default(),
+                tint: egui::Color32::WHITE,
                 acts: Default::default(),
             }
         };
@@ -609,6 +605,7 @@ fn sheet_move_cols_and_add_rows() {
         surf_no: &|_, _, _| None,
         ranges: &[],
         devs: &Default::default(),
+        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     assert!(!sh.can_move_col(0) && !sh.can_move_col(1));
@@ -1017,6 +1014,7 @@ fn zmx_ops_filter_and_add() {
         surf_no: &surf_no,
         ranges: &[],
         devs: &Default::default(),
+        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     let Some(lensbench_gui_kit::widgets::sheet::Cell {
@@ -1066,6 +1064,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         surf_no: &surf_no,
         ranges: &[],
         devs: &Default::default(),
+        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     let ops = sh.addable_ops();
@@ -1197,6 +1196,7 @@ fn out_of_range_cells_warn() {
         surf_no: &|_, _, _| None,
         ranges: &ranges,
         devs: &Default::default(),
+        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     for r in 0..2 {
@@ -1309,6 +1309,7 @@ fn sheet_copy_paste_back_keeps_doc() {
         surf_no: &|_, _, _| None,
         ranges: &[],
         devs: &Default::default(),
+        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     let t = table_text(&sh);
@@ -1326,4 +1327,35 @@ fn sheet_copy_paste_back_keeps_doc() {
     assert!(p.writes.is_empty());
     assert_eq!(p.problems.len(), 1, "{p:?}");
     assert_eq!(p.problems[0].col, "B");
+}
+
+/// センサの印は渡した検出器のもの（BS の 2 つの口にカメラがあっても取り違えない）。検出器でない要素には出さない
+#[test]
+fn sensor_mark_is_of_the_given_detector() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let cam = |id: &str| {
+        let sensor = json!({ "pixel_um": 5.0, "pixels": [100, 100], "qe": 0.5 });
+        json!({ "type": "camera", "id": id, "sensor": sensor, "exposure_s": 0.01 })
+    };
+    let bs = json!({ "type": "splitter", "id": "BS1", "form": "plate", "semi": 6.0, "thickness": 2.0,
+        "glass": "BK7", "ports": { "b": [air("a1", 10.0), cam("CAM_B")],
+        "c": [air("a2", 20.0), cam("CAM_C")], "d": [] } });
+    let blocks = vec![lens("L1"), air("a0", 5.0), bs];
+    let mc = std::rc::Rc::new(Doc::new(blocks, &[]).read());
+    let marks = |id: &str| -> Vec<String> {
+        let (mc, id) = (mc.clone(), id.to_string());
+        let h = egui_kittest::Harness::new_ui(move |ui| {
+            mark::begin(mc.clone(), &[], None, None);
+            mark::sensor(ui, &id);
+            mark::end();
+        });
+        h.query_all_by_role(egui::accesskit::Role::Button)
+            .filter_map(|n| n.accesskit_node().label())
+            .collect()
+    };
+    for id in ["CAM_B", "CAM_C"] {
+        let m = marks(id);
+        assert!(m.len() == 1 && m[0].contains(id), "{id}: {m:?}");
+    }
+    assert!(marks("L1").is_empty());
 }

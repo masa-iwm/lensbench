@@ -9,6 +9,7 @@ use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
 use crate::json_view::fmt_num;
+use crate::state_table::{mark, Item};
 use lensbench_docedit::doc_view::DocView;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
@@ -917,6 +918,7 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: &[String]) -> Option<BarE
         .on_hover_text(tr(
             "Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too",
         ));
+        mark::group(ui, &n);
         if x != cur {
             edit = Some(BarEdit::GroupShift {
                 group: n.clone(),
@@ -954,6 +956,7 @@ pub(crate) fn onoff_ui(
             }
         };
         ui.checkbox(&mut es.on, "ON").on_hover_text(hint);
+        mark::elem(ui, Item::On);
         if kind.has_off_mode() {
             egui::ComboBox::from_id_salt(("off_mode", k))
                 .selected_text(if p.off_air() {
@@ -1012,10 +1015,14 @@ fn place_ui(ui: &mut Ui, es: &mut ElemState, dec: &[usize], tilt: &[usize]) {
     const DEC: [&str; 2] = [n_("Decenter x"), n_("Decenter y")];
     const TILT: [&str; 3] = [n_("Tilt x"), n_("Tilt y"), n_("Tilt z")];
     for &i in dec {
-        num(ui, tr(DEC[i]), &mut pl.decenter[i], " mm");
+        num_state(ui, tr(DEC[i]), &mut pl.decenter[i], " mm", |id| {
+            Item::Place(id, i)
+        });
     }
     for &i in tilt {
-        num(ui, tr(TILT[i]), &mut pl.tilt[i], "°");
+        num_state(ui, tr(TILT[i]), &mut pl.tilt[i], "°", |id| {
+            Item::Place(id, 2 + i)
+        });
     }
 }
 
@@ -1024,10 +1031,21 @@ fn num(ui: &mut Ui, label: &str, v: &mut f64, unit: &str) {
     num_in(ui, label, v, unit, f64::NEG_INFINITY);
 }
 
+/// 状態ごとに変えられる数の欄。印は名前のすぐ後ろに置く（値の後ろだと、狭い欄で次の行の値の印に見える）
+fn num_state(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, item: impl FnOnce(String) -> Item) {
+    let lbl = ui.label(RichText::new(label).color(theme::weak_text(ui.visuals())));
+    mark::elem(ui, item);
+    value_num(ui, &lbl, v, unit, f64::NEG_INFINITY);
+}
+
 /// 下限のある数の欄（厚さ ≥ 0・半径 > 0 など。負や 0 を入れて系を作る段で誤りにしない）
 fn num_in(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, min: f64) {
-    let weak = theme::weak_text(ui.visuals());
-    let lbl = ui.label(RichText::new(label).color(weak));
+    let lbl = ui.label(RichText::new(label).color(theme::weak_text(ui.visuals())));
+    value_num(ui, &lbl, v, unit, min);
+}
+
+/// 名前 lbl の数の値の欄
+fn value_num(ui: &mut Ui, lbl: &egui::Response, v: &mut f64, unit: &str, min: f64) {
     ui.add(
         lensbench_gui_kit::widgets::Num::new(v)
             .max_decimals(4)
@@ -1116,6 +1134,7 @@ fn kind_fields(
             };
             ui.add(lensbench_gui_kit::widgets::Num::new(&mut es.config).range(1..=999))
                 .on_hover_text(hint);
+            mark::elem(ui, Item::Config);
         }
         ElemKind::Plate => {
             let was = p.custom();

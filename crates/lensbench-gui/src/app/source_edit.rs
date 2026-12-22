@@ -431,6 +431,7 @@ fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, Str
     let mut out = None;
     ui.horizontal_wrapped(|ui| {
         ui.label(tr("Spectrum and emission from"));
+        crate::state_table::mark::mark(ui, crate::state_table::Item::Source(s.id.clone()));
         let label = tr("Catalog light source");
         let picked = devices::pick(ui, ("source-cat", key), label, &devs, false, shown, Some(tr("Values below")));
         let copy = s.catalog.is_some()

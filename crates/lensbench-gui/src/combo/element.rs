@@ -146,7 +146,7 @@ pub(crate) fn element_settings(
                     // ソルブ・ピックアップで決まる間隔は今の値だけ（図の寸法と同じ）
                     sv.show(ui, label);
                 } else {
-                    num(ui, label, air, " mm");
+                    num_state(ui, label, air, " mm", Item::Air);
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
                 if kind != ElemKind::Mirror || !medium.is_empty() {
@@ -266,6 +266,9 @@ pub(super) fn editor(
                     .max_decimals(4),
             )
             .labelled_by(lbl.id);
+            if g != STOP_GAP {
+                mark::elem(ui, Item::Air);
+            }
             let top = (*v * 2.0).max(10.0);
             ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
         });

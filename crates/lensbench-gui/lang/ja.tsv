@@ -571,7 +571,6 @@ Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data t
 + Surface	＋ 面
 Tilt z	チルト z
 Shift	移動
-Multi-Config	状態
 Config {}	状態 {}
 A block row cannot be deleted (go into it and delete surfaces)	ブロックの行は削除できません（中に入って面を削除）
 Adjust index to temperature and pressure	屈折率を温度・気圧で補正
@@ -1582,22 +1581,14 @@ Compute the merit function and the value of each term for the current system wit
 Move up	上へ
 Move down	下へ
 Move the selected rows up / down	選んだ行を上へ・下へ動かす
-+ Configuration	+ 状態
 + Row	+ 行
-Add a configuration (state) copied from {}	{} を写した状態を足す
-Add a configuration (state) with the base values	基本の値の状態を足す
-Add a multi-configuration row	状態の表の行にする
-Adds this value as a row of the Multi-configuration table, so each configuration (state) can have its own value	この値を状態の表の行にし、状態ごとに値を変えられるようにします
-Copy to a new configuration	写して新しい状態にする
 Every configuration uses the base value	どの状態も基本の値にします
 Field {} x	視野 {} x
 Field {} y	視野 {} y
 No elements	要素がありません
 Object distance	物体距離
-Only surfaces of combination elements can be multi-configuration rows	状態の表の行にできるのは要素の面だけです
 Other system settings	そのほかのシステムの設定
 Rename	名前を変える
-Surfaces are counted within the element from 1, without coordinate breaks. Every configuration starts with its current value	面は要素の中で 1 から、座標ブレークを除いて数えます。どの状態も今の値から始まります
 The base value is read from the built system; select Base once to read it	基本の値は組み立てたシステムから読みます。読むには一度「基本」を選んでください
 Wavelength {} [µm]	波長 {} [µm]
 Wavelength {} weight	波長 {} のウェイト
@@ -1606,7 +1597,6 @@ conic	コーニック
 ignore	無視
 semi-diameter	クリア半径
 {} surface {} {}	{} 面 {} {}
-No configurations yet. Add one with + Configuration, or add a row (states are the configurations of a combination: system values, element ON/OFF, spacing, decenter and tilt, group shift, surface values, .zmx configuration).	状態はまだありません。「+ 状態」で足すか、行を足してください（状態ごとに持てる値: システムの値、要素の ON/OFF、間隔、偏心とチルト、群の移動、面の値、.zmx のコンフィグ）。
 The state name is empty	状態の名前が空です
 There is already a state named {}	{} という名前の状態がすでにあります
 No state {}	状態 {} はありません
@@ -1617,16 +1607,12 @@ thickness	厚み
 Object space telecentric	物体側テレセントリック
 {} surface {}	{} 面 {}
 Every row of the new configuration picks up this configuration (× 1 + 0)	新しい状態のどの行もこの状態をピックアップする（× 1 ＋ 0）
-Insert a configuration with pickups	ピックアップで状態を足す
-Insert a configuration with the base values	基本の値で状態を足す
 Move left	左へ
 Move right	右へ
 Pick up from	ピックアップの元
 Pickup: {} × {} + {}	ピックアップ: {} × {} ＋ {}
 Remove pickup	ピックアップをやめる
 aperture max radius	開口の最大半径
-Double-click a column header to make it the current configuration; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or pick up another configuration or row. Empty a cell (Delete) to use the base value	列の見出しをダブルクリックで今の状態に、右クリックで写す・足す・動かす・名前を変える・消す。セルの右クリックで基本の値に戻す・ほかの状態や行をピックアップする。セルを空にする（Delete）と基本の値に戻ります
-Double-click to make {} the current configuration; right-click to copy, insert, move, rename or delete	ダブルクリックで {} を今の状態に、右クリックで写す・足す・動かす・名前を変える・消す
 Enter a value for {}	{} の値を入れてください
 Rename {}	{} の名前を変える
 The element is locked	要素はロックされています
@@ -1663,11 +1649,9 @@ Add a row	行を足す
 Type or pick a value here to add a row	ここに値を打つか選ぶと行を足す
 No row {}	{} という行はない
 Drag a row number / heading	行の番号・見出しのドラッグ
-Move the rows / the column (configuration columns of the multi-configuration table)	行を動かす・列を動かす（状態の表の列）
 Empty last row	最後の空の行
 Type or pick a value in its first cell to add a row	左端のセルに値を打つか選ぶと行を足す
 {} must be from {} to {}	{} は {} から {} まで
-Tables (optimization, tolerance, swap, zoom, multi-configuration, fields, wavelengths, coating curves)	表（最適化・公差・レンズの差し替え・ズーム・状態・視野・波長・コーティングの曲線）
 {} must be 0 or more	{} は 0 以上
 {} must be more than 0	{} は 0 より大きく
 {} must be a whole number 0 or more	{} は 0 以上の整数
@@ -1702,7 +1686,7 @@ Drop sets that cannot reach the target focal length anywhere in the gap ranges, 
 Element {} ({})	要素 {}（{}）
 surface {} {}	面 {} {}
 Current state	今の状態
-States	状態の一覧
+States	状態
 {} items	{} 個
 Aberrations	収差
 Ray fan	光線収差図
@@ -3099,6 +3083,28 @@ Adds a card of this analysis with the settings of this run. The card follows the
 The system changed after this run, so its branches are not drawn on the layout (run again)	実行の後にシステムが変わったので、レイアウト図に枝を重ねていません（もう一度実行してください）
 Stopped before the end, so there is no result	途中で停止したので、結果はありません
 This result was dropped to save memory (run again with its settings)	メモリを節約するため、この結果は破棄しました（この設定でもう一度実行してください）
+Add a state copied from {}	{} を写した状態を足す
+Add a state with the base values	基本の値の状態を足す
++ State	＋ 状態
+Change per state	状態ごとに変える
+Change per state: {}	状態ごとに変える: {}
+Adds this value as a row of the States table, so each state can have its own value	この値を「状態」の表の行にし、状態ごとに値を変えられるようにする
+Change this value per state: adds it as a row of the States table (with no states yet, two are added)	この値を状態ごとに変える: 「状態」の表に行を足す（状態がまだ無ければ 2 つ足す）
+This value has a row in the States table. Click to go to it	「状態」の表に行のある値。クリックでその行へ
+Copy to a new state	写して新しい状態にする
+Insert a state with pickups	ピックアップで状態を足す
+Insert a state with the base values	基本の値で状態を足す
+Only surfaces of elements can be changed per state	状態ごとに変えられるのは要素の面だけです
+Double-click to make {} the current state; right-click to copy, insert, move, rename or delete	ダブルクリックで {} を今の状態に、右クリックで写す・足す・動かす・名前を変える・消す
+Move the rows / the column (state columns of the States table)	行を動かす・列を動かす（「状態」の表の状態の列）
+Tables (optimization, tolerance, swap, zoom, states, fields, wavelengths, coating curves)	表（最適化・公差・レンズの差し替え・ズーム・状態・視野・波長・コーティングの曲線）
+Surfaces are counted within the element from 1, without coordinate breaks. Every state starts with its current value	面は要素の中で 1 から、座標ブレークを除いて数えます。どの状態も今の値から始まります
+No states yet. Click the mark next to a value in the properties to change it per state, or add a state with + State.	状態はまだありません。プロパティの値の横の印を押すと、その値を状態ごとに変えられます。「＋ 状態」で状態だけを足すこともできます。
+About the states	状態の表について
+More state table actions	状態の表のその他の操作
+Each column is a state: a set of values that differ from the base. Each row is a value that some state changes. The colored column is the current state, the one the figure and the analyses show.	列が状態（基本と違う値の組）、行がどれかの状態で変えた値です。色の付いた列が今の状態で、図と解析はこの状態を出します。
+The easiest way to add a row is the mark next to a value in the properties. "+ Row" adds one from a list.	行を足すには、プロパティの値の横の印を押すのが早道です。「+ 行」では一覧から選んで足します。
+Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。
 Auto update	自動で更新
 Add elements from the structure tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
 Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます

@@ -11,6 +11,7 @@ pub mod cell;
 pub mod choices;
 pub mod fig_nav;
 pub mod help;
+pub mod key_turn;
 pub mod menu;
 pub mod name_edit;
 pub mod num;

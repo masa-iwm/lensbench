@@ -1,5 +1,5 @@
 P12_tilted_flat_double_pass doc: 198963b9022af4b6
-P12_tilted_flat_double_pass plain AddRow(Face(Face { id: "ACH-45", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P12_tilted_flat_double_pass plain AddRow(Face(Face { id: "ACH-45", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P12_tilted_flat_double_pass Sys(Wave(0)) (25): 0ee0544e9a5ff7ca
 P12_tilted_flat_double_pass Sys(Wave(1)) (25): e8e28699705ced35
 P12_tilted_flat_double_pass Sys(Wave(2)) (25): ba0d2172e595e1dc
@@ -59,7 +59,7 @@ P17_zoom_three_groups Face(Face { id: "G1", surf: 0, field: "r", idx: None }) (2
 P17_zoom_three_groups Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (26): 5d38042a11982745
 P17_zoom_three_groups Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (26): 06b91098fd5f4655
 P20_mach_zehnder doc: 1151175dcf7c4123
-P20_mach_zehnder plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P20_mach_zehnder plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P20_mach_zehnder Sys(Wave(0)) (15): 0b99ac01b22dd3a2
 P20_mach_zehnder Sys(WaveW(0)) (15): 8a9d6f136d3b1820
 P20_mach_zehnder Sys(Primary) (15): 0e543f6a1e05a5d1
@@ -83,7 +83,7 @@ P20_mach_zehnder Air("B1") (16): f27f6caa75953d58
 P20_mach_zehnder Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (18): 30082515bfc22edb
 P20_mach_zehnder Face(Face { id: "M2", surf: 0, field: "r", idx: None }) (18): ecddee47d02f777e
 P24_tube_spacer doc: f3afb8fb519660db
-P24_tube_spacer plain AddRow(Face(Face { id: "L1", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P24_tube_spacer plain AddRow(Face(Face { id: "L1", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P24_tube_spacer Sys(Wave(0)) (25): 1868c74729458e0a
 P24_tube_spacer Sys(Wave(1)) (25): dfc1d2d7b1c8f419
 P24_tube_spacer Sys(Wave(2)) (25): 0bd489c53294bb4d
@@ -112,7 +112,7 @@ P24_tube_spacer Air("L2") (28): 9670aedb62749e1c
 P24_tube_spacer Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (28): 027213189cf78221
 P24_tube_spacer Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (28): 7ef06cf32badf17d
 P2_off_air doc: 8250b86c861798e4
-P2_off_air plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P2_off_air plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P2_off_air Sys(Wave(0)) (25): 38cd29fe60a55acd
 P2_off_air Sys(Wave(1)) (25): 9faaeabde1be0298
 P2_off_air Sys(Wave(2)) (25): dd73aaf6e8be49bc

@@ -107,16 +107,16 @@ impl McEdit {
                 // 状態が無ければ構成を 2 つ足す（組合せの add_comment と同じ）
                 if c.states().is_empty() {
                     ops.push(DocOp::AddState {
-                        state: "Config 1".into(),
+                        state: "State 1".into(),
                         from: None,
                         after: None,
                     });
                     ops.push(DocOp::AddState {
-                        state: "Config 2".into(),
-                        from: Some("Config 1".into()),
+                        state: "State 2".into(),
+                        from: Some("State 1".into()),
                         after: None,
                     });
-                    v.set_state(Some("Config 2".into()));
+                    v.set_state(Some("State 2".into()));
                 }
                 v.mc_comments.push(Default::default());
             }

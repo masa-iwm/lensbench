@@ -172,7 +172,7 @@ fn flow_only_the_table_area_has_tabs() {
         .query_all_by_role(egui::accesskit::Role::Tab)
         .filter_map(|n| n.accesskit_node().label())
         .collect();
-    assert_eq!(tabs, ["Lens Data", "Multi-Config"]);
+    assert_eq!(tabs, ["Lens Data", "States"]);
     // 見出しは区画の上の縁から 1 行（図の右端の印が図の区画の上の 24 px に入る）
     let head = crate::app::frame_ui::HEAD;
     let top = d.find("Collapse Settings", None).center().y;
@@ -235,7 +235,7 @@ fn flow_split_tables_follow_one_selection() {
     d.press("Split the tables in two");
     assert!(d.app().c.d.lay.areas.table_split());
     let tab = |d: &mut Drive, n: &str| d.find(n, Some(egui::accesskit::Role::Tab));
-    let (l, m) = (tab(&mut d, "Lens Data"), tab(&mut d, "Multi-Config"));
+    let (l, m) = (tab(&mut d, "Lens Data"), tab(&mut d, "States"));
     assert!((l.top() - m.top()).abs() < 1.0 && m.left() > l.right());
     // 状態の表で群 G3 の移動の行を選ぶ → レンズデータでも G3 のブロック
     d.press("Row 2 wide");
@@ -276,18 +276,16 @@ fn flow_split_tables_follow_one_selection() {
 #[test]
 fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     let mut d = Drive::quiet("areas tabs", open("tests/refs/A0/system.zmx"));
-    let from = d
-        .find("Multi-Config", Some(egui::accesskit::Role::Tab))
-        .center();
+    let from = d.find("States", Some(egui::accesskit::Role::Tab)).center();
     let right =
         super::SIZE.x - d.placed(Area::Results).extent() - d.placed(Area::Settings).extent();
     d.drag(from, egui::pos2(right - 30.0, from.y + 150.0));
     assert!(d.app().c.d.lay.areas.table_split());
     d.press("Open Tables in a separate window");
-    d.press_role("Multi-Config", egui::accesskit::Role::Button);
+    d.press_role("States", egui::accesskit::Role::Button);
     assert_eq!(d.app().c.d.lay.wins.len(), 1);
     assert!(!d.app().c.d.lay.areas.table_split());
-    d.expect("+ Configuration", "the states table is in the window");
+    d.expect("+ State", "the states table is in the window");
     d.press("Close window");
     assert!(d.app().c.d.lay.wins.is_empty());
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");

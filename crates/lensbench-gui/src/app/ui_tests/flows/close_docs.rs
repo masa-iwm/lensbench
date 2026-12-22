@@ -57,7 +57,7 @@ impl Drive {
     }
 
     /// 文言の部品を右クリックする
-    fn right_click(&mut self, label: &str) {
+    pub(super) fn right_click(&mut self, label: &str) {
         let pos = self.find(label, None).center();
         self.h.hover_at(pos);
         for pressed in [true, false] {

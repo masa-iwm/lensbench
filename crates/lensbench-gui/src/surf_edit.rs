@@ -13,6 +13,7 @@ use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
 use crate::lens_data::Act;
+use crate::state_table::mark;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
@@ -544,7 +545,10 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
                 .as_f64()
                 .filter(|x| x.is_finite() && *x > 0.0)
                 .unwrap_or(1.0);
-            label(ui, tr("Aperture"));
+            ui.horizontal(|ui| {
+                label(ui, tr("Aperture"));
+                mark::face(ui, "aperture");
+            });
             if let Some(x) = ap_ui(ui, dj, &d["ap"], semi) {
                 data.insert("ap".into(), x);
             }

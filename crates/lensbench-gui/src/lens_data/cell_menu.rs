@@ -373,9 +373,9 @@ pub(super) fn cell_menu(
     }
     if !r.is_cb() && mc_field(r, col).is_some() {
         if ui
-            .button(tr("Add a multi-configuration row"))
+            .button(tr("Change per state"))
             .on_hover_text(tr(
-                "Adds this value as a row of the Multi-configuration table, so each configuration (state) can have its own value",
+                "Adds this value as a row of the States table, so each state can have its own value",
             ))
             .clicked()
         {

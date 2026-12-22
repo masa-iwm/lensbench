@@ -71,7 +71,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     out.copy |= ev.copy;
     if ev.esc {
         st.anchor = None;
-        st.active = false;
+        st.active.release();
         return ev.tab;
     }
     if ev.insert {

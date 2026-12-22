@@ -13,6 +13,7 @@ use super::{
     Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
 use super::{ApertureField, Choice};
+use crate::state_table::{mark, SysQ};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
@@ -130,6 +131,16 @@ fn drag(ui: &mut Ui, name: egui::Id, dv: lensbench_gui_kit::widgets::Num, busy: 
     *busy |= r.dragged() || r.has_focus();
 }
 
+/// 名前と、その横の「状態ごとに変える」の印（2 列の表の左の列）
+fn marked(ui: &mut Ui, name: String, q: SysQ) -> egui::Response {
+    ui.horizontal(|ui| {
+        let r = ui.label(name);
+        mark::sys(ui, q);
+        r
+    })
+    .inner
+}
+
 /// 共通の欄を描く。ドラッグ中・入力中なら true
 pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
     let weak = theme::weak_text(ui.visuals());
@@ -141,7 +152,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         .num_columns(2)
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
-            let lbl = ui.label(tr("Aperture type"));
+            let lbl = marked(ui, tr("Aperture type").into(), SysQ::ApType);
             let before = f.aperture;
             egui::ComboBox::from_id_salt(id.with("apk"))
                 .selected_text(f.aperture.label())
@@ -157,7 +168,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
             }
             ui.end_row();
             if f.aperture.has_value() {
-                let lbl = ui.label(f.aperture.label());
+                let lbl = marked(ui, f.aperture.label().into(), SysQ::ApValue);
                 drag(
                     ui,
                     lbl.id,
@@ -169,7 +180,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
                 );
                 ui.end_row();
             } else if f.aperture == ApertureKind::Epd {
-                let lbl = ui.label(tr("Entrance pupil diameter [mm]"));
+                let lbl = marked(ui, tr("Entrance pupil diameter [mm]").into(), SysQ::ApValue);
                 drag(
                     ui,
                     lbl.id,
@@ -193,7 +204,10 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
             ex.option_rows(ui);
             if ex.telecentric() {
                 ui.label("");
-                ui.checkbox(&mut f.telecentric, tr("Telecentric in object space"));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut f.telecentric, tr("Telecentric in object space"));
+                    mark::sys(ui, SysQ::Telecentric);
+                });
                 ui.end_row();
             }
             ui.label(tr("Ray aiming"));
@@ -286,6 +300,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
             })
             .response
             .labelled_by(lbl.id);
+        mark::sys(ui, SysQ::FieldType);
         ui.label(RichText::new(tr("Normalization")).color(weak));
         ui.radio_value(&mut f.field_rect, false, tr("Radial"));
         ui.radio_value(&mut f.field_rect, true, tr("Rectangular"));

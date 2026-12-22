@@ -259,8 +259,8 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         kind: Kind::MultiConfig,
-        title: n_("Multi-Config"),
-        keywords: "multi configuration editor mce",
+        title: n_("States"),
+        keywords: "multi configuration editor mce multi-config",
         name: "multi configuration",
     },
     Tool {

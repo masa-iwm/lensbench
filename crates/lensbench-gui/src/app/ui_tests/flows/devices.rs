@@ -342,7 +342,7 @@ fn flow_camera_part_by_state() {
         d.app().c.d.p.sys_tables.waves.check
     );
     // マルチコンフィグの表にカメラの行を足し、状態 near の升に型番を打つ
-    d.press_role("Multi-Config", egui::accesskit::Role::Tab);
+    d.press_role("States", egui::accesskit::Role::Tab);
     d.settle();
     d.press("+ Row");
     d.press("cam Camera");

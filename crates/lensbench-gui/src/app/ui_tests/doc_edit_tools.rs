@@ -173,7 +173,7 @@ fn table_view_edits_match_the_expected_documents() {
                 McEdit::AddComment,
                 McEdit::Set(
                     Item::Comment(0),
-                    Some("Config 2".into()),
+                    Some("State 2".into()),
                     Val::Text("x".into()),
                 ),
             ],

@@ -220,7 +220,7 @@ pub(super) fn pending_ui(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: 
                 st.pending = Some(q);
             }
         }
-        st.active = true;
+        st.active.take();
     }
 }
 
@@ -277,6 +277,6 @@ pub(super) fn take_delivered(st: &mut SheetState, sh: &dyn Sheet, out: &mut Out)
         st.anchor = None;
         paste(st, sh, out, &tsv);
         (st.cur, st.anchor) = (cur, anchor);
-        st.active = true;
+        st.active.take();
     }
 }

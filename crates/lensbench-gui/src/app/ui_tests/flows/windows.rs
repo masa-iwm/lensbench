@@ -59,7 +59,7 @@ fn flow_window_of_a_table_edits_the_document() {
     let mut d = Drive::quiet("window table", open(P6));
     let before = d.app().c.d.doc.mark_ref();
     d.press("Open Tables in a separate window");
-    d.press_role("Multi-Config", egui::accesskit::Role::Button);
+    d.press_role("States", egui::accesskit::Role::Button);
     assert_eq!(wins(&d), 1);
     d.press_where("row 1 of far", |l| l == "Row 1 far");
     d.type_cell("0.55");

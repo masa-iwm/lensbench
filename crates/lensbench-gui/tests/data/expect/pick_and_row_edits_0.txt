@@ -1,5 +1,5 @@
 P10_catalog_four doc: 1572bf6ee66dc69c
-P10_catalog_four plain AddRow(Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P10_catalog_four plain AddRow(Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P10_catalog_four Sys(Wave(0)) (28): 77118e46c1539140
 P10_catalog_four Sys(Wave(1)) (28): d30695555cfe77dc
 P10_catalog_four Sys(Wave(2)) (28): e2ea86330fd73c59
@@ -39,7 +39,7 @@ P10_catalog_four Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (30):
 P10_catalog_four Face(Face { id: "ACH-45-2", surf: 0, field: "r", idx: None }) (31): 4f525faff60fa31a
 P10_catalog_four Face(Face { id: "BCX-50", surf: 0, field: "r", idx: None }) (31): 4f1ee4c9740132f0
 P14_tilted_spherical_double_pass doc: 84c508bdac7bf1d9
-P14_tilted_spherical_double_pass plain AddRow(Face(Face { id: "BCX-50", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P14_tilted_spherical_double_pass plain AddRow(Face(Face { id: "BCX-50", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P14_tilted_spherical_double_pass Sys(Wave(0)) (25): f92844a7f606110e
 P14_tilted_spherical_double_pass Sys(Wave(1)) (25): 9eb0a8a177da1cc8
 P14_tilted_spherical_double_pass Sys(Wave(2)) (25): 9f17c43e4bd69211
@@ -68,7 +68,7 @@ P14_tilted_spherical_double_pass Air("M1") (28): 4e749790119e77f5
 P14_tilted_spherical_double_pass Face(Face { id: "BCX-50", surf: 0, field: "r", idx: None }) (28): 5f1146aff1b70476
 P14_tilted_spherical_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (28): 8fac1bf259c7df53
 P19_tube_cage doc: bef49e6d93598d78
-P19_tube_cage plain AddRow(Face(Face { id: "stop", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P19_tube_cage plain AddRow(Face(Face { id: "stop", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P19_tube_cage Sys(Wave(0)) (21): 4739e5df886ba8f7
 P19_tube_cage Sys(WaveW(0)) (21): eabc71c102f61eda
 P19_tube_cage Sys(Primary) (21): 3d621b06eb0549bb
@@ -92,7 +92,7 @@ P19_tube_cage Air("L1") (24): 4d78fa819e73adf2
 P19_tube_cage Face(Face { id: "stop", surf: 0, field: "r", idx: None }) (23): e0dc4e30dfbf33b7
 P19_tube_cage Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (24): f33afb0e095a7a3f
 P22_swap_ideal_pair doc: 1f6cec6c2ba7a361
-P22_swap_ideal_pair plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P22_swap_ideal_pair plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P22_swap_ideal_pair Sys(Wave(0)) (25): 7412b81f9b0bd662
 P22_swap_ideal_pair Sys(Wave(1)) (25): 49de2d51f3c6fd8c
 P22_swap_ideal_pair Sys(Wave(2)) (25): c3d2ac7bc544ed97
@@ -149,7 +149,7 @@ P26_arm_stops Face(Face { id: "M_TEST", surf: 0, field: "r", idx: None }) (22): 
 P26_arm_stops Face(Face { id: "STOP_REF", surf: 0, field: "r", idx: None }) (21): 30fdd8e261646ccd
 P26_arm_stops Face(Face { id: "M_REF", surf: 0, field: "r", idx: None }) (22): 4a36e7502785cc85
 P4_double_pass doc: 62351dce16e62993
-P4_double_pass plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P4_double_pass plain AddRow(Face(Face { id: "L", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P4_double_pass Sys(Wave(0)) (22): 96ee41efd1f5d05f
 P4_double_pass Sys(Wave(1)) (22): 0d6173fd00a5dbce
 P4_double_pass Sys(Wave(2)) (22): d87fcbdf7d4896d2
@@ -175,7 +175,7 @@ P4_double_pass Air("M1") (25): 7f40d28b796920ea
 P4_double_pass Face(Face { id: "L", surf: 0, field: "r", idx: None }) (25): e051fdee3585574e
 P4_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (25): 235b39012157b140
 P8_catalog_two doc: 4a7bd4ff04d0b508
-P8_catalog_two plain AddRow(Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P8_catalog_two plain AddRow(Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P8_catalog_two Sys(Wave(0)) (28): db037a42f6572429
 P8_catalog_two Sys(Wave(1)) (28): 92ebe321722be37b
 P8_catalog_two Sys(Wave(2)) (28): 70075ad7615cc683

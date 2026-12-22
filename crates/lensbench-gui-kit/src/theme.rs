@@ -84,6 +84,11 @@ pub fn ok(v: &Visuals) -> Color32 {
     color(colors::ok(v.dark_mode))
 }
 
+/// 今の状態（条件の帯の状態、状態の表の今の列、状態ごとに変える値の印）
+pub fn state(v: &Visuals) -> Color32 {
+    color(colors::state(v.dark_mode))
+}
+
 /// 前の結果より良い（小さい）差
 pub fn better(v: &Visuals) -> Color32 {
     color(colors::better(v.dark_mode))

@@ -282,7 +282,26 @@ impl Core {
         let _ = self.apply_mc_edits();
     }
 
-    /// マルチコンフィグの表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
+    /// 値 it を状態ごとに変えられるようにする: 状態の表の「+ 行」と同じ編集を当て、表でその行を見せる
+    pub(super) fn vary_by_state(&mut self, it: crate::state_table::Item) {
+        let st = &mut self.d.p.states;
+        if !st.pinned.contains(&it) {
+            st.pinned.push(it.clone());
+        }
+        let edit = crate::state_table::McEdit::AddRow(it.clone());
+        st.pending.push(edit);
+        if !self.apply_mc_edits() {
+            return;
+        }
+        self.d.p.states.show = Some(it);
+        self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
+        if !self.s.auto_build {
+            let p = self.d.doc.project();
+            self.build_combo(p);
+        }
+    }
+
+    /// 状態の表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
     /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;

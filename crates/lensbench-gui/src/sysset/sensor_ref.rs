@@ -22,8 +22,8 @@ fn new_ref(d: &Device) -> Value {
     Value::Object(m)
 }
 
-/// 検出器の項目 params のセンサの欄の出どころ。書き換えたら params を直す。返すのはセンサがカタログの参照か
-pub(super) fn ui(ui: &mut Ui, params: &mut Map<String, Value>, id: egui::Id) -> bool {
+/// 検出器 det の項目 params のセンサの欄の出どころ。書き換えたら params を直す。返すのはセンサがカタログの参照か
+pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: egui::Id) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let devs = devices::get(ui);
     let cur: Option<Result<SensorRef, String>> = params.get("sensor").and_then(sensor_ref);
@@ -34,6 +34,7 @@ pub(super) fn ui(ui: &mut Ui, params: &mut Map<String, Value>, id: egui::Id) -> 
     let mut set: Option<Value> = None;
     ui.horizontal_wrapped(|ui| {
         ui.label(tr("Sensor from"));
+        crate::state_table::mark::sensor(ui, det);
         let label = tr("Catalog camera");
         if let Some(p) = devices::pick(
             ui,

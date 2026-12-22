@@ -18,5 +18,5 @@ P6_states_focus_group RenameState("far", "distant"): ab27c3c20a4316cd 0447ea9f4f
 P6_states_focus_group Current(Some("far 2")): ab27c3c20a4316cd 4e031c7ab6f3dac2
 P6_states_focus_group RemoveState("far 2"): f9bae8c410d2e4ab aaeec6b0088399b9
 P6_states_focus_group MoveState("near", 1): 92cf8035507c05ab aaeec6b0088399b9
-P5_triplet_blocks AddComment: 6bf8b97d2303474a 0cde1a673439e789
-P5_triplet_blocks Set(Comment(0), Some("Config 2"), Text("x")): 6bf8b97d2303474a 3d2ac7b335f5ac8f
+P5_triplet_blocks AddComment: 57c42acd3edd5794 3b5d4c15721cedd6
+P5_triplet_blocks Set(Comment(0), Some("State 2"), Text("x")): 57c42acd3edd5794 bddee06fc33a58c7

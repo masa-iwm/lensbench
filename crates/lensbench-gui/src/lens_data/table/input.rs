@@ -263,7 +263,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
             );
             if close {
                 st.kbd_menu = None;
-                st.active = true;
+                st.active.take();
             }
             if out.fx.detail {
                 st.show_settings = true;
@@ -295,7 +295,7 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
             None => {}
             Some(j) => {
                 // 帯・右クリックから足した後も、続けて表のキーで直せるようにする
-                st.active = true;
+                st.active.take();
                 // たたんだブロックの行は、ブロックの最初の面
                 let first = v.folded(j).map_or(j, |(_, a)| a);
                 // たたんだ行の写し・削除は要素ごとなので、中身のロックでは止めない（木・図と同じ）。挿入は、足す所が
@@ -432,7 +432,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         }
     }
     if let Some((j, col, text)) = out.commit.take() {
-        st.active = true;
+        st.active.take_if_free();
         let mut act = commit_act(&c.rows[j], j, col, &text);
         // カタログに無いガラスは serve に送る前に止める（Enter で欄を閉じて黙って戻らない）
         if col == Col::Material && matches!(act, Some(Act::Edit { .. })) {
@@ -512,13 +512,13 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             // 外のブロックも開く（たたんだ外のブロックの中では見えないので）
             st.open.extend(path);
         }
-        st.active = true;
+        st.active.take();
     }
     // 右クリックの貼り付け: クリップボードを頼み、次のフレームの Paste で貼る
     if let Some(p) = out.fx.paste {
         st.paste_insert = Some(p);
         st.paste_asked = ui.ctx().cumulative_pass_nr();
-        st.active = true;
+        st.active.take();
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }

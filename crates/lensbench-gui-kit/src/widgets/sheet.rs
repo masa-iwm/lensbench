@@ -18,6 +18,8 @@ use std::ops::RangeInclusive;
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
+use super::key_turn::KeyTurn;
+
 pub use super::num::drag_value;
 use lensbench_gui_base::i18n::{tr, trf};
 
@@ -143,6 +145,10 @@ pub trait Sheet {
     fn header_tip(&self, _col: usize, _cur: Option<usize>) -> String {
         String::new()
     }
+    /// 目立たせる列の色（見出しの字と、セルの薄い地）
+    fn col_tint(&self, _col: usize) -> Option<egui::Color32> {
+        None
+    }
     /// 列の初めの幅
     fn width(&self, _col: usize) -> f32 {
         70.0
@@ -211,6 +217,9 @@ pub trait Sheet {
     }
 }
 
+/// 目立たせる列（[`Sheet::col_tint`]）の地の濃さ
+const TINT: f32 = 0.14;
+
 /// 書き換え中のセル
 #[derive(Debug, Clone, Default)]
 struct Edit {
@@ -265,7 +274,9 @@ pub struct SheetState {
     anchor: Option<(usize, usize)>,
     edit: Option<Edit>,
     /// 表をクリックした後（キーを受ける）
-    active: bool,
+    active: KeyTurn,
+    /// ほかの所の操作で呼ばれた（[`SheetState::go_to`]）: 同じフレームの表の外のクリックでは番を手放さない
+    called: bool,
     drag: Option<Drag>,
     /// ドラッグで範囲を選んでいる途中
     drag_sel: bool,
@@ -281,6 +292,15 @@ pub struct SheetState {
 }
 
 impl SheetState {
+    /// (row, col) を今のセルにし、次に描くとき見える所へ送る
+    pub fn go_to(&mut self, row: usize, col: usize) {
+        self.cur = Some((row, col));
+        self.anchor = None;
+        self.edit = None;
+        self.active.take();
+        self.called = true;
+        self.reveal = true;
+    }
     /// 選んでいる範囲（行, 列）
     fn sel(&self) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
         let (r, c) = self.cur?;
@@ -336,7 +356,7 @@ impl SheetState {
     /// セル (r, c) を選んでキーを受ける（試験から使う）
     pub fn select(&mut self, r: usize, c: usize) {
         self.cur = Some((r, c));
-        self.active = true;
+        self.active.take();
     }
     /// 利用者がこのフレームに押した・キーで移った行（[`show`] の後に読む。同じ行を押し直しても返す）
     pub fn aimed_row(&self) -> Option<usize> {
@@ -487,10 +507,11 @@ pub fn show(
         lp.vline(x, y0..=rect.bottom(), line);
     }
     let mut free = free;
+    let called = std::mem::take(&mut st.called);
     st.aimed = out.clicked;
     let at = st.cur;
     if out.clicked {
-        st.active = true;
+        st.active.take();
         st.note = None;
         // 表をクリックしたら、前にフォーカスを取った部品（表の中のチェック・ほかの欄）から外す。残すと表のキー・
         // 打ち込みが効かない
@@ -500,14 +521,15 @@ pub fn show(
             }
             free = true;
         }
-    } else if ui.input(|i| i.pointer.any_click())
+    } else if !called
+        && ui.input(|i| i.pointer.any_click())
         && !ui
             .input(|i| i.pointer.interact_pos())
             .is_some_and(|p| rect.contains(p))
     {
-        st.active = false;
+        st.active.release();
     }
-    if st.active && st.edit.is_none() && free && keys(ui, st, sh, &mut out) {
+    if st.active.held() && st.edit.is_none() && free && keys(ui, st, sh, &mut out) {
         // Tab はセルを移すのに使った（ボタンへ移ったフォーカスを外す）
         if let Some(f) = ui.memory(|mm| mm.focused()) {
             ui.memory_mut(|mm| mm.surrender_focus(f));
@@ -631,8 +653,14 @@ fn table(
                             out.tid().with(("sheet_head", c)),
                             Sense::click_and_drag(),
                         );
+                        let tint = sh.col_tint(c);
+                        if let Some(k) = tint {
+                            ui.painter()
+                                .rect_filled(ui.max_rect(), 0.0, k.gamma_multiply(TINT));
+                        }
+                        let ink = tint.unwrap_or(weak);
                         ui.add(
-                            egui::Label::new(RichText::new(t).small().strong().color(weak))
+                            egui::Label::new(RichText::new(t).small().strong().color(ink))
                                 .truncate(),
                         );
                         let tip = sh.header_tip(c, cur_row);
@@ -761,6 +789,10 @@ fn cell_ui(
     shift: bool,
 ) {
     let cell = sh.cell(r, c);
+    if let Some(k) = sh.col_tint(c) {
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, k.gamma_multiply(TINT));
+    }
     if st.edit.as_ref().is_some_and(|e| e.row == r && e.col == c) {
         edit_ui(ui, st, &sh.header(c, None), &cell, out);
         return;
@@ -1136,7 +1168,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     }
     if out.cancel {
         st.edit = None;
-        st.active = true;
+        st.active.take_if_free();
     }
     if let Some((r, c, t)) = out.commit {
         // 最後の空の行に書いたら行を足す（空ならやめる）
@@ -1152,7 +1184,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             Ok(()) => {
                 changed |= !new || !t.trim().is_empty();
                 st.edit = None;
-                st.active = true;
+                st.active.take_if_free();
                 st.note = None;
                 // 行の無い表（最後の空の行に何も書かずに確定した）は動かない
                 if let Some((dr, dc)) = out.after.filter(|_| sh.rows() > 0 && sh.cols() > 0) {
@@ -1248,14 +1280,14 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             st.cur = st.cur.map(|(r, c)| (mv(r), c));
             st.anchor = st.anchor.map(|(r, c)| (mv(r), c));
             st.edit = None;
-            st.active = true;
+            st.active.take();
         }
     }
     if let Some((from, to)) = out.move_col {
         if sh.move_col(from, to) {
             changed = true;
             st.edit = None;
-            st.active = true;
+            st.active.take();
             st.select_cols(None, to, sh.rows());
         }
     }
@@ -1274,7 +1306,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             st.anchor = Some((rows.end() + 1, ac));
             st.cur = Some((rows.end() + n, c));
             st.edit = None;
-            st.active = true;
+            st.active.take();
         }
     }
     if let Some(at) = out.insert {
@@ -1283,7 +1315,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             let c = st.cur.map_or(0, |x| x.1);
             st.cur = Some((at.min(sh.rows() - 1), c));
             st.anchor = None;
-            st.active = true;
+            st.active.take();
         }
     }
     if let Some(rows) = out.remove {
@@ -1298,7 +1330,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             } else {
                 st.cur.map(|(_, c)| (lo.min(sh.rows() - 1), c))
             };
-            st.active = true;
+            st.active.take();
         }
     }
     changed

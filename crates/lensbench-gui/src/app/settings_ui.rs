@@ -93,6 +93,10 @@ impl Core {
             });
             ui.separator();
         }
+        let marks = shown != Shown::System || self.d.p.sys_tab == SysTab::Settings;
+        if marks && self.d.loc.combo_path.is_some() {
+            self.begin_state_marks(shown);
+        }
         // 横にも送る（BS の口の並びなど、細い区画に収まらない行がある）
         egui::ScrollArea::both()
             .id_salt(("settings", std::mem::discriminant(&shown)))
@@ -140,6 +144,33 @@ impl Core {
                 Shown::Card => self.card_settings_ui(ui),
                 Shown::Run => self.run_set_ui(ui),
             });
+        if let Some(it) = crate::state_table::mark::end() {
+            self.vary_by_state(it);
+        }
+    }
+
+    /// 値の横の「状態ごとに変える」の印の読む物を置く（欄の持ち主の要素・面）
+    fn begin_state_marks(&self, shown: Shown) {
+        let elem = match shown {
+            Shown::Element => {
+                let cv = &self.d.p.combo_view;
+                // 寸法はその前の要素の後ろの間隔
+                (cv.dim.or(cv.sel())).and_then(|k| self.d.doc.view().ids().get(k).cloned())
+            }
+            _ => None,
+        };
+        let face = match shown {
+            Shown::Surface(j) => {
+                let v = self.d.doc.view();
+                let (ids, rows) = (v.span_ids(), &self.d.sys.ld_rows);
+                let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, v.lead_stop, rows);
+                self.combo_face(&spans, j)
+                    .and_then(|(k, i)| Some((ids.get(k)?.clone(), i)))
+            }
+            _ => None,
+        };
+        let mc = self.d.doc.mc_doc();
+        crate::state_table::mark::begin(mc, &self.d.p.states.pinned, elem, face);
     }
 
     /// 選んだ要素・寸法・先頭の絞りの欄

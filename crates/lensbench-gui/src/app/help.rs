@@ -62,7 +62,7 @@ impl Core {
                         ],
                     ),
                     (
-                        tr("Tables (optimization, tolerance, swap, zoom, multi-configuration, fields, wavelengths, coating curves)"),
+                        tr("Tables (optimization, tolerance, swap, zoom, states, fields, wavelengths, coating curves)"),
                         vec![
                             ("← → ↑ ↓ / Tab", tr("Move between cells (dragging, Shift+arrows or Shift+click select a range)")),
                             ("Ctrl+A", tr("Select the whole table (row numbers and column headings select whole rows and columns)")),
@@ -72,7 +72,7 @@ impl Core {
                             ("Insert", tr("Insert a row")),
                             ("Ctrl+D", tr("Duplicate the selected rows below them")),
                             ("Ctrl+Shift+↑ ↓", tr("Move the selected rows up / down")),
-                            (tr("Drag a row number / heading"), tr("Move the rows / the column (configuration columns of the multi-configuration table)")),
+                            (tr("Drag a row number / heading"), tr("Move the rows / the column (state columns of the States table)")),
                             (tr("Empty last row"), tr("Type or pick a value in its first cell to add a row")),
                             ("Ctrl+Delete", tr("Delete the selected rows")),
                             ("Delete", tr("Clear the selected cells")),

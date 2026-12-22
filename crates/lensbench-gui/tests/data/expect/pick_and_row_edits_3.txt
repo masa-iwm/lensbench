@@ -1,5 +1,5 @@
 P13_spherical_fold doc: dce5b4b7d381cb99
-P13_spherical_fold plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P13_spherical_fold plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P13_spherical_fold Sys(Wave(0)) (25): 72bee5d14fbafba8
 P13_spherical_fold Sys(Wave(1)) (25): f415c4433a61f6bb
 P13_spherical_fold Sys(Wave(2)) (25): b8fa04ad2b968c19
@@ -28,7 +28,7 @@ P13_spherical_fold Air("MEN-75") (28): f26eae21035f8377
 P13_spherical_fold Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (28): a6123a1adaa1a5c4
 P13_spherical_fold Face(Face { id: "MEN-75", surf: 0, field: "r", idx: None }) (28): a5a70ffd9060c6a8
 P18_swap_two doc: af4afc1f7883481e
-P18_swap_two plain AddRow(Face(Face { id: "A", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P18_swap_two plain AddRow(Face(Face { id: "A", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P18_swap_two Sys(Wave(0)) (25): 09a4aabd23d7a130
 P18_swap_two Sys(Wave(1)) (25): 591325591bff42a1
 P18_swap_two Sys(Wave(2)) (25): e4962c1caf0ed90e
@@ -57,7 +57,7 @@ P18_swap_two Air("B") (28): 50d2c370d944f275
 P18_swap_two Face(Face { id: "A", surf: 0, field: "r", idx: None }) (28): 6fbd10bfdc8d95d6
 P18_swap_two Face(Face { id: "B", surf: 0, field: "r", idx: None }) (28): 5df5f947782f89ea
 P21_dispersion_balance doc: 5b3ee330f26a83d4
-P21_dispersion_balance plain AddRow(Face(Face { id: "LENS", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P21_dispersion_balance plain AddRow(Face(Face { id: "LENS", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P21_dispersion_balance Sys(Wave(0)) (15): d6e21282eefddcc1
 P21_dispersion_balance Sys(WaveW(0)) (15): aa0b0ce27a5bbff1
 P21_dispersion_balance Sys(Primary) (15): e3c8256eca2a87db
@@ -112,7 +112,7 @@ P25_delay_line Air("R1") (20): 59e6a01081854969
 P25_delay_line Air("B1") (19): 4d4f012ac215da47
 P25_delay_line Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (20): 288fad12f6706844
 P3_fold doc: f7746005c9f37ebc
-P3_fold plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("Config 2")
+P3_fold plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P3_fold Sys(Wave(0)) (25): dcfa8db8c6ee2c0a
 P3_fold Sys(Wave(1)) (25): b32d9d3833d43bce
 P3_fold Sys(Wave(2)) (25): 7a2a1b02188b30fb

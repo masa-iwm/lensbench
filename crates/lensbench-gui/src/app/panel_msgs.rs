@@ -220,9 +220,7 @@ impl Core {
                     .get(j)
                     .and_then(|r| lens_data::mc_field(r, col));
                 let (Some((k, i)), Some((field, idx))) = (self.combo_face(&spans, j), field) else {
-                    self.fail(tr(
-                        "Only surfaces of combination elements can be multi-configuration rows",
-                    ));
+                    self.fail(tr("Only surfaces of elements can be changed per state"));
                     return;
                 };
                 let Some(id) = self.d.doc.view().span_ids().get(k).cloned() else {
@@ -242,22 +240,7 @@ impl Core {
                     field: field.to_string(),
                     idx,
                 });
-                // 表の「+ 行」と同じ編集（文書の操作で当てる）
-                let st = &mut self.d.p.states;
-                if !st.pinned.contains(&it) {
-                    st.pinned.push(it.clone());
-                }
-                st.pending.push(crate::state_table::McEdit::AddRow(it));
-                if !self.apply_mc_edits() {
-                    return;
-                }
-                self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
-                if !self.s.auto_build {
-                    {
-                        let p = self.d.doc.project();
-                        self.build_combo(p);
-                    }
-                }
+                self.vary_by_state(it);
             }
             Act::DropOverride { j, col } => {
                 if let Some((k, i)) = self.combo_face(&spans, j) {

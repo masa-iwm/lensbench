@@ -146,8 +146,13 @@ pub(crate) fn state_combo(
     v: &lensbench_docedit::gui_view::GuiView,
 ) -> (egui::Response, Option<FigAct>) {
     let mut act = None;
+    // 状態の表の今の列と同じ色（光束を選んでいる間はふつうの字）
+    let mut shown = RichText::new(v.shown().unwrap_or(tr("Base")));
+    if v.beam.is_none() {
+        shown = shown.color(theme::state(ui.visuals()));
+    }
     let r = egui::ComboBox::from_id_salt(salt)
-        .selected_text(v.shown().unwrap_or(tr("Base")))
+        .selected_text(shown)
         .show_ui(ui, |ui| {
             if ui
                 .selectable_label(v.shown().is_none(), tr("Base"))

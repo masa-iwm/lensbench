@@ -273,22 +273,22 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     table(&mut top, st, pf, c, &v, npar, &mut out);
     if out.cancel {
         st.edit = None;
-        st.active = true;
+        st.active.take_if_free();
     }
     if !out.fx.acts.is_empty() {
-        st.active = true;
+        st.active.take();
     }
     out.acts.append(&mut out.fx.acts);
     if out.fx.detail {
         st.show_settings = true;
     }
     if out.clicked_any {
-        st.active = true;
+        st.active.take();
     } else if ui.input(|i| i.pointer.any_click()) && !ui.ui_contains_pointer() {
-        st.active = false;
+        st.active.release();
     }
     // キー（表をクリックした後。書き換え中は入力欄が使う）
-    if st.active
+    if st.active.held()
         && st.edit.is_none()
         && st.kbd_menu.is_none()
         && ui.memory(|m| m.focused().is_none())

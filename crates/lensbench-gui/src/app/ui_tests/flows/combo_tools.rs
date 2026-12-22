@@ -101,14 +101,14 @@ fn flow_combo_finishes() {
 }
 
 impl Drive {
-    /// マルチコンフィグの表を開いて状態を足す
+    /// 「状態」の表を開いて状態を足す
     pub(super) fn add_state(&mut self) {
-        self.press_role("Multi-Config", egui::accesskit::Role::Tab);
-        self.press("+ Configuration");
+        self.press_role("States", egui::accesskit::Role::Tab);
+        self.press("+ State");
     }
 }
 
-/// 状態: マルチコンフィグの表で足す → 条件の帯で選ぶ → 「Base」に戻す
+/// 状態: 「状態」の表で足す → 条件の帯で選ぶ → 「Base」に戻す
 #[test]
 fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));

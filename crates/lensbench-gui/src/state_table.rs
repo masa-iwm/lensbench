@@ -2,7 +2,7 @@
 //! 系の値（波長・波長の重み・主波長・開口の種類と値・視野の種類・視野・物体距離）、要素の ON/OFF・後の空気・偏心と傾き・
 //! .zmx の取り込みの構成・群の移動・BS の経路、要素の面の値（曲率半径・厚さ・円錐係数・非球面係数・半直径・無視・材料など、
 //! 状態の面の上書き）。状態の列のセルを変えるとその状態の値になり、右クリックの「基本の値に戻す」で
-//! 外れる。行は「+ 行」で足し（面の行は面の表の右クリックからも）、行の名前の右クリックで消す。構成（状態）は列の見出しの
+//! 外れる。行は「+ 行」で足し（面の行は面の表の右クリックと、プロパティの値の横の印 [`mark`] からも）、行の名前の右クリックで消す。構成（状態）は列の見出しの
 //! 右クリックで写して足す・名前を変える・消す
 
 use egui::{RichText, Ui};
@@ -20,6 +20,7 @@ use lensbench_gui_kit::theme;
 mod cells;
 mod edits;
 mod faces;
+pub(crate) mod mark;
 mod pick_ops;
 pub(crate) mod picks;
 mod read;
@@ -52,6 +53,8 @@ pub(crate) struct View {
     pub picked: Option<Pick>,
     /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
     pub pending: Vec<McEdit>,
+    /// 次に描くとき今のセルにして見せる行（プロパティの印・面の表から足した行）
+    pub show: Option<Item>,
 }
 
 /// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
@@ -775,9 +778,9 @@ fn free_state_name(c: &dyn McRead, base: &str) -> String {
         .unwrap_or_default()
 }
 
-/// 「Config N」の形の空いた名前（N は状態の数 + 1）
+/// 「State N」の形の空いた名前（N は状態の数 + 1）
 fn next_config_name(c: &dyn McRead) -> String {
-    let name = format!("Config {}", c.states().len() + 1);
+    let name = format!("State {}", c.states().len() + 1);
     if c.states().contains(&name) {
         free_state_name(c, &name)
     } else {
@@ -947,7 +950,7 @@ fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, view: &mut View, add: &mut dyn
             let mut k = view.add_surf + 1;
             ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
                 .on_hover_text(tr(
-                    "Surfaces are counted within the element from 1, without coordinate breaks. Every configuration starts with its current value",
+                    "Surfaces are counted within the element from 1, without coordinate breaks. Every state starts with its current value",
                 ));
             view.add_surf = k - 1;
         });
@@ -967,6 +970,16 @@ enum HeadAct {
     Remove(String),
 }
 
+/// 「?」の説明
+fn about() -> String {
+    [
+        tr("Each column is a state: a set of values that differ from the base. Each row is a value that some state changes. The colored column is the current state, the one the figure and the analyses show."),
+        tr("The easiest way to add a row is the mark next to a value in the properties. \"+ Row\" adds one from a list."),
+        tr("Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value."),
+    ]
+    .join("\n\n")
+}
+
 /// 状態の表。組合せは読むだけで、変える所は編集（[`View::pending`]）にする。表の欄で値を変えたら true。now は今の系の面の値（面の行の基本の値）、stops は絞りにできる
 /// 要素の面（今の系の要素の面）
 #[allow(clippy::too_many_arguments)]
@@ -980,20 +993,15 @@ pub(crate) fn ui(
     ranges: &[lensbench_project::ranges::Range],
     sel: &Pick,
 ) -> bool {
-    let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
         let states = c.states();
         let from = c.active().filter(|n| states.contains(n));
         let hint = match &from {
-            Some(n) => trf("Add a configuration (state) copied from {}", &[n]),
-            None => tr("Add a configuration (state) with the base values").to_string(),
+            Some(n) => trf("Add a state copied from {}", &[n]),
+            None => tr("Add a state with the base values").to_string(),
         };
-        if ui
-            .button(tr("+ Configuration"))
-            .on_hover_text(hint)
-            .clicked()
-        {
+        if ui.button(tr("+ State")).on_hover_text(hint).clicked() {
             view.pending.push(McEdit::AddState {
                 name: next_config_name(c),
                 after: from.clone(),
@@ -1001,9 +1009,13 @@ pub(crate) fn ui(
             });
         }
         add_row_menu(ui, c, view, now);
-        if !states.is_empty() {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
-        }
+        })
+        .response
+        .on_hover_text(tr("More state table actions"))
+        .accessible_name(tr("More state table actions"));
+        lensbench_gui_kit::widgets::help::mark(ui, tr("About the states"), &about());
         rename_ui(ui, c, view);
         if let Some(e) = &view.rename_err {
             ui.colored_label(ui.visuals().error_fg_color, e);
@@ -1013,17 +1025,10 @@ pub(crate) fn ui(
     if states.is_empty() {
         ui.add_space(8.0);
         ui.label(tr(
-            "No configurations yet. Add one with + Configuration, or add a row (states are the configurations of a combination: system values, element ON/OFF, spacing, decenter and tilt, group shift, surface values, .zmx configuration).",
+            "No states yet. Click the mark next to a value in the properties to change it per state, or add a state with + State.",
         ));
         return changed;
     }
-    ui.label(
-        RichText::new(tr(
-            "Double-click a column header to make it the current configuration; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or pick up another configuration or row. Empty a cell (Delete) to use the base value",
-        ))
-        .small()
-        .color(weak),
-    );
     // 面の行の基本の値を覚える（今の状態が上書きしていないときの今の系の値）
     let cur = c.active().filter(|n| states.contains(n));
     // 行と値は文書から読む
@@ -1052,6 +1057,13 @@ pub(crate) fn ui(
     let cols: Vec<Option<String>> = std::iter::once(None)
         .chain(states.into_iter().map(Some))
         .collect();
+    // 足した行を今の状態の列で見せる
+    if let Some(it) = view.show.take() {
+        if let Some(r) = rows.iter().position(|x| *x == it) {
+            let k = cols.iter().position(|n| *n == cur).unwrap_or(0);
+            view.sheet.go_to(r, k + 1);
+        }
+    }
     let devs = crate::catalog::devices::get(ui);
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {
@@ -1064,6 +1076,7 @@ pub(crate) fn ui(
         surf_no,
         ranges,
         devs: &devs,
+        tint: theme::state(ui.visuals()),
         acts: Default::default(),
         sel,
     };

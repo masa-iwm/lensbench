@@ -50,6 +50,8 @@ pub(super) struct McSheet<'a> {
     pub ranges: &'a [lensbench_project::ranges::Range],
     /// カタログのカメラ・光源の品（型番の行の候補）
     pub devs: &'a crate::catalog::devices::Devices,
+    /// 今の状態の列の色
+    pub tint: egui::Color32,
     pub acts: RefCell<Vec<Act>>,
 }
 
@@ -346,12 +348,16 @@ impl Sheet for McSheet<'_> {
     fn header_tip(&self, col: usize, _cur: Option<usize>) -> String {
         match self.col(col) {
             Some(Some(n)) => trf(
-                "Double-click to make {} the current configuration; right-click to copy, insert, move, rename or delete",
+                "Double-click to make {} the current state; right-click to copy, insert, move, rename or delete",
                 &[n],
             ),
             Some(None) => tr("Double-click to show the base values (no state)").into(),
             None => String::new(),
         }
+    }
+    /// 今の状態の列を、条件の帯の状態と同じ色に
+    fn col_tint(&self, col: usize) -> Option<egui::Color32> {
+        (self.col(col)? == &self.r().active()).then_some(self.tint)
     }
     fn lit(&self, row: usize) -> bool {
         matches!(&self.rows[row], Row::It(it) if it.is_of(self.r(), self.sel))
@@ -562,17 +568,17 @@ impl Sheet for McSheet<'_> {
             };
             item(
                 ui,
-                tr("Copy to a new configuration"),
+                tr("Copy to a new state"),
                 Act::Head(HeadAct::Copy(n.clone())),
             );
             item(
                 ui,
-                tr("Insert a configuration with the base values"),
+                tr("Insert a state with the base values"),
                 Act::Head(HeadAct::NewBase(n.clone())),
             );
             item(
                 ui,
-                tr("Insert a configuration with pickups"),
+                tr("Insert a state with pickups"),
                 Act::Head(HeadAct::WithPicks(n.clone())),
             );
             ui.separator();

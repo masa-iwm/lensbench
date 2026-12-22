@@ -37,6 +37,7 @@ use serde_json::{json, Map, Value};
 use crate::json_view::fmt_num;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::key_turn::KeyTurn;
 
 /// 表の 1 行（1 つの面）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1353,7 +1354,7 @@ pub(crate) struct LensData {
     /// 今のセルがたたんだブロックの行か（右の設定は面でなくブロックの要素の欄を出す）
     pub cur_folded: bool,
     /// キーを表で使う（表をクリックした後）
-    active: bool,
+    active: KeyTurn,
     /// 選んだ面の設定の欄
     pub insp: crate::surf_edit::Inspector,
     /// 「ブロック」の見せ方で開いたブロック

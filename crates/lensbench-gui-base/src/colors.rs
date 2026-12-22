@@ -84,6 +84,11 @@ pub const fn ok(dark: bool) -> Rgba {
     pick(dark, 0x8FD19E, 0x2E7D32)
 }
 
+/// 今の状態（条件の帯の状態、状態の表の今の列、状態ごとに変える値の印）
+pub const fn state(dark: bool) -> Rgba {
+    pick(dark, 0xC4A7FF, 0x6B4BC3)
+}
+
 /// 前の結果より良い（小さい）差
 pub const fn better(dark: bool) -> Rgba {
     ok(dark)

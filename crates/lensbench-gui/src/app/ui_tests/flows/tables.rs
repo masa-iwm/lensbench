@@ -33,7 +33,7 @@ fn flow_lens_data_cell() {
 #[test]
 fn flow_multi_config_cell() {
     let mut d = Drive::new("multi-config", open(P6));
-    d.press_role("Multi-Config", egui::accesskit::Role::Tab);
+    d.press_role("States", egui::accesskit::Role::Tab);
     let before = d.app().c.d.doc.mark_ref();
     d.press_where("row 1 of far", |l| l == "Row 1 far");
     d.type_cell("0.55");
@@ -51,6 +51,189 @@ fn flow_multi_config_cell() {
         "{}",
         d.app().test_state()
     );
+}
+
+/// プロパティの値の横の印: 状態の無い文書で押すと状態が 2 つでき、状態の表のその行の、今の状態のセルが選ばれる。
+/// 打った値は今の状態だけの値。もう一度押しても行も状態も増えない。元に戻すと元の文書
+#[test]
+fn flow_state_mark() {
+    let mut d = Drive::quiet(
+        "state mark",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let id = d.app().c.d.doc.view().ids()[0].clone();
+    let before = d.app().c.d.doc.mark_ref();
+    assert!(before.truth.states.is_empty());
+    let tree = format!("{id} — ");
+    d.press_where("the first element in the tree", move |l| {
+        l.starts_with(&tree)
+    });
+    let air = |l: &str| l.starts_with("Change per state: ") && l.to_lowercase().contains("air");
+    d.press_where("the mark of the gap after the element", air);
+    let names = |d: &Drive| -> Vec<String> {
+        let t = d.app().c.d.doc.truth_ref();
+        t.states.iter().map(|s| s.name.clone()).collect()
+    };
+    assert_eq!(
+        names(&d),
+        ["State 1", "State 2"],
+        "{}",
+        d.app().test_state()
+    );
+    assert!(
+        d.shown("Row 1 ▶ State 2"),
+        "the row is not on the table: {:?}",
+        d.labels()
+    );
+    d.type_cell("7.25");
+    let gap = |d: &Drive, st: Option<&str>| {
+        use crate::state_table::McRead;
+        d.app().c.d.doc.mc_doc().air(&id, st)
+    };
+    assert_eq!(gap(&d, Some("State 2")), Some(7.25));
+    assert_ne!(gap(&d, Some("State 1")), Some(7.25));
+    assert_eq!(gap(&d, Some("State 1")), gap(&d, None));
+    d.press_where("the mark again", air);
+    assert_eq!(names(&d).len(), 2);
+    assert!(!d.shown("Row 2 ▶ State 2"));
+    for _ in 0..4 {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    }
+    assert!(
+        d.app().c.d.doc.truth_ref().states.is_empty(),
+        "{:?}",
+        names(&d)
+    );
+}
+
+/// システムの値の印: 開口の値の印で行が足され、状態の列の値を変えても基本の値は変わらない
+#[test]
+fn flow_state_mark_system() {
+    let mut d = Drive::quiet("state mark, system", open(P6));
+    d.press("Show the system settings");
+    let has = |d: &Drive| {
+        let p = &d.app().c.d.p.states.pinned;
+        p.contains(&crate::state_table::Item::Sys(
+            crate::state_table::SysQ::ApValue,
+        ))
+    };
+    assert!(!has(&d));
+    let n = d.app().c.d.doc.truth_ref().states.len();
+    let marks: Vec<String> = (d.labels().into_iter())
+        .filter(|l| l.starts_with("Change per state: "))
+        .collect();
+    let name = crate::state_table::SysQ::ApValue.label();
+    d.press(&format!("Change per state: {name}"));
+    assert!(has(&d), "{marks:?}");
+    assert_eq!(d.app().c.d.doc.truth_ref().states.len(), n);
+    assert_eq!(d.app().test_state()["status_error"], false);
+}
+
+/// 視野・波長の表、横に並べたレンズデータの表の右クリックから「状態ごとに変える」を選んで打つと、今の状態だけの値に
+/// なる（右クリックした表がキーを受けたまま残って、基本の値を書き換えない）。続けて打っても同じ
+#[test]
+fn flow_state_from_cell_menu_then_type() {
+    let base = |d: &Drive| {
+        let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+        let base = [&v["fields"]["points"], &v["wavelengths"], &v["blocks"]].map(Value::clone);
+        (base, v["states"].to_string())
+    };
+    for (split, cell) in [
+        (false, "Row 2 x [°]"),
+        (true, "Row 2 y [°]"),
+        (false, "Row 1 Wavelengths [µm]"),
+        (true, "Row 1 Wavelengths [µm]"),
+        (true, "Surface 2 Radius"),
+    ] {
+        let mut d = Drive::quiet("state from a cell menu", open("tests/refs/A0/system.zmx"));
+        if split {
+            d.press("Split the tables in two");
+        }
+        if cell.starts_with("Row") {
+            d.press("Show the system settings");
+        }
+        let (was, _) = base(&d);
+        d.right_click(cell);
+        d.press("Change per state");
+        for x in ["0.625", "0.75"] {
+            d.type_cell(x);
+            let (now, states) = base(&d);
+            assert_eq!(now, was, "{cell}: the base changed");
+            assert!(states.contains(x), "{cell}: {x} is not in {states}");
+            assert_eq!(d.app().test_state()["status_error"], false);
+            // Enter は下の行へ移るので戻す
+            d.h.key_press(egui::Key::ArrowUp);
+            d.settle();
+        }
+    }
+}
+
+/// 値を打ちかけたまま別の表のセルを押すと、打ちかけの値は元のセルに確定し、次に打つ値は押したセルに入る
+/// （視野・波長・並べたレンズデータと状態の表の、どの向きでも）
+#[test]
+fn flow_type_after_clicking_another_table() {
+    let cells = [
+        "Row 2 x [°]",
+        "Row 1 Wavelengths [µm]",
+        "Surface 2 Radius",
+        "Row 3 ▶ State 2",
+    ];
+    // 4 つのセルの今の値（視野・波長は今の状態の値。状態の行は視野 3 の y）
+    let vals = |d: &Drive| {
+        let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+        let sys = &v["states"][1]["system"];
+        let pts = &sys["fields"]["points"];
+        let w = sys.get("wavelengths").unwrap_or(&v["wavelengths"]);
+        [
+            pts[1][0].clone(),
+            w[0]["um"].clone(),
+            v["blocks"][0]["source"]["surfaces"][1]["radius"].clone(),
+            pts[2][1].clone(),
+        ]
+    };
+    // 右の列は表の幅で切れているので、見えている左の端を押す
+    let press = |d: &mut Drive, l: &str| {
+        let r = d.find(l, None);
+        d.click_at(r.left_center() + egui::vec2(12.0, 0.0));
+    };
+    for (i, a) in cells.iter().enumerate() {
+        for (k, b) in cells.iter().enumerate().filter(|x| x.0 != i) {
+            // レンズデータの面を選ぶと、プロパティは面の詳細に替わる（視野・波長の表は無い）
+            if i == 2 && k < 2 {
+                continue;
+            }
+            let mut d = Drive::quiet("type in another table", open("tests/refs/A0/system.zmx"));
+            d.press("Split the tables in two");
+            d.press("Show the system settings");
+            // 行は先に全部作る（確定で上に行が増えると、押したセルの番号が変わる）
+            for c in ["Row 1 Wavelengths [µm]", "Row 2 x [°]", "Row 3 y [°]"] {
+                d.right_click(c);
+                d.press("Change per state");
+            }
+            d.type_cell("19");
+            press(&mut d, a);
+            let was = vals(&d);
+            d.h.event(egui::Event::Text("0.61".into()));
+            d.h.run_steps(2);
+            press(&mut d, b);
+            let mid = vals(&d);
+            d.type_cell("0.73");
+            let now = vals(&d);
+            for c in 0..4 {
+                assert_eq!(
+                    was[c] != mid[c],
+                    c == i,
+                    "{a} -> {b}: commit, cell {c}: {mid:?}"
+                );
+                assert_eq!(
+                    mid[c] != now[c],
+                    c == k,
+                    "{a} -> {b}: typed, cell {c}: {now:?}"
+                );
+            }
+        }
+    }
 }
 
 /// 境を引いて変えた列の幅は好みに残り、列を隠して並べ直しても同じ幅。引いていない列は覚えない
@@ -394,7 +577,7 @@ fn flow_multi_config_out_of_range() {
         },
     );
     let _ = std::fs::remove_file(&f);
-    d.press_role("Multi-Config", egui::accesskit::Role::Tab);
+    d.press_role("States", egui::accesskit::Role::Tab);
     d.settle();
     let ranges = d.app().c.d.doc.ranges().to_vec();
     assert_eq!(ranges.len(), 1, "{}", d.app().test_state());

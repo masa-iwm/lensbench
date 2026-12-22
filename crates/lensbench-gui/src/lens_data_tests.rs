@@ -719,7 +719,7 @@ fn sample_rows() -> Vec<Row> {
 fn ui_typing_in_a_cell_then_enter_edits_it() {
     let rows = sample_rows();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -741,7 +741,7 @@ fn ui_paste_and_delete_keys() {
     let rows = sample_rows();
     // 貼り付け: 今のセルから下へ
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -764,7 +764,7 @@ fn ui_paste_and_delete_keys() {
     assert_eq!(edits, [(2, Some(5.0)), (3, Some(6.0))], "{acts:?}");
     // 絞りの面だけを Delete で消すのは断る
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((1, Col::T)),
         ..Default::default()
     };
@@ -811,7 +811,7 @@ fn rows_and_lens() -> (Vec<Row>, Vec<Block>) {
 fn ui_arrow_keys_move_the_cell_and_select_the_block() {
     let rows = sample_rows();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -836,7 +836,7 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
     // ブロックの中の面へ動くと、ブロックを選ぶ
     let (rows, blocks) = rows_and_lens();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((1, Col::T)),
         ..Default::default()
     };
@@ -855,7 +855,7 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
     );
     // ブロックの外の面へ動くと、ブロックの選びを外す
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         sel: Some("L1".into()),
         cur: Some((3, Col::T)),
         ..Default::default()
@@ -879,7 +879,7 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
 fn ui_shift_arrows_select_a_range_and_delete_removes_it_from_the_back() {
     let rows = sample_rows();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -926,7 +926,7 @@ fn ui_insert_key_adds_a_surface_after_and_alt_insert_before() {
     };
     // Insert は前に（OpticStudio と同じ）
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -942,7 +942,7 @@ fn ui_insert_key_adds_a_surface_after_and_alt_insert_before() {
     );
     // Alt+Insert は後に
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -965,7 +965,7 @@ fn ui_insert_key_adds_a_surface_after_and_alt_insert_before() {
 fn ui_escape_cancels_editing_without_an_edit() {
     let rows = sample_rows();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::T)),
         ..Default::default()
     };
@@ -986,7 +986,7 @@ fn ui_locked_block_refuses_typing_but_ctrl_l_unlocks() {
     let (rows, blocks) = rows_and_lens();
     let locked: BTreeSet<String> = ["L1".to_string()].into();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::R)),
         sel: Some("L1".into()),
         ..Default::default()
@@ -1035,7 +1035,7 @@ fn drive_blocks(st: &mut LensData, frames: Vec<Vec<egui::Event>>) -> Vec<Act> {
 fn ui_enter_on_a_folded_block_opens_it_and_ctrl_enter_folds_it_again() {
     // たたんだ L1 の行（鍵は最後の面 3）で Enter → 開く
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((3, Col::R)),
         ..Default::default()
     };
@@ -1054,7 +1054,7 @@ fn ui_enter_on_a_folded_block_opens_it_and_ctrl_enter_folds_it_again() {
 fn ui_block_rows_delete_and_duplicate_the_element() {
     let dup = || key_mod(egui::Key::D, egui::Modifiers::COMMAND);
     let at = |j| LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((j, Col::R)),
         ..Default::default()
     };
@@ -1075,7 +1075,7 @@ fn ui_insert_is_refused_only_inside_a_locked_block() {
     let locked: BTreeSet<String> = ["L1".to_string()].into();
     let after = |j| {
         let mut st = LensData {
-            active: true,
+            active: KeyTurn::taken(),
             cur: Some((j, Col::R)),
             ..Default::default()
         };
@@ -1100,7 +1100,7 @@ fn ui_hidden_columns_are_skipped_but_pasted_by_name() {
     assert!(!cols.contains(&Col::Material) && !cols.contains(&Col::Coating));
     assert!(cols.contains(&Col::R), "曲率半径は隠せない");
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::Material)),
         ..Default::default()
     };
@@ -1159,7 +1159,7 @@ fn ui_content_does_not_set_column_widths() {
     rows[2].asph = vec![0.0; 8];
     let mut pf = LensTable::default();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((1, Col::R)),
         ..Default::default()
     };
@@ -1205,7 +1205,7 @@ fn ui_material_list_selects_the_current_glass_after_the_catalog_arrives() {
     rows[1].material = "N-SK16".into();
     rows[2].material = "F2".into();
     let mut st = LensData {
-        active: true,
+        active: KeyTurn::taken(),
         cur: Some((2, Col::Material)),
         ..Default::default()
     };
@@ -1254,7 +1254,7 @@ fn ui_coating_column_offers_choices_but_keeps_typed_names() {
     let c = [glass("AR_V"), glass("BBAR")];
     let run = |frames: Vec<Vec<egui::Event>>| {
         let mut st = LensData {
-            active: true,
+            active: KeyTurn::taken(),
             cur: Some((1, Col::Coating)),
             ..Default::default()
         };
@@ -1305,7 +1305,7 @@ fn ui_alt_arrows_and_page_keys_nudge_a_number() {
     let rows = sample_rows();
     let t = |frames: Vec<Vec<egui::Event>>| {
         let mut st = LensData {
-            active: true,
+            active: KeyTurn::taken(),
             cur: Some((2, Col::T)),
             ..Default::default()
         };
