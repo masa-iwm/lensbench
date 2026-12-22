@@ -190,6 +190,8 @@ pub struct PartsPrefs {
     pub hide: Vec<String>,
     /// 選んだ品の欄の高さの割合（None は既定、0 は 1 行にたたむ）
     pub split: Option<f32>,
+    /// 左右に並べたときの、選んだ品の欄の幅の割合（None は既定）
+    pub side: Option<f32>,
 }
 
 impl Parts {
@@ -236,6 +238,22 @@ pub struct SplitSizes {
     pub item: f32,
     /// 1 行にたたんだ高さ
     pub line: f32,
+}
+
+/// 左右に並べる幅と、そのとき一覧・選んだ品の欄に残す幅
+pub const SIDE_W: f32 = 640.0;
+const SIDE_LIST: f32 = 340.0;
+const SIDE_ITEM: f32 = 240.0;
+
+/// 幅 w の区画で、一覧を左、選んだ品を右に並べるか（区画を別のウィンドウに出したときなど）
+pub fn beside(w: f32) -> bool {
+    w >= SIDE_W
+}
+
+/// 左右に並べたときの選んだ品の欄の幅。share は覚えた割合、gap は境の太さ
+pub fn side_item(w: f32, gap: f32, share: Option<f32>) -> f32 {
+    let most = (w - gap - SIDE_LIST).max(SIDE_ITEM);
+    (share.unwrap_or(ITEM_SHARE) * w).clamp(SIDE_ITEM, most)
 }
 
 /// 選んだ品の欄の既定の割合
@@ -323,6 +341,16 @@ mod tests {
         assert!(S.split(600.0, Some(0.0)).line);
         let f = S.dragged(600.0, 100.0);
         assert!((S.split(600.0, Some(f)).item - 130.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn wide_area_keeps_both_sides() {
+        assert!(!beside(639.0) && beside(640.0));
+        assert_eq!(side_item(1000.0, 7.0, None), 450.0);
+        // 左へ引ききっても一覧、右へ引ききっても選んだ品が残る
+        assert_eq!(side_item(1000.0, 7.0, Some(1.0)), 653.0);
+        assert_eq!(side_item(1000.0, 7.0, Some(0.0)), 240.0);
+        assert_eq!(side_item(640.0, 7.0, None), 288.0);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::expect::docs;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::gui_view::GuiView;
-use lensbench_docedit::selection::{Pick, Selection};
+use lensbench_docedit::selection::{Pick, Place, Selection};
 use lensbench_docedit::tree::{reach, Act, Section, Tree, TreeView, What};
 use lensbench_project::Project;
 
@@ -69,6 +69,46 @@ fn ports_and_states() {
     assert!(!t.nodes[at(&t, "TEST")].on_path);
     // 無い要素を通る見え方は無い
     assert_eq!(reach(&p, &v, "nowhere"), None);
+}
+
+/// カタログの品を落とす所: 群はその最後の要素の後ろ、経路の外の要素と、経路の上に要素の無い群には落とせない
+#[test]
+fn drop_places() {
+    let mut j = serde_json::to_value(open("P16_twyman_green")).unwrap();
+    fn wrap(j: &mut serde_json::Value) {
+        match j {
+            serde_json::Value::Array(a) => {
+                for b in a {
+                    if b["id"] == "M_REF" {
+                        *b = serde_json::json!({"type": "group", "id": "GR", "blocks": [b.take()]});
+                    } else {
+                        wrap(b);
+                    }
+                }
+            }
+            serde_json::Value::Object(o) => o.values_mut().for_each(wrap),
+            _ => {}
+        }
+    }
+    wrap(&mut j["blocks"]);
+    let p: Project = serde_json::from_value(j).unwrap();
+    let place = |state: &str, name: &str| {
+        let mut v = GuiView::default();
+        v.set_state(Some(state.into()));
+        let t = tree(&p, &v);
+        let dv = DocView::build(&p, v.shown(), &v);
+        let id = |k: usize| dv.ids()[k].clone();
+        match t.nodes[at(&t, name)].drop_place(&dv, &p) {
+            Some(Place::After(k)) => format!("after {}", id(k)),
+            o => format!("{o:?}"),
+        }
+    };
+    assert_eq!(place("test arm", "TEST"), "after TEST");
+    assert_eq!(place("test arm", "M_REF"), "None");
+    assert_eq!(place("test arm", "GR"), "None");
+    assert_eq!(place("reference arm", "GR"), "after M_REF");
+    assert_eq!(place("test arm", "System"), "Some(End)");
+    assert_eq!(place("test arm", "Elements"), "Some(Front)");
 }
 
 /// 光束のある系では、経路の外の要素は通る光束を選ぶ（状態が無い系でも届く）

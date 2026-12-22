@@ -1,7 +1,6 @@
 //! 1 フレームの画面の段（[`App::update`] から分けた）: 入力、窓の題と枠、パネル、小窓
 
 use super::*;
-use lensbench_docedit::elem::prelude::*;
 
 impl App {
     /// 窓に落としたファイルとキーを操作にして当てる
@@ -119,7 +118,7 @@ impl App {
         self.drag_out(ctx, dragging);
         // カタログの行を引きずっている間は、ポインタの横に名前を出す
         if let (Some(p), Some(q)) = (
-            egui::DragAndDrop::payload::<combo::DropPick>(ctx),
+            egui::DragAndDrop::payload::<combo::DropPart>(ctx),
             ctx.pointer_latest_pos(),
         ) {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -129,7 +128,7 @@ impl App {
                 .interactable(false)
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(trf("{} → layout", &[&p.0.label()]));
+                        ui.label(format!("{} {}", p.0.vendor, p.0.part));
                     });
                 });
         }

@@ -680,6 +680,35 @@ fn glass_panel_shows_the_wanted_glass_after_loading() {
     assert!(h.query_by_label("SCHOTT G35").is_some());
 }
 
+/// 幅があれば一覧を左、選んだ品を右に並べる。境はドラッグで動き、両側が残る
+#[test]
+fn wide_panel_puts_the_item_beside_the_list() {
+    let _g = serial();
+    let mut b = many(40);
+    b.parts.sel = Some(0);
+    let mut h = harness_size(b, (1, 1), egui::vec2(900.0, 300.0));
+    let at = |h: &Harness<'static, St>| {
+        let r = h.get_by_label("Acme P-01").accesskit_node();
+        let (row, add) = (r.bounding_box().unwrap(), rect(h, "➕ Add"));
+        assert!(
+            add.left() > row.x0 as f32 + 300.0 && add.top() < 200.0,
+            "{add:?}"
+        );
+        assert!(rows_seen(h, 300.0) >= 6);
+        add.left()
+    };
+    let x0 = at(&h);
+    let y = 150.0;
+    h.drag_at(egui::pos2(x0 - 4.0, y));
+    h.run_steps(1);
+    h.hover_at(egui::pos2(880.0, y));
+    h.run_steps(1);
+    h.drop_at(egui::pos2(880.0, y));
+    h.run_steps(3);
+    let x1 = at(&h);
+    assert!(x1 > x0 + 100.0 && x1 < 680.0, "{x0} {x1}");
+}
+
 /// 低い表の区画でも一覧の行と「使う」が見え、選んだガラスを欄へ返す（今と同じガラスは押せない）
 #[test]
 fn glass_panel_gives_the_picked_glass() {

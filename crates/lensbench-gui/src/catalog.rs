@@ -525,6 +525,8 @@ pub(crate) struct ListCache {
     lens_idx: Option<LensIdx>,
     /// 選んだ行と対応する品（素子なら入る機構部品、機構部品なら入る素子。行の番号）
     lens_fit: Option<(ListKey, usize, Arc<[usize]>)>,
+    /// 選んだ要素のカタログの品（メーカー、型番）の径（毎フレーム一覧を探さない）
+    part_d: Option<(ListKey, String, String, Option<f64>)>,
     glass_meta: Option<(ListKey, Arc<[String]>)>,
     glass_idx: Option<(ListKey, GlassFilter, Arc<[usize]>)>,
     /// 選んだ行の写し（毎フレーム LensRow を複製しない）
@@ -850,6 +852,23 @@ impl Browser {
 
     fn glass_key(&self) -> ListKey {
         (self.cache.glass_gen, self.glasses.len())
+    }
+
+    /// 文書で選んでいる要素の id と径（径が分からない・無い要素は None）
+    fn picked_element(&mut self, doc: &ComboDoc) -> Option<(String, f64)> {
+        let id = doc.view().ids().get(doc.picked?)?.clone();
+        let (key, lenses, cache) = (self.lens_key(), &self.lenses, &mut self.cache.part_d);
+        let d = mech_rows::element_diameter(doc.truth_ref(), &id, |v, p| {
+            let hit = (cache.as_ref()).is_some_and(|c| c.0 == key && c.1 == v && c.2 == p);
+            if !hit {
+                let d = (lenses.iter())
+                    .find(|l| l.vendor == v && l.part == p && l.kind != RowKind::Mech)
+                    .map(|l| l.diameter);
+                *cache = Some((key, v.to_string(), p.to_string(), d));
+            }
+            cache.as_ref()?.3
+        })?;
+        (!id.is_empty()).then_some((id, d))
     }
 
     /// メーカーと、一覧にある品の種類（選択肢）

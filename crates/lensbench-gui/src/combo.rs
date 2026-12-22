@@ -3,6 +3,7 @@
 //! 図は serve の `layout`（断面の図形・面の頂点・玉の範囲）で描き、要素のブロックの id（= 玉・群の名前）で
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
+use crate::catalog::{LensRow, RowKind};
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
@@ -107,6 +108,8 @@ pub(crate) struct View {
     pub picked: bool,
     /// キーで頼んだ編集（呼ぶ側が文書の操作で当てる、`Core::apply_fig`）
     pub edits: Vec<FigAct>,
+    /// 経路の k 番目の要素に落とした機構部品（カタログの行）
+    pub mech_drop: Option<(usize, LensRow)>,
 }
 
 /// 図・キーの編集
@@ -140,8 +143,15 @@ struct Drag0 {
     last: (f64, f64),
 }
 
-/// カタログの行をレイアウト図へドラッグするときの荷物（要素、後の空気の初めの値、足したらロックするか）
-pub(crate) struct DropPick(pub Block, pub f64, pub bool);
+/// カタログの行を図・木・面の表へドラッグするときの荷物（カタログの行）
+pub(crate) struct DropPart(pub LensRow);
+
+impl DropPart {
+    /// 要素の並びに入る品なら、要素・後の空気の初めの値・足したらロックするか（機構部品は None）
+    pub(crate) fn block(&self) -> Option<(Block, f64, bool)> {
+        (self.0.kind != RowKind::Mech).then(|| crate::catalog::pick_from(&self.0))
+    }
+}
 
 impl View {
     /// 要素 k の図の上の真ん中（試験の筋書きがポインタで押す）
@@ -516,9 +526,10 @@ pub(crate) fn ui(
                 "Add elements to see the layout here (light travels left to right).",
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
-        if let Some(p) = r.dnd_release_payload::<DropPick>() {
-            view.insert_at(0, p.0.clone(), p.1, p.2);
-        } else if r.dnd_hover_payload::<DropPick>().is_some() {
+        if let Some((p, air, lock)) = (r.dnd_release_payload::<DropPart>()).and_then(|p| p.block())
+        {
+            view.insert_at(0, p, air, lock);
+        } else if (r.dnd_hover_payload::<DropPart>()).is_some_and(|p| p.0.kind != RowKind::Mech) {
             ui.painter().rect_stroke(
                 r.rect,
                 4.0,
@@ -578,13 +589,23 @@ pub(crate) fn ui(
     // カタログの行を落とす: 一番近い要素の前か後ろへ差し込む
     // 別のウィジェット（カタログの行）をドラッグ中は hover_pos が無いので、ポインタの位置を直に見る
     if let Some(q) = ui.ctx().pointer_latest_pos().filter(|q| rect.contains(*q)) {
-        if resp.dnd_hover_payload::<DropPick>().is_some() {
-            let at = drop_index(view, q, w.len());
-            drop_marker(ui, rect, view, at, accent);
+        if let Some(p) = resp.dnd_hover_payload::<DropPart>() {
+            if p.0.kind != RowKind::Mech {
+                let at = drop_index(view, q, w.len());
+                drop_marker(ui, rect, view, at, accent);
+            } else if let Some((_, m)) = nearest(view, q) {
+                // 機構部品は要素の間でなく、一番近い要素に置く
+                let c = ui.painter_at(rect);
+                c.circle_stroke(m, 16.0, Stroke::new(2.5_f32, accent));
+            }
         }
-        if let Some(p) = resp.dnd_release_payload::<DropPick>() {
-            let at = drop_index(view, q, w.len());
-            view.insert_at(at, p.0.clone(), p.1, p.2);
+        if let Some(p) = resp.dnd_release_payload::<DropPart>() {
+            if let Some((b, air, lock)) = p.block() {
+                let at = drop_index(view, q, w.len());
+                view.insert_at(at, b, air, lock);
+            } else if let Some((k, _)) = nearest(view, q) {
+                view.mech_drop = Some((k, p.0.clone()));
+            }
         }
     }
     act
@@ -675,13 +696,7 @@ pub(crate) fn view_only(ui: &mut Ui, d: &LayoutData, h: f32, accent: Color32) {
 
 /// 落とす位置 q から差し込む番号: 一番近い要素の真ん中より光軸の先なら後ろ、手前なら前
 fn drop_index(view: &View, q: Pos2, n: usize) -> usize {
-    let near = view
-        .mids
-        .iter()
-        .enumerate()
-        .filter_map(|(k, m)| m.map(|m| (k, m)))
-        .min_by(|a, b| (a.1 - q).length().total_cmp(&(b.1 - q).length()));
-    match near {
+    match nearest(view, q) {
         Some((k, m)) => {
             let (u, _) = view.along(k, q - m);
             if u >= 0.0 {
@@ -693,6 +708,13 @@ fn drop_index(view: &View, q: Pos2, n: usize) -> usize {
         None => n,
     }
     .min(n)
+}
+
+/// 点 q に一番近い要素と、その真ん中
+fn nearest(view: &View, q: Pos2) -> Option<(usize, Pos2)> {
+    (view.mids.iter().enumerate())
+        .filter_map(|(k, m)| m.map(|m| (k, m)))
+        .min_by(|a, b| (a.1 - q).length().total_cmp(&(b.1 - q).length()))
 }
 
 /// 差し込む位置の印（前後の要素の真ん中の間の縦線）

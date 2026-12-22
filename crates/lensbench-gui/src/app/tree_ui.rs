@@ -5,7 +5,7 @@
 use super::*;
 use crate::combo::FigAct;
 use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
-use lensbench_docedit::selection::Pick;
+use lensbench_docedit::selection::{Pick, Place};
 use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
 
 /// 行の高さ
@@ -75,6 +75,10 @@ impl Core {
         let menu_id = id.with("menu");
         let fresh = focus.has_focus() && lensbench_gui_kit::widgets::menu::menu_key(ui);
         let mut menu_at = None;
+        // カタログの行を引きずっている間は、ポインタの下の行に足す所の印を出す
+        let part = egui::DragAndDrop::payload::<crate::combo::DropPart>(ui.ctx());
+        let mut drop = None;
+        let mut on_row = false;
         egui::ScrollArea::vertical()
             .id_salt("structure-tree-scroll")
             .auto_shrink([false, false])
@@ -108,6 +112,16 @@ impl Core {
                     if fresh && cur == Some(k) {
                         menu_at = Some(r.rect.left_bottom() + egui::vec2(24.0, 0.0));
                     }
+                    if let Some(part) = part.as_ref().filter(|_| ui.rect_contains_pointer(row(i))) {
+                        on_row = true;
+                        let v = self.d.doc.view();
+                        drop = tree.nodes[k].drop_place(&v, self.d.doc.truth_ref());
+                        if let Some(at) = drop {
+                            // 並びに入る品は行の下の線、機構部品・並びの最後は行の枠
+                            let line = part.0.kind != catalog::RowKind::Mech && at != Place::End;
+                            drop_mark(ui, row(i), line);
+                        }
+                    }
                     if focus.has_focus() && cur == Some(k) {
                         ui.painter().rect_stroke(
                             row(i).shrink(1.0),
@@ -137,6 +151,17 @@ impl Core {
         }
         for a in todo {
             self.tree_do(&tree, a);
+        }
+        if let Some(part) = part {
+            // 行の下の空いた所は並びの最後
+            if !on_row && ui.rect_contains_pointer(rect) {
+                drop = Some(Place::End);
+                drop_mark(ui, rect, false);
+            }
+            if let Some(at) = drop.filter(|_| ui.input(|i| i.pointer.any_released())) {
+                egui::DragAndDrop::clear_payload(ui.ctx());
+                self.add_part(at, &part.0);
+            }
         }
     }
 
@@ -477,6 +502,17 @@ impl Core {
                 &[&id],
             )),
         }
+    }
+}
+
+/// カタログの行を落とす所の印: 行の下の線か、行の枠
+fn drop_mark(ui: &Ui, r: egui::Rect, line: bool) {
+    let s = egui::Stroke::new(2.5_f32, ui.visuals().selection.stroke.color);
+    if line {
+        ui.painter().hline(r.x_range(), r.bottom() - 1.0, s);
+    } else {
+        let kind = egui::StrokeKind::Inside;
+        ui.painter().rect_stroke(r.shrink(1.0), 3.0, s, kind);
     }
 }
 

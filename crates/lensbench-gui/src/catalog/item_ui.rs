@@ -1,8 +1,8 @@
 //! 部品のパネル: 探す（検索・種類の札・絞り込み）、一覧、選んだ品の 3 段。catalog.rs から分けた
 
-use super::filter::{filter_popup, kind_chips};
+use super::filter::{filter_popup, fits_chip, kind_chips};
 use super::*;
-use lensbench_gui_base::parts::{Split, SplitSizes};
+use lensbench_gui_base::parts::{self, Split, SplitSizes};
 use lensbench_gui_kit::widgets::menu;
 
 /// 高さの決まり: 一覧に見出しと 3 行、選んだ品の欄は名前・ボタン・断面が見える分
@@ -12,6 +12,17 @@ const SIZES: SplitSizes = SplitSizes {
     item: 150.0,
     line: 28.0,
 };
+
+/// 選んだ品の欄の様子
+#[derive(Clone, Copy, PartialEq)]
+enum Fold {
+    /// 1 行（押すと開く）
+    Line,
+    /// 開いている（押すとたたむ）
+    Open,
+    /// 一覧の横にあり、たたまない
+    Never,
+}
 
 /// 断面の高さ
 const FIGURE_H: f32 = 120.0;
@@ -24,7 +35,7 @@ impl Browser {
         n_glass_dirs: usize,
         n_lens_dirs: usize,
     ) -> Option<Action> {
-        let mut act = self.find_ui(ui, (n_glass_dirs, n_lens_dirs));
+        let mut act = self.find_ui(ui, doc, (n_glass_dirs, n_lens_dirs));
         if !self.lenses_pending && n_lens_dirs == 0 && self.lenses.is_empty() {
             ui.label(tr("No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, the file name the part number) or of lensbench catalogs."));
             if ui.button(tr("Catalog folders…")).clicked() {
@@ -34,10 +45,22 @@ impl Browser {
         let idx = self.lens_idx();
         let rect = ui.available_rect_before_wrap();
         ui.allocate_rect(rect, Sense::hover());
-        let s = self.boundary(ui, rect);
-        let part = |ui: &mut Ui, y0: f32, h: f32, salt: &str| {
-            let r =
-                egui::Rect::from_min_size(egui::pos2(rect.left(), y0), egui::vec2(rect.width(), h));
+        let (list, item, fold) = if parts::beside(rect.width()) {
+            let (l, r) = self.side_boundary(ui, rect);
+            (l, r, Fold::Never)
+        } else {
+            let s = self.boundary(ui, rect);
+            let at = |y0: f32, h: f32| {
+                egui::Rect::from_min_size(egui::pos2(rect.left(), y0), egui::vec2(rect.width(), h))
+            };
+            let below = rect.top() + s.list + SIZES.gap;
+            (
+                at(rect.top(), s.list),
+                at(below, s.item),
+                if s.line { Fold::Line } else { Fold::Open },
+            )
+        };
+        let part = |ui: &mut Ui, r: egui::Rect, salt: &str| {
             let mut c = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt(salt)
@@ -47,15 +70,40 @@ impl Browser {
             c.set_clip_rect(r.intersect(ui.clip_rect()));
             c
         };
-        let mut list = part(ui, rect.top(), s.list, "parts_list");
+        let mut list = part(ui, list, "parts_list");
         // 表の文字を選べないようにする（行のクリック・ダブルクリックを文字が奪わない）
         list.style_mut().interaction.selectable_labels = false;
         self.lens_table(&mut list, doc, &idx);
-        let mut item = part(ui, rect.top() + s.list + SIZES.gap, s.item, "parts_item");
-        if self.item_ui(&mut item, doc, s) {
+        let mut item = part(ui, item, "parts_item");
+        if self.item_ui(&mut item, doc, fold) {
             self.parts.toggle_item(&SIZES, rect.height());
         }
         act.or(self.pending.take())
+    }
+
+    /// 幅があるときの一覧（左）と選んだ品（右）の場所。境はドラッグで動かし、ダブルクリックで既定に戻す
+    fn side_boundary(&mut self, ui: &Ui, rect: egui::Rect) -> (egui::Rect, egui::Rect) {
+        let (w, gap) = (rect.width(), SIZES.gap);
+        let share = &mut self.parts.prefs.side;
+        let split = |share: Option<f32>| {
+            let x = rect.right() - parts::side_item(w, gap, share);
+            (
+                rect.with_max_x(x - gap),
+                rect.with_min_x(x - gap).with_max_x(x),
+                rect.with_min_x(x),
+            )
+        };
+        let id = ui.scope_id().with("parts_side");
+        let r = crate::split::handle(ui, id, split(*share).1, true);
+        if let Some(p) = r.interact_pointer_pos().filter(|_| r.dragged()) {
+            let x = rect.right() - p.x - 0.5 * gap;
+            *share = Some(parts::side_item(w, gap, Some(x / w)) / w);
+        }
+        if r.double_clicked() {
+            *share = None;
+        }
+        let (l, _, r) = split(*share);
+        (l, r)
     }
 
     /// 一覧と選んだ品の境。ドラッグで動かし、ダブルクリックで既定に戻す（低くて開けないときは線だけ）
@@ -85,8 +133,9 @@ impl Browser {
     }
 
     /// 探す: 検索の 1 行、種類の札の 1 行（件数と「…」つき）、効いている条件の札
-    fn find_ui(&mut self, ui: &mut Ui, dirs: (usize, usize)) -> Option<Action> {
+    fn find_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, dirs: (usize, usize)) -> Option<Action> {
         let mut act = None;
+        let picked = self.picked_element(doc);
         let (vendors, kinds) = self.lens_meta();
         let total = self.lenses.len();
         let n = (!self.lenses_pending).then(|| self.lens_idx().len());
@@ -133,7 +182,12 @@ impl Browser {
                 let left = egui::Layout::left_to_right(egui::Align::Center);
                 ui.with_layout(left, |ui| {
                     let q = &mut self.parts.filter;
-                    line_scroll(ui, "parts_kinds", |ui| kind_chips(ui, q, &kinds));
+                    line_scroll(ui, "parts_kinds", |ui| {
+                        if let Some((id, d)) = picked.as_ref().filter(|_| kinds.has_mech) {
+                            fits_chip(ui, q, id, *d);
+                        }
+                        kind_chips(ui, q, &kinds)
+                    });
                 });
             });
         });
@@ -161,7 +215,7 @@ impl Browser {
     }
 
     /// 選んだ品: 名前と「足す」は送らずに見え、断面・仕様・合う部品はその下を縦に送る。名前を押すと開く・たたむ（true）
-    fn item_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, s: Split) -> bool {
+    fn item_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, fold: Fold) -> bool {
         let Some(r) = self.lens_picked() else {
             ui.weak(tr(
                 "Click a row to select it, double-click to add it to the system",
@@ -172,7 +226,11 @@ impl Browser {
         };
         let name = format!("{} {}", r.vendor, r.part);
         let title = |ui: &mut Ui| {
-            let (mark, does) = if s.line {
+            if fold == Fold::Never {
+                ui.add(egui::Label::new(RichText::new(&name).strong()).truncate());
+                return false;
+            }
+            let (mark, does) = if fold == Fold::Line {
                 ("⏵", trf("Show the details of {}", &[&name]))
             } else {
                 ("⏷", trf("Hide the details of {}", &[&name]))
@@ -183,7 +241,7 @@ impl Browser {
                 .accessible_name(&does)
                 .clicked()
         };
-        if s.line {
+        if fold == Fold::Line {
             return ui
                 .horizontal(|ui| {
                     self.add_button(ui, doc, &r);

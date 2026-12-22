@@ -13,7 +13,7 @@ use crate::doc_view::DocView;
 use crate::elem::MechExt;
 use crate::gui_view::GuiView;
 use crate::i18n::tr;
-use crate::selection::{Pick, Selection};
+use crate::selection::{Pick, Place, Selection};
 
 /// 木の見出し
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +128,25 @@ impl Node {
             What::Mech(n) => Act::Mech(n.clone()),
             _ => return None,
         })
+    }
+
+    /// カタログの品をこの行に落としたときに足す所（v・p は今の経路の並びと文書）。要素・群はその後ろ、先頭の絞りと
+    /// 要素の見出しは最初の要素の前、システムは並びの最後。落とせない行（経路の外の要素、経路の上に要素の無い群
+    /// など）は None
+    pub fn drop_place(&self, v: &DocView, p: &Project) -> Option<Place> {
+        match (&self.what, self.act()) {
+            (What::System, _) => Some(Place::End),
+            (What::Section(Section::Elements), _) => Some(Place::Front),
+            (What::Element(_) | What::Group(_) | What::Lead, Some(Act::Pick(pick)))
+                if self.on_path =>
+            {
+                let mut s = Selection::default();
+                s.set_pick(pick);
+                // 最後になるのは、その物が経路の上に見つからないとき（別の腕の最後に入れない）
+                Some(s.place(v, p)).filter(|&at| at != Place::End)
+            }
+            _ => None,
+        }
     }
 
     /// 文書の選択 s がこの行の物を指しているか

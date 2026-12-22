@@ -277,15 +277,23 @@ pub(crate) fn held_diameter(
     m: &MechPlacement,
     lenses: &[LensRow],
 ) -> Option<f64> {
+    element_diameter(p, m.holds.first()?, |vendor, part| {
+        (lenses.iter())
+            .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)
+            .map(|l| l.diameter)
+    })
+}
+
+/// 文書 p の要素 id の径（[`held_diameter`] と同じ決まり）。look はカタログの品（メーカー、型番）の一覧の径
+pub(crate) fn element_diameter(
+    p: &lensbench_project::Project,
+    id: &str,
+    look: impl FnOnce(&str, &str) -> Option<f64>,
+) -> Option<f64> {
     use lensbench_docedit::block_read::BlockRead;
-    let b = lensbench_docedit::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
+    let b = lensbench_docedit::doc_edit::find_block(&p.blocks, id)?;
     let d = match lensbench_docedit::row_view::part(b) {
-        Some((vendor, part)) => {
-            lenses
-                .iter()
-                .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)?
-                .diameter
-        }
+        Some((vendor, part)) => look(&vendor, &part)?,
         // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
         None => 2.0 * b.drawn_semi(),
     };

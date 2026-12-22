@@ -212,7 +212,6 @@ A locked element keeps its contents (surfaces, glass, flip); position and the ai
 Press "▶ Build system" to see the layout	「▶ システムを作る」でレイアウト図が出ます
 Click to copy the version	クリックでバージョンをコピー
 Mirror: R = {} mm, f = {} mm, diameter {} mm	ミラー: R = {} mm、f = {} mm、径 {} mm
-{} → layout	{} をレイアウト図へ
 New	新規
 New (Ctrl+N)	新規（Ctrl+N）
 New (clear the combination)	新規（組合せを空にする）
@@ -2964,6 +2963,8 @@ Search the glass catalog… (opens the glass list and map)	カタログで探す
 The glass field to fill is no longer in the settings	入れ先のガラスの欄が、設定にもうありません
 Use for {}	{} に使う
 Use for the medium after {}	{} の後ろの媒質に使う
+Fits {}	{} に合う
+Show only the mechanical parts that hold {} (diameter {} mm)	{}（径 {} mm）が入る機構部品だけを一覧に出す
 Show the details of {}	{} の詳細を開く
 Hide the details of {}	{} の詳細をたたむ
 Non-sequential trace settings	非順次の追跡の設定

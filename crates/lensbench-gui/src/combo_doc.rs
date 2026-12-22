@@ -560,7 +560,7 @@ impl ComboDoc {
     }
 
     /// [`ComboDoc::add_row`] の、足す所を place とした形
-    fn add_row_at(&self, place: Place, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
+    pub(crate) fn add_row_at(&self, place: Place, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
         // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く。無ければ最初の要素）
         if r.kind == RowKind::Mech {
             let ids = self.view().ids();

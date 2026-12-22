@@ -595,7 +595,8 @@ pub(super) fn row_end(
     let blk = v.child_of(j).filter(|&i| Some(i) != v.scope);
     // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
     if j + 1 < c.rows.len()
-        && egui::DragAndDrop::has_payload_of_type::<crate::combo::DropPick>(&rr.ctx)
+        && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)
+            .is_some_and(|p| p.0.kind != crate::catalog::RowKind::Mech)
         && rr
             .ctx
             .pointer_hover_pos()
@@ -612,12 +613,13 @@ pub(super) fn row_end(
                 egui::Stroke::new(2.5_f32, drop_color),
             );
         if rr.ctx.input(|i| i.pointer.any_released()) {
-            if let Some(p) = egui::DragAndDrop::take_payload::<crate::combo::DropPick>(&rr.ctx) {
+            let p = egui::DragAndDrop::take_payload::<crate::combo::DropPart>(&rr.ctx);
+            if let Some((pick, air, lock)) = p.and_then(|p| p.block()) {
                 out.acts.push(Act::DropPick {
                     after: j,
-                    pick: Box::new(p.0.clone()),
-                    air: p.1,
-                    lock: p.2,
+                    pick: Box::new(pick),
+                    air,
+                    lock,
                 });
             }
         }

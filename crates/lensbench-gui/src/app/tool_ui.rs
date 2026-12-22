@@ -366,6 +366,9 @@ impl Core {
         if let Some(ch) = elem {
             self.apply_elem(ch);
         }
+        if let Some((k, r)) = self.d.p.combo_view.mech_drop.take() {
+            self.add_part(lensbench_docedit::selection::Place::After(k), &r);
+        }
         for a in std::mem::take(&mut self.d.p.combo_view.edits) {
             self.apply_fig(a);
         }
@@ -453,6 +456,16 @@ impl Core {
         if let Err(e) = e {
             self.fail(format!("{}: {e}", tr("The change could not be applied")));
         }
+    }
+
+    /// 図・木に落としたカタログの行 r を、所 at に足す
+    pub(super) fn add_part(
+        &mut self,
+        at: lensbench_docedit::selection::Place,
+        r: &crate::catalog::LensRow,
+    ) {
+        let e = self.d.doc.add_row_at(at, r, &self.browser.lenses);
+        self.apply_cat(e);
     }
 
     /// カタログのパネルの編集を当てる（[`crate::combo_doc::ComboDoc::cat_ops`] の操作を 1 回で、元に戻すの段も 1 つ）。

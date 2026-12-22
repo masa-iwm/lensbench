@@ -115,11 +115,9 @@ impl Browser {
                         if resp.double_clicked() {
                             add = Some(i);
                         }
-                        // レイアウト図へドラッグして差し込む
-                        // 機構部品は要素でないので図・表へは落とさない（ダブルクリック・「組合せに足す」で機構部品に足す）
-                        if resp.drag_started() && r.placeable() && r.kind != RowKind::Mech {
-                            let (p, air, lock) = pick_from(r);
-                            let drop = crate::combo::DropPick(p, air, lock);
+                        // 図・木・面の表へドラッグして足す
+                        if resp.drag_started() && r.placeable() {
+                            let drop = crate::combo::DropPart(r.clone());
                             egui::DragAndDrop::set_payload(&resp.ctx, drop);
                             clicked = Some(i);
                         }

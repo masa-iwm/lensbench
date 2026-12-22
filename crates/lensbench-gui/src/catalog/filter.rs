@@ -163,6 +163,32 @@ pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f
     }
 }
 
+/// 文書で選んでいる要素 id（径 d）に合う機構部品だけを出す札。もう一度押すと外す
+pub(super) fn fits_chip(ui: &mut Ui, q: &mut LensFilter, id: &str, d: f64) {
+    let want = FitFilter {
+        mode: FitMode::MechFor,
+        d,
+        max: 0.0,
+        label: id.to_string(),
+    };
+    let on = q.fit.as_ref() == Some(&want);
+    let r = ui
+        .selectable_label(on, trf("Fits {}", &[&id]))
+        .on_hover_text(trf(
+            "Show only the mechanical parts that hold {} (diameter {} mm)",
+            &[&id, &fmt_num(d)],
+        ));
+    if r.gained_focus() {
+        r.scroll_to_me(None);
+    }
+    if r.clicked() {
+        q.fit = (!on).then_some(want);
+        // 種類の絞りが残っていると、合う部品が隠れる
+        q.category = None;
+        q.kind_group = None;
+    }
+}
+
 /// 種類の札（すべて・光学素子・その種類・機構部品・その種類）。一覧にある種類だけ
 pub(super) fn kind_chips(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
     let mut chip = |ui: &mut Ui, cat: Option<&str>, group: Option<bool>, label: &str| {

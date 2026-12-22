@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::settings_ui::Shown;
+use lensbench_docedit::elem::MechExt;
 use lensbench_docedit::selection::Pick;
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
@@ -446,4 +447,81 @@ fn flow_glass_panel_leaves_the_air_after_a_catalog_lens() {
     d.double_click_at(p);
     assert_ne!(blocks(&d), was);
     assert!(blocks(&d).to_string().contains(r#""medium":"N-LAK9""#));
+}
+
+/// カタログの行を木・図へ引きずって足す: 要素の行 → その後ろ、「要素」の見出し → 一番前、機構部品は落とした要素に置く。
+/// 選んだ要素に合う部品の札、Enter で足す
+#[test]
+fn flow_drag_parts_to_the_tree_and_figure() {
+    let mut args = open(P19);
+    args.lens_dirs = ["LB", "LBP"]
+        .map(|v| root().join("examples/lenses").join(v).display().to_string())
+        .to_vec();
+    let mut d = Drive::quiet("drag parts", args);
+    let ids0 = d.ids();
+    assert_eq!(ids0, ["stop", "L1"]);
+    let part = |d: &mut Drive, name: &str| {
+        let r = d.find(&format!("LB {name}"), Some(egui::accesskit::Role::Row));
+        egui::pos2(r.left() + 30.0, r.center().y)
+    };
+    let undo = |d: &mut Drive| {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    };
+    d.type_into("Part, vendor, glass", 0, "BCX-50");
+    let from = part(&mut d, "BCX-50");
+    for (row, at) in [("stop", 1), ("Elements", 0), ("System", 2)] {
+        let to = d.tree_row(row).center();
+        d.drag(from, to);
+        assert_eq!(
+            d.ids().iter().position(|x| x == "BCX-50"),
+            Some(at),
+            "{row}"
+        );
+        undo(&mut d);
+        if at == 2 {
+            // 最後に足したときは、像面を近軸の焦点へ動かすのが別の 1 段
+            undo(&mut d);
+        }
+        assert_eq!(d.ids(), ids0, "{row}");
+    }
+    // 機構部品の行には落とせない
+    let to = d.tree_row("tube").center();
+    d.drag(from, to);
+    assert_eq!(d.ids(), ids0);
+
+    // 選んだ要素に合う部品だけを出し、木と図へ引きずって置く
+    d.press_row("L1");
+    d.type_into("Part, vendor, glass", 0, " ");
+    d.press("Fits L1");
+    assert!(!d.shown("LB BCX-50"));
+    let n0 = d.app().c.d.doc.truth_ref().mechanics.len();
+    let from = part(&mut d, "TUBE-25-30");
+    let to = d.tree_row("stop").center();
+    d.drag(from, to);
+    let last = |d: &Drive| {
+        d.app()
+            .c
+            .d
+            .doc
+            .truth_ref()
+            .mechanics
+            .last()
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n0 + 1);
+    assert_eq!(last(&d).at(), "stop");
+    undo(&mut d);
+    let from = part(&mut d, "TUBE-25-30");
+    let to = d.app().c.d.p.combo_view.mid(1).expect("L1 in the figure");
+    d.drag(from, to);
+    assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n0 + 1);
+    assert_eq!(last(&d).at(), "L1");
+    undo(&mut d);
+    // Enter で、選んだ行を足す
+    let at = part(&mut d, "TUBE-25-30");
+    d.click_at(at);
+    d.key(egui::Key::Enter);
+    assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n0 + 1);
 }
