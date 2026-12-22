@@ -86,6 +86,8 @@ impl DocPanels {
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 serde_json::to_value(self.ana.cfg(kind)?).ok()
             }
+            // 設定は文書でなくアプリの設定に持つ
+            RunKind::Script => None,
         }
     }
 
@@ -98,6 +100,7 @@ impl DocPanels {
             RunKind::Zoom => self.zoom.set_copy(v),
             RunKind::Thermal => self.thermal.set_copy(v),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.ana.set_copy(kind, v),
+            RunKind::Script => {}
         }
     }
 

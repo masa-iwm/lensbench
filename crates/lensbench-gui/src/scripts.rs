@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// スクリプトのパネルの好み（[`crate::app::Settings`] に持つ）
+/// スクリプトの設定（[`crate::app::Settings`] に持つ）
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct ScriptSet {
@@ -21,6 +21,20 @@ pub(crate) struct ScriptSet {
     pub script: String,
     /// スクリプトに渡す引数（空白で区切る。空白を含む引数は "…" で囲む）
     pub args: String,
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+impl ScriptSet {
+    /// フォルダー（前後の空白と引用符を外す）
+    pub(crate) fn folder(&self) -> &str {
+        self.folder.trim().trim_matches('"')
+    }
+
+    /// 選んでいるスクリプトのパス（選んでいなければ None）
+    pub(crate) fn path(&self) -> Option<std::path::PathBuf> {
+        let ok = !self.folder().is_empty() && !self.script.is_empty();
+        ok.then(|| std::path::Path::new(self.folder()).join(&self.script))
+    }
 }
 
 /// 引数の文字列を空白で区切る（"…" の中の空白は区切らない）
@@ -118,20 +132,21 @@ pub(crate) use native::*;
 mod native {
     use super::*;
     pub(crate) use crate::script_results::{
-        parse_result, put_job, put_result, Item, Job, JobState, Result1, Run, Shown, JOB_MARK,
-        RESULT_MARK,
+        parse_result, put_job, put_result, Item, Job, JobState, Line, Progress, Result1, Run,
+        Shown, JOB_MARK, RESULT_MARK,
     };
     use lensbench_gui_base::i18n::tr;
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
-    use std::sync::{Arc, Mutex};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex, MutexGuard};
 
     /// 進み具合の行の頭（`lensbench_client.progress` が書く。ログに出さない）
     const PROGRESS_MARK: &str = "\u{1e}lensbench-progress ";
 
-    /// スクリプトの進み具合（割合。None は割合なし）と文
-    pub(crate) type Progress = (Option<f32>, String);
+    /// 子が終わった後、出力を読み終えるのを待つ上限 [s]
+    const READ_REST: f64 = 2.0;
 
     /// ログに残す行の上限（古い行から捨てる）
     const LOG_MAX: usize = 5000;
@@ -142,61 +157,44 @@ mod native {
     /// 探した Python（起こし方と `--version` の答え）か、見つからない理由
     pub(crate) type Found = Result<(Vec<String>, String), String>;
 
-    /// 流したスクリプトの様子
+    /// 1 回の実行の中身（子の出力を読むスレッドと、履歴・カードが同じ物を持つ）
+    pub(crate) type Live = Arc<Mutex<Run>>;
+
+    /// 中身を読む・書く
+    pub(crate) fn lock(r: &Mutex<Run>) -> MutexGuard<'_, Run> {
+        r.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 実行の終わり方
     #[derive(Debug, Clone, PartialEq)]
-    pub(crate) enum State {
-        Idle,
-        Running {
-            script: String,
-            since: web_time::Instant,
-        },
+    pub(crate) enum End {
         /// 終わった（終了コード。None はシグナルなどで止まった）
-        Done {
-            script: String,
-            code: Option<i32>,
-        },
-        Stopped {
-            script: String,
-        },
+        Exit(Option<i32>),
+        Stopped,
+        /// 始められなかった
         Failed(String),
     }
 
-    /// ログの 1 行（標準エラーか）
-    #[derive(Debug, Clone)]
-    pub(crate) struct Line {
-        pub text: String,
-        pub err: bool,
-    }
-
-    /// スクリプトのパネルの裏（窓で 1 つ）
+    /// スクリプトを流す所（窓で 1 つ。同時に流すのは 1 本）
+    #[derive(Default)]
     pub(crate) struct Runner {
         child: Option<Child>,
-        pub state: State,
-        log: Arc<Mutex<Vec<Line>>>,
-        /// 流しているスクリプトが最後に知らせた進み具合
-        progress: Arc<Mutex<Option<Progress>>>,
-        /// スクリプトが出した表・図（出た順、同じ名前は置き換え）
-        pub(crate) results: Arc<Mutex<Vec<Result1>>>,
-        /// 今の実行が `show` で出した系（名前と系のファイル）
-        pub(crate) systems: Arc<Mutex<Vec<crate::script_results::SysShown>>>,
-        /// 今の実行のジョブ（`lensbench_client.jobs` の子）
-        pub(crate) jobs: Arc<Mutex<Vec<Job>>>,
+        /// 流している（か最後の）実行と、始めた時刻
+        live: Option<(Live, web_time::Instant)>,
+        /// 終わったが、まだ履歴に入れていない終わり方（[`Runner::poll`] が 1 度だけ返す）
+        end: Option<End>,
+        /// 子の出力を読むスレッド（読み終えてから終わりを知らせる）と、子が終わった時刻
+        pumps: Vec<std::thread::JoinHandle<()>>,
+        ended: Option<web_time::Instant>,
+        /// 流した設定（始めた文書が閉じられたとき、今の文書の履歴に入れる）
+        pub(crate) params: serde_json::Value,
+        /// 画面を描き直す口（Python を探すときに覚える）
+        ctx: egui::Context,
         /// ジョブの表で選んだジョブ（結果とログをそのジョブだけに）
         pub(crate) job_pick: Option<String>,
-        /// 前の実行の結果（新しい順）と、今の実行の番号・スクリプト
-        pub(crate) runs: Vec<Run>,
-        pub(crate) run_no: u64,
-        pub(crate) run_script: String,
-        /// 今の実行の引数と始めた時刻（束に残す）
-        run_args: Vec<String>,
-        run_started: String,
-        /// 見ている実行（None は今の実行）
-        pub(crate) view_run: Option<u64>,
-        /// 開いた束の数（開いた束の番号）
-        opened_no: u64,
         /// 結果の図を描いた矩形（図を画像にするとき切り出す）
         pub(crate) fig_rect: Option<egui::Rect>,
-        /// 結果のパネルで選んでいる名前と、図ごとの見せ方
+        /// カードで選んでいる結果の名前と、図ごとの見せ方
         pub(crate) pick: String,
         pub(crate) figs: std::collections::HashMap<String, crate::figures::FigState>,
         /// 探した Python（設定の文字列ごと。探している間は答えが None）
@@ -207,41 +205,9 @@ mod native {
         pub(crate) form: Option<(PathBuf, Vec<(ArgSpec, String)>)>,
         /// 窓が待ち受けを始めた（窓が serve の文書の表を追い始める。[`Runner::take_hosted`]）
         hosted: bool,
-        repaint: Option<egui::Context>,
         /// 窓のガラスとレンズカタログのフォルダー（{glass_dirs, lens_catalogs}）。子に環境変数 `LENSBENCH_GUI_FOLDERS` で
         /// 渡し、スクリプトの `show`・`connect` が開く文書は、フォルダーを書かなければ窓と同じものを使う
         pub(crate) folders: serde_json::Value,
-    }
-
-    impl Default for Runner {
-        fn default() -> Self {
-            Runner {
-                child: None,
-                state: State::Idle,
-                log: Arc::new(Mutex::new(Vec::new())),
-                progress: Arc::new(Mutex::new(None)),
-                results: Arc::new(Mutex::new(Vec::new())),
-                systems: Arc::new(Mutex::new(Vec::new())),
-                jobs: Arc::new(Mutex::new(Vec::new())),
-                job_pick: None,
-                runs: Vec::new(),
-                run_no: 0,
-                run_script: String::new(),
-                run_args: Vec::new(),
-                run_started: String::new(),
-                view_run: None,
-                opened_no: 0,
-                fig_rect: None,
-                pick: String::new(),
-                figs: Default::default(),
-                form: None,
-                found: None,
-                list: None,
-                hosted: false,
-                repaint: None,
-                folders: serde_json::Value::Null,
-            }
-        }
     }
 
     impl Drop for Runner {
@@ -256,6 +222,7 @@ mod native {
         /// 設定の文字列 set の Python を探す（裏で `--version` を流す。同じ文字列は 1 度だけ）。探している間は None
         pub(crate) fn python(&mut self, set: &str, ctx: &egui::Context) -> Option<Found> {
             if self.found.as_ref().is_none_or(|(s, _)| s != set) {
+                self.ctx = ctx.clone();
                 let slot = Arc::new(Mutex::new(None));
                 let (out, cands, ctx) = (slot.clone(), python_candidates(set), ctx.clone());
                 std::thread::spawn(move || {
@@ -265,7 +232,12 @@ mod native {
                 });
                 self.found = Some((set.to_string(), slot));
             }
-            let (_, slot) = self.found.as_ref()?;
+            self.python_found(set)
+        }
+
+        /// 設定の文字列 set で探した答え（まだ探していない・探している間は None）
+        pub(crate) fn python_found(&self, set: &str) -> Option<Found> {
+            let (_, slot) = self.found.as_ref().filter(|(s, _)| s == set)?;
             slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
         }
 
@@ -329,75 +301,17 @@ mod native {
         }
 
         pub(crate) fn running(&self) -> bool {
-            self.child.is_some()
+            self.child.is_some() || self.end.is_some()
         }
 
-        /// ログ（f に渡す間だけ握る）
-        pub(crate) fn with_log<R>(&self, f: impl FnOnce(&[Line]) -> R) -> R {
-            f(&self.log.lock().unwrap_or_else(|e| e.into_inner()))
+        /// 流している（か最後の）実行
+        pub(crate) fn live(&self) -> Option<&Live> {
+            self.live.as_ref().map(|x| &x.0)
         }
 
-        /// 今の（か最後の）実行の結果・系・ログの写し（束に保存するとき・控えに回すとき）
-        pub(crate) fn current_run(&self) -> Run {
-            Run {
-                n: self.run_no,
-                script: self.run_script.clone(),
-                args: self.run_args.clone(),
-                started: self.run_started.clone(),
-                results: self
-                    .results
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone(),
-                systems: self
-                    .systems
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone(),
-                log: self.with_log(|l| l.iter().map(|x| x.text.clone()).collect()),
-                jobs: self.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-                opened: None,
-            }
-        }
-
-        fn clear_current(&mut self) {
-            self.results
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clear();
-            self.systems
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clear();
-            self.jobs.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            self.job_pick = None;
-            self.clear_log();
-        }
-
-        /// 束のフォルダを開いて控えの先頭に足し、それを見る
-        pub(crate) fn open_run(&mut self, dir: &Path) -> Result<(), String> {
-            self.opened_no += 1;
-            // 開いた束の番号は実行の番号と重ならないように大きい側から
-            let n = u64::MAX / 2 + self.opened_no;
-            let run = crate::script_results::open_run(dir, n)?;
-            crate::script_results::keep_run(&mut self.runs, run);
-            self.view_run = Some(n);
-            Ok(())
-        }
-
-        /// 最後に知らせた進み具合（流している間だけ）
-        pub(crate) fn progress(&self) -> Option<Progress> {
-            if !self.running() {
-                return None;
-            }
-            self.progress
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone()
-        }
-
-        pub(crate) fn clear_log(&mut self) {
-            self.log.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        /// 流している実行の、始めてからの秒数
+        pub(crate) fn secs(&self) -> f64 {
+            (self.live.as_ref()).map_or(0.0, |x| x.1.elapsed().as_secs_f64())
         }
 
         /// 窓が待ち受けを始めたら 1 度だけ true（窓が serve の文書の表を追い始める）
@@ -405,52 +319,42 @@ mod native {
             std::mem::take(&mut self.hosted)
         }
 
-        /// フォルダー folder のスクリプト script を、Python py で引数 args を付けて流す
+        /// フォルダー folder のスクリプト script を、Python py で引数 args を付けて流す。返すのは実行の中身（始められなくても
+        /// 理由をログに残して返し、終わり方は [`Runner::poll`] で）。流している間は None
         pub(crate) fn run(
             &mut self,
             py: &[String],
             folder: &str,
             script: &str,
             args: &str,
-            ctx: &egui::Context,
-        ) {
+        ) -> Option<Live> {
             if self.running() {
-                return;
+                return None;
             }
-            self.repaint = Some(ctx.clone());
-            *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            // 今の実行（結果・系・ログ）は前の実行の控えに回す（札で見られる）。ログは実行ごと
-            let done = self.current_run();
-            self.clear_current();
-            crate::script_results::keep_run(&mut self.runs, done);
-            self.run_no += 1;
-            self.run_script = script.to_string();
-            self.run_args = self.form_args();
-            self.run_args.extend(split_args(args));
-            self.run_started = crate::script_results::utc_now();
-            self.view_run = None;
-            match self.spawn(py, folder, script, args, ctx) {
-                Ok(c) => {
-                    self.child = Some(c);
-                    self.state = State::Running {
-                        script: script.to_string(),
-                        since: web_time::Instant::now(),
-                    };
-                }
-                Err(e) => {
-                    self.push(e.clone(), true);
-                    self.state = State::Failed(e);
-                }
+            let mut all = self.form_args();
+            all.extend(split_args(args));
+            let live: Live = Arc::new(Mutex::new(Run {
+                script: script.to_string(),
+                args: all,
+                started: crate::script_results::utc_now(),
+                ..Default::default()
+            }));
+            self.live = Some((live.clone(), web_time::Instant::now()));
+            self.end = None;
+            self.job_pick = None;
+            match self.spawn(&live, py, folder, script) {
+                Ok(c) => self.child = Some(c),
+                Err(e) => self.end = Some(End::Failed(e)),
             }
+            Some(live)
         }
 
         fn spawn(
             &mut self,
+            live: &Live,
             py: &[String],
             folder: &str,
             script: &str,
-            args: &str,
-            ctx: &egui::Context,
         ) -> Result<Child, String> {
             let dir = Path::new(folder);
             let path = dir.join(script);
@@ -478,9 +382,8 @@ mod native {
             cmd.args(pre)
                 .arg("-u")
                 .arg(&path)
-                .args(self.form_args())
+                .args(&lock(live).args)
                 .envs(self.form_envs())
-                .args(split_args(args))
                 .current_dir(dir)
                 .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
                 .env("LENSBENCH_GUI_TMP", client.join("show"))
@@ -495,92 +398,35 @@ mod native {
             // 子が jobs で流す孫も停止で止められるように、Unix では子を自分のプロセスグループの頭にする
             #[cfg(unix)]
             std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-            self.push(format!("> {} {}", py.join(" "), path.display()), false);
+            push_to(
+                live,
+                format!("> {} {}", py.join(" "), path.display()),
+                false,
+            );
             let mut c = cmd
                 .spawn()
                 .map_err(|e| format!("{} {exe}: {e}", tr("Can't start")))?;
             // show の系は実行ごとのフォルダに写して控える
-            let keep = client.join("runs").join(self.run_no.to_string());
+            static NO: AtomicU64 = AtomicU64::new(1);
+            let no = NO.fetch_add(1, Ordering::Relaxed);
+            let keep = client.join("runs").join(no.to_string());
+            self.pumps.clear();
             if let Some(o) = c.stdout.take() {
-                self.pump(o, false, keep.clone(), ctx);
+                let p = pump(live.clone(), o, false, keep.clone(), self.ctx.clone());
+                self.pumps.push(p);
             }
             if let Some(o) = c.stderr.take() {
-                self.pump(o, true, keep, ctx);
+                let p = pump(live.clone(), o, true, keep, self.ctx.clone());
+                self.pumps.push(p);
             }
             Ok(c)
         }
 
-        /// 子の出力を行ごとにログへ
-        fn pump(
-            &self,
-            r: impl Read + Send + 'static,
-            err: bool,
-            keep: PathBuf,
-            ctx: &egui::Context,
-        ) {
-            let (log, prog, ctx) = (self.log.clone(), self.progress.clone(), ctx.clone());
-            let res = self.results.clone();
-            let sys = self.systems.clone();
-            let jobs = self.jobs.clone();
-            std::thread::spawn(move || {
-                let mut r = BufReader::new(r);
-                let mut buf = Vec::new();
-                while r.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
-                    let text = String::from_utf8_lossy(&buf)
-                        .trim_end_matches(['\r', '\n'])
-                        .to_string();
-                    buf.clear();
-                    if let Some(p) = text.strip_prefix(PROGRESS_MARK).filter(|_| !err) {
-                        *prog.lock().unwrap_or_else(|e| e.into_inner()) = Some(parse_progress(p));
-                        ctx.request_repaint();
-                        continue;
-                    }
-                    if let Some(j) = text.strip_prefix(JOB_MARK).filter(|_| !err) {
-                        if let Err(e) = put_job(&jobs, j) {
-                            push_to(
-                                &log,
-                                Line {
-                                    text: format!("{}: {e}", tr("Can't read the job line")),
-                                    err: true,
-                                },
-                            );
-                        }
-                        ctx.request_repaint();
-                        continue;
-                    }
-                    if let Some(j) = text.strip_prefix(RESULT_MARK).filter(|_| !err) {
-                        match parse_result(j) {
-                            Ok(Item::Result(x)) => put_result(&res, x),
-                            Ok(Item::System(x)) => {
-                                let x = crate::script_results::keep_system(&keep, x);
-                                let mut v = sys.lock().unwrap_or_else(|e| e.into_inner());
-                                v.retain(|y| y.name != x.name);
-                                v.push(x);
-                            }
-                            Err(e) => push_to(
-                                &log,
-                                Line {
-                                    text: format!("{}: {e}", tr("Can't read the result")),
-                                    err: true,
-                                },
-                            ),
-                        }
-                        ctx.request_repaint();
-                        continue;
-                    }
-                    push_to(&log, Line { text, err });
-                    ctx.request_repaint();
-                }
-            });
-        }
-
-        fn push(&self, text: String, err: bool) {
-            push_to(&self.log, Line { text, err });
-        }
-
         /// 窓の側の誤りをログに出す（スクリプトの show で開いた系を窓が開けなかったときなど）
         pub(crate) fn note_error(&self, text: String) {
-            self.push(text, true);
+            if let Some(r) = self.live() {
+                push_to(r, text, true);
+            }
         }
 
         /// 止める（子のプロセスを終わらせる）
@@ -588,37 +434,83 @@ mod native {
             if let Some(mut c) = self.child.take() {
                 kill_tree(&mut c);
                 let _ = c.wait();
-                let script = match &self.state {
-                    State::Running { script, .. } => script.clone(),
-                    _ => String::new(),
-                };
-                self.push(tr("(stopped)").into(), true);
-                self.state = State::Stopped { script };
+                self.note_error(tr("(stopped)").into());
+                self.end = Some(End::Stopped);
             }
         }
 
-        /// 子が終わったかを見る（毎フレーム。待たない）
-        pub(crate) fn poll(&mut self) {
-            let Some(c) = self.child.as_mut() else { return };
-            match c.try_wait() {
-                Ok(None) => {}
-                Ok(Some(st)) => {
-                    self.child = None;
-                    let script = match &self.state {
-                        State::Running { script, .. } => script.clone(),
-                        _ => String::new(),
-                    };
-                    self.state = State::Done {
-                        script,
-                        code: st.code(),
-                    };
-                }
-                Err(e) => {
-                    self.child = None;
-                    self.state = State::Failed(e.to_string());
-                }
+        /// 子が終わったかを見る（毎フレーム。待たない）。終わっていれば 1 度だけ、中身・かかった秒・終わり方
+        pub(crate) fn poll(&mut self) -> Option<(Live, f64, End)> {
+            if let Some(c) = self.child.as_mut() {
+                self.end = match c.try_wait() {
+                    Ok(None) => return None,
+                    Ok(Some(st)) => Some(End::Exit(st.code())),
+                    Err(e) => Some(End::Failed(e.to_string())),
+                };
+                self.child = None;
+                self.ended = Some(web_time::Instant::now());
             }
+            // 終わりの出力を読み終えるまで待つ（出力を離さない孫が残っていれば、待つのは少しだけ）
+            let waited = self
+                .ended
+                .is_none_or(|t| t.elapsed().as_secs_f64() > READ_REST);
+            if self.end.is_some() && !waited && self.pumps.iter().any(|p| !p.is_finished()) {
+                return None;
+            }
+            let end = self.end.take()?;
+            self.ended = None;
+            Some((self.live()?.clone(), self.secs(), end))
         }
+    }
+
+    /// 子の出力を行ごとに実行の中身へ
+    fn pump(
+        live: Live,
+        r: impl Read + Send + 'static,
+        err: bool,
+        keep: PathBuf,
+        ctx: egui::Context,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let mut r = BufReader::new(r);
+            let mut buf = Vec::new();
+            while r.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+                let text = String::from_utf8_lossy(&buf)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
+                buf.clear();
+                let mark = |m: &str| text.strip_prefix(m).filter(|_| !err);
+                if let Some(p) = mark(PROGRESS_MARK) {
+                    lock(&live).progress = Some(parse_progress(p));
+                } else if let Some(j) = mark(JOB_MARK) {
+                    let r = put_job(&mut lock(&live).jobs, j);
+                    if let Err(e) = r {
+                        push_to(
+                            &live,
+                            format!("{}: {e}", tr("Can't read the job line")),
+                            true,
+                        );
+                    }
+                } else if let Some(j) = mark(RESULT_MARK) {
+                    // 大きい結果はファイルから読むので、握る前に読む
+                    match parse_result(j) {
+                        Ok(Item::Result(x)) => put_result(&mut lock(&live).results, x),
+                        Ok(Item::System(x)) => {
+                            let x = crate::script_results::keep_system(&keep, x);
+                            let v = &mut lock(&live).systems;
+                            v.retain(|y| y.name != x.name);
+                            v.push(x);
+                        }
+                        Err(e) => {
+                            push_to(&live, format!("{}: {e}", tr("Can't read the result")), true);
+                        }
+                    }
+                } else {
+                    push_to(&live, text, err);
+                }
+                ctx.request_repaint();
+            }
+        })
     }
 
     /// 子と、子が流した孫（`lensbench_client.jobs` のジョブ）を止める。Unix は子のプロセスグループごと、Windows は
@@ -649,9 +541,9 @@ mod native {
         let _ = c.kill();
     }
 
-    fn push_to(log: &Mutex<Vec<Line>>, l: Line) {
-        let mut v = log.lock().unwrap_or_else(|e| e.into_inner());
-        v.push(l);
+    fn push_to(live: &Mutex<Run>, text: String, err: bool) {
+        let v = &mut lock(live).log;
+        v.push(Line { text, err });
         if v.len() > LOG_MAX {
             let n = v.len() - LOG_MAX;
             v.drain(..n);
@@ -807,31 +699,28 @@ mod tests {
         let args = format!(r#"a "b c" "{}""#, zmx.display());
         // 窓のフォルダー（show・connect が開く文書の既定）
         r.folders = serde_json::json!({"glass_dirs": ["/g"], "lens_catalogs": ["/l"]});
-        r.run(&py, dir.to_str().unwrap(), "hello.py", &args, &ctx);
+        let live = r
+            .run(&py, dir.to_str().unwrap(), "hello.py", &args)
+            .unwrap();
         let t0 = std::time::Instant::now();
-        while r.running() && t0.elapsed().as_secs() < 60 {
-            r.poll();
+        let mut end = None;
+        while end.is_none() && t0.elapsed().as_secs() < 60 {
+            end = r.poll().map(|x| x.2);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        assert!(r.poll().is_none(), "the end comes only once");
         // 出力を読み終えるまで少し待つ
         std::thread::sleep(std::time::Duration::from_millis(200));
-        let log = r.with_log(|l| {
-            l.iter()
-                .map(|x| x.text.clone())
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
+        let run = lock(&live).clone();
+        let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
+        let log = log.join("\n");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(
-            matches!(r.state, State::Done { code: Some(0), .. }),
-            "{:?}\n{log}",
-            r.state
-        );
+        assert_eq!(end, Some(End::Exit(Some(0))), "{log}");
         assert!(
             log.contains("ping True yes ['--n', '3', 'a', 'b c'"),
             "{log}"
         );
-        let res = r.results.lock().unwrap().clone();
+        let res = &run.results;
         assert_eq!(res.len(), 4, "{log}");
         assert!(
             matches!(&res[1].shown, Shown::Table { rows, .. } if rows.len() == 60000),

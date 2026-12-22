@@ -197,7 +197,7 @@ class Client:
         """
         pipe = os.environ.get("LENSBENCH_GUI")
         if not pipe:
-            raise RuntimeError("LENSBENCH_GUI is not set (run the script from the Scripts panel of lensbench-gui)")
+            raise RuntimeError("LENSBENCH_GUI is not set (run the script from lensbench-gui (run type Script))")
         return cls(pipe=pipe, timeout=timeout)
 
     @classmethod

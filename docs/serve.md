@@ -307,7 +307,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - `tone`（色の意味）: `{"kind": "field", "n": 1}`（視野、1 始まり）・`{"kind": "wave", "n": 1}`（波長、1 始まり）・`{"kind": "index", "n": 0}`（並び、0 始まり）・`{"kind": "ref"}`（参照の弱い線）・`{"kind": "ink"}`（文字と同じ色、レンズの外形など）
 - 文: `{"key": "Field {}", "args": ["1"]}`。`key` の `{}` を `args`（文字、または入れ子の文）で順に埋める。`key` は英語（訳は描く側で）
 
-GUI のスクリプトのパネル（`lensbench_client.figure`）はこの形を読む。読むときは、文は文字だけ（穴の無い `key`）でもよく、省いた項目は
+GUI のスクリプトの実行（`lensbench_client.figure`）はこの形を読む。読むときは、文は文字だけ（穴の無い `key`）でもよく、省いた項目は
 デフォルト（線の `tone` は並びの最初、`legend` は true）、数の並びの null は NaN。
 
 ### ブラウザに出す（--http）
@@ -352,7 +352,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 - システムのファイルを与えると、serve が読んだ後にウィンドウも同じファイルをシステムとして開き、それを serve の文書にする（`doc_get` で読める）。
   準備ができた知らせはウィンドウが読み終えてから（30 秒で打ち切る）
 - `gui_open` の `panel` は解析でないパネルの名前（`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
-  `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
+  `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`script`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
   `settings` はプロパティ（選んだ物の欄。何も選んでいなければシステムの要約かシステムの設定）。
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
 - `params`（解析の `panel` のときだけ）は、そのパネルの設定を置き換えて計算し直す: 欄のある引数は欄に、`field`・`wave` は視野・波長の選びに、
@@ -366,7 +366,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
   元に戻す段は serve の 1 本だけ: ウィンドウの元に戻す・やり直す（Ctrl+Z・Ctrl+Y、履歴のパネル）は serve の `undo`・`redo` を送り、ウィンドウの履歴の一覧は serve の `undo_list`・`redo_list`。
   serve の外から戻してもウィンドウから戻しても同じ段が動く。ウィンドウで別のファイルを開くと serve の段は空から（開く・新規の段はウィンドウが持ち、戻すと前の文書を開き直す）
 
-GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI のスクリプトのパネルが自分のプロセスでパイプの serve を待ち受け、スクリプトは
+GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI が自分のプロセスでパイプの serve を待ち受け、スクリプトは
 `Client.from_env()`（環境変数 `LENSBENCH_GUI`）でつなぐ。method は同じで、`shutdown` だけ断る（[GUI のスクリプト](gui.md#スクリプト)）。
 
 ### 文書を複数開く

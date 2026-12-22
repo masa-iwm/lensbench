@@ -1,4 +1,4 @@
-//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト・スクリプト）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
 //! 画面に依らない [`lensbench_docedit::runs`]
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::optim_panel::{merit_unit, OptPanel};
+use lensbench_gui_base::i18n::tr;
 
 /// 文書の実行の履歴
 pub(crate) type Runs = lensbench_docedit::runs::Runs<RunData>;
@@ -28,6 +29,9 @@ pub(crate) enum RunResult {
     Thermal(Arc<ThermalView>),
     /// 解析の登録簿の解析（結果の JSON のまま）
     Analysis(Arc<Value>),
+    /// スクリプトの出した物（流している間から持ち、出力のたびに増える）
+    #[cfg(not(target_arch = "wasm32"))]
+    Script(crate::scripts::Live),
 }
 
 impl RunResult {
@@ -42,6 +46,7 @@ impl RunResult {
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 RunResult::Analysis(Arc::new(v.clone()))
             }
+            RunKind::Script => return Err(tr("Scripts run only in the desktop app").into()),
         })
     }
 
@@ -53,6 +58,8 @@ impl RunResult {
             RunResult::Tolerance(r) => serde_json::to_value(&**r),
             RunResult::Thermal(r) => serde_json::to_value(&**r),
             RunResult::Analysis(r) => return (**r).clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            RunResult::Script(r) => return crate::scripts::lock(r).counts(),
         }
         .unwrap_or_default()
     }
@@ -64,6 +71,9 @@ impl RunResult {
             RunResult::Swap(r) => r.cancelled == Some(true),
             RunResult::Tolerance(r) => r.cancelled,
             RunResult::Zoom(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => false,
+            // 止めたかは終わり方で分かる（[`crate::scripts::End`]）
+            #[cfg(not(target_arch = "wasm32"))]
+            RunResult::Script(_) => false,
         }
     }
 }
@@ -74,7 +84,7 @@ pub(crate) struct RunData {
     pub result: Option<RunResult>,
     /// 結果の世代（入れるたびに変わり、ほかの文書の実行とも重ならない。図を作り直す目安）
     pub gen: u64,
-    /// 解析の結果の JSON の葉の数（ほかの種類は 0）
+    /// 解析の結果の JSON の葉の数・スクリプトの出した値の数（ほかの種類は 0）
     pub leaves: usize,
     /// 評価関数の値の倍率と単位（最適化。ほかは単位なし）
     pub unit: (f64, &'static str),
@@ -114,6 +124,8 @@ impl RunData {
         self.gen = GEN.fetch_add(1, Ordering::Relaxed);
         self.leaves = match &r {
             RunResult::Analysis(v) => leaves(v),
+            #[cfg(not(target_arch = "wasm32"))]
+            RunResult::Script(r) => crate::scripts::lock(r).size(),
             _ => 0,
         };
         self.result = Some(r);
@@ -121,12 +133,18 @@ impl RunData {
 }
 
 /// JSON の葉の数
-fn leaves(v: &Value) -> usize {
+pub(crate) fn leaves(v: &Value) -> usize {
     match v {
         Value::Array(a) => a.iter().map(leaves).sum(),
         Value::Object(m) => m.values().map(leaves).sum(),
         _ => 1,
     }
+}
+
+/// この版で回せる種類（画面に並べる順。スクリプトはアプリ版だけ）
+pub(crate) fn kinds() -> impl Iterator<Item = RunKind> {
+    (RunKind::ALL.into_iter())
+        .filter(|k| *k != RunKind::Script || cfg!(not(target_arch = "wasm32")))
 }
 
 /// 終わった実行に入れるもの: 結果、要点、途中で止めたか
@@ -179,6 +197,10 @@ pub(crate) enum RunAct {
     Export(u64),
     /// 同じ設定の解析のカードをボードに足す（非順次・迷光・ゴースト）
     Board(u64),
+    /// フォルダに書いた実行の束を開いて履歴に足す（スクリプト）
+    OpenBundle(std::path::PathBuf),
+    /// 流しているスクリプトを、始めた文書のタブのカードで見る
+    ShowScript,
 }
 
 impl RunAct {

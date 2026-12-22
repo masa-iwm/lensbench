@@ -1,4 +1,4 @@
-//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト）: どれも同じ 5 段（設定・実行・進み・結果・
+//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト・スクリプト）: どれも同じ 5 段（設定・実行・進み・結果・
 //! 文書に反映か戻す。熱の構成は反映せず .zmx に書き出し、非順次・迷光・ゴーストは同じ設定のカードをボードに足す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
 //!
 //! - 1 回の実行（[`Run`]）は、回したときの設定（serve の params）、始めたときの文書（[`Base`]）、進みの状態、結果の要点
@@ -38,11 +38,13 @@ pub enum RunKind {
     Pst,
     /// ゴースト（解析 `ghost`）
     Ghost,
+    /// 利用者の Python のスクリプト（アプリ版だけ。serve の計算ではなく別のプロセスで、終わりは画面の側が知らせる）
+    Script,
 }
 
 impl RunKind {
     /// 画面に並べる順
-    pub const ALL: [RunKind; 8] = [
+    pub const ALL: [RunKind; 9] = [
         RunKind::Optimize,
         RunKind::Swap,
         RunKind::Zoom,
@@ -51,6 +53,7 @@ impl RunKind {
         RunKind::Nsc,
         RunKind::Pst,
         RunKind::Ghost,
+        RunKind::Script,
     ];
 
     /// 解析の登録簿の解析 cmd の種類（実行で回さない解析は None）
@@ -76,6 +79,7 @@ impl RunKind {
             RunKind::Nsc => "nsc",
             RunKind::Pst => "pst",
             RunKind::Ghost => "ghost",
+            RunKind::Script => "script",
         }
     }
 
@@ -90,6 +94,7 @@ impl RunKind {
             RunKind::Nsc => n_("Non-sequential trace"),
             RunKind::Pst => n_("Stray light PST"),
             RunKind::Ghost => n_("Ghosts"),
+            RunKind::Script => n_("Script"),
         }
     }
 
@@ -105,13 +110,15 @@ impl RunKind {
             RunKind::Optimize | RunKind::Swap => &[Variables, Merit],
             RunKind::Zoom => &[Variables],
             RunKind::Tolerance => &[Tolerances, Variables, Merit],
-            RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost => &[],
+            RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
+                &[]
+            }
         }
     }
 
     /// 結果を文書に反映できるか
     pub fn applicable(self) -> bool {
-        matches!(self, RunKind::Optimize | RunKind::Swap)
+        matches!(self, RunKind::Optimize | RunKind::Swap | RunKind::Zoom)
     }
 }
 
@@ -261,7 +268,7 @@ pub fn plan_text(kind: RunKind, params: &Value) -> String {
         RunKind::Thermal => trf("{} temperatures", &[&len("temps")]),
         // 欄を空にした引数の既定は計算の側にあるので、書いた分だけ
         RunKind::Pst if len("angles") > 0 => trf("{} source angles", &[&len("angles")]),
-        RunKind::Nsc | RunKind::Pst | RunKind::Ghost => String::new(),
+        RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => String::new(),
     }
 }
 
@@ -299,6 +306,9 @@ const METRICS: &[&str] = &[
     n_("Source angles"),
     n_("Strongest ghost"),
     n_("Ghosts"),
+    n_("Results"),
+    n_("Jobs"),
+    n_("Failed jobs"),
 ];
 
 /// 要の数の名前 key の今の言語の文字列（知らない名前はそのまま）
@@ -448,6 +458,13 @@ impl Summary {
                 s.put("Strongest ghost", i.reduce(f64::max), "");
                 s.put("Ghosts", Some(g.len() as f64), "");
             }
+            // 画面の側が数えた数（表と図・ジョブ）
+            RunKind::Script => {
+                s.put("Results", r["results"].as_f64(), "");
+                let jobs = r["jobs"].as_f64().filter(|n| *n > 0.0);
+                s.put("Jobs", jobs, "");
+                s.put("Failed jobs", jobs.and(r["jobs_failed"].as_f64()), "");
+            }
         }
         s
     }
@@ -578,6 +595,23 @@ pub struct Run<R> {
 }
 
 impl<R> Run<R> {
+    /// 履歴・カードの題（番号つき。スクリプトは流した .py か、開いた束のフォルダの名前）
+    pub fn title(&self) -> String {
+        let of = |k: &str| self.params[k].as_str().filter(|s| !s.is_empty());
+        let name = match self.kind {
+            RunKind::Script => of("opened")
+                .and_then(|p| std::path::Path::new(p).file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .or_else(|| of("script").map(str::to_string)),
+            _ => None,
+        };
+        format!(
+            "#{} {}",
+            self.id,
+            name.unwrap_or_else(|| tr(self.kind.label()).to_string())
+        )
+    }
+
     pub fn running(&self) -> bool {
         self.state == RunState::Running
     }

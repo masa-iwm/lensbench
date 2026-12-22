@@ -44,6 +44,12 @@ pub(crate) fn object_specs(o: &crate::ext::ObjectArg, chosen: Option<&str>) -> V
     ArgSpec::parse_list(&Value::Array(o.specs_for(chosen)))
 }
 
+/// これより狭い所では、名前を折り返し、値の欄を縮める
+const NARROW: f32 = 360.0;
+/// 狭い所の、値の欄の幅と、値・単位・既定に戻す印を合わせて残す幅
+const FIELD_W: f32 = 90.0;
+const VALUE_W: f32 = 140.0;
+
 /// 欄を並べる（名前・入力・単位・既定に戻す）。一緒に使えない旗は 1 つの選択に。値を変えたら true
 /// （文字の欄は入力を終えたとき・Enter・数の欄の ↑↓）
 pub(crate) fn form(
@@ -55,6 +61,10 @@ pub(crate) fn form(
     let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
     let groups = exclusive_groups(specs);
+    // 狭い区画では名前を折り返して、値の欄を右端の中に収める
+    let room = ui.available_width();
+    let narrow = room < NARROW;
+    let name_w = (room - VALUE_W).max(80.0);
     let in_group = |i: usize| groups.iter().find(|g| g.contains(&i));
     egui::Grid::new(("argform", salt))
         .num_columns(3)
@@ -74,9 +84,23 @@ pub(crate) fn form(
                 if set {
                     label = label.strong();
                 }
-                ui.horizontal(|ui| {
+                // 折り返した名前の高さを先に取る（1 行の高さで置くと、行が足りず隣の行に重なる）
+                let (size, name): (_, egui::WidgetText) = if narrow {
+                    let g = egui::WidgetText::from(label).into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Wrap),
+                        name_w,
+                        egui::TextStyle::Body,
+                    );
+                    (g.size(), g.into())
+                } else {
+                    (egui::vec2(0.0, 0.0), label.into())
+                };
+                let size = size.max(egui::vec2(0.0, ui.spacing().interact_size.y));
+                let row = egui::Layout::left_to_right(egui::Align::Center);
+                ui.allocate_ui_with_layout(size, row, |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    let r = ui.label(label);
+                    let r = ui.label(name);
                     if s.required {
                         ui.label(RichText::new("*").color(ui.visuals().warn_fg_color))
                             .on_hover_text(tr("Required value"));
@@ -112,7 +136,12 @@ pub(crate) fn form(
                             } else {
                                 s.choice_text(t)
                             };
-                            egui::ComboBox::from_id_salt(("argchoice", salt, &s.name))
+                            let mut combo =
+                                egui::ComboBox::from_id_salt(("argchoice", salt, &s.name));
+                            if narrow {
+                                combo = combo.truncate().width(FIELD_W);
+                            }
+                            combo
                                 .selected_text(shown)
                                 .show_ui(ui, |ui| {
                                     if ui.selectable_label(t.is_empty(), tr("(default)")).clicked()
@@ -165,7 +194,11 @@ pub(crate) fn form(
                                 s.ty.as_str(),
                                 "path" | "str" | "nums" | "surface" | "counts" | "keys" | "names"
                             ) {
-                                180.0
+                                if narrow {
+                                    FIELD_W
+                                } else {
+                                    180.0
+                                }
                             } else {
                                 90.0
                             };

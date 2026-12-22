@@ -227,13 +227,15 @@ impl Core {
         };
         fresh.then(|| (gen, self.d.p.ana.nsc.fig.nsc.clone()))
     }
+}
 
-    /// 履歴の解析の結果が多すぎれば、新しい順に [`MAX_LEAVES`] まで残して捨てる（見ている実行は残す）
+impl DocPanels {
+    /// 履歴の解析・スクリプトの結果が多すぎれば、新しい順に [`MAX_LEAVES`] まで残して捨てる（見ている実行は残す）
     pub(super) fn trim_run_results(&mut self) {
         let shown: Vec<u64> = (RunKind::ALL.into_iter())
-            .filter_map(|k| Some(self.d.p.runs.shown(k)?.id))
+            .filter_map(|k| Some(self.runs.shown(k)?.id))
             .collect();
-        let mut sizes: Vec<(u64, usize)> = (self.d.p.runs.list().iter())
+        let mut sizes: Vec<(u64, usize)> = (self.runs.list().iter())
             .map(|r| (r.id, r.result.leaves))
             .collect();
         // 見ている実行を先に数える
@@ -246,7 +248,7 @@ impl Core {
             })
             .map(|x| x.0)
             .collect();
-        for (id, d) in self.d.p.runs.results_mut() {
+        for (id, d) in self.runs.results_mut() {
             if gone.contains(&id) {
                 d.result = None;
                 d.leaves = 0;
@@ -266,7 +268,7 @@ pub(super) fn no_result(r: &Run) -> Option<&'static str> {
     }
     match r.state {
         RunState::Stopped => Some(tr("Stopped before the end, so there is no result")),
-        RunState::Done if r.kind.is_analysis() => Some(tr(
+        RunState::Done if r.kind.is_analysis() || r.kind == RunKind::Script => Some(tr(
             "This result was dropped to save memory (run again with its settings)",
         )),
         _ => None,

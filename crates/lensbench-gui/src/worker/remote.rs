@@ -244,7 +244,7 @@ impl Remote {
     fn running_run(&self, k: RunKind) -> Option<u32> {
         let s = self.s.borrow();
         (s.inflight.as_ref())
-            .is_some_and(|(d, j)| *d == self.doc && j.tag == Tag::of_run(k))
+            .is_some_and(|(d, j)| *d == self.doc && Some(&j.tag) == Tag::of_run(k).as_ref())
             .then_some(s.inflight_id)
     }
 }

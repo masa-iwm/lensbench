@@ -667,7 +667,7 @@ impl Core {
             RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
             RunKind::Zoom => trf("Zoom curves done ({} ms)", &[&t]),
             RunKind::Thermal => trf("Thermal states made ({} ms)", &[&t]),
-            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
                 trf("{} done ({} ms)", &[&tr(k.label()), &t])
             }
         }

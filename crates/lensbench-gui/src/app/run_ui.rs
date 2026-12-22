@@ -47,7 +47,7 @@ pub(super) fn history(ui: &mut Ui, runs: &Runs) -> Vec<RunAct> {
         ui.push_id(r.id, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let me = runs.shown(r.kind).is_some_and(|s| s.id == r.id);
-                let name = format!("#{} {}", r.id, tr(r.kind.label()));
+                let name = r.title();
                 if ui.selectable_label(me, name).clicked() {
                     acts.push(RunAct::Show(r.id));
                 }
@@ -126,12 +126,16 @@ fn run_mark(ui: &mut Ui, r: &Run, weak: Color32) {
 fn versus_ui(ui: &mut Ui, a: &Run, b: &Run) {
     let c = compare(a, b);
     let weak = theme::weak_text(ui.visuals());
-    let head = |r: &Run| format!("#{} {}", r.id, tr(r.kind.label()));
     egui::ScrollArea::horizontal()
         .id_salt("run_versus_h")
         .show(ui, |ui| {
             egui::Grid::new("run_versus").striped(true).show(ui, |ui| {
-                for h in ["".to_string(), head(a), head(b), tr("Difference").into()] {
+                for h in [
+                    "".to_string(),
+                    a.title(),
+                    b.title(),
+                    tr("Difference").into(),
+                ] {
                     ui.label(RichText::new(h).small().color(weak));
                 }
                 ui.end_row();
@@ -168,14 +172,17 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
     let mut acts = Vec::new();
     ui.horizontal_wrapped(|ui| {
         let done = r.result.result.is_some();
-        if r.kind == RunKind::Optimize
-            && ui
-                .add_enabled(done, egui::Button::new(tr("Apply")))
-                .on_hover_text(tr(
-                    "Put the optimized values into the system",
-                ))
+        // 差し替えは結果の行の「入れる」で
+        let tip = match r.kind {
+            RunKind::Optimize => Some(tr("Put the optimized values into the system")),
+            RunKind::Zoom => Some(tr("Put the solved values into the states of the system")),
+            _ => None,
+        };
+        if tip.is_some_and(|tip| {
+            ui.add_enabled(done, egui::Button::new(tr("Apply")))
+                .on_hover_text(tip)
                 .clicked()
-        {
+        }) {
             acts.push(RunAct::Apply(r.id, None));
         }
         if r.kind == RunKind::Thermal
@@ -211,7 +218,9 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
         {
             acts.push(RunAct::Revert(r.id));
         }
-        if ui
+        // 開いた束の設定（フォルダー）は分からない
+        let known = r.params["opened"].is_null();
+        if known && ui
             .button(tr("Use its settings"))
             .on_hover_text(tr(
                 "Puts the settings of this run back into the settings and tables",
@@ -251,6 +260,11 @@ impl Core {
             ui.weak(tr("No runs yet"));
             return;
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if r.running() && k == RunKind::Script {
+            let run = r.id;
+            return self.script_card(ui, id, run);
+        }
         if r.running() {
             let secs = r.result.started.elapsed().as_secs_f64();
             match progress {
@@ -294,6 +308,11 @@ impl Core {
             }
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if k == RunKind::Script {
+            let run = r.id;
+            return self.script_card(ui, id, run);
+        }
         match &r.result.result {
             Some(RunResult::Optimize(x)) => {
                 op::result_ui(ui, &mut p.opt, x, &r.params, r.result.unit);
@@ -311,14 +330,17 @@ impl Core {
                 Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
                 None => {}
             },
-            // 解析の種類は上で描いた
+            // 解析とスクリプトは上で描いた
             Some(RunResult::Analysis(_)) | None => {}
+            #[cfg(not(target_arch = "wasm32"))]
+            Some(RunResult::Script(_)) => {}
         }
     }
 
     /// 実行のカードの題（見ている実行の番号つき）
     pub(super) fn run_title(&self, k: RunKind) -> String {
         match self.d.p.runs.shown(k) {
+            Some(r) if k == RunKind::Script => r.title(),
             Some(r) => format!("{} #{}", tr(k.label()), r.id),
             None => tr(k.label()).to_string(),
         }
@@ -326,8 +348,34 @@ impl Core {
 
     /// 下の行に出す、回っている実行の進みと止めるボタン。置いた幅の分だけ左の文が縮む
     pub(super) fn run_status(&mut self, ui: &mut Ui) {
+        // スクリプトは窓で 1 本なので、どのタブでも出す
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(live) = self.p.scripts.live().filter(|_| self.p.scripts.running()) {
+            let (name, p) = {
+                let r = crate::scripts::lock(live);
+                (r.script.clone(), r.progress.clone().unwrap_or_default())
+            };
+            let part =
+                p.0.map(|f| format!(" {:.0} %", f * 100.0))
+                    .unwrap_or_default();
+            let t = format!("{name}:{part} {} {}", p.1, secs_text(self.p.scripts.secs()));
+            if ui
+                .add(egui::Label::new(t).sense(egui::Sense::click()))
+                .on_hover_text(tr("Click to show the card of this run"))
+                .clicked()
+            {
+                self.msgs.push(Msg::Run(RunAct::ShowScript));
+            }
+            if ui
+                .small_button(tr("Stop"))
+                .on_hover_text(trf("Stop: {}", &[&name]))
+                .clicked()
+            {
+                self.msgs.push(Msg::Run(RunAct::Stop(RunKind::Script)));
+            }
+        }
         for k in RunKind::ALL {
-            let Some(r) = self.d.p.runs.running(k) else {
+            let Some(r) = self.d.p.runs.running(k).filter(|_| k != RunKind::Script) else {
                 continue;
             };
             let secs = r.result.started.elapsed().as_secs_f64();

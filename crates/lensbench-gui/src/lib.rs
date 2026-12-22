@@ -71,6 +71,7 @@ mod sysset;
 #[doc(hidden)]
 pub mod testing;
 mod var_names;
+mod zoom_apply;
 // tests/argform_titles.rs を lib の試験として回す（ファイルの中の `lensbench_gui::` をこのクレートとして読む）
 #[cfg(test)]
 extern crate self as lensbench_gui;

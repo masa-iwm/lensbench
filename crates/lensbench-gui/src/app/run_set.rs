@@ -30,14 +30,13 @@ fn kind_combo(
 impl Core {
     /// 右の設定の、今の種類の実行の欄
     pub(super) fn run_set_ui(&mut self, ui: &mut Ui) {
-        if self.no_system_note(ui) {
-            return;
-        }
         let k = self.d.p.run_kind;
+        // スクリプトは系を開いていなくても流せる
+        let need = k != RunKind::Script && self.d.sys.summary.is_none();
         let ready = self.run_ready(k);
-        let running = self.d.p.runs.running(k).is_some();
+        let running = self.run_busy(k);
         ui.horizontal_wrapped(|ui| {
-            if let Some(k) = kind_combo(ui, "run_kind", k, RunKind::ALL.into_iter()) {
+            if let Some(k) = kind_combo(ui, "run_kind", k, crate::run_data::kinds()) {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));
             }
             if k == RunKind::Swap
@@ -62,6 +61,10 @@ impl Core {
             });
             more.response.accessible_name(tr("More run commands"));
         });
+        if need {
+            self.no_system_note(ui);
+            return;
+        }
         match &ready {
             Ok(p) => self.plan_line(ui, k, p),
             Err(e) => {
@@ -90,6 +93,12 @@ impl Core {
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol),
             RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_settings(ui, k),
+            #[cfg(not(target_arch = "wasm32"))]
+            RunKind::Script => self.script_settings(ui),
+            #[cfg(target_arch = "wasm32")]
+            RunKind::Script => {
+                ui.label(tr("Scripts run only in the desktop app"));
+            }
         });
     }
 
@@ -205,8 +214,8 @@ impl Core {
                     }
                 });
             });
-        if (t, k) == (RunTable::Variables, RunKind::Optimize) {
-            self.sync_var_names();
+        if t == RunTable::Variables {
+            self.sync_var_names(k);
         }
         if eval {
             self.msgs.push(Msg::Run(RunAct::Evaluate));
@@ -218,15 +227,31 @@ impl Core {
         }
     }
 
-    /// 上の帯の実行のボタン（回っていれば止める）と、種類・履歴の引き出し
-    pub(super) fn run_button(&mut self, ui: &mut Ui, h: f32) {
+    /// 上の帯の実行のボタン（回っていれば止める）と、種類・履歴の引き出し。keep はこの後に置く物の幅で、名前を
+    /// 書くとそれが残らないときは印とキーだけにする
+    pub(super) fn run_button(&mut self, ui: &mut Ui, h: f32, keep: Option<f32>) {
         let k = self.d.p.run_kind;
-        let running = self.d.p.runs.running(k).is_some();
+        let running = self.run_busy(k);
+        let on = k == RunKind::Script || self.d.sys.summary.is_some();
         let name = tr(k.label());
         let (text, on) = if running {
             (trf("■ Stop {} (F9)", &[&name]), k.stoppable())
         } else {
-            (trf("▶ {} (F9)", &[&name]), self.d.sys.summary.is_some())
+            (trf("▶ {} (F9)", &[&name]), on)
+        };
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let w = ui
+            .painter()
+            .layout_no_wrap(text.clone(), font, Color32::WHITE)
+            .size()
+            .x;
+        // 引き出しのボタンと、ボタンの余白・間
+        let w = w + 60.0;
+        let short = keep.is_some_and(|k| ui.available_width() - w < k);
+        let shown = match (short, running) {
+            (true, true) => "■ F9".to_string(),
+            (true, false) => "▶ F9".to_string(),
+            _ => text.clone(),
         };
         let size = egui::vec2(0.0, h);
         // 右から並べる帯でも、ボタン・引き出しの順に見えるように 1 組で置く
@@ -245,10 +270,11 @@ impl Core {
         };
         let button = |c: &mut Core, ui: &mut Ui| {
             let b = ui
-                .add_enabled(on, egui::Button::new(text).min_size(size))
-                .on_hover_text(tr(
+                .add_enabled(on, egui::Button::new(shown).min_size(size))
+                .on_hover_text(format!("{text}\n{}", tr(
                     "Runs with the settings in the right area. If something is missing, shows the settings",
-                ));
+                )))
+                .accessible_name(&text);
             if b.clicked() {
                 c.msgs.push(Msg::Run(RunAct::Toggle));
             }
@@ -266,7 +292,7 @@ impl Core {
     fn runs_drawer(&mut self, ui: &mut Ui) {
         let now = self.d.p.run_kind;
         ui.label(RichText::new(tr("Run type")).small().weak());
-        for k in RunKind::ALL {
+        for k in crate::run_data::kinds() {
             if ui.selectable_label(k == now, tr(k.label())).clicked() {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));
                 ui.close();

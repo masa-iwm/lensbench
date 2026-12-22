@@ -1230,7 +1230,22 @@ impl ZoomParams {
         let mut bounds = Vec::new();
         for v in &self.vars {
             let d = v.resolve(1)?;
-            moving.push(cs[0].param(&d.name)?);
+            let p = cs[0].param(&d.name)?;
+            // 変数は全部の状態で同じ番号で動かすので、面の並びが状態で違って指す先が変わるものは断る
+            let at = |s: &System| {
+                let face = s.surface_names.iter().find(|f| f.surface == p.index());
+                (s.param_name(p), face.map(|f| f.name.clone()))
+            };
+            let first = at(&cs[0]);
+            for (c, name) in cs.iter().zip(names).skip(1) {
+                if c.param(&d.name).ok() != Some(p) || at(c) != first {
+                    return Err(Error::Invalid(format!(
+                        "{} is a different place in states {} and {name} (their surfaces differ); solve them separately",
+                        d.name, names[0]
+                    )));
+                }
+            }
+            moving.push(p);
             bounds.push((d.lo, d.hi));
         }
         let mut sp = ZoomSpec::new(moving, targets);

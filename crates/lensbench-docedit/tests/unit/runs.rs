@@ -284,6 +284,23 @@ fn analysis_kinds_and_their_summaries() {
     assert!(s.values.is_empty());
 }
 
+/// スクリプトの要点は画面の側が数えた数で、題は流した .py か、開いた束のフォルダの名前
+#[test]
+fn script_summary_and_title() {
+    let of = |r: Value| Summary::of(RunKind::Script, &r, (1.0, "")).metrics;
+    let m = of(json!({"results": 2, "systems": 1, "jobs": 0, "jobs_failed": 0}));
+    assert_eq!(m, [("Results".to_string(), 2.0, String::new())]);
+    let m = of(json!({"results": 2, "systems": 1, "jobs": 3, "jobs_failed": 1}));
+    assert_eq!((m.len(), m[2].0.as_str(), m[2].1), (3, "Failed jobs", 1.0));
+    let mut r = R::default();
+    r.begin(RunKind::Script, json!({"script": "mc.py"}), false, None);
+    let opened = json!({"script": "mc.py", "opened": "runs/s1"});
+    r.begin(RunKind::Script, opened, false, None);
+    r.begin(RunKind::Swap, json!({}), false, None);
+    let t: Vec<String> = r.list().iter().map(|x| x.title()).collect();
+    assert_eq!(t, ["#1 mc.py", "#2 s1", "#3 Lens swap"]);
+}
+
 #[test]
 fn comparison_lines_up_metrics_values_and_changed_settings() {
     let mut r = R::default();

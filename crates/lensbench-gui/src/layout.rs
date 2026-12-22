@@ -179,8 +179,6 @@ pub(crate) enum Kind {
     Glasses,
     /// 操作の履歴（元に戻す・やり直す段の一覧）
     History,
-    /// Python のスクリプトを流す（アプリ版だけ）
-    Scripts,
 }
 
 impl Kind {
@@ -209,8 +207,7 @@ impl Kind {
             | Kind::MultiConfig
             | Kind::RunTable(_)
             | Kind::Glasses
-            | Kind::History
-            | Kind::Scripts => Area::Table,
+            | Kind::History => Area::Table,
         }
     }
 
@@ -343,10 +340,10 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     #[cfg(not(target_arch = "wasm32"))]
     Tool {
-        kind: Kind::Scripts,
-        title: n_("Scripts"),
+        kind: Kind::Run(RunKind::Script),
+        title: n_("Script"),
         keywords: "scripts python run macro",
-        name: "scripts",
+        name: "script",
     },
 ];
 

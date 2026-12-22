@@ -785,37 +785,105 @@ fn results_keep_the_time_after_a_change() {
     assert!(super::super::timing::frame_ms(&h.ctx).is_some());
 }
 
-/// スクリプトのパネル: ふつうに起こした窓から流したスクリプトの show がタブに出て（同じ名前は置き換え）、進み具合は
-/// ログに出ない。PC に Python が無ければ飛ばす
-#[test]
-fn script_show_opens_a_tab_in_a_plain_window() {
-    let _g = serial();
-    let mut h = harness(Args::default());
+/// PC の Python を探し終えるまで待つ（無ければ false。試験は飛ばす）
+fn has_python(h: &mut Harness<'static, App>) -> bool {
     let ctx = h.ctx.clone();
-    let found = loop {
+    loop {
         if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
-            break f;
+            if f.is_err() {
+                eprintln!("no Python; skipped");
+            }
+            return f.is_ok();
         }
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// フォルダ dir のスクリプト name を引数 args で、画面と同じ操作で始める
+fn start_script(h: &mut Harness<'static, App>, dir: &std::path::Path, name: &str, args: &str) {
+    let app = h.state_mut();
+    app.c.s.scripts = crate::scripts::ScriptSet {
+        folder: dir.display().to_string(),
+        script: name.into(),
+        args: args.into(),
+        ..Default::default()
     };
-    let Ok((py, _)) = found else {
-        eprintln!("no Python; skipped");
+    app.c.msgs.push(Msg::Run(RunAct::Start(RunKind::Script)));
+    h.run_steps(2);
+}
+
+/// 流しているスクリプトが終わるまで待つ
+fn script_ends(h: &mut Harness<'static, App>) {
+    let t0 = Instant::now();
+    while h.state().c.p.scripts.running() {
+        settle(h);
+        assert!(
+            t0.elapsed() < Duration::from_secs(60),
+            "the script did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    settle(h);
+}
+
+/// 文書 doc のスクリプトの実行（番号・終わり方・中身。新しい順）
+fn script_runs(
+    h: &Harness<'static, App>,
+    doc: u64,
+) -> Vec<(
+    u64,
+    lensbench_docedit::runs::RunState,
+    crate::script_results::Run,
+)> {
+    let c = &h.state().c;
+    let d = (std::iter::once(&c.d).chain(&c.others)).find(|d| d.id == doc);
+    (d.unwrap().p.runs.list().iter().rev())
+        .filter_map(|r| match &r.result.result {
+            Some(crate::run_data::RunResult::Script(x)) => {
+                Some((r.id, r.state.clone(), crate::scripts::lock(x).clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn log_of(r: &crate::script_results::Run) -> Vec<String> {
+    r.log.iter().map(|l| l.text.clone()).collect()
+}
+
+/// serve の文書（スクリプトの show のタブ）を閉じる
+fn close_served(h: &mut Harness<'static, App>) {
+    let t = lensbench_engine::serve::docs::table().expect("docs");
+    for (d, _) in t.list() {
+        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
+            .unwrap();
+    }
+    settle(h);
+}
+
+/// スクリプトの実行: ふつうに起こした窓から流したスクリプトの show がタブに出て（同じ名前は置き換え）、進み具合は
+/// ログに出ない。終わりは始めた文書の履歴に入り、下の行の進みを押すと始めた文書のタブに戻る。PC に Python が無ければ飛ばす
+#[test]
+fn script_show_opens_a_tab_in_a_plain_window() {
+    use lensbench_docedit::runs::RunState;
+    let _g = serial();
+    let mut h = harness(Args::default());
+    if !has_python(&mut h) {
         return;
-    };
+    }
     let dir = std::env::temp_dir().join(format!("lb-show-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    let go = dir.join("go");
     std::fs::write(
         dir.join("show.py"),
-        "import sys, lensbench_client as lc\nlc.progress(0.3, 'loading')\n\
-         lc.show(sys.argv[1], 'c0')\nlc.show(sys.argv[1], 'c0')\nprint('done')\n",
+        "import os, sys, time, lensbench_client as lc\nlc.progress(0.3, 'loading')\n\
+         lc.show(sys.argv[1], 'c0')\nlc.show(sys.argv[1], 'c0')\nprint('shown')\n\
+         while not os.path.exists(sys.argv[2]): time.sleep(0.02)\nprint('done')\n",
     )
     .unwrap();
-    let args = format!("\"{}\"", c0().display());
-    h.state_mut()
-        .c
-        .p
-        .scripts
-        .run(&py, dir.to_str().unwrap(), "show.py", &args, &ctx);
+    let args = format!("\"{}\" \"{}\"", c0().display(), go.display());
+    let first = h.state().c.d.id;
+    start_script(&mut h, &dir, "show.py", &args);
     let served = |h: &Harness<'static, App>| -> Vec<String> {
         let c = &h.state().c;
         std::iter::once(&c.d)
@@ -826,64 +894,60 @@ fn script_show_opens_a_tab_in_a_plain_window() {
     let t0 = Instant::now();
     loop {
         settle(&mut h);
-        h.state_mut().c.p.scripts.poll();
-        if !h.state().c.p.scripts.running() && served(&h).len() == 2 {
+        let log = log_of(&script_runs(&h, first)[0].2);
+        if log.iter().any(|l| l == "shown") && served(&h).len() == 2 {
             break;
         }
         assert!(
             t0.elapsed() < Duration::from_secs(60),
-            "served {:?} log {:?}",
+            "served {:?} log {log:?}",
             served(&h),
-            h.state()
-                .c
-                .p
-                .scripts
-                .with_log(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<_>>())
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let log = h.state().c.p.scripts.with_log(|l| {
-        l.iter()
-            .map(|x| x.text.clone())
-            .collect::<Vec<_>>()
-            .join("\n")
-    });
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(log.contains("done") && !log.contains("loading"), "{log}");
     // 窓の 1 つ目の文書が既定の文書、show の文書は 1 つ（2 度目は置き換え）で、そのタブが今のタブ
     let ids = served(&h);
     assert!(ids.contains(&"default".to_string()), "{ids:?}");
     let id = h.state().c.d.id;
+    assert_ne!(id, first);
     settle_doc(&mut h, id);
     assert_eq!(
         h.state().c.doc_label(id).map(|l| l.0).as_deref(),
         Some("system.zmx")
     );
-    let t = lensbench_engine::serve::docs::table().expect("docs");
-    for (d, _) in t.list() {
-        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
-            .unwrap();
-    }
-    settle(&mut h);
+    // 別のタブでも進みが下の行に出て、もう 1 本は始まらず、押すと始めた文書のカードに戻る
+    assert_eq!(h.state().c.script_run(), Some((first, 1)));
+    let start = Msg::Run(RunAct::Start(RunKind::Script));
+    h.state_mut().c.msgs.push(start);
+    h.run_steps(2);
+    assert!(script_runs(&h, id).is_empty());
+    h.state_mut().c.msgs.push(Msg::Run(RunAct::ShowScript));
+    h.run_steps(2);
+    assert_eq!(h.state().c.d.id, first);
+    // 裏のタブで終わっても、始めた文書の履歴に入る
+    h.state_mut().c.switch_doc(id);
+    std::fs::write(&go, "").unwrap();
+    script_ends(&mut h);
+    let _ = std::fs::remove_dir_all(&dir);
+    let runs = script_runs(&h, first);
+    assert_eq!((runs.len(), &runs[0].1), (1, &RunState::Done));
+    let log = log_of(&runs[0].2).join("\n");
+    assert!(log.contains("done") && !log.contains("loading"), "{log}");
+    assert!(script_runs(&h, id).is_empty());
+    close_served(&mut h);
     lensbench_engine::session::global().set_gui(None);
 }
 
-/// スクリプトのパネル: 表・図は前の実行の札に残り、パネルは今と前の実行の表・図を描く。PC に Python が無ければ飛ばす
+/// スクリプトの実行: 表・図・系・ログは実行ごとに履歴に残り、カードは見ている実行の分を描く。束に書いて開き直せる。
+/// 失敗（終了コード）は誤りとして残り、出した物も見られる。PC に Python が無ければ飛ばす
 #[test]
 fn script_results_are_kept_across_runs() {
+    use lensbench_docedit::runs::RunState;
     let _g = serial();
     let mut h = harness(Args::default());
-    let ctx = h.ctx.clone();
-    let found = loop {
-        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
-            break f;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let Ok((py, _)) = found else {
-        eprintln!("no Python; skipped");
+    if !has_python(&mut h) {
         return;
-    };
+    }
     let dir = std::env::temp_dir().join(format!("lb-results-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -893,43 +957,27 @@ fn script_results_are_kept_across_runs() {
          lc.figure({'title': 'F', 'views': [{'label': l, 'panels': [{'series': [{'name': 's', 'points': [[0, 0], [1, 1]]}]}]} for l in ('VA', 'VB')]}, 'fig')\n",
     )
     .unwrap();
-    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
     let bundle = dir.join("bundle");
     let args = format!("\"{}\" \"{}\"", c0().display(), bundle.display());
+    let first = h.state().c.d.id;
     for _ in 0..2 {
-        h.state_mut()
-            .c
-            .p
-            .scripts
-            .run(&py, dir.to_str().unwrap(), "res.py", &args, &ctx);
-        let t0 = Instant::now();
-        while h.state().c.p.scripts.running()
-            || h.state().c.p.scripts.results.lock().unwrap().len() < 2
-        {
-            h.state_mut().c.p.scripts.poll();
-            settle(&mut h);
-            assert!(
-                t0.elapsed() < Duration::from_secs(60),
-                "the script did not finish"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        // show が系のタブを前に出すので、始めた文書に戻す
+        h.state_mut().c.switch_doc(first);
+        start_script(&mut h, &dir, "res.py", &args);
+        script_ends(&mut h);
     }
-    let r = &h.state().c.p.scripts;
-    assert_eq!(r.runs.len(), 1);
-    assert_eq!(r.runs[0].results.len(), 2);
-    // show の系は実行ごとに覚え、ログも実行ごと
-    assert_eq!(r.runs[0].systems.len(), 1, "{:?}", r.runs[0].log);
-    assert_eq!(r.systems.lock().unwrap().len(), 1);
+    let runs = script_runs(&h, first);
+    assert_eq!(runs.len(), 2);
+    for (_, state, r) in &runs {
+        assert_eq!(*state, RunState::Done, "{:?}", r.log);
+        assert_eq!((r.results.len(), r.systems.len()), (2, 1), "{:?}", r.log);
+        assert_eq!(r.systems[0].panel.as_deref(), Some("spot"));
+    }
     // 同じ名前の show でも、前の実行の系は実行ごとの写しを指す（次の実行に上書きされない）
-    let (before, now) = (
-        r.runs[0].systems[0].path.clone(),
-        r.systems.lock().unwrap()[0].path.clone(),
-    );
+    let (now, before) = (&runs[0].2.systems[0].path, &runs[1].2.systems[0].path);
     assert_ne!(before, now);
     assert!(before.is_file() && now.is_file());
-    // show の panel・params は窓の解析のパネルに出て、控えにも残る
-    assert_eq!(r.runs[0].systems[0].panel.as_deref(), Some("spot"));
+    // show の panel・params は窓の解析のパネルに出る
     let spot = h
         .state()
         .c
@@ -943,27 +991,48 @@ fn script_results_are_kept_across_runs() {
         })
         .expect("spot panel");
     assert_eq!(spot.args.get("rings").map(String::as_str), Some("3"));
-    // スクリプトが record で書いた束を開くと、控えの先頭に結果と系が戻る
-    h.state_mut().c.p.scripts.open_run(&bundle).unwrap();
-    let r = &h.state().c.p.scripts;
-    assert_eq!(r.runs.len(), 2);
-    assert_eq!(r.runs[0].results.len(), 2);
-    assert!(r.runs[0].systems[0].path.is_file());
-    assert_eq!(r.view_run, Some(r.runs[0].n));
-    let n = r.runs[0].n;
+    // スクリプトが record で書いた束を開くと、終わった実行として履歴に足される
+    h.state_mut().c.switch_doc(first);
+    let open = Msg::Run(RunAct::OpenBundle(bundle.clone()));
+    h.state_mut().c.msgs.push(open);
     settle(&mut h);
-    // パネルで束に保存して開き直せる
+    let runs = script_runs(&h, first);
+    assert_eq!((runs.len(), &runs[0].1), (3, &RunState::Done));
+    assert_eq!(runs[0].2.results.len(), 2);
+    assert!(runs[0].2.systems[0].path.is_file());
+    let shown = |h: &Harness<'static, App>| {
+        let r = h.state().c.d.p.runs.shown(RunKind::Script);
+        r.map(|r| (r.id, r.title())).unwrap()
+    };
+    assert_eq!(shown(&h), (runs[0].0, format!("#{} bundle", runs[0].0)));
+    // カードから束に保存して開き直せる
     let again = dir.join("again");
-    let run = h.state().c.p.scripts.current_run();
-    crate::script_results::save_run(&again, &run).unwrap();
-    assert!(again.join("systems/sys.json").is_file() && again.join("log.txt").is_file());
+    let c = &mut h.state_mut().c;
+    c.save_script_run(&runs[1].2, runs[1].0, &again);
+    let saved = again.join(format!("res-{}", runs[1].0));
+    assert!(saved.join("systems/sys.json").is_file() && saved.join("log.txt").is_file());
+    // 失敗したスクリプト: 誤りになり、それまでに出した表は残る
+    std::fs::write(
+        dir.join("bad.py"),
+        "import sys, lensbench_client as lc\nlc.table([{'c': 1}], 'part')\nsys.exit(3)\n",
+    )
+    .unwrap();
+    start_script(&mut h, &dir, "bad.py", "");
+    script_ends(&mut h);
+    let bad = &script_runs(&h, first)[0];
+    assert!(matches!(&bad.1, RunState::Failed(e) if e.contains('3')));
+    assert_eq!(bad.2.results.len(), 1);
+    h.get_by_label("c");
     let _ = std::fs::remove_dir_all(&dir);
-    // 前の実行の図と、今の実行の表を描く（描けて矩形が残る）。show が系のタブを前に出したので、パネルを前に戻す
-    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
-    h.state_mut().c.p.scripts.fig_rect = None;
-    h.state_mut().c.p.scripts.view_run = Some(n);
-    h.state_mut().c.p.scripts.pick = "fig".into();
-    settle(&mut h);
+    // 前の実行の図と、表を描く（描けて矩形が残る）
+    let show = |h: &mut Harness<'static, App>, id: u64, name: &str| {
+        let app = h.state_mut();
+        app.c.p.scripts.fig_rect = None;
+        app.c.p.scripts.pick = name.into();
+        app.c.msgs.push(Msg::Run(RunAct::Show(id)));
+        settle(h);
+    };
+    show(&mut h, runs[2].0, "fig");
     assert!(h.state().c.p.scripts.fig_rect.is_some());
     // 2 つ目の見方を選べる（カードの図の見方の選びと並ぶので、2 つ目）
     // 低いエリアでは送った先にあるので、窓を高くしてから押す
@@ -975,37 +1044,22 @@ fn script_results_are_kept_across_runs() {
     h.get_by_label("VB").click();
     settle(&mut h);
     assert_eq!(h.state().c.p.scripts.figs["fig"].view, 1);
-    h.state_mut().c.p.scripts.view_run = None;
-    h.state_mut().c.p.scripts.pick = "tab".into();
-    settle(&mut h);
+    show(&mut h, runs[1].0, "tab");
     h.get_by_label("b");
-    let t = lensbench_engine::serve::docs::table().expect("docs");
-    for (d, _) in t.list() {
-        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
-            .unwrap();
-    }
-    settle(&mut h);
+    close_served(&mut h);
     lensbench_engine::session::global().set_gui(None);
 }
 
-/// スクリプトのパネル: lensbench_client.jobs の子はジョブの表に出て（進み具合・終わり・失敗）、子の結果・系は
+/// スクリプトの実行: lensbench_client.jobs の子はジョブの表に出て（進み具合・終わり・失敗）、子の結果・系は
 /// 「ジョブ/名前」で並び、ジョブを選ぶと結果がそのジョブだけになる。停止は孫（ジョブ）も止める。Python が無ければ飛ばす
 #[test]
 fn script_jobs_show_in_the_table_and_stop_with_the_script() {
     use crate::script_results::JobState;
     let _g = serial();
     let mut h = harness(Args::default());
-    let ctx = h.ctx.clone();
-    let found = loop {
-        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
-            break f;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let Ok((py, _)) = found else {
-        eprintln!("no Python; skipped");
+    if !has_python(&mut h) {
         return;
-    };
+    }
     let dir = std::env::temp_dir().join(format!("lb-jobs-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -1024,26 +1078,13 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
          print('all done')\n",
     )
     .unwrap();
-    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
     let args = format!("\"{}\"", c0().display());
-    h.state_mut()
-        .c
-        .p
-        .scripts
-        .run(&py, dir.to_str().unwrap(), "mc.py", &args, &ctx);
-    let t0 = Instant::now();
-    while h.state().c.p.scripts.running() {
-        h.state_mut().c.p.scripts.poll();
-        settle(&mut h);
-        assert!(
-            t0.elapsed() < Duration::from_secs(60),
-            "the script did not finish"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let r = &h.state().c.p.scripts;
-    let log: Vec<String> = r.with_log(|l| l.iter().map(|x| x.text.clone()).collect());
-    let jobs = r.jobs.lock().unwrap().clone();
+    let first = h.state().c.d.id;
+    start_script(&mut h, &dir, "mc.py", &args);
+    script_ends(&mut h);
+    let r = &script_runs(&h, first)[0].2;
+    let log = log_of(r);
+    let jobs = &r.jobs;
     let st: Vec<_> = jobs.iter().map(|j| (j.name.as_str(), j.state)).collect();
     assert_eq!(
         st,
@@ -1061,31 +1102,24 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
     assert!(!log.iter().any(|l| l.contains("half")), "{log:?}");
     let mut names: Vec<_> = r
         .results
-        .lock()
-        .unwrap()
         .iter()
         .map(|x| (x.name.clone(), x.job.clone()))
         .collect();
     names.sort();
     assert_eq!(names[0], ("s1/res".to_string(), Some("s1".to_string())));
     assert_eq!(names.len(), 3);
-    let sys = r.systems.lock().unwrap().clone();
+    let sys = &r.systems;
     assert_eq!(
         (sys.len(), sys[0].name.as_str(), sys[0].job.as_deref()),
         (1, "s2/sys", Some("s2"))
     );
     // ジョブを選ぶと、結果はそのジョブだけ（描いて、そのジョブの表の列が出る）
-    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
+    h.state_mut().c.switch_doc(first);
     h.state_mut().c.p.scripts.job_pick = Some("s3".into());
     settle(&mut h);
     assert_eq!(h.state().c.p.scripts.pick, "s3/res");
     h.state_mut().c.p.scripts.job_pick = None;
-    let t = lensbench_engine::serve::docs::table().expect("docs");
-    for (d, _) in t.list() {
-        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
-            .unwrap();
-    }
-    settle(&mut h);
+    close_served(&mut h);
 
     // 停止はジョブの子も止める（Unix はプロセスグループごと）
     #[cfg(unix)]
@@ -1097,11 +1131,8 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
         )
         .unwrap();
         let args = format!("\"{}\"", pid_file.display());
-        h.state_mut()
-            .c
-            .p
-            .scripts
-            .run(&py, dir.to_str().unwrap(), "long.py", &args, &ctx);
+        h.state_mut().c.switch_doc(first);
+        start_script(&mut h, &dir, "long.py", &args);
         let t0 = Instant::now();
         let pid = loop {
             if let Some(p) = std::fs::read_to_string(&pid_file)
@@ -1116,7 +1147,10 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
             );
             std::thread::sleep(Duration::from_millis(20));
         };
-        h.state_mut().c.p.scripts.stop();
+        h.state_mut().c.on_run(RunAct::Stop(RunKind::Script));
+        script_ends(&mut h);
+        let last = &script_runs(&h, first)[0];
+        assert_eq!(last.1, lensbench_docedit::runs::RunState::Stopped);
         // 止めた子は無くなるか、親の無いゾンビ（Z）になる
         let gone = |pid: u32| {
             std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |s| {

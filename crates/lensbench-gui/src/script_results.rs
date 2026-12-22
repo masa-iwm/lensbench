@@ -1,13 +1,10 @@
-//! スクリプトのパネルの結果（`lensbench_client.table`・`figure` の表・図）: 読み方と、前の実行の結果の控え（アプリ版だけ）
+//! スクリプトの実行 1 回の中身（`lensbench_client.table`・`figure` の表・図、`show` の系、ジョブ、ログ）: 読み方と、
+//! フォルダの束への書き出し（アプリ版だけ）
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
-/// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、パネルの結果に出す）
+/// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、実行のカードに出す）
 pub(crate) const RESULT_MARK: &str = "\u{1e}lensbench-result ";
-
-/// 前の実行の結果を残す数（古いものから捨てる）
-pub(crate) const RUNS_KEPT: usize = 5;
 
 /// スクリプトが出した結果の中身
 #[derive(Debug, Clone)]
@@ -32,24 +29,58 @@ pub(crate) struct Result1 {
     pub shown: Shown,
 }
 
-/// 終わった実行の結果の控え（実行の番号・スクリプト・結果・`show` の系・ログ）。開いた束も同じ形
+/// ログの 1 行（標準エラーか）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Line {
+    pub text: String,
+    pub err: bool,
+}
+
+/// スクリプトの進み具合（割合。None は割合なし）と文
+pub(crate) type Progress = (Option<f32>, String);
+
+/// 1 回の実行の中身。流している間は子の出力を読むスレッドが足していく。開いた束も同じ形
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Run {
-    pub n: u64,
     pub script: String,
     /// スクリプトに渡した引数（欄の値と引数の欄）
     pub args: Vec<String>,
-    /// 始めた時刻（ISO 8601。パネルの実行は UTC）
+    /// 始めた時刻（ISO 8601。窓からの実行は UTC）
     pub started: String,
+    /// 表・図（出た順、同じ名前は置き換え）
     pub results: Vec<Result1>,
     /// `show` で出した系
     pub systems: Vec<SysShown>,
     /// ログの行
-    pub log: Vec<String>,
+    pub log: Vec<Line>,
     /// ジョブ（`lensbench_client.jobs` で流した子。出た順）
     pub jobs: Vec<Job>,
-    /// 開いた束のフォルダ（パネルの実行でなければ）
-    pub opened: Option<std::path::PathBuf>,
+    /// 最後に知らせた進み具合
+    pub progress: Option<Progress>,
+}
+
+impl Run {
+    /// 履歴の要点に使う数（[`lensbench_docedit::runs::Summary::of`] が読む）
+    pub(crate) fn counts(&self) -> serde_json::Value {
+        let failed = |j: &&Job| matches!(j.state, JobState::Failed(_));
+        serde_json::json!({
+            "results": self.results.len(),
+            "systems": self.systems.len(),
+            "jobs": self.jobs.len(),
+            "jobs_failed": self.jobs.iter().filter(failed).count(),
+        })
+    }
+
+    /// 持っている値のおよその数（履歴の結果を捨てる目安）
+    pub(crate) fn size(&self) -> usize {
+        let of = |r: &Result1| match &r.shown {
+            Shown::Table { rows, .. } => rows.iter().map(Vec::len).sum(),
+            Shown::Figure(f) => serde_json::to_value(f)
+                .map(|v| crate::run_data::leaves(&v))
+                .unwrap_or(0),
+        };
+        self.log.len() + self.results.iter().map(of).sum::<usize>()
+    }
 }
 
 /// `show` で出した系: 名前・系のファイルと、一緒に出した解析のパネル（`panel`）とその設定（`params`）
@@ -94,7 +125,7 @@ pub(crate) struct Job {
 }
 
 /// ジョブの行を読んで表に当てる（状態か進み具合。知らない名前は足す）
-pub(crate) fn put_job(jobs: &Mutex<Vec<Job>>, s: &str) -> Result<(), String> {
+pub(crate) fn put_job(v: &mut Vec<Job>, s: &str) -> Result<(), String> {
     #[derive(serde::Deserialize)]
     struct Wire {
         job: String,
@@ -108,7 +139,6 @@ pub(crate) fn put_job(jobs: &Mutex<Vec<Job>>, s: &str) -> Result<(), String> {
         text: Option<String>,
     }
     let w: Wire = serde_json::from_str(s).map_err(|e| e.to_string())?;
-    let mut v = jobs.lock().unwrap_or_else(|e| e.into_inner());
     let i = match v.iter().position(|j| j.name == w.job) {
         Some(i) => i,
         None => {
@@ -198,10 +228,9 @@ pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
 }
 
 /// 結果を足す（同じ名前は置き換え、版を進める）
-pub(crate) fn put_result(res: &Mutex<Vec<Result1>>, mut x: Result1) {
+pub(crate) fn put_result(v: &mut Vec<Result1>, mut x: Result1) {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     x.gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut v = res.lock().unwrap_or_else(|e| e.into_inner());
     match v.iter_mut().find(|r| r.name == x.name) {
         Some(r) => *r = x,
         None => v.push(x),
@@ -229,15 +258,6 @@ pub(crate) fn table_text(columns: &[String], rows: &[Vec<String>], sep: char) ->
     }
     out.extend(rows.iter().map(|r| line(r)));
     out.join("\n") + "\n"
-}
-
-/// 実行を始めるときに、今の実行を控えに回す（結果も系も無ければ回さない。控えは新しい順に RUNS_KEPT まで）
-pub(crate) fn keep_run(runs: &mut Vec<Run>, run: Run) {
-    if run.results.is_empty() && run.systems.is_empty() && run.jobs.is_empty() {
-        return;
-    }
-    runs.insert(0, run);
-    runs.truncate(RUNS_KEPT);
 }
 
 /// 今の時刻（UTC、ISO 8601 の秒まで。例 2026-12-08T01:02:03Z）
@@ -376,34 +396,34 @@ pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> 
             params: x.params.clone(),
         });
     }
-    std::fs::write(dir.join("log.txt"), run.log.join("\n"))?;
+    let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
+    std::fs::write(dir.join("log.txt"), log.join("\n"))?;
     let text = serde_json::to_string_pretty(&m).map_err(std::io::Error::other)?;
     std::fs::write(dir.join("run.json"), text)
 }
 
-/// 束のフォルダ dir を読む（番号 n を付ける）。読めない結果はログに理由を残して飛ばす
-pub(crate) fn open_run(dir: &std::path::Path, n: u64) -> Result<Run, String> {
+/// 束のフォルダ dir を読む。読めない結果はログに理由を残して飛ばす
+pub(crate) fn open_run(dir: &std::path::Path) -> Result<Run, String> {
     let text = std::fs::read_to_string(dir.join("run.json"))
         .map_err(|e| format!("{}: {e}", dir.join("run.json").display()))?;
     let m: Manifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let mut run = Run {
-        n,
         script: m.script,
         args: m.args,
         started: m.started,
-        opened: Some(dir.to_path_buf()),
         ..Default::default()
     };
     let log = std::fs::read_to_string(dir.join("log.txt")).unwrap_or_default();
-    run.log = log.lines().map(str::to_string).collect();
+    let line = |text: String, err: bool| Line { text, err };
+    run.log = log.lines().map(|l| line(l.into(), false)).collect();
     for e in m.results {
         let item = std::fs::read_to_string(dir.join(&e.file))
             .map_err(|x| x.to_string())
             .and_then(|t| parse_result(&t));
         match item {
-            Ok(Item::Result(r)) => run.results.push(Result1 { gen: n, ..r }),
+            Ok(Item::Result(r)) => put_result(&mut run.results, r),
             Ok(Item::System(..)) => {}
-            Err(x) => run.log.push(format!("{}: {x}", e.file)),
+            Err(x) => run.log.push(line(format!("{}: {x}", e.file), true)),
         }
     }
     for e in m.systems {
@@ -457,25 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn kept_runs_are_newest_first_and_capped() {
-        let mut runs = Vec::new();
-        keep_run(&mut runs, Run::default());
-        assert!(runs.is_empty());
-        for n in 1..=7 {
-            keep_run(
-                &mut runs,
-                Run {
-                    n,
-                    results: vec![table("t")],
-                    ..Default::default()
-                },
-            );
-        }
-        assert_eq!(runs.len(), RUNS_KEPT);
-        assert_eq!(runs[0].n, 7);
-    }
-
-    #[test]
     fn big_results_come_through_a_file() {
         let p = std::env::temp_dir().join(format!("lb-result-{}.json", std::process::id()));
         std::fs::write(
@@ -525,7 +526,6 @@ mod tests {
         let sys = base.join("a.json");
         std::fs::write(&sys, "{}").unwrap();
         let run = Run {
-            n: 3,
             script: "s.py".into(),
             args: vec!["--n".into(), "3".into()],
             started: utc_now(),
@@ -537,15 +537,17 @@ mod tests {
                 panel: Some("spot".into()),
                 params: serde_json::json!({ "rays": 5 }).as_object().cloned(),
             }],
-            log: vec!["hello".into()],
-            jobs: Vec::new(),
-            opened: None,
+            log: vec![Line {
+                text: "hello".into(),
+                err: false,
+            }],
+            ..Default::default()
         };
         let dir = base.join("run");
         save_run(&dir, &run).unwrap();
-        let back = open_run(&dir, 9).unwrap();
+        let back = open_run(&dir).unwrap();
         let _ = std::fs::remove_dir_all(&base);
-        assert_eq!((back.n, back.script.as_str()), (9, "s.py"));
+        assert_eq!(back.script, "s.py");
         // 引数と始めた時刻も束に残る（パネルで保存した束も record の束と同じ形）
         assert_eq!((&back.args, &back.started), (&run.args, &run.started));
         assert!(
@@ -560,19 +562,18 @@ mod tests {
         assert_eq!(back.systems[0].panel.as_deref(), Some("spot"));
         assert_eq!(back.systems[0].job.as_deref(), Some("s1"));
         assert_eq!(back.systems[0].params, run.systems[0].params);
-        assert_eq!(back.log, vec!["hello"]);
+        assert_eq!(back.log, run.log);
     }
 
     /// ジョブの行: 待ち・実行中・進み具合・終わり・失敗を表に当てる
     #[test]
     fn job_lines_update_the_table() {
-        let jobs = Mutex::new(Vec::new());
-        put_job(&jobs, r#"{"job":"s1","state":"waiting"}"#).unwrap();
-        put_job(&jobs, r#"{"job":"s2","state":"waiting"}"#).unwrap();
-        put_job(&jobs, r#"{"job":"s1","state":"running"}"#).unwrap();
-        put_job(&jobs, r#"{"job":"s1","fraction":0.5,"text":"half"}"#).unwrap();
+        let mut v = Vec::new();
+        put_job(&mut v, r#"{"job":"s1","state":"waiting"}"#).unwrap();
+        put_job(&mut v, r#"{"job":"s2","state":"waiting"}"#).unwrap();
+        put_job(&mut v, r#"{"job":"s1","state":"running"}"#).unwrap();
+        put_job(&mut v, r#"{"job":"s1","fraction":0.5,"text":"half"}"#).unwrap();
         {
-            let v = jobs.lock().unwrap();
             assert_eq!(v.len(), 2);
             assert_eq!(
                 (v[0].state, v[0].fraction, v[0].text.as_str()),
@@ -580,12 +581,11 @@ mod tests {
             );
             assert_eq!(v[1].state, JobState::Waiting);
         }
-        put_job(&jobs, r#"{"job":"s1","state":"done","code":0}"#).unwrap();
-        put_job(&jobs, r#"{"job":"s2","state":"failed","code":3}"#).unwrap();
+        put_job(&mut v, r#"{"job":"s1","state":"done","code":0}"#).unwrap();
+        put_job(&mut v, r#"{"job":"s2","state":"failed","code":3}"#).unwrap();
         // 進み具合の割合なし（null）と、知らないジョブは足す
-        put_job(&jobs, r#"{"job":"s3","fraction":null,"text":"x"}"#).unwrap();
-        assert!(put_job(&jobs, r#"{"job":"s1","state":"odd"}"#).is_err());
-        let v = jobs.lock().unwrap();
+        put_job(&mut v, r#"{"job":"s3","fraction":null,"text":"x"}"#).unwrap();
+        assert!(put_job(&mut v, r#"{"job":"s1","state":"odd"}"#).is_err());
         assert_eq!(v[0].state, JobState::Done);
         assert_eq!(v[1].state, JobState::Failed(Some(3)));
         assert_eq!((v[2].state, v[2].fraction), (JobState::Running, None));

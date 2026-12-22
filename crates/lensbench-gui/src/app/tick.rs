@@ -64,6 +64,8 @@ impl App {
         self.take_replies(ctx);
         // 文書の id・面の番号の付け替えをパネルの変数の名前に
         self.c.follow_names();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.c.poll_script(ctx);
         self.c.follow_runs();
         self.c.take_run_settings();
         self.c.follow_beams();

@@ -70,7 +70,9 @@ mod follow;
 mod glass_ask;
 mod lens_data_ui;
 mod perf_probe;
+#[cfg(not(target_arch = "wasm32"))]
 mod script_results_ui;
+#[cfg(not(target_arch = "wasm32"))]
 mod scripts_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
@@ -875,7 +877,6 @@ impl Core {
             Kind::RunTable(t) => self.run_table_ui(ui, *t),
             Kind::Glasses => self.glasses_ui(ui),
             Kind::History => self.history_ui(ui),
-            Kind::Scripts => self.scripts_ui(ui, id),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }
         self.sel_out(ui.ctx(), shot);

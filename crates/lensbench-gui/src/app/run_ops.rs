@@ -25,6 +25,7 @@ fn settings_label(k: RunKind) -> &'static str {
         RunKind::Nsc => tr("Non-sequential trace settings"),
         RunKind::Pst => tr("Stray light PST settings"),
         RunKind::Ghost => tr("Ghost settings"),
+        RunKind::Script => tr("Script settings"),
     }
 }
 
@@ -49,7 +50,7 @@ impl App {
             RunAct::Toggle => {
                 let k = self.c.d.p.run_kind;
                 // 回せない設定なら、設定を出して理由を見せる
-                if self.c.d.p.runs.running(k).is_none() && self.c.run_ready(k).is_err() {
+                if !self.c.run_busy(k) && self.c.run_ready(k).is_err() {
                     self.open_run(k);
                 } else {
                     self.c.toggle_run(k);
@@ -61,6 +62,13 @@ impl App {
                     self.c.d.p.run_kind = k;
                     self.c.run_card(k);
                     self.raise_single(&Kind::Run(k));
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            RunAct::ShowScript => {
+                if let Some((doc, id)) = self.c.script_run() {
+                    self.c.switch_doc(doc);
+                    self.on_run(RunAct::Show(id));
                 }
             }
             a => self.c.on_run(a),
@@ -105,9 +113,18 @@ impl Core {
         self.d.lay.areas.cards.retain(keep);
     }
 
+    /// 種類 k が回っているか（スクリプトは窓で 1 本なので、ほかの文書のタブで始めた分も）
+    pub(super) fn run_busy(&self, k: RunKind) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if k == RunKind::Script {
+            return self.p.scripts.running();
+        }
+        self.d.p.runs.running(k).is_some()
+    }
+
     /// 種類 k を回す。回っていれば止める
     pub(super) fn toggle_run(&mut self, k: RunKind) {
-        let running = self.d.p.runs.running(k).is_some();
+        let running = self.run_busy(k);
         self.on_run(if running {
             RunAct::Stop(k)
         } else {
@@ -125,6 +142,10 @@ impl Core {
             RunKind::Zoom => p.zoom.params(&self.zoom_cands()),
             RunKind::Thermal => p.thermal.params(),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_params(k),
+            #[cfg(not(target_arch = "wasm32"))]
+            RunKind::Script => self.script_params(),
+            #[cfg(target_arch = "wasm32")]
+            RunKind::Script => Err(tr("Scripts run only in the desktop app").into()),
         }
     }
 
@@ -135,6 +156,10 @@ impl Core {
         }
         if k == RunKind::Swap && !sp::has_slots(&self.d.p.swap) {
             return Err(tr("Add at least one lens to swap").into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if k == RunKind::Script {
+            self.script_python()?;
         }
         self.run_settings(k)
     }
@@ -162,6 +187,8 @@ impl Core {
                 });
                 self.start_run(RunKind::Swap, p, true);
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            RunAct::Stop(RunKind::Script) => self.p.scripts.stop(),
             RunAct::Stop(k) => {
                 if k.stoppable() {
                     // まだ始まっていない実行は、回さずに終わらせる（結果は来ない）
@@ -183,6 +210,10 @@ impl Core {
                 else {
                     return;
                 };
+                #[cfg(not(target_arch = "wasm32"))]
+                if k == RunKind::Script {
+                    return self.set_script_params(&v);
+                }
                 self.d.p.set_tool_set(k, &v);
             }
             RunAct::Save(k) => self.save_run_settings(k),
@@ -213,12 +244,18 @@ impl Core {
             }
             RunAct::Export(id) => self.export_run(id),
             RunAct::Board(id) => self.run_to_board(id),
+            #[cfg(not(target_arch = "wasm32"))]
+            RunAct::OpenBundle(dir) => self.open_script_run(&dir),
+            // 別の文書のタブへ移るので App の側で（スクリプトの無い版では出ない）
+            RunAct::ShowScript => {}
+            #[cfg(target_arch = "wasm32")]
+            RunAct::OpenBundle(_) => {}
         }
     }
 
     /// 種類 k を設定 p で回す（同じ種類が回っていれば何もしない）
     pub(super) fn start_run(&mut self, k: RunKind, p: Result<Value, String>, check: bool) {
-        if self.d.p.runs.running(k).is_some() {
+        if self.run_busy(k) {
             return;
         }
         let mut p = match p {
@@ -227,6 +264,11 @@ impl Core {
                 self.fail(format!("{}: {e}", tr(k.label())));
                 return;
             }
+        };
+        let Some(tag) = Tag::of_run(k) else {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.start_script();
+            return;
         };
         if k == RunKind::Swap {
             p["top"] = json!(self.d.p.swap.top);
@@ -247,7 +289,7 @@ impl Core {
         if k == RunKind::Swap {
             p["project"] = sp::doc_project(self.d.doc.truth_ref()).0;
         }
-        self.calc(Tag::of_run(k), p);
+        self.calc(tag, p);
     }
 
     /// 計算の側の場の系: 最後に組んだ系（自動で組み直さない設定では今の文書より古いことがある）
@@ -306,7 +348,7 @@ impl Core {
             Ok(finished(run, r))
         });
         self.d.p.runs.finish(k, secs, r);
-        self.trim_run_results();
+        self.d.p.trim_run_results();
     }
 
     /// 種類 k の実行を途中でやめて、結果が無い（解析の種類）
@@ -381,10 +423,30 @@ impl Core {
                     }
                 }
             }
-            RunResult::Zoom(_)
-            | RunResult::Tolerance(_)
-            | RunResult::Thermal(_)
-            | RunResult::Analysis(_) => return,
+            RunResult::Zoom(r) => {
+                let now = self.d.doc.truth_ref();
+                let same = base.as_ref().is_some_and(|b| b.same_system(now));
+                if !same || self.busy_core() {
+                    return self.refuse_run(id, tr("The system changed after the zoom curves were solved, so the values were not applied (solve again)"));
+                }
+                if let Err(e) = self.rows_ready() {
+                    return self.fail(e);
+                }
+                let sys = self.param_sys();
+                let put = crate::zoom_apply::apply_ops(self.d.doc.truth_ref(), &sys, &r)
+                    .and_then(|ops| self.apply_doc_ops(&ops));
+                match put {
+                    Ok(()) => {
+                        self.rebuild_if_manual();
+                        Put::Done
+                    }
+                    // 書けない理由は実行に出す（文書は変えていない）
+                    Err(e) => return self.refuse_run(id, &e),
+                }
+            }
+            RunResult::Tolerance(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => return,
+            #[cfg(not(target_arch = "wasm32"))]
+            RunResult::Script(_) => return,
         };
         let truth = before.truth.clone();
         if matches!(put, Put::Failed) {
@@ -526,6 +588,17 @@ impl Core {
             else {
                 continue;
             };
+            #[cfg(not(target_arch = "wasm32"))]
+            if k == RunKind::Script {
+                let r = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+                match r.and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
+                    Ok(v) if v["script"].is_string() => self.set_script_params(&v),
+                    // ほかの種類の設定で今の欄を空にしない
+                    Ok(_) => self.fail(trf("{}: not the settings of a script", &[&path.display()])),
+                    Err(e) => self.fail(format!("{}: {e}", path.display())),
+                }
+                continue;
+            }
             let p = &mut self.d.p;
             let r = lensbench_core::vfs::read_to_string(&path)
                 .map_err(|e| e.to_string())
@@ -540,6 +613,7 @@ impl Core {
                         Some(c) => super::ana_menu::load_settings_json(c, &v.to_string()),
                         None => Ok(()),
                     },
+                    RunKind::Script => Ok(()),
                 });
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));

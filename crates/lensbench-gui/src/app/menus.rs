@@ -89,6 +89,13 @@ impl App {
                 );
             }
         }
+        // 系を開いていなくても流せる
+        #[cfg(not(target_arch = "wasm32"))]
+        push(
+            trf("Run with the current settings: {}", &[&tr("Script")]),
+            "run script python macro",
+            Msg::Run(RunAct::Open(RunKind::Script)),
+        );
         if self.c.d.loc.file.is_some() && self.c.d.layout_data.is_some() {
             push(
                 tr("Image at paraxial focus").into(),
@@ -309,7 +316,7 @@ impl App {
                     {
                         *cmd = Some(Msg::RunAll);
                     }
-                    self.c.run_button(ui, 0.0);
+                    self.c.run_button(ui, 0.0, None);
                     for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
                         let b = egui::Button::new(
                             RichText::new(lensbench_gui_kit::fonts::glyph_or(ui, icon[0], icon[1]))
@@ -360,7 +367,8 @@ impl App {
             }
             let shown = self.c.d.loc.shown().cloned();
             let dirty = self.c.dirty();
-            if shown.is_some() || dirty {
+            // 狭い窓では出さない（文書のタブにも同じ名前と印がある）
+            if (shown.is_some() || dirty) && ui.available_width() > NAME_ROOM {
                 let name = shown
                     .as_ref()
                     .and_then(|f| f.file_name())
@@ -396,10 +404,14 @@ impl App {
                 {
                     cmd = Some(Msg::RunAll);
                 }
-                self.c.run_button(ui, 28.0);
+                self.c.run_button(ui, 28.0, Some(UNDO_W + 32.0));
+                // 入らなければ出さない（左のメニューに重ねない。編集メニューとキーで戻せる）
+                let undo = ui.available_width() >= UNDO_W;
                 // 1 段の元に戻す・やり直す（読み直すはファイルのメニュー）。押すと何を戻すかをホバーで
                 for (back, icon, key) in
                     [(false, ["↷", ">"], "Ctrl+Y"), (true, ["↶", "<"], "Ctrl+Z")]
+                        .into_iter()
+                        .filter(|_| undo)
                 {
                     let next = self.c.undo_list(back).into_iter().next();
                     let tip = match (&next, back) {
@@ -1010,6 +1022,8 @@ pub(super) fn add_list(ui: &mut Ui, area: Option<layout::Area>) -> Option<Kind> 
         for k in add_kinds()
             .into_iter()
             .filter(|k| area.is_none_or(|a| k.area() == a))
+            // 実行のカードは回すと出るので、足す一覧には並べない
+            .filter(|k| area.is_none() || !matches!(k, Kind::Run(_)))
         {
             let label = Pane {
                 id: 0,
@@ -1024,6 +1038,10 @@ pub(super) fn add_list(ui: &mut Ui, area: Option<layout::Area>) -> Option<Kind> 
     });
     picked
 }
+
+/// 上の帯の、元に戻す・やり直すの 2 つの幅と、ファイルの名前を出すのに要る幅（名前とその右のボタンの分）
+const UNDO_W: f32 = 76.0;
+const NAME_ROOM: f32 = 700.0;
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの
 pub(super) fn samples(args: &Args) -> Vec<String> {

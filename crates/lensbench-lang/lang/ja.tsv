@@ -1491,6 +1491,7 @@ the configurations have different numbers of surfaces (no table)	状態で面の
 {k} must be a list of numbers	{k} は数の並びにしてください
 target {x} can't be read	目標 {x} が読めません
 {} targets ({n} states: {})	目標が {} 個（状態は {n} 個: {}）
+{} is a different place in states {} and {name} (their surfaces differ); solve them separately	{} は状態 {} と {name} で違う所を指します（面の並びが違います）。別々に解いてください
 kinds: unknown kind {k}	kinds: 不明な種類 {k} です
 {method} needs catalog (the user catalog file)	{method} には catalog（ユーザーカタログのファイル）が必要です
 {method} needs name (the item name)	{method} には name（項目の名前）が必要です

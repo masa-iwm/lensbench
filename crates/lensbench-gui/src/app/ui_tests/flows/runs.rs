@@ -546,3 +546,206 @@ fn flow_run_stop_a_waiting_run() {
     assert!(r.result.result.is_some());
     assert_eq!(d.app().c.d.p.runs.list().len(), 2);
 }
+
+/// ズームカーブの結果を状態に適用する: 3 つの状態の焦点距離を 140・160・175 mm に合わせて解き、適用すると群の移動が状態に
+/// 入り、状態を替えた系の焦点距離が目標になる → 取り消すと元の文書。系を変えた後は適用せずに理由を出す
+#[test]
+fn flow_run_zoom_applies_to_the_states() {
+    let mut d = Drive::quiet(
+        "run zoom",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let k = RunKind::Zoom;
+    d.in_drawer("Zoom curves");
+    let targets = [("wide", 140.0), ("mid", 160.0), ("tele", 175.0)];
+    let z = &mut d.h.state_mut().c.d.p.zoom;
+    z.vars = ["G2.shift", "G3.shift"]
+        .map(|n| crate::zoom_panel::VarRow {
+            name: n.into(),
+            ..Default::default()
+        })
+        .to_vec();
+    for (n, t) in targets {
+        let row = z.states.entry(n.into()).or_default();
+        (row.on, row.target) = (true, t.to_string());
+    }
+    d.settle();
+    d.press_run();
+    assert_eq!(d.run(k).error(), None);
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    d.press("Apply");
+    assert!(d.run(k).applied.is_some(), "{:?}", d.run(k).note);
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..4 {
+        d.h.state_mut().c.msgs.push(Msg::CycleConfig(false));
+        d.settle();
+        let state = d.app().c.d.doc.gui_view().state.clone();
+        let Some((n, t)) = targets.into_iter().find(|x| state.as_deref() == Some(x.0)) else {
+            continue;
+        };
+        seen.insert(n);
+        let f = d.app().c.info_num("effl").unwrap();
+        assert!((f - t).abs() < 1e-4, "[run zoom] {n}: {f}");
+    }
+    assert_eq!(seen.len(), 3);
+    d.press("Undo apply");
+    assert!(
+        *d.app().c.d.doc.truth_ref() == t0,
+        "[run zoom] not reverted"
+    );
+    let mut t1 = t0.clone();
+    t1.aperture.value *= 0.9;
+    let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    d.press("Apply");
+    assert!(*d.app().c.d.doc.truth_ref() == t1);
+    assert!(d.run(k).applied.is_none() && d.run(k).note.is_some());
+}
+
+/// 狭い窓: 幅 1024・1280 で長い名前の種類にしても、上の帯の元に戻す・やり直す・実行のボタンが左のメニューに重ならず、右の設定の
+/// 値の欄は区画の中に収まる。「＋ カードを足す」には実行は並ばない（足しても空のカードなので）
+#[test]
+fn flow_run_controls_fit_a_narrow_window() {
+    let mut d = Drive::quiet("run narrow", open(P6));
+    for w in [1024.0, 1280.0] {
+        d.h.set_size(egui::vec2(w, 800.0));
+        for k in [RunKind::Optimize, RunKind::Swap] {
+            d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Run(k)));
+            d.settle();
+            let at = |d: &Drive, name: &str| {
+                let l = d.h.query_all_by_label(name).last();
+                l.and_then(|n| rect_of(&n))
+            };
+            let help = at(&d, "Help").unwrap();
+            for name in ["<", ">", "Runs", &run_name(k)] {
+                if let Some(r) = at(&d, name) {
+                    assert!(r.left() >= help.right(), "{w} {k:?} {name}: {r:?} {help:?}");
+                }
+            }
+            assert!(at(&d, "Runs").is_some());
+            assert!(at(&d, &run_name(k)).is_some());
+        }
+        d.h.state_mut()
+            .c
+            .msgs
+            .push(Msg::FocusKind(Kind::Run(RunKind::Optimize)));
+        d.settle();
+        let at = |d: &Drive, name: &str| {
+            let l = d.h.query_all_by_label(name).last();
+            l.and_then(|n| rect_of(&n))
+        };
+        for name in ["Max iterations", "Derivatives", "Gradient stop"] {
+            let r = (d.h.query_all_by_label(name))
+                .filter_map(|n| rect_of(&n))
+                .map(|r| r.right())
+                .fold(0.0, f32::max);
+            let end = (d.h.query_all_by_label("Collapse Settings"))
+                .find_map(|n| rect_of(&n))
+                .map(|r| r.right() + 8.0)
+                .unwrap();
+            assert!(r > 0.0 && r <= end, "{w} {name}: {r} {end}");
+        }
+        // 折り返した名前が次の行の名前に重ならない
+        let row = |name: &str| at(&d, name).unwrap();
+        let (hold, drop) = (
+            row("Hold variables at their bounds"),
+            row("Drop stopped rays"),
+        );
+        assert!(hold.bottom() <= drop.top() + 1.0, "{w}: {hold:?} {drop:?}");
+    }
+    d.press("＋ Add card");
+    d.expect("Spot", "the list of analyses did not open");
+    // 右の設定の題は「Run: Optimize」なので、出していない種類で見る
+    let run = d.h.query_all_by_label("Run: Lens swap").count();
+    assert_eq!(run, 0, "a run is in the list of cards");
+}
+
+/// 面の数が違う状態（先頭の玉を外した c）を見ている間に適用しても、解いた状態で動かした間隔に入る。中の厚さは状態に
+/// 入れられないので、どの状態を見ていても文書を変えずに理由を出す
+#[test]
+fn flow_run_zoom_applies_from_a_state_with_other_surfaces() {
+    let lens = |id: &str, r: f64, inner: serde_json::Value| {
+        let mut s = vec![inner];
+        s.push(serde_json::json!({"radius": -r}));
+        serde_json::json!({"type": "lens", "id": id, "source": {"surfaces": s}})
+    };
+    let one = |r: f64, t: f64| serde_json::json!({"radius": r, "t": t, "medium": "N-BK7"});
+    let mut l1 = lens("L1", 300.0, one(80.0, 3.0));
+    let s = l1["source"]["surfaces"].as_array_mut().unwrap();
+    s.insert(1, one(-80.0, 2.0));
+    let air = |id: &str, t: f64| serde_json::json!({"type": "air", "id": id, "t": t});
+    let doc = serde_json::json!({
+        "format": "lensbench-project", "format_version": 2, "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4}, "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [l1, air("d1", 10.0), lens("L2", -60.0, one(-60.0, 2.0)), air("d2", 12.0),
+            lens("L3", 50.0, one(50.0, 3.0)), air("back", 60.0)],
+        "states": [{"name": "a", "set": {"d1": {"t": 9.0}}}, {"name": "b", "set": {"d1": {"t": 11.0}}},
+            {"name": "c", "set": {"L1": {"on": false, "off": "air"}}}],
+    });
+    let path = std::env::temp_dir().join(format!("lb-zoom-states-{}.json", std::process::id()));
+    std::fs::write(&path, doc.to_string()).unwrap();
+    let go = |d: &mut Drive, s: &str| {
+        for _ in 0..5 {
+            if d.app().c.d.doc.gui_view().state.as_deref() == Some(s) {
+                return;
+            }
+            d.h.state_mut().c.msgs.push(Msg::CycleConfig(false));
+            d.settle();
+        }
+        panic!("no state {s}");
+    };
+    let k = RunKind::Zoom;
+    let targets = [("a", 77.0), ("b", 77.5)];
+    for (var, ok) in [("4.t", true), ("6.t", true), ("3.t", false)] {
+        let mut d = Drive::quiet("run zoom states", open(path.to_str().unwrap()));
+        go(&mut d, "a");
+        d.in_drawer("Zoom curves");
+        let z = &mut d.h.state_mut().c.d.p.zoom;
+        z.vars = vec![crate::zoom_panel::VarRow {
+            name: var.into(),
+            ..Default::default()
+        }];
+        for (n, t) in targets {
+            let row = z.states.entry(n.into()).or_default();
+            (row.on, row.target) = (true, t.to_string());
+        }
+        z.states.entry("c".into()).or_default().on = false;
+        d.settle();
+        d.press_run();
+        assert_eq!(d.run(k).error(), None, "{var}");
+        go(&mut d, "c");
+        let t0 = d.app().c.d.doc.truth_ref().clone();
+        d.press("Apply");
+        let note = d.run(k).note.clone();
+        assert_eq!(d.run(k).applied.is_some(), ok, "{var}: {note:?}");
+        if !ok {
+            assert!(note.is_some());
+            assert!(*d.app().c.d.doc.truth_ref() == t0, "{var}: changed");
+            continue;
+        }
+        for (n, t) in targets {
+            go(&mut d, n);
+            let f = d.app().c.info_num("effl").unwrap();
+            assert!((f - t).abs() < 1e-4, "{var} {n}: {f}");
+        }
+    }
+    // 面の番号が状態で違う変数は、違う間隔を動かさずに断る
+    let mut d = Drive::quiet("run zoom states", open(path.to_str().unwrap()));
+    go(&mut d, "a");
+    d.in_drawer("Zoom curves");
+    let z = &mut d.h.state_mut().c.d.p.zoom;
+    z.vars = vec![crate::zoom_panel::VarRow {
+        name: "d2.t".into(),
+        ..Default::default()
+    }];
+    for n in ["a", "c"] {
+        z.states.entry(n.into()).or_default().on = true;
+    }
+    z.states.entry("b".into()).or_default().on = false;
+    d.settle();
+    d.press_run();
+    let e = d.run(k).error().map(str::to_string);
+    assert!(e.is_some_and(|e| e.contains("different place")));
+    let _ = std::fs::remove_file(&path);
+}

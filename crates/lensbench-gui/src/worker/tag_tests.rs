@@ -82,7 +82,9 @@ fn fit_check_does_not_hold_the_core_queue() {
 #[test]
 fn a_run_is_told_from_the_analysis_of_a_card() {
     for k in RunKind::ALL {
-        assert_eq!(Tag::of_run(k).run_kind(), Some(k));
+        // スクリプトだけは serve に頼まない
+        let back = Tag::of_run(k).and_then(|t| t.run_kind());
+        assert_eq!(back, (k != RunKind::Script).then_some(k));
     }
     assert_eq!(Tag::Analyze(1).run_kind(), None);
 }

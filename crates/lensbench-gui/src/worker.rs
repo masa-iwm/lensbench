@@ -123,21 +123,24 @@ pub(crate) enum CatOp {
 }
 
 impl Tag {
-    /// 実行のパネルの種類 k の計算を頼む印
-    pub(crate) fn of_run(k: RunKind) -> Tag {
-        match k {
+    /// 実行の種類 k の計算を頼む印（serve に頼まないスクリプトは None）
+    pub(crate) fn of_run(k: RunKind) -> Option<Tag> {
+        Some(match k {
             RunKind::Optimize => Tag::Optimize,
             RunKind::Swap => Tag::Swap,
             RunKind::Zoom => Tag::Zoom,
             RunKind::Tolerance => Tag::Tolerance,
             RunKind::Thermal => Tag::Thermal,
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => Tag::RunAnalysis(k),
-        }
+            RunKind::Script => return None,
+        })
     }
 
     /// この印の実行の種類（実行のパネルの計算でなければ None。カードの解析 [`Tag::Analyze`] も None）
     pub(crate) fn run_kind(&self) -> Option<RunKind> {
-        RunKind::ALL.into_iter().find(|k| Tag::of_run(*k) == *self)
+        RunKind::ALL
+            .into_iter()
+            .find(|k| Tag::of_run(*k).as_ref() == Some(self))
     }
 
     /// serve の method（呼び出しを束ねる [`Tag::Refresh`] だけは None）

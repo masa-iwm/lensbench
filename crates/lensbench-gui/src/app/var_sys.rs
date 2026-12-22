@@ -52,9 +52,12 @@ impl Core {
         }
     }
 
-    /// 最適化の変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
+    /// 最適化・ズームカーブの変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
     /// （固めると文書が変わり、系を作り直す）
-    pub(super) fn sync_var_names(&mut self) {
+    pub(super) fn sync_var_names(&mut self, k: RunKind) {
+        if !matches!(k, RunKind::Optimize | RunKind::Zoom) {
+            return;
+        }
         // 組み直しの途中は、行の番号が今の文書のブロックに当たらない
         if !self.rows_current() {
             return;
@@ -63,15 +66,19 @@ impl Core {
         if sys.faces.is_empty() {
             return;
         }
-        for v in self.d.p.opt.vars.iter_mut() {
-            if let Some(b) = crate::var_names::to_block(&sys, &v.name) {
-                v.name = b;
+        let p = &mut self.d.p;
+        let names: Vec<&mut String> = match k {
+            RunKind::Zoom => p.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
+            _ => p.opt.vars.iter_mut().map(|v| &mut v.name).collect(),
+        };
+        let mut wanted = Vec::new();
+        for n in names {
+            if let Some(b) = crate::var_names::to_block(&sys, n) {
+                *n = b;
             }
+            wanted.extend(n.trim().strip_suffix(".t").map(str::to_string));
         }
         let t = self.d.doc.truth();
-        let wanted: Vec<&str> = (self.d.p.opt.vars.iter())
-            .filter_map(|v| v.name.trim().strip_suffix(".t"))
-            .collect();
         // 経路の要素の後の id の無い空気のうち、変数の名前（「要素の id_air」）のものに id を付ける
         let view = self.d.doc.view();
         let mut ops = Vec::new();
@@ -80,9 +87,9 @@ impl Core {
                 continue;
             }
             match lensbench_docedit::doc_edit::name_air_ops(&t, &r.id) {
-                Some((o, name)) if wanted.contains(&name.as_str()) => ops.extend(o),
+                Some((o, name)) if wanted.contains(&name) => ops.extend(o),
                 Some(_) => {}
-                None if wanted.contains(&air_name_of(&t, &r.id).as_str()) => {
+                None if wanted.contains(&air_name_of(&t, &r.id)) => {
                     return self.fail(tr("This value cannot be changed here"));
                 }
                 None => {}

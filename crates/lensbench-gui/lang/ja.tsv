@@ -2357,8 +2357,19 @@ Largest difference between the surrogate model and full traces, relative to the 
 Surrogate model: largest difference {} in {} full-trace checks	代理モデル: 差の最大 {}（全追跡での確かめ {} 回）
 The surrogate model differed by more than the allowed value, so every trial was traced fully	代理モデルの差が許す値を超えたので、全部の試行を全追跡した
 
+# applying zoom curves
+Put the solved values into the states of the system	解いた値をシステムの状態に入れます
+The system changed after the zoom curves were solved, so the values were not applied (solve again)	ズームカーブを解いた後にシステムが変わったので、値を適用しませんでした（もう一度解いてください）
+The document has no state {}	文書に状態 {} がありません
+{} has no value in state {}	{} の値が状態 {} にありません
+{} cannot be put into the states: with moved groups or after a mirror, solve for the group shifts instead	{} は状態に入れられません。群を動かすシステムやミラーの後では、代わりに群の移動を解いてください
+{} is picked up from another state in {}	{} は状態 {} でほかの状態から写している値です
+State {} was not solved: {}	状態 {} は解けていません: {}
+{}: not the settings of a script	{}: スクリプトの設定ではありません
+{} cannot be put into the states (only group shifts and gaps)	{} は状態に入れられません（入れられるのは群の移動と間隔だけ）
+
 # scripts panel
-Scripts	スクリプト
+Script	スクリプト
 Scripts run only in the desktop app	スクリプトはアプリ版だけで実行できます
 Python	Python
 Python command	Python のコマンド
@@ -2376,29 +2387,33 @@ No .py files in this folder	このフォルダに .py がありません
 Arguments	引数
 passed to the script	スクリプトに渡す
 Script arguments	スクリプトの引数
-▶ Run	▶ 実行
-■ Stop	■ 停止
 running	実行中
 finished	終了
 failed	失敗
-stopped	停止しました
 (stopped)	（停止しました）
-In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document); lensbench_client.show(system, name) shows a system in a tab and lensbench_client.progress(fraction, text) the progress here	スクリプトの中で lensbench_client.Client.from_env() を呼ぶとこのウィンドウにつながります（最初のタブがデフォルトの文書）。lensbench_client.show(system, name) はシステムをタブに出し、lensbench_client.progress(割合, 文) は進み具合をここに出します
+In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document); lensbench_client.show(system, name) shows a system in a tab and lensbench_client.progress(fraction, text) the progress on the card	スクリプトの中で lensbench_client.Client.from_env() を呼ぶとこのウィンドウにつながります（最初のタブがデフォルトの文書）。lensbench_client.show(system, name) はシステムをタブに出し、lensbench_client.progress(割合, 文) は進み具合をカードに出します
+Script settings	スクリプトの設定
+About scripts	スクリプトの説明
+Choose the script folder	スクリプトのフォルダを選ぶ
+Choose a script	スクリプトを選んでください
+The script ended with exit code {} (see the log)	スクリプトが終了コード {} で終わりました（ログを見てください）
+The script was killed	スクリプトが外から止められました
+{}: finished ({})	{}: 終了（{}）
+Copy the log	ログをコピー
+Log	ログ
+Failed jobs	失敗したジョブ
+Click to show the card of this run	クリックでこの実行のカードを出します
 Script not found	スクリプトがありません
 Can't write the client for the script	スクリプト用のクライアントを書き込めません
 Can't start	起動できません
 Can't read the result	結果を読めません
 The figure is empty	図が空です
-Run	実行
-The results of the current (or last) run	今の（か最後の）実行の結果
-No results yet	まだ結果がありません
 Save run…	実行を保存…
 Open run…	実行を開く…
-Saves the results, the systems shown and the log of the run you are looking at to a folder	見ている実行の結果・出したシステム・ログをフォルダに保存します
+Saves the results, the systems shown and the log of this run to a folder	この実行の結果・出したシステム・ログをフォルダに保存します
 Opens a saved run (also one written by lensbench_client.record outside the window)	保存した実行を開きます（ウィンドウの外で lensbench_client.record が書いたものも）
 Opened the run	実行を開きました
 Saved the run	実行を保存しました
-No run to save	保存する実行がありません
 Can't read the job line	ジョブの行を読めません
 Jobs	ジョブ
 waiting	待ち

@@ -1,12 +1,12 @@
-//! スクリプトのパネルの結果: 表・図を名前の札で選んで見せ、写す・保存する。前の実行の結果も札で残す（アプリ版だけ）
+//! スクリプトの実行のカードの中身（アプリ版だけ）: 進み・ジョブの表・`show` の系・表と図（名前で選び、写す・保存する）・ログ。流して
+//! いる間も終わった後も同じ形で、中身は履歴の実行が持つ（[`crate::script_results::Run`]）
 
 use super::*;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::scripts::{Job, JobState, Result1, Runner, Shown};
+use crate::run_data::RunResult;
+use crate::scripts::{lock, Job, JobState, Result1, Run, Runner, Shown};
 
-/// 結果の欄で頼まれたこと（パネルを描いた後に Core が当てる）
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) enum ResultAct {
+/// カードで頼まれたこと（描いた後に Core が当てる）
+enum ResultAct {
     /// 文字を写す
     Copy(String),
     /// 文字をファイルに保存する（フィルタの名前・拡張子・既定の名前・中身）
@@ -15,100 +15,48 @@ pub(super) enum ResultAct {
     Shot(bool, String),
     /// 系を開く（新しいタブに。一緒に出した解析のパネルも、その設定で）
     OpenSystem(crate::script_results::SysShown),
-    /// 状態の行に出す（束の保存・読み込みの結果）
-    Status(String, bool),
+    /// 実行を束としてフォルダの中に書く
+    SaveRun(std::path::PathBuf),
 }
 
-/// 結果の欄を描く。前の実行の控えの札（今の実行と、新しい順に前の実行）、結果の名前の札、選んだ表・図と写す・保存のメニュー
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<ResultAct> {
+/// 実行 no の中身を描く
+fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<ResultAct> {
     let mut act = None;
-    // 実行を束に保存する・束を開く（保存するのは見ている実行）
-    ui.horizontal(|ui| {
+    let weak = theme::weak_text(ui.visuals());
+    ui.horizontal_wrapped(|ui| {
         let save = ui
             .button(tr("Save run…"))
             .on_hover_text(tr(
-                "Saves the results, the systems shown and the log of the run you are looking at to a folder",
+                "Saves the results, the systems shown and the log of this run to a folder",
             ))
             .clicked();
-        let open = ui
-            .button(tr("Open run…"))
-            .on_hover_text(tr(
-                "Opens a saved run (also one written by lensbench_client.record outside the window)",
-            ))
-            .clicked();
-        if let Some(p) = crate::files::open_folder("scripts-save-run", save, crate::files::FileDialog::new) {
-            act = Some(save_run(r, &p));
+        if let Some(p) =
+            crate::files::open_folder("scripts-save-run", save, crate::files::FileDialog::new)
+        {
+            act = Some(ResultAct::SaveRun(p));
         }
-        if let Some(p) = crate::files::open_folder("scripts-open-run", open, crate::files::FileDialog::new) {
-            act = Some(match r.open_run(&p) {
-                Ok(()) => ResultAct::Status(format!("{}: {}", tr("Opened the run"), p.display()), false),
-                Err(e) => ResultAct::Status(e, true),
-            });
+        if ui.button(tr("Copy the log")).clicked() {
+            let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
+            act = Some(ResultAct::Copy(log.join("\n")));
+        }
+        if !run.args.is_empty() {
+            ui.label(RichText::new(run.args.join(" ")).small().color(weak));
         }
     });
-    let cur = r.results.clone();
-    let cur = cur.lock().unwrap_or_else(|e| e.into_inner());
-    let cur_sys = r.systems.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if cur.is_empty() && cur_sys.is_empty() && r.runs.is_empty() {
-        return act;
-    }
-    // 見ている実行（控えに無くなったら今の実行へ）
-    if r.view_run.is_some_and(|n| !r.runs.iter().any(|x| x.n == n)) {
-        r.view_run = None;
-    }
-    if !r.runs.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr("Run")).color(weak));
-            let now = format!("#{} {}", r.run_no, r.run_script);
-            if ui
-                .selectable_label(r.view_run.is_none(), now)
-                .on_hover_text(tr("The results of the current (or last) run"))
-                .clicked()
-            {
-                r.view_run = None;
-            }
-            for x in &r.runs {
-                let t = match &x.opened {
-                    Some(d) => format!(
-                        "📂 {}",
-                        d.file_name()
-                            .map(|f| f.to_string_lossy())
-                            .unwrap_or_default()
-                    ),
-                    None => format!("#{} {}", x.n, x.script),
-                };
-                if ui.selectable_label(r.view_run == Some(x.n), t).clicked() {
-                    r.view_run = Some(x.n);
-                }
-            }
-        });
-    }
-    let runs = std::mem::take(&mut r.runs);
-    let (list, systems): (&[Result1], &[crate::script_results::SysShown]) = match r.view_run {
-        None => (&cur, &cur_sys),
-        Some(n) => runs
-            .iter()
-            .find(|x| x.n == n)
-            .map(|x| (x.results.as_slice(), x.systems.as_slice()))
-            .unwrap_or((&[], &[])),
-    };
-    // ジョブの表で選んだジョブの結果・系だけ
-    let pick = r.job_pick.clone();
+    jobs_ui(ui, r, &run.jobs, weak);
+    // ジョブの表で選んだジョブの結果・系・ログだけ
+    let job = r.job_pick.clone();
     let mine = |j: &Option<String>| {
-        pick.as_deref().is_none_or(|p| {
+        job.as_deref().is_none_or(|p| {
             j.as_deref()
                 .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
         })
     };
-    let list: Vec<Result1> = list.iter().filter(|x| mine(&x.job)).cloned().collect();
-    let systems: Vec<_> = systems.iter().filter(|x| mine(&x.job)).cloned().collect();
-    let (list, systems) = (list.as_slice(), systems.as_slice());
     // その実行が show で出した系（押すと新しいタブに開く）
-    if !systems.is_empty() {
+    if run.systems.iter().any(|x| mine(&x.job)) {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Systems")).color(weak));
-            for x in systems {
+            for x in run.systems.iter().filter(|x| mine(&x.job)) {
                 let tip = match &x.panel {
                     Some(k) => format!("{}\n{}: {}", x.path.display(), tr("Panel"), k),
                     None => x.path.display().to_string(),
@@ -123,14 +71,14 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
             }
         });
     }
-    if list.is_empty() {
-        ui.label(RichText::new(tr("No results yet")).color(weak));
-    } else {
+    let list: Vec<&Result1> = run.results.iter().filter(|x| mine(&x.job)).collect();
+    let tall = ui.available_height();
+    if let Some(last) = list.last() {
         if !list.iter().any(|x| x.name == r.pick) {
-            r.pick = list[list.len() - 1].name.clone();
+            r.pick = last.name.clone();
         }
         ui.horizontal_wrapped(|ui| {
-            for x in list {
+            for x in &list {
                 if ui.selectable_label(r.pick == x.name, &x.name).clicked() {
                     r.pick = x.name.clone();
                 }
@@ -142,10 +90,7 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
                 }
                 // 図の見方と、対数・干渉縞
                 if matches!(x.shown, Shown::Figure(_)) {
-                    let (id, st) = (
-                        fig_id(r.view_run),
-                        r.figs.entry(x.name.clone()).or_default(),
-                    );
+                    let (id, st) = (fig_id(no), r.figs.entry(x.name.clone()).or_default());
                     super::card_head::view_choice(ui, id, &x.name, &mut st.view);
                     if let Some(h) = crate::figure_view::head(ui, id, &x.name) {
                         crate::figure_view::fields(ui, &h, st);
@@ -153,9 +98,9 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
                 }
             }
         });
-        let h = (ui.available_height() * 0.6).max(120.0);
         if let Some(x) = list.iter().find(|x| x.name == r.pick) {
-            // 図の矩形は Core が画像にするときに切り出す（パネルの id で控える）
+            let h = (tall * 0.6).max(RESULT_H);
+            // 図の矩形は Core が画像にするときに切り出す
             let resp = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
                 ui.set_min_height(h);
                 match &x.shown {
@@ -163,8 +108,8 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
                     Shown::Figure(f) => {
                         // 図の見せ方は実行をまたいで名前ごとに 1 つ（前の実行の同じ図も同じ見方で比べる）
                         let st = r.figs.entry(x.name.clone()).or_default();
-                        let salt = (fig_id(r.view_run), x.name.as_str());
-                        if !crate::figure_view::show_given(ui, (salt.0, salt.1), x.gen, f, st) {
+                        if !crate::figure_view::show_given(ui, (fig_id(no), &x.name), x.gen, f, st)
+                        {
                             ui.label(RichText::new(tr("The figure is empty")).color(weak));
                         }
                     }
@@ -173,29 +118,48 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
             r.fig_rect = Some(resp.response.rect);
         }
     }
-    r.runs = runs;
-    ui.separator();
+    log_ui(ui, no, run, job.as_deref(), weak);
     act
 }
 
-/// 実行 run（None は今の実行）の図の番号（解析のパネル・実行のパネルの番号と重ならない）
-#[cfg(not(target_arch = "wasm32"))]
-fn fig_id(run: Option<u64>) -> u64 {
-    (1 << 61) + run.map_or(0, |n| n + 1)
+/// 表・図とログの、低いカードでの高さ（あふれた分はカードの中で送る）
+const RESULT_H: f32 = 180.0;
+const LOG_H: f32 = 90.0;
+
+/// 実行 no（文書と履歴の番号）の図の番号（解析のパネル・実行のパネルの番号と重ならない）
+fn fig_id(no: (u64, u64)) -> u64 {
+    (1 << 61) + (no.0 << 32) + no.1
+}
+
+/// ログ（見える行だけ描く）。ジョブを選んでいるときは、そのジョブの行（jobs が「[名前] 」を付けた行）だけ
+fn log_ui(ui: &mut Ui, no: (u64, u64), run: &Run, job: Option<&str>, weak: Color32) {
+    let pick = job.map(|j| (format!("[{j}] "), format!("[{j}/")));
+    let keep = |t: &str| {
+        pick.as_ref()
+            .is_none_or(|(a, b)| t.starts_with(a.as_str()) || t.starts_with(b.as_str()))
+    };
+    let lines: Vec<_> = run.log.iter().filter(|l| keep(&l.text)).collect();
+    if lines.is_empty() {
+        return;
+    }
+    ui.label(RichText::new(tr("Log")).small().color(weak));
+    let err = theme::error(ui.visuals());
+    let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+    egui::ScrollArea::both()
+        .id_salt(("scripts_log", no))
+        .auto_shrink([false, true])
+        .max_height(ui.available_height().max(LOG_H))
+        .stick_to_bottom(true)
+        .show_rows(ui, row_h, lines.len(), |ui, range| {
+            for l in &lines[range] {
+                let t = RichText::new(&l.text).monospace();
+                ui.label(if l.err { t.color(err) } else { t });
+            }
+        });
 }
 
 /// ジョブの表（`lensbench_client.jobs` で流した子）: 名前・進み具合・様子。名前を押すと結果とログをそのジョブだけにする
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn jobs_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) {
-    let jobs: Vec<Job> = match r.view_run {
-        None => r.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-        Some(n) => r
-            .runs
-            .iter()
-            .find(|x| x.n == n)
-            .map(|x| x.jobs.clone())
-            .unwrap_or_default(),
-    };
+fn jobs_ui(ui: &mut Ui, r: &mut Runner, jobs: &[Job], weak: Color32) {
     if r.job_pick
         .as_ref()
         .is_some_and(|p| !jobs.iter().any(|j| &j.name == p))
@@ -278,32 +242,7 @@ pub(super) fn jobs_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) {
         });
 }
 
-/// 見ている実行を、選んだフォルダの下の「スクリプトの名前-番号」のフォルダに束として保存する
-#[cfg(not(target_arch = "wasm32"))]
-fn save_run(r: &Runner, base: &std::path::Path) -> ResultAct {
-    let run = match r.view_run {
-        None => r.current_run(),
-        Some(n) => match r.runs.iter().find(|x| x.n == n) {
-            Some(x) => x.clone(),
-            None => return ResultAct::Status(tr("No run to save").into(), true),
-        },
-    };
-    let stem = std::path::Path::new(&run.script)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "run".into());
-    let dir = match &run.opened {
-        Some(d) => base.join(d.file_name().unwrap_or_default()),
-        None => base.join(format!("{stem}-{}", run.n)),
-    };
-    match crate::script_results::save_run(&dir, &run) {
-        Ok(()) => ResultAct::Status(format!("{}: {}", tr("Saved the run"), dir.display()), false),
-        Err(e) => ResultAct::Status(format!("{}: {e}", dir.display()), true),
-    }
-}
-
 /// 選んだ結果を写す・保存するメニュー（表はタブ区切りで写す・CSV で保存、図は画像・PNG・図の記述の JSON）
-#[cfg(not(target_arch = "wasm32"))]
 fn export_menu(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
     use crate::script_results::table_text;
     let mut act = None;
@@ -364,9 +303,57 @@ fn export_menu(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
 }
 
 impl Core {
-    /// 結果の欄で頼まれたことを当てる（図の画像はパネル id の矩形を画面の写しから切り出す）
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn script_result_act(&mut self, ui: &Ui, id: u64, act: ResultAct) {
+    /// 実行 no のカードの中身。流している間は進みも
+    pub(super) fn script_card(&mut self, ui: &mut Ui, id: u64, no: u64) {
+        let Some(run) = self.d.p.runs.get(no) else {
+            return;
+        };
+        let Some(RunResult::Script(live)) = &run.result.result else {
+            return;
+        };
+        let (live, running) = (live.clone(), run.running());
+        let act = {
+            let g = lock(&live);
+            if running {
+                self.script_progress(ui, &g);
+            }
+            run_ui(ui, &mut self.p.scripts, (self.d.id, no), &g)
+        };
+        match act {
+            Some(ResultAct::SaveRun(base)) => {
+                let run = lock(&live).clone();
+                self.save_script_run(&run, no, &base);
+            }
+            Some(a) => self.script_result_act(ui, id, a),
+            None => {}
+        }
+    }
+
+    /// 流しているスクリプトの進み（割合と文。知らせていなければ秒数）
+    fn script_progress(&self, ui: &mut Ui, run: &Run) {
+        let secs = run_ui::secs_text(self.p.scripts.secs());
+        let (f, text) = run.progress.clone().unwrap_or_default();
+        let text = format!("{text} · {secs}");
+        let bar = match f {
+            Some(f) => egui::ProgressBar::new(f),
+            None => egui::ProgressBar::new(0.0).animate(true),
+        };
+        ui.add(bar.text(text.trim_start_matches(" · ")));
+    }
+
+    /// 実行 run（番号 no）をフォルダ base の中に束として書く
+    pub(super) fn save_script_run(&mut self, run: &Run, no: u64, base: &std::path::Path) {
+        let stem = std::path::Path::new(&run.script).file_stem();
+        let stem = stem.map_or_else(|| "run".into(), |s| s.to_string_lossy());
+        let dir = base.join(format!("{stem}-{no}"));
+        match crate::script_results::save_run(&dir, run) {
+            Ok(()) => self.info(format!("{}: {}", tr("Saved the run"), dir.display())),
+            Err(e) => self.fail(format!("{}: {e}", dir.display())),
+        }
+    }
+
+    /// カードで頼まれたことを当てる（図の画像はパネル id の矩形を画面の写しから切り出す）
+    fn script_result_act(&mut self, ui: &Ui, id: u64, act: ResultAct) {
         match act {
             ResultAct::Copy(t) => ui.ctx().copy_text(t),
             ResultAct::Save(filter, ext, name, text) => self.save_text(filter, ext, &name, text),
@@ -390,14 +377,13 @@ impl Core {
                     super::serve_gui::ask_panel(Kind::Analysis(cfg), set);
                 }
             }
-            ResultAct::Status(t, true) => self.fail(t),
-            ResultAct::Status(t, false) => self.info(t),
+            // 中身を持つ側（[`Core::script_card`]）で
+            ResultAct::SaveRun(_) => {}
         }
     }
 }
 
 /// スクリプトが出した表（見出しの行と文字の行。行が多くても見える行だけ描く）
-#[cfg(not(target_arch = "wasm32"))]
 fn result_table(ui: &mut Ui, name: &str, columns: &[String], rows: &[Vec<String>]) {
     let n = columns
         .len()
