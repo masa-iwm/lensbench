@@ -175,7 +175,8 @@ pub struct Prescription {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub solids: Vec<crate::mech::DrawnSolid>,
     /// 互いに直交する平面鏡の組（`clip` を立てないダハ・コーナーキューブ・直角プリズム（retro）の反射面の番号）。追跡は
-    /// 1 つの順で面の延長の上を通るが、出る光線は順によらない。描画だけが使い、光線ごとに本当に当たる順で描き直す
+    /// 1 つの順で面の延長の上を通るが、出る光線は順によらない。描画は光線ごとに本当に当たる順で描き直し、機構部品は
+    /// 組の面を保持径で切らない（[`crate::mech::Landing`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mirror_sets: Vec<Vec<usize>>,
     /// 光軸がブロックに入る点・出る点が面の頂点に無いブロック（プリズム）の、その点（[`crate::mech::Port`]）。描画だけが使う

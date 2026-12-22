@@ -1,6 +1,7 @@
 //! 部品が保持する素子のある範囲（[`Landing`]）。面は計算では素子の外まで広がっているので、部品の外形の外を通って素子の無い所で
 //! 反射・屈折した光線を、保持径で切る
 use super::{MechPart, Outline};
+use crate::batch::lanes::Lanes;
 use crate::math::{add, col, dot, mtv, norm, scale, sub, M3, V3};
 use crate::surface::{Aperture, SurfType, Surface};
 use crate::system::System;
@@ -14,26 +15,63 @@ pub struct Landing {
     pub surface: usize,
     /// 部品の番号
     pub part: usize,
-    o: V3,
-    r: M3,
-    /// 素子の中心（座標 `r` の x・y）と範囲
-    center: [f64; 2],
+    /// 大域座標の点 p から範囲の座標の x・y への式 `dot(u, p) - at`（光線ごとに解くので、組むときに 1 つにまとめる）
+    u: [V3; 2],
+    at: [f64; 2],
     body: Outline,
-    /// 部品の軸に斜めの素子の奥の面: 素子の軸の向きと、それに沿って点を戻す面（素子の最初の面）の頂点
-    slide: Option<(V3, V3)>,
 }
 
 impl Landing {
+    /// `o`・`r` は範囲の座標、`center` はその x・y での素子の中心。`slide` は部品の軸に斜めの素子の奥の面で、素子の軸の向き n と、
+    /// それに沿って点を戻す面（素子の最初の面）の頂点
+    fn new(
+        (surface, part): (usize, usize),
+        (o, r): (V3, &M3),
+        center: [f64; 2],
+        body: Outline,
+        slide: Option<(V3, V3)>,
+    ) -> Self {
+        let axes = [col(r, 0), col(r, 1)];
+        let mut at = [0, 1].map(|i| dot(axes[i], o) + center[i]);
+        let mut u = axes;
+        if let Some((n, base)) = slide {
+            // p → p + n (n·(base − p))
+            for i in 0..2 {
+                let c = dot(axes[i], n);
+                u[i] = sub(axes[i], scale(n, c));
+                at[i] -= c * dot(base, n);
+            }
+        }
+        Landing {
+            surface,
+            part,
+            u,
+            at,
+            body,
+        }
+    }
+
     /// 大域座標の交点 `p` が素子の範囲の外か
     pub fn misses(&self, p: V3) -> bool {
-        let p = match self.slide {
-            Some((n, base)) => add(p, scale(n, dot(sub(base, p), n))),
-            None => p,
-        };
-        let q = mtv(&self.r, sub(p, self.o));
-        !self
-            .body
-            .contains(q[0] - self.center[0], q[1] - self.center[1])
+        !self.body.contains(
+            dot(self.u[0], p) - self.at[0],
+            dot(self.u[1], p) - self.at[1],
+        )
+    }
+
+    /// [`Landing::misses`] を複数の光線でまとめて（同じ式）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(crate) fn misses_l<V: Lanes>(&self, p: &[V; 3]) -> V::B {
+        let [x, y] = [0, 1].map(|i| {
+            let u = &self.u[i];
+            p[0] * u[0] + p[1] * u[1] + p[2] * u[2] - self.at[i]
+        });
+        let half = self.body.half;
+        !if self.body.square {
+            x.abs().lt(half) & y.abs().lt(half)
+        } else {
+            (x * x + y * y).lt(half * half)
+        }
     }
 }
 
@@ -136,34 +174,20 @@ pub fn landings(s: &System, parts: &[MechPart], frames: &[Option<(V3, M3)>]) -> 
                 // 部品の軸と素子の最初の面の接平面の交わる点を、素子の軸に沿ってこの面へ移した所が中心
                 let c = add(*o, scale(axis, dot(sub(base, *o), n) / tilt));
                 let q = mtv(&g.r, sub(c, g.o));
-                let edge = if body.square {
+                let rim = if body.square {
                     body.half * std::f64::consts::SQRT_2
                 } else {
                     body.half
                 };
                 let nl = mtv(&g.r, n);
-                Landing {
-                    surface: j,
-                    part: k,
-                    o: g.o,
-                    r: g.r,
-                    center: [q[0] - q[2] / nl[2] * nl[0], q[1] - q[2] / nl[2] * nl[1]],
-                    body: Outline {
-                        half: edge.max(d.semi * (1.0 + 1e-9)),
-                        square: false,
-                    },
-                    slide: None,
-                }
+                let center = [q[0] - q[2] / nl[2] * nl[0], q[1] - q[2] / nl[2] * nl[1]];
+                let disc = Outline {
+                    half: rim.max(d.semi * (1.0 + 1e-9)),
+                    square: false,
+                };
+                Landing::new((j, k), (g.o, &g.r), center, disc, None)
             } else {
-                Landing {
-                    surface: j,
-                    part: k,
-                    o: *o,
-                    r: *m,
-                    center: [0.0; 2],
-                    body,
-                    slide,
-                }
+                Landing::new((j, k), (*o, m), [0.0; 2], body, slide)
             });
         }
     }

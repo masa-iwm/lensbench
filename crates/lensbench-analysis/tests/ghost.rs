@@ -88,6 +88,143 @@ fn ghost_system_drops_units_of_the_original_numbering() {
     assert!(g.sys.pickups.is_empty());
 }
 
+/// 機構部品は、展開した系でも元の系と同じ所にあり、同じ光線を切る（直す前は、反射より後ろの面に置いた部品が、番号の同じ別の
+/// 面に付いた）。.zmx に書く開口の面も同じ所
+#[test]
+fn ghost_system_keeps_the_mechanical_parts_in_place() {
+    use lensbench_core::mech::{as_apertures, clip_landings, clip_point, frames, MechPart};
+    for name in ["A0", "C0"] {
+        let mut s = load(name);
+        let n = s.image();
+        // どの面にも、面の 0.2 mm 後ろに薄い穴を 1 つずつ（傾けない部品なので、どの向きの光も切る）。半径は光束の一部を切る大きさ
+        let on: Vec<usize> = (1..n)
+            .filter(|&j| !s.surfaces[j].is_coord_break() && s.frames().surf[j].is_some())
+            .collect();
+        s.edit(|p| {
+            p.mechanics = on
+                .iter()
+                .map(|&j| -> MechPart {
+                    serde_json::from_value(serde_json::json!({
+                        "name": format!("P{j}"), "surface": j, "offset": [0.3, 0, 0.2],
+                        "bores": [{"z0": 0, "z1": 0.05, "radius": 2.5}], "holds": [j]
+                    }))
+                    .unwrap()
+                })
+                .collect();
+            Ok(())
+        })
+        .unwrap();
+        let f0 = frames(&s, &s.mechanics).unwrap();
+        let (mut cut, mut open) = (0, 0);
+        for (a, b) in ghost::pairs(&s, 1, n) {
+            let g = ghost_system(&s, a, b).unwrap();
+            let f1 = frames(&g.sys, &g.sys.mechanics).unwrap();
+            for (k, (x, y)) in f0.iter().zip(&f1).enumerate() {
+                for i in 0..3 {
+                    assert!((x.0[i] - y.0[i]).abs() < 1e-9, "{name} {a}-{b} 部品 {k}");
+                    for j in 0..3 {
+                        assert!(
+                            (x.1[i][j] - y.1[i][j]).abs() < 1e-9,
+                            "{name} {a}-{b} 部品 {k}"
+                        );
+                    }
+                }
+                // 保持する面は、元の面の写しの全部
+                let held = &g.sys.mechanics[k].holds;
+                assert!(held.iter().all(|&h| g.origin[h] == Some(on[k])));
+                let copies = g.origin.iter().filter(|&&o| o == Some(on[k])).count();
+                assert_eq!(held.len(), copies);
+            }
+            // 切れる光線: 部品の無い追跡の点を、元の系の部品の置き方で見たものと同じ
+            let mut free = g.sys.clone();
+            free.edit(|p| {
+                p.mech_clip = false;
+                Ok(())
+            })
+            .unwrap();
+            let px: Vec<f64> = (0..21).map(|i| i as f64 / 10.0 - 1.0).collect();
+            let py = vec![0.1; 21];
+            let run = |s: &System| {
+                s.try_trace(FieldSel::Index(0), &px, &py, None, None, true)
+                    .unwrap()
+            };
+            let (t, u) = (run(&g.sys), run(&free));
+            let lands = clip_landings(&g.sys, &g.sys.mechanics, &f0);
+            for i in 0..px.len() {
+                if u.rays[i].status.code() != 0 || u.rays[i].vig != 0 {
+                    continue;
+                }
+                let pts: Vec<(usize, [f64; 3])> = u
+                    .rec
+                    .iter()
+                    .filter(|q| q.surf >= 1)
+                    .map(|q| (q.surf, q.entry(i).p))
+                    .collect();
+                let c = clip_point(&pts, &g.sys.mechanics, &f0, &lands);
+                assert_eq!(t.rays[i].vig == 0, c.is_none(), "{name} {a}-{b} 光線 {i}");
+                cut += usize::from(c.is_some());
+                open += usize::from(c.is_none());
+            }
+            // 開口の面: 名前の部品の穴の端にある
+            let (ap, _) = as_apertures(&g.sys).unwrap();
+            for (j, d) in ap.surfaces.iter().enumerate() {
+                let Some(r) = d.comment.strip_prefix("MECH P") else {
+                    continue;
+                };
+                let (id, end) = r.split_once(' ').unwrap();
+                let k = on.iter().position(|j| j.to_string() == id).unwrap();
+                let z = if end == "z0" { 0.0 } else { 0.05 };
+                let w = lensbench_core::mech::to_global(&f0[k], [0.0, 0.0, z]);
+                let f = ap.frames().surf[j].unwrap();
+                // 面の頂点は隙間の軸の上なので、部品の軸に沿う位置だけ比べる
+                let ax = lensbench_core::mech::axis(&f0[k]);
+                let d: f64 = (0..3).map(|i| (f.o[i] - w[i]) * ax[i]).sum();
+                assert!(d.abs() < 1e-9, "{name} {a}-{b} {id} {end}: {d}");
+            }
+        }
+        assert!(cut > 50 && open > 15, "{name}: {cut} {open}");
+    }
+}
+
+/// 元の番号で面を指すソルブ・座標の戻り・マルチコンフィグの表などは持ち込まず（値は面に入っている）、大域の座標の基準と視野の
+/// 条件は同じ面の番号にする
+#[test]
+fn ghost_system_does_not_keep_references_to_the_original_numbering() {
+    use lensbench_core::solves::{Solve, SolveKind};
+    use lensbench_core::system::types::{FieldCond, FieldType};
+    let mut s = plate("");
+    // 平行光の系なので、ソルブは解かずに置く
+    s.edit_raw(|p| {
+        p.solves = vec![Solve {
+            surf: 2,
+            kind: SolveKind::MarginalHeight { height: 1.0 },
+        }];
+        p.surface_names = vec![lensbench_core::SurfName {
+            name: "back".into(),
+            surface: 2,
+        }];
+        p.glrs = 2;
+        p.finishes =
+            vec![
+                serde_json::from_value(serde_json::json!({"surface": 3, "reflect": 0.1})).unwrap(),
+            ];
+        p.field_type = FieldType::Solve(FieldCond::Position { surf: 3 });
+        Ok(())
+    })
+    .unwrap();
+    let g = ghost_system(&s, 2, 1).unwrap();
+    // 写しは 0, 1, 2（反射）, 1（反射）, 2, 像面
+    assert!(g.sys.solves.is_empty() && g.sys.surface_names.is_empty());
+    assert!(g.sys.configs.is_none());
+    assert_eq!(g.sys.glrs, 2);
+    assert_eq!(g.sys.finishes[0].surface, Some(5));
+    assert_eq!(
+        g.sys.field_type,
+        FieldType::Solve(FieldCond::Position { surf: 5 })
+    );
+    assert_eq!(g.sys.surfaces[4].t, s.surfaces[2].t);
+}
+
 #[test]
 fn coaxial_ghost_uses_negative_thicknesses() {
     let s = plate("");

@@ -864,6 +864,10 @@ pub fn vignetting(
     let img = s.image();
     let frames: Vec<(V3, M3)> = parts.iter().map(|p| p.frame(s)).collect::<Result<_>>()?;
     let lands = clip_landings(s, parts, &frames);
+    // 部品ごとの、保持する素子の範囲（光線ごとに面から引くと、部品の多い系で遅い）
+    let held: Vec<Vec<&Landing>> = (0..parts.len())
+        .map(|k| lands.iter().filter(|l| l.part == k).collect())
+        .collect();
     let outlines: Vec<Outline> = parts.iter().map(MechPart::outline).collect();
     let mut out = Vec::new();
     for &fi in fields {
@@ -900,9 +904,9 @@ pub fn vignetting(
                         if p.bores
                             .iter()
                             .any(|bo| segment_clipped(a, b, bo, &outlines[k]))
-                            || landings_at(&lands, seg[1].0)
+                            || held[k]
                                 .iter()
-                                .any(|l| l.part == k && l.misses(seg[1].1))
+                                .any(|l| l.surface == seg[1].0 && l.misses(seg[1].1))
                         {
                             hit[k] = Some(seg[1].0);
                             break;

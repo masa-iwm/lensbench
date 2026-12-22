@@ -664,12 +664,7 @@ fn mech_step_impl<V: Lanes, const N: usize>(
         let mut out = mech_out::<V, N>(ms, mprev, &b, live, hints);
         // 部品が保持する素子の外を通った光線
         for l in crate::mech::landings_at(&ms.lands, j) {
-            let m = live & !out;
-            for i in (0..N).filter(|&i| m.at(i)) {
-                if l.misses(get(&b, i)) {
-                    out.set(i, true);
-                }
-            }
+            out = out | (live & l.misses_l(&b));
         }
         out
     } else {

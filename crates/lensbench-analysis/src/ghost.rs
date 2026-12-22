@@ -339,14 +339,8 @@ impl<'a> Unfolder<'a> {
 
         let mut g = sys.prescription().clone();
         g.surfaces = out;
-        g.pickups.clear();
-        g.units.clear();
         g.name = format!("{} ghost {a}-{b}", sys.name);
-        // 大域の座標の基準の面: 最初に通る写し
-        g.glrs = origin
-            .iter()
-            .position(|&x| x == Some(sys.glrs))
-            .unwrap_or(1);
+        renumber(&mut g, &origin);
         if matches!(g.aperture.0, ApertureKind::FNum | ApertureKind::Pwfn) {
             g.aperture = (ApertureKind::Epd, sys.paraxial().epd);
         }
@@ -359,6 +353,63 @@ impl<'a> Unfolder<'a> {
             at: (at_a, at_b),
         })
     }
+}
+
+/// 元の系の面の番号を持つ欄を、展開した系（面ごとの元の番号 `origin`）に合わせる。大域の座標の基準・機構部品・面の仕上げ・視野の
+/// 条件は、最初に通る写しの番号にする（どの写しも元の面と同じ所にある）。機構部品が保持する面と直交する鏡の組は全部の写し。値を
+/// 面へ解き終えたもの（ピックアップ・ソルブ・座標の戻り・マルチコンフィグの表・マクロ）と、玉・群・名前・描く立体・プリズムの口は、
+/// 元の番号で違う面に効かないように外す
+fn renumber(g: &mut lensbench_core::Prescription, origin: &[Option<usize>]) {
+    use lensbench_core::system::types::{FieldCond, FieldType};
+    let first = |j: usize| origin.iter().position(|&x| x == Some(j));
+    g.glrs = first(g.glrs).unwrap_or(1);
+    for m in &mut g.mechanics {
+        m.surface = first(m.surface).unwrap_or(m.surface);
+        m.holds = (0..origin.len())
+            .filter(|&k| origin[k].is_some_and(|j| m.holds.contains(&j)))
+            .collect();
+    }
+    // 直交する鏡の組は、通るたびに 1 組（鏡は a・b にならないので、どの回も組の全部を続けて通る）
+    g.mirror_sets = std::mem::take(&mut g.mirror_sets)
+        .iter()
+        .flat_map(|set| {
+            let copies: Vec<usize> = (0..origin.len())
+                .filter(|&k| origin[k].is_some_and(|j| set.contains(&j)))
+                .collect();
+            copies
+                .chunks(set.len().max(1))
+                .map(<[usize]>::to_vec)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for f in &mut g.finishes {
+        for j in [&mut f.surface, &mut f.edge].into_iter().flatten() {
+            *j = first(*j).unwrap_or(*j);
+        }
+    }
+    if let FieldType::Solve(c) = &mut g.field_type {
+        match c {
+            FieldCond::Position { surf } => *surf = first(*surf).unwrap_or(*surf),
+            FieldCond::DirSum { s1, s2 } | FieldCond::DirDiff { s1, s2 } => {
+                for j in [s1, s2] {
+                    *j = first(*j).unwrap_or(*j);
+                }
+            }
+        }
+    }
+    for d in &mut g.surfaces {
+        d.coord_return = None;
+    }
+    g.pickups.clear();
+    g.solves.clear();
+    g.macros.clear();
+    g.macro_parms.clear();
+    g.configs = None;
+    g.units.clear();
+    g.names.clear();
+    g.surface_names.clear();
+    g.solids.clear();
+    g.ports.clear();
 }
 
 /// ゴーストの近軸の量（主波長）

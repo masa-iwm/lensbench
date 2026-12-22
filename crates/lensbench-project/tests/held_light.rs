@@ -345,6 +345,71 @@ fn held_elements_with_their_own_edge_are_cut_by_the_edge() {
     }
 }
 
+/// 2 回反射のゴーストでも、保持した素子を通るどの回も、元の系と同じ範囲で切る。プリズムの中の直交する鏡の組は、どの回の写しにも付く
+#[test]
+fn ghosts_of_held_elements_are_cut_as_in_the_original_system() {
+    use lensbench_analysis::ghost::{ghost_system, pairs};
+    for (what, block, mech, prism) in [
+        (
+            "retro prism",
+            r#"{"type": "prism", "id": "E", "kind": "right_angle", "mode": "retro", "glass": "N-BK7", "size": 18}"#,
+            TUBE,
+            true,
+        ),
+        // 弱いレンズ（強いとゴーストが筒の中へ集まり、外を通る光が筒の壁に当たる）
+        (
+            "lens",
+            r#"{"type": "lens", "id": "E", "source": {"surfaces": [{"radius": 600, "t": 5, "medium": "N-BK7"}, {}]}}"#,
+            TUBE,
+            false,
+        ),
+        (
+            "45° plate",
+            r#"{"type": "splitter", "id": "E", "form": "plate", "thickness": 5, "glass": "N-BK7", "angle": [45, 0]}"#,
+            CUBE,
+            false,
+        ),
+    ] {
+        let s = system(block, mech, (what == "45° plate").then_some("T"));
+        let lands = clip_landings(&s, &s.mechanics, &frames(&s, &s.mechanics).unwrap());
+        assert_eq!(lands.is_empty(), prism, "{what}");
+        let pairs = pairs(&s, 1, s.image());
+        assert!(!pairs.is_empty(), "{what}");
+        let (mut cut, mut open) = (0, 0);
+        for (a, b) in pairs {
+            let g = ghost_system(&s, a, b).unwrap();
+            // 鏡の組は、通るたびに 1 組（写しの全部が入る）
+            let copies =
+                |k: &&Option<usize>| k.is_some_and(|j| s.mirror_sets.concat().contains(&j));
+            assert_eq!(
+                g.sys.mirror_sets.concat().len(),
+                g.origin.iter().filter(copies).count(),
+                "{what} {a}-{b}"
+            );
+            for set in &g.sys.mirror_sets {
+                let mut o: Vec<usize> = set.iter().map(|&k| g.origin[k].unwrap()).collect();
+                o.sort_unstable();
+                assert!(s.mirror_sets.contains(&o), "{what} {a}-{b}: {o:?}");
+            }
+            let (walls, all, pts) = trace(what, &g.sys);
+            for i in 0..all.len() {
+                let Some(pts) = &pts[i] else { continue };
+                let miss = pts.iter().any(|&(k, p)| {
+                    lands
+                        .iter()
+                        .any(|l| g.origin[k] == Some(l.surface) && l.misses(p))
+                });
+                if walls[i] == 0 {
+                    assert_eq!(all[i] != 0, miss, "{what} {a}-{b}: 光線 {i}");
+                    cut += usize::from(miss);
+                    open += usize::from(!miss);
+                }
+            }
+        }
+        assert!(open > 20 && (cut > 20 || prism), "{what}: {cut} {open}");
+    }
+}
+
 /// 群で保持しても、何もしない参照の面は素子でないので切らない
 #[test]
 fn a_held_reference_surface_does_not_clip() {
