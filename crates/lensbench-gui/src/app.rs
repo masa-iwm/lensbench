@@ -17,6 +17,7 @@ mod export_menu;
 mod export_ui;
 mod figure_bar;
 mod folders;
+mod held_output;
 mod help;
 mod history;
 mod kept;
@@ -404,6 +405,7 @@ pub(crate) struct App {
     found: palette_items::Found,
     /// 別の窓の画面の様子
     wins: windows::Wins,
+    held: held_output::HeldOutput,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
     /// 履歴の引き出しを開いているか、開くボタンの所（このフレームで出していなければ None）
@@ -1449,6 +1451,7 @@ impl App {
             palette: Palette::default(),
             found: Default::default(),
             wins: Default::default(),
+            held: Default::default(),
             dragging_tab: None,
             history_open: false,
             history_at: None,
@@ -1692,7 +1695,12 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.held.tell(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        held_output::clear(ui.ctx());
         self.wins.look(ui.ctx(), frame);
         let (ctx, t0) = (&ui.ctx().clone(), web_time::Instant::now());
         #[cfg(target_arch = "wasm32")]
@@ -1714,6 +1722,7 @@ impl eframe::App for App {
         self.tour_frame(ctx);
         self.flush_fx(ctx);
         widgets::soft_kbd::end_frame(ctx);
+        self.held.keep(ctx);
         timing::frame_done(ctx, t0);
         self.perf_frame(ctx, t0);
     }

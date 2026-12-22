@@ -843,6 +843,32 @@ fn flow_lens_data_bar() {
     d.expect("Export the selected surfaces…", "the more menu is empty");
 }
 
+/// 描画が遅れて eframe が画面を描かない回を挟んでも、字の入る所を OS に伝え続ける（外すと IME の変換が切れる）
+#[test]
+fn flow_ime_stays_linked_without_a_frame() {
+    let mut d = Drive::quiet("ime_no_frame", open("tests/refs/A0/system.zmx"));
+    // eframe が、頼んだ描画が来ないときにすることと同じ
+    let no_frame = |d: &mut Drive| {
+        let ctx = d.h.ctx.clone();
+        let app = d.h.state_mut();
+        let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            eframe::App::logic(app, ctx, &mut eframe::Frame::_new_kittest());
+        });
+        out.platform_output
+    };
+    assert!(no_frame(&mut d).ime.is_none(), "nothing to type into");
+    d.press("Surface 1 Comment");
+    for at in ["selected", "editing"] {
+        let drawn = d.h.output().platform_output.ime;
+        assert!(drawn.is_some(), "{at}");
+        for _ in 0..2 {
+            assert_eq!(no_frame(&mut d).ime, drawn, "{at}");
+        }
+        d.h.key_press(egui::Key::F2);
+        d.settle();
+    }
+}
+
 /// IME を ON にして、選んだだけのセルに打ち始める: 1 文字目から変換になり、入力欄が開く間に変換が切れない。数の
 /// セルは全角の数字・記号を半角に直して読む
 #[test]
