@@ -277,7 +277,6 @@ Saved to {}	保存しました: {}
 {} is not a number	{} は数ではありません
 This value cannot be changed here	この値は変えられません
 The change could not be applied	変更を適用できませんでした
-View and edit this element's surfaces in the Lens Data table (or double-click the element in the figure)	この要素の面をレンズデータの表で見る・変える（図の要素のダブルクリックでも）
 Comment	コメント
 Conic	コーニック
 Blocks	ブロック
@@ -544,7 +543,6 @@ Description	説明
 Values changed in the surface table are baked into the lens surfaces	面の表で変えた値はレンズの面に焼き込みます
 Delete the item	項目を削除
 💾 Save	💾 保存
-📚 Save to catalog	📚 カタログに保存
 Which multi-configuration of the .zmx to take the lens from	.zmx のコンフィグの何番目からレンズを取るか
 Earlier ones take precedence	前ほど優先
 Front is stop	前面を絞りに
@@ -560,7 +558,6 @@ Multi-configuration number of the .zmx in state {}	状態 {} での .zmx のコ�
 Use the .zmx stop	.zmx の絞りを使う
 Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup	.zmx の面の範囲（デフォルトは面 1〜像面の手前）をまるごと入れる（測定系の中の被検レンズなど）
 Jones matrix	Jones 行列
-{} surfaces (table below)	{} 面（下の表）
 Tilt then decenter	チルトしてから偏心
 First surface to import (0 is surface 1)	インポートする最初の面（0 は面 1）
 Last surface to import (0 is the one before the image)	インポートする最後の面（0 は像面の手前）
@@ -694,7 +691,6 @@ Shape, semi-diameter and coating as a system file row	形・クリア半径・�
 ON/OFF in state {} (an OFF element is left out of the system)	状態 {} での ON/OFF（OFF の要素はシステムに入らない）
 Values of state {}	状態 {} の値
 OFF	OFF
-An element in the row beyond a BS port	BS のポートの先の並びの要素
 {} (returns)	{}（戻る）
 Wedge x	ウェッジ x
 Wedge y	ウェッジ y
@@ -703,7 +699,6 @@ The row ends with a mirror that sends the light back, so nothing can follow it	�
 Other faces' coating	ほかの面のコーティング
 Cube	キューブ
 Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating	キューブの面 a（A のポート）・b（B）・c（C）・d（D）のコーティング。空ならほかの面のコーティング
-Splitting face: polarization-independent ratio, coating, or ideal polarizing BS	分割面: 偏光によらない分岐比・コーティング・理想の偏光 BS
 Splitting face tilt x	分割面のチルト x
 Default coating of faces other than the splitting face (faces without their own coating)	分割面以外の面のコーティングのデフォルト（面ごとのコーティングが無い面）
 Split ratio	分岐比
@@ -1246,7 +1241,6 @@ Kind: {}	種類: {}
 Remove stop	絞りを解除
 Details (aperture, tilt/decenter, shape data)	詳細設定（開口・チルト・偏心・形のデータ）
 Paraxial lens	近軸レンズ
-Surface {} details	面 {} の詳細設定
 Order is 0 (decenter then tilt) or 1 (tilt then decenter)	順序は 0（偏心してからチルト）か 1（チルトしてから偏心）
 + Make solve	＋ ソルブにする
 + Make pickup	＋ ピックアップにする
@@ -1905,7 +1899,6 @@ Beams	光束
 Include the beam in the default set of the analyses	解析のデフォルトの組に入れます
 Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface	名前を付けたビームスプリッターの経路です。状態と同じように名前で選べます（解析・干渉・レイアウトの重ね描き）。折り返しはレンズか BS の面の部分反射で光束を戻します
 Reference beam	参照光
-Remove the beam	光束を削除
 Role	役割
 Sample beam	試料光
 Stray light	迷光
@@ -1998,7 +1991,7 @@ From element	最初の要素
 Glass catalog	ガラスカタログ
 Holds	保持
 Operand to add	追加するオペランド
-Placement	置く所
+Placement	置き方
 Preset	プリセット
 Split	分割
 Surface type	面のタイプ
@@ -2107,7 +2100,6 @@ Fix the element in the global coordinates (its first surface; the axis of the be
 Origin x	原点 x
 Origin y	原点 y
 Origin z	原点 z
-(port A axis)	（ポート A の軸）
 The element is no longer there	その要素はもうありません
 not on any path	どの経路にもありません
 Join {} port {}	合流 {} ポート {}
@@ -2485,10 +2477,7 @@ Right-angle prism	直角プリズム
 Roll	ロール
 Rotate x	回転 x
 Rotate y	回転 y
-Shape placement	形の置き方
-Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt below are mounting errors that the axis does not follow	光軸がプリズムに入る点のまわりに形を回し・ずらします。後ろの要素の光軸は、回した形を通った光に従います。下の偏心・チルトは取り付けのずれで、光軸は従いません
 Mounting error	取り付けのずれ
-Decenter and tilt move only this element; the optical axis of the following elements stays where it was	偏心・チルトはこの要素だけを動かします。後ろの要素の光軸は元のままです
 Roof (hollow)	ダハ（中空）
 The catalog item of this prism can't be read	このプリズムのカタログの製品を読めません
 The shape comes from the catalog item	形はカタログの製品の値です
@@ -3165,3 +3154,28 @@ Tolerances	公差
 Variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the system.	変数はブロックで書きます（L1:0.c・L1_air.t・L1.decenter/0）。結果をシステムに適用できるのは、面の厚み（間隔）・曲率半径・コーニック・形の係数（非球面の係数など）と、要素・群の偏心・チルトです。
 ■ Stop {} (F9)	■ {}を止める（F9）
 ▶ {} (F9)	▶ {}（F9）
+After the surface	面の後
+Branches	分岐
+Contents	中身
+Gap after	後ろの間隔
+Global tilt x	全体のチルト x
+Global tilt y	全体のチルト y
+Global tilt z	全体のチルト z
+Part of the system	使う
+More for the selected item	選んだものの操作
+Mounting error: decenter and tilt move only this element; the optical axis of the following elements stays where it was	取り付けのずれ: 偏心・チルトはこの要素だけを動かします。後ろの要素の光軸は元のままです
+Place at	置く所
+Replace from the catalog…	カタログの品と差し替え…
+Save to catalog…	カタログに保存…
+Save, replace, duplicate, remove and other actions (the right-click menu of the tree)	保存・差し替え・複製・削除などの操作（ツリーの右クリックのメニューと同じ）
+Second material	2 つ目の材料
+Show its properties	プロパティを表示
+Shows the Parts panel: choose a part there and press Replace	部品のパネルを出します。品を選んで「差し替え」を押してください
+Side of the thread	ねじのオス・メス
+Source of each beam	光束ごとの光源
+Splitting face tilt y	分割面のチルト y
+The surfaces come from the catalog item (see them in Lens Data)	面はカタログの品のものです（レンズデータで見られます）
+Tilt/decenter	チルト/偏心
+Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt under Placement are mounting errors that the axis does not follow	軸が入る点のまわりにプリズムの形を回し、ずらします。後ろの要素の光軸は、回した形を通る光について行きます。「置き方」の偏心・チルトは取り付けのずれで、軸はついて行きません
+Values per state	状態ごとの値
+Which lens of the .zmx to take, from 1	.zmx の何番目のレンズを使うか（1 から）

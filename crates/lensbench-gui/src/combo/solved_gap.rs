@@ -1,8 +1,8 @@
 //! ソルブ・ピックアップで決まるレイアウト図の寸法（図・欄・キーでは変えない）
 
-use egui::{RichText, Ui};
+use egui::Ui;
 use lensbench_gui_base::i18n::trf;
-use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields;
 use std::sync::Arc;
 
 /// ソルブで決まる寸法（[`super::View::solved`]）
@@ -51,14 +51,14 @@ impl SolvedGap {
 
     /// 入力欄の代わりに、今の値（印付き）と変えられない理由を出す
     pub(crate) fn show(&self, ui: &mut Ui, label: &str) {
-        let weak = theme::weak_text(ui.visuals());
-        ui.label(RichText::new(label).color(weak));
-        ui.label(format!(
-            "{} mm {}",
-            crate::json_view::fmt_num((self.value * 1e4).round() / 1e4),
-            self.mark
-        ))
-        .on_hover_text(self.reason());
+        fields::row(ui, label, |ui, _| {
+            ui.label(format!(
+                "{} mm {}",
+                crate::json_view::fmt_num((self.value * 1e4).round() / 1e4),
+                self.mark
+            ))
+            .on_hover_text(self.reason());
+        });
     }
 }
 

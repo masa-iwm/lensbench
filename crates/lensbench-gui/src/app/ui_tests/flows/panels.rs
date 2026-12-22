@@ -252,6 +252,7 @@ fn flow_power_budget_sources() {
         .cloned()
         .unwrap_or_default();
     assert_eq!(v["beams"][0]["source_power_w"], 0.002, "{v}");
+    d.press("More for the selected item");
     d.press("Remove");
     let n = d.h.state_mut().c.d.doc.truth().sources.len();
     assert_eq!(n, 0);

@@ -24,6 +24,7 @@ mod long_lists;
 mod follow;
 // 操作の通し確認（ポインタとキーだけで押す筋書き）
 mod flows;
+mod glass_windows;
 // 文書の行の写しの古さ
 mod doc_view;
 // 面の表の値の変更を文書の操作に
@@ -324,7 +325,7 @@ fn layout_solved_gap_is_read_only() {
     h.run_steps(2);
     let why = sv.iter().find(|x| x.gap == g).unwrap().reason();
     h.get_by_label(&why);
-    // 要素を選んだときの欄の「後の空気」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
+    // 要素を選んだときの欄の「後ろの間隔」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
     let x = sv.iter().find(|x| x.gap == g).unwrap().clone();
     let chain = h.state().c.d.doc.view().len();
     h.state_mut().c.select_elem(g);
@@ -333,7 +334,7 @@ fn layout_solved_gap_is_read_only() {
     let after = if g + 1 == chain {
         "To image"
     } else {
-        "Air after"
+        "Gap after"
     };
     assert!(h.query_all_by_label(after).next().is_some(), "{after}");
     h.get_by_label(&format!(

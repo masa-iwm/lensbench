@@ -11,6 +11,7 @@ use super::FigAct;
 pub(crate) mod finishes;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields::{check, row};
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
 /// 経路の文字・折り返す面のブロック）。has_state は状態の名前があるか
@@ -189,61 +190,58 @@ pub(crate) fn state_combo(
 pub(crate) fn fields(ui: &mut Ui, p: &Project, b: &mut Beam) {
     let lenses = lensbench_docedit::beam_doc::lens_ids(p);
     let bs = lensbench_docedit::beam_doc::bs_faces(p);
-    ui.label(tr("BS path"));
-    let mut path = b.path.clone().unwrap_or_default();
-    ui.add(
-        egui::TextEdit::singleline(&mut path)
-            .desired_width(64.0)
-            .hint_text(tr("Default")),
-    )
-    .accessible_name(tr("BS path"))
-    .on_hover_text(tr(
-        "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination",
-    ));
-    let path: String = path
-        .chars()
-        .map(|c| c.to_ascii_uppercase())
-        .filter(|c| matches!(c, 'T' | 'R'))
-        .collect();
-    b.path = (!path.is_empty()).then_some(path);
-    ui.end_row();
-    ui.label(tr("State"));
-    let shown = b.state.clone().unwrap_or_else(|| tr("(none)").to_string());
-    egui::ComboBox::from_id_salt("beam_state")
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut b.state, None, tr("(none)"));
-            for s in &p.states {
-                ui.selectable_value(&mut b.state, Some(s.name.clone()), s.name.as_str());
-            }
-        })
-        .response
-        .accessible_name(tr("State of the beam"));
-    ui.end_row();
-    ui.label(tr("Role"));
-    egui::ComboBox::from_id_salt("beam_role")
-        .selected_text(role_label(b.role))
-        .show_ui(ui, |ui| {
-            for r in [
-                None,
-                Some(BeamRole::Sample),
-                Some(BeamRole::Reference),
-                Some(BeamRole::Stray),
-            ] {
-                ui.selectable_value(&mut b.role, r, role_label(r));
-            }
-        })
-        .response
-        .accessible_name(tr("Role"));
-    ui.end_row();
-    ui.label(tr("Turn back at"));
-    turn_cell(ui, b, &lenses, &bs);
-    ui.end_row();
-    ui.label(tr("Analyze"));
-    ui.checkbox(&mut b.analyze, "")
-        .accessible_name(tr("Analyze"))
+    row(ui, tr("BS path"), |ui, _| {
+        let mut path = b.path.clone().unwrap_or_default();
+        ui.add(
+            egui::TextEdit::singleline(&mut path)
+                .desired_width(120.0)
+                .hint_text(tr("Default")),
+        )
+        .accessible_name(tr("BS path"))
+        .on_hover_text(tr(
+            "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination",
+        ));
+        let path: String = path
+            .chars()
+            .map(|c| c.to_ascii_uppercase())
+            .filter(|c| matches!(c, 'T' | 'R'))
+            .collect();
+        b.path = (!path.is_empty()).then_some(path);
+    });
+    row(ui, tr("State"), |ui, _| {
+        let shown = b.state.clone().unwrap_or_else(|| tr("(none)").to_string());
+        egui::ComboBox::from_id_salt("beam_state")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut b.state, None, tr("(none)"));
+                for s in &p.states {
+                    ui.selectable_value(&mut b.state, Some(s.name.clone()), s.name.as_str());
+                }
+            })
+            .response
+            .accessible_name(tr("State of the beam"));
+    });
+    row(ui, tr("Role"), |ui, _| {
+        egui::ComboBox::from_id_salt("beam_role")
+            .selected_text(role_label(b.role))
+            .show_ui(ui, |ui| {
+                for r in [
+                    None,
+                    Some(BeamRole::Sample),
+                    Some(BeamRole::Reference),
+                    Some(BeamRole::Stray),
+                ] {
+                    ui.selectable_value(&mut b.role, r, role_label(r));
+                }
+            })
+            .response
+            .accessible_name(tr("Role"));
+    });
+    row(ui, tr("Turn back at"), |ui, _| {
+        turn_cell(ui, b, &lenses, &bs)
+    });
+    check(ui, &mut b.analyze, tr("Analyze"))
         .on_hover_text(tr("Include the beam in the default set of the analyses"));
-    ui.end_row();
 }
 
 /// tour の見本: 試験の腕（TR）と参照の腕（RR）の光束にする操作

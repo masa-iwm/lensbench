@@ -592,13 +592,11 @@ pub(crate) fn candidates<'a>(defined: impl Iterator<Item = &'a String>) -> Vec<S
 }
 
 /// 膜の名前の欄（鏡・BS の分ける面）
-pub(crate) fn coat_edit(ui: &mut Ui, coat: &mut String, weak: egui::Color32, coats: &[String]) {
-    ui.label(RichText::new(tr("Coating")).color(weak));
+pub(crate) fn coat_edit(ui: &mut Ui, coat: &mut String, coats: &[String]) {
     // 系の設定で定義した膜と登録した膜を補完の候補に（膜のファイル・モデルの名前も書けるので、候補に無くても印は付けない）
-    lensbench_gui_kit::widgets::name_edit::name_edit(ui, coat, 70.0, tr("no coating"), coats, |_| true, "")
-        .on_hover_text(tr(
-            "Name of a coating in a coating file (COATING.DAT, etc.), a coating model, a registered coating catalog, or one defined in system settings. Empty keeps an ideal mirror or the split ratio",
-        ));
+    crate::combo::coat_row(ui, tr("Coating"), coat, coats, tr("no coating"), tr(
+        "Name of a coating in a coating file (COATING.DAT, etc.), a coating model, a registered coating catalog, or one defined in system settings. Empty keeps an ideal mirror or the split ratio",
+    ));
 }
 
 #[cfg(test)]

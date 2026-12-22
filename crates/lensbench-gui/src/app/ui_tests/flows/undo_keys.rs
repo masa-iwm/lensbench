@@ -473,13 +473,11 @@ fn flow_steps_newer_than_the_build_stay() {
         }
         docs.push(d.doc());
     }
-    // 1 つ目の返事が来て、2 つ目のファイルを読みに出すまで（今の文書はまだ組まない）
-    let c = &mut d.h.state_mut().c;
-    assert!(c.d.load_stale);
-    c.d.combo_hist.land(true);
-    let p = c.d.loc.combo_path.clone().unwrap();
-    c.open(&p);
-    c.d.load_stale = false;
+    // 1 つ目の返事が来て、2 つ目のファイルを読み終えるまで、今の文書は組まない（自動で更新を切る）
+    assert!(d.app().c.d.load_stale);
+    d.h.state_mut().c.s.auto_build = false;
+    d.settle();
+    d.h.state_mut().c.s.auto_build = true;
     d.settle();
     for _ in 0..2 {
         assert!(d.doc() == docs[3]);

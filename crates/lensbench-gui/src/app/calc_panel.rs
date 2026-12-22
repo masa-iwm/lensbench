@@ -414,6 +414,11 @@ impl App {
                         w.apply(c);
                         c.d.popup_doc.copies.recv.view = Some(w);
                     }
+                    if let Ok(a) =
+                        serde_json::from_value::<super::copy_panel::GlassAsk>(v["glass"].clone())
+                    {
+                        c.take_glass(a);
+                    }
                     if let Ok(h) =
                         serde_json::from_value::<super::copy_panel::HistCopy>(v["hist"].clone())
                     {

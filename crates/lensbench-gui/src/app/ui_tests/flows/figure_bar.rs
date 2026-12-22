@@ -15,7 +15,7 @@ impl Drive {
         self.press_role(what, Role::Button);
     }
 
-    fn view_ids(&self) -> Vec<String> {
+    pub(super) fn view_ids(&self) -> Vec<String> {
         self.app().c.d.doc.view().ids()
     }
 
@@ -214,8 +214,7 @@ fn flow_image_at_paraxial_focus() {
     };
     d.press("Image at paraxial focus");
     let focus = gap(&d);
-    let v = d.app().c.d.doc.view();
-    let id = &format!("{} → image", v.label(v.len() - 1));
+    let id = "Gap";
     d.type_into(id, 0, "10");
     assert!((gap(&d) - 10.0).abs() < 1e-9 && (focus - 10.0).abs() > 1.0);
     d.press("Image at paraxial focus");
@@ -235,7 +234,7 @@ fn flow_auto_update() {
     let gen = d.app().c.d.sys_gen;
     let id = d.view_ids()[0].clone();
     d.select_element(&id);
-    d.type_into("Air after", 0, "7");
+    d.type_into("Gap after", 0, "7");
     assert_eq!(d.app().c.d.sys_gen, gen, "[auto update] rebuilt while off");
     d.press("Update");
     assert!(d.app().c.d.sys_gen > gen, "[auto update] not rebuilt");

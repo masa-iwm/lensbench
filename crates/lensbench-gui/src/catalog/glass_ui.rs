@@ -17,6 +17,11 @@ impl Browser {
         self.glass_want = Some(name.trim().to_string());
     }
 
+    /// まだ見せていない頼み（[`Self::pick_glass`]）を取り出す（ガラスのパネルを描く別の窓へ送る）
+    pub(crate) fn take_glass_want(&mut self) -> Option<String> {
+        self.glass_want.take()
+    }
+
     /// 頼まれたガラス（[`Self::pick_glass`]）を選び、一覧の行が見える所まで送る（絞り込みで隠れていれば外す）。読み込み中は待つ
     fn show_wanted(&mut self) {
         if self.glasses_pending {

@@ -8,6 +8,7 @@ use crate::combo::beams;
 use crate::combo::FigAct;
 use lensbench_docedit::beam_doc::{beam_ops, rename_beam_ops};
 use lensbench_docedit::selection::Pick;
+use lensbench_gui_kit::widgets::fields;
 use lensbench_project::doc_ops::DocOp;
 
 impl Core {
@@ -101,10 +102,29 @@ impl Core {
         self.light_edit(Some(ops), pick);
     }
 
-    /// 選んだ光束の欄: 計算に使うか・名前・経路・状態・役割・折り返し・光源・消す
+    /// 光束 name を消す
+    pub(super) fn remove_beam(&mut self, name: &str) {
+        let p = self.d.doc.truth_ref();
+        let mut v = p.beams.clone();
+        v.retain(|b| b.name != name);
+        let ops = beam_ops(p, &v);
+        self.apply_fig(FigAct::Doc(ops));
+    }
+
+    /// 光源 id を消す
+    pub(super) fn remove_source(&mut self, id: &str) {
+        let p = self.d.doc.truth_ref();
+        let Some(i) = p.sources.iter().position(|s| s.id == id) else {
+            return;
+        };
+        let mut l = Lights::of(p);
+        l.remove(i);
+        let ops = l.checked(p).map(|l| l.ops());
+        self.light_edit(Some(ops), None);
+    }
+
+    /// 選んだ光束の欄: 計算に使うか・名前・経路・状態・役割・折り返し・光源
     pub(super) fn beam_settings_ui(&mut self, ui: &mut Ui) {
-        self.light_chips(ui, 0);
-        ui.separator();
         let p = self.d.doc.truth_ref();
         let Pick::Beam(name) = self.d.p.sel.pick() else {
             return;
@@ -131,30 +151,21 @@ impl Core {
         let mut v = p.beams.clone();
         let mut ops: Option<Result<Vec<DocOp>, String>> = None;
         ui.push_id(("beam", i), |ui| {
-            egui::Grid::new("beam-fields")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label(tr("Name"));
-                    let key = egui::Id::unique(("beam-name", i));
-                    if let Some(to) = text_cell(ui, key, tr("Beam name"), name, 120.0) {
-                        ops = Some(renamed(p, i, &to));
-                    }
-                    ui.end_row();
-                    beams::fields(ui, p, &mut v[i]);
-                    if !p.sources.is_empty() {
-                        ui.label(tr("Source"));
-                        ui.vertical(|ui| {
-                            if let Some(l) = beam_source(ui, &Lights::of(p), i) {
-                                ops = Some(l.checked(p).map(|l| l.ops()));
-                            }
-                        });
-                        ui.end_row();
+            fields::row(ui, tr("Name"), |ui, _| {
+                let key = egui::Id::unique(("beam-name", i));
+                if let Some(to) = text_cell(ui, key, tr("Beam name"), name, 120.0) {
+                    ops = Some(renamed(p, i, &to));
+                }
+            });
+            beams::fields(ui, p, &mut v[i]);
+            if !p.sources.is_empty() {
+                fields::row(ui, tr("Source"), |ui, _| {
+                    if let Some(l) = beam_source(ui, &Lights::of(p), i) {
+                        ops = Some(l.checked(p).map(|l| l.ops()));
                     }
                 });
+            }
         });
-        if ui.button(tr("Remove the beam")).clicked() {
-            v.remove(i);
-        }
         for e in beams::problems(has_state, &p.beams) {
             ui.colored_label(theme::error(ui.visuals()), e);
         }
@@ -171,8 +182,6 @@ impl Core {
 
     /// 選んだ光源の欄: id・パワー・スペクトル・出方・消すと、光束ごとの光源
     pub(super) fn source_settings_ui(&mut self, ui: &mut Ui) {
-        self.light_chips(ui, 0);
-        ui.separator();
         let p = self.d.doc.truth_ref();
         let Pick::Source(id) = self.d.p.sel.pick() else {
             return;
@@ -183,8 +192,10 @@ impl Core {
         let cur = Lights::of(p);
         let mut new = source_rows(ui, &cur, i);
         if !cur.beams.is_empty() {
-            ui.separator();
-            if let Some(l) = beam_rows(ui, &cur) {
+            let l = fields::section(ui, "source-beams", tr("Source of each beam"), true, |ui| {
+                beam_rows(ui, &cur)
+            });
+            if let Some(l) = l.flatten() {
                 new = Some(Ok(l));
             }
         }

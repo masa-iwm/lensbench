@@ -24,6 +24,7 @@ mod new_fields;
 mod os_window;
 mod panels;
 mod perf;
+mod properties;
 mod report_order;
 mod runs;
 mod selection;

@@ -285,7 +285,7 @@ pub(crate) fn pick(
     let mut out = None;
     let r = egui::ComboBox::from_id_salt(id)
         .selected_text(shown)
-        .width(200.0)
+        .width(ui.available_width().clamp(120.0, 200.0))
         .show_ui(ui, |ui| {
             if let Some(n) = none {
                 if ui.selectable_label(cur.is_none(), n).clicked() && cur.is_some() {

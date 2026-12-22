@@ -36,6 +36,10 @@ pub(super) enum Msg {
     Focus(u64),
     /// その種類のパネルを表に出す（無ければ足す）
     FocusKind(Kind),
+    /// ガラスのパネルを出し、その名前のガラスを見せる（右の設定の「カタログで探す…」）
+    ShowGlass(String),
+    /// 右の設定のガラスの欄に名前を入れる（ガラスのパネルの「使う」）
+    UseGlass(Box<crate::glass_edit::Field>, String),
     /// 選択を外して右の設定にシステムの設定を出す（カタログの「システムの設定」・通し確認）
     SystemSettings,
     /// 選んだ面の詳細を右の設定に出す（面の表のダブルクリック・Enter・「詳細」）
@@ -475,6 +479,14 @@ impl App {
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }
             // 実行の種類: 設定と表（とあれば結果のカード）を出す
+            Msg::ShowGlass(name) => {
+                self.c.browser.pick_glass(&name);
+                self.update_state(Msg::FocusKind(Kind::Glasses));
+            }
+            Msg::UseGlass(to, name) => {
+                self.c.d.p.glass_put = Some((*to, name));
+                self.update_state(Msg::FocusKind(Kind::Settings));
+            }
             Msg::FocusKind(Kind::Run(k)) => self.open_run(k),
             Msg::FocusKind(k) => {
                 if let Some(id) = self.pane_of(|x| k.same(x)) {

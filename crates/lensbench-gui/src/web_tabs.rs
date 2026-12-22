@@ -408,6 +408,15 @@ impl Tabs {
         self.open.contains_key(&id)
     }
 
+    /// パネル id の別の窓を前に出す（窓が無ければ false）
+    pub(crate) fn focus(&self, id: u64) -> bool {
+        let Some(o) = self.open.get(&id) else {
+            return false;
+        };
+        let _ = o.win.focus();
+        true
+    }
+
     pub(crate) fn any_open(&self) -> bool {
         !self.open.is_empty()
     }

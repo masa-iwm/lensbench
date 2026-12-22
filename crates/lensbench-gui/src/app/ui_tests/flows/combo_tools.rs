@@ -23,20 +23,21 @@ fn flow_combo_beams() {
         "[beams] the role was not set: {:?}",
         beams(&d)
     );
-    d.press("+ Add a beam");
+    d.add_thing("Beam");
     assert_eq!(beams(&d).len(), 2, "[beams] the second beam was not added");
     assert_eq!(picked(&d), Pick::Beam("beam2".into()));
     d.type_into("Beam name", 0, "test");
     assert_eq!(beams(&d)[1].name, "test");
     assert_eq!(picked(&d), Pick::Beam("test".into()));
     assert_eq!(d.app().test_state()["status_error"], false);
-    // 札で 1 つ目に替え、重なる名前にはできない
-    d.press_role("beam1", egui::accesskit::Role::Button);
+    // 木で 1 つ目に替え、重なる名前にはできない
+    d.press_row("Beam beam1");
     assert_eq!(picked(&d), Pick::Beam("beam1".into()));
     d.type_into("Beam name", 0, "test");
     assert_eq!(beams(&d)[0].name, "beam1");
     assert_eq!(d.app().test_state()["status_error"], true);
-    d.press("Remove the beam");
+    d.press("More for the selected item");
+    d.press("Remove");
     assert_eq!(beams(&d).len(), 1);
     assert_eq!(picked(&d), Pick::None);
     d.expect("Go to Fields", "the system settings are not back");

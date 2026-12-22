@@ -11,6 +11,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use super::*;
+use lensbench_docedit::selection::Pick;
 
 /// 組合せの写しも要るパネルか（解析のパネルは系の写しだけで描ける）。どのパネルも別の窓は元のタブの写しを持って
 /// 自分で描き、実行のパネルは設定と実行の履歴も写す（[`super::tool_copy`]）
@@ -79,11 +80,20 @@ pub(super) enum Fwd {
     FocusKind {
         kind: Kind,
     },
+    /// ガラスのパネルを出し、その名前のガラスを見せる
+    ShowGlass {
+        name: String,
+    },
+    /// 右の設定のガラスの欄に名前を入れる
+    UseGlass {
+        to: Box<crate::glass_edit::Field>,
+        name: String,
+    },
     /// 選択を外して右の設定にシステムの設定を出す
     SystemSettings,
     /// 光束・光源を選んで右の設定に出す
     Pick {
-        pick: lensbench_docedit::selection::Pick,
+        pick: Pick,
     },
     /// ガラス・レンズのフォルダの窓を開く
     Folders,
@@ -103,20 +113,31 @@ pub(super) enum Fwd {
     },
 }
 
-/// 窓の間で写す見え方: 組合せの図で選んだ要素、面の表の今のセル、組合せを変えたら自動で系を作り直すか
+/// 窓の間で写す見え方: 選んだ物（結果のカードと実行の選びは窓ごと。写すときは None）、面の表の今のセル、組合せを変えたら自動で系を作り直すか、
+/// ガラスの一覧の「使う」の行き先の欄（右の設定を描く窓が決める）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct ViewCopy {
-    pub sel: Option<usize>,
+    pub pick: Pick,
     pub cur: Option<(usize, lens_data::Col)>,
     pub auto: bool,
+    pub glass_to: Option<crate::glass_edit::Field>,
+}
+
+/// 窓の間で写す選びか
+fn shared(p: &Pick) -> bool {
+    !matches!(p, Pick::Card(_) | Pick::Run)
 }
 
 impl ViewCopy {
     pub(super) fn of(c: &Core) -> ViewCopy {
         ViewCopy {
-            sel: c.d.p.combo_view.sel(),
+            pick: Some(c.d.p.sel.pick())
+                .filter(|p| shared(p))
+                .cloned()
+                .unwrap_or_default(),
             cur: c.d.p.ld.cur,
             auto: c.s.auto_build,
+            glass_to: c.d.p.glass_to.clone(),
         }
     }
 
@@ -130,10 +151,14 @@ impl ViewCopy {
             view.lead_stop,
             &c.d.sys.ld_rows,
         );
-        c.d.p.sel.set_elem_index(self.sel, &ids);
+        // 選んだ物が無いという写しで、この窓だけの選び（カード・実行）は外さない
+        if self.pick != Pick::None || shared(c.d.p.sel.pick()) {
+            c.d.p.sel.set_pick(self.pick.clone());
+        }
         c.d.p.sel.set_face_row(self.cur.map(|x| x.0), &ids, &spans);
         c.d.p.ld.cur = self.cur;
         c.s.auto_build = self.auto;
+        c.d.p.glass_to.clone_from(&self.glass_to);
     }
 }
 
@@ -164,6 +189,11 @@ impl Fwd {
             Msg::Combo(combo::Act::Open(k)) => Fwd::OpenElement { index: *k },
             Msg::Combo(combo::Act::SaveToCatalog(k)) => Fwd::SaveToCatalog { index: *k },
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
+            Msg::ShowGlass(name) => Fwd::ShowGlass { name: name.clone() },
+            Msg::UseGlass(to, name) => Fwd::UseGlass {
+                to: to.clone(),
+                name: name.clone(),
+            },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
             Msg::SystemSettings => Fwd::SystemSettings,
             Msg::Pick(p) => Fwd::Pick { pick: p.clone() },
@@ -192,6 +222,8 @@ impl Fwd {
             Fwd::OpenElement { index } => Msg::Combo(combo::Act::Open(index)),
             Fwd::SaveToCatalog { index } => Msg::Combo(combo::Act::SaveToCatalog(index)),
             Fwd::FocusKind { kind } => Msg::FocusKind(kind),
+            Fwd::ShowGlass { name } => Msg::ShowGlass(name),
+            Fwd::UseGlass { to, name } => Msg::UseGlass(to, name),
             Fwd::SystemSettings => Msg::SystemSettings,
             Fwd::Pick { pick } => Msg::Pick(pick),
             Fwd::Folders => Msg::Folders,
@@ -201,7 +233,35 @@ impl Fwd {
     }
 }
 
+/// ガラスの欄と一覧の間の、1 回だけの頼み。その区画を描く別の窓へ元のタブが送る（[`Core::glass_for`]）
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum GlassAsk {
+    /// 一覧でこの名前のガラスを見せる
+    Show(String),
+    /// 欄に名前を入れる
+    Put(crate::glass_edit::Field, String),
+}
+
 impl Core {
+    /// 元のタブ: 種類 kind の区画を描く別の窓へ渡すガラスの頼み。渡した頼みは元のタブには残さない（同じ名前を
+    /// 2 つの窓で入れない）
+    pub(super) fn glass_for(&mut self, kind: &Kind) -> Option<GlassAsk> {
+        match kind {
+            Kind::Glasses => self.browser.take_glass_want().map(GlassAsk::Show),
+            Kind::Settings => (self.d.p.glass_put.take()).map(|(f, g)| GlassAsk::Put(f, g)),
+            _ => None,
+        }
+    }
+
+    /// 別の窓: 元のタブから届いたガラスの頼みを、次に区画を描くときに当てる
+    pub(super) fn take_glass(&mut self, a: GlassAsk) {
+        match a {
+            GlassAsk::Show(name) => self.browser.pick_glass(&name),
+            GlassAsk::Put(f, g) => self.d.p.glass_put = Some((f, g)),
+        }
+    }
+
     /// 元のタブ: 別の窓 id から届いた操作を当てる（操作の列に入れるか、見え方・印はここで当てる）
     pub(super) fn take_fwd(&mut self, id: u64, f: Fwd) {
         match f {
@@ -502,6 +562,7 @@ mod tests {
             Msg::Combo(combo::Act::Open(2)),
             Msg::Combo(combo::Act::SaveToCatalog(1)),
             Msg::SystemSettings,
+            Msg::ShowGlass("N-BK7".into()),
             Msg::Folders,
             Msg::Run(RunAct::Start(RunKind::Zoom)),
             Msg::Run(RunAct::Evaluate),
@@ -531,9 +592,10 @@ mod tests {
         // 見え方と印は操作の列を通さない
         let v = Fwd::View {
             view: ViewCopy {
-                sel: Some(1),
+                pick: Pick::Element("L1".into()),
                 cur: Some((3, lens_data::Col::R)),
                 auto: false,
+                glass_to: None,
             },
         };
         let j = serde_json::to_value(&v).unwrap();
@@ -596,13 +658,17 @@ mod tests {
     fn view_copy_is_sent_on_change() {
         let mut sync = CopySync::default();
         let v = ViewCopy {
-            sel: Some(0),
+            pick: Pick::Element("L1".into()),
             cur: None,
             auto: true,
+            glass_to: None,
         };
         assert!(sync.view_for(4, v.clone()).is_some());
         assert!(sync.view_for(4, v.clone()).is_none());
-        let w = ViewCopy { sel: Some(2), ..v };
+        let w = ViewCopy {
+            pick: Pick::Beam("b".into()),
+            ..v
+        };
         sync.view.insert(4, w.clone());
         assert!(sync.view_for(4, w).is_none());
     }

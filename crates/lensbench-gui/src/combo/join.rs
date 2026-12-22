@@ -1,40 +1,36 @@
 //! 合流（`join`）の欄と、BS を大域の座標に置く（`at`）欄。合流は組合せでは [`ElemKind::Raw`] の要素のまま持ち
 //! （[`Block::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Block::block`] に持つ
 
-use egui::{Color32, RichText, Ui};
+use egui::Ui;
 use lensbench_docedit::elem::prelude::*;
 
 use super::{num, Block, ElemKind};
 use lensbench_docedit::elem::join::{at_values, clear_at, set_at, PORTS};
 use lensbench_gui_base::i18n::tr;
+use lensbench_gui_kit::widgets::fields;
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
-pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize, weak: Color32) {
+pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize) {
     if !p.is_join() {
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(RichText::new(tr("Join BS")).color(weak));
-        let (now, now_port) = p.join_target().unwrap_or_default();
-        let mut sel = now.clone();
+    let (now, now_port) = p.join_target().unwrap_or_default();
+    let (mut bs, mut port) = (now.clone(), now_port.clone());
+    fields::row(ui, tr("Join BS"), |ui, lbl| {
         egui::ComboBox::from_id_salt(("join_bs", k))
-            .selected_text(if sel.is_empty() { "—".to_string() } else { sel.clone() })
+            .selected_text(if bs.is_empty() { "—" } else { bs.as_str() }.to_string())
             .show_ui(ui, |ui| {
                 for id in ids {
-                    ui.selectable_value(&mut sel, id.clone(), id);
+                    ui.selectable_value(&mut bs, id.clone(), id);
                 }
             })
             .response
-            .labelled_by(lbl.id)
+            .labelled_by(lbl)
             .on_hover_text(tr(
                 "The beam splitter this arm enters (placed on another arm, or the same BS for a ring)",
             ));
-        if sel != now {
-            p.set_join(&sel, &now_port);
-        }
-        let lbl = ui.label(RichText::new(tr("Port")).color(weak));
-        let (bs, now) = p.join_target().unwrap_or_default();
-        let mut port = now.clone();
+    });
+    fields::row(ui, tr("Port"), |ui, lbl| {
         egui::ComboBox::from_id_salt(("join_port", k))
             .selected_text(port.to_uppercase())
             .show_ui(ui, |ui| {
@@ -43,12 +39,14 @@ pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize, 
                 }
             })
             .response
-            .labelled_by(lbl.id)
-            .on_hover_text(tr("Port of the BS the beam enters (it must head into the port)"));
-        if port != now {
-            p.set_join(&bs, &port);
-        }
+            .labelled_by(lbl)
+            .on_hover_text(tr(
+                "Port of the BS the beam enters (it must head into the port)",
+            ));
     });
+    if (&bs, &port) != (&now, &now_port) {
+        p.set_join(&bs, &port);
+    }
 }
 
 /// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。選んだ要素（合流は並びの最後に 1 つだけで、並びが合流か分岐した
@@ -95,47 +93,41 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Blo
 
 /// BS・玉・鏡を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]・
 /// [`lensbench_project::block_frames`]、文書を展開して求める）から始めるよう App に頼む（[`take_at_request`]）
-pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str, weak: Color32) {
+pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str) {
     let now = at_values(p);
     let bs = matches!(p, Block::Splitter { .. });
     let mut on = now.is_some();
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .checkbox(&mut on, tr("Place in global coordinates"))
-            .on_hover_text(if bs {
-                tr("Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)")
-            } else {
-                tr("Fix the element in the global coordinates (its first surface; the axis of the beam coming in is z), so it stays when the elements before it move. The elements after it follow its axis (for a mirror, the reflected axis). Starts from the current place. Turning it off goes back to the place along the path with no decenter, tilt or fold (Undo returns to where it was)")
-            })
-            .changed()
-        {
-            if on {
-                request_at(ui.ctx(), id.to_string());
-            } else {
-                clear_at(p);
-            }
+    if fields::check(ui, &mut on, tr("Place in global coordinates"))
+        .on_hover_text(if bs {
+            tr("Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)")
+        } else {
+            tr("Fix the element in the global coordinates (its first surface; the axis of the beam coming in is z), so it stays when the elements before it move. The elements after it follow its axis (for a mirror, the reflected axis). Starts from the current place. Turning it off goes back to the place along the path with no decenter, tilt or fold (Undo returns to where it was)")
+        })
+        .changed()
+    {
+        if on {
+            request_at(ui.ctx(), id.to_string());
+        } else {
+            clear_at(p);
         }
-        let Some(mut v) = now.filter(|_| on) else {
-            return;
-        };
-        let names = [
-            tr("Origin x"),
-            tr("Origin y"),
-            tr("Origin z"),
-            tr("Tilt x"),
-            tr("Tilt y"),
-            tr("Tilt z"),
-        ];
-        for (i, n) in names.iter().enumerate() {
-            num(ui, n, &mut v[i], if i < 3 { " mm" } else { "°" });
-        }
-        if Some(v) != now {
-            set_at(p, v);
-        }
-        if bs {
-            ui.label(RichText::new(tr("(port A axis)")).small().color(weak));
-        }
-    });
+    }
+    let Some(mut v) = now.filter(|_| on) else {
+        return;
+    };
+    let names = [
+        tr("Origin x"),
+        tr("Origin y"),
+        tr("Origin z"),
+        tr("Global tilt x"),
+        tr("Global tilt y"),
+        tr("Global tilt z"),
+    ];
+    for (i, n) in names.iter().enumerate() {
+        num(ui, n, &mut v[i], if i < 3 { " mm" } else { "°" });
+    }
+    if Some(v) != now {
+        set_at(p, v);
+    }
 }
 
 fn request_id() -> egui::Id {

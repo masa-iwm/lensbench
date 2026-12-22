@@ -44,7 +44,7 @@ pub(crate) fn take_glass_request(ctx: &egui::Context) -> bool {
 }
 
 /// 右の設定のガラスの欄（ガラスの一覧の「使う」の行き先）
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Field {
     /// 欄のある物
     pub owner: Pick,

@@ -629,12 +629,18 @@ impl App {
         true
     }
 
-    /// 1 枚だけのパネル k を別の窓に出していれば、その窓を前に出す（本体に 2 枚目を足さない）。Web 版で別のタブに
-    /// 出したパネルは元のタブの選びに付いてこないので、数えない
+    /// 1 枚だけのパネル k を別の窓に出していれば、その窓を前に出す（本体に 2 枚目を足さない）。Web 版の別の窓も
+    /// 元のタブの選択に従うので同じ（ブラウザが前に出すのを断ることはある）
     pub(super) fn raise_single(&mut self, k: &Kind) -> bool {
         let id = (self.c.d.lay.away())
-            .find(|p| k.single() && k.same(&p.kind) && !self.calc_window(p.id))
+            .find(|p| k.single() && k.same(&p.kind))
             .map(|p| p.id);
+        #[cfg(target_arch = "wasm32")]
+        if let Some((id, t)) = id.zip(self.tabs.as_ref()) {
+            if t.focus(id) {
+                return true;
+            }
+        }
         id.is_some_and(|id| self.raise_pane(id))
     }
 }

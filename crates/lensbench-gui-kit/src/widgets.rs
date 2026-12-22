@@ -9,6 +9,7 @@ use lensbench_gui_base::i18n::trf;
 pub mod a11y;
 pub mod cell;
 pub mod choices;
+pub mod fields;
 pub mod fig_nav;
 pub mod help;
 pub mod key_turn;

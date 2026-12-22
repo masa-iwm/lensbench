@@ -360,7 +360,10 @@ fn flow_glass_from_the_catalog_panel() {
     d.press_row("L1");
     let was = glass(&d);
     assert_eq!(was, "N-BK7");
-    d.press("Search the glass catalog…");
+    // 1 つ目の欄は後ろの間隔の媒質（置き方の節）、2 つ目が玉のガラス（面の節）
+    let r = d.nth_rect("Search the glass catalog…", 1);
+    d.click_at(r.center());
+    d.h.run_steps(8);
     let pick = |d: &mut Drive, name: &str| {
         let r = d.find(name, Some(egui::accesskit::Role::Row));
         d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
@@ -380,8 +383,8 @@ fn flow_glass_from_the_catalog_panel() {
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
     assert_eq!(glass(&d), was);
-    // 2 つ目の欄（後ろの空気の媒質）から探すと、玉のガラスでなくそこへ入る。行のダブルクリックで入れる
-    let r = d.nth_rect("Search the glass catalog…", 1);
+    // 後ろの間隔の媒質の欄から探すと、玉のガラスでなくそこへ入る。行のダブルクリックで入れる
+    let r = d.nth_rect("Search the glass catalog…", 0);
     d.click_at(r.center());
     d.h.run_steps(8);
     assert!(d.shown("Use for the medium after L1"));

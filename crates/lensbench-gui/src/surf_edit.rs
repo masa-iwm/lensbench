@@ -16,6 +16,7 @@ use crate::lens_data::Act;
 use crate::state_table::mark;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
 
 /// 面データの typ（serde の名前）と .zmx の名前
 const TYP_NAMES: &[(&str, &str)] = &[
@@ -170,7 +171,8 @@ fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
     let (kind, mut vals) = ap_parts(cur);
     let mut k = kind;
     let mut changed = false;
-    ui.vertical(|ui| {
+    let mark = |ui: &mut Ui| mark::face(ui, "aperture");
+    row_marked(ui, tr("Aperture type"), "", mark, |ui, _| {
         egui::ComboBox::from_id_salt(("ap_kind", dj))
             .selected_text(tr(AP_KINDS
                 .iter()
@@ -183,31 +185,37 @@ fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
             })
             .response
             .accessible_name(tr("Aperture"));
-        if k != kind {
-            changed = true;
-            // 前の種類の大きさを引き継ぐ（円の最大半径 ↔ 半幅）
-            let size = ["max", "hx", "semi"]
-                .iter()
-                .find_map(|x| vals.get(*x).and_then(Value::as_f64));
-            vals = ap_parts(&ap_value(k, &Map::new(), size.unwrap_or(semi))).1;
-        }
-        let keys = AP_KINDS.iter().find(|a| a.0 == k).map_or(&[][..], |a| a.2);
-        ui.horizontal_wrapped(|ui| {
-            for key in keys {
-                let mut x = vals.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
-                let name = tr(ap_field_label(key));
-                ui.label(RichText::new(name).small());
-                let r = ui
-                    .add(lensbench_gui_kit::widgets::Num::new(&mut x).max_decimals(8))
-                    .accessible_name(name);
-                if r.changed() {
-                    vals.insert(key.to_string(), json!(x));
-                    changed = true;
-                }
-            }
-        });
     });
+    if k != kind {
+        changed = true;
+        // 前の種類の大きさを引き継ぐ（円の最大半径 ↔ 半幅）
+        let size = ["max", "hx", "semi"]
+            .iter()
+            .find_map(|x| vals.get(*x).and_then(Value::as_f64));
+        vals = ap_parts(&ap_value(k, &Map::new(), size.unwrap_or(semi))).1;
+    }
+    let keys = AP_KINDS.iter().find(|a| a.0 == k).map_or(&[][..], |a| a.2);
+    for key in keys {
+        let mut x = vals.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
+        let r = num_row(ui, tr(ap_field_label(key)), None, &mut x, "");
+        if r.changed() {
+            vals.insert(key.to_string(), json!(x));
+            changed = true;
+        }
+    }
     changed.then(|| ap_value(k, &vals, semi))
+}
+
+/// 数の欄 1 行（読み上げの名前 full は、無ければ欄の名前）
+fn num_row(ui: &mut Ui, name: &str, full: Option<&str>, x: &mut f64, unit: &str) -> egui::Response {
+    row(ui, name, |ui, _| {
+        ui.add(
+            lensbench_gui_kit::widgets::Num::new(x)
+                .max_decimals(8)
+                .suffix(unit),
+        )
+        .accessible_name(full.unwrap_or(name))
+    })
 }
 
 /// 傾き偏心の値 {"d": [dx, dy, tx, ty, tz], "order": 0|1}
@@ -220,60 +228,45 @@ fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), cur: &Value) -> Option<
     let mut d: [f64; 5] = std::array::from_fn(|i| cur["d"][i].as_f64().unwrap_or(0.0));
     let mut order = cur["order"].as_u64().unwrap_or(0) as u8;
     let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
-        for (i, n) in ["dx", "dy", "tx", "ty", "tz"].iter().enumerate() {
-            let unit = if i < 2 { "" } else { "°" };
-            let r = ui
-                .add(
-                    lensbench_gui_kit::widgets::Num::new(&mut d[i])
-                        .max_decimals(8)
-                        .prefix(format!("{n} "))
-                        .suffix(unit),
-                )
-                .accessible_name(format!("{} {n}", tr(salt.0)));
-            changed |= r.changed();
-        }
-        egui::ComboBox::from_id_salt((salt.0, salt.1, "order"))
-            .selected_text(if order == 0 {
+    for (i, n) in ["dx", "dy", "tx", "ty", "tz"].iter().enumerate() {
+        let full = format!("{} {n}", tr(salt.0));
+        let unit = if i < 2 { " mm" } else { "°" };
+        changed |= num_row(ui, n, Some(&full), &mut d[i], unit).changed();
+    }
+    let was = order;
+    row(ui, tr("Tilt order"), |ui, _| {
+        let label = |o: u8| {
+            if o == 0 {
                 tr("Decenter, then tilt")
             } else {
                 tr("Tilt, then decenter")
-            })
+            }
+        };
+        egui::ComboBox::from_id_salt((salt.0, salt.1, "order"))
+            .selected_text(label(order))
             .show_ui(ui, |ui| {
-                changed |= ui
-                    .selectable_value(&mut order, 0, tr("Decenter, then tilt"))
-                    .changed();
-                changed |= ui
-                    .selectable_value(&mut order, 1, tr("Tilt, then decenter"))
-                    .changed();
+                for o in [0, 1] {
+                    ui.selectable_value(&mut order, o, label(o));
+                }
             })
             .response
             .accessible_name(format!("{} {}", tr(salt.0), tr("Tilt order")));
     });
-    changed.then_some((d, order))
+    (changed || order != was).then_some((d, order))
 }
 
 /// 面の前の傾き偏心の欄（無し・有り）。変えたら新しい before の値（無しは null）
 fn before_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     let mut on = cur.is_object();
-    let was = on;
-    let mut out = None;
-    ui.vertical(|ui| {
-        ui.checkbox(&mut on, tr("Tilt/decenter before the surface"));
-        if on != was {
-            out = Some(if on {
-                tilt_value([0.0; 5], 0)
-            } else {
-                Value::Null
-            });
-        }
-        if on && was {
-            if let Some((d, o)) = tilt_fields(ui, ("Tilt/decenter before", dj), cur) {
-                out = Some(tilt_value(d, o));
-            }
-        }
-    });
-    out
+    if check(ui, &mut on, tr("Tilt/decenter before the surface")).changed() {
+        return Some(if on {
+            tilt_value([0.0; 5], 0)
+        } else {
+            Value::Null
+        });
+    }
+    let (d, o) = on.then(|| tilt_fields(ui, ("Tilt/decenter before", dj), cur))??;
+    Some(tilt_value(d, o))
 }
 
 /// 面の後の傾き偏心の欄（無し・前を戻す・値）。変えたら新しい after の値
@@ -284,29 +277,23 @@ fn after_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
         _ => 0,
     };
     let mut k = kind;
-    let mut out = None;
-    ui.vertical(|ui| {
-        ui.horizontal(|ui| {
-            for (i, l) in [tr("None"), tr("Reverse the before"), tr("Values")]
-                .iter()
-                .enumerate()
-            {
-                ui.selectable_value(&mut k, i, *l);
-            }
-        });
-        if k != kind {
-            out = Some(match k {
-                1 => json!("Reverse"),
-                2 => json!({ "Tilt": tilt_value([0.0; 5], 0) }),
-                _ => json!("None"),
-            });
-        } else if k == 2 {
-            if let Some((d, o)) = tilt_fields(ui, ("Tilt/decenter after", dj), &cur["Tilt"]) {
-                out = Some(json!({ "Tilt": tilt_value(d, o) }));
-            }
+    row(ui, tr("After the surface"), |ui, _| {
+        for (i, l) in [tr("None"), tr("Reverse the before"), tr("Values")]
+            .iter()
+            .enumerate()
+        {
+            ui.selectable_value(&mut k, i, *l);
         }
     });
-    out
+    if k != kind {
+        return Some(match k {
+            1 => json!("Reverse"),
+            2 => json!({ "Tilt": tilt_value([0.0; 5], 0) }),
+            _ => json!("None"),
+        });
+    }
+    let (d, o) = (k == 2).then(|| tilt_fields(ui, ("Tilt/decenter after", dj), &cur["Tilt"]))??;
+    Some(json!({ "Tilt": tilt_value(d, o) }))
 }
 
 /// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値（ne は材料「名前-E」から作り直す）
@@ -452,11 +439,10 @@ fn text_field(
     key: &str,
     name: &str,
     cur: String,
-    width: f32,
 ) -> Option<String> {
     let buf = bufs.entry(key.to_string()).or_insert_with(|| cur.clone());
     let r = ui
-        .add(egui::TextEdit::singleline(buf).desired_width(width))
+        .add(egui::TextEdit::singleline(buf).desired_width(f32::INFINITY))
         .accessible_name(name);
     if r.lost_focus() && buf.trim() != cur.trim() {
         return Some(buf.clone());
@@ -475,13 +461,9 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     let d = &v["data"];
     let typ = d["typ"].as_str().unwrap_or("Standard");
     let ztyp = zmx_type(typ);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(trf("Surface {} details", &[&dj])).strong());
-        ui.label(RichText::new(ztyp).small().color(weak));
-        if let Some(why) = &read_only {
-            ui.label(RichText::new(why).color(ui.visuals().warn_fg_color));
-        }
-    });
+    if let Some(why) = &read_only {
+        ui.label(RichText::new(why).color(ui.visuals().warn_fg_color));
+    }
     if read_only.is_some() {
         ui.disable();
     }
@@ -489,107 +471,84 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     let mut data = Map::new();
     let mut err: Option<String> = None;
     let bufs = &mut st.bufs;
-    egui::Grid::new(("surf_edit", dj))
-        .num_columns(2)
-        .spacing([8.0, 4.0])
-        .show(ui, |ui| {
-            let label = |ui: &mut Ui, t: &str| {
-                ui.label(RichText::new(t).color(weak));
-            };
-            // 非球面の係数（表のパラメータの列に出ない面タイプだけ）
-            let in_table = crate::lens_data::par_count(ztyp) > 0;
-            let asph_used = matches!(
-                typ,
-                "ZernikeStd"
-                    | "ZernikeFringe"
-                    | "GridSag"
-                    | "User"
-                    | "OddAsph"
-                    | "Irregular"
-                    | "TiltSurf"
-            );
-            if !in_table && (asph_used || d["asph"].as_array().is_some_and(|a| !a.is_empty())) {
-                let name = tr("Asphere r², r⁴, …");
-                label(ui, name);
-                if let Some(t) = text_field(ui, bufs, "asph", name, nums_text(&d["asph"]), 260.0) {
-                    match parse_nums(&t) {
-                        Ok(a) => {
-                            fields.insert("asph".into(), json!(a));
-                        }
-                        Err(e) => err = Some(e),
-                    }
-                }
-                ui.end_row();
-            }
-            // 半径で変わる光学濃度（偏光追跡の透過）。空は表なし
-            let name = tr("Optical density (r mm OD; …)");
-            label(ui, name);
-            if let Some(t) = text_field(
-                ui,
-                bufs,
-                "density",
-                name,
-                density_text(&d["density"]),
-                260.0,
-            ) {
-                match parse_density(&t) {
-                    Ok(v) => {
-                        data.insert("density".into(), v);
-                    }
-                    Err(e) => err = Some(e),
-                }
-            }
-            ui.end_row();
-            // 開口・前後の傾き偏心は専用の欄
-            let semi = d["semi"]
-                .as_f64()
-                .filter(|x| x.is_finite() && *x > 0.0)
-                .unwrap_or(1.0);
-            ui.horizontal(|ui| {
-                label(ui, tr("Aperture"));
-                mark::face(ui, "aperture");
+    // 非球面の係数は、表のパラメータの列に出ない面タイプだけ
+    let in_table = crate::lens_data::par_count(ztyp) > 0;
+    let asph_used = matches!(
+        typ,
+        "ZernikeStd" | "ZernikeFringe" | "GridSag" | "User" | "OddAsph" | "Irregular" | "TiltSurf"
+    );
+    let asph = !in_table && (asph_used || d["asph"].as_array().is_some_and(|a| !a.is_empty()));
+    section(ui, "surf-shape", tr("Surface"), true, |ui| {
+        row(ui, tr("Type"), |ui, _| ui.label(ztyp));
+        if asph {
+            let name = tr("Asphere r², r⁴, …");
+            let t = row(ui, name, |ui, _| {
+                text_field(ui, bufs, "asph", name, nums_text(&d["asph"]))
             });
-            if let Some(x) = ap_ui(ui, dj, &d["ap"], semi) {
-                data.insert("ap".into(), x);
-            }
-            ui.end_row();
-            label(ui, tr("Tilt/decenter before"));
-            if let Some(x) = before_ui(ui, dj, &d["before"]) {
-                data.insert("before".into(), x);
-            }
-            ui.end_row();
-            label(ui, tr("Tilt/decenter after"));
-            if let Some(x) = after_ui(ui, dj, &d["after"]) {
-                data.insert("after".into(), x);
-            }
-            ui.end_row();
-            // JSON の項目（値のあるものと、その面タイプで使うもの）
-            for (key, name) in JSON_ITEMS {
-                let used = match *key {
-                    "zern" => matches!(typ, "ZernikeStd" | "ZernikeFringe"),
-                    "grid" => typ == "GridSag",
-                    "bin2" => typ == "Binary2",
-                    "cylf" => typ == "CylFresnel",
-                    "grin" => matches!(typ, "Gradium" | "Gradient9" | "Gradient5"),
-                    "user" => typ == "User",
-                    _ => true,
-                };
-                if !used && d[*key].is_null() {
-                    continue;
+            match t.as_deref().map(parse_nums) {
+                Some(Ok(a)) => {
+                    fields.insert("asph".into(), json!(a));
                 }
-                label(ui, tr(name));
-                let cur = serde_json::to_string(&d[*key]).unwrap_or_default();
-                if let Some(t) = text_field(ui, bufs, key, tr(name), cur, 320.0) {
-                    match serde_json::from_str::<Value>(&t) {
-                        Ok(x) => {
-                            data.insert(key.to_string(), x);
-                        }
-                        Err(e) => err = Some(format!("{}: {e}", tr(name))),
-                    }
-                }
-                ui.end_row();
+                Some(Err(e)) => err = Some(e),
+                None => {}
             }
+        }
+        // 半径で変わる光学濃度（偏光追跡の透過）。空は表なし
+        let name = tr("Optical density (r mm OD; …)");
+        let t = row(ui, name, |ui, _| {
+            text_field(ui, bufs, "density", name, density_text(&d["density"]))
         });
+        match t.as_deref().map(parse_density) {
+            Some(Ok(v)) => {
+                data.insert("density".into(), v);
+            }
+            Some(Err(e)) => err = Some(e),
+            None => {}
+        }
+        // JSON の項目（値のあるものと、その面タイプで使うもの）
+        for (key, name) in JSON_ITEMS {
+            let used = match *key {
+                "zern" => matches!(typ, "ZernikeStd" | "ZernikeFringe"),
+                "grid" => typ == "GridSag",
+                "bin2" => typ == "Binary2",
+                "cylf" => typ == "CylFresnel",
+                "grin" => matches!(typ, "Gradium" | "Gradient9" | "Gradient5"),
+                "user" => typ == "User",
+                _ => true,
+            };
+            if !used && d[*key].is_null() {
+                continue;
+            }
+            let cur = serde_json::to_string(&d[*key]).unwrap_or_default();
+            let t = row(ui, tr(name), |ui, _| {
+                text_field(ui, bufs, key, tr(name), cur)
+            });
+            match t.as_deref().map(serde_json::from_str::<Value>) {
+                Some(Ok(x)) => {
+                    data.insert(key.to_string(), x);
+                }
+                Some(Err(e)) => err = Some(format!("{}: {e}", tr(name))),
+                None => {}
+            }
+        }
+    });
+    let semi = d["semi"]
+        .as_f64()
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .unwrap_or(1.0);
+    section(ui, "surf-aperture", tr("Aperture"), true, |ui| {
+        if let Some(x) = ap_ui(ui, dj, &d["ap"], semi) {
+            data.insert("ap".into(), x);
+        }
+    });
+    section(ui, "surf-tilt", tr("Tilt/decenter"), true, |ui| {
+        if let Some(x) = before_ui(ui, dj, &d["before"]) {
+            data.insert("before".into(), x);
+        }
+        if let Some(x) = after_ui(ui, dj, &d["after"]) {
+            data.insert("after".into(), x);
+        }
+    });
     ui.label(
         RichText::new(tr(
             "Press Enter or click outside to apply the text fields. Shape data is JSON (see All fields)",
@@ -599,50 +558,47 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     );
 
     // 全項目（JSON）
-    ui.separator();
-    egui::CollapsingHeader::new(tr("All fields (JSON)"))
-        .id_salt(("surf_all", dj))
-        .show(ui, |ui| {
-            let mut pretty = d.clone();
-            if let Some(o) = pretty.as_object_mut() {
-                o.remove("stop");
-                o.remove("mirror");
-            }
-            let text = st
-                .all
-                .get_or_insert_with(|| serde_json::to_string_pretty(&pretty).unwrap_or_default());
-            ui.add(
-                egui::TextEdit::multiline(text)
-                    .code_editor()
-                    .desired_rows(8)
-                    .desired_width(f32::INFINITY),
-            )
-            .accessible_name(tr("All fields (JSON)"));
-            let (apply, reset) = ui
-                .horizontal(|ui| {
-                    (
-                        ui.button(tr("Apply")).clicked(),
-                        ui.button(tr("Revert")).clicked(),
-                    )
-                })
-                .inner;
-            if apply {
-                match serde_json::from_str::<Value>(text) {
-                    Ok(Value::Object(m)) => {
-                        for (k, x) in m {
-                            if pretty.get(&k) != Some(&x) {
-                                data.insert(k, x);
-                            }
+    section(ui, "surf-json", tr("All fields (JSON)"), false, |ui| {
+        let mut pretty = d.clone();
+        if let Some(o) = pretty.as_object_mut() {
+            o.remove("stop");
+            o.remove("mirror");
+        }
+        let text = st
+            .all
+            .get_or_insert_with(|| serde_json::to_string_pretty(&pretty).unwrap_or_default());
+        ui.add(
+            egui::TextEdit::multiline(text)
+                .code_editor()
+                .desired_rows(8)
+                .desired_width(f32::INFINITY),
+        )
+        .accessible_name(tr("All fields (JSON)"));
+        let (apply, reset) = ui
+            .horizontal(|ui| {
+                (
+                    ui.button(tr("Apply")).clicked(),
+                    ui.button(tr("Revert")).clicked(),
+                )
+            })
+            .inner;
+        if apply {
+            match serde_json::from_str::<Value>(text) {
+                Ok(Value::Object(m)) => {
+                    for (k, x) in m {
+                        if pretty.get(&k) != Some(&x) {
+                            data.insert(k, x);
                         }
                     }
-                    Ok(_) => err = Some(tr("All fields must be {field: value}").into()),
-                    Err(e) => err = Some(e.to_string()),
                 }
+                Ok(_) => err = Some(tr("All fields must be {field: value}").into()),
+                Err(e) => err = Some(e.to_string()),
             }
-            if reset {
-                st.all = None;
-            }
-        });
+        }
+        if reset {
+            st.all = None;
+        }
+    });
 
     if let Some(e) = err {
         acts.push(Act::Refused(e));

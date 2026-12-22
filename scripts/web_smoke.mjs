@@ -233,7 +233,7 @@ if (!process.env.NO_POPUP) {
     const p0 = await settle(`${kind} の窓が写しを受ける`, s => s.calc_window && s.copy_ready && s.system, 120000, popup);
     if (kind === "Layout") {
       const k = p0.sel === 1 ? 0 : 1;
-      const op = JSON.stringify({ op: "view", view: { sel: k, cur: null, auto: true } });
+      const op = JSON.stringify({ op: "view", view: { pick: { element: ["PCX-100", "ACH-45"][k] }, cur: null, auto: true } });
       await popup.evaluate(async o => (await import("./lensbench_web.js")).test_send(o), op);
       for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 220);
       await settle("レイアウトの窓で選んだ要素が元のタブで選ばれる", s => s.sel === k);

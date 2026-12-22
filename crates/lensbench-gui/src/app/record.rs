@@ -116,6 +116,8 @@ impl Rec {
             | Msg::Add(_)
             | Msg::Focus(_)
             | Msg::FocusKind(_)
+            | Msg::ShowGlass(_)
+            | Msg::UseGlass(..)
             | Msg::SystemSettings
             | Msg::SurfaceSettings
             | Msg::Pick(_)

@@ -21,21 +21,17 @@ pub(super) fn ap_fields(ui: &mut Ui, p: &mut Block, k: usize) {
     use super::{num, num_in, ApShape};
     let (ap0, semi0, dec0) = (p.ap(), p.ap_semi(), p.ap_dec());
     let (mut ap, mut semi, mut dec) = (ap0, semi0, dec0);
-    egui::ComboBox::from_id_salt(("ap_shape", k))
-        .selected_text(ap.shape.label())
-        .show_ui(ui, |ui| {
-            for a in [
-                ApShape::Circle,
-                ApShape::Rect,
-                ApShape::Ellipse,
-                ApShape::Obscuration,
-                ApShape::Spider,
-            ] {
-                ui.selectable_value(&mut ap.shape, a, a.label());
-            }
-        })
-        .response
-        .accessible_name(tr("Aperture shape"));
+    let shapes = [
+        ApShape::Circle,
+        ApShape::Rect,
+        ApShape::Ellipse,
+        ApShape::Obscuration,
+        ApShape::Spider,
+    ];
+    let name = tr("Aperture shape");
+    super::choice_row(ui, ("ap_shape", k), name, &mut ap.shape, &shapes, |a| {
+        a.label()
+    });
     match ap.shape {
         ApShape::Circle | ApShape::Obscuration => {
             num_in(ui, tr("Inner radius"), &mut ap.min, " mm", 0.0);

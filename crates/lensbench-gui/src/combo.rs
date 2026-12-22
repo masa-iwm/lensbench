@@ -13,9 +13,11 @@ use crate::state_table::{mark, Item};
 use lensbench_docedit::doc_view::DocView;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
+use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::fig_edit::FigEdit;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields;
 
 pub(crate) mod add;
 pub(crate) mod beams;
@@ -87,8 +89,8 @@ pub(crate) struct View {
     mids: Vec<Option<Pos2>>,
     /// 面の表で見る要素（図の要素をダブルクリックした）
     open: Option<usize>,
-    /// ユーザーカタログに保存する要素
-    save: Option<usize>,
+    /// 要素の欄で押した機構部品（呼ぶ側が選ぶ）
+    pub mech: Option<String>,
     /// 像面を近軸の焦点に合わせる（最後の間隔の欄のボタン）
     focus: bool,
     /// 図が xz 面（[`LayoutData::xz`]）
@@ -551,61 +553,47 @@ pub(crate) fn ui(
 /// 先頭に自動で置く絞り（図でクリックして選んだ）の設定: 最初の要素までの間隔と、要素にするボタン
 /// （径・偏心・傾きを変えるには要素にする。システムの設定の「開口絞り」と同じ）
 fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr("Aperture stop")).strong());
-        ui.label(tr("Before the first element (automatic)"));
-        if let Some(sv) = SolvedGap::find(&view.solved, STOP_GAP) {
-            sv.show(ui, tr("Gap"));
-        } else {
-            let lbl = ui.label(tr("Gap"));
-            let t0 = w.rows.stop_gap().unwrap_or(0.0);
-            let mut t = t0;
-            ui.add(
-                lensbench_gui_kit::widgets::Num::new(&mut t)
-                    .range(0.0..=1e5)
-                    .suffix(" mm")
-                    .max_decimals(4),
-            ).labelled_by(lbl.id);
-            // 欄で変えたときだけ（同じフレームに積んだ寸法の編集を打ち消さない）
-            if t != t0 {
-                view.gap_to(w, STOP_GAP, t);
-            }
+    ui.label(tr("Before the first element (automatic)"));
+    if let Some(sv) = SolvedGap::find(&view.solved, STOP_GAP) {
+        sv.show(ui, tr("Gap"));
+    } else {
+        let t0 = w.rows.stop_gap().unwrap_or(0.0);
+        let mut t = t0;
+        num_in(ui, tr("Gap"), &mut t, " mm", 0.0);
+        // 欄で変えたときだけ（同じフレームに積んだ寸法の編集を打ち消さない）
+        if t != t0 {
+            view.gap_to(w, STOP_GAP, t);
         }
-        if ui
-            .button(tr("Make the stop an element"))
-            .on_hover_text(tr(
-                "Put a \"Stop\" element at the head of the sequence. Drag it in the figure to move it anywhere",
-            ))
-            .clicked()
-        {
-            view.push(FigEdit::MakeStop);
-        }
-    });
+    }
+    if ui
+        .button(tr("Make the stop an element"))
+        .on_hover_text(tr(
+            "Put a \"Stop\" element at the head of the sequence. Drag it in the figure to move it anywhere",
+        ))
+        .clicked()
+    {
+        view.push(FigEdit::MakeStop);
+    }
 }
 
-/// 右の設定の、選んだ要素・寸法・先頭の絞りの欄（何も選んでいなければ選び方の案内）。面の表で開く要素・カタログに
-/// 保存する要素を返す
+/// 右の設定の、選んだ要素・寸法・先頭の絞りの欄（何も選んでいなければ選び方の案内）。面の表で開く要素・像面を
+/// 焦点へ、を返す
 pub(crate) fn settings(
     ui: &mut Ui,
     w: Win,
     view: &mut View,
     changed: &mut Option<element::ElemChange>,
 ) -> Option<Act> {
-    let opened = element::editor(ui, w, view, changed);
-    if let Some(k) = opened.or(view.open.take()) {
+    element::editor(ui, w, view, changed);
+    if let Some(k) = view.open.take() {
         return Some(Act::Open(k));
     }
-    if std::mem::take(&mut view.focus) {
-        return Some(Act::Focus);
-    }
-    view.save.take().map(Act::SaveToCatalog)
+    std::mem::take(&mut view.focus).then_some(Act::Focus)
 }
 
 /// 右の設定の、選んだ群の欄（役割・移動）。変えたら編集
 pub(crate) fn group_settings(ui: &mut Ui, w: Win, id: &str) -> Option<BarEdit> {
-    let weak = theme::weak_text(ui.visuals());
-    ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, &[id.to_string()]))
-        .inner
+    groups_ui(ui, w, &[id.to_string()])
 }
 
 /// レイアウト図の AccessKit の名前（2D か 3D か）
@@ -835,37 +823,50 @@ fn role_combo(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, role: &mu
 }
 
 /// .zmx の取り込みの玉モードの群（玉の境を手で直す）
-fn zgroups_ui(ui: &mut Ui, p: &mut Block, weak: Color32) {
-    ui.label(RichText::new(tr("Lens groups")).color(weak))
-        .on_hover_text(tr(
-        "Group .zmx surfaces from–to into one group (lens/group parameters). Without groups, one per lens automatically",
-    ));
+fn zgroups_ui(ui: &mut Ui, p: &mut Block) {
     let mut remove = None;
     let path = p.source_file().to_string();
     let mut gs = p.zgroups();
+    let hint = tr("Group .zmx surfaces from–to into one group (lens/group parameters). Without groups, one per lens automatically");
     for (i, g) in gs.iter_mut().enumerate() {
-        ui.add(
-            lensbench_gui_kit::widgets::Num::new(&mut g.from)
-                .range(1..=9999)
-                .prefix(tr("Surface ")),
+        fields::row_marked(
+            ui,
+            tr("Lens groups"),
+            hint,
+            |_| (),
+            |ui, _| {
+                ui.add(
+                    lensbench_gui_kit::widgets::Num::new(&mut g.from)
+                        .range(1..=9999)
+                        .prefix(tr("Surface ")),
+                );
+                let lbl = ui.label("〜");
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut g.to).range(1..=9999))
+                    .labelled_by(lbl.id);
+                ui.add(
+                    egui::TextEdit::singleline(&mut g.name)
+                        .hint_text(tr("Name"))
+                        .desired_width(50.0),
+                );
+                role_combo(ui, ("zg_role", path.as_str(), i), &mut g.role);
+                if ui.small_button("✖").on_hover_text(tr("Remove")).clicked() {
+                    remove = Some(i);
+                }
+            },
         );
-        let lbl = ui.label("〜");
-        ui.add(lensbench_gui_kit::widgets::Num::new(&mut g.to).range(1..=9999))
-            .labelled_by(lbl.id);
-        ui.add(
-            egui::TextEdit::singleline(&mut g.name)
-                .hint_text(tr("Name"))
-                .desired_width(50.0),
-        );
-        role_combo(ui, ("zg_role", path.as_str(), i), &mut g.role);
-        if ui.small_button("✖").on_hover_text(tr("Remove")).clicked() {
-            remove = Some(i);
-        }
     }
     if let Some(i) = remove {
         gs.remove(i);
     }
-    if ui.small_button(tr("+ Group")).clicked() {
+    let name = if gs.is_empty() { tr("Lens groups") } else { "" };
+    let add = fields::row_marked(
+        ui,
+        name,
+        hint,
+        |_| (),
+        |ui, _| ui.small_button(tr("+ Group")).clicked(),
+    );
+    if add {
         let from = gs.last().map_or(p.range()[0].max(1), |g| g.to + 1);
         gs.push(ZGroup {
             from,
@@ -881,26 +882,24 @@ fn group_shift(w: Win, g: &lensbench_docedit::doc_view::DocGroup) -> f64 {
     w.state().and(g.state_shift).unwrap_or(g.shift)
 }
 
-/// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。
+/// 群の役割と移動。群の名前は要素の欄の「群」で付ける。状態を選んでいれば移動はその状態の値。
 /// only の群だけ（要素の入っている群か、選んだ群）。変えたら編集（文書の操作にする）
-fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: &[String]) -> Option<BarEdit> {
-    let groups: Vec<&lensbench_docedit::doc_view::DocGroup> = w
-        .rows
-        .groups()
-        .iter()
-        .filter(|g| only.contains(&g.id))
-        .collect();
-    if groups.is_empty() {
-        return None;
-    }
-    let st = w.state().map(str::to_string);
+fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
     let mut edit = None;
-    ui.label(RichText::new(tr("Group")).small().color(weak));
-    for d in groups {
+    for d in (w.rows.groups().iter()).filter(|g| only.contains(&g.id)) {
         let n = d.id.clone();
-        ui.label(RichText::new(&n).strong());
+        // 入れ子なら、どの群の値かを名前に添える
+        let name = |t: &str| {
+            if only.len() > 1 {
+                format!("{t} ({n})")
+            } else {
+                t.to_string()
+            }
+        };
         let mut role = d.role.clone();
-        role_combo(ui, ("g_role", n.as_str()), &mut role);
+        fields::row(ui, &name(tr("Role")), |ui, _| {
+            role_combo(ui, ("g_role", n.as_str()), &mut role);
+        });
         if role != d.role {
             edit = Some(BarEdit::GroupRole {
                 group: n.clone(),
@@ -909,42 +908,62 @@ fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: &[String]) -> Option<BarE
         }
         let cur = group_shift(w, d);
         let mut x = cur;
-        ui.add(
-            lensbench_gui_kit::widgets::Num::new(&mut x)
-                .max_decimals(4)
-                .prefix(tr("Shift "))
-                .suffix(" mm"),
-        )
-        .on_hover_text(tr(
-            "Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too",
-        ));
-        mark::group(ui, &n);
+        let hint = tr("Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too");
+        fields::row_marked(
+            ui,
+            &name(tr("Shift")),
+            hint,
+            |ui| mark::group(ui, &n),
+            |ui, lbl| {
+                value_num(ui, lbl, &mut x, " mm", f64::NEG_INFINITY);
+            },
+        );
         if x != cur {
             edit = Some(BarEdit::GroupShift {
                 group: n.clone(),
-                state: st.clone(),
+                state: w.state().map(str::to_string),
                 x,
             });
         }
-        ui.add_space(8.0);
     }
     edit
 }
 
-/// 要素の ON/OFF・OFF の残し方・鏡の往路を戻る。状態 st を選んでいれば ON/OFF と後の空気はその状態の値。k は欄の id
-/// groups は組合せにある群の名前（群の欄の補完）。group は要素の群の道（欄で変えたら書き換える）
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn onoff_ui(
-    ui: &mut Ui,
-    p: &mut Block,
-    kind: ElemKind,
-    es: &mut ElemState,
-    st: Option<&str>,
-    k: usize,
-    weak: Color32,
-    groups: &[String],
-    group: &mut Vec<String>,
-) {
+/// 要素の群の欄。groups は組合せにある群の名前（補完）。変えたら群の道 group を書き換える
+fn group_field(ui: &mut Ui, group: &mut Vec<String>, groups: &[String]) {
+    // 入れ子の群は外から内へ「/」で区切る（G1/G2）
+    let mut text = group.join("/");
+    let hint = tr("Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group");
+    let changed = fields::row_marked(
+        ui,
+        tr("Group name"),
+        hint,
+        |_| (),
+        |ui, _| {
+            let none = tr("Off");
+            lensbench_gui_kit::widgets::name_edit::name_edit(
+                ui,
+                &mut text,
+                80.0,
+                none,
+                groups,
+                |_| true,
+                "",
+            )
+            .on_hover_text(hint)
+            .changed()
+        },
+    );
+    if changed {
+        *group = crate::group_edit::group_path_of(&text);
+    }
+}
+
+/// 「状態ごとの値」: 要素の ON/OFF・OFF の残し方・.zmx の構成。状態 st を選んでいれば ON/OFF と構成はその状態の値で、
+/// 基本の値に戻せる。k は欄の id。ON/OFF は「位置も」のロックでも変えられる（動かすのではないので）
+fn state_fields(ui: &mut Ui, d: &mut ElemDoc, st: Option<&str>, k: usize) {
+    let kind = d.kind();
+    let (p, es) = (&mut d.pick, &mut d.es);
     if kind.has_on() {
         let hint = match st {
             Some(n) => trf(
@@ -955,74 +974,78 @@ pub(crate) fn onoff_ui(
                 tr("An OFF element is left out of the system (insert/remove optics)").to_string()
             }
         };
-        ui.checkbox(&mut es.on, "ON").on_hover_text(hint);
-        mark::elem(ui, Item::On);
+        let on = |ui: &mut Ui| mark::elem(ui, Item::On);
+        fields::row_marked(ui, tr("Part of the system"), "", on, |ui, _| {
+            ui.checkbox(&mut es.on, "ON").on_hover_text(hint);
+        });
         if kind.has_off_mode() {
-            egui::ComboBox::from_id_salt(("off_mode", k))
-                .selected_text(if p.off_air() {
-                    tr("OFF leaves air")
-                } else {
-                    tr("OFF collapses")
-                })
-                .show_ui(ui, |ui| {
-                    let mut off = p.off_air();
-                    let a = ui.selectable_value(&mut off, false, tr("OFF collapses"));
-                    let b = ui.selectable_value(&mut off, true, tr("OFF leaves air"));
-                    if a.changed() || b.changed() {
-                        p.set_off_air(off);
-                    }
-                })
-                .response
-                .accessible_name(tr("When OFF"));
-        }
-    }
-    // 群
-    ui.label(RichText::new(tr("Group")).color(weak));
-    // 入れ子の群は外から内へ「/」で区切る（G1/G2）
-    let mut text = group.join("/");
-    let r = lensbench_gui_kit::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
-        "Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
-    ));
-    if r.changed() {
-        *group = crate::group_edit::group_path_of(&text);
-    }
-    if kind == ElemKind::ZmxRange {
-        zgroups_ui(ui, p, weak);
-    }
-    if let Some(n) = st {
-        if es.own {
-            ui.label(
-                RichText::new(trf("Values of state {}", &[&n]))
-                    .small()
-                    .color(weak),
-            );
-            if ui
-                .small_button(tr("Use base values"))
-                .on_hover_text(tr(
-                    "Drop the ON/OFF, following air, decenter, tilt and configuration changed in this state",
-                ))
-                .clicked()
-            {
-                es.clear = true;
+            let mut off = p.off_air();
+            fields::row(ui, tr("When OFF"), |ui, _| {
+                egui::ComboBox::from_id_salt(("off_mode", k))
+                    .selected_text(if off {
+                        tr("OFF leaves air")
+                    } else {
+                        tr("OFF collapses")
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut off, false, tr("OFF collapses"));
+                        ui.selectable_value(&mut off, true, tr("OFF leaves air"));
+                    })
+                    .response
+                    .accessible_name(tr("When OFF"));
+            });
+            if off != p.off_air() {
+                p.set_off_air(off);
             }
         }
     }
+    if kind == ElemKind::ZmxRange {
+        let hint = match st {
+            Some(n) => trf("Multi-configuration number of the .zmx in state {}", &[&n]),
+            None => tr("Multi-configuration number of the .zmx").to_string(),
+        };
+        ui.add_enabled_ui(!d.locked, |ui| {
+            let mark = |ui: &mut Ui| mark::elem(ui, Item::Config);
+            fields::row_marked(ui, tr("Config"), "", mark, |ui, lbl| {
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut es.config).range(1..=999))
+                    .on_hover_text(hint)
+                    .labelled_by(lbl);
+            });
+        });
+    }
+    if let Some(n) = st.filter(|_| es.own) {
+        fields::row(ui, &trf("Values of state {}", &[&n]), |ui, _| {
+            es.clear |= ui
+                .button(tr("Use base values"))
+                .on_hover_text(tr(
+                    "Drop the ON/OFF, following air, decenter, tilt and configuration changed in this state",
+                ))
+                .clicked();
+        });
+    }
 }
 
-/// 偏心（番号 dec）・傾き（番号 tilt）の欄。状態 st を選んでいれば、変えたときだけその状態の値にする
-fn place_ui(ui: &mut Ui, es: &mut ElemState, dec: &[usize], tilt: &[usize]) {
+/// 偏心（番号 dec）・傾き（番号 tilt）の欄。hint は名前の説明。状態を選んでいれば、変えたときだけその状態の値にする
+fn place_ui(ui: &mut Ui, es: &mut ElemState, dec: &[usize], tilt: &[usize], hint: &str) {
     let pl = &mut es.place;
     const DEC: [&str; 2] = [n_("Decenter x"), n_("Decenter y")];
     const TILT: [&str; 3] = [n_("Tilt x"), n_("Tilt y"), n_("Tilt z")];
+    let mut one = |name: &str, v: &mut f64, unit: &str, k: usize| {
+        fields::row_marked(
+            ui,
+            name,
+            hint,
+            |ui| mark::elem(ui, |id| Item::Place(id, k)),
+            |ui, lbl| {
+                value_num(ui, lbl, v, unit, f64::NEG_INFINITY);
+            },
+        );
+    };
     for &i in dec {
-        num_state(ui, tr(DEC[i]), &mut pl.decenter[i], " mm", |id| {
-            Item::Place(id, i)
-        });
+        one(tr(DEC[i]), &mut pl.decenter[i], " mm", i);
     }
     for &i in tilt {
-        num_state(ui, tr(TILT[i]), &mut pl.tilt[i], "°", |id| {
-            Item::Place(id, 2 + i)
-        });
+        one(tr(TILT[i]), &mut pl.tilt[i], "°", 2 + i);
     }
 }
 
@@ -1031,71 +1054,113 @@ fn num(ui: &mut Ui, label: &str, v: &mut f64, unit: &str) {
     num_in(ui, label, v, unit, f64::NEG_INFINITY);
 }
 
-/// 状態ごとに変えられる数の欄。印は名前のすぐ後ろに置く（値の後ろだと、狭い欄で次の行の値の印に見える）
-fn num_state(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, item: impl FnOnce(String) -> Item) {
-    let lbl = ui.label(RichText::new(label).color(theme::weak_text(ui.visuals())));
-    mark::elem(ui, item);
-    value_num(ui, &lbl, v, unit, f64::NEG_INFINITY);
-}
-
 /// 下限のある数の欄（厚さ ≥ 0・半径 > 0 など。負や 0 を入れて系を作る段で誤りにしない）
 fn num_in(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, min: f64) {
-    let lbl = ui.label(RichText::new(label).color(theme::weak_text(ui.visuals())));
-    value_num(ui, &lbl, v, unit, min);
+    fields::row(ui, label, |ui, lbl| value_num(ui, lbl, v, unit, min));
 }
 
 /// 名前 lbl の数の値の欄
-fn value_num(ui: &mut Ui, lbl: &egui::Response, v: &mut f64, unit: &str, min: f64) {
+fn value_num(ui: &mut Ui, lbl: egui::Id, v: &mut f64, unit: &str, min: f64) {
     ui.add(
         lensbench_gui_kit::widgets::Num::new(v)
             .max_decimals(4)
             .range(min..=f64::INFINITY)
             .suffix(unit),
     )
-    .labelled_by(lbl.id);
+    .labelled_by(lbl);
+}
+
+/// ガラスの欄。hint は空のときの字
+fn glass_row(ui: &mut Ui, glass: &mut String, hint: &str, about: &str) {
+    fields::row(ui, tr("Glass"), |ui, _| {
+        let r = crate::glass_edit::glass_edit(ui, glass, 80.0, hint, false);
+        if !about.is_empty() {
+            r.on_hover_text(about);
+        }
+    });
+}
+
+/// 膜の名前の欄（coats は候補、none は空のときの字）。変えたら true
+pub(crate) fn coat_row(
+    ui: &mut Ui,
+    name: &str,
+    v: &mut String,
+    coats: &[String],
+    none: &str,
+    about: &str,
+) -> bool {
+    fields::row(ui, name, |ui, _| {
+        let r = lensbench_gui_kit::widgets::name_edit::name_edit(
+            ui,
+            v,
+            80.0,
+            none,
+            coats,
+            |_| true,
+            "",
+        );
+        r.on_hover_text(about).changed()
+    })
+}
+
+/// 種類などの一覧の欄
+fn choice_row<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    (key, k): (&'static str, usize),
+    name: &str,
+    cur: &mut T,
+    all: &[T],
+    label: impl Fn(T) -> &'static str,
+) {
+    fields::row(ui, name, |ui, _| {
+        egui::ComboBox::from_id_salt((key, k))
+            .selected_text(label(*cur))
+            .show_ui(ui, |ui| {
+                for &x in all {
+                    ui.selectable_value(cur, x, label(x));
+                }
+            })
+            .response
+            .accessible_name(name);
+    });
 }
 
 /// 要素の種類ごとの欄（寸法・ガラス・膜など）
-#[allow(clippy::too_many_arguments)]
-fn kind_fields(
-    ui: &mut Ui,
-    p: &mut Block,
-    kind: ElemKind,
-    es: &mut ElemState,
-    st: Option<&str>,
-    k: usize,
-    weak: Color32,
-    coats: &[String],
-) {
+fn kind_fields(ui: &mut Ui, p: &mut Block, kind: ElemKind, k: usize, coats: &[String]) {
+    let note = |ui: &mut Ui, t: String| {
+        ui.label(
+            RichText::new(t)
+                .small()
+                .color(theme::weak_text(ui.visuals())),
+        );
+    };
     match kind {
-        ElemKind::Lens if !p.lens_simple() => {
-            ui.label(
-                RichText::new(trf(
-                    "{} surfaces (edit them in the Lens Data table)",
-                    &[&p.lens_rows().len()],
-                ))
-                .color(weak),
-            );
-        }
+        ElemKind::Lens if !p.lens_simple() => note(
+            ui,
+            trf(
+                "{} surfaces (edit them in the Lens Data table)",
+                &[&p.lens_rows().len()],
+            ),
+        ),
         ElemKind::Lens => {
             let was = p.custom();
             let mut c = was.clone();
             num(ui, "R1", &mut c.r1, " mm");
             num(ui, "R2", &mut c.r2, " mm");
             num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
-            ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::glass_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            glass_row(ui, &mut c.glass, "", "");
             semi_edit(ui, &mut c.semi, &mut c.semi_auto);
             if c != was {
                 p.set_custom(&c);
             }
-            if ui
-                .button(tr("+ Surface"))
-                .on_hover_text(tr(
-                    "Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data table)",
-                ))
-                .clicked()
-            {
+            let more = fields::row(ui, "", |ui, _| {
+                ui.button(tr("+ Surface"))
+                    .on_hover_text(tr(
+                        "Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data table)",
+                    ))
+                    .clicked()
+            });
+            if more {
                 let mut rows = p.lens_rows();
                 rows[1].t = 2.0;
                 rows[1].glass = "N-SF5".into();
@@ -1107,182 +1172,170 @@ fn kind_fields(
                 p.set_lens_rows(&rows);
             }
         }
-        ElemKind::Surfaces => {
-            ui.label(
-                RichText::new(trf("{} surfaces (table below)", &[&p.surf_count()])).color(weak),
-            );
-        }
+        ElemKind::Surfaces => {}
         ElemKind::ZmxRange => {
             let mut r = p.range();
-            let lbl = ui.label(RichText::new(tr("Surface")).color(weak));
-            let a = ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut r[0]).range(0..=9999))
-                .on_hover_text(tr("First surface to import (0 is surface 1)"))
-                .labelled_by(lbl.id);
-            let lbl = ui.label("〜");
-            let b = ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut r[1]).range(0..=9999))
-                .on_hover_text(tr("Last surface to import (0 is the one before the image)"))
-                .labelled_by(lbl.id);
-            if a.changed() || b.changed() {
+            let changed = fields::row(ui, tr("Surfaces"), |ui, lbl| {
+                let a = ui
+                    .add(lensbench_gui_kit::widgets::Num::new(&mut r[0]).range(0..=9999))
+                    .on_hover_text(tr("First surface to import (0 is surface 1)"))
+                    .labelled_by(lbl);
+                let lbl = ui.label("〜");
+                let b = ui
+                    .add(lensbench_gui_kit::widgets::Num::new(&mut r[1]).range(0..=9999))
+                    .on_hover_text(tr("Last surface to import (0 is the one before the image)"))
+                    .labelled_by(lbl.id);
+                a.changed() || b.changed()
+            });
+            if changed {
                 p.set_range(r);
             }
-            ui.label(RichText::new(tr("Config")).color(weak));
-            let hint = match st {
-                Some(n) => trf("Multi-configuration number of the .zmx in state {}", &[&n]),
-                None => tr("Multi-configuration number of the .zmx").to_string(),
-            };
-            ui.add(lensbench_gui_kit::widgets::Num::new(&mut es.config).range(1..=999))
-                .on_hover_text(hint);
-            mark::elem(ui, Item::Config);
         }
         ElemKind::Plate => {
             let was = p.custom();
             let mut c = was.clone();
             num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
-            ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::glass_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            glass_row(ui, &mut c.glass, "", "");
             semi_edit(ui, &mut c.semi, &mut c.semi_auto);
             if c != was {
                 p.set_custom(&c);
             }
         }
-        ElemKind::Mirror => mirror_fields::mirror_fields(ui, p, es, weak, coats),
+        ElemKind::Mirror => mirror_fields::mirror_fields(ui, p, coats),
         ElemKind::Stop => raw::semi_field(ui, tr("Semi-diameter"), p),
         ElemKind::Aperture => raw::ap_fields(ui, p, k),
-        ElemKind::Splitter => {
-            let mut b = p.bs();
-            ui.add_enabled_ui(p.splitter_source().is_none(), |ui| {
-                let was = b.form;
-                egui::ComboBox::from_id_salt(("bs_form", k))
-                    .selected_text(b.form.label())
-                    .show_ui(ui, |ui| {
-                        for f in [BsForm::Cube, BsForm::Plate, BsForm::Ideal, BsForm::Hex] {
-                            ui.selectable_value(&mut b.form, f, f.label());
-                        }
-                    })
-                    .response
-                    .accessible_name(tr("Beam splitter form"));
-                if b.form != was {
-                    // 形を変えたら寸法を形の初めの値に
-                    if b.form != BsForm::Ideal {
-                        b.size = if b.form == BsForm::Plate { 1.0 } else { 12.7 };
-                    }
-                    // 六角柱の分ける面の傾きは 45° より大きい（初めは反射の振れ 67.5° の 56.25°）
-                    if b.form == BsForm::Hex {
-                        b.bs_angle = [56.25, 0.0];
-                    } else if was == BsForm::Hex {
-                        b.bs_angle = [45.0, 0.0];
-                    }
-                }
-                match b.form {
-                    BsForm::Cube | BsForm::Hex => num_in(ui, tr("Size"), &mut b.size, " mm", 0.001),
-                    BsForm::Plate => num_in(ui, tr("Thickness"), &mut b.size, " mm", 0.0),
-                    BsForm::Ideal => {}
-                }
-                if b.form != BsForm::Ideal {
-                    ui.label(RichText::new(tr("Glass")).color(weak));
-                    crate::glass_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
-                }
-                if !matches!(b.form, BsForm::Cube | BsForm::Hex) {
-                    num_in(ui, tr("Semi-diameter"), &mut b.semi, " mm", 0.001);
-                }
-                let mut mode = b.split_mode();
-                egui::ComboBox::from_id_salt(("bs_split", k))
-                    .selected_text(mode.label())
-                    .show_ui(ui, |ui| {
-                        for m in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
-                            ui.selectable_value(&mut mode, m, m.label());
-                        }
-                    })
-                    .response
-                    .accessible_name(tr("Split"))
-                    .on_hover_text(tr("Splitting face: polarization-independent ratio, coating, or ideal polarizing BS"));
-                if mode != b.split_mode() {
-                    b.split = Some(mode);
-                }
-                match mode {
-                    BsSplit::Ratio => {
-                        ui.add(
-                            lensbench_gui_kit::widgets::Num::new(&mut b.ratio)
-                                .range(0.0..=1.0)
-                                .prefix("T "),
-                        )
-                        .accessible_name(tr("Transmittance"));
-                    }
-                    BsSplit::Coat => crate::coat_defs::coat_edit(ui, &mut b.coat, weak, coats),
-                    BsSplit::Pbs => {
-                        ui.add(
-                            lensbench_gui_kit::widgets::Num::new(&mut b.pbs[0])
-                                .range(0.0..=1.0)
-                                .prefix("Tp "),
-                        )
-                        .accessible_name("Tp");
-                        ui.add(
-                            lensbench_gui_kit::widgets::Num::new(&mut b.pbs[1])
-                                .range(0.0..=1.0)
-                                .prefix("Ts "),
-                        )
-                        .accessible_name("Ts");
-                    }
-                }
-            });
-            ui.checkbox(&mut b.arm_r, tr("Follow reflected arm"))
-                .on_hover_text(tr(
-                    "Port to take when the path has no letter for this BS (default: transmitted)",
-                ));
-            ui.checkbox(&mut b.bs_flip, tr("Flip reflection"))
-                .on_hover_text(tr(
-                    "Swap the split face so the reflection goes to the other side (F key)",
-                ));
-            p.set_bs(&b);
-        }
+        ElemKind::Splitter => bs_fields::split_fields(ui, p, k, coats),
         ElemKind::Zmx => {
-            let lbl = ui.label(RichText::new(tr("Element no.")).color(weak));
-            let mut k = p.zmx_lens_no();
-            if ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
-                .labelled_by(lbl.id)
-                .changed()
-            {
-                p.set_zmx_lens_no(k);
+            let int = |ui: &mut Ui, name: &str, hint: &str, v: &mut usize| {
+                fields::row(ui, name, |ui, lbl| {
+                    ui.add(lensbench_gui_kit::widgets::Num::new(v).range(1..=999))
+                        .on_hover_text(hint)
+                        .labelled_by(lbl)
+                        .changed()
+                })
+            };
+            let mut n = p.zmx_lens_no();
+            if int(
+                ui,
+                tr("Element no."),
+                tr("Which lens of the .zmx to take, from 1"),
+                &mut n,
+            ) {
+                p.set_zmx_lens_no(n);
             }
-            let lbl = ui.label(RichText::new(tr("Config")).color(weak));
-            let mut k = p.zmx_config();
-            if ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
-                .on_hover_text(tr(
-                    "Which multi-configuration of the .zmx to take the lens from",
-                ))
-                .labelled_by(lbl.id)
-                .changed()
-            {
-                p.set_zmx_config(k);
+            let mut n = p.zmx_config();
+            let hint = tr("Which multi-configuration of the .zmx to take the lens from");
+            if int(ui, tr("Config"), hint, &mut n) {
+                p.set_zmx_config(n);
             }
         }
-        ElemKind::Prism => prism_fields::prism_fields(ui, p, k, weak, coats),
-        ElemKind::Catalog => {}
+        ElemKind::Prism => prism_fields::prism_fields(ui, p, k, coats),
+        ElemKind::Catalog => note(
+            ui,
+            tr("The surfaces come from the catalog item (see them in Lens Data)").into(),
+        ),
         ElemKind::Raw => raw::raw_fields(ui, p, k),
     }
-    if p.kind() == ElemKind::ZmxRange {
-        if p.range_has_stop() {
-            let mut on = p.stop_front();
-            let r = ui.checkbox(&mut on, tr("Use the .zmx stop")).on_hover_text(tr(
-                "Make the stop of the imported surfaces the system stop. When off, the stop is the automatic stop or a stop element (one stop per system)",
-            ));
-            if r.changed() {
-                p.set_stop_front(on);
-            }
-        } else {
-            ui.label(RichText::new(tr("The range has no .zmx stop surface")).color(weak));
+    let (name, hint) = if kind == ElemKind::ZmxRange {
+        if !p.range_has_stop() {
+            return note(ui, tr("The range has no .zmx stop surface").into());
         }
+        (tr("Use the .zmx stop"), tr("Make the stop of the imported surfaces the system stop. When off, the stop is the automatic stop or a stop element (one stop per system)"))
     } else if p.can_stop_front() {
-        let mut on = p.stop_front();
-        let r = ui.checkbox(&mut on, tr("Front is stop")).on_hover_text(tr(
-            "Make the front surface of the lens the stop (only one stop per system)",
-        ));
-        if r.changed() {
-            p.set_stop_front(on);
+        (
+            tr("Front is stop"),
+            tr("Make the front surface of the lens the stop (only one stop per system)"),
+        )
+    } else {
+        return;
+    };
+    let mut on = p.stop_front();
+    if fields::check(ui, &mut on, name)
+        .on_hover_text(hint)
+        .changed()
+    {
+        p.set_stop_front(on);
+    }
+}
+
+/// 面の並びの 1 面の、種類ごとの値（偏光子・波長板・Jones・座標ブレーク）
+fn surf_values(ui: &mut Ui, r: &mut SurfRow) {
+    use lensbench_gui_kit::widgets::Num;
+    let val = |ui: &mut Ui, name: &str, hint: &str, num: Num| {
+        fields::row_marked(
+            ui,
+            name,
+            hint,
+            |_| (),
+            |ui, lbl| {
+                ui.add(num).labelled_by(lbl);
+            },
+        );
+    };
+    match r.kind {
+        SurfKind::Standard => {}
+        SurfKind::Jones => {
+            for (j, l) in ["A", "B", "C", "D"].into_iter().enumerate() {
+                fields::row(ui, l, |ui, lbl| {
+                    ui.add(Num::new(&mut r.jones[2 * j]).max_decimals(6))
+                        .labelled_by(lbl);
+                    let lbl = ui.label("+");
+                    ui.add(
+                        Num::new(&mut r.jones[2 * j + 1])
+                            .max_decimals(6)
+                            .suffix("i"),
+                    )
+                    .labelled_by(lbl.id);
+                });
+            }
+        }
+        SurfKind::Polarizer => {
+            let axis = Num::new(&mut r.axis_deg).suffix("°");
+            val(ui, tr("Transmission axis"), "", axis);
+            let hint = tr("0 means infinite (blocks the orthogonal direction)");
+            let ext = Num::new(&mut r.extinction_ratio).range(0.0..=f64::MAX);
+            val(ui, tr("Extinction"), hint, ext);
+            let t = Num::new(&mut r.transmittance).range(0.0..=1.0);
+            val(ui, tr("Transmittance"), "", t);
+        }
+        SurfKind::Waveplate => {
+            let ret = Num::new(&mut r.retardance).suffix(" λ");
+            val(ui, tr("Retardance"), "", ret);
+            let um = Num::new(&mut r.wavelength_um).range(0.01..=100.0);
+            val(ui, tr("Design wavelength"), "", um.suffix(" µm"));
+            let axis = Num::new(&mut r.axis_deg).suffix("°");
+            val(ui, tr("Fast axis"), "", axis);
+            val(ui, tr("Order"), "", Num::new(&mut r.wp_order));
+            let hint = tr("Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes");
+            let plate = |ui: &mut Ui, name: &str, m: &mut String, t: &mut f64| {
+                fields::row_marked(
+                    ui,
+                    name,
+                    hint,
+                    |_| (),
+                    |ui, _| {
+                        ui.add(egui::TextEdit::singleline(m).desired_width(80.0))
+                            .accessible_name(name);
+                        ui.add(Num::new(t).range(0.0..=100.0).suffix(" mm"))
+                        .accessible_name(tr("Thickness"))
+                        .on_hover_text(tr("0 derives the thickness from the design retardance (single material)"));
+                    },
+                );
+            };
+            let name = tr("Birefringent material");
+            plate(ui, name, &mut r.wp_material, &mut r.wp_thickness);
+            let name = tr("Second material");
+            plate(ui, name, &mut r.wp_material2, &mut r.wp_thickness2);
+        }
+        SurfKind::Coordbrk => {
+            for (j, l) in ["dx", "dy", "tx", "ty", "tz"].into_iter().enumerate() {
+                val(ui, l, "", Num::new(&mut r.cb[j]).max_decimals(6));
+            }
+            val(ui, tr("Thickness"), "", Num::new(&mut r.t).max_decimals(6));
+            let mut tf = r.order == 1;
+            if fields::check(ui, &mut tf, tr("Tilt then decenter")).changed() {
+                r.order = tf as u8;
+            }
         }
     }
 }
@@ -1297,10 +1350,6 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
     let before: Vec<bool> = rows.iter().map(|r| r.kind == SurfKind::Coordbrk).collect();
     let orig = rows.clone();
     let (mut del, mut add) = (None, None);
-    let drag = |ui: &mut Ui, v: &mut f64, name: egui::Id| {
-        ui.add(lensbench_gui_kit::widgets::Num::new(v).max_decimals(6))
-            .labelled_by(name);
-    };
     ui.label(
         RichText::new(tr(
             "Radius, conic, thickness and semi-diameter are edited in the Lens Data table (surfaces in air only)",
@@ -1363,106 +1412,7 @@ fn surf_table(ui: &mut Ui, p: &mut Block, k: usize, weak: Color32) -> Option<wri
             continue;
         }
         // 種類ごとの値は 1 行に 1 つ（波長板の 11 個を横に並べない）
-        ui.indent(("surf_vals", k, i), |ui| {
-            egui::Grid::new(("surf_vals", k, i))
-                .num_columns(2)
-                .spacing([8.0, 2.0])
-                .show(ui, |ui| {
-                    let label = |ui: &mut Ui, t: &str| {
-                        ui.label(RichText::new(t).small().color(weak)).id
-                    };
-                    match r.kind {
-                        SurfKind::Standard => {}
-                        SurfKind::Jones => {
-                            for (j, l) in ["A", "B", "C", "D"].into_iter().enumerate() {
-                                let lbl = label(ui, l);
-                                ui.horizontal(|ui| {
-                                    drag(ui, &mut r.jones[2 * j], lbl);
-                                    let lbl = ui.label("+");
-                                    ui.add(
-                                        lensbench_gui_kit::widgets::Num::new(&mut r.jones[2 * j + 1])
-                                            .max_decimals(6)
-                                            .suffix("i"),
-                                    ).labelled_by(lbl.id);
-                                });
-                                ui.end_row();
-                            }
-                        }
-                        SurfKind::Polarizer => {
-                            let lbl = label(ui, tr("Transmission axis"));
-                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
-                            ui.end_row();
-                            let lbl = label(ui, tr("Extinction"));
-                            ui.add(
-                                lensbench_gui_kit::widgets::Num::new(&mut r.extinction_ratio)
-                                    .range(0.0..=f64::MAX),
-                            )
-                            .on_hover_text(tr("0 means infinite (blocks the orthogonal direction)")).labelled_by(lbl);
-                            ui.end_row();
-                            let lbl = label(ui, tr("Transmittance"));
-                            ui.add(
-                                lensbench_gui_kit::widgets::Num::new(&mut r.transmittance)
-                                    .range(0.0..=1.0),
-                            ).labelled_by(lbl);
-                            ui.end_row();
-                        }
-                        SurfKind::Waveplate => {
-                            let lbl = label(ui, tr("Retardance"));
-                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.retardance).suffix(" λ")).labelled_by(lbl);
-                            ui.end_row();
-                            let lbl = label(ui, tr("Design wavelength"));
-                            ui.add(
-                                lensbench_gui_kit::widgets::Num::new(&mut r.wavelength_um)
-                                    .range(0.01..=100.0)
-                                    .suffix(" µm"),
-                            ).labelled_by(lbl);
-                            ui.end_row();
-                            let lbl = label(ui, tr("Fast axis"));
-                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.axis_deg).suffix("°")).labelled_by(lbl);
-                            ui.end_row();
-                            let lbl = label(ui, tr("Order"));
-                            ui.add(lensbench_gui_kit::widgets::Num::new(&mut r.wp_order)).labelled_by(lbl);
-                            ui.end_row();
-                            ui.label(RichText::new(tr("Birefringent material")).small().color(weak))
-                                .on_hover_text(tr("Ordinary index from the glass of this name, extraordinary from NAME-E (empty for an ideal retarder). A second material makes a two-material pair with crossed fast axes"));
-                            let plate = |ui: &mut Ui, m: &mut String, t: &mut f64| {
-                                ui.horizontal(|ui| {
-                                    ui.add(egui::TextEdit::singleline(m).desired_width(80.0))
-                                        .accessible_name(tr("Birefringent material"));
-                                    ui.add(
-                                        lensbench_gui_kit::widgets::Num::new(t)
-                                            .range(0.0..=100.0)
-                                            .suffix(" mm"),
-                                    )
-                                    .accessible_name(tr("Thickness"))
-                                    .on_hover_text(tr("0 derives the thickness from the design retardance (single material)"));
-                                });
-                            };
-                            plate(ui, &mut r.wp_material, &mut r.wp_thickness);
-                            ui.end_row();
-                            label(ui, "+");
-                            plate(ui, &mut r.wp_material2, &mut r.wp_thickness2);
-                            ui.end_row();
-                        }
-                        SurfKind::Coordbrk => {
-                            for (j, l) in ["dx", "dy", "tx", "ty", "tz"].into_iter().enumerate() {
-                                let lbl = label(ui, l);
-                                drag(ui, &mut r.cb[j], lbl);
-                                ui.end_row();
-                            }
-                            let lbl = label(ui, tr("Thickness"));
-                            drag(ui, &mut r.t, lbl);
-                            ui.end_row();
-                            let mut tf = r.order == 1;
-                            label(ui, "");
-                            if ui.checkbox(&mut tf, tr("Tilt then decenter")).changed() {
-                                r.order = tf as u8;
-                            }
-                            ui.end_row();
-                        }
-                    }
-                });
-        });
+        ui.indent(("surf_vals", k, i), |ui| surf_values(ui, r));
     }
     if let Some(i) = add {
         let semi = rows.get(i.saturating_sub(1)).map_or(12.7, |r| r.semi);

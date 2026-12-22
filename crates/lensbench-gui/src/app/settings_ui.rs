@@ -62,22 +62,35 @@ impl Core {
             }
         }
         if shown != Shown::System {
-            ui.horizontal(|ui| {
-                let what = match shown {
-                    Shown::Surface(j) => trf("Surface {}", &[&j]),
-                    _ => self.picked_name(),
-                };
-                ui.label(RichText::new(what).strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(tr("System settings"))
-                        .accessible_name(tr("Back to the system settings"))
-                        .on_hover_text(tr(
-                            "Clear the selection and show the system settings here (Esc in the figure)",
-                        ))
-                        .clicked()
-                    {
-                        self.msgs.push(Msg::SystemSettings);
+            let what = match shown {
+                Shown::Surface(j) => trf("Surface {}", &[&j]),
+                _ => self.picked_name(),
+            };
+            let kind = self.picked_kind();
+            let line = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+            let right = egui::Layout::right_to_left(egui::Align::Center);
+            // 操作は右の端に、名前は残りの幅で（入りきらなければ後ろを省く）
+            ui.allocate_ui_with_layout(line, right, |ui| {
+                if ui
+                    .small_button(tr("System settings"))
+                    .accessible_name(tr("Back to the system settings"))
+                    .on_hover_text(tr(
+                        "Clear the selection and show the system settings here (Esc in the figure)",
+                    ))
+                    .clicked()
+                {
+                    self.msgs.push(Msg::SystemSettings);
+                }
+                // 面の詳細では出さない（操作は面でなく要素にかかり、要素ごと消える）
+                if !matches!(shown, Shown::Surface(_)) {
+                    self.picked_menu(ui);
+                }
+                let left = egui::Layout::left_to_right(egui::Align::Center);
+                ui.with_layout(left, |ui| {
+                    ui.add(egui::Label::new(RichText::new(what).strong()).truncate());
+                    if !kind.is_empty() {
+                        let weak = theme::weak_text(ui.visuals());
+                        ui.add(egui::Label::new(RichText::new(kind).color(weak)).truncate());
                     }
                 });
             });
@@ -172,14 +185,16 @@ impl Core {
         if let Some(a) = act {
             self.msgs.push(Msg::Combo(a));
         }
+        if let Some(m) = self.d.p.combo_view.mech.take() {
+            self.choose_mech(&m);
+        }
         if drawn.lost {
             self.fail(tr("The glass field to fill is no longer in the settings"));
         }
         let to = &mut self.d.p.glass_to;
         if let Some(f) = drawn.ask {
-            self.browser.pick_glass(&f.text);
+            self.msgs.push(Msg::ShowGlass(f.text.clone()));
             *to = Some(f);
-            self.msgs.push(Msg::FocusKind(Kind::Glasses));
         } else {
             // 同じ物の欄を選んで開いていれば、その欄のまま（字は今のものに）
             *to = drawn.keep(to.take());
@@ -214,10 +229,7 @@ impl Core {
         let act = mech_ui(ui, &mut ms, k, &refs, draft);
         let changed = ms != t.mechanics;
         let name = ms[k].name.clone();
-        if act == Some(MechAct::Remove) {
-            ms.remove(k);
-        }
-        if changed || act == Some(MechAct::Remove) {
+        if changed {
             if let Err(e) = self.set_mechanics(ms) {
                 self.fail(e);
             }
@@ -229,6 +241,29 @@ impl Core {
             }
             Some(MechAct::Rename(n)) => self.rename_mech(&name, n),
             _ => {}
+        }
+    }
+
+    /// 選んだ要素の型番と種類、BS の口の先ならその場所（プロパティの頭の名前の横）
+    fn picked_kind(&self) -> String {
+        let rows = self.d.doc.view();
+        let Some(k) = (self.settings_shown() == Shown::Element)
+            .then(|| self.d.p.combo_view.sel())
+            .flatten()
+            .filter(|&k| k < rows.len())
+        else {
+            return String::new();
+        };
+        let kind = rows.kind(k).label();
+        let (id, label) = (&rows.rows[k].id, rows.label(k));
+        let mut out = kind.to_string();
+        // 名前（id）と種類のほかに、型番・ファイルの名前があれば前に
+        if !id.is_empty() && label != *id && label != kind {
+            out = format!("{label} · {out}");
+        }
+        match rows.where_label(k) {
+            "" => out,
+            at => format!("{out} {}", trf("(beyond {})", &[&at])),
         }
     }
 
@@ -257,6 +292,7 @@ impl Core {
             return tr("Gap").to_string() + &rows_gap_name(&rows, g);
         }
         match cv.sel().filter(|&k| k < rows.len()) {
+            Some(k) if !rows.rows[k].id.is_empty() => rows.rows[k].id.clone(),
             Some(k) => rows.label(k),
             None => String::new(),
         }

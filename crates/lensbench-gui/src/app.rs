@@ -911,7 +911,8 @@ impl Core {
             }
         }
         // 別の系なら階層・選択も戻す（組合せの作り直しは同じ系）
-        if new_file != self.d.loc.file {
+        // （写しを持つ別の窓の選択は、元のタブから届いたもの）
+        if new_file != self.d.loc.file && !self.d.popup_doc.copies.follower {
             self.reset_selection();
         }
         self.d.loc.file = new_file;
@@ -1074,8 +1075,7 @@ impl Core {
         let act = (self.browser).glasses_ui(ui, self.s.glass_dirs.len(), target);
         match (act, to) {
             (Some(catalog::GlassAct::Use(g)), Some(f)) => {
-                self.d.p.glass_put = Some((f, g));
-                self.msgs.push(Msg::FocusKind(Kind::Settings));
+                self.msgs.push(Msg::UseGlass(Box::new(f), g));
             }
             (Some(catalog::GlassAct::Folders), _) => {
                 self.msgs.push(Msg::Catalog(catalog::Action::Settings))

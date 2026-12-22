@@ -30,6 +30,10 @@ enum Do {
     Remove(usize),
     /// 写しを後ろに足す
     Duplicate(usize),
+    /// ユーザーカタログに保存する
+    Save(usize),
+    /// カタログの品と差し替える（部品のパネルを出す）
+    Swap(usize),
     /// 同じ並びの前（-1）・後（1）の要素と入れ替える
     Move(usize, i32),
 }
@@ -293,14 +297,43 @@ impl Core {
         })
     }
 
-    /// 要素・機構部品の右クリックの欄
+    /// 選んだ物の「…」（プロパティの見出し）: 木の右クリックと同じ操作。木に無い・操作の無い物なら何も出さない
+    pub(super) fn picked_menu(&mut self, ui: &mut Ui) {
+        let tree = self.d.doc.tree();
+        let sel = &self.d.p.sel;
+        let Some(k) = (tree.nodes.iter()).position(|n| has_menu(n) && n.selected(sel)) else {
+            return;
+        };
+        let todo = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
+            let a = self.tree_menu(ui, &tree.nodes[k], k);
+            if a.is_some() {
+                ui.close();
+            }
+            a
+        });
+        let name = tr("More for the selected item");
+        (todo.response.accessible_name(name)).on_hover_text(tr(
+            "Save, replace, duplicate, remove and other actions (the right-click menu of the tree)",
+        ));
+        if let Some(a) = todo.inner.flatten() {
+            self.tree_do(&tree, a);
+        }
+    }
+
+    /// 行の右クリックの欄
     fn tree_menu(&self, ui: &mut Ui, n: &Node, k: usize) -> Option<Do> {
+        let swap = tr("Replace from the catalog…");
+        let swap_hint = tr("Shows the Parts panel: choose a part there and press Replace");
         let id = match &n.what {
             What::Element(id) => id,
             What::Mech(_) => {
                 let rev = ui.button(tr("Reverse")).clicked().then_some(Do::Reverse(k));
+                let to = ui.button(swap).on_hover_text(swap_hint).clicked();
                 let del = ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
-                return rev.or(del);
+                return rev.or(to.then_some(Do::Swap(k))).or(del);
+            }
+            What::Beam(_) | What::Source(_) => {
+                return ui.button(tr("Remove")).clicked().then_some(Do::Remove(k));
             }
             _ => return None,
         };
@@ -330,6 +363,23 @@ impl Core {
             if ui.add_enabled(rows.can_swap(at, dir), b).clicked() {
                 out = Some(Do::Move(k, dir));
             }
+        }
+        ui.separator();
+        if ui
+            .button(tr("Save to catalog…"))
+            .on_hover_text(tr(
+                "Save this element (or a range) as an item of a user catalog",
+            ))
+            .clicked()
+        {
+            out = Some(Do::Save(k));
+        }
+        if ui
+            .add_enabled(rows.lens_like(at), egui::Button::new(swap))
+            .on_hover_text(swap_hint)
+            .clicked()
+        {
+            out = Some(Do::Swap(k));
         }
         let b = egui::Button::new(tr("Duplicate"));
         let dup = duplicate_edits(self.d.doc.truth_ref(), &rows, at).is_some();
@@ -428,6 +478,8 @@ impl Core {
         | Do::Reverse(k)
         | Do::Remove(k)
         | Do::Duplicate(k)
+        | Do::Save(k)
+        | Do::Swap(k)
         | Do::Move(k, _)) = a;
         let n = &tree.nodes[k];
         self.d.p.tree.set_cursor(k);
@@ -465,11 +517,14 @@ impl Core {
             }
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
             (Do::Remove(_), Some(at)) => self.remove_elem(at),
-            (Do::Remove(_), None) => {
-                if let What::Mech(m) = &n.what {
-                    self.edit_mech(m, |_| false);
-                }
-            }
+            (Do::Remove(_), None) => match &n.what {
+                What::Mech(m) => self.edit_mech(m, |_| false),
+                What::Beam(b) => self.remove_beam(b),
+                What::Source(s) => self.remove_source(s),
+                _ => {}
+            },
+            (Do::Save(_), Some(at)) => self.msgs.push(Msg::Combo(combo::Act::SaveToCatalog(at))),
+            (Do::Swap(_), _) => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
             (Do::Reverse(_), None) => {
                 if let What::Mech(m) = &n.what {
                     self.edit_mech(m, |m| {
@@ -547,7 +602,11 @@ fn drop_mark(ui: &Ui, r: egui::Rect, line: bool) {
 
 /// 右クリック・Shift+F10 の欄のある行
 fn has_menu(n: &Node) -> bool {
-    matches!(n.what, What::Element(_) | What::Mech(_)) && n.on_path
+    match n.what {
+        What::Element(_) | What::Mech(_) => n.on_path,
+        What::Beam(_) | What::Source(_) => true,
+        _ => false,
+    }
 }
 
 /// 行の名前（読み上げ・ホバー）

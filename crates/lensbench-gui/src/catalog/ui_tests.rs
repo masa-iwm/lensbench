@@ -308,8 +308,8 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
                 .y0
         };
         let step = y("CP-30") - y("TUBE-25-30");
-        // 名前・品番・種類と寸法・置き方・寸法の札（閉じた折りたたみ）
-        let max = if w > 500.0 { 140.0 } else { 200.0 };
+        // 値 1 つに 1 行（名前・品番・種類と寸法・置き方の節の 6 行・寸法の節の見出し）。細いときに折り返すのは説明の文だけ
+        let max = 330.0;
         assert!(step > 0.0 && step < max, "w {w}: {step}");
     }
 }
@@ -434,7 +434,7 @@ fn mech_placement_picks_a_spacer_air() {
             ms,
         );
     h.run_steps(2);
-    let places: Vec<_> = h.query_all_by_label("Placement").collect();
+    let places: Vec<_> = h.query_all_by_label("Place at").collect();
     assert_eq!(places.len(), 2);
     assert_eq!(
         places[1].accesskit_node().value().as_deref(),

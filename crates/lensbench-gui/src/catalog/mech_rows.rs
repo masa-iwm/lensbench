@@ -2,12 +2,11 @@
 
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
+use lensbench_gui_kit::widgets::fields::{check, row, section};
 
 /// 機構部品の欄でした操作（値の書き換えのほか）
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum MechAct {
-    /// 文書から外す
-    Remove,
     /// 寸法をユーザーカタログの品として保存する窓を開く（今の品の種類）
     Save(Option<lensbench_project::catalog_spec::ItemKind>),
     /// 名前を変える（空・ほかの部品と重なる名前を断るのは呼ぶ側）
@@ -19,15 +18,15 @@ pub(crate) type NameDraft = Option<(String, String)>;
 
 /// 部品の名前の欄（Enter・フォーカスを外したときに決める）
 fn name_ui(ui: &mut Ui, cur: &str, draft: &mut NameDraft) -> Option<String> {
-    let lbl = ui.label(tr("Name"));
     let mut buf = match draft.take() {
         Some((n, b)) if n == cur => b,
         _ => cur.to_string(),
     };
-    let r = ui
-        .add(egui::TextEdit::singleline(&mut buf).desired_width(120.0))
-        .on_hover_text(tr("Name of the part in the project"))
-        .labelled_by(lbl.id);
+    let r = row(ui, tr("Name"), |ui, lbl| {
+        ui.add(egui::TextEdit::singleline(&mut buf).desired_width(120.0))
+            .on_hover_text(tr("Name of the part in the project"))
+            .labelled_by(lbl)
+    });
     if r.has_focus() {
         *draft = Some((cur.to_string(), buf));
         return None;
@@ -64,14 +63,9 @@ pub(crate) fn mech_ui(
     } = refs;
     let mut act = None;
     let prev: Vec<String> = ms[..k].iter().map(|m| m.name.clone()).collect();
-    ui.horizontal(|ui| {
-        if let Some(n) = name_ui(ui, &ms[k].name, draft) {
-            act = Some(MechAct::Rename(n));
-        }
-        if ui.button(tr("Remove")).clicked() {
-            act = Some(MechAct::Remove);
-        }
-    });
+    if let Some(n) = name_ui(ui, &ms[k].name, draft) {
+        act = Some(MechAct::Rename(n));
+    }
     let m = &mut ms[k];
     let from = if m.vendor().is_empty() {
         m.catalog()
@@ -79,29 +73,31 @@ pub(crate) fn mech_ui(
         m.vendor()
     };
     let src = trf("Catalog {}", &[&from]);
-    match m.lookup() {
-        Ok(it) => {
-            let hover = if it.description.is_empty() {
-                src
-            } else {
-                format!("{}\n{src}", it.description)
-            };
-            ui.label(RichText::new(m.item()).strong())
-                .on_hover_text(hover);
-            ui.add(
-                egui::Label::new(RichText::new(crate::combo::mech::mech_info(&it)).weak()).wrap(),
-            );
+    let found = m.lookup();
+    row(ui, tr("Part"), |ui, _| {
+        match &found {
+            Ok(it) => {
+                let hover = if it.description.is_empty() {
+                    src
+                } else {
+                    format!("{}\n{src}", it.description)
+                };
+                ui.label(RichText::new(m.item()).strong())
+                    .on_hover_text(hover);
+            }
+            Err(e) => {
+                let t = RichText::new(format!("⚠ {}", m.item())).color(ui.visuals().warn_fg_color);
+                ui.label(t).on_hover_text(e);
+            }
         }
-        Err(e) => {
-            let t = RichText::new(format!("⚠ {}", m.item())).color(ui.visuals().warn_fg_color);
-            ui.label(t).on_hover_text(e);
-        }
-    }
-    // 置く所・面と z・保持・座に合わせる・反転。幅が足りなければ部品ごとに折り返す（字の途中では折り返さない）
-    ui.horizontal_wrapped(|ui| {
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        place_ui(ui, m, k, &prev, ids, airs);
         change_ui(ui, m, lenses, held);
+    });
+    if let Ok(it) = &found {
+        let info = RichText::new(crate::combo::mech::mech_info(it)).weak();
+        ui.add(egui::Label::new(info).wrap());
+    }
+    section(ui, "place", tr("Placement"), true, |ui| {
+        place_ui(ui, m, k, &prev, ids, airs);
     });
     if super::mech_dims::dims_ui(ui, m, k) {
         act = Some(MechAct::Save(m.lookup().ok().and_then(|it| it.kind)));
@@ -134,7 +130,8 @@ fn place_ui(
     let cur_gap = m.gap.clone().unwrap_or_default();
     let stale_after = !cur_after.is_empty() && !prev.contains(&cur_after);
     let stale_gap = !cur_gap.is_empty() && !airs.contains(&cur_gap);
-    egui::ComboBox::from_id_salt(("mech-at", k))
+    row(ui, tr("Place at"), |ui, lbl| {
+        egui::ComboBox::from_id_salt(("mech-at", k))
         .selected_text(if !cur_gap.is_empty() {
             if stale_gap {
                 format!("⚠ {}", gap_text(&cur_gap))
@@ -179,7 +176,7 @@ fn place_ui(
             }
         })
         .response
-        .accessible_name(tr("Placement"))
+        .labelled_by(lbl)
         .on_hover_text(if stale_id(&cur_at, ids) || stale_after || stale_gap {
             gone
         } else if !cur_gap.is_empty() {
@@ -189,40 +186,43 @@ fn place_ui(
         } else {
             tr("Element to place at")
         });
-    ui.horizontal(|ui| {
-        let lbl = ui.label(tr("Surface"));
-        let mut face = m.face();
+    });
+    let mut face = m.face();
+    row(ui, tr("Surface"), |ui, lbl| {
         // 置く要素が無い（系の面 1）間は面の番号を持てないので、欄は触れなくする
         ui.add_enabled(
             !m.at().is_empty() && m.gap.is_none(),
             lensbench_gui_kit::widgets::Num::new(&mut face).range(0..=99),
         )
         .on_hover_text(tr("Which surface of the element to place at (0-based)"))
-        .labelled_by(lbl.id);
-        if face != m.face() {
-            let at = m.at().to_string();
-            m.set_on(&at, face);
-        }
-        let lbl = ui.label("z");
+        .labelled_by(lbl);
+    });
+    if face != m.face() {
+        let at = m.at().to_string();
+        m.set_on(&at, face);
+    }
+    row(ui, "z", |ui, lbl| {
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut m.offset[2]).suffix(" mm"))
             .on_hover_text(tr(
                 "Offset from the placement surface along the light direction",
             ))
-            .labelled_by(lbl.id);
+            .labelled_by(lbl);
     });
-    holds_ui(ui, &mut m.holds, k, ids);
-    ui.add_enabled(
-        !m.holds.is_empty() && m.after_name().is_empty() && m.gap.is_none(),
-        egui::Checkbox::new(&mut m.seat, tr("Seat on element")),
-    )
+    row(ui, tr("Holds"), |ui, lbl| {
+        holds_ui(ui, lbl, &mut m.holds, k, ids)
+    });
+    let seat = !m.holds.is_empty() && m.after_name().is_empty() && m.gap.is_none();
+    row(ui, "", |ui, _| {
+        ui.add_enabled(seat, egui::Checkbox::new(&mut m.seat, tr("Seat on element")))
+    })
     .on_hover_text(tr("Places the part so that its seat (the face the held element rests on) meets the front of the held element (instead of the element and face to place on; z is an offset from there)"));
-    ui.checkbox(&mut m.reversed, tr("Reverse"))
+    check(ui, &mut m.reversed, tr("Reverse"))
         .on_hover_text(tr("Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)"));
 }
 
 /// 保持する要素の欄: 閉じていれば並びの名前、開くと要素ごとのチェック（いくつでも）。足した要素は並びの最後に入る
 /// （座に合わせるのは最初の要素）。一覧に無い要素も ⚠ を付けて並べ、外せる
-fn holds_ui(ui: &mut Ui, holds: &mut Vec<String>, k: usize, ids: &[String]) {
+fn holds_ui(ui: &mut Ui, lbl: egui::Id, holds: &mut Vec<String>, k: usize, ids: &[String]) {
     /// 閉じた欄に出す名前の数（残りは数だけ。名前は開くか、マウスを載せると全部出る）
     const SHOWN: usize = 3;
     let mark = |id: &String| {
@@ -266,7 +266,7 @@ fn holds_ui(ui: &mut Ui, holds: &mut Vec<String>, k: usize, ids: &[String]) {
             }
         })
         .response
-        .accessible_name(tr("Holds"))
+        .labelled_by(lbl)
         .on_hover_text(hover);
 }
 
