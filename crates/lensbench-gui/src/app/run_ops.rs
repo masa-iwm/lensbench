@@ -42,6 +42,20 @@ pub(super) enum Put {
 impl App {
     /// 実行の操作（パネルを出す分はここで、ほかは [`Core::on_run`]）
     pub(super) fn on_run(&mut self, a: RunAct) {
+        let shown = |app: &App| {
+            let k = app.c.d.p.run_kind;
+            app.c.d.p.runs.shown(k).map(|r| (k, r.id))
+        };
+        let before = shown(self);
+        self.run_act(a);
+        // 始めた・選んだ実行の結果の区画が隠れていれば、帯に印（1 区画ずつの段では結果に替える）
+        let now = shown(self);
+        if now.is_some() && now != before {
+            self.mark_if_folded(layout::Area::Results);
+        }
+    }
+
+    fn run_act(&mut self, a: RunAct) {
         match a {
             RunAct::Open(k) => {
                 self.open_run(k);
@@ -69,7 +83,7 @@ impl App {
             RunAct::ShowScript => {
                 if let Some((doc, id)) = self.c.script_run() {
                     self.c.switch_doc(doc);
-                    self.on_run(RunAct::Show(id));
+                    self.run_act(RunAct::Show(id));
                 }
             }
             a => self.c.on_run(a),
@@ -87,6 +101,8 @@ impl App {
             self.c.d.p.board_ui.show(id);
         }
         self.update_state(Msg::Pick(Pick::Run));
+        // 表を出したので、1 区画ずつの段では設定に戻す（設定と、回せない理由を見せる）
+        self.mark_if_folded(layout::Area::Settings);
     }
 }
 

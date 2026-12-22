@@ -56,11 +56,13 @@ impl App {
                 "run": run_state(&c.d.p.runs, RunKind::Zoom),
                 "ready": c.d.popup_doc.copies.recv.tool.set.is_some(),
             },
-            // 狭い画面でパネルを 1 枚ずつ出しているか、最後に触った区画で選んでいるパネルの名前、パネルの数
-            "narrow": narrow::LAST_NARROW.load(std::sync::atomic::Ordering::Relaxed),
+            // 狭い画面で 1 区画ずつ出しているか、最後に触った区画で選んでいるパネルの名前、パネルの数
+            "narrow": self.areas_ui.tier == lensbench_gui_base::frame::Tier::One,
             "pane": self.focused_pane().map(|p| p.title()),
             "panes": self.c.d.lay.areas.tabs().count(),
-            "tabs": narrow::TAB_RECTS.lock().map(|t| json!(*t)).unwrap_or_default(),
+            // 下のタブ（区画と場所）と、出している区画
+            "tabs": self.areas_ui.tabs.iter().map(|(a, r)| json!([a, [r.min.x, r.min.y, r.max.x, r.max.y]])).collect::<Vec<_>>(),
+            "area": self.areas_ui.placed.as_ref().and_then(|p| p.center),
             "layout_zoom": c.d.p.combo_view.zoom_pan().0,
             "layout_pan": [c.d.p.combo_view.zoom_pan().1.x, c.d.p.combo_view.zoom_pan().1.y],
             "layout_rect": c.d.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),

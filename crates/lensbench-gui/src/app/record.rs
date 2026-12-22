@@ -143,6 +143,8 @@ impl Rec {
             | Msg::NextArea(_)
             | Msg::FoldArea(..)
             | Msg::ZoomArea(_)
+            | Msg::NextView
+            | Msg::View(_)
             | Msg::ResetAreas
             | Msg::AreaWindow(..)
             | Msg::Theme(_)

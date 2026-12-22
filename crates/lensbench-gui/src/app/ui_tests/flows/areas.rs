@@ -74,12 +74,12 @@ fn flow_areas_fold_and_resize() {
     assert!(back.frame.is_folded(Area::Table));
 }
 
-/// ノート（論理 1366×768）でも、図の区画は最小の幅を残し、ほかの区画は開くか帯になる。半分の窓（1097 幅）では
+/// ノート（論理 1366×768）でも、図の区画は最小の幅を残し、ほかの区画は開くか帯になる。幅 1280 より狭ければ
 /// 構造の区画をその場だけ帯にし（たたんだことにはしない）、帯を押すと図の上に重ねて開く（中のメニューを押しても閉じない）
 #[test]
 fn flow_areas_fit_small_windows() {
     let mut d = Drive::quiet("areas small", open("tests/refs/A0/system.zmx"));
-    for (w, h) in [(1366.0, 768.0), (1097.0, 1234.0)] {
+    for (w, h) in [(1366.0, 768.0), (1200.0, 800.0)] {
         d.h.set_size(egui::vec2(w, h));
         d.settle();
         let p = d.app().areas_ui.placed.clone().expect("placed");

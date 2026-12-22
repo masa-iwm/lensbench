@@ -4,11 +4,11 @@
 //! 設定が覚える）。
 //!
 //! 見出しは 1 行。表の区画はタブの行が見出しを兼ね（タブは分割でき、1 枚ずつ別の窓に出せる）、ほかは区画の名前。右端に
-//! 別の窓へ・たたむの印。見出しのダブルクリックでその区画だけを枠いっぱいに広げ、もう一度か Esc で戻す（覚えない）
+//! 別の窓へ・たたむの印。小さい画面の下のタブと図・結果の切り替えは [`super::narrow`]。見出しのダブルクリックでその区画だけを枠いっぱいに広げ、もう一度か Esc で戻す（覚えない）
 
 use super::*;
 use crate::layout::Areas;
-use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, STRIP};
+use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, Tier, View, STRIP};
 
 /// 区画の見出しの高さ（表の区画のタブの行も同じ）
 pub(super) const HEAD: f32 = 24.0;
@@ -16,6 +16,8 @@ pub(super) const HEAD: f32 = 24.0;
 const GRIP: f32 = 6.0;
 /// 表の区画を割る向き: 窓の幅（論理ピクセル）がこれ以上なら左右、狭ければ上下
 const SPLIT_SIDE_W: f32 = 1600.0;
+/// 1 区画ずつの段で、構造の区画を左から重ねる幅
+const DRAWER_W: f32 = 360.0;
 /// 別の窓へのボタンの字（egui のフォントにある字。OS のフォントにしか無い字は四角になることがある）
 pub(super) const TO_WINDOW: &str = "🗗";
 /// 広げた区画を戻すボタンの字（戻すキー）
@@ -36,11 +38,20 @@ pub(super) const PANE_MARGIN: egui::Margin = egui::Margin::same(10);
 /// 枠の画面の様子（保存しない）
 #[derive(Default)]
 pub(super) struct AreasUi {
-    /// 最後に触った区画（パネルの順送り・狭い画面で出すパネル）
+    /// 最後に触った区画（パネルの順送り）
     pub(super) last: Option<Area>,
     /// たたんでいる間にパネルを足した・選んだ区画（帯に印。開くと消す）
     pub(super) marks: std::collections::BTreeSet<Area>,
-    /// 窓が狭くてその場だけ帯にした区画を、図の上に重ねて開いている
+    /// 1 区画ずつの段で出している区画（無ければ図）
+    pub(super) one: Option<Area>,
+    /// 1 区画ずつの段で次に出す区画と、構造が出ていれば閉じるか。書きかけの欄があれば、それを確定させてから替える
+    next: Option<(Area, bool)>,
+    /// 前のフレームの窓の段
+    pub(super) tier: Tier,
+    /// 1 区画ずつの段の下のタブの場所（試験の口が見る）と、帯の全体
+    pub(super) tabs: Vec<(Area, egui::Rect)>,
+    pub(super) bar: Option<egui::Rect>,
+    /// 窓が狭くてその場だけ帯にした区画（1 区画ずつの段では構造）を、図の上に重ねて開いている
     pub(super) drawer: Option<Area>,
     /// 一時的に枠いっぱいに広げている区画
     pub(super) zoomed: Option<Area>,
@@ -69,11 +80,39 @@ impl AreasUi {
         self.drawer = None;
         self.marks.remove(&a);
     }
+
+    /// 1 区画ずつの段で区画を出す。構造は左から重ねる（出ていれば閉じる）
+    fn show_one(&mut self, a: Area, toggle: bool) {
+        self.marks.remove(&a);
+        self.last = Some(a);
+        if a == Area::Structure {
+            self.drawer = (!toggle || self.drawer != Some(a)).then_some(a);
+        } else {
+            self.one = Some(a);
+            self.drawer = None;
+        }
+    }
+
+    /// 窓の段が替わった: 1 区画ずつになったら、最後に触った区画から始める
+    fn set_tier(&mut self, t: Tier) {
+        if t == self.tier {
+            return;
+        }
+        self.tier = t;
+        self.drawer = None;
+        self.next = None;
+        if t == Tier::One {
+            self.one = self.last.filter(|&a| a != Area::Structure);
+        }
+        self.zoomed = None;
+        self.tabs.clear();
+        self.bar = None;
+    }
 }
 
 impl App {
-    /// 区画の枠と中のパネル。狭い画面（Web 版）はパネルを 1 枚ずつ。選び直したパネルを返す
-    pub(super) fn show_areas(&mut self, ui: &mut Ui) -> (Option<u64>, ViewerOut) {
+    /// 区画の枠と中のパネル
+    pub(super) fn show_areas(&mut self, ui: &mut Ui) -> ViewerOut {
         self.card_edit_in();
         let ctx = ui.ctx().clone();
         let items = self.window_palette(|k| matches!(k, windows::WinKey::Area(_)));
@@ -89,25 +128,39 @@ impl App {
             dragging: None,
             head_twice: false,
         };
-        let pick = if narrow::narrow(&ctx) {
-            narrow::show(ui, &mut areas, st.last, &mut viewer)
-        } else {
+        st.set_tier(narrow::tier(&ctx));
+        // 1 区画ずつの段で区画を替える。欄に書いている途中なら、フォーカスを外して今の区画をもう一度描き、欄に値を
+        // 確定させてから
+        let mut later = None;
+        if let Some((a, toggle)) = st.next.take() {
+            if ctx.text_edit_focused() {
+                ctx.memory_mut(|m| m.stop_text_input());
+                later = Some((a, toggle));
+                ctx.request_repaint();
+            } else {
+                st.show_one(a, toggle);
+            }
+        }
+        let tab = match st.tier {
+            Tier::One => narrow::area_tabs(ui, &frame, &mut st, viewer.c.s.space),
+            _ => None,
+        };
+        if !narrow::phone(&ctx) {
             let to = space_ui::rail(ui, viewer.c.s.space);
             viewer.c.msgs.extend(to);
-            frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
-            // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
-            let dragging = viewer.dragging.take();
-            let mut pal = (&mut self.palette, &items[..]);
-            let wins = &mut self.wins;
-            windows::area_windows(
-                &ctx,
-                (&mut areas, &mut frame, &mut st),
-                (wins, &mut pal, &doc),
-                &mut viewer,
-            );
-            viewer.dragging = dragging;
-            None
-        };
+        }
+        frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
+        // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
+        let dragging = viewer.dragging.take();
+        let mut pal = (&mut self.palette, &items[..]);
+        let wins = &mut self.wins;
+        windows::area_windows(
+            &ctx,
+            (&mut areas, &mut frame, &mut st),
+            (wins, &mut pal, &doc),
+            &mut viewer,
+        );
+        viewer.dragging = dragging;
         let out = ViewerOut {
             to_window: viewer.to_window,
             added: viewer.added,
@@ -118,21 +171,70 @@ impl App {
         if frame != self.c.s.frame {
             self.c.s.frame = frame;
         }
+        if let Some((a, toggle)) = later {
+            st.show_one(a, toggle);
+        }
         self.areas_ui = st;
-        (pick, out)
+        if let Some(a) = tab {
+            self.show_area(a, true);
+        }
+        out
+    }
+
+    /// 1 区画ずつの段で区画を出す（下のタブ・メニュー・パレット）。別の窓に出していれば、その窓を前に出す
+    fn show_area(&mut self, a: Area, toggle: bool) {
+        if self.c.s.frame.is_away(a) {
+            self.wins.raise(windows::WinKey::Area(a));
+        } else {
+            self.areas_ui.next = Some((a, toggle));
+        }
     }
 
     /// 最後に触った区画（無ければ図）で選んでいるパネル（試験の口）
     #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
     pub(crate) fn focused_pane(&self) -> Option<&Pane> {
-        let id = narrow::shown_id(&self.c.d.lay.areas, self.areas_ui.last)?;
-        self.c.d.lay.areas.tabs().find(|p| p.id == id)
+        let areas = &self.c.d.lay.areas;
+        areas
+            .shown(self.areas_ui.last.unwrap_or(Area::Figure))
+            .or_else(|| areas.tabs().next())
+    }
+
+    /// 中くらいの幅で中央に出すものを次へ（図 → 半分 → 結果）。1 区画ずつの段では図と結果を行き来する
+    pub(super) fn next_view(&mut self) {
+        match self.areas_ui.tier {
+            Tier::Wide => {}
+            Tier::Mid => self.set_view(self.c.s.frame.mid_view().next()),
+            Tier::One if self.areas_ui.one == Some(Area::Results) => {
+                self.show_area(Area::Figure, false)
+            }
+            Tier::One => self.show_area(Area::Results, false),
+        }
+    }
+
+    /// 中くらいの幅で中央に出すものを選ぶ
+    pub(super) fn set_view(&mut self, v: View) {
+        self.areas_ui.zoomed = None;
+        self.c.s.frame.set_view(v);
+        if v != View::Figure {
+            self.areas_ui.marks.remove(&Area::Results);
+        }
     }
 
     /// 区画をたたむ・開く（メニュー・パレット・帯から）。開いたら印を消す
+    /// 1 区画ずつの段では、開くとその区画を出す。中くらいの幅の結果は、図との切り替え
     pub(super) fn fold_area(&mut self, a: Area, on: bool) {
+        if self.areas_ui.tier == Tier::One {
+            if !on {
+                self.show_area(a, false);
+            }
+            return;
+        }
         self.areas_ui.zoomed = None;
-        self.c.s.frame.fold(a, on);
+        if self.areas_ui.tier == Tier::Mid && a == Area::Results {
+            self.set_view(if on { View::Figure } else { View::Both });
+        } else {
+            self.c.s.frame.fold(a, on);
+        }
         if !on {
             self.areas_ui.marks.remove(&a);
             self.areas_ui.drawer = None;
@@ -141,6 +243,9 @@ impl App {
 
     /// 区画を枠いっぱいに広げる・戻す（パレットから）
     pub(super) fn zoom_area(&mut self, a: Area) {
+        if self.areas_ui.tier == Tier::One {
+            return self.show_area(a, false);
+        }
         self.areas_ui.toggle_zoom(a);
     }
 
@@ -170,9 +275,19 @@ impl App {
         }
     }
 
-    /// パネルを選んだ・足した区画がたたんであれば帯に印（勝手には開かない）。別の窓なら前に出す
+    /// パネルを選んだ・足した区画がたたんであれば帯に印（勝手には開かない）。別の窓なら前に出す。1 区画ずつの段では
+    /// その区画に替える
     pub(super) fn mark_if_folded(&mut self, a: Area) {
         self.areas_ui.last = Some(a);
+        if self.areas_ui.tier == Tier::One {
+            return self.show_area(a, false);
+        }
+        // 中くらいの幅で結果だけを出しているときに図を選んだら、並べる
+        let frame = &mut self.c.s.frame;
+        let mid = self.areas_ui.tier == Tier::Mid;
+        if mid && a == Area::Figure && frame.view == View::Results && !frame.is_away(a) {
+            frame.set_view(View::Both);
+        }
         // ほかの区画を広げていれば戻す（選んだパネルが見えるように）
         if self.areas_ui.zoomed.is_some_and(|z| z != a) {
             self.areas_ui.zoomed = None;
@@ -213,14 +328,24 @@ fn frame_ui(
     let full = ui.available_rect_before_wrap();
     st.zoomed = st.zoomed.filter(|&a| !frame.is_away(a));
     let placed = match st.zoomed {
-        Some(a) => Placed::only(a),
-        None => frame.place(full.width(), full.height()),
+        _ if st.tier == Tier::One => frame.place_one(st.one.unwrap_or(Area::Figure)),
+        Some(a) => Placed::only(st.tier, Some(a)),
+        None => {
+            let window = ui.ctx().content_rect().width();
+            frame.place(window, full.width(), full.height())
+        }
     };
     let panel_frame = egui::Frame::central_panel(&ui.ctx().global_style())
         .inner_margin(egui::Margin::ZERO)
         .fill(egui::Color32::TRANSPARENT);
-    // 外側から: 左・右端・右・下、残りに図
-    for a in [Area::Structure, Area::Results, Area::Settings, Area::Table] {
+    // 外側から: 左・右端・右・下、残りに図。中くらいの幅で図と並べる結果は、表の上の中央の右側
+    let halves = placed.tier == Tier::Mid && placed.results.is_open();
+    let order = if halves {
+        [Area::Structure, Area::Settings, Area::Table, Area::Results]
+    } else {
+        [Area::Structure, Area::Results, Area::Settings, Area::Table]
+    };
+    for a in order {
         let shown = placed.get(a);
         if shown == Shown::Away {
             continue;
@@ -256,9 +381,10 @@ fn frame_ui(
             }
         });
     // その場だけ帯にした区画を図の上に重ねる（外を押すか Esc で閉じる）
+    let one = |a| st.tier == Tier::One && !frame.is_away(a);
     if let Some(a) = st
         .drawer
-        .filter(|&a| matches!(placed.get(a), Shown::Strip { .. }))
+        .filter(|&a| one(a) || matches!(placed.get(a), Shown::Strip { .. }))
     {
         drawer(
             ui,
@@ -363,7 +489,7 @@ fn head_buttons(
     viewer: &mut Viewer<'_>,
     win: bool,
 ) {
-    if !win {
+    if !win && st.tier != Tier::One {
         if st.zoomed == Some(a) {
             let name = trf("Restore {}", &[&area_title(a)]);
             if head_icon(ui, UNZOOM, name, tr("Restore (Esc)")).clicked() {
@@ -373,11 +499,24 @@ fn head_buttons(
             // 中央を埋めている表（図を別の窓に出したとき）はたたまない
             let name = trf("Collapse {}", &[&area_title(a)]);
             if head_icon(ui, fold_icon(a), name, tr("Collapse")).clicked() {
-                frame.fold(a, true);
+                if st.tier == Tier::Mid && a == Area::Results {
+                    frame.set_view(View::Figure);
+                } else {
+                    frame.fold(a, true);
+                }
             }
         }
     }
     to_window_button(ui, a, areas, frame, viewer);
+    // 図と結果の切り替え: 図の見出し（図が隠れていれば結果の見出し）
+    let has_switch = match a {
+        Area::Figure => true,
+        Area::Results => frame.mid_view() == View::Results || frame.is_away(Area::Figure),
+        _ => false,
+    };
+    if !win && has_switch && st.tier == Tier::Mid && st.zoomed.is_none() {
+        narrow::view_switch(ui, frame);
+    }
     if a == Area::Table {
         split_button(ui, areas);
     }
@@ -408,7 +547,7 @@ fn open_area(
     head_fill(ui, head);
     // 地のダブルクリックで広げる（ボタンは後に描くので、上にある）
     let resp = head_click(ui, a, head, 0);
-    if resp.double_clicked() {
+    if resp.double_clicked() && st.tier != Tier::One {
         st.toggle_zoom(a);
     }
     let mut hu = ui.new_child(
@@ -417,6 +556,8 @@ fn open_area(
             .max_rect(head.shrink2(egui::vec2(6.0, 1.0)))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
+    // タッチの画面で大きくした部品の高さのままだと、見出しの行の下へはみ出す
+    hu.spacing_mut().interact_size.y = HEAD - 2.0;
     head_buttons(&mut hu, a, areas, frame, st, viewer, false);
     hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
         let name = space_ui::head_name(a, viewer.c.s.space);
@@ -630,7 +771,7 @@ fn table_ui(
         ui.data_mut(|d| d.insert_temp(key, now));
         ui.ctx().request_repaint();
     }
-    if (zoom | std::mem::take(&mut viewer.head_twice)) && !win {
+    if (zoom | std::mem::take(&mut viewer.head_twice)) && !win && st.tier != Tier::One {
         st.toggle_zoom(a);
     }
 }
@@ -678,7 +819,10 @@ fn strip(ui: &mut Ui, a: Area, auto: bool, frame: &mut Frame, st: &mut AreasUi) 
         );
     }
     if resp.clicked() {
-        if auto {
+        if st.tier == Tier::Mid && a == Area::Results {
+            frame.set_view(View::Both);
+            st.marks.remove(&a);
+        } else if auto {
             st.drawer = Some(a);
         } else {
             frame.fold(a, false);
@@ -727,11 +871,10 @@ fn grip(
             Side::Right => -d.x,
             _ => -d.y,
         };
-        let max = frame.max_for(a, placed, full.width(), full.height());
-        frame.set(a, (v + dv).clamp(a.min(), max));
+        frame.drag(a, v + dv, placed, full.width(), full.height());
     }
     if resp.double_clicked() {
-        frame.reset(a);
+        frame.undrag(a, placed.tier);
     }
     let resp = resp.on_hover_text(tr("Drag to resize (double-click to reset)"));
     let active = resp.hovered() || resp.dragged();
@@ -762,6 +905,11 @@ fn grip(
 /// その場だけ帯にした区画を重ねる所（帯の横、図の上）
 fn drawer_rect(a: Area, full: egui::Rect, placed: &Placed) -> egui::Rect {
     let w = a.min();
+    if placed.tier == Tier::One {
+        // 指でも使える幅にし、図を少し残す（外を押すと閉じる）
+        let w = DRAWER_W.min(full.width() - 40.0);
+        return egui::Rect::from_min_size(full.min, egui::vec2(w, full.height()));
+    }
     match a.side() {
         Side::Left => egui::Rect::from_min_size(
             egui::pos2(full.left() + STRIP, full.top()),
@@ -812,7 +960,10 @@ fn drawer(
     let outside = ui.input(|i| i.pointer.any_pressed())
         && !egui::Popup::is_any_open(ctx)
         && ctx.pointer_interact_pos().is_some_and(|p| {
-            !r.response.rect.contains(p) && ctx.layer_id_at(p) != Some(r.response.layer_id)
+            // 下のタブは自分で開け閉めする
+            !r.response.rect.contains(p)
+                && !st.bar.is_some_and(|b| b.contains(p))
+                && ctx.layer_id_at(p) != Some(r.response.layer_id)
         });
     if outside
         || ui.input(|i| i.key_pressed(egui::Key::Escape))

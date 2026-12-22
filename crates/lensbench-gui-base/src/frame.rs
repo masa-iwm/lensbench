@@ -6,6 +6,8 @@
 //!   決めていない区画は窓の大きさの割合（[`Area::default_frac`]）。ダブルクリックで既定に戻す（[`Frame::reset`]）
 //! - 図のほかの区画は端の細い帯にたためる（[`Frame::fold`]）。たたんだ区画は勝手に開かない
 //! - 窓が狭くて最小の大きさでも入らないときは、決めた大きさを変えずに、その場だけ縮める・帯にする（[`Frame::place`]）
+//! - 小さい画面は窓の幅で 3 段（[`Tier`]）: 広ければ全部、中くらいなら結果は中央で図と切り替えるか半分ずつ
+//!   （[`View`]）、狭ければ 1 区画ずつ。切り替えただけの区画をたたんだことにはしない
 //! - どの区画も別の窓に出せる（[`Frame::detach`]）。出した区画は本体の枠で場所を取らず、図を出したら表が中央を埋める。
 //!   別の窓の位置と大きさは、本体に戻した後も次に出すときのために覚える
 
@@ -116,6 +118,65 @@ impl Area {
     }
 }
 
+/// これ以上の幅の窓では全部の区画を並べる（論理ピクセル）
+pub const WIDE_W: f32 = 1600.0;
+
+/// これより狭い窓では 1 区画ずつ出す
+pub const ONE_W: f32 = 1100.0;
+
+/// 中くらいの幅で、これより狭ければ構造の区画をその場だけ帯にする
+pub const STRUCTURE_W: f32 = 1280.0;
+
+/// 窓の幅（論理ピクセル）で決まる並べ方の段
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tier {
+    /// 全部の区画を並べる
+    #[default]
+    Wide,
+    /// 結果は中央で図と切り替えるか半分ずつ（[`View`]）
+    Mid,
+    /// 1 区画ずつ
+    One,
+}
+
+impl Tier {
+    /// 幅 `w` の窓の段
+    pub fn of(w: f32) -> Tier {
+        if w >= WIDE_W {
+            Tier::Wide
+        } else if w >= ONE_W {
+            Tier::Mid
+        } else {
+            Tier::One
+        }
+    }
+}
+
+/// 中くらいの幅（[`Tier::Mid`]）で中央に出すもの
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum View {
+    /// 図だけ（結果は帯）
+    Figure,
+    /// 図と結果を半分ずつ
+    #[default]
+    Both,
+    /// 結果だけ
+    Results,
+}
+
+impl View {
+    pub const ALL: [View; 3] = [View::Figure, View::Both, View::Results];
+
+    /// 次の見せ方（図 → 半分 → 結果 → 図）
+    pub fn next(self) -> View {
+        match self {
+            View::Figure => View::Both,
+            View::Both => View::Results,
+            View::Results => View::Figure,
+        }
+    }
+}
+
 /// 左右の区画を縮める順（先に縮める）と、それでも入らないときに帯にする順
 const SHRINK: [Area; 3] = [Area::Results, Area::Settings, Area::Structure];
 const AUTO_FOLD: [Area; 3] = [Area::Structure, Area::Results, Area::Settings];
@@ -128,7 +189,11 @@ pub struct Frame {
     pub size: BTreeMap<Area, f32>,
     /// たたんだ区画
     pub folded: BTreeSet<Area>,
-    /// ほかの作業の場での大きさとたたみ（場の鍵ごと。今の場の分は `size`・`folded`）
+    /// 中くらいの幅で中央に出すもの
+    pub view: View,
+    /// 中くらいの幅で図と結果を並べるとき、結果の取る割合。無ければ半分
+    pub half: Option<f32>,
+    /// ほかの作業の場での大きさとたたみ（場の鍵ごと。今の場の分は `size`・`folded`・`view`・`half`）
     pub kept: BTreeMap<String, Sizes>,
     /// 別の窓に出している区画
     pub away: BTreeSet<Area>,
@@ -144,6 +209,8 @@ pub struct Frame {
 pub struct Sizes {
     pub size: BTreeMap<Area, f32>,
     pub folded: BTreeSet<Area>,
+    pub view: View,
+    pub half: Option<f32>,
 }
 
 /// 別の窓の最小の大きさ
@@ -205,7 +272,10 @@ impl Shown {
 /// 窓の大きさに当てた区画の見え方（中央は残り）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
-    /// 中央を埋める区画: ふつうは図、図を別の窓に出したら表、どちらも出したら無し。広げている区画があればそれ
+    /// どの段の並べ方か
+    pub tier: Tier,
+    /// 中央を埋める区画: ふつうは図、図を別の窓に出したら表、どちらも出したら無し。広げている区画・1 区画ずつの段で
+    /// 選んでいる区画・中くらいの幅で結果だけを出しているなら結果
     pub center: Option<Area>,
     pub structure: Shown,
     pub table: Shown,
@@ -214,10 +284,11 @@ pub struct Placed {
 }
 
 impl Placed {
-    /// 区画 a だけを枠いっぱいに出す（見出しのダブルクリックで一時的に広げたとき）
-    pub fn only(a: Area) -> Placed {
+    /// 区画 a だけを枠いっぱいに出す（見出しのダブルクリックで一時的に広げたとき・1 区画ずつの段）
+    pub fn only(tier: Tier, a: Option<Area>) -> Placed {
         Placed {
-            center: Some(a),
+            tier,
+            center: a,
             structure: Shown::Away,
             table: Shown::Away,
             settings: Shown::Away,
@@ -262,11 +333,15 @@ impl Frame {
         let now = Sizes {
             size: self.size.clone(),
             folded: self.folded.clone(),
+            view: self.view,
+            half: self.half,
         };
         self.kept.insert(from.to_string(), now);
         if let Some(s) = self.kept.remove(to) {
             self.size = s.size;
             self.folded = s.folded;
+            self.view = s.view;
+            self.half = s.half;
         }
     }
 
@@ -289,6 +364,28 @@ impl Frame {
     /// 既定の大きさに戻す（ダブルクリック）
     pub fn reset(&mut self, a: Area) {
         self.size.remove(&a);
+    }
+
+    /// 今の場の区画の大きさを全部既定に
+    pub fn reset_all(&mut self) {
+        self.size.clear();
+        self.half = None;
+    }
+
+    /// 中くらいの幅で実際に中央に出しているもの。たたんだ結果の区画は半分ずつにしても開かない
+    pub fn mid_view(&self) -> View {
+        match self.view {
+            View::Both if self.is_folded(Area::Results) => View::Figure,
+            v => v,
+        }
+    }
+
+    /// 中くらいの幅で中央に出すものを選ぶ（結果を出すなら、たたんでいても開く）
+    pub fn set_view(&mut self, v: View) {
+        self.view = v;
+        if v != View::Figure {
+            self.fold(Area::Results, false);
+        }
     }
 
     pub fn is_folded(&self, a: Area) -> bool {
@@ -351,13 +448,35 @@ impl Frame {
         }
     }
 
-    /// 窓の大きさ（`w`×`h`、区画の枠に使える所）に区画を当てる。決めた大きさで入らなければ、結果・設定・構造の順に
-    /// 最小まで縮め、それでも図の最小の幅が残らなければ構造・結果・設定の順にその場だけ帯にする。表は図の最小の
+    /// 1 区画ずつの段（[`Tier::One`]）の見え方: 選んでいる区画 `one`。別の窓に出していれば、残っている最初の区画
+    pub fn place_one(&self, one: Area) -> Placed {
+        let main = [
+            one,
+            Area::Figure,
+            Area::Table,
+            Area::Settings,
+            Area::Results,
+        ];
+        let a = main.into_iter().find(|&a| !self.is_away(a));
+        Placed::only(Tier::One, a)
+    }
+
+    /// 幅 `window` の窓の、区画の枠に使える所（`w`×`h`）に区画を並べる。決めた大きさで入らなければ、結果・設定・構造の
+    /// 順に最小まで縮め、それでも図の最小の幅が残らなければ構造・結果・設定の順にその場だけ帯にする。表は図の最小の
     /// 高さを残して縮め、入らなければ帯にする。覚えた大きさは変えない。別の窓に出した区画は場所を取らず、図を
-    /// 出したら表（たたんであっても）が中央を埋める
-    pub fn place(&self, w: f32, h: f32) -> Placed {
-        let center = [Area::Figure, Area::Table]
+    /// 出したら表（たたんであっても）が中央を埋める。
+    ///
+    /// 中くらいの幅（[`Tier::Mid`]）では、結果は左右の区画と表を並べた残りの中央に、[`View`] のとおり図と並べるか
+    /// 切り替えて出す。1 区画ずつの幅の窓は [`Frame::place_one`]
+    pub fn place(&self, window: f32, w: f32, h: f32) -> Placed {
+        let mid = window < WIDE_W;
+        let view = self.mid_view();
+        let results_in = mid && !self.is_away(Area::Results);
+        let alone = results_in && view == View::Results;
+        let halves = results_in && view == View::Both;
+        let center = [Area::Results, Area::Figure, Area::Table]
             .into_iter()
+            .filter(|&a| a != Area::Results || alone)
             .find(|&a| !self.is_away(a));
         let open = |a: Area, len: f32| {
             if self.is_away(a) || center == Some(a) {
@@ -369,19 +488,31 @@ impl Frame {
             }
         };
         let mut p = Placed {
+            tier: if mid { Tier::Mid } else { Tier::Wide },
             center,
             structure: open(Area::Structure, w),
             table: open(Area::Table, h),
             settings: open(Area::Settings, w),
             results: open(Area::Results, w),
         };
+        if mid && window < STRUCTURE_W && p.structure.is_open() {
+            p.structure = Shown::Strip { auto: true };
+        }
+        // 中央に残す幅。半分ずつなら、左右を決めてから結果の幅を決める
+        let mut keep = FIGURE_MIN_W;
+        if halves {
+            p.results = Shown::Away;
+            keep += Area::Results.min();
+        } else if results_in && p.results.is_open() {
+            p.results = Shown::Strip { auto: true };
+        }
         let sides = |p: &Placed| -> f32 {
             [Area::Structure, Area::Settings, Area::Results]
                 .iter()
                 .map(|&a| p.get(a).extent())
                 .sum()
         };
-        let mut over = sides(&p) + FIGURE_MIN_W - w;
+        let mut over = sides(&p) + keep - w;
         for a in SHRINK {
             if over <= 0.0 {
                 break;
@@ -412,6 +543,12 @@ impl Frame {
                 over += add;
             }
         }
+        if halves {
+            let room = w - sides(&p);
+            let v = self.half.unwrap_or(0.5) * room;
+            let v = v.min(room - FIGURE_MIN_W).max(Area::Results.min());
+            p.results = Shown::Open(v);
+        }
         if let Shown::Open(v) = p.table {
             let room = h - FIGURE_MIN_H;
             p.table = if room >= Area::Table.min() {
@@ -431,11 +568,35 @@ impl Frame {
                 let others: f32 = [Area::Structure, Area::Settings, Area::Results]
                     .iter()
                     .filter(|&&b| b != a)
-                    .map(|&b| placed.get(b).extent())
+                    .map(|&b| match placed.get(b) {
+                        // 半分ずつの結果は、残りに合わせて縮む
+                        Shown::Open(_) if placed.tier == Tier::Mid && b == Area::Results => b.min(),
+                        s => s.extent(),
+                    })
                     .sum();
                 (w - others - FIGURE_MIN_W).max(a.min())
             }
             Side::Center => f32::INFINITY,
+        }
+    }
+
+    /// 境を引きずって大きさを `v` にする（上限は [`Frame::max_for`]）。中くらいの幅の結果は、図と分ける割合を決める
+    pub fn drag(&mut self, a: Area, v: f32, placed: &Placed, w: f32, h: f32) {
+        let v = v.clamp(a.min(), self.max_for(a, placed, w, h));
+        if placed.tier == Tier::Mid && a == Area::Results {
+            let room = w - placed.structure.extent() - placed.settings.extent();
+            self.half = Some(v / room);
+        } else {
+            self.set(a, v);
+        }
+    }
+
+    /// 境のダブルクリック: 今の並べ方での大きさを既定に
+    pub fn undrag(&mut self, a: Area, tier: Tier) {
+        if tier == Tier::Mid && a == Area::Results {
+            self.half = None;
+        } else {
+            self.reset(a);
         }
     }
 }
@@ -475,7 +636,7 @@ mod tests {
     #[test]
     fn wide_screen_opens_every_area_at_the_default() {
         let f = Frame::default();
-        let p = f.place(2194.0, 1150.0);
+        let p = f.place(2194.0, 2194.0, 1150.0);
         assert_eq!(p.structure, Shown::Open(0.14 * 2194.0));
         assert_eq!(p.results, Shown::Open(0.26 * 2194.0));
         assert_eq!(p.table, Shown::Open(0.3 * 1150.0));
@@ -486,9 +647,9 @@ mod tests {
     fn narrow_window_shrinks_results_first() {
         let mut f = Frame::default();
         f.set(Area::Results, 700.0);
-        let p = f.place(1366.0, 700.0);
+        let p = f.place(1600.0, 1240.0, 700.0);
         let sum = p.structure.extent() + p.settings.extent() + p.results.extent();
-        assert!(sum + FIGURE_MIN_W <= 1366.0 + 1e-3, "{p:?}");
+        assert!(sum + FIGURE_MIN_W <= 1240.0 + 1e-3, "{p:?}");
         assert_eq!(p.structure, Shown::Open(200.0));
         // 覚えた大きさは変わらない
         assert_eq!(f.size[&Area::Results], 700.0);
@@ -498,13 +659,16 @@ mod tests {
     #[test]
     fn too_narrow_folds_for_the_moment() {
         let f = Frame::default();
-        let p = f.place(900.0, 600.0);
+        let p = f.place(1600.0, 900.0, 600.0);
         assert_eq!(p.structure, Shown::Strip { auto: true });
         assert!(!f.is_folded(Area::Structure));
         let sum = p.structure.extent() + p.settings.extent() + p.results.extent();
         assert!(sum + FIGURE_MIN_W <= 900.0 + 1e-3, "{p:?}");
         // 低い窓では表を帯に
-        assert_eq!(f.place(2000.0, 300.0).table, Shown::Strip { auto: true });
+        assert_eq!(
+            f.place(2000.0, 2000.0, 300.0).table,
+            Shown::Strip { auto: true }
+        );
     }
 
     /// 帯にして空いた幅は、縮めた区画に戻す（幅 1100、結果を 700 に決めた場合）
@@ -512,7 +676,7 @@ mod tests {
     fn folding_gives_the_room_back() {
         let mut f = Frame::default();
         f.set(Area::Results, 700.0);
-        let p = f.place(1100.0, 900.0);
+        let p = f.place(1600.0, 1100.0, 900.0);
         assert_eq!(p.structure, Shown::Strip { auto: true });
         let sum = p.structure.extent() + p.settings.extent() + p.results.extent();
         assert!((sum + FIGURE_MIN_W - 1100.0).abs() < 1e-3, "{p:?}");
@@ -525,7 +689,7 @@ mod tests {
         f.fold(Area::Settings, true);
         f.fold(Area::Figure, true);
         assert_eq!(
-            f.place(2000.0, 1000.0).settings,
+            f.place(2000.0, 2000.0, 1000.0).settings,
             Shown::Strip { auto: false }
         );
         assert!(!f.is_folded(Area::Figure));
@@ -542,7 +706,7 @@ mod tests {
     fn detached_areas_leave_the_frame() {
         let mut f = Frame::default();
         f.detach(Area::Results);
-        let p = f.place(2194.0, 1150.0);
+        let p = f.place(2194.0, 2194.0, 1150.0);
         assert_eq!(p.results, Shown::Away);
         assert!(!p.in_main(Area::Results));
         assert_eq!(p.center, Some(Area::Figure));
@@ -553,20 +717,110 @@ mod tests {
         assert!(!f.can_fold(Area::Table));
         f.fold(Area::Table, true);
         assert!(!f.is_folded(Area::Table));
-        let p = f.place(2194.0, 1150.0);
+        let p = f.place(2194.0, 2194.0, 1150.0);
         assert_eq!(p.center, Some(Area::Table));
         assert!(p.in_main(Area::Table) && !p.in_main(Area::Figure));
         f.detach(Area::Table);
-        assert_eq!(f.place(2194.0, 1150.0).center, None);
+        assert_eq!(f.place(2194.0, 2194.0, 1150.0).center, None);
         let at = WinPlace {
             pos: Some([3000.0, 40.0]),
             size: [800.0, 600.0],
         };
         f.set_window(Area::Results, at);
         f.attach(Area::Results);
-        assert!(f.place(2194.0, 1150.0).results.is_open());
+        assert!(f.place(2194.0, 2194.0, 1150.0).results.is_open());
         f.detach(Area::Results);
         assert_eq!(f.window(Area::Results), at);
+    }
+
+    /// 段の境
+    #[test]
+    fn tiers_by_window_width() {
+        let t = [2194.0, 1600.0, 1599.0, 1100.0, 1099.0, 400.0].map(Tier::of);
+        use Tier::*;
+        assert_eq!(t, [Wide, Wide, Mid, Mid, One, One]);
+    }
+
+    /// 中くらいの幅: 図と結果を半分ずつ・図だけ（結果はその場だけの帯）・結果だけ。1280 より狭ければ構造も帯。
+    /// どの見せ方でも、たたんだことにはしない
+    #[test]
+    fn middle_width_swaps_figure_and_results() {
+        let mut f = Frame::default();
+        for (win, structure) in [
+            (1599.0, false),
+            (1280.0, false),
+            (1279.0, true),
+            (1100.0, true),
+        ] {
+            f.view = View::Both;
+            let w = win - 60.0;
+            let p = f.place(win, w, 640.0);
+            assert_eq!(p.center, Some(Area::Figure));
+            assert_eq!(
+                p.structure == Shown::Strip { auto: true },
+                structure,
+                "{win}"
+            );
+            let room = w - p.structure.extent() - p.settings.extent();
+            assert!((p.results.extent() - room / 2.0).abs() < 1e-3, "{p:?}");
+            assert!(p.settings.is_open() && p.table.is_open(), "{p:?}");
+            f.view = View::Figure;
+            let p = f.place(win, w, 640.0);
+            assert_eq!(p.results, Shown::Strip { auto: true });
+            f.view = View::Results;
+            let p = f.place(win, w, 640.0);
+            assert_eq!(p.center, Some(Area::Results));
+            assert!(!p.in_main(Area::Figure) && p.table.is_open());
+        }
+        assert!(f.folded.is_empty());
+        // 広い窓では見せ方に依らず全部並ぶ
+        let p = f.place(2194.0, 2134.0, 1150.0);
+        assert!(p.in_main(Area::Figure) && p.results.is_open());
+    }
+
+    /// 広い窓でたたんだ結果は、中くらいの幅でも開かない。見せ方で結果を選べば開く
+    #[test]
+    fn folded_results_stay_folded_in_the_middle_width() {
+        let mut f = Frame::default();
+        f.fold(Area::Results, true);
+        assert_eq!(f.mid_view(), View::Figure);
+        let p = f.place(1366.0, 1306.0, 640.0);
+        assert_eq!(p.results, Shown::Strip { auto: false });
+        f.set_view(f.mid_view().next());
+        assert_eq!(f.mid_view(), View::Both);
+        assert!(f.place(1366.0, 1306.0, 640.0).results.is_open());
+    }
+
+    /// 中くらいの幅で図と結果の境を動かすと割合を覚え、広い窓の結果の幅は変えない
+    #[test]
+    fn dragging_between_figure_and_results_keeps_the_ratio() {
+        let mut f = Frame::default();
+        f.set(Area::Results, 700.0);
+        let p = f.place(1500.0, 1440.0, 800.0);
+        let v = p.results.extent();
+        f.drag(Area::Results, v + 50.0, &p, 1440.0, 800.0);
+        let q = f.place(1500.0, 1440.0, 800.0);
+        assert!((q.results.extent() - v - 50.0).abs() < 1e-3, "{q:?}");
+        assert_eq!(f.size[&Area::Results], 700.0);
+        // 図の最小の幅は残す
+        f.drag(Area::Results, 5000.0, &p, 1440.0, 800.0);
+        let q = f.place(1500.0, 1440.0, 800.0);
+        let sum = q.structure.extent() + q.settings.extent() + q.results.extent();
+        assert!((1440.0 - sum - FIGURE_MIN_W).abs() < 1e-3, "{q:?}");
+        f.undrag(Area::Results, Tier::Mid);
+        assert_eq!(f.half, None);
+        assert_eq!(f.size[&Area::Results], 700.0);
+    }
+
+    /// 1 区画ずつ: 選んだ区画だけ。別の窓に出していれば残りの最初の区画
+    #[test]
+    fn one_area_at_a_time() {
+        let mut f = Frame::default();
+        assert_eq!(f.place_one(Area::Table).center, Some(Area::Table));
+        f.detach(Area::Table);
+        let p = f.place_one(Area::Table);
+        assert_eq!((p.tier, p.center), (Tier::One, Some(Area::Figure)));
+        assert!(!p.in_main(Area::Results));
     }
 
     /// 場ごとに大きさとたたみを覚える。初めての場は今のまま始まる

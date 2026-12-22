@@ -30,6 +30,7 @@ mod report_order;
 mod runs;
 mod selection;
 mod settings;
+mod small_screen;
 mod spaces;
 mod structure;
 mod tables;
@@ -198,7 +199,7 @@ impl Drive {
         let r = *v
             .get(pick(&v).unwrap_or(i))
             .unwrap_or_else(|| panic!("[{}] {what} is gone after scrolling", self.flow));
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
+        let screen = self.h.ctx.content_rect();
         assert!(
             screen.contains(r.center()),
             "[{}] {what} is off the screen at {r:?}",
@@ -442,6 +443,10 @@ impl Drive {
 
     /// 上の帯のメニューから項目を選ぶ（例: `["View", "Tables", "Lens Data"]`）
     fn menu(&mut self, path: &[&str]) {
+        // 1 区画ずつの幅の窓では「☰」の 1 つにまとまっている
+        if self.app().areas_ui.tier == lensbench_gui_base::frame::Tier::One {
+            self.press("Menu");
+        }
         for (i, p) in path.iter().enumerate() {
             if i == 0 {
                 self.press_role(p, egui::accesskit::Role::Button);

@@ -1077,10 +1077,6 @@ impl Core {
     }
 
     fn catalog_ui(&mut self, ui: &mut Ui) {
-        // 狭い画面には構造の木が無いので、足すボタンをここに
-        if narrow::narrow(ui.ctx()) {
-            self.add_button(ui, &trf("+ {}", &[&tr("Add")]));
-        }
         if !self.browser.loaded {
             self.refresh_catalog();
         }

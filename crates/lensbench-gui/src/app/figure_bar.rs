@@ -5,7 +5,7 @@ use super::export_menu::{copy_items, LAYOUT_EXPORT_FORMATS};
 use super::*;
 
 /// 帯がこれより狭ければ「表示の設定」を印だけにする
-const SHORT: f32 = 360.0;
+const SHORT: f32 = 380.0;
 
 impl Core {
     /// 図の上の帯。id はパネル（図を画像で写すときの切り出しに使う）

@@ -102,17 +102,11 @@ impl App {
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         lensbench_gui_kit::theme::follow_touch(ctx, &self.c.s.look);
         // パネルは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
-        let (
-            pick,
-            frame_ui::ViewerOut {
-                to_window,
-                added,
-                dragging,
-            },
-        ) = self.show_areas(ui);
-        if let Some(id) = pick {
-            self.focus(id);
-        }
+        let frame_ui::ViewerOut {
+            to_window,
+            added,
+            dragging,
+        } = self.show_areas(ui);
         self.drag_out(ctx, dragging);
         // カタログの行を引きずっている間は、ポインタの横に名前を出す
         if let (Some(p), Some(q)) = (
@@ -261,6 +255,7 @@ pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
         ),
         (Modifiers::SHIFT, Key::F6, Msg::NextArea(true)),
         (Modifiers::NONE, Key::F6, Msg::NextArea(false)),
+        (Modifiers::NONE, Key::F8, Msg::NextView),
         (Modifiers::COMMAND, Key::R, Msg::Reload),
         (Modifiers::NONE, Key::F1, Msg::ToggleHelp),
         (

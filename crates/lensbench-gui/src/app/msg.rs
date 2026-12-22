@@ -98,6 +98,9 @@ pub(super) enum Msg {
     FoldArea(crate::layout::Area, bool),
     /// 区画を一時的に枠いっぱいに広げる・戻す
     ZoomArea(crate::layout::Area),
+    /// 小さい画面で中央に出すもの（図・半分ずつ・結果）を次へ・選ぶ
+    NextView,
+    View(lensbench_gui_base::frame::View),
     /// 区画の大きさを全部既定に
     ResetAreas,
     /// 区画を別の窓に出す（true）・本体に戻す（false）
@@ -589,7 +592,9 @@ impl App {
             Msg::NextArea(back) => self.next_area(back),
             Msg::FoldArea(a, on) => self.fold_area(a, on),
             Msg::ZoomArea(a) => self.zoom_area(a),
-            Msg::ResetAreas => self.c.s.frame.size.clear(),
+            Msg::NextView => self.next_view(),
+            Msg::View(v) => self.set_view(v),
+            Msg::ResetAreas => self.c.s.frame.reset_all(),
             Msg::AreaWindow(a, on) => self.area_window(a, on),
             Msg::Theme(m) => {
                 self.c.s.look.mode = m;

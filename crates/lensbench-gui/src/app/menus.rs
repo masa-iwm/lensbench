@@ -3,10 +3,11 @@
 use super::history::UNDO_W;
 use super::menu_items::{Entry, Mark, Menu, Own, Row};
 use super::*;
+use lensbench_gui_base::frame::Tier;
 use lensbench_gui_kit::widgets::menu;
 
 impl App {
-    /// 狭い画面の上の帯: 計算・元に戻す・やり直す・探す・メニューを 1 列にし、入らない分は横に送る。
+    /// 携帯の幅の上の帯: メニュー・計算・元に戻す・やり直す・探すを 1 列にし、入らない分は横に送る。
     /// 開いているファイルの名前はブラウザのタブの題に出る
     fn header_narrow(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let accent = theme::accent(&self.c.s.look);
@@ -16,6 +17,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.set_min_height(36.0);
                     logo(ui, 22.0, accent);
+                    self.menus_ui(ctx, ui, cmd);
                     let run = egui::Button::new(
                         RichText::new(tr("▶ Compute"))
                             .strong()
@@ -35,7 +37,6 @@ impl App {
                     if r.clicked() {
                         self.open_palette(None);
                     }
-                    self.menus_ui(ctx, ui, cmd);
                 });
             });
     }
@@ -46,7 +47,7 @@ impl App {
         let weak = theme::weak_text(ui.visuals());
         let mut cmd = None;
         self.history_at = None;
-        if super::narrow::narrow(ctx) {
+        if super::narrow::phone(ctx) {
             self.header_narrow(ctx, ui, &mut cmd);
             self.history_drawer(ui, &mut cmd);
             if let Some(c) = cmd {
@@ -116,8 +117,19 @@ impl App {
         }
     }
 
-    /// メニュー 8 つ。中身は開いている間だけ作る（[`super::menu_items`]）
+    /// メニュー 8 つ。中身は開いている間だけ作る（[`super::menu_items`]）。1 区画ずつの幅の窓では「☰」の 1 つにまとめる
     fn menus_ui(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
+        if super::narrow::tier(ctx) == Tier::One {
+            let r = menu::menu_button(ui, "☰", |ui| self.menu_list(ctx, ui, cmd));
+            r.response
+                .accessible_name(tr("Menu"))
+                .on_hover_text(tr("Menu"));
+        } else {
+            self.menu_list(ctx, ui, cmd);
+        }
+    }
+
+    fn menu_list(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         for m in Menu::ALL {
             menu::menu_button(ui, m.name(), |ui| {
                 let rows = self.menu_rows(m);

@@ -8,6 +8,7 @@ use crate::combo::add::Add;
 use crate::sysset::Sec;
 use lensbench_docedit::board::{builtin_names, builtin_sets, fitting_set, Compare};
 use lensbench_docedit::runs::RunTable;
+use lensbench_gui_base::frame::{Tier, View};
 
 /// 上の帯のメニュー（並びの順）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -623,9 +624,35 @@ impl App {
             .map(table)
             .into(),
         ));
+        let tier = self.areas_ui.tier;
+        // 小さい画面: 中央に出すもの
+        v.extend(View::ALL.map(|w| {
+            let e = item(
+                format!("{} (F8)", super::narrow::view_name(w)),
+                "layout results half small screen switch f8",
+                Msg::View(w),
+            );
+            e.radio(tier == Tier::Mid && frame.mid_view() == w)
+                .on(tier == Tier::Mid)
+                .into()
+        }));
         let mut areas: Vec<Row> = Vec::new();
-        for a in layout::Area::ALL.into_iter().filter(|a| a.foldable()) {
-            let open = !frame.is_folded(a);
+        // 1 区画ずつの幅の窓では、出す区画を選ぶ
+        let one = (tier == Tier::One).then_some(layout::Area::ALL);
+        areas.extend(one.into_iter().flatten().map(|a| {
+            let on = self.areas_ui.placed.as_ref().is_some_and(|p| p.in_main(a));
+            item(tr(a.name()), "area show go", Msg::FoldArea(a, false))
+                .radio(on)
+                .into()
+        }));
+        for a in layout::Area::ALL
+            .into_iter()
+            .filter(|a| a.foldable() && tier != Tier::One)
+        {
+            let open = match a {
+                layout::Area::Results if tier == Tier::Mid => frame.mid_view() != View::Figure,
+                a => !frame.is_folded(a),
+            };
             areas.push(
                 item(
                     tr(a.name()),

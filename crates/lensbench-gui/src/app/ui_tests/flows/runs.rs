@@ -39,7 +39,7 @@ impl Drive {
     }
 
     /// 最後の空気だけを変数にした最適化のパネルを出す
-    fn optimize_panel(&mut self) {
+    pub(super) fn optimize_panel(&mut self) {
         self.menu(&["Run", "Optimize"]);
         let c = &mut self.h.state_mut().c;
         let img = c.d.sys.ld_rows.len().saturating_sub(1);
@@ -636,7 +636,7 @@ fn flow_run_zoom_applies_to_the_states() {
     assert!(d.run(k).applied.is_none() && d.run(k).note.is_some());
 }
 
-/// 狭い窓: 幅 1024・1280 で長い名前の種類にしても、上の帯の元に戻す・やり直す・実行のボタンが左のメニューに重ならず、右の設定の
+/// 狭い窓: 幅 1024（メニューは「☰」の 1 つ）・1280 で長い名前の種類にしても、上の帯の元に戻す・やり直す・実行のボタンが左のメニューに重ならず、右の設定の
 /// 値の欄は区画の中に収まる。「＋ カードを足す」には実行は並ばない（足しても空のカードなので）
 #[test]
 fn flow_run_controls_fit_a_narrow_window() {
@@ -650,7 +650,7 @@ fn flow_run_controls_fit_a_narrow_window() {
                 let l = d.h.query_all_by_label(name).last();
                 l.and_then(|n| rect_of(&n))
             };
-            let help = at(&d, "Help").unwrap();
+            let help = at(&d, if w < 1100.0 { "Menu" } else { "Help" }).unwrap();
             for name in ["Undo", "Redo", "History", "Runs", &run_name(k)] {
                 if let Some(r) = at(&d, name) {
                     assert!(r.left() >= help.right(), "{w} {k:?} {name}: {r:?} {help:?}");
@@ -673,10 +673,10 @@ fn flow_run_controls_fit_a_narrow_window() {
                 .filter_map(|n| rect_of(&n))
                 .map(|r| r.right())
                 .fold(0.0, f32::max);
+            // 1 区画ずつの幅では、設定が窓いっぱい
             let end = (d.h.query_all_by_label("Collapse Settings"))
                 .find_map(|n| rect_of(&n))
-                .map(|r| r.right() + 8.0)
-                .unwrap();
+                .map_or(w, |r| r.right() + 8.0);
             assert!(r > 0.0 && r <= end, "{w} {name}: {r} {end}");
         }
         // 折り返した名前が次の行の名前に重ならない

@@ -5,6 +5,7 @@ use super::menu_items::{item, Mark, Row};
 use super::*;
 use crate::combo::add::Add;
 use lensbench_docedit::tree::What;
+use lensbench_gui_base::frame::Tier;
 
 /// 縦の列の幅
 pub(super) const RAIL: f32 = 60.0;
@@ -147,26 +148,32 @@ impl App {
     }
 
     /// 次（前）の開いている区画へキーのフォーカスを移す（中の欄へは Tab で）
+    /// 1 区画ずつの段では、次の区画に替える
     pub(super) fn next_area(&mut self, back: bool) {
+        let one = self.areas_ui.tier == Tier::One;
         let open: Vec<_> = {
             let frame = &self.c.s.frame;
-            let placed = self.areas_ui.placed.as_ref();
+            let placed = self.areas_ui.placed.as_ref().filter(|_| !one);
             (layout::Area::ALL.into_iter())
                 .filter(|&a| match placed {
                     Some(p) => p.in_main(a),
-                    None => !frame.is_folded(a) && !frame.is_away(a),
+                    None => (one || !frame.is_folded(a)) && !frame.is_away(a),
                 })
                 .collect()
         };
         let n = open.len();
         let at = |a| open.iter().position(|&x| Some(x) == a);
-        let next = match at(self.areas_ui.keyed) {
+        let from = self.areas_ui.keyed.or(self.areas_ui.last.filter(|_| one));
+        let next = match at(from) {
             _ if n == 0 => return,
             Some(k) if back => (k + n - 1) % n,
             Some(k) => (k + 1) % n,
             None => 0,
         };
         self.areas_ui.last = Some(open[next]);
+        if one {
+            self.fold_area(open[next], false);
+        }
         self.areas_ui.keyed = Some(open[next]);
         self.areas_ui.key_to = true;
     }

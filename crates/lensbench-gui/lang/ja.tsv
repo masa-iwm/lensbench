@@ -2124,7 +2124,6 @@ Coefficient [{}]	係数 [{}]
 Terms shown	表示する項
 Obscuration ratio	遮蔽比
 Add a panel	パネルを追加
-No panel. Add one with ＋ below.	パネルがありません。下の ＋ で追加してください。
 {what} {}/{} ({} s left)	{what} {}/{}（残り {} 秒）
 conflict	衝突
 Could not sync with the cloud storage: {}	クラウドの保管場所と合わせられませんでした: {}
@@ -3208,3 +3207,11 @@ Copy the list as a table (tab-separated)	一覧を表としてコピーします
 Level	レベル
 Text	文
 Click to select it	クリックで選択します
+Menu	メニュー
+Show {}	{} を表示
+Layout only	レイアウトだけ
+Layout and results	レイアウトと結果
+Results only	結果だけ
+Next / previous area	次・前のエリア
+In a small window: layout, layout and results side by side, results	小さいウィンドウで: レイアウト・レイアウトと結果を半分ずつ・結果を順に切り替え
+Only the figure (again or Esc to restore)	図だけにします（もう一度か Esc で戻ります）

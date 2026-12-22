@@ -1418,34 +1418,6 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 狭い画面（スマートフォンの縦）: ドックの代わりにパネルを 1 枚ずつ出し、下のタブで選ぶとそのパネルに替わる。
-/// 広げるとドックに戻る
-#[test]
-fn narrow_screen_shows_one_panel() {
-    let _g = serial();
-    let mut h = harness(a0());
-    assert_eq!(h.state().test_state()["narrow"], false);
-    h.set_size(egui::vec2(400.0, 800.0));
-    settle(&mut h);
-    let st = h.state().test_state();
-    assert_eq!(st["narrow"], true, "{st}");
-    let shown = st["pane"].as_str().expect("pane").to_owned();
-    let titles: Vec<String> = h.state().c.d.lay.areas.tabs().map(|p| p.title()).collect();
-    assert!(titles.len() >= 2, "{titles:?}");
-    let other = titles.iter().find(|t| **t != shown).unwrap().clone();
-    // 下のタブ（選べるボタン）で選ぶ
-    h.get_all_by_label(&other)
-        .last()
-        .expect("tab")
-        .click_accesskit();
-    settle(&mut h);
-    let st = h.state().test_state();
-    assert_eq!(st["pane"], other.as_str(), "{st}");
-    h.set_size(egui::vec2(1280.0, 820.0));
-    settle(&mut h);
-    assert_eq!(h.state().test_state()["narrow"], false);
-}
-
 /// 何もしない画面では、組合せの大きい欄（要素の並び・状態）を写さず、中まで比べない（毎フレームの丸ごとの写しと
 /// 比べをやめた。[`lensbench_docedit::shared::Shared`]）。組合せの図・マルチコンフィグの表・系の設定・カタログ・面の表で
 #[test]

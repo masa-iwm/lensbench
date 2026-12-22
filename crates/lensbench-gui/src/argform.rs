@@ -66,7 +66,8 @@ pub(crate) fn form(
     let narrow = room < NARROW;
     let name_w = (room - VALUE_W).max(80.0);
     let in_group = |i: usize| groups.iter().find(|g| g.contains(&i));
-    egui::Grid::new(("argform", salt))
+    // 広い区画での列の幅を、狭くした後に引き継がない
+    egui::Grid::new(("argform", salt, narrow))
         .num_columns(3)
         .spacing([8.0, 3.0])
         .striped(true)

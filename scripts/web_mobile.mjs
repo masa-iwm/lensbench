@@ -100,26 +100,27 @@ for (const name of names) {
     heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
   }));
   const row = { name, ...env, started, ready, narrow: s0.narrow, panes: s0.panes };
-  const phone = env.w < 720;
+  // 幅 1100 より狭ければ 1 区画ずつ（タブレットの縦も）
+  const phone = env.w < 1100;
   // パネルの中身が画面からはみ出さない（レイアウト図の場所で見る。図は後でレイアウトのパネルにしてから）
-  if (s0.narrow !== phone) errors.push(`${tag}幅 ${env.w} でパネル 1 枚ずつ=${s0.narrow}（${phone} のはず）`);
+  if (s0.narrow !== phone) errors.push(`${tag}幅 ${env.w} で 1 区画ずつ=${s0.narrow}（${phone} のはず）`);
   if (phone) {
-    // 下のタブをタップすると、そのパネルに替わる
+    // 下のタブをタップすると、その区画に替わる（構造は左から重なるので、ほかの区画で見る）
     const tabs = s0.tabs ?? [];
-    const other = tabs.find(t => t[0] !== s0.pane);
+    const other = tabs.find(t => t[0] !== s0.area && t[0] !== "Structure");
     if (!other) errors.push(`${tag}下のタブが無い（${JSON.stringify(s0)}）`);
     else {
       const [x0, y0, x1, y1] = other[1];
       await page.touchscreen.tap((x0 + x1) / 2, (y0 + y1) / 2);
-      const s1 = await settle("タップでパネルが替わる", s => s.pane === other[0], 30000);
-      row.tap = s1.pane === other[0];
+      const s1 = await settle("タップで区画が替わる", s => s.area === other[0], 30000);
+      row.tap = s1.area === other[0];
     }
-    // レイアウトのパネルへ（下のタブの名前は言語による。「レイアウト」か「Layout」）
-    const lay = ((await state()).tabs ?? []).find(t => /レイアウト|Layout/.test(t[0]));
+    // レイアウトの区画へ
+    const lay = ((await state()).tabs ?? []).find(t => t[0] === "Figure");
     if (lay) {
       const [x0, y0, x1, y1] = lay[1];
       await page.touchscreen.tap((x0 + x1) / 2, (y0 + y1) / 2);
-      const s2 = await settle("レイアウトのパネル", s => s.pane === lay[0], 30000);
+      const s2 = await settle("レイアウトの区画", s => s.area === lay[0], 30000);
       // 2 本指で広げる（CDP のタッチ。Chromium だけ）
       if (engine === chromium) {
         const cdp = await context.newCDPSession(page);

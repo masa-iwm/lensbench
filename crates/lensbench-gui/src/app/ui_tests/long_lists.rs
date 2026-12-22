@@ -143,7 +143,7 @@ fn every_top_menu_scrolls_to_its_last_item_in_a_low_window() {
     let mut h = harness(a0());
     settle(&mut h);
     const H: f32 = 260.0;
-    h.set_size(egui::vec2(1000.0, H));
+    h.set_size(egui::vec2(1200.0, H));
     h.run_steps(4);
     let mut bad = Vec::new();
     let labels = |h: &Harness<'static, App>| -> std::collections::HashSet<String> {

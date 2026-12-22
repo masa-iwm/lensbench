@@ -1,115 +1,122 @@
-//! 狭い画面（スマートフォンの縦など）: 区画の枠の代わりにパネルを 1 枚ずつ出し、下のタブで切り替える。
-//! パネルの並び・中身は区画のまま（広げれば枠に戻る）。出すのは最後に触った区画で今選んでいるパネルで、下のタブで
-//! 選ぶと区画でもそのパネルを選ぶ
+//! 小さい画面: 1 区画ずつの段（[`Tier::One`]）の下のタブと、中くらいの幅（[`Tier::Mid`]）で中央に図と結果のどちらを
+//! 出すかの切り替え。段の境と並べ方は [`lensbench_gui_base::frame`]
 
+use super::frame_ui::{AreasUi, TO_WINDOW};
 use super::*;
-use crate::layout::Areas;
+use crate::layout::Area;
+use lensbench_gui_base::frame::{Frame, Tier, View};
 
-/// これより狭い（pt）とドックの代わりにパネルを 1 枚ずつ出す。タブレットの縦（768）はドックのまま
-pub(crate) const NARROW_W: f32 = 720.0;
+/// これより狭い（論理ピクセル）タッチの画面では、上の帯を横に送る 1 列にし、作業の場の列を出さない
+const PHONE_W: f32 = 720.0;
 
-/// パネルを 1 枚ずつ出す幅か。Web 版だけ（デスクトップは窓を狭めてもドックのまま。高い倍率の画面で窓を
-/// 半分に寄せると 720 pt を切るため）。試験はネイティブで回すので試験でも見る
-pub(crate) fn narrow(ctx: &egui::Context) -> bool {
-    let n = cfg!(any(target_arch = "wasm32", test)) && ctx.content_rect().width() < NARROW_W;
-    if !n && LAST_NARROW.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        if let Ok(mut t) = TAB_RECTS.lock() {
-            t.clear();
+/// 携帯の幅か。Web 版だけ（デスクトップの窓は 640 までで、題の帯の役も持つ上の帯が入る）。試験はネイティブで回すので
+/// 試験でも見る
+pub(super) fn phone(ctx: &egui::Context) -> bool {
+    cfg!(any(target_arch = "wasm32", test)) && ctx.content_rect().width() < PHONE_W
+}
+
+/// 今の窓の段
+pub(super) fn tier(ctx: &egui::Context) -> Tier {
+    Tier::of(ctx.content_rect().width())
+}
+
+/// 1 区画ずつの段の下のタブ（区画の名前）。押した区画を返す
+pub(super) fn area_tabs(
+    ui: &mut Ui,
+    frame: &Frame,
+    st: &mut AreasUi,
+    space: Space,
+) -> Option<Area> {
+    let mut to = None;
+    st.tabs.clear();
+    let style = ui.ctx().global_style();
+    let r = egui::Panel::bottom("area-tabs")
+        .frame(
+            egui::Frame::side_top_panel(&style).inner_margin(egui::Margin {
+                left: 4,
+                right: 4,
+                top: 3,
+                bottom: 3,
+            }),
+        )
+        .show(ui, |ui| {
+            // 携帯の幅でも区画の名前が切れないように、間と余白を詰める
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding.x = 2.0;
+            ui.columns(Area::ALL.len(), |cols| {
+                for (ui, a) in cols.iter_mut().zip(Area::ALL) {
+                    let name = space_ui::head_name(a, space);
+                    let on = match st.drawer {
+                        Some(d) => d == a,
+                        None => st.placed.as_ref().is_some_and(|p| p.center == Some(a)),
+                    };
+                    let mut text = name.to_string();
+                    if st.marks.contains(&a) {
+                        text = format!("● {text}");
+                    }
+                    if frame.is_away(a) {
+                        text = format!("{text} {TO_WINDOW}");
+                    }
+                    let size = egui::vec2(ui.available_width(), 40.0);
+                    let b = egui::Button::selectable(on, text).truncate().min_size(size);
+                    let mid = egui::Layout::top_down_justified(egui::Align::Center);
+                    let r = ui.with_layout(mid, |ui| ui.add(b)).inner;
+                    let r = r
+                        .accessible_name(trf("Show {}", &[&name]))
+                        .on_hover_text(trf("Show {}", &[&name]));
+                    st.tabs.push((a, r.rect));
+                    if r.clicked() {
+                        to = Some(a);
+                    }
+                }
+            });
+        });
+    st.bar = Some(r.response.rect);
+    to
+}
+
+/// 見せ方の名前（切り替えの印とメニュー）
+pub(super) fn view_name(v: View) -> &'static str {
+    match v {
+        View::Figure => tr("Layout only"),
+        View::Both => tr("Layout and results"),
+        View::Results => tr("Results only"),
+    }
+}
+
+/// 中くらいの幅の見出しに出す、図・半分ずつ・結果の切り替え（字のフォントに依らないよう、形を線で描く）。右から並べる
+pub(super) fn view_switch(ui: &mut Ui, frame: &mut Frame) {
+    let now = frame.mid_view();
+    for v in View::ALL.into_iter().rev() {
+        let on = v == now;
+        let name = view_name(v);
+        let b = ui
+            .add(
+                egui::Button::selectable(on, "")
+                    .min_size(egui::vec2(22.0, 16.0))
+                    .corner_radius(2.0),
+            )
+            .accessible_name(name)
+            .on_hover_text(format!("{name} (F8)"));
+        let color = ui.style().interact_selectable(&b, on).text_color();
+        let r = egui::Rect::from_center_size(b.rect.center(), egui::vec2(12.0, 9.0));
+        let (left, right) = r.split_left_right_at_fraction(0.5);
+        let line = egui::Stroke::new(1.0_f32, color);
+        let p = ui.painter();
+        // 図だけは枠、半分ずつは右半分、結果だけは全部を塗る
+        match v {
+            View::Figure => {}
+            View::Both => {
+                p.rect_filled(right, 0.0, color);
+                p.vline(left.right(), r.y_range(), line);
+            }
+            View::Results => {
+                p.rect_filled(r, 1.0, color);
+            }
+        }
+        p.rect_stroke(r, 1.0, line, egui::StrokeKind::Inside);
+        if b.clicked() {
+            frame.set_view(v);
         }
     }
-    n
-}
-
-/// 前のフレームをパネル 1 枚ずつで描いたか（試験用の口 test_state が見る）
-pub(super) static LAST_NARROW: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// 前のフレームの下のタブ（名前と場所、pt）。試験用の口 test_state が見る（Web 版の確かめがタップする所）
-pub(super) static TAB_RECTS: std::sync::Mutex<Vec<(String, [f32; 4])>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// 出すパネル: 最後に触った区画（無ければ図）で選んでいるパネル。その区画が空なら最初のパネル
-pub(super) fn shown_id(areas: &Areas, last: Option<layout::Area>) -> Option<u64> {
-    areas
-        .shown(last.unwrap_or(layout::Area::Figure))
-        .or_else(|| areas.tabs().next())
-        .map(|p| p.id)
-}
-
-/// 下のタブ（パネルの名前と「＋」）を描き、残りに選んでいるパネルを描く。選び直したパネルの番号を返す
-/// （ドックで選ぶのは呼ぶ側。viewer が Core を借りているので）
-pub(super) fn show(
-    ui: &mut Ui,
-    areas: &mut Areas,
-    last: Option<layout::Area>,
-    viewer: &mut Viewer<'_>,
-) -> Option<u64> {
-    let tabs: Vec<(u64, String)> = areas.tabs().map(|p| (p.id, p.title())).collect();
-    let shown = shown_id(areas, last);
-    LAST_NARROW.store(true, std::sync::atomic::Ordering::Relaxed);
-    let mut pick = None;
-    let mut rects = Vec::new();
-    egui::Panel::bottom("narrow-tabs")
-        .frame(
-            egui::Frame::side_top_panel(&ui.ctx().global_style())
-                .inner_margin(egui::Margin::symmetric(6, 4)),
-        )
-        .show(ui, |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("narrow-tabs-scroll")
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for (id, title) in &tabs {
-                            let on = shown == Some(*id);
-                            let r = ui.add(
-                                egui::Button::selectable(on, title.as_str())
-                                    .min_size(egui::vec2(56.0, 36.0)),
-                            );
-                            if on
-                                && ui
-                                    .ctx()
-                                    .data(|d| d.get_temp::<u64>(scrolled_id()) != Some(*id))
-                            {
-                                // 選んだタブが帯の外なら見える所まで送る（選び直したときだけ）
-                                r.scroll_to_me(None);
-                                ui.ctx().data_mut(|d| d.insert_temp(scrolled_id(), *id));
-                            }
-                            let b = r.rect;
-                            rects.push((title.clone(), [b.min.x, b.min.y, b.max.x, b.max.y]));
-                            if r.clicked() && !on {
-                                pick = Some(*id);
-                            }
-                        }
-                        // パネルを足す（全部の種類。種類の区画に入る）
-                        let b = ui.add(egui::Button::new("＋").min_size(egui::vec2(40.0, 36.0)));
-                        let b = b.on_hover_text(tr("Add a panel"));
-                        egui::Popup::menu(&b).show(|ui| {
-                            if let Some(k) = menus::add_list(ui, None) {
-                                viewer.added.push((None, k));
-                            }
-                        });
-                    });
-                });
-        });
-    if let Ok(mut t) = TAB_RECTS.lock() {
-        *t = rects;
-    }
-    egui::CentralPanel::default()
-        .frame(
-            egui::Frame::central_panel(&ui.ctx().global_style())
-                .inner_margin(egui::Margin::same(8)),
-        )
-        .show(ui, |ui| {
-            let pane = areas.tabs_mut().find(|p| Some(p.id) == shown);
-            if let Some(pane) = pane {
-                ui.push_id(("pane", pane.id), |ui| viewer.ui(ui, pane));
-            } else {
-                ui.centered_and_justified(|ui| ui.weak(tr("No panel. Add one with ＋ below.")));
-            }
-        });
-    pick
-}
-
-fn scrolled_id() -> egui::Id {
-    egui::Id::unique("lensbench-narrow-scrolled")
 }
