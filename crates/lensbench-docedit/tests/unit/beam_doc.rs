@@ -185,4 +185,13 @@ fn put_finish_changes_one_finish() {
     assert!(finishes(&gone).unwrap().is_empty());
     assert!(s.resolve(&[], &Names::of(&gone)));
     assert_eq!(s.pick(), &Pick::None);
+    // 仕上げを書けない BS を望んだら、次に空いた所に
+    p.blocks.insert(
+        0,
+        serde_json::from_value(serde_json::json!({"type": "splitter", "id": "BS1"})).unwrap(),
+    );
+    let bs = FinishAt::Face("BS1".into(), 0);
+    assert!(put_finish(&p, None, Some(of(&bs))).is_err());
+    let m1 = FinishAt::Face("M1".into(), 0);
+    assert_eq!(free_finish(&p, Some(bs)), Some(m1));
 }

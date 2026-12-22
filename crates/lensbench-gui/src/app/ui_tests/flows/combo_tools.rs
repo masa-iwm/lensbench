@@ -108,6 +108,22 @@ fn flow_combo_finishes() {
     assert_eq!(fin(&d).len(), 2, "[finishes] undo");
 }
 
+/// インポートの 6 枚目の面を選んで足すと、その面に付く（要素の最初の面でなく）
+#[test]
+fn flow_finish_on_picked_face() {
+    use lensbench_docedit::selection::{Face, FinishAt, Pick};
+    let mut d = Drive::new("finish face", open("examples/projects/P7_zmx_groups.json"));
+    let face = Face {
+        elem: Some("A0".into()),
+        k: 5,
+    };
+    d.h.state_mut().c.d.p.sel.set_face(Some(face));
+    d.settle();
+    d.add_thing("Surface finish");
+    let at = d.app().c.d.p.sel.pick().clone();
+    assert_eq!(at, Pick::Finish(FinishAt::Face("A0".into(), 5)));
+}
+
 impl Drive {
     /// 「状態」の表を開いて状態を足す
     pub(super) fn add_state(&mut self) {

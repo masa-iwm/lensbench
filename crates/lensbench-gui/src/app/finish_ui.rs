@@ -116,13 +116,12 @@ impl Core {
         let p = self.d.doc.truth_ref();
         let sel = &self.d.p.sel;
         let on_elem = |id: &str, k: usize| {
-            // 鏡などの要素は面の並びに座標ブレークが混ざるので、面の番号は玉のときだけ使う
-            let lens = lens_ids(p).iter().any(|x| x == id);
-            let any = lens || elem_ids(p).iter().any(|x| x == id);
-            any.then(|| FinishAt::Face(id.to_string(), if lens { k } else { 0 }))
+            let known = elem_ids(p).iter().any(|x| x == id);
+            known.then(|| FinishAt::Face(id.to_string(), k))
         };
         let mech = sel.shown_mech().map(|m| FinishAt::Mech(m.to_string()));
-        let face = (sel.shown_face()).and_then(|f| on_elem(f.elem.as_deref()?, f.k));
+        let face =
+            (sel.shown_face()).and_then(|f| on_elem(f.elem.as_deref()?, self.picked_face()?));
         let elem = sel.elem().and_then(|id| on_elem(id, 0));
         let Some(at) = free_finish(p, mech.or(face).or(elem)) else {
             return self.info(tr("There is no surface or part left to put a finish on"));
@@ -133,6 +132,22 @@ impl Core {
                 self.msgs.push(Msg::Pick(Pick::Finish(at)));
             }
             Err(e) => self.fail(e),
+        }
+    }
+
+    /// 選んでいる面の、要素の面の番号（座標ブレークを除く。光束が中で折り返す要素では折り返す前の面の番号）
+    fn picked_face(&self) -> Option<usize> {
+        let sel = &self.d.p.sel;
+        let sys = &self.d.sys;
+        let view = self.d.doc.view();
+        let ids = view.span_ids();
+        let spans = lens_data::elem_spans(&ids, &sys.elem_blocks, view.lead_stop, &sys.ld_rows);
+        let j = sel.face_row(&view.ids(), &spans)?;
+        let id = sel.face()?.elem.as_ref()?;
+        let turned = (sys.elem_turned.iter()).find(|(n, _)| n == id);
+        match turned.and_then(|(_, v)| v.iter().find(|x| x[0] == j)) {
+            Some(x) => Some(x[1]),
+            None => self.combo_face(&spans, j).map(|(_, i)| i),
         }
     }
 

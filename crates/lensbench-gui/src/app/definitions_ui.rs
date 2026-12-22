@@ -59,17 +59,8 @@ impl Core {
             return self.system_empty_ui(ui);
         }
         let p = self.d.doc.truth_ref();
-        let sel = &mut self.d.p.def_sel;
-        // 消えた・名前の変わったコーティングは、最初の物に
-        if matches!(sel, DefSel::Coat(n) if !p.coatings.contains_key(n)) {
-            *sel = DefSel::First;
-        }
-        if *sel == DefSel::First {
-            if let Some(n) = p.coatings.keys().next() {
-                *sel = DefSel::Coat(n.clone());
-            }
-        }
-        let was = sel.clone();
+        let was = shown(&self.d.p.def_sel, p);
+        let sel = &mut was.clone();
         let tables = &mut self.d.p.sys_tables;
         let mut op = None;
         let full = ui.available_rect_before_wrap();
@@ -99,6 +90,11 @@ impl Core {
             tables.want = true;
             tables.list = None;
         }
+        // 出している物から選び直したときだけ書く。文書にまだ無い名前の選びは残す（別のウィンドウでは、足した・名前を
+        // 変えた文書が届くのが後になる）
+        if *sel != was {
+            self.d.p.def_sel = sel.clone();
+        }
         if let Some(op) = op {
             if let Err(e) = self.apply_doc_ops(&[op]) {
                 self.fail(e);
@@ -115,6 +111,17 @@ impl Core {
                 serde_json::json!({ "cmd": "coatings", "table_rows": true }),
             );
         }
+    }
+}
+
+/// 選び sel で出す物: 文書 p に無いコーティングなら最初の物
+fn shown(sel: &DefSel, p: &Project) -> DefSel {
+    match sel {
+        DefSel::Coat(n) if p.coatings.contains_key(n) => sel.clone(),
+        DefSel::First | DefSel::Coat(_) => {
+            (p.coatings.keys().next()).map_or(DefSel::First, |n| DefSel::Coat(n.clone()))
+        }
+        _ => sel.clone(),
     }
 }
 
@@ -221,5 +228,28 @@ fn detail(
             crate::sysset::glass_tpl::ui(ui, &mut g);
             (g != p.glass_template).then(|| set("glass_template", g))?
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 文書に無いコーティングの選びは最初の物を出し、選びそのものは変えない（文書が届けばその物に）
+    #[test]
+    fn missing_coating_shows_first() {
+        let mut p = Project::from_json(
+            r#"{"name": "t", "wavelengths": [{"um": 0.55}], "blocks": [],
+                "aperture": {"type": "epd", "value": 1.0}}"#,
+        )
+        .unwrap();
+        let sel = DefSel::Coat("B".into());
+        assert!(shown(&sel, &p) == DefSel::First);
+        let add = |p: &mut Project| coat_defs::add(&mut p.coatings);
+        let a = add(&mut p);
+        assert!(shown(&sel, &p) == DefSel::Coat(a.clone()));
+        let b = add(&mut p);
+        assert!(shown(&DefSel::Coat(b.clone()), &p) == DefSel::Coat(b));
+        assert!(shown(&DefSel::Tables, &p) == DefSel::Tables);
     }
 }

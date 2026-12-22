@@ -199,7 +199,8 @@ pub fn finish_ops(p: &Project, v: &[FinishSpec]) -> Result<(Vec<DocOp>, Vec<Fini
     Ok((ops, finishes(&q)?))
 }
 
-/// 仕上げを 1 つ付けられる空いた所: まず prefer、無ければ機構部品・要素の最初の面・玉の縁の順
+/// 仕上げを 1 つ付けられる空いた所: まず prefer、無ければ機構部品・要素の最初の面・玉の縁の順。BS など仕上げを
+/// 書けない所は飛ばす
 pub fn free_finish(p: &Project, prefer: Option<FinishAt>) -> Option<FinishAt> {
     let list = finishes(p).ok()?;
     let taken: Vec<FinishAt> = list.iter().filter_map(FinishAt::of).collect();
@@ -213,7 +214,17 @@ pub fn free_finish(p: &Project, prefer: Option<FinishAt>) -> Option<FinishAt> {
     (prefer.into_iter().chain(edge).chain(mechs))
         .chain(faces)
         .chain(edges)
-        .find(|x| !taken.contains(x))
+        .find(|x| !taken.contains(x) && takes_finish(p, x))
+}
+
+/// 所 at に仕上げを書けるか（at はまだ空いている所）
+fn takes_finish(p: &Project, at: &FinishAt) -> bool {
+    let mut f = FinishSpec {
+        scatter: Some(lensbench_core::scatter::Scatter::lambert(0.01)),
+        ..Default::default()
+    };
+    at.put(&mut f);
+    put_finish(p, None, Some(f)).is_ok()
 }
 
 /// 所 at の仕上げを to にする操作（at が None なら足す、to が None なら消す）。対象に別の仕上げがある・書けない所なら
