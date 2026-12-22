@@ -465,7 +465,7 @@ fn flow_surface_density() {
     lensbench_core::vfs::write(&f, v.to_string()).unwrap();
     let mut a = open(P6);
     a.open = Some(f);
-    let mut d = Drive::new("surface density", a);
+    let mut d = Drive::quiet("surface density", a);
     let density = |d: &Drive| {
         // 自前のレンズの面の値は要素の面の上書き（surface_edits）に入る
         let t = serde_json::to_value(&d.app().c.d.doc.truth_ref().blocks).unwrap();

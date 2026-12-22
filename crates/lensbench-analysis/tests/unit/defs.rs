@@ -1273,6 +1273,29 @@ fn spot_points_follow_rings() {
     }
 }
 
+/// 主光線が像面に届かない視野の点は重心から測り、重心も決まらなければ点を出さない（NaN の点を作らない）
+#[test]
+fn spot_points_without_a_chief_ray() {
+    use lensbench_analysis::analysis::{spot, spot_points};
+    use lensbench_core::{FieldSel, Waves};
+    let s = a0();
+    let mut sp = spot(&s, FieldSel::Index(0), Waves::all_or(None), 3).unwrap();
+    // 光線が最初の面を外れる視野
+    let far = FieldSel::Norm(0.0, 4.4);
+    let c = s
+        .try_trace(far, &[0.0], &[0.0], Some(s.primary), None, false)
+        .unwrap();
+    assert!(!c.traced(0));
+    let p = spot_points(&s, far, &sp, &[0]).unwrap();
+    let i = sp.wave.iter().position(|&w| w == 0).unwrap();
+    assert_eq!(
+        p[0].1[0],
+        [sp.x[i] - sp.centroid.0, sp.y[i] - sp.centroid.1]
+    );
+    sp.centroid = (f64::NAN, f64::NAN);
+    assert!(spot_points(&s, far, &sp, &[0]).unwrap()[0].1.is_empty());
+}
+
 /// 瞳の格子が自動のとき、結果の表の判定は最小の格子で見積もり、計算は表の分を引いた予算で格子を選ぶ（予算が小さくても
 /// 既定の psf が通る）
 #[test]

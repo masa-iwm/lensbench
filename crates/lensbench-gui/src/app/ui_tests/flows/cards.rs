@@ -121,6 +121,40 @@ fn flow_board_card_settings() {
     assert!(!d.shown("Rings"));
 }
 
+/// スポットの図のまま「写す」→ CSV: 視野ごとの値だけが入り、図のために足した点は入らない
+#[test]
+fn flow_board_copy_spot_values() {
+    let mut d = Drive::new("copy spot values", open(A0));
+    let spot = d.card_id("spot");
+    let v = d.app().c.d.results[&spot].value.clone().unwrap();
+    assert!(v["spot"][0]["points"].is_array(), "the figure has points");
+    d.press_near("Copy ▼", "Spot");
+    let at = d.rects(&named("CSV", None))[0].center();
+    d.h.hover_at(at);
+    d.h.run_steps(1);
+    // 写した文字は押したフレームの出力にだけある
+    let mut copied = None;
+    for pressed in [true, false] {
+        d.h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+        d.h.step();
+        let out = &d.h.output().platform_output.commands;
+        copied = copied.or_else(|| {
+            out.iter().find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+        });
+    }
+    let t = copied.expect("nothing copied");
+    assert!(t.contains("rms_centroid"), "{t}");
+    assert!(!t.contains("points"), "{t}");
+}
+
 /// 2 つの文書を開いて、ボードの「比べる相手」を選ぶ → どのカードも相手の文書でも計算する → 「なし」で外れる
 #[test]
 fn flow_board_compare() {

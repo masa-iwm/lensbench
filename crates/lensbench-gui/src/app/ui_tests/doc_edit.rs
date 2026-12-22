@@ -1196,7 +1196,8 @@ fn bs_and_join_drafts_go_through_document_ops() {
     use lensbench_docedit::elem::join::{at_values, clear_at};
     let _g = serial();
     let r = root();
-    let mut h = harness(Args {
+    // P20 は平行光で MTF が誤りになる。解析の誤りが、見たい文書の操作の結果に混ざらないように閉じる
+    let mut h = harness_quiet(Args {
         open: Some(r.join("examples/projects/P20_mach_zehnder.json")),
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()

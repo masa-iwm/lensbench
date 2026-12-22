@@ -191,7 +191,8 @@ pub(crate) fn spot_of_with(
 }
 
 /// スポットダイアグラムの点: スポット sp（[`spot`]）の光線の点、つまり値（RMS・GEO）を求めた光線そのものを、波長 waves
-/// （0 始まり）ごとに分け、主波長の主光線の点から測る（主光線が像面に届かなければ sp の重心から）
+/// （0 始まり）ごとに分け、主波長の主光線の点から測る（主光線が像面に届かなければ sp の重心から。
+/// 重心も決まらなければ点は無し）
 pub fn spot_points(
     s: &System,
     field: FieldSel,
@@ -204,11 +205,12 @@ pub fn spot_points(
     } else {
         sp.centroid
     };
+    let known = cx.is_finite() && cy.is_finite();
     Ok(waves
         .iter()
         .map(|&w| {
             let pts = (0..sp.x.len())
-                .filter(|&i| sp.wave[i] == w)
+                .filter(|&i| known && sp.wave[i] == w)
                 .map(|i| [sp.x[i] - cx, sp.y[i] - cy])
                 .collect();
             (w, pts)

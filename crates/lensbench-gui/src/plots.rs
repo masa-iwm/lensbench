@@ -302,7 +302,7 @@ pub(crate) fn spot(
                             &bp, at, al, s as f64, len, label, weak,
                         );
                     }
-                    // 指した所の座標（重心から µm）
+                    // 指した所の座標（重心から、図の単位）
                     if let Some(p) = resp.hover_pos() {
                         let d = cl.at(de::v(p));
                         resp.clone().on_hover_text_at_pointer(format!(

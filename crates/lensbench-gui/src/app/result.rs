@@ -209,6 +209,11 @@ impl Core {
             }))
         });
         let shown: &Value = merged.as_deref().unwrap_or(v);
+        // 図のために足したスポットの点は、写し・保存に入れない（設定で点を頼んだときは入れる）
+        let asked = cfg.args.get("points").is_some_and(|p| p == "true");
+        let bare = (r.cmd == "spot" && cfg.view == View::Figure && !asked)
+            .then(|| figures::memo(ui, ("spot-bare", id, cgen), r.gen, || without_points(shown)));
+        let shown: &Value = bare.as_deref().unwrap_or(shown);
         // 狭いパネルでは折り返す
         let mut busy = false;
         ui.horizontal_wrapped(|ui| {
@@ -390,10 +395,16 @@ impl Core {
 
 /// スポットの結果の値だけ（図が出す点と注意を除く）
 fn spot_values(v: &Value) -> Value {
-    let mut v = v.clone();
+    let mut v = without_points(v);
     if let Some(o) = v.as_object_mut() {
         o.remove("warnings");
     }
+    v
+}
+
+/// スポットの結果から点を除いたもの
+fn without_points(v: &Value) -> Value {
+    let mut v = v.clone();
     for r in v["spot"].as_array_mut().into_iter().flatten() {
         if let Some(o) = r.as_object_mut() {
             o.remove("points");
