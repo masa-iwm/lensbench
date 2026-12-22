@@ -438,11 +438,11 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     let cat = ex.join("lenses/LBP/parts.json").display().to_string();
     let mut b = Browser::default();
     let mut sl = lens("LB", "SL-254-50", 50.0);
-    sl.source = Some(cat.clone());
+    sl.source = Some(cat.clone().into());
     let cp = LensRow {
         vendor: "LB".into(),
         part: "CP-30".into(),
-        source: Some(cat.clone()),
+        source: Some(cat.clone().into()),
         kind: RowKind::Mech,
         ..Default::default()
     };
@@ -534,7 +534,7 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
             .unwrap();
     let row = |hold: f64, src: Option<&str>| LensRow {
         part: "T-X".into(),
-        source: src.map(str::to_string),
+        source: src.map(Into::into),
         kind: RowKind::Mech,
         raw: json!({ "mech": { "holds": { "diameter": hold } } }),
         ..Default::default()

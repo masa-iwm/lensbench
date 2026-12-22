@@ -48,7 +48,6 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_cad::detail::gunzip", "Web 版の置き場"),
     // lensbench_catalog
     ("lensbench_catalog::step::StepSize", "型"),
-    ("lensbench_catalog::spec::CatalogRow", "型"),
     // 絞り込み（serve の catalog_search の specs・fits と同じ判定を、読んだ一覧の上で）
     ("lensbench_catalog::spec::fits_row", "決まり"),
     ("lensbench_catalog::spec::fits_range", "決まり"),

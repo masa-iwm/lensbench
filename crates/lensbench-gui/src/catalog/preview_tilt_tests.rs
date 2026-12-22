@@ -17,7 +17,7 @@ fn tilted_mirror_preview_stop_before_mirror() {
         diameter: 25.4,
         thickness: 6.35,
         mirror: Some((f64::INFINITY, 0.0)),
-        source: Some(cat.display().to_string()),
+        source: Some(cat.display().to_string().into()),
         ..Default::default()
     };
     let p = preview_project(&r);
@@ -56,8 +56,8 @@ fn knife_edge_item_places_off_the_edge() {
         diameter: 10.0,
         thickness: 10.0,
         kind: RowKind::Prism,
-        source: Some(cat.display().to_string()),
-        raw: json!({"prism": {"kind": "knife_edge", "size": 10.0}, "coat": "保護アルミ"}),
+        source: Some(cat.display().to_string().into()),
+        rest: json!({"prism": {"kind": "knife_edge", "size": 10.0}}).into(),
         coat: "保護アルミ".into(),
         ..Default::default()
     };
@@ -129,7 +129,7 @@ fn catalog_rows_start_with_their_kind_air() {
     assert_eq!(pick_from(&mirror).1, 20.0);
     let bs = LensRow {
         kind: RowKind::Splitter,
-        splitter: Some(json!({ "type": "splitter", "form": "cube", "semi": 12.7 })),
+        rest: json!({ "splitter": { "type": "splitter", "form": "cube", "semi": 12.7 } }).into(),
         ..lens
     };
     assert_eq!(pick_from(&bs).1, 10.0);
@@ -146,15 +146,16 @@ fn plate_splitter_preview_stop_before_plate() {
     let r = LensRow {
         vendor: "LB".into(),
         part: "BSP-254".into(),
-        source: Some(cat.display().to_string()),
+        source: Some(cat.display().to_string().into()),
         kind: RowKind::Splitter,
         efl: f64::NAN,
         diameter: 25.4,
         thickness: 1.0,
-        splitter: Some(json!({
+        rest: json!({ "splitter": {
             "type": "splitter", "id": "BS", "form": "plate", "thickness": 1.0,
             "semi": 12.7, "glass": "N-BK7", "ratio": 0.5
-        })),
+        } })
+        .into(),
         ..Default::default()
     };
     let p = preview_project(&r);

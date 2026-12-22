@@ -33,6 +33,8 @@ pub(crate) struct Response {
     pub id: u32,
     pub results: Vec<Result<(Value, Arrays), CallErr>>,
     pub ms: f64,
+    /// 計算の側が始まったときに、同梱の束を取りに行った時間と、展開して置き場に入れた時間 [ms]（束が無ければ 0）
+    pub boot: [f64; 2],
     pub files: Files,
 }
 
@@ -175,6 +177,9 @@ impl Response {
         let mut w = W::default();
         w.u32(self.id as usize);
         w.f64(self.ms);
+        for x in self.boot {
+            w.f64(x);
+        }
         w.u32(self.results.len());
         for x in &self.results {
             match x {
@@ -205,6 +210,7 @@ impl Response {
         let mut r = R(b);
         let id = r.u32()? as u32;
         let ms = r.f64()?;
+        let boot = [r.f64()?, r.f64()?];
         let n = r.u32()?;
         let mut results = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
@@ -233,6 +239,7 @@ impl Response {
             id,
             results,
             ms,
+            boot,
             files,
         })
     }
@@ -290,6 +297,7 @@ mod tests {
                 Err(CallErr::coded("no file", "file.not_found")),
             ],
             ms: 12.5,
+            boot: [30.0, 4.5],
             files: vec![("/downloads/a.zmx".into(), Some(vec![0, 255]))],
         };
         assert_eq!(Response::decode(&a.encode()).unwrap(), a);

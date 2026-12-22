@@ -20,6 +20,8 @@ thread_local! {
     pub static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
     /// 見張りから受け取った進み具合（{"doc", "optimize", "tolerance", "swap", "analysis"}）
     static PROGRESS: RefCell<Value> = const { RefCell::new(Value::Null) };
+    /// カタログの一覧（`lenses`）の最後の返事にかかった時間（[`super::list_ms`]）
+    pub static LIST_MS: RefCell<Value> = const { RefCell::new(Value::Null) };
     /// 回している要求の番号（0 は無し）と文書
     static RUNNING: std::cell::Cell<(u32, u64)> = const { std::cell::Cell::new((0, 0)) };
     /// 閉じた文書（種類の番号と文書）。落とすときに分け合う中身を借りずに積み、次の pump で列を外して
@@ -425,7 +427,10 @@ impl Shared {
     }
 
     fn receive(&mut self, msg: Result<Vec<u8>, String>) {
+        let bytes = msg.as_ref().map_or(0, Vec::len);
+        let t0 = web_time::Instant::now();
         let resp = msg.and_then(|b| Response::decode(&b));
+        let decode = t0.elapsed().as_secs_f64() * 1e3;
         // 待っている要求の返事でないもの（エラーで先に片づけた要求の遅れた返事など）は捨てる
         if let Ok(r) = &resp {
             if r.id != 0 && (self.inflight.is_none() || r.id != self.inflight_id) {
@@ -466,6 +471,13 @@ impl Shared {
                     .posted
                     .take()
                     .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3);
+                if j.tag == Tag::Lenses {
+                    let v = serde_json::json!({
+                        "fetch": r.boot[0], "unpack": r.boot[1], "worker": r.ms,
+                        "trip": trip, "decode": decode, "bytes": bytes,
+                    });
+                    LIST_MS.with(|m| *m.borrow_mut() = v);
+                }
                 Done {
                     tag: j.tag,
                     replies,

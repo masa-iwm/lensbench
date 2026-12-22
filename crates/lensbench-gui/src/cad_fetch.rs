@@ -135,8 +135,8 @@ type Fetched = std::sync::Arc<std::sync::Mutex<Vec<((String, String), Result<boo
 /// 行の品のカタログのファイルと名前（lensbench 形式のカタログの品だけ）
 fn key_of(r: &LensRow) -> Option<(String, String)> {
     Some((
-        r.raw["source"]["catalog"].as_str()?.to_string(),
-        r.raw["source"]["item"].as_str()?.to_string(),
+        r.rest["source"]["catalog"].as_str()?.to_string(),
+        r.rest["source"]["item"].as_str()?.to_string(),
     ))
 }
 
@@ -212,8 +212,8 @@ impl CadFetcher {
 
     /// 品の CAD の欄: STEP を取るボタン・結果と、図面（PDF）のリンク。CAD の URL の無い品は何も出さない
     pub(crate) fn ui(&mut self, ui: &mut Ui, r: &LensRow) {
-        let step = r.raw["cad"]["step"].as_str().unwrap_or("").to_string();
-        let pdf = r.raw["cad"]["pdf"].as_str().unwrap_or("").to_string();
+        let step = r.rest["cad"]["step"].as_str().unwrap_or("").to_string();
+        let pdf = r.rest["cad"]["pdf"].as_str().unwrap_or("").to_string();
         // STEP の URL の無い機構部品も、共有の置き場があれば置き場から取れる
         #[cfg(not(target_arch = "wasm32"))]
         let from_store =
@@ -321,11 +321,11 @@ impl CadFetcher {
                         ))
                         .color(ui.visuals().warn_fg_color),
                     );
-                    if !r.url.is_empty() {
+                    if !r.url().is_empty() {
                         ui.add(
                             egui::Hyperlink::from_label_and_url(
                                 tr("Open the product page"),
-                                r.url.as_str(),
+                                r.url(),
                             )
                             .open_in_new_tab(true),
                         );

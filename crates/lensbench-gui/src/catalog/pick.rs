@@ -22,7 +22,7 @@ pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
             part: r.part.clone(),
         })
     };
-    if r.kind == RowKind::Splitter && r.splitter.is_some() {
+    if r.kind == RowKind::Splitter && r.splitter().is_some() {
         let p = Block::catalog_splitter(src());
         let air = p.kind().new_air();
         return (p, air, false);
@@ -32,7 +32,7 @@ pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
         let src = match &r.source {
             Some(f) if !f.is_empty() && !registered(&r.vendor, &r.part, f) => {
                 PartSource::User(lensbench_project::UserRef {
-                    path: f.clone(),
+                    path: f.to_string(),
                     item: r.part.clone(),
                 })
             }

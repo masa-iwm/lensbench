@@ -112,7 +112,7 @@ fn spawn(r: &LensRow, hidden: bool) -> Result<crate::webview::Child, String> {
                 .replace(|c: char| !c.is_alphanumeric() && c != '-', "_"),
         );
     let title = format!("{} {} — lensbench", r.vendor, r.part);
-    crate::webview::Child::spawn(&r.url, &title, &dl, hidden)
+    crate::webview::Child::spawn(r.url(), &title, &dl, hidden)
 }
 
 /// 裏の読み取りのタイミング [秒]: 行に止まってから開くまで（dwell）、同じサイトで前に開いてから次を開くまで（gap）、
@@ -316,7 +316,7 @@ fn fill_params(
         None => (None, false),
     };
     Some(FillReq {
-        catalog: r.source.clone()?,
+        catalog: r.source.as_deref()?.to_string(),
         item: r.part.clone(),
         out: out.display().to_string(),
         from: from.to_string(),
@@ -378,7 +378,7 @@ impl AutoFill {
     /// 毎フレーム: 選んでいる行（未完の品なら）を見て、開く・読む・保存する
     pub(crate) fn tick(&mut self, ctx: &egui::Context, sel: Option<&LensRow>) -> Option<AutoOut> {
         let now = web_time::Instant::now();
-        let row = sel.filter(|r| r.is_incomplete() && !r.url.is_empty() && r.source.is_some());
+        let row = sel.filter(|r| r.is_incomplete() && !r.url().is_empty() && r.source.is_some());
         let key = row.map(|r| format!("{}\t{}", r.vendor, r.part));
         if key.as_deref() != self.sel.as_ref().map(|(k, _)| k.as_str()) {
             self.sel = key.map(|k| (k, now));
@@ -401,7 +401,7 @@ impl AutoFill {
             let (site, tm) = self
                 .timings
                 .get_or_insert_with(|| timings().0)
-                .for_url(&r.url);
+                .for_url(r.url());
             let ready = (t0 + secs(tm.dwell_s)).max(
                 self.last_open
                     .get(&site)
@@ -597,7 +597,7 @@ impl FillWin {
     /// 品ページを開く（Windows はアプリ内のブラウザ、開けなければ既定のブラウザ）
     fn open_page(&mut self, ctx: &egui::Context) {
         let Some(r) = &self.row else { return };
-        if r.url.is_empty() {
+        if r.url().is_empty() {
             return;
         }
         self.opened = true;
@@ -619,7 +619,7 @@ impl FillWin {
                 }
             }
         }
-        ctx.open_url(egui::OpenUrl::new_tab(&r.url));
+        ctx.open_url(egui::OpenUrl::new_tab(r.url()));
     }
 
     /// ページの文字を読んで、空の欄に入れる
@@ -856,7 +856,7 @@ impl FillWin {
 
     fn body(&mut self, ui: &mut Ui, r: &LensRow) -> Option<FillReq> {
         let warn = ui.visuals().warn_fg_color;
-        if let Some(t) = r.raw["title"].as_str() {
+        if let Some(t) = r.rest["title"].as_str() {
             ui.label(t);
         }
         ui.colored_label(
@@ -866,13 +866,13 @@ impl FillWin {
                 &[&r.missing_text()],
             ),
         );
-        if let Some(n) = r.raw["notes"].as_array() {
+        if let Some(n) = r.rest["notes"].as_array() {
             for x in n.iter().filter_map(Value::as_str) {
                 ui.weak(lensbench_core::i18n::tr(x));
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if !r.url.is_empty() {
+            if !r.url().is_empty() {
                 if ui.button(tr("🌐 Reopen the product page")).clicked() {
                     #[cfg(all(windows, feature = "webview"))]
                     {
@@ -881,11 +881,8 @@ impl FillWin {
                     self.open_page(ui.ctx());
                 }
                 ui.add(
-                    egui::Hyperlink::from_label_and_url(
-                        tr("Open in the default browser"),
-                        r.url.as_str(),
-                    )
-                    .open_in_new_tab(true),
+                    egui::Hyperlink::from_label_and_url(tr("Open in the default browser"), r.url())
+                        .open_in_new_tab(true),
                 );
             }
         });
@@ -1099,9 +1096,7 @@ mod tests {
             "vendor": "V", "part": "F-1", "incomplete": true, "missing": missing,
             "url": "", "specs": { "diameter": 25 }, "source": { "catalog": "/x/V.json", "item": "F-1" },
         });
-        let mut r = crate::catalog::parse_lenses(&json!({ "lenses": [raw] })).remove(0);
-        r.url.clear();
-        r
+        crate::catalog::parse_full(&json!({ "lenses": [raw] })).remove(0)
     }
 
     #[test]
@@ -1225,7 +1220,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut a = AutoFill::default();
         let mut r = row(&["thickness"]);
-        r.url = "https://example.com/p/1".into();
+        r.rest = json!({ "url": "https://example.com/p/1" }).into();
         assert!(a.tick(&ctx, Some(&r)).is_none());
         assert!(a.tried.is_empty());
     }

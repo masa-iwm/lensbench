@@ -40,7 +40,8 @@ pub struct Extra {
     pub lens_dirs: Vec<String>,
     /// 前もって作ったカタログの一覧（置き場のパス、`.json` か `.json.gz`。束に入れておく）。既定のフォルダの並び
     /// （見本の LB・LBP と lens_dirs、ガラスは見本と glass_dirs）で一覧を頼まれたら、読む代わりにこれを返す
-    /// （`lensbench_engine::set_prepared_lens_list`）。ビルドのときに `lensbench catalog-search --json` で作る
+    /// （`lensbench_engine::set_prepared_lens_list`。後ろにフォルダを足した並びなら、その分だけを読む）。ビルドのときに
+    /// `lensbench catalog-search --json` で作る（`lensbench_engine::split_rows` で分けておくと、さらに速い）
     pub lens_index: Option<&'static str>,
     /// 品の STEP の共有の置き場の URL（例 `/cad`。同じサイトの口なら Access のログインがそのまま効く）。
     /// あれば、カタログの詳細から品の STEP を取り、3D・書き出しで機構部品を詳しい形で描ける
@@ -185,25 +186,30 @@ mod web {
     }
 
     /// 同梱のファイル・足したファイルを置き場に入れる。packs はファイルの束も（計算の Web Worker だけ。画面は
-    /// カタログを読まないので要らない）
-    async fn insert_all(extra: &super::Extra, packs: bool) -> Result<(), JsValue> {
+    /// カタログを読まないので要らない）。束を取りに行った時間と、展開して入れた時間 [ms] を返す
+    async fn insert_all(extra: &super::Extra, packs: bool) -> Result<[f64; 2], JsValue> {
         let err = |e: std::io::Error| JsValue::from_str(&e.to_string());
         for (p, b) in FILES.iter().chain(extra.files.iter()) {
             lensbench_core::vfs::insert(p, b).map_err(err)?;
         }
+        let mut ms = [0.0; 2];
         if !packs {
-            return Ok(());
+            return Ok(ms);
         }
         for url in &extra.packs {
-            let b = super::ungzip(fetch_bytes(url).await?)
-                .map_err(|e| JsValue::from_str(&format!("{url}: {e}")))?;
+            let t0 = js_sys::Date::now();
+            let b = fetch_bytes(url).await?;
+            let t1 = js_sys::Date::now();
+            let b = super::ungzip(b).map_err(|e| JsValue::from_str(&format!("{url}: {e}")))?;
             for (p, d) in
                 super::unpack(&b).map_err(|e| JsValue::from_str(&format!("{url}: {e}")))?
             {
                 lensbench_core::vfs::insert(p, d).map_err(err)?;
             }
+            ms[0] += t1 - t0;
+            ms[1] += js_sys::Date::now() - t1;
         }
-        Ok(())
+        Ok(ms)
     }
 
     /// 起動時に開く見本
@@ -232,7 +238,8 @@ mod web {
     #[wasm_bindgen]
     pub async fn worker_init(kind: u8) -> Result<(), JsValue> {
         let extra = super::extra();
-        insert_all(&extra, true).await?;
+        let boot = insert_all(&extra, true).await?;
+        lensbench_gui::web_worker::set_boot(boot);
         default_dirs(&extra, true);
         lensbench_gui::web_worker::init(kind);
         Ok(())

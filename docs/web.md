@@ -260,6 +260,11 @@ AGF の名前と見つからないフォルダ）・品の STEP と簡易外形�
 足すファイルの束（`Extra::packs`、非公開版のメーカーのデータ）は 2 つの計算の Worker だけが読み、画面は読まない。
 画面と Worker の保管場所は、変わったファイルだけを要求・返事と一緒に渡し合う。
 
+カタログの一覧を出すまでの段ごとの時間は、試験用の口 `test_state()` の `lenses_ms` に出る（ブラウザのコンソールで
+`JSON.parse((await import("./lensbench_web.js")).test_state()).lenses_ms`）。単位は ms で、`load` の `fetch`・`unpack` が Worker の
+起動のときに束を取る・展開する時間、`worker` が一覧を作る時間、`trip` が頼んでから届くまで、`decode` が画面で返事を読む時間（`bytes` は
+その大きさ）、`rows` が画面の行にする時間。
+
 URL に `?st` を付けると 1 スレッドの版になる（比べるとき）。4 コアで P9 の MTF が 104 秒 → 31 秒（2026-11-09 の main、0.5.0 より前の測定）。
 Web では `with_threads(Some(n))` も大域のプールを使う（スレッドを足せない）。
 

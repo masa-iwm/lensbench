@@ -1028,7 +1028,7 @@ mod tests {
         let lens = LensRow {
             vendor: "LB".into(),
             part: "SL-254-50".into(),
-            source: Some(cat_s.clone()),
+            source: Some(cat_s.clone().into()),
             kind: RowKind::Lens,
             efl: 50.0,
             diameter: 25.4,
@@ -1049,7 +1049,7 @@ mod tests {
         );
         let tube = LensRow {
             part: "TUBE-25-50".into(),
-            source: Some(cat_s.clone()),
+            source: Some(cat_s.clone().into()),
             kind: RowKind::Mech,
             ..Default::default()
         };

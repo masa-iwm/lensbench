@@ -14,7 +14,7 @@ fn combo_loads_through_serve_api() {
     let call = |m: &str, p: Value| sv.call(m, &p, Some(1)).unwrap();
     let g = parse_glasses(&call("glasses", json!({ "glass_dirs": [glass] })));
     assert!(g.iter().any(|x| x.name == "N-BK7"));
-    let l = parse_lenses(&call(
+    let l = parse_full(&call(
         "lenses",
         json!({ "lens_catalogs": [lb], "glass_dirs": [glass] }),
     ));
@@ -84,7 +84,7 @@ fn json_catalog_parts_build() {
     let lbp = root.join("examples/lenses/LBP").display().to_string();
     let sv = lensbench_engine::Session::new();
     let call = |m: &str, p: Value| sv.call(m, &p, Some(1));
-    let l = parse_lenses(
+    let l = parse_full(
         &call(
             "lenses",
             json!({ "lens_catalogs": [lbp], "glass_dirs": [glass] }),
@@ -126,14 +126,14 @@ fn json_catalog_parts_build() {
     assert_eq!(parts(&q), ["PM-254"]);
     assert!(parse_spec_filters("efl>=x").is_err());
     let bs = row("BS-127");
-    assert_eq!(bs.url, "https://example.com/lb/bs-127");
+    assert_eq!(bs.url(), "https://example.com/lb/bs-127");
     assert_eq!(bs.category, "splitter");
     assert!(
         bs.spec_summary().starts_with("50:50, 400–700 nm"),
         "{}",
         bs.spec_summary()
     );
-    assert_eq!(row("PM-254").url, "https://example.com/lb/PM-254");
+    assert_eq!(row("PM-254").url(), "https://example.com/lb/PM-254");
     let dir = std::env::temp_dir().join(format!("lensbench-gui-parts-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();
     let f = dir.join("combo.json");
@@ -195,7 +195,7 @@ fn negative_singlet_preview_exits_parallel() {
     let lb = root.join("examples/lenses/LB").display().to_string();
     let sv = lensbench_engine::Session::new();
     let call = |m: &str, p: Value| sv.call(m, &p, Some(1));
-    let l = parse_lenses(
+    let l = parse_full(
         &call(
             "lenses",
             json!({ "lens_catalogs": [lb.clone()], "glass_dirs": [glass.clone()] }),

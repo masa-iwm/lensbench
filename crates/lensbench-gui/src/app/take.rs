@@ -555,7 +555,9 @@ impl Core {
             Tag::Lenses => {
                 // 選んでいた品は一覧の中で探し直す（set_lenses）。断面は捨てて頼み直す
                 // （同じ番号の行でも別の玉かもしれない。作りかけの結果も受け取らない）
-                self.browser.set_lenses(catalog::parse_lenses(&v));
+                let t0 = web_time::Instant::now();
+                self.browser.set_lenses(catalog::parse_lenses(v));
+                self.browser.rows_ms = t0.elapsed().as_secs_f64() * 1e3;
                 self.browser.preview = None;
                 self.preview_req = None;
                 let bad = self

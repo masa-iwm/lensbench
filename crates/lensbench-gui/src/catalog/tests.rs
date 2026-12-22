@@ -85,7 +85,7 @@ fn catalog_mirror_becomes_mirror_block() {
         { "vendor": "TL", "part": "CM254-100", "efl": 100.0, "diameter": 25.4, "thickness": 0.0,
           "glasses": [], "mirror": true, "radius": -200.0, "conic": -1.0 },
     ] });
-    let rows = parse_lenses(&v);
+    let rows = parse_full(&v);
     assert_eq!(rows[0].mirror, Some((-200.0, -1.0)));
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
@@ -376,7 +376,7 @@ fn catalog_mech_becomes_mechanics() {
         { "vendor": "TL", "part": "SM1L10", "efl": null, "diameter": 30.5, "thickness": 25.4,
           "glasses": [], "kind": "mech", "source": { "catalog": "/c/items/tl_mech.json" } },
     ] });
-    let rows = parse_lenses(&v);
+    let rows = parse_full(&v);
     assert_eq!(rows[0].kind, RowKind::Mech);
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
@@ -504,7 +504,7 @@ fn coat_goes_to_block() {
     let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/lenses/LBP/parts.json");
     (r.kind, r.part) = (RowKind::Splitter, "BS-127".into());
-    r.splitter = Some(json!({ "form": "cube", "size": 12.7 }));
+    r.rest = json!({ "splitter": { "form": "cube", "size": 12.7 } }).into();
     let b = pick_from(&r).0.block("BS1");
     assert_eq!(b["source"]["catalog"]["part"], "BS-127");
     let (path, item) = (cat.display().to_string(), "BS-127".into());
@@ -589,7 +589,7 @@ fn catalog_prism_row_and_detach() {
     assert_eq!(p.kind(), crate::combo::ElemKind::Prism);
     assert_eq!(p.block("PR1")["source"]["catalog"]["part"], "RAP-10");
     // 登録されていないファイルの行はファイルの項目
-    r.source = Some(cat.display().to_string());
+    r.source = Some(cat.display().to_string().into());
     let (p, ..) = pick_from(&r);
     assert_eq!(
         p.block("PR1")["source"]["user"]["item"],
@@ -684,4 +684,75 @@ fn assumed_dimensions_are_marked() {
     assert!(!r.assumed(&["thickness"]));
     r.raw["specs"]["clear_aperture_source"] = "page".into();
     assert!(!r.assumed(&["diameter", "clear_aperture"]));
+}
+
+/// 仕様の条件は、残りの欄を分けた行でも、CLI・serve の検索（[`lensbench_catalog::spec::CatalogRow`]）と同じ品に合う
+#[test]
+fn spec_conditions_match_the_search() {
+    use lensbench_catalog::spec::{CatalogRow, SpecFilter};
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cats: Vec<_> = ["LB", "LBD", "LBP", "LBS"]
+        .iter()
+        .map(|d| root.join("examples/lenses").join(d).display().to_string())
+        .collect();
+    let v = lensbench_engine::Session::new()
+        .browse(
+            "lenses",
+            &json!({ "lens_catalogs": cats, "glass_dirs": [root.join("tests/glass")] }),
+        )
+        .unwrap();
+    let full = v["lenses"].as_array().unwrap();
+    let rows = parse_full(&v);
+    assert_eq!(rows.len(), full.len());
+    // 行のどの欄・仕様の名前も（分けた欄、数・文字列・無い名前も）
+    let mut names: std::collections::BTreeSet<String> = ["none", "catalog", "rest", "specs"]
+        .map(String::from)
+        .into();
+    for l in full {
+        names.extend(l.as_object().unwrap().keys().cloned());
+        names.extend(
+            l["specs"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|x| x.0.clone()),
+        );
+    }
+    let mut conds: Vec<String> = ["qe@550>=0.1", "qe_g@550>0", "qe@633", "url=example"]
+        .map(String::from)
+        .into();
+    for n in &names {
+        conds.extend([
+            n.clone(),
+            format!("{n}>=10"),
+            format!("{n}=l"),
+            format!("{n}=0..50"),
+        ]);
+    }
+    let mut hits = 0;
+    for c in &conds {
+        let f = SpecFilter::parse(c).unwrap();
+        for (r, l) in rows.iter().zip(full) {
+            let want = f.matches(&CatalogRow::new(l));
+            assert_eq!(r.meets(&f), want, "{c}: {l}");
+            hits += want as usize;
+        }
+    }
+    assert!(hits > 500, "{hits}");
+    // 残りの欄は使うときに読める
+    let bs = rows.iter().find(|r| r.kind == RowKind::Splitter).unwrap();
+    assert!(bs.splitter().is_some());
+    let src = bs.source.as_deref().unwrap();
+    assert_eq!(bs.rest["source"]["catalog"], src);
+}
+
+/// カメラ・光源の品の 1 行の説明は仕様（玉の値が無いので「f = NaN mm」と出さない）
+#[test]
+fn device_detail_shows_the_specs() {
+    let v = json!({ "lenses": [{
+        "vendor": "LB", "part": "CAM", "kind": "camera", "category": "camera", "efl": null,
+        "diameter": null, "thickness": null, "specs": { "pixel_um": 3.45 },
+    }] });
+    let t = row_detail(&parse_full(&v)[0]);
+    assert!(t.contains("3.45") && !t.contains("NaN"), "{t}");
 }

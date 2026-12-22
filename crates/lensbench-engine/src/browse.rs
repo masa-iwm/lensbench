@@ -214,37 +214,142 @@ fn system_summary(
 type Prepared = Vec<(Vec<PathBuf>, Vec<PathBuf>, PathBuf)>;
 static PREPARED: std::sync::Mutex<Prepared> = std::sync::Mutex::new(Vec::new());
 
-/// [`lenses`] がこのフォルダの並び（レンズカタログ・ガラス、順も同じ）で呼ばれたら、読む代わりに file の一覧
-/// （[`lenses`] の結果の JSON。`.gz` も読める）を返す。Web 版で、同梱のメーカーのカタログの一覧をビルドのときに
-/// 作っておく（数万品を開くたびに読むと数秒かかる）。file が読めなければ、いつもどおり読む
+/// [`lenses`]・[`lens_rows`] がこのフォルダの並び（レンズカタログ・ガラス、順も同じ）で呼ばれたら、読む代わりに
+/// file の一覧を返す。レンズカタログの並びが paths で始まり後ろにフォルダを足したもの（Web 版で保存したユーザー
+/// カタログなど）なら、足した分だけを読んで後ろに並べる。file は [`lens_rows`] の結果の JSON（[`lenses`] の結果でも
+/// よい。分ける分だけ遅い）で、`.gz` も読める。Web 版で、同梱のメーカーのカタログの一覧をビルドのときに作っておく
+/// （数万品を開くたびに読むと数秒かかる）。file が読めなければ、いつもどおり読む
 pub fn set_prepared(paths: Vec<PathBuf>, glass_dirs: Vec<PathBuf>, file: PathBuf) {
     let mut p = PREPARED.lock_ok();
     p.retain(|x| x.0 != paths || x.1 != glass_dirs);
     p.push((paths, glass_dirs, file));
 }
 
-fn prepared(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<Value> {
-    let file = PREPARED
+/// 前もって作った一覧のうち、並びが paths の頭（ガラスは同じ）で一番長いもの（行を分けた形）と、その並びの長さ
+fn prepared(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<(Value, usize)> {
+    let (file, n) = PREPARED
         .lock_ok()
         .iter()
-        .find(|x| x.0 == paths && x.1 == glass_dirs)
-        .map(|x| x.2.clone())?;
+        .filter(|x| paths.starts_with(&x.0) && x.1 == glass_dirs)
+        .max_by_key(|x| x.0.len())
+        .map(|x| (x.2.clone(), x.0.len()))?;
     let v: Value = serde_json::from_str(&lensbench_project::read_text(&file).ok()?).ok()?;
-    v["lenses"].is_array().then_some(v)
+    if !v["lenses"].is_array() {
+        return None;
+    }
+    // 分けた形は `catalogs` を持つ
+    Some((
+        if v["catalogs"].is_array() {
+            v
+        } else {
+            split_rows(v)
+        },
+        n,
+    ))
+}
+
+/// 前もって作った一覧（足したフォルダがあればその分も並べる）を、行を分けた形で。使えなければ None
+fn from_prepared(
+    paths: &[PathBuf],
+    glass_dirs: &[PathBuf],
+) -> lensbench_core::Result<Option<Value>> {
+    match prepared(paths, glass_dirs) {
+        Some((v, n)) if n == paths.len() => Ok(Some(v)),
+        Some((v, n)) => add_folders(v, paths, n, glass_dirs),
+        None => Ok(None),
+    }
 }
 
 /// レンズカタログ（.zmx のファイル・フォルダ）を読み、レンズの一覧を返す。
 /// 焦点距離はカタログの値（無ければ主波長の近軸の値）、径は面の半径の最大の 2 倍、厚さは中心厚の合計。
 /// 前もって作った一覧があればそれ（[`set_prepared`]）
 pub fn lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
-    if let Some(v) = prepared(paths, glass_dirs) {
-        return Ok(v);
+    match from_prepared(paths, glass_dirs)? {
+        Some(v) => Ok(join_rows(v)),
+        None => read_or_cached(paths, glass_dirs),
     }
+}
+
+/// [`lenses`] の行を、一覧の表・絞り込みに要る欄と残りに分けた形（[`split_rows`]）で返す（GUI のカタログ）
+pub fn lens_rows(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
+    match from_prepared(paths, glass_dirs)? {
+        Some(v) => Ok(v),
+        None => read_or_cached(paths, glass_dirs).map(split_rows),
+    }
+}
+
+fn read_or_cached(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
     let dir = CACHE_DIR.lock_ok().clone();
     match dir {
         Some(d) => lenses_cached(paths, glass_dirs, &d),
         None => read_lenses(paths, glass_dirs),
     }
+}
+
+/// 並びの頭 paths[..n] の前もって作った一覧 v（行を分けた形）に、足したフォルダ paths[n..] の品を並べる（足した分だけを
+/// 読む）。中身は全部を読んだとき（[`read_lenses`]）と同じ。ただし、頭のカタログの品が足したフォルダの玉を参照する
+/// ことは考えない（一覧を作ったときに引けなかった品は誤りの行のまま、引けた品は元の玉の値のまま）。足したカタログの overlay が種類を決めるときは
+/// None（前もって作った行は種類を埋めた後なので、カタログが決めた種類かどうかを見分けられない。全部を読む）
+fn add_folders(
+    mut v: Value,
+    paths: &[PathBuf],
+    n: usize,
+    glass_dirs: &[PathBuf],
+) -> lensbench_core::Result<Option<Value>> {
+    use lensbench_catalog::spec::{apply_overlays, VendorKey};
+    use lensbench_project::UserCatalog;
+    let (head, rest) = paths.split_at(n);
+    let user = |p: &[PathBuf]| -> Vec<_> {
+        lensbench_project::catalog_json_files(p)
+            .iter()
+            .filter_map(|f| UserCatalog::load_shared(f).ok())
+            .collect()
+    };
+    if (user(rest).iter()).any(|c| c.overlay.values().any(|o| o.kind.is_some())) {
+        return Ok(None);
+    }
+    // 足した品が参照する玉は全部の並びから探す
+    let all = lensbench_project::load_lens_catalog(paths)?;
+    let add = lensbench_project::load_lens_catalog(rest)?;
+    let (mut more, cats) = rows_of(&add, rest, glass_dirs, &all);
+    let mut split = Splitter::new(&v);
+    let Value::Array(mut out) = v["lenses"].take() else {
+        return Ok(None);
+    };
+    // 同じメーカー・型番の玉は後のもので置き換わる（[`LensCatalog::add`]）。ユーザーカタログの品の行（`catalog` を
+    // 持つ）は、全部を読むときも重なったまま並ぶ
+    out.retain(|r| {
+        let t = |k: &str| r[k].as_str().unwrap_or("");
+        r.get("catalog").is_some() || add.get(t("vendor"), t("part")).is_none()
+    });
+    // 前もって作った行には、足したカタログの overlay・url_template を同じメーカーの行にだけ当てる
+    let over: Vec<&UserCatalog> = cats
+        .iter()
+        .filter(|c| !c.overlay.is_empty() || !c.url_template.is_empty())
+        .collect();
+    let vendors: Vec<VendorKey> = over.iter().map(|c| VendorKey::new(&c.vendor)).collect();
+    if !over.is_empty() {
+        for row in &mut out {
+            if vendors.contains(&VendorKey::new(row["vendor"].as_str().unwrap_or(""))) {
+                join_row(row);
+                apply_overlays(row, &over);
+                split.row(row);
+            }
+        }
+    }
+    // 足した行には、頭のカタログの分を先に当てる（全部を読んだときと同じ順）
+    if !more.is_empty() {
+        let head = user(head);
+        let mut refs: Vec<&UserCatalog> = head.iter().map(|c| &**c).collect();
+        refs.extend(&cats);
+        for row in &mut more {
+            dress(row, &refs);
+            split.row(row);
+        }
+    }
+    out.extend(more);
+    drop_filled(&mut out);
+    Ok(Some(json!({ "lenses": out, "catalogs": split.files })))
 }
 
 #[doc(hidden)]
@@ -378,6 +483,22 @@ fn cache_key(
 #[doc(hidden)]
 pub fn read_lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
     let cat = lensbench_project::load_lens_catalog(paths)?;
+    let (mut out, cats) = rows_of(&cat, paths, glass_dirs, &cat);
+    drop_filled(&mut out);
+    let refs: Vec<&lensbench_project::UserCatalog> = cats.iter().collect();
+    for row in &mut out {
+        dress(row, &refs);
+    }
+    Ok(json!({ "lenses": out }))
+}
+
+/// cat の玉と、paths の中のユーザーカタログの品の行（並べる前）と、読めたユーザーカタログ。品が参照する玉は refs から
+fn rows_of(
+    cat: &LensCatalog,
+    paths: &[PathBuf],
+    glass_dirs: &[PathBuf],
+    refs: &LensCatalog,
+) -> (Vec<Value>, Vec<lensbench_project::UserCatalog>) {
     // 玉ごとの要約は独立（1 本ごとに系を組むので重い）。並列に作り、行はカタログの順のまま。
     // 1) 文を読む（並列） 2) 使うガラスカタログを玉の順に 1 度ずつ読む（逐次。読んだファイルの記録は
     // このスレッドに残る） 3) 系を組んで要約する（並列。記録はスレッドごとなので玉ごとに取って戻す）
@@ -416,11 +537,15 @@ pub fn read_lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core:
     }
     let mut cats = Vec::new();
     for f in lensbench_project::catalog_json_files(paths) {
-        let (rows, cat) = user_items(&f, glass_dirs, &cat);
+        let (rows, cat) = user_items(&f, glass_dirs, refs);
         out.extend(rows);
         cats.extend(cat);
     }
-    // 未完の品は、同じメーカー・型番の普通の品（補足のカタログで補ったもの）があれば並べない
+    (out, cats)
+}
+
+/// 未完の品は、同じメーカー・型番の普通の品（補足のカタログで補ったもの）があれば並べない
+fn drop_filled(out: &mut Vec<Value>) {
     let done: std::collections::HashSet<(String, String)> = out
         .iter()
         .filter(|r| r["incomplete"] != json!(true))
@@ -438,17 +563,115 @@ pub fn read_lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core:
                 r["part"].as_str().unwrap_or_default().to_string(),
             ))
     });
-    // 同じメーカーのカタログの url_template・overlay を全部の行に（ZMF・.zmx の玉にも）
-    let refs: Vec<&lensbench_project::UserCatalog> = cats.iter().collect();
-    for row in &mut out {
-        lensbench_catalog::spec::apply_overlays(row, &refs);
-        if row.get("category").is_none_or(Value::is_null) {
-            use lensbench_catalog::spec::{row_category, ItemKind};
-            let k = ItemKind::parse(row_category(row)).unwrap_or(ItemKind::Other);
-            row["category"] = json!(k.as_str());
-        }
+}
+
+/// 行に、同じメーカーのカタログの url_template・overlay を当て（ZMF・.zmx の玉にも）、種類が無ければ埋める
+fn dress(row: &mut Value, cats: &[&lensbench_project::UserCatalog]) {
+    use lensbench_catalog::spec::{apply_overlays, row_category, ItemKind};
+    apply_overlays(row, cats);
+    if row.get("category").is_none_or(Value::is_null) {
+        let k = ItemKind::parse(row_category(row)).unwrap_or(ItemKind::Other);
+        row["category"] = json!(k.as_str());
     }
-    Ok(json!({ "lenses": out }))
+}
+
+/// 一覧の行のうち、一覧の表・いつもの絞り込みに要らない欄（[`split_rows`] で `rest` に入る）
+pub const REST_KEYS: [&str; 20] = [
+    "url",
+    "source",
+    "spec_source",
+    "checked",
+    "title",
+    "notes",
+    "sensor",
+    "qe",
+    "camera",
+    "light",
+    "stage",
+    "cad",
+    "frame",
+    "splitter",
+    "prism",
+    "curv",
+    "elements",
+    "surfaces",
+    "placeable",
+    "jones",
+];
+
+/// 一覧（[`lenses`]）の行を、一覧の表・絞り込みに要る欄と、残り（[`REST_KEYS`]）に分ける。残りは JSON の文にして
+/// 行の `rest` に入れるので、数万品を受け取る側は、残りを要る品だけ読めばよい（欄の木を作る手間が半分で済む）。
+/// ユーザーカタログの品のファイル（`source.catalog`）は、行の `catalog`（`catalogs` の中の番号）でも引ける
+pub fn split_rows(mut v: Value) -> Value {
+    let mut split = Splitter::new(&v);
+    for row in v["lenses"].as_array_mut().into_iter().flatten() {
+        split.row(row);
+    }
+    v["catalogs"] = json!(split.files);
+    v
+}
+
+/// [`split_rows`] の逆
+fn join_rows(mut v: Value) -> Value {
+    for row in v["lenses"].as_array_mut().into_iter().flatten() {
+        join_row(row);
+    }
+    json!({ "lenses": v["lenses"].take() })
+}
+
+fn join_row(row: &mut Value) {
+    let Some(m) = row.as_object_mut() else {
+        return;
+    };
+    m.remove("catalog");
+    if let Some(Value::Object(rest)) = m
+        .remove("rest")
+        .and_then(|t| serde_json::from_str(t.as_str()?).ok())
+    {
+        m.extend(rest);
+    }
+}
+
+/// 行を分ける（[`split_rows`]）ときの、ユーザーカタログのファイルの一覧（`catalogs`）
+struct Splitter {
+    files: Vec<String>,
+    at: std::collections::HashMap<String, usize>,
+}
+
+impl Splitter {
+    /// 分けた一覧 v の続きから（まだ分けていなければ空から）
+    fn new(v: &Value) -> Splitter {
+        let files: Vec<String> = v["catalogs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| f.as_str().unwrap_or_default().to_string())
+            .collect();
+        let at = files.iter().cloned().zip(0..).collect();
+        Splitter { files, at }
+    }
+
+    fn row(&mut self, row: &mut Value) {
+        let Some(m) = row.as_object_mut() else {
+            return;
+        };
+        let (rest, mut keep): (serde_json::Map<_, _>, serde_json::Map<_, _>) = std::mem::take(m)
+            .into_iter()
+            .partition(|(k, _)| REST_KEYS.contains(&k.as_str()));
+        if let Some(f) = rest.get("source").and_then(|s| s["catalog"].as_str()) {
+            let i = match self.at.get(f) {
+                Some(i) => *i,
+                None => {
+                    self.files.push(f.to_string());
+                    self.at.insert(f.to_string(), self.files.len() - 1);
+                    self.files.len() - 1
+                }
+            };
+            keep.insert("catalog".into(), json!(i));
+        }
+        keep.insert("rest".into(), json!(Value::Object(rest).to_string()));
+        *m = keep;
+    }
 }
 
 /// 一覧（[`lenses`]）を絞り込む（CLI catalog-search・serve の catalog_search）

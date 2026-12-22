@@ -35,13 +35,18 @@ pub(crate) struct Devices {
 impl Device {
     /// 一覧の行から（カメラ・光源でない行、読めない行は None）
     pub(crate) fn of(r: &LensRow) -> Option<Device> {
+        // カメラ・光源の行だけ、残りの欄を読む（全部の行を通して見るので覚えない）
+        if !matches!(r.kind, RowKind::Camera | RowKind::Source) {
+            return None;
+        }
+        let rest = r.rest.parse();
         let (camera, light) = match r.kind {
             RowKind::Camera => {
-                let mut c: CameraItem = serde_json::from_value(r.raw["camera"].clone()).ok()?;
+                let mut c: CameraItem = serde_json::from_value(rest["camera"].clone()).ok()?;
                 // 品が sensor_model で引くセンサは、行の `sensor`（serve が引いたもの）を品に入れる
                 if c.sensor.is_none() {
                     c.sensor = Some(Box::new(
-                        serde_json::from_value(r.raw["sensor"].clone()).ok()?,
+                        serde_json::from_value(rest["sensor"].clone()).ok()?,
                     ));
                     c.sensor_model.clear();
                 }
@@ -49,14 +54,14 @@ impl Device {
             }
             RowKind::Source => (
                 None,
-                Some(serde_json::from_value(r.raw["light"].clone()).ok()?),
+                Some(serde_json::from_value(rest["light"].clone()).ok()?),
             ),
             _ => return None,
         };
         Some(Device {
             vendor: r.vendor.clone(),
             part: r.part.clone(),
-            title: r.raw["title"].as_str().unwrap_or_default().to_string(),
+            title: rest["title"].as_str().unwrap_or_default().to_string(),
             camera,
             light,
         })
@@ -336,7 +341,7 @@ mod tests {
         let v = lensbench_engine::Session::new()
             .browse("lenses", &json!({ "lens_catalogs": [p] }))
             .unwrap();
-        crate::catalog::parse_lenses(&v)
+        crate::catalog::parse_full(&v)
     }
 
     #[test]

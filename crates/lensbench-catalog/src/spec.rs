@@ -9,6 +9,7 @@
 
 pub use lensbench_project::catalog_spec::{spec_unit, ItemKind, Overlay, SPEC_NAMES};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 /// メーカー名の比べ方（大文字小文字・空白・記号を無視。core と同じ 1 つの型）
 pub use lensbench_core::catalog::VendorKey;
@@ -331,23 +332,42 @@ impl SpecFilter {
     /// 行がこの条件に合うか
     pub fn matches(&self, row: &CatalogRow) -> bool {
         // 波長ごとの量子効率（`qe@633` など）は、行の量子効率の表から補間した数で比べる
-        let at;
-        let v = match crate::device::parse_qe_name(&self.name) {
-            Some((ch, l)) => match crate::device::qe_at(&row.qe, &ch, l) {
-                Some(q) => {
-                    at = SpecValue::Num {
-                        value: q,
-                        text: q.to_string(),
-                    };
-                    &at
-                }
-                None => return false,
-            },
-            None => match row.spec(&self.name) {
-                Some(v) => v,
-                None => return false,
-            },
-        };
+        match crate::device::parse_qe_name(&self.name) {
+            Some((ch, l)) => self.matches_qe(&row.qe, &ch, l),
+            None => row.spec(&self.name).is_some_and(|v| self.test(v)),
+        }
+    }
+
+    /// [`SpecFilter::matches`] と同じ判定を、行の欄を引く関数 get から（[`CatalogRow`] を作らず、条件の名前の値だけを
+    /// 見る。数万行の一覧を持つ GUI 用）
+    pub fn matches_by<'a>(&self, get: impl Fn(&str) -> Option<Cow<'a, Value>>) -> bool {
+        if let Some((ch, l)) = crate::device::parse_qe_name(&self.name) {
+            return get("qe").is_some_and(|q| self.matches_qe(&q, &ch, l));
+        }
+        // `specs` の中が先、無ければ行の同じ名前の欄（[`CatalogRow::specs`] と同じ）
+        let v = get("specs")
+            .and_then(|s| s.get(&self.name).and_then(SpecValue::of))
+            .or_else(|| {
+                Some(&self.name)
+                    .filter(|n| *n != "specs")
+                    .and_then(|n| get(n))
+                    .and_then(|v| SpecValue::of(&v))
+            });
+        v.is_some_and(|v| self.test(&v))
+    }
+
+    /// 量子効率の表 qe を色 ch・波長 l で引いた数が条件に合うか（引けなければ外れる）
+    fn matches_qe(&self, qe: &Value, ch: &str, l: f64) -> bool {
+        crate::device::qe_at(qe, ch, l).is_some_and(|q| {
+            self.test(&SpecValue::Num {
+                value: q,
+                text: q.to_string(),
+            })
+        })
+    }
+
+    /// 仕様の値がこの条件に合うか
+    fn test(&self, v: &SpecValue) -> bool {
         if self.op == Op::Has {
             return true;
         }

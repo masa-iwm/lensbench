@@ -7,6 +7,10 @@ pub(super) fn row_detail(r: &LensRow) -> String {
     if r.error.is_some() || r.is_incomplete() {
         return String::new();
     }
+    // カメラ・光源・ステージは焦点距離・径・厚さを持たない
+    if r.is_device() {
+        return r.spec_summary();
+    }
     if r.kind == RowKind::Splitter {
         return splitter_detail(r);
     }
@@ -115,7 +119,7 @@ pub(super) fn row_detail(r: &LensRow) -> String {
 /// プリズムの詳細の行（種類と寸法・ガラス・膜。焦点距離は持たない）
 fn prism_detail(r: &LensRow) -> String {
     use lensbench_project::prism::{PrismKind, PrismSpec};
-    let Ok(s) = serde_json::from_value::<PrismSpec>(r.raw["prism"].clone()) else {
+    let Ok(s) = serde_json::from_value::<PrismSpec>(r.rest["prism"].clone()) else {
         return String::new();
     };
     let kind = crate::combo::prism_fields::kind_label(s.kind);
@@ -157,7 +161,7 @@ pub(super) fn tilted(form: &str) -> bool {
 
 /// BS の詳細の行
 fn splitter_detail(r: &LensRow) -> String {
-    let sp = r.splitter.clone().unwrap_or_default();
+    let sp = r.splitter().cloned().unwrap_or_default();
     let form = sp["form"].as_str().unwrap_or("cube");
     let size = if form == "cube" {
         trf("cube, side {} mm", &[&fmt_num(r.diameter)])

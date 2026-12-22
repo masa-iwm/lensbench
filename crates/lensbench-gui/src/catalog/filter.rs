@@ -95,7 +95,7 @@ pub(crate) fn filter_lenses(
                             && fits_hold(f.d, f.max, r.diameter)
                     }
                 })
-                && specs.iter().all(|f| f.matches(&r.spec_row))
+                && specs.iter().all(|f| r.meets(f))
                 && (words.is_empty() || {
                     let hay = lens_search_text(r);
                     words.iter().all(|w| hay.contains(w.as_str()))

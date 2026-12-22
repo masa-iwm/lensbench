@@ -540,7 +540,7 @@ impl Core {
             Tag::Glasses,
             Call::Glasses(lensbench_engine::BrowseReq {
                 glass_dirs: glass_dirs.clone(),
-                lens_catalogs: Vec::new(),
+                ..Default::default()
             }),
         );
         self.draft_call(
@@ -548,6 +548,7 @@ impl Core {
             Call::Lenses(lensbench_engine::BrowseReq {
                 glass_dirs,
                 lens_catalogs: paths(&self.s.lens_catalogs()),
+                split: true,
             }),
         );
         self.browser.loaded = true;

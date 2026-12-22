@@ -342,6 +342,16 @@ impl Reply {
     }
 }
 
+/// カタログの一覧（`lenses`）の最後の返事にかかった時間 [ms] と大きさ（Web 版。ほかは null）。
+/// 名前は [`crate::app`] の試験用の口（`lenses_ms`）の説明のとおり
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn list_ms() -> Value {
+    #[cfg(target_arch = "wasm32")]
+    return remote::LIST_MS.with(|m| m.borrow().clone());
+    #[cfg(not(target_arch = "wasm32"))]
+    Value::Null
+}
+
 /// 型を付けていない呼び出しの JSON の params（型の呼び出しは null）
 pub(crate) fn json_params(c: &Call) -> &Value {
     static NULL: Value = Value::Null;
@@ -1147,6 +1157,18 @@ pub mod entry {
         .to_string()
     }
 
+    /// 同梱の束を取りに行った時間・展開して置き場に入れた時間 [ms]（[`set_boot`]）
+    static BOOT: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.0; 2]);
+
+    /// 始まったときに同梱の束にかかった時間 [ms]（取りに行く、展開して置き場に入れる）を残す。返事に付けて画面に渡す
+    pub fn set_boot(ms: [f64; 2]) {
+        *BOOT.lock_ok() = ms;
+    }
+
+    fn boot() -> [f64; 2] {
+        *BOOT.lock_ok()
+    }
+
     /// 要求（[`Request`] のバイト列）を回して、結果（[`Response`]）を返す
     pub fn call(b: &[u8]) -> Vec<u8> {
         let q = match Request::decode(b) {
@@ -1156,6 +1178,7 @@ pub mod entry {
                     id: 0,
                     results: vec![Err(e.into())],
                     ms: 0.0,
+                    boot: boot(),
                     files: Vec::new(),
                 }
                 .encode()
@@ -1207,6 +1230,7 @@ pub mod entry {
             id: q.id,
             results,
             ms,
+            boot: boot(),
             files,
         }
         .encode()

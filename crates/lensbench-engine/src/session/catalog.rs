@@ -9,6 +9,9 @@ pub struct BrowseReq {
     pub glass_dirs: Vec<PathBuf>,
     /// `lenses` だけ
     pub lens_catalogs: Vec<PathBuf>,
+    /// `lenses` だけ: 行を、一覧の表と絞り込みに要る欄と残りの JSON の文に分ける（[`crate::browse::split_rows`]。
+    /// GUI 用で、serve の要求には無い）
+    pub split: bool,
 }
 
 /// `catalog_search` の params: カタログ（`glass_dirs`・`lens_catalogs`）と条件。`kinds` は品の種類の名前、
@@ -35,6 +38,7 @@ impl BrowseReq {
         Ok(BrowseReq {
             glass_dirs: str_list(&p["glass_dirs"], "glass_dirs")?,
             lens_catalogs: str_list(&p["lens_catalogs"], "lens_catalogs")?,
+            split: false,
         })
     }
 }
@@ -111,7 +115,11 @@ pub(super) fn glasses(sess: &Session, r: &BrowseReq) -> Result<Value, RpcErr> {
 pub(super) fn lenses(sess: &Session, r: &BrowseReq) -> Result<Value, RpcErr> {
     let dirs = read_all(sess, &r.glass_dirs)?;
     let cat = read_all(sess, &r.lens_catalogs)?;
-    Ok(crate::browse::lenses(&cat, &dirs)?)
+    Ok(if r.split {
+        crate::browse::lens_rows(&cat, &dirs)?
+    } else {
+        crate::browse::lenses(&cat, &dirs)?
+    })
 }
 
 /// カタログを探す（`catalog_search`）

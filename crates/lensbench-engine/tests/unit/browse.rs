@@ -161,6 +161,116 @@ fn prepared_lens_list() {
     assert_eq!(w["lenses"][0]["part"], "PCX-100");
 }
 
+/// 前もって作った一覧の並びの後ろにフォルダを足しても、一覧を使い、結果は全部を読んだときと同じ
+#[test]
+fn prepared_lens_list_with_added_folders() {
+    let tmp = std::env::temp_dir().join(format!("lensbench-prep-add-{}", std::process::id()));
+    let head = tmp.join("head");
+    let user = tmp.join("user");
+    for d in [&head, &user] {
+        vfs::create_dir_all(d).unwrap();
+    }
+    let lb = root().join("examples/lenses/LB");
+    for p in ["PCX-100.zmx", "ACH-45.zmx"] {
+        std::fs::copy(lb.join(p), head.join(p)).unwrap();
+    }
+    std::fs::copy(lb.join("BCX-50.zmx"), user.join("BCX-50.zmx")).unwrap();
+    vfs::write(
+        head.join("v.json"),
+        r#"{"vendor": "ME", "url_template": "https://example.com/{part}", "items": {
+            "F-1": {"kind": "filter", "url": "https://example.com/f1", "missing": ["thickness"], "specs": {"diameter": 25}},
+            "F-2": {"kind": "filter", "url": "https://example.com/f2", "missing": ["thickness"], "specs": {"diameter": 25}}
+        }, "overlay": {"NEW*": {"specs": {"coating": "head"}, "tags": ["head"]}}}"#,
+    )
+    .unwrap();
+    // 足すカタログ: 頭の玉を参照する品、頭の未完の品を補った品、頭の玉への overlay（仕様・リンク）
+    let me = |overlay: &str| {
+        let lens = r#""blocks": [{"type": "lens", "source": {"catalog": {"vendor": "head", "part": "PCX-100"}}}]"#;
+        vfs::write(
+            user.join("me.json"),
+            format!(
+                r#"{{"vendor": "ME", "items": {{"NEW-1": {{"specs": {{"coating": "own"}}, {lens}}},
+                    "NEW-2": {{{lens}}}, "F-1": {{"kind": "filter", {lens}}}}}}}"#
+            ),
+        )
+        .unwrap();
+        vfs::write(
+            user.join("over.json"),
+            format!(
+                r#"{{"vendor": "head", "url_template": "https://example.com/h/{{part}}",
+                    "items": {{}}, "overlay": {{"PCX*": {overlay}}}}}"#
+            ),
+        )
+        .unwrap();
+    };
+    me(r#"{"specs": {"coating": "user"}, "tags": ["t"]}"#);
+    let g = vec![root().join("tests/glass")];
+    let h = vec![head.clone()];
+    let idx = tmp.join("index.json");
+    let split = lensbench_engine::split_rows(read_lenses(&h, &g).unwrap());
+    vfs::write(&idx, split.to_string()).unwrap();
+    set_prepared(h.clone(), g.clone(), idx.clone());
+    let both = [head.clone(), user.clone()];
+    // JSON の書き方（数の丸め）をそろえて比べる
+    let norm = |v: Value| -> Value { serde_json::from_str(&v.to_string()).unwrap() };
+    // 並びは、頭のフォルダの行の後に足したフォルダの行（全部を読むと、玉が先・ユーザーカタログの品が後）
+    let sorted = |v: &Value| {
+        let mut a = v["lenses"].as_array().unwrap().clone();
+        a.sort_by_key(|r| (r["vendor"].to_string(), r["part"].to_string()));
+        a
+    };
+    let full = norm(read_lenses(&both, &g).unwrap());
+    let got = norm(lenses(&both, &g).unwrap());
+    assert_eq!(sorted(&got), sorted(&full));
+    assert_eq!(
+        norm(lenses(&h, &g).unwrap()),
+        norm(read_lenses(&h, &g).unwrap())
+    );
+    // 分けた形でも、分けていない一覧からでも同じ
+    let rows = lens_rows(&both, &g).unwrap();
+    assert_eq!(rows["catalogs"].as_array().unwrap().len(), 2, "{rows}");
+    vfs::write(&idx, read_lenses(&h, &g).unwrap().to_string()).unwrap();
+    assert_eq!(lens_rows(&both, &g).unwrap(), rows);
+    assert_eq!(norm(lenses(&both, &g).unwrap()), got);
+    let find = |v: &Value, p: &str| {
+        let a = v["lenses"].as_array().unwrap();
+        let x: Vec<Value> = a.iter().filter(|r| r["part"] == p).cloned().collect();
+        assert_eq!(x.len(), 1, "{p}: {x:?}");
+        x[0].clone()
+    };
+    assert_eq!(find(&got, "PCX-100")["specs"]["coating"], "user");
+    assert_eq!(find(&got, "NEW-1")["specs"]["coating"], "own");
+    assert_eq!(find(&got, "NEW-2")["specs"]["coating"], "head");
+    assert_eq!(find(&got, "NEW-2")["url"], "https://example.com/NEW-2");
+    assert!(find(&got, "F-1").get("incomplete").is_none());
+    assert_eq!(find(&got, "F-2")["incomplete"], true);
+    // 頭と同じメーカー（フォルダの名前）・型番の玉を足すと、足した玉で置き換わる。頭のカタログの品と同じ型番の
+    // 玉では、品の行も残る
+    let again = tmp.join("again/head");
+    let me2 = tmp.join("again/ME");
+    for d in [&again, &me2] {
+        vfs::create_dir_all(d).unwrap();
+    }
+    std::fs::copy(lb.join("BCX-50.zmx"), again.join("PCX-100.zmx")).unwrap();
+    std::fs::copy(lb.join("BCX-50.zmx"), me2.join("F-2.zmx")).unwrap();
+    let dup = [head.clone(), again, me2];
+    let want = norm(read_lenses(&dup, &g).unwrap());
+    let have = norm(lenses(&dup, &g).unwrap());
+    assert_eq!(sorted(&have), sorted(&want));
+    assert_ne!(find(&have, "PCX-100")["efl"], find(&full, "PCX-100")["efl"]);
+    // 一覧の方を使っている（頭のフォルダは読み直さない）
+    let mut v = read_lenses(&h, &g).unwrap();
+    v["lenses"][0]["part"] = json!("PREP");
+    vfs::write(&idx, v.to_string()).unwrap();
+    find(&lenses(&both, &g).unwrap(), "PREP");
+    // 種類を決める overlay を足したときは、全部を読む
+    me(r#"{"kind": "window"}"#);
+    let got = norm(lenses(&both, &g).unwrap());
+    assert_eq!(got, norm(read_lenses(&both, &g).unwrap()));
+    assert_eq!(find(&got, "PCX-100")["category"], "window");
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
 /// 玉の無いカタログの鏡は、鏡の面の曲率半径・径を返す（エラーにしない）
 #[test]
 fn catalog_mirror_is_listed() {
@@ -558,4 +668,43 @@ fn incomplete_item_and_fill() {
     let m = l.iter().find(|x| x["part"] == "M-1").unwrap();
     assert_eq!(m["incomplete"], true);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// 行を分けても中身は落ちない（残りの欄と合わせると元の行に戻る）
+#[test]
+fn split_rows_keep_every_field() {
+    let d = |n: &str| root().join("examples/lenses").join(n);
+    let full = read_lenses(
+        &[d("LB"), d("LBP"), d("LBD")],
+        &[root().join("tests/glass")],
+    )
+    .unwrap();
+    let v = lensbench_engine::split_rows(full.clone());
+    let rows = v["lenses"].as_array().unwrap();
+    assert_eq!(
+        v["catalogs"].as_array().unwrap().len(),
+        2,
+        "{}",
+        v["catalogs"]
+    );
+    for (r, l) in rows.iter().zip(full["lenses"].as_array().unwrap()) {
+        let mut m = r.as_object().unwrap().clone();
+        let rest: Value = serde_json::from_str(m["rest"].as_str().unwrap()).unwrap();
+        for k in lensbench_engine::REST_KEYS {
+            assert!(!m.contains_key(k), "{k}: {r}");
+        }
+        if let Some(i) = m.remove("catalog") {
+            assert_eq!(
+                v["catalogs"][i.as_u64().unwrap() as usize],
+                l["source"]["catalog"]
+            );
+        }
+        m.remove("rest");
+        m.extend(rest.as_object().unwrap().clone());
+        let l: Value = serde_json::from_str(&l.to_string()).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&json!(m).to_string()).unwrap(),
+            l
+        );
+    }
 }

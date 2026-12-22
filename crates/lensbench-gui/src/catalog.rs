@@ -26,6 +26,7 @@ pub(crate) use filter::CATEGORIES;
 pub(crate) use map_view::MapView;
 use mech_rows::mech_ui;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use filter::{changed_filters, filter_rows, filter_status, range_ui, COMPACT_H};
@@ -46,8 +47,6 @@ pub(crate) struct GlassRow {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct LensRow {
-    /// 最初の玉の前・後ろの面の曲率 [1/mm]（カタログに無ければ None）
-    pub curv: Option<[f64; 2]>,
     pub vendor: String,
     pub part: String,
     pub efl: f64,
@@ -61,25 +60,66 @@ pub(crate) struct LensRow {
     pub pieces: usize,
     /// 品の種類
     pub kind: RowKind,
-    /// lensbench 形式のカタログの品: カタログのファイル（絶対パス）
-    pub source: Option<String>,
+    /// lensbench 形式のカタログの品: カタログのファイル（絶対パス。同じカタログの行で分け合う）
+    pub source: Option<Arc<str>>,
     /// 鏡・BS の膜の名前
     pub coat: String,
-    /// BS の中身（serve の `splitter`: form・size・glass・ratio・ar など）
-    pub splitter: Option<Value>,
     /// 品の種類（serve の `category`: lens・mirror・splitter・polarizer・waveplate・window・filter・prism・other）
     pub category: String,
-    /// 製品ページ
-    pub url: String,
     /// 説明
     pub description: String,
-    /// 仕様の出典・確かめた日
-    pub spec_source: String,
-    pub checked: String,
-    /// serve の行のまま（仕様 `specs`・タグ `tags`）
+    /// serve の行のうち、一覧の表・絞り込みに要る欄（仕様 `specs`・タグ `tags`・機構部品 `mech` など）
     pub raw: Value,
-    /// 仕様での絞り込みに使う値（行を読んだときに 1 回作る）
-    pub spec_row: lensbench_catalog::spec::CatalogRow,
+    /// 行の残りの欄（[`lensbench_engine::REST_KEYS`]）。使うときに読む
+    pub rest: Rest,
+}
+
+/// 一覧の行の残りの欄（製品ページ・出典・カメラの中身など）。JSON の文のまま持ち、初めて使うときに読む
+/// （数万品の欄を全部読むと、一覧を出すのに何秒もかかる）
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Rest {
+    text: Box<str>,
+    read: std::sync::OnceLock<Box<Value>>,
+}
+
+impl PartialEq for Rest {
+    fn eq(&self, o: &Rest) -> bool {
+        self.text == o.text
+    }
+}
+
+impl From<Value> for Rest {
+    fn from(v: Value) -> Rest {
+        Rest::new(v.to_string())
+    }
+}
+
+impl Rest {
+    fn new(text: String) -> Rest {
+        Rest {
+            text: text.into(),
+            read: Default::default(),
+        }
+    }
+    /// 欄 name の値（覚えない）。文に名前が無い行は読まない（絞り込みが数万行を通して見る。`qe` はカメラだけが持つ）
+    fn peek(&self, name: &str) -> Option<Value> {
+        if !self.text.contains(&format!("\"{name}\":")) {
+            return None;
+        }
+        self.parse().as_object_mut()?.swap_remove(name)
+    }
+    /// 読んで覚えずに返す（全部の行を通して見る所用。覚えると一覧の大きさが戻る）
+    fn parse(&self) -> Value {
+        serde_json::from_str(&self.text).unwrap_or_default()
+    }
+}
+
+/// 欄（無ければ null）
+impl std::ops::Index<&str> for Rest {
+    type Output = Value;
+    fn index(&self, k: &str) -> &Value {
+        &self.read.get_or_init(|| Box::new(self.parse()))[k]
+    }
 }
 
 /// 仕様の値を短く（範囲は a–b、単位つき）
@@ -105,6 +145,32 @@ pub(crate) fn spec_text(name: &str, v: &Value) -> String {
 }
 
 impl LensRow {
+    /// 製品ページ（無ければ空）
+    pub(crate) fn url(&self) -> &str {
+        self.rest["url"].as_str().unwrap_or_default()
+    }
+    /// BS の中身（serve の `splitter`: form・size・glass・ratio・ar など）
+    pub(crate) fn splitter(&self) -> Option<&Value> {
+        Some(&self.rest["splitter"]).filter(|v| v.is_object())
+    }
+    /// 最初の玉の前・後ろの面の曲率 [1/mm]（カタログに無ければ None）
+    fn curv(&self) -> Option<[f64; 2]> {
+        match self.rest["curv"].as_array()?.as_slice() {
+            [a, b] => Some([a.as_f64()?, b.as_f64()?]),
+            _ => None,
+        }
+    }
+    /// serve の行の欄 name（仕様の条件が引く。`rest` の欄はここで読む）
+    fn field(&self, name: &str) -> Option<Cow<'_, Value>> {
+        if lensbench_engine::REST_KEYS.contains(&name) {
+            return self.rest.peek(name).map(Cow::Owned);
+        }
+        self.raw.get(name).map(Cow::Borrowed)
+    }
+    /// 仕様の条件に合うか
+    fn meets(&self, f: &lensbench_catalog::spec::SpecFilter) -> bool {
+        f.matches_by(|k| self.field(k))
+    }
     /// 仕様（名前と値）
     /// 未完の品（厚さ・径が足りず、補うまで配置できない）か
     pub(crate) fn is_incomplete(&self) -> bool {
@@ -241,62 +307,72 @@ pub(crate) fn parse_glasses(v: &Value) -> Vec<GlassRow> {
         .unwrap_or_default()
 }
 
-/// serve の `lenses` の結果
-pub(crate) fn parse_lenses(v: &Value) -> Vec<LensRow> {
-    v["lenses"]
+/// serve の `lenses` の結果（行を分けたもの。[`lensbench_engine::split_rows`]）。行の中身は写さずに移す
+pub(crate) fn parse_lenses(mut v: Value) -> Vec<LensRow> {
+    let files: Vec<Arc<str>> = v["catalogs"]
         .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|l| LensRow {
-                    curv: l["curv"].as_array().and_then(|a| match a.as_slice() {
-                        [a, b] => Some([a.as_f64()?, b.as_f64()?]),
-                        _ => None,
-                    }),
-                    vendor: s(&l["vendor"]),
-                    part: s(&l["part"]),
-                    efl: f(&l["efl"]),
-                    diameter: f(&l["diameter"]),
-                    thickness: f(&l["thickness"]),
-                    glasses: l["glasses"]
-                        .as_array()
-                        .map(|g| g.iter().map(s).collect())
-                        .unwrap_or_default(),
-                    error: l["error"].as_str().map(str::to_string),
-                    pieces: l["pieces"].as_u64().unwrap_or(0) as usize,
-                    mirror: (l["mirror"] == true && l["radius"].is_number()).then(|| {
-                        (
-                            l["radius"].as_f64().unwrap_or(0.0),
-                            l["conic"].as_f64().unwrap_or(0.0),
-                        )
-                    }),
-                    kind: match l["kind"].as_str() {
-                        Some("splitter") => RowKind::Splitter,
-                        Some("mirror") => RowKind::Mirror,
-                        Some("prism") => RowKind::Prism,
-                        Some("mech") => RowKind::Mech,
-                        Some("camera") => RowKind::Camera,
-                        Some("source") => RowKind::Source,
-                        Some("stage") => RowKind::Stage,
-                        _ if l["mirror"] == true && l["radius"].is_number() => RowKind::Mirror,
-                        _ => RowKind::Lens,
-                    },
-                    source: l["source"]["catalog"].as_str().map(str::to_string),
-                    coat: s(&l["coat"]),
-                    splitter: l["splitter"].is_object().then(|| l["splitter"].clone()),
-                    category: l["category"]
-                        .as_str()
-                        .map(str::to_string)
-                        .unwrap_or_else(|| lensbench_catalog::spec::row_category(l).to_string()),
-                    url: s(&l["url"]),
-                    description: s(&l["description"]),
-                    spec_source: s(&l["spec_source"]),
-                    checked: s(&l["checked"]),
-                    raw: l.clone(),
-                    spec_row: lensbench_catalog::spec::CatalogRow::new(l),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+        .map(|a| a.iter().filter_map(Value::as_str).map(Arc::from).collect())
+        .unwrap_or_default();
+    let Value::Array(rows) = v["lenses"].take() else {
+        return Vec::new();
+    };
+    rows.into_iter().map(|l| lens_row(l, &files)).collect()
+}
+
+/// 分けていない `lenses` の結果から（試験用）
+#[cfg(test)]
+pub(crate) fn parse_full(v: &Value) -> Vec<LensRow> {
+    parse_lenses(lensbench_engine::split_rows(v.clone()))
+}
+
+fn lens_row(mut l: Value, files: &[Arc<str>]) -> LensRow {
+    let mut take = |k: &str| l.as_object_mut().and_then(|m| m.swap_remove(k));
+    let rest = match take("rest") {
+        Some(Value::String(t)) => Rest::new(t),
+        _ => Rest::default(),
+    };
+    let source = take("catalog")
+        .and_then(|i| i.as_u64())
+        .and_then(|i| files.get(i as usize).cloned());
+    LensRow {
+        vendor: s(&l["vendor"]),
+        part: s(&l["part"]),
+        efl: f(&l["efl"]),
+        diameter: f(&l["diameter"]),
+        thickness: f(&l["thickness"]),
+        glasses: l["glasses"]
+            .as_array()
+            .map(|g| g.iter().map(s).collect())
+            .unwrap_or_default(),
+        error: l["error"].as_str().map(str::to_string),
+        pieces: l["pieces"].as_u64().unwrap_or(0) as usize,
+        mirror: (l["mirror"] == true && l["radius"].is_number()).then(|| {
+            (
+                l["radius"].as_f64().unwrap_or(0.0),
+                l["conic"].as_f64().unwrap_or(0.0),
+            )
+        }),
+        kind: match l["kind"].as_str() {
+            Some("splitter") => RowKind::Splitter,
+            Some("mirror") => RowKind::Mirror,
+            Some("prism") => RowKind::Prism,
+            Some("mech") => RowKind::Mech,
+            Some("camera") => RowKind::Camera,
+            Some("source") => RowKind::Source,
+            Some("stage") => RowKind::Stage,
+            _ if l["mirror"] == true && l["radius"].is_number() => RowKind::Mirror,
+            _ => RowKind::Lens,
+        },
+        source,
+        coat: s(&l["coat"]),
+        category: l["category"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| lensbench_catalog::spec::row_category(&l).to_string()),
+        description: s(&l["description"]),
+        raw: l,
+        rest,
+    }
 }
 
 /// 製品ページを開くボタン（既定のブラウザ。右クリックでリンクを写す）
@@ -336,7 +412,7 @@ fn spec_table(ui: &mut Ui, r: &LensRow) {
         ui.label(trf("Tags {}", &[&t.join(", ")]));
     }
     // 枠付きの品: 置くと枠が機構部品として付く
-    if let Some(f) = r.raw.get("frame").filter(|f| f.is_object()) {
+    if let Some(f) = Some(&r.rest["frame"]).filter(|f| f.is_object()) {
         let num = |v: &Value| v.as_f64().map_or("—".to_string(), fmt_num);
         let clear = f["bores"]
             .as_array()
@@ -355,13 +431,13 @@ fn spec_table(ui: &mut Ui, r: &LensRow) {
             ],
         ));
     }
-    if !r.spec_source.is_empty() || !r.checked.is_empty() {
-        ui.weak(trf("Source {} ({})", &[&r.spec_source, &r.checked]));
+    let (src, checked) = (s(&r.rest["spec_source"]), s(&r.rest["checked"]));
+    if !src.is_empty() || !checked.is_empty() {
+        ui.weak(trf("Source {} ({})", &[&src, &checked]));
     }
-    if !r.url.is_empty() {
+    if !r.url().is_empty() {
         ui.add(
-            egui::Hyperlink::from_label_and_url(tr("Product page"), r.url.as_str())
-                .open_in_new_tab(true),
+            egui::Hyperlink::from_label_and_url(tr("Product page"), r.url()).open_in_new_tab(true),
         );
     }
 }
@@ -588,6 +664,8 @@ pub(crate) struct Browser {
     /// 読み込み中の一覧（頼んで返事を待っている。0 件と見分ける）
     pub lenses_pending: bool,
     pub glasses_pending: bool,
+    /// 最後に受け取った品の一覧を行にした時間 [ms]
+    pub rows_ms: f64,
     /// 選んだ玉の断面（行の番号と serve の layout）
     pub preview: Option<(usize, crate::combo::LayoutData)>,
     /// 補う窓で開く未完の品（足そうとした行）
@@ -765,8 +843,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
             "blocks": [{"type": "stop"}, {"type": "air", "t": len + 10.0}],
         });
         if let Some(src) = &r.source {
-            v["mechanics"] =
-                json!([{ "source": {"user": {"path": src, "item": r.part}}, "offset": [0, 0, 5] }]);
+            v["mechanics"] = json!([{ "source": {"user": {"path": **src, "item": r.part}}, "offset": [0, 0, 5] }]);
         }
         return v;
     }
@@ -785,7 +862,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         } else {
             0.0
         };
-        let (reversed, z) = negative_preview_focus(r.efl, t, r.curv);
+        let (reversed, z) = negative_preview_focus(r.efl, t, r.curv());
         p.set_reversed(reversed != p.reversed());
         let stop_gap = 2.0;
         return one_elem_doc(r, &p, stop_gap, f, Some(-(stop_gap + z)));
@@ -793,7 +870,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     // 傾けた素子（45° の鏡など）は光軸方向にも広がるので、絞りを素子の手前の端より前に置き、
     // 像面も素子の端より外に置く（絞りが素子に重なり、光線が絞りより前で折れて見えるのを避ける）
     // 平板・理想面の BS は分ける面が傾いている（既定 45°）。表の面がブロックの始まりにあり、径の分だけ前後へ広がる
-    let plate = r.splitter.as_ref().and_then(|s| s["form"].as_str());
+    let plate = r.splitter().and_then(|s| s["form"].as_str());
     let a = if p.kind() == crate::combo::ElemKind::Splitter && plate.is_some_and(detail::tilted) {
         p.split_angle()
     } else {
@@ -1268,7 +1345,7 @@ impl Browser {
                     if !specs.is_empty() || !r.description.is_empty() {
                         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
                     }
-                    link_button(ui, &r.url);
+                    link_button(ui, r.url());
                     self.cad.ui(ui, r);
                 });
             });
