@@ -235,8 +235,9 @@ fn has_block(blocks: &[Block], id: &str) -> bool {
 }
 
 /// 展開した系 s（面の出どころ map）の仕上げ: ブロックの面を系の面の番号に直す。往復・繰り返しで同じ面を何度
-/// 通っても、物になるどの回の面にも付ける。この展開に無いブロック・機構部品の仕上げは除く（BS のほかの経路など）
-pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> Result<Vec<Finish>> {
+/// 通っても、物になるどの回の面にも付ける。この展開に無いブロック・通らない面・機構部品の仕上げは除く（BS のほかの経路、
+/// 光束の `turn` で折り返した先の面など）。面の番号の範囲は、面の上書きを当てるときに確かめてある
+pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> Vec<Finish> {
     let mut out = Vec::new();
     for f in specs {
         if let Some(m) = &f.mech {
@@ -252,7 +253,7 @@ pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> R
             (None, Some(b)) => (b, true),
             _ => continue,
         };
-        for j in passes(s, b, map)? {
+        for j in passes(s, b, map) {
             let mut x = f.props();
             if edge {
                 x.edge = Some(j);
@@ -262,31 +263,16 @@ pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> R
             out.push(x);
         }
     }
-    Ok(out)
+    out
 }
 
-/// ブロックの面 b を通る回（往路・復路）の系の面
-fn passes(s: &System, b: &BlockFace, map: &[SurfOrigin]) -> Result<Vec<usize>> {
-    let mut out = Vec::new();
-    for back in [false, true] {
-        let n = crate::block_runs(map, &b.block, Some(back)).len();
-        for pass in 0..n {
-            let q = BlockFace {
-                back,
-                pass,
-                ..b.clone()
-            };
-            if let Some(j) = crate::faces::block_face_of(s, &q, map)? {
-                if !out.contains(&j) {
-                    out.push(j);
-                }
-            }
-        }
-    }
+/// ブロックの面 b を通る回（往路・復路）の系の面（通らなければ空）
+fn passes(s: &System, b: &BlockFace, map: &[SurfOrigin]) -> Vec<usize> {
+    let mut out = crate::faces::block_face_passes(s, &b.block, b.surface, map);
     // 非順次の場面の物にならない回には付けない: 復路で絞りを通る位置の面は、絞りでも開口でもない空気中の面で、
     // 絞りの板は往路の面の物。どの回も物にならなければそのまま残す（非順次の側が誤りで知らせる）
     if out.iter().any(|&j| crate::scene::is_object(s, j)) {
         out.retain(|&j| crate::scene::is_object(s, j));
     }
-    Ok(out)
+    out
 }

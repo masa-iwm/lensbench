@@ -1453,6 +1453,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         let [tx, ty, tz] = place.tilt;
                         self.put(cb([-dx, -dy, -tx, -ty, -tz], 1, 0.0));
                         self.mark_placed();
+                        // 戻る道の面（外の群の復路の範囲がここで切れない）
+                        if let Some(o) = self.map.last_mut() {
+                            o.back = true;
+                        }
                     }
                     self.gap(*shift);
                     // 群の範囲はここまで（この後は群の前のブロックの戻りの面）

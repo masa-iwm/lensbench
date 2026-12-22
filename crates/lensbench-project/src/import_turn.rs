@@ -160,7 +160,7 @@ impl Ctx<'_, '_> {
             if o.back {
                 continue;
             }
-            let Some(j) = o.part.map(|p| p.0).or(o.lens_face) else {
+            let Some((j, _)) = o.part else {
                 continue;
             };
             if seen.insert(j) {
@@ -272,7 +272,7 @@ impl Ctx<'_, '_> {
     pub(crate) fn turned_src(&self, t: &FileTurn, start: usize) -> Vec<Option<usize>> {
         self.map[start..]
             .iter()
-            .map(|o| o.part.map(|p| p.0).or(o.lens_face).map(|j| t.from[j]))
+            .map(|o| o.part.map(|(j, _)| t.from[j]))
             .collect()
     }
 }

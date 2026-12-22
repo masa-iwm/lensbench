@@ -122,7 +122,7 @@ pub(crate) fn parts(map: &[crate::SurfOrigin], id: &str) -> Vec<(usize, usize)> 
     map.iter()
         .enumerate()
         .filter(|(_, o)| o.is_in(id))
-        .filter_map(|(j, o)| Some((j, o.part.map(|p| p.0).or(o.lens_face)?)))
+        .filter_map(|(j, o)| Some((j, o.part?.0)))
         .collect()
 }
 
@@ -394,22 +394,22 @@ impl Ctx<'_, '_> {
         }))
     }
 
-    /// 玉の面を足し、玉の面の番号を覚える（back なら戻る道）
-    /// 最後に足した面の、玉の面の番号（[`SurfOrigin::lens_face`]）
-    fn lens_face(&mut self, j: usize) {
+    /// 最後に足した面を、面 n 枚の玉の面 j と覚える（[`SurfOrigin::part`]）
+    fn mark_part(&mut self, j: usize, n: usize) {
         if let Some(o) = self.map.last_mut() {
-            o.lens_face = Some(j);
+            o.part = Some((j, n));
         }
     }
 
+    /// 玉の面を足し、玉の面の番号を覚える（back なら戻る道）
     fn push_part(&mut self, s: Surface, j: usize, n: usize, back: bool, mirror: bool) {
         if mirror {
             self.push_mirror(s);
         } else {
             self.push(s);
         }
+        self.mark_part(j, n);
         if let Some(o) = self.map.last_mut() {
-            o.part = Some((j, n));
             o.back = back;
         }
     }
@@ -552,7 +552,7 @@ impl Ctx<'_, '_> {
         self.mark_placed();
         for (j, s) in e.surfaces[..k].iter().enumerate() {
             self.push(s.clone());
-            self.lens_face(j);
+            self.mark_part(j, n);
         }
         let mut g = e.surfaces[k].clone();
         let after = std::mem::replace(&mut g.mat, Material::Mirror);
@@ -564,7 +564,7 @@ impl Ctx<'_, '_> {
         g.t = 0.0;
         g.after = turned_after(&g);
         self.push_mirror(g);
-        self.lens_face(k);
+        self.mark_part(k, n);
         self.turn.turned.push((self.sf.len() - 1, after, shift));
         self.turn.seen = 0;
         // 玉の中を面 k−1 … 0 と戻る。最後に戻る面の後ろは玉の外の媒質
@@ -592,7 +592,7 @@ impl Ctx<'_, '_> {
             {
                 s.stop = false;
                 self.push(s);
-                self.lens_face(k - 1 - i);
+                self.mark_part(k - 1 - i, n);
             }
         }
         if let Some(s) = self.sf.last_mut() {

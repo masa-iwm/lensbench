@@ -354,6 +354,168 @@ fn surface_edits_reach_the_faces_a_turn_passes() {
     }
 }
 
+/// 3 面の玉 L（曲率 1/40・−1/60・−1/100）の光束 g の系。row は L の面 k の行の項目、lens は玉の項目、group なら L の前に玉 A（曲率
+/// 1/30・−1/31）を置いた群 G に入れ、group を G の項目にする
+fn turned3(
+    turn: &str,
+    (k, row): (usize, &str),
+    lens: &str,
+    group: Option<&str>,
+) -> Result<System, String> {
+    let r = |i: usize| if i == k { row } else { "" };
+    let l = format!(
+        r#"{{"type": "lens", "id": "L"{lens}, "source": {{"surfaces": [
+          {{"radius": 40, "t": 4, "medium": "N-BK7"{}}}, {{"radius": -60, "t": 2, "medium": "F2"{}}},
+          {{"radius": -100{}}}]}}}}"#,
+        r(0),
+        r(1),
+        r(2)
+    );
+    let b = match group {
+        Some(g) => format!(
+            r#"{{"type": "group", "id": "G"{g}, "blocks": [{{"type": "lens", "id": "A", "source": {{"surfaces": [
+              {{"radius": 30, "t": 3, "medium": "N-BK7"}}, {{"radius": -31}}]}}}}, {{"type": "air", "t": 5}}, {l}]}}"#
+        ),
+        None => l,
+    };
+    let p = Project::from_json(&format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {b},
+          {{"type": "air", "t": 20}}], "beams": [{{"name": "g", "turn": {turn}}}]}}"#
+    ))
+    .map_err(|e| e.to_string())?;
+    let o = ExpandOpts {
+        state: Some("g"),
+        ..Default::default()
+    };
+    expand(&p, &env(), &o)
+        .map(|x| x.system)
+        .map_err(|e| e.to_string())
+}
+
+const LAMBERT: &str = r#""scatter": {"model": "lambert"}"#;
+
+/// 系の中の半径 r の面（符号は問わない）
+fn at_radius(s: &System, r: f64) -> Vec<usize> {
+    (0..s.surfaces.len())
+        .filter(|&j| (s.surfaces[j].c.abs() - 1.0 / r).abs() < 1e-12)
+        .collect()
+}
+
+const TURNS: [&str; 5] = [
+    r#"{"block": "L", "surface": 0}"#,
+    r#"{"block": "L", "surface": 1}"#,
+    r#"{"block": "L", "surface": 2}"#,
+    r#"[{"block": "L", "surface": 1}, {"block": "L", "surface": 0}]"#,
+    r#"[{"block": "L", "surface": 2}, {"block": "L", "surface": 1}, {"block": "L", "surface": 2}]"#,
+];
+
+/// 光束の turn で折り返す玉の仕上げは、面の行・面の上書き・縁のどれに書いても、その面を通る回の全部（折り返す面も）に付く。
+/// 光束が届かない面の仕上げは飛ばし、系は組める。玉に無い面は誤り
+#[test]
+fn finishes_reach_the_faces_a_turn_passes() {
+    let faces = |s: &System| -> Vec<usize> {
+        let mut v: Vec<usize> = s.finishes.iter().filter_map(|f| f.surface).collect();
+        v.sort_unstable();
+        v
+    };
+    for turn in TURNS {
+        for (i, r) in [40.0, 60.0, 100.0].into_iter().enumerate() {
+            let edit = format!(r#", "surface_edits": [{{"surface": {i}, "set": {{{LAMBERT}}}}}]"#);
+            let s = turned3(turn, (i, &format!(", {LAMBERT}")), "", None).unwrap();
+            assert_eq!(faces(&s), at_radius(&s, r), "{turn} row {i}");
+            let s = turned3(turn, (9, ""), &edit, None).unwrap();
+            assert_eq!(faces(&s), at_radius(&s, r), "{turn} edit {i}");
+            // 偏心・傾きのある玉は 1 回だけ折り返せる
+            if !turn.starts_with('[') {
+                let moved = format!(r#", "decenter": [0.1, 0]{edit}"#);
+                let s = turned3(turn, (9, ""), &moved, None).unwrap();
+                assert_eq!(faces(&s), at_radius(&s, r), "{turn} moved {i}");
+            }
+        }
+        let s = turned3(turn, (9, ""), r#", "edge": {"reflectance": 0.1}"#, None).unwrap();
+        let edges: Vec<usize> = s.finishes.iter().filter_map(|f| f.edge).collect();
+        assert_eq!(edges, at_radius(&s, 40.0), "{turn} edge");
+        let edit = format!(r#", "surface_edits": [{{"surface": 3, "set": {{{LAMBERT}}}}}]"#);
+        let e = turned3(turn, (9, ""), &edit, None).unwrap_err();
+        assert!(e.contains("block L surface 3 (3 surfaces)"), "{turn}: {e}");
+    }
+}
+
+/// 群の中の玉を turn で折り返しても、群に書いた面の上書き（仕上げと半径）は群の面の番号で当たる（折り返す玉の面の番号と
+/// 取り違えない）。光束が届かない面は飛ばす
+#[test]
+fn group_edits_keep_the_group_numbers_in_a_turn() {
+    for turn in TURNS {
+        let base = turned3(turn, (9, ""), "", Some("")).unwrap();
+        for (i, r) in [30.0, 31.0, 40.0, 60.0, 100.0].into_iter().enumerate() {
+            let want = at_radius(&base, r);
+            let edit = |set: &str| {
+                let g = format!(r#", "surface_edits": [{{"surface": {i}, "set": {{{set}}}}}]"#);
+                turned3(turn, (9, ""), "", Some(&g)).unwrap()
+            };
+            let mut f: Vec<usize> = (edit(LAMBERT).finishes.iter())
+                .filter_map(|f| f.surface)
+                .collect();
+            f.sort_unstable();
+            assert_eq!(f, want, "{turn} finish {i}");
+            let s = edit(r#""radius": 77"#);
+            assert_eq!(at_radius(&s, 77.0), want, "{turn} radius {i}");
+        }
+    }
+}
+
+/// 群の面 i の上書き（半径）が、曲率の大きさ 1/r の面の全部に当たる。blocks は群 G（"EDIT" に項目を入れる）
+fn check_group_edits(blocks: &str, turn: &str, radii: &[f64]) {
+    let run = |edit: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {},
+              {{"type": "air", "t": 20}}], "beams": [{{"name": "g", "turn": {turn}}}]}}"#,
+            blocks.replace("EDIT", edit)
+        ))
+        .unwrap();
+        sys(&p, Some("g"), None)
+    };
+    let base = run("");
+    for (i, &r) in radii.iter().enumerate() {
+        let s = run(&format!(
+            r#", "surface_edits": [{{"surface": {i}, "set": {{"radius": 77}}}}]"#
+        ));
+        assert_eq!(at_radius(&s, 77.0), at_radius(&base, r), "{turn} {i}");
+    }
+}
+
+/// 群の中の、偏心・傾きのある群の中の玉で折り返しても、外側の群の番号がずれない（戻る道で内側の群の前へ出る
+/// 座標ブレークで復路が切れない）
+#[test]
+fn outer_group_edits_keep_the_numbers_past_a_moved_group() {
+    for moved in ["", r#", "decenter": [0.1, 0]"#, r#", "tilt": [1, 0, 0]"#] {
+        let b = format!(
+            r#"{{"type": "group", "id": "G"EDIT, "blocks": [
+              {{"type": "lens", "id": "A", "source": {{"surfaces": [{{"radius": 30, "t": 3, "medium": "N-BK7"}}, {{"radius": -31}}]}}}},
+              {{"type": "air", "t": 5}},
+              {{"type": "group", "id": "H"{moved}, "blocks": [
+                {{"type": "lens", "id": "L", "source": {{"surfaces": [{{"radius": 40, "t": 4, "medium": "N-BK7"}}, {{"radius": -60}}]}}}}]}}]}}"#
+        );
+        for k in 0..2 {
+            let turn = format!(r#"{{"block": "L", "surface": {k}}}"#);
+            check_group_edits(&b, &turn, &[30.0, 31.0, 40.0, 60.0]);
+        }
+    }
+}
+
+/// 群の先頭の玉だけを通って戻る光束でも、群の届かない面の上書きは飛ばす（群を 1 つの玉と見ない）
+#[test]
+fn group_edits_past_a_turned_first_lens_are_skipped() {
+    let b = r#"{"type": "group", "id": "G"EDIT, "blocks": [
+      {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 40, "t": 4, "medium": "N-BK7"}, {"radius": -60}]}},
+      {"type": "air", "t": 5},
+      {"type": "lens", "id": "A", "source": {"surfaces": [{"radius": 30, "t": 3, "medium": "N-BK7"}, {"radius": -31}]}}]}"#;
+    for k in 0..2 {
+        let turn = format!(r#"{{"block": "L", "surface": {k}}}"#);
+        check_group_edits(b, &turn, &[40.0, 60.0, 30.0, 31.0]);
+    }
+}
+
 /// turn で玉の面 0 で折り返すと、同じ形の鏡で戻る系と光線の道は同じで、強さは境界の反射率
 #[test]
 fn turn_reflects_at_a_lens_face() {

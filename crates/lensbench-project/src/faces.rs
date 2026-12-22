@@ -3,8 +3,19 @@
 
 use super::*;
 
-/// 面の上書き・操作を持つブロック・群: 誤りの文で示す名前、上書き・操作、玉のブロックか
-pub(crate) type Site<'p> = (String, &'p FaceMods, bool);
+/// 面の上書き・操作を持つブロック・群: 誤りの文で示す名前、上書き・操作、種類
+pub(crate) type Site<'p> = (String, &'p FaceMods, SiteKind);
+
+/// [`Site`] の種類
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum SiteKind {
+    /// 玉のブロック
+    Lens,
+    /// 取り込みのブロック（光束の `turn` では、中の面をまとめて 1 つの玉としてたどる）
+    Import,
+    /// 群（.zmx の取り込みの群も）と、ほかのブロック
+    Other,
+}
 
 /// プロジェクトのブロック・群の面の上書き・操作（[`FaceMods`]、木の順。.zmx の取り込みの群も）と、誤りの文で
 /// 示す名前（id。無ければ種類）
@@ -26,13 +37,18 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<Site<'p>>) {
                 Block::Import { .. } => "import",
                 _ => "group",
             };
-            out.push((name(block_id(b), kind), f, kind == "lens"));
+            let site = match b {
+                Block::Lens { .. } => SiteKind::Lens,
+                Block::Import { .. } => SiteKind::Import,
+                _ => SiteKind::Other,
+            };
+            out.push((name(block_id(b), kind), f, site));
         }
         match b {
             Block::Group { blocks, .. } => face_sites(blocks, out),
             Block::Import { groups, .. } => {
                 for g in groups.iter().filter(|g| !g.faces.is_empty()) {
-                    out.push((name(&g.id, "group"), &g.faces, false));
+                    out.push((name(&g.id, "group"), &g.faces, SiteKind::Other));
                 }
             }
             Block::Splitter { spec, .. } => {
@@ -145,47 +161,73 @@ fn faces_in(s: &System, r: [usize; 2]) -> Vec<usize> {
         .collect()
 }
 
-/// 範囲 r のブロックの面（座標ブレークを除く）を、ブロックの面の番号の順に（その面を通らなければ None）。光束の
-/// `turn` で折り返しながらたどった範囲（[`SurfOrigin::part`]）は玉の面の番号で、ほかは往路なら通った順、復路なら逆の順。
-/// off は玉の面の番号のうちブロックの面 0 の番号（取り込みの中のブロック `T/L2` は取り込みの面で数えているため。[`part_offset`]）
-fn faces_by_index(
-    s: &System,
-    map: &[SurfOrigin],
-    r: [usize; 2],
+/// ブロック・群を 1 回通る範囲の面
+struct Pass {
+    /// 復路か
     back: bool,
-    off: usize,
-) -> Vec<Option<usize>> {
-    let f = faces_in(s, r);
-    if let Some((_, n)) = f.iter().find_map(|&j| map.get(j).and_then(|o| o.part)) {
-        let mut v = vec![None; n.saturating_sub(off)];
-        for &j in &f {
-            if let Some((i, _)) = map[j].part {
-                if let Some(x) = i.checked_sub(off).and_then(|i| v.get_mut(i)) {
-                    *x = Some(j);
-                }
-            }
-        }
-        while v.last().is_some_and(Option::is_none) {
-            v.pop();
-        }
-        return v;
-    }
-    let mut v: Vec<_> = f.into_iter().map(Some).collect();
-    if back {
-        v.reverse();
-    }
-    v
+    /// ブロックの面の番号（座標ブレークを除いて 0 から）の順の、系の面。この回に通らない面は None
+    faces: Vec<Option<usize>>,
 }
 
-/// 取り込みの中のブロック（道 `T/L2`）の面 0 の、取り込みの面の番号（[`SurfOrigin::part`]。折り返した取り込みの面は
-/// 取り込みの面で数えている）。道でないか、折り返していなければ 0
-fn part_offset(s: &System, map: &[SurfOrigin], id: &str) -> usize {
-    if !id.contains('/') {
-        return 0;
+/// here の面を足したブロック・群を通る回を、光の進む順に。面の番号は、往路なら通った順、復路なら逆の順（往路の最後の
+/// 面が鏡なら、復路はその前の面から始まる）。中の玉を光束の `turn` で折り返したとき（[`SurfOrigin::part`]）は、回が
+/// ブロックの途中で始まる・終わるので、折り返した面から順に数える
+fn passes(s: &System, map: &[SurfOrigin], here: impl Fn(&SurfOrigin) -> bool) -> Vec<Pass> {
+    let turned = map.iter().any(|o| here(o) && o.part.is_some());
+    let mut out: Vec<Pass> = Vec::new();
+    // 前の回の範囲の終わりと、最後に通った面の番号。通った面の番号の最大 + 1
+    let mut prev: Option<(usize, usize)> = None;
+    let mut seen: usize = 0;
+    for r in runs_where(map, here, None) {
+        let back = map[r[0]].back;
+        let own = faces_in(s, r);
+        let mut faces = Vec::new();
+        if turned {
+            // 中で折り返した続き（範囲が隣り合う）はその面の隣から、外から入り直すなら端の面から
+            let mut next = match prev {
+                Some((end, i)) if end + 1 == r[0] && back => i.checked_sub(1),
+                Some((end, i)) if end + 1 == r[0] => Some(i + 1),
+                _ if back => seen.max(own.len()).checked_sub(1),
+                _ => Some(0),
+            };
+            for j in own {
+                let Some(i) = next else { break };
+                if faces.len() <= i {
+                    faces.resize(i + 1, None);
+                }
+                faces[i] = Some(j);
+                seen = seen.max(i + 1);
+                prev = Some((r[1], i));
+                next = if back { i.checked_sub(1) } else { Some(i + 1) };
+            }
+        } else {
+            faces.extend(own.into_iter().map(Some));
+            if back {
+                faces.reverse();
+            }
+        }
+        out.push(Pass { back, faces });
     }
-    crate::expand::fwd_run(map, id)
-        .and_then(|x| faces_in(s, x).first().and_then(|&j| map[j].part))
-        .map_or(0, |(i, _)| i)
+    out
+}
+
+/// id のブロックの面 i を通る系の面（往路・復路のどの回も）。面 i を通らない回（折り返した先の面・往路の終わりの鏡の
+/// 復路など）は飛ばす。面の番号の範囲は見ない
+pub(crate) fn block_face_passes(
+    s: &System,
+    block: &str,
+    i: usize,
+    map: &[SurfOrigin],
+) -> Vec<usize> {
+    if block.is_empty() {
+        return Vec::new();
+    }
+    let v = passes(s, map, |o| o.is_in(block));
+    let at = |back: bool| {
+        (v.iter().filter(move |p| p.back == back))
+            .filter_map(move |p| p.faces.get(i).copied().flatten())
+    };
+    at(false).chain(at(true)).collect()
 }
 
 /// id のブロック・群の往路の面 i（座標ブレークを除いて数える）。ブロックが系に無ければ None
@@ -248,8 +290,11 @@ pub(crate) fn block_face_of(
             .into(),
         );
     }
-    // 復路は往路の逆の順に通る（往路の最後の面が鏡なら、復路はその前の面から始まる）
-    let faces = faces_by_index(s, map, x, f.back, part_offset(s, map, &f.block));
+    let faces = passes(s, map, |o| o.is_in(&f.block))
+        .into_iter()
+        .filter(|p| p.back == f.back)
+        .nth(f.pass)
+        .map_or_else(Vec::new, |p| p.faces);
     faces.get(f.surface).copied().flatten().map(Some).ok_or(
         format!(
             "block {} surface {} ({} surfaces in the pass)",
@@ -442,20 +487,16 @@ pub(crate) fn apply_surface_edits(
     sites: &[Site],
     map: &[SurfOrigin],
 ) -> lensbench_core::Result<()> {
-    for (site, (label, f, lens)) in sites.iter().enumerate() {
+    for (site, (label, f, kind)) in sites.iter().enumerate() {
         if f.surface_edits.is_empty() {
             continue;
         }
         let here = |o: &SurfOrigin| o.mods.contains(&site);
         // 往路（と、同じ向きに通るほかの範囲）・復路
-        let fwd: Vec<Vec<Option<usize>>> = runs_where(map, here, Some(false))
-            .into_iter()
-            .map(|r| faces_by_index(s, map, r, false, 0))
-            .collect();
-        let back: Vec<Vec<Option<usize>>> = runs_where(map, here, Some(true))
-            .into_iter()
-            .map(|r| faces_by_index(s, map, r, true, 0))
-            .collect();
+        let (back, fwd): (Vec<Pass>, Vec<Pass>) =
+            passes(s, map, here).into_iter().partition(|p| p.back);
+        let back: Vec<_> = back.into_iter().map(|p| p.faces).collect();
+        let mut fwd: Vec<_> = fwd.into_iter().map(|p| p.faces).collect();
         // 光束の turn で折り返しながらたどった玉（[`SurfOrigin::part`]）
         let turned = map.iter().any(|o| here(o) && o.part.is_some());
         let cbs: Vec<Vec<usize>> = runs_where(map, here, Some(false))
@@ -463,10 +504,17 @@ pub(crate) fn apply_surface_edits(
             .map(|r| cbs_in(s, map, r))
             .collect();
         let has_back = !runs_where(map, here, Some(true)).is_empty();
-        let n = fwd.first().map_or(0, Vec::len);
+        let mut n = fwd.first().map_or(0, Vec::len);
+        // 折り返した先の面は系に無い。番号の範囲は、玉・取り込みなら全部の面、群なら通った所までしか分からない
+        let whole = (map.iter().filter(|o| *kind != SiteKind::Other && here(o)))
+            .find_map(|o| o.part.map(|p| p.1));
+        if turned {
+            n = whole.unwrap_or_else(|| fwd.iter().map(Vec::len).max().unwrap_or(0));
+            fwd.iter_mut().for_each(|v| v.resize(n, None));
+        }
         for e in &f.surface_edits {
             // 玉の最後の面の後の厚さは使わない（中身の最後の面の t と同じ。後の間隔は後の空気のブロック）
-            if *lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
+            if *kind == SiteKind::Lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
                 return Err(format!(
                     "surface_edits: block {label} surface {}: the thickness after the last surface of a lens isn't used (change the air block after it)",
                     e.surface
@@ -475,6 +523,9 @@ pub(crate) fn apply_surface_edits(
             }
             if e.coordbrk {
                 apply_cb_edit(s, label, e, &cbs, has_back)?;
+            } else if turned && whole.is_none() && e.surface >= n {
+                // 折り返した先の、この光束が届かない面
+                continue;
             } else if n > 0 {
                 apply_surface_edit(s, label, e, n, &fwd, &back, turned)?;
             }
@@ -789,23 +840,22 @@ pub(crate) fn surface_names(s: &System, map: &[SurfOrigin]) -> Vec<lensbench_cor
     let mut out = Vec::new();
     let mut put = |name: String, j: usize| out.push(lensbench_core::SurfName { name, surface: j });
     for id in ids {
-        let off = part_offset(s, map, id);
+        let all = passes(s, map, |o| o.is_in(id));
         for back in [false, true] {
             let runs = crate::block_runs(map, id, Some(back));
-            for (k, &x) in runs.iter().enumerate() {
+            for (k, (&x, p)) in runs
+                .iter()
+                .zip(all.iter().filter(|p| p.back == back))
+                .enumerate()
+            {
                 let tail = match (back, k) {
                     (false, 0) => String::new(),
                     (false, k) => format!(":p{k}"),
                     (true, 0) => ":back".to_string(),
                     (true, k) => format!(":back:p{k}"),
                 };
-                let faces: Vec<Option<usize>> = if !back && k == 0 {
-                    faces_in(s, x).into_iter().map(Some).collect()
-                } else {
-                    faces_by_index(s, map, x, back, off)
-                };
-                for (i, j) in faces.into_iter().enumerate() {
-                    if let Some(j) = j {
+                for (i, j) in p.faces.iter().enumerate() {
+                    if let Some(j) = *j {
                         put(format!("{id}:{i}{tail}"), j);
                     }
                 }

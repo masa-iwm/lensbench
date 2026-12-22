@@ -134,8 +134,6 @@ pub struct SurfOrigin {
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,
-    /// 偏心・傾きのある玉の面で 1 回だけ折り返したときの、玉の面の番号（往復の同じ面をつなぐ、[`crate::twins`]）
-    pub(crate) lens_face: Option<usize>,
     /// BS の分けない面なら、その面（光束の `turn` で指す名前。[`crate::turn_points`]）
     pub(crate) bs_face: Option<crate::BsFace>,
     /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）
@@ -948,7 +946,7 @@ pub(crate) fn expand_body(
         Ok(())
     })?;
     if !fins.is_empty() {
-        let fin = crate::finish::resolve(&s, &fins, &map)?;
+        let fin = crate::finish::resolve(&s, &fins, &map);
         s.edit_raw(|rx| {
             rx.finishes = fin;
             Ok(())

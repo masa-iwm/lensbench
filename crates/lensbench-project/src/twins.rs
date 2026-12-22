@@ -32,7 +32,7 @@ fn local(o: &SurfOrigin, nf: Option<usize>) -> Option<usize> {
     if f.cb {
         return None;
     }
-    if let Some(k) = o.part.map(|p| p.0).or(o.lens_face) {
+    if let Some((k, _)) = o.part {
         return Some(k);
     }
     if !f.back {
@@ -55,7 +55,7 @@ pub(crate) fn link(
     let mut nf: HashMap<&NodePath, usize> = HashMap::new();
     for o in map {
         if let Some(f) = &o.face {
-            if !f.cb && !f.back && f.pass == 0 && o.part.is_none() && o.lens_face.is_none() {
+            if !f.cb && !f.back && f.pass == 0 && o.part.is_none() {
                 *nf.entry(&f.node).or_insert(0) += 1;
             }
         }
