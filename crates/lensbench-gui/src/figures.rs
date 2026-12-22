@@ -143,7 +143,8 @@ pub(crate) struct Cmp<'a> {
     pub fx: &'a lensbench_analysis::figure::FigureCx,
 }
 
-/// 図を描く。描けない結果なら false（呼び手が表で見せる）。gen は結果の世代（届くたびに変わる）。比べる相手 cmp が
+/// 図を描く。描けない結果なら false（呼び手が表で見せる）。gen は結果の世代（届くたびに変わる。前の
+/// 結果 prev は自分の世代を添える）。比べる相手 cmp が
 /// あれば前の結果の代わりにそれを重ねる
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show(
@@ -152,7 +153,7 @@ pub(crate) fn show(
     gen: u64,
     cmd: &str,
     out: Out<'_>,
-    prev: Option<Out<'_>>,
+    prev: Option<(Out<'_>, u64)>,
     cmp: Option<Cmp<'_>>,
     st: &mut FigState,
 ) -> bool {

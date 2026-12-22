@@ -94,6 +94,11 @@ fn gui_open_shows_the_asked_panel() {
     open(json!("spot")).unwrap();
     settle(&mut h);
     assert_eq!(count(&h, &spot), n.max(1));
+    // 設定の区画をたたんでおくと、帯に印が付く
+    let settings = crate::layout::Area::Settings;
+    h.state_mut().fold_area(settings, true);
+    settle(&mut h);
+    assert!(!h.state().areas_ui.marks.contains(&settings));
     // params は解析のパネルの設定を置き換える: 欄のある引数は欄に、視野は選びに、残りは追加の引数の JSON に
     lensbench_engine::global()
         .call(
@@ -104,6 +109,8 @@ fn gui_open_shows_the_asked_panel() {
         .unwrap();
     settle(&mut h);
     assert_eq!(count(&h, &spot), n.max(1));
+    assert!(h.state().areas_ui.marks.contains(&settings));
+    assert!(h.state().c.d.p.sel.card().is_some());
     let Some(Kind::Analysis(a)) = active(&mut h) else {
         panic!("no spot panel")
     };

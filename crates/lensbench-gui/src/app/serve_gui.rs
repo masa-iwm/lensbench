@@ -243,9 +243,11 @@ impl App {
                             cfg.args = a.args.clone();
                             cfg.extra = a.extra.clone();
                             cfg.sensor.clear();
-                            cfg.args_open = true;
                         }
                     }
+                    // 与えた設定が見えるように右の設定に出す
+                    let card = lensbench_docedit::selection::Pick::Card(id);
+                    self.update_state(Msg::Pick(card));
                     self.focus(id);
                     self.update_state(Msg::Analyze(id));
                 }

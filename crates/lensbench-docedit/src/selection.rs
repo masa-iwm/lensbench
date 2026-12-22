@@ -22,6 +22,8 @@ pub enum Pick {
     Beam(String),
     /// 光源（プロジェクトの `sources` の id）
     Source(String),
+    /// 結果のボードのカード（画面のカードの番号。開いている間だけの番号）
+    Card(u64),
 }
 
 /// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
@@ -175,6 +177,14 @@ impl Selection {
     pub fn elem(&self) -> Option<&str> {
         match &self.pick {
             Pick::Element(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// 選んだカードの番号
+    pub fn card(&self) -> Option<u64> {
+        match self.pick {
+            Pick::Card(id) => Some(id),
             _ => None,
         }
     }

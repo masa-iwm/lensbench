@@ -304,7 +304,7 @@ fn closing_an_untitled_tab_with_a_combination_asks() {
     assert!(app.c.doc_by_id(id).is_some());
 }
 
-/// 比べる相手: A0 の MTF のパネルで、A0 の入射瞳を変えた文書を選ぶと、その文書でも同じ引数で計算して図に重ねる
+/// 比べる相手（ボード全体で 1 つ）: A0 の 1 面の厚さを変えた文書を選ぶと、その文書でも同じ引数で計算して図に重ねる
 /// （相手の曲線は Layer::Other）。相手が変われば計算し直し、相手を閉じると無しに戻る
 #[test]
 fn compare_overlays_the_other_document() {
@@ -312,21 +312,11 @@ fn compare_overlays_the_other_document() {
     let _g = serial();
     let mut h = harness(a0());
     let (_, second) = two_docs(&mut h, "mtf");
-    // MTF のパネルで相手を選ぶ
-    let mtf = {
-        let c = &mut h.state_mut().c;
-        let p =
-            c.d.lay
-                .areas
-                .tabs_mut()
-                .find(|p| matches!(&p.kind, Kind::Analysis(a) if a.cmd == "mtf"))
-                .expect("mtf panel");
-        let Kind::Analysis(a) = &mut p.kind else {
-            unreachable!()
-        };
-        a.compare = Some(second);
-        p.id
-    };
+    let mtf = h
+        .state()
+        .pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == "mtf"))
+        .expect("mtf card");
+    h.state_mut().c.msgs.push(Msg::SetCompare(Some(second)));
     let theirs = wait_compare(&mut h, mtf);
     let r = &h.state().c.d.results[&mtf];
     let mine = r.value.clone().unwrap();
@@ -350,14 +340,10 @@ fn compare_overlays_the_other_document() {
     assert!(n(&o, Layer::Other) > 0);
     assert_eq!(n(&o, Layer::Other), n(&a, Layer::Now));
     assert!(o.notes.is_empty(), "{:?}", o.notes);
-    // 相手を閉じると無しに戻る（選びの欄を描いたときに）
+    // 相手を閉じると無しに戻る
     h.state_mut().c.close_doc_now(second);
     settle(&mut h);
-    let compare = h.state().c.d.lay.areas.tabs().find_map(|p| match &p.kind {
-        Kind::Analysis(a) if p.id == mtf => Some(a.compare),
-        _ => None,
-    });
-    assert_eq!(compare, Some(None));
+    assert_eq!(h.state().c.d.p.board.compare, None);
 }
 
 /// A0 と、A0 の 1 面の厚さを変えた系（2 つ目の文書）を開いて 1 つ目に戻る（番号は 1 つ目、2 つ目）
@@ -407,12 +393,12 @@ fn wait_compare(h: &mut Harness<'static, App>, id: u64) -> Value {
     }
 }
 
-/// 比べる相手を選んだ解析のパネルを足す
+/// 比べる相手を選んで解析のカードを足す
 fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
     // 足したパネルは id がいちばん大きい（同じ解析のパネルが前からあっても）
-    let mut a = AnaCfg::new(cmd);
-    a.compare = Some(other);
-    h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(a)));
+    h.state_mut().c.msgs.push(Msg::SetCompare(Some(other)));
+    let k = Kind::Analysis(AnaCfg::new(cmd));
+    h.state_mut().c.msgs.push(Msg::Add(k));
     settle(h);
     h.state()
         .analyses()

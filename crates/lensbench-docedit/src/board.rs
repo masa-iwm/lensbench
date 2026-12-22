@@ -84,13 +84,14 @@ const COND_KEYS: [&str; 2] = ["field", "wave"];
 impl Card {
     /// 既定の設定の解析のカード（帯に従う、1×1、図、系が変わると計算し直す）
     pub fn new(name: impl Into<String>) -> Card {
-        Card::of_item(AnalysisItem::new(name))
+        Card::of_item(AnalysisItem::new(name), false)
     }
 
-    /// 解析の項目からカードを作る。params の視野・波長（1 以上の整数）は留めた値にする
-    pub fn of_item(mut analysis: AnalysisItem) -> Card {
+    /// 解析の項目からカードを作る。帯で視野・波長を選ぶ解析（`takes_sel`）なら、params の視野・波長（1 以上の整数）は
+    /// 留めた値にする。選ばない解析の同じ名前の引数は、その解析の引数なので params に残す
+    pub fn of_item(mut analysis: AnalysisItem, takes_sel: bool) -> Card {
         let mut pin: Option<Conds> = None;
-        for k in COND_KEYS {
+        for k in COND_KEYS.into_iter().filter(|_| takes_sel) {
             let Some(n) = analysis.params.get(k).and_then(Value::as_u64) else {
                 continue;
             };
@@ -112,9 +113,13 @@ impl Card {
         }
     }
 
-    /// 系のまとめの解析の項目: 留めた視野・波長（0 でないもの）を params に入れる。帯に従うカードは帯の値 band を入れる
-    pub fn report_item(&self, band: Conds) -> AnalysisItem {
+    /// 系のまとめの解析の項目: 留めた視野・波長（0 でないもの）を params に入れる。帯に従うカードは帯の値 band を入れる。
+    /// 帯で視野・波長を選ばない解析（`takes_sel` が false）には入れない
+    pub fn report_item(&self, band: Conds, takes_sel: bool) -> AnalysisItem {
         let mut a = self.analysis.clone();
+        if !takes_sel {
+            return a;
+        }
         let c = crate::conditions::effective(band, self.pin);
         for (k, n) in [("field", c.field), ("wave", c.wave)] {
             if n > 0 {
@@ -352,23 +357,23 @@ impl Board {
     }
 
     /// カードを系のまとめの並びの解析の項目に（帯の値 band を帯に従うカードに入れる）。要約・面の表などは
-    /// [`ReportLayout::with_analyses`] と同じ既定の並び
-    pub fn report_layout(&self, band: Conds) -> ReportLayout {
+    /// [`ReportLayout::with_analyses`] と同じ既定の並び。takes_sel は、その名前の解析が帯で視野・波長を選ぶか
+    pub fn report_layout(&self, band: Conds, takes_sel: impl Fn(&str) -> bool) -> ReportLayout {
         let mut l = ReportLayout::with_analyses(&[]).without_analyses();
         l.items.extend(
             self.cards
                 .iter()
-                .map(|c| ReportItem::Analysis(c.report_item(band))),
+                .map(|c| ReportItem::Analysis(c.report_item(band, takes_sel(&c.analysis.name)))),
         );
         l
     }
 
-    /// 系のまとめの並びの解析の項目をカードにした並び（帯に従わせたいときは pin を外す）
-    pub fn cards_of_report(l: &ReportLayout) -> Vec<Card> {
+    /// 系のまとめの並びの解析の項目をカードにした並び（帯に従わせたいときは pin を外す）。takes_sel は [`Board::report_layout`] と同じ
+    pub fn cards_of_report(l: &ReportLayout, takes_sel: impl Fn(&str) -> bool) -> Vec<Card> {
         l.items
             .iter()
             .filter_map(|x| match x {
-                ReportItem::Analysis(a) => Some(Card::of_item(a.clone())),
+                ReportItem::Analysis(a) => Some(Card::of_item(a.clone(), takes_sel(&a.name))),
                 _ => None,
             })
             .collect()
@@ -388,5 +393,103 @@ impl BoardSet {
             .to_string();
         let cards = cards_of(v.get("cards"), &format!("board set {name}"))?;
         Ok(BoardSet { name, cards })
+    }
+}
+
+/// カードの最小の大きさ（論理ピクセル。これより小さくせず、入らなければ縦に送る）
+pub const CARD_MIN: [f32; 2] = [320.0, 240.0];
+/// カードの間
+pub const CARD_GAP: f32 = 8.0;
+/// 縦に送るときの、升の幅に対する高さ
+const SCROLL_ASPECT: f32 = 0.62;
+
+/// 格子に置いたカードの升（左上の列・行と、横・縦の升の数）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cell {
+    pub col: usize,
+    pub row: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+/// カードを列 cols の格子に並びの順に置く。空いた升には後ろのカードを詰める。列より広いカードは列の数まで。
+/// 升（並びの順）と行の数
+pub fn pack(sizes: &[CardSize], cols: usize) -> (Vec<Cell>, usize) {
+    let cols = cols.max(1);
+    let mut used: Vec<Vec<bool>> = Vec::new();
+    let cells = sizes
+        .iter()
+        .map(|s| {
+            let (w, h) = s.cells();
+            let (w, h) = ((w as usize).min(cols), h as usize);
+            let mut row = 0;
+            loop {
+                while used.len() < row + h {
+                    used.push(vec![false; cols]);
+                }
+                let free = |col: &usize| {
+                    (row..row + h).all(|r| used[r][*col..*col + w].iter().all(|u| !u))
+                };
+                if let Some(col) = (0..=cols - w).find(free) {
+                    for r in &mut used[row..row + h] {
+                        r[col..col + w].fill(true);
+                    }
+                    return Cell { col, row, w, h };
+                }
+                row += 1;
+            }
+        })
+        .collect();
+    let rows = used.iter().filter(|r| r.contains(&true)).count();
+    (cells, rows)
+}
+
+/// ボードの中の置き方: カードごとの [左, 上, 幅, 高さ]（ボードの左上から、論理ピクセル）と全体の高さ
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Placed {
+    pub rects: Vec<[f32; 4]>,
+    pub height: f32,
+}
+
+/// 幅 w・高さ h のボードにカードを置く。カードは [`CARD_MIN`] より小さくしない（ボードがそれより狭ければ幅いっぱい）。
+/// 送らずに入る列の数のうち、図がいちばん大きく見えるもの（升の幅と、高さの 1.4 倍の小さい方）を選んで高さいっぱいに
+/// 広げる。どの列の数でも入らなければ、いちばん多い列で縦に送る
+pub fn place(sizes: &[CardSize], w: f32, h: f32) -> Placed {
+    if sizes.is_empty() {
+        return Placed::default();
+    }
+    let span = |n: usize, one: f32| n as f32 * one + n.saturating_sub(1) as f32 * CARD_GAP;
+    let fit = ((w + CARD_GAP) / (CARD_MIN[0] + CARD_GAP)).floor().max(1.0) as usize;
+    let total: usize = sizes.iter().map(|s| s.cells().0 as usize).sum();
+    let most = fit.min(total);
+    let part = |all: f32, n: usize| (all - (n - 1) as f32 * CARD_GAP) / n as f32;
+    let mut best: Option<(f32, usize, f32)> = None;
+    for cols in 1..=most {
+        let (_, rows) = pack(sizes, cols);
+        let (cw, ch) = (part(w, cols), part(h, rows));
+        let score = cw.min(ch * 1.4);
+        if ch >= CARD_MIN[1] && best.is_none_or(|b| score > b.0) {
+            best = Some((score, cols, ch));
+        }
+    }
+    let (cols, ch) = match best {
+        Some((_, cols, ch)) => (cols, ch),
+        None => (most, (part(w, most) * SCROLL_ASPECT).max(CARD_MIN[1])),
+    };
+    let cw = part(w, cols);
+    let (cells, rows) = pack(sizes, cols);
+    Placed {
+        rects: cells
+            .iter()
+            .map(|c| {
+                [
+                    c.col as f32 * (cw + CARD_GAP),
+                    c.row as f32 * (ch + CARD_GAP),
+                    span(c.w, cw),
+                    span(c.h, ch),
+                ]
+            })
+            .collect(),
+        height: span(rows, ch),
     }
 }

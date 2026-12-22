@@ -6,14 +6,23 @@ use crate::layout::AnaPreset;
 use crate::print::PrintDoc;
 
 impl Core {
-    /// 解析の窓の上の行の ☰ メニュー。設定を替えて計算し直すなら true
-    pub(super) fn ana_menu(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+    /// 解析の上の行の ☰ メニュー（ボードのカードなら card の項目も）。設定を替えて計算し直すなら true
+    pub(super) fn ana_menu(
+        &mut self,
+        ui: &mut Ui,
+        id: u64,
+        cfg: &mut AnaCfg,
+        card: Option<&mut board_ui::CardMenu>,
+    ) -> bool {
         let mut rerun = false;
         lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
             ui.set_min_width(220.0);
+            if let Some(card) = card {
+                card.ui(ui, id, cfg);
+            }
             if ui
-                .button(tr("Clone window"))
-                .on_hover_text(tr("Open another window of this analysis with the same settings"))
+                .button(tr("Duplicate card"))
+                .on_hover_text(tr("Add another card of this analysis with the same settings"))
                 .clicked()
             {
                 self.msgs.push(Msg::Add(Kind::Analysis(cfg.clone())));
@@ -161,7 +170,7 @@ impl Core {
             }
         })
         .response
-        .on_hover_text(tr("Window: clone, print, save and load the settings"));
+        .on_hover_text(tr("Card: duplicate, print, save and load the settings"));
         rerun
     }
 

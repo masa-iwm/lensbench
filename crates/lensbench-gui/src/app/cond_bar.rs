@@ -65,24 +65,28 @@ impl Core {
         *c != before
     }
 
-    /// 解析のパネルの頭の視野・波長: 📌 で留める・外す。留めていれば選び、いなければ帯の値を薄く。変えたら true
-    pub(super) fn pin_ui(&self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+    /// 📌: 解析の視野・波長を留める・外す。変えたら true
+    pub(super) fn pin_button(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
         let pinned = cfg.pin.is_some();
         let r = ui
             .selectable_label(pinned, "📌")
             .on_hover_text(tr(
-                "Pin: keep this panel's own field and wavelength instead of following the conditions bar",
+                "Pin: keep this analysis's own field and wavelength instead of following the conditions bar",
             ))
             .accessible_name(tr("Pin the field and wavelength"));
-        let mut changed = false;
         if r.clicked() {
             cfg.pin = if pinned {
                 None
             } else {
                 Some(self.ana_conds(cfg))
             };
-            changed = true;
         }
+        r.clicked()
+    }
+
+    /// 解析の視野・波長: 📌 と、留めていれば選び、いなければ帯の値を薄く。変えたら true
+    pub(super) fn pin_ui(&self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+        let mut changed = self.pin_button(ui, cfg);
         match cfg.pin.as_mut() {
             Some(c) => {
                 let mut v = self.fit(*c);
@@ -101,7 +105,7 @@ impl Core {
 }
 
 /// 視野・波長の短い字（帯に従うパネルの頭）
-fn cond_text(c: Conds) -> String {
+pub(super) fn cond_text(c: Conds) -> String {
     let f = if c.field == 0 {
         tr("All fields").to_string()
     } else {

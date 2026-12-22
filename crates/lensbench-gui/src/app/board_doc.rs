@@ -1,6 +1,6 @@
-//! 文書の結果のボード（`gui.board`、[`lensbench_docedit::board`]）と、今の解析のパネルの行き来。ボードの画面ができるまでは、
-//! カードは解析のパネルが持ち、保存するときにパネルの並び（ドック、別の窓の順）から写す。開くときはカードを解析の
-//! パネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
+//! 文書の結果のボード（`gui.board`、[`lensbench_docedit::board`]）と、今の解析のパネルの行き来。カードは
+//! 並び（[`crate::areas::Areas::cards`]）と別の窓の解析のパネルが持ち、保存するときに写す（ボード、別の窓の順）。
+//! 開くときはカードを解析のパネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
 
 use super::*;
 use lensbench_docedit::board::{Board, Card, CardView};
@@ -27,7 +27,6 @@ fn pane_view(v: CardView) -> View {
 pub(super) fn card_of(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Card, String> {
     let mut c = cfg.clone();
     c.view = View::Table;
-    c.compare = None;
     let Value::Object(mut params) = Core::analysis_params(&c, Conds::default(), cutoff)? else {
         return Ok(Card::new(cfg.cmd.clone()));
     };
@@ -58,7 +57,7 @@ pub(super) fn card_of(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Card, String>
             title: String::new(),
         },
         pin: cfg.pin,
-        size: Default::default(),
+        size: cfg.size,
         view: card_view(cfg.view),
         live: cfg.live,
         look: if look.is_empty() {
@@ -74,6 +73,7 @@ pub(super) fn cfg_of(card: &Card) -> AnaCfg {
     let mut cfg = AnaCfg::new(&card.analysis.name);
     layout::set_params(&mut cfg, &card.analysis.params);
     cfg.pin = card.pin;
+    cfg.size = card.size;
     cfg.view = pane_view(card.view);
     cfg.live = card.live;
     if let Some(f) = card
@@ -150,58 +150,47 @@ impl Core {
         }
     }
 
-    /// 解析のパネルを cfgs に置き換える: 今の解析のパネルを順に使い（場所はそのまま）、余ったパネルは閉じ、足りない分は
-    /// 最後に使ったパネルの所（無ければいちばん広い所）に足す
+    /// 解析のパネルを cfgs に置き換える: ボードのカード、別の窓の解析の順に当て、余った窓は閉じ、足りない分はカードを足す
     fn set_analysis_panes(&mut self, cfgs: Vec<AnaCfg>) {
+        // パネルの番号を使い回すので、前のボードで広げていたカードを戻す
+        self.d.p.board_ui.big = None;
+        self.d.p.board_ui.goto = None;
+        let is_ana = |p: &Pane| matches!(p.kind, Kind::Analysis(_));
+        let mut cards = std::mem::take(&mut self.d.lay.areas.cards);
+        let mut wins = std::mem::take(&mut self.d.lay.windows);
+        for p in cards.iter().chain(wins.iter().map(|w| &w.pane)) {
+            if is_ana(p) {
+                self.d.results.remove(&p.id);
+            }
+        }
+        cards.truncate(cfgs.len());
         let mut it = cfgs.into_iter();
-        let mut drop: BTreeSet<u64> = BTreeSet::new();
-        let mut last = None;
-        let mut used = Vec::new();
-        let panes = self
-            .d
-            .lay
-            .areas
-            .tabs_mut()
-            .chain(self.d.lay.windows.iter_mut().map(|w| &mut w.pane));
-        for p in panes {
-            if !matches!(p.kind, Kind::Analysis(_)) {
-                continue;
+        for p in &mut cards {
+            if let Some(c) = it.next() {
+                p.kind = Kind::Analysis(c);
+            }
+        }
+        wins.retain_mut(|w| {
+            if !is_ana(&w.pane) {
+                return true;
             }
             match it.next() {
                 Some(c) => {
-                    p.kind = Kind::Analysis(c);
-                    used.push(p.id);
-                    last = Some(p.id);
+                    w.pane.kind = Kind::Analysis(c);
+                    true
                 }
-                None => {
-                    drop.insert(p.id);
-                }
+                None => false,
             }
-        }
-        self.d.lay.areas.retain(|p| !drop.contains(&p.id));
-        self.d.lay.windows.retain(|w| !drop.contains(&w.pane.id));
-        for id in used.iter().chain(&drop) {
-            self.d.results.remove(id);
-        }
-        // 足りない分は、最後に当てた解析と同じタブの並びに（無ければ結果の区画のいちばん広い所に）
-        let mut at = last.and_then(|id| self.d.lay.areas.find(id));
+        });
         for c in it {
-            match at {
-                Some((area, path)) => {
-                    let id = self.new_id();
-                    let dock = self.d.lay.areas.dock_mut(area);
-                    dock.set_focused_node_and_surface(path.node_path());
-                    dock.push_to_focused_leaf(Pane {
-                        id,
-                        kind: Kind::Analysis(c),
-                    });
-                }
-                None => {
-                    let id = self.push_pane(Kind::Analysis(c));
-                    at = self.d.lay.areas.find(id);
-                }
-            }
+            let id = self.new_id();
+            cards.push(Pane {
+                id,
+                kind: Kind::Analysis(c),
+            });
         }
+        self.d.lay.areas.cards = cards;
+        self.d.lay.windows = wins;
         self.d.rerun = Some(false);
     }
 

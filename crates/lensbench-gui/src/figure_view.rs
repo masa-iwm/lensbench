@@ -30,15 +30,65 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
         .is_some_and(|d| d.has_figure())
 }
 
-/// 結果の図の記述（今の言語に訳したもの）。結果の世代 gen と言語ごとに 1 度だけ作る
+/// 図の記述の作り置き 1 つ
+struct Made {
+    gen: u64,
+    ja: bool,
+    fx: FigureCx,
+    fig: Option<std::sync::Arc<Figure>>,
+}
+
+/// 作った図の記述を、結果の世代で覚えておく置き場（解析 1 つに 1 つ）。新しい結果が来ると今の結果は前の結果になるので、
+/// 今の図として作った記述を前の図に使い回す（値を変えるたびに前の図を作り直さない）
+#[derive(Default)]
+struct FigCache(Vec<Made>);
+
+impl FigCache {
+    /// 今・1 つ前・その前（新しい結果の今の図を足した直後に、前になる図がまだ残っているだけの数）
+    const KEEP: usize = 3;
+
+    /// 世代 gen の図。無ければ make で作る。same_fx なら系の情報（視野・波長の名前）も同じものだけを使う
+    fn get(
+        &mut self,
+        (gen, ja, same_fx): (u64, bool, bool),
+        fx: &FigureCx,
+        make: impl FnOnce() -> Option<Figure>,
+    ) -> Option<std::sync::Arc<Figure>> {
+        let hit = |m: &Made| m.gen == gen && m.ja == ja && (!same_fx || m.fx == *fx);
+        // 使ったものを後ろへ（あふれたら使っていないものから捨てる）
+        let m = match self.0.iter().position(hit) {
+            Some(i) => self.0.remove(i),
+            None => Made {
+                gen,
+                ja,
+                fx: fx.clone(),
+                fig: make().map(std::sync::Arc::new),
+            },
+        };
+        let fig = m.fig.clone();
+        self.0.push(m);
+        if self.0.len() > Self::KEEP {
+            self.0.remove(0);
+        }
+        fig
+    }
+}
+
+/// 図の記述にする結果
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    Now,
+    Prev,
+    Other,
+}
+
+/// 結果の図の記述（今の言語に訳したもの）。結果の世代 gen と言語ごとに 1 度だけ作る（[`FigCache`]）
 fn figure_of(
     ui: &Ui,
-    key: (u64, &str, &str),
+    (id, cmd, role): (u64, &str, Role),
     gen: u64,
-    cmd: &str,
     (out, theirs): (Out<'_>, Option<&FigureCx>),
 ) -> Option<std::sync::Arc<Figure>> {
-    let ja = lensbench_core::i18n::is_ja();
     // 系の情報は結果の文書のもの（比べる相手の結果は相手の系から）
     let fx: FigureCx = match theirs {
         Some(f) => f.clone(),
@@ -46,17 +96,22 @@ fn figure_of(
             .data(|d| d.get_temp(egui::Id::unique(FIGURE_CX)))
             .unwrap_or_default(),
     };
-    let m = crate::figures::memo(ui, ("figure", key, ja), gen, || {
+    let key = ui.make_persistent_id(("figures", id, cmd, role == Role::Other));
+    let cache = ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<std::sync::Arc<egui::mutex::Mutex<FigCache>>>(key)
+            .clone()
+    });
+    // 前の結果の視野・波長の名前は今の系のもので出すので、変わっていれば作り直す
+    let want = (gen, lensbench_core::i18n::is_ja(), role == Role::Prev);
+    let fig = cache.lock().get(want, &fx, || {
         let def = lensbench_engine::analyses().get(cmd).cloned()?;
         let f = match out.t {
             Some(t) => def.figure(t, &fx),
             None => def.figure(&Typed::json(def.meta().name, out.v.clone()), &fx),
         }?;
-        Some(std::sync::Arc::new(
-            f.localized(&|k| lensbench_core::i18n::tr(k)),
-        ))
+        Some(f.localized(&|k| lensbench_core::i18n::tr(k)))
     });
-    (*m).clone()
+    fig
 }
 
 /// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。st の選んだ見方・前の結果を重ねるか・
@@ -66,22 +121,22 @@ pub(crate) fn show(
     id: u64,
     gen: u64,
     cmd: &str,
-    (out, prev, cmp): (Out<'_>, Option<Out<'_>>, Option<Cmp<'_>>),
+    (out, prev, cmp): (Out<'_>, Option<(Out<'_>, u64)>, Option<Cmp<'_>>),
     st: &mut FigState,
 ) -> bool {
-    let Some(now) = figure_of(ui, (id, cmd, "now"), gen, cmd, (out, None)) else {
+    let Some(now) = figure_of(ui, (id, cmd, Role::Now), gen, (out, None)) else {
         return false;
     };
     if !now.has_content() {
         return false;
     }
     let other = cmp.and_then(|c| {
-        let f = figure_of(ui, (id, cmd, "cmp"), c.gen, cmd, (c.out, Some(c.fx)))?;
+        let f = figure_of(ui, (id, cmd, Role::Other), c.gen, (c.out, Some(c.fx)))?;
         Some((f, c))
     });
     let before = match other {
         Some(_) => None,
-        None => prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, (p, None))),
+        None => prev.and_then(|(p, g)| figure_of(ui, (id, cmd, Role::Prev), g, (p, None))),
     };
     // 重ねた図（結果・相手・前の結果を重ねるかが変わったときだけ作る）
     let show_prev = st.show_prev;
@@ -690,6 +745,39 @@ fn key_row(ui: &mut Ui, key: &[Key], waves: &[f64]) {
 
 #[cfg(test)]
 mod tests {
+    /// 新しい結果が来たら、今の図だった記述を前の図に使い回す。視野・波長が変わっていれば前の図だけ作り直す
+    #[test]
+    fn the_previous_figure_is_not_rebuilt() {
+        use super::{FigCache, Figure, FigureCx};
+        let made = std::cell::Cell::new(0);
+        let mut c = FigCache::default();
+        let mut get = |gen: u64, prev: bool, wave: f64| {
+            let fx = FigureCx {
+                wavelengths: vec![wave],
+                fields: vec![],
+            };
+            c.get((gen, false, prev), &fx, || {
+                made.set(made.get() + 1);
+                Some(Figure::default())
+            })
+            .expect("figure")
+        };
+        let one = get(1, false, 0.5);
+        for gen in 2..6 {
+            // 1 つの結果を何フレームも描く
+            for _ in 0..3 {
+                get(gen, false, 0.5);
+                get(gen - 1, true, 0.5);
+            }
+        }
+        assert_eq!(made.get(), 5, "one figure per result");
+        drop(one);
+        get(5, false, 0.6);
+        assert_eq!(made.get(), 5);
+        get(4, true, 0.6);
+        assert_eq!(made.get(), 6);
+    }
+
     /// 棒の札は図の中: 上端が図の上より高い棒は上端の内側で下向きに、右半分の棒は左へ伸ばす
     #[test]
     fn bar_label_stays_inside() {

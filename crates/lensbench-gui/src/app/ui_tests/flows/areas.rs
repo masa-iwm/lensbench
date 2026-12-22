@@ -6,7 +6,7 @@ use lensbench_gui_base::frame::{Shown, STRIP};
 
 impl Drive {
     /// 部品をダブルクリック
-    fn double_click(&mut self, label: &str) {
+    pub(super) fn double_click(&mut self, label: &str) {
         let p = self.find(label, None).center();
         self.h.hover_at(p);
         // 前の押しから間を空ける（近いと 3 回目の押しに数えられてダブルクリックにならない）
@@ -129,16 +129,7 @@ fn flow_areas_to_separate_window() {
     assert!(d.app().c.s.frame.is_away(Area::Results));
     assert_eq!(d.placed(Area::Results), Shown::Away);
     d.expect("Back to main window", "the separate window has a way back");
-    let n = |d: &Drive| {
-        d.app()
-            .c
-            .d
-            .lay
-            .areas
-            .dock(Area::Results)
-            .iter_all_tabs()
-            .count()
-    };
+    let n = |d: &Drive| d.app().c.d.lay.areas.cards.len();
     let before = n(&d);
     d.add_analysis("Spot");
     assert_eq!(

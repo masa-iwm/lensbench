@@ -19,6 +19,8 @@ pub(super) struct AnaRes {
     pub(super) typed: Option<lensbench_analysis::Typed>,
     /// 値を変える前の結果の型
     pub(super) prev_typed: Option<lensbench_analysis::Typed>,
+    /// 値を変える前の結果の世代
+    pub(super) prev_gen: u64,
     /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
     pub(super) ms: f64,
     pub(super) rays: Vec<SpotRays>,
@@ -70,6 +72,15 @@ impl Core {
         }
     }
 
+    /// カードの中身: 系を開いていれば解析の結果
+    pub(super) fn analysis_body(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
+        if self.d.sys.summary.is_none() {
+            ui.weak(tr("Open a system to analyze it."));
+            return;
+        }
+        self.result_ui(ui, id, cfg);
+    }
+
     /// 解析の結果。前の結果を見せている間に計算し直しているなら、薄くしてスピナーを重ねる
     pub(super) fn result_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         let busy = self.d.results.get(&id).is_some_and(|r| {
@@ -79,11 +90,11 @@ impl Core {
                     .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
         });
         // 部品表は、表の上に利用者の欄（価格・メモ）を入れる所
-        if cfg.cmd == "bom" && cfg.compare.is_none() {
+        if cfg.cmd == "bom" && self.compare_doc().is_none() {
             self.bom_edit_ui(ui, id);
         }
         // 光量の通し計算は、表の上に光源を選ぶ・足す所（欄は右の設定。光源が無くて結果が誤りでも出す）
-        if cfg.cmd == "power-budget" && cfg.compare.is_none() {
+        if cfg.cmd == "power-budget" && self.compare_doc().is_none() {
             self.light_chips(ui, id);
             ui.separator();
         }
@@ -178,15 +189,12 @@ impl Core {
         };
         // 比べる相手（開いている文書の結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON
         // （[`lensbench_analysis::compare::merge`]）
-        let cname = cfg
-            .compare
+        let vs = self.compare_doc();
+        let cname = vs
             .and_then(|o| self.doc_label(o))
             .map(|l| l.0)
             .unwrap_or_default();
-        let cres = cfg
-            .compare
-            .filter(|o| self.doc_by_id(*o).is_some())
-            .and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
+        let cres = vs.and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
         let cgen = cres.map_or(0, |c| c.gen);
         let merged = cres.and_then(|c| {
             let cv = c.value.as_ref()?;
@@ -307,6 +315,7 @@ impl Core {
                 .id_salt(("fig", id))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    let prev = prev.map(|p| (p, r.prev_gen));
                     figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
                 })
                 .inner;

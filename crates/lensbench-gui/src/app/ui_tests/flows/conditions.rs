@@ -75,7 +75,7 @@ fn flow_conditions_bar() {
     let back: crate::app::Session = serde_json::from_value(ses).expect("session");
     assert_eq!(back.conds.field, 2);
     let cfgs: Vec<AnaCfg> = back
-        .panes
+        .lay
         .expect("layout")
         .areas
         .tabs()

@@ -264,22 +264,39 @@ impl Core {
         ShownSpecs { all, keep, freqs }
     }
 
-    /// 上の行の「⚙ 設定」（開閉と変えた数）と「すべて既定に」。計算し直すなら true
-    pub(super) fn args_head(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
-        let shown = self.shown_specs(cfg);
-        let set = shown
+    /// 既定から変えた設定の数
+    pub(super) fn args_set(&self, cfg: &AnaCfg) -> usize {
+        self.shown_specs(cfg)
             .iter()
             .filter(|s| cfg.args.contains_key(&s.name))
             .count()
             + cfg.sensor.len()
-            + usize::from(!cfg.extra.trim().is_empty());
+            + usize::from(!cfg.extra.trim().is_empty())
+    }
+
+    /// 「すべて既定に」。押したら true
+    pub(super) fn args_reset(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
+        let clicked = ui
+            .add_enabled(self.args_set(cfg) > 0, egui::Button::new("↺").small())
+            .on_hover_text(tr("Reset all"))
+            .clicked();
+        if clicked {
+            cfg.args.clear();
+            cfg.sensor.clear();
+            cfg.extra.clear();
+        }
+        clicked
+    }
+
+    /// 1 枚で出す解析の上の行の「⚙ 設定」（開閉と変えた数）
+    fn args_toggle(&self, ui: &mut Ui, cfg: &mut AnaCfg) {
+        let set = self.args_set(cfg);
         // 変えた数はボタンの中の小さい印にして幅を変えない（押そうとした欄が動かない）
         let head = if set > 0 {
             format!("{} ●{set}", tr("⚙ Settings"))
         } else {
             tr("⚙ Settings").to_string()
         };
-        let mut rerun = false;
         let font = egui::TextStyle::Button.resolve(ui.style());
         let w = ui.fonts_mut(|f| {
             f.layout_no_wrap(format!("{} ●99", tr("⚙ Settings")), font, Color32::WHITE)
@@ -301,17 +318,17 @@ impl Core {
         {
             cfg.args_open = !cfg.args_open;
         }
-        if ui
-            .add_enabled(set > 0, egui::Button::new("↺").small())
-            .on_hover_text(tr("Reset all"))
+    }
+
+    /// 「自動」と「▶ 計算」。計算し直すなら true
+    pub(super) fn run_row(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
+        ui.checkbox(&mut cfg.live, tr("Auto"))
+            .on_hover_text(tr("Recompute when the system changes"));
+        ui.button(tr("▶ Compute"))
+            .on_hover_text(tr(
+                "Compute this analysis with the current settings (F5 computes all open analyses)",
+            ))
             .clicked()
-        {
-            cfg.args.clear();
-            cfg.sensor.clear();
-            cfg.extra.clear();
-            rerun = true;
-        }
-        rerun
     }
 
     /// 解析の設定の欄、拡張の解析なら設定のオブジェクトの欄、詳細（追加の引数の JSON）。計算し直すなら true
@@ -536,6 +553,7 @@ impl Core {
         }
     }
 
+    /// 解析を 1 枚で出す（別の窓・狭い画面）: 種類・条件・設定の行と、結果。ボードのカードは [`super::board_ui`]
     pub(super) fn analysis_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         if self.d.sys.summary.is_none() {
             ui.weak(tr("Open a system to analyze it."));
@@ -551,43 +569,11 @@ impl Core {
                 lensbench_gui_kit::widgets::wrap_before(ui, need);
                 rerun |= self.pin_ui(ui, id, cfg);
             }
-            ui.checkbox(&mut cfg.live, tr("Auto"))
-                .on_hover_text(tr("Recompute when the system changes"));
-            // 比べる相手（ほかの文書が開いているときだけ。相手を閉じたら無しに戻す）
-            let choices = self.compare_choices();
-            if cfg.compare.is_some_and(|o| !choices.iter().any(|c| c.0 == o)) {
-                cfg.compare = None;
-            }
-            if !choices.is_empty() {
-                let name = cfg
-                    .compare
-                    .and_then(|o| choices.iter().find(|c| c.0 == o))
-                    .map_or_else(|| tr("None").to_string(), |c| c.1.clone());
-                egui::ComboBox::from_id_salt(("compare", id))
-                    .selected_text(trf("Compare: {}", &[&name]))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut cfg.compare, None, tr("None"));
-                        for (o, n) in &choices {
-                            ui.selectable_value(&mut cfg.compare, Some(*o), n);
-                        }
-                    })
-                    .response
-                    .on_hover_text(tr(
-                        "Overlay the same analysis of another open document (its curves are dotted)",
-                    ))
-                    .accessible_name(tr("Compare with"));
-            }
-            if ui
-                .button(tr("▶ Compute"))
-                .on_hover_text(tr(
-                    "Compute this analysis with the current settings (F5 computes all open analyses)",
-                ))
-                .clicked()
-            {
-                rerun = true;
-            }
-            rerun |= self.args_head(ui, cfg);
-            rerun |= self.ana_menu(ui, id, cfg);
+            self.compare_ui(ui, id);
+            rerun |= self.run_row(ui, cfg);
+            self.args_toggle(ui, cfg);
+            rerun |= self.args_reset(ui, cfg);
+            rerun |= self.ana_menu(ui, id, cfg, None);
         });
         ui.separator();
         if cfg.args_open {
@@ -612,13 +598,7 @@ impl Core {
             self.result_ui(ui, id, cfg);
         }
         // 設定を変えたら計算し直す（追加の引数は Enter か計算ボタン）
-        if rerun
-            || cfg.cmd != before.cmd
-            || cfg.pin != before.pin
-            || (cfg.view != before.view
-                && (cfg.cmd == "spot" || crate::figures::needs_figure_params(&cfg.cmd)))
-            || (cfg.cmd == "spot" && cfg.compare.is_some() != before.compare.is_some())
-        {
+        if rerun || board_ui::needs_run(&before, cfg) {
             self.msgs.push(Msg::Analyze(id));
         }
     }

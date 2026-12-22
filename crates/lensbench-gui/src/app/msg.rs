@@ -42,7 +42,7 @@ pub(super) enum Msg {
     SystemSettings,
     /// 選んだ面の詳細を右の設定に出す（面の表のダブルクリック・Enter・「詳細」）
     SurfaceSettings,
-    /// 物（光束・光源）を選んで右の設定に出す
+    /// 物（光束・光源・ボードのカード）を選んで右の設定に出す
     Pick(lensbench_docedit::selection::Pick),
     /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
@@ -80,6 +80,8 @@ pub(super) enum Msg {
     LensData(lens_data::Act),
     /// 解析のパネルを今の設定で計算する
     Analyze(u64),
+    /// 結果のボードの比べる相手（開いているほかの文書。None は比べない）
+    SetCompare(Option<u64>),
     /// 見るパラメータを足す・外す、値を変える（システムのパネル）
     AddParam(String),
     RemoveParam(usize),
@@ -445,11 +447,12 @@ impl App {
             }
             Msg::FocusKind(k) => {
                 let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
-                let id = match self.pane_of(same) {
-                    Some(id) => id,
-                    None => self.add_pane(k),
-                };
-                self.focus(id);
+                if let Some(id) = self.pane_of(same) {
+                    self.focus(id);
+                } else if !self.raise_single(&k) {
+                    let id = self.add_pane(k);
+                    self.focus(id);
+                }
             }
             Msg::CyclePanes(back) => self.cycle(back),
             Msg::ToWindow(id) => self.detach(id),
@@ -503,6 +506,7 @@ impl App {
                     self.c.run(id, &cfg);
                 }
             }
+            Msg::SetCompare(o) => self.set_compare(o),
             Msg::AddParam(p) => self.c.call(Tag::Get, Call::Get(GetReq::One(p))),
             Msg::RemoveParam(i) => {
                 if i < self.c.d.ses.params.len() {

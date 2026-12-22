@@ -1,8 +1,9 @@
-//! 比べる相手: 解析のパネルで開いているほかの文書を選ぶと、同じ引数でその文書でも計算し、図に重ねる
+//! 比べる相手（結果のボード全体で 1 つ）: 開いているほかの文書を選ぶと、どの解析も同じ引数でその文書でも計算し、図に重ねる
 //! （[`lensbench_analysis::figure::Figure::overlay`]）。相手の文書の順番待ちで回し、返事はパネルを持つ文書へ渡す
 
 use super::*;
 use crate::worker::Answer;
+use lensbench_docedit::board::Compare;
 
 /// 比べる相手の結果
 #[derive(Default)]
@@ -117,10 +118,63 @@ impl Core {
             .filter_map(|&id| Some((id, self.doc_label(id)?.0)))
             .collect()
     }
+
+    /// 今の文書のボードが比べている、開いているほかの文書
+    pub(super) fn compare_doc(&self) -> Option<u64> {
+        match self.d.p.board.compare {
+            Some(Compare::Doc(o)) if o != self.d.id && self.doc_by_id(o).is_some() => Some(o),
+            _ => None,
+        }
+    }
+
+    /// 比べる相手の選び（ほかの文書が開いているときだけ）
+    pub(super) fn compare_ui(&mut self, ui: &mut Ui, salt: u64) {
+        let choices = self.compare_choices();
+        if choices.is_empty() {
+            return;
+        }
+        let now = self.compare_doc();
+        let mut sel = now;
+        let name = now
+            .and_then(|o| choices.iter().find(|c| c.0 == o))
+            .map_or_else(|| tr("None").to_string(), |c| c.1.clone());
+        egui::ComboBox::from_id_salt(("compare", salt))
+            .selected_text(trf("Compare: {}", &[&name]))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut sel, None, tr("None"));
+                for (o, n) in &choices {
+                    ui.selectable_value(&mut sel, Some(*o), n);
+                }
+            })
+            .response
+            .on_hover_text(tr(
+                "Overlay the same analyses of another open document on all cards (its curves are dotted)",
+            ))
+            .accessible_name(tr("Compare with"));
+        if sel != now {
+            self.msgs.push(Msg::SetCompare(sel));
+        }
+    }
 }
 
 impl App {
-    /// 今の文書の、比べる相手を選んだ解析のパネル: 届いた返事を受け取り、相手の系か自分の結果が変われば相手の文書で
+    /// ボードの比べる相手を替える（None は比べない）。スポット図は比べる間だけ点が要るので、有無が変われば計算し直す
+    pub(super) fn set_compare(&mut self, o: Option<u64>) {
+        let before = self.c.compare_doc().is_some();
+        if let Err(e) = self.c.d.p.board.set_compare(o.map(Compare::Doc)) {
+            return self.c.fail(e);
+        }
+        if self.c.compare_doc().is_some() == before {
+            return;
+        }
+        for (id, cfg) in self.analyses() {
+            if cfg.cmd == "spot" && cfg.view == View::Figure {
+                self.c.run(id, &cfg);
+            }
+        }
+    }
+
+    /// 今の文書の解析を比べる相手でも計算する: 届いた返事を受け取り、相手の系か自分の結果が変われば相手の文書で
     /// 同じ引数の解析を頼む（自動でないパネルは自分の結果が変わったときだけ）
     pub(super) fn sync_compares(&mut self) {
         let me = self.c.d.id;
@@ -131,21 +185,18 @@ impl App {
         for (_, panel, d) in mine {
             self.c.took_compare(panel, d);
         }
-        if self.c.others.is_empty() {
+        let Some(o) = self.c.compare_doc() else {
             return;
-        }
+        };
+        let Some(their) = self
+            .c
+            .doc_by_id(o)
+            .filter(|d| d.sys.summary.is_some())
+            .map(|d| d.sys_gen)
+        else {
+            return;
+        };
         for (id, cfg) in self.analyses() {
-            let Some(o) = cfg.compare.filter(|&o| o != me) else {
-                continue;
-            };
-            let Some(their) = self
-                .c
-                .doc_by_id(o)
-                .filter(|d| d.sys.summary.is_some())
-                .map(|d| d.sys_gen)
-            else {
-                continue;
-            };
             let Some(r) = self.c.d.results.get_mut(&id) else {
                 continue;
             };

@@ -107,7 +107,7 @@ impl Doc {
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
-        let mut lay = ses.panes.take().unwrap_or_else(|| Preset::Analysis.build());
+        let mut lay = ses.lay.take().unwrap_or_else(|| Preset::Analysis.build());
         lay.areas.tidy();
         translate_areas(&mut lay.areas);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
@@ -356,6 +356,9 @@ impl Core {
             return;
         };
         let d = self.others.swap_remove(i);
+        for o in std::iter::once(&mut self.d).chain(&mut self.others) {
+            o.p.board.doc_closed(id);
+        }
         self.order.retain(|&k| k != id);
         self.saves.forget_doc(id);
         // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す

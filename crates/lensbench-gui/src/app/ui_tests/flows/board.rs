@@ -95,7 +95,12 @@ fn flow_board_in_the_document() {
     assert_eq!(d.app().c.d.p.board.compare, None, "[open zmx]");
     // ほかの解析を足してから開き直す: パネルは保存したカードに置き換わる
     d.add_analysis("Spot");
+    // 1 枚を広げたまま開いても、開いたボードは全部のカードが見える
+    let first = d.app().c.d.lay.areas.cards[0].id;
+    d.h.state_mut().c.d.p.board_ui.big = Some(first);
+    d.settle();
     d.open_file(&saved);
+    assert_eq!(d.app().c.d.p.board_ui.big, None, "[reopen]");
     let _ = std::fs::remove_dir_all(&dir);
     let back = d.ana_cfgs();
     let got: Vec<&str> = back.iter().map(|a| a.cmd.as_str()).collect();

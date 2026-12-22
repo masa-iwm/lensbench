@@ -49,6 +49,7 @@ mod ana_menu;
 mod analysis_ui;
 mod beam_ui;
 mod board_doc;
+mod board_ui;
 mod bom_edit;
 mod calc_panel;
 mod compare;
@@ -357,6 +358,8 @@ pub(crate) struct App {
     /// 別の窓を開いたときの大きさ・位置（毎フレーム同じ値を渡す。今の値を渡し直すと、DPI の違うモニターへ
     /// 移したときに大きさの変換が往復して窓が暴れる）
     win_init: HashMap<u64, ([f32; 2], Option<[f32; 2]>)>,
+    /// 前に出す別の窓（出しているパネルを選んだ）
+    raise_win: Option<u64>,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
     /// 区画の枠の画面の様子（最後に触った区画・帯の印）
@@ -665,10 +668,6 @@ impl Core {
             }
         }
         figures::figure_params(&cfg.cmd, &mut m, cutoff, cfg.view == View::Figure);
-        // 比べる相手のあるスポット図は図の記述で重ねる（点が要る）
-        if cfg.cmd == "spot" && cfg.view == View::Figure && cfg.compare.is_some() {
-            m.entry("points").or_insert(Value::Bool(true));
-        }
         Ok(Value::Object(m))
     }
 
@@ -685,6 +684,12 @@ impl Core {
         let c = self.ana_conds(cfg);
         match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
+                // 比べる相手のあるスポット図は図の記述で重ねる（点が要る）
+                if cfg.cmd == "spot" && cfg.view == View::Figure && self.compare_doc().is_some() {
+                    if let Some(m) = p.as_object_mut() {
+                        m.entry("points").or_insert(Value::Bool(true));
+                    }
+                }
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
                     && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
@@ -1363,19 +1368,11 @@ impl TabViewer for Viewer<'_> {
         self.c.pane_ui(ui, tab);
     }
 
-    fn context_menu(&mut self, ui: &mut Ui, tab: &mut Pane, path: egui_dock::NodePath) {
+    fn context_menu(&mut self, ui: &mut Ui, tab: &mut Pane, _: egui_dock::NodePath) {
         let label = menus::detach_label(cfg!(target_arch = "wasm32"));
         if ui.button(label).clicked() {
             self.to_window.push(tab.id);
             ui.close();
-        }
-        // 解析の窓は同じ設定の窓をもう 1 つ（同じ所のタブに）
-        if let Kind::Analysis(a) = &tab.kind {
-            if ui.button(tr("Clone window")).clicked() {
-                let at = self.area.map(|ar| (ar, path));
-                self.added.push((at, Kind::Analysis(a.clone())));
-                ui.close();
-            }
         }
     }
 
@@ -1392,10 +1389,9 @@ impl TabViewer for Viewer<'_> {
         }
     }
 
-    /// どのパネルも区画に入らなければ縦に送る（残りの高さを使う図・表は入る間は送りが出ない）。解析は横にも送る
-    /// （結果の区画は細く、部品表などの幅の広い表がはみ出す）
-    fn scroll_bars(&self, tab: &Pane) -> [bool; 2] {
-        [matches!(tab.kind, Kind::Analysis(_)), true]
+    /// どのパネルも区画に入らなければ縦に送る（残りの高さを使う図・表は入る間は送りが出ない）
+    fn scroll_bars(&self, _: &Pane) -> [bool; 2] {
+        [false, true]
     }
 }
 
@@ -1446,6 +1442,7 @@ impl App {
             served: None,
             palette: Palette::default(),
             win_init: HashMap::new(),
+            raise_win: None,
             dragging_tab: None,
             areas_ui: Default::default(),
             tour: None,
@@ -1604,6 +1601,9 @@ impl App {
     /// パネルを区画の中で表に出して選ぶ（区画がたたんであれば開かずに帯に印）
     fn focus(&mut self, id: u64) {
         if let Some(a) = self.c.d.lay.areas.focus(id) {
+            if a == layout::Area::Results {
+                self.c.d.p.board_ui.show(id);
+            }
             self.mark_if_folded(a);
         }
     }
@@ -1705,7 +1705,9 @@ impl App {
         outer: Option<egui::Rect>,
         dragging: bool,
     ) {
-        let dock = self.c.d.lay.areas.dock_mut(a);
+        let Some(dock) = self.c.d.lay.areas.dock_mut(a) else {
+            return;
+        };
         let mut out = Vec::new();
         for k in 1..dock.surfaces_count() {
             let si = egui_dock::SurfaceIndex(k);
@@ -1719,7 +1721,7 @@ impl App {
             out.push((si, r));
         }
         for (si, r) in out.into_iter().rev() {
-            let Some(surface) = self.c.d.lay.areas.dock_mut(a).remove_surface(si) else {
+            let Some(surface) = dock.remove_surface(si) else {
                 continue;
             };
             let egui_dock::Surface::Window(tree, _) = surface else {
@@ -1764,6 +1766,10 @@ impl App {
                 .with_inner_size(isize);
             if let Some(p) = ipos {
                 b = b.with_position(p);
+            }
+            if self.raise_win == Some(w.pane.id) {
+                self.raise_win = None;
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
             }
             let c = &mut self.c;
             let mut ret = false;
@@ -1818,6 +1824,21 @@ impl App {
         // 窓を出している間に足された窓（パネルの右クリックなど）
         wins.append(&mut self.c.d.lay.windows);
         self.c.d.lay.windows = wins;
+        board_ui::card_edit_out(&mut self.c.d.p.board_ui, &mut self.c.d.lay.areas);
+    }
+
+    /// 1 枚だけのパネル k を別の窓に出していれば、その窓を前に出す（本体に 2 枚目を足さない）。Web 版で別のタブに
+    /// 出したパネルは元のタブの選びに付いてこないので、数えない
+    fn raise_single(&mut self, k: &Kind) -> bool {
+        let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(k);
+        let id = (self.c.d.lay.windows.iter())
+            .map(|w| &w.pane)
+            .find(|p| k.single() && same(&p.kind) && !self.calc_window(p.id))
+            .map(|p| p.id);
+        if id.is_some() {
+            self.raise_win = id;
+        }
+        id.is_some()
     }
 
     fn pane_of(&self, f: impl Fn(&Kind) -> bool) -> Option<u64> {
@@ -2220,7 +2241,9 @@ impl Core {
 /// 区画のドックの文言を今の言語に
 fn translate_areas(a: &mut layout::Areas) {
     for k in layout::Area::ALL {
-        translate_dock(a.dock_mut(k));
+        if let Some(d) = a.dock_mut(k) {
+            translate_dock(d);
+        }
     }
 }
 

@@ -152,21 +152,27 @@ impl App {
                     self.focus(id);
                     continue;
                 }
+                if self.raise_single(&k) {
+                    continue;
+                }
             }
             let id = self.c.new_id();
-            match at.filter(|(a, _)| *a == k.area()) {
-                Some((a, path)) => {
-                    let d = self.c.d.lay.areas.dock_mut(a);
+            let a = k.area();
+            let areas = &mut self.c.d.lay.areas;
+            let pane = Pane { id, kind: k };
+            let path = at.filter(|x| x.0 == a).map(|x| x.1);
+            let rest = match (path, areas.dock_mut(a)) {
+                (Some(path), Some(d)) => {
                     d.set_focused_node_and_surface(path);
-                    d.push_to_focused_leaf(Pane { id, kind: k });
-                    self.mark_if_folded(a);
+                    d.push_to_focused_leaf(pane);
+                    None
                 }
-                None => {
-                    let a = k.area();
-                    self.c.d.lay.areas.push(Pane { id, kind: k });
-                    self.mark_if_folded(a);
-                }
+                _ => Some(pane),
+            };
+            if let Some(pane) = rest {
+                areas.push(pane);
             }
+            self.mark_if_folded(a);
         }
     }
 

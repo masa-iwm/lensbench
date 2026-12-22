@@ -37,6 +37,7 @@ fn area_title(a: Area) -> &'static str {
 impl App {
     /// 区画の枠と中のパネル。狭い画面（Web 版）はパネルを 1 枚ずつ。選び直したパネルを返す
     pub(super) fn show_areas(&mut self, ui: &mut Ui) -> (Option<u64>, ViewerOut) {
+        self.card_edit_in();
         let ctx = ui.ctx().clone();
         let mut areas = std::mem::take(&mut self.c.d.lay.areas);
         let mut frame = self.c.s.frame.clone();
@@ -63,6 +64,7 @@ impl App {
             added: viewer.added,
             dragging: viewer.dragging,
         };
+        board_ui::card_edit_out(&mut self.c.d.p.board_ui, &mut areas);
         self.c.d.lay.areas = areas;
         if frame != self.c.s.frame {
             self.c.s.frame = frame;
@@ -329,7 +331,7 @@ fn away_windows(
     }
 }
 
-/// 区画のドック。空なら足す一覧
+/// 区画のドック（結果の区画はボードの格子）。空なら足す一覧
 fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &mut Viewer<'_>) {
     let rect = ui.available_rect_before_wrap();
     if ui.input(|i| i.pointer.any_pressed())
@@ -341,7 +343,9 @@ fn dock_ui(ui: &mut Ui, a: Area, areas: &mut Areas, st: &mut AreasUi, viewer: &m
         st.last = Some(a);
     }
     viewer.area = Some(a);
-    let dock = areas.dock_mut(a);
+    let Some(dock) = areas.dock_mut(a) else {
+        return board_ui::board_ui(ui, areas, viewer);
+    };
     if dock.iter_all_tabs().next().is_none() {
         ui.vertical_centered(|ui| {
             ui.add_space(12.0);

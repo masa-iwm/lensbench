@@ -276,6 +276,9 @@ impl Core {
                 // 粗い格子の下書き（[`super::timing::Coarse`]）は前の結果にせず、その前の本来の結果を残す
                 // （params も本来の格子のまま。本来の結果が来たらそれと比べる）
                 let was_coarse = r.coarse.shown.is_some();
+                if !was_coarse {
+                    r.prev_gen = r.gen;
+                }
                 if coarse {
                     if !was_coarse {
                         (r.prev, r.prev_typed) = if r.cmd == cmd {

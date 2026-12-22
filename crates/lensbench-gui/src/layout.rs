@@ -1,5 +1,5 @@
 //! パネルと並び（レイアウト）。パネルは種類ごとに役割の決まった区画（[`Area`]、[`crate::areas`]）に入り、区画の
-//! 中では egui_dock でタブ・分割でき、別の OS の窓（別モニター）にも出せる。初期の並びをいくつか用意する。
+//! 中では egui_dock でタブ・分割でき（解析は結果のボードのカード）、別の OS の窓（別モニター）にも出せる。初期の並びをいくつか用意する。
 //!
 //! 保存するのはパネルの種類と設定（解析の種類・視野・波長など）だけで、計算結果は保存しない。
 
@@ -259,16 +259,15 @@ pub(crate) struct AnaCfg {
     pub args: BTreeMap<String, String>,
     /// 設定のオブジェクトの欄の値（拡張の解析の [`crate::ext::ObjectArg`]。入れ子を「.」でつないだ名前）
     pub sensor: BTreeMap<String, String>,
-    /// 引数の欄を開いているか
+    /// 引数の欄を開いているか（別の窓・狭い画面で 1 枚で出しているとき。ボードのカードの設定は右の設定に出す）
     pub args_open: bool,
     pub view: View,
     /// 系の値が変わったら計算し直す
     pub live: bool,
     /// 図の見せ方（干渉縞・対数・選んだ視野・拡大など。大きいので箱に）
     pub fig: Box<crate::figures::FigState>,
-    /// 比べる相手の文書（GUI の文書の番号。開いている間だけの選び。保存しない）
-    #[serde(skip)]
-    pub compare: Option<u64>,
+    /// ボードの格子での大きさ
+    pub size: lensbench_docedit::board::CardSize,
 }
 
 impl Default for AnaCfg {
@@ -283,7 +282,7 @@ impl Default for AnaCfg {
             view: View::Figure,
             live: true,
             fig: Default::default(),
-            compare: None,
+            size: Default::default(),
         }
     }
 }
@@ -534,6 +533,8 @@ pub(crate) enum Home {
         side: u8,
         fraction: f32,
     },
+    /// 結果のボードの何枚目のカードだったか
+    Card { index: usize },
 }
 
 fn node_at(t: &egui_dock::Tree<Pane>, k: NodeIndex) -> Option<&egui_dock::Node<Pane>> {
@@ -672,7 +673,7 @@ pub(crate) fn redock(dock: &mut DockState<Pane>, pane: Pane, home: Option<&Home>
                 return;
             }
         }
-        None => {}
+        Some(Home::Card { .. }) | None => {}
     }
     dock.push_to_focused_leaf(pane);
 }
@@ -715,7 +716,7 @@ impl Layout {
 pub(crate) enum Preset {
     /// 結果にスポット・MTF・波面
     Analysis,
-    /// 結果にスポットと MTF のタブ（図を広く）
+    /// 結果にスポットと MTF
     Catalog,
     /// 2 画面: 解析は別の窓
     TwoScreens,
@@ -751,12 +752,8 @@ impl Preset {
         let mut windows = Vec::new();
         match self {
             Preset::Analysis => {
-                areas.set(Area::Results, vec![pane(ana("spot"))]);
-                let mtf = vec![pane(ana("mtf")), pane(ana("wavefront"))];
-                areas
-                    .dock_mut(Area::Results)
-                    .main_surface_mut()
-                    .split_below(NodeIndex::root(), 0.5, mtf);
+                let cards = ["spot", "mtf", "wavefront"].map(|c| pane(ana(c)));
+                areas.set(Area::Results, cards.into());
             }
             Preset::Catalog => {
                 areas.set(Area::Results, vec![pane(ana("spot")), pane(ana("mtf"))]);
@@ -840,7 +837,7 @@ mod tests {
             assert!(n >= 3);
             assert_eq!(l.max_id(), n as u64);
             for a in Area::ALL {
-                for (_, t) in l.areas.dock(a).iter_all_tabs() {
+                for t in l.areas.panes(a) {
                     assert_eq!(t.kind.area(), a, "{p:?} {}", t.title());
                 }
             }

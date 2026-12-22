@@ -234,7 +234,7 @@ impl PopupDoc {
 }
 
 impl App {
-    /// パネル id は自分で計算する別の窓に出した解析のパネルか（元のタブはそのパネルの解析を回さない）
+    /// パネル id はブラウザの別の窓に出したパネルか（Web 版だけ。元のタブはそのパネルを描かず、解析も回さない）
     pub(super) fn calc_window(&self, id: u64) -> bool {
         #[cfg(target_arch = "wasm32")]
         return self.tabs.as_ref().is_some_and(|t| t.is_open(id));

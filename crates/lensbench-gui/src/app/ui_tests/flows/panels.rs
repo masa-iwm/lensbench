@@ -659,7 +659,7 @@ fn flow_system_summary() {
     );
 }
 
-/// 解析の窓のメニュー（☰）: 設定に名前を付けて保存 → 設定を変える → 呼び出すと戻る → 窓を複製すると同じ設定の窓が増える
+/// カードのメニュー（☰）: 設定に名前を付けて保存 → 設定を変える → 呼び出すと戻る → カードを複製すると同じ設定のカードが増える
 #[test]
 fn flow_window_menu() {
     let mut d = Drive::new("window menu", open(P6));
@@ -688,7 +688,7 @@ fn flow_window_menu() {
         "[window menu] not loaded: {p}"
     );
     d.press_near("☰", "Spot");
-    d.press("Clone window");
+    d.press("Duplicate card");
     d.settle();
     let spots = d
         .app()

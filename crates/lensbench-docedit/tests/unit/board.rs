@@ -1,9 +1,12 @@
 //! 結果のボードの持ち方（`board`）の試験: JSON の行き来、留めた条件、比べる相手と控え、組、系のまとめの並びとの行き来
 
-use lensbench_docedit::board::{builtin_sets, Board, BoardSet, Card, CardSize, CardView, Compare};
+use lensbench_docedit::board::{
+    builtin_sets, pack, place, Board, BoardSet, Card, CardSize, CardView, Cell, Compare, Placed,
+    CARD_MIN,
+};
 use lensbench_docedit::conditions::Conds;
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn board() -> Board {
     let mut b = Board::default();
@@ -95,14 +98,14 @@ fn field_and_wave_in_the_settings_become_the_pin() {
     a.params.insert("field".into(), json!(3));
     a.params.insert("wave".into(), json!(2));
     a.params.insert("sampling".into(), json!(64));
-    let c = Card::of_item(a.clone());
+    let c = Card::of_item(a.clone(), true);
     assert_eq!(c.pin, Some(Conds { field: 3, wave: 2 }));
     assert!(!c.analysis.params.contains_key("field"));
     // 系のまとめへは留めた値を戻す
-    assert_eq!(c.report_item(Conds::default()), a);
+    assert_eq!(c.report_item(Conds::default(), true), a);
     // 帯に従うカードは帯の値を入れる。全部（0）は入れない
     let free = Card::new("psf");
-    let r = free.report_item(Conds { field: 2, wave: 0 });
+    let r = free.report_item(Conds { field: 2, wave: 0 }, true);
     assert_eq!(r.params.get("field"), Some(&json!(2)));
     assert!(!r.params.contains_key("wave"));
 }
@@ -110,7 +113,7 @@ fn field_and_wave_in_the_settings_become_the_pin() {
 #[test]
 fn the_board_and_the_report_layout_share_the_analysis_items() {
     let b = board();
-    let l = b.report_layout(Conds { field: 0, wave: 1 });
+    let l = b.report_layout(Conds { field: 0, wave: 1 }, |_| true);
     let ana: Vec<&AnalysisItem> = l
         .items
         .iter()
@@ -134,7 +137,7 @@ fn the_board_and_the_report_layout_share_the_analysis_items() {
             + 2
     );
     // 並びの解析からカードへ
-    let back = Board::cards_of_report(&l);
+    let back = Board::cards_of_report(&l, |_| true);
     assert_eq!(back.len(), 2);
     assert_eq!(back[1].pin, Some(Conds { field: 2, wave: 0 }));
     assert_eq!(back[1].analysis.params.get("max_freq"), Some(&json!(100.0)));
@@ -170,4 +173,77 @@ fn builtin_sets_name_real_analyses() {
                 .unwrap_or_else(|e| panic!("{}: {e}", s.name));
         }
     }
+}
+
+/// 帯で視野・波長を選ばない解析の `field`・`wave` は、その解析の引数: 留めた値にせず、レポートの項目に帯の値も足さない
+#[test]
+fn analyses_without_the_band_keep_their_own_field() {
+    let mut a = AnalysisItem::new("coatings");
+    a.params.insert("field".into(), Value::from(2));
+    let c = Card::of_item(a.clone(), false);
+    assert_eq!(c.pin, None);
+    assert_eq!(c.analysis, a);
+    assert_eq!(c.report_item(Conds { field: 1, wave: 3 }, false), a);
+    let l = Board {
+        cards: vec![c.clone()],
+        ..Default::default()
+    }
+    .report_layout(Conds { field: 1, wave: 3 }, |_| false);
+    assert_eq!(Board::cards_of_report(&l, |_| false), vec![c]);
+}
+
+/// 格子: 並びの順に置き、空いた升に後ろの小さいカードを詰める。列より広いカードは列の数まで
+#[test]
+fn cards_pack_into_the_grid() {
+    use CardSize::{Large, One, Wide};
+    let at = |v: &[Cell]| -> Vec<(usize, usize)> { v.iter().map(|c| (c.col, c.row)).collect() };
+    let (c, rows) = pack(&[One, Wide, One, Large], 2);
+    assert_eq!(at(&c), [(0, 0), (0, 1), (1, 0), (0, 2)]);
+    assert_eq!(rows, 4);
+    let (c, rows) = pack(&[Large, Wide], 1);
+    assert_eq!((c[0].w, c[0].h, c[1].w), (1, 2, 1));
+    assert_eq!(rows, 3);
+}
+
+/// ボードの置き方: 入る間は高さいっぱい、カードは 320×240 より小さくせず、入らなければ縦に送る。重ならない
+#[test]
+fn cards_fill_the_board_or_scroll() {
+    use CardSize::{Large, One, Wide};
+    // 細い区画（既定の幅）: 1 列で高さいっぱい
+    let p = place(&[One; 3], 560.0, 1000.0);
+    assert!(p.rects.iter().all(|r| r[0] == 0.0 && r[2] == 560.0));
+    assert!((p.height - 1000.0).abs() < 0.01, "{p:?}");
+    // 1 枚なら全部
+    assert_eq!(
+        place(&[One], 560.0, 1000.0).rects,
+        [[0.0, 0.0, 560.0, 1000.0]]
+    );
+    // 広い窓: 4 枚を縦長の 4 列でなく 2×2 に
+    let p = place(&[One; 4], 1600.0, 900.0);
+    assert_eq!(p.rects[1][1], 0.0);
+    assert!(p.rects[2][1] > 0.0, "{p:?}");
+    // 多すぎれば送る。最小より狭いボードは幅いっぱい
+    for (sizes, w) in [
+        (vec![One; 9], 340.0),
+        (vec![One, Wide, Large, One, Wide], 700.0),
+        (vec![One; 5], 200.0),
+    ] {
+        let p = place(&sizes, w, 600.0);
+        assert!(p.height > 600.0, "{p:?}");
+        for (i, a) in p.rects.iter().enumerate() {
+            assert!(
+                a[2] >= CARD_MIN[0].min(w) - 0.01 && a[3] >= CARD_MIN[1],
+                "{a:?}"
+            );
+            assert!(a[0] + a[2] <= w + 0.01 && a[1] + a[3] <= p.height + 0.01);
+            for b in &p.rects[..i] {
+                let apart = a[0] + a[2] <= b[0]
+                    || b[0] + b[2] <= a[0]
+                    || a[1] + a[3] <= b[1]
+                    || b[1] + b[3] <= a[1];
+                assert!(apart, "{a:?} {b:?}");
+            }
+        }
+    }
+    assert_eq!(place(&[], 500.0, 500.0), Placed::default());
 }

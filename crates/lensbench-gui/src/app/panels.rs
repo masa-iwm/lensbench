@@ -43,8 +43,10 @@ pub(super) struct DocPanels {
     pub(super) sys_doc: Option<(u64, lensbench_docedit::sys_doc::SysDoc)>,
     /// 系のまとめの並び（プロジェクトの `design.report`。None はアプリの既定、[`super::report_ui`]）
     pub(super) report: Option<lensbench_project::report_layout::ReportLayout>,
-    /// 結果のボードの比べる相手と控え（カードは今は解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
+    /// 結果のボードの比べる相手と控え（カードは並びの解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
     pub(super) board: lensbench_docedit::board::Board,
+    /// 結果のボードの画面の様子
+    pub(super) board_ui: super::board_ui::BoardUi,
 }
 
 impl Default for DocPanels {
@@ -64,6 +66,7 @@ impl Default for DocPanels {
             sys_doc: None,
             report: None,
             board: Default::default(),
+            board_ui: Default::default(),
         }
     }
 }

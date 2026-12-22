@@ -1,5 +1,5 @@
 //! 右の設定（設定の区画の 1 枚）: 文書の選択（[`lensbench_docedit::selection::Selection`]）を読むだけで中身を決める。
-//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、光束・光源ならその欄、何も選ばなければ系の要約とシステムの設定
+//! 面を選んでいれば面の詳細、要素・寸法・先頭の絞りなら要素の欄、光束・光源・結果のボードのカードならその欄、何も選ばなければ系の要約とシステムの設定
 
 use super::*;
 use lensbench_docedit::selection::Pick;
@@ -17,6 +17,8 @@ pub(crate) enum Shown {
     Beam,
     /// 光源
     Source,
+    /// 結果のボードのカード
+    Card,
 }
 
 /// 何も選んでいないときに出す物
@@ -45,6 +47,7 @@ impl Core {
             }
             _ if matches!(s.pick(), Pick::Beam(_)) => Shown::Beam,
             _ if matches!(s.pick(), Pick::Source(_)) => Shown::Source,
+            _ if s.card().is_some() && self.d.p.board_ui.editing.is_some() => Shown::Card,
             _ if cv.sel().is_some() || cv.lead() || cv.dim.is_some() => Shown::Element,
             _ => Shown::System,
         }
@@ -124,6 +127,7 @@ impl Core {
                 Shown::Surface(_) => self.surface_settings_ui(ui),
                 Shown::Beam => self.beam_settings_ui(ui),
                 Shown::Source => self.source_settings_ui(ui),
+                Shown::Card => self.card_settings_ui(ui),
             });
     }
 
@@ -132,6 +136,10 @@ impl Core {
         match self.d.p.sel.pick() {
             Pick::Beam(n) => return trf("Beam {}", &[n]),
             Pick::Source(n) => return trf("Light source {}", &[n]),
+            Pick::Card(_) => {
+                let cmd = self.d.p.board_ui.editing.as_ref().map(|e| &e.1.cmd);
+                return cmd.map(|c| layout::analysis_label(c)).unwrap_or_default();
+            }
             _ => {}
         }
         let cv = &self.d.p.combo_view;

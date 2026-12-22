@@ -2356,8 +2356,8 @@ Y variable (2-D)	縦軸の変数（2-D）
 Y start	y の始め
 Y end	y の終わり
 Y steps	y の点の数
-Clone window	ウィンドウを複製
-Open another window of this analysis with the same settings	同じ設定でこの解析のウィンドウをもう 1 つ開く
+Duplicate card	カードを複製
+Add another card of this analysis with the same settings	同じ設定でこの解析のカードをもう 1 枚足す
 Print…	印刷…
 Open the figure (or the tables) with the settings in the browser and print it (or save it as PDF)	図（か表）と設定をブラウザで開いて印刷する（PDF にも保存できる）
 Save the settings as…	設定に名前を付けて保存…
@@ -2375,7 +2375,7 @@ JSON with the analysis settings; the CLI reads it with --params-file	解析の�
 Load the settings from a file…	設定をファイルから読む…
 JSON with the analysis settings (the same as the CLI --params-file)	解析の設定の JSON（CLI の --params-file と同じ）
 Loaded the settings from {}	{} から設定を読みました
-Window: clone, print, save and load the settings	ウィンドウ: 複製・印刷・設定の保存と読み込み
+Card: duplicate, print, save and load the settings	カード: 複製・印刷・設定の保存と読み込み
 Nothing to print yet (compute the analysis first)	まだ印刷するものがありません（先に解析を計算してください）
 Field / wavelength	視野・波長
 Printed	印刷日時
@@ -2439,7 +2439,7 @@ Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
 Next tab	次のタブ
 Previous tab	前のタブ
 Compare: {}	比べる相手: {}
-Overlay the same analysis of another open document (its curves are dotted)	開いているほかの文書の同じ解析を重ねる（相手の曲線は点線）
+Overlay the same analyses of another open document on all cards (its curves are dotted)	開いているほかの文書の同じ解析を、すべてのカードに重ねる（相手の曲線は点線）
 Compare with	比べる相手
 Previous result (this run failed)	前の結果（今回の計算はエラー）
 Show timings	計測を表示
@@ -2778,7 +2778,7 @@ Load CSV…	CSV を開く…
 Rows and columns are matched by name, as when pasting with headings	見出しつきの貼り付けと同じく、行と列を名前で合わせます
 save the CSV as UTF-8	CSV は UTF-8 で保存してください
 Conditions	条件
-Pin: keep this panel's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、このパネルの視野と波長を持つ
+Pin: keep this analysis's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、この解析だけの視野と波長を持つ
 Pin the field and wavelength	視野と波長を留める
 Report order…	レポートの並び…
 Report order	レポートの並び
@@ -2841,3 +2841,16 @@ Beam {}	光束 {}
 Beam name	光束の名前
 Compute with this beam	この光束で計算
 Chooses the beam in the conditions bar: the layout and the analyses use the path, state and turns of the beam	条件の帯でこの光束を選びます。レイアウトも解析も、光束の経路・状態・折り返しで計算します
+＋ Add card	＋ カードを足す
+Add an analysis to the board	結果のボードに解析を足す
+No cards on the board	ボードにカードがありません
+Card size	カードの大きさ
+Fill the board	ボードいっぱいに広げる
+Back to the board	ボードに戻す
+Move earlier	前へ動かす
+Move later	後ろへ動かす
+Close the card	カードを閉じる
+Close {}	{} を閉じる
+Show the settings of this card on the right	このカードの設定を右の設定に出す
+{} changed	変えた設定 {} 個
+Drag to move the card, double-click to fill the board and back	ドラッグでカードを動かす、ダブルクリックでボードいっぱいに広げる・戻す
