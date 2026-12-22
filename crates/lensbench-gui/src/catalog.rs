@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 mod detail;
 pub(crate) mod devices;
 mod filter;
+mod glass_ui;
 mod item_ui;
 mod map_view;
 mod mech_dims;
@@ -26,6 +27,7 @@ mod replace;
 mod tables;
 use detail::{dim_cell, num_cell, row_detail};
 pub(crate) use filter::CATEGORIES;
+pub(crate) use glass_ui::GlassAct;
 pub(crate) use map_view::MapView;
 
 use std::borrow::Cow;
@@ -448,13 +450,6 @@ pub(crate) struct GlassFilter {
 use crate::combo::Block;
 pub(crate) use crate::combo_doc::ComboDoc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Tab {
-    #[default]
-    Lenses,
-    Glasses,
-}
-
 /// ブラウザの操作で GUI に頼むこと
 #[derive(Clone, Debug)]
 pub(crate) enum Action {
@@ -477,13 +472,14 @@ pub(crate) enum Action {
 pub(crate) struct Browser {
     /// 組合せへの編集（足す・差し替える。GUI が描いた後に文書の操作で当てる）
     pub edits: Vec<crate::combo_doc::CatEdit>,
-    pub tab: Tab,
     pub glasses: Vec<GlassRow>,
     pub lenses: Vec<LensRow>,
     pub glass_q: GlassFilter,
     /// 部品の絞り込み・並べ方・選んだ品・好み（egui に依らない）
     pub parts: Parts,
     pub glass_sel: Option<usize>,
+    /// 一覧で選んで見せるガラスの名前（欄から開いたとき。一覧を読み終わったら選ぶ）
+    glass_want: Option<String>,
     /// 一覧の表のキー操作（↑↓・PageUp/PageDown・Home/End で選ぶ）
     pub lens_nav: lensbench_gui_kit::widgets::pick_rows::PickRows,
     pub glass_nav: lensbench_gui_kit::widgets::pick_rows::PickRows,
@@ -958,187 +954,6 @@ impl Browser {
         }
         self.cache.glass_idx.as_ref().unwrap().2.clone()
     }
-
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut Ui,
-        doc: &ComboDoc,
-        n_glass_dirs: usize,
-        n_lens_dirs: usize,
-    ) -> Option<Action> {
-        let mut act = None;
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.tab, Tab::Lenses, tr("Parts"));
-            ui.selectable_value(&mut self.tab, Tab::Glasses, tr("Glasses"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                act = self.more_menu(ui, (n_glass_dirs, n_lens_dirs));
-            });
-        });
-        match self.tab {
-            Tab::Lenses => act = act.or(self.parts_ui(ui, doc, n_lens_dirs)),
-            Tab::Glasses => {
-                if self.glasses_pending {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(tr("Loading glass catalogs"));
-                    });
-                } else if n_glass_dirs == 0 && self.glasses.is_empty() {
-                    ui.label(tr("Add glass catalog (.AGF) folders with \"Catalog folders…\" in the \"…\" menu (LENSBENCH_GLASSCAT is also used)."));
-                }
-                self.glass_ui(ui);
-            }
-        }
-        act
-    }
-
-    fn glass_ui(&mut self, ui: &mut Ui) {
-        let cats = self.glass_cats();
-        let q = &mut self.glass_q;
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Search"));
-            ui.add(
-                egui::TextEdit::singleline(&mut q.text)
-                    .hint_text(tr("Glass name"))
-                    .desired_width(140.0),
-            )
-            .labelled_by(lbl.id);
-            egui::ComboBox::from_id_salt("glass_cat")
-                .selected_text(if q.catalog.is_empty() {
-                    tr("All catalogs")
-                } else {
-                    &q.catalog
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut q.catalog, String::new(), tr("All catalogs"));
-                    for v in cats.iter() {
-                        ui.selectable_value(&mut q.catalog, v.clone(), v);
-                    }
-                })
-                .response
-                .accessible_name(tr("Glass catalog"));
-        });
-        ui.horizontal_wrapped(|ui| {
-            range_ui(ui, "nd", &mut q.nd, (1.5, 1.8));
-            ui.separator();
-            range_ui(ui, "νd", &mut q.vd, (30.0, 60.0));
-        });
-        let idx = self.glass_idx();
-        let picked = self.glass_sel.and_then(|i| self.glasses.get(i));
-        // 1 行に収め、長ければ横にスクロール（右の組合せ・図に重ならない）
-        egui::ScrollArea::horizontal()
-            .id_salt("glass_detail")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(24.0);
-                    ui.label(trf("{} / {} glasses", &[&idx.len(), &self.glasses.len()]));
-                    ui.separator();
-                    let Some(g) = picked else {
-                        ui.weak(tr(
-                            "nd and νd come from the dispersion formula at the catalog temperature. Click a row or a point on the map to select",
-                        ));
-                        return;
-                    };
-                    ui.label(RichText::new(format!("{} ({})", g.name, g.catalog)).strong());
-                    ui.label(format!(
-                        "nd {}, νd {}{}",
-                        fmt_num((g.nd * 1e5).round() / 1e5),
-                        fmt_num((g.vd * 1e2).round() / 1e2),
-                        g.range
-                            .map(|r| trf(", wavelength {}–{} µm", &[&fmt_num(r[0]), &fmt_num(r[1])]))
-                            .unwrap_or_default()
-                    ));
-                    if ui.button(tr("Copy name")).clicked() {
-                        ui.ctx().copy_text(g.name.clone());
-                    }
-                });
-            });
-        ui.separator();
-        // 左に表、右にガラスマップ（狭ければ下に）
-        let w = ui.available_width();
-        let wide = w >= 640.0;
-        // 一覧の最低の高さは、低い区画ではパネルの高さの 6 割まで（下の硝材マップがパネルの外へ押し出されない）
-        let low = (0.6 * ui.available_height()).max(0.0);
-        let builder = StripBuilder::new(ui).size(Size::remainder().at_least(160f32.min(low)));
-        let builder = if wide {
-            builder.size(Size::exact((w * 0.4).clamp(240.0, 420.0)))
-        } else {
-            builder.size(Size::relative(0.45))
-        };
-        let mut cells = |mut strip: egui_extras::Strip| {
-            strip.cell(|ui| self.glass_table(ui, &idx));
-            strip.cell(|ui| {
-                if let Some(i) = glass_map(
-                    ui,
-                    &mut self.glass_view,
-                    &self.glasses,
-                    &idx,
-                    self.glass_sel,
-                ) {
-                    self.glass_sel = Some(i);
-                }
-            });
-        };
-        if wide {
-            builder.horizontal(&mut cells);
-        } else {
-            builder.vertical(cells);
-        }
-    }
-}
-
-/// ガラスマップ（横 νd（右ほど小さい）、縦 nd）。クリックした点に一番近いガラスを返す。
-/// ホイールで拡大・縮小、ドラッグで移動、ダブルクリック・Home で全体表示
-fn glass_map(
-    ui: &mut Ui,
-    view: &mut MapView,
-    rows: &[GlassRow],
-    idx: &[usize],
-    sel: Option<usize>,
-) -> Option<usize> {
-    let size = egui::vec2(
-        ui.available_width(),
-        ui.available_width().min(ui.available_height()) * 0.8,
-    );
-    let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
-    lensbench_gui_kit::widgets::name_figure(&resp, || trf("Glass map ({} glasses)", &[&idx.len()]));
-    let rect = lensbench_draw::glass_map::plot_rect(de::rect2(resp.rect));
-    // 操作（描く前に範囲を決める）。操作はほかの図と同じ（widgets::pan_zoom）。左ドラッグでも移動する
-    map_view::navigate(view, ui, &resp, de::rect(rect));
-    let vis = ui.visuals();
-    painter.rect_filled(resp.rect, 2.0, vis.extreme_bg_color);
-    let style = lensbench_draw::glass_map::Style {
-        axis: de::rgba(vis.weak_text_color()),
-        dot: de::rgba(vis.selection.bg_fill),
-        highlight: colors::highlight(vis.dark_mode),
-    };
-    de::paint2(
-        &painter,
-        view.axes(rect, style.axis, tr("Double-click for full view")),
-    );
-    let pts = || idx.iter().map(|&i| (rows[i].vd, rows[i].nd));
-    let sel = sel.and_then(|i| rows.get(i)).map(|g| (g.vd, g.nd));
-    // 点は軸の内側だけに描く
-    de::paint2(
-        &painter.with_clip_rect(de::rect(rect.expand(3.0))),
-        view.points(rect, pts(), sel, style),
-    );
-    lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
-    let near = |p: egui::Pos2| view.near(rect, pts(), de::v(p)).map(|k| idx[k]);
-    if let Some(p) = resp.hover_pos() {
-        if !resp.dragged() {
-            if let Some(i) = near(p) {
-                let g = &rows[i];
-                resp.clone().on_hover_text(format!(
-                    "{} ({})\nnd {:.5}, νd {:.2}",
-                    g.name, g.catalog, g.nd, g.vd
-                ));
-            }
-        }
-    }
-    if resp.clicked() {
-        return resp.interact_pointer_pos().and_then(near);
-    }
-    None
 }
 
 #[cfg(test)]

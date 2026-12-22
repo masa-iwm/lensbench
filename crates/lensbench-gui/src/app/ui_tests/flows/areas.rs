@@ -93,10 +93,10 @@ fn flow_areas_fit_small_windows() {
     assert!(!d.app().c.s.frame.is_folded(Area::Structure));
     d.press("Open Structure");
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
-    d.expect("Catalog", "the drawer shows the catalog");
+    d.expect("Parts", "the drawer shows the catalog");
     // 重ねた区画の中から開いたメニュー（区画の幅からはみ出す）を押しても閉じず、選んだ操作が効く: タブの右クリックの
     // メニューで別のウィンドウに出す
-    let tab = d.find("Catalog", Some(egui::accesskit::Role::Tab)).center();
+    let tab = d.find("Parts", Some(egui::accesskit::Role::Tab)).center();
     d.h.hover_at(tab);
     for pressed in [true, false] {
         d.h.event(egui::Event::PointerButton {

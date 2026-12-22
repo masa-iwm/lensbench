@@ -140,41 +140,46 @@ impl Browser {
         }
     }
 
-    /// ガラスの一覧の表（idx は絞り込みの後の並び）
-    pub(super) fn glass_table(&mut self, ui: &mut Ui, idx: &[usize]) {
+    /// ガラスの一覧の表（idx は絞り込みの後の並び）。ダブルクリックした行を返す
+    pub(super) fn glass_table(&mut self, ui: &mut Ui, idx: &[usize]) -> Option<usize> {
         let sel = self.glass_sel;
         let nav = &mut self.glass_nav;
         if let Some(p) = nav.keys(ui, idx.len(), || idx.iter().position(|&i| Some(i) == sel)) {
             self.glass_sel = Some(idx[p]);
         }
         let (rows, sel) = (&self.glasses, self.glass_sel);
-        let mut clicked = None;
+        let (mut clicked, mut twice) = (None, None);
+        // 細い所では波長の列を出さない（選んだガラスの行に出る。列がはみ出すとマップが隠れる）
+        let wide = ui.available_width() >= 370.0;
         ui.style_mut().interaction.selectable_labels = false;
         // 狭いパネルで残りの列（波長）が細くなっても折り返さない（折り返すと行が高くなり、表が間延びした）
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
         // 表の場所（表の外を押したらキーを放す）
         let rect = ui
             .scope(|ui| {
-                nav.table(TableBuilder::new(ui))
+                let table = nav
+                    .table(TableBuilder::new(ui))
                     .edge_margin(false)
                     .striped(true)
                     .resizable(true)
                     // 低いパネルでもパネルの中に収める（既定の最低 200 だとはみ出し、最後の行までスクロールできない）
                     .min_scrolled_height(0.0)
                     .sense(Sense::click())
-                    .column(Column::initial(110.0))
-                    .column(Column::initial(80.0))
-                    .column(Column::initial(70.0))
-                    .column(Column::initial(60.0))
-                    .column(Column::remainder())
+                    .column(Column::initial(if wide { 110.0 } else { 88.0 }))
+                    .column(Column::initial(if wide { 80.0 } else { 72.0 }))
+                    .column(Column::initial(if wide { 70.0 } else { 54.0 }));
+                let table = if wide {
+                    (table.column(Column::initial(60.0))).column(Column::remainder())
+                } else {
+                    table.column(Column::remainder())
+                };
+                table
                     .header(22.0, |mut h| {
-                        for t in [
-                            tr("Glass"),
-                            tr("Catalog"),
-                            "nd",
-                            "νd",
-                            tr("Wavelengths [µm]"),
-                        ] {
+                        let wl = wide.then(|| tr("Wavelengths [µm]"));
+                        for t in [tr("Glass"), tr("Catalog"), "nd", "νd"]
+                            .into_iter()
+                            .chain(wl)
+                        {
                             h.col(|ui| {
                                 ui.strong(t);
                             });
@@ -193,11 +198,13 @@ impl Browser {
                             });
                             row.col(|ui| num_cell(ui, (g.nd * 1e5).round() / 1e5 + 0.0));
                             row.col(|ui| num_cell(ui, (g.vd * 1e2).round() / 1e2));
-                            row.col(|ui| {
-                                if let Some(r) = g.range {
-                                    ui.label(format!("{}–{}", fmt_num(r[0]), fmt_num(r[1])));
-                                }
-                            });
+                            if wide {
+                                row.col(|ui| {
+                                    if let Some(r) = g.range {
+                                        ui.label(format!("{}–{}", fmt_num(r[0]), fmt_num(r[1])));
+                                    }
+                                });
+                            }
                             let resp = row.response();
                             // 読み上げ・試験で行を探せるように（品の一覧と同じ）
                             let on = sel == Some(i);
@@ -208,6 +215,9 @@ impl Browser {
                             if resp.clicked() {
                                 clicked = Some(i);
                             }
+                            if resp.double_clicked() {
+                                twice = Some(i);
+                            }
                         });
                     });
             })
@@ -217,5 +227,9 @@ impl Browser {
         if let Some(i) = clicked {
             self.glass_sel = Some(i);
         }
+        if self.glass_nav.enter(ui) {
+            twice = self.glass_sel;
+        }
+        twice
     }
 }

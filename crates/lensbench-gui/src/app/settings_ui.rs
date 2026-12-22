@@ -61,6 +61,13 @@ impl Core {
 
     pub(super) fn settings_ui(&mut self, ui: &mut Ui) {
         let shown = self.settings_shown();
+        if shown != Shown::Element {
+            // ガラスの欄が出ていない（面の詳細など）: 行き先は無く、残った名前を後で遅れて入れない
+            self.d.p.glass_to = None;
+            if self.d.p.glass_put.take().is_some() {
+                self.fail(tr("The glass field to fill is no longer in the settings"));
+            }
+        }
         if shown != Shown::System {
             ui.horizontal(|ui| {
                 let what = match shown {
@@ -115,21 +122,7 @@ impl Core {
                         _ => self.system_ui(ui),
                     }
                 }
-                Shown::Element => {
-                    let rows = self.d.doc.view();
-                    let mut elem = None;
-                    let act = crate::combo::settings(
-                        ui,
-                        self.d.doc.win(&rows),
-                        &mut self.d.p.combo_view,
-                        &mut elem,
-                    );
-                    self.apply_window(elem);
-                    if let Some(a) = act {
-                        self.msgs.push(Msg::Combo(a));
-                    }
-                    lensbench_gui_kit::widgets::scroll_gap(ui);
-                }
+                Shown::Element => self.element_settings_ui(ui),
                 Shown::Group => {
                     let rows = self.d.doc.view();
                     let id = self.d.p.sel.group().unwrap_or_default();
@@ -143,6 +136,35 @@ impl Core {
                 Shown::Source => self.source_settings_ui(ui),
                 Shown::Card => self.card_settings_ui(ui),
             });
+    }
+
+    /// 選んだ要素・寸法・先頭の絞りの欄
+    fn element_settings_ui(&mut self, ui: &mut Ui) {
+        let rows = self.d.doc.view();
+        let (mut elem, mut act) = (None, None);
+        let owner = self.d.p.sel.pick().clone();
+        let put = self.d.p.glass_put.take();
+        let drawn = crate::glass_edit::fields_of(ui, owner.clone(), put, |ui| {
+            let view = &mut self.d.p.combo_view;
+            act = crate::combo::settings(ui, self.d.doc.win(&rows), view, &mut elem);
+        });
+        self.apply_window(elem);
+        if let Some(a) = act {
+            self.msgs.push(Msg::Combo(a));
+        }
+        if drawn.lost {
+            self.fail(tr("The glass field to fill is no longer in the settings"));
+        }
+        let to = &mut self.d.p.glass_to;
+        if let Some(f) = drawn.ask {
+            self.browser.pick_glass(&f.text);
+            *to = Some(f);
+            self.msgs.push(Msg::FocusKind(Kind::Glasses));
+        } else {
+            // 同じ物の欄を選んで開いていれば、その欄のまま（字は今のものに）
+            *to = drawn.keep(to.take());
+        }
+        lensbench_gui_kit::widgets::scroll_gap(ui);
     }
 
     /// 選んだ機構部品の欄（置く所・保持・寸法・差し替え）
@@ -191,7 +213,7 @@ impl Core {
     }
 
     /// 選んだ要素・寸法・先頭の絞り・光束・光源・機構部品の名前（右の設定の頭）
-    fn picked_name(&self) -> String {
+    pub(super) fn picked_name(&self) -> String {
         if let Some(n) = self.d.p.sel.shown_mech() {
             return trf("Mechanical part {}", &[&n]);
         }

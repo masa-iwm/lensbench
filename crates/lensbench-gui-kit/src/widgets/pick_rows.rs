@@ -69,6 +69,11 @@ impl PickRows {
         (Some(to) != p).then_some(to)
     }
 
+    /// 次に描くとき、位置 p の行が見える所までスクロールする（ほかの所で選んだとき）
+    pub fn show(&mut self, p: usize) {
+        self.reveal = Some(p);
+    }
+
     /// 表の行を押した後に Enter を押したか（選んだ行を使う）。欄に入っているとき・メニューを開いているときは取らない
     pub fn enter(&self, ui: &Ui) -> bool {
         self.active

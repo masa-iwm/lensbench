@@ -162,7 +162,7 @@ pub(crate) fn set_params(cfg: &mut AnaCfg, m: &serde_json::Map<String, serde_jso
 pub(crate) enum Kind {
     /// 右の設定: 選んだ物（面・要素・寸法）の欄。何も選ばなければ系の要約とシステムの設定
     Settings,
-    /// カタログ（レンズ・ガラス）と組合せ
+    /// カタログの部品（レンズ・機構部品・カメラ・光源）
     Catalog,
     /// 組合せのレイアウト図と要素の操作
     Layout,
@@ -173,6 +173,8 @@ pub(crate) enum Kind {
     MultiConfig,
     /// 実行（最適化・差し替え探索・ズーム軌跡・公差の 1 つを出す。中で切り替えられる）
     Run(RunKind),
+    /// ガラスの一覧とガラスマップ
+    Glasses,
     /// 操作の履歴（元に戻す・やり直す段の一覧）
     History,
     /// Python のスクリプトを流す（アプリ版だけ）
@@ -192,9 +194,12 @@ impl Kind {
             Kind::Layout => Area::Figure,
             Kind::Settings => Area::Settings,
             Kind::Analysis(_) => Area::Results,
-            Kind::LensData | Kind::MultiConfig | Kind::Run(_) | Kind::History | Kind::Scripts => {
-                Area::Table
-            }
+            Kind::LensData
+            | Kind::MultiConfig
+            | Kind::Run(_)
+            | Kind::Glasses
+            | Kind::History
+            | Kind::Scripts => Area::Table,
         }
     }
 
@@ -225,8 +230,8 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         kind: Kind::Catalog,
-        title: n_("Catalog"),
-        keywords: "catalog",
+        title: n_("Parts"),
+        keywords: "parts catalog lens mechanics camera source",
         name: "catalog",
     },
     Tool {
@@ -276,6 +281,12 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("Thermal configurations"),
         keywords: "thermal temperature pressure make configurations zmx",
         name: "thermal",
+    },
+    Tool {
+        kind: Kind::Glasses,
+        title: n_("Glasses"),
+        keywords: "glasses glass catalog map abbe nd vd",
+        name: "glasses",
     },
     Tool {
         kind: Kind::History,

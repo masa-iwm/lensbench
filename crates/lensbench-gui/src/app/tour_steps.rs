@@ -144,7 +144,6 @@ impl App {
                 if let Some(id) = self.pane_of(|k| matches!(k, Kind::Catalog)) {
                     self.focus(id);
                 }
-                self.c.browser.tab = catalog::Tab::Lenses;
                 self.c.refresh_catalog();
             }
             Step::Combo => self.tour_combo(),
@@ -179,7 +178,7 @@ impl App {
                 self.c.read_params();
                 self.c.d.pending_set.insert("1.t".into(), 2.5);
             }
-            Step::Glasses => self.tour_glasses(),
+            Step::Glasses => self.tour_glasses(ctx),
             Step::Window => self.tour_window(),
             Step::Palette => {
                 self.palette.show();
@@ -536,12 +535,9 @@ impl App {
     }
 
     /// 通し確認の段 Glasses
-    fn tour_glasses(&mut self) {
-        if let Some(id) = self.pane_of(|k| matches!(k, Kind::Catalog)) {
-            self.focus(id);
-        }
+    fn tour_glasses(&mut self, ctx: &egui::Context) {
+        self.dispatch(ctx, Msg::FocusKind(Kind::Glasses));
         let b = &mut self.c.browser;
-        b.tab = catalog::Tab::Glasses;
         b.glass_sel = (!b.glasses.is_empty()).then_some(0);
         // アッベ図は選んだガラスの辺りを 3 倍に（目盛りが範囲に合うかを見る）
         b.glass_view = catalog::MapView::FULL;

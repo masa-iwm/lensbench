@@ -90,6 +90,21 @@ fn harness_size(b: Browser, dirs: (usize, usize), size: egui::Vec2) -> Harness<'
     h
 }
 
+/// 大きさ size のガラスのパネル。行き先は「L1」の欄（今は N-BK7）。返した操作は 2 つ目に
+fn glass_harness(b: Browser, size: egui::Vec2) -> Harness<'static, (Browser, Vec<GlassAct>)> {
+    let mut h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(size)
+        .build_ui_state(
+            |ui, (b, acts): &mut (Browser, Vec<GlassAct>)| {
+                acts.extend(b.glasses_ui(ui, 1, Some(("Use for L1", "N-BK7"))));
+            },
+            (b, Vec::new()),
+        );
+    h.run_steps(4);
+    h
+}
+
 fn loaded() -> Browser {
     let mut b = Browser::default();
     b.set_lenses(vec![
@@ -114,9 +129,9 @@ fn all_mechs(ui: &mut Ui, ms: &mut [crate::combo::MechPlacement], ids: &[String]
     }
 }
 
-/// 「…」の中の読み直し・フォルダが返す操作、タブの切り替え
+/// 「…」の中の読み直し・フォルダが返す操作
 #[test]
-fn catalog_tabs_and_more_menu() {
+fn catalog_more_menu() {
     let _g = serial();
     let mut h = harness(loaded(), (2, 1));
     h.get_by_label("3 / 3");
@@ -131,9 +146,6 @@ fn catalog_tabs_and_more_menu() {
         h.run_steps(4);
     }
     assert_eq!(h.state().acts, ["refresh", "settings"]);
-    h.get_by_label("Glasses").click_accesskit();
-    h.run_steps(4);
-    assert_eq!(h.state().b.tab, Tab::Glasses);
 }
 
 /// 読み込み中は件数の所に「Loading…」。フォルダも品も無ければ足し方の案内と、フォルダを開くボタン
@@ -211,9 +223,7 @@ fn catalog_bad_spec_shows_error() {
 #[test]
 fn catalog_glass_map_is_named() {
     let _g = serial();
-    let mut h = harness(loaded(), (1, 1));
-    h.get_by_label("Glasses").click_accesskit();
-    h.run_steps(4);
+    let h = glass_harness(loaded(), egui::vec2(900.0, 400.0));
     h.get(
         by().role(egui::accesskit::Role::Image)
             .label("Glass map (2 glasses)"),
@@ -230,10 +240,8 @@ fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
         x.range = Some([0.31, 2.5]);
     }
     b.set_glasses(g);
-    let mut h = harness_w(b, (1, 1), 280.0);
-    h.get_by_label("Glasses").click_accesskit();
-    h.run_steps(4);
-    let y = |h: &Harness<'static, St>, n: &str| {
+    let h = glass_harness(b, egui::vec2(280.0, 900.0));
+    let y = |h: &Harness<'static, (Browser, Vec<GlassAct>)>, n: &str| {
         let r = h.get_by_label(n).accesskit_node().bounding_box().unwrap();
         (r.y0 + r.y1) / 2.0
     };
@@ -624,12 +632,10 @@ fn glass_list_keys_move_the_selection() {
             .map(|k| glass("SCHOTT", &format!("G{k:02}")))
             .collect(),
     );
-    let mut h = harness(b, (1, 1));
-    h.get_by_label("Glasses").click_accesskit();
-    h.run_steps(4);
+    let mut h = glass_harness(b, egui::vec2(900.0, 700.0));
     h.get_by_label("G02").click();
     h.run_steps(4);
-    let sel = |h: &Harness<'static, St>| h.state().b.glass_sel;
+    let sel = |h: &Harness<'static, (Browser, Vec<GlassAct>)>| h.state().0.glass_sel;
     assert_eq!(sel(&h), Some(2));
     for (k, want) in [
         (egui::Key::ArrowDown, 3),
@@ -641,6 +647,62 @@ fn glass_list_keys_move_the_selection() {
         assert_eq!(sel(&h), Some(want), "{k:?}");
     }
     assert!(h.query_by_label("SCHOTT G00").is_some());
+}
+
+/// 欄から開いたときのガラスは、一覧を読み終わってから選び、その行が見える所まで送る。マップはパネルに収まる
+#[test]
+fn glass_panel_shows_the_wanted_glass_after_loading() {
+    let _g = serial();
+    let mut b = loaded();
+    b.glasses_pending = true;
+    b.pick_glass(" g30 ");
+    let mut h = glass_harness(b, egui::vec2(480.0, 200.0));
+    assert_eq!(h.state().0.glass_sel, None);
+    let b = &mut h.state_mut().0;
+    b.set_glasses((0..40).map(|i| glass("SCHOTT", &format!("G{i}"))).collect());
+    b.glasses_pending = false;
+    h.run_steps(4);
+    assert_eq!(h.state().0.glass_sel, Some(30));
+    let r = |l: &str| h.get_by_label(l).accesskit_node().bounding_box().unwrap();
+    assert!(r("SCHOTT G30").y1 <= 200.0);
+    let m = r("Glass map (40 glasses)");
+    assert!(m.x1 <= 480.0 && m.y1 <= 200.0, "{m:?}");
+    // 前の絞り込みに残っているガラスなら絞り込みはそのまま、隠れているガラスなら外して行を見せる
+    let b = &mut h.state_mut().0;
+    b.glass_q.text = "G1".into();
+    b.pick_glass("G12");
+    h.run_steps(4);
+    assert_eq!(h.state().0.glass_q.text, "G1");
+    h.state_mut().0.pick_glass("G35");
+    h.run_steps(4);
+    assert_eq!(h.state().0.glass_sel, Some(35));
+    assert_eq!(h.state().0.glass_q.text, "");
+    assert!(h.query_by_label("SCHOTT G35").is_some());
+}
+
+/// 低い表の区画でも一覧の行と「使う」が見え、選んだガラスを欄へ返す（今と同じガラスは押せない）
+#[test]
+fn glass_panel_gives_the_picked_glass() {
+    let _g = serial();
+    let mut h = glass_harness(loaded(), egui::vec2(480.0, 170.0));
+    h.get_by_label("SCHOTT N-BK7").click();
+    h.run_steps(3);
+    let b = h.get_by_label("Use for L1");
+    assert!(b.accesskit_node().is_disabled());
+    let r = h.get_by_label("OHARA S-BSL7");
+    assert!(r.accesskit_node().bounding_box().unwrap().y1 <= 170.0);
+    r.click();
+    h.run_steps(3);
+    h.get_by_label("Use for L1").click();
+    h.run_steps(3);
+    let used = GlassAct::Use("S-BSL7".into());
+    assert_eq!(h.state().1, std::slice::from_ref(&used));
+    // 行を押した後の Enter でも返す
+    h.get_by_label("OHARA S-BSL7").click();
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().1, [used.clone(), used]);
 }
 
 /// 部品 n 個の一覧

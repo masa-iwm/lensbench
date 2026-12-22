@@ -420,7 +420,7 @@ pub(crate) fn ui(
             if ui
                 .button(trf("{}…", &[&tr("Catalog element")]))
                 .on_hover_text(tr(
-                    "Double-click a row in the catalog panel, or drag it onto the layout",
+                    "Double-click a row in the Parts panel, or drag it onto the layout",
                 ))
                 .clicked()
             {

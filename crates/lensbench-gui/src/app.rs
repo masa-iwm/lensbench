@@ -884,6 +884,7 @@ impl Core {
             Kind::LensData => self.lens_data_ui(ui),
             Kind::MultiConfig => self.config_ui(ui),
             Kind::Run(k) => self.run_ui(ui, id, k),
+            Kind::Glasses => self.glasses_ui(ui),
             Kind::History => self.history_ui(ui),
             Kind::Scripts => self.scripts_ui(ui, id),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
@@ -1107,6 +1108,32 @@ impl Core {
         self.lens_preview();
         if let Some(a) = act {
             self.msgs.push(Msg::Catalog(a));
+        }
+    }
+
+    /// ガラスの一覧とマップ。選んだガラスは、右の設定で選んでいる物のガラスの欄へ返す
+    fn glasses_ui(&mut self, ui: &mut Ui) {
+        if !self.browser.loaded {
+            self.refresh_catalog();
+        }
+        let now = self.d.p.sel.pick();
+        let to = (self.d.p.glass_to.clone()).filter(|f| f.owner == *now);
+        let name = match now {
+            lensbench_docedit::selection::Pick::Element(id) => id.clone(),
+            _ => self.picked_name(),
+        };
+        let text = to.as_ref().map(|f| f.use_text(&name));
+        let target = text.as_deref().zip(to.as_ref().map(|f| f.text.as_str()));
+        let act = (self.browser).glasses_ui(ui, self.s.glass_dirs.len(), target);
+        match (act, to) {
+            (Some(catalog::GlassAct::Use(g)), Some(f)) => {
+                self.d.p.glass_put = Some((f, g));
+                self.msgs.push(Msg::FocusKind(Kind::Settings));
+            }
+            (Some(catalog::GlassAct::Folders), _) => {
+                self.msgs.push(Msg::Catalog(catalog::Action::Settings))
+            }
+            _ => {}
         }
     }
 

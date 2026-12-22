@@ -325,7 +325,7 @@ fn flow_multi_config_out_of_range() {
 #[test]
 fn flow_catalog_list_keys() {
     let mut d = Drive::quiet("catalog list keys", open(P6));
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     let rows = (0..300)
         .map(|k| crate::catalog::LensRow {
             vendor: "Acme".into(),

@@ -350,3 +350,100 @@ fn flow_structure_part_settings() {
     d.type_into("Name", 0, "renamed");
     assert_eq!(d.app().c.d.doc.name(), "renamed");
 }
+
+/// ガラスの欄の「カタログで探す…」→ 下の表の区画のガラスで選んで「使う」→ 欄に入る。要素を選び直すと行き先も替わる
+#[test]
+fn flow_glass_from_the_catalog_panel() {
+    let mut args = open(P19);
+    args.glass_dirs = vec![root().join("tests/glass").display().to_string()];
+    let mut d = Drive::quiet("glass panel", args);
+    let glass = |d: &Drive| d.block_of("L1")["source"]["surfaces"][0]["medium"].clone();
+    d.press_row("L1");
+    let was = glass(&d);
+    assert_eq!(was, "N-BK7");
+    d.press("Search the glass catalog…");
+    let pick = |d: &mut Drive, name: &str| {
+        let r = d.find(name, Some(egui::accesskit::Role::Row));
+        d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
+    };
+    d.type_into("Glass name", 0, "LAK");
+    let (cat, name) = {
+        let b = &d.app().c.browser;
+        let g = (b.glasses.iter())
+            .find(|g| g.name == "N-LAK9")
+            .expect("N-LAK9");
+        (g.catalog.clone(), g.name.clone())
+    };
+    pick(&mut d, &format!("{cat} {name}"));
+    assert_eq!(glass(&d), was);
+    d.press("Use for L1");
+    assert_eq!(glass(&d), serde_json::json!(name));
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(glass(&d), was);
+    // 2 つ目の欄（後ろの空気の媒質）から探すと、玉のガラスでなくそこへ入る。行のダブルクリックで入れる
+    let r = d.nth_rect("Search the glass catalog…", 1);
+    d.click_at(r.center());
+    d.h.run_steps(8);
+    assert!(d.shown("Use for the medium after L1"));
+    let r = d.find(&format!("{cat} {name}"), Some(egui::accesskit::Role::Row));
+    d.double_click_at(egui::pos2(r.left() + 30.0, r.center().y));
+    assert_eq!(glass(&d), was);
+    let doc = serde_json::to_value(d.app().c.d.doc.project_now()).unwrap();
+    let last = doc["blocks"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["medium"], name.as_str(), "{last}");
+    assert!(d.shown("Use for the medium after L1"));
+    // 選び直すと、行き先は玉のガラスの欄に戻る
+    d.press_row("System");
+    d.press_row("L1");
+    // 面の詳細を出しているとき・何も選んでいないときは、欄が無いので行き先も無い
+    assert!(d.shown("Use for L1"));
+    let face = lensbench_docedit::selection::Face {
+        elem: Some("L1".into()),
+        k: 0,
+    };
+    let sel = &mut d.h.state_mut().c.d.p.sel;
+    sel.set_face(Some(face));
+    sel.show_face();
+    d.settle();
+    assert!(!d.shown("Use for L1"));
+    d.press_row("System");
+    assert!(!d.shown("Use for L1"));
+}
+
+/// 玉のガラスの欄が無い物（カタログのレンズ）では、ガラスの一覧に行き先が無く、行をダブルクリックしても何も変わらない。
+/// 後ろの媒質の欄の「カタログで探す…」から開いたときだけ、そこに入る
+#[test]
+fn flow_glass_panel_leaves_the_air_after_a_catalog_lens() {
+    let mut args = open("examples/projects/P8_catalog_two.json");
+    args.glass_dirs = vec![root().join("tests/glass").display().to_string()];
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("glass panel, catalog lens", args);
+    let blocks =
+        |d: &Drive| serde_json::to_value(d.app().c.d.doc.project_now()).unwrap()["blocks"].clone();
+    let row = |d: &mut Drive| {
+        let b = &d.app().c.browser;
+        let g = b.glasses.iter().find(|g| g.name == "N-LAK9").unwrap();
+        let r = d.find(
+            &format!("{} {}", g.catalog, g.name),
+            Some(egui::accesskit::Role::Row),
+        );
+        egui::pos2(r.left() + 30.0, r.center().y)
+    };
+    d.press_row("PCX-100");
+    let was = blocks(&d);
+    let ctx = d.h.ctx.clone();
+    let open = crate::app::Msg::FocusKind(crate::layout::Kind::Glasses);
+    d.h.state_mut().dispatch(&ctx, open);
+    d.settle();
+    d.type_into("Glass name", 0, "LAK9");
+    let p = row(&mut d);
+    d.double_click_at(p);
+    assert_eq!(blocks(&d), was);
+    assert!(!d.labels().iter().any(|l| l.starts_with("Use for")));
+    d.press("Search the glass catalog…");
+    let p = row(&mut d);
+    d.double_click_at(p);
+    assert_ne!(blocks(&d), was);
+    assert!(blocks(&d).to_string().contains(r#""medium":"N-LAK9""#));
+}

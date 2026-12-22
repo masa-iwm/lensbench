@@ -25,7 +25,7 @@ Catalog	カタログ
 Catalog and combination	カタログと組合せ
 Catalog folders	カタログのフォルダ
 Catalog folders…	カタログのフォルダ…
-To combine catalog lenses, go to the Catalog panel.	カタログレンズを組み合わせるときは「カタログ」パネルへ。
+To combine catalog lenses, go to the Parts panel.	カタログレンズを組み合わせるときは「部品」パネルへ。
 Glass	ガラス
 {} glasses	ガラス {} 種
 Glass catalogs (folders of .AGF files)	ガラスカタログ（.AGF のフォルダ）
@@ -178,7 +178,7 @@ Element from .zmx	.zmx のレンズ
 {} → image	{} → 像面
 ← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number	← → でも動かせます（Shift で 1 mm、Ctrl で 0.01 mm、PageUp/PageDown は 10 倍）。数を打つか数字のドラッグでも変えられます
 ▶ Build system	▶ システムを作る
-Double-click a row in the catalog panel, or drag it onto the layout	カタログのパネルで行をダブルクリック、またはレイアウト図へドラッグ
+Double-click a row in the Parts panel, or drag it onto the layout	「部品」パネルで行をダブルクリック、またはレイアウト図へドラッグ
 Catalog element	カタログのレンズ
 Beam splitter	ビームスプリッター
 Size	サイズ
@@ -2940,7 +2940,6 @@ Largest focus shift	焦点のずれの最大
 Configurations	構成の数
 Focal length, {}	焦点距離、{}
 Focus shift, {}	焦点のずれ、{}
-Add glass catalog (.AGF) folders with "Catalog folders…" in the "…" menu (LENSBENCH_GLASSCAT is also used).	ガラスカタログ（.AGF）のフォルダを「…」の「カタログのフォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
 Catalog folders… (glass {}, lens {})	カタログのフォルダ…（ガラス {}・レンズ {}）
 Clear all	全部外す
 Columns	列
@@ -2957,5 +2956,13 @@ Parts	部品
 Parts shown / in the catalogs	一覧の数 / カタログの全部の数
 Show only the mechanics this item fits (remove the filter with its ✖ above the list)	一覧をこの製品が入る機構部品だけに絞ります（一覧の上の札の ✖ で解除）
 Vendor, sign, lens count, focal length, diameter, specs	メーカー・符号・枚数・焦点距離・径・仕様
+Glasses shown / in the catalogs	表示しているガラスの数 / カタログの全部の数
+No glass catalog yet. Add a folder of .AGF files (LENSBENCH_GLASSCAT is also used).	ガラスカタログがまだありません。.AGF のあるフォルダを追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
+Puts this glass into the glass field in the settings (now {}). Double-clicking a row does the same	このガラスを設定のガラスの欄に入れる（今は {}）。行のダブルクリックでも同じ
+Search the glass catalog…	カタログで探す…
+Search the glass catalog… (opens the glass list and map)	カタログで探す…（ガラスの一覧とマップを開く）
+The glass field to fill is no longer in the settings	入れ先のガラスの欄が、設定にもうありません
+Use for {}	{} に使う
+Use for the medium after {}	{} の後ろの媒質に使う
 Show the details of {}	{} の詳細を開く
 Hide the details of {}	{} の詳細をたたむ

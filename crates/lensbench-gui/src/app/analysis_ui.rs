@@ -139,7 +139,7 @@ impl Core {
         ui.label(tr(
             "Open a system file (.zmx or project .json), or drop it onto the window.",
         ));
-        ui.label(tr("To combine catalog lenses, go to the Catalog panel."));
+        ui.label(tr("To combine catalog lenses, go to the Parts panel."));
         if ui.button(tr("Open… (Ctrl+O)")).clicked() {
             self.msgs.push(Msg::Open);
         }

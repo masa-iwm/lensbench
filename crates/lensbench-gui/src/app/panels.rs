@@ -25,6 +25,9 @@ pub(super) struct DocPanels {
     pub(super) sel_path: Option<std::rc::Rc<super::sel_sync::SelPath>>,
     /// 右の設定の機構部品の欄で打ちかけの名前
     pub(super) mech_name: crate::catalog::mech_rows::NameDraft,
+    /// 右の設定に出ているガラスの欄（ガラスの一覧の「使う」の行き先）と、そこへ入れる名前
+    pub(super) glass_to: Option<crate::glass_edit::Field>,
+    pub(super) glass_put: Option<(crate::glass_edit::Field, String)>,
     /// 構造の木の開閉と今の行（[`super::tree_ui`]）
     pub(super) tree: lensbench_docedit::tree::TreeView,
     /// 何も選んでいないときの右の設定が、系の要約とシステムの設定のどちらか（両方を描くと 1 フレームが重い）
@@ -69,6 +72,8 @@ impl Default for DocPanels {
             sel: Default::default(),
             sel_path: None,
             mech_name: None,
+            glass_to: None,
+            glass_put: None,
             tree: Default::default(),
             sys_tab: Default::default(),
             combo_view: Default::default(),

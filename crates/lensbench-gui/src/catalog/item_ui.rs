@@ -1,4 +1,4 @@
-//! 部品のタブ: 探す（検索・種類の札・絞り込み）、一覧、選んだ品の 3 段。catalog.rs から分けた
+//! 部品のパネル: 探す（検索・種類の札・絞り込み）、一覧、選んだ品の 3 段。catalog.rs から分けた
 
 use super::filter::{filter_popup, kind_chips};
 use super::*;
@@ -17,14 +17,14 @@ const SIZES: SplitSizes = SplitSizes {
 const FIGURE_H: f32 = 120.0;
 
 impl Browser {
-    pub(super) fn parts_ui(
+    pub(crate) fn ui(
         &mut self,
         ui: &mut Ui,
         doc: &ComboDoc,
+        n_glass_dirs: usize,
         n_lens_dirs: usize,
     ) -> Option<Action> {
-        let mut act = None;
-        self.find_ui(ui);
+        let mut act = self.find_ui(ui, (n_glass_dirs, n_lens_dirs));
         if !self.lenses_pending && n_lens_dirs == 0 && self.lenses.is_empty() {
             ui.label(tr("No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, the file name the part number) or of lensbench catalogs."));
             if ui.button(tr("Catalog folders…")).clicked() {
@@ -84,8 +84,9 @@ impl Browser {
         SIZES.split(h, *share)
     }
 
-    /// 探す: 検索の 1 行、種類の札の 1 行（件数つき）、効いている条件の札
-    fn find_ui(&mut self, ui: &mut Ui) {
+    /// 探す: 検索の 1 行、種類の札の 1 行（件数と「…」つき）、効いている条件の札
+    fn find_ui(&mut self, ui: &mut Ui, dirs: (usize, usize)) -> Option<Action> {
+        let mut act = None;
         let (vendors, kinds) = self.lens_meta();
         let total = self.lenses.len();
         let n = (!self.lenses_pending).then(|| self.lens_idx().len());
@@ -127,8 +128,16 @@ impl Browser {
                     .weak(format!("{n} / {total}"))
                     .on_hover_text(tr("Parts shown / in the catalogs")),
             };
-            line_scroll(ui, "parts_kinds", |ui| kind_chips(ui, q, &kinds));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                act = self.more_menu(ui, dirs);
+                let left = egui::Layout::left_to_right(egui::Align::Center);
+                ui.with_layout(left, |ui| {
+                    let q = &mut self.parts.filter;
+                    line_scroll(ui, "parts_kinds", |ui| kind_chips(ui, q, &kinds));
+                });
+            });
         });
+        let q = &mut self.parts.filter;
         let active = q.active();
         if !active.is_empty() {
             line_scroll(ui, "parts_conds", |ui| {
@@ -148,6 +157,7 @@ impl Browser {
         if let Some(e) = bad {
             ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(&e));
         }
+        act
     }
 
     /// 選んだ品: 名前と「足す」は送らずに見え、断面・仕様・合う部品はその下を縦に送る。名前を押すと開く・たたむ（true）
@@ -356,7 +366,7 @@ fn line_scroll(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
 }
 
 /// 読み込み中の細い線（読み終わっても高さは変えない）
-fn progress_line(ui: &mut Ui, on: bool) {
+pub(super) fn progress_line(ui: &mut Ui, on: bool) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 2.0), Sense::hover());
     if !on {
         return;
@@ -385,7 +395,7 @@ pub(super) fn columns_menu(ui: &mut Ui, hide: &mut Vec<String>) {
 }
 
 impl Browser {
-    /// 見出しの「…」: たまに使う操作
+    /// 「…」: たまに使う操作
     pub(super) fn more_menu(&mut self, ui: &mut Ui, dirs: (usize, usize)) -> Option<Action> {
         let mut act = None;
         let r = menu::menu_button(ui, "…", |ui| {

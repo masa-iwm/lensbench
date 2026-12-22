@@ -27,7 +27,7 @@ fn flow_catalog_camera_and_source() {
     let mut args = open("examples/projects/P6_states_focus_group.json");
     args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
     let mut d = Drive::new("catalog camera and source", args);
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.settle();
     pick_row(&mut d, "LB CAM-5M-GE");
     d.press("📷 Use as the detector's sensor");
@@ -52,7 +52,7 @@ fn flow_catalog_camera_and_source() {
         "[copy values] {b}"
     );
     // 光源
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     // 表は見える行だけを描くので、検索で絞る
     d.type_into("Part, vendor, glass", 0, "SLD");
     pick_row(&mut d, "LB SLD-840");
@@ -115,11 +115,11 @@ fn flow_waves_from_the_light_source() {
     let mut args = open("examples/projects/P6_states_focus_group.json");
     args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
     let mut d = Drive::new("waves from the light source", args);
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.settle();
     pick_row(&mut d, "LB CAM-5M-GE");
     d.press("📷 Use as the detector's sensor");
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.type_into("Part, vendor, glass", 0, "SLD");
     pick_row(&mut d, "LB SLD-840");
     d.press("💡 Add as a light source");
@@ -181,7 +181,7 @@ fn flow_fit_to_the_camera() {
     let mut args = open("examples/projects/P6_states_focus_group.json");
     args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
     let mut d = Drive::new("fit to the camera", args);
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.settle();
     pick_row(&mut d, "LB CAM-5M-GE");
     d.press("📷 Use as the detector's sensor");
@@ -254,7 +254,7 @@ fn flow_camera_mismatch_after_changing_the_item() {
         .next()
         .is_some()
     };
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.settle();
     pick_row(&mut d, "LB CAM-5M-GE");
     d.press("📷 Use as the detector's sensor");
@@ -266,7 +266,7 @@ fn flow_camera_mismatch_after_changing_the_item() {
     let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
     assert_eq!(v["fitted"][0]["fit"], "camera", "[mark] {}", v["fitted"]);
     // 品を替える
-    d.press_role("Catalog", egui::accesskit::Role::Tab);
+    d.press_role("Parts", egui::accesskit::Role::Tab);
     d.settle();
     pick_row(&mut d, "LB CAM-2M-SPEC");
     d.press("📷 Use as the detector's sensor");
