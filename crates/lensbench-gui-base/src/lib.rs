@@ -4,6 +4,7 @@
 //! - 同梱の解析の一覧（[`analyses`]）・引数の欄の値の決まり（[`argform`]）・計算に渡す引数の組み立て（[`ana_params`]）
 //! - 数の欄のキーの増減（[`num`]）
 //! - 訳を引く口（[`i18n`]）
+//! - カタログの部品の区画の絞り込みと高さの分け方（[`parts`]）
 //! - 区画の枠の大きさとたたみ（[`frame`]）
 //! - 表と表計算の行き来（[`table_io`]）
 //! - 配色の設定と、文字の印・図の色（[`colors`]）
@@ -16,5 +17,6 @@ pub mod colors;
 pub mod frame;
 pub mod i18n;
 pub mod num;
+pub mod parts;
 pub mod table_io;
 pub mod text;

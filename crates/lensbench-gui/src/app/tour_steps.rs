@@ -315,7 +315,7 @@ impl App {
             .cloned()
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
-        b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
+        b.parts.sel = b.lenses.iter().position(|l| Some(l) == pos.first());
         self.tour_clear();
         // カタログのパネルと同じく、足した玉の後ろへ続けて足す編集を文書の操作で当てる
         for l in pos.iter().take(2) {

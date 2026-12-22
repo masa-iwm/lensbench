@@ -69,6 +69,14 @@ impl PickRows {
         (Some(to) != p).then_some(to)
     }
 
+    /// 表の行を押した後に Enter を押したか（選んだ行を使う）。欄に入っているとき・メニューを開いているときは取らない
+    pub fn enter(&self, ui: &Ui) -> bool {
+        self.active
+            && ui.memory(|m| m.focused().is_none())
+            && !egui::Popup::is_any_open(ui.ctx())
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+    }
+
     /// キーで動いた後なら、表を動いた先の行が見える所までスクロールさせる
     pub fn table<'a>(&mut self, tb: TableBuilder<'a>) -> TableBuilder<'a> {
         match self.reveal.take() {

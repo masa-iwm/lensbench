@@ -2,44 +2,58 @@
 
 use super::*;
 
-/// 品の一覧の表に残す高さ（見出しと 5 行。低いパネルでも行が見える）
-pub(super) const MIN_TABLE_H: f32 = 22.0 + 5.0 * 24.0;
+/// 見出し・行の高さ（行の間を含む）と、横のスクロールバーに空ける高さ
+const HEAD_H: f32 = 26.0;
+const ROW_H: f32 = 24.0;
+const BAR_H: f32 = 14.0;
+
+/// 品の一覧の表で n 行が見える高さ
+pub(super) const fn table_height(n: usize) -> f32 {
+    HEAD_H + n as f32 * ROW_H + BAR_H
+}
 
 impl Browser {
     /// 品の一覧の表（idx は絞り込み・並べ替えの後の並び）
     pub(super) fn lens_table(&mut self, ui: &mut Ui, doc: &ComboDoc, idx: &[usize]) {
         let mut clicked = None;
         let mut add = None;
-        let sel = self.lens_sel;
+        let sel = self.parts.sel;
         let nav = &mut self.lens_nav;
         if let Some(p) = nav.keys(ui, idx.len(), || idx.iter().position(|&i| Some(i) == sel)) {
-            self.lens_sel = Some(idx[p]);
+            self.parts.sel = Some(idx[p]);
         }
-        let sort = &mut self.lens_sort;
-        let desc = &mut self.lens_desc;
+        let sort = &mut self.parts.sort;
+        let desc = &mut self.parts.desc;
         let rows = &self.lenses;
-        let sel = self.lens_sel;
-        let header =
-            |ui: &mut Ui, label: &str, key: LensSort, sort: &mut LensSort, desc: &mut bool| {
-                let mark = if *sort == key {
-                    if *desc {
-                        " ▼"
-                    } else {
-                        " ▲"
-                    }
+        let sel = self.parts.sel;
+        let header = |ui: &mut Ui,
+                      label: &str,
+                      key: LensSort,
+                      sort: &mut LensSort,
+                      desc: &mut bool|
+         -> egui::Response {
+            let mark = if *sort == key {
+                if *desc {
+                    " ▼"
                 } else {
-                    ""
-                };
-                if ui.button(format!("{label}{mark}")).clicked() {
-                    if *sort == key {
-                        *desc = !*desc;
-                    } else {
-                        *sort = key;
-                        *desc = false;
-                    }
+                    " ▲"
                 }
+            } else {
+                ""
             };
-        let cols = shown_cols(&self.lens_hide);
+            let r = ui.button(format!("{label}{mark}"));
+            if r.clicked() {
+                if *sort == key {
+                    *desc = !*desc;
+                } else {
+                    *sort = key;
+                    *desc = false;
+                }
+            }
+            r
+        };
+        let hide = &mut self.parts.prefs.hide;
+        let cols = shown_cols(hide);
         // 長い項目は折り返さず列の幅で切る（全体はマウスを載せると出る）。列が収まらなければ横にスクロール
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
         // 横のスクロールバーが最後の行に重ならないよう、表の高さからバーの分を引き、表の下に同じだけ空ける
@@ -48,7 +62,7 @@ impl Browser {
             let s = ui.spacing().scroll;
             s.bar_width + s.bar_inner_margin + s.bar_outer_margin + 2.0
         };
-        let table_h = (ui.available_height() - 22.0 - gap).max(MIN_TABLE_H - 22.0);
+        let table_h = (ui.available_height() - 22.0 - gap).max(0.0);
         let out = egui::ScrollArea::horizontal()
             .id_salt("lens_table_h")
             .show(ui, |ui| {
@@ -66,11 +80,17 @@ impl Browser {
                 }
                 tb.header(22.0, |mut h| {
                     for &c in &cols {
-                        h.col(|ui| match c.sort() {
-                            Some(k) => header(ui, c.label(), k, sort, desc),
-                            None => {
-                                ui.strong(c.label());
-                            }
+                        h.col(|ui| {
+                            let r = match c.sort() {
+                                Some(k) => header(ui, c.label(), k, sort, desc),
+                                None => ui.add(
+                                    egui::Label::new(RichText::new(c.label()).strong())
+                                        .sense(Sense::click()),
+                                ),
+                            };
+                            lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
+                                item_ui::columns_menu(ui, hide)
+                            });
                         });
                     }
                 })
@@ -109,7 +129,10 @@ impl Browser {
             });
         nav.after(ui, out.inner_rect, 22.0, 20.0, clicked.is_some());
         if let Some(i) = clicked {
-            self.lens_sel = Some(i);
+            self.parts.sel = Some(i);
+        }
+        if self.lens_nav.enter(ui) {
+            add = self.parts.sel;
         }
         if let Some(i) = add {
             let r = self.lenses[i].clone();

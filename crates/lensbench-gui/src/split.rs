@@ -7,7 +7,7 @@
 use egui::{CursorIcon, Id, Rect, Sense, Ui, UiBuilder};
 
 /// 境の太さ
-const GAP: f32 = 7.0;
+pub(crate) const GAP: f32 = 7.0;
 
 /// 左右に並べるか（横に広く低い）
 pub(crate) fn side_by_side(w: f32, h: f32) -> bool {
@@ -45,7 +45,7 @@ pub(crate) fn two(
             )
         }
     };
-    let resp = ui.interact(hrect(a), key.with("handle"), Sense::click_and_drag());
+    let resp = handle(ui, key.with("handle"), hrect(a), side);
     if resp.dragged() {
         let d = resp.drag_delta();
         a = (a + if side { d.x } else { d.y }).clamp(lo, len - lo);
@@ -57,28 +57,7 @@ pub(crate) fn two(
         a = (frac * len).clamp(lo, len - lo);
         ui.data_mut(|m| m.remove::<f32>(key));
     }
-    let resp = resp.on_hover_text(lensbench_gui_base::i18n::tr(
-        "Drag to resize (double-click to reset)",
-    ));
-    if resp.hovered() || resp.dragged() {
-        ui.ctx().set_cursor_icon(if side {
-            CursorIcon::ResizeHorizontal
-        } else {
-            CursorIcon::ResizeVertical
-        });
-    }
-    let v = ui.visuals();
-    let stroke = if resp.hovered() || resp.dragged() {
-        v.widgets.active.fg_stroke
-    } else {
-        v.widgets.noninteractive.bg_stroke
-    };
     let h = hrect(a);
-    if side {
-        ui.painter().vline(h.center().x, h.y_range(), stroke);
-    } else {
-        ui.painter().hline(h.x_range(), h.center().y, stroke);
-    }
     let (ra, rb) = if side {
         (
             Rect::from_min_max(rect.min, egui::pos2(h.left(), rect.bottom())),
@@ -101,6 +80,35 @@ pub(crate) fn two(
         c
     };
     (child(ui, ra, "a"), child(ui, rb, "b"))
+}
+
+/// 境のつかむ所 r（`side` は左右に並べるときの縦の境）。線を描き、ドラッグとダブルクリックを返す
+pub(crate) fn handle(ui: &Ui, id: Id, r: Rect, side: bool) -> egui::Response {
+    let resp =
+        ui.interact(r, id, Sense::click_and_drag())
+            .on_hover_text(lensbench_gui_base::i18n::tr(
+                "Drag to resize (double-click to reset)",
+            ));
+    let held = resp.hovered() || resp.dragged();
+    if held {
+        ui.ctx().set_cursor_icon(if side {
+            CursorIcon::ResizeHorizontal
+        } else {
+            CursorIcon::ResizeVertical
+        });
+    }
+    let v = ui.visuals();
+    let stroke = if held {
+        v.widgets.active.fg_stroke
+    } else {
+        v.widgets.noninteractive.bg_stroke
+    };
+    if side {
+        ui.painter().vline(r.center().x, r.y_range(), stroke);
+    } else {
+        ui.painter().hline(r.x_range(), r.center().y, stroke);
+    }
+    resp
 }
 
 #[cfg(test)]

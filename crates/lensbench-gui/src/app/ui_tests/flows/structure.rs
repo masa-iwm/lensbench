@@ -233,6 +233,54 @@ fn flow_structure_edits_the_order() {
     assert_eq!(d.ids(), ids0);
 }
 
+/// 高さ 600 の窓: 木・検索・一覧の 3 行・「追加」がどれも窓の中にあり、送らずに木で選んだ要素の後ろへ足せる
+#[test]
+fn flow_parts_add_in_a_low_window() {
+    let mut args = open(P5);
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("low window", args);
+    d.h.set_size(egui::vec2(1280.0, 600.0));
+    d.settle();
+    let ids0 = d.ids();
+    d.press_row(&ids0[1]);
+    let row = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
+    d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
+    let add = d.find("➕ Add", None);
+    let seen = (d.h.query_all_by_label_contains("LB "))
+        .filter(|x| x.accesskit_node().role() == egui::accesskit::Role::Row)
+        .filter_map(|x| x.accesskit_node().bounding_box())
+        .filter(|r| r.y1 as f32 <= add.top())
+        .count();
+    assert!(seen >= 3, "{seen}");
+    assert!(add.bottom() < 600.0);
+    let q = d.find(
+        "Part, vendor, glass",
+        Some(egui::accesskit::Role::TextInput),
+    );
+    assert!(q.bottom() < row.top());
+    // たたんだ 1 行は、押すと区画いっぱいに開いて差し替え・仕様に届き、もう一度押すと一覧に戻る
+    assert!(!d.shown(&format!("⇄ Replace {}", ids0[1])));
+    d.press("Show the details of LB BCX-50");
+    let b = d.find(&format!("⇄ Replace {}", ids0[1]), None);
+    assert!(b.bottom() < 600.0 && !d.shown("LB BCC-32"));
+    d.press("Hide the details of LB BCX-50");
+    d.find("LB BCC-32", Some(egui::accesskit::Role::Row));
+    // 足すのは Enter でも
+    let row = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
+    d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
+    d.key(egui::Key::Enter);
+    assert_eq!(d.ids().len(), ids0.len() + 1);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.ids(), ids0);
+    d.press_row(&ids0[1]);
+    d.press("➕ Add");
+    let now = d.ids();
+    assert_eq!(now.len(), ids0.len() + 1);
+    assert_eq!(now[2], "BCX-50", "{now:?}");
+    assert_eq!(d.elem(), Some("BCX-50"));
+}
+
 /// 部品の名前を打ち、Enter を押さずにほかの所を押しても、打った名前が入る（木の要素・別の部品・システム、図、表）
 #[test]
 fn flow_structure_part_name_is_kept_when_leaving() {

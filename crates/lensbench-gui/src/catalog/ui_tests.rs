@@ -114,24 +114,29 @@ fn all_mechs(ui: &mut Ui, ms: &mut [crate::combo::MechPlacement], ids: &[String]
     }
 }
 
-/// タブの件数、「Reload」「Folders…」が返す操作、タブの切り替え
+/// 「…」の中の読み直し・フォルダが返す操作、タブの切り替え
 #[test]
-fn catalog_tabs_and_buttons() {
+fn catalog_tabs_and_more_menu() {
     let _g = serial();
     let mut h = harness(loaded(), (2, 1));
-    h.get_by_label("Catalog lenses (3)");
-    h.get_by_label("⟳ Reload").click_accesskit();
-    h.run_steps(4);
-    h.get_by_label("Folders… (glass 2, lens 1)")
-        .click_accesskit();
-    h.run_steps(4);
+    h.get_by_label("3 / 3");
+    for item in ["⟳ Reload", "Catalog folders… (glass 2, lens 1)"] {
+        assert!(
+            h.query_by_label(item).is_none(),
+            "{item} is behind the menu"
+        );
+        h.get_by_label("More catalog actions").click_accesskit();
+        h.run_steps(4);
+        h.get_by_label(item).click_accesskit();
+        h.run_steps(4);
+    }
     assert_eq!(h.state().acts, ["refresh", "settings"]);
-    h.get_by_label("Glasses (2)").click_accesskit();
+    h.get_by_label("Glasses").click_accesskit();
     h.run_steps(4);
     assert_eq!(h.state().b.tab, Tab::Glasses);
 }
 
-/// 読み込み中はタブに「loading…」と案内が出る。フォルダも品も無ければ足し方の案内が出る
+/// 読み込み中は件数の所に「Loading…」。フォルダも品も無ければ足し方の案内と、フォルダを開くボタン
 #[test]
 fn catalog_loading_and_empty_hints() {
     let _g = serial();
@@ -140,13 +145,13 @@ fn catalog_loading_and_empty_hints() {
         ..Default::default()
     };
     let h = harness(b, (0, 1));
-    h.get_by_label("Catalog lenses (loading…)");
-    h.get_by_label("Loading catalog lenses (tens of thousands of lenses take tens of seconds)");
+    h.get_by_label("Loading…");
     drop(h);
-    let h = harness(Browser::default(), (0, 0));
-    assert!(h
-        .query_by_label_contains("Add lens catalog folders")
-        .is_some());
+    let mut h = harness(Browser::default(), (0, 0));
+    h.get_by_label_contains("No lens catalog yet");
+    h.get_by_label("Catalog folders…").click_accesskit();
+    h.run_steps(2);
+    assert_eq!(h.state().acts, ["settings"]);
 }
 
 /// 検索の欄に打つと一覧の絞り込みが変わり、符号の選びで負の玉だけになる
@@ -162,8 +167,10 @@ fn catalog_search_and_sign_filter() {
     q.focus();
     q.type_text("Acme");
     h.run_steps(4);
-    assert_eq!(h.state().b.lens_q.text, "Acme");
+    assert_eq!(h.state().b.parts.filter.text, "Acme");
     assert_eq!(h.state_mut().b.lens_idx().len(), 2);
+    h.get_by_label("Filters").click_accesskit();
+    h.run_steps(4);
     h.get_by_label("Negative").click_accesskit();
     h.run_steps(4);
     let st = h.state_mut();
@@ -182,6 +189,8 @@ fn catalog_bad_spec_shows_error() {
         .expect("読めない条件の例");
     let e = parse_spec_filters(bad).unwrap_err();
     let mut h = harness(loaded(), (1, 1));
+    h.get_by_label("Filters").click_accesskit();
+    h.run_steps(4);
     let s = h.get(
         by().role(egui::accesskit::Role::TextInput)
             .label("e.g. wavelength_nm=633"),
@@ -189,7 +198,13 @@ fn catalog_bad_spec_shows_error() {
     s.focus();
     s.type_text(bad);
     h.run_steps(4);
-    h.get_by_label(&lensbench_core::i18n::tr(&e));
+    // 開いている間は欄の中、閉じても外に、どちらも 1 つだけ
+    let e = lensbench_core::i18n::tr(&e);
+    assert_eq!(h.query_all_by_label(&e).count(), 1);
+    h.get_by_label("Filters (1)").click_accesskit();
+    h.run_steps(4);
+    assert!(h.query_by_label("e.g. wavelength_nm=633").is_none());
+    assert_eq!(h.query_all_by_label(&e).count(), 1);
 }
 
 /// ガラスマップの図は AccessKit の木に名前（件数つき）で出る
@@ -197,7 +212,7 @@ fn catalog_bad_spec_shows_error() {
 fn catalog_glass_map_is_named() {
     let _g = serial();
     let mut h = harness(loaded(), (1, 1));
-    h.get_by_label("Glasses (2)").click_accesskit();
+    h.get_by_label("Glasses").click_accesskit();
     h.run_steps(4);
     h.get(
         by().role(egui::accesskit::Role::Image)
@@ -216,7 +231,7 @@ fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
     }
     b.set_glasses(g);
     let mut h = harness_w(b, (1, 1), 280.0);
-    h.get_by_label("Glasses (2)").click_accesskit();
+    h.get_by_label("Glasses").click_accesskit();
     h.run_steps(4);
     let y = |h: &Harness<'static, St>, n: &str| {
         let r = h.get_by_label(n).accesskit_node().bounding_box().unwrap();
@@ -455,7 +470,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
         ..Default::default()
     };
     b.set_lenses(vec![sl, cp]);
-    b.lens_sel = Some(0);
+    b.parts.sel = Some(0);
     let mut doc = doc;
     doc.picked = Some(k);
     let mut h = Harness::builder()
@@ -489,7 +504,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
         ("SL-254-50", "L1")
     );
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
-    h.state_mut().b.lens_sel = Some(1);
+    h.state_mut().b.parts.sel = Some(1);
     h.run_steps(2);
     assert!(h.query_by_label("⇄ Replace tube").is_none());
     crate::combo::mech::select(&h.ctx, Some("tube"));
@@ -610,7 +625,7 @@ fn glass_list_keys_move_the_selection() {
             .collect(),
     );
     let mut h = harness(b, (1, 1));
-    h.get_by_label("Glasses (40)").click_accesskit();
+    h.get_by_label("Glasses").click_accesskit();
     h.run_steps(4);
     h.get_by_label("G02").click();
     h.run_steps(4);
@@ -628,43 +643,171 @@ fn glass_list_keys_move_the_selection() {
     assert!(h.query_by_label("SCHOTT G00").is_some());
 }
 
-/// 小さい窓（狭く低いパネル）でも一覧に品の行が見える（絞り込みの欄・断面で高さを使い切らない）
+/// 部品 n 個の一覧
+fn many(n: usize) -> Browser {
+    let mut b = Browser::default();
+    b.set_lenses(
+        (0..n)
+            .map(|k| lens("Acme", &format!("P-{k:02}"), 50.0))
+            .collect(),
+    );
+    b
+}
+
+fn rect(h: &Harness<'static, St>, label: &str) -> egui::Rect {
+    let b = (h.get_by_label(label).accesskit_node().bounding_box()).unwrap();
+    egui::Rect::from_min_max(
+        egui::pos2(b.x0 as f32, b.y0 as f32),
+        egui::pos2(b.x1 as f32, b.y1 as f32),
+    )
+}
+
+/// 一覧で見えている行の数（表は見える行だけを描く。区画の下端より下は数えない）
+fn rows_seen(h: &Harness<'static, St>, bottom: f32) -> usize {
+    (h.query_all_by_label_contains("Acme P-"))
+        .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Row)
+        .filter(|n| (n.accesskit_node().bounding_box()).is_some_and(|b| b.y1 as f32 <= bottom))
+        .count()
+}
+
+/// 高さ 600 の窓の部品の区画（幅 190・高さ 260）でも、検索・一覧の 3 行・「追加」が送らずに見える。
+/// 条件の札が出ていても同じ
 #[test]
-fn catalog_rows_show_in_a_small_panel() {
+fn low_panel_keeps_search_rows_and_add() {
     let _g = serial();
-    let h = harness_size(loaded(), (1, 1), egui::vec2(300.0, 420.0));
-    for part in ["Acme A-50", "Acme A-m30", "Bolt B-100"] {
-        let r = h
-            .get_by_label(part)
-            .accesskit_node()
-            .bounding_box()
-            .unwrap();
-        assert!(
-            r.y1 <= 420.0 && r.x0 < 300.0,
-            "{part} is off the panel: {r:?}"
-        );
+    let mut b = many(40);
+    b.parts.sel = Some(0);
+    b.parts.filter.vendor = "Acme".into();
+    let h = harness_size(b, (1, 1), egui::vec2(190.0, 260.0));
+    for l in [
+        "Part, vendor, glass",
+        "Filters (1)",
+        "➕ Add",
+        "More catalog actions",
+    ] {
+        let r = rect(&h, l);
+        assert!(r.max.x <= 190.0 && r.max.y <= 260.0, "{l}: {r:?}");
+    }
+    let add = rect(&h, "➕ Add");
+    assert!(rows_seen(&h, add.top()) >= 3);
+}
+
+/// 種類の札は、ふつうのホイールで横に送れる
+#[test]
+fn kind_chips_scroll_with_the_wheel() {
+    let _g = serial();
+    let mut b = Browser::default();
+    let cats = [
+        "lens", "mirror", "splitter", "window", "filter", "prism", "tube",
+    ];
+    let rows = cats.iter().enumerate().map(|(k, c)| {
+        let mut l = lens("Acme", &format!("P-{k}"), 50.0);
+        l.category = (*c).into();
+        l
+    });
+    b.set_lenses(rows.collect());
+    let mut h = harness_size(b, (1, 1), egui::vec2(260.0, 420.0));
+    let chip = |h: &Harness<'static, St>| {
+        let n = h.get_by_role_and_label(egui::accesskit::Role::Button, "All");
+        n.accesskit_node().bounding_box().unwrap()
+    };
+    let r = chip(&h);
+    h.hover_at(egui::pos2(r.x0 as f32 + 4.0, (r.y0 + r.y1) as f32 / 2.0));
+    h.run_steps(1);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -80.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::default(),
+    });
+    h.run_steps(20);
+    let x = chip(&h).x0;
+    assert!(x < r.x0 - 40.0, "{} -> {x}", r.x0);
+}
+
+/// 効いている条件は札になり、押すと 1 つずつ外れる
+#[test]
+fn active_filters_are_removable_chips() {
+    let _g = serial();
+    let mut b = loaded();
+    b.parts.filter.vendor = "Acme".into();
+    b.parts.filter.sign = Sign::Negative;
+    let mut h = harness_size(b, (1, 1), egui::vec2(300.0, 420.0));
+    h.get_by_label("Filters (2)");
+    h.get_by_label("1 / 3");
+    h.get_by_label("Negative  ✖").click();
+    h.run_steps(3);
+    h.get_by_label("2 / 3");
+    h.get_by_label("Acme  ✖").click();
+    h.run_steps(3);
+    h.get_by_label("Filters");
+    h.get_by_label("3 / 3");
+}
+
+/// 種類の札で絞る（同じ札は 1 つだけ選べる）
+#[test]
+fn kind_chips_filter_the_list() {
+    let _g = serial();
+    let mut b = Browser::default();
+    let mut tube = lens("Acme", "T-1", f64::NAN);
+    (tube.kind, tube.category) = (RowKind::Mech, "tube".into());
+    let mut l = lens("Acme", "L-1", 50.0);
+    l.category = "lens".into();
+    b.set_lenses(vec![l, tube]);
+    let mut h = harness_size(b, (1, 1), egui::vec2(500.0, 420.0));
+    for (chip, n) in [
+        ("Tube", 1),
+        ("Mechanics (all)", 1),
+        ("Lenses", 1),
+        ("All", 2),
+    ] {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, chip)
+            .click();
+        h.run_steps(3);
+        h.get_by_label(&format!("{n} / 2"));
     }
 }
 
-/// 低いパネルで絞り込みの欄を畳んでも、変えた欄の数が見出しに出て、対応の絞り込みは外に見えて外せる
+/// 一覧と選んだ品の境: 上に引くと選んだ品の欄が広がり（一覧に 3 行残る）、下へ引くと 1 行にたたみ、ダブルクリックで既定に
 #[test]
-fn compact_filters_show_what_is_active() {
+fn item_boundary_drags_folds_and_resets() {
     let _g = serial();
-    let mut b = loaded();
-    b.lens_q.vendor = "Acme".into();
-    b.lens_q.fit = Some(FitFilter {
-        mode: FitMode::MechFor,
-        d: 25.4,
-        max: 0.0,
-        label: "L25".into(),
-    });
-    let mut h = harness_size(b, (1, 1), egui::vec2(300.0, 420.0));
-    h.get_by_label("More filters (1)");
-    let x = h.get_by_label_contains("Mechanics that hold L25");
-    let r = x.accesskit_node().bounding_box().unwrap();
-    assert!(r.y1 <= 420.0, "the fit filter is off the panel: {r:?}");
-    x.click();
-    h.run_steps(2);
-    assert!(h.state().b.lens_q.fit.is_none());
-    assert!(h.query_by_label_contains("Mechanics that hold").is_none());
+    let mut b = many(40);
+    b.parts.sel = Some(0);
+    let mut h = harness_size(b, (1, 1), egui::vec2(260.0, 700.0));
+    let y = |h: &Harness<'static, St>| {
+        let s = h.state().b.parts.prefs.split;
+        let add = rect(h, "➕ Add");
+        (s, add.top())
+    };
+    let (s0, y0) = y(&h);
+    assert_eq!(s0, None);
+    let drag = |h: &mut Harness<'static, St>, from: f32, to: f32| {
+        h.drag_at(egui::pos2(130.0, from));
+        h.run_steps(1);
+        h.hover_at(egui::pos2(130.0, to));
+        h.run_steps(1);
+        h.drop_at(egui::pos2(130.0, to));
+        h.run_steps(3);
+    };
+    // 境は、選んだ品の欄の一番上（開いているときは名前、たたむと「追加」）のすぐ上
+    let grip = |h: &Harness<'static, St>| {
+        let name = (h.query_all_by_label_contains("details of Acme P-00"))
+            .filter_map(|n| n.accesskit_node().bounding_box())
+            .map(|b| b.y0 as f32);
+        name.fold(rect(h, "➕ Add").top(), f32::min) - 4.0
+    };
+    let g = grip(&h);
+    drag(&mut h, g, 20.0);
+    let (s1, y1) = y(&h);
+    assert!(s1.unwrap() > 0.5 && y1 < y0 - 50.0, "{s1:?} {y1} {y0}");
+    assert!(rows_seen(&h, y1 - 20.0) >= 3);
+    let g = grip(&h);
+    drag(&mut h, g, 695.0);
+    let (s2, y2) = y(&h);
+    assert!(s2 == Some(0.0) && y2 > 660.0, "{s2:?} {y2}");
+    let g = grip(&h);
+    drag(&mut h, g, 400.0);
+    assert!(y(&h).0.unwrap() > 0.2);
 }

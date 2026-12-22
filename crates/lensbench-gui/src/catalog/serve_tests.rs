@@ -98,7 +98,7 @@ fn json_catalog_parts_build() {
     assert_eq!(row("SL-254-50").kind, RowKind::Lens);
     // 種類で絞り込む
     let q = LensFilter {
-        kind: Some(RowKind::Splitter),
+        category: Some("splitter".into()),
         ..Default::default()
     };
     assert_eq!(filter_lenses(&l, &q, LensSort::Vendor, false).len(), 3);

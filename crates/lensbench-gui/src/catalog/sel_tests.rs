@@ -28,7 +28,7 @@ fn glass(c: &str, n: &str) -> GlassRow {
 fn reload_keeps_selected_lens_by_vendor_and_part() {
     let mut b = Browser::default();
     b.set_lenses(vec![lens("A", "1"), lens("B", "2"), lens("C", "3")]);
-    b.lens_sel = Some(1);
+    b.parts.sel = Some(1);
     // 並びが変わっても同じ品を指す
     b.set_lenses(vec![
         lens("C", "3"),
@@ -36,10 +36,10 @@ fn reload_keeps_selected_lens_by_vendor_and_part() {
         lens("A", "1"),
         lens("B", "2"),
     ]);
-    assert_eq!(b.lens_sel, Some(3));
+    assert_eq!(b.parts.sel, Some(3));
     // 無くなったら外す
     b.set_lenses(vec![lens("A", "1")]);
-    assert_eq!(b.lens_sel, None);
+    assert_eq!(b.parts.sel, None);
 }
 
 #[test]

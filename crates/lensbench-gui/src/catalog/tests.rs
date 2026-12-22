@@ -30,12 +30,12 @@ fn list_cache_follows_filter_and_rows() {
     ]);
     assert_eq!(*b.lens_idx(), [0, 1]);
     assert_eq!(*b.lens_meta().0, ["LB", "TL"]);
-    b.lens_q.sign = Sign::Negative;
+    b.parts.filter.sign = Sign::Negative;
     assert_eq!(*b.lens_idx(), [1]);
-    b.lens_q.sign = Sign::Any;
-    b.lens_sort = LensSort::Efl;
+    b.parts.filter.sign = Sign::Any;
+    b.parts.sort = LensSort::Efl;
     assert_eq!(*b.lens_idx(), [1, 0]);
-    b.lens_desc = true;
+    b.parts.desc = true;
     assert_eq!(*b.lens_idx(), [0, 1]);
     // 同じ件数の別の一覧に入れ替えても作り直す
     b.set_lenses(vec![lens("ZZ", "C", 10.0, 5.0), lens("ZZ", "D", 20.0, 5.0)]);

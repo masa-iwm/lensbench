@@ -26,11 +26,9 @@ Catalog and combination	カタログと組合せ
 Catalog folders	カタログのフォルダ
 Catalog folders…	カタログのフォルダ…
 To combine catalog lenses, go to the Catalog panel.	カタログレンズを組み合わせるときは「カタログ」パネルへ。
-Catalog lenses ({})	カタログレンズ（{}）
 Glass	ガラス
 {} glasses	ガラス {} 種
 Glass catalogs (folders of .AGF files)	ガラスカタログ（.AGF のフォルダ）
-Glasses ({})	ガラス（{}）
 Keyboard shortcuts	キーボードショートカット
 Keyboard shortcuts (F1)	キーボードショートカット（F1）
 Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・ワークスペースを名前で検索）
@@ -145,9 +143,6 @@ Number of surfaces	面の数
 + {}	＋ {}
 + Add parameter	＋ パラメータを追加
 f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}	f = {} mm、径 {} mm、厚み {} mm、{} 枚、ガラス {}
-Folders… (glass {}, lens {})	フォルダ…（ガラス {}・レンズ {}）
-Add lens catalog folders (folders of .zmx files; the folder name is the vendor, the file name the part number) with "Folders…".	レンズカタログのフォルダ（.zmx を入れたフォルダ。メーカーはフォルダの名前、型番はファイル名）を「フォルダ…」で追加してください。
-Add glass catalog (.AGF) folders with "Folders…" (LENSBENCH_GLASSCAT is also used).	ガラスカタログ（.AGF）のフォルダを「フォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
 ⟳ Reload	⟳ 再読み込み
 Search	検索
 Part, vendor, glass	型番・メーカー・ガラス
@@ -819,9 +814,7 @@ End (± limits)	端（±の端）
 Tags {}	タグ {}
 Copy link	リンクをコピー
 Specs	仕様
-Specs…	仕様…
 Source {} ({})	出典 {}（{}）
-Product page	製品ページ
 🔗 Product page	🔗 製品ページ
 Polarizer	偏光子
 Waveplate	波長板
@@ -877,8 +870,6 @@ Delete all loaded files and user catalogs kept in the browser?	ブラウザに�
 Download the catalog file	カタログのファイルをダウンロードする
 Back to the main tab	元のタブに戻す
 Waiting for the main tab…	元のタブを待っています…
-Catalog lenses (loading…)	カタログレンズ（読み込み中…）
-Glasses (loading…)	ガラス（読み込み中…）
 Loading catalog lenses (tens of thousands of lenses take tens of seconds)	カタログレンズを読み込んでいます（数万枚あると数十秒かかります）
 Loading glass catalogs	ガラスカタログを読み込んでいます
 Click to collapse	クリックで折りたたむ
@@ -956,8 +947,6 @@ Ray table	光線の表
 Irradiance [W/mm²]	放射照度 [W/mm²]
 Simple POP	簡易 POP
 POP through the system	システムをまたぐ POP
-Columns…	列…
-Choose the columns shown in the list	一覧に出す列を選択します
 Coarse prescreen	粗い事前選別
 Optimize all sets with fewer rings first, then re-optimize only the best sets with the full settings (faster with many sets)	全組を少ないリング数で最適化し、メリットファンクションの小さい組だけを本来の設定で最適化し直します（組が多いとき速くなります）
 Keep	残す組
@@ -1398,7 +1387,6 @@ Show only lenses, mirrors etc. whose diameter is {}–{} mm (the range this hold
 Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the system's mechanical parts (if this item is in the system, it holds it and seats it)	この製品の径が入るチューブ・マウント・ケージプレート。選択するとシステムの機構部品に追加します（システムにこの製品があれば、それを保持して座に合わせます）
 Remove this filter	この絞り込みを解除します
 No catalog mechanics has a holding diameter this item fits	カタログの機構部品に、この径が入る保持径のものがありません
-Show only the mechanics this item fits (remove the filter with ✖ next to the fields)	一覧をこの製品が入る機構部品だけに絞ります（絞り込みは欄の ✖ で解除）
 Spec conditions (space separated, all must hold): name (present), name=value (numbers equal, range specs contain, strings contain), name=a..b, name>=value, <=, >, <. efl, diameter and thickness also compare the list values. Example: wavelength_nm=633 extinction_ratio>=1000	仕様の条件（空白で区切り、すべて満たします）: 名前（あります）、名前=値（数は一致、範囲の仕様は含む、文字列は含みます）、名前=a..b、名前>=値・<=・>・<。efl・diameter・thickness は一覧の値でも比べます。例: wavelength_nm=633 extinction_ratio>=1000
 e.g. wavelength_nm=633	例 wavelength_nm=633
 Show only lenses, mirrors etc. whose diameter fits the holding diameter {} mm (down to {} mm smaller)	保持径 {} mm に入る径（{} mm 細いものまで）のレンズ・ミラーなどだけを一覧に出します
@@ -1464,7 +1452,6 @@ Adds it to the Variables table of the Optimize panel and shows the panel	最適�
 Make an optimization variable ({})	最適化の変数にする（{}）
 {} states	状態 {} 個
 Status history	状態の履歴
-Select a row to see its cross-section	行を選択すると断面が出ます
 {} elements	要素 {} 個
 Open / close the analysis settings ({} changed)	解析の設定の欄を開く・閉じる（{} 個を変更）
 Search analyses, panels and commands (Ctrl+K)	解析・パネル・操作を探す（Ctrl+K）
@@ -2610,8 +2597,6 @@ Exposure	露光
 Sensor of the power budget. It starts with placeholder values (5 µm, 1000 × 1000, QE 1): set those of your camera. The quantum efficiency is a number or a table [[wavelength µm, QE], …]. Give the exposure time or the exposure target, not both	光量の通し計算のセンサです。仮の値（5 µm・1000 × 1000・QE 1）で始まるので、お使いのカメラの値にしてください。量子効率は数か表 [[波長 µm, QE], …]。露光時間と露光の目標はどちらか一方を入れてください
 Choose a source: there is more than one	光源を選んでください（光源が 2 つ以上あります）
 A project without beams uses its only source: keep one source, or add beams and choose their sources	光束の無いプロジェクトは、ただ 1 つの光源を使います。光源を 1 つにするか、光束を足して光源を選んでください
-More filters	ほかの絞り込み
-More filters ({})	ほかの絞り込み（{}）
 Off-axis x	軸外 x
 Off-axis y	軸外 y
 Off-axis mirror (such as an off-axis parabola): from the vertex of the parent surface to the center of the cut-out. The light leaves along the ray reflected at that center; the tilts are then mounting errors about it	軸外のミラー（軸外放物面ミラーなど）: 親の面の頂点から切り出しの中心まで。光は切り出しの中心で反射した主光線の向きに出ます。このときチルトは切り出しの中心のまわりの取り付けのずれです
@@ -2937,3 +2922,22 @@ Duplicate	複製
 {} cannot be duplicated	{} は複製できません
 Give the mechanical part a name	機構部品の名前を入れてください
 Another mechanical part is named {}	同じ名前（{}）の機構部品があります
+Add glass catalog (.AGF) folders with "Catalog folders…" in the "…" menu (LENSBENCH_GLASSCAT is also used).	ガラスカタログ（.AGF）のフォルダを「…」の「カタログのフォルダ…」で追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
+Catalog folders… (glass {}, lens {})	カタログのフォルダ…（ガラス {}・レンズ {}）
+Clear all	全部外す
+Columns	列
+Diameter {}	径 {}
+Filters	絞り込み
+Filters ({})	絞り込み（{}）
+Focal length {}	焦点距離 {}
+Glasses	ガラス
+Lens count {}	枚数 {}
+Loading…	読み込み中…
+More catalog actions	カタログのほかの操作
+No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, the file name the part number) or of lensbench catalogs.	レンズカタログがまだありません。.zmx のフォルダ（メーカーはフォルダの名前、型番はファイル名）か、lensbench のカタログのフォルダを追加してください。
+Parts	部品
+Parts shown / in the catalogs	一覧の数 / カタログの全部の数
+Show only the mechanics this item fits (remove the filter with its ✖ above the list)	一覧をこの製品が入る機構部品だけに絞ります（一覧の上の札の ✖ で解除）
+Vendor, sign, lens count, focal length, diameter, specs	メーカー・符号・枚数・焦点距離・径・仕様
+Show the details of {}	{} の詳細を開く
+Hide the details of {}	{} の詳細をたたむ

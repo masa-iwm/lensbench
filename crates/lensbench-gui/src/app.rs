@@ -132,8 +132,8 @@ pub(crate) struct Settings {
     pub auto_build: bool,
     /// レイアウト図・書き出しの光線と書き出しの設定
     pub rays: crate::layout_rays::RaySet,
-    /// カタログレンズの一覧で隠す列（[`catalog::LensCol::key`]）
-    pub lens_hide: Vec<String>,
+    /// カタログの部品の区画の好み（隠す列・欄の高さ）
+    pub parts: lensbench_gui_base::parts::PartsPrefs,
     /// アプリ版で OS のタイトルバーを使う（false は上の帯をタイトルバーにする）
     pub os_titlebar: bool,
     /// 品の STEP の共有の置き場（アプリ版。空なら環境変数 LENSBENCH_CAD_STORE、なければ配布元だけ）
@@ -197,7 +197,7 @@ impl Default for Settings {
             frame: Default::default(),
             auto_build: true,
             rays: Default::default(),
-            lens_hide: Vec::new(),
+            parts: Default::default(),
             os_titlebar: false,
             cad_store: Default::default(),
             board_sets: Vec::new(),
@@ -1072,14 +1072,14 @@ impl Core {
         }
         // 足す部品は、文書で選んでいる物の直後へ
         self.place_from_selection();
-        self.browser.lens_hide.clone_from(&self.s.lens_hide);
+        self.browser.parts.prefs.clone_from(&self.s.parts);
         // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
         let act = self.browser.ui(ui, &self.d.doc, gd, ld);
         for e in std::mem::take(&mut self.browser.edits) {
             self.apply_cat(e);
         }
-        self.s.lens_hide.clone_from(&self.browser.lens_hide);
+        self.s.parts.clone_from(&self.browser.parts.prefs);
         self.lens_preview();
         if let Some(a) = act {
             self.msgs.push(Msg::Catalog(a));
@@ -1089,7 +1089,7 @@ impl Core {
     /// カタログで選んだ玉の断面を下書きで作る（選び直したら作り直す）
     fn lens_preview(&mut self) {
         let b = &self.browser;
-        let Some(i) = b.lens_sel.filter(|&i| i < b.lenses.len()) else {
+        let Some(i) = b.parts.sel.filter(|&i| i < b.lenses.len()) else {
             return;
         };
         if b.preview.as_ref().is_some_and(|p| p.0 == i) || self.preview_req == Some(i) {
@@ -1204,7 +1204,8 @@ impl Core {
         if !self.p.fill.open {
             let sel = self
                 .browser
-                .lens_sel
+                .parts
+                .sel
                 .and_then(|i| self.browser.lenses.get(i))
                 .cloned();
             match self.auto_fill.tick(ctx, sel.as_ref()) {

@@ -8,11 +8,15 @@ use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_gui_base::colors;
+pub(crate) use lensbench_gui_base::parts::{
+    FitFilter, FitMode, LensFilter, LensSort, Parts, Range, Sign,
+};
 use lensbench_gui_kit::theme;
 use serde_json::{json, Value};
 mod detail;
 pub(crate) mod devices;
 mod filter;
+mod item_ui;
 mod map_view;
 mod mech_dims;
 pub(crate) mod mech_rows;
@@ -27,7 +31,7 @@ pub(crate) use map_view::MapView;
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use filter::{changed_filters, filter_rows, filter_status, range_ui, COMPACT_H};
+use filter::range_ui;
 pub(crate) use filter::{filter_glasses, filter_lenses};
 
 use crate::draw_egui as de;
@@ -373,133 +377,6 @@ fn lens_row(mut l: Value, files: &[Arc<str>]) -> LensRow {
     }
 }
 
-/// 製品ページを開くボタン（既定のブラウザ。右クリックでリンクを写す）
-fn link_button(ui: &mut Ui, url: &str) {
-    if url.is_empty() {
-        return;
-    }
-    let b = ui.button(tr("🔗 Product page")).on_hover_text(url);
-    if b.clicked() {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-    }
-    lensbench_gui_kit::widgets::menu::context_menu(&b, |ui| {
-        if ui.button(tr("Copy link")).clicked() {
-            ui.ctx().copy_text(url.to_string());
-            ui.close();
-        }
-    });
-}
-
-/// 品の説明・仕様・出典の表
-fn spec_table(ui: &mut Ui, r: &LensRow) {
-    ui.label(RichText::new(format!("{} {}", r.vendor, r.part)).strong());
-    if !r.description.is_empty() {
-        ui.label(&r.description);
-    }
-    egui::Grid::new(("specs", &r.vendor, &r.part))
-        .striped(true)
-        .show(ui, |ui| {
-            for (k, v) in r.specs() {
-                ui.label(k);
-                ui.label(spec_text(k, v));
-                ui.end_row();
-            }
-        });
-    if let Some(t) = r.raw["tags"].as_array().filter(|a| !a.is_empty()) {
-        let t: Vec<&str> = t.iter().filter_map(Value::as_str).collect();
-        ui.label(trf("Tags {}", &[&t.join(", ")]));
-    }
-    // 枠付きの品: 置くと枠が機構部品として付く
-    if let Some(f) = Some(&r.rest["frame"]).filter(|f| f.is_object()) {
-        let num = |v: &Value| v.as_f64().map_or("—".to_string(), fmt_num);
-        let clear = f["bores"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|b| b["diameter"].as_f64())
-                    .fold(f64::INFINITY, f64::min)
-            })
-            .filter(|x| x.is_finite());
-        ui.label(trf(
-            "Mounted: mount length {} mm, outer diameter {} mm, smallest bore {} mm (added as a mechanical part when placed)",
-            &[
-                &num(&f["length"]),
-                &num(&f["outer_diameter"]),
-                &clear.map_or("—".to_string(), fmt_num),
-            ],
-        ));
-    }
-    let (src, checked) = (s(&r.rest["spec_source"]), s(&r.rest["checked"]));
-    if !src.is_empty() || !checked.is_empty() {
-        ui.weak(trf("Source {} ({})", &[&src, &checked]));
-    }
-    if !r.url().is_empty() {
-        ui.add(
-            egui::Hyperlink::from_label_and_url(tr("Product page"), r.url()).open_in_new_tab(true),
-        );
-    }
-}
-
-/// 下限・上限（None は制限なし）。NaN の値は制限があれば外す
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) struct Range {
-    pub min: Option<f64>,
-    pub max: Option<f64>,
-}
-
-impl Range {
-    pub(crate) fn contains(&self, x: f64) -> bool {
-        if self.min.is_none() && self.max.is_none() {
-            return true;
-        }
-        !x.is_nan() && self.min.is_none_or(|m| x >= m) && self.max.is_none_or(|m| x <= m)
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct LensFilter {
-    pub text: String,
-    /// 空ならすべてのメーカー
-    pub vendor: String,
-    pub efl: Range,
-    pub diameter: Range,
-    /// 正のレンズだけ・負のレンズだけ
-    pub sign: Sign,
-    /// ガラスの枚数（0 はすべて、3 は 3 枚以上）
-    pub pieces: usize,
-    /// 種類（None はすべて）
-    pub kind: Option<RowKind>,
-    /// 品の種類（serve の `category`、None はすべて）
-    pub category: Option<String>,
-    /// 種類の組（category が None のとき。Some(true) は機構部品だけ、Some(false) は光学素子だけ）
-    pub kind_group: Option<bool>,
-    /// 仕様の条件（空白で区切る。CLI catalog-search --spec と同じ書き方: `wavelength_nm=633`・`extinction_ratio>=1000`）
-    pub spec: String,
-    /// 玉と機構部品の対応での絞り込み（選んだ玉が入る機構部品・選んだ機構部品に入る素子）
-    pub fit: Option<FitFilter>,
-}
-
-/// 玉と機構部品の対応での絞り込みの向き
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FitMode {
-    /// 径 `d` の素子が入る機構部品（保持径が d 以上、d + FIT_TOL 以下）
-    MechFor,
-    /// 保持径 `d` の機構部品に入る素子（径が d − FIT_TOL 以上、d 以下）
-    OpticsFor,
-}
-
-/// 玉と機構部品の対応での絞り込み
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FitFilter {
-    pub mode: FitMode,
-    /// 素子の径（MechFor）か、機構部品の保持径（OpticsFor。挟むホルダーは入る径の下限）[mm]
-    pub d: f64,
-    /// OpticsFor の挟むホルダーの入る径の上限 [mm]（0 は径の決まった部品）
-    pub max: f64,
-    /// 元の品の型番（表示用）
-    pub label: String,
-}
-
 /// 保持径 `hold`（挟むホルダーは上限 `max`）の機構部品に、径 `d` の素子が入るか（[`lensbench_catalog::spec::fits_row`] と同じ幅）
 fn fits_hold(hold: f64, max: f64, d: f64) -> bool {
     lensbench_catalog::spec::fits_range(hold, max, d)
@@ -560,24 +437,6 @@ pub(crate) fn parse_spec_filters(
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Sign {
-    #[default]
-    Any,
-    Positive,
-    Negative,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum LensSort {
-    #[default]
-    Vendor,
-    Part,
-    Efl,
-    Diameter,
-    Thickness,
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GlassFilter {
     pub text: String,
@@ -622,10 +481,8 @@ pub(crate) struct Browser {
     pub glasses: Vec<GlassRow>,
     pub lenses: Vec<LensRow>,
     pub glass_q: GlassFilter,
-    pub lens_q: LensFilter,
-    pub lens_sort: LensSort,
-    pub lens_desc: bool,
-    pub lens_sel: Option<usize>,
+    /// 部品の絞り込み・並べ方・選んだ品・好み（egui に依らない）
+    pub parts: Parts,
     pub glass_sel: Option<usize>,
     /// 一覧の表のキー操作（↑↓・PageUp/PageDown・Home/End で選ぶ）
     pub lens_nav: lensbench_gui_kit::widgets::pick_rows::PickRows,
@@ -644,8 +501,6 @@ pub(crate) struct Browser {
     pub preview: Option<(usize, crate::combo::LayoutData)>,
     /// 補う窓で開く未完の品（足そうとした行）
     pub fill_req: Option<LensRow>,
-    /// 一覧で隠す列（[`LensCol::key`]、設定に残す）
-    pub lens_hide: Vec<String>,
     /// 品の STEP の取得（選んだ品の 1 件だけ）
     pub cad: crate::cad_fetch::CadFetcher,
     /// 一覧の絞り込み・並べ替えの結果（条件と一覧が変わったときだけ作り直す）。
@@ -941,7 +796,10 @@ fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
         LensCol::Spec => {
             let t = r.spec_summary();
             if !t.is_empty() {
-                ui.label(&t).on_hover_ui(|ui| spec_table(ui, r));
+                ui.label(&t).on_hover_ui(|ui| {
+                    ui.strong(format!("{} {}", r.vendor, r.part));
+                    item_ui::spec_table(ui, r);
+                });
             }
         }
     }
@@ -952,10 +810,11 @@ impl Browser {
     /// 一覧を入れ替える。選んでいた品は (メーカー, 型番) で探し直す（無ければ外す）
     pub(crate) fn set_lenses(&mut self, v: Vec<LensRow>) {
         let key = self
-            .lens_sel
+            .parts
+            .sel
             .and_then(|i| self.lenses.get(i))
             .map(|r| (r.vendor.clone(), r.part.clone()));
-        self.lens_sel =
+        self.parts.sel =
             key.and_then(|(vd, pt)| v.iter().position(|r| r.vendor == vd && r.part == pt));
         self.devices = Arc::new(devices::Devices::of(&v, true));
         self.lenses = v;
@@ -977,7 +836,7 @@ impl Browser {
 
     /// 選んだ行（一覧か選択が変わったときだけ写す）
     fn lens_picked(&mut self) -> Option<Arc<LensRow>> {
-        let i = self.lens_sel?;
+        let i = self.parts.sel?;
         let key = self.lens_key();
         if let Some((k, j, r)) = &self.cache.lens_picked {
             if *k == key && *j == i {
@@ -1015,15 +874,23 @@ impl Browser {
     fn lens_idx(&mut self) -> Arc<[usize]> {
         let key = self.lens_key();
         let hit = self.cache.lens_idx.as_ref().is_some_and(|c| {
-            c.0 == key && c.1 == self.lens_q && c.2 == self.lens_sort && c.3 == self.lens_desc
+            c.0 == key
+                && c.1 == self.parts.filter
+                && c.2 == self.parts.sort
+                && c.3 == self.parts.desc
         });
         if !hit {
-            let idx = filter_lenses(&self.lenses, &self.lens_q, self.lens_sort, self.lens_desc);
+            let idx = filter_lenses(
+                &self.lenses,
+                &self.parts.filter,
+                self.parts.sort,
+                self.parts.desc,
+            );
             self.cache.lens_idx = Some((
                 key,
-                self.lens_q.clone(),
-                self.lens_sort,
-                self.lens_desc,
+                self.parts.filter.clone(),
+                self.parts.sort,
+                self.parts.desc,
                 idx.into(),
             ));
         }
@@ -1100,56 +967,15 @@ impl Browser {
         n_lens_dirs: usize,
     ) -> Option<Action> {
         let mut act = None;
-        // 折り返す（1 行が幅を超えるとパネルの中身全体が広がり、下の折り返す行も切れる）
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(
-                &mut self.tab,
-                Tab::Lenses,
-                if self.lenses_pending {
-                    tr("Catalog lenses (loading…)").to_string()
-                } else {
-                    trf("Catalog lenses ({})", &[&self.lenses.len()])
-                },
-            );
-            ui.selectable_value(
-                &mut self.tab,
-                Tab::Glasses,
-                if self.glasses_pending {
-                    tr("Glasses (loading…)").to_string()
-                } else {
-                    trf("Glasses ({})", &[&self.glasses.len()])
-                },
-            );
-            ui.separator();
-            if ui.button(tr("⟳ Reload")).clicked() {
-                act = Some(Action::Refresh);
-            }
-            if ui
-                .button(trf(
-                    "Folders… (glass {}, lens {})",
-                    &[&n_glass_dirs, &n_lens_dirs],
-                ))
-                .clicked()
-            {
-                act = Some(Action::Settings);
-            }
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.tab, Tab::Lenses, tr("Parts"));
+            ui.selectable_value(&mut self.tab, Tab::Glasses, tr("Glasses"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                act = self.more_menu(ui, (n_glass_dirs, n_lens_dirs));
+            });
         });
-        ui.separator();
         match self.tab {
-            Tab::Lenses => {
-                if self.lenses_pending {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(tr(
-                            "Loading catalog lenses (tens of thousands of lenses take tens of seconds)",
-                        ));
-                    });
-                } else if n_lens_dirs == 0 && self.lenses.is_empty() {
-                    ui.label(tr("Add lens catalog folders (folders of .zmx files; the folder name is the vendor, the file name the part number) with \"Folders…\"."));
-                }
-                self.lens_list(ui, doc);
-                act = act.or(self.pending.take());
-            }
+            Tab::Lenses => act = act.or(self.parts_ui(ui, doc, n_lens_dirs)),
             Tab::Glasses => {
                 if self.glasses_pending {
                     ui.horizontal(|ui| {
@@ -1157,256 +983,12 @@ impl Browser {
                         ui.label(tr("Loading glass catalogs"));
                     });
                 } else if n_glass_dirs == 0 && self.glasses.is_empty() {
-                    ui.label(tr("Add glass catalog (.AGF) folders with \"Folders…\" (LENSBENCH_GLASSCAT is also used)."));
+                    ui.label(tr("Add glass catalog (.AGF) folders with \"Catalog folders…\" in the \"…\" menu (LENSBENCH_GLASSCAT is also used)."));
                 }
                 self.glass_ui(ui);
             }
         }
         act
-    }
-
-    fn lens_list(&mut self, ui: &mut Ui, doc: &ComboDoc) {
-        let (vendors, kinds) = self.lens_meta();
-        let q = &mut self.lens_q;
-        // 検索の欄は 1 行に（欄の幅は行の残り。後ろに欄を続けると、狭いパネルで欄の枠の分だけはみ出し、
-        // 後ろの折り返す行もパネルの外で折り返して切れる）
-        ui.horizontal(|ui| {
-            ui.label(tr("Search"));
-            let w = (ui.available_width() - 2.0 * ui.spacing().button_padding.x).max(60.0);
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut q.text)
-                    .hint_text(tr("Part, vendor, glass"))
-                    .desired_width(w.min(260.0)),
-            );
-            lensbench_gui_kit::widgets::name_field(&r, tr("Part, vendor, glass"), &q.text);
-        });
-        // 低いパネルでは種類・範囲などの絞り込みを畳む（表に行を残す）
-        if ui.available_height() < COMPACT_H {
-            // 畳んでも、何で絞っているかと外し方は見えるようにする（変えた欄の数を見出しに、対応の絞り込みと誤りは外に）
-            let n = changed_filters(q);
-            let head = if n == 0 {
-                tr("More filters").to_owned()
-            } else {
-                trf("More filters ({})", &[&n.to_string()])
-            };
-            egui::CollapsingHeader::new(head)
-                .id_salt("lens_filters")
-                .show(ui, |ui| filter_rows(ui, q, &vendors, &kinds, false));
-            ui.horizontal_wrapped(|ui| filter_status(ui, q));
-        } else {
-            filter_rows(ui, q, &vendors, &kinds, true);
-        }
-        let idx = self.lens_idx();
-        // 件数と選んだ品の詳細（1 行目）、選んだ品の操作（2 行目）。選んでも表が動かないよう高さを決め、
-        // 長ければ横にスクロール（右の組合せ・図に重ならない）
-        let picked = self.lens_picked();
-        egui::ScrollArea::horizontal()
-            .id_salt("lens_detail")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(24.0);
-                    ui.label(trf("{} / {} lenses", &[&idx.len(), &self.lenses.len()]));
-                    let hide = &mut self.lens_hide;
-                    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Columns…"), |ui| {
-                        for c in LensCol::ALL {
-                            let mut on = !hide.iter().any(|h| h == c.key());
-                            let resp = ui.add_enabled(
-                                c != LensCol::Part,
-                                egui::Checkbox::new(&mut on, c.label()),
-                            );
-                            if resp.changed() {
-                                hide.retain(|h| h != c.key());
-                                if !on {
-                                    hide.push(c.key().to_string());
-                                }
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_text(tr("Choose the columns shown in the list"));
-                    ui.separator();
-                    let Some(r) = &picked else {
-                        ui.weak(tr(
-                            "Click a row to select it, double-click to add it to the system",
-                        ));
-                        return;
-                    };
-                    ui.label(RichText::new(format!("{} {}", r.vendor, r.part)).strong());
-                    ui.label(row_detail(r));
-                });
-            });
-        egui::ScrollArea::horizontal()
-            .id_salt("lens_detail_actions")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(24.0);
-                    let Some(r) = &picked else { return };
-                    if let Some(e) = &r.error {
-                        ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e));
-                    } else if r.is_incomplete() {
-                        ui.colored_label(
-                            ui.visuals().warn_fg_color,
-                            trf("Incomplete part: cannot be placed without {}", &[&r.missing_text()]),
-                        );
-                    }
-                    if r.is_incomplete() {
-                        if ui
-                            .button(tr("🌐 Complete from product page…"))
-                            .on_hover_text(tr("Opens the product page and fills the missing values from the spec table or STEP (also by double-click)"))
-                            .clicked()
-                        {
-                            self.add_pick(doc, r);
-                        }
-                    } else if r.is_device() {
-                        if devices::use_button(ui, r) {
-                            self.add_pick(doc, r);
-                        }
-                    } else if ui
-                        .button(tr("➕ Add"))
-                        .on_hover_text(place_hint(doc, r))
-                        .clicked()
-                    {
-                        self.add_pick(doc, r);
-                    }
-                    if let Some(a) = replace::replace_ui(ui, doc, r, &self.lenses, &mut self.edits) {
-                        self.pending = Some(a);
-                    }
-                    self.fit_ui(ui, doc, r);
-                    let specs = r.specs();
-                    if !specs.is_empty() || !r.description.is_empty() {
-                        lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
-                    }
-                    link_button(ui, r.url());
-                    self.cad.ui(ui, r);
-                });
-            });
-        ui.separator();
-        // 表の文字を選べないようにする（行のクリック・ダブルクリックを文字が奪わない）
-        ui.style_mut().interaction.selectable_labels = false;
-        // 断面は表に数行を残せる高さだけ（低ければ縮め、収まらなければ出さない）
-        let h = (ui.available_height() - tables::MIN_TABLE_H).min(120.0);
-        if h >= 48.0 {
-            self.preview_ui(ui, h);
-        }
-        self.lens_table(ui, doc, &idx);
-    }
-
-    /// 選んだ玉の断面（平行光が集まる様子）
-    fn preview_ui(&self, ui: &mut Ui, h: f32) {
-        // 選んでいないときも同じ高さを取る（1 回目のクリックで表が下へずれてダブルクリックが外れない）
-        let Some(i) = self.lens_sel else {
-            ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
-                ui.centered_and_justified(|ui| {
-                    ui.weak(tr("Select a row to see its cross-section"))
-                });
-            });
-            return;
-        };
-        match &self.preview {
-            // 機構部品だけの断面は玉が無い（solids が空）ので、部品の壁があれば描く
-            Some((j, d)) if *j == i && (!d.solids.is_empty() || !d.mechs.is_empty()) => {
-                let accent = ui.visuals().selection.stroke.color;
-                crate::combo::view_only(ui, d, h, accent);
-            }
-            Some((j, _)) if *j == i => {
-                ui.allocate_space(egui::vec2(ui.available_width(), h));
-            }
-            _ => {
-                ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
-                    ui.centered_and_justified(|ui| ui.weak(tr("Building the cross-section…")));
-                });
-            }
-        }
-    }
-
-    /// 玉と機構部品の対応: 素子の行は「入る機構部品」、機構部品の行は「入る素子」
-    fn fit_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, r: &LensRow) {
-        if r.kind == RowKind::Mech {
-            let Some(h) = hold_diameter(r) else { return };
-            let n = self.lens_fit(self.lens_sel.unwrap_or(usize::MAX), r).len();
-            if ui
-                .add_enabled(n > 0, egui::Button::new(trf("Filter fitting optics ({})", &[&n])))
-                .on_hover_text(if hold_max(r) > 0.0 {
-                    trf(
-                        "Show only lenses, mirrors etc. whose diameter is {}–{} mm (the range this holder clamps)",
-                        &[&fmt_num(h), &fmt_num(hold_max(r))],
-                    )
-                } else {
-                    trf(
-                        "Show only lenses, mirrors etc. whose diameter fits the holding diameter {} mm (down to {} mm smaller)",
-                        &[
-                            &fmt_num(h),
-                            &fmt_num(lensbench_catalog::spec::FIT_TOL),
-                        ],
-                    )
-                })
-                .clicked()
-            {
-                self.lens_q.fit = Some(FitFilter {
-                    mode: FitMode::OpticsFor,
-                    d: h,
-                    max: hold_max(r),
-                    label: r.part.clone(),
-                });
-                self.lens_q.category = None;
-                self.lens_q.kind_group = None;
-            }
-            return;
-        }
-        if r.is_incomplete() || r.diameter.is_nan() || r.diameter <= 0.0 {
-            return;
-        }
-        let fit: Vec<&LensRow> = self
-            .lens_fit(self.lens_sel.unwrap_or(usize::MAX), r)
-            .iter()
-            .filter_map(|&i| self.lenses.get(i))
-            .collect();
-        if fit.is_empty() {
-            ui.weak(tr("No fitting mechanics")).on_hover_text(tr(
-                "No catalog mechanics has a holding diameter this item fits",
-            ));
-            return;
-        }
-        let mut add = None;
-        let mut filter = false;
-        lensbench_gui_kit::widgets::menu::menu_button(ui, trf("Fitting mechanical parts ({})…", &[&fit.len()]), |ui| {
-            if ui
-                .button(tr("🔍 Show only these in the list"))
-                .on_hover_text(tr("Show only the mechanics this item fits (remove the filter with ✖ next to the fields)"))
-                .clicked()
-            {
-                filter = true;
-                ui.close();
-            }
-            ui.separator();
-            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                for m in &fit {
-                    if ui
-                        .button(format!("{} {}", m.vendor, m.part))
-                        .on_hover_text(format!("{}\n{}", row_detail(m), m.description))
-                        .clicked()
-                    {
-                        add = Some((*m).clone());
-                        ui.close();
-                    }
-                }
-            });
-        })
-        .response
-        .on_hover_text(tr("Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the system's mechanical parts (if this item is in the system, it holds it and seats it)"));
-        if filter {
-            self.lens_q.fit = Some(FitFilter {
-                mode: FitMode::MechFor,
-                d: r.diameter,
-                max: 0.0,
-                label: r.part.clone(),
-            });
-            self.lens_q.category = None;
-            self.lens_q.kind_group = None;
-        }
-        if let Some(m) = add {
-            self.add_mech_for(doc, &m, r);
-        }
     }
 
     fn glass_ui(&mut self, ui: &mut Ui) {
@@ -1501,19 +1083,6 @@ impl Browser {
         } else {
             builder.vertical(cells);
         }
-    }
-}
-
-/// 品 r を足すとどこに入るか（「足す」のホバー）
-fn place_hint(doc: &ComboDoc, r: &LensRow) -> String {
-    use lensbench_docedit::selection::Place;
-    let v = doc.view();
-    match doc.place {
-        Place::After(k) if r.kind == RowKind::Mech => trf("Places it at {}", &[&v.label(k)]),
-        Place::After(k) => trf("Adds it after {}", &[&v.label(k)]),
-        Place::Front if r.kind != RowKind::Mech => tr("Adds it before the first element").into(),
-        _ if r.kind == RowKind::Mech => tr("Places it at the first element").into(),
-        _ => tr("Adds it at the end").into(),
     }
 }
 

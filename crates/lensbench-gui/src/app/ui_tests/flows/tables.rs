@@ -339,7 +339,7 @@ fn flow_catalog_list_keys() {
         .collect();
     d.h.state_mut().c.browser.set_lenses(rows);
     d.settle();
-    let sel = |d: &Drive| d.app().c.browser.lens_sel;
+    let sel = |d: &Drive| d.app().c.browser.parts.sel;
     // 列が広く横にはみ出すので、行の左の端を押す
     let r = d.find("Acme P-002", Some(egui::accesskit::Role::Row));
     d.click_at(egui::pos2(r.left() + 30.0, r.center().y));
