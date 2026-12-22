@@ -15,7 +15,8 @@
 //! - New messages: write them in English and add the Japanese line to `lensbench-lang/lang/ja.tsv`. Crates outside
 //!   this repository's public part keep their own table and add it with [`add_table`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Bound;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{OnceLock, RwLock};
 
@@ -182,18 +183,77 @@ fn get<T>(l: &'static RwLock<Lazy<T>>) -> std::sync::RwLockReadGuard<'static, La
     l.read().unwrap_or_else(|e| e.into_inner())
 }
 
-type Entries = RwLock<Lazy<Vec<Entry>>>;
+/// Templates, found by how they begin. A figure translates tens of texts in one frame and the table has thousands
+/// of lines, so a lookup must not try every template
+#[derive(Default)]
+struct Templates {
+    all: Vec<Entry>,
+    /// The templates that begin with literal text, by that text (numbers into `all`)
+    heads: BTreeMap<&'static [u8], Vec<usize>>,
+    /// The templates that begin with a slot
+    open: Vec<usize>,
+}
+
+impl Templates {
+    fn add(&mut self, entries: impl Iterator<Item = Entry>) {
+        for e in entries {
+            let k = self.all.len();
+            match e.en.first() {
+                Some(Piece::Text(t)) => self.heads.entry(t.as_bytes()).or_default().push(k),
+                _ => self.open.push(k),
+            }
+            self.all.push(e);
+        }
+    }
+
+    /// The template that matches `s` with the most literal text (the last added of equal ones), and the slots' text
+    fn best(&self, s: &str) -> Option<(&Entry, Vec<String>)> {
+        let mut best: Option<((usize, usize), Vec<String>)> = None;
+        let mut offer = |k: usize| {
+            let en = &self.all[k].en;
+            // most templates end differently: do not try them
+            if matches!(en.last(), Some(Piece::Text(t)) if !s.ends_with(t)) {
+                return;
+            }
+            let rank = (literal_len(en), k);
+            if best.as_ref().is_none_or(|(r, _)| rank > *r) {
+                if let Some(v) = matches(en, s) {
+                    best = Some((rank, v));
+                }
+            }
+        };
+        self.open.iter().for_each(|&k| offer(k));
+        // every head that `s` begins with, from the longest: the last head up to `end` in order either is one, or
+        // shows how much of `s` the shorter ones can have
+        let mut end = Bound::Included(s.as_bytes());
+        while let Some((head, ks)) = (self.heads)
+            .range::<[u8], _>((Bound::Unbounded, end))
+            .next_back()
+        {
+            end = if s.as_bytes().starts_with(head) {
+                ks.iter().for_each(|&k| offer(k));
+                Bound::Excluded(*head)
+            } else {
+                let same = s.bytes().zip(*head).take_while(|(a, b)| a == *b).count();
+                Bound::Included(&s.as_bytes()[..same])
+            };
+        }
+        best.map(|((_, k), v)| (&self.all[k], v))
+    }
+}
+
+type Entries = RwLock<Lazy<Templates>>;
 
 /// Message templates
 fn table() -> &'static Entries {
     static T: OnceLock<Entries> = OnceLock::new();
-    T.get_or_init(|| Lazy::new(Vec::new(), |v, t| v.extend(entries(t, false))))
+    T.get_or_init(|| Lazy::new(Templates::default(), |v, t| v.add(entries(t, false))))
 }
 
 /// The names of the `# items` sections ([`translate_item`])
 fn item_table() -> &'static Entries {
     static T: OnceLock<Entries> = OnceLock::new();
-    T.get_or_init(|| Lazy::new(Vec::new(), |v, t| v.extend(entries(t, true))))
+    T.get_or_init(|| Lazy::new(Templates::default(), |v, t| v.add(entries(t, true))))
 }
 
 type Lines = RwLock<Lazy<HashMap<&'static str, &'static str>>>;
@@ -391,11 +451,8 @@ fn lookup(s: &str) -> Option<String> {
 fn lookup_in(t: &'static Entries, s: &str) -> Option<String> {
     let (e, v) = {
         let t = get(t);
-        t.built
-            .iter()
-            .filter_map(|e| matches(&e.en, s).map(|v| (literal_len(&e.en), e, v)))
-            .max_by_key(|(n, _, _)| *n)
-            .map(|(_, e, v)| (e.clone(), v))?
+        let (e, v) = t.built.best(s)?;
+        (e.clone(), v)
     };
     Some(fill(&e, v))
 }

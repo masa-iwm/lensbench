@@ -33,6 +33,70 @@ fn templates_match_and_fill() {
     assert!(matches(&e.en, "nothing").is_none());
 }
 
+/// 型の引き方（頭の文字で絞る）は、表の全部の型を 1 つずつ当てて選ぶのと同じ答え
+#[test]
+fn lookup_agrees_with_trying_every_template() {
+    ja();
+    let all: Vec<Entry> = JA
+        .split_inclusive('\n')
+        .scan(false, |items, l| {
+            if l.starts_with('#') {
+                *items = l.starts_with("# items");
+            }
+            Some((*items, l.trim_end_matches(['\n', '\r'])))
+        })
+        .filter(|(items, l)| !items && !l.starts_with('#'))
+        .filter_map(|(_, l)| l.split_once('\t'))
+        .map(|(en, ja)| entry(en, ja))
+        .collect();
+    let literal = |e: &Entry| -> usize {
+        let len = |p: &Piece| match p {
+            Piece::Text(t) => t.len(),
+            Piece::Slot(_) => 0,
+        };
+        e.en.iter().map(len).sum()
+    };
+    let slow = |s: &str| {
+        all.iter()
+            .filter_map(|e| Some((literal(e), e, matches(&e.en, s)?)))
+            .max_by_key(|(n, _, _)| *n)
+            .map(|(_, e, v)| fill(e, v))
+    };
+    let mut texts: Vec<String> = ["", "Field", "surface", "面 3", "no such text (3)", "()"]
+        .map(String::from)
+        .to_vec();
+    // 型そのもの（図の文字は穴のある英語のまま引く）と、穴を埋めた文・途中で切れた文
+    for (k, e) in all.iter().enumerate() {
+        let with = |v: &str| -> String {
+            let part = |p: &Piece| match p {
+                Piece::Text(t) => t.to_string(),
+                Piece::Slot(s) if v.is_empty() => s.to_string(),
+                Piece::Slot(_) => v.to_string(),
+            };
+            e.en.iter().map(part).collect()
+        };
+        texts.push(with(""));
+        if k % 4 == 0 {
+            let s = with("surface 3");
+            texts.push(s.chars().take(s.chars().count() / 2).collect());
+            texts.push(s);
+        }
+    }
+    let mut hits = 0;
+    for s in &texts {
+        // 表に合う型が無い文は「: 」などで分けて訳すので、合う文だけ比べ、無い文は分けられないものが英語のままか見る
+        match slow(s) {
+            Some(want) => {
+                hits += 1;
+                assert_eq!(translate(s), want, "{s}");
+            }
+            None if !s.contains(": ") && !s.contains(". ") => assert_eq!(translate(s), *s),
+            None => {}
+        }
+    }
+    assert!(hits > all.len(), "{hits}");
+}
+
 #[test]
 fn every_line_has_the_same_slots() {
     check_table(JA).unwrap_or_else(|e| panic!("lang/ja.tsv {e}"));
