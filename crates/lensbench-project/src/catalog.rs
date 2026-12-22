@@ -459,6 +459,32 @@ pub struct MechSpec {
     /// 光の進む向き。`holds.seat_z` は素子の裏が当たる穴の底で、`seat_back` を真にする。`fold` とは一緒に書けない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub incidence: Option<f64>,
+    /// 素子の表が外に出たマウント（`incidence`）の、本体の裏の 2 本の脚の穴。光を分ける素子を保持して光が本体の側を通る
+    /// ときにケラレに入る（表で反射するだけの光路では使わない）。書かなければ、本体の側を通る光路で確かめていない注意を出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rear: Option<RearBores>,
+}
+
+/// 素子の表が外に出たマウントの、本体の裏の 2 本の脚の穴（[`MechSpec::rear`]）。脚の軸は素子の法線から入射角
+/// （[`MechSpec::incidence`]）だけ、入射面の中で傾く
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RearBores {
+    /// 部品の y の正の側へ傾く脚。基本の置き方で、素通りした光が通る
+    pub forward: LegBores,
+    /// 部品の y の負の側へ傾く脚。`reversed` の置き方で、素通りした光が通る
+    pub back: LegBores,
+}
+
+/// 脚の穴の並び（[`RearBores`]）。穴の軸は 1 本で、z はその軸に沿い、軸が本体の表の面（部品の z 0）と交わる点が 0、奥が正
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LegBores {
+    /// 穴の軸が本体の表の面と交わる点の、部品の y [mm]（0 は素子の穴の中心）
+    #[serde(default)]
+    pub y: f64,
+    /// 光の通る穴
+    pub bores: Vec<BoreSpec>,
 }
 
 /// 光軸を折る機構部品（45° のミラーマウント・直角プリズムのマウントなど）の、折れる点と出る側の筒（[`MechSpec::fold`]）。
@@ -646,6 +672,23 @@ impl MechSpec {
                 return Err("mechanism incidence: needs holds with seat_back (the bottom of the element bore)".into());
             }
         }
+        if let Some(r) = &self.rear {
+            if self.incidence.is_none() {
+                return Err("mechanism rear: only for a mount with incidence".into());
+            }
+            for leg in [&r.forward, &r.back] {
+                let ok = |b: &BoreSpec| {
+                    b.diameter > 0.0
+                        && b.diameter.is_finite()
+                        && b.z0.is_finite()
+                        && b.z1.is_finite()
+                        && b.z1 >= b.z0
+                };
+                if !leg.y.is_finite() || leg.bores.is_empty() || !leg.bores.iter().all(ok) {
+                    return Err("mechanism rear: each leg needs a finite y and bores with a positive diameter and z1 not smaller than z0".into());
+                }
+            }
+        }
         if let Some(f) = &self.fold {
             if !(f.angle > 0.0 && f.angle <= 180.0) {
                 return Err(format!("mechanism fold: angle {} (0 to 180 deg)", f.angle).into());
@@ -781,6 +824,26 @@ impl MechSpec {
             outline: self.outline,
             ..MechSpec::default()
         })
+    }
+
+    /// 素子の表が外に出たマウントの裏の 2 本の脚（[`RearBores`]）: 名前、傾く向き（部品の y の正なら 1、負なら −1）、軸の y
+    /// （[`LegBores::y`]）、同軸の部品の寸法にしたもの（外形は本体と同じ形・幅）。穴が書いていなければ空
+    pub fn rear_legs(&self) -> Vec<(&'static str, f64, f64, MechSpec)> {
+        let Some(r) = &self.rear else {
+            return Vec::new();
+        };
+        [("forward", 1.0, &r.forward), ("back", -1.0, &r.back)]
+            .into_iter()
+            .map(|(name, side, leg)| {
+                let spec = MechSpec {
+                    bores: leg.bores.clone(),
+                    outer_diameter: self.outer_diameter,
+                    outline: self.outline,
+                    ..MechSpec::default()
+                };
+                (name, side, leg.y, spec)
+            })
+            .collect()
     }
 
     /// 系に置いた部品（[`lensbench_core::mech::MechPart`]）

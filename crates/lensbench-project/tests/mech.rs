@@ -1500,7 +1500,7 @@ fn exposed_mount_sits_behind_the_mirror() {
             };
             let x = expand(&p, &env(), &opts).unwrap();
             // 素通りの光路では、本体の裏の穴のケラレを見ていない注意が出る
-            let note = x.notes.iter().any(|n| n.text.contains("passes through M1"));
+            let note = x.notes.iter().any(|n| n.text.contains("behind M1"));
             assert_eq!(note, opts.path == Some("T"), "{:?}", x.notes);
             let s = x.system;
             let part = &s.mechanics[0];
@@ -1523,10 +1523,113 @@ fn exposed_mount_sits_behind_the_mirror() {
     assert!((v - 1.0).abs() < 1e-9, "{v}");
 }
 
+/// 素子の表が外に出たマウントで平板の BS を保持し、光が素通りすると、光の進む先の脚の穴（`rear`）で切れる。基本の置き方は `forward`、
+/// `reversed` は `back`。表で反射するだけの光路では脚の部品を置かない
+#[test]
+fn light_through_an_exposed_mount_is_clipped_by_its_rear_bore() {
+    // 厚さ 5 の板を深さ 6 の座に当てる: 光は表（z 1）に y 0 で入り、裏（z 6）に y 5 tan θ' で出て、出た光を戻すと z 0 で
+    // y = 5 tan θ' − 6
+    let nd = 1.51680;
+    let y = 5.0 * (std::f64::consts::FRAC_1_SQRT_2 / nd).asin().tan() - 6.0;
+    // 脚の軸を光から 2 mm（軸に直交する向き）ずらす
+    let y1 = y + 2.0 * std::f64::consts::SQRT_2;
+    let project = |path: &str, reversed: bool, rear: &str| {
+        // 2 文字の光路は、反射の腕の平面ミラーで折り返して BS に戻り、口 d へ出る
+        let (far, end) = if path.len() == 2 {
+            (
+                r#", "ports": {"c": [{"type": "air", "t": 60}, {"type": "mirror", "back": true}], "d": [{"type": "air", "t": 60}]}"#,
+                "",
+            )
+        } else {
+            ("", r#", {"type": "air", "t": 60}"#)
+        };
+        Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 12}},
+            "fields": {{"points": [[0, 0]]}}, "path": "{path}",
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "splitter", "id": "BS", "form": "plate", "angle": [45, 0], "thickness": 5, "glass": "N-BK7", "semi": 12.7{far}}}{end}],
+            "mechanics": [{{"name": "A", "mech": {{"bores": [{{"z0": 0, "z1": 6, "diameter": 25.5}}], "length": 25.7,
+              "outer_diameter": 29.5, "holds": {{"diameter": 25.5, "seat_z": 6, "seat_back": true}}, "incidence": 45{rear}}},
+              "holds": ["BS"], "seat": true, "reversed": {reversed}}}]}}"#
+        ))
+        .unwrap()
+    };
+    let run = |path: &str, reversed: bool, rear: &str| {
+        let p = project(path, reversed, rear);
+        expand(&p, &env(), &ExpandOpts::default()).unwrap()
+    };
+    let rear = format!(
+        r#", "rear": {{"forward": {{"y": {y1}, "bores": [{{"z0": 14, "z1": 20, "diameter": 10}}]}},
+        "back": {{"y": {}, "bores": [{{"z0": 12, "z1": 20, "diameter": 7}}]}}}}"#,
+        -y
+    );
+    let (px, py) = pupil(41);
+    let passed = |x: &lensbench_project::Expansion| {
+        let s = &x.system;
+        let fit = lensbench_core::mech::fit_check(s, &s.mechanics).unwrap();
+        assert!(fit.is_empty(), "{fit:?}");
+        vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap()[0].passed
+    };
+    // 出た光は脚の軸に平行なので、軸から穴の半径までの光が通る（瞳の半径 6、軸のずれ c）
+    let inside = |c: f64, r: f64| {
+        let n = |c: f64| {
+            px.iter()
+                .zip(&py)
+                .filter(|(x, y)| (6.0 * **x).hypot(6.0 * **y - c) < r)
+                .count()
+        };
+        // ずれの向きは瞳の上下で対称
+        assert_eq!(n(c), n(-c));
+        n(c)
+    };
+    for (reversed, want) in [(false, inside(2.0, 5.0)), (true, inside(0.0, 3.5))] {
+        let x = run("T", reversed, &rear);
+        assert!(x.notes.is_empty(), "{:?}", x.notes);
+        let names: Vec<_> = x.system.mechanics.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["A", "A rear forward", "A rear back"]);
+        assert!(want > 0 && want < px.len());
+        // 脚の外形の形は本体と同じ（角の本体なら角）
+        let sq = run("T", reversed, &format!(r#"{rear}, "outline": "square""#));
+        assert!(sq.system.mechanics.iter().all(|m| m.square));
+        assert_eq!(passed(&x), want, "reversed {reversed}");
+        let r = run("R", reversed, &rear);
+        assert!(r.notes.is_empty(), "{:?}", r.notes);
+        assert_eq!(r.system.mechanics.len(), 1);
+        assert_eq!(passed(&r), px.len());
+    }
+    // 非順次の場面でも、素子の穴の奥は詰まった壁にしない（裏の脚の穴の部品だけが壁）
+    let sc =
+        lensbench_project::scene::Scene::from_project(&project("T", false, &rear), &env()).unwrap();
+    for name in ["A", "A rear forward", "A rear back"] {
+        let o = sc.objects.iter().find(|o| o.name == name).expect(name);
+        assert!(!o.faces.is_empty());
+        for &k in &o.faces {
+            if let lensbench_project::scene::Shape::Annulus { r0, .. } = sc.faces[k].shape {
+                assert!(r0 > 0.0, "{name}");
+            }
+        }
+    }
+    // 表で反射して戻り、素通りする光路（干渉計の腕）: 反射した光の反対側の脚（基本の置き方で `back`）を通る
+    for (reversed, want) in [(false, inside(0.0, 3.5)), (true, inside(2.0, 5.0))] {
+        let x = run("RT", reversed, &rear);
+        assert!(x.notes.is_empty(), "{:?}", x.notes);
+        assert_eq!(passed(&x), want, "RT, reversed {reversed}");
+    }
+    // 脚の穴を書いていなければ全部通り、確かめていない注意が出る
+    let x = run("T", false, "");
+    assert_eq!(passed(&x), px.len());
+    assert!(
+        x.notes.iter().any(|n| n.text.contains("is not checked")),
+        "{:?}",
+        x.notes
+    );
+}
+
 /// `incidence` の寸法の誤り: `fold` と一緒・座が素子の裏でない・角の範囲・座に置かない
 #[test]
 fn exposed_mount_rejects_wrong_sizes() {
     let seat = r#""holds": {"diameter": 25.5, "seat_z": 6, "seat_back": true}"#;
+    let leg = r#"{"y": 0, "bores": [{"z0": 9, "z1": 12, "diameter": 8}]}"#;
     for (size, place) in [
         (
             format!(r#"{seat}, "incidence": 0"#),
@@ -1549,6 +1652,16 @@ fn exposed_mount_rejects_wrong_sizes() {
         (
             format!(r#"{seat}, "incidence": 45"#),
             r#""on": {"block": "M1"}"#,
+        ),
+        (
+            format!(
+                r#"{seat}, "incidence": 45, "rear": {{"forward": {{"bores": []}}, "back": {leg}}}"#
+            ),
+            r#""holds": ["M1"], "seat": true"#,
+        ),
+        (
+            format!(r#"{seat}, "rear": {{"forward": {leg}, "back": {leg}}}"#),
+            r#""holds": ["M1"], "seat": true"#,
         ),
     ] {
         let p = Project::from_json(&format!(

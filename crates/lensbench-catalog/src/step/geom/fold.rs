@@ -125,7 +125,7 @@ const EXPOSED_MM: f64 = 0.5;
 /// 外にある（折れる点が座から外へ [`EXPOSED_MM`] より離れている）。そうでなければ None。`e` は素子の穴、`fp` は折れる点、`a1` は
 /// 腕の軸、`ports` は口が法線のどちら側にあるか。部品の座標は、素子の穴の口の中心が原点、z が素子の法線の奥の向き、y が短い
 /// 腕に沿って進む光の入射面の中の向き（取り付けに使う長い腕は、反射した光の反対側に来る。STEP の円柱の順に依らない）。
-/// 穴は素子の穴だけ（奥の腕の穴は表で反射する光が通らない）、外径は入射面に直交する幅
+/// 穴は素子の穴だけ（奥の腕の穴は表で反射する光が通らないので `rear` に分ける、[`rear_bores`]）、外径は入射面に直交する幅
 fn exposed(
     geos: &[Geo],
     k: f64,
@@ -171,7 +171,7 @@ fn exposed(
     } else {
         u1 > u2
     };
-    let d_in = if first { u1 } else { u2 };
+    let (d_in, d_rear) = if first { (u1, u2) } else { (u2, u1) };
     let cos = dot(d_in, z);
     let Some(y) = unit(sub(d_in, scale(z, cos))) else {
         return Ok(None);
@@ -213,6 +213,15 @@ fn exposed(
             max_diameter: 0.0,
         }),
         incidence: Some(incidence),
+        rear: rear_bores(
+            body,
+            k,
+            round,
+            (o, x, y, z),
+            fp,
+            [d_in, d_rear],
+            (seat - mouth) * k,
+        ),
         ..Default::default()
     };
     let f = super::super::fmt;
@@ -233,6 +242,92 @@ fn exposed(
     };
     let d_out = sub(d_in, scale(z, 2.0 * cos));
     Ok(Some((m, fp, d_out)))
+}
+
+/// 素子の表が外に出たマウント `body` の、本体の裏の 2 本の腕の穴（[`lensbench_project::MechSpec::rear`]）。`frame` は部品の座標
+/// （原点と x・y・z の軸）、`dirs` は光の進む先の腕ともう一方の腕の向き、`seat` は座の z [mm]。腕に平行な内壁の円柱のうち、
+/// 腕の軸の交わる点 `fp` を通る腕の軸が中にある穴を、いちばん細い穴の軸で並べる。軸がずれた太い穴は、その軸を
+/// 中心に入る円の径にする。どちらかの腕に穴が無ければ None
+fn rear_bores(
+    body: &Geo,
+    k: f64,
+    round: fn(f64) -> f64,
+    (o, x, y, z): (V3, V3, V3, V3),
+    fp: V3,
+    dirs: [V3; 2],
+    seat: f64,
+) -> Option<lensbench_project::RearBores> {
+    let leg = |u: V3| -> Option<lensbench_project::LegBores> {
+        let cos = dot(u, z);
+        // 軸の点から `p` への、軸に直交するずれ
+        let off = |c: V3, p: V3| {
+            let w = sub(p, c);
+            let d = sub(w, scale(u, dot(w, u)));
+            dot(d, d).sqrt()
+        };
+        let mut cyls: Vec<_> = body
+            .cyls
+            .iter()
+            .filter(|c| c.inward && !c.spare)
+            .filter(|c| unit(c.axis).is_some_and(|a| dot(a, u).abs() > PARALLEL_COS))
+            // 腕の軸（折れる点を通る）が中にある穴（固定ねじなどの穴を除く）
+            .filter(|c| off(c.c, fp) < c.r)
+            .collect();
+        cyls.sort_by(|a, b| a.r.total_cmp(&b.r));
+        let axis = cyls.first()?.c;
+        // 入射面の中にある軸だけを持てる
+        if dot(sub(axis, o), x).abs() > MEET_REL * cyls[0].r {
+            return None;
+        }
+        // 軸が本体の表の面（z 0）と交わる点
+        let p0 = sub(axis, scale(u, dot(sub(axis, o), z) / cos));
+        let tan = (1.0 - cos * cos).max(0.0).sqrt() / cos;
+        let mut bores: Vec<lensbench_project::BoreSpec> = Vec::new();
+        for c in &cyls {
+            let r = (c.r - off(axis, c.c)) * k;
+            let (a, b) = c
+                .pts
+                .iter()
+                .map(|p| dot(sub(*p, p0), u) * k)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
+                    (a.min(t), b.max(t))
+                });
+            // 座に斜めに切られる所は、穴が 1 周つながる所から（その手前だけの面は、素子の穴のまわりに残った切れ端）
+            let full = seat / cos + r * tan;
+            let z0 = round(a.max(full));
+            let (z1, diameter) = (round(b), round(2.0 * r));
+            if r <= 0.0 || z1 <= z0 {
+                continue;
+            }
+            bores.push(lensbench_project::BoreSpec { z0, z1, diameter });
+        }
+        bores.sort_by(|a, b| a.z0.total_cmp(&b.z0));
+        // 同じ穴の面が分かれているものは 1 つに、穴の間の空き（横の穴・組み合わせた部品の継ぎ目）は、太い方の穴を延ばしてつなぐ（穴の無い所は壁になる）
+        let mut joined: Vec<lensbench_project::BoreSpec> = Vec::new();
+        for mut b in bores {
+            match joined.last_mut() {
+                Some(a) if a.diameter == b.diameter => a.z1 = a.z1.max(b.z1),
+                Some(a) => {
+                    if a.z1 < b.z0 && a.diameter > b.diameter {
+                        a.z1 = b.z0;
+                    } else if a.z1 < b.z0 {
+                        b.z0 = a.z1;
+                    }
+                    joined.push(b);
+                }
+                None => joined.push(b),
+            }
+        }
+        let bores = joined;
+        (!bores.is_empty()).then(|| lensbench_project::LegBores {
+            y: round(dot(sub(p0, o), y) * k),
+            bores,
+        })
+    };
+    Some(lensbench_project::RearBores {
+        forward: leg(dirs[0])?,
+        back: leg(dirs[1])?,
+    })
 }
 
 /// 直線 (c1, a1) と (c2, a2) の最も近い 2 点の中点（平行なら None）

@@ -779,6 +779,35 @@ fn splitter_reflect_only_draws_whole_cube() {
     }
 }
 
+/// 素子の表が外に出たマウント: 光が本体の側を通る光路では、本体の奥を中まで詰まった形に描かず、裏の 2 本の脚を描く。
+/// 表で反射するだけの光路では、本体を奥まで描く
+#[test]
+fn exposed_mount_is_drawn_open_where_light_passes() {
+    let rings = |path: &str| {
+        let p = lensbench_project::Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 6}}, "path": "{path}",
+            "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "splitter", "id": "BS", "form": "ideal", "angle": [45, 0], "semi": 12.7}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "A", "mech": {{"bores": [{{"z0": 0, "z1": 6, "diameter": 25.5}}], "length": 25.7,
+              "outer_diameter": 29.5, "holds": {{"diameter": 25.5, "seat_z": 6, "seat_back": true}}, "incidence": 45,
+              "rear": {{"forward": {{"y": -6, "bores": [{{"z0": 16, "z1": 20, "diameter": 16}}]}},
+                "back": {{"y": 0, "bores": [{{"z0": 14, "z1": 22, "diameter": 12}}]}}}}}},
+              "holds": ["BS"], "seat": true}}]}}"#
+        ))
+        .unwrap();
+        let env = lensbench_project::Env::for_file(std::path::Path::new(ROOT), &[], None);
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        sc.mechs.iter().map(|m| m.rings.clone()).collect::<Vec<_>>()
+    };
+    let body = [0.0, 6.0, 12.75, 14.75];
+    let legs = [[16.0, 20.0, 8.0, 14.75], [14.0, 22.0, 6.0, 14.75]];
+    assert_eq!(rings("T"), [vec![body], vec![legs[0]], vec![legs[1]]]);
+    assert_eq!(rings("R"), [vec![body, [6.0, 25.7, 0.0, 14.75]]]);
+}
+
 /// 機構部品: 場面の輪、閉じた網の体積、STEP の輪の立体（辺は 2 回、逆向きに使う）、2D の MECH
 #[test]
 fn mechanics_are_drawn() {

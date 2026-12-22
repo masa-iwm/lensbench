@@ -181,6 +181,25 @@ fn exposed_mount_is_measured_along_the_element_normal() {
     assert!((x[0].abs() - 1.0).abs() < 1e-9, "{x:?}");
 }
 
+/// 表が外に出たマウントの裏の脚の穴: 軸が本体の表の面（z 0）と交わる y と、そこから軸に沿う穴の範囲。座の縁に斜めに切られる所は、
+/// 穴が 1 周つながる所から
+#[test]
+fn exposed_mount_has_the_bores_of_its_legs() {
+    let m = lensbench_catalog::step::read_step_fold(&mount_with((-4.0, 2.0), 20.0, false), 25.4)
+        .unwrap();
+    let r = m.frame.unwrap().rear.expect("rear");
+    // 折れる点は z 4、軸は 45° なので、軸は y ∓4 で z 0 と交わり、折れる点は軸に沿って 4√2。座は 6√2
+    let s = std::f64::consts::SQRT_2;
+    for (leg, y, end, d) in [(&r.forward, -4.0, 15.0, 12.0), (&r.back, 4.0, 20.0, 10.0)] {
+        assert!((leg.y - y).abs() < 1e-6, "{r:?}");
+        assert_eq!(leg.bores.len(), 1, "{r:?}");
+        let b = leg.bores[0];
+        assert_eq!(b.diameter, d, "{r:?}");
+        assert!((b.z0 - (6.0 * s + d / 2.0)).abs() < 1e-5, "{r:?}");
+        assert!((b.z1 - (4.0 * s + end)).abs() < 1e-5, "{r:?}");
+    }
+}
+
 /// 表が外に出たマウントの基本の向き: 部品の y の正の側（光の進む先）に短い腕、負の側（反射した光の反対側）に長い腕。
 /// STEP の円柱の順にも、2 本の腕の長さが同じときの順にも依らない
 #[test]

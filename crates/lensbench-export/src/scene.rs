@@ -1100,10 +1100,14 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         } else {
             crate::detail::Fold::Entering
         });
+        // 裏の脚の穴を部品にしたマウントの本体は、素子の穴の奥を中まで詰まった形に描かない（光は脚の穴を通る）
+        let legs = p.open_front && s.mechanics.iter().any(|q| q.fold_with == p.name);
+        let mut rings = p.profile();
+        rings.retain(|q| !legs || q[2] > 0.0);
         mechs.push(MechShape {
             name: p.name.clone(),
             frame: maps[j].1.frame(Frame { o, r }),
-            rings: p.profile(),
+            rings,
             square: p.square,
             step: (!p.step.is_empty()).then(|| (p.step.clone(), p.step_flip && fold.is_none())),
             hold: (p.hold_radius > 0.0).then_some(2.0 * p.hold_radius),

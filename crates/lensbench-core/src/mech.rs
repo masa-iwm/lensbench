@@ -105,8 +105,9 @@ pub struct MechPart {
     /// [`fit_check`] が選ぶ
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spacers: Vec<SpacerStock>,
-    /// 光軸を折る部品（45° のマウント）の枝なら、もう一方の枝の部品の名前。保持する素子は部品の軸に斜めなので、
-    /// [`fit_check`] は保持する素子の当たり・はみ出し・保持径と、もう一方の枝との重なりを確かめない
+    /// 光軸を折る部品（45° のマウント）の枝なら、もう一方の枝の部品の名前。表が外に出たマウントの裏の脚の穴なら、
+    /// 本体の部品の名前。保持する素子は部品の軸に斜めなので、[`fit_check`] は保持する素子の当たり・はみ出し・保持径と、もう一方の
+    /// 枝（本体）との重なり、同じ部品を指すものどうし（2 本の脚）の重なりを確かめない
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fold_with: String,
     /// 保持する素子の表が外に出たマウント（本体は素子の裏）。素子が z の小さい側へ出るのは正しい置き方なので、
@@ -496,7 +497,12 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
         .collect();
     for a in 0..parts.len() {
         for b in a + 1..parts.len() {
-            if !parts[a].fold_with.is_empty() && parts[a].fold_with == parts[b].name {
+            let pair = |a: usize, b: usize| {
+                !parts[a].fold_with.is_empty()
+                    && (parts[a].fold_with == parts[b].name
+                        || parts[a].fold_with == parts[b].fold_with)
+            };
+            if pair(a, b) || pair(b, a) {
                 continue;
             }
             let hit = samples[a]

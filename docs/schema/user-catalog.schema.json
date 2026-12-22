@@ -2811,6 +2811,29 @@
       ],
       "type": "string"
     },
+    "LegBores": {
+      "additionalProperties": false,
+      "description": "脚の穴の並び（[`RearBores`]）。穴の軸は 1 本で、z はその軸に沿い、軸が本体の表の面（部品の z 0）と交わる点が 0、奥が正",
+      "properties": {
+        "bores": {
+          "description": "光の通る穴",
+          "items": {
+            "$ref": "#/$defs/BoreSpec"
+          },
+          "type": "array"
+        },
+        "y": {
+          "default": 0.0,
+          "description": "穴の軸が本体の表の面と交わる点の、部品の y [mm]（0 は素子の穴の中心）",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "bores"
+      ],
+      "type": "object"
+    },
     "LensSource": {
       "description": "[`LensSource`] の JSON の形",
       "oneOf": [
@@ -3058,6 +3081,17 @@
         "outline": {
           "$ref": "#/$defs/MechOutline",
           "description": "外形の形: 丸（既定、`outer_diameter` は外径）か角（`outer_diameter` は正方形の一辺。ケージ板など）。\n配置図・3D・書き出しはこの簡易外形で描く"
+        },
+        "rear": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RearBores"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "素子の表が外に出たマウント（`incidence`）の、本体の裏の 2 本の脚の穴。光を分ける素子を保持して光が本体の側を通る\nときにケラレに入る（表で反射するだけの光路では使わない）。書かなければ、本体の側を通る光路で確かめていない注意を出す"
         },
         "rod_spacing": {
           "description": "ケージのロッドの間隔 [mm]",
@@ -3704,6 +3738,25 @@
         "type": "array"
       },
       "type": "array"
+    },
+    "RearBores": {
+      "additionalProperties": false,
+      "description": "素子の表が外に出たマウントの、本体の裏の 2 本の脚の穴（[`MechSpec::rear`]）。脚の軸は素子の法線から入射角\n（[`MechSpec::incidence`]）だけ、入射面の中で傾く",
+      "properties": {
+        "back": {
+          "$ref": "#/$defs/LegBores",
+          "description": "部品の y の負の側へ傾く脚。`reversed` の置き方で、素通りした光が通る"
+        },
+        "forward": {
+          "$ref": "#/$defs/LegBores",
+          "description": "部品の y の正の側へ傾く脚。基本の置き方で、素通りした光が通る"
+        }
+      },
+      "required": [
+        "forward",
+        "back"
+      ],
+      "type": "object"
     },
     "Ref": {
       "anyOf": [
