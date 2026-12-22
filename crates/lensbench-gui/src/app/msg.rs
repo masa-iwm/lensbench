@@ -361,6 +361,7 @@ impl App {
             || matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Undo(..)));
         let waited = self.c.d.pending_undo.is_some();
         self.update_state(msg);
+        let step = step && !self.c.refocusing();
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
         let rec = rec.filter(|_| !(undo && (waited || self.c.d.pending_undo.is_some())));
         if step {

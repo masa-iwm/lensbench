@@ -18,16 +18,19 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     // （Ctrl+Shift+A は「前の状態」なので取らない）
     let all =
         ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::COMMAND, Key::A));
+    // 打ち込めるセルを選んでいる間は IME をつないでおく。打った字は空の入力欄に渡す
+    let types = |(r, c): (usize, usize)| {
+        if r < n {
+            c < m && !matches!(sh.cell(r, c).kind, Kind::Bool)
+        } else {
+            sh.new_row(false).is_some()
+        }
+    };
+    let at = out.cur_rect.or(out.view).unwrap_or(ui.max_rect());
+    let at = st.cur.is_some_and(types).then_some(at);
+    let typed = super::super::cell_ime::wait(ui, at, false).then(String::new);
     let ev = ui.input(|i| {
         let mods = i.modifiers;
-        let typed = if mods.command || mods.ctrl || mods.alt {
-            None
-        } else {
-            i.events.iter().find_map(|e| match e {
-                egui::Event::Text(t) if !t.is_empty() && t != " " => Some(t.clone()),
-                _ => None,
-            })
-        };
         let copy = i
             .events
             .iter()

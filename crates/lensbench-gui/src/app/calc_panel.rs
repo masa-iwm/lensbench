@@ -588,7 +588,7 @@ impl App {
             .into_iter()
             .filter_map(|f| serde_json::to_value(f).ok())
             .collect();
-        let focus = ctx.memory(|m| m.focused());
+        let focus = super::frame::typing_in(ctx);
         let busy = ctx.input(|i| i.pointer.any_down()) || focus.is_some();
         if let Some(k) = self.calc.as_mut() {
             k.send_ops(ops, busy, focus.map(|f| f.value()));

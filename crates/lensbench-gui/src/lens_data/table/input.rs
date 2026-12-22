@@ -4,6 +4,10 @@ use super::*;
 
 /// キー（表をクリックした後。書き換え中は入力欄が使う）: 移動・範囲・書き換えの開始・コピー・貼り付け・挿入・削除
 pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
+    // 打った文字（Ctrl・Alt なし）。セルの書き換えをその文字から始める。選んでいる間は IME をつないでおく
+    let at = out.cur_rect.unwrap_or(ui.max_rect());
+    let typed = lensbench_gui_kit::widgets::cell_ime::wait(ui, st.cur.map(|_| at), true);
+    let typed = typed.then(String::new);
     // Shift+F10: 今のセルの右クリックの欄をキーボードで
     if lensbench_gui_kit::widgets::menu::menu_key(ui) {
         if let Some((j, col)) = st.cur {
@@ -145,16 +149,6 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             &|j, col| v.cell_ro(c, j, col),
         )));
     }
-    // 打った文字（Ctrl・Alt なし）。セルの書き換えをその文字から始める
-    let typed: Option<String> = ui.input(|i| {
-        if i.modifiers.command || i.modifiers.ctrl || i.modifiers.alt {
-            return None;
-        }
-        i.events.iter().find_map(|e| match e {
-            egui::Event::Text(t) if !t.is_empty() => Some(t.clone()),
-            _ => None,
-        })
-    });
     // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。マルチコンフィグの次の構成より先に取る）
     let all = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A));
     if all && !v.keys.is_empty() {
@@ -433,6 +427,12 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
     }
     if let Some((j, col, text)) = out.commit.take() {
         st.active.take_if_free();
+        // 数は IME を ON にしたまま打っても読む
+        let text = if col.numeric() {
+            lensbench_gui_kit::widgets::cell_ime::half_width(&text)
+        } else {
+            text
+        };
         let mut act = commit_act(&c.rows[j], j, col, &text);
         // カタログに無いガラスは serve に送る前に止める（Enter で欄を閉じて黙って戻らない）
         if col == Col::Material && matches!(act, Some(Act::Edit { .. })) {

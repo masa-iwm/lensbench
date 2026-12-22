@@ -31,6 +31,10 @@ pub(super) struct ComboHist {
     base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
     pub(super) kind: Option<&'static str>,
+    /// 像面を近軸の焦点へ動かす計算を頼んだ（足した・複製した変更に続く、[`Core::refocusing`]）
+    pub(super) focusing: bool,
+    /// 前の画面で、像面合わせを待って段を区切らなかった
+    pub(super) waited: bool,
     /// 最後に段に積んだ（落ち着いた）文書と見え方
     last: Option<Side>,
     /// last が今の文書と同じと確かめた版（版が同じ間は比べない）
@@ -1025,6 +1029,9 @@ impl Core {
     /// 1 回で動かすのは 1 つの層の中だけ（まだ serve に積んでいない段・serve の段・serve の段より前の段。層を越える分は
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo(&mut self, back: bool, n: usize) {
+        // 戻す変更に続く像面合わせはやめる
+        self.d.doc.refocus = false;
+        self.d.combo_hist.focusing = false;
         let n = n.max(1);
         if let Some((b, m)) = self.d.pending_undo {
             self.d.combo_hist.commit(&mut self.d.doc);

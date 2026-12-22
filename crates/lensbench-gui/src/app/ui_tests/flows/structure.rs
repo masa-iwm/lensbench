@@ -526,3 +526,65 @@ fn flow_drag_parts_to_the_tree_and_figure() {
     d.key(egui::Key::Enter);
     assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n0 + 1);
 }
+
+/// 並びの最後の要素の複製・カタログからの追加は、続く像面合わせまで元に戻す 1 段（Ctrl+Z 1 回で前の文書、Ctrl+Y で戻る）
+#[test]
+fn flow_undo_add_with_refocus_in_one_step() {
+    let mut args = open(P5);
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("refocus undo", args);
+    let before = d.app().c.d.doc.truth_ref().clone();
+    let last = d.ids().last().unwrap().clone();
+    for from_catalog in [false, true] {
+        d.press_row(&last);
+        if from_catalog {
+            let row = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
+            d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
+            d.press("➕ Add");
+        } else {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+            d.settle();
+        }
+        let after = d.app().c.d.doc.truth_ref().clone();
+        assert_ne!(after, before);
+        assert_eq!(d.app().c.undo_list(true).len(), 1, "{from_catalog}");
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+        assert!(*d.app().c.d.doc.truth_ref() == before, "{from_catalog}");
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Y);
+        d.settle();
+        assert!(*d.app().c.d.doc.truth_ref() == after, "{from_catalog}");
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+        assert!(*d.app().c.d.doc.truth_ref() == before, "{from_catalog}");
+    }
+    // 像面が動く前に戻しても元の文書のまま（後から像面を動かさない）
+    d.press_row(&last);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.h.step();
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(*d.app().c.d.doc.truth_ref() == before);
+    assert!(d.app().c.undo_list(true).is_empty());
+}
+
+/// ツリーの行を選んだまま Ctrl+D を続けても、複製は 1 つずつの段（Ctrl+Z 1 回で 1 つ戻る）
+#[test]
+fn flow_repeated_duplicates_are_separate_steps() {
+    let mut d = Drive::quiet("duplicate thrice", open(P5));
+    let ids = d.ids();
+    for id in [&ids[0], ids.last().unwrap()] {
+        d.press_row(id);
+        for k in 1..=3 {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+            d.settle();
+            assert_eq!(d.ids().len(), ids.len() + k, "{id}");
+            assert_eq!(d.app().c.undo_list(true).len(), k, "{id}");
+        }
+        for k in (0..3).rev() {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+            d.settle();
+            assert_eq!(d.ids().len(), ids.len() + k, "{id}");
+        }
+    }
+}

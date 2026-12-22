@@ -66,6 +66,9 @@ pub(super) fn ghost_ui(
     }
     let rect = ui.max_rect();
     let resp = ui.interact(rect, out.tid().with("sheet_new"), Sense::click());
+    if st.cur.is_some_and(|c| c.0 == n) {
+        out.cur_rect = Some(rect);
+    }
     let name = tr("New row").to_string();
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));
     let hint = if cell.hint.is_empty() {
@@ -152,7 +155,9 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
     }
     // 打った文字が増えたら（打ち始めも）続く候補で補う
     let n_chars = e.text.chars().count();
-    if (resp.changed() && n_chars > e.prev_n) || (first && e.filtered) {
+    // （変換の途中は補わない。変換中の字の範囲がずれる）
+    let composing = crate::widgets::cell_ime::composing(ui);
+    if (resp.changed() && n_chars > e.prev_n && !composing) || (first && e.filtered) {
         if let Some(full) = completion(items, &e.text) {
             let k = e.text.chars().count();
             e.query = Some(std::mem::replace(&mut e.text, full));

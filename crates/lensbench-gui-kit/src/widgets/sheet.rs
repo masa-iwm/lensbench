@@ -18,6 +18,7 @@ use std::ops::RangeInclusive;
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
+use super::cell_ime::half_width;
 use super::key_turn::KeyTurn;
 
 pub use super::num::drag_value;
@@ -213,7 +214,12 @@ pub trait Sheet {
         if !self.insert(at) {
             return Err(String::new());
         }
-        let r = self.set(at, 0, text);
+        // 数は IME を ON にしたまま打っても読む
+        let r = if self.cell(at, 0).numeric() {
+            self.set(at, 0, &half_width(text))
+        } else {
+            self.set(at, 0, text)
+        };
         if r.is_err() {
             self.remove(at..=at);
         }
@@ -411,6 +417,8 @@ struct Out {
     view: Option<egui::Rect>,
     /// 描いた最初の行とその上端（見えていない今のセルの高さを求める）
     row_y: Option<(usize, f32)>,
+    /// 今のセルの範囲（描いたとき）
+    cur_rect: Option<egui::Rect>,
     /// はみ出す文字（行の縞が後のセルで塗られるので、表を描いた後に描く）
     spill: Vec<(
         egui::Pos2,
@@ -933,6 +941,7 @@ fn cell_ui(
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
     if is_cur {
+        out.cur_rect = Some(rect);
         ui.painter().rect_stroke(
             rect,
             2.0,
@@ -1183,6 +1192,9 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
         // 最後の空の行に書いたら行を足す（空ならやめる）
         let new = r >= sh.rows();
         let res = if !new {
+            // 数は IME を ON にしたまま打っても読む
+            let num = sh.cell(r, c).numeric();
+            let t = if num { half_width(&t) } else { t.clone() };
             sh.set(r, c, &t)
         } else if t.trim().is_empty() {
             Ok(())

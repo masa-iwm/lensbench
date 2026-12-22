@@ -280,6 +280,12 @@ fn typing(ctx: &egui::Context) -> bool {
     ctx.text_edit_focused()
 }
 
+/// 文字を書いている欄（元に戻す段は、この欄を離れるまでを 1 段にする。押した木の行・ボタンもフォーカスを持ったままに
+/// なるが、続けた操作を 1 段にまとめない）
+pub(super) fn typing_in(ctx: &egui::Context) -> Option<egui::Id> {
+    ctx.memory(|m| m.focused()).filter(|_| typing(ctx))
+}
+
 /// 本体の窓を前に出す
 pub(super) fn to_front(ctx: &egui::Context) {
     for c in [

@@ -90,7 +90,16 @@ pub fn input(
     right: bool,
     error: Option<&str>,
 ) -> (Response, CellKeys) {
-    let keys = CellKeys::read(ui);
+    // 開いたフレームの字・キーは、フォーカスを持つ次のフレームに回す
+    let (keys, late) = if *started {
+        let late = super::cell_ime::replay(ui);
+        (
+            CellKeys::read(ui),
+            (!late.is_empty()).then(|| (late, text.clone())),
+        )
+    } else {
+        (CellKeys::default(), None)
+    };
     let te = egui::TextEdit::singleline(text)
         .desired_width(f32::INFINITY)
         .lock_focus(true);
@@ -100,6 +109,11 @@ pub fn input(
         te
     };
     let resp = ui.add(te).accessible_name(name);
+    if let Some((evs, before)) = late {
+        if !resp.has_focus() && *text == before {
+            super::cell_ime::unread(text, &evs);
+        }
+    }
     // 数の入ったセル（書き換えを始めたときの中身が数）は数字のソフトキーボード（ガラスの名前などは普通の）
     let num_id = resp.id.with("numeric");
     if !*started {
@@ -114,7 +128,11 @@ pub fn input(
     }
     if !*started {
         start(ui, &resp, text, select_all);
+        super::cell_ime::opened(ui, resp.rect);
         *started = true;
+    } else if resp.lost_focus() && (keys.enter || keys.tab) {
+        // 決めて次のセルへ移るフレームも IME をつないだままに（切れると、すぐ打った字が抜ける）
+        super::cell_ime::tell(ui, resp.rect);
     }
     (resp, keys)
 }

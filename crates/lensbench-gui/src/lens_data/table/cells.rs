@@ -521,6 +521,7 @@ fn value_cell(
     }
     if is_cur {
         out.cur_pos = Some(ui.max_rect().left_bottom());
+        out.cur_rect = Some(ui.max_rect());
         if st.hscroll {
             out.hscroll_to = Some(ui.max_rect());
             st.hscroll = false;

@@ -1005,6 +1005,7 @@ impl Core {
         // 近軸の焦点（厚さのソルブ「周辺光線の高さ 0」と同じ近軸の系）: 像面の前の面からの後側焦点距離
         let mut args = Map::new();
         args.insert("last".into(), json!(img - 1));
+        self.d.combo_hist.focusing = true;
         self.call(
             Tag::Focus,
             Call::Analyze(Box::new(lensbench_engine::AnalyzeReq::new(
@@ -1013,8 +1014,26 @@ impl Core {
         );
     }
 
+    /// 足した・複製した変更に続いて、像面を近軸の焦点へ動かす途中。元に戻す段はここで区切らず、像面の移動まで
+    /// 1 段にする（系を組めない・自動で組まないときは待たない）
+    fn refocusing(&mut self) -> bool {
+        if !self.s.auto_build {
+            return false;
+        }
+        let busy = self.busy_core() || self.busy_short();
+        if self.d.combo_hist.focusing {
+            return busy;
+        }
+        self.d.doc.refocus
+            && (busy || !self.d.loc.built_combo.same(&self.d.doc) && !self.build_blocked())
+    }
+
     /// 像面の前の面から近軸の焦点までを、最後の空気にする（cardinal の結果 v）
     fn focus_from(&mut self, v: &Value) {
+        // 頼んだ後に元に戻した
+        if !std::mem::take(&mut self.d.combo_hist.focusing) {
+            return;
+        }
         match combo::paraxial_focus(v) {
             // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
             Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = true,

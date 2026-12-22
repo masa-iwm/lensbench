@@ -74,7 +74,7 @@ impl App {
             self.c.d.doc.sync();
             return;
         }
-        let mut focus = ctx.memory(|m| m.focused());
+        let mut focus = super::frame::typing_in(ctx);
         let mut busy = ctx.input(|i| i.pointer.any_down()) || focus.is_some();
         // Web 版: 写しを持つ別の窓で欄を書き換えている間も、元に戻す段を区切らない
         for (id, (b, f)) in &self.c.d.popup_doc.copies.busy {
@@ -108,7 +108,6 @@ impl App {
         }
         // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
         self.c.d.doc.sync();
-        self.c.d.combo_hist.track(&mut self.c.d.doc, (busy, focus));
         // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
         if self.c.d.doc.refocus
             && self.c.d.loc.file.is_some()
@@ -118,6 +117,15 @@ impl App {
         {
             self.c.d.doc.refocus = false;
             self.c.request_focus();
+        }
+        let wait = self.c.refocusing();
+        self.c
+            .d
+            .combo_hist
+            .track(&mut self.c.d.doc, (busy | wait, focus));
+        // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
+        if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
+            self.c.d.combo_hist.commit(&mut self.c.d.doc);
         }
         self.c.send_undo();
         self.c.follow_serve();

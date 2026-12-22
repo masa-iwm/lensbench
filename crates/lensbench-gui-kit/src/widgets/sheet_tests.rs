@@ -541,6 +541,8 @@ fn typing_completes_each_char() {
     run(&mut st, &mut sh, vec![]);
     for (typed, want) in [("t", "trax"), ("r", "trax")] {
         run(&mut st, &mut sh, vec![Event::Text(typed.into())]);
+        // 入力欄を開くフレームの次に字が入る
+        run(&mut st, &mut sh, vec![]);
         run(&mut st, &mut sh, vec![]);
         assert_eq!(st.edit.as_ref().unwrap().text, want, "{typed}");
     }

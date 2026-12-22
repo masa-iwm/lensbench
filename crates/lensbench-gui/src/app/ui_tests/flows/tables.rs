@@ -842,3 +842,252 @@ fn flow_lens_data_bar() {
     d.press("More lens data actions");
     d.expect("Export the selected surfaces…", "the more menu is empty");
 }
+
+/// IME を ON にして、選んだだけのセルに打ち始める: 1 文字目から変換になり、入力欄が開く間に変換が切れない。数の
+/// セルは全角の数字・記号を半角に直して読む
+#[test]
+fn flow_type_with_ime_from_the_first_character() {
+    use egui::ImeEvent::{Commit, Preedit};
+    let mut d = Drive::quiet("ime", open("tests/refs/A0/system.zmx"));
+    let ime = |d: &mut Drive, cell: &str, evs: &[egui::ImeEvent]| {
+        d.press(cell);
+        // IME をつないだまま（egui が伝えなくなる・変換を打ち切らせると、OS の変換が切れる）
+        let linked = |d: &Drive, at: &str| {
+            let o = &d.h.output().platform_output.ime;
+            let ok = o.as_ref().is_some_and(|o| !o.should_interrupt_composition);
+            assert!(ok, "{cell}: {at}: {o:?}");
+        };
+        linked(d, "selected");
+        for e in evs {
+            d.h.event(egui::Event::Ime(e.clone()));
+            for _ in 0..3 {
+                d.h.step();
+                linked(d, &format!("{e:?}"));
+            }
+        }
+        d.h.key_press(egui::Key::Enter);
+        d.settle();
+        assert_eq!(d.app().test_state()["status_error"], false, "{cell}");
+        serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap()
+    };
+    let pre = |t: &str| Preedit {
+        text: t.into(),
+        active_range_chars: None,
+    };
+    // 確定だけが届いても（全角の数字の直接入力など）同じ
+    let num = [pre("ー"), pre("ー２０"), Commit("ー２０．５".into())];
+    let v = ime(&mut d, "Surface 2 Radius", &num);
+    let radius = |v: &serde_json::Value| v["blocks"][0]["source"]["surfaces"][1]["radius"].clone();
+    assert_eq!(radius(&v), -20.5);
+    let v = ime(&mut d, "Surface 2 Radius", &[Commit("ー２１".into())]);
+    assert_eq!(radius(&v), -21.0);
+    let v = ime(
+        &mut d,
+        "Surface 1 Comment",
+        &[pre("に"), pre("にほん"), Commit("日本".into())],
+    );
+    assert!(
+        v["blocks"][0].to_string().contains("\"日本\""),
+        "{}",
+        v["blocks"][0]
+    );
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    let v = ime(
+        &mut d,
+        "Row 2 y [°]",
+        &[pre("１"), Commit("１２。５".into())],
+    );
+    assert_eq!(v["fields"]["points"][1][1], 12.5);
+    // 「行を足す」の行（視野・波長）でも同じ
+    for (section, text) in [("Fields", "１３"), ("Wavelengths", "０．６")] {
+        d.press(&format!("Go to {section}"));
+        // 節の見出しより下の、一番上の行
+        let head = d.find(section, None).bottom();
+        let mut news = d.rects(&named("New row", None));
+        news.retain(|r| r.top() > head);
+        news.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        d.click_at(news[0].center());
+        d.settle();
+        d.h.event(egui::Event::Ime(Commit(text.into())));
+        for _ in 0..3 {
+            d.h.step();
+        }
+        d.h.key_press(egui::Key::Enter);
+        d.settle();
+    }
+    let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+    let last = |v: &serde_json::Value| v.as_array().and_then(|a| a.last().cloned()).unwrap();
+    assert_eq!(last(&v["fields"]["points"])[0], 13.0);
+    assert_eq!(last(&v["wavelengths"])["um"], 0.6);
+}
+
+/// 打ち始めの字が抜けない・入れ替わらない: 書き換えに入るフレーム・入力欄を開いたフレームに、続きの字・IME の字・
+/// Enter が何個届いても（描画の遅い機械、速く打ったとき）、届いた順に全部入る
+#[test]
+fn flow_type_faster_than_the_frames() {
+    use egui::{Event, ImeEvent, Key};
+    let ime = |s: &str| Event::Ime(ImeEvent::Commit(s.into()));
+    let pre = |s: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: s.into(),
+            active_range_chars: None,
+        })
+    };
+    let t = |s: &str| Event::Text(s.into());
+    let key = |key: Key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    // フレームごとに届くもの
+    let cases = [
+        vec![vec![t("1")], vec![t("2")], vec![t(".")], vec![t("5")]],
+        vec![vec![t("1"), t("2")], vec![t("."), t("5")]],
+        vec![vec![t("1")], vec![t("2"), t("."), t("5")]],
+        vec![vec![t("1"), t("2"), t("."), t("5")]],
+        vec![vec![t("1"), t("2"), t("."), t("5"), key(Key::Enter)]],
+        vec![vec![t("1")], vec![t("2"), t("."), t("5"), key(Key::Enter)]],
+        vec![vec![t("1"), t("3"), key(Key::Backspace), t("2.5")]],
+        vec![vec![ime("1"), t("2")], vec![t(".5")]],
+        vec![vec![t("1"), ime("2")], vec![t(".5")]],
+        vec![vec![t("1")], vec![ime("2"), t(".")], vec![t("5")]],
+        vec![vec![
+            pre("１"),
+            pre(""),
+            ime("１"),
+            t("2"),
+            ime("．"),
+            t("5"),
+        ]],
+        vec![
+            vec![pre("１"), pre("１２")],
+            vec![pre("１２．"), pre("１２．５")],
+            vec![pre(""), ime("１２．５")],
+        ],
+        // 表のキーの後に続けて打った字は、移った先のセルに
+        vec![
+            vec![key(Key::ArrowUp)],
+            vec![key(Key::ArrowDown), t("1"), t("2.5")],
+        ],
+    ];
+    let mut d = Drive::quiet("fast typing", open("tests/refs/A0/system.zmx"));
+    for field in [false, true] {
+        if field {
+            d.h.state_mut().update(Msg::SystemSettings);
+            d.settle();
+            d.press("Go to Fields");
+        }
+        for (k, frames) in cases.iter().enumerate() {
+            d.press(if field {
+                "Row 2 y [°]"
+            } else {
+                "Surface 2 Radius"
+            });
+            for f in frames {
+                // step は event で積んだものを 1 つずつのフレームに分けるので、入力に直に入れる
+                d.h.input_mut().events.extend(f.iter().cloned());
+                d.h.step();
+                let linked = d.h.output().platform_output.ime.is_some();
+                assert!(linked, "{field} {k}: the IME is cut off");
+            }
+            d.h.step();
+            if !frames.concat().contains(&key(Key::Enter)) {
+                d.h.key_press(Key::Enter);
+            }
+            d.settle();
+            let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+            let got = if field {
+                v["fields"]["points"][1][1].clone()
+            } else {
+                v["blocks"][0]["source"]["surfaces"][1]["radius"].clone()
+            };
+            assert_eq!(got, 12.5, "{field} {k}");
+            // 次に同じ値を打っても変わったと分かるように戻す
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
+            d.settle();
+        }
+    }
+}
+
+/// 打ってすぐ別のセルを押しても、打った字で決まる（入力欄が字を受ける前にフォーカスが外れても、元の値を消さない）
+#[test]
+fn flow_type_then_click_away_at_once() {
+    use egui::{Event, ImeEvent};
+    let mut d = Drive::quiet("click away", open("tests/refs/A0/system.zmx"));
+    for (cell, away) in [
+        ("Surface 2 Radius", "Surface 3 Radius"),
+        ("Row 2 y [°]", "Row 3 y [°]"),
+        ("Row 2 y [°]", "Surface 3 Radius"),
+    ] {
+        let field = cell.starts_with("Row");
+        if field {
+            d.h.state_mut().update(Msg::SystemSettings);
+            d.settle();
+            d.press("Go to Fields");
+        }
+        let cross = field && !away.starts_with("Row");
+        let away_at = d.find(away, None).center();
+        for ev in [
+            Event::Text("12.5".into()),
+            Event::Ime(ImeEvent::Commit("１２．５".into())),
+        ] {
+            for (wait, split) in (2..12).map(|k| (k / 2, k % 2 == 1)) {
+                if field && !d.shown(cell) {
+                    // 面を押すと、プロパティは要素の欄に替わる
+                    d.h.state_mut().update(Msg::SystemSettings);
+                    d.settle();
+                    d.press("Go to Fields");
+                }
+                d.press(cell);
+                d.h.input_mut().events.push(ev.clone());
+                for _ in 0..wait {
+                    d.h.step();
+                }
+                // 押すのと離すのが 1 フレームに届く・2 フレームに分かれる（split）
+                for pressed in [true, false] {
+                    d.h.input_mut().events.extend([
+                        Event::PointerMoved(away_at),
+                        Event::PointerButton {
+                            pos: away_at,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ]);
+                    if split || !pressed {
+                        d.h.step();
+                    }
+                }
+                d.settle();
+                // 入力欄を開くフレームの中で押して離したときは、開いたまま残る
+                if !cross && !d.shown(cell) {
+                    assert_eq!((wait, split), (1, false), "{cell} {away} {ev:?}");
+                    d.h.key_press(egui::Key::Enter);
+                    d.settle();
+                }
+                let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+                let got = if field {
+                    v["fields"]["points"][1][1].clone()
+                } else {
+                    v["blocks"][0]["source"]["surfaces"][1]["radius"].clone()
+                };
+                // 入力欄を開くフレームの中で面を押すと、欄ごと要素の欄に替わる。元の値のまま
+                if (cross, wait, split) == (true, 1, false) {
+                    assert_eq!(got, 14.0, "{ev:?}");
+                    d.h.state_mut().update(Msg::SystemSettings);
+                    d.settle();
+                    d.h.key_press(egui::Key::Escape);
+                    d.settle();
+                    continue;
+                }
+                assert_eq!(got, 12.5, "{cell} {away} {ev:?} {wait} {split}");
+                d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+                d.settle();
+            }
+        }
+    }
+}

@@ -1,0 +1,266 @@
+//! 選んだだけのセルから打ち始める字を、1 つも落とさず・IME の変換も切らずに入力欄に渡す。
+//!
+//! 入力欄は開いた次のフレームからしか字を受けず、OS は egui が字の入る所を伝えている間だけ IME をつなぐ。そのまま
+//! だと、IME を ON にして打った 1 文字目は素の英字で届き、描画が遅いと 2 文字目が抜ける。そこで、
+//! - 打ち込めるセルを選んでいる間は、そのセルを字の入る所として伝えておく（[`wait`]）
+//! - 書き換えに入るフレームと、入力欄を開いたフレームの字・キーは取っておき、フォーカスを持った入力欄に渡す
+//!   （[`opened`]・[`replay`]）
+//! - egui はフォーカスが移ると変換を打ち切るので、選んだセルから書き換えに入るときは止める（[`CellIme`]）
+
+use egui::output::IMEOutput;
+use egui::{Event, ImeEvent, Rect, Ui};
+
+/// 入力欄に渡すのを待つ字・キーと、変換を打ち切らせない印
+#[derive(Default)]
+struct CellIme {
+    waiting: Vec<Event>,
+    /// waiting は、次のフレームの [`wait`] で読み直す字（同じフレームで表のキーが先に届いた）
+    later: bool,
+    /// 最後に [`wait`] を呼んだ画面の番号
+    waited: Option<u64>,
+    keep: bool,
+}
+
+impl egui::Plugin for CellIme {
+    fn debug_name(&self) -> &'static str {
+        "lensbench cell ime"
+    }
+
+    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if std::mem::take(&mut self.keep) {
+            if let Some(ime) = &mut output.platform_output.ime {
+                ime.should_interrupt_composition = false;
+            }
+        }
+    }
+}
+
+fn with<R>(ui: &Ui, f: impl FnOnce(&mut CellIme) -> R) -> R {
+    // 同じ型は二度目以降は足されない
+    if ui.ctx().with_plugin(|_: &mut CellIme| ()).is_none() {
+        ui.ctx().add_plugin(CellIme::default());
+    }
+    (ui.ctx().with_plugin(f)).expect("the plugin was just added")
+}
+
+/// 変換の途中の字が届いた
+pub(super) fn composing(ui: &Ui) -> bool {
+    let preedit =
+        |e: &Event| matches!(e, Event::Ime(ImeEvent::Preedit { text, .. }) if !text.is_empty());
+    ui.input(|i| i.events.iter().any(preedit))
+}
+
+/// rect に字が入ると OS に伝える（入力欄が伝えていれば、そのまま）
+pub(super) fn tell(ui: &Ui, rect: Rect) {
+    // Web 版では、伝えるとタッチの端末でソフトキーボードが開く
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
+    ui.output_mut(|o| {
+        o.ime.get_or_insert(IMEOutput {
+            purpose: egui::IMEPurpose::Normal,
+            rect,
+            cursor_rect: Rect::from_min_max(rect.min, egui::pos2(rect.min.x + 1.0, rect.max.y)),
+            should_interrupt_composition: false,
+        });
+    });
+}
+
+/// 打った字（ふつうの字・IME の変換中か確定の字）。space でなければ空白 1 つは字とみなさない（セルを開くキー）
+fn is_char(e: &Event, space: bool) -> bool {
+    match e {
+        Event::Text(t) => !t.is_empty() && (space || t != " "),
+        Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => !text.is_empty(),
+        _ => false,
+    }
+}
+
+/// 入力欄に渡す字・キー
+fn for_editor(e: &Event) -> bool {
+    match e {
+        Event::Text(_) | Event::Ime(_) => true,
+        Event::Key { modifiers, .. } => !modifiers.command && !modifiers.alt,
+        _ => false,
+    }
+}
+
+/// 表のキー（字の前に届いたら、先に表が使う）
+fn is_table_key(e: &Event) -> bool {
+    use egui::Key::*;
+    let Event::Key { key, pressed, .. } = e else {
+        return false;
+    };
+    *pressed
+        && matches!(
+            key,
+            ArrowUp
+                | ArrowDown
+                | ArrowLeft
+                | ArrowRight
+                | Tab
+                | Enter
+                | Home
+                | End
+                | PageUp
+                | PageDown
+                | F2
+                | Escape
+                | Delete
+                | Insert
+        )
+}
+
+/// セルを選んでいて入力欄を開いていない間、毎フレーム、表のキーを読む前に呼ぶ。字が届いたら true: 空の入力欄で
+/// 書き換えを始める（字は、続きの字・キーと一緒に届いた順で入力欄に渡る）。ime は字の入る所（打ち込めないセルは
+/// None）、space は空白 1 つでも書き換えを始めるか
+pub fn wait(ui: &Ui, ime: Option<Rect>, space: bool) -> bool {
+    if let Some(rect) = ime {
+        tell(ui, rect);
+    }
+    let now = ui.ctx().cumulative_pass_nr();
+    let held = with(ui, |k| {
+        k.waited = Some(now);
+        let evs = std::mem::take(&mut k.waiting);
+        // 書き換えを始めなかった字は捨てる（書き換えられないセル）
+        if std::mem::take(&mut k.later) {
+            evs
+        } else {
+            Vec::new()
+        }
+    });
+    let (rest, typed) = ui.input_mut(|i| {
+        i.events.splice(0..0, held);
+        let m = i.modifiers;
+        let at = i.events.iter().position(|e| is_char(e, space));
+        let Some(at) = at.filter(|_| !(m.command || m.ctrl || m.alt)) else {
+            return (Vec::new(), false);
+        };
+        // 字より前に表のキー（矢印・Enter など）があれば、字は次のフレームで。同じフレームに届いた順を守る
+        let after_key = i.events[..at].iter().any(is_table_key);
+        let mut rest = i.events.split_off(at);
+        i.events.extend(rest.extract_if(.., |e| !for_editor(e)));
+        (rest, !after_key)
+    });
+    if !rest.is_empty() {
+        with(ui, |k| {
+            k.waiting = rest;
+            k.later = !typed;
+        });
+        ui.ctx().request_repaint();
+    }
+    typed
+}
+
+/// 入力欄を開いた最初のフレーム: まだ字を受けないので、このフレームの字・キーを次に渡す。選んだセルから始めたなら、
+/// 変換を続けさせる
+pub(super) fn opened(ui: &Ui, rect: Rect) {
+    let evs: Vec<Event> = ui.input(|i| {
+        let evs = i.events.iter().filter(|e| for_editor(e));
+        evs.cloned().collect()
+    });
+    let now = ui.ctx().cumulative_pass_nr();
+    let from_cell = with(ui, |k| {
+        // 直前の画面でセルを選んでいた（ほかの欄の変換の途中ではない）
+        k.keep = k.waited.is_some_and(|n| now.saturating_sub(n) <= 1);
+        if !k.keep {
+            k.waiting.clear();
+        }
+        k.later = false;
+        k.waiting.extend(evs);
+        k.keep
+    });
+    if from_cell {
+        tell(ui, rect);
+    }
+    ui.ctx().request_repaint();
+}
+
+/// 入力欄を描く前に、取っておいた字・キーをこのフレームの入力の先頭に入れる。入れたものを返す（[`unread`]）
+pub(super) fn replay(ui: &Ui) -> Vec<Event> {
+    let evs = with(ui, |k| std::mem::take(&mut k.waiting));
+    if !evs.is_empty() {
+        ui.input_mut(|i| drop(i.events.splice(0..0, evs.iter().cloned())));
+    }
+    evs
+}
+
+/// 入力欄が [`replay`] の字を受ける前にフォーカスを失ったとき（すぐほかを押した）: 字を順に中身へ足す。何もしないと、
+/// 空のまま決めて元の値が消える。変換の途中の字は、変換中にほかを押したときと同じく、そのまま残す
+pub(super) fn unread(text: &mut String, evs: &[Event]) {
+    // 変換の途中の字の始まり
+    let mut from = None;
+    for e in evs {
+        match e {
+            Event::Text(t) => {
+                from = None;
+                *text += t;
+            }
+            Event::Ime(ImeEvent::Preedit { text: t, .. } | ImeEvent::Commit(t)) => {
+                if let Some(n) = from.take() {
+                    text.truncate(n);
+                }
+                if matches!(e, Event::Ime(ImeEvent::Preedit { .. })) {
+                    from = Some(text.len());
+                }
+                *text += t;
+            }
+            Event::Key {
+                key: egui::Key::Backspace,
+                pressed: true,
+                ..
+            } => {
+                text.pop();
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 数の欄に打った全角の数字・英字・記号を半角に（IME を ON にしたまま打った数）
+pub fn half_width(s: &str) -> String {
+    let half = |c: char| match c {
+        '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+        '\u{3000}' => ' ',
+        // 「-」「.」「,」のキーで入る字
+        'ー' | '−' => '-',
+        '。' => '.',
+        '、' => ',',
+        _ => c,
+    };
+    s.chars().map(half).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{half_width, unread};
+    use egui::{Event, ImeEvent};
+
+    #[test]
+    fn numbers_typed_with_the_ime() {
+        assert_eq!(half_width("ー１２。５"), "-12.5");
+        assert_eq!(half_width("１．５ｅ－３"), "1.5e-3");
+        assert_eq!(half_width("Infinity"), "Infinity");
+    }
+
+    #[test]
+    fn letters_the_editor_did_not_take() {
+        let pre = |t: &str| {
+            Event::Ime(ImeEvent::Preedit {
+                text: t.into(),
+                active_range_chars: None,
+            })
+        };
+        let run = |evs: &[Event]| {
+            let mut s = String::new();
+            unread(&mut s, evs);
+            s
+        };
+        let (t, c) = (
+            |t: &str| Event::Text(t.into()),
+            |t: &str| Event::Ime(ImeEvent::Commit(t.into())),
+        );
+        assert_eq!(run(&[t("1"), c("2"), t(".5")]), "12.5");
+        assert_eq!(run(&[pre("に"), pre("にほ"), pre(""), c("日本")]), "日本");
+        assert_eq!(run(&[t("a"), pre("に"), pre("にほ")]), "aにほ");
+    }
+}

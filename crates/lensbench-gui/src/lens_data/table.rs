@@ -127,6 +127,8 @@ struct Out {
     acts: Vec<Act>,
     /// 右クリックの欄・帯・キーで決めた操作（足す・消す・貼る・詳細設定）
     fx: RowMenu,
+    /// 今のセルの範囲（描いたとき）
+    cur_rect: Option<egui::Rect>,
     /// 書き換えを始めるセル（面、列、打った文字。None は今の値を全部選んで）
     start: Option<(usize, Col, Option<String>)>,
     /// 決めた書き換え（面、列、文字）と、その後に今のセルを動かす向き（行、列）
