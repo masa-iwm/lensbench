@@ -25,7 +25,7 @@ impl Drive {
         })
     }
 
-    fn press_row(&mut self, name: &str) {
+    pub(super) fn press_row(&mut self, name: &str) {
         let r = self.tree_row(name);
         self.click_at(r.center());
         // 次に押す行がダブルクリックに数えられないよう間を空ける

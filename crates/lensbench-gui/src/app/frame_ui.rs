@@ -291,6 +291,7 @@ fn away_windows(
         let mut back = false;
         let mut place = None;
         let mut body = |ui: &mut Ui, back: &mut bool| {
+            viewer.c.msgs.extend(super::frame::undo_msg(ui.ctx()));
             ui.horizontal(|ui| {
                 ui.label(RichText::new(name).strong());
                 if ui.small_button(tr("Back to main window")).clicked() {

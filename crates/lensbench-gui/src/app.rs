@@ -1758,6 +1758,7 @@ impl App {
             ctx.show_viewport_immediate(vid, b, |ui, class| {
                 let ctx = &ui.ctx().clone();
                 let mut body = |ui: &mut Ui, c: &mut Core, ret: &mut bool| {
+                    c.msgs.extend(frame::undo_msg(ui.ctx()));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(&title).strong());
                         if ui.small_button(tr("Back to main window")).clicked() {

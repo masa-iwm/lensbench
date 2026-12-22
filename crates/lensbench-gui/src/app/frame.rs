@@ -260,25 +260,35 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
             }
         }
     });
-    // Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（入力欄の中では欄の文字の取り消し）
-    if !ctx.egui_wants_keyboard_input() {
-        let (redo, undo) = ctx.input_mut(|i| {
-            (
-                i.consume_key(Modifiers::COMMAND, Key::Y)
-                    || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
-                i.consume_key(Modifiers::COMMAND, Key::Z),
-            )
-        });
-        if undo || redo {
-            out.push(Msg::Undo(undo, 1));
-        }
-    }
+    out.extend(undo_msg(ctx));
     out
+}
+
+/// 文字を書いている間か（文字の欄・書き換え中の数の欄と表のセル）。`egui_wants_keyboard_input` は図・木・表など、キーを
+/// 受けるだけの部品のフォーカスでも true になるので使わない
+fn typing(ctx: &egui::Context) -> bool {
+    ctx.text_edit_focused()
+}
+
+/// Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（文字を書いている間は欄の文字の取り消し）。OS の別の窓は
+/// 入力が窓ごとに分かれるので、窓の中でも呼ぶ
+pub(super) fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
+    if typing(ctx) {
+        return None;
+    }
+    let (redo, undo) = ctx.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::COMMAND, Key::Y)
+                || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
+            i.consume_key(Modifiers::COMMAND, Key::Z),
+        )
+    });
+    (undo || redo).then_some(Msg::Undo(undo, 1))
 }
 
 /// パネルを描いた後のキーの操作
 fn late_input_msg(ctx: &egui::Context) -> Option<Msg> {
-    if ctx.egui_wants_keyboard_input() {
+    if typing(ctx) {
         return None;
     }
     let (back, fwd) = ctx.input_mut(|i| {

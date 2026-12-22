@@ -26,6 +26,7 @@ mod selection;
 mod settings;
 mod structure;
 mod tables;
+mod undo_keys;
 
 /// 見本の系を開く引数（ガラスは試験のカタログ）
 fn open(rel: &str) -> Args {
