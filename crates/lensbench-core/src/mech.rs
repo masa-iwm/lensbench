@@ -103,6 +103,10 @@ pub struct MechPart {
     /// [`fit_check`] は保持する素子の当たり・はみ出し・保持径と、もう一方の枝との重なりを確かめない
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fold_with: String,
+    /// 保持する素子の表が外に出たマウント（本体は素子の裏）。素子が z の小さい側へ出るのは正しい置き方なので、
+    /// [`fit_check`] は奥へのはみ出しだけを確かめる
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_front: bool,
 }
 
 /// 部品に入る間隔環の品
@@ -428,7 +432,13 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
             }
             let out_by = zs
                 .iter()
-                .map(|&z| (lo - z).max(z - hi))
+                .map(|&z| {
+                    if part.open_front {
+                        z - hi
+                    } else {
+                        (lo - z).max(z - hi)
+                    }
+                })
                 .fold(0.0f64, f64::max);
             if out_by > TOL {
                 out.push(FitIssue {

@@ -3603,6 +3603,14 @@
           ],
           "description": "保持する素子の径 [mm] と座の z [mm]（マウント・チューブ）"
         },
+        "incidence": {
+          "description": "素子の表が外に出て、本体が素子の裏にあるマウント（45° のミラーマウントなど）の、素子への入射角 [deg]。光は本体を\n通らず素子の表で反射する。寸法の z は素子の法線に沿い、本体の表の面（素子の穴の口）が 0、奥が正。y は入射面の中で\n光の進む向き。`holds.seat_z` は素子の裏が当たる穴の底で、`seat_back` を真にする。`fold` とは一緒に書けない",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "length": {
           "default": 0.0,
           "description": "長さ [mm]（外形の z の範囲 0〜length。0 なら穴の範囲）",

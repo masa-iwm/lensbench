@@ -454,6 +454,11 @@ pub struct MechSpec {
     /// 沿う。光軸は z = `fold.z` の点で折れ、出る側の筒は [`FoldSpec::exit`]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fold: Option<FoldSpec>,
+    /// 素子の表が外に出て、本体が素子の裏にあるマウント（45° のミラーマウントなど）の、素子への入射角 [deg]。光は本体を
+    /// 通らず素子の表で反射する。寸法の z は素子の法線に沿い、本体の表の面（素子の穴の口）が 0、奥が正。y は入射面の中で
+    /// 光の進む向き。`holds.seat_z` は素子の裏が当たる穴の底で、`seat_back` を真にする。`fold` とは一緒に書けない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incidence: Option<f64>,
 }
 
 /// 光軸を折る機構部品（45° のミラーマウント・直角プリズムのマウントなど）の、折れる点と出る側の筒（[`MechSpec::fold`]）。
@@ -628,6 +633,19 @@ impl MechSpec {
         if !(self.length >= 0.0 && self.outer_diameter >= 0.0) {
             return Err("negative mechanism length or outer diameter".into());
         }
+        if let Some(a) = self.incidence {
+            if !(a > 0.0 && a < 90.0) {
+                return Err(
+                    format!("mechanism incidence: angle {a} (between 0 and 90 deg)").into(),
+                );
+            }
+            if self.fold.is_some() {
+                return Err("a mechanism can't have both fold and incidence".into());
+            }
+            if !self.holds.is_some_and(|h| h.seat_back) {
+                return Err("mechanism incidence: needs holds with seat_back (the bottom of the element bore)".into());
+            }
+        }
         if let Some(f) = &self.fold {
             if !(f.angle > 0.0 && f.angle <= 180.0) {
                 return Err(format!("mechanism fold: angle {} (0 to 180 deg)", f.angle).into());
@@ -801,6 +819,7 @@ impl MechSpec {
             holds: Vec::new(),
             spacers: Vec::new(),
             fold_with: String::new(),
+            open_front: self.incidence.is_some(),
         }
     }
 }

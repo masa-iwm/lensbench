@@ -1097,6 +1097,9 @@ no source {id}	光源 {id} がありません
 mechanism bore {}: inner diameter {}	機構の穴 {}: 内径 {}
 mechanism bore {}: z range {} to {}	機構の穴 {}: z の範囲 {}〜{}
 mechanism fold: angle {} (0 to 180 deg)	機構の折り返し: 角 {}（0〜180°）
+mechanism incidence: angle {a} (between 0 and 90 deg)	機構の入射角: 角 {a}（0〜90° の間）
+a mechanism can't have both fold and incidence	機構部品に fold と incidence は一緒に書けません
+mechanism incidence: needs holds with seat_back (the bottom of the element bore)	機構の入射角: seat_back が真の holds（光学素子の穴の底）が要ります
 mechanism fold: z is not a number	機構の折り返し: z が数ではありません
 negative mechanism fold exit length or outer diameter	機構の折り返しの出る側の長さか外径が負です
 mechanism fold: the exit has no bores	機構の折り返し: 出る側に穴がありません
@@ -1184,6 +1187,8 @@ block {id} is not made a lens or group parameter: {e}	ブロック {id} をレ�
 {tag}: a folding part is placed by seat on the held element (on, at and gap can't be used)	{tag}: 光軸を折る部品は保持する光学素子の座に置きます（on・at・gap は使えません）
 {tag}: a folding part is placed by seat on the held element (after can't be used)	{tag}: 光軸を折る部品は保持する光学素子の座に置きます（after は使えません）
 {tag}: the optical axis folds by {d:.1} deg at {b}, but {name} folds by {} deg	{tag}: 光軸は {b} で {d:.1}° 折れますが、{name} の折る角は {}° です
+{tag}: the light meets {b} at {d:.1} deg, but {name} holds it at {want} deg	{tag}: 光は {b} に {d:.1}° で入りますが、{name} の入射角は {want}° です
+{tag}: the light passes through {b} into the body of {name}, but vignetting by the bores behind {b} is not checked	{tag}: 光は {b} を素通りして {name} の本体に入りますが、{b} の裏の穴によるケラレは確かめていません
 {tag}: not a folding part	{tag}: 光軸を折る部品ではありません
 {tag}: gap can't be used with on, seat or after (the spacer is placed in the gap)	{tag}: gap は on・seat・after と一緒に使えません（間隔環は間隔に置きます）
 {tag}: no air block {id} for gap	{tag}: gap の空気のブロック {id} がありません

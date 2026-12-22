@@ -1087,8 +1087,8 @@ pub(crate) fn place_mechanics(
             specs.push(spec);
             continue;
         }
-        // 光軸を折る部品: 保持する素子に入る光軸と出る光軸に沿う 2 つの部品
-        if spec.fold.is_some() {
+        // 光軸を折る部品: 保持する素子に入る光軸と出る光軸に沿う 2 つの部品（表の出たマウントは 1 つ）
+        if crate::fold_mech::by_light(&spec) {
             let Some(two) = crate::fold_mech::parts(
                 s, &p.blocks, m, &spec, &name, &step_file, &tag, map, warn,
             )?

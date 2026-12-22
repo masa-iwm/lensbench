@@ -1188,7 +1188,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         } else {
             lensbench_project::MechOutline::Round
         },
-        fold: None,
+        ..Default::default()
     };
     let clear = frame
         .bores

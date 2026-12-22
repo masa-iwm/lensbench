@@ -1,12 +1,19 @@
 //! 取った品の STEP を測る・詳しい形（三角形）にする。ネイティブと Web 版の両方で使う
 //! （取る・上げるのは [`crate`]、ネイティブだけ。Web 版は GUI が置き場から取って置き場（vfs）に入れる）。
 use lensbench_catalog::{fill, step};
-use lensbench_project::UserItem;
+use lensbench_project::{MechSpec, UserItem};
 
 /// STEP を catalog-step と同じ読み方で測り、品の簡易外形と比べる（測った寸法、食い違い・測れなかった理由）。
-/// 品の保持径（径を選ばず挟む部品を除く）を光軸の手がかりにする（品を作ったときと同じ読み方。[`step::read_step`]）
+/// 品の保持径（径を選ばず挟む部品を除く）を光軸の手がかりにする（品を作ったときと同じ読み方。
+/// [`step::read_step`]、光軸を折る部品と素子の表が外に出たマウントは [`step::read_step_fold`]）
 pub fn measure(item: &UserItem, text: &[u8]) -> (Option<step::StepSize>, Vec<String>) {
-    match step::read_step(&String::from_utf8_lossy(text), hold_of(item)) {
+    let text = String::from_utf8_lossy(text);
+    let by_light = |m: &MechSpec| m.fold.is_some() || m.incidence.is_some();
+    let read = match hold_of(item) {
+        Some(h) if item.mech().is_some_and(by_light) => step::read_step_fold(&text, h),
+        hold => step::read_step(&text, hold),
+    };
+    match read {
         Ok(s) => {
             let notes = match item.mech() {
                 Some(m) => fill::cad_check(m, &s),

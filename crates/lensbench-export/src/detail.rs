@@ -20,7 +20,7 @@ pub struct Detail {
 /// （lensbench-catalog の `step::fold_shell_poses`）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fold {
-    /// 品の入る口から入る
+    /// 品の入る口から入る（素子の表が外に出たマウント `MechPart::open_front` はいつもこちら。部品の座標が向きを持つ）
     Entering,
     /// 出る口から入る（部品を `reversed` で置いた）
     Reversed,

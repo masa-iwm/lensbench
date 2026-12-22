@@ -94,7 +94,7 @@ pub fn read_step(text: &str, hold: Option<f64>) -> lensbench_core::Result<StepSi
 
 /// 光軸を折る機構部品（45°・直角のマウント）として STEP を測る。`hold` は保持する素子の径 [mm]。素子の穴が斜めで、
 /// それに対して鏡映の 2 本の穴の軸（入る側と出る側）が素子の穴の軸の上で交わる形が無ければ誤り。枠は `fold` を持つ
-/// （[`lensbench_project::FoldSpec`]。入る側の穴は折れる点の手前、出る側の穴は折れる点の先で、それぞれの穴の半径の分を空ける）。
+/// （素子の表が外に出たマウントは `fold` でなく `incidence`。[`lensbench_project::FoldSpec`]: 入る側の穴は折れる点の手前、出る側の穴は折れる点の先で、それぞれの穴の半径の分を空ける）。
 /// 斜めの素子の穴が無ければ、光を分けるキューブ（直交する口の軸が交わり、素子の面が 2 本の軸に 45°、`through`）として測る
 pub fn read_step_fold(text: &str, hold: f64) -> lensbench_core::Result<StepSize> {
     let f = StepFile::parse(text)?;

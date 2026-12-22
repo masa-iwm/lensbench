@@ -75,10 +75,16 @@ fn cyl(
 /// 45° のミラーマウント: 入る口は z の負の側（Ø12、z −15〜−5）、出る口は y の正の側（Ø10、y 5〜15）、素子の穴（Ø25.5）は
 /// 折れる点（原点）から素子の裏へ 8 mm。外形は z 軸の Ø30（z −15〜15）
 fn mount() -> String {
+    mount_with((-8.0, 0.0), 15.0, false)
+}
+
+/// [`mount`] の素子の穴の範囲（素子の表の法線 (0, 1, −1) に沿う）と、y の腕の端 `end` を変えたもの。`swap` は 2 本の腕の
+/// 円柱の順を入れ替える
+fn mount_with(pocket: (f64, f64), end: f64, swap: bool) -> String {
     let mut d = String::from("ISO-10303-21;\nDATA;\n");
     let mut id = 100;
     let s = std::f64::consts::FRAC_1_SQRT_2;
-    let fs = [
+    let mut fs = [
         cyl(
             &mut d,
             &mut id,
@@ -93,20 +99,12 @@ fn mount() -> String {
             &mut id,
             [0.0; 3],
             [0.0, 1.0, 0.0],
-            (5.0, 15.0),
+            (5.0, end),
             5.0,
             true,
         ),
         // 素子の表は (0, 1, −1) の向き。穴は裏の側（−n）へ
-        cyl(
-            &mut d,
-            &mut id,
-            [0.0; 3],
-            [0.0, s, -s],
-            (-8.0, 0.0),
-            12.75,
-            true,
-        ),
+        cyl(&mut d, &mut id, [0.0; 3], [0.0, s, -s], pocket, 12.75, true),
         cyl(
             &mut d,
             &mut id,
@@ -117,6 +115,9 @@ fn mount() -> String {
             false,
         ),
     ];
+    if swap {
+        fs.swap(0, 1);
+    }
     d += &format!(
         "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
         fs.join(",")
@@ -147,6 +148,58 @@ fn folding_mount_is_measured_on_two_axes() {
     assert_eq!(e, [(5.0, 15.0, 10.0)], "{fold:?}");
     // 素子径に合う斜めの穴が無ければ誤り
     assert!(lensbench_catalog::step::read_step_fold(&mount(), 12.7).is_err());
+}
+
+/// 折れる点が座（素子の穴の、口の側の端）から素子の側へ離れた形は、素子の表が外に出たマウント: 腕の穴を光の通る穴にせず、
+/// 素子の法線に沿う寸法（z 0 が素子の穴の口）になる。詳しい形もその座標に置く
+#[test]
+fn exposed_mount_is_measured_along_the_element_normal() {
+    // 素子の穴は折れる点の外 4 mm（口）から腕の側 2 mm（座）まで
+    let text = mount_with((-4.0, 2.0), 15.0, false);
+    let m = lensbench_catalog::step::read_step_fold(&text, 25.4).unwrap();
+    assert!(m.mech && m.note.contains("exposed"), "{m:?}");
+    let f = m.frame.unwrap();
+    assert!(f.fold.is_none(), "{f:?}");
+    assert_eq!(f.incidence, Some(45.0));
+    let h = f.holds.unwrap();
+    assert_eq!((h.diameter, h.seat_z, h.seat_back), (25.5, 6.0, true));
+    assert_eq!(f.bores.len(), 1, "{f:?}");
+    assert_eq!(f.outer_diameter, 30.0);
+    // 穴の口の中心（STEP の (0, −4/√2, 4/√2)）が原点、奥（(0, 1, −1) の向き）が z、x は入射面に直交
+    let file = lensbench_step::StepFile::parse(&text).unwrap();
+    let p = lensbench_catalog::step::fold_shell_poses(&file, 25.4, false).unwrap();
+    let (_, t) = &p[0];
+    let to = |q: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|i| (0..3).map(|j| t[i][j] * q[j]).sum::<f64>() + t[i][3])
+    };
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let o = to([0.0, -4.0 * s, 4.0 * s]);
+    assert!(o.iter().all(|v| v.abs() < 1e-9), "{o:?}");
+    let z = to([0.0, 2.0 * s, -2.0 * s]);
+    assert!((z[2] - 6.0).abs() < 1e-9 && z[1].abs() < 1e-9, "{z:?}");
+    let x = to([1.0, -4.0 * s, 4.0 * s]);
+    assert!((x[0].abs() - 1.0).abs() < 1e-9, "{x:?}");
+}
+
+/// 表が外に出たマウントの基本の向き: 部品の y の正の側（光の進む先）に短い腕、負の側（反射した光の反対側）に長い腕。
+/// STEP の円柱の順にも、2 本の腕の長さが同じときの順にも依らない
+#[test]
+fn exposed_mount_has_its_long_leg_away_from_the_reflected_light() {
+    // y の腕の端と、y の腕が部品の y のどちら側に来るか（z の腕の端は 15。同じ長さなら、順に依らないことだけ見る）
+    for (end, sign) in [(20.0, Some(-1.0)), (15.0, None)] {
+        let ys = [false, true].map(|swap| {
+            let text = mount_with((-4.0, 2.0), end, swap);
+            let f = lensbench_step::StepFile::parse(&text).unwrap();
+            let p = lensbench_catalog::step::fold_shell_poses(&f, 25.4, false).unwrap();
+            // y の腕・z の腕の向きの、部品の y の成分
+            let dy = |q: [f64; 3]| apply(&p[0].1, q)[1] - apply(&p[0].1, [0.0; 3])[1];
+            let (a, b) = (dy([0.0, 1.0, 0.0]), dy([0.0, 0.0, -1.0]));
+            assert!((a + b).abs() < 1e-9 && a.abs() > 0.7, "{a} {b}");
+            a
+        });
+        assert!((ys[0] - ys[1]).abs() < 1e-9, "{ys:?}");
+        assert!(sign.is_none_or(|s: f64| ys[0] * s > 0.0), "{end}: {ys:?}");
+    }
 }
 
 /// 平面の面（外向きの法線 `n`、点 `o` を通る）。縁は持たない（測りは面の置き方と向きだけを見る）

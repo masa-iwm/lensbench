@@ -1018,6 +1018,10 @@
           "minItems": 3,
           "type": "array"
         },
+        "open_front": {
+          "description": "保持する素子の表が外に出たマウント（本体は素子の裏）。素子が z の小さい側へ出るのは正しい置き方なので、\n[`fit_check`] は奥へのはみ出しだけを確かめる",
+          "type": "boolean"
+        },
         "outer_radius": {
           "default": 0.0,
           "description": "外径の半径 [mm]（0 なら穴から決める）",

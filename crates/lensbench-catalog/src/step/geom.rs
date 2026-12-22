@@ -870,6 +870,10 @@ pub(crate) fn fold_shell_poses(
     let (Some((_, d_in, _, _)), Some(spec)) = (m.axes, m.frame) else {
         return Err("the folding part's coordinates can't be found from the STEP".into());
     };
+    // 素子の表が外に出たマウント: 測った座標がそのまま部品の座標（reversed は置き方の側で y を逆にする）
+    if let (Some(_), Some((o, axis, x, z0))) = (spec.incidence, m.axes) {
+        return Ok(poses_at(f, k, add(o, scale(axis, z0)), x, axis));
+    }
     let through = spec.fold.as_ref().is_some_and(|x| x.through);
     // 入る光軸の向きと、出る光軸の向き（素通りの部品の reversed は向こうの口から入り、横の口から出る）
     let (z, out, sp) = match (reversed, through) {

@@ -50,7 +50,7 @@ pub(crate) fn measure_fold(
         let (ce, n, re, pts) = (e.0, e.1, e.2, e.3);
         // 斜めの腕の候補: 内壁の円柱の軸 c1 と、それを素子の穴の軸に直交する面で写した向きの円柱の軸 c2 が交わり、交わる点
         // （折れる点）が素子の穴の中にあるもの。素子の穴の軸に最も近い組（同じなら円柱の順）
-        let mut best: Option<(f64, V3, V3)> = None;
+        let mut best: Option<(f64, V3, V3, f64)> = None;
         for c1 in &cyls {
             let cos = dot(c1.1, n);
             if cos.abs() < 0.05 || cos.abs() > 0.95 {
@@ -68,11 +68,16 @@ pub(crate) fn measure_fold(
                 }
                 let off = dist(foot(fp, ce, n), fp);
                 if off < re && best.is_none_or(|b| off < b.0 - MEET_REL * re) {
-                    best = Some((off, fp, c1.1));
+                    // 2 つの口が折れる点から素子の法線のどちら側にあるか
+                    let ports = c1.3.iter().chain(c2.3).map(|p| dot(sub(*p, fp), n)).sum();
+                    best = Some((off, fp, c1.1, ports));
                 }
             }
         }
-        if let Some((_, fp, a1)) = best {
+        if let Some((_, fp, a1, ports)) = best {
+            if let Some(m) = exposed(&geos, k, round, e, (fp, a1), ports)? {
+                return Ok(Some(m));
+            }
             let c1 = (fp, a1);
             // 素子の表: 素子の穴の面の点が多く無い側（素子は折れる点の奥にある）
             let t: f64 = pts.iter().map(|p| dot(sub(*p, fp), n)).sum::<f64>();
@@ -110,6 +115,124 @@ pub(crate) fn measure_fold(
         }
     }
     measure_split(&geos, &all, &cyls, k, round, hold)
+}
+
+/// 折れる点が座より素子の側にこれより離れていれば、素子の表が外に出たマウントとする [mm]
+const EXPOSED_MM: f64 = 0.5;
+
+/// 素子の表が外に出て、本体と 2 本の腕の穴が素子の裏にあるマウントとして測る（[`lensbench_project::MechSpec::incidence`]）。
+/// 素子の表で光が折れる部品なら折れる点は座の面（素子の穴の、腕の口の側の端）にあるが、この形では素子の厚さのぶん座の
+/// 外にある（折れる点が座から外へ [`EXPOSED_MM`] より離れている）。そうでなければ None。`e` は素子の穴、`fp` は折れる点、`a1` は
+/// 腕の軸、`ports` は口が法線のどちら側にあるか。部品の座標は、素子の穴の口の中心が原点、z が素子の法線の奥の向き、y が短い
+/// 腕に沿って進む光の入射面の中の向き（取り付けに使う長い腕は、反射した光の反対側に来る。STEP の円柱の順に依らない）。
+/// 穴は素子の穴だけ（奥の腕の穴は表で反射する光が通らない）、外径は入射面に直交する幅
+fn exposed(
+    geos: &[Geo],
+    k: f64,
+    round: fn(f64) -> f64,
+    e: &(V3, V3, f64, &[V3]),
+    (fp, a1): (V3, V3),
+    ports: f64,
+) -> Res<Option<(Measure, V3, V3)>> {
+    let (ce, n, re, pts) = (e.0, e.1, e.2, e.3);
+    let z = if ports < 0.0 { scale(n, -1.0) } else { n };
+    let at = |p: V3| dot(sub(p, fp), z);
+    let (mouth, seat) = pts
+        .iter()
+        .map(|p| at(*p))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
+            (a.min(t), b.max(t))
+        });
+    if !(mouth.is_finite() && seat * k > EXPOSED_MM) {
+        return Ok(None);
+    }
+    // 本体: 素子の穴のある立体
+    let body = geos
+        .iter()
+        .find(|g| g.cyls.iter().any(|c| c.r == re && c.pts.as_slice() == pts));
+    let Some(body) = body else {
+        return Ok(None);
+    };
+    let points = || {
+        body.verts
+            .iter()
+            .chain(body.cyls.iter().flat_map(|c| &c.pts))
+    };
+    // 2 本の腕の、折れる点から本体の奥への向きと、その向きの本体の端までの長さ
+    let legs = [a1, sub(a1, scale(z, 2.0 * dot(a1, z)))].map(|a| {
+        let u = if dot(a, z) > 0.0 { a } else { scale(a, -1.0) };
+        let end = points().map(|p| dot(sub(*p, fp), u)).fold(0.0, f64::max);
+        (u, end)
+    });
+    // 光の進む先に短い腕を置く（長い腕は反射した光の反対側）。長さが同じなら向きの座標で決める
+    let [(u1, l1), (u2, l2)] = legs;
+    let first = if (l1 - l2).abs() > MEET_REL * re {
+        l1 < l2
+    } else {
+        u1 > u2
+    };
+    let d_in = if first { u1 } else { u2 };
+    let cos = dot(d_in, z);
+    let Some(y) = unit(sub(d_in, scale(z, cos))) else {
+        return Ok(None);
+    };
+    let x = super::super::cross(y, z);
+    let o = super::super::add(ce, scale(z, mouth - at(ce)));
+    // 本体の、口より奥の広がりと幅
+    let (mut far, mut half) = (0.0f64, 0.0f64);
+    for p in points() {
+        far = far.max(dot(sub(*p, o), z));
+    }
+    for (p, r) in body
+        .verts
+        .iter()
+        .map(|p| (*p, 0.0))
+        .chain(body.circles.iter().map(|c| {
+            let s = dot(c.1, x);
+            (c.0, c.2 * (1.0 - s * s).max(0.0).sqrt())
+        }))
+    {
+        half = half.max(dot(sub(p, o), x).abs() + r);
+    }
+    let depth = round((seat - mouth) * k);
+    let (length, diameter) = (round(far * k), round(2.0 * half * k));
+    let hold = round(2.0 * re * k);
+    let incidence = round(cos.clamp(-1.0, 1.0).acos().to_degrees());
+    let frame = lensbench_project::MechSpec {
+        bores: vec![lensbench_project::BoreSpec {
+            z0: 0.0,
+            z1: depth,
+            diameter: hold,
+        }],
+        length,
+        outer_diameter: diameter,
+        holds: Some(lensbench_project::HoldSpec {
+            diameter: hold,
+            seat_z: depth,
+            seat_back: true,
+            max_diameter: 0.0,
+        }),
+        incidence: Some(incidence),
+        ..Default::default()
+    };
+    let f = super::super::fmt;
+    let m = Measure {
+        thickness: length,
+        diameter: diameter.into(),
+        note: format!(
+            "measured as a mount with the element's face exposed and the body behind it: the element bore {} mm is {} mm deep, for light incident at {} deg (reflected without entering the body)",
+            f(hold),
+            f(depth),
+            f(incidence)
+        ),
+        frame: Some(frame),
+        merged: false,
+        mech: true,
+        retaining_rings: Vec::new(),
+        axes: Some((o, z, x, 0.0)),
+    };
+    let d_out = sub(d_in, scale(z, 2.0 * cos));
+    Ok(Some((m, fp, d_out)))
 }
 
 /// 直線 (c1, a1) と (c2, a2) の最も近い 2 点の中点（平行なら None）

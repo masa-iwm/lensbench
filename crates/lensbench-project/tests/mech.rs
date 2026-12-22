@@ -1209,6 +1209,161 @@ fn light_missing_a_held_mirror_is_clipped() {
     }
 }
 
+/// 素子の表が外に出たマウント（`incidence`）: 本体は素子の裏にあり、有効径の中の光は本体に触れず全部通る。2 枚目の
+/// ミラー（前の反射で座標の向きが変わる）でも、reversed でも同じ
+#[test]
+fn exposed_mount_sits_behind_the_mirror() {
+    use lensbench_core::mech::{axis, to_global};
+    let run = |fold: f64, epd: f64, extra: &str| {
+        let part = |name: &str, id: &str| {
+            format!(
+                r#"{{"name": "{name}", "mech": {{"bores": [{{"z0": 0, "z1": 6, "diameter": 25.5}}], "length": 25.7,
+                "outer_diameter": 29.5, "holds": {{"diameter": 25.5, "seat_z": 6, "seat_back": true}},
+                "incidence": 45}}, "holds": ["{id}"], "seat": true{extra}}}"#
+            )
+        };
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": {epd}}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "mirror", "id": "M1", "fold": [{fold}, 0], "surface": {{"semi": 12.7}}}},
+              {{"type": "air", "t": 80}},
+              {{"type": "mirror", "id": "M2", "fold": [{fold}, 0], "surface": {{"semi": 12.7}}}},
+              {{"type": "air", "t": 80}}],
+            "mechanics": [{}, {}]}}"#,
+            part("A", "M1"),
+            part("B", "M2")
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap()
+    };
+    let (px, py) = pupil(15);
+    let mut ys = Vec::new();
+    for extra in ["", r#", "reversed": true"#] {
+        // 45° のミラーの有効径 25.4 に入る光の幅は 25.4·cos 45° = 17.96
+        let x = run(45.0, 17.9, extra);
+        assert!(x.notes.is_empty(), "{:?}", x.notes);
+        let s = &x.system;
+        assert_eq!(s.mechanics.len(), 2);
+        let v = vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap();
+        assert_eq!(v[0].passed, px.len(), "{v:?}");
+        let fit = lensbench_core::mech::fit_check(s, &s.mechanics).unwrap();
+        assert!(fit.is_empty(), "{fit:?}");
+        // 本体はどちらのミラーでも裏の側: 入る光・出る光の光軸の上の点は、部品の z の負の側
+        let o = |j: usize| s.frames().surf[j].unwrap().o;
+        let m: Vec<usize> = (1..s.image())
+            .filter(|&j| s.surfaces[j].is_mirror())
+            .collect();
+        for (part, j, before, after) in [
+            (0, m[0], [0.0, 0.0, 0.0], o(m[1])),
+            (1, m[1], o(m[0]), o(s.image())),
+        ] {
+            let f = s.mechanics[part].frame(s).unwrap();
+            assert!((0..3).all(|i| (f.0[i] - o(j)[i]).abs() < 1e-9));
+            let (z, back) = (axis(&f), to_global(&f, [0.0, 0.0, 10.0]));
+            let side = |p: [f64; 3]| (0..3).map(|i| (p[i] - o(j)[i]) * z[i]).sum::<f64>();
+            assert!(side(before) < -1.0 && side(after) < -1.0 && side(back) > 9.0);
+        }
+        let f = s.mechanics[0].frame(s).unwrap();
+        let y = to_global(&f, [0.0, 1.0, 0.0]);
+        // 部品の y は光の進む向き（大域の +z）の側、reversed は逆
+        ys.push(y[2] - f.0[2]);
+    }
+    let c = std::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (ys[0] - c).abs() < 1e-9 && (ys[1] + c).abs() < 1e-9,
+        "{ys:?}"
+    );
+    // 系の入射角 30° は品の 45° と違うので注意
+    let x = run(30.0, 5.0, "");
+    assert!(
+        x.notes.iter().any(|n| n.text.contains("at 30.0 deg")),
+        "{:?}",
+        x.notes
+    );
+    // 凹面のミラーは縁を本体の表にそろえ、厚さのある平板は裏を座に当てる
+    let z_of = |block: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 4}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}}, {block}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "A", "mech": {{"bores": [{{"z0": 0, "z1": 6, "diameter": 25.5}}], "length": 25.7,
+              "outer_diameter": 29.5, "holds": {{"diameter": 25.5, "seat_z": 6, "seat_back": true}}, "incidence": 45}},
+              "holds": ["M1"], "seat": true}}]}}"#
+        ))
+        .unwrap();
+        // 平板の BS は反射でも素通りでも本体が同じ所に付く
+        let z = ["T", "R"].map(|path| {
+            let opts = ExpandOpts {
+                path: block.contains("splitter").then_some(path),
+                ..Default::default()
+            };
+            let x = expand(&p, &env(), &opts).unwrap();
+            // 素通りの光路では、本体の裏の穴のケラレを見ていない注意が出る
+            let note = x.notes.iter().any(|n| n.text.contains("passes through M1"));
+            assert_eq!(note, opts.path == Some("T"), "{:?}", x.notes);
+            let s = x.system;
+            let part = &s.mechanics[0];
+            let f = part.frame(&s).unwrap();
+            let z = axis(&f);
+            let v = s.frames().surf[part.holds[0]].unwrap().o;
+            (0..3).map(|i| (v[i] - f.0[i]) * z[i]).sum::<f64>()
+        });
+        assert!((z[0] - z[1]).abs() < 1e-9, "{z:?}");
+        z[0]
+    };
+    let sag = 100.0 - (100.0f64 * 100.0 - 12.7 * 12.7).sqrt();
+    let v = z_of(
+        r#"{"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {"radius": -100, "semi": 12.7}}"#,
+    );
+    assert!((v - sag).abs() < 1e-9, "{v} {sag}");
+    let v = z_of(
+        r#"{"type": "splitter", "id": "M1", "form": "plate", "angle": [45, 0], "thickness": 5, "glass": "N-BK7", "semi": 12.7}"#,
+    );
+    assert!((v - 1.0).abs() < 1e-9, "{v}");
+}
+
+/// `incidence` の寸法の誤り: `fold` と一緒・座が素子の裏でない・角の範囲・座に置かない
+#[test]
+fn exposed_mount_rejects_wrong_sizes() {
+    let seat = r#""holds": {"diameter": 25.5, "seat_z": 6, "seat_back": true}"#;
+    for (size, place) in [
+        (
+            format!(r#"{seat}, "incidence": 0"#),
+            r#""holds": ["M1"], "seat": true"#,
+        ),
+        (
+            format!(r#"{seat}, "incidence": 90"#),
+            r#""holds": ["M1"], "seat": true"#,
+        ),
+        (
+            r#""holds": {"diameter": 25.5, "seat_z": 6}, "incidence": 45"#.to_string(),
+            r#""holds": ["M1"], "seat": true"#,
+        ),
+        (
+            format!(
+                r#"{seat}, "incidence": 45, "fold": {{"z": 10, "angle": 90, "exit": {{"bores": [{{"z0": 0, "z1": 12, "diameter": 12}}]}}}}"#
+            ),
+            r#""holds": ["M1"], "seat": true"#,
+        ),
+        (
+            format!(r#"{seat}, "incidence": 45"#),
+            r#""on": {"block": "M1"}"#,
+        ),
+    ] {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M1", "fold": [45, 0]}}, {{"type": "air", "t": 30}}],
+            "mechanics": [{{"mech": {{"bores": [{{"z0": 0, "z1": 6, "diameter": 25.5}}], {size}}}, {place}}}]}}"#
+        ))
+        .unwrap();
+        assert!(
+            expand(&p, &env(), &ExpandOpts::default()).is_err(),
+            "{size}"
+        );
+    }
+}
+
 /// 光軸を折る部品は保持する素子の座に置く（座の無い置き方・on・after は誤り）
 #[test]
 fn folding_mount_needs_a_seat() {

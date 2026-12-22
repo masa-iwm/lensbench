@@ -8,16 +8,22 @@ use lensbench_core::System;
 
 /// 裏返して置く部品（`reversed`）の寸法。光軸を折る部品は、置くときに口を入れ替える（[`parts`]）のでそのまま
 pub(crate) fn oriented(spec: crate::MechSpec, reversed: bool) -> crate::MechSpec {
-    if reversed && spec.fold.is_none() {
+    if reversed && !by_light(&spec) {
         spec.flipped()
     } else {
         spec
     }
 }
 
+/// 保持する素子に入る光・出る光の向きで置く部品（光軸を折る部品 [`crate::MechSpec::fold`] と、素子の表が外に出たマウント
+/// [`crate::MechSpec::incidence`]）か
+pub(crate) fn by_light(spec: &crate::MechSpec) -> bool {
+    spec.fold.is_some() || spec.incidence.is_some()
+}
+
 /// 光軸を折る部品は前の部品につなげない（`after`）
 pub(crate) fn no_after(spec: &crate::MechSpec, tag: &str) -> lensbench_core::Result<()> {
-    if spec.fold.is_some() {
+    if by_light(spec) {
         return Err(format!(
             "{tag}: a folding part is placed by seat on the held element (after can't be used)"
         )
@@ -27,8 +33,8 @@ pub(crate) fn no_after(spec: &crate::MechSpec, tag: &str) -> lensbench_core::Res
 }
 
 /// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法。詳しい形の STEP `step` は
-/// 入る側の部品が持つ（`step_flip` は裏返しでなく出る口から入る置き方。lensbench-export の `detail::Fold`）。保持するブロックが
-/// 系に無ければ注意を足して None
+/// 入る側の部品が持つ（`step_flip` は裏返しでなく出る口から入る置き方。lensbench-export の `detail::Fold`）。素子の表が
+/// 外に出たマウント（[`crate::MechSpec::incidence`]）は部品 1 つ。保持するブロックが系に無ければ注意を足して None
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn parts(
     s: &System,
@@ -40,7 +46,7 @@ pub(crate) fn parts(
     tag: &str,
     map: &[crate::expand::SurfOrigin],
     warn: &mut Vec<String>,
-) -> lensbench_core::Result<Option<[(MechPart, crate::MechSpec); 2]>> {
+) -> lensbench_core::Result<Option<Vec<(MechPart, crate::MechSpec)>>> {
     // reversed は出る側の口から入る（光の向きの逆に使う）
     let swapped;
     let spec = if m.reversed {
@@ -48,9 +54,6 @@ pub(crate) fn parts(
         &swapped
     } else {
         spec
-    };
-    let (Some(fold), Some(exit)) = (spec.fold.as_ref(), spec.fold_exit()) else {
-        return Err(format!("{tag}: not a folding part").into());
     };
     if !m.seat || m.gap.is_some() || m.at.is_some() || m.on.is_some() {
         return Err(format!(
@@ -65,7 +68,36 @@ pub(crate) fn parts(
         warn.push(format!("{tag}: no block {b}, not placed"));
         return Ok(None);
     };
-    let split = split_of(blocks, b);
+    let bs = split_of(blocks, b);
+    // BS の分ける面（BS の座標の法線と、入る口の頂点からの軸上の長さ）
+    let split = bs.map(|q| q.split_plane());
+    // 保持する素子の面（当たりの確かめで、斜めの素子を壁と比べない）
+    let held: Vec<usize> = (x[0]..=x[1])
+        .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
+        .collect();
+    if let Some(want) = spec.incidence {
+        let axes = light_axes(s, x).map_err(|e| format!("{tag}: {e}"))?;
+        let (surf, off, rot, diff) =
+            place_behind(s, &axes, spec, want, bs, m.reversed, m.offset, m.tilt)
+                .map_err(|e| format!("{tag}: {e}"))?;
+        if passes(axes.1, axes.2) {
+            warn.push(format!(
+                "{tag}: the light passes through {b} into the body of {name}, but vignetting by the bores behind {b} is not checked"
+            ));
+        }
+        if let Some(d) = diff {
+            warn.push(format!(
+                "{tag}: the light meets {b} at {d:.1} deg, but {name} holds it at {want} deg"
+            ));
+        }
+        let mut a = spec.part(name, surf, off, rot);
+        a.holds = held;
+        a.step = step.to_string();
+        return Ok(Some(vec![(a, spec.clone())]));
+    }
+    let (Some(fold), Some(exit)) = (spec.fold.as_ref(), spec.fold_exit()) else {
+        return Err(format!("{tag}: not a folding part").into());
+    };
     let [main, ex] = place(s, x, fold, split, m.reversed, m.offset, m.tilt)
         .map_err(|e| format!("{tag}: {e}"))?;
     if let Some(d) = main.3 {
@@ -75,10 +107,6 @@ pub(crate) fn parts(
         ));
     }
     let exit_name = format!("{name} exit");
-    // 保持する素子の面（当たりの確かめで、斜めの素子を壁と比べない）
-    let held: Vec<usize> = (x[0]..=x[1])
-        .filter(|&j| j < s.surfaces.len() && !s.surfaces[j].is_coord_break())
-        .collect();
     let mut a = spec.part(name, main.0, main.1, main.2);
     let mut e = exit.part(&exit_name, ex.0, ex.1, ex.2);
     a.holds = held.clone();
@@ -87,16 +115,15 @@ pub(crate) fn parts(
     e.fold_with = name.to_string();
     a.step = step.to_string();
     a.step_flip = m.reversed;
-    Ok(Some([(a, spec.clone()), (e, exit)]))
+    Ok(Some(vec![(a, spec.clone()), (e, exit)]))
 }
 
-/// id のブロックが BS なら、分ける面（[`crate::splitter::SplitterSpec::split_plane`]: BS の座標の法線と、入る口の頂点から
-/// の軸上の長さ）。群・BS の枝の中も探す
-fn split_of(blocks: &[crate::Block], id: &str) -> Option<(V3, f64)> {
+/// id のブロックが BS なら、その形。群・BS の枝の中も探す
+fn split_of<'a>(blocks: &'a [crate::Block], id: &str) -> Option<&'a crate::splitter::SplitterSpec> {
     for b in blocks {
         if crate::model::block_id(b) == id {
             return match b {
-                crate::Block::Splitter { spec, .. } => Some(spec.split_plane()),
+                crate::Block::Splitter { spec, .. } => Some(spec),
                 _ => None,
             };
         }
@@ -131,46 +158,13 @@ pub(crate) fn place(
     tilt: [f64; 3],
 ) -> lensbench_core::Result<[Placed; 2]> {
     let fr = s.frames();
-    let real: Vec<usize> = (run[0]..=run[1].min(s.surfaces.len().saturating_sub(1)))
-        .filter(|&j| !s.surfaces[j].is_coord_break())
-        .filter(|&j| fr.surf.get(j).copied().flatten().is_some())
-        .collect();
-    let (Some(&first), Some(&last)) = (real.first(), real.last()) else {
-        return Err("the held element has no surface".into());
-    };
+    let (real, d_in, d_out) = light_axes(s, run)?;
+    let (first, last) = (real[0], real[real.len() - 1]);
     let o = |j: usize| fr.surf[j].map(|f| f.o);
     let p_in = o(first).expect("filtered");
     let p_out = o(last).expect("filtered");
-    // 面 k の後ろの光軸の向き: 厚さの符号 × 面の局所の z（横の偏心の座標ブレークに依らない）。厚さ 0・座標の無い面は None。
-    // 後ろにチルトを持つ面（`after`）は、局所の z が後ろの座標系と違うので次の面の頂点への向き
-    let dir_after = |k: usize| -> Option<V3> {
-        let d = &s.surfaces[k];
-        let f = fr.surf.get(k).copied().flatten()?;
-        if d.t == 0.0 || !d.t.is_finite() {
-            return None;
-        }
-        if !d.is_coord_break() && !matches!(d.after, lensbench_core::surface::After::None) {
-            let q = (k + 1..s.surfaces.len()).find_map(o)?;
-            let v = sub(q, f.o);
-            return (norm(v) > 1e-9).then(|| unit(v));
-        }
-        let z = [f.r[0][2], f.r[1][2], f.r[2][2]];
-        Some(scale(z, d.t.signum()))
-    };
-    // 入る光軸: 前の面の後ろの向き。無ければ物体空間の軸
-    let d_in = (0..first).rev().find_map(dir_after).unwrap_or([
-        fr.obj.r[0][2],
-        fr.obj.r[1][2],
-        fr.obj.r[2][2],
-    ]);
-    // 出る光軸: 保持するブロックの終わり（後ろの座標ブレークを含む）から後ろの向き。傾けた平板の裏面の厚さは後ろの
-    // 座標ブレークまでの長さで、光軸の向きでない
-    let d_out = (run[1].min(s.surfaces.len().saturating_sub(1)).max(last)..s.surfaces.len())
-        .find_map(dir_after)
-        .ok_or("no surface after the held element (the exit axis is not known)")?;
     // 光を分ける部品で光軸が素通りするとき: 出る側の筒は、保持する素子の斜めの面で入る光軸を反射した向き
-    let straight =
-        fold.through && dot(d_in, d_out).clamp(-1.0, 1.0).acos().to_degrees() < ANGLE_TOL;
+    let straight = fold.through && passes(d_in, d_out);
     let (d_out, split) = if straight {
         // 斜めの面（平板・理想の面の BS、手で傾けた面）が無ければ BS の分ける面（キューブの素通りは入る面が BS の座標）
         let (o_s, n) = match (split_face(s, fr, &real, d_in, fold.angle), split) {
@@ -256,6 +250,138 @@ pub(crate) fn place(
     let (off_out, t_out) = local(f_g, rout_g);
     let diff = ((angle - fold.angle).abs() > ANGLE_TOL).then_some(angle);
     Ok([(first, off_in, t_in, diff), (first, off_out, t_out, None)])
+}
+
+/// 光軸が保持する素子を素通りするか（入る光軸と出る光軸が同じ向き）
+fn passes(d_in: V3, d_out: V3) -> bool {
+    dot(d_in, d_out).clamp(-1.0, 1.0).acos().to_degrees() < ANGLE_TOL
+}
+
+/// 面 `run`（保持するブロックの往路の面の範囲）の、座標のある面（座標ブレークを除く、1 つ以上）と、入る光軸・出る光軸の向き
+fn light_axes(s: &System, run: [usize; 2]) -> lensbench_core::Result<(Vec<usize>, V3, V3)> {
+    let fr = s.frames();
+    let real: Vec<usize> = (run[0]..=run[1].min(s.surfaces.len().saturating_sub(1)))
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .filter(|&j| fr.surf.get(j).copied().flatten().is_some())
+        .collect();
+    let (Some(&first), Some(&last)) = (real.first(), real.last()) else {
+        return Err("the held element has no surface".into());
+    };
+    let o = |j: usize| fr.surf[j].map(|f| f.o);
+    // 面 k の後ろの光軸の向き: 厚さの符号 × 面の局所の z（横の偏心の座標ブレークに依らない）。厚さ 0・座標の無い面は None。
+    // 後ろにチルトを持つ面（`after`）は、局所の z が後ろの座標系と違うので次の面の頂点への向き
+    let dir_after = |k: usize| -> Option<V3> {
+        let d = &s.surfaces[k];
+        let f = fr.surf.get(k).copied().flatten()?;
+        if d.t == 0.0 || !d.t.is_finite() {
+            return None;
+        }
+        if !d.is_coord_break() && !matches!(d.after, lensbench_core::surface::After::None) {
+            let q = (k + 1..s.surfaces.len()).find_map(o)?;
+            let v = sub(q, f.o);
+            return (norm(v) > 1e-9).then(|| unit(v));
+        }
+        let z = [f.r[0][2], f.r[1][2], f.r[2][2]];
+        Some(scale(z, d.t.signum()))
+    };
+    // 入る光軸: 前の面の後ろの向き。無ければ物体空間の軸
+    let d_in = (0..first).rev().find_map(dir_after).unwrap_or([
+        fr.obj.r[0][2],
+        fr.obj.r[1][2],
+        fr.obj.r[2][2],
+    ]);
+    // 出る光軸: 保持するブロックの終わり（後ろの座標ブレークを含む）から後ろの向き。傾けた平板の裏面の厚さは後ろの
+    // 座標ブレークまでの長さで、光軸の向きでない
+    let d_out = (run[1].min(s.surfaces.len().saturating_sub(1)).max(last)..s.surfaces.len())
+        .find_map(dir_after)
+        .ok_or("no surface after the held element (the exit axis is not known)")?;
+    Ok((real, d_in, d_out))
+}
+
+/// 素子の表が外に出たマウント（[`crate::MechSpec::incidence`]、入射角 `want`）の、光軸（[`light_axes`]）から決めた
+/// 置き方（保持するブロックの最初の面の局所座標）と、系の入射角が 0.5° より違えばその角 [deg]。部品の z は素子の法線の奥の向き、y は入射面の中で光の進む向き
+/// （`reversed` なら逆。本体の 2 つの脚が入れ替わる）。素子の裏の縁を座（`holds.seat_z`）に当て、厚さの無い素子（面 1 つの
+/// ミラー）は表の縁を本体の表の面（z 0）にそろえる。`offset`・`tilt` は部品の座標
+#[allow(clippy::too_many_arguments)]
+fn place_behind(
+    s: &System,
+    (real, d_in, d_out): &(Vec<usize>, V3, V3),
+    spec: &crate::MechSpec,
+    want: f64,
+    bs: Option<&crate::splitter::SplitterSpec>,
+    reversed: bool,
+    offset: [f64; 3],
+    tilt: [f64; 3],
+) -> lensbench_core::Result<Placed> {
+    let fr = s.frames();
+    let (d_in, d_out) = (*d_in, *d_out);
+    let first = real[0];
+    let sf = fr.surf[first].expect("filtered");
+    // 素子の法線: 反射する光軸の角の二等分、素通りの光路（光を分ける素子）は素子の斜めの面
+    let n = if passes(d_in, d_out) {
+        match (split_face(s, fr, real, d_in, 180.0 - 2.0 * want), bs) {
+            (Ok((_, n)), _) => n,
+            (Err(_), Some(q)) => mv(&sf.r, q.split_plane().0),
+            (Err(e), None) => return Err(e),
+        }
+    } else {
+        unit(sub(d_in, d_out))
+    };
+    let z = if dot(n, d_in) < 0.0 {
+        scale(n, -1.0)
+    } else {
+        n
+    };
+    let angle = dot(z, d_in).clamp(-1.0, 1.0).acos().to_degrees();
+    let lat = sub(d_in, scale(z, dot(d_in, z)));
+    let y = if norm(lat) < 1e-9 {
+        any_perp(z)
+    } else {
+        unit(lat)
+    };
+    let y = if reversed { scale(y, -1.0) } else { y };
+    let r = cols(cross(y, z), y, z);
+    // 面の縁の、頂点から見た部品の z
+    let rim = |j: usize| {
+        let d = &s.surfaces[j];
+        let edge = d.mech_semi.unwrap_or(d.semi);
+        let q = fr.surf[j].expect("filtered");
+        let h = crate::spacer::sag_at(d, edge) * dot([q.r[0][2], q.r[1][2], q.r[2][2]], z);
+        if h.is_finite() {
+            h
+        } else {
+            0.0
+        }
+    };
+    // 素子の裏: 光路の面でいちばん奥の面。平板の BS は、表で反射して裏を通らない光路でも厚さが分かる
+    let depth = |j: usize| dot(sub(fr.surf[j].expect("filtered").o, sf.o), z);
+    let last = real
+        .iter()
+        .copied()
+        .max_by(|a, b| depth(*a).total_cmp(&depth(*b)))
+        .unwrap_or(first);
+    let back = depth(last).max(bs.map_or(0.0, |q| q.thickness));
+    // 素子の表の頂点の、部品での z
+    let vertex = if back.abs() < 1e-9 {
+        -rim(first)
+    } else {
+        spec.holds.map_or(0.0, |h| h.seat_z) - back - rim(last)
+    };
+    let o = add(sf.o, mv(&r, sub(offset, [0.0, 0.0, vertex])));
+    let rg = mm(
+        &r,
+        &mm(
+            &mm(
+                &lensbench_core::math::rot(0, tilt[0]),
+                &lensbench_core::math::rot(1, tilt[1]),
+            ),
+            &lensbench_core::math::rot(2, tilt[2]),
+        ),
+    );
+    let ft = transpose(&sf.r);
+    let t = xyz_angles(&mm(&ft, &rg)).map(|a| if a.abs() < 1e-12 { 0.0 } else { a });
+    let diff = ((angle - want).abs() > ANGLE_TOL).then_some(angle);
+    Ok((first, mv(&ft, sub(o, sf.o)), t, diff))
 }
 
 /// 光を分ける素子の斜めの面（[`place`] の素通り）: 面 `real` のうち、法線と入る光軸 `d_in` の間の角が品の折る角 `angle` の

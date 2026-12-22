@@ -1094,8 +1094,8 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     for p in &s.mechanics {
         let (o, r) = p.frame(s)?;
         let j = p.surface.min(maps.len() - 1);
-        // 光軸を折る部品の step_flip は出る口から入る置き方（裏返しでない）
-        let fold = (!p.fold_with.is_empty()).then_some(if p.step_flip {
+        // 光軸を折る部品の step_flip は出る口から入る置き方（裏返しでない）。素子の表が外に出たマウントも同じ測りで置く
+        let fold = (!p.fold_with.is_empty() || p.open_front).then_some(if p.step_flip {
             crate::detail::Fold::Reversed
         } else {
             crate::detail::Fold::Entering
