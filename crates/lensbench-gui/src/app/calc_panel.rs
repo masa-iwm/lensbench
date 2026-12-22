@@ -370,7 +370,7 @@ impl App {
             self.c.d.lay.areas = crate::layout::Areas::one(Pane { id, kind });
             self.c.d.rerun = Some(false);
         }
-        self.c.d.lay.windows.clear();
+        self.c.d.lay.wins.clear();
         self.apply_dock_translations();
     }
 

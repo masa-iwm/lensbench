@@ -547,11 +547,13 @@ impl Core {
                 lensbench_gui_kit::widgets::wrap_before(ui, need);
                 rerun |= self.pin_ui(ui, id, cfg);
             }
+            self.window_conds(ui, false);
             self.compare_ui(ui, id);
             rerun |= self.run_row(ui, cfg);
             self.args_toggle(ui, cfg);
             rerun |= self.args_reset(ui, cfg);
             rerun |= self.ana_menu(ui, id, cfg, None);
+            self.window_marks(ui, std::iter::once((id, cfg.cmd.as_str())));
         });
         ui.separator();
         if cfg.args_open {

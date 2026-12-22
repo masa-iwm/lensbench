@@ -92,11 +92,7 @@ pub(super) fn cfg_of(card: &Card) -> AnaCfg {
 impl Core {
     /// 解析のパネル（区画、別の窓の順）
     fn analysis_panes(&self) -> Vec<&AnaCfg> {
-        self.d
-            .lay
-            .areas
-            .tabs()
-            .chain(self.d.lay.windows.iter().map(|w| &w.pane))
+        (self.d.lay.panes())
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some(a),
                 _ => None,
@@ -170,9 +166,7 @@ impl Core {
         let Some((_, old)) = old.filter(|o| o.1 != now) else {
             return;
         };
-        let l = &mut self.d.lay;
-        let wins = l.windows.iter_mut().map(|w| &mut w.pane);
-        for p in l.areas.cards.iter_mut().chain(wins) {
+        for p in self.d.lay.panes_mut() {
             let Kind::Analysis(a) = &mut p.kind else {
                 continue;
             };
@@ -217,8 +211,9 @@ impl Core {
         let (mut cards, runs): (Vec<Pane>, Vec<Pane>) = std::mem::take(&mut self.d.lay.areas.cards)
             .into_iter()
             .partition(is_ana);
-        let mut wins = std::mem::take(&mut self.d.lay.windows);
-        for p in cards.iter().chain(wins.iter().map(|w| &w.pane)) {
+        let mut wins = std::mem::take(&mut self.d.lay.wins);
+        let away = wins.iter().flat_map(|w| &w.tabs).map(|t| &t.pane);
+        for p in cards.iter().chain(away) {
             if is_ana(p) {
                 self.d.results.remove(&p.id);
             }
@@ -230,18 +225,22 @@ impl Core {
                 p.kind = Kind::Analysis(c);
             }
         }
-        wins.retain_mut(|w| {
-            if !is_ana(&w.pane) {
-                return true;
-            }
-            match it.next() {
-                Some(c) => {
-                    w.pane.kind = Kind::Analysis(c);
-                    true
+        for w in &mut wins {
+            w.tabs.retain_mut(|t| {
+                if !is_ana(&t.pane) {
+                    return true;
                 }
-                None => false,
-            }
-        });
+                match it.next() {
+                    Some(c) => {
+                        t.pane.kind = Kind::Analysis(c);
+                        true
+                    }
+                    None => false,
+                }
+            });
+            w.shown = w.shown.min(w.tabs.len().saturating_sub(1));
+        }
+        wins.retain(|w| !w.tabs.is_empty());
         for c in it {
             let id = self.new_id();
             cards.push(Pane {
@@ -252,7 +251,7 @@ impl Core {
         // 実行のカードは組に入らない（結果は履歴のもの）ので、後ろに残す
         cards.extend(runs);
         self.d.lay.areas.cards = cards;
-        self.d.lay.windows = wins;
+        self.d.lay.wins = wins;
         self.d.rerun = Some(false);
     }
 

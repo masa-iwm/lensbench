@@ -323,23 +323,16 @@ impl App {
             });
             return;
         }
-        let found = self
-            .c
-            .d
-            .lay
-            .areas
-            .tabs()
-            .chain(self.c.d.lay.windows.iter().map(|w| &w.pane))
-            .find_map(|p| match &p.kind {
-                Kind::Analysis(a) if a.cmd == "nsc" && a.fig.nsc.layout => {
-                    let r = self.c.d.results.get(&p.id)?;
-                    r.value.as_ref()?;
-                    // 前の系の結果の枝は今のレイアウト図とずれるので重ねない
-                    (r.sys_gen == self.c.d.sys_gen).then_some(())?;
-                    Some((p.id, r.gen, a.fig.nsc.clone()))
-                }
-                _ => None,
-            });
+        let found = (self.c.d.lay.panes()).find_map(|p| match &p.kind {
+            Kind::Analysis(a) if a.cmd == "nsc" && a.fig.nsc.layout => {
+                let r = self.c.d.results.get(&p.id)?;
+                r.value.as_ref()?;
+                // 前の系の結果の枝は今のレイアウト図とずれるので重ねない
+                (r.sys_gen == self.c.d.sys_gen).then_some(())?;
+                Some((p.id, r.gen, a.fig.nsc.clone()))
+            }
+            _ => None,
+        });
         crate::nsc_view::set_stray(ctx, found, |id| {
             self.c.d.results.get(&id).and_then(|r| r.value.as_ref())
         });
@@ -377,11 +370,11 @@ impl App {
         };
         let all: Vec<u64> = std::iter::once(&self.c.d)
             .chain(&self.c.others)
-            .flat_map(|d| d.lay.windows.iter().map(|w| w.pane.id))
+            .flat_map(|d| d.lay.away().map(|p| p.id))
             .collect();
         t.retain(&all);
         t.names.retain(|id, _| all.contains(id));
-        let mine: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
+        let mine: Vec<u64> = self.c.d.lay.away().map(|p| p.id).collect();
         let mut now = Vec::new();
         for e in std::mem::take(&mut t.later).into_iter().chain(t.events()) {
             let id = e.id();
@@ -400,7 +393,7 @@ impl App {
         let Some(t) = self.tabs.as_mut() else {
             return;
         };
-        let mine: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
+        let mine: Vec<u64> = self.c.d.lay.away().map(|p| p.id).collect();
         let (now, later) = std::mem::take(&mut t.later)
             .into_iter()
             .partition(|e| mine.contains(&e.id()));
@@ -419,11 +412,12 @@ impl App {
             return;
         };
         // 窓の一覧の写し（回しながら Core の操作を呼ぶ）
-        let wins = self.c.d.lay.windows.clone();
-        for w in &wins {
-            let id = w.pane.id;
+        let wins: Vec<(u64, [f32; 2])> = (self.c.d.lay.wins.iter())
+            .flat_map(|w| w.tabs.iter().map(|t| (t.pane.id, w.place.size)))
+            .collect();
+        for (id, size) in wins {
             // 別の窓は元のタブの写しを持って自分で描く
-            if !t.is_open(id) && !t.blocked.contains(&id) && !t.open(id, w.size) {
+            if !t.is_open(id) && !t.blocked.contains(&id) && !t.open(id, size) {
                 self.c.fail(tr("The browser blocked opening another tab or window (allow pop-ups to move panels to another tab or window). Showing it as a window inside the page"));
             }
         }
@@ -431,8 +425,8 @@ impl App {
             match e {
                 // 窓が始まった: パネルの設定を送り、写しを全部送り直す
                 Ev::Hello(id) => {
-                    if let Some(w) = self.c.d.lay.windows.iter().find(|w| w.pane.id == id) {
-                        if let Ok(v) = serde_json::to_value(&w.pane) {
+                    if let Some(p) = self.c.d.lay.away().find(|p| p.id == id) {
+                        if let Ok(v) = serde_json::to_value(p) {
                             t.send_pane(id, &v);
                         }
                     }
@@ -461,38 +455,31 @@ impl App {
                     let p = serde_json::from_value::<Pane>(v)
                         .ok()
                         .filter(|p| p.id == id);
-                    let w = self.c.d.lay.windows.iter_mut().find(|w| w.pane.id == id);
-                    if let (Some(w), Some(p)) = (w, p) {
-                        w.pane = p;
+                    let mine = (self.c.d.lay.wins.iter_mut())
+                        .flat_map(|w| &mut w.tabs)
+                        .find(|t| t.pane.id == id);
+                    if let (Some(t), Some(p)) = (mine, p) {
+                        t.pane = p;
                     }
                 }
                 Ev::Gone(id) => {
                     self.c.d.popup_doc.copies.busy.remove(&id);
-                    if let Some(k) = self.c.d.lay.windows.iter().position(|w| w.pane.id == id) {
-                        let w = self.c.d.lay.windows.remove(k);
-                        self.win_init.remove(&id);
-                        // 別の窓で計算していた解析は、元のタブで回し直す
-                        if let Kind::Analysis(cfg) = &w.pane.kind {
-                            self.c.run(id, cfg);
-                        }
-                        self.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
+                    // 別の窓で計算していた解析は、元のタブで回し直す
+                    let back = self.c.d.lay.bring_back(id).map(|p| p.kind.clone());
+                    if let Some(Kind::Analysis(cfg)) = back {
+                        self.c.run(id, &cfg);
                     }
                 }
             }
         }
         // 解析のパネルの別の窓に今の系を送る
-        let calc: Vec<u64> = self
-            .c
-            .d
-            .lay
-            .windows
-            .iter()
-            .map(|w| w.pane.id)
+        let calc: Vec<u64> = (self.c.d.lay.away())
+            .map(|p| p.id)
             .filter(|id| t.is_open(*id))
             .collect();
         self.c.send_popup_doc(t, &calc);
         // 文書のパネルの別の窓に、組合せ（と履歴のパネルには元に戻す段）の写しを送る
-        let open: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
+        let open: Vec<u64> = self.c.d.lay.away().map(|p| p.id).collect();
         self.c.d.popup_doc.copies.sync.retain(&open);
         self.c
             .d
@@ -500,8 +487,9 @@ impl App {
             .copies
             .busy
             .retain(|id, _| open.contains(id));
-        for w in &wins {
-            let id = w.pane.id;
+        let panes: Vec<Pane> = self.c.d.lay.away().cloned().collect();
+        for p in &panes {
+            let id = p.id;
             if !t.is_open(id) {
                 continue;
             }
@@ -512,7 +500,7 @@ impl App {
                 t.names.insert(id, n);
             }
             // 長い計算のパネル: 設定と走り（進み具合・結果）
-            if super::tool_copy::is_tool(&w.pane.kind) {
+            if super::tool_copy::is_tool(&p.kind) {
                 let c = &mut self.c;
                 let progress = c.tool_progress_all();
                 if let Some(v) =
@@ -525,7 +513,7 @@ impl App {
                     t.send_copy(id, &json!({ "tool": v }));
                 }
             }
-            if !copy_panel::needs_combo(&w.pane.kind) {
+            if !copy_panel::needs_combo(&p.kind) {
                 continue;
             }
             let c = &mut self.c;
@@ -545,7 +533,7 @@ impl App {
             {
                 t.send_copy(id, &json!({ "view": v }));
             }
-            if w.pane.kind == Kind::History {
+            if p.kind == Kind::History {
                 let h = copy_panel::HistCopy::of(c);
                 if let Some(v) = c.d.popup_doc.copies.sync.hist_for(id, h) {
                     t.send_copy(id, &json!({ "hist": v }));

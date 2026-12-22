@@ -180,7 +180,7 @@ impl App {
                     p.title()
                 ),
                 &format!("window monitor detach {name}"),
-                Msg::ToWindow(p.id),
+                Msg::ToWindow(p.id, None),
             );
         }
         for p in Preset::ALL {
@@ -204,6 +204,13 @@ impl App {
                 label,
                 "area fold collapse open panel",
                 Msg::FoldArea(a, !folded),
+            );
+        }
+        for (k, t) in self.window_list() {
+            push(
+                trf("Go to window: {}", &[&t]),
+                "go focus separate window",
+                Msg::RaiseWindow(k),
             );
         }
         for a in layout::Area::ALL {
@@ -315,7 +322,7 @@ impl App {
                     let r = ui.button("🔍");
                     self.palette.anchor = Some(r.rect);
                     if r.clicked() {
-                        self.palette.show();
+                        self.open_palette(None);
                     }
                     self.file_menu(ctx, ui, cmd);
                     self.edit_menu(ui, cmd);
@@ -437,7 +444,7 @@ impl App {
                         .on_hover_text(tr("Search analyses, panels and commands (Ctrl+K)"));
                     self.palette.anchor = Some(r.rect);
                     if r.clicked() {
-                        self.palette.show();
+                        self.open_palette(None);
                     }
                 } else {
                     self.palette.anchor = None;
@@ -958,6 +965,8 @@ impl App {
             ui.checkbox(&mut self.c.s.show_timing, tr("Show timings")).on_hover_text(tr(
                 "Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result",
             ));
+            ui.separator();
+            self.windows_menu(ui, cmd);
             ui.separator();
             ui.label(RichText::new(tr("Language")).small().color(weak));
             for l in Lang::ALL {

@@ -131,8 +131,8 @@ impl App {
                 });
         }
         self.push_added(added);
-        for id in to_window {
-            self.detach(id);
+        for (id, win) in to_window {
+            self.detach(id, win);
         }
         self.float_out(ctx);
         #[cfg(target_arch = "wasm32")]
@@ -170,8 +170,9 @@ impl App {
 
     /// パレット・頼まれた操作・小窓・確かめ
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
-        // 項目はパレットを開いているときだけ作る
-        if self.palette.open {
+        // 項目はパレットを開いているときだけ作る。別の窓で開いたパレットはその窓が描く
+        self.palette_window_gone();
+        if self.palette.open && self.wins.palette.is_none() {
             let items = self.palette_items();
             if let Some(m) = self.palette.ui(ctx, &items) {
                 self.dispatch(ctx, m);
@@ -199,7 +200,7 @@ impl App {
         // 別の窓で出た確かめはその窓に出す（窓が閉じていれば本体に）
         #[cfg(target_arch = "wasm32")]
         let elsewhere = self.c.ask_from().is_some_and(|id| {
-            self.c.d.lay.windows.iter().any(|w| w.pane.id == id)
+            self.c.d.lay.away().any(|p| p.id == id)
                 && self.tabs.as_ref().is_some_and(|t| t.is_open(id))
         });
         #[cfg(not(target_arch = "wasm32"))]
@@ -226,7 +227,7 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
 }
 
 /// キーの操作（パネルを描く前）
-fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
+pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
     let mut out = Vec::new();
     let keys = [
         (
@@ -280,36 +281,6 @@ fn typing(ctx: &egui::Context) -> bool {
     ctx.text_edit_focused()
 }
 
-/// OS の別の窓の中身を描き、その窓に来たキーの操作と、窓を閉じるか（Ctrl+W）を返す。入力は窓ごとに分かれ、本体の
-/// フレームからは見えないので、キーは窓の中で見る。at は窓に出した区画（パネル 1 枚の窓は None）。本体の中の窓
-/// （Web 版・試験）は本体のキーで足りるので、これを通さない
-pub(super) fn os_window(
-    ui: &mut Ui,
-    at: Option<crate::layout::Area>,
-    body: impl FnOnce(&mut Ui),
-) -> (Vec<Msg>, bool) {
-    let ctx = ui.ctx().clone();
-    // Ctrl+W は Shift を足しても合うので、Ctrl+Shift+W（すべて閉じる）を先に見る
-    let mut out = key_msgs(&ctx);
-    // 本体では文書を閉じるキー。窓では窓だけを閉じる（中身は本体に戻る）
-    let close = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
-    egui::CentralPanel::default().show(ui, body);
-    out.extend(late_input_msg(&ctx));
-    let out = (out.into_iter())
-        .map(|m| match m {
-            // 結果が本体に出る操作
-            Msg::TogglePalette
-            | Msg::ToggleHelp
-            | Msg::CyclePanes(_)
-            | Msg::Doc(super::doc::DocAct::New | super::doc::DocAct::CloseAll) => {
-                Msg::InMain(at, Box::new(m))
-            }
-            m => m,
-        })
-        .collect();
-    (out, close)
-}
-
 /// 本体の窓を前に出す
 pub(super) fn to_front(ctx: &egui::Context) {
     for c in [
@@ -337,7 +308,7 @@ fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
 }
 
 /// パネルを描いた後のキーの操作
-fn late_input_msg(ctx: &egui::Context) -> Option<Msg> {
+pub(super) fn late_input_msg(ctx: &egui::Context) -> Option<Msg> {
     if typing(ctx) {
         return None;
     }

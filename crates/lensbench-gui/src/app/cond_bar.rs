@@ -85,7 +85,7 @@ impl Core {
     }
 
     /// 解析の視野・波長: 📌 と、留めていれば選び、いなければ帯の値を薄く。変えたら true
-    pub(super) fn pin_ui(&self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+    pub(super) fn pin_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let mut changed = self.pin_button(ui, cfg);
         match cfg.pin.as_mut() {
             Some(c) => {
@@ -95,12 +95,104 @@ impl Core {
                     changed = true;
                 }
             }
+            // 別の窓では、帯がその窓に無いのでここで変えられる
+            None if self.in_window => self.conds_chip(ui, id),
             None => {
                 let c = self.ana_conds(cfg);
                 ui.weak(cond_text(c));
             }
         }
         changed
+    }
+}
+
+impl Core {
+    /// 状態・光束と BS の経路の選び（本体の帯と別の窓の札で同じ物）
+    pub(super) fn state_chip(&mut self, ui: &mut Ui, salt: &str) {
+        // 状態・光束（文書の見え方）
+        let p = self.d.doc.truth_ref();
+        if !p.states.is_empty() || !p.beams.is_empty() {
+            let (r, act) = combo::beams::state_combo(ui, salt, p, self.d.doc.gui_view());
+            r.accessible_name(combo::beams::state_label(p));
+            if let Some(a) = act {
+                self.apply_fig(a);
+            }
+        }
+        // BS の経路（文書の値。基本・状態・光束のうち今計算している物の経路）
+        let rows = self.d.doc.view();
+        let paths: Vec<String> = (self.d.overlay.items.iter())
+            .filter(|x| x.0 == "paths")
+            .map(|x| x.1.clone())
+            .collect();
+        if let Some(a) = combo::paths::path_select(ui, self.d.doc.win(&rows), &paths) {
+            self.apply_fig(a);
+        }
+    }
+
+    /// 帯の視野・波長の選び（別の窓の札。変えるのは帯の値で、当てるのは操作の列から）
+    fn conds_chip(&mut self, ui: &mut Ui, id: u64) {
+        let mut c = self.fit(self.d.ses.conds);
+        if self.cond_combos(ui, ("window-conds", id), &mut c) {
+            self.msgs.push(Msg::Conds(c));
+        }
+    }
+
+    /// 別の窓の条件の札: 状態と、fields なら視野・波長（解析の 1 枚の窓は 📌 の横に出す）。本体では何も出さない
+    pub(super) fn window_conds(&mut self, ui: &mut Ui, fields: bool) {
+        if !self.in_window || self.d.sys.summary.is_none() {
+            return;
+        }
+        let p = self.d.doc.truth_ref();
+        if fields || !p.states.is_empty() || !p.beams.is_empty() || self.d.doc.view().has_bs() {
+            ui.separator();
+        }
+        self.state_chip(ui, "window_state");
+        if fields {
+            self.conds_chip(ui, 0);
+        }
+    }
+
+    /// 別の窓の計算中の輪
+    pub(super) fn window_busy(&self, ui: &mut Ui, busy: bool) {
+        if self.in_window && busy {
+            ui.spinner().accessible_name(tr("Computing…"));
+        }
+    }
+
+    /// 別の窓の計算の印: 計算中の輪と、誤りの数（押すと誤りの一覧）。本体では下の行に出るので何も出さない
+    pub(super) fn window_marks<'a>(
+        &self,
+        ui: &mut Ui,
+        cards: impl Iterator<Item = (u64, &'a str)>,
+    ) {
+        if !self.in_window {
+            return;
+        }
+        let mut busy = false;
+        let mut errors = Vec::new();
+        for (id, cmd) in cards {
+            let Some(r) = self.d.results.get(&id) else {
+                continue;
+            };
+            busy |= r.computing();
+            errors.extend(r.error.as_ref().map(|e| (layout::analysis_label(cmd), e)));
+        }
+        self.window_busy(ui, busy);
+        if errors.is_empty() {
+            return;
+        }
+        let red = theme::error(ui.visuals());
+        let b = ui
+            .button(RichText::new(format!("⚠ {}", errors.len())).color(red))
+            .on_hover_text(tr("Analyses that failed (click for the list)"))
+            .accessible_name(tr("Analyses that failed (click for the list)"));
+        egui::Popup::menu(&b).show(|ui| {
+            ui.set_max_width(420.0);
+            for (t, e) in errors {
+                ui.strong(t);
+                ui.add(egui::Label::new(e).wrap());
+            }
+        });
     }
 }
 
@@ -137,25 +229,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.separator();
             ui.weak(tr("Conditions"));
-            // 状態・光束（文書の見え方）
-            let p = self.c.d.doc.truth_ref();
-            if !p.states.is_empty() || !p.beams.is_empty() {
-                let (r, act) =
-                    combo::beams::state_combo(ui, "cond_state", p, self.c.d.doc.gui_view());
-                r.accessible_name(combo::beams::state_label(p));
-                if let Some(a) = act {
-                    self.c.apply_fig(a);
-                }
-            }
-            // BS の経路（文書の値。基本・状態・光束のうち今計算している物の経路）
-            let rows = self.c.d.doc.view();
-            let paths: Vec<String> = (self.c.d.overlay.items.iter())
-                .filter(|x| x.0 == "paths")
-                .map(|x| x.1.clone())
-                .collect();
-            if let Some(a) = combo::paths::path_select(ui, self.c.d.doc.win(&rows), &paths) {
-                self.c.apply_fig(a);
-            }
+            self.c.state_chip(ui, "cond_state");
             let mut c = self.c.fit(self.c.d.ses.conds);
             if self.c.cond_combos(ui, ("cond_bar", 0), &mut c) {
                 self.set_conds(c);

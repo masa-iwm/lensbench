@@ -549,6 +549,8 @@ impl Tabs {
 
     /// keep に無いパネルのタブを閉じる（並びを呼び出して窓のパネルが無くなったときなど）
     pub(crate) fn retain(&mut self, keep: &[u64]) {
+        // 本体に戻したパネルは、次に出すときまたブラウザの窓を試す
+        self.blocked.retain(|id| keep.contains(id));
         self.open.retain(|id, o| {
             let k = keep.contains(id);
             if !k {

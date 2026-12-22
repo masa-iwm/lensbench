@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use egui_dock::{DockState, NodeIndex};
 
 pub(crate) use crate::areas::Areas;
-pub(crate) use lensbench_gui_base::frame::Area;
+pub(crate) use lensbench_gui_base::frame::{Area, WinPlace};
 use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::runs::{RunKind, RunTable};
@@ -376,16 +376,72 @@ impl Pane {
     }
 }
 
-/// 別の OS の窓に出したパネル
+/// 別の窓に出したパネル。1 つの窓にタブで何枚でも持てる
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct OsWin {
+    /// 窓の番号（パネルの id と同じ並びから取る）
+    pub id: u64,
+    pub tabs: Vec<WinTab>,
+    /// 表に出ているタブ
+    pub shown: usize,
+    /// 画面上の位置（論理座標。None は OS に任せる）と大きさ
+    pub place: WinPlace,
+}
+
+/// 別の窓のタブ 1 枚
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct WinTab {
     pub pane: Pane,
-    /// 画面上の位置（論理座標。None は OS に任せる）
-    pub pos: Option<[f32; 2]>,
-    pub size: [f32; 2],
-    /// ドックのどこから出したか（戻すときに同じ所へ）
-    #[serde(default)]
+    /// 本体のどこから出したか（戻すときに同じ所へ）
     pub home: Option<Home>,
+}
+
+impl OsWin {
+    pub(crate) fn has(&self, pane: u64) -> bool {
+        self.tabs.iter().any(|t| t.pane.id == pane)
+    }
+
+    /// 表に出ているパネル（タブが 1 枚も無い窓は残さないので、必ずある）
+    pub(crate) fn front(&self) -> Option<&Pane> {
+        self.tabs
+            .get(self.shown)
+            .or(self.tabs.last())
+            .map(|t| &t.pane)
+    }
+
+    /// 窓の題に出す名前: 表のパネルと、ほかのタブの数
+    pub(crate) fn title(&self) -> String {
+        let name = self.front().map(Pane::title).unwrap_or_default();
+        match self.tabs.len() {
+            0 | 1 => name,
+            n => format!("{name} +{}", n - 1),
+        }
+    }
+
+    /// タブを最後に足して表に出す
+    pub(crate) fn push(&mut self, t: WinTab) {
+        self.tabs.push(t);
+        self.shown = self.tabs.len() - 1;
+    }
+}
+
+impl Kind {
+    /// 別の窓の位置と大きさを覚える鍵（解析のカードは 1 つにまとめる）
+    pub(crate) fn window_key(&self) -> &'static str {
+        match self {
+            Kind::Analysis(_) => "card",
+            Kind::Run(_) => "run",
+            k => k.tool().map_or("panel", |t| t.name),
+        }
+    }
+
+    /// 別の窓に初めて出すときの大きさ
+    pub(crate) fn window_size(&self) -> [f32; 2] {
+        match self.area() {
+            Area::Results => [720.0, 560.0],
+            a => a.window_size(),
+        }
+    }
 }
 
 /// 別の窓に出す前のドックの位置。ドックの番号は並べ替えで変わるので、近くのタブの id で覚える
@@ -400,8 +456,9 @@ pub(crate) enum Home {
         side: u8,
         fraction: f32,
     },
-    /// 結果のボードの何枚目のカードだったか
-    Card { index: usize },
+    /// 結果のボードで前に並んでいたカード。別の窓に出してあるカードも数える（[`Layout::take`]。何枚も出して、
+    /// どの順に戻しても元の並びになるように）
+    Card { after: Vec<u64> },
 }
 
 fn node_at(t: &egui_dock::Tree<Pane>, k: NodeIndex) -> Option<&egui_dock::Node<Pane>> {
@@ -545,15 +602,16 @@ pub(crate) fn redock(dock: &mut DockState<Pane>, pane: Pane, home: Option<&Home>
     dock.push_to_focused_leaf(pane);
 }
 
-/// 文書のパネルの並び: 区画ごとのドックと、別の OS の窓に出したパネル
+/// 文書のパネルの並び: 区画ごとのパネルと、別の窓に出したパネル
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Layout {
     pub areas: Areas,
-    pub windows: Vec<OsWin>,
+    #[serde(default)]
+    pub wins: Vec<OsWin>,
 }
 
 impl Layout {
-    /// パネルの id の最大
+    /// パネルと窓の番号の最大
     pub(crate) fn max_id(&self) -> u64 {
         self.ids().into_iter().max().unwrap_or(0)
     }
@@ -562,26 +620,100 @@ impl Layout {
     /// 見て外す）
     pub(crate) fn tidy(&mut self) {
         self.areas.tidy();
-        self.windows
-            .retain(|w| !matches!(w.pane.kind, Kind::Run(_)));
+        for w in &mut self.wins {
+            let front = w.front().map(|p| p.id);
+            w.tabs.retain(|t| !matches!(t.pane.kind, Kind::Run(_)));
+            // 残ったタブのうち、前に出ていたものを前に
+            let at = w.tabs.iter().position(|t| Some(t.pane.id) == front);
+            w.shown = at.unwrap_or(0);
+        }
+        self.wins.retain(|w| !w.tabs.is_empty());
     }
 
-    /// パネルの id の一覧
+    /// パネルと窓の番号の一覧
     pub(crate) fn ids(&self) -> Vec<u64> {
-        self.areas
-            .tabs()
-            .map(|p| p.id)
-            .chain(self.windows.iter().map(|w| w.pane.id))
+        (self.areas.tabs().map(|p| p.id))
+            .chain(self.away().map(|p| p.id))
+            .chain(self.wins.iter().map(|w| w.id))
             .collect()
     }
 
-    /// パネルの id を `by` だけずらす（ほかの文書のパネルと id が重ならないように）
+    /// パネルと窓の番号を `by` だけずらす（ほかの文書のものと重ならないように）
     pub(crate) fn shift_ids(&mut self, by: u64) {
-        for p in self.areas.tabs_mut() {
+        for p in self.panes_mut() {
             p.id += by;
         }
-        for w in &mut self.windows {
-            w.pane.id += by;
+        for w in &mut self.wins {
+            w.id += by;
+            for h in w.tabs.iter_mut().filter_map(|t| t.home.as_mut()) {
+                match h {
+                    Home::With { tab, .. } | Home::Beside { tab, .. } => *tab += by,
+                    Home::Card { after } => after.iter_mut().for_each(|i| *i += by),
+                }
+            }
+        }
+    }
+
+    /// 別の窓に出しているパネル
+    pub(crate) fn away(&self) -> impl Iterator<Item = &Pane> {
+        self.wins.iter().flat_map(|w| &w.tabs).map(|t| &t.pane)
+    }
+
+    /// 全部のパネル（区画、別の窓の順）
+    pub(crate) fn panes(&self) -> impl Iterator<Item = &Pane> {
+        self.areas.tabs().chain(self.away())
+    }
+
+    pub(crate) fn panes_mut(&mut self) -> impl Iterator<Item = &mut Pane> {
+        let away = self.wins.iter_mut().flat_map(|w| &mut w.tabs);
+        self.areas.tabs_mut().chain(away.map(|t| &mut t.pane))
+    }
+
+    /// 別の窓のパネルを本体の元の所に戻す（空いた窓は閉じる）。戻したパネルを返す
+    pub(crate) fn bring_back(&mut self, pane: u64) -> Option<&Pane> {
+        let k = self.wins.iter().position(|w| w.has(pane))?;
+        let w = &mut self.wins[k];
+        let i = w.tabs.iter().position(|t| t.pane.id == pane)?;
+        let t = w.tabs.remove(i);
+        if i < w.shown || w.shown == w.tabs.len() {
+            w.shown = w.shown.saturating_sub(1);
+        }
+        if w.tabs.is_empty() {
+            self.wins.remove(k);
+        }
+        self.areas.put_back(t.pane, t.home.as_ref());
+        self.areas.tabs().find(|p| p.id == pane)
+    }
+
+    /// 別の窓に出すパネルを取り出す。戻す先（[`Areas::put_back`]）も返す
+    pub(crate) fn take(&mut self, id: u64) -> Option<(Pane, Option<Home>)> {
+        let (pane, mut home) = self.areas.take(id)?;
+        if let Some(Home::Card { after }) = home.as_mut() {
+            // もう出してあるカードのうち、このカードを「前」に数えていないものは、このカードより前にあった
+            for t in self.wins.iter().flat_map(|w| &w.tabs) {
+                if matches!(&t.home, Some(Home::Card { after: a }) if !a.contains(&id)) {
+                    after.push(t.pane.id);
+                }
+            }
+        }
+        Some((pane, home))
+    }
+
+    /// 窓を全部閉じて、パネルを本体に戻す（Web 版の起動。ブラウザの窓は押さないと開けない）
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn close_windows(&mut self) {
+        while let Some(id) = self.wins.last().map(|w| w.id) {
+            self.close_window(id);
+        }
+    }
+
+    /// 窓を閉じて、中のパネルを全部本体に戻す（出したのと逆の順。元の所は隣のタブで覚えている）
+    pub(crate) fn close_window(&mut self, win: u64) {
+        let Some(k) = self.wins.iter().position(|w| w.id == win) else {
+            return;
+        };
+        for t in self.wins.remove(k).tabs.into_iter().rev() {
+            self.areas.put_back(t.pane, t.home.as_ref());
         }
     }
 }
@@ -630,7 +762,7 @@ impl Preset {
         if let Some(id) = areas.single_of(&Kind::LensData) {
             areas.focus(id);
         }
-        let mut windows = Vec::new();
+        let mut wins = Vec::new();
         match self {
             Preset::Analysis => {
                 areas.cards = ["spot", "mtf", "wavefront"].map(|c| pane(ana(c))).into();
@@ -639,17 +771,25 @@ impl Preset {
                 areas.cards = ["spot", "mtf"].map(|c| pane(ana(c))).into();
             }
             Preset::TwoScreens => {
-                for (c, h) in [("spot", 560.0), ("mtf", 480.0)] {
-                    windows.push(OsWin {
-                        pane: pane(ana(c)),
-                        pos: None,
-                        size: [720.0, h],
-                        home: None,
+                let cards = ["spot", "mtf"].map(|c| pane(ana(c)));
+                for p in cards {
+                    id += 1;
+                    wins.push(OsWin {
+                        id,
+                        shown: 0,
+                        place: WinPlace {
+                            pos: None,
+                            size: p.kind.window_size(),
+                        },
+                        tabs: vec![WinTab {
+                            pane: p,
+                            home: None,
+                        }],
                     });
                 }
             }
         }
-        Layout { areas, windows }
+        Layout { areas, wins }
     }
 }
 
@@ -668,6 +808,40 @@ mod tests {
     }
 
     use super::*;
+
+    /// 保存した並びの別の窓からは実行のカードだけを外す。前に出ていたタブは前のまま、空いた窓は無くなる
+    #[test]
+    fn tidy_drops_run_cards_from_windows() {
+        let run = |id| Pane {
+            id,
+            kind: Kind::Run(RunKind::Swap),
+        };
+        let win = |id, panes: Vec<Pane>, shown| OsWin {
+            id,
+            tabs: panes
+                .into_iter()
+                .map(|pane| WinTab { pane, home: None })
+                .collect(),
+            shown,
+            place: WinPlace {
+                pos: None,
+                size: [400.0, 300.0],
+            },
+        };
+        let mut l = Layout {
+            wins: vec![
+                win(10, vec![run(1), probe(2), probe(3)], 2),
+                win(11, vec![probe(4), run(5)], 1),
+                win(12, vec![run(6)], 0),
+            ],
+            areas: Areas::default(),
+        };
+        l.tidy();
+        let left: Vec<(u64, Option<u64>)> = (l.wins.iter())
+            .map(|w| (w.id, w.front().map(|p| p.id)))
+            .collect();
+        assert_eq!(left, [(10, Some(3)), (11, Some(4))]);
+    }
 
     /// 別の窓から戻したパネルは、出す前と同じ所（並びの何番目・分けた側と割合）に戻る
     #[test]
@@ -725,7 +899,7 @@ mod tests {
             let s = ron::to_string(&l).unwrap();
             let back: Layout = ron::from_str(&s).unwrap();
             assert_eq!(back.ids(), l.ids());
-            assert_eq!(back.windows.len(), l.windows.len());
+            assert_eq!(back.wins.len(), l.wins.len());
         }
     }
 }

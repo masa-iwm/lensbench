@@ -185,7 +185,7 @@ impl App {
             Step::Glasses => self.tour_glasses(ctx),
             Step::Window => self.tour_window(),
             Step::Palette => {
-                self.palette.show();
+                self.open_palette(None);
                 self.palette.query = "spot".into();
             }
             Step::English => {
@@ -573,7 +573,7 @@ impl App {
         let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
         // MTF を別の窓に出す（本体の画面では MTF が消え、スポットが表に出る）
         if let Some(id) = self.pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == "mtf")) {
-            self.detach(id);
+            self.detach(id, None);
         }
         if let Some(id) = self.pane_of(spot) {
             self.focus(id);

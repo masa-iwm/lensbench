@@ -84,6 +84,7 @@ mod tree_ui;
 #[cfg(test)]
 mod ui_tests;
 mod var_sys;
+mod windows;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -101,7 +102,7 @@ use crate::catalog::{self, Browser};
 use crate::catsave::CatSave;
 use crate::combo_doc::Snap;
 use crate::json_view::{self, fmt_num};
-use crate::layout::{self, AnaCfg, Conds, Kind, Layout, OsWin, Pane, Preset, View};
+use crate::layout::{self, AnaCfg, Conds, Kind, Layout, Pane, Preset, View};
 use crate::missing_glass::{missing_glass_of, model_glass_zmx};
 use crate::plots::{self, SysInfo};
 use crate::run_data::RunAct;
@@ -341,6 +342,8 @@ struct Core {
     print_shot: Option<(u64, String, crate::print::PrintDoc)>,
     /// 名前を付けて残す物（カードの組・控え）と、打っている名前の窓
     name_dlg: Option<board_sets::NameDlg>,
+    /// 別の窓の中を描いている（条件の札と計算の印を出す）
+    in_window: bool,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
@@ -381,11 +384,8 @@ struct Core {
 pub(crate) struct App {
     c: Core,
     palette: Palette,
-    /// 別の窓を開いたときの大きさ・位置（毎フレーム同じ値を渡す。今の値を渡し直すと、DPI の違うモニターへ
-    /// 移したときに大きさの変換が往復して窓が暴れる）
-    win_init: HashMap<u64, ([f32; 2], Option<[f32; 2]>)>,
-    /// 前に出す別の窓（出しているパネルを選んだ）
-    raise_win: Option<u64>,
+    /// 別の窓の画面の様子
+    wins: windows::Wins,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
     /// 区画の枠の画面の様子（最後に触った区画・帯の印）
@@ -1280,7 +1280,8 @@ fn dir_list(ui: &mut Ui, title: &str, dirs: &mut Vec<String>, missing: &[String]
 /// egui_dock にパネルの中身を描かせる
 struct Viewer<'a> {
     c: &'a mut Core,
-    to_window: Vec<u64>,
+    /// 別の窓に出すパネルと、足す先の窓（None は新しい窓）
+    to_window: Vec<(u64, Option<u64>)>,
     /// 足すパネルと足す所（表の区画のドックの葉。None は種類の区画）
     added: Vec<(Option<egui_dock::NodePath>, Kind)>,
     /// このフレームでタブを引きずり始めたパネル
@@ -1315,8 +1316,11 @@ impl TabViewer for Viewer<'_> {
     fn context_menu(&mut self, ui: &mut Ui, tab: &mut Pane, _: egui_dock::NodePath) {
         let label = menus::detach_label(cfg!(target_arch = "wasm32"));
         if ui.button(label).clicked() {
-            self.to_window.push(tab.id);
+            self.to_window.push((tab.id, None));
             ui.close();
+        }
+        if let Some(w) = windows::join_menu(ui, &self.c.window_names()) {
+            self.to_window.push((tab.id, Some(w)));
         }
     }
 
@@ -1385,8 +1389,7 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             served: None,
             palette: Palette::default(),
-            win_init: HashMap::new(),
-            raise_win: None,
+            wins: Default::default(),
             dragging_tab: None,
             areas_ui: Default::default(),
             tour: None,
@@ -1427,9 +1430,7 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         if args.tour.is_none() {
             app.tabs = Some(crate::web_tabs::Tabs::new(&cc.egui_ctx));
-            for w in std::mem::take(&mut app.c.d.lay.windows) {
-                app.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
-            }
+            app.c.d.lay.close_windows();
         }
         // ほかのタブの文書を開き直す（作業の保存。組合せから系を作る）
         let others = std::mem::take(&mut app.c.d.ses.others);
@@ -1438,9 +1439,7 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         if args.tour.is_none() {
             for d in &mut app.c.others {
-                for w in std::mem::take(&mut d.lay.windows) {
-                    d.lay.areas.put_back(w.pane, w.home.as_ref());
-                }
+                d.lay.close_windows();
             }
         }
         // 通し確認で系のファイルを渡さなければ、exe に埋めた例の系（ズームの例）を開く（配る版の確認）
@@ -1496,27 +1495,16 @@ impl App {
         self.c.next_id = self.c.next_id.max(l.max_id());
         l.tidy();
         self.c.d.lay.areas = l.areas;
-        self.c.d.lay.windows = l.windows;
+        self.c.d.lay.wins = l.wins;
         self.apply_dock_translations();
         self.c.d.rerun = Some(false);
     }
 
     /// 解析のパネル（id と設定）
     fn analyses(&self) -> Vec<(u64, AnaCfg)> {
-        self.c
-            .d
-            .lay
-            .areas
-            .tabs()
-            .chain(
-                self.c
-                    .d
-                    .lay
-                    .windows
-                    .iter()
-                    .map(|w| &w.pane)
-                    .filter(|p| !self.calc_window(p.id)),
-            )
+        let lay = &self.c.d.lay;
+        (lay.areas.tabs())
+            .chain(lay.away().filter(|p| !self.calc_window(p.id)))
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some((p.id, a.clone())),
                 _ => None,
@@ -1541,6 +1529,9 @@ impl App {
 
     /// パネルを区画の中で表に出して選ぶ（区画がたたんであれば開かずに帯に印）
     fn focus(&mut self, id: u64) {
+        if self.raise_pane(id) {
+            return;
+        }
         if let Some(a) = self.c.d.lay.areas.focus(id) {
             if a == layout::Area::Results {
                 self.c.d.p.board_ui.show(id);
@@ -1571,188 +1562,6 @@ impl App {
             (cur + 1) % ids.len()
         };
         self.focus(ids[k]);
-    }
-
-    /// タブを本体の窓の外まで引きずって離したら、別の窓に出す（離した所に）
-    fn drag_out(&mut self, ctx: &egui::Context, started: Option<u64>) {
-        let (pos, screen, inner, down) = ctx.input(|i| {
-            (
-                i.pointer.latest_pos(),
-                i.content_rect(),
-                i.viewport().inner_rect,
-                i.pointer.any_down(),
-            )
-        });
-        if let Some(id) = started {
-            if self.dragging_tab.map(|t| t.0) != Some(id) {
-                self.dragging_tab = pos.map(|p| (id, p));
-            }
-        }
-        if down {
-            if let (Some(t), Some(p)) = (self.dragging_tab.as_mut(), pos) {
-                t.1 = p;
-                if !screen.shrink(4.0).contains(p) {
-                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                }
-            }
-            return;
-        }
-        // 引きずり終えた: 最後の位置が本体の外なら
-        let Some((id, p)) = self.dragging_tab.take() else {
-            return;
-        };
-        // 外へ出たときの位置が届かない環境もあるので、縁まで来ていれば外とみなす
-        if screen.shrink(4.0).contains(p) {
-            return;
-        }
-        let base = inner.map(|o| o.min).unwrap_or(egui::Pos2::ZERO);
-        self.detach_at(id, Some([base.x + p.x - 40.0, base.y + p.y - 12.0]));
-    }
-
-    fn detach(&mut self, id: u64) {
-        self.detach_at(id, None);
-    }
-
-    fn detach_at(&mut self, id: u64, pos: Option<[f32; 2]>) {
-        if let Some((pane, home)) = self.c.d.lay.areas.take(id) {
-            self.c.d.lay.windows.push(OsWin {
-                pane,
-                pos,
-                size: [720.0, 520.0],
-                home,
-            });
-        }
-    }
-
-    /// 本体の窓の外へ引きずって離したフロートのパネルを、その場所の別の OS の窓にする
-    fn float_out(&mut self, ctx: &egui::Context) {
-        let screen = ctx.content_rect();
-        let outer = ctx.input(|i| i.viewport().inner_rect);
-        let dragging = ctx.input(|i| i.pointer.any_down());
-        // 別の窓に出した表の区画のフロートは、その窓の座標なので見ない
-        if self.c.s.frame.is_away(layout::Area::Table) {
-            return;
-        }
-        let dock = &mut self.c.d.lay.areas.table;
-        let mut out = Vec::new();
-        for k in 1..dock.surfaces_count() {
-            let si = egui_dock::SurfaceIndex(k);
-            let Some(ws) = dock.get_window_state(si) else {
-                continue;
-            };
-            let r = ws.rect();
-            if dragging || ws.dragged() || !r.is_finite() || screen.contains(r.center()) {
-                continue;
-            }
-            out.push((si, r));
-        }
-        for (si, r) in out.into_iter().rev() {
-            let Some(surface) = dock.remove_surface(si) else {
-                continue;
-            };
-            let egui_dock::Surface::Window(tree, _) = surface else {
-                continue;
-            };
-            // 本体の窓の中の座標を画面の座標に
-            let base = outer.map(|o| o.min).unwrap_or(egui::Pos2::ZERO);
-            for (i, p) in tree.tabs().cloned().enumerate() {
-                let off = 24.0 * i as f32;
-                self.c.d.lay.windows.push(OsWin {
-                    pane: p,
-                    pos: Some([base.x + r.min.x + off, base.y + r.min.y + off]),
-                    size: [r.width().max(360.0), r.height().max(280.0)],
-                    home: None,
-                });
-            }
-        }
-    }
-
-    /// 別の OS の窓に出したパネル。閉じると本体に戻す
-    pub(super) fn os_windows(&mut self, ctx: &egui::Context) {
-        let mut wins = std::mem::take(&mut self.c.d.lay.windows);
-        let mut back = Vec::new();
-        // 文書が 2 つ以上なら、窓の題に出した文書の名前
-        let doc = (self.c.doc_count() > 1)
-            .then(|| self.c.doc_label(self.c.d.id).map(|l| l.0))
-            .flatten();
-        for (k, w) in wins.iter_mut().enumerate() {
-            // Web 版: 別のタブに出したパネルは描かない
-            #[cfg(target_arch = "wasm32")]
-            if self.tabs.as_ref().is_some_and(|t| t.is_open(w.pane.id)) {
-                continue;
-            }
-            let vid = egui::ViewportId::from_hash_of(("lensbench-pane", w.pane.id));
-            let (isize, ipos) = *self.win_init.entry(w.pane.id).or_insert((w.size, w.pos));
-            let mut b = egui::ViewportBuilder::default()
-                .with_title(match &doc {
-                    Some(d) => format!("lensbench — {} — {d}", w.pane.title()),
-                    None => format!("lensbench — {}", w.pane.title()),
-                })
-                .with_icon(icon())
-                .with_inner_size(isize);
-            if let Some(p) = ipos {
-                b = b.with_position(p);
-            }
-            if self.raise_win == Some(w.pane.id) {
-                self.raise_win = None;
-                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
-            }
-            let c = &mut self.c;
-            let mut ret = false;
-            let title = match &doc {
-                Some(d) => format!("{} — {d}", w.pane.title()),
-                None => w.pane.title(),
-            };
-            let (pane, pos, wsize) = (&mut w.pane, &mut w.pos, &mut w.size);
-            if ctx.embed_viewports() {
-                let id = egui::Id::unique(("pane-window", pane.id));
-                ret = !frame_ui::inner_window(ctx, id, title, isize, |ui| c.pane_ui(ui, pane));
-            } else {
-                ctx.show_viewport_immediate(vid, b, |ui, _| {
-                    let ctx = &ui.ctx().clone();
-                    let (keys, shut) = frame::os_window(ui, None, |ui| c.pane_ui(ui, pane));
-                    c.msgs.extend(keys);
-                    let (close, rect) =
-                        ctx.input(|i| (i.viewport().close_requested(), i.viewport().outer_rect));
-                    ret |= close || shut;
-                    if let Some(r) = rect {
-                        *pos = Some([r.min.x, r.min.y]);
-                    }
-                    if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
-                        *wsize = [r.width(), r.height()];
-                    }
-                });
-            }
-            if ret {
-                back.push(k);
-            }
-        }
-        for k in back.into_iter().rev() {
-            let w = wins.remove(k);
-            #[cfg(target_arch = "wasm32")]
-            if let Some(t) = &mut self.tabs {
-                t.blocked.remove(&w.pane.id);
-            }
-            self.win_init.remove(&w.pane.id);
-            self.c.d.lay.areas.put_back(w.pane, w.home.as_ref());
-        }
-        // 窓を出している間に足された窓（パネルの右クリックなど）
-        wins.append(&mut self.c.d.lay.windows);
-        self.c.d.lay.windows = wins;
-        board_ui::card_edit_out(&mut self.c.d.p.board_ui, &mut self.c.d.lay.areas);
-    }
-
-    /// 1 枚だけのパネル k を別の窓に出していれば、その窓を前に出す（本体に 2 枚目を足さない）。Web 版で別のタブに
-    /// 出したパネルは元のタブの選びに付いてこないので、数えない
-    fn raise_single(&mut self, k: &Kind) -> bool {
-        let id = (self.c.d.lay.windows.iter())
-            .map(|w| &w.pane)
-            .find(|p| k.single() && k.same(&p.kind) && !self.calc_window(p.id))
-            .map(|p| p.id);
-        if id.is_some() {
-            self.raise_win = id;
-        }
-        id.is_some()
     }
 
     fn pane_of(&self, f: impl Fn(&Kind) -> bool) -> Option<u64> {
@@ -1833,7 +1642,8 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.wins.look(ui.ctx(), frame);
         let (ctx, t0) = (&ui.ctx().clone(), web_time::Instant::now());
         #[cfg(target_arch = "wasm32")]
         if self.calc.is_some() {
@@ -2135,6 +1945,7 @@ impl Core {
             shot: None,
             print_shot: None,
             name_dlg: None,
+            in_window: false,
             fig_rects: HashMap::new(),
             status_log_open: false,
             close_ok: false,

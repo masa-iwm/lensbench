@@ -42,6 +42,14 @@ pub(super) struct AnaRes {
     pub(super) coarse: super::timing::Coarse,
 }
 
+impl AnaRes {
+    /// 計算中と見せるほど返事を待っているか
+    pub(super) fn computing(&self) -> bool {
+        self.since
+            .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
+    }
+}
+
 impl Core {
     /// 解析を頼んだ（返事が来るまで「計算中」）
     pub(super) fn ana_sent(&mut self, id: u64, coarse: bool) {
@@ -80,12 +88,8 @@ impl Core {
 
     /// 解析の結果。前の結果を見せている間に計算し直しているなら、薄くしてスピナーを重ねる
     pub(super) fn result_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
-        let busy = self.d.results.get(&id).is_some_and(|r| {
-            r.value.is_some()
-                && r.cmd == cfg.cmd
-                && r.since
-                    .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
-        });
+        let busy = (self.d.results.get(&id))
+            .is_some_and(|r| r.value.is_some() && r.cmd == cfg.cmd && r.computing());
         // 部品表は、表の上に利用者の欄（価格・メモ）を入れる所
         if cfg.cmd == "bom" && self.compare_doc().is_none() {
             self.bom_edit_ui(ui, id);

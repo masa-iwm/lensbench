@@ -2739,6 +2739,12 @@ Area to a separate window: {}	エリアを別のウィンドウに出す: {}
 In a separate window	別のウィンドウ
 Open {} in a separate window	{} を別のウィンドウに出す
 Open in a separate window	別のウィンドウに出す
+Separate windows	別のウィンドウ
+Go to window: {}	ウィンドウに移る: {}
+Add to window: {}	ウィンドウのタブに足す: {}
+Move {} back to the main window	{} をメインウィンドウに戻す
+Move all back to the main window	全部メインウィンドウに戻す
+Analyses that failed (click for the list)	エラーになった解析（クリックで一覧）
 All tables	表の全部
 Split the tables in two	表を 2 つに分ける
 Put the tables back in one row of tabs	表を 1 つのタブの並びに戻す

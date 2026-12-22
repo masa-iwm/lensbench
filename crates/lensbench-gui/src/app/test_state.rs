@@ -95,7 +95,7 @@ impl App {
             Some(id) => id,
             None => self.add_pane(k.clone()),
         };
-        self.detach(id);
+        self.detach(id, None);
         true
     }
 
@@ -123,7 +123,7 @@ impl App {
             .find(|p| matches!(p.kind, Kind::Analysis(_)))
             .map(|p| p.id);
         if let Some(id) = id {
-            self.detach(id);
+            self.detach(id, None);
         }
         id.is_some()
     }

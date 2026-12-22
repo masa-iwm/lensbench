@@ -154,7 +154,10 @@ impl Areas {
                 let home = home_of(&self.table, path);
                 self.table.remove_tab(path).map(|p| (p, home))
             }
-            At::Card(index) => Some((self.cards.remove(index), Some(Home::Card { index }))),
+            At::Card(k) => {
+                let after = self.cards[..k].iter().map(|p| p.id).collect();
+                Some((self.cards.remove(k), Some(Home::Card { after })))
+            }
         }
     }
 
@@ -164,7 +167,9 @@ impl Areas {
             Area::Table => redock(&mut self.table, pane, home),
             Area::Results => {
                 let at = match home {
-                    Some(Home::Card { index }) => (*index).min(self.cards.len()),
+                    Some(Home::Card { after }) => (self.cards.iter())
+                        .rposition(|p| after.contains(&p.id))
+                        .map_or(0, |k| k + 1),
                     _ => self.cards.len(),
                 };
                 self.cards.insert(at, pane);

@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::layout::Areas;
-use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRIP};
+use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, STRIP};
 
 /// 区画の見出しの高さ（表の区画のタブの行も同じ）
 pub(super) const HEAD: f32 = 24.0;
@@ -31,7 +31,7 @@ pub(super) fn fold_icon(a: Area) -> &'static str {
 }
 
 /// パネルの中身のまわりの余白
-const PANE_MARGIN: egui::Margin = egui::Margin::same(10);
+pub(super) const PANE_MARGIN: egui::Margin = egui::Margin::same(10);
 
 /// 枠の画面の様子（保存しない）
 #[derive(Default)]
@@ -50,14 +50,10 @@ pub(super) struct AreasUi {
     sel_rev: u64,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
-    /// 別の窓を作ったときの位置と大きさ（窓を作り直さないよう、出している間は変えない）
-    win_init: std::collections::BTreeMap<Area, WinPlace>,
-    /// 前に出す別の窓（パネルを足した・選んだ）
-    raise: Option<Area>,
 }
 
 /// 区画の見出しの文字
-fn area_title(a: Area) -> &'static str {
+pub(super) fn area_title(a: Area) -> &'static str {
     tr(a.name())
 }
 
@@ -75,6 +71,8 @@ impl App {
     pub(super) fn show_areas(&mut self, ui: &mut Ui) -> (Option<u64>, ViewerOut) {
         self.card_edit_in();
         let ctx = ui.ctx().clone();
+        let items = self.window_palette(|k| matches!(k, windows::WinKey::Area(_)));
+        let doc = self.window_doc();
         let mut areas = std::mem::take(&mut self.c.d.lay.areas);
         let mut frame = self.c.s.frame.clone();
         let mut st = std::mem::take(&mut self.areas_ui);
@@ -91,7 +89,14 @@ impl App {
             frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
             // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
             let dragging = viewer.dragging.take();
-            away_windows(&ctx, &mut areas, &mut frame, &mut st, &mut viewer);
+            let mut pal = (&mut self.palette, &items[..]);
+            let wins = &mut self.wins;
+            windows::area_windows(
+                &ctx,
+                (&mut areas, &mut frame, &mut st),
+                (wins, &mut pal, &doc),
+                &mut viewer,
+            );
             viewer.dragging = dragging;
             None
         };
@@ -153,7 +158,7 @@ impl App {
             self.c.s.frame.detach(a);
         } else {
             self.c.s.frame.attach(a);
-            self.areas_ui.win_init.remove(&a);
+            self.wins.forget(windows::WinKey::Area(a));
         }
     }
 
@@ -168,7 +173,7 @@ impl App {
             }
         }
         if self.c.s.frame.is_away(a) {
-            self.areas_ui.raise = Some(a);
+            self.wins.raise(windows::WinKey::Area(a));
             return;
         }
         // 前のフレームで帯だったか（中央を埋めている表は、たたんだ印があっても見えている）。まだ並べていなければ
@@ -185,7 +190,7 @@ impl App {
 
 /// [`Viewer`] がこのフレームに集めた操作（区画の外で当てる）
 pub(super) struct ViewerOut {
-    pub(super) to_window: Vec<u64>,
+    pub(super) to_window: Vec<(u64, Option<u64>)>,
     pub(super) added: Vec<(Option<egui_dock::NodePath>, Kind)>,
     pub(super) dragging: Option<u64>,
 }
@@ -283,7 +288,7 @@ fn to_window_button(
         egui::Popup::menu(&b).show(|ui| {
             for p in areas.panes(a) {
                 if ui.button(p.title()).clicked() {
-                    viewer.to_window.push(p.id);
+                    viewer.to_window.push((p.id, None));
                 }
             }
             if !frame.is_away(a) {
@@ -296,7 +301,7 @@ fn to_window_button(
     } else if b.clicked() {
         // Web 版は区画の窓が本体の中にしか出ないので、パネルをブラウザの別の窓に出す
         match areas.fixed(a).filter(|_| cfg!(target_arch = "wasm32")) {
-            Some(p) => viewer.to_window.push(p.id),
+            Some(p) => viewer.to_window.push((p.id, None)),
             None => frame.detach(a),
         }
     }
@@ -371,7 +376,7 @@ fn head_buttons(
 }
 
 /// 見出しの行の地（表の区画のタブの行と同じ色と下の線）
-fn head_fill(ui: &Ui, rect: egui::Rect) {
+pub(super) fn head_fill(ui: &Ui, rect: egui::Rect) {
     let bar = egui_dock::Style::from_egui(ui.style()).tab_bar;
     let p = ui.painter();
     p.rect_filled(rect, 0.0, bar.bg_fill);
@@ -423,92 +428,8 @@ fn head_click(ui: &Ui, a: Area, rect: egui::Rect, k: usize) -> egui::Response {
     ))
 }
 
-/// 窓を作れない環境（Web 版・試験）で、別の窓の代わりに本体の中に出す窓。置き場は本体の真ん中のあたり（区画の見出しや
-/// メニューにかぶせない）。× で閉じたら false
-pub(super) fn inner_window(
-    ctx: &egui::Context,
-    id: egui::Id,
-    title: String,
-    size: [f32; 2],
-    body: impl FnOnce(&mut Ui),
-) -> bool {
-    let screen = ctx.content_rect();
-    let size = egui::Vec2::from(size).min(screen.size() * 0.6);
-    let mut open = true;
-    egui::Window::new(title)
-        .id(id)
-        .collapsible(false)
-        .default_pos(screen.center() - size / 2.0)
-        .default_size(size)
-        .open(&mut open)
-        .show(ctx, body);
-    open
-}
-
-/// 別の窓に出した区画。中身だけを出し（名前は窓の題）、窓を閉じると本体の枠に戻す。窓を作れない環境（Web 版・試験）
-/// では本体の中の窓（[`inner_window`]）
-fn away_windows(
-    ctx: &egui::Context,
-    areas: &mut Areas,
-    frame: &mut Frame,
-    st: &mut AreasUi,
-    viewer: &mut Viewer<'_>,
-) {
-    let away: Vec<Area> = frame.away.iter().copied().collect();
-    for a in away {
-        let vid = egui::ViewportId::from_hash_of(("lensbench-area", a));
-        let init = *st.win_init.entry(a).or_insert_with(|| frame.window(a));
-        let name = area_title(a);
-        let mut b = egui::ViewportBuilder::default()
-            .with_title(format!("lensbench — {name}"))
-            .with_icon(icon())
-            .with_inner_size(init.size);
-        if let Some(p) = init.pos {
-            b = b.with_position(p);
-        }
-        if st.raise == Some(a) {
-            st.raise = None;
-            ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
-        }
-        let mut back = false;
-        let mut place = None;
-        let mut keys = Vec::new();
-        let body = |ui: &mut Ui| area_body(ui, a, areas, frame, st, viewer, true);
-        if ctx.embed_viewports() {
-            let id = egui::Id::unique(("area-window", a));
-            back = !inner_window(ctx, id, format!("lensbench — {name}"), init.size, body);
-        } else {
-            let mut body = body;
-            ctx.show_viewport_immediate(vid, b, |ui, _| {
-                let ctx = ui.ctx().clone();
-                let (msgs, shut) = super::frame::os_window(ui, Some(a), &mut body);
-                keys = msgs;
-                let (close, outer, inner) = ctx.input(|i| {
-                    let v = i.viewport();
-                    (v.close_requested(), v.outer_rect, v.inner_rect)
-                });
-                back |= close || shut;
-                if let Some(r) = inner {
-                    place = Some(WinPlace {
-                        pos: outer.map(|o| [o.min.x, o.min.y]),
-                        size: [r.width(), r.height()],
-                    });
-                }
-            });
-        }
-        viewer.c.msgs.extend(keys);
-        if let Some(w) = place.filter(|w| *w != frame.window(a)) {
-            frame.set_window(a, w);
-        }
-        if back {
-            frame.attach(a);
-            st.win_init.remove(&a);
-        }
-    }
-}
-
 /// 区画の中身: 構造は木と部品、図・設定はパネル、表はタブ（見出しを兼ねる）、結果はボードの格子。`win` は別の窓の中
-fn area_body(
+pub(super) fn area_body(
     ui: &mut Ui,
     a: Area,
     areas: &mut Areas,
@@ -564,7 +485,7 @@ fn parts_head(ui: &mut Ui, areas: &Areas, viewer: &mut Viewer<'_>) {
     let name = trf("Open {} in a separate window", &[&p.title()]);
     let tip = tr("Open in a separate window");
     if head_icon(&mut hu, TO_WINDOW, name, tip).clicked() {
-        viewer.to_window.push(p.id);
+        viewer.to_window.push((p.id, None));
     }
     hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.add(egui::Label::new(p.title()).truncate().selectable(false));

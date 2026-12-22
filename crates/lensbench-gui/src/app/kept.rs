@@ -124,7 +124,7 @@ impl Core {
             // パネルを持たない
             area_panes: Some(Layout {
                 areas: Default::default(),
-                windows: Vec::new(),
+                wins: Vec::new(),
             }),
             ..Default::default()
         };

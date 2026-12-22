@@ -10,10 +10,7 @@ const P5: &str = "examples/projects/P5_triplet_blocks.json";
 impl Drive {
     /// 解析のパネルの設定（ドック・別の窓の順）
     fn ana_cfgs(&self) -> Vec<AnaCfg> {
-        let l = &self.app().c.d.lay;
-        l.areas
-            .tabs()
-            .chain(l.windows.iter().map(|w| &w.pane))
+        (self.app().c.d.lay.panes())
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some(a.clone()),
                 _ => None,

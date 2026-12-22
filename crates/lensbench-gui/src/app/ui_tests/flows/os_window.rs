@@ -1,7 +1,8 @@
-//! OS の別の窓のキー: 入力もフォーカスも窓ごとに分かれるので、本体と同じキーを窓の中で取る。結果が本体に出る操作は
-//! 本体を前に出し、Ctrl+W は文書でなく窓を閉じる。窓を描く側（eframe に当たる）をここで持ち、窓だけに入力を送る
+//! OS の別の窓のキー: 入力もフォーカスも窓ごとに分かれるので、本体と同じキーを窓の中で取る。パレットはその窓の中に
+//! 出し、結果が本体に出る操作は本体を前に出し、Ctrl+W は文書でなく窓を閉じる。窓を描く側（eframe に当たる）をここで持ち、窓だけに入力を送る
 
 use super::*;
+use crate::app::windows::WinKey;
 use crate::combo::FigAct;
 use crate::layout::Area;
 use egui::{ViewportCommand, ViewportId};
@@ -23,6 +24,8 @@ struct Host {
     nodes: Vec<(String, egui::Rect)>,
     /// 前に出すよう頼まれた窓
     raised: Vec<ViewportId>,
+    /// 窓の題
+    title: String,
     drawn: usize,
 }
 
@@ -56,6 +59,7 @@ impl Win {
             let mut s = s.borrow_mut();
             s.raised.extend(raised(&out));
             s.drawn += 1;
+            s.title = v.builder.title.take().unwrap_or_default();
             if let Some(t) = out.platform_output.accesskit_update {
                 s.nodes = (t.nodes.iter())
                     .filter_map(|(_, n)| {
@@ -176,21 +180,31 @@ fn flow_os_window_keys_act_on_the_document() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 結果が本体に出るキー（パレット・キーの一覧・次のパネル・新しいタブ）は、本体を前に出す。Ctrl+W は窓だけを閉じる
+/// パレットは押した窓の中に出て、本体を前に出さない。結果が本体に出るキー（キーの一覧・次のパネル・新しいタブ）は、
+/// 本体を前に出す。Ctrl+W は窓だけを閉じる
 #[test]
 fn flow_os_window_keys_bring_the_main_window() {
     let mut d = Drive::quiet("os window front", open(P5));
     d.press("Open Structure in a separate window");
     let w = Win::host(&mut d);
     let main = [ViewportId::ROOT];
-    for again in [false, true] {
-        let (front, _) = w.key(&mut d, CTRL, Key::K);
-        assert!(d.app().palette.open, "Ctrl+K (again: {again})");
-        assert_eq!(front, main);
-    }
-    d.h.key_press(Key::Escape);
-    d.settle();
+    let inside = Some(WinKey::Area(Area::Structure));
+    let (front, _) = w.key(&mut d, CTRL, Key::K);
+    assert!(d.app().palette.open, "Ctrl+K");
+    assert_eq!((front, d.app().wins.palette), (vec![], inside));
+    let (front, _) = w.key(&mut d, Modifiers::NONE, Key::Escape);
     assert!(!d.app().palette.open);
+    assert_eq!(front, []);
+    // 窓の文書に当たるだけの操作は窓のまま、結果が本体に出る操作は本体が前に出る
+    for (typed, brings) in [("Reload", false), ("Collapse area: Results", true)] {
+        w.key(&mut d, CTRL, Key::K);
+        let text = egui::Event::Text(typed.into());
+        w.0.borrow_mut().send.push(text);
+        d.h.run_steps(2);
+        let (front, _) = w.key(&mut d, Modifiers::NONE, Key::Enter);
+        assert!(!d.app().palette.open, "{typed} ran");
+        assert_eq!(front.contains(&ViewportId::ROOT), brings, "{typed}");
+    }
     for again in [false, true] {
         let (front, _) = w.key(&mut d, Modifiers::NONE, Key::F1);
         assert!(d.app().c.help_open, "F1 (again: {again})");
@@ -247,7 +261,7 @@ fn flow_os_window_of_a_background_document() {
         .find(|p| matches!(p.kind, Kind::LensData))
         .map(|p| p.id)
         .unwrap();
-    d.h.state_mut().c.msgs.push(Msg::ToWindow(pane));
+    d.h.state_mut().c.msgs.push(Msg::ToWindow(pane, None));
     d.settle();
     let w = Win::host(&mut d);
     let ids = d.app().c.d.doc.view().ids();
@@ -263,17 +277,20 @@ fn flow_os_window_of_a_background_document() {
     let back = d.app().c.doc_by_id(first).unwrap().doc.view().ids();
     assert_eq!(back, ids, "Ctrl+Z in the window of the other document");
 
+    // どの文書の窓かは題で分かる
+    let name = d.app().c.doc_label(first).unwrap().0;
+    let title = format!("Lens Data — {name} — lensbench");
+    assert_eq!(w.0.borrow().title, title);
+
     let (front, _) = w.key(&mut d, CTRL, Key::K);
     assert!(d.app().palette.open);
-    assert_eq!(
-        d.app().c.d.id,
-        first,
-        "the palette is for the other document"
-    );
-    assert_eq!(front, [ViewportId::ROOT]);
+    assert_eq!(front, []);
+    assert_eq!(d.app().c.d.id, second, "the palette switched the tab");
 
     w.key(&mut d, CTRL, Key::W);
-    assert!(d.app().c.d.lay.windows.is_empty());
-    assert!(d.app().c.d.lay.areas.tabs().any(|p| p.id == pane));
+    assert!(!d.app().palette.open, "the palette stayed without a window");
+    let lay = &d.app().c.doc_by_id(first).unwrap().lay;
+    assert!(lay.wins.is_empty());
+    assert!(lay.areas.tabs().any(|p| p.id == pane));
     assert_eq!(d.app().c.doc_count(), 2);
 }

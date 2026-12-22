@@ -32,8 +32,8 @@ impl BoardUi {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum CardAct {
     Close(u64),
-    /// 別の窓に出す
-    Window(u64),
+    /// 別の窓に出す（窓の番号があればその窓のタブに足す）
+    Window(u64, Option<u64>),
     /// ボードいっぱいに広げる・戻す
     Big(u64),
     /// カード to の前（after なら後ろ）へ動かす
@@ -49,6 +49,8 @@ pub(super) struct CardMenu {
     pub(super) prev: Option<u64>,
     pub(super) next: Option<u64>,
     pub(super) big: bool,
+    /// 開いている別の窓（番号と名前。タブとして足せる）
+    pub(super) wins: std::rc::Rc<[(u64, String)]>,
     pub(super) act: Option<CardAct>,
 }
 
@@ -93,8 +95,11 @@ impl CardMenu {
             ui,
             true,
             menus::detach_label(cfg!(target_arch = "wasm32")),
-            Some(CardAct::Window(id)),
+            Some(CardAct::Window(id, None)),
         );
+        if let Some(w) = windows::join_menu(ui, &self.wins) {
+            self.act = Some(CardAct::Window(id, Some(w)));
+        }
         ui.separator();
     }
 }
@@ -121,6 +126,12 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
         });
         viewer.c.sets_ui(ui);
         viewer.c.compare_ui(ui, 0);
+        viewer.c.window_conds(ui, true);
+        let cards = areas.cards.iter().filter_map(|p| match &p.kind {
+            Kind::Analysis(a) => Some((p.id, a.cmd.as_str())),
+            _ => None,
+        });
+        viewer.c.window_marks(ui, cards);
     });
     if areas.cards.is_empty() {
         ui.vertical_centered(|ui| {
@@ -162,6 +173,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
             }
         }
     };
+    let wins: std::rc::Rc<[(u64, String)]> = viewer.c.window_names().into();
     let mut act = None;
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
@@ -204,6 +216,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     prev: k.checked_sub(1).map(|k| ids[k]),
                     next: ids.get(k + 1).copied(),
                     big: big.is_some(),
+                    wins: wins.clone(),
                     act: None,
                 };
                 match &mut pane.kind {
@@ -236,7 +249,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
             areas.cards.retain(|p| p.id != id);
             viewer.c.d.results.remove(&id);
         }
-        Some(CardAct::Window(id)) => viewer.to_window.push(id),
+        Some(CardAct::Window(id, w)) => viewer.to_window.push((id, w)),
         Some(CardAct::Big(id)) => {
             let b = &mut viewer.c.d.p.board_ui;
             b.big = if b.big == Some(id) { None } else { Some(id) };

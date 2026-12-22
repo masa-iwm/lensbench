@@ -31,6 +31,9 @@ impl Core {
                     _ => {}
                 }
             }
+            // 別の窓に出しているとき（本体の帯が見えない）
+            self.window_conds(ui, false);
+            self.window_busy(ui, self.busy_short());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.figure_help(ui);
                 self.figure_menu(ui, id);

@@ -24,7 +24,7 @@ impl Drive {
         }
     }
 
-    fn card_id(&self, cmd: &str) -> u64 {
+    pub(super) fn card_id(&self, cmd: &str) -> u64 {
         self.app()
             .pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == cmd))
             .unwrap_or_else(|| panic!("[{}] no {cmd} card", self.flow))
@@ -204,11 +204,11 @@ fn flow_board_settings_in_a_window() {
         .app()
         .pane_of(|k| matches!(k, Kind::Settings))
         .expect("the settings panel");
-    d.h.state_mut().c.msgs.push(Msg::ToWindow(set));
+    d.h.state_mut().c.msgs.push(Msg::ToWindow(set, None));
     d.settle();
     d.press("Spot");
     let l = &d.app().c.d.lay;
-    assert!(l.windows.iter().any(|w| w.pane.id == set));
+    assert!(l.away().any(|p| p.id == set));
     assert!(!l.areas.tabs().any(|p| matches!(p.kind, Kind::Settings)));
     d.type_into("Rings", 0, "3");
     assert_eq!(

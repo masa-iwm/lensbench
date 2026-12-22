@@ -47,7 +47,17 @@ pub(super) enum Msg {
     /// OS の別の窓（区画の窓ならその区画）のキーで頼んだ、結果が本体に出る操作（パレット・キーの一覧・新しいタブ・
     /// 次のパネル）。窓の文書を今の文書にして当て、本体を前に出す
     InMain(Option<crate::layout::Area>, Box<Msg>),
-    ToWindow(u64),
+    /// 別の窓のキーで頼んだパレット（その窓の中に開く・閉じる）
+    PaletteIn(super::windows::WinKey),
+    /// パネルを別の窓に出す（窓の番号があればその窓のタブに足す）
+    ToWindow(u64, Option<u64>),
+    /// 別の窓を前に出す・閉じて中身を本体に戻す（None は全部）
+    RaiseWindow(super::windows::WinKey),
+    CloseWindow(Option<super::windows::WinKey>),
+    /// 別の窓のタブ 1 枚を本体に戻す
+    TabBack(u64),
+    /// 条件の帯の視野・波長を変える（別の窓の札から）
+    Conds(Conds),
     Preset(Preset),
     /// 区画をたたむ（true）・開く（false）
     FoldArea(crate::layout::Area, bool),
@@ -397,19 +407,19 @@ impl App {
     fn in_main(&mut self, at: Option<crate::layout::Area>, m: Msg) {
         // 裏の文書の窓なら、その文書のタブに切り替える（今の文書なら何も変わらない）
         self.c.doc_req = Some(super::doc::DocAct::Switch(self.c.d.id));
-        let cycle = matches!(m, Msg::CyclePanes(_));
-        if cycle && at.is_some() {
+        // 出す先が別の窓の区画のことがある操作
+        let shows = matches!(m, Msg::CyclePanes(_) | Msg::Focus(_) | Msg::Add(_));
+        if matches!(m, Msg::CyclePanes(_)) && at.is_some() {
             self.areas_ui.last = at;
         }
         match m {
             // 本体でもう開いていれば、閉じずに前に出すだけ
-            Msg::TogglePalette if self.palette.open => {}
             Msg::ToggleHelp if self.c.help_open => {}
             m => self.update_state(m),
         }
-        // 次のパネルが別の窓の区画なら、その窓が前に出る（mark_if_folded）
+        // 出したパネルが別の窓の区画なら、その窓が前に出る（mark_if_folded）
         let away = |a| self.c.s.frame.is_away(a);
-        if !(cycle && self.areas_ui.last.is_some_and(away)) {
+        if !(shows && self.areas_ui.last.is_some_and(away)) {
             self.c.fx.push(Effect::Front);
         }
     }
@@ -477,7 +487,18 @@ impl App {
             }
             Msg::CyclePanes(back) => self.cycle(back),
             Msg::InMain(at, m) => self.in_main(at, *m),
-            Msg::ToWindow(id) => self.detach(id),
+            Msg::ToWindow(id, win) => self.detach(id, win),
+            Msg::PaletteIn(k) => {
+                let shut = self.palette.open && self.wins.palette == Some(k);
+                self.open_palette((!shut).then_some(k));
+                self.palette.open = !shut;
+            }
+            Msg::RaiseWindow(k) => self.wins.raise(k),
+            Msg::CloseWindow(k) => self.close_windows(k),
+            Msg::TabBack(id) => {
+                self.c.d.lay.bring_back(id);
+            }
+            Msg::Conds(c) => self.set_conds(c),
             Msg::Preset(p) => self.set_layout(p.build()),
             Msg::FoldArea(a, on) => self.fold_area(a, on),
             Msg::ZoomArea(a) => self.zoom_area(a),
@@ -501,10 +522,10 @@ impl App {
             Msg::Help => self.c.help_open = true,
             Msg::ToggleHelp => self.c.help_open = !self.c.help_open,
             Msg::TogglePalette => {
-                if self.palette.open {
+                if self.palette.open && self.wins.palette.is_none() {
                     self.palette.open = false;
                 } else {
-                    self.palette.show();
+                    self.open_palette(None);
                 }
             }
             Msg::CycleConfig(back) => self.c.cycle_config(back),

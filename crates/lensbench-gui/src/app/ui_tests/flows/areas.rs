@@ -100,14 +100,13 @@ fn flow_areas_fit_small_windows() {
     // 重ねた区画の中から開いた一覧（区画の外へはみ出しうる）を押しても閉じない
     d.press("Open Parts in a separate window");
     assert!(
-        (d.app().c.d.lay.windows.iter())
-            .any(|w| matches!(w.pane.kind, crate::layout::Kind::Catalog)),
+        (d.app().c.d.lay.away()).any(|p| matches!(p.kind, crate::layout::Kind::Catalog)),
         "the parts went to their own window"
     );
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
     d.expect("Show the window", "the area says where the panel is");
     d.press("Close window");
-    assert!(d.app().c.d.lay.windows.is_empty());
+    assert!(d.app().c.d.lay.wins.is_empty());
     assert!(d.app().c.d.lay.areas.structure.is_some());
 }
 
@@ -286,10 +285,10 @@ fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     assert!(d.app().c.d.lay.areas.table_split());
     d.press("Open Tables in a separate window");
     d.press_role("Multi-Config", egui::accesskit::Role::Button);
-    assert_eq!(d.app().c.d.lay.windows.len(), 1);
+    assert_eq!(d.app().c.d.lay.wins.len(), 1);
     assert!(!d.app().c.d.lay.areas.table_split());
     d.expect("+ Configuration", "the states table is in the window");
     d.press("Close window");
-    assert!(d.app().c.d.lay.windows.is_empty());
+    assert!(d.app().c.d.lay.wins.is_empty());
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }

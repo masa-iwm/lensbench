@@ -132,7 +132,12 @@ pub struct Frame {
     pub away: BTreeSet<Area>,
     /// 別の窓の位置と大きさ（出したことのある区画。戻しても残す）
     pub windows: BTreeMap<Area, WinPlace>,
+    /// パネルを 1 枚ずつ出した別の窓の位置と大きさ（パネルの種類ごと。次に同じ種類を出すときの既定）
+    pub pane_windows: BTreeMap<String, WinPlace>,
 }
+
+/// 別の窓の最小の大きさ
+pub const WINDOW_MIN: [f32; 2] = [360.0, 240.0];
 
 /// 別の窓の位置と大きさ（論理ピクセル）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -140,6 +145,24 @@ pub struct WinPlace {
     /// 画面上の左上。None は OS に任せる
     pub pos: Option<[f32; 2]>,
     pub size: [f32; 2],
+}
+
+impl WinPlace {
+    /// 窓の題の帯（つかんで動かす所）が、つながっているモニタ（`[左, 上, 右, 下]`）のどれかに見えているか。モニタが
+    /// 分からなければ見えているとみなす
+    pub fn reachable(&self, screens: &[[f32; 4]]) -> bool {
+        let Some([x, y]) = self.pos else {
+            return true;
+        };
+        // つかめる幅と、題の帯の高さ（上は半分まで隠れてよい）
+        let (grab, bar) = (80.0f32.min(self.size[0]), 24.0);
+        screens.is_empty()
+            || screens.iter().any(|s| {
+                (x + self.size[0]).min(s[2]) - x.max(s[0]) >= grab
+                    && y >= s[1] - bar / 2.0
+                    && y + bar <= s[3]
+            })
+    }
 }
 
 /// 1 つの区画の見え方
@@ -278,6 +301,12 @@ impl Frame {
         })
     }
 
+    /// パネルの種類 `key` の窓を次に出すときの位置と大きさ（覚えていなければ `size` で OS に任せる）
+    pub fn pane_window(&self, key: &str, size: [f32; 2]) -> WinPlace {
+        let new = WinPlace { pos: None, size };
+        self.pane_windows.get(key).copied().unwrap_or(new)
+    }
+
     /// 今たためるか: 図と、図を別の窓に出して中央を埋めている表はたたまない
     pub fn can_fold(&self, a: Area) -> bool {
         a.foldable() && !(a == Area::Table && self.is_away(Area::Figure))
@@ -387,6 +416,33 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 覚えた窓の題の帯がどのモニタにも無ければ、届かないとみなす（外したモニタに置いてあった窓）
+    #[test]
+    fn windows_on_a_missing_screen_are_unreachable() {
+        let at = |x: f32, y: f32| WinPlace {
+            pos: Some([x, y]),
+            size: [700.0, 500.0],
+        };
+        let one = [[0.0, 0.0, 1920.0, 1080.0]];
+        let two = [one[0], [1920.0, 0.0, 3840.0, 1080.0]];
+        assert!(at(100.0, 100.0).reachable(&one));
+        assert!(!at(2200.0, 100.0).reachable(&one));
+        assert!(at(2200.0, 100.0).reachable(&two));
+        // 端に 80 だけ残っていればつかめる。下・上に隠れた題はつかめない
+        assert!(at(1840.0, 100.0).reachable(&one));
+        assert!(!at(1850.0, 100.0).reachable(&one));
+        assert!(!at(100.0, 1070.0).reachable(&one));
+        assert!(at(100.0, -8.0).reachable(&one));
+        assert!(!at(100.0, -20.0).reachable(&one));
+        assert!(!at(100.0, -100.0).reachable(&one));
+        assert!(at(9999.0, 0.0).reachable(&[]));
+        let os = WinPlace {
+            pos: None,
+            size: [700.0, 500.0],
+        };
+        assert!(os.reachable(&one));
+    }
 
     /// 4K・175 %（論理 約 2194×1234）では既定の割合で全部開く
     #[test]

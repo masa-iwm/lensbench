@@ -84,7 +84,7 @@ impl Core {
     /// 種類 k の実行のカードをボードに出す（無ければ足す。別の窓に出していればそのまま）
     pub(super) fn run_card(&mut self, k: RunKind) {
         let card = Kind::Run(k);
-        if (self.d.lay.windows.iter()).any(|w| card.same(&w.pane.kind)) {
+        if self.d.lay.away().any(|p| card.same(&p.kind)) {
             return;
         }
         let id = match self.d.lay.areas.single_of(&card) {
