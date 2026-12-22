@@ -30,5 +30,5 @@ web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Ele
 [dev-dependencies]
 # 部品を egui の 1 フレームずつ回して確かめる（AccessKit の木でボタンを探して押す）
 egui_kittest = "0.38"
-# 字の有無を見る試験に欧文のフォントが要る（アプリでは eframe の default_fonts が入れる）
-egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
+# 字の有無と記号の高さを見る試験に欧文と記号のフォントが要る（アプリでは eframe の default_fonts が入れる）
+egui = { version = "0.38", default-features = false, features = ["default_fonts", "monochrome_emoji_fonts"] }

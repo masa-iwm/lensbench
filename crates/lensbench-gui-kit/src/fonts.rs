@@ -55,30 +55,16 @@ pub fn install(ctx: &egui::Context) -> Option<String> {
         }
     }
     let (path, bytes, index) = found?;
-    let mut fonts = FontDefinitions::default();
     // LENSBENCH_GUI_FONT_Y で縦位置を手で決められる（字の大きさに対する割合、正で下へ）
-    let tweak = std::env::var("LENSBENCH_GUI_FONT_Y")
+    let shift = std::env::var("LENSBENCH_GUI_FONT_Y")
         .ok()
         .and_then(|v| v.trim().parse::<f32>().ok())
-        .or_else(|| center_tweak(&bytes, index));
+        .or_else(|| center_tweak(&bytes, index))
+        .unwrap_or(0.0);
     let mut data = FontData::from_owned(bytes);
     data.index = index;
-    if let Some(y) = tweak {
-        data.tweak.y_offset_factor = y;
-    }
-    fonts.font_data.insert("ja".into(), Arc::new(data));
-    // 文章は日本語のフォントを先に（欧文・全角の括弧も同じフォントで並べ、高さを揃える）。
-    // 記号（▶ ⟳ など）は欧文のフォントに残る。等幅は欧文の等幅を先に、足りない字だけ日本語
-    fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, "ja".into());
-    fonts
-        .families
-        .entry(FontFamily::Monospace)
-        .or_default()
-        .push("ja".into());
+    let mut fonts = with_japanese(data, shift);
+    arrange(&mut fonts, true);
     if let Ok(mut d) = DEFS.lock() {
         *d = Some(fonts.clone());
     }
@@ -89,30 +75,54 @@ pub fn install(ctx: &egui::Context) -> Option<String> {
 /// 入れたフォント（言語を変えたときに並べ直す）
 static DEFS: std::sync::Mutex<Option<FontDefinitions>> = std::sync::Mutex::new(None);
 
+/// 日本語のフォント。欧文が先頭の行では縦にずらさない
+const JA: &str = "ja";
+/// 日本語のフォントが先頭の行で使う、下へずらしたフォントの名前の終わり
+const SHIFTED: &str = "+ja";
+
+/// 既定のフォントに日本語のフォントを足し、どのフォントにも shift だけ下へずらした版（中身は共有）を作る。
+///
+/// egui は 1 行の字を、どのフォントの字も先頭のフォントのベースラインに置く。日本語のフォントが先頭の行では、
+/// 日本語だけでなく、ほかのフォントから来る記号（⚙ ☰ ↺ など）も同じだけずらさないと、記号だけ上に残る
+fn with_japanese(ja: FontData, shift: f32) -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(JA.into(), Arc::new(ja));
+    let moved: Vec<_> = (fonts.font_data.iter())
+        .map(|(name, d)| {
+            let mut d = FontData::clone(d);
+            // ずらす割合は縮めた後の字の大きさに対するもの
+            d.tweak.y_offset_factor += shift / d.tweak.scale;
+            (format!("{name}{SHIFTED}"), Arc::new(d))
+        })
+        .collect();
+    fonts.font_data.extend(moved);
+    fonts
+}
+
 /// 文章のフォントの順を今の言語に合わせる: 日本語は日本語のフォントを先に、英語は欧文のフォントを先に
 /// （日本語のフォントの英字は字間が広く、英語の文が切れ・折り返しやすい）。日本語のフォントが無ければ何もしない
 pub fn follow_lang(ctx: &egui::Context) {
     let Some(mut fonts) = DEFS.lock().ok().and_then(|d| d.clone()) else {
         return;
     };
-    let prop = fonts.families.entry(FontFamily::Proportional).or_default();
-    if reorder(prop, lensbench_gui_base::i18n::is_ja()) {
-        ctx.set_fonts(fonts);
-    }
+    arrange(&mut fonts, lensbench_gui_base::i18n::is_ja());
+    ctx.set_fonts(fonts);
 }
 
-/// 文章のフォントの並びで日本語のフォントを先頭（ja）か最後（英語）に。変えたか
-fn reorder(fam: &mut Vec<String>, ja: bool) -> bool {
-    let Some(i) = fam.iter().position(|f| f == "ja") else {
-        return false;
-    };
-    let name = fam.remove(i);
-    if ja {
-        fam.insert(0, name);
-    } else {
-        fam.push(name);
+/// フォントの並び。文章は、ja なら日本語のフォントを先に（欧文・全角の括弧も同じフォントで並べ、高さを揃える。
+/// 記号は欧文のフォントに残る）、英語なら欧文を先に。等幅はいつも欧文の等幅を先に、足りない字だけ日本語
+fn arrange(fonts: &mut FontDefinitions, ja: bool) {
+    fonts.families = FontDefinitions::default().families;
+    for (family, names) in &mut fonts.families {
+        if ja && *family == FontFamily::Proportional {
+            names.insert(0, JA.into());
+            for n in names {
+                n.push_str(SHIFTED);
+            }
+        } else {
+            names.push(JA.into());
+        }
     }
-    true
 }
 
 /// 記号 `sym` がフォントに無ければ代わりの字 `alt`（豆腐 □ を出さない）
@@ -125,25 +135,20 @@ pub fn glyph_or<'a>(ui: &egui::Ui, sym: &'a str, alt: &'a str) -> &'a str {
     }
 }
 
-/// 文字の縦位置の補正（字の大きさに対する割合）。
+/// 文字の縦位置の補正（字の大きさに対する割合、正で下へ）。
 ///
 /// egui は行の高さをフォントの ascent・descent・line gap で決め、字を行の上から ascent の所に置く。游ゴシックなど
-/// descent・line gap の大きいフォントでは字が行の上に寄って見えるので、全角の字面（ベースラインの下 0.12 em から
-/// 上 0.88 em）が行の真ん中に来るようにずらす。egui の字の大きさ（PxScale）は ascent − descent の高さ
+/// line gap の大きいフォントでは字が行の上に寄って見えるので、全角の字面（ベースラインの下 0.12 em から
+/// 上 0.88 em）が行の真ん中に来るようにずらす。egui の字の大きさは em
 pub fn center_tweak(bytes: &[u8], index: u32) -> Option<f32> {
     let f = ab_glyph::FontRef::try_from_slice_and_index(bytes, index).ok()?;
+    let upm = f.units_per_em().filter(|u| *u > 0.0)?;
     let (asc, desc, gap) = (
-        f.ascent_unscaled(),
-        f.descent_unscaled(),
-        f.line_gap_unscaled(),
+        f.ascent_unscaled() / upm,
+        f.descent_unscaled() / upm,
+        f.line_gap_unscaled() / upm,
     );
-    let h = asc - desc;
-    let upm = f.units_per_em()?;
-    if h <= 0.0 || upm <= 0.0 {
-        return None;
-    }
-    let (a, g, e) = (asc / h, gap / h, upm / h);
-    let y = (1.0 + g) / 2.0 - (a - 0.38 * e);
+    let y = (asc - desc + gap) / 2.0 - (asc - 0.38);
     // 壊れた寸法のフォントで大きくずらさない
     y.is_finite().then(|| y.clamp(-0.5, 0.5))
 }
@@ -152,16 +157,82 @@ pub fn center_tweak(bytes: &[u8], index: u32) -> Option<f32> {
 mod tests {
     use super::*;
 
-    /// 日本語は日本語のフォントを先に、英語は欧文を先に
+    /// 行間を行の下に持つフォント（游ゴシックと同じ形）。欧文のフォントの hhea の lineGap を 0.5 em にしたもの
+    fn gap_font() -> Vec<u8> {
+        let d = FontDefinitions::default();
+        let mut b = (*d.font_data["Ubuntu-Light"].font).as_ref().to_vec();
+        let u16_at = |b: &[u8], i: usize| u16::from_be_bytes([b[i], b[i + 1]]);
+        let table = |b: &[u8], tag: &[u8]| {
+            let n = usize::from(u16_at(b, 4));
+            let rec = (0..n).map(|k| 12 + 16 * k).find(|&r| &b[r..r + 4] == tag);
+            let r = rec.unwrap();
+            u32::from_be_bytes(b[r + 8..r + 12].try_into().unwrap()) as usize
+        };
+        let upm = u16_at(&b, table(&b, b"head") + 18);
+        let hhea = table(&b, b"hhea");
+        b[hhea + 8..hhea + 10].copy_from_slice(&(upm / 2).to_be_bytes());
+        b
+    }
+
+    /// 字 `c` の見える部分の中心が、行の真ん中からどれだけ下か（字の大きさに対する割合）
+    fn off_center(fonts: &FontDefinitions, family: &FontFamily, c: char) -> f32 {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts.clone());
+        let mut off = f32::NAN;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let size = 100.0;
+            let id = egui::FontId::new(size, family.clone());
+            assert!(
+                ui.fonts_mut(|f| f.has_glyphs(&id, &c.to_string())),
+                "no {c}"
+            );
+            let g = ui.fonts_mut(|f| f.layout_no_wrap(c.to_string(), id, egui::Color32::WHITE));
+            let row = &g.rows[0];
+            let (gl, h) = (&row.glyphs[0], row.size.y);
+            assert!(gl.uv_rect.size.y > 0.0, "{c} has no shape");
+            let mid = gl.pos.y + gl.uv_rect.offset.y + gl.uv_rect.size.y / 2.0;
+            off = (mid - h / 2.0) / size;
+        });
+        off
+    }
+
+    /// 日本語のフォントが先頭の行でも、記号が日本語の字と同じだけ下がって行の真ん中に来る。
+    /// 欧文が先頭の行（英語の文章・等幅）は、日本語のフォントを足す前と同じ高さ
     #[test]
-    fn reorder_puts_japanese_first_or_last() {
-        let mut f: Vec<String> = ["ja", "Ubuntu", "emoji"].map(String::from).to_vec();
-        assert!(reorder(&mut f, false));
-        assert_eq!(f, ["Ubuntu", "emoji", "ja"]);
-        assert!(reorder(&mut f, true));
-        assert_eq!(f, ["ja", "Ubuntu", "emoji"]);
-        let mut none: Vec<String> = vec!["Ubuntu".into()];
-        assert!(!reorder(&mut none, true));
+    fn symbols_stay_in_the_middle_of_the_row() {
+        let ja = gap_font();
+        let shift = center_tweak(&ja, 0).unwrap();
+        assert!(shift > 0.15, "{shift}");
+        let mut fonts = with_japanese(FontData::from_owned(ja), shift);
+        let plain = FontDefinitions::default();
+        let (prop, mono) = (FontFamily::Proportional, FontFamily::Monospace);
+        arrange(&mut fonts, true);
+        for c in ['⚙', '☰', '↺', '📌', '▶', '✖'] {
+            let y = off_center(&fonts, &prop, c);
+            assert!(y.abs() < 0.12, "{c}: {y}");
+            assert_eq!(off_center(&fonts, &mono, c), off_center(&plain, &mono, c));
+        }
+        arrange(&mut fonts, false);
+        for c in ['⚙', '☰', 'x'] {
+            assert_eq!(off_center(&fonts, &prop, c), off_center(&plain, &prop, c));
+        }
+    }
+
+    /// 日本語は日本語のフォントを先に、英語と等幅は欧文を先に
+    #[test]
+    fn arrange_puts_japanese_first_or_last() {
+        let mut f = with_japanese(FontData::from_owned(gap_font()), 0.2);
+        let (prop, mono) = (FontFamily::Proportional, FontFamily::Monospace);
+        for ja in [true, false, true] {
+            arrange(&mut f, ja);
+            let first = if ja { "ja+ja" } else { "Ubuntu-Light" };
+            assert_eq!(f.families[&prop][0], first);
+            assert_eq!(f.families[&mono][0], "Hack");
+            assert_eq!(f.families[&mono].last().unwrap(), "ja");
+            for n in f.families.values().flatten() {
+                assert!(f.font_data.contains_key(n), "{n}");
+            }
+        }
     }
 
     /// 無い記号は代わりの字に、ある記号はそのまま
