@@ -648,7 +648,7 @@ fn flow_run_controls_fit_a_narrow_window() {
                 l.and_then(|n| rect_of(&n))
             };
             let help = at(&d, "Help").unwrap();
-            for name in ["<", ">", "Runs", &run_name(k)] {
+            for name in ["Undo", "Redo", "History", "Runs", &run_name(k)] {
                 if let Some(r) = at(&d, name) {
                     assert!(r.left() >= help.right(), "{w} {k:?} {name}: {r:?} {help:?}");
                 }

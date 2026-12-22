@@ -1299,8 +1299,10 @@ Object position Y	物体の位置 Y
 Pick from surfaces, lenses and groups	面・レンズ・群から選択
 Pick from surfaces, lenses and groups and add	面・レンズ・群から選択して追加
 Redo (Ctrl+Y)	やり直す（Ctrl+Y）
+Redo	やり直す
 Redo the undone change	元に戻した変更をやり直す
 Undo (Ctrl+Z)	元に戻す（Ctrl+Z）
+Undo	元に戻す
 Undo a system change (up to 100 steps; inside a text box, its text)	システムの変更を元に戻します（100 段まで。入力欄の中では欄の文字）
 System changes (lens data, multi-config, optimization results, combination) and open, reload and new, up to 100 steps	システムの変更（面の表・状態・最適化の結果・要素）と、システムを開く・再読み込み・新規を 100 段まで
 Edit	編集
@@ -1310,8 +1312,6 @@ Nothing to undo	元に戻す変更がありません
 Nothing to redo	やり直す変更がありません
 The edits made while waiting don't fit the undone system, so they were kept as they are	待つ間の編集が戻した後のシステムに合わないため、元に戻さずに編集を残しました
 Change {} elements	{} 個の要素を変える
-Redo up to	ここまでやり直す
-Undo up to	ここまで元に戻す
 Value change	値の変更
 Combination settings	システムの設定
 Change element {} ({})	要素 {} を変える（{}）
@@ -1347,7 +1347,6 @@ Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
 Removed the variables of the removed surface: {}	消えた面の変数を外しました: {}
 Added {} to the optimization variables	{} を最適化の変数に追加した
 Cannot open {}: glass {} is not in the catalogs.	{} を開けません: ガラス {} がカタログにありません。
-● Unsaved changes (Ctrl+S to save)	● 保存していない変更がある（Ctrl+S で保存）
 Or paste a path and press Enter	またはパスを貼り付けて Enter
 Cancel	キャンセル
 Redo ({}): {}	やり直す（{}）: {}
@@ -1814,6 +1813,7 @@ Start point	始点
 Glass substitution: merit {} → {} ({} candidates tried)	ガラス置換: メリットファンクション {} → {}（候補 {} を評価）
 No glass was changed (none improved the merit)	ガラスは変わりませんでした（メリットファンクションの良くなる候補がありません）
 History	操作の履歴
+History: go back or forward several steps at once	操作の履歴: 何段でもまとめて戻す・進める
 Click a step to go back (or forward) to just before it. Newest at the top; redo steps above Now	段を押すと、その段の前まで一度に戻る（やり直す段は進む）。新しい段が上、やり直す段は「今」の上
 ▶ Now	▶ 今
 No steps yet	まだ段は無い

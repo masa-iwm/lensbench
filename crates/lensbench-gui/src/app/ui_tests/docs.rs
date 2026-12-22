@@ -255,7 +255,7 @@ fn serve_documents_follow_as_tabs() {
     call("gui_open", json!({ "doc": "default" })).unwrap();
     settle(&mut h);
     assert_eq!(h.state().c.d.serve_id.as_deref(), Some("default"));
-    call("gui_open", json!({ "doc": d1, "panel": "History" })).unwrap();
+    call("gui_open", json!({ "doc": d1, "panel": "Glasses" })).unwrap();
     settle(&mut h);
     assert_eq!(h.state().c.d.id, id1);
     let e = call("gui_open", json!({ "doc": "d999" })).unwrap_err();

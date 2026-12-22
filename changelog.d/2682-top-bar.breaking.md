@@ -1,0 +1,1 @@
+- **serve の `gui_open` の `panel` から `history` を外した**: 操作の履歴がパネルでなくなったため（`docs/changes.md`）

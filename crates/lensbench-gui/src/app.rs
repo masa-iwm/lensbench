@@ -393,6 +393,9 @@ pub(crate) struct App {
     wins: windows::Wins,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
+    /// 履歴の引き出しを開いているか、開くボタンの所（このフレームで出していなければ None）
+    history_open: bool,
+    history_at: Option<egui::Rect>,
     /// 区画の枠の画面の様子（最後に触った区画・帯の印）
     areas_ui: frame_ui::AreasUi,
     /// 画面の通し確認（--tour）
@@ -880,7 +883,6 @@ impl Core {
             Kind::Definitions => self.definitions_ui(ui),
             Kind::ReportOrder => self.report_order_ui(ui),
             Kind::Glasses => self.glasses_ui(ui),
-            Kind::History => self.history_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }
         self.sel_out(ui.ctx(), shot);
@@ -1397,6 +1399,8 @@ impl App {
             palette: Palette::default(),
             wins: Default::default(),
             dragging_tab: None,
+            history_open: false,
+            history_at: None,
             areas_ui: Default::default(),
             tour: None,
             perf: args.perf.clone().map(|f| perf_probe::Probe::new(f, cc)),

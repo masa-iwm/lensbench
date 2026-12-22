@@ -2,7 +2,7 @@
 //!
 //! - 系の写しは解析の窓と同じ（[`super::calc_panel`]）。組合せを見るパネルには、組合せ（プロジェクトと `gui.view`）と、その後の
 //!   組合せの書き換え（[`super::edit::Edit`]: 文書の操作と見え方）と見え方（選んだ要素・面の表の今のセル。[`ViewCopy`]）も送る
-//!   （[`CopySync`]）。履歴のパネルには元に戻す段の一覧を送る（[`HistCopy`]）
+//!   （[`CopySync`]）
 //! - 別の窓でした操作は自分では当てず、[`Fwd`] にして元のタブへ送る。文書を変えるのは元のタブだけで、当てた結果
 //!   （組合せの書き換え・系の読み込みと変更）がまた写しとして全部の別の窓に届く。元に戻す段・保存・ファイルの窓も
 //!   元のタブ
@@ -308,78 +308,12 @@ pub(super) fn local(m: &Msg) -> bool {
     }
 }
 
-/// 履歴の 1 段の写し
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct StepCopy {
-    pub title: String,
-    pub details: Vec<String>,
-    /// 送ったときに何秒前の段か
-    pub ago: f64,
-    pub doc: bool,
-}
-
-/// 元に戻す・やり直す段の一覧の写し（履歴のパネル）
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(super) struct HistCopy {
-    pub undo: Vec<StepCopy>,
-    pub redo: Vec<StepCopy>,
-    /// 元に戻せるか・やり直せるか
-    pub can: [bool; 2],
-}
-
-impl HistCopy {
-    pub(super) fn of(c: &Core) -> HistCopy {
-        let now = web_time::Instant::now();
-        let steps = |back: bool| -> Vec<StepCopy> {
-            c.undo_list(back)
-                .into_iter()
-                .map(|s| StepCopy {
-                    ago: now.saturating_duration_since(s.at).as_secs_f64(),
-                    title: s.title,
-                    details: s.details,
-                    doc: s.doc,
-                })
-                .collect()
-        };
-        HistCopy {
-            undo: steps(true),
-            redo: steps(false),
-            can: [c.can_undo(true), c.can_undo(false)],
-        }
-    }
-
-    /// 前に送ったものと同じか（何秒前かは比べない）
-    fn same(&self, o: &HistCopy) -> bool {
-        let key = |v: &[StepCopy]| -> Vec<(String, Vec<String>, bool)> {
-            v.iter()
-                .map(|s| (s.title.clone(), s.details.clone(), s.doc))
-                .collect()
-        };
-        self.can == o.can && key(&self.undo) == key(&o.undo) && key(&self.redo) == key(&o.redo)
-    }
-
-    /// 写しの段（受けた時刻から何秒前かを戻す）
-    pub(super) fn steps(&self, back: bool, got: web_time::Instant) -> Vec<super::history::Step> {
-        let v = if back { &self.undo } else { &self.redo };
-        v.iter()
-            .map(|s| super::history::Step {
-                title: s.title.clone(),
-                details: s.details.clone(),
-                at: got
-                    .checked_sub(std::time::Duration::from_secs_f64(s.ago.max(0.0)))
-                    .unwrap_or(got),
-                doc: s.doc,
-            })
-            .collect()
-    }
-}
-
 /// 写しを持つ別の窓の受け渡しの状態（[`super::calc_panel::PopupDoc`] が持つ）
 #[derive(Default)]
 pub(super) struct Copies {
-    /// 元のタブ: 窓ごとに送った組合せ・履歴
+    /// 元のタブ: 窓ごとに送った組合せ・見え方・実行
     pub sync: CopySync,
-    /// 別の窓: 受けた組合せ・履歴の写し
+    /// 別の窓: 受けた組合せ・見え方・実行の写し
     pub recv: CopyRecv,
     /// 元のタブ: 窓ごとの、ポインタを押しているか欄が入力を受けているか・その欄
     pub busy: HashMap<u64, (bool, Option<u64>)>,
@@ -387,13 +321,11 @@ pub(super) struct Copies {
     pub follower: bool,
 }
 
-/// 元のタブ: 別の窓ごとに送った組合せと履歴
+/// 元のタブ: 別の窓ごとに送った組合せ・見え方・実行
 #[derive(Default)]
 pub(super) struct CopySync {
     /// 窓 id → 送った文書の版（[`crate::combo_doc::ComboDoc::rev`]）と中身
     combo: HashMap<u64, (u64, crate::combo_doc::DocMark)>,
-    /// 窓 id → 送った履歴
-    hist: HashMap<u64, HistCopy>,
     /// 窓 id → 送った（窓から受けた）見え方
     view: HashMap<u64, ViewCopy>,
     /// 実行の設定と履歴
@@ -404,7 +336,6 @@ impl CopySync {
     /// keep に無い窓の覚えを捨てる
     pub(super) fn retain(&mut self, keep: &[u64]) {
         self.combo.retain(|id, _| keep.contains(id));
-        self.hist.retain(|id, _| keep.contains(id));
         self.view.retain(|id, _| keep.contains(id));
         self.tool.retain(keep);
     }
@@ -412,7 +343,6 @@ impl CopySync {
     /// 窓 id が始まり直した・写しが続かなかった: 次は全部を送る
     pub(super) fn restart(&mut self, id: u64) {
         self.combo.remove(&id);
-        self.hist.remove(&id);
         self.view.remove(&id);
         self.tool.restart(id);
     }
@@ -452,16 +382,6 @@ impl CopySync {
         self.view.insert(id, v);
         j
     }
-
-    /// 窓 id に送る履歴（前に送ったものと同じなら None）
-    pub(super) fn hist_for(&mut self, id: u64, h: HistCopy) -> Option<Value> {
-        if self.hist.get(&id).is_some_and(|o| o.same(&h)) {
-            return None;
-        }
-        let v = serde_json::to_value(&h).ok();
-        self.hist.insert(id, h);
-        v
-    }
 }
 
 /// 文書の全部の写し（プロジェクトと `gui.view`）
@@ -474,8 +394,6 @@ fn full(rev: u64, m: &crate::combo_doc::DocMark) -> Value {
 pub(super) struct CopyRecv {
     /// 当てた組合せの版（元のタブの版）
     rev: Option<u64>,
-    /// 受けた履歴と受けた時刻
-    pub hist: Option<(HistCopy, web_time::Instant)>,
     /// 元のタブと揃っている見え方（受けたか、送ったもの）
     pub view: Option<ViewCopy>,
     /// 実行の設定と進み具合
@@ -683,34 +601,5 @@ mod tests {
         };
         sync.view.insert(4, w.clone());
         assert!(sync.view_for(4, w).is_none());
-    }
-
-    /// 履歴の写しは中身が変わったときだけ送る（何秒前かは比べない）
-    #[test]
-    fn hist_copy_is_sent_on_change() {
-        let mut sync = CopySync::default();
-        let step = |t: &str, ago: f64| StepCopy {
-            title: t.into(),
-            details: vec![],
-            ago,
-            doc: false,
-        };
-        let h = HistCopy {
-            undo: vec![step("a", 1.0)],
-            redo: vec![],
-            can: [true, false],
-        };
-        assert!(sync.hist_for(1, h.clone()).is_some());
-        let mut later = h.clone();
-        later.undo[0].ago = 9.0;
-        assert!(sync.hist_for(1, later).is_none());
-        let mut more = h.clone();
-        more.undo.insert(0, step("b", 0.0));
-        assert!(sync.hist_for(1, more.clone()).is_some());
-        let got = web_time::Instant::now();
-        let s = more.steps(true, got);
-        assert_eq!(s.len(), 2);
-        assert_eq!(s[1].title, "a");
-        assert!(s[1].at <= got);
     }
 }

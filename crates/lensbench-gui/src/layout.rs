@@ -181,8 +181,6 @@ pub(crate) enum Kind {
     ReportOrder,
     /// ガラスの一覧とガラスマップ
     Glasses,
-    /// 操作の履歴（元に戻す・やり直す段の一覧）
-    History,
 }
 
 impl Kind {
@@ -212,8 +210,7 @@ impl Kind {
             | Kind::RunTable(_)
             | Kind::Definitions
             | Kind::ReportOrder
-            | Kind::Glasses
-            | Kind::History => Area::Table,
+            | Kind::Glasses => Area::Table,
         }
     }
 
@@ -349,12 +346,6 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("Glasses"),
         keywords: "glasses glass catalog map abbe nd vd",
         name: "glasses",
-    },
-    Tool {
-        kind: Kind::History,
-        title: n_("History"),
-        keywords: "history undo redo steps",
-        name: "history",
     },
     #[cfg(not(target_arch = "wasm32"))]
     Tool {

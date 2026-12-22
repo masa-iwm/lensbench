@@ -539,12 +539,6 @@ impl App {
             if let Some(a) = c.glass_for(&p.kind) {
                 t.send_copy(id, &json!({ "glass": a }));
             }
-            if p.kind == Kind::History {
-                let h = copy_panel::HistCopy::of(c);
-                if let Some(v) = c.d.popup_doc.copies.sync.hist_for(id, h) {
-                    t.send_copy(id, &json!({ "hist": v }));
-                }
-            }
         }
         // 子のタブを閉じたのに気づく
         if t.any_open() {

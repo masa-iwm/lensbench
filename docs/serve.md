@@ -352,7 +352,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 - システムのファイルを与えると、serve が読んだ後にウィンドウも同じファイルをシステムとして開き、それを serve の文書にする（`doc_get` で読める）。
   準備ができた知らせはウィンドウが読み終えてから（30 秒で打ち切る）
 - `gui_open` の `panel` は解析でないパネルの名前（`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
-  `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`script`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
+  `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`script`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
   `settings` はプロパティ（選んだ物の欄。何も選んでいなければシステムのプロパティ）。
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
 - `params`（解析の `panel` のときだけ）は、そのパネルの設定を置き換えて計算し直す: 欄のある引数は欄に、`field`・`wave` は視野・波長の選びに、

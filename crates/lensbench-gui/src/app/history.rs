@@ -13,6 +13,7 @@ pub(super) mod hist_names;
 #[path = "history_ui.rs"]
 mod history_ui;
 pub(crate) use hist_names::Step;
+pub(super) use history_ui::UNDO_W;
 
 /// 組合せの元に戻す・やり直す段（組合せの系の変更は GUI の組合せのデータなので、ここで積む）。段ごとに変更の名前
 #[derive(Default)]
@@ -967,10 +968,6 @@ impl Core {
 
     /// 元に戻す（back）・やり直すことができるか
     pub(super) fn can_undo(&self, back: bool) -> bool {
-        // Web 版の別の窓: 元のタブの段の写し
-        if let Some((h, _)) = &self.d.popup_doc.copies.recv.hist {
-            return h.can[usize::from(!back)];
-        }
         let inner = self.d.combo_hist.can(&self.d.doc, back)
             || !self.serve_list(back).is_empty()
             || !self.d.combo_hist.base_list(back).is_empty();
@@ -1005,9 +1002,6 @@ impl Core {
     /// 元に戻す・やり直す段の名前（元に戻す段は新しい順、やり直す段は次の順）。文書の中の段の後に、文書を替えた段。
     /// 文書の中の段は、元に戻す順に、まだ serve に積んでいない段・serve の段・serve の段より前の段
     pub(super) fn undo_list(&self, back: bool) -> Vec<Step> {
-        if let Some((h, got)) = &self.d.popup_doc.copies.recv.hist {
-            return h.steps(back, *got);
-        }
         let serve = self.serve_list(back).to_vec();
         let (local, base) = (
             self.d.combo_hist.list(back),

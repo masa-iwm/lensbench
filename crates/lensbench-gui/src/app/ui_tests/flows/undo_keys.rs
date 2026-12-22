@@ -646,3 +646,92 @@ fn flow_a_drag_right_after_an_edit_is_its_own_step() {
     docs.push(d.doc());
     d.walk_steps(&docs, "quick drags");
 }
+
+/// 上の帯のボタンで戻す・やり直し、「▼」の引き出しと「編集」の一覧で何段もまとめて動く。引き出しは段を押しても開いたままで、
+/// Esc で閉じる。題の帯にファイルの名前は出ない（文書のタブに出る）
+#[test]
+fn flow_undo_buttons_and_history_drawer() {
+    let mut d = Drive::quiet("history drawer", open(P5));
+    let all = d.ids();
+    let last = |d: &Drive| d.ids().len() - 1;
+    for _ in 0..2 {
+        let k = last(&d);
+        let act = FigAct::Edit(FigEdit::Remove(k));
+        d.h.state_mut().c.apply_fig(act);
+        d.settle();
+        // 続けた操作を 1 段にまとめさせない
+        d.h.run_steps(4);
+    }
+    let two = d.ids();
+    assert_eq!(two.len(), all.len() - 2);
+    d.press("Undo");
+    assert_eq!(d.ids().len(), all.len() - 1);
+    d.press("Redo");
+    assert_eq!(d.ids(), two);
+    let title = |d: &Drive, back: bool, k: usize| {
+        let s = d.app().c.undo_list(back)[k].title.clone();
+        move |l: &str| l.starts_with(&format!("{s}   "))
+    };
+    d.press("History");
+    assert!(d.app().history_open);
+    // ボタンを押し直すと閉じ、もう一度で開く
+    d.press("History");
+    assert!(!d.app().history_open, "the button closes the drawer");
+    d.press("History");
+    assert!(d.app().history_open);
+    // 2 番目の段の行は 2 つとも戻す（段の名前が同じなら下の行）
+    let t = title(&d, true, 1);
+    d.press_where("the older step", t);
+    let back = all.len() - d.ids().len();
+    assert!(back <= 1, "{back}");
+    assert!(d.app().history_open, "the drawer stays open");
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    assert!(!d.app().history_open);
+    while d.app().c.can_undo(false) {
+        d.press("Redo");
+    }
+    assert_eq!(d.ids(), two);
+    // 編集のメニューの同じ一覧
+    d.menu(&["Edit", "History"]);
+    let t = title(&d, true, 0);
+    d.press_where("the last step in the menu", t);
+    assert_eq!(d.ids().len(), two.len() + 1);
+    // 題の帯（文書のタブの行より上）にファイルの名前は無い
+    let top = d.find("Help", None).bottom();
+    let names = d.h.query_all_by_label_contains("P5_triplet_blocks");
+    for r in names.filter_map(|n| rect_of(&n)) {
+        assert!(r.top() >= top, "{r:?}");
+    }
+}
+
+/// 段が多くても、引き出しは「▼」に重ならず、押し直すと閉じて 1 段も戻さない
+#[test]
+fn flow_a_long_history_leaves_its_button_free() {
+    let mut d = Drive::quiet("long history", open(P5));
+    d.h.set_size(egui::vec2(1280.0, 800.0));
+    d.settle();
+    for i in 0..40 {
+        let v = 5.0 + 0.05 * f64::from(i);
+        let act = FigAct::Edit(FigEdit::Gap { k: Some(0), t: v });
+        d.h.state_mut().c.apply_fig(act);
+        d.settle();
+        d.h.run_steps(4);
+    }
+    let steps = d.app().c.undo_list(true).len();
+    assert!(steps >= 35, "{steps}");
+    d.press("History");
+    assert!(d.app().history_open);
+    let button = d.find("History", None);
+    let first = d.app().c.undo_list(true)[0].title.clone();
+    let row = format!("{first}   ");
+    let rows = d.h.query_all_by_label_contains(&row);
+    let top = rows
+        .filter_map(|n| rect_of(&n))
+        .map(|r| r.top())
+        .fold(f32::INFINITY, f32::min);
+    assert!(top >= button.bottom(), "{top} {button:?}");
+    d.press("History");
+    assert!(!d.app().history_open, "the button closes the drawer");
+    assert_eq!(d.app().c.undo_list(true).len(), steps);
+}

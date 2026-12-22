@@ -28,7 +28,7 @@ fn gar17_settings_and_session_are_separate() {
         "combo",
         "layout:",
         "lay:",
-        "area_panes",
+        "area_tabs",
         "params",
         "panels",
         "locked",

@@ -82,9 +82,9 @@ fn gui_open_shows_the_asked_panel() {
             .count()
     };
     let active = |h: &mut Harness<'static, App>| h.state().focused_pane().map(|p| p.kind.clone());
-    open(json!("History")).unwrap();
+    open(json!("Glasses")).unwrap();
     settle(&mut h);
-    assert_eq!(active(&mut h), Some(Kind::History));
+    assert_eq!(active(&mut h), Some(Kind::Glasses));
     let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
     let n = count(&h, &spot);
     open(json!("spot")).unwrap();
@@ -121,7 +121,7 @@ fn gui_open_shows_the_asked_panel() {
     let e = lensbench_engine::global()
         .call(
             "gui_open",
-            &json!({ "panel": "History", "params": {} }),
+            &json!({ "panel": "Glasses", "params": {} }),
             None,
         )
         .unwrap_err();

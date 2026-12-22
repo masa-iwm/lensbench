@@ -37,7 +37,7 @@ pub(super) struct PopupDoc {
     /// 別の窓: 系を変える要求が通らなかった（写しを読めなかったと元のタブへ知らせる）
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     failed: bool,
-    /// 文書のパネルの別の窓に写す組合せ・履歴・見え方（[`super::copy_panel`]）
+    /// 文書のパネルの別の窓に写す組合せ・見え方（[`super::copy_panel`]）
     pub(super) copies: super::copy_panel::Copies,
 }
 
@@ -419,11 +419,6 @@ impl App {
                     {
                         c.take_glass(a);
                     }
-                    if let Ok(h) =
-                        serde_json::from_value::<super::copy_panel::HistCopy>(v["hist"].clone())
-                    {
-                        c.d.popup_doc.copies.recv.hist = Some((h, web_time::Instant::now()));
-                    }
                     // 長い計算のパネルの写し: パネルが届いてから当てる（パネルの設定と写しは別の運びで来るので、
                     // 写しが先に着くことがある）
                     if v["tool"].is_object() {
@@ -480,10 +475,9 @@ impl App {
             }
         }
         let kind = self.c.d.lay.areas.tabs().next().map(|p| p.kind.clone());
-        // 解析のパネルは系の写しを、文書のパネルは組合せの写し（履歴のパネルは段の一覧）を受けるまで待つ
+        // 解析のパネルは系の写しを、文書のパネルは組合せの写しを受けるまで待つ
         let waiting = match &kind {
             None => true,
-            Some(Kind::History) => self.c.d.popup_doc.copies.recv.hist.is_none(),
             Some(k) if super::tool_copy::is_tool(k) => {
                 self.c.d.popup_doc.copies.recv.tool.set.is_none()
                     || (super::copy_panel::needs_combo(k)

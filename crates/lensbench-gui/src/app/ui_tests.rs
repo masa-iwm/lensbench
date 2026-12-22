@@ -1201,13 +1201,13 @@ fn doc_step_keeps_its_time() {
     assert_eq!(doc_at(&h), t0);
 }
 
-/// 操作の履歴のパネル: 段が新しい順に並び、行を押すとその段の前まで一度に戻る。戻した段は「今」の上にやり直す段として
+/// 履歴の引き出し（上の帯の元に戻す・やり直すの横）: 段が新しい順に並び、行を押すとその段の前まで一度に戻る。戻した段は「今」の上にやり直す段として
 /// 残り、押すとそこまで進む
 #[test]
-fn history_panel_jumps_to_a_step() {
+fn history_drawer_jumps_to_a_step() {
     let _g = serial();
     let mut h = harness(a0());
-    h.state_mut().c.msgs.push(Msg::FocusKind(Kind::History));
+    h.state_mut().c.msgs.push(Msg::ToggleHistory);
     settle(&mut h);
     let epd0 = h.state().c.d.doc.lead_dia();
     for d in [1.0, 2.0, 3.0] {

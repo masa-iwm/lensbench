@@ -80,6 +80,8 @@ pub(super) enum Msg {
     ToggleHelp,
     /// コマンドパレットを開く・閉じる
     TogglePalette,
+    /// 履歴の引き出しを開く・閉じる
+    ToggleHistory,
     /// マルチコンフィグの次・前（true）の構成
     CycleConfig(bool),
     /// 像面を近軸の焦点へ
@@ -539,6 +541,7 @@ impl App {
                     self.open_palette(None);
                 }
             }
+            Msg::ToggleHistory => self.history_open = !self.history_open,
             Msg::CycleConfig(back) => self.c.cycle_config(back),
             Msg::FocusImage => self.c.request_focus(),
             Msg::Run(a) => self.on_run(a),

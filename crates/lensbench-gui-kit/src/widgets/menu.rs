@@ -29,7 +29,7 @@ pub fn scroll<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// ボタンから開いた欄を、ボタンの下と上の広いほうに収まる高さで描く。どちらにも入らない長さをそのままにすると、欄が
 /// 開いたボタン（ポインタの下）に重なり、続けて押すと項目を選んでしまう
-fn dropdown<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+pub fn dropdown<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     let id = ui.layer_id().id.with("room");
     if ui.is_sizing_pass() {
         // 最初のフレームの欄は、必ずボタンのすぐ下にある

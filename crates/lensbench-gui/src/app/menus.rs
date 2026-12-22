@@ -1,5 +1,6 @@
 //! 上の帯のメニュー・コマンドパレット・操作の実行（app.rs から分けた）
 
+use super::history::UNDO_W;
 use super::*;
 
 impl App {
@@ -65,6 +66,11 @@ impl App {
             tr("Redo (Ctrl+Y)").into(),
             "redo ctrl+y ctrl+shift+z",
             Msg::Undo(false, 1),
+        );
+        push(
+            tr("History").into(),
+            "history undo redo steps",
+            Msg::ToggleHistory,
         );
         push(tr("Reload the system").into(), "reload", Msg::Reload);
         // 実行系。設定はそれぞれのパネルのまま
@@ -317,15 +323,7 @@ impl App {
                         *cmd = Some(Msg::RunAll);
                     }
                     self.c.run_button(ui, 0.0, None);
-                    for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
-                        let b = egui::Button::new(
-                            RichText::new(lensbench_gui_kit::fonts::glyph_or(ui, icon[0], icon[1]))
-                                .size(16.0),
-                        );
-                        if ui.add_enabled(self.c.can_undo(back), b).clicked() {
-                            *cmd = Some(Msg::Undo(back, 1));
-                        }
-                    }
+                    self.undo_buttons(ui, 0.0, cmd);
                     let r = ui.button("🔍");
                     self.palette.anchor = Some(r.rect);
                     if r.clicked() {
@@ -346,8 +344,10 @@ impl App {
         let accent = theme::accent(&self.c.s.look);
         let weak = theme::weak_text(ui.visuals());
         let mut cmd = None;
+        self.history_at = None;
         if super::narrow::narrow(ctx) {
             self.header_narrow(ctx, ui, &mut cmd);
+            self.history_drawer(ui, &mut cmd);
             if let Some(c) = cmd {
                 self.dispatch(ctx, c);
             }
@@ -364,27 +364,6 @@ impl App {
                 self.workspace_menu(ui, &mut cmd);
                 self.view_menu(ctx, ui, &mut cmd);
                 self.help_menu(ctx, ui, &mut cmd);
-            }
-            let shown = self.c.d.loc.shown().cloned();
-            let dirty = self.c.dirty();
-            // 狭い窓では出さない（文書のタブにも同じ名前と印がある）
-            if (shown.is_some() || dirty) && ui.available_width() > NAME_ROOM {
-                let name = shown
-                    .as_ref()
-                    .and_then(|f| f.file_name())
-                    .map(|x| x.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| tr("(unsaved)").to_string());
-                let mark = if dirty { " ●" } else { "" };
-                let r = ui.label(RichText::new(format!("{name}{mark}")).strong());
-                let tip = shown.map(|f| f.display().to_string()).unwrap_or_default();
-                if dirty {
-                    r.on_hover_text(format!(
-                        "{tip}\n{}",
-                        tr("● Unsaved changes (Ctrl+S to save)")
-                    ));
-                } else {
-                    r.on_hover_text(tip);
-                }
             }
             let custom = crate::chrome::custom(self.c.s.os_titlebar);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -405,38 +384,9 @@ impl App {
                     cmd = Some(Msg::RunAll);
                 }
                 self.c.run_button(ui, 28.0, Some(UNDO_W + 32.0));
-                // 入らなければ出さない（左のメニューに重ねない。編集メニューとキーで戻せる）
-                let undo = ui.available_width() >= UNDO_W;
-                // 1 段の元に戻す・やり直す（読み直すはファイルのメニュー）。押すと何を戻すかをホバーで
-                for (back, icon, key) in
-                    [(false, ["↷", ">"], "Ctrl+Y"), (true, ["↶", "<"], "Ctrl+Z")]
-                        .into_iter()
-                        .filter(|_| undo)
-                {
-                    let next = self.c.undo_list(back).into_iter().next();
-                    let tip = match (&next, back) {
-                        (Some(n), true) => trf("Undo ({}): {}", &[&key, &n.tip()]),
-                        (Some(n), false) => trf("Redo ({}): {}", &[&key, &n.tip()]),
-                        (None, true) => tr("Nothing to undo").to_string(),
-                        (None, false) => tr("Nothing to redo").to_string(),
-                    };
-                    if ui
-                        .add_enabled(
-                            self.c.can_undo(back),
-                            egui::Button::new(
-                                RichText::new(lensbench_gui_kit::fonts::glyph_or(
-                                    ui, icon[0], icon[1],
-                                ))
-                                .size(16.0),
-                            )
-                            .min_size(egui::vec2(28.0, 28.0)),
-                        )
-                        .on_hover_text(tip.clone())
-                        .on_disabled_hover_text(tip)
-                        .clicked()
-                    {
-                        cmd = Some(Msg::Undo(back, 1));
-                    }
+                // 元に戻す・やり直す・履歴。入らなければ出さない（左のメニューに重ねない。編集メニューとキーで戻せる）
+                if ui.available_width() >= UNDO_W {
+                    self.undo_buttons(ui, 28.0, &mut cmd);
                 }
                 // 探す欄は残りの幅に合わせて縮める（狭ければ 🔍 だけ。左のメニューに重ねない）
                 let room = ui.available_width() - 8.0;
@@ -447,7 +397,7 @@ impl App {
                 } else {
                     "🔍".to_string()
                 };
-                // 🔍 も入らなければ出さない（ファイル名に重ねない。Ctrl+K で開ける）
+                // 🔍 も入らなければ出さない（メニューに重ねない。Ctrl+K で開ける）
                 if room >= 32.0 {
                     let search = egui::Button::new(RichText::new(label).color(weak))
                         .min_size(egui::vec2(room.min(300.0), 28.0));
@@ -466,6 +416,7 @@ impl App {
                 }
             });
         });
+        self.history_drawer(ui, &mut cmd);
         if let Some(c) = cmd {
             self.dispatch(ctx, c);
         }
@@ -788,34 +739,12 @@ impl App {
             }
             ui.separator();
             // 段の一覧: 選んだ段まで（その段を含めて）まとめて戻す・やり直す
-            for (back, title) in [(true, tr("Undo up to")), (false, tr("Redo up to"))] {
-                let list = self.c.undo_list(back);
-                ui.add_enabled_ui(!list.is_empty(), |ui| {
-                    lensbench_gui_kit::widgets::menu::menu_button(ui, title, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(400.0)
-                            .show(ui, |ui| {
-                                for (i, l) in list.iter().enumerate() {
-                                    // 文書を替えた段（新規・開く）の前で区切る（その先は前の文書）
-                                    if l.doc && i > 0 {
-                                        ui.separator();
-                                    }
-                                    let label = format!("{}. {}   {}", i + 1, l.title, l.age());
-                                    let r = ui.button(label);
-                                    let r = if l.details.len() > 1 {
-                                        r.on_hover_text(l.tip())
-                                    } else {
-                                        r
-                                    };
-                                    if r.clicked() {
-                                        ui.close();
-                                        *cmd = Some(Msg::Undo(back, i + 1));
-                                    }
-                                }
-                            });
-                    });
-                });
-            }
+            lensbench_gui_kit::widgets::menu::menu_button(ui, tr("History"), |ui| {
+                if let Some(m) = self.c.history_list(ui) {
+                    ui.close();
+                    *cmd = Some(m);
+                }
+            });
             ui.label(
                 RichText::new(tr(
                     "System changes (lens data, multi-config, optimization results, combination) and open, reload and new, up to 100 steps",
@@ -1038,10 +967,6 @@ pub(super) fn add_list(ui: &mut Ui, area: Option<layout::Area>) -> Option<Kind> 
     });
     picked
 }
-
-/// 上の帯の、元に戻す・やり直すの 2 つの幅と、ファイルの名前を出すのに要る幅（名前とその右のボタンの分）
-const UNDO_W: f32 = 76.0;
-const NAME_ROOM: f32 = 700.0;
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの
 pub(super) fn samples(args: &Args) -> Vec<String> {
