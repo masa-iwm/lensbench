@@ -4,7 +4,7 @@
 //! （光学系の位置は変えない）。部品の穴（[`Bore`]）は部品の z 軸のまわりの円柱で、z の範囲 `z0`〜`z1` の中で
 //! 半径 `radius` の外の壁に当たった光線を切る。壁は部品の外形（[`Outline`]）までで、外形の外を通る光線は切らない
 //! （光軸を折る系では、ほかの腕の光路が部品の z の範囲を横切る）。外形の寸法が無い部品は、穴の外をすべて壁とする。
-//! 光線は面 1 から（物体面から面 1 までの区間は見ない）。部品が保持するミラーの外（保持径の外）でミラー面に当たった光線も
+//! 光線は面 1 から（物体面から面 1 までの区間は見ない）。部品が保持する素子の外（保持径の外）で素子の面を通った光線も
 //! 切る（[`Landing`]）。
 //!
 //! 光線の面と面の間は直線なので、穴の座標で z の範囲と外形の内側に切り取った区間の端で半径を見ればよい
@@ -12,6 +12,11 @@
 use crate::error::{Error, Result};
 use crate::math::{add, col, dot, mm, mtv, mv, norm, rot, sub, M3, V3};
 use crate::system::{FieldSel, System};
+
+mod landing;
+pub(crate) use landing::landings_at;
+#[doc(hidden)]
+pub use landing::{landings, Landing};
 
 /// 部品の穴（円柱）。z は部品の座標 [mm]
 #[derive(
@@ -93,7 +98,7 @@ pub struct MechPart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub step_flip: bool,
     /// 保持する素子の面（系の面の番号）。光が同じ素子を 2 回以上通る系では、どの回の面も入れる。はみ出し・保持径の確認と、
-    /// ミラーの外に当たった光線のケラレに使う
+    /// 素子の外を通った光線のケラレに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<usize>,
     /// この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を
@@ -806,113 +811,6 @@ pub fn segment_clipped(a: V3, b: V3, bore: &Bore, outline: &Outline) -> bool {
     wall_range(a, b, bore, outline).is_some()
 }
 
-/// 部品が保持する空気中のミラー面の、素子のある範囲。壁は外形までなので、外形の外を通ってこの範囲の外でミラー面に当たる
-/// 光線は、素子の無い所に来ている（ミラー面には、レンズの縁のような浮動開口が付かない）
-#[doc(hidden)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct Landing {
-    /// ミラーの面
-    pub surface: usize,
-    /// 部品の番号
-    pub part: usize,
-    o: V3,
-    r: M3,
-    /// 素子の中心（座標 `r` の x・y）と範囲
-    center: [f64; 2],
-    body: Outline,
-}
-
-impl Landing {
-    /// 大域座標の交点 `p` が素子の範囲の外か
-    pub fn misses(&self, p: V3) -> bool {
-        let q = mtv(&self.r, sub(p, self.o));
-        !self
-            .body
-            .contains(q[0] - self.center[0], q[1] - self.center[1])
-    }
-}
-
-/// 部品 `parts`（座標系 `frames`、決まらない部品は None）が保持するミラー面の範囲（面の順）。範囲は保持径、無ければ外形
-/// （どちらも無い部品は範囲が分からないので入れない）。面に半径（`semi`）の指定があれば、面の接平面で部品の軸と交わる点から
-/// 測り、指定の方が大きければそちらを使う。指定が無ければ部品の軸からの距離で見る（斜めのミラーは部品の軸の向きに見た範囲）。
-/// 開口のある面は開口が切るので入れない
-#[doc(hidden)]
-pub fn landings(s: &System, parts: &[MechPart], frames: &[Option<(V3, M3)>]) -> Vec<Landing> {
-    let mut out = Vec::new();
-    for (k, (p, f)) in parts.iter().zip(frames).enumerate() {
-        let Some((o, m)) = f else { continue };
-        let body = if p.hold_radius > 0.0 {
-            Outline {
-                half: p.hold_radius,
-                square: false,
-            }
-        } else {
-            p.outline()
-        };
-        if !body.half.is_finite() {
-            continue;
-        }
-        for &j in &p.holds {
-            let (Some(d), Some(g)) = (s.surfaces.get(j), s.frames().surf.get(j).copied().flatten())
-            else {
-                continue;
-            };
-            // 前の媒質が空気（鏡・座標ブレークは前の媒質のまま）
-            let air = (0..j)
-                .rev()
-                .map(|i| &s.surfaces[i])
-                .find(|q| !q.is_mirror() && !q.is_coord_break())
-                .is_none_or(|q| matches!(q.mat, crate::surface::Material::Air));
-            if !d.is_mirror() || !air || !matches!(d.ap, crate::surface::Aperture::None) {
-                continue;
-            }
-            let axis = col(m, 2);
-            let tilt = dot(axis, col(&g.r, 2));
-            let fixed = !d.semi_auto && d.semi > 0.0 && tilt.abs() > 1e-6;
-            out.push(if fixed {
-                // 部品の軸と面の接平面の交わる点
-                let q = mtv(&g.r, sub(*o, g.o));
-                let a = mtv(&g.r, axis);
-                let t = -q[2] / a[2];
-                let edge = if body.square {
-                    body.half * std::f64::consts::SQRT_2
-                } else {
-                    body.half
-                };
-                Landing {
-                    surface: j,
-                    part: k,
-                    o: g.o,
-                    r: g.r,
-                    center: [q[0] + t * a[0], q[1] + t * a[1]],
-                    body: Outline {
-                        half: edge.max(d.semi * (1.0 + 1e-9)),
-                        square: false,
-                    },
-                }
-            } else {
-                Landing {
-                    surface: j,
-                    part: k,
-                    o: *o,
-                    r: *m,
-                    center: [0.0; 2],
-                    body,
-                }
-            });
-        }
-    }
-    out.sort_by_key(|l| (l.surface, l.part));
-    out
-}
-
-/// 面 `j` の [`Landing`]（`lands` は面の順）
-pub(crate) fn landings_at(lands: &[Landing], j: usize) -> &[Landing] {
-    let a = lands.partition_point(|l| l.surface < j);
-    let n = lands[a..].iter().take_while(|l| l.surface == j).count();
-    &lands[a..a + n]
-}
-
 /// 視野・波長ごとの集計
 #[derive(Debug, Clone, PartialEq)]
 pub struct MechVig {
@@ -1090,7 +988,7 @@ fn exit_param(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<f64> {
 }
 
 /// 光の通る順の点の並び `pts`（面の番号, 大域座標）で、光線が最初に部品の壁に当たる所。
-/// 同じ区間で複数の部品が切るなら、区間の中で先に当たる部品。`lands` は部品が保持するミラーの範囲（[`clip_landings`]）
+/// 同じ区間で複数の部品が切るなら、区間の中で先に当たる部品。`lands` は部品が保持する素子の範囲（[`clip_landings`]）
 pub fn clip_point(
     pts: &[(usize, V3)],
     parts: &[MechPart],
@@ -1110,7 +1008,7 @@ pub fn clip_point(
                 }
             }
         }
-        // 保持するミラーの外に当たった光線は、面の交点で切れる（途中の壁が先）
+        // 保持する素子の外を通った光線は、面の交点で切れる（途中の壁が先）
         if best.is_none() {
             best = landings_at(lands, seg[1].0)
                 .iter()

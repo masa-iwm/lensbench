@@ -662,7 +662,7 @@ fn mech_step_impl<V: Lanes, const N: usize>(
     let b: VL<V> = [q[0] + f.o[0], q[1] + f.o[1], q[2] + f.o[2]];
     let out = if check && live.any() {
         let mut out = mech_out::<V, N>(ms, mprev, &b, live, hints);
-        // 部品が保持するミラーの外に当たった光線
+        // 部品が保持する素子の外を通った光線
         for l in crate::mech::landings_at(&ms.lands, j) {
             let m = live & !out;
             for i in (0..N).filter(|&i| m.at(i)) {

@@ -191,7 +191,7 @@ pub(crate) struct MechSet {
     /// 部品の回転が単位行列（部品の座標は大域座標のずらしだけ）
     pub(crate) plain: Vec<bool>,
     pub(crate) groups: Vec<MechGroup>,
-    /// 部品が保持するミラーの範囲（面の順）
+    /// 部品が保持する素子の範囲（面の順）
     pub(crate) lands: Vec<crate::mech::Landing>,
 }
 
