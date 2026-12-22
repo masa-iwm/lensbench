@@ -182,6 +182,15 @@ impl Doc {
 }
 
 impl Doc {
+    /// この文書の画面で頼んだ計算を止める（順番待ちを捨てるだけでは、回っている分が終わりまで続く）
+    fn stop_calcs(&self) {
+        self.worker.drop_queued();
+        self.preview.drop_queued();
+        for r in self.p.runs.list().iter().filter(|r| r.running()) {
+            self.worker.stop_run(r.kind);
+        }
+    }
+
     /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
         if self.p.keeps_unsaved {
@@ -220,6 +229,10 @@ pub(super) enum DocAct {
     Switch(u64),
     /// その番号の文書を閉じる（保存していない変更があれば確かめる）
     Close(u64),
+    /// 全部の文書を閉じる（保存していない変更があれば 1 回だけ確かめる）
+    CloseAll,
+    /// その番号のほかの文書を閉じる（同じく）
+    CloseOthers(u64),
     /// 次（false）・前（true）のタブへ
     Cycle(bool),
 }
@@ -372,6 +385,7 @@ impl Core {
     /// 今でない文書 i を捨てる: 回している計算を止め、作業のファイルを消す
     pub(super) fn remove_doc(&mut self, i: usize) {
         let d = self.others.swap_remove(i);
+        d.stop_calcs();
         // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す
         let work = d.work.clone();
         drop(d);

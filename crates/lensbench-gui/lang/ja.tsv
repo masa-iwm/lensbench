@@ -2393,6 +2393,11 @@ Open in this tab…	このタブに開く…
 Replace the document of this tab (Open uses a new tab unless this one is empty)	このタブの文書を置き換えます（「開く」は、このタブが空でなければ新しいタブに開きます）
 New tab (Ctrl+T)	新しいタブ（Ctrl+T）
 Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
+Close all (Ctrl+Shift+W)	すべて閉じる（Ctrl+Shift+W）
+Close others	ほかを閉じる
+Close all documents	すべての文書を閉じる
+These documents have unsaved changes. Save before closing them?	次の文書に保存していない変更があります。閉じる前に保存しますか？
+Save all and close	すべて保存して閉じる
 Next tab	次のタブ
 Previous tab	前のタブ
 Compare: {}	比較の基準: {}

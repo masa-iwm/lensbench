@@ -8,7 +8,7 @@ impl App {
         for m in input_msgs(ctx) {
             self.dispatch(ctx, m);
         }
-        // Ctrl+W: 今の文書を閉じる
+        // Ctrl+W: 今の文書を閉じる（Ctrl+Shift+W は上の input_msgs が先に取る）
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
             self.c.doc_req = Some(super::doc::DocAct::Close(self.c.d.id));
         }
@@ -190,6 +190,7 @@ impl App {
         }
         self.close_guard(ctx);
         self.doc_close_guard(ctx);
+        self.close_docs_window(ctx);
         self.take_shot(ctx);
         self.c.missing_glass_window(ctx);
         if self.c.help_open {
@@ -262,6 +263,11 @@ fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
             Key::T,
             Msg::Doc(super::doc::DocAct::New),
         ),
+        (
+            Modifiers::COMMAND | Modifiers::SHIFT,
+            Key::W,
+            Msg::Doc(super::doc::DocAct::CloseAll),
+        ),
     ];
     ctx.input_mut(|i| {
         for (m, k, msg) in keys {
@@ -289,9 +295,10 @@ pub(super) fn os_window(
     body: impl FnOnce(&mut Ui),
 ) -> (Vec<Msg>, bool) {
     let ctx = ui.ctx().clone();
+    // Ctrl+W は Shift を足しても合うので、Ctrl+Shift+W（すべて閉じる）を先に見る
+    let mut out = key_msgs(&ctx);
     // 本体では文書を閉じるキー。窓では窓だけを閉じる（中身は本体に戻る）
     let close = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
-    let mut out = key_msgs(&ctx);
     egui::CentralPanel::default().show(ui, body);
     out.extend(late_input_msg(&ctx));
     let out = (out.into_iter())
@@ -300,7 +307,9 @@ pub(super) fn os_window(
             Msg::TogglePalette
             | Msg::ToggleHelp
             | Msg::CyclePanes(_)
-            | Msg::Doc(super::doc::DocAct::New) => Msg::InMain(at, Box::new(m)),
+            | Msg::Doc(super::doc::DocAct::New | super::doc::DocAct::CloseAll) => {
+                Msg::InMain(at, Box::new(m))
+            }
             m => m,
         })
         .collect();

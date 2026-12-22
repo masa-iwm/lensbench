@@ -8,11 +8,23 @@ impl App {
     /// フレームの始め: 前のフレームで頼んだタブの操作を当てる。その前に、今の文書に向けて残っている操作と作用を
     /// 当て終える（替えた後の文書に当てない）
     pub(super) fn doc_frame_start(&mut self, ctx: &egui::Context) {
-        let Some(a) = self.c.doc_req.take() else {
+        let req = self.c.doc_req.take();
+        if req.is_none() && self.c.closing_many.is_none() {
             return;
-        };
+        }
         self.dispatch_queued(ctx);
         self.flush_fx(ctx);
+        let Some(a) = req else {
+            self.close_docs_step();
+            // 保存先の窓を待つ間は間を空けて見る
+            let wait = if self.c.closing_many.is_some() {
+                100
+            } else {
+                0
+            };
+            ctx.request_repaint_after(std::time::Duration::from_millis(wait));
+            return;
+        };
         match a {
             DocAct::New => {
                 self.c.add_doc(Session::default());
@@ -23,7 +35,12 @@ impl App {
                     self.c.switch_doc(id);
                 }
             }
-            DocAct::Close(id) => self.ask_close_doc(id),
+            DocAct::Close(id) => {
+                self.c.closing_many = None;
+                self.ask_close_doc(id);
+            }
+            DocAct::CloseAll => self.ask_close_docs(None),
+            DocAct::CloseOthers(id) => self.ask_close_docs(Some(id)),
             // 今のタブに開くは窓を出すだけ（Msg の処理で済む）
             DocAct::OpenHere => {}
         }
@@ -118,6 +135,17 @@ impl App {
                         if r.middle_clicked() {
                             act = Some(DocAct::Close(id));
                         }
+                        lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
+                            if ui.button(tr("Close all (Ctrl+Shift+W)")).clicked() {
+                                ui.close();
+                                act = Some(DocAct::CloseAll);
+                            }
+                            let others = egui::Button::new(tr("Close others"));
+                            if ui.add_enabled(self.c.order.len() > 1, others).clicked() {
+                                ui.close();
+                                act = Some(DocAct::CloseOthers(id));
+                            }
+                        });
                         let x = ui
                             .add(egui::Button::new(RichText::new("×").color(weak)).frame(false))
                             .on_hover_text(tr("Close this document (Ctrl+W)"));
@@ -221,6 +249,7 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.c.switch_doc(id);
                 self.c.close_ask = true;
+                self.c.closing_many = None;
             }
         }
         // 保存してから閉じる: 保存が終わって変更が無くなったら閉じる（失敗したらやめる）

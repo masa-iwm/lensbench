@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// 試験の窓の高さ
+const WIN_H: f64 = flows::SIZE.y as f64;
+
 /// 見本の一覧・パネルを足す一覧は窓の下を超える分を送って選べる（低い窓で下の項目が選べなかった）
 #[test]
 fn long_menus_scroll_to_the_last_item() {
@@ -19,8 +22,8 @@ fn long_menus_scroll_to_the_last_item() {
             .map(|b| b.y1)
     };
     // 送る前: 最初の項目は窓の中、最後の項目は窓の中に無い
-    assert!(bottom(&h, "S00_sample").is_some_and(|y| y <= 820.0));
-    assert!(!bottom(&h, "S79_sample").is_some_and(|y| y <= 820.0));
+    assert!(bottom(&h, "S00_sample").is_some_and(|y| y <= WIN_H));
+    assert!(!bottom(&h, "S79_sample").is_some_and(|y| y <= WIN_H));
     let at = h
         .get_by_label("S00_sample")
         .accesskit_node()
@@ -42,7 +45,7 @@ fn long_menus_scroll_to_the_last_item() {
     }
     h.run_steps(10);
     let y = bottom(&h, "S79_sample");
-    assert!(y.is_some_and(|y| y <= 820.0), "{y:?}");
+    assert!(y.is_some_and(|y| y <= WIN_H), "{y:?}");
 }
 
 /// 窓が低くても、どのパネルも下の方まで送って届く（Web 版で窓に入らないパネルの下が操作できなかった）

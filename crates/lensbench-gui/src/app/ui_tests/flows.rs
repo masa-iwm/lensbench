@@ -14,6 +14,7 @@ use egui_kittest::kittest::by;
 mod areas;
 mod board;
 mod cards;
+mod close_docs;
 mod combo_tools;
 mod conditions;
 mod devices;

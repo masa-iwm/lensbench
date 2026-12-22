@@ -1004,3 +1004,44 @@ fn pan_zoom_touch() {
     b.frame(Vec::new(), &body);
     assert_eq!(tools.get(), 4, "タッチの画面では道具を常に出す");
 }
+
+/// 浮かせた欄は、窓に入る長さなら送らずに全部の高さで出る（窓の下のほうで開いても、開いている間に項目が増えても）。
+/// 入らない長さなら窓の中に収めて送る
+#[test]
+fn float_menu_takes_the_height_it_needs() {
+    let mut b = Bench::new();
+    b.frame(Vec::new(), |_| {});
+    let win = b.ctx.content_rect().height();
+    let row = 18.0;
+    // 欄の高さと、送りの欄の中身の高さ
+    let mut run = |id: &str, y: f32, n: usize| {
+        let id = egui::Id::unique(id);
+        let mut inner = 0.0;
+        for k in 0..6 {
+            b.frame(Vec::new(), |ui| {
+                super::menu::float_menu(ui, id, Pos2::new(50.0, y), 200.0, k == 0, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.allocate_space(Vec2::new(80.0, row * n as f32));
+                    inner = ui.min_rect().height();
+                    false
+                });
+            });
+        }
+        let r = egui::AreaState::load(&b.ctx, id).unwrap().rect();
+        assert!(r.top() >= 0.0 && r.bottom() <= win, "{r:?}");
+        (r.height(), inner)
+    };
+    let fits = ((win - 40.0) / row) as usize;
+    for y in [10.0, win / 2.0, win - 30.0] {
+        let (h, inner) = run(&format!("fits {y}"), y, fits);
+        assert!(h >= inner, "opened at {y}: {h} < {inner}");
+    }
+    let (h, inner) = run("long", 10.0, 3 * fits);
+    assert!(
+        h < inner && h > win - 40.0,
+        "{h} of {win}, contents {inner}"
+    );
+    run("grows", 10.0, 2);
+    let (h, inner) = run("grows", 10.0, fits - 1);
+    assert!(h >= inner, "after growing: {h} < {inner}");
+}

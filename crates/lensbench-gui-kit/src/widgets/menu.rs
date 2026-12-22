@@ -6,28 +6,71 @@
 
 use egui::{Id, InnerResponse, IntoAtoms, Key, Pos2, Response, Ui};
 
-/// 一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）
+/// 一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）。大きさを測るだけの最初のフレームは窓いっぱい
+/// （入りきる長さなら、egui が窓に収まる位置へ動かす。下の余白で測ると、窓の下のほうで開いた欄が短いまま決まる）
 pub fn list_height(ui: &Ui) -> f32 {
+    let win = ui.ctx().content_rect();
+    // 欄の枠の余白と線
+    let line = ui.visuals().window_stroke.width;
+    let m = ui.spacing().menu_margin;
+    if ui.is_sizing_pass() {
+        return (win.height() - m.sum().y - 2.0 * line).max(200.0);
+    }
     let top = ui.next_widget_position().y;
-    (ui.ctx().content_rect().bottom() - top - 16.0).max(200.0)
+    // 引くのは枠の分だけ（それより多く引くと、窓の下に接した欄がフレームごとに縮む）
+    (win.bottom() - top - m.bottom as f32 - line).max(200.0)
 }
 
 /// 中身を、開いた位置から窓の下までの高さで縦に送れるように描く（入る間は送りを出さない）
 pub fn scroll<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    let h = list_height(ui);
+    scroll_in(ui, h, body)
+}
+
+/// ボタンから開いた欄を、ボタンの下と上の広いほうに収まる高さで描く。どちらにも入らない長さをそのままにすると、欄が
+/// 開いたボタン（ポインタの下）に重なり、続けて押すと項目を選んでしまう
+fn dropdown<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = ui.layer_id().id.with("room");
+    if ui.is_sizing_pass() {
+        // 最初のフレームの欄は、必ずボタンのすぐ下にある
+        let win = ui.ctx().content_rect();
+        let frame = ui.spacing().menu_margin.sum().y + 2.0 * ui.visuals().window_stroke.width;
+        let top = ui.next_widget_position().y;
+        let above = top - win.top() - ui.spacing().interact_size.y - 2.0 * frame;
+        let below = win.bottom() - top - frame;
+        ui.data_mut(|d| d.insert_temp(id, above.max(below).max(200.0)));
+    }
+    let room = ui.data(|d| d.get_temp(id)).unwrap_or(f32::INFINITY);
+    let h = list_height(ui).min(room);
+    scroll_in(ui, h, body)
+}
+
+fn scroll_in<R>(ui: &mut Ui, h: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    // 送りの欄は親の高さも超えない。浮かせた欄の親の高さは初めは 400（`Spacing::default_area_size`）、次からは前の
+    // フレームの高さなので、広げておかないと窓に余白があっても 400 で切れる
+    ui.set_max_height(h);
     egui::ScrollArea::vertical()
-        .max_height(list_height(ui))
+        .max_height(h)
         .show(ui, body)
         .inner
 }
 
-/// `ui.menu_button` の中身を [`scroll`] で描く（下の項目まで届くメニュー）
+/// `ui.menu_button` の中身を縦に送れるように描く（下の項目まで届くメニュー）。メニューの中のメニューは横に開くので、
+/// 窓いっぱいまで使う
 pub fn menu_button<'a, R>(
     ui: &mut Ui,
     atoms: impl IntoAtoms<'a>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<Option<R>> {
+    let nested = egui::containers::menu::is_in_menu(ui);
     #[allow(clippy::disallowed_methods)]
-    ui.menu_button(atoms, |ui| scroll(ui, add))
+    ui.menu_button(atoms, |ui| {
+        if nested {
+            scroll(ui, add)
+        } else {
+            dropdown(ui, add)
+        }
+    })
 }
 
 /// `Response::context_menu` の中身を [`scroll`] で描く

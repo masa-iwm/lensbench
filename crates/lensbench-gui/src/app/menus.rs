@@ -52,6 +52,11 @@ impl App {
             Msg::Doc(super::doc::DocAct::Close(self.c.d.id)),
         );
         push(
+            tr("Close all (Ctrl+Shift+W)").into(),
+            "close all tabs files documents ctrl+shift+w",
+            Msg::Doc(super::doc::DocAct::CloseAll),
+        );
+        push(
             tr("Undo (Ctrl+Z)").into(),
             "undo ctrl+z",
             Msg::Undo(true, 1),
@@ -456,6 +461,10 @@ impl App {
             if ui.button(tr("Close tab (Ctrl+W)")).clicked() {
                 ui.close();
                 *cmd = Some(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
+            }
+            if ui.button(tr("Close all (Ctrl+Shift+W)")).clicked() {
+                ui.close();
+                *cmd = Some(Msg::Doc(super::doc::DocAct::CloseAll));
             }
             if !self.c.samples.is_empty() {
                 lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Samples"), |ui| {

@@ -6,6 +6,7 @@
 
 mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
+mod close_docs;
 mod doc;
 pub(crate) mod doc_file;
 mod doc_loc;
@@ -361,6 +362,8 @@ struct Core {
     /// 閉じる前に「保存しますか」を聞いている文書と、保存してから閉じるのを待っている文書
     closing_doc: Option<u64>,
     closing_pending: Option<u64>,
+    /// タブをまとめて閉じる途中
+    closing_many: Option<close_docs::Closing>,
     /// 作業フォルダの根（プロセスごと。閉じるときに消す）
     _work: doc_loc::WorkDir,
 }
@@ -2210,6 +2213,7 @@ impl Core {
             open_here: false,
             closing_doc: None,
             closing_pending: None,
+            closing_many: None,
             s,
             samples: menus::samples(args),
             preview_req: None,
