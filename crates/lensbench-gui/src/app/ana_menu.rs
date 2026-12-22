@@ -1,12 +1,12 @@
-//! 解析の窓のメニュー（☰）: 同じ設定の窓をもう 1 つ（Clone）、印刷、カードの組として保存、レポートに足す、
-//! 設定のファイル（CLI の `--params-file` と同じ JSON）の書き出し・読み込み
+//! 解析のメニュー（題の行の「…」）: 設定・見せ方・留める・結果の保存、同じ設定のカードをもう 1 つ、印刷、カードの組として
+//! 保存、レポートに足す、設定のファイル（CLI の `--params-file` と同じ JSON）の書き出し・読み込み、計算時間
 
 use super::*;
 use crate::print::PrintDoc;
 use lensbench_gui_base::argform::value_text;
 
 impl Core {
-    /// 解析の上の行の ☰ メニュー（ボードのカードなら card の項目も）。設定を替えて計算し直すなら true
+    /// 題の行の「…」（ボードのカードなら card の項目も）。設定を替えて計算し直すなら true
     pub(super) fn ana_menu(
         &mut self,
         ui: &mut Ui,
@@ -14,15 +14,21 @@ impl Core {
         cfg: &mut AnaCfg,
         card: Option<&mut board_ui::CardMenu>,
     ) -> bool {
+        use lensbench_gui_kit::widgets::menu::menu_button;
         let mut rerun = false;
-        lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
+        let mut load = false;
+        let r = menu_button(ui, "…", |ui| {
             ui.set_min_width(220.0);
+            rerun |= self.result_items(ui, id, cfg, card.is_some());
+            ui.separator();
             if let Some(card) = card {
                 card.ui(ui, id, &mut cfg.size);
             }
             if ui
                 .button(tr("Duplicate card"))
-                .on_hover_text(tr("Add another card of this analysis with the same settings"))
+                .on_hover_text(tr(
+                    "Add another card of this analysis with the same settings",
+                ))
                 .clicked()
             {
                 self.msgs.push(Msg::Add(Kind::Analysis(cfg.clone())));
@@ -88,32 +94,131 @@ impl Core {
                     Err(e) => self.fail(e),
                 }
             }
-            let start = ui
+            load = ui
                 .button(tr("Load the settings from a file…"))
-                .on_hover_text(tr("JSON with the analysis settings (the same as the CLI --params-file)"))
+                .on_hover_text(tr(
+                    "JSON with the analysis settings (the same as the CLI --params-file)",
+                ))
                 .clicked();
-            if start {
+            if load {
                 ui.close();
             }
-            let key = format!("ana-settings-{id}");
-            if let Some(p) = crate::files::open(&key, start, || {
-                crate::files::FileDialog::new().add_filter("JSON", &["json"])
-            }) {
-                match lensbench_core::vfs::read_to_string(&p)
-                    .map_err(|e| e.to_string())
-                    .and_then(|t| load_settings_json(cfg, &t))
-                {
-                    Ok(()) => {
-                        self.info(trf("Loaded the settings from {}", &[&p.display()]));
-                        rerun = true;
-                    }
-                    Err(e) => self.fail(format!("{}: {e}", p.display())),
+            self.time_line(ui, id, cfg);
+        });
+        r.response
+            .on_hover_text(tr(
+                "Settings, table and JSON, save, size, duplicate, print, compute time",
+            ))
+            .accessible_name(tr("More actions"));
+        // ファイルの窓の答えは、メニューを閉じた後のフレームで来る
+        let key = format!("ana-settings-{id}");
+        if let Some(p) = crate::files::open(&key, load, || {
+            crate::files::FileDialog::new().add_filter("JSON", &["json"])
+        }) {
+            match lensbench_core::vfs::read_to_string(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|t| load_settings_json(cfg, &t))
+            {
+                Ok(()) => {
+                    self.info(trf("Loaded the settings from {}", &[&p.display()]));
+                    rerun = true;
+                }
+                Err(e) => self.fail(format!("{}: {e}", p.display())),
+            }
+        }
+        rerun
+    }
+
+    /// 「…」の頭: 設定を開く・見せ方（図・表・JSON）・留める・結果の保存。計算し直すなら true
+    fn result_items(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg, card: bool) -> bool {
+        let n = self.args_set(cfg);
+        let mut label = tr("⚙ Settings").to_string();
+        if n > 0 {
+            label = format!("{label} ({})", trf("{} changed", &[&n]));
+        }
+        if ui
+            .button(label)
+            .on_hover_text(tr("Show the settings of this analysis"))
+            .clicked()
+        {
+            if card {
+                let p = lensbench_docedit::selection::Pick::Card(id);
+                self.msgs.push(Msg::Pick(p));
+            } else {
+                cfg.args_open = !cfg.args_open;
+            }
+            ui.close();
+        }
+        let fig = figures::has_figure(&cfg.cmd);
+        // 図の無い解析は表で見せる
+        let mut now = match cfg.view {
+            View::Figure if !fig => View::Table,
+            v => v,
+        };
+        let was = now;
+        ui.horizontal(|ui| {
+            ui.label(tr("View"));
+            let views = [
+                (View::Figure, tr("Figure")),
+                (View::Table, tr("Table")),
+                (View::Json, "JSON"),
+            ];
+            for (v, name) in views {
+                if (v != View::Figure || fig) && ui.selectable_value(&mut now, v, name).clicked() {
+                    ui.close();
                 }
             }
-        })
-        .response
-        .on_hover_text(tr("Card: duplicate, print, save and load the settings"));
+        });
+        if now != was {
+            cfg.view = now;
+        }
+        let mut rerun = false;
+        if layout::takes_sel(&cfg.cmd) {
+            let mut on = cfg.pin.is_some();
+            let r = ui
+                .checkbox(&mut on, tr("Pin the field and wavelength"))
+                .on_hover_text(tr(
+                    "Pin: keep this analysis's own field and wavelength instead of following the conditions bar",
+                ));
+            if r.clicked() {
+                self.toggle_pin(cfg);
+                rerun = true;
+                ui.close();
+            }
+        }
+        let ready =
+            (self.d.results.get(&id)).is_some_and(|r| r.cmd == cfg.cmd && r.value.is_some());
+        let shot = fig && cfg.view == View::Figure;
+        let out = ui
+            .add_enabled_ui(ready && !self.coarse_shown(id), |ui| {
+                lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save the result"), |ui| {
+                    save_items(ui, &cfg.cmd, || self.export_value(id, cfg), shot)
+                })
+                .inner
+                .flatten()
+            })
+            .inner;
+        if let Some(o) = out {
+            self.save_result(ui.ctx(), id, &cfg.cmd, o);
+        }
         rerun
+    }
+
+    /// 「…」の終わりの行: 計算にかかった時間と、Huygens の和を計算した装置
+    fn time_line(&self, ui: &mut Ui, id: u64, cfg: &AnaCfg) {
+        let Some(r) = self.d.results.get(&id).filter(|r| r.cmd == cfg.cmd) else {
+            return;
+        };
+        let Some(v) = &r.value else {
+            return;
+        };
+        ui.separator();
+        let ms = fmt_num((r.ms * 10.0).round() / 10.0);
+        let mut t = trf("Compute time {} ms", &[&ms]);
+        if let Some(d) = v["device"].as_str() {
+            t = format!("{t} · {d}");
+        }
+        ui.weak(t);
     }
 
     /// 印刷: 図なら図の所の画面の写しを待って画像にし、表・JSON の見せ方なら結果の表で、ブラウザの印刷の窓を出す

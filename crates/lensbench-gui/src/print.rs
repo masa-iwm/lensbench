@@ -103,7 +103,7 @@ impl PrintDoc {
             for r in &t.rows {
                 h.push_str("<tr>");
                 for c in r {
-                    h.push_str(&format!("<td>{}</td>", esc(c)));
+                    h.push_str(&format!("<td>{}</td>", esc(c.as_str())));
                 }
                 h.push_str("</tr>\n");
             }
@@ -262,7 +262,8 @@ mod tests {
             tables: vec![Table {
                 name: "rows".into(),
                 cols: vec!["x".into()],
-                rows: vec![vec!["1".into()]],
+                rows: vec![vec![crate::export_table::Cell::Num("1".into())]],
+                kind: crate::export_table::Kind::Rows,
             }],
         };
         let h = d.html("Printed");

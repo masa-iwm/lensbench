@@ -142,6 +142,9 @@ impl Core {
             if has_fig {
                 ui.selectable_value(&mut cfg.view, View::Figure, tr("Figure"));
                 ui.selectable_value(&mut cfg.view, View::Table, tr("Table"));
+                if cfg.view == View::Figure {
+                    card_head::view_choice(ui, RUN_ID + k as u64, &cfg.cmd, &mut cfg.fig.view);
+                }
                 ui.separator();
             }
             out = result_export_menu(ui, &cfg.cmd, shown, has_fig && cfg.view == View::Figure);
@@ -171,7 +174,9 @@ impl Core {
         if !drawn {
             egui::ScrollArea::horizontal()
                 .id_salt(("run-ana-table", k))
-                .show(ui, |ui| json_view::show(ui, shown));
+                .show(ui, |ui| {
+                    json_view::show(ui, (RUN_ID + k as u64, gen), &cfg.cmd, shown)
+                });
         }
         let end = egui::pos2(ui.max_rect().right(), ui.cursor().min.y);
         let rect = egui::Rect::from_min_max(top, end).intersect(ui.clip_rect());

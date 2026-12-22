@@ -1,5 +1,5 @@
 //! 結果のボードの持ち方: 解析のカードの並び、カードの組（名前を付けて保存し、どの文書でも呼び出す）、ボード全体で 1 つの
-//! 比べる相手、文書の控え（名前を付けて残した時点の文書）。画面に依らない。
+//! 比較の基準、文書の控え（名前を付けて残した時点の文書）。画面に依らない。
 //!
 //! カードの解析は、系のまとめの並びの解析の項目（[`AnalysisItem`]）と同じ形で持つ。カードの条件は条件の帯に従い、
 //! 留めたカードだけ自分の値を持つ（[`crate::conditions`]）。ボードは文書の `gui.board` に、組はアプリの設定に入る
@@ -131,9 +131,14 @@ impl Card {
     }
 }
 
-/// 比べる相手（ボード全体で 1 つ）
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 比較の基準（どのカードの図にも重ねる結果。ボード全体で 1 つ）
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Compare {
+    /// 変更前: システムを変える前の結果
+    #[default]
+    Before,
+    /// 重ねない
+    Off,
     /// 開いているほかの文書（画面の文書の番号。開いている間だけの選びで、保存しない）
     Doc(u64),
     /// この文書の控え（名前）
@@ -153,7 +158,7 @@ pub struct Keep {
 pub struct Board {
     /// カードの並び（格子に左上から）
     pub cards: Vec<Card>,
-    pub compare: Option<Compare>,
+    pub compare: Compare,
     /// 文書の控え（残した順）
     pub keeps: Vec<Keep>,
 }
@@ -276,7 +281,7 @@ fn cards_of(v: Option<&Value>, what: &str) -> Result<Vec<Card>, String> {
 }
 
 impl Board {
-    /// 文書の `gui.board` の JSON から。知らないキー・控えに無い比べる相手は誤り
+    /// 文書の `gui.board` の JSON から。知らないキー・控えに無い比較の基準は誤り
     pub fn from_value(v: &Value) -> Result<Board, String> {
         unknown_key(v, &["cards", "compare", "keeps"], "the board")?;
         let cards = cards_of(v.get("cards"), "board")?;
@@ -287,13 +292,14 @@ impl Board {
             }
         };
         let compare = match v.get("compare") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(n)) => Some(Compare::Keep(n.clone())),
-            Some(_) => return Err("board compare must be the name of a keep".into()),
+            None | Some(Value::Null) => Compare::Before,
+            Some(Value::Bool(false)) => Compare::Off,
+            Some(Value::String(n)) => Compare::Keep(n.clone()),
+            Some(_) => return Err("board compare must be the name of a keep or false".into()),
         };
         let mut b = Board {
             cards,
-            compare: None,
+            compare: Compare::Before,
             keeps,
         };
         for (i, k) in b.keeps.iter().enumerate() {
@@ -314,8 +320,10 @@ impl Board {
                 serde_json::to_value(&self.cards).unwrap_or(Value::Null),
             );
         }
-        if let Some(Compare::Keep(n)) = &self.compare {
-            m.insert("compare".into(), Value::from(n.clone()));
+        match &self.compare {
+            Compare::Keep(n) => drop(m.insert("compare".into(), Value::from(n.clone()))),
+            Compare::Off => drop(m.insert("compare".into(), Value::Bool(false))),
+            Compare::Before | Compare::Doc(_) => {}
         }
         if !self.keeps.is_empty() {
             m.insert(
@@ -330,9 +338,9 @@ impl Board {
         }
     }
 
-    /// 比べる相手を決める（None は比べない）。控えは名前がある物だけ
-    pub fn set_compare(&mut self, c: Option<Compare>) -> Result<(), String> {
-        if let Some(Compare::Keep(n)) = &c {
+    /// 比較の基準を決める。控えは名前がある物だけ
+    pub fn set_compare(&mut self, c: Compare) -> Result<(), String> {
+        if let Compare::Keep(n) = &c {
             if self.keep_of(n).is_none() {
                 return Err(format!("no keep named {n} to compare with"));
             }
@@ -366,18 +374,18 @@ impl Board {
         Ok(())
     }
 
-    /// 控えを消す。比べる相手だったら比べるのをやめる
+    /// 控えを消す。比較の基準だったら変更前に戻す
     pub fn drop_keep(&mut self, name: &str) {
         self.keeps.retain(|k| k.name != name);
-        if self.compare == Some(Compare::Keep(name.to_string())) {
-            self.compare = None;
+        if self.compare == Compare::Keep(name.to_string()) {
+            self.compare = Compare::Before;
         }
     }
 
-    /// 開いているほかの文書 doc を閉じた: 比べる相手だったらやめる
+    /// 開いているほかの文書 doc を閉じた: 比較の基準だったら変更前に戻す
     pub fn doc_closed(&mut self, doc: u64) {
-        if self.compare == Some(Compare::Doc(doc)) {
-            self.compare = None;
+        if self.compare == Compare::Doc(doc) {
+            self.compare = Compare::Before;
         }
     }
 

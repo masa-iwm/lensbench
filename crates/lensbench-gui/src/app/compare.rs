@@ -135,15 +135,13 @@ impl Core {
     /// 今の文書のボードが比べている、開いているほかの文書（控えなら、控えを計算する裏の文書。[`super::kept`]）
     pub(super) fn compare_doc(&self) -> Option<u64> {
         match &self.d.p.board.compare {
-            Some(Compare::Doc(o)) => {
-                Some(*o).filter(|&o| o != self.d.id && self.doc_by_id(o).is_some())
-            }
-            Some(Compare::Keep(n)) => self.kept_doc(n),
-            None => None,
+            Compare::Doc(o) => Some(*o).filter(|&o| o != self.d.id && self.doc_by_id(o).is_some()),
+            Compare::Keep(n) => self.kept_doc(n),
+            Compare::Before | Compare::Off => None,
         }
     }
 
-    /// 比べる相手の選び: なし・開いているほかの文書・この文書の控え。今の文書を控えに残す・控えを消すのもここから
+    /// 比較の基準の選び: 変更前・なし・開いているほかの文書・この文書の控え。今の文書を控えに残す・控えを消すのもここから
     pub(super) fn compare_ui(&mut self, ui: &mut Ui, salt: u64) {
         let choices = self.compare_choices();
         let board = &self.d.p.board;
@@ -154,18 +152,21 @@ impl Core {
         let now = board.compare.clone();
         let mut sel = now.clone();
         let name = match &now {
-            Some(Compare::Doc(o)) => choices.iter().find(|c| c.0 == *o).map(|c| c.1.clone()),
-            Some(Compare::Keep(n)) => Some(n.clone()),
-            None => None,
+            Compare::Before => Some(tr("Before the change").to_string()),
+            Compare::Off => None,
+            Compare::Doc(o) => choices.iter().find(|c| c.0 == *o).map(|c| c.1.clone()),
+            Compare::Keep(n) => Some(n.clone()),
         }
         .unwrap_or_else(|| tr("None").to_string());
         let mut cmd = None;
         egui::ComboBox::from_id_salt(("compare", salt))
-            .selected_text(trf("Compare: {}", &[&name]))
+            .selected_text(trf("Baseline: {}", &[&name]))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut sel, None, tr("None"));
+                ui.selectable_value(&mut sel, Compare::Before, tr("Before the change"))
+                    .on_hover_text(tr("The result before the last change of the system"));
+                ui.selectable_value(&mut sel, Compare::Off, tr("None"));
                 for (o, n) in &choices {
-                    ui.selectable_value(&mut sel, Some(Compare::Doc(*o)), n);
+                    ui.selectable_value(&mut sel, Compare::Doc(*o), n);
                 }
                 if !board.keeps.is_empty() {
                     ui.separator();
@@ -173,7 +174,7 @@ impl Core {
                 }
                 for k in &board.keeps {
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut sel, Some(Compare::Keep(k.name.clone())), &k.name);
+                        ui.selectable_value(&mut sel, Compare::Keep(k.name.clone()), &k.name);
                         if ui
                             .small_button("✖")
                             .on_hover_text(tr("Delete"))
@@ -198,9 +199,9 @@ impl Core {
             })
             .response
             .on_hover_text(tr(
-                "Overlay the same analyses of another open document or of a kept system on all cards (its curves are dotted)",
+                "Draw a baseline (dotted) on the figures of all cards: the result before the last change, another open document, or a kept system",
             ))
-            .accessible_name(tr("Compare with"));
+            .accessible_name(tr("Baseline"));
         if let Some(c) = cmd {
             self.msgs.push(Msg::Board(c));
         } else if sel != now {
@@ -210,8 +211,8 @@ impl Core {
 }
 
 impl App {
-    /// ボードの比べる相手を替える（None は比べない）
-    pub(super) fn set_compare(&mut self, o: Option<Compare>) {
+    /// ボードの比較の基準を替える
+    pub(super) fn set_compare(&mut self, o: Compare) {
         if let Err(e) = self.c.d.p.board.set_compare(o) {
             self.c.fail(e);
         }

@@ -22,7 +22,7 @@ impl Drive {
     }
 }
 
-/// スポットと RMS を開き、片方を 📌 で留める → 帯の視野を 2 にする → 従うパネルは視野 2 で計算し直し、留めたパネルは
+/// スポットと RMS を開き、片方を「…」で留める → 帯の視野を 2 にする → 従うパネルは視野 2 で計算し直し、留めたパネルは
 /// 留めたときの視野（全視野）のまま。保存の形を通しても留めた値は残る
 #[test]
 fn flow_conditions_bar() {
@@ -30,8 +30,12 @@ fn flow_conditions_bar() {
     assert!(d.app().c.n_fields() >= 2, "A0 has fields");
     d.add_analysis("Spot");
     d.add_analysis("RMS");
-    // RMS のパネルの 📌 を押す（RMS の「視野ごと」は視野を 1 つに絞ると計算できないので、従う側はスポット）
-    d.press_near("Pin the field and wavelength", "RMS");
+    // RMS のカードの「…」で留める（RMS の「視野ごと」は視野を 1 つに絞ると計算できないので、従う側はスポット）
+    d.press_near("More actions", "RMS");
+    d.press_role(
+        "Pin the field and wavelength",
+        egui::accesskit::Role::CheckBox,
+    );
     let (spot, rms) = (d.ana_cfg("spot"), d.ana_cfg("rms"));
     let (pinned, follow) = match (spot.pin, rms.pin) {
         (Some(_), None) => ("spot", "rms"),

@@ -22,7 +22,7 @@ fn board() -> Board {
     b.add(c);
     b.keep("before", json!({"blocks": [], "gui": {"view": {}}}))
         .unwrap();
-    b.set_compare(Some(Compare::Keep("before".into()))).unwrap();
+    b.set_compare(Compare::Keep("before".into())).unwrap();
     b
 }
 
@@ -44,12 +44,12 @@ fn the_board_round_trips_through_json() {
 #[test]
 fn comparing_with_an_open_document_is_not_saved() {
     let mut b = board();
-    b.set_compare(Some(Compare::Doc(3))).unwrap();
+    b.set_compare(Compare::Doc(3)).unwrap();
     assert!(b.to_value().get("compare").is_none());
     b.doc_closed(4);
-    assert_eq!(b.compare, Some(Compare::Doc(3)));
+    assert_eq!(b.compare, Compare::Doc(3));
     b.doc_closed(3);
-    assert_eq!(b.compare, None);
+    assert_eq!(b.compare, Compare::Before);
 }
 
 #[test]
@@ -72,6 +72,12 @@ fn unknown_keys_and_missing_keeps_are_errors() {
     assert!(
         serde_json::from_value::<ReportItem>(json!({"kind": "analysis", "name": "spot"})).is_ok()
     );
+    // 重ねない選びも残る（変更前は既定なので書かない）
+    let mut off = Board::default();
+    off.set_compare(Compare::Off).unwrap();
+    assert_eq!(off.to_value(), json!({"compare": false}));
+    assert_eq!(Board::from_value(&off.to_value()).unwrap(), off);
+    assert!(Board::default().to_value().is_null());
     let e = Board::from_value(&json!({"compare": "nope"})).unwrap_err();
     assert!(e.contains("nope"), "{e}");
     let e = Board::from_value(&json!({"keeps": [
@@ -90,7 +96,7 @@ fn keeps_replace_by_name_and_dropping_the_compared_keep_stops_comparing() {
     assert!(b.keep("  ", json!({})).is_err());
     b.drop_keep("before");
     assert!(b.keeps.is_empty());
-    assert_eq!(b.compare, None);
+    assert_eq!(b.compare, Compare::Before);
 }
 
 #[test]
@@ -162,7 +168,7 @@ fn sets_keep_order_and_size() {
     assert_eq!(b.cards[0].analysis.name, "mtf");
     b.apply_set(&s);
     assert_eq!(b.cards, s.cards);
-    assert_eq!(b.compare, Some(Compare::Keep("before".into())));
+    assert_eq!(b.compare, Compare::Keep("before".into()));
     let v = serde_json::to_value(&s).unwrap();
     assert_eq!(BoardSet::from_value(&v).unwrap(), s);
     assert!(BoardSet::from_value(&json!({"name": "", "cards": []})).is_err());

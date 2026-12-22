@@ -44,7 +44,7 @@ pub(super) enum CardAct {
     },
 }
 
-/// カードの ☰ に足す項目（カードの並びの中の前後と、選んだ操作）
+/// カードの「…」に足す項目（カードの並びの中の前後と、選んだ操作）
 pub(super) struct CardMenu {
     pub(super) prev: Option<u64>,
     pub(super) next: Option<u64>,
@@ -325,25 +325,31 @@ fn close_button(ui: &mut Ui, id: u64, title: &str, menu: &mut CardMenu) {
     }
 }
 
-/// 題: つまんで動かす・ダブルクリックで広げる。押したら true
+/// 題: 押すと設定（true を返す）・つまんで動かす・ダブルクリックで広げる。既定から変えた設定（n 個）があれば印
 fn card_title(
     ui: &mut Ui,
     id: u64,
-    title: &str,
+    (title, n): (&str, usize),
     menu: &mut CardMenu,
     viewer: &mut Viewer<'_>,
 ) -> bool {
+    let tip = tr("Click to show the settings of this card on the right, drag to move the card, double-click to fill the board and back");
+    let (text, tip) = match n {
+        0 => (title.to_string(), tip.to_string()),
+        _ => (
+            format!("{title} ●"),
+            format!("{tip} ({})", trf("{} changed", &[&n])),
+        ),
+    };
     let t = ui
         .add(
-            egui::Label::new(RichText::new(title).strong())
+            egui::Label::new(RichText::new(text).strong())
                 .truncate()
                 .selectable(false)
                 .sense(egui::Sense::click_and_drag()),
         )
         .on_hover_cursor(egui::CursorIcon::Grab)
-        .on_hover_text(tr(
-            "Drag to move the card, double-click to fill the board and back",
-        ))
+        .on_hover_text(tip)
         .accessible_name(title);
     if t.is_pointer_button_down_on() {
         // 本体の窓の外で離したら別の窓に出す
@@ -359,7 +365,7 @@ fn card_title(
     t.clicked()
 }
 
-/// 実行のカード: 題の行（題・設定・☰・閉じる）と、進み・結果
+/// 実行のカード: 題の行（題・「…」・閉じる）と、進み・結果
 fn run_card(
     ui: &mut Ui,
     r: egui::Rect,
@@ -375,19 +381,15 @@ fn run_card(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             close_button(ui, id, title, menu);
             let size = viewer.c.d.p.run_size.entry(k).or_default();
-            lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
+            lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
                 ui.set_min_width(220.0);
                 menu.ui(ui, id, size);
             })
             .response
             .on_hover_text(tr("Card size and place"));
-            let b = ui
-                .add(egui::Button::selectable(selected, "⚙"))
-                .on_hover_text(tr("Show the settings of this card on the right"))
-                .accessible_name(tr("⚙ Settings"));
-            let mut show = b.clicked();
+            let mut show = false;
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                show |= card_title(ui, id, title, menu, viewer);
+                show = card_title(ui, id, (title, 0), menu, viewer);
             });
             if show {
                 viewer.c.d.p.run_kind = k;
@@ -401,7 +403,7 @@ fn run_card(
         .show(ui, |ui| viewer.c.run_card_ui(ui, id, k));
 }
 
-/// 1 枚のカード: 題の行（題・留める・設定・☰・閉じる）と結果
+/// 1 枚のカード: 題の行（題・留めた札・図の見方・図と表・コピー・「…」・閉じる）と結果
 fn card_ui(
     ui: &mut Ui,
     r: egui::Rect,
@@ -418,40 +420,11 @@ fn card_ui(
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             close_button(ui, id, title, menu);
-            rerun |= viewer.c.ana_menu(ui, id, cfg, Some(menu));
+            rerun |= viewer.c.card_tools(ui, id, cfg, Some(menu));
             let n = viewer.c.args_set(cfg);
-            let text = if n > 0 {
-                format!("⚙ ●{n}")
-            } else {
-                "⚙".to_string()
-            };
-            let tip = tr("Show the settings of this card on the right");
-            let tip = if n > 0 {
-                format!("{tip} ({})", trf("{} changed", &[&n]))
-            } else {
-                tip.to_string()
-            };
-            let b = ui
-                .add(egui::Button::selectable(selected, text))
-                .on_hover_text(tip)
-                .accessible_name(tr("⚙ Settings"));
-            if b.clicked() {
-                let p = if selected { Pick::None } else { Pick::Card(id) };
-                viewer.c.msgs.push(Msg::Pick(p));
-            }
-            if layout::takes_sel(&cfg.cmd) {
-                rerun |= viewer.c.pin_button(ui, cfg);
-            }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if card_title(ui, id, title, menu, viewer) {
+                if card_title(ui, id, (title, n), menu, viewer) {
                     viewer.c.msgs.push(Msg::Pick(Pick::Card(id)));
-                }
-                if cfg.pin.is_some() {
-                    let c = viewer.c.ana_conds(cfg);
-                    ui.add(
-                        egui::Label::new(RichText::new(cond_bar::cond_text(c)).small().weak())
-                            .truncate(),
-                    );
                 }
             });
         });
@@ -509,12 +482,13 @@ impl Core {
             rerun |= self.args_reset(ui, &mut cfg);
         });
         ui.separator();
+        self.figure_fields(ui, id, &mut cfg);
         rerun |= self.args_body(ui, id, &mut cfg);
         lensbench_gui_kit::widgets::scroll_gap(ui);
         if rerun || needs_run(&before, &cfg) {
             self.msgs.push(Msg::Analyze(id));
         }
-        // 直した欄だけをカードに戻す（図の見方はカードの側が変える）
+        // 直した欄だけをカードに戻す
         if cfg != before {
             self.d.p.board_ui.editing = Some((id, cfg));
             self.d.p.board_ui.edited = true;
@@ -538,6 +512,10 @@ pub(super) fn card_edit_out(b: &mut BoardUi, areas: &mut Areas) {
             a.args = new.args.clone();
             a.sensor = new.sensor.clone();
             a.live = new.live;
+            // 図の見せ方は欄のあるものだけ（拡大・見方はカードの側が変える）
+            a.fig.psf_log = new.fig.psf_log;
+            a.fig.fringe = new.fig.fringe;
+            a.fig.spot_bar = new.fig.spot_bar;
         }
     }
 }

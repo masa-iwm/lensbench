@@ -6,8 +6,8 @@
 
 mod add_ui;
 mod ask;
-use export_menu::{result_export_menu, ResOut};
 mod close_docs;
+use export_menu::{save_items, ResOut};
 mod doc;
 pub(crate) mod doc_file;
 mod doc_loc;
@@ -61,6 +61,7 @@ mod board_sets;
 mod board_ui;
 mod bom_edit;
 mod calc_panel;
+mod card_head;
 mod compare;
 mod copy_panel;
 #[cfg(test)]

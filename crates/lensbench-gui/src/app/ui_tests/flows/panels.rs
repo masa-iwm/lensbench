@@ -9,7 +9,7 @@ const P6: &str = "examples/projects/P6_states_focus_group.json";
 fn flow_analysis_settings() {
     let mut d = Drive::new("analysis settings", open(P6));
     let before = d.expect_result("spot");
-    d.press_near("⚙ Settings", "Spot");
+    d.press("Spot");
     d.type_into("Rings", 0, "2");
     let after = d.expect_result("spot");
     assert_ne!(before, after, "[analysis settings] not recomputed");
@@ -23,9 +23,8 @@ fn flow_coating_curve() {
     let mut d = Drive::new("coating curve", open(P6));
     d.add_analysis("Coating curves");
     let before = d.expect_result("coating-curve");
-    d.press("Retardance");
-    d.expect("Reflection", "the quantity tabs went away");
-    d.press_near("⚙ Settings", "Coating curves");
+    d.figure_view("Coating curves", "Retardance");
+    d.press("Coating curves");
     d.type_into("Max angle", 0, "60");
     let after = d.expect_result("coating-curve");
     assert_ne!(before, after, "[coating curve] not recomputed");
@@ -45,14 +44,14 @@ fn flow_surface_shape() {
     let mut d = Drive::new("surface shape", open(P6));
     d.add_analysis("Surface map");
     let before = d.expect_result("surface-map");
-    d.press_near("⚙ Settings", "Surface map");
+    d.press("Surface map");
     d.type_into("Sampling", 0, "33");
     let after = d.expect_result("surface-map");
     assert_ne!(before, after, "[surface shape] not recomputed");
     assert!(after.to_string().contains("\"sampling\":33"), "{after}");
     d.add_analysis("Sag table");
     d.expect_result("sag-table");
-    d.press("Slope deviation");
+    d.figure_view("Sag table", "Slope deviation");
 }
 
 /// 偏光の解析: 透過率を足す → 計算される → 設定で格子を変える → 計算し直す。瞳の偏光の図も描ける
@@ -61,7 +60,7 @@ fn flow_polarization() {
     let mut d = Drive::new("polarization", open(P6));
     d.add_analysis("Transmission");
     let before = d.expect_result("transmission");
-    d.press_near("⚙ Settings", "Transmission");
+    d.press("Transmission");
     d.type_into("Sampling", 0, "16");
     let after = d.expect_result("transmission");
     assert_ne!(before, after, "[polarization] not recomputed");
@@ -78,7 +77,7 @@ fn flow_zernike_field() {
     let mut d = Drive::new("zernike-field", open(P6));
     d.add_analysis("Zernike coefficients vs field");
     let before = d.expect_result("zernike-field");
-    d.press_near("⚙ Settings", "Zernike coefficients vs field");
+    d.press("Zernike coefficients vs field");
     d.type_into("Terms shown", 0, "4, 9");
     let after = d.expect_result("zernike-field");
     assert_ne!(before, after, "[zernike-field] not recomputed");
@@ -92,7 +91,7 @@ fn flow_cardinal() {
     let mut d = Drive::new("cardinal", open(P6));
     d.add_analysis("Cardinal points");
     let before = d.expect_result("cardinal");
-    d.press_near("⚙ Settings", "Cardinal points");
+    d.press("Cardinal points");
     d.type_into("Last surface", 0, "2");
     let after = d.expect_result("cardinal");
     assert_ne!(before, after, "[cardinal] not recomputed");
@@ -106,7 +105,7 @@ fn flow_dispersion() {
     let mut d = Drive::new("dispersion", open(P6));
     d.add_analysis("Dispersion (group delay, GDD, TOD)");
     let before = d.expect_result("dispersion");
-    d.press_near("⚙ Settings", "Dispersion (group delay, GDD, TOD)");
+    d.press("Dispersion (group delay, GDD, TOD)");
     d.type_into("Py", 0, "0.5");
     let after = d.expect_result("dispersion");
     assert_ne!(before, after, "[dispersion] not recomputed");
@@ -264,7 +263,7 @@ fn flow_surface_data() {
     let mut d = Drive::new("surface-data", open(P6));
     d.add_analysis("Surface data");
     let before = d.expect_result("surface-data");
-    d.press_near("⚙ Settings", "Surface data");
+    d.press("Surface data");
     d.type_into("Surface", 0, "3");
     let after = d.expect_result("surface-data");
     assert_ne!(before, after, "[surface-data] not recomputed");
@@ -281,7 +280,7 @@ fn flow_surface_data_by_name() {
     );
     d.add_analysis("Surface data");
     d.expect_result("surface-data");
-    d.press_near("⚙ Settings", "Surface data");
+    d.press("Surface data");
     d.type_into("Surface", 0, "L:0:back");
     let after = d.expect_result("surface-data");
     assert!(
@@ -519,7 +518,7 @@ fn flow_mtf_focus_geometric() {
     let mut d = Drive::new("mtf-focus geometric", open(P6));
     d.add_analysis("Through-focus MTF");
     let before = d.expect_result("mtf-focus");
-    d.press_near("⚙ Settings", "Through-focus MTF");
+    d.press("Through-focus MTF");
     d.choose("Method", 0, "geometric");
     let after = d.expect_result("mtf-focus");
     assert_ne!(before, after, "[mtf-focus geometric] not recomputed");
@@ -536,7 +535,7 @@ fn flow_encircled() {
     let mut d = Drive::new("encircled", open(P6));
     d.add_analysis("Encircled energy");
     let before = d.expect_result("encircled");
-    d.press_near("⚙ Settings", "Encircled energy");
+    d.press("Encircled energy");
     d.type_into("Sizes", 0, "7");
     let after = d.expect_result("encircled");
     assert_ne!(before, after, "[encircled] not recomputed");
@@ -550,7 +549,7 @@ fn flow_line_spread() {
     let mut d = Drive::new("line-spread", open(P6));
     d.add_analysis("Line / edge spread");
     let before = d.expect_result("line-spread");
-    d.press_near("⚙ Settings", "Line / edge spread");
+    d.press("Line / edge spread");
     d.type_into("Positions", 0, "9");
     let after = d.expect_result("line-spread");
     assert_ne!(before, after, "[line-spread] not recomputed");
@@ -564,7 +563,7 @@ fn flow_mtf_map() {
     let mut d = Drive::new("mtf-map", open(P6));
     d.add_analysis("MTF map");
     let before = d.expect_result("mtf-map");
-    d.press_near("⚙ Settings", "MTF map");
+    d.press("MTF map");
     d.type_into("Field points x", 0, "3");
     let after = d.expect_result("mtf-map");
     assert_ne!(before, after, "[mtf-map] not recomputed");
@@ -578,7 +577,7 @@ fn flow_rms_map() {
     let mut d = Drive::new("rms-map", open(P6));
     d.add_analysis("RMS field map");
     let before = d.expect_result("rms-map");
-    d.press_near("⚙ Settings", "RMS field map");
+    d.press("RMS field map");
     d.type_into("Field points y", 0, "5");
     let after = d.expect_result("rms-map");
     assert_ne!(before, after, "[rms-map] not recomputed");
@@ -592,7 +591,7 @@ fn flow_surface_mtf() {
     let mut d = Drive::new("surface-mtf", open(P6));
     d.add_analysis("Surface MTF");
     let before = d.expect_result("surface-mtf");
-    d.press_near("⚙ Settings", "Surface MTF");
+    d.press("Surface MTF");
     d.choose("OTF value", 0, "phase");
     let after = d.expect_result("surface-mtf");
     assert_ne!(before, after, "[surface-mtf] not recomputed");
@@ -607,7 +606,7 @@ fn flow_universal_plot() {
     let mut d = Drive::new("universal plot", open(P6));
     d.add_analysis("Universal plot");
     d.expect_result("universal-plot");
-    d.press_near("⚙ Settings", "Universal plot");
+    d.press("Universal plot");
     d.type_into("Quantity (term or operand)", 0, "EFFL");
     d.type_into("X variable", 0, "1.c");
     let p = d.expect_result("universal-plot");
@@ -642,7 +641,7 @@ fn flow_system_summary() {
 fn flow_window_menu() {
     let mut d = Drive::new("window menu", open(P6));
     d.expect_result("spot");
-    d.press_near("☰", "Spot");
+    d.press_near("More actions", "Spot");
     d.press("Duplicate card");
     d.settle();
     let spots = d
@@ -817,7 +816,7 @@ fn flow_pixel_mtf() {
     }
     assert_eq!(mtfs(&d), 1, "[pixel mtf] one MTF panel");
     d.expect_result("mtf");
-    d.press_near("⚙ Settings", "Diffraction MTF");
+    d.press("Diffraction MTF");
     d.press("Pixel MTF");
     d.settle_rest();
     let after = d.expect_result("mtf");
@@ -839,7 +838,7 @@ fn flow_pixel_mtf_through_focus() {
     );
     d.add_analysis("Through-focus MTF");
     d.expect_result("mtf-focus");
-    d.press_near("⚙ Settings", "Through-focus MTF");
+    d.press("Through-focus MTF");
     d.press("Pixel MTF");
     d.settle_rest();
     let after = d.expect_result("mtf-focus");
@@ -862,9 +861,9 @@ fn flow_pop_beam_zernike() {
         v["grid_phase"].is_array() && v["zernike"]["coef"].as_array().map(Vec::len) == Some(37),
         "[pop-beam zernike] no phase grid or Zernike in the figure's result"
     );
-    d.press("Phase");
-    d.press("Zernike");
-    d.press_near("⚙ Settings", "POP through the system");
+    d.figure_view("POP through the system", "Phase");
+    d.figure_view("POP through the system", "Zernike");
+    d.press("POP through the system");
     d.type_into("Zernike circle", 0, "0, 0, 0.5");
     let after = d.expect_result("pop-beam");
     assert_ne!(before, after, "[pop-beam zernike] not recomputed");

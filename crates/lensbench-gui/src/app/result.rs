@@ -1,7 +1,8 @@
-//! 解析パネルの結果（見せ方の選択・時間・書き出しと、図・表・JSON）。計算中は図を薄くしてスピナーを重ねる
+//! 解析パネルの結果（図・表・JSON。見せ方の選び・書き出しは題の行: [`super::card_head`]）。計算中は図を薄くしてスピナーを重ねる
 
 use super::*;
 use lensbench_analysis::defs::SpotOut;
+use lensbench_docedit::board::Compare;
 
 /// 頼んでからこれだけたっても返らなければ「計算中」を重ねる（速い解析でちらつかせない）
 const BUSY_AFTER: f64 = 0.25;
@@ -129,21 +130,10 @@ impl Core {
         }
     }
 
-    /// 解析の結果（見せ方の選択・時間・書き出しと、図・表・JSON）
+    /// 解析の結果（図・表・JSON）
     fn result_body(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         let weak = theme::weak_text(ui.visuals());
-        let view_row = |ui: &mut Ui, cfg: &mut AnaCfg| {
-            ui.selectable_value(&mut cfg.view, View::Figure, tr("Figure"))
-                .on_hover_text(tr(
-                    "Show the result as a figure (a table if there is no figure)",
-                ));
-            ui.selectable_value(&mut cfg.view, View::Table, tr("Table"))
-                .on_hover_text(tr("Show the result as tables and a tree"));
-            ui.selectable_value(&mut cfg.view, View::Json, "JSON")
-                .on_hover_text(tr("Show the raw result JSON (same as the CLI --json)"));
-        };
         let Some(r) = self.d.results.get(&id) else {
-            ui.horizontal(|ui| view_row(ui, cfg));
             if !self.busy_short() {
                 self.run(id, cfg);
             }
@@ -174,7 +164,6 @@ impl Core {
         }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
         let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {
-            ui.horizontal(|ui| view_row(ui, cfg));
             // 切り替えた解析が失敗して何も待っていなければ、誤り（上）だけ
             if r.error.is_some() && r.inflight == 0 {
                 return;
@@ -188,89 +177,27 @@ impl Core {
             });
             return;
         };
-        // 比べる相手（開いている文書の結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON
+        // 比べる相手（ほかの文書か控えの結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON
         // （[`lensbench_analysis::compare::merge`]）
-        let vs = self.compare_doc();
-        let cname = vs
-            .and_then(|o| self.doc_label(o))
-            .map(|l| l.0)
-            .unwrap_or_default();
+        let (vs, cname) = self.compare_name();
         let cres = vs.and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
         let cgen = cres.map_or(0, |c| c.gen);
-        // 図のために足したスポットの点は、写し・保存に入れない（設定で点を頼んだときは入れる）
-        let asked = cfg
-            .args
-            .get("points")
-            .is_some_and(|p| p == "true" || p == "1");
-        let strip = r.cmd == "spot" && cfg.view == View::Figure && !asked;
+        let strip = strips_points(cfg);
         let bare = strip.then(|| figures::memo(ui, ("spot-bare", id), r.gen, || without_points(v)));
         let mine: &Value = bare.as_deref().unwrap_or(v);
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (r.gen, cgen, &cname, strip).hash(&mut h);
+            h.finish()
+        };
         let merged = cres.and_then(|c| {
             let cv = c.value.as_ref()?;
-            let key = {
-                use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                (r.gen, c.gen, &cname, strip).hash(&mut h);
-                h.finish()
-            };
             Some(figures::memo(ui, ("cmp-json", id), key, || {
-                let axes = lensbench_engine::analyses()
-                    .get(&cfg.cmd)
-                    .map_or(&[][..], |d| d.axes());
-                let theirs = strip.then(|| without_points(cv));
-                lensbench_analysis::compare::merge(
-                    mine,
-                    theirs.as_ref().unwrap_or(cv),
-                    &cname,
-                    axes,
-                )
+                merge(cfg, mine, cv, &cname)
             }))
         });
         let shown: &Value = merged.as_deref().unwrap_or(mine);
-        // 狭いパネルでは折り返す
-        let mut busy = false;
-        ui.horizontal_wrapped(|ui| {
-            view_row(ui, cfg);
-            ui.separator();
-            ui.label(
-                RichText::new(format!("{} ms", fmt_num((r.ms * 10.0).round() / 10.0)))
-                    .small()
-                    .color(weak),
-            );
-            // Huygens の和を計算した装置（cpu か gpu: アダプタの名前）
-            if let Some(d) = v["device"].as_str() {
-                ui.label(RichText::new(d).small().color(weak))
-                    .on_hover_text(tr("Where the Huygens sum was computed (CPU or GPU)"));
-            }
-            let fig_now = cfg.view == View::Figure && figures::has_figure(&r.cmd);
-            // 粗い格子の下書きの間は写さない・保存しない（止まると本来の結果になる）
-            let out = ui.add_enabled_ui(r.coarse.shown.is_none(), |ui| {
-                result_export_menu(ui, &r.cmd, shown, fig_now)
-            });
-            out.response.on_disabled_hover_text(tr(
-                "Coarse grid while editing: copy, save and print wait for the full result",
-            ));
-            match out.inner {
-                Some(ResOut::Shot(copy)) => {
-                    self.shot = Some((id, copy, r.cmd.clone()));
-                    lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
-                }
-                Some(ResOut::Save(d, text)) => {
-                    match self.saves.push(
-                        self.d.id,
-                        d.or_directory(self.d.loc.dir()),
-                        move |c, p| c.write_reported(&p, text),
-                    ) {
-                        Some(e) => self.fx.push(e),
-                        None => busy = true,
-                    }
-                }
-                None => {}
-            }
-        });
-        if busy {
-            self.d.status = save_as::busy_status();
-        }
         // 系の膜の注意（同じ名前の膜のどれを使ったかなど。偏光・ゴーストなど膜を使う解析の warnings のうち膜のもの。
         // ほかの注意は図・表がそれぞれ出す）
         let coat = coat_notes(v);
@@ -303,9 +230,11 @@ impl Core {
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figure_view::FIGURE_CX), fx));
         // 図はパネルの残りに合わせるが最低の高さがあるので、パネルが低いときは縦にスクロールして見る
         let out = figures::Out::new(v, r.typed.as_ref());
+        // 比較の基準が変更前なら、前の結果を図に重ねる
         let prev = r
             .prev
             .as_ref()
+            .filter(|_| self.d.p.board.compare == Compare::Before)
             .map(|p| figures::Out::new(p, r.prev_typed.as_ref()));
         if let Some(e) = cres.and_then(|c| c.error.as_ref()) {
             ui.label(
@@ -362,17 +291,12 @@ impl Core {
                         &sys,
                         &mut cfg.fig,
                     );
-                    ui.separator();
-                    // 下の表は値だけ
-                    let key = ("spot-rows", id, cgen);
-                    let rows = figures::memo(ui, key, r.gen, || spot_values(shown));
-                    json_view::show(ui, &rows);
                 } else if cfg.view == View::Json {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
-                    let key = egui::Id::unique(("res-json", id));
+                    let at_id = egui::Id::unique(("res-json", id));
                     let at = (self.d.rev, cgen);
                     let t = match ui
-                        .data(|d| d.get_temp::<((u64, u64), std::sync::Arc<String>)>(key))
+                        .data(|d| d.get_temp::<((u64, u64), std::sync::Arc<String>)>(at_id))
                     {
                         Some((r, t)) if r == at => t,
                         _ => {
@@ -390,7 +314,7 @@ impl Core {
                                 ));
                             }
                             let t = std::sync::Arc::new(s);
-                            ui.data_mut(|d| d.insert_temp(key, (at, t.clone())));
+                            ui.data_mut(|d| d.insert_temp(at_id, (at, t.clone())));
                             t
                         }
                     };
@@ -400,19 +324,55 @@ impl Core {
                             .desired_width(f32::INFINITY),
                     );
                 } else {
-                    json_view::show(ui, shown);
+                    json_view::show(ui, (id, key), &r.cmd, shown);
                 }
             });
     }
 }
 
-/// スポットの結果の値だけ（図が出す点と注意を除く）
-fn spot_values(v: &Value) -> Value {
-    let mut v = without_points(v);
-    if let Some(o) = v.as_object_mut() {
-        o.remove("warnings");
+/// 図のために足したスポットの点は、写し・保存・表に入れない（設定で点を頼んだときは入れる）
+fn strips_points(cfg: &AnaCfg) -> bool {
+    let asked = |p: &String| p == "true" || p == "1";
+    cfg.cmd == "spot" && cfg.view != View::Json && !cfg.args.get("points").is_some_and(asked)
+}
+
+/// 自分の結果 mine に、比べる相手（名前 name）の結果の値と差を並べた JSON
+fn merge(cfg: &AnaCfg, mine: &Value, theirs: &Value, name: &str) -> Value {
+    let axes = lensbench_engine::analyses()
+        .get(&cfg.cmd)
+        .map_or(&[][..], |d| d.axes());
+    let bare = strips_points(cfg).then(|| without_points(theirs));
+    lensbench_analysis::compare::merge(mine, bare.as_ref().unwrap_or(theirs), name, axes)
+}
+
+impl Core {
+    /// 比べる相手の文書と名前（いなければ無しと空）
+    fn compare_name(&self) -> (Option<u64>, String) {
+        let vs = self.compare_doc();
+        let name = vs.and_then(|o| self.doc_label(o)).map(|l| l.0);
+        (vs, name.unwrap_or_default())
     }
-    v
+
+    /// 写す・保存する結果（画面の表・JSON と同じ中身）。無ければ Null
+    pub(super) fn export_value(&self, id: u64, cfg: &AnaCfg) -> Value {
+        let r = self.d.results.get(&id).filter(|r| r.cmd == cfg.cmd);
+        let Some((r, v)) = r.and_then(|r| Some((r, r.value.as_ref()?))) else {
+            return Value::Null;
+        };
+        let mine = if strips_points(cfg) {
+            without_points(v)
+        } else {
+            v.clone()
+        };
+        let (vs, name) = self.compare_name();
+        let theirs = vs
+            .and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o))
+            .and_then(|c| c.value.as_ref());
+        match theirs {
+            Some(t) => merge(cfg, &mine, t, &name),
+            None => mine,
+        }
+    }
 }
 
 /// スポットの結果から点を除いたもの

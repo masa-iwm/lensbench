@@ -268,38 +268,6 @@ impl Core {
         clicked
     }
 
-    /// 1 枚で出す解析の上の行の「⚙ 設定」（開閉と変えた数）
-    fn args_toggle(&self, ui: &mut Ui, cfg: &mut AnaCfg) {
-        let set = self.args_set(cfg);
-        // 変えた数はボタンの中の小さい印にして幅を変えない（押そうとした欄が動かない）
-        let head = if set > 0 {
-            format!("{} ●{set}", tr("⚙ Settings"))
-        } else {
-            tr("⚙ Settings").to_string()
-        };
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let w = ui.fonts_mut(|f| {
-            f.layout_no_wrap(format!("{} ●99", tr("⚙ Settings")), font, Color32::WHITE)
-                .size()
-                .x
-        }) + 2.0 * ui.spacing().button_padding.x;
-        let tip = if set > 0 {
-            trf("Open / close the analysis settings ({} changed)", &[&set])
-        } else {
-            tr("Show or hide the analysis settings").to_string()
-        };
-        if ui
-            .add_sized(
-                [w, ui.spacing().interact_size.y],
-                egui::Button::selectable(cfg.args_open, head),
-            )
-            .on_hover_text(tip)
-            .clicked()
-        {
-            cfg.args_open = !cfg.args_open;
-        }
-    }
-
     /// 「自動」と「▶ 計算」。計算し直すなら true
     pub(super) fn run_row(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
         ui.checkbox(&mut cfg.live, tr("Auto"))
@@ -531,7 +499,24 @@ impl Core {
         }
     }
 
-    /// 解析を 1 枚で出す（別の窓・狭い画面）: 種類・条件・設定の行と、結果。ボードのカードは [`super::board_ui`]
+    /// 1 枚で出す解析の設定: 視野・波長、比較の基準、自動・計算・既定に戻す、図の見せ方、引数の欄。計算し直すなら true
+    fn pane_settings(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+        let mut rerun = false;
+        if layout::takes_sel(&cfg.cmd) {
+            ui.horizontal_wrapped(|ui| rerun |= self.pin_ui(ui, id, cfg));
+        }
+        ui.horizontal_wrapped(|ui| self.compare_ui(ui, id));
+        ui.horizontal_wrapped(|ui| {
+            rerun |= self.run_row(ui, cfg);
+            rerun |= self.args_reset(ui, cfg);
+        });
+        ui.separator();
+        self.figure_fields(ui, id, cfg);
+        rerun |= self.args_body(ui, id, cfg);
+        rerun
+    }
+
+    /// 解析を 1 枚で出す（別の窓・狭い画面）: 種類と題の行の道具、設定（開いているとき）、結果。ボードのカードは [`super::board_ui`]
     pub(super) fn analysis_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         if self.d.sys.summary.is_none() {
             ui.weak(tr("Open a system to analyze it."));
@@ -539,22 +524,39 @@ impl Core {
         }
         let before = cfg.clone();
         let mut rerun = false;
-        ui.horizontal_wrapped(|ui| {
-            Self::analysis_picker(ui, id, cfg);
-            // 視野・波長（留める・帯に従う）は 1 つの塊なので、行の残りに入らなければ先に折り返す（塊の中で折り返すと右が切れる）
-            if layout::takes_sel(&cfg.cmd) {
-                let need = lensbench_gui_kit::widgets::combos_width(ui, 2, 60.0);
-                lensbench_gui_kit::widgets::wrap_before(ui, need);
-                rerun |= self.pin_ui(ui, id, cfg);
-            }
-            self.window_conds(ui, false);
-            self.compare_ui(ui, id);
-            rerun |= self.run_row(ui, cfg);
-            self.args_toggle(ui, cfg);
-            rerun |= self.args_reset(ui, cfg);
-            rerun |= self.ana_menu(ui, id, cfg, None);
-            self.window_marks(ui, std::iter::once((id, cfg.cmd.as_str())));
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                rerun |= self.card_tools(ui, id, cfg, None);
+                let set = self.args_set(cfg);
+                let text = if set > 0 { "⚙ ●" } else { "⚙" };
+                let tip = if set > 0 {
+                    trf("Open / close the analysis settings ({} changed)", &[&set])
+                } else {
+                    tr("Show or hide the analysis settings").to_string()
+                };
+                let b = ui
+                    .add(egui::Button::selectable(cfg.args_open, text))
+                    .on_hover_text(tip)
+                    .accessible_name(tr("⚙ Settings"));
+                if b.clicked() {
+                    cfg.args_open = !cfg.args_open;
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    Self::analysis_picker(ui, id, cfg);
+                    self.window_marks(ui, std::iter::once((id, cfg.cmd.as_str())));
+                });
+            });
         });
+        // 別の窓には条件の帯が無いので、題の行の下に札を並べる（設定を開いている間、視野・波長は設定の中）
+        let conds = layout::takes_sel(&cfg.cmd) && cfg.pin.is_none() && !cfg.args_open;
+        if self.in_window && (conds || self.has_state_chip()) {
+            ui.horizontal_wrapped(|ui| {
+                self.state_chip(ui, "window_state");
+                if conds {
+                    self.conds_chip(ui, id);
+                }
+            });
+        }
         ui.separator();
         if cfg.args_open {
             let rect = ui.available_rect_before_wrap();
@@ -564,13 +566,13 @@ impl Core {
                 egui::ScrollArea::vertical()
                     .id_salt(("args", id))
                     .auto_shrink([false, false])
-                    .show(&mut a, |ui| rerun |= self.args_body(ui, id, cfg));
+                    .show(&mut a, |ui| rerun |= self.pane_settings(ui, id, cfg));
                 self.result_ui(&mut b, id, cfg);
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt(("args", id))
                     .max_height(ui.available_height() * 0.45)
-                    .show(ui, |ui| rerun |= self.args_body(ui, id, cfg));
+                    .show(ui, |ui| rerun |= self.pane_settings(ui, id, cfg));
                 ui.separator();
                 self.result_ui(ui, id, cfg);
             }

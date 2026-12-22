@@ -36,7 +36,7 @@ impl Core {
     /// そろえる。画面の選びは、作り直すまで結果に入っていないので使わない。控えに無い名前なら基本
     /// （[`KeptOf::lacks`]）。控えの中身が文書として読めなければ理由
     pub(super) fn sync_kept(&mut self) -> Option<String> {
-        let Some(Compare::Keep(name)) = &self.d.p.board.compare else {
+        let Compare::Keep(name) = &self.d.p.board.compare else {
             if self.others.iter().any(|d| d.kept.is_some()) {
                 self.drop_kept(self.d.id);
             }

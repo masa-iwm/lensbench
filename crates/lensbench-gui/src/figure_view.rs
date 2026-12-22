@@ -2,20 +2,18 @@
 //! 解析が作った記述をここで描くだけ（レポート・CLI の `--plot` の SVG と同じ記述）。
 //!
 //! 描くのは [`lensbench_draw::plot`]（ツールキットに依らない）で、ここは操作（拡大・移動・凡例・右クリックのメニュー）と
-//! 値の表・見方の選び・図の作り置きを受け持つ。前の結果（系を変える前）は薄い点線で、比べる相手の文書の
-//! 結果は点線・一点鎖線で重ねる（どちらも [`Figure::overlay`]）。PSF は対数、波面は干渉縞でも見せる。
+//! 値の表・図の作り置きを受け持つ（見方の選びはカードの題の行、見せ方の欄は設定に出す: [`Head`]）。比較の基準が
+//! 変更前なら前の結果を薄い点線で、ほかの文書・控えならその結果を点線・一点鎖線で重ねる（どちらも [`Figure::overlay`]）。PSF は対数、波面は干渉縞でも見せる。
 
 use egui::{RichText, Sense, Ui};
-use lensbench_analysis::figure::{Figure, FigureCx, Image, Overlay, Panel, Text};
+use lensbench_analysis::figure::{Figure, FigureCx, Overlay, Panel, Text};
 use lensbench_analysis::Typed;
 use lensbench_draw::plot::{Drawn, Graph, Look, Plot, Zoom};
-use lensbench_draw::prim::Prim;
 
 use crate::draw_egui as de;
 use crate::figures::{Cmp, FigState, Out};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::plot_tools;
-use lensbench_gui_kit::theme;
 
 /// 結果の画面が置く、図の記述に渡す系の情報（[`FigureCx`]、ui の一時データの鍵）
 pub(crate) const FIGURE_CX: &str = "lensbench-figure-cx";
@@ -111,8 +109,8 @@ fn figure_of(
     fig
 }
 
-/// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。st の選んだ見方・前の結果を重ねるか・
-/// 対数・干渉縞を使う。比べる相手があれば前の結果の代わりにそれを重ねる
+/// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。st の選んだ見方・対数・干渉縞を使う。
+/// 比較の基準（変更前の結果 prev か、比べる相手 cmp）があれば重ねる
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
@@ -135,15 +133,14 @@ pub(crate) fn show(
         Some(_) => None,
         None => prev.and_then(|(p, g)| figure_of(ui, (id, cmd, Role::Prev), g, (p, None))),
     };
-    // 重ねた図（結果・相手・前の結果を重ねるかが変わったときだけ作る）
-    let show_prev = st.show_prev;
+    // 重ねた図（結果・相手・前の結果が変わったときだけ作る）
     let key = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (
             gen,
             other.as_ref().map(|o| (o.1.gen, o.1.name)),
-            show_prev && before.is_some(),
+            before.is_some(),
         )
             .hash(&mut h);
         lensbench_core::i18n::is_ja().hash(&mut h);
@@ -152,11 +149,11 @@ pub(crate) fn show(
     let f = crate::figures::memo(ui, ("overlay", id, cmd), key, || {
         Parts::new(match (&other, &before) {
             (Some((o, c)), _) => now.overlay(o, &Overlay::Other(Text::raw(c.name))),
-            (None, Some(b)) if show_prev => now.overlay(b, &Overlay::Prev),
+            (None, Some(b)) => now.overlay(b, &Overlay::Prev),
             _ => (*now).clone(),
         })
     });
-    draw(ui, (id, cmd, key), &f, before.is_some(), st)
+    draw(ui, (id, cmd, key), &f, st)
 }
 
 /// スクリプトが渡した図の記述（[`Figure`]、英語の鍵）を描く。gen が変わったら訳し直す。名前 name は図の状態の鍵
@@ -176,13 +173,7 @@ pub(crate) fn show_given(
         return false;
     }
     // 言語も描いた形の鍵に入れる（切り替えたら字を描き直す）
-    draw(
-        ui,
-        (id, name, gen.wrapping_mul(2) + u64::from(ja)),
-        &f,
-        false,
-        st,
-    )
+    draw(ui, (id, name, gen.wrapping_mul(2) + u64::from(ja)), &f, st)
 }
 
 /// 描く図: グラフと、字を選んで写せるように egui の部品で出す表（見方ごと）に分けたもの
@@ -217,22 +208,43 @@ struct Shown {
     hidden: std::collections::BTreeSet<String>,
 }
 
-/// 訳した図の記述を描く（before は前の結果を重ねたか: 重ねる・重ねないの欄を出す。stamp は図の中身の世代）
-fn draw(
-    ui: &mut Ui,
-    (id, cmd, stamp): (u64, &str, u64),
-    p: &Parts,
-    before: bool,
-    st: &mut FigState,
-) -> bool {
-    let f = &p.fig;
-    if f.views.len() > 1 {
-        ui.horizontal_wrapped(|ui| {
-            for (i, v) in f.views.iter().enumerate() {
-                ui.selectable_value(&mut st.view, i, v.label.english());
-            }
-        });
+/// 描いた図の見せ方の選び。カードの題の行（見方）と設定の欄（色の図・スポット）が次のフレームで読む
+/// （[`head`]。図の中には操作の行を置かない）
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Head {
+    /// 解析
+    pub cmd: String,
+    /// 見方の名前（視野・量など）。2 つ以上なら題の行で選ぶ
+    pub views: Vec<String>,
+    /// 今の見方の色の図を対数・干渉縞でも見せられるか
+    pub log: bool,
+    pub fringes: bool,
+    /// スポット図の枠の幅の単位（スポット図でなければ空）
+    pub spot: String,
+}
+
+fn head_id(id: u64) -> egui::Id {
+    egui::Id::unique(("figure-head", id))
+}
+
+/// パネル id が最後に描いた、解析 cmd の図の選び（まだ描いていなければ無し）
+pub(crate) fn head(ui: &Ui, id: u64, cmd: &str) -> Option<std::sync::Arc<Head>> {
+    ui.data(|d| d.get_temp::<std::sync::Arc<Head>>(head_id(id)))
+        .filter(|h| h.cmd == cmd)
+}
+
+/// 描いた図の選びを知らせる。変わったら題の行を描き直す
+pub(crate) fn set_head(ui: &Ui, id: u64, h: Head) {
+    let was = ui.data(|d| d.get_temp::<std::sync::Arc<Head>>(head_id(id)));
+    if was.as_deref() != Some(&h) {
+        ui.data_mut(|d| d.insert_temp(head_id(id), std::sync::Arc::new(h)));
+        ui.ctx().request_repaint();
     }
+}
+
+/// 訳した図の記述を描く（stamp は図の中身の世代）
+fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut FigState) -> bool {
+    let f = &p.fig;
     if st.view >= f.views.len() {
         st.view = 0;
     }
@@ -240,18 +252,25 @@ fn draw(
     let Some(v) = f.views.get(view) else {
         return false;
     };
-    // 色の図の見せ方（対数・干渉縞）
-    if let Some(im) = v.panels.iter().find_map(|p| p.image.as_ref()) {
-        image_controls(ui, im, st);
-    }
-    let before = before
-        && v.panels
-            .iter()
-            .any(|p| p.image.is_none() && !p.series.is_empty());
+    let image = v.panels.iter().find_map(|p| p.image.as_ref());
+    set_head(
+        ui,
+        id,
+        Head {
+            cmd: cmd.to_string(),
+            views: match f.views.len() {
+                0 | 1 => Vec::new(),
+                _ => (f.views.iter())
+                    .map(|v| v.label.english().to_string())
+                    .collect(),
+            },
+            log: image.is_some_and(|i| i.log),
+            fringes: image.is_some_and(|i| i.fringes),
+            spot: String::new(),
+        },
+    );
     let tables = &p.tables[view];
-    // 前の結果の行の分を引いてから、残りをグラフと表で分ける
-    let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-    let room = ui.available_height() - line * f32::from(before);
+    let room = ui.available_height();
     let room = if room.is_finite() { room } else { 300.0 };
     let parts = tables.len() + usize::from(!v.panels.is_empty());
     let h = (room / parts.max(1) as f32 - ui.spacing().item_spacing.y).max(120.0);
@@ -262,18 +281,6 @@ fn draw(
     }
     for (i, t) in tables.iter().enumerate() {
         table_panel(ui, (id, view, i), t, h);
-    }
-    if before {
-        ui.horizontal(|ui| {
-            let (r, p) = ui.allocate_painter(egui::vec2(22.0, 10.0), Sense::hover());
-            let ends = [r.rect.left_center(), r.rect.right_center()].map(de::v);
-            let c = de::rgba(theme::weak_text(ui.visuals()));
-            de::paint2(&p, vec![Prim::Dashed(ends.to_vec(), c, 1.6, 1.5, 3.0)]);
-            ui.checkbox(
-                &mut st.show_prev,
-                RichText::new(tr("Previous result (before the system change)")).small(),
-            );
-        });
     }
     true
 }
@@ -524,12 +531,14 @@ fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
         });
 }
 
-/// 色の図の見せ方の選び: 対数（[`Image::log`]）・干渉縞（[`Image::fringes`]）
-fn image_controls(ui: &mut Ui, im: &Image, st: &mut FigState) {
-    if im.log {
+/// 図の見せ方の欄（設定の中）: 色の図の対数（[`lensbench_analysis::figure::Image::log`]）・干渉縞（[`lensbench_analysis::figure::Image::fringes`]）、スポット図の枠の幅。
+/// 欄を 1 つも出さなければ false
+pub(crate) fn fields(ui: &mut Ui, h: &Head, st: &mut FigState) -> bool {
+    use lensbench_gui_kit::widgets::Num;
+    if h.log {
         ui.checkbox(&mut st.psf_log, tr("Log (log10)"));
     }
-    if im.fringes {
+    if h.fringes {
         let f = &mut st.fringe;
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut f.on, false, tr("Wavefront"));
@@ -537,21 +546,30 @@ fn image_controls(ui: &mut Ui, im: &Image, st: &mut FigState) {
                 .on_hover_text(tr(
                 "Interference with the reference sphere (I = (1 + cos 2πΔ)/2, Δ = scale·W + tilt)",
             ));
-            if f.on {
-                let lbl = ui.label(RichText::new(tr("Scale")).small());
-                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.scale).range(0.0..=10.0))
+        });
+        if f.on {
+            egui::Grid::new("fringes").num_columns(2).show(ui, |ui| {
+                let lbl = ui.label(tr("Scale"));
+                ui.add(Num::new(&mut f.scale).range(0.0..=10.0))
                     .on_hover_text(tr("Factor applied to the OPD (2 for double pass)"))
                     .labelled_by(lbl.id);
-                let lbl = ui.label(RichText::new(tr("Tilt x")).small());
-                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.xtilt).range(-200.0..=200.0))
+                ui.end_row();
+                let lbl = ui.label(tr("Tilt x"));
+                ui.add(Num::new(&mut f.xtilt).range(-200.0..=200.0))
                     .on_hover_text(tr("Fringes across the pupil diameter"))
                     .labelled_by(lbl.id);
-                let lbl = ui.label(RichText::new(tr("Tilt y")).small());
-                ui.add(lensbench_gui_kit::widgets::Num::new(&mut f.ytilt).range(-200.0..=200.0))
+                ui.end_row();
+                let lbl = ui.label(tr("Tilt y"));
+                ui.add(Num::new(&mut f.ytilt).range(-200.0..=200.0))
                     .labelled_by(lbl.id);
-            }
-        });
+                ui.end_row();
+            });
+        }
     }
+    if !h.spot.is_empty() {
+        crate::plots::box_width(ui, &h.spot, st);
+    }
+    h.log || h.fringes || !h.spot.is_empty()
 }
 
 #[cfg(test)]

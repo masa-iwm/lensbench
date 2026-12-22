@@ -291,7 +291,19 @@ mod native {
         let id = id.to_string();
         // 試験: 答えが置いてあれば窓を出さずにそれを返す（[`super::answer_next`]）
         #[cfg(test)]
-        if let Some(p) = super::ANSWER.lock_ok().take() {
+        if let Some((p, late)) = super::ANSWER.lock_ok().take() {
+            if !late.is_zero() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(late);
+                    DONE.lock_ok()
+                        .get_or_insert_with(HashMap::new)
+                        .insert(id.clone(), p);
+                    if let Some(o) = OPEN.lock_ok().as_mut() {
+                        o.remove(&id);
+                    }
+                });
+                return;
+            }
             DONE.lock_ok()
                 .get_or_insert_with(HashMap::new)
                 .insert(id.clone(), p);
@@ -320,15 +332,22 @@ mod native {
     }
 }
 
-/// 試験: 次に出すファイルの窓の答え（選んだパス、None はやめた）
+/// 試験: 次に出すファイルの窓の答え（選んだパス、None はやめた）と、答えるまでの時間
 #[cfg(all(test, not(target_arch = "wasm32")))]
-static ANSWER: std::sync::Mutex<Option<Option<PathBuf>>> = std::sync::Mutex::new(None);
+static ANSWER: std::sync::Mutex<Option<(Option<PathBuf>, std::time::Duration)>> =
+    std::sync::Mutex::new(None);
 
 /// 試験: 次に出すファイルの窓（開く・保存・フォルダ）を出さずに、答え p を返させる
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) fn answer_next(p: Option<PathBuf>) {
+    answer_after(p, std::time::Duration::ZERO);
+}
+
+/// 試験: [`answer_next`] と同じ。答えは窓を頼んでから late の後に届く（本物の窓と同じく、頼んだフレームの後）
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) fn answer_after(p: Option<PathBuf>, late: std::time::Duration) {
     use lensbench_core::LockExt;
-    *ANSWER.lock_ok() = Some(p);
+    *ANSWER.lock_ok() = Some((p, late));
 }
 
 /// ファイルを選ぶ窓が出せなかった（やめたのとは別）。[`take_failed`] で読んで戻す

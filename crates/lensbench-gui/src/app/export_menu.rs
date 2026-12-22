@@ -20,15 +20,10 @@ pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
     fig: bool,
 ) -> bool {
     use crate::export_table::{delimited, tables};
-    let mut shot = false;
-    if fig && ui.button(tr("Figure as image")).clicked() {
-        shot = true;
-        ui.close();
-    }
+    let shot = fig && ui.button(tr("Figure as image")).clicked();
+    let mut text = None;
     if ui.button(tr("JSON")).clicked() {
-        ui.ctx()
-            .copy_text(serde_json::to_string_pretty(&*v()).unwrap_or_default());
-        ui.close();
+        text = Some(serde_json::to_string_pretty(&*v()).unwrap_or_default());
     }
     if ui
         .button(tr("Text (tab-separated)"))
@@ -37,44 +32,62 @@ pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
         ))
         .clicked()
     {
-        ui.ctx().copy_text(delimited(&tables(&v()), '\t'));
-        ui.close();
+        text = Some(delimited(&tables(&v()), '\t'));
     }
     if ui.button(tr("CSV")).clicked() {
-        ui.ctx().copy_text(delimited(&tables(&v()), ','));
+        text = Some(delimited(&tables(&v()), ','));
+    }
+    if shot || text.is_some() {
         ui.close();
+    }
+    if let Some(t) = text {
+        ui.ctx().copy_text(t);
     }
     shot
 }
 
-/// 解析の結果を写す・保存するメニュー（JSON・テキスト（タブ区切り）・CSV。図の画像）
-pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
+/// 解析の結果を保存する項目（JSON・CSV・図の画像）。中身 `v` は押したときに求める
+pub(super) fn save_items(
+    ui: &mut Ui,
+    cmd: &str,
+    v: impl Fn() -> Value,
+    fig: bool,
+) -> Option<ResOut> {
     use crate::export_table::{delimited, tables};
+    let mut out = None;
+    for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
+        if ui.button(label).clicked() {
+            ui.close();
+            let text = if ext == "json" {
+                serde_json::to_string_pretty(&v()).unwrap_or_default()
+            } else {
+                delimited(&tables(&v()), ',')
+            };
+            let d = crate::files::FileDialog::new()
+                .add_filter(ext.to_uppercase(), &[ext])
+                .set_file_name(format!("{cmd}.{ext}"));
+            out = Some(ResOut::Save(d, text));
+        }
+    }
+    if fig && ui.button(tr("Figure as image (PNG)…")).clicked() {
+        ui.close();
+        out = Some(ResOut::Shot(false));
+    }
+    out
+}
+
+/// 解析の実行の結果を写す・保存するメニュー（実行のパネル。カードは題の行の印と「…」から）
+pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
     let copy = lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
         copy_items(ui, || v, fig)
     });
-    let mut out = (copy.inner == Some(true)).then_some(ResOut::Shot(true));
+    let shot = (copy.inner == Some(true)).then_some(ResOut::Shot(true));
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| {
-        for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
-            if ui.button(label).clicked() {
-                ui.close();
-                let text = if ext == "json" {
-                    serde_json::to_string_pretty(v).unwrap_or_default()
-                } else {
-                    delimited(&tables(v), ',')
-                };
-                let d = crate::files::FileDialog::new()
-                    .add_filter(ext.to_uppercase(), &[ext])
-                    .set_file_name(format!("{cmd}.{ext}"));
-                out = Some(ResOut::Save(d, text));
-            }
-        }
-        if fig && ui.button(tr("Figure as image (PNG)…")).clicked() {
-            ui.close();
-            out = Some(ResOut::Shot(false));
-        }
-    });
-    out
+        save_items(ui, cmd, || v.clone(), fig)
+    })
+    .inner
+    .flatten()
+    .or(shot)
 }
 
 /// レイアウトの書き出しの形式（窓に出す名前・拡張子）。2D は断面、3D は立体

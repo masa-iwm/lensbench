@@ -75,13 +75,17 @@ impl Core {
             ))
             .accessible_name(tr("Pin the field and wavelength"));
         if r.clicked() {
-            cfg.pin = if pinned {
-                None
-            } else {
-                Some(self.ana_conds(cfg))
-            };
+            self.toggle_pin(cfg);
         }
         r.clicked()
+    }
+
+    /// 解析の視野・波長を留める（今の値で）・外す
+    pub(super) fn toggle_pin(&self, cfg: &mut AnaCfg) {
+        cfg.pin = match cfg.pin {
+            Some(_) => None,
+            None => Some(self.ana_conds(cfg)),
+        };
     }
 
     /// 解析の視野・波長: 📌 と、留めていれば選び、いなければ帯の値を薄く。変えたら true
@@ -129,8 +133,14 @@ impl Core {
         }
     }
 
+    /// [`state_chip`](Self::state_chip) に出す物があるか
+    pub(super) fn has_state_chip(&self) -> bool {
+        let p = self.d.doc.truth_ref();
+        !p.states.is_empty() || !p.beams.is_empty() || self.d.doc.view().has_bs()
+    }
+
     /// 帯の視野・波長の選び（別の窓の札。変えるのは帯の値で、当てるのは操作の列から）
-    fn conds_chip(&mut self, ui: &mut Ui, id: u64) {
+    pub(super) fn conds_chip(&mut self, ui: &mut Ui, id: u64) {
         let mut c = self.fit(self.d.ses.conds);
         if self.cond_combos(ui, ("window-conds", id), &mut c) {
             self.msgs.push(Msg::Conds(c));
@@ -142,8 +152,7 @@ impl Core {
         if !self.in_window || self.d.sys.summary.is_none() {
             return;
         }
-        let p = self.d.doc.truth_ref();
-        if fields || !p.states.is_empty() || !p.beams.is_empty() || self.d.doc.view().has_bs() {
+        if fields || self.has_state_chip() {
             ui.separator();
         }
         self.state_chip(ui, "window_state");

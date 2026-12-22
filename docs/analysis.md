@@ -112,7 +112,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
   強度は厳密な和と 5e-7 倍程度で合う。RTX 3060 で CPU のデフォルトの 10 倍以上速い）。ただし GPU をまだ起動していない（1 回きりの CLI の初回など）ときは、起動（アダプタを探してシェーダーを組む。RTX 3060 で約 0.65 秒）に見合う大きさの和だけ GPU で足し、小さい和は CPU で足す（CPU の時間を光源の数 × 像の点の数から見積もり、0.7 秒を超えるなら GPU。8 コアの PC の C0 ではデフォルトの像 128 は CPU、像 512 は GPU）。GUI・serve で一度 GPU を使った後は、小さい和も GPU。CPU で動くアダプタ（WARP・llvmpipe）と、macOS 以外の内蔵 GPU（Intel UHD 630 で CPU のデフォルトと同じかそれより遅い）は使わない（`--device gpu` なら使う）。
   `--device cpu` で CPU に固定、`--device gpu` は CPU で動くアダプタでも GPU の経路を使う（照合用。使えなければ CPU で計算して `warnings` に書く）。
   `--exact` はいつも CPU。バックエンドは環境変数 `WGPU_BACKEND`（`vulkan`・`dx12`・`metal`）で選べる（`WGPU_POWER_PREF=low` にすると外付けの GPU より内蔵の GPU を選ぶ。内蔵は `auto` では使わないので `--device gpu` と合わせる）。Web 版は CPU だけ。
-  結果の `device` に和を計算した装置（`cpu` か `gpu: アダプタの名前`、Python の dict も同じ鍵、GUI は計算時間の横）を出す。
+  結果の `device` に和を計算した装置（`cpu` か `gpu: アダプタの名前`、Python の dict も同じ鍵、GUI はカードの「…」の計算時間の横）を出す。
   `--device auto` で使う GPU は `lensbench devices` で確かめられる（`gpu` が null なら CPU で計算する）。
   `--device auto` では、同じシステム・同じ設定でも、プロセスがもう GPU を起動したか（GUI・serve で前に GPU を使ったか）で CPU と GPU の
   どちらで足すかが変わり、単精度の差で強度が 1e-7 倍程度違うことがある。結果をビットでそろえたいとき（照合・比べる試験）は

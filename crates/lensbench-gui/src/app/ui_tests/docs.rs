@@ -320,7 +320,7 @@ fn compare_overlays_the_other_document() {
     h.state_mut()
         .c
         .msgs
-        .push(Msg::SetCompare(Some(Compare::Doc(second))));
+        .push(Msg::SetCompare(Compare::Doc(second)));
     let theirs = wait_compare(&mut h, mtf);
     let r = &h.state().c.d.results[&mtf];
     let mine = r.value.clone().unwrap();
@@ -347,7 +347,7 @@ fn compare_overlays_the_other_document() {
     // 相手を閉じると無しに戻る
     h.state_mut().c.close_doc_now(second);
     settle(&mut h);
-    assert_eq!(h.state().c.d.p.board.compare, None);
+    assert_eq!(h.state().c.d.p.board.compare, Compare::Before);
 }
 
 /// A0 と、A0 の 1 面の厚さを変えた系（2 つ目の文書）を開いて 1 つ目に戻る（番号は 1 つ目、2 つ目）
@@ -403,7 +403,7 @@ fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
     h.state_mut()
         .c
         .msgs
-        .push(Msg::SetCompare(Some(Compare::Doc(other))));
+        .push(Msg::SetCompare(Compare::Doc(other)));
     let k = Kind::Analysis(AnaCfg::new(cmd));
     h.state_mut().c.msgs.push(Msg::Add(k));
     settle(h);
@@ -890,7 +890,7 @@ fn script_results_are_kept_across_runs() {
         dir.join("res.py"),
         "import sys, lensbench_client as lc\nlc.record(sys.argv[2])\nlc.table([{'a': 1, 'b': 2.5}], 'tab')\n\
          lc.show(sys.argv[1], 'sys', panel='spot', params={'rings': 3})\n\
-         lc.figure({'title': 'F', 'views': [{'panels': [{'series': [{'name': 's', 'points': [[0, 0], [1, 1]]}]}]}]}, 'fig')\n",
+         lc.figure({'title': 'F', 'views': [{'label': l, 'panels': [{'series': [{'name': 's', 'points': [[0, 0], [1, 1]]}]}]} for l in ('VA', 'VB')]}, 'fig')\n",
     )
     .unwrap();
     h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
@@ -965,6 +965,16 @@ fn script_results_are_kept_across_runs() {
     h.state_mut().c.p.scripts.pick = "fig".into();
     settle(&mut h);
     assert!(h.state().c.p.scripts.fig_rect.is_some());
+    // 2 つ目の見方を選べる（カードの図の見方の選びと並ぶので、2 つ目）
+    // 低いエリアでは送った先にあるので、窓を高くしてから押す
+    h.set_size(egui::vec2(2200.0, 2400.0));
+    settle(&mut h);
+    let views = h.query_all_by_label("Figure view");
+    views.last().expect("the choice of the views").click();
+    settle(&mut h);
+    h.get_by_label("VB").click();
+    settle(&mut h);
+    assert_eq!(h.state().c.p.scripts.figs["fig"].view, 1);
     h.state_mut().c.p.scripts.view_run = None;
     h.state_mut().c.p.scripts.pick = "tab".into();
     settle(&mut h);

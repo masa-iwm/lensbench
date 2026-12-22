@@ -86,11 +86,11 @@ impl App {
                 }
                 self.c.drop_kept(self.c.d.id);
                 self.c.d.p.keeps_unsaved = true;
-                self.set_compare(Some(Compare::Keep(name)));
+                self.set_compare(Compare::Keep(name));
             }
             BoardCmd::DropKeep(name) => {
-                if self.c.d.p.board.compare == Some(Compare::Keep(name.clone())) {
-                    self.set_compare(None);
+                if self.c.d.p.board.compare == Compare::Keep(name.clone()) {
+                    self.set_compare(Compare::Before);
                 }
                 self.c.d.p.board.drop_keep(&name);
                 self.c.d.p.keeps_unsaved = true;

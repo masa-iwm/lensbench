@@ -24,6 +24,21 @@ impl Drive {
         }
     }
 
+    /// 画面の字だけの部品（ラベル）の文字（並びの順）
+    fn texts(&self) -> Vec<String> {
+        let label = egui::accesskit::Role::Label;
+        self.h
+            .query_all(by().role(label))
+            .filter_map(|n| n.accesskit_node().value())
+            .collect()
+    }
+
+    /// カード title の題の行で、図の見方 item を選ぶ
+    pub(super) fn figure_view(&mut self, title: &str, item: &str) {
+        self.press_near("Figure view", title);
+        self.press(item);
+    }
+
     pub(super) fn card_id(&self, cmd: &str) -> u64 {
         self.app()
             .pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == cmd))
@@ -38,10 +53,10 @@ fn flow_board_arrange_cards() {
     let mut d = Drive::new("board cards", open(A0));
     assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
     let spot = d.card_id("spot");
-    d.press_near("☰", "Spot");
+    d.press_near("More actions", "Spot");
     d.press("2×2");
     assert_eq!(d.card(spot).size, CardSize::Large);
-    d.press_near("☰", "Spot");
+    d.press_near("More actions", "Spot");
     d.press("Move later");
     assert_eq!(d.cards(), ["mtf", "spot", "wavefront"]);
     d.double_click("Spot");
@@ -102,19 +117,27 @@ fn flow_board_card_settings() {
     let before = combos(&d).len();
     d.press("Auto");
     assert!(!d.card(spot).live);
-    d.press_near("Pin the field and wavelength", "Spot");
+    d.press_near("More actions", "Spot");
+    d.press_role(
+        "Pin the field and wavelength",
+        egui::accesskit::Role::CheckBox,
+    );
     assert_eq!(d.card(spot).pin, Some(Conds::default()));
     assert_eq!(
         combos(&d).len(),
         before + 1,
         "the pinned card has its own field"
     );
+    // 留めたカードだけ題の行に札が出て、押すと帯に従う
+    d.press("Follow the conditions bar");
+    assert_eq!(d.card(spot).pin, None);
+    assert!(!d.shown("Follow the conditions bar"));
     // カードを替えると右の設定も替わる
     d.press("Diffraction MTF");
     assert!(!d.shown("Rings"));
     d.press("Back to the system settings");
     assert_eq!(d.app().c.d.p.sel.card(), None);
-    d.press_near("⚙ Settings", "Spot");
+    d.press("Spot");
     d.expect("Rings", "the settings of the spot card");
     d.press("Close Spot");
     assert_eq!(d.app().c.d.p.sel.card(), None);
@@ -123,7 +146,7 @@ fn flow_board_card_settings() {
 
 /// スポットのカードの「写す」→ CSV を押して、写した文字を返す
 fn copy_spot_csv(d: &mut Drive) -> String {
-    d.press_near("Copy ▼", "Spot");
+    d.press_near("Copy the result", "Spot");
     let at = d.rects(&named("CSV", None))[0].center();
     d.h.hover_at(at);
     d.h.run_steps(1);
@@ -160,6 +183,128 @@ fn flow_board_copy_spot_values() {
     assert!(!t.contains("points"), "{t}");
 }
 
+/// カードの結果の道具は題の行だけ: 印で表に → 「…」から JSON → 印で図に → 「…」から CSV を保存（スポットの点は入らない）。
+/// 図の無い解析（基点）は初めから表で、図の印は出ない。見方が 2 つ以上の図は題の行で見方を選ぶ
+#[test]
+fn flow_board_card_head() {
+    let mut d = Drive::new("card head", open(A0));
+    let spot = d.card_id("spot");
+    d.press_near("Show as a table", "Spot");
+    assert_eq!(d.card(spot).view, View::Table);
+    assert!(d.texts().iter().any(|t| t == "GEO radius [µm]"));
+    d.press_near("More actions", "Spot");
+    d.press_role("JSON", egui::accesskit::Role::Button);
+    assert_eq!(d.card(spot).view, View::Json);
+    d.press_near("Show as a figure", "Spot");
+    assert_eq!(d.card(spot).view, View::Figure);
+    let file = std::env::temp_dir().join(format!("lb-card-head-{}.csv", std::process::id()));
+    crate::files::answer_next(Some(file.clone()));
+    d.press_near("More actions", "Spot");
+    d.press("Save the result");
+    d.press("CSV…");
+    let t = std::fs::read_to_string(&file).expect("the saved csv");
+    std::fs::remove_file(&file).ok();
+    assert!(t.contains("rms_centroid") && !t.contains("points"), "{t}");
+    // 図の見せ方の欄は設定に
+    d.press("Spot");
+    d.type_into("Box width", 0, "40");
+    assert_eq!(d.card(spot).fig.spot_bar, 40.0);
+    // 見方の選び
+    let wave = d.card_id("wavefront");
+    d.figure_view("Wavefront Map", "Field 2 (0, 14)");
+    assert_eq!(d.card(wave).fig.view, 1);
+    // 図の無い解析
+    let mut cfg = AnaCfg::new("cardinal");
+    cfg.size = CardSize::Large;
+    d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
+    d.settle();
+    d.press("Cardinal points");
+    let t = d.texts();
+    for want in [
+        "Effective focal length [mm]",
+        "Focal point [mm]",
+        "Object side",
+    ] {
+        assert!(t.iter().any(|x| x == want), "no {want}: {t:?}");
+    }
+}
+
+/// 留めたカードでも、題を押す・引く所が残る（留めた札と図の見方の選びを先に縮める）
+#[test]
+fn flow_board_pinned_title_has_room() {
+    let mut d = Drive::new("pinned title", open(A0));
+    let wave = d.card_id("wavefront");
+    for w in [1600.0, 1100.0] {
+        d.h.set_size(egui::vec2(w, 800.0));
+        for p in d.h.state_mut().c.d.lay.areas.cards.iter_mut() {
+            if let Kind::Analysis(a) = &mut p.kind {
+                if p.id == wave {
+                    a.pin = Some(Default::default());
+                }
+            }
+        }
+        d.settle();
+        let title = d.find("Wavefront Map", None);
+        assert!(title.width() >= 60.0, "{w}: {title:?}");
+        // 題・札・見方の選びは、閉じるボタンと同じ高さに並ぶ
+        let y = d.find("Close Wavefront Map", None).center().y;
+        for name in ["Wavefront Map", "Follow the conditions bar", "Figure view"] {
+            let r = d.find(name, None);
+            assert!((r.center().y - y).abs() < 2.0, "{w}: {name} {r:?}, {y}");
+        }
+    }
+}
+
+/// 設定をファイルから読む: 答えはメニューを閉じた後に届く（直す前は捨てていた）
+#[test]
+fn flow_card_loads_settings_after_the_menu_closes() {
+    let mut d = Drive::new("load settings", open(A0));
+    let spot = d.card_id("spot");
+    let file = std::env::temp_dir().join(format!("lb-card-load-{}.json", std::process::id()));
+    std::fs::write(&file, r#"{"rings": 5}"#).unwrap();
+    crate::files::answer_after(Some(file.clone()), Duration::from_millis(300));
+    d.press_near("More actions", "Spot");
+    d.press("Load the settings from a file…");
+    let t0 = Instant::now();
+    while d.card(spot).args.get("rings").map(String::as_str) != Some("5") {
+        assert!(t0.elapsed() < Duration::from_secs(20), "not loaded");
+        d.settle();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::fs::remove_file(&file).ok();
+}
+
+/// 比較の基準: 最初は変更前（値を変えると前の結果を図に重ねる）。「なし」にすると重ねず、保存にも残る
+#[test]
+fn flow_board_baseline_before() {
+    let mut d = Drive::new("baseline", open(A0));
+    let spot = d.card_id("spot");
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Before);
+    d.h.state_mut()
+        .c
+        .d
+        .doc
+        .edit_truth(|p| p.aperture.value *= 0.7);
+    let t0 = Instant::now();
+    while d.app().c.d.results[&spot].prev.is_none() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "no new result");
+        d.settle();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // RMS の横の、変える前との差
+    let rms = |t: &String| t.starts_with("RMS ");
+    let hint = |d: &Drive| {
+        let t = d.texts();
+        let at = t.iter().position(rms).expect("the RMS");
+        t.get(at + 1).is_some_and(|x| x.starts_with('-'))
+    };
+    assert!(hint(&d), "no change of the RMS");
+    d.choose("Baseline", 0, "None");
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Off);
+    assert!(!hint(&d), "still compared");
+    assert_eq!(d.app().c.board_now().0.to_value()["compare"], false);
+}
+
 /// 2 つの文書を開いて、ボードの「比べる相手」を選ぶ → どのカードも相手の文書でも計算する → 「なし」で外れる
 #[test]
 fn flow_board_compare() {
@@ -169,8 +314,8 @@ fn flow_board_compare() {
     crate::files::answer_next(Some(p5));
     d.menu(&["File", "Open… (Ctrl+O)"]);
     assert_ne!(d.app().c.d.id, first, "a new tab");
-    d.choose("Compare with", 0, "system.zmx");
-    assert_eq!(d.app().c.d.p.board.compare, Some(Compare::Doc(first)));
+    d.choose("Baseline", 0, "system.zmx");
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Doc(first));
     let t0 = Instant::now();
     loop {
         d.settle();
@@ -191,8 +336,8 @@ fn flow_board_compare() {
     let t = copy_spot_csv(&mut d);
     assert!(t.contains("rms_centroid_other"), "{t}");
     assert!(!t.contains("points"), "{t}");
-    d.choose("Compare with", 0, "None");
-    assert_eq!(d.app().c.d.p.board.compare, None);
+    d.choose("Baseline", 0, "None");
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Off);
 }
 
 /// 「設定」のパネルを別の窓に出してからカードの題を押す → その窓に設定が出て（本体に 2 枚目を足さない）、変えるとカードに入る
@@ -221,7 +366,7 @@ fn flow_board_settings_in_a_window() {
 impl Drive {
     /// 今のシステムを名前 name の控えに残す
     fn keep_as(&mut self, name: &str) {
-        self.press("Compare with");
+        self.press("Baseline");
         self.press("Keep the current system…");
         self.type_into("Name to save", 0, name);
     }
@@ -275,7 +420,7 @@ fn flow_board_card_sets() {
     assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
     d.press("Spot");
     d.type_into("Rings", 0, "2");
-    d.press_near("☰", "Spot");
+    d.press_near("More actions", "Spot");
     d.press("Save as a card set…");
     d.type_into("Name to save", 0, "two rings");
     assert_eq!(d.app().c.s.board_sets.len(), 1);
@@ -315,7 +460,7 @@ fn flow_board_keep_and_compare() {
     let mut d = Drive::new("keep", open(A0));
     let tabs = d.app().c.doc_count();
     d.keep_as("start");
-    let kept = Some(Compare::Keep("start".into()));
+    let kept = Compare::Keep("start".into());
     assert_eq!(d.app().c.d.p.board.compare, kept);
     let (mine, before) = d.compared("spot");
     assert_eq!(mine, before, "the same system");
@@ -348,10 +493,10 @@ fn flow_board_keep_and_compare() {
         1,
         "the kept system must not be saved as a tab"
     );
-    d.press("Compare with");
+    d.press("Baseline");
     d.press("Delete start");
     d.settle();
-    assert_eq!(d.app().c.d.p.board.compare, None);
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Before);
     assert!(d.app().c.d.p.board.keeps.is_empty());
     let kept = d.app().c.others.iter().any(|d| d.kept.is_some());
     assert!(!kept, "the kept system still runs");
@@ -516,7 +661,7 @@ fn flow_board_keep_names_do_not_collide() {
         keeps.iter().map(|k| k.name.clone()).collect()
     };
     let keep = |d: &mut Drive| {
-        d.press("Compare with");
+        d.press("Baseline");
         d.press("Keep the current system…");
         d.h.key_press(egui::Key::Enter);
         d.settle();
@@ -540,7 +685,7 @@ fn flow_board_keeps_come_back_with_undo() {
     d.add_analysis("Spot");
     d.keep_as("start");
     let (_, before) = d.compared("spot");
-    let kept = Some(Compare::Keep("start".into()));
+    let kept = Compare::Keep("start".into());
     for new in [true, false] {
         if new {
             d.h.state_mut().c.msgs.push(Msg::New);

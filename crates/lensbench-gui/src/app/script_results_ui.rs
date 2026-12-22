@@ -140,6 +140,17 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
                 if let Some(a) = export_menu(ui, x) {
                     act = Some(a);
                 }
+                // 図の見方と、対数・干渉縞
+                if matches!(x.shown, Shown::Figure(_)) {
+                    let (id, st) = (
+                        fig_id(r.view_run),
+                        r.figs.entry(x.name.clone()).or_default(),
+                    );
+                    super::card_head::view_choice(ui, id, &x.name, &mut st.view);
+                    if let Some(h) = crate::figure_view::head(ui, id, &x.name) {
+                        crate::figure_view::fields(ui, &h, st);
+                    }
+                }
             }
         });
         let h = (ui.available_height() * 0.6).max(120.0);
@@ -152,7 +163,7 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
                     Shown::Figure(f) => {
                         // 図の見せ方は実行をまたいで名前ごとに 1 つ（前の実行の同じ図も同じ見方で比べる）
                         let st = r.figs.entry(x.name.clone()).or_default();
-                        let salt = (r.view_run.unwrap_or(u64::MAX), x.name.as_str());
+                        let salt = (fig_id(r.view_run), x.name.as_str());
                         if !crate::figure_view::show_given(ui, (salt.0, salt.1), x.gen, f, st) {
                             ui.label(RichText::new(tr("The figure is empty")).color(weak));
                         }
@@ -165,6 +176,12 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
     r.runs = runs;
     ui.separator();
     act
+}
+
+/// 実行 run（None は今の実行）の図の番号（解析のパネル・実行のパネルの番号と重ならない）
+#[cfg(not(target_arch = "wasm32"))]
+fn fig_id(run: Option<u64>) -> u64 {
+    (1 << 61) + run.map_or(0, |n| n + 1)
 }
 
 /// ジョブの表（`lensbench_client.jobs` で流した子）: 名前・進み具合・様子。名前を押すと結果とログをそのジョブだけにする

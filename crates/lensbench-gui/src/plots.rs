@@ -77,6 +77,31 @@ fn spot_rays(v: &SpotOut) -> Vec<SpotRays> {
         .collect()
 }
 
+/// 枠の幅（＝枠の下の縮尺の長さ、0 は自動）の欄。unit は図の単位
+pub(crate) fn box_width(ui: &mut Ui, unit: &str, st: &mut crate::figures::FigState) {
+    ui.horizontal(|ui| {
+        let lbl = ui.label(tr("Box width"));
+        ui.add(
+            lensbench_gui_kit::widgets::Num::new(&mut st.spot_bar)
+                .range(0.0..=1e6)
+                .custom_formatter(|v, _| {
+                    if v <= 0.0 {
+                        tr("Auto").to_string()
+                    } else {
+                        format!("{} {unit}", fmt_sig(v, 6))
+                    }
+                })
+                // 「40 µm」も「40」も読む。数でなければ（「自動」など）0＝自動
+                .custom_parser(|t| {
+                    let t = t.trim().trim_end_matches(unit).trim();
+                    Some(t.parse::<f64>().unwrap_or(0.0))
+                }),
+        )
+        .on_hover_text(tr("Width of each box and length of the scale bar below it (0: automatic), like Scale in OpticStudio"))
+        .labelled_by(lbl.id);
+    });
+}
+
 /// スポット図。点は値を求めた光線（結果の points）。key はパネルの番号と結果の世代（点・中心・縮尺は世代ごとに
 /// 1 度だけ求める）
 pub(crate) fn spot(
@@ -97,6 +122,15 @@ pub(crate) fn spot(
     let (k, unit) = result.map_or((1e3, "µm"), spot_unit);
     // Airy 円は長さなので、角度の図（アフォーカル）には描かない
     let is_len = unit == "µm";
+    crate::figure_view::set_head(
+        ui,
+        key.0,
+        crate::figure_view::Head {
+            cmd: "spot".into(),
+            spot: unit.into(),
+            ..Default::default()
+        },
+    );
     if fields.is_empty() {
         ui.weak(tr("Tracing rays…"));
         return;
@@ -148,34 +182,6 @@ pub(crate) fn spot(
             .small()
             .color(theme::weak_text(&vis)),
         );
-        // 枠の幅（＝枠の下の縮尺の長さ、0 は自動）
-        let lbl = ui.label(
-            RichText::new(tr("Box width"))
-                .small()
-                .color(theme::weak_text(&vis)),
-        );
-        ui.add(
-            lensbench_gui_kit::widgets::Num::new(&mut st.spot_bar)
-                .range(0.0..=1e6)
-                .custom_formatter(|v, _| {
-                    if v <= 0.0 {
-                        tr("Auto").to_string()
-                    } else {
-                        format!("{} {unit}", fmt_sig(v, 6))
-                    }
-                })
-                // 「40 µm」も「40」も読む。数でなければ（「自動」など）0＝自動
-                .custom_parser(|t| {
-                    Some(
-                        t.trim()
-                            .trim_end_matches(unit)
-                            .trim()
-                            .parse::<f64>()
-                            .unwrap_or(0.0),
-                    )
-                }),
-        )
-        .on_hover_text(tr("Width of each box and length of the scale bar below it (0: automatic), like Scale in OpticStudio")).labelled_by(lbl.id);
         if let Some(a) = airy_um {
             ui.label(
                 RichText::new(trf("Dashed circle: Airy radius {} µm", &[&fmt_sig(a, 3)]))

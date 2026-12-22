@@ -50,7 +50,7 @@ fn flow_board_in_the_document() {
         c.d.p.board.keep("before", project).unwrap();
         c.d.p
             .board
-            .set_compare(Some(Compare::Keep("before".into())))
+            .set_compare(Compare::Keep("before".into()))
             .unwrap();
     }
     // 控えの中のファイルが無いので計算できない: 選びは残し、理由をカードに出す
@@ -101,7 +101,7 @@ fn flow_board_in_the_document() {
     // 系のファイルにはボードが無い: 控えは前の文書の物なので持ち越さない
     d.open_file(&root().join("tests/refs/A0/system.zmx"));
     assert!(d.app().c.d.p.board.keeps.is_empty(), "[open zmx]");
-    assert_eq!(d.app().c.d.p.board.compare, None, "[open zmx]");
+    assert_eq!(d.app().c.d.p.board.compare, Compare::Before, "[open zmx]");
     // ほかの解析を足してから開き直す: パネルは保存したカードに置き換わる
     d.add_analysis("Spot");
     // 1 枚を広げたまま開いても、開いたボードは全部のカードが見える
@@ -118,11 +118,7 @@ fn flow_board_in_the_document() {
     assert_eq!(r.pin, Some(Conds { field: 1, wave: 0 }), "[reopen]");
     assert!(!r.live, "[reopen]");
     let board = &d.app().c.d.p.board;
-    assert_eq!(
-        board.compare,
-        Some(Compare::Keep("before".into())),
-        "[reopen]"
-    );
+    assert_eq!(board.compare, Compare::Keep("before".into()), "[reopen]");
     let kept = &board.keep_of("before").expect("[reopen] no keep").project;
     let path = kept["blocks"][0]["source"]["file"]["path"]
         .as_str()

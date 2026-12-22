@@ -195,7 +195,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   GUI のパネルが保存・読込する。展開には使わない。
 - 知らないキー（綴りの違いなど）はエラーにする（`design` の中の項目名も）。GUI は見え方（システムの表など）を `gui` に残す。
   `gui.board` は結果のボード（`cards` に解析のカード `{"analysis": {"name", "params", "title"}, "pin", "size", "view", "live", "look"}`。`look` は GUI の図の見せ方で、中身は GUI が決める、`keeps` に
-  名前を付けて残した時点の文書の控え、`compare` に比較の基準の控えの名前）。カードの `analysis` は `design.report` の解析の項目と同じ形
+  名前を付けて残した時点の文書の控え、`compare` に比較の基準: 省けば変更前、`false` ならなし、控えなら名前）。カードの `analysis` は `design.report` の解析の項目と同じ形
 
 ## ビームスプリッター
 

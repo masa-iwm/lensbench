@@ -58,7 +58,7 @@ impl App {
             }
         }
         if let Some(e) = self.c.sync_kept() {
-            self.set_compare(None);
+            self.set_compare(Default::default());
             self.c.fail(e);
         }
         self.take_replies(ctx);

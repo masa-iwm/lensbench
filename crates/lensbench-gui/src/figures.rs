@@ -255,8 +255,6 @@ pub(crate) struct FigState {
     pub psf_log: bool,
     /// 図の記述の選んだ見方（視野・周波数・量など）
     pub view: usize,
-    /// 折れ線の図に前の結果（点線）を出す
-    pub show_prev: bool,
     /// スポット図の倍率と、中心のずれ [µm]
     pub spot_zoom: f32,
     pub spot_pan: [f32; 2],
@@ -272,7 +270,6 @@ impl Default for FigState {
             fringe: FringeCfg::default(),
             psf_log: false,
             view: 0,
-            show_prev: true,
             spot_zoom: 1.0,
             spot_pan: [0.0; 2],
             spot_bar: 0.0,

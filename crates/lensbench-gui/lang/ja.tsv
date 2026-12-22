@@ -154,7 +154,6 @@ Glass name	ガラス名
 Copy name	名前をコピー
 yes	はい
 no	いいえ
-… ({} in all)	…（全 {} 個）
 Result	結果
 {} ({})	{}（{} 個）
 Spot	スポットダイアグラム
@@ -1102,10 +1101,6 @@ JSON	JSON
 CSV	CSV
 Compute this analysis with the current settings (F5 computes all open analyses)	この解析を今の設定で計算する（F5 は開いている解析すべて）
 Help	ヘルプ
-Show the raw result JSON (same as the CLI --json)	結果の JSON をそのまま見る（CLI の --json と同じ形）
-Where the Huygens sum was computed (CPU or GPU)	Huygens の和を計算した装置（CPU か GPU）
-Show the result as a figure (a table if there is no figure)	結果を図で見る（図の無い解析は表）
-Show the result as tables and a tree	結果を表と木で見る
 Manual	マニュアル
 Table of contents (opens in the browser)	使い方の目次（ブラウザで開く）
 Using the GUI	GUI の使い方
@@ -1385,7 +1380,6 @@ Move along the axis (the selected gap if a dimension is selected): 0.1, Shift 1,
 Type a number to edit the selected dimension, drag its number to change it (Alt+drag on the line too), PageUp/PageDown ×10	寸法を選んで数を打てば書き換え、数字のドラッグで増減（線の上は Alt+ドラッグ）、PageUp/PageDown は 10 倍
 Dimension	寸法
 Copy full text	全文をコピー
-Previous result (before the system change)	前の結果（システムを変える前）
 Select the previous / next element	前・次の要素を選択
 No matching glass (names not in the catalogs are refused; write a model glass as nd,νd like 1.5,60)	合うガラスがありません（カタログに無い名前は入れられません。モデルガラスは 1.5,60 のように nd,νd で）
 No matching coating (any name can be written: a coating in a coating file, a coating model or a registered coating catalog)	合うコーティングがありません（コーティングファイルのコーティング・コーティングのモデル・登録したコーティングの一覧の名前なら、候補に無くても書けます）
@@ -2278,7 +2272,6 @@ JSON with the analysis settings; the CLI reads it with --params-file	解析の�
 Load the settings from a file…	設定をファイルから読む…
 JSON with the analysis settings (the same as the CLI --params-file)	解析の設定の JSON（CLI の --params-file と同じ）
 Loaded the settings from {}	{} から設定を読みました
-Card: duplicate, print, save and load the settings	カード: 複製・印刷・設定の保存と読み込み
 Nothing to print yet (compute the analysis first)	まだ印刷するものがありません（先に解析を計算してください）
 Field / wavelength	視野・波長
 Printed	印刷日時
@@ -2346,8 +2339,8 @@ These documents have unsaved changes. Save before closing them?	次の文書に�
 Save all and close	すべて保存して閉じる
 Next tab	次のタブ
 Previous tab	前のタブ
-Compare: {}	比較の基準: {}
-Overlay the same analyses of another open document or of a kept system on all cards (its curves are dotted)	開いているほかの文書か控えの同じ解析を、すべてのカードに重ねる（相手の曲線は点線）
+Baseline: {}	比較の基準: {}
+Draw a baseline (dotted) on the figures of all cards: the result before the last change, another open document, or a kept system	基準の結果を、すべてのカードの図に点線で重ねます（最後に変える前の結果・開いているほかの文書・控えたシステム）
 Difference from {}	{} との差
 {}: difference from {}	{}: {} との差
 The kept system {} has no state or beam {}, so its base system is compared	控え {} に状態・光束 {} が無いので、控えは基本のシステムで比べています
@@ -2359,7 +2352,9 @@ Name (a kept system of the same name is overwritten)	名前（同じ名前の控
 Kept {}	控え {}
 The kept system {} can't be computed: {}	控え {} を計算できません: {}
 Delete {}	{} を削除
-Compare with	比較の基準
+Baseline	比較の基準
+Before the change	変更前
+The result before the last change of the system	システムを最後に変える前の結果です
 Previous result (this run failed)	前の結果（今回の計算はエラー）
 Show timings	計測を表示
 Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result	下の行に 1 フレームを組む時間を、解析のパネルに計算の時間と、最後の変更から結果までの時間を出します
@@ -2819,9 +2814,7 @@ Move earlier	前へ動かす
 Move later	後ろへ動かす
 Close the card	カードを閉じる
 Close {}	{} を閉じる
-Show the settings of this card on the right	このカードの設定をプロパティに出す
 {} changed	変えた設定 {} 個
-Drag to move the card, double-click to fill the board and back	ドラッグでカードを動かす、ダブルクリックでボードいっぱいに広げる・戻す
 ({} s left)	（残り {} 秒）
 Add at least one lens to swap	差し替えるレンズを 1 つ以上足してください
 Applied	適用済み
@@ -2928,6 +2921,150 @@ Fits {}	{} に合う
 Show only the mechanical parts that hold {} (diameter {} mm)	{}（径 {} mm）が入る機構部品だけを一覧に出す
 Show the details of {}	{} の詳細を開く
 Hide the details of {}	{} の詳細をたたむ
+Primary wavelength #	主波長の番号
+Medium	媒質
+Effective focal length	焦点距離
+Front focal length	フロントフォーカス
+Back focal length	バックフォーカス
+F/#	F 値
+Entrance pupil position	入射瞳位置
+Exit pupil diameter	射出瞳径
+Exit pupil position	射出瞳位置
+Clear diameter	クリア径
+Edge thickness	縁の厚み
+Object side	物体側
+Image side	像側
+Detectors	検出器
+Tangential	タンジェンシャル
+Sagittal	サジタル
+Frequency	周波数
+Mass	質量
+Focal length in the medium	媒質の中の焦点距離
+Focal point	焦点
+Principal point	主点
+Anti-principal point	反主点
+Nodal point	節点
+Anti-nodal point	反節点
+General	全般
+Global reference surface	グローバル座標の基準の面
+Total mass of the lenses	レンズの質量の合計
+Effective focal length in image space	像空間の焦点距離
+Stop radius	絞りの半径
+Angular magnification	角倍率
+Maximum field	最大視野
+Ignored	無視
+Mechanical diameter	機械径
+Thermal expansion	熱膨張係数
+Vertex	頂点
+Rotation	回転
+Centre of curvature	曲率中心
+Volume	体積
+Density	密度
+Front reference surface	前側の基準の面
+Back reference surface	後ろ側の基準の面
+Ray height	光線の高さ
+Front index	前側の屈折率
+Back index	後ろ側の屈折率
+Centre of curvature (front)	曲率中心（前から）
+Vertex (front)	頂点（前から）
+Centre of curvature (back)	曲率中心（後ろから）
+Vertex (back)	頂点（後ろから）
+position	位置
+vergence	バージェンス
+lateral magnification	横倍率
+angular magnification	角倍率
+Total	合計
+Segments	区間
+Other beam	比べる光束
+Edge of the beam	光束の縁
+Sag	サグ量
+Medium after surface	媒質の前の面
+Group index	群屈折率
+Phase path	位相の光路長
+Group path	群路長
+Group delay	群遅延
+GDD	GDD
+TOD	TOD
+GDD of the angular dispersion	角度分散の GDD
+Lens #	レンズ番号
+Reversed	反転
+Written file	書いたファイル
+Coupling efficiency	結合効率
+System efficiency	システムの効率
+Receiver efficiency	受け側の効率
+Largest phase step of the grid	グリッドの位相差の最大
+1st reflection (surface)	1 回目の反射の面
+2nd reflection (surface)	2 回目の反射の面
+Blur radius on the image	像面のぼけの半径
+Marginal ray slope	周縁光線の角度（正接）
+Ghost focus	ゴーストの焦点位置
+Intensity ratio	強度の比
+Intensity error	強度のエラー
+Phase path difference	位相の光路差
+Group path difference	群路差
+In the system	システムの中
+In air	空気中
+Shape factor	形状係数
+Intensity on the image	像面の強度
+Path length	道のり
+Internal transmittance	内部透過率
+Phase difference x–y	x・y の位相差
+Major axis	長軸
+Minor axis	短軸
+Rows	行の単位
+Origin	出所
+Placed at	置いた所
+Amount	金額
+Direction	向き
+Total count	個数の合計
+Total mass	質量の合計
+Total price	価格の合計
+From beam	つなぐ元の光束
+Coupled fraction	結合する割合
+Along the path	光路に沿って
+Sensor size	センサのサイズ
+Pixel size	画素のサイズ
+Power on the detector	検出器に届くパワー
+Power on the sensor	センサに入るパワー
+Electrons	電子数
+Bin size in pixels	区切りの画素数
+Peak irradiance	照度のピーク
+Mean irradiance	照度の平均
+Power on the brightest pixel	最も明るい画素のパワー
+Electrons of the brightest pixel	最も明るい画素の電子数
+Time to saturation	飽和までの時間
+Exposure time	露光時間
+Exposure from	露光時間の出所
+Electrons in the exposure	露光中の電子数
+Saturated	飽和
+OK	OK
+Ranges	範囲
+Minimum	最小
+Maximum	最大
+Out of range	範囲の外
+Largest mechanical vignetting	機構のケラレの最大
+Row count	行の数
+Ray #	光線番号
+Optical path	光路長
+Vignetted	ケラレ
+Absorption coefficient	吸収係数
+Ray data	光線のデータ
+The result has no values	結果に値がありません
+The first {} of {} tables (Copy and Save have all)	表は {} 個まで（全部で {} 個。コピーと保存には全部入ります）
+{} more columns (Copy and Save have all)	ほかに {} 列（コピーと保存には全部入ります）
+Copy the result	結果をコピー
+No result yet	まだ結果がありません
+Show as a table	表で見る
+Show as a figure	図で見る
+This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
+Follow the conditions bar	条件の帯に従う
+Figure view	図の見方
+Settings, table and JSON, save, size, duplicate, print, compute time	設定・表と JSON・保存・大きさ・複製・印刷・計算時間
+More actions	その他の操作
+Show the settings of this analysis	この解析の設定を出します
+Save the result	結果を保存
+Compute time {} ms	計算時間 {} ms
+Click to show the settings of this card on the right, drag to move the card, double-click to fill the board and back	クリックでこのカードの設定をプロパティに出し、ドラッグで動かし、ダブルクリックでボードいっぱいに広げます（もう一度で戻ります）
 About the lens data	レンズデータについて
 Add a surface after the selected row, or before the image if nothing is selected (Alt+Insert; Insert adds before the row)	選んだ行の後ろに面を足す。選んでいなければ像面の前に足す（Alt+Insert。Insert は行の前に足す）
 Choose the columns to show (also by right-clicking a heading)	出す列を選ぶ（見出しの右クリックでも）
@@ -2980,7 +3117,6 @@ Element names	要素の名前
 Show in 2D	2D に出すもの
 Export the layout	レイアウトをエクスポート
 Export the layout…	レイアウトをエクスポート…
-Follow the conditions bar	条件の帯に従う
 How to use the layout	レイアウトの操作
 More for the layout	レイアウトのその他の操作
 Path of the beam {}	光束 {} の経路
