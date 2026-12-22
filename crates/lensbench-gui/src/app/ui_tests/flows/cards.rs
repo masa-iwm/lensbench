@@ -589,3 +589,30 @@ fn flow_board_fits_the_kind_of_system() {
     d.menu(&["File", "Open in this tab…"]);
     assert_eq!(d.cards(), ["interference", "zernike"]);
 }
+
+/// 図の凡例を押すと、その系列が隠れて凡例には残り、もう一度で戻る。カーソルの値は図の上だけに出る
+#[test]
+fn flow_figure_legend_hides_a_curve() {
+    use egui::accesskit::{Role, Toggled};
+    let mut d = Drive::new("figure legend", open(A0));
+    d.add_analysis("MTF vs field");
+    let names = |d: &Drive| -> Vec<(String, bool)> {
+        let is = by().predicate(|n| {
+            n.role() == Role::CheckBox && n.label().is_some_and(|l| l.contains("cycles/mm"))
+        });
+        let one = |n: egui_kittest::Node<'_>| {
+            let node = n.accesskit_node();
+            let on = node.toggled() == Some(Toggled::True);
+            (node.label().unwrap_or_default(), on)
+        };
+        d.h.query_all(is).map(one).collect()
+    };
+    let all = names(&d);
+    assert!(all.len() > 1 && all.iter().all(|n| n.1), "{all:?}");
+    d.press(&all[0].0);
+    let now = names(&d);
+    assert_eq!(now.len(), all.len());
+    assert!(!now[0].1 && now[1..].iter().all(|n| n.1), "{now:?}");
+    d.press(&all[0].0);
+    assert_eq!(names(&d), all);
+}

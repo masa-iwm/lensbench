@@ -28,13 +28,15 @@ fn align(a: [Align; 2]) -> Align2 {
     Align2([one(a[0]), one(a[1])])
 }
 
-/// 点の並びを写す（同じ大きさの型なので、並びの置き場はそのまま使い回される）
-fn pts(p: Vec<V2>) -> Vec<Pos2> {
-    p.into_iter().map(pos).collect()
-}
-
 /// 2D の図の形を並びの順に塗る
 pub(crate) fn paint2(painter: &Painter, prims: Vec<Prim>) {
+    paint2_at(painter, egui::Vec2::ZERO, prims);
+}
+
+/// [`paint2`] を、図の左上を off だけずらして
+pub(crate) fn paint2_at(painter: &Painter, off: egui::Vec2, prims: Vec<Prim>) {
+    let pos = |p: V2| pos(p) + off;
+    let pts = |p: Vec<V2>| -> Vec<Pos2> { p.into_iter().map(pos).collect() };
     for p in prims {
         match p {
             Prim::Seg(q, c, w) => {
@@ -77,7 +79,7 @@ pub(crate) fn paint2(painter: &Painter, prims: Vec<Prim>) {
                 painter.circle_filled(pos(c), r, color(col));
             }
             Prim::Fill(r, col) => {
-                painter.rect_filled(rect(r), 0.0, color(col));
+                painter.rect_filled(rect(r).translate(off), 0.0, color(col));
             }
             Prim::Text(t) => {
                 // Painter::text と同じ（字を複製しないよう組むところから）

@@ -1,7 +1,7 @@
 //! 解析グラフの操作（図と同じ拡大・移動・囲んで拡大・全体、目盛りの上でその軸だけ）と、カーソルの横軸の値での各曲線の値。
 
 use egui::{Color32, Ui};
-use egui_plot::{Plot, PlotBounds, PlotPoint, PlotResponse, PlotTransform, PlotUi};
+use egui_plot::{Plot, PlotBounds, PlotPoint, PlotResponse, PlotUi};
 
 /// カーソルの値を出す曲線
 pub struct Series {
@@ -98,12 +98,7 @@ pub fn nav_with<R>(
     });
     let (outer, r) = (scope.response.rect, scope.inner);
     // 道具は右下に（egui_plot の凡例は右上、カーソルの値は左上に出る）。拡大縮小は Ctrl（⌘）＋ホイールかピンチ
-    let opts = crate::widgets::NavOpts {
-        left_pans: true,
-        graph: true,
-        ..crate::widgets::NavOpts::FIGURE
-    };
-    let pz = crate::widgets::pan_zoom(ui, &r.response, opts);
+    let pz = pan_zoom(ui, &r.response);
     let mut t = r.transform;
     let before = *t.bounds();
     let mut shown = before;
@@ -137,18 +132,24 @@ pub fn nav_with<R>(
             }
         }
         if free_axes {
-            axis_nav(ui, &r.response, outer, &mut t);
+            if let Some(a) = axis_bands(ui, &r.response, outer) {
+                t.translate_bounds((-a.pan.x as f64, -a.pan.y as f64));
+                if let Some(at) = a.at {
+                    t.zoom(crate::draw::vec(a.zoom_xy), crate::draw::pos(at));
+                }
+            }
         }
         if *t.bounds() != before && t.bounds().is_valid() {
             pending = Some(Pending::Bounds(*t.bounds()));
         }
     }
-    if pz.menu == Some(crate::widgets::FigMenu::AxisRange) {
-        AxisEdit::open(ui, &r.response, before);
-    }
-    if let Some(b) = AxisEdit::show(ui, &r.response) {
+    let ([x0, y0], [x1, y1]) = (before.min(), before.max());
+    if let Some([x0, x1, y0, y1]) = axis_range(ui, &r.response, &pz, [x0, x1, y0, y1]) {
         crate::widgets::fig_nav::history_push(ui, &r.response, &before);
-        pending = Some(Pending::Bounds(b));
+        pending = Some(Pending::Bounds(PlotBounds::from_min_max(
+            [x0, y0],
+            [x1, y1],
+        )));
     }
     if let Some(pd) = pending {
         ui.ctx()
@@ -157,6 +158,30 @@ pub fn nav_with<R>(
     }
     crate::widgets::paint_zoom_tools(ui, &r.response);
     (r, pz.menu == Some(crate::widgets::FigMenu::CopyData))
+}
+
+/// グラフの枠 resp の操作（左ドラッグで移動、右クリックに軸の範囲とデータの写し）
+pub fn pan_zoom(ui: &Ui, resp: &egui::Response) -> lensbench_draw::nav::PanZoom {
+    let opts = crate::widgets::NavOpts {
+        left_pans: true,
+        graph: true,
+        ..crate::widgets::NavOpts::FIGURE
+    };
+    crate::widgets::pan_zoom(ui, resp, opts)
+}
+
+/// 右クリックのメニューで「軸の範囲…」を選んだら（pz）、今の範囲 [x0, x1, y0, y1] から始まる小窓を開く。
+/// 開いていれば出し、「適用」で読めた範囲を返す
+pub fn axis_range(
+    ui: &Ui,
+    resp: &egui::Response,
+    pz: &lensbench_draw::nav::PanZoom,
+    now: [f64; 4],
+) -> Option<[f64; 4]> {
+    if pz.menu == Some(crate::widgets::FigMenu::AxisRange) {
+        AxisEdit::open(ui, resp, now);
+    }
+    AxisEdit::show(ui, resp)
 }
 
 /// 軸の範囲を数で決める小窓（右クリックのメニューの「軸の範囲…」。グラフごとに egui の一時データ）
@@ -173,16 +198,16 @@ impl AxisEdit {
         resp.id.with("axis_edit")
     }
 
-    fn open(ui: &Ui, resp: &egui::Response, b: PlotBounds) {
+    fn open(ui: &Ui, resp: &egui::Response, now: [f64; 4]) {
         let e = AxisEdit {
-            v: [b.min()[0], b.max()[0], b.min()[1], b.max()[1]].map(fmt),
+            v: now.map(fmt),
             bad: false,
         };
         ui.data_mut(|d| d.insert_temp(Self::id(resp), e));
     }
 
     /// 開いていれば小窓を出し、「適用」で読めた範囲を返す
-    fn show(ui: &Ui, resp: &egui::Response) -> Option<PlotBounds> {
+    fn show(ui: &Ui, resp: &egui::Response) -> Option<[f64; 4]> {
         let id = Self::id(resp);
         let mut e: AxisEdit = ui.data(|d| d.get_temp(id))?;
         let (mut open, mut out, mut close) = (true, None, false);
@@ -235,7 +260,7 @@ impl AxisEdit {
                                 .collect();
                         match (n[0], n[1], n[2], n[3]) {
                             (Some(x0), Some(x1), Some(y0), Some(y1)) if x0 < x1 && y0 < y1 => {
-                                out = Some(PlotBounds::from_min_max([x0, y0], [x1, y1]));
+                                out = Some([x0, x1, y0, y1]);
                                 e.bad = false;
                             }
                             _ => e.bad = true,
@@ -255,26 +280,21 @@ impl AxisEdit {
     }
 }
 
-/// 目盛りの帯（グラフの枠の下＝横軸、左＝縦軸）の上のホイールとドラッグ: その軸だけ拡大縮小・移動
-fn axis_nav(ui: &Ui, resp: &egui::Response, outer: egui::Rect, t: &mut PlotTransform) {
+/// 目盛りの帯（グラフの枠 resp の下＝横軸、左＝縦軸。outer は目盛りを含めた所）の上のホイールとドラッグ: その軸だけの
+/// 拡大縮小・移動
+pub fn axis_bands(
+    ui: &Ui,
+    resp: &egui::Response,
+    outer: egui::Rect,
+) -> Option<lensbench_draw::nav::PanZoom> {
+    use lensbench_draw::geom::v2;
     let fr = resp.rect;
     let bands = [
-        (
-            0usize,
-            egui::Rect::from_min_max(
-                egui::pos2(fr.left(), fr.bottom()),
-                egui::pos2(fr.right(), outer.bottom()),
-            ),
-        ),
-        (
-            1usize,
-            egui::Rect::from_min_max(
-                egui::pos2(outer.left(), fr.top()),
-                egui::pos2(fr.left(), fr.bottom()),
-            ),
-        ),
+        egui::Rect::from_min_max(fr.left_bottom(), egui::pos2(fr.right(), outer.bottom())),
+        egui::Rect::from_min_max(egui::pos2(outer.left(), fr.top()), fr.left_bottom()),
     ];
-    for (axis, band) in bands {
+    let mut out = lensbench_draw::nav::PanZoom::NONE;
+    for (axis, band) in bands.into_iter().enumerate() {
         if band.width() < 1.0 || band.height() < 1.0 {
             continue;
         }
@@ -286,25 +306,21 @@ fn axis_nav(ui: &Ui, resp: &egui::Response, outer: egui::Rect, t: &mut PlotTrans
         });
         if r.dragged() {
             let d = r.drag_delta();
-            let d = if axis == 0 {
-                (-d.x as f64, 0.0)
+            out.pan = if axis == 0 {
+                v2(d.x, 0.0)
             } else {
-                (0.0, -d.y as f64)
+                v2(0.0, d.y)
             };
-            t.translate_bounds(d);
         }
         if let Some(p) = r.hover_pos() {
             if let Some(f) = crate::widgets::take_wheel_zoom(ui) {
-                let z = if axis == 0 {
-                    egui::vec2(f, 1.0)
-                } else {
-                    egui::vec2(1.0, f)
-                };
+                out.zoom_xy = if axis == 0 { v2(f, 1.0) } else { v2(1.0, f) };
                 // ポインタの位置の値を中心に（帯の外の座標は枠の端に寄せて読む）
-                t.zoom(z, fr.clamp(p));
+                out.at = Some(crate::draw::v(fr.clamp(p)));
             }
         }
     }
+    out.changes().then_some(out)
 }
 
 /// グラフを描く。body で線を描き、カーソルの値を出す曲線を series に足す。x_unit はカーソルの値の横軸の単位

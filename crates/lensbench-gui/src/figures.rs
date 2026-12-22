@@ -159,22 +159,6 @@ pub(crate) fn heatmap(
     labels: (&str, &str, &str),
     height: f32,
 ) {
-    heatmap_aspect(ui, salt, g, c, lo, hi, labels, height, true);
-}
-
-/// [`heatmap`] で、square が false なら縦横の軸の単位が違う図（縦横比を固定せず、目盛りの上で軸ごとに拡大できる）
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn heatmap_aspect(
-    ui: &mut Ui,
-    salt: impl std::hash::Hash + std::fmt::Debug,
-    g: &Grid,
-    c: Cmap,
-    lo: f64,
-    hi: f64,
-    labels: (&str, &str, &str),
-    height: f32,
-    square: bool,
-) {
     let id = ui.make_persistent_id(&salt);
     // 図の画像は値が変わったときだけ作り直す
     let key = g.key(lo, hi, c as u64);
@@ -197,11 +181,8 @@ pub(crate) fn heatmap_aspect(
     let (xl, yl, vl) = labels;
     let vl = vl.to_string();
     ui.horizontal(|ui| {
-        let mut plot = Plot::new(("heat", id));
-        if square {
-            plot = plot.data_aspect(1.0);
-        }
-        let plot = plot
+        let plot = Plot::new(("heat", id))
+            .data_aspect(1.0)
             .height(height)
             .width((ui.available_width() - 72.0).max(80.0))
             .x_axis_label(xl)
@@ -224,7 +205,7 @@ pub(crate) fn heatmap_aspect(
                 })
             });
         // 縦横比を固定した図なので、目盛りの上でその軸だけの拡大はしない
-        lensbench_gui_kit::plot_tools::nav(ui, plot, !square, |p| {
+        lensbench_gui_kit::plot_tools::nav(ui, plot, false, |p| {
             p.image(PlotImage::new(
                 "",
                 tex.id(),
@@ -332,9 +313,11 @@ impl Default for FringeCfg {
     }
 }
 
-/// 参照球との干渉縞（[`Grid::interferogram`]、OpticStudio の Interferogram）
-pub(crate) fn interferogram(g: &Grid, f: &FringeCfg) -> Grid {
-    g.interferogram(f.scale, f.xtilt, f.ytilt)
+impl FringeCfg {
+    /// 図の見せ方の値（[`lensbench_draw::plot::Look::fringes`]。出さないなら None）
+    pub(crate) fn look(&self) -> Option<[f64; 3]> {
+        self.on.then_some([self.scale, self.xtilt, self.ytilt])
+    }
 }
 
 #[cfg(test)]

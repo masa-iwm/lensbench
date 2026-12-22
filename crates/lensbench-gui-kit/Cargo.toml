@@ -1,6 +1,6 @@
 [package]
 name = "lensbench-gui-kit"
-description = "Leaf crate of lensbench's GUI parts (widgets, plot tools, theme, fonts); depends on no computing crate"
+description = "Leaf crate of lensbench's GUI parts (widgets, plot tools, theme, fonts); runs no computation itself"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

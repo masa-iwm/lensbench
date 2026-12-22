@@ -1,6 +1,6 @@
 [package]
 name = "lensbench-gui-base"
-description = "Parts of lensbench's GUI that do not depend on a GUI toolkit (area layout, clipboard tables, the translation lookup, colors); depends on no computing crate"
+description = "Parts of lensbench's GUI that do not depend on a GUI toolkit (area layout, clipboard tables, the translation lookup, colors); runs no computation itself"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

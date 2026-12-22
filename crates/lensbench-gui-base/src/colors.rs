@@ -114,6 +114,18 @@ pub const fn sensor(dark: bool) -> Rgba {
     pick(dark, 0xFF8F00, 0xFF6400)
 }
 
+/// 解析の図の色と語
+pub fn style_plot(dark: bool) -> lensbench_draw::plot::Style<'static> {
+    lensbench_draw::plot::Style {
+        ink: pick(dark, 0xE6E9EE, 0x222222),
+        weak: weak_text(dark),
+        back: pick(dark, 0x1E2227, 0xF7F8FA),
+        series: &series,
+        wave: &wave_color,
+        intensity: crate::i18n::tr("Intensity"),
+    }
+}
+
 /// 2D のレイアウトの色（断面のガラスは半透明）
 pub fn style2(dark: bool, accent: Rgba) -> Style2<'static> {
     Style2 {

@@ -17,6 +17,7 @@
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`spot`]: スポット図の見え方（点は µm）
 //! - [`glass_map`]: ガラスマップ（アッベ図、νd と nd の見える範囲）
+//! - [`plot`][mod@plot]: 解析の図の記述（`lensbench_analysis::figure`）の図（軸・線・棒・点・色の図・表・凡例・カーソルの値）
 //! - [`raster`]: 画素の図（値の格子 `Grid`、色の画素の束、色の帯。テクスチャに上げるのはツールキットの側）
 //! - [`mech_pupil`]: 機構のケラレの瞳の図（点ごとの結果の升、0 は通る）
 //! - [`gpu3`]: 3D 表示を GPU で描くための頂点の束・塗る順・写す値（GPU の口に依らない）
@@ -29,6 +30,7 @@ pub mod gpu3;
 pub mod layout;
 pub mod mech_pupil;
 pub mod nav;
+pub mod plot;
 pub mod poly;
 pub mod prim;
 pub mod raster;
