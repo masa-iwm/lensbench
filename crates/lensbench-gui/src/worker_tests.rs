@@ -121,23 +121,30 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     assert!(!w.busy());
 }
 
-/// 下書きの Worker: 品の STEP の取得（配布元から大きい STEP を取る `cad_step`）は別のスレッドで回し、その間も
-/// 組合せの図の下書きとカタログの一覧は先に返る
+/// 下書きの Worker: 時間のかかる品の STEP の取得とカタログの一覧はそれぞれ別のスレッドで回し、その間も組合せの図の
+/// 下書きとファイルを開く前の下調べは先に返る。取得と一覧も互いに待たせない
 #[test]
-fn draft_cad_step_does_not_hold_previews() {
-    let mut w = Worker::with_call(
-        (Default::default(), 0),
-        None,
-        || {},
-        false,
-        Kind::Test(fake),
-    );
-    w.send_batch(Tag::CadStep, vec![Call::json("slow", Value::Null)]);
-    // 長い要求のスレッドに渡ってから（待っている下書きが無いときに出した長い要求はすぐ渡る）
-    w.send_batch(Tag::Preview, vec![Call::json("preview", Value::Null)]);
-    w.send_batch(Tag::Lenses, vec![Call::json("lenses", Value::Null)]);
-    let d = wait_all(&mut w, 3);
-    let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
-    assert_eq!(tags, vec![Tag::Preview, Tag::Lenses, Tag::CadStep]);
-    assert!(!w.busy());
+fn slow_draft_requests_do_not_hold_the_others() {
+    for (slow, quick) in [
+        (Tag::CadStep, Tag::Lenses),
+        (Tag::Lenses, Tag::CadStep),
+        (Tag::Lenses, Tag::OpenDoc),
+    ] {
+        let mut w = Worker::with_call(
+            (Default::default(), 0),
+            None,
+            || {},
+            false,
+            Kind::Test(fake),
+        );
+        // 待っている下書きが無いときに出した長い要求はすぐ渡る
+        w.send_batch(slow.clone(), vec![Call::json("slow", Value::Null)]);
+        w.send_batch(quick.clone(), vec![Call::json("quick", Value::Null)]);
+        w.send_batch(Tag::Preview, vec![Call::json("preview", Value::Null)]);
+        let d = wait_all(&mut w, 3);
+        let mut tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
+        assert_eq!(tags.pop(), Some(slow));
+        assert!(tags.contains(&quick) && tags.contains(&Tag::Preview));
+        assert!(!w.busy());
+    }
 }

@@ -1295,10 +1295,7 @@ fn dir_list(ui: &mut Ui, title: &str, dirs: &mut Vec<String>, missing: &[String]
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if enter && !t.trim().is_empty() {
             let p = t.trim().trim_matches('"').to_string();
-            if !dirs.contains(&p) {
-                dirs.push(p);
-                changed = true;
-            }
+            changed |= folders::add_dir(dirs, &p);
             t.clear();
         }
         ui.data_mut(|d| d.insert_temp(id, t));
@@ -1307,11 +1304,7 @@ fn dir_list(ui: &mut Ui, title: &str, dirs: &mut Vec<String>, missing: &[String]
         if let Some(p) = crate::files::open_folder(&format!("folder-{title}"), start, || {
             crate::files::FileDialog::new()
         }) {
-            let p = p.display().to_string();
-            if !dirs.contains(&p) {
-                dirs.push(p);
-                changed = true;
-            }
+            changed |= folders::add_dir(dirs, &p.display().to_string());
         }
     }
     changed
@@ -2273,6 +2266,8 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     } else {
         s.resolve_paths();
         ses.resolve_paths();
+        folders::tidy_dirs(&mut s.glass_dirs);
+        folders::tidy_dirs(&mut s.lens_dirs);
         // ガラス・レンズのフォルダが無ければ、exe の隣の catalogs/ を既定に（リリースを展開してすぐ見える）
         if s.glass_dirs.is_empty() && s.lens_dirs.is_empty() {
             if let Some(d) = crate::portable::exe_dir() {
@@ -2287,14 +2282,10 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     #[cfg(target_arch = "wasm32")]
     crate::web_store::prune_dirs(&mut s.glass_dirs, &mut s.lens_dirs);
     for d in &args.glass_dirs {
-        if !s.glass_dirs.contains(d) {
-            s.glass_dirs.push(d.clone());
-        }
+        folders::add_dir(&mut s.glass_dirs, d);
     }
     for d in &args.lens_dirs {
-        if !s.lens_dirs.contains(d) {
-            s.lens_dirs.push(d.clone());
-        }
+        folders::add_dir(&mut s.lens_dirs, d);
     }
     (s, ses)
 }

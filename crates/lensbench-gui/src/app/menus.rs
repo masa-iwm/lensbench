@@ -992,10 +992,7 @@ impl Core {
                 Ok((g, l)) => {
                     let mut added = false;
                     for (d, v) in [(g, &mut self.s.glass_dirs), (l, &mut self.s.lens_dirs)] {
-                        if !v.contains(&d) {
-                            v.push(d);
-                            added = true;
-                        }
+                        added |= super::folders::add_dir(v, &d);
                     }
                     if added {
                         self.refresh_catalog();

@@ -601,10 +601,8 @@ impl Core {
                 #[cfg(target_arch = "wasm32")]
                 if op == CatOp::Add {
                     let d = crate::web_store::USER_CATALOGS.to_string();
-                    if v["catalog"].as_str().is_some_and(|c| c.starts_with(&d))
-                        && !self.s.lens_dirs.contains(&d)
-                    {
-                        self.s.lens_dirs.push(d);
+                    if v["catalog"].as_str().is_some_and(|c| c.starts_with(&d)) {
+                        super::folders::add_dir(&mut self.s.lens_dirs, &d);
                     }
                 }
                 if op != CatOp::Items {
@@ -625,10 +623,7 @@ impl Core {
                 );
                 // 補足のカタログのフォルダをレンズのフォルダに足し、一覧を読み直す
                 if let Some(d) = crate::fill::fill_dir() {
-                    let d = d.display().to_string();
-                    if !self.s.lens_dirs.contains(&d) {
-                        self.s.lens_dirs.push(d);
-                    }
+                    super::folders::add_dir(&mut self.s.lens_dirs, &d.display().to_string());
                 }
                 self.refresh_catalog();
             }

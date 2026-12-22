@@ -30,6 +30,34 @@ fn on_worker(d: &str) -> bool {
     lensbench_core::vfs::exists(d)
 }
 
+/// フォルダのパスを決まった書き方に（区切りを OS のものにそろえ、末尾の区切りと途中の `.` を除く）。Windows では
+/// `C:\a/b` と `C:\a\b` のように同じフォルダの書き方がいくつもあり、一覧の控えは並びの文字で引くので、設定には
+/// この形で入れる
+fn tidy(d: &str) -> String {
+    Path::new(d)
+        .components()
+        .collect::<PathBuf>()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// フォルダの並びに d を足す（同じフォルダがあれば足さない）。足したか
+pub(crate) fn add_dir(dirs: &mut Vec<String>, d: &str) -> bool {
+    let d = tidy(d);
+    let new = !dirs.iter().any(|x| tidy(x) == d);
+    if new {
+        dirs.push(d);
+    }
+    new
+}
+
+/// 読んだ設定のフォルダの並びを決まった書き方にし、重なりを除く（順は前のものを残す）
+pub(super) fn tidy_dirs(dirs: &mut Vec<String>) {
+    for d in std::mem::take(dirs) {
+        add_dir(dirs, &d);
+    }
+}
+
 impl Settings {
     /// 系・カタログを読むとき計算の側（Worker）へ渡すレンズのカタログ（[`Self::lens_dirs`] のうち、あるものだけ）。
     /// 無いフォルダが 1 つあると系もカタログも読めなくなるので外す（無いフォルダはカタログのフォルダの窓に ⚠ で出る）。
@@ -83,5 +111,51 @@ impl Core {
         }
         self.folders.agf = list(&v["agf"]);
         self.folders.missing = list(&v["missing"]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 同じフォルダは、書き方が違っても 2 つ足さない
+    #[test]
+    fn same_folder_is_added_once() {
+        let mut v = Vec::new();
+        assert!(add_dir(&mut v, "/s/samples/tests/glass"));
+        assert!(!add_dir(&mut v, "/s/samples/tests/glass/"));
+        assert!(!add_dir(&mut v, "/s/samples/./tests//glass"));
+        assert!(add_dir(&mut v, "/s/samples/tests"));
+        assert_eq!(v.len(), 2);
+    }
+
+    /// ポータブルの設定に書いて戻しても、フォルダの並びの文字は変わらない（変わると一覧の控えが使えない）。
+    /// 見本のフォルダは `/` で足すので、Windows では区切りが混ざった形で来る
+    #[test]
+    fn folders_keep_their_spelling_across_restarts() {
+        let base = std::env::temp_dir().join("lb-folders");
+        let sample = base.join("samples").join("tests/glass");
+        let mut v = Vec::new();
+        add_dir(&mut v, &sample.display().to_string());
+        let first = v.clone();
+        for _ in 0..3 {
+            v = v
+                .iter()
+                .map(|d| crate::portable::to_stored(d, &base))
+                .map(|d| crate::portable::from_stored(&d, &base))
+                .collect();
+            tidy_dirs(&mut v);
+            assert!(!add_dir(&mut v, &sample.display().to_string()));
+            assert_eq!(v, first);
+        }
+    }
+
+    /// 重なって保存された設定は、読むときに 1 つにする
+    #[test]
+    fn repeated_folders_are_dropped_when_settings_are_read() {
+        let mut v: Vec<String> = ["/a", "/b", "/a/", "/b"].map(String::from).to_vec();
+        tidy_dirs(&mut v);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v, [tidy("/a"), tidy("/b")]);
     }
 }

@@ -63,9 +63,15 @@ fn extract_to(base: &Path) -> Result<(String, String), String> {
     ))
 }
 
-/// このパスが見本か（開く前に書き出す）
+/// このパスが同梱の見本か（開く前に書き出す）。利用者が書き出し先の `samples` に置いた自分のファイルは見本でない
+/// （見本のフォルダを設定に足すと、カタログの一覧を全部読み直すことになる）
 pub(crate) fn is_sample(f: &str) -> bool {
-    Path::new(f).starts_with(base())
+    is_sample_in(Path::new(f), &base())
+}
+
+fn is_sample_in(f: &Path, base: &Path) -> bool {
+    f.strip_prefix(base)
+        .is_ok_and(|r| FILES.iter().any(|(p, _)| Path::new(p) == r))
 }
 
 #[cfg(test)]
@@ -83,6 +89,9 @@ mod tests {
             "{l:?}"
         );
         assert!(l.iter().any(|f| f.ends_with("A0/system.zmx")), "{l:?}");
+        assert!(l.iter().all(|f| is_sample_in(Path::new(f), &d)));
+        assert!(!is_sample_in(&d.join("mine.json"), &d));
+        assert!(!is_sample_in(&d.join("examples/projects/mine.json"), &d));
         let (g, lens) = extract_to(&d).unwrap();
         assert!(Path::new(&g).join("SCHOTT.AGF").is_file());
         assert!(Path::new(&lens).is_dir());

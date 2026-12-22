@@ -40,8 +40,8 @@ impl App {
                 if r.changed {
                     // 置き場から来たユーザーカタログを一覧に出す
                     let d = crate::web_store::USER_CATALOGS.to_string();
-                    if lensbench_core::vfs::is_dir(&d) && !self.c.s.lens_dirs.contains(&d) {
-                        self.c.s.lens_dirs.push(d);
+                    if lensbench_core::vfs::is_dir(&d) {
+                        super::folders::add_dir(&mut self.c.s.lens_dirs, &d);
                     }
                     self.c.refresh_catalog();
                 }

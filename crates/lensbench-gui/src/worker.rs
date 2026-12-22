@@ -233,11 +233,12 @@ impl Tag {
     }
 
     /// 長い計算（ネイティブは別のスレッドで回し、[`Worker::busy_core`]・[`Worker::busy_short`] に数えない）。
-    /// 下書きの Worker の `cad_step`（配布元から大きい STEP を取る）も、図の下書きとカタログの一覧を待たせない
+    /// 下書きの Worker の `cad_step`（配布元から大きい STEP を取る）とカタログの一覧（控えが無いと数秒かかる）も、
+    /// 図の下書きとファイルを開くのを待たせない
     pub(crate) fn long(&self) -> bool {
         matches!(
             self,
-            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::CadStep
+            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::CadStep | Tag::Lenses
         )
     }
 
@@ -668,6 +669,8 @@ pub(crate) struct Worker {
     tx: Sender<Job>,
     /// 長い要求のスレッド（ネイティブの本体の Worker だけ。無ければ tx）
     tx_long: Option<Sender<Job>>,
+    /// カタログの一覧のスレッド（下書きの Worker。品の STEP の取得と互いに待たせない）
+    tx_list: Option<Sender<Job>>,
     rx: Receiver<Done>,
     /// 出して、まだ結果を受け取っていない要求の数
     pending: usize,
@@ -815,7 +818,7 @@ impl Worker {
         };
         // ネイティブは別のスレッドで順に回す（本体の Worker は長い要求のスレッドも）
         #[cfg(not(target_arch = "wasm32"))]
-        let tx_long = {
+        let (tx_long, tx_list) = {
             let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(repaint);
             let spawn = |name: &str, jobs: Receiver<Job>, runner: Runner| {
                 let (done, repaint) = (done.clone(), repaint.clone());
@@ -839,21 +842,24 @@ impl Worker {
                     .expect("cannot start the computation thread");
             };
             // 長い要求のスレッドは本体の Worker と、下書きの Worker（品の STEP の取得）に
-            let long = (cancels || !matches!(kind, Kind::Main)).then(|| {
+            let lane = |name: &str| {
                 let (tx, jobs) = channel::<Job>();
                 // 長い要求は解析の中断の印を使わない（止めるのは stop）
                 let r = Runner {
                     cancels: false,
                     ..runner.clone()
                 };
-                spawn("lensbench-worker-long", jobs, r);
+                spawn(name, jobs, r);
                 tx
-            });
+            };
+            let draft = !matches!(kind, Kind::Main);
+            let long = (cancels || draft).then(|| lane("lensbench-worker-long"));
+            let list = draft.then(|| lane("lensbench-worker-list"));
             spawn("lensbench-worker", jobs, runner);
-            long
+            (long, list)
         };
         #[cfg(target_arch = "wasm32")]
-        let tx_long = None;
+        let (tx_long, tx_list) = (None, None);
         // ブラウザ（wasm）: Web Worker の中で回す（同じ種類の Worker は文書で分け合う）
         #[cfg(target_arch = "wasm32")]
         let remote = remote::Remote::new(
@@ -866,6 +872,7 @@ impl Worker {
         Worker {
             tx,
             tx_long,
+            tx_list,
             rx,
             pending: 0,
             pending_core: 0,
@@ -914,8 +921,7 @@ impl Worker {
             self.pending_long += 1;
             return;
         }
-        let tx = self.tx_long.as_ref().filter(|_| long).unwrap_or(&self.tx);
-        if tx.send(job).is_ok() {
+        if self.lane(&job.tag).send(job).is_ok() {
             self.pending += 1;
             self.pending_core += core as usize;
             self.pending_long += long as usize;
@@ -926,16 +932,23 @@ impl Worker {
         }
     }
 
+    /// 要求を回すスレッドの順番待ち（Web 版は 1 本だけ）
+    fn lane(&self, tag: &Tag) -> &Sender<Job> {
+        match tag {
+            Tag::Lenses => self.tx_list.as_ref(),
+            t if t.long() => self.tx_long.as_ref(),
+            _ => None,
+        }
+        .unwrap_or(&self.tx)
+    }
+
     /// 待たせた長い要求を、系の変更が終わったら渡す（渡せなかった分は数えない）
     fn release_held(&mut self) {
         if self.pending_core > 0 || self.held.is_empty() {
             return;
         }
-        let Some(tx) = self.tx_long.as_ref() else {
-            return;
-        };
-        for job in self.held.drain(..) {
-            if tx.send(job).is_err() {
+        for job in std::mem::take(&mut self.held) {
+            if self.lane(&job.tag).send(job).is_err() {
                 self.pending -= 1;
                 self.pending_long -= 1;
             }
