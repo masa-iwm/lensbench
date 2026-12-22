@@ -1387,7 +1387,7 @@ impl Tracer<'_> {
         let mut tot = self.acc();
         let blocks: Vec<usize> = (0..starts.len()).step_by(BLOCK).collect();
         // 進み具合は組ごと（[`lensbench_core::par::step`]）
-        lensbench_core::par::with_steps("", blocks.len(), || {
+        lensbench_core::par::with_steps("nsc", blocks.len(), || {
             self.run_blocks(starts, &blocks, &mut tot)
         })?;
         self.finish_run(tot, starts)

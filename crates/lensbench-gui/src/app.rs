@@ -32,6 +32,7 @@ mod panels;
 mod record;
 mod report_ui;
 mod result;
+mod run_ana;
 mod run_ops;
 mod run_ui;
 #[cfg(test)]
@@ -491,6 +492,9 @@ impl Core {
                 v.insert("thermal".into(), p);
             }
         }
+        if let Some(p) = self.d.p.ana.saved() {
+            v.insert("analyses".into(), p);
+        }
         if let Some(l) = &self.d.p.report {
             v.insert("report".into(), l.to_value());
         }
@@ -517,6 +521,9 @@ impl Core {
         }
         if let Some(p) = v.get("thermal") {
             let _ = self.d.p.thermal.set_params(p);
+        }
+        if let Some(p) = v.get("analyses") {
+            self.d.p.ana.restore(p);
         }
         if let Some(p) = v.get("report") {
             match report_ui::parse(p) {
@@ -1403,12 +1410,13 @@ fn version() -> String {
     }
 }
 
-/// 足せるパネル
+/// 足せるパネル（実行のパネルで回す解析は、解析としては並べない。カードは実行の結果から足す）
 fn add_kinds() -> Vec<Kind> {
     let mut v: Vec<Kind> = layout::TOOLS.iter().map(|t| t.kind.clone()).collect();
     v.extend(
         layout::analyses()
             .iter()
+            .filter(|a| RunKind::of_analysis(a.0).is_none())
             .map(|a| Kind::Analysis(AnaCfg::new(a.0))),
     );
     v

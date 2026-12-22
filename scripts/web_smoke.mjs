@@ -303,6 +303,55 @@ if (!process.env.NO_POPUP) {
     console.log(`最適化（窓）: 結果 ${ow.opt.run?.result}、誤り ${ow.opt.run?.error}`);
   }
 }
+// 実行のパネルの解析の停止と進み（スレッドありの版だけ）。計算の Web Worker は要求を 1 つずつ回すので、実行はボードのカードの
+// 解析の後ろで待つことがある。待っている間は、カードの進みを実行の進みとして出さず、止めると実行だけを始めずに終わらせる
+if (iso[1] === "worker.js?mt") {
+  const send = async o => {
+    const ok = await page.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+    if (!ok) errors.push(`非順次の実行: 操作を入れられない（${JSON.stringify(o)}）`);
+  };
+  // 画面は入力が無いと描き直さないので、マウスを動かしながら cond を待つ（計算の途中の様子を見るので settle は使わない）
+  const until = async (what, cond, timeout = 120000) => {
+    const t = Date.now();
+    let s;
+    for (let i = 0; Date.now() - t < timeout; i++) {
+      await page.mouse.move(300 + (i % 10), 400);
+      s = await state();
+      if (cond(s)) return s;
+      await page.waitForTimeout(50);
+    }
+    errors.push(`${what}: ${timeout / 1000} 秒で来ない（${JSON.stringify(s.nsc)}）`);
+    return s;
+  };
+  const grid = g => send({ op: "tool", set: { nsc: { cmd: "nsc", args: { grid: String(g) } } } });
+  await settle("非順次の実行の前", s => s.system);
+  await grid(1001);
+  await send({ op: "run", act: { start: "nsc" } });
+  await until("非順次の実行の進み", s => s.nsc.progress?.[0] > 0);
+  await send({ op: "run", act: { stop: "nsc" } });
+  const a = await until("非順次の実行が止まる", s => s.nsc.state !== "running");
+  if (a.nsc.state !== "stopped") errors.push(`非順次の実行が止まらずに終わった（${JSON.stringify(a.nsc)}）`);
+  // 重い設定のカードを足し、それが回っている間に軽い実行を頼む
+  const cards = new Set(a.analyses.map(x => x.panel));
+  await send({ op: "run", act: { board: a.nsc.id } });
+  const card = s => s.analyses.find(x => !cards.has(x.panel));
+  await until("カードの解析が回る", s => card(s)?.inflight);
+  await grid(5);
+  await send({ op: "run", act: { start: "nsc" } });
+  await until("実行がカードの後ろで待つ", s => s.nsc.state === "running" && card(s)?.inflight);
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.move(320 + i, 400);
+    const s = await state();
+    if (card(s)?.inflight && s.nsc.progress) errors.push(`カードの進みが実行の進みに出た（${JSON.stringify(s.nsc)}）`);
+    await page.waitForTimeout(50);
+  }
+  await send({ op: "run", act: { stop: "nsc" } });
+  const w = await until("待っている実行が止まる", s => s.nsc.state !== "running", 5000);
+  if (w.nsc.state !== "stopped" || !card(w)?.inflight) errors.push(`待っている実行だけが止まらない（${JSON.stringify([w.nsc, card(w)])}）`);
+  const b = await settle("カードと実行が終わる", s => s.nsc.state !== "running" && !card(s)?.inflight, 300000);
+  if (!card(b)?.ok) errors.push(`実行を止める操作でカードの解析が止まった（${JSON.stringify(card(b))}）`);
+  if (b.nsc.state !== "stopped") errors.push(`止めた実行が回った（${JSON.stringify(b.nsc)}）`);
+}
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);
 if (storeAt) console.log(`置き場のファイル: ${[...store.keys()].join(", ") || "なし"}`);
 await page.screenshot({ path: shot });

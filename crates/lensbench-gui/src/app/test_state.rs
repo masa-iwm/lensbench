@@ -68,6 +68,12 @@ impl App {
                 "iters": c.d.p.opt.val("iters"),
                 "run": run_state(&c.d.p.runs, RunKind::Optimize),
             },
+            // 実行のパネルの解析: 状態と、今の進み（[終えた数, 全体の数]。順番を待っている間は null）
+            "nsc": {
+                "id": c.d.p.runs.shown(RunKind::Nsc).map(|r| r.id),
+                "state": c.d.p.runs.shown(RunKind::Nsc).map(|r| r.state.clone()),
+                "progress": c.tool_progress(RunKind::Nsc),
+            },
         })
     }
 

@@ -1,4 +1,4 @@
-//! 実行のパネル（最適化・差し替え探索・ズーム軌跡・公差・熱の構成で共通の枠）の操作: 回す・反映・元に戻す・履歴・比べる
+//! 実行のパネル（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・解析で共通の枠）の操作: 回す・反映・元に戻す・履歴・比べる
 
 use super::*;
 use crate::run_data::Run;
@@ -281,4 +281,167 @@ fn flow_run_thermal_and_export() {
     d.press("Export to .zmx…");
     assert!(out.exists(), "[run thermal] not exported after a new run");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+impl Drive {
+    /// 種類 k で見ている実行の、解析の結果
+    fn run_json(&self, k: RunKind) -> serde_json::Value {
+        assert_eq!(self.run(k).error(), None, "[{}]", self.flow);
+        match &self.run(k).result.result {
+            Some(crate::run_data::RunResult::Analysis(v)) => (**v).clone(),
+            r => panic!("[{}] no analysis result: {r:?}", self.flow),
+        }
+    }
+
+    /// レイアウト図に重ねた非順次の枝の数
+    fn branches(&self) -> usize {
+        crate::nsc_view::stray(&self.h.ctx).map_or(0, |s| s.lines.len())
+    }
+}
+
+/// 非順次の追跡: 実行のパネルで回す → 照度と経路の表、枝がレイアウト図に重なる → 設定を変えても回すまで結果は前のまま →
+/// 回し直して比べる → 重ねるのをやめると枝が消える → 系を変えると枝は出さずに理由を出し、元に戻すとまた重なる →
+/// 同じ設定のカードをボードに足す
+#[test]
+fn flow_run_nsc_and_branches() {
+    let mut d = Drive::new("run nsc", open(P6));
+    let k = RunKind::Nsc;
+    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    d.press(RUN);
+    let a = d.run_json(k);
+    assert!(a["detectors"][0]["power_w"].as_f64().unwrap() > 0.0);
+    assert_eq!(d.run(k).summary.metrics[0].0, "Detected power");
+    d.expect("Result #1", "no result");
+    assert!(d.branches() > 0, "[run nsc] no branches on the layout");
+    d.type_into("Pupil ray grid", 0, "9");
+    assert_eq!(d.app().c.d.p.runs.list().len(), 1, "a field started a run");
+    d.press(RUN);
+    let b = d.run_json(k);
+    assert_ne!(a["source_rays"], b["source_rays"]);
+    d.press("Compare");
+    assert!(d.says("grid"), "the changed setting is not listed");
+    d.press("Show on the layout");
+    assert_eq!(d.branches(), 0);
+    d.press("Show on the layout");
+    let n = d.branches();
+    assert!(n > 0);
+    // 系を変えた後の古い枝は重ねない
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    let mut t1 = t0.clone();
+    t1.aperture.value *= 0.9;
+    let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    assert_eq!(d.branches(), 0, "[run nsc] old branches on the new system");
+    assert!(d.says(
+        "The system changed after this run, so its branches are not drawn on the layout (run again)"
+    ));
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert_eq!(d.branches(), n, "[run nsc] the branches don't come back");
+    d.press("Add to the board");
+    let card = d.expect_result("nsc");
+    assert_eq!(card["grid"], json!(9), "{card}");
+}
+
+/// 迷光の PST とゴースト: 札で替えて回す。設定は種類ごとに別で、プロジェクトの `design.analyses` に入って戻る
+#[test]
+fn flow_run_pst_and_ghosts() {
+    let mut d = Drive::new("run pst", open(P6));
+    d.menu(&["Panels", "Run: Stray light PST"]);
+    d.type_into("Source angles", 0, "0, 7");
+    d.press(RUN);
+    let v = d.run_json(RunKind::Pst);
+    assert_eq!(v["angles"].as_array().unwrap().len(), 2);
+    assert!(d
+        .run(RunKind::Pst)
+        .summary
+        .values
+        .iter()
+        .any(|x| x.0 == "PST at 7.0°"));
+    d.press_role("Ghosts", egui::accesskit::Role::Button);
+    d.press(RUN);
+    let v = d.run_json(RunKind::Ghost);
+    let n = v["ghosts"].as_array().unwrap().len();
+    assert!(n > 0);
+    let m = &d.run(RunKind::Ghost).summary.metrics;
+    assert!(m.iter().any(|m| m.0 == "Ghosts" && m.1 == n as f64));
+    d.expect("Result #2", "no table");
+    let saved = d.app().c.panels_value();
+    assert_eq!(saved["analyses"], json!({"pst": {"angles": [0, 7]}}));
+    let c = &mut d.h.state_mut().c;
+    c.d.p.ana = Default::default();
+    c.set_panels(&saved);
+    assert_eq!(c.panels_value()["analyses"], saved["analyses"]);
+}
+
+/// 長い非順次の追跡を途中で止める: 誤りにならず、結果なしの「停止」で履歴に残る。止めた後もまた回せる
+#[test]
+fn flow_run_nsc_stops() {
+    let mut d = Drive::quiet("run nsc stop", open(P6));
+    let k = RunKind::Nsc;
+    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    let set = |d: &mut Drive, grid: &str| {
+        let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(k).unwrap();
+        cfg.args.insert("grid".into(), grid.into());
+    };
+    set(&mut d, "1001");
+    d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Start(k)));
+    // 進みが出てから止める
+    let t0 = Instant::now();
+    loop {
+        d.h.run_steps(1);
+        assert!(d.app().c.d.p.runs.running(k).is_some(), "ended too soon");
+        if d.app().c.run_progress(k).is_some_and(|p| p.done > 0) {
+            break;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(60), "no progress");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Stop(k)));
+    d.settle();
+    let r = d.run(k);
+    assert_eq!(r.state, lensbench_docedit::runs::RunState::Stopped);
+    assert!(r.result.result.is_none());
+    assert!(d.says("Stopped before the end, so there is no result"));
+    set(&mut d, "5");
+    d.press(RUN);
+    d.run_json(k);
+}
+
+/// 迷光の PST を回している間に待たせた非順次の追跡を止めると、非順次だけが始まらずに終わり、PST は最後まで回る
+#[test]
+fn flow_run_stop_a_waiting_run() {
+    let mut d = Drive::quiet("run stop waiting", open(P6));
+    let (pst, nsc) = (RunKind::Pst, RunKind::Nsc);
+    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    for (k, grid) in [(pst, "101"), (nsc, "1001")] {
+        let c = &mut d.h.state_mut().c;
+        let cfg = c.d.p.ana.cfg_mut(k).unwrap();
+        cfg.args.insert("grid".into(), grid.into());
+        c.msgs.push(Msg::Run(RunAct::Start(k)));
+        d.h.run_steps(2);
+    }
+    let running = |d: &Drive, k| d.app().c.d.p.runs.running(k).is_some();
+    let t0 = Instant::now();
+    while d.app().c.run_progress(pst).is_none() {
+        assert!(running(&d, pst), "ended too soon");
+        assert!(t0.elapsed() < Duration::from_secs(60), "no progress");
+        d.h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(running(&d, nsc));
+    let stop = Msg::Run(RunAct::Stop(nsc));
+    d.h.state_mut().c.msgs.push(stop);
+    d.h.run_steps(2);
+    // 待っていた方はすぐ終わり、回っている方はそのまま
+    assert!(running(&d, pst));
+    let r = d.run(nsc);
+    assert_eq!(r.state, lensbench_docedit::runs::RunState::Stopped);
+    assert!(r.result.result.is_none());
+    d.settle();
+    let r = d.run(pst);
+    assert_eq!(r.state, lensbench_docedit::runs::RunState::Done);
+    assert!(r.result.result.is_some());
+    assert_eq!(d.app().c.d.p.runs.list().len(), 2);
 }

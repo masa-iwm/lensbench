@@ -45,6 +45,8 @@ pub(super) struct DocPanels {
     /// ズームの設定
     pub(super) zoom: crate::zoom_panel::ZoomPanel,
     pub(super) thermal: crate::thermal_panel::ThermalPanel,
+    /// 実行のパネルで回す解析の設定
+    pub(super) ana: super::run_ana::RunAna,
     /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の状態と履歴
     pub(super) runs: crate::run_data::Runs,
     /// 反映の印を文書に合わせたときの文書の版
@@ -83,6 +85,7 @@ impl Default for DocPanels {
             tol: Default::default(),
             zoom: Default::default(),
             thermal: Default::default(),
+            ana: Default::default(),
             runs: Default::default(),
             runs_rev: 0,
             sys_tables: Default::default(),

@@ -260,6 +260,30 @@ fn thermal_summary_takes_the_largest_focus_shift() {
     assert_eq!(s.metrics.len(), 1);
 }
 
+/// 解析の種類: 名前から引け、要点は検出したパワー・PST の最大・一番強いゴースト（計算できない値は飛ばす）
+#[test]
+fn analysis_kinds_and_their_summaries() {
+    assert_eq!(RunKind::of_analysis("pst"), Some(RunKind::Pst));
+    assert_eq!(RunKind::of_analysis("zoom"), None);
+    let of = |k, r: Value| Summary::of(k, &r, (1.0, ""));
+    let s = of(
+        RunKind::Nsc,
+        json!({"budget": {"detected_w": 0.8, "absorbed_w": 0.1, "escaped_w": 0.1}, "path_count": 4,
+            "detectors": [{"label": "image", "power_w": 0.8}]}),
+    );
+    assert_eq!(s.metrics[0], ("Detected power".into(), 0.8, "W".into()));
+    assert_eq!(s.values, [("Power on image".to_string(), json!(0.8))]);
+    let s = of(
+        RunKind::Pst,
+        json!({"angles": [{"angle_deg": 0.0, "pst": 1e-3}, {"angle_deg": 5.0, "pst": 2e-3}]}),
+    );
+    assert_eq!((s.metrics[0].1, s.metrics[1].1), (2e-3, 2.0));
+    let g = json!({"ghosts": [{"intensity": 1e-4}, {"intensity": null}, {"intensity": 3e-4}]});
+    let s = of(RunKind::Ghost, g);
+    assert_eq!((s.metrics[0].1, s.metrics[1].1), (3e-4, 3.0));
+    assert!(s.values.is_empty());
+}
+
 #[test]
 fn comparison_lines_up_metrics_values_and_changed_settings() {
     let mut r = R::default();

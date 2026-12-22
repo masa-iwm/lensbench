@@ -309,8 +309,19 @@ impl App {
         }
     }
 
-    /// レイアウト図に重ねる非順次の枝: 「レイアウト図に重ねる」を入れた最初の nsc の解析のパネルの、今の系の結果から
+    /// レイアウト図に重ねる非順次の枝: 見ている非順次の実行の結果から。無ければ、「レイアウト図に重ねる」を入れた最初の
+    /// nsc のカードの、今の系の結果から
     fn sync_stray(&mut self, ctx: &egui::Context) {
+        if let Some((gen, fig)) = self.c.stray_run() {
+            // カードの番号と重ならない番号で
+            crate::nsc_view::set_stray(ctx, Some((u64::MAX, gen, fig)), |_| {
+                match &self.c.d.p.runs.shown(RunKind::Nsc)?.result.result {
+                    Some(crate::run_data::RunResult::Analysis(v)) => Some(&**v),
+                    _ => None,
+                }
+            });
+            return;
+        }
         let found = self
             .c
             .d

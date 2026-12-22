@@ -48,6 +48,7 @@ fn every_tag_method_is_answered() {
         Tag::Tolerance,
         Tag::Zoom,
         Tag::Thermal,
+        Tag::RunAnalysis(RunKind::Nsc),
         Tag::Folders,
         Tag::CadStep,
         Tag::CatalogStep,
@@ -75,4 +76,13 @@ fn every_tag_method_is_answered() {
 #[test]
 fn fit_check_does_not_hold_the_core_queue() {
     assert!(Tag::FitCheck.quiet() && Tag::FitCheck.skippable());
+}
+
+/// 実行の種類と計算の印は 1 対 1 で、カードの解析は実行のパネルの計算と取り違えない（Web 版の停止と進みはこの印で見分ける）
+#[test]
+fn a_run_is_told_from_the_analysis_of_a_card() {
+    for k in RunKind::ALL {
+        assert_eq!(Tag::of_run(k).run_kind(), Some(k));
+    }
+    assert_eq!(Tag::Analyze(1).run_kind(), None);
 }

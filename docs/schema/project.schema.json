@@ -2013,6 +2013,9 @@
       "additionalProperties": false,
       "description": "設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの\nパネル、系のまとめの並び）と同じで、使うときに読む",
       "properties": {
+        "analyses": {
+          "description": "実行のパネルで回す解析の設定（解析の名前 `nsc`・`pst`・`ghost` → `--params-file` と同じ形の引数）"
+        },
         "optimize": {
           "description": "最適化の変数と評価関数（[最適化](optimize.md) の設定）"
         },

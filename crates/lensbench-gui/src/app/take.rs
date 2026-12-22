@@ -109,7 +109,13 @@ impl Core {
             method_label(method),
             super::status::plain_error(e)
         );
-        if let Some(k) = super::run_ops::kind_of(&d.tag) {
+        if let Some(k) = d.tag.run_kind() {
+            // 解析の種類は、止めると結果なしの「中断」の誤りで返る
+            if k.is_analysis() && e.is("cancelled") {
+                self.run_stopped(k, d.ms / 1000.0);
+                self.info(trf("{}: stopped", &[&tr(k.label())]));
+                return;
+            }
             self.run_done(k, d.ms / 1000.0, Err(e.to_string()));
         }
         match &d.tag {
@@ -204,8 +210,13 @@ impl Core {
         match d.tag {
             // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
             Tag::Compare(..) => return None,
-            Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom | Tag::Thermal => {
-                let k = super::run_ops::kind_of(&d.tag)?;
+            Tag::Optimize
+            | Tag::Swap
+            | Tag::Tolerance
+            | Tag::Zoom
+            | Tag::Thermal
+            | Tag::RunAnalysis(_) => {
+                let k = d.tag.run_kind()?;
                 return Some(self.job_done(k, (v, typed), ms, text));
             }
             Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill => {
@@ -656,6 +667,9 @@ impl Core {
             RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
             RunKind::Zoom => trf("Zoom track done ({} ms)", &[&t]),
             RunKind::Thermal => trf("Thermal configurations made ({} ms)", &[&t]),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+                trf("{} done ({} ms)", &[&tr(k.label()), &t])
+            }
         }
     }
 

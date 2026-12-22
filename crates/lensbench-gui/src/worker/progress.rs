@@ -12,14 +12,25 @@ pub(crate) fn run(w: &super::Worker, k: RunKind) -> Value {
         RunKind::Optimize => serde_json::to_value(w.engine().optimize_progress()).ok(),
         RunKind::Tolerance => serde_json::to_value(w.engine().tolerance_progress()).ok(),
         RunKind::Swap => serde_json::to_value(w.engine().swap_progress()).ok(),
-        RunKind::Zoom | RunKind::Thermal => None,
+        RunKind::Zoom | RunKind::Thermal | RunKind::Ghost => None,
+        RunKind::Nsc | RunKind::Pst => of_run(k, analysis_here(), Some(w.long_id())),
     };
     #[cfg(target_arch = "wasm32")]
-    let v = k
-        .stoppable()
-        .then(|| super::remote::progress(w, k.name()))
-        .flatten();
+    // カードの解析が先に回っている間は、その進みを実行のものと取り違えない
+    let v = if !super::remote::running(w, k) {
+        None
+    } else if k.is_analysis() {
+        of_run(k, analysis(w), None)
+    } else {
+        super::remote::progress(w, k.name())
+    };
     v.unwrap_or_default()
+}
+
+/// 回している解析のうち、実行のパネルの解析 k の [終えた数, 全体の数]（段の名前は解析の名前）
+fn of_run(k: RunKind, all: Vec<Analysis>, id: Option<u64>) -> Option<Value> {
+    let a = all.iter().find(|a| a.id == id && a.stage == k.name())?;
+    Some(serde_json::json!([a.done, a.total]))
 }
 
 /// 回している解析の進み具合（解析が知らせる段: 視野 × 波長など。[`lensbench_core::par::with_steps`]）
@@ -106,18 +117,18 @@ pub(crate) fn analysis(w: &super::Worker) -> Vec<Analysis> {
         .unwrap_or_default()
 }
 
-/// 最適化（"optimize"）・公差（"tolerance"）・差し替え探索（"swap"）を止める（そこまでの結果を返す）
-#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-pub(crate) fn stop(w: &super::Worker, what: &str) {
+/// 回している実行 k に途中でやめるよう頼む（[`super::Worker::stop_run`] から）。最適化・公差・差し替え探索はそこまでの
+/// 結果を返し、解析（非順次・PST）は中断の印（ネイティブは [`super::run_queue`] が立てる）で結果なしに終わる
+pub(super) fn stop(w: &super::Worker, k: RunKind) {
     #[cfg(not(target_arch = "wasm32"))]
-    match what {
-        "optimize" => w.engine().optimize_cancel(),
-        "tolerance" => w.engine().tolerance_cancel(),
-        "swap" => w.engine().swap_cancel(),
+    match k {
+        RunKind::Optimize => w.engine().optimize_cancel(),
+        RunKind::Tolerance => w.engine().tolerance_cancel(),
+        RunKind::Swap => w.engine().swap_cancel(),
         _ => {}
     }
     #[cfg(target_arch = "wasm32")]
-    super::remote::stop(w, what);
+    super::remote::stop(w, k);
 }
 
 #[cfg(test)]

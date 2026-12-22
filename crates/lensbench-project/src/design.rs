@@ -26,6 +26,9 @@ pub struct Design {
     /// 熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal: Option<Value>,
+    /// 実行のパネルで回す解析の設定（解析の名前 `nsc`・`pst`・`ghost` → `--params-file` と同じ形の引数）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analyses: Option<Value>,
     /// 系のまとめ（レポート・Excel のブック）の並び（[`crate::report_layout::ReportLayout`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<Value>,

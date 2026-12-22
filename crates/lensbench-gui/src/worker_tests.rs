@@ -29,6 +29,14 @@ fn fake(
         std::thread::sleep(Duration::from_millis(100));
         LOADED.store(true, Ordering::SeqCst);
     }
+    // 自分が中断を頼まれたかを返す長い計算
+    if m == "hold" {
+        std::thread::sleep(Duration::from_millis(200));
+        return Ok((
+            Value::from(lensbench_core::par::cancelled()).into(),
+            Vec::new(),
+        ));
+    }
     if m == "slow" {
         std::thread::sleep(Duration::from_millis(300));
     }
@@ -68,6 +76,82 @@ fn refresh_calls_come_back_to_their_tags() {
         assert_eq!(Tag::of_refresh(c.method()).method(), Some(c.method()));
     }
     assert_eq!(Tag::UserCatalog(CatOp::Edit).method(), Some("catalog_edit"));
+}
+
+/// 解析を回している間に始めた長い計算は、系を変えて解析をやめても止まらない（スレッドごとに中断の印を持つ）。
+/// 実行のパネルの解析は、頼んだときだけ止まる
+#[test]
+fn a_long_run_does_not_take_the_token_of_an_analysis() {
+    let mut w = Worker::with_call(
+        (Default::default(), 0),
+        Some(1),
+        || {},
+        true,
+        Kind::Test(fake),
+    );
+    let hold = || Call::json("hold", Value::Null);
+    let set = || Call::json("set", Value::Null);
+    // 中断の印を持つ解析が回っている間に
+    let got = |w: &mut Worker, long: Tag, change: bool| {
+        w.send(Tag::Analyze(1), hold());
+        std::thread::sleep(Duration::from_millis(50));
+        w.send(long.clone(), hold());
+        std::thread::sleep(Duration::from_millis(50));
+        if change {
+            w.send(Tag::Set, set());
+        } else {
+            assert_eq!(w.stop_run(long.run_kind().unwrap()), run_queue::Stop::Asked);
+        }
+        let v = wait_all(w, if change { 3 } else { 2 });
+        let d = v.iter().find(|d| d.tag == long).unwrap();
+        d.replies[0].result.clone().unwrap().0
+    };
+    assert_eq!(got(&mut w, Tag::Optimize, true), Value::from(false));
+    let nsc = Tag::RunAnalysis(RunKind::Nsc);
+    assert_eq!(got(&mut w, nsc.clone(), true), Value::from(false));
+    assert_eq!(got(&mut w, nsc, false), Value::from(true));
+    assert_eq!(got(&mut w, Tag::Optimize, false), Value::from(false));
+}
+
+/// 「停止」は押した種類の実行だけに効く: 待っている実行を止めても回っている実行は止まらず、止めた実行は回らない。
+/// 止めた後にもう一度始めた分は回る
+#[test]
+fn stopping_a_waiting_run_leaves_the_running_one_alone() {
+    use run_queue::Stop;
+    let mut w = Worker::with_call(
+        (Default::default(), 0),
+        Some(1),
+        || {},
+        true,
+        Kind::Test(fake),
+    );
+    let hold = || Call::json("hold", Value::Null);
+    let (pst, nsc) = (RunKind::Pst, RunKind::Nsc);
+    w.send(Tag::RunAnalysis(pst), hold());
+    std::thread::sleep(Duration::from_millis(50));
+    w.send(Tag::RunAnalysis(nsc), hold());
+    assert_eq!(w.stop_run(RunKind::Optimize), Stop::Idle);
+    assert_eq!(w.stop_run(nsc), Stop::Withdrawn);
+    assert_eq!(w.stop_run(nsc), Stop::Idle);
+    w.send(Tag::RunAnalysis(nsc), hold());
+    let d = wait_all(&mut w, 3);
+    let got: Vec<_> = (d.iter())
+        .map(|d| {
+            let v = d.replies.first().map(|r| r.result.clone().unwrap().0);
+            (d.tag.run_kind().unwrap(), d.skipped, v)
+        })
+        .collect();
+    let ran = Some(Value::from(false));
+    assert_eq!(
+        got,
+        [
+            (pst, false, ran.clone()),
+            (nsc, true, None),
+            (nsc, false, ran)
+        ]
+    );
+    assert!(!w.busy());
+    assert_eq!(w.stop_run(pst), Stop::Idle);
 }
 
 #[test]

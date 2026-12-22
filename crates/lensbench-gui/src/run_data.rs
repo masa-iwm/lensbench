@@ -1,6 +1,7 @@
-//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト）の、画面が持つ分: 結果の型と、パネルの操作。実行の状態と履歴は
 //! 画面に依らない [`lensbench_docedit::runs`]
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use lensbench_design::swap::SwapReply;
@@ -25,6 +26,8 @@ pub(crate) enum RunResult {
     Zoom(Arc<ZoomView>),
     Tolerance(Arc<ToleranceReport>),
     Thermal(Arc<ThermalView>),
+    /// 解析の登録簿の解析（結果の JSON のまま）
+    Analysis(Arc<Value>),
 }
 
 impl RunResult {
@@ -36,6 +39,9 @@ impl RunResult {
             RunKind::Zoom => RunResult::Zoom(Arc::new(views::read(v)?)),
             RunKind::Tolerance => RunResult::Tolerance(Arc::new(views::read(v)?)),
             RunKind::Thermal => RunResult::Thermal(Arc::new(views::read(v)?)),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+                RunResult::Analysis(Arc::new(v.clone()))
+            }
         })
     }
 
@@ -46,6 +52,7 @@ impl RunResult {
             RunResult::Zoom(r) => serde_json::to_value(&**r),
             RunResult::Tolerance(r) => serde_json::to_value(&**r),
             RunResult::Thermal(r) => serde_json::to_value(&**r),
+            RunResult::Analysis(r) => return (**r).clone(),
         }
         .unwrap_or_default()
     }
@@ -56,7 +63,7 @@ impl RunResult {
             RunResult::Optimize(r) => r.stop == "cancelled",
             RunResult::Swap(r) => r.cancelled == Some(true),
             RunResult::Tolerance(r) => r.cancelled,
-            RunResult::Zoom(_) | RunResult::Thermal(_) => false,
+            RunResult::Zoom(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => false,
         }
     }
 }
@@ -65,6 +72,10 @@ impl RunResult {
 #[derive(Clone, Debug)]
 pub(crate) struct RunData {
     pub result: Option<RunResult>,
+    /// 結果の世代（入れるたびに変わり、ほかの文書の実行とも重ならない。図を作り直す目安）
+    pub gen: u64,
+    /// 解析の結果の JSON の葉の数（ほかの種類は 0）
+    pub leaves: usize,
     /// 評価関数の値の倍率と単位（最適化。ほかは単位なし）
     pub unit: (f64, &'static str),
     /// 始めたときのパネルの設定（「この設定を使う」で戻す）
@@ -77,6 +88,8 @@ impl Default for RunData {
     fn default() -> Self {
         RunData {
             result: None,
+            gen: 0,
+            leaves: 0,
             unit: (1.0, ""),
             settings: Value::Null,
             started: web_time::Instant::now(),
@@ -96,8 +109,23 @@ fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
 impl RunData {
     /// 結果 r を入れる
     pub(crate) fn put(&mut self, kind: RunKind, params: &Value, r: RunResult) {
+        static GEN: AtomicU64 = AtomicU64::new(1);
         self.unit = unit_of(kind, params);
+        self.gen = GEN.fetch_add(1, Ordering::Relaxed);
+        self.leaves = match &r {
+            RunResult::Analysis(v) => leaves(v),
+            _ => 0,
+        };
         self.result = Some(r);
+    }
+}
+
+/// JSON の葉の数
+fn leaves(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => a.iter().map(leaves).sum(),
+        Value::Object(m) => m.values().map(leaves).sum(),
+        _ => 1,
     }
 }
 
@@ -149,6 +177,8 @@ pub(crate) enum RunAct {
     SaveCsv(u64),
     /// 結果の系を .zmx に書き出す（熱の構成）
     Export(u64),
+    /// 同じ設定の解析のカードをボードに足す（非順次・迷光・ゴースト）
+    Board(u64),
 }
 
 impl RunAct {

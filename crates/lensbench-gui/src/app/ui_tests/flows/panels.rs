@@ -1,4 +1,4 @@
-//! パネルの操作: 解析の設定・非順次の追跡・迷光の PST・系の設定・最適化・公差・ズーム
+//! パネルの操作: 解析の設定・系の設定・最適化・公差・ズーム
 
 use super::*;
 
@@ -15,34 +15,6 @@ fn flow_analysis_settings() {
     assert_ne!(before, after, "[analysis settings] not recomputed");
     assert!(after.to_string().contains("\"rings\":2"), "{after}");
     d.expect("Rings", "the settings closed after a change");
-}
-
-/// 非順次の追跡: 足す → 計算される → 設定で光線の格子を変える → 計算し直す
-#[test]
-fn flow_nsc() {
-    let mut d = Drive::new("nsc", open(P6));
-    d.add_analysis("Non-sequential trace");
-    let before = d.expect_result("nsc");
-    d.press_near("⚙ Settings", "Non-sequential trace");
-    d.type_into("Pupil ray grid", 0, "9");
-    let after = d.expect_result("nsc");
-    assert_ne!(before, after, "[nsc] not recomputed");
-    assert!(after.to_string().contains('9'), "{after}");
-    d.expect("Pupil ray grid", "the settings closed after a change");
-}
-
-/// 迷光の PST: 足す → 計算される → 設定で光源の角度を変える → 計算し直す
-#[test]
-fn flow_pst() {
-    let mut d = Drive::new("pst", open(P6));
-    d.add_analysis("Stray light PST");
-    let before = d.expect_result("pst");
-    d.press_near("⚙ Settings", "Stray light PST");
-    d.type_into("Source angles", 0, "0, 7");
-    let after = d.expect_result("pst");
-    assert_ne!(before, after, "[pst] not recomputed");
-    assert!(after.to_string().contains('7'), "{after}");
-    d.expect("Source angles", "the settings closed after a change");
 }
 
 /// 膜の特性: 足す → 計算される → 量を「Retardance」に切り替える → 設定で最大の入射角を変える → 計算し直す

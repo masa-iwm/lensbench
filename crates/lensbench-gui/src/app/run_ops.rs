@@ -1,4 +1,4 @@
-//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の操作を当てる: 回す・止める・結果を受ける・文書に反映する・戻す・
+//! 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・解析）の操作を当てる: 回す・止める・結果を受ける・文書に反映する・戻す・
 //! 履歴。状態と履歴の持ち方は画面に依らない [`lensbench_docedit::runs`]、描くのは [`super::run_ui`]
 
 use super::*;
@@ -7,22 +7,6 @@ use crate::run_data::{finished, RunAct, RunResult};
 use crate::swap_panel as sp;
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_project::doc_ops;
-
-/// 計算を頼む印
-fn tag_of(k: RunKind) -> Tag {
-    match k {
-        RunKind::Optimize => Tag::Optimize,
-        RunKind::Swap => Tag::Swap,
-        RunKind::Zoom => Tag::Zoom,
-        RunKind::Tolerance => Tag::Tolerance,
-        RunKind::Thermal => Tag::Thermal,
-    }
-}
-
-/// 計算の印の実行の種類
-pub(super) fn kind_of(t: &Tag) -> Option<RunKind> {
-    RunKind::ALL.into_iter().find(|k| tag_of(*k) == *t)
-}
 
 /// 設定のファイルを選ぶ窓の名前
 fn load_id(k: RunKind) -> String {
@@ -37,6 +21,9 @@ fn settings_label(k: RunKind) -> &'static str {
         RunKind::Zoom => tr("Zoom track settings"),
         RunKind::Tolerance => tr("Tolerance settings"),
         RunKind::Thermal => tr("Thermal configuration settings"),
+        RunKind::Nsc => tr("Non-sequential trace settings"),
+        RunKind::Pst => tr("Stray light PST settings"),
+        RunKind::Ghost => tr("Ghost settings"),
     }
 }
 
@@ -113,6 +100,7 @@ impl Core {
             RunKind::Tolerance => p.tol.spec(),
             RunKind::Zoom => p.zoom.params(&self.zoom_cands()),
             RunKind::Thermal => p.thermal.params(),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_params(k),
         }
     }
 
@@ -152,7 +140,11 @@ impl Core {
             }
             RunAct::Stop(k) => {
                 if k.stoppable() {
-                    crate::worker::progress::stop(&self.d.worker, k.name());
+                    // まだ始まっていない実行は、回さずに終わらせる（結果は来ない）
+                    if self.d.worker.stop_run(k) == crate::worker::run_queue::Stop::Withdrawn {
+                        self.run_stopped(k, 0.0);
+                        self.info(trf("{}: stopped", &[&tr(k.label())]));
+                    }
                 }
             }
             RunAct::Show(id) => self.d.p.runs.show(id),
@@ -196,6 +188,7 @@ impl Core {
                 }
             }
             RunAct::Export(id) => self.export_run(id),
+            RunAct::Board(id) => self.run_to_board(id),
         }
     }
 
@@ -229,11 +222,11 @@ impl Core {
         if k == RunKind::Swap {
             p["project"] = sp::doc_project(self.d.doc.truth_ref()).0;
         }
-        self.calc(tag_of(k), p);
+        self.calc(Tag::of_run(k), p);
     }
 
     /// 計算の側の場の系: 最後に組んだ系（自動で組み直さない設定では今の文書より古いことがある）
-    fn serve_base(&self) -> Base {
+    pub(super) fn serve_base(&self) -> Base {
         match self.d.loc.built_combo.get() {
             Some(m) => Base::of(&m.truth, &m.view),
             None => Base::of(self.d.doc.truth_ref(), self.d.doc.gui_view()),
@@ -288,6 +281,13 @@ impl Core {
             Ok(finished(run, r))
         });
         self.d.p.runs.finish(k, secs, r);
+        self.trim_run_results();
+    }
+
+    /// 種類 k の実行を途中でやめて、結果が無い（解析の種類）
+    pub(super) fn run_stopped(&mut self, k: RunKind, secs: f64) {
+        let r = (self.d.p.runs.running(k)).map(|r| (r.result.clone(), Default::default(), true));
+        self.d.p.runs.finish(k, secs, r.ok_or_else(String::new));
     }
 
     /// 種類 k の回っている実行の進み具合（まだ知らせが無ければ None）
@@ -356,7 +356,10 @@ impl Core {
                     }
                 }
             }
-            RunResult::Zoom(_) | RunResult::Tolerance(_) | RunResult::Thermal(_) => return,
+            RunResult::Zoom(_)
+            | RunResult::Tolerance(_)
+            | RunResult::Thermal(_)
+            | RunResult::Analysis(_) => return,
         };
         let truth = before.truth.clone();
         if matches!(put, Put::Failed) {
@@ -464,6 +467,12 @@ impl Core {
         use lensbench_project::schema::pretty_with_schema;
         let v = match k {
             RunKind::Zoom => Ok(self.d.p.zoom.saved_json()),
+            // 解析のパネルの設定のファイル（CLI の --params-file）と同じ形
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+                let cfg = self.d.p.ana.cfg(k).cloned().unwrap_or_default();
+                super::ana_menu::settings_json(&cfg, self.cutoff())
+                    .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            }
             k => self.run_settings(k),
         };
         let v = match v {
@@ -471,10 +480,8 @@ impl Core {
             Err(e) => return self.fail(e),
         };
         let txt = match k {
-            RunKind::Optimize | RunKind::Zoom | RunKind::Thermal => {
-                serde_json::to_string_pretty(&v).unwrap_or_default()
-            }
-            k => pretty_with_schema(&v, k.name()),
+            RunKind::Swap | RunKind::Tolerance => pretty_with_schema(&v, k.name()),
+            _ => serde_json::to_string_pretty(&v).unwrap_or_default(),
         };
         self.save_text(
             settings_label(k),
@@ -501,6 +508,10 @@ impl Core {
                     RunKind::Tolerance => p.tol.set_spec(&v),
                     RunKind::Zoom => p.zoom.set_saved(&v),
                     RunKind::Thermal => p.thermal.set_params(&v),
+                    RunKind::Nsc | RunKind::Pst | RunKind::Ghost => match p.ana.cfg_mut(k) {
+                        Some(c) => super::ana_menu::load_settings_json(c, &v.to_string()),
+                        None => Ok(()),
+                    },
                 });
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));

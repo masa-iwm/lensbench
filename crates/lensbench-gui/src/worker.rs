@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
 use lensbench_core::par::CancelToken;
+use lensbench_docedit::runs::RunKind;
 use serde_json::{Map, Value};
 
 pub(crate) use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
@@ -77,6 +78,8 @@ pub(crate) enum Tag {
     Zoom,
     /// 熱の構成（serve の thermal）
     Thermal,
+    /// 実行のパネルで回す解析（serve の analyze。[`RunKind::is_analysis`] の種類）
+    RunAnalysis(RunKind),
     /// 系を変えた後の表の読み直し（面の表と要約を 1 つの要求で。[`Done::split`] で分ける）
     Refresh,
     /// カタログのフォルダの様子（下書きの folders。AGF の名前・見つからないフォルダ）
@@ -120,12 +123,30 @@ pub(crate) enum CatOp {
 }
 
 impl Tag {
+    /// 実行のパネルの種類 k の計算を頼む印
+    pub(crate) fn of_run(k: RunKind) -> Tag {
+        match k {
+            RunKind::Optimize => Tag::Optimize,
+            RunKind::Swap => Tag::Swap,
+            RunKind::Zoom => Tag::Zoom,
+            RunKind::Tolerance => Tag::Tolerance,
+            RunKind::Thermal => Tag::Thermal,
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => Tag::RunAnalysis(k),
+        }
+    }
+
+    /// この印の実行の種類（実行のパネルの計算でなければ None。カードの解析 [`Tag::Analyze`] も None）
+    pub(crate) fn run_kind(&self) -> Option<RunKind> {
+        RunKind::ALL.into_iter().find(|k| Tag::of_run(*k) == *self)
+    }
+
     /// serve の method（呼び出しを束ねる [`Tag::Refresh`] だけは None）
     pub(crate) fn method(&self) -> Option<&'static str> {
         Some(match self {
             Tag::Load => "load",
             Tag::Info
             | Tag::Analyze(_)
+            | Tag::RunAnalysis(_)
             | Tag::Compare(..)
             | Tag::Coatings
             | Tag::MechCheck
@@ -237,6 +258,7 @@ impl Tag {
                 | Tag::Tolerance
                 | Tag::Zoom
                 | Tag::Thermal
+                | Tag::RunAnalysis(_)
                 | Tag::CadStep
                 | Tag::Lenses
         )
@@ -253,6 +275,21 @@ struct Job {
     calls: Vec<Call>,
     /// 出したときの世代（[`Worker::drop_queued`] より前に出した解析は回さない）
     gen: u64,
+    /// 実行のパネルの計算の番号（[`run_queue::RunQueue`]）
+    run: Option<u64>,
+}
+
+impl Job {
+    /// 回さずに終わらせる
+    fn skip(self) -> Done {
+        Done {
+            tag: self.tag,
+            replies: Vec::new(),
+            ms: 0.0,
+            skipped: true,
+            gen: self.gen,
+        }
+    }
 }
 
 /// 呼び出しの誤り: 文と、計算の側の誤りの符号（`lensbench_core::error::code` の値か種類の名前、
@@ -681,6 +718,11 @@ pub(crate) struct Worker {
     /// 回している解析の中断の印（[`CancelToken`]。解析でない要求・下書きの Worker では None）。
     /// 印は要求ごとに作るので、最適化などの中の解析や別の Worker の計算は止めない
     running: Arc<Mutex<Option<CancelToken>>>,
+    /// 実行のパネルの計算の順番待ち
+    runs: run_queue::RunQueue,
+    /// 長い要求のスレッドの解析の進み具合の番号（[`progress::watch`]。解析のパネルの番号・ほかの文書と重ならない）
+    #[cfg(not(target_arch = "wasm32"))]
+    long_id: u64,
     /// Web 版: 計算の Web Worker に中断を頼むか。下書きの Worker は使わない
     #[cfg(target_arch = "wasm32")]
     cancels: bool,
@@ -701,31 +743,35 @@ struct Runner {
     cancels: bool,
     /// 今の世代
     cur: Arc<AtomicU64>,
+    /// 回している要求の中断の印（スレッドごとに別）
     run_flag: Arc<Mutex<Option<CancelToken>>>,
+    /// 実行のパネルの計算の順番待ち
+    runs: run_queue::RunQueue,
+    /// 長い要求の解析の進み具合の番号（[`Worker::long_id`]）
+    long_id: u64,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Runner {
     fn run(&self, j: Job) -> Done {
-        if self.cancels {
-            // この要求の中断の印を置いてから、世代を確かめる（この後に系が変われば印が立つ）
-            *self.run_flag.lock_ok() = j.tag.skippable().then(CancelToken::new);
-        }
-        let token = self.run_flag.lock_ok().clone();
+        // この要求の中断の印を置いてから、世代を確かめる（この後に系が変われば印が立つ）。実行のパネルの解析は
+        // 系が変わっても続け、利用者が止めたときだけ立つ（[`Worker::stop_run`]）
+        let cancels = self.cancels && j.tag.skippable() || matches!(j.tag, Tag::RunAnalysis(_));
+        let token = cancels.then(CancelToken::new);
+        *self.run_flag.lock_ok() = token.clone();
         if j.tag.skippable() && j.gen != self.cur.load(Ordering::Relaxed) {
-            return Done {
-                tag: j.tag,
-                replies: Vec::new(),
-                ms: 0.0,
-                skipped: true,
-                gen: j.gen,
-            };
+            return j.skip();
+        }
+        // 待っている間に止めた実行は始めない
+        if j.run.is_some_and(|n| !self.runs.begin(n, token.clone())) {
+            return j.skip();
         }
         let t0 = Instant::now();
         let mut replies = Vec::with_capacity(j.calls.len());
         // 解析は進み具合を結果のパネルに出す（[`progress::analysis`]）
         let ana = match j.tag {
             Tag::Analyze(id) => Some(id),
+            Tag::RunAnalysis(_) => Some(self.long_id),
             _ => None,
         };
         for call in j.calls {
@@ -749,8 +795,9 @@ impl Runner {
             }
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3;
-        if self.cancels {
-            *self.run_flag.lock_ok() = None;
+        *self.run_flag.lock_ok() = None;
+        if j.run.is_some() {
+            self.runs.end();
         }
         Done {
             tag: j.tag,
@@ -803,6 +850,13 @@ impl Worker {
         let (done, rx) = channel::<Done>();
         let gen = Arc::new(AtomicU64::new(0));
         let running = Arc::new(Mutex::new(None));
+        let runs = run_queue::RunQueue::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let long_id = {
+            // 上の半分から（解析のパネルの番号は 1 から）
+            static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let runner = Runner {
             call: kind.call(),
@@ -811,6 +865,8 @@ impl Worker {
             cancels,
             cur: gen.clone(),
             run_flag: running.clone(),
+            runs: runs.clone(),
+            long_id,
         };
         // ネイティブは別のスレッドで順に回す（本体の Worker は長い要求のスレッドも）
         #[cfg(not(target_arch = "wasm32"))]
@@ -840,9 +896,10 @@ impl Worker {
             // 長い要求のスレッドは本体の Worker と、下書きの Worker（品の STEP の取得）に
             let lane = |name: &str| {
                 let (tx, jobs) = channel::<Job>();
-                // 長い要求は解析の中断の印を使わない（止めるのは stop）
+                // 長い要求は系が変わっても止めない（止めるのは stop）
                 let r = Runner {
                     cancels: false,
+                    run_flag: Arc::default(),
                     ..runner.clone()
                 };
                 spawn(name, jobs, r);
@@ -862,7 +919,7 @@ impl Worker {
             kind,
             doc,
             threads,
-            (jobs, done, gen.clone()),
+            (jobs, done, gen.clone(), runs.clone()),
             Box::new(repaint),
         );
         Worker {
@@ -876,6 +933,9 @@ impl Worker {
             held: Vec::new(),
             gen,
             running,
+            runs,
+            #[cfg(not(target_arch = "wasm32"))]
+            long_id,
             #[cfg(target_arch = "wasm32")]
             cancels,
             #[cfg(target_arch = "wasm32")]
@@ -910,7 +970,13 @@ impl Worker {
             self.drop_queued();
         }
         let gen = self.gen.load(Ordering::Relaxed);
-        let job = Job { tag, calls, gen };
+        let run = tag.run_kind().map(|k| self.runs.push(k));
+        let job = Job {
+            tag,
+            calls,
+            gen,
+            run,
+        };
         if long && self.tx_long.is_some() && (self.pending_core > 0 || !self.held.is_empty()) {
             self.held.push(job);
             self.pending += 1;
@@ -997,6 +1063,21 @@ impl Worker {
         self.pending_core > 0
     }
 
+    /// 実行のパネルの計算 k を止める（ほかの種類の実行・カードの解析は止めない）。待っている実行は始めずに取り下げる
+    pub(crate) fn stop_run(&self, k: RunKind) -> run_queue::Stop {
+        let r = self.runs.stop(k);
+        if r == run_queue::Stop::Asked {
+            progress::stop(self, k);
+        }
+        r
+    }
+
+    /// 長い要求のスレッドの解析の進み具合の番号
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn long_id(&self) -> u64 {
+        self.long_id
+    }
+
     /// 待っている解析を捨て、回している解析には途中でやめるよう頼む（結果は [`Worker::poll`] で捨てる）。
     /// 系を変える要求（[`Tag::changes_system`]）を出すときは自動で呼ぶ
     pub(crate) fn drop_queued(&self) {
@@ -1015,6 +1096,7 @@ impl Worker {
 
 /// 最適化・公差・差し替え探索・解析の進み具合と停止
 pub(crate) mod progress;
+pub(crate) mod run_queue;
 
 /// Worker に渡す番号の上の位: 誤りの文を日本語で（[`lensbench_core::i18n`]）
 #[cfg(target_arch = "wasm32")]
@@ -1146,17 +1228,26 @@ pub mod entry {
             "optimize" => e.optimize_cancel(),
             "tolerance" => e.tolerance_cancel(),
             "swap" => e.swap_cancel(),
-            _ => {}
+            // 実行のパネルの解析
+            _ => {
+                if let Some(t) = &c.1 {
+                    t.cancel();
+                }
+            }
         }
     }
 
     /// 見張りのスレッドから: 回している要求の文書の、最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の
-    /// JSON に、どの文書かの "doc"）
+    /// JSON に、どの要求かの "id" とどの文書かの "doc"）
     pub fn progress() -> String {
-        let doc = cur().2;
+        let (id, doc) = {
+            let c = cur();
+            (c.0, c.2)
+        };
         let e = existing(doc);
         let e = e.as_deref();
         serde_json::json!({
+            "id": id,
             "doc": doc,
             "optimize": e.and_then(|e| e.optimize_progress()),
             "tolerance": e.and_then(|e| e.tolerance_progress()),

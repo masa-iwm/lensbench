@@ -73,6 +73,9 @@ impl App {
                     "run tolerance tolerancing tol monte carlo",
                 ),
                 (RunKind::Thermal, "run make thermal temperature"),
+                (RunKind::Nsc, "run non-sequential trace nsc"),
+                (RunKind::Pst, "run stray light pst"),
+                (RunKind::Ghost, "run ghost double bounce"),
             ] {
                 push(
                     trf("Run with the current settings: {}", &[&tr(k.label())]),

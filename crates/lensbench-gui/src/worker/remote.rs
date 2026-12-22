@@ -18,12 +18,12 @@ thread_local! {
     pub static BASE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
     /// 計算の Web Worker（serve と同じ要求を受ける方）の見張りのスレッドへの口（スレッドありの版だけ）
     pub static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
-    /// 見張りから受け取った進み具合（{"doc", "optimize", "tolerance", "swap", "analysis"}）
+    /// 見張りから受け取った進み具合（{"id", "doc", "optimize", "tolerance", "swap", "analysis"}）
     static PROGRESS: RefCell<Value> = const { RefCell::new(Value::Null) };
     /// カタログの一覧（`lenses`）の最後の返事にかかった時間（[`super::list_ms`]）
     pub static LIST_MS: RefCell<Value> = const { RefCell::new(Value::Null) };
-    /// 回している要求の番号（0 は無し）と文書
-    static RUNNING: std::cell::Cell<(u32, u64)> = const { std::cell::Cell::new((0, 0)) };
+    /// 回している要求の番号（0 は無し）
+    static RUNNING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// 閉じた文書（種類の番号と文書）。落とすときに分け合う中身を借りずに積み、次の pump で列を外して
     /// Web Worker へ渡す（借りられずに落とすことが無い）
     static CLOSED: RefCell<Vec<(u8, u64)>> = const { RefCell::new(Vec::new()) };
@@ -53,11 +53,16 @@ fn tell(v: Value) {
     });
 }
 
-/// [`super::progress::stop`]: w の文書の要求を回しているときだけ
-pub(super) fn stop(w: &Worker, what: &str) {
-    let (id, doc) = RUNNING.with(|r| r.get());
-    if id != 0 && doc == w.remote.doc {
-        tell(serde_json::json!({ "stop": what, "id": id }));
+/// Web Worker で今回っている要求が、w の文書の実行 k か（1 つの Web Worker が要求を順に回すので、実行はカードの解析の
+/// 後ろで待つことがある）
+pub(super) fn running(w: &Worker, k: RunKind) -> bool {
+    w.remote.running_run(k).is_some()
+}
+
+/// [`super::progress::stop`]: 実行 k を回しているときだけ（先に回っているカードの解析は止めない）
+pub(super) fn stop(w: &Worker, k: RunKind) {
+    if let Some(id) = w.remote.running_run(k) {
+        tell(serde_json::json!({ "stop": k.name(), "id": id }));
     }
 }
 
@@ -74,8 +79,9 @@ fn set_monitor(port: web_sys::MessagePort, repaint: Rc<dyn Fn()>) {
     let on_message = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
         if let Some(s) = e.data().as_string() {
             let v: Value = serde_json::from_str(&s).unwrap_or(Value::Null);
-            // 要求が終わった後に届いた古い進み具合は捨てる
-            if RUNNING.with(|r| r.get()).0 != 0 {
+            // 終わった要求の、遅れて届いた進み具合は捨てる
+            let id = RUNNING.with(|r| r.get());
+            if id != 0 && v["id"].as_u64() == Some(id.into()) {
                 PROGRESS.with(|p| *p.borrow_mut() = v);
                 repaint();
             }
@@ -111,6 +117,8 @@ struct Slot {
     done: Sender<Done>,
     /// その文書の Worker の今の世代（古い解析は渡さない）
     gen: Arc<AtomicU64>,
+    /// 実行のパネルの計算の順番待ち（待っている間に止めた実行は渡さない）
+    runs: run_queue::RunQueue,
     /// Web Worker が止まって場を失った（次の要求は、系を読み込むものでなければ誤りで返す）
     lost: bool,
 }
@@ -153,7 +161,12 @@ impl Remote {
         kind: Kind,
         doc: u64,
         threads: Option<usize>,
-        (jobs, done, gen): (Receiver<Job>, Sender<Done>, Arc<AtomicU64>),
+        (jobs, done, gen, runs): (
+            Receiver<Job>,
+            Sender<Done>,
+            Arc<AtomicU64>,
+            run_queue::RunQueue,
+        ),
         repaint: Box<dyn Fn()>,
     ) -> Remote {
         let s = SHARED.with(|m| {
@@ -194,6 +207,7 @@ impl Remote {
                 jobs,
                 done,
                 gen,
+                runs,
                 lost: false,
             });
         }
@@ -224,6 +238,14 @@ impl Remote {
         {
             tell(serde_json::json!({ "cancel": s.inflight_id }));
         }
+    }
+
+    /// 今回っている要求がこの文書の実行 k なら、その番号
+    fn running_run(&self, k: RunKind) -> Option<u32> {
+        let s = self.s.borrow();
+        (s.inflight.as_ref())
+            .is_some_and(|(d, j)| *d == self.doc && j.tag == Tag::of_run(k))
+            .then_some(s.inflight_id)
     }
 }
 
@@ -340,14 +362,9 @@ impl Shared {
         while self.inflight.is_none() {
             let Some((i, j)) = self.next_job() else { break };
             let slot = &mut self.slots[i];
-            if j.tag.skippable() && j.gen != slot.gen.load(Ordering::Relaxed) {
-                let _ = slot.done.send(Done {
-                    tag: j.tag,
-                    replies: Vec::new(),
-                    ms: 0.0,
-                    skipped: true,
-                    gen: j.gen,
-                });
+            let old = j.tag.skippable() && j.gen != slot.gen.load(Ordering::Relaxed);
+            if old || j.run.is_some_and(|n| !slot.runs.begin(n, None)) {
+                let _ = slot.done.send(j.skip());
                 continue;
             }
             // Web Worker が止まって場を失った文書: 系を読み込む要求までは誤りで返す
@@ -355,6 +372,7 @@ impl Shared {
                 if j.calls.iter().any(|c| load_file(c).is_some()) {
                     slot.lost = false;
                 } else {
+                    slot.runs.end();
                     let e = lensbench_gui_base::i18n::tr(STOPPED);
                     let _ = slot.done.send(error_done(j, e.into(), 0.0));
                     continue;
@@ -400,7 +418,7 @@ impl Shared {
         self.inflight_id = self.next_id;
         self.posted = Some(web_time::Instant::now());
         if matches!(self.kind, Kind::Main) {
-            RUNNING.with(|r| r.set((self.next_id, doc)));
+            RUNNING.with(|r| r.set(self.next_id));
         }
         let b = Request {
             id: self.next_id,
@@ -438,7 +456,7 @@ impl Shared {
             }
         }
         if matches!(self.kind, Kind::Main) {
-            RUNNING.with(|r| r.set((0, 0)));
+            RUNNING.with(|r| r.set(0));
             PROGRESS.with(|p| *p.borrow_mut() = Value::Null);
         }
         let Some((doc, j)) = self.inflight.take() else {
@@ -495,6 +513,9 @@ impl Shared {
         };
         // 閉じた文書の返事は捨てる
         if let Some(s) = self.slots.iter().find(|s| s.doc == doc) {
+            if d.tag.run_kind().is_some() {
+                s.runs.end();
+            }
             let _ = s.done.send(d);
         }
     }
@@ -505,7 +526,7 @@ impl Shared {
     fn stop(&mut self) {
         if matches!(self.kind, Kind::Main) {
             MONITOR.with(|m| *m.borrow_mut() = None);
-            RUNNING.with(|r| r.set((0, 0)));
+            RUNNING.with(|r| r.set(0));
         }
         self.live = None;
         self.seq = 0;

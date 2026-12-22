@@ -80,6 +80,9 @@ impl DocPanels {
             RunKind::Swap => serde_json::to_value(&self.swap).ok(),
             RunKind::Zoom => serde_json::to_value(&self.zoom).ok(),
             RunKind::Thermal => serde_json::to_value(&self.thermal).ok(),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+                serde_json::to_value(self.ana.cfg(kind)?).ok()
+            }
         }
     }
 
@@ -91,6 +94,7 @@ impl DocPanels {
             RunKind::Swap => set_copy(&mut self.swap, v, keep_swap),
             RunKind::Zoom => self.zoom.set_copy(v),
             RunKind::Thermal => self.thermal.set_copy(v),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.ana.set_copy(kind, v),
         }
     }
 

@@ -1,5 +1,5 @@
-//! 「実行」のパネル: 最適化・差し替え探索・ズーム軌跡・公差・熱の構成を同じ 5 段（設定・実行・進み・結果・文書に
-//! 反映か戻す。熱の構成は書き出す）で出す。どの種類を出すかはパネルが持ち（[`Kind::Run`]）、上の札で切り替える。履歴は文書ごとに 1 つで、種類によらず
+//! 「実行」のパネル: 最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴーストを同じ 5 段（設定・実行・進み・結果・文書に
+//! 反映か戻す。熱の構成は書き出し、解析はボードに足す）で出す。どの種類を出すかはパネルが持ち（[`Kind::Run`]）、上の札で切り替える。履歴は文書ごとに 1 つで、種類によらず
 //! 並べ、選ぶとその種類に替わる
 
 use super::*;
@@ -250,6 +250,16 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
         {
             acts.push(RunAct::Export(r.id));
         }
+        if r.kind.is_analysis()
+            && ui
+                .button(tr("Add to the board"))
+                .on_hover_text(tr(
+                    "Adds a card of this analysis with the settings of this run. The card follows the current system",
+                ))
+                .clicked()
+        {
+            acts.push(RunAct::Board(r.id));
+        }
         if r.kind.applicable()
             && ui
                 .add_enabled(
@@ -339,7 +349,7 @@ impl Core {
             .id_salt(("run_scroll", id, k))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                self.run_result(ui, k, &mut acts);
+                self.run_result(ui, id, k, &mut acts);
                 ui.separator();
                 ui.add_enabled_ui(!running, |ui| {
                     if self.run_settings_ui(ui, k) {
@@ -368,14 +378,19 @@ impl Core {
             .find_map(|r| r.secs);
         let mut t = plan_text(k, params);
         if let Some(s) = last {
-            t = format!("{t} · {}", trf("last run {}", &[&secs_text(s)]));
+            let last = trf("last run {}", &[&secs_text(s)]);
+            t = if t.is_empty() {
+                last
+            } else {
+                format!("{t} · {last}")
+            };
         }
         let weak = theme::weak_text(ui.visuals());
         ui.label(RichText::new(t).small().color(weak));
     }
 
     /// 見ている実行の進み・誤り・結果と、比べる表
-    fn run_result(&mut self, ui: &mut Ui, k: RunKind, acts: &mut Vec<RunAct>) {
+    fn run_result(&mut self, ui: &mut Ui, id: u64, k: RunKind, acts: &mut Vec<RunAct>) {
         let progress = self.run_progress(k);
         let p = &mut self.d.p;
         let Some(r) = p.runs.shown(k) else {
@@ -414,7 +429,20 @@ impl Core {
                 .default_open(true)
                 .show(ui, |ui| versus_ui(ui, r, b));
         }
+        if let Some(t) = run_ana::no_result(r) {
+            ui.label(t);
+        }
         let title = format!("{} #{}", tr("Result"), r.id);
+        if k.is_analysis() {
+            if r.result.result.is_some() {
+                let run = r.id;
+                egui::CollapsingHeader::new(RichText::new(title).strong())
+                    .id_salt("run_result")
+                    .default_open(true)
+                    .show(ui, |ui| self.run_ana_result(ui, id, run));
+            }
+            return;
+        }
         if let Some(res) = &r.result.result {
             egui::CollapsingHeader::new(RichText::new(title).strong())
                 .id_salt("run_result")
@@ -431,6 +459,8 @@ impl Core {
                     }
                     RunResult::Zoom(x) => zp::result_ui(ui, x),
                     RunResult::Thermal(x) => hp::result_ui(ui, &mut p.thermal, x),
+                    // 上で描いた
+                    RunResult::Analysis(_) => {}
                     RunResult::Tolerance(x) => match tp::result(ui, &mut p.tol, x) {
                         Some(tp::Export::Json) => acts.push(RunAct::SaveResult(r.id)),
                         Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
@@ -471,6 +501,7 @@ impl Core {
             }
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol, &cands),
             RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_settings(ui, k),
         }
         false
     }

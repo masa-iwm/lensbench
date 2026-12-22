@@ -283,6 +283,24 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "thermal",
     },
     Tool {
+        kind: Kind::Run(RunKind::Nsc),
+        title: n_("Non-sequential trace"),
+        keywords: "non-sequential nsc stray light ghost irradiance detector",
+        name: "non-sequential",
+    },
+    Tool {
+        kind: Kind::Run(RunKind::Pst),
+        title: n_("Stray light PST"),
+        keywords: "stray light pst point source transmittance",
+        name: "stray light",
+    },
+    Tool {
+        kind: Kind::Run(RunKind::Ghost),
+        title: n_("Ghosts"),
+        keywords: "ghost double reflection bounce",
+        name: "ghosts",
+    },
+    Tool {
         kind: Kind::Glasses,
         title: n_("Glasses"),
         keywords: "glasses glass catalog map abbe nd vd",

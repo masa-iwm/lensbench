@@ -172,12 +172,13 @@ impl Analysis for Pst {
         let mut rows = Vec::new();
         let mut det_info = Value::Null;
         let mut fallback = 0u64;
-        for &t in &a.angles {
+        // 進み具合は角度ごと（1 つの角度の中の光線の組は知らせない）
+        let mut one = |t: f64| -> Result<()> {
             let (st, ct) = t.to_radians().sin_cos();
             let (sp, cp) = a.azimuth.to_radians().sin_cos();
             let k = normalize(mv(&obj.r, [st * sp, st * cp, ct]));
             let src = disc_source(&sc, c, k, radius, a.grid, 1.0, pol, &obj.r)?;
-            let r = tr.run(&src)?;
+            let r = lensbench_core::par::with_progress(None, || tr.run(&src))?;
             let d = r
                 .detectors
                 .first()
@@ -208,7 +209,12 @@ impl Analysis for Pst {
                 "fraction": p_det / r.budget.source, "source_rays": r.launched,
                 "residual_w": r.budget.residual(), "paths": paths,
             }));
-        }
+            lensbench_core::par::step();
+            Ok(())
+        };
+        lensbench_core::par::with_steps("pst", a.angles.len(), || {
+            a.angles.iter().try_for_each(|&t| one(t))
+        })?;
         let mut seen = std::collections::HashSet::new();
         notes.retain(|n| seen.insert(n.clone()));
         notes.extend(co.notes.iter().cloned());

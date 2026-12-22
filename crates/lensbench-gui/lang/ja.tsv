@@ -2966,3 +2966,21 @@ Use for {}	{} に使う
 Use for the medium after {}	{} の後ろの媒質に使う
 Show the details of {}	{} の詳細を開く
 Hide the details of {}	{} の詳細をたたむ
+Non-sequential trace settings	非順次の追跡の設定
+Stray light PST settings	迷光の PST の設定
+Ghost settings	ゴーストの設定
+{} source angles	光源の角度 {} 個
+Detected power	検出したパワー
+Absorbed power	吸収されたパワー
+Escaped power	外へ出たパワー
+Ray paths	経路の数
+Largest PST	PST の最大
+Strongest ghost	一番強いゴースト
+Power on {}	{} のパワー
+PST at {}°	{}° の PST
+{}: stopped	{}: 停止しました
+Add to the board	ボードに足す
+Adds a card of this analysis with the settings of this run. The card follows the current system	この実行の設定で、この解析のカードを足す。カードは今のシステムに合わせて計算し直す
+The system changed after this run, so its branches are not drawn on the layout (run again)	実行の後にシステムが変わったので、レイアウト図に枝を重ねていません（もう一度実行してください）
+Stopped before the end, so there is no result	途中で停止したので、結果はありません
+This result was dropped to save memory (run again with its settings)	メモリを節約するため、この結果は破棄しました（この設定でもう一度実行してください）

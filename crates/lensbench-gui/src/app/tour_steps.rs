@@ -108,13 +108,16 @@ impl App {
                 self.c.run(id, &cfg);
             }
             Step::Pst => {
-                // 迷光の PST のパネルを足して計算する（干渉計の系、光源の角度は既定）
-                let cfg = AnaCfg::new("pst");
-                let id = self.add_pane(Kind::Analysis(cfg.clone()));
-                self.focus(id);
-                self.c.run(id, &cfg);
+                // 迷光の PST を実行のパネルで回す（干渉計の系、光源の角度は既定）
+                self.dispatch(ctx, Msg::Run(RunAct::Open(RunKind::Pst)));
+                // 図と経路の表が見えるように、下の区画を高く
+                self.c.s.frame.set(layout::Area::Table, 560.0);
             }
             Step::ComboBeams => {
+                self.c.s.frame.reset(layout::Area::Table);
+                if self.tour_result(RunKind::Pst).is_none() {
+                    self.c.fail("迷光の PST の結果がない");
+                }
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、光束を選んで右の設定に出す
                 self.tour_ops(combo::beams::tour_sample);
                 self.tour_ops(combo::beams::finishes::tour_sample);
@@ -192,14 +195,19 @@ impl App {
             Step::Settings => self.tour_settings(ctx),
             Step::Interferometer => self.tour_interferometer(ctx),
             Step::Nsc => {
-                // 非順次の追跡のパネルを足して計算する。枝はレイアウト図にも重なる（見せ方の既定）
-                let mut cfg = AnaCfg::new("nsc");
-                cfg.args.insert("grid".into(), "11".into());
-                let id = self.add_pane(Kind::Analysis(cfg.clone()));
-                self.focus(id);
-                self.c.run(id, &cfg);
+                // 非順次の追跡を実行のパネルで回す。枝はレイアウト図にも重なる（見せ方の既定）
+                if let Some(cfg) = self.c.d.p.ana.cfg_mut(RunKind::Nsc) {
+                    cfg.args.insert("grid".into(), "11".into());
+                }
+                self.dispatch(ctx, Msg::Run(RunAct::Open(RunKind::Nsc)));
+                // 図と経路の表が見えるように、下の区画を高く
+                self.c.s.frame.set(layout::Area::Table, 560.0);
             }
             Step::NscLayout => {
+                self.c.s.frame.reset(layout::Area::Table);
+                if self.tour_result(RunKind::Nsc).is_none() {
+                    self.c.fail("非順次の追跡の結果がない");
+                }
                 // 重ねた構成と光線の設定の欄を閉じ、非順次の枝だけを重ねて見せる
                 self.c.d.overlay.items.clear();
                 self.c.rays_open = false;

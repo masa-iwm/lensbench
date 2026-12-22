@@ -1,5 +1,5 @@
-//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）: どれも同じ 5 段（設定・実行・進み・結果・
-//! 文書に反映か戻す。熱の構成は反映せず .zmx に書き出す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
+//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト）: どれも同じ 5 段（設定・実行・進み・結果・
+//! 文書に反映か戻す。熱の構成は反映せず .zmx に書き出し、非順次・迷光・ゴーストは同じ設定のカードをボードに足す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
 //!
 //! - 1 回の実行（[`Run`]）は、回したときの設定（serve の params）、始めたときの文書（[`Base`]）、進みの状態、結果の要点
 //!   （[`Summary`]）、文書に反映した印（[`Applied`]）を持つ。結果そのものは画面の側の型 `R` で持つ
@@ -32,19 +32,40 @@ pub enum RunKind {
     Tolerance,
     /// 熱の構成を作る（OpticStudio の Make Thermal）
     Thermal,
+    /// 非順次の追跡（解析 `nsc`）
+    Nsc,
+    /// 迷光の PST（解析 `pst`）
+    Pst,
+    /// ゴースト（解析 `ghost`）
+    Ghost,
 }
 
 impl RunKind {
     /// 画面に並べる順
-    pub const ALL: [RunKind; 5] = [
+    pub const ALL: [RunKind; 8] = [
         RunKind::Optimize,
         RunKind::Swap,
         RunKind::Zoom,
         RunKind::Tolerance,
         RunKind::Thermal,
+        RunKind::Nsc,
+        RunKind::Pst,
+        RunKind::Ghost,
     ];
 
-    /// serve の要求の名前（CLI のサブコマンドと同じ）
+    /// 解析の登録簿の解析 cmd の種類（実行で回さない解析は None）
+    pub fn of_analysis(cmd: &str) -> Option<RunKind> {
+        RunKind::ALL
+            .into_iter()
+            .find(|k| k.is_analysis() && k.name() == cmd)
+    }
+
+    /// 解析の登録簿の解析か（設定は解析の引数、結果は解析の結果の JSON）
+    pub fn is_analysis(self) -> bool {
+        matches!(self, RunKind::Nsc | RunKind::Pst | RunKind::Ghost)
+    }
+
+    /// CLI のサブコマンドの名前（解析でない種類は serve の要求の名前も同じ）
     pub fn name(self) -> &'static str {
         match self {
             RunKind::Optimize => "optimize",
@@ -52,6 +73,9 @@ impl RunKind {
             RunKind::Zoom => "zoom",
             RunKind::Tolerance => "tolerance",
             RunKind::Thermal => "thermal",
+            RunKind::Nsc => "nsc",
+            RunKind::Pst => "pst",
+            RunKind::Ghost => "ghost",
         }
     }
 
@@ -63,12 +87,15 @@ impl RunKind {
             RunKind::Zoom => n_("Zoom track"),
             RunKind::Tolerance => n_("Tolerance"),
             RunKind::Thermal => n_("Thermal configurations"),
+            RunKind::Nsc => n_("Non-sequential trace"),
+            RunKind::Pst => n_("Stray light PST"),
+            RunKind::Ghost => n_("Ghosts"),
         }
     }
 
-    /// 途中で止められるか（止めるとそこまでの結果が返る）
+    /// 途中で止められるか（止めるとそこまでの結果が返る。解析の種類は結果なしで終わる）
     pub fn stoppable(self) -> bool {
-        !matches!(self, RunKind::Zoom | RunKind::Thermal)
+        !matches!(self, RunKind::Zoom | RunKind::Thermal | RunKind::Ghost)
     }
 
     /// 結果を文書に反映できるか
@@ -181,6 +208,9 @@ pub fn plan_text(kind: RunKind, params: &Value) -> String {
             None => String::new(),
         },
         RunKind::Thermal => trf("{} temperatures", &[&len("temps")]),
+        // 欄を空にした引数の既定は計算の側にあるので、書いた分だけ
+        RunKind::Pst if len("angles") > 0 => trf("{} source angles", &[&len("angles")]),
+        RunKind::Nsc | RunKind::Pst | RunKind::Ghost => String::new(),
     }
 }
 
@@ -210,6 +240,14 @@ const METRICS: &[&str] = &[
     n_("Points"),
     n_("Largest focus shift"),
     n_("Configurations"),
+    n_("Detected power"),
+    n_("Absorbed power"),
+    n_("Escaped power"),
+    n_("Ray paths"),
+    n_("Largest PST"),
+    n_("Source angles"),
+    n_("Strongest ghost"),
+    n_("Ghosts"),
 ];
 
 /// 要の数の名前 key の今の言語の文字列（知らない名前はそのまま）
@@ -330,6 +368,34 @@ impl Summary {
                     let d = shift(c).map_or(Value::Null, Value::from);
                     s.values.push((trf("Focus shift, {}", &[&at]), d));
                 }
+            }
+            RunKind::Nsc => {
+                let b = &r["budget"];
+                s.put("Detected power", b["detected_w"].as_f64(), "W");
+                s.put("Absorbed power", b["absorbed_w"].as_f64(), "W");
+                s.put("Escaped power", b["escaped_w"].as_f64(), "W");
+                s.put("Ray paths", r["path_count"].as_f64(), "");
+                for d in list(&r["detectors"]) {
+                    let n = trf("Power on {}", &[&text(&d["label"])]);
+                    s.values.push((n, d["power_w"].clone()));
+                }
+            }
+            RunKind::Pst => {
+                let angles = list(&r["angles"]);
+                let pst = angles.iter().filter_map(|a| a["pst"].as_f64());
+                s.put("Largest PST", pst.reduce(f64::max), "");
+                s.put("Source angles", Some(angles.len() as f64), "");
+                for a in angles {
+                    let n = trf("PST at {}°", &[&text(&a["angle_deg"])]);
+                    s.values.push((n, a["pst"].clone()));
+                }
+            }
+            // ゴーストは面の数の 2 乗で増えるので、組ごとの値は並べない
+            RunKind::Ghost => {
+                let g = list(&r["ghosts"]);
+                let i = g.iter().filter_map(|g| g["intensity"].as_f64());
+                s.put("Strongest ghost", i.reduce(f64::max), "");
+                s.put("Ghosts", Some(g.len() as f64), "");
             }
         }
         s
