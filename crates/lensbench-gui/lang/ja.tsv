@@ -2072,9 +2072,10 @@ The scattered rays lose the polarization (linear polarization in a random direct
 Source angle [deg]	光源の角度 [deg]
 PST (log10)	PST（log10）
 Angles where no light reaches the detector are left out	検出器に光が届かない角度は除いています
-Paths at	経路の角度
-Source angle	光源の角度
-PST {} · detected {} W ({} of the source) · {} source rays	PST {} · 検出 {} W（光源の {}）· 光源の光線 {} 本
+Fewest reflections	反射の回数の最小
+Most reflections	反射の回数の最大
+Path {}	経路 {}
+Source angle {}° · PST {} · detected {} W ({} of the source) · {} source rays	光源の角度 {}° · PST {} · 検出 {} W（光源の {}）· 光源の光線 {} 本
 Join BS	合流する BS
 Port	ポート
 The beam splitter this arm enters (placed on another arm, or the same BS for a ring)	この腕が入るビームスプリッター（別の腕に置いたもの。リングなら同じ BS）

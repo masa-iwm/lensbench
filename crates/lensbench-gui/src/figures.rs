@@ -133,8 +133,8 @@ pub(crate) fn show(
     }
     match cmd {
         "mech-check" => crate::mech_table::show(ui, id, v),
-        "nsc" => crate::nsc_view::show(ui, id, gen, v, &mut st.nsc),
-        "pst" => crate::pst_view::show(ui, id, v, &mut st.nsc.pst_angle),
+        "nsc" => crate::nsc_view::show(ui, id, gen, v, st),
+        "pst" => crate::pst_view::show(ui, id, v, &mut st.view),
         _ => false,
     }
 }
@@ -253,7 +253,7 @@ pub(crate) struct FigState {
     pub fringe: FringeCfg,
     /// PSF を対数で
     pub psf_log: bool,
-    /// 図の記述の選んだ見方（視野・周波数・量など）
+    /// 選んだ見方（視野・周波数・量、非順次の経路、PST の角度など）
     pub view: usize,
     /// スポット図の倍率と、中心のずれ [µm]
     pub spot_zoom: f32,

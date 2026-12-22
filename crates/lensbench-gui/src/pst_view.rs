@@ -32,7 +32,7 @@ fn log_tick(v: f64) -> String {
     }
 }
 
-/// PST の図。sel は経路の表を出す角度の番号（0 始まり）
+/// PST の図。sel は経路の表を出す角度の番号（0 始まり。図の見方として選ぶ）
 pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
     let Some(angles) = v["angles"].as_array() else {
         return false;
@@ -64,6 +64,19 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
     if *sel >= angles.len() {
         *sel = 0;
     }
+    let mut views = Vec::new();
+    if angles.len() > 1 {
+        views.extend(angles.iter().map(|a| format!("{}°", n(&a["angle_deg"]))));
+    }
+    crate::figure_view::set_head(
+        ui,
+        id,
+        crate::figure_view::Head {
+            cmd: "pst".into(),
+            views,
+            ..Default::default()
+        },
+    );
     let chosen = angles
         .get(*sel)
         .and_then(|a| Some([a["angle_deg"].as_f64()?, a["pst"].as_f64()?]))
@@ -94,33 +107,21 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
             tr("Angles where no light reaches the detector are left out"),
         ));
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Paths at"));
-        let shown = |a: &Value| format!("{}°", n(&a["angle_deg"]));
-        egui::ComboBox::from_id_salt(("pst-angle", id))
-            .selected_text(angles.get(*sel).map(shown).unwrap_or_default())
-            .show_ui(ui, |ui| {
-                for (i, a) in angles.iter().enumerate() {
-                    ui.selectable_value(sel, i, shown(a));
-                }
-            })
-            .response
-            .accessible_name(tr("Source angle"));
-        if let Some(a) = angles.get(*sel) {
-            ui.label(weak(
-                ui,
-                trf(
-                    "PST {} · detected {} W ({} of the source) · {} source rays",
-                    &[
-                        &n(&a["pst"]),
-                        &n(&a["detected_w"]),
-                        &n(&a["fraction"]),
-                        &a["source_rays"],
-                    ],
-                ),
-            ));
-        }
-    });
+    if let Some(a) = angles.get(*sel) {
+        ui.label(weak(
+            ui,
+            trf(
+                "Source angle {}° · PST {} · detected {} W ({} of the source) · {} source rays",
+                &[
+                    &n(&a["angle_deg"]),
+                    &n(&a["pst"]),
+                    &n(&a["detected_w"]),
+                    &n(&a["fraction"]),
+                    &a["source_rays"],
+                ],
+            ),
+        ));
+    }
     let empty = Vec::new();
     let rows = angles
         .get(*sel)

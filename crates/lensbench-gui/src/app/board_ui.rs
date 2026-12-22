@@ -516,6 +516,7 @@ pub(super) fn card_edit_out(b: &mut BoardUi, areas: &mut Areas) {
             a.fig.psf_log = new.fig.psf_log;
             a.fig.fringe = new.fig.fringe;
             a.fig.spot_bar = new.fig.spot_bar;
+            a.fig.nsc = new.fig.nsc.clone();
         }
     }
 }

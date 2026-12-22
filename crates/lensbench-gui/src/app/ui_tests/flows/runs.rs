@@ -426,6 +426,18 @@ fn flow_run_nsc_and_branches() {
     d.press("Show on the layout");
     let n = d.branches();
     assert!(n > 0);
+    // 反射の回数の範囲（設定）と、見る経路（題の行の図の見方・経路の表の行）で枝を絞る
+    d.type_into("Fewest reflections", 0, "99");
+    assert_eq!(d.branches(), 0, "[run nsc] the reflections don't choose");
+    d.type_into("Fewest reflections", 0, "0");
+    assert_eq!(d.branches(), n);
+    let title = format!("Non-sequential trace #{}", d.run(k).id);
+    d.figure_view(&title, "Path 1");
+    let one = d.branches();
+    assert!(one > 0 && one < n, "[run nsc] {one} of {n} branches");
+    assert!(d.texts().iter().any(|t| t.starts_with("Path 1 on ")));
+    d.figure_view(&title, "All paths");
+    assert_eq!(d.branches(), n);
     // 系を変えた後の古い枝は重ねない
     let t0 = d.app().c.d.doc.truth_ref().clone();
     let mut t1 = t0.clone();
@@ -443,6 +455,18 @@ fn flow_run_nsc_and_branches() {
     d.press("Add to the board");
     let card = d.expect_result("nsc");
     assert_eq!(card["grid"], json!(9), "{card}");
+    // カードの図の見せ方も、選んだカードの設定で変わる
+    let id = d.card_id("nsc");
+    d.h.state_mut()
+        .c
+        .d
+        .p
+        .sel
+        .set_pick(lensbench_docedit::selection::Pick::Card(id));
+    d.settle();
+    assert!(d.card(id).fig.nsc.log);
+    d.press("Log (log10)");
+    assert!(!d.card(id).fig.nsc.log, "[run nsc] the card keeps the log");
 }
 
 /// 迷光の PST とゴースト: 札で替えて回す。設定は種類ごとに別で、プロジェクトの `design.analyses` に入って戻る
@@ -460,6 +484,12 @@ fn flow_run_pst_and_ghosts() {
         .values
         .iter()
         .any(|x| x.0 == "PST at 7.0°"));
+    // 経路の表の角度は題の行の図の見方で選ぶ
+    let title = format!("Stray light PST #{}", d.run(RunKind::Pst).id);
+    let at = |d: &Drive, a: &str| (d.texts().iter()).any(|t| t.starts_with(a));
+    assert!(at(&d, "Source angle 0° · "));
+    d.figure_view(&title, "7°");
+    assert!(at(&d, "Source angle 7° · "), "[run pst] {:?}", d.texts());
     d.in_drawer("Ghosts");
     d.press_run();
     let v = d.run_json(RunKind::Ghost);

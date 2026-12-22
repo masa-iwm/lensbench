@@ -221,6 +221,8 @@ pub(crate) struct Head {
     pub fringes: bool,
     /// スポット図の枠の幅の単位（スポット図でなければ空）
     pub spot: String,
+    /// 非順次の図か（結果に、レイアウト図に重ねる枝があるか）
+    pub nsc: Option<bool>,
 }
 
 fn head_id(id: u64) -> egui::Id {
@@ -267,6 +269,7 @@ fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut Fig
             log: image.is_some_and(|i| i.log),
             fringes: image.is_some_and(|i| i.fringes),
             spot: String::new(),
+            nsc: None,
         },
     );
     let tables = &p.tables[view];
@@ -532,8 +535,8 @@ fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
         });
 }
 
-/// 図の見せ方の欄（設定の中）: 色の図の対数（[`lensbench_analysis::figure::Image::log`]）・干渉縞（[`lensbench_analysis::figure::Image::fringes`]）、スポット図の枠の幅。
-/// 欄を 1 つも出さなければ false
+/// 図の見せ方の欄（設定の中）: 色の図の対数（[`lensbench_analysis::figure::Image::log`]）・干渉縞（[`lensbench_analysis::figure::Image::fringes`]）、スポット図の枠の幅、
+/// 非順次の図の見せ方。欄を 1 つも出さなければ false
 pub(crate) fn fields(ui: &mut Ui, h: &Head, st: &mut FigState) -> bool {
     use lensbench_gui_kit::widgets::Num;
     if h.log {
@@ -570,7 +573,10 @@ pub(crate) fn fields(ui: &mut Ui, h: &Head, st: &mut FigState) -> bool {
     if !h.spot.is_empty() {
         crate::plots::box_width(ui, &h.spot, st);
     }
-    h.log || h.fringes || !h.spot.is_empty()
+    if let Some(rays) = h.nsc {
+        crate::nsc_view::fields(ui, &mut st.nsc, rays, st.view);
+    }
+    h.log || h.fringes || !h.spot.is_empty() || h.nsc.is_some()
 }
 
 #[cfg(test)]

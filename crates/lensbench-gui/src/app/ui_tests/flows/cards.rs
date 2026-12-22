@@ -16,7 +16,7 @@ impl Drive {
         cards.iter().map(|p| self.card(p.id).cmd).collect()
     }
 
-    fn card(&self, id: u64) -> AnaCfg {
+    pub(super) fn card(&self, id: u64) -> AnaCfg {
         let cards = &self.app().c.d.lay.areas.cards;
         match cards.iter().find(|p| p.id == id).map(|p| &p.kind) {
             Some(Kind::Analysis(a)) => a.clone(),
@@ -25,7 +25,7 @@ impl Drive {
     }
 
     /// 画面の字だけの部品（ラベル）の文字（並びの順）
-    fn texts(&self) -> Vec<String> {
+    pub(super) fn texts(&self) -> Vec<String> {
         let label = egui::accesskit::Role::Label;
         self.h
             .query_all(by().role(label))

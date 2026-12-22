@@ -111,6 +111,7 @@ impl Core {
                 ui.label(RichText::new(tr(h)).small().weak());
             }
             self.args_reset(ui, &mut cfg);
+            self.figure_fields(ui, RUN_ID + k as u64, &mut cfg);
             // 欄を変えただけでは回さない
             self.args_body(ui, RUN_ID + k as u64, &mut cfg);
         });
@@ -205,8 +206,8 @@ impl Core {
     }
 
     /// レイアウト図に枝を重ねる非順次の実行（「レイアウト図に重ねる」を入れていて、今の系の結果のとき）: 結果の世代
-    /// と見せ方
-    pub(super) fn stray_run(&mut self) -> Option<(u64, crate::nsc_view::NscFig)> {
+    /// と見せ方・見ている経路
+    pub(super) fn stray_run(&mut self) -> Option<(u64, crate::nsc_view::NscFig, usize)> {
         if !self.d.p.ana.nsc.fig.nsc.layout {
             return None;
         }
@@ -225,7 +226,8 @@ impl Core {
                 ok
             }
         };
-        fresh.then(|| (gen, self.d.p.ana.nsc.fig.nsc.clone()))
+        let fig = &self.d.p.ana.nsc.fig;
+        fresh.then(|| (gen, fig.nsc.clone(), fig.view))
     }
 }
 

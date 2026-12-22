@@ -315,9 +315,9 @@ impl App {
     /// レイアウト図に重ねる非順次の枝: 見ている非順次の実行の結果から。無ければ、「レイアウト図に重ねる」を入れた最初の
     /// nsc のカードの、今の系の結果から
     fn sync_stray(&mut self, ctx: &egui::Context) {
-        if let Some((gen, fig)) = self.c.stray_run() {
+        if let Some((gen, fig, path)) = self.c.stray_run() {
             // カードの番号と重ならない番号で
-            crate::nsc_view::set_stray(ctx, Some((u64::MAX, gen, fig)), |_| {
+            crate::nsc_view::set_stray(ctx, Some((u64::MAX, gen, fig, path)), |_| {
                 match &self.c.d.p.runs.shown(RunKind::Nsc)?.result.result {
                     Some(crate::run_data::RunResult::Analysis(v)) => Some(&**v),
                     _ => None,
@@ -331,7 +331,7 @@ impl App {
                 r.value.as_ref()?;
                 // 前の系の結果の枝は今のレイアウト図とずれるので重ねない
                 (r.sys_gen == self.c.d.sys_gen).then_some(())?;
-                Some((p.id, r.gen, a.fig.nsc.clone()))
+                Some((p.id, r.gen, a.fig.nsc.clone(), a.fig.view))
             }
             _ => None,
         });

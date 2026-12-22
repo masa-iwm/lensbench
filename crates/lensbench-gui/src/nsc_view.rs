@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 
-use crate::figures::{f64s, heatmap, memo, weak, Cmap, Grid};
+use crate::figures::{f64s, heatmap, memo, weak, Cmap, FigState, Grid};
 use lensbench_core::text::fmt_sig;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
@@ -14,30 +14,25 @@ use lensbench_gui_kit::theme;
 /// 対数の図で見せる桁の数（ピークから下へ）
 const DECADES: f64 = 6.0;
 
-/// 非順次の図の見せ方（解析のパネルごと、[`crate::figures::FigState::nsc`]）
+/// 非順次の図の見せ方（解析のパネルごと、[`crate::figures::FigState::nsc`]。設定の欄 [`fields`] で変える）。どの経路を
+/// 見るかは図の見方（[`FigState::view`]、0 は全部の経路、k は表の k 行目）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct NscFig {
     /// 照度を対数（log10）で
     pub log: bool,
-    /// 経路の表で選んだ行の順位（1 始まり。0 は全部の経路）
-    pub path: usize,
     /// レイアウト図に枝を重ねる
     pub layout: bool,
     /// レイアウト図に重ねる枝の反射の回数（最小・最大。経路を選んでいる間は使わない）
     pub refl: [usize; 2],
-    /// 迷光の PST の図で経路の表を出す角度の番号（0 始まり）
-    pub pst_angle: usize,
 }
 
 impl Default for NscFig {
     fn default() -> Self {
         NscFig {
             log: true,
-            path: 0,
             layout: true,
             refl: [0, 99],
-            pst_angle: 0,
         }
     }
 }
@@ -104,8 +99,34 @@ fn irradiance_map(ui: &mut Ui, salt: (u64, usize, usize), g: &Grid, log: bool, h
     }
 }
 
-/// 非順次の追跡: エネルギーの収支、検出器ごとの照度の図、経路ごとのパワーの表。st は図の見せ方
-pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, st: &mut NscFig) -> bool {
+/// 設定の中の、図の見せ方の欄: 照度の対数、レイアウト図に重ねるかと反射の回数の範囲。rays は結果に枝があるか、path は
+/// 見ている経路（0 は全部）
+pub(crate) fn fields(ui: &mut Ui, st: &mut NscFig, rays: bool, path: usize) {
+    use lensbench_gui_kit::widgets::Num;
+    ui.checkbox(&mut st.log, tr("Log (log10)"));
+    ui.add_enabled(
+        rays,
+        egui::Checkbox::new(&mut st.layout, tr("Show on the layout")),
+    )
+    .on_hover_text(tr(
+        "Draw the detected branches of some source rays on the layout, colored by their row in the path table (gray: not in the table). Choose a row to draw only that path",
+    ));
+    ui.add_enabled_ui(rays && st.layout && path == 0, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr("Reflections"));
+            let [lo, hi] = &mut st.refl;
+            ui.add(Num::new(lo).range(0..=99))
+                .accessible_name(tr("Fewest reflections"));
+            ui.label("–");
+            ui.add(Num::new(hi).range(0..=99))
+                .accessible_name(tr("Most reflections"));
+            *hi = (*hi).max(*lo);
+        });
+    });
+}
+
+/// 非順次の追跡: エネルギーの収支、検出器ごとの照度の図、経路ごとのパワーの表。経路は図の見方として選ぶ
+pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState) -> bool {
     let Some(dets) = v["detectors"].as_array() else {
         return false;
     };
@@ -141,37 +162,30 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, st: &mut NscFig) -
     }
     let empty = Vec::new();
     let rows = v["paths"].as_array().unwrap_or(&empty);
-    if st.path > rows.len() {
-        st.path = 0;
+    if fig.view > rows.len() {
+        fig.view = 0;
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut st.log, tr("Log (log10)"));
-        let lines = v["rays"].as_array().map_or(0, Vec::len);
-        ui.add_enabled(
-            lines > 0,
-            egui::Checkbox::new(&mut st.layout, tr("Show on the layout")),
-        )
-        .on_hover_text(tr(
-            "Draw the detected branches of some source rays on the layout, colored by their row in the path table (gray: not in the table). Choose a row to draw only that path",
-        ));
-        if st.layout && st.path == 0 {
-            ui.label(tr("Reflections"));
-            let [lo, hi] = &mut st.refl;
-            ui.add(egui::DragValue::new(lo).range(0..=99));
-            ui.label("–");
-            ui.add(egui::DragValue::new(hi).range(0..=99));
-            if *hi < *lo {
-                *hi = *lo;
-            }
-        }
-        if st.path > 0 && ui.button(tr("All paths")).clicked() {
-            st.path = 0;
-        }
-    });
+    let mut views = Vec::new();
+    if !rows.is_empty() {
+        views.push(tr("All paths").to_string());
+        views.extend((1..=rows.len()).map(|k| trf("Path {}", &[&k])));
+    }
+    let rays = v["rays"].as_array().is_some_and(|r| !r.is_empty());
+    crate::figure_view::set_head(
+        ui,
+        id,
+        crate::figure_view::Head {
+            cmd: "nsc".into(),
+            views,
+            nsc: Some(rays),
+            ..Default::default()
+        },
+    );
+    let (st, path) = (&fig.nsc, &mut fig.view);
     let h = (ui.available_height() * 0.5 / dets.len().max(1) as f32).clamp(160.0, 480.0);
-    if st.path > 0 {
+    if *path > 0 {
         // 選んだ経路だけの照度（その経路の検出器）
-        let row = &rows[st.path - 1];
+        let row = &rows[*path - 1];
         let d = dets
             .iter()
             .find(|d| d["label"] == row["detector"])
@@ -179,13 +193,13 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, st: &mut NscFig) -
         ui.label(trf(
             "Path {} on {}: {} W ({} of the source)",
             &[
-                &st.path,
+                &*path,
                 &row["detector"].as_str().unwrap_or_default(),
                 &n(&row["power_w"]),
                 &n(&row["fraction"]),
             ],
         ));
-        let k = st.path;
+        let k = *path;
         let g = memo(ui, ("nsc-path-grid", id, k), gen, || path_grid(d, row));
         if let Some(g) = &*g {
             irradiance_map(ui, (id, k, 1), g, st.log, h);
@@ -242,11 +256,11 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, st: &mut NscFig) -
                         let k = i + 1;
                         let mark = RichText::new(r["rank"].to_string()).color(path_color(k));
                         if ui
-                            .selectable_label(st.path == k, mark)
+                            .selectable_label(*path == k, mark)
                             .on_hover_text(tr("Show this path only (click again for all)"))
                             .clicked()
                         {
-                            st.path = if st.path == k { 0 } else { k };
+                            *path = if *path == k { 0 } else { k };
                         }
                         ui.label(r["detector"].as_str().unwrap_or_default());
                         ui.label(r["reflections"].to_string());
@@ -368,8 +382,8 @@ pub(crate) fn path_color(k: usize) -> Color32 {
     }
 }
 
-/// レイアウト図に重ねる枝（画面の一時データ）の鍵: 作った解析のパネル・結果の世代・見せ方
-type StrayKey = Option<(u64, u64, NscFig)>;
+/// レイアウト図に重ねる枝（画面の一時データ）の鍵: 作った解析のパネル・結果の世代・見せ方・見ている経路（0 は全部）
+type StrayKey = Option<(u64, u64, NscFig, usize)>;
 
 fn stray_id() -> egui::Id {
     egui::Id::unique("lensbench-nsc-stray")
@@ -392,9 +406,9 @@ pub(crate) fn set_stray<'a>(
     if old.as_ref().is_some_and(|o| o.0 == key) {
         return;
     }
-    let lines = key
-        .as_ref()
-        .and_then(|(id, _, st)| result(*id).map(|v| Arc::new(StrayLines::from_result(v, st))));
+    let lines = key.as_ref().and_then(|(id, _, st, path)| {
+        result(*id).map(|v| Arc::new(StrayLines::from_result(v, st, *path)))
+    });
     ctx.data_mut(|d| d.insert_temp(stray_id(), (key, lines)));
 }
 
@@ -405,15 +419,16 @@ pub(crate) struct StrayLines {
 }
 
 impl StrayLines {
-    /// 結果 v の `rays` を、見せ方 st で選んで色を付ける。パワーの小さい枝ほど薄く（ピークから [`DECADES`] 桁で）
-    pub(crate) fn from_result(v: &Value, st: &NscFig) -> StrayLines {
+    /// 結果 v の `rays` を、見せ方 st と見ている経路 path（0 は全部）で選んで色を付ける。パワーの小さい枝ほど
+    /// 薄く（ピークから [`DECADES`] 桁で）
+    pub(crate) fn from_result(v: &Value, st: &NscFig, path: usize) -> StrayLines {
         let Some(rays) = v["rays"].as_array() else {
             return StrayLines::default();
         };
         let keep = |r: &&Value| {
             let k = r["path"].as_u64().unwrap_or(0) as usize;
-            if st.path > 0 {
-                return k == st.path;
+            if path > 0 {
+                return k == path;
             }
             let m = r["reflections"].as_u64().unwrap_or(0) as usize;
             (st.refl[0]..=st.refl[1]).contains(&m)
@@ -489,7 +504,7 @@ mod tests {
     #[test]
     fn stray_lines_follow_the_choice() {
         let v = result();
-        let all = StrayLines::from_result(&v, &NscFig::default());
+        let all = StrayLines::from_result(&v, &NscFig::default(), 0);
         assert_eq!(all.lines.len(), 3);
         // 表に無い経路が先、順位 1 が最後（上に描く）。パワーの大きいものほど濃い
         assert_eq!(all.lines[0].1[1], [0.0, 2.0, 10.0]);
@@ -500,15 +515,12 @@ mod tests {
             refl: [2, 2],
             ..Default::default()
         };
-        assert_eq!(StrayLines::from_result(&v, &st).lines.len(), 1);
-        let st = NscFig {
-            path: 1,
-            ..Default::default()
-        };
-        let one = StrayLines::from_result(&v, &st);
+        assert_eq!(StrayLines::from_result(&v, &st, 0).lines.len(), 1);
+        // 経路を選んでいる間は反射の回数で絞らない
+        let one = StrayLines::from_result(&v, &st, 1);
         assert_eq!(one.lines.len(), 1);
         assert_eq!(one.lines[0].1[1], [0.0, 0.0, 10.0]);
-        assert!(StrayLines::from_result(&json!({}), &st).lines.is_empty());
+        assert!(StrayLines::from_result(&json!({}), &st, 0).lines.is_empty());
     }
 
     /// 経路の表の「順次」の欄: 光束に書ける行は足す、ゴーストは書いた系を開く、ほかは何もしない
