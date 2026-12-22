@@ -140,6 +140,7 @@ impl Core {
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
                 self.d.sys.loading = Default::default();
+                self.d.combo_hist.land(false);
                 if missing_glass_of(e).is_none() {
                     self.revert_open();
                 }
@@ -452,6 +453,7 @@ impl Core {
         match d.tag {
             Tag::Load => {
                 self.d.docs.opening = false;
+                self.d.combo_hist.land(true);
                 if d.replies[0].method == "reload" {
                     text = tr("Reloaded").into();
                 }

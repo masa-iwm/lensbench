@@ -149,10 +149,10 @@ impl Core {
         // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
         self.d.load_stale &= self.d.loc.combo_path.as_deref() == Some(p);
         // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
-        // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す
+        // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す（どちらも読めたら、[`ComboHist::land`]）
+        self.d.combo_hist.land(false);
         let req = self.load_req(p);
         if self.d.loc.combo_path.as_deref() == Some(p) && self.d.loc.built_combo.get().is_some() {
-            self.d.combo_hist.serve_step = None;
             self.d
                 .combo_hist
                 .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear);

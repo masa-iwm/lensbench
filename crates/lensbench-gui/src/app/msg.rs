@@ -347,9 +347,10 @@ impl App {
             .and_then(|_| super::record::Rec::from_msg(&msg));
         let undo = matches!(&msg, Msg::Undo(..))
             || matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Undo(..)));
+        let waited = self.c.d.pending_undo.is_some();
         self.update_state(msg);
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
-        let rec = rec.filter(|_| !(undo && self.c.d.pending_undo.is_some()));
+        let rec = rec.filter(|_| !(undo && (waited || self.c.d.pending_undo.is_some())));
         if step {
             self.c.d.combo_hist.commit(&mut self.c.d.doc);
         }

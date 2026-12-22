@@ -535,7 +535,10 @@ impl Core {
 
     /// 読み直す（組合せから作り直す）
     fn reload(&mut self) {
-        if let Some(f) = self.d.loc.file.clone() {
+        if self.serve_doc() && self.busy_core() {
+            // 前の読み込みの返事が来てから（[`Core::auto_build`]。返事を待つ段は 1 組だけ持つ）
+            self.d.load_stale = true;
+        } else if let Some(f) = self.d.loc.file.clone() {
             self.open(&f);
         }
     }

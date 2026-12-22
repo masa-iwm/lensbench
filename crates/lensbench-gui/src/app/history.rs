@@ -17,8 +17,10 @@ pub(crate) use hist_names::Step;
 /// 組合せの元に戻す・やり直す段（組合せの系の変更は GUI の組合せのデータなので、ここで積む）。段ごとに変更の名前
 #[derive(Default)]
 pub(super) struct ComboHist {
-    /// まだ serve に積んでいない段（組み直す前の変更。組み直して serve に積んだら消す、[`Self::sent_to_serve`]）
+    /// まだ serve に積んでいない段（組み直す前の変更と、読み込みが誤りになった変更。[`Self::sent_to_serve`]）
     hist: History<Undo, Step>,
+    /// 読みに出して返事を待っている段（[`Self::land`] で serve の段か [`Self::hist`] になる）
+    flight: Option<Flight>,
     /// serve の段より前の段（serve に初めて読む前の変更。serve の段が尽きたらここで戻す）
     base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
@@ -39,6 +41,23 @@ pub(super) struct ComboHist {
     pub(super) serve_keep: bool,
     /// serve の段に積んだ GUI の段（名前と変わった所。serve の一覧の `{"gui": 名前}` に当てる。新しい方が後ろ）
     pub(super) sent: Vec<Step>,
+}
+
+/// serve に読みに出した組み直しの段
+struct Flight {
+    steps: History<Undo, Step>,
+    /// 頼んだときの [`ComboHist::serve_step`]
+    step: Option<String>,
+    /// serve の段を残す読み方（段に積む・段をそのまま）
+    push: bool,
+}
+
+/// from の元に戻す段を、to の元に戻す段の後ろに移す（どちらのやり直す段もそのまま）
+fn pour(from: &mut History<Undo, Step>, to: &mut History<Undo, Step>) {
+    let mut v: Vec<_> = std::iter::from_fn(|| from.pop(true)).collect();
+    while let Some(x) = v.pop() {
+        to.pass(false, x);
+    }
 }
 
 /// 段の一方の側（落ち着いた文書）: 文書の正と見え方、段の名前に使う行
@@ -152,6 +171,8 @@ const SENT_KEEP: usize = 100;
 pub(super) struct ServeHist {
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// redo の後ろの使えない段の数（[`Self::cut_redo`]）
+    dead: usize,
 }
 
 impl ServeHist {
@@ -190,6 +211,13 @@ impl ServeHist {
         let undo = carry(&self.undo, u);
         let redo = carry(&self.redo, r);
         (self.undo, self.redo) = (undo, redo);
+        self.dead = self.dead.min(self.redo.len());
+    }
+
+    /// 今あるやり直す段を使えなくする: 変えた後の段なので、GUI で新しく変えたら使わない。serve はその変更を積むときに
+    /// 捨てるが、積む前に戻した変更（読み込みが誤りになったものなど）は serve に届かず、serve には残る
+    fn cut_redo(&mut self) {
+        self.dead = self.redo.len();
     }
 
     /// 段（元に戻す段は新しい順、やり直す段は次の順）
@@ -197,7 +225,7 @@ impl ServeHist {
         if back {
             &self.undo
         } else {
-            &self.redo
+            &self.redo[..self.redo.len() - self.dead]
         }
     }
 
@@ -373,7 +401,7 @@ impl ComboHist {
 
     pub(super) fn can(&self, cur: &crate::combo_doc::ComboDoc, back: bool) -> bool {
         if back {
-            if !self.hist.is_empty(true) {
+            if !self.hist.is_empty(true) || self.flying() {
                 return true;
             }
             let rev = cur.rev;
@@ -392,7 +420,20 @@ impl ComboHist {
 
     /// 段の名前（元に戻す段は新しい順、やり直す段は次の順）
     pub(super) fn list(&self, back: bool) -> Vec<Step> {
-        self.hist.labels(back).cloned().collect()
+        let out = self.hist.labels(back);
+        // 読みに出した段は、読めたら serve の 1 段になる（段を空から読むなら、そのままの数で serve の段より前に）
+        let sent = self.flight.as_ref().filter(|_| back).map(|f| {
+            let n = if f.push { 1 } else { usize::MAX };
+            f.steps.labels(true).take(n)
+        });
+        out.chain(sent.into_iter().flatten()).cloned().collect()
+    }
+
+    /// 段を読みに出して、返事を待っている
+    fn flying(&self) -> bool {
+        self.flight
+            .as_ref()
+            .is_some_and(|f| !f.steps.is_empty(true))
     }
 
     /// まだ serve に積んでいない段を n 段戻す（back）・やり直す（doc に当てる）。動かした段の数と
@@ -430,18 +471,37 @@ impl ComboHist {
         r
     }
 
-    /// 組合せを serve に読みに出した: push（段に積む・段をそのまま）なら、まだ積んでいない段は serve の 1 段に
-    /// なったので消す。push でない（serve の段を空から）なら、serve の段より前の段に移す
+    /// 組合せを serve に読みに出した: まだ積んでいない段の行き先は返事で決まる（[`Self::land`]）。push は serve の
+    /// 段を残す読み方（段に積む・段をそのまま）
     pub(super) fn sent_to_serve(&mut self, push: bool) {
-        let mut h = std::mem::take(&mut self.hist);
-        if !push {
-            let mut v = Vec::new();
-            while let Some(x) = h.pop(true) {
-                v.push(x);
+        let mut steps = History::default();
+        pour(&mut self.hist, &mut steps);
+        self.flight = Some(Flight {
+            steps,
+            step: self.serve_step.take(),
+            push,
+        });
+    }
+
+    /// 読みに出した組合せの返事が来た。読めた（ok）なら、段は serve の 1 段になったので消す（段を空から読んだなら、
+    /// serve の段より前の段に移す）。誤りなら serve には積まれていないので、まだ積んでいない段に戻す
+    pub(super) fn land(&mut self, ok: bool) {
+        let Some(mut f) = self.flight.take() else {
+            return;
+        };
+        if ok {
+            if !f.push {
+                pour(&mut f.steps, &mut self.base);
             }
-            for x in v.into_iter().rev() {
-                self.base.pass(false, x);
-            }
+            return;
+        }
+        // 待っている間に積んだ段は、その後ろに
+        pour(&mut self.hist, &mut f.steps);
+        pour(&mut f.steps, &mut self.hist);
+        self.serve_step = self.serve_step.take().or(f.step);
+        if !f.push {
+            // serve の場は前の文書のまま: 次も段を空から
+            self.serve_keep = false;
         }
     }
 
@@ -453,7 +513,9 @@ impl ComboHist {
     /// まだ serve に積んでいない変更がある（段・段にしていない変更）
     /// 画面ごとに何度も読むので、組合せの版 rev で段の後に変わっていないと分かれば丸ごと比べない
     pub(super) fn unsent(&self, cur: &crate::combo_doc::ComboDoc) -> bool {
-        !self.hist.is_empty(true) || (self.last_at.get() != Some(cur.rev) && self.pending(cur))
+        !self.hist.is_empty(true)
+            || self.flying()
+            || (self.last_at.get() != Some(cur.rev) && self.pending(cur))
     }
 }
 
@@ -506,6 +568,9 @@ impl Core {
 
     /// 今の文書を写しに移す（文書の欄は空になる）
     fn take_snap(&mut self) -> NewSnap {
+        // 戻すときは serve の段を空から読むので、返事を待っている段も手元に。待たせた元に戻すはこの文書のもの
+        self.d.combo_hist.land(false);
+        self.d.pending_undo = None;
         self.drop_kept(self.d.id);
         NewSnap {
             combo: {
@@ -735,39 +800,73 @@ impl Core {
     /// 1 回で動かすのは 1 つの層の中だけ（まだ serve に積んでいない段・serve の段・serve の段より前の段。層を越える分は
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo(&mut self, back: bool, n: usize) {
+        let n = n.max(1);
+        if let Some((b, m)) = self.d.pending_undo {
+            // 前に押した分がまだ当たっていない: 同じ向きなら足し、逆向きなら差し引く
+            self.d.pending_undo = match (b == back, m.cmp(&n)) {
+                (true, _) => Some((back, m + n)),
+                (false, std::cmp::Ordering::Greater) => Some((b, m - n)),
+                (false, std::cmp::Ordering::Equal) => None,
+                (false, std::cmp::Ordering::Less) => Some((back, n - m)),
+            };
+            return;
+        }
+        self.step_layer(back, n);
+    }
+
+    /// [`Core::undo`] の 1 つの層の分。その場で動かした段の数を返す（待たせたら [`Core::send_undo`] が続ける）
+    fn step_layer(&mut self, back: bool, n: usize) -> usize {
         // 戻して要素が減っても「外しました」は出さない
         self.d.combo_census = None;
         self.d.combo_hist.commit(&mut self.d.doc);
-        let n = n.max(1);
         let (local, serve, base) = (
-            self.d.combo_hist.list(back).len(),
+            self.d.combo_hist.hist.len(back),
             self.serve_list(back).len(),
             self.d.combo_hist.base_list(back).len(),
         );
+        // 一番上の段が読み込みの返事待ちなら、どの層になるかが決まってから戻す。やり直すは、待っている読み込み・元に戻すで
+        // 次の段が変わるので、済んでから（[`Core::send_undo`]）
+        let wait = if back {
+            local == 0 && self.d.combo_hist.flying()
+        } else {
+            self.busy_core()
+        };
+        if wait {
+            self.d.pending_undo = Some((back, n));
+            return 0;
+        }
         // 元に戻すは まだ積んでいない段 → serve → それより前、やり直すはその逆
         let order: [u8; 3] = if back { [0, 1, 2] } else { [2, 1, 0] };
         let Some(layer) = order
             .into_iter()
             .find(|l| [local, serve, base][usize::from(*l)] > 0)
         else {
-            if !self.step_doc(back) {
+            let moved = self.step_doc(back);
+            if !moved {
                 self.info(tr(if back {
                     "Nothing to undo"
                 } else {
                     "Nothing to redo"
                 }));
             }
-            return;
+            return usize::from(moved);
         };
         let k = [local, serve, base][usize::from(layer)];
         if layer == 1 {
             // 組み直しを読み終えてから送る（[`Core::send_undo`]）
             self.d.pending_undo = Some((back, n.min(k)));
-            return;
+            return 0;
         }
         let (moved, err) = if layer == 0 {
+            if back {
+                self.d.serve_hist.cut_redo();
+            }
             self.d.combo_hist.step(&mut self.d.doc, back, n.min(k))
         } else {
+            if back && !self.d.serve_hist.list(false).is_empty() {
+                // serve のやり直す段はここで無くなるので、その先の段もやり直せない
+                self.d.combo_hist.hist.clear_redo();
+            }
             self.d.serve_hist.clear();
             self.d.combo_hist.step_base(&mut self.d.doc, back, n.min(k))
         };
@@ -783,6 +882,7 @@ impl Core {
             }
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
+        moved
     }
 
     /// 今の文書が serve の場の組合せ（読み込んだ系が組合せのファイル）。中の段は serve の段
@@ -790,21 +890,32 @@ impl Core {
         self.d.loc.combo_path.is_some() && self.d.loc.file == self.d.loc.combo_path
     }
 
-    /// 頼んだ元に戻す・やり直すを、前の組み直しを読み終えてから serve に送る（画面ごと）
+    /// 待たせた元に戻す・やり直すを、前の組み直しを読み終えてから当てる（画面ごと。serve の段なら serve に送る）
     pub(super) fn send_undo(&mut self) {
         let Some((back, n)) = self.d.pending_undo else {
             return;
         };
-        if !self.serve_doc() {
+        if self.busy_core() {
+            return;
+        }
+        let local = back && !self.d.combo_hist.hist.is_empty(true);
+        if local || self.serve_list(back).is_empty() {
+            // 読み込みが誤りになって手元に戻った段・serve の段より前になった段・手元のやり直す段
             self.d.pending_undo = None;
+            let moved = self.step_layer(back, n);
+            // 続けて押した分が層を越えるなら、残りは次の画面で（動かせなければやめる）
+            if moved > 0 && moved < n {
+                self.d.pending_undo = Some((back, n - moved));
+            }
             return;
         }
-        if self.busy_core() || self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc) {
+        if self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc) {
             return;
         }
-        self.d.pending_undo = None;
+        let k = n.min(self.serve_list(back).len());
+        self.d.pending_undo = (n > k).then_some((back, n - k));
         let m = if back { "undo" } else { "redo" };
-        self.call(Tag::Undo, Call::json(m, json!({ "steps": n })));
+        self.call(Tag::Undo, Call::json(m, json!({ "steps": k })));
     }
 
     /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
