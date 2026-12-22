@@ -43,6 +43,8 @@ pub(crate) struct View {
     pub rename_err: Option<String>,
     /// 面の値の基本の値（今の系から読めたとき覚えておく。今の状態が上書きしているときに使う）
     pub base_cache: HashMap<Face, Value>,
+    /// 今の系の値が今の文書のものか（組み直しの途中は前の文書・状態のものなので、base_cache に覚えない）
+    pub fresh: bool,
     /// 表の選択と書き換え中の文字
     pub sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
@@ -1009,7 +1011,7 @@ pub(crate) fn ui(
                 ..f.clone()
             };
             let own = cur.as_deref().is_some_and(|n| c.own(it, n));
-            if !own {
+            if !own && view.fresh {
                 if let Some(v) = now(&key) {
                     view.base_cache.insert(key, v);
                 }

@@ -110,6 +110,30 @@ impl FaceMap {
         self
     }
 
+    /// 傾けた・偏心した要素と群の面の範囲（戻しの座標ブレークで終わる範囲）
+    pub fn moved_ranges(&self) -> impl Iterator<Item = [usize; 2]> + '_ {
+        let runs = self.fwd.iter().flat_map(|(_, runs)| runs);
+        runs.copied()
+            .filter(|r| self.rows.get(r[1]).is_some_and(|x| x.cb))
+    }
+
+    /// 当て先 w の厚さが、傾けた・偏心した要素か群の中の長さか。中の長さを変えると、後ろの座標の行の間隔のうち空気の
+    /// ほかの分（傾けた軸に沿った長さと、元の軸に沿った長さの差）が変わる
+    pub fn inside_moved(&self, w: &FaceWrite) -> bool {
+        let (k, gap) = match w {
+            FaceWrite::Face { k, key, .. } if key == "t" => (*k, false),
+            FaceWrite::Gap { k, .. } | FaceWrite::BackGap { k, .. } => (*k, true),
+            _ => return false,
+        };
+        let Some([a, b]) = self.spans.get(k).copied().flatten() else {
+            return false;
+        };
+        let cb = |j: usize| self.rows.get(j).is_some_and(|r| r.cb);
+        // 間隔は、範囲の中に後の要素があるときだけ
+        self.moved_ranges()
+            .any(|r| r[0] <= a && b <= r[1] && (!gap || !(b + 1..=r[1]).all(cb)))
+    }
+
     /// 要素 k の後の間隔を変えられない理由（[`FaceMap::placed`]）
     pub fn placed_after(&self, k: usize) -> Option<&'static str> {
         (self.placed.contains(&k)).then(|| {

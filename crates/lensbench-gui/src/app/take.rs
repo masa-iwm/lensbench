@@ -135,6 +135,7 @@ impl Core {
                     self.d.sys.param_vals.remove(p);
                 }
             }
+            Tag::WriteBack => self.d.sys.asked_back = None,
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
             // 読めなければ開く前の文書に戻す
             Tag::Load => {

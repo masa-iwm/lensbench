@@ -170,7 +170,7 @@ impl Core {
         if remote.is_empty() {
             return Ok(false);
         }
-        self.call(Tag::WriteBack, Call::WriteBack { ops: remote });
+        self.ask_write_back(remote)?;
         Ok(true)
     }
 
@@ -257,6 +257,10 @@ impl Core {
     /// 変えない
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
         let t = self.d.doc.truth();
+        // 返事は面の上書き・操作の全部なので、頼んだ後に変えた文書に当てると、その変更を消す
+        if (self.d.sys.asked_back.take()).is_some_and(|r| r != self.d.doc.rev) {
+            return Err(tr("The combination changed before the edit was finished, so the edit was not applied. Try again").into());
+        }
         let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(&t, v)?;
         let changed = !ops.is_empty();
         if changed {

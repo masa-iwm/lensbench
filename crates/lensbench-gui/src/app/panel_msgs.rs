@@ -36,6 +36,9 @@ impl Core {
                     );
                     return;
                 }
+                if let Err(e) = self.rows_ready() {
+                    return self.fail(e);
+                }
                 // 置き換えたガラスを先に（値の変更が面の並びを作り直す前に）
                 let cfgs = self.d.p.opt.run_configs.clone();
                 let glasses = op::result_glass_configs(&r, cfgs.len());
@@ -58,6 +61,9 @@ impl Core {
                 }
             }
             Action::Undo => {
+                if let Err(e) = self.rows_ready() {
+                    return self.fail(e);
+                }
                 if let Some(g) = self.d.p.opt.undo_glass.take() {
                     self.undo_glass(&g);
                 }
@@ -275,6 +281,32 @@ impl Core {
     /// レンズデータの表の操作
     pub(super) fn on_ld(&mut self, a: lens_data::Act) {
         use lens_data::Act;
+        // 行の番号から文書を書く操作は、行が今の文書のものでない間は断る。まとめた操作は最初に 1 回だけ見る
+        // （途中は自分の変更で文書が進む）
+        let writes = matches!(
+            a,
+            Act::Batch(_)
+                | Act::Edit { .. }
+                | Act::Fields { .. }
+                | Act::Data { .. }
+                | Act::Ops(_)
+                | Act::ConfigRow { .. }
+                | Act::DropOverride { .. }
+                | Act::MakeGroup { .. }
+                | Act::DropPick { .. }
+                | Act::OptVar(_)
+        );
+        if writes {
+            if let Err(e) = self.rows_ready() {
+                return self.fail(e);
+            }
+        }
+        self.do_ld(a);
+    }
+
+    /// [`Self::on_ld`] の本体
+    fn do_ld(&mut self, a: lens_data::Act) {
+        use lens_data::Act;
         let ids = self.d.doc.view().ids();
         let lead = self.d.doc.view().lead_stop;
         let live = self.d.doc.view().span_ids();
@@ -342,7 +374,7 @@ impl Core {
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
                 for a in acts {
-                    self.on_ld(a);
+                    self.do_ld(a);
                     if self.fails != fails {
                         // 前の部分が当てた操作も、前の文書との差の操作と前の見え方で戻す
                         if let Err(e) = self.back_to_doc(before) {

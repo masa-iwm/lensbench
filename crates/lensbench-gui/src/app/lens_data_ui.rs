@@ -271,7 +271,9 @@ impl Core {
         let ranges = self.d.doc.ranges().to_vec();
         // 表の行と値は文書の正から読む（版が進むまで作り直さない）
         let mc = self.d.doc.mc_doc();
+        let fresh = self.rows_current();
         let st = &mut self.d.p.states;
+        st.fresh = fresh;
         crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges);
         let _ = self.apply_mc_edits();
     }
@@ -290,14 +292,25 @@ impl Core {
                 }
                 continue;
             }
-            let ops = {
+            let t = self.d.doc.truth();
+            let current = self.rows_current();
+            let (ops, read) = {
                 let (faces, cbs) = (self.face_index(), self.face_index_of(true));
                 let rows = &self.d.sys.ld_rows;
+                let read = std::cell::Cell::new(false);
                 let now = |f: &crate::state_table::Face| -> Option<Value> {
+                    read.set(true);
                     face_now(rows, &faces, &cbs, f)
                 };
-                let t = self.d.doc.truth();
-                e.ops(&t, &*mc, self.d.doc.gui_view(), &self.d.p.states, &now)
+                let ops = e.ops(&t, &*mc, self.d.doc.gui_view(), &self.d.p.states, &now);
+                (ops, read.get())
+            };
+            // 今の系の値を書く編集は、行が今の文書のものになってから（自動で組み直さない設定なら、rows_ready が組み直す）
+            let ops = match (ops, read) {
+                (Some(Ok(_)), true) if !current => Some(self.rows_ready().and_then(|()| {
+                    Err(tr("The system is being rebuilt. Try again when it is done").into())
+                })),
+                (ops, _) => ops,
             };
             match ops {
                 Some(Ok((ops, None))) if ops.is_empty() => {}
@@ -420,13 +433,7 @@ impl Core {
     ) -> Result<Vec<lensbench_docedit::face_edit::FaceWrite>, String> {
         let now = self.d.doc.gui_view();
         let (t, v, row) = match &self.d.sys.gaps {
-            Some(g) => {
-                // 別の状態・光束や要素を足した後の系を読んでいる間は、見えている行が今の文書のものでない
-                if g.t.len() != m.rows.len() || g.mark.view.shown() != now.shown() {
-                    return Err(tr("The system is being rebuilt. Try again when it is done").into());
-                }
-                (&g.mark.truth, &g.mark.view, g.t.get(j).copied())
-            }
+            Some(g) => (&g.mark.truth, &g.mark.view, g.t.get(j).copied()),
             None => (self.d.doc.truth_ref(), now, m.rows.get(j).map(|r| r.t)),
         };
         m.to_air(
@@ -448,14 +455,51 @@ impl Core {
         writes: Vec<lensbench_docedit::face_edit::FaceWrite>,
     ) -> Result<(), String> {
         use lensbench_docedit::doc_edit::{face_doc, face_ops};
+        use lensbench_docedit::face_edit::FaceWrite;
         let v = self.d.doc.gui_view().clone();
         let state = v.state.as_deref();
+        let mirror = |k: usize| {
+            let span = m.spans.get(k).copied().flatten();
+            span.is_none_or(|[a, b]| (a..=b).any(|j| m.rows.get(j).is_some_and(|r| r.mirror)))
+        };
+        // 要素の分け直し・鏡にする（鏡をやめる）変更の後は、行と要素の対応・間隔の向きが変わる。傾けた要素・群の中の
+        // 長さを変えた後は、後ろの間隔の空気のほかの分が変わる
+        // 傾けた範囲の中にソルブで決まる厚みがあれば、どの変更でも（範囲の前の面の変更でも）その厚みが動きうる
+        let solved = m.moved_ranges().any(|[a, b]| {
+            (a..=b).any(|j| {
+                let r = self.d.sys.ld_rows.get(j);
+                r.is_some_and(|r| ld_combo::solved_reason(r, "t").is_some())
+            })
+        });
+        let same_rows = !solved
+            && !writes.iter().any(|w| match w {
+                FaceWrite::Reshape { .. } => true,
+                w if m.inside_moved(w) => true,
+                FaceWrite::Face { k, key, value, .. } => {
+                    key == "material"
+                        && (mirror(*k)
+                            || value
+                                .as_str()
+                                .is_some_and(|g| g.eq_ignore_ascii_case("MIRROR")))
+                }
+                _ => false,
+            });
+        self.d.doc.sync();
+        let from = self.d.doc.rev;
         if let Some(ops) = face_ops(&v.on_path(t), &m.ids, state, &writes) {
-            return ops.and_then(|ops| self.apply_doc_ops(&ops));
+            ops.and_then(|ops| self.apply_doc_ops(&ops))?;
+            if same_rows {
+                self.d.sys.row_step(from, self.d.doc.rev);
+            }
+            return Ok(());
         }
         let locked = |id: &str| v.is_locked(id);
         if let Some(sd) = face_doc(t, &m.ids, state, &v.sys_own, &locked, &writes) {
-            return sd.and_then(|sd| self.apply_sys_doc(&sd));
+            sd.and_then(|sd| self.apply_sys_doc(&sd))?;
+            if same_rows {
+                self.d.sys.row_step(from, self.d.doc.rev);
+            }
+            return Ok(());
         }
         Err(tr("This value cannot be changed here").into())
     }

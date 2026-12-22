@@ -318,6 +318,8 @@ Back to the value of the element	要素の値に戻す
 Overridden in this combination (right-click to remove)	この組合せで上書きした値（右クリックで解除）
 Surface outside the combination elements (only the thickness of the leading stop can be changed)	組合せの要素の外の面（前の絞りは厚みだけ）
 Coating	コーティング
+The combination changed before the edit was finished, so the edit was not applied. Try again	変更が終わる前に組合せが変わったので、当てませんでした。もう一度変えてください
+The previous edit is still being applied. Try again when it is done	前の変更を当てています。終わってからもう一度変えてください
 The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
 The spacing must be 0 or more	間隔は 0 以上
 The spacing here includes {} mm besides the air after the element (its own thickness, a group shift), so it can't be made shorter than that	この間隔には要素の後の空気のほかに {} mm（要素の厚み・群の移動など）が入っているので、それより短くできません

@@ -1066,6 +1066,8 @@ impl Core {
     /// 像面の前の面から近軸の焦点までを、最後の空気にする（cardinal の結果 v）
     fn focus_from(&mut self, v: &Value) {
         match combo::paraxial_focus(v) {
+            // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
+            Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = true,
             Some(t) => {
                 if let Err(e) = self.set_image_gap(t) {
                     return self.fail(e);

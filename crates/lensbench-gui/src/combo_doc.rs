@@ -152,6 +152,8 @@ impl Default for ComboDoc {
 #[derive(Default)]
 pub(crate) struct Snap {
     mark: Option<DocMark>,
+    /// 写したときの文書の版（[`Snap::of_mark`] の写しは分からない）
+    pub rev: Option<u64>,
     /// 今の文書と比べた版と、そのときの答え
     seen_at: std::cell::Cell<Option<(u64, bool)>>,
 }
@@ -161,6 +163,7 @@ impl Snap {
     pub(crate) fn of(doc: &ComboDoc) -> Snap {
         Snap {
             mark: Some(doc.mark_ref()),
+            rev: Some(doc.rev),
             seen_at: std::cell::Cell::new(Some((doc.rev, true))),
         }
     }
@@ -169,6 +172,7 @@ impl Snap {
     pub(crate) fn of_mark(m: DocMark) -> Snap {
         Snap {
             mark: Some(m),
+            rev: None,
             seen_at: Default::default(),
         }
     }

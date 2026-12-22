@@ -340,3 +340,251 @@ fn type_gap(h: &mut Harness<'static, App>, j: usize, x: f64) {
     );
     c.surface_fields(&spans, j, Map::from_iter([("t".to_string(), json!(x))]));
 }
+
+/// 文書を f で変える（面の表の外からの変更）
+fn change(h: &mut Harness<'static, App>, f: impl Fn(&mut Value)) {
+    let c = &mut h.state_mut().c;
+    let t = c.d.doc.truth();
+    let mut v = serde_json::to_value(&t).unwrap();
+    f(&mut v);
+    let q = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    let ops = lensbench_project::doc_ops::diff(&t, &q).unwrap();
+    assert!(!ops.is_empty());
+    c.apply_doc_ops(&ops).unwrap();
+}
+
+/// 面の表の行 j の欄 col に x を打つ（表の操作として。断られたら文書は変わらない）。当たったか
+fn type_cell(h: &mut Harness<'static, App>, j: usize, col: lens_data::Col, x: f64) -> bool {
+    let c = &mut h.state_mut().c;
+    let (fails, t) = (c.fails, c.d.doc.truth());
+    c.on_ld(lens_data::Act::Edit {
+        j,
+        col,
+        value: json!(x),
+    });
+    let ok = c.fails == fails;
+    assert!(ok || c.d.doc.truth() == t, "refused but changed");
+    ok
+}
+
+/// 要素の自分の厚み・群の移動を変えた後、組み直しが終わる前に後ろの間隔を打つと、打った値になるか断る（行は変える前の
+/// 系のもので、間隔のうち空気のほかの分が今の文書と違う）。組み直した後は打った値になる
+#[test]
+fn a_gap_typed_after_another_change_is_right_or_refused() {
+    let _g = serial();
+    type Change = fn(&mut Value, f64);
+    let cases: [(&str, Option<&str>, usize, Change); 2] = [
+        ("P27_power_budget", None, 2, |v, x| {
+            v["blocks"][2]["surfaces"][0]["t"] = json!(x);
+        }),
+        ("P17_zoom_three_groups", Some("mid"), 3, |v, x| {
+            v["states"][1]["set"]["G2"]["shift"] = json!(x);
+        }),
+    ];
+    for (f, state, j, edit) in cases {
+        for auto in [true, false] {
+            let mut h = open_sample(f);
+            if state.is_some() {
+                pick_state(&mut h, state);
+            }
+            h.state_mut().c.s.auto_build = auto;
+            let t0 = h.state().c.d.sys.ld_rows[j].t;
+            for i in 0..12 {
+                let other = 0.5 + 0.25 * i as f64;
+                change(&mut h, |v| edit(v, other));
+                if auto {
+                    h.run_steps(i / 2);
+                }
+                let x = t0 + 2.0 + i as f64;
+                let ok = type_cell(&mut h, j, lens_data::Col::T, x);
+                assert!(!ok || i > 1, "{f}: taken from the rows of the old system");
+                settle(&mut h);
+                if !ok {
+                    assert!(type_cell(&mut h, j, lens_data::Col::T, x), "{f} {i}");
+                    settle(&mut h);
+                }
+                let got = h.state().c.d.sys.ld_rows[j].t;
+                assert!((got - x).abs() < 1e-9, "{f} {auto} {i}: {x} became {got}");
+            }
+        }
+    }
+}
+
+/// 面を足した後、組み直しが終わる前に前の行の番号で打った値は、別の面に入れずに断る。表の値の変更だけなら断らない
+#[test]
+fn a_cell_typed_after_inserting_a_surface_is_refused() {
+    let _g = serial();
+    let mut h = open_sample("P17_zoom_three_groups");
+    let (r, t) = (lens_data::Col::R, lens_data::Col::T);
+    let a = h
+        .state()
+        .c
+        .d
+        .sys
+        .ld_rows
+        .iter()
+        .position(|x| (x.r - 62.0).abs() < 1e-9)
+        .unwrap();
+    assert!(type_cell(&mut h, a, r, 63.0));
+    assert!(type_cell(&mut h, a, t, 4.5));
+    assert!(type_cell(&mut h, a + 1, t, 41.0));
+    assert!(type_cell(&mut h, a + 1, r, -61.0));
+    settle(&mut h);
+    let rows = &h.state().c.d.sys.ld_rows;
+    let got = [rows[a].r, rows[a].t, rows[a + 1].t, rows[a + 1].r];
+    assert_eq!(got, [63.0, 4.5, 41.0, -61.0]);
+    h.state_mut().c.on_ld(lens_data::Act::Ops(vec![
+        json!({"op": "insert_surface", "at": a + 1}),
+    ]));
+    assert!(!type_cell(&mut h, a + 1, r, -50.0));
+    settle(&mut h);
+    assert!(type_cell(&mut h, a + 2, r, -50.0));
+    settle(&mut h);
+    assert_eq!(h.state().c.d.sys.ld_rows[a + 2].r, -50.0);
+}
+
+/// ソルブを頼んだ返事が来る前に変えた面の値は、返事で消えない。面の値を変えた直後に頼んだソルブは、変えた文書から
+/// 作り、どちらも残る
+#[test]
+fn a_solve_keeps_the_changes_made_around_it() {
+    let _g = serial();
+    let mut h = open_sample("P10_catalog_four");
+    let conic = lens_data::Col::Conic;
+    let solve = json!({"op": "add_solve", "surface": 2, "kind": "marginal_height"});
+    let k = |h: &Harness<'static, App>, j: usize| h.state().c.d.sys.ld_rows[j].k;
+    // 頼んだ直後に変える
+    let ops = || lens_data::Act::Ops(vec![solve.clone()]);
+    h.state_mut().c.on_ld(ops());
+    assert!(type_cell(&mut h, 1, conic, -0.5));
+    settle(&mut h);
+    assert_eq!(k(&h, 1), -0.5);
+    // 変えた直後に頼む
+    assert!(type_cell(&mut h, 1, conic, -0.75));
+    let fails = h.state().c.fails;
+    h.state_mut().c.on_ld(ops());
+    assert_eq!(h.state().c.fails, fails);
+    settle(&mut h);
+    assert_eq!(k(&h, 1), -0.75);
+    let p = h.state_mut().c.d.doc.project().to_string();
+    assert!(p.contains("marginal_height"), "{p}");
+    // 返事を待たずに 2 つ目を頼むと断る（1 つ目を消さない）。返事の後は当たる
+    let second = json!({"op": "add_solve", "surface": 4, "kind": "marginal_height"});
+    let twice = || lens_data::Act::Ops(vec![second.clone()]);
+    let n = |h: &mut Harness<'static, App>| {
+        let p = h.state_mut().c.d.doc.project().to_string();
+        p.matches("marginal_height").count()
+    };
+    let drop = json!({"op": "remove_solve", "surface": 2, "what": "t"});
+    h.state_mut().c.on_ld(lens_data::Act::Ops(vec![drop]));
+    settle(&mut h);
+    assert_eq!(n(&mut h), 0);
+    h.state_mut().c.on_ld(ops());
+    let fails = h.state().c.fails;
+    h.state_mut().c.on_ld(twice());
+    assert_eq!(h.state().c.fails, fails + 1);
+    settle(&mut h);
+    assert_eq!(n(&mut h), 1);
+    h.state_mut().c.on_ld(twice());
+    settle(&mut h);
+    assert_eq!(n(&mut h), 2);
+}
+
+/// 鏡の材料を変えられたら、組み直しが終わるまで後ろの間隔は断る（間隔の向きが変わる）
+#[test]
+fn a_gap_typed_after_changing_a_mirror_is_refused() {
+    let _g = serial();
+    for f in ["P3_fold", "P4_double_pass"] {
+        let n = open_sample(f).state().c.d.sys.ld_rows.len();
+        for j in 1..n - 1 {
+            let mut h = open_sample(f);
+            let c = &mut h.state_mut().c;
+            if !c.d.sys.ld_rows[j].material.eq_ignore_ascii_case("MIRROR") {
+                continue;
+            }
+            let fails = c.fails;
+            c.on_ld(lens_data::Act::Edit {
+                j,
+                col: lens_data::Col::Material,
+                value: json!(""),
+            });
+            let taken = c.fails == fails;
+            assert!(!taken || !type_cell(&mut h, j, lens_data::Col::T, 12.5));
+        }
+    }
+}
+
+/// 傾けた要素・群の中の長さを変えた直後の、後ろの間隔は断る（後ろの座標の行の厚みのうち空気のほかの分が、中の長さと
+/// 傾きで変わる）。組み直した後は打った値になる
+#[test]
+fn a_gap_typed_after_a_length_inside_a_tilted_range_is_refused() {
+    let _g = serial();
+    let t = lens_data::Col::T;
+    type Change = fn(&mut Value);
+    // 見本・変え方・中の長さの行・後ろの間隔の行。2 件目は、群の中に玉を 1 枚足して群を傾ける
+    let cases: [(&str, Change, usize, usize); 3] = [
+        (
+            "P1_tilted",
+            |v| v["blocks"][2]["tilt"] = json!([30, 0, 0]),
+            3,
+            5,
+        ),
+        ("P17_zoom_three_groups", tilted_pair, 5, 9),
+        ("P17_zoom_three_groups", tilted_pair, 6, 9),
+    ];
+    for (f, edit, inner, tail) in cases {
+        let mut h = open_sample(f);
+        change(&mut h, edit);
+        settle(&mut h);
+        assert!(type_cell(&mut h, inner, t, 9.0), "{f} {inner}");
+        assert!(!type_cell(&mut h, tail, t, 30.0), "{f} {inner}");
+        settle(&mut h);
+        assert_eq!(h.state().c.d.sys.ld_rows[inner].t, 9.0);
+        assert!(type_cell(&mut h, tail, t, 30.0), "{f} {inner}");
+        // 群の外の間隔は、続けて打てる
+        assert!(type_cell(&mut h, tail, t, 31.0), "{f} {inner}");
+        settle(&mut h);
+        let got = h.state().c.d.sys.ld_rows[tail].t;
+        assert!((got - 31.0).abs() < 1e-9, "{f} {inner}: {got}");
+    }
+}
+
+/// P17 の群 G2 を玉 2 枚にして傾ける
+fn tilted_pair(v: &mut Value) {
+    let g = &mut v["blocks"][4];
+    let mut l = g["blocks"][0].clone();
+    l["id"] = json!("G2b");
+    let g2 = g["blocks"].as_array_mut().unwrap();
+    g2.push(json!({"type": "air", "t": 3}));
+    g2.push(l);
+    g["tilt"] = json!([30, 0, 0]);
+}
+
+/// 傾けた範囲の中にソルブで決まる厚みがあれば、材料を変えた直後の後ろの間隔は断る（ソルブの厚みが動くと、後ろの座標の
+/// 行の厚みのうち空気のほかの分も変わる）。組み直した後は打った値になる
+#[test]
+fn a_gap_typed_after_a_change_that_moves_a_solve_in_a_tilted_range_is_refused() {
+    let _g = serial();
+    let mut h = open_sample("P7_zmx_groups");
+    change(&mut h, |v| {
+        let a0 = (v["blocks"].as_array_mut().unwrap().iter_mut())
+            .find(|b| b["id"] == "A0")
+            .unwrap();
+        a0["tilt"] = json!([12, 7, 0]);
+    });
+    settle(&mut h);
+    let c = &mut h.state_mut().c;
+    let fails = c.fails;
+    c.on_ld(lens_data::Act::Edit {
+        j: 4,
+        col: lens_data::Col::Material,
+        value: json!("N-BK7"),
+    });
+    assert_eq!(c.fails, fails);
+    let t = lens_data::Col::T;
+    assert!(!type_cell(&mut h, 10, t, 9.75));
+    settle(&mut h);
+    assert!(type_cell(&mut h, 10, t, 9.75));
+    settle(&mut h);
+    let got = h.state().c.d.sys.ld_rows[10].t;
+    assert!((got - 9.75).abs() < 1e-9, "{got}");
+}

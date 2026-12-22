@@ -29,6 +29,11 @@ pub(super) struct SysCopy {
     pub(super) loading: Loading,
     /// 読み込みの返事が来て、面の表の返事を待っている間の、読んだ文書
     pub(super) loaded: Loading,
+    /// 行を組んだ文書から、面の表の変更だけで進んだ文書の版の範囲（最初, 最後）。この間は、行の並び・要素との対応・
+    /// 空気のほかの分が変わらない（[`Core::rows_ready`]）
+    pub(super) row_revs: (u64, u64),
+    /// ソルブ・ピックアップなどを serve の write_back に頼んだときの文書の版
+    pub(super) asked_back: Option<u64>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
 }
@@ -36,6 +41,8 @@ pub(super) struct SysCopy {
 /// [`SysCopy::gaps`]
 pub(super) struct GapBase {
     pub(super) mark: crate::combo_doc::DocMark,
+    /// 文書の版
+    pub(super) rev: Option<u64>,
     /// 面の表の行の厚み
     pub(super) t: Vec<f64>,
 }
@@ -48,7 +55,7 @@ pub(super) enum Loading {
     #[default]
     Unknown,
     /// 組合せの文書
-    Combo(Box<crate::combo_doc::DocMark>),
+    Combo(Box<crate::combo_doc::DocMark>, Option<u64>),
     /// 組合せでない系
     Other,
 }
@@ -59,9 +66,10 @@ impl SysCopy {
     pub(super) fn put_rows(&mut self, rows: Vec<lens_data::Row>) {
         match std::mem::take(&mut self.loaded) {
             Loading::Unknown => {}
-            Loading::Combo(mark) => {
+            Loading::Combo(mark, rev) => {
                 self.gaps = Some(GapBase {
                     mark: *mark,
+                    rev,
                     t: rows.iter().map(|r| r.t).collect(),
                 });
             }
@@ -78,7 +86,71 @@ impl SysCopy {
     }
 }
 
+impl SysCopy {
+    /// 文書の版が、面の表の変更で from から to に進んだ
+    pub(super) fn row_step(&mut self, from: u64, to: u64) {
+        if self.row_revs.1 == from {
+            self.row_revs.1 = to;
+        } else {
+            self.row_revs = (from, to);
+        }
+    }
+}
+
 impl Core {
+    /// 面の表の行の番号・厚みを、今の文書への書き込みに使えるか。行は最後に組んだ文書のもので、組み直しが終わるまでは
+    /// 今の文書より古い。その間に進んだのが面の表の変更だけなら使える
+    pub(super) fn rows_current(&self) -> bool {
+        let Some(g) = &self.d.sys.gaps else {
+            return true;
+        };
+        let (doc, revs) = (&self.d.doc, self.d.sys.row_revs);
+        let linked = g
+            .rev
+            .is_some_and(|r| r == doc.rev || (revs.0 <= r && r <= revs.1 && revs.1 == doc.rev));
+        g.t.len() == self.d.sys.ld_rows.len()
+            && g.mark.view.shown() == doc.gui_view().shown()
+            && (linked || g.mark.truth == *doc.truth_ref())
+    }
+
+    /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る（自動で組み直さない設定なら
+    /// ここで組み直す）
+    pub(super) fn rows_ready(&mut self) -> Result<(), String> {
+        self.d.doc.sync();
+        if self.rows_current() {
+            return Ok(());
+        }
+        if !self.s.auto_build && !self.d.loc.built_combo.same(&self.d.doc) {
+            self.build_doc();
+        }
+        Err(tr("The system is being rebuilt. Try again when it is done").into())
+    }
+
+    /// 面の操作 ops を serve の write_back に頼む（返事は [`Core::take_write_back`]）。serve の系が今の文書になってから
+    /// 読むように、組んでいない変更があれば先に組む
+    pub(super) fn ask_write_back(
+        &mut self,
+        ops: Vec<lensbench_project::edit_spec::EditOp>,
+    ) -> Result<(), String> {
+        self.d.doc.sync();
+        // 前に頼んだ分を当てる前の文書から作った返事は、その分を消す
+        if self.d.sys.asked_back.is_some() {
+            return Err(
+                tr("The previous edit is still being applied. Try again when it is done").into(),
+            );
+        }
+        let built = self.d.loc.built_combo.same(&self.d.doc);
+        if self.d.load_stale || (!built && self.busy_core()) {
+            return Err(tr("The system is being rebuilt. Try again when it is done").into());
+        }
+        if !built {
+            self.build_doc();
+        }
+        self.d.sys.asked_back = Some(self.d.doc.rev);
+        self.call(Tag::WriteBack, Call::WriteBack { ops });
+        Ok(())
+    }
+
     /// 機構部品を選んでいる間、今の系の mech-check を（無ければ）頼み、結果を図の札へ渡す（[`crate::combo::mech::check`]）
     pub(super) fn mech_check_tick(&mut self, ctx: &egui::Context) {
         let want = crate::combo::mech::selected(ctx).is_some()

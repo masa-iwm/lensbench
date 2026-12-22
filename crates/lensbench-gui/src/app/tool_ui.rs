@@ -194,7 +194,10 @@ impl Core {
                     value: Num(*x),
                 })
                 .collect();
-            self.call(Tag::WriteBack, Call::WriteBack { ops });
+            if let Err(e) = self.ask_write_back(ops) {
+                self.fail(e);
+                return false;
+            }
             return true;
         };
         let ids = self.d.doc.view().span_ids();

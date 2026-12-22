@@ -55,6 +55,10 @@ impl Core {
     /// 最適化の変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
     /// （固めると文書が変わり、系を作り直す）
     pub(super) fn sync_var_names(&mut self) {
+        // 組み直しの途中は、行の番号が今の文書のブロックに当たらない
+        if !self.rows_current() {
+            return;
+        }
         let sys = self.param_sys();
         if sys.faces.is_empty() {
             return;

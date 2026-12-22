@@ -168,7 +168,7 @@ impl Core {
             .then(|| self.d.loc.built_combo.get().cloned())
             .flatten()
             .map_or(sys_copy::Loading::Other, |m| {
-                sys_copy::Loading::Combo(Box::new(m))
+                sys_copy::Loading::Combo(Box::new(m), self.d.loc.built_combo.rev)
             });
         self.call(Tag::Load, Call::Load(Box::new(req)));
         self.info(trf("Reading {}…", &[&file]));
