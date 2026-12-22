@@ -28,6 +28,8 @@ pub struct Look {
     pub fringes: Option<[f64; 3]>,
     /// 凡例で隠した系列の名前
     pub hidden: BTreeSet<String>,
+    /// 凡例を省かない（紙の図。画面では高さの 1/4 までで残りは数だけ、名前が 1 つなら出さない）
+    pub full_legend: bool,
 }
 
 /// 色と、図の記述に無い語
@@ -413,6 +415,44 @@ impl<'a> Plot<'a> {
         h.max(rows.sum::<f32>() + top + legend) + rest
     }
 
+    /// 幅 w に描いて余らない、グラフ 1 枚の高さ（縦横の縮尺をそろえる図は、枠の幅を使い切る高さ。ほかは決まらない）
+    fn graph_height(&self, p: &Panel, w: f32) -> f32 {
+        if !p.equal {
+            return f32::INFINITY;
+        }
+        let [x0, x1, y0, y1] = home(p, &self.look.hidden);
+        let ratio = ((y1 - y0) / (x1 - x0)) as f32;
+        let bar = p.image.as_ref().is_some_and(|i| i.rgb.is_empty());
+        // 題・縦軸の名前・目盛り・横軸の名前の行
+        let words = LINE * (3 + usize::from(p.title.is_some())) as f32 + 5.0;
+        let frame = (w - if bar { BAR } else { 8.0 }) * ratio;
+        (frame + words).max(min_height(p))
+    }
+
+    /// 紙に描くときの高さ: 幅 w で、グラフ 1 枚の高さを graph 以下でそろえ、表と凡例は全部入る高さ
+    pub fn page_height(&self, w: f32, graph: f32, m: Measure) -> f32 {
+        let Some(v) = self.view() else { return 0.0 };
+        let rows = |cols: usize| {
+            let cw = (w - GAP * (cols - 1) as f32) / cols as f32;
+            let graphs = v.panels.iter().filter(|p| p.table.is_empty());
+            let graph = graphs
+                .map(|p| self.graph_height(p, cw).min(graph))
+                .fold(0.0, f32::max);
+            let row = |p: &Panel| match p.table.is_empty() {
+                true => graph,
+                false => table_height(p),
+            };
+            let r = v.panels.chunks(cols).map(|r| r.iter().map(row));
+            r.map(|r| r.fold(0.0, f32::max) + GAP).sum::<f32>()
+        };
+        // 縦横の縮尺をそろえた図は、描くときに大きく見える列の数に並べ直す
+        let cols = v.columns.clamp(1, v.panels.len().max(1));
+        let height = rows(columns(v, w, rows(cols)));
+        let legend = legend_rows(&self.legend(v), w, m).len() as f32 * LINE;
+        let notes = self.notes(v, w, m).concat().len() as f32 * LINE;
+        height + legend + notes
+    }
+
     /// 注意の文の行: 図の上に出すものと、図の下へ送るもの。行が多いときは、図が見えるように最初の文だけを上に出す。
     /// その文も長ければ上は 2 行までにし、全文を下に出す
     fn notes(&self, v: &View, w: f32, m: Measure) -> [Vec<String>; 2] {
@@ -434,6 +474,22 @@ impl<'a> Plot<'a> {
         }
         [lines[0].clone(), lines[1..].concat()]
     }
+}
+
+/// 凡例を幅 w に折り返した行（項目と左端）
+fn legend_rows<'e>(es: &'e [Entry], w: f32, m: Measure) -> Vec<Vec<(&'e Entry, f32)>> {
+    let mut rows: Vec<Vec<(&Entry, f32)>> = Vec::new();
+    let mut x = 0.0;
+    for e in es {
+        let need = 24.0 + m(&e.label, F).x + 12.0;
+        if rows.is_empty() || x + need > w && x > 0.0 {
+            rows.push(Vec::new());
+            x = 0.0;
+        }
+        rows.last_mut().expect("a row").push((e, x));
+        x += need;
+    }
+    rows
 }
 
 struct Entry {
@@ -484,8 +540,8 @@ impl Plot<'_> {
                 }
             }
         }
-        // 名前 1 つだけの凡例は、軸の名前と同じことを言うだけ
-        if out.len() == 1 {
+        // 名前 1 つだけの凡例は、軸の名前と同じことを言うだけ（紙では、どの視野の図かなどが分かるように出す）
+        if out.len() == 1 && !self.look.full_legend {
             Vec::new()
         } else {
             out
@@ -494,19 +550,12 @@ impl Plot<'_> {
 
     /// 凡例を下から置く（高さの 1/4 まで。低くても 3 行）。使った高さ
     fn put_legend(&self, d: &mut Drawn, es: &[Entry], size: V2, m: Measure) -> f32 {
-        let most = ((size.y / 4.0 / LINE) as usize).max(3);
+        let most = match self.look.full_legend {
+            true => usize::MAX,
+            false => ((size.y / 4.0 / LINE) as usize).max(3),
+        };
         let (st, out) = (&self.style, &mut d.prims);
-        let mut rows: Vec<Vec<(&Entry, f32)>> = vec![Vec::new()];
-        let mut x = 0.0;
-        for e in es {
-            let w = 24.0 + m(&e.label, F).x + 12.0;
-            if x + w > size.x && x > 0.0 {
-                rows.push(Vec::new());
-                x = 0.0;
-            }
-            rows.last_mut().expect("a row").push((e, x));
-            x += w;
-        }
+        let rows = legend_rows(es, size.x, m);
         let shown = rows.len().min(most);
         let hidden: usize = rows[shown..].iter().map(Vec::len).sum();
         let h = if es.is_empty() {
@@ -732,49 +781,57 @@ impl Plot<'_> {
         if !named {
             xl.clear();
         }
-        // 縮尺をそろえる図は枠の左が空くので、縦軸の名前は枠の横に置ける
-        let frame = cell.height() - 5.0 - LINE - if xl.is_empty() { 0.0 } else { LINE };
-        let side = p.equal && !bar && (cell.width() - frame) / 2.0 > m(&yl, F).x + 28.0;
+        let below = LINE + if xl.is_empty() { 0.0 } else { LINE };
+        let name = m(&yl, F).x;
+        // 枠の上を above 空けたときの、縦軸の目盛り・その幅・枠
+        let mut place = |above: f32| {
+            let ys = step(yr, ((cell.height() - above - below) / 28.0).min(6.0));
+            let y_ticks: Vec<(f64, String)> = match p.y.ticks.is_empty() {
+                true => ticks(yr, ys)
+                    .into_iter()
+                    .map(|v| (v, tick_text(v, ys, big(yr))))
+                    .collect(),
+                false => (p.y.ticks.iter())
+                    .map(|t| (t.at, t.label.english()))
+                    .collect(),
+            };
+            let left = y_ticks
+                .iter()
+                .map(|t| m(&t.1, F).x)
+                .fold(0.0, f32::max)
+                .min(cell.width() * 0.4)
+                + 6.0;
+            let room = Rect2::from_min_max(
+                cell.min + v2(left, above),
+                cell.max - v2(if bar { BAR } else { 8.0 }, below),
+            );
+            if room.width() < 24.0 || room.height() < 24.0 {
+                return None;
+            }
+            // 縦横の縮尺をそろえる図は、枠を図の縦横比に縮める（拡大しても枠は同じ）
+            let r = if p.equal {
+                let (w, h) = ((all[1] - all[0]) as f32, (all[3] - all[2]) as f32);
+                let s = (room.width() / w).min(room.height() / h);
+                let at = v2(room.center().x - w * s / 2.0, room.top());
+                Rect2::from_min_size(at, v2(w * s, h * s))
+            } else {
+                room
+            };
+            Some((y_ticks, left, r))
+        };
+        // 縦軸の名前は枠の上に。縮尺をそろえる図で枠の左が空けば、目盛りの字の左に置いて枠を大きくする
+        let beside = (p.equal && !bar && !yl.is_empty())
+            .then(|| place(5.0))
+            .flatten();
+        let beside = beside.filter(|(_, left, r)| r.left() - left > cell.left() + name);
+        let side = beside.is_some();
         let above = if yl.is_empty() || side {
             5.0
         } else {
             LINE + 5.0
         };
-        let below = LINE + if xl.is_empty() { 0.0 } else { LINE };
-        let ys = step(yr, ((cell.height() - above - below) / 28.0).min(6.0));
-        let y_ticks: Vec<(f64, String)> = match p.y.ticks.is_empty() {
-            true => ticks(yr, ys)
-                .into_iter()
-                .map(|v| (v, tick_text(v, ys, big(yr))))
-                .collect(),
-            false => {
-                p.y.ticks
-                    .iter()
-                    .map(|t| (t.at, t.label.english()))
-                    .collect()
-            }
-        };
-        let left = y_ticks
-            .iter()
-            .map(|t| m(&t.1, F).x)
-            .fold(0.0, f32::max)
-            .min(cell.width() * 0.4)
-            + 6.0;
-        let room = Rect2::from_min_max(
-            cell.min + v2(left, above),
-            cell.max - v2(if bar { BAR } else { 8.0 }, below),
-        );
-        if room.width() < 24.0 || room.height() < 24.0 {
+        let Some((y_ticks, _, r)) = beside.or_else(|| place(above)) else {
             return;
-        }
-        // 縦横の縮尺をそろえる図は、枠を図の縦横比に縮める（拡大しても枠は同じ）
-        let r = if p.equal {
-            let (w, h) = ((all[1] - all[0]) as f32, (all[3] - all[2]) as f32);
-            let s = (room.width() / w).min(room.height() / h);
-            let at = v2(room.center().x - w * s / 2.0, room.top());
-            Rect2::from_min_size(at, v2(w * s, h * s))
-        } else {
-            room
         };
         let g = Graph {
             panel: k,

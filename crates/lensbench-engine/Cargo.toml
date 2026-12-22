@@ -23,6 +23,8 @@ lensbench-optim = { path = "../lensbench-optim" }
 lensbench-core = { path = "../lensbench-core" }
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-project = { path = "../lensbench-project" }
+# レポート・CLI の図（SVG）の描き手
+lensbench-draw = { path = "../lensbench-draw" }
 lensbench-nsc = { path = "../lensbench-nsc" }
 lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-design = { path = "../lensbench-design" }

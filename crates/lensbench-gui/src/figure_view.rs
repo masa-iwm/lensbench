@@ -294,6 +294,7 @@ fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32,
         log: st.psf_log,
         fringes: st.fringe.look(),
         hidden: s.hidden.clone(),
+        full_legend: false,
     };
     let style = lensbench_gui_base::colors::style_plot(ui.visuals().dark_mode);
     let mut now = look(&shown);

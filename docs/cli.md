@@ -110,7 +110,7 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 近軸ガウスビーム・コーティングの特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
 2-D のユニバーサルプロット・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
 1-D のユニバーサルプロット・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
-`--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述から描く。
+`--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述を、GUI と同じ描き手で描く。
 見方が複数ある図（視野ごとの波面・PSF、スルーフォーカスの周波数、RMS の量など）は全部を縦に並べる。色の図は色の帯つきで、
 画素は SVG に埋めた PNG。図に要る設定（波面のグリッドなど）は `--plot` のときに足す。文字はエラーの文と同じ言語。
 結果は今までどおり標準出力・`--save` に出る。

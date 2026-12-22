@@ -37,7 +37,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-docedit` | GUI の編集（要素の欄・図・表・システムの設定）を文書の操作にする層と、文書の見え方（経路に沿った要素の行、ロック・今の状態）、ファイル・.zmx を開いて編集する文書にする所。画面に依らない（GUI が使う。[ライブラリ](rust.md) の「文書の編集」） |
 | `crates/lensbench-gui-base` | GUI の決まりと値のうち、ツールキット（egui）に依らない所（同梱の解析の一覧・引数の欄の値の決まりと計算に渡す引数の組み立て・訳を引く口・区画の枠の大きさとたたみ・表と表計算の行き来・色の値）。計算は呼ばない（図の描き手 `lensbench-draw` を通して、図の記述の型だけを `lensbench-analysis` から使う） |
 | `crates/lensbench-gui-kit` | GUI の部品（欄・表・メニュー・図の拡大縮小・グラフの道具・色・フォント）。計算は呼ばず、部品を直してもパネルとアプリの組み直しだけで済む（図の描き手を通して `lensbench-analysis` の図の記述の型に依るので、解析を直すとこのクレートも組み直す） |
-| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（serve の `layout` の答えの読み方・場面・見る向き・塗る形の並び）と、図の拡大・移動の操作の決まり（入力の読み方・囲んで拡大・戻る進む・縮尺の刻み）。3D と 2D のレイアウト、スポット図・機構のケラレの瞳・ガラスマップ（点と線の図）、解析の図（`lensbench-analysis` の図の記述を軸・線・色の図・凡例にする）。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる |
+| `crates/lensbench-draw` | GUI の図の描き手のうち、ツールキット（egui）に依らない所（serve の `layout` の答えの読み方・場面・見る向き・塗る形の並び）と、図の拡大・移動の操作の決まり（入力の読み方・囲んで拡大・戻る進む・縮尺の刻み）。3D と 2D のレイアウト、スポット図・機構のケラレの瞳・ガラスマップ（点と線の図）、解析の図（`lensbench-analysis` の図の記述を軸・線・色の図・凡例にする）。egui 無しで試験でき、ほかの描き方（GPU の頂点の束など）にも渡せる。塗る形の並びを SVG に書く口もあり、レポートと CLI の `--plot` の図も同じ描き手で描く |
 | `crates/lensbench-gui` | GUI（`lensbench-gui`、eframe・egui）。パネルとアプリ。計算は serve と同じ API をプロセス内で呼ぶ |
 | `crates/lensbench-web` | Web 版（GUI を wasm にしたもの） |
 | `crates/lensbench-py` | Python バインディング（pyo3・maturin、ワークスペースのメンバー） |

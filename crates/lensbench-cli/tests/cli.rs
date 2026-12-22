@@ -415,8 +415,9 @@ fn plot_writes_the_figure() {
     assert!(ok, "{err}");
     let svg = std::fs::read_to_string(&f).unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("Ray fan") && svg.contains("Py (tangential)"));
-    // 視野 4 つ × 子午・球欠
-    assert_eq!(svg.matches("<clipPath").count(), 8);
+    // 視野 4 つ × 子午・球欠（縦軸の名前はグラフごと、横軸の名前は下のグラフにだけ）
+    assert_eq!(svg.matches(">Ray error [").count(), 8);
+    assert_eq!(svg.matches(">Py (tangential)<").count(), 1);
     let f = dir.join("rms.svg").display().to_string();
     let (ok, _, err) = run(&["rms", ZMX, "--glass-dir", "tests/glass", "--plot", &f]);
     assert!(ok, "{err}");
@@ -432,7 +433,7 @@ fn plot_writes_the_figure() {
     assert!(ok, "{err}");
     let svg = std::fs::read_to_string(&f).unwrap();
     assert!(svg.contains("Spot diagram") && svg.contains("x [µm]"));
-    assert_eq!(svg.matches("<clipPath").count(), 4);
+    assert_eq!(svg.matches(">y [µm]<").count(), 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

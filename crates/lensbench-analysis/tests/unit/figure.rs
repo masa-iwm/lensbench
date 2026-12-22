@@ -73,6 +73,10 @@ fn image_rows_put_plus_y_on_top() {
     assert_eq!(c.range, [-3.0, 3.0]);
     assert_eq!(im.auto(Colormap::Viridis, Text::raw("v")).range, [1.0, 3.0]);
     assert!(Image::from_rows(&[0.0], &[0.0, 1.0], &[vec![1.0]]).is_none());
+    // 中心がどれも同じ値でも幅を持つ（視野が軸上だけの系の視野の格子）
+    let im = Image::from_rows(&[0.0; 3], &[2.0; 2], &[vec![1.0; 3], vec![1.0; 3]]).unwrap();
+    assert_eq!(im.extent, [-0.5, 0.5, 1.5, 2.5]);
+    assert_eq!(im.at(0.0, 2.0), Some(1.0));
 }
 
 #[test]

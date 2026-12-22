@@ -3083,6 +3083,7 @@ dependencies = [
  "lensbench-catalog",
  "lensbench-core",
  "lensbench-design",
+ "lensbench-draw",
  "lensbench-export",
  "lensbench-formats",
  "lensbench-lang",

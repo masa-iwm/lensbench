@@ -421,3 +421,58 @@ fn a_hidden_bar_has_no_readout() {
     assert!(read(&[]).contains(&"A".to_owned()));
     assert!(!read(&["A"]).contains(&"A".to_owned()));
 }
+
+/// 縮尺をそろえる図の縦軸の名前は、横長でも縦長でも目盛りの字と重ならない
+#[test]
+fn the_name_of_the_axis_is_clear_of_the_ticks() {
+    let look = Look::default();
+    let mut sides = 0;
+    for ratio in [0.2, 0.4, 0.6, 0.8, 1.0, 1.3, 2.0, 4.0] {
+        let h = 10.0 * ratio;
+        let mut p = Panel::new(
+            Axis::new(T::raw("z")).range(0.0, 10.0),
+            Axis::new(T::raw("y [mm]")).range(-h, h),
+        );
+        p.equal = true;
+        p.series = vec![line("a", &[[0.0, -h], [10.0, h]])];
+        let f = fig(vec![p], 1);
+        for size in [v2(640.0, 360.0), v2(300.0, 300.0), v2(400.0, 200.0)] {
+            let d = plot(&f, &look).draw(&Zoom::new(), size, &mut m);
+            let boxes: Vec<(String, Rect2)> = (d.prims.iter())
+                .filter_map(|p| match p {
+                    Prim::Text(t) => {
+                        let r = crate::geom::anchor(t.align, t.pos, m(&t.text, t.font));
+                        Some((t.text.to_string(), r))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let name = boxes.iter().find(|b| b.0 == "y [mm]").unwrap().1;
+            for (t, r) in boxes.iter().filter(|b| b.0 != "y [mm]") {
+                assert!(!name.intersects(*r), "{ratio} {size:?}: {t} {r:?} {name:?}");
+            }
+            sides += usize::from(name.bottom() > d.graphs[0].rect.top());
+        }
+    }
+    assert!(sides > 0, "never beside the frame");
+}
+
+/// 紙の高さは、縮尺をそろえた横長の図では幅を使い切る分だけ
+#[test]
+fn a_wide_graph_leaves_no_gap_on_paper() {
+    let mut p = Panel::new(
+        Axis::new(T::raw("z")).range(0.0, 100.0),
+        Axis::new(T::raw("y")).range(-10.0, 10.0),
+    );
+    p.equal = true;
+    let look = Look {
+        full_legend: true,
+        ..Look::default()
+    };
+    let f = fig(vec![p], 1);
+    let h = plot(&f, &look).page_height(640.0, 360.0, &mut m);
+    let d = plot(&f, &look).draw(&Zoom::new(), v2(640.0, h), &mut m);
+    let r = d.graphs[0].rect;
+    assert!(r.width() > 590.0, "{r:?}");
+    assert!(h - r.bottom() < 60.0, "{h} {r:?}");
+}

@@ -23,10 +23,10 @@ use lensbench_analysis::Cx;
 use lensbench_core::i18n::tr;
 use lensbench_core::{Result, System};
 use lensbench_export::xlsx::Val;
-use lensbench_export::{d2, palette, scene};
+use lensbench_export::{d2, scene};
 use serde_json::{json, Value};
 
-use plot::{esc, SpotPanel};
+use plot::esc;
 
 /// プロジェクトのカタログの玉 1 つ（ブロック）
 #[derive(Debug, Clone, PartialEq)]
@@ -568,7 +568,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     // 系の要約（要点の数とレイアウト。図が作れなければレイアウトだけ）
     let mut sec = Section::new("summary", tr("System summary"));
     match figure_of(s, &run, "system-summary", &Default::default()) {
-        Ok((svg, ws, _, _)) => {
+        Ok((svg, ws, ..)) => {
             sec.items
                 .push(Item::Html(format!("<figure>{svg}</figure>\n")));
             // 処方の注意（密度の無いガラスなど）は下の注意の節に出すので重ねない
@@ -1074,135 +1074,27 @@ fn layout_svg(
     Ok(t)
 }
 
-/// スポットの図（視野ごと、全波長、主波長の主光線から。点は spot の points）と RMS の表、spot の注意
-fn spot_section(
-    s: &System,
-    run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
-    over: &serde_json::Map<String, Value>,
-) -> Result<(Vec<Item>, Vec<String>)> {
-    let mut p = over.clone();
-    p.insert("points".into(), Value::Bool(true));
-    let t = run("spot", Value::Object(p))?;
-    let sp: &SpotOut = t.get().ok_or("the spot result has another type")?;
-    use lensbench_analysis::figure::{Axis, Figure, Panel, Series, Text, Tone, View};
-    let mut panels = Vec::new();
-    // xlsx の図（HTML の図と同じ点・色、視野ごとに 1 枚）
-    let mut fps = Vec::new();
-    let mut scale: f64 = 0.0;
-    for f in 0..s.fields.len() {
-        let row = sp.spot.iter().find(|x| x.field == f + 1);
-        let Some(pw) = row.map(|r| &r.points).filter(|p| !p.is_empty()) else {
-            continue;
-        };
-        let mut waves = Vec::new();
-        let mut series = Vec::new();
-        for w in pw {
-            for q in &w.points {
-                scale = scale.max(q[0].abs()).max(q[1].abs());
-            }
-            waves.push((palette(w.wave - 1), w.points.clone()));
-            let um = s.wavelengths.get(w.wave - 1).copied().unwrap_or(f64::NAN);
-            series.push(
-                Series::new(
-                    Text::raw(format!("{} µm", num(um, 6))),
-                    Tone::Index(w.wave - 1),
-                    w.points.clone(),
-                )
-                .dots(),
-            );
-        }
-        let fl = &s.fields[f];
-        let title = format!(
-            "{} {} ({}, {})",
+/// スポットの RMS の表（視野ごと）
+fn spot_table(sp: &SpotOut) -> Item {
+    let rows = sp.spot.iter().map(|r| {
+        vec![
+            ci(r.field),
+            cn(r.rms_chief * 1000.0, 5),
+            cn(r.rms_centroid * 1000.0, 5),
+            cn(r.geo * 1000.0, 5),
+            ct(format!("{}, {}", num(r.chief[0], 6), num(r.chief[1], 6))),
+        ]
+    });
+    table(
+        vec![
             tr("Field"),
-            f + 1,
-            num(fl.x, 4),
-            num(fl.y, 4)
-        );
-        let mut fp = Panel::new(
-            Axis::new(Text::raw(format!("x [{}]", sp.unit))),
-            Axis::new(Text::raw(format!("y [{}]", sp.unit))),
-        );
-        fp.title = Some(Text::raw(title.clone()));
-        fp.series = series;
-        fp.equal = true;
-        fps.push(fp);
-        panels.push(SpotPanel {
-            title,
-            waves,
-            note: row.map_or(String::new(), |r| {
-                format!(
-                    "RMS {} · GEO {} {}",
-                    num(r.rms_chief * 1000.0, 4),
-                    num(r.geo * 1000.0, 4),
-                    "µm"
-                )
-            }),
-        });
-    }
-    let scale = if scale > 0.0 {
-        plot::tick_step(scale * 1.1, 1)
-    } else {
-        1.0
-    };
-    let mut o = String::new();
-    let _ = writeln!(
-        o,
-        "<figure>{}</figure>",
-        plot::spot_chart(&tr("Spot diagram"), &sp.unit, &panels, scale)
-    );
-    let mut legend = Vec::new();
-    for (w, l) in s.wavelengths.iter().enumerate() {
-        legend.push(format!(
-            r#"<span style="color:{}">■</span> {} µm"#,
-            palette(w).hex(),
-            num(*l, 6)
-        ));
-    }
-    let _ = writeln!(o, "<p>{}</p>", legend.join(" &nbsp; "));
-    for p in &mut fps {
-        p.x.range = Some([-scale, scale]);
-        p.y.range = Some([-scale, scale]);
-    }
-    let fig = Figure {
-        title: Text::raw(tr("Spot diagram")),
-        views: vec![View {
-            columns: fps.len().min(3),
-            panels: fps,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let rows: Vec<Vec<C>> = sp
-        .spot
-        .iter()
-        .map(|r| {
-            vec![
-                ci(r.field),
-                cn(r.rms_chief * 1000.0, 5),
-                cn(r.rms_centroid * 1000.0, 5),
-                cn(r.geo * 1000.0, 5),
-                ct(format!("{}, {}", num(r.chief[0], 6), num(r.chief[1], 6))),
-            ]
-        })
-        .collect();
-    let items = vec![
-        Item::Figure {
-            html: o,
-            fig: Box::new(fig),
-        },
-        table(
-            vec![
-                tr("Field"),
-                format!("{} [µm]", tr("RMS radius (chief)")),
-                format!("{} [µm]", tr("RMS radius (centroid)")),
-                format!("{} [µm]", tr("GEO radius")),
-                format!("{} [{}]", tr("Chief ray x, y"), sp.unit),
-            ],
-            rows,
-        ),
-    ];
-    Ok((items, sp.warnings.clone()))
+            format!("{} [µm]", tr("RMS radius (chief)")),
+            format!("{} [µm]", tr("RMS radius (centroid)")),
+            format!("{} [µm]", tr("GEO radius")),
+            format!("{} [{}]", tr("Chief ray x, y"), sp.unit),
+        ],
+        rows.collect(),
+    )
 }
 
 /// 解析 cmd（既定の設定に params を重ねた設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。
@@ -1222,31 +1114,20 @@ fn analysis_section(
         _ => (cmd, None),
     };
     let fallback = || head.clone().unwrap_or_else(|| cmd.to_string());
-    if cmd == "spot" {
-        let mut sec = Section::new(id, fallback());
-        match spot_section(s, run, params) {
-            Ok((x, ws)) => {
-                sec.items = x;
-                notes.extend(ws.iter().map(|w| format!("spot: {w}")));
-            }
-            Err(e) => notes.push(format!("spot: {e}")),
-        }
-        return sec;
-    }
     match figure_of(s, run, cmd, params) {
-        Ok((svg, ws, title, fig)) => {
+        Ok((svg, ws, title, fig, t)) => {
             for w in ws {
                 let w = format!("{cmd}: {w}");
                 if !notes.contains(&w) {
                     notes.push(w);
                 }
             }
-            let t = head.clone().unwrap_or(title);
-            let mut sec = Section::new(id, t);
+            let mut sec = Section::new(id, head.clone().unwrap_or(title));
             sec.items.push(Item::Figure {
                 html: format!("<figure>{svg}</figure>\n"),
                 fig: Box::new(fig),
             });
+            sec.items.extend(t.get().map(spot_table));
             sec
         }
         Err(e) => {
@@ -1256,7 +1137,7 @@ fn analysis_section(
     }
 }
 
-/// 解析 cmd（既定の設定に over を重ねた設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）と図の記述
+/// 解析 cmd（既定の設定に over を重ねた設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）と図の記述と結果
 fn figure_of(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
@@ -1267,6 +1148,7 @@ fn figure_of(
     Vec<String>,
     String,
     lensbench_analysis::figure::Figure,
+    lensbench_analysis::Typed,
 )> {
     let reg = crate::analyses();
     let def = reg.get(cmd).ok_or_else(|| format!("no analysis {cmd}"))?;
@@ -1289,7 +1171,7 @@ fn figure_of(
         .unwrap_or_default();
     f.notes.retain(|n| !ws.contains(&n.key));
     let title = f.title.localize(&|k| tr(k));
-    Ok((figure_svg(&f), ws, title, f))
+    Ok((figure_svg(&f), ws, title, f, t))
 }
 
 /// 図の記述の SVG（文字は今の言語）。CLI の `--plot`・レポートが使う
