@@ -44,48 +44,145 @@ fn lens_list_has_efl() {
     assert_eq!(p["pieces"], 1);
 }
 
-/// 覚えた一覧: 2 回目は覚えたものを返し、フォルダの中のファイルが変わったら読み直す
-#[test]
-fn lens_list_cache_follows_files() {
-    let tmp = std::env::temp_dir().join(format!("lensbench-lcache-{}", std::process::id()));
-    let d = tmp.join("LB");
-    let cache = tmp.join("cache");
-    vfs::create_dir_all(&d).unwrap();
-    for f in ["PCX-100.zmx", "ACH-45.zmx"] {
-        std::fs::copy(root().join("examples/lenses/LB").join(f), d.join(f)).unwrap();
+/// 一覧の控えを使って作った一覧が、全部を読んだとき（[`read_lenses`]）と同じ（並びも）ことを確かめ、作り直した行の
+/// 型番を返す。控えの行には先に目印を付けておき、目印の無い行を作り直した行と見る
+fn cached_parts(paths: &[PathBuf], glass: &[PathBuf], cache: &std::path::Path) -> Vec<String> {
+    let file = cache.join(CACHE_FILE);
+    if let Ok(t) = vfs::read_to_string(&file) {
+        let mut c: Value = serde_json::from_str(&t).unwrap();
+        for l in c["lenses"].as_object_mut().unwrap().values_mut() {
+            l["row"]["marked"] = json!(true);
+        }
+        for f in c["catalogs"].as_object_mut().unwrap().values_mut() {
+            for r in f["rows"].as_array_mut().unwrap() {
+                r["marked"] = json!(true);
+            }
+        }
+        vfs::write(&file, c.to_string()).unwrap();
     }
-    let g = [root().join("tests/glass")];
-    let a = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
-    assert_eq!(a["lenses"].as_array().unwrap().len(), 2);
-    assert!(vfs::is_file(cache.join(CACHE_FILE)));
-    // 覚えたものを返す（目印を書き込んで確かめる）
-    let mut c: Value =
-        serde_json::from_str(&vfs::read_to_string(cache.join(CACHE_FILE)).unwrap()).unwrap();
-    c["lenses"][0]["part"] = json!("CACHED");
-    vfs::write(cache.join(CACHE_FILE), c.to_string()).unwrap();
-    let b = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
-    assert_eq!(b["lenses"][0]["part"], "CACHED");
-    // 別のフォルダの並びでは使わない
-    let e = lenses_cached(&[d.clone(), d.clone()], &g, &cache).unwrap();
-    assert_ne!(e["lenses"][0]["part"], "CACHED");
-    // ファイルを足すと読み直す
-    std::fs::copy(
-        root().join("examples/lenses/LB/PCX-100.zmx"),
-        d.join("PCX-101.zmx"),
-    )
-    .unwrap();
-    let f = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
-    std::fs::remove_dir_all(&tmp).ok();
-    assert_eq!(f["lenses"].as_array().unwrap().len(), 3);
-    assert!(f["lenses"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|r| r["part"] != "CACHED"));
+    let mut got = lenses_cached(paths, glass, cache).unwrap();
+    let mut made = Vec::new();
+    for r in got["lenses"].as_array_mut().unwrap() {
+        if r.as_object_mut().unwrap().remove("marked").is_none() {
+            made.push(r["part"].as_str().unwrap().to_string());
+        }
+    }
+    // JSON の書き方（数の丸め）をそろえて比べる
+    let norm = |v: Value| -> Value { serde_json::from_str(&v.to_string()).unwrap() };
+    assert_eq!(norm(got), norm(read_lenses(paths, glass).unwrap()));
+    made
 }
 
-/// 覚えた一覧: ユーザーカタログの品が見ているフォルダの外の .zmx を参照していても、その .zmx が変われば
-/// 読み直す。変わらなければ覚えたものを返す
+/// 一覧の控え: フォルダを足す・外す・並べ替える、ガラスのフォルダを足す、カタログを保存する、玉のファイルを替える、の
+/// どれでも、変わった分の行だけを作り直し、一覧は全部を読んだときと同じ
+#[test]
+fn lens_list_cache_reads_only_what_changed() {
+    let tmp = std::env::temp_dir().join(format!("lensbench-lcache-{}", std::process::id()));
+    let (a, b, u, cache) = (
+        tmp.join("LB"),
+        tmp.join("more"),
+        tmp.join("user"),
+        tmp.join("cache"),
+    );
+    let (late, first) = (tmp.join("glass-late"), tmp.join("glass-first"));
+    for d in [&a, &b, &u, &late, &first] {
+        vfs::create_dir_all(d).unwrap();
+    }
+    let lb = root().join("examples/lenses/LB");
+    for f in ["PCX-100.zmx", "ACH-45.zmx"] {
+        std::fs::copy(lb.join(f), a.join(f)).unwrap();
+    }
+    std::fs::copy(lb.join("BCX-50.zmx"), b.join("BCX-50.zmx")).unwrap();
+    // 玉を参照する品と未完の品、玉への overlay だけを持つカタログ、まだ無いガラスのカタログを使う品
+    let lens = r#""blocks": [{"type": "lens", "source": {"catalog": {"vendor": "LB", "part": "PCX-100"}}}]"#;
+    let mine = |more: &str| {
+        let text = format!(
+            r#"{{"vendor": "ME", "items": {{"REF-1": {{{lens}}},
+                "F-1": {{"kind": "filter", "missing": ["thickness"], "specs": {{"diameter": 25}}}}{more}}}}}"#
+        );
+        vfs::write(u.join("mine.json"), text).unwrap();
+    };
+    let over = |tag: &str| {
+        let text = format!(
+            r#"{{"vendor": "LB", "items": {{}}, "overlay": {{"PCX*": {{"tags": ["{tag}"]}}}}}}"#
+        );
+        vfs::write(u.join("over.json"), text).unwrap();
+    };
+    mine("");
+    over("one");
+    let item = r#"{"vendor": "ME", "items": {"LATE-1": {"glass_catalogs": ["LATECAT"], "blocks": [
+        {"type": "lens", "source": {"surfaces": [{"radius": 50.0, "t": 5.0, "medium": "N-BK7", "semi": 10.0},
+                                                 {"radius": -50.0, "semi": 10.0}]}}]}}}"#;
+    vfs::write(u.join("late.json"), item).unwrap();
+    let glass = root().join("tests/glass");
+    let g = [glass.clone()];
+    let au = [a.clone(), u.clone()];
+    let none: [&str; 0] = [];
+
+    let all = cached_parts(&au, &g, &cache);
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert_eq!(cached_parts(&au, &g, &cache), none);
+    // フォルダを足す・並べ替える・外す
+    let abu = [a.clone(), b.clone(), u.clone()];
+    assert_eq!(cached_parts(&abu, &g, &cache), ["BCX-50"]);
+    let uba = [u.clone(), b.clone(), a.clone()];
+    assert_eq!(cached_parts(&uba, &g, &cache), none);
+    assert_eq!(cached_parts(&au, &g, &cache), none);
+    // 同じフォルダが重なっていても、控えを使う
+    let auu = [a.clone(), u.clone(), u.clone()];
+    assert_eq!(cached_parts(&auu, &g, &cache), none);
+    // カタログを保存する（未完の品を補う・品を足す）: そのファイルの品だけ
+    let filled = format!(r#", "F-1": {{"kind": "filter", {lens}}}"#);
+    vfs::write(
+        u.join("fill.json"),
+        format!(r#"{{"vendor": "ME", "items": {{{}}}}}"#, &filled[2..]),
+    )
+    .unwrap();
+    assert_eq!(cached_parts(&au, &g, &cache), ["F-1"]);
+    mine(&format!(r#", "REF-2": {{{lens}}}"#));
+    assert_eq!(cached_parts(&au, &g, &cache), ["REF-1", "REF-2"]);
+    // 玉への overlay を変える: 玉の行は控えのまま、当てるものだけが変わる
+    over("another");
+    assert_eq!(cached_parts(&au, &g, &cache), none);
+    let v = lenses_cached(&au, &g, &cache).unwrap();
+    let row = |p: &str| -> Value {
+        let l = v["lenses"].as_array().unwrap();
+        l.iter().find(|r| r["part"] == p).unwrap().clone()
+    };
+    assert_eq!(row("PCX-100")["tags"], json!(["another"]));
+    // 使っていない名前のガラスのフォルダを後ろに足しても、作り直さない。見つからなかったカタログが見つかれば、それを
+    // 使う品だけ
+    assert!(row("LATE-1")["error"].is_string(), "{}", row("LATE-1"));
+    vfs::write(late.join("UNUSED.AGF"), "CC unused\n").unwrap();
+    let gl = [glass.clone(), late.clone()];
+    assert_eq!(cached_parts(&au, &gl, &cache), none);
+    std::fs::copy(glass.join("SCHOTT.AGF"), late.join("LATECAT.AGF")).unwrap();
+    assert_eq!(cached_parts(&au, &gl, &cache), ["LATE-1"]);
+    // 前に置いたフォルダの SCHOTT が先になる: SCHOTT のガラスを使う行だけ
+    std::fs::copy(glass.join("SCHOTT.AGF"), first.join("SCHOTT.AGF")).unwrap();
+    let fgl = [first.clone(), glass.clone(), late.clone()];
+    let made = cached_parts(&au, &fgl, &cache);
+    assert!(
+        made.contains(&"PCX-100".into()) && !made.contains(&"LATE-1".into()),
+        "{made:?}"
+    );
+    // 玉のファイルを替える: その玉と、参照する品のあるカタログ
+    std::fs::copy(lb.join("BCX-50.zmx"), a.join("PCX-100.zmx")).unwrap();
+    assert_eq!(
+        cached_parts(&au, &fgl, &cache),
+        ["PCX-100", "F-1", "REF-1", "REF-2"]
+    );
+    // 参照する玉が無くなる
+    std::fs::remove_file(a.join("PCX-100.zmx")).unwrap();
+    assert_eq!(cached_parts(&au, &fgl, &cache), ["F-1", "REF-1", "REF-2"]);
+    // 壊れた控えは捨てて作り直す
+    vfs::write(cache.join(CACHE_FILE), "{").unwrap();
+    let v = lenses_cached(&au, &fgl, &cache).unwrap();
+    assert_eq!(v["lenses"].as_array().unwrap().len(), 5);
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
+/// 一覧の控え: ユーザーカタログの品が、見ているフォルダの外の .zmx を参照していても、その .zmx が変われば作り直す
 #[test]
 fn lens_list_cache_follows_files_outside_the_folders() {
     let tmp = std::env::temp_dir().join(format!("lensbench-lcache-out-{}", std::process::id()));
@@ -94,7 +191,7 @@ fn lens_list_cache_follows_files_outside_the_folders() {
     vfs::create_dir_all(&out).unwrap();
     let lb = root().join("examples/lenses/LB");
     std::fs::copy(lb.join("PCX-100.zmx"), out.join("lens.zmx")).unwrap();
-    // 品は並列に要約する数だけ置く（外の .zmx を読むのは作業のスレッド。その記録も deps に入る）
+    // 品は並列に要約する数だけ置く（外の .zmx を読むのは作業のスレッド。その記録も控えに入る）
     let item = json!({
         "glass_catalogs": ["SCHOTT"],
         "blocks": [{"type": "import", "id": "Z", "source": {"file": {"path": "../outside/lens.zmx"}}}]});
@@ -106,28 +203,21 @@ fn lens_list_cache_follows_files_outside_the_folders() {
     )
     .unwrap();
     let g = [root().join("tests/glass")];
-    let efl = |v: &Value| v["lenses"][0]["efl"].as_f64().unwrap();
-    let a = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
-    assert!(a["lenses"][0].get("error").is_none(), "{a}");
-    let e0 = efl(&a);
-    // 参照先が変わらなければ覚えたものを返す（目印で確かめる）
-    let mut c: Value =
-        serde_json::from_str(&vfs::read_to_string(cache.join(CACHE_FILE)).unwrap()).unwrap();
-    assert!(c["deps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|x| x[0].as_str().unwrap().ends_with("lens.zmx")));
-    c["lenses"][0]["part"] = json!("CACHED");
-    vfs::write(cache.join(CACHE_FILE), c.to_string()).unwrap();
-    let b = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
-    assert_eq!(b["lenses"][0]["part"], "CACHED");
-    // フォルダの外の .zmx を別の玉に替えると読み直す
+    let d = std::slice::from_ref(&d);
+    let efl = || {
+        let v = lenses_cached(d, &g, &cache).unwrap();
+        assert!(v["lenses"][0].get("error").is_none(), "{v}");
+        v["lenses"][0]["efl"].as_f64().unwrap()
+    };
+    assert_eq!(cached_parts(d, &g, &cache).len(), 8);
+    let e0 = efl();
+    assert_eq!(cached_parts(d, &g, &cache).len(), 0);
+    // フォルダの外の .zmx を別の玉に替える
     std::fs::copy(lb.join("ACH-45.zmx"), out.join("lens.zmx")).unwrap();
-    let f = lenses_cached(std::slice::from_ref(&d), &g, &cache).unwrap();
+    assert_eq!(cached_parts(d, &g, &cache).len(), 8);
+    let e1 = efl();
     std::fs::remove_dir_all(&tmp).ok();
-    assert_eq!(f["lenses"][0]["part"], "Z1");
-    assert!((efl(&f) - e0).abs() > 1.0, "{e0} {f}");
+    assert!((e1 - e0).abs() > 1.0, "{e0} {e1}");
 }
 
 /// 前もって作った一覧: 同じフォルダの並びのときだけ使う。読めなければいつもどおり読む

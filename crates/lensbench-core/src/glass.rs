@@ -480,7 +480,7 @@ fn n_coef(formula: i32) -> usize {
 pub mod builtin;
 
 /// フォルダ `dirs` を順に見て、カタログ `name` の AGF（大文字小文字は問わない）を探す
-pub(crate) fn find_agf(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+pub fn find_agf(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
     let want = format!("{}.AGF", name.to_uppercase());
     dirs.iter().find_map(|d| {
         crate::vfs::read_dir(d).ok()?.into_iter().find(|e| {
@@ -490,6 +490,38 @@ pub(crate) fn find_agf(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
                 == want
         })
     })
+}
+
+/// 引いたガラスカタログの名前の記録（[`recording_names`]）
+#[doc(hidden)]
+pub type NameRecorder = Mutex<std::collections::BTreeSet<String>>;
+
+/// f を呼び、その間に [`load_catalogs_shared`]（[`load_catalogs`]・[`resolve_qualified`] も）で引いたガラスカタログの名前（見つからなかったものと、使い回した
+/// ものも）を並べて返す。フォルダを足した・外したときに、結果が変わりうるか（引いた名前の AGF が替わるか）の判定に使う。
+/// `par` で分岐した作業スレッドの分も含める。入れ子にすると内側の分は外側にも入る
+#[doc(hidden)]
+pub fn recording_names<R>(f: impl FnOnce() -> R) -> (R, std::collections::BTreeSet<String>) {
+    let rec = Arc::new(NameRecorder::default());
+    let outer = crate::par::current();
+    let c = crate::par::Ctx {
+        glass_names: Some(rec.clone()),
+        ..outer.clone()
+    };
+    let r = crate::par::with_ctx(&c, f);
+    let names = std::mem::take(&mut *rec.lock_ok());
+    if let Some(o) = outer.glass_names {
+        o.lock_ok().extend(names.iter().cloned());
+    }
+    (r, names)
+}
+
+/// 引いたガラスカタログの名前を、今の計算の記録に足す（記録していなければ何もしない）
+#[doc(hidden)]
+pub fn note_names<S: AsRef<str>>(names: &[S]) {
+    if let Some(r) = crate::par::current().glass_names {
+        r.lock_ok()
+            .extend(names.iter().map(|n| n.as_ref().to_string()));
+    }
 }
 
 /// GCAT の順にカタログを探して読む（拡張の表に足した材料のカタログ（[`crate::usermaterial`]）が同じ名前のフォルダの
@@ -583,6 +615,7 @@ pub fn load_catalogs_shared(
         Arc<HashMap<String, Glass>>,
     );
     static CACHE: OnceLock<Mutex<HashMap<Key, Entry>>> = OnceLock::new();
+    note_names(names);
     let key: Key = (names.to_vec(), dirs.to_vec());
     let cache = CACHE.get_or_init(Default::default);
     if let Some((dir_st, files, g)) = cache.lock_ok().get(&key) {

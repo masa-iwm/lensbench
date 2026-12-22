@@ -29,7 +29,7 @@ lensbench-design = { path = "../lensbench-design" }
 lensbench-export = { path = "../lensbench-export" }
 # 品の STEP を取る（serve の cad_step）
 lensbench-cad = { path = "../lensbench-cad" }
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value"] }
 # 解析の登録簿に足す解析（defs/）の設定の型とスキーマ
 serde = { version = "1", features = ["derive"] }
 schemars = "1"

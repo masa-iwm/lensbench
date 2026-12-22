@@ -407,6 +407,9 @@ pub struct Ctx {
     /// 読んだファイル・フォルダの更新状態の記録（[`crate::vfs::recording`]）
     #[doc(hidden)]
     pub fs_record: Option<Arc<crate::vfs::Recorder>>,
+    /// 引いたガラスカタログの名前の記録（[`crate::glass::recording_names`]）
+    #[doc(hidden)]
+    pub glass_names: Option<Arc<crate::glass::NameRecorder>>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -425,6 +428,7 @@ impl std::fmt::Debug for Ctx {
             .field("mem", &self.mem)
             .field("mem_shared", &self.mem_shared)
             .field("fs_record", &self.fs_record.as_ref().map(|_| "..."))
+            .field("glass_names", &self.glass_names.as_ref().map(|_| "..."))
             .finish()
     }
 }

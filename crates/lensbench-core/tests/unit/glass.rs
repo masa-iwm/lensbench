@@ -27,6 +27,23 @@ fn scoped_dirs_do_not_leak() {
     );
     assert!(!catalog_dirs(&[]).contains(&a));
 }
+
+/// 引いたガラスカタログの名前の記録: 見つからない名前、使い回した読み込み、並列の作業のスレッドの分も入り、
+/// 内側の記録は外側にも入る
+#[test]
+fn recorded_catalog_names() {
+    let dirs = [PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass")];
+    let load = |n: &str| load_catalogs_shared(&[n.to_string()], &dirs).1.len();
+    load("OHARA");
+    let (inner, all) = recording_names(|| {
+        load("OHARA");
+        let names = ["SCHOTT", "NOT-THERE"];
+        recording_names(|| lensbench_core::par::map(&names, |n| load(n))).1
+    });
+    let v = |s: &std::collections::BTreeSet<String>| s.iter().cloned().collect::<Vec<_>>();
+    assert_eq!(v(&inner), ["NOT-THERE", "SCHOTT"]);
+    assert_eq!(v(&all), ["NOT-THERE", "OHARA", "SCHOTT"]);
+}
 /// 名前@カタログ と、番号を付けた 名前@カタログ#2 は、表にあるそのカタログのガラスを引く
 #[test]
 fn qualified_names_resolve_by_catalog() {
