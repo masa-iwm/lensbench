@@ -341,6 +341,7 @@ impl Core {
         self.d.popup_doc.failed = false;
         self.d.popup_doc.since = self.d.worker.gen();
         self.drop_queued();
+        self.d.sys.loading = sys_copy::Loading::Other;
         self.call(Tag::Load, Call::Load(l));
         self.apply_popup_ops(how);
         true

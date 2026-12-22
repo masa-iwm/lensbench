@@ -22,11 +22,54 @@ pub(super) struct SysCopy {
     pub(super) elem_back: Vec<(String, Vec<[usize; 2]>)>,
     /// 光束の `turn` で玉の中で折り返しながらたどった面: [系の面, 要素の面の番号]（load の `blocks` の turned）
     pub(super) elem_turned: Vec<(String, Vec<[usize; 2]>)>,
+    /// 文書と、その文書を組んだ面の表の行の厚み（最後にそろって分かったもの。行の厚みのうち空気の分を読む）。組合せから
+    /// 組んだ系でなければ None で、今の文書と今の行から読む
+    pub(super) gaps: Option<GapBase>,
+    /// 頼んでいる読み込みの文書
+    pub(super) loading: Loading,
+    /// 読み込みの返事が来て、面の表の返事を待っている間の、読んだ文書
+    pub(super) loaded: Loading,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
 }
 
+/// [`SysCopy::gaps`]
+pub(super) struct GapBase {
+    pub(super) mark: crate::combo_doc::DocMark,
+    /// 面の表の行の厚み
+    pub(super) t: Vec<f64>,
+}
+
+/// 読み込んだ中身がどの文書のものか
+#[derive(Default)]
+pub(super) enum Loading {
+    /// 読み込みは無い、または待っている間に組合せのファイルを書き直したので、どの文書を読んだか決まらない（続けて
+    /// 読み直すので、それまで前の [`SysCopy::gaps`] を使う）
+    #[default]
+    Unknown,
+    /// 組合せの文書
+    Combo(Box<crate::combo_doc::DocMark>),
+    /// 組合せでない系
+    Other,
+}
+
 impl SysCopy {
+    /// 面の表の行を入れ替える。読み込みの後の最初の返事なら、読んだ文書と組にして覚える（文書だけ先に入れ替えると、
+    /// 間に打った厚みの差が古い行から取られる）
+    pub(super) fn put_rows(&mut self, rows: Vec<lens_data::Row>) {
+        match std::mem::take(&mut self.loaded) {
+            Loading::Unknown => {}
+            Loading::Combo(mark) => {
+                self.gaps = Some(GapBase {
+                    mark: *mark,
+                    t: rows.iter().map(|r| r.t).collect(),
+                });
+            }
+            Loading::Other => self.gaps = None,
+        }
+        self.ld_rows = rows;
+    }
+
     /// mech-check の返事（誤りなら {"error": …}）を受ける
     pub(super) fn took_mech_check(&mut self, v: Value) {
         if let Some((_, r)) = &mut self.mech_check {

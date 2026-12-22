@@ -140,6 +140,20 @@ impl Core {
         let truth = self.d.doc.truth_ref();
         let read_only = |j: usize, col: Col| -> Option<String> {
             let pass = passes.get(&j);
+            if col == Col::T {
+                if let Some(why) = fm.behind_cb(j, "t") {
+                    return Some(why.into());
+                }
+                let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
+                if let Some(why) = (spans.iter().position(end)).and_then(|k| fm.placed_after(k)) {
+                    return Some(why.into());
+                }
+                // 傾けた・偏心した群の後の間隔
+                if let Some((k, _)) = fm.tails.iter().find(|t| t.1 == j) {
+                    return ld_combo::gap_fixed(&view, *k)
+                        .or_else(|| ld_combo::solved_reason(rows.get(j)?, "t"));
+                }
+            }
             // 折り返した範囲・復路の、面の後ろの媒質と間隔
             if turns || pass.is_some() {
                 let field = ld_combo::override_fields(col)[0];
@@ -384,7 +398,8 @@ impl Core {
                 return;
             }
         };
-        if let Err(e) = self.apply_writes(&t, &m, writes) {
+        let done = (self.row_to_air(&m, j, writes)).and_then(|w| self.apply_writes(&t, &m, w));
+        if let Err(e) = done {
             self.fail(e);
             return;
         }
@@ -394,6 +409,33 @@ impl Core {
         if !self.s.auto_build {
             self.build_doc();
         }
+    }
+
+    /// 面の表の行 j の厚さで作った間隔の当て先を、空気の値にする（[`FaceMap::to_air`]）
+    fn row_to_air(
+        &self,
+        m: &FaceMap,
+        j: usize,
+        writes: Vec<lensbench_docedit::face_edit::FaceWrite>,
+    ) -> Result<Vec<lensbench_docedit::face_edit::FaceWrite>, String> {
+        let now = self.d.doc.gui_view();
+        let (t, v, row) = match &self.d.sys.gaps {
+            Some(g) => {
+                // 別の状態・光束や要素を足した後の系を読んでいる間は、見えている行が今の文書のものでない
+                if g.t.len() != m.rows.len() || g.mark.view.shown() != now.shown() {
+                    return Err(tr("The system is being rebuilt. Try again when it is done").into());
+                }
+                (&g.mark.truth, &g.mark.view, g.t.get(j).copied())
+            }
+            None => (self.d.doc.truth_ref(), now, m.rows.get(j).map(|r| r.t)),
+        };
+        m.to_air(
+            j,
+            row.unwrap_or(0.0),
+            writes,
+            &v.on_path(t),
+            v.state.as_deref(),
+        )
     }
 
     /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_docedit::doc_edit::face_ops`]）。
@@ -464,7 +506,8 @@ impl Core {
         let k = rs.len() - 1;
         let m = self.face_map(&[]);
         let w = lensbench_docedit::face_edit::FaceWrite::Gap { k, t };
-        self.apply_writes(&truth, &m, vec![w])
+        let writes = self.row_to_air(&m, m.rows.len().saturating_sub(2), vec![w])?;
+        self.apply_writes(&truth, &m, writes)
     }
 
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
@@ -481,14 +524,16 @@ impl Core {
                 mirror: r.material.eq_ignore_ascii_case("MIRROR"),
             })
             .collect();
-        FaceMap {
+        let m = FaceMap {
             rows,
             spans: spans.to_vec(),
             ids: self.d.doc.view().span_ids(),
             fwd: self.d.sys.elem_blocks.clone(),
             back: self.d.sys.elem_back.clone(),
             turned: self.d.sys.elem_turned.clone(),
-        }
+            ..FaceMap::default()
+        };
+        m.with_doc(self.d.doc.truth_ref())
     }
 
     /// 組合せの系の面 j（系の面の番号）の要素と、要素の面の番号（座標ブレークを除く）
@@ -516,7 +561,8 @@ impl Core {
         };
         let r = m
             .write_of(j, key, value, &kind)
-            .and_then(|w| self.apply_writes(&t, &m, vec![w]));
+            .and_then(|w| self.row_to_air(&m, j, vec![w]))
+            .and_then(|w| self.apply_writes(&t, &m, w));
         match r {
             Ok(()) => true,
             Err(e) => {

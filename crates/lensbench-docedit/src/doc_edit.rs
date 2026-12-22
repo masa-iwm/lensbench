@@ -374,15 +374,8 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
     Some(ops)
 }
 
-/// 分岐した BS id の後の間隔を t にする操作: 経路（状態 state を選んでいればその状態の経路）が出る口の先の頭の空気。
-/// back は戻りに BS を通った後の間隔（口 D の先の頭の空気）。口の先の頭の空気は状態ごとの値を持たない
-fn port_head_ops(
-    p: &Project,
-    id: &str,
-    state: Option<&str>,
-    back: bool,
-    t: f64,
-) -> Option<Result<Vec<DocOp>, String>> {
+/// 分岐した BS id の後の間隔を持つ口（back は戻りに通った後。口 A へ戻るなら Some(None)）
+fn head_port(p: &Project, id: &str, state: Option<&str>, back: bool) -> Option<Option<usize>> {
     let q;
     let at = match state {
         Some(n) => {
@@ -394,16 +387,56 @@ fn port_head_ops(
     let r = lensbench_project::rows::rows(at)
         .into_iter()
         .find(|r| r.id == id)?;
-    let port = match (back, r.back_to_d) {
-        (false, _) => r.port?,
-        (true, true) => 2,
-        // 口 A へ戻る: 後の間隔は BS の前の空気
-        (true, false) => {
-            return Some(Err(crate::i18n::tr(
-                "Change the spacing after an element on its first pass",
-            )
-            .into()));
+    match (back, r.back_to_d) {
+        (false, _) => r.port.map(Some),
+        (true, true) => Some(Some(2)),
+        (true, false) => Some(None),
+    }
+}
+
+/// 間隔の当て先 w の空気の今の値（文書 p、状態 state。空気が無ければ 0）。間隔でない・当てる所が無ければ None
+pub(crate) fn air_now(
+    p: &Project,
+    ids: &[String],
+    state: Option<&str>,
+    w: &FaceWrite,
+) -> Option<f64> {
+    let head =
+        |id: &str, back: bool| crate::port_edit::lead_air(p, id, head_port(p, id, state, back)??);
+    match w {
+        FaceWrite::Gap { k, .. } => {
+            let id = ids.get(*k)?;
+            if nested_bs(find_block(&p.blocks, id)?) {
+                head(id, false)
+            } else {
+                crate::elem_doc::ElemDoc::read(p, state, id).map(|d| d.air)
+            }
         }
+        FaceWrite::BackGap { k, .. } => head(ids.get(*k)?, true),
+        FaceWrite::StopGap(_) => match p.blocks.get(1) {
+            _ if !lensbench_project::rows::lead_stop(p) => None,
+            Some(Block::Air { t, .. }) => Some(*t),
+            _ => Some(0.0),
+        },
+        _ => None,
+    }
+}
+
+/// 分岐した BS id の後の間隔を t にする操作: 経路（状態 state を選んでいればその状態の経路）が出る口の先の頭の空気。
+/// back は戻りに BS を通った後の間隔（口 D の先の頭の空気）。口の先の頭の空気は状態ごとの値を持たない
+fn port_head_ops(
+    p: &Project,
+    id: &str,
+    state: Option<&str>,
+    back: bool,
+    t: f64,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let Some(port) = head_port(p, id, state, back)? else {
+        // 口 A へ戻る: 後の間隔は BS の前の空気
+        return Some(Err(crate::i18n::tr(
+            "Change the spacing after an element on its first pass",
+        )
+        .into()));
     };
     let e = crate::port_edit::PortEdit::Air {
         bs: id.to_string(),

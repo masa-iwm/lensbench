@@ -318,7 +318,11 @@ Back to the value of the element	要素の値に戻す
 Overridden in this combination (right-click to remove)	この組合せで上書きした値（右クリックで解除）
 Surface outside the combination elements (only the thickness of the leading stop can be changed)	組合せの要素の外の面（前の絞りは厚みだけ）
 Coating	コーティング
+The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
 The spacing must be 0 or more	間隔は 0 以上
+The spacing here includes {} mm besides the air after the element (its own thickness, a group shift), so it can't be made shorter than that	この間隔には要素の後の空気のほかに {} mm（要素の厚み・群の移動など）が入っているので、それより短くできません
+The spacing after this surface is on the coordinate row after it	この面の後の間隔は、後ろの座標の行にあります
+The position of the next element sets this spacing, so it can't be changed here	この間隔は次の要素の位置で決まるので、ここでは変えられません
 Changed in Lens Data: {}	面の表で変えた値 {} 件
 {} surfaces	{} 面
 Ignore this surface	この面を無視

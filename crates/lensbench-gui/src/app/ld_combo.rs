@@ -36,6 +36,9 @@ pub(super) fn read_only(
     if col == Col::T && j == end {
         return None;
     }
+    if matches!(view.kind(k), combo::ElemKind::Prism | combo::ElemKind::Raw) {
+        return Some(tr("This value cannot be changed here").into());
+    }
     if rows[j].is_cb() {
         return Some(tr("Set decenter and tilt in the element settings").into());
     }

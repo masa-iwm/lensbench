@@ -4,7 +4,8 @@
 //! （serve の `blocks`）を使う。
 
 use crate::elem::ElemKind;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
+use lensbench_project::{Block, Project};
 use serde_json::{Map, Value};
 
 /// 組んだ系の面の表の 1 行のうち、要素への当て方に要るところ
@@ -18,6 +19,27 @@ pub struct FaceAt {
     pub t: f64,
     /// 鏡の面
     pub mirror: bool,
+}
+
+/// 位置が前の空気によらない要素（合流・プリズムの 2 回目の通り・大域の座標に置いた BS）の id
+fn placed_ids<'p>(blocks: &'p [Block], out: &mut std::collections::HashSet<&'p str>) {
+    for b in blocks {
+        match b {
+            Block::Join { .. } | Block::Pass { .. } => {
+                out.insert(b.id());
+            }
+            Block::Group { blocks, .. } => placed_ids(blocks, out),
+            Block::Splitter { spec, .. } => {
+                if spec.at.is_some() {
+                    out.insert(b.id());
+                }
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    placed_ids(l, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl FaceMap {
@@ -67,9 +89,114 @@ pub struct FaceMap {
     pub back: Vec<(String, Vec<[usize; 2]>)>,
     /// 光束の `turn` で折り返しながらたどった面: [系の面, 要素の面の番号]（同じく `block_turned`）
     pub turned: Vec<(String, Vec<[usize; 2]>)>,
+    /// 傾けた・偏心した群の最後の要素 k と、群の後の間隔を持つ座標ブレークの行（[`FaceMap::with_doc`]）
+    pub tails: Vec<(usize, usize)>,
+    /// 後の間隔が次の要素の位置（合流先・プリズムの 2 回目・大域の座標に置いた BS）で決まり、空気が効かない要素
+    pub placed: Vec<usize>,
 }
 
 impl FaceMap {
+    /// 文書 p から [`FaceMap::tails`]・[`FaceMap::placed`] を求めて入れる
+    pub fn with_doc(mut self, p: &Project) -> FaceMap {
+        self.tails = self.tails_of(p);
+        let mut at = std::collections::HashSet::new();
+        placed_ids(&p.blocks, &mut at);
+        if !at.is_empty() {
+            self.placed = (1..self.ids.len())
+                .filter(|&k| at.contains(self.ids[k].as_str()))
+                .map(|k| k - 1)
+                .collect();
+        }
+        self
+    }
+
+    /// 要素 k の後の間隔を変えられない理由（[`FaceMap::placed`]）
+    pub fn placed_after(&self, k: usize) -> Option<&'static str> {
+        (self.placed.contains(&k)).then(|| {
+            tr("The position of the next element sets this spacing, so it can't be changed here")
+        })
+    }
+
+    /// [`FaceMap::tails`] を文書 p から求める: 要素の後の空気が群の後ろの空気で、群の範囲が
+    /// 要素の後に座標ブレークだけを足して終わるもの
+    fn tails_of(&self, p: &Project) -> Vec<(usize, usize)> {
+        let cb = |j: usize| self.rows.get(j).is_some_and(|r| r.cb);
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for (name, runs) in &self.fwd {
+            for r in runs.iter().filter(|r| cb(r[1])) {
+                let k = self.spans.iter().position(|s| {
+                    s.is_some_and(|s| r[0] <= s[0] && s[1] < r[1] && (s[1] + 1..=r[1]).all(cb))
+                });
+                let after = k.and_then(|k| {
+                    let (_, at) = crate::doc_edit::air_after(&p.blocks, self.ids.get(k)?)?;
+                    (at == name).then_some(k)
+                });
+                out.extend(after.map(|k| (k, r[1])));
+            }
+        }
+        out
+    }
+
+    /// 面 j の後の間隔が、後ろの座標ブレークの行にある理由（傾けた・偏心した要素の最後の面と、傾けた・偏心した群の最後の
+    /// 要素。その面の厚さは 0。面の並びが自分で持つ座標ブレークの前の面は、自分の厚さを変えられる）
+    pub fn behind_cb(&self, j: usize, field: &str) -> Option<&'static str> {
+        if field != "t"
+            || self.rows.get(j).is_none_or(|r| r.t != 0.0)
+            || !self.rows.get(j + 1).is_some_and(|r| r.cb)
+        {
+            return None;
+        }
+        // 要素・群（インポートの中の群も）の範囲が、面 j の後に座標ブレークだけを足して終わる
+        let cb = |i: usize| self.rows.get(i).is_some_and(|r| r.cb);
+        let ends = |r: &[usize; 2]| r[0] <= j && j < r[1] && (j + 1..=r[1]).all(cb);
+        (self.fwd.iter().any(|(_, r)| r.iter().any(ends)))
+            .then(|| tr("The spacing after this surface is on the coordinate row after it"))
+    }
+
+    /// 間隔の当て先 writes（[`FaceMap::route`] が面 j の行の厚さで作ったもの）を空気の値にする。行の厚さには空気のほかの分
+    /// （要素の最後の面の自分の厚さ・群の移動・外した要素の後の空気・プリズムや BS の入口まで）も入るので、変えた分だけ
+    /// 空気を動かす。loaded は面 j の行の厚さが row だった文書（その経路で見た写し）、state はその状態
+    pub fn to_air(
+        &self,
+        j: usize,
+        row: f64,
+        writes: Vec<FaceWrite>,
+        loaded: &Project,
+        state: Option<&str>,
+    ) -> Result<Vec<FaceWrite>, String> {
+        for w in &writes {
+            if let FaceWrite::Gap { k, .. } = w {
+                if let Some(why) = self.placed_after(*k) {
+                    return Err(why.into());
+                }
+            }
+        }
+        let row = (self.block_value(j, "t", Value::from(row)).as_f64()).unwrap_or(row);
+        (writes.into_iter())
+            .map(|mut w| {
+                let Some(air) = crate::doc_edit::air_now(loaded, &self.ids, state, &w) else {
+                    return Ok(w);
+                };
+                if let FaceWrite::Gap { t, .. }
+                | FaceWrite::BackGap { t, .. }
+                | FaceWrite::StopGap(t) = &mut w
+                {
+                    let other = row - air;
+                    if other.abs() > 1e-9 {
+                        // 引き算の丸めの端を文書に残さない
+                        let x = ((*t - other) * 1e12).round() / 1e12;
+                        // もう負の空気（状態の移動を戻した後など）を伸ばすのは断らない
+                        if x < 0.0 && x < air {
+                            return Err(trf("The spacing here includes {} mm besides the air after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
+                        }
+                        *t = x;
+                    }
+                }
+                Ok(w)
+            })
+            .collect()
+    }
+
     /// 面 j を含む要素（経路に沿った番号）
     pub fn elem_at(&self, j: usize) -> Option<usize> {
         self.spans
@@ -240,7 +367,7 @@ pub struct FaceEdit {
     pub notes: Vec<String>,
 }
 
-/// 面の表の値の変更の当て先（[`FaceMap::route`]。文書の操作にするのは [`crate::doc_edit::face_ops`]）
+/// 面の表の値の変更の当て先（[`FaceMap::route`]。間隔は表の行の厚さで、[`FaceMap::to_air`] で空気の値にする。文書の操作にするのは [`crate::doc_edit::face_ops`]）
 #[derive(Debug, Clone, PartialEq)]
 pub enum FaceWrite {
     /// 物体面（image でない）・像面の値。row_t は今の系の物体面の厚さ
@@ -313,7 +440,8 @@ impl FaceMap {
         let mut to: Vec<(usize, String, Value)> = Vec::new();
         // 行 j の後ろの間隔のうち、往路の行へ写さずに当てるもの
         let mut after = None;
-        if let Some(why) = fields.keys().find_map(|k| m.blocked(j, k, kind)) {
+        let why = |k: &String| m.blocked(j, k, kind).or_else(|| m.behind_cb(j, k));
+        if let Some(why) = fields.keys().find_map(why) {
             return Err(why.into());
         }
         match m.pass_row(j) {
@@ -381,9 +509,10 @@ impl FaceMap {
         Ok((writes, out))
     }
 
-    /// 表の行 j に打った厚さ x を間隔（0 以上）に（鏡の後は符号が逆）
+    /// 表の行 j に打った厚さ x を間隔（0 以上）に（奇数回反射した後は符号が逆）
     fn gap_of(&self, j: usize, x: f64) -> Result<f64, String> {
-        let t = if self.rows[j].t < 0.0 { -x } else { x };
+        let t = self.block_value(j, "t", Value::from(x));
+        let t = t.as_f64().unwrap_or(x);
         if t < 0.0 {
             return Err(tr("The spacing must be 0 or more").into());
         }
@@ -414,6 +543,11 @@ impl FaceMap {
                     t: m.gap_of(j, x)?,
                 }
             }
+            // 傾けた・偏心した群の後の間隔
+            (None, "t", Some(x)) if m.tails.iter().any(|t| t.1 == j) => FaceWrite::Gap {
+                k: m.tails.iter().find(|t| t.1 == j).map_or(0, |t| t.0),
+                t: m.gap_of(j, x)?,
+            },
             (Some(k), "material", _) if material_reshapes(kind(k), m, k, j, &value) => {
                 // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）
                 let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
@@ -427,6 +561,12 @@ impl FaceMap {
                     rel: m.rel(a, j),
                     glass,
                 }
+            }
+            // 座標ブレークの行・面の値を持たない要素（プリズム・合流・2 回目の通り）
+            (Some(k), _, _)
+                if row.cb || matches!(kind(k), Some(ElemKind::Prism | ElemKind::Raw)) =>
+            {
+                return Err(cannot());
             }
             (Some(k), _, _) => {
                 let a = m.spans[k].map(|s| s[0]).unwrap_or(j);

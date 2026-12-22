@@ -1240,3 +1240,47 @@ fn turn_reflect_index_includes_dn_and_disp() {
         assert!((m - want).abs() < 1e-12, "wave {w}: {m} vs {want}");
     }
 }
+
+/// 折り返しの後に絞りがある光束: 絞りより前の玉の中の 2 回反射は、ゴーストの展開と同じ所へ届く
+#[test]
+fn turns_before_the_stop_match_the_ghost() {
+    use lensbench_analysis::ghost::ghost_system;
+    let lens = |id: &str| {
+        format!(
+            r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [
+              {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
+        )
+    };
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{}, {{"type": "air", "t": 3}}, {{"type": "stop", "semi": 2}},
+          {{"type": "air", "t": 10}}, {}, {{"type": "air", "t": 20}}],
+          "beams": [{{"name": "g", "turn": [{{"block": "L", "surface": 1}}, {{"block": "L", "surface": 0}}]}}]}}"#,
+        lens("L"),
+        lens("M")
+    );
+    let p = Project::from_json(&txt).unwrap();
+    let (a, plain) = (sys(&p, Some("g"), None), sys(&p, None, None));
+    // 面 1・2 が玉 L。面 2 で戻り、面 1 で再び進む
+    let g = ghost_system(&plain, 2, 1).unwrap();
+    let j = a.stop();
+    assert_eq!(a.surfaces[j].comment, "STOP");
+    assert_eq!(a.surfaces.iter().filter(|s| s.stop).count(), 1);
+    let trace = |s: &System| {
+        s.try_trace(FieldSel::Index(0), &PX, &PY, Some(0), None, false)
+            .unwrap()
+    };
+    let (u, v) = (trace(&a), trace(&g.sys));
+    assert_eq!(u.rays.len(), PX.len());
+    for (x, y) in u.rays.iter().zip(&v.rays) {
+        assert_eq!(x.status, y.status);
+        for i in 0..3 {
+            let (dp, dk) = ((x.p[i] - y.p[i]).abs(), (x.k[i] - y.k[i]).abs());
+            assert!(dp < 1e-10 && dk < 1e-12, "{:?} {:?}", x.p, y.p);
+        }
+        assert!((x.opl - y.opl).abs() < 1e-9, "{} {}", x.opl, y.opl);
+    }
+    // 面 2（後ろは空気）・面 1（折り返しの前の側は空気）の反射の反対側の媒質
+    for d in a.surfaces.iter().filter(|d| d.is_mirror()) {
+        assert_eq!(d.reflect.as_ref().unwrap().n, vec![1.0]);
+    }
+}

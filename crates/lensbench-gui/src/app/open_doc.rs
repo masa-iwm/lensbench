@@ -164,6 +164,12 @@ impl Core {
             self.d.combo_hist.serve_keep = false;
             self.d.serve_hist.clear();
         }
+        self.d.sys.loading = (self.d.loc.combo_path.as_deref() == Some(p))
+            .then(|| self.d.loc.built_combo.get().cloned())
+            .flatten()
+            .map_or(sys_copy::Loading::Other, |m| {
+                sys_copy::Loading::Combo(Box::new(m))
+            });
         self.call(Tag::Load, Call::Load(Box::new(req)));
         self.info(trf("Reading {}…", &[&file]));
     }

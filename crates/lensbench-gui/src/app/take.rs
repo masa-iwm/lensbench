@@ -138,6 +138,7 @@ impl Core {
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
+                self.d.sys.loading = Default::default();
                 if missing_glass_of(e).is_none() {
                     self.revert_open();
                 }
@@ -475,6 +476,7 @@ impl Core {
                         );
                     }
                 }
+                self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);
                 self.on_loaded(v);
             }
             Tag::Set => {
@@ -505,7 +507,7 @@ impl Core {
                 };
                 self.d.sys.ld_blocks = lens_data::tree(&units);
                 self.d.p.ld.insp.stale();
-                self.d.sys.ld_rows = rows;
+                self.d.sys.put_rows(rows);
                 self.d.sys.ld_units = units;
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる
                 #[cfg(not(target_arch = "wasm32"))]

@@ -109,6 +109,11 @@ fn face_ops_match_the_expected_documents() {
                 let Ok((writes, _)) = m.route(j, fields, &|_, _| None, &kind) else {
                     continue;
                 };
+                // 行の厚さのうち空気の分だけを変える（当てる側と同じ）。空気が負になる値は断る
+                let on = core.d.doc.gui_view().on_path(&t);
+                let Ok(writes) = m.to_air(j, row.t, writes, &on, st) else {
+                    continue;
+                };
                 let mut via_doc = false;
                 let new = match lensbench_docedit::doc_edit::face_ops(
                     // 当てる側（`Core::apply_writes`）と同じく、今の経路で見た写しから

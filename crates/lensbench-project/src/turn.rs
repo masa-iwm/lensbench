@@ -651,6 +651,10 @@ pub(crate) fn fill_turned(
         (rx.surfaces[j].dn, rx.surfaces[j].disp) = (*dn, *disp);
         rx.surfaces[j].reflect = None;
         rx.surfaces.push(Surface::default());
+        // 絞りが折り返しより後ろにあれば、切った系には無い（屈折率には効かないので最初の面に置く）
+        if !rx.surfaces.iter().any(|d| d.stop) {
+            rx.surfaces[1].stop = true;
+        }
         rx.pickups.clear();
         rx.solves.clear();
         rx.units.clear();

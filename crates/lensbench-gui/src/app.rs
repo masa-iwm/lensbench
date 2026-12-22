@@ -776,6 +776,8 @@ impl Core {
         ));
         // 失敗しても同じ組合せを毎フレーム書き直さない
         self.d.loc.built_combo = Snap::of(&self.d.doc);
+        // 前に頼んだ読み込みが、書き直した中身を読むかもしれない
+        self.d.sys.loading = Default::default();
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
