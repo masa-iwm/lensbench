@@ -220,9 +220,7 @@ impl App {
         if asks.is_empty() {
             return;
         }
-        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        frame::to_front(ctx);
         for (doc, k, set) in asks {
             if let Some(d) = doc {
                 self.serve_doc_tab(ctx, &d);

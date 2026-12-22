@@ -228,6 +228,13 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
     if let Some(p) = dropped {
         out.push(Msg::OpenFile(p));
     }
+    out.extend(key_msgs(ctx));
+    out
+}
+
+/// キーの操作（パネルを描く前）
+fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
+    let mut out = Vec::new();
     let keys = [
         (
             Modifiers::COMMAND | Modifiers::SHIFT,
@@ -270,9 +277,46 @@ fn typing(ctx: &egui::Context) -> bool {
     ctx.text_edit_focused()
 }
 
-/// Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（文字を書いている間は欄の文字の取り消し）。OS の別の窓は
-/// 入力が窓ごとに分かれるので、窓の中でも呼ぶ
-pub(super) fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
+/// OS の別の窓の中身を描き、その窓に来たキーの操作と、窓を閉じるか（Ctrl+W）を返す。入力は窓ごとに分かれ、本体の
+/// フレームからは見えないので、キーは窓の中で見る。at は窓に出した区画（パネル 1 枚の窓は None）。本体の中の窓
+/// （Web 版・試験）は本体のキーで足りるので、これを通さない
+pub(super) fn os_window(
+    ui: &mut Ui,
+    at: Option<crate::layout::Area>,
+    body: impl FnOnce(&mut Ui),
+) -> (Vec<Msg>, bool) {
+    let ctx = ui.ctx().clone();
+    // 本体では文書を閉じるキー。窓では窓だけを閉じる（中身は本体に戻る）
+    let close = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
+    let mut out = key_msgs(&ctx);
+    egui::CentralPanel::default().show(ui, body);
+    out.extend(late_input_msg(&ctx));
+    let out = (out.into_iter())
+        .map(|m| match m {
+            // 結果が本体に出る操作
+            Msg::TogglePalette
+            | Msg::ToggleHelp
+            | Msg::CyclePanes(_)
+            | Msg::Doc(super::doc::DocAct::New) => Msg::InMain(at, Box::new(m)),
+            m => m,
+        })
+        .collect();
+    (out, close)
+}
+
+/// 本体の窓を前に出す
+pub(super) fn to_front(ctx: &egui::Context) {
+    for c in [
+        egui::ViewportCommand::Minimized(false),
+        egui::ViewportCommand::Visible(true),
+        egui::ViewportCommand::Focus,
+    ] {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, c);
+    }
+}
+
+/// Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（文字を書いている間は欄の文字の取り消し）
+fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
     if typing(ctx) {
         return None;
     }

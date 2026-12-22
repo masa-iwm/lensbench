@@ -290,8 +290,8 @@ fn away_windows(
         }
         let mut back = false;
         let mut place = None;
+        let mut keys = Vec::new();
         let mut body = |ui: &mut Ui, back: &mut bool| {
-            viewer.c.msgs.extend(super::frame::undo_msg(ui.ctx()));
             ui.horizontal(|ui| {
                 ui.label(RichText::new(name).strong());
                 if ui.small_button(tr("Back to main window")).clicked() {
@@ -316,12 +316,13 @@ fn away_windows(
         } else {
             ctx.show_viewport_immediate(vid, b, |ui, _| {
                 let ctx = ui.ctx().clone();
-                egui::CentralPanel::default().show(ui, |ui| body(ui, &mut back));
+                let (msgs, shut) = super::frame::os_window(ui, Some(a), |ui| body(ui, &mut back));
+                keys = msgs;
                 let (close, outer, inner) = ctx.input(|i| {
                     let v = i.viewport();
                     (v.close_requested(), v.outer_rect, v.inner_rect)
                 });
-                back |= close;
+                back |= close || shut;
                 if let Some(r) = inner {
                     place = Some(WinPlace {
                         pos: outer.map(|o| [o.min.x, o.min.y]),
@@ -330,6 +331,7 @@ fn away_windows(
                 }
             });
         }
+        viewer.c.msgs.extend(keys);
         if let Some(w) = place.filter(|w| *w != frame.window(a)) {
             frame.set_window(a, w);
         }

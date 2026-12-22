@@ -24,6 +24,7 @@ impl Core {
                         ("Ctrl+R", tr("Reload the system (discard changed values)")),
                         ("Ctrl+Z", tr("Undo a system change (up to 100 steps; inside a text box, its text)")),
                         ("Ctrl+Y / Ctrl+Shift+Z", tr("Redo the undone change")),
+                        ("Ctrl+W", tr("Close this document (in a separate window: put it back in the main window)")),
                         ("Ctrl+Tab", tr("Next panel (Shift for previous)")),
                         ("Tab / Shift+Tab", tr("Move between fields and buttons in a panel")),
                         ("Enter / Space", tr("Press a button / select")),

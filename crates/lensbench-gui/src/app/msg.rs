@@ -46,6 +46,9 @@ pub(super) enum Msg {
     Pick(lensbench_docedit::selection::Pick),
     /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
+    /// OS の別の窓（区画の窓ならその区画）のキーで頼んだ、結果が本体に出る操作（パレット・キーの一覧・新しいタブ・
+    /// 次のパネル）。窓の文書を今の文書にして当て、本体を前に出す
+    InMain(Option<crate::layout::Area>, Box<Msg>),
     ToWindow(u64),
     Preset(Preset),
     /// 区画をたたむ（true）・開く（false）
@@ -138,6 +141,8 @@ pub(super) enum Effect {
     Look,
     /// 言語を画面（字形）に当てる
     Lang,
+    /// 本体の窓を前に出す
+    Front,
     /// 画面を描き直す（パネルを描いた後に当てた書き換えを、先に描いたパネルにも出す）
     Repaint,
     /// ファイルの窓を出す（答えは同じ id で受ける）
@@ -356,6 +361,7 @@ impl App {
             match e {
                 Effect::Look => theme::apply(ctx, &self.c.s.look),
                 Effect::Lang => lensbench_gui_kit::fonts::follow_lang(ctx),
+                Effect::Front => frame::to_front(ctx),
                 Effect::Repaint => ctx.request_repaint(),
                 Effect::Dialog { id, kind, dialog } => crate::files::start(&id, kind, dialog),
                 Effect::Calc { .. } | Effect::DropQueued => {}
@@ -386,6 +392,27 @@ impl App {
     pub(super) fn flush_fx(&mut self, ctx: &egui::Context) {
         let fx = self.c.fx.take();
         self.apply(ctx, fx);
+    }
+
+    /// 別の窓のキーで頼んだ、結果が本体に出る操作（[`Msg::InMain`]）
+    fn in_main(&mut self, at: Option<crate::layout::Area>, m: Msg) {
+        // 裏の文書の窓なら、その文書のタブに切り替える（今の文書なら何も変わらない）
+        self.c.doc_req = Some(super::doc::DocAct::Switch(self.c.d.id));
+        let cycle = matches!(m, Msg::CyclePanes(_));
+        if cycle && at.is_some() {
+            self.areas_ui.last = at;
+        }
+        match m {
+            // 本体でもう開いていれば、閉じずに前に出すだけ
+            Msg::TogglePalette if self.palette.open => {}
+            Msg::ToggleHelp if self.c.help_open => {}
+            m => self.update_state(m),
+        }
+        // 次のパネルが別の窓の区画なら、その窓が前に出る（mark_if_folded）
+        let away = |a| self.c.s.frame.is_away(a);
+        if !(cycle && self.areas_ui.last.is_some_and(away)) {
+            self.c.fx.push(Effect::Front);
+        }
     }
 
     pub(super) fn update_state(&mut self, msg: Msg) {
@@ -455,6 +482,7 @@ impl App {
                 }
             }
             Msg::CyclePanes(back) => self.cycle(back),
+            Msg::InMain(at, m) => self.in_main(at, *m),
             Msg::ToWindow(id) => self.detach(id),
             Msg::Preset(p) => self.set_layout(p.build()),
             Msg::FoldArea(a, on) => self.fold_area(a, on),

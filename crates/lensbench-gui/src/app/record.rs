@@ -122,6 +122,7 @@ impl Rec {
             | Msg::SurfaceSettings
             | Msg::Pick(_)
             | Msg::CyclePanes(_)
+            | Msg::InMain(..)
             | Msg::ToWindow(_)
             | Msg::Preset(_)
             | Msg::FoldArea(..)

@@ -19,6 +19,7 @@ mod conditions;
 mod devices;
 mod file_menu;
 mod new_fields;
+mod os_window;
 mod panels;
 mod perf;
 mod report_order;

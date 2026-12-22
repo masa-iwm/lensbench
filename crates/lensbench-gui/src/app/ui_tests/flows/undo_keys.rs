@@ -111,54 +111,6 @@ impl Drive {
     }
 }
 
-/// OS の別の窓: 入力もフォーカスも窓ごとに分かれるので、窓に来た Ctrl+Z を窓の中で取る（本体のフレームからは見えない）
-#[test]
-fn flow_undo_keys_in_an_os_window() {
-    use std::cell::Cell;
-    use std::rc::Rc;
-    let mut d = Drive::quiet("undo window", open(P5));
-    let before = d.ids();
-    d.press("Open Structure in a separate window");
-    d.h.state_mut()
-        .c
-        .apply_fig(FigAct::Edit(FigEdit::Remove(0)));
-    d.settle();
-    assert_ne!(d.ids(), before);
-    // 窓を描く側（eframe に当たる）: 窓のフレームの入力に、頼まれたときだけ Ctrl+Z を入れる
-    let send = Rc::new(Cell::new(false));
-    let drawn = Rc::new(Cell::new(false));
-    let (s, w) = (send.clone(), drawn.clone());
-    egui::Context::set_immediate_viewport_renderer(move |ctx, mut v| {
-        let mut raw = egui::RawInput {
-            viewport_id: v.ids.this,
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(500.0, 800.0),
-            )),
-            ..Default::default()
-        };
-        raw.viewports.insert(v.ids.this, Default::default());
-        if s.take() {
-            raw.events.push(egui::Event::Key {
-                key: egui::Key::Z,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::COMMAND,
-            });
-        }
-        let _ = ctx.run_ui(raw, |ui| (v.viewport_ui_cb)(ui));
-        w.set(true);
-    });
-    d.h.ctx.set_embed_viewports(false);
-    d.settle();
-    assert!(drawn.get(), "the window was not drawn");
-    assert_ne!(d.ids(), before);
-    send.set(true);
-    d.settle();
-    assert_eq!(d.ids(), before, "Ctrl+Z in the window");
-}
-
 /// Ctrl+A（次の状態）も、図を押した後に効く
 #[test]
 fn flow_next_state_key_after_the_figure() {

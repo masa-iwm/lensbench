@@ -1758,7 +1758,6 @@ impl App {
             ctx.show_viewport_immediate(vid, b, |ui, class| {
                 let ctx = &ui.ctx().clone();
                 let mut body = |ui: &mut Ui, c: &mut Core, ret: &mut bool| {
-                    c.msgs.extend(frame::undo_msg(ui.ctx()));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(&title).strong());
                         if ui.small_button(tr("Back to main window")).clicked() {
@@ -1772,12 +1771,11 @@ impl App {
                     // 別の窓を作れない環境では、egui が本体の中の窓（egui::Window）に入れて呼ぶ
                     body(ui, c, &mut ret);
                 } else {
-                    egui::CentralPanel::default().show(ui, |ui| body(ui, c, &mut ret));
+                    let (keys, shut) = frame::os_window(ui, None, |ui| body(ui, c, &mut ret));
+                    c.msgs.extend(keys);
                     let (close, rect) =
                         ctx.input(|i| (i.viewport().close_requested(), i.viewport().outer_rect));
-                    if close {
-                        ret = true;
-                    }
+                    ret |= close || shut;
                     if let Some(r) = rect {
                         *pos = Some([r.min.x, r.min.y]);
                     }
