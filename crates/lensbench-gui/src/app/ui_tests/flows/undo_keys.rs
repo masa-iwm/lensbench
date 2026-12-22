@@ -529,3 +529,123 @@ fn flow_edit_after_undos_across_layers_is_kept() {
         assert!(d.doc() == first, "sent {sent}");
     }
 }
+
+impl Drive {
+    /// 何も無い所でポインタを押す（pressed）・離す。押している間の変更は、ドラッグの途中と同じく段にならない
+    fn hold(&mut self, pressed: bool) {
+        self.h.event(egui::Event::PointerButton {
+            pos: egui::pos2(3.0, 700.0),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        self.h.step();
+    }
+
+    /// 要素 id の x の偏心を、押したまま順に変えて離す。値ごとに組み直しを待つ（最後の値は wait_last のときだけ）
+    fn drag_value(&mut self, id: &str, xs: &[f64], wait_last: bool) {
+        self.hold(true);
+        for (k, x) in xs.iter().enumerate() {
+            self.shift_now(id, *x);
+            if k + 1 < xs.len() || wait_last {
+                self.settle();
+            }
+        }
+        self.hold(false);
+    }
+
+    /// docs の順に、今の文書から 1 段ずつ戻って最後までやり直せる
+    fn walk_steps(&mut self, docs: &[lensbench_project::Project], what: &str) {
+        self.settle();
+        let last = docs.len() - 1;
+        for _ in 0..2 {
+            assert!(self.doc() == docs[last], "{what}: the last document");
+            for k in (0..last).rev() {
+                self.command(egui::Key::Z);
+                assert!(self.doc() == docs[k], "{what}: back to {k}");
+            }
+            assert!(!self.app().c.can_undo(true), "{what}: a step is left");
+            for (k, x) in docs.iter().enumerate().skip(1) {
+                self.command(egui::Key::Y);
+                assert!(self.doc() == *x, "{what}: forward to {k}");
+            }
+        }
+    }
+}
+
+/// ドラッグの途中の値を組んでも、戻すのはドラッグの前。途中で組んだ値のまま離した後に別の変更をしても、1 回ずつ戻る
+#[test]
+fn flow_undo_after_a_drag_skips_the_values_on_the_way() {
+    for wait_last in [false, true] {
+        let what = format!("wait_last {wait_last}");
+        let mut d = Drive::quiet("drag", open("examples/projects/P20_mach_zehnder.json"));
+        let mut docs = vec![d.doc()];
+        d.drag_value("M1", &[0.1, 0.2, 0.3], wait_last);
+        docs.push(d.doc());
+        d.walk_steps(&docs, &what);
+        // 続けて別の要素のドラッグと、落ち着いた変更
+        d.drag_value("M2", &[0.1, 0.2], wait_last);
+        docs.push(d.doc());
+        d.drag_value("M1", &[0.4, 0.5], wait_last);
+        docs.push(d.doc());
+        d.shift("M2", 0.6);
+        docs.push(d.doc());
+        d.walk_steps(&docs, &what);
+        // 元の値に戻して離したら段は増えない
+        d.drag_value("M1", &[0.7, 0.5], wait_last);
+        d.walk_steps(&docs, &what);
+        // 途中の値が読めなくても（同じ要素を差し込んだ文書は読み込みが誤りになる）
+        d.hold(true);
+        d.shift_now("M2", 0.8);
+        d.settle();
+        d.double("M1");
+        d.settle();
+        assert!(d.failed());
+        d.hold(false);
+        docs.push(d.doc());
+        d.walk_steps(&docs, &what);
+        // serve の段を空から読む文書（新規を戻した直後）のドラッグ
+        d.command(egui::Key::Z);
+        docs.pop();
+        d.command(egui::Key::N);
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.drag_value("M1", &[0.1, 0.9], wait_last);
+        docs.push(d.doc());
+        d.shift("M2", 0.1);
+        docs.push(d.doc());
+        d.settle();
+        for k in (docs.len() - 3..docs.len() - 1).rev() {
+            d.command(egui::Key::Z);
+            assert!(d.doc() == docs[k], "{what}: after New, back to {k}");
+        }
+    }
+}
+
+/// 前の変更の組み直しを待っている間に次のドラッグを始めても、別の段のまま
+#[test]
+fn flow_a_drag_right_after_an_edit_is_its_own_step() {
+    let mut d = Drive::quiet(
+        "quick drags",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let mut docs = vec![d.doc()];
+    // 1 つ目のドラッグ: 途中の値を読んでいる間に離し、組み直しは待たせる
+    d.hold(true);
+    d.shift_now("M1", 0.1);
+    let c = &mut d.h.state_mut().c;
+    c.build_doc();
+    assert!(c.busy_core());
+    d.shift_now("M1", 0.2);
+    let c = &mut d.h.state_mut().c;
+    c.d.combo_hist.commit(&mut c.d.doc);
+    c.build_doc();
+    assert!(c.d.load_stale);
+    docs.push(d.doc());
+    // すぐ次のドラッグ
+    d.shift_now("M2", 0.1);
+    d.settle();
+    d.shift_now("M2", 0.2);
+    d.hold(false);
+    docs.push(d.doc());
+    d.walk_steps(&docs, "quick drags");
+}

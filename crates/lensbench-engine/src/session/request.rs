@@ -28,6 +28,9 @@ pub enum LoadHistory {
     Push,
     /// 段はそのまま（GUI の組合せの作り直しなど、段を別に持つとき）
     Keep,
+    /// 段はそのまま、下書きとして置く: 続く下書きの最初の前の系を取っておき、次に積むときはそれを積む（GUI で
+    /// ドラッグ・入力している途中の組み直し。JSON の要求には無い）
+    Draft,
 }
 
 /// `load` の params
@@ -47,6 +50,10 @@ pub struct LoadReq {
     /// `history` が push のときの段の名前（`{"gui": 名前}` で積む。GUI の変更の段）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
+    /// `history` が push・下書きで、場が下書きのとき: 下書きの系で終わった変更の名前（読む前に、その変更を 1 段
+    /// 積む。JSON の要求には無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<String>,
 }
 
 /// `get` の params: 1 つ（`param`）か並び（`params`）
@@ -488,6 +495,7 @@ impl LoadReq {
                         .to_string(),
                 ),
             },
+            settled: None,
         })
     }
 

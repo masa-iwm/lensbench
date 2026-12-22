@@ -744,7 +744,7 @@ impl Core {
         }
         // 失敗しても同じ組合せを毎フレーム書き直さない
         self.d.loc.built_combo = Snap::of(&self.d.doc);
-        self.d.combo_hist.built();
+        self.d.combo_hist.built(&self.d.doc);
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -1026,6 +1026,9 @@ impl Core {
             }
         }
         if !self.s.auto_build || self.preview_busy() || self.d.doc.view().is_empty() {
+            return;
+        }
+        if self.d.load_stale && self.d.combo_hist.holds_draft(&self.d.doc) {
             return;
         }
         if self.build_blocked() {

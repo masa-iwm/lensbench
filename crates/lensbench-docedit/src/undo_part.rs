@@ -118,6 +118,7 @@ fn list(b: &[Value], a: &[Value], n: &[Value], win: bool) -> Result<Vec<Value>, 
     let by = |k: &[String], v: &[Value]| -> BTreeMap<String, Value> {
         k.iter().cloned().zip(v.iter().cloned()).collect()
     };
+    let (b0, n0) = (b, n);
     let (b, a, n) = (by(&kb, b), by(&ka, a), by(&kn, n));
     let mut out = Vec::new();
     for k in &order {
@@ -129,7 +130,17 @@ fn list(b: &[Value], a: &[Value], n: &[Value], win: bool) -> Result<Vec<Value>, 
             return Err(Clash);
         }
     }
+    // 片方が足し、片方が前の物を消したなどで空気が続いたら、間隔をどちらにするか決められない
+    if air_pairs(&out) > air_pairs(n0).max(air_pairs(b0)) {
+        return Err(Clash);
+    }
     Ok(out)
+}
+
+/// 並びの中で空気が 2 つ続く所の数
+fn air_pairs(v: &[Value]) -> usize {
+    let air = |x: &Value| x["type"] == "air";
+    v.windows(2).filter(|w| w.iter().all(air)).count()
 }
 
 /// 両方が物を足した・消した並びの順: 今の順 n から a → b で消えた物を除き、足された物を b で前にある物の後ろに入れる。
@@ -217,6 +228,31 @@ mod tests {
         assert_eq!(merge(c([1.0, 2.0]), c([1.0, 0.0]), json!({}), true), None);
         let e = |x: f64| json!([{"id": "A", "x": x}]);
         assert_eq!(merge(e(2.0), e(1.0), json!([]), true), None);
+    }
+
+    /// 要素を足したのを戻す間に、その前の要素を空気ごと消しても、空気が 2 つ続く並びにはしない
+    #[test]
+    fn airs_never_end_up_side_by_side() {
+        // 大文字は要素、小文字は空気
+        let l = |s: &str| -> Value {
+            s.chars()
+                .map(|c| match c.is_uppercase() {
+                    true => json!({ "type": "stop", "id": c.to_string() }),
+                    false => json!({ "type": "air", "t": c.to_string() }),
+                })
+                .collect()
+        };
+        for win in [false, true] {
+            // U は足したもの。待つ間に T を消し、残った空気 b が U の後ろになった
+            for (b, a, n) in [("SaTb", "SaUTb", "SaUb"), ("SaTbVc", "SaTbUVc", "SaTbUc")] {
+                assert_eq!(merge(l(b), l(a), l(n), win), None, "{b} {a} {n}");
+            }
+            // もともと続いていた空気はそのまま
+            assert_eq!(
+                merge(l("SabT"), l("SabTU"), l("VSabTU"), win),
+                Some(l("VSabT"))
+            );
+        }
     }
 
     /// どちらも物を足した・消した並び

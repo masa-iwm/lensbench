@@ -178,9 +178,11 @@ impl Core {
         self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.kind = Some(tr("From serve"));
         self.adopt_mark(m);
-        // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）
-        self.d.combo_hist.serve_step = None;
+        // 場はもうこの組合せ（GUI の段には「serve から」で積み、serve の段には積まない）
         self.d.combo_hist.from_serve = true;
+        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.from_serve = false;
+        self.d.combo_hist.serve_step = None;
         self.info(tr("The combination was changed through serve"));
         if !self.s.auto_build {
             self.build_doc();

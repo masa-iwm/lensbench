@@ -156,10 +156,13 @@ impl Core {
             self.d
                 .combo_hist
                 .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear, p);
-            // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）
-            if !std::mem::replace(&mut self.d.combo_hist.serve_keep, true) {
+            // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）。空から読んだのが
+            // 下書きなら、その前の系は serve に無いので、次も空から（段は手元で持つ）
+            let h = &mut self.d.combo_hist;
+            if !h.serve_keep {
                 self.d.serve_hist.clear();
             }
+            h.serve_keep |= !h.drafting();
         } else {
             self.d.combo_hist.serve_keep = false;
             self.d.serve_hist.clear();
@@ -178,7 +181,8 @@ impl Core {
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
         let combo = self.d.loc.combo_path.as_deref() == Some(p);
-        let step = self.d.combo_hist.sent_step();
+        let h = &self.d.combo_hist;
+        let (step, settled) = (h.sent_step(), h.settled_step());
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
@@ -188,13 +192,15 @@ impl Core {
                 .then(|| self.d.doc.gui_view().shown().map(str::to_string))
                 .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
-            // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
+            // 変更の途中は下書き、ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
             history: match (&step, combo && self.d.combo_hist.serve_keep) {
                 (_, false) => lensbench_engine::LoadHistory::Clear,
+                _ if self.d.combo_hist.drafting() => lensbench_engine::LoadHistory::Draft,
                 (Some(_), true) => lensbench_engine::LoadHistory::Push,
                 (None, true) => lensbench_engine::LoadHistory::Keep,
             },
             step: step.filter(|_| combo),
+            settled: settled.filter(|_| combo),
             ..Default::default()
         }
     }

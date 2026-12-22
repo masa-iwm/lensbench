@@ -52,7 +52,8 @@ pub(super) fn run(
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
-            store_loaded(sess, l, spec, r.history, false, label);
+            let settled = r.settled.map(|s| json!({ "gui": s }));
+            store_loaded(sess, l, spec, r.history, false, label, settled);
             add_history(sess, &mut v);
             v
         }
@@ -61,7 +62,7 @@ pub(super) fn run(
             let (_, spec) = sess.current()?;
             let l = sess.read_cached(&spec, false, true)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            store_loaded(sess, l, spec, h, true, None);
+            store_loaded(sess, l, spec, h, true, None, None);
             add_history(sess, &mut v);
             v
         }

@@ -118,6 +118,8 @@ struct Served {
     hist: History<Snap, Value>,
     /// 最後に記録した set の名前と時刻（同じ名前の set が続けば 1 段にまとめる。スライダーのドラッグなど）
     last_set: Option<(Vec<String>, Instant)>,
+    /// 今の系が下書き（[`LoadHistory::Draft`]）なら、下書きの前の系
+    base: Option<Snap>,
 }
 
 /// 読み込んだ系（[`Session::current_full`]）
@@ -459,12 +461,14 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
         log: Vec::new(),
         hist: History::default(),
         last_set: None,
+        base: None,
     });
     sess.bump();
 }
 
 /// 読み込んだ系を置く。h が Push なら前の系を段に積み（段の名前は label、無ければ開く・読み直すとファイルの名前）、
-/// Keep なら段はそのまま
+/// Keep なら段はそのまま。Draft なら段はそのままで、下書きの前の系を残す。settled は、下書きの系で終わった変更の
+/// 段の名前（Push・Draft の前に、その変更を 1 段積む）
 fn store_loaded(
     sess: &Session,
     r: ReadFile,
@@ -472,6 +476,7 @@ fn store_loaded(
     h: LoadHistory,
     reload: bool,
     label: Option<Value>,
+    settled: Option<Value>,
 ) {
     let mut g = sess.served();
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
@@ -479,6 +484,9 @@ fn store_loaded(
         store(sess, r, spec);
         return;
     };
+    if let Some(s) = settled.filter(|_| x.base.is_some() && h != LoadHistory::Keep) {
+        push_undo(&mut x, s);
+    }
     if h == LoadHistory::Push {
         let name = spec
             .file
@@ -494,6 +502,10 @@ fn store_loaded(
         });
         push_undo(&mut x, what);
     }
+    x.base = match h {
+        LoadHistory::Draft => Some(settled_snap(&mut x)),
+        _ => None,
+    };
     x.sys = Arc::new(r.sys);
     x.spec = spec;
     x.src = Arc::new(r.src);
@@ -579,9 +591,14 @@ fn snap(x: &Served) -> Snap {
     }
 }
 
+/// 段にする系: 今の系が下書きなら下書きの前の系（下書きは終わる）、でなければ今の系
+fn settled_snap(x: &mut Served) -> Snap {
+    x.base.take().unwrap_or_else(|| snap(x))
+}
+
 /// 今の系を元に戻す段に積む（深さを超えたら古い段を捨てる。やり直す段は捨てる）
 fn push_undo(x: &mut Served, what: Value) {
-    let s = snap(x);
+    let s = settled_snap(x);
     x.hist.record(s, what);
 }
 
@@ -600,7 +617,7 @@ fn store_changed(sess: &Session, sys: System, spec: LoadSpec, c: Change) {
     };
     let merge = matches!((&names, &x.last_set), (Some(n), Some((m, t))) if n == m
         && (n[..] == [CONFIG_KEY] || now.duration_since(*t).as_secs_f64() < SET_MERGE_S));
-    let s = snap(&x);
+    let s = settled_snap(&mut x);
     x.hist.record_or_merge(s, change_label(Some(&c)), merge);
     // 面を足す・消すと面の番号がずれるので、ブロックの面の範囲は捨てる
     if sys.surfaces.len() != x.sys.surfaces.len() || moves_surfaces(&c) {
@@ -627,7 +644,8 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     let x = g
         .as_mut()
         .ok_or_else(|| RpcErr::app("no system (load first)"))?;
-    let cur = snap(x);
+    // 下書きは段に無いので、下書きの前の系から戻す（段が無ければ下書きのまま）
+    let cur = x.base.clone().unwrap_or_else(|| snap(x));
     let Some(snap) = x.hist.step(cur, back) else {
         return Err(RpcErr::app(if back {
             "no change to undo"
@@ -635,6 +653,7 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
             "no change to redo"
         }));
     };
+    x.base = None;
     let file0 = std::mem::replace(&mut x.spec, snap.spec).file;
     x.sys = snap.sys;
     x.src = snap.src;

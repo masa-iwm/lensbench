@@ -46,6 +46,34 @@ pub(super) struct ComboHist {
     pub(super) serve_keep: bool,
     /// serve の段に積んだ GUI の段（名前と変わった所。serve の一覧の `{"gui": 名前}` に当てる。新しい方が後ろ）
     pub(super) sent: Vec<Step>,
+    /// 最後に組んだ文書が、まだ段にしていない変更の途中（ドラッグ・入力の途中）なら、その文書。serve には下書きとして
+    /// 読ませる（[`lensbench_engine::LoadHistory::Draft`]）
+    draft: Option<std::rc::Rc<Snap>>,
+    /// serve の場にある下書き
+    scene: Option<Drafted>,
+}
+
+/// serve に読ませた下書き
+struct Drafted {
+    doc: std::rc::Rc<Snap>,
+    /// 下書きの文書のまま変更が終わって段になったなら、その段より新しい段の数
+    held: Option<usize>,
+}
+
+impl Drafted {
+    /// 文書 doc で変更が終わった
+    fn settle(&mut self, doc: &crate::combo_doc::ComboDoc) {
+        if self.doc.same(doc) {
+            self.held = Some(0);
+        }
+    }
+
+    /// 手元の段を n 段戻した（back）・積んだ
+    fn shifted(&mut self, back: bool, n: usize) {
+        self.held = self
+            .held
+            .and_then(|k| if back { k.checked_sub(n) } else { Some(k + n) });
+    }
 }
 
 /// serve に読みに出した組み直しの段
@@ -57,6 +85,10 @@ struct Flight {
     push: bool,
     /// 読むファイル（返事が来るまで書き直さない、[`Core::build_combo_with`]）
     file: PathBuf,
+    /// 下書きとして読ませた
+    draft: Option<Drafted>,
+    /// steps の一番上のほかに serve の段になる段（新しい方から数えた番号、[`ComboHist::settled`]）
+    settled: Option<usize>,
 }
 
 /// 元に戻す・やり直すを待つ間にした編集の 1 段（[`ComboHist::peel`]・[`ComboHist::replay`]）
@@ -398,20 +430,53 @@ impl ComboHist {
         self.hist.record(undo, what);
         self.later += 1;
         self.shifted(false, 1);
+        if self.draft.as_ref().is_some_and(|d| d.same(doc)) {
+            // 最後に組んだ下書きのまま終わった: 組んだ文書はこの段まで
+            self.draft = None;
+            self.newer = Some(0);
+        }
+        for d in self.drafts() {
+            d.settle(doc);
+        }
     }
 
-    /// 手元の段を n 段戻した（back）・積んだ: [`Self::newer`] を合わせる
+    /// serve の場にある・読みに出した下書き
+    fn drafts(&mut self) -> impl Iterator<Item = &mut Drafted> {
+        let flying = self.flight.as_mut().and_then(|f| f.draft.as_mut());
+        self.scene.iter_mut().chain(flying)
+    }
+
+    /// 手元の段を n 段戻した（back）・積んだ: [`Self::newer`]・[`Drafted::held`] を合わせる
     fn shifted(&mut self, back: bool, n: usize) {
+        if n == 0 {
+            return;
+        }
         self.newer = match self.newer {
-            Some(k) if back => k.checked_sub(n),
+            // 下書きを組んだ文書は、その次の段の途中
+            Some(k) if back => k.checked_sub(n).filter(|k| *k > 0 || self.draft.is_none()),
             Some(k) => Some(k + n),
             None => None,
         };
+        for d in self.drafts() {
+            d.shifted(back, n);
+        }
     }
 
-    /// 今の文書を組んだ
-    pub(super) fn built(&mut self) {
+    /// 今の文書 doc を組んだ
+    pub(super) fn built(&mut self, doc: &crate::combo_doc::ComboDoc) {
         self.newer = Some(0);
+        self.draft = self.pending(doc).then(|| Snap::of(doc).into());
+    }
+
+    /// 最後に組んだのは、変更の途中の文書（下書き）
+    pub(super) fn drafting(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    /// 変更の途中の文書 doc を組むのを待つ: 組んだ段をまだ読みに出していなければ、下書きで上書きしない（上書き
+    /// すると、その段が次の変更と 1 段になる）
+    pub(super) fn holds_draft(&self, doc: &crate::combo_doc::ComboDoc) -> bool {
+        !self.drafting() && self.pending(doc)
     }
 
     /// 最後に組んだファイルを読んでよいか（組んだ後に、その文書より前へ戻っていない）
@@ -434,6 +499,7 @@ impl ComboHist {
     pub(super) fn adopt(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
         self.settle(doc);
         self.serve_step = None;
+        self.scene = None;
     }
 
     pub(super) fn can(&self, cur: &crate::combo_doc::ComboDoc, back: bool) -> bool {
@@ -458,10 +524,12 @@ impl ComboHist {
     /// 段の名前（元に戻す段は新しい順、やり直す段は次の順）
     pub(super) fn list(&self, back: bool) -> Vec<Step> {
         let out = self.hist.labels(back);
-        // 読みに出した段は、読めたら serve の 1 段になる（段を空から読むなら、そのままの数で serve の段より前に）
+        // 読みに出した段は、読めたら serve の 1 段（終わった下書きがあれば 2 段）になる（段を空から読むなら、そのままの
+        // 数で serve の段より前に）
         let sent = self.flight.as_ref().filter(|_| back).map(|f| {
-            let n = if f.push { 1 } else { usize::MAX };
-            f.steps.labels(true).take(n)
+            let keep = move |i: usize| !f.push || i == 0 || f.settled == Some(i);
+            let steps = f.steps.labels(true).enumerate();
+            steps.filter(move |(i, _)| keep(*i)).map(|(_, s)| s)
         });
         out.chain(sent.into_iter().flatten()).cloned().collect()
     }
@@ -511,22 +579,33 @@ impl ComboHist {
     }
 
     /// 組合せを serve に読みに出した: まだ積んでいない段の行き先は返事で決まる（[`Self::land`]）。push は serve の
-    /// 段を残す読み方（段に積む・段をそのまま）
+    /// 段を残す読み方（段に積む・段をそのまま）。変更の途中の文書（下書き）なら、場の下書きで
+    /// 終わった段までを出し、ほかは手元に残す
     pub(super) fn sent_to_serve(&mut self, push: bool, file: &Path) {
+        let settled = self.settled();
+        let step = match self.draft {
+            None => self.sent_step(),
+            Some(_) => self.settled_step(),
+        };
         let mut steps = History::default();
         pour(&mut self.hist, &mut steps);
-        // 組んだ後に積んだ段は手元に残す
-        let newer: Vec<_> = (0..self.newer.unwrap_or(0))
-            .map_while(|_| steps.pop(true))
-            .collect();
+        // 読むファイルより新しい段は手元に残す。下書きなら、場の下書きで終わった段より新しい段（無ければ全部）
+        let keep = match (&self.draft, settled) {
+            (None, _) => self.newer.unwrap_or(0),
+            (_, Some(k)) => k,
+            (_, None) => steps.len(true),
+        };
+        let newer: Vec<_> = (0..keep).map_while(|_| steps.pop(true)).collect();
         for x in newer.into_iter().rev() {
             self.hist.pass(false, x);
         }
         self.flight = Some(Flight {
             steps,
-            step: self.sent_step(),
+            step,
             push,
             file: file.to_path_buf(),
+            draft: self.draft.clone().map(|doc| Drafted { doc, held: None }),
+            settled: settled.map(|k| k - keep),
         });
         // 残した段は次に組んだときに積む
         self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
@@ -541,6 +620,20 @@ impl ComboHist {
             }
             _ => self.serve_step.clone(),
         }
+    }
+
+    /// 場の下書きの文書のまま終わった変更の段で、最後に組んだ文書より前のもの（新しい方から数えた番号）。serve には
+    /// 下書きとしか読ませていないので、次に読ませるときに積む（段を空から読むなら積まない）
+    fn settled(&self) -> Option<usize> {
+        let held = self.scene.as_ref()?.held?;
+        let before = self.drafting() || held > self.newer.unwrap_or(0);
+        (self.serve_keep && before).then_some(held)
+    }
+
+    /// [`Self::settled`] の段の名前
+    pub(super) fn settled_step(&self) -> Option<String> {
+        let x = self.hist.labels(true).nth(self.settled()?);
+        x.map(|s| s.title.clone())
     }
 
     /// 読みに出して返事を待っているファイル
@@ -622,12 +715,13 @@ impl ComboHist {
             return;
         };
         if ok {
+            self.scene = f.draft;
             if !f.push {
                 pour(&mut f.steps, &mut self.base);
             }
             return;
         }
-        // 待っている間に積んだ段は、その後ろに
+        // 待っている間に積んだ段は、その後ろに（場は前のまま。[`Self::scene`] もそのまま）
         pour(&mut self.hist, &mut f.steps);
         pour(&mut f.steps, &mut self.hist);
         self.serve_step = self.serve_step.take().or(f.step);
