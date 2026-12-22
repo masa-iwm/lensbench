@@ -4,6 +4,7 @@
 //! 外のクレートは [`GuiExtensions`] で `lensbench_engine::Extensions` に見せ方を足し、[`crate::main_with`] に渡す
 //! （計算の登録と同じ値 1 つ）。図は計算の側の解析が作る図の記述（`Analysis::figure`）を描く。
 
+use lensbench_gui_base::argform::{nest, to_map};
 use serde_json::Value;
 
 /// 拡張の解析（[`Analysis::new`] から作る）
@@ -170,7 +171,7 @@ impl ObjectArg {
             }
         }
         all.extend(vals.iter().map(|(k, v)| (k.clone(), v.clone())));
-        Ok(crate::argform::nest(&crate::argform::to_map(&specs, &all)?))
+        Ok(nest(&to_map(&specs, &all)?))
     }
 }
 
@@ -457,7 +458,7 @@ mod tests {
         let p = serde_json::to_value(c.doc()).unwrap();
         let last = p["blocks"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last, json!({"type": "testdet", "mla": {"pitch": 0.3}}));
-        assert_eq!(crate::argform::flatten(&json!(d.params)), vals);
+        assert_eq!(lensbench_gui_base::argform::flatten(&json!(d.params)), vals);
         vals.insert("detector.bits".into(), "x".into());
         assert!(detector_json("testdet", &vals).unwrap().is_err());
     }

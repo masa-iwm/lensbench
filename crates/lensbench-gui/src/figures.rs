@@ -7,9 +7,10 @@
 use egui::{RichText, TextureHandle, TextureOptions, Ui};
 use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use lensbench_core::text::fmt_sig;
+use lensbench_gui_base::ana_params;
 use lensbench_gui_kit::theme;
 
 /// 図を描ける解析（スポット・回折 MTF を含む）
@@ -17,44 +18,26 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if crate::figure_view::has_figure(cmd) {
         return true;
     }
-    own(cmd)
+    ana_params::own_figure(cmd)
 }
 
-/// GUI が自分で描く光線の絵の図（図の記述を使わない。spot は記述もある（CLI の --plot）が、GUI は Airy 円・拡大のある絵）
-fn own(cmd: &str) -> bool {
-    matches!(cmd, "spot" | "nsc" | "pst")
-}
-
-/// 図に要る引数（figure のとき）と、省けない引数の既定を足す（利用者が与えた引数はそのまま）。
-/// cutoff は主波長の遮断周波数 [cycles/mm]
+/// 図に要る引数（figure のとき、解析の登録簿から）と、省けない引数の既定を足す（[`ana_params::figure_params`]）
 pub(crate) fn figure_params(
     cmd: &str,
     m: &mut Map<String, Value>,
     cutoff: Option<f64>,
     figure: bool,
 ) {
-    if figure && !own(cmd) {
+    let add = |m: &mut Map<String, Value>| {
         if let Some(d) = lensbench_engine::analyses().get(cmd) {
             d.figure_params(m);
         }
-    }
-    match cmd {
-        // レイアウト図に重ねる枝
-        "nsc" if figure => {
-            m.entry("layout_rays").or_insert(json!(NSC_LAYOUT_RAYS));
-            // 経路の表の行ごとの順次の系（ゴーストの系は一時フォルダに書いて開く）
-            m.entry("sequential").or_insert(json!(true));
-            if let Some(d) = crate::nsc_view::ghost_dir() {
-                m.entry("out").or_insert(json!(d.display().to_string()));
-            }
-        }
-        // 周波数が要る解析は遮断周波数の 1/10・1/4・1/2（無ければ 10・20・40）
-        "mtf-field" | "mtf-focus" | "mtf-map" => {
-            m.entry("freqs")
-                .or_insert_with(|| json!(default_freqs(cutoff)));
-        }
-        _ => {}
-    }
+    };
+    let f = figure.then(|| ana_params::Figure {
+        add: &add,
+        ghost_dir: crate::nsc_view::ghost_dir().map(|d| d.display().to_string()),
+    });
+    ana_params::figure_params(cmd, m, cutoff, f.as_ref());
 }
 
 /// 図で見せるときに設定を足す解析か（図と表を切り替えたら計算し直す）
@@ -64,20 +47,6 @@ pub(crate) fn needs_figure_params(cmd: &str) -> bool {
     let mut t = Map::new();
     figure_params(cmd, &mut t, Some(100.0), false);
     m != t
-}
-
-/// 非順次の図で、レイアウト図に枝を描くために追い直す光源の光線の数
-const NSC_LAYOUT_RAYS: usize = 100;
-
-/// 周波数を頼まれていないときの既定（有効数字 2 桁）
-pub(crate) fn default_freqs(cutoff: Option<f64>) -> Vec<f64> {
-    match cutoff {
-        Some(c) if c.is_finite() && c > 0.0 => [0.1, 0.25, 0.5]
-            .iter()
-            .map(|k| fmt_sig(c * k, 2).parse().unwrap_or(c * k))
-            .collect(),
-        _ => vec![10.0, 20.0, 40.0],
-    }
 }
 
 /// 結果の世代 gen ごとに 1 度だけ作る（図の格子など。毎フレーム JSON から作り直さない）

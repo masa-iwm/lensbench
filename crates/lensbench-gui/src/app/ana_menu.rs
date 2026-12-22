@@ -4,6 +4,7 @@
 use super::*;
 use crate::layout::AnaPreset;
 use crate::print::PrintDoc;
+use lensbench_gui_base::argform::value_text;
 
 impl Core {
     /// 解析の上の行の ☰ メニュー（ボードのカードなら card の項目も）。設定を替えて計算し直すなら true
@@ -356,7 +357,7 @@ pub(crate) fn load_settings_json(cfg: &mut AnaCfg, text: &str) -> Result<(), Str
             ("wave", Some(n)) if sel => pin.get_or_insert_with(Default::default).wave = n as usize,
             _ => match specs.iter().find(|s| s.name == k) {
                 Some(s) if !x.is_object() && s.ty != "json" => {
-                    let t = argform::value_text(&x);
+                    let t = value_text(&x);
                     if !t.is_empty() {
                         args.insert(k, t);
                     }

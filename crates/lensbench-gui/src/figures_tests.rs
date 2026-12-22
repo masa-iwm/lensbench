@@ -1,5 +1,6 @@
 //! figures の試験（figures.rs から分けた）
 use super::*;
+use serde_json::json;
 
 #[test]
 fn params_and_freqs() {
@@ -15,8 +16,6 @@ fn params_and_freqs() {
     m.insert("freqs".into(), json!([5]));
     figure_params("mtf-field", &mut m, Some(300.0), true);
     assert_eq!(m["freqs"], json!([5]));
-    assert_eq!(default_freqs(Some(325.4)), vec![33.0, 81.0, 160.0]);
-    assert_eq!(default_freqs(None), vec![10.0, 20.0, 40.0]);
     assert!(has_figure("interference") && !has_figure("info"));
     let mut m = Map::new();
     figure_params("interference", &mut m, None, true);

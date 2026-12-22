@@ -2,7 +2,9 @@
 
 use egui::{Key, Ui};
 
-use super::{nudge, paste, step, Kind, Out, Sheet, SheetState};
+use lensbench_gui_base::num::nudge;
+
+use super::{paste, step, Kind, Out, Sheet, SheetState};
 
 /// キー（表をクリックした後、書き換え中でないとき）。Tab を使ったら true
 pub(super) fn keys(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -> bool {

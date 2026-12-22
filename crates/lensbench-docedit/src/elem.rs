@@ -66,7 +66,7 @@ mod zmx_lens;
 pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
 pub use custom_lens::CustomLens;
-pub use detector::{nest, new_detector, DetectorBlock};
+pub use detector::{new_detector, DetectorBlock};
 pub use mech::{MechExt, MechPlacement};
 pub use mirror::MirrorData;
 pub use states::{McComment, McPick};

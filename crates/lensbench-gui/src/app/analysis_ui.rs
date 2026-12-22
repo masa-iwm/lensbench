@@ -1,6 +1,7 @@
 //! 系の設定・物体・解析のパネル（app.rs から分けた）
 
 use super::*;
+use lensbench_gui_base::argform::{flatten, nest, to_map};
 
 impl Core {
     /// 視野の表示（`(x, y)`）。系の要約の視野が変わったときだけ作り直す（系・解析のパネルが毎フレーム使う。
@@ -234,33 +235,12 @@ impl Core {
         let sel = layout::takes_sel(&cfg.cmd);
         let fig = cfg.view == View::Figure;
         let all = argform::analysis_specs(&cfg.cmd);
-        let keep = all
-            .iter()
-            .enumerate()
-            // 結果の書き出し（save）は「JSON をコピー」で足りるので出さない
-            // 設定のオブジェクトの引数（とそのファイル）は下の欄（JSON を読む）で
-            .filter(|(_, s)| s.name != "save" && !object.is_some_and(|o| o.covers(&s.name)))
-            .filter(|(_, s)| !(sel && (s.name == "field" || s.name == "wave")))
-            .filter(|(_, s)| {
-                !(fig
-                    && matches!(
-                        (cfg.cmd.as_str(), s.name.as_str()),
-                        ("wavefront", "map")
-                            | ("interference" | "pop" | "pop-beam", "grid")
-                            | ("pop-beam", "zernike")
-                    ))
-            })
-            .map(|(i, _)| i)
-            .collect();
+        // 設定のオブジェクトの引数（とそのファイル）は下の欄（JSON を読む）で
+        let keep = ana_params::shown_args(&cfg.cmd, &all, sel, fig, |n| {
+            object.is_some_and(|o| o.covers(n))
+        });
         // GUI が既定で足す周波数は欄の薄い字に
-        let freqs = matches!(cfg.cmd.as_str(), "mtf-field" | "mtf-focus")
-            .then(|| all.iter().find(|s| s.name == "freqs"))
-            .flatten()
-            .map(|s| argform::ArgSpec {
-                default: json!(figures::default_freqs(self.cutoff())),
-                required: false,
-                ..s.clone()
-            });
+        let freqs = ana_params::freqs_spec(&cfg.cmd, &all, self.cutoff());
         ShownSpecs { all, keep, freqs }
     }
 
@@ -335,7 +315,7 @@ impl Core {
     pub(super) fn args_body(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let mut rerun = false;
         let specs = self.shown_specs(cfg);
-        let shown: Vec<&argform::ArgSpec> = specs.iter().collect();
+        let shown: Vec<&ArgSpec> = specs.iter().collect();
         let object = crate::ext::get(&cfg.cmd).and_then(|a| a.object);
         let weak = theme::weak_text(ui.visuals());
         if shown.is_empty() && object.is_none() {
@@ -401,7 +381,7 @@ impl Core {
                         .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
                     {
                         Ok(v) => {
-                            let f = argform::flatten(&v);
+                            let f = flatten(&v);
                             let unknown: Vec<&str> = f
                                 .keys()
                                 .filter(|k| !specs.iter().any(|s| &s.name == *k))
@@ -422,10 +402,9 @@ impl Core {
                 }
             }
             if ui.small_button(tr("Save JSON…")).clicked() {
-                match argform::to_map(&specs, &cfg.sensor) {
+                match to_map(&specs, &cfg.sensor) {
                     Ok(m) => {
-                        let t =
-                            serde_json::to_string_pretty(&argform::nest(&m)).unwrap_or_default();
+                        let t = serde_json::to_string_pretty(&nest(&m)).unwrap_or_default();
                         let d = crate::files::FileDialog::new()
                             .add_filter("JSON", &["json"])
                             .set_file_name(o.file_name);
@@ -457,7 +436,7 @@ impl Core {
             if idx.is_empty() {
                 continue;
             }
-            let group: Vec<&argform::ArgSpec> = idx.iter().map(|&k| &specs[k]).collect();
+            let group: Vec<&ArgSpec> = idx.iter().map(|&k| &specs[k]).collect();
             let n = group
                 .iter()
                 .filter(|s| cfg.sensor.contains_key(&s.name))
@@ -502,8 +481,7 @@ impl Core {
                     ql.is_empty()
                         || c.to_lowercase().contains(&ql)
                         || tr(l).to_lowercase().contains(&ql)
-                        || layout::analysis_help(c)
-                            .is_some_and(|h| tr(h).to_lowercase().contains(&ql))
+                        || analyses::help(c).is_some_and(|h| tr(h).to_lowercase().contains(&ql))
                 };
                 let mut list: Vec<(&str, &str)> = layout::analyses()
                     .into_iter()
@@ -511,8 +489,8 @@ impl Core {
                     .map(|(c, l, _)| (c, l))
                     .collect();
                 list.sort_by_key(|(c, _)| {
-                    let g = layout::analysis_group(c);
-                    layout::ANALYSIS_GROUPS.iter().position(|x| *x == g)
+                    let g = analyses::group(c);
+                    analyses::GROUPS.iter().position(|x| *x == g)
                 });
                 if te.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     if let Some((c, _)) = list.first() {
@@ -524,13 +502,13 @@ impl Core {
                 let weak = theme::weak_text(ui.visuals());
                 let mut last = "";
                 for (c, l) in &list {
-                    let g = layout::analysis_group(c);
+                    let g = analyses::group(c);
                     if g != last {
                         ui.label(RichText::new(tr(g)).small().color(weak));
                         last = g;
                     }
                     let r = ui.selectable_value(&mut cfg.cmd, c.to_string(), tr(l));
-                    if let Some(h) = layout::analysis_help(c) {
+                    if let Some(h) = analyses::help(c) {
                         r.on_hover_text(tr(h));
                     }
                 }
@@ -548,7 +526,7 @@ impl Core {
             }
             r.response.accessible_name(tr("Analysis"))
         };
-        if let Some(h) = layout::analysis_help(&cfg.cmd) {
+        if let Some(h) = analyses::help(&cfg.cmd) {
             r.on_hover_text(tr(h));
         }
     }
@@ -606,13 +584,13 @@ impl Core {
 
 /// [`Core::shown_specs`] の答え: 解析の引数の一覧（共有）と、並べる項目の番号。周波数は既定を GUI のものに変えた写し
 pub(super) struct ShownSpecs {
-    all: std::sync::Arc<[argform::ArgSpec]>,
+    all: std::sync::Arc<[ArgSpec]>,
     keep: Vec<usize>,
-    freqs: Option<argform::ArgSpec>,
+    freqs: Option<ArgSpec>,
 }
 
 impl ShownSpecs {
-    pub(super) fn iter(&self) -> impl Iterator<Item = &argform::ArgSpec> {
+    pub(super) fn iter(&self) -> impl Iterator<Item = &ArgSpec> {
         self.keep.iter().map(|&i| {
             let s = &self.all[i];
             match &self.freqs {

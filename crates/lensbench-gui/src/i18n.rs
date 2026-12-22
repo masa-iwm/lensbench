@@ -139,7 +139,11 @@ mod tests {
             }
         }
         // 解析の名前の表（tr で引く）
-        keys.extend(crate::layout::ANALYSES.iter().map(|a| a.1.to_string()));
+        keys.extend(
+            lensbench_gui_base::analyses::ANALYSES
+                .iter()
+                .map(|a| a.1.to_string()),
+        );
         keys.extend(crate::layout::TOOLS.iter().map(|t| t.title.to_string()));
         keys.extend(crate::layout_rays::LABELS.iter().map(|a| a.to_string()));
         keys.extend(crate::coat_defs::LABELS.iter().map(|a| a.to_string()));

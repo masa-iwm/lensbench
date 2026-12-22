@@ -7,6 +7,7 @@ use lensbench_docedit::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
 use lensbench_docedit::sys_parts::SysHead;
+use lensbench_gui_base::argform::{flatten, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
@@ -98,7 +99,7 @@ fn detector_ui(
                 if is_ref {
                     p.remove("sensor");
                 }
-                crate::argform::flatten(&serde_json::Value::Object(p))
+                flatten(&serde_json::Value::Object(p))
             };
             // 欄の文字は下書き（打ちかけの値を持つ）。ブロックが外で変わったら（元に戻す・開き直し）作り直し、
             // 読める値になったときだけブロックに書く
@@ -118,7 +119,7 @@ fn detector_ui(
                 specs.retain(|s| !s.name.starts_with("sensor."));
             }
             let mut done = vec![false; specs.len()];
-            let mut groups: Vec<(&str, Vec<&crate::argform::ArgSpec>)> = Vec::new();
+            let mut groups: Vec<(&str, Vec<&ArgSpec>)> = Vec::new();
             for (prefix, title) in kind.object.groups {
                 let g: Vec<usize> = (0..specs.len())
                     .filter(|&k| !done[k] && specs[k].name.starts_with(prefix))
@@ -128,7 +129,7 @@ fn detector_ui(
                 }
                 groups.push((title, g.into_iter().map(|k| &specs[k]).collect()));
             }
-            let rest: Vec<&crate::argform::ArgSpec> =
+            let rest: Vec<&ArgSpec> =
                 (0..specs.len()).filter(|&k| !done[k]).map(|k| &specs[k]).collect();
             if !rest.is_empty() {
                 groups.push(("", rest));

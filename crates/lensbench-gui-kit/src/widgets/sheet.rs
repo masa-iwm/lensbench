@@ -18,7 +18,7 @@ use std::ops::RangeInclusive;
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
-pub use super::num::{drag_value, nudge};
+pub use super::num::drag_value;
 use lensbench_gui_base::i18n::{tr, trf};
 
 /// セルの値の種類（書き方・描き方・ドラッグ）

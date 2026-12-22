@@ -101,8 +101,10 @@ use crate::worker::{
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
 use lensbench_draw::spot::SpotRays;
+use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
 use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
+use lensbench_gui_base::{ana_params, analyses};
 use lensbench_gui_kit::palette::{Item, Palette};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
@@ -619,54 +621,26 @@ impl Core {
 
     /// 解析の params（cmd・視野・波長 c と、追加の引数の JSON。図に要る引数も足す）
     fn analysis_params(cfg: &AnaCfg, c: Conds, cutoff: Option<f64>) -> Result<Value, String> {
-        let mut m = Map::new();
-        m.insert("cmd".into(), json!(cfg.cmd));
-        if layout::takes_sel(&cfg.cmd) {
-            if c.field > 0 {
-                m.insert("field".into(), json!(c.field));
-            }
-            if c.wave > 0 {
-                m.insert("wave".into(), json!(c.wave));
-            }
-        }
-        // 引数の欄（視野・波長は上の選択）と、拡張の解析の設定のオブジェクトの欄
-        let specs = argform::analysis_specs(&cfg.cmd);
-        let mut args = cfg.args.clone();
-        if layout::takes_sel(&cfg.cmd) {
-            args.remove("field");
-            args.remove("wave");
-        }
-        // 周波数を書いたら上限・分割数は使わない（CLI では一緒に使えない）
-        if args.contains_key("freqs") {
-            args.remove("max_freq");
-            args.remove("freq_steps");
-        }
-        m.extend(argform::to_map(&specs, &args)?);
-        if let Some(o) = crate::ext::get(&cfg.cmd).and_then(|a| a.object) {
-            if !cfg.sensor.is_empty() {
-                let specs =
-                    argform::object_specs(&o, o.chosen_plugin(&cfg.cmd, &cfg.args).as_deref());
-                let sm = argform::to_map(&specs, &cfg.sensor)?;
-                if !sm.is_empty() {
-                    m.remove(o.arg);
-                    m.insert(o.arg.into(), argform::nest(&sm));
-                }
-            }
-        }
-        let t = cfg.extra.trim();
-        if !t.is_empty() {
-            if !t.starts_with('{') {
-                return Err(tr(
-                    "Extra arguments must be a JSON object (e.g. {\"freqs\": [10, 20]})",
-                )
-                .into());
-            }
-            let v: Value =
-                serde_json::from_str(t).map_err(|e| trf("Extra arguments: {}", &[&e]))?;
-            if let Value::Object(o) = v {
-                m.extend(o);
-            }
-        }
+        // 拡張の解析の設定のオブジェクトの欄
+        let object = crate::ext::get(&cfg.cmd)
+            .and_then(|a| a.object)
+            .filter(|_| !cfg.sensor.is_empty())
+            .map(|o| {
+                let chosen = o.chosen_plugin(&cfg.cmd, &cfg.args);
+                (o.arg, argform::object_specs(&o, chosen.as_deref()))
+            });
+        let mut m = ana_params::analysis_params(&ana_params::Input {
+            cmd: &cfg.cmd,
+            conds: layout::takes_sel(&cfg.cmd).then_some([c.field, c.wave]),
+            specs: &argform::analysis_specs(&cfg.cmd),
+            args: &cfg.args,
+            object: object.as_ref().map(|(arg, specs)| ana_params::Object {
+                arg,
+                specs,
+                vals: &cfg.sensor,
+            }),
+            extra: &cfg.extra,
+        })?;
         figures::figure_params(&cfg.cmd, &mut m, cutoff, cfg.view == View::Figure);
         Ok(Value::Object(m))
     }

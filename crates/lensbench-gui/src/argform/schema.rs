@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Map, Value};
 
-use super::ArgSpec;
+use lensbench_gui_base::argform::{flatten, nest, to_map, value_text, ArgSpec};
 
 /// パネルに出す 1 つの欄: スキーマの項目の名前（入れ子は「.」）と、GUI だけが持つ見せ方
 #[derive(Debug, Clone, Copy)]
@@ -262,7 +262,7 @@ pub(crate) fn to_params(
         .filter(|(k, _)| !off.iter().any(|p| k.starts_with(p)))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let mut m = super::to_map(specs, &live)?;
+    let mut m = to_map(specs, &live)?;
     for s in sections {
         m.remove(*s);
         let prefix = format!("{s}.");
@@ -275,7 +275,7 @@ pub(crate) fn to_params(
             m.retain(|k, _| !k.starts_with(&prefix));
         }
     }
-    match super::nest(&m) {
+    match nest(&m) {
         Value::Object(o) => Ok(o),
         _ => Ok(Map::new()),
     }
@@ -288,14 +288,14 @@ pub(crate) fn from_params(
     sections: &[&str],
 ) -> BTreeMap<String, String> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
-    for (k, t) in super::flatten(p) {
+    for (k, t) in flatten(p) {
         let Some(s) = specs.iter().find(|s| s.name == k) else {
             continue;
         };
         match s.value(&t) {
             // 欄に書く形にそろえる（状態の名前の綴りなど）
             Ok(Some(v)) if Some(&v) != s.value(&s.default_text()).ok().flatten().as_ref() => {
-                out.insert(k, super::value_text(&v));
+                out.insert(k, value_text(&v));
             }
             Ok(_) => {}
             Err(_) => {

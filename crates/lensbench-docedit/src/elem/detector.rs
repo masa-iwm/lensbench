@@ -21,21 +21,3 @@ pub fn new_detector(kind: &str) -> DetectorBlock {
         params,
     }
 }
-
-/// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）
-pub fn nest(m: &Map<String, Value>) -> Value {
-    let mut root = Map::new();
-    for (k, v) in m {
-        let parts: Vec<&str> = k.split('.').collect();
-        let mut cur = &mut root;
-        for p in &parts[..parts.len() - 1] {
-            cur = cur
-                .entry(p.to_string())
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .expect("入れ子はオブジェクト");
-        }
-        cur.insert(parts[parts.len() - 1].to_string(), v.clone());
-    }
-    Value::Object(root)
-}

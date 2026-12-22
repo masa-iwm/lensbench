@@ -363,7 +363,7 @@ fn drag_steps() {
     assert_eq!(drag_value(0.0, 3.0, false), 0.03);
     assert_eq!(drag_value(3.0, 25.0, true), 6.0);
     assert_eq!(drag_value(1.0, -100.0, true), 0.0);
-    assert_eq!(nudge(0.1, 0.2, false), 0.3);
+    assert_eq!(lensbench_gui_base::num::nudge(0.1, 0.2, false), 0.3);
 }
 
 #[test]

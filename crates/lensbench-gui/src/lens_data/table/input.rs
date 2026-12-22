@@ -44,7 +44,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             .filter(|_| col.numeric() && v.cell_ro(c, j, col).is_none())
         {
             if let Ok(x) = col.text(r).trim().parse::<f64>() {
-                let x = lensbench_gui_kit::widgets::num::nudge(
+                let x = lensbench_gui_base::num::nudge(
                     x,
                     lensbench_gui_kit::widgets::num::key_step(m, false) * n,
                     false,

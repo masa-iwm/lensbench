@@ -11,198 +11,20 @@ pub(crate) use crate::areas::Areas;
 pub(crate) use lensbench_gui_base::frame::Area;
 use serde::{Deserialize, Serialize};
 
+use lensbench_gui_base::analyses;
 use lensbench_gui_base::i18n::{n_, tr};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
 
-/// 解析の種類（serve の analyze の cmd）、表示名、視野・波長を選べるか
-pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
-    ("spot", n_("Spot"), true),
-    ("mtf", n_("Diffraction MTF"), true),
-    ("wavefront", n_("Wavefront Map"), true),
-    ("zernike", n_("Zernike coefficients"), true),
-    ("zernike-field", n_("Zernike coefficients vs field"), false),
-    ("full-field-aberration", n_("Full-field aberration"), false),
-    ("rms", "RMS", true),
-    ("rms-map", n_("RMS field map"), false),
-    ("psf", n_("Diffraction PSF"), true),
-    ("geo-mtf", n_("Geometric MTF"), true),
-    ("huygens-mtf", "Huygens MTF", true),
-    ("mtf-field", n_("MTF vs field"), false),
-    ("mtf-focus", n_("Through-focus MTF"), true),
-    ("encircled", n_("Encircled energy"), true),
-    ("line-spread", n_("Line / edge spread"), true),
-    ("mtf-map", n_("MTF map"), false),
-    ("surface-mtf", n_("Surface MTF"), false),
-    ("interference", n_("Two-beam fringes"), true),
-    ("pop", n_("Simple POP"), true),
-    ("pop-beam", n_("POP through the system"), false),
-    ("image-sim", n_("Image simulation"), false),
-    ("rays", n_("Ray table"), false),
-    ("coatings", n_("Coating interfaces"), false),
-    ("info", n_("System data"), false),
-    ("elements", n_("Element mode"), false),
-    ("ghost", n_("Ghosts"), false),
-    ("nsc", n_("Non-sequential trace"), false),
-    ("pst", n_("Stray light PST"), false),
-    ("mech-check", n_("Mechanical vignetting"), false),
-    ("bom", n_("Parts list"), false),
-    ("power-budget", n_("Power budget"), false),
-    ("ray-fan", n_("Ray fan"), true),
-    ("opd-fan", n_("OPD fan"), true),
-    ("pupil-fan", n_("Pupil aberration fan"), true),
-    ("field-curvature", n_("Field curvature / distortion"), false),
-    ("longitudinal", n_("Longitudinal aberration"), false),
-    ("lateral-color", n_("Lateral color"), false),
-    ("focal-shift", n_("Chromatic focal shift"), false),
-    ("grid-distortion", n_("Grid distortion"), false),
-    ("seidel", n_("Seidel coefficients"), false),
-    ("footprint", n_("Footprint diagram"), true),
-    ("relative-illumination", n_("Relative illumination"), false),
-    ("vignetting", n_("Vignetting plot"), false),
-    ("gaussian-beam", n_("Paraxial Gaussian beam"), false),
-    ("fiber-coupling", n_("Single-mode fiber coupling"), false),
-    ("coating-curve", n_("Coating curves"), false),
-    ("surface-map", n_("Surface map"), false),
-    ("surface-section", n_("Surface cross section"), false),
-    ("sag-table", n_("Sag table"), false),
-    ("pol-pupil-map", n_("Polarization pupil map"), false),
-    ("transmission", n_("Transmission"), false),
-    ("transmission-fan", n_("Transmission fan"), false),
-    ("pol-phase", n_("Polarization phase aberration"), false),
-    ("pol-ray-trace", n_("Polarization ray trace"), false),
-    ("cardinal", n_("Cardinal points"), false),
-    (
-        "dispersion",
-        n_("Dispersion (group delay, GDD, TOD)"),
-        false,
-    ),
-    (
-        "curvature-centers",
-        n_("Apparent centres of curvature"),
-        false,
-    ),
-    ("prescription", n_("Prescription data"), false),
-    ("surface-data", n_("Surface data"), false),
-    ("universal-plot", n_("Universal plot"), false),
-    ("system-summary", n_("System summary"), false),
-];
-
-/// 解析の一覧（同梱の [`ANALYSES`] と拡張の解析 [`crate::ext`]）: (cmd, 表示名（日本語）, 視野・波長を選べるか)
+/// 解析の一覧（同梱の [`analyses::ANALYSES`] と拡張の解析 [`crate::ext`]）: (cmd, 表示名（日本語）, 視野・波長を選べるか)
 pub(crate) fn analyses() -> Vec<(&'static str, &'static str, bool)> {
-    let mut v = ANALYSES.to_vec();
+    let mut v = analyses::ANALYSES.to_vec();
     v.extend(
         crate::ext::list()
             .iter()
             .map(|a| (a.cmd, a.label, a.select)),
     );
     v
-}
-
-/// 解析の説明（ツールチップ、日本語。表示は tr で）。無ければ None
-pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
-    Some(match cmd {
-        "spot" => "Spot diagram: ray positions on the image and RMS/GEO radius",
-        "mtf" => "Diffraction MTF: modulation per frequency (tangential/sagittal), from the pupil autocorrelation",
-        "wavefront" => "Wavefront: OPD map referenced to the chief ray, with P-V and RMS [waves]",
-        "zernike" => "Zernike coefficients [waves] (fit of the wavefront)",
-        "zernike-field" => "Zernike coefficients versus field: the wavefront fit at field points along an axis",
-        "curvature-centers" => "Apparent centres of curvature and vertices of each surface seen from the front and from the back",
-        "dispersion" => "Dispersion of one ray: phase and group path, group delay, GDD and TOD, by segment and against another beam",
-        "cardinal" => "Cardinal points: focal, principal and nodal planes and focal lengths of the paraxial system",
-        "prescription" => "Prescription data: system data, surface table, edge thicknesses, indices, global coordinates, element masses, F-numbers and cardinal points",
-        "surface-data" => "Surface data: thickness, edge thickness, index, and surface and element powers of one surface",
-        "rms" => "RMS (spot radius, wavefront, approximate Strehl) versus field, focus or wavelength",
-        "psf" => "Diffraction PSF: DFT of the pupil function, normalized to the aberration-free peak",
-        "geo-mtf" => "Geometric MTF: MTF from the ray position distribution",
-        "huygens-mtf" => "Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)",
-        "mtf-field" => "Field MTF: MTF versus normalized field 0–1 (per frequency)",
-        "mtf-focus" => "Through-focus MTF: MTF as the image plane shifts",
-        "encircled" => "Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)",
-        "line-spread" => "Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)",
-        "mtf-map" => "MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)",
-        "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)",
-        "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
-        "full-field-aberration" => "Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y",
-        "interference" => "Two-beam fringes: overlap of two configurations or states",
-        "pop" => "Simple POP: irradiance of a field built from rays and propagated",
-        "pop-beam" => "POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)",
-        "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",
-        "rays" => "Ray table: intersections, directions and optical path per surface",
-        "coatings" => "Coating boundaries: every boundary (coating, media) and how it is handled",
-        "info" => "System data: focal length, F-number, pupils, image height, etc.",
-        "elements" => "Lens mode: the system split into lenses, mirrors, coordinate breaks and air gaps",
-        "ghost" => "Ghosts: paraxial focus, blur at the image and intensity ratio of double bounces",
-        "nsc" => "Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts) with the energy budget",
-        "pst" => "Stray light: point source transmittance (PST) by source angle, with the paths that bring the light",
-        "mech-check" => "Mechanical vignetting: share of rays outside the mechanical apertures",
-        "bom" => "Parts list: the parts placed in the project with their makers, part numbers, counts and places",
-        "power-budget" => "Power budget: the power of the project's light sources through each beam, block by block, to the sensor",
-        "ray-fan" => "Ray fan: transverse ray error versus pupil coordinate (tangential and sagittal) per field and wavelength",
-        "opd-fan" => "OPD fan: optical path difference [waves] versus pupil coordinate (tangential and sagittal)",
-        "pupil-fan" => "Pupil aberration fan: where real rays aimed at the paraxial entrance pupil cross the stop, against the paraxial point [% of the stop radius]",
-        "field-curvature" => "Field curvature and distortion: tangential and sagittal focus and distortion % versus field",
-        "longitudinal" => "Longitudinal aberration: where on-axis rays cross the axis versus pupil height",
-        "lateral-color" => "Lateral color: chief ray height of each wavelength minus the primary wavelength versus field",
-        "focal-shift" => "Chromatic focal shift: paraxial focus versus wavelength relative to the primary wavelength",
-        "grid-distortion" => "Grid distortion: real chief ray points of a field grid against the paraxial ideal grid",
-        "seidel" => "Seidel coefficients: third-order aberration sums and first-order color per surface",
-        "footprint" => "Footprint diagram: where the beam of each field crosses a surface, against its aperture",
-        "relative-illumination" => "Relative illumination: image irradiance versus field relative to the axis",
-        "vignetting" => "Vignetting plot: fraction of unvignetted rays versus field",
-        "gaussian-beam" => "Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface",
-        "fiber-coupling" => "Single-mode fiber coupling: efficiency from a source fiber at an object point into a receiver fiber at an image point",
-        "coating-curve" => "Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength",
-        "surface-map" => "Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture",
-        "surface-section" => "Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex",
-        "sag-table" => "Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y",
-        "universal-plot" => "Universal plot: a merit function term against one or two system parameters",
-        "system-summary" => "System summary graphic: the key numbers of the system and the layout in one figure",
-        "pol-pupil-map" => "Polarization pupil map: the polarization ellipse of the field after a surface across the pupil",
-        "transmission" => "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
-        "transmission-fan" => "Transmission fans: transmitted intensity across the tangential and sagittal pupil fans",
-        "pol-phase" => "Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray",
-        "pol-ray-trace" => "Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface",
-        _ => return None,
-    })
-}
-
-/// 解析の群の並び
-pub(crate) const ANALYSIS_GROUPS: &[&str] = &[
-    n_("Image quality"),
-    n_("MTF / PSF"),
-    n_("Aberrations"),
-    n_("Interference / propagation"),
-    n_("Tables / system"),
-    n_("Extra analyses"),
-];
-
-/// 解析の群（一覧の見出し、日本語。表示は tr で）。拡張の解析は「追加の解析」
-pub(crate) fn analysis_group(cmd: &str) -> &'static str {
-    match cmd {
-        "spot"
-        | "wavefront"
-        | "zernike"
-        | "zernike-field"
-        | "full-field-aberration"
-        | "rms"
-        | "rms-map"
-        | "footprint"
-        | "relative-illumination"
-        | "vignetting" => "Image quality",
-        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
-        | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
-        "interference" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling" | "nsc"
-        | "pst" => "Interference / propagation",
-        "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
-        | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
-        "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal" | "dispersion"
-        | "curvature-centers" | "prescription" | "surface-data" | "ghost" | "mech-check"
-        | "bom" | "power-budget" | "surface-map" | "surface-section" | "sag-table"
-        | "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
-        | "universal-plot" | "system-summary" => "Tables / system",
-        _ => "Extra analyses",
-    }
 }
 
 /// 名前のパネルの種類（解析でないパネルの英語の名前 [`Tool::name`]（大文字小文字を問わない）か、解析のサブコマンドの名前。
@@ -217,11 +39,7 @@ pub(crate) fn panel_kind(name: &str) -> Option<Kind> {
 
 /// cmd の解析（同梱、無ければ拡張）。一覧を作らずに引く（タブの名前などで毎フレーム呼ぶ）
 fn find_analysis(cmd: &str) -> Option<(&'static str, &'static str, bool)> {
-    ANALYSES
-        .iter()
-        .find(|a| a.0 == cmd)
-        .copied()
-        .or_else(|| crate::ext::get(cmd).map(|a| (a.cmd, a.label, a.select)))
+    analyses::find(cmd).or_else(|| crate::ext::get(cmd).map(|a| (a.cmd, a.label, a.select)))
 }
 
 /// 解析の表示名（今の言語）
@@ -324,7 +142,8 @@ pub(crate) fn set_params(cfg: &mut AnaCfg, m: &serde_json::Map<String, serde_jso
                 extra.insert(k.clone(), v.clone());
             }
             _ if specs.iter().any(|s| s.name == *k) => {
-                cfg.args.insert(k.clone(), crate::argform::value_text(v));
+                cfg.args
+                    .insert(k.clone(), lensbench_gui_base::argform::value_text(v));
             }
             _ => {
                 extra.insert(k.clone(), v.clone());
@@ -779,7 +598,7 @@ mod tests {
     /// 並べる解析はどれも設定の項目が引ける（欄が消えない。serve の analysis_args と同じ）
     #[test]
     fn every_listed_analysis_has_args() {
-        for (cmd, _, _) in ANALYSES {
+        for (cmd, _, _) in analyses::ANALYSES {
             assert!(
                 lensbench_engine::params::analysis_args(cmd).is_some(),
                 "{cmd}"
