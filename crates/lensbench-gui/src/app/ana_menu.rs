@@ -18,7 +18,7 @@ impl Core {
         lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
             ui.set_min_width(220.0);
             if let Some(card) = card {
-                card.ui(ui, id, cfg);
+                card.ui(ui, id, &mut cfg.size);
             }
             if ui
                 .button(tr("Duplicate card"))

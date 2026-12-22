@@ -91,14 +91,10 @@ impl App {
         let Ok(k) = serde_json::from_str::<Kind>(kind) else {
             return false;
         };
-        let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
-        let id = match self.pane_of(same) {
+        let id = match self.pane_of(|x| k.same(x)) {
             Some(id) => id,
             None => self.add_pane(k.clone()),
         };
-        if let Kind::Run(r) = k {
-            self.c.show_run_kind(r);
-        }
         self.detach(id);
         true
     }

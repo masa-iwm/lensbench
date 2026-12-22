@@ -111,7 +111,7 @@ impl Doc {
             .area_panes
             .take()
             .unwrap_or_else(|| Preset::Analysis.build());
-        lay.areas.tidy();
+        lay.tidy();
         translate_areas(&mut lay.areas);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
         let built_combo = if open {

@@ -465,16 +465,14 @@ impl App {
                 self.c.d.p.sel.choose(p);
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }
+            // 実行の種類: 設定と表（とあれば結果のカード）を出す
+            Msg::FocusKind(Kind::Run(k)) => self.open_run(k),
             Msg::FocusKind(k) => {
-                let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(&k);
-                if let Some(id) = self.pane_of(same) {
+                if let Some(id) = self.pane_of(|x| k.same(x)) {
                     self.focus(id);
                 } else if !self.raise_single(&k) {
-                    let id = self.add_pane(k.clone());
+                    let id = self.add_pane(k);
                     self.focus(id);
-                }
-                if let Kind::Run(r) = k {
-                    self.c.show_run_kind(r);
                 }
             }
             Msg::CyclePanes(back) => self.cycle(back),

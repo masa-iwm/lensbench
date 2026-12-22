@@ -26,6 +26,8 @@ pub enum Pick {
     Source(String),
     /// 結果のボードのカード（画面のカードの番号。開いている間だけの番号）
     Card(u64),
+    /// 今の種類の実行（右の設定に実行の設定を出す）
+    Run,
 }
 
 /// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
@@ -243,7 +245,7 @@ impl Selection {
                     });
                 face.or(mech).map_or(Place::End, after)
             }
-            Pick::Beam(_) | Pick::Source(_) | Pick::Card(_) => Place::End,
+            Pick::Beam(_) | Pick::Source(_) | Pick::Card(_) | Pick::Run => Place::End,
         }
     }
 

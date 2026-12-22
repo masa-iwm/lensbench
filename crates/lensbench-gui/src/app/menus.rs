@@ -302,6 +302,7 @@ impl App {
                     {
                         *cmd = Some(Msg::RunAll);
                     }
+                    self.c.run_button(ui, 0.0);
                     for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
                         let b = egui::Button::new(
                             RichText::new(lensbench_gui_kit::fonts::glyph_or(ui, icon[0], icon[1]))
@@ -388,6 +389,7 @@ impl App {
                 {
                     cmd = Some(Msg::RunAll);
                 }
+                self.c.run_button(ui, 28.0);
                 // 1 段の元に戻す・やり直す（読み直すはファイルのメニュー）。押すと何を戻すかをホバーで
                 for (back, icon, key) in
                     [(false, ["↷", ">"], "Ctrl+Y"), (true, ["↶", "<"], "Ctrl+Z")]

@@ -1,16 +1,12 @@
-//! 「実行」のパネル: 最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴーストを同じ 5 段（設定・実行・進み・結果・文書に
-//! 反映か戻す。熱の構成は書き出し、解析はボードに足す）で出す。どの種類を出すかはパネルが持ち（[`Kind::Run`]）、上の札で切り替える。履歴は文書ごとに 1 つで、種類によらず
-//! 並べ、選ぶとその種類に替わる
+//! 実行のカード（結果のボード）: 見ている実行の進み・誤り・結果、文書への適用と取り消し、別の実行との比べ。種類ごとに
+//! 1 枚で、どの種類も同じ形。履歴の一覧（上の帯の引き出し、[`super::run_set`]）と下の行の進みもここ
 
 use super::*;
 use crate::run_data::{Run, RunResult, Runs};
 use crate::{
     optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp, zoom_panel as zp,
 };
-use lensbench_docedit::runs::{compare, metric_label, plan_text, Pair, Progress, RunState};
-
-/// 履歴を横に並べる幅（これより狭いパネルでは上にたたんで出す）
-const WIDE: f32 = 620.0;
+use lensbench_docedit::runs::{compare, metric_label, Pair, Progress, RunState};
 
 /// 進みの割合の文字（残りの見込みつき）。secs は始めてからの時間
 fn progress_text(k: RunKind, p: &Progress, params: &Value, secs: f64) -> String {
@@ -25,66 +21,8 @@ fn progress_text(k: RunKind, p: &Progress, params: &Value, secs: f64) -> String 
     }
 }
 
-/// パネルの上の段: 種類の札、回す・止める、設定の保存と読み込み。ready は今の設定で回せるか（回せなければ理由）
-pub(crate) fn head(
-    ui: &mut Ui,
-    k: &mut RunKind,
-    ready: Result<(), &str>,
-    running: bool,
-) -> Vec<RunAct> {
-    let mut acts = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        for x in RunKind::ALL {
-            ui.selectable_value(k, x, tr(x.label()));
-        }
-    });
-    let k = *k;
-    ui.horizontal_wrapped(|ui| {
-        if running {
-            if k.stoppable() && ui.button(tr("■ Stop (F9)")).clicked() {
-                acts.push(RunAct::Stop(k));
-            }
-            ui.spinner();
-        } else {
-            let run = RichText::new(tr("▶ Run (F9)")).strong();
-            if ui
-                .add_enabled(ready.is_ok(), egui::Button::new(run))
-                .on_disabled_hover_text(ready.err().unwrap_or_default())
-                .clicked()
-            {
-                acts.push(RunAct::Start(k));
-            }
-            if k == RunKind::Swap
-                && ui
-                    .add_enabled(ready.is_ok(), egui::Button::new(tr("Count sets")))
-                    .clicked()
-            {
-                acts.push(RunAct::Count);
-            }
-        }
-        ui.add_enabled_ui(!running, |ui| {
-            if ui.button(tr("Save settings…")).clicked() {
-                acts.push(RunAct::Save(k));
-            }
-            if ui.button(tr("Load settings…")).clicked() {
-                acts.push(RunAct::Load(k));
-            }
-        });
-    });
-    // 押せない理由を下にも出す
-    if let Err(e) = ready {
-        if !running {
-            ui.label(
-                RichText::new(format!("⚠ {e}"))
-                    .small()
-                    .color(theme::warn(ui.visuals())),
-            );
-        }
-    }
-    acts
-}
-
-fn secs_text(s: f64) -> String {
+/// 秒の文字
+pub(super) fn secs_text(s: f64) -> String {
     trf("{} s", &[&format!("{s:.1}")])
 }
 
@@ -101,14 +39,14 @@ fn cell_text(v: &Option<Value>) -> String {
     }
 }
 
-/// 履歴の一覧（新しい順）。shown は見ている実行
-fn history(ui: &mut Ui, runs: &Runs, shown: Option<u64>, versus: Option<u64>) -> Vec<RunAct> {
+/// 履歴の一覧（新しい順）。行を押すとその種類のカードに出し、「比べる」は同じ種類の見ている実行と比べる
+pub(super) fn history(ui: &mut Ui, runs: &Runs) -> Vec<RunAct> {
     let mut acts = Vec::new();
     let weak = theme::weak_text(ui.visuals());
     for r in runs.list().iter().rev() {
         ui.push_id(r.id, |ui| {
             ui.horizontal_wrapped(|ui| {
-                let me = shown == Some(r.id);
+                let me = runs.shown(r.kind).is_some_and(|s| s.id == r.id);
                 let name = format!("#{} {}", r.id, tr(r.kind.label()));
                 if ui.selectable_label(me, name).clicked() {
                     acts.push(RunAct::Show(r.id));
@@ -118,7 +56,7 @@ fn history(ui: &mut Ui, runs: &Runs, shown: Option<u64>, versus: Option<u64>) ->
                     return;
                 }
                 if !me && !r.check {
-                    let on = versus == Some(r.id);
+                    let on = runs.versus(r.kind).is_some_and(|v| v.id == r.id);
                     if ui
                         .add(egui::Button::selectable(on, tr("Compare")).small())
                         .on_hover_text(tr("Compare this run with the shown one"))
@@ -232,9 +170,9 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
         let done = r.result.result.is_some();
         if r.kind == RunKind::Optimize
             && ui
-                .add_enabled(done, egui::Button::new(tr("Apply to system")))
+                .add_enabled(done, egui::Button::new(tr("Apply")))
                 .on_hover_text(tr(
-                    "Apply the optimized values to the open system (combination)",
+                    "Put the optimized values into the system",
                 ))
                 .clicked()
         {
@@ -276,7 +214,7 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
         if ui
             .button(tr("Use its settings"))
             .on_hover_text(tr(
-                "Puts the settings of this run back into the fields below",
+                "Puts the settings of this run back into the settings and tables",
             ))
             .clicked()
         {
@@ -293,100 +231,15 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
 }
 
 impl Core {
-    /// 「実行」のパネル。k は出している種類
-    pub(super) fn run_ui(&mut self, ui: &mut Ui, id: u64, kind: &mut RunKind) {
-        if self.d.sys.summary.is_none() {
-            ui.add_space(8.0);
-            ui.label(tr(
-                "Open a system or build one from a combination to run a calculation.",
-            ));
-            return;
-        }
-        let was = *kind;
-        let ready = self.run_ready(was);
-        let running = self.d.p.runs.running(was).is_some();
-        if running {
+    /// 種類 k の実行のカードの中身
+    pub(super) fn run_card_ui(&mut self, ui: &mut Ui, id: u64, k: RunKind) {
+        if self.d.p.runs.running(k).is_some() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
         }
-        let mut acts = head(
-            ui,
-            kind,
-            ready.as_ref().map(|_| ()).map_err(String::as_str),
-            running,
-        );
-        let k = *kind;
-        if k != was {
-            // 札で替えた: 上の段はもう前の種類で描いたので、次のフレームから
-            ui.ctx().request_repaint();
-            return;
-        }
-        if let (Ok(p), false) = (&ready, running) {
-            self.plan_line(ui, k, p);
-        }
-        let shown = self.d.p.runs.shown(k).map(|r| r.id);
-        let versus = self.d.p.runs.versus(k).map(|r| r.id);
-        if !self.d.p.runs.is_empty() {
-            let runs = &self.d.p.runs;
-            if ui.available_width() >= WIDE {
-                egui::Panel::left(("run_hist", id))
-                    .resizable(true)
-                    .default_size(230.0)
-                    .show(ui, |ui| {
-                        ui.strong(tr("Runs"));
-                        egui::ScrollArea::vertical()
-                            .id_salt("run_hist_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| acts.extend(history(ui, runs, shown, versus)));
-                    });
-            } else {
-                egui::CollapsingHeader::new(trf("Runs ({})", &[&runs.list().len()]))
-                    .id_salt(("run_hist", id))
-                    .show(ui, |ui| acts.extend(history(ui, runs, shown, versus)));
-            }
-        }
-        egui::ScrollArea::vertical()
-            .id_salt(("run_scroll", id, k))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                self.run_result(ui, id, k, &mut acts);
-                ui.separator();
-                ui.add_enabled_ui(!running, |ui| {
-                    if self.run_settings_ui(ui, k) {
-                        acts.push(RunAct::Evaluate);
-                    }
-                });
-            });
-        if k == RunKind::Optimize {
-            self.sync_var_names();
-        }
-        // 別の種類の実行を選んだら、その種類を出す
-        for a in &acts {
-            if let RunAct::Show(id) = a {
-                if let Some(x) = self.d.p.runs.get(*id).map(|r| r.kind) {
-                    *kind = x;
-                }
-            }
-        }
+        let mut acts = Vec::new();
+        self.run_result(ui, id, k, &mut acts);
         self.msgs.extend(acts.into_iter().map(Msg::Run));
-    }
-
-    /// 計算の量の見込みと、前に回したときの時間
-    fn plan_line(&self, ui: &mut Ui, k: RunKind, params: &Value) {
-        let last = (self.d.p.runs.list().iter().rev())
-            .filter(|r| r.kind == k && !r.check && r.state == RunState::Done)
-            .find_map(|r| r.secs);
-        let mut t = plan_text(k, params);
-        if let Some(s) = last {
-            let last = trf("last run {}", &[&secs_text(s)]);
-            t = if t.is_empty() {
-                last
-            } else {
-                format!("{t} · {last}")
-            };
-        }
-        let weak = theme::weak_text(ui.visuals());
-        ui.label(RichText::new(t).small().color(weak));
     }
 
     /// 見ている実行の進み・誤り・結果と、比べる表
@@ -394,6 +247,8 @@ impl Core {
         let progress = self.run_progress(k);
         let p = &mut self.d.p;
         let Some(r) = p.runs.shown(k) else {
+            // 別の窓に出したまま履歴を消した
+            ui.weak(tr("No runs yet"));
             return;
         };
         if r.running() {
@@ -432,78 +287,41 @@ impl Core {
         if let Some(t) = run_ana::no_result(r) {
             ui.label(t);
         }
-        let title = format!("{} #{}", tr("Result"), r.id);
         if k.is_analysis() {
             if r.result.result.is_some() {
                 let run = r.id;
-                egui::CollapsingHeader::new(RichText::new(title).strong())
-                    .id_salt("run_result")
-                    .default_open(true)
-                    .show(ui, |ui| self.run_ana_result(ui, id, run));
+                self.run_ana_result(ui, id, run);
             }
             return;
         }
-        if let Some(res) = &r.result.result {
-            egui::CollapsingHeader::new(RichText::new(title).strong())
-                .id_salt("run_result")
-                .default_open(true)
-                .show(ui, |ui| match res {
-                    RunResult::Optimize(x) => {
-                        op::result_ui(ui, &mut p.opt, x, &r.params, r.result.unit)
-                    }
-                    RunResult::Swap(x) => {
-                        let used = r.applied.as_ref().and_then(|a| a.row);
-                        if let Some(i) = sp::result_ui(ui, x, &r.params, used) {
-                            acts.push(RunAct::Apply(r.id, Some(i)));
-                        }
-                    }
-                    RunResult::Zoom(x) => zp::result_ui(ui, x),
-                    RunResult::Thermal(x) => hp::result_ui(ui, &mut p.thermal, x),
-                    // 上で描いた
-                    RunResult::Analysis(_) => {}
-                    RunResult::Tolerance(x) => match tp::result(ui, &mut p.tol, x) {
-                        Some(tp::Export::Json) => acts.push(RunAct::SaveResult(r.id)),
-                        Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
-                        None => {}
-                    },
-                });
+        match &r.result.result {
+            Some(RunResult::Optimize(x)) => {
+                op::result_ui(ui, &mut p.opt, x, &r.params, r.result.unit);
+            }
+            Some(RunResult::Swap(x)) => {
+                let used = r.applied.as_ref().and_then(|a| a.row);
+                if let Some(i) = sp::result_ui(ui, x, &r.params, used) {
+                    acts.push(RunAct::Apply(r.id, Some(i)));
+                }
+            }
+            Some(RunResult::Zoom(x)) => zp::result_ui(ui, x),
+            Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.thermal, x),
+            Some(RunResult::Tolerance(x)) => match tp::result(ui, &mut p.tol, x) {
+                Some(tp::Export::Json) => acts.push(RunAct::SaveResult(r.id)),
+                Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
+                None => {}
+            },
+            // 解析の種類は上で描いた
+            Some(RunResult::Analysis(_)) | None => {}
         }
     }
 
-    /// 種類 k の設定の欄。「評価」を押したら true
-    fn run_settings_ui(&mut self, ui: &mut Ui, k: RunKind) -> bool {
-        let sys = self.param_sys();
-        let units = self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect();
-        let cands = op::Cands {
-            units,
-            // 補償子は系の中で動かすだけ（組合せに当てない）ので、公差では面の値の種類を絞らない
-            combo: k == RunKind::Optimize,
-            sys: sys.clone(),
-            rows: &self.d.sys.ld_rows,
-        };
-        match k {
-            RunKind::Optimize => {
-                let p = &mut self.d.p;
-                let run = p.runs.shown(k).and_then(|r| match &r.result.result {
-                    Some(RunResult::Optimize(x)) => Some((&**x, &r.params)),
-                    _ => None,
-                });
-                return op::settings(ui, &mut p.opt, &cands, run);
-            }
-            RunKind::Swap => {
-                let mut c = sp::doc_project(self.d.doc.truth_ref()).1;
-                c.sys = sys;
-                sp::settings(ui, &mut self.d.p.swap, &c);
-            }
-            RunKind::Zoom => {
-                let c = self.zoom_cands();
-                zp::settings(ui, &mut self.d.p.zoom, &c, &sys);
-            }
-            RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol, &cands),
-            RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
-            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_settings(ui, k),
+    /// 実行のカードの題（見ている実行の番号つき）
+    pub(super) fn run_title(&self, k: RunKind) -> String {
+        match self.d.p.runs.shown(k) {
+            Some(r) => format!("{} #{}", tr(k.label()), r.id),
+            None => tr(k.label()).to_string(),
         }
-        false
     }
 
     /// 下の行に出す、回っている実行の進みと止めるボタン。置いた幅の分だけ左の文が縮む
@@ -520,7 +338,7 @@ impl Core {
             let t = format!("{}: {t}", tr(k.label()));
             if ui
                 .add(egui::Label::new(t).sense(egui::Sense::click()))
-                .on_hover_text(tr("Click to show the Run panel"))
+                .on_hover_text(tr("Click to show the run settings"))
                 .clicked()
             {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));

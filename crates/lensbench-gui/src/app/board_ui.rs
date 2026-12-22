@@ -1,4 +1,4 @@
-//! 結果のボードの画面: 解析のカードを格子に並べる（置き方は egui に依らない [`lensbench_docedit::board::place`]）。
+//! 結果のボードの画面: 解析と実行のカードを格子に並べる（置き方は egui に依らない [`lensbench_docedit::board::place`]）。
 //! カードは図が主で、設定はカードを選ぶと右の設定に出る（[`Core::card_settings_ui`]）。題をつまんで並べ替え、
 //! ダブルクリックでボードいっぱいに広げる。比べる相手はボード全体で 1 つ（[`super::compare`]）
 
@@ -60,7 +60,7 @@ const PAD: f32 = 6.0;
 
 impl CardMenu {
     /// 大きさ・広げる・動かす・別の窓・閉じる
-    pub(super) fn ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
+    pub(super) fn ui(&mut self, ui: &mut Ui, id: u64, size: &mut CardSize) {
         ui.horizontal(|ui| {
             ui.label(tr("Card size"));
             for (s, name) in [
@@ -68,7 +68,7 @@ impl CardMenu {
                 (CardSize::Wide, "2×1"),
                 (CardSize::Large, "2×2"),
             ] {
-                if ui.selectable_value(&mut cfg.size, s, name).clicked() {
+                if ui.selectable_value(size, s, name).clicked() {
                     ui.close();
                 }
             }
@@ -148,6 +148,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                 .iter()
                 .map(|p| match &p.kind {
                     Kind::Analysis(a) => a.size,
+                    Kind::Run(k) => viewer.c.d.p.run_size.get(k).copied().unwrap_or_default(),
                     _ => CardSize::One,
                 })
                 .collect();
@@ -178,9 +179,9 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
             );
             for (k, pane) in areas.cards.iter_mut().enumerate() {
                 let id = pane.id;
-                let title = pane.title();
-                let Kind::Analysis(cfg) = &mut pane.kind else {
-                    continue;
+                let title = match pane.kind {
+                    Kind::Run(k) => viewer.c.run_title(k),
+                    _ => pane.title(),
                 };
                 let r = match (big, placed.rects.get(k)) {
                     (Some(b), _) if b == id => all,
@@ -205,7 +206,13 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     big: big.is_some(),
                     act: None,
                 };
-                card_ui(ui, r, (id, &title), cfg, &mut menu, viewer);
+                match &mut pane.kind {
+                    Kind::Analysis(cfg) => {
+                        card_ui(ui, r, (id, &title), cfg, &mut menu, viewer);
+                    }
+                    Kind::Run(k) => run_card(ui, r, (id, &title), *k, &mut menu, viewer),
+                    _ => {}
+                }
                 act = act
                     .or(menu.act)
                     .or_else(|| drop_on(ui, r, id, room.width()));
@@ -274,16 +281,8 @@ fn drop_on(ui: &Ui, r: egui::Rect, to: u64, width: f32) -> Option<CardAct> {
         })
 }
 
-/// 1 枚のカード: 題の行（題・留める・設定・☰・閉じる）と結果
-fn card_ui(
-    ui: &mut Ui,
-    r: egui::Rect,
-    (id, title): (u64, &str),
-    cfg: &mut AnaCfg,
-    menu: &mut CardMenu,
-    viewer: &mut Viewer<'_>,
-) {
-    let selected = viewer.c.d.p.sel.card() == Some(id);
+/// カードの枠（選んでいれば色の線）を描き、中身を置く所を返す
+fn card_frame(ui: &mut Ui, r: egui::Rect, id: u64, selected: bool) -> Ui {
     let v = ui.visuals();
     let stroke = if selected {
         egui::Stroke::new(1.5, v.selection.stroke.color)
@@ -299,18 +298,113 @@ fn card_ui(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     ui.shrink_clip_rect(r.shrink(1.0));
+    ui
+}
+
+/// 題の行の閉じるボタン
+fn close_button(ui: &mut Ui, id: u64, title: &str, menu: &mut CardMenu) {
+    let b = ui
+        .add(egui::Button::new("✖").small().frame(false))
+        .on_hover_text(tr("Close the card"))
+        .accessible_name(trf("Close {}", &[&title]));
+    if b.clicked() {
+        menu.act = Some(CardAct::Close(id));
+    }
+}
+
+/// 題: つまんで動かす・ダブルクリックで広げる。押したら true
+fn card_title(
+    ui: &mut Ui,
+    id: u64,
+    title: &str,
+    menu: &mut CardMenu,
+    viewer: &mut Viewer<'_>,
+) -> bool {
+    let t = ui
+        .add(
+            egui::Label::new(RichText::new(title).strong())
+                .truncate()
+                .selectable(false)
+                .sense(egui::Sense::click_and_drag()),
+        )
+        .on_hover_cursor(egui::CursorIcon::Grab)
+        .on_hover_text(tr(
+            "Drag to move the card, double-click to fill the board and back",
+        ))
+        .accessible_name(title);
+    if t.is_pointer_button_down_on() {
+        // 本体の窓の外で離したら別の窓に出す
+        viewer.dragging = Some(id);
+    }
+    if t.drag_started() {
+        egui::DragAndDrop::set_payload(ui.ctx(), CardDrag(id));
+    }
+    if t.double_clicked() {
+        menu.act = Some(CardAct::Big(id));
+        return false;
+    }
+    t.clicked()
+}
+
+/// 実行のカード: 題の行（題・設定・☰・閉じる）と、進み・結果
+fn run_card(
+    ui: &mut Ui,
+    r: egui::Rect,
+    (id, title): (u64, &str),
+    k: RunKind,
+    menu: &mut CardMenu,
+    viewer: &mut Viewer<'_>,
+) {
+    let selected = *viewer.c.d.p.sel.pick() == Pick::Run && viewer.c.d.p.run_kind == k;
+    let mut ui = card_frame(ui, r, id, selected);
+    let ui = &mut ui;
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            close_button(ui, id, title, menu);
+            let size = viewer.c.d.p.run_size.entry(k).or_default();
+            lensbench_gui_kit::widgets::menu::menu_button(ui, "☰", |ui| {
+                ui.set_min_width(220.0);
+                menu.ui(ui, id, size);
+            })
+            .response
+            .on_hover_text(tr("Card size and place"));
+            let b = ui
+                .add(egui::Button::selectable(selected, "⚙"))
+                .on_hover_text(tr("Show the settings of this card on the right"))
+                .accessible_name(tr("⚙ Settings"));
+            let mut show = b.clicked();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                show |= card_title(ui, id, title, menu, viewer);
+            });
+            if show {
+                viewer.c.d.p.run_kind = k;
+                viewer.c.msgs.push(Msg::Pick(Pick::Run));
+            }
+        });
+    });
+    egui::ScrollArea::both()
+        .id_salt(("card-body", id))
+        .auto_shrink([false, false])
+        .show(ui, |ui| viewer.c.run_card_ui(ui, id, k));
+}
+
+/// 1 枚のカード: 題の行（題・留める・設定・☰・閉じる）と結果
+fn card_ui(
+    ui: &mut Ui,
+    r: egui::Rect,
+    (id, title): (u64, &str),
+    cfg: &mut AnaCfg,
+    menu: &mut CardMenu,
+    viewer: &mut Viewer<'_>,
+) {
+    let selected = viewer.c.d.p.sel.card() == Some(id);
+    let mut ui = card_frame(ui, r, id, selected);
     let ui = &mut ui;
     let before = cfg.clone();
     let mut rerun = false;
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = ui
-                .add(egui::Button::new("✖").small().frame(false))
-                .on_hover_text(tr("Close the card"))
-                .accessible_name(trf("Close {}", &[&title]));
-            if b.clicked() {
-                menu.act = Some(CardAct::Close(id));
-            }
+            close_button(ui, id, title, menu);
             rerun |= viewer.c.ana_menu(ui, id, cfg, Some(menu));
             let n = viewer.c.args_set(cfg);
             let text = if n > 0 {
@@ -336,28 +430,7 @@ fn card_ui(
                 rerun |= viewer.c.pin_button(ui, cfg);
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let t = ui
-                    .add(
-                        egui::Label::new(RichText::new(title).strong())
-                            .truncate()
-                            .selectable(false)
-                            .sense(egui::Sense::click_and_drag()),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::Grab)
-                    .on_hover_text(tr(
-                        "Drag to move the card, double-click to fill the board and back",
-                    ))
-                    .accessible_name(title);
-                if t.is_pointer_button_down_on() {
-                    // 本体の窓の外で離したら別の窓に出す
-                    viewer.dragging = Some(id);
-                }
-                if t.drag_started() {
-                    egui::DragAndDrop::set_payload(ui.ctx(), CardDrag(id));
-                }
-                if t.double_clicked() {
-                    menu.act = Some(CardAct::Big(id));
-                } else if t.clicked() {
+                if card_title(ui, id, title, menu, viewer) {
                     viewer.c.msgs.push(Msg::Pick(Pick::Card(id)));
                 }
                 if cfg.pin.is_some() {

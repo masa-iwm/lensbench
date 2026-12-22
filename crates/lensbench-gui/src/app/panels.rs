@@ -47,6 +47,10 @@ pub(super) struct DocPanels {
     pub(super) thermal: crate::thermal_panel::ThermalPanel,
     /// 実行のパネルで回す解析の設定
     pub(super) ana: super::run_ana::RunAna,
+    /// 今の実行の種類（上の帯の実行のボタン・F9・右の設定・表のタブが見る）
+    pub(super) run_kind: RunKind,
+    /// 実行のカードのボードでの大きさ（種類ごと。無ければ 1×1）
+    pub(super) run_size: HashMap<RunKind, lensbench_docedit::board::CardSize>,
     /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の状態と履歴
     pub(super) runs: crate::run_data::Runs,
     /// 反映の印を文書に合わせたときの文書の版
@@ -86,6 +90,8 @@ impl Default for DocPanels {
             zoom: Default::default(),
             thermal: Default::default(),
             ana: Default::default(),
+            run_kind: RunKind::Optimize,
+            run_size: Default::default(),
             runs: Default::default(),
             runs_rev: 0,
             sys_tables: Default::default(),

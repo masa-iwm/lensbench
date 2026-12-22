@@ -214,7 +214,9 @@ impl Core {
         self.d.p.board_ui.big = None;
         self.d.p.board_ui.goto = None;
         let is_ana = |p: &Pane| matches!(p.kind, Kind::Analysis(_));
-        let mut cards = std::mem::take(&mut self.d.lay.areas.cards);
+        let (mut cards, runs): (Vec<Pane>, Vec<Pane>) = std::mem::take(&mut self.d.lay.areas.cards)
+            .into_iter()
+            .partition(is_ana);
         let mut wins = std::mem::take(&mut self.d.lay.windows);
         for p in cards.iter().chain(wins.iter().map(|w| &w.pane)) {
             if is_ana(p) {
@@ -247,6 +249,8 @@ impl Core {
                 kind: Kind::Analysis(c),
             });
         }
+        // 実行のカードは組に入らない（結果は履歴のもの）ので、後ろに残す
+        cards.extend(runs);
         self.d.lay.areas.cards = cards;
         self.d.lay.windows = wins;
         self.d.rerun = Some(false);

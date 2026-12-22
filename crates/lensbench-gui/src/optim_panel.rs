@@ -13,6 +13,7 @@ use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::help;
 
 mod fields;
 mod keys;
@@ -454,21 +455,10 @@ pub(crate) fn has_vars(p: &OptPanel) -> bool {
     p.vars.iter().any(|v| !v.name.trim().is_empty())
 }
 
-/// 設定の欄を描く。run は見ている実行の結果と設定（項の表に値と寄与を出す）。「評価」を押したら true
-pub(crate) fn settings(
-    ui: &mut Ui,
-    p: &mut OptPanel,
-    c: &Cands,
-    run: Option<(&OptimizeView, &Value)>,
-) -> bool {
-    let weak = theme::weak_text(ui.visuals());
-    let mut eval = false;
-    section(ui, "opt_vars_sec", tr("Variables"), |ui| {
-        vars_ui(ui, p, c, weak)
-    });
+/// 右の設定の欄（既定の評価関数、反復、大域の探索とガラスの置き換え）
+pub(crate) fn settings(ui: &mut Ui, p: &mut OptPanel) {
     section(ui, "opt_merit_sec", tr("Merit function"), |ui| {
-        let vals = p.term_vals(run);
-        eval = merit_ui(ui, p, Some(&vals), weak);
+        merit_fields(ui, p)
     });
     section(ui, "opt_settings_sec", tr("Settings"), |ui| {
         settings_ui(ui, p)
@@ -479,7 +469,6 @@ pub(crate) fn settings(
         tr("Global search and glass substitution"),
         |ui| search::search_ui(ui, p),
     );
-    eval
 }
 
 pub(crate) fn section(ui: &mut Ui, id: &str, title: &str, f: impl FnOnce(&mut Ui)) {
@@ -496,20 +485,17 @@ fn fmt_g(x: f64) -> String {
     format!("{x:.6e}")
 }
 
-pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Color32) {
+/// 変数の表。上の 1 行に head（表の頭）と足す欄を並べ、note は「?」に足す説明
+pub(crate) fn vars_ui(
+    ui: &mut Ui,
+    p: &mut OptPanel,
+    c: &Cands,
+    note: Option<&str>,
+    head: impl FnOnce(&mut Ui),
+) {
     let set = Set::Var { combo: c.combo };
-    let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
-    if !p.vars.is_empty() {
-        let mut vs = sheets::VarSheet {
-            vars: &mut p.vars,
-            rows: c.rows,
-            sys: &c.sys,
-            names: pp::names(&c.sys, set),
-            multi,
-        };
-        lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
-    }
     ui.horizontal_wrapped(|ui| {
+        head(ui);
         let (_, mut enter) = pp::edit(
             ui,
             &mut p.new_var,
@@ -537,25 +523,30 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
             }
             p.new_var.clear();
         }
+        let mut help: Vec<&str> = note.into_iter().collect();
+        if c.combo {
+            help.push(tr(
+                "Variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the system.",
+            ));
+        }
+        help.push(tr(SHEET_KEYS));
+        help::mark(ui, tr("About the variables"), &help.join("\n\n"));
     });
-    if c.combo {
-        ui.label(
-            RichText::new(tr(
-                "Combination: variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the combination.",
-            ))
-            .small()
-            .color(weak),
-        );
+    if !p.vars.is_empty() {
+        let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
+        let mut vs = sheets::VarSheet {
+            vars: &mut p.vars,
+            rows: c.rows,
+            sys: &c.sys,
+            names: pp::names(&c.sys, set),
+            multi,
+        };
+        lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
     }
 }
 
-/// 評価関数の欄。vals は項の表に出す値・寄与の列（最適化。公差は None で、列と「評価」を出さない）。「評価」を押したら true
-pub(crate) fn merit_ui(
-    ui: &mut Ui,
-    p: &mut OptPanel,
-    vals: Option<&[Option<(f64, f64)>]>,
-    weak: egui::Color32,
-) -> bool {
+/// 既定の評価関数の欄（最適化・公差）
+pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptPanel) {
     p.fields_ui(ui, "merit", &["merit"]);
     if p.merit() != "none" {
         p.fields_ui(ui, "rings", &["rings", "reference"]);
@@ -564,30 +555,9 @@ pub(crate) fn merit_ui(
                 "Adds the polychromatic RMS of every field (field weights) as terms.",
             ))
             .small()
-            .color(weak),
+            .color(theme::weak_text(ui.visuals())),
         );
     }
-    let mut eval = false;
-    if vals.is_some() {
-        ui.horizontal_wrapped(|ui| {
-            eval = ui
-                .button(tr("Evaluate"))
-                .on_hover_text(tr(
-                    "Compute the merit function and the value of each term for the current system without changing it",
-                ))
-                .clicked();
-        });
-    }
-    terms_ui(
-        ui,
-        "opt",
-        &mut p.terms,
-        &mut p.new_term,
-        &mut p.terms_sheet,
-        vals,
-        weak,
-    );
-    eval
 }
 
 /// 評価関数の項の表の選択と、パラメータの列を畳んだか
@@ -598,7 +568,8 @@ pub(crate) struct TermsState {
     pub fold: bool,
 }
 
-/// 評価関数の項の欄（最適化・差し替え探索）。id は欄の id の頭（同時に出るパネルで分ける）
+/// 評価関数の項の表（最適化・差し替え探索・公差）。上の 1 行に head（表の頭）と足す欄を並べる。id は欄の id の頭（同時に
+/// 出る表で分ける）、vals は値・寄与の列（出さなければ None）
 pub(crate) fn terms_ui(
     ui: &mut Ui,
     id: &str,
@@ -606,37 +577,13 @@ pub(crate) fn terms_ui(
     new_term: &mut String,
     st: &mut TermsState,
     vals: Option<&[Option<(f64, f64)>]>,
-    weak: egui::Color32,
+    head: impl FnOnce(&mut Ui),
 ) {
     if new_term.is_empty() {
         *new_term = "paraxial".into();
     }
-    if !terms.is_empty() {
-        let label = if st.fold {
-            tr("▶ Show the parameter columns")
-        } else {
-            tr("◀ Fold the parameter columns")
-        };
-        if ui
-            .small_button(label)
-            .on_hover_text(tr(
-                "Folded, the parameters of each term are summarized in one column",
-            ))
-            .clicked()
-        {
-            st.fold = !st.fold;
-        }
-        let mut ts = sheets::TermSheet {
-            terms,
-            new_ty: new_term.as_str(),
-            npar: sheets::par_cols(),
-            vals,
-            fold: st.fold,
-        };
-        // 畳んだ表と開いた表で列の幅を別に覚える
-        lensbench_gui_kit::widgets::sheet::show(ui, (id, "terms", st.fold), &mut st.sheet, &mut ts);
-    }
     ui.horizontal_wrapped(|ui| {
+        head(ui);
         egui::ComboBox::from_id_salt((id, "new_term"))
             .selected_text(new_term.clone())
             .width(90.0)
@@ -651,18 +598,42 @@ pub(crate) fn terms_ui(
         if ui.button(tr("Add term")).clicked() {
             terms.push(TermRow::new(new_term));
         }
-    });
-    ui.label(
-        RichText::new(tr(
+        if !terms.is_empty() {
+            let label = if st.fold {
+                tr("▶ Show the parameter columns")
+            } else {
+                tr("◀ Fold the parameter columns")
+            };
+            if ui
+                .button(label)
+                .on_hover_text(tr(
+                    "Folded, the parameters of each term are summarized in one column",
+                ))
+                .clicked()
+            {
+                st.fold = !st.fold;
+            }
+        }
+        let about = tr(
             "Fields, wavelengths and configurations start at 1 (a field can also be \"hx, hy\"); surfaces are surface numbers. Empty boxes use the default.",
-        ))
-        .small()
-        .color(weak),
-    );
-    ui.label(RichText::new(tr(SHEET_KEYS)).small().color(weak));
+        );
+        let text = format!("{about}\n\n{}", tr(SHEET_KEYS));
+        help::mark(ui, tr("About the merit function terms"), &text);
+    });
+    if !terms.is_empty() {
+        let mut ts = sheets::TermSheet {
+            terms,
+            new_ty: new_term.as_str(),
+            npar: sheets::par_cols(),
+            vals,
+            fold: st.fold,
+        };
+        // 畳んだ表と開いた表で列の幅を別に覚える
+        lensbench_gui_kit::widgets::sheet::show(ui, (id, "terms", st.fold), &mut st.sheet, &mut ts);
+    }
 }
 
-/// 表の使い方（表の下の一言）
+/// 表の使い方（表の「?」に出す）
 pub(crate) const SHEET_KEYS: &str = n_(
     "Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates, Ctrl+Delete deletes; Ctrl+C/V copy and paste.",
 );

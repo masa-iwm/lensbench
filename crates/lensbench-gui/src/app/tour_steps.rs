@@ -110,11 +110,11 @@ impl App {
             Step::Pst => {
                 // 迷光の PST を実行のパネルで回す（干渉計の系、光源の角度は既定）
                 self.dispatch(ctx, Msg::Run(RunAct::Open(RunKind::Pst)));
-                // 図と経路の表が見えるように、下の区画を高く
-                self.c.s.frame.set(layout::Area::Table, 560.0);
+                // 図と経路の表が見えるように、カードをボードいっぱいに
+                self.tour_big(RunKind::Pst);
             }
             Step::ComboBeams => {
-                self.c.s.frame.reset(layout::Area::Table);
+                self.c.d.p.board_ui.big = None;
                 if self.tour_result(RunKind::Pst).is_none() {
                     self.c.fail("迷光の PST の結果がない");
                 }
@@ -176,6 +176,7 @@ impl App {
             Step::SwapInsert => self.tour_swap_insert(),
             Step::Tolerance => self.tour_tolerance(ctx),
             Step::Param => {
+                self.c.d.p.board_ui.big = None;
                 // 1 枚目の後の空気を少し動かす（解析は自動で計算し直し、前との差が出る）
                 self.c.d.ses.params = vec!["1.t".into()];
                 self.c.read_params();
@@ -200,11 +201,11 @@ impl App {
                     cfg.args.insert("grid".into(), "11".into());
                 }
                 self.dispatch(ctx, Msg::Run(RunAct::Open(RunKind::Nsc)));
-                // 図と経路の表が見えるように、下の区画を高く
-                self.c.s.frame.set(layout::Area::Table, 560.0);
+                // 図と経路の表が見えるように、カードをボードいっぱいに
+                self.tour_big(RunKind::Nsc);
             }
             Step::NscLayout => {
-                self.c.s.frame.reset(layout::Area::Table);
+                self.c.d.p.board_ui.big = None;
                 if self.tour_result(RunKind::Nsc).is_none() {
                     self.c.fail("非順次の追跡の結果がない");
                 }
@@ -300,6 +301,7 @@ impl App {
         let p = z.params(&cands);
         self.c.start_run(RunKind::Zoom, p, false);
         self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Zoom)));
+        self.tour_big(RunKind::Zoom);
     }
 
     /// 通し確認の段 Combo
@@ -430,10 +432,12 @@ impl App {
         t.weight = "0.1".into();
         o.terms = vec![t];
         self.c.on_run(RunAct::Start(RunKind::Optimize));
+        self.tour_big(RunKind::Optimize);
     }
 
     /// 通し確認の段 OptApply
     fn tour_opt_apply(&mut self) {
+        self.c.d.p.board_ui.big = None;
         // 結果を組合せに当てる（後の空気が変わり、系を作り直して解析も計算し直す）
         match self.tour_result(RunKind::Optimize) {
             Some(id) => {
@@ -444,6 +448,11 @@ impl App {
             }
             None => self.c.fail("最適化の結果がない"),
         }
+    }
+
+    /// 種類 k の実行のカードをボードいっぱいに広げる
+    fn tour_big(&mut self, k: RunKind) {
+        self.c.d.p.board_ui.big = self.pane_of(|x| Kind::Run(k).same(x));
     }
 
     /// 種類 k で見ている実行の番号（結果があるときだけ）
@@ -482,10 +491,12 @@ impl App {
             })
             .collect();
         self.c.on_run(RunAct::Start(RunKind::Swap));
+        self.tour_big(RunKind::Swap);
     }
 
     /// 通し確認の段 SwapInsert
     fn tour_swap_insert(&mut self) {
+        self.c.d.p.board_ui.big = None;
         // 1 位の組を組合せに入れる（パネルの「入れる」と同じ道。系を作り直して解析も計算し直す）
         let Some(id) = self.tour_result(RunKind::Swap) else {
             self.c.fail("差し替え探索の結果がない".to_string());
@@ -539,6 +550,7 @@ impl App {
             ..Default::default()
         }];
         self.c.on_run(RunAct::Start(RunKind::Tolerance));
+        self.tour_big(RunKind::Tolerance);
     }
 
     /// 通し確認の段 Glasses

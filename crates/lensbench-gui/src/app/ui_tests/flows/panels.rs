@@ -365,6 +365,7 @@ fn flow_optimize() {
         "wavefront",
         "[optimize] the merit was not set"
     );
+    d.press("Table: Merit function");
     d.press("Evaluate");
     let run = d.app().c.d.p.runs.shown(RunKind::Optimize);
     assert!(
@@ -468,7 +469,7 @@ fn flow_optimize_block_vars() {
     assert!((after.tilt[0] - 1.5).abs() < 1e-12, "{after:?}");
     d.h.state_mut().c.back_to_doc(t0).unwrap();
     assert_eq!(place(&d), before);
-    d.expect("Evaluate", "the panel closed");
+    d.expect("7.t, lens2.tx, …", "the table closed");
 }
 
 /// 公差: パネルを開く → 試行の数を打つ → 公差を 1 行足す
@@ -490,14 +491,14 @@ fn flow_tolerance() {
         n + 1,
         "[tolerance] the row was not added"
     );
-    d.expect("▶ Run (F9)", "the panel closed");
+    d.expect("▶ Tolerance (F9)", "the panel closed");
 }
 
 /// ズーム: パネルを開く → 目標を「倍率」に → 間の点の数を打つ
 #[test]
 fn flow_zoom() {
     let mut d = Drive::new("zoom", open(P6));
-    d.menu(&["Panels", "Run: Zoom track"]);
+    d.menu(&["Panels", "Run: Zoom curves"]);
     d.press("Paraxial magnification");
     assert!(
         d.app().c.d.p.zoom.pmag,
@@ -509,7 +510,7 @@ fn flow_zoom() {
         3,
         "[zoom] the points were not set"
     );
-    d.expect("▶ Run (F9)", "the panel closed");
+    d.expect("▶ Zoom curves (F9)", "the panel closed");
 }
 
 /// スルーフォーカス MTF の求め方: 足す → 計算される → 設定で求め方を geometric に → 幾何 MTF で計算し直す

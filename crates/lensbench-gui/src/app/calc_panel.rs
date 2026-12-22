@@ -495,17 +495,6 @@ impl App {
         let keys: Vec<Msg> = super::frame::input_msgs(ctx)
             .into_iter()
             .filter(|m| !matches!(m, Msg::OpenFile(_)))
-            // 回す・止めるは、この窓に出ている種類で決める（元のタブに実行のパネルが無いことがある）
-            .filter_map(|m| match m {
-                Msg::Run(RunAct::Toggle) => {
-                    let k = self.c.run_pane_kind()?;
-                    Some(Msg::Run(match self.c.d.p.runs.running(k) {
-                        Some(_) => RunAct::Stop(k),
-                        None => RunAct::Start(k),
-                    }))
-                }
-                m => Some(m),
-            })
             .collect();
         self.c.msgs.extend(keys);
         let title = self

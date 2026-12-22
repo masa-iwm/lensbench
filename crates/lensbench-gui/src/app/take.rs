@@ -662,11 +662,11 @@ impl Core {
         match k {
             // 数えただけ
             RunKind::Swap if counted => text,
-            RunKind::Swap => trf("Swap search done ({} ms)", &[&t]),
+            RunKind::Swap => trf("Lens swap done ({} ms)", &[&t]),
             RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
             RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
-            RunKind::Zoom => trf("Zoom track done ({} ms)", &[&t]),
-            RunKind::Thermal => trf("Thermal configurations made ({} ms)", &[&t]),
+            RunKind::Zoom => trf("Zoom curves done ({} ms)", &[&t]),
+            RunKind::Thermal => trf("Thermal states made ({} ms)", &[&t]),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 trf("{} done ({} ms)", &[&tr(k.label()), &t])
             }

@@ -630,14 +630,11 @@ Derivatives	微分
 Default	デフォルト
 Optimize	最適化
 Optimization done ({} ms)	最適化 完了（{} ms）
-Apply the optimized values to the open system (combination)	最適化した値を開いているシステムに当てる
 Optimization settings	最適化の設定
 Configuration number {} is not an integer	状態の番号 {} が整数ではありません
 To optimize several configurations together, list .zmx configuration numbers or state names separated by commas (configuration numbers of terms and variables follow this order).	状態を同時に扱うときは .zmx のコンフィグ番号か状態の名前をカンマで並べます（項・変数の状態の番号はこの並びの順）。
 Stopped	止めた
 Stop	止める
-Apply to system	適用
-Combination: variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the combination.	要素で組んだシステム: 変数はブロックで書きます（L1:0.c・L1_air.t・L1.decenter/0）。結果をシステムに当てられるのは面の厚み（間隔）・曲率半径・コーニック・形の係数（非球面の係数など）と、要素・群の偏心・チルトです。
 Fields, wavelengths and configurations start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・状態は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
 Analytic (where possible)	解析的（できる所）
 Settings	設定
@@ -668,10 +665,10 @@ Try both orientations (doubles the number of sets)	向きを両方試す（組�
 Variable {} cannot be put into the combination (only gaps dK.t)	変数 {} はシステムに入れられません（間隔 dK.t だけ）
 No lens can be swapped (add catalog lenses or ideal lenses to the combination, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズをシステムに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
 Lenses to swap	差し替えるレンズ
-Swap search	レンズの差し替え
-Swap search done ({} ms)	レンズの差し替え 完了（{} ms）
-Swap search settings	レンズの差し替えの設定
-Swap search settings are not an object	レンズの差し替えの設定がオブジェクトではありません
+Lens swap	レンズの差し替え
+Lens swap done ({} ms)	レンズの差し替え 完了（{} ms）
+Lens swap settings	レンズの差し替えの設定
+Lens swap settings are not an object	レンズの差し替えの設定がオブジェクトではありません
 Unknown key in swap search settings: {}	レンズの差し替えの設定のキー {}
 Target focal length	焦点距離の目標
 Lens	レンズ
@@ -1002,8 +999,8 @@ Cemented	貼り合わせ
 By item	項目で書く
 ＋ Vendor	＋ メーカー
 ＋ Condition	＋ 条件
-Zoom track	ズームカーブ
-Zoom track done ({} ms)	ズームカーブ 完了（{} ms）
+Zoom curves	ズームカーブ
+Zoom curves done ({} ms)	ズームカーブ 完了（{} ms）
 Add parameter	パラメータを追加
 Position	位置
 Position (state index, from 0)	位置（状態の番号、0 始まり）
@@ -1054,7 +1051,6 @@ Per-state variables	状態ごとに解く変数
 In a project with states, several states can be evaluated together.	状態のあるプロジェクトでは、複数の状態で同時に評価できます。
 With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; term configs are indices in this list). Space variables are shared; per-state variables get a value for each state.	状態を選択すると、組ごとに選択した状態を同時に最適化します（メリットファンクションは全状態の像の項。項の状態はこの並びの番号）。間隔の変数は全状態で共通、状態ごとに解く変数は状態ごとの値。
 Each combination is optimized from every starting point and the best solution is kept (empty cells use the project values; no rows means one run).	組ごとにすべての出発点から最適化し、メリットファンクションの最も小さい解を採ります（空のセルはプロジェクトの値、行が無ければ 1 回）。
-Extra merit terms	メリットファンクションに追加する項
 If the STEP of a mounted item does not separate the glass from the mount, the thickness and diameter are those of the outer shape including the mount, not of the glass. Check them against the spec table or the drawing on the product page.	マウント付きの製品で STEP がガラスとマウントを分けていないと、厚み・径はマウントを含む外形になり、ガラスの厚み・径になりません。仕様表の値か、製品ページの図面で確認してください。
 Measured as a mounted item, with the glass and the mount separated (the thickness and diameter are those of the glass).	マウント付きの製品として、ガラスとマウントを分けて測りました（厚み・径はガラスの値）。
 Length {} mm, outer diameter {} mm, smallest bore {} mm, glass front {} mm from the mount end ({})	長さ {} mm、外径 {} mm、最小の内径 {} mm、ガラスの前面はマウントの端から {} mm（{}）
@@ -1419,7 +1415,6 @@ shared store	共有の保管場所
 Figure as image	図の画像
 Figure as image (PNG)…	図の画像（PNG）…
 Copied the figure as an image	図を画像でコピーしました
-Add at least one variable (a name like 4.t in the Variables table below, or pick with […])	変数を 1 つ以上追加（下の「変数」の表に 4.t のような名前、または […] から選択）
 Remove (Ctrl+Z to undo)	削除（Ctrl+Z で元に戻す）
 Next state of the combination (Shift: previous). In the Lens Data table, selects all rows	システムの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
 New (Ctrl+Z to undo)	新規（Ctrl+Z で戻す）
@@ -2850,7 +2845,6 @@ Applied	適用済み
 Apply the result	結果の適用
 Best merit	最良のメリットファンクション
 Clear the history	履歴を消す
-Click to show the Run panel	クリックで実行のパネルを出す
 Compare	比べる
 Compare this run with the shown one	この実行を、見ている実行と比べる
 Computing… {}	計算しています… {}
@@ -2863,8 +2857,6 @@ Mean merit	メリットファンクションの平均
 Merit	メリットファンクション
 Merit before	前のメリットファンクション
 Nominal merit	公称のメリットファンクション
-Open a system or build one from a combination to run a calculation.	計算を実行するには、システムを開くか、要素を組んでシステムを作ってください。
-Puts the settings of this run back into the fields below	この実行の設定を下の欄に戻す
 Remove from the history	履歴から消す
 Removes the finished runs (applied runs stay so that they can be reverted)	終わった実行を消す（適用済みの実行は、元に戻せるように残す）
 Revert the result	適用を取り消す
@@ -2886,7 +2878,7 @@ The values are still being applied	値を適用している途中です
 This result is not applied	この結果は適用していません
 Use its settings	この設定を使う
 Worst image merit	像の評価の最悪
-Zoom track settings	ズームカーブの設定
+Zoom curves settings	ズームカーブの設定
 last run {}	前回 {}
 {} lenses to swap	差し替えるレンズ {} 個
 {} s	{} 秒
@@ -2895,8 +2887,6 @@ last run {}	前回 {}
 {} trials	試行 {} 回
 {} variables	変数 {} 個
 {} variables, up to {} iterations	変数 {} 個、反復は最大 {} 回
-■ Stop (F9)	■ 止める（F9）
-▶ Run (F9)	▶ 実行（F9）
 Adds it after {}	{} の後に追加します
 Adds it before the first element	最初の要素の前に追加します
 Adds it at the end	最後に追加します
@@ -2907,9 +2897,9 @@ Duplicate	複製
 {} cannot be duplicated	{} は複製できません
 Give the mechanical part a name	機構部品の名前を入れてください
 Another mechanical part is named {}	同じ名前（{}）の機構部品があります
-Thermal configurations	温度の状態を作る
-Thermal configuration settings	温度の状態の設定
-Thermal configurations made ({} ms)	温度の状態 完了（{} ms）
+Thermal states	温度の状態を作る
+Thermal states settings	温度の状態の設定
+Thermal states made ({} ms)	温度の状態 完了（{} ms）
 Makes configurations at other temperatures in the Run panel and exports them as a .zmx (OpticStudio's Make Thermal)	別の温度の状態を実行のパネルで作り、.zmx にエクスポートする（OpticStudio の Make Thermal）
 Configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	状態 1 が今のシステム、ほかが与えた温度でのシステムです（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）。開いているシステムは変えません
 Writes these configurations as a .zmx. The opened system is not changed	この状態を .zmx に書く。開いているシステムは変えない
@@ -2989,3 +2979,22 @@ Adds a card of this analysis with the settings of this run. The card follows the
 The system changed after this run, so its branches are not drawn on the layout (run again)	実行の後にシステムが変わったので、レイアウト図に枝を重ねていません（もう一度実行してください）
 Stopped before the end, so there is no result	途中で停止したので、結果はありません
 This result was dropped to save memory (run again with its settings)	メモリを節約するため、この結果は破棄しました（この設定でもう一度実行してください）
+Click to show the run settings	クリックで実行の設定を出す
+About the merit function terms	メリットファンクションの項について
+About the variables	変数について
+Add at least one variable (a name like 4.t in the Variables tab, or pick with […])	変数を 1 つ以上追加（「変数」のタブに 4.t のような名前、または […] から選択）
+Card size and place	カードの大きさと場所
+Choose what to run and see the earlier runs	実行の種類を選ぶ・これまでの実行を見る
+More run commands	実行のそのほかの操作
+No runs yet	まだ実行していません
+Open or build a system to run a calculation.	実行するには、システムを開くか作ってください。
+Put the optimized values into the system	最適化した値をシステムに入れる
+Puts the settings of this run back into the settings and tables	この実行の設定を、設定と表に戻す
+Run type	実行の種類
+Runs with the settings in the right area. If something is missing, shows the settings	右の設定で実行する。足りないものがあれば設定を出す
+Show this table in the table area	表のエリアにこの表を出す
+Table: {}	表: {}
+Tolerances	公差
+Variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the system.	変数はブロックで書きます（L1:0.c・L1_air.t・L1.decenter/0）。結果をシステムに適用できるのは、面の厚み（間隔）・曲率半径・コーニック・形の係数（非球面の係数など）と、要素・群の偏心・チルトです。
+■ Stop {} (F9)	■ {}を止める（F9）
+▶ {} (F9)	▶ {}（F9）

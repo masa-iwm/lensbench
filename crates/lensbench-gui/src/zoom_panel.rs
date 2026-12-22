@@ -142,8 +142,8 @@ impl ZoomPanel {
     }
 }
 
-/// 設定の欄を描く。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
-pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp::Sys) {
+/// 動かす物の表: 解く状態と目標、解くパラメータ。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
+pub(crate) fn tables(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp::Sys) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
         states_ui(ui, p, cands, weak)
@@ -151,6 +151,11 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp:
     section(ui, "zoom_vars_sec", tr("Parameters to solve"), |ui| {
         vars_ui(ui, p, sys, weak)
     });
+}
+
+/// 右の設定の欄
+pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomPanel) {
+    let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
 }
 
@@ -342,7 +347,7 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
 }
 
 fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let lbl = ui.label(tr("Points between states"));
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.steps).range(0..=100))
             .labelled_by(lbl.id);
@@ -350,7 +355,7 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.iters).range(1..=1000))
             .labelled_by(lbl.id);
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("Image merit"));
         ui.selectable_value(&mut p.merit, "spot".into(), tr("Spot"));
         ui.selectable_value(&mut p.merit, "wavefront".into(), tr("Wavefront"));
@@ -363,7 +368,7 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.rings).range(1..=20))
             .labelled_by(lbl.id);
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let lbl = ui.label(tr("Target tolerance (relative)"));
         ui.add(
             lensbench_gui_kit::widgets::Num::new(&mut p.tol)

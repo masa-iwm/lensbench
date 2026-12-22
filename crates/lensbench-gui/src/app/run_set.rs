@@ -1,0 +1,289 @@
+//! 実行の設定: 右の設定の欄（種類・回せない理由・設定）、表の区画の表（変数・メリット関数・公差）、上の帯の実行のボタンと
+//! 履歴の引き出し。種類は文書に 1 つ（[`DocPanels::run_kind`]）で、どこで替えても同じ種類になる
+
+use super::*;
+use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp};
+use crate::{run_data::RunResult, zoom_panel as zp};
+use lensbench_docedit::runs::{plan_text, RunState, RunTable};
+use lensbench_gui_kit::widgets::menu;
+
+/// 種類を選ぶ欄。替えたら新しい種類
+fn kind_combo(
+    ui: &mut Ui,
+    id: &str,
+    now: RunKind,
+    kinds: impl Iterator<Item = RunKind>,
+) -> Option<RunKind> {
+    let mut k = now;
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(tr(now.label()))
+        .show_ui(ui, |ui| {
+            for x in kinds {
+                ui.selectable_value(&mut k, x, tr(x.label()));
+            }
+        })
+        .response
+        .accessible_name(tr("Run type"));
+    (k != now).then_some(k)
+}
+
+impl Core {
+    /// 右の設定の、今の種類の実行の欄
+    pub(super) fn run_set_ui(&mut self, ui: &mut Ui) {
+        if self.no_system_note(ui) {
+            return;
+        }
+        let k = self.d.p.run_kind;
+        let ready = self.run_ready(k);
+        let running = self.d.p.runs.running(k).is_some();
+        ui.horizontal_wrapped(|ui| {
+            if let Some(k) = kind_combo(ui, "run_kind", k, RunKind::ALL.into_iter()) {
+                self.msgs.push(Msg::FocusKind(Kind::Run(k)));
+            }
+            if k == RunKind::Swap
+                && ui
+                    .add_enabled(
+                        ready.is_ok() && !running,
+                        egui::Button::new(tr("Count sets")),
+                    )
+                    .clicked()
+            {
+                self.msgs.push(Msg::Run(RunAct::Count));
+            }
+            let more = menu::menu_button(ui, "…", |ui| {
+                let mut item = |ui: &mut Ui, on: bool, name: &str, a: RunAct| {
+                    if ui.add_enabled(on, egui::Button::new(name)).clicked() {
+                        self.msgs.push(Msg::Run(a));
+                        ui.close();
+                    }
+                };
+                item(ui, true, tr("Save settings…"), RunAct::Save(k));
+                item(ui, !running, tr("Load settings…"), RunAct::Load(k));
+            });
+            more.response.accessible_name(tr("More run commands"));
+        });
+        match &ready {
+            Ok(p) => self.plan_line(ui, k, p),
+            Err(e) => {
+                let t = RichText::new(format!("⚠ {e}")).small();
+                ui.label(t.color(theme::warn(ui.visuals())));
+            }
+        }
+        if !k.tables().is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                for t in k.tables() {
+                    if ui
+                        .button(trf("Table: {}", &[&tr(t.label())]))
+                        .on_hover_text(tr("Show this table in the table area"))
+                        .clicked()
+                    {
+                        self.msgs.push(Msg::FocusKind(Kind::RunTable(*t)));
+                    }
+                }
+            });
+        }
+        ui.separator();
+        ui.add_enabled_ui(!running, |ui| match k {
+            RunKind::Optimize => op::settings(ui, &mut self.d.p.opt),
+            RunKind::Swap => sp::settings(ui, &mut self.d.p.swap),
+            RunKind::Zoom => zp::settings(ui, &mut self.d.p.zoom),
+            RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol),
+            RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_settings(ui, k),
+        });
+    }
+
+    /// 系を開いていなければその旨を出して true
+    fn no_system_note(&self, ui: &mut Ui) -> bool {
+        let none = self.d.sys.summary.is_none();
+        if none {
+            ui.add_space(8.0);
+            ui.label(tr("Open or build a system to run a calculation."));
+        }
+        none
+    }
+
+    /// 計算の量の見込みと、前に回したときの時間
+    fn plan_line(&self, ui: &mut Ui, k: RunKind, params: &Value) {
+        let last = (self.d.p.runs.list().iter().rev())
+            .filter(|r| r.kind == k && !r.check && r.state == RunState::Done)
+            .find_map(|r| r.secs);
+        let mut t = plan_text(k, params);
+        if let Some(s) = last {
+            let last = trf("last run {}", &[&run_ui::secs_text(s)]);
+            t = if t.is_empty() {
+                last
+            } else {
+                format!("{t} · {last}")
+            };
+        }
+        if !t.is_empty() {
+            ui.label(RichText::new(t).small().weak());
+        }
+    }
+
+    /// 表の区画の、実行の設定の表 t
+    pub(super) fn run_table_ui(&mut self, ui: &mut Ui, t: RunTable) {
+        if self.no_system_note(ui) {
+            return;
+        }
+        let k = t.kind_for(self.d.p.run_kind);
+        let mut pick = None;
+        // 表の頭: どの実行の表か（ほかの種類も持つ表なら選べる）
+        let mut head = |ui: &mut Ui| {
+            if t.kinds().count() > 1 {
+                pick = kind_combo(ui, "run_table_kind", k, t.kinds());
+            }
+        };
+        let running = self.d.p.runs.running(k).is_some();
+        let sys = self.param_sys();
+        let cands = op::Cands {
+            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
+            // 補償子は系の中で動かすだけ（文書に当てない）ので、公差では面の値の種類を絞らない
+            combo: k == RunKind::Optimize,
+            sys: sys.clone(),
+            rows: &self.d.sys.ld_rows,
+        };
+        let swap_cands = (k == RunKind::Swap && t == RunTable::Variables).then(|| {
+            let mut c = sp::doc_project(self.d.doc.truth_ref()).1;
+            c.sys = sys.clone();
+            c
+        });
+        let zoom_cands = self.zoom_cands();
+        let p = &mut self.d.p;
+        let mut eval = false;
+        egui::ScrollArea::vertical()
+            .id_salt(("run_table", t, k))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_enabled_ui(!running, |ui| match (t, k) {
+                    (RunTable::Tolerances, _) => tp::tables(ui, &mut p.tol, &cands),
+                    (RunTable::Variables, RunKind::Swap) => {
+                        ui.horizontal(&mut head);
+                        if let Some(c) = &swap_cands {
+                            sp::tables(ui, &mut p.swap, c);
+                        }
+                    }
+                    (RunTable::Variables, RunKind::Zoom) => {
+                        ui.horizontal(&mut head);
+                        zp::tables(ui, &mut p.zoom, &zoom_cands, &sys);
+                    }
+                    (RunTable::Variables, RunKind::Tolerance) => {
+                        let note = tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.).");
+                        op::vars_ui(ui, &mut p.tol.opt, &cands, Some(note), &mut head);
+                    }
+                    (RunTable::Variables, _) => {
+                        op::vars_ui(ui, &mut p.opt, &cands, None, &mut head);
+                    }
+                    (RunTable::Merit, RunKind::Swap) => {
+                        sp::terms_table(ui, &mut p.swap, &mut head);
+                    }
+                    (RunTable::Merit, RunKind::Tolerance) => {
+                        let o = &mut p.tol.opt;
+                        let st = &mut o.terms_sheet;
+                        op::terms_ui(ui, "tol", &mut o.terms, &mut o.new_term, st, None, &mut head);
+                    }
+                    (RunTable::Merit, _) => {
+                        // 見ている実行の結果の値と寄与を列に出す
+                        let run = p.runs.shown(k).and_then(|r| match &r.result.result {
+                            Some(RunResult::Optimize(x)) => Some((&**x, &r.params)),
+                            _ => None,
+                        });
+                        let vals = p.opt.term_vals(run);
+                        let o = &mut p.opt;
+                        let st = &mut o.terms_sheet;
+                        let head = |ui: &mut Ui| {
+                            head(ui);
+                            eval = ui
+                                .button(tr("Evaluate"))
+                                .on_hover_text(tr(
+                                    "Compute the merit function and the value of each term for the current system without changing it",
+                                ))
+                                .clicked();
+                        };
+                        op::terms_ui(ui, "opt", &mut o.terms, &mut o.new_term, st, Some(&vals), head);
+                    }
+                });
+            });
+        if (t, k) == (RunTable::Variables, RunKind::Optimize) {
+            self.sync_var_names();
+        }
+        if eval {
+            self.msgs.push(Msg::Run(RunAct::Evaluate));
+        }
+        if let Some(k) = pick {
+            self.msgs.push(Msg::FocusKind(Kind::Run(k)));
+            // 見ていた表のままにする
+            self.msgs.push(Msg::FocusKind(Kind::RunTable(t)));
+        }
+    }
+
+    /// 上の帯の実行のボタン（回っていれば止める）と、種類・履歴の引き出し
+    pub(super) fn run_button(&mut self, ui: &mut Ui, h: f32) {
+        let k = self.d.p.run_kind;
+        let running = self.d.p.runs.running(k).is_some();
+        let name = tr(k.label());
+        let (text, on) = if running {
+            (trf("■ Stop {} (F9)", &[&name]), k.stoppable())
+        } else {
+            (trf("▶ {} (F9)", &[&name]), self.d.sys.summary.is_some())
+        };
+        let size = egui::vec2(0.0, h);
+        // 右から並べる帯でも、ボタン・引き出しの順に見えるように 1 組で置く
+        let drawer = |c: &mut Core, ui: &mut Ui| {
+            let b = ui
+                .add(egui::Button::new("▼").min_size(size))
+                .on_hover_text(tr("Choose what to run and see the earlier runs"))
+                .accessible_name(tr("Runs"));
+            egui::Popup::menu(&b)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    ui.set_min_width(260.0);
+                    ui.set_max_width(420.0);
+                    menu::scroll(ui, |ui| c.runs_drawer(ui));
+                });
+        };
+        let button = |c: &mut Core, ui: &mut Ui| {
+            let b = ui
+                .add_enabled(on, egui::Button::new(text).min_size(size))
+                .on_hover_text(tr(
+                    "Runs with the settings in the right area. If something is missing, shows the settings",
+                ));
+            if b.clicked() {
+                c.msgs.push(Msg::Run(RunAct::Toggle));
+            }
+        };
+        if ui.layout().prefer_right_to_left() {
+            drawer(self, ui);
+            button(self, ui);
+        } else {
+            button(self, ui);
+            drawer(self, ui);
+        }
+    }
+
+    /// 引き出しの中: 種類と、履歴
+    fn runs_drawer(&mut self, ui: &mut Ui) {
+        let now = self.d.p.run_kind;
+        ui.label(RichText::new(tr("Run type")).small().weak());
+        for k in RunKind::ALL {
+            if ui.selectable_label(k == now, tr(k.label())).clicked() {
+                self.msgs.push(Msg::FocusKind(Kind::Run(k)));
+                ui.close();
+            }
+        }
+        ui.separator();
+        let runs = &self.d.p.runs;
+        if runs.is_empty() {
+            ui.weak(tr("No runs yet"));
+            return;
+        }
+        ui.label(
+            RichText::new(trf("Runs ({})", &[&runs.list().len()]))
+                .small()
+                .weak(),
+        );
+        let acts = run_ui::history(ui, runs);
+        self.msgs.extend(acts.into_iter().map(Msg::Run));
+    }
+}

@@ -1,12 +1,38 @@
-//! 実行のパネル（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・解析で共通の枠）の操作: 回す・反映・元に戻す・履歴・比べる
+//! 実行（最適化・レンズの差し替え・ズームカーブ・公差・温度の状態・解析で共通の枠）の操作: 上の帯のボタン・右の設定・表の
+//! タブで回し、結果のカードで適用・取り消し、引き出しの履歴で比べる
 
 use super::*;
 use crate::run_data::Run;
 
 const P6: &str = "examples/projects/P6_states_focus_group.json";
-const RUN: &str = "▶ Run (F9)";
+
+/// 上の帯の、種類 k を回すボタンの名前
+fn run_name(k: RunKind) -> String {
+    format!("▶ {} (F9)", k.label())
+}
 
 impl Drive {
+    /// 上の帯のボタンで今の種類を回す
+    fn press_run(&mut self) {
+        let k = self.app().c.d.p.run_kind;
+        self.press(&run_name(k));
+    }
+
+    /// 上の帯の引き出しを開いて name を押す
+    fn in_drawer(&mut self, name: &str) {
+        self.press("Runs");
+        self.press(name);
+        self.hit(egui::Key::Escape);
+    }
+
+    /// 種類 k の実行のカードの数
+    fn run_cards(&self) -> usize {
+        let a = &self.app().c.d.lay.areas;
+        (a.cards.iter())
+            .filter(|p| matches!(p.kind, Kind::Run(_)))
+            .count()
+    }
+
     /// 種類 k で見ている実行
     fn run(&self, k: RunKind) -> &Run {
         (self.app().c.d.p.runs.shown(k)).unwrap_or_else(|| panic!("[{}] no run", self.flow))
@@ -37,7 +63,7 @@ impl Drive {
     }
 }
 
-/// 最適化: 回す → 結果 → 「システムに反映」で文書が変わる → 「反映を元に戻す」で元の文書 → もう一度反映できる →
+/// 最適化: 回す → 結果 → 「適用」で文書が変わる → 「適用を取り消す」で元の文書 → もう一度反映できる →
 /// Ctrl+Z でも印が外れる → 文書を変えた後は断る
 #[test]
 fn flow_run_apply_and_revert() {
@@ -45,13 +71,13 @@ fn flow_run_apply_and_revert() {
     d.optimize_panel();
     let t0 = d.app().c.d.doc.truth_ref().clone();
     let truth = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
-    d.press(RUN);
+    d.press_run();
     let k = RunKind::Optimize;
     let id = d.run(k).id;
     assert_eq!(d.run(k).error(), None);
     assert!(d.run(k).secs.is_some() && !d.run(k).summary.metrics.is_empty());
-    d.expect("Result #1", "no result");
-    d.press("Apply to system");
+    d.expect("Optimize #1", "no result");
+    d.press("Apply");
     let t1 = truth(&d);
     assert!(t1 != t0, "[run apply] the document didn't change");
     assert!(d.run(k).applied.is_some());
@@ -60,7 +86,7 @@ fn flow_run_apply_and_revert() {
     assert!(truth(&d) == t0, "[run apply] not reverted");
     assert!(d.run(k).applied.is_none() && d.run(k).note.is_none());
     // 戻した後は同じ結果をまた反映できる。Ctrl+Z で戻しても印が外れる
-    d.press("Apply to system");
+    d.press("Apply");
     assert!(truth(&d) == t1 && d.run(k).applied.is_some());
     d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
     d.settle();
@@ -75,14 +101,14 @@ fn flow_run_apply_and_revert() {
     let ops = lensbench_project::doc_ops::diff(&t0, &t2).unwrap();
     d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
     d.settle();
-    d.press("Apply to system");
+    d.press("Apply");
     assert!(truth(&d) == t2);
     let r = d.app().c.d.p.runs.get(id).unwrap();
     assert!(r.applied.is_none() && r.note.is_some());
 }
 
-/// 履歴: F9 で 2 回回す → 前の実行と比べる → 前の実行を見て、その設定を戻す → 札で公差に替えて回す → 履歴の行で最適化に
-/// 戻る → 消す。パネルは 1 枚のまま
+/// 履歴: F9 で 2 回回す → 引き出しで前の実行と比べる → 前の実行を見て、その設定を戻す → 種類を公差に替えて回す（カードが
+/// 並ぶ）→ 履歴の行で最適化に戻る → 消すとカードも外れる
 #[test]
 fn flow_run_history_and_comparison() {
     let mut d = Drive::new("run history", open(P6));
@@ -96,7 +122,7 @@ fn flow_run_history_and_comparison() {
     let b = d.run(k).id;
     assert!(b > a, "[run history] F9 didn't start a run");
     assert_eq!(d.app().c.d.p.runs.list().len(), 2);
-    d.press("Compare");
+    d.in_drawer("Compare");
     d.expect("Comparison", "no comparison");
     assert!(
         d.says("Settings that differ"),
@@ -104,36 +130,110 @@ fn flow_run_history_and_comparison() {
     );
     assert!(d.says("iters"), "the changed setting is not listed");
     // 前の実行を見る
-    d.press("#1 Optimize");
+    d.in_drawer("#1 Optimize");
     assert_eq!(d.run(k).id, a);
-    d.expect("Result #1", "the older result");
+    d.expect("Optimize #1", "the older result");
     d.press("Use its settings");
     assert_eq!(d.app().c.d.p.opt.val("iters"), json!(3));
     // 同じ枠で公差を回す
-    d.press_role("Tolerance", egui::accesskit::Role::Button);
-    assert_eq!(d.app().c.run_pane_kind(), Some(RunKind::Tolerance));
+    d.in_drawer("Tolerance");
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Tolerance);
     d.type_into("Trials", 0, "5");
-    d.press(RUN);
+    d.press_run();
     let t = d.run(RunKind::Tolerance);
     assert_eq!(t.error(), None);
     assert!(t.summary.metrics.iter().any(|m| m.0 == "Mean merit"));
-    // 履歴の最適化の行でパネルの種類も戻る
-    d.press("#2 Optimize");
-    assert_eq!(d.app().c.run_pane_kind(), Some(k));
+    assert_eq!(d.run_cards(), 2);
+    // 履歴の最適化の行で種類も戻る
+    d.in_drawer("#2 Optimize");
+    assert_eq!(d.app().c.d.p.run_kind, k);
     assert_eq!(d.run(k).id, b);
-    let n = d
-        .app()
-        .c
-        .d
-        .lay
-        .areas
-        .tabs()
-        .filter(|p| matches!(p.kind, Kind::Run(_)))
-        .count();
-    assert_eq!(n, 1);
-    d.press("Clear the history");
+    assert_eq!(d.run_cards(), 2);
+    d.in_drawer("Clear the history");
     assert!(d.app().c.d.p.runs.is_empty());
-    d.expect(RUN, "the panel closed");
+    assert_eq!(d.run_cards(), 0);
+    d.expect(&run_name(k), "the button is gone");
+}
+
+/// 右の設定と表のタブ: 変数が無い間は回さずに理由を見せる → 変数のタブで足すと回せる → 表の頭で種類を替える → 公差の
+/// 表・補償子 → 欄の誤りで回せない → 「…」から設定を保存 → 引き出しで種類を替えると表と設定も替わる
+#[test]
+fn flow_run_settings_and_tables() {
+    let mut d = Drive::quiet("run settings", p22());
+    let shown = |d: &Drive, t: &str| d.h.query_by_label(t).is_some();
+    // 何も決めずに押すと、回さずに右の設定と変数の表を出す
+    d.press_run();
+    assert!(d.app().c.d.p.runs.is_empty());
+    let why =
+        "⚠ Add at least one variable (a name like 4.t in the Variables tab, or pick with […])";
+    assert!(d.says(why), "[run settings] no reason");
+    d.type_into("7.t, lens2.tx, …", 0, "3.t");
+    assert_eq!(d.app().c.d.p.opt.vars.len(), 1);
+    assert!(!d.says(why));
+    // 差し替え: 玉を足して、数えるだけ
+    d.in_drawer("Lens swap");
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Swap);
+    d.press("Add lens");
+    assert_eq!(d.app().c.d.p.swap.slots.len(), 1);
+    d.expect("Count sets", "no count button");
+    // 公差: 公差・変数（補償子）・メリット関数の表。変数の表の頭で種類を替えると右の設定も替わる
+    d.in_drawer("Tolerance");
+    d.expect("Add a tolerance", "no tolerances table");
+    d.press("Table: Variables");
+    assert!(!shown(&d, "Add a tolerance"));
+    d.choose("Run type", 1, "Optimize");
+    assert_eq!(d.app().c.d.p.run_kind, RunKind::Optimize);
+    d.expect("7.t, lens2.tx, …", "the table was changed");
+    // 欄の誤り
+    d.in_drawer("Tolerance");
+    let set = |d: &mut Drive, v: &str| {
+        let c = &mut d.h.state_mut().c;
+        c.d.p.tol.set.insert("percentiles".into(), v.into());
+        d.settle();
+    };
+    set(&mut d, "abc");
+    let e = d.app().c.d.p.tol.spec().unwrap_err();
+    assert!(d.says(&format!("⚠ {e}")));
+    d.press_run();
+    assert!(d.app().c.d.p.runs.is_empty());
+    set(&mut d, "50");
+    assert!(d.app().c.run_ready(RunKind::Tolerance).is_ok());
+    // 設定の保存
+    let dir = std::env::temp_dir().join(format!("lb-run-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("tolerance.json");
+    crate::files::answer_next(Some(out.clone()));
+    d.press("More run commands");
+    d.press("Save settings…");
+    assert!(out.exists(), "[run settings] not saved");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 回している間は上の帯のボタンが「止める」になり、押すと止まる。カードは閉じても履歴から戻せる
+#[test]
+fn flow_run_button_stops_and_card_returns() {
+    let mut d = Drive::quiet("run button", open(P6));
+    let k = RunKind::Nsc;
+    d.menu(&["Panels", "Run: Non-sequential trace"]);
+    let set = |d: &mut Drive, grid: &str| {
+        let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(k).unwrap();
+        cfg.args.insert("grid".into(), grid.into());
+    };
+    set(&mut d, "1001");
+    d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Start(k)));
+    d.h.run_steps(3);
+    assert!(d.app().c.d.p.runs.running(k).is_some(), "ended too soon");
+    d.press("■ Stop Non-sequential trace (F9)");
+    assert_eq!(d.run(k).state, lensbench_docedit::runs::RunState::Stopped);
+    set(&mut d, "5");
+    d.press_run();
+    assert_eq!(d.run_cards(), 1);
+    d.press("Close Non-sequential trace #2");
+    assert_eq!(d.run_cards(), 0);
+    assert_eq!(d.app().c.d.p.runs.list().len(), 2);
+    d.in_drawer("#1 Non-sequential trace");
+    assert_eq!(d.run_cards(), 1);
+    d.expect("Non-sequential trace #1", "the card didn't come back");
 }
 
 /// 別のファイルを開くと履歴はそのファイルのものになり、「元に戻す」で前のファイルに戻ると前の履歴も戻る
@@ -141,6 +241,7 @@ fn flow_run_history_and_comparison() {
 fn flow_run_history_follows_the_document() {
     let mut d = Drive::quiet("run history document", open(P6));
     d.optimize_panel();
+    d.press("Table: Merit function");
     d.press("Evaluate");
     assert!(d.run(RunKind::Optimize).check);
     d.h.state_mut().c.msgs.push(Msg::New);
@@ -244,10 +345,10 @@ fn flow_run_thermal_and_export() {
     let t0 = d.app().c.d.doc.truth_ref().clone();
     d.menu(&["File", "Make thermal configurations…"]);
     let k = RunKind::Thermal;
-    assert_eq!(d.app().c.run_pane_kind(), Some(k));
+    assert_eq!(d.app().c.d.p.run_kind, k);
     assert!(d.app().c.run_ready(k).is_err());
     d.type_into("Temperatures [°C]", 0, "-20, 60");
-    d.press(RUN);
+    d.press_run();
     let id = d.run(k).id;
     assert_eq!(d.run(k).error(), None);
     let Some(crate::run_data::RunResult::Thermal(r)) = &d.run(k).result.result else {
@@ -255,7 +356,7 @@ fn flow_run_thermal_and_export() {
     };
     assert_eq!(r.configs.len(), 3);
     assert_eq!(d.run(k).summary.metrics[0].0, "Largest focus shift");
-    d.expect("Result #1", "no result");
+    d.expect("Thermal states #1", "no result");
     let dir = std::env::temp_dir().join(format!("lensbench-thermal-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("thermal.zmx");
@@ -276,7 +377,7 @@ fn flow_run_thermal_and_export() {
     assert!(!out.exists(), "[run thermal] an old result was exported");
     assert!(d.app().c.d.p.runs.get(id).unwrap().note.is_some());
     // 回し直せば書ける
-    d.press(RUN);
+    d.press_run();
     crate::files::answer_next(Some(out.clone()));
     d.press("Export to .zmx…");
     assert!(out.exists(), "[run thermal] not exported after a new run");
@@ -307,18 +408,18 @@ fn flow_run_nsc_and_branches() {
     let mut d = Drive::new("run nsc", open(P6));
     let k = RunKind::Nsc;
     d.menu(&["Panels", "Run: Non-sequential trace"]);
-    d.press(RUN);
+    d.press_run();
     let a = d.run_json(k);
     assert!(a["detectors"][0]["power_w"].as_f64().unwrap() > 0.0);
     assert_eq!(d.run(k).summary.metrics[0].0, "Detected power");
-    d.expect("Result #1", "no result");
+    d.expect("Non-sequential trace #1", "no result");
     assert!(d.branches() > 0, "[run nsc] no branches on the layout");
     d.type_into("Pupil ray grid", 0, "9");
     assert_eq!(d.app().c.d.p.runs.list().len(), 1, "a field started a run");
-    d.press(RUN);
+    d.press_run();
     let b = d.run_json(k);
     assert_ne!(a["source_rays"], b["source_rays"]);
-    d.press("Compare");
+    d.in_drawer("Compare");
     assert!(d.says("grid"), "the changed setting is not listed");
     d.press("Show on the layout");
     assert_eq!(d.branches(), 0);
@@ -350,7 +451,7 @@ fn flow_run_pst_and_ghosts() {
     let mut d = Drive::new("run pst", open(P6));
     d.menu(&["Panels", "Run: Stray light PST"]);
     d.type_into("Source angles", 0, "0, 7");
-    d.press(RUN);
+    d.press_run();
     let v = d.run_json(RunKind::Pst);
     assert_eq!(v["angles"].as_array().unwrap().len(), 2);
     assert!(d
@@ -359,14 +460,14 @@ fn flow_run_pst_and_ghosts() {
         .values
         .iter()
         .any(|x| x.0 == "PST at 7.0°"));
-    d.press_role("Ghosts", egui::accesskit::Role::Button);
-    d.press(RUN);
+    d.in_drawer("Ghosts");
+    d.press_run();
     let v = d.run_json(RunKind::Ghost);
     let n = v["ghosts"].as_array().unwrap().len();
     assert!(n > 0);
     let m = &d.run(RunKind::Ghost).summary.metrics;
     assert!(m.iter().any(|m| m.0 == "Ghosts" && m.1 == n as f64));
-    d.expect("Result #2", "no table");
+    d.expect("Ghosts #2", "no table");
     let saved = d.app().c.panels_value();
     assert_eq!(saved["analyses"], json!({"pst": {"angles": [0, 7]}}));
     let c = &mut d.h.state_mut().c;
@@ -405,7 +506,7 @@ fn flow_run_nsc_stops() {
     assert!(r.result.result.is_none());
     assert!(d.says("Stopped before the end, so there is no result"));
     set(&mut d, "5");
-    d.press(RUN);
+    d.press_run();
     d.run_json(k);
 }
 

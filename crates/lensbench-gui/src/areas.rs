@@ -308,8 +308,7 @@ impl Areas {
 
     /// 1 枚だけ置く種類のパネルがあればその id
     pub(crate) fn single_of(&self, k: &Kind) -> Option<u64> {
-        let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(k);
-        self.tabs().find(|p| same(&p.kind)).map(|p| p.id)
+        self.tabs().find(|p| k.same(&p.kind)).map(|p| p.id)
     }
 }
 

@@ -6,6 +6,7 @@ use crate::optim_panel as op;
 use crate::run_data::{finished, RunAct, RunResult};
 use crate::swap_panel as sp;
 use lensbench_docedit::runs::{Base, Progress, RunKind};
+use lensbench_docedit::selection::Pick;
 use lensbench_project::doc_ops;
 
 /// 設定のファイルを選ぶ窓の名前
@@ -17,10 +18,10 @@ fn load_id(k: RunKind) -> String {
 fn settings_label(k: RunKind) -> &'static str {
     match k {
         RunKind::Optimize => tr("Optimization settings"),
-        RunKind::Swap => tr("Swap search settings"),
-        RunKind::Zoom => tr("Zoom track settings"),
+        RunKind::Swap => tr("Lens swap settings"),
+        RunKind::Zoom => tr("Zoom curves settings"),
         RunKind::Tolerance => tr("Tolerance settings"),
-        RunKind::Thermal => tr("Thermal configuration settings"),
+        RunKind::Thermal => tr("Thermal states settings"),
         RunKind::Nsc => tr("Non-sequential trace settings"),
         RunKind::Pst => tr("Stray light PST settings"),
         RunKind::Ghost => tr("Ghost settings"),
@@ -42,43 +43,66 @@ impl App {
     pub(super) fn on_run(&mut self, a: RunAct) {
         match a {
             RunAct::Open(k) => {
-                self.update_state(Msg::FocusKind(Kind::Run(k)));
+                self.open_run(k);
                 self.c.on_run(RunAct::Start(k));
             }
-            RunAct::Toggle => match self.c.run_pane_kind() {
-                Some(k) => self.c.toggle_run(k),
-                None => self.update_state(Msg::FocusKind(Kind::Run(RunKind::Optimize))),
-            },
+            RunAct::Toggle => {
+                let k = self.c.d.p.run_kind;
+                // 回せない設定なら、設定を出して理由を見せる
+                if self.c.d.p.runs.running(k).is_none() && self.c.run_ready(k).is_err() {
+                    self.open_run(k);
+                } else {
+                    self.c.toggle_run(k);
+                }
+            }
+            RunAct::Show(id) => {
+                self.c.on_run(RunAct::Show(id));
+                if let Some(k) = self.c.d.p.runs.get(id).map(|r| r.kind) {
+                    self.c.d.p.run_kind = k;
+                    self.c.run_card(k);
+                    self.raise_single(&Kind::Run(k));
+                }
+            }
             a => self.c.on_run(a),
         }
+    }
+
+    /// 種類 k を今の実行の種類にし、右の設定に設定を、表の区画に表を出す。結果のカードがあれば見える所へ送る
+    pub(super) fn open_run(&mut self, k: RunKind) {
+        self.c.d.p.run_kind = k;
+        for t in k.tables().iter().rev() {
+            self.update_state(Msg::FocusKind(Kind::RunTable(*t)));
+        }
+        if let Some(id) = self.pane_of(|x| Kind::Run(k).same(x)) {
+            self.c.d.p.board_ui.show(id);
+        }
+        self.update_state(Msg::Pick(Pick::Run));
     }
 }
 
 impl Core {
-    /// 「実行」のパネルに出ている種類（パネルが無ければ None）
-    pub(super) fn run_pane_kind(&self) -> Option<RunKind> {
-        let lay = &self.d.lay;
-        lay.areas
-            .tabs()
-            .chain(lay.windows.iter().map(|w| &w.pane))
-            .find_map(|p| match p.kind {
-                Kind::Run(k) => Some(k),
-                _ => None,
-            })
+    /// 種類 k の実行のカードをボードに出す（無ければ足す。別の窓に出していればそのまま）
+    pub(super) fn run_card(&mut self, k: RunKind) {
+        let card = Kind::Run(k);
+        if (self.d.lay.windows.iter()).any(|w| card.same(&w.pane.kind)) {
+            return;
+        }
+        let id = match self.d.lay.areas.single_of(&card) {
+            Some(id) => id,
+            None => self.push_pane(card),
+        };
+        self.d.p.board_ui.show(id);
     }
 
-    /// 「実行」のパネルに種類 k を出す
-    pub(super) fn show_run_kind(&mut self, k: RunKind) {
-        let lay = &mut self.d.lay;
-        for p in lay
-            .areas
-            .tabs_mut()
-            .chain(lay.windows.iter_mut().map(|w| &mut w.pane))
-        {
-            if let Kind::Run(x) = &mut p.kind {
-                *x = k;
-            }
-        }
+    /// 履歴に 1 つも無い種類のカードをボードから外す（履歴を消した・文書を替えた・前の作業の並びを戻した）。別の窓は開いた
+    /// まま、次の実行を待つ
+    fn drop_empty_run_cards(&mut self) {
+        let runs = &self.d.p.runs;
+        let keep = |p: &Pane| match p.kind {
+            Kind::Run(k) => runs.shown(k).is_some(),
+            _ => true,
+        };
+        self.d.lay.areas.cards.retain(keep);
     }
 
     /// 種類 k を回す。回っていれば止める
@@ -107,7 +131,7 @@ impl Core {
     /// 種類 k を回せる設定（足りない・読めないものがあれば理由）
     pub(super) fn run_ready(&self, k: RunKind) -> Result<Value, String> {
         if k == RunKind::Optimize && !op::has_vars(&self.d.p.opt) {
-            return Err(tr("Add at least one variable (a name like 4.t in the Variables table below, or pick with […])").into());
+            return Err(tr("Add at least one variable (a name like 4.t in the Variables tab, or pick with […])").into());
         }
         if k == RunKind::Swap && !sp::has_slots(&self.d.p.swap) {
             return Err(tr("Add at least one lens to swap").into());
@@ -215,6 +239,7 @@ impl Core {
         };
         let settings = self.d.p.tool_set(k).unwrap_or_default();
         let id = self.d.p.runs.begin(k, p.clone(), check, Some(base));
+        self.run_card(k);
         if let Some(r) = self.d.p.runs.get_mut(id) {
             r.result.settings = settings;
         }
@@ -455,6 +480,9 @@ impl Core {
 
     /// 文書が元に戻す・やり直すなどで反映の前に戻っていれば、反映の印を外す（毎フレーム、版が進んだときだけ見る）
     pub(super) fn follow_runs(&mut self) {
+        if !self.d.popup_doc.copies.follower {
+            self.drop_empty_run_cards();
+        }
         let rev = self.d.doc.rev;
         if self.d.p.runs_rev != rev && !self.d.popup_doc.copies.follower {
             self.d.p.runs_rev = rev;

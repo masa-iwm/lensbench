@@ -247,12 +247,12 @@ if (!process.env.NO_POPUP) {
   }
 }
 // 長い計算のパネル（ズーム）の別の窓: 設定は窓と元のタブで写し合い、「解く」は元のタブが回して走り・結果が窓に戻る。
-// ズームは状態を名前で解くので、状態を持つ見本（3 群のズーム）を開いてから
+// ズームは状態を名前で解くので、状態を持つ見本（3 群のズーム）を開いてから。窓には変数の表を出す（結果のカードは回してから）
 if (!process.env.NO_POPUP) {
   const zname = await drop(path.resolve("examples/projects/P17_zoom_three_groups.json"));
   await settle("状態を持つ見本の解析", s => s.system && (s.file === zname || s.doc === zname) && (s.analyses ?? []).some(a => a.ok || a.error));
   const popupP = context.waitForEvent("page", { timeout: 60000 });
-  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"Run":"zoom"}'));
+  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"RunTable":"variables"}'));
   for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 360);
   const popup = moved ? await popupP.catch(() => null) : null;
   if (!popup) errors.push(`ズームの別の窓が開かない（${JSON.stringify(await state())}）`);
@@ -278,8 +278,14 @@ if (!process.env.NO_POPUP) {
     if (!zw.zoom.run?.result || zw.zoom.run?.error) errors.push(`ズーム（窓）が結果を返さない（誤り: ${zw.zoom.run?.error}）`);
   }
 }
-// 最適化のパネルの別の窓も同じ（設定を写し合い、「始める」は元のタブが回して結果が窓に戻る）
+// 最適化の結果のカードの別の窓も同じ（設定を写し合い、「始める」は元のタブが回して結果が窓に戻る）。カードは元のタブで 1 回
+// 回すと出る
 if (!process.env.NO_POPUP) {
+  for (const o of [
+    { op: "tool", set: { optimize: { set: { iters: "2" }, vars: [{ name: "3.t" }] } } },
+    { op: "run", act: { start: "optimize" } },
+  ]) await page.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+  await settle("元のタブの最初の最適化", s => s.opt.run && !s.opt.run.running, 180000);
   const popupP = context.waitForEvent("page", { timeout: 60000 });
   const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('{"Run":"optimize"}'));
   for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 380);
@@ -288,7 +294,7 @@ if (!process.env.NO_POPUP) {
   else {
     watch(popup, "最適化の窓: ");
     await popup.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 }).catch(() => {});
-    const o0 = await settle("最適化の窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system, 120000, popup);
+    const o0 = await settle("最適化の窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system && s.opt.run, 120000, popup);
     const iters = Number(o0.opt.iters) + 2;
     const send = async o => {
       await popup.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
@@ -298,12 +304,13 @@ if (!process.env.NO_POPUP) {
     await send({ op: "tool", set: { optimize: { set: { iters: String(iters) }, vars: [{ name: "3.t" }] } } });
     await settle("最適化の窓の設定が元のタブに写る", s => Number(s.opt.iters) === iters);
     await send({ op: "run", act: { start: "optimize" } });
-    await settle("元のタブが最適化を回し終える", s => s.opt.run && !s.opt.run.running, 180000);
-    const ow = await settle("最適化の結果が窓に写る", s => s.opt.run && !s.opt.run.running, 60000, popup);
+    const again = s => s.opt.run && !s.opt.run.running && s.opt.run.id > o0.opt.run.id;
+    await settle("元のタブが最適化を回し終える", again, 180000);
+    const ow = await settle("最適化の結果が窓に写る", again, 60000, popup);
     console.log(`最適化（窓）: 結果 ${ow.opt.run?.result}、誤り ${ow.opt.run?.error}`);
   }
 }
-// 実行のパネルの解析の停止と進み（スレッドありの版だけ）。計算の Web Worker は要求を 1 つずつ回すので、実行はボードのカードの
+// 実行の解析の停止と進み（スレッドありの版だけ）。計算の Web Worker は要求を 1 つずつ回すので、実行はボードのカードの
 // 解析の後ろで待つことがある。待っている間は、カードの進みを実行の進みとして出さず、止めると実行だけを始めずに終わらせる
 if (iso[1] === "worker.js?mt") {
   const send = async o => {

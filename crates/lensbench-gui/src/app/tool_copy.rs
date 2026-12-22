@@ -16,10 +16,13 @@ use std::collections::BTreeMap;
 /// 進み具合だけが変わったときに送る間 [s]
 const PROGRESS_EVERY: f64 = 0.2;
 
-/// 実行のパネルか（設定と履歴を写す）
+/// 実行のカード・表か（設定と履歴を写す）
 pub(super) fn is_tool(kind: &Kind) -> bool {
-    matches!(kind, Kind::Run(_))
+    matches!(kind, Kind::Run(_) | Kind::RunTable(_))
 }
+
+/// 写す設定の中の、今の種類の鍵
+const KIND: &str = "kind";
 
 /// 進み具合（種類ごとの [`crate::worker::progress::run`] の値）
 type ProgressAll = BTreeMap<RunKind, Value>;
@@ -98,17 +101,21 @@ impl DocPanels {
         }
     }
 
-    /// 種類ごとの設定（種類の名前 → 設定）
+    /// 種類ごとの設定（種類の名前 → 設定）と、今の種類（[`KIND`]）
     pub(super) fn tool_sets(&self) -> Value {
         RunKind::ALL
             .into_iter()
             .filter_map(|k| Some((k.name().to_string(), self.tool_set(k)?)))
+            .chain([(KIND.to_string(), json!(self.run_kind))])
             .collect::<Map<String, Value>>()
             .into()
     }
 
     /// 写した設定のうち違うものを当てる
     pub(super) fn set_tool_sets(&mut self, v: &Value) {
+        if let Ok(k) = RunKind::deserialize(&v[KIND]) {
+            self.run_kind = k;
+        }
         for k in RunKind::ALL {
             let Some(x) = v.get(k.name()) else {
                 continue;

@@ -481,6 +481,7 @@ fn update_applies_a_message_and_returns_effects() {
     assert!(app
         .pane_of(|k| matches!(k, Kind::Run(RunKind::Tolerance)))
         .is_some());
+    assert_eq!(app.c.d.p.run_kind, RunKind::Tolerance);
     assert!(app.c.d.p.runs.running(RunKind::Tolerance).is_some());
     assert!(
         fx.iter().any(|e| matches!(
@@ -545,12 +546,14 @@ fn panel_messages_apply_without_a_frame() {
         [Msg::FocusKind(Kind::Run(RunKind::Optimize))]
     ));
     h.run_steps(1);
-    assert_eq!(h.state().c.run_pane_kind(), Some(RunKind::Optimize));
-    // 同じパネルをズーム軌跡に替え、軌跡を解く要求を出す（パネルは 1 枚のまま）
+    assert_eq!(h.state().c.d.p.run_kind, RunKind::Optimize);
+    let vars = Kind::RunTable(lensbench_docedit::runs::RunTable::Variables);
+    assert!(h.state().pane_of(|k| vars.same(k)).is_some());
+    // 種類をズーム軌跡に替え、軌跡を解く要求を出す
     let z = RunKind::Zoom;
     let fx = h.state_mut().update(Msg::FocusKind(Kind::Run(z)));
     assert!(fx.is_empty(), "{fx:?}");
-    assert_eq!(h.state().c.run_pane_kind(), Some(z));
+    assert_eq!(h.state().c.d.p.run_kind, z);
     let c = &mut h.state_mut().c;
     c.start_run(z, Ok(json!({})), false);
     // 回っている間は重ねて始めない

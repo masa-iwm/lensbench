@@ -11,7 +11,7 @@ pub(crate) use crate::areas::Areas;
 pub(crate) use lensbench_gui_base::frame::Area;
 use serde::{Deserialize, Serialize};
 
-use lensbench_docedit::runs::RunKind;
+use lensbench_docedit::runs::{RunKind, RunTable};
 use lensbench_gui_base::analyses;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 
@@ -171,8 +171,10 @@ pub(crate) enum Kind {
     LensData,
     /// マルチコンフィグの表（Multi-Configuration Editor 風）
     MultiConfig,
-    /// 実行（最適化・差し替え探索・ズーム軌跡・公差の 1 つを出す。中で切り替えられる）
+    /// 実行の進みと結果のカード（種類ごとに 1 枚。回すと足され、その種類の実行が履歴に無くなると外れる）
     Run(RunKind),
+    /// 実行の設定の表（変数・メリット関数・公差。今の種類の分を出す）
+    RunTable(RunTable),
     /// ガラスの一覧とガラスマップ
     Glasses,
     /// 操作の履歴（元に戻す・やり直す段の一覧）
@@ -187,16 +189,25 @@ impl Kind {
         !matches!(self, Kind::Analysis(_))
     }
 
+    /// 同じパネルか（1 枚だけ置くパネルを探す。実行のカードは種類ごと、実行の表は表ごとに 1 枚。解析は設定を問わない）
+    pub(crate) fn same(&self, o: &Kind) -> bool {
+        match (self, o) {
+            (Kind::Run(a), Kind::Run(b)) => a == b,
+            (Kind::RunTable(a), Kind::RunTable(b)) => a == b,
+            _ => std::mem::discriminant(self) == std::mem::discriminant(o),
+        }
+    }
+
     /// 入る区画（区画の役割は固定）
     pub(crate) fn area(&self) -> Area {
         match self {
             Kind::Catalog => Area::Structure,
             Kind::Layout => Area::Figure,
             Kind::Settings => Area::Settings,
-            Kind::Analysis(_) => Area::Results,
+            Kind::Analysis(_) | Kind::Run(_) => Area::Results,
             Kind::LensData
             | Kind::MultiConfig
-            | Kind::Run(_)
+            | Kind::RunTable(_)
             | Kind::Glasses
             | Kind::History
             | Kind::Scripts => Area::Table,
@@ -253,6 +264,24 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "multi configuration",
     },
     Tool {
+        kind: Kind::RunTable(RunTable::Variables),
+        title: n_("Variables"),
+        keywords: "variables compensators optimize parameters",
+        name: "variables",
+    },
+    Tool {
+        kind: Kind::RunTable(RunTable::Merit),
+        title: n_("Merit function"),
+        keywords: "merit function editor terms operands mfe",
+        name: "merit function",
+    },
+    Tool {
+        kind: Kind::RunTable(RunTable::Tolerances),
+        title: n_("Tolerances"),
+        keywords: "tolerances editor tde lens group surface",
+        name: "tolerances",
+    },
+    Tool {
         kind: Kind::Run(RunKind::Optimize),
         title: n_("Optimize"),
         keywords: "optimize optimization merit function dls",
@@ -260,7 +289,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         kind: Kind::Run(RunKind::Swap),
-        title: n_("Swap search"),
+        title: n_("Lens swap"),
         keywords: "swap search catalog lens replace",
         name: "swap",
     },
@@ -272,13 +301,13 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         kind: Kind::Run(RunKind::Zoom),
-        title: n_("Zoom track"),
+        title: n_("Zoom curves"),
         keywords: "zoom cam track states focal length",
         name: "zoom",
     },
     Tool {
         kind: Kind::Run(RunKind::Thermal),
-        title: n_("Thermal configurations"),
+        title: n_("Thermal states"),
         keywords: "thermal temperature pressure make configurations zmx",
         name: "thermal",
     },
@@ -527,6 +556,14 @@ impl Layout {
     /// パネルの id の最大
     pub(crate) fn max_id(&self) -> u64 {
         self.ids().into_iter().max().unwrap_or(0)
+    }
+
+    /// 保存した並びを今の区画に合わせる。実行の結果は保存しないので、別の窓の実行のカードは外す（ボードのカードは毎フレーム
+    /// 見て外す）
+    pub(crate) fn tidy(&mut self) {
+        self.areas.tidy();
+        self.windows
+            .retain(|w| !matches!(w.pane.kind, Kind::Run(_)));
     }
 
     /// パネルの id の一覧

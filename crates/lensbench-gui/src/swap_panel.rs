@@ -148,7 +148,7 @@ impl SwapPanel {
     pub(crate) fn set_spec(&mut self, p: &Value) -> Result<(), String> {
         let o = p
             .as_object()
-            .ok_or_else(|| tr("Swap search settings are not an object").to_string())?;
+            .ok_or_else(|| tr("Lens swap settings are not an object").to_string())?;
         let mut n = SwapPanel {
             top: self.top,
             set: fields::DESC.vals_of(p),
@@ -286,8 +286,8 @@ pub(crate) fn has_slots(p: &SwapPanel) -> bool {
     p.slots.iter().any(|s| !s.block.trim().is_empty())
 }
 
-/// 設定の欄を描く
-pub(crate) fn settings(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
+/// 動かす物の表: 差し替えるレンズ、組ごとに最適化する間隔、出発点と状態
+pub(crate) fn tables(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "swap_slots_sec", tr("Lenses to swap"), |ui| {
         slots_ui(ui, p, c, weak)
@@ -295,20 +295,26 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
     section(ui, "swap_vars_sec", tr("Gaps optimized per set"), |ui| {
         vars_ui(ui, p, c, weak)
     });
-    section(ui, "swap_terms_sec", tr("Extra merit terms"), |ui| {
-        terms_ui(
-            ui,
-            "swap",
-            &mut p.terms,
-            &mut p.new_term,
-            &mut p.terms_sheet,
-            None,
-            weak,
-        );
-    });
     section(ui, "swap_states_sec", tr("Starts and states"), |ui| {
         starts::ui(ui, p, c, weak)
     });
+}
+
+/// 既定の評価関数に足す項の表
+pub(crate) fn terms_table(ui: &mut Ui, p: &mut SwapPanel, head: impl FnOnce(&mut Ui)) {
+    terms_ui(
+        ui,
+        "swap",
+        &mut p.terms,
+        &mut p.new_term,
+        &mut p.terms_sheet,
+        None,
+        head,
+    );
+}
+
+/// 右の設定の欄
+pub(crate) fn settings(ui: &mut Ui, p: &mut SwapPanel) {
     section(ui, "swap_settings_sec", tr("Settings"), |ui| {
         settings_ui(ui, p)
     });

@@ -376,22 +376,14 @@ impl TolPanel {
     }
 }
 
-/// 設定の欄を描く
-pub(crate) fn settings(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
+/// 右の設定の欄（公差の組、既定の評価関数、試行）
+pub(crate) fn settings(ui: &mut Ui, p: &mut TolPanel) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "tol_set_sec", tr("Tolerance"), |ui| {
-        tol_ui(ui, p, c, weak)
-    });
-    section(ui, "tol_comp_sec", tr("Compensators"), |ui| {
-        op::vars_ui(ui, &mut p.opt, c, weak);
-        ui.label(
-            RichText::new(tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.)."))
-                .small()
-                .color(weak),
-        );
+        preset_ui(ui, p, weak)
     });
     section(ui, "tol_merit_sec", tr("Merit function"), |ui| {
-        op::merit_ui(ui, &mut p.opt, None, weak);
+        op::merit_fields(ui, &mut p.opt)
     });
     section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
 }
@@ -433,7 +425,8 @@ pub(crate) fn result(ui: &mut Ui, p: &mut TolPanel, r: &ToleranceReport) -> Opti
     out
 }
 
-fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
+/// 公差の組と、組から決まる公差の欄
+fn preset_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
     let d = &fields::DESC;
     d.ui(ui, "set", &mut p.set, &["preset", "catalog"]);
     if d.on(&p.set, "catalog") {
@@ -461,6 +454,20 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
     }
     names.push("wedge_face");
     d.ui(ui, "dist", &mut p.set, &names);
+    if !p.extra.is_empty() {
+        ui.label(
+            RichText::new(trf(
+                "Settings without fields (used as is): {}",
+                &[&p.extra.keys().cloned().collect::<Vec<_>>().join(", ")],
+            ))
+            .small()
+            .color(weak),
+        );
+    }
+}
+
+/// 公差の表: 玉ごとの組、群・ブロック、面ごとの公差
+pub(crate) fn tables(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
     // 玉ごとの組
     ui.label(RichText::new(tr("Set per lens")).strong());
     if !p.lenses.is_empty() {
@@ -533,16 +540,6 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
             });
         }
     });
-    if !p.extra.is_empty() {
-        ui.label(
-            RichText::new(trf(
-                "Settings without fields (used as is): {}",
-                &[&p.extra.keys().cloned().collect::<Vec<_>>().join(", ")],
-            ))
-            .small()
-            .color(weak),
-        );
-    }
 }
 
 fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {

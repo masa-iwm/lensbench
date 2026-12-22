@@ -35,9 +35,8 @@ mod report_ui;
 mod result;
 mod run_ana;
 mod run_ops;
+mod run_set;
 mod run_ui;
-#[cfg(test)]
-pub(crate) use run_ui::head as run_head;
 mod save_as;
 mod sel_sync;
 pub(super) mod settings_ui;
@@ -273,7 +272,7 @@ fn method_label(m: &str) -> String {
         "tolerance" => "Tolerance",
         "swap" => "Swap",
         "zoom" => "Zoom",
-        "thermal" => "Thermal configurations",
+        "thermal" => "Thermal states",
         "surface" => "Lens Data",
         "history" => "Revert",
         _ => return m.to_string(),
@@ -896,7 +895,8 @@ impl Core {
             Kind::Layout => self.layout_ui(ui, id),
             Kind::LensData => self.lens_data_ui(ui),
             Kind::MultiConfig => self.config_ui(ui),
-            Kind::Run(k) => self.run_ui(ui, id, k),
+            Kind::Run(k) => self.run_card_ui(ui, id, *k),
+            Kind::RunTable(t) => self.run_table_ui(ui, *t),
             Kind::Glasses => self.glasses_ui(ui),
             Kind::History => self.history_ui(ui),
             Kind::Scripts => self.scripts_ui(ui, id),
@@ -1562,7 +1562,7 @@ impl App {
         self.c.d.results.clear();
         self.c.unique_ids(&mut l);
         self.c.next_id = self.c.next_id.max(l.max_id());
-        l.areas.tidy();
+        l.tidy();
         self.c.d.lay.areas = l.areas;
         self.c.d.lay.windows = l.windows;
         self.apply_dock_translations();
@@ -1813,10 +1813,9 @@ impl App {
     /// 1 枚だけのパネル k を別の窓に出していれば、その窓を前に出す（本体に 2 枚目を足さない）。Web 版で別のタブに
     /// 出したパネルは元のタブの選びに付いてこないので、数えない
     fn raise_single(&mut self, k: &Kind) -> bool {
-        let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(k);
         let id = (self.c.d.lay.windows.iter())
             .map(|w| &w.pane)
-            .find(|p| k.single() && same(&p.kind) && !self.calc_window(p.id))
+            .find(|p| k.single() && k.same(&p.kind) && !self.calc_window(p.id))
             .map(|p| p.id);
         if id.is_some() {
             self.raise_win = id;

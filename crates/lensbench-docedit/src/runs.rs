@@ -83,10 +83,10 @@ impl RunKind {
     pub fn label(self) -> &'static str {
         match self {
             RunKind::Optimize => n_("Optimize"),
-            RunKind::Swap => n_("Swap search"),
-            RunKind::Zoom => n_("Zoom track"),
+            RunKind::Swap => n_("Lens swap"),
+            RunKind::Zoom => n_("Zoom curves"),
             RunKind::Tolerance => n_("Tolerance"),
-            RunKind::Thermal => n_("Thermal configurations"),
+            RunKind::Thermal => n_("Thermal states"),
             RunKind::Nsc => n_("Non-sequential trace"),
             RunKind::Pst => n_("Stray light PST"),
             RunKind::Ghost => n_("Ghosts"),
@@ -98,9 +98,60 @@ impl RunKind {
         !matches!(self, RunKind::Zoom | RunKind::Thermal | RunKind::Ghost)
     }
 
+    /// この種類の表（主な表から）
+    pub fn tables(self) -> &'static [RunTable] {
+        use RunTable::{Merit, Tolerances, Variables};
+        match self {
+            RunKind::Optimize | RunKind::Swap => &[Variables, Merit],
+            RunKind::Zoom => &[Variables],
+            RunKind::Tolerance => &[Tolerances, Variables, Merit],
+            RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost => &[],
+        }
+    }
+
     /// 結果を文書に反映できるか
     pub fn applicable(self) -> bool {
         matches!(self, RunKind::Optimize | RunKind::Swap)
+    }
+}
+
+/// 実行の設定のうち、表の区画のタブで編集する表（ほかの設定は右の設定の欄）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunTable {
+    /// 動かす値: 最適化の変数、差し替えるレンズと間隔、ズームの状態と解くパラメータ、公差の補償子
+    Variables,
+    /// 評価関数の項
+    Merit,
+    /// 玉・群・面ごとの公差
+    Tolerances,
+}
+
+impl RunTable {
+    pub const ALL: [RunTable; 3] = [RunTable::Variables, RunTable::Merit, RunTable::Tolerances];
+
+    /// 画面の名前（訳の鍵）
+    pub fn label(self) -> &'static str {
+        match self {
+            RunTable::Variables => n_("Variables"),
+            RunTable::Merit => n_("Merit function"),
+            RunTable::Tolerances => n_("Tolerances"),
+        }
+    }
+
+    /// この表を持つ実行の種類
+    pub fn kinds(self) -> impl Iterator<Item = RunKind> {
+        RunKind::ALL
+            .into_iter()
+            .filter(move |k| k.tables().contains(&self))
+    }
+
+    /// 今の種類が k のとき、この表に出す種類（k がこの表を持たなければ、持つ最初の種類）
+    pub fn kind_for(self, k: RunKind) -> RunKind {
+        self.kinds()
+            .find(|x| *x == k)
+            .or_else(|| self.kinds().next())
+            .unwrap_or(k)
     }
 }
 
