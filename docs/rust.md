@@ -176,7 +176,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   （`fig_edit`）・BS の口の先（`port_edit`）・上の並びの状態・群・経路（`bar_edit`）・光束と仕上げ（`beam_doc`）・システムの設定
   （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。見え方は、保存の
   `gui.view`（`gui_view`。ロック・今の状態と光束）と、それを当てた要素の行の並び（`doc_view`）。図・要素の札・面の表で選んだ物（`selection`、要素の id と要素の中の面の番号で持つ）と、
-  計算の条件の帯（`conditions`）、結果のボードのカード・組・比べる相手・文書の控え（`board`。カードの解析はレポートの並びの `AnalysisItem` と同じ型）も
+  計算の条件の帯（`conditions`）、結果のボードのカード・組・比較の基準・文書の控え（`board`。カードの解析はレポートの並びの `AnalysisItem` と同じ型）も
   ここに置き、画面は描く前に番号へ直して読むだけ。ファイル・.zmx を開いて編集する
   文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。文書を書き換えるのは操作を当てる側（GUI）だけ
 
@@ -189,9 +189,9 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   `sys.param("3.c")` のように指定し、`set_param`・`with_params`（軽い複製）で変える。種類は `c` `r` `k` `a2`〜`a16`
   `t` `dx` `dy` `tx` `ty` `tz`（座標ブレークならその値、他の面は前のチルト偏心）、`dn`・`disp`（媒質の屈折率のずれと
   分散の相対変化: n = n0 + dn + disp·(n0 − n0(主波長))）。変えたシステムの追跡は同じ値の .zmx を読み直したシステムとビット一致する。
-  ほかの種類（クリア半径・開口・システムの値・ソルブの条件の値など、マルチコンフィグの表の行にするもの）は [パラメータの名前](params.md)
+  ほかの種類（クリア半径・開口・システムの値・ソルブの条件の値など、状態の表の行にするもの）は [パラメータの名前](params.md)
 - `lensbench_core::edit`: システムの編集。`insert_surface`・`delete_surface`・`set_surface_fields`（名前と値の組）・
-  `set_surface_type`・`set_material`・`add_pickup`・`add_solve`・マルチコンフィグの表 `Configs`（`set_config_row`・`config(k)`）。
+  `set_surface_type`・`set_material`・`add_pickup`・`add_solve`・状態の表 `Configs`（`set_config_row`・`config(k)`）。
   システムの欄は書き換えられない（読むのは `sys.surfaces` など、文書は `sys.prescription()`）。値を直すときは
   `sys.edit(|p| { p.surfaces[3].t = 5.0; Ok(()) })`（屈折率・ピックアップ・ソルブ・自動のクリア半径を作り直す）か、
   値をそのまま置く `edit_raw`。文書から作るのは `Prescription::build`・`build_raw`。媒質の約束は OpticStudio と同じ

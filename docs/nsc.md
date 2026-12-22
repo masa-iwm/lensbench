@@ -39,7 +39,7 @@
 | `sequential` | false | 経路の表の行ごとに、その経路を持つ順次のシステムを探す（下の `sequential`） |
 | `out` | | 行のゴーストのシステムを .zmx で書くフォルダ（`sequential` と一緒に。`ghost_a_b.zmx`、場面のシステムが複数なら `ghost_k_a_b.zmx`） |
 | `coatings` | | 測ったコーティングの表（LBCT）・モデル（LBCM） |
-| `finishes` | | 面の仕上げのファイル（下の「散乱と仕上げ」。プロジェクトの仕上げに足す） |
+| `finishes` | | 表面の仕上げのファイル（下の「散乱と仕上げ」。プロジェクトの仕上げに足す） |
 
 結果: `budget`（`source_w`・`detected_w`・`absorbed_w`・`escaped_w`・`discarded_w`・`truncated_w`・`residual_w`）、`detectors`
 （`label`・`half_mm`・`nx`・`ny`・`pixel_mm2`・`power_w`・`peak_w_mm2`・画素の中心 `x`・`y`・`irradiance` [W/mm²]（番号 j·nx + i、j は +y の向き）・
@@ -141,7 +141,7 @@
 PST = 検出器の平均の照度 / 光源の照度（光線に垂直）。角度ごとに強い順の経路の表も出すので、どの面の散乱・反射・縁が効いているかを追える。
 
 - CLI: `lensbench pst project.json --angles 0,5,10,20,40 --grid 201`
-- GUI: 「実行」のパネルの「迷光の PST」（角度ごとの PST の対数のグラフと、選んだ角度の経路の表）。仕上げは組合せの道具の列の「仕上げ」で編集する
+- GUI: 「実行」のパネルの「迷光の PST」（角度ごとの PST の対数のグラフと、選んだ角度の経路の表）。仕上げはシステムの道具の列の「表面の仕上げ」で編集する
 - Python: `System.run_file(path, "pst", glass_dirs=..., angles=[0, 10, 30])`
 
 | 設定 | デフォルト | 意味 |

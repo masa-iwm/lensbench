@@ -7,7 +7,7 @@ A sequential ray-tracing tool for evaluating and optimizing systems built from s
 
 - Windows の GUI（インストール不要の単一 exe）、Linux・Windows の CLI、Python、ブラウザの Web 版
 - .zmx（面のまま、またはレンズごと）と AGF のガラスカタログを読み、カタログのレンズをブロックで組む
-- スポット・波面・Zernike・MTF・PSF・簡易 POP・ゴースト・干渉縞・コーティングと偏光、最適化・モンテカルロ公差・ズーム・カタログレンズの差し替え探索
+- スポット・波面・Zernike・MTF・PSF・簡易 POP・ゴースト・干渉縞・コーティングと偏光、最適化・モンテカルロ公差・ズーム・カタログレンズの差し替え
 - 計算結果は OpticStudio の出力と数値で照合している（照合に使った基準データは `tests/` に置く）
 
 Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansys とは関係がなく、その製品の互換品ではありません。
@@ -24,8 +24,8 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-project` | ブロックで組むプロジェクトファイルと面への展開 |
 | `crates/lensbench-nsc` | 非順次の追跡（物の場面の上で交点の距離で次の面を決め、Fresnel で分岐・散乱・検出器・経路の表。project の上） |
 | `crates/lensbench-runs` | 一括実行（公差・モンテカルロ・掃引を並列に回し、JSONL に書いて途中から再開）、共通の乱数と検出器の雑音 |
-| `crates/lensbench-optim` | 減衰最小二乗の最適化（メリットファンクションの項・ZPL マクロの項 ZPLM）とズーム軌跡 |
-| `crates/lensbench-design` | メリットファンクションの項・モンテカルロ公差・差し替え探索（設定と結果の JSON、公差の計算）、コーティングのモデルのフィッティングと設計 |
+| `crates/lensbench-optim` | 減衰最小二乗の最適化（メリットファンクションの項・ZPL マクロの項 ZPLM）とズームカーブ |
+| `crates/lensbench-design` | メリットファンクションの項・モンテカルロ公差・レンズの差し替え（設定と結果の JSON、公差の計算）、コーティングのモデルのフィッティングと設計 |
 | `crates/lensbench-export` | エクスポート（レイアウトの 2D・3D・STEP、追跡結果の CSV・JSON・npz） |
 | `crates/lensbench-cad` | メーカーの品の CAD データ（公式の STEP）の取得・保管場所・形の測定、コーティングのモデルの取得 |
 | `crates/lensbench-analysis` | 実光線の解析（MTF・スポット・Zernike・波面・PSF・POP・焦点の掃引・ファイバ結合・収差図・フットプリント・相対照度）と同梱のプラグイン: システムを追跡する解析（スポット・MTF・PSF など）、Huygens PSF・MTF・ゴーストの経路・単色の干渉縞・偏光のグリッドの計算 |

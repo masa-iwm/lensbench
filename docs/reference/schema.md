@@ -11,7 +11,7 @@ lensbench が読み書きする JSON ファイルのスキーマです。ファ�
 | [project](../schema/project.schema.json) | プロジェクトファイル |
 | [system](../schema/system.schema.json) | システムファイル（`lensbench convert` の .json、版 3） |
 | [user-catalog](../schema/user-catalog.schema.json) | ユーザーカタログ |
-| [swap](../schema/swap.schema.json) | 差し替え探索の `--spec` |
+| [swap](../schema/swap.schema.json) | レンズの差し替えの `--spec` |
 | [terms](../schema/terms.schema.json) | メリットファンクションの項（`optimize --terms`、1 つか並び） |
 | [tolerance](../schema/tolerance.schema.json) | モンテカルロ公差の `--spec` |
 | [edit-ops](../schema/edit-ops.schema.json) | システムの編集の操作の並び（serve の `edit` の `ops`。プロジェクトのブロックの `surface_ops` は project の中） |

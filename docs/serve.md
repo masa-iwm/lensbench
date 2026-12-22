@@ -56,10 +56,10 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 ヘッダの 1 行は 1 MiB まで（超えると接続を切る。大きな配列は `bin` か共有メモリで）。
 
 エラーは `{"error": {"code", "message"}}`（-32700 JSON が読めない、-32601 method がない、-32602 引数のエラー、-32000 解析の失敗）。
-計算のエラーには `data.kind`（`invalid` 値・構成が不正、`not_implemented` 対応していない機能、`io` 読込、`cancelled` 中断した）が付く（Python のクライアントは `RpcError.kind`）。
+計算のエラーには `data.kind`（`invalid` 値・状態が不正、`not_implemented` 対応していない機能、`io` 読込、`cancelled` 中断した）が付く（Python のクライアントは `RpcError.kind`）。
 機械で見分けるときは `data.code` を使う（文は表示の言語で変わる）。今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`project.bad_id`（ブロックの id に `/`・`:`・前後の空白がある、id が重なる）・`catalog.lens_not_found`（カタログに無い品）・
-`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。
+`argument.invalid`（状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。
 
 ### method
 
@@ -68,8 +68,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `ping` | | `version` |
 | `describe` | | `version`・`protocol`（書式の版、今は 1）・`methods`（使える method の名前）・`analyses`（`analyze` に渡せる解析の名前）。クライアントがつないだ先の機能を確かめるのに |
 | `progress` | | 処理している要求を待たずに答える。`running`（要求を処理しているか）・`optimize`（反復ごとのメリットファンクションの値）・`tolerance`・`swap`（(終えた数, 全体の数)）。走っていなければ null |
-| `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・差し替え探索は止まらないことがあるので `stop` で止める |
-| `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・差し替え探索を止め、そこまでの結果を返させる（待たずに答える） |
+| `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・レンズの差し替えは止まらないことがあるので `stop` で止める |
+| `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・レンズの差し替えを止め、そこまでの結果を返させる（待たずに答える） |
 | `gui_open` | `panel`（任意。パネルの名前）・`doc`（任意。文書）・`params`（任意。解析のパネルの設定） | `serve --gui` の GUI のウィンドウを前に出す（`doc` を与えればその文書のタブに、`panel` を与えればそのパネルも。`params` は `analyze` と同じ引数のオブジェクトで、そのパネルの設定を置き換える）。待たずに答える（true）。下の「GUI のウィンドウに出す（--gui）」。知らないパネルはエラー（-32602）、GUI が無いとき（ふつうの `lensbench serve`）もエラー |
 | `doc_open` | 任意で `load` と同じ params | 新しい文書を作って id（`doc`）を返す。`load` の params を与えれば読み込み、その結果が `loaded`（無ければ null）。読めなければ文書は作らない。下の「文書を複数開く」 |
 | `doc_close` | `doc` | 文書を閉じる（処理している要求に中断を頼み、作業のファイルを消す。回っている要求があれば、それが抜けてから消す）。`closed`。デフォルトの文書・閉じた id はエラー（-32602） |
@@ -82,25 +82,25 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `history` | （下の節） | （下の節） |
 | `get` | `param`（1 つ）か `params`（並び） | `value` か `values` |
 | `set` | `values`: `{"3.t": 10.5, "G1.shift": 0.2}` か `[["3.t", 10.5], ...]` | `changed`（まとめて変える） |
-| `write` | `path`・`thermal` | 今のシステムを .zmx に書く（別アプリに渡す）。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、熱の構成を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
+| `write` | `path`・`thermal` | 今のシステムを .zmx に書く（別アプリに渡す）。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、温度の状態を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
 | `save` | `path` | 今のシステム（`set`・`edit` の後）をシステムファイル（.json）に書く。`written`・`system_hash`・`notes`（値が同じカタログのファイルが見つからず hash を書けないカタログ） |
 | `save_project` | （下の節） | （下の節） |
 | `write_back` | （下の節） | （下の節） |
 | `save_range` | `path`・`from`・`to` | 今のシステムの面 from〜to と物体面・像面だけをシステムファイルに書く（範囲の外を参照するピックアップ・ソルブは外れ、絞りが外なら from を絞りに）。`written`・`surfaces`・`notes`（`save` と同じ） |
 | `edit` | `ops`: 操作の並び（下） | システムを編集する。`notes`（外したピックアップなど）・`surfaces`（面の数）・`system_hash`。どれかが失敗すればシステムは変えない |
-| `doc_get` | | 場の文書（`project`: 読み込んだプロジェクトに、その後の `set`・`edit`・最適化の反映をブロックの面の上書きとして書き戻したもの。ブロックの最後の面の厚みは後ろの空気のブロックの間隔に。.zmx・システムファイルを読んだ場は null）、書き戻せなかった変更の説明 `notes`、場の版 `rev`、元に戻す段の数と一覧（`history` と同じ） |
+| `doc_get` | | 場の文書（`project`: 読み込んだプロジェクトに、その後の `set`・`edit`・最適化の適用をブロックの面の上書きとして書き戻したもの。ブロックの最後の面の厚みは後ろの空気のブロックの間隔に。.zmx・システムファイルを読んだ場は null）、書き戻せなかった変更の説明 `notes`、場の版 `rev`、元に戻す段の数と一覧（`history` と同じ） |
 | `doc_set` | `project`（プロジェクトの JSON）・`glass_dirs`・`lens_catalogs`・`state`（任意、`load` と同じ） | プロジェクトを場の文書にしてシステムを組む（元に戻す段に積む）。`system`（概要）・`history`・`rev`。`--allow-remote` で場所を絞っていないときは使えない。中のパス（.zmx のレンズ・カタログ・機構部品のファイル）は絶対パスで、`--root` のときは root の下だけ（外を指せばエラー） |
-| `doc_edit` | `ops`: 文書の操作の並び（[スキーマ](schema/doc-ops.schema.json)）。`{"op": "set_block", "block": id, "fields": {…}}`（ブロックの項目を変える。null は消す。`surface_edits` を変えると、状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせ、状態で変えた項目は残す。比べるのは面と鍵ごとの値で、`asph` のような並びは丸ごと同じときだけ合わせる）、`{"op": "set_air", "after": id, "fields": {"t": 5}}`（ブロックのすぐ後の空気。`after` を省くと前の絞りの後）、`{"op": "set_lead", "stop": {"type": "stop", "semi": 2.5}}`（前の絞り（先頭の id の無い絞り）を置く・置き換える。先頭の id の無い空気はその後の空気になり、無ければ厚み 0 の空気を足す。`stop` を省くと外し、後の空気は先頭の空気として残る）、`{"op": "insert_block", "block": {…}, "after"\|"before"\|"into": id}`、`{"op": "remove_block", "block": id, "air": false}`（消えたブロックを指す状態の値・ピックアップ・光束の折り返し・`surface_ops`・`glrs`・機構部品の `on`・`holds`・設計の変数と、消えたブロックをマウントにした合わせた印 `fitted` も消す。視野の条件の面・合流が指していればエラー。`air` ならすぐ後に続く空気も消す。id のある空気を指す参照も消える）、`{"op": "replace_block", "block": id, "with": {…}}`（ブロックを同じ場所・同じ id のまま置き換える。種類が変わってもよい。ほかの所からの参照はそのまま）、`{"op": "move_block", "block": id, "after"\|"before"\|"into": id, "air": false}`（群への出し入れも。`air` ならすぐ後に続く空気もいっしょに動かす）、`{"op": "rename_block", "block": id, "to": id}`（id を指す参照と、設計の設定 `design` の変数の名前と、合わせた印 `fitted` のマウントも直す）、`{"op": "group", "first": id, "last": id, "group": id}`（同じ並びの first から last まで、間の空気も群にまとめる）、`{"op": "ungroup", "group": id}`（中のブロックをその場所に戻し、群を指す状態の値などを消す）、`{"op": "renumber_surfaces", "block": id, "at": i, "remove": false, "coordbrk": false}`（ブロックの面 i の前に面を足す・`remove` なら面 i を消す前に、ほかの所の面の参照 `{"block": id, "surface": …}` の番号を付け替える。`coordbrk` なら座標ブレーク（座標ブレークだけを数えた番号）を指す参照 `{"block": id, "surface": …, "coordbrk": true}` と状態の座標ブレークの上書きを付け替える。設計の変数の名前 `id:面.種類` も付け替える。ブロックの中身は変えないので、続けて `set_block` で面を書く。消える面を指すピックアップ・光束の折り返し・状態の上書き・設計の変数は外し、`glrs` はデフォルトに戻す。視野の条件・機構部品・状態のシステムの値が指していればエラー）、`{"op": "renumber_groups", "block": id, "map": [null, 0, 1]}`（インポートの群 `groups` を消す・並べ替える前に、群を番号で指す所（状態のピックアップの `groups/i/…`・設計の変数の名前 `id.groups/i/…`・GUI の見え方 `gui.view.mc_order` の `zshift:i`）の番号を付け替える。`map` は前の群の番号ごとの後の番号で、null は消す群。消える群を指すものは外す。ブロックの中身は変えないので、続けて `set_block` で群を書く）、`{"op": "set_project", "fields": {…}}`（システムの値）、`{"op": "replace_blocks", "blocks": […]}`（ブロックの並びをまるごと置き換える。消えたブロックを指す参照は直さない）、`{"op": "add_state", "state": 名前, "from": 名前, "after": 名前}`（`from` の値を写す）、`{"op": "move_state", "state": 名前, "after": 名前}`（`after` の状態のすぐ後へ。省くと最初へ）、`{"op": "rename_state", "state": 名前, "to": 名前}`、`{"op": "remove_state", "state": 名前}`、`{"op": "set_state", "state": 名前, "block": id, "fields": {…}}`（`block` を省くと状態のシステムの値。null は状態から外す）、`{"op": "set_picks", "state": 名前, "picks": […]}`（状態のピックアップ `picks` を置き換える。空は外す） | 場の文書に操作を当ててシステムを組み直す（どれかが失敗すれば何も変えない。操作で無い id を指す参照ができてもエラー）。何も変わらなければ `changed: false` と `rev`。書き戻せない変更（`doc_get` の `notes`）が残っているときはエラー（先に保存するか元に戻す）。読み込んだファイルの相対パスはそのフォルダからの絶対パスにする |
+| `doc_edit` | `ops`: 文書の操作の並び（[スキーマ](schema/doc-ops.schema.json)）。`{"op": "set_block", "block": id, "fields": {…}}`（ブロックの項目を変える。null は消す。`surface_edits` を変えると、状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせ、状態で変えた項目は残す。比べるのは面と鍵ごとの値で、`asph` のような並びは丸ごと同じときだけ合わせる）、`{"op": "set_air", "after": id, "fields": {"t": 5}}`（ブロックのすぐ後ろの間隔。`after` を省くと前の絞りの後）、`{"op": "set_lead", "stop": {"type": "stop", "semi": 2.5}}`（前の絞り（先頭の id の無い絞り）を置く・置き換える。先頭の id の無い空気はその後ろの間隔になり、無ければ厚み 0 の空気を足す。`stop` を省くと外し、後ろの間隔は先頭の空気として残る）、`{"op": "insert_block", "block": {…}, "after"\|"before"\|"into": id}`、`{"op": "remove_block", "block": id, "air": false}`（消えたブロックを指す状態の値・ピックアップ・光束の折り返し・`surface_ops`・`glrs`・機構部品の `on`・`holds`・設計の変数と、消えたブロックをマウントにした合わせた印 `fitted` も消す。視野の条件の面・合流が指していればエラー。`air` ならすぐ後に続く空気も消す。id のある空気を指す参照も消える）、`{"op": "replace_block", "block": id, "with": {…}}`（ブロックを同じ場所・同じ id のまま置き換える。種類が変わってもよい。ほかの所からの参照はそのまま）、`{"op": "move_block", "block": id, "after"\|"before"\|"into": id, "air": false}`（群への出し入れも。`air` ならすぐ後に続く空気もいっしょに動かす）、`{"op": "rename_block", "block": id, "to": id}`（id を指す参照と、設計の設定 `design` の変数の名前と、合わせた印 `fitted` のマウントも直す）、`{"op": "group", "first": id, "last": id, "group": id}`（同じ並びの first から last まで、間の空気も群にまとめる）、`{"op": "ungroup", "group": id}`（中のブロックをその場所に戻し、群を指す状態の値などを消す）、`{"op": "renumber_surfaces", "block": id, "at": i, "remove": false, "coordbrk": false}`（ブロックの面 i の前に面を足す・`remove` なら面 i を消す前に、ほかの所の面の参照 `{"block": id, "surface": …}` の番号を付け替える。`coordbrk` なら座標ブレーク（座標ブレークだけを数えた番号）を指す参照 `{"block": id, "surface": …, "coordbrk": true}` と状態の座標ブレークの上書きを付け替える。設計の変数の名前 `id:面.種類` も付け替える。ブロックの中身は変えないので、続けて `set_block` で面を書く。消える面を指すピックアップ・光束の折り返し・状態の上書き・設計の変数は外し、`glrs` はデフォルトに戻す。視野の条件・機構部品・状態のシステムの値が指していればエラー）、`{"op": "renumber_groups", "block": id, "map": [null, 0, 1]}`（インポートの群 `groups` を消す・並べ替える前に、群を番号で指す所（状態のピックアップの `groups/i/…`・設計の変数の名前 `id.groups/i/…`・GUI の見え方 `gui.view.mc_order` の `zshift:i`）の番号を付け替える。`map` は前の群の番号ごとの後の番号で、null は消す群。消える群を指すものは外す。ブロックの中身は変えないので、続けて `set_block` で群を書く）、`{"op": "set_project", "fields": {…}}`（システムの値）、`{"op": "replace_blocks", "blocks": […]}`（ブロックの並びをまるごと置き換える。消えたブロックを指す参照は直さない）、`{"op": "add_state", "state": 名前, "from": 名前, "after": 名前}`（`from` の値を写す）、`{"op": "move_state", "state": 名前, "after": 名前}`（`after` の状態のすぐ後へ。省くと最初へ）、`{"op": "rename_state", "state": 名前, "to": 名前}`、`{"op": "remove_state", "state": 名前}`、`{"op": "set_state", "state": 名前, "block": id, "fields": {…}}`（`block` を省くと状態のシステムの値。null は状態から外す）、`{"op": "set_picks", "state": 名前, "picks": […]}`（状態のピックアップ `picks` を置き換える。空は外す） | 場の文書に操作を当ててシステムを組み直す（どれかが失敗すれば何も変えない。操作で無い id を指す参照ができてもエラー）。何も変わらなければ `changed: false` と `rev`。書き戻せない変更（`doc_get` の `notes`）が残っているときはエラー（先に保存するか元に戻す）。読み込んだファイルの相対パスはそのフォルダからの絶対パスにする |
 | `waves_from_source` | `beam`（光束の名前、省くと読み込んだ状態が光束ならそれ、無ければ唯一の光源）・`count`（作る波長の数 1〜24、デフォルト 5）・`qe`（デフォルト true。false で検出器の QE を掛けない） | 光束の光源のスペクトル（カタログの光源はその品の。光束をつなぐ光源はつなぐ元を追った表）に、光束の経路の終わりの検出器のセンサの量子効率（偏光していない光の QE）を掛けてシステムの波長とウェイトを作る。ウェイトは検出器があれば電子の数（パワー × QE × λ）、無ければ光源のパワーに比例し、分布の両端 0.1 % ずつを除いた範囲を同じ幅の `count` 個の区間に分けて、区間の積分をウェイト（最大 1、小数 4 桁）、重心を波長（0.01 nm に丸める）にする。光がほぼ無い区間は除く。QE が表なら表の範囲で切る。返すのは `wavelengths`（`um`・`weight`）・`primary`（ウェイトの最も大きい波長、1 始まり）・`source`・`detector`（検出器の id、無ければ null）・`beam`・`notes` と、それを当てる `doc_edit` の操作 `ops`（`set_project`。システムの状態（光束の状態か読み込んだ状態）が波長・主波長を自分の値（状態の `system`）で持てば、その状態の `set_state` で、`state` にその名前。最後に合わせた印を `fitted` に入れる `set_project`）。システムは変えない（当てた後は普通の波長とウェイトで、光源・センサを変えても付いていかない）。プロジェクトでなければ・光源にスペクトルが無ければエラー。波長とウェイトの計算は解析 `source-waves` と同じ |
 | `aperture_from_source` | `beam`（`waves_from_source` と同じ）・`scale`（遠視野の 1/e² の NA の何倍を開口にするか、デフォルト 1） | 光束のファイバーの光源（`emission` の `fiber`、カタログの光源は品の値）の遠視野の 1/e² の NA（`mfd_um` で書いた光源は光束のシステムの主波長で λ/(π w₀)）の `scale` 倍を物体側の NA（開口 `na`、有効 6 桁）に、縁の強度が exp(−2 `scale`²) のガウスのアポダイゼーション（`{"gaussian": scale²}`。瞳の座標が sin θ に比例するとみた近似）にする。返すのは `na`・`fiber_na`・`gaussian`・`source`・`beam`・`state`・`notes` と、当てる操作 `ops`（`set_project`、システムの状態が `aperture`・`apodization` を自分の値で持てばその状態の `set_state`。最後に合わせた印を `fitted` に入れる `set_project`）。`mfd_um` の光源は、NA が主波長での値だと `notes` に出す（先に `waves_from_source` で波長を光源から作る）。システムは変えない。ファイバーでない光源・無限遠の物体・NA が 1 以上はエラー |
-| `fit_camera` | `beam`（`waves_from_source` と同じ）・`mount`（マウントの面にするブロックの id。省くとフランジバックは合わせない）・`window`（デフォルト true） | 光束の経路の終わりのカメラ（センサがカタログのカメラの参照）の品の値でシステムを合わせる。`window`: 品のセンサの前の板（`camera.window`）を、両面に損失の無い理想コーティング `I.s=1,p=1` を付けた平らなレンズ（板の透過は品の QE か IRCF の `transmission` で数えるため。ゴーストに板の反射は出ない。品の板に `coating`・`coating_back` があればそのコーティングで足し、注意を出す） `<カメラの id>_<種類>`（id の無いカメラは `camera_<種類>`、同じ種類の 2 枚目からは番号を付ける）として品の順にカメラの前に足し、板の後ろの空気 `air_after_mm` は板のすぐ後の空気のブロック `<板の id>_air` にする（材料の分からない板は足さず `notes` に出す。足す板の id がカメラの前の板の外で使われていればエラー）。`mount`: そのブロック（群なら群の最後の面）から像面（センサ）までの空気換算の長さ Σ t/n（主波長）が品の `flange_back_mm`（無ければマウントの規格の値）になるよう、マウントのすぐ後の空気を変える。`mount` が無ければセンサの位置を変えないよう、板の並びのすぐ前の空気を足した板（後ろの空気を含む）の分だけ縮める。前に足した板（カメラのすぐ前に続く `<カメラの id>_<種類>` のレンズとその後ろの空気 `<カメラの id>_<種類>_air`）は今の品の板に置き換える（品を替えたら合わせ直せる）。カメラ・マウント・空気は最上位の並びのブロックだけ。長さは状態を当てない基本のシステムで測り、基本のブロックを変える（光束の状態か読み込んだ状態があれば、その値は変えないと `notes` に出す）。状態がマウントのすぐ後の空気の厚みだけを変えるなら、その状態の値もその状態のシステムで合わせる。状態がマウント自身・マウントの群の終わりの空気と入れ子の群・その後ろからカメラまでのブロックのほかの値を変えるならエラー（群の中のほかの要素の値は、群の最後の面から像面までの長さに依らないので見ない）。返すのは `camera`・`part`・`window`（足したレンズの id の並び）・`flange`（`flange_back_mm`・`standard` 規格の値を使ったか・`was_mm` 合わせる前の空気換算の長さ・`air_mm`・`mechanical_mm` 合わせた後のセンサの面までの機械の長さ・`plates_shift_mm` 機械の長さとフランジバックの差）・`notes` と、当てる操作 `ops`（最上位の並びの `replace_blocks`（変わらなければ無し）と、最後に合わせた印を `fitted` に入れる `set_project`）。システムは変えない |
+| `fit_camera` | `beam`（`waves_from_source` と同じ）・`mount`（マウントの面にするブロックの id。省くとフランジバックは合わせない）・`window`（デフォルト true） | 光束の経路の終わりのカメラ（センサがカタログのカメラの参照）の品の値でシステムを合わせる。`window`: 品のセンサの前の板（`camera.window`）を、両面に損失の無い理想コーティング `I.s=1,p=1` を付けた平らなレンズ（板の透過は品の QE か IRCF の `transmission` で数えるため。ゴーストに板の反射は出ない。品の板に `coating`・`coating_back` があればそのコーティングで足し、注意を出す） `<カメラの id>_<種類>`（id の無いカメラは `camera_<種類>`、同じ種類の 2 枚目からは番号を付ける）として品の順にカメラの前に足し、板の後ろの空気 `air_after_mm` は板のすぐ後ろの間隔のブロック `<板の id>_air` にする（材料の分からない板は足さず `notes` に出す。足す板の id がカメラの前の板の外で使われていればエラー）。`mount`: そのブロック（群なら群の最後の面）から像面（センサ）までの空気換算の長さ Σ t/n（主波長）が品の `flange_back_mm`（無ければマウントの規格の値）になるよう、マウントのすぐ後ろの間隔を変える。`mount` が無ければセンサの位置を変えないよう、板の並びのすぐ前の空気を足した板（後ろの空気を含む）の分だけ縮める。前に足した板（カメラのすぐ前に続く `<カメラの id>_<種類>` のレンズとその後ろの空気 `<カメラの id>_<種類>_air`）は今の品の板に置き換える（品を替えたら合わせ直せる）。カメラ・マウント・空気は最上位の並びのブロックだけ。長さは状態を当てない基本のシステムで測り、基本のブロックを変える（光束の状態か読み込んだ状態があれば、その値は変えないと `notes` に出す）。状態がマウントのすぐ後ろの間隔の厚みだけを変えるなら、その状態の値もその状態のシステムで合わせる。状態がマウント自身・マウントの群の終わりの空気と入れ子の群・その後ろからカメラまでのブロックのほかの値を変えるならエラー（群の中のほかの要素の値は、群の最後の面から像面までの長さに依らないので見ない）。返すのは `camera`・`part`・`window`（足したレンズの id の並び）・`flange`（`flange_back_mm`・`standard` 規格の値を使ったか・`was_mm` 合わせる前の空気換算の長さ・`air_mm`・`mechanical_mm` 合わせた後のセンサの面までの機械の長さ・`plates_shift_mm` 機械の長さとフランジバックの差）・`notes` と、当てる操作 `ops`（最上位の並びの `replace_blocks`（変わらなければ無し）と、最後に合わせた印を `fitted` に入れる `set_project`）。システムは変えない |
 | `fit_check` | なし | ボタンで合わせた値（`waves_from_source`・`aperture_from_source`・`fit_camera`。当てる `ops` の最後に、合わせた印をプロジェクトの `fitted` に入れる `set_project` が入る）が、今の光源・カメラにまだ合っているか。印ごとに同じ引数で合わせ直した値と今の文書の値を比べ（長さは 1 µm、ほかの数は相対 1e-6 まで同じとみる）、`checks`（`fit`・`beam`・`ok`・`note`）と、合っていない印の注意 `notes` を返す。印が無ければ空。合わせ直せない（マウントを消した・カタログのカメラでなくなった）ときも合っていないとして注意。同じ注意は `analyze` の結果の `warnings` の頭にも入る（システムの版ごとに判定を覚えて、`fit_check` と解析で使い回す）。システムは変えない |
 | `notices` | なし | 読み込んだ文書の注意を 1 つの一覧にする（GUI の注意の一覧の中身）。`notices` の各行は `kind`（`fit`: ボタンで合わせた値が今の光源・カメラに合っていない（`fit_check` と同じ判定で、文は印ごとの `checks` の `note`。QE の無いカメラの注意は `no_qe` がカメラを指して出す）、`catalog`: カタログの品の値の出どころ（グラフから読んだ・ガウス近似のスペクトルなど）と引けない品、`no_qe`: QE の無いセンサ（QE = 1 で計算）、`nominal_spectrum`: 公称の波長だけの光源、`mech`: 機構部品の当たり・はみ出し・重なりなど（`trace` の `fit` と同じ）、`load`: 読んだときの注意）・`error`（エラーなら true、注意なら false）・`text`（英語の文）・`target`（指す物。`{"block": id}`・`{"source": id}`・`{"beam": 名前}`・`{"mech": 部品の名前}`、文書の全体と id の無いブロックなら無い）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 → 読んだとき。システムは変えない |
 | `surface` | `surface`（番号か名前、省くと全部） | 面の値（`fields`、全部なら `surfaces` の並びと、レンズ・群の面の範囲 `units`（name・spans・auto、偏心・チルト `motion`（dx dy tx ty tz）・移動 `shift`・媒質の `dn`・`disp`（面ごとに違えば null））） |
 | `surface_data` | `surface`（番号か名前） | 面のデータを全部の項目で（`data`。core の面の serde の形、屈折率 n は除く）と、その面のソルブ `solves`・ピックアップ `pickups` |
 | `system_data` | （下の節） | （下の節） |
-| `config_table` | | マルチコンフィグの表: 構成の数 `n`・今の構成 `active`・行 `rows`（`param`・構成ごとの `values`・材料の行の材料の名前 `names`（values はその番号）・構成のピックアップ `picks`（`k`・`from`・`scale`・`offset`））。.zmx なら、ファイルのマルチコンフィグの数 `zmx_cfgs` と読んだ構成 `zmx_cfg` |
-| `config_diff` | | .zmx のマルチコンフィグを表にする `edit` の操作 `ops`（各構成を読み、構成で違う曲率・コーニック・厚み・非球面・チルト偏心・dn・disp を行に）と、表にできない違い（ガラス・無視・半径・絞り・視野・波長）の `notes`、行の数 `rows`。システムは変えない |
+| `config_table` | | 状態の表: 状態の数 `n`・今の状態 `active`・行 `rows`（`param`・状態ごとの `values`・材料の行の材料の名前 `names`（values はその番号）・状態のピックアップ `picks`（`k`・`from`・`scale`・`offset`））。.zmx なら、ファイルのコンフィグの数 `zmx_cfgs` と読んだコンフィグ `zmx_cfg` |
+| `config_diff` | | .zmx のコンフィグを表にする `edit` の操作 `ops`（各コンフィグを読み、コンフィグで違う曲率・コーニック・厚み・非球面・チルト偏心・dn・disp を行に）と、表にできない違い（ガラス・無視・半径・絞り・視野・波長）の `notes`、行の数 `rows`。システムは変えない |
 | `analyze` | （下の節） | （下の節） |
 | `analysis_args` | `cmd` | 解析のサブコマンドの引数の一覧（GUI の設定欄）: `args`（`name`・`type`・`default`・`unit`・`doc`、選択肢は `choices`、旗を繰り返すものは `repeat`）。`type` は `num`・`count`（0 以上の整数）・`int`・`flag`・`str`・`choice`・`nums`（数のカンマ区切り、JSON では並び）・`path`・`surface`（面: 番号か名前 `L1:0`。数字だけなら番号の数で渡す）。システムの読み方の引数は除く |
 | `plugins` | | 登録された解析・検出器のプラグインの一覧: `plugins`（`name`・`kind`・`doc`・`needs_system`・`config`・`params`・`inputs`・`outputs`）。`params` は設定の項目の型・デフォルト（`analysis_args` の `args` と同じ形、個数の決まった並びは `len`）。CLI の `plugins --json` と同じ |
@@ -119,9 +119,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |
-| `thermal` | `temps`（足す構成の温度 [°C]）・`pressures`（足す構成の気圧 [atm]、省くと今の気圧） | 熱の構成を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。構成 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、マルチコンフィグの表の行 `rows`（`config_table` と同じ形）、`warnings` |
+| `thermal` | `temps`（足す状態の温度 [°C]）・`pressures`（足す状態の気圧 [atm]、省くと今の気圧） | 温度の状態を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。状態 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、状態の表の行 `rows`（`config_table` と同じ形）、`warnings` |
 | `swap` | （下の節） | （下の節） |
-| `configs` | | 重ねて描ける構成: `cfgs`（.zmx の構成の数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
+| `configs` | | 重ねて描ける状態: `cfgs`（.zmx のコンフィグの数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
 | `echo` | 任意の bin | 同じ bin を返す（通信の時間を測る） |
 | `glasses` | `glass_dirs`（並び、省略可。LENSBENCH_GLASSCAT も使う） | `catalogs`（名前・パス・数）、`glasses`（`name`・`catalog`・`nd`・`vd`・`formula`・`range_um`）。nd・vd はカタログ温度の分散式から |
 | `lenses` | （下の節） | （下の節） |
@@ -153,7 +153,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `load`
 
-- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI が組合せを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）
+- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI がシステムを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）
 - result: システムの概要（面の数・視野・波長など）と `notes`（読んだときの注意: プロジェクトの展開・分散式・マクロ・.zmx の読めなかった行など。CLI では標準エラーに出るもの）、`blocks`（プロジェクトの id のあるブロック・群ごとのシステムの面の範囲 `{id, forward: [[最初, 最後], …], back, turned}`。群が中のブロックより先、`back` はミラーの復路の範囲、`turned` は光束の `turn` で折り返したレンズの `[システムの面, レンズの面の番号]`（折り返しが無ければ出ない）。BS はミラーで戻って BS を通る面も BS の範囲（口の先の面は入らない）。面を足す・消す `edit` の後は空。`system` の結果にも）。`history` は元に戻す段の扱い: `clear`（デフォルト、段を空に）・`push`（前のシステムを 1 段積み、開くを `undo` で戻せる）・`keep`（段はそのまま）。`push`・`keep` は結果に `undo`・`redo`・`undo_list`・`redo_list`
 
 #### `undo`・`redo`
@@ -164,7 +164,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `history`
 
 - params: なし
-- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、GUI（serve --gui）で組合せを変えた・戻したは `{"gui": 段の名前}`、`doc_set`・`doc_edit` は `{"doc": "set"}`・`{"doc": "edit"}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
+- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、GUI（serve --gui）でシステムを変えた・戻したは `{"gui": 段の名前}`、`doc_set`・`doc_edit` は `{"doc": "set"}`・`{"doc": "edit"}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
 
 #### `save_project`
 
@@ -174,7 +174,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `write_back`
 
 - params: `ops`: 操作の並び（`edit` と同じ形）
-- result: 読み込んだプロジェクトに ops を `save_project` と同じく書き戻し、面の上書き・操作が変わったブロックを返す。保存も、読み込んだシステムの変更もしない（GUI の組合せの面の表が要素に当てて組み直す）。ソルブ・ピックアップは同じ面・量のものを 1 つにまとめ、ブロックの元（.zmx など）にあるものを置き換える・外すときは外す操作も置く。`blocks`（`id`・`faces`（`surface_edits`・`surface_ops`）、id のあるブロックだけ）・`notes`
+- result: 読み込んだプロジェクトに ops を `save_project` と同じく書き戻し、面の上書き・操作が変わったブロックを返す。保存も、読み込んだシステムの変更もしない（GUI のシステムの面の表が要素に当てて組み直す）。ソルブ・ピックアップは同じ面・量のものを 1 つにまとめ、ブロックの元（.zmx など）にあるものを置き換える・外すときは外す操作も置く。`blocks`（`id`・`faces`（`surface_edits`・`surface_ops`）、id のあるブロックだけ）・`notes`
 
 #### `system_data`
 
@@ -184,7 +184,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `analyze`
 
 - params: `cmd` と CLI と同じ引数。`figure: true` で結果に図の記述を足す（`save` とは一緒に使えない）
-- result: CLI の `--json` と同じ結果。`figure: true` なら `figure`（GUI・レポート・CLI の `--plot` が描くのと同じ図の記述。形は下の「図の記述」、図の無い解析は null）を足す。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の構成・状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前のコーティングの優先などの注意）・
+- result: CLI の `--json` と同じ結果。`figure: true` なら `figure`（GUI・レポート・CLI の `--plot` が描くのと同じ図の記述。形は下の「図の記述」、図の無い解析は null）を足す。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前のコーティングの優先などの注意）・
   `available`（システムで使えるコーティングの名前 `coat` と由来 `origin`: `system`（システムに書いた表）・登録したコーティングの一覧の名前・コーティングファイルやフォルダのファイルの名前・`store`（フォルダの目録 `lbcb-remote.json` で共有の保管場所から取るコーティング）。
   使われる順に並び、同じ名前は先のものだけ。GUI のレンズデータのコーティングの列の候補）。
   `table_rows` が true なら `tables`（表のコーティング: `coat`・`origin`（`system` はシステムに書いた表で、プロジェクト・カタログのコーティングを表にしたものも含む。ほかはコーティングファイルの名前）・`rows`（`[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]`）・`phase`（行ごとの位相 `[rs, rp, ts, tp]` deg。位相が無ければ空）。GUI の「システムの表のコーティングを写す」）
@@ -207,17 +207,17 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `layout`
 
 - params: `field`・`wave`（1 始まりの並び、省略は全視野・主波長）、`plane`（見る面 `yz`・`xz`・`3d`、デフォルト `yz`）、`unfold`（true で光路に沿って展開、2D だけ）、`fan`（`y`・`x`・`cross`・`grid`・`ring`、デフォルトは見る面の向き、3d は `ring`）、`rays`（デフォルト 7、ring は 12）、`first`・`last`、`color`（光線の色分け `field`・`wave`・`cfg`。与えると結果に `color`）
-- result: 見る面の断面（[z, y] の点、`xz` なら [z, x]）: `plane`、`solids`（レンズ・ミラー、`surfaces`）、`plates`（像面・物体面・理想レンズ、像面の検出器のセンサの外形 `kind: "sensor"`（名前は検出器の id、`pts` は両端の 2 点）。[エクスポート](export.md)）、`rays`（`field`・`wave`・`px`・`py`・`vig`・`err`・`pts`、機構部品に切られる光線は `faint`: 切られる点の `pts` での番号。`mech_clip` が false ならそこから後ろを薄く描く）、`surfaces`（`vertex`・`stop`・`mirror`・`semi`・`t`）、`units`（レンズ・群の名前 `name` と面の範囲 `spans`、動き `motion`・`shift`、読み込みで付けた名前（lens1 …）なら `auto: true`）、`blocks`（`load` と同じブロック・群ごとの面の範囲。GUI は組合せの要素の面をこれで引く）、`configs`（重ねた構成の名前）。GUI のレイアウト図。`cfgs`（.zmx のマルチコンフィグの番号）・`states`（状態の名前）・`beam_paths`（BS の経路）・`beams`（プロジェクトの光束）を並びか `"all"` で与えると、その構成を重ねる（CLI の `layout --cfgs/--states/--beam-paths/--beams` と同じ）。.zmx のマルチコンフィグは読み込んだシステムのマルチコンフィグの表から作るので `set`・`edit` の変更が入る（表を読めなかった .zmx と、プロジェクトの別の状態・経路は、読んだときのファイルから作って変更を当て直す。構成で値の違うパラメータの `set` は当てずに `notes` へ）。読み込んだ後にファイルを書き換えても `reload` までは読んだときのもの。`offset` [dx, dy, dz] で構成 k を k 倍ずらす。光線の `cfg` は構成の番号（0 始まり）。`unfold` はミラー・BS の反射ごとに後ろをミラーの頂点の接平面で鏡映し、折れる前の光軸の延長に並べ直す（`surfaces` の `vertex` も展開した位置、結果に `unfold: true`。座標ブレークの点は光線から除く）。`plane: "3d"` は断面の代わりに `meshes`（立体・面の網: `kind` は `glass`・`mirror`・`image`・`object`・`paraxial`・`sensor`、`surfaces` [前, 後]、`pos` は [x, y, z] を平らに並べた mm、`tris` は 3 つずつの番号）と `rays`（`pts` は [x, y, z]）、`surfaces`（`vertex` [x, y, z]・`stop`）・`units`（断面と同じ）・`configs`。`mech_detail: true` で、3D の機構部品を取った品の STEP の詳しい形で描く（キャッシュに STEP の無い部品は簡易外形）
+- result: 見る面の断面（[z, y] の点、`xz` なら [z, x]）: `plane`、`solids`（レンズ・ミラー、`surfaces`）、`plates`（像面・物体面・理想レンズ、像面の検出器のセンサの外形 `kind: "sensor"`（名前は検出器の id、`pts` は両端の 2 点）。[エクスポート](export.md)）、`rays`（`field`・`wave`・`px`・`py`・`vig`・`err`・`pts`、機構部品に切られる光線は `faint`: 切られる点の `pts` での番号。`mech_clip` が false ならそこから後ろを薄く描く）、`surfaces`（`vertex`・`stop`・`mirror`・`semi`・`t`）、`units`（レンズ・群の名前 `name` と面の範囲 `spans`、動き `motion`・`shift`、読み込みで付けた名前（lens1 …）なら `auto: true`）、`blocks`（`load` と同じブロック・群ごとの面の範囲。GUI は要素の面をこれで引く）、`configs`（重ねた状態の名前）。GUI のレイアウト図。`cfgs`（.zmx のコンフィグの番号）・`states`（状態の名前）・`beam_paths`（BS の経路）・`beams`（プロジェクトの光束）を並びか `"all"` で与えると、その状態を重ねる（CLI の `layout --cfgs/--states/--beam-paths/--beams` と同じ）。.zmx のコンフィグは読み込んだシステムの状態の表から作るので `set`・`edit` の変更が入る（表を読めなかった .zmx と、プロジェクトの別の状態・経路は、読んだときのファイルから作って変更を当て直す。状態で値の違うパラメータの `set` は当てずに `notes` へ）。読み込んだ後にファイルを書き換えても `reload` までは読んだときのもの。`offset` [dx, dy, dz] で状態 k を k 倍ずらす。光線の `cfg` は状態の番号（0 始まり）。`unfold` はミラー・BS の反射ごとに後ろをミラーの頂点の接平面で鏡映し、折れる前の光軸の延長に並べ直す（`surfaces` の `vertex` も展開した位置、結果に `unfold: true`。座標ブレークの点は光線から除く）。`plane: "3d"` は断面の代わりに `meshes`（立体・面の網: `kind` は `glass`・`mirror`・`image`・`object`・`paraxial`・`sensor`、`surfaces` [前, 後]、`pos` は [x, y, z] を平らに並べた mm、`tris` は 3 つずつの番号）と `rays`（`pts` は [x, y, z]）、`surfaces`（`vertex` [x, y, z]・`stop`）・`units`（断面と同じ）・`configs`。`mech_detail: true` で、3D の機構部品を取った品の STEP の詳しい形で描く（キャッシュに STEP の無い部品は簡易外形）
 
 #### `layout_export`
 
-- params: `file`（エクスポートするファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（構成の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（デフォルトは重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、デフォルト 1600）・`segments`（周方向・面の線の分割数、デフォルト 64）・`rings`（3D の半径方向の分割数、デフォルト 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）・`notes`（2D の注記: `"labels,dims"`・`"all"`・`"none"`）・`note_size`（文字の高さ px、4〜200）・`note_digits`（寸法の小数の桁、0〜6）。CLI の `layout -o` と同じエクスポート
-- result: `written`（パス）・`format`・`solids`（立体の数）・`rays`（光線の数）・`notes`（構成を当てられなかった説明、STEP に写した品の長さを mm に直せなかった実体など）。GUI のレイアウトのエクスポート
+- params: `file`（エクスポートするファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（状態の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（デフォルトは重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、デフォルト 1600）・`segments`（周方向・面の線の分割数、デフォルト 64）・`rings`（3D の半径方向の分割数、デフォルト 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）・`notes`（2D の注記: `"labels,dims"`・`"all"`・`"none"`）・`note_size`（文字の高さ px、4〜200）・`note_digits`（寸法の小数の桁、0〜6）。CLI の `layout -o` と同じエクスポート
+- result: `written`（パス）・`format`・`solids`（立体の数）・`rays`（光線の数）・`notes`（状態を当てられなかった説明、STEP に写した品の長さを mm に直せなかった実体など）。GUI のレイアウトのエクスポート
 
 #### `optimize`
 
-- params: 設定は CLI の `optimize`・Python の `System.optimize` と同じ型（`lensbench_design::dls_spec::OptimizeParams`、知らないキーはエラー）。`vars`（`"7.t"`・`"7.t=0.5:3"` か `{"name", "lo", "hi", "configs"}` の並び）、`merit`（`spot`・`wavefront`・`none`）・`rings`・`reference`、`terms`（CLI の `--term` と同じ JSON の項の並び）、`configs`（.zmx の構成番号か状態の名前の並び。省けば読み込んだシステムだけ）、`iters`・`jac`（`auto`・`fd`・`forward`）・`qr`・`gtol`・`active_set`（[最適化](optimize.md) の反復の設定）、`stopped_as_vignetted`（止まった光線をケラレた光線と同じく除く）、`starts`・`seed`・`keep`・`spread`（[大域の探索](optimize.md#大域の探索)、`starts` が 2 以上で回す）、`hammer`（[Hammer](optimize.md#hammer): `rounds`・`seconds`・`batch`・`temperature`・`patience`。`{}` でデフォルト、`rounds`・`seconds` とも 0 なら `optimize_cancel`・`stop` で止めるまで回す。CLI・Python では断る）、`glass`（[ガラスの置き換え](optimize.md#ガラスの置き換え): `surfaces`・`catalogs`・`candidates`・`passes`）、`apply`
-- result: 減衰最小二乗。`names`・`x0`・`x`・`merit0`・`merit`・`history`・`iterations`・`stop`、`terms`（項ごとの `value0`・`value` と値の意味 `value_kind`（目標のある項は量そのもの `quantity`、ない項は √Σr² の `rms`）、メリットファンクションへの寄与 [%] `contrib0`・`contrib`（ウェイト × Σ残差² の全体に対する割合）、瞳の光線を並べる項は最適化の後の光線の数 `rays`（`total`・`vignetted`・`stopped`）、デフォルトのメリットファンクションの項は `default: true`）、`applicable`（読み込んだシステムの構成に効く変数）。`apply: true` なら効く変数を読み込んだシステムに `set` する（`applied`。ガラスの置き換えで変わった材料も当てる。選んだガラスがシステムのガラスの表に無ければ何も当てず `notes` に書く）。大域の探索を回したときは `global_search`（`ran`・`failed`・`best_start`・`solutions`）、ガラスの置き換えを回したときは `glass`（`changes`・`materials`・`tried`・`merit_before`）が付く。他の構成は、.zmx なら読み込んだシステムのマルチコンフィグの表から（変更が入ったまま）、表の無い .zmx とプロジェクトの状態は読んだときのファイルから作って読み込んだ後の変更を当てる（当てられない `set` は `notes`）。GUI の最適化パネル
+- params: 設定は CLI の `optimize`・Python の `System.optimize` と同じ型（`lensbench_design::dls_spec::OptimizeParams`、知らないキーはエラー）。`vars`（`"7.t"`・`"7.t=0.5:3"` か `{"name", "lo", "hi", "configs"}` の並び）、`merit`（`spot`・`wavefront`・`none`）・`rings`・`reference`、`terms`（CLI の `--term` と同じ JSON の項の並び）、`configs`（.zmx のコンフィグ番号か状態の名前の並び。省けば読み込んだシステムだけ）、`iters`・`jac`（`auto`・`fd`・`forward`）・`qr`・`gtol`・`active_set`（[最適化](optimize.md) の反復の設定）、`stopped_as_vignetted`（止まった光線をケラレた光線と同じく除く）、`starts`・`seed`・`keep`・`spread`（[大域の探索](optimize.md#大域の探索)、`starts` が 2 以上で回す）、`hammer`（[Hammer](optimize.md#hammer): `rounds`・`seconds`・`batch`・`temperature`・`patience`。`{}` でデフォルト、`rounds`・`seconds` とも 0 なら `optimize_cancel`・`stop` で止めるまで回す。CLI・Python では断る）、`glass`（[ガラスの置き換え](optimize.md#ガラスの置き換え): `surfaces`・`catalogs`・`candidates`・`passes`）、`apply`
+- result: 減衰最小二乗。`names`・`x0`・`x`・`merit0`・`merit`・`history`・`iterations`・`stop`、`terms`（項ごとの `value0`・`value` と値の意味 `value_kind`（目標のある項は量そのもの `quantity`、ない項は √Σr² の `rms`）、メリットファンクションへの寄与 [%] `contrib0`・`contrib`（ウェイト × Σ残差² の全体に対する割合）、瞳の光線を並べる項は最適化の後の光線の数 `rays`（`total`・`vignetted`・`stopped`）、デフォルトのメリットファンクションの項は `default: true`）、`applicable`（読み込んだシステムの状態に効く変数）。`apply: true` なら効く変数を読み込んだシステムに `set` する（`applied`。ガラスの置き換えで変わった材料も当てる。選んだガラスがシステムのガラスの表に無ければ何も当てず `notes` に書く）。大域の探索を回したときは `global_search`（`ran`・`failed`・`best_start`・`solutions`）、ガラスの置き換えを回したときは `glass`（`changes`・`materials`・`tried`・`merit_before`）が付く。他の状態は、.zmx なら読み込んだシステムの状態の表から（変更が入ったまま）、表の無い .zmx とプロジェクトの状態は読んだときのファイルから作って読み込んだ後の変更を当てる（当てられない `set` は `notes`）。GUI の最適化パネル
 
 #### `tolerance`
 
@@ -226,13 +226,13 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `zoom`
 
-- params: 設定は CLI の `zoom`・Python の `zoom` と同じ型（`ZoomParams`、知らないキーはエラー）。`configs`（状態の名前か .zmx の構成番号の並び、省けばすべて）・`vars`（`"G2.shift"`・`"G2.shift=-5:20"` か `{name, lo, hi}`）・`efl` か `pmag`（状態ごとの目標の並び、`null` は目標なし。CLI の書き方 `"95,-,130"` も可）・`steps`・`merit`・`reference`・`rings`・`iters`・`tol`・`method`（`penalty`・`lagrange`）・`qr`・`gtol`・`active_set`・`stopped_as_vignetted`
-- result: ズーム軌跡（CLI の `zoom --json` と同じ: `quantity`・`vars`・`path`・`warnings`）と `notes`。読み込んだ後の値の変更は各状態のシステムにも当てる
+- params: 設定は CLI の `zoom`・Python の `zoom` と同じ型（`ZoomParams`、知らないキーはエラー）。`configs`（状態の名前か .zmx のコンフィグ番号の並び、省けばすべて）・`vars`（`"G2.shift"`・`"G2.shift=-5:20"` か `{name, lo, hi}`）・`efl` か `pmag`（状態ごとの目標の並び、`null` は目標なし。CLI の書き方 `"95,-,130"` も可）・`steps`・`merit`・`reference`・`rings`・`iters`・`tol`・`method`（`penalty`・`lagrange`）・`qr`・`gtol`・`active_set`・`stopped_as_vignetted`
+- result: ズームカーブ（CLI の `zoom --json` と同じ: `quantity`・`vars`・`path`・`warnings`）と `notes`。読み込んだ後の値の変更は各状態のシステムにも当てる
 
 #### `swap`
 
 - params: `lensbench swap --spec` と同じ設定（`slots`・`vars`・`merit`・`reference`・`rings`・`iters`・`efl`・`state`・`max_count`）、`project`（プロジェクトの JSON。省けば読み込んだファイル。`--allow-remote`・`--root` では使えない）、`top`（50、0 はすべて）・`threads`・`count_only`
-- result: カタログレンズの差し替え探索。`count`・`done`・`failed`・`cancelled`・`seconds`・`slots`（所ごとの候補）・`results`（メリットファンクションの小さい順、CLI と同じ行）。`count_only` なら `count`・`slots` だけ。読み込んだシステムのガラス・レンズカタログのフォルダを使う。GUI の差し替え探索パネル
+- result: カタログレンズの差し替え。`count`・`done`・`failed`・`cancelled`・`seconds`・`slots`（所ごとの候補）・`results`（メリットファンクションの小さい順、CLI と同じ行）。`count_only` なら `count`・`slots` だけ。読み込んだシステムのガラス・レンズカタログのフォルダを使う。GUI のレンズの差し替えパネル
 
 #### `lenses`
 
@@ -256,15 +256,15 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `set_param` | param・value |
 | `set_config_count` | n |
 | `set_config_row` | param・values |
-| `set_config_materials` | param（`N.material`）・names（構成ごとの材料の名前） |
-| `set_config_coatings` | param（`N.coating`）・names（構成ごとのコーティングの名前、空はコーティングなし） |
-| `add_config_row` | param（どの構成も今の値。材料・コーティングの行は今の名前）、 `remove_config_row` param |
-| `insert_config` | at（新しい構成の番号 1〜n+1）・from（値を写す構成、省略は今の構成、pickup なら 1）・pickup（true で新しい構成を from のピックアップに。OpticStudio の Insert Configuration with Pickups） |
-| `remove_config` | k（構成が 1 つになると表を消す） |
-| `set_config_pickup` | param・k・from・row（省略可）・scale（デフォルト 1）・offset（デフォルト 0）（構成 k の値 = 構成 from の値 × scale + offset。row を書くと表の別の行 row（同じ量の種類の行、例 `T2` → `T3`）の構成 from（k と同じでもよい）の値から写す。OpticStudio が拾うのは上の行・前か同じ構成からだけなので、ほかは .zmx に値だけ書く。ピックアップの構成の値を直接変えると外れる） |
+| `set_config_materials` | param（`N.material`）・names（状態ごとの材料の名前） |
+| `set_config_coatings` | param（`N.coating`）・names（状態ごとのコーティングの名前、空はコーティングなし） |
+| `add_config_row` | param（どの状態も今の値。材料・コーティングの行は今の名前）、 `remove_config_row` param |
+| `insert_config` | at（新しい状態の番号 1〜n+1）・from（値を写す状態、省略は今の状態、pickup なら 1）・pickup（true で新しい状態を from のピックアップに。OpticStudio の Insert Configuration with Pickups） |
+| `remove_config` | k（状態が 1 つになると表を消す） |
+| `set_config_pickup` | param・k・from・row（省略可）・scale（デフォルト 1）・offset（デフォルト 0）（状態 k の値 = 状態 from の値 × scale + offset。row を書くと表の別の行 row（同じ量の種類の行、例 `T2` → `T3`）の状態 from（k と同じでもよい）の値から写す。OpticStudio が拾うのは上の行・前か同じ状態からだけなので、ほかは .zmx に値だけ書く。ピックアップの状態の値を直接変えると外れる） |
 | `remove_config_pickup` | param・k |
-| `make_thermal` | temps（足す構成の温度 [°C]）・pressures（足す構成の気圧 [atm]、省くと今の気圧）。今の構成を構成 1 にして熱の構成を作る（[エクスポート](export.md) の make-thermal） |
-| `set_config` | k（表の操作でない操作・`set` で表の行の値を変えると、今の構成の列も変わる） |
+| `make_thermal` | temps（足す状態の温度 [°C]）・pressures（足す状態の気圧 [atm]、省くと今の気圧）。今の状態を状態 1 にして温度の状態を作る（[エクスポート](export.md) の make-thermal） |
+| `set_config` | k（表の操作でない操作・`set` で表の行の値を変えると、今の状態の列も変わる） |
 | `set_system_data` | data（`system_data` の data と同じ形で、書いた項目だけ変える。波長・視野の数も変えられる） |
 | `set_surface_data` | surface・data（`surface_data` の data と同じ形で、書いた項目だけ変える。開口 ap・前後のチルト偏心 before・after・面タイプの形のデータ zern grid bin2 cylf grin もここで。stop・mirror・n は変えない）。開口は `{"type": "circular", "max": 3}` か null、inf は `{"$f": "inf"}` |
 
@@ -278,10 +278,10 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 {"method": "analyze", "params": {"cmd": "interference", "beam1": "1", "beam2": "2", "mode": "detector"}}
 ```
 
-- 2 つの光束は `load` の `cfg`・`state` によらず、`beam1`・`beam2`（構成の番号か、状態・光束の名前）で選ぶ。`beams`（光束の名前をカンマで区切るか `all`、`mode` は `detector`）なら 3 本以上の光束を重ねる（偏光なしでは光束ごとの瞳の平均の透過率を強さにかける。`beam_weight`）。
-  光束ごとにシステムのファイルをその構成・状態で読み、読み込んだ後の変更（`set`・`edit`）を順に当てる
-- `set` のパラメータで、その光束のファイルの値が読み込んだシステムの変える前の値と違うもの（マルチコンフィグの表で構成ごとに値が違うもの）は当てず、
-  結果の `notes` に書く。例: 構成 1 を読み込み、試料の腕だけの厚みを `set` すると、参照（構成 2）の厚みは変えない
+- 2 つの光束は `load` の `cfg`・`state` によらず、`beam1`・`beam2`（状態の番号か、状態・光束の名前）で選ぶ。`beams`（光束の名前をカンマで区切るか `all`、`mode` は `detector`）なら 3 本以上の光束を重ねる（偏光なしでは光束ごとの瞳の平均の透過率を強さにかける。`beam_weight`）。
+  光束ごとにシステムのファイルをその状態で読み、読み込んだ後の変更（`set`・`edit`）を順に当てる
+- `set` のパラメータで、その光束のファイルの値が読み込んだシステムの変える前の値と違うもの（状態の表で状態ごとに値が違うもの）は当てず、
+  結果の `notes` に書く。例: 状態 1 を読み込み、試料の腕だけの厚みを `set` すると、参照（状態 2）の厚みは変えない
 - プロジェクトの別の状態・BS の経路のシステムでは、変更の面を番号でなく、どのブロックの何番目の面かで探す（状態で前のレンズを外して
   面の番号がずれても、変えたレンズの面に当たる）。その状態に無い面（外したレンズの面、状態で面の数が変わったブロックの面など）への変更は当てず、結果の `notes` に書く。
   面を入れる・消す `edit` も同じ面の前・その面に当てる（当てられなければ、後の面の変更は当てない）
@@ -327,7 +327,7 @@ webbrowser.open(url)
 
 - ウィンドウは Web 版の「別のウィンドウ」と同じ作りで、計算はウィンドウ（ブラウザ）が自分でする。serve は WebSocket（`/ws`）でシステムの写しを送るだけで、
   `set`・`edit`・`undo` などでシステムを変えるたびに送り直す（ウィンドウは追って解析し直す）。ウィンドウでの設定（解析の種類・視野など）はウィンドウの中だけ
-- 写すのは平たいシステムファイルと、そのガラスのカタログのファイル。プロジェクトの状態・構成の切り替え・コーティングのファイルはウィンドウでは使えない
+- 写すのは平たいシステムファイルと、そのガラスのカタログのファイル。プロジェクトの状態の切り替え・コーティングのファイルはウィンドウでは使えない
 - 今出せるのは解析のパネル（`analyze` の名前）だけ
 - 安全のため:
   - デフォルトは 127.0.0.1 だけで待ち受ける（`--host` と同じ。ほかは `--allow-remote` のときだけ）。Host の見出しが localhost の名前でなければ断る（DNS の付け替えで、よそのページから読ませない）
@@ -338,7 +338,7 @@ webbrowser.open(url)
 ### GUI のウィンドウに出す（--gui）
 
 `--gui` で、serve と同じプロセスに GUI のウィンドウも出す（実行ファイルの隣の `lensbench-gui` を起こし、その中で待ち受ける）。
-ウィンドウと serve は同じ場を見る: 外からの `set`・`edit`・`doc_edit` はウィンドウの組合せに出て（GUI が場の文書を組合せにして組み直す。組合せに書き戻せない変更はウィンドウの組合せに出さない）、ウィンドウでの変更は serve の要求にも見える。
+ウィンドウと serve は同じ場を見る: 外からの `set`・`edit`・`doc_edit` はウィンドウのシステムに出て（GUI が場の文書をシステムにして組み直す。システムに書き戻せない変更はウィンドウのシステムに出さない）、ウィンドウでの変更は serve の要求にも見える。
 
 ```sh
 lensbench serve system.zmx --gui --port 0     # 窓が系を開いてから、最初の行（準備ができた知らせ）を出す
@@ -349,11 +349,11 @@ lb = Client.spawn("system.zmx", args=["--gui"])
 lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネルを出す
 ```
 
-- システムのファイルを与えると、serve が読んだ後にウィンドウも同じファイルを組合せとして開き、それを serve の文書にする（`doc_get` で読める）。
+- システムのファイルを与えると、serve が読んだ後にウィンドウも同じファイルをシステムとして開き、それを serve の文書にする（`doc_get` で読める）。
   準備ができた知らせはウィンドウが読み終えてから（30 秒で打ち切る）
 - `gui_open` の `panel` は解析でないパネルの名前（`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
   `optimize`・`swap`・`tolerance`・`zoom`・`thermal`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
-  `settings` は右の設定（選んだ物の欄。何も選んでいなければシステムの要約かシステムの設定）。
+  `settings` はプロパティ（選んだ物の欄。何も選んでいなければシステムの要約かシステムの設定）。
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
 - `params`（解析の `panel` のときだけ）は、そのパネルの設定を置き換えて計算し直す: 欄のある引数は欄に、`field`・`wave` は視野・波長の選びに、
   欄の無い引数と入れ子の値は「詳細（追加の引数の JSON）」に入る（与えなかった引数はデフォルトに戻る）。解析でないパネルに与えるとエラー（-32602）
@@ -362,7 +362,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
   ウィンドウで新しく作ったタブは serve の文書の表に入らない
 - ウィンドウを閉じると serve も終わる。serve がエラーで終わるとウィンドウも閉じる。`lensbench serve --gui` を止めるとウィンドウも閉じる
 - `--allow-remote`・`--root` とは使えない（ウィンドウはユーザーのファイルを読み書きするので、要求のファイルを制限できない）
-- ウィンドウで組合せを変えて組み直すと、serve の段にも `{"gui": 段の名前}` で積む。serve の `undo` で戻すとウィンドウが追う（ウィンドウの段には「serve から」で積む）。
+- ウィンドウでシステムを変えて組み直すと、serve の段にも `{"gui": 段の名前}` で積む。serve の `undo` で戻すとウィンドウが追う（ウィンドウの段には「serve から」で積む）。
   元に戻す段は serve の 1 本だけ: ウィンドウの元に戻す・やり直す（Ctrl+Z・Ctrl+Y、履歴のパネル）は serve の `undo`・`redo` を送り、ウィンドウの履歴の一覧は serve の `undo_list`・`redo_list`。
   serve の外から戻してもウィンドウから戻しても同じ段が動く。ウィンドウで別のファイルを開くと serve の段は空から（開く・新規の段はウィンドウが持ち、戻すと前の文書を開き直す）
 
@@ -381,7 +381,7 @@ GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI �
 
 - どの method も params の `doc`（`doc_open` の id）でその文書に行く。`doc` を省くか `"default"` ならデフォルトの文書（起動の引数で読んだシステム。
   `doc` の無い今までの要求・結果は変わらない）。閉じた・無い id はエラー（-32602）
-- 文書ごとの物: システム・元に戻す段・版 `rev`・組合せと作業のファイル・長い要求の順番待ち・`progress`・`cancel`・`stop`（`doc` の文書の要求だけに効く）。
+- 文書ごとの物: システム・元に戻す段・版 `rev`・システムと作業のファイル・長い要求の順番待ち・`progress`・`cancel`・`stop`（`doc` の文書の要求だけに効く）。
   別の文書の要求は互いに待たない（片方の `optimize` の間も、もう片方の `set`・`analyze` が返る）
 - 全体で分け合う物: スレッド（`--threads` の数のプールを全部の文書で使う。文書を開いてもスレッドは増えない）と、メモリの上限（`--max-memory`）。
   長い要求（`optimize`・`tolerance`・`swap`・`zoom`）が別の文書で同時に回るときは、上限をそのとき回っている長い要求の数で割る
@@ -417,7 +417,7 @@ GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI �
 
 ### 同じプロセスから呼ぶ（GUI）
 
-`Session::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（構成の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。型の口 `Session::preview` は答えを `Answer` で返し、3D の図（`plane: "3d"`）は網と光線を型のまま持つ `Answer::Layout3d`（GUI は JSON を通さずに描く。JSON は `Answer::into_json`）。
+`Session::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（状態の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。型の口 `Session::preview` は答えを `Answer` で返し、3D の図（`plane: "3d"`）は網と光線を型のまま持つ `Answer::Layout3d`（GUI は JSON を通さずに描く。JSON は `Answer::into_json`）。
 
 `lensbench_engine::Session::call(method, &params, threads)` は TCP の要求と同じ method・params・result を同じプロセスの中で処理する
 （システムは場に 1 つ、システムを変える要求は場ごとに 1 つずつ順に。場は `Session::new()` でいくつでも作れる）。bin の配列は使えない
@@ -430,7 +430,7 @@ GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI �
 ガラス・マクロのデフォルトのフォルダ（`LENSBENCH_GLASSCAT`・`LENSBENCH_MACROS` の代わり）と拡張の表をその値にする（`None` はプロセスのデフォルト）。
 同じプロセスに置いた場どうしは互いに響かない。プロセスで共通の場 `lensbench_engine::global()` は入口（GUI の起動・`serve`・Web 版の
 計算の Worker）だけが使い、そこから場を下へ渡す（GUI は起動時に共通の場を取り、計算の順番待ちに渡す。`serve --gui` の serve と同じ場）。
-`cancel`（処理している要求の中断）でも、走っている最適化・公差・差し替え探索はそこまでの結果を返す。
+`cancel`（処理している要求の中断）でも、走っている最適化・公差・レンズの差し替えはそこまでの結果を返す。
 Rust から計算を直に呼ぶときの進み具合・中断の口は `lensbench_core::par` の `with_progress`（`Event` を受ける関数）と `with_cancel`（中断の印）。
 
 ### Python のクライアント

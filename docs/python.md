@@ -25,7 +25,7 @@
 
 ### 変更履歴
 
-- **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムの設定の
+- **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムのプロパティの
   「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）。
   `pixel_mtf` 引数（画素の MTF。`geo_mtf`・`huygens_mtf`・`mtf_focus`・`mtf_field`・`mtf_map` など）も、この版から 4.4 に数える（0.25.0 の配布物は同じ引数を持つが 4.3 のまま）。
   変えたもの: `lensbench.camera_sensor` はカラーの品で `channel` を省くと、色のグリッドのまま（`filter` の `bayer`、色ごとの `qe`）のセンサを返す（前はエラー）
@@ -57,7 +57,7 @@
 - **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
 - **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルのシステムで登録簿の解析を走らせる。
-  CLI の同じ名前のサブコマンドと同じで、プロジェクトのほかの光束・経路・構成も読む。例: 非順次の追跡 `nsc`）を追加
+  CLI の同じ名前のサブコマンドと同じで、プロジェクトのほかの光束・経路・状態も読む。例: 非順次の追跡 `nsc`）を追加
 - **2.11**: 機構部品で光線をケラレさせるかの設定 `System.mech_clip`（デフォルト True。プロジェクト・システムファイルの `mech_clip`）を追加。
   True なら光線の追跡（すべての解析）で機構部品の穴の外に出た光線をケラレさせる。機構部品の無いシステムでは何も変わらない
 - **2.10**: プロジェクトの光束（`beams`）: `System.beams(path)`（光束の一覧の dict の list）・`System.load_beams(path, beams=None, all=False, ...)`
@@ -74,12 +74,12 @@
 - **2.6**: コーティングの一覧を登録する `register_coating_catalog(name, files=[], dat=None)`・`unregister_coating_catalog(name)`・
   `coating_catalogs()` を追加。登録したコーティングは面のコーティングの名前で、.zmx のコーティングファイル・コーティングのフォルダより先に引く（拡張の
   `Extensions::coating_catalog` と同じ表。[ライブラリ（Rust）](rust.md) の `lensbench_core::usercoating`）。システムはコーティングを一度だけ読むので、使うシステムを読む前に登録する。
-- **2.5**: 熱の構成を作る `System.make_thermal(temps, pressures=None)`（OpticStudio の Make Thermal。新しいシステムと注意の list を返す）を追加。
+- **2.5**: 温度の状態を作る `System.make_thermal(temps, pressures=None)`（OpticStudio の Make Thermal。新しいシステムと注意の list を返す）を追加。
 - **2.4**: `System.optimize` に大域の探索（`starts`・`seed`・`keep`・`spread`）とガラスの置き換え（`glass`）の引数を足した。
   返り値の dict に、回したときだけ `global_search`・`glass` のキーが付く（[最適化](optimize.md)）。`glass` の dict は候補の絞り込み
   （`max_cost`・`max_cr` …・`status`・`exclude`・`exclude_incomplete`）と近さの刻み（`nd_step`・`vd_step`・`dpgf_step`）も受ける
-- **2.3**: マルチコンフィグの表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
-  コーティングの名前の空はコーティングなし）と、構成ごとの名前を読む `System.config_names(spec)` を追加。`configs()` の材料・コーティングの行の値は名前の番号。
+- **2.3**: 状態の表の材料・コーティングの行を名前で書く `System.set_config_names(spec, names)`（spec は `N.material` か `N.coating`、
+  コーティングの名前の空はコーティングなし）と、状態ごとの名前を読む `System.config_names(spec)` を追加。`configs()` の材料・コーティングの行の値は名前の番号。
 - **2.2**: `huygens_psf`・`huygens_mtf` のデフォルトの計算を速い近似（像のグリッドの区画ごとに位相と振幅を 2 次式で）にした。強度は前と
   1e-7 程度で合う。前と同じ厳密な和は、足した引数 `exact=True` で。
 - **2.1**: MTF の `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf` にタンジェンシャル・サジタルの向き `axes`（`"field"` がデフォルトでタンジェンシャルが視野の向き、
@@ -157,13 +157,13 @@ CLI では単数形の旗を繰り返します。
 
 ## エラー
 
-- 計算のエラーは `lensbench.Error`（`ValueError` の子）です。種類ごとに `InvalidError`（値・構成が不正）・`UnsupportedError`（対応していない機能）・
+- 計算のエラーは `lensbench.Error`（`ValueError` の子）です。種類ごとに `InvalidError`（値・状態が不正）・`UnsupportedError`（対応していない機能）・
   `ReadError`（ファイルの読込）・`CancelledError`（中断した）に分かれます（どれも `lensbench.Error` の子）。範囲外の番号は `IndexError`、型のエラーは `TypeError` です。
   `System.load` はファイルが無い・読めないとき `ReadError`、引数の組み合わせや中身のエラーは `InvalidError` です。
   例外の `code` は機械で見分ける符号です（例 `e.code == "glass.not_found"`。文は表示の言語で変わるので、判定には `code` を使う）。
   今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`project.bad_id`（ブロックの id に `/`・`:`・前後の空白がある、id が重なる）・`catalog.lens_not_found`（カタログに無い品）・
-`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
+`argument.invalid`（状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部ケラレ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、デフォルトは実メモリの半分）。符号の無いエラーの `code` は種類と同じ。システムの保存や編集などの一部のエラーは、まだ種類のない `lensbench.Error` になります（順に種類を付けていきます）。
 - 文は「種類: 内容」の形です（`不正:`・`未対応:`・`読込:`）。**面に関わるエラーには面の名札が付きます**:
   `面 番号(種類, 材料, コーティング 名前, 「コメント」)`（空の項は省く）。例:
 
@@ -217,7 +217,7 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 （wheel に入っている、標準ライブラリだけで読み込めるモジュール）。
 
 ファイルのシステムで回す `System.run_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=False, raw=False, **settings)` は、
-プロジェクトのほかの光束・経路・構成も読めます（nsc・interference など）。
+プロジェクトのほかの光束・経路・状態も読めます（nsc・interference など）。
 
 `System.optimize`・`lensbench.zoom` などの関数の引数のデフォルト値も同じ定義の値です（`lb.defaults("optimize")`・`lb.defaults("zoom")`。試験で突き合わせています）。
 

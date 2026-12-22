@@ -50,8 +50,8 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 
 - Seidel の横収差 TAXC・TLAC: OpticStudio の出力は +C/(n′u′) で、自身のマニュアルの表と逆の符号。lensbench はマニュアルどおり
   （[収差図](analysis.md#収差図)）。
-- ミラー 2 枚のシステムの基点: OpticStudio の物体空間の前側焦点・主点は、そこへ向かう光線が平行に出ない点（符号が逆）。像空間は一致
-  （[基点](analysis.md#zernike-係数と視野円環の-zernike基点)）。
+- ミラー 2 枚のシステムのカーディナルポイント: OpticStudio の物体空間の前側焦点・主点は、そこへ向かう光線が平行に出ない点（符号が逆）。像空間は一致
+  （[カーディナルポイント](analysis.md#zernike-係数と視野円環の-zernikeカーディナルポイント)）。
 - 円環 Zernike の P-V・RMS: OpticStudio は遮蔽の内側も含めた円の上で出す。lensbench はフィッティングに使った円環の上。係数は 8 桁で合う。
 - Zernike の頂点の基準と部分開口を一緒に使うとき: OpticStudio はチルトを部分開口の座標に全体の瞳と同じ大きさで足す。lensbench は
   光路差そのもの（部分開口の比を掛けた係数）。

@@ -7,7 +7,7 @@
   RMS 波面（`wavefront`）。値は √(Σ ウェイト × RMS² / Σ ウェイト)（`rms` と同じ光線・ウェイト・基準 `--reference`）。`--out` で最適化したシステムを .zmx に。
 - 設定は `--spec` の JSON（serve の `optimize` と同じ形: `vars`・`merit`・`terms`・`configs`・`iters` など）か、省けばプロジェクトの
   `design.optimize`（GUI の最適化のパネルが保存する設定）を土台にし、コマンド行で与えた引数だけで上書きする（`--var` を省ける）。
-  `--var` は変数の並びを置き換え、`--term`・`--terms` は項を足す。設定の `configs`（構成の番号か状態の名前）は `--cfgs`・`--states`・
+  `--var` は変数の並びを置き換え、`--term`・`--terms` は項を足す。設定の `configs`（状態の番号か状態の名前）は `--cfgs`・`--states`・
   `--beam-paths`・`--beams` を与えなければ使う。`--qr`・`--hammer` などの旗は付ければ入るだけで、土台の値を切ることはできない。
 
 ## 反復と微分
@@ -15,7 +15,7 @@
 - ヤコビアンは、スポット・波面では解析的な微分（着地点の微分と光路長の微分）。面ごとの随伴を像面から物体へ 1 回逆に運んで
   全部の変数の列を一緒に求めるので、手間は変数の数にほぼよらない（スポットでは位置の成分だけを運ぶ）。変数で
   光線の始め方が変わる列（絞りより前の面・エイミングなど。変数ごとに確かめる）は、始め方の動きだけを ±h のシステムの中心差分で求めて
-  連鎖律で足す（システムは追い直さない）。物点を動かす変数・レンズや群の変数・MTF の項は中心差分。マルチコンフィグの光線の項（スポット・波面・光線・OPD）で、変数がその構成では無視して
+  連鎖律で足す（システムは追い直さない）。物点を動かす変数・レンズや群の変数・MTF の項は中心差分。状態の光線の項（スポット・波面・光線・OPD）で、変数がその状態では無視して
   いる面だけを動かすなら列は 0（追わない）。項ごとに解析的に求められる列が 2 個（200 面以上のシステムでは 3 個）より少なければ中心差分にする（そのほうが速い。
   Rust では `Problem::analytic_min`、0 で常に解析的）。`--jac fd` ですべて中心差分、`--jac forward` ですべて前進差分（差分の追跡が
   半分で済むが、誤差は刻みの 1 次）。
@@ -36,7 +36,7 @@
 ## ブロックの住所の変数（プロジェクト）
 
 プロジェクトのシステムでは、変数をブロックの id で書ける。システムの面の番号（`7.t`）はブロックを足すとずれるが、id の住所はずれない。
-GUI は組合せの変数をこの形で書く（面の番号で打った名前も、足すときにこの形に直す）。
+GUI はシステムの変数をこの形で書く（面の番号で打った名前も、足すときにこの形に直す）。
 
 | 値 | 名前 |
 |---|---|
@@ -48,22 +48,22 @@ GUI は組合せの変数をこの形で書く（面の番号で打った名前�
 偏心・チルトの変数は、ブロックの今の置き方からの動き（前面の頂点のまわりに「偏心のあと X→Y→Z」）。GUI は結果を要素・群の
 置き方に足して当てる（偏心した要素を x・y のまわりに傾ける結果は置き方で書けないので当てない）。
 
-## 複数の構成と、反復を自前で回す口
+## 複数の状態と、反復を自前で回す口
 
-- Rust の `optim::Problem` は複数の構成（マルチコンフィグ・ズームの状態）と構成ごとの変数、MTF の項も扱う。`Problem::jacobian` は
+- Rust の `optim::Problem` は複数の状態（ズームなど）と状態ごとの変数、MTF の項も扱う。`Problem::jacobian` は
   残差とヤコビアンだけを返す（反復を自前で回す使い方）。Python は `System.optimize(vars, merit=...)`（最適化したシステムは `"system"`）と
   `System.merit_jacobian(vars, ...)`。
 
 ## 光束をまたぐ最適化
 
-プロジェクトの光束（[プロジェクトファイル](project-file.md) の `beams`）を構成にして、共通のブロックを一緒に最適化する。
+プロジェクトの光束（[プロジェクトファイル](project-file.md) の `beams`）を状態にして、共通のブロックを一緒に最適化する。
 
-- CLI は `optimize --beams all`（名前の並びでも。`--states`・`--beam-paths`・.zmx の `--cfgs` も同じ書き方で構成を並べる）、serve は
-  `configs` に光束・状態の名前。デフォルトのメリットファンクションは構成ごとの項、`--term` の `config`・`diff` の `a`・`b` は並べた順の番号
-- 変数 `ブロック:面.種類`（例 `TEST:0.r`、面は座標ブレークを除いて 0 から）は、構成ごとにそのブロックの面が通るすべての面に同じ値を
+- CLI は `optimize --beams all`（名前の並びでも。`--states`・`--beam-paths`・.zmx の `--cfgs` も同じ書き方で状態を並べる）、serve は
+  `configs` に光束・状態の名前。デフォルトのメリットファンクションは状態ごとの項、`--term` の `config`・`diff` の `a`・`b` は並べた順の番号
+- 変数 `ブロック:面.種類`（例 `TEST:0.r`、面は座標ブレークを除いて 0 から）は、状態ごとにそのブロックの面が通るすべての面に同じ値を
   当てる: 光束ごとに番号の違う面、ミラーの `back` で往復する 2 面、光束の `turn` で戻る面。種類は面の形（`c`・`r`・`k`・非球面・
   Zernike の係数、`radius`・`conic` とも書ける）と、ブロックの中の厚み `t`（往路を 1 回だけ通るブロック。最後の面の後の厚みは
-  後の空気のブロックの `id.t`）。つないだ面の微分は差分
+  後ろの間隔のブロックの `id.t`）。つないだ面の微分は差分
 - 光束ごとの光路長の差は `diff` の項で合わせる（例: 2 本の腕の主光線の光路長をそろえる）
 - システムの面を足す・消す変更の入った serve のシステムでは、ブロックの面の変数は使えない（展開したままの面で引くため）
 
@@ -93,7 +93,7 @@ lensbench optimize lens.zmx --var 1.c=-0.08:0.08 --var 2.c=-0.08:0.08 ... --star
 
 `--hammer`（serve・Python は `hammer: {...}`、Rust は `optim::hammer`）は、局所の最適化（`--starts` があれば大域の探索）の後に、
 今の解の変数を大きく振っては減衰最小二乗で詰めることを繰り返し、メリットファンクションの良い解を残す（OpticStudio の Hammer に当たる）。
-始点を独立に振る大域の探索と違い、良い解の近くを繰り返し探す。カタログ品の差し替えと組み合わせた探索は [差し替え探索](swap.md)の Hammer。
+始点を独立に振る大域の探索と違い、良い解の近くを繰り返し探す。カタログ品の差し替えと組み合わせた探索は [レンズの差し替え](swap.md)の Hammer。
 
 1. 試し 0: 今の値から局所の最適化。これが「今の解」と「最良の解」の始まり。
 2. 1 回りに `--hammer-batch`（デフォルト 16）個の試しを作る。試しごとに変数を 1 つは必ず、残りはそれぞれ半分の確率で、±幅の中で一様に振り、
@@ -198,15 +198,15 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
     価格・耐性・状態が無いので、絞り込むにはメーカーの AGF を使う。カタログで置き換えから除く印（NM の 7 番目、OpticStudio の
     Exclude Substitution）の付いたガラスは使わない。
   - 絞り込みに合わない今のガラスの面は、モデルガラスと同じく必ず置き換える。絞り込みに合うガラスが 1 つも無ければエラー。
-- マルチコンフィグで面の材料が構成によって違う（マルチコンフィグの表の材料の行、.zmx の GLSS）ときは、同じ材料の構成の組ごとに別々に置き換える
-  （組ごとに目標の nd・vd を取り、その組の構成だけに入れる）。`changes` の `configs` が置き換えた構成（渡した構成の順で 1 から。`configs` に 2,3 を渡したなら 1 は .zmx の構成 2。すべての構成なら省く）。
+- 状態で面の材料が状態によって違う（状態の表の材料の行、.zmx の GLSS）ときは、同じ材料の状態の組ごとに別々に置き換える
+  （組ごとに目標の nd・vd を取り、その組の状態だけに入れる）。`changes` の `configs` が置き換えた状態（渡した状態の順で 1 から。`configs` に 2,3 を渡したなら 1 は .zmx のコンフィグ 2。すべての状態なら省く）。
 - 結果の `glass`: 置き換えの記録 `changes`（面・前の材料・選んだガラス・前の実効の nd・vd・選んだガラスの nd・vd・置き換えた後のメリットファンクション）、
-  面ごとの最後の材料 `materials`（最初の構成の材料）、最後の材料が構成で違う面の構成ごとの材料 `config_materials`、置き換えで 0 にした
+  面ごとの最後の材料 `materials`（最初の状態の材料）、最後の材料が状態で違う面の状態ごとの材料 `config_materials`、置き換えで 0 にした
   変数でない dn・disp とその前の値 `reset`、評価した候補の数 `tried`、置き換える前のメリットファンクション `merit_before`。
-- serve の `apply` と GUI の「システムに反映」は、置き換えた材料も当て、置き換えた面の dn・disp（変数でないものも）を 0 にする。
-  serve の `apply` は、マルチコンフィグの表に面の材料の行があればその行の置き換えた構成の欄を書き換える（表の行が面の表の材料より先に効くため）。
+- serve の `apply` と GUI の「適用」は、置き換えた材料も当て、置き換えた面の dn・disp（変数でないものも）を 0 にする。
+  serve の `apply` は、状態の表に面の材料の行があればその行の置き換えた状態の欄を書き換える（表の行が面の表の材料より先に効くため）。
   選んだガラスのカタログがシステムのガラスカタログに無いときは、serve は何も当てず `notes` に書く（先にカタログをシステムに足す）。
-  GUI の「システムに反映」は最初の構成の材料を当てる。
+  GUI の「適用」は最初の状態の材料を当てる。
 - 例（トリプレットのガラスをモデルガラス 1.64/58・1.60/38・1.64/58 にして最適化し、SCHOTT から選ぶ）: 凸の 2 枚は低分散の
   クラウン系、凹は高分散のフリント系のガラスになり、置き換えて最適化し直した RMS スポットはモデルガラスのときより小さくなった（9.9 → 5.3 µm）。
 
@@ -240,9 +240,9 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - `semi`: 面 `surf` から `to`（デフォルト `surf`）のクリア半径を面ごとに `min` か `max` と比べ、はみ出しを足す。OpticStudio の MNSD・MXSD。自動のクリア半径は評価のたびに求め直す
 - `energy`: 視野 `field`・波長 `wave`（省略はウェイトのある全波長）の包囲エネルギー。`size_at` は光量のその割合が入る大きさ [レンズ単位]、`fraction_at` はその大きさに入る光量の割合。`shape` は `circle`（デフォルト、半径）・`x`・`y`（帯の半幅）・`square`（正方形の半幅）、`center` は `chief`（デフォルト、主波長の主光線）・`centroid`・`vertex`（像面の原点）・`middle`（点の広がりの中心。geometric だけ）。`method` は `geometric`（デフォルト、瞳の `n` × `n`（デフォルト 256）の升の中心の光線。波長ごとの光量は波長のウェイト）・`fft`・`huygens`（像面の PSF の画素の光量を画素の中に一様に広げて数える）。`airy: true` は geometric の円で、点ごとに視野・波長ごとの回折限界のエアリー像の半径 r の円の割合をかける。OpticStudio の GENC・GENF・DENC・DENF
 - `strehl`: FFT の PSF のピークの、無収差の PSF のピークに対する比。`wave` 省略は多色。STRH
-- `param`: システムのパラメータ `name`（変数と同じ書き方: `6.t`・`3.c`・`wave1`・`aper` など）の、項の構成 `config` のシステムでの値。.zmx の MCOV・MCOG・MCOL はマルチコンフィグの行 Op# のパラメータの構成 Cfg# の項にする（行は THIC・SDIA・CRVT・CONN・PRAM・WAVE・WLWT・PRWV・APER・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FVAN・FTAN・SATP・STPS・IGNR・APMX・APMN・APDX・APDY・APTP・CBDX〜CBTZ・CBOR・CADX〜CATZ・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN・CROR・CRSR・CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR・PSHX〜PSCY・GPIU・GPJX・GPJY・GPPX・GPPY）。エクスポートはしない
-- `spread`: 1 つの値の項 `term`（weight・config・min・max は書かない）の、問題のすべての構成での値の最大 − 最小。`max` を付けた厚みの項の `spread` は OpticStudio の ZTHI（Surf2 が像面なら像面の手前まで）。微分は差分で、変数ごとにすべての構成のシステムをずらす
-- `diff`: 1 つの値の項 `term` の、構成 `a` の値 − 構成 `b` の値（`a`・`b` は 1 始まりの構成の番号、`target` は省略で 0）。光束の間の光路長の差（`term` に `{"type": "ray", "q": "opth", ...}`）など。微分は差分で、変数ごとにすべての構成のシステムをずらす
+- `param`: システムのパラメータ `name`（変数と同じ書き方: `6.t`・`3.c`・`wave1`・`aper` など）の、項の状態 `config` のシステムでの値。.zmx の MCOV・MCOG・MCOL は状態の表の行 Op# のパラメータの状態 Cfg# の項にする（行は THIC・SDIA・CRVT・CONN・PRAM・WAVE・WLWT・PRWV・APER・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FVAN・FTAN・SATP・STPS・IGNR・APMX・APMN・APDX・APDY・APTP・CBDX〜CBTZ・CBOR・CADX〜CATZ・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN・CROR・CRSR・CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR・PSHX〜PSCY・GPIU・GPJX・GPJY・GPPX・GPPY）。エクスポートはしない
+- `spread`: 1 つの値の項 `term`（weight・config・min・max は書かない）の、問題のすべての状態での値の最大 − 最小。`max` を付けた厚みの項の `spread` は OpticStudio の ZTHI（Surf2 が像面なら像面の手前まで）。微分は差分で、変数ごとにすべての状態のシステムをずらす
+- `diff`: 1 つの値の項 `term` の、状態 `a` の値 − 状態 `b` の値（`a`・`b` は 1 始まりの状態の番号、`target` は省略で 0）。光束の間の光路長の差（`term` に `{"type": "ray", "q": "opth", ...}`）など。微分は差分で、変数ごとにすべての状態のシステムをずらす
 - `illum`: 視野 `field`・波長 `wave`（デフォルトは主波長）の主光線が像面に当たる点に届く光の、像空間の向きの射影立体角 Ωp から。`q` が `relative` なら軸上の視野に対する相対照度（RELI）、`fno` なら実効 F ナンバー 1/(2 √(Ωp n′² / π))（EFNO）。瞳の縁の各点を通って像点に着く光線を視野を変えて解き、その向きの像面の接平面への成分が囲む面積を Ωp にする。ケラレ係数は使わず、面の開口でケラレる向きは瞳の半径を縮めて縁を探す。`n` は縁の点の数（デフォルト 128）。アフォーカルのシステムは項のエラー
 - `comment`: `text` の文だけのコメントの行。OpticStudio の BLNK。項の並びを読むときに飛ばし（エラーの「term N」の番号は数える）、.zmx にエクスポートすると BLNK の行になる
 
@@ -255,7 +255,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 
 - .zmx のメリットファンクション: `--zmx-merit` で .zmx に保存したメリットファンクション（面の後の行）を項にして使う（`--merit` のデフォルトのメリットファンクションは足さない。`--term`・`--terms` の項はその後に足す）。
 - 写すオペランドは EFFL・ENPP・EPDI・EXPD・EXPP・ISFN・ISNA・PIMH・PMAG・WFNO・OBSN・TOTR（波長は主波長だけ）・WLEN、RSCE・RSCH・RWCE・RWCH（目標 0 だけ）、 OPDC、ZERN（Fringe・Standard）、MTFT・MTFS・MTFA（FFT の変調）・MSWT・MSWS・MSWA・GMTT・GMTS・GMTA・MTHT・MTHS・MTHA（Grid 0・1 を同じ量として読み、Data Type 0 だけ）、GENC・GENF・DENC・DENF（大きさは µm を mm に）・STRH・RELI・EFNO（標本は読まず lensbench のデフォルト）、TCVA・TCGT・TCLT、MCOV・MCOG・MCOL、ZTHI、TSAG・BFSD、REAX〜REAC、CENX・CENY（像面）、面の量（CVGT〜COVA・DMGT〜DMVA・SAGX・SAGY・SSAG・STHI・GLCX〜GLCZ。192 行で相対 1.8e-15 一致）、厚み（CTGT・CTLT・CTVA・TTHI・ETGT・ETLT・ETVA と範囲の境界 MNCT〜MNEG。Double Gauss 28 の 943 行で 6e-14 mm 一致。物体面からの TTHI と Surf1 > Surf2 の範囲は飛ばす）、計算の行（SUMM・OSUM・DIFF・PROD・DIVI・ABSO・SQRT・RECI・CONS・MAXX・MINN・QSUM・SINE〜ATAN・OPVA を `calc` の項に、ABGT・ABLT は abs の `calc` の項の `min`・`max` に。参照する行は引数に入れ子にし、行の番号 0 は行 1、範囲の外・後ろの行・BLNK は 0 と OpticStudio に合わせる。片側の条件の行（CTGT・OPGT など）を参照する行と、レンズ単位が mm でない .zmx の計算の行は飛ばす）と、それらを参照する OPGT・OPLT （`min`・`max`）。
-- CONF n の後の行は構成 n の項で、使う構成をまとめて最適化する。
+- CONF n の後の行はコンフィグ n の項で、使うコンフィグをまとめて最適化する。
 - ウェイト 0 の行は飛ばし、写せない行・負のウェイト（OpticStudio のラグランジュの拘束）は行の番号つきの警告にして残りで最適化する。
 - 長さの目標はレンズ単位から mm に直す。
 - RSCE・RSCH・RWCE・RWCH は `quadrature: "opticstudio"` の項にし、瞳の求積を OpticStudio 26.1 と同じにする（腕 2·Ring 本を 90° 回して置く。Double Gauss 28 の Ring 2〜6・6 視野・各波長で 1e-10 で一致。Ring 1 の Hx = 0 の RSCE だけは数 % 違う（OpticStudio 2026 R1.01 はこのときだけ重心を引かず、RSCH と同じ値を返す。Hx を 1e-6 ずらすと重心を引いた値になる）。アフォーカル系のちょうど軸上の RSCE も OpticStudio だけ別の計算で Ring ごとに値が揃わない（Hy を 1e-4 ずらすと Ring 3〜6 が揃い lensbench と一致）。どちらも OpticStudio 側の例外の扱いと見て、lensbench は合わせない。多色の RWCE は波長ごとのチルトの除き方が違い、Ring 2 以上で 1.4e-5、Ring 1 では大きく違う。OpticStudio の RSCE などは面の開口でケラレさせないが、lensbench の項はケラレた光線を除く。ケラレのあるシステムでは値が違う）。
@@ -272,7 +272,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - GOTO n は自分の行から行 n の手前までを飛ばす（n が自分の行以下なら何も飛ばさない）。
 - FDMO は FDRE（または最後）まで、視野の番号で指す行の視野を Hx・Hy（正規化視野）に変える（Hx・Hy を直接書いた行は変えない。ケラレ係数は使わず、0 でなければ警告を出す）。
 - lensbench の項のデフォルト（`quadrature: "lensbench"`、腕 4·rings + 2 本）は少ない rings でも収束に近く、Ring が小さいと OpticStudio の値と違う（DG28 の RSCH の Ring 2 で 14%）。
-- メリットファンクションの Wizard の行（DMFS の後の「Operands for field N.」の OPDX・TRAR・TRAC・TRAD・TRAE・TRCX・TRCY）は、構成・視野ごとにまとめてスポット・波面の項 1 つ（x+y の行は `axis` が x と y の 2 つ）にし、ウェイトを行のウェイトの和にする。
+- メリットファンクションの Wizard の行（DMFS の後の「Operands for field N.」の OPDX・TRAR・TRAC・TRAD・TRAE・TRCX・TRCY）は、状態・視野ごとにまとめてスポット・波面の項 1 つ（x+y の行は `axis` が x と y の 2 つ）にし、ウェイトを行のウェイトの和にする。
 - 瞳の点は DMFS の次の BLNK の設定文から、GQ は `quadrature: "opticstudio"` と `arms` （腕を 0° から等間隔に）、RA n × n は `quadrature: "grid"` と `n`（n × n の升の中心で瞳の中の点を等しいウェイトで）。
 - Ignore Lateral Color（PRIM の行）は波長ごとの単色の項にする。
 - 境界の行（MNCA など）も項にするので、メリットファンクションの値は OpticStudio と同じになる（DG28 の Wizard の 7 つの .zmx で、スポットは 3e-13、多色の波面は 7.7e-6。Wizard の設定は .zmx にこの文しか残らない）。
@@ -284,7 +284,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 - `min`・`max` はウェイト 0 の行とそれを参照する OPGT・OPLT の 2 行に、MTF の both は MTFT・MTFS の 2 行にする。
 - 読んだ .zmx のレンズ単位が mm でなければ読んだ行は書かない（警告を出す）。
 - 読めなかった行は番号を保つため BLNK にして元の文字をコメントに残す。
-- 構成が 2 つ以上のときは構成 1 のシステムを書き、マルチコンフィグの表は読んだ値のまま（表を書けないシステムでは構成 2 以降の行を書かない）。
+- 状態が 2 つ以上のときは状態 1 のシステムを書き、状態の表は読んだ値のまま（表を書けないシステムでは状態 2 以降の行を書かない）。
 - 近軸量の行の波長は主波長の番号で書く。
 - Rust は `lensbench_formats::zmx::merit`（行）、`lensbench_design::merit_zmx`（項と行の写し）、 `lensbench_formats::zmx_write::save_with_merit`。
 

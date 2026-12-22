@@ -45,7 +45,7 @@ lensbench surface-map system.zmx --surface 2 --data curvature --dir sagittal --r
 lensbench surface-section system.zmx --surface 2 --data sag --angle 90   # 面の形の断面
 lensbench sag-table system.zmx --surface 2 --step 0.5                 # Sag Table（矢高・最適球・削る深さ）
 lensbench system-summary system.zmx --plot summary.svg             # System Summary Graphic（要点の表とレイアウトを 1 枚に）
-lensbench universal-plot system.zmx --term "EFFL" --x 3.t             # Universal Plot（評価関数の項を変数に対して。--y で 2-D）
+lensbench universal-plot system.zmx --term "EFFL" --x 3.t             # ユニバーサルプロット（評価関数の項を変数に対して。--y で 2-D）
 lensbench universal-plot system.zmx --term '{"type":"mtf","field":1,"freq":30,"dir":"tan"}' --x @hy --y 5.t
 lensbench pol-pupil-map system.zmx --field 2 --jx 1 --jy 1 --phase-y 90   # 瞳の偏光の楕円（円偏光の入射）
 lensbench transmission system.zmx --sampling 64                    # コーティング・Fresnel・内部透過率を入れた透過率
@@ -68,11 +68,11 @@ lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
 lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（非球面の式と最適球からのずれ）
-lensbench report   project.json -o report.html                       # 処方・レンズ・部品表・基点・解析の図を 1 つの HTML に（印刷で PDF）
+lensbench report   project.json -o report.html                       # 処方・レンズ・部品表・カーディナルポイント・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
-lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 構成のマルチコンフィグの .zmx
-lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとの構成の .zmx を BS と往路を戻るミラーのプロジェクトに（構成 k が光束 C<k>）
+lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 コンフィグの .zmx
+lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとのコンフィグの .zmx を BS と往路を戻るミラーのプロジェクトに（コンフィグ k が光束 C<k>）
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
 lensbench power-budget project.json                                  # 光量の通し計算（光源のパワーをブロックごと・センサの画素の電子数まで）
@@ -88,10 +88,10 @@ lensbench pop-beam system.zmx --beam gauss --waist 0.5 --start 1 --save beam.npz
 lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.zbf    # OpticStudio のビームファイルから始めて、結果もビームファイルに
 ```
 
-**腕ごとの構成の .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、を構成ごとに
-書いたマルチコンフィグの .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` のエクスポートも同じ形）を、
-BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。構成 k は光束 `C<k>`（経路は往きと戻りの分ける面の
-T・R、状態 `Config k`）。構成ごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
+**腕ごとのコンフィグの .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、をコンフィグごとに
+書いたコンフィグの .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` のエクスポートも同じ形）を、
+BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。コンフィグ k は光束 `C<k>`（経路は往きと戻りの分ける面の
+T・R、状態 `Config k`）。コンフィグごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
 ミラーで何度も往復する、などの形はエラー。
 
 **デフォルトが真の旗**: デフォルトで入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、
@@ -108,19 +108,19 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 **図のエクスポート**: 図の記述を作る解析（スポットダイアグラム・MTF の系統・スルーフォーカス・フィールド MTF・幾何 MTF・RMS・包囲エネルギー・
 線像・横収差と OPD と瞳収差の扇・像面湾曲と歪曲・縦収差・倍率色収差・色の焦点ずれ・相対照度・ケラレ図・Zernike と視野・
 近軸ガウスビーム・コーティングの特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
-2-D の Universal Plot・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
-1-D の Universal Plot・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
+2-D のユニバーサルプロット・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
+1-D のユニバーサルプロット・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
 `--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述から描く。
 見方が複数ある図（視野ごとの波面・PSF、スルーフォーカスの周波数、RMS の量など）は全部を縦に並べる。色の図は色の帯つきで、
 画素は SVG に埋めた PNG。図に要る設定（波面のグリッドなど）は `--plot` のときに足す。文字はエラーの文と同じ言語。
 結果は今までどおり標準出力・`--save` に出る。
 
-**比べる相手（`--compare <FILE>`）**: どの解析のコマンドにも付く。同じ読み方（`--glass-dir`・`--cfg` など）と同じ設定で相手のシステムでも計算し、
+**比較の基準（`--compare <FILE>`）**: どの解析のコマンドにも付く。同じ読み方（`--glass-dir`・`--cfg` など）と同じ設定で相手のシステムでも計算し、
 結果の JSON の値の鍵 `k` の隣に相手の値 `k_other` と差 `k_diff`（今 − 相手）を並べる（数・数の並び・地図の行。視野の番号・グリッドの点数などの整数は
 差を出さず、同じならそのまま・違えば相手の値だけ。`unit` が違えば差なし）。頭に `"compare": {"with": 相手のファイル名, "diff": "this - other"}`。`--plot` と一緒なら
 相手を図に重ね、色の図は相手と差の見方を足す（`lensbench wavefront a.zmx --compare b.zmx --plot wf.svg`）。`--save` は今のシステムの結果だけ。
 横軸（MTF の周波数など）が自動で、2 つのシステムで違うときは、相手を今の横軸で計算し直してから引く（できない解析は補間）。
-対応した解析と横軸の扱いは [GUI の比べる相手](gui.md#文書のタブと比べる相手) の表
+対応した解析と横軸の扱いは [GUI の比較の基準](gui.md#文書のタブと比較の基準) の表
 
 **エラーの文の言語**: 英語が元で、日本語の表示では訳す。`LENSBENCH_LANG=ja`（日本語）・`en`（英語）で選び、無ければ OS の言語。
 解析の結果の JSON の `warnings` は言語によらず英語の文で、標準エラーに出すときに訳す。

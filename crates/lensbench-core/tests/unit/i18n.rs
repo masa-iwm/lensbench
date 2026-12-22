@@ -129,7 +129,7 @@ fn kinds_are_translated() {
     // 注意の行: 「注意: 」を付け、中の文も訳す
     assert_eq!(
         translate("warning: removed multi-configuration row 3.t"),
-        "注意: マルチコンフィグの行 3.t を外しました"
+        "注意: 状態の表の行 3.t を外しました"
     );
     // 札（{what}）も訳す: 「state 2」→「状態 2」
     assert!(translate(
@@ -160,7 +160,7 @@ fn kinds_are_translated() {
     );
     assert_eq!(
         translate("number of zmx configurations MNUM 1.5 (an integer 1 to 1000)"),
-        "zmx の構成の数 MNUM 1.5（1〜1000 の整数）"
+        "zmx のコンフィグの数 MNUM 1.5（1〜1000 の整数）"
     );
     assert_eq!(
         translate(
