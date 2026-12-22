@@ -29,7 +29,7 @@ pub use registry::{analyses, builtin_analyses, register};
 pub use session::{
     global, init_global, note_panic, range_system, AnalyzeReq, Answer, Arrays, Bin, BrowseReq,
     CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data, DrawingReq, Files,
-    GetReq, GuiErr, GuiOpen, Layout3d, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, Mesh3d,
-    PluginInput, PluginReq, PluginValue, ReportReq, Request, Scope, SearchReq, Session, StepReq,
-    ThermalReq, TraceReq,
+    GetReq, GuiErr, GuiOpen, Layout3d, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, LoadStep,
+    Mesh3d, PluginInput, PluginReq, PluginValue, ReportReq, Request, Scope, SearchReq, Session,
+    StepReq, ThermalReq, TraceReq,
 };

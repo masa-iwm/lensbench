@@ -151,11 +151,12 @@ impl Core {
         // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
         // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す（どちらも読めたら、[`ComboHist::land`]）
         self.d.combo_hist.land(false);
-        let req = self.load_req(p);
+        let mut req = self.load_req(p);
         if self.d.loc.combo_path.as_deref() == Some(p) && self.d.loc.built_combo.get().is_some() {
             self.d
                 .combo_hist
                 .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear, p);
+            req.steps = self.passed_steps(p);
             // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）。空から読んだのが
             // 下書きなら、その前の系は serve に無いので、次も空から（段は手元で持つ）
             let h = &mut self.d.combo_hist;
@@ -177,12 +178,36 @@ impl Core {
         self.info(trf("Reading {}…", &[&file]));
     }
 
+    /// 前の読み込みを待つ間に続けた変更: serve に 1 つずつの段として積ませる（まとめて 1 段にすると、最後の変更を
+    /// 戻したときに前の変更まで戻る）。p は読ませるファイル
+    fn passed_steps(&mut self, p: &Path) -> Vec<lensbench_engine::LoadStep> {
+        let Some(built) = self.d.loc.built_combo.get() else {
+            return Vec::new();
+        };
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let file = p.with_file_name(format!("{name}^.json"));
+        let steps = self.d.combo_hist.passed(built);
+        let step = |s: super::history::Passed| {
+            let project = serde_json::to_value(&s.mark.truth).unwrap_or_default();
+            let text = project.to_string();
+            // 戻ったときに、この文書の見え方にする
+            self.d.loc.passed(&project, &s.mark.view);
+            lensbench_engine::LoadStep {
+                name: s.name,
+                project: text,
+                file: file.clone(),
+                state: s.mark.view.shown().map(str::to_string),
+            }
+        };
+        steps.into_iter().map(step).collect()
+    }
+
     /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態・光束）
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
         let combo = self.d.loc.combo_path.as_deref() == Some(p);
         let h = &self.d.combo_hist;
-        let (step, settled) = (h.sent_step(), h.settled_step());
+        let step = h.sent_step();
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
@@ -200,7 +225,6 @@ impl Core {
                 (None, true) => lensbench_engine::LoadHistory::Keep,
             },
             step: step.filter(|_| combo),
-            settled: settled.filter(|_| combo),
             ..Default::default()
         }
     }

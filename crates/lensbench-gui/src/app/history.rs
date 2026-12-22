@@ -92,8 +92,21 @@ struct Flight {
     file: PathBuf,
     /// 下書きとして読ませた
     draft: Option<Drafted>,
-    /// steps の一番上のほかに serve の段になる段（新しい方から数えた番号、[`ComboHist::settled`]）
-    settled: Option<usize>,
+}
+
+/// 続けた変更の途中の 1 段（[`ComboHist::passed`]）
+pub(super) struct Passed {
+    pub(super) name: String,
+    pub(super) mark: crate::combo_doc::DocMark,
+}
+
+impl Passed {
+    fn of(s: &Step, doc: &crate::combo_doc::ComboDoc) -> Passed {
+        Passed {
+            name: s.title.clone(),
+            mark: doc.mark_ref(),
+        }
+    }
 }
 
 /// 元に戻す・やり直すを待つ間にした編集の 1 段（[`ComboHist::peel`]・[`ComboHist::replay`]）
@@ -172,6 +185,14 @@ impl Undo {
                 truths: Box::new([a.mark.truth.clone(), b.mark.truth.clone()]),
             },
             None => Undo::Snap(Box::new(a.clone())),
+        }
+    }
+
+    /// 文書 doc を段の向こう側にする（段はそのまま。逆向きの操作を作らない分、[`Undo::apply`] より軽い）
+    fn peek(&self, doc: &mut crate::combo_doc::ComboDoc) -> Result<(), String> {
+        match self {
+            Undo::Ops { ops, to, .. } => doc.apply_ops(ops, Some(to)).map(|_| ()),
+            Undo::Snap(x) => (**x).clone().put(doc),
         }
     }
 
@@ -529,13 +550,9 @@ impl ComboHist {
     /// 段の名前（元に戻す段は新しい順、やり直す段は次の順）
     pub(super) fn list(&self, back: bool) -> Vec<Step> {
         let out = self.hist.labels(back);
-        // 読みに出した段は、読めたら serve の 1 段（終わった下書きがあれば 2 段）になる（段を空から読むなら、そのままの
-        // 数で serve の段より前に）
-        let sent = self.flight.as_ref().filter(|_| back).map(|f| {
-            let keep = move |i: usize| !f.push || i == 0 || f.settled == Some(i);
-            let steps = f.steps.labels(true).enumerate();
-            steps.filter(move |(i, _)| keep(*i)).map(|(_, s)| s)
-        });
+        // 読みに出した段は、読めたらそのままの数で serve の段（段を空から読むなら serve の段より前の段）になる
+        let sent = self.flight.as_ref().filter(|_| back);
+        let sent = sent.map(|f| f.steps.labels(true));
         out.chain(sent.into_iter().flatten()).cloned().collect()
     }
 
@@ -590,7 +607,7 @@ impl ComboHist {
         let settled = self.settled();
         let step = match self.draft {
             None => self.sent_step(),
-            Some(_) => self.settled_step(),
+            Some(_) => settled.and_then(|k| self.hist.labels(true).nth(k).map(|s| s.title.clone())),
         };
         let mut steps = History::default();
         pour(&mut self.hist, &mut steps);
@@ -610,7 +627,6 @@ impl ComboHist {
             push,
             file: file.to_path_buf(),
             draft: self.draft.clone().map(|doc| Drafted { doc, held: None }),
-            settled: settled.map(|k| k - keep),
         });
         // 残した段は次に組んだときに積む
         self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
@@ -635,10 +651,43 @@ impl ComboHist {
         (self.serve_keep && before).then_some(held)
     }
 
-    /// [`Self::settled`] の段の名前
-    pub(super) fn settled_step(&self) -> Option<String> {
-        let x = self.hist.labels(true).nth(self.settled()?);
-        x.map(|s| s.title.clone())
+    /// 読みに出した段を 1 つずつ serve に積むための、段の名前とその変更の後の文書（古い順）。built は読ませる文書。
+    /// 下書きでなければ、一番上の段は読ませる文書そのものなので除く。serve の段を空から読むなら無い
+    pub(super) fn passed(&mut self, built: &crate::combo_doc::DocMark) -> Vec<Passed> {
+        let Some(f) = self.flight.as_mut().filter(|f| f.push) else {
+            return Vec::new();
+        };
+        let n = f.steps.len(true);
+        let mut out = Vec::new();
+        // 下書きの前の文書は、終わった下書き（場の文書）
+        let top = match (&f.draft, &self.scene) {
+            (None, _) => built,
+            (Some(_), Some(s)) if n > 0 => match s.doc.get() {
+                Some(m) => m,
+                None => return out,
+            },
+            _ => return out,
+        };
+        if f.draft.is_none() && n < 2 {
+            return out;
+        }
+        let mut doc = crate::combo_doc::ComboDoc::of_mark(top.clone());
+        if f.draft.is_some() {
+            out.extend(f.steps.top(true).map(|(_, s)| Passed::of(s, &doc)));
+        }
+        // 1 段ずつ戻しながら写す（当てられない段があれば、それより前は 1 段にまとまる）
+        let steps: Vec<_> = std::iter::from_fn(|| f.steps.pop(true)).collect();
+        for w in steps.windows(2) {
+            if w[0].0.peek(&mut doc).is_err() {
+                break;
+            }
+            out.push(Passed::of(&w[1].1, &doc));
+        }
+        for x in steps.into_iter().rev() {
+            f.steps.pass(false, x);
+        }
+        out.reverse();
+        out
     }
 
     /// 読みに出して返事を待っているファイル

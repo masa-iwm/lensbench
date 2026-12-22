@@ -14,6 +14,8 @@ pub(super) struct SysCopy {
     pub(super) param_vals: HashMap<String, f64>,
     /// 面の表の行・玉と群・ブロック
     pub(super) ld_rows: Vec<lens_data::Row>,
+    /// 行がまだ追いついていない、面の表で打った値
+    pub(super) typed: super::typed_rows::TypedRows,
     pub(super) ld_units: Vec<lens_data::Unit>,
     pub(super) ld_blocks: Vec<lens_data::Block>,
     /// 組合せの要素のブロックの id と往路の面の範囲（load の `blocks`。要素の行の範囲）

@@ -110,6 +110,7 @@ impl Core {
         f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
         use lens_data::Col;
+        let now = self.rows_now();
         let view = self.d.doc.view();
         let ids = view.ids();
         let locked: BTreeSet<String> = ids
@@ -123,7 +124,7 @@ impl Core {
         let base_edits = |k: usize| view.base_edits(k).to_vec();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
-        let rows = &self.d.sys.ld_rows;
+        let rows = now.as_ref().unwrap_or(&self.d.sys.ld_rows);
         // 往路の 2 回目以降・復路の行は、同じ面の往路の行で決める
         let fm = self.face_map(&spans);
         let passes: HashMap<usize, ld_combo::PassRow> = (0..rows.len())
@@ -419,6 +420,9 @@ impl Core {
         j: usize,
         fields: Map<String, Value>,
     ) {
+        let before = self.typed_before(j, &fields);
+        let after: Vec<(String, Value)> =
+            fields.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let m = self.face_map(spans);
         let rows = &self.d.sys.ld_rows;
         let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
@@ -434,7 +438,19 @@ impl Core {
                 return;
             }
         };
+        // 組み直すまで表に出す値（前の値は、元に戻したとき用）
+        let typed: Vec<_> = (before.into_iter().chain(after))
+            .filter_map(|(k, v)| {
+                let one = Map::from_iter([(k.clone(), v.clone())]);
+                let w = m.route(j, one, &solved, &kind).ok()?.0;
+                Some((k, v, self.row_to_air(&m, j, w).ok()?))
+            })
+            .collect();
         let done = (self.row_to_air(&m, j, writes)).and_then(|w| self.apply_writes(&t, &m, w));
+        // 当てても文書が変わらない値（文書が持てない値）は、文書の値として出さない
+        if done.is_ok() && *self.d.doc.truth_ref() != t {
+            self.typed(j, &m.ids, typed);
+        }
         if let Err(e) = done {
             self.fail(e);
             return;

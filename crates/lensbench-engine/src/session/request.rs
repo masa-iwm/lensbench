@@ -50,10 +50,23 @@ pub struct LoadReq {
     /// `history` が push のときの段の名前（`{"gui": 名前}` で積む。GUI の変更の段）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
-    /// `history` が push・下書きで、場が下書きのとき: 下書きの系で終わった変更の名前（読む前に、その変更を 1 段
-    /// 積む。JSON の要求には無い）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settled: Option<String>,
+    /// `history` が push・下書きのとき: 前の系の後に終わっていて、まだ読ませていない変更（古い順。push の一番上の
+    /// 段 `step` は除く）。1 つずつ段に積む（JSON の要求には無い）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<LoadStep>,
+}
+
+/// 続けた変更の途中の 1 段（[`LoadReq::steps`]）。文書は、その段まで元に戻す・やり直すときに読む
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoadStep {
+    /// 段の名前
+    pub name: String,
+    /// 変更の後の文書（プロジェクトの JSON）
+    pub project: String,
+    /// 読むときに project を書くファイル（ほかの読み込みが読むファイルとは別にする）
+    pub file: PathBuf,
+    /// 状態の名前
+    pub state: Option<String>,
 }
 
 /// `get` の params: 1 つ（`param`）か並び（`params`）
@@ -495,7 +508,7 @@ impl LoadReq {
                         .to_string(),
                 ),
             },
-            settled: None,
+            steps: Vec::new(),
         })
     }
 

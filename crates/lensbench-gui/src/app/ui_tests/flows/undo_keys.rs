@@ -454,6 +454,78 @@ fn flow_quick_edits_undo_one_by_one() {
     }
 }
 
+/// 読み込みを待つ間に続けた編集は、次の読み込みでまとめて読んでも 1 つずつ戻り、やり直せる
+#[test]
+fn flow_edits_made_during_a_load_undo_one_by_one() {
+    let mut d = Drive::quiet(
+        "edits during a load",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let mut docs = vec![d.doc()];
+    for (k, (id, x)) in [("M1", 0.1), ("M2", 0.2), ("BS1", 0.3), ("M1", 0.4)]
+        .into_iter()
+        .enumerate()
+    {
+        d.shift_now(id, x);
+        let c = &mut d.h.state_mut().c;
+        c.d.combo_hist.commit(&mut c.d.doc);
+        // 1 つ目の読み込みの返事が来る前に、残りを続ける
+        if k == 0 {
+            c.build_doc();
+            assert!(c.busy_core());
+        }
+        docs.push(d.doc());
+    }
+    d.settle();
+    let n = docs.len() - 1;
+    for _ in 0..2 {
+        assert!(d.doc() == docs[n]);
+        assert_eq!(d.app().c.combo_depth(), n);
+        for k in (0..n).rev() {
+            d.command(egui::Key::Z);
+            assert!(d.doc() == docs[k], "back to {k}");
+        }
+        for (k, x) in docs.iter().enumerate().skip(1) {
+            d.command(egui::Key::Y);
+            assert!(d.doc() == *x, "forward to {k}");
+        }
+    }
+    // 何段もまとめて戻す
+    d.h.state_mut().c.undo(true, 3);
+    d.settle();
+    assert!(d.doc() == docs[1]);
+}
+
+/// GUI の外のスレッド（スクリプト・serve の接続。作業フォルダの口が無い）からの undo・redo も、続けた編集を
+/// 1 つずつ動かす
+#[test]
+fn flow_undo_from_a_script_goes_one_by_one() {
+    let mut d = Drive::quiet(
+        "undo from a script",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    for (k, (id, x)) in [("M1", 0.1), ("M2", 0.2), ("BS1", 0.3), ("M1", 0.4)]
+        .into_iter()
+        .enumerate()
+    {
+        d.shift_now(id, x);
+        let c = &mut d.h.state_mut().c;
+        c.d.combo_hist.commit(&mut c.d.doc);
+        if k == 0 {
+            c.build_doc();
+        }
+    }
+    d.settle();
+    for (m, undo) in [("undo", 3), ("undo", 2), ("redo", 3), ("undo", 2)] {
+        let v = lensbench_engine::global()
+            .call(m, &json!({}), None)
+            .unwrap();
+        assert_eq!((&v["undo"], &v["redo"]), (&json!(undo), &json!(4 - undo)));
+    }
+    d.settle();
+    assert_eq!((d.x_of("M2"), d.x_of("BS1"), d.x_of("M1")), (0.2, 0.0, 0.1));
+}
+
 /// 組んで読み込みを待たせた後に積んだ段は、その読み込みの段に入らない（読んだ文書と段が食い違うと、やり直す段が
 /// 別の文書に当たる）
 #[test]
@@ -734,4 +806,115 @@ fn flow_a_long_history_leaves_its_button_free() {
     d.press("History");
     assert!(!d.app().history_open, "the button closes the drawer");
     assert_eq!(d.app().c.undo_list(true).len(), steps);
+}
+
+impl Drive {
+    /// 面の表の行 j の列 key を value にする（画面は進めない）
+    fn set_cell(&mut self, j: usize, key: &str, value: serde_json::Value) {
+        let c = &mut self.h.state_mut().c;
+        let v = c.d.doc.view();
+        let s = &c.d.sys;
+        let spans =
+            crate::lens_data::elem_spans(&v.span_ids(), &s.elem_blocks, v.lead_stop, &s.ld_rows);
+        c.surface_fields(&spans, j, [(key.to_string(), value)].into_iter().collect());
+        c.d.combo_hist.commit(&mut c.d.doc);
+    }
+
+    /// 面の表に出ている、面 1〜5 のコメント・曲率半径・厚さ
+    fn cells(&mut self) -> Vec<(String, f64, f64)> {
+        self.h.state_mut().c.with_ld_ctx(|_, _, ctx| {
+            let rows = &ctx.rows[1..=5];
+            rows.iter().map(|r| (r.comment.clone(), r.r, r.t)).collect()
+        })
+    }
+}
+
+/// 面の表で続けて打った値は、組み直す前から表に出る。すぐ元に戻しても、ほかの値は消えない
+#[test]
+fn flow_typed_cells_show_before_the_rebuild() {
+    let mut d = Drive::quiet("typed cells", open(P5));
+    let mut shown = vec![d.cells()];
+    let first = shown[0].clone();
+    let mut edits = vec![(1, "r", json!(20.0))];
+    edits.extend([1, 2, 4, 5].map(|j| (j, "comment", json!(format!("abc{j}")))));
+    // 要素の中の厚さと要素の後の空気、前の値に戻す、最後の 2 つの曲率半径
+    edits.extend([(1, "t", json!(4.5)), (2, "t", json!(5.5))]);
+    edits.push((1, "r", json!(first[0].1)));
+    edits.extend([(1, "r", json!(21.0)), (2, "r", json!(-200.0))]);
+    for (j, key, v) in edits {
+        d.set_cell(j, key, v.clone());
+        let mut want = shown.last().unwrap().clone();
+        match key {
+            "comment" => want[j - 1].0 = v.as_str().unwrap().into(),
+            "r" => want[j - 1].1 = v.as_f64().unwrap(),
+            _ => want[j - 1].2 = v.as_f64().unwrap(),
+        }
+        assert_eq!(d.cells(), want, "surface {j} {key}");
+        shown.push(want);
+    }
+    let last = shown.len() - 1;
+    for k in [last - 1, last - 2] {
+        d.h.state_mut().c.undo(true, 1);
+        assert_eq!(d.cells(), shown[k]);
+    }
+    // 途中の画面でも、組み直した後でも同じ
+    while d.app().c.busy_core() || d.app().c.d.load_stale {
+        d.h.step();
+        assert_eq!(d.cells(), shown[last - 2]);
+    }
+    d.settle();
+    assert_eq!(d.cells(), shown[last - 2]);
+    // まとめて組み直した後も、1 つずつ戻る
+    for k in (0..last - 2).rev() {
+        d.command(egui::Key::Z);
+        assert_eq!(d.cells(), shown[k], "back to {k}");
+    }
+}
+
+/// まとめて貼り付けた値は、数が多くても全部、組み直す前から表に出る。前の値に戻しても同じ
+#[test]
+fn flow_pasted_cells_all_show_before_the_rebuild() {
+    use crate::lens_data::{Act, Col};
+    let mut blocks = vec![
+        json!({ "type": "stop", "semi": 2 }),
+        json!({ "type": "air", "t": 5 }),
+    ];
+    for i in 0..60 {
+        blocks.push(json!({ "type": "lens", "id": format!("L{i}"), "source": { "surfaces": [
+            { "radius": 4000, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -6000, "semi": 8 }] } }));
+        blocks.push(json!({ "type": "air", "t": 1 }));
+    }
+    let doc = json!({ "wavelengths": [{ "um": 0.5875618 }], "blocks": blocks,
+        "aperture": { "type": "epd", "value": 1 } });
+    let file = std::env::temp_dir().join(format!("lensbench-paste-{}.json", std::process::id()));
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let mut d = Drive::quiet("pasted cells", open(file.to_str().unwrap()));
+    let radii = |d: &mut Drive| -> Vec<f64> {
+        d.h.state_mut()
+            .c
+            .with_ld_ctx(|_, _, ctx| ctx.rows[2..122].iter().map(|r| r.r).collect())
+    };
+    let mut shown = vec![radii(&mut d)];
+    assert_eq!(shown[0][..2], [4000.0, -6000.0]);
+    for add in [1000.0, 2000.0] {
+        let want: Vec<f64> = (0..120).map(|j| add + f64::from(j)).collect();
+        let edit = |(j, r): (usize, &f64)| Act::Edit {
+            j: j + 2,
+            col: Col::R,
+            value: json!(r),
+        };
+        let acts = want.iter().enumerate().map(edit).collect();
+        let c = &mut d.h.state_mut().c;
+        c.on_ld(Act::Batch(acts));
+        c.d.combo_hist.commit(&mut c.d.doc);
+        assert_eq!(radii(&mut d), want);
+        shown.push(want);
+    }
+    for k in [1, 0] {
+        d.h.state_mut().c.undo(true, 1);
+        assert_eq!(radii(&mut d), shown[k]);
+    }
+    d.settle();
+    assert_eq!(radii(&mut d), shown[0]);
+    let _ = std::fs::remove_file(&file);
 }

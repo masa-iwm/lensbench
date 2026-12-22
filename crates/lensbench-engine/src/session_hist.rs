@@ -43,15 +43,9 @@ pub(super) fn history_json(x: &Served) -> Value {
     })
 }
 
-/// 今戻した・やり直した段が開く・読み直すだったか（系の概要を返して GUI の表を読み直させる）
-pub(super) fn snap_was_load(v: &Value, back: bool) -> bool {
-    // 戻したら、その段はやり直す段の先頭に、やり直したら元に戻す段の先頭にある
-    let top = if back {
-        &v["redo_list"][0]
-    } else {
-        &v["undo_list"][0]
-    };
-    top.get("open").is_some() || top.get("reload").is_some()
+/// 段の名前 l が開く・読み直すか（戻した・やり直したら、系の概要を返して GUI の表を読み直させる）
+pub(super) fn is_load(l: &Value) -> bool {
+    l.get("open").is_some() || l.get("reload").is_some()
 }
 
 /// 構成の切り替えだけの edit の段の印（set のパラメータの名前と重ならない）

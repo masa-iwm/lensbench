@@ -90,7 +90,7 @@ fn build(sess: &Session, proj: &Project, p: &Value, what: Value) -> Result<Value
     } else {
         LoadHistory::Clear
     };
-    store_loaded(sess, l, spec, h, false, Some(what), None);
+    store_loaded(sess, l, spec, h, false, Some(what), Vec::new());
     add_history(sess, &mut v);
     v["rev"] = json!(sess.rev());
     Ok(v)

@@ -72,3 +72,119 @@ fn two_sessions_keep_their_own_glass_folders() {
     assert!(a.scope().glass_dirs.is_some() && b.scope().glass_dirs.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 読み込みに続けた変更の途中の文書を付けると、1 つずつの段になる。途中の文書は戻るときに読み、読めない文書は飛ばす
+#[test]
+fn load_steps_undo_one_by_one() {
+    let dir = std::env::temp_dir().join(format!("lensbench-steps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = |t: f64, glass: &str| {
+        json!({ "wavelengths": [{ "um": 0.5875618 }], "aperture": { "type": "epd", "value": 4 },
+            "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": t },
+              { "type": "lens", "id": "L", "source": { "surfaces": [
+                { "radius": 40, "t": 4, "medium": glass, "semi": 8 }, { "radius": -60, "semi": 8 }]}},
+              { "type": "air", "t": 60 }] })
+        .to_string()
+    };
+    let sess = Session::new();
+    let load = |file: &str, text: String, history, step: Option<&str>, steps| {
+        let file = dir.join(file);
+        std::fs::write(&file, text).unwrap();
+        let r = LoadReq {
+            file,
+            history,
+            step: step.map(String::from),
+            steps,
+            ..Default::default()
+        };
+        sess.request(Request::Load(Box::new(r)), None).unwrap();
+    };
+    let step = |name: &str, project: String| LoadStep {
+        name: name.into(),
+        project,
+        file: dir.join("step.json"),
+        state: None,
+    };
+    load(
+        "a.json",
+        doc(1.0, "N-BK7"),
+        LoadHistory::Clear,
+        None,
+        vec![],
+    );
+    let steps = vec![
+        step("one", doc(2.0, "N-BK7")),
+        step("bad", doc(2.0, "NO-SUCH-GLASS")),
+        step("three", doc(3.0, "N-BK7")),
+    ];
+    load(
+        "b.json",
+        doc(4.0, "N-BK7"),
+        LoadHistory::Push,
+        Some("four"),
+        steps,
+    );
+    let go = |m: &str, n: usize| sess.call(m, &json!({ "steps": n }), None).unwrap();
+    let air = |v: &serde_json::Value| v["project"]["blocks"][1]["t"].as_f64().unwrap();
+    let v = go("undo", 1);
+    assert_eq!((air(&v), v["undo"].as_u64()), (3.0, Some(3)));
+    let names: Vec<_> = (v["undo_list"].as_array().unwrap().iter())
+        .map(|x| x["gui"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["three", "bad", "one"]);
+    // 読めない文書は飛ばす
+    let v = go("undo", 1);
+    assert_eq!((air(&v), v["undo"].as_u64()), (2.0, Some(1)));
+    assert_eq!(air(&go("undo", 1)), 1.0);
+    assert!(sess.call("undo", &json!({}), None).is_err());
+    assert_eq!(air(&go("redo", 1)), 2.0);
+    assert_eq!(air(&go("redo", 1)), 3.0);
+    assert_eq!(air(&go("redo", 1)), 4.0);
+    // まとめて戻す（段の数より多ければ、ある所まで）
+    assert_eq!(air(&go("undo", 9)), 1.0);
+    assert_eq!(air(&go("redo", 9)), 4.0);
+    // 書けない・中断は文書のせいではない: 飛ばさずに誤りにし、段も今の系も元のまま。直れば続きから戻れる
+    let steps = ["six", "seven"].map(|n| step(n, doc(6.0, "N-BK7")));
+    load(
+        "d.json",
+        doc(8.0, "N-BK7"),
+        LoadHistory::Push,
+        Some("eight"),
+        steps.into(),
+    );
+    let stays = |e: Result<serde_json::Value, _>| {
+        assert!(e.is_err());
+        let v = sess.call("doc_get", &json!({}), None).unwrap();
+        assert_eq!((air(&v), v["undo"].as_u64()), (8.0, Some(7)));
+    };
+    std::fs::remove_file(dir.join("step.json")).unwrap();
+    std::fs::create_dir(dir.join("step.json")).unwrap();
+    stays(sess.call("undo", &json!({}), None));
+    std::fs::remove_dir(dir.join("step.json")).unwrap();
+    let t = lensbench_core::par::CancelToken::new();
+    t.cancel();
+    stays(lensbench_core::par::with_cancel(Some(&t), || {
+        sess.call("undo", &json!({}), None)
+    }));
+    let v = go("undo", 1);
+    assert_eq!((air(&v), v["undo"].as_u64()), (6.0, Some(6)));
+    // 段の上限で読める段が押し出され、読めない段だけが残った: 誤りにし、段も今の系も元のまま
+    let bad = (0..101).map(|_| step("bad", doc(2.0, "NO-SUCH-GLASS")));
+    load(
+        "c.json",
+        doc(5.0, "N-BK7"),
+        LoadHistory::Push,
+        Some("last"),
+        bad.collect(),
+    );
+    for n in [1, 200] {
+        assert!(sess.call("undo", &json!({ "steps": n }), None).is_err());
+        let v = sess.call("doc_get", &json!({}), None).unwrap();
+        assert_eq!(
+            (air(&v), v["undo"].as_u64(), v["redo"].as_u64()),
+            (5.0, Some(100), Some(0))
+        );
+        assert_eq!(v["undo_list"][0]["gui"], "last");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -44,6 +44,18 @@ impl DocLoc {
             return;
         };
         self.built_key = Some(k.clone());
+        self.keep_view(k, view);
+    }
+
+    /// 組まずに段として渡した文書 project の見え方 view を覚える（組んだ文書と同じなら、組んだときの見え方のまま）
+    pub(super) fn passed(&mut self, project: &Value, view: &lensbench_docedit::gui_view::GuiView) {
+        let k = super::follow::norm_serialized(project);
+        if self.built_key.as_ref() != Some(&k) {
+            self.keep_view(k, view);
+        }
+    }
+
+    fn keep_view(&mut self, k: super::follow::DocKey, view: &lensbench_docedit::gui_view::GuiView) {
         self.made.retain(|(x, _)| *x != k);
         self.made.push_front((k, view.clone()));
         self.made.truncate(MADE_MAX);

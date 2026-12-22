@@ -173,6 +173,7 @@ impl Core {
                 let before = self.d.doc.mark();
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
+                self.typed_batch(true);
                 for a in acts {
                     self.do_ld(a);
                     if self.fails != fails {
@@ -183,6 +184,7 @@ impl Core {
                         break;
                     }
                 }
+                self.typed_batch(false);
                 self.s.auto_build = auto;
                 if !auto && self.fails == fails {
                     let p = self.d.doc.project();

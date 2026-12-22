@@ -49,6 +49,7 @@ mod status;
 mod sys_copy;
 mod tick;
 mod timing;
+mod typed_rows;
 mod view_plane;
 use doc::Doc;
 use doc_loc::DocLoc;

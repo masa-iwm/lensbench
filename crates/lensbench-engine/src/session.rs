@@ -115,11 +115,11 @@ struct Served {
     detector: Arc<Option<Value>>,
     log: Vec<Change>,
     /// 元に戻す・やり直すための前の系と変更の記録。段の名前は変更の短い記述（GUI の一覧の名前）
-    hist: History<Snap, Value>,
+    hist: History<Past, Value>,
     /// 最後に記録した set の名前と時刻（同じ名前の set が続けば 1 段にまとめる。スライダーのドラッグなど）
     last_set: Option<(Vec<String>, Instant)>,
     /// 今の系が下書き（[`LoadHistory::Draft`]）なら、下書きの前の系
-    base: Option<Snap>,
+    base: Option<Past>,
 }
 
 /// 読み込んだ系（[`Session::current_full`]）
@@ -154,6 +154,62 @@ struct Snap {
     detector: Arc<Option<Value>>,
     log: Vec<Change>,
 }
+
+/// 元に戻す・やり直す段の先の系
+#[derive(Clone)]
+enum Past {
+    Read(Box<Snap>),
+    /// まだ読んでいない文書（[`LoadStep`]）。その段へ移るときに読む
+    Unread(Box<Unread>),
+}
+
+#[derive(Clone)]
+struct Unread {
+    spec: LoadSpec,
+    text: Arc<str>,
+    /// 積んだスレッドのファイルの口（GUI の作業フォルダは、GUI の外の接続のスレッドからは見えない）
+    fs: Arc<dyn lensbench_core::vfs::Fs>,
+}
+
+/// 段の文書を読めなかった理由
+enum NotRead {
+    /// 文書が系にならない（誤りになる変更の途中）: その段は飛ばしてよい
+    Bad(RpcErr),
+    /// 書けない・中断した: 文書のせいではないので、飛ばさずにやめる
+    Stop(RpcErr),
+}
+
+impl Past {
+    /// 段の系（まだなら読む）
+    fn read(self, sess: &Session) -> Result<Snap, NotRead> {
+        let Unread { spec, text, fs } = match self {
+            Past::Read(s) => return Ok(*s),
+            Past::Unread(u) => *u,
+        };
+        lensbench_core::par::check_cancel().map_err(|e| NotRead::Stop(e.into()))?;
+        let r = lensbench_core::vfs::with(fs, || {
+            lensbench_core::vfs::write(&spec.file, text.as_bytes())
+                .map_err(|e| NotRead::Stop(RpcErr::app(format!("{}: {e}", spec.file.display()))))?;
+            sess.read_cached(&spec, false, false).map_err(|e| match e {
+                // 中断で読めなかったのを、ほかの誤りの形で返す所もある
+                e if lensbench_core::par::cancelled() => NotRead::Stop(e.into()),
+                lensbench_core::Error::Cancelled => NotRead::Stop(e.into()),
+                e => NotRead::Bad(e.into()),
+            })
+        })?;
+        Ok(Snap {
+            sys: Arc::new(r.sys),
+            spec,
+            src: Arc::new(r.src),
+            blocks: Arc::new(r.blocks),
+            faces: Arc::new(r.faces),
+            notes: r.notes,
+            detector: Arc::new(r.detector),
+            log: Vec::new(),
+        })
+    }
+}
+
 /// 同じ名前の set をまとめる間隔 [s]
 const SET_MERGE_S: f64 = 1.0;
 
@@ -467,8 +523,8 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
 }
 
 /// 読み込んだ系を置く。h が Push なら前の系を段に積み（段の名前は label、無ければ開く・読み直すとファイルの名前）、
-/// Keep なら段はそのまま。Draft なら段はそのままで、下書きの前の系を残す。settled は、下書きの系で終わった変更の
-/// 段の名前（Push・Draft の前に、その変更を 1 段積む）
+/// Keep なら段はそのまま。Draft なら段はそのままで、下書きの前の系を残す。steps は、前の系からこの系（Draft なら下書きの
+/// 前の系）までに終わった変更（古い順。Push・Draft の前に、1 つずつ段に積む）
 fn store_loaded(
     sess: &Session,
     r: ReadFile,
@@ -476,7 +532,7 @@ fn store_loaded(
     h: LoadHistory,
     reload: bool,
     label: Option<Value>,
-    settled: Option<Value>,
+    steps: Vec<LoadStep>,
 ) {
     let mut g = sess.served();
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
@@ -484,8 +540,24 @@ fn store_loaded(
         store(sess, r, spec);
         return;
     };
-    if let Some(s) = settled.filter(|_| x.base.is_some() && h != LoadHistory::Keep) {
-        push_undo(&mut x, s);
+    let mut prev = None;
+    if h != LoadHistory::Keep {
+        let mut at = settled_snap(&mut x);
+        for st in steps {
+            let spec = LoadSpec {
+                file: st.file,
+                state: st.state,
+                ..spec.clone()
+            };
+            let next = Past::Unread(Box::new(Unread {
+                spec,
+                text: st.project.into(),
+                fs: lensbench_core::vfs::current(),
+            }));
+            x.hist
+                .record(std::mem::replace(&mut at, next), json!({ "gui": st.name }));
+        }
+        prev = Some(at);
     }
     if h == LoadHistory::Push {
         let name = spec
@@ -500,12 +572,11 @@ fn store_loaded(
                 json!({ "open": name })
             }
         });
-        push_undo(&mut x, what);
+        if let Some(p) = prev.take() {
+            x.hist.record(p, what);
+        }
     }
-    x.base = match h {
-        LoadHistory::Draft => Some(settled_snap(&mut x)),
-        _ => None,
-    };
+    x.base = prev;
     x.sys = Arc::new(r.sys);
     x.spec = spec;
     x.src = Arc::new(r.src);
@@ -531,7 +602,7 @@ mod read_cache;
 #[doc(hidden)]
 pub mod request;
 mod run;
-pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, Request, ThermalReq};
+pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, LoadStep, Request, ThermalReq};
 #[path = "session_hist.rs"]
 mod hist;
 
@@ -565,7 +636,7 @@ pub use catalog::range_system;
 pub use catalog::{
     BrowseReq, CadStepReq, CatalogAddReq, CatalogEditReq, CatalogFillReq, SearchReq, StepReq,
 };
-use hist::{change_label, config_only, history_json, snap_was_load, summary, CONFIG_KEY};
+use hist::{change_label, config_only, history_json, is_load, summary, CONFIG_KEY};
 use layout::{configs, layout, layout_export, layout_with};
 pub use layout::{LayoutExportReq, LayoutReq};
 use optim::{apply_pending, optimize, swap, tolerance, zoom, PendingApply};
@@ -592,14 +663,10 @@ fn snap(x: &Served) -> Snap {
 }
 
 /// 段にする系: 今の系が下書きなら下書きの前の系（下書きは終わる）、でなければ今の系
-fn settled_snap(x: &mut Served) -> Snap {
-    x.base.take().unwrap_or_else(|| snap(x))
-}
-
-/// 今の系を元に戻す段に積む（深さを超えたら古い段を捨てる。やり直す段は捨てる）
-fn push_undo(x: &mut Served, what: Value) {
-    let s = settled_snap(x);
-    x.hist.record(s, what);
+fn settled_snap(x: &mut Served) -> Past {
+    x.base
+        .take()
+        .unwrap_or_else(|| Past::Read(Box::new(snap(x))))
 }
 
 /// 変更した系を置き、変更を記録する。前の系は元に戻す段に積む（やり直す段は空にする）
@@ -638,19 +705,53 @@ fn moves_surfaces(c: &Change) -> bool {
     matches!(c, Change::Edit(ops) if ops.iter().any(|o| matches!(o, O::InsertSurface { .. } | O::DeleteSurface { .. })))
 }
 
-/// 元に戻す（back）・やり直す。戻した後の系の面の数と、残りの段の数
-fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
+/// n 段まとめて元に戻す（back）・やり直す（途中で尽きたらそこまで）。戻した後の系の面の数と、残りの段の数。
+/// まだ読んでいない段（[`Past::Unread`]）は、行き着いた段だけを読む。読めない段（誤りになる変更の途中）は飛ばして
+/// その先へ。ほかの理由で読めなければ、段も系も元のままで誤り
+fn step_history(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr> {
     let mut g = sess.served();
     let x = g
         .as_mut()
         .ok_or_else(|| RpcErr::app("no system (load first)"))?;
     // 下書きは段に無いので、下書きの前の系から戻す（段が無ければ下書きのまま）
-    let cur = x.base.clone().unwrap_or_else(|| snap(x));
-    let Some(snap) = x.hist.step(cur, back) else {
-        return Err(RpcErr::app(if back {
-            "no change to undo"
-        } else {
-            "no change to redo"
+    let mut at = x
+        .base
+        .clone()
+        .unwrap_or_else(|| Past::Read(Box::new(snap(x))));
+    let (mut moved, mut loaded) = (0, false);
+    let mut unread = None;
+    let snap = loop {
+        let next = x.hist.step(at.clone(), back);
+        let end = next.is_none();
+        if let Some(p) = next {
+            at = p;
+            moved += 1;
+            loaded |= x.hist.top(!back).is_some_and(|(_, l)| is_load(l));
+        }
+        // 頼まれた段まで来たか、段が尽きたら読む（尽きる前に読めなかった段は読み直さない）
+        let mut stop = end;
+        if moved > 0 && (moved >= n || end) && !(end && unread.is_some()) {
+            match at.clone().read(sess) {
+                Ok(s) => break s,
+                Err(NotRead::Bad(e)) => unread = Some(e),
+                Err(NotRead::Stop(e)) => (unread, stop) = (Some(e), true),
+            }
+        }
+        if !stop {
+            continue;
+        }
+        // 動ける所が無い: 段を元のとおりに
+        for _ in 0..moved {
+            if let Some(p) = x.hist.step(at.clone(), !back) {
+                at = p;
+            }
+        }
+        return Err(unread.unwrap_or_else(|| {
+            RpcErr::app(if back {
+                "no change to undo"
+            } else {
+                "no change to redo"
+            })
         }));
     };
     x.base = None;
@@ -670,7 +771,7 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     v["system_hash"] = json!(hash);
     v["rev"] = json!(sess.rev());
     // 開く・読み直すを戻したら、戻した系の概要（ファイルが変わる）
-    if x.spec.file != file0 || snap_was_load(&v, back) {
+    if loaded || x.spec.file != file0 {
         v["loaded"] = summary(&x.sys, &x.spec, &x.notes, &x.blocks);
     }
     Ok(v)
@@ -690,25 +791,9 @@ fn add_history(sess: &Session, v: &mut Value) {
     }
 }
 
-/// steps 段まとめて戻す・やり直す（途中で尽きたらそこまで）
+/// [`step_history`] と、戻した後の場の文書
 fn step_history_n(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr> {
-    let mut v = step_history(sess, back)?;
-    let mut loaded = v.get("loaded").is_some();
-    for _ in 1..n {
-        match step_history(sess, back) {
-            Ok(w) => {
-                loaded |= w.get("loaded").is_some();
-                v = w;
-            }
-            Err(_) => break,
-        }
-    }
-    // 途中で開く・読み直すを越えたら、最後の系の概要
-    if loaded && v.get("loaded").is_none() {
-        if let Some(x) = sess.served().as_ref() {
-            v["loaded"] = summary(&x.sys, &x.spec, &x.notes, &x.blocks);
-        }
-    }
+    let mut v = step_history(sess, back, n)?;
     // 戻した後の場の文書（プロジェクトを読んだ場。GUI はこれを今の組合せにする）
     if let Some((p, notes, _)) = doc::current_doc(sess)? {
         v["project"] = serde_json::to_value(&p).map_err(|e| RpcErr::app(e.to_string()))?;
