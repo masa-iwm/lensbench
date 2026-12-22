@@ -2,7 +2,7 @@
 
 use egui::accesskit::Role;
 
-use crate::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// egui_dock の仕切り（パネルの境目のドラッグできる線）は名前を持たない。読み上げでも、試験の
 /// 「名前の無い入力欄」の検査でも引っかかるので、出力の木で名前の無い仕切りに名前を付ける

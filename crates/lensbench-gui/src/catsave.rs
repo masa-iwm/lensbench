@@ -13,7 +13,7 @@ use crate::catalog::LensRow;
 use crate::combo_doc::ComboDoc;
 use crate::worker::{Call, CatOp};
 use lensbench_engine::{CatalogAddReq, CatalogEditReq};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_project::catalog_spec::ItemKind;
 

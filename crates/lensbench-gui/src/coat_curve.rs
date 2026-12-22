@@ -2,7 +2,7 @@
 
 use std::ops::RangeInclusive;
 
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::sheet::{num_in, Cell, Sheet};
 
 /// 曲線の表（r が空なら反射の列を出さない）

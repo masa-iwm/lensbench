@@ -6,7 +6,7 @@ use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
 use crate::json_view::fmt_num;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 
 /// 玉の公差の項目（名前、表示名、単位）
 pub(crate) const FIELDS: [(&str, &str, &str); 9] = [

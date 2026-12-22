@@ -2,9 +2,9 @@
 //! 図の画像の写し・保存、スクロールの中の図で素のホイールを回したときの案内。決まりは [`lensbench_draw::nav`]
 
 use super::{FigMenu, NavOpts, PanZoom};
-use crate::i18n::tr;
 use egui::{Response, Ui};
 use lensbench_draw::nav::History;
+use lensbench_gui_base::i18n::tr;
 
 /// スクロールの中の図で素のホイールを回した: 拡大の仕方を一瞬出す（[`paint_hint`]）
 pub(super) fn show_hint(ui: &Ui, resp: &Response) {

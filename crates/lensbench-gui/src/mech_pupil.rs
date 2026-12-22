@@ -7,7 +7,7 @@ use egui::{Color32, RichText, Sense, Ui, Vec2};
 use lensbench_draw::mech_pupil::{paint, pitch};
 use serde_json::Value;
 
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 1 枚の図の一辺 [px]

@@ -177,13 +177,13 @@ fn code(e: &JsValue) -> String {
 /// JS の誤りを文に
 fn why(p: Provider, e: &JsValue) -> String {
     match code(e).as_str() {
-        "popup" => lensbench_gui_kit::i18n::tr(
+        "popup" => lensbench_gui_base::i18n::tr(
             "the sign-in window was blocked; allow pop-ups for this page and try again",
         )
         .to_string(),
-        "auth" => lensbench_gui_kit::i18n::trf("sign in to {} again", &[&p.label]),
+        "auth" => lensbench_gui_base::i18n::trf("sign in to {} again", &[&p.label]),
         "cancel" | "closed" | "superseded" => {
-            lensbench_gui_kit::i18n::tr("sign-in was cancelled").to_string()
+            lensbench_gui_base::i18n::tr("sign-in was cancelled").to_string()
         }
         _ => js_sys::Reflect::get(e, &"message".into())
             .ok()
@@ -255,7 +255,7 @@ pub(crate) fn open(p: Provider) {
         };
         let r = match picked {
             Ok(picked) if picked.is_empty() => Ok(()),
-            Ok(_) if BUSY.get() => Err(lensbench_gui_kit::i18n::tr(
+            Ok(_) if BUSY.get() => Err(lensbench_gui_base::i18n::tr(
                 "Still working with the cloud storage; try again in a moment",
             )
             .to_string()),
@@ -269,7 +269,7 @@ pub(crate) fn open(p: Provider) {
         };
         if let Err(e) = r {
             report(
-                lensbench_gui_kit::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
+                lensbench_gui_base::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
                 true,
             );
         }
@@ -420,7 +420,7 @@ pub(crate) fn reopen(f: &std::path::Path) -> bool {
         });
     let Some((p, it)) = found else {
         report(
-            lensbench_gui_kit::i18n::tr(
+            lensbench_gui_base::i18n::tr(
                 "This file from a cloud drive is gone; open it again from the File menu",
             )
             .into(),
@@ -442,7 +442,7 @@ pub(crate) fn reopen(f: &std::path::Path) -> bool {
         match r {
             Ok(path) => OPENED.with(|o| *o.borrow_mut() = Some(PathBuf::from(path))),
             Err(e) => report(
-                lensbench_gui_kit::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
+                lensbench_gui_base::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
                 true,
             ),
         }
@@ -465,7 +465,7 @@ pub(crate) fn take_save_path(name: &str) -> Option<Option<PathBuf>> {
     }
     let asked = web_sys::window()?
         .prompt_with_message_and_default(
-            &lensbench_gui_kit::i18n::trf("File name in {}", &[&p.label]),
+            &lensbench_gui_base::i18n::trf("File name in {}", &[&p.label]),
             name,
         )
         .ok()
@@ -549,7 +549,7 @@ pub(crate) fn flush(ctx: &egui::Context) {
                     // ログインできないなどは、次に書くまで待つ（書いた分はこのタブに残っている）
                     HALTED.set(true);
                     report(
-                        lensbench_gui_kit::i18n::trf(
+                        lensbench_gui_base::i18n::trf(
                             "Could not save to {}: {}",
                             &[&link.p.label, &e],
                         ),
@@ -606,7 +606,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
             it.name.clone()
         };
         report(
-            lensbench_gui_kit::i18n::trf("Saved to {}: {}", &[&p.label, &name]),
+            lensbench_gui_base::i18n::trf("Saved to {}: {}", &[&p.label, &name]),
             false,
         );
         put(path, created(it, name));
@@ -627,7 +627,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
                 k.hash = hash.clone();
                 put(path, k);
                 report(
-                    lensbench_gui_kit::i18n::trf("Saved to {}: {}", &[&p.label, &link.name]),
+                    lensbench_gui_base::i18n::trf("Saved to {}: {}", &[&p.label, &link.name]),
                     false,
                 );
                 return Ok(());
@@ -659,7 +659,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
         it.name.clone()
     };
     report(
-        lensbench_gui_kit::i18n::trf(
+        lensbench_gui_base::i18n::trf(
             "{} was changed elsewhere after it was opened; your version was saved as {} instead",
             &[&link.name, &name],
         ),

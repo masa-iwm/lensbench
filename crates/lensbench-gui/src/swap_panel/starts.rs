@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::{num_text, Cands, SwapPanel, VarRow, VarSheet};
 use crate::param_pick::{self as pp, Set};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
 
 /// 1 つの出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）

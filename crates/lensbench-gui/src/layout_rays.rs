@@ -6,7 +6,7 @@ use lensbench_engine::layout::Pick;
 use lensbench_engine::{LayoutExportReq, LayoutReq};
 use serde::{Deserialize, Serialize};
 
-use lensbench_gui_kit::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr};
 
 /// 光線の並び（serve の fan。空は既定: 2D は見る面の向きの扇、3D は ring）
 const FANS: &[(&str, &str)] = &[

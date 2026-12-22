@@ -12,7 +12,7 @@ use crate::json_view::fmt_num;
 use crate::optim_panel::section;
 use crate::param_pick::{self as pp, Set};
 use lensbench_engine::session::views::{ZoomPoint, ZoomView};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
 use lensbench_project::ZoomSaved;

@@ -11,7 +11,8 @@ use egui::{Color32, Key, Pos2, Stroke, Ui, Vec2};
 use lensbench_draw::color::Rgba;
 pub(crate) use lensbench_draw::view3d::Scene3;
 use lensbench_draw::view3d::{self as d3, Cam, Nav3, Owner3, Prim};
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::colors;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
 /// 同じプロセスの serve の 3D の図を場面に（JSON から読む [`Scene3::parse`] と同じ場面。`color` は layout の
@@ -145,16 +146,7 @@ pub(crate) fn show(
     cam.apply(&nav, sc, size);
     ui.data_mut(|d| d.insert_temp(id, cam));
 
-    let series = |i: usize| rgba(theme::series(i));
-    let style = d3::Style3 {
-        glass: rgba(theme::glass_3d(&vis)),
-        mirror: rgba(theme::mirror_3d(&vis)),
-        plate: rgba(vis.strong_text_color()),
-        sensor: rgba(vis.warn_fg_color),
-        mech: rgba(theme::mech_3d(&vis)),
-        accent: rgba(accent),
-        series: &series,
-    };
+    let style = colors::style3(vis.dark_mode, rgba(accent));
     let pick = d3::Pick {
         owner,
         sel,

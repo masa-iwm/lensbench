@@ -1,7 +1,7 @@
 //! ソルブ・ピックアップで決まるレイアウト図の寸法（図・欄・キーでは変えない）
 
 use egui::{RichText, Ui};
-use lensbench_gui_kit::i18n::trf;
+use lensbench_gui_base::i18n::trf;
 use lensbench_gui_kit::theme;
 use std::sync::Arc;
 

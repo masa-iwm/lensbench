@@ -7,7 +7,7 @@ use lensbench_core::zpl_solve::Macro;
 use lensbench_project::edit_spec::{Ref, SurfaceOp};
 
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// 欄を描く。変えたら true
 pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Color32) -> bool {

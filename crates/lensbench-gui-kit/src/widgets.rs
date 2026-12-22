@@ -4,7 +4,7 @@ use crate::draw as cv;
 use egui::{Pos2, Response, Ui, Vec2};
 use serde_json::Value;
 
-use crate::i18n::trf;
+use lensbench_gui_base::i18n::trf;
 
 pub mod a11y;
 pub mod cell;
@@ -274,10 +274,14 @@ pub fn take_wheel_zoom(ui: &Ui) -> Option<f32> {
 
 fn tool_tip(t: Tool) -> &'static str {
     match t {
-        Tool::In => crate::i18n::tr("Zoom in"),
-        Tool::Out => crate::i18n::tr("Zoom out"),
-        Tool::Area => crate::i18n::tr("Zoom to area: drag a box (also Ctrl+drag, ⌘+drag on Mac)"),
-        Tool::Fit => crate::i18n::tr("Fit all (also Home, 0 or F, or double-click an empty spot)"),
+        Tool::In => lensbench_gui_base::i18n::tr("Zoom in"),
+        Tool::Out => lensbench_gui_base::i18n::tr("Zoom out"),
+        Tool::Area => {
+            lensbench_gui_base::i18n::tr("Zoom to area: drag a box (also Ctrl+drag, ⌘+drag on Mac)")
+        }
+        Tool::Fit => lensbench_gui_base::i18n::tr(
+            "Fit all (also Home, 0 or F, or double-click an empty spot)",
+        ),
     }
 }
 
@@ -357,7 +361,7 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
                 p.text(
                     b.center(),
                     egui::Align2::CENTER_CENTER,
-                    crate::i18n::tr("Fit"),
+                    lensbench_gui_base::i18n::tr("Fit"),
                     font,
                     col,
                 );

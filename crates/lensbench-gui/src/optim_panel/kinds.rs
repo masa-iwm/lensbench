@@ -1,7 +1,7 @@
 //! 項の種類の説明（ツールチップ）と、足したときの値
 
 use super::OptPanel;
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// 種類の説明（ツールチップ）
 pub(super) fn type_hint(ty: &str) -> &'static str {

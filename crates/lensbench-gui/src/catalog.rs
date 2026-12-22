@@ -7,6 +7,7 @@
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use lensbench_docedit::elem::prelude::*;
+use lensbench_gui_base::colors;
 use lensbench_gui_kit::theme;
 use serde_json::{json, Value};
 mod combo_ui;
@@ -32,7 +33,7 @@ pub(crate) use filter::{filter_glasses, filter_lenses};
 
 use crate::draw_egui as de;
 use crate::json_view::fmt_num;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GlassRow {
@@ -188,7 +189,7 @@ impl LensRow {
                 out.push(format!("{k} {}", spec_text(k, v)));
             }
         }
-        out.join(lensbench_gui_kit::i18n::tr(", "))
+        out.join(lensbench_gui_base::i18n::tr(", "))
     }
 }
 
@@ -1518,7 +1519,7 @@ fn glass_map(
     let style = lensbench_draw::glass_map::Style {
         axis: de::rgba(vis.weak_text_color()),
         dot: de::rgba(vis.selection.bg_fill),
-        highlight: de::rgba(theme::highlight(vis)),
+        highlight: colors::highlight(vis.dark_mode),
     };
     de::paint2(
         &painter,

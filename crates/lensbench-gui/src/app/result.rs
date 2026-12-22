@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn coat_notes_pick_coating_warnings() {
         let _g = crate::serve_lock();
-        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
         let v = serde_json::json!({"warnings": [
             "field 1: undersampled",
             "coating AR: the registered coating catalog X is used; AR in the coating file is not used",

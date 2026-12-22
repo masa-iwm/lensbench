@@ -1,8 +1,8 @@
 //! GUI の言語の設定: 訳の表（`lang/` の表）を渡し、言語を選ぶ。引く口（`tr`・`trf`）は
-//! [`lensbench_gui_kit::i18n`]。日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
+//! [`lensbench_gui_base::i18n`]。日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
 
 pub(crate) use kit::Lang;
-use lensbench_gui_kit::i18n as kit;
+use lensbench_gui_base::i18n as kit;
 
 const JA: &str = include_str!("../lang/ja.tsv");
 
@@ -37,7 +37,7 @@ fn slots(t: &str) -> (usize, Vec<usize>) {
 mod tests {
     use super::*;
     use lensbench_core::text::fill;
-    use lensbench_gui_kit::i18n::{table, trf};
+    use lensbench_gui_base::i18n::{table, trf};
 
     /// ソースの tr("…")・trf("…") の文字列（1 行に書いたもの）
     fn keys_in_source() -> Vec<String> {
@@ -47,6 +47,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut dirs = vec![
             root.join("src"),
+            root.join("../lensbench-gui-base/src"),
             root.join("../lensbench-gui-kit/src"),
             root.join("../lensbench-docedit/src"),
         ];

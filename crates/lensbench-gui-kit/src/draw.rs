@@ -1,6 +1,7 @@
-//! `lensbench-draw` の点・矩形と egui の間の写し
+//! `lensbench-draw` の点・矩形・色と egui の間の写し
 
-use egui::{Pos2, Rect, Vec2};
+use egui::{Color32, Pos2, Rect, Vec2};
+use lensbench_draw::color::Rgba;
 use lensbench_draw::geom::{v2, Rect2, V2};
 
 pub fn pos(p: V2) -> Pos2 {
@@ -25,4 +26,12 @@ pub fn rect(r: Rect2) -> Rect {
 
 pub fn rect2(r: Rect) -> Rect2 {
     Rect2::from_min_max(v(r.min), v(r.max))
+}
+
+pub fn rgba(c: Color32) -> Rgba {
+    Rgba(c.to_array())
+}
+
+pub fn color(c: Rgba) -> Color32 {
+    Color32::from_rgba_premultiplied(c.0[0], c.0[1], c.0[2], c.0[3])
 }

@@ -2,7 +2,7 @@
 //! 図が入るまでの、どの解析にも使える表示。
 
 use egui::{CollapsingHeader, RichText, Ui};
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use serde_json::Value;
 
 /// 長い数の並びは先頭だけ示す

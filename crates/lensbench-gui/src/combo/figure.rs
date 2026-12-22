@@ -17,6 +17,7 @@ use crate::draw_egui as de;
 use egui::{Align2, FontId, Galley, Painter};
 use lensbench_draw::view2d as d2;
 pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
+use lensbench_gui_base::colors;
 use std::sync::Arc;
 
 fn panning(ui: &Ui, resp: &egui::Response) -> bool {
@@ -164,7 +165,7 @@ pub(super) fn figure(
         &h,
         xf,
         de::rect2(rect),
-        &style2(&vis, accent, weak),
+        &colors::style2(vis.dark_mode, de::rgba(accent)),
         ms,
     );
     de::paint2(&painter, prims);
@@ -391,27 +392,6 @@ fn scene(
         &mut measure,
     );
     (sc, elems)
-}
-
-/// 図の色（見た目の設定から）
-fn style2(vis: &egui::Visuals, accent: Color32, weak: Color32) -> d2::Style2<'static> {
-    d2::Style2 {
-        accent: de::rgba(accent),
-        weak: de::rgba(weak),
-        glass: de::rgba(theme::glass_fill(vis)),
-        mirror: de::rgba(theme::mirror_fill(vis)),
-        mech_fill: de::rgba(theme::mech_fill(vis)),
-        mech_line: de::rgba(theme::mech_line(vis)),
-        highlight: de::rgba(theme::highlight(vis)),
-        axis: de::rgba(vis.widgets.noninteractive.bg_stroke.color),
-        image: de::rgba(vis.strong_text_color()),
-        sensor: de::rgba(vis.warn_fg_color),
-        series: &series,
-    }
-}
-
-fn series(k: usize) -> lensbench_draw::color::Rgba {
-    de::rgba(theme::series(k))
 }
 
 /// クリック・ドラッグ（要素を選ぶ・開く・光軸に沿って動かす・Shift で偏心、寸法を選ぶ・書き換えを始める）。

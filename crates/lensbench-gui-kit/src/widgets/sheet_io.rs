@@ -1,11 +1,11 @@
-//! 表の部品のコピー・貼り付け（表計算との行き来）。字の読み書きと貼る段取りは [`crate::table_io`]、
+//! 表の部品のコピー・貼り付け（表計算との行き来）。字の読み書きと貼る段取りは [`lensbench_gui_base::table_io`]、
 //! ここは表の部品（[`Sheet`]）をその形に見せる所と、貼る前の確かめの一覧
 
 use egui::{RichText, Ui};
 
 use super::{Cell, Kind, Out, Sheet, SheetState};
-use crate::i18n::{tr, trf};
-use crate::table_io::{self, Grid, Plan, Sep};
+use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::table_io::{self, Grid, Plan, Sep};
 use std::cell::RefCell;
 
 /// 表の部品を行き来の形に

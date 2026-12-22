@@ -11,7 +11,7 @@ use lensbench_docedit::elem::state_sys::SNAP_KEYS;
 use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::{find_block, DocOp};
 use lensbench_project::Project;
 use serde_json::{Map, Value};

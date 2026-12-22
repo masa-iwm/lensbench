@@ -3,7 +3,7 @@
 use egui::{RichText, Sense, Ui};
 
 use super::{Cell, Edit, Grab, Kind, Out, Sheet, SheetState, ARROW_W};
-use crate::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// 行の番号のドラッグの行き先（ポインタの高さの行）と、落とす所の線
 pub(super) fn row_target(ui: &Ui, st: &mut SheetState, out: &mut Out, r: usize, n: usize) {

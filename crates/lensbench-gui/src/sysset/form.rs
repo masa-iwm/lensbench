@@ -14,7 +14,7 @@ use super::{
 };
 use super::{ApertureField, Choice};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
 #[path = "form_sheets.rs"]

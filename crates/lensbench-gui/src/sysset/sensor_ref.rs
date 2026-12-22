@@ -7,7 +7,7 @@ use lensbench_project::light::Channel;
 use serde_json::{Map, Value};
 
 use crate::catalog::devices::{self, Device};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 参照 r を検出器の `sensor` の値に

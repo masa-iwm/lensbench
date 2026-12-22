@@ -1,6 +1,6 @@
 //! 表の部品（最適化の変数・評価関数の項、公差、差し替え探索、ズームなどで共通）。レンズデータの表と同じ操作にする:
 //! クリックでセルを選び、矢印・Tab・Home・End で移る。打った文字・Enter・F2・ダブルクリックで書き始め、Enter で確定、
-//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`crate::table_io`]）、
+//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
 //! Insert で前に行を足し、Ctrl+Shift+↑↓ で選んだ行を上下へ動かし、Ctrl+D で選んだ行の写しを下に挿入し、Ctrl+Delete で行を消す。右クリックの欄でも同じ操作ができる。
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
@@ -19,7 +19,7 @@ use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
 pub use super::num::{drag_value, nudge};
-use crate::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// セルの値の種類（書き方・描き方・ドラッグ）
 #[derive(Clone, Debug, PartialEq)]
@@ -87,7 +87,7 @@ impl Cell {
     }
     /// 数の値: 写す・書き始める字は全桁、見せる字は短く
     pub fn value(x: f64) -> Cell {
-        Cell::num(crate::table_io::full(x)).shown(lensbench_core::text::fmt_num(x))
+        Cell::num(lensbench_gui_base::table_io::full(x)).shown(lensbench_core::text::fmt_num(x))
     }
     pub fn boolean(b: bool) -> Cell {
         Cell::of(if b { "true" } else { "false" }, Kind::Bool)
@@ -339,7 +339,7 @@ impl SheetState {
         self.edit.is_some()
     }
     /// 書けない値があって確かめを待っている貼り付け（試験から見る）
-    pub fn pending(&self) -> Option<&crate::table_io::Plan> {
+    pub fn pending(&self) -> Option<&lensbench_gui_base::table_io::Plan> {
         self.pending.as_ref().map(|p| &p.plan)
     }
 }

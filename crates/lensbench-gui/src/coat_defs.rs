@@ -7,7 +7,7 @@ use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot};
 use lensbench_project::filter::{CoatSpec, Ideal};
 
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 #[path = "coat_curve.rs"]

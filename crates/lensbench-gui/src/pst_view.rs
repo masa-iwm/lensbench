@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::figures::weak;
 use lensbench_core::text::fmt_sig;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 角度ごとの (角度 [deg], log10 PST)。PST が 0（何も届かない）の角度は抜く

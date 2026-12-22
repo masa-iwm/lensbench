@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::OptPanel;
 use lensbench_engine::session::views::OptimizeView;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel) {
     p.fields_ui(ui, "starts", &["starts"]);

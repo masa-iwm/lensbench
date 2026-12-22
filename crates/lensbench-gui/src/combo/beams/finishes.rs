@@ -4,7 +4,7 @@
 
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::BlockFace;
@@ -524,7 +524,7 @@ mod tests {
     fn finishes_window_stays_open_while_editing() {
         use egui_kittest::kittest::{by, Queryable};
         let _g = crate::serve_lock();
-        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
         let mut h = egui_kittest::Harness::builder()
             .allow_missing_glyphs()
             .with_size(egui::vec2(900.0, 900.0))

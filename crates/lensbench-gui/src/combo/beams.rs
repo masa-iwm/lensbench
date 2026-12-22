@@ -11,7 +11,7 @@ use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 use super::FigAct;
 
 pub(crate) mod finishes;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・

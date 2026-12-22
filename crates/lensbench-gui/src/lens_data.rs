@@ -24,7 +24,7 @@ use names::{IRR_LABELS, ODD_LABELS, TILT_LABELS};
 
 use std::collections::BTreeSet;
 
-use lensbench_gui_kit::table_io::{self, Sep};
+use lensbench_gui_base::table_io::{self, Sep};
 
 #[cfg(test)]
 use lines::{fold_lines, lines_of, run_end, visible_key, Line};
@@ -35,7 +35,7 @@ use lensbench_engine::session::views;
 use serde_json::{json, Map, Value};
 
 use crate::json_view::fmt_num;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 表の 1 行（1 つの面）

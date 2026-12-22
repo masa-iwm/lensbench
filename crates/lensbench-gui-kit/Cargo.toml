@@ -1,6 +1,6 @@
 [package]
 name = "lensbench-gui-kit"
-description = "Leaf crate of lensbench's GUI parts (widgets, plot tools, theme, fonts, the translation lookup); depends on no computing crate"
+description = "Leaf crate of lensbench's GUI parts (widgets, plot tools, theme, fonts); depends on no computing crate"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,19 +16,16 @@ doctest = false
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
 lensbench-draw = { path = "../lensbench-draw" }
-lensbench-lang = { path = "../lensbench-lang" }
+lensbench-gui-base = { path = "../lensbench-gui-base" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-serde = { version = "1", features = ["derive"] }
 egui = { version = "0.38", default-features = false }
 egui_extras = { version = "0.38", default-features = false }
 egui_plot = "0.39"
 ab_glyph = "0.2"
-sys-locale = "0.3"
 png = "0.18"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Element"] }
-sys-locale = { version = "0.3", features = ["js"] }
 
 [dev-dependencies]
 # 部品を egui の 1 フレームずつ回して確かめる（AccessKit の木でボタンを探して押す）

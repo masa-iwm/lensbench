@@ -36,7 +36,7 @@ case "$step" in
     done
     ;;
   web)
-    cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web -p lensbench-gui -p lensbench-gui-kit -p lensbench-draw -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web -p lensbench-gui -p lensbench-gui-base -p lensbench-gui-kit -p lensbench-draw -- -D warnings
     # 画面用・計算用の wasm は feature を片方だけにして作る（scripts/build_web.sh）。片方だけでも通るか
     cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web --no-default-features --features gui -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p lensbench-web --no-default-features --features worker -- -D warnings

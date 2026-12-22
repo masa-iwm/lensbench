@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 /// 言語はプロセスで 1 つなので、ほかの画面の試験と重ねない
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     let g = crate::serve_lock();
-    crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
+    crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
     g
 }
 

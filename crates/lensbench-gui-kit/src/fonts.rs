@@ -96,7 +96,7 @@ pub fn follow_lang(ctx: &egui::Context) {
         return;
     };
     let prop = fonts.families.entry(FontFamily::Proportional).or_default();
-    if reorder(prop, crate::i18n::is_ja()) {
+    if reorder(prop, lensbench_gui_base::i18n::is_ja()) {
         ctx.set_fonts(fonts);
     }
 }

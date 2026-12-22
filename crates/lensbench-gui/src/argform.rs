@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 pub(crate) mod schema;
@@ -90,7 +90,7 @@ impl ArgSpec {
         if let Some(l) = self.label {
             return tr(l).to_string();
         }
-        if lensbench_gui_kit::i18n::is_ja() {
+        if lensbench_gui_base::i18n::is_ja() {
             if let Some(h) = doc_head(&self.doc) {
                 return h;
             }
@@ -112,7 +112,7 @@ impl ArgSpec {
         };
         match u.as_str() {
             "レンズ単位" => tr("lens units").to_string(),
-            _ if !u.is_ascii() && !u.contains('µ') && !lensbench_gui_kit::i18n::is_ja() => {
+            _ if !u.is_ascii() && !u.contains('µ') && !lensbench_gui_base::i18n::is_ja() => {
                 String::new()
             }
             _ => u,
@@ -1138,7 +1138,7 @@ mod tests {
     fn arrow_keys_step_like_other_number_fields() {
         use egui_kittest::kittest::{by, Queryable};
         let _g = crate::serve_lock();
-        crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
+        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
         let mut w = spec("wave", "num", None);
         w.default = json!(0.5);
         let mut r = spec("rings", "count", None);

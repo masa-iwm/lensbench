@@ -3,7 +3,7 @@
 use egui::{RichText, Ui};
 
 use super::{Act, Block, CellMenu, RowMenu};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// 右クリックの欄の群: 選んだ範囲（Shift で選ぶ）の要素を群にする・行の入っている群を解除する（内の群から）
 pub(super) fn group_menu(

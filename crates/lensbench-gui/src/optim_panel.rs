@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 
 use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 mod fields;

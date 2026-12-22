@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use super::{LensRow, RowKind};
 use crate::json_view::fmt_num;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// カタログのカメラか光源の品 1 つ
 #[derive(Debug, Clone, PartialEq)]

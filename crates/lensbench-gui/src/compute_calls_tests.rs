@@ -13,14 +13,14 @@
 //! - Web 版の置き場: 画面が共有の置き場から取った STEP をキャッシュに入れる（取るのは画面、測るのは `cad_step`）
 //!
 //! 文書の層（`lensbench_project`・`lensbench_docedit`）、描き手（`lensbench_draw`）、言葉（`lensbench_lang`）、
-//! 部品（`lensbench_gui_kit`）と口（`lensbench_engine`）は丸ごと使ってよい。
+//! 部品（`lensbench_gui_base`・`lensbench_gui_kit`）と口（`lensbench_engine`）は丸ごと使ってよい。
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 /// 丸ごと使ってよいクレート
 const LAYERS: &[&str] = &[
-    "engine", "project", "docedit", "draw", "lang", "gui_kit", "gui",
+    "engine", "project", "docedit", "draw", "lang", "gui_base", "gui_kit", "gui",
 ];
 
 /// 計算のクレートから使う物（道の頭）と分け

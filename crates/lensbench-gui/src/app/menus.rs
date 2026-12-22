@@ -230,7 +230,7 @@ impl App {
             "theme system",
             Msg::Theme(Mode::System),
         );
-        for i in 0..theme::ACCENTS.len() {
+        for i in 0..colors::ACCENTS.len() {
             push(
                 trf("Accent color {}", &[&(i + 1)]),
                 "accent color",
@@ -863,7 +863,7 @@ impl App {
             }
             ui.label(RichText::new(tr("Accent color")).small().color(weak));
             ui.horizontal(|ui| {
-                for (i, a) in theme::ACCENTS.iter().enumerate() {
+                for (i, a) in colors::ACCENTS.iter().enumerate() {
                     let c = Color32::from_rgb(a[0], a[1], a[2]);
                     let on = self.c.s.look.accent == *a;
                     if ui

@@ -4,7 +4,7 @@
 
 use egui::{Key, Response, Ui};
 use lensbench_core::surface::SurfType;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// 名前の候補を作るための系の面・玉・群
 #[derive(Debug, Clone, Default)]
@@ -324,7 +324,7 @@ fn cached_complete(
     sys.airs.hash(&mut h);
     sys.moves.hash(&mut h);
     format!("{set:?}").hash(&mut h);
-    lensbench_gui_kit::i18n::is_ja().hash(&mut h);
+    lensbench_gui_base::i18n::is_ja().hash(&mut h);
     let key = h.finish();
     let (cid, mid) = (sid.with("cands"), sid.with("matches"));
     let cands = match ui.data(|d| d.get_temp::<(u64, Cands)>(cid)) {

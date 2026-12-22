@@ -18,7 +18,7 @@ use crate::json_view::fmt_num;
 use crate::optim_panel::{section, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
 pub(crate) use crate::swap_insert::insert_row_ops;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
 
@@ -640,7 +640,7 @@ fn result_ui(
             egui::CollapsingHeader::new(format!("{b}: {}", names.len()))
                 .id_salt(("swap_cands", k))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(names.join(lensbench_gui_kit::i18n::tr(", "))).small());
+                    ui.label(RichText::new(names.join(lensbench_gui_base::i18n::tr(", "))).small());
                 });
         }
         return;

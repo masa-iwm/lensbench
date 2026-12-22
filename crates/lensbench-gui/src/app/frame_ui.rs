@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::layout::Areas;
-use lensbench_gui_kit::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRIP};
+use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, WinPlace, STRIP};
 
 /// 区画の見出しの高さ
 const HEAD: f32 = 20.0;

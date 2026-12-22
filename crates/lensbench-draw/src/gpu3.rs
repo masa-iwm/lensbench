@@ -5,7 +5,8 @@
 //!   動かす・拡大するだけなら並べ直さない。回したときだけ並べ直して番号の束を送る
 //! - [`xform`] は頂点を図の矩形へ写す値（そのフレームの uniform）
 //! - [`GLSL_VERTEX`]・[`GLSL_FRAGMENT`] は頂点を写して塗る陰の付け方（GLSL 1.40 と GLSL ES 3.00 に共通の書き方。
-//!   版の行は当て板が前に足す）
+//!   版の行は当て板が前に足す）。[`WGSL`] は同じ式を WGSL で書いたもの（wgpu・WebGPU の当て板が使う。uniform の
+//!   中身は [`Xform::uniforms`]）。片方の式を変えたら、もう片方も同じに変える
 //!
 //! 絵は [`crate::view3d::frame`]（CPU で形を並べる描き手）と同じ: 網はどれも半透明なので深度は使わず、三角形と
 //! 光線の短い線分を、重心の深さで遠い順に塗る。陰の付け方・色の丸め・線の縁のぼかし（1 px）もそろえる。
@@ -21,7 +22,7 @@ use crate::view3d::{inner, pieces, unit_normal, Cam, Look, Scene3, RAY_WIDTH};
 /// 塗るときに画素の微分で求める
 pub const VERT_BYTES: usize = 24;
 
-/// `a_aux` の 4 つ目に入れる太さの縮め方（太さ [点] / これ が −1〜1 に入る。[`GLSL_VERTEX`] の `8.0` と同じ）
+/// `a_aux` の 4 つ目に入れる太さの縮め方（太さ [点] / これ が −1〜1 に入る。[`GLSL_VERTEX`]・[`WGSL`] の `8.0` と同じ）
 pub const WIDTH_SCALE: f32 = 8.0;
 
 /// 頂点の属性の型
@@ -34,7 +35,7 @@ pub enum Attr {
     I16Norm,
 }
 
-/// 頂点の属性: 名前、成分の数、型、byte の位置
+/// 頂点の属性: 名前、成分の数、型、byte の位置（[`WGSL`] の `@location` はこの並びの番号）
 pub const ATTRIBUTES: [(&str, i32, Attr, i32); 3] = [
     ("a_pos", 3, Attr::F32, 0),
     ("a_color", 4, Attr::U8Norm, 12),
@@ -169,6 +170,24 @@ pub struct Xform {
     pub light: [f32; 3],
 }
 
+impl Xform {
+    /// [`WGSL`] の uniform `U` の中身（`U` と同じ並び。mat3x3 の列は 16 byte おき）。`px` は図の大きさ [画素]、`ppp` は
+    /// 1 点あたりの画素の数
+    pub fn uniforms(&self, px: [f32; 2], ppp: f32) -> [f32; 24] {
+        let r = &self.rot;
+        let n = &self.ndc;
+        let l = &self.light;
+        [
+            r[0], r[1], r[2], 0.0, //
+            r[3], r[4], r[5], 0.0, //
+            r[6], r[7], r[8], 0.0, //
+            n[0], n[1], n[2], n[3], //
+            l[0], l[1], l[2], 0.0, //
+            px[0], px[1], ppp, 0.0,
+        ]
+    }
+}
+
 /// 大きさ `size` [点] の図に、場面 `sc` を向き `cam` で写す値（[`crate::view3d::frame`] の写し方と同じ）
 pub fn xform(sc: &Scene3, cam: &Cam, size: [f32; 2]) -> Xform {
     let s = cam.scale(inner(size), sc.half, sc.radius);
@@ -257,6 +276,63 @@ void main() {
     } else {
         o_color = v_color * clamp(v_hw - abs(v_edge), 0.0, 1.0);
     }
+}
+"#;
+
+/// [`GLSL_VERTEX`]・[`GLSL_FRAGMENT`] と同じ陰の付け方の WGSL（入口は `vs` と `fs`）。頂点の属性の番号は
+/// [`ATTRIBUTES`] の並び、uniform は group 0・binding 0 の 1 つ（[`Xform::uniforms`]）
+pub const WGSL: &str = r#"
+struct U {
+    rot: mat3x3<f32>,
+    ndc: vec4<f32>,
+    light: vec4<f32>,
+    // 図の大きさ [画素]（x・y）と、1 点あたりの画素の数（z）
+    px: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> u: U;
+struct In {
+    @location(0) pos: vec3<f32>,
+    @location(1) color: vec4<f32>,
+    @location(2) aux: vec4<f32>,
+};
+struct Out {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) view: vec3<f32>,
+    // 線か（1）、線の真ん中からの隔たり、線の半分の太さ [画素]
+    @location(2) line: vec3<f32>,
+};
+@vertex fn vs(i: In) -> Out {
+    let v = u.rot * i.pos;
+    var p = v.xy * u.ndc.xy + u.ndc.zw;
+    var o: Out;
+    o.color = i.color;
+    o.view = v;
+    o.line = vec3<f32>(0.0, 0.0, 1.0);
+    let w = i.aux.w * 8.0;
+    if (abs(w) >= 0.5) {
+        let d = (u.rot * i.aux.xyz).xy * u.ndc.xy * u.px.xy * 0.5;
+        let l = length(d);
+        var n = vec2<f32>(0.0, 1.0);
+        if (l > 1e-6) { n = vec2<f32>(-d.y, d.x) / l; }
+        let hw = 0.5 * abs(w) * u.px.z + 0.5;
+        let side = select(-1.0, 1.0, w > 0.0);
+        p += n * side * hw * 2.0 / u.px.xy;
+        o.line = vec3<f32>(1.0, side * hw, hw);
+    }
+    o.clip = vec4<f32>(p, 0.0, 1.0);
+    return o;
+}
+@fragment fn fs(i: Out) -> @location(0) vec4<f32> {
+    // 微分は分岐の外で取る（WGSL の決まり）
+    let n = cross(dpdx(i.view), dpdy(i.view));
+    let l = length(n);
+    if (i.line.x >= 0.5) {
+        return i.color * clamp(i.line.z - abs(i.line.y), 0.0, 1.0);
+    }
+    var shade = 1.0;
+    if (l > 0.0) { shade = 0.45 + 0.55 * abs(dot(n / l, u.light.xyz)); }
+    return vec4<f32>(min(i.color.rgb * shade, vec3<f32>(1.0)) * i.color.a, i.color.a);
 }
 "#;
 
@@ -476,6 +552,8 @@ mod tests {
         assert!(GLSL_VERTEX.contains(&format!("a_aux.w * {WIDTH_SCALE:.1}")));
         // 陰の付け方は太さ 0.5 点より細いものを三角形と見る
         assert!(RAY_WIDTH > 0.5 && GLSL_VERTEX.contains("abs(w) < 0.5"));
+        assert!(WGSL.contains(&format!("i.aux.w * {WIDTH_SCALE:.1}")));
+        assert!(WGSL.contains("abs(w) >= 0.5"));
         let sc = scene();
         let b = Batch::new(&sc, &look(&sc), &[]);
         let mesh_verts: usize = sc.meshes.iter().map(|m| m.pos.len()).sum();
@@ -485,6 +563,69 @@ mod tests {
         let v = b.prims[b.quad.iter().position(|q| *q).unwrap()][0] as usize;
         let w = i16_at(&b.verts, v * VERT_BYTES + 22) as f32 / 32767.0 * WIDTH_SCALE;
         assert!((w - RAY_WIDTH).abs() < 1e-3, "{w}");
+    }
+
+    /// WGSL は検証を通り、頂点の属性の番号と型は [`ATTRIBUTES`]、uniform の並びは [`Xform::uniforms`] と同じ
+    #[test]
+    fn wgsl_matches_the_batch_and_uniforms() {
+        use naga::{Binding, ShaderStage, TypeInner, VectorSize};
+        let m = naga::front::wgsl::parse_str(WGSL).unwrap_or_else(|e| panic!("{e}"));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&m)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        let entry = |stage| m.entry_points.iter().find(|e| e.stage == stage).unwrap();
+        assert_eq!(entry(ShaderStage::Fragment).name, "fs");
+        let vs = entry(ShaderStage::Vertex);
+        assert_eq!(vs.name, "vs");
+        let members = |ty| match &m.types[ty].inner {
+            TypeInner::Struct { members, span } => (members, *span),
+            t => panic!("{t:?}"),
+        };
+        let (attrs, _) = members(vs.function.arguments[0].ty);
+        assert_eq!(attrs.len(), ATTRIBUTES.len());
+        for (k, (a, (name, n, ..))) in attrs.iter().zip(ATTRIBUTES).enumerate() {
+            assert_eq!(a.name.as_deref(), name.strip_prefix("a_"));
+            assert!(
+                matches!(a.binding, Some(Binding::Location { location, .. }) if location == k as u32)
+            );
+            let size = match m.types[a.ty].inner {
+                TypeInner::Vector { size, .. } => size,
+                ref t => panic!("{t:?}"),
+            };
+            assert_eq!(
+                size,
+                if n == 3 {
+                    VectorSize::Tri
+                } else {
+                    VectorSize::Quad
+                }
+            );
+        }
+        // uniform: 目印の値を入れて、WGSL の側の byte の位置から読む
+        let (_, u) = m.global_variables.iter().next().unwrap();
+        let (fields, span) = members(u.ty);
+        let x = Xform {
+            rot: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0],
+            ndc: [10.0, 11.0, 12.0, 13.0],
+            light: [14.0, 15.0, 16.0],
+        };
+        let b = x.uniforms([17.0, 18.0], 19.0);
+        assert_eq!(span as usize, std::mem::size_of_val(&b));
+        let at = |name: &str, n: usize| {
+            let f = fields.iter().find(|f| f.name.as_deref() == Some(name));
+            let k = f.unwrap().offset as usize / 4;
+            b[k..k + n].to_vec()
+        };
+        let rot = at("rot", 12);
+        for c in 0..3 {
+            assert_eq!(rot[4 * c..4 * c + 3], x.rot[3 * c..3 * c + 3]);
+        }
+        assert_eq!(at("ndc", 4), x.ndc);
+        assert_eq!(at("light", 3), x.light);
+        assert_eq!(at("px", 3), [17.0, 18.0, 19.0]);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use egui::{Key, Response, Ui};
 
-use crate::i18n::trf;
+use lensbench_gui_base::i18n::trf;
 
 /// 入力欄が受けたキー（このフレーム）
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

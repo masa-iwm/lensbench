@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::figures::{f64s, heatmap, memo, weak, Cmap, Grid};
 use lensbench_core::text::fmt_sig;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 対数の図で見せる桁の数（ピークから下へ）

@@ -5,7 +5,7 @@ use egui::{RichText, Ui};
 use lensbench_core::system::GlassTemplate;
 use lensbench_design::glass_sub::RESIST_NAMES;
 
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// 欄を描いて g を変える（既定に戻ったら None）。変えたら true
 pub(crate) fn ui(ui: &mut Ui, g: &mut Option<GlassTemplate>, weak: egui::Color32) -> bool {

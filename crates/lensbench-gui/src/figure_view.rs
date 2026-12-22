@@ -17,7 +17,7 @@ use lensbench_analysis::Typed;
 
 use crate::figures::{weak, Cmap, Cmp, FigState, Grid, Out};
 use lensbench_core::text::fmt_sig;
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
 /// 結果の画面が置く、図の記述に渡す系の情報（[`FigureCx`]、ui の一時データの鍵）

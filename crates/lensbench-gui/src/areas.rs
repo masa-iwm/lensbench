@@ -1,12 +1,12 @@
 //! 文書のパネルを区画（[`Area`]）ごとのドックに持つ。パネルの種類が入る区画は決まっていて（[`Kind::area`]）、
 //! 区画の中ではタブ・分割を egui_dock に任せる。区画をまたいでパネルを動かすことはない。
-//! 区画の大きさ・たたみはアプリの設定（[`lensbench_gui_kit::frame::Frame`]）で、ここには持たない
+//! 区画の大きさ・たたみはアプリの設定（[`lensbench_gui_base::frame::Frame`]）で、ここには持たない
 
 use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabPath};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{home_of, probe, redock, Home, Kind, Pane};
-use lensbench_gui_kit::frame::Area;
+use lensbench_gui_base::frame::Area;
 
 /// 区画ごとのドック（図・構造・表・設定・結果）
 #[derive(Clone, Serialize, Deserialize)]

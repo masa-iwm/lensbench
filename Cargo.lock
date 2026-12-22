@@ -3068,6 +3068,7 @@ dependencies = [
 name = "lensbench-draw"
 version = "0.28.0-dev"
 dependencies = [
+ "naga 31.0.1",
  "serde_json",
 ]
 
@@ -3148,6 +3149,7 @@ dependencies = [
  "lensbench-engine",
  "lensbench-export",
  "lensbench-formats",
+ "lensbench-gui-base",
  "lensbench-gui-kit",
  "lensbench-lang",
  "lensbench-project",
@@ -3168,6 +3170,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lensbench-gui-base"
+version = "0.28.0-dev"
+dependencies = [
+ "lensbench-core",
+ "lensbench-draw",
+ "lensbench-lang",
+ "serde",
+ "serde_json",
+ "sys-locale",
+]
+
+[[package]]
 name = "lensbench-gui-kit"
 version = "0.28.0-dev"
 dependencies = [
@@ -3178,11 +3192,9 @@ dependencies = [
  "egui_plot",
  "lensbench-core",
  "lensbench-draw",
- "lensbench-lang",
+ "lensbench-gui-base",
  "png",
- "serde",
  "serde_json",
- "sys-locale",
  "web-sys",
 ]
 

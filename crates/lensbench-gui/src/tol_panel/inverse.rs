@@ -3,7 +3,7 @@
 use crate::json_view::fmt_num;
 use egui::{RichText, Ui};
 use lensbench_design::tolerance::ToleranceReport;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 /// 逆感度で締めた公差の表（締めた公差だけ。元の範囲 → 締めた範囲）
 pub(super) fn table(

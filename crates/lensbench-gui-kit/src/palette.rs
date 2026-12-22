@@ -2,7 +2,7 @@
 
 use egui::{Key, RichText};
 
-use crate::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// パレットの 1 行
 pub struct Item<C> {

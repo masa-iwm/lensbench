@@ -449,7 +449,7 @@ fn folded_labels_follow_view() {
 fn click_selects_mechanical_part() {
     // 説明の文言を英語で比べる（言語はプロセスで 1 つ）
     let _g = crate::serve_lock();
-    crate::i18n::set(lensbench_gui_kit::i18n::Lang::En);
+    crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap())

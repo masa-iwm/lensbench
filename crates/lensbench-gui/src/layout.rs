@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use egui_dock::{DockState, NodeIndex};
 
 pub(crate) use crate::areas::Areas;
-pub(crate) use lensbench_gui_kit::frame::Area;
+pub(crate) use lensbench_gui_base::frame::Area;
 use serde::{Deserialize, Serialize};
 
-use lensbench_gui_kit::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
 

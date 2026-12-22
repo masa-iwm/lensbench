@@ -1,0 +1,27 @@
+[package]
+name = "lensbench-gui-base"
+description = "Parts of lensbench's GUI that do not depend on a GUI toolkit (area layout, clipboard tables, the translation lookup, colors); depends on no computing crate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+lensbench-draw = { path = "../lensbench-draw" }
+lensbench-lang = { path = "../lensbench-lang" }
+serde = { version = "1", features = ["derive"] }
+sys-locale = "0.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+sys-locale = { version = "0.3", features = ["js"] }
+
+[dev-dependencies]
+serde_json = "1"

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use crate::combo_tree::CB_FIELD;
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 mod cells;

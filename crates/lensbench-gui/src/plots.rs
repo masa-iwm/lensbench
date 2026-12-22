@@ -8,7 +8,7 @@ use crate::draw_egui as de;
 use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
 use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 瞳の点（同心円。中心と、k 番目の輪に 6k 点）。最初の点は主光線（0, 0）

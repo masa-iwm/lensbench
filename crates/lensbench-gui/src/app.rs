@@ -100,9 +100,10 @@ use crate::worker::{
 };
 use crate::{argform, combo, figures, i18n, lens_data, split};
 use lensbench_draw::spot::SpotRays;
-use lensbench_gui_kit::i18n::{n_, tr, trf, Lang};
+use lensbench_gui_base::colors::{self, Look, Mode};
+use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
 use lensbench_gui_kit::palette::{Item, Palette};
-use lensbench_gui_kit::theme::{self, Look, Mode};
+use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
@@ -115,7 +116,7 @@ pub(crate) struct Settings {
     pub look: Look,
     pub lang: Lang,
     /// 区画の大きさとたたみ
-    pub frame: lensbench_gui_kit::frame::Frame,
+    pub frame: lensbench_gui_base::frame::Frame,
     /// 組合せを変えたらすぐ系を作り直す
     pub auto_build: bool,
     /// レイアウト図・書き出しの光線と書き出しの設定

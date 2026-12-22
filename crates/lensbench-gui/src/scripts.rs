@@ -121,7 +121,7 @@ mod native {
         parse_result, put_job, put_result, Item, Job, JobState, Result1, Run, Shown, JOB_MARK,
         RESULT_MARK,
     };
-    use lensbench_gui_kit::i18n::tr;
+    use lensbench_gui_base::i18n::tr;
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};

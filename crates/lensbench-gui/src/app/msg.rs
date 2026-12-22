@@ -462,7 +462,7 @@ impl App {
                 self.c.fx.push(Effect::Look);
             }
             Msg::Accent(i) => {
-                self.c.s.look.accent = theme::ACCENTS[i % theme::ACCENTS.len()];
+                self.c.s.look.accent = colors::ACCENTS[i % colors::ACCENTS.len()];
                 self.c.fx.push(Effect::Look);
             }
             Msg::Lang(l) => {

@@ -186,7 +186,7 @@ impl AxisEdit {
         let id = Self::id(resp);
         let mut e: AxisEdit = ui.data(|d| d.get_temp(id))?;
         let (mut open, mut out, mut close) = (true, None, false);
-        egui::Window::new(crate::i18n::tr("Axis range"))
+        egui::Window::new(lensbench_gui_base::i18n::tr("Axis range"))
             .id(id.with("win"))
             .open(&mut open)
             .collapsible(false)
@@ -195,18 +195,21 @@ impl AxisEdit {
             .show(ui.ctx(), |ui| {
                 egui::Grid::new(id.with("grid")).show(ui, |ui| {
                     ui.label("");
-                    ui.label(crate::i18n::tr("Min"));
-                    ui.label(crate::i18n::tr("Max"));
+                    ui.label(lensbench_gui_base::i18n::tr("Min"));
+                    ui.label(lensbench_gui_base::i18n::tr("Max"));
                     ui.end_row();
                     for (k, name) in ["Horizontal axis", "Vertical axis"].into_iter().enumerate() {
-                        ui.label(crate::i18n::tr(name));
+                        ui.label(lensbench_gui_base::i18n::tr(name));
                         for j in 0..2 {
                             let i = 2 * k + j;
                             let te = egui::TextEdit::singleline(&mut e.v[i]).desired_width(90.0);
                             let r = ui.add(te);
                             let what = if j == 0 { "Min" } else { "Max" };
-                            let label =
-                                format!("{} {}", crate::i18n::tr(name), crate::i18n::tr(what));
+                            let label = format!(
+                                "{} {}",
+                                lensbench_gui_base::i18n::tr(name),
+                                lensbench_gui_base::i18n::tr(what)
+                            );
                             crate::widgets::name_field(&r, &label, &e.v[i]);
                         }
                         ui.end_row();
@@ -215,11 +218,11 @@ impl AxisEdit {
                 if e.bad {
                     ui.colored_label(
                         ui.visuals().error_fg_color,
-                        crate::i18n::tr("Enter numbers with min < max"),
+                        lensbench_gui_base::i18n::tr("Enter numbers with min < max"),
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::tr("Apply")).clicked() {
+                    if ui.button(lensbench_gui_base::i18n::tr("Apply")).clicked() {
                         let n: Vec<Option<f64>> =
                             e.v.iter()
                                 .map(|s| {
@@ -238,7 +241,7 @@ impl AxisEdit {
                             _ => e.bad = true,
                         }
                     }
-                    close = ui.button(crate::i18n::tr("Close")).clicked();
+                    close = ui.button(lensbench_gui_base::i18n::tr("Close")).clicked();
                 });
             });
         ui.data_mut(|d| {

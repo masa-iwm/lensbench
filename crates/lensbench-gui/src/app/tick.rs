@@ -92,7 +92,7 @@ impl App {
             if !lost.is_empty() && census[0] > 0 {
                 self.c.info(trf(
                     "Removed {} (Ctrl+Z to undo)",
-                    &[&lost.join(lensbench_gui_kit::i18n::tr(", "))],
+                    &[&lost.join(lensbench_gui_base::i18n::tr(", "))],
                 ));
             }
         }

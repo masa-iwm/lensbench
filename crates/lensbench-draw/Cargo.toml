@@ -15,3 +15,7 @@ doctest = false
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[dev-dependencies]
+# 3D 表示の WGSL を読んで検証する（lensbench-gpu の wgpu と同じ版）
+naga = { version = "31", default-features = false, features = ["wgsl-in"] }

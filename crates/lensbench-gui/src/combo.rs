@@ -12,7 +12,7 @@ use crate::json_view::fmt_num;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::fig_edit::FigEdit;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 pub(crate) mod beams;

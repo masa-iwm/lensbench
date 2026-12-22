@@ -107,7 +107,7 @@ impl Args {
 /// 通し確認の設定: 日本語、確かめる窓で止まらない（答えは「いいえ」）、引数でフォルダを渡さなければ通常の起動と
 /// 同じく exe の隣の catalogs/ を使う（配る版の確認）
 pub(crate) fn prepare(args: &Args, s: &mut crate::app::Settings) {
-    s.lang = lensbench_gui_kit::i18n::Lang::Ja;
+    s.lang = lensbench_gui_base::i18n::Lang::Ja;
     crate::files::set_unattended(true);
     if args.glass_dirs.is_empty() && args.lens_dirs.is_empty() {
         if let Some(d) = crate::portable::exe_dir() {

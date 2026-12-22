@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::sheet::{deliver_csv, take_file_requests, FileReq};
 
 use super::*;

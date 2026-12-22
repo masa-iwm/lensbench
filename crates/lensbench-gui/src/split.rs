@@ -57,7 +57,7 @@ pub(crate) fn two(
         a = (frac * len).clamp(lo, len - lo);
         ui.data_mut(|m| m.remove::<f32>(key));
     }
-    let resp = resp.on_hover_text(lensbench_gui_kit::i18n::tr(
+    let resp = resp.on_hover_text(lensbench_gui_base::i18n::tr(
         "Drag to resize (double-click to reset)",
     ));
     if resp.hovered() || resp.dragged() {

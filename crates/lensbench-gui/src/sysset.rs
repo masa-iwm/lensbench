@@ -7,7 +7,7 @@ use lensbench_docedit::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
 use lensbench_docedit::sys_parts::SysHead;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 
 pub(crate) mod form;

@@ -1,63 +1,23 @@
-//! 配色（暗い計測器風・明るい・OS に合わせる）とアクセント色。デザイン案（解析ビュー）の色に合わせる。
+//! 配色（暗い計測器風・明るい・OS に合わせる）とアクセント色を egui に当てる。色の値と設定の型は
+//! [`lensbench_gui_base::colors`]。文字の印の色は、今の配色（`Visuals`）から引く口をここに置く。
 
 use egui::{Color32, CornerRadius, Stroke, Theme, ThemePreference, Visuals};
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Mode {
-    #[default]
-    Dark,
-    Light,
-    /// OS の明暗に合わせる
-    System,
-}
-
-/// アクセント色の候補（デザイン案の 4 色）
-pub const ACCENTS: [[u8; 3]; 4] = [
-    [0x4D, 0xB6, 0xFF],
-    [0x7C, 0x9C, 0xFF],
-    [0x3D, 0xD6, 0xB5],
-    [0xFF, 0x9F, 0x43],
-];
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Look {
-    pub mode: Mode,
-    pub accent: [u8; 3],
-}
-
-impl Default for Look {
-    fn default() -> Self {
-        Look {
-            mode: Mode::Dark,
-            accent: ACCENTS[0],
-        }
-    }
-}
+use crate::draw::color;
+use lensbench_gui_base::colors::{self, Look, Mode};
 
 fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
-/// 波長・視野の色（短い波長から。デザイン案の F・d・C と光線の色）
+/// 波長・視野の色（[`colors::series`]）
 pub fn series(i: usize) -> Color32 {
-    const C: [u32; 8] = [
-        0x4DB6FF, 0x8FD19E, 0xFF9F43, 0xFF7A6B, 0xC792EA, 0xF2C94C, 0x5FD7D7, 0xE6E9EE,
-    ];
-    rgb(C[i % C.len()])
+    color(colors::series(i))
 }
 
-/// 波長 [µm] の色（青 0.45 → 赤 0.68、範囲の外は端の色）
+/// 波長 [µm] の色（[`colors::wave_color`]）
 pub fn wave_color(um: f64) -> Color32 {
-    let t = ((um - 0.45) / (0.68 - 0.45)).clamp(0.0, 1.0) as f32;
-    let stops = [rgb(0x6FA8FF), rgb(0x8FD19E), rgb(0xF2C94C), rgb(0xFF7A6B)];
-    let x = t * 3.0;
-    let i = (x.floor() as usize).min(2);
-    let f = x - i as f32;
-    let (a, b) = (stops[i], stops[i + 1]);
-    let m = |p: u8, q: u8| (p as f32 + (q as f32 - p as f32) * f).round() as u8;
-    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+    color(colors::wave_color(um))
 }
 
 fn dark(accent: Color32) -> Visuals {
@@ -104,111 +64,35 @@ fn light(accent: Color32) -> Visuals {
     v
 }
 
-/// 窓の配色に使う（パネルの見出しの文字など）
+/// 弱い文字（パネルの見出しなど）
 pub fn weak_text(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0x9AA3AF)
-    } else {
-        rgb(0x5B6573)
-    }
+    color(colors::weak_text(v.dark_mode))
 }
 
 /// 誤りの文字・印（色は場所ごとに書かずここから取る）
 pub fn error(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0xFF7A6B)
-    } else {
-        rgb(0xC0392B)
-    }
+    color(colors::error(v.dark_mode))
 }
 
 /// 注意（計算中・確かめてほしい値）
 pub fn warn(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0xF2C94C)
-    } else {
-        rgb(0x9A6A00)
-    }
+    color(colors::warn(v.dark_mode))
 }
 
 /// うまくいった・準備ができた
 pub fn ok(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0x8FD19E)
-    } else {
-        rgb(0x2E7D32)
-    }
+    color(colors::ok(v.dark_mode))
 }
 
 /// 前の結果より良い（小さい）差
 pub fn better(v: &Visuals) -> Color32 {
-    ok(v)
+    color(colors::better(v.dark_mode))
 }
 
-/// 前の結果より悪い（大きい）差。誤りの赤とは別の橙にする
+/// 前の結果より悪い（大きい）差
 pub fn worse(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0xFF9F43)
-    } else {
-        rgb(0xB85C00)
-    }
+    color(colors::worse(v.dark_mode))
 }
-
-/// 図の上で選んだものの強調（面の縁・ガラスマップの点）
-pub fn highlight(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0xFF8A3D)
-    } else {
-        rgb(0xE06C00)
-    }
-}
-
-/// 図のガラスの塗り（断面は半透明、3D は面の陰を付けて塗るので不透明）
-pub fn glass_fill(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        Color32::from_rgba_unmultiplied(0x2B, 0x4A, 0x66, 150)
-    } else {
-        Color32::from_rgba_unmultiplied(0xCD, 0xE4, 0xF8, 200)
-    }
-}
-
-/// 3D の図のガラスの色（陰を付ける前）
-pub fn glass_3d(v: &Visuals) -> Color32 {
-    if v.dark_mode {
-        rgb(0x4A7AA6)
-    } else {
-        rgb(0x9CC6EC)
-    }
-}
-
-/// 図の鏡・BS の分ける面の塗り
-pub fn mirror_fill(_v: &Visuals) -> Color32 {
-    Color32::from_rgba_unmultiplied(0x9A, 0xA3, 0xAF, 160)
-}
-
-/// 3D の図の鏡の色（陰を付ける前）
-pub fn mirror_3d(_v: &Visuals) -> Color32 {
-    rgb(0xA8AFB8)
-}
-
-/// 図の機構部品の塗りと縁
-pub fn mech_fill(_v: &Visuals) -> Color32 {
-    Color32::from_rgba_unmultiplied(0x9A, 0x8C, 0x7A, 0x60)
-}
-pub fn mech_line(_v: &Visuals) -> Color32 {
-    rgb(0x7A6C5A)
-}
-/// 3D の図の機構部品の色（陰を付ける前）
-pub fn mech_3d(_v: &Visuals) -> Color32 {
-    rgb(0x9A8C7A)
-}
-
-/// 3D の座標軸 x・y・z の色
-pub const AXES: [Color32; 3] = [
-    Color32::from_rgb(0xD9, 0x53, 0x4F),
-    Color32::from_rgb(0x4C, 0xAF, 0x50),
-    Color32::from_rgb(0x42, 0x8B, 0xCA),
-];
 
 pub fn apply(ctx: &egui::Context, look: &Look) {
     let a = Color32::from_rgb(look.accent[0], look.accent[1], look.accent[2]);
@@ -272,4 +156,28 @@ pub fn follow_touch(ctx: &egui::Context, look: &Look) {
 /// アクセント色
 pub fn accent(look: &Look) -> Color32 {
     Color32::from_rgb(look.accent[0], look.accent[1], look.accent[2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::draw::rgba;
+
+    /// 図の光軸・像面・センサの色は、部品の配色（egui に当てたもの）の枠線・強い字・注意の色と同じ
+    #[test]
+    fn figure_colors_match_the_visuals() {
+        let ctx = egui::Context::default();
+        apply(&ctx, &Look::default());
+        for theme in [Theme::Dark, Theme::Light] {
+            let v = &ctx.style_of(theme).visuals;
+            assert_eq!(v.dark_mode, theme == Theme::Dark);
+            let d = v.dark_mode;
+            assert_eq!(
+                colors::axis(d),
+                rgba(v.widgets.noninteractive.bg_stroke.color)
+            );
+            assert_eq!(colors::strong(d), rgba(v.strong_text_color()));
+            assert_eq!(colors::sensor(d), rgba(v.warn_fg_color));
+        }
+    }
 }

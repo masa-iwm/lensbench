@@ -2,7 +2,7 @@
 
 use egui::RichText;
 
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
 /// 自作の玉・平板の半径の欄と自動の切り替え。0 は径を書かない（開口なし。.zmx には自動の半直径で書く）ので、0 まで下げられる

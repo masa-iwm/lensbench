@@ -43,6 +43,7 @@ def chars() -> set[int]:
     # 画面の言語表・ソースの字（第 2 水準の外の字も落とさない）
     for p in (
         list((ROOT / "crates/lensbench-gui").rglob("*.rs"))
+        + list((ROOT / "crates/lensbench-gui-base").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-kit").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui/lang").glob("*"))
     ):

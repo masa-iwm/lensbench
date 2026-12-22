@@ -13,7 +13,7 @@ use egui::{RichText, Ui};
 use serde_json::{json, Map, Value};
 
 use crate::lens_data::Act;
-use lensbench_gui_kit::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 
 /// 面データの typ（serde の名前）と .zmx の名前

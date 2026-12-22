@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 use super::{FieldPt, SysForm, Wave};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{keep_range, num_in, Cell, Sheet};
 
 /// 行の範囲を消す（全部の行なら最初の行だけ残す）

@@ -1,7 +1,7 @@
 //! 結果をクリップボードに写す・ファイルに保存するメニュー（解析のグラフとレイアウト図）
 
 use egui::Ui;
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
 /// 解析の結果のメニューから頼むこと

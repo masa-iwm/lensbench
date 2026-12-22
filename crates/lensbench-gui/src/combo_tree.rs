@@ -1,7 +1,7 @@
 //! 組合せの木（分岐・場所）。値と操作は lensbench-docedit、ここは画面の欄
 
 pub(crate) use lensbench_docedit::face_items::*;
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 
 /// 系の設定の、最初の要素の前の空気の欄（開いたプロジェクトの先頭の空気を持つときだけ）
 pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut impl lensbench_docedit::sys_parts::SysHead) {

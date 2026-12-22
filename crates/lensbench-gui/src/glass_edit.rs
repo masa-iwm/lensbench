@@ -9,7 +9,7 @@ use std::sync::Arc;
 use egui::{Id, Response, Ui};
 
 use crate::lens_data::GlassChoice;
-use lensbench_gui_kit::i18n::tr;
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::name_edit::{name_edit, Named};
 
 impl Named for GlassChoice {

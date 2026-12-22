@@ -36,7 +36,7 @@ pub enum Notice {
 impl Notice {
     pub fn text(&self) -> String {
         match self {
-            Notice::ReadOnly(p) => lensbench_gui_kit::i18n::trf(
+            Notice::ReadOnly(p) => lensbench_gui_base::i18n::trf(
                 "Cannot write to {}; settings are saved in the OS location",
                 &[&p.display()],
             ),

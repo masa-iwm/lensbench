@@ -1,7 +1,7 @@
 //! 面タイプの名前（lens_data.rs から分けた）
 
 use super::{type_matches, Col};
-use lensbench_gui_kit::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr};
 
 /// 面タイプの名前と説明（種類の列の候補）
 pub(crate) const TYPE_NAMES: &[(&str, &str)] = &[

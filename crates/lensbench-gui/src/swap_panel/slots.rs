@@ -4,7 +4,7 @@ use egui::{RichText, Ui};
 use serde_json::{json, Value};
 
 use super::{num_text, Cands, SwapPanel};
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
 
 /// 差し替える所の行

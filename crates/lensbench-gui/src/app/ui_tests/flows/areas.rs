@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::layout::Area;
-use lensbench_gui_kit::frame::{Shown, STRIP};
+use lensbench_gui_base::frame::{Shown, STRIP};
 
 impl Drive {
     /// 部品をダブルクリック
@@ -80,7 +80,7 @@ fn flow_areas_fit_small_windows() {
         let p = d.app().areas_ui.placed.clone().expect("placed");
         let sides = p.structure.extent() + p.settings.extent() + p.results.extent();
         assert!(
-            sides + lensbench_gui_kit::frame::FIGURE_MIN_W <= w,
+            sides + lensbench_gui_base::frame::FIGURE_MIN_W <= w,
             "{w}×{h}: {p:?}"
         );
     }

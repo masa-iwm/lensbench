@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::{dist_label, preset_label, GroupRow, LensRow, TolRow, DISTS, PRESETS};
 use crate::param_pick as pp;
-use lensbench_gui_kit::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
 
 /// パラメータの欄の名前の並び（カンマ区切り）
