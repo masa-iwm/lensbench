@@ -1,20 +1,19 @@
-//! 光軸から少しずれた、保持径の手がかりに合う座ぐりを光軸と同じ軸の穴に読む（[`Ctx::slack`]）
+//! 光軸から少しずれた穴を光軸と同じ軸の穴に読む（[`Ctx::slack`]）
 use super::{hold_fits, Ctx, PARALLEL_COS};
 use crate::step::geom::{dot, unit, CylFace};
 
 /// 保持径の手がかりに合う穴が光軸から少しずれているとき、同じ軸の穴に読むずれの上限 [mm]（薄いミラーマウントの座ぐりは
-/// 止めねじの側へ 0.4 mm ずれている。素子は光軸に置く）
+/// 止めねじの側へ 0.4 mm ずれている。素子は光軸に置く。キューブの台とインサートの口は 0.13 mm ずれている）
 pub(super) const SLACK_MM: f64 = 0.5;
 
 impl Ctx {
-    /// 穴の内壁 `f` が、手がかりに合い、光軸からのずれが [`SLACK_MM`] 以下の平行な穴か（[`Ctx::slack`]）
+    /// 穴の内壁 `f` が、手がかりに合い、光軸からのずれが [`SLACK_MM`] 以下の平行な穴か（[`Ctx::slack`]）。手がかりの無い測り
+    /// （キューブの腕）では、太さによらず読む
     pub(super) fn loose(&self, f: &CylFace) -> bool {
-        let Some(h) = self.hold.filter(|_| self.slack && f.inward) else {
-            return false;
-        };
         let d = 2.0 * f.r * self.k;
-        hold_fits(d, h)
-            && d > h
+        self.slack
+            && f.inward
+            && self.hold.is_none_or(|h| hold_fits(d, h) && d > h)
             && unit(f.axis).is_some_and(|a| dot(a, self.axis).abs() > PARALLEL_COS)
             && self.rho(f.c) * self.k <= SLACK_MM
     }
@@ -58,5 +57,10 @@ mod tests {
         assert!(!cx(true).loose(&bore(0.4, 28.0)));
         assert!(!cx(true).loose(&bore(0.4, 25.2)));
         assert!(!cx(false).loose(&bore(0.4, 25.6)));
+        let arm = Ctx {
+            hold: None,
+            ..cx(true)
+        };
+        assert!(arm.loose(&bore(0.4, 14.0)) && !arm.loose(&bore(0.6, 14.0)));
     }
 }

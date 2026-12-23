@@ -1,7 +1,9 @@
 //! 光軸を折る機構部品（45° のミラーマウント）の STEP の測り（`read_step_fold`）
 
+use lensbench_catalog::step::FoldEntry;
+
 /// 軸の向き `a`（単位）の円柱の面。`o` は軸の上の点、`t` は軸に沿う範囲。返すのは面の番号
-fn cyl(
+pub(super) fn cyl(
     d: &mut String,
     id: &mut u32,
     o: [f64; 3],
@@ -167,7 +169,7 @@ fn exposed_mount_is_measured_along_the_element_normal() {
     assert_eq!(f.outer_diameter, 30.0);
     // 穴の口の中心（STEP の (0, −4/√2, 4/√2)）が原点、奥（(0, 1, −1) の向き）が z、x は入射面に直交
     let file = lensbench_step::StepFile::parse(&text).unwrap();
-    let p = lensbench_catalog::step::fold_shell_poses(&file, 25.4, false).unwrap();
+    let p = lensbench_catalog::step::fold_shell_poses(&file, 25.4, FoldEntry::Entrance).unwrap();
     let (_, t) = &p[0];
     let to = |q: [f64; 3]| -> [f64; 3] {
         std::array::from_fn(|i| (0..3).map(|j| t[i][j] * q[j]).sum::<f64>() + t[i][3])
@@ -209,7 +211,8 @@ fn exposed_mount_has_its_long_leg_away_from_the_reflected_light() {
         let ys = [false, true].map(|swap| {
             let text = mount_with((-4.0, 2.0), end, swap);
             let f = lensbench_step::StepFile::parse(&text).unwrap();
-            let p = lensbench_catalog::step::fold_shell_poses(&f, 25.4, false).unwrap();
+            let p =
+                lensbench_catalog::step::fold_shell_poses(&f, 25.4, FoldEntry::Entrance).unwrap();
             // y の腕・z の腕の向きの、部品の y の成分
             let dy = |q: [f64; 3]| apply(&p[0].1, q)[1] - apply(&p[0].1, [0.0; 3])[1];
             let (a, b) = (dy([0.0, 1.0, 0.0]), dy([0.0, 0.0, -1.0]));
@@ -222,7 +225,7 @@ fn exposed_mount_has_its_long_leg_away_from_the_reflected_light() {
 }
 
 /// 平面の面（外向きの法線 `n`、点 `o` を通る）。縁は持たない（測りは面の置き方と向きだけを見る）
-fn plane(d: &mut String, id: &mut u32, o: [f64; 3], n: [f64; 3]) -> String {
+pub(super) fn plane(d: &mut String, id: &mut u32, o: [f64; 3], n: [f64; 3]) -> String {
     let k = *id;
     let f = |p: [f64; 3]| format!("({},{},{})", p[0], p[1], p[2]);
     *d += &format!(
@@ -348,7 +351,7 @@ fn folding_mount_step_is_placed_on_the_entering_axis() {
         fold.fold.as_ref().unwrap().z,
         fold.fold_swapped().fold.unwrap().z,
     );
-    let p = lensbench_catalog::step::fold_shell_poses(&f, 25.4, false).unwrap();
+    let p = lensbench_catalog::step::fold_shell_poses(&f, 25.4, FoldEntry::Entrance).unwrap();
     assert_eq!(p.len(), 1);
     let m = &p[0].1;
     // 折れる点（原点）・入る口（z の負）・出る口（y の正）
@@ -358,7 +361,7 @@ fn folding_mount_step_is_placed_on_the_entering_axis() {
         "{m:?}"
     );
     assert!(near(apply(m, [0.0, 10.0, 0.0]), [0.0, 10.0, zf]), "{m:?}");
-    let r = lensbench_catalog::step::fold_shell_poses(&f, 25.4, true).unwrap();
+    let r = lensbench_catalog::step::fold_shell_poses(&f, 25.4, FoldEntry::Exit).unwrap();
     let m = &r[0].1;
     assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, le]), "{m:?}");
     assert!(
@@ -378,13 +381,19 @@ fn folding_mount_step_is_placed_on_the_entering_axis() {
 fn splitting_cube_step_is_placed_on_the_through_axis() {
     let text = cube(false);
     let f = lensbench_step::StepFile::parse(&text).unwrap();
-    let p = lensbench_catalog::step::fold_shell_poses(&f, 20.0, false).unwrap();
+    let p = lensbench_catalog::step::fold_shell_poses(&f, 20.0, FoldEntry::Entrance).unwrap();
     let m = &p[0].1;
     assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, 15.0]), "{m:?}");
     assert!(near(apply(m, [0.0, 0.0, 13.0]), [0.0, 0.0, 2.0]), "{m:?}");
     assert!(near(apply(m, [0.0, 13.0, 0.0]), [0.0, 13.0, 15.0]), "{m:?}");
-    let r = lensbench_catalog::step::fold_shell_poses(&f, 20.0, true).unwrap();
+    let r = lensbench_catalog::step::fold_shell_poses(&f, 20.0, FoldEntry::Opposite).unwrap();
     let m = &r[0].1;
     assert!(near(apply(m, [0.0, 0.0, -13.0]), [0.0, 0.0, 2.0]), "{m:?}");
     assert!(near(apply(m, [0.0, 13.0, 0.0]), [0.0, 13.0, 15.0]), "{m:?}");
+    // ミラーを付けて折るだけに使うキューブ（品に `through` が無い）は、横の口から入って、入る口へ出る
+    let r = lensbench_catalog::step::fold_shell_poses(&f, 20.0, FoldEntry::Exit).unwrap();
+    let m = &r[0].1;
+    assert!(near(apply(m, [0.0; 3]), [0.0, 0.0, 15.0]), "{m:?}");
+    assert!(near(apply(m, [0.0, 13.0, 0.0]), [0.0, 0.0, 2.0]), "{m:?}");
+    assert!(near(apply(m, [0.0, 0.0, 13.0]), [0.0, 13.0, 15.0]), "{m:?}");
 }

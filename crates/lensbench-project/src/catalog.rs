@@ -879,6 +879,7 @@ impl MechSpec {
             square: self.outline == MechOutline::Square,
             step: String::new(),
             step_flip: false,
+            fold_through: self.fold.as_ref().is_some_and(|f| f.through),
             holds: Vec::new(),
             spacers: Vec::new(),
             fold_with: String::new(),

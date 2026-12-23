@@ -33,7 +33,7 @@ pub(crate) fn no_after(spec: &crate::MechSpec, tag: &str) -> lensbench_core::Res
 }
 
 /// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法。詳しい形の STEP `step` は
-/// 入る側の部品が持つ（`step_flip` は裏返しでなく出る口から入る置き方。lensbench-export の `detail::Fold`）。素子の表が
+/// 入る側の部品が持つ（`step_flip` は裏返しでなく、ほかの口から入る置き方。lensbench-export の `detail::Fold`）。素子の表が
 /// 外に出たマウント（[`crate::MechSpec::incidence`]）は本体の部品 1 つで、光が本体の側を通る光路では裏の脚の穴の部品が 2 つ付く。保持するブロックが系に無ければ注意を足して None
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn parts(

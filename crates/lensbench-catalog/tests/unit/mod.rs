@@ -6,5 +6,6 @@ mod fill;
 mod spec;
 mod step;
 mod step_fold;
+mod step_fold_forms;
 mod step_geom;
 mod step_geom_standards;

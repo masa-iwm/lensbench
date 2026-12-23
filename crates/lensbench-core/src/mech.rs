@@ -94,9 +94,13 @@ pub struct MechPart {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub step: String,
     /// STEP の形を裏返して置く（部品を `reversed` で置いた。z → 長さ − z、y → −y）。光軸を折る部品（`fold_with`）の
-    /// 入る側の部品は裏返さず、出る口から入る置き方にする（STEP は入る側の部品だけが持つ）
+    /// 入る側の部品は裏返さず、ほかの口から入る置き方にする（`fold_through`。STEP は入る側の部品だけが持つ）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub step_flip: bool,
+    /// 光が素通りもする光軸を折る部品（光を分けるキューブ）。`step_flip` は、折るだけの部品では出る口から、素通りもする部品では
+    /// 素通りの軸の向こうの口から入る置き方
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fold_through: bool,
     /// 保持する素子の面（系の面の番号）。光が同じ素子を 2 回以上通る系では、どの回の面も入れる。はみ出し・保持径の確認と、
     /// 素子の外を通った光線のケラレに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

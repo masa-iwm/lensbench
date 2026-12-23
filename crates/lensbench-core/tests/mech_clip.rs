@@ -130,6 +130,7 @@ fn with_parts(n: usize, seed: u64) -> System {
             square: k % 3 == 2,
             step: String::new(),
             step_flip: false,
+            fold_through: false,
             holds: Vec::new(),
             spacers: Vec::new(),
             fold_with: String::new(),

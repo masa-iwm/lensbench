@@ -862,7 +862,7 @@ pub(crate) fn fold_shell_poses(
     f: &StepFile,
     k: f64,
     hold: f64,
-    reversed: bool,
+    from: super::FoldEntry,
 ) -> Res<Vec<super::ShellPose>> {
     // 丸めは品を測ったとき（`read_step_fold`）と同じ（fold.z を同じ値にする）
     let (m, fp, d_out) = measure::fold::measure_fold(f, k, super::round6, hold)?
@@ -874,12 +874,19 @@ pub(crate) fn fold_shell_poses(
     if let (Some(_), Some((o, axis, x, z0))) = (spec.incidence, m.axes) {
         return Ok(poses_at(f, k, add(o, scale(axis, z0)), x, axis));
     }
-    let through = spec.fold.as_ref().is_some_and(|x| x.through);
-    // 入る光軸の向きと、出る光軸の向き（素通りの部品の reversed は向こうの口から入り、横の口から出る）
-    let (z, out, sp) = match (reversed, through) {
-        (false, _) => (d_in, d_out, spec),
-        (true, false) => (scale(d_out, -1.0), scale(d_in, -1.0), spec.fold_swapped()),
-        (true, true) => (scale(d_in, -1.0), d_out, spec.fold_swapped()),
+    // 入る光軸の向きと、出る光軸の向き。素通りするかは STEP の形でなく品が決める（ミラーを付けて折るだけに使う 4 つ口の
+    // キューブ、素通りの口が傾いていて測りが読まないキューブ）
+    let swapped = |through: bool| {
+        let mut m = spec.clone();
+        if let Some(x) = &mut m.fold {
+            x.through = through;
+        }
+        m.fold_swapped()
+    };
+    let (z, out, sp) = match from {
+        super::FoldEntry::Entrance => (d_in, d_out, spec),
+        super::FoldEntry::Exit => (scale(d_out, -1.0), scale(d_in, -1.0), swapped(false)),
+        super::FoldEntry::Opposite => (scale(d_in, -1.0), d_out, swapped(true)),
     };
     let fz = sp.fold.map_or(0.0, |x| x.z);
     let y = unit(sub(out, scale(z, dot(out, z)))).ok_or("the folding part's axes are parallel")?;

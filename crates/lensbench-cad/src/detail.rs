@@ -55,7 +55,13 @@ pub fn detail_of_step(
     // 光軸を折る部品は、系に置いた入る側の部品の座標に置く（保持する素子の径が要る）
     let poses = match (fold, hold) {
         (Some(f), Some(h)) => {
-            step::fold_shell_poses(&file, h, f == lensbench_export::detail::Fold::Reversed)?
+            use lensbench_export::detail::Fold;
+            let enter = match f {
+                Fold::Entering => step::FoldEntry::Entrance,
+                Fold::Reversed => step::FoldEntry::Exit,
+                Fold::Opposite => step::FoldEntry::Opposite,
+            };
+            step::fold_shell_poses(&file, h, enter)?
         }
         (Some(_), None) => return Err("a folding part needs the held element's diameter".into()),
         (None, _) => step::shell_poses(&file, hold)?,

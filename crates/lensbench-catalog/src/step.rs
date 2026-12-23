@@ -60,15 +60,25 @@ pub fn shell_poses(f: &StepFile, hold: Option<f64>) -> lensbench_core::Result<Ve
     geom::shell_poses(f, f.unit_mm(), hold)
 }
 
+/// 光軸を折る部品の、光の入る口（[`fold_shell_poses`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoldEntry {
+    /// 品の入る口
+    Entrance,
+    /// 出る口（折るだけの部品を `reversed` で置いた）
+    Exit,
+    /// 素通りの軸の向こうの口（素通りもする部品を `reversed` で置いた）
+    Opposite,
+}
+
 /// 光軸を折る部品（[`read_step_fold`] で測れる品）の [`shell_poses`]。部品の座標は、系に置いた入る側の部品の座標
-/// （z は入る光軸の向きで、折れる点が `fold.z`、y は出る光軸の側）。`reversed` は出る側の口から入る置き方（部品を
-/// `reversed` で置いた）。`hold` は保持する素子の径 [mm]
+/// （z は入る光軸の向きで、折れる点が `fold.z`、y は出る光軸の側）。`from` は光の入る口。`hold` は保持する素子の径 [mm]
 pub fn fold_shell_poses(
     f: &StepFile,
     hold: f64,
-    reversed: bool,
+    from: FoldEntry,
 ) -> lensbench_core::Result<Vec<ShellPose>> {
-    geom::fold_shell_poses(f, f.unit_mm(), hold, reversed)
+    geom::fold_shell_poses(f, f.unit_mm(), hold, from)
 }
 
 pub(crate) fn round6(x: f64) -> f64 {

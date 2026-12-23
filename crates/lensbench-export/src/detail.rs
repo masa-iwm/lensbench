@@ -22,8 +22,10 @@ pub struct Detail {
 pub enum Fold {
     /// 品の入る口から入る（素子の表が外に出たマウント `MechPart::open_front` はいつもこちら。部品の座標が向きを持つ）
     Entering,
-    /// 出る口から入る（部品を `reversed` で置いた）
+    /// 出る口から入る（折るだけの部品を `reversed` で置いた）
     Reversed,
+    /// 素通りの軸の向こうの口から入る（素通りもする部品 `MechPart::fold_through` を `reversed` で置いた）
+    Opposite,
 }
 
 /// 詳しい形の読み手: STEP のファイルと保持径の手がかり [mm]（部品の保持径。品を測ったときと同じ光軸で置くため。
