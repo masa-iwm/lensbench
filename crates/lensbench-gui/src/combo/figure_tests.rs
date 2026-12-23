@@ -113,7 +113,8 @@ impl Fig {
                 tw.take(view);
                 let painter = ui.painter_at(rect);
                 let w = &*tw;
-                let (xf, inner) = xform(ui, rect, &resp, w.win().rows.is_empty(), d, view).unwrap();
+                let (xf, inner) =
+                    xform(ui, rect, &resp, w.win().rows.is_empty(), d, view, 0.0).unwrap();
                 fit = Some((xf.s, inner));
                 shot = Some(Shot {
                     sc: scene(

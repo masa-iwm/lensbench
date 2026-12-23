@@ -5,13 +5,15 @@
 //! 操作: ドラッグで回す、Shift・右・中ドラッグで動かす、ホイールで拡大、ダブルクリックで初めの向き、クリックで
 //! 要素を選ぶ。キーは ← → ↑ ↓ で回す、+ − で拡大、Home で初めの向き。
 
-use crate::draw_egui::{color, rgba};
+use crate::draw_egui::{self as de, color, rgba};
 use egui::{Color32, Key, Pos2, Stroke, Ui, Vec2};
 
 use lensbench_draw::color::Rgba;
+use lensbench_draw::legend::Legend;
 pub(crate) use lensbench_draw::view3d::Scene3;
 use lensbench_draw::view3d::{self as d3, Cam, Nav3, Owner3, Prim};
 use lensbench_gui_base::colors;
+use lensbench_gui_base::i18n::trf;
 use lensbench_gui_kit::theme;
 
 /// 3D 表示でクリックしたもの
@@ -27,6 +29,33 @@ pub(crate) enum Click3 {
 
 /// 図の上の点（図の左上を原点とする画素）を指したときの持ち主
 type Hit = Box<dyn Fn([f32; 2]) -> Owner3>;
+
+/// 重ねた図の名前と色の一覧（2D・3D。帯を指すと全部の名前）
+pub(crate) fn legend(
+    painter: &egui::Painter,
+    resp: &egui::Response,
+    rect: egui::Rect,
+    configs: &[String],
+    weak: Color32,
+) -> Legend {
+    let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
+        de::vv(
+            painter
+                .layout_no_wrap(t.to_string(), de::font(f), weak)
+                .size(),
+        )
+    };
+    let at = resp.hover_pos().filter(|_| !resp.dragged()).map(de::v);
+    Legend::new(configs, de::rect2(rect), at, &mut measure, &|n| {
+        trf("+{} more", &[&n])
+    })
+}
+
+pub(crate) fn paint_legend(painter: &egui::Painter, l: &Legend, vis: &egui::Visuals) {
+    let back = de::rgba(vis.extreme_bg_color.gamma_multiply(0.93));
+    let ink = de::rgba(theme::weak_text(vis));
+    de::paint2(painter, l.prims(&|k| de::rgba(theme::series(k)), ink, back));
+}
 
 /// 図の中の 3D 表示。クリックしたもの（要素か機構部品か何も無い所）を返す。mech_sel は選んでいる機構部品の名前。
 /// `pick_mech` が false（組合せでない図）なら機構部品は選べず、その網は面の範囲を持つ要素のものにする
@@ -57,6 +86,8 @@ pub(crate) fn show(
     let mut cam: Cam = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     // 全体が入る倍率: 全体表示のときの向きで箱の 8 つの角を画面へ写した広がりで決め、回す間は変えない
     // （系を直して場面の箱が変わったときも決め直す）
+    let legend = legend(&painter, resp, rect, configs, weak);
+    cam.top = legend.height;
     cam.track(sc);
     // 拡大・移動・全体表示・戻るはほかの図と同じ操作（widgets::pan_zoom）。左ドラッグは回す（Shift+左は移動）、
     // 矢印は回す。右下の＋・－・囲んで拡大（Ctrl＋左ドラッグでも）は図の中心で拡大する
@@ -160,25 +191,7 @@ pub(crate) fn show(
             color(l.color),
         );
     }
-    // 構成を重ねたときは構成の名前と色（左上）
-    if configs.len() > 1 {
-        let font = egui::FontId::proportional(11.0);
-        for (k, name) in configs.iter().enumerate() {
-            let p = rect.left_top() + egui::vec2(10.0, 10.0 + 15.0 * k as f32);
-            let c = theme::series(k);
-            painter.line_segment(
-                [p + egui::vec2(0.0, 6.0), p + egui::vec2(14.0, 6.0)],
-                (2.0, c),
-            );
-            painter.text(
-                p + egui::vec2(18.0, 0.0),
-                egui::Align2::LEFT_TOP,
-                name,
-                font.clone(),
-                weak,
-            );
-        }
-    }
+    paint_legend(&painter, &legend, &vis);
     // 縮尺（正射影なので図のどこでも同じ。OpticStudio と同じく左下）
     lensbench_gui_kit::widgets::scale_bar::draw(
         &painter,

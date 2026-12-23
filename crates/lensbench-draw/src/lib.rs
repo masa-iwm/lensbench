@@ -13,6 +13,7 @@
 //! - [`layout`]: serve の `layout` の返事を図の形に読んだもの
 //! - [`blocks`]: serve の返事の `blocks`（要素ごとの面の範囲）
 //! - [`rays`]: serve の `layout` の光線の色の番号
+//! - [`legend`][]: 重ねた図の名前と色の一覧
 //! - [`view2d`]: レイアウトの 2D 表示
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`spot`]: スポット図の見え方（点は µm）
@@ -29,6 +30,7 @@ pub mod geom;
 pub mod glass_map;
 pub mod gpu3;
 pub mod layout;
+pub mod legend;
 pub mod mech_pupil;
 pub mod nav;
 pub mod plot;

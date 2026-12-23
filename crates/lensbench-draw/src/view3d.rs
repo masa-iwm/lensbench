@@ -165,6 +165,8 @@ pub struct Cam {
     pub fit: Option<[f32; 2]>,
     /// `fit` を決めたときの場面の箱（系を直して箱が変わったら決め直す）
     pub fit_half: [f32; 3],
+    /// 図の上に空ける高さ（重ねた図の一覧 [`crate::legend::Legend::height`]）[px]。全体表示で図の真ん中を変えずに収める
+    pub top: f32,
 }
 
 impl Default for Cam {
@@ -177,6 +179,7 @@ impl Default for Cam {
             pan: [0.0; 2],
             fit: None,
             fit_half: [0.0; 3],
+            top: 0.0,
         }
     }
 }
@@ -274,7 +277,9 @@ impl Cam {
     pub fn scale(&self, inner: [f32; 2], half: [f32; 3], radius: f32) -> f32 {
         let [fx, fy] = self.fit.unwrap_or_else(|| self.extent(half, radius));
         let r = radius.max(1e-6);
-        let base = (inner[0] / 2.0 / (fx * r)).min(inner[1] / 2.0 / (fy * r));
+        // 縁の余白より低い一覧の分だけ、上下を同じだけ狭める
+        let h = (inner[1] - 2.0 * (self.top - MARGIN).max(0.0)).max(0.0);
+        let base = (inner[0] / 2.0 / (fx * r)).min(h / 2.0 / (fy * r));
         base * self.zoom
     }
 
@@ -304,7 +309,10 @@ impl Cam {
             self.zoom = (self.zoom * z).clamp(0.05, 200.0);
         }
         if nav.reset {
-            *self = Cam::default();
+            *self = Cam {
+                top: self.top,
+                ..Cam::default()
+            };
         }
         let [left, right, up, down] = nav.keys;
         if left {
@@ -685,6 +693,36 @@ fn in_tri(t: &[[f32; 2]; 3], p: [f32; 2]) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// 重ねた図の一覧の分を空けると、全体表示の場面はその下に入る（真ん中は動かない）。戻しても空けたまま
+    #[test]
+    fn the_scene_goes_under_the_legend() {
+        let box_at = |s: f32| [[-s, -s, -s], [s, s, s], [-s, s, -s], [s, -s, s]];
+        let sc = Scene3::new(Vec::new(), vec![(1, box_at(10.0).to_vec())]);
+        let size = [300.0, 260.0];
+        let highest = |cam: &Cam| {
+            let k = pixel_scale(&sc, cam, size);
+            let y = |c: [f32; 3]| size[1] / 2.0 - cam.view(c)[1] * k;
+            let mut m = f32::MAX;
+            for i in 0..8 {
+                m = m.min(y(
+                    [0, 1, 2].map(|a| if i >> a & 1 == 1 { 10.0 } else { -10.0 })
+                ));
+            }
+            m
+        };
+        let mut cam = Cam::default();
+        cam.track(&sc);
+        assert!(highest(&cam) < 40.0);
+        cam.top = 40.0;
+        assert!(highest(&cam) >= 39.9, "{}", highest(&cam));
+        let nav = Nav3 {
+            reset: true,
+            ..Nav3::default()
+        };
+        cam.apply(&nav, &sc, size);
+        assert!(highest(&cam) >= 39.9);
+    }
 
     #[test]
     fn default_view_matches_yz_plot() {

@@ -121,7 +121,8 @@ pub(super) fn figure(
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
-    let Some((xf, inner)) = xform(ui, rect, resp, dv.is_empty(), d, view) else {
+    let legend = crate::view3d::legend(&painter, resp, rect, &d.configs, weak);
+    let Some((xf, inner)) = xform(ui, rect, resp, dv.is_empty(), d, view, legend.height) else {
         return;
     };
     view.surf_pos = d
@@ -131,7 +132,8 @@ pub(super) fn figure(
         .collect();
     view.xz = d.xz;
     view.low = rect.height() < LOW_FIGURE;
-    let (sc, elems) = scene(&painter, rect, inner, xf, lead_semi, dv, d, view, weak);
+    let names = de::rect(legend.below(de::rect2(rect)));
+    let (sc, elems) = scene(&painter, names, inner, xf, lead_semi, dv, d, view, weak);
     view.axes = sc.axes.iter().map(|&u| de::vec(u)).collect();
     view.mids = sc.mids.iter().map(|m| m.map(de::pos)).collect();
     // ドラッグの始まりは、数 px 動いて始まった所でなく押した所の物（薄い玉をつかみ損ねない）
@@ -166,6 +168,7 @@ pub(super) fn figure(
         ms,
     );
     de::paint2(&painter, prims);
+    crate::view3d::paint_legend(&painter, &legend, &vis);
     // 非順次の枝（解析の結果から。展開した図は位置が合わないので描かない）
     if let Some(st) = crate::nsc_view::stray(ui.ctx()).filter(|_| !d.unfold) {
         for (c, pts) in &st.lines {
@@ -250,6 +253,7 @@ fn point_at(
 }
 
 /// 図の範囲から画面への写し方と、図を収める範囲（[`d2::fit`]）。描くものが無ければ None。
+/// top は重ねた図の一覧の高さ。
 /// レイアウトのパネルの図では、ここで拡大縮小・移動の操作も受ける
 fn xform(
     ui: &mut Ui,
@@ -258,8 +262,9 @@ fn xform(
     empty: bool,
     d: &LayoutData,
     view: &mut View,
+    top: f32,
 ) -> Option<(Xform, Rect)> {
-    let f = d2::fit(&layout2(d), de::rect2(rect), empty)?;
+    let f = d2::fit(&layout2(d), de::rect2(rect), empty, top)?;
     let inner = de::rect(f.inner);
     if view.nav {
         navigate(ui, inner, resp, view);
@@ -274,7 +279,6 @@ fn layout2(d: &LayoutData) -> d2::Layout2<'_> {
         plates: &d.plates,
         mechs: &d.mechs,
         rays: &d.rays,
-        configs: &d.configs,
         vertices: &d.vertices,
         axes: &d.axes,
         stop: d.stop,

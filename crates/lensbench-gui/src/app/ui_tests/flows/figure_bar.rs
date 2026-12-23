@@ -399,3 +399,78 @@ fn flow_status_after_the_language() {
     assert!(was.contains("done"), "{was}");
     assert_eq!((ja.as_str(), kept.as_str()), ("", "failed"));
 }
+
+/// 状態を多く重ねても、名前の一覧は図の上の 2 行まで。入らない分は「ほか N」にまとめ、指すと全部の名前が出る
+/// （2D・3D、広い窓と小さい窓で）
+#[test]
+fn flow_overlay_names_stay_in_the_strip() {
+    let mut d = Drive::new("overlay names", open(P17));
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        let first = p.states[0].clone();
+        while p.states.len() < 16 {
+            let mut s = first.clone();
+            s.name = format!("position {}", p.states.len());
+            p.states.push(s);
+        }
+    });
+    d.settle();
+    d.press("Display settings");
+    d.press_role("All", Role::CheckBox);
+    d.press("Display settings");
+    let names: Vec<String> = {
+        let p = d.app().c.d.doc.truth_ref();
+        p.states.iter().map(|s| s.name.clone()).collect()
+    };
+    let last = format!("+{} more", 16);
+    for size in [egui::vec2(1600.0, 1000.0), egui::vec2(1024.0, 600.0)] {
+        d.h.set_size(size);
+        d.h.run_steps(8);
+        d.settle();
+        for plane in ["YZ", "3D"] {
+            d.go_to(lensbench_gui_base::frame::Area::Figure);
+            d.press(plane);
+            d.settle();
+            let bar = d.find(plane, Some(Role::Button));
+            let fig = *(d.app().c.fig_rects.values())
+                .find(|r| r.top() > bar.center().y && r.x_range().contains(bar.center().x))
+                .expect("the figure");
+            // 図の中に出ている名前（と「ほか N」）の位置
+            let shown = |d: &Drive| {
+                let mut out: Vec<(String, egui::Rect)> = Vec::new();
+                for c in &d.h.output().shapes {
+                    each_text(&c.shape, &mut |t| {
+                        let s = t.galley.text();
+                        let r = egui::Rect::from_min_size(t.pos, t.galley.size());
+                        let ours = names.iter().any(|n| n == s) || s.ends_with(" more");
+                        if ours && fig.contains(r.center()) {
+                            out.push((s.to_string(), r));
+                        }
+                    });
+                }
+                out
+            };
+            d.h.hover_at(fig.center());
+            d.h.run_steps(2);
+            let few = shown(&d);
+            let why = format!("[overlay names] {size:?} {plane}: {few:?}");
+            assert!(few.len() > 2, "{why}");
+            assert!(few.iter().all(|t| t.1.bottom() < fig.top() + 42.0), "{why}");
+            assert!(few.iter().all(|t| t.1.right() <= fig.right()), "{why}");
+            let more = few.iter().find(|t| t.0.ends_with(" more"));
+            assert!(more.is_some() || few.len() == 16, "{why}");
+            assert!(more.is_none_or(|t| t.0 != last), "{why}");
+            // 要素の名前・寸法・縮尺も一覧に重ならない
+            for c in &d.h.output().shapes {
+                each_text(&c.shape, &mut |t| {
+                    let r = egui::Rect::from_min_size(t.pos, t.galley.size());
+                    let other = fig.contains(r.center()) && few.iter().all(|f| f.1 != r);
+                    let hit = few.iter().find(|f| f.1.intersects(r));
+                    assert!(!other || hit.is_none(), "{} {hit:?} {why}", t.galley.text());
+                });
+            }
+            d.h.hover_at(fig.left_top() + egui::vec2(30.0, 12.0));
+            d.h.run_steps(2);
+            assert_eq!(shown(&d).len(), 16, "[overlay names] {size:?} {plane}");
+        }
+    }
+}

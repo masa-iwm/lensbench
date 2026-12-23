@@ -33,8 +33,6 @@ pub struct Layout2<'a> {
     pub mechs: &'a [(String, Vec<Vec<[f64; 2]>>)],
     /// 光線の色の番号（[`crate::rays`]）と点
     pub rays: &'a [(usize, Vec<[f64; 2]>)],
-    /// 重ねた構成の名前（2 つ以上のとき光線は構成ごとの色）
-    pub configs: &'a [String],
     /// 面の頂点
     pub vertices: &'a [Option<[f64; 2]>],
     /// 面ごとの、その面を出た後の光軸の向きと進む長さ [mm]（[`crate::layout::LayoutData::axes`]）
@@ -229,8 +227,12 @@ impl Zoom2 {
 /// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [px]
 pub const LOW_FIGURE: f32 = 120.0;
 
-/// 図の範囲（上に要素の名前 1 行、下に寸法線の分の余白。`empty` は要素が無い）を矩形 `rect` に収める。描くものが無ければ None
-pub fn fit(l: &Layout2, rect: Rect2, empty: bool) -> Option<Fit> {
+/// 名前・寸法を、図の端からこれだけ離す [px]
+pub(crate) const LABEL_EDGE: f32 = 6.0;
+
+/// 図の範囲（上に要素の名前 1 行、下に寸法線の分の余白。`empty` は要素が無い。`top` は重ねた図の一覧の高さ
+/// [`crate::legend::Legend::height`]）を矩形 `rect` に収める。描くものが無ければ None
+pub fn fit(l: &Layout2, rect: Rect2, empty: bool, top: f32) -> Option<Fit> {
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
     let mut grow = |p: &[f64; 2]| {
@@ -265,7 +267,9 @@ pub fn fit(l: &Layout2, rect: Rect2, empty: bool) -> Option<Fit> {
         let h = rect.height();
         (16.0_f32.min(h * 0.08), 44.0_f32.min(h * 0.25))
     };
-    let top = inner.min.y + name_room;
+    // 一覧のすぐ下は余白が無いので、名前 1 行と、名前と要素の間の分を空ける
+    let under = if top > 0.0 { pad.y } else { 0.0 };
+    let top = inner.min.y.max(rect.min.y + top + under) + name_room;
     let inner = Rect2::from_min_max(
         v2(inner.min.x, top),
         v2(inner.max.x, (inner.max.y - dim_room).max(top + 1.0)),
@@ -359,7 +363,8 @@ pub struct Scene {
 /// 字 text を font で組んだ大きさを測る（ツールキットの側）
 pub type Measure<'a> = dyn FnMut(&str, Font) -> V2 + 'a;
 
-/// 画面の上の形を求める。rect は図の矩形、inner は [`Fit::inner`]
+/// 画面の上の形を求める。rect は名前・寸法を置いてよい範囲（重ねた図の一覧があれば [`crate::legend::Legend::below`]）、
+/// inner は [`Fit::inner`]
 pub fn scene(
     l: &Layout2,
     doc: &Doc2,
@@ -371,7 +376,7 @@ pub fn scene(
     let to = |p: [f64; 2]| xf.to(p);
     let s = xf.s;
     // 名前・寸法を寄せる、図の見える範囲
-    let view_area = rect.shrink(6.0);
+    let view_area = rect.shrink(LABEL_EDGE);
     let elems = doc.elems;
     let kind = |k: usize| elems[k].kind;
     // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
@@ -885,21 +890,6 @@ pub fn paint<'a>(
             (st.series)(f.saturating_sub(1)).fade(a),
             1.0,
         ));
-    }
-    // 構成を重ねたときは構成の名前と色（左上）
-    if l.configs.len() > 1 {
-        for (k, name) in l.configs.iter().enumerate() {
-            let p = rect.min + v2(10.0, 10.0 + 15.0 * k as f32);
-            let c = (st.series)(k);
-            out.push(Prim::Seg([p + v2(0.0, 6.0), p + v2(14.0, 6.0)], c, 2.0));
-            out.push(text(
-                p + v2(18.0, 0.0),
-                TOP_LEFT,
-                Cow::Borrowed(name),
-                Font::Prop(11.0),
-                st.weak,
-            ));
-        }
     }
     let outline = |selected: bool| {
         if selected {

@@ -182,7 +182,6 @@ fn two_lenses_without_a_toolkit() {
         plates: &plates,
         mechs: &[],
         rays: &rays,
-        configs: &[],
         vertices: &vertices,
         axes: &AXES,
         stop: None,
@@ -218,7 +217,7 @@ fn two_lenses_without_a_toolkit() {
         hl_surf: None,
     };
     let r = rect(0.0, 0.0, 400.0, 300.0);
-    let f = fit(&l, r, false).unwrap();
+    let f = fit(&l, r, false, 0.0).unwrap();
     let xf = f.xform(V2::ZERO, 0.0);
     let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
     let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
@@ -228,9 +227,32 @@ fn two_lenses_without_a_toolkit() {
     assert_eq!(sc.axes, vec![V2::X, V2::X]);
     // 高さで縮尺が決まる図でも、名前は玉に重ならない（図の中へ寄せた後も）
     let low = rect(0.0, 0.0, 4000.0, 300.0);
-    let f2 = fit(&l, low, false).unwrap();
+    let f2 = fit(&l, low, false, 0.0).unwrap();
     let mut measure2 = |t: &str, _: Font| v2(6.0 * t.len() as f32, 15.0);
     let tall = f2.xform(V2::ZERO, 0.0);
+    // 一覧の帯があれば、要素の名前もその下。長い名前どうしが同じ行に重なってずれても、帯に掛からない
+    let long = [
+        elem("Custom lens one", [1, 2]),
+        elem("Custom lens two", [3, 4]),
+    ];
+    let names: Vec<String> = (0..16).map(|k| format!("position {k}")).collect();
+    let more = |n: usize| format!("+{n} more");
+    for (w, h) in [(620.0, 225.0), (400.0, 225.0), (4000.0, 300.0)] {
+        let r = rect(0.0, 0.0, w, h);
+        let strip = crate::legend::Legend::new(&names, r, None, &mut measure2, &more);
+        let f = fit(&l, r, false, strip.height).unwrap();
+        let doc = Doc2 {
+            elems: &long,
+            ..doc
+        };
+        let below = strip.below(r);
+        let xf = f.xform(V2::ZERO, 0.0);
+        let sc = scene(&l, &doc, xf, below, f.inner, &mut measure2);
+        for m in &sc.marks {
+            assert!(m.label.top() >= strip.height, "{w}x{h}: {:?}", m.label);
+        }
+        assert!(sc.marks[0].label.bottom() <= sc.marks[0].pos.y - sc.marks[0].r);
+    }
     let s2 = scene(&l, &doc, tall, low, f2.inner, &mut measure2);
     let top = |b: &Body| b.poly.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
     let glass = s2.bodies.iter().map(top).fold(f32::INFINITY, f32::min);
@@ -317,7 +339,6 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         plates: &[],
         mechs: &[],
         rays: &[],
-        configs: &[],
         vertices: &vertices,
         axes: &AXES,
         stop: None,
@@ -347,7 +368,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         hl_surf: None,
     };
     let r = rect(0.0, 0.0, 400.0, 300.0);
-    let f = fit(&l, r, false).unwrap();
+    let f = fit(&l, r, false, 0.0).unwrap();
     let xf = f.xform(V2::ZERO, 0.0);
     let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
     let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
@@ -373,4 +394,36 @@ fn a_screen_point_goes_back_to_the_figure() {
         );
     }
     assert!(origin_mark(xf, Rgba::hex(0)).len() == 3);
+}
+
+/// 重ねた図の一覧の分を空けると、玉も光線もその下に入る（空けなければ今までどおり）
+#[test]
+fn the_figure_goes_under_the_legend() {
+    let solids = [Solid {
+        mirror: false,
+        surfaces: [1, 2],
+        pts: vec![[0.0, -5.0], [4.0, -5.0], [6.0, 5.0], [0.0, 7.0]],
+    }];
+    let rays = [(1, vec![[-5.0, 12.0], [6.0, -12.0]])];
+    let l = Layout2 {
+        solids: &solids,
+        plates: &[],
+        mechs: &[],
+        rays: &rays,
+        vertices: &[],
+        axes: &AXES,
+        stop: None,
+        stop_semi: None,
+        xz: false,
+    };
+    for (w, h) in [(640.0, 560.0), (400.0, 200.0), (300.0, 100.0)] {
+        let r = rect(10.0, 20.0, w, h);
+        let highest = |top: f32| {
+            let xf = fit(&l, r, false, top).unwrap().xform(V2::ZERO, 0.0);
+            let pts = solids[0].pts.iter().chain(&rays[0].1);
+            pts.map(|&p| xf.to(p).y).fold(f32::MAX, f32::min)
+        };
+        assert!(highest(40.0) >= r.top() + 40.0 - 0.01, "{w}x{h}");
+        assert!(highest(0.0) < r.top() + 40.0, "{w}x{h}");
+    }
 }

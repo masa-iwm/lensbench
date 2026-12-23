@@ -3251,6 +3251,7 @@ Properties of the selected item (in a small window, again to go back)	選んだ�
 Properties	プロパティ
 Origin and axes of the global coordinates: the vertex of this surface. Used by the layout, the prescription and the exported files. Shared by all states	グローバル座標の原点と軸（この面の頂点と向き）です。レイアウト・プリスクリプション・エクスポートするファイルの座標に使います。全部の状態で共通です
 Image	像面
++{} more	ほか {}
 Right-click or press Delete to remove it	右クリックか Delete で削除できます
 Beam {} can't be removed: it gives the power of light source {}. Change that light source first	光束 {} は光源 {} のパワーの元なので削除できません。先にその光源を変えてください
 Beam {} uses light source {}. If you remove it, the beam no longer chooses a light source. Remove it?	光束 {} が光源 {} を使っています。削除すると、その光束は光源を選ばない設定に戻ります。削除しますか？
