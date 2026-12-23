@@ -39,6 +39,12 @@ impl Default for Look {
     }
 }
 
+/// アクセント色で書く字・線の色。明るい配色では、白い地と選んだ所の薄いアクセント色の地で読める濃さにする
+pub fn accent_ink(dark: bool, accent: [u8; 3]) -> Rgba {
+    let [r, g, b] = accent.map(|x| if dark { x } else { x / 2 });
+    Rgba::hex(u32::from_be_bytes([0, r, g, b]))
+}
+
 /// 波長・視野の色（短い波長から。デザイン案の F・d・C と光線の色）
 pub fn series(i: usize) -> Rgba {
     const C: [u32; 8] = [

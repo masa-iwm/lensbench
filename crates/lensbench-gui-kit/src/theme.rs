@@ -103,8 +103,9 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
     let a = Color32::from_rgb(look.accent[0], look.accent[1], look.accent[2]);
     for (theme, mut v) in [(Theme::Dark, dark(a)), (Theme::Light, light(a))] {
         v.selection.bg_fill = a.gamma_multiply(if v.dark_mode { 0.45 } else { 0.35 });
-        v.selection.stroke = Stroke::new(1.0_f32, a);
-        v.hyperlink_color = a;
+        let ink = color(colors::accent_ink(v.dark_mode, look.accent));
+        v.selection.stroke = Stroke::new(1.0_f32, ink);
+        v.hyperlink_color = ink;
         v.window_corner_radius = CornerRadius::same(10);
         v.menu_corner_radius = CornerRadius::same(8);
         for w in [
@@ -167,6 +168,26 @@ pub fn accent(look: &Look) -> Color32 {
 mod tests {
     use super::*;
     use crate::draw::rgba;
+
+    /// 明るい配色でも、選んだ所の字とリンクの字は地との明るさの比が 4.5 以上（WCAG の本文の線。どのアクセント色でも）
+    #[test]
+    fn accent_text_is_readable_on_light() {
+        let lum = |c: egui::Rgba| 0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b();
+        for accent in colors::ACCENTS {
+            let ctx = egui::Context::default();
+            let mode = Mode::Light;
+            apply(&ctx, &Look { mode, accent });
+            let v = &ctx.style_of(Theme::Light).visuals;
+            let picked = v.window_fill.blend(v.selection.bg_fill);
+            for (ground, text) in [
+                (picked, v.selection.stroke.color),
+                (v.window_fill, v.hyperlink_color),
+            ] {
+                let ratio = (lum(ground.into()) + 0.05) / (lum(text.into()) + 0.05);
+                assert!(ratio >= 4.5, "{accent:?}: {ratio}");
+            }
+        }
+    }
 
     /// 図の光軸・像面・センサの色は、部品の配色（egui に当てたもの）の枠線・強い字・注意の色と同じ
     #[test]

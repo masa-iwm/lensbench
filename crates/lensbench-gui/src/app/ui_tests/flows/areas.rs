@@ -296,3 +296,43 @@ fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     assert!(d.app().c.d.lay.wins.is_empty());
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }
+
+/// どの作業の場でも、ライト・ダークとも、画面のどこにも地を塗り残さない（塗っていない所はウィンドウを消した黒が見え、
+/// ライトのテーマの暗い字が読めなくなる）。区画の境の 1 px の線の下は見ない
+#[test]
+fn flow_no_bare_ground_in_either_theme() {
+    fn solid(s: &egui::Shape, clip: egui::Rect, out: &mut Vec<egui::Rect>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| solid(s, clip, out)),
+            egui::Shape::Rect(r) if r.fill.is_opaque() => {
+                out.push(r.rect.intersect(clip).expand(1.0))
+            }
+            _ => {}
+        }
+    }
+    let mut d = Drive::quiet(
+        "ground",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    for mode in [Mode::Light, Mode::Dark] {
+        for space in [Space::Build, Space::Evaluate] {
+            let msgs = &mut d.h.state_mut().c.msgs;
+            msgs.push(Msg::Theme(mode));
+            msgs.push(Msg::Space(space));
+            d.settle();
+            let mut v = vec![];
+            for c in &d.h.output().shapes {
+                solid(&c.shape, c.clip_rect, &mut v);
+            }
+            let screen = d.h.ctx.content_rect();
+            let (nx, ny) = (screen.width() as usize / 4, screen.height() as usize / 2);
+            let at = |i: usize, k: usize| {
+                screen.min + egui::vec2(i as f32 * 4.0 + 1.5, k as f32 * 2.0 + 0.75)
+            };
+            let bare = (0..nx * ny)
+                .map(|n| at(n % nx, n / nx))
+                .find(|&p| !v.iter().any(|r| r.contains(p)));
+            assert_eq!(bare, None, "[ground] {mode:?} {space:?}: nothing painted");
+        }
+    }
+}

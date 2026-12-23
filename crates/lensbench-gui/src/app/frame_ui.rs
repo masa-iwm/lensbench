@@ -390,7 +390,7 @@ fn frame_ui(
     }
     let panel_frame = egui::Frame::central_panel(&ui.ctx().global_style())
         .inner_margin(egui::Margin::ZERO)
-        .fill(egui::Color32::TRANSPARENT);
+        .fill(ui.visuals().window_fill());
     // 外側から: 左・右端・右・下、残りに図。中くらいの幅で図と並べる結果は、表の上の中央の右側
     let halves = placed.tier == Tier::Mid && placed.results.is_open();
     let order = if halves {
