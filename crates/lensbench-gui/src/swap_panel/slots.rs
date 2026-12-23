@@ -300,8 +300,9 @@ impl Sheet for SlotSheet<'_> {
         );
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.slots.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.slots.swap(a, a + 1);

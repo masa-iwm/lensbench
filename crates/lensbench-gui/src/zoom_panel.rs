@@ -210,6 +210,9 @@ impl Sheet for StateSheet<'_> {
         }
         Ok(())
     }
+    fn can_insert(&self) -> bool {
+        false
+    }
 }
 
 /// 解く変数の表
@@ -273,8 +276,9 @@ impl Sheet for VarSheet<'_> {
         self.vars.insert(at, VarRow::default());
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.vars.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.vars.swap(a, a + 1);

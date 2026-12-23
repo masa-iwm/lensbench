@@ -185,8 +185,9 @@ impl Sheet for LensSheet<'_> {
         );
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.lenses.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.lenses.swap(a, a + 1);
@@ -240,8 +241,9 @@ impl Sheet for GroupSheet<'_> {
         self.groups.insert(at, GroupRow::default());
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.groups.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.groups.swap(a, a + 1);
@@ -350,8 +352,9 @@ impl Sheet for TolSheet<'_> {
         self.tols.insert(at, TolRow::default());
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.tols.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.tols.swap(a, a + 1);

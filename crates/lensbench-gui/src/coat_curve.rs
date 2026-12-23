@@ -64,23 +64,21 @@ impl Sheet for CurveSheet<'_> {
         }
         true
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
         // 2 行は残す
         let n = self.rows();
         if n <= 2 {
-            return;
+            return Err(tr("A curve needs at least 2 rows").into());
         }
         let lo = (*rows.start()).min(n - 1);
-        let hi = (*rows.end()).min(n - 1);
-        if lo > hi {
-            return;
-        }
+        let hi = (*rows.end()).min(n - 1).max(lo);
         let hi = lo + (hi - lo + 1).min(n - 2) - 1;
         self.l.drain(lo..=hi);
         self.t.drain(lo..=hi);
         if hi < self.r.len() {
             self.r.drain(lo..=hi);
         }
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.l.swap(a, a + 1);
@@ -115,9 +113,9 @@ mod tests {
         assert_eq!((sh.l[2], sh.t[2], sh.r[2]), (650.0, 0.8, 0.2));
         sh.swap(0);
         assert_eq!((sh.l[0], sh.r[0]), (500.0, 0.2));
-        sh.remove(0..=2);
+        sh.remove(0..=2).unwrap();
         assert_eq!(sh.rows(), 2);
-        sh.remove(0..=0);
+        assert!(sh.remove(0..=0).is_err());
         assert_eq!(sh.rows(), 2);
         assert_eq!(r.len(), 2);
     }

@@ -153,10 +153,10 @@ fn ui_paste_and_delete_keys() {
         })
         .collect();
     assert_eq!(edits, [(2, Some(5.0)), (3, Some(6.0))], "{acts:?}");
-    // 絞りの面だけを Delete で消すのは断る
+    // 物体面だけを Delete で消すのは断る（絞りの面は文書に当てるときに断る。flow_lens_data_delete_whole_lens）
     let mut st = LensData {
         active: KeyTurn::taken(),
-        cur: Some((1, Col::T)),
+        cur: Some((0, Col::T)),
         ..Default::default()
     };
     let acts = drive(
@@ -267,7 +267,7 @@ fn ui_arrow_keys_move_the_cell_and_select_the_block() {
 }
 
 #[test]
-fn ui_shift_arrows_select_a_range_and_delete_removes_it_from_the_back() {
+fn ui_shift_arrows_select_a_range_and_delete_removes_it_at_once() {
     let rows = sample_rows();
     let mut st = LensData {
         active: KeyTurn::taken(),
@@ -295,10 +295,7 @@ fn ui_shift_arrows_select_a_range_and_delete_removes_it_from_the_back() {
         .collect();
     assert_eq!(
         ops,
-        [
-            &json!({ "op": "delete_surface", "surface": 3 }),
-            &json!({ "op": "delete_surface", "surface": 2 }),
-        ],
+        [&json!({ "op": "delete_surfaces", "surfaces": [2, 3] })],
         "{acts:?}"
     );
 }

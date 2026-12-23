@@ -62,8 +62,9 @@ impl Sheet for Tab {
         }
         ok
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
         self.0.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         // 「pin」の行は動かない
@@ -160,10 +161,10 @@ fn rows_are_moved_and_duplicated() {
     assert_eq!(t.0[3][1], "1");
     assert!(!duplicate(&mut t, 6..=6, &mut None));
     // 全部を消すときは最初の行を残す
-    assert_eq!(keep_range(3, 0..=2), Some((1, 2)));
-    assert_eq!(keep_range(3, 0..=1), Some((0, 1)));
-    assert_eq!(keep_range(1, 0..=0), None);
-    assert_eq!(keep_range(0, 0..=0), None);
+    assert_eq!(keep_range(3, 0..=2), Ok((1, 2)));
+    assert_eq!(keep_range(3, 0..=1), Ok((0, 1)));
+    assert!(keep_range(1, 0..=0).is_err());
+    assert!(keep_range(0, 0..=0).is_err());
 }
 
 #[test]
@@ -173,4 +174,38 @@ fn a_new_row_that_cannot_be_named_is_not_left_behind() {
     assert_eq!(names(&t), "a");
     t.add_row("b").unwrap();
     assert_eq!(names(&t), "a b");
+}
+
+/// Delete は、行の全体を選んでいて行を消せる表なら行を、でなければ変えられるセルの中身を消す
+#[test]
+fn delete_takes_rows_or_contents() {
+    let t = tab(&[("a", "1"), ("b", "2"), ("c", "3")]);
+    assert_eq!(deleting(&t, (1..=2, 0..=2), true), Deleting::Rows(1..=2));
+    // 変えられない列と、最後の空の行は除く
+    let cells = Deleting::Cells(vec![(2, 0), (2, 1)]);
+    assert_eq!(deleting(&t, (2..=3, 0..=2), false), cells);
+    struct Fixed(Tab);
+    impl Sheet for Fixed {
+        fn rows(&self) -> usize {
+            self.0.rows()
+        }
+        fn cols(&self) -> usize {
+            self.0.cols()
+        }
+        fn header(&self, col: usize, cur: Option<usize>) -> String {
+            self.0.header(col, cur)
+        }
+        fn cell(&self, row: usize, col: usize) -> Cell {
+            self.0.cell(row, col)
+        }
+        fn set(&mut self, _: usize, _: usize, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn can_insert(&self) -> bool {
+            false
+        }
+    }
+    let mut f = Fixed(t);
+    assert_eq!(deleting(&f, (2..=2, 0..=2), true), cells);
+    assert!(f.remove(0..=0).is_err());
 }

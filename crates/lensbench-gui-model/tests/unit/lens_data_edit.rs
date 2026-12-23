@@ -1,7 +1,7 @@
 //! レンズデータの表の、行の並び・打った字の変更・範囲のピックアップ・行の編集の試験
 
 use lensbench_gui_model::lens_data::*;
-use serde_json::{json, Map};
+use serde_json::{json, Map, Value};
 
 /// 往復するブロックは、往路・復路でそれぞれ 1 行
 #[test]
@@ -352,17 +352,23 @@ fn row_edits_act_on_surfaces_or_folded_elements() {
     assert_eq!(at(&ins), (Some(6), Some(false), Some(6)));
     assert!(refused(&go(true, false, &[], 3, RowEdit::InsertBefore)));
 
-    let del = |lock, fold, j| go(lock, fold, &[], j, RowEdit::Delete);
-    assert_eq!(del(true, true, 4).act, Act::Remove("L1".into()));
-    for j in [0, 1, 6] {
-        assert!(refused(&del(false, false, j)), "{j}");
+    // 消す面は 1 つの操作に。物体・像は除き、絞り・ロックは文書に当てるときに見る
+    let del = |lock, fold, selected: &[usize], j| go(lock, fold, selected, j, RowEdit::Delete);
+    let faces = |r: &RowEdited| match &r.act {
+        Act::Ops(v) => (v[0]["op"].clone(), v[0]["surfaces"].clone(), r.now),
+        a => panic!("{a:?}"),
+    };
+    let want = |js: Value, now| (json!("delete_surfaces"), js, Some(now));
+    assert_eq!(del(true, true, &[], 4).act, Act::Remove("L1".into()));
+    for j in [0, 6] {
+        assert!(refused(&del(false, false, &[], j)), "{j}");
     }
-    assert!(refused(&del(true, false, 3)));
-    // 範囲は後ろから。物体・絞りは残す
-    let r = go(false, false, &[0, 1, 2, 3], 3, RowEdit::Delete);
-    let Act::Ops(v) = &r.act else { panic!("{r:?}") };
-    let js: Vec<_> = v.iter().map(|o| o["surface"].as_u64()).collect();
-    assert_eq!((js, r.now), (vec![Some(3), Some(2)], Some(2)));
+    assert_eq!(faces(&del(true, false, &[], 3)), want(json!([3]), 3));
+    let r = del(false, false, &[0, 1, 2, 3], 3);
+    assert_eq!(faces(&r), want(json!([1, 2, 3]), 1));
+    // たたんだ行はブロックの面の全部
+    let r = del(false, true, &[4, 5], 5);
+    assert_eq!(faces(&r), want(json!([2, 3, 4, 5]), 2));
 
     let dup = go(false, false, &[], 3, RowEdit::Duplicate);
     assert_eq!(dup.added, Some(4));

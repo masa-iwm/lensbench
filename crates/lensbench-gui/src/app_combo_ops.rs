@@ -125,16 +125,16 @@ impl Core {
             }
             // 面の挿入・削除: 自作の玉・面の並びの中身の面を足し引きする。"after" は面 at−1 の後に足す
             // （GUI だけの欄。要素の境目でどちらの要素に足すかを決める）
-            if op["op"] == "insert_surface" || op["op"] == "delete_surface" {
-                let ins = op["op"] == "insert_surface";
-                let j = op[if ins { "at" } else { "surface" }]
-                    .as_u64()
-                    .ok_or_else(outside)? as usize;
-                let after = ins && op["after"] == json!(true);
-                self.sys_ops(spans, ids, |s| match ins {
-                    true => s.insert(j, after),
-                    false => Ok((s.delete(j)?, None)),
-                })?;
+            if op["op"] == "insert_surface" {
+                let j = op["at"].as_u64().ok_or_else(outside)? as usize;
+                let after = op["after"] == json!(true);
+                self.sys_ops(spans, ids, |s| s.insert(j, after))?;
+                continue;
+            }
+            // 選んだ面を消す（要素の面の全部なら要素ごと。GUI だけの操作）
+            if op["op"] == "delete_surfaces" {
+                let js = Vec::<usize>::deserialize(&op["surfaces"]).map_err(|_| outside())?;
+                self.sys_ops(spans, ids, |s| Ok((s.delete(&js)?, None)))?;
                 continue;
             }
             // 面の写し（GUI だけの操作）

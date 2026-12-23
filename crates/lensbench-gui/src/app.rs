@@ -769,6 +769,10 @@ impl Core {
     }
 
     pub(super) fn build_combo_with(&mut self, project: Value, key: Option<follow::DocKey>) {
+        // 要素の無い文書は組めない（画面は [`Self::show_emptied`]）
+        if self.lost_all() {
+            return;
+        }
         let dir = self.d.work.clone();
         let name: String = self
             .d
@@ -953,6 +957,7 @@ impl Core {
         self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
         self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
         self.d.sys.summary = Some(v);
+        self.d.sys.emptied = false;
         self.d.sys.info = None;
         self.refresh();
         self.read_params();

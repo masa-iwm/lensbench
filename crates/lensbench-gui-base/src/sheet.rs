@@ -2,11 +2,13 @@
 //!
 //! - [`Cell`]・[`Kind`]: 1 つのセルの値の種類と見せ方
 //! - [`Sheet`]: 表の中身（セルを返し、書き換えを受ける）。表ごとに 1 つ作る
-//! - 行の操作（[`duplicate`]・[`move_rows`]・[`write_cells`]・[`keep_range`]）
+//! - 行の操作（[`duplicate`]・[`move_rows`]・[`write_cells`]・[`keep_range`]）と、Delete で消すもの（[`deleting`]）
 //! - 打って決めた字を書く（[`commit`]）
 //! - コピーと貼り付けの段取り（[`copy`]・[`copy_all`]・[`paste`]。字の読み書きは [`crate::table_io`]）
 
 use std::ops::RangeInclusive;
+
+use crate::i18n::tr;
 
 #[path = "sheet_io.rs"]
 mod io;
@@ -174,7 +176,14 @@ pub trait Sheet {
     fn insert(&mut self, _at: usize) -> bool {
         false
     }
-    fn remove(&mut self, _rows: RangeInclusive<usize>) {}
+    /// 行を消す・動かすことができる表か（既定は空の行を足せる表）
+    fn rows_editable(&self) -> bool {
+        self.can_insert()
+    }
+    /// 行を消す（1 行も消せなければ、消さずに理由）
+    fn remove(&mut self, _rows: RangeInclusive<usize>) -> Result<(), String> {
+        Err(tr("Rows of this table cannot be deleted").into())
+    }
     /// 行 a と a+1 を入れ替える（行の順を変えられない表は false）
     fn swap(&mut self, _a: usize) -> bool {
         false
@@ -204,7 +213,7 @@ pub trait Sheet {
         }
         let r = self.set(at, 0, text);
         if r.is_err() {
-            self.remove(at..=at);
+            let _ = self.remove(at..=at);
         }
         r
     }
@@ -231,14 +240,41 @@ pub fn commit(sh: &mut dyn Sheet, row: usize, col: usize, text: &str) -> Result<
     }
 }
 
-/// n 行から消す行の範囲（全部の行なら最初の行は残す）。消す行が無ければ None
-pub fn keep_range(n: usize, rows: RangeInclusive<usize>) -> Option<(usize, usize)> {
-    let hi = (*rows.end()).min(n.checked_sub(1)?);
+/// Delete で消すもの
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Deleting {
+    /// 行ごと（[`Sheet::remove`]）
+    Rows(RangeInclusive<usize>),
+    /// 中身だけ（空を書くセル）
+    Cells(Vec<(usize, usize)>),
+}
+
+/// 選んだ範囲（行, 列）で Delete を押したときに消すもの。whole は行の全体を選んでいるか（行の頭・Shift+Space で
+/// 選んだとき。セルの範囲がたまたま全部の列に渡っているだけなら false）: 行を消せる表なら行を、でなければ中身を消す
+pub fn deleting(
+    sh: &dyn Sheet,
+    (rows, cols): (RangeInclusive<usize>, RangeInclusive<usize>),
+    whole: bool,
+) -> Deleting {
+    if whole && sh.rows_editable() {
+        return Deleting::Rows(rows);
+    }
+    let cells = rows
+        .filter(|&r| r < sh.rows())
+        .flat_map(|r| cols.clone().map(move |c| (r, c)))
+        .filter(|&(r, c)| sh.cell(r, c).ro.is_none());
+    Deleting::Cells(cells.collect())
+}
+
+/// n 行から消す行の範囲（1 行は要る表。全部の行なら最初の行は残す）。消せる行が無ければ理由
+pub fn keep_range(n: usize, rows: RangeInclusive<usize>) -> Result<(usize, usize), String> {
+    let last = || tr("The last row cannot be deleted (at least 1 row is needed)").to_string();
+    let hi = (*rows.end()).min(n.checked_sub(1).ok_or_else(last)?);
     let lo = match *rows.start() {
         0 if hi + 1 == n => 1,
         lo => lo,
     };
-    (lo <= hi).then_some((lo, hi))
+    (lo <= hi).then_some((lo, hi)).ok_or_else(last)
 }
 
 /// rows の写しを rows の下に挿入する（空の行を足して、変えられるセルを順に書く。足せない表は false）。

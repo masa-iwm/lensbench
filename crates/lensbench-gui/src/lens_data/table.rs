@@ -161,6 +161,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     {
         st.sel = None;
     }
+    st.drag_rows &= ui.input(|i| i.pointer.primary_down());
     let bar = bar_ui(ui, st, pf, c);
     out.export_btn = bar.export;
     out.fx = bar.fx;

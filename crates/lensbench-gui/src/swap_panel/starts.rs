@@ -117,8 +117,9 @@ impl Sheet for StartSheet<'_> {
         self.rows.insert(at, Start::new());
         true
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
         self.rows.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.rows.swap(a, a + 1);

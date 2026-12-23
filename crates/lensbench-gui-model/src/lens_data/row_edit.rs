@@ -22,7 +22,7 @@ pub struct RowEdited {
     pub act: Act,
     /// 足した面が入る行（面の数が変わったら、今のセルをそこへ）
     pub added: Option<usize>,
-    /// 範囲を消した後の今の行（範囲の選びもやめる）
+    /// 消した後の今の行（範囲の選びもやめる）
     pub now: Option<usize>,
 }
 
@@ -59,12 +59,13 @@ impl TableRows<'_> {
         let fold = (self.fold)(j);
         // たたんだブロックの行は、ブロックの最初の面
         let first = fold.map_or(j, |(_, a)| a);
-        // たたんだ行の写し・削除は要素ごとなので、中身のロックでは止めない（木・図と同じ）。挿入は、足す所が
-        // ロックしたブロックの中のときだけ止める（端の前後は要素の外）
+        // たたんだ行の写しは要素ごとなので、中身のロックでは止めない（木・図と同じ）。挿入は、足す所がロックした
+        // ブロックの中のときだけ止める（端の前後は要素の外）。削除のロックは、要素ごとかどうかで変わるので後で見る
         let lock = match e {
             RowEdit::InsertBefore => self.locked_inside(first),
             RowEdit::InsertAfter => self.locked_inside(j + 1),
-            _ if fold.is_some() && self.selected.len() < 2 => None,
+            RowEdit::Delete => None,
+            RowEdit::Duplicate if fold.is_some() => None,
             _ => locked_at(self.blocks, self.locked, first),
         };
         if let Some(n) = lock {
@@ -79,7 +80,6 @@ impl TableRows<'_> {
                 self.insert(at, at == j + 1)
             }
             RowEdit::Duplicate => self.duplicate(j, fold),
-            RowEdit::Delete if self.selected.len() > 1 => self.delete_selected(),
             RowEdit::Delete => self.delete(j, fold),
         }
     }
@@ -117,46 +117,34 @@ impl TableRows<'_> {
         }
     }
 
-    /// 選んだ範囲の面をまとめて消す（後ろから。OBJ・IMA・ブロックの行・絞り・ロックした面は残す）
-    fn delete_selected(&self) -> RowEdited {
-        let mut del: Vec<usize> = self
-            .selected
-            .iter()
-            .copied()
-            .filter(|&k| {
-                (self.fold)(k).is_none()
-                    && k != 0
-                    && k + 1 != self.rows.len()
-                    && !self.rows[k].stop
-                    && locked_at(self.blocks, self.locked, k).is_none()
-            })
-            .collect();
-        del.sort_unstable_by(|a, b| b.cmp(a));
-        let Some(&top) = del.last() else {
-            return RowEdited::refused(tr("No deletable surface in the selection"));
+    /// 選んだ行（無ければ行 j）の面をまとめて消す。たたんだ行はブロックの面の全部。要素ごと消すか面だけを消すかと、
+    /// 残す面（絞り・ロック）は [`super::SysOps::delete`] が決める
+    fn delete(&self, j: usize, fold: Option<(usize, usize)>) -> RowEdited {
+        let one = [j];
+        let rows = match self.selected {
+            [] | [_] => &one[..],
+            all => all,
         };
-        let op = |&k: &usize| json!({ "op": "delete_surface", "surface": k });
+        if let ([_], Some((i, _))) = (rows, fold) {
+            let group = self.blocks.iter().any(|b| b.parent == Some(i));
+            if !group {
+                return RowEdited::act(Act::Remove(self.blocks[i].name.clone()));
+            }
+        }
+        let faces: BTreeSet<usize> = (rows.iter())
+            .flat_map(|&k| match (self.fold)(k) {
+                Some((i, _)) => self.blocks[i].surfs.clone(),
+                None => vec![k],
+            })
+            .filter(|&k| k != 0 && k + 1 != self.rows.len())
+            .collect();
+        let Some(&top) = faces.first() else {
+            return RowEdited::refused(tr("The object and image surfaces cannot be deleted"));
+        };
+        let op = json!({ "op": "delete_surfaces", "surfaces": faces });
         RowEdited {
             now: Some(top.min(self.rows.len() - 2)),
-            ..RowEdited::act(Act::Ops(del.iter().map(op).collect()))
+            ..RowEdited::act(Act::Ops(vec![op]))
         }
-    }
-
-    /// 1 行を消す（たたんだ行は要素ごと）
-    fn delete(&self, j: usize, fold: Option<(usize, usize)>) -> RowEdited {
-        if let Some((i, _)) = fold {
-            return RowEdited::act(Act::Remove(self.blocks[i].name.clone()));
-        }
-        if j == 0 || j + 1 == self.rows.len() {
-            return RowEdited::refused(tr("The object and image surfaces cannot be deleted"));
-        }
-        if self.rows[j].stop {
-            // 範囲で消すときと同じく絞りの面は残す
-            return RowEdited::refused(tr(
-                "The stop surface cannot be deleted (move the stop to another surface first)",
-            ));
-        }
-        let op = json!({ "op": "delete_surface", "surface": j });
-        RowEdited::act(Act::Ops(vec![op]))
     }
 }

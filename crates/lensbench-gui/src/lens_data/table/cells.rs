@@ -2,12 +2,35 @@
 
 use super::*;
 
+/// 面の番号のセルの応答（クリックは呼ぶ側が見る）。ドラッグは続く行を選ぶ（Shift+クリックと同じ選び。広げるのは
+/// [`row_end`]）
+fn num_response(
+    ui: &mut Ui,
+    st: &mut LensData,
+    v: &View,
+    out: &mut Out,
+    j: usize,
+) -> egui::Response {
+    let id = ui.scope_id().with("ld_num");
+    let resp = ui.interact(ui.max_rect(), id, Sense::click_and_drag());
+    if resp.drag_started_by(egui::PointerButton::Primary) {
+        out.clicked_any = true;
+        let from = st.anchor.or(st.cur.map(|x| x.0));
+        let from = from.filter(|_| v.shift_down).unwrap_or(j);
+        let col = st.cur.map_or(Col::R, |x| x.1);
+        click_to(st, j, col, false, false);
+        st.anchor = Some(from);
+        st.drag_rows = true;
+    }
+    resp
+}
+
 /// 面の番号の列（たたんだブロックの行は面の範囲）
 pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, j: usize) {
     let r = &c.rows[j];
     let fold = v.folded(j);
     if let Some((i, a)) = fold {
-        let resp = ui.interact(ui.max_rect(), ui.scope_id().with("ld_num"), Sense::click());
+        let resp = num_response(ui, st, v, out, j);
         let nums = if a == j {
             j.to_string()
         } else {
@@ -42,7 +65,7 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
         rt = rt.strikethrough().color(v.weak);
     }
     // セル全体で受ける（文字の外の空いたところでも右クリック・クリックが効く）
-    let resp = ui.interact(ui.max_rect(), ui.scope_id().with("ld_num"), Sense::click());
+    let resp = num_response(ui, st, v, out, j);
     ui.label(rt);
     let resp = if r.ignore {
         resp.on_hover_text(tr("This surface is ignored (rays skip it)"))
@@ -603,6 +626,14 @@ pub(super) fn row_end(
 ) {
     let fold = v.folded(j);
     let blk = v.child_of(j);
+    // 面の番号からのドラッグ: ポインタの高さの行まで選ぶ
+    if let Some((k, col)) = st.cur.filter(|x| st.drag_rows && x.0 != j) {
+        let y = rr.ctx.input(|i| i.pointer.interact_pos()).map(|p| p.y);
+        if y.is_some_and(|y| rr.rect.y_range().contains(y)) && v.line(k).is_some() {
+            st.cur = Some((j, col));
+            st.picked = true;
+        }
+    }
     // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
     if j + 1 < c.rows.len()
         && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)

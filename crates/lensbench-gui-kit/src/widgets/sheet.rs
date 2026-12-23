@@ -1,13 +1,13 @@
 //! 表の部品（最適化の変数・評価関数の項、公差、差し替え探索、ズームなどで共通）。レンズデータの表と同じ操作にする:
 //! クリックでセルを選び、矢印・Tab・Home・End で移る。打った文字・Enter・F2・ダブルクリックで書き始め、Enter で確定、
-//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
+//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に（行の番号・Shift+Space で行の全体を選んでいれば行を消す）、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
 //! Insert で前に行を足し、Ctrl+Shift+↑↓ で選んだ行を上下へ動かし、Ctrl+D で選んだ行の写しを下に挿入し、Ctrl+Delete で行を消す。右クリックの欄でも同じ操作ができる。
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
 //! （補った部分は選んだ状態で、続けて打てば置き換わり、Backspace で消せば打った文字のまま）。
 //! 数のセルは Alt+ドラッグか、セルの右端のつまみのドラッグで値を増減する（Shift で細かく）。Alt+↑↓ は 1 ずつ
 //! （Shift で 10、Ctrl で 0.1）。書き換え中の ←→ は文字のカーソル、↑↓ は確定して上下のセルへ。
-//! 行の番号・列の見出しをドラッグして行・列を動かす（列は動かせる表だけ）。最後の行の下の空の行の左端に値を書くか
+//! 行の番号をドラッグして続く行を選び、選んだ行の番号・列の見出しをドラッグして行・列を動かす（動かせる表だけ）。最後の行の下の空の行の左端に値を書くか
 //! 候補から選ぶと、その行を足す（OpticStudio のエディタと同じ。足せる表だけ）。
 //!
 //! 表の中身は [`Sheet`]（lensbench-gui-base）で渡し、egui に触る口は [`SheetUi`] で足す。選択・書き換え中の文字は [`SheetState`]
@@ -111,6 +111,10 @@ pub struct SheetState {
     drag: Option<Drag>,
     /// ドラッグで範囲を選んでいる途中
     drag_sel: bool,
+    /// 行の番号のドラッグで行を選んでいる途中（選び始めた行）
+    drag_rows: Option<usize>,
+    /// 行の全体を選んだ（行の番号・Shift+Space。[`SheetState::whole_rows`] で見る）
+    whole: bool,
     grab: Option<Grab>,
     /// 表の下に出す一言（変えられない理由・貼り付けの誤り）
     note: Option<String>,
@@ -157,6 +161,17 @@ impl SheetState {
     fn multi(&self) -> bool {
         self.anchor.is_some() && self.anchor != self.cur
     }
+    /// 行の全体を選んでいるか（m は列の数）。セルの範囲がたまたま全部の列に渡っているだけなら false
+    fn whole_rows(&self, m: usize) -> bool {
+        let full = |c: RangeInclusive<usize>| *c.start() == 0 && *c.end() + 1 == m;
+        self.whole && self.anchor.is_some() && self.sel().is_some_and(|(_, c)| full(c))
+    }
+    /// 表の全部のセルを選ぶ
+    fn select_all(&mut self, n: usize, m: usize) {
+        self.whole = false;
+        self.anchor = Some((n - 1, m - 1));
+        self.cur = Some((0, 0));
+    }
     /// (r, c) が選んだ範囲（2 つ以上）の中か
     fn in_sel(&self, r: usize, c: usize) -> bool {
         self.multi()
@@ -171,12 +186,14 @@ impl SheetState {
         }
         self.anchor = Some((r0.unwrap_or(r), m - 1));
         self.cur = Some((r, 0));
+        self.whole = true;
     }
     /// 列 c0..=c の全部の行を選ぶ
     fn select_cols(&mut self, c0: Option<usize>, c: usize, n: usize) {
         if n == 0 {
             return;
         }
+        self.whole = false;
         self.anchor = Some((n - 1, c0.unwrap_or(c)));
         self.cur = Some((0, c));
     }
@@ -297,6 +314,7 @@ pub fn show(
     if !ui.input(|i| i.pointer.primary_down()) {
         st.drag = None;
         st.drag_sel = false;
+        st.drag_rows = None;
         // 見出しのドラッグを放した: 行・列を動かす
         match st.grab.take() {
             Some(Grab::Rows { lo, hi, at, to }) if to != at && hi < n => {
@@ -384,6 +402,8 @@ pub fn show(
     io::request(sh, &out);
     io::pending_ui(ui, st, sh, &mut out);
     let changed = apply(ui, st, sh, out);
+    // 行の全体の選びをやめた後に広げたセルの範囲を、行の選びと見ない
+    st.whole = st.whole_rows(sh.cols());
     if let Some(t) = &st.note {
         ui.label(
             RichText::new(format!("⚠ {t}"))
@@ -478,8 +498,7 @@ fn table(
                         .on_hover_text(tr("Select all (Ctrl+A)"));
                     if r.clicked() && n > 0 && m > 0 {
                         out.clicked = true;
-                        st.anchor = Some((n - 1, m - 1));
-                        st.cur = Some((0, 0));
+                        st.select_all(n, m);
                     }
                 });
                 for c in 0..m {
@@ -552,24 +571,33 @@ fn table(
                             Sense::click_and_drag(),
                         );
                         ui.label(RichText::new(format!("{}", r + 1)).monospace().color(weak));
-                        // 行の番号のドラッグで行（選んだ行の範囲）を動かす
+                        // 行の番号のドラッグ: 選んだ行の番号なら、その行を動かす。でなければ、続く行を選ぶ
                         if resp.drag_started() {
                             out.clicked = true;
-                            let (lo, hi) = match full_rows.as_ref().filter(|s| s.contains(&r)) {
-                                Some(s) => (*s.start(), *s.end()),
-                                None => {
-                                    st.select_rows(None, r, m);
-                                    (r, r)
+                            match full_rows.as_ref().filter(|s| s.contains(&r)) {
+                                Some(s) if !shift && sh.rows_editable() => {
+                                    st.grab = Some(Grab::Rows {
+                                        lo: *s.start(),
+                                        hi: *s.end(),
+                                        at: r,
+                                        to: r,
+                                    });
                                 }
-                            };
-                            st.grab = Some(Grab::Rows {
-                                lo,
-                                hi,
-                                at: r,
-                                to: r,
-                            });
+                                _ => {
+                                    let from = st.anchor.or(st.cur).filter(|_| shift);
+                                    let from = from.map_or(r, |x| x.0);
+                                    st.select_rows(Some(from), r, m);
+                                    st.drag_rows = Some(from);
+                                }
+                            }
                         }
                         row_target(ui, st, out, r, n);
+                        // ドラッグで選んでいる途中: ポインタの高さの行まで
+                        let y = ui.input(|i| i.pointer.interact_pos()).map(|p| p.y);
+                        let here = y.is_some_and(|y| ui.max_rect().y_range().contains(y));
+                        if let Some(from) = st.drag_rows.filter(|_| here) {
+                            st.select_rows(Some(from), r, m);
+                        }
                         // 行の番号で行全体を選ぶ（Shift で前に選んだ行から。範囲の中の右クリックは範囲を残す）
                         let keep = resp.secondary_clicked()
                             && full_rows.as_ref().is_some_and(|s| s.contains(&r));
@@ -588,7 +616,9 @@ fn table(
                         row.col(|ui| cell_ui(ui, st, su, out, r, c, weak, accent, shift));
                     }
                     row.col(|ui| {
-                        if ui.small_button("✖").on_hover_text(tr("Delete")).clicked() {
+                        if sh.rows_editable()
+                            && ui.small_button("✖").on_hover_text(tr("Delete")).clicked()
+                        {
                             out.clicked = true;
                             out.remove = Some(r..=r);
                         }
@@ -604,6 +634,7 @@ fn click_to(st: &mut SheetState, r: usize, c: usize, shift: bool, keep: bool) {
     if keep {
         return;
     }
+    st.whole = false;
     if shift {
         if st.anchor.is_none() {
             st.anchor = st.cur;
@@ -792,6 +823,7 @@ fn cell_ui(
         if !(drag_ok && (alt || from_grip)) {
             // 範囲の選択を始める（Shift なら今の範囲から）
             out.clicked = true;
+            st.whole = false;
             if !shift || st.cur.is_none() {
                 st.anchor = Some((r, c));
             } else if st.anchor.is_none() {
@@ -916,6 +948,9 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
     if ins && ui.button(tr("Insert row below")).clicked() {
         out.insert = Some(r + 1);
         ui.close();
+    }
+    if !sh.rows_editable() {
+        return;
     }
     if ui
         .add_enabled(*sel.start() > 0, egui::Button::new(tr("Move up")))
@@ -1096,15 +1131,19 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     if let Some(rows) = out.remove {
         if *rows.end() < sh.rows() {
             let lo = *rows.start();
-            sh.remove(rows);
-            changed = true;
-            st.edit = None;
-            st.anchor = None;
-            st.cur = if sh.rows() == 0 {
-                None
-            } else {
-                st.cur.map(|(_, c)| (lo.min(sh.rows() - 1), c))
-            };
+            match sh.remove(rows) {
+                Ok(()) => {
+                    changed = true;
+                    st.edit = None;
+                    st.anchor = None;
+                    st.cur = if sh.rows() == 0 {
+                        None
+                    } else {
+                        st.cur.map(|(_, c)| (lo.min(sh.rows() - 1), c))
+                    };
+                }
+                Err(why) => st.note = Some(why),
+            }
             st.active.take();
         }
     }

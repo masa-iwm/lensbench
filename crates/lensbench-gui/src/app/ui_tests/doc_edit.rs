@@ -313,13 +313,13 @@ fn face_insert_follows_face_references() {
         json!({"block": "L1", "surface": 2})
     );
     h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
-        json!({"op": "delete_surface", "surface": s[0]}),
+        json!({"op": "delete_surfaces", "surfaces": [s[0]]}),
     ])));
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
     // 機構部品が載る面は消せない
     h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
-        json!({"op": "delete_surface", "surface": s[0] + 1}),
+        json!({"op": "delete_surfaces", "surfaces": [s[0] + 1]}),
     ])));
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
@@ -378,7 +378,7 @@ fn plane_and_stop_edits_go_through_document_ops() {
     assert!(order.contains(&json!("S1")), "{order:?}");
     ops(
         &mut h,
-        json!({"op": "delete_surface", "surface": s[k].unwrap()[0]}),
+        json!({"op": "delete_surfaces", "surfaces": [s[k].unwrap()[0]]}),
     );
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
     // 絞りを L2 の表の 2 行目の面に（絞りの要素 STO1 があるので前の絞りは出入りしない）

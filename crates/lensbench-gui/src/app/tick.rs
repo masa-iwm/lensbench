@@ -101,7 +101,7 @@ impl App {
             .map(|(n, f)| f.replace("{}", &n.to_string()))
             .collect();
             // 新規・開くで組合せごと入れ替えたときは出さない
-            if !lost.is_empty() && census[0] > 0 {
+            if !lost.is_empty() && (census[0] > 0 || self.c.lost_all()) {
                 self.c.info(trf(
                     "Removed {} (Ctrl+Z to undo)",
                     &[&lost.join(lensbench_gui_base::i18n::tr(", "))],
@@ -132,6 +132,7 @@ impl App {
         }
         self.c.send_undo();
         self.c.follow_serve();
+        self.c.show_emptied();
         self.c.auto_build();
         self.c.notices_tick();
         self.sync_stray(ctx);

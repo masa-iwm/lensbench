@@ -1231,7 +1231,7 @@ Order is 0 (decenter then tilt) or 1 (tilt then decenter)	順序は 0（偏心�
 + Make solve	＋ ソルブにする
 + Make pickup	＋ ピックアップにする
 The paste target cells cannot be changed	貼り付け先は変えられないセル
-No deletable surface in the selection	選択した範囲に削除できる面がありません
+Single surfaces can be deleted only in a custom lens or a surface list (to delete the whole element, select all its surfaces)	面を 1 つずつ削除できるのは自作のレンズと面の並びだけです（要素ごと削除するには、その面を全部選んでください）
 Pickup, index offset, dispersion, birefringence	ピックアップ・屈折率オフセット・分散・複屈折
 Solve / pickup	ソルブ・ピックアップ
 Follows the source surface's material (and dn, disp)	元の面の材料（dn・disp も）に追従する
@@ -1429,7 +1429,7 @@ Edit the JSON of the block:	ブロックの JSON を直す:
 Not a block (JSON with "type", no branches)	ブロックでない（"type" のある JSON で、分岐は書けない）
 {} surfaces (edit them in the Lens Data table)	{} 面（レンズデータの表で編集）
 Surfaces can be added or removed only in a custom lens or a surface list	面を追加・削除できるのはカスタムレンズと面の並びの中だけです
-A lens needs at least 2 surfaces	レンズには面が 2 つ以上必要です
+A lens needs at least 2 surfaces (to delete the whole lens, select all its surfaces or use the tree)	レンズには面が 2 つ以上必要です（レンズごと削除するには、面を全部選ぶか、ツリーから削除してください）
 A surface list needs at least 1 surface	面の並びには面が 1 つ以上必要です
 Check that the file exists and its name and folder are right	ファイルがあるか、名前とフォルダが合っているかを確かめてください
 Check the catalog and part number (add lens catalogs in File > Catalog folders…)	カタログと品番を確かめてください（レンズカタログはファイル > カタログのフォルダ… で追加）
@@ -1547,6 +1547,12 @@ Change a number (also the grip at the right of the cell). Alt+↑ ↓: 0.1, Shif
 Change a number (Alt+↑ ↓: 0.1, Shift 1, Ctrl 0.01; PageUp/PageDown ×10)	数を増減（Alt+↑ ↓ は 0.1、Shift で 1、Ctrl で 0.01、PageUp/PageDown はその 10 倍）
 Insert a row	行を挿入
 Delete the selected rows	選んだ行を削除
+Rows of this table cannot be deleted	この表の行は削除できません
+The last row cannot be deleted (at least 1 row is needed)	最後の 1 行は削除できません（1 行以上必要です）
+These rows follow from an element (its decenter or tilt, or a return pass). To delete the element, select its surfaces on the first pass	要素から決まる行です（要素の偏心・チルトか、復路の面）。要素を削除するには、最初に通る面（往路）を選んでください
+A curve needs at least 2 rows	曲線には 2 行以上必要です
+This row only shows that states change other settings, so it cannot be deleted	ほかの設定を状態で変えていることを示すだけの行なので、削除できません
+{} cannot be deleted: {} picks it up (remove the pickup first, or delete both rows)	{} は {} のピックアップの元なので削除できません（先にピックアップを外すか、両方の行を削除してください）
 Duplicate row	行を複製
 Duplicate the selected rows below them	選んだ行の写しを下に挿入
 % Contrib	寄与 %
@@ -1592,7 +1598,7 @@ Rename {}	{} の名前を変える
 The element is locked	要素はロックされています
 {} is not one of {}	{} は {} のどれでもありません
 Largest − smallest value of term (a term with a single value, e.g. {"type": "thickness", "surf": 1, "to": 5}) over all the states − target (with max like ZTHI)	term（1 つの値の項。例 {"type": "thickness", "surf": 1, "to": 5}）のすべての状態での値の最大 − 最小 − 目標（max で ZTHI 相当）
-Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates, Ctrl+Delete deletes; Ctrl+C/V copy and paste.	セルをクリックして打つか、Enter・F2・ダブルクリックで書き換え。矢印・Tab で移動。ドラッグ・Shift+クリック・Shift+矢印で範囲を選び、行の番号・列の見出し・# で行全体・列全体・表全体を選ぶ。数は Alt+ドラッグ、右端のつまみのドラッグ、Alt+↑↓・PageUp/PageDown で増減。Insert で行を挿入、Ctrl+D で複製、Ctrl+Delete で削除、Ctrl+C・V でコピー・貼り付け。
+Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates; Delete deletes the selected whole rows, or empties the selected cells; Ctrl+C/V copy and paste.	セルをクリックして打つか、Enter・F2・ダブルクリックで書き換え。矢印・Tab で移動。ドラッグ・Shift+クリック・Shift+矢印で範囲を選び、行の番号・列の見出し・# で行全体・列全体・表全体を選ぶ。数は Alt+ドラッグ、右端のつまみのドラッグ、Alt+↑↓・PageUp/PageDown で増減。Insert で行を挿入、Ctrl+D で複製、Delete は行の全体を選んでいれば行を削除、でなければ選んだセルを空に、Ctrl+C・V でコピー・貼り付け。
 Select all (Ctrl+A)	すべて選択（Ctrl+A）
 Comment row (like BLNK in OpticStudio); not part of the merit function	コメントの行（OpticStudio の BLNK）。メリットファンクションには入りません
 ▶ Show the parameter columns	▶ パラメータの列を表示
@@ -3067,7 +3073,7 @@ About the states	状態の表について
 More state table actions	状態の表のその他の操作
 Each column is a state: a set of values that differ from the base. Each row is a value that some state changes. The colored column is the current state, the one the figure and the analyses show.	列が状態（基本と違う値の組）、行がどれかの状態で変えた値です。色の付いた列が今の状態で、図と解析はこの状態を出します。
 The easiest way to add a row is the mark next to a value in the properties. "+ Row" adds one from a list.	行を足すには、プロパティの値の横の印を押すのが早道です。「+ 行」では一覧から選んで足します。
-Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。
+Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value. To delete rows, select them with the row numbers and press Delete.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。行を消すには、行の番号で行を選んで Delete を押します。
 Auto update	自動で更新
 Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
 Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます

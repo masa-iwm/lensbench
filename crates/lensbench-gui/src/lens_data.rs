@@ -166,9 +166,24 @@ impl LensData {
         }
     }
 
-    /// 面を足す頼みが断られた: 今のセルを移す先を忘れる（残すと、次に面の数が変わったとき別の面へ飛ぶ）
-    pub(crate) fn insert_refused(&mut self) {
+    /// 範囲選択の起点の行
+    #[cfg(test)]
+    pub(crate) fn anchor(&self) -> Option<usize> {
+        self.anchor
+    }
+
+    /// 頼みが通った: 消す前の選びを忘れる（残すと、後で別の頼みが断られたときに古い選びへ戻る）
+    pub(crate) fn rows_taken(&mut self) {
+        self.deleted = None;
+    }
+
+    /// 面を足す・消す頼みが断られた: 今のセルを移す先を忘れ（残すと、次に面の数が変わったとき別の面へ飛ぶ）、消す前の
+    /// 選びに戻す
+    pub(crate) fn rows_refused(&mut self) {
         self.ins_at = None;
+        if let Some((anchor, cur)) = self.deleted.take() {
+            (self.anchor, self.cur) = (anchor, cur);
+        }
     }
 }
 
@@ -223,10 +238,7 @@ fn row_menu(
         )
         .clicked();
     m.delete = ui
-        .add_enabled(
-            !edge && !r.stop,
-            egui::Button::new(tr("Delete this surface (Delete)")),
-        )
+        .add_enabled(!edge, egui::Button::new(tr("Delete this surface (Delete)")))
         .clicked();
     ui.separator();
     group_menu::group_menu(ui, cm, &mut m, j, span, blocks, groups);
@@ -289,6 +301,9 @@ fn row_menu(
     m
 }
 
+/// 選び（範囲選択の起点の行・今のセル）
+type Selected = (Option<usize>, Option<(usize, Col)>);
+
 /// 表の状態
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LensData {
@@ -318,6 +333,10 @@ pub(crate) struct LensData {
     hscroll: bool,
     /// 範囲選択の起点の行（None は今のセルの行だけ）
     anchor: Option<usize>,
+    /// 面の番号の列のドラッグで行を選んでいる途中（選び始めた行は anchor）
+    drag_rows: bool,
+    /// 消すよう頼む前の選び（起点の行・今のセル。断られたら戻す）
+    deleted: Option<Selected>,
     /// キーボード（Shift+F10）・セルの [...] で開いたセルの欄（面、列、出す所、セルの欄だけか）
     kbd_menu: Option<(usize, Col, egui::Pos2, bool)>,
     /// 欄を開いたフレーム（開いたクリックで「外のクリック」として閉じない）

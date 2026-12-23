@@ -5,7 +5,7 @@ use egui::{Key, Ui};
 use lensbench_gui_base::num::nudge;
 
 use super::{paste, step, Out, SheetState};
-use lensbench_gui_base::sheet::{Kind, Sheet};
+use lensbench_gui_base::sheet::{deleting, Deleting, Kind, Sheet};
 
 /// キー（表をクリックした後、書き換え中でないとき）。Tab を使ったら true
 pub(super) fn keys(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -> bool {
@@ -111,8 +111,12 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
         return ev.tab;
     }
     if ev.all {
-        st.anchor = Some((n - 1, m - 1));
-        st.cur = Some((0, 0));
+        st.select_all(n, m);
+        return ev.tab;
+    }
+    // Shift+Space: 選んだセルの行の全体を選ぶ
+    if ev.space && ev.shift {
+        st.select_rows(st.anchor.map(|a| a.0), r, m);
         return ev.tab;
     }
     // Ctrl+Shift+↑↓: 選んだ行を上下へ動かす
@@ -186,16 +190,15 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     }
     let cell = sh.cell(r, c);
     if ev.del {
-        if let Some((rows, cols)) = st.sel().filter(|_| st.multi()) {
-            for rr in rows {
-                for cc in cols.clone() {
-                    if sh.cell(rr, cc).ro.is_none() {
-                        out.set.push((rr, cc, String::new()));
-                    }
-                }
+        // 行の全体を選んでいれば行を、でなければ中身を消す
+        let what = st.sel().map(|sel| deleting(sh, sel, st.whole_rows(m)));
+        match what {
+            Some(Deleting::Rows(rows)) => out.remove = Some(rows),
+            Some(Deleting::Cells(v)) => {
+                let empty = v.into_iter().map(|(r, c)| (r, c, String::new()));
+                out.set.extend(empty);
             }
-        } else if cell.ro.is_none() {
-            out.set.push((r, c, String::new()));
+            None => {}
         }
         return ev.tab;
     }

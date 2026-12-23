@@ -805,7 +805,33 @@ impl DocHist {
 impl Core {
     /// 文書が空（組合せも開いた系も無い）
     pub(super) fn doc_empty(&self) -> bool {
-        self.d.sys.summary.is_none() && self.d.doc.view().is_empty()
+        self.d.sys.summary.is_none() && !self.d.sys.emptied && self.d.doc.view().is_empty()
+    }
+
+    /// 組んだ文書から要素を全部消した（組合せでない系を開いているときの空の文書は違う）
+    pub(super) fn lost_all(&self) -> bool {
+        let built = self.d.loc.built_combo.get();
+        built.is_some_and(|m| !m.project.blocks.is_empty()) && self.d.doc.view().is_empty()
+    }
+
+    /// 要素を全部消した文書は組めないので、画面の表・図・解析を空の文書と同じにし、前の操作の誤りも消す。要素が戻ったら
+    /// 組み直す
+    pub(super) fn show_emptied(&mut self) {
+        if self.busy_core() {
+            return;
+        }
+        if self.lost_all() && self.d.sys.summary.is_some() {
+            self.clear_doc_views();
+            self.d.sys.summary = None;
+            self.d.sys.gaps = None;
+            self.d.sys.emptied = true;
+            if self.d.status.error {
+                self.d.status = Status::default();
+            }
+        } else if self.d.sys.emptied && !self.d.doc.view().is_empty() {
+            self.d.sys.emptied = false;
+            self.build_doc();
+        }
     }
 
     /// 今の文書を写しに移す（文書の欄は空になる）
@@ -816,6 +842,7 @@ impl Core {
         // 待っている読み込みはこの文書のもの
         self.d.sys.loading = Default::default();
         self.d.sys.loaded = Default::default();
+        self.d.sys.emptied = false;
         self.d.layout_old = self.d.layout_data.is_some();
         self.drop_kept(self.d.id);
         NewSnap {
@@ -933,6 +960,9 @@ impl Core {
     /// 戻した組合せを組み直す（組合せの段は写しのまま）
     fn rebuild_kept(&mut self) {
         self.d.loc.file = self.d.loc.combo_path.clone();
+        if self.d.doc.view().is_empty() {
+            return self.clear_doc_views();
+        }
         {
             let p = self.d.doc.project();
             self.build_combo(p);
@@ -955,6 +985,7 @@ impl Core {
         if let Err(e) = self.d.doc.put_mark(n.combo) {
             self.fail(e);
         }
+        self.d.sys.emptied = self.d.doc.view().is_empty();
         self.d.combo_hist = n.combo_hist;
         // serve の段は今の文書のもの: 戻した文書は serve の段を空から
         self.d.combo_hist.serve_keep = false;
@@ -1040,12 +1071,15 @@ impl Core {
             + self.d.combo_hist.base_list(true).len()
     }
 
+    /// 今の文書の組み直しを待たなくてよい（組んだ文書のまま。要素の無い文書は組まない）
+    fn build_done(&self) -> bool {
+        self.d.loc.built_combo.same(&self.d.doc) || self.lost_all()
+    }
+
     /// 今使える serve の段（serve の場の組合せのとき。やり直すは、まだ serve に積んでいない変更が無いときだけ）
     fn serve_list(&self, back: bool) -> &[Step] {
         let ok = self.serve_doc()
-            && (back
-                || !self.d.combo_hist.unsent(&self.d.doc)
-                    && self.d.loc.built_combo.same(&self.d.doc));
+            && (back || !self.d.combo_hist.unsent(&self.d.doc) && self.build_done());
         if ok {
             self.d.serve_hist.list(back)
         } else {
@@ -1244,7 +1278,7 @@ impl Core {
             return;
         }
         // 待たせた後の編集があれば、serve の場はその前の文書のまま: 組み直す前に送り、編集は返事の後に当て直す
-        if later == 0 && (self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc)) {
+        if later == 0 && (self.d.load_stale || !self.build_done()) {
             return;
         }
         let k = n.min(self.serve_list(back).len());

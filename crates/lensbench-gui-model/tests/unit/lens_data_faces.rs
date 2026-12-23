@@ -179,12 +179,58 @@ fn surface_operations_become_document_operations() {
     assert_eq!(types.iter().filter(|t| **t == "surfaces").count(), 1);
     // 物体の行の前・要素の外の面は断る
     assert!(s.sys(|o| o.insert(0, false)).is_err());
-    assert!(s.sys(|o| o.delete(5)).is_err());
+    assert!(s.sys(|o| o.delete(&[5])).is_err());
     assert!(s.sys(|o| o.set_stop(5)).is_err());
     assert!(s.sys(|o| o.set_stop(3)).is_ok());
     s.lock("L2");
     assert!(s.sys(|o| o.duplicate(3)).is_err());
     assert!(s.sys(|o| o.insert(4, false)).is_err());
+}
+
+/// 要素の面を全部選んで消すと、木で外すのと同じく要素ごと外れる。一部だけなら面を消し、2 面を切るなら全部やめる。
+/// 絞りの面とロックした面は、要素ごと外すときだけ一緒に消える
+#[test]
+fn deleting_every_surface_removes_the_element() {
+    let mut s = Two::new();
+    let ids = |v: &Value| -> Vec<String> {
+        (v["blocks"].as_array().unwrap().iter())
+            .filter_map(|b| Some(b["id"].as_str()?.to_string()))
+            .collect()
+    };
+    let ops = s.sys(|o| o.delete(&[1, 2])).unwrap();
+    assert_eq!(ids(&s.after(&ops)), ["L2"]);
+    let tree = lensbench_docedit::doc_edit::remove_elem_ops(&s.doc, "L1").unwrap();
+    assert_eq!(s.after(&ops), s.after(&tree));
+    // 物体・像の行、何個もの要素にまたがる選び
+    let ops = s.sys(|o| o.delete(&[0, 1, 2, 3, 4, 5])).unwrap();
+    assert!(ids(&s.after(&ops)).is_empty());
+    // L1 は全部、L2 は 1 面だけ: 1 つでも消せなければ全部やめ、どうすれば消せるかを言う
+    let why = s.sys(|o| o.delete(&[1, 2, 3])).unwrap_err();
+    assert!(why.contains("select all its surfaces"), "{why}");
+    // 要素の外の行（復路・偏心）だけ
+    s.rows.insert(5, s.rows[1].clone());
+    let why = s.sys(|o| o.delete(&[5])).unwrap_err();
+    assert!(why.contains("first pass"), "{why}");
+    s.rows.remove(5);
+    // 絞りの面
+    s.rows[1].stop = true;
+    let why = s.sys(|o| o.delete(&[1])).unwrap_err();
+    assert!(why.contains("stop"), "{why}");
+    assert_eq!(
+        ids(&s.after(&s.sys(|o| o.delete(&[1, 2])).unwrap())),
+        ["L2"]
+    );
+    // 中身だけのロックなら要素ごと外せる。位置もロックした要素は残す
+    s.gui.locked.push("L2".into());
+    assert!(s.sys(|o| o.delete(&[3])).unwrap_err().contains("locked"));
+    assert_eq!(
+        ids(&s.after(&s.sys(|o| o.delete(&[3, 4])).unwrap())),
+        ["L1"]
+    );
+    s.gui.lock_place.push("L2".into());
+    assert!(s.sys(|o| o.delete(&[3, 4])).unwrap_err().contains("locked"));
+    let ops = s.sys(|o| o.delete(&[1, 2, 3, 4])).unwrap();
+    assert_eq!(ids(&s.after(&ops)), ["L2"]);
 }
 
 /// 前の絞りが出入りすると、要素の外の面の番号がずれる

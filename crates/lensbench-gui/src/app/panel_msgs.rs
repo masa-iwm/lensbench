@@ -78,7 +78,7 @@ impl Core {
         );
         if writes {
             if let Err(e) = self.rows_ready() {
-                self.d.p.ld.insert_refused();
+                self.d.p.ld.rows_refused();
                 return self.fail(e);
             }
         }
@@ -201,8 +201,9 @@ impl Core {
             Act::Data { j, data } => self.surface_fields(&spans, j, data),
             Act::Ops(ops) => match self.combo_ops(&spans, &ids, &ops) {
                 // ソルブ・ピックアップは serve の返事で要素に当ててから組み直す
-                Ok(true) => {}
+                Ok(true) => self.d.p.ld.rows_taken(),
                 Ok(false) => {
+                    self.d.p.ld.rows_taken();
                     if !self.s.auto_build {
                         {
                             let p = self.d.doc.project();
@@ -211,7 +212,7 @@ impl Core {
                     }
                 }
                 Err(e) => {
-                    self.d.p.ld.insert_refused();
+                    self.d.p.ld.rows_refused();
                     self.fail(e);
                 }
             },

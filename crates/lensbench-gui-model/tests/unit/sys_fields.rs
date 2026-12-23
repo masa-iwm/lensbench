@@ -216,7 +216,7 @@ fn field_sheet() {
     assert_eq!((sh.fields[2].x, sh.fields[2].y), (3.0, 6.0));
     assert!(sh.add_row("x").is_err());
     assert_eq!(sh.rows(), 3);
-    sh.remove(0..=2);
+    sh.remove(0..=2).unwrap();
     assert_eq!(sh.rows(), 1);
     assert_eq!(v[0], FieldPt::y(0.0));
 }
@@ -238,12 +238,12 @@ fn wave_sheet() {
     assert_eq!(sh.f.primary, 4);
     sh.swap(2);
     assert_eq!(sh.f.primary, 3);
-    sh.remove(0..=0);
+    sh.remove(0..=0).unwrap();
     assert_eq!(sh.f.primary, 2);
     assert_eq!(sh.f.waves[1].um, 0.65);
-    sh.remove(1..=1);
+    sh.remove(1..=1).unwrap();
     assert_eq!(sh.f.primary, 2);
-    sh.remove(0..=1);
+    sh.remove(0..=1).unwrap();
     assert_eq!((sh.rows(), sh.f.primary), (1, 1));
 }
 

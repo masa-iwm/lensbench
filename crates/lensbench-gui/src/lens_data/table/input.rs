@@ -273,7 +273,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
     }
 }
 
-/// 選んだ範囲の書き出しと、面の挿入・削除（serve の edit の insert_surface・delete_surface）
+/// 選んだ範囲の書き出しと、面の挿入・削除
 pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     if out.export_btn {
         match v
@@ -308,6 +308,7 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     };
     let done = t.edit(j, e);
     out.acts.push(done.act);
+    st.deleted = done.now.map(|_| (st.anchor, st.cur));
     if let Some(at) = done.added {
         st.ins_at = Some((at, c.rows.len()));
     }

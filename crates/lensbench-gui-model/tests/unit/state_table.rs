@@ -715,6 +715,50 @@ fn pickups_from_another_row() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// 行の全体を消す: 残る行がピックアップの元にしている行は、理由を出して残す（元が消えると、その行の値が黙って変わる）。
+/// 両方の行を選んでいれば消す。「ほかの設定」だけの行も残す
+#[test]
+fn deleting_rows_keeps_pickup_sources() {
+    use lensbench_gui_base::sheet::Sheet;
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let (t, gap) = (face("P", 0, "t"), Item::Air("P".into()));
+    d.set(&gap, Some("A"), Val::Num(4.0));
+    let src = picks::Src {
+        from: "A".into(),
+        row: "air".into(),
+    };
+    d.pick(&t, "A", src, 0.5, 0.0);
+    let cache = HashMap::new();
+    let r = d.read();
+    let remove = |rows: std::ops::RangeInclusive<usize>| {
+        let mut sh = McSheet {
+            src: Source {
+                read: &r,
+                now: &none,
+                stops: &[],
+                surf_no: &|_, _, _| None,
+                sign: &|_| 1.0,
+                ranges: &[],
+                sel: &Pick::None,
+            },
+            rows: vec![Row::It(gap.clone()), Row::It(t.clone()), Row::More],
+            cols: vec![None, Some("A".into()), Some("B".into())],
+            cache: &cache,
+            parts: &|_| Vec::new(),
+            acts: Default::default(),
+            aim: None,
+        };
+        let got = sh.remove(rows);
+        assert_eq!(got.is_ok(), !sh.acts.borrow().is_empty());
+        got
+    };
+    let why = remove(0..=0).unwrap_err();
+    assert!(why.contains("picks it up"), "{why}");
+    assert!(remove(2..=2).is_err());
+    remove(1..=1).unwrap();
+    remove(0..=1).unwrap();
+}
+
 /// 行・「+ 行」の欄の要素の名前はプロジェクトの id を頭に付けて見分けられる
 #[test]
 fn element_names_have_ids() {

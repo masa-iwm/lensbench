@@ -47,6 +47,8 @@ pub(super) struct SysCopy {
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
     /// 文書の注意（[`super::notices_ui`]）
     pub(super) notices: super::notices_ui::Notices,
+    /// 要素を全部消した文書に合わせて、画面を空にした（[`Core::show_emptied`]。元に戻したら組み直す）
+    pub(super) emptied: bool,
     /// 同梱のカタログ（屈折率だけ）から取ったガラスの名前
     pub(super) builtin_glass: Vec<String>,
 }

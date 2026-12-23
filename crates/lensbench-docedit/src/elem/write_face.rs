@@ -422,7 +422,7 @@ impl WriteFace for Block {
                 let mut rows = self.lens_rows();
                 let n = rows.len();
                 if n <= 2 {
-                    return Err(tr("A lens needs at least 2 surfaces").into());
+                    return Err(tr("A lens needs at least 2 surfaces (to delete the whole lens, select all its surfaces or use the tree)").into());
                 }
                 if rel >= n {
                     return Err(tr("Surface outside the elements").into());

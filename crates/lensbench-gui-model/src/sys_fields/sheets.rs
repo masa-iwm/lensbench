@@ -11,10 +11,10 @@ use lensbench_gui_base::sheet::{keep_range, Cell, Sheet};
 use super::SysForm;
 
 /// 行の範囲を消す（全部の行なら最初の行だけ残す）
-fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) {
-    if let Some((lo, hi)) = keep_range(v.len(), rows) {
-        v.drain(lo..=hi);
-    }
+fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) -> Result<(), String> {
+    let (lo, hi) = keep_range(v.len(), rows)?;
+    v.drain(lo..=hi);
+    Ok(())
 }
 
 /// ケラレ係数の列の名前
@@ -95,8 +95,8 @@ impl Sheet for FieldSheet<'_> {
         self.fields.insert(at, p);
         true
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
-        drain_keep(self.fields, rows);
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
+        drain_keep(self.fields, rows)
     }
     fn swap(&mut self, a: usize) -> bool {
         self.fields.swap(a, a + 1);
@@ -168,11 +168,9 @@ impl Sheet for WaveSheet<'_> {
         }
         true
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
         let n = self.f.waves.len();
-        let Some((lo, hi)) = keep_range(n, rows) else {
-            return;
-        };
+        let (lo, hi) = keep_range(n, rows)?;
         self.f.waves.drain(lo..=hi);
         // 主波長が消えた行なら消した所の行、後ろなら消した数だけ前へ
         let p = self.f.primary.saturating_sub(1);
@@ -184,6 +182,7 @@ impl Sheet for WaveSheet<'_> {
             p - (hi - lo + 1)
         };
         self.f.primary = p.min(self.f.waves.len() - 1) + 1;
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.f.waves.swap(a, a + 1);

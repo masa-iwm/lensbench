@@ -4,7 +4,7 @@ use lensbench_docedit::doc_edit as de;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::ElemKind;
 use lensbench_docedit::gui_view::GuiView;
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 
@@ -24,6 +24,11 @@ pub struct SysOps<'a> {
 
 fn outside() -> String {
     tr("Surface outside the elements").into()
+}
+
+/// 要素の面でない行（要素の偏心・チルト、2 回目からの通過）だけを消そうとした
+fn follows() -> String {
+    tr("These rows follow from an element (its decenter or tilt, or a return pass). To delete the element, select its surfaces on the first pass").into()
 }
 
 fn only_editable() -> String {
@@ -136,14 +141,104 @@ impl<'a> SysOps<'a> {
         Ok((ops, row))
     }
 
-    /// 面 j を消す（自作のレンズ・面の並びの中だけ）。面の並びの最後の 1 面を消すと、要素ごと外す（間隔は前の行の後の
-    /// 空気に足す）
-    pub fn delete(&self, j: usize) -> Result<Vec<DocOp>, String> {
-        let (k, i) = self.editable(j).ok_or_else(only_editable)?;
+    /// 面 js を消す。要素の面を全部選んでいれば、その要素を後の空気ごと外す（木・図で外すのと同じ。1 面だけの面の並びは、
+    /// 間隔を前の行の後の空気に足す）。一部だけなら面を消す（自作のレンズ・面の並びの中だけ）。
+    ///
+    /// 絞りの要素・要素の途中の絞りの面・ロックした面（要素ごとなら、位置もロックした要素）は残す。1 つも消せなければ、
+    /// その理由の誤り。当てられない面が 1 つでもあれば全部やめる
+    pub fn delete(&self, js: &[usize]) -> Result<Vec<DocOp>, String> {
+        let (mut doc, mut ops) = (self.doc.clone(), Vec::new());
+        let mut kept = None;
+        let on = |j: &usize| js.contains(j);
+        let faces = |[a, b]: [usize; 2]| -> Vec<usize> {
+            let face = |&j: &usize| self.rows.get(j).is_some_and(|r| !r.is_cb());
+            (a..=b).filter(face).collect()
+        };
+        // 丸ごと外す要素
+        let whole = |k: usize| {
+            let faces = self.spans[k].map(faces).unwrap_or_default();
+            !faces.is_empty() && faces.iter().all(on) && self.view.kind(k) != ElemKind::Stop
+        };
+        let gone: Vec<&Block> = (0..self.spans.len())
+            .filter(|&k| whole(k) && !self.view.fixed(k))
+            .filter_map(|k| de::find_block(&self.doc.blocks, self.id(k)?))
+            .collect();
+        // 丸ごと外す要素の中（BS の枝）の要素は、一緒に消える
+        let inside = |k: usize| {
+            self.id(k).is_some_and(|id| {
+                gone.iter()
+                    .any(|b| b.id() != id && de::find_block(std::slice::from_ref(*b), id).is_some())
+            })
+        };
+        // 後ろから（消すと後ろの面・要素の番号がずれる）
+        for (k, span) in self.spans.iter().enumerate().rev() {
+            let Some([a, b]) = *span else { continue };
+            let faces = faces([a, b]);
+            if !faces.iter().any(on) || inside(k) {
+                continue;
+            }
+            let steps = if whole(k) {
+                if self.view.fixed(k) {
+                    kept = Some(trf("{} is locked", &[&self.view.label(k)]));
+                    continue;
+                }
+                vec![None]
+            } else {
+                let mut steps = Vec::new();
+                for (i, j) in faces.iter().enumerate().rev().filter(|(_, j)| on(j)) {
+                    if self.rows[*j].stop {
+                        kept = Some(tr("The stop surface cannot be deleted (move the stop to another surface first)").into());
+                    } else if self.view.locked(k) {
+                        kept = Some(trf("{} is locked", &[&self.view.label(k)]));
+                    } else {
+                        steps.push(Some(i));
+                    }
+                }
+                steps
+            };
+            for face in steps {
+                let now = SysOps { doc: &doc, ..*self };
+                let more = match face {
+                    None => now.remove(k)?,
+                    Some(i) => now.delete_face(k, i)?,
+                };
+                doc = lensbench_project::doc_ops::apply(&doc, &more)?;
+                ops.extend(more);
+            }
+        }
+        if !ops.is_empty() {
+            return Ok(ops);
+        }
+        // 前の絞り（要素の外）
+        let lead = |&j: &usize| self.rows.get(j).is_some_and(|r| r.stop);
+        let middle = |&j: &usize| 0 < j && j + 1 < self.rows.len();
+        Err(kept.unwrap_or_else(|| {
+            if js.iter().any(lead) {
+                tr("The stop surface cannot be deleted (move the stop to another surface first)")
+                    .into()
+            } else if js.iter().any(middle) {
+                follows()
+            } else {
+                outside()
+            }
+        }))
+    }
+
+    /// 要素 k を外す
+    fn remove(&self, k: usize) -> Result<Vec<DocOp>, String> {
         let id = self.id(k).ok_or_else(outside)?;
         let one = |b: &Block| matches!(b, Block::Surfaces { surfaces, .. } if surfaces.len() == 1);
-        if de::find_block(&self.doc.blocks, id).is_some_and(one) {
+        let plane = de::find_block(&self.doc.blocks, id).is_some_and(one);
+        if plane && !self.view.locked(k) {
             return de::remove_plane_ops(self.doc, id).ok_or_else(outside)?;
+        }
+        de::remove_elem_ops(self.doc, id).ok_or_else(outside)
+    }
+
+    /// 要素 k の面 i だけを消す
+    fn delete_face(&self, k: usize, i: usize) -> Result<Vec<DocOp>, String> {
+        if !matches!(self.view.kind(k), ElemKind::Lens | ElemKind::Surfaces) {
+            return Err(tr("Single surfaces can be deleted only in a custom lens or a surface list (to delete the whole element, select all its surfaces)").into());
         }
         self.count(k, i, true)
     }

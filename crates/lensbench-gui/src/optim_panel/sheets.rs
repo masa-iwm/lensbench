@@ -87,8 +87,9 @@ impl Sheet for VarSheet<'_> {
         self.vars.insert(at, VarRow::default());
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.vars.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.vars.swap(a, a + 1);
@@ -360,8 +361,9 @@ impl Sheet for TermSheet<'_> {
         self.terms.insert(at, TermRow::new(ty));
         true
     }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
+    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
         self.terms.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.terms.swap(a, a + 1);

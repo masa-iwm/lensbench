@@ -8,7 +8,7 @@ const PITCH: f32 = ROW_H + 2.0 * 2.0;
 /// セルの左右の余白（既定の見た目）
 const MX: f32 = 4.0;
 
-/// 2 列（文字・数）の表。.1 なら最後の空の行を出し、列を見出しのドラッグで動かせる
+/// 2 列（文字・数）の表。名前が keep の行は消せない。.1 なら最後の空の行を出し、列を見出しのドラッグで動かせる
 #[derive(Default)]
 struct Rows(Vec<[String; 2]>, bool);
 
@@ -41,8 +41,12 @@ impl Sheet for Rows {
         self.0.insert(at, Default::default());
         true
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
+        if self.0[rows.clone()].iter().any(|r| r[0] == "keep") {
+            return Err("kept".into());
+        }
         self.0.drain(rows);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.0.swap(a, a + 1);
@@ -676,13 +680,14 @@ fn ghost_row_adds() {
     assert_eq!(b.st.cur(), Some((0, 0)));
 }
 
-/// 行の番号のドラッグで行を動かし、列の見出しのドラッグで列を動かす
+/// 選んだ行の番号のドラッグで行を動かし、列の見出しのドラッグで列を動かす
 #[test]
 fn drag_headers_move() {
     let mut b = Bench::new(3);
     b.rows.1 = true;
     b.frame(vec![]);
-    let num = |r: usize| Pos2::new(8.0 + 13.0, 8.0 + PITCH * (r as f32 + 1.5));
+    // 選んだ行の番号から
+    b.click(num(0));
     drag(&mut b, num(0), num(2));
     let names: Vec<&str> = b.rows.0.iter().map(|r| r[0].as_str()).collect();
     assert_eq!(names, ["v1", "v2", "v0"]);
@@ -696,6 +701,95 @@ fn drag_headers_move() {
     drag(&mut b, h0, h1);
     assert_eq!(b.rows.0[0][1], "v1");
     assert_eq!(b.st.selection(), Some((0..=2, 1..=1)));
+}
+
+/// 行の番号のセルの真ん中
+fn num(r: usize) -> Pos2 {
+    Pos2::new(8.0 + 13.0, 8.0 + PITCH * (r as f32 + 1.5))
+}
+
+fn names(b: &Bench) -> Vec<&str> {
+    b.rows.0.iter().map(|r| r[0].as_str()).collect()
+}
+
+/// 選んでいない行の番号のドラッグは、Shift+クリックと同じく続く行を選び、Delete でその行が消える（下から上へも）
+#[test]
+fn drag_row_numbers_selects_rows() {
+    for (from, to) in [(1, 2), (2, 1)] {
+        let mut b = Bench::new(4);
+        b.frame(vec![]);
+        drag(&mut b, num(from), num(to));
+        let dragged = (b.st.selection(), b.st.cur());
+        assert_eq!(dragged.0, Some((1..=2, 0..=1)));
+        assert_eq!(names(&b), ["v0", "v1", "v2", "v3"]);
+        b.key(Key::Delete);
+        assert_eq!(names(&b), ["v0", "v3"]);
+        assert!(b.changed);
+
+        let mut c = Bench::new(4);
+        c.frame(vec![]);
+        c.click(num(from));
+        let press = |pressed| Event::PointerButton {
+            pos: num(to),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::SHIFT,
+        };
+        c.t += 1.0;
+        c.frame_mods(vec![Event::PointerMoved(num(to))], Modifiers::SHIFT);
+        c.frame_mods(vec![press(true)], Modifiers::SHIFT);
+        c.frame_mods(vec![press(false)], Modifiers::SHIFT);
+        assert_eq!((c.st.selection(), c.st.cur()), dragged);
+    }
+}
+
+/// Shift+Space で行の全体を選ぶと Delete は行を消す（Shift+↓ で広げても）。全部の列に渡るだけのセルの範囲・Ctrl+A なら
+/// 中身だけ
+#[test]
+fn delete_removes_whole_rows_only() {
+    let mut b = Bench::new(4);
+    b.frame(vec![]);
+    b.click(b.cell_pos(1, "Value"));
+    b.key_mods(Key::Space, Modifiers::SHIFT);
+    b.key_mods(Key::ArrowDown, Modifiers::SHIFT);
+    assert_eq!(b.st.selection(), Some((1..=2, 0..=1)));
+    b.key(Key::Delete);
+    assert_eq!(names(&b), ["v0", "v3"]);
+
+    let mut b = Bench::new(3);
+    b.frame(vec![]);
+    let (p, q) = (b.cell_pos(0, "Name"), b.cell_pos(1, "Value"));
+    drag(&mut b, p, q);
+    assert_eq!(b.st.selection(), Some((0..=1, 0..=1)));
+    b.key(Key::Delete);
+    assert_eq!(names(&b), ["", "", "v2"]);
+
+    // 行の全体を選んだ後にセルを選び直したら、中身だけ
+    b.click(num(2));
+    let (p, q) = (b.cell_pos(2, "Name"), b.cell_pos(2, "Value"));
+    drag(&mut b, p, q);
+    b.key(Key::Delete);
+    assert_eq!(names(&b), ["", "", ""]);
+
+    let mut b = Bench::new(2);
+    b.frame(vec![]);
+    b.click(b.cell_pos(0, "Name"));
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    b.key(Key::Delete);
+    assert_eq!(names(&b), ["", ""]);
+}
+
+/// 消せない行は、消さずに理由を表の下に出す
+#[test]
+fn refused_rows_stay_with_the_reason() {
+    let mut b = Bench::new(2);
+    b.rows.0[1][0] = "keep".into();
+    b.frame(vec![]);
+    b.click(num(1));
+    b.key(Key::Delete);
+    assert_eq!(names(&b), ["v0", "keep"]);
+    assert_eq!(b.st.note.as_deref(), Some("kept"));
+    assert!(!b.changed);
 }
 
 /// 行の無い表で最後の空の行を書き始め、何も打たずに ↓・↑・Tab で確定しても落ちない

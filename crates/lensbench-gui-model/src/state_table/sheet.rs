@@ -174,6 +174,23 @@ impl McSheet<'_> {
         })
     }
 
+    /// 消す行 gone のうち、残る行がピックアップの元にしているものと、その残る行
+    fn picked_from(&self, gone: &[&Item]) -> Option<(Item, Item)> {
+        let c = self.r();
+        let states = c.states();
+        let left = self.rows.iter().filter_map(|r| match r {
+            Row::It(it) if !gone.contains(&it) => Some(it),
+            _ => None,
+        });
+        left.flat_map(|it| states.iter().map(move |n| (it, n)))
+            .find_map(|(it, n)| {
+                let m = c.pick(it, n).filter(|m| !m.row.is_empty())?;
+                let (owner, _) = picks::key_of(it);
+                let src = picks::src_item(owner.as_deref(), &m)?;
+                gone.contains(&&src).then(|| (src, it.clone()))
+            })
+    }
+
     /// 行 it の値 v を、文書の符号と表の符号（今の系の行の符号）の間で直す（どちらの向きも同じ）
     fn turn(&self, it: &Item, v: Val) -> Val {
         match v {
@@ -593,8 +610,32 @@ impl Sheet for McSheet<'_> {
     fn can_insert(&self) -> bool {
         false
     }
-    fn remove(&mut self, rows: RangeInclusive<usize>) {
+    fn rows_editable(&self) -> bool {
+        true
+    }
+    fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
+        let gone: Vec<&Item> = (rows.clone())
+            .filter_map(|i| match self.rows.get(i)? {
+                Row::It(it) => Some(it),
+                Row::More => None,
+            })
+            .collect();
+        if gone.is_empty() {
+            return Err(tr(
+                "This row only shows that states change other settings, so it cannot be deleted",
+            )
+            .into());
+        }
+        // 残る行のピックアップの元を消すと、その行の値が黙って変わる
+        if let Some((it, by)) = self.picked_from(&gone) {
+            let c = self.r();
+            return Err(trf(
+                "{} cannot be deleted: {} picks it up (remove the pickup first, or delete both rows)",
+                &[&it.label(c), &by.label(c)],
+            ));
+        }
         self.act(Act::Remove(rows));
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
         self.act(Act::Swap(a));

@@ -389,34 +389,6 @@ fn flow_lens_data_refused_duplicate() {
     assert_eq!(d.app().c.d.p.ld.cur, cur);
 }
 
-/// 位置もロックした要素は、たたんだ行の Delete で消えず、理由が出る
-#[test]
-fn flow_lens_data_delete_locked() {
-    let mut d = Drive::quiet(
-        "delete locked",
-        open("examples/projects/P5_triplet_blocks.json"),
-    );
-    let ids = d.app().c.d.doc.view().ids();
-    let mut v = d.app().c.d.doc.gui_view().clone();
-    v.set_lock(&ids[0], true, true);
-    d.h.state_mut().c.apply_doc_view(&[], v).unwrap();
-    d.press_role("Blocks", egui::accesskit::Role::Button);
-    let b = &d.app().c.d.sys.ld_blocks;
-    let last = *b
-        .iter()
-        .find(|b| b.name == ids[0])
-        .unwrap()
-        .surfs
-        .last()
-        .unwrap();
-    d.press(&format!("Surface {last} Thickness"));
-    d.h.key_press(egui::Key::Delete);
-    d.settle();
-    let s = d.app().test_state();
-    assert_eq!(d.app().c.d.doc.view().ids(), ids);
-    assert!(s["status"].as_str().unwrap().contains("is locked"), "{s}");
-}
-
 /// マクロのソルブ: プロジェクトにマクロを置く → 厚さのセルの欄で種類 macro_thick とマクロを選んでソルブにする →
 /// 系の設定でマクロの名前を変えると、ソルブの指す名前も変わる
 #[test]

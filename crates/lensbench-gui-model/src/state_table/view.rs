@@ -203,7 +203,7 @@ pub fn about() -> String {
     [
         tr("Each column is a state: a set of values that differ from the base. Each row is a value that some state changes. The colored column is the current state, the one the figure and the analyses show."),
         tr("The easiest way to add a row is the mark next to a value in the properties. \"+ Row\" adds one from a list."),
-        tr("Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value."),
+        tr("Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value. To delete rows, select them with the row numbers and press Delete."),
     ]
     .join("\n\n")
 }
