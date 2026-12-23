@@ -13,16 +13,7 @@ use egui::{Id, Response, Ui};
 use crate::lens_data::GlassChoice;
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::widgets::name_edit::{name_edit, Named};
-
-impl Named for GlassChoice {
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn desc(&self) -> &str {
-        &self.desc
-    }
-}
+use lensbench_gui_kit::widgets::name_edit::name_edit;
 
 fn glass_id() -> Id {
     Id::unique("lensbench-glass-names")

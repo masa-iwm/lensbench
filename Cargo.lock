@@ -3155,6 +3155,7 @@ dependencies = [
  "lensbench-formats",
  "lensbench-gui-base",
  "lensbench-gui-kit",
+ "lensbench-gui-model",
  "lensbench-lang",
  "lensbench-project",
  "mimalloc",
@@ -3200,6 +3201,18 @@ dependencies = [
  "png",
  "serde_json",
  "web-sys",
+]
+
+[[package]]
+name = "lensbench-gui-model"
+version = "0.28.0-dev"
+dependencies = [
+ "lensbench-core",
+ "lensbench-draw",
+ "lensbench-gui-base",
+ "lensbench-project",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

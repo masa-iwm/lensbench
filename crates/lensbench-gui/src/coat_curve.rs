@@ -3,8 +3,8 @@
 use std::ops::RangeInclusive;
 
 use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::num::num_in;
 use lensbench_gui_base::sheet::{Cell, Sheet};
-use lensbench_gui_kit::widgets::sheet::num_in;
 
 /// 曲線の表（r が空なら反射の列を出さない）
 pub(super) struct CurveSheet<'a> {

@@ -128,8 +128,8 @@ pub(super) fn cell_menu(
     if m.cell != Some((j, col)) {
         m.cell = Some((j, col));
         m.kind_open = false;
-        m.dn = crate::surf_edit::full(r.dn);
-        m.disp = crate::surf_edit::full(r.disp);
+        m.dn = lensbench_gui_base::text::edit_num(r.dn);
+        m.disp = lensbench_gui_base::text::edit_num(r.disp);
     }
     // 固定のクリア半径・機械半径を自動に戻す（"auto" と打つのと同じ）
     let fixed = match col {

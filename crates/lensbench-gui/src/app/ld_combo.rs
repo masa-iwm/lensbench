@@ -1,6 +1,7 @@
 //! 組合せの系のレンズデータの表: 変えられないセルの理由と、面の上書きのあるセル（印と個別に外す、文書モデル）
 
 use super::*;
+pub(crate) use lensbench_gui_model::lens_data::face_value;
 
 pub(super) fn read_only(
     rows: &[lens_data::Row],
@@ -125,26 +126,6 @@ pub(super) fn solved_reason(row: &lens_data::Row, key: &str) -> Option<String> {
         "{} decides this value. Remove it first (right-click the cell)",
         &[&what],
     ))
-}
-
-/// 面の表の行 r の面の値 field（面の上書きの JSON の形。平面の曲率半径は inf）。マルチコンフィグの表の面の行の基本の値
-pub(crate) fn face_value(r: &lens_data::Row, field: &str) -> Option<Value> {
-    Some(match field {
-        "r" if r.r == 0.0 || !r.r.is_finite() => json!({ "$f": "inf" }),
-        "r" => json!(r.r),
-        "t" if r.t.is_finite() => json!(r.t),
-        "t" => json!({ "$f": if r.t > 0.0 { "inf" } else { "-inf" } }),
-        "k" => json!(r.k),
-        "semi" => json!(r.semi),
-        "ignore" => json!(r.ignore),
-        "material" => json!(r.material),
-        "coating" => json!(r.coating),
-        "comment" => json!(r.comment),
-        "asph" => json!(r.asph),
-        "cb" => json!(r.cb),
-        "aperture" => r.aperture.clone(),
-        _ => return None,
-    })
 }
 
 /// 組合せの系の面 j の要素と、要素の面の番号（座標ブレークを除く）

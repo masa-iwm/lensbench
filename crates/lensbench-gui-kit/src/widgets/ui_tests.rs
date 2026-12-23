@@ -720,9 +720,15 @@ fn num_field_keys_and_drag() {
 fn name_edit_completes() {
     use super::name_edit as ne;
     let items: Vec<String> = ["BAK1", "N-SF11", "N-BK7"].map(String::from).to_vec();
-    let got: Vec<String> = ne::filter(&items, "n-").into_iter().map(|x| x.0).collect();
+    let got: Vec<String> = lensbench_gui_base::choices::by_name(&items, "n-")
+        .into_iter()
+        .map(|x| x.0)
+        .collect();
     assert_eq!(got, ["N-SF11", "N-BK7"]);
-    let got: Vec<String> = ne::filter(&items, "bk").into_iter().map(|x| x.0).collect();
+    let got: Vec<String> = lensbench_gui_base::choices::by_name(&items, "bk")
+        .into_iter()
+        .map(|x| x.0)
+        .collect();
     assert_eq!(got, ["N-BK7"]);
     let mut b = Bench::new();
     let s = std::cell::RefCell::new(String::new());

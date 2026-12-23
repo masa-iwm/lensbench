@@ -1023,9 +1023,9 @@ fn zmx_ops_filter_and_add() {
     };
     let wave1 = Item::Sys(SysQ::Wave(0)).label(sh.read);
     assert!(items.iter().any(|(l, d)| *l == wave1 && d == "WAVE 1"));
-    let f = lensbench_gui_kit::widgets::sheet::filter_items(&items, "wave");
+    let f = lensbench_gui_base::choices::filter_items(&items, "wave");
     assert_eq!(f.first().map(|x| x.1.as_str()), Some("WAVE 1"), "{f:?}");
-    let f = lensbench_gui_kit::widgets::sheet::filter_items(&items, "APER");
+    let f = lensbench_gui_base::choices::filter_items(&items, "APER");
     assert_eq!(f.first().map(|x| x.1.as_str()), Some("APER"), "{f:?}");
     sh.add_row("wave 1").unwrap();
     sh.add_row("STPS").unwrap();

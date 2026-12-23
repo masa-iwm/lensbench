@@ -1,0 +1,206 @@
+//! 面タイプの名前と、面タイプのパラメータ（Par 1〜8）の名前・値
+
+use lensbench_gui_base::i18n::{n_, tr};
+use serde_json::{json, Map, Value};
+
+use super::{Row, MAX_PAR};
+
+/// 面タイプの名前と説明（種類の列の候補）
+pub const TYPE_NAMES: &[(&str, &str)] = &[
+    ("STANDARD", n_("Standard")),
+    ("EVENASPH", n_("Even asphere")),
+    ("COORDBRK", n_("Coordinate break")),
+    ("PARAXIAL", n_("Paraxial lens")),
+    ("TOROIDAL", n_("Toroidal")),
+    ("JONESMAT", n_("Jones matrix")),
+    ("SZERNSAG", n_("Zernike (Standard)")),
+    ("FZERNSAG", n_("Zernike (Fringe)")),
+    ("GRID_SAG", n_("Grid Sag")),
+    ("ODDASPHE", n_("Odd asphere")),
+    ("TILTSURF", n_("Tilted")),
+    ("IRREGULA", n_("Irregular")),
+    ("FRESNELS", n_("Fresnel")),
+    ("CFRESNEL", n_("Cylinder Fresnel")),
+    ("BINARY_2", n_("Binary 2")),
+    ("GRINSUR8", n_("GRIN (Gradium)")),
+    ("GRINSUR9", n_("GRIN (Gradient 9)")),
+    ("GRINSUR5", n_("GRIN (Gradient 5)")),
+    ("USER", n_("User defined")),
+];
+
+/// Odd Asphere のパラメータ 1〜8（β_1..β_8）
+const ODD_LABELS: [&str; 8] = [
+    n_("r¹ coeff"),
+    n_("r² coeff"),
+    n_("r³ coeff"),
+    n_("r⁴ coeff"),
+    n_("r⁵ coeff"),
+    n_("r⁶ coeff"),
+    n_("r⁷ coeff"),
+    n_("r⁸ coeff"),
+];
+/// Tilted のパラメータ 1・2（tan α・tan β）
+const TILT_LABELS: [&str; 2] = [n_("X tangent"), n_("Y tangent")];
+/// Irregular のパラメータ 1〜8（傾きと角度は度）
+const IRR_LABELS: [&str; 8] = [
+    n_("Decenter X"),
+    n_("Decenter Y"),
+    n_("Tilt X"),
+    n_("Tilt Y"),
+    n_("Z spherical"),
+    n_("Z astigmatism"),
+    n_("Z coma"),
+    n_("Angle"),
+];
+
+/// 種類の列に打った文字に合う面タイプ（前方一致を先に、次に名前・説明の部分一致）
+pub fn type_matches(s: &str) -> Vec<&'static str> {
+    let q = s.trim().to_uppercase();
+    let mut out: Vec<&'static str> = TYPE_NAMES
+        .iter()
+        .filter(|(n, _)| n.starts_with(&q))
+        .map(|x| x.0)
+        .collect();
+    for (n, d) in TYPE_NAMES {
+        if !out.contains(n)
+            && (n.contains(&q)
+                || d.to_uppercase().contains(&q)
+                || tr(d).to_uppercase().contains(&q))
+        {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// 非球面の係数の名前（r² … r¹⁶）
+const ASPH_LABELS: [&str; 8] = [
+    n_("r² coeff"),
+    n_("r⁴ coeff"),
+    n_("r⁶ coeff"),
+    n_("r⁸ coeff"),
+    n_("r¹⁰ coeff"),
+    n_("r¹² coeff"),
+    n_("r¹⁴ coeff"),
+    n_("r¹⁶ coeff"),
+];
+const TOR_LABELS: [&str; 7] = [
+    n_("y² coeff"),
+    n_("y⁴ coeff"),
+    n_("y⁶ coeff"),
+    n_("y⁸ coeff"),
+    n_("y¹⁰ coeff"),
+    n_("y¹² coeff"),
+    n_("y¹⁴ coeff"),
+];
+const CB_LABELS: [&str; 6] = [
+    n_("Decenter X"),
+    n_("Decenter Y"),
+    n_("Tilt X"),
+    n_("Tilt Y"),
+    n_("Tilt Z"),
+    n_("Sequence"),
+];
+const JONES_LABELS: [&str; 8] = [
+    n_("A re"),
+    n_("A im"),
+    n_("B re"),
+    n_("B im"),
+    n_("C re"),
+    n_("C im"),
+    n_("D re"),
+    n_("D im"),
+];
+
+/// 面タイプ typ のパラメータ i（1〜）の名前。そのタイプに無ければ None（番号は計算側の surf_parm と同じ）
+pub fn par_label(typ: &str, i: u8) -> Option<&'static str> {
+    let i = i as usize;
+    let l = match typ {
+        "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_2" => ASPH_LABELS.get(i.checked_sub(1)?)?,
+        "TOROIDAL" if i == 1 => n_("Radius of rotation"),
+        "TOROIDAL" => TOR_LABELS.get(i.checked_sub(2)?)?,
+        "COORDBRK" => CB_LABELS.get(i.checked_sub(1)?)?,
+        "PARAXIAL" if i == 1 => n_("Focal length"),
+        "JONESMAT" => JONES_LABELS.get(i.checked_sub(1)?)?,
+        "ODDASPHE" => ODD_LABELS.get(i.checked_sub(1)?)?,
+        "TILTSURF" => TILT_LABELS.get(i.checked_sub(1)?)?,
+        "IRREGULA" => IRR_LABELS.get(i.checked_sub(1)?)?,
+        _ => return None,
+    };
+    Some(tr(l))
+}
+
+/// 面タイプのパラメータの数
+pub fn par_count(typ: &str) -> u8 {
+    (1..=MAX_PAR)
+        .take_while(|&i| par_label(typ, i).is_some())
+        .count() as u8
+}
+
+/// 面 r のパラメータ i の値
+pub fn par_value(r: &Row, i: u8) -> Option<f64> {
+    par_label(&r.typ, i)?;
+    let i = i as usize;
+    let at = |v: &[f64], j: usize| v.get(j).copied().unwrap_or(0.0);
+    Some(match r.typ.as_str() {
+        "TOROIDAL" if i == 1 => {
+            if r.cx == 0.0 {
+                f64::INFINITY
+            } else {
+                1.0 / r.cx
+            }
+        }
+        "TOROIDAL" => at(&r.asph, i - 2),
+        "COORDBRK" if i == 6 => r.cb_order,
+        "COORDBRK" => at(&r.cb, i - 1),
+        "PARAXIAL" => r.focal,
+        "JONESMAT" => at(&r.jones, i - 1),
+        _ => at(&r.asph, i - 1),
+    })
+}
+
+/// 面 r のパラメータ i を v にする面の値（serve の edit の set_surface の fields）
+pub fn par_fields(r: &Row, i: u8, v: f64) -> Result<Map<String, Value>, String> {
+    let mut f = Map::new();
+    let i = i as usize;
+    let put = |a: &[f64], j: usize, n: usize| -> Value {
+        let mut a = a.to_vec();
+        if a.len() < n.max(j + 1) {
+            a.resize(n.max(j + 1), 0.0);
+        }
+        a[j] = v;
+        json!(a)
+    };
+    match r.typ.as_str() {
+        "TOROIDAL" if i == 1 => {
+            let cx = if v == 0.0 || v.is_infinite() {
+                0.0
+            } else {
+                1.0 / v
+            };
+            f.insert("cx".into(), json!(cx));
+        }
+        "TOROIDAL" => {
+            f.insert("asph".into(), put(&r.asph, i - 2, 0));
+        }
+        "COORDBRK" if i == 6 => {
+            if v != 0.0 && v != 1.0 {
+                return Err(tr("Order is 0 (decenter then tilt) or 1 (tilt then decenter)").into());
+            }
+            f.insert("cb_order".into(), json!(v));
+        }
+        "COORDBRK" => {
+            f.insert("cb".into(), put(&r.cb, i - 1, 5));
+        }
+        "PARAXIAL" => {
+            f.insert("focal".into(), json!(v));
+        }
+        "JONESMAT" => {
+            f.insert("jones".into(), put(&r.jones, i - 1, 8));
+        }
+        _ => {
+            f.insert("asph".into(), put(&r.asph, i - 1, 0));
+        }
+    }
+    Ok(f)
+}

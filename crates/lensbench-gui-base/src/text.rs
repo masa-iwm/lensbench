@@ -14,6 +14,15 @@ pub fn length(mm: f64) -> String {
     format!("{} {unit}", lensbench_core::text::fmt_sig(v, 3))
 }
 
+/// 書き換え用の数の字（丸めない。無限大は `Infinity`）
+pub fn edit_num(x: f64) -> String {
+    if x.is_infinite() {
+        if x > 0.0 { "Infinity" } else { "-Infinity" }.into()
+    } else {
+        format!("{x}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

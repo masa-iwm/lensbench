@@ -292,7 +292,7 @@ fn complete(all: Vec<(String, String)>, text: &str) -> Vec<(String, String)> {
     }
     let (mut head, mut rest) = (Vec::new(), Vec::new());
     for (n, d) in all {
-        match lensbench_gui_kit::widgets::match_rank(&n.to_lowercase(), &d.to_lowercase(), &q) {
+        match lensbench_gui_base::choices::match_rank(&n.to_lowercase(), &d.to_lowercase(), &q) {
             Some(true) => head.push((n, d)),
             Some(false) => rest.push((n, d)),
             None => {}
@@ -362,7 +362,7 @@ fn complete_lower(all: &[(String, String, String, String)], text: &str) -> Vec<(
     }
     let (mut head, mut rest) = (Vec::new(), Vec::new());
     for (n, d, ln, ld) in all {
-        match lensbench_gui_kit::widgets::match_rank(ln, ld, &q) {
+        match lensbench_gui_base::choices::match_rank(ln, ld, &q) {
             Some(true) => head.push((n.clone(), d.clone())),
             Some(false) if rest.len() < 200 => rest.push((n.clone(), d.clone())),
             _ => {}

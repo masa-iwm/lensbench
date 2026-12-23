@@ -357,18 +357,6 @@ fn alt_drag_changes_number() {
     assert!(v > 0.5, "{v}");
 }
 
-#[test]
-fn filter_puts_prefix_first() {
-    let items: Vec<(String, String)> = ["trax", "x", "tanx"]
-        .iter()
-        .map(|s| (s.to_string(), String::new()))
-        .collect();
-    let f = filter_items(&items, "t");
-    assert_eq!(f[0].0, "trax");
-    assert_eq!(f[1].0, "tanx");
-    assert_eq!(f.len(), 2);
-}
-
 /// Ctrl+D で今の行の写しを下に挿入する
 #[test]
 fn duplicate_row() {

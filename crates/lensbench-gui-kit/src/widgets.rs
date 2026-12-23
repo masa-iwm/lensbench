@@ -63,18 +63,6 @@ pub fn scroll_gap(ui: &mut egui::Ui) {
     ui.add_space(s.bar_width + s.bar_inner_margin + s.bar_outer_margin + 2.0);
 }
 
-/// 候補の並べ方: 前方一致なら Some(true)、名前か説明の部分一致なら Some(false)、合わなければ None。
-/// 名前・説明・打った文字は同じ大小（小文字か大文字）に揃えて渡す（補完つきの欄で共通）
-pub fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
-    if name.starts_with(q) {
-        Some(true)
-    } else if name.contains(q) || desc.contains(q) {
-        Some(false)
-    } else {
-        None
-    }
-}
-
 use lensbench_draw::nav::{self as nav, BoxZoom, Tool};
 pub use lensbench_draw::nav::{FigMenu, NavOpts, PanZoom, ZOOM_STEP};
 
@@ -343,18 +331,5 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn match_rank_orders() {
-        assert_eq!(match_rank("n-bk7", "schott", "n-b"), Some(true));
-        assert_eq!(match_rank("n-bk7", "schott", "bk"), Some(false));
-        assert_eq!(match_rank("n-bk7", "schott", "sch"), Some(false));
-        assert_eq!(match_rank("n-bk7", "schott", "zz"), None);
     }
 }

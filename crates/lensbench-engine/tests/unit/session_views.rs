@@ -3,6 +3,7 @@
 use lensbench_core::configs::ConfigPick;
 
 use lensbench_engine::session::views::*;
+use lensbench_project::surface_view::{PickupView, SolveView, SurfaceView, UnitView};
 use serde_json::json;
 
 #[test]

@@ -1,0 +1,156 @@
+//! 表の 1 行（1 つの面の値）と、serve の `surface` の答えからの読み
+
+use lensbench_core::text::fmt_num;
+use lensbench_gui_base::i18n::trf;
+use lensbench_project::surface_view::{PickupView, SolveView, SurfacesView};
+use serde_json::{json, Value};
+
+use super::Col;
+
+/// 玉・群（serve の surface の units）
+pub use lensbench_project::surface_view::UnitView as Unit;
+
+/// 表の 1 行（1 つの面）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Row {
+    pub typ: String,
+    pub comment: String,
+    /// 曲率半径（平面は inf）
+    pub r: f64,
+    pub t: f64,
+    pub material: String,
+    pub coating: String,
+    pub semi: f64,
+    /// 半径を光線から求める（自動）
+    pub semi_auto: bool,
+    /// 玉の半径（機械半径、自動なら求めた値）・自動か・チップゾーン
+    pub mech: f64,
+    pub mech_auto: bool,
+    pub chip: f64,
+    pub k: f64,
+    pub stop: bool,
+    /// 光線が通らない面（無視）
+    pub ignore: bool,
+    /// 開口（無ければ null。プロジェクトの面の aperture と同じ形）
+    pub aperture: Value,
+    /// 非球面の係数 r², r⁴, …（面タイプのパラメータ）
+    pub asph: Vec<f64>,
+    /// x の曲率（Toroidal）
+    pub cx: f64,
+    /// 座標ブレークの偏心 x y・傾き x y z と順序
+    pub cb: Vec<f64>,
+    pub cb_order: f64,
+    /// 焦点距離（Paraxial）
+    pub focal: f64,
+    /// Jones 行列（実・虚 ×4）
+    pub jones: Vec<f64>,
+    /// 媒質の屈折率のずれ dn・分散の相対変化 disp（ガラスの追加設定）
+    pub dn: f64,
+    pub disp: f64,
+    /// ソルブ（量 c・t、説明）
+    pub solves: Vec<(String, String)>,
+    /// ピックアップ（量 c r t k pN semi …、説明）
+    pub pickups: Vec<(String, String)>,
+    /// ソルブ・ピックアップの、表計算と行き来する字（量、字。[`lensbench_gui_base::links::read`]）
+    pub links: Vec<(String, String)>,
+}
+
+impl Row {
+    /// 列 col の値を決めているソルブ・ピックアップの字（無ければ空）
+    pub fn link(&self, col: Col) -> &str {
+        let what = col.pick_what();
+        let mut it = self.links.iter().filter(|x| Some(&x.0) == what.as_ref());
+        it.next().map_or("", |x| &x.1)
+    }
+
+    pub fn is_cb(&self) -> bool {
+        self.typ == "COORDBRK"
+    }
+}
+
+/// ソルブ（serve の solves の 1 つ）の量と説明
+fn solve_text(q: &SolveView) -> (String, String) {
+    if let Some(m) = &q.macro_name {
+        return (q.what.clone(), trf("macro {}", &[m]));
+    }
+    let mut t = format!("{} {}", q.kind, fmt_num(q.value));
+    if let Some(o) = q.other {
+        t += &trf("(surface {})", &[&o]);
+    }
+    (q.what.clone(), t)
+}
+
+/// ピックアップ（serve の pickups の 1 つ）の量と説明
+fn pickup_text(p: &PickupView) -> (String, String) {
+    let t = format!(
+        "{} × {} {} + {}",
+        fmt_num(p.scale),
+        trf("Surface {}", &[&p.src]),
+        p.from.as_deref().unwrap_or(&p.what),
+        fmt_num(p.offset),
+    );
+    (p.what.clone(), t)
+}
+
+/// 面の表の型（[`SurfacesView`]）を、表の行と玉・群に
+pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
+    let rows = r
+        .surfaces
+        .into_iter()
+        .map(|f| Row {
+            links: if f.solves.is_empty() && f.pickups.is_empty() {
+                Vec::new()
+            } else {
+                lensbench_gui_base::links::read(
+                    &json!({ "solves": f.solves, "pickups": f.pickups }),
+                )
+            },
+            solves: f.solves.iter().map(solve_text).collect(),
+            pickups: f.pickups.iter().map(pickup_text).collect(),
+            typ: f.typ,
+            comment: f.comment,
+            r: f.r,
+            t: f.t,
+            material: f.material,
+            coating: f.coating,
+            semi: f.semi,
+            semi_auto: f.semi_auto,
+            mech: f.mech,
+            mech_auto: f.mech_auto,
+            chip: f.chip,
+            k: f.k,
+            stop: f.stop,
+            ignore: f.ignore,
+            aperture: f.aperture,
+            asph: f.asph,
+            cx: f.cx,
+            cb: f.cb,
+            cb_order: f.cb_order,
+            focal: f.focal,
+            jones: f.jones,
+            dn: f.dn,
+            disp: f.disp,
+        })
+        .collect();
+    (rows, r.units)
+}
+
+/// 面の表の行 r の面の値 field（面の上書きの JSON の形。平面の曲率半径は inf）。マルチコンフィグの表の面の行の基本の値
+pub fn face_value(r: &Row, field: &str) -> Option<Value> {
+    Some(match field {
+        "r" if r.r == 0.0 || !r.r.is_finite() => json!({ "$f": "inf" }),
+        "r" => json!(r.r),
+        "t" if r.t.is_finite() => json!(r.t),
+        "t" => json!({ "$f": if r.t > 0.0 { "inf" } else { "-inf" } }),
+        "k" => json!(r.k),
+        "semi" => json!(r.semi),
+        "ignore" => json!(r.ignore),
+        "material" => json!(r.material),
+        "coating" => json!(r.coating),
+        "comment" => json!(r.comment),
+        "asph" => json!(r.asph),
+        "cb" => json!(r.cb),
+        "aperture" => r.aperture.clone(),
+        _ => return None,
+    })
+}

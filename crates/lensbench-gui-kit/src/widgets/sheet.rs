@@ -21,7 +21,7 @@ use egui_extras::{Column, TableBuilder};
 use super::key_turn::KeyTurn;
 
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::num::{drag_value, half_width};
+use lensbench_gui_base::num::drag_value;
 use lensbench_gui_base::sheet::{
     self, duplicate, move_rows, write_cells, Cell, Kind, Pending, Sheet,
 };
@@ -392,22 +392,6 @@ pub fn show(
         );
     }
     changed
-}
-
-/// 書いた数（空は def）。lo 未満・hi 超は誤り
-pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, String> {
-    let x = lensbench_gui_base::num::parse_num(t, what)?.unwrap_or(def);
-    if x < lo || x > hi {
-        return Err(trf(
-            "{} must be from {} to {}",
-            &[
-                &what,
-                &lensbench_core::text::fmt_num(lo),
-                &lensbench_core::text::fmt_num(hi),
-            ],
-        ));
-    }
-    Ok(x)
 }
 
 impl Out {
@@ -1000,18 +984,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     if let Some((r, c, t)) = out.commit {
         // 最後の空の行に書いたら行を足す（空ならやめる）
         let new = r >= sh.rows();
-        let res = if !new {
-            // 数は IME を ON にしたまま打っても読む
-            let num = sh.cell(r, c).numeric();
-            let t = if num { half_width(&t) } else { t.clone() };
-            sh.set(r, c, &t)
-        } else if t.trim().is_empty() {
-            Ok(())
-        } else {
-            // 空の行の左端が数なら、同じく半角にする
-            let num = sh.new_row(false).is_some_and(|cell| cell.numeric());
-            sh.add_row(&if num { half_width(&t) } else { t.clone() })
-        };
+        let res = sheet::commit(sh, r, c, &t);
         match res {
             Ok(()) => {
                 changed |= !new || !t.trim().is_empty();
@@ -1151,7 +1124,6 @@ use keys::keys;
 mod edit;
 #[cfg(test)]
 use edit::completion;
-pub use edit::filter_items;
 use edit::{col_target, edit_ui, ghost_ui, row_target};
 
 #[cfg(test)]

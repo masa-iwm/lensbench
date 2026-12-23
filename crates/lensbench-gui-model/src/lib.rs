@@ -1,0 +1,9 @@
+//! 画面の中身: 文書と計算の答えから、画面に出す行・列・字と、打った字の読み方を作る。GUI のツールキット（今は egui）に
+//! 依らず、計算も呼ばない（lensbench-engine に依らない）。
+//!
+//! 文書を知らない決まり（表のセルの型・数の刻み・訳を引く口）は lensbench-gui-base、文書の書き換えは
+//! lensbench-docedit、描きと入力は lensbench-gui。
+//!
+//! - レンズデータの表（[`lens_data`]）
+
+pub mod lens_data;

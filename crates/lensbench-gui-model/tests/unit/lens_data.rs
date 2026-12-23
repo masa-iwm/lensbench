@@ -1,0 +1,322 @@
+//! レンズデータの表の行・列・ブロックの木の試験
+
+use std::collections::BTreeSet;
+
+use lensbench_gui_model::lens_data::*;
+use serde_json::{json, Value};
+
+fn unit(name: &str, spans: &[[usize; 2]], auto: bool) -> Unit {
+    Unit {
+        name: name.into(),
+        spans: spans.to_vec(),
+        auto,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn tree_nests_by_surfaces_and_hides_auto_lenses_inside_blocks() {
+    let units = vec![
+        unit("lens1", &[[3, 4]], true),
+        unit("lens2", &[[9, 10]], true),
+        unit("lens3", &[[12, 13]], true),
+        unit("L1", &[[2, 5]], false),
+        unit("G", &[[6, 10]], false),
+        unit("M1", &[[6, 8]], false),
+        unit("L2", &[[9, 10]], false),
+    ];
+    let t = tree(&units);
+    let names: Vec<&str> = t.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["L1", "G", "M1", "L2", "lens3"]);
+    let parent = |n: &str| {
+        let b = t.iter().find(|b| b.name == n).unwrap();
+        b.parent.map(|p| t[p].name.as_str())
+    };
+    assert_eq!(parent("L1"), None);
+    assert_eq!(parent("M1"), Some("G"));
+    assert_eq!(parent("L2"), Some("G"));
+    assert_eq!(parent("lens3"), None);
+    assert_eq!(path_to(&t, "L2").unwrap(), ["G", "L2"]);
+    let locked: BTreeSet<String> = ["G".to_string()].into();
+    assert_eq!(locked_at(&t, &locked, 9).as_deref(), Some("G"));
+    assert_eq!(locked_at(&t, &locked, 3), None);
+    assert!(block_locked(&t, &locked, 3));
+}
+
+#[test]
+fn parse_surface_reply() {
+    use lensbench_project::surface_view::{SurfaceView, SurfacesView};
+    let parse = |v: &Value| serde_json::from_value::<SurfacesView>(v.clone()).map(parse_view);
+    let surf = |f: SurfaceView| serde_json::to_value(f).unwrap();
+    let v = json!({
+        "surfaces": [
+            surf(SurfaceView { typ: "STANDARD".into(), r: f64::INFINITY, t: f64::INFINITY, ..Default::default() }),
+            surf(SurfaceView {
+                typ: "STANDARD".into(), comment: "front".into(), r: 50.0, t: 4.0, material: "N-BK7".into(),
+                coating: "AR".into(), semi: 10.0, k: -1.0, stop: true, ..Default::default()
+            }),
+        ],
+        "units": [{"name": "lens1", "spans": [[1, 2]], "auto": true,
+                   "motion": [0.0, 0.0, 0.0, 0.0, 0.0], "shift": 0.0, "dn": null, "disp": null}],
+        "mechanics": [],
+    });
+    assert_eq!(v["surfaces"][0]["r"], json!({"$f": "inf"}));
+    // 面の鍵が足りなければ誤り
+    let mut short = v.clone();
+    short["surfaces"][1].as_object_mut().unwrap().remove("semi");
+    assert!(parse(&short).is_err());
+    let (rows, units) = parse(&v).unwrap();
+    // 玉・群の鍵が足りなければ黙って既定にせず誤り
+    assert!(
+        parse(&json!({ "surfaces": [], "units": [{ "name": "lens1" }], "mechanics": [] })).is_err()
+    );
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].r.is_infinite());
+    assert_eq!(Col::R.text(&rows[0]), "Infinity");
+    assert_eq!(rows[1].comment, "front");
+    assert!(rows[1].stop);
+    assert_eq!(Col::Conic.text(&rows[1]), "-1");
+    assert_eq!(units, vec![unit("lens1", &[[1, 2]], true)]);
+}
+
+#[test]
+fn parse_input() {
+    assert_eq!(Col::R.parse("inf").unwrap(), json!(0.0));
+    assert_eq!(Col::R.parse("").unwrap(), json!(0.0));
+    assert_eq!(Col::R.parse(" -40.5 ").unwrap(), json!(-40.5));
+    assert!(Col::T.parse("abc").is_err());
+    assert!(Col::T.parse("").is_err());
+    assert_eq!(Col::Material.parse(" F2 ").unwrap(), json!("F2"));
+}
+
+/// 機械半径の列: 自動は値の後に印、auto で自動に戻す・数で固定。チップゾーンは数
+#[test]
+fn mech_and_chip_columns() {
+    let auto = Row {
+        mech: 12.5,
+        mech_auto: true,
+        chip: 0.5,
+        ..Default::default()
+    };
+    assert!(Col::Mech.text(&auto).starts_with("12.5 ("));
+    assert_eq!(Col::Mech.edit_text(&auto), "auto");
+    assert_eq!(Col::Chip.text(&auto), "0.5");
+    assert_eq!(Col::Mech.parse("Auto").unwrap(), json!("auto"));
+    assert!(Col::Chip.parse("auto").is_err());
+    assert_eq!(Col::Mech.field(), "mech");
+}
+
+/// 要素の行の範囲はブロックの id で引く（名前の無い BS も id を持つ。推定はしない）
+#[test]
+fn element_spans_from_block_ids() {
+    let rows: Vec<Row> = (0..12)
+        .map(|j| Row {
+            stop: j == 1,
+            ..Default::default()
+        })
+        .collect();
+    let blocks = vec![
+        ("L1".to_string(), vec![[2, 5]]),
+        ("BS1".to_string(), vec![[6, 8]]),
+        ("L2".to_string(), vec![[9, 10]]),
+    ];
+    let ids: Vec<String> = ["L1", "BS1", "L2", "X"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let v = elem_spans(&ids, &blocks, true, &rows);
+    assert_eq!(v, vec![Some([2, 5]), Some([6, 8]), Some([9, 10]), None]);
+}
+
+#[test]
+fn type_column_matches_by_prefix_then_description() {
+    assert_eq!(type_matches("ev")[0], "EVENASPH");
+    assert_eq!(type_matches("co")[0], "COORDBRK");
+    assert!(type_matches("asphere").contains(&"EVENASPH"));
+    assert_eq!(type_matches("").len(), TYPE_NAMES.len());
+    assert!(type_matches("xyz").is_empty());
+    assert_eq!(Col::Type.parse("st"), Ok(json!("STANDARD")));
+    assert!(Col::Type.parse("xyz").is_err());
+}
+
+/// 組合せのマルチコンフィグの行にできるパラメータの列: 係数の並びで持つ面タイプ（偶数次・奇数次非球面・傾けた面・Irregular・
+/// トロイダルの係数など）は面の値 asph の番号、座標ブレーク・近軸面・トロイダルの回転半径は行にしない
+#[test]
+fn multi_config_rows_of_surface_parameters() {
+    let row = |t: &str| Row {
+        typ: t.into(),
+        ..Default::default()
+    };
+    let cases = [
+        ("EVENASPH", 1, Some(("asph", Some(0)))),
+        ("EVENASPH", 8, Some(("asph", Some(7)))),
+        ("ODDASPHE", 3, Some(("asph", Some(2)))),
+        ("TILTSURF", 2, Some(("asph", Some(1)))),
+        ("IRREGULA", 1, Some(("asph", Some(0)))),
+        ("TOROIDAL", 1, None),
+        ("TOROIDAL", 2, Some(("asph", Some(0)))),
+        ("COORDBRK", 1, None),
+        ("PARAXIAL", 1, None),
+        ("JONESMAT", 1, None),
+        ("STANDARD", 1, None),
+    ];
+    for (t, i, want) in cases {
+        assert_eq!(mc_field(&row(t), Col::Par(i)), want, "{t} {i}");
+    }
+}
+
+/// セルの「マルチコンフィグの行にする」の名前は core のマルチコンフィグの名前として読める
+#[test]
+fn config_param_names() {
+    let cb = Row {
+        typ: "COORDBRK".into(),
+        ..Default::default()
+    };
+    let asph = Row {
+        typ: "EVENASPH".into(),
+        ..Default::default()
+    };
+    let std = Row {
+        typ: "STANDARD".into(),
+        ..Default::default()
+    };
+    let cases = [
+        (config_param(&std, 2, Col::R), Some("2.r")),
+        (config_param(&std, 2, Col::T), Some("2.t")),
+        (config_param(&std, 2, Col::Conic), Some("2.k")),
+        (config_param(&std, 2, Col::Material), Some("2.dn")),
+        (config_param(&std, 2, Col::Semi), None),
+        (config_param(&asph, 3, Col::Par(1)), Some("3.a2")),
+        (config_param(&asph, 3, Col::Par(4)), Some("3.a8")),
+        (config_param(&cb, 4, Col::Par(3)), Some("4.tx")),
+        (config_param(&cb, 4, Col::Par(6)), None),
+    ];
+    for (got, want) in cases {
+        assert_eq!(got.as_deref(), want);
+        if let Some(n) = got {
+            let k = n.split_once('.').unwrap().1;
+            lensbench_core::param::Kind::parse(k).unwrap();
+        }
+    }
+}
+
+#[test]
+fn parameters_follow_opticstudio_numbers() {
+    let cb = Row {
+        typ: "COORDBRK".into(),
+        cb: vec![1.0, 2.0, 3.0, 4.0, 5.0],
+        cb_order: 1.0,
+        ..Default::default()
+    };
+    assert_eq!(par_count("COORDBRK"), 6);
+    assert_eq!(par_value(&cb, 3), Some(3.0));
+    assert_eq!(par_value(&cb, 6), Some(1.0));
+    assert_eq!(par_value(&cb, 7), None);
+    let f = par_fields(&cb, 2, 9.0).unwrap();
+    assert_eq!(f["cb"], json!([1.0, 9.0, 3.0, 4.0, 5.0]));
+    assert!(par_fields(&cb, 6, 2.0).is_err());
+    let asph = Row {
+        typ: "EVENASPH".into(),
+        asph: vec![0.0, 1e-5],
+        ..Default::default()
+    };
+    assert_eq!(par_count("EVENASPH"), 8);
+    assert_eq!(par_value(&asph, 2), Some(1e-5));
+    assert_eq!(par_value(&asph, 5), Some(0.0));
+    assert_eq!(
+        par_fields(&asph, 4, 2e-9).unwrap()["asph"],
+        json!([0.0, 1e-5, 0.0, 2e-9])
+    );
+    let tor = Row {
+        typ: "TOROIDAL".into(),
+        cx: 0.02,
+        ..Default::default()
+    };
+    assert_eq!(par_value(&tor, 1), Some(50.0));
+    assert_eq!(par_fields(&tor, 1, 25.0).unwrap()["cx"], json!(0.04));
+    assert_eq!(par_count("STANDARD"), 0);
+    assert_eq!(par_count("PARAXIAL"), 1);
+    assert_eq!(par_count("JONESMAT"), 8);
+    // Odd Asphere・Tilted・Irregular はパラメータ i が asph[i - 1]
+    assert_eq!(par_count("ODDASPHE"), 8);
+    assert_eq!(par_count("TILTSURF"), 2);
+    assert_eq!(par_count("IRREGULA"), 8);
+    let tilt = Row {
+        typ: "TILTSURF".into(),
+        asph: vec![0.1],
+        ..Default::default()
+    };
+    assert_eq!(par_value(&tilt, 1), Some(0.1));
+    assert_eq!(
+        par_fields(&tilt, 2, 0.2).unwrap()["asph"],
+        json!([0.1, 0.2])
+    );
+}
+
+fn glass(n: &str) -> GlassChoice {
+    GlassChoice {
+        name: n.into(),
+        desc: String::new(),
+    }
+}
+
+#[test]
+fn material_choices_put_an_exact_match_first() {
+    let g = [glass("F2HT"), glass("MGF2"), glass("F2"), glass("SF2")];
+    let names = |text: &str| -> Vec<String> {
+        list_choices(Col::Material, &g, &[], text, true)
+            .into_iter()
+            .map(|x| x.0)
+            .collect()
+    };
+    assert_eq!(names("f2"), ["F2", "F2HT", "MGF2", "SF2"]);
+    assert_eq!(names("F2H"), ["F2HT"]);
+}
+
+#[test]
+fn coating_choices_list_coatings_with_their_origin_and_used_names() {
+    let c = [
+        GlassChoice {
+            name: "AR".into(),
+            desc: "COATING.DAT".into(),
+        },
+        GlassChoice {
+            name: "AR_V".into(),
+            desc: "MY_CAT".into(),
+        },
+    ];
+    let names = |text: &str, filter: bool| -> Vec<(String, String)> {
+        list_choices(Col::Coating, &c, &["MYMODEL".to_string()], text, filter)
+    };
+    let all = names("", false);
+    assert_eq!(all[0], ("AR".to_string(), "COATING.DAT".to_string()));
+    assert_eq!(all[1].1, "MY_CAT");
+    assert_eq!(all[2].0, "MYMODEL", "{all:?}");
+    let ar: Vec<String> = names("ar", true).into_iter().map(|x| x.0).collect();
+    assert_eq!(ar, ["AR", "AR_V"]);
+}
+
+/// ガラスの欄: 空・空気・鏡、カタログか系で使っている名前、nd,νd のモデルガラスだけ。候補を読む前は何でも受ける
+#[test]
+fn material_names_that_can_be_written() {
+    let g = [glass("N-BK7")];
+    let used = [Row {
+        material: "MYGLASS".into(),
+        ..Default::default()
+    }];
+    for ok in [
+        "",
+        "air",
+        "MIRROR",
+        "n-bk7",
+        "myglass",
+        "1.5,60",
+        "1.5, 60, 0.01",
+    ] {
+        assert!(material_ok(ok, &g, &used).is_ok(), "{ok}");
+    }
+    for bad in ["N-BK8", "1.5", "1.5,x", "0,60"] {
+        assert!(material_ok(bad, &g, &used).is_err(), "{bad}");
+    }
+    assert!(material_ok("N-BK8", &[], &used).is_ok());
+}

@@ -15,6 +15,7 @@ use serde_json::{json, Map, Value};
 use crate::lens_data::Act;
 use crate::state_table::mark;
 use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::text::edit_num;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
 
@@ -361,22 +362,13 @@ pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     out
 }
 
-/// 書き換え用の数の文字（丸めない）
-pub(crate) fn full(x: f64) -> String {
-    if x.is_infinite() {
-        if x > 0.0 { "Infinity" } else { "-Infinity" }.into()
-    } else {
-        format!("{x}")
-    }
-}
-
 fn nums_text(v: &Value) -> String {
     v.as_array()
         .map(|a| {
             a.iter()
                 .map(|x| {
                     lensbench_project::edit_ops::json_num(x)
-                        .map(full)
+                        .map(edit_num)
                         .unwrap_or_default()
                 })
                 .collect::<Vec<_>>()
@@ -621,13 +613,13 @@ mod tests {
         assert_eq!(zmx_type("ZernikeStd"), "SZERNSAG");
         assert_eq!(zmx_type("Jones"), "JONESMAT");
         // 表の種類の候補はどれも面データの typ にある
-        for (t, _) in crate::lens_data::TYPE_NAMES {
+        for (t, _) in lensbench_gui_model::lens_data::TYPE_NAMES {
             assert!(TYP_NAMES.iter().any(|x| x.1 == *t), "{t}");
         }
         assert_eq!(parse_nums("1, 2.5 -3").unwrap(), vec![1.0, 2.5, -3.0]);
         assert!(parse_nums("1, x").is_err());
         assert_eq!(nums_text(&json!([0.0, 1e-6])), "0, 0.000001");
-        assert_eq!(full(0.1 + 0.2), "0.30000000000000004");
+        assert_eq!(edit_num(0.1 + 0.2), "0.30000000000000004");
     }
 
     /// 開口の値は core の形で読める。種類を替えると大きさを引き継ぎ、無い欄は既定

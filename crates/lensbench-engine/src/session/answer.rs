@@ -2,11 +2,12 @@
 //! 型のまま返し、同じプロセスの呼び手（GUI）は JSON を通さずに受け取る（[`super::Session::call_answer`]）。
 //! 要求を運ぶ道（serve・Python）と [`super::Session::call`] は JSON に書く（[`Answer::into_json`]、形は前と同じ）
 
-use super::views::{ConfigTable, OptimizeView, SurfacesView, ThermalView, ZoomView};
+use super::views::{ConfigTable, OptimizeView, ThermalView, ZoomView};
 use super::{RpcErr, Session};
 use lensbench_analysis::Typed;
 use lensbench_design::swap::SwapReply;
 use lensbench_design::tolerance::ToleranceReport;
+use lensbench_project::surface_view::{SurfaceView, SurfacesView, UnitView};
 use serde_json::{json, Value};
 
 /// 1 つの要求の答え（型の答えは箱に入れ、どの枝も小さく保つ）
@@ -88,18 +89,18 @@ pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
             if let (Some(o), Value::Object(x)) = (f.as_object_mut(), sp) {
                 o.extend(x);
             }
-            super::views::read::<super::views::SurfaceView>(&f).map_err(RpcErr::app)
+            super::views::read::<SurfaceView>(&f).map_err(RpcErr::app)
         })
         .collect::<Result<Vec<_>, _>>()?;
     // 玉・群（ブロック）の面の範囲も（GUI の面の表の階層）
     // 玉・群の偏心・傾き（motion: dx dy tx ty tz）・移動 shift・媒質の dn・disp（面ごとに違えば null）
-    let units: Vec<super::views::UnitView> = s
+    let units: Vec<UnitView> = s
         .units
         .iter()
         .enumerate()
         .map(|(i, u)| {
             let get = |k| s.get_param(lensbench_core::param::Param::unit(i, k)).ok();
-            super::views::UnitView {
+            UnitView {
                 name: u.name.clone(),
                 spans: u.spans.clone(),
                 auto: u.auto,

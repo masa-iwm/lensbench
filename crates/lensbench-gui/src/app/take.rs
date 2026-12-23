@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::worker::Answer;
+use lensbench_project::surface_view::SurfacesView;
 
 impl Core {
     /// 面の表と要約を 1 つの要求で読み直す（途中の状態を見せない）。系を変える要求に
@@ -506,9 +507,7 @@ impl Core {
                 // 同じプロセスの計算は型のまま、Web 版は JSON を型に読む
                 let view = match typed {
                     Some(Answer::Surfaces(t)) => Ok(*t),
-                    _ => {
-                        views::read::<views::SurfacesView>(&v).map_err(|e| format!("surface: {e}"))
-                    }
+                    _ => views::read::<SurfacesView>(&v).map_err(|e| format!("surface: {e}")),
                 };
                 // 要約の面の数も今の系に（読み込み時のままにしない）
                 if let (Some(sum), Ok(t)) = (self.d.sys.summary.as_mut(), &view) {

@@ -48,6 +48,8 @@ lensbench-engine = { path = "../lensbench-engine" }
 # 組合せの文書（画面に依らない値とプロジェクトへの書き出し）
 lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-gui-base = { path = "../lensbench-gui-base" }
+# 画面の中身（表の行・列・字）
+lensbench-gui-model = { path = "../lensbench-gui-model" }
 lensbench-gui-kit = { path = "../lensbench-gui-kit" }
 # 図の描き手（ツールキットに依らない所）
 lensbench-draw = { path = "../lensbench-draw" }

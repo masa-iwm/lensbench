@@ -181,7 +181,10 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。元に戻す段の名前（`steps`、変わった所と前後の値）と、
   文書の行をレイアウトの 2D の図（lensbench-draw の `view2d`）の要素・寸法線に読み、図の上の動きを文書の量に直す所（`figure`）も持つ。文書を書き換えるのは操作を当てる側（GUI）だけ
 
-操作で書けない形は、このクレートが理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
+画面に出す行・列・字と、打った字の読み方は lensbench-gui-model（ツールキットに依らない。今はレンズデータの表 `lens_data`）。
+面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）。
+
+操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
 通さずに `doc_ops` の操作を作って serve の `doc_edit` か `doc_ops::apply` に渡す。
 
 ## パラメータ変更・光路長の微分・光線の解き

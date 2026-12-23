@@ -176,7 +176,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
     // 補った後は打った文字の数（補った部分を消しても補い直さず、次の 1 文字で補う）
     e.prev_n = e.query.as_deref().unwrap_or(&e.text).chars().count();
     let shown: Vec<(String, String)> = if e.filtered {
-        filter_items(items, e.query.as_deref().unwrap_or(&e.text))
+        lensbench_gui_base::choices::filter_items(items, e.query.as_deref().unwrap_or(&e.text))
     } else {
         items.clone()
     };
@@ -252,27 +252,4 @@ pub(super) fn completion(items: &[(String, String)], q: &str) -> Option<String> 
         .map(|x| &x.0)
         .find(|x| x.chars().count() > q.chars().count() && x.to_lowercase().starts_with(&ql))
         .cloned()
-}
-
-/// 打った文字で絞った候補（説明と同じもの、名前か説明の前方一致を先に。説明はマルチコンフィグの表の OpticStudio の演算子名など）
-pub fn filter_items(items: &[(String, String)], q: &str) -> Vec<(String, String)> {
-    let q = q.trim().to_lowercase();
-    if q.is_empty() {
-        return items.to_vec();
-    }
-    let mut head = Vec::new();
-    let mut rest = Vec::new();
-    for it in items {
-        let desc = it.1.to_lowercase();
-        match crate::widgets::match_rank(&it.0.to_lowercase(), &desc, &q) {
-            Some(true) => head.push(it.clone()),
-            Some(false) if desc.starts_with(&q) => head.push(it.clone()),
-            Some(false) => rest.push(it.clone()),
-            None => {}
-        }
-    }
-    // 説明（演算子名）と打った文字が同じ候補を一番前に（APER を打てば Aperture type より APER）
-    head.sort_by_key(|it| it.1.to_lowercase() != q);
-    head.extend(rest);
-    head
 }

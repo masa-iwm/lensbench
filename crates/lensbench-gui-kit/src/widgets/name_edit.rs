@@ -5,20 +5,7 @@
 use std::sync::Arc;
 
 use egui::{Key, Response, RichText, Ui};
-
-/// 候補（名前と説明）
-pub trait Named {
-    fn name(&self) -> &str;
-    fn desc(&self) -> &str {
-        ""
-    }
-}
-
-impl Named for String {
-    fn name(&self) -> &str {
-        self
-    }
-}
+use lensbench_gui_base::choices::{by_name, Named};
 
 /// 打っている欄の補完の様子
 #[derive(Clone, Default)]
@@ -33,25 +20,6 @@ struct Comp {
     /// 前のフレームでポインタが候補の一覧の上にあった。実際のマウスでは押したフレームで欄がフォーカスを失い、
     /// 離したフレーム（クリックが立つ）では has_focus も lost_focus も立たないので、その間も一覧を出し続ける
     over: bool,
-}
-
-/// 候補を打った文字で絞る（完全一致、前方一致、部分一致の順。説明にも当てる。大文字・小文字は区別しない）
-pub fn filter<T: Named>(items: &[T], text: &str) -> Vec<(String, String)> {
-    let q = text.trim().to_uppercase();
-    let (mut exact, mut head, mut rest) = (Vec::new(), Vec::new(), Vec::new());
-    for it in items {
-        let u = it.name().to_uppercase();
-        let pair = || (it.name().to_string(), it.desc().to_string());
-        match crate::widgets::match_rank(&u, &it.desc().to_uppercase(), &q) {
-            Some(true) if u == q => exact.push(pair()),
-            Some(true) => head.push(pair()),
-            Some(false) => rest.push(pair()),
-            None => {}
-        }
-    }
-    exact.extend(head);
-    exact.extend(rest);
-    exact
 }
 
 /// 補完つきの名前の欄。known が false を返す名前（空でない）には欄の横に ⚠ を出し、unknown をホバーで見せる。
@@ -82,7 +50,7 @@ pub fn name_edit<T: Named>(
     if resp.has_focus() || resp.lost_focus() || over {
         let key = (s.clone(), items.len());
         if st.key.as_ref() != Some(&key) {
-            st.list = Arc::new(filter(items, s));
+            st.list = Arc::new(by_name(items, s));
             st.key = Some(key);
             st.pick = 0;
             st.moved = false;

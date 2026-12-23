@@ -3,6 +3,7 @@
 //! - [`Cell`]・[`Kind`]: 1 つのセルの値の種類と見せ方
 //! - [`Sheet`]: 表の中身（セルを返し、書き換えを受ける）。表ごとに 1 つ作る
 //! - 行の操作（[`duplicate`]・[`move_rows`]・[`write_cells`]・[`keep_range`]）
+//! - 打って決めた字を書く（[`commit`]）
 //! - コピーと貼り付けの段取り（[`copy`]・[`copy_all`]・[`paste`]。字の読み書きは [`crate::table_io`]）
 
 use std::ops::RangeInclusive;
@@ -206,6 +207,27 @@ pub trait Sheet {
             self.remove(at..=at);
         }
         r
+    }
+}
+
+/// 打って決めた字 text を (row, col) に書く。数のセルは全角も読む（IME を ON にしたまま打った数）。
+/// 最後の行の下の空の行なら行を足す（字が空なら何もしない）
+pub fn commit(sh: &mut dyn Sheet, row: usize, col: usize, text: &str) -> Result<(), String> {
+    let new = row >= sh.rows();
+    if new && text.trim().is_empty() {
+        return Ok(());
+    }
+    let num = if new {
+        sh.new_row(false).is_some_and(|cell| cell.numeric())
+    } else {
+        sh.cell(row, col).numeric()
+    };
+    let half = num.then(|| crate::num::half_width(text));
+    let text = half.as_deref().unwrap_or(text);
+    if new {
+        sh.add_row(text)
+    } else {
+        sh.set(row, col, text)
     }
 }
 

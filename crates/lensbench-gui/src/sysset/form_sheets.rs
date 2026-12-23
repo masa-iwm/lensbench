@@ -7,8 +7,9 @@ use std::ops::RangeInclusive;
 use super::{FieldPt, SysForm, Wave};
 use crate::state_table::{mark, SysQ};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::num::num_in;
 use lensbench_gui_base::sheet::{keep_range, Cell, Sheet};
-use lensbench_gui_kit::widgets::sheet::{num_in, SheetUi};
+use lensbench_gui_kit::widgets::sheet::SheetUi;
 
 /// 行の範囲を消す（全部の行なら最初の行だけ残す）
 fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) {

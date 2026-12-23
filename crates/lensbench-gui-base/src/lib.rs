@@ -2,6 +2,7 @@
 //! 部品（egui の欄・表・メニュー）は lensbench-gui-kit、図の描き手は lensbench-draw。
 //!
 //! - 同梱の解析の一覧（[`analyses`]）・引数の欄の値の決まり（[`argform`]）・計算に渡す引数の組み立て（[`ana_params`]）
+//! - 候補の一覧の絞り込み（[`choices`]）
 //! - 数の欄のキーの増減（[`num`]）
 //! - 訳を引く口（[`i18n`]）
 //! - カタログの部品の区画の絞り込みと高さの分け方（[`parts`]）
@@ -15,6 +16,7 @@
 pub mod ana_params;
 pub mod analyses;
 pub mod argform;
+pub mod choices;
 pub mod colors;
 pub mod frame;
 pub mod i18n;

@@ -1,0 +1,30 @@
+[package]
+name = "lensbench-gui-model"
+description = "What the screens of lensbench's GUI show and accept (the lens data table's columns, texts and value parsing), read from the document and the session's answers; independent of the GUI toolkit and runs no computation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# 試験は tests/it.rs の 1 つの exe にまとめる
+autotests = false
+
+# ソースの中に単体試験を置かない（試験のためにライブラリをもう 1 度ビルドしない）
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+lensbench-draw = { path = "../lensbench-draw" }
+lensbench-gui-base = { path = "../lensbench-gui-base" }
+lensbench-project = { path = "../lensbench-project" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[[test]]
+name = "it"
+path = "tests/it.rs"

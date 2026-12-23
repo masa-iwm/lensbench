@@ -64,6 +64,22 @@ pub fn parse_num(s: &str, what: &str) -> Result<Option<f64>, String> {
         .ok_or_else(|| trf("Value of {} is not a number: {}", &[&what, &t]))
 }
 
+/// 書いた数（空は def）。lo 未満・hi 超は誤り
+pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, String> {
+    let x = parse_num(t, what)?.unwrap_or(def);
+    if x < lo || x > hi {
+        return Err(trf(
+            "{} must be from {} to {}",
+            &[
+                &what,
+                &lensbench_core::text::fmt_num(lo),
+                &lensbench_core::text::fmt_num(hi),
+            ],
+        ));
+    }
+    Ok(x)
+}
+
 /// 数の欄に打った全角の数字・英字・記号を半角に（IME を ON にしたまま打った数）
 pub fn half_width(s: &str) -> String {
     let half = |c: char| match c {

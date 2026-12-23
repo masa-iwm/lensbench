@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// 打って決めた字: 数の列は全角を半角にし、字の列はそのまま。最後の行の下は行を足し、空の字なら足さない
+#[test]
+fn typed_text_is_committed() {
+    let mut t = tab(&[("a", "1")]);
+    commit(&mut t, 0, 1, "ー１２。５").unwrap();
+    commit(&mut t, 0, 0, "Ａ").unwrap();
+    assert_eq!(t.0, [["Ａ".to_string(), "-12.5".to_string()]]);
+    commit(&mut t, 1, 0, " ").unwrap();
+    assert_eq!(t.0.len(), 1);
+    commit(&mut t, 1, 0, "b").unwrap();
+    assert_eq!(t.0[1][0], "b");
+    assert!(commit(&mut t, 2, 0, "x").is_err());
+    assert_eq!(t.0.len(), 2);
+}
+
 /// 名前（書けない字は `x`）・数・変えられない列。`.1` は足せる行の数の上限
 struct Tab(Vec<[String; 2]>, usize);
 
