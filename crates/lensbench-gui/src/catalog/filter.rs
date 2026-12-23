@@ -220,19 +220,53 @@ pub(super) fn kind_chips(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
     }
 }
 
-/// 「絞り込み」の欄: メーカー・符号・枚数・焦点距離・径・仕様（ボタン b で開き、外を押すか Esc で閉じる）。
+/// 絞っている種類の名前（絞っていなければ「すべて」）
+fn kind_name(q: &LensFilter) -> &str {
+    match (&q.category, q.kind_group) {
+        (Some(k), _) => (CATEGORIES.iter())
+            .find(|(c, _)| c == k)
+            .map_or(k, |(_, n)| tr(n)),
+        (None, Some(false)) => tr("Optics (all)"),
+        (None, Some(true)) => tr("Mechanics (all)"),
+        (None, None) => tr("All"),
+    }
+}
+
+/// 種類の札を並べる幅が無いとき: 今の種類の名前のボタンから、札を折り返して並べた欄を開く
+pub(super) fn kind_menu(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
+    let on = q.category.is_some() || q.kind_group.is_some();
+    let b = ui
+        .add(egui::Button::new(format!("{} ⏷", kind_name(q))).selected(on))
+        .on_hover_text(tr("Kind"));
+    egui::Popup::menu(&b).width(300.0).show(|ui| {
+        lensbench_gui_kit::widgets::menu::dropdown(ui, |ui| {
+            ui.horizontal_wrapped(|ui| kind_chips(ui, q, kinds));
+        });
+    });
+}
+
+/// 「絞り込み」の欄: 種類・メーカー・符号・枚数・焦点距離・径・仕様（ボタン b で開き、外を押すか Esc で閉じる）。
 /// 開いているか
-pub(super) fn filter_popup(b: &egui::Response, q: &mut LensFilter, vendors: &[String]) -> bool {
+pub(super) fn filter_popup(
+    b: &egui::Response,
+    q: &mut LensFilter,
+    vendors: &[String],
+    kinds: &KindChoices,
+) -> bool {
     egui::Popup::from_toggle_button_response(b)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .width(340.0)
         .show(|ui| {
-            lensbench_gui_kit::widgets::menu::scroll(ui, |ui| filter_rows(ui, q, vendors));
+            lensbench_gui_kit::widgets::menu::scroll(ui, |ui| filter_rows(ui, q, vendors, kinds));
         })
         .is_some()
 }
 
-fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String]) {
+fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String], kinds: &KindChoices) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("Kind"));
+        kind_chips(ui, q, kinds);
+    });
     ui.horizontal_wrapped(|ui| {
         ui.label(tr("Vendor"));
         ui.selectable_value(&mut q.vendor, String::new(), tr("All vendors"));
@@ -273,10 +307,16 @@ fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String]) {
     if let Err(e) = parse_spec_filters(&q.spec) {
         ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(&e));
     }
+    let kind = q.category.is_some() || q.kind_group.is_some();
     if ui
-        .add_enabled(!q.active().is_empty(), egui::Button::new(tr("Clear all")))
+        .add_enabled(
+            kind || !q.active().is_empty(),
+            egui::Button::new(tr("Clear all")),
+        )
         .clicked()
     {
+        q.category = None;
+        q.kind_group = None;
         for (c, _) in q.active() {
             q.clear(c);
         }

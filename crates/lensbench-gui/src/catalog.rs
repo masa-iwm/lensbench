@@ -765,12 +765,9 @@ fn stale_id(id: &str, ids: &[String]) -> bool {
     !id.is_empty() && !ids.iter().any(|x| x == id)
 }
 
-/// 一覧の 1 マス
+/// 一覧の 1 マス。ツールチップはマスでなく行に出す（[`item_ui::row_tip`]）
 fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
-    // 切れた文字はマウスを載せると全体が出る（egui の Label が切ったときに出す）
-    let text = |ui: &mut Ui, t: &str| {
-        ui.label(t);
-    };
+    let text = |ui: &mut Ui, t: &str| detail::cell_label(ui, t);
     match c {
         LensCol::Vendor => text(ui, &r.vendor),
         LensCol::Part => text(ui, &r.part),
@@ -779,18 +776,15 @@ fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
         LensCol::Thickness => dim_cell(ui, r.thickness, r.assumed(&["thickness"])),
         LensCol::Glass => {
             if let Some(e) = &r.error {
-                ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e))
-                    .on_hover_text(e);
+                let t = RichText::new(lensbench_core::i18n::tr(e));
+                detail::cell_label(ui, t.color(theme::error(ui.visuals())));
             } else if r.is_incomplete() {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    trf("⚠ Incomplete ({})", &[&r.missing_text()]),
-                )
-                .on_hover_text(tr("Double-click to complete it from the product page"));
+                let t = RichText::new(trf("⚠ Incomplete ({})", &[&r.missing_text()]));
+                detail::cell_label(ui, t.color(ui.visuals().warn_fg_color));
             } else if r.kind == RowKind::Splitter {
                 text(ui, &format!("BS {}", r.glasses.join(" / ")));
             } else if r.mirror.is_some() {
-                ui.label(tr("Mirror"));
+                text(ui, tr("Mirror"));
             } else {
                 let k = CATEGORIES
                     .iter()
@@ -803,15 +797,7 @@ fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
                 text(ui, &t);
             }
         }
-        LensCol::Spec => {
-            let t = r.spec_summary();
-            if !t.is_empty() {
-                ui.label(&t).on_hover_ui(|ui| {
-                    ui.strong(format!("{} {}", r.vendor, r.part));
-                    item_ui::spec_table(ui, r);
-                });
-            }
-        }
+        LensCol::Spec => text(ui, &r.spec_summary()),
     }
 }
 

@@ -1,6 +1,6 @@
 //! 部品のパネル: 探す（検索・種類の札・絞り込み）、一覧、選んだ品の 3 段。catalog.rs から分けた
 
-use super::filter::{filter_popup, fits_chip, kind_chips};
+use super::filter::{filter_popup, fits_chip, kind_chips, kind_menu};
 use super::*;
 use lensbench_gui_base::parts::{self, Split, SplitSizes};
 use lensbench_gui_kit::widgets::menu;
@@ -24,6 +24,8 @@ enum Fold {
     Never,
 }
 
+/// 種類の札を並べる幅。これより狭ければ 1 つのボタンにする
+const KINDS_WIDTH: f32 = 200.0;
 /// 断面の高さ
 const FIGURE_H: f32 = 120.0;
 
@@ -176,9 +178,9 @@ impl Browser {
             let b = ui
                 .add(egui::Button::new(text).selected(active > 0))
                 .on_hover_text(tr(
-                    "Vendor, sign, lens count, focal length, diameter, specs",
+                    "Kind, vendor, sign, lens count, focal length, diameter, specs",
                 ));
-            filters_open = filter_popup(&b, q, &vendors);
+            filters_open = filter_popup(&b, q, &vendors, &kinds);
         });
         progress_line(ui, self.lenses_pending);
         ui.horizontal(|ui| {
@@ -195,11 +197,18 @@ impl Browser {
                 let left = egui::Layout::left_to_right(egui::Align::Center);
                 ui.with_layout(left, |ui| {
                     let q = &mut self.parts.filter;
+                    // 札が 1 つ 2 つしか見えない幅では、選べると分からない。名前のボタンから選ぶ
+                    let narrow = ui.available_width() < KINDS_WIDTH;
                     line_scroll(ui, "parts_kinds", |ui| {
+                        if narrow {
+                            kind_menu(ui, q, &kinds);
+                        }
                         if let Some((id, d)) = picked.as_ref().filter(|_| kinds.has_mech) {
                             fits_chip(ui, q, id, *d);
                         }
-                        kind_chips(ui, q, &kinds)
+                        if !narrow {
+                            kind_chips(ui, q, &kinds)
+                        }
                     });
                 });
             });
@@ -291,7 +300,7 @@ impl Browser {
                     link_button(ui, r.url());
                 });
                 self.cad.ui(ui, &r);
-                spec_table(ui, &r);
+                spec_table(ui, &r, f32::INFINITY);
             });
         fold
     }
@@ -512,13 +521,44 @@ fn link_button(ui: &mut Ui, url: &str) {
     });
 }
 
-/// 品の説明・仕様・出典の表（名前は呼ぶ側が出す）
-pub(super) fn spec_table(ui: &mut Ui, r: &LensRow) {
+/// 一覧の行 resp のツールチップ: 見えていない列も含めた品の中身（出すときに作る）。ほかの行を隠さないよう、一覧の見えている
+/// 所 list の横に出す
+pub(super) fn row_tip(resp: &egui::Response, list: egui::Rect, r: &LensRow) {
+    let mut tip = egui::Tooltip::for_enabled(resp);
+    tip.popup = (tip.popup)
+        .anchor(resp.rect.intersect(list))
+        .align(egui::RectAlign::RIGHT_START);
+    tip.width(360.0).show(|ui| {
+        ui.strong(format!("{} {}", r.vendor, r.part));
+        if let Some((_, n)) = CATEGORIES.iter().find(|(c, _)| *c == r.category) {
+            ui.weak(tr(n));
+        }
+        let warn = ui.visuals().warn_fg_color;
+        if let Some(e) = &r.error {
+            ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e));
+        } else if r.is_incomplete() {
+            ui.colored_label(warn, trf("⚠ Incomplete ({})", &[&r.missing_text()]));
+            ui.label(tr("Double-click to complete it from the product page"));
+        } else if !r.is_device() {
+            // カメラ・光源の寸法の行は仕様の写しなので、下の表だけ
+            ui.label(row_detail(r));
+        }
+        if r.assumed(&["diameter", "clear_aperture", "thickness"]) {
+            let t = tr("Estimate, not a vendor value (analyses show a warning)");
+            ui.colored_label(warn, format!("≈ {t}"));
+        }
+        spec_table(ui, r, 230.0);
+    });
+}
+
+/// 品の説明・仕様・出典の表（名前は呼ぶ側が出す）。仕様の値は幅 wrap で折り返す
+pub(super) fn spec_table(ui: &mut Ui, r: &LensRow, wrap: f32) {
     if !r.description.is_empty() {
         ui.label(&r.description);
     }
     egui::Grid::new(("specs", &r.vendor, &r.part))
         .striped(true)
+        .max_col_width(wrap)
         .show(ui, |ui| {
             for (k, v) in r.specs() {
                 ui.label(k);

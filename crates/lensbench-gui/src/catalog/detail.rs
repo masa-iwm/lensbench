@@ -217,20 +217,25 @@ pub(super) fn dim_cell(ui: &mut Ui, x: f64, assumed: bool) {
         return num_cell(ui, x);
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            format!("≈ {}", fmt_num((x * 1e3).round() / 1e3)),
-        )
-        .on_hover_text(tr("Estimate, not a vendor value (analyses show a warning)"));
+        let t = RichText::new(format!("≈ {}", fmt_num((x * 1e3).round() / 1e3)));
+        cell_label(ui, t.color(ui.visuals().warn_fg_color));
     });
 }
 
 pub(super) fn num_cell(ui: &mut Ui, x: f64) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.label(if x.is_finite() {
-            fmt_num((x * 1e3).round() / 1e3)
-        } else {
-            "—".into()
-        });
+        cell_label(
+            ui,
+            if x.is_finite() {
+                fmt_num((x * 1e3).round() / 1e3)
+            } else {
+                "—".into()
+            },
+        );
     });
+}
+
+/// 一覧のマスの文字。切れても、その文字だけのツールチップは出さない（行のツールチップに全部の欄が出る）
+pub(super) fn cell_label(ui: &mut Ui, t: impl Into<egui::WidgetText>) {
+    ui.add(egui::Label::new(t).show_tooltip_when_elided(false));
 }

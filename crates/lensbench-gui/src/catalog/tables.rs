@@ -66,6 +66,7 @@ impl Browser {
         let out = egui::ScrollArea::horizontal()
             .id_salt("lens_table_h")
             .show(ui, |ui| {
+                let list = ui.clip_rect();
                 let mut tb = TableBuilder::new(ui)
                     .edge_margin(false)
                     .striped(true)
@@ -109,6 +110,7 @@ impl Browser {
                         resp.widget_info(|| {
                             egui::WidgetInfo::selected(egui::Role::Row, true, on, &name)
                         });
+                        item_ui::row_tip(&resp, list, r);
                         if resp.clicked() {
                             clicked = Some(i);
                         }

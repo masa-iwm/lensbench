@@ -2847,7 +2847,7 @@ No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, 
 Parts	部品
 Parts shown / in the catalogs	一覧の数 / カタログの全部の数
 Show only the mechanics this item fits (remove the filter with its ✖ above the list)	一覧をこの製品が入る機構部品だけに絞ります（一覧の上の札の ✖ で解除）
-Vendor, sign, lens count, focal length, diameter, specs	メーカー・符号・枚数・焦点距離・径・仕様
+Kind, vendor, sign, lens count, focal length, diameter, specs	種類・メーカー・符号・枚数・焦点距離・径・仕様
 Glasses shown / in the catalogs	表示しているガラスの数 / カタログの全部の数
 The computation stopped (internal error): {}	計算が止まりました（内部エラー）: {}
 Cannot read the catalog: {}	カタログを読めません: {}

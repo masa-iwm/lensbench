@@ -797,7 +797,7 @@ fn kind_chips_scroll_with_the_wheel() {
         l
     });
     b.set_lenses(rows.collect());
-    let mut h = harness_size(b, (1, 1), egui::vec2(260.0, 420.0));
+    let mut h = harness_size(b, (1, 1), egui::vec2(360.0, 420.0));
     let chip = |h: &Harness<'static, St>| {
         let n = h.get_by_role_and_label(egui::accesskit::Role::Button, "All");
         n.accesskit_node().bounding_box().unwrap()
@@ -857,6 +857,72 @@ fn kind_chips_filter_the_list() {
             .click();
         h.run_steps(3);
         h.get_by_label(&format!("{n} / 2"));
+    }
+}
+
+/// パネルが狭く札が並ばないときも、名前のボタンと「絞り込み」の中から種類を選べる（種類が見えず、選べないように見えた）
+#[test]
+fn kinds_can_be_picked_in_a_narrow_panel() {
+    use egui::accesskit::Role::Button;
+    let _g = serial();
+    let mut b = Browser::default();
+    let mut tube = lens("Acme", "T-1", f64::NAN);
+    (tube.kind, tube.category) = (RowKind::Mech, "tube".into());
+    let mut l = lens("Acme", "L-1", 50.0);
+    l.category = "lens".into();
+    b.set_lenses(vec![l, tube]);
+    let mut h = harness_size(b, (1, 1), egui::vec2(190.0, 420.0));
+    let seen = |h: &Harness<'static, St>, s: &str| {
+        let r = h.get_by_role_and_label(Button, s).rect();
+        assert!(r.left() >= 0.0 && r.right() <= 190.0, "{s} {r:?}");
+    };
+    seen(&h, "All ⏷");
+    h.get_by_role_and_label(Button, "All ⏷").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Button, "Tube").click();
+    h.run_steps(3);
+    h.get_by_label("1 / 2");
+    seen(&h, "Tube ⏷");
+    assert!(h
+        .query_by_role_and_label(Button, "Mechanics (all)")
+        .is_none());
+    h.get_by_label("Filters").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Button, "Lenses").click();
+    h.run_steps(3);
+    assert_eq!(h.state().b.parts.filter.category.as_deref(), Some("lens"));
+    h.get_by_label("Clear all").click();
+    h.run_steps(3);
+    h.get_by_label("2 / 2");
+}
+
+/// 標準の幅で隠れている列の中身（仕様）も、行のどこに乗っても 1 つのツールチップで読める
+#[test]
+fn row_tooltip_shows_the_hidden_columns() {
+    let _g = serial();
+    let mut b = Browser::default();
+    let mut l = lens("Acme", "L-1", 50.0);
+    l.category = "lens".into();
+    l.raw = json!({"specs": {"coating": "AR-633", "note": "word ".repeat(60)}});
+    b.set_lenses(vec![lens("Acme", "L-0", 20.0), l]);
+    let mut h = harness_size(b, (1, 1), egui::vec2(190.0, 420.0));
+    let row = h
+        .get_by_role_and_label(egui::accesskit::Role::Row, "Acme L-1")
+        .rect();
+    for x in [10.0, 80.0, 150.0] {
+        h.hover_at(egui::pos2(100.0, 5.0));
+        h.run_steps(5);
+        assert!(h.query_by_label("coating").is_none());
+        h.hover_at(egui::pos2(x, row.center().y));
+        // 動きが止まってから出る
+        for _ in 0..60 {
+            h.step();
+        }
+        // ツールチップの仕様の表の見出し（値は、見えていない列のマスにもある）
+        h.get_by_label("coating");
+        // 長い値は折り返す
+        let mut note = h.query_all_by_label_contains("word word").map(|n| n.rect());
+        assert!(note.any(|r| r.width() < 240.0 && r.height() > 40.0));
     }
 }
 
