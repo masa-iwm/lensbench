@@ -864,7 +864,7 @@ pub(crate) fn expand_body(
         Ok(())
     })?;
     let rets = unplace_returns(&mut s, &map)?;
-    apply_surface_edits(&mut s, &sites, &map)?;
+    apply_surface_edits(&mut s, &sites, &map, &p.blocks)?;
     replace_returns(&mut s, &map, &rets)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
     // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く

@@ -1,5 +1,6 @@
 //! ブロックの面の値の上書き（ブロックの surface_edits。GUI の面の表）
 
+use lensbench_core::System;
 use lensbench_project::{expand, Env, ExpandOpts, Project};
 use std::path::PathBuf;
 
@@ -470,4 +471,230 @@ fn medium_edits_take_an_index() {
         let s = project("", &edits).unwrap_or_else(|e| panic!("{medium}: {e}"));
         assert!(s.surfaces.iter().any(|d| d.mat == want), "{medium}");
     }
+}
+
+/// 往復する群 G の中身 inner を書いた系（前に絞り、後ろに after）。edits は G の `surface_edits`
+fn round_trip_group(inner: &str, edits: &str, after: &str) -> lensbench_core::Result<System> {
+    let txt = format!(
+        r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+        "aperture": {{"type": "epd", "value": 5}},
+        "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}},
+          {{"type": "group", "id": "G", "surface_edits": {edits}, "blocks": [{inner}]}}, {after}] }}"#
+    );
+    expand(
+        &Project::from_json(&txt).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .map_err(lensbench_core::Error::from)
+    .map(|x| x.system)
+}
+
+/// 面の値（形・厚さ・媒質・半直径）と座標ブレークが同じ
+fn same_surfaces(a: &System, b: &System, what: &str) {
+    same_layout(a, b, what);
+    for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+        assert!((x.c - y.c).abs() < 1e-15, "{what}: 面 {j} の曲率");
+        assert_eq!(x.mat, y.mat, "{what}: 面 {j} の媒質");
+        assert_eq!(x.semi, y.semi, "{what}: 面 {j} の半直径");
+    }
+}
+
+/// 3 面の玉。t・radius・medium は面 0・1 の厚さ、面 1 の半径、面 0 の媒質
+fn triplet(place: &str, t: [f64; 2], radius: f64, medium: &str) -> String {
+    format!(
+        r#"{{"type": "lens", {place} "source": {{"surfaces": [
+            {{"radius": 50, "t": {}, "medium": "{medium}", "semi": 10}},
+            {{"radius": {radius}, "t": {}, "medium": "F2", "semi": 9}}, {{"radius": -80, "semi": 8}}]}}}}"#,
+        t[0], t[1]
+    )
+}
+
+/// 最後が往路を戻るミラーの群の上書きは、中身を書き換えた群と同じ（玉・ミラーの偏心や傾き、入れ子の群でも）
+#[test]
+fn group_edits_reach_both_passes_when_the_group_ends_in_a_back_mirror() {
+    let last = r#"{"type": "air", "t": 20}"#;
+    let tilt = r#""decenter": [0.2, 0.1], "tilt": [4, 2, 0],"#;
+    for (lens, mirror, group) in [
+        ("", "", ""),
+        (tilt, "", ""),
+        ("", tilt, ""),
+        ("", "", tilt),
+        (tilt, tilt, tilt),
+    ] {
+        // 群の中の群に玉を入れたものも
+        let inner = |t: [f64; 2], radius: f64, medium: &str, air: f64, semi: f64| {
+            format!(
+                r#"{{"type": "group", {group} "blocks": [{}]}}, {{"type": "air", "t": {air}}},
+                {{"type": "mirror", {mirror} "back": true, "surface": {{"radius": -200, "semi": {semi}}}}}"#,
+                triplet(lens, t, radius, medium)
+            )
+        };
+        let base = inner([4.0, 2.0], -30.0, "N-BK7", 10.0, 12.0);
+        let what = format!("玉 [{lens}] 鏡 [{mirror}] 群 [{group}]");
+        let edited = round_trip_group(
+            &base,
+            r#"[{"surface": 0, "set": {"t": 5, "medium": "F2"}}, {"surface": 1, "set": {"radius": -25, "t": 3}},
+                {"surface": 3, "set": {"semi": 11}}]"#,
+            last,
+        )
+        .unwrap_or_else(|e| panic!("{what}: {e}"));
+        let want = inner([5.0, 3.0], -25.0, "F2", 10.0, 11.0);
+        same_surfaces(
+            &edited,
+            &round_trip_group(&want, "[]", last).unwrap(),
+            &what,
+        );
+        // 玉とミラーの間: 往路は玉の最後の面の後、復路はミラーの後。傾けた置き方の玉では、空気は戻りの座標ブレークに
+        // あるので、面の厚さは空気に足される
+        let moved = !lens.is_empty() || !group.is_empty();
+        let edited = round_trip_group(&base, r#"[{"surface": 2, "set": {"t": 7}}]"#, last).unwrap();
+        let want = inner(
+            [4.0, 2.0],
+            -30.0,
+            "N-BK7",
+            if moved { 17.0 } else { 7.0 },
+            12.0,
+        );
+        same_surfaces(
+            &edited,
+            &round_trip_group(&want, "[]", last).unwrap(),
+            &what,
+        );
+        // 媒質は往路の面だけにあり、ミラーの後もそのまま続く
+        let edited = round_trip_group(&base, r#"[{"surface": 2, "set": {"medium": "F2"}}]"#, last)
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        let want = base.replace(r#""t": 10}"#, r#""t": 10, "medium": "F2"}"#);
+        same_surfaces(
+            &edited,
+            &round_trip_group(&want, "[]", last).unwrap(),
+            &what,
+        );
+    }
+}
+
+/// ミラーの手前の玉だけを戻る群（中の群が往路を戻るミラーで終わる）: 復路の面は往路の番号で、戻らない玉は往路だけ
+#[test]
+fn group_edits_number_a_partial_return_from_the_mirror() {
+    let last = r#"{"type": "air", "t": 20}"#;
+    let inner = |r1: f64, r2: f64, t: f64| {
+        format!(
+            r#"{}, {{"type": "air", "t": 6}}, {{"type": "group", "blocks": [{}, {{"type": "air", "t": 10}},
+                {{"type": "mirror", "back": true, "surface": {{"semi": 12}}}}]}}"#,
+            triplet("", [4.0, 2.0], r1, "N-BK7"),
+            triplet("", [t, 2.0], r2, "N-BK7")
+        )
+    };
+    let base = inner(-30.0, -35.0, 4.0);
+    for (edits, want) in [
+        (
+            r#"[{"surface": 1, "set": {"radius": -20}}]"#,
+            inner(-20.0, -35.0, 4.0),
+        ),
+        (
+            r#"[{"surface": 4, "set": {"radius": -20}}]"#,
+            inner(-30.0, -20.0, 4.0),
+        ),
+        (
+            r#"[{"surface": 3, "set": {"t": 5}}]"#,
+            inner(-30.0, -35.0, 5.0),
+        ),
+    ] {
+        same_surfaces(
+            &round_trip_group(&base, edits, last).unwrap(),
+            &round_trip_group(&want, "[]", last).unwrap(),
+            edits,
+        );
+    }
+    // 復路の面の名前も往路の番号（戻らない玉 0〜2 には無い）
+    let s = round_trip_group(&base, "[]", last).unwrap();
+    let mut back: Vec<(&str, f64)> = (s.surface_names.iter())
+        .filter(|n| n.name.starts_with("G:") && n.name.ends_with(":back"))
+        .map(|n| (n.name.as_str(), s.surfaces[n.surface].c))
+        .collect();
+    back.sort_by_key(|x| x.0);
+    let want = [
+        ("G:3:back", 1.0 / 50.0),
+        ("G:4:back", -1.0 / 35.0),
+        ("G:5:back", -1.0 / 80.0),
+    ];
+    assert_eq!(back, want);
+}
+
+/// 往復する群の途中の間隔の上書き: 復路の間隔は、隣の玉を傾けても往路と同じだけ変わる
+#[test]
+fn gap_edits_next_to_a_tilted_lens_change_both_passes_alike() {
+    let tilt = r#""decenter": [0.2, 0.1], "tilt": [4, 2, 0],"#;
+    let last = r#"{"type": "air", "t": 10}, {"type": "mirror", "back": true, "surface": {"semi": 12}}, {"type": "air", "t": 20}"#;
+    for place in ["", tilt] {
+        let inner = |air: f64| {
+            format!(
+                r#"{}, {{"type": "air", "t": {air}}}, {}"#,
+                triplet("", [4.0, 2.0], -30.0, "N-BK7"),
+                triplet(place, [4.0, 2.0], -35.0, "N-BK7")
+            )
+        };
+        same_surfaces(
+            &round_trip_group(&inner(6.0), r#"[{"surface": 2, "set": {"t": 9}}]"#, last).unwrap(),
+            &round_trip_group(&inner(9.0), "[]", last).unwrap(),
+            &format!("後ろの玉 [{place}]"),
+        );
+    }
+}
+
+/// 傾けた群の最後の空気（群の中の玉の最後の面の厚さ）の上書きも、往路と復路で同じだけ変わる
+#[test]
+fn trailing_air_edits_of_a_tilted_group_change_both_passes_alike() {
+    let last = r#"{"type": "air", "t": 20}"#;
+    let inner = |air: f64| {
+        format!(
+            r#"{{"type": "group", "decenter": [0.2, 0.1], "tilt": [4, 2, 0], "blocks": [{}, {{"type": "air", "t": {air}}}]}},
+            {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "surface": {{"semi": 12}}}}"#,
+            triplet("", [4.0, 2.0], -30.0, "N-BK7")
+        )
+    };
+    same_surfaces(
+        &round_trip_group(&inner(3.0), r#"[{"surface": 2, "set": {"t": 8}}]"#, last).unwrap(),
+        &round_trip_group(&inner(8.0), "[]", last).unwrap(),
+        "群の最後の空気",
+    );
+}
+
+/// 往路を戻るミラーの後ろの厚さは手前の間隔と同じ物なので、ミラーの面では変えられない（ミラーのブロックでも群でも）
+#[test]
+fn gap_edits_on_a_back_mirror_are_errors() {
+    let last = r#"{"type": "air", "t": 20}"#;
+    let inner = |own: &str| {
+        format!(
+            r#"{}, {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "surface_edits": {own}, "surface": {{"semi": 12}}}}"#,
+            triplet("", [4.0, 2.0], -30.0, "N-BK7")
+        )
+    };
+    let t = |i: usize| format!(r#"[{{"surface": {i}, "set": {{"t": 7}}}}]"#);
+    for (own, edits) in [("[]".to_string(), t(3)), (t(0), "[]".to_string())] {
+        let e = round_trip_group(&inner(&own), &edits, last).unwrap_err();
+        assert!(
+            e.message()
+                .unwrap_or_default()
+                .contains("in front of the mirror"),
+            "{e}"
+        );
+    }
+}
+
+/// 往路を戻るミラーの後に続く玉のある群は、番号の付かない面があるので断る（違う玉の面に当てない）
+#[test]
+fn group_edits_past_a_back_mirror_are_errors() {
+    let inner = format!(
+        r#"{}, {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "surface": {{"semi": 12}}}},
+        {{"type": "surfaces", "surfaces": [{{"radius": 60, "t": 1}}, {{"radius": 61, "t": 1}}, {{"radius": 62, "t": 1}}, {{"radius": 63}}]}}"#,
+        triplet("", [4.0, 2.0], -30.0, "N-BK7")
+    );
+    let last = r#"{"type": "air", "t": 20}"#;
+    round_trip_group(&inner, "[]", last).unwrap();
+    let e = round_trip_group(&inner, r#"[{"surface": 1, "set": {"semi": 5}}]"#, last).unwrap_err();
+    assert!(
+        e.message().unwrap_or_default().contains("same direction"),
+        "{e}"
+    );
 }

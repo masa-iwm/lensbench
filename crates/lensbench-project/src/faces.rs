@@ -170,7 +170,7 @@ struct Pass {
 }
 
 /// here の面を足したブロック・群を通る回を、光の進む順に。面の番号は、往路なら通った順、復路なら逆の順（往路の最後の
-/// 面が鏡なら、復路はその前の面から始まる）。中の玉を光束の `turn` で折り返したとき（[`SurfOrigin::part`]）は、回が
+/// 面が鏡なら、復路はその前の面から始まり、戻らずに残った面は None）。中の玉を光束の `turn` で折り返したとき（[`SurfOrigin::part`]）は、回が
 /// ブロックの途中で始まる・終わるので、折り返した面から順に数える
 fn passes(s: &System, map: &[SurfOrigin], here: impl Fn(&SurfOrigin) -> bool) -> Vec<Pass> {
     let turned = map.iter().any(|o| here(o) && o.part.is_some());
@@ -201,8 +201,17 @@ fn passes(s: &System, map: &[SurfOrigin], here: impl Fn(&SurfOrigin) -> bool) ->
                 next = if back { i.checked_sub(1) } else { Some(i + 1) };
             }
         } else {
+            // ブロックの中の鏡で戻る（往路の範囲に続く）なら、鏡の前の面から番号を下げる
+            let skip = match (out.last(), prev) {
+                (Some(p), Some((end, m))) if back && !p.back && end + 1 == r[0] => {
+                    m.saturating_sub(own.len())
+                }
+                _ => 0,
+            };
+            prev = own.len().checked_sub(1).map(|i| (r[1], i));
             faces.extend(own.into_iter().map(Some));
             if back {
+                faces.extend(std::iter::repeat_n(None, skip));
                 faces.reverse();
             }
         }
@@ -486,6 +495,7 @@ pub(crate) fn apply_surface_edits(
     s: &mut System,
     sites: &[Site],
     map: &[SurfOrigin],
+    blocks: &[Block],
 ) -> lensbench_core::Result<()> {
     for (site, (label, f, kind)) in sites.iter().enumerate() {
         if f.surface_edits.is_empty() {
@@ -527,7 +537,7 @@ pub(crate) fn apply_surface_edits(
                 // 折り返した先の、この光束が届かない面
                 continue;
             } else if n > 0 {
-                apply_surface_edit(s, label, e, n, &fwd, &back, turned)?;
+                apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned)?;
             }
         }
     }
@@ -658,9 +668,49 @@ fn edit_fields(
     Ok((named, data))
 }
 
+/// 系の面 a（往路）・b がブロックの木の同じ面か
+fn same_face(map: &[SurfOrigin], a: usize, b: usize) -> bool {
+    let (x, y) = match (&map[a].face, &map[b].face) {
+        (Some(x), Some(y)) => (x, y),
+        (x, y) => return x.is_none() && y.is_none(),
+    };
+    if x.node != y.node || x.cb || y.cb {
+        return false;
+    }
+    if !y.back {
+        return x.index == y.index;
+    }
+    // 復路は逆の順にたどる（往路の面の数から引く）
+    let n = (map.iter().filter_map(|o| o.face.as_ref()))
+        .filter(|f| f.node == x.node && !f.cb && !f.back && f.pass == 0)
+        .count();
+    x.index + y.index + 1 == n
+}
+
+/// 系の面 j（往路）が、そこから来た道を戻る鏡か（置き方の戻りの座標ブレークの次から復路）
+fn turns_back(s: &System, map: &[SurfOrigin], j: usize) -> bool {
+    s.surfaces[j].is_mirror()
+        && (j + 1..map.len())
+            .find(|&k| map[k].back || !s.surfaces[k].is_coord_break())
+            .is_some_and(|k| map[k].back)
+}
+
+/// 復路で系の面 j（ブロックの面 i）へ入る前の間隔、つまり往路の面 i の後の間隔の厚さを持つ系の面。面 j のブロックの
+/// 置き方の入口の座標ブレークの手前（置き方の外）
+fn back_gap(s: &System, map: &[SurfOrigin], j: usize) -> Option<usize> {
+    let mut k = j.checked_sub(1)?;
+    while s.surfaces[k].is_coord_break() && map[k].back && map[k].placed && map[k].ret.is_none() {
+        k = k.checked_sub(1)?;
+    }
+    Some(k)
+}
+
 /// 面の値の上書き 1 つ（n はブロックの面の数）
+#[allow(clippy::too_many_arguments)]
 fn apply_surface_edit(
     s: &mut System,
+    map: &[SurfOrigin],
+    blocks: &[Block],
     label: &str,
     e: &SurfaceEdit,
     n: usize,
@@ -693,6 +743,42 @@ fn apply_surface_edit(
                 "the thickness and material of a lens turned in by a beam turn can't be changed (change the lens itself)".into(),
             ));
         }
+        // 往路の最初に通る系の面と、その上書きの前の厚さ
+        let Some(j0) = fwd.iter().find_map(|v| v.get(i).copied().flatten()) else {
+            return Ok(());
+        };
+        let t0 = s.surfaces[j0].t;
+        if !turned
+            && turns_back(s, map, j0)
+            && (e.set.keys().any(|k| gap_keys.contains(&k.as_str())))
+        {
+            return Err(err(
+                "change the thickness and material next to a mirror that goes back in the block in front of the mirror"
+                    .into(),
+            ));
+        }
+        // 復路の範囲ごとの同じ面。範囲の面の数が往路と同じなら番号で引き、違えば（群の中の鏡で戻るなど）木の同じ面を探す。
+        // 分岐のある BS は復路で出る口が違うことがあるので、番号が合わなければ決められない
+        let bs = |j: usize| {
+            (map[j].face.as_ref())
+                .and_then(|f| crate::writeback::node(blocks, &f.node))
+                .is_some_and(|b| matches!(b, Block::Splitter { .. }))
+        };
+        let mut ret: Vec<Option<usize>> = Vec::new();
+        for v in back {
+            if turned || v.len() == n {
+                ret.push(v.get(i).copied().flatten());
+                continue;
+            }
+            if bs(j0) && v.iter().flatten().any(|&j| bs(j)) {
+                return Err(err(format!(
+                    "{} surfaces on the return path ({n} on the way out)",
+                    v.iter().flatten().count()
+                )
+                .into()));
+            }
+            ret.push(v.iter().flatten().copied().find(|&j| same_face(map, j0, j)));
+        }
         // 復路に当てる値（往路の最初の面の符号）
         let mut first: Option<EditValues> = None;
         for v in fwd {
@@ -707,6 +793,12 @@ fn apply_surface_edit(
                     ))
                 }
             };
+            // 往路を戻る鏡の後に続く玉など、同じ番号でも違う面
+            if !turned && !same_face(map, j0, j) {
+                return Err(err(
+                    "the ranges in the same direction pass different surfaces".into(),
+                ));
+            }
             let (named, data) = edit_fields(s, e, j).map_err(err)?;
             let f = edit_ops::surf_fields(&Value::Object(named))
                 .map_err(|x| format!("surface_edits: {x}"))?;
@@ -738,50 +830,44 @@ fn apply_surface_edit(
                         .into(),
                 ));
             }
-            for v in back {
-                if let (true, Some(Some(j))) = (v.len() == n || turned, v.get(i)) {
-                    edit_ops::set_surface_data(s, *j, &data).map_err(err)?;
-                }
+            for &j in ret.iter().flatten() {
+                edit_ops::set_surface_data(s, j, &data).map_err(err)?;
             }
         }
-        // 復路は逆の順にたどる: 面の値（曲率・コーニック・半径など）は同じ面 n−1−i に同じ値、面の後の媒質の値
-        // （厚さ・材料）は n−2−i に（厚さは符号が逆）。往路の最後の面の後はブロックの外（後の空気）なので、往復する
+        // 復路は逆の順にたどる: 面の値（曲率・コーニック・半径など）は同じ面に同じ値、面の後の媒質の値（材料）は 1 つ前に
+        // 通る面に、厚さは同じ間隔の面に（符号が逆）。往路の最後の面の後はブロックの外（後の空気）なので、往復する
         // ブロックでは変えない
-        for v in back {
-            // 光束の turn で折り返した範囲は、玉の面の番号で並び、通らない面が無い
-            if v.len() != n && !turned {
-                return Err(err(format!(
-                    "{} surfaces on the return path ({n} on the way out)",
-                    v.len()
-                )
-                .into()));
-            }
-            let (face, gap): (Vec<_>, Vec<_>) = f
-                .iter()
-                .cloned()
-                .partition(|(k, _)| !matches!(k.as_str(), "t" | "material" | "dn" | "disp"));
-            if let (false, Some(Some(j))) = (face.is_empty(), v.get(i).copied()) {
+        let (face, gap): (Vec<_>, Vec<_>) = f
+            .into_iter()
+            .partition(|(k, _)| !matches!(k.as_str(), "t" | "material" | "dn" | "disp"));
+        if !gap.is_empty() && !back.is_empty() && i + 1 == n {
+            return Err(err(
+                "change the thickness and material of the last surface of a round-trip block in the air block after it"
+                    .into(),
+            ));
+        }
+        let (thick, medium): (Vec<_>, Vec<_>) = gap.into_iter().partition(|(k, _)| k == "t");
+        for &j in ret.iter().flatten() {
+            if !face.is_empty() {
                 s.set_surface_fields(j, &face).map_err(err)?;
             }
-            if !gap.is_empty() {
-                if i + 1 == n {
-                    return Err(err(
-                        "change the thickness and material of the last surface of a round-trip block in the air block after it"
-                            .into(),
-                    ));
-                }
-                let gap: Vec<_> = gap
-                    .into_iter()
-                    .map(|(k, x)| match (k.as_str(), x) {
-                        ("t", lensbench_core::edit::SurfValue::Num(t)) => {
-                            (k, lensbench_core::edit::SurfValue::Num(-t))
-                        }
-                        (_, x) => (k, x),
-                    })
-                    .collect();
-                if let Some(Some(j)) = v.get(i + 1).copied() {
-                    s.set_surface_fields(j, &gap).map_err(err)?;
-                }
+            // 面の間の座標ブレークは媒質を持たない。鏡で戻るなら、往路の媒質が鏡の後もそのまま続く
+            let prev = (0..j)
+                .rev()
+                .find(|&k| !s.surfaces[k].is_coord_break())
+                .filter(|&k| !s.surfaces[k].is_mirror());
+            if let (false, Some(k)) = (medium.is_empty(), prev) {
+                s.set_surface_fields(k, &medium).map_err(err)?;
+            }
+            if let (Some((key, lensbench_core::edit::SurfValue::Num(t))), Some(k)) =
+                (thick.first(), back_gap(s, map, j))
+            {
+                // 傾けた置き方の戻りの分が入った厚さは、往路と同じだけ変える
+                let was = s.surfaces[k].t;
+                let same = !t0.is_finite() || (was + t0).abs() <= 1e-12 * (1.0 + t0.abs());
+                let t = if same { -t } else { was - (t - t0) };
+                let v = lensbench_core::edit::SurfValue::Num(t);
+                s.set_surface_fields(k, &[(key.clone(), v)]).map_err(err)?;
             }
         }
     }

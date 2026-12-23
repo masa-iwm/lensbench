@@ -1217,10 +1217,12 @@ block {block} surface {i} ({} surfaces)	ブロック {block} の面 {i}（面は
 surface_edits: block {} surface {} ({n} surfaces)	surface_edits: ブロック {} の面 {}（面は {n} 枚）
 surface_edits: block {} surface {}: {why}	surface_edits: ブロック {} の面 {}: {why}
 the ranges in the same direction have different numbers of surfaces	同じ向きの範囲の面の数が違います
+the ranges in the same direction pass different surfaces	同じ向きの範囲で通る面が違います
 change the thickness and material of a round-trip block with the names t and material	往復するブロックの厚み・材料は t・material の名前で変えてください
 tilts and decenters before or after surfaces of a round-trip block can't be changed (use the block decenter and tilt)	往復するブロックの面の前後のチルト・偏心は変えられません（ブロックの偏心・チルトで）
 {} surfaces on the return path ({n} on the way out)	復路の面の数 {}（往路は {n}）
 change the thickness and material of the last surface of a round-trip block in the air block after it	往復するブロックの最後の面の厚み・材料は、後ろの間隔のブロックで変えてください
+change the thickness and material next to a mirror that goes back in the block in front of the mirror	往路を戻るミラーの前後の厚み・材料は、ミラーの手前のブロックで変えてください
 filter OD {}	フィルタの OD {}
 filter neff {} (1 or more)	フィルタの neff {}（1 以上）
 filter edge width {w} nm	フィルタのエッジの幅 {w} nm
