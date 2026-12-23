@@ -490,6 +490,8 @@ pub(crate) struct Browser {
     pub loaded: bool,
     /// 読み込み中の一覧（頼んで返事を待っている。0 件と見分ける）
     pub lenses_pending: bool,
+    /// 最後に頼んだ品の一覧（一覧はアプリに 1 つで、どの文書の下書きの Worker にも頼む）
+    pub lenses_asked: Option<crate::worker::Call>,
     pub glasses_pending: bool,
     /// 最後に頼んだ一覧が読めなかった理由（読めたら消える）
     pub lenses_error: Option<String>,

@@ -45,10 +45,12 @@ impl App {
             "copy_ready": c.d.popup_doc.copies.recv.ready(),
             "sel": c.d.p.combo_view.sel(),
             "lenses": c.browser.lenses.len(),
+            "glasses": c.browser.glasses.len(),
             // 一覧を出すまでの段ごとの時間 [ms]。fetch・unpack: 計算の側が同梱の束を取る・展開する（始まったとき）、
             // worker: 計算の側で一覧を作る、trip: 頼んでから届くまで（worker と、計算の側の起動の待ち・JSON にする分を含む）、
             // decode: 画面で返事を読む（bytes はその大きさ。trip に入る）、rows: 行にする。arrived: ページを開いてから返事を
-            // 読み終えるまで（arrived − trip が一覧を頼んだ時刻）
+            // 読み終えるまで（arrived − trip が一覧を頼んだ時刻）。画面が自分で一覧を取ったときは worker が 0 で、fetch・unpack は
+            // その一覧だけの分
             "lenses_ms": { "load": crate::worker::list_ms(), "rows": c.browser.rows_ms },
             "hist": c.undo_list(true).len(),
             // 長い計算のパネル（別の窓は元のタブの写し）: 設定の 1 つと走り

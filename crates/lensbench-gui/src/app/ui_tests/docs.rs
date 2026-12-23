@@ -134,6 +134,49 @@ fn background_tab_receives_its_replies() {
     assert_eq!(h.state().c.d.id, first);
 }
 
+/// 品の一覧はアプリに 1 つ: 別の文書が後から別の並びで頼んだ一覧を、先に頼んだ文書に遅れて届いた一覧が上書きしない。
+/// 先に頼んだ方が先に届いても、後の方が届くまで読み込み中のまま
+#[test]
+fn a_late_lens_list_of_another_tab_is_dropped() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let first = h.state().c.d.id;
+    h.state_mut().c.msgs.push(Msg::OpenFile(c0()));
+    settle(&mut h);
+    let second = h.state().c.d.id;
+    settle_doc(&mut h, second);
+    let ctx = h.ctx.clone();
+    let app = h.state_mut();
+    let lb = root().join("examples/lenses/LB").display().to_string();
+    // 文書 id に届く返事を全部受け取る（ほかの文書の分は残す）
+    let receive = |app: &mut App, id: u64| {
+        app.c.switch_doc(id);
+        let t0 = Instant::now();
+        while app.c.d.preview.busy() {
+            app.take_replies(&ctx);
+            assert!(t0.elapsed() < Duration::from_secs(30));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    for order in [[second, first], [first, second]] {
+        for (id, dirs) in [(first, vec![]), (second, vec![lb.clone()])] {
+            app.c.switch_doc(id);
+            app.c.s.lens_dirs = dirs;
+            app.c.refresh_catalog();
+            app.flush_fx(&ctx);
+        }
+        assert!(app.c.browser.lenses_pending);
+        for id in order {
+            receive(app, id);
+            assert_eq!(
+                app.c.browser.lenses_pending,
+                order == [first, second] && id == first
+            );
+        }
+        assert!(!app.c.browser.lenses.is_empty(), "{order:?}");
+    }
+}
+
 /// タブを閉じると場が消え、隣のタブに切り替わる。最後のタブを閉じると空の文書が 1 つ残る
 #[test]
 fn closing_a_tab_drops_its_session() {

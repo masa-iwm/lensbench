@@ -36,6 +36,8 @@
   「設定をファイルから読む…」で読んでから組に保存する
 
 ### Rust の API
+- Web 版の入口の `Extra::lens_index`（前もって作ったカタログの一覧）は、置き場のパスでなく、ページからの相対の URL になった
+  （例 `vendor/lenses.json.gz`）。一覧はファイルの束（`packs`）に入れず、そのまま置く
 - システムのまとめの並び: `lensbench_engine::report::Options` に欄 `layout`（`Option<ReportLayout>`）を足し、`Options::analysis_names()` を
   消した（使う並びは `Options::layout()`、解析は並びの `ReportItem::Analysis`）。`ReportReq` に欄 `layout`、`lensbench_project::Design` に
   欄 `report` が増えた。構造体の式で作っているコードは `..Default::default()` を足す

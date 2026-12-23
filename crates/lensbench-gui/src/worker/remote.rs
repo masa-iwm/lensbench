@@ -40,7 +40,7 @@ pub(super) struct Monitor {
 }
 
 /// ページを開いてからの時間 [ms]
-fn since_open() -> f64 {
+pub(super) fn since_open() -> f64 {
     web_sys::window()
         .and_then(|w| w.performance())
         .map_or(0.0, |p| p.now())
@@ -227,8 +227,12 @@ impl Remote {
 
     /// 次のフレームを描かせる（そこで pump が待っている要求を Web Worker に渡す）
     pub(super) fn wake(&self) {
-        let r = self.s.borrow().repaint.clone();
-        r();
+        self.repaint()();
+    }
+
+    /// 描き直す口
+    pub(super) fn repaint(&self) -> Rc<dyn Fn()> {
+        self.s.borrow().repaint.clone()
     }
 
     /// 結果を受け取り、空いていれば次の要求を渡す（どの文書の Worker から呼んでも、全部の文書の分）

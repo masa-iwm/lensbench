@@ -38,10 +38,11 @@ pub struct Extra {
     pub glass_dirs: Vec<String>,
     /// レンズカタログのフォルダ（置き場のパス）
     pub lens_dirs: Vec<String>,
-    /// 前もって作ったカタログの一覧（置き場のパス、`.json` か `.json.gz`。束に入れておく）。既定のフォルダの並び
-    /// （見本の LB・LBP と lens_dirs、ガラスは見本と glass_dirs）で一覧を頼まれたら、読む代わりにこれを返す
-    /// （`lensbench_engine::set_prepared_lens_list`。後ろにフォルダを足した並びなら、その分だけを読む）。ビルドのときに
-    /// `lensbench catalog-search --json` で作る（`lensbench_engine::split_rows` で分けておくと、さらに速い）
+    /// 前もって作ったカタログの一覧（ページからの相対の URL、`.json` か `.json.gz`）。既定のフォルダの並び（見本の
+    /// LB・LBP と lens_dirs、ガラスは見本と glass_dirs）の一覧は、画面が Web Worker の起動を待たずにこれを取って出す。
+    /// 計算の Web Worker も起動のときに読み、後ろにフォルダを足した並びなら、その分だけを読んで足す
+    /// （`lensbench_engine::set_prepared_lens_list`）。ビルドのときに `lensbench catalog-search --json` で作り、
+    /// `lensbench_engine::split_rows` で行を分けておく（分けていないと画面は使わず、Web Worker が答える）
     pub lens_index: Option<&'static str>,
     /// 品の STEP の共有の置き場の URL（例 `/cad`。同じサイトの口なら Access のログインがそのまま効く）。
     /// あれば、カタログの詳細から品の STEP を取り、3D・書き出しで機構部品を詳しい形で描ける
@@ -209,7 +210,17 @@ mod web {
             ms[0] += t1 - t0;
             ms[1] += js_sys::Date::now() - t1;
         }
+        if let Some(url) = extra.lens_index {
+            let t0 = js_sys::Date::now();
+            lensbench_core::vfs::insert(index_path(url), fetch_bytes(url).await?).map_err(err)?;
+            ms[0] += js_sys::Date::now() - t0;
+        }
         Ok(ms)
+    }
+
+    /// 計算の Web Worker の置き場での、前もって作った一覧のパス
+    fn index_path(url: &str) -> String {
+        format!("/index/{url}")
     }
 
     /// 起動時に開く見本
@@ -228,7 +239,11 @@ mod web {
         lens_dirs.extend(extra.lens_dirs.iter().cloned());
         if let Some(f) = extra.lens_index.filter(|_| prepare) {
             let pb = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect();
-            lensbench_engine::set_prepared_lens_list(pb(&lens_dirs), pb(&glass_dirs), f.into());
+            lensbench_engine::set_prepared_lens_list(
+                pb(&lens_dirs),
+                pb(&glass_dirs),
+                index_path(f).into(),
+            );
         }
         (glass_dirs, lens_dirs)
     }
@@ -416,6 +431,9 @@ mod web {
                 .cloned()
                 .collect(),
         );
+        if let Some(url) = extra.lens_index {
+            lensbench_gui::set_web_lens_list(url, &lens_dirs, &glass_dirs);
+        }
         lensbench_gui::set_web_cad_store(extra.cad_store.map(String::from));
         lensbench_gui::set_web_file_store(extra.file_store.map(String::from));
         let ids = extra

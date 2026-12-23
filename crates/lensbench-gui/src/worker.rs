@@ -740,6 +740,9 @@ pub(crate) struct Worker {
     cancels: bool,
     #[cfg(target_arch = "wasm32")]
     remote: remote::Remote,
+    /// Web 版: 結果の口（画面が自分で取る一覧 [`page_list`]）
+    #[cfg(target_arch = "wasm32")]
+    done: Sender<Done>,
     /// 計算の場（ネイティブ。Web 版は計算の Web Worker の中の場）
     #[cfg(not(target_arch = "wasm32"))]
     engine: Engine,
@@ -931,7 +934,7 @@ impl Worker {
             kind,
             doc,
             threads,
-            (jobs, done, gen.clone(), runs.clone()),
+            (jobs, done.clone(), gen.clone(), runs.clone()),
             Box::new(repaint),
         );
         Worker {
@@ -952,6 +955,8 @@ impl Worker {
             cancels,
             #[cfg(target_arch = "wasm32")]
             remote,
+            #[cfg(target_arch = "wasm32")]
+            done,
             #[cfg(not(target_arch = "wasm32"))]
             engine,
         }
@@ -995,6 +1000,17 @@ impl Worker {
             self.pending_long += 1;
             return;
         }
+        // ブラウザ: 前もって作った一覧のままで足りる要求は、画面が自分で取る
+        #[cfg(target_arch = "wasm32")]
+        let job = match page_list::ask(job, &self.done, &self.tx, self.remote.repaint()) {
+            Ok(()) => {
+                self.pending += 1;
+                self.pending_core += core as usize;
+                self.pending_long += long as usize;
+                return;
+            }
+            Err(j) => j,
+        };
         if self.lane(&job.tag).send(job).is_ok() {
             self.pending += 1;
             self.pending_core += core as usize;
@@ -1356,6 +1372,8 @@ pub(crate) fn set_sync_base(seq: u64) {
     remote::BASE.with(|b| b.set(Some(seq)));
 }
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod page_list;
 /// 画面の側: Web Worker（`worker.js`、中は同じ wasm）に要求を 1 つずつ渡す。同じ種類（[`Kind`]）の Worker は
 /// GUI の文書で 1 つの Web Worker を分け合い、文書ごとの要求の列から順番に渡す（中は文書ごとに場を持つ、
 /// [`super::entry`]。Web Worker を文書ごとに増やすと wasm のメモリが文書の数だけ要る）

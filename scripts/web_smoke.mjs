@@ -263,6 +263,8 @@ if (!process.env.NO_POPUP) {
       const want = process.env.LENSES;
       if (want && c.lenses !== Number(want)) errors.push(`カタログの一覧の品が ${c.lenses}（${want} のはず）`);
       else console.log(`カタログの一覧の品: ${c.lenses}`);
+      // 前もって作った一覧のある版は、計算の Worker を待たずに画面が一覧を取る（worker は Worker が一覧を作る時間）
+      if (want && c.lenses_ms.load?.worker !== 0) errors.push(`一覧を画面が取っていない（${JSON.stringify(c.lenses_ms)}）`);
     }
   }
 }
@@ -386,13 +388,16 @@ if (iso[1] === "worker.js?mt") {
   const c = await browser.newContext({ viewport: { width: 1400, height: 860 }, locale: "ja-JP" });
   // Chromium は同じ URL の取得を、先の 1 つの返事が来るまで（最長 20 秒）キャッシュの順番待ちで止める。route を置くと
   // キャッシュを使わなくなり、2 つの取得が並んで来る
-  await c.route("**/*", r => r.continue());
+  // 前もって作った一覧のある版は、画面の取得も 1 回目を切る（Worker が代わりに答える）
+  let list = 0;
+  await c.route("**/*", r => /\/lenses\.json\.gz$/.test(r.request().url()) && r.request().frame() && !list++ ? r.abort() : r.continue());
   const p = await c.newPage();
   await p.goto(url);
   await p.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 }).catch(() => {});
   const jog = setInterval(() => p.mouse.move(300 + Date.now() % 50, 300).catch(() => {}), 200);
-  await settle("計算の wasm の取得が切れた後の一覧", s => s.lenses > 0 && s.system, 60000, p);
+  const cut = await settle("計算の wasm の取得が切れた後の一覧", s => s.lenses > 0 && s.glasses > 0 && s.system, 60000, p);
   clearInterval(jog);
+  if (list && !(cut.lenses_ms.load?.worker > 0)) errors.push(`画面の一覧の取得を切った後に Worker が答えていない（${JSON.stringify(cut.lenses_ms)}）`);
   if (held) errors.push(`計算の wasm の取得を切れていない（来たのは ${held.length} 回）`);
   await c.close();
 }

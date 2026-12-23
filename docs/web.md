@@ -255,7 +255,7 @@ index.html と worker.js が決める。
   `navigator.hardwareConcurrency`（16 まで）本作る。下書きの Worker は `worker/` のまま逐次。
   `mt/` を読めないか、スレッドを作れない（`initThreadPool` が失敗する）ときは、Worker が `worker/` に戻して 1 スレッドで回す
 
-画面はカタログのファイルを読まない。カタログの一覧（`glasses`・`lenses`）・フォルダの様子（`folders`、ガラスのフォルダの
+画面はカタログのファイルを読まない（前もって作った一覧だけは別。下の段落）。カタログの一覧（`glasses`・`lenses`）・フォルダの様子（`folders`、ガラスのフォルダの
 AGF の名前と見つからないフォルダ）・品の STEP と簡易外形の照合（serve の `cad_step`。画面が共有の保管場所から取ってキャッシュの `/cad` に入れた後）は下書きの Worker に頼む。別の入口が
 足すファイルの束（`Extra::packs`、非公開版のメーカーのデータ）は 2 つの計算の Worker だけが読み、画面は読まない。
 画面と Worker の保管場所は、変わったファイルだけを要求・返事と一緒に渡し合う。
@@ -264,7 +264,11 @@ AGF の名前と見つからないフォルダ）・品の STEP と簡易外形�
 `JSON.parse((await import("./lensbench_web.js")).test_state()).lenses_ms`）。単位は ms で、`load` の `fetch`・`unpack` が Worker の
 起動のときに束を取る・展開する時間、`worker` が一覧を作る時間、`trip` が頼んでから届くまで、`decode` が画面で返事を読む時間（`bytes` は
 その大きさ。`trip` に入る）、`rows` が画面の行にする時間。`arrived` はページを開いてから返事を読み終えるまでで、`arrived − trip` が
-一覧を頼んだ時刻。並びが前もって作った一覧と同じなら、Worker は一覧の JSON を読まずに文のまま渡す。
+一覧を頼んだ時刻。
+
+前もって作った一覧（`Extra::lens_index`）があり、フォルダの並びがそれと同じなら、一覧は Worker の起動を待たずに画面が直接取る
+（`worker` は 0、`fetch`・`unpack` はその一覧だけの分）。取れなければ下書きの Worker が、一覧の JSON を読まずに文のまま渡す。
+フォルダを足している（ユーザーカタログなど）ときも Worker が答え、足した分だけを読む。
 
 URL に `?st` を付けると 1 スレッドの版になる（比べるとき）。4 コアで P9 の MTF が 104 秒 → 31 秒（2026-11-09 の main、0.5.0 より前の測定）。
 Web では `with_threads(Some(n))` も大域のプールを使う（スレッドを足せない）。

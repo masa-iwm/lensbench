@@ -312,6 +312,14 @@ pub fn set_web_worker_dirs(dirs: Vec<String>) {
     web_store::set_worker_dirs(dirs);
 }
 
+/// Web 版: 前もって作ったカタログの一覧（行を分けた形の JSON、`.gz` も）の URL と、そのフォルダの並び。別の入口
+/// （`lensbench-web` の `Extra::lens_index`）が起動の前に決める。同じ並びの一覧は、計算の Web Worker の起動を待たずに
+/// 画面が取る
+#[cfg(target_arch = "wasm32")]
+pub fn set_web_lens_list(url: &str, lens_dirs: &[String], glass_dirs: &[String]) {
+    worker::page_list::set(url.into(), lens_dirs, glass_dirs);
+}
+
 /// Web 版: 品の STEP の共有の置き場の URL（例 `/cad`）。別の入口（`lensbench-web` の `Extra::cad_store`）が起動の前に決める。
 /// 決めてあれば、カタログの詳細の「詳しい形（STEP）を取る」で置き場から取る
 #[cfg(target_arch = "wasm32")]

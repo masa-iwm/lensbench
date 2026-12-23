@@ -618,14 +618,13 @@ impl Core {
                 ..Default::default()
             }),
         );
-        self.draft_call(
-            Tag::Lenses,
-            Call::Lenses(lensbench_engine::BrowseReq {
-                glass_dirs,
-                lens_catalogs: paths(&self.s.lens_catalogs()),
-                split: true,
-            }),
-        );
+        let lenses = Call::Lenses(lensbench_engine::BrowseReq {
+            glass_dirs,
+            lens_catalogs: paths(&self.s.lens_catalogs()),
+            split: true,
+        });
+        self.browser.lenses_asked = Some(lenses.clone());
+        self.draft_call(Tag::Lenses, lenses);
         self.browser.loaded = true;
         self.browser.glasses_pending = true;
         self.browser.lenses_pending = true;

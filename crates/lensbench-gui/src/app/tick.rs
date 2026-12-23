@@ -187,8 +187,15 @@ impl App {
                 d.tag,
                 Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill
             ) {
-                // 失敗しても読み込み中は終わる
                 let b = &mut self.c.browser;
+                // 後から別の並びで頼み直した一覧は、届いた順によらず最後に頼んだものだけを使う（届くまで読み込み中のまま）。
+                // 順は、文書ごとの下書きの Worker の間や、Web 版の画面が自分で取る一覧と Web Worker の間で入れ替わる
+                if d.tag == Tag::Lenses
+                    && d.replies.first().map(|r| &r.call) != b.lenses_asked.as_ref()
+                {
+                    continue;
+                }
+                // 失敗しても読み込み中は終わる
                 let error = d.error().map(|(_, e)| e.message.clone());
                 match d.tag {
                     Tag::Glasses => (b.glasses_pending, b.glasses_error) = (false, error),
