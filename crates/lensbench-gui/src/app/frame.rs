@@ -3,15 +3,35 @@
 use super::*;
 
 impl App {
-    /// 窓に落としたファイルとキーを操作にして当てる
-    pub(super) fn handle_input(&mut self, ctx: &egui::Context) {
-        for m in input_msgs(ctx) {
-            self.dispatch(ctx, m);
-        }
+    /// 窓に落としたファイルとキーを操作にして当てる。欄に書いている途中の操作は、欄が値を決めてから当てる
+    /// （返した操作を、パネルを描いた後に [`App::handle_held_input`] へ）
+    pub(super) fn handle_input(&mut self, ctx: &egui::Context) -> Vec<Msg> {
+        let mut new = input_msgs(ctx);
         // Ctrl+W: 今の文書を閉じる（Ctrl+Shift+W は上の input_msgs が先に取る）
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
-            self.c.doc_req = Some(super::doc::DocAct::Close(self.c.d.id));
+            new.push(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
         }
+        // パレットの欄は値を決める欄でない
+        let typing = typing(ctx) && !self.palette.open;
+        // 閉じ直したときは待たせない（決められない字が残る欄はフォーカスを持ったままで、止めるのを繰り返してしまう）
+        #[cfg(not(target_arch = "wasm32"))]
+        if ctx.input(|i| i.viewport().close_requested()) {
+            let again = std::mem::take(&mut self.quit_again);
+            if typing && !again && !self.unattended() {
+                new.push(Msg::Quit);
+                self.quit_again = true;
+            }
+        }
+        let (now, later) = self.held_keys.pass(ctx, typing, new);
+        for m in now {
+            self.dispatch(ctx, m);
+        }
+        later
+    }
+
+    /// 欄が値を決めた後に、待たせていた操作を当てる（欄が頼んだ操作の後に並べる）
+    pub(super) fn handle_held_input(&mut self, held: Vec<Msg>) {
+        self.c.msgs.extend(held);
     }
 
     /// パネルを描いた後のキー: パネルが使わなかったものだけ。Ctrl+A・Ctrl+Shift+A はマルチコンフィグの次・前の構成
@@ -294,7 +314,7 @@ pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
 
 /// 文字を書いている間か（文字の欄・書き換え中の数の欄と表のセル）。`egui_wants_keyboard_input` は図・木・表など、キーを
 /// 受けるだけの部品のフォーカスでも true になるので使わない
-fn typing(ctx: &egui::Context) -> bool {
+pub(super) fn typing(ctx: &egui::Context) -> bool {
     ctx.text_edit_focused()
 }
 

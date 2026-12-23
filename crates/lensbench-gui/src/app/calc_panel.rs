@@ -495,7 +495,9 @@ impl App {
             .into_iter()
             .filter(|m| !matches!(m, Msg::OpenFile(_)))
             .collect();
-        self.c.msgs.extend(keys);
+        let typing = super::frame::typing(ctx);
+        let (now, held) = self.held_keys.pass(ctx, typing, keys);
+        self.c.msgs.extend(now);
         let title = self
             .c
             .d
@@ -553,6 +555,7 @@ impl App {
             }
         });
         c.d.lay.areas = areas;
+        c.msgs.extend(held);
         if c.d.ask.is_some() {
             c.ask_ui(ctx);
         }

@@ -3,6 +3,7 @@
 //! 分かれるので、キーは窓の中で見る（[`window_keys`]）。窓を作れない環境（Web 版・試験）では本体の中の窓に出す
 
 use super::frame_ui::{area_body, area_title, head_fill, AreasUi, HEAD, PANE_MARGIN};
+use super::held_keys::HeldKeys;
 use super::*;
 use crate::layout::{Area, Areas, OsWin, WinPlace, WinTab};
 use lensbench_gui_base::frame::{Frame, WINDOW_MIN};
@@ -32,6 +33,8 @@ pub(super) struct Wins {
     pub(super) palette: Option<WinKey>,
     /// 引きずっているタブを今離すと足される窓
     drop: Option<u64>,
+    /// 窓の欄に書いている途中に届いた操作
+    held: HashMap<WinKey, HeldKeys>,
     /// つながっているモニタ（`[左, 上, 右, 下]`、論理座標）と、本体の窓の左上
     screens: Vec<[f32; 4]>,
     main: Option<egui::Pos2>,
@@ -72,6 +75,7 @@ impl Wins {
     /// 閉じた窓の様子を捨てる
     pub(super) fn forget(&mut self, k: WinKey) {
         self.init.remove(&k);
+        self.held.remove(&k);
     }
 
     /// 窓を 1 つ描く。`place` は覚えている位置と大きさ
@@ -121,15 +125,24 @@ impl Wins {
             back: false,
             place: None,
         };
+        let held = self.held.entry(key).or_default();
         ctx.show_viewport_immediate(vid, b, |ui, _| {
             let ctx = &ui.ctx().clone();
-            let (keys, shut) = window_keys(ctx, key);
-            msgs.extend(keys);
+            let typing = super::frame::typing(ctx) && !(own && palette.open);
+            let closes = ctx.input(|i| i.viewport().close_requested());
+            let mut new = window_keys(ctx, key);
+            // 書いている途中の欄が値を決めてから閉じる
+            if closes && typing {
+                new.push(Msg::CloseWindow(Some(key)));
+            }
+            let (now, later) = held.pass(ctx, typing, new);
+            msgs.extend(now);
             let fill =
                 egui::Frame::central_panel(&ctx.global_style()).inner_margin(egui::Margin::ZERO);
             egui::CentralPanel::default()
                 .frame(fill)
                 .show(ui, |ui| body(ui, msgs));
+            msgs.extend(later);
             if own && palette.open {
                 // 本体の「探す」の場所には寄せない
                 let anchor = palette.anchor.take();
@@ -138,11 +151,11 @@ impl Wins {
                 msgs.extend(pick.map(|m| from_window(key, m)));
             }
             msgs.extend(super::frame::late_input_msg(ctx));
-            let (close, outer, inner) = ctx.input(|i| {
+            let (outer, inner) = ctx.input(|i| {
                 let v = i.viewport();
-                (v.close_requested(), v.outer_rect, v.inner_rect)
+                (v.outer_rect, v.inner_rect)
             });
-            out.back |= close || shut;
+            out.back |= closes && !typing;
             out.place = inner.map(|r| WinPlace {
                 pos: outer.map(|o| [o.min.x, o.min.y]),
                 size: [r.width(), r.height()],
@@ -152,13 +165,14 @@ impl Wins {
     }
 }
 
-/// 窓に来たキーの操作と、窓を閉じるか（Ctrl+W。本体では文書を閉じるキー）
-fn window_keys(ctx: &egui::Context, key: WinKey) -> (Vec<Msg>, bool) {
+/// 窓に来たキーの操作（Ctrl+W は窓を閉じる。本体では文書を閉じるキー）
+fn window_keys(ctx: &egui::Context, key: WinKey) -> Vec<Msg> {
     // Ctrl+W は Shift を足しても合うので、Ctrl+Shift+W（すべて閉じる）を先に見る
     let msgs = super::frame::key_msgs(ctx);
     let close = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
     let msgs = msgs.into_iter().map(|m| from_window(key, m));
-    (msgs.collect(), close)
+    msgs.chain(close.then_some(Msg::CloseWindow(Some(key))))
+        .collect()
 }
 
 /// 窓で頼んだ操作の当て方。窓の文書に当たるだけの操作はそのまま（窓は前に出したまま）、パレットはその窓の中に、

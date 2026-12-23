@@ -33,6 +33,11 @@ impl App {
         if !ctx.input(|i| i.viewport().close_requested()) {
             return;
         }
+        // 欄に書いている途中なら、値を決めてから閉じ直す
+        if self.held_keys.waiting() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
         let ids = self.c.losing();
         if ids.is_empty() {
             return;

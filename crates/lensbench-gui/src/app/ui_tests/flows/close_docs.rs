@@ -44,14 +44,14 @@ impl Drive {
     }
 
     /// 窓の × を押す（閉じる頼み）
-    fn close_window(&mut self) {
+    pub(super) fn close_window(&mut self) {
         let v = &mut self.h.input_mut().viewports;
         let root = v.get_mut(&egui::ViewportId::ROOT).unwrap();
         root.events.push(egui::ViewportEvent::Close);
         self.settle();
     }
 
-    fn asked(&self) -> bool {
+    pub(super) fn asked(&self) -> bool {
         self.shown("Save all and close") || self.shown("Save and close")
     }
 

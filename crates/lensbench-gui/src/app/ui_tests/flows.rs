@@ -34,6 +34,7 @@ mod small_screen;
 mod spaces;
 mod structure;
 mod tables;
+mod typing_keys;
 mod undo_keys;
 mod windows;
 

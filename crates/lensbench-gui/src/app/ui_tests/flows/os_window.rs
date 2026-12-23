@@ -30,7 +30,7 @@ struct Host {
 }
 
 /// 窓が 1 つだけ出ている間の入力の送り口
-struct Win(Rc<RefCell<Host>>);
+pub(super) struct Win(Rc<RefCell<Host>>);
 
 fn raised(out: &egui::FullOutput) -> Vec<ViewportId> {
     (out.viewport_output.iter())
@@ -41,7 +41,7 @@ fn raised(out: &egui::FullOutput) -> Vec<ViewportId> {
 
 impl Win {
     /// 別の窓を OS の窓として描き始める
-    fn host(d: &mut Drive) -> Win {
+    pub(super) fn host(d: &mut Drive) -> Win {
         let host = Rc::new(RefCell::new(Host::default()));
         let s = host.clone();
         egui::Context::set_immediate_viewport_renderer(move |ctx, mut v| {
@@ -80,7 +80,12 @@ impl Win {
     }
 
     /// 窓にキーを 1 つ送って落ち着くまで回す。前に出すよう頼まれた窓と、計算を頼んだかを返す
-    fn key(&self, d: &mut Drive, modifiers: Modifiers, key: Key) -> (Vec<ViewportId>, bool) {
+    pub(super) fn key(
+        &self,
+        d: &mut Drive,
+        modifiers: Modifiers,
+        key: Key,
+    ) -> (Vec<ViewportId>, bool) {
         self.0.borrow_mut().raised.clear();
         self.0.borrow_mut().send.push(egui::Event::Key {
             key,
@@ -101,8 +106,17 @@ impl Win {
         (front, busy)
     }
 
+    /// 窓に字を打つ（決めない）
+    pub(super) fn text(&self, d: &mut Drive, text: &str) {
+        self.0
+            .borrow_mut()
+            .send
+            .push(egui::Event::Text(text.into()));
+        d.h.run_steps(3);
+    }
+
     /// 窓の中の部品を押す
-    fn press(&self, d: &mut Drive, label: &str) {
+    pub(super) fn press(&self, d: &mut Drive, label: &str) {
         let at = (self.0.borrow().nodes.iter())
             .find(|n| n.0 == label)
             .unwrap_or_else(|| panic!("no {label} in the window"))

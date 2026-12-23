@@ -18,7 +18,7 @@ impl Drive {
         d
     }
 
-    fn doc_text(&self) -> String {
+    pub(super) fn doc_text(&self) -> String {
         self.app().c.d.doc.project_now().to_string()
     }
 

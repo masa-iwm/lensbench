@@ -17,6 +17,7 @@ mod export_menu;
 mod export_ui;
 mod figure_bar;
 mod folders;
+mod held_keys;
 mod held_output;
 mod help;
 mod history;
@@ -405,6 +406,11 @@ pub(crate) struct App {
     found: palette_items::Found,
     /// 別の窓の画面の様子
     wins: windows::Wins,
+    /// 欄に書いている途中に届いた操作
+    held_keys: held_keys::HeldKeys,
+    /// 窓を閉じるのを止めて、欄が値を決めた後に閉じ直す途中か
+    #[cfg(not(target_arch = "wasm32"))]
+    quit_again: bool,
     held: held_output::HeldOutput,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
@@ -1459,6 +1465,9 @@ impl App {
             history_open: false,
             history_at: None,
             areas_ui: Default::default(),
+            held_keys: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            quit_again: false,
             tour: None,
             perf: args.perf.clone().map(|f| perf_probe::Probe::new(f, cc)),
             decorations: None,
@@ -1716,10 +1725,11 @@ impl eframe::App for App {
         #[cfg(not(target_arch = "wasm32"))]
         self.serve_asks(ctx);
         self.c.share_glasses(ctx);
-        self.handle_input(ctx);
+        let held = self.handle_input(ctx);
         self.sync_window_chrome(ctx);
         self.show_panels(ui);
         self.background_docs(ctx);
+        self.handle_held_input(held);
         self.handle_late_input(ctx);
         self.show_dialogs(ctx);
         self.tour_frame(ctx);
