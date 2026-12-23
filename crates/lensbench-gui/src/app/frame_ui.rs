@@ -813,7 +813,7 @@ fn table_ui(
             ui.weak(tr("No panel"));
             let b = ui.button(tr("＋ Add a panel"));
             egui::Popup::menu(&b).show(|ui| {
-                if let Some(k) = menus::add_list(ui, Some(a)) {
+                if let Some(k) = menus::add_list(ui, a) {
                     viewer.added.push((None, k));
                 }
             });

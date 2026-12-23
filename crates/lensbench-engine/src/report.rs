@@ -1169,7 +1169,7 @@ fn figure_of(
                 .collect()
         })
         .unwrap_or_default();
-    f.notes.retain(|n| !ws.contains(&n.key));
+    f.warnings.retain(|n| !ws.contains(&n.key));
     let title = f.title.localize(&|k| tr(k));
     Ok((figure_svg(&f), ws, title, f, t))
 }

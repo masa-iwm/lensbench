@@ -106,8 +106,9 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
         }
     };
     text(&mut o, &mut y, &f.title.english(), 14.0);
-    // 注意の文は、画面のように図の下へ送らずに題の下に全部
-    for n in std::mem::take(&mut f.notes) {
+    // 図の上の文と注意は、画面のように図の下や印へ送らずに題の下に全部
+    let notes = std::mem::take(&mut f.notes);
+    for n in notes.into_iter().chain(std::mem::take(&mut f.warnings)) {
         for l in n.english().lines() {
             text(&mut o, &mut y, l, 11.0);
         }

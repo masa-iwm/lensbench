@@ -330,77 +330,24 @@ impl Core {
 
     /// 解析の種類の選択: 群に分けた一覧と、打って絞り込む欄（Enter で最初の候補）
     pub(super) fn analysis_picker(ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
-        let was = cfg.cmd.clone();
-        let fkey = egui::Id::unique(("ana-filter", id));
-        let r = egui::ComboBox::from_id_salt(("cmd", id))
-            .selected_text(layout::analysis_label(&cfg.cmd))
-            .height(480.0)
-            .show_ui(ui, |ui| {
-                let mut q: String = ui.data(|d| d.get_temp(fkey)).unwrap_or_default();
-                let te = ui.add(
-                    egui::TextEdit::singleline(&mut q)
-                        .hint_text(tr("Filter…"))
-                        .desired_width(200.0),
-                );
-                // 開いたときに絞り込みの欄へ
-                if !ui.data(|d| d.get_temp::<bool>(fkey.with("f")).unwrap_or(false)) {
-                    te.request_focus();
-                    ui.data_mut(|d| d.insert_temp(fkey.with("f"), true));
-                }
-                let ql = q.to_lowercase();
-                let hit = |c: &str, l: &'static str| {
-                    ql.is_empty()
-                        || c.to_lowercase().contains(&ql)
-                        || tr(l).to_lowercase().contains(&ql)
-                        || analyses::help(c).is_some_and(|h| tr(h).to_lowercase().contains(&ql))
-                };
-                let mut list: Vec<(&str, &str)> = layout::analyses()
-                    .into_iter()
-                    .filter(|(c, l, _)| hit(c, l))
-                    .map(|(c, l, _)| (c, l))
-                    .collect();
-                list.sort_by_key(|(c, _)| {
-                    let g = analyses::group(c);
-                    analyses::GROUPS.iter().position(|x| *x == g)
-                });
-                if te.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    if let Some((c, _)) = list.first() {
-                        cfg.cmd = c.to_string();
-                        egui::Popup::close_all(ui.ctx());
-                    }
-                }
-                ui.data_mut(|d| d.insert_temp(fkey, q.clone()));
-                let weak = theme::weak_text(ui.visuals());
-                let mut last = "";
-                for (c, l) in &list {
-                    let g = analyses::group(c);
-                    if g != last {
-                        ui.label(RichText::new(tr(g)).small().color(weak));
-                        last = g;
-                    }
-                    let r = ui.selectable_value(&mut cfg.cmd, c.to_string(), tr(l));
-                    if let Some(h) = analyses::help(c) {
-                        r.on_hover_text(tr(h));
-                    }
-                }
-                if list.is_empty() {
-                    ui.weak(tr("No matching analysis"));
-                }
-            });
-        if cfg.cmd != was {
+        // `egui::ComboBox` は一覧の全体を送るので、絞り込みの欄を上に留められない
+        let now = layout::analysis_label(&cfg.cmd);
+        let r = ui.button(format!("{now} ⏷"));
+        r.widget_info(|| {
+            let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tr("Analysis"));
+            w.current_text_value = Some(now.clone());
+            w
+        });
+        let picked = egui::Popup::menu(&r)
+            .id(egui::Id::unique(("cmd", id)))
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| ana_list::show(ui, &layout::analyses(), Some(&cfg.cmd)))
+            .and_then(|r| r.inner);
+        if let Some(cmd) = picked.filter(|c| **c != *cfg.cmd) {
+            cfg.cmd = cmd.to_string();
             // 図の見方は解析ごとに違う
             cfg.fig.view = 0;
         }
-        let r = {
-            // 閉じたら絞り込みを忘れる
-            if r.inner.is_none() {
-                ui.data_mut(|d| {
-                    d.remove::<String>(fkey);
-                    d.remove::<bool>(fkey.with("f"));
-                });
-            }
-            r.response.accessible_name(tr("Analysis"))
-        };
         if let Some(h) = analyses::help(&cfg.cmd) {
             r.on_hover_text(tr(h));
         }

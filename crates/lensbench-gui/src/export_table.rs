@@ -10,6 +10,7 @@
 //! - 数の格子（長さのそろった並びの並び）→ 1 つの表に
 //! - さらに中の並び・オブジェクトは、名前をつないだ別の表
 
+use lensbench_gui_model::notices::RESULT_NOTES;
 use serde_json::{Map, Value};
 
 /// 表 1 つ
@@ -108,9 +109,6 @@ const VECTORS: [&str; 11] = [
 /// 点の並びの鍵（光線・断面）。点の数が少なくても列に広げない
 const POINTS: [&str; 2] = ["pts", "points"];
 
-/// 結果の注意の文の並びの鍵。値の行に混ぜず、1 文を 1 行の別の表にする
-pub(crate) const NOTES: [&str; 2] = ["warnings", "notes"];
-
 /// 列に広げる小さい行列の要素の数の上限（3×3 の回転）
 const SMALL: usize = 9;
 
@@ -156,7 +154,7 @@ fn points(a: &[Value]) -> Option<usize> {
 /// - 数・文字列の値 → 列
 /// - 長さ n > SHORT の数の並び（か、n > 2 で同じ長さが 3 つ以上: MTF の freqs・T・S）→ 番号ごとの行（一番数の多い長さ）
 /// - ほかの短い数の並び（座標など）→ `名前[1]`・`名前[2]` … の列
-/// - 文字の並び → 1 つの欄。ただし番号ごとの行に繰り返すことになるものと注意の文（[`NOTES`]）は別の表に残す
+/// - 文字の並び → 1 つの欄。ただし番号ごとの行に繰り返すことになるものと注意の文（[`RESULT_NOTES`]）は別の表に残す
 /// - 並びの要素（spread が Some）なら、数の少ない中のオブジェクトと spread の行列も列に
 #[allow(clippy::type_complexity)]
 fn object_rows(
@@ -178,7 +176,7 @@ fn object_rows(
         .filter(|x| x.0 > SHORT || (x.0 > 2 && x.1 >= 3))
         .max_by_key(|x| (x.1, x.0))
         .map(|x| x.0);
-    let apart = |k: &str| spread.is_none() && (n.is_some() || NOTES.contains(&k));
+    let apart = |k: &str| spread.is_none() && (n.is_some() || RESULT_NOTES.contains(&k));
     let mut cols = Vec::new();
     let mut base = Vec::new();
     let mut arrs: Vec<(&String, &Vec<Value>)> = Vec::new();

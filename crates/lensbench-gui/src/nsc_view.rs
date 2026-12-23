@@ -151,15 +151,6 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
             ],
         ),
     ));
-    for w in v["warnings"].as_array().into_iter().flatten() {
-        if let Some(t) = w.as_str() {
-            ui.label(
-                RichText::new(lensbench_core::i18n::tr(t))
-                    .small()
-                    .color(theme::warn(ui.visuals())),
-            );
-        }
-    }
     let empty = Vec::new();
     let rows = v["paths"].as_array().unwrap_or(&empty);
     if fig.view > rows.len() {

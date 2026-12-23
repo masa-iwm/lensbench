@@ -1,6 +1,8 @@
 //! 注意の一覧の行
 
-use lensbench_gui_model::notices::{clipping, copy_text, At, Clip, Found, Row};
+use lensbench_gui_model::notices::{
+    clipping, copy_text, head_text, result_notes, At, Clip, Found, Row,
+};
 use lensbench_project::notices::{Notice, Target};
 use serde_json::json;
 
@@ -44,6 +46,7 @@ fn errors_come_first_and_the_counts_match() {
     let f = Found {
         last_error: Some("bad"),
         cards: vec![(7, "spot", "no rays")],
+        card_notes: vec![(8, "mtf", vec!["capped"])],
         doc: &doc,
         clipping: vec![Clip {
             name: "ring",
@@ -59,8 +62,28 @@ fn errors_come_first_and_the_counts_match() {
         .collect();
     assert_eq!(errors, ["bad", "SPOT: no rays", "hits"]);
     assert!(rows[..3].iter().all(|r| r.error));
-    assert_eq!(f.counts(), (3, rows.len() - 3));
+    // カードの結果の注意は一覧には並び、下の行の印の数には入らない
+    let of_card: Vec<&Row> = (rows.iter().filter(|r| r.at == Some(At::Card(8)))).collect();
+    assert_eq!(of_card.len(), 1);
+    assert_eq!(of_card[0].text, "MTF: capped");
+    assert_eq!(f.counts(), (3, rows.len() - 4));
+    assert_eq!(head_text(&rows), "3 errors · 4 notices · 1 from the cards");
     assert_eq!(rows[1].at, Some(At::Card(7)));
     assert_eq!(rows[2].at, Some(At::Doc(Target::Mech("ring".into()))));
     assert_eq!(Found::default().counts(), (0, 0));
+}
+
+/// 結果の注意は 2 つの鍵から集め、同じ文と、文書の注意にもある文（合わせた値の注意）は 1 度だけ
+#[test]
+fn result_notes_leave_out_the_ones_of_the_document() {
+    let v = json!({"warnings": ["fitted", "capped", "capped"], "notes": ["n", 1], "z": [1.0]});
+    let doc = [Notice {
+        kind: "fit".into(),
+        error: false,
+        text: "fitted".into(),
+        target: None,
+    }];
+    assert_eq!(result_notes(&v, &doc), ["capped", "n"]);
+    assert_eq!(result_notes(&v, &[]), ["fitted", "capped", "n"]);
+    assert!(result_notes(&json!({"error": "x"}), &[]).is_empty());
 }

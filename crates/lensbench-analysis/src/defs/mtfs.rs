@@ -457,11 +457,11 @@ impl Analysis for Mtf {
             let dd = format!("{d:.3}");
             warnings.push(if d < CAPPED_MTF_OK {
                 format!(
-                    "the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}); the MTF changes by at most {dd} from half that sampling, so it is close to the fully sampled one; omit n_max or give n to sample it fully"
+                    "the MTF is close to the fully sampled one (it changes by at most {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}; omit n_max or give n to sample it fully"
                 )
             } else {
                 format!(
-                    "the automatic pupil sampling was capped at n_max {cap} (the wavefront slope asks for {want} at field {field}): the wavefront phase is undersampled and the MTF may be wrong (it changes by up to {dd} from half that sampling); omit n_max or give n to sample it fully"
+                    "the MTF may be wrong (it changes by up to {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}, so the wavefront phase is undersampled; omit n_max or give n to sample it fully"
                 )
             });
         }

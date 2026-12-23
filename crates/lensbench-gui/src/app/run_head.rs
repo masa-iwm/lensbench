@@ -1,9 +1,10 @@
 //! 実行のカードの題の行の道具（ボードのカードと、別の窓に 1 枚で出す実行で同じ）: 適用か取り消し・図の見方・図と表・
-//! コピー。ほかの操作（設定を戻す・書き出し・保存・ボードに足す）は「…」に
+//! コピー・注意の印。ほかの操作（設定を戻す・書き出し・保存・ボードに足す）は「…」に
 
 use super::*;
 use crate::run_data::{Run, RunResult};
 use lensbench_gui_kit::widgets::menu::menu_button;
+use lensbench_gui_model::notices::result_notes;
 
 /// 解析の実行の結果のうち、写す・保存する中身（レイアウト図のために足した枝は除く。設定で頼んだときは残す）
 fn ana_value(r: &Run) -> Option<impl Fn() -> Value> {
@@ -80,7 +81,7 @@ impl Core {
         self.apply_button(ui, no);
     }
 
-    /// 解析の実行 no のコピー・図と表の切り替え・図の見方
+    /// 解析の実行 no のコピー・図と表の切り替え・図の見方・注意の印
     fn ana_head(&mut self, ui: &mut Ui, id: u64, no: u64) {
         let p = &mut self.d.p;
         let Some((k, v)) = p.runs.get(no).and_then(|r| Some((r.kind, ana_value(r)?))) else {
@@ -103,6 +104,10 @@ impl Core {
         if on {
             let uid = run_ana::RUN_ID + k as u64;
             card_head::view_choice(ui, uid, &cfg.cmd, &mut cfg.fig.view);
+        }
+        let all = &p.runs;
+        if let Some(RunResult::Analysis(v)) = all.get(no).and_then(|r| r.result.result.as_ref()) {
+            card_notes::notes_mark(ui, &result_notes(v, &[]), &[]);
         }
     }
 

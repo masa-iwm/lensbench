@@ -526,6 +526,17 @@ fn flow_run_pst_and_ghosts() {
     assert!(at(&d, "Source angle 0° · "));
     d.figure_view(&title, "7°");
     assert!(at(&d, "Source angle 7° · "), "[run pst] {:?}", d.texts());
+    // 見せている実行の注意は、図の画像と印刷に渡る
+    let no = d.run(RunKind::Pst).id;
+    let r = d.h.state_mut().c.d.p.runs.get_mut(no).unwrap();
+    let Some(crate::run_data::RunResult::Analysis(v)) = &mut r.result.result else {
+        panic!("[run pst] no result");
+    };
+    std::sync::Arc::make_mut(v)["warnings"] = json!(["a notice"]);
+    let c = &d.app().c;
+    let (id, _) = c.fig_runs.iter().find(|x| *x.1 == no).expect("panel");
+    let notes = c.figure_notes(&d.h.ctx, *id);
+    assert_eq!(notes, ["a notice"]);
     d.in_drawer("Ghosts");
     d.press_run();
     let v = d.run_json(RunKind::Ghost);

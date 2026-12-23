@@ -148,16 +148,6 @@ pub(crate) fn spot(
             .unwrap_or(0.55)
             * f
     });
-    // 注意（膜の注意はパネルが出す）
-    for w in result.iter().flat_map(|r| &r.warnings) {
-        if !w.starts_with("coating ") {
-            ui.label(
-                RichText::new(lensbench_core::i18n::warning(w))
-                    .small()
-                    .color(ui.visuals().warn_fg_color),
-            );
-        }
-    }
     // 枠の幅（µm）は OpticStudio の Scale と同じ: 指定（spot_bar）があればその長さ、無ければ点と Airy 円が入る
     // きりのよい長さ（1・2・5×10^n）。枠の下の縮尺は倍率 1 のとき枠の幅
     let fit_um = (rmax * 1e3).max(airy_um.unwrap_or(0.0)).max(1e-3) * 2.3;

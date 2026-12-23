@@ -243,3 +243,105 @@ fn flow_notices_of_a_folding_part() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 注意の出る解析（標本の上限を小さくした回折 MTF）のカードには、題の行に件数の印だけが出る → 印を押すと全文が画面の中に
+/// 出て写せる → 注意の一覧にもカードの名前と並び、押すとそのカードを選ぶ。下の行の印の数には入らない
+#[test]
+fn flow_card_notices() {
+    const CARD_MARK: &str = "Notices of the result (1)";
+    let mut d = Drive::quiet("card notices", open("tests/refs/A0/system.zmx"));
+    let bottom = d.labels().iter().filter(|l| *l == MARK).count();
+    let mut cfg = AnaCfg::new("mtf");
+    cfg.args.insert("n_max".into(), "16".into());
+    d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
+    d.settle_rest();
+    d.go_to(crate::layout::Area::Results);
+    d.expect(CARD_MARK, "no mark on the card");
+    let whole =
+        |t: &String| t.contains("half the pupil sampling") && t.ends_with("sample it fully");
+    let shown = |d: &Drive| d.texts().into_iter().chain(d.labels()).any(|t| whole(&t));
+    assert!(!shown(&d), "[card notices] the text takes room in the card");
+    d.press(CARD_MARK);
+    assert!(shown(&d), "[card notices] {:?}", d.texts());
+    let q = by().predicate(|n| {
+        let t = n.value();
+        t.is_some_and(|t| t.contains("half the pupil sampling"))
+    });
+    let r = d.h.query_all(q).filter_map(|n| rect_of(&n)).next().unwrap();
+    let win = d.h.ctx.content_rect();
+    assert!(win.contains_rect(r) && r.height() > 30.0, "{r:?} {win:?}");
+    let copy = d.find("Copy the notices", None);
+    d.h.hover_at(copy.center());
+    d.h.run_steps(1);
+    let mut copied = None;
+    for pressed in [true, false] {
+        d.h.event(egui::Event::PointerButton {
+            pos: copy.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        d.h.step();
+        for c in &d.h.output().platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = c {
+                copied = Some(t.clone());
+            }
+        }
+    }
+    assert!(copied.as_ref().is_some_and(whole), "{copied:?}");
+    d.key(Key::Escape);
+    assert!(!shown(&d), "[card notices] still open");
+    // 図だけで渡る画像には、下に注意が付く。印刷にも全文
+    let id = d.card_id("mtf");
+    let ctx = d.h.ctx.clone();
+    let notes = d.app().c.figure_notes(&ctx, id);
+    assert!(notes.len() == 1 && whole(&notes[0]), "{notes:?}");
+    let fig = d.app().c.fig_rects[&id];
+    let screen = || {
+        let size = win.size() * ctx.pixels_per_point();
+        let size = [size.x.round() as usize, size.y.round() as usize];
+        std::sync::Arc::new(egui::ColorImage::filled(size, Color32::RED))
+    };
+    let take = |d: &mut Drive| {
+        for _ in 0..4 {
+            image_util::put_screenshot(&ctx, screen());
+            d.h.step();
+            for c in &d.h.output().platform_output.commands {
+                if let egui::OutputCommand::CopyImage(i) = c {
+                    return i.clone();
+                }
+            }
+        }
+        panic!("[card notices] no image");
+    };
+    let tall = (fig.height() * ctx.pixels_per_point()) as usize + 20;
+    d.h.state_mut().c.shot = Some((id, true, "mtf".into()));
+    let got = take(&mut d);
+    // 写しは赤一色なので、下の端が赤くなければ文が付いている
+    let noted = |i: &egui::ColorImage| i.pixels().last() != Some(&Color32::RED);
+    assert!(got.resolution()[1] > tall && noted(&got), "{fig:?}");
+    // 図の右クリックの「画像をコピー」も同じ
+    d.h.hover_at(fig.center());
+    d.h.step();
+    for pressed in [true, false] {
+        d.h.event(egui::Event::PointerButton {
+            pos: fig.center(),
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        d.h.step();
+    }
+    d.settle();
+    d.press("Copy image");
+    let of_menu = take(&mut d);
+    assert!(noted(&of_menu), "[card notices] no notice on the image");
+    let now = d.labels().iter().filter(|l| *l == MARK).count();
+    assert_eq!(now, bottom, "the mark of the document changed");
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Notices));
+    d.settle();
+    let row = "Notice: Analysis: Diffraction MTF: ";
+    assert_eq!(d.rows().iter().filter(|r| r.starts_with(row)).count(), 1);
+    d.press_notice(row);
+    assert_eq!(d.app().c.d.p.sel.card(), Some(d.card_id("mtf")));
+}

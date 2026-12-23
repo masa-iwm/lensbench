@@ -1,6 +1,6 @@
 //! 迷光の PST（`pst`）の図: 入射角ごとの PST の対数グラフと、選んだ角度の経路ごとのパワーの表
 
-use egui::{RichText, Ui};
+use egui::Ui;
 use egui_plot::{Line, Plot, Points};
 use serde_json::Value;
 
@@ -51,15 +51,6 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
             ],
         ),
     ));
-    for w in v["warnings"].as_array().into_iter().flatten() {
-        if let Some(t) = w.as_str() {
-            ui.label(
-                RichText::new(lensbench_core::i18n::tr(t))
-                    .small()
-                    .color(theme::warn(ui.visuals())),
-            );
-        }
-    }
     let pts = pst_points(v);
     if *sel >= angles.len() {
         *sel = 0;

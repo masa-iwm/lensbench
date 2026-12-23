@@ -120,12 +120,13 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
         let b = ui
             .button(tr("＋ Add card"))
             .on_hover_text(tr("Add an analysis to the board"));
-        egui::Popup::menu(&b).show(|ui| {
-            ui.set_min_width(160.0);
-            if let Some(k) = menus::add_list(ui, Some(layout::Area::Results)) {
-                viewer.c.msgs.push(Msg::Add(k));
-            }
-        });
+        egui::Popup::menu(&b)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                if let Some(k) = menus::add_card_list(ui) {
+                    viewer.c.msgs.push(Msg::Add(k));
+                }
+            });
         viewer.c.sets_ui(ui);
         viewer.c.compare_ui(ui, 0);
         viewer.c.window_conds(ui, true);

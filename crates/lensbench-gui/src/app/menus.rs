@@ -323,28 +323,27 @@ impl App {
     }
 }
 
-/// 足せるパネルの一覧（`area` があればその区画に入る種類だけ。種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
-pub(super) fn add_list(ui: &mut Ui, area: Option<layout::Area>) -> Option<Kind> {
+/// 区画 `area` に足せるパネルの一覧。選んだ種類
+pub(super) fn add_list(ui: &mut Ui, area: layout::Area) -> Option<Kind> {
     let mut picked = None;
     lensbench_gui_kit::widgets::menu::scroll(ui, |ui| {
-        for k in add_kinds()
-            .into_iter()
-            .filter(|k| area.is_none_or(|a| k.area() == a))
-            // 実行のカードは回すと出るので、足す一覧には並べない
-            .filter(|k| area.is_none() || !matches!(k, Kind::Run(_)))
-        {
-            let label = Pane {
-                id: 0,
-                kind: k.clone(),
-            }
-            .title();
-            if ui.button(label).clicked() {
-                picked = Some(k);
+        let kinds = layout::TOOLS.iter().map(|t| Kind::from(t.panel));
+        for kind in kinds.filter(|k| k.area() == area) {
+            let pane = Pane { id: 0, kind };
+            if ui.button(pane.title()).clicked() {
+                picked = Some(pane.kind);
                 ui.close();
             }
         }
     });
     picked
+}
+
+/// 解析のカードを足す一覧（実行で回す解析は並べない。カードは実行の結果から足す）。選んだ解析のカード
+pub(super) fn add_card_list(ui: &mut Ui) -> Option<Kind> {
+    let mut all = layout::analyses();
+    all.retain(|a| RunKind::of_analysis(a.0).is_none());
+    ana_list::show(ui, &all, None).map(|cmd| Kind::Analysis(AnaCfg::new(cmd)))
 }
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの

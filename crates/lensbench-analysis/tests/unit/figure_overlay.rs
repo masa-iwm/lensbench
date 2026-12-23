@@ -30,8 +30,8 @@ fn other_overlays_matching_curves_only() {
     assert_eq!(s[2].stroke, Stroke::Dotted);
     assert_eq!(s[3].stroke, Stroke::DashDot);
     assert_eq!(s[2].name.english(), "F1 — B");
-    assert_eq!(o.notes.len(), 1, "{:?}", o.notes);
-    assert!(o.notes[0].english().starts_with("1 curves of B"));
+    assert_eq!(o.warnings.len(), 1, "{:?}", o.warnings);
+    assert!(o.warnings[0].english().starts_with("1 curves of B"));
     // 前の結果は全部を点線で
     let p = a.overlay(&b, &Overlay::Prev);
     let s = &p.views[0].panels[0].series;
@@ -44,7 +44,7 @@ fn other_overlays_matching_curves_only() {
     c.views.push(View::default());
     let o = a.overlay(&c, &Overlay::Other(Text::raw("B")));
     assert_eq!(o.views[0].panels[0].series.len(), 2);
-    assert_eq!(o.notes.len(), 1);
+    assert_eq!(o.warnings.len(), 1);
 }
 
 #[test]
@@ -58,11 +58,11 @@ fn other_widens_fixed_axes_and_notes_different_fields() {
     let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
     assert_eq!(o.views[0].panels[0].y.range, Some([0.0, 1.5]));
     assert!(
-        o.notes
+        o.warnings
             .iter()
             .any(|n| n.english().contains("different fields")),
         "{:?}",
-        o.notes
+        o.warnings
     );
     // 前の結果は軸を変えない（範囲の外は切る）
     let p = a.overlay(&b, &Overlay::Prev);

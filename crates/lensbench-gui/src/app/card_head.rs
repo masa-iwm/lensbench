@@ -1,4 +1,4 @@
-//! 解析の題の行の道具（ボードのカードと、1 枚で出す解析で同じ）: 図の見方・留めた視野と波長の札・図と表の切り替え・コピー。
+//! 解析の題の行の道具（ボードのカードと、1 枚で出す解析で同じ）: 図の見方・注意の印・留めた視野と波長の札・図と表の切り替え・コピー。
 //! ほかの操作は「…」（[`super::ana_menu`]）、図の見せ方の欄は設定（[`Core::figure_fields`]）に
 
 use super::*;
@@ -9,7 +9,7 @@ const VIEW_WIDTH: f32 = 110.0;
 const TITLE_MIN: f32 = 80.0;
 
 impl Core {
-    /// 題の行の右の道具（右から左へ並べる）: 「…」・コピー・図と表の切り替え・図の見方・留めた札。設定を替えて計算し直すなら true
+    /// 題の行の右の道具（右から左へ並べる）: 「…」・コピー・図と表の切り替え・図の見方・注意の印・留めた札。設定を替えて計算し直すなら true
     pub(super) fn card_tools(
         &mut self,
         ui: &mut Ui,
@@ -41,6 +41,7 @@ impl Core {
         if on {
             view_choice(ui, id, &cfg.cmd, &mut cfg.fig.view);
         }
+        self.card_notes(ui, id, cfg);
         let mut unpinned = false;
         if let Some(c) = cfg.pin.map(|_| self.ana_conds(cfg)) {
             let t = RichText::new(format!("📌 {}", cond_bar::cond_text(c))).small();
@@ -76,7 +77,7 @@ impl Core {
         if cfg.view != View::Figure {
             return;
         }
-        let Some(h) = crate::figure_view::head(ui, id, &cfg.cmd) else {
+        let Some(h) = crate::figure_view::head(ui.ctx(), id, &cfg.cmd) else {
             return;
         };
         if ui
@@ -135,7 +136,7 @@ pub(super) fn view_toggle(ui: &mut Ui, view: &mut View) {
 
 /// 図の見方（視野・量など）が 2 つ以上なら、その選び
 pub(super) fn view_choice(ui: &mut Ui, id: u64, cmd: &str, view: &mut usize) {
-    let Some(h) = crate::figure_view::head(ui, id, cmd) else {
+    let Some(h) = crate::figure_view::head(ui.ctx(), id, cmd) else {
         return;
     };
     let Some(now) = h.views.get(*view) else {

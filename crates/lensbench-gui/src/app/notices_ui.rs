@@ -2,13 +2,15 @@
 //! 光源・光束・機構部品・カード）を選ぶ。
 //!
 //! 文書から分かる注意は serve の `notices`（[`lensbench_project::notices`]）が集める。ここでは、画面の側だけが
-//! 知っているもの（最後の操作の誤り・計算できなかったカード・モデルガラスでの代用・同梱のカタログのガラス・計算した
+//! 知っているもの（最後の操作の誤り・計算できなかったカード・カードの結果の注意・モデルガラスでの代用・同梱のカタログのガラス・計算した
 //! ケラレ）を同じ形で足す。
 //! `notices` は系が変わるたびに 1 回、ほかの計算が済んでから頼む
 
 use super::*;
 use lensbench_docedit::selection::Pick;
-use lensbench_gui_model::notices::{clipping, copy_text, counts_text, At, Clip, Found, Row};
+use lensbench_gui_model::notices::{
+    clipping, copy_text, counts_text, head_text, At, Clip, Found, Row,
+};
 use lensbench_project::notices::{Notice, NoticesView, Target};
 
 /// `notices` の写し
@@ -18,7 +20,7 @@ pub(super) struct Notices {
     asked: Option<(u64, u64)>,
     /// 返事を待っている
     waiting: bool,
-    list: Vec<Notice>,
+    pub(super) list: Vec<Notice>,
 }
 
 impl Notices {
@@ -110,11 +112,12 @@ impl Core {
         (self.d.loc.doc_from.as_ref() == Some(file)).then_some(names.as_str())
     }
 
-    /// 一覧に並べる物
+    /// 一覧に並べる物（カードの結果の注意は一覧を描くときだけ足す。下の行の印は毎フレーム数えるだけ）
     fn found(&self) -> Found<'_> {
         Found {
             last_error: self.last_error(),
             cards: self.failed_cards(),
+            card_notes: Vec::new(),
             doc: &self.d.sys.notices.list,
             clipping: self.known_clipping().unwrap_or_default(),
             model_glass: self.substituted(),
@@ -153,15 +156,18 @@ impl Core {
         if self.opening_ui(ui) {
             return;
         }
-        let rows = self.found().rows(&layout::analysis_label);
+        let found = Found {
+            card_notes: self.all_card_notes(),
+            ..self.found()
+        };
+        let rows = found.rows(&layout::analysis_label);
         let weak = theme::weak_text(ui.visuals());
         if rows.is_empty() {
             ui.label(RichText::new(tr("No errors or notices")).color(weak));
             return;
         }
         ui.horizontal(|ui| {
-            let errors = rows.iter().filter(|r| r.error).count();
-            ui.label(RichText::new(counts_text(errors, rows.len() - errors)).color(weak));
+            ui.label(RichText::new(head_text(&rows)).color(weak));
             let copy = ui
                 .small_button(tr("Copy"))
                 .on_hover_text(tr("Copy the list as a table (tab-separated)"))

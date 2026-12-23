@@ -1,6 +1,6 @@
 //! 注意の一覧（開いている文書の誤りと注意）の行。文書から分かる注意は serve の `notices` の答え
 //! （[`lensbench_project::notices`]）、ほかは画面の側だけが知っているもの（最後の操作の誤り・計算できなかったカード・
-//! モデルガラスでの代用・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
+//! 結果の注意・モデルガラスでの代用・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_project::notices::{Notice, Target};
@@ -62,6 +62,24 @@ pub fn clipping(v: &Value) -> Vec<Clip<'_>> {
         .collect()
 }
 
+/// 解析の結果の中の、注意の文の並びの鍵
+pub const RESULT_NOTES: [&str; 2] = ["warnings", "notes"];
+
+/// 解析の結果 v の注意（英語の文。同じ文は 1 つ）。文書の注意 doc に同じ文があるもの（合わせた値の注意。どの解析の結果
+/// にも付く）は除く
+pub fn result_notes<'a>(v: &'a Value, doc: &[Notice]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let all = RESULT_NOTES
+        .iter()
+        .flat_map(|k| v[k].as_array().into_iter().flatten());
+    for t in all.filter_map(Value::as_str) {
+        if !out.contains(&t) && !doc.iter().any(|n| n.text == t) {
+            out.push(t);
+        }
+    }
+    out
+}
+
 /// 一覧に並べる物（画面が、毎フレーム借りて作る）
 #[derive(Default)]
 pub struct Found<'a> {
@@ -69,6 +87,8 @@ pub struct Found<'a> {
     pub last_error: Option<&'a str>,
     /// 計算できなかったカード（番号・解析・誤り）
     pub cards: Vec<(u64, &'a str, &'a str)>,
+    /// カードの結果の注意（番号・解析・[`result_notes`]）。計算のたびに増減するので、[`Found::counts`] には数えない
+    pub card_notes: Vec<(u64, &'a str, Vec<&'a str>)>,
     /// serve の注意
     pub doc: &'a [Notice],
     /// 計算してあるケラレ
@@ -106,6 +126,14 @@ impl Found<'_> {
                 text: lensbench_core::i18n::tr(&n.text),
                 at: n.target.clone().map(At::Doc),
             });
+        }
+        for (id, cmd, notes) in &self.card_notes {
+            out.extend(notes.iter().map(|t| Row {
+                error: false,
+                kind: n_("Analysis"),
+                text: format!("{}: {}", card(cmd), lensbench_core::i18n::tr(t)),
+                at: Some(At::Card(*id)),
+            }));
         }
         for c in &self.clipping {
             out.push(Row {
@@ -154,6 +182,11 @@ impl Found<'_> {
 }
 
 impl Row {
+    /// カードの結果の注意か
+    fn of_result(&self) -> bool {
+        !self.error && matches!(self.at, Some(At::Card(_)))
+    }
+
     /// 誤りか注意か（訳した後）
     pub fn level(&self) -> &'static str {
         if self.error {
@@ -170,6 +203,17 @@ pub fn builtin_text(names: &[String]) -> String {
         "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
         &[&names.join(tr(", "))],
     )
+}
+
+/// 一覧の頭の数の文（カードの結果の注意は分けて数える）
+pub fn head_text(rows: &[Row]) -> String {
+    let errors = rows.iter().filter(|r| r.error).count();
+    let cards = rows.iter().filter(|r| r.of_result()).count();
+    let t = counts_text(errors, rows.len() - errors - cards);
+    match cards {
+        0 => t,
+        _ => format!("{t} · {}", trf("{} from the cards", &[&cards])),
+    }
 }
 
 /// 誤りと注意の数の文

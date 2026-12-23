@@ -80,7 +80,7 @@ fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<Resu
                 // 図の対数・干渉縞
                 if matches!(x.shown, Shown::Figure(_)) {
                     let (id, st) = (fig_id(no), r.figs.entry(x.name.clone()).or_default());
-                    if let Some(h) = crate::figure_view::head(ui, id, &x.name) {
+                    if let Some(h) = crate::figure_view::head(ui.ctx(), id, &x.name) {
                         crate::figure_view::fields(ui, &h, st);
                     }
                 }

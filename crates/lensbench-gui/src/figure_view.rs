@@ -172,11 +172,18 @@ pub(crate) fn show(
         h.finish()
     };
     let f = crate::figures::memo(ui, ("overlay", id, cmd), key, || {
-        Parts::new(match (&other, &before) {
-            (Some((o, c)), _) => now.overlay(o, &Overlay::Other(Text::raw(c.name))),
+        let mut f = match (&other, &before) {
+            // 重ねて足した文も訳す（訳した文はそのまま残る）
+            (Some((o, c)), _) => {
+                (now.overlay(o, &Overlay::Other(Text::raw(c.name)))).localized(&word)
+            }
             (None, Some(b)) => now.overlay(b, &Overlay::Prev),
             _ => (*now).clone(),
-        })
+        };
+        // 解析の注意は結果から出すので、重ねて増えた分だけ残す
+        debug_assert!(f.warnings.starts_with(&now.warnings));
+        f.warnings.drain(..now.warnings.len());
+        Parts::new(f)
     });
     draw(ui, (id, cmd, key), &f, st)
 }
@@ -192,7 +199,10 @@ pub(crate) fn show_given(
 ) -> bool {
     let ja = lensbench_core::i18n::is_ja();
     let f = crate::figures::memo(ui, ("given", id, name, ja), gen, || {
-        Parts::new(f.localized(&word))
+        let mut f = f.localized(&word);
+        // 題の行に印の無い所なので、注意も図の上の文に
+        f.notes.append(&mut f.warnings);
+        Parts::new(f)
     });
     if !f.content {
         return false;
@@ -246,6 +256,8 @@ pub(crate) struct Head {
     pub fringes: bool,
     /// スポット図の枠の幅の単位（スポット図でなければ空）
     pub spot: String,
+    /// 図を重ねて分かった、比べる相手との違いの注意（訳した文）
+    pub notes: Vec<String>,
     /// 非順次の図か（結果に、レイアウト図に重ねる枝があるか）
     pub nsc: Option<bool>,
 }
@@ -255,8 +267,8 @@ fn head_id(id: u64) -> egui::Id {
 }
 
 /// パネル id が最後に描いた、解析 cmd の図の選び（まだ描いていなければ無し）
-pub(crate) fn head(ui: &Ui, id: u64, cmd: &str) -> Option<std::sync::Arc<Head>> {
-    ui.data(|d| d.get_temp::<std::sync::Arc<Head>>(head_id(id)))
+pub(crate) fn head(ctx: &egui::Context, id: u64, cmd: &str) -> Option<std::sync::Arc<Head>> {
+    ctx.data(|d| d.get_temp::<std::sync::Arc<Head>>(head_id(id)))
         .filter(|h| h.cmd == cmd)
 }
 
@@ -294,6 +306,9 @@ fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut Fig
             log: image.is_some_and(|i| i.log),
             fringes: image.is_some_and(|i| i.fringes),
             spot: String::new(),
+            notes: (f.warnings.iter())
+                .map(|t| t.english().to_string())
+                .collect(),
             nsc: None,
         },
     );

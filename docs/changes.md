@@ -5,6 +5,8 @@
 
 ## 次の版（v0.27.0 の後）
 
+- 図の記述の JSON（serve の `figure: true`、Python の `plot_figure` に渡すもの）で、結果への注意が `notes` から新しい欄 `warnings` に
+  分かれた。`notes` は図に添える断り書きだけになる。注意の文を `notes` から読んでいたコードは `warnings` を読む
 - `spot` の `points`（スポットダイアグラムの点）は、値を求めた光線の点になった。前は `rings` によらず 8 リングの六角の点で、先頭が
   主光線だった。前と近い細かさの点が要るときは `rings` を 8 にする（値も 8 リングで求まる）。主光線の位置は `chief` で読む。Rust の
   `analysis::spot_points(s, field, sp, waves)` は `analysis::spot` の結果を渡す形になり、`analysis::hexapolar` は無くなった
@@ -36,6 +38,7 @@
   「設定をファイルから読む…」で読んでから組に保存する
 
 ### Rust の API
+- 図の記述 `lensbench_analysis::figure::Figure` に欄 `warnings`（結果への注意）を足し、`notes` から分けた
 - 面の表の答え（serve の `surface`、`Answer` の面の表）の型 `SurfacesView`・`SurfaceView`・`UnitView`・`SolveView`・`PickupView` は、
   `lensbench_engine::session::views` から `lensbench_project::surface_view` に移った。`use` の行を直す（欄と JSON の形は変わらない）
 - 注意の一覧（serve の `notices`）の型 `Notice`・`Target`・`NoticesView` は、`lensbench_engine::session::notices` から

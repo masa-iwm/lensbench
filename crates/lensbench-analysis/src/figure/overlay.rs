@@ -253,7 +253,7 @@ impl Figure {
         };
         if other.views.len() != f.views.len() {
             if let Some(name) = name {
-                f.notes.push(Text::of(
+                f.warnings.push(Text::of(
                     "Can't overlay {}: the figures have different views",
                     vec![name.clone().into()],
                 ));
@@ -271,7 +271,7 @@ impl Figure {
                             .any(|(x, y)| (x - y).abs() > 1e-9 * x.abs().max(y.abs()).max(1.0)))
             };
             if differ(&self.wavelengths, &other.wavelengths) {
-                f.notes.push(Text::of(
+                f.warnings.push(Text::of(
                     "{} has different wavelengths; curves are matched by wavelength number",
                     vec![name.clone().into()],
                 ));
@@ -282,7 +282,7 @@ impl Figure {
                     && !self.fields.is_empty()
                     && !other.fields.is_empty())
             {
-                f.notes.push(Text::of(
+                f.warnings.push(Text::of(
                     "{} has different fields; curves are matched by field number",
                     vec![name.clone().into()],
                 ));
@@ -373,7 +373,7 @@ impl Figure {
             }
         }
         if let (Some(name), true) = (name, missing > 0) {
-            f.notes.push(Text::of(
+            f.warnings.push(Text::of(
                 "{} curves of {} have no match here (different fields, wavelengths or settings)",
                 vec![Arg::Raw(missing.to_string()), name.clone().into()],
             ));

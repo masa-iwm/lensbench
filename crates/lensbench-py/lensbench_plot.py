@@ -194,7 +194,8 @@ def _view(f: Mapping[str, Any], v: Mapping[str, Any], tr, log: bool, multi: bool
     title = text(f.get("title"), tr)
     if multi and v.get("label"):
         title = f"{title}: {text(v['label'], tr)}"
-    notes = [text(n, tr) for n in list(f.get("notes", [])) + list(v.get("notes", []))]
+    notes = f.get("notes", []) + f.get("warnings", []) + v.get("notes", [])
+    notes = [text(n, tr) for n in notes]
     width = int(12 * 5.0 * cols)
     lines = [title] + [w for n in notes for w in textwrap.wrap(n, width) or [""]]
     fig.suptitle("\n".join(lines), fontsize="medium")

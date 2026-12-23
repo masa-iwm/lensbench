@@ -62,6 +62,7 @@ pub(crate) use lensbench_gui_model::plane::ViewPlane;
 use panels::{DocPanels, Panels};
 use result::AnaRes;
 use sys_copy::SysCopy;
+mod ana_list;
 mod ana_menu;
 mod analysis_ui;
 mod beam_ui;
@@ -71,6 +72,7 @@ mod board_ui;
 mod bom_edit;
 mod calc_panel;
 mod card_head;
+mod card_notes;
 mod compare;
 mod copy_panel;
 mod definitions_ui;
@@ -367,6 +369,8 @@ struct Core {
     in_window: bool,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
+    /// 解析の実行の結果を見せたパネルの、見せた実行の番号
+    fig_runs: HashMap<u64, u64>,
     /// レイアウトの隅に見張る数を重ねるか（結果の区画が見えていないとき）と、RMS を読むスポットのカード。枠が図を描く
     /// 間だけ入れる
     key_values: Option<Option<u64>>,
@@ -1406,7 +1410,7 @@ impl TabViewer for Viewer<'_> {
 
     fn add_popup(&mut self, ui: &mut Ui, path: egui_dock::NodePath) {
         ui.set_min_width(160.0);
-        if let Some(k) = menus::add_list(ui, Some(layout::Area::Table)) {
+        if let Some(k) = menus::add_list(ui, layout::Area::Table) {
             self.added.push((Some(path), k));
         }
     }
@@ -1425,18 +1429,6 @@ fn version() -> String {
     } else {
         format!("lensbench {} ({h})", lensbench_core::VERSION)
     }
-}
-
-/// 足せるパネル（実行のパネルで回す解析は、解析としては並べない。カードは実行の結果から足す）
-fn add_kinds() -> Vec<Kind> {
-    let mut v: Vec<Kind> = layout::TOOLS.iter().map(|t| t.panel.into()).collect();
-    v.extend(
-        layout::analyses()
-            .iter()
-            .filter(|a| RunKind::of_analysis(a.0).is_none())
-            .map(|a| Kind::Analysis(AnaCfg::new(a.0))),
-    );
-    v
 }
 
 impl App {
@@ -1646,6 +1638,7 @@ impl App {
             return;
         }
         let app = self.c.shot.clone();
+        let panel = app.as_ref().map(|a| a.0);
         let app = app.map(|(id, c, n)| (self.c.fig_rects.get(&id).copied(), c, n));
         let Some((r, copy, cmd, fig)) = widgets::fig_nav::shot_or(ctx, app) else {
             return;
@@ -1654,10 +1647,22 @@ impl App {
             return;
         };
         self.c.shot = None;
+        let panel = if fig {
+            widgets::fig_nav::pending_shot(ctx).and_then(|s| s.owner)
+        } else {
+            panel
+        };
         widgets::fig_nav::clear_shot(ctx, fig);
         let ppp = ctx.pixels_per_point();
         let Some(part) = r.and_then(|r| image_util::crop_image(&img, r, ppp)) else {
             return;
+        };
+        // 注意は図に描かないので、図だけで人に渡るときは下に書き足す
+        let notes = panel.map_or_else(Vec::new, |id| self.c.figure_notes(ctx, id));
+        let part = {
+            let style = ctx.global_style();
+            let v = &style.visuals;
+            image_util::with_text(ctx, part, &notes, (v.text_color(), v.panel_fill))
         };
         if copy {
             ctx.copy_image(part);
@@ -1699,6 +1704,7 @@ impl App {
         {
             Ok(b) => {
                 doc.png = Some(b);
+                doc.notes = self.c.figure_notes(ctx, id);
                 self.c.finish_print(ctx, &cmd, doc);
             }
             Err(e) => self.c.fail(e),
@@ -1889,6 +1895,7 @@ impl Core {
             name_dlg: None,
             in_window: false,
             fig_rects: HashMap::new(),
+            fig_runs: HashMap::new(),
             key_values: None,
             status_log_open: false,
             close_ok: false,

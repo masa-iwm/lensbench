@@ -302,6 +302,7 @@ impl Core {
             title: layout::analysis_label(&cfg.cmd),
             lines,
             png: None,
+            notes: Vec::new(),
             tables: Vec::new(),
         }
     }

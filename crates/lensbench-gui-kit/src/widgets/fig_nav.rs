@@ -102,6 +102,15 @@ fn exports(ctx: &egui::Context) -> bool {
     !ctx.data(|d| d.get_temp::<bool>(exports_id()).unwrap_or(false))
 }
 
+fn owner_id() -> egui::Id {
+    egui::Id::unique("lensbench-fig-owner")
+}
+
+/// これから描く図のあるパネルの番号（右クリックで写す画像に、そのパネルの注意を付けるため。描いた後に None に戻す）
+pub fn set_owner(ctx: &egui::Context, id: Option<u64>) {
+    ctx.data_mut(|d| d.insert_temp(owner_id(), id));
+}
+
 // ---- 戻る・進む ----
 
 /// 戻る・進む（[`History::step`]、履歴は図ごとに egui の一時データ）。図の表示 `view` を pz で変える前に呼ぶ。
@@ -136,6 +145,8 @@ pub fn history_push<T: Clone + Send + Sync + 'static>(ui: &Ui, resp: &Response, 
 pub struct FigShot {
     /// 図（Response の id）
     pub fig: egui::Id,
+    /// 図のあるパネル（[`set_owner`]）
+    pub owner: Option<u64>,
     /// 図の場所（画面の点。毎フレーム新しくする）
     pub rect: egui::Rect,
     /// true なら写す、false なら PNG で保存する
@@ -153,6 +164,7 @@ fn shot_id() -> egui::Id {
 fn request_shot(ctx: &egui::Context, resp: &Response, copy: bool) {
     let s = FigShot {
         fig: resp.id,
+        owner: ctx.data(|d| d.get_temp(owner_id())).flatten(),
         rect: resp.rect,
         copy,
         wait: 2,
@@ -231,6 +243,7 @@ mod tests {
     fn requested(ctx: &egui::Context) {
         let s = FigShot {
             fig: egui::Id::unique("fig"),
+            owner: None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0)),
             copy: true,
             wait: 0,

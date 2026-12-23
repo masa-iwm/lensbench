@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::run_data::{Run, RunResult};
+use lensbench_gui_kit::widgets::fig_nav;
 
 /// 履歴に残す解析の結果の、JSON の葉の数の合計（見ている実行のほかは、超えた分の古い結果から捨てる。面の多い系の
 /// ゴーストの表は 1 回で 10 万行になる）
@@ -146,10 +147,6 @@ impl Core {
             let c = theme::warn(ui.visuals());
             ui.label(RichText::new(t).small().color(c));
         }
-        let coat = result::coat_notes(&v);
-        if !coat.is_empty() {
-            ui.label(RichText::new(coat.join("\n")).small().weak());
-        }
         let top = ui.cursor().min;
         let Some(cfg) = self.d.p.ana.cfg_mut(k) else {
             return;
@@ -157,7 +154,10 @@ impl Core {
         let drawn = has_fig && cfg.view == View::Figure && {
             let o = figures::Out::new(&v, None);
             let uid = RUN_ID + k as u64;
-            figures::show(ui, uid, gen, &cfg.cmd, o, None, None, &mut cfg.fig)
+            fig_nav::set_owner(ui.ctx(), Some(id));
+            let drawn = figures::show(ui, uid, gen, &cfg.cmd, o, None, None, &mut cfg.fig);
+            fig_nav::set_owner(ui.ctx(), None);
+            drawn
         };
         if !drawn {
             egui::ScrollArea::horizontal()
@@ -169,6 +169,7 @@ impl Core {
         let end = egui::pos2(ui.max_rect().right(), ui.cursor().min.y);
         let rect = egui::Rect::from_min_max(top, end).intersect(ui.clip_rect());
         self.fig_rects.insert(id, rect);
+        self.fig_runs.insert(id, run);
     }
 
     /// 実行 id と同じ設定の解析のカードをボードに足す（カードは今の系で計算し、系が変われば計算し直す）

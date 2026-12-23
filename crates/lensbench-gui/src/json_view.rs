@@ -4,9 +4,10 @@
 
 use egui::{RichText, Ui};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_model::notices::RESULT_NOTES;
 use serde_json::Value;
 
-use crate::export_table::{tables, Cell, Kind, Table, NOTES};
+use crate::export_table::{tables, Cell, Kind, Table};
 use crate::result_labels::Units;
 
 /// 一度に出す表の数の上限（超えた分は数だけ示す）
@@ -169,36 +170,19 @@ fn sheets(cmd: &str, v: &Value) -> (Vec<Sheet>, usize) {
         with: v["compare"]["with"].as_str(),
     };
     let mut t = tables(v);
-    // 注意の文は表の上に出る（[`notes`]）
-    t.retain(|t| t.name != "compare" && !NOTES.contains(&t.name.as_str()));
+    // 注意の文は題の行の印から見せる
+    t.retain(|t| t.name != "compare" && !RESULT_NOTES.contains(&t.name.as_str()));
     let n = t.len();
     t.truncate(MAX_TABLES);
     let s = t.into_iter().map(|t| Sheet::new(t, &u));
     (s.filter(|s| !s.rows.is_empty()).collect(), n)
 }
 
-/// 結果の注意（膜の注意は図・表の上に別に出るので除く）
-fn notes(v: &Value) -> Vec<String> {
-    NOTES
-        .iter()
-        .flat_map(|k| v[k].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .filter(|w| !w.starts_with("coating "))
-        .map(lensbench_core::i18n::warning)
-        .collect()
-}
-
 /// 解析 cmd の結果 v を表で見せる。key はパネルの番号と結果の世代（表は世代ごとに 1 度だけ作る）
 pub(crate) fn show(ui: &mut Ui, (id, gen): (u64, u64), cmd: &str, v: &Value) {
     let ja = lensbench_core::i18n::is_ja();
-    let made = crate::figures::memo(ui, ("result-tables", id, cmd, ja), gen, || {
-        (sheets(cmd, v), notes(v))
-    });
-    let ((all, n), notes) = &*made;
-    for w in notes {
-        let c = ui.visuals().warn_fg_color;
-        ui.label(RichText::new(w).small().color(c));
-    }
+    let made = crate::figures::memo(ui, ("result-tables", id, cmd, ja), gen, || sheets(cmd, v));
+    let (all, n) = &*made;
     if all.is_empty() {
         ui.weak(tr("The result has no values"));
         return;
@@ -414,13 +398,12 @@ mod tests {
         assert!(o(&n("9"), &n("10")).is_lt() && o(&n("10"), &t("1a")).is_lt());
     }
 
-    /// 注意の文は表の上に出るので、表には出さない。空の文字は値なしと同じに見せる
+    /// 注意の文は題の行の印から見せるので、表には出さない。空の文字は値なしと同じに見せる
     #[test]
-    fn notes_are_shown_above_the_tables() {
+    fn notes_are_not_in_the_tables() {
         let v = json!({"rows": [{"glass": "", "x": 1}, {"glass": "F2", "x": 2}],
             "z": [0, 1, 2, 3, 4], "warnings": ["a long note"]});
         let (all, _) = sheets("field-curvature", &v);
-        assert_eq!(notes(&v).len(), 1);
         assert_eq!(all.len(), 2);
         let texts = |s: &Sheet| -> Vec<String> {
             (0..s.rows.len())

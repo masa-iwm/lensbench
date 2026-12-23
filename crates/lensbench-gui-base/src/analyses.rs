@@ -1,7 +1,7 @@
 //! 同梱の解析の一覧: 表示名・群・説明・視野と波長を選べるか。計算の側の一覧（serve の `analyses`）とは別に、
 //! 画面で見せる名前と並びだけを持つ。拡張の解析は画面の側が足す。文字は訳の鍵（英語。表示は [`crate::i18n::tr`] で）
 
-use crate::i18n::n_;
+use crate::i18n::{n_, tr};
 
 /// 解析の種類（serve の analyze の cmd）、表示名、視野・波長を選べるか
 pub const ANALYSES: &[(&str, &str, bool)] = &[
@@ -149,6 +149,40 @@ pub fn help(cmd: &str) -> Option<&'static str> {
     })
 }
 
+/// 一覧の 1 群: 群の名前と、解析（cmd・表示名）
+pub type Group = (&'static str, Vec<(&'static str, &'static str)>);
+
+/// 解析 all（[`ANALYSES`] の形）を群に分けた一覧。q を打っていれば、cmd・名前（英語と今の言語）・説明に q を含むものだけ
+pub fn grouped(all: &[(&'static str, &'static str, bool)], q: &str) -> Vec<Group> {
+    let q = q.trim().to_lowercase();
+    let hit = |cmd: &str, label: &'static str| {
+        let has = |t: &str| t.to_lowercase().contains(&q);
+        q.is_empty() || by_name(cmd, label, &q) || help(cmd).is_some_and(|h| has(tr(h)))
+    };
+    (GROUPS.iter())
+        .map(|g| {
+            let of = all.iter().filter(|a| group(a.0) == *g && hit(a.0, a.1));
+            (*g, of.map(|a| (a.0, a.1)).collect())
+        })
+        .filter(|g: &Group| !g.1.is_empty())
+        .collect()
+}
+
+/// cmd か名前に q（小文字）を含む
+fn by_name(cmd: &str, label: &'static str, q: &str) -> bool {
+    [cmd, label, tr(label)]
+        .iter()
+        .any(|t| t.to_lowercase().contains(q))
+}
+
+/// 打った字 q で絞った一覧の、初めに選んでおく行（群をまたいで数えた番号）: 名前に合う最初の行、無ければ先頭（説明に
+/// だけ合う解析が、名前に合う解析より前に並ぶことがある）
+pub fn first_hit(list: &[Group], q: &str) -> usize {
+    let q = q.trim().to_lowercase();
+    let mut rows = list.iter().flat_map(|g| &g.1);
+    rows.position(|a| by_name(a.0, a.1, &q)).unwrap_or(0)
+}
+
 /// 解析の群の並び
 pub const GROUPS: &[&str] = &[
     n_("Image quality"),
@@ -184,5 +218,29 @@ pub fn group(cmd: &str) -> &'static str {
         | "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
         | "universal-plot" | "system-summary" => "Tables / system",
         _ => "Extra analyses",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 群は決まった順に、どの解析も 1 度だけ並ぶ。打つと群をまたいで絞り、名前に合う行を初めに選ぶ
+    #[test]
+    fn the_list_is_grouped_and_filtered() {
+        let all = grouped(ANALYSES, "");
+        let names: Vec<_> = all.iter().map(|g| g.0).collect();
+        assert_eq!(names, &GROUPS[..GROUPS.len() - 1]);
+        assert_eq!(all.iter().map(|g| g.1.len()).sum::<usize>(), ANALYSES.len());
+        let hit = grouped(ANALYSES, " Fan");
+        assert!(hit.len() > 1, "{hit:?}");
+        // 「coma」は名前には無く、説明にある
+        assert!(!grouped(ANALYSES, "coma").is_empty());
+        assert!(grouped(ANALYSES, "no such analysis").is_empty());
+        let q = "polarization ray";
+        let hit = grouped(ANALYSES, q);
+        let rows: Vec<_> = hit.iter().flat_map(|g| &g.1).collect();
+        assert_eq!(rows[first_hit(&hit, q)].0, "pol-ray-trace");
+        assert_eq!(first_hit(&grouped(ANALYSES, "coma"), "coma"), 0);
     }
 }

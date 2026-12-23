@@ -807,9 +807,12 @@ impl View {
 pub struct Figure {
     /// 題（書き出しの見出し）
     pub title: Text,
-    /// 図の上の文（解析の注意・要約）
+    /// 図の上の文（要約の値など）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<Text>,
+    /// 注意（標本の不足・比べる相手との違いなど）。画面は図の中に描かずに印から見せ、紙は図の上の文の次に全文を書く
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Text>,
     pub views: Vec<View>,
     /// 系の波長 [µm]（[`Tone::Wave`] の色）
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -825,15 +828,16 @@ impl Figure {
         Figure {
             title,
             notes: Vec::new(),
+            warnings: Vec::new(),
             views,
             wavelengths: fx.wavelengths.clone(),
             fields: fx.fields.clone(),
         }
     }
 
-    /// 解析の注意（英語の文）を図の上の文に足す
+    /// 解析の注意（英語の文）を足す
     pub fn warnings(mut self, w: &[String]) -> Figure {
-        self.notes.extend(w.iter().map(|s| Text::new(s.clone())));
+        self.warnings.extend(w.iter().map(|s| Text::new(s.clone())));
         self
     }
 
@@ -861,6 +865,7 @@ impl Figure {
         Figure {
             title: t(&self.title),
             notes: self.notes.iter().map(t).collect(),
+            warnings: self.warnings.iter().map(t).collect(),
             views: self
                 .views
                 .iter()

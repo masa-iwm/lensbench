@@ -50,10 +50,10 @@ struct Slot<'a> {
     at: Option<(usize, usize)>,
 }
 
-/// 図をシートの下へ足す（図の上の文、グラフの格子、値の表）
+/// 図をシートの下へ足す（図の上の文と注意、グラフの格子、値の表）
 pub fn figure(sh: &mut Sheet, f: &Figure) {
     let f = f.localized(&|k| tr(k));
-    for n in &f.notes {
+    for n in f.notes.iter().chain(&f.warnings) {
         sh.push(vec![(Val::from(txt(n)), Style::Plain)]);
     }
     // 1 段に並べる数: 見方の列の数の最大。どの見方もグラフ 1 枚なら見方を横に（3 まで）
@@ -100,7 +100,7 @@ pub fn figure(sh: &mut Sheet, f: &Figure) {
         }
     }
     let band = k.div_ceil(cols);
-    if !f.notes.is_empty() {
+    if f.notes.len() + f.warnings.len() > 0 {
         sh.gap();
     }
     let top = sh.rows();

@@ -4,6 +4,7 @@
 use super::*;
 use crate::layout::Conds;
 use lensbench_docedit::board::Compare;
+use lensbench_docedit::selection::Pick;
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
 
@@ -127,4 +128,45 @@ fn flow_board_in_the_document() {
         std::path::Path::new(path).is_absolute() && path.ends_with("kept.zmx"),
         "[reopen] {path}"
     );
+}
+
+/// 「＋ カードを足す」の一覧は群の見出しの下に並ぶ。キーだけで（打って絞り、↓ で次の群へ、Enter）足せ、開き直すと
+/// 絞り込みは空に戻り、ポインタでも選べる。カードの解析の選びも同じ一覧で、今の解析が見える所から始まる
+#[test]
+fn flow_add_card_list_is_grouped() {
+    let mut d = Drive::quiet("add card", open("tests/refs/A0/system.zmx"));
+    d.press("＋ Add card");
+    let texts = d.texts();
+    for g in &analyses::GROUPS[..4] {
+        assert!(texts.iter().any(|t| t == g), "{g}: {texts:?}");
+    }
+    // 絞り込みの欄は最初の見出しに重ならず、一覧は欄いっぱいに広がらない
+    let field = d.find("Filter…", None);
+    let head = by().predicate(|n| n.value().is_some_and(|t| t == analyses::GROUPS[0]));
+    let head = d.h.query_all(head).filter_map(|n| rect_of(&n)).next();
+    let head = head.expect("no group head");
+    assert!(field.bottom() <= head.top(), "{field:?} {head:?}");
+    assert!(field.width() < 300.0, "{field:?}");
+    d.h.event(egui::Event::Text("fan".into()));
+    d.settle();
+    for g in ["Aberrations", "Tables / system"] {
+        assert!(d.texts().iter().any(|t| t == g), "{g}: {:?}", d.texts());
+    }
+    assert!(!d.texts().iter().any(|t| t == "MTF / PSF"));
+    // 光線収差・波面収差・瞳収差の次は、次の群の透過率
+    for _ in 0..3 {
+        d.key(Key::ArrowDown);
+    }
+    d.key(Key::Enter);
+    assert_eq!(d.cards(), ["transmission-fan"]);
+    d.press("＋ Add card");
+    d.expect("Spot", "the list is still filtered");
+    d.press("RMS field map");
+    assert_eq!(d.cards(), ["transmission-fan", "rms-map"]);
+    // カードの解析の選び
+    let id = d.card_id("transmission-fan");
+    d.h.state_mut().c.msgs.push(Msg::Pick(Pick::Card(id)));
+    d.settle();
+    d.choose("Analysis", 0, "Surface data");
+    assert_eq!(d.card(id).cmd, "surface-data");
 }

@@ -295,7 +295,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 図に要る設定、たとえば波面の `map` や干渉の `grid` は与えなければ足す）。Python は `System.run(..., figure=True)`（解析ごとのメソッドも同じ）と
 `lensbench.plot_figure(fig)`（matplotlib で描く）。形:
 
-- `Figure`: `title`（文）・`notes`（文の並び、図の上の注意）・`views`（見方の並び。GUI は札で選び、エクスポートは全部を縦に並べる）・`wavelengths`（システムの波長 µm、波長の色に使う）
+- `Figure`: `title`（文）・`notes`（文の並び、図の上の断り書き）・`warnings`（文の並び、結果への注意。GUI は図に描かず、カードの題の行の印から見せる）・`views`（見方の並び。GUI は札で選び、エクスポートは全部を縦に並べる）・`wavelengths`（システムの波長 µm、波長の色に使う）
 - `View`: `label`（札の名前）・`notes`・`columns`（1 行に並べるグラフの数）・`panels`・`key`（図の下の凡例: `label`・`tone`・`stroke`）
 - `Panel`: `title`・`x`・`y`（軸: `label`・`unit`・`include`（必ず入れる値）・`range`（決めた範囲）・`ticks`（名前の目盛り `at`・`label`））・
   `series`（折れ線: `name`・`tone`・`stroke`（`solid`・`dashed`・`dotted`）・`points`（[x, y]、NaN で線を切る）・`legend`・`dots`（線でなく点の印））・

@@ -12,6 +12,8 @@ pub(crate) struct PrintDoc {
     pub lines: Vec<(String, String)>,
     /// 図の画像（PNG）
     pub png: Option<Vec<u8>>,
+    /// 図に付く注意（図の下に並べる。表で刷るときは表に入っている）
+    pub notes: Vec<String>,
     /// 図が無いときの結果の表
     pub tables: Vec<Table>,
 }
@@ -90,6 +92,9 @@ impl PrintDoc {
                 esc(&self.title),
                 base64(p)
             ));
+        }
+        for n in &self.notes {
+            h.push_str(&format!("<p>⚠ {}</p>\n", esc(n)));
         }
         for t in &self.tables {
             if !t.name.is_empty() {
@@ -259,6 +264,7 @@ mod tests {
             title: "Spot <1>".into(),
             lines: vec![("System".into(), "a&b".into())],
             png: Some(vec![1, 2, 3]),
+            notes: vec!["capped at n<max".into()],
             tables: vec![Table {
                 name: "rows".into(),
                 cols: vec!["x".into()],
@@ -270,6 +276,7 @@ mod tests {
         assert!(h.contains("<title>Spot &lt;1&gt;</title>"));
         assert!(h.contains("<td>a&amp;b</td>"));
         assert!(h.contains("data:image/png;base64,AQID"));
+        assert!(h.contains("<p>⚠ capped at n&lt;max</p>"));
         assert!(h.contains("<th>x</th>") && h.contains("<td>1</td>"));
         assert!(h.contains("window.print()"));
     }
