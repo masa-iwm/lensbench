@@ -4,41 +4,9 @@
 
 use super::*;
 use crate::run_data::{Run, RunResult, Runs};
-use crate::{
-    optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp, zoom_panel as zp,
-};
-use lensbench_docedit::runs::{compare, metric_label, Pair, Progress, RunState};
-
-/// 進みの割合の文字（残りの見込みつき）。secs は始めてからの時間
-fn progress_text(k: RunKind, p: &Progress, params: &Value, secs: f64) -> String {
-    let t = p.text(k, params);
-    match p.fraction() {
-        // 始めのうちは見込みが大きく外れるので出さない
-        Some(f) if f > 0.02 && f < 1.0 && secs > 2.0 => {
-            let left = secs * (1.0 - f) / f;
-            format!("{t} {}", trf("({} s left)", &[&format!("{left:.0}")]))
-        }
-        _ => t,
-    }
-}
-
-/// 秒の文字
-pub(super) fn secs_text(s: f64) -> String {
-    trf("{} s", &[&format!("{s:.1}")])
-}
-
-/// 表の数（6 桁）か文字
-fn cell_text(v: &Option<Value>) -> String {
-    match v {
-        None => "—".into(),
-        Some(Value::Number(n)) => n
-            .as_f64()
-            .map_or_else(|| n.to_string(), |x| lensbench_core::text::fmt_sig(x, 6)),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Null) => "—".into(),
-        Some(v) => v.to_string(),
-    }
-}
+use crate::{optim_panel as op, run_out_ui, thermal_panel as hp, tol_panel as tp};
+use lensbench_docedit::runs::RunState;
+use lensbench_gui_model::run_out::{self, mark_text, progress_text, secs_text, versus};
 
 /// 履歴の一覧（新しい順）。行を押すとその種類のカードに出し、「比べる」は同じ種類の見ている実行と比べる
 pub(super) fn history(ui: &mut Ui, runs: &Runs, f: impl Fn(RunKind) -> bool) -> Vec<RunAct> {
@@ -92,28 +60,18 @@ pub(super) fn history(ui: &mut Ui, runs: &Runs, f: impl Fn(RunKind) -> bool) -> 
 
 /// 履歴の行の、状態と一番大事な数
 fn run_mark(ui: &mut Ui, r: &Run, weak: Color32) {
-    let mut t: Vec<String> = Vec::new();
-    match &r.state {
-        RunState::Running => return,
-        RunState::Failed(e) => {
-            ui.label(
-                RichText::new(tr("Error"))
-                    .small()
-                    .color(theme::error(ui.visuals())),
-            )
-            .on_hover_text(lensbench_core::i18n::tr(e));
-        }
-        RunState::Stopped => t.push(tr("Stopped").into()),
-        RunState::Done => {}
+    if r.running() {
+        return;
     }
-    if let Some((n, x, u)) = r.summary.metrics.first() {
-        let v = lensbench_core::text::fmt_sig(*x, 4);
-        t.push(format!("{} {v} {u}", metric_label(n)).trim_end().into());
+    if let RunState::Failed(e) = &r.state {
+        ui.label(
+            RichText::new(tr("Error"))
+                .small()
+                .color(theme::error(ui.visuals())),
+        )
+        .on_hover_text(lensbench_core::i18n::tr(e));
     }
-    if let Some(s) = r.secs {
-        t.push(secs_text(s));
-    }
-    ui.label(RichText::new(t.join(" · ")).small().color(weak));
+    ui.label(RichText::new(mark_text(r)).small().color(weak));
     if r.applied.is_some() {
         ui.label(
             RichText::new(tr("Applied"))
@@ -121,51 +79,6 @@ fn run_mark(ui: &mut Ui, r: &Run, weak: Color32) {
                 .color(theme::ok(ui.visuals())),
         );
     }
-}
-
-/// 比べる表: 要の数・求めた値・違う設定
-fn versus_ui(ui: &mut Ui, a: &Run, b: &Run) {
-    let c = compare(a, b);
-    let weak = theme::weak_text(ui.visuals());
-    egui::ScrollArea::horizontal()
-        .id_salt("run_versus_h")
-        .show(ui, |ui| {
-            egui::Grid::new("run_versus").striped(true).show(ui, |ui| {
-                for h in [
-                    "".to_string(),
-                    a.title(),
-                    b.title(),
-                    tr("Difference").into(),
-                ] {
-                    ui.label(RichText::new(h).small().color(weak));
-                }
-                ui.end_row();
-                let parts: [(&str, &[Pair]); 3] = [
-                    (tr("Result"), &c.metrics),
-                    (tr("Solved values"), &c.values),
-                    (tr("Settings that differ"), &c.settings),
-                ];
-                for (title, rows) in parts {
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    ui.strong(title);
-                    ui.end_row();
-                    for (n, x, y) in rows {
-                        ui.label(n);
-                        ui.monospace(cell_text(x));
-                        ui.monospace(cell_text(y));
-                        let num = |v: &Option<Value>| v.as_ref().and_then(Value::as_f64);
-                        let d = match (num(x), num(y)) {
-                            (Some(x), Some(y)) => lensbench_core::text::fmt_sig(y - x, 4),
-                            _ => String::new(),
-                        };
-                        ui.monospace(d);
-                        ui.end_row();
-                    }
-                }
-            });
-        });
 }
 
 impl Core {
@@ -205,7 +118,7 @@ impl Core {
                         ui.label(t);
                     }
                     if g.history.len() > 1 {
-                        op::history_plot(ui, &g.history);
+                        run_out_ui::show(ui, &[run_out::opt::history(&g.history)]);
                     }
                 }
                 None => {
@@ -225,7 +138,11 @@ impl Core {
             egui::CollapsingHeader::new(RichText::new(tr("Comparison")).strong())
                 .id_salt("run_versus")
                 .default_open(true)
-                .show(ui, |ui| versus_ui(ui, r, b));
+                .show(ui, |ui| {
+                    egui::ScrollArea::horizontal()
+                        .id_salt("run_versus_h")
+                        .show(ui, |ui| run_out_ui::show(ui, &[versus(r, b)]));
+                });
         }
         if let Some(t) = run_ana::no_result(r) {
             ui.label(t);
@@ -248,11 +165,13 @@ impl Core {
             }
             Some(RunResult::Swap(x)) => {
                 let used = r.applied.as_ref().and_then(|a| a.row);
-                if let Some(i) = sp::result_ui(ui, x, &r.params, used) {
+                if let Some(i) = run_out_ui::show(ui, &run_out::swap::parts(x, &r.params, used)) {
                     acts.push(RunAct::Apply(r.id, Some(i)));
                 }
             }
-            Some(RunResult::Zoom(x)) => zp::result_ui(ui, x),
+            Some(RunResult::Zoom(x)) => {
+                run_out_ui::show(ui, &run_out::zoom::parts(x));
+            }
             Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.run_sheets.thermal, x),
             Some(RunResult::Tolerance(x)) => tp::result(ui, &mut p.tol_view, x),
             // 解析とスクリプトは上で描いた

@@ -28,6 +28,7 @@ lensbench-gui-base = { path = "../lensbench-gui-base" }
 lensbench-project = { path = "../lensbench-project" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+web-time = "1"
 
 [dev-dependencies]
 # 範囲のピックアップの操作を、.zmx から読んだ系に当てて確かめる

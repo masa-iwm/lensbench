@@ -6,54 +6,24 @@
 //! [`lensbench_engine::optimize_cancel`]。
 
 use egui::{RichText, Ui};
-use egui_plot::{Line, Plot};
 use serde_json::Value;
 
-use crate::json_view::fmt_num;
 use crate::param_pick as pp;
-use lensbench_gui_base::i18n::{n_, tr, trf};
-use lensbench_gui_kit::theme;
+use crate::run_out_ui;
+use lensbench_gui_base::i18n::{n_, tr};
 use lensbench_gui_kit::widgets::{help, sheet::SheetState};
 use lensbench_gui_model::run_set::names::{self, Set};
 
 mod search;
 use crate::argform::DescUi;
-use lensbench_engine::session::views::{OptimizeView, TermValue};
-use lensbench_gui_model::run_set::opt::sheets::{fmt_g, par_cols, Cands, TermSheet, VarSheet};
-use lensbench_gui_model::run_set::opt::{
-    term_json, type_hint, OptSet, TermRow, VarRow, DESC, TERM_TYPES,
-};
-pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply};
+use lensbench_design::views::OptimizeView;
+use lensbench_gui_model::run_out;
+use lensbench_gui_model::run_set::opt::sheets::{par_cols, Cands, TermSheet, VarSheet};
+use lensbench_gui_model::run_set::opt::{type_hint, OptSet, TermRow, VarRow, DESC, TERM_TYPES};
 
 /// 設定の欄を並べる（names の順）。値を変えたら true
 pub(crate) fn fields_ui(ui: &mut Ui, p: &mut OptSet, salt: &str, names: &[&str]) -> bool {
     DESC.ui(ui, salt, &mut p.set, names)
-}
-
-/// 項の表の値の列: 結果 r を出した設定 params の項と同じ行なら、結果の（後の）値と寄与
-pub(crate) fn term_vals(
-    p: &OptSet,
-    run: Option<(&OptimizeView, &Value)>,
-) -> Vec<Option<(f64, f64)>> {
-    let Some((r, params)) = run else {
-        return vec![None; p.terms.len()];
-    };
-    let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
-    // 結果の項はコメントの行を飛ばした順
-    let mut k = 0;
-    p.terms
-        .iter()
-        .enumerate()
-        .map(|(i, t)| {
-            if t.ty == "comment" {
-                return None;
-            }
-            k += 1;
-            (term_json(t).ok().as_ref() == params["terms"].get(i))
-                .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
-                .flatten()
-        })
-        .collect()
 }
 
 /// 変数・項の表の選択と書き換え中の文字（設定とは別に持つ。設定を写しても残る）
@@ -254,133 +224,14 @@ fn settings_ui(ui: &mut Ui, p: &mut OptSet) {
     );
 }
 
-/// 評価関数の履歴（反復ごと）の図
-pub(crate) fn history_plot(ui: &mut Ui, h: &[f64]) {
-    let pts: Vec<[f64; 2]> = h
-        .iter()
-        .enumerate()
-        .filter(|(_, v)| **v > 0.0)
-        .map(|(i, v)| [i as f64, v.log10()])
-        .collect();
-    // 縦軸の名前は図の上に書く（縦書きの名前は図の高さより長く、上の行に重なる）
-    ui.label(RichText::new(tr("Merit (log10)")).small().weak());
-    let plot = Plot::new("opt_history")
-        .height(140.0)
-        .x_axis_label(tr("Iteration"));
-    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pu| pu.line(Line::new("", pts)));
-}
-
-fn stop_label(s: &str) -> &'static str {
-    match s {
-        "converged" => tr("Converged"),
-        "small_step" => tr("Variables barely move"),
-        "no_progress" => tr("No further decrease (local minimum)"),
-        "max_iter" => tr("Max iterations"),
-        "cancelled" => tr("Stopped"),
-        "no_vars" => tr("No variables"),
-        _ => "",
-    }
-}
-
-/// 結果を描く。params は回した設定、(scale, unit) は評価関数の単位（項の単位が混ざると単位なし）
+/// 結果を描く。params は回した設定、unit は評価関数の単位
 pub(crate) fn result_ui(
     ui: &mut Ui,
     p: &mut OptSet,
     r: &OptimizeView,
     params: &Value,
-    (scale, unit): (f64, &str),
+    unit: (f64, &str),
 ) {
-    let weak = theme::weak_text(ui.visuals());
-    let v = |x: f64| {
-        if unit.is_empty() {
-            fmt_g(x)
-        } else {
-            format!("{} {unit}", fmt_g(x * scale))
-        }
-    };
-    let res = ui.label(trf(
-        "Merit {} → {} ({} iterations, {})",
-        &[
-            &v(r.merit0),
-            &v(r.merit),
-            &r.iterations,
-            &stop_label(&r.stop),
-        ],
-    ));
-    if unit.is_empty() {
-        res.on_hover_text(tr(
-            "The merit is √(Σ weight × residual² / Σ weight). Its terms have different units, so it has none",
-        ));
-    }
-    if !r.history.is_empty() {
-        let h: Vec<f64> = r
-            .history
-            .iter()
-            .copied()
-            .filter(|x| x.is_finite())
-            .collect();
-        history_plot(ui, &h);
-    }
-    let at = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(f64::NAN);
-    egui::Grid::new("opt_res_vars")
-        .striped(true)
-        .show(ui, |ui| {
-            ui.label(RichText::new(tr("Variables")).small().color(weak));
-            ui.label(RichText::new(tr("Before")).small().color(weak));
-            ui.label(RichText::new(tr("After")).small().color(weak));
-            ui.end_row();
-            for (i, n) in r.names.iter().enumerate() {
-                ui.label(n);
-                ui.monospace(fmt_num(at(&r.x0, i)));
-                ui.monospace(fmt_num(at(&r.x, i)));
-                if r.applicable.get(i) == Some(&false) {
-                    ui.label(
-                        RichText::new(tr("Does not apply to the open system's state"))
-                            .small()
-                            .color(weak),
-                    );
-                }
-                ui.end_row();
-            }
-        });
-    search::result_ui(ui, r, &v, weak);
-    let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
-    if !extra.is_empty() {
-        egui::Grid::new("opt_res_terms")
-            .striped(true)
-            .show(ui, |ui| {
-                ui.label(RichText::new(tr("Term")).small().color(weak));
-                ui.label(RichText::new(tr("Before")).small().color(weak));
-                ui.label(RichText::new(tr("After")).small().color(weak));
-                ui.end_row();
-                for (i, t) in extra.iter().enumerate() {
-                    let ty = params["terms"][i]["type"].as_str().unwrap_or("");
-                    ui.label(format!("{} {ty}", i + 1));
-                    ui.monospace(fmt_g(t.value0));
-                    ui.monospace(fmt_g(t.value));
-                    ui.end_row();
-                }
-            });
-    }
-    for n in &r.notes {
-        ui.label(
-            RichText::new(lensbench_core::i18n::tr(n))
-                .small()
-                .color(weak),
-        );
-    }
+    run_out_ui::show(ui, &run_out::opt::parts(r, params, unit));
     search::glass_apply_ui(ui, p, r);
 }
-
-/// 結果の (名前, 値) のうち開いている系に当てられるもの
-pub(crate) fn result_values(r: &OptimizeView) -> Vec<(String, f64)> {
-    r.names
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| r.applicable.get(*i) != Some(&false))
-        .filter_map(|(i, n)| Some((n.clone(), *r.x.get(i).filter(|v| v.is_finite())?)))
-        .collect()
-}
-
-#[cfg(test)]
-mod tests;

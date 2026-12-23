@@ -55,7 +55,7 @@ pub(super) struct DocPanels {
     /// ズームの設定
     pub(super) zoom: lensbench_project::ZoomSaved,
     /// 公差の結果の図の見方
-    pub(super) tol_view: crate::tol_panel::TolView,
+    pub(super) tol_view: lensbench_gui_model::run_out::tol::TolView,
     /// 熱の構成の設定
     pub(super) thermal: lensbench_gui_model::run_set::thermal::ThermalSet,
     /// 実行の設定と結果の表の選択

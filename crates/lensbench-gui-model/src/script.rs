@@ -3,6 +3,7 @@
 
 use lensbench_gui_base::i18n::tr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、実行のカードに出す）
 pub const RESULT_MARK: &str = "\u{1e}lensbench-result ";
@@ -58,6 +59,14 @@ pub struct Run {
     pub jobs: Vec<Job>,
     /// 最後に知らせた進み具合
     pub progress: Option<Progress>,
+}
+
+/// 実行の中身の置き場（子の出力を読むスレッドと、履歴・カードが同じ物を持つ）
+pub type Live = Arc<Mutex<Run>>;
+
+/// 中身を読む・書く
+pub fn lock(r: &Mutex<Run>) -> MutexGuard<'_, Run> {
+    r.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Run {

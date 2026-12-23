@@ -1,0 +1,71 @@
+//! ズーム軌跡の結果: 点ごとの値の表と、変数の軌跡の図
+
+use lensbench_core::text::fmt_num;
+use lensbench_design::views::{ZoomPoint, ZoomView};
+use lensbench_gui_base::i18n::tr;
+use serde_json::Value;
+
+use super::{Cell, Grid, Line, Part, Plot};
+
+/// 結果 r の中身
+pub fn parts(r: &ZoomView) -> Vec<Part> {
+    let q = r.quantity.as_str();
+    let f = |v: Option<f64>| {
+        let t = v.filter(|x| x.is_finite()).map_or("—".into(), fmt_num);
+        Cell::Text(t)
+    };
+    let key = |pt: &ZoomPoint, k: &str| pt.extra.get(k).and_then(Value::as_f64);
+    let mut head: Vec<String> = [
+        tr("Position"),
+        tr("State"),
+        tr("Target"),
+        if q == "pmag" {
+            tr("Paraxial magnification")
+        } else {
+            tr("Focal length")
+        },
+    ]
+    .map(str::to_string)
+    .to_vec();
+    head.extend(r.vars.iter().cloned());
+    head.push(tr("Image merit").into());
+    let row = |pt: &ZoomPoint| {
+        let mut v = vec![
+            f(Some(pt.pos)),
+            Cell::Text(pt.state.clone().unwrap_or_default()),
+            f(pt.target),
+            f(key(pt, q)),
+        ];
+        v.extend(r.vars.iter().map(|n| f(key(pt, n))));
+        v.push(f(Some(pt.merit)));
+        v
+    };
+    let line = |v: &String| Line {
+        name: v.clone(),
+        points: (r.path.iter())
+            .filter_map(|pt| Some([pt.pos, key(pt, v)?]))
+            .collect(),
+        dots: true,
+    };
+    let mut out = vec![
+        Part::Grid(Grid {
+            id: "zoom_path",
+            fill: true,
+            wide: true,
+            head,
+            strong: true,
+            rows: r.path.iter().map(row).collect(),
+        }),
+        // 変数の軌跡（横軸は位置: 状態 k は k）
+        Part::Plot(Plot {
+            id: "zoom_plot",
+            height: 180.0,
+            x: tr("Position (state index, from 0)").into(),
+            legend: true,
+            lines: r.vars.iter().map(line).collect(),
+            ..Plot::default()
+        }),
+    ];
+    out.extend(r.warnings.iter().chain(&r.notes).map(|w| Part::note(w)));
+    out
+}

@@ -417,7 +417,7 @@ pub(crate) fn add_search_json(
     run: &lensbench_design::dls_spec::OptimizeRun,
     out: &mut serde_json::Value,
 ) {
-    use lensbench_engine::session::views::{AsphereView, GlassView, GlobalView, HammerView};
+    use lensbench_design::views::{AsphereView, GlassView, GlobalView, HammerView};
     if let Some(g) = &run.global {
         out["global_search"] = serde_json::to_value(GlobalView::from_result(g)).unwrap_or_default();
     }

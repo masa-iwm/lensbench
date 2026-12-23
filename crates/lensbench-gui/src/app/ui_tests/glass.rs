@@ -3,11 +3,7 @@
 use super::*;
 
 /// 最適化の結果 r（構成の並び cfgs）が返ったことにして反映する。履歴の番号を返す
-fn put_optimized(
-    c: &mut Core,
-    r: lensbench_engine::session::views::OptimizeView,
-    cfgs: &[&str],
-) -> u64 {
+fn put_optimized(c: &mut Core, r: lensbench_design::views::OptimizeView, cfgs: &[&str]) -> u64 {
     use crate::run_data::RunResult;
     use lensbench_docedit::runs::Base;
     let base = Base::of(c.d.doc.truth_ref(), c.d.doc.gui_view());
@@ -81,7 +77,7 @@ fn lens_edit(
 /// どれも同じガラスに置き換わったら要素の面の材料を、上書きのある状態はその上書きを。元に戻すと前の材料
 #[test]
 fn glass_substitution_applies_to_state_materials() {
-    use lensbench_engine::session::views::{GlassChangeView, GlassView, OptimizeView};
+    use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
     let _g = serial();
     let r = root();
     let tmp = std::env::temp_dir().join(format!("lb_gui_glass_states_{}", std::process::id()));
@@ -192,7 +188,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
 /// Mid はその上書きに。「状態だけに書く」なら面の材料は替えずに両方の状態の上書きを書く。元に戻すと上書きが消える
 #[test]
 fn glass_substitution_splits_states_without_overrides() {
-    use lensbench_engine::session::views::{GlassChangeView, GlassView, OptimizeView};
+    use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
     let _g = serial();
     let r = root();
     let tmp = std::env::temp_dir().join(format!("lb_gui_glass_split_{}", std::process::id()));
@@ -279,7 +275,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
 /// 構成 3 の前のガラスが分からないので状態の上書きだけにして知らせる
 #[test]
 fn glass_substitution_writes_base_of_unsplit_multiconfig() {
-    use lensbench_engine::session::views::{GlassChangeView, GlassView, OptimizeView};
+    use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
     let _g = serial();
     let r = root();
     let tmp = std::env::temp_dir().join(format!("lb_gui_glass_ignr_{}", std::process::id()));

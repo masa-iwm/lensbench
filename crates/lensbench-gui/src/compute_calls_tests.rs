@@ -89,6 +89,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::tolerance::ALL", "決まり"),
     ("lensbench_design::tolerance::LensDefaults", "決まり"),
     ("lensbench_design::tolerance::read_spec", "決まり"),
+    ("lensbench_design::views::", "型"),
     ("lensbench_design::swap::SwapSpec", "型"),
     ("lensbench_design::swap::SwapReply", "型"),
     ("lensbench_design::swap::SwapResult", "型"),

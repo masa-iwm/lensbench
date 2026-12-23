@@ -2,10 +2,10 @@
 //! 履歴。状態と履歴の持ち方は画面に依らない [`lensbench_docedit::runs`]、描くのは [`super::run_ui`]
 
 use super::*;
-use crate::optim_panel as op;
 use crate::run_data::{finished, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
+use lensbench_gui_model::run_apply::opt::{result_glass_configs, result_resets, result_values};
 use lensbench_gui_model::run_set::zoom;
 use lensbench_project::doc_ops;
 
@@ -457,8 +457,12 @@ impl Core {
                     return self.fail(e);
                 }
                 let sys = self.param_sys();
-                let put = crate::zoom_apply::apply_ops(self.d.doc.truth_ref(), &sys, &r)
-                    .and_then(|ops| self.apply_doc_ops(&ops));
+                let put = lensbench_gui_model::run_apply::zoom::apply_ops(
+                    self.d.doc.truth_ref(),
+                    &sys,
+                    &r,
+                )
+                .and_then(|ops| self.apply_doc_ops(&ops));
                 match put {
                     Ok(()) => {
                         self.rebuild_if_manual();
@@ -514,11 +518,11 @@ impl Core {
     /// 最適化の結果 r を当てる。cfgs は構成の並び（状態の名前）
     fn apply_optimized(
         &mut self,
-        r: &lensbench_engine::session::views::OptimizeView,
+        r: &lensbench_design::views::OptimizeView,
         cfgs: &[String],
     ) -> Put {
         // 置き換えたガラスを先に（値の変更が面の並びを作り直す前に）
-        let glasses = op::result_glass_configs(r, cfgs.len());
+        let glasses = result_glass_configs(r, cfgs.len());
         // 材料を当てられなければ値も当てない（ガラスを替えずに、替えた前提の値だけ入るのを防ぐ）
         if !glasses.is_empty()
             && self
@@ -528,8 +532,8 @@ impl Core {
             return Put::Failed;
         }
         // 置き換えた面の固定の dn・disp は 0 に（serve の apply と同じ）
-        let mut vals = op::result_values(r);
-        vals.extend(op::result_resets(r));
+        let mut vals = result_values(r);
+        vals.extend(result_resets(r));
         if vals.is_empty() && !glasses.is_empty() {
             return Put::Done;
         }

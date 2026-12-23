@@ -133,14 +133,14 @@ mod native {
     use super::*;
     use lensbench_gui_base::i18n::tr;
     pub(crate) use lensbench_gui_model::script::{
-        parse_result, put_job, put_result, Item, Job, JobState, Line, Progress, Result1, Run,
-        Shown, JOB_MARK, RESULT_MARK,
+        lock, parse_result, put_job, put_result, Item, Job, JobState, Line, Live, Progress,
+        Result1, Run, Shown, JOB_MARK, RESULT_MARK,
     };
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex};
 
     /// 進み具合の行の頭（`lensbench_client.progress` が書く。ログに出さない）
     const PROGRESS_MARK: &str = "\u{1e}lensbench-progress ";
@@ -156,14 +156,6 @@ mod native {
 
     /// 探した Python（起こし方と `--version` の答え）か、見つからない理由
     pub(crate) type Found = Result<(Vec<String>, String), String>;
-
-    /// 1 回の実行の中身（子の出力を読むスレッドと、履歴・カードが同じ物を持つ）
-    pub(crate) type Live = Arc<Mutex<Run>>;
-
-    /// 中身を読む・書く
-    pub(crate) fn lock(r: &Mutex<Run>) -> MutexGuard<'_, Run> {
-        r.lock().unwrap_or_else(|e| e.into_inner())
-    }
 
     /// 今の時刻（UTC、ISO 8601 の秒まで。例 2026-12-08T01:02:03Z）
     fn utc_now() -> String {

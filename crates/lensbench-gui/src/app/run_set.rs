@@ -6,6 +6,7 @@ use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel 
 use crate::{run_data::RunResult, zoom_panel as zp};
 use lensbench_docedit::runs::{plan_text, RunState, RunTable};
 use lensbench_gui_kit::widgets::menu;
+use lensbench_gui_model::run_out::{opt::term_vals, secs_text};
 use lensbench_gui_model::run_set::{opt::sheets::Cands, swap::doc::doc_project};
 
 /// 種類を選ぶ欄。替えたら新しい種類
@@ -120,7 +121,7 @@ impl Core {
             .find_map(|r| r.secs);
         let mut t = plan_text(k, params);
         if let Some(s) = last {
-            let last = trf("last run {}", &[&run_ui::secs_text(s)]);
+            let last = trf("last run {}", &[&secs_text(s)]);
             t = if t.is_empty() {
                 last
             } else {
@@ -199,7 +200,7 @@ impl Core {
                             Some(RunResult::Optimize(x)) => Some((&**x, &r.params)),
                             _ => None,
                         });
-                        let vals = op::term_vals(&p.opt, run);
+                        let vals = term_vals(&p.opt, run);
                         let o = &mut p.opt;
                         let st = &mut p.run_sheets.opt.terms;
                         let head = |ui: &mut Ui| {

@@ -1,11 +1,13 @@
-//! 最適化のパネルの試験
+//! 実行の結果を文書に入れる決まりの試験: 最適化（置き換えたガラス）とズーム軌跡
 
-use super::*;
+use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
+use lensbench_gui_model::run_apply::opt::{
+    plan_glass, result_glass_configs, result_resets, GlassApply,
+};
 
 /// 結果の置き換えたガラス: 面ごとに最後の材料、元に戻すときは最初の材料
 #[test]
 fn result_glasses_first_and_last() {
-    use lensbench_engine::session::views::{GlassChangeView, GlassView};
     let ch = |j: usize, from: &str, to: &str| GlassChangeView {
         surface: j,
         from: from.into(),
@@ -44,7 +46,6 @@ fn result_glasses_first_and_last() {
 /// 構成ごとの置き換え: 構成ごとの最後の材料と、置き換えなかった構成は None。固定の dn・disp は 0 にし、元に戻すときは前の値
 #[test]
 fn result_glasses_configs_and_resets() {
-    use lensbench_engine::session::views::{GlassChangeView, GlassView};
     let r = OptimizeView {
         glass: Some(GlassView {
             changes: vec![
@@ -146,36 +147,4 @@ fn plan_glass_writes_base_and_states() {
     assert_eq!(p.base, None);
     assert!(!p.base_kept);
     assert_eq!(p.writes, vec![(s("B"), s("V"))]);
-}
-
-/// 項の値の列はコメントの行を飛ばした順に当て、回した後に変えた行には出さない
-#[test]
-fn term_values_skip_comments() {
-    let mut c = TermRow::new("comment");
-    c.set("text", "image quality");
-    let mut q = TermRow::new("paraxial");
-    q.set("target", "50");
-    let mut p = OptSet::new();
-    p.terms = vec![c, q];
-    let params = p.params().unwrap();
-    let tv = |default: bool, value: f64| TermValue {
-        default,
-        value0: value,
-        value,
-        value_kind: "quantity".into(),
-        contrib0: 100.0,
-        contrib: 100.0,
-        rays: None,
-    };
-    let r = OptimizeView {
-        terms: vec![tv(true, 1.0), tv(false, 49.0)],
-        ..Default::default()
-    };
-    assert_eq!(
-        term_vals(&p, Some((&r, &params))),
-        vec![None, Some((49.0, 100.0))]
-    );
-    // 回した後に変えた行には出さない
-    p.terms[1].weight = "3".into();
-    assert_eq!(term_vals(&p, Some((&r, &params))), vec![None, None]);
 }

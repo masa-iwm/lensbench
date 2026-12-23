@@ -121,7 +121,7 @@ pub(crate) fn result_dict<'py>(
     users: &[Arc<userterm::PyUserTerm>],
     threads: Option<usize>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-    use lensbench_engine::session::views::{AsphereView, GlassView, GlobalView, HammerView};
+    use lensbench_design::views::{AsphereView, GlassView, GlobalView, HammerView};
     use pyo3::types::PyDictMethods;
     let r = &run.result;
     let pair = |t: &optim::TermValue| (t.value(), t.kind_name());

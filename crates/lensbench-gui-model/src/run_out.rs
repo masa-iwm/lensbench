@@ -1,0 +1,216 @@
+//! 実行の結果のカードの中身: 上から並べる字・表・図・畳める節（[`Part`]）を、結果の型から作る。どう描くか（色・字の大きさ・
+//! 部品）は使う側が [`Look`]・[`Cell`] から決める
+//!
+//! - 最適化（[`opt`]）・差し替え探索（[`swap`]）・ズーム軌跡（[`zoom`]）・公差（[`tol`]）・熱の構成（[`thermal`]）
+//! - どの種類にも共通の、進みの字（[`progress_text`]）・履歴の行（[`mark_text`]）・2 つの実行の比べ（[`versus`]）
+
+pub mod opt;
+pub mod swap;
+pub mod thermal;
+pub mod tol;
+pub mod zoom;
+
+use lensbench_core::text::{fmt_num, fmt_sig};
+use lensbench_docedit::runs::{compare, metric_label, Pair, Progress, Run, RunKind, RunState};
+use lensbench_gui_base::i18n::{tr, trf};
+use serde_json::Value;
+
+/// 字の見せ方
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Body,
+    Strong,
+    /// 薄い字
+    Weak,
+    /// 小さい字
+    Small,
+    /// 小さく薄い字（説明）
+    Note,
+    /// 注意の色
+    Warn,
+    /// 小さい字で、注意の色
+    SmallWarn,
+}
+
+/// 上から並べる物
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    Line {
+        text: String,
+        look: Look,
+        /// 指すと出る説明
+        tip: Option<String>,
+    },
+    Grid(Grid),
+    Plot(Plot),
+    /// 畳める節
+    Fold {
+        id: String,
+        title: String,
+        /// 題を太字に
+        strong: bool,
+        /// 初めから開いておく
+        open: bool,
+        parts: Vec<Part>,
+    },
+}
+
+impl Part {
+    pub fn line(text: impl Into<String>, look: Look) -> Part {
+        Part::Line {
+            text: text.into(),
+            look,
+            tip: None,
+        }
+    }
+
+    /// 計算の側の英語の文 t を訳した、小さく薄い行
+    pub(crate) fn note(t: &str) -> Part {
+        Part::line(lensbench_core::i18n::tr(t), Look::Note)
+    }
+}
+
+/// 表のセル
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cell {
+    Text(String),
+    /// 数（幅のそろった字で）
+    Num(String),
+    /// 字の見せ方つき
+    Look(String, Look),
+    /// この行の物を使うボタン（false は押せない）
+    Use(bool),
+}
+
+/// 見るだけの表
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Grid {
+    pub id: &'static str,
+    /// 列が多く、横に送って見る
+    pub wide: bool,
+    /// 残りの幅を最後の列に渡す
+    pub fill: bool,
+    pub head: Vec<String>,
+    /// 見出しを太字に（false は小さく薄い字）
+    pub strong: bool,
+    pub rows: Vec<Vec<Cell>>,
+}
+
+/// 折れ線・棒の図
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Plot {
+    pub id: &'static str,
+    pub height: f32,
+    /// 図の上に書く名前
+    pub title: Option<String>,
+    pub x: String,
+    pub y: Option<String>,
+    pub legend: bool,
+    pub lines: Vec<Line>,
+    pub bars: Option<Bars>,
+    /// 縦の線（名前・横の値）
+    pub at: Option<(String, f64)>,
+}
+
+/// 折れ線
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Line {
+    pub name: String,
+    pub points: Vec<[f64; 2]>,
+    /// 点も描き、色を並びの順の色に
+    pub dots: bool,
+}
+
+/// 棒
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bars {
+    pub name: String,
+    /// 下端・幅・高さ
+    pub bars: Vec<(f64, f64, f64)>,
+}
+
+/// 値の無い数は「—」
+fn num(v: Option<f64>) -> String {
+    v.map_or("—".into(), fmt_num)
+}
+
+fn texts<const N: usize>(t: [&str; N]) -> Vec<String> {
+    t.map(str::to_string).to_vec()
+}
+
+/// 進みの割合の文字（残りの見込みつき）。secs は始めてからの時間
+pub fn progress_text(k: RunKind, p: &Progress, params: &Value, secs: f64) -> String {
+    let t = p.text(k, params);
+    match p.fraction() {
+        // 始めのうちは見込みが大きく外れるので出さない
+        Some(f) if f > 0.02 && f < 1.0 && secs > 2.0 => {
+            let left = secs * (1.0 - f) / f;
+            format!("{t} {}", trf("({} s left)", &[&format!("{left:.0}")]))
+        }
+        _ => t,
+    }
+}
+
+/// 秒の文字
+pub fn secs_text(s: f64) -> String {
+    trf("{} s", &[&format!("{s:.1}")])
+}
+
+/// 履歴の行の、止めたか・一番大事な数・かかった時間
+pub fn mark_text<T>(r: &Run<T>) -> String {
+    let mut t: Vec<String> = Vec::new();
+    if matches!(r.state, RunState::Stopped) {
+        t.push(tr("Stopped").into());
+    }
+    if let Some((n, x, u)) = r.summary.metrics.first() {
+        let v = fmt_sig(*x, 4);
+        t.push(format!("{} {v} {u}", metric_label(n)).trim_end().into());
+    }
+    if let Some(s) = r.secs {
+        t.push(secs_text(s));
+    }
+    t.join(" · ")
+}
+
+/// 比べる表の値（数は 6 桁）
+fn value_text(v: &Option<Value>) -> String {
+    match v {
+        None | Some(Value::Null) => "—".into(),
+        Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |x| fmt_sig(x, 6)),
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => v.to_string(),
+    }
+}
+
+/// 2 つの実行を比べる表: 要の数・求めた値・違う設定。幅は使う側で横に送る
+pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Part {
+    let c = compare(a, b);
+    let parts: [(&str, &[Pair]); 3] = [
+        (tr("Result"), &c.metrics),
+        (tr("Solved values"), &c.values),
+        (tr("Settings that differ"), &c.settings),
+    ];
+    let mut rows = Vec::new();
+    for (title, pairs) in parts.into_iter().filter(|p| !p.1.is_empty()) {
+        rows.push(vec![Cell::Look(title.into(), Look::Strong)]);
+        for (n, x, y) in pairs {
+            let num = |v: &Option<Value>| v.as_ref().and_then(Value::as_f64);
+            let d = match (num(x), num(y)) {
+                (Some(x), Some(y)) => fmt_sig(y - x, 4),
+                _ => String::new(),
+            };
+            rows.push(vec![
+                Cell::Text(n.clone()),
+                Cell::Num(value_text(x)),
+                Cell::Num(value_text(y)),
+                Cell::Num(d),
+            ]);
+        }
+    }
+    Part::Grid(Grid {
+        id: "run_versus",
+        head: vec![String::new(), a.title(), b.title(), tr("Difference").into()],
+        rows,
+        ..Grid::default()
+    })
+}

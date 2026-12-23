@@ -2,12 +2,13 @@
 //! 型のまま返し、同じプロセスの呼び手（GUI）は JSON を通さずに受け取る（[`super::Session::call_answer`]）。
 //! 要求を運ぶ道（serve・Python）と [`super::Session::call`] は JSON に書く（[`Answer::into_json`]、形は前と同じ）
 
-use super::views::{ConfigTable, OptimizeView, ThermalView, ZoomView};
+use super::views::ConfigTable;
 use super::{RpcErr, Session};
 use lensbench_analysis::Typed;
 use lensbench_core::System;
 use lensbench_design::swap::SwapReply;
 use lensbench_design::tolerance::{LensGeom, ToleranceReport};
+use lensbench_design::views::{OptimizeView, ThermalView, ZoomView};
 use lensbench_project::open::Source;
 use lensbench_project::surface_view::{LensView, SurfaceView, SurfacesView, UnitView};
 use serde_json::{json, Value};

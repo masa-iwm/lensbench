@@ -25,3 +25,4 @@ pub mod tol_report;
 pub mod tol_spec;
 pub mod tol_zmx;
 pub mod tolerance;
+pub mod views;

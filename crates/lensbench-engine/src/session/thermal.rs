@@ -1,11 +1,11 @@
 //! 熱の構成（OpticStudio の Make Thermal、[`lensbench_core::thermal`]）: 表にする `thermal` と、.zmx に書く `write` の
 //! `thermal`。どちらも今の構成を構成 1 にし、読み込んだ系は変えない
 
-use super::views::{ConfigRow, ThermalPoint, ThermalView};
 use super::RpcErr;
 use lensbench_core::report::system_data;
 use lensbench_core::thermal::{make_thermal, Thermal, ThermalSpec};
 use lensbench_core::System;
+use lensbench_design::views::{ConfigRow, ThermalPoint, ThermalView};
 
 /// 系 s の今の構成から熱の構成を作る
 pub(super) fn make(s: &System, t: &ThermalSpec) -> Result<Thermal, RpcErr> {

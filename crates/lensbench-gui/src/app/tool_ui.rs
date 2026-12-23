@@ -108,10 +108,10 @@ impl Core {
 
     /// ガラスの置き換えの結果 gs（問題の構成 i は状態 states[i]。空は開いている系）を組合せに当てる。当てられなければ
     /// None（それまでに書いた分は残る。呼ぶ側が文書ごと戻す）。状態があれば、置き換えた状態の材料を書き、states_only で
-    /// なければ基本の系の面の材料も基本の構成の状態の新しいガラスにする（書き方は [`crate::optim_panel::plan_glass`]）
+    /// なければ基本の系の面の材料も基本の構成の状態の新しいガラスにする（書き方は [`lensbench_gui_model::run_apply::opt::plan_glass`]）
     pub(super) fn apply_glass(
         &mut self,
-        gs: &[crate::optim_panel::GlassApply],
+        gs: &[lensbench_gui_model::run_apply::opt::GlassApply],
         states: &[String],
         states_only: bool,
     ) -> Option<()> {
@@ -177,7 +177,8 @@ impl Core {
                 .into_iter()
                 .map(|(n, a, b)| (n.clone(), a.clone(), b.clone()))
                 .collect();
-            let plan = crate::optim_panel::plan_glass(&users, &hits, zmx, states_only);
+            let plan =
+                lensbench_gui_model::run_apply::opt::plan_glass(&users, &hits, zmx, states_only);
             if plan.base_kept {
                 kept.push(j);
             }

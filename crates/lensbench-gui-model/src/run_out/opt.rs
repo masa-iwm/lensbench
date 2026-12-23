@@ -1,0 +1,272 @@
+//! 最適化の結果: 評価関数の履歴、変数と項の前と後、大域の探索・Hammer・非球面の面の探索・ガラスの置き換え
+
+use lensbench_core::text::fmt_num;
+use lensbench_design::views::{AsphereView, OptimizeView, SolutionView, TermValue};
+use lensbench_gui_base::i18n::{tr, trf};
+use serde_json::Value;
+
+use super::{texts, Cell, Grid, Line, Look, Part, Plot};
+use crate::run_set::opt::sheets::fmt_g;
+use crate::run_set::opt::{term_json, OptSet};
+
+/// 項の表の値の列: 結果 r を出した設定 params の項と同じ行なら、結果の（後の）値と寄与
+pub fn term_vals(p: &OptSet, run: Option<(&OptimizeView, &Value)>) -> Vec<Option<(f64, f64)>> {
+    let Some((r, params)) = run else {
+        return vec![None; p.terms.len()];
+    };
+    let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
+    // 結果の項はコメントの行を飛ばした順
+    let mut k = 0;
+    p.terms
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            if t.ty == "comment" {
+                return None;
+            }
+            k += 1;
+            (term_json(t).ok().as_ref() == params["terms"].get(i))
+                .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
+                .flatten()
+        })
+        .collect()
+}
+
+/// 評価関数の履歴（反復ごと）の図
+pub fn history(h: &[f64]) -> Part {
+    let points = (h.iter().enumerate())
+        .filter(|(_, v)| **v > 0.0)
+        .map(|(i, v)| [i as f64, v.log10()])
+        .collect();
+    Part::Plot(Plot {
+        id: "opt_history",
+        height: 140.0,
+        // 縦軸の名前は図の上に書く（縦書きの名前は図の高さより長く、上の行に重なる）
+        title: Some(tr("Merit (log10)").into()),
+        x: tr("Iteration").into(),
+        lines: vec![Line {
+            points,
+            ..Line::default()
+        }],
+        ..Plot::default()
+    })
+}
+
+fn stop_label(s: &str) -> &'static str {
+    match s {
+        "converged" => tr("Converged"),
+        "small_step" => tr("Variables barely move"),
+        "no_progress" => tr("No further decrease (local minimum)"),
+        "max_iter" => tr("Max iterations"),
+        "cancelled" => tr("Stopped"),
+        "no_vars" => tr("No variables"),
+        _ => "",
+    }
+}
+
+/// 結果 r の中身。params は回した設定、(scale, unit) は評価関数の単位（項の単位が混ざると単位なし）
+pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Vec<Part> {
+    let v = |x: f64| {
+        if unit.is_empty() {
+            fmt_g(x)
+        } else {
+            format!("{} {unit}", fmt_g(x * scale))
+        }
+    };
+    let mut out = vec![Part::Line {
+        text: trf(
+            "Merit {} → {} ({} iterations, {})",
+            &[
+                &v(r.merit0),
+                &v(r.merit),
+                &r.iterations,
+                &stop_label(&r.stop),
+            ],
+        ),
+        look: Look::Body,
+        tip: unit.is_empty().then(|| {
+            tr("The merit is √(Σ weight × residual² / Σ weight). Its terms have different units, so it has none").into()
+        }),
+    }];
+    if !r.history.is_empty() {
+        let h: Vec<f64> = (r.history.iter().copied())
+            .filter(|x| x.is_finite())
+            .collect();
+        out.push(history(&h));
+    }
+    let at = |v: &[f64], i: usize| Cell::Num(fmt_num(v.get(i).copied().unwrap_or(f64::NAN)));
+    let var = |(i, n): (usize, &String)| {
+        let mut row = vec![Cell::Text(n.clone()), at(&r.x0, i), at(&r.x, i)];
+        if r.applicable.get(i) == Some(&false) {
+            let t = tr("Does not apply to the open system's state");
+            row.push(Cell::Look(t.into(), Look::Note));
+        }
+        row
+    };
+    out.push(Part::Grid(Grid {
+        id: "opt_res_vars",
+        head: texts([tr("Variables"), tr("Before"), tr("After")]),
+        rows: r.names.iter().enumerate().map(var).collect(),
+        ..Grid::default()
+    }));
+    search(&mut out, r, &v);
+    let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
+    if !extra.is_empty() {
+        let row = |(i, t): (usize, &&TermValue)| {
+            let ty = params["terms"][i]["type"].as_str().unwrap_or("");
+            vec![
+                Cell::Text(format!("{} {ty}", i + 1)),
+                Cell::Num(fmt_g(t.value0)),
+                Cell::Num(fmt_g(t.value)),
+            ]
+        };
+        out.push(Part::Grid(Grid {
+            id: "opt_res_terms",
+            head: texts([tr("Term"), tr("Before"), tr("After")]),
+            rows: extra.iter().enumerate().map(row).collect(),
+            ..Grid::default()
+        }));
+    }
+    out.extend(r.notes.iter().map(|n| Part::note(n)));
+    out
+}
+
+/// 大域の探索・非球面の面の探索・Hammer（残した解）と、ガラスの置き換え（置き換えの表）。v は評価関数の値の書き方
+fn search(out: &mut Vec<Part>, r: &OptimizeView, v: &dyn Fn(f64) -> String) {
+    // 残した解の表。start は始点（試し）の列の見出し
+    let solutions = |id: &'static str, start: &str, s: &[SolutionView]| {
+        let row = |(i, s): (usize, &SolutionView)| {
+            vec![
+                Cell::Text(format!("{}", i + 1)),
+                Cell::Num(s.start.to_string()),
+                Cell::Num(v(s.merit)),
+            ]
+        };
+        Part::Grid(Grid {
+            id,
+            head: texts([tr("Solution"), start, tr("Merit function")]),
+            rows: s.iter().enumerate().map(row).collect(),
+            ..Grid::default()
+        })
+    };
+    if let Some(g) = &r.global_search {
+        out.push(Part::line(
+            trf(
+                "Global search: {} start points ({} could not be traced), best from start {}",
+                &[&g.ran, &g.failed, &g.best_start],
+            ),
+            Look::Body,
+        ));
+        if g.skipped > 0 {
+            let t = trf("{} start points were not run (stopped)", &[&g.skipped]);
+            out.push(Part::line(t, Look::Note));
+        }
+        out.push(solutions("opt_res_global", tr("Start point"), &g.solutions));
+    }
+    if let Some(a) = &r.best_asphere {
+        asphere(out, a, v);
+    }
+    if let Some(h) = &r.hammer {
+        out.push(Part::line(
+            trf(
+                "Hammer: {} rounds, {} trials ({} could not be traced), best from trial {}",
+                &[&h.rounds, &h.tried, &h.failed, &h.best_trial],
+            ),
+            Look::Body,
+        ));
+        let why = match h.end.as_str() {
+            "time" => tr("Stopped at the time limit"),
+            "cancelled" => tr("Stopped"),
+            _ => tr("Stopped at the round limit"),
+        };
+        out.push(Part::line(
+            trf(
+                "{} after {} s; moved {} times, went back to the best {} times",
+                &[&why, &format!("{:.1}", h.elapsed), &h.accepted, &h.restarts],
+            ),
+            Look::Note,
+        ));
+        out.push(solutions("opt_res_hammer", tr("Trial"), &h.solutions));
+    }
+    let Some(g) = &r.glass else {
+        return;
+    };
+    out.push(Part::line(
+        trf(
+            "Glass substitution: merit {} → {} ({} candidates tried)",
+            &[&v(g.merit_before), &v(r.merit), &g.tried],
+        ),
+        Look::Body,
+    ));
+    if g.changes.is_empty() {
+        let t = tr("No glass was changed (none improved the merit)");
+        out.push(Part::line(t, Look::Note));
+        return;
+    }
+    let rows = (g.changes.iter())
+        .map(|c| {
+            let surface = match &c.configs {
+                Some(k) => {
+                    let k: Vec<String> = k.iter().map(usize::to_string).collect();
+                    trf("{} (states {})", &[&c.surface, &k.join(", ")])
+                }
+                None => c.surface.to_string(),
+            };
+            vec![
+                Cell::Text(surface),
+                Cell::Num(c.from.clone()),
+                Cell::Num(c.to.clone()),
+                Cell::Num(format!("{:.5}", c.nd)),
+                Cell::Num(format!("{:.2}", c.vd)),
+                Cell::Num(v(c.merit)),
+            ]
+        })
+        .collect();
+    out.push(Part::Grid(Grid {
+        id: "opt_res_glass",
+        head: texts([
+            tr("Surface"),
+            tr("Before"),
+            tr("After"),
+            "nd",
+            "vd",
+            tr("Merit function"),
+        ]),
+        rows,
+        ..Grid::default()
+    }));
+}
+
+/// どの面を非球面にするかの探索の結果: 面ごとの最良（良い順）
+fn asphere(out: &mut Vec<Part>, a: &AsphereView, v: &dyn Fn(f64) -> String) {
+    let head = trf("Best asphere: spherical merit {}", &[&v(a.base_merit)]);
+    out.push(Part::line(head, Look::Body));
+    let mut seen: Vec<usize> = Vec::new();
+    let mut rows = Vec::new();
+    for t in a.tries.iter().filter(|t| t.merit.is_finite()) {
+        if seen.contains(&t.surface) {
+            continue;
+        }
+        seen.push(t.surface);
+        let names: Vec<&str> = (t.added.iter())
+            .map(|(n, _)| n.rsplit('.').next().unwrap_or(n))
+            .collect();
+        rows.push(vec![
+            Cell::Num(t.surface.to_string()),
+            Cell::Num(names.join(" ")),
+            Cell::Num(v(t.merit)),
+            Cell::Num(format!("{:+.1} %", 100.0 * (t.merit / a.base_merit - 1.0))),
+        ]);
+    }
+    out.push(Part::Grid(Grid {
+        id: "opt_res_asphere",
+        head: texts([
+            tr("Surface"),
+            tr("Added variables"),
+            tr("Merit function"),
+            tr("Merit change"),
+        ]),
+        rows,
+        ..Grid::default()
+    }));
+}

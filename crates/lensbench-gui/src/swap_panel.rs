@@ -9,15 +9,11 @@
 //! 要素 k（1 始まり）の後の空気が `dk`。
 
 use egui::{RichText, Ui};
-use serde_json::Value;
-
-use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
 use crate::argform::DescUi;
-use crate::json_view::fmt_num;
 use crate::optim_panel::{section, terms_ui};
 use crate::param_pick as pp;
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_model::run_set::names::{self, Set};
@@ -187,134 +183,4 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapSet) {
         .small()
         .color(theme::weak_text(ui.visuals())),
     );
-}
-
-fn lens_text(vendor: &str, part: &str, reversed: bool) -> String {
-    format!("{vendor} {part}{}", if reversed { " ↺" } else { "" })
-}
-
-/// 玉（2 枚組なら「前 + 後」）
-fn pair_text(vendor: &str, part: &str, reversed: bool, second: Option<&SwapPart>) -> String {
-    let a = lens_text(vendor, part, reversed);
-    match second {
-        Some(b) => format!("{a} + {}", lens_text(&b.vendor, &b.part, b.reversed)),
-        None => a,
-    }
-}
-
-fn cand_text(l: &SwapCand) -> String {
-    pair_text(&l.vendor, &l.part, l.reversed, l.second.as_ref())
-}
-
-/// 結果を描く。params は回した設定、used は組合せに入れた行。入れる行を押したらその番号
-pub(crate) fn result_ui(
-    ui: &mut Ui,
-    r: &SwapReply,
-    params: &Value,
-    used: Option<usize>,
-) -> Option<usize> {
-    let weak = theme::weak_text(ui.visuals());
-    let mut pick = None;
-    let count = r.count;
-    let Some(rows) = &r.results else {
-        // 数えただけ
-        let per: Vec<String> = r.slots.iter().map(|s| s.len().to_string()).collect();
-        ui.label(trf(
-            "{} sets (candidates per lens {})",
-            &[&count, &per.join(" × ")],
-        ));
-        for (k, s) in r.slots.iter().enumerate() {
-            let names: Vec<String> = s.iter().map(cand_text).collect();
-            let b = params["slots"][k]["block"].as_str().unwrap_or("");
-            egui::CollapsingHeader::new(format!("{b}: {}", names.len()))
-                .id_salt(("swap_cands", k))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(names.join(lensbench_gui_base::i18n::tr(", "))).small());
-                });
-        }
-        return None;
-    };
-    ui.label(trf(
-        "{} sets ({} evaluated, {} failed, {} s){}",
-        &[
-            &count,
-            &r.done.unwrap_or(0),
-            &r.failed.unwrap_or(0),
-            &fmt_num((r.seconds.unwrap_or(0.0) * 10.0).round() / 10.0),
-            &if r.cancelled == Some(true) {
-                tr(", stopped")
-            } else {
-                ""
-            },
-        ],
-    ));
-    // 焦点距離の目標があれば、評価関数と像だけの値が違う
-    let with_efl = rows
-        .iter()
-        .filter_map(|x| x.fit.as_ref())
-        .any(|f| f.image_merit.is_some() && f.image_merit != f.merit);
-    let vars = rows.iter().find_map(|x| x.fit.as_ref().map(|f| &f.vars));
-    let nvars = vars.map_or(0, Vec::len);
-    egui::ScrollArea::horizontal()
-        .id_salt("swap_res_h")
-        .show(ui, |ui| {
-            egui::Grid::new("swap_res").striped(true).show(ui, |ui| {
-                let mut hs = vec![tr("Rank").to_string(), String::new()];
-                hs.push(tr("Lens").into());
-                hs.push(tr("Merit function").into());
-                if with_efl {
-                    hs.push(tr("Image merit").into());
-                }
-                hs.push("EFL".into());
-                hs.push(tr("Total track").into());
-                hs.extend(vars.into_iter().flatten().map(|x| x.name.clone()));
-                for h in &hs {
-                    ui.label(RichText::new(h).small().color(weak));
-                }
-                ui.end_row();
-                for (i, x) in rows.iter().enumerate() {
-                    let mark = if used == Some(i) { " ✔" } else { "" };
-                    ui.label(format!("{}{mark}", i + 1));
-                    if ui
-                        .add_enabled(x.error.is_none(), egui::Button::new(tr("Use")).small())
-                        .on_hover_text(tr("Put this set into the system"))
-                        .clicked()
-                    {
-                        pick = Some(i);
-                    }
-                    let ls: Vec<String> = x
-                        .lenses
-                        .iter()
-                        .map(|l| pair_text(&l.vendor, &l.part, l.reversed, l.second.as_ref()))
-                        .collect();
-                    ui.label(ls.join(" / "));
-                    let fit = match (&x.error, &x.fit) {
-                        (None, Some(f)) => f,
-                        (e, _) => {
-                            ui.label(
-                                RichText::new(e.as_deref().unwrap_or(""))
-                                    .small()
-                                    .color(weak),
-                            );
-                            ui.end_row();
-                            continue;
-                        }
-                    };
-                    let nan = |v: Option<f64>| v.unwrap_or(f64::NAN);
-                    let short = |v: Option<f64>| format!("{:.4}", nan(v));
-                    ui.monospace(format!("{:.4e}", nan(fit.merit)));
-                    if with_efl {
-                        ui.monospace(format!("{:.4e}", nan(fit.image_merit)));
-                    }
-                    ui.monospace(short(fit.efl));
-                    ui.monospace(short(fit.total_track));
-                    for k in 0..nvars {
-                        ui.monospace(short(fit.vars.get(k).and_then(|v| v.x)));
-                    }
-                    ui.end_row();
-                }
-            });
-            lensbench_gui_kit::widgets::scroll_gap(ui);
-        });
-    pick
 }

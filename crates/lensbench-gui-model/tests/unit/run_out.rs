@@ -1,0 +1,184 @@
+//! 実行の結果のカードの中身（表・図・字）の試験
+
+use lensbench_design::tol_report::{CompStats, TiltStats};
+use lensbench_design::tolerance::ToleranceReport;
+use lensbench_design::views::{OptimizeView, TermValue, ZoomView};
+use lensbench_docedit::runs::{Progress, RunKind};
+use lensbench_gui_base::i18n::tr;
+use lensbench_gui_model::run_out::opt::term_vals;
+use lensbench_gui_model::run_out::tol::{histogram, term_unit, Comps, TolView};
+use lensbench_gui_model::run_out::{opt, progress_text, swap, tol, zoom, Cell, Grid, Look, Part};
+use lensbench_gui_model::run_set::opt::{OptSet, TermRow};
+use serde_json::{json, Value};
+
+/// 並びの中の表 id
+fn grid<'a>(parts: &'a [Part], id: &str) -> &'a Grid {
+    (parts.iter())
+        .find_map(|p| match p {
+            Part::Grid(g) if g.id == id => Some(g),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// 項の値の列はコメントの行を飛ばした順に当て、回した後に変えた行には出さない
+#[test]
+fn term_values_skip_comments() {
+    let mut c = TermRow::new("comment");
+    c.set("text", "image quality");
+    let mut q = TermRow::new("paraxial");
+    q.set("target", "50");
+    let mut p = OptSet::new();
+    p.terms = vec![c, q];
+    let params = p.params().unwrap();
+    let tv = |default: bool, value: f64| TermValue {
+        default,
+        value0: value,
+        value,
+        value_kind: "quantity".into(),
+        contrib0: 100.0,
+        contrib: 100.0,
+        rays: None,
+    };
+    let r = OptimizeView {
+        terms: vec![tv(true, 1.0), tv(false, 49.0)],
+        ..Default::default()
+    };
+    assert_eq!(
+        term_vals(&p, Some((&r, &params))),
+        vec![None, Some((49.0, 100.0))]
+    );
+    // 回した後に変えた行には出さない
+    p.terms[1].weight = "3".into();
+    assert_eq!(term_vals(&p, Some((&r, &params))), vec![None, None]);
+}
+
+#[test]
+fn term_units() {
+    assert_eq!(term_unit("spot #1"), "mm");
+    assert_eq!(term_unit("wavefront #2 (config 1)"), tr("waves"));
+    assert_eq!(term_unit("mtf #3"), "");
+    assert_eq!(term_unit("ray #4"), "");
+}
+
+#[test]
+fn comp_dists_and_histogram() {
+    let r = ToleranceReport {
+        compensators: vec![CompStats {
+            name: "M.tx".into(),
+            values: vec![Some(0.1), None, Some(-0.2)],
+            ..Default::default()
+        }],
+        tilt_magnitudes: vec![TiltStats {
+            name: "M.tilt".into(),
+            values: vec![Some(6.0), None, Some(12.0)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let c = Comps::of(&r);
+    let d = &c.dists;
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0].values, vec![0.1, -0.2]);
+    assert_eq!(d[1].name, "M.tilt [′]");
+    // 前の結果で選んだ番号が無ければ最後の物。累積分布は小さい順
+    let v = TolView { sel: 5, cdf: true };
+    assert_eq!(c.picked(&v), 1);
+    let v = TolView { sel: 0, cdf: true };
+    let Some(Part::Plot(p)) = c.plot(&v) else {
+        panic!("no plot")
+    };
+    assert_eq!(p.lines[0].points, vec![[-0.2, 50.0], [0.1, 100.0]]);
+    let v: Vec<f64> = (0..100).map(|i| i as f64).collect();
+    let h = histogram(&v);
+    assert_eq!(h.len(), 10);
+    assert_eq!(h.iter().map(|x| x.2).sum::<f64>(), 100.0);
+    assert_eq!(h[9].2, 10.0);
+    // 値がすべて同じでも区間を作る
+    let h = histogram(&[2.0; 4]);
+    assert_eq!(h.iter().map(|x| x.2).sum::<f64>(), 4.0);
+    assert!(histogram(&[]).is_empty());
+    // 補償子が無ければ、表も図も無い
+    let none = ToleranceReport::default();
+    let c = Comps::of(&none);
+    assert!(c.table().is_empty() && !c.has_plot() && c.plot(&TolView::default()).is_none());
+    assert!(tol::tail(&none).is_empty());
+}
+
+/// 単位の無い評価関数には理由の説明が付き、開いている系に効かない変数はその行に書く
+#[test]
+fn optimize_parts_say_what_does_not_apply() {
+    let r = OptimizeView {
+        names: vec!["3.t".into(), "5.t".into()],
+        x0: vec![1.0, 2.0],
+        x: vec![1.5, 2.5],
+        applicable: vec![true, false],
+        ..Default::default()
+    };
+    let p = opt::parts(&r, &Value::Null, (1.0, ""));
+    assert!(matches!(&p[0], Part::Line { tip: Some(_), .. }));
+    let g = grid(&p, "opt_res_vars");
+    assert_eq!(g.rows[0].len(), 3);
+    assert!(matches!(&g.rows[1][3], Cell::Look(_, Look::Note)));
+    let p = opt::parts(&r, &Value::Null, (1e3, "µm"));
+    assert!(matches!(&p[0], Part::Line { tip: None, .. }));
+}
+
+/// 追跡できなかった組は使えず、理由を書く。入れた行には印
+#[test]
+fn swap_rows_that_failed_cannot_be_used() {
+    let part = json!({"block": "L1", "vendor": "A", "part": "L1", "reversed": true, "efl": 100.0, "diameter": 25.0});
+    let r = json!({"count": 2, "done": 2, "failed": 1, "seconds": 1.23, "slots": [], "results": [
+        {"i": 0, "lenses": [part], "merit0": 1.0, "merit": 0.5, "image_merit": 0.5, "start": null,
+            "stop": "converged", "iterations": 3, "efl": 100.0, "total_track": 120.0,
+            "vars": [{"name": "3.t", "param": "3.t", "x0": 3.0, "x": 4.0}]},
+        {"i": 1, "lenses": [part], "error": "no ray"},
+    ]});
+    let r = serde_json::from_value(r).unwrap();
+    let p = swap::parts(&r, &Value::Null, Some(0));
+    let g = grid(&p, "swap_res");
+    assert_eq!(g.head.len(), g.rows[0].len());
+    assert_eq!(
+        g.rows[0][..3],
+        [
+            Cell::Text("1 ✔".into()),
+            Cell::Use(true),
+            Cell::Text("A L1 ↺".into()),
+        ]
+    );
+    assert_eq!(g.rows[1][1], Cell::Use(false));
+    assert_eq!(g.rows[1][3], Cell::Look("no ray".into(), Look::Note));
+}
+
+/// 解けなかった値は表で「—」、図では飛ばす
+#[test]
+fn zoom_values_that_are_missing_are_dashes() {
+    let pt = |pos: f64, x: Value| {
+        json!({"pos": pos, "state": null, "target": 50.0, "merit": null, "stop": "failed", "error": null,
+            "iterations": 0, "efl": 50.0, "G2.shift": x})
+    };
+    let r: ZoomView = serde_json::from_value(json!({"quantity": "efl", "merit_kind": "spot",
+        "vars": ["G2.shift"], "path": [pt(0.0, json!(1.0)), pt(1.0, Value::Null)], "warnings": []}))
+    .unwrap();
+    let p = zoom::parts(&r);
+    let g = grid(&p, "zoom_path");
+    assert_eq!(g.rows[1][4], Cell::Text("—".into()));
+    assert_eq!(g.rows[0][5], Cell::Text("—".into()));
+    let Part::Plot(f) = &p[1] else {
+        panic!("no plot")
+    };
+    assert_eq!(f.lines[0].points, vec![[0.0, 1.0]]);
+}
+
+/// 残りの見込みは、2 秒を過ぎて 2 % を超えてから出す
+#[test]
+fn the_time_left_waits_for_a_steady_guess() {
+    let p = Progress {
+        done: 25,
+        total: Some(100),
+        ..Default::default()
+    };
+    let t = |secs| progress_text(RunKind::Tolerance, &p, &Value::Null, secs);
+    assert!(t(10.0).contains("30"), "{}", t(10.0));
+    assert!(t(10.0).len() > t(1.0).len());
+}

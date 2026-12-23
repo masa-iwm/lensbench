@@ -1,8 +1,8 @@
 //! ズーム軌跡（CLI の `zoom`・serve の `zoom`）
 
-use crate::session::views::{ZoomPoint, ZoomView};
 use lensbench_core::System;
 pub use lensbench_design::dls_spec::{DlsChoice, ZoomParams};
+use lensbench_design::views::{ZoomPoint, ZoomView};
 use lensbench_optim::zoom;
 use serde_json::{json, Value};
 

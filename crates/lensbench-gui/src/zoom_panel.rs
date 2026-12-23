@@ -2,12 +2,8 @@
 //! 目標に合わせる。状態の並びは読み込んだ系の状態（.zmx は構成）から選び、結果は軌跡の表と図にする。
 
 use egui::{RichText, Ui};
-use egui_plot::{Legend, Line, Plot, Points};
-use serde_json::Value;
 
-use crate::json_view::fmt_num;
 use crate::optim_panel::section;
-use lensbench_engine::session::views::{ZoomPoint, ZoomView};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
@@ -163,70 +159,4 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomSaved, weak: egui::Color32) {
         .small()
         .color(weak),
     );
-}
-
-/// 結果を描く
-pub(crate) fn result_ui(ui: &mut Ui, r: &ZoomView) {
-    let weak = theme::weak_text(ui.visuals());
-    let q = r.quantity.as_str();
-    let f = |v: Option<f64>| v.filter(|x| x.is_finite()).map_or("—".into(), fmt_num);
-    let key = |pt: &ZoomPoint, k: &str| pt.extra.get(k).and_then(Value::as_f64);
-    egui::ScrollArea::horizontal()
-        .id_salt("zoom_table")
-        .show(ui, |ui| {
-            egui::Grid::new("zoom_path")
-                .striped(true)
-                .num_columns(4 + r.vars.len())
-                .show(ui, |ui| {
-                    ui.strong(tr("Position"));
-                    ui.strong(tr("State"));
-                    ui.strong(tr("Target"));
-                    ui.strong(if q == "pmag" {
-                        tr("Paraxial magnification")
-                    } else {
-                        tr("Focal length")
-                    });
-                    for v in &r.vars {
-                        ui.strong(v);
-                    }
-                    ui.strong(tr("Image merit"));
-                    ui.end_row();
-                    for pt in &r.path {
-                        ui.label(f(Some(pt.pos)));
-                        ui.label(pt.state.as_deref().unwrap_or(""));
-                        ui.label(f(pt.target));
-                        ui.label(f(key(pt, q)));
-                        for v in &r.vars {
-                            ui.label(f(key(pt, v)));
-                        }
-                        ui.label(f(Some(pt.merit)));
-                        ui.end_row();
-                    }
-                });
-            lensbench_gui_kit::widgets::scroll_gap(ui);
-        });
-    // 変数の軌跡（横軸は位置: 状態 k は k）
-    let plot = Plot::new("zoom_plot")
-        .height(180.0)
-        .legend(Legend::default())
-        .x_axis_label(tr("Position (state index, from 0)"));
-    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pu| {
-        for (i, v) in r.vars.iter().enumerate() {
-            let pts: Vec<[f64; 2]> = r
-                .path
-                .iter()
-                .filter_map(|pt| Some([pt.pos, key(pt, v)?]))
-                .collect();
-            let c = theme::series(i);
-            pu.line(Line::new(v, pts.clone()).color(c));
-            pu.points(Points::new("", pts).radius(3.0_f32).color(c));
-        }
-    });
-    for w in r.warnings.iter().chain(&r.notes) {
-        ui.label(
-            RichText::new(lensbench_core::i18n::tr(w))
-                .small()
-                .color(weak),
-        );
-    }
 }

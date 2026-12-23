@@ -371,7 +371,7 @@ impl Core {
 
     /// 流しているスクリプトの進み（割合と文。知らせていなければ秒数）
     fn script_progress(&self, ui: &mut Ui, run: &Run) {
-        let secs = run_ui::secs_text(self.p.scripts.secs());
+        let secs = lensbench_gui_model::run_out::secs_text(self.p.scripts.secs());
         let (f, text) = run.progress.clone().unwrap_or_default();
         let text = format!("{text} · {secs}");
         let bar = match f {

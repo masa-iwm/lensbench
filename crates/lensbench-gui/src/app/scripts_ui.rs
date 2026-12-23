@@ -288,7 +288,10 @@ impl Core {
         match &state {
             RunState::Failed(e) => self.fail(format!("{name}: {e}")),
             RunState::Stopped => self.info(trf("{}: stopped", &[&name])),
-            _ => self.info(trf("{}: finished ({})", &[&name, &run_ui::secs_text(secs)])),
+            _ => self.info(trf(
+                "{}: finished ({})",
+                &[&name, &lensbench_gui_model::run_out::secs_text(secs)],
+            )),
         }
         let i = self.other_index(doc);
         let p = match i {

@@ -34,6 +34,9 @@ pub mod overlay;
 pub mod panel;
 pub mod plane;
 pub mod results;
+pub mod run_apply;
+pub mod run_out;
+pub mod run_result;
 pub mod run_set;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod script;

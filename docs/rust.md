@@ -194,6 +194,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 スキーマと `Desc`（欄の並びと短い名前）から作る。表（変数・メリットファンクションの項・差し替えるレンズ・出発点・状態・公差）は
 設定を借りる `Sheet` で、`run_set::names` がパラメータの名前の候補と説明を作る。表の選択と書き換え中の字は画面の側が別に持つ。
 解析の結果（JSON）は `results::sheet::Sheets` が、名前と単位の付いた表の並びにする（丸め・並べ替えの順も）。写し・CSV の表は `results::tables`。
+実行の結果は `run_result::RunResult`（計算の側の型のまま）で、カードに出す字・表・図・畳める節は `run_out` が `Part` の並びにする。文書に入れる操作は `run_apply`。
 面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）、注意の型は `lensbench_project::notices`（`notices` の答え）。
 
 操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を

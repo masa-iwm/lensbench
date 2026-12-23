@@ -260,7 +260,7 @@ fn config_table(sess: &Session) -> Result<views::ConfigTable, RpcErr> {
     let Current {
         sys: s, spec, src, ..
     } = sess.current_full()?;
-    let rows = views::ConfigRow::of(&s);
+    let rows = lensbench_design::views::ConfigRow::of(&s);
     let (n, active) = s.configs().map_or((1, 1), |c| (c.n, c.active));
     // 読み込んだときのファイルの中身から（.zmx でなければ 1）
     let zmx_cfgs = src.configurations()?;
