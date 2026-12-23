@@ -25,7 +25,6 @@ mod crash;
 mod draw_egui;
 #[cfg(test)]
 mod expect;
-mod export_table;
 pub mod ext;
 mod figure_view;
 mod figures;
@@ -53,13 +52,10 @@ mod print;
 mod pst_view;
 #[cfg(any(target_arch = "wasm32", test))]
 mod remote_plan;
-mod result_labels;
 mod rows_ui;
 mod run_data;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
-#[cfg(not(target_arch = "wasm32"))]
-mod script_results;
 mod scripts;
 mod split;
 mod state_table;

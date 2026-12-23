@@ -286,7 +286,8 @@ impl Core {
                     plots::spot(
                         ui,
                         (id, r.gen),
-                        out.get::<SpotOut>(ui, ("spot", id, "now"), r.gen).as_deref(),
+                        out.get::<SpotOut>(ui, ("spot", id, "now"), r.gen)
+                            .as_deref(),
                         prev.and_then(|p| p.get::<SpotOut>(ui, ("spot", id, "prev"), r.gen))
                             .as_deref(),
                         &sys,
@@ -301,19 +302,7 @@ impl Core {
                     {
                         Some((r, t)) if r == at => t,
                         _ => {
-                            let mut s = serde_json::to_string_pretty(shown).unwrap_or_default();
-                            if s.len() > JSON_VIEW_MAX {
-                                let mut cut = JSON_VIEW_MAX;
-                                while !s.is_char_boundary(cut) {
-                                    cut -= 1;
-                                }
-                                s.truncate(cut);
-                                s.push('\n');
-                                s.push_str(&trf(
-                                    "… (truncated at {} characters; use Copy or Save for the full text)",
-                                    &[&JSON_VIEW_MAX],
-                                ));
-                            }
+                            let s = lensbench_gui_model::results::sheet::json_text(shown);
                             let t = std::sync::Arc::new(s);
                             ui.data_mut(|d| d.insert_temp(at_id, (at, t.clone())));
                             t

@@ -876,7 +876,7 @@ fn script_runs(
 ) -> Vec<(
     u64,
     lensbench_docedit::runs::RunState,
-    crate::script_results::Run,
+    lensbench_gui_model::script::Run,
 )> {
     let c = &h.state().c;
     let d = (std::iter::once(&c.d).chain(&c.others)).find(|d| d.id == doc);
@@ -890,7 +890,7 @@ fn script_runs(
         .collect()
 }
 
-fn log_of(r: &crate::script_results::Run) -> Vec<String> {
+fn log_of(r: &lensbench_gui_model::script::Run) -> Vec<String> {
     r.log.iter().map(|l| l.text.clone()).collect()
 }
 
@@ -1097,7 +1097,7 @@ fn script_results_are_kept_across_runs() {
 /// 「ジョブ/名前」で並び、ジョブを選ぶと結果がそのジョブだけになる。停止は孫（ジョブ）も止める。Python が無ければ飛ばす
 #[test]
 fn script_jobs_show_in_the_table_and_stop_with_the_script() {
-    use crate::script_results::JobState;
+    use lensbench_gui_model::script::JobState;
     let _g = serial();
     let mut h = harness(Args::default());
     if !has_python(&mut h) {

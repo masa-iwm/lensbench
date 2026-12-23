@@ -131,11 +131,11 @@ pub(crate) use native::*;
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use super::*;
-    pub(crate) use crate::script_results::{
+    use lensbench_gui_base::i18n::tr;
+    pub(crate) use lensbench_gui_model::script::{
         parse_result, put_job, put_result, Item, Job, JobState, Line, Progress, Result1, Run,
         Shown, JOB_MARK, RESULT_MARK,
     };
-    use lensbench_gui_base::i18n::tr;
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
@@ -163,6 +163,30 @@ mod native {
     /// 中身を読む・書く
     pub(crate) fn lock(r: &Mutex<Run>) -> MutexGuard<'_, Run> {
         r.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 今の時刻（UTC、ISO 8601 の秒まで。例 2026-12-08T01:02:03Z）
+    fn utc_now() -> String {
+        let t = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let (days, sec) = (t.div_euclid(86_400), t.rem_euclid(86_400));
+        // 日数から年月日（Howard Hinnant の civil_from_days）
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        format!(
+            "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+            sec / 3600,
+            sec / 60 % 60,
+            sec % 60
+        )
     }
 
     /// 実行の終わり方
@@ -338,7 +362,7 @@ mod native {
             let live: Live = Arc::new(Mutex::new(Run {
                 script: script.to_string(),
                 args: all,
-                started: crate::script_results::utc_now(),
+                started: utc_now(),
                 ..Default::default()
             }));
             self.live = Some((live.clone(), web_time::Instant::now()));
@@ -498,7 +522,7 @@ mod native {
                     match parse_result(j) {
                         Ok(Item::Result(x)) => put_result(&mut lock(&live).results, x),
                         Ok(Item::System(x)) => {
-                            let x = crate::script_results::keep_system(&keep, x);
+                            let x = lensbench_gui_model::script::keep_system(&keep, x);
                             let v = &mut lock(&live).systems;
                             v.retain(|y| y.name != x.name);
                             v.push(x);

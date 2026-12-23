@@ -283,9 +283,6 @@ impl Core {
     }
 }
 
-/// 結果の JSON の表示で見せる長さ（字数。これより長い分は切る）
-const JSON_VIEW_MAX: usize = 200_000;
-
 /// serve の要求の名前を画面の言葉に（状態の行）
 fn method_label(m: &str) -> String {
     let ja = match m {

@@ -1,7 +1,7 @@
 //! 解析の窓の印刷: 図の画像（か結果の表）と設定の見出しを HTML にしてブラウザで開き、ブラウザの印刷の窓を出す
 //! （プリンタを選べ、PDF にも保存できる。アプリ版は一時フォルダに書いて既定のブラウザで、Web 版は新しいタブで開く）
 
-use crate::export_table::Table;
+use lensbench_gui_model::results::tables::Table;
 
 /// 印刷する中身
 #[derive(Default)]
@@ -268,8 +268,10 @@ mod tests {
             tables: vec![Table {
                 name: "rows".into(),
                 cols: vec!["x".into()],
-                rows: vec![vec![crate::export_table::Cell::Num("1".into())]],
-                kind: crate::export_table::Kind::Rows,
+                rows: vec![vec![lensbench_gui_model::results::tables::Cell::Num(
+                    "1".into(),
+                )]],
+                kind: lensbench_gui_model::results::tables::Kind::Rows,
             }],
         };
         let h = d.html("Printed");

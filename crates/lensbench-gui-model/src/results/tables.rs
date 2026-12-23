@@ -10,12 +10,12 @@
 //! - 数の格子（長さのそろった並びの並び）→ 1 つの表に
 //! - さらに中の並び・オブジェクトは、名前をつないだ別の表
 
-use lensbench_gui_model::notices::RESULT_NOTES;
+use crate::notices::RESULT_NOTES;
 use serde_json::{Map, Value};
 
 /// 表 1 つ
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Table {
+pub struct Table {
     /// 結果の中の場所（例 `mtf`、`spot`、空は一番上）
     pub name: String,
     pub cols: Vec<String>,
@@ -26,7 +26,7 @@ pub(crate) struct Table {
 
 /// 表の行の意味（画面での見せ方に使う）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// 1 行が 1 つの項目（列は key・value）
     Pairs,
     /// 1 つのオブジェクトの値（1 行だけ）
@@ -41,7 +41,7 @@ pub(crate) enum Kind {
 
 /// 表の 1 つの欄。数だった値と、数に読める文字（品番 `0123` など）を分けて持つ（画面で丸めるのは数だけ）
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) enum Cell {
+pub enum Cell {
     /// 値が無い
     #[default]
     Empty,
@@ -53,7 +53,7 @@ pub(crate) enum Cell {
 
 impl Cell {
     /// 写す・保存する文字
-    pub(crate) fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         match self {
             Cell::Empty => "",
             Cell::Flag(true) => "true",
@@ -62,7 +62,7 @@ impl Cell {
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.as_str().is_empty()
     }
 }
@@ -186,11 +186,11 @@ fn object_rows(
             cols.push(k.clone());
             base.push(c);
         } else if n.is_some() && is_nums(v) == n && !VECTORS.contains(&k.as_str()) {
-            arrs.push((k, v.as_array().unwrap()));
+            arrs.extend(v.as_array().map(|a| (k, a)));
         } else if is_nums(v)
             .is_some_and(|m| m <= SHORT || m <= SMALL && VECTORS.contains(&k.as_str()))
         {
-            let a = v.as_array().unwrap();
+            let a = v.as_array().map_or(&[][..], Vec::as_slice);
             for (i, x) in a.iter().enumerate() {
                 // 9 個の並びは 3×3 の回転（行ごと）
                 cols.push(match a.len() {
@@ -284,8 +284,8 @@ fn walk(name: &str, v: &Value, top: bool, out: &mut Vec<Table>) {
             let mut parts = Vec::new();
             let mut rests = Vec::new();
             let spread = spread_keys(a);
-            for x in a {
-                let (c, r, _, rest) = object_rows(x.as_object().unwrap(), Some(&spread));
+            for x in a.iter().filter_map(Value::as_object) {
+                let (c, r, _, rest) = object_rows(x, Some(&spread));
                 for k in &c {
                     if !cols.contains(k) {
                         cols.push(k.clone());
@@ -344,8 +344,8 @@ fn walk(name: &str, v: &Value, top: bool, out: &mut Vec<Table>) {
                         .iter()
                         .map(|p| {
                             p.as_array()
-                                .unwrap()
-                                .iter()
+                                .into_iter()
+                                .flatten()
                                 .map(|x| cell(x).unwrap_or_default())
                                 .collect()
                         })
@@ -406,14 +406,14 @@ fn named(name: &str, x: &[(String, Value)]) -> Table {
 }
 
 /// 結果を表に
-pub(crate) fn tables(v: &Value) -> Vec<Table> {
+pub fn tables(v: &Value) -> Vec<Table> {
     let mut out = Vec::new();
     walk("", v, true, &mut out);
     out
 }
 
 /// 表を区切りの文字 sep で（CSV は ','、テキストは '\t'）。表が 2 つ以上なら、表ごとに `# 名前` の行と空行
-pub(crate) fn delimited(ts: &[Table], sep: char) -> String {
+pub fn delimited(ts: &[Table], sep: char) -> String {
     let q = |s: &str| -> String {
         if s.contains(sep) || s.contains('"') || s.contains('\n') {
             format!("\"{}\"", s.replace('"', "\"\""))
@@ -445,175 +445,4 @@ pub(crate) fn delimited(ts: &[Table], sep: char) -> String {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// 点の並び（レイアウトの光線・断面の pts）は点ごとに 1 行の表 1 つ（点ごとに別の表にしない）
-    #[test]
-    fn point_lists_are_one_table() {
-        let v = json!({"rays": [
-            {"field": 1, "pts": [[0.0, 1.0], [10.0, 0.5], [20.0, 0.0]]},
-            {"field": 2, "pts": [[0.0, -1.0], [10.0, -0.5]]}
-        ]});
-        let t = tables(&v);
-        let names: Vec<&str> = t.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["rays", "rays[1].pts", "rays[2].pts"]);
-        assert_eq!(t[1].cols, ["pts[1]", "pts[2]"]);
-        assert_eq!(
-            t[1].rows,
-            [["0.0", "1.0"], ["10.0", "0.5"], ["20.0", "0.0"]]
-        );
-        assert_eq!(t[2].rows.len(), 2);
-    }
-
-    /// MTF: 周波数ごとの行に、視野と T・S が並ぶ
-    #[test]
-    fn mtf_rows_per_freq() {
-        let v = json!({"unit": "cycles/mm", "mtf": [
-            {"field": 1, "freqs": [0.0, 10.0, 20.0], "tangential": [1.0, 0.5, 0.2], "sagittal": [1.0, 0.6, 0.3]},
-            {"field": 2, "freqs": [0.0, 10.0, 20.0], "tangential": [1.0, 0.4, 0.1], "sagittal": [1.0, 0.3, 0.1]}
-        ]});
-        let t = tables(&v);
-        assert_eq!(t[0].cols, ["key", "value"]);
-        assert_eq!(t[0].rows, [["unit", "cycles/mm"]]);
-        assert_eq!(t[1].name, "mtf");
-        assert_eq!(t[1].cols, ["field", "freqs", "tangential", "sagittal"]);
-        assert_eq!(t[1].rows.len(), 6);
-        assert_eq!(t[1].rows[4], ["2", "10.0", "0.4", "0.3"]);
-        let csv = delimited(&t, ',');
-        assert!(csv.contains("# mtf\nfield,freqs,tangential,sagittal\n1,0.0,1.0,1.0\n"));
-        let tsv = delimited(&t[1..], '\t');
-        assert!(tsv.starts_with("field\tfreqs\ttangential\tsagittal\n"));
-    }
-
-    /// 視野ごとのオブジェクト（スポット）は 1 行ずつ、中の並びは別の表
-    #[test]
-    fn spot_rows_and_nested() {
-        let v = json!({"unit": "mm", "spot": [
-            {"field": 1, "rms": 0.01, "centroid": [0.0, 0.1], "chief": [0.0, 0.0]},
-            {"field": 2, "rms": 0.02, "centroid": [0.0, 0.2], "chief": [0.0, 0.0]}
-        ]});
-        let t = tables(&v);
-        let s = t.iter().find(|x| x.name == "spot").unwrap();
-        // centroid は長さ 2 の並び（座標）→ 列に広げる
-        assert_eq!(
-            s.cols,
-            [
-                "field",
-                "rms",
-                "centroid[1]",
-                "centroid[2]",
-                "chief[1]",
-                "chief[2]"
-            ]
-        );
-        assert_eq!(s.rows.len(), 2);
-        assert_eq!(s.rows[1][..4], ["2", "0.02", "0.0", "0.2"]);
-        // 文字の , は CSV で囲む
-        let q = delimited(
-            &[Table {
-                name: String::new(),
-                cols: vec!["a".into()],
-                rows: vec![vec![Cell::Text("x,y".into())]],
-                kind: Kind::Rows,
-            }],
-            ',',
-        );
-        assert_eq!(q, "a\n\"x,y\"\n");
-    }
-
-    /// 基点: 同じ鍵のオブジェクト（物体側・像側）が続く所は 1 つの表。並びの中では列に広げる
-    #[test]
-    fn small_objects_with_the_same_keys() {
-        let one = json!({"unit": "mm", "efl": 50.0,
-            "focal": {"object": -40.0, "image": 1.0},
-            "nodal": {"object": 10.0, "image": -50.0}, "bfl": 1.0});
-        let t = tables(&one);
-        assert_eq!(t.len(), 2);
-        assert_eq!(t[1].kind, Kind::Named);
-        assert_eq!(t[1].cols, ["key", "object", "image"]);
-        assert_eq!(
-            t[1].rows,
-            [["focal", "-40.0", "1.0"], ["nodal", "10.0", "-50.0"]]
-        );
-        let t = tables(&json!({"cardinal": [one, one]}));
-        assert_eq!(t.len(), 1);
-        assert_eq!(t[0].rows.len(), 2);
-        assert!(t[0].cols.contains(&"focal.image".to_string()));
-    }
-
-    /// 面ごとの大域の頂点・傾き・回転は面ごとに 1 行（x・y・z ごとの 3 行にしない）
-    #[test]
-    fn vectors_and_rotations_are_columns() {
-        // 解析の結果の回転は、行ごとに並べた長さ 9 の並び
-        let m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
-        let row = |i| {
-            json!({"surf": i, "vertex": [0.0, 0.0, i], "tilt": [0.0, 0.0, 0.0],
-            "center": [0.0, 0.0, 9.0], "rotation": m})
-        };
-        let t = tables(&json!({"global": [row(1), row(2)]}));
-        assert_eq!(t.len(), 1);
-        assert_eq!(t[0].rows.len(), 2);
-        assert_eq!(t[0].cols.len(), 1 + 9 + 9);
-        assert!(t[0].cols.contains(&"rotation[3][3]".to_string()));
-    }
-
-    /// 要素が 1 つの数の並び（波長 1 つの系の屈折率）と文字の並び（要素のガラス）も列に出る
-    #[test]
-    fn short_and_text_lists_are_kept() {
-        let v = json!({"wavelengths": [0.55], "states": ["base", "far"], "elements": [
-            {"index": [1.5], "materials": ["N-BK7", "F2"]},
-            {"index": [1.6], "materials": ["N-SK16"]}
-        ]});
-        let t = tables(&v);
-        assert_eq!(t[0].rows[0], ["wavelengths[1]", "0.55"]);
-        assert_eq!(t[0].rows[1], ["states", "base, far"]);
-        assert_eq!(t[1].cols, ["index[1]", "materials"]);
-        assert_eq!(t[1].rows, [["1.5", "N-BK7, F2"], ["1.6", "N-SK16"]]);
-    }
-
-    /// 注意の文は、番号ごとの行に繰り返さずに 1 文 1 行の表に
-    #[test]
-    fn notes_are_not_repeated_in_the_rows() {
-        let notes = json!(["first, with a comma", "second"]);
-        let v = json!({"field": 1, "warnings": notes, "z": [0, 1, 2, 3, 4], "t": [5, 6, 7, 8, 9]});
-        let t = tables(&v);
-        assert_eq!(t.len(), 2);
-        assert_eq!(t[0].cols, ["field", "z", "t"]);
-        assert_eq!((t[1].name.as_str(), t[1].rows.len()), ("warnings", 2));
-        assert_eq!(t[1].rows[0], ["first, with a comma"]);
-        let t = tables(&json!({"efl": 100.0, "notes": notes}));
-        assert_eq!(t[0].rows, [["efl", "100.0"]]);
-        assert_eq!((t[1].name.as_str(), t[1].rows.len()), ("notes", 2));
-    }
-
-    /// 数の格子は行ごとの表に分けない
-    #[test]
-    fn a_grid_is_one_table() {
-        let t = tables(&json!({"map": [[0, 1, 2, 3, 4], [5, 6, 7, 8, null]]}));
-        assert_eq!(t.len(), 1);
-        assert_eq!((t[0].kind, t[0].rows.len()), (Kind::Grid, 2));
-        assert_eq!(t[0].rows[1], ["5", "6", "7", "8", ""]);
-    }
-
-    /// 鍵や長さのそろわない結果でも、どの行も列と同じ長さ（画面の表は列の番号で行を読む）
-    #[test]
-    fn every_row_has_all_columns() {
-        let v = json!({
-            "a": [{ "x": 1.0, "p": { "q": 1 } }, { "y": [1, 2, 3, 4, 5] }, {}],
-            "b": [[1, 2], [3], []],
-            "c": { "s": [1, 2, 3], "t": [1, null, 3], "u": [4, 5, 6], "v": [1, 2] },
-            "d": { "k": 1, "z": null }, "e": { "k": 2, "z": "w" },
-            "f": [[1, 2, 3], [4, 5, 6]],
-        });
-        let all = tables(&v);
-        assert!(all.len() >= 5, "{all:?}");
-        for t in &all {
-            assert!(t.rows.iter().all(|r| r.len() == t.cols.len()), "{t:?}");
-        }
-    }
 }

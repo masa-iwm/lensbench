@@ -571,7 +571,7 @@ def _job_mark(obj: dict) -> None:
 
 
 def _safe(name: str) -> str:
-    """名前をファイル名に使える形に（GUI の ``script_results::safe`` と同じ）。字を置き換えたときは元の名前の
+    """名前をファイル名に使える形に（``lensbench_gui_model::script::safe`` と同じ）。字を置き換えたときは元の名前の
     FNV-1a（32 ビット、UTF-8）を 16 進で足し、"t/1" と "t_1" が同じファイルを指さないようにする"""
     s = "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
     if s == name:

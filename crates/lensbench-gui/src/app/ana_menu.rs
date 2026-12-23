@@ -240,7 +240,7 @@ impl Core {
             lensbench_gui_kit::image_util::request_screenshot(ctx);
         } else {
             let mut doc = doc;
-            doc.tables = crate::export_table::tables(&v);
+            doc.tables = lensbench_gui_model::results::tables::tables(&v);
             self.finish_print(ctx, &cfg.cmd, doc);
         }
     }

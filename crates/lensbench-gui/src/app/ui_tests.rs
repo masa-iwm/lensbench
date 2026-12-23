@@ -1089,7 +1089,7 @@ fn layout_copy_menu() {
         v["surfaces"].as_array().is_some_and(|a| !a.is_empty()),
         "{v}"
     );
-    let t = crate::export_table::tables(&v);
+    let t = lensbench_gui_model::results::tables::tables(&v);
     assert!(
         t.iter().any(|t| t.name == "surfaces"),
         "{:?}",

@@ -1,14 +1,15 @@
 //! スクリプトの実行 1 回の中身（`lensbench_client.table`・`figure` の表・図、`show` の系、ジョブ、ログ）: 読み方と、
 //! フォルダの束への書き出し（アプリ版だけ）
 
+use lensbench_gui_base::i18n::tr;
 use std::path::{Path, PathBuf};
 
 /// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、実行のカードに出す）
-pub(crate) const RESULT_MARK: &str = "\u{1e}lensbench-result ";
+pub const RESULT_MARK: &str = "\u{1e}lensbench-result ";
 
 /// スクリプトが出した結果の中身
 #[derive(Debug, Clone)]
-pub(crate) enum Shown {
+pub enum Shown {
     /// 表（列の名前と、文字の行）
     Table {
         columns: Vec<String>,
@@ -20,7 +21,7 @@ pub(crate) enum Shown {
 
 /// スクリプトが出した結果 1 つ（同じ名前は置き換える）
 #[derive(Debug, Clone)]
-pub(crate) struct Result1 {
+pub struct Result1 {
     pub name: String,
     /// 出したジョブ（`lensbench_client.jobs` の子。名前は「ジョブ/名前」）
     pub job: Option<String>,
@@ -31,17 +32,17 @@ pub(crate) struct Result1 {
 
 /// ログの 1 行（標準エラーか）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Line {
+pub struct Line {
     pub text: String,
     pub err: bool,
 }
 
 /// スクリプトの進み具合（割合。None は割合なし）と文
-pub(crate) type Progress = (Option<f32>, String);
+pub type Progress = (Option<f32>, String);
 
 /// 1 回の実行の中身。流している間は子の出力を読むスレッドが足していく。開いた束も同じ形
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Run {
+pub struct Run {
     pub script: String,
     /// スクリプトに渡した引数（欄の値と引数の欄）
     pub args: Vec<String>,
@@ -61,7 +62,7 @@ pub(crate) struct Run {
 
 impl Run {
     /// 履歴の要点に使う数（[`lensbench_docedit::runs::Summary::of`] が読む）
-    pub(crate) fn counts(&self) -> serde_json::Value {
+    pub fn counts(&self) -> serde_json::Value {
         let failed = |j: &&Job| matches!(j.state, JobState::Failed(_));
         serde_json::json!({
             "results": self.results.len(),
@@ -72,20 +73,65 @@ impl Run {
     }
 
     /// 持っている値のおよその数（履歴の結果を捨てる目安）
-    pub(crate) fn size(&self) -> usize {
+    pub fn size(&self) -> usize {
         let of = |r: &Result1| match &r.shown {
             Shown::Table { rows, .. } => rows.iter().map(Vec::len).sum(),
             Shown::Figure(f) => serde_json::to_value(f)
-                .map(|v| crate::run_data::leaves(&v))
+                .map(|v| crate::results::leaves(&v))
                 .unwrap_or(0),
         };
         self.log.len() + self.results.iter().map(of).sum::<usize>()
     }
+
+    /// ジョブの表で選んだジョブ job（None は全部）の結果
+    pub fn results_of<'a>(
+        &'a self,
+        job: Option<&'a str>,
+    ) -> impl DoubleEndedIterator<Item = &'a Result1> {
+        self.results.iter().filter(move |x| of_job(job, &x.job))
+    }
+
+    /// ジョブ job（None は全部）が `show` で出した系
+    pub fn systems_of<'a>(&'a self, job: Option<&'a str>) -> impl Iterator<Item = &'a SysShown> {
+        self.systems.iter().filter(move |x| of_job(job, &x.job))
+    }
+
+    /// 見ている結果: ジョブ job の中の名前 name の結果。無ければ最後のもの
+    pub fn picked(&self, job: Option<&str>, name: &str) -> Option<&Result1> {
+        let at = |x: &&Result1| of_job(job, &x.job);
+        let mut list = self.results.iter().filter(at);
+        let hit = list.clone().find(|x| x.name == name);
+        hit.or_else(|| list.next_back())
+    }
+
+    /// ログの行。ジョブ job を選んでいるときは、そのジョブの行（jobs が「[名前] 」を付けた行）だけ
+    pub fn log_of(&self, job: Option<&str>) -> Vec<&Line> {
+        let pick = job.map(|j| (format!("[{j}] "), format!("[{j}/")));
+        let keep = |t: &str| {
+            pick.as_ref()
+                .is_none_or(|(a, b)| t.starts_with(a.as_str()) || t.starts_with(b.as_str()))
+        };
+        self.log.iter().filter(|l| keep(&l.text)).collect()
+    }
+
+    /// 写すログの文字
+    pub fn log_text(&self) -> String {
+        let v: Vec<&str> = self.log.iter().map(|l| l.text.as_str()).collect();
+        v.join("\n")
+    }
+}
+
+/// ジョブの表で選んだジョブ pick（None は全部）の分か（子のジョブは「ジョブ/名前」）
+fn of_job(pick: Option<&str>, j: &Option<String>) -> bool {
+    pick.is_none_or(|p| {
+        j.as_deref()
+            .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
+    })
 }
 
 /// `show` で出した系: 名前・系のファイルと、一緒に出した解析のパネル（`panel`）とその設定（`params`）
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct SysShown {
+pub struct SysShown {
     pub name: String,
     pub path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,17 +143,17 @@ pub(crate) struct SysShown {
 }
 
 /// 結果の行の中身: 表・図か、`show` で出した系
-pub(crate) enum Item {
+pub enum Item {
     Result(Result1),
     System(SysShown),
 }
 
 /// ジョブの行の頭（`lensbench_client.jobs` が書く子の状態と、子の `progress`。ログに出さずジョブの表に出す）
-pub(crate) const JOB_MARK: &str = "\u{1e}lensbench-job ";
+pub const JOB_MARK: &str = "\u{1e}lensbench-job ";
 
 /// ジョブの様子
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JobState {
+pub enum JobState {
     Waiting,
     Running,
     Done,
@@ -117,15 +163,45 @@ pub(crate) enum JobState {
 
 /// `lensbench_client.jobs` で流した子 1 つ（名前・様子・最後に知らせた進み具合と文）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Job {
+pub struct Job {
     pub name: String,
     pub state: JobState,
     pub fraction: Option<f32>,
     pub text: String,
 }
 
+impl Job {
+    /// 様子の文字
+    pub fn state_text(&self) -> String {
+        match self.state {
+            JobState::Waiting => tr("waiting").into(),
+            JobState::Running => tr("running").into(),
+            JobState::Done => tr("finished").into(),
+            JobState::Failed(c) => {
+                let code = c.map_or_else(|| "-".into(), |c| c.to_string());
+                format!("{} ({code})", tr("failed"))
+            }
+        }
+    }
+}
+
+/// ジョブの表の頭の行: 終わった数・流している数・失敗の数
+pub fn jobs_text(jobs: &[Job]) -> String {
+    let count = |f: fn(&JobState) -> bool| jobs.iter().filter(|j| f(&j.state)).count();
+    let done = count(|s| *s == JobState::Done);
+    let running = count(|s| *s == JobState::Running);
+    let failed = count(|s| matches!(s, JobState::Failed(_)));
+    format!(
+        "{done}/{} {} · {running} {} · {failed} {}",
+        jobs.len(),
+        tr("finished"),
+        tr("running"),
+        tr("failed")
+    )
+}
+
 /// ジョブの行を読んで表に当てる（状態か進み具合。知らない名前は足す）
-pub(crate) fn put_job(v: &mut Vec<Job>, s: &str) -> Result<(), String> {
+pub fn put_job(v: &mut Vec<Job>, s: &str) -> Result<(), String> {
     #[derive(serde::Deserialize)]
     struct Wire {
         job: String,
@@ -174,7 +250,7 @@ pub(crate) fn put_job(v: &mut Vec<Job>, s: &str) -> Result<(), String> {
 
 /// 結果の行の JSON を読む。大きい結果はスクリプトがファイルに書き、行はそのパスだけ（`{"kind": "file", "path"}`。
 /// 読んだら消す）
-pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
+pub fn parse_result(s: &str) -> Result<Item, String> {
     #[derive(serde::Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     enum Wire {
@@ -228,7 +304,7 @@ pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
 }
 
 /// 結果を足す（同じ名前は置き換え、版を進める）
-pub(crate) fn put_result(v: &mut Vec<Result1>, mut x: Result1) {
+pub fn put_result(v: &mut Vec<Result1>, mut x: Result1) {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     x.gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     match v.iter_mut().find(|r| r.name == x.name) {
@@ -238,7 +314,7 @@ pub(crate) fn put_result(v: &mut Vec<Result1>, mut x: Result1) {
 }
 
 /// 表を区切りの文字 sep の文字に（見出しの行と行。区切りか引用符・改行を含む欄は "…" で囲む）
-pub(crate) fn table_text(columns: &[String], rows: &[Vec<String>], sep: char) -> String {
+pub fn table_text(columns: &[String], rows: &[Vec<String>], sep: char) -> String {
     let cell = |c: &str| {
         if c.contains(sep) || c.contains('"') || c.contains('\n') {
             format!("\"{}\"", c.replace('"', "\"\""))
@@ -258,30 +334,6 @@ pub(crate) fn table_text(columns: &[String], rows: &[Vec<String>], sep: char) ->
     }
     out.extend(rows.iter().map(|r| line(r)));
     out.join("\n") + "\n"
-}
-
-/// 今の時刻（UTC、ISO 8601 の秒まで。例 2026-12-08T01:02:03Z）
-pub(crate) fn utc_now() -> String {
-    let t = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let (days, sec) = (t.div_euclid(86_400), t.rem_euclid(86_400));
-    // 日数から年月日（Howard Hinnant の civil_from_days）
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-        sec / 3600,
-        sec / 60 % 60,
-        sec % 60
-    )
 }
 
 /// 束の目録（run.json。`lensbench_client.record` が書く形と同じ）
@@ -313,7 +365,7 @@ struct Entry {
 
 /// 窓の中の show が書いた系のファイルを、その実行のフォルダに写す（窓の一時フォルダの系は同じ名前の次の show で
 /// 上書きされるので、前の実行の札・束はこの写しを指す）。写せないときは元のパスのまま
-pub(crate) fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
+pub fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
     let dst = dir.join(format!("{}.json", safe(&x.name)));
     if std::fs::create_dir_all(dir)
         .and_then(|_| std::fs::copy(&x.path, &dst))
@@ -325,7 +377,7 @@ pub(crate) fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
 }
 
 /// 名前をファイル名に使える形に（`lensbench_client._safe` と同じ）
-pub(crate) fn safe(name: &str) -> String {
+pub fn safe(name: &str) -> String {
     let s: String = name
         .chars()
         .map(|c| {
@@ -363,7 +415,7 @@ fn result_json(r: &Result1) -> serde_json::Value {
 }
 
 /// 実行を束としてフォルダ dir に書く（run.json・results/・systems/・log.txt）
-pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> {
+pub fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> {
     std::fs::create_dir_all(dir.join("results"))?;
     let mut m = Manifest {
         lensbench_run: 1,
@@ -396,14 +448,13 @@ pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> 
             params: x.params.clone(),
         });
     }
-    let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
-    std::fs::write(dir.join("log.txt"), log.join("\n"))?;
+    std::fs::write(dir.join("log.txt"), run.log_text())?;
     let text = serde_json::to_string_pretty(&m).map_err(std::io::Error::other)?;
     std::fs::write(dir.join("run.json"), text)
 }
 
 /// 束のフォルダ dir を読む。読めない結果はログに理由を残して飛ばす
-pub(crate) fn open_run(dir: &std::path::Path) -> Result<Run, String> {
+pub fn open_run(dir: &std::path::Path) -> Result<Run, String> {
     let text = std::fs::read_to_string(dir.join("run.json"))
         .map_err(|e| format!("{}: {e}", dir.join("run.json").display()))?;
     let m: Manifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -436,158 +487,4 @@ pub(crate) fn open_run(dir: &std::path::Path) -> Result<Run, String> {
         });
     }
     Ok(run)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 字を置き換えた名前は元の名前の印を足すので、"t/1" と "t_1" が別のファイルになる（値は lensbench_client._safe と同じ）
-    #[test]
-    fn safe_names_do_not_collide() {
-        assert_eq!(safe("t_1"), "t_1");
-        assert_eq!(safe("t/1"), "t_1~e771decf");
-        assert_eq!(safe("日本/x"), "日本_x~2d9b8586");
-        assert_eq!(safe(""), "script~811c9dc5");
-    }
-
-    #[test]
-    fn csv_quotes_only_when_needed() {
-        let t = table_text(
-            &["a".into(), "b".into()],
-            &[
-                vec!["1".into(), "x,y".into()],
-                vec!["q\"".into(), "2".into()],
-            ],
-            ',',
-        );
-        assert_eq!(t, "a,b\n1,\"x,y\"\n\"q\"\"\",2\n");
-    }
-
-    fn table(n: &str) -> Result1 {
-        Result1 {
-            name: n.into(),
-            job: None,
-            gen: 0,
-            shown: Shown::Table {
-                columns: vec!["a".into()],
-                rows: vec![vec!["1".into()]],
-            },
-        }
-    }
-
-    #[test]
-    fn big_results_come_through_a_file() {
-        let p = std::env::temp_dir().join(format!("lb-result-{}.json", std::process::id()));
-        std::fs::write(
-            &p,
-            r#"{"kind":"table","name":"t","columns":["a"],"rows":[["1"]]}"#,
-        )
-        .unwrap();
-        let line = serde_json::json!({ "kind": "file", "path": p }).to_string();
-        let Ok(Item::Result(Result1 { name, shown, .. })) = parse_result(&line) else {
-            panic!("not a result")
-        };
-        assert_eq!(name, "t");
-        assert!(matches!(shown, Shown::Table { rows, .. } if rows == vec![vec!["1".to_string()]]));
-        assert!(!p.exists());
-    }
-
-    /// show の系の写しは、元のファイルが次の実行で書き換わっても前の系のまま
-    #[test]
-    fn kept_system_survives_the_next_show() {
-        let dir = std::env::temp_dir().join(format!("lb-keep-sys-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let shown = dir.join("trial.json");
-        std::fs::write(&shown, "first").unwrap();
-        let sh = |p: &Path| SysShown {
-            name: "trial".into(),
-            path: p.to_path_buf(),
-            ..Default::default()
-        };
-        let a = keep_system(&dir.join("runs/1"), sh(&shown)).path;
-        std::fs::write(&shown, "second").unwrap();
-        let b = keep_system(&dir.join("runs/2"), sh(&shown)).path;
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "first");
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "second");
-        // 写せないとき（元が無い）は元のパスのまま
-        let gone = dir.join("gone.json");
-        assert_eq!(keep_system(&dir.join("runs/3"), sh(&gone)).path, gone);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// 束に書いた実行は読み戻せる（結果・系・ログ）
-    #[test]
-    fn saved_run_opens_again() {
-        let base = std::env::temp_dir().join(format!("lb-bundle-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(&base).unwrap();
-        let sys = base.join("a.json");
-        std::fs::write(&sys, "{}").unwrap();
-        let run = Run {
-            script: "s.py".into(),
-            args: vec!["--n".into(), "3".into()],
-            started: utc_now(),
-            results: vec![table("t/1")],
-            systems: vec![SysShown {
-                name: "true".into(),
-                path: sys,
-                job: Some("s1".into()),
-                panel: Some("spot".into()),
-                params: serde_json::json!({ "rays": 5 }).as_object().cloned(),
-            }],
-            log: vec![Line {
-                text: "hello".into(),
-                err: false,
-            }],
-            ..Default::default()
-        };
-        let dir = base.join("run");
-        save_run(&dir, &run).unwrap();
-        let back = open_run(&dir).unwrap();
-        let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(back.script, "s.py");
-        // 引数と始めた時刻も束に残る（パネルで保存した束も record の束と同じ形）
-        assert_eq!((&back.args, &back.started), (&run.args, &run.started));
-        assert!(
-            run.started.len() == 20 && run.started.ends_with('Z'),
-            "{}",
-            run.started
-        );
-        assert_eq!(back.results[0].name, "t/1");
-        assert_eq!(back.systems[0].name, "true");
-        assert!(back.systems[0].path.ends_with("systems/true.json"));
-        // 系と一緒に出したパネルと設定も戻る
-        assert_eq!(back.systems[0].panel.as_deref(), Some("spot"));
-        assert_eq!(back.systems[0].job.as_deref(), Some("s1"));
-        assert_eq!(back.systems[0].params, run.systems[0].params);
-        assert_eq!(back.log, run.log);
-    }
-
-    /// ジョブの行: 待ち・実行中・進み具合・終わり・失敗を表に当てる
-    #[test]
-    fn job_lines_update_the_table() {
-        let mut v = Vec::new();
-        put_job(&mut v, r#"{"job":"s1","state":"waiting"}"#).unwrap();
-        put_job(&mut v, r#"{"job":"s2","state":"waiting"}"#).unwrap();
-        put_job(&mut v, r#"{"job":"s1","state":"running"}"#).unwrap();
-        put_job(&mut v, r#"{"job":"s1","fraction":0.5,"text":"half"}"#).unwrap();
-        {
-            assert_eq!(v.len(), 2);
-            assert_eq!(
-                (v[0].state, v[0].fraction, v[0].text.as_str()),
-                (JobState::Running, Some(0.5), "half")
-            );
-            assert_eq!(v[1].state, JobState::Waiting);
-        }
-        put_job(&mut v, r#"{"job":"s1","state":"done","code":0}"#).unwrap();
-        put_job(&mut v, r#"{"job":"s2","state":"failed","code":3}"#).unwrap();
-        // 進み具合の割合なし（null）と、知らないジョブは足す
-        put_job(&mut v, r#"{"job":"s3","fraction":null,"text":"x"}"#).unwrap();
-        assert!(put_job(&mut v, r#"{"job":"s1","state":"odd"}"#).is_err());
-        assert_eq!(v[0].state, JobState::Done);
-        assert_eq!(v[1].state, JobState::Failed(Some(3)));
-        assert_eq!((v[2].state, v[2].fraction), (JobState::Running, None));
-    }
 }

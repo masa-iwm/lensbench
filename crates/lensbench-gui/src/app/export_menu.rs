@@ -19,7 +19,7 @@ pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
     v: impl Fn() -> V,
     fig: bool,
 ) -> bool {
-    use crate::export_table::{delimited, tables};
+    use lensbench_gui_model::results::tables::{delimited, tables};
     let shot = fig && ui.button(tr("Figure as image")).clicked();
     let mut text = None;
     if ui.button(tr("JSON")).clicked() {
@@ -53,7 +53,7 @@ pub(super) fn save_items(
     v: impl Fn() -> Value,
     fig: bool,
 ) -> Option<ResOut> {
-    use crate::export_table::{delimited, tables};
+    use lensbench_gui_model::results::tables::{delimited, tables};
     let mut out = None;
     for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
         if ui.button(label).clicked() {

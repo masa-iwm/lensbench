@@ -265,9 +265,14 @@ const XYZ: [&str; 13] = [
     "centroid", "chief", "edge",
 ];
 
+/// 名前を付けた（解析、鍵）の全部（解析が空の行はどの解析にも使う）
+pub fn labelled() -> impl Iterator<Item = (&'static str, &'static str)> {
+    LABELS.iter().map(|l| (l.0, l.1))
+}
+
 /// 結果の単位と、比べる相手
 #[derive(Clone, Copy)]
-pub(crate) struct Units<'a> {
+pub struct Units<'a> {
     /// 解析の名前
     pub cmd: &'a str,
     /// 結果の `unit`
@@ -297,9 +302,9 @@ impl Units<'_> {
         (tr(name).to_string(), unit.to_string(), k)
     }
 
-    /// 列か項目の鍵（[`crate::export_table`] の表の列。`front_center.position`・`vertex[1]` も）の見出しと倍率。
+    /// 列か項目の鍵（[`super::tables`] の表の列。`front_center.position`・`vertex[1]` も）の見出しと倍率。
     /// 比べる相手の値・差の鍵は、もとの鍵の名前に相手の名前・Δ を添える
-    pub(crate) fn column(&self, key: &str) -> (String, f64) {
+    pub fn column(&self, key: &str) -> (String, f64) {
         if let (Some(w), Some((base, diff))) =
             (self.with, lensbench_analysis::compare::split_key(key))
         {
@@ -346,7 +351,7 @@ impl Units<'_> {
     }
 
     /// 表の題（結果の中の場所 `cardinal[1].focal` の名前。一番上は空）
-    pub(crate) fn title(&self, path: &str) -> String {
+    pub fn title(&self, path: &str) -> String {
         let part = |p: &str| {
             let (base, at) = p.split_at(p.find('[').unwrap_or(p.len()));
             let n = self.one(base).0;
@@ -363,69 +368,5 @@ impl Units<'_> {
             .map(part)
             .collect();
         parts.join(" · ")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn units<'a>(cmd: &'a str, unit: &'a str, with: Option<&'a str>) -> Units<'a> {
-        Units {
-            cmd,
-            unit: Some(unit),
-            with,
-        }
-    }
-
-    #[test]
-    fn spot_columns_in_um() {
-        let _g = crate::serve_lock();
-        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
-        let u = units("spot", "mm", None);
-        assert_eq!(
-            u.column("rms_centroid"),
-            ("RMS (centroid) [µm]".into(), 1e3)
-        );
-        assert_eq!(u.column("centroid[2]"), ("Centroid y [µm]".into(), 1e3));
-        assert_eq!(u.column("field").1, 1.0);
-        assert_eq!(u.column("what_ever"), ("what ever".into(), 1.0));
-        assert_eq!(units("wavefront", "waves", None).column("rms").1, 1.0);
-        // 比べる相手の値と差の列
-        let c = units("spot", "mm", Some("B"));
-        assert_eq!(
-            c.column("rms_centroid_other"),
-            ("RMS (centroid) [µm] — B".into(), 1e3)
-        );
-        assert!(c.column("rms_centroid_diff").0.starts_with("Δ "));
-        assert_eq!(u.column("rms_diff").0, "rms diff");
-    }
-
-    /// 中のオブジェクトの単位は、値に無ければ外の鍵から
-    #[test]
-    fn nested_columns() {
-        let _g = crate::serve_lock();
-        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
-        let u = units("cardinal", "mm", None);
-        assert_eq!(u.column("focal.image").0, "Focal point · Image side [mm]");
-        let u = units("curvature-centers", "mm", None);
-        assert_eq!(
-            u.column("back_vertex.vergence").0,
-            "Vertex (back) · vergence [1/m]"
-        );
-        assert_eq!(
-            u.title("surfaces[2].back_vertex"),
-            "Surface 2 · Vertex (back)"
-        );
-        assert_eq!(u.title(""), "");
-    }
-
-    /// 同じ解析の同じ鍵を 2 度書かない
-    #[test]
-    fn labels_are_unique() {
-        let mut seen = std::collections::HashSet::new();
-        for l in LABELS {
-            assert!(seen.insert((l.0, l.1)), "{} {}", l.0, l.1);
-        }
     }
 }

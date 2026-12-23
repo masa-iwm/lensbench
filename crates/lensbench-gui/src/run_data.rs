@@ -123,21 +123,12 @@ impl RunData {
         self.unit = unit_of(kind, params);
         self.gen = GEN.fetch_add(1, Ordering::Relaxed);
         self.leaves = match &r {
-            RunResult::Analysis(v) => leaves(v),
+            RunResult::Analysis(v) => lensbench_gui_model::results::leaves(v),
             #[cfg(not(target_arch = "wasm32"))]
             RunResult::Script(r) => crate::scripts::lock(r).size(),
             _ => 0,
         };
         self.result = Some(r);
-    }
-}
-
-/// JSON の葉の数
-pub(crate) fn leaves(v: &Value) -> usize {
-    match v {
-        Value::Array(a) => a.iter().map(leaves).sum(),
-        Value::Object(m) => m.values().map(leaves).sum(),
-        _ => 1,
     }
 }
 

@@ -185,7 +185,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 
 画面に出す行・列・字と、打った字の読み方、頼む操作、変えられない理由は lensbench-gui-model（ツールキットに依らない。今はレンズ
 データの表 `lens_data`・状態の表 `state_table`・右の設定の要素 `elem_fields`、システム `sys_fields`、面の詳細 `surf_fields`、機構部品 `mech`・上の帯のメニューとパレット `menu`・構造の木の物への操作 `node`・注意の一覧
-`notices`・カタログの部品とガラス `catalog`・カタログに無いガラスで開けなかったシステム `missing_glass`・実行の設定 `run_set`）。設定の欄は `fields` の `Row` の並びで、値を読む・書く関数を持つ。メニューは画面が今の様子を `menu::Host` で答えて行を受け取り、押した行の `Cmd` を当てる。面の挿入・削除（`SysOps`）、面の値の変更（`route`・`write_ops`）、状態の表の編集
+`notices`・カタログの部品とガラス `catalog`・カタログに無いガラスで開けなかったシステム `missing_glass`・実行の設定 `run_set`・解析の結果の表 `results`・スクリプトの実行の中身 `script`）。設定の欄は `fields` の `Row` の並びで、値を読む・書く関数を持つ。メニューは画面が今の様子を `menu::Host` で答えて行を受け取り、押した行の `Cmd` を当てる。面の挿入・削除（`SysOps`）、面の値の変更（`route`・`write_ops`）、状態の表の編集
 （`McEdit::ops`）は、文書を借りて読み、`DocOp` の並びを返す。当てるのは画面の側。
 カタログは、serve の `lenses`・`glasses` の答えを行に読み（`parse_lenses`・`parse_glasses`）、絞り込み・並べ替え・選んだ行を `List` が持つ。文書に足す・
 差し替えるのは `Target`（文書と、選んでいる物・足す所）で、編集 `CatEdit` を返す。未完の品を補う欄と保存する値は `catalog::fill` の `Draft`、
@@ -193,6 +193,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 実行の設定は `run_set` の `OptSet`・`SwapSet`・`TolSet`・`ThermalSet` と `lensbench_project::ZoomSaved` が値を持ち、serve の params と行き来する。設定の欄は、計算の設定の型の
 スキーマと `Desc`（欄の並びと短い名前）から作る。表（変数・メリットファンクションの項・差し替えるレンズ・出発点・状態・公差）は
 設定を借りる `Sheet` で、`run_set::names` がパラメータの名前の候補と説明を作る。表の選択と書き換え中の字は画面の側が別に持つ。
+解析の結果（JSON）は `results::sheet::Sheets` が、名前と単位の付いた表の並びにする（丸め・並べ替えの順も）。写し・CSV の表は `results::tables`。
 面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）、注意の型は `lensbench_project::notices`（`notices` の答え）。
 
 操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を

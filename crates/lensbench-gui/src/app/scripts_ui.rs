@@ -300,7 +300,7 @@ impl Core {
 
     /// フォルダ dir の束（書き出した実行）を開いて、今の文書の履歴に足す
     pub(super) fn open_script_run(&mut self, dir: &std::path::Path) {
-        let run = match crate::script_results::open_run(dir) {
+        let run = match lensbench_gui_model::script::open_run(dir) {
             Ok(r) => r,
             Err(e) => return self.fail(e),
         };

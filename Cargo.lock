@@ -3207,6 +3207,7 @@ dependencies = [
 name = "lensbench-gui-model"
 version = "0.28.0-dev"
 dependencies = [
+ "lensbench-analysis",
  "lensbench-catalog",
  "lensbench-core",
  "lensbench-design",

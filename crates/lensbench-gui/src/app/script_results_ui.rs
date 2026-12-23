@@ -1,9 +1,10 @@
 //! スクリプトの実行のカードの中身（アプリ版だけ）: 進み・ジョブの表・`show` の系・表と図（名前で選び、写す・保存する）・ログ。流して
-//! いる間も終わった後も同じ形で、中身は履歴の実行が持つ（[`crate::script_results::Run`]）
+//! いる間も終わった後も同じ形で、中身は履歴の実行が持つ（[`Run`]）
 
 use super::*;
 use crate::run_data::RunResult;
 use crate::scripts::{lock, Job, JobState, Result1, Run, Runner, Shown};
+use lensbench_gui_model::script::jobs_text;
 
 /// カードで頼まれたこと（描いた後に Core が当てる）
 enum ResultAct {
@@ -14,24 +15,12 @@ enum ResultAct {
     /// 図を画像にする（true は写す、false は PNG で保存）と、その名前
     Shot(bool, String),
     /// 系を開く（新しいタブに。一緒に出した解析のパネルも、その設定で）
-    OpenSystem(crate::script_results::SysShown),
-}
-
-/// ジョブの表で選んだジョブ pick（None は全部）の分か
-fn of_job(pick: Option<&str>, j: &Option<String>) -> bool {
-    pick.is_none_or(|p| {
-        j.as_deref()
-            .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
-    })
+    OpenSystem(lensbench_gui_model::script::SysShown),
 }
 
 /// 見ている結果（選んだ名前。無ければ最後のもの）
 fn picked<'a>(r: &Runner, run: &'a Run) -> Option<&'a Result1> {
-    let mine = |x: &&Result1| of_job(r.job_pick.as_deref(), &x.job);
-    let list = || run.results.iter().filter(mine);
-    list()
-        .find(|x| x.name == r.pick)
-        .or_else(|| list().next_back())
+    run.picked(r.job_pick.as_deref(), &r.pick)
 }
 
 /// 実行 no の中身を描く
@@ -44,12 +33,12 @@ fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<Resu
     jobs_ui(ui, r, &run.jobs, weak);
     // ジョブの表で選んだジョブの結果・系・ログだけ
     let job = r.job_pick.clone();
-    let mine = |j: &Option<String>| of_job(job.as_deref(), j);
+    let job = job.as_deref();
     // その実行が show で出した系（押すと新しいタブに開く）
-    if run.systems.iter().any(|x| mine(&x.job)) {
+    if run.systems_of(job).next().is_some() {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Systems")).color(weak));
-            for x in run.systems.iter().filter(|x| mine(&x.job)) {
+            for x in run.systems_of(job) {
                 let tip = match &x.panel {
                     Some(k) => format!("{}\n{}: {}", x.path.display(), tr("Panel"), k),
                     None => x.path.display().to_string(),
@@ -64,7 +53,7 @@ fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<Resu
             }
         });
     }
-    let list: Vec<&Result1> = run.results.iter().filter(|x| mine(&x.job)).collect();
+    let list: Vec<&Result1> = run.results_of(job).collect();
     let tall = ui.available_height();
     if let Some(last) = list.last() {
         if !list.iter().any(|x| x.name == r.pick) {
@@ -106,7 +95,7 @@ fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<Resu
             r.fig_rect = Some(resp.response.rect);
         }
     }
-    log_ui(ui, no, run, job.as_deref(), weak);
+    log_ui(ui, no, run, job, weak);
     act
 }
 
@@ -121,12 +110,7 @@ fn fig_id(no: (u64, u64)) -> u64 {
 
 /// ログ（見える行だけ描く）。ジョブを選んでいるときは、そのジョブの行（jobs が「[名前] 」を付けた行）だけ
 fn log_ui(ui: &mut Ui, no: (u64, u64), run: &Run, job: Option<&str>, weak: Color32) {
-    let pick = job.map(|j| (format!("[{j}] "), format!("[{j}/")));
-    let keep = |t: &str| {
-        pick.as_ref()
-            .is_none_or(|(a, b)| t.starts_with(a.as_str()) || t.starts_with(b.as_str()))
-    };
-    let lines: Vec<_> = run.log.iter().filter(|l| keep(&l.text)).collect();
+    let lines = run.log_of(job);
     if lines.is_empty() {
         return;
     }
@@ -157,24 +141,9 @@ fn jobs_ui(ui: &mut Ui, r: &mut Runner, jobs: &[Job], weak: Color32) {
     if jobs.is_empty() {
         return;
     }
-    let count = |f: fn(&JobState) -> bool| jobs.iter().filter(|j| f(&j.state)).count();
-    let (done, failed, running) = (
-        count(|s| *s == JobState::Done),
-        count(|s| matches!(s, JobState::Failed(_))),
-        count(|s| *s == JobState::Running),
-    );
     ui.horizontal(|ui| {
         ui.strong(tr("Jobs"));
-        ui.label(
-            RichText::new(format!(
-                "{done}/{} {} · {running} {} · {failed} {}",
-                jobs.len(),
-                tr("finished"),
-                tr("running"),
-                tr("failed")
-            ))
-            .color(weak),
-        );
+        ui.label(RichText::new(jobs_text(jobs)).color(weak));
         if ui
             .selectable_label(r.job_pick.is_none(), tr("All"))
             .on_hover_text(tr("Show the results and the log of all jobs"))
@@ -202,16 +171,11 @@ fn jobs_ui(ui: &mut Ui, r: &mut Runner, jobs: &[Job], weak: Color32) {
                     if resp.clicked() {
                         r.job_pick = if on { None } else { Some(j.name.clone()) };
                     }
+                    let st = RichText::new(j.state_text());
                     let st = match j.state {
-                        JobState::Waiting => RichText::new(tr("waiting")).color(weak),
-                        JobState::Running => RichText::new(tr("running")),
-                        JobState::Done => RichText::new(tr("finished")).color(weak),
-                        JobState::Failed(c) => RichText::new(format!(
-                            "{} ({})",
-                            tr("failed"),
-                            c.map(|c| c.to_string()).unwrap_or_else(|| "-".into())
-                        ))
-                        .color(err),
+                        JobState::Waiting | JobState::Done => st.color(weak),
+                        JobState::Running => st,
+                        JobState::Failed(_) => st.color(err),
                     };
                     let bar = match (j.state, j.fraction) {
                         (JobState::Running, None) => egui::ProgressBar::new(0.0).animate(true),
@@ -235,7 +199,7 @@ type Items<'a> = Vec<(&'static str, Box<dyn Fn() -> ResultAct + 'a>)>;
 
 /// 選んだ結果を写す項目（表はタブ区切りか CSV、図は画像か図の記述の JSON）
 fn copy_items(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
-    use crate::script_results::table_text;
+    use lensbench_gui_model::script::table_text;
     let items: Items<'_> = match &x.shown {
         Shown::Table { columns, rows } => vec![
             (
@@ -263,7 +227,7 @@ fn copy_items(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
 
 /// 選んだ結果を保存する項目（表は CSV、図は PNG か図の記述の JSON）
 fn save_items(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
-    use crate::script_results::table_text;
+    use lensbench_gui_model::script::table_text;
     let name = &x.name;
     let items: Items<'_> = match &x.shown {
         Shown::Table { columns, rows } => vec![(
@@ -331,8 +295,7 @@ impl Core {
                 ui.close();
             }
             if ui.button(tr("Copy the log")).clicked() {
-                let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
-                act = Some(ResultAct::Copy(log.join("\n")));
+                act = Some(ResultAct::Copy(run.log_text()));
                 ui.close();
             }
             act
@@ -423,7 +386,7 @@ impl Core {
         let stem = std::path::Path::new(&run.script).file_stem();
         let stem = stem.map_or_else(|| "run".into(), |s| s.to_string_lossy());
         let dir = base.join(format!("{stem}-{no}"));
-        match crate::script_results::save_run(&dir, run) {
+        match lensbench_gui_model::script::save_run(&dir, run) {
             Ok(()) => self.info(format!("{}: {}", tr("Saved the run"), dir.display())),
             Err(e) => self.fail(format!("{}: {e}", dir.display())),
         }
