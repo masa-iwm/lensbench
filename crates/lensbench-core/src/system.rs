@@ -910,6 +910,6 @@ pub use rays::*;
 pub use types::*;
 
 mod frame_calc;
-pub use frame_calc::{apply_cb, frames, step_frame};
+pub use frame_calc::{apply_cb, axes, frames, step_frame};
 
 mod field_cond;

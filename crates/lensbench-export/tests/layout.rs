@@ -1294,6 +1294,96 @@ fn prism_dims_are_measured_from_the_ports() {
     }
 }
 
+/// 偏心・チルトしたレンズの前後の寸法の数字は空気の厚さ（頂点の間の直線の長さで書いていて、偏心の分だけ長かった）。
+/// 間隔より偏心が大きくても横の寸法線で、全長も光軸に沿った長さ
+#[test]
+fn dims_do_not_include_a_decenter() {
+    for (place, total) in [
+        (r#""decenter": [2, 5]"#, "Total track 19.00"),
+        (
+            r#""decenter": [2, 5], "tilt": [3, 0, 0]"#,
+            "Total track 19.00",
+        ),
+    ] {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 2}},
+              "fields": {{"type": "angle", "points": [[0, 0]]}}, "glass_catalogs": ["SCHOTT"],
+              "blocks": [{{"type": "stop", "semi": 1}}, {{"type": "air", "t": 4}},
+                {{"type": "lens", "id": "L1", {place}, "source": {{"surfaces": [
+                  {{"radius": 60, "semi": 6, "t": 3, "medium": "N-BK7"}}, {{"radius": -60, "semi": 6}}]}}}},
+                {{"type": "air", "t": 16}}]}}"#
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: format!("{ROOT}/examples/projects").into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        for plane in [d2::Plane::YZ, d2::Plane::XZ] {
+            let sc = scene::build(&s, &Options::default()).unwrap();
+            let notes = lensbench_export::notes::Notes {
+                gaps: true,
+                ..Default::default()
+            };
+            let o = Options2D {
+                plane,
+                ..Default::default()
+            };
+            let base = d2::shapes(&sc, &o);
+            let (lines, texts) = lensbench_export::notes::annotate(&sc, plane, &base, &notes, 1600);
+            let mut got: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+            got.sort_unstable();
+            assert_eq!(got, ["16.00", total], "{place} {plane:?}");
+            // 線は横（寸法線）か縦（引き出し線）だけ
+            for l in lines.iter().filter(|l| l.pts.len() == 2) {
+                let (a, b) = (l.pts[0], l.pts[1]);
+                assert!(a[0] == b[0] || a[1] == b[1], "{place} {plane:?}: {l:?}");
+            }
+        }
+    }
+}
+
+/// ガラスの中で折り返す系（裏面鏡）の全長は、往きと戻りの区間の長さの和（両端の間の長さ 50 にしていた）
+#[test]
+fn total_track_counts_both_ways_through_a_back_mirror() {
+    let surf = |curv: f64, t: &str, glass: &str| {
+        format!("  TYPE STANDARD\n  CURV {curv}\n  DISZ {t}\n  DIAM 6 1 0 0 1\n{glass}")
+    };
+    let faces = [
+        surf(0.0, "INFINITY", ""),
+        format!("  STOP\n{}", surf(0.0, "20", "")),
+        surf(-0.01, "5", "  GLAS N-BK7 0 0 1.5 60\n"),
+        surf(-0.0067, "-5", "  GLAS MIRROR 0 0 1.5 60\n"),
+        surf(-0.01, "-50", ""),
+        surf(0.0, "0", ""),
+    ];
+    let mut txt = String::from(
+        "VERS 140124 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 5.0\nGCAT SCHOTT\n\
+         FTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5875618 1\nPWAV 1\n",
+    );
+    for (j, f) in faces.iter().enumerate() {
+        txt += &format!("SURF {j}\n{f}");
+    }
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![format!("{ROOT}/tests/glass").into()],
+        ..Default::default()
+    };
+    let s = lensbench_formats::zmx::load_text_with(&txt, "mangin.zmx".as_ref(), &opt).unwrap();
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let notes = lensbench_export::notes::Notes {
+        gaps: true,
+        ..Default::default()
+    };
+    let base = d2::shapes(&sc, &Options2D::default());
+    let (_, texts) = lensbench_export::notes::annotate(&sc, d2::Plane::YZ, &base, &notes, 1600);
+    let total = texts.iter().find(|t| t.text.starts_with("Total track"));
+    assert_eq!(total.unwrap().text, "Total track 60.00");
+}
+
 /// 軸外放物面鏡は親の面の大きな円板でなく、切り出し（中心 off_axis・半径 semi の円）だけを描く。
 /// 2D の断面・3D の網・STEP のどれも、切り出しの中心から半径（と厚さ）の中に収まる
 #[test]

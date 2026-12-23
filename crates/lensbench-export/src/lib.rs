@@ -6,6 +6,7 @@
 // 添字で回す数値計算のループはそのままにする
 #![allow(clippy::needless_range_loop)]
 
+pub mod axis;
 pub mod d2;
 pub mod detail;
 pub mod image;

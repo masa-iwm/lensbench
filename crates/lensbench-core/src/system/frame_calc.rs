@@ -148,3 +148,27 @@ pub fn frames(s: &System) -> Frames {
         },
     }
 }
+
+/// 面ごとの、その面を出た後の光軸の向き（大域座標の単位ベクトル。光の進む向き）。要素の置き方の偏心・傾きは要素を出ると
+/// 元の光軸へ戻るので、面の頂点どうしを結んだ向きと違い、偏心した要素の前後でも傾かない。玉・群の剛体の動き
+/// （[`crate::units`]）は入れない。無視する面は None
+pub fn axes(s: &System) -> Vec<Option<V3>> {
+    let raw = crate::units::raw_frames(s);
+    let gt = s.frames().obj.r;
+    // 光は鏡のたびに局所の z と逆の向きに進む
+    let mut sign = 1.0;
+    s.surfaces
+        .iter()
+        .enumerate()
+        .map(|(j, d)| {
+            if d.ignore {
+                return None;
+            }
+            if d.is_mirror() {
+                sign = -sign;
+            }
+            let r = if j == 0 { I3 } else { raw.post[j]?.r };
+            Some(mv(&gt, scale(col(&r, 2), sign)))
+        })
+        .collect()
+}

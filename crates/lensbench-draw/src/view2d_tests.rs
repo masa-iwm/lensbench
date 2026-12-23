@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// 光軸がどの面の後も +z の系（面 6 つ）
+const AXES: [Option<AxisStep>; 6] = [Some(([1.0, 0.0, 0.0], 1.0)); 6];
+
 fn sq(x0: f32, y0: f32, w: f32) -> Vec<V2> {
     vec![
         v2(x0, y0),
@@ -181,6 +184,7 @@ fn two_lenses_without_a_toolkit() {
         rays: &rays,
         configs: &[],
         vertices: &vertices,
+        axes: &AXES,
         stop: None,
         stop_semi: None,
         xz: false,
@@ -199,6 +203,7 @@ fn two_lenses_without_a_toolkit() {
         g: 0,
         a: [2.0, 0.0],
         b: [10.0, 0.0],
+        along: [8.0, 0.0],
     }];
     let doc = Doc2 {
         elems: &elems,
@@ -303,6 +308,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         rays: &[],
         configs: &[],
         vertices: &vertices,
+        axes: &AXES,
         stop: None,
         stop_semi: None,
         xz: false,

@@ -673,6 +673,68 @@ fn prism_dims_run_from_the_ports() {
     }
 }
 
+/// 偏心・チルトした要素の前後でも、寸法線は光軸に平行で、長さは空気の厚さ（要素の頂点どうしを結んで傾いていた）。
+/// 折り返した後（縦・斜め）、xz 面、展開した図でも。偏心した要素の後の鏡の名前の向き（光軸の向き）も傾かない
+#[test]
+fn dims_stay_parallel_to_the_axis_around_a_moved_lens() {
+    let moved = |id: &str, dec: [f64; 2], tilt: [f64; 3]| {
+        let mut b = test_lens(id);
+        b["decenter"] = json!(dec);
+        b["tilt"] = json!(tilt);
+        b
+    };
+    // 折り曲げの角 [deg] と、折った後の光軸の画面の上の向き（横からの角の絶対値 [deg]）
+    for (fold, after) in [(45.0, 90.0), (30.0, 60.0)] {
+        for (dec, tilt) in [([3.0, 4.0], [0.0; 3]), ([3.0, 4.0], [5.0, 5.0, 0.0])] {
+            for opts in [
+                json!({}),
+                json!({ "plane": "xz" }),
+                json!({ "unfold": true }),
+            ] {
+                let mut m = Block::new(ElemKind::Mirror).block("M1");
+                m["fold"] = json!([fold, 0.0]);
+                let blocks = vec![
+                    json!({"type": "stop", "semi": 2.0}),
+                    json!({"type": "air", "t": 12.0}),
+                    moved("L1", dec, tilt),
+                    json!({"type": "air", "t": 20.0}),
+                    m,
+                    json!({"type": "air", "t": 16.0}),
+                    moved("L2", dec, tilt),
+                    json!({"type": "air", "t": 24.0}),
+                ];
+                let c = test_doc(json!({"type": "epd", "value": 4.0}), blocks);
+                let mut f = Fig::of_with(c, opts.clone());
+                let sh = f.frame(Vec::new());
+                let s = f.fit.unwrap().0 as f32;
+                let what = format!("fold {fold} {dec:?} {tilt:?} {opts}");
+                let xz = opts["plane"] == "xz";
+                let flat = xz || opts["unfold"] == true;
+                assert!(sh.sc.axes[1].y.abs() < 1e-3, "{what}: {:?}", sh.sc.axes);
+                for (g, t) in [(STOP_GAP, 12.0), (0, 20.0), (1, 16.0), (2, 24.0)] {
+                    let d = sh.sc.dims.iter().find(|d| d.g == g).unwrap();
+                    let v = d.seg[1] - d.seg[0];
+                    let folded = g == 1 || g == 2;
+                    let want = if folded && !flat { after } else { 0.0_f32 };
+                    // xz 面では、折った後の光軸は短く見える
+                    let short = if folded && xz {
+                        f32::cos(f32::to_radians(after))
+                    } else {
+                        1.0
+                    };
+                    let len = v.length() / s;
+                    // チルトしたレンズの後ろの頂点は、光軸の上の戻りの点から 0.02 mm ほどずれる
+                    assert!((len - t * short).abs() < 0.05, "{what} {g}: {len}");
+                    if len > 1.0 {
+                        let ang = v.y.abs().atan2(v.x.abs()).to_degrees();
+                        assert!((ang - want).abs() < 0.1, "{what} {g}: {ang}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// 部品 → 要素 → 同じ部品と押すと、また部品が選ばれる（要素を押したときに部品の選びが残って、外れていた）
 #[test]
 fn click3_picks_the_part_again_after_an_element() {

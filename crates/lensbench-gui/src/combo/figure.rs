@@ -234,6 +234,7 @@ fn layout2(d: &LayoutData) -> d2::Layout2<'_> {
         rays: &d.rays,
         configs: &d.configs,
         vertices: &d.vertices,
+        axes: &d.axes,
         stop: d.stop,
         stop_semi: d.stop_semi,
         xz: d.xz,
@@ -321,8 +322,8 @@ fn gaps(dv: &DocView, d: &LayoutData, spans: &[Option<[usize; 2]>]) -> Vec<d2::G
     let mut out = Vec::new();
     if dv.lead_stop {
         if let (Some(j), Some(sp)) = (d.stop, spans.first().copied().flatten()) {
-            if let (Some(a), Some(b)) = (d.vertices.get(j).copied().flatten(), d.port(sp, false)) {
-                out.push(d2::Gap { g: STOP_GAP, a, b });
+            if let (Some(a), Some(b)) = (d.vertex(j), d.port(sp, false)) {
+                out.extend(d.gap(STOP_GAP, (j, a), (sp[0], b)));
             }
         }
     }
@@ -336,12 +337,12 @@ fn gaps(dv: &DocView, d: &LayoutData, spans: &[Option<[usize; 2]>]) -> Vec<d2::G
         // 間隔の両端は、光軸が要素を出る点と次の要素に入る点（プリズムは面の頂点でなく基準の点）
         let a = d.port(sp, true);
         let b = if k + 1 < rows.len() {
-            spans[k + 1].and_then(|n| d.port(n, false))
+            spans[k + 1].and_then(|n| Some((n[0], d.port(n, false)?)))
         } else {
-            d.image_vertex()
+            d.image_surface().and_then(|j| Some((j, d.vertex(j)?)))
         };
         if let (Some(a), Some(b)) = (a, b) {
-            out.push(d2::Gap { g: k, a, b });
+            out.extend(d.gap(k, (sp[1], a), b));
         }
     }
     out

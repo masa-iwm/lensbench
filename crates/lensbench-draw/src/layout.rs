@@ -4,8 +4,11 @@ use serde_json::Value;
 
 use crate::blocks::{block_spans, pts, spans_in};
 use crate::rays::{self, RayTag};
-use crate::view2d::Solid;
+use crate::view2d::{Gap, Solid};
 use crate::view3d::{Kind, Mesh3, Scene3};
+
+/// 面を出た後の光軸の向き [z, y, 図の面に垂直な成分] と、次の面まで進む長さ [mm]
+pub type AxisStep = ([f64; 3], f64);
 
 /// 図の形に読んだ serve の `layout` の返事
 #[derive(Debug, Clone, Default)]
@@ -22,8 +25,12 @@ pub struct LayoutData {
     pub configs: Vec<String>,
     /// 面の頂点 [z, y]
     pub vertices: Vec<Option<[f64; 2]>>,
-    /// 光軸がブロック（プリズム）に入る点・出る点 [z, y]（面の番号、出る点か。serve の `ports`）。寸法線の端
-    pub ports: Vec<(usize, bool, [f64; 2])>,
+    /// 面の頂点の、図の面に垂直な座標 [mm]（yz 面なら x）
+    pub depths: Vec<f64>,
+    /// 光軸がブロック（プリズム）に入る点・出る点 [z, y, 図の面に垂直な座標]（面の番号、出る点か。serve の `ports`）。寸法線の端
+    pub ports: Vec<(usize, bool, [f64; 3])>,
+    /// 面ごとの、その面を出た後の光軸の向き（serve の `axis`。[z, y, 図の面に垂直な成分] の単位ベクトル）と進む長さ [mm]
+    pub axes: Vec<Option<AxisStep>>,
     pub stop: Option<usize>,
     /// 絞りの面の半径 [mm]（layout の surfaces の semi。無ければ組合せの epd/2）
     pub stop_semi: Option<f64>,
@@ -157,7 +164,20 @@ impl LayoutData {
                 .collect(),
             configs,
             vertices: arr("surfaces").iter().map(|s| pt2(&s["vertex"])).collect(),
+            depths: arr("surfaces")
+                .iter()
+                .map(|s| s["depth"].as_f64().unwrap_or(0.0))
+                .collect(),
             ports: ports(v),
+            axes: arr("surfaces")
+                .iter()
+                .map(|s| {
+                    // 無限遠の物体の厚さは JSON では null
+                    let len = s["t"].as_f64().map_or(f64::INFINITY, f64::abs);
+                    let u = &s["axis"];
+                    Some(([u[0].as_f64()?, u[1].as_f64()?, u[2].as_f64()?], len))
+                })
+                .collect(),
             stop: arr("surfaces").iter().position(|s| s["stop"] == true),
             stop_semi: arr("surfaces")
                 .iter()
@@ -210,23 +230,39 @@ impl LayoutData {
         self.plates.iter().find(|p| p.0 == "image").map(|p| p.1)
     }
 
-    pub fn image_vertex(&self) -> Option<[f64; 2]> {
-        let (_, j, _) = self.plates.iter().find(|p| p.0 == "image")?;
-        self.vertices.get(*j).copied().flatten()
+    /// 面 j の点 a から面 k の点 b までの間隔 g の寸法線（点は [`LayoutData::port`]・[`LayoutData::vertex`]）。光軸の
+    /// 向きは、間でいちばん長く進む区間のもの（要素の置き方の偏心・傾きで傾かない）
+    pub fn gap(
+        &self,
+        g: usize,
+        (j, a): (usize, [f64; 3]),
+        (k, b): (usize, [f64; 3]),
+    ) -> Option<Gap> {
+        let steps = self.axes.get(j..k)?.iter().flatten();
+        let u = steps.max_by(|a, b| a.1.total_cmp(&b.1))?.0;
+        // 長さは 3 次元で測る（図の面に斜めの光軸では、偏心の写りが光軸の写りの向きの成分を持つ）
+        let len: f64 = (0..3).map(|i| (b[i] - a[i]) * u[i]).sum();
+        Some(Gap {
+            g,
+            a: [a[0], a[1]],
+            b: [b[0], b[1]],
+            along: [u[0] * len, u[1] * len],
+        })
+    }
+
+    /// 面 j の頂点 [z, y, 図の面に垂直な座標]
+    pub fn vertex(&self, j: usize) -> Option<[f64; 3]> {
+        let [h, v] = self.vertices.get(j).copied().flatten()?;
+        Some([h, v, self.depths.get(j).copied().unwrap_or(0.0)])
     }
 
     /// 光軸が面の範囲 sp の要素に入る点（出る点）。プリズムは基準の点、ほかは最初（最後）の面の頂点
-    pub fn port(&self, sp: [usize; 2], out: bool) -> Option<[f64; 2]> {
+    pub fn port(&self, sp: [usize; 2], out: bool) -> Option<[f64; 3]> {
         self.ports
             .iter()
             .find(|(j, o, _)| *o == out && (sp[0]..=sp[1]).contains(j))
             .map(|x| x.2)
-            .or_else(|| {
-                self.vertices
-                    .get(if out { sp[1] } else { sp[0] })
-                    .copied()
-                    .flatten()
-            })
+            .or_else(|| self.vertex(if out { sp[1] } else { sp[0] }))
     }
 }
 
@@ -241,14 +277,15 @@ fn pt2(v: &Value) -> Option<[f64; 2]> {
 }
 
 /// serve の `ports`: (面の番号, 出る点か, 点)
-fn ports(v: &Value) -> Vec<(usize, bool, [f64; 2])> {
+fn ports(v: &Value) -> Vec<(usize, bool, [f64; 3])> {
     v["ports"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|q| {
             let j = q["surface"].as_u64()? as usize;
-            Some((j, q["out"] == true, pt2(&q["pt"])?))
+            let [h, v] = pt2(&q["pt"])?;
+            Some((j, q["out"] == true, [h, v, q["depth"].as_f64()?]))
         })
         .collect()
 }

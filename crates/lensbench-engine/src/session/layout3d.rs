@@ -49,6 +49,7 @@ impl Layout3d {
             waves: sc.waves.clone(),
             configs: sc.configs.clone(),
             ports: Vec::new(),
+            axes: Vec::new(),
         };
         let (ns, np) = (sc.solids.len(), sc.plates.len());
         let meshes = mesh::meshes(&only, &o, None)

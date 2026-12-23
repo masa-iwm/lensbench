@@ -551,6 +551,8 @@ pub struct Scene {
     pub configs: Vec<String>,
     /// 光軸がブロックに入る点・出る点が面の頂点に無いブロック（プリズム）の、その点（寸法線の端）
     pub ports: Vec<Port>,
+    /// 面ごとの、その面を出た後の光軸（展開した場面では展開した向き。無視する面は None）
+    pub axes: Vec<Option<crate::axis::AxisStep>>,
 }
 
 /// 光軸がブロックに入る点・出る点（[`lensbench_core::mech::Port`] を大域座標で）
@@ -1143,6 +1145,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         waves: s.wavelengths.clone(),
         configs: Vec::new(),
         ports,
+        axes: crate::axis::steps(s, &maps),
     })
 }
 
@@ -1253,6 +1256,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
         waves: parts[0].1.waves.clone(),
         configs: parts.iter().map(|p| p.0.clone()).collect(),
         ports: Vec::new(),
+        axes: Vec::new(),
     };
     let mut skeys: Vec<Vec<i64>> = Vec::new();
     let mut pkeys: Vec<Vec<i64>> = Vec::new();
@@ -1306,6 +1310,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
         }
         if k == 0 {
             out.ports = sc.ports;
+            out.axes = sc.axes;
         }
         out.fields = out.fields.max(sc.fields);
     }

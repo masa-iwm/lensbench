@@ -10,6 +10,7 @@
 
 use crate::color::Rgba;
 use crate::geom::{anchor, v2, Align, Rect2, V2};
+use crate::layout::AxisStep;
 use crate::poly::{inside, thin, triangulate_cached};
 use crate::prim::{Font, Prim, Text};
 use std::borrow::Cow;
@@ -36,6 +37,8 @@ pub struct Layout2<'a> {
     pub configs: &'a [String],
     /// 面の頂点
     pub vertices: &'a [Option<[f64; 2]>],
+    /// 面ごとの、その面を出た後の光軸の向きと進む長さ [mm]（[`crate::layout::LayoutData::axes`]）
+    pub axes: &'a [Option<AxisStep>],
     /// 絞りの面と、その半径 [mm]
     pub stop: Option<usize>,
     pub stop_semi: Option<f64>,
@@ -81,6 +84,9 @@ pub struct Gap {
     pub g: usize,
     pub a: [f64; 2],
     pub b: [f64; 2],
+    /// a から光軸に沿って間隔の長さだけ進む向きと長さ [mm]（[`crate::layout::LayoutData::gap`]）。寸法線はこれを引く（偏心した
+    /// 要素の頂点は光軸から外れるので、両端を結んだ線は使わない）
+    pub along: [f64; 2],
 }
 
 /// 文書と画面の状態のうち、図に効くもの
@@ -348,13 +354,15 @@ pub fn scene(
     let kind = |k: usize| elems[k].kind;
     // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
     let vtx = |j: usize| l.vertices.get(j).copied().flatten().map(to);
-    // 面 j へ入ってくる向き（前の面の頂点から）
+    // 面 j へ入ってくる向き（前の面を出た後の光軸。長さ 0 の区間は要素の置き方の傾きなので見ない）
     let incoming = |j: usize| {
-        let a = vtx(j)?;
-        (0..j).rev().find_map(|i| {
-            let u = a - vtx(i)?;
-            (u.length() > 1.0).then(|| u.normalized())
-        })
+        let steps = l.axes.get(..j)?.iter().rev().flatten();
+        steps
+            .filter(|(_, len)| *len > 0.0)
+            .find_map(|&([h, v, _], _)| {
+                // 図の面に垂直な光軸は向きが決まらない
+                (h.hypot(v) > 1e-3).then(|| v2(h as f32, -v as f32).normalized())
+            })
     };
     let axes: Vec<V2> = elems
         .iter()
@@ -554,10 +562,21 @@ pub fn scene(
             let sel = doc.dim == Some(gp.g);
             let num = (doc.gap_text)(gp.g);
             let size = measure(&num, Font::Mono(11.0));
-            let (dx, dy) = ((b.x - a.x).abs(), (b.y - a.y).abs());
-            let (thin, seg, dir, arrows, at, align) = if dy < 1.0 || (dx > 1.0 && dy / dx < 0.02) {
+            // 光軸の向き（横・縦に近ければそろえる）と、a から光軸に沿って進んだ端
+            let v = v2((gp.along[0] * s) as f32, (-gp.along[1] * s) as f32);
+            let u = if v.y.abs() < 1.0 || v.y.abs() < 0.02 * v.x.abs() {
+                V2::X
+            } else if v.x.abs() < 1.0 || v.x.abs() < 0.02 * v.y.abs() {
+                V2::Y
+            } else {
+                v.normalized()
+            };
+            let foot = a + u * v.dot(u);
+            // 引き出し線は光軸に垂直に、偏心した頂点の高さから
+            let b = b - u * (b - foot).dot(u);
+            let (thin, seg, dir, arrows, at, align) = if u == V2::X {
                 // 横の間隔: 図の下にそろえる
-                let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
+                let (x0, x1) = (a.x.min(foot.x), a.x.max(foot.x));
                 (
                     [[a, v2(a.x, dim_y + 4.0)], [b, v2(b.x, dim_y + 4.0)]],
                     [v2(x0, dim_y), v2(x1, dim_y)],
@@ -566,7 +585,7 @@ pub fn scene(
                     v2(along_in(x0, x1, view_area.range(0), size.x), dim_y - 3.0),
                     [Align::Center, Align::Max],
                 )
-            } else if dx < 1.0 || dx / dy < 0.02 {
+            } else if u == V2::Y {
                 // 縦の間隔（折り曲げの後）: 光軸の右に
                 // 横の寸法線を図の下にそろえるのと同じく、光軸がはみ出ても寸法線は図の中へ寄せる
                 let x = (a.x.max(b.x) + vr)
@@ -583,7 +602,6 @@ pub fn scene(
                 )
             } else {
                 // 斜めの間隔: 光軸に平行に、右側へずらす（横・縦への射影ではなく、光軸に沿った長さ）
-                let u = (b - a).normalized();
                 let mut n = v2(-u.y, u.x);
                 if n.x < 0.0 {
                     n = -n;
@@ -591,8 +609,10 @@ pub fn scene(
                 // 縦の間隔と同じく、ずらす量を図の中に入るよう詰める（文字の分は右を空ける）
                 let mut area = view_area;
                 area.max.x -= size.x + 5.0;
-                let t = fit_along(a + (b - a) / 2.0, n, vr, area);
-                let (a2, b2) = (a + n * t, b + n * t);
+                // 偏心で横にずれた端があれば、右側の端からずらす
+                let side = n * (b - a).dot(n).max(0.0);
+                let t = fit_along(a + (foot - a) / 2.0 + side, n, vr, area);
+                let (a2, b2) = (a + side + n * t, foot + side + n * t);
                 (
                     [[a, a2 + n * 4.0], [b, b2 + n * 4.0]],
                     [a2, b2],

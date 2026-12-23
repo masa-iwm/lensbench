@@ -1,10 +1,10 @@
 //! 2D の書き出し（SVG・PNG・DXF）の注記: 品の名前・型番の引き出し線つきの文字と、空気の間隔・全長の寸法線。
 //!
 //! 文字は図の外（上と下）に置き、文字の箱が重ならないよう段を下げて振り分ける（品は上下に交互に、寸法は図の下か右）。
-//! 寸法は場面の面の頂点の間の長さ（光の通る順に隣り合う面で、ガラスの中でない所）。全長は描いた最初の面から最後の面までの
-//! 頂点の間の長さの和（折り返す系では軸に沿った長さ）
+//! 寸法は場面の面の頂点の間の、光軸に沿った長さ（光の通る順に隣り合う面で、ガラスの中でない所。偏心の分は入れない）。
+//! 全長は描いた最初の面から最後の面までの、光軸に沿った長さ（折り返す系では区間ごとの長さの和）
 
-use lensbench_core::math::V3;
+use lensbench_core::math::{dot, norm, sub, V3};
 
 use crate::d2::{Layer, Plane, Shape};
 use crate::scene::Scene;
@@ -202,22 +202,26 @@ pub fn annotate(
         }
         verts.retain(|(j, _)| *j > 0);
         verts.sort_by_key(|(j, _)| *j);
-        let dist = |a: V3, b: V3| {
-            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-        };
         let mut total = 0.0;
-        let mut dims: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+        // 端 2 つ・光軸の向き・長さ
+        let mut dims: Vec<([f64; 2], [f64; 2], V3, f64)> = Vec::new();
+        // ガラスの外の光軸の向き（みな同じなら折り返さない系）
+        let mut outer: Vec<V3> = Vec::new();
         for w in verts.windows(2) {
             let ((j, a), (k, c)) = (w[0], w[1]);
-            let d = dist(a, c);
+            let glass = inside.iter().any(|r| r[0] <= j && k <= r[1]);
+            // ガラスの中は頂点の間の長さ（面の偏心・傾きは要素の中の形）、外は光軸に沿った長さ
+            let v = sub(c, a);
+            let axis = (!glass).then(|| sc.gap_axis(j, k)).flatten();
+            let d = axis.map_or_else(|| norm(v), |u| dot(v, u).abs());
             // プリズムの入る点から出る点までは光軸の長さでないので、全長にも入れない
             if prisms.iter().any(|r| r[0] <= j && k <= r[1]) {
                 continue;
             }
             total += d;
-            let glass = inside.iter().any(|r| r[0] <= j && k <= r[1]);
-            if !glass && d > 1e-6 {
-                dims.push((pr(a), pr(c), d));
+            if let Some(u) = axis.filter(|_| d > 1e-6) {
+                dims.push((pr(a), pr(c), u, d));
+                outer.push(u);
             }
         }
         let tol = 1e-6 * (hi[0] - lo[0]).abs().max(hi[1] - lo[1]).max(1.0);
@@ -231,13 +235,17 @@ pub fn annotate(
                         texts: &mut Vec<Text>,
                         p: [f64; 2],
                         q: [f64; 2],
+                        u: V3,
                         s: String| {
-            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-            if dx.hypot(dy) < tol {
+            // 光軸の向きが横に近ければ横、縦に近ければ縦の寸法（端は偏心で光軸から外れるので、端を結んだ向きは見ない）
+            let u = pr(u);
+            let across = u[0].abs() >= u[1].abs();
+            let i = if across { 0 } else { 1 };
+            if (q[i] - p[i]).abs() < tol {
                 return;
             }
             let w = width(&s);
-            if dx.abs() >= dy.abs() {
+            if across {
                 // 横の寸法: 図の下の段
                 let (x0, x1) = (p[0].min(q[0]), p[0].max(q[0]));
                 let mx = 0.5 * (x0 + x1);
@@ -303,28 +311,42 @@ pub fn annotate(
                 });
             }
         };
-        for (p, q, d) in &dims {
+        for (p, q, u, d) in &dims {
             draw_dim(
                 &mut b,
                 &mut shapes,
                 &mut texts,
                 *p,
                 *q,
+                *u,
                 fmt_len(*d, n.digits),
             );
         }
         if let (Some(f), Some(l)) = (verts.first(), verts.last()) {
             if verts.len() > 2 {
                 let (p, q) = (pr(f.1), pr(l.1));
+                // 光軸がみな横で平行なら寸法線、ほか（折り返す系）は図の下に文字だけ
+                let u0 = outer.first().copied().or_else(|| sc.gap_axis(f.0, l.0));
+                let straight = u0.filter(|u| {
+                    let flat = pr(*u)[1].abs() < 1e-6;
+                    flat && outer.iter().all(|v| dot(*u, *v).abs() > 1.0 - 1e-9)
+                });
+                // 戻らない系は両端の間の長さ（チルトしたレンズの中は光軸に沿った長さが頂点の間より短い）。ガラスの中で
+                // 折り返す系（裏面鏡）もあるので、ガラスの中も含めて見る
+                let ahead = |u: &V3| {
+                    let mut steps = sc.axes[f.0..l.0].iter().flatten();
+                    steps.all(|x| dot(*u, x.dir) > 0.0)
+                };
+                if let Some(u) = straight.filter(|u| prisms.is_empty() && ahead(u)) {
+                    total = dot(sub(l.1, f.1), u).abs();
+                }
                 let s = format!(
                     "{} {}",
                     lensbench_core::i18n::tr("Total track"),
                     fmt_len(total, n.digits)
                 );
-                // 頂点がみな横の 1 本の線に乗れば寸法線、ほか（折り返す系）は図の下に文字だけ
-                let straight = verts.iter().all(|(_, v)| (pr(*v)[1] - p[1]).abs() < tol);
-                if straight {
-                    draw_dim(&mut b, &mut shapes, &mut texts, p, q, s);
+                if let Some(u) = straight {
+                    draw_dim(&mut b, &mut shapes, &mut texts, p, q, u, s);
                 } else {
                     let low = b.boxes.iter().map(|q| q[1]).fold(lo[1], f64::min);
                     let w = width(&s);

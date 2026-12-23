@@ -448,6 +448,7 @@ fn view_json(s: &System, sc: &lensbench_export::scene::Scene, r: &LayoutReq) -> 
                 if let (Some(f), Some(m)) = (fr.surf[j], maps.get(j)) {
                     let q = m.0.point(f.o);
                     x["vertex"] = json!(if xz { [q[2], q[0]] } else { [q[2], q[1]] });
+                    x["depth"] = json!(if xz { q[1] } else { q[0] });
                 }
             }
         }
@@ -470,6 +471,8 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
     let n = 48;
     let xz = plane == Plane::XZ;
     let pr = |q: [f64; 3]| if xz { [q[2], q[0]] } else { [q[2], q[1]] };
+    // 図の面に垂直な成分
+    let off = |q: [f64; 3]| if xz { q[1] } else { q[0] };
     // 穴あきの鏡は穴で分かれた多角形ごとに 1 つ（名前・面は同じ）
     let solids: Vec<Value> = sc
         .solids
@@ -541,6 +544,12 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
                 "mirror": d.is_mirror(),
                 "semi": d.semi,
                 "t": d.t,
+                "depth": fr.surf[j].map(|f| off(f.o)),
+                // 向きは図の面の 2 つの成分と、図の面に垂直な成分
+                "axis": sc.axes.get(j).copied().flatten().map(|a| {
+                    let [h, v] = pr(a.dir);
+                    [h, v, off(a.dir)]
+                }),
             })
         })
         .collect();
@@ -548,7 +557,7 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
     let ports: Vec<Value> = sc
         .ports
         .iter()
-        .map(|q| json!({ "surface": q.surf, "out": q.out, "pt": pr(q.p) }))
+        .map(|q| json!({ "surface": q.surf, "out": q.out, "pt": pr(q.p), "depth": off(q.p) }))
         .collect();
     json!({
         "solids": solids, "plates": plates, "mechs": mechs, "rays": rays, "surfaces": surfaces, "units": units_json(s),
