@@ -186,7 +186,6 @@ fn two_lenses_without_a_toolkit() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
-        xz: false,
     };
     let elem = |label: &str, span| Elem {
         kind: Kind::Other,
@@ -343,7 +342,6 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
-        xz: false,
     };
     let elem = |label: &str, span| Elem {
         kind: Kind::Splitter,
@@ -414,7 +412,6 @@ fn the_figure_goes_under_the_legend() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
-        xz: false,
     };
     for (w, h) in [(640.0, 560.0), (400.0, 200.0), (300.0, 100.0)] {
         let r = rect(10.0, 20.0, w, h);

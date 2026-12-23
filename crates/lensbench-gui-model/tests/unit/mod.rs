@@ -11,6 +11,7 @@ mod lens_data_edit;
 mod lens_data_faces;
 mod lens_data_paste;
 mod mech;
+mod mech_section;
 mod menu;
 mod missing_glass;
 mod notices;

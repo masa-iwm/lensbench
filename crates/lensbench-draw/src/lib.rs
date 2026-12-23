@@ -17,6 +17,7 @@
 //! - [`view2d`]: レイアウトの 2D 表示
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`spot`]: スポット図の見え方（点は µm）
+//! - [`stray`]: レイアウト図に重ねる枝（非順次の解析の `rays`）の折れ線
 //! - [`glass_map`]: ガラスマップ（アッベ図、νd と nd の見える範囲）
 //! - [`plot`][mod@plot]: 解析の図の記述（`lensbench_analysis::figure`）の図（軸・線・棒・点・色の図・表・凡例・カーソルの値）
 //! - [`raster`]: 画素の図（値の格子 `Grid`、色の画素の束、色の帯。テクスチャに上げるのはツールキットの側）
@@ -40,6 +41,7 @@ pub mod raster;
 pub mod rays;
 pub mod scale;
 pub mod spot;
+pub mod stray;
 pub mod svg;
 pub mod view2d;
 pub mod view3d;

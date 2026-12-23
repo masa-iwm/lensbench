@@ -11,7 +11,7 @@
 //! 絵は [`crate::view3d::frame`]（CPU で形を並べる描き手）と同じ: 網はどれも半透明なので深度は使わず、三角形と
 //! 光線の短い線分を、重心の深さで遠い順に塗る。陰の付け方・色の丸め・線の縁のぼかし（1 px）もそろえる。
 
-use crate::color::Rgba;
+use crate::stray::StrayLines;
 use crate::view3d::{inner, pieces, unit_normal, Cam, Look, Scene3, RAY_WIDTH};
 
 /// 1 つの頂点の大きさ [byte]
@@ -56,7 +56,7 @@ pub struct Batch {
 
 impl Batch {
     /// 場面 `sc` を塗り `look` で頂点にする（`stray` はレイアウトに重ねる枝の折れ線、`look.stray` と同じ順）
-    pub fn new(sc: &Scene3, look: &Look, stray: &[(Rgba, Vec<[f32; 3]>)]) -> Batch {
+    pub fn new(sc: &Scene3, look: &Look, stray: &StrayLines) -> Batch {
         let tris: usize = sc.meshes.iter().map(|m| m.tris.len()).sum();
         let verts: usize = sc.meshes.iter().map(|m| m.pos.len()).sum();
         let mut b = Batch::default();
@@ -375,6 +375,7 @@ fn radix_order(keys: &[u32]) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color::Rgba;
     use crate::view3d::{self, Pick, Prim, Style3};
     use serde_json::json;
 
@@ -418,7 +419,7 @@ mod tests {
     }
 
     fn look(sc: &Scene3) -> Look {
-        Look::new(sc, &pick(), &style(), &[])
+        Look::new(sc, &pick(), &style(), &StrayLines::default())
     }
 
     fn f32_at(b: &[u8], i: usize) -> f32 {
@@ -434,7 +435,7 @@ mod tests {
     fn order_matches_cpu_painter() {
         let sc = scene();
         let lk = look(&sc);
-        let b = Batch::new(&sc, &lk, &[]);
+        let b = Batch::new(&sc, &lk, &StrayLines::default());
         let (style, pick) = (style(), pick());
         for (yaw, pitch) in [(-0.5, 0.35), (2.5, -0.3), (0.0, 0.0), (1.2, 1.0)] {
             let cam = Cam {
@@ -442,7 +443,14 @@ mod tests {
                 pitch,
                 ..Cam::default()
             };
-            let f = view3d::frame(&sc, &cam, [400.0, 300.0], &pick, &style, &[]);
+            let f = view3d::frame(
+                &sc,
+                &cam,
+                [400.0, 300.0],
+                &pick,
+                &style,
+                &StrayLines::default(),
+            );
             // GPU の順の各形の種類（三角形か線分か）と、その最初の頂点の位置
             let ord = b.order(&cam);
             let mut k = 0;
@@ -502,7 +510,7 @@ mod tests {
                 ..Cam::default()
             };
             let size = [400.0, 300.0];
-            let f = view3d::frame(&sc, &cam, size, &pick, &style, &[]);
+            let f = view3d::frame(&sc, &cam, size, &pick, &style, &StrayLines::default());
             for x in (0..400).step_by(13) {
                 for y in (0..300).step_by(11) {
                     let p = [x as f32, y as f32];
@@ -536,7 +544,7 @@ mod tests {
         );
         let lk = look(&sc);
         let t = std::time::Instant::now();
-        let b = Batch::new(&sc, &lk, &[]);
+        let b = Batch::new(&sc, &lk, &StrayLines::default());
         let t1 = t.elapsed();
         let o = b.order(&Cam::default());
         eprintln!(
@@ -556,7 +564,7 @@ mod tests {
         assert!(WGSL.contains(&format!("i.aux.w * {WIDTH_SCALE:.1}")));
         assert!(WGSL.contains("abs(w) >= 0.5"));
         let sc = scene();
-        let b = Batch::new(&sc, &look(&sc), &[]);
+        let b = Batch::new(&sc, &look(&sc), &StrayLines::default());
         let mesh_verts: usize = sc.meshes.iter().map(|m| m.pos.len()).sum();
         let segs = b.quad.iter().filter(|q| **q).count();
         assert_eq!(b.len(), mesh_verts + 4 * segs);

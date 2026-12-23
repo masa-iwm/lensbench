@@ -3,8 +3,10 @@
 
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
+use crate::draw_egui as de;
 use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
 use lensbench_gui_kit::widgets::Num;
+use lensbench_gui_model::mech_section;
 use lensbench_project::{BoreSpec, HoldSpec, MechOutline, MechSpec, ThreadEnd};
 
 /// 部品 m の寸法の折りたたみ（k は部品の番号）。「品として保存…」を押したら true
@@ -78,124 +80,29 @@ fn body(ui: &mut Ui, m: &mut MechPlacement) -> bool {
         .clicked()
 }
 
-/// 断面図: 軸を含む面の断面（横が z、縦が半径。上下に対称）。外形の壁を塗り、穴は抜く。座は保持径の縦の線、
-/// 端のねじはオスなら外形の縁、メスなら穴の縁の太い線
+/// 断面図の枠（形は [`mech_section::paint`]）
 fn section_view(ui: &mut Ui, s: &MechSpec) {
-    let len = if s.length > 0.0 {
-        s.length
-    } else {
-        s.bores.iter().map(|b| b.z1).fold(0.0, f64::max)
-    };
-    let z0 = s.bores.iter().map(|b| b.z0).fold(0.0, f64::min);
-    let z1 = s.bores.iter().map(|b| b.z1).fold(len, f64::max);
-    let r_out = s.outer_diameter / 2.0;
-    let r_max = s
-        .bores
-        .iter()
-        .map(|b| b.diameter / 2.0)
-        .chain(s.holds.map(|h| h.diameter.max(h.max_diameter) / 2.0))
-        .fold(r_out, f64::max);
     let size = egui::vec2(ui.available_width().clamp(120.0, 320.0), 110.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
     resp.on_hover_text(tr(
         "Section through the axis: light goes left to right; walls are filled, bores are open, the seat is the vertical line and end threads are the thick lines",
     ));
-    if !(z1 > z0 && r_max > 0.0 && r_max.is_finite() && z1.is_finite()) {
+    let v = ui.visuals();
+    let look = mech_section::Look {
+        back: de::rgba(v.extreme_bg_color),
+        wall: de::rgba(v.widgets.inactive.bg_fill),
+        edge: de::rgba(v.text_color()),
+        axis: de::rgba(v.weak_text_color()),
+        seat: de::rgba(v.selection.bg_fill),
+        thread: de::rgba(v.warn_fg_color),
+    };
+    let prims = mech_section::paint(de::rect2(rect), s, &look);
+    if prims.is_empty() {
         return;
     }
-    let pad = 6.0;
-    let inner = rect.shrink(pad);
-    let k = (inner.width() as f64 / (z1 - z0)).min(inner.height() as f64 / (2.0 * r_max));
-    let cx = inner.center().x - ((z1 - z0) * k / 2.0) as f32;
-    let cy = inner.center().y;
-    let x = |z: f64| cx + ((z - z0) * k) as f32;
-    let y = |r: f64| cy - (r * k) as f32;
     let p = ui.painter_at(rect);
-    let v = ui.visuals();
-    let wall = v.widgets.inactive.bg_fill;
-    let edge = egui::Stroke::new(1.0, v.text_color());
-    let bg = v.extreme_bg_color;
-    p.rect_filled(rect, 2.0, bg);
-    // 外形（0〜長さ、外径）。外径が無ければ穴の外側だけ細く描く
-    let outer = |sign: f64| {
-        egui::Rect::from_two_pos(
-            egui::pos2(x(0.0), y(0.0)),
-            egui::pos2(x(len), y(sign * r_out)),
-        )
-    };
-    // 壁を塗って縁取ってから穴を抜く（縁の端の縦の辺と光軸の側の辺は、穴の所では穴の塗りで消える）
-    if r_out > 0.0 && len > 0.0 {
-        for sg in [1.0, -1.0] {
-            p.rect_filled(outer(sg), 0.0, wall);
-            p.rect_stroke(outer(sg), 0.0, edge, egui::StrokeKind::Inside);
-        }
-    }
-    // 穴は抜く（背景で塗る）
-    for b in &s.bores {
-        let r = b.diameter / 2.0;
-        p.rect_filled(
-            egui::Rect::from_two_pos(egui::pos2(x(b.z0), y(r)), egui::pos2(x(b.z1), y(-r))),
-            0.0,
-            bg,
-        );
-        for sg in [1.0, -1.0] {
-            p.line_segment(
-                [
-                    egui::pos2(x(b.z0), y(sg * r)),
-                    egui::pos2(x(b.z1), y(sg * r)),
-                ],
-                edge,
-            );
-        }
-    }
-    // 光軸
-    p.line_segment(
-        [egui::pos2(rect.left(), cy), egui::pos2(rect.right(), cy)],
-        egui::Stroke::new(1.0, v.weak_text_color()),
-    );
-    // 座（保持する要素が当たる位置、保持径）
-    let accent = v.selection.bg_fill;
-    if let Some(h) = &s.holds {
-        let r = h.diameter / 2.0;
-        p.line_segment(
-            [
-                egui::pos2(x(h.seat_z), y(r)),
-                egui::pos2(x(h.seat_z), y(-r)),
-            ],
-            egui::Stroke::new(2.0, accent),
-        );
-    }
-    // 端のねじ: 前は 0 から奥へ、後ろは長さから手前へ（引っ込みの分ずらす）
-    let warn = v.warn_fg_color;
-    let bore_at = |z: f64| {
-        s.bores
-            .iter()
-            .filter(|b| b.z0 <= z && z <= b.z1)
-            .map(|b| b.diameter / 2.0)
-            .fold(f64::NAN, f64::min)
-    };
-    for (t, front) in [(&s.front_thread, true), (&s.back_thread, false)] {
-        let Some(t) = t else { continue };
-        let (a, b) = if front {
-            (t.recess, t.recess + t.length)
-        } else {
-            (len - t.recess - t.length, len - t.recess)
-        };
-        let r = if t.male {
-            r_out
-        } else {
-            bore_at((a + b) / 2.0)
-        };
-        if !(r.is_finite() && r > 0.0 && b > a) {
-            continue;
-        }
-        for sg in [1.0, -1.0] {
-            p.line_segment(
-                [egui::pos2(x(a), y(sg * r)), egui::pos2(x(b), y(sg * r))],
-                egui::Stroke::new(3.0, warn),
-            );
-        }
-    }
+    p.rect_filled(rect, 2.0, v.extreme_bg_color);
+    de::paint2(&p, prims);
 }
 
 /// 数の欄（名前 label と説明 hint、単位 mm、0 以上）

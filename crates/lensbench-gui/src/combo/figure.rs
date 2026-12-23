@@ -171,13 +171,7 @@ pub(super) fn figure(
     crate::view3d::paint_legend(&painter, &legend, &vis);
     // 非順次の枝（解析の結果から。展開した図は位置が合わないので描かない）
     if let Some(st) = crate::nsc_view::stray(ui.ctx()).filter(|_| !d.unfold) {
-        for (c, pts) in &st.lines {
-            let line: Vec<Pos2> = pts
-                .iter()
-                .map(|q| de::pos(xf.to(if d.xz { [q[2], q[0]] } else { [q[2], q[1]] })))
-                .collect();
-            painter.add(egui::Shape::line(line, Stroke::new(1.0_f32, *c)));
-        }
+        de::paint2(&painter, st.prims2(xf, d.xz));
     }
     if let Some(m) = mech_sel.as_deref().and_then(pick) {
         mech_card(&painter, &vis, rect, &card_lines(ui.ctx(), m), accent);
@@ -283,7 +277,6 @@ fn layout2(d: &LayoutData) -> d2::Layout2<'_> {
         axes: &d.axes,
         stop: d.stop,
         stop_semi: d.stop_semi,
-        xz: d.xz,
     }
 }
 

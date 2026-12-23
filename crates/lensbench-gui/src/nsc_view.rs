@@ -8,11 +8,9 @@ use std::sync::Arc;
 
 use crate::figures::{f64s, heatmap, memo, weak, Cmap, FigState, Grid};
 use lensbench_core::text::fmt_sig;
+use lensbench_draw::stray::{StrayLines, DECADES};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-
-/// 対数の図で見せる桁の数（ピークから下へ）
-const DECADES: f64 = 6.0;
 
 /// 非順次の図の見せ方（解析のパネルごと、[`crate::figures::FigState::nsc`]。設定の欄 [`fields`] で変える）。どの経路を
 /// 見るかは図の見方（[`FigState::view`]、0 は全部の経路、k は表の k 行目）
@@ -398,65 +396,13 @@ pub(crate) fn set_stray<'a>(
         return;
     }
     let lines = key.as_ref().and_then(|(id, _, st, path)| {
-        result(*id).map(|v| Arc::new(StrayLines::from_result(v, st, *path)))
+        result(*id).map(|v| {
+            Arc::new(StrayLines::from_result(v, st.refl, *path, &|k| {
+                crate::draw_egui::rgba(path_color(k))
+            }))
+        })
     });
     ctx.data_mut(|d| d.insert_temp(stray_id(), (key, lines)));
-}
-
-/// レイアウト図に重ねる枝の折れ線（大域座標 mm）: 色と点
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct StrayLines {
-    pub lines: Vec<(Color32, Vec<[f64; 3]>)>,
-}
-
-impl StrayLines {
-    /// 結果 v の `rays` を、見せ方 st と見ている経路 path（0 は全部）で選んで色を付ける。パワーの小さい枝ほど
-    /// 薄く（ピークから [`DECADES`] 桁で）
-    pub(crate) fn from_result(v: &Value, st: &NscFig, path: usize) -> StrayLines {
-        let Some(rays) = v["rays"].as_array() else {
-            return StrayLines::default();
-        };
-        let keep = |r: &&Value| {
-            let k = r["path"].as_u64().unwrap_or(0) as usize;
-            if path > 0 {
-                return k == path;
-            }
-            let m = r["reflections"].as_u64().unwrap_or(0) as usize;
-            (st.refl[0]..=st.refl[1]).contains(&m)
-        };
-        let chosen: Vec<&Value> = rays.iter().filter(keep).collect();
-        let top = chosen
-            .iter()
-            .filter_map(|r| r["power_w"].as_f64())
-            .fold(0.0, f64::max);
-        let lines = chosen
-            .into_iter()
-            .filter_map(|r| {
-                let p = r["power_w"].as_f64().unwrap_or(0.0);
-                let t = if top > 0.0 && p > 0.0 {
-                    (1.0 + (p / top).log10() / DECADES).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let pts: Vec<[f64; 3]> = r["pts"]
-                    .as_array()?
-                    .iter()
-                    .filter_map(|q| Some([q[0].as_f64()?, q[1].as_f64()?, q[2].as_f64()?]))
-                    .collect();
-                let k = r["path"].as_u64().unwrap_or(0) as usize;
-                // 表に無い経路は控えめに
-                let a = (0.2 + 0.7 * t as f32) * if k == 0 { 0.4 } else { 1.0 };
-                (pts.len() >= 2).then(|| (k, path_color(k).gamma_multiply(a), pts))
-            })
-            .collect::<Vec<_>>();
-        // 表に無い経路を先に（表の経路が上に描かれる）。表の経路は順位の大きい方から
-        let mut lines = lines;
-        lines.sort_by_key(|x| if x.0 == 0 { usize::MAX } else { x.0 });
-        lines.reverse();
-        StrayLines {
-            lines: lines.into_iter().map(|x| (x.1, x.2)).collect(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -472,11 +418,6 @@ mod tests {
                 {"rank": 1, "detector": "IMA", "pixels": [[0, 1.0], [3, 4.0]]},
                 {"rank": 2, "detector": "IMA", "pixels": [[2, 3.0]]},
             ],
-            "rays": [
-                {"path": 1, "reflections": 0, "power_w": 1.0, "pts": [[0, 0, 0], [0, 0, 10]]},
-                {"path": 2, "reflections": 2, "power_w": 1e-3, "pts": [[0, 0, 0], [0, 1, 10]]},
-                {"path": 0, "reflections": 4, "power_w": 1e-9, "pts": [[0, 0, 0], [0, 2, 10]]},
-            ],
         })
     }
 
@@ -489,29 +430,6 @@ mod tests {
         let g = path_grid(d, &v["paths"][0]).unwrap();
         assert_eq!(g.v, [0.0, 4.0, 1.0, 0.0]);
         assert_eq!(g.extent, [-1.0, 1.0, -1.0, 1.0]);
-    }
-
-    /// 重ねる枝は選んだ経路か反射の回数で選び、パワーの小さいものほど薄い
-    #[test]
-    fn stray_lines_follow_the_choice() {
-        let v = result();
-        let all = StrayLines::from_result(&v, &NscFig::default(), 0);
-        assert_eq!(all.lines.len(), 3);
-        // 表に無い経路が先、順位 1 が最後（上に描く）。パワーの大きいものほど濃い
-        assert_eq!(all.lines[0].1[1], [0.0, 2.0, 10.0]);
-        assert_eq!(all.lines[2].1[1], [0.0, 0.0, 10.0]);
-        assert!(all.lines[2].0.a() > all.lines[1].0.a());
-        assert!(all.lines[1].0.a() > all.lines[0].0.a());
-        let st = NscFig {
-            refl: [2, 2],
-            ..Default::default()
-        };
-        assert_eq!(StrayLines::from_result(&v, &st, 0).lines.len(), 1);
-        // 経路を選んでいる間は反射の回数で絞らない
-        let one = StrayLines::from_result(&v, &st, 1);
-        assert_eq!(one.lines.len(), 1);
-        assert_eq!(one.lines[0].1[1], [0.0, 0.0, 10.0]);
-        assert!(StrayLines::from_result(&json!({}), &st, 0).lines.is_empty());
     }
 
     /// 経路の表の「順次」の欄: 光束に書ける行は足す、ゴーストは書いた系を開く、ほかは何もしない

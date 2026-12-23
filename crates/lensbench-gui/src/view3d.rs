@@ -6,10 +6,12 @@
 //! 要素を選ぶ。キーは ← → ↑ ↓ で回す、+ − で拡大、Home で初めの向き。
 
 use crate::draw_egui::{self as de, color, rgba};
+use std::sync::{Arc, LazyLock};
+
 use egui::{Color32, Key, Pos2, Stroke, Ui, Vec2};
 
-use lensbench_draw::color::Rgba;
 use lensbench_draw::legend::Legend;
+use lensbench_draw::stray::StrayLines;
 pub(crate) use lensbench_draw::view3d::Scene3;
 use lensbench_draw::view3d::{self as d3, Cam, Nav3, Owner3, Prim};
 use lensbench_gui_base::colors;
@@ -65,7 +67,7 @@ pub(crate) fn show(
     ui: &mut Ui,
     resp: &egui::Response,
     full: bool,
-    sc: &std::sync::Arc<Scene3>,
+    sc: &Arc<Scene3>,
     configs: &[String],
     owner: &dyn Fn([usize; 2]) -> Option<usize>,
     sel: Option<usize>,
@@ -73,7 +75,7 @@ pub(crate) fn show(
     mech_sel: Option<&str>,
     pick_mech: bool,
     accent: Color32,
-    stray: Option<&std::sync::Arc<crate::nsc_view::StrayLines>>,
+    stray: Option<&Arc<StrayLines>>,
 ) -> Option<Click3> {
     let rect = resp.rect;
     let size = [rect.width(), rect.height()];
@@ -141,27 +143,16 @@ pub(crate) fn show(
         mech_sel,
         pick_mech,
     };
-    let stray_arc = stray;
-    let stray: Vec<(Rgba, Vec<[f32; 3]>)> = stray
-        .into_iter()
-        .flat_map(|s| s.lines.iter())
-        .map(|(c, p)| (rgba(*c), p.iter().map(|q| q.map(|x| x as f32)).collect()))
-        .collect();
+    static NONE: LazyLock<Arc<StrayLines>> = LazyLock::new(Arc::default);
+    let stray = stray.unwrap_or(&NONE);
     let at = |p: [f32; 2]| rect.min + Vec2::new(p[0], p[1]);
     // GPU で描けるなら網を GPU に置いて描く（指すのは指したときだけ求める）。描けなければ CPU で形を並べて塗る
     let (scale, overlay, labels, hit): (f32, _, _, Hit) =
         if let Some(gl) = crate::view3d_gl::get(ui.ctx()) {
-            let look = d3::Look::new(sc, &pick, &style, &stray);
+            let look = d3::Look::new(sc, &pick, &style, stray);
             let owners: Vec<Owner3> = look.meshes.iter().map(|m| m.who).collect();
-            gl.lock().prepare(
-                id,
-                ui.ctx().cumulative_pass_nr(),
-                sc,
-                stray_arc,
-                look,
-                &stray,
-                &cam,
-            );
+            gl.lock()
+                .prepare(id, ui.ctx().cumulative_pass_nr(), sc, stray, look, &cam);
             let x = lensbench_draw::gpu3::xform(sc, &cam, size);
             painter.add(crate::view3d_gl::callback(gl, id, rect, x));
             let (overlay, labels) = d3::axes(&cam, size);
@@ -173,7 +164,7 @@ pub(crate) fn show(
                 Box::new(move |p| d3::hit(&sc, &cam, size, &owners, p)),
             )
         } else {
-            let f = d3::frame(sc, &cam, size, &pick, &style, &stray);
+            let f = d3::frame(sc, &cam, size, &pick, &style, stray);
             paint_cpu(&painter, &f, at);
             let (overlay, labels) = (f.overlay.clone(), f.labels.clone());
             (f.scale, overlay, labels, Box::new(move |p| f.hit(p)))

@@ -40,8 +40,6 @@ pub struct Layout2<'a> {
     /// 絞りの面と、その半径 [mm]
     pub stop: Option<usize>,
     pub stop_semi: Option<f64>,
-    /// 縦が x の図（開口の断面の向き）
-    pub xz: bool,
 }
 
 /// 要素の種類のうち、図の描き方が違うもの

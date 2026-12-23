@@ -5,6 +5,7 @@
 //! 使わなくなった行も落ちる（表を今の使い方に保つ）。
 //!
 //! 分け:
+//! - 口: serve と同じ口（`lensbench_engine` の `Session`）と、口に渡す型・返る型
 //! - 型: 結果・設定・文書の値の型と、その読み書き（計算しない）
 //! - 決まり: 入力の読み・名前・単位・合う合わないの判定・結果の書き出し。CLI・serve と同じ関数で、系を読まず光線を追わない
 //! - 結果を並べる: 別々の文書（別の Session）の結果を合わせる。1 つの口の中ではできないので画面の側で行う
@@ -13,16 +14,15 @@
 //! - Web 版の置き場: 画面が共有の置き場から取った STEP をキャッシュに入れる（取るのは画面、測るのは `cad_step`）
 //!
 //! 文書の層（`lensbench_project`・`lensbench_docedit`）、描き手（`lensbench_draw`）、言葉（`lensbench_lang`）、
-//! 部品（`lensbench_gui_base`・`lensbench_gui_kit`）、画面の中身（`lensbench_gui_model`）と口（`lensbench_engine`）は丸ごと
-//! 使ってよい。画面の中身と計算の回し方（`lensbench_gui_run`）のクレートの
-//! ソースも、画面と同じ表で確かめる。
+//! 部品（`lensbench_gui_base`・`lensbench_gui_kit`）、画面の中身（`lensbench_gui_model`）と計算の回し方
+//! （`lensbench_gui_run`）は丸ごと使ってよい。この 2 つのクレートのソースも、画面と同じ表で確かめる。口のクレート
+//! （`lensbench_engine`）は中に計算も持つので、丸ごとは通さない。
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 /// 丸ごと使ってよいクレート
 const LAYERS: &[&str] = &[
-    "engine",
     "project",
     "docedit",
     "draw",
@@ -34,8 +34,53 @@ const LAYERS: &[&str] = &[
     "gui",
 ];
 
-/// 計算のクレートから使う物（道の頭）と分け
+/// 計算のクレートと口のクレートから使う物（道の頭。[`under`]）と分け
 const USES: &[(&str, &str)] = &[
+    // lensbench_engine: serve と同じ口（`Session` と、頼む型・答えの型・文書の番号・外のプロセスの口）
+    ("lensbench_engine::Session", "口"),
+    ("lensbench_engine::CallError", "口"),
+    ("lensbench_engine::Request", "口"),
+    ("lensbench_engine::Answer", "口"),
+    ("lensbench_engine::Arrays", "口"),
+    ("lensbench_engine::Layout3d", "口"),
+    ("lensbench_engine::AnalyzeReq", "口"),
+    ("lensbench_engine::BrowseReq", "口"),
+    ("lensbench_engine::CatalogFillReq", "口"),
+    ("lensbench_engine::CatalogAddReq", "口"),
+    ("lensbench_engine::CatalogEditReq", "口"),
+    ("lensbench_engine::DrawingReq", "口"),
+    ("lensbench_engine::GetReq", "口"),
+    ("lensbench_engine::LayoutReq", "口"),
+    ("lensbench_engine::LayoutExportReq", "口"),
+    ("lensbench_engine::LoadReq", "口"),
+    ("lensbench_engine::LoadStep", "口"),
+    ("lensbench_engine::LoadHistory", "口"),
+    ("lensbench_engine::ReportReq", "口"),
+    ("lensbench_engine::GuiErr", "口"),
+    ("lensbench_engine::layout::NoteSel", "口"),
+    ("lensbench_engine::layout::Pick", "口"),
+    ("lensbench_engine::layout::View", "口"),
+    ("lensbench_engine::global", "口"),
+    ("lensbench_engine::session::global", "口"),
+    ("lensbench_engine::serve::docs::DEFAULT_DOC", "口"),
+    ("lensbench_engine::serve::docs::table", "口"),
+    ("lensbench_engine::serve::gui::SCRIPT_PIPE", "口"),
+    ("lensbench_engine::serve::gui::exit", "口"),
+    ("lensbench_engine::serve::gui::host", "口"),
+    ("lensbench_engine::serve::gui::host_scripts", "口"),
+    ("lensbench_engine::serve::gui::on_exit", "口"),
+    ("lensbench_engine::serve::gui::script_pipe", "口"),
+    // 解析・引数の表、レポートの欄と注記の決まり（計算しない）
+    ("lensbench_engine::analyses", "決まり"),
+    ("lensbench_engine::params::analysis_args", "決まり"),
+    ("lensbench_engine::params::plugin_params", "決まり"),
+    ("lensbench_engine::session::views", "決まり"),
+    ("lensbench_engine::layout::default_note_digits", "決まり"),
+    ("lensbench_engine::report::check_analysis", "決まり"),
+    ("lensbench_engine::report::check_layout", "決まり"),
+    ("lensbench_engine::Extensions", "枠"),
+    ("lensbench_engine::note_panic", "枠"),
+    ("lensbench_engine::set_lens_list_cache_dir", "場の設定"),
     // lensbench_analysis
     ("lensbench_analysis::Typed", "型"),
     ("lensbench_analysis::defs::SpotOut", "型"),
@@ -135,6 +180,12 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::VERSION", "枠"),
     ("lensbench_core::init_from_env", "枠"),
 ];
+
+/// 道 `p` が表の行 `head` の物か、その中の物か（`::` で終わる行はその中の全部。名前の途中までの一致は数えない）
+fn under(p: &str, head: &str) -> bool {
+    p.strip_prefix(head)
+        .is_some_and(|r| head.ends_with("::") || r.is_empty() || r.starts_with("::"))
+}
 
 /// `#[cfg(test)]` の付いた項目（次の `;` か、次の `{` から対の `}` まで）を除く
 fn strip_tests(s: &str) -> String {
@@ -267,7 +318,7 @@ fn gui_computes_only_through_the_serve_api() {
             if LAYERS.contains(&krate) {
                 continue;
             }
-            match USES.iter().find(|(head, _)| p.starts_with(head)) {
+            match USES.iter().find(|(head, _)| under(&p, head)) {
                 Some((head, _)) => {
                     used.insert(*head);
                 }
@@ -289,6 +340,20 @@ fn gui_computes_only_through_the_serve_api() {
         .filter(|h| !used.contains(h))
         .collect();
     assert!(stale.is_empty(), "使っていない行（表から消す）: {stale:?}");
+}
+
+/// 口のクレートの中の計算を直に呼ぶ道は表に無い
+#[test]
+fn engine_internals_are_not_the_api() {
+    let listed = |p: &str| USES.iter().any(|(h, _)| under(p, h));
+    assert!(listed("lensbench_engine::Session::with_scope"));
+    for p in [
+        "lensbench_engine::browse::step_size",
+        "lensbench_engine::session::snapshot",
+        "lensbench_engine::SessionInner",
+    ] {
+        assert!(!listed(p), "{p}");
+    }
 }
 
 #[test]

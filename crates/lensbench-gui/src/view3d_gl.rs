@@ -12,11 +12,9 @@ use std::sync::Arc;
 use eframe::egui_glow;
 use eframe::glow::{self, HasContext as _};
 use egui::mutex::Mutex;
-use lensbench_draw::color::Rgba;
 use lensbench_draw::gpu3::{self, Batch, Xform};
+use lensbench_draw::stray::StrayLines;
 use lensbench_draw::view3d::{Cam, Look, Scene3};
-
-use crate::nsc_view::StrayLines;
 
 /// 使わない図の GPU の束を捨てるまでのフレームの数
 const KEEP_PASSES: u64 = 600;
@@ -50,7 +48,7 @@ struct Locs {
 struct Fig {
     /// 束を作った場面と重ねる枝（同じ物を指している間は作り直さない）
     scene: Arc<Scene3>,
-    stray: Option<Arc<StrayLines>>,
+    stray: Arc<StrayLines>,
     look: Look,
     batch: Batch,
     /// 塗る順を決めた向き（yaw・pitch）
@@ -164,26 +162,18 @@ impl Gl3d {
         id: egui::Id,
         pass: u64,
         sc: &Arc<Scene3>,
-        stray: Option<&Arc<StrayLines>>,
+        stray: &Arc<StrayLines>,
         look: Look,
-        stray_lines: &[(Rgba, Vec<[f32; 3]>)],
         cam: &Cam,
     ) {
-        let same = |f: &Fig| {
-            Arc::ptr_eq(&f.scene, sc)
-                && match (&f.stray, stray) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                    _ => false,
-                }
-                && f.look == look
-        };
+        let same =
+            |f: &Fig| Arc::ptr_eq(&f.scene, sc) && Arc::ptr_eq(&f.stray, stray) && f.look == look;
         match self.figs.get_mut(&id) {
             Some(f) if same(f) => {}
             Some(f) => {
-                f.batch = Batch::new(sc, &look, stray_lines);
+                f.batch = Batch::new(sc, &look, stray);
                 f.scene = sc.clone();
-                f.stray = stray.cloned();
+                f.stray = stray.clone();
                 f.look = look;
                 f.turned = None;
                 f.send_verts = true;
@@ -192,9 +182,9 @@ impl Gl3d {
                 self.figs.insert(
                     id,
                     Fig {
-                        batch: Batch::new(sc, &look, stray_lines),
+                        batch: Batch::new(sc, &look, stray),
                         scene: sc.clone(),
-                        stray: stray.cloned(),
+                        stray: stray.clone(),
                         look,
                         turned: None,
                         idx: Vec::new(),

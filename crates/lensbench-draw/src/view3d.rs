@@ -8,6 +8,7 @@
 use serde_json::Value;
 
 use crate::color::Rgba;
+use crate::stray::StrayLines;
 
 /// 3D の場面（serve の結果を読んだもの）
 #[derive(Debug, Clone, Default)]
@@ -440,7 +441,7 @@ pub fn frame(
     size: [f32; 2],
     pick: &Pick,
     style: &Style3,
-    stray: &[(Rgba, Vec<[f32; 3]>)],
+    stray: &StrayLines,
 ) -> Frame {
     let s = cam.scale(inner(size), sc.half, sc.radius);
     let c0 = [
@@ -564,7 +565,7 @@ pub struct Paint {
 }
 
 impl Look {
-    pub fn new(sc: &Scene3, pick: &Pick, style: &Style3, stray: &[(Rgba, Vec<[f32; 3]>)]) -> Look {
+    pub fn new(sc: &Scene3, pick: &Pick, style: &Style3, stray: &StrayLines) -> Look {
         let meshes = sc
             .meshes
             .iter()
@@ -606,7 +607,7 @@ impl Look {
         Look {
             meshes,
             rays,
-            stray: stray.iter().map(|s| s.0).collect(),
+            stray: stray.lines.iter().map(|s| s.color).collect(),
         }
     }
 
@@ -614,10 +615,10 @@ impl Look {
     pub(crate) fn lines<'a>(
         &'a self,
         sc: &'a Scene3,
-        stray: &'a [(Rgba, Vec<[f32; 3]>)],
+        stray: &'a StrayLines,
     ) -> impl Iterator<Item = (Rgba, &'a [[f32; 3]])> + 'a {
         let rays = self.rays.iter().zip(&sc.rays).map(|(c, r)| (*c, &r.1[..]));
-        rays.chain(stray.iter().map(|(c, p)| (*c, &p[..])))
+        rays.chain(stray.lines.iter().map(|l| (l.color, &l.pts3[..])))
     }
 }
 
@@ -832,7 +833,14 @@ mod tests {
             mech_sel,
             pick_mech,
         };
-        let f = frame(&sc, &cam, size, &pick(true, Some("tube")), &st, &[]);
+        let f = frame(
+            &sc,
+            &cam,
+            size,
+            &pick(true, Some("tube")),
+            &st,
+            &StrayLines::default(),
+        );
         assert_eq!(f.prims.len(), 12);
         assert_eq!(f.hit([200.0, 150.0]), Owner3::Mech(0));
         assert_eq!(f.hit([20.0, 20.0]), Owner3::None);
@@ -840,7 +848,14 @@ mod tests {
             panic!("三角形でない")
         };
         assert_eq!((c.g(), c.0[3]), (0, (0.7f32 * 255.0) as u8));
-        let f = frame(&sc, &cam, size, &pick(false, None), &st, &[]);
+        let f = frame(
+            &sc,
+            &cam,
+            size,
+            &pick(false, None),
+            &st,
+            &StrayLines::default(),
+        );
         assert_eq!(f.hit([200.0, 150.0]), Owner3::El(0));
         // 向きの印は左下に 3 本、字は x・y・z
         assert_eq!(f.overlay.len(), 3);
@@ -871,7 +886,7 @@ mod tests {
                 pick_mech: true,
             },
             &style(&series),
-            &[],
+            &StrayLines::default(),
         );
         let cols: Vec<Rgba> = f
             .prims
