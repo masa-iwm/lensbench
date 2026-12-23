@@ -8,6 +8,7 @@ use std::io;
 use std::sync::MutexGuard;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::InvalidateRgn;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, EnableMenuItem, GetMenu, GetSystemMenu, GetWindowLongW, SendMessageW,
     SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM, HWND_NOTOPMOST,
@@ -333,6 +334,18 @@ impl WindowFlags {
             };
             unsafe {
                 ShowWindow(window, flag);
+
+                // A window created hidden and maximized is activated by `SW_MAXIMIZE` and then
+                // hidden again, which takes the keyboard focus away but leaves it the active window
+                // of this thread. If it's in the background, showing or clicking it doesn't send
+                // `WM_ACTIVATE` again, so nothing gives the focus back. This only sets the focus
+                // within this thread and doesn't bring the window to the foreground.
+                if diff.contains(WindowFlags::VISIBLE)
+                    && GetActiveWindow() == window
+                    && GetFocus() == 0
+                {
+                    SetFocus(window);
+                }
             }
         }
 

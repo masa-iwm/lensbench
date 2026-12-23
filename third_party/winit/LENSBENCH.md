@@ -1,10 +1,20 @@
 # winit 0.30.13（lensbench の修正入り）
 
-crates.io の winit 0.30.13 に、Windows で拡大率の違うモニターの間を引きずったときの修正を 1 か所当てたもの（差分は `LENSBENCH_PATCH.diff`）。
+crates.io の winit 0.30.13 に、Windows の修正を 2 か所当てたもの（差分は `LENSBENCH_PATCH.diff`）。
 ルートの `Cargo.toml` の `[patch.crates-io]` で差し替える。
+
+## 1. 拡大率の違うモニターの間を引きずる
 
 - 不具合: 引きずり中の WM_DPICHANGED で、winit が Windows の勧める位置ではなく自前の位置に窓を置くため、窓が元のモニター側に戻って拡大率の変更が繰り返され、変わる前の大きさを新しい拡大率で換算して窓が 1/1.5・1.5 倍に飛ぶ（公開 #84）。
 - 修正: 引きずり中は Windows の勧める位置（suggested rect）をそのまま使う。winit 本家では 0.31 本に同じ修正（rust-windowing/winit#4341）が入っている。iced-rs/winit#20 と同じ差分。
-- eframe が winit 0.31 以降に移ったら、このフォルダと `[patch.crates-io]` を外す。
+
+## 2. 背後で最大化で起動すると、キーボードのフォーカスが付かない
+
+- 不具合: 見えない形で最大化の窓を作るとき（eframe の起動）、winit は `SW_MAXIMIZE` で一度見せてから `SW_HIDE` で隠す。ここでフォーカスだけが外れ、窓はスレッドの中で active のまま残る。ほかのアプリの背後だと、見せてもクリックしても `WM_ACTIVATE` が来ないので、フォーカスが無いままになり、IME がつながらない。
+- 修正: 見せた後に、active なのにフォーカスが無ければ `SetFocus` する（スレッドの中だけの操作で、窓を前面には出さない）。
+
+## 外すとき
+
+- eframe が winit 0.31 以降に移ったら、2 が直っているか（背後で最大化で起動し、クリックして日本語を打つ）を確かめてから、このフォルダと `[patch.crates-io]` を外す。
 - 外すときに一緒に見直す GUI 側の回避: `crates/lensbench-gui/src/app.rs` の `win_init`（別の OS の窓に、開いたときの大きさ・位置を毎フレーム同じ値で渡す。今の値を渡し直すと拡大率の違うモニターへ移したときに換算が往復して窓が暴れるため）。winit 0.31 で直っていれば、今の値を渡す形に戻せる。
 - フォルダを丸ごと置くのは、オフラインでもビルドでき、差分を `LENSBENCH_PATCH.diff` で読めるようにするため（git の参照 `[patch.crates-io] winit = { git = …, rev = … }` にもできるが、取得先が 1 つ増える。公開 #220 GAR-29）。
