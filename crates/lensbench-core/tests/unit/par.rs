@@ -201,3 +201,21 @@ fn batch_switch_is_scoped() {
     assert!(v.iter().all(|&x| !x));
     assert!(batch_enabled());
 }
+
+/// map_or_cancel: 値と順は map と同じ。中断を頼まれたら残りの要素を始めずに誤りにする
+#[test]
+fn map_or_cancel_skips_the_rest() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let items: Vec<usize> = (0..1000).collect();
+    let v = map_or_cancel(&items, |&i| 2 * i).unwrap();
+    assert_eq!(v, items.iter().map(|&i| 2 * i).collect::<Vec<_>>());
+    let (token, n) = (CancelToken::new(), AtomicUsize::new(0));
+    let r = with_cancel(Some(&token), || {
+        map_or_cancel(&items, |_| {
+            n.fetch_add(1, Ordering::SeqCst);
+            token.cancel();
+        })
+    });
+    assert!(matches!(r, Err(lensbench_core::Error::Cancelled)));
+    assert!(n.load(Ordering::SeqCst) < items.len());
+}

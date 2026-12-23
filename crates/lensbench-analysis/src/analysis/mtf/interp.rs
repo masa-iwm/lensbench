@@ -289,7 +289,7 @@ pub(super) fn interp_errors(
 /// 組 fr の座標 (u, v)（u は球欠 s、v は子午 t の向き。[`MtfFrame::pupil_xy`]）の点の OPD [波]（けられ・止まった点と
 /// 有限でない点は NaN）。正規化瞳の座標に直して追跡する（恒等なら直さない）。光線の列（位置・方向など）は 1 本あたり
 /// 100 バイトほどあるので、点が多い（補間の格子が一辺 4096 区間で約 1300 万点）ときに全部を一度に追うと数 GB になる。
-/// [`OPD_CHUNK`] 点ずつ追って OPD だけを残す（値は一度に追うのと同じ）
+/// [`opd_chunk`] 点ずつ追って OPD だけを残す（値は一度に追うのと同じ）
 pub(super) fn frame_opd(
     s: &System,
     field: FieldSel,
@@ -299,7 +299,8 @@ pub(super) fn frame_opd(
     v: &[f64],
 ) -> Result<Vec<f64>> {
     let mut out = Vec::with_capacity(u.len());
-    for (cu, cv) in u.chunks(OPD_CHUNK).zip(v.chunks(OPD_CHUNK)) {
+    let n = opd_chunk(s);
+    for (cu, cv) in u.chunks(n).zip(v.chunks(n)) {
         lensbench_core::par::check_cancel()?;
         let o = if fr.is_identity() {
             opd(s, field, cu, cv, Some(w), true)?
@@ -319,8 +320,11 @@ pub(super) fn frame_opd(
     Ok(out)
 }
 
-/// [`frame_opd`] が一度に追う点の数の上限（光線の列を数十 MB に抑える）
-const OPD_CHUNK: usize = 1 << 18;
+/// [`frame_opd`] が一度に追う点の数。光線の列を数十 MB に抑え、面の多い系では面の数に反比例させて減らす（中断は
+/// 塊の間で見るので、249 面で 26 万点の塊だと 0.5 秒待つ）
+fn opd_chunk(s: &System) -> usize {
+    ((1 << 22) / s.surfaces.len().max(1)).clamp(1 << 14, 1 << 18)
+}
 
 /// 組 fr の座標 (u, v) の正方格子で追跡した OPD の補間（各軸 6 点の Lagrange、5 次）。格子が子午・球欠の向きに
 /// 沿うので、どちらかの向きにずらした点の列は格子の線に乗る（[`PupilInterp::eval_lines`]）

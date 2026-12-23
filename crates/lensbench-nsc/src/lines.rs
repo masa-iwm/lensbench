@@ -2,6 +2,7 @@
 
 use super::{Branch, End, StartRay, Tracer};
 use lensbench_core::math::V3;
+use lensbench_core::Result;
 use lensbench_project::raypath::EventKind;
 
 /// 検出器に届いた枝の折れ線
@@ -18,8 +19,8 @@ pub struct Polyline {
 impl Tracer<'_> {
     /// 光源の光線のうち番号 ids（starts の番号。乱数もこの番号なので [`Tracer::run`] と同じ枝になる）だけを追い、
     /// 検出器に届いた枝の折れ線を ids の順・枝の終わった順に返す
-    pub fn polylines(&self, starts: &[StartRay], ids: &[usize]) -> Vec<Polyline> {
-        let parts = lensbench_core::par::map(ids, |&i| {
+    pub fn polylines(&self, starts: &[StartRay], ids: &[usize]) -> Result<Vec<Polyline>> {
+        let parts = lensbench_core::par::map_or_cancel(ids, |&i| {
             let mut out: Vec<Branch> = Vec::new();
             if let Some(st) = starts.get(i) {
                 self.trace(st, i as u64, false, &mut out);
@@ -34,8 +35,8 @@ impl Tracer<'_> {
                         .collect(),
                 })
                 .collect::<Vec<_>>()
-        });
-        parts.into_iter().flatten().collect()
+        })?;
+        Ok(parts.into_iter().flatten().collect())
     }
 }
 

@@ -3,6 +3,7 @@
 
 mod analyze;
 mod browse;
+mod cancel;
 mod defs;
 mod defs_figs;
 mod defs_summary;

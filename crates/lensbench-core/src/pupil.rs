@@ -208,6 +208,11 @@ impl PupilGrid {
                         o0.max(0) as usize,
                         (o1.max(-1) + 1).min(n as isize) as usize,
                     );
+                    let m = o1.saturating_sub(o0);
+                    r.px.reserve_exact(m);
+                    r.py.reserve_exact(m);
+                    r.cell.reserve_exact(m);
+                    r.wt.reserve_exact(m);
                     for ix in o0..o1 {
                         let cx = g[ix];
                         let inner = (ix as isize) >= i0 && (ix as isize) <= i1;

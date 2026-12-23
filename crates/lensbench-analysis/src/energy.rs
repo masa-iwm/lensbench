@@ -332,12 +332,14 @@ impl Spots {
         let w = cell.0.max(cell.1);
         let (mut lo, mut hi) = ((r - 2.0 * w).max(0.0), r + 2.0 * w);
         while lo > 0.0 && self.fraction(at, shape, lo) > frac {
+            lensbench_core::par::check_cancel()?;
             lo = (lo - 2.0 * w).max(0.0);
         }
         while self.fraction(at, shape, hi) < frac {
+            lensbench_core::par::check_cancel()?;
             hi += 2.0 * w;
         }
-        Ok(bisect(lo, hi, |m| self.fraction(at, shape, m) >= frac))
+        bisect(lo, hi, |m| self.fraction(at, shape, m) >= frac)
     }
 }
 
@@ -467,7 +469,7 @@ impl AiryEnergy {
                 invalid!("the energy doesn't reach {frac}");
             }
         }
-        Ok(bisect(0.0, hi, |m| self.fraction(m) >= frac))
+        bisect(0.0, hi, |m| self.fraction(m) >= frac)
     }
 }
 
@@ -496,8 +498,10 @@ pub fn airy_fraction(shape: EnergyShape, r: f64, lam_f: f64) -> f64 {
 }
 
 /// 増える条件 ok の境目（lo で偽・hi で真）を二分法で
-fn bisect(mut lo: f64, mut hi: f64, ok: impl Fn(f64) -> bool) -> f64 {
+fn bisect(mut lo: f64, mut hi: f64, ok: impl Fn(f64) -> bool) -> Result<f64> {
     for _ in 0..100 {
+        // 升の多い PSF の格子では割合 1 回に数 ms かかる
+        lensbench_core::par::check_cancel()?;
         let m = 0.5 * (lo + hi);
         if ok(m) {
             hi = m;
@@ -508,7 +512,7 @@ fn bisect(mut lo: f64, mut hi: f64, ok: impl Fn(f64) -> bool) -> f64 {
             break;
         }
     }
-    0.5 * (lo + hi)
+    Ok(0.5 * (lo + hi))
 }
 
 /// ストレール比: 像面の上の FFT の回折 PSF（波長 w、瞳の格子 pupil、None は自動）の最大の値（収差のない同じ瞳の PSF の

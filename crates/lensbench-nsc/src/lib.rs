@@ -26,6 +26,7 @@
 
 #[doc(hidden)]
 pub mod bvh;
+mod fx;
 #[doc(hidden)]
 pub mod geom;
 mod probe;
@@ -33,6 +34,7 @@ mod probe;
 pub mod scatter;
 mod source;
 
+use fx::FxMap;
 pub use probe::Probe;
 use scatter::{basis, branch_key, ScatterCx};
 pub use scatter::{face_finishes, FaceFinish};
@@ -789,6 +791,10 @@ impl<'a> Tracer<'a> {
         while let Some(mut s) = stack.pop() {
             let mut pw = power_of(&s.e);
             steps += 1;
+            // 中断を頼まれていれば残りの枝を追わない（呼び手が check_cancel で誤りにするので、足りない収支は使わない）
+            if steps.is_multiple_of(CANCEL_STEPS) && lensbench_core::par::cancelled() {
+                break;
+            }
             // 1 本の光源の光線から出る出来事の数の上限（閉じ込められた光線で時間が延び続けないように）。超えた分は
             // 出来事の数の上限で止めた分に
             if s.hits.len() >= self.opts.max_events || steps > MAX_STEPS {
@@ -1171,55 +1177,6 @@ fn branch_hits(h: &[Hit]) -> Vec<Hit> {
     v
 }
 
-/// 経路の表の鍵の hash（FxHash と同じ。SipHash より軽い。表の並びは出力に出ない）
-#[derive(Clone, Copy, Default)]
-struct FxBuild;
-
-struct Fx(u64);
-
-impl Fx {
-    fn add(&mut self, x: u64) {
-        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-    }
-}
-
-impl std::hash::Hasher for Fx {
-    fn write(&mut self, b: &[u8]) {
-        for c in b.chunks(8) {
-            let mut a = [0u8; 8];
-            a[..c.len()].copy_from_slice(c);
-            self.add(u64::from_le_bytes(a));
-        }
-    }
-    fn write_u8(&mut self, x: u8) {
-        self.add(u64::from(x));
-    }
-    fn write_u32(&mut self, x: u32) {
-        self.add(u64::from(x));
-    }
-    fn write_u64(&mut self, x: u64) {
-        self.add(x);
-    }
-    fn write_usize(&mut self, x: usize) {
-        self.add(x as u64);
-    }
-    fn write_isize(&mut self, x: isize) {
-        self.add(x as u64);
-    }
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-
-impl std::hash::BuildHasher for FxBuild {
-    type Hasher = Fx;
-    fn build_hasher(&self) -> Fx {
-        Fx(0)
-    }
-}
-
-type FxMap<K, V> = HashMap<K, V, FxBuild>;
-
 fn finish(
     s: Live,
     end: End,
@@ -1311,6 +1268,9 @@ const MAX_STEPS: usize = 200_000;
 /// 光源の光線 1 本を追う区間の数の上限（全部の枝の和。超えた分は出来事の数の上限で止めた分）
 pub const MAX_STEPS_PER_RAY: usize = MAX_STEPS;
 
+/// 中断を確かめる間の区間の数
+const CANCEL_STEPS: usize = 1024;
+
 /// 1 つの組の光線の数（スレッド数に依らない足し方の単位）
 const BLOCK: usize = 64;
 /// 一度に並列に数える組の数
@@ -1346,6 +1306,9 @@ impl Tracer<'_> {
         let mut a = self.acc();
         let mut out = Vec::new();
         for (i, st) in starts.iter().enumerate() {
+            if lensbench_core::par::cancelled() {
+                break;
+            }
             out.clear();
             let b = self.trace(st, (first + i) as u64, false, &mut out);
             a.budget.add(&b);
@@ -1395,12 +1358,12 @@ impl Tracer<'_> {
 
     fn run_blocks(&self, starts: &[StartRay], blocks: &[usize], tot: &mut Acc) -> Result<()> {
         for g in blocks.chunks(GROUP) {
-            let parts = lensbench_core::par::map(g, |&b0| {
+            let parts = lensbench_core::par::map_or_cancel(g, |&b0| {
                 let b1 = (b0 + BLOCK).min(starts.len());
                 let a = self.block(&starts[b0..b1], b0);
                 lensbench_core::par::step();
                 a
-            });
+            })?;
             for a in parts {
                 for (d, p) in a.power.iter().enumerate() {
                     for (x, y) in tot.power[d].iter_mut().zip(p) {
@@ -1423,7 +1386,6 @@ impl Tracer<'_> {
                     }
                 }
             }
-            lensbench_core::par::check_cancel()?;
         }
         Ok(())
     }

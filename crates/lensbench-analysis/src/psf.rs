@@ -18,7 +18,7 @@ use lensbench_core::coating::C64;
 use lensbench_core::error::Result;
 use lensbench_core::grid::Grid2;
 use lensbench_core::invalid;
-use lensbench_core::par::scoped;
+use lensbench_core::par::{map_or_cancel, scoped};
 pub use lensbench_core::pupil::{cell_frac, cell_frac_mapped};
 use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid, PupilSamples, WaveAmp};
 use lensbench_core::system::{FieldSel, System};
@@ -531,7 +531,10 @@ fn psf_once(
                 wi + 1
             );
         }
+        // 瞳の標本は 300 万点を超えることがあり、並べる・つなぐだけの所も長いので、段ごとに中断を確かめる
+        lensbench_core::par::check_cancel()?;
         let op = PupilVals::new(s, field, wi, grid, extra, interps.get(s, field, wi, np)?)?;
+        lensbench_core::par::check_cancel()?;
         // 標本は行（iy）の順に並ぶ。瞳の格子の行ごとに、複素振幅（位相因子 × 面積の割合 × 振幅）・OPD・
         // s1 = Σ f A（収差なしの中心の振幅）・s2 = Σ f A²（光量）を並列に求め、和は行の順に足す（値はスレッド数によらず同じ）
         let cells = &op.samples().cell;
@@ -565,13 +568,12 @@ fn psf_once(
             }
             (pr, wr, a1, a2)
         };
-        let rows: Vec<(Vec<C64>, Vec<f64>, f64, f64)> =
-            if op.len() >= 1 << 14 && !lensbench_core::par::sequential() {
-                use rayon::prelude::*;
-                (0..np).into_par_iter().map(scoped(row)).collect()
-            } else {
-                (0..np).map(row).collect()
-            };
+        let iys: Vec<usize> = (0..np).collect();
+        let rows: Vec<(Vec<C64>, Vec<f64>, f64, f64)> = if op.len() >= 1 << 14 {
+            map_or_cancel(&iys, |&iy| row(iy))?
+        } else {
+            iys.iter().map(|&iy| row(iy)).collect()
+        };
         let (mut s1, mut s2) = (0.0, 0.0);
         let mut p = Vec::with_capacity(np);
         let mut og = Vec::with_capacity(np * np);
@@ -584,20 +586,21 @@ fn psf_once(
         if !(s2 > 0.0) {
             invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "PSF: no valid rays (all vignetted)");
         }
+        lensbench_core::par::check_cancel()?;
         step = step.max(phase_step_grid(np, &og));
         drop(og);
+        lensbench_core::par::check_cancel()?;
         // 行列の DFT: U[y][x] = Σ_iy e^{−2πi b py y} Σ_ix e^{−2πi a px x} P[iy][ix]。
         // 瞳の標本 px = h (ix + n0) も像の点 x = Δ (mx + m0) も等間隔なので、軸ごとにチャープ z 変換（FFT 3 回分）で
         // 計算する（直接の和との差は丸めの範囲）
         let (n0, m0) = (0.5 - 0.5 * np as f64, -half);
         let cx = Czt::new(a * h * pixel.0, np, n0, ni, m0);
         let cy = Czt::new(b * h * pixel.1, np, n0, ni, m0);
-        let big = np * ni >= 1 << 14 && !lensbench_core::par::sequential();
+        let big = np * ni >= 1 << 14;
         // 1 段目: 各瞳の行 iy について x 方向の変換 G[iy][mx]。行は互いに独立なので、大きければ並列に
         let stage1 = |row: &Vec<C64>| -> Vec<C64> { cx.apply(row) };
         let g: Vec<Vec<C64>> = if big {
-            use rayon::prelude::*;
-            p.par_iter().map(scoped(stage1)).collect()
+            map_or_cancel(&p, stage1)?
         } else {
             p.iter().map(stage1).collect()
         };
@@ -606,11 +609,11 @@ fn psf_once(
             let col: Vec<C64> = g.iter().map(|r| r[mx]).collect();
             cy.apply(&col).iter().map(|u| u.norm_sqr()).collect()
         };
+        let mxs: Vec<usize> = (0..ni).collect();
         let cols: Vec<Vec<f64>> = if big {
-            use rayon::prelude::*;
-            (0..ni).into_par_iter().map(scoped(one)).collect()
+            map_or_cancel(&mxs, |&mx| one(mx))?
         } else {
-            (0..ni).map(one).collect()
+            mxs.iter().map(|&mx| one(mx)).collect()
         };
         let iw: Vec<Vec<f64>> = (0..ni)
             .map(|my| cols.iter().map(|c| c[my]).collect())
@@ -768,9 +771,11 @@ impl PupilVals {
         grid.check()?;
         lensbench_core::pupil::check_opd_reference(s)?;
         let samples = grid.samples();
+        lensbench_core::par::check_cancel()?;
         let Some(opd) = psf_opd(s, field, wi, &ip, &samples.px, &samples.py)? else {
             return Self::new(s, field, wi, grid, extra, None);
         };
+        lensbench_core::par::check_cancel()?;
         let wa = WaveAmp::new(s, field, wi, extra)?;
         let amp = if wa.is_uniform() {
             vec![1.0; samples.len()]

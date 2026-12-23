@@ -163,6 +163,21 @@ pub fn for_each_chunk_mut<T: Send>(
     }
 }
 
+/// [`for_each_chunk_mut`] で、中断を頼まれたら残りの塊を始めずに誤りにする（塊の計算の途中では見ない）
+#[doc(hidden)]
+pub fn for_each_chunk_or_cancel<T: Send>(
+    a: &mut [T],
+    n: usize,
+    f: impl Fn(usize, &mut [T]) + Sync + Send,
+) -> crate::Result<()> {
+    for_each_chunk_mut(a, n, |i, c| {
+        if !cancelled() {
+            f(i, c);
+        }
+    });
+    check_cancel()
+}
+
 /// 0..n を chunk 個ずつに区切った区間ごとの和 f(区間) を、区間の順に足す。区切り方は n と chunk だけで決まるので、
 /// 区間を並列に求めても結果はスレッド数によらず同じビット（逐次の指定の中では逐次）
 pub fn sum_chunks(
@@ -191,6 +206,19 @@ pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> 
     } else {
         items.par_iter().with_max_len(1).map(scoped(f)).collect()
     }
+}
+
+/// [`map`] で、中断を頼まれたら（[`check_cancel`]）残りの要素を始めずに誤りにする。要素の計算の途中では見ないので、
+/// 1 つに時間がかかる f は中でも見る（足りない値を返してよい。最後に見て誤りにする）
+pub fn map_or_cancel<T: Sync, R: Send>(
+    items: &[T],
+    f: impl Fn(&T) -> R + Sync + Send,
+) -> crate::Result<Vec<R>> {
+    let v = map(items, |x| (!cancelled()).then(|| f(x)));
+    check_cancel()?;
+    v.into_iter()
+        .map(|r| r.ok_or(crate::error::Error::Cancelled))
+        .collect()
 }
 
 /// [`map`] で、同時に回す要素の数をメモリの予算（[`crate::mem::parallel`]）で抑える。per は要素 1 つが（中の並列も

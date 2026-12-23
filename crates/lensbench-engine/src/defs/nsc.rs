@@ -334,7 +334,7 @@ impl Analysis for Nsc {
         if a.split == NscSplit::Auto {
             // 決まった分岐の枝は、反射の多い経路が残るほど面数の何乗にも増える（膜の無い面の 4 % の反射が 4 回で
             // 閾値 1e-6 を超える）。光源の一部を先に追い、追い切れない見込みならモンテカルロに
-            let pr = tr.probe(&src, &spread(src.len(), PROBE_RAYS));
+            let pr = tr.probe(&src, &spread(src.len(), PROBE_RAYS))?;
             let steps = pr.steps_per_ray * src.len() as f64;
             if steps > AUTO_MAX_STEPS || pr.truncated > 1e-3 {
                 notes.push(if pr.capped {
@@ -447,7 +447,7 @@ impl Analysis for Nsc {
         // 追い直すのは描ける本数まで（出力の上限と同じ）
         let ids = spread(src.len(), a.layout_rays.min(MAX_LINES));
         let lines: Vec<Value> = tr
-            .polylines(&src, &ids)
+            .polylines(&src, &ids)?
             .into_iter()
             .take(MAX_LINES)
             .map(|l| {

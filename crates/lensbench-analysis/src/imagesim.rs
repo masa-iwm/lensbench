@@ -358,6 +358,7 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     let (mut dark, mut dark_err) = (0, None);
     for b in 0..m {
         for a in 0..m {
+            lensbench_core::par::check_cancel()?;
             let h = grid_field(a, b, m, m);
             pos[b * m + a] = chief(h)?;
             if o.relative_illumination {
@@ -499,7 +500,12 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         .iter()
         .flat_map(|&w| (0..gx * gy).map(move |k| (w, k)))
         .collect();
-    let all = lensbench_core::par::map_within(&tasks, KERNEL_BYTES, |&(w, k)| kernel(w, k));
+    // 中断を頼まれたら残りの格子点を始めない（格子点 1 つの PSF の中でも見る）
+    let all = lensbench_core::par::map_within(&tasks, KERNEL_BYTES, |&(w, k)| {
+        lensbench_core::par::check_cancel()?;
+        kernel(w, k)
+    });
+    lensbench_core::par::check_cancel()?;
     let mut out = vec![vec![0.0; w1 * h1]; src.channels.len()];
     for (c, ws) in chans.iter().enumerate() {
         for &(w, kw) in ws {
@@ -544,6 +550,7 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             let mut ideal = vec![vec![0.0; w1 * h1]; gx * gy];
             let ch = &src.channels[c];
             for j in 0..h0 {
+                lensbench_core::par::check_cancel()?;
                 for i in 0..w0 {
                     let v = ch[j * w0 + i];
                     if v == 0.0 {
@@ -627,10 +634,10 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 8.0 * nnz * (w1 * h1) as f64 <= pw * ph * (pw * ph).log2()
             });
             for (img, ker, n) in sparse {
-                shift_add(&mut out[c], img, w1, h1, ker, n, kw);
+                shift_add(&mut out[c], img, w1, h1, ker, n, kw)?;
             }
             if !items.is_empty() {
-                let conv = convolve_sum(&items, w1, h1);
+                let conv = convolve_sum(&items, w1, h1)?;
                 for (a, b) in out[c].iter_mut().zip(&conv) {
                     *a += kw * b;
                 }
@@ -798,8 +805,7 @@ fn bin_kernel(p: &crate::psf::Psf, pixel: f64) -> (usize, Vec<f64>) {
 /// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
 /// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）
 #[doc(hidden)]
-pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f64> {
-    use rayon::prelude::*;
+pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Result<Vec<f64>> {
     let nmax = items.iter().map(|t| t.2).max().unwrap_or(1);
     let (pw, ph) = (
         crate::fft::smooth_len(w + nmax - 1),
@@ -844,15 +850,7 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Ve
     let batch_len = BATCH.min(lensbench_core::mem::parallel(per));
     let mut acc = zero();
     for batch in items.chunks(batch_len) {
-        let sp: Vec<Vec<Complex<f64>>> = if batch.len() > 1 && !lensbench_core::par::sequential() {
-            batch
-                .par_iter()
-                .map(lensbench_core::par::scoped(spectrum))
-                .collect()
-        } else {
-            batch.iter().map(spectrum).collect()
-        };
-        for v in sp {
+        for v in lensbench_core::par::map_or_cancel(batch, spectrum)? {
             for (u, x) in acc.iter_mut().zip(&v) {
                 *u += x;
             }
@@ -866,14 +864,23 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Ve
             out[y * w + x] = acc[y * pw + x].re * sc;
         }
     }
-    out
+    Ok(out)
 }
 
 /// acc += k ×（像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み）を、核の 0 でない値ごとに像をずらして足す
 /// （[`convolve_sum`] と同じ向き。像の外は 0）
-fn shift_add(acc: &mut [f64], img: &[f64], w: usize, h: usize, ker: &[f64], n: usize, k: f64) {
+fn shift_add(
+    acc: &mut [f64],
+    img: &[f64],
+    w: usize,
+    h: usize,
+    ker: &[f64],
+    n: usize,
+    k: f64,
+) -> Result<()> {
     let r = (n / 2) as i64;
     for ky in 0..n {
+        lensbench_core::par::check_cancel()?;
         for kx in 0..n {
             let v = ker[ky * n + kx];
             if v == 0.0 {
@@ -895,10 +902,11 @@ fn shift_add(acc: &mut [f64], img: &[f64], w: usize, h: usize, ker: &[f64], n: u
             }
         }
     }
+    Ok(())
 }
 
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み（FFT、像の外は 0）
 #[doc(hidden)]
-pub fn convolve(img: &[f64], w: usize, h: usize, ker: &[f64], n: usize) -> Vec<f64> {
+pub fn convolve(img: &[f64], w: usize, h: usize, ker: &[f64], n: usize) -> Result<Vec<f64>> {
     convolve_sum(&[(img, ker, n)], w, h)
 }

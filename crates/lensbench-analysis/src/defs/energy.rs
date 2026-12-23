@@ -220,8 +220,11 @@ impl Analysis for Encircled {
                 c.diff_limit = Some(
                     c.size
                         .iter()
-                        .map(|&r| diff_fraction(&d, shape, r))
-                        .collect(),
+                        .map(|&r| {
+                            lensbench_core::par::check_cancel()?;
+                            Ok(diff_fraction(&d, shape, r))
+                        })
+                        .collect::<Result<_>>()?,
                 );
             }
             warn.extend(notes.iter().map(|m| format!("field {}: {m}", i + 1)));
@@ -399,7 +402,13 @@ fn curve(
             let cv = sp.curve(at, shape);
             size.iter().map(|&r| cv.fraction(r)).collect()
         }
-        (None, _) => size.iter().map(|&r| sp.fraction(at, shape, r)).collect(),
+        (None, _) => size
+            .iter()
+            .map(|&r| {
+                lensbench_core::par::check_cancel()?;
+                Ok(sp.fraction(at, shape, r))
+            })
+            .collect::<Result<_>>()?,
     };
     Ok((
         EnergyCurve {
@@ -574,6 +583,7 @@ impl Analysis for LineSpread {
                     .map(|k| max * (2.0 * k as f64 / (n - 1) as f64 - 1.0))
                     .collect();
                 let (lsf_x, esf_x) = sp.line_spread(at, true, &pos);
+                lensbench_core::par::check_cancel()?;
                 let (lsf_y, esf_y) = sp.line_spread(at, false, &pos);
                 Ok((
                     LineSpreadRow {

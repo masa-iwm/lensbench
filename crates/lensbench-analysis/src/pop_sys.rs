@@ -199,6 +199,7 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         invalid!("power {}", o.power);
     }
     let (mut b, mut pl) = start_beam(s, sb, o)?;
+    lensbench_core::par::check_cancel()?;
     let start_beam = b.clone();
     // 結果の座標の軸にする光線（視野の主光線。始めの平面の座標の 0 からパイロットの向き）。面ごとの出射側の平面は
     // この光線に垂直で交点を通る（ビームの格子の中心は伝搬で傾きの向きに動くので別に持つ）
@@ -258,6 +259,7 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
             b = r.beam;
             pl.o = add(pl.o, scale(pl.ez, d));
         }
+        lensbench_core::par::check_cancel()?;
         let p_in = b.power();
         let target = if Some(j) == last_real && o.end_plane == EndPlane::Tangent {
             EndPlane::Tangent
@@ -721,7 +723,9 @@ fn transfer(
     ks.push(pl.dir(p.ax, p.ay));
     ps.push(chief.0);
     ks.push(chief.1);
+    lensbench_core::par::check_cancel()?;
     let outs = s.trace_from(j, j, &ps, &ks, w)?;
+    lensbench_core::par::check_cancel()?;
     let ax = outs[np];
     let ch = outs[np + 1];
     if !ax.status.is_ok() || !ch.status.is_ok() {
@@ -729,6 +733,7 @@ fn transfer(
     }
     let kin = ks[np + 1];
     let kout = ch.k;
+    lensbench_core::par::check_cancel()?;
     // 出射側の平面
     let npl = match target {
         EndPlane::Normal => {
@@ -847,6 +852,7 @@ fn transfer(
             }
         }
     }
+    lensbench_core::par::check_cancel()?;
     // パイロットの当てはめ: 全体の光路長 ≈ c0 + n2 (a_x X + a_y Y + κ (X² + Y²)/2)
     let mut g = vec![vec![0.0; 4]; 4];
     let mut rhs = vec![0.0; 4];
@@ -909,7 +915,9 @@ fn transfer(
             v[q] = C64::from_polar(amp[q] * sj, ph[q]);
         }
     }
+    lensbench_core::par::check_cancel()?;
     fill_nan(&mut tt, nx, ny);
+    lensbench_core::par::check_cancel()?;
     // 出力の格子（間隔は写像の傾きの大きさ、中心は軸の着地点）
     let dx2 = a[0].hypot(a[1]);
     let dy2 = a[2].hypot(a[3]);
@@ -930,7 +938,7 @@ fn transfer(
     let ainv = [a[3] / det, -a[1] / det, -a[2] / det, a[0] / det];
     let xs: Vec<f64> = (0..nx).map(|i| o.x(i)).collect();
     let ys: Vec<f64> = (0..ny).map(|jj| o.y(jj)).collect();
-    lensbench_core::par::for_each_chunk_mut(&mut o.u[..], nx, |jj, row| {
+    lensbench_core::par::for_each_chunk_or_cancel(&mut o.u[..], nx, |jj, row| {
         for (i, cell) in row.iter_mut().enumerate() {
             let (x, y) = (xs[i], ys[jj]);
             // 初めの推定: 中心のまわりの線形の写像の逆
@@ -960,7 +968,7 @@ fn transfer(
             let t = bicubic_r(&tt, nx, ny, fi, fj);
             *cell = bicubic_c(&v, nx, ny, fi, fj) * C64::from_polar(1.0, -k0 * t);
         }
-    });
+    })?;
     o.w = o.rms_width();
     Ok((o, npl, (ch.p, ch.k)))
 }

@@ -343,6 +343,7 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     // 縁の点は独立に解く（並列、結果はスレッド数によらない）
     let ks: Vec<usize> = (0..n).collect();
     let pts = lensbench_core::par::try_map(&ks, |&k| -> Result<(f64, f64)> {
+        lensbench_core::par::check_cancel()?;
         let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
         let d = rim_dir(&cx, x0, h0, v0, a)?;
         Ok((dot(d, e1), dot(d, e2)))

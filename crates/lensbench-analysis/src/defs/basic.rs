@@ -755,6 +755,7 @@ impl Analysis for Ghost {
         }
         let v = crate::ghost::survey(s, first, last, &co)?;
         let ps: Vec<(usize, usize)> = v.iter().map(|g| (g.par.a, g.par.b)).collect();
+        lensbench_core::par::check_cancel()?;
         let diffs = crate::ghost::path_differences(s, &ps);
         let (mut written, mut warnings) = (Vec::new(), co.notes.clone());
         if let Some(dir) = &p.out {

@@ -459,8 +459,8 @@ fn integral(b: &Beam, d: f64, method: PopMethod, out: OutGrid, dry: bool) -> Res
         });
     }
     match method {
-        PopMethod::Direct => direct(b, d, &mut o),
-        _ => fresnel(b, d, &mut o),
+        PopMethod::Direct => direct(b, d, &mut o)?,
+        _ => fresnel(b, d, &mut o)?,
     }
     Ok(Prop {
         beam: o,
@@ -498,10 +498,12 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
     for j in 0..ny {
         a[(j + oy) * px + ox..(j + oy) * px + ox + nx].copy_from_slice(&b.u[j * nx..(j + 1) * nx]);
     }
+    lensbench_core::par::check_cancel()?;
     let (fwd, inv) = (Fft2::new(px, py, false), Fft2::new(px, py, true));
     let mut work = Vec::new();
     // exp(−ikL) の約束では平面波 exp(−i2π f·x) の成分を逆変換で取り出す（伝達関数は exp(−i·ph)）
     inv.process_with(&mut a, &mut work);
+    lensbench_core::par::check_cancel()?;
     // 出力の中心のずれ（入力の中心から）
     let (sx, sy) = if exact {
         let cz = (1.0 - p.ax * p.ax - p.ay * p.ay).max(1e-12).sqrt();
@@ -525,6 +527,7 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
     let th = 1e-8 * peak;
     let mut ferr: f64 = 0.0;
     for j in 0..py {
+        lensbench_core::par::check_cancel()?;
         let fy_ = freq(j, py, dfy);
         for i in 0..px {
             let fx_ = freq(i, px, dfx);
@@ -551,7 +554,9 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
             *c *= C64::from_polar(1.0, -ph);
         }
     }
+    lensbench_core::par::check_cancel()?;
     fwd.process_with(&mut a, &mut work);
+    lensbench_core::par::check_cancel()?;
     let norm = 1.0 / (px * py) as f64 / m;
     // 伝達関数の位相の、隣り合う周波数の間の差の最大（π を超えると回り込み）
     let fmx = 0.5 / b.dx;
@@ -589,6 +594,7 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
         u: vec![C64::new(0.0, 0.0); px * py],
     };
     for j in 0..py {
+        lensbench_core::par::check_cancel()?;
         for i in 0..px {
             let (si, sj) = if m < 0.0 {
                 (px - 1 - i, py - 1 - j)
@@ -710,9 +716,9 @@ fn kernel_1d(
     x2: &[f64],
     x02: f64,
     dx1: f64,
-) -> Vec<C64> {
+) -> Result<Vec<C64>> {
     let mut m = vec![C64::new(0.0, 0.0); x1.len() * x2.len()];
-    lensbench_core::par::for_each_chunk_mut(&mut m[..], x1.len(), |i2, row| {
+    lensbench_core::par::for_each_chunk_or_cancel(&mut m[..], x1.len(), |i2, row| {
         let xo = x2[i2] - x02;
         let po = a2 * xo + 0.5 * c2 * xo * xo;
         for (i1, v) in row.iter_mut().enumerate() {
@@ -721,11 +727,11 @@ fn kernel_1d(
             let ph = k * (a1 * xi + 0.5 * c1 * xi * xi + dd * dd / (2.0 * d) - po);
             *v = C64::from_polar(dx1, -ph);
         }
-    });
-    m
+    })?;
+    Ok(m)
 }
 
-fn fresnel(b: &Beam, d: f64, o: &mut Beam) {
+fn fresnel(b: &Beam, d: f64, o: &mut Beam) -> Result<()> {
     let k = b.k();
     let lam = b.wl / b.index;
     let x1: Vec<f64> = (0..b.nx).map(|i| b.x(i)).collect();
@@ -733,14 +739,14 @@ fn fresnel(b: &Beam, d: f64, o: &mut Beam) {
     let x2: Vec<f64> = (0..o.nx).map(|i| o.x(i)).collect();
     let y2: Vec<f64> = (0..o.ny).map(|j| o.y(j)).collect();
     let (p, q) = (b.pilot, o.pilot);
-    let kx = kernel_1d(k, d, p.ax, p.curv, &x1, b.x0, q.ax, q.curv, &x2, o.x0, b.dx);
-    let ky = kernel_1d(k, d, p.ay, p.curv, &y1, b.y0, q.ay, q.curv, &y2, o.y0, b.dy);
+    let kx = kernel_1d(k, d, p.ax, p.curv, &x1, b.x0, q.ax, q.curv, &x2, o.x0, b.dx)?;
+    let ky = kernel_1d(k, d, p.ay, p.curv, &y1, b.y0, q.ay, q.curv, &y2, o.y0, b.dy)?;
     // 前置きの係数 i/(λ d)（exp(−ikL) の約束の Fresnel 積分）
     let pre = C64::new(0.0, 1.0 / (lam * d));
     // tmp[j1][i2] = Σ_i1 u[j1][i1] Kx[i2][i1]
     let (n1x, n2x) = (b.nx, o.nx);
     let mut tmp = vec![C64::new(0.0, 0.0); b.ny * n2x];
-    lensbench_core::par::for_each_chunk_mut(&mut tmp[..], n2x, |j1, row| {
+    lensbench_core::par::for_each_chunk_or_cancel(&mut tmp[..], n2x, |j1, row| {
         let ur = &b.u[j1 * n1x..(j1 + 1) * n1x];
         if ur.iter().all(|c| c.re == 0.0 && c.im == 0.0) {
             return;
@@ -753,10 +759,10 @@ fn fresnel(b: &Beam, d: f64, o: &mut Beam) {
             }
             *v = s;
         }
-    });
+    })?;
     // out[j2][i2] = Σ_j1 Ky[j2][j1] tmp[j1][i2]
     let n1y = b.ny;
-    lensbench_core::par::for_each_chunk_mut(&mut o.u[..], n2x, |j2, row| {
+    lensbench_core::par::for_each_chunk_or_cancel(&mut o.u[..], n2x, |j2, row| {
         let kr = &ky[j2 * n1y..(j2 + 1) * n1y];
         for (j1, c) in kr.iter().enumerate() {
             let tr = &tmp[j1 * n2x..(j1 + 1) * n2x];
@@ -765,10 +771,10 @@ fn fresnel(b: &Beam, d: f64, o: &mut Beam) {
             }
         }
         row.iter_mut().for_each(|v| *v *= pre);
-    });
+    })
 }
 
-fn direct(b: &Beam, d: f64, o: &mut Beam) {
+fn direct(b: &Beam, d: f64, o: &mut Beam) -> Result<()> {
     let k = b.k();
     // 入力の 0 でない標本（全体の場）
     let src: Vec<(f64, f64, C64)> = (0..b.ny)
@@ -782,7 +788,7 @@ fn direct(b: &Beam, d: f64, o: &mut Beam) {
     let yo = |j: usize| y0 + (j as f64 - (ny as f64 - 1.0) / 2.0) * dy;
     let d2 = d * d;
     let n = src.len();
-    lensbench_core::par::for_each_chunk_mut(&mut o.u[..], nx, |j, row| {
+    lensbench_core::par::for_each_chunk_or_cancel(&mut o.u[..], nx, |j, row| {
         let y = yo(j);
         // 位相因子は点ごとの from_polar の代わりに、入力の点についてまとめて cis_scaled で（Huygens PSF と同じ）
         let (mut ph, mut amp, mut rr) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
@@ -806,7 +812,7 @@ fn direct(b: &Beam, d: f64, o: &mut Beam) {
             }
             *v = s / (2.0 * PI);
         }
-    });
+    })
 }
 
 /// 光線から場を作るときの設定
@@ -1027,6 +1033,7 @@ pub fn beam_from_rays(
             }
         }
     }
+    lensbench_core::par::check_cancel()?;
     // 格子
     let half = match o.half {
         Some(h) => h,
@@ -1123,6 +1130,7 @@ pub fn beam_from_rays(
             }
         }
     }
+    lensbench_core::par::check_cancel()?;
     beam.w = beam.rms_width();
     if let Some(a) = ap {
         beam.apply_aperture(a, 8);

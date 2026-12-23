@@ -614,7 +614,7 @@ fn path_pixels_and_polylines_agree_with_the_table() {
     }
     let ids = lensbench_nsc::spread(src.len(), 20);
     assert!(!ids.is_empty() && ids.len() <= 20);
-    let lines = tr.polylines(&src, &ids);
+    let lines = tr.polylines(&src, &ids).unwrap();
     assert!(!lines.is_empty());
     for l in &lines {
         assert!(r.paths.iter().any(|p| p.events == l.events));

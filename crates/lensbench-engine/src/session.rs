@@ -1312,7 +1312,13 @@ fn analyze(sess: &Session, r: &AnalyzeReq) -> Result<Answer, RpcErr> {
         return crate::analyze::coatings_loaded(sess, m).map(Answer::Json);
     }
     match crate::analyses().get(cmd).cloned() {
-        Some(def) => crate::analyze::run(sess, def.as_ref(), m),
+        Some(def) => {
+            let v = crate::analyze::run(sess, def.as_ref(), m);
+            // 点ごとの誤りを注意に変える掃引は、中断した点を欠いた結果を成功で返すか、点ごとの誤りをつないで返すので、
+            // ここで「中断した」の誤りにする
+            lensbench_core::par::check_cancel()?;
+            v
+        }
         None => Err(RpcErr::params(match cmd {
             "optimize" | "tolerance" | "swap" | "zoom" | "layout" => format!(
                 "{cmd} is not an analyze analysis (use method {})",

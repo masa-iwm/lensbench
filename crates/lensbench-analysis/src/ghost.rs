@@ -757,11 +757,11 @@ pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Resul
             _ => bs.push((b, a)),
         }
     }
-    let tbs = lensbench_core::par::map(&bs, |&(b, a)| {
+    let tbs = lensbench_core::par::map_or_cancel(&bs, |&(b, a)| {
         let g = u.system(a, b).ok()?;
         let ps = g.sys.pol_surfaces(pw, coat).ok();
         Some((g, ps))
-    });
+    })?;
     // b から像面までの追跡の準備（組ごとに使い回す）
     let paths: Vec<Option<PolPath>> = tbs
         .iter()
@@ -788,7 +788,7 @@ pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Resul
         }
     }
     let pols = pols();
-    let rows = lensbench_core::par::map(&as_, |(a, bv)| -> Vec<Result<GhostInfo>> {
+    let rows = lensbench_core::par::map_or_cancel(&as_, |(a, bv)| -> Vec<Result<GhostInfo>> {
         let a = *a;
         let bmin = *bv.last().expect("pairs of a");
         let ga = u.system(a, bmin).ok();
@@ -800,6 +800,9 @@ pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Resul
         let mut pcache = ParCache::default();
         let mut out = Vec::with_capacity(bv.len());
         for &b in bv {
+            if lensbench_core::par::cancelled() {
+                break;
+            }
             let (Some(ga), Some((tbg, ps_b, path_b))) = (ga.as_ref(), tb_of(b)) else {
                 out.push(survey_one(&u, a, b, &main, coat));
                 continue;
@@ -831,7 +834,7 @@ pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Resul
             });
         }
         out
-    });
+    })?;
     // 並びを (b, a) の順に戻す（誤りは 1 組ずつ求めるときと同じく、その順で最初のもの）
     let mut all: Vec<((usize, usize), Result<GhostInfo>)> = Vec::with_capacity(ps.len());
     for ((a, bv), r) in as_.iter().zip(rows) {

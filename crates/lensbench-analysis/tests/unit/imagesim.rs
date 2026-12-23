@@ -6,7 +6,7 @@ use lensbench_analysis::imagesim::*;
 fn convolve_with_a_delta_is_identity() {
     let img: Vec<f64> = (0..12).map(|v| v as f64).collect();
     let ker = vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
-    let out = convolve(&img, 4, 3, &ker, 3);
+    let out = convolve(&img, 4, 3, &ker, 3).unwrap();
     for (a, b) in img.iter().zip(&out) {
         assert!((a - b).abs() < 1e-12);
     }
@@ -19,7 +19,7 @@ fn convolve_shifts_by_the_kernel_offset() {
     // 核の中心から +x に 1
     let mut ker = vec![0.0; 9];
     ker[5] = 1.0;
-    let out = convolve(&img, 5, 5, &ker, 3);
+    let out = convolve(&img, 5, 5, &ker, 3).unwrap();
     assert!((out[13] - 1.0).abs() < 1e-12);
 }
 
@@ -46,7 +46,7 @@ fn convolve_sum_matches_direct_convolution() {
         .zip(&kers)
         .map(|(i, (n, k))| (i.as_slice(), k.as_slice(), *n))
         .collect();
-    let got = convolve_sum(&items, w, h);
+    let got = convolve_sum(&items, w, h).unwrap();
     let mut want = vec![0.0; w * h];
     for (img, ker, n) in &items {
         let r = (*n / 2) as i64;
