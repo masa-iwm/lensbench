@@ -391,7 +391,48 @@ fn a_screen_point_goes_back_to_the_figure() {
             "{q:?}"
         );
     }
-    assert!(origin_mark(xf, Rgba::hex(0)).len() == 3);
+}
+
+/// クロスラインは指した点を通って図の端から端まで。字は縮尺の右、狭い図では縮尺の上で、どちらも図の中に収まる
+#[test]
+fn the_crosshair_passes_through_the_pointer() {
+    let xf = Xform {
+        center: v2(320.0, 200.0),
+        cz: 0.0,
+        cy: 0.0,
+        s: 7.25,
+    };
+    let look = CursorLook {
+        ink: Rgba::hex(0),
+        weak: Rgba::hex(0x808080),
+        back: Rgba::hex(0xffffff),
+    };
+    let min = v2(10.0, 20.0);
+    let place = |w: f32, at: V2| {
+        let rect = Rect2::from_min_size(min, v2(w, 400.0));
+        let size = v2(120.0, 14.0);
+        let p = cursor(xf, rect, at, "z 1".into(), look, &mut |_, _| size);
+        let (Prim::Seg(h, ..), Prim::Seg(v, ..)) = (&p[0], &p[1]) else {
+            panic!("{p:?}");
+        };
+        assert_eq!((h[0].x, h[1].x), (rect.left(), rect.right()));
+        assert_eq!((v[0].y, v[1].y), (rect.top(), rect.bottom()));
+        assert!(h[0].y == h[1].y && (h[0].y - at.y).abs() <= 0.5, "{h:?}");
+        assert!(v[0].x == v[1].x && (v[0].x - at.x).abs() <= 0.5, "{v:?}");
+        let o = xf.to([0.0, 0.0]);
+        assert!(matches!(p[2], Prim::Ring(c, ..) if c == o), "{p:?}");
+        let Some(Prim::Text(t)) = p.last() else {
+            panic!("{p:?}");
+        };
+        assert!(rect.contains(t.pos) && rect.contains(t.pos + size));
+        t.pos
+    };
+    let wide = place(800.0, v2(100.3, 77.8));
+    let narrow = place(260.0, v2(100.0, 77.0));
+    assert!(
+        wide.x > narrow.x && wide.y > narrow.y,
+        "{wide:?} {narrow:?}"
+    );
 }
 
 /// 重ねた図の一覧の分を空けると、玉も光線もその下に入る（空けなければ今までどおり）

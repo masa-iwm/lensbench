@@ -183,12 +183,14 @@ pub(super) fn figure(
             rect.left_bottom() + egui::vec2(12.0, -6.0),
             Align2::LEFT_BOTTOM,
             xf.s,
-            scale_max(rect),
+            lensbench_draw::scale::max_width(rect.width()),
             weak,
         );
     }
     if view.nav {
-        point_at(ui, &painter, rect, resp, d, xf);
+        if view.show2.cursor {
+            cursor(ui, &painter, rect, resp, d, xf);
+        }
         lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
@@ -202,13 +204,9 @@ pub(super) fn figure(
     }
 }
 
-/// 縮尺の棒の長さの上限 [px]
-fn scale_max(rect: Rect) -> f32 {
-    (rect.width() / 5.0).clamp(40.0, 160.0)
-}
-
-/// ポインタの所の座標（縮尺の隣）と、その原点の印。写し方を戻すだけで、光線の計算はしない
-fn point_at(
+/// 指した点の座標とクロスライン（[`d2::cursor`]）。写し方を戻すだけで、光線の計算はしない。
+/// ドラッグの間（動かす物に重なる）と、画像に写す間は出さない
+fn cursor(
     ui: &Ui,
     painter: &Painter,
     rect: Rect,
@@ -219,31 +217,23 @@ fn point_at(
     let shot = lensbench_gui_kit::widgets::fig_nav::pending_shot(ui.ctx());
     let Some(p) = resp
         .hover_pos()
-        .filter(|_| shot.is_none_or(|s| s.fig != resp.id))
+        .filter(|_| !resp.dragged() && shot.is_none_or(|s| s.fig != resp.id))
     else {
         return;
     };
     let vis = ui.visuals();
-    de::paint2(
-        painter,
-        d2::origin_mark(xf, de::rgba(theme::weak_text(vis))),
-    );
+    let look = d2::CursorLook {
+        ink: de::rgba(vis.text_color()),
+        weak: de::rgba(theme::weak_text(vis)),
+        back: de::rgba(vis.extreme_bg_color),
+    };
     let text = lensbench_gui_base::text::figure_point(xf.from(de::v(p)), xf.s, d.xz, d.unfold);
-    let g = painter.layout_no_wrap(text, FontId::proportional(12.0), vis.text_color());
-    // 縮尺の右。右下の拡大縮小の道具に当たる狭い図では縮尺の上
-    let bar = lensbench_draw::scale::auto_length(xf.s, scale_max(rect)).unwrap_or(0.0) * xf.s;
-    let x = 12.0 + (bar as f32).max(40.0) + 16.0;
-    let tools = lensbench_draw::nav::tool_rects(de::rect2(rect), false);
-    let right = tools.first().map_or(rect.right(), |t| t.1.left());
-    let at = rect.left_bottom()
-        + if rect.left() + x + g.size().x + 8.0 < right {
-            egui::vec2(x, -6.0 - g.size().y)
-        } else {
-            egui::vec2(12.0, -30.0 - g.size().y)
-        };
-    let back = Rect::from_min_size(at, g.size()).expand(2.0);
-    painter.rect_filled(back, 3.0, vis.extreme_bg_color.gamma_multiply(0.8));
-    painter.galley(at, g, vis.text_color());
+    let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
+        let g = painter.layout_no_wrap(t.to_owned(), de::font(f), vis.text_color());
+        de::v(g.size().to_pos2())
+    };
+    let prims = d2::cursor(xf, de::rect2(rect), de::v(p), text, look, &mut measure);
+    de::paint2(painter, prims);
 }
 
 /// 図の範囲から画面への写し方と、図を収める範囲（[`d2::fit`]）。描くものが無ければ None。
@@ -295,13 +285,13 @@ fn scene(
 ) -> (d2::Scene, Vec<d2::Elem>) {
     let spans = d.spans_for(&dv.span_ids(), dv.lead_stop);
     let mut elems = df::elems(dv, &spans, d.xz, xf.s);
-    if view.hide_names {
+    if !view.show2.names {
         elems.iter_mut().for_each(|e| e.label.clear());
     }
-    let gaps = if view.hide_dims {
-        Vec::new()
-    } else {
+    let gaps = if view.show2.dims {
         df::gaps(dv, d, &spans)
+    } else {
+        Vec::new()
     };
     let doc = d2::Doc2 {
         elems: &elems,

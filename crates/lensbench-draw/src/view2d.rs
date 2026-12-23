@@ -164,6 +164,58 @@ pub fn origin_mark(xf: Xform, color: Rgba) -> Vec<Prim<'static>> {
     ]
 }
 
+/// カーソルの座標の色（字・弱い字・図の地）
+#[derive(Debug, Clone, Copy)]
+pub struct CursorLook {
+    pub ink: Rgba,
+    pub weak: Rgba,
+    pub back: Rgba,
+}
+
+/// 図 `rect` の点 `at` を指している間に出す物: 端から端までのクロスライン、原点の印、座標の字 `text`。
+/// 字は左下の縮尺の右、右下の拡大縮小の道具に当たる狭い図では縮尺の上
+pub fn cursor(
+    xf: Xform,
+    rect: Rect2,
+    at: V2,
+    text: String,
+    look: CursorLook,
+    measure: &mut Measure,
+) -> Vec<Prim<'static>> {
+    // 太さ 1 の線は画素の真ん中に（ぼけない）
+    let c = v2(at.x.floor() + 0.5, at.y.floor() + 0.5);
+    let line = look.weak.fade(0.45);
+    let mut out = vec![
+        Prim::Seg([v2(rect.left(), c.y), v2(rect.right(), c.y)], line, 1.0),
+        Prim::Seg([v2(c.x, rect.top()), v2(c.x, rect.bottom())], line, 1.0),
+    ];
+    out.extend(origin_mark(xf, look.weak));
+    let font = Font::Prop(12.0);
+    let size = measure(&text, font);
+    let bar = crate::scale::auto_length(xf.s, crate::scale::max_width(rect.width()));
+    let x = 12.0 + ((bar.unwrap_or(0.0) * xf.s) as f32).max(40.0) + 16.0;
+    let tools = crate::nav::tool_rects(rect, false);
+    let right = tools.first().map_or(rect.right(), |t| t.1.left());
+    let pos = if rect.left() + x + size.x + 8.0 < right {
+        v2(rect.left() + x, rect.bottom() - 6.0 - size.y)
+    } else {
+        v2(rect.left() + 12.0, rect.bottom() - 30.0 - size.y)
+    };
+    let pad = v2(2.0, 2.0);
+    out.push(Prim::Fill(
+        Rect2::from_min_size(pos - pad, size + pad * 2.0),
+        look.back.fade(0.8),
+    ));
+    out.push(Prim::Text(Text {
+        pos,
+        align: [Align::Min, Align::Min],
+        text: text.into(),
+        font,
+        color: look.ink,
+    }));
+    out
+}
+
 /// 図を収める範囲と、全体を収める縮尺
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {

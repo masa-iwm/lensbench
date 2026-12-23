@@ -233,3 +233,73 @@ fn flow_unfolded_coordinates_start_at_the_reference() {
         }
     }
 }
+
+/// クロスラインは指した点を通って図の端から端まで。表示の設定で切ると、座標・原点の印と一緒に消え、設定は次に開いたときも残る
+#[test]
+fn flow_crosshair_can_be_hidden() {
+    let mut d = Drive::new("crosshair", open(P5));
+    let fig = d.app().c.d.p.combo_view.fig_rect.unwrap();
+    // 図の幅・高さいっぱいの細い線 [横, 縦] の場所
+    let cross = |d: &Drive| {
+        let (mut h, mut v) = (Vec::new(), Vec::new());
+        for s in &d.h.output().shapes {
+            if let egui::Shape::LineSegment { points: [a, b], .. } = &s.shape {
+                let same = |p: f32, q: f32| (p - q).abs() < 1.0;
+                if a.y == b.y && same(a.x, fig.left()) && same(b.x, fig.right()) {
+                    h.push(a.y);
+                }
+                if a.x == b.x && same(a.y, fig.top()) && same(b.y, fig.bottom()) {
+                    v.push(a.x);
+                }
+            }
+        }
+        [h, v]
+    };
+    let rings = |d: &Drive| {
+        let ring = |s: &&egui::epaint::ClippedShape| matches!(&s.shape, egui::Shape::Circle(c) if c.radius == 3.5);
+        d.h.output().shapes.iter().filter(ring).count()
+    };
+    let p = fig.center() + egui::vec2(37.0, -21.0);
+    let away = egui::pos2(2.0, 2.0);
+    assert_eq!(d.readout(away), None);
+    let (none, plain) = (cross(&d), rings(&d));
+    assert!(none.iter().all(Vec::is_empty), "{none:?}");
+    let shown = |d: &mut Drive| {
+        assert!(d.readout(p).is_some());
+        let [h, v] = cross(d);
+        assert!(h.len() == 1 && (h[0] - p.y).abs() <= 0.5, "{h:?} {p:?}");
+        assert!(v.len() == 1 && (v[0] - p.x).abs() <= 0.5, "{v:?} {p:?}");
+        assert_eq!(rings(d), plain + 1);
+    };
+    shown(&mut d);
+
+    // ドラッグ（中ボタンで図を移す）の間は出さない
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Middle,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    d.h.event(button(p, true));
+    d.h.run_steps(1);
+    let q = p + egui::vec2(20.0, 10.0);
+    assert_eq!(d.readout(q), None);
+    assert_eq!(cross(&d), none);
+    d.h.event(button(q, false));
+    d.h.run_steps(2);
+
+    let toggle = |d: &mut Drive| {
+        d.press("Display settings");
+        d.press("Cursor coordinates and crosshair");
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    };
+    toggle(&mut d);
+    assert_eq!(d.readout(p), None);
+    assert_eq!((cross(&d), rings(&d)), (none, plain));
+    let kept = serde_json::to_string(&d.app().c.s).unwrap();
+    let kept: crate::app::Settings = serde_json::from_str(&kept).unwrap();
+    assert!(!kept.rays.show2.cursor && kept.rays.show2.names);
+    toggle(&mut d);
+    shown(&mut d);
+}

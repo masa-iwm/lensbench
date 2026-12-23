@@ -11,6 +11,7 @@ use lensbench_docedit::conditions::Conds;
 use lensbench_gui_base::i18n::{n_, tr};
 use lensbench_gui_model::overlay::{Kind, Overlay};
 use lensbench_gui_model::plane::ViewPlane;
+use lensbench_gui_model::show2::{self, Show2};
 
 /// 光線の並び（serve の fan。空は既定: 2D は見る面の向きの扇、3D は ring）
 const FANS: &[(&str, &str)] = &[
@@ -45,7 +46,7 @@ pub(crate) const LABELS: [&str; 9] = [
 ];
 
 /// レイアウト図の「表示の設定」
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct RaySet {
     /// この図だけの視野の番号（1 始まり。空は全視野）。None は条件の帯に従う
@@ -61,27 +62,8 @@ pub(crate) struct RaySet {
     pub color: String,
     /// 機構部品を、取った品の STEP の詳しい形で描く（3D の表示と、3D・STEP の書き出し）
     pub mech_detail: bool,
-    /// 2D の図に要素の名前を出す
-    pub names: bool,
-    /// 2D の図に間隔の寸法線を出す
-    pub dims: bool,
-}
-
-impl Default for RaySet {
-    fn default() -> Self {
-        RaySet {
-            own_fields: None,
-            own_waves: None,
-            fan: String::new(),
-            rays: 0,
-            first: 0,
-            last: 0,
-            color: String::new(),
-            mech_detail: false,
-            names: true,
-            dims: true,
-        }
-    }
+    /// 2D の図に出すもの
+    pub show2: Show2,
 }
 
 impl RaySet {
@@ -135,8 +117,9 @@ impl RaySet {
             zero_auto(ui, &mut self.last, 0..=9999, id);
         });
         field_row(ui, tr("Show in 2D"), |ui, _| {
-            ui.checkbox(&mut self.names, tr("Element names"));
-            ui.checkbox(&mut self.dims, tr("Dimensions"));
+            for (name, at) in show2::ITEMS {
+                ui.checkbox(at(&mut self.show2), tr(name));
+            }
         });
         #[cfg(not(target_arch = "wasm32"))]
         field_row(ui, tr("Mechanical parts"), |ui, _| {

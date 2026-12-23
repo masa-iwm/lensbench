@@ -975,7 +975,7 @@ impl Core {
         }
         self.key_values_ui(ui);
         let cv = &mut self.d.p.combo_view;
-        (cv.hide_names, cv.hide_dims) = (!self.s.rays.names, !self.s.rays.dims);
+        cv.show2 = self.s.rays.show2;
         let data = (self.d.layout_data.as_ref())
             .filter(|_| !self.d.layout_old)
             .map(|d| &d.data);

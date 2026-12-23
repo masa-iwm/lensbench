@@ -8,7 +8,7 @@
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
 //! - グローバル座標の基準の選び（[`global_ref`]）
-//! - 図に重ねる状態（[`overlay`]）
+//! - 図に重ねる状態（[`overlay`]）、2D の図に出すもの（[`show2`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
 //! - レンズデータの表（[`lens_data`]）
@@ -42,6 +42,7 @@ pub mod run_set;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod script;
 pub mod sections;
+pub mod show2;
 pub mod state_table;
 pub mod surf_fields;
 pub mod sys_fields;

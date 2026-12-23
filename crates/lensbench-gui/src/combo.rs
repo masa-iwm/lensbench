@@ -72,9 +72,8 @@ pub(crate) struct View {
     pub group_id: Option<String>,
     /// 群をつかんで動かしている
     group_drag: Option<GroupDrag>,
-    /// 要素の名前・寸法線を出さない（表示の設定、描く前に写す）
-    pub hide_names: bool,
-    pub hide_dims: bool,
+    /// 2D の図に出すもの（表示の設定、描く前に写す）
+    pub show2: lensbench_gui_model::show2::Show2,
     /// 最後に描いた図が低い（[`figure::LOW_FIGURE`] 未満。寸法の数字は選んだ・指した要素だけなので案内を替える）
     low: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）

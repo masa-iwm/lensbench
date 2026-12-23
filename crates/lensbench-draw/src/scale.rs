@@ -3,6 +3,11 @@
 
 use crate::geom::{anchor, v2, Align, V2};
 
+/// 幅 `width` の図の縮尺の棒の長さの上限 [px]
+pub fn max_width(width: f32) -> f32 {
+    (width / 5.0).clamp(40.0, 160.0)
+}
+
 /// 1・2・5×10^n mm のうち、max_mm 以下で最大の長さ。max_mm が正でなければ None
 pub fn nice_length(max_mm: f64) -> Option<f64> {
     if !(max_mm.is_finite() && max_mm > 0.0) {

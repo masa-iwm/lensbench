@@ -92,7 +92,7 @@ fn flow_display_settings() {
     assert_eq!(fields(&d), Some(Nums::Present(vec![1])), "own fields");
     d.expect("Element names", "the settings closed after a click");
     d.press("Element names");
-    assert!(!d.app().c.s.rays.names);
+    assert!(!d.app().c.s.rays.show2.names);
     d.press("Display settings");
     assert!(!d.shown("Element names"), "the settings did not close");
     let one = label(&d, 1);
