@@ -891,3 +891,22 @@ fn relativize_writes_paths_under_the_project_folder() {
     assert_eq!(w["coating_tables"], before["coating_tables"]);
     assert_eq!(w["blocks"], before["blocks"]);
 }
+
+/// 空の字の coat は「名前をまだ決めていない膜」: 書き出しても残り、分岐比の BS と同じ系になる
+#[test]
+fn an_undecided_coating_uses_the_split_ratio() {
+    let bs = |coat: &str| {
+        format!(
+            r#"[{{"type": "stop", "semi": 2}}, {{"type": "splitter", "id": "BS", "size": 10, "glass": "N-BK7", {coat} "ratio": 0.3}},
+               {{"type": "air", "t": 20}}]"#
+        )
+    };
+    let p = proj(&bs(r#""coat": "","#));
+    let v = serde_json::to_value(&p).unwrap();
+    assert_eq!(v["blocks"][1]["coat"], "", "{v}");
+    let coats = |s: System| -> Vec<String> { s.surfaces.iter().map(|f| f.coat.clone()).collect() };
+    let (a, b) = (bs(r#""coat": "","#), bs(""));
+    let got = coats(sys(&a, None));
+    assert!(got.iter().any(|c| c == "I.s=0.3,p=0.3"), "{got:?}");
+    assert_eq!(got, coats(sys(&b, None)));
+}

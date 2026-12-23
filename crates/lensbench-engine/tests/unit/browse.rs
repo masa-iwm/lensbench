@@ -674,6 +674,8 @@ fn json_catalog_parts() {
     let bs = get("BS-127");
     assert_eq!(bs["vendor"], "LB");
     assert_eq!(bs["kind"], "splitter");
+    // 膜の無い品も `coat` は字のまま（空）
+    assert_eq!(bs["coat"], "", "{bs}");
     assert_eq!(bs["diameter"], 12.7);
     assert_eq!(bs["pieces"], 2);
     // 既定（cube）は書かない

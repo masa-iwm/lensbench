@@ -40,6 +40,8 @@
   `lensbench_engine::session::views` から `lensbench_project::surface_view` に移った。`use` の行を直す（欄と JSON の形は変わらない）
 - 注意の一覧（serve の `notices`）の型 `Notice`・`Target`・`NoticesView` は、`lensbench_engine::session::notices` から
   `lensbench_project::notices` に移った。`use` の行を直す（欄と JSON の形は変わらない）
+- `lensbench_project::SplitterSpec` の `coat` は `String` から `Option<String>` になった（`None` は「書いていない」、空の字は「コーティングに
+  すると決めて、名前がまだ無い」）。読む側は、空の字もコーティングなしとして扱う（分岐比で計算する）。ファイルの書き方は変わらない
 - Web 版の入口の `Extra::lens_index`（前もって作ったカタログの一覧）は、置き場のパスでなく、ページからの相対の URL になった
   （例 `vendor/lenses.json.gz`）。一覧はファイルの束（`packs`）に入れず、そのまま置く
 - システムのまとめの並び: `lensbench_engine::report::Options` に欄 `layout`（`Option<ReportLayout>`）を足し、`Options::analysis_names()` を

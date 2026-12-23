@@ -172,8 +172,8 @@ fn coat_names(b: &Block, out: &mut Vec<String>) {
             }
         }
         Block::Splitter { spec, .. } => {
-            for c in [&spec.coat, &spec.ar]
-                .into_iter()
+            for c in (spec.coat.iter())
+                .chain([&spec.ar])
                 .chain(spec.faces.values())
             {
                 add(c);

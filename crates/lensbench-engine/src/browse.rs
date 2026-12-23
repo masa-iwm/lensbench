@@ -1064,7 +1064,7 @@ fn user_item_row(
                 "efl": Value::Null, "diameter": num(d), "thickness": num(t),
                 "elements": 0, "pieces": pieces,
                 "glasses": if spec.glass.is_empty() { vec![] } else { vec![spec.glass.clone()] },
-                "coat": spec.coat, "splitter": sp,
+                "coat": spec.coat.as_deref().unwrap_or_default(), "splitter": sp,
             }))
         }
         (_, [Block::Prism { spec, .. }]) => {

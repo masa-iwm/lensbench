@@ -71,9 +71,7 @@ fn write_and_read<T: Clone>(v: &T, r: &Row<T>, what: &str) {
             assert_eq!(get(&v, r.i), !was, "{name}");
         }
         Kind::Pick { all, get, set } => {
-            // 分け方の「膜」（1）は、膜の名前が空だと文書に残らない
-            let split = r.full_name() == "Split";
-            for k in (0..all().len()).filter(|k| *k != 1 || !split) {
+            for k in 0..all().len() {
                 set(&mut v, r.i, k);
                 assert_eq!(get(&v, r.i), Some(k), "{name}");
             }

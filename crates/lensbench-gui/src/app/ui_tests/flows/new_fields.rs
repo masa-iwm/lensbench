@@ -333,6 +333,29 @@ fn flow_coating_definitions() {
     d.expect("Edge [nm]", "the remaining coating is not shown");
 }
 
+/// 膜の無い BS の分け方を「膜」に: 見本 P20 の BS を図で選ぶ → 膜を選ぶ → 名前の欄が出て、名前が無い間は同じ分岐比で計算する →
+/// 名前を書くと膜になる → 名前を消しても欄は残る
+#[test]
+fn flow_bs_split_by_coating() {
+    let mut d = Drive::new("bs split by coating", open(P20));
+    d.select_element("BS1");
+    let ratio = d.block_of("BS1")["ratio"].clone();
+    d.choose("Split", 0, "Coating");
+    d.settle();
+    let b = d.block_of("BS1");
+    assert_eq!((&b["coat"], &b["ratio"]), (&json!(""), &ratio), "{b}");
+    d.type_into("no coating", 0, "I.s=0.3,p=0.4");
+    d.settle();
+    let b = d.block_of("BS1");
+    assert_eq!(b["coat"], "I.s=0.3,p=0.4", "{b}");
+    assert!(b.get("ratio").is_none(), "{b}");
+    assert_eq!(d.app().test_state()["status_error"], false);
+    d.type_into("no coating", 0, "");
+    d.settle();
+    assert_eq!(d.block_of("BS1")["coat"], "");
+    d.expect("no coating", "the coating field is gone");
+}
+
 /// カタログの BS をカタログから外す: 見本 P5 の後ろにカタログの BS（LBP の BS-127）を置く → 図で選ぶ →
 /// 「カタログから外す」→ 出どころが消え、BS の欄は前と同じ値、系は誤りなく組み直る。元に戻すで出どころが戻る
 #[test]

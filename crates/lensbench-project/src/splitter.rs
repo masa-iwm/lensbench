@@ -194,9 +194,9 @@ pub struct SplitterSpec {
     /// 分岐比（偏光によらない理想膜の強度の透過率）。ratio・coat・pbs のどれもなければ 0.5
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ratio: Option<f64>,
-    /// 分ける面の膜（膜ファイル・LBCM の名前）
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub coat: String,
+    /// 分ける面の膜（膜ファイル・LBCM の名前）。空の字は、膜にすると決めて名前がまだ無いもの（分岐比で計算する）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coat: Option<String>,
     /// 理想の偏光ビームスプリッター
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pbs: Option<PbsSpec>,
@@ -266,15 +266,16 @@ impl SplitterSpec {
 
     /// 分ける面の膜の名前
     fn split_coat(&self) -> lensbench_core::Result<String> {
-        let n = self.ratio.is_some() as u8 + !self.coat.is_empty() as u8 + self.pbs.is_some() as u8;
+        let coat = self.coat.as_ref().filter(|c| !c.is_empty());
+        let n = self.ratio.is_some() as u8 + coat.is_some() as u8 + self.pbs.is_some() as u8;
         if n > 1 {
             return Err("exactly one of ratio, coat and pbs".into());
         }
         if let Some(p) = &self.pbs {
             return Ok(format!("I.s={},p={}", p.ts, p.tp));
         }
-        if !self.coat.is_empty() {
-            return Ok(self.coat.clone());
+        if let Some(c) = coat {
+            return Ok(c.clone());
         }
         let t = self.ratio.unwrap_or(0.5);
         Ok(format!("I.s={t},p={t}"))
