@@ -417,7 +417,7 @@ GUI のウィンドウから流すスクリプトは逆向きにつなぐ: GUI �
 
 ### 同じプロセスから呼ぶ（GUI）
 
-`Session::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（状態の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。型の口 `Session::preview` は答えを `Answer` で返し、3D の図（`plane: "3d"`）は網と光線を型のまま持つ `Answer::Layout3d`（GUI は JSON を通さずに描く。JSON は `Answer::into_json`）。
+`Session::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（状態の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。型の口 `Session::preview` は答えを `Answer` で返し、3D の図（`plane: "3d"`）は網と光線を型のまま持つ `Answer::Layout3d`（GUI は JSON を通さずに描く。描く形は `Layout3d::figure`、JSON は `Answer::into_json`。Web 版は計算の Web Worker から画面へ `Layout3d::to_bytes` のバイト列で渡し、`Layout3d::from_bytes` で同じ値に戻す）。
 
 `lensbench_engine::Session::call(method, &params, threads)` は TCP の要求と同じ method・params・result を同じプロセスの中で処理する
 （システムは場に 1 つ、システムを変える要求は場ごとに 1 つずつ順に。場は `Session::new()` でいくつでも作れる）。bin の配列は使えない

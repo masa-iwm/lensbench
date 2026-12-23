@@ -1,9 +1,18 @@
 //! 3D のレイアウト図（`layout` の plane "3d"）の答え。網と光線は型のまま持ち、JSON（serve の結果）にするのは
-//! 要求を運ぶときだけ（同じプロセスの GUI は型のまま受け取る）
+//! 要求を運ぶときだけ（同じプロセスの GUI は型のまま、Web 版の画面はバイト列 [`Layout3d::to_bytes`] で受け取る）
 
 use lensbench_core::System;
+use lensbench_draw::layout::{LayoutData, MeshIn};
+use lensbench_draw::rays::RayTag;
 use lensbench_export::scene::{self, Scene};
 use serde_json::{json, Value};
+
+mod bytes;
+
+/// 網の種類（[`Mesh3d::kind`]）
+const KINDS: [&str; 7] = [
+    "glass", "mirror", "mech", "image", "object", "paraxial", "sensor",
+];
 
 /// 3D のレイアウト図
 #[derive(Debug, Clone, PartialEq)]
@@ -20,7 +29,7 @@ pub struct Layout3d {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mesh3d {
     pub name: String,
-    /// glass・mirror・mech・image・object・paraxial・sensor
+    /// glass・mirror・mech・image・object・paraxial・sensor（`KINDS`）
     pub kind: &'static str,
     /// 立体は前と後ろの面、面は 2 つとも同じ面の番号、機構部品は [0, 0]
     pub surfaces: [usize; 2],
@@ -99,6 +108,35 @@ impl Layout3d {
             rays,
             rest: json!({ "surfaces": surfaces, "units": super::layout::units_json(s), "configs": sc.configs, "plane": "3d" }),
         }
+    }
+
+    /// 図の形に読む（視野・波長の番号は JSON と同じ 1 始まりに）。JSON にした答えを [`LayoutData::parse`] で読んだものと同じ
+    pub fn figure(&self) -> LayoutData {
+        let meshes: Vec<MeshIn<'_>> = self
+            .meshes
+            .iter()
+            .map(|m| MeshIn {
+                kind: m.kind,
+                name: &m.name,
+                surfaces: m.surfaces,
+                pos: &m.pos,
+                tris: &m.tris,
+            })
+            .collect();
+        let rays: Vec<(RayTag, &[[f64; 3]])> = self
+            .rays
+            .iter()
+            .map(|r| {
+                let tag = RayTag {
+                    field: r.field + 1,
+                    wave: r.wave + 1,
+                    cfg: r.cfg,
+                    faint: r.faint,
+                };
+                (tag, r.points.as_slice())
+            })
+            .collect();
+        LayoutData::of_3d(&self.rest, &meshes, &rays)
     }
 
     /// serve の結果の JSON（座標は大域 [x, y, z] mm を平らに並べ、小数 4 桁（0.1 µm）に丸める）

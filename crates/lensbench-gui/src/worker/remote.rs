@@ -488,11 +488,20 @@ impl Shared {
                     .calls
                     .into_iter()
                     .zip(r.results)
-                    .map(|(call, result)| Reply {
-                        method: call.method().to_string(),
-                        call,
-                        result: result.map(|(v, a)| (v.into_json(), a)),
-                        typed: None,
+                    .map(|(call, result)| {
+                        let (result, typed) = match result {
+                            Ok((b, a)) => {
+                                let (v, typed) = b.split();
+                                (Ok((v, a)), typed)
+                            }
+                            Err(e) => (Err(e), None),
+                        };
+                        Reply {
+                            method: call.method().to_string(),
+                            call,
+                            result,
+                            typed,
+                        }
                     })
                     .collect();
                 // 計算の時間と、渡してから届くまで（往復）の長い方

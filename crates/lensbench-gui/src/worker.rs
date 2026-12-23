@@ -379,7 +379,7 @@ pub(crate) struct Reply {
     /// 呼び出し（型の要求か、型を付けていない method の JSON）
     pub call: Call,
     pub result: Result<(Value, Arrays), CallErr>,
-    /// 型の決まった答え（同じプロセスの計算から。そのとき result の値は null。Web 版は JSON の result だけ）
+    /// 型の決まった答え（同じプロセスの計算から。そのとき result の値は null。Web 版で型のまま届くのは 3D のレイアウト図だけ）
     pub typed: Option<Answer>,
 }
 
@@ -1355,7 +1355,7 @@ pub mod entry {
         let t0 = Instant::now();
         let mut results = Vec::with_capacity(q.calls.len());
         for c in &q.calls {
-            // Web Worker の外へは JSON で渡す
+            // Web Worker の外へは JSON で渡す（3D のレイアウト図だけ型のバイト列、[`Body`]）
             // 主の Worker の要求は解析の進み具合を見張りへ出す（[`super::progress::watch`]）
             let r = lensbench_core::par::with_cancel(token.as_ref(), || {
                 let f = || call(&e, c, q.threads);

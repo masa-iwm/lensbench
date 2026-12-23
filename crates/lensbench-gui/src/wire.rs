@@ -2,11 +2,12 @@
 //! 要求（呼び出しの並び）・結果・ファイルの変更（[`lensbench_core::vfs`]）をバイト列にする。
 //!
 //! 形はリトルエンディアンの長さ付き（u32 の長さ＋中身）。JSON は文字列のまま、配列は f64 の並び。
+//! 3D のレイアウト図は網が大きいので、JSON にせず [`Layout3d::to_bytes`] の形で渡す。
 
 use serde_json::Value;
 
 use crate::worker::{Arrays, Call, CallErr};
-use lensbench_engine::Answer;
+use lensbench_engine::{Answer, Layout3d};
 
 /// ファイルの変更（パス、中身。None は消した）
 pub(crate) type Files = Vec<(String, Option<Vec<u8>>)>;
@@ -26,26 +27,35 @@ pub(crate) struct Request {
     pub files: Files,
 }
 
-/// 結果の中身。渡す形はどちらも JSON の文で、読むと [`Body::Json`] になる
+/// 結果の中身。[`Body::Json`] と [`Body::Text`] は JSON の文で渡し、読むとどちらも [`Body::Json`] になる
 #[derive(Debug, PartialEq)]
 pub(crate) enum Body {
     Json(Value),
     /// もう JSON の文になっているもの（[`Answer::Text`]）
     Text(String),
+    /// 3D のレイアウト図（型のまま）
+    Layout3d(Box<Layout3d>),
 }
+
+/// 渡すときの [`Body`] の印（0 は誤り）
+const JSON: u8 = 1;
+const LAYOUT_3D: u8 = 2;
 
 impl Body {
     pub(crate) fn of(a: Answer) -> lensbench_core::Result<Body> {
         Ok(match a {
             Answer::Text(t) => Body::Text(t),
+            Answer::Layout3d(t) => Body::Layout3d(t),
             a => Body::Json(a.into_json()?),
         })
     }
 
-    pub(crate) fn into_json(self) -> Value {
+    /// JSON の結果と型の答え（型の答えなら JSON の値は null。[`crate::worker::Reply`] の形）
+    pub(crate) fn split(self) -> (Value, Option<Answer>) {
         match self {
-            Body::Json(v) => v,
-            Body::Text(t) => serde_json::from_str(&t).unwrap_or_default(),
+            Body::Json(v) => (v, None),
+            Body::Text(t) => (serde_json::from_str(&t).unwrap_or_default(), None),
+            Body::Layout3d(t) => (Value::Null, Some(Answer::Layout3d(t))),
         }
     }
 }
@@ -210,10 +220,14 @@ impl Response {
         for x in &self.results {
             match x {
                 Ok((v, arrays)) => {
-                    w.0.push(1);
+                    w.0.push(match v {
+                        Body::Json(_) | Body::Text(_) => JSON,
+                        Body::Layout3d(_) => LAYOUT_3D,
+                    });
                     match v {
                         Body::Json(v) => w.str(&v.to_string()),
                         Body::Text(t) => w.str(t),
+                        Body::Layout3d(t) => w.bytes(&t.to_bytes()),
                     }
                     w.u32(arrays.len());
                     for (name, a) in arrays {
@@ -243,13 +257,19 @@ impl Response {
         let n = r.u32()?;
         let mut results = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
-            if r.u8()? == 0 {
-                let message = r.str()?;
-                let code = Some(r.str()?).filter(|c| !c.is_empty());
-                results.push(Err(CallErr { message, code }));
-                continue;
-            }
-            let v = r.json()?;
+            let v = match r.u8()? {
+                0 => {
+                    let message = r.str()?;
+                    let code = Some(r.str()?).filter(|c| !c.is_empty());
+                    results.push(Err(CallErr { message, code }));
+                    continue;
+                }
+                LAYOUT_3D => {
+                    let n = r.u32()?;
+                    Body::Layout3d(Box::new(Layout3d::from_bytes(r.take(n)?)?))
+                }
+                _ => Body::Json(r.json()?),
+            };
             let na = r.u32()?;
             let mut arrays = Vec::with_capacity(na.min(1 << 16));
             for _ in 0..na {
@@ -261,7 +281,7 @@ impl Response {
                 }
                 arrays.push((name, a));
             }
-            results.push(Ok((Body::Json(v), arrays)));
+            results.push(Ok((v, arrays)));
         }
         let files = r.files()?;
         Ok(Response {
@@ -341,7 +361,7 @@ mod tests {
             ..a
         };
         let got = Response::decode(&t.encode()).unwrap().results.remove(0);
-        assert_eq!(got.unwrap().0.into_json(), json!({"lenses": [1]}));
+        assert_eq!(got.unwrap().0.split().0, json!({"lenses": [1]}));
         // 切れたデータはエラー（panic しない）
         for n in 0..b.len() {
             assert!(Response::decode(&b[..n]).is_err());

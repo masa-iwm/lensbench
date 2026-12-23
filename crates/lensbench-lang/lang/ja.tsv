@@ -1411,6 +1411,9 @@ ray pattern {s} must be y, x, cross, grid or ring	光線のパターン {s} は 
 ZPLM macro {}	ZPLM のマクロ {}
 gzip can't be inflated	gzip を展開できません
 the file bundle is cut short	ファイルの束が途中で切れています
+the 3D layout data is cut short	3D のレイアウト図のデータが途中で切れています
+the 3D layout data has extra bytes	3D のレイアウト図のデータの後ろに余分なデータがあります
+unknown mesh kind {kind}	網の種類 {kind} はありません
 two or more configurations are needed to read the arms of a BS	BS の腕を読むには 2 つ以上のコンフィグが必要です
 configuration {}: {} surfaces (configuration 1 has {n})	コンフィグ {}: 面が {} 個（コンフィグ 1 は {n} 個）
 configuration {}: surface {j} differs in more than ignore, stop and thickness	コンフィグ {}: 面 {j} が無視・絞り・厚みのほかでも違います
