@@ -1216,6 +1216,19 @@ impl Session {
             .map_err(CallError::from)
     }
 
+    /// [`Session::catalog`] の答えを、別の wasm・プロセスへ JSON の文で渡すとき用の形で。前もって作った一覧が
+    /// そのまま使える `lenses`（行を分けた形）は、読まずに文のまま返す
+    pub fn catalog_answer(&self, req: &Request) -> Result<Answer, CallError> {
+        if let Request::Lenses(r) = req {
+            if r.split {
+                if let Some(t) = catalog::lenses_text(self, r) {
+                    return Ok(Answer::Text(t));
+                }
+            }
+        }
+        self.catalog(req).map(Answer::Json)
+    }
+
     /// [`Session::catalog`] の JSON の口（method と serve の params）
     pub fn browse(&self, method: &str, params: &Value) -> Result<Value, CallError> {
         self.catalog(&Request::from_json(method, params)?)

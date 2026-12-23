@@ -263,7 +263,8 @@ AGF の名前と見つからないフォルダ）・品の STEP と簡易外形�
 カタログの一覧を出すまでの段ごとの時間は、試験用の口 `test_state()` の `lenses_ms` に出る（ブラウザのコンソールで
 `JSON.parse((await import("./lensbench_web.js")).test_state()).lenses_ms`）。単位は ms で、`load` の `fetch`・`unpack` が Worker の
 起動のときに束を取る・展開する時間、`worker` が一覧を作る時間、`trip` が頼んでから届くまで、`decode` が画面で返事を読む時間（`bytes` は
-その大きさ）、`rows` が画面の行にする時間。
+その大きさ。`trip` に入る）、`rows` が画面の行にする時間。`arrived` はページを開いてから返事を読み終えるまでで、`arrived − trip` が
+一覧を頼んだ時刻。並びが前もって作った一覧と同じなら、Worker は一覧の JSON を読まずに文のまま渡す。
 
 URL に `?st` を付けると 1 スレッドの版になる（比べるとき）。4 コアで P9 の MTF が 104 秒 → 31 秒（2026-11-09 の main、0.5.0 より前の測定）。
 Web では `with_threads(Some(n))` も大域のプールを使う（スレッドを足せない）。

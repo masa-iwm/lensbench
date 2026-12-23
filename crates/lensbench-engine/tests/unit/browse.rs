@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 use lensbench_engine::browse::*;
+use lensbench_engine::{Answer, BrowseReq, Request, Session};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -316,6 +317,25 @@ fn prepared_lens_list_with_added_folders() {
         norm(lenses(&h, &g).unwrap()),
         norm(read_lenses(&h, &g).unwrap())
     );
+    // 並びがそのままなら、分けた形の一覧の文をそのまま返す。足したフォルダがある・分けていない一覧・読めない文なら
+    // 使わない
+    assert_eq!(lens_rows_text(&h, &g), Some(split.to_string()));
+    assert_eq!(lens_rows_text(&both, &g), None);
+    for bad in [r#"{"lenses":[]}"#, r#"{"lenses":[],"catalogs":[]"#] {
+        vfs::write(&idx, bad).unwrap();
+        assert_eq!(lens_rows_text(&h, &g), None);
+    }
+    vfs::write(&idx, split.to_string()).unwrap();
+    // serve と GUI の口: 文のままの答えも、読むと一覧と同じ
+    let req = Request::Lenses(BrowseReq {
+        glass_dirs: g.clone(),
+        lens_catalogs: h.clone(),
+        split: true,
+    });
+    let s = Session::default();
+    let a = s.catalog_answer(&req).unwrap();
+    assert!(matches!(a, Answer::Text(_)));
+    assert_eq!(a.into_json().unwrap(), norm(s.catalog(&req).unwrap()));
     // 分けた形でも、分けていない一覧からでも同じ
     let rows = lens_rows(&both, &g).unwrap();
     assert_eq!(rows["catalogs"].as_array().unwrap().len(), 2, "{rows}");

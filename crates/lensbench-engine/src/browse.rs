@@ -229,6 +229,26 @@ pub fn set_prepared(paths: Vec<PathBuf>, glass_dirs: Vec<PathBuf>, file: PathBuf
     p.push((paths, glass_dirs, file));
 }
 
+/// [`lens_rows`] の結果の JSON の文。前もって作った一覧（行を分けた形）が並びもそのまま使えるときだけで、中身の木を
+/// 作らずに返す（数万品の一覧を別の wasm へ渡すとき、読んでまた文にする手間が要らない）。使えなければ None
+pub fn lens_rows_text(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<String> {
+    /// 形だけを確かめる（中身は読み飛ばす）。分けた形は `catalogs` を持つ
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct Shape {
+        lenses: Vec<serde::de::IgnoredAny>,
+        catalogs: Vec<serde::de::IgnoredAny>,
+    }
+    let file = PREPARED
+        .lock_ok()
+        .iter()
+        .find(|x| x.0 == paths && x.1 == glass_dirs)
+        .map(|x| x.2.clone())?;
+    let text = lensbench_project::read_text(&file).ok()?;
+    serde_json::from_str::<Shape>(&text).ok()?;
+    Some(text)
+}
+
 /// 前もって作った一覧のうち、並びが paths の頭（ガラスは同じ）で一番長いもの（行を分けた形）と、その並びの長さ
 fn prepared(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<(Value, usize)> {
     let (file, n) = PREPARED

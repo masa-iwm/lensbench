@@ -232,3 +232,25 @@ fn slow_draft_requests_do_not_hold_the_others() {
         assert!(!w.busy());
     }
 }
+
+/// 前もって作った一覧を文のまま返す答え（[`Answer::Text`]）も、アプリ版の受け口では JSON の一覧になる
+#[test]
+fn a_prepared_lens_list_reaches_the_app_as_json() {
+    let tmp = std::env::temp_dir().join(format!("lensbench-gui-prep-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let list = serde_json::json!({ "lenses": [{ "vendor": "X", "part": "PREP" }], "catalogs": [] });
+    let idx = tmp.join("index.json");
+    std::fs::write(&idx, list.to_string()).unwrap();
+    lensbench_engine::set_prepared_lens_list(vec![tmp.clone()], Vec::new(), idx);
+    let call = Call::Lenses(lensbench_engine::BrowseReq {
+        lens_catalogs: vec![tmp.clone()],
+        split: true,
+        ..Default::default()
+    });
+    let answer = preview_call(&lensbench_engine::Session::default(), &call, None);
+    std::fs::remove_dir_all(&tmp).ok();
+    assert!(matches!(&answer, Ok((Answer::Text(_), _))));
+    let (json, typed) = split_answer(answer);
+    assert_eq!(json.unwrap().0, list);
+    assert!(typed.is_none());
+}

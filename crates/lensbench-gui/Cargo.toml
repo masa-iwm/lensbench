@@ -111,6 +111,7 @@ web-sys = { version = "0.3", features = [
     "ErrorEvent",
     "Event",
     "Navigator",
+    "Performance",
     "Storage",
     "console",
 ] }

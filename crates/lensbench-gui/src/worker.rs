@@ -543,6 +543,8 @@ fn split_answer(
 ) -> (Result<(Value, Arrays), CallErr>, Option<Answer>) {
     match r {
         Ok((Answer::Json(v), a)) => (Ok((v, a)), None),
+        // 文のままの JSON（前もって作ったカタログの一覧）は読んで渡す
+        Ok((t @ Answer::Text(_), a)) => (t.into_json().map(|v| (v, a)).map_err(Into::into), None),
         // 解析の結果は、図が型を読むまで JSON も添える
         Ok((Answer::Analysis(t), a)) => match t.to_json() {
             Ok(v) => (Ok((v, a)), Some(Answer::Analysis(t))),
@@ -630,8 +632,8 @@ fn preview_call(
         | Call::CatalogFill(_)
         | Call::CadStep(_)
         | Call::CatalogStep(_)) => sess
-            .catalog(c)
-            .map(|v| (Answer::Json(v), Vec::new()))
+            .catalog_answer(c)
+            .map(|a| (a, Vec::new()))
             .map_err(Into::into),
         c => Err(format!("{} is not available for drafts", c.method()).into()),
     }
@@ -1116,7 +1118,7 @@ const LANG_JA: u8 = 0x80;
 #[cfg(target_arch = "wasm32")]
 pub mod entry {
     use super::*;
-    use crate::wire::{Request, Response};
+    use crate::wire::{Body, Request, Response};
     use lensbench_core::vfs::sync;
     use std::cell::Cell;
 
@@ -1321,7 +1323,7 @@ pub mod entry {
                     f()
                 }
             })
-            .and_then(|(a, arrays)| Ok((a.into_json()?, arrays)));
+            .and_then(|(a, arrays)| Ok((Body::of(a)?, arrays)));
             let failed = r.is_err();
             results.push(r);
             if failed {

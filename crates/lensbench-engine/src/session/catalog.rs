@@ -122,6 +122,13 @@ pub(super) fn lenses(sess: &Session, r: &BrowseReq) -> Result<Value, RpcErr> {
     })
 }
 
+/// [`lenses`] の行を分けた結果を、JSON の文のまま（[`crate::browse::lens_rows_text`]。使えなければ None）
+pub(super) fn lenses_text(sess: &Session, r: &BrowseReq) -> Option<String> {
+    let dirs = read_all(sess, &r.glass_dirs).ok()?;
+    let cat = read_all(sess, &r.lens_catalogs).ok()?;
+    crate::browse::lens_rows_text(&cat, &dirs)
+}
+
 /// カタログを探す（`catalog_search`）
 pub(super) fn catalog_search(sess: &Session, r: &SearchReq) -> Result<Value, RpcErr> {
     let dirs = read_all(sess, &r.glass_dirs)?;

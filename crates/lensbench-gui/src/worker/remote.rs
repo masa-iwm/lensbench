@@ -39,6 +39,13 @@ pub(super) struct Monitor {
     asked: f64,
 }
 
+/// ページを開いてからの時間 [ms]
+fn since_open() -> f64 {
+    web_sys::window()
+        .and_then(|w| w.performance())
+        .map_or(0.0, |p| p.now())
+}
+
 fn now_ms() -> f64 {
     js_sys::Date::now()
 }
@@ -480,7 +487,7 @@ impl Shared {
                     .map(|(call, result)| Reply {
                         method: call.method().to_string(),
                         call,
-                        result,
+                        result: result.map(|(v, a)| (v.into_json(), a)),
                         typed: None,
                     })
                     .collect();
@@ -491,6 +498,7 @@ impl Shared {
                     .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3);
                 if j.tag == Tag::Lenses {
                     let v = serde_json::json!({
+                        "arrived": since_open(),
                         "fetch": r.boot[0], "unpack": r.boot[1], "worker": r.ms,
                         "trip": trip, "decode": decode, "bytes": bytes,
                     });

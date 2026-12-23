@@ -6,6 +6,7 @@
 use serde_json::Value;
 
 use crate::worker::{Arrays, Call, CallErr};
+use lensbench_engine::Answer;
 
 /// ファイルの変更（パス、中身。None は消した）
 pub(crate) type Files = Vec<(String, Option<Vec<u8>>)>;
@@ -25,13 +26,37 @@ pub(crate) struct Request {
     pub files: Files,
 }
 
+/// 結果の中身。渡す形はどちらも JSON の文で、読むと [`Body::Json`] になる
+#[derive(Debug, PartialEq)]
+pub(crate) enum Body {
+    Json(Value),
+    /// もう JSON の文になっているもの（[`Answer::Text`]）
+    Text(String),
+}
+
+impl Body {
+    pub(crate) fn of(a: Answer) -> lensbench_core::Result<Body> {
+        Ok(match a {
+            Answer::Text(t) => Body::Text(t),
+            a => Body::Json(a.into_json()?),
+        })
+    }
+
+    pub(crate) fn into_json(self) -> Value {
+        match self {
+            Body::Json(v) => v,
+            Body::Text(t) => serde_json::from_str(&t).unwrap_or_default(),
+        }
+    }
+}
+
 /// 計算の側から戻る結果（呼び出しごと。エラーで止めたらそこまで）
 #[derive(Debug, PartialEq)]
 pub(crate) struct Response {
     /// 答えた要求の番号（[`Request::id`]。要求が読めなかったときは 0）。画面の側は待っている要求の番号と
     /// 合わない返事を捨てる
     pub id: u32,
-    pub results: Vec<Result<(Value, Arrays), CallErr>>,
+    pub results: Vec<Result<(Body, Arrays), CallErr>>,
     pub ms: f64,
     /// 計算の側が始まったときに、同梱の束を取りに行った時間と、展開して置き場に入れた時間 [ms]（束が無ければ 0）
     pub boot: [f64; 2],
@@ -110,7 +135,8 @@ impl<'a> R<'a> {
         Ok(f64::from_le_bytes(a))
     }
     fn json(&mut self) -> Result<Value, String> {
-        serde_json::from_slice(&self.bytes()?).map_err(|e| e.to_string())
+        let n = self.u32()?;
+        serde_json::from_slice(self.take(n)?).map_err(|e| e.to_string())
     }
     fn files(&mut self) -> Result<Files, String> {
         let n = self.u32()?;
@@ -185,7 +211,10 @@ impl Response {
             match x {
                 Ok((v, arrays)) => {
                     w.0.push(1);
-                    w.str(&v.to_string());
+                    match v {
+                        Body::Json(v) => w.str(&v.to_string()),
+                        Body::Text(t) => w.str(t),
+                    }
                     w.u32(arrays.len());
                     for (name, a) in arrays {
                         w.str(name);
@@ -232,7 +261,7 @@ impl Response {
                 }
                 arrays.push((name, a));
             }
-            results.push(Ok((v, arrays)));
+            results.push(Ok((Body::Json(v), arrays)));
         }
         let files = r.files()?;
         Ok(Response {
@@ -290,7 +319,7 @@ mod tests {
             id: 7,
             results: vec![
                 Ok((
-                    json!({"ok": true}),
+                    Body::Json(json!({"ok": true})),
                     vec![("x".into(), vec![1.0, -2.5, f64::MAX])],
                 )),
                 Err("だめ".into()),
@@ -300,9 +329,20 @@ mod tests {
             boot: [30.0, 4.5],
             files: vec![("/downloads/a.zmx".into(), Some(vec![0, 255]))],
         };
-        assert_eq!(Response::decode(&a.encode()).unwrap(), a);
-        // 切れたデータはエラー（panic しない）
         let b = a.encode();
+        assert_eq!(Response::decode(&b).unwrap(), a);
+        // 文のままの結果も、読むと同じ JSON になる
+        let t = Response {
+            results: vec![Ok((
+                Body::of(Answer::Text(r#"{"lenses":[1]}"#.into())).unwrap(),
+                Vec::new(),
+            ))],
+            files: Vec::new(),
+            ..a
+        };
+        let got = Response::decode(&t.encode()).unwrap().results.remove(0);
+        assert_eq!(got.unwrap().0.into_json(), json!({"lenses": [1]}));
+        // 切れたデータはエラー（panic しない）
         for n in 0..b.len() {
             assert!(Response::decode(&b[..n]).is_err());
         }
