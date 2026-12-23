@@ -188,9 +188,11 @@ impl App {
                 Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill
             ) {
                 // 失敗しても読み込み中は終わる
+                let b = &mut self.c.browser;
+                let error = d.error().map(|(_, e)| e.message.clone());
                 match d.tag {
-                    Tag::Glasses => self.c.browser.glasses_pending = false,
-                    Tag::Lenses => self.c.browser.lenses_pending = false,
+                    Tag::Glasses => (b.glasses_pending, b.glasses_error) = (false, error),
+                    Tag::Lenses => (b.lenses_pending, b.lenses_error) = (false, error),
                     _ => {}
                 }
                 self.c.take(d);

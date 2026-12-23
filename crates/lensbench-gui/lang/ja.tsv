@@ -2858,6 +2858,9 @@ Parts shown / in the catalogs	一覧の数 / カタログの全部の数
 Show only the mechanics this item fits (remove the filter with its ✖ above the list)	一覧をこの製品が入る機構部品だけに絞ります（一覧の上の札の ✖ で解除）
 Vendor, sign, lens count, focal length, diameter, specs	メーカー・符号・枚数・焦点距離・径・仕様
 Glasses shown / in the catalogs	表示しているガラスの数 / カタログの全部の数
+The computation stopped (internal error): {}	計算が止まりました（内部エラー）: {}
+Cannot read the catalog: {}	カタログを読めません: {}
+Read again	読み直す
 No glass catalog yet. Add a folder of .AGF files (LENSBENCH_GLASSCAT is also used).	ガラスカタログがまだありません。.AGF のあるフォルダを追加してください（環境変数 LENSBENCH_GLASSCAT も使います）。
 Puts this glass into the glass field in the settings (now {}). Double-clicking a row does the same	このガラスを設定のガラスの欄に入れる（今は {}）。行のダブルクリックでも同じ
 Search the glass catalog…	カタログで探す…

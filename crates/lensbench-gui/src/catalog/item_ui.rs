@@ -27,6 +27,13 @@ enum Fold {
 /// 断面の高さ
 const FIGURE_H: f32 = 120.0;
 
+/// 一覧が読めなかった理由（最初の行だけ。全部は状態の行と注意に出る）
+pub(super) fn read_error(ui: &mut Ui, e: &str) {
+    let color = lensbench_gui_kit::theme::error(ui.visuals());
+    let e = e.lines().next().unwrap_or_default();
+    ui.colored_label(color, trf("Cannot read the catalog: {}", &[&e]));
+}
+
 impl Browser {
     pub(crate) fn ui(
         &mut self,
@@ -40,6 +47,12 @@ impl Browser {
             ui.label(tr("No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, the file name the part number) or of lensbench catalogs."));
             if ui.button(tr("Catalog folders…")).clicked() {
                 act = Some(Action::Settings);
+            }
+        }
+        if let Some(e) = self.lenses_error.as_ref().filter(|_| !self.lenses_pending) {
+            read_error(ui, e);
+            if ui.button(tr("Read again")).clicked() {
+                act = Some(Action::Refresh);
             }
         }
         let idx = self.lens_idx();

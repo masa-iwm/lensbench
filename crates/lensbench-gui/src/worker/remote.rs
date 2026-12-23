@@ -515,7 +515,12 @@ impl Shared {
             Err(e) => {
                 // 計算の側が止まった（panic など）。系は失われるので、次の要求で作り直す
                 self.stop();
-                let e = lensbench_gui_base::i18n::trf(STOPPED_WHY, &[&e]);
+                let why = if matches!(self.kind, Kind::Main) {
+                    STOPPED_WHY
+                } else {
+                    DRAFT_STOPPED_WHY
+                };
+                let e = lensbench_gui_base::i18n::trf(why, &[&e]);
                 error_done(j, e.into(), 0.0)
             }
         };
@@ -541,8 +546,11 @@ impl Shared {
         self.echo.clear();
         // 中の場が無くなったので、閉じた文書を知らせる要らない
         self.closed.clear();
-        for s in &mut self.slots {
-            s.lost = true;
+        // 下書きの Web Worker は系を持たない（一覧などを頼むだけ）ので、次の要求からそのまま回せる
+        if matches!(self.kind, Kind::Main) {
+            for s in &mut self.slots {
+                s.lost = true;
+            }
         }
     }
 }
@@ -552,6 +560,9 @@ const STOPPED: &str =
     "The computation stopped (internal error) and the system was lost. Reopen the system or reload the page";
 /// 止まったときに回していた要求の誤り（{} は panic の文など）
 const STOPPED_WHY: &str = "The computation stopped (internal error) and the system was lost. Reopen the system or reload the page: {}";
+
+/// 系を持たない下書きの Web Worker が止まったときの誤り
+const DRAFT_STOPPED_WHY: &str = "The computation stopped (internal error): {}";
 
 /// 要求 j の最初の呼び出しの誤りとして返す
 fn error_done(j: Job, e: CallErr, ms: f64) -> Done {

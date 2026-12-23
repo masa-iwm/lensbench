@@ -902,3 +902,28 @@ fn item_boundary_drags_folds_and_resets() {
     drag(&mut h, g, 400.0);
     assert!(y(&h).0.unwrap() > 0.2);
 }
+
+/// 一覧が読めなかったときは、理由と読み直すボタンを出す（読み直している間は消す）
+#[test]
+fn catalog_shows_why_the_list_was_not_read() {
+    let _g = serial();
+    let b = Browser {
+        lenses_error: Some("no wasm\n at worker.js".into()),
+        glasses_error: Some("no wasm".into()),
+        ..Default::default()
+    };
+    let mut h = harness(b, (1, 1));
+    h.get_by_label("Cannot read the catalog: no wasm");
+    h.get_by_label("Read again").click_accesskit();
+    h.run_steps(2);
+    assert_eq!(h.state().acts, ["refresh"]);
+    h.state_mut().b.lenses_pending = true;
+    h.run_steps(2);
+    assert!(h.query_by_label("Read again").is_none());
+    let b = Browser {
+        glasses_error: Some("no wasm".into()),
+        ..Default::default()
+    };
+    let h = glass_harness(b, egui::vec2(480.0, 200.0));
+    h.get_by_label("Cannot read the catalog: no wasm");
+}

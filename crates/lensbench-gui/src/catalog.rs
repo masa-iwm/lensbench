@@ -491,6 +491,9 @@ pub(crate) struct Browser {
     /// 読み込み中の一覧（頼んで返事を待っている。0 件と見分ける）
     pub lenses_pending: bool,
     pub glasses_pending: bool,
+    /// 最後に頼んだ一覧が読めなかった理由（読めたら消える）
+    pub lenses_error: Option<String>,
+    pub glasses_error: Option<String>,
     /// 最後に受け取った品の一覧を行にした時間 [ms]
     pub rows_ms: f64,
     /// 選んだ玉の断面（行の番号と serve の layout）

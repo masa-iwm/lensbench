@@ -7,19 +7,32 @@ let mt = new URL(self.location.href).searchParams.has("mt");
 let lb = null;
 let failed = null;
 
+// 取得が途中で切れることがあるので（2 つの Worker が同じ wasm を同時に取るときなど）、失敗したら 1 回だけやり直す
+async function twice(f) {
+  try {
+    return await f();
+  } catch (e) {
+    console.warn("もう 1 回やり直す", e);
+    return await f();
+  }
+}
+
+async function start(url) {
+  lb = await import(url);
+  await lb.default();
+}
+
 async function load() {
   if (mt) {
     try {
-      lb = await import("./mt/lensbench_web.js");
-      await lb.default();
+      await twice(() => start("./mt/lensbench_web.js"));
       return;
     } catch (e) {
       console.warn("スレッドありの版を読めないので 1 スレッドで回す", e);
       mt = false;
     }
   }
-  lb = await import("./worker/lensbench_web.js");
-  await lb.default();
+  await twice(() => start("./worker/lensbench_web.js"));
 }
 
 // メッセージは来た順に 1 つずつ（スレッドを作り終えてから次へ）
@@ -44,7 +57,7 @@ async function handle(data) {
   try {
     if (failed) throw new Error("wasm を読み込めない: " + failed);
     if (typeof data === "number") {
-      await lb.worker_init(data);
+      await twice(() => lb.worker_init(data));
       // 上の位（0x80）は誤りの文の言語。受ける要求は下の位（0: serve と同じ）
       if (mt && (data & 0x7f) === 0) {
         try {
@@ -54,8 +67,7 @@ async function handle(data) {
         } catch (e) {
           console.warn("スレッドを作れないので 1 スレッドの版に戻す", e);
           mt = false;
-          lb = await import("./worker/lensbench_web.js");
-          await lb.default();
+          await load();
           await lb.worker_init(data);
         }
       }

@@ -47,6 +47,9 @@ function serveStore(req, res, rel) {
     res.writeHead(200, { ETag: etag, "Content-Type": "application/json" }).end(JSON.stringify({ etag }));
   });
 }
+// 途中で切るために止めている計算の wasm の取得（null なら切らない）。2 つそろってから切るので、2 つの計算の Worker の
+// どちらが先に頼んでも、それぞれの 1 回目になる（下の「計算の wasm の取得が切れても」）
+let held = null;
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (storeAt && pathname.startsWith(storeAt)) return serveStore(req, res, pathname.slice(storeAt.length));
@@ -61,6 +64,19 @@ const server = http.createServer((req, res) => {
   if (process.env.HEADERS !== "0") {
     h["Cross-Origin-Opener-Policy"] = "same-origin";
     h["Cross-Origin-Embedder-Policy"] = "require-corp";
+  }
+  if (held && /\/(worker|mt)\/.*\.wasm$/.test(pathname)) {
+    held.push(() => {
+      const b = fs.readFileSync(f);
+      res.writeHead(200, { ...h, "Content-Length": b.length });
+      res.write(b.subarray(0, b.length >> 1), () => res.destroy());
+    });
+    if (held.length === 2) {
+      const both = held;
+      held = null;
+      for (const send of both) send();
+    }
+    return;
   }
   res.writeHead(200, h);
   fs.createReadStream(f).pipe(res);
@@ -359,6 +375,23 @@ if (iso[1] === "worker.js?mt") {
   const b = await settle("カードと実行が終わる", s => s.nsc.state !== "running" && !card(s)?.inflight, 300000);
   if (!card(b)?.ok) errors.push(`実行を止める操作でカードの解析が止まった（${JSON.stringify(card(b))}）`);
   if (b.nsc.state !== "stopped") errors.push(`止めた実行が回った（${JSON.stringify(b.nsc)}）`);
+}
+// 計算の wasm の取得が切れても、やり直してカタログの一覧が出る（計算の Worker は 2 つ。それぞれの 1 回目を切る）。
+// 切った取得はコンソールに誤りで出るので、このページのコンソールは見ない
+{
+  held = [];
+  const c = await browser.newContext({ viewport: { width: 1400, height: 860 }, locale: "ja-JP" });
+  // Chromium は同じ URL の取得を、先の 1 つの返事が来るまで（最長 20 秒）キャッシュの順番待ちで止める。route を置くと
+  // キャッシュを使わなくなり、2 つの取得が並んで来る
+  await c.route("**/*", r => r.continue());
+  const p = await c.newPage();
+  await p.goto(url);
+  await p.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 }).catch(() => {});
+  const jog = setInterval(() => p.mouse.move(300 + Date.now() % 50, 300).catch(() => {}), 200);
+  await settle("計算の wasm の取得が切れた後の一覧", s => s.lenses > 0 && s.system, 60000, p);
+  clearInterval(jog);
+  if (held) errors.push(`計算の wasm の取得を切れていない（来たのは ${held.length} 回）`);
+  await c.close();
 }
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);
 if (storeAt) console.log(`置き場のファイル: ${[...store.keys()].join(", ") || "なし"}`);

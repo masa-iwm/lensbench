@@ -57,6 +57,13 @@ impl Browser {
                 act = Some(GlassAct::Folders);
             }
         }
+        if let Some(e) = self
+            .glasses_error
+            .as_ref()
+            .filter(|_| !self.glasses_pending)
+        {
+            super::item_ui::read_error(ui, e);
+        }
         let cats = self.glass_cats();
         let pending = self.glasses_pending;
         let (shown, total) = (self.glass_idx().len(), self.glasses.len());
