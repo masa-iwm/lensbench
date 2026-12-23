@@ -52,7 +52,7 @@ impl Core {
             },
         };
         let v = match self.d.loc.built_combo.get() {
-            Some(m) => m.view(),
+            Some(m) => &m.view,
             None => self.d.doc.gui_view(),
         };
         let (state, beam) = (v.state.clone(), v.beam.clone());
@@ -120,7 +120,7 @@ impl Core {
         self.drop_kept(owner);
         let keep = (self.d.p.board.keep_of(name)).ok_or_else(|| "no such keep".to_string())?;
         let ses = Session {
-            combo: crate::combo_doc::DocMark::of_file(&keep.project)?,
+            combo: lensbench_docedit::doc::Doc::of_file(&keep.project)?,
             // パネルを持たない
             area_tabs: Some(Layout {
                 areas: Default::default(),

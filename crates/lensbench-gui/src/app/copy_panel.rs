@@ -325,7 +325,7 @@ pub(super) struct Copies {
 #[derive(Default)]
 pub(super) struct CopySync {
     /// 窓 id → 送った文書の版（[`crate::combo_doc::ComboDoc::rev`]）と中身
-    combo: HashMap<u64, (u64, crate::combo_doc::DocMark)>,
+    combo: HashMap<u64, (u64, lensbench_docedit::doc::Doc)>,
     /// 窓 id → 送った（窓から受けた）見え方
     view: HashMap<u64, ViewCopy>,
     /// 実行の設定と履歴
@@ -385,7 +385,7 @@ impl CopySync {
 }
 
 /// 文書の全部の写し（プロジェクトと `gui.view`）
-fn full(rev: u64, m: &crate::combo_doc::DocMark) -> Value {
+fn full(rev: u64, m: &lensbench_docedit::doc::Doc) -> Value {
     json!({ "seq": rev, "full": m.file() })
 }
 
@@ -410,7 +410,7 @@ impl CopyRecv {
     pub(super) fn combo(&mut self, doc: &mut crate::combo_doc::ComboDoc, v: &Value) -> bool {
         let seq = v["seq"].as_u64();
         if !v["full"].is_null() {
-            let full = crate::combo_doc::DocMark::of_file(&v["full"]);
+            let full = lensbench_docedit::doc::Doc::of_file(&v["full"]);
             return match full.and_then(|m| doc.put_mark(m)) {
                 Ok(()) => {
                     self.rev = seq;

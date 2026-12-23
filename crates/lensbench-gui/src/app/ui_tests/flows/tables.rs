@@ -63,7 +63,7 @@ fn flow_state_mark() {
     );
     let id = d.app().c.d.doc.view().ids()[0].clone();
     let before = d.app().c.d.doc.mark_ref();
-    assert!(before.truth.states.is_empty());
+    assert!(before.project.states.is_empty());
     let tree = format!("{id} — ");
     d.press_where("the first element in the tree", move |l| {
         l.starts_with(&tree)

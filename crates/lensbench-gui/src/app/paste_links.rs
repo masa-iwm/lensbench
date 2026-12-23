@@ -9,7 +9,7 @@ pub(in crate::app) struct Rest {
     /// 組み直した後に当てる面の値
     then: Vec<lens_data::Act>,
     /// 貼る前の文書（当てられなければここへ戻す）
-    before: crate::combo_doc::DocMark,
+    before: lensbench_docedit::doc::Doc,
     /// ソルブ・ピックアップを替えた文書の版（None は write_back の返事待ち）
     rev: Option<u64>,
 }

@@ -43,7 +43,7 @@ fn undo_steps_restore_each_document() {
             continue;
         };
         let work = file.parent().unwrap();
-        if doc_file::opened(&v, work, None).is_err() {
+        if lensbench_docedit::doc::Doc::open(&v, work, None).is_err() {
             continue;
         }
         let mut d = ComboDoc::of_json(&v, work);
@@ -113,7 +113,7 @@ fn undo_steps_restore_each_document() {
         }));
         let now = |d: &mut ComboDoc| {
             let m = d.mark();
-            (serde_json::to_value(m.truth).unwrap(), m.view.to_map())
+            (serde_json::to_value(m.project).unwrap(), m.view.to_map())
         };
         let mut docs = vec![now(&mut d)];
         for e in &changes {

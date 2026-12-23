@@ -318,7 +318,7 @@ impl Core {
     /// 計算の側の場の系: 最後に組んだ系（自動で組み直さない設定では今の文書より古いことがある）
     pub(super) fn serve_base(&self) -> Base {
         match self.d.loc.built_combo.get() {
-            Some(m) => Base::of(&m.truth, &m.view),
+            Some(m) => Base::of(&m.project, &m.view),
             None => Base::of(self.d.doc.truth_ref(), self.d.doc.gui_view()),
         }
     }
@@ -471,7 +471,7 @@ impl Core {
             #[cfg(not(target_arch = "wasm32"))]
             RunResult::Script(_) => return,
         };
-        let truth = before.truth.clone();
+        let truth = (*before.project).clone();
         if matches!(put, Put::Failed) {
             // 途中まで当てた分を残さない
             if let Err(e) = self.back_to_doc(before) {

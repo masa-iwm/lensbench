@@ -17,10 +17,10 @@ pub(crate) struct Edit {
 impl Edit {
     /// 文書の写し a から b への書き換え。同じか、差にできなければ None
     pub(crate) fn of_marks(
-        a: &crate::combo_doc::DocMark,
-        b: &crate::combo_doc::DocMark,
+        a: &lensbench_docedit::doc::Doc,
+        b: &lensbench_docedit::doc::Doc,
     ) -> Option<Edit> {
-        let (p, q) = (&a.truth, &b.truth);
+        let (p, q) = (&a.project, &b.project);
         let ops = lensbench_project::doc_ops::diff(p, q).ok()?;
         let view = (a.view != b.view).then(|| b.view.clone());
         (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })

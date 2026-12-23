@@ -356,7 +356,7 @@ impl Core {
     ) -> Result<Vec<lensbench_docedit::face_edit::FaceWrite>, String> {
         let now = self.d.doc.gui_view();
         let (t, v, row) = match &self.d.sys.gaps {
-            Some(g) => (&g.mark.truth, &g.mark.view, g.t.get(j).copied()),
+            Some(g) => (&*g.mark.project, &g.mark.view, g.t.get(j).copied()),
             None => (self.d.doc.truth_ref(), now, m.rows.get(j).map(|r| r.t)),
         };
         m.to_air(

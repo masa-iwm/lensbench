@@ -20,7 +20,7 @@ fn gar17_settings_and_session_are_separate() {
     let t = ron::to_string(&ses).unwrap();
     let back: Session = ron::from_str(&t).unwrap();
     assert_eq!(back.combo.file(), ses.combo.file());
-    assert!(back.combo.truth == ses.combo.truth);
+    assert!(back.combo.project == ses.combo.project);
     assert_eq!(back.params, ses.params);
     assert_eq!(back.view_plane, ViewPlane::Xz);
     let st = ron::to_string(&Settings::default()).unwrap();
@@ -48,7 +48,7 @@ fn session_paths_round_trip() {
         // フォルダの印で始まる名前は写さない
         v["coating_tables"] = serde_json::json!(["%coat/table.csv"]);
         let mut ses = Session {
-            combo: crate::combo_doc::DocMark::of_file(&v).unwrap(),
+            combo: lensbench_docedit::doc::Doc::of_file(&v).unwrap(),
             ..Session::default()
         };
         let before = ses.combo.file().to_string();

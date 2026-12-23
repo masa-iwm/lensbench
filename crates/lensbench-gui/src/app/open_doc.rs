@@ -35,7 +35,7 @@ impl Core {
     pub(super) fn open_doc_peeked(&mut self, p: &Path, v: Option<&Value>) {
         // ファイルから作った開く文書（doc_peek の doc。見え方を戻し、面の上書きを中身へ入れた保存の形）。
         // 読めない文書は開かずに理由を出す（空の文書にすると、保存で元のファイルを空で上書きする）
-        let made = |v: &Value| v.get("doc").map(crate::combo_doc::DocMark::of_file);
+        let made = |v: &Value| v.get("doc").map(lensbench_docedit::doc::Doc::of_file);
         let name = waiting::file_name(p);
         self.flush_set();
         // モデルガラスの写しを開き直すときは、元のファイルを開いたときの段を使う
@@ -128,7 +128,7 @@ impl Core {
         let b = lensbench_core::vfs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let v: Value = serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
         let base = p.parent().unwrap_or(Path::new(""));
-        let m = doc_file::opened(&v, base, None)?;
+        let m = lensbench_docedit::doc::Doc::open(&v, base, None)?;
         self.d.doc.open(m)?;
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
@@ -188,7 +188,7 @@ impl Core {
         let file = p.with_file_name(format!("{name}^.json"));
         let steps = self.d.combo_hist.passed(built);
         let step = |s: super::history::Passed| {
-            let project = serde_json::to_value(&s.mark.truth).unwrap_or_default();
+            let project = serde_json::to_value(&s.mark.project).unwrap_or_default();
             let text = project.to_string();
             // 戻ったときに、この文書の見え方にする
             self.d.loc.passed(&project, &s.mark.view);

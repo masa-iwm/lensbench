@@ -510,8 +510,8 @@ impl Core {
     }
 
     /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）
-    pub(super) fn back_to_doc(&mut self, m: crate::combo_doc::DocMark) -> Result<(), String> {
-        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.truth)?;
+    pub(super) fn back_to_doc(&mut self, m: lensbench_docedit::doc::Doc) -> Result<(), String> {
+        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.project)?;
         self.apply_doc_view(&ops, m.view)
     }
 

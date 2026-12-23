@@ -210,8 +210,8 @@ impl Core {
 
     /// serve の場の文書 m を今の文書にする: 正との差を操作にして当てる（見え方は今のまま）。操作にできなければ、
     /// m をそのまま置く
-    pub(super) fn adopt_mark(&mut self, m: crate::combo_doc::DocMark) {
-        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.truth).ok();
+    pub(super) fn adopt_mark(&mut self, m: lensbench_docedit::doc::Doc) {
+        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.project).ok();
         let done = match ops {
             Some(ops) if ops.is_empty() => true,
             Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
@@ -226,7 +226,7 @@ impl Core {
 
     /// 場の文書 p（プロジェクトの JSON）の写し（見え方は前にその文書を組んだときのもの、無ければ今のもの）。
     /// 文書が無い・組合せで書けない・changed で GUI の最後に組んだ文書と同じなら None
-    pub(super) fn doc_mark(&self, p: &Value, changed: bool) -> Option<crate::combo_doc::DocMark> {
+    pub(super) fn doc_mark(&self, p: &Value, changed: bool) -> Option<lensbench_docedit::doc::Doc> {
         if p.is_null() {
             return None;
         }
@@ -239,7 +239,10 @@ impl Core {
         let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
         // 開くのと同じく、id を付けた文書にする
         let truth = lensbench_docedit::doc_open::open(p, &self.d.work).ok()?;
-        Some(crate::combo_doc::DocMark { truth, view })
+        Some(lensbench_docedit::doc::Doc {
+            project: truth.into(),
+            view,
+        })
     }
 
     /// 組合せの文書からプロジェクトを組む（正規化済みの鍵を `Project::from_json` なしで作り直す）

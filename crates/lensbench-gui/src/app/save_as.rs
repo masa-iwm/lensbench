@@ -83,29 +83,10 @@ impl Core {
     /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）
     pub(super) fn save_to(&mut self, path: PathBuf) {
         {
-            let mut v = self.d.doc.project_file();
-            // 文書は絶対パスで持つ（作業用のフォルダで系を作る）ので、保存先のフォルダの中のファイルは相対パスで書く
-            // （フォルダごと別の所・PC へ動かしても読める）
-            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                lensbench_project::doc_ops::relativize(&mut v, dir);
-            }
-            let panels = self.panels_value();
-            if let Some(o) = panels.as_object() {
-                for (k, x) in o {
-                    v["design"][k] = x.clone();
-                }
-            }
-            let (mut board, errs) = self.board_file();
-            // 控えの文書も本体と同じく、保存先のフォルダの中のファイルは相対パスで
-            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                for k in &mut board.keeps {
-                    lensbench_project::doc_ops::relativize(&mut k.project, dir);
-                }
-            }
-            let board = board.to_value();
-            if !board.is_null() {
-                v["gui"]["board"] = board;
-            }
+            let (doc, panels) = (self.d.doc.mark(), self.panels_value());
+            let (board, errs) = self.board_file();
+            let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+            let v = doc_save::content(&doc, &panels, board, dir);
             for e in errs {
                 self.fail(trf("The settings of the analysis {} can't be read, so it is saved with the default settings", &[&e]));
             }

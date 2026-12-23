@@ -114,7 +114,7 @@ impl App {
                             continue;
                         };
                         let cur = id == self.c.d.id;
-                        let text = if dirty { format!("● {name}") } else { name };
+                        let text = docs::tab_text(&name, dirty);
                         let mut text = RichText::new(text);
                         if cur {
                             text = text.strong();
@@ -189,6 +189,7 @@ impl App {
             return;
         }
         let name = self.c.doc_label(id).map(|l| l.0).unwrap_or_default();
+        let ask = docs::ask_one(&name);
         let mut choice = None;
         egui::Window::new(tr("Unsaved changes"))
             .id(egui::Id::unique("doc-close-ask"))
@@ -196,16 +197,10 @@ impl App {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(trf(
-                    "{} has unsaved changes. Save before closing it?",
-                    &[&name],
-                ));
+                ui.label(ask.text);
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .button(RichText::new(tr("Save and close")).strong())
-                        .clicked()
-                    {
+                    if ui.button(RichText::new(ask.save).strong()).clicked() {
                         choice = Some(0);
                     }
                     if ui.button(tr("Close without saving")).clicked() {

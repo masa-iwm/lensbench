@@ -42,7 +42,7 @@ pub(super) struct SysCopy {
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
     pub(super) paste: Option<paste_links::Rest>,
     /// 貼り付けをやめたときの文書と、その理由（その文書の系を組み終わってから出し直す）
-    pub(super) paste_refused: Option<(crate::combo_doc::DocMark, String)>,
+    pub(super) paste_refused: Option<(lensbench_docedit::doc::Doc, String)>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
     /// 文書の注意（[`super::notices_ui`]）
@@ -53,7 +53,7 @@ pub(super) struct SysCopy {
 
 /// [`SysCopy::gaps`]
 pub(super) struct GapBase {
-    pub(super) mark: crate::combo_doc::DocMark,
+    pub(super) mark: lensbench_docedit::doc::Doc,
     /// 文書の版
     pub(super) rev: Option<u64>,
     /// 面の表の行の厚み
@@ -67,7 +67,7 @@ pub(super) enum Loading {
     #[default]
     Unknown,
     /// 組合せの文書
-    Combo(Box<crate::combo_doc::DocMark>, Option<u64>),
+    Combo(Box<lensbench_docedit::doc::Doc>, Option<u64>),
     /// 組合せでない系
     Other,
 }
@@ -122,7 +122,7 @@ impl Core {
             .is_some_and(|r| r == doc.rev || (revs.0 <= r && r <= revs.1 && revs.1 == doc.rev));
         g.t.len() == self.d.sys.ld_rows.len()
             && g.mark.view.shown() == doc.gui_view().shown()
-            && (linked || g.mark.truth == *doc.truth_ref())
+            && (linked || *g.mark.project == *doc.truth_ref())
     }
 
     /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る（自動で組み直さない設定なら

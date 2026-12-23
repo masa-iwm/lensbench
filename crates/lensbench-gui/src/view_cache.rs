@@ -191,7 +191,7 @@ mod tests {
             let v: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
             let base = f.parent().unwrap();
-            if crate::app::doc_file::opened(&v, base, None).is_err() {
+            if lensbench_docedit::doc::Doc::open(&v, base, None).is_err() {
                 continue;
             }
             let doc0 = ComboDoc::of_json(&v, base);

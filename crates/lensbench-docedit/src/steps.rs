@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::doc::Doc;
 use crate::doc_view::DocView;
 use crate::i18n::{tr, trf};
 use crate::names::{field_label, SysQ, PLACE};
@@ -92,6 +93,15 @@ pub fn describe_docs(docs: [Option<&Project>; 2], rows: [&DocView; 2], kind: Opt
         None => title,
     };
     Step::new(title, details)
+}
+
+/// 文書 a から b への変更の段（[`describe_docs`]）
+pub fn describe(a: &Doc, b: &Doc, kind: Option<&str>) -> Step {
+    describe_docs(
+        [Some(&a.project), Some(&b.project)],
+        [&a.base_rows(), &b.base_rows()],
+        kind,
+    )
 }
 
 /// 変更の名前（要素の追加・削除・どの要素か・系の設定）。a・b は前後の文書の行

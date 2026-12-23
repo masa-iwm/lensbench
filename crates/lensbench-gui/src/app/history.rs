@@ -97,7 +97,7 @@ struct Flight {
 /// 続けた変更の途中の 1 段（[`ComboHist::passed`]）
 pub(super) struct Passed {
     pub(super) name: String,
-    pub(super) mark: crate::combo_doc::DocMark,
+    pub(super) mark: lensbench_docedit::doc::Doc,
 }
 
 impl Passed {
@@ -127,7 +127,7 @@ fn pour(from: &mut History<Undo, Step>, to: &mut History<Undo, Step>) {
 /// 段の一方の側（落ち着いた文書）: 文書の正と見え方、段の名前に使う行
 #[derive(Clone)]
 pub(super) struct Side {
-    mark: crate::combo_doc::DocMark,
+    mark: lensbench_docedit::doc::Doc,
     rows: std::rc::Rc<lensbench_docedit::doc_view::DocView>,
 }
 
@@ -135,12 +135,7 @@ impl Side {
     /// 文書の今の側（組合せの変更を当ててから）
     fn of(d: &mut crate::combo_doc::ComboDoc) -> Side {
         let mark = d.mark();
-        // 名前の行は基本の文書から（今の状態を替えただけで要素の変更に見えない）
-        let rows = std::rc::Rc::new(lensbench_docedit::doc_view::DocView::build(
-            &mark.truth,
-            None,
-            d.gui_view(),
-        ));
+        let rows = std::rc::Rc::new(mark.base_rows());
         Side { mark, rows }
     }
 
@@ -166,7 +161,7 @@ pub(super) enum Undo {
         from: Box<lensbench_docedit::gui_view::GuiView>,
         /// 試験だけ: 向こう側・今いる側の正（戻した正が同じかを見る）
         #[cfg(test)]
-        truths: Box<[lensbench_project::Project; 2]>,
+        truths: Box<[std::sync::Arc<lensbench_project::Project>; 2]>,
     },
     /// 前後の片方が差の操作にできない段（向こう側の写し。当てると今の側と入れ替える）
     Snap(Box<Side>),
@@ -175,14 +170,14 @@ pub(super) enum Undo {
 impl Undo {
     /// a から b に変えた後の、a に戻す段
     fn between(a: &Side, b: &Side) -> Undo {
-        let ops = lensbench_project::doc_ops::diff(&b.mark.truth, &a.mark.truth).ok();
+        let ops = lensbench_project::doc_ops::diff(&b.mark.project, &a.mark.project).ok();
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
                 to: Box::new(a.mark.view.clone()),
                 from: Box::new(b.mark.view.clone()),
                 #[cfg(test)]
-                truths: Box::new([a.mark.truth.clone(), b.mark.truth.clone()]),
+                truths: Box::new([a.mark.project.clone(), b.mark.project.clone()]),
             },
             None => Undo::Snap(Box::new(a.clone())),
         }
@@ -213,12 +208,12 @@ impl Undo {
             return Ok(());
         };
         let prev = Side::of(doc);
-        let t = prev.mark.truth.clone();
+        let t = prev.mark.project.clone();
         doc.apply_ops(ops, Some(to))?;
         // 試験だけ: 戻した正は段を積んだときの正と同じ
         #[cfg(test)]
         assert!(
-            *doc.truth_ref() == truths[0],
+            *doc.truth_ref() == *truths[0],
             "undo doesn't restore the document: {ops:?}"
         );
         let back = lensbench_project::doc_ops::diff(doc.truth_ref(), &t).ok();
@@ -342,7 +337,7 @@ pub(super) fn serve_step_title(l: &Value) -> String {
 
 /// 文書の写し（新規・開くの前の状態。戻すときに当てる）
 pub(super) struct NewSnap {
-    combo: crate::combo_doc::DocMark,
+    combo: lensbench_docedit::doc::Doc,
     combo_hist: ComboHist,
     file: Option<PathBuf>,
     summary: Option<Value>,
@@ -403,7 +398,7 @@ impl ComboHist {
             return;
         };
         let what = lensbench_docedit::steps::describe_docs(
-            [Some(&last.mark.truth), Some(&cur.mark.truth)],
+            [Some(&last.mark.project), Some(&cur.mark.project)],
             [&last.rows, &cur.rows],
             kind,
         );
@@ -616,7 +611,7 @@ impl ComboHist {
 
     /// 読みに出した段を 1 つずつ serve に積むための、段の名前とその変更の後の文書（古い順）。built は読ませる文書。
     /// 下書きでなければ、一番上の段は読ませる文書そのものなので除く。serve の段を空から読むなら無い
-    pub(super) fn passed(&mut self, built: &crate::combo_doc::DocMark) -> Vec<Passed> {
+    pub(super) fn passed(&mut self, built: &lensbench_docedit::doc::Doc) -> Vec<Passed> {
         let Some(f) = self.flight.as_mut().filter(|f| f.push) else {
             return Vec::new();
         };
@@ -697,8 +692,8 @@ impl ComboHist {
             let (a, b) = (&e.before.mark, &e.after.mark);
             let view =
                 lensbench_docedit::gui_view::GuiView::redo_part(&a.view, &b.view, &prev.mark.view);
-            let now = &prev.mark.truth;
-            let done = lensbench_docedit::undo_part::redo_part(&a.truth, &b.truth, now)
+            let now = &prev.mark.project;
+            let done = lensbench_docedit::undo_part::redo_part(&a.project, &b.project, now)
                 .and_then(|p| lensbench_project::doc_ops::diff(now, &p).ok())
                 .is_some_and(|ops| doc.apply_ops(&ops, Some(&view)).is_ok());
             let mut what = e.what;

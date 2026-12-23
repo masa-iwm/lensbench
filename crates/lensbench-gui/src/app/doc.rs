@@ -199,19 +199,17 @@ impl Doc {
 
     /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
-        if self.p.keeps_unsaved {
-            true
-        } else if self.loc.saved_combo.is_none() {
-            !self.doc.view().is_empty()
-        } else {
-            !self.loc.saved_combo.same(&self.doc)
-        }
+        let saved = &self.loc.saved_combo;
+        doc_save::dirty(
+            self.p.keeps_unsaved,
+            (!saved.is_none()).then(|| saved.same(&self.doc)),
+            || self.doc.view().is_empty(),
+        )
     }
 
-    /// 窓を閉じると失う変更がある。一度もファイルに保存・ファイルから開いていない組合せは設定（作業の保存）に残り、
-    /// 次に起動したときに戻るので失わない（毎回の閉じる確認を出さない）。タブを閉じるときは戻せないので [`Doc::dirty`] で聞く
+    /// 窓を閉じると失う変更がある（[`doc_save::quit_loses`]）。タブを閉じるときは [`Doc::dirty`] で聞く
     pub(super) fn close_loses(&self) -> bool {
-        !self.loc.saved_combo.is_none() && self.dirty()
+        doc_save::quit_loses(self.dirty(), !self.loc.saved_combo.is_none())
     }
 }
 
@@ -290,9 +288,7 @@ impl Core {
 
     /// 次・前のタブの文書の番号
     pub(super) fn cycle_doc(&self, back: bool) -> Option<u64> {
-        let n = self.order.len();
-        let k = self.order.iter().position(|&i| i == self.d.id)?;
-        (n > 1).then(|| self.order[if back { (k + n - 1) % n } else { (k + 1) % n }])
+        docs::beside(&self.order, self.d.id, back)
     }
 
     /// 新しい文書の計算の場: 今の文書の場と同じパスの扱い・計算の既定（Web 版は計算の Web Worker が持つ）
@@ -335,11 +331,7 @@ impl Core {
         d.lay.shift_ids(top);
         self.next_id = self.next_id.max(d.lay.max_id());
         // 足した文書の設定（最適化・公差などのパネル）とレンズデータの見せ方
-        let at = self
-            .order
-            .iter()
-            .position(|&i| i == self.d.id)
-            .map_or(self.order.len(), |k| k + 1);
+        let at = docs::place(&self.order, self.d.id);
         self.order.insert(at, id);
         self.others.push(d);
         let i = self.others.len() - 1;
@@ -360,8 +352,7 @@ impl Core {
             self.add_doc(Session::default());
         }
         if self.d.id == id {
-            let next = self.cycle_doc(true).or_else(|| self.cycle_doc(false));
-            if let Some(n) = next {
+            if let Some(n) = self.cycle_doc(true) {
                 self.switch_doc(n);
             }
         }

@@ -1,0 +1,138 @@
+//! 文書 1 つ（[`Doc`]）と、保存する JSON（[`doc_save`]）
+
+use lensbench_docedit::board::{Board, Keep};
+use lensbench_docedit::doc::Doc;
+use lensbench_docedit::doc_save;
+use lensbench_project::doc_ops::DocOp;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+fn example(name: &str) -> (Value, PathBuf) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let t = std::fs::read_to_string(dir.join(name)).unwrap();
+    (serde_json::from_str(&t).unwrap(), dir)
+}
+
+/// 開いた文書を保存の形で書いて読み直すと、正も見え方も同じ（作業の保存の serde も）
+#[test]
+fn the_saved_form_reads_back() {
+    for f in [
+        "P3_fold.json",
+        "P8_catalog_two.json",
+        "P17_zoom_three_groups.json",
+    ] {
+        let (v, dir) = example(f);
+        let d = Doc::open(&v, &dir, None).unwrap();
+        let id = d.base_rows().ids()[0].clone();
+        let d = d.viewed(|v| v.set_lock(&id, true, false));
+        assert!(Doc::of_file(&d.file()).unwrap() == d, "{f}");
+        let kept: Doc = serde_json::from_value(serde_json::to_value(&d).unwrap()).unwrap();
+        assert!(kept == d, "{f}");
+        assert!(!d.is_empty(), "{f}");
+    }
+}
+
+/// 要素を 2 つ足す: 操作は順に当てられ、最初に足した id と、ロックする id を返す
+#[test]
+fn placing_returns_the_ids() {
+    use lensbench_docedit::elem::prelude::*;
+    use lensbench_docedit::elem::ElemKind;
+    use lensbench_docedit::fig_edit::FigEdit;
+    let (v, dir) = example("P8_catalog_two.json");
+    let d = Doc::open(&v, &dir, None).unwrap();
+    let add = |lock| {
+        let k = ElemKind::Plate;
+        let place = lensbench_docedit::selection::Place::End;
+        lensbench_docedit::fig_edit::add_edits(
+            &d.base_rows(),
+            place,
+            lensbench_project::Block::new(k),
+            k.new_air(),
+            lock,
+        )
+        .0
+    };
+    let edits: Vec<FigEdit> = [add(false), add(true)].concat();
+    let p = d.place(&edits).unwrap();
+    let old = d.base_rows().ids();
+    let e = d.apply(&p.ops).unwrap();
+    let new: Vec<String> = e
+        .base_rows()
+        .ids()
+        .into_iter()
+        .filter(|i| !old.contains(i))
+        .collect();
+    assert_eq!(new.len(), 2);
+    assert!(new.contains(p.added.as_ref().unwrap()));
+    assert_eq!(p.locks.len(), 1);
+    assert!(new.contains(&p.locks[0]) && p.added.as_ref() != p.locks.first());
+}
+
+/// 壊れた作業の保存は空の文書
+#[test]
+fn broken_work_is_an_empty_document() {
+    assert!(Doc::of_stored(&json!({"blocks": 3})) == Doc::default());
+    assert!(Doc::default().is_empty());
+}
+
+/// 操作は、見え方を渡さなければ今の見え方を合わせる（消した要素のロックは外れる）、渡せばそれを使う
+#[test]
+fn operations_carry_the_view() {
+    let (v, dir) = example("P8_catalog_two.json");
+    let d = Doc::open(&v, &dir, None).unwrap();
+    let ids = d.base_rows().ids();
+    let d = d.viewed(|v| {
+        v.set_lock(&ids[0], true, false);
+        v.set_lock(&ids[1], true, false);
+    });
+    let gone = [DocOp::RemoveBlock {
+        block: ids[0].clone(),
+        air: false,
+    }];
+    let e = d.apply(&gone).unwrap();
+    assert_eq!(e.view.locked, [ids[1].clone()]);
+    let e = d.apply_with(&gone, Some(&Default::default())).unwrap();
+    assert!(e.view.locked.is_empty());
+    assert!(d.apply(&[]).unwrap() == d);
+}
+
+/// 保存先のフォルダの中のファイルは相対パスで（控えの文書も）。パネルの設定は項目ごとに足し、ボードは `gui.board`
+#[test]
+fn the_file_has_relative_paths_settings_and_the_board() {
+    let doc = json!({
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
+        "coating_tables": ["/w/a/c.csv", "/x/c.csv"],
+        "blocks": [{"type": "stop", "id": "S", "semi": 2}, {"type": "air", "t": 5}],
+    });
+    let d = Doc::of_file(&doc).unwrap();
+    let mut board = Board::default();
+    board.keeps.push(Keep {
+        name: "A".into(),
+        project: d.file(),
+    });
+    let design = json!({"optimize": {"n": 3}});
+    let at = |dir| doc_save::content(&d, &design, board.clone(), dir);
+    let v = at(Some(Path::new("/w")));
+    assert_eq!(v["coating_tables"], json!(["a/c.csv", "/x/c.csv"]));
+    let kept = v.pointer("/gui/board/keeps/0/project/coating_tables");
+    assert_eq!(kept, Some(&json!(["a/c.csv", "/x/c.csv"])), "{v}");
+    assert_eq!(v["design"], design);
+    assert_eq!(
+        at(None)["coating_tables"],
+        json!(["/w/a/c.csv", "/x/c.csv"])
+    );
+    let plain = doc_save::content(&d, &Value::Null, Board::default(), None);
+    assert!(plain.get("design").is_none() && plain.get("gui").is_none());
+}
+
+/// 変更の印と、終える前に聞くか
+#[test]
+fn what_counts_as_unsaved() {
+    use doc_save::{dirty, quit_loses};
+    // 保存先の無い文書は要素があれば、ある文書は変えていれば
+    assert!(dirty(false, None, || false) && !dirty(false, None, || true));
+    assert!(dirty(false, Some(false), || true) && !dirty(false, Some(true), || false));
+    // 控えを変えていれば、いつも
+    assert!(dirty(true, Some(true), || true));
+    assert!(quit_loses(true, true) && !quit_loses(true, false) && !quit_loses(false, true));
+}

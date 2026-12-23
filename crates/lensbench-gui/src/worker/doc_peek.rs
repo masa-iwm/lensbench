@@ -40,7 +40,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         let abs = crate::doc_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         let gui = v.get("gui").filter(|g| !g.is_null());
-        match crate::app::doc_file::opened(&v, base, gui) {
+        match lensbench_docedit::doc::Doc::open(&v, base, gui) {
             Ok(m) => out["doc"] = m.file(),
             Err(e) => {
                 // 読めないプロジェクト（stage が load）は、開く側が系として読んで誤りを出す
@@ -63,15 +63,8 @@ fn peek_file(
     out: &mut Value,
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
-    match crate::doc_from::zmx_doc(path, glass_dirs, lens_catalogs) {
-        Ok((truth, mc_comments)) => {
-            let view = lensbench_docedit::gui_view::GuiView {
-                mc_comments,
-                ..Default::default()
-            };
-            let m = crate::combo_doc::DocMark { truth, view };
-            out["doc"] = m.file();
-        }
+    match lensbench_docedit::doc::Doc::from_zmx(path, glass_dirs, lens_catalogs) {
+        Ok(m) => out["doc"] = m.file(),
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
@@ -110,7 +103,7 @@ fn doc_peek_reads_gui_and_blocks() {
         let f = ex.join(n).display().to_string();
         doc_peek(&serde_json::json!({ "file": f })).unwrap()
     };
-    // 組合せはプロジェクトと gui.view の形（[`crate::app::doc_file::project_file`]）
+    // 組合せはプロジェクトと gui.view の形（[`lensbench_docedit::doc::Doc::file`]）
     let p8 = peek("P8_catalog_two.json");
     let parts: Vec<&Value> = p8["doc"]["blocks"]
         .as_array()
@@ -358,9 +351,10 @@ fn zmx_with_unreadable_second_config_names_it() {
 #[cfg(test)]
 #[test]
 fn opened_doc_matches_the_expected_documents() {
-    use crate::combo_doc::{ComboDoc, DocMark};
+    use crate::combo_doc::ComboDoc;
+    use lensbench_docedit::doc::Doc;
     // 開いた文書（正と見え方）の指紋
-    let opened = |m: Result<DocMark, String>| -> String {
+    let opened = |m: Result<Doc, String>| -> String {
         let Ok(m) = m else {
             return "refused".into();
         };
@@ -400,10 +394,7 @@ fn opened_doc_matches_the_expected_documents() {
         .unwrap();
         let is_zmx = v["zmx"] == true;
         let at = name(f);
-        let doc = v
-            .get("doc")
-            .ok_or_else(String::new)
-            .and_then(DocMark::of_file);
+        let doc = v.get("doc").ok_or_else(String::new).and_then(Doc::of_file);
         let line = opened(doc);
         ex.line(&at, &line);
         if is_zmx {
@@ -468,7 +459,10 @@ fn opened_doc_matches_the_expected_documents() {
         }
         for (tag, q) in vars {
             let at = format!("{at} ({tag})");
-            ex.line(&at, opened(crate::app::doc_file::opened(&q, base, None)));
+            ex.line(
+                &at,
+                opened(lensbench_docedit::doc::Doc::open(&q, base, None)),
+            );
             varied += 1;
         }
     }

@@ -605,7 +605,7 @@ fn figure_reads_rows_like_the_elements() {
         let Ok(p) = lensbench_docedit::doc_open::open(&v, &dir) else {
             continue;
         };
-        let gv = crate::combo_doc::DocMark::of_file(&v)
+        let gv = lensbench_docedit::doc::Doc::of_file(&v)
             .map(|m| m.view)
             .unwrap_or_default();
         let states: Vec<Option<String>> = std::iter::once(None)

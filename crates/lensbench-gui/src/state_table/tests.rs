@@ -1,7 +1,8 @@
 //! 状態の表の試験のうち、描きと GUI の文書を通すもの（行・値・編集は lensbench-gui-model の試験）
 
 use super::*;
-use crate::combo_doc::{ComboDoc, DocMark};
+use crate::combo_doc::ComboDoc;
+use lensbench_docedit::doc::Doc;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::SysParts;
@@ -12,8 +13,8 @@ use serde_json::{json, Value};
 /// 例題 f（`examples/projects`、拡張子なし）を開いた GUI の文書
 fn opened(v: &Value, dir: &std::path::Path) -> Option<ComboDoc> {
     let p = lensbench_docedit::doc_open::open(v, dir).ok()?;
-    Some(ComboDoc::of_mark(DocMark {
-        truth: p,
+    Some(ComboDoc::of_mark(Doc {
+        project: p.into(),
         view: GuiView::default(),
     }))
 }

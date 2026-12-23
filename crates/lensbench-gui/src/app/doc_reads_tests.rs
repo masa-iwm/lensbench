@@ -2,7 +2,8 @@
 //! （[`crate::expect`]、前の読み方＝文書から作った組合せと同じだった答えから作った）と同じ: 例題の全部と合成の系
 //! （状態・入れ子の群・BS の口の先の群）で、状態を足し、要素の置き方・群の移動・面の材料を状態に書いてから
 
-use crate::combo_doc::{ComboDoc, DocMark};
+use crate::combo_doc::ComboDoc;
+use lensbench_docedit::doc::Doc;
 use lensbench_gui_model::state_table::{Face, Item, McDoc, McEdit, McRead, Val};
 use lensbench_project::Project;
 use serde_json::Value;
@@ -107,8 +108,8 @@ fn docs() -> Vec<(String, ComboDoc)> {
                 let mut view = lensbench_docedit::gui_view::GuiView::default();
                 view.state.clone_from(&st);
                 let mut d = ComboDoc::default();
-                if d.put_mark(DocMark {
-                    truth: p.clone(),
+                if d.put_mark(Doc {
+                    project: p.clone().into(),
                     view,
                 })
                 .is_ok()

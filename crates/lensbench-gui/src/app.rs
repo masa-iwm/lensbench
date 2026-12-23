@@ -10,7 +10,6 @@ mod click_away;
 mod close_docs;
 use export_menu::{save_items, ResOut};
 mod doc;
-pub(crate) mod doc_file;
 mod doc_loc;
 mod doc_tabs;
 mod edit;
@@ -130,6 +129,7 @@ use crate::worker::{
 use crate::{argform, combo, figures, i18n, lens_data, split};
 use lensbench_docedit::board::Space;
 use lensbench_docedit::runs::RunKind;
+use lensbench_docedit::{doc_save, docs};
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
 use lensbench_gui_base::i18n::{tr, trf, Lang};
@@ -587,12 +587,7 @@ impl Core {
     /// 最近のファイルの先頭に足す。Web 版の保存先（`/downloads/`、ダウンロードにして置き場から消える）は
     /// 開き直せないので足さない
     fn push_recent(&mut self, file: &str) {
-        if file.starts_with("/downloads/") {
-            return;
-        }
-        self.s.recent.retain(|x| x != file);
-        self.s.recent.insert(0, file.to_string());
-        self.s.recent.truncate(10);
+        lensbench_docedit::docs::remember(&mut self.s.recent, file);
     }
 
     fn new_id(&mut self) -> u64 {
@@ -1976,8 +1971,9 @@ fn sample_combos_open() {
         let txt = std::fs::read_to_string(&f).unwrap();
         lensbench_project::Project::from_json(&txt).unwrap();
         let v: Value = serde_json::from_str(&txt).unwrap();
-        let m = doc_file::opened(&v, &dir, None).unwrap_or_else(|e| panic!("{f:?}: {e}"));
-        let p = &m.truth;
+        let m = lensbench_docedit::doc::Doc::open(&v, &dir, None)
+            .unwrap_or_else(|e| panic!("{f:?}: {e}"));
+        let p = &m.project;
         let sd = lensbench_docedit::sys_doc::SysDoc::new(p, None, &Default::default());
         assert!(sd.settings_problems().is_empty(), "{f:?}");
         let rows = lensbench_docedit::doc_view::DocView::build(p, None, &m.view);

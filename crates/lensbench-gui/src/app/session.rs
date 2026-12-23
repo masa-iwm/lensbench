@@ -7,8 +7,7 @@ use super::*;
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Session {
-    #[serde(with = "crate::combo_doc::stored_mark")]
-    pub combo: crate::combo_doc::DocMark,
+    pub combo: lensbench_docedit::doc::Doc,
     /// 今のパネルの並び（区画ごと。区画の大きさは好みの `frame`）
     pub area_tabs: Option<Layout>,
     /// 系のパネルで見るパラメータ（3.t、G1.shift など）
@@ -38,12 +37,8 @@ pub(crate) struct Session {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_from: Option<String>,
     /// 最後に保存した・開いた組合せ（戻した文書の変更の印。今の組合せと同じなら印なし）
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        with = "crate::combo_doc::stored_mark::opt"
-    )]
-    pub saved: Option<crate::combo_doc::DocMark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved: Option<lensbench_docedit::doc::Doc>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -53,7 +48,7 @@ fn is_zero(n: &usize) -> bool {
 impl Default for Session {
     fn default() -> Self {
         Session {
-            combo: crate::combo_doc::ComboDoc::default().mark_ref(),
+            combo: Default::default(),
             area_tabs: None,
             params: Vec::new(),
             view_plane: ViewPlane::Yz,

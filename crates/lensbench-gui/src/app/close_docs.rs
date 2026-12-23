@@ -143,6 +143,7 @@ impl App {
             .filter_map(|&id| self.c.doc_label(id))
             .filter_map(|(name, dirty)| dirty.then_some(name))
             .collect();
+        let ask = docs::ask_many(names);
         // Some(None) はやめる
         let mut choice = None;
         egui::Window::new(tr("Unsaved changes"))
@@ -151,25 +152,18 @@ impl App {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(tr(
-                    "These documents have unsaved changes. Save before closing them?",
-                ));
+                ui.label(ask.text);
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical()
                     .max_height(200.0)
                     .show(ui, |ui| {
-                        for n in &names {
-                            ui.label(format!("● {n}"));
+                        for n in &ask.names {
+                            ui.label(docs::tab_text(n, true));
                         }
                     });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    let save = if names.len() == 1 {
-                        tr("Save and close")
-                    } else {
-                        tr("Save all and close")
-                    };
-                    if ui.button(RichText::new(save).strong()).clicked() {
+                    if ui.button(RichText::new(ask.save).strong()).clicked() {
                         choice = Some(Some(Step::Save));
                     }
                     if ui.button(tr("Close without saving")).clicked() {

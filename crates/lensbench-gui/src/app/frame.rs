@@ -50,12 +50,8 @@ impl App {
         // 組合せの系は保存したプロジェクトの名前（一時ファイルの名前は出さない）。タブと同じく、同じファイル名の
         // ほかの文書があれば親のフォルダの名前も
         let shown = self.c.d.loc.shown().filter(|f| f.file_name().is_some());
-        let mark = if self.c.dirty() { "● " } else { "" };
-        let title = match shown.and(self.c.doc_label(self.c.d.id)) {
-            Some((name, _)) => format!("lensbench — {mark}{name}"),
-            None if !mark.is_empty() => format!("lensbench — {mark}{}", tr("(unsaved)")),
-            None => "lensbench".into(),
-        };
+        let name = shown.and(self.c.doc_label(self.c.d.id)).map(|l| l.0);
+        let title = docs::window_title(name.as_deref(), self.c.dirty());
         // 変わったときだけ送る（送ると次のフレームを描くので、毎フレーム送ると何もしていなくても描き続ける）
         let changed = ctx.data_mut(|d| {
             let k = egui::Id::unique("lensbench-title");
