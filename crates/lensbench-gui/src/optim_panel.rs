@@ -501,12 +501,12 @@ pub(crate) fn vars_ui(
             &mut p.new_var,
             110.0,
             tr("7.t, lens2.tx, …"),
-            &c.sys,
+            || &*c.sys,
             set,
         );
         if let Some(n) = pp::menu_button(
             ui,
-            &c.sys,
+            || &*c.sys,
             set,
             tr("Pick from surfaces, lenses and groups and add"),
         ) {

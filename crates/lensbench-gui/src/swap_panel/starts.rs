@@ -284,7 +284,7 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
         }
     }
     ui.horizontal_wrapped(|ui| {
-        let (_, enter) = pp::edit_pick(ui, &mut p.new_state_var, 90.0, "G2.shift", &c.sys, set);
+        let (_, enter) = pp::edit_pick(ui, &mut p.new_state_var, 90.0, "G2.shift", || &*c.sys, set);
         let name = p.new_state_var.trim();
         if (ui.button(tr("Add per-state variable")).clicked() || enter) && !name.is_empty() {
             p.state_vars.push(VarRow {

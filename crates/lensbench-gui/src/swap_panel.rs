@@ -420,7 +420,14 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
         starts::unknown_note(ui, &p.vars, &names);
     }
     ui.horizontal_wrapped(|ui| {
-        let (_, enter) = pp::edit_pick(ui, &mut p.new_var, 90.0, tr("d1.t, G2.shift"), &c.sys, set);
+        let (_, enter) = pp::edit_pick(
+            ui,
+            &mut p.new_var,
+            90.0,
+            tr("d1.t, G2.shift"),
+            || &*c.sys,
+            set,
+        );
         if (ui.button(tr("Add")).clicked() || enter) && !p.new_var.trim().is_empty() {
             p.vars.push(VarRow {
                 name: p.new_var.trim().into(),

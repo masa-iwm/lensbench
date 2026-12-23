@@ -383,12 +383,13 @@ struct CompState {
 /// 補完つきの名前の欄。戻り値の bool は名前を決めた（Enter・候補のクリック）とき true
 ///
 /// 打つと候補（説明付き）が出て、↑↓ で選び、Tab で欄に入れ、Enter・クリックで決める（打った名前が候補と同じなら Enter はそのまま）。
-pub(crate) fn edit(
+/// 候補の元の sys は、欄にフォーカスがあるときだけ呼ぶ（面の多い系では作るのが重い）
+pub(crate) fn edit<S: std::ops::Deref<Target = Sys>>(
     ui: &mut Ui,
     s: &mut String,
     width: f32,
     hint: &str,
-    sys: &Sys,
+    sys: impl Fn() -> S,
     set: Set,
 ) -> (Response, bool) {
     let resp = ui.add(
@@ -405,7 +406,7 @@ pub(crate) fn edit(
     let enter = resp.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
     let mut chosen = enter;
     if resp.has_focus() || enter {
-        let m = cached_complete(ui, sid, sys, set, s);
+        let m = cached_complete(ui, sid, &sys(), set, s);
         let exact = m.iter().any(|x| x.0.eq_ignore_ascii_case(s.trim()));
         if resp.changed() || st.pick >= m.len() {
             st.pick = 0;
@@ -538,23 +539,28 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     out
 }
 
-/// 階層で選ぶ […] ボタン。選んだ名前を返す
-pub(crate) fn menu_button(ui: &mut Ui, sys: &Sys, set: Set, hover: &str) -> Option<String> {
-    let r = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| menu(ui, sys, set));
+/// 階層で選ぶ […] ボタン。選んだ名前を返す。候補の元の sys は開いているときだけ呼ぶ
+pub(crate) fn menu_button<S: std::ops::Deref<Target = Sys>>(
+    ui: &mut Ui,
+    sys: impl Fn() -> S,
+    set: Set,
+    hover: &str,
+) -> Option<String> {
+    let r = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| menu(ui, &sys(), set));
     r.response.on_hover_text(hover);
     r.inner.flatten()
 }
 
 /// 補完つきの欄と […] を並べる（欄の名前を […] で選んだ名前に置き換える）。戻り値の bool は名前を決めたとき true
-pub(crate) fn edit_pick(
+pub(crate) fn edit_pick<S: std::ops::Deref<Target = Sys>>(
     ui: &mut Ui,
     s: &mut String,
     width: f32,
     hint: &str,
-    sys: &Sys,
+    sys: impl Fn() -> S,
     set: Set,
 ) -> (Response, bool) {
-    let (resp, mut chosen) = edit(ui, s, width, hint, sys, set);
+    let (resp, mut chosen) = edit(ui, s, width, hint, &sys, set);
     if let Some(n) = menu_button(ui, sys, set, tr("Pick from surfaces, lenses and groups")) {
         *s = n;
         chosen = true;

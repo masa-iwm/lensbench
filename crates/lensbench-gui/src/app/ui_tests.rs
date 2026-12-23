@@ -188,6 +188,27 @@ fn compute_analysis() {
     assert!(a.iter().all(|x| x["error"].is_null()), "{st}");
 }
 
+/// 変数の名前の候補（全部の面から作る）は、名前の欄を使うまで作らない。開いた・解析の結果が届いた画面では作らず、
+/// 「見るパラメータ」の欄に打つと出る（面の多い系で、値を変えるたびに作り直さない）
+#[test]
+fn parameter_names_are_built_on_use() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let built = |h: &Harness<'static, App>| h.state().c.d.param_sys_cache.borrow().is_some();
+    click(&mut h, "▶ Compute (F5)");
+    let field = "3.t · STOP.r · G1.shift";
+    h.get_by_label(field);
+    assert!(!built(&h), "built without using the field");
+    h.get_by_label(field).focus();
+    h.run_steps(2);
+    h.get_by_label(field).type_text("2.");
+    h.run_steps(3);
+    assert!(built(&h));
+    h.query_all_by_label_contains("2.t")
+        .next()
+        .expect("the list of names");
+}
+
 /// 空の文書から表の「+ 面」と Delete で面を足し引きする。今のセルは足した面へ移る（移らないと続けて押した Delete が
 /// ほかの面に当たる）
 #[test]

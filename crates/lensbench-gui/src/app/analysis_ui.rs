@@ -96,15 +96,16 @@ impl Core {
             self.msgs.push(Msg::RemoveParam(i));
         }
         ui.horizontal_wrapped(|ui| {
-            let sys = self.param_sys();
+            let mut name = std::mem::take(&mut self.d.new_param);
             let (_, enter) = crate::param_pick::edit_pick(
                 ui,
-                &mut self.d.new_param,
+                &mut name,
                 120.0,
                 "3.t · STOP.r · G1.shift",
-                &sys,
+                || self.param_sys(),
                 crate::param_pick::Set::Any,
             );
+            self.d.new_param = name;
             if (ui.button(tr("+ Add parameter")).clicked() || enter)
                 && !self.d.new_param.trim().is_empty()
             {

@@ -69,6 +69,31 @@ impl FigCache {
     }
 }
 
+/// 覚えておく図の文字の数（鍵は穴のあるままの英語なので、ふつうはこれより少ない）
+const WORDS: usize = 1000;
+
+/// 図の文字の鍵の、今の言語の文字。訳は 1 つごとに表を引くので覚えておく（値を変えるたびに、同じ文字の図を作り直す）
+fn word(k: &str) -> String {
+    use std::collections::HashMap;
+    thread_local! {
+        static JA: std::cell::RefCell<HashMap<String, String>> = Default::default();
+    }
+    if !lensbench_core::i18n::is_ja() {
+        return k.to_string();
+    }
+    JA.with_borrow_mut(|m| {
+        if let Some(t) = m.get(k) {
+            return t.clone();
+        }
+        if m.len() >= WORDS {
+            m.clear();
+        }
+        let t = lensbench_core::i18n::tr(k);
+        m.insert(k.to_string(), t.clone());
+        t
+    })
+}
+
 /// 図の記述にする結果
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
@@ -104,7 +129,7 @@ fn figure_of(
             Some(t) => def.figure(t, &fx),
             None => def.figure(&Typed::json(def.meta().name, out.v.clone()), &fx),
         }?;
-        Some(f.localized(&|k| lensbench_core::i18n::tr(k)))
+        Some(f.localized(&word))
     });
     fig
 }
@@ -167,7 +192,7 @@ pub(crate) fn show_given(
 ) -> bool {
     let ja = lensbench_core::i18n::is_ja();
     let f = crate::figures::memo(ui, ("given", id, name, ja), gen, || {
-        Parts::new(f.localized(&|k| lensbench_core::i18n::tr(k)))
+        Parts::new(f.localized(&word))
     });
     if !f.content {
         return false;
