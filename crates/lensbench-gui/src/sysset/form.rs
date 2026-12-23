@@ -14,6 +14,7 @@ use lensbench_core::system::{AfocalUnit, ApertureKind};
 use lensbench_docedit::sysset::{field_unit, ApertureField};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields;
 use lensbench_gui_model::fields::{Kind, List, Row};
 use lensbench_gui_model::state_table::SysQ;
 use lensbench_gui_model::sys_fields::{self as sf, SysForm};
@@ -29,7 +30,7 @@ pub(crate) trait Extra {
     }
     /// 開口の表の後
     fn after_aperture(&mut self, _ui: &mut Ui, _f: &SysForm) {}
-    /// 視野の節の初めの行（物体。2 列の Grid の中）
+    /// 視野の節の初めの行（物体）
     fn option_rows(&mut self, _ui: &mut Ui) {}
     /// 波長の表の後
     fn after_waves(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
@@ -88,25 +89,38 @@ fn choose(
     out.response
 }
 
-/// 一覧から選ぶ欄を、名前の後ろにラジオボタンで並べる
-fn radios(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
-    let Kind::Pick { all, get, set } = &r.kind else {
-        return;
-    };
-    for (k, name) in all().into_iter().enumerate() {
-        if ui.radio(get(f, r.i) == Some(k), name).clicked() {
-            set(f, r.i, k);
-        }
+/// 名前と値の行。q があれば名前の後ろに「状態ごとに変える」の印
+fn line<R>(
+    ui: &mut Ui,
+    name: &str,
+    q: Option<SysQ>,
+    add: impl FnOnce(&mut Ui, egui::Id) -> R,
+) -> R {
+    match q {
+        Some(q) => fields::row_marked(ui, name, "", |ui| mark::sys(ui, q), add),
+        None => fields::row(ui, name, add),
     }
 }
 
-/// チェックの欄
-fn tick(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
+/// 一覧から選ぶ欄の行
+fn pick(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>, id: egui::Id, q: Option<SysQ>) {
+    line(ui, &r.name, q, |ui, lbl| {
+        choose(ui, f, r, id, 0, None).labelled_by(lbl)
+    });
+}
+
+/// チェックの行
+fn tick(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>, q: Option<SysQ>) {
     let Kind::Check { get, set } = &r.kind else {
         return;
     };
     let mut on = get(f, r.i);
-    let mut out = ui.checkbox(&mut on, r.name.as_ref());
+    let mut out = fields::check_marked(
+        ui,
+        &mut on,
+        &r.name,
+        q.map(|q| move |ui: &mut Ui| mark::sys(ui, q)),
+    );
     if !r.hint.is_empty() {
         out = out.on_hover_text(r.hint.as_ref());
     }
@@ -115,88 +129,51 @@ fn tick(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
     }
 }
 
-/// 名前と、その横の「状態ごとに変える」の印（2 列の表の左の列）
-fn marked(ui: &mut Ui, name: String, q: SysQ) -> egui::Response {
-    ui.horizontal(|ui| {
-        let r = ui.label(name);
-        mark::sys(ui, q);
-        r
-    })
-    .inner
-}
-
 /// 共通の欄を描く。ドラッグ中・入力中なら true
 pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
-    let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysform");
     let mut busy = false;
 
     section(ui, Sec::Aperture, |ui| {
-        egui::Grid::new(id.with("ap"))
-            .num_columns(2)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| {
-                let r = sf::aperture_kind();
-                let lbl = marked(ui, r.name.to_string(), SysQ::ApType);
-                choose(ui, f, &r, id.with("apk"), 0, None).labelled_by(lbl.id);
-                ui.end_row();
-                for (i, r) in sf::aperture_rows(f, ex.lead_stop()).iter().enumerate() {
-                    // 初めの行は開口の値（光線で決める開口には無い）、後ろは絞りの径
-                    let value = i == 0 && f.aperture != ApertureKind::Float;
-                    let lbl = if value {
-                        marked(ui, r.name.to_string(), SysQ::ApValue)
-                    } else {
-                        ui.label(r.name.as_ref())
-                    };
-                    // 長さの単位は名前に入っている
-                    num(ui, f, r, lbl.id, &mut busy, f.aperture.has_value() && value);
-                    ui.end_row();
-                }
+        pick(
+            ui,
+            f,
+            &sf::aperture_kind(),
+            id.with("apk"),
+            Some(SysQ::ApType),
+        );
+        for (i, r) in sf::aperture_rows(f, ex.lead_stop()).iter().enumerate() {
+            // 初めの行は開口の値（光線で決める開口には無い）、後ろは絞りの径
+            let value = i == 0 && f.aperture != ApertureKind::Float;
+            // 長さの単位は名前に入っている
+            let unit = f.aperture.has_value() && value;
+            line(ui, &r.name, value.then_some(SysQ::ApValue), |ui, lbl| {
+                num(ui, f, r, lbl, &mut busy, unit)
             });
+        }
         ex.after_aperture(ui, f);
         ui.separator();
-        // 像空間・エイミング・浮動開口
-        ui.horizontal_wrapped(|ui| {
-            let r = sf::aiming();
-            ui.label(r.name.as_ref());
-            radios(ui, f, &r);
+        // エイミング・像空間・浮動開口
+        pick(ui, f, &sf::aiming(), id.with("aim"), None);
+        if ex.telecentric() {
+            tick(ui, f, &sf::telecentric(), Some(SysQ::Telecentric));
+        }
+        fields::row(ui, tr("Image space"), |ui, _| {
+            let mut on = f.afocal.is_some();
+            if ui.checkbox(&mut on, tr("Afocal")).changed() {
+                f.afocal = on.then(AfocalUnit::default);
+            }
+            if f.afocal.is_some() {
+                let r = sf::afocal();
+                choose(ui, f, &r, id.with("afu"), 1, Some(80.0)).accessible_name(r.name.as_ref());
+            }
         });
-        egui::Grid::new(id.with("opt"))
-            .num_columns(2)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| {
-                if ex.telecentric() {
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        tick(ui, f, &sf::telecentric());
-                        mark::sys(ui, SysQ::Telecentric);
-                    });
-                    ui.end_row();
-                }
-                ui.label(tr("Image space"));
-                ui.horizontal(|ui| {
-                    let mut on = f.afocal.is_some();
-                    if ui.checkbox(&mut on, tr("Afocal")).changed() {
-                        f.afocal = on.then(AfocalUnit::default);
-                    }
-                    if f.afocal.is_some() {
-                        let r = sf::afocal();
-                        choose(ui, f, &r, id.with("afu"), 1, Some(80.0))
-                            .accessible_name(r.name.as_ref());
-                    }
-                });
-                ui.end_row();
-            });
-        // 長い字の欄は 2 列の表の外に置く（細いエリアでは折り返す。表の中では折り返さず、節の幅を広げてしまう）
         for r in sf::clips() {
-            tick(ui, f, &r);
+            tick(ui, f, &r, None);
         }
     });
     section(ui, Sec::Fields, |ui| {
-        egui::Grid::new(id.with("obj"))
-            .num_columns(2)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| ex.option_rows(ui));
+        ex.option_rows(ui);
         fields_ui(ui, f, id, &mut busy);
     });
     section(ui, Sec::Waves, |ui| {
@@ -204,16 +181,13 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         ex.after_waves(ui, f);
     });
     section(ui, Sec::Env, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for r in sf::env_rows() {
-                if matches!(r.kind, Kind::Num(_)) {
-                    let lbl = ui.label(RichText::new(r.name.as_ref()).color(weak));
-                    num(ui, f, &r, lbl.id, &mut busy, true);
-                } else {
-                    tick(ui, f, &r);
-                }
+        for r in sf::env_rows() {
+            if matches!(r.kind, Kind::Num(_)) {
+                fields::row(ui, &r.name, |ui, lbl| num(ui, f, &r, lbl, &mut busy, true));
+            } else {
+                tick(ui, f, &r, None);
             }
-        });
+        }
     });
     busy
 }
@@ -221,25 +195,21 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
 /// 視野の種類・正規化・点の表
 fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let weak = theme::weak_text(ui.visuals());
-    ui.horizontal_wrapped(|ui| {
-        let r = sf::field_kind();
-        let lbl = ui.label(RichText::new(r.name.as_ref()).color(weak));
-        choose(ui, f, &r, id.with("fk"), 0, None).labelled_by(lbl.id);
-        mark::sys(ui, SysQ::FieldType);
-        let r = sf::field_norm();
-        ui.label(RichText::new(r.name.as_ref()).color(weak));
-        radios(ui, f, &r);
-    });
+    pick(
+        ui,
+        f,
+        &sf::field_kind(),
+        id.with("fk"),
+        Some(SysQ::FieldType),
+    );
+    pick(ui, f, &sf::field_norm(), id.with("fnorm"), None);
     let solve = sf::solve_rows(f);
     if !solve.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            choose(ui, f, &solve[0], id.with("sc"), 0, None)
-                .accessible_name(solve[0].name.as_ref());
-            // 条件を変えたら、面の欄は新しい条件の物
-            for r in sf::solve_rows(f).iter().skip(1) {
-                surface(ui, f, r);
-            }
-        });
+        pick(ui, f, &solve[0], id.with("sc"), None);
+        // 条件を変えたら、面の欄は新しい条件の物
+        for r in sf::solve_rows(f).iter().skip(1) {
+            surface(ui, f, r);
+        }
         ui.label(RichText::new(tr(sf::SOLVE_NOTE)).small().color(weak));
     }
     // ケラレ係数の列は持っているときか、選んだときだけ出す
@@ -247,14 +217,11 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let mut show_vig = ui
         .data(|d| d.get_temp::<bool>(vid))
         .unwrap_or_else(|| sf::has_vig(f));
-    if ui
-        .checkbox(&mut show_vig, tr("Vignetting factors"))
-        .changed()
-    {
+    if fields::check(ui, &mut show_vig, tr("Vignetting factors")).changed() {
         ui.data_mut(|d| d.insert_temp(vid, show_vig));
     }
     if show_vig || f.vig_os {
-        tick(ui, f, &sf::vig_interp());
+        tick(ui, f, &sf::vig_interp(), None);
     }
     let unit = field_unit(f.field_kind);
     let mut sh = sheets::FieldUi(sf::FieldSheet {
@@ -277,15 +244,17 @@ fn surface(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
     else {
         return;
     };
-    let lbl = ui.label(r.name.as_ref());
     let was = get(f, r.i);
     let mut t = was.clone();
-    ui.add(
-        egui::TextEdit::singleline(&mut t)
-            .hint_text(*empty)
-            .desired_width(70.0),
-    )
-    .labelled_by(lbl.id);
+    fields::row(ui, &r.name, |ui, lbl| {
+        let wide = rows_ui::hint_width(ui, empty, 70.0);
+        ui.add(
+            egui::TextEdit::singleline(&mut t)
+                .hint_text(*empty)
+                .desired_width(wide),
+        )
+        .labelled_by(lbl);
+    });
     if t != was {
         set(f, r.i, t);
     }

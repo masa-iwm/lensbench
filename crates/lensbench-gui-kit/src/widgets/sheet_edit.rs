@@ -73,7 +73,14 @@ pub(super) fn ghost_ui(
     let name = tr("New row").to_string();
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));
     let hint = if cell.hint.is_empty() {
-        tr("Add a row")
+        // 細い列では短い字に
+        let text = tr("Add a row");
+        let w = crate::widgets::fields::text_width(ui, text, egui::TextStyle::Body);
+        if w <= rect.width() {
+            text
+        } else {
+            tr("Add")
+        }
     } else {
         cell.hint.as_str()
     };

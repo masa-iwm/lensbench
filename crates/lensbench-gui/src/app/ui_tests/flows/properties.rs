@@ -72,13 +72,17 @@ impl Drive {
                     .iter()
                     .all(|s| s.format.font_id.size <= small)
                     && g.text() != "↺";
-                if note || r.left() < left || !c.clip_rect.intersects(r) {
+                let cut = r.right() > c.clip_rect.right() + 0.5;
+                // 小さい字は、文（表の見出しより長い字）が右で切れるのだけを見る。折り返すのはよい
+                if note && !(cut && r.width() > 150.0)
+                    || r.left() < left
+                    || !c.clip_rect.intersects(r)
+                {
                     return;
                 }
                 // 書いた字の長い文字の欄は、欄の中で送れる
                 let field = c.clip_rect.width() > 120.0 && c.clip_rect.height() < 30.0;
-                if g.rows.len() > 1 || g.elided || (r.right() > c.clip_rect.right() + 0.5 && !field)
-                {
+                if note || g.rows.len() > 1 || g.elided || (cut && !field) {
                     out.push(g.text().to_string());
                 }
             });
@@ -155,4 +159,93 @@ fn flow_run_settings_do_not_fold() {
     }
     i18n::set(i18n::Lang::En);
     assert!(bad.is_empty(), "[run folds] {bad:#?}");
+}
+
+/// システム・要素・面の欄も、同じ大きさの窓で折れず、右で切れない（日本語・英語）
+#[test]
+fn flow_object_fields_do_not_fold() {
+    use lensbench_gui_model::add::Add;
+    let mut d = Drive::quiet("object folds", open(P5));
+    d.h.set_size(egui::vec2(1280.0, 820.0));
+    d.settle();
+    let mut bad = Vec::new();
+    let mut look = |d: &mut Drive, what: String| {
+        for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+            i18n::set(lang);
+            d.settle();
+            bad.extend(d.folded_all().into_iter().map(|t| format!("{what}: {t}")));
+        }
+        i18n::set(i18n::Lang::En);
+        d.settle();
+    };
+    look(&mut d, "System".into());
+    for row in [1, 2] {
+        d.press(&format!("Surface {row} Thickness"));
+        d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Enter);
+        d.settle();
+        assert_eq!(
+            d.app().c.settings_shown(),
+            crate::app::settings_ui::Shown::Surface(row)
+        );
+        look(&mut d, format!("Surface {row}"));
+    }
+    for (a, _) in Add::ALL {
+        if matches!(a, Add::File(_)) {
+            continue;
+        }
+        d.press("Add to the system");
+        d.press_role(&a.label(), egui::accesskit::Role::Button);
+        d.settle();
+        look(&mut d, format!("{a:?}"));
+    }
+    // 欄の多いシステム: 自動の絞り・有限の物体・条件で定める視野・アフォーカル
+    drop(d);
+    let mut d = Drive::quiet("object folds", open(P5));
+    d.h.set_size(egui::vec2(1280.0, 820.0));
+    let doc = &mut d.h.state_mut().c.d.doc;
+    doc.edit_truth(|p| {
+        let mut v = serde_json::to_value(&*p).unwrap();
+        let blocks = v["blocks"].as_array_mut().unwrap();
+        blocks.retain(|b| b["type"] != "stop");
+        blocks.insert(0, serde_json::json!({"type": "stop", "semi": 5.0}));
+        blocks.insert(1, serde_json::json!({"type": "air", "t": 5.0}));
+        v["object_distance"] = 100.0.into();
+        v["telecentric"] = true.into();
+        v["afocal"] = true.into();
+        v["afocal_unit"] = "arc_seconds".into();
+        v["fields"] = serde_json::json!({"type": "solve", "points": [[0.0, 0.0]]});
+        *p = serde_json::from_value(v).unwrap();
+    });
+    let p = d.app().c.d.doc.project_now();
+    d.h.state_mut().c.build_combo(p);
+    d.settle();
+    d.expect(
+        "Make the stop an element",
+        "the stop is before the first element",
+    );
+    d.choose("Condition", 0, "Direction cosines: difference");
+    d.settle();
+    d.expect("Surface 2", "the condition of the fields");
+    look(&mut d, "System with more".into());
+    drop(d);
+    // 分岐したビームスプリッターの口の先の並び
+    for (file, id) in [("P21_dispersion_balance", "BS1"), ("P26_arm_stops", "BS")] {
+        let mut d = Drive::quiet(
+            "object folds",
+            open(&format!("examples/projects/{file}.json")),
+        );
+        d.h.set_size(egui::vec2(1280.0, 820.0));
+        d.settle();
+        d.select_element(id);
+        d.settle();
+        d.expect(
+            "Elements beyond ports (branch)",
+            "the ports of the splitter",
+        );
+        look(&mut d, format!("{file} {id}"));
+    }
+    // 題の行の長い名前は幅に合わせて終わりを「…」にし、注意（⚠）の文は折り返す
+    let free = [" · ", ": Surface finish on", ": ⚠ "];
+    bad.retain(|t| !free.iter().any(|x| t.contains(x)));
+    assert!(bad.is_empty(), "[object folds] {bad:#?}");
 }

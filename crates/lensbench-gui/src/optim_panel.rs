@@ -550,12 +550,9 @@ pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptPanel) {
     p.fields_ui(ui, "merit", &["merit"]);
     if p.merit() != "none" {
         p.fields_ui(ui, "rings", &["rings", "reference"]);
-        ui.label(
-            RichText::new(tr(
-                "Adds the polychromatic RMS of every field (field weights) as terms.",
-            ))
-            .small()
-            .color(theme::weak_text(ui.visuals())),
+        lensbench_gui_kit::widgets::fields::note(
+            ui,
+            tr("Adds the polychromatic RMS of every field (field weights) as terms."),
         );
     }
 }

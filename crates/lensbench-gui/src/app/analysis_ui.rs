@@ -2,6 +2,7 @@
 
 use super::*;
 use lensbench_gui_base::argform::{flatten, nest, to_map};
+use lensbench_gui_kit::widgets::fields;
 
 impl Core {
     /// 視野の表示（`(x, y)`）。系の要約の視野が変わったときだけ作り直す（系・解析のパネルが毎フレーム使う。
@@ -95,13 +96,13 @@ impl Core {
         if let Some(i) = remove {
             self.msgs.push(Msg::RemoveParam(i));
         }
-        ui.horizontal_wrapped(|ui| {
+        fields::flow(ui, |ui| {
             let mut name = std::mem::take(&mut self.d.new_param);
             let (_, enter) = crate::param_pick::edit_pick(
                 ui,
                 &mut name,
                 120.0,
-                "3.t · STOP.r · G1.shift",
+                "G1.shift",
                 || self.param_sys(),
                 crate::param_pick::Set::Any,
             );

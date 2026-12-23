@@ -123,6 +123,14 @@ pub(crate) fn suffix(unit: &str) -> String {
     }
 }
 
+/// 字の欄の幅: 空のときの薄い字 hint が切れない幅（least 以上）。字の欄は使える幅に縮むので、足りなければ使える幅も
+/// 広げる（値の列に入らない幅の値は、行の側が次の行に置く）
+pub(crate) fn hint_width(ui: &mut Ui, hint: &str, least: f32) -> f32 {
+    let w = (fields::text_width(ui, hint, egui::TextStyle::Body) + 20.0).max(least);
+    ui.set_min_width(w);
+    w
+}
+
 /// 数の値の部品。変えたら v に書く
 pub(crate) fn num_edit<T>(
     ui: &mut Ui,
@@ -164,13 +172,15 @@ fn word<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, cx: &RowCx, lbl: egui::Id) {
     };
     let was = get(v, r.i);
     let mut t = was.clone();
+    let least = if *list == List::Free { 60.0 } else { 80.0 };
+    let wide = hint_width(ui, empty, least);
     let out = match list {
-        List::Glass => crate::glass_edit::glass_edit(ui, &mut t, 80.0, empty, false),
-        List::Coat => name_edit(ui, &mut t, 80.0, empty, cx.coats, |_| true, ""),
+        List::Glass => crate::glass_edit::glass_edit(ui, &mut t, wide, empty, false),
+        List::Coat => name_edit(ui, &mut t, wide, empty, cx.coats, |_| true, ""),
         List::Free => ui
             .add(
                 egui::TextEdit::singleline(&mut t)
-                    .desired_width(60.0)
+                    .desired_width(wide)
                     .hint_text(*empty),
             )
             .labelled_by(lbl),

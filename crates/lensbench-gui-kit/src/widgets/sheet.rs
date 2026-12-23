@@ -463,7 +463,7 @@ fn table(
                 };
                 tb = tb.column(col.clip(true));
             }
-            tb = tb.column(Column::exact(20.0));
+            tb = tb.column(Column::exact(26.0));
             if refit {
                 tb.reset();
             }

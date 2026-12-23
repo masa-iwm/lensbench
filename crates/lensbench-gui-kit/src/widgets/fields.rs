@@ -24,6 +24,17 @@ fn name_width(ui: &Ui) -> f32 {
     (room(ui) * 0.4).clamp(72.0, 150.0)
 }
 
+/// 欄の下の小さい断り書き。見えている幅で折り返す
+pub fn note(ui: &mut Ui, text: &str) -> egui::Response {
+    let room = room(ui);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        let color = theme::weak_text(ui.visuals());
+        ui.label(RichText::new(text).small().color(color))
+    })
+    .inner
+}
+
 /// 字を 1 行で書く幅
 pub fn text_width(ui: &Ui, text: impl Into<egui::WidgetText>, style: egui::TextStyle) -> f32 {
     let wrap = Some(egui::TextWrapMode::Extend);
@@ -171,8 +182,38 @@ fn row_with<R>(
 
 /// チェックの行: 名前はチェックの横に書き、値の列にそろえる。値の列に入らない長い名前は、左端から書く
 pub fn check(ui: &mut Ui, on: &mut bool, name: &str) -> egui::Response {
+    check_marked(ui, on, name, None::<fn(&mut Ui)>)
+}
+
+/// 部品を並べ、入らない物は次の行に送る（部品の字の途中では折らない）
+pub fn flow<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_wrapped(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        add(ui)
+    })
+    .inner
+}
+
+/// 折り返す行（[`flow`]・[`row`]）の中で、続けて置く幅 w の組が行の残りに入らなければ、次の行から始める
+pub fn keep(ui: &mut Ui, w: f32) {
+    let used = ui.cursor().left() > ui.max_rect().left() + 0.5;
+    if used && w > ui.available_size_before_wrap().x {
+        ui.end_row();
+    }
+}
+
+/// [`check`] に、名前のすぐ後ろに置く印 mark を付ける
+pub fn check_marked(
+    ui: &mut Ui,
+    on: &mut bool,
+    name: &str,
+    mark: Option<impl FnOnce(&mut Ui)>,
+) -> egui::Response {
     let s = ui.spacing();
-    let w = s.icon_width + s.icon_spacing + text_width(ui, name, egui::TextStyle::Button);
+    let mut w = s.icon_width + s.icon_spacing + text_width(ui, name, egui::TextStyle::Button);
+    if mark.is_some() {
+        w += MARK;
+    }
     let left = name_width(ui) + GAP;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -180,7 +221,12 @@ pub fn check(ui: &mut Ui, on: &mut bool, name: &str) -> egui::Response {
             ui.add_space(left);
         }
         ui.set_max_width(room(ui));
-        ui.checkbox(on, name)
+        let r = ui.checkbox(on, name);
+        if let Some(mark) = mark {
+            ui.add_space(4.0);
+            mark(ui);
+        }
+        r
     })
     .inner
 }

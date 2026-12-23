@@ -212,13 +212,13 @@ pub fn afocal() -> Row<SysForm> {
 pub fn clips() -> Vec<Row<SysForm>> {
     vec![
         Row::check(
-            tr("Vignette rays outside fixed semi-diameters"),
+            tr("Vignette at fixed semi-diameters"),
             |f: &SysForm, _| f.floating_clip,
             |f, _, on| f.floating_clip = on,
         )
         .hint(tr("Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)")),
         Row::check(
-            tr("Vignette rays at mechanical parts"),
+            tr("Vignette at mechanical parts"),
             |f: &SysForm, _| f.mech_clip,
             |f, _, on| f.mech_clip = on,
         )
@@ -340,10 +340,11 @@ pub fn env_rows() -> Vec<Row<SysForm>> {
             1e3,
         ),
         Row::check(
-            tr("Adjust index to temperature and pressure"),
+            tr("Adjust refractive index"),
             |f: &SysForm, _| f.env.adjust_index,
             |f, _, on| f.env.adjust_index = on,
-        ),
+        )
+        .hint(tr("Adjust index to temperature and pressure")),
     ]
 }
 

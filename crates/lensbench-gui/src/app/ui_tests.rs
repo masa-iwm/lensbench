@@ -196,7 +196,7 @@ fn parameter_names_are_built_on_use() {
     let mut h = harness(a0());
     let built = |h: &Harness<'static, App>| h.state().c.d.param_sys_cache.borrow().is_some();
     click(&mut h, "▶ Compute (F5)");
-    let field = "3.t · STOP.r · G1.shift";
+    let field = "G1.shift";
     h.get_by_label(field);
     assert!(!built(&h), "built without using the field");
     h.get_by_label(field).focus();

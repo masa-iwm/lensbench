@@ -150,6 +150,10 @@ fn flow_state_from_cell_menu_then_type() {
             d.press("Split the tables in two");
         }
         let (was, _) = base(&d);
+        if cell.starts_with("Row 2") {
+            // 低い画面では、視野の表の 2 行目は送るまで描かれない
+            d.press("Go to Fields");
+        }
         d.right_click(cell);
         d.press("Change per state");
         for x in ["0.625", "0.75"] {

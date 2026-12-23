@@ -10,6 +10,7 @@ use lensbench_docedit::sys_parts::SysHead;
 use lensbench_gui_base::argform::{flatten, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields;
 use lensbench_gui_model::sys_fields::{self as sf, SysForm};
 
 pub(crate) mod form;
@@ -90,7 +91,7 @@ fn detector_ui(
     section_as(ui, Sec::Detector, head, det.is_some(), |ui| {
         let weak = theme::weak_text(ui.visuals());
         let cur = det.as_ref().map(|d| d.kind.clone());
-        ui.horizontal_wrapped(|ui| {
+        fields::flow(ui, |ui| {
             if ui.selectable_label(cur.is_none(), tr("Off")).clicked() {
                 *det = None;
             }
@@ -290,57 +291,58 @@ impl form::Extra for ComboExtra<'_> {
         let c = &mut *self.0;
         let weak = theme::weak_text(ui.visuals());
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr("Aperture stop")).strong());
-            crate::state_table::mark::mark(ui, lensbench_gui_model::state_table::Item::Stop);
-            match c.stop_at() {
-                StopAt::Lead => {
-                    ui.label(tr("Before the first element (automatic)"));
-                    // ソルブ・ピックアップで決まる間隔は今の値だけ（レイアウトの寸法と同じ）
-                    match crate::combo::solved_gap::current(ui.ctx(), crate::combo::STOP_GAP) {
-                        Some(sv) => crate::combo::solved_gap::show(&sv, ui, tr("Gap")),
-                        None => {
-                            let lbl = ui.label(tr("Gap"));
-                            let mut t = c.stop_gap();
-                            ui.add(
-                                lensbench_gui_kit::widgets::Num::new(&mut t)
-                                    .range(0.0..=1e5)
-                                    .suffix(" mm"),
-                            ).labelled_by(lbl.id);
-                            if t != c.stop_gap() {
-                                c.set_stop_gap(t);
-                            }
-                        }
-                    }
-                    if ui
-                        .button(tr("Make the stop an element"))
-                        .on_hover_text(tr(
-                            "Put a \"Stop\" element at the head of the sequence. Drag it in the figure to move it anywhere",
-                        ))
-                        .clicked()
-                    {
-                        c.make_stop_element();
-                    }
-                }
+        let mark = |ui: &mut Ui| {
+            crate::state_table::mark::mark(ui, lensbench_gui_model::state_table::Item::Stop)
+        };
+        let at = c.stop_at();
+        fields::row_marked(ui, tr("Aperture stop"), "", mark, |ui, _| {
+            let bad =
+                |t: String| RichText::new(t).color(lensbench_gui_kit::theme::error(ui.visuals()));
+            let text = match &at {
+                StopAt::Lead => RichText::new(tr("Before the first element (automatic)")),
                 StopAt::Pick(k) => {
-                    let label = c.stop_label(k);
-                    ui.label(trf("Element {}: \"{}\"", &[&(k + 1), &label]));
+                    let label = c.stop_label(*k);
+                    RichText::new(trf("Element {}: \"{}\"", &[&(k + 1), &label]))
                 }
                 StopAt::Many(ks) => {
                     let s: Vec<String> = ks.iter().map(|k| (k + 1).to_string()).collect();
-                    ui.label(
-                        RichText::new(trf("Elements {} (keep only one)", &[&s.join(", ")]))
-                            .color(lensbench_gui_kit::theme::error(ui.visuals())),
-                    );
+                    bad(trf("Elements {} (keep only one)", &[&s.join(", ")]))
                 }
                 StopAt::Off => {
-                    ui.label(
-                        RichText::new(tr("None on this path (put one on each arm of the beam splitter)"))
-                            .color(lensbench_gui_kit::theme::error(ui.visuals())),
-                    );
+                    bad(tr("None on this path (put one on each arm of the beam splitter)").into())
+                }
+            };
+            ui.label(text);
+        });
+        if matches!(at, StopAt::Lead) {
+            // ソルブ・ピックアップで決まる間隔は今の値だけ（レイアウトの寸法と同じ）
+            match crate::combo::solved_gap::current(ui.ctx(), crate::combo::STOP_GAP) {
+                Some(sv) => crate::combo::solved_gap::show(&sv, ui, tr("Gap")),
+                None => {
+                    let mut t = c.stop_gap();
+                    fields::row(ui, tr("Gap"), |ui, lbl| {
+                        ui.add(
+                            lensbench_gui_kit::widgets::Num::new(&mut t)
+                                .range(0.0..=1e5)
+                                .suffix(" mm"),
+                        )
+                        .labelled_by(lbl);
+                    });
+                    if t != c.stop_gap() {
+                        c.set_stop_gap(t);
+                    }
                 }
             }
-        });
+            if ui
+                .button(tr("Make the stop an element"))
+                .on_hover_text(tr(
+                    "Put a \"Stop\" element at the head of the sequence. Drag it in the figure to move it anywhere",
+                ))
+                .clicked()
+            {
+                c.make_stop_element();
+            }
+        }
         ui.label(
             RichText::new(tr(
                 "Place a \"Stop\" from the tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.",
@@ -359,11 +361,10 @@ impl form::Extra for ComboExtra<'_> {
 
     fn option_rows(&mut self, ui: &mut Ui) {
         let c = &mut *self.0;
-        ui.horizontal(|ui| {
-            ui.label(tr("Object"));
-            crate::state_table::mark::sys(ui, lensbench_gui_model::state_table::SysQ::ObjDist);
-        });
-        ui.horizontal(|ui| {
+        let mark = |ui: &mut Ui| {
+            crate::state_table::mark::sys(ui, lensbench_gui_model::state_table::SysQ::ObjDist)
+        };
+        fields::row_marked(ui, tr("Object"), "", mark, |ui, _| {
             let mut finite = c.sys().object_distance.is_some();
             ui.radio_value(&mut finite, false, tr("Infinity"));
             ui.radio_value(&mut finite, true, tr("Finite"));
@@ -387,7 +388,6 @@ impl form::Extra for ComboExtra<'_> {
                 }
             }
         });
-        ui.end_row();
         crate::combo_tree::lead_air_row(ui, c);
     }
 
@@ -514,7 +514,7 @@ impl SourceWaves {
             f.primary = p;
         }
         let weak = theme::weak_text(ui.visuals());
-        ui.horizontal_wrapped(|ui| {
+        fields::flow(ui, |ui| {
             let (first, min, max) = sf::FIT_COUNT;
             let was = self.count.unwrap_or(first);
             let mut n = was;
@@ -543,13 +543,17 @@ impl SourceWaves {
     /// 操作は App が文書に当てる
     fn aperture_ui(&mut self, ui: &mut Ui) {
         let weak = theme::weak_text(ui.visuals());
-        ui.horizontal_wrapped(|ui| {
+        fields::flow(ui, |ui| {
             let (first, min, max) = sf::FIT_SCALE;
             let was = self.ap_scale.unwrap_or(first);
             let mut k = was;
             let lbl = ui.label(RichText::new(tr("× fiber NA")).small().color(weak));
-            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(min..=max).max_decimals(3))
-                .labelled_by(lbl.id);
+            ui.add(
+                lensbench_gui_kit::widgets::Num::new(&mut k)
+                    .range(min..=max)
+                    .max_decimals(3),
+            )
+            .labelled_by(lbl.id);
             if k != was {
                 self.ap_scale = Some(k);
             }
@@ -570,7 +574,7 @@ impl SourceWaves {
     /// 空気換算の長さを品のフランジバックにする。ids はカメラより前の最上位の要素の id。返事の操作は App が文書に当てる
     fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], id: egui::Id) {
         let weak = theme::weak_text(ui.visuals());
-        ui.horizontal_wrapped(|ui| {
+        fields::flow(ui, |ui| {
             let mut window = self.cam_window.unwrap_or(true);
             ui.checkbox(&mut window, tr("Sensor window plates"))
                 .on_hover_text(tr("The camera's plates in front of the sensor: cover glass, IR cut filter, low-pass filter, protective window"));
@@ -585,7 +589,10 @@ impl SourceWaves {
                         self.cam_mount = None;
                     }
                     for m in ids {
-                        if ui.selectable_label(cur.as_deref() == Some(m.as_str()), m).clicked() {
+                        if ui
+                            .selectable_label(cur.as_deref() == Some(m.as_str()), m)
+                            .clicked()
+                        {
                             self.cam_mount = Some(m.clone());
                         }
                     }
@@ -669,7 +676,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
 /// コーティング・実測表・ガラス置換のテンプレート（タブ「定義」で直す）の数と、タブを開くボタン。押したら true
 fn definitions_link(ui: &mut Ui, c: &SysWin) -> bool {
     let sys = c.sys();
-    ui.horizontal_wrapped(|ui| {
+    fields::flow(ui, |ui| {
         let mut has = Vec::new();
         for (n, name) in [
             (sys.coatings.len(), tr("Coatings")),
@@ -691,12 +698,11 @@ fn definitions_link(ui: &mut Ui, c: &SysWin) -> bool {
             ))
             .clicked()
     })
-    .inner
 }
 
 /// ガラスカタログ: 前ほど優先。ガラスのフォルダの AGF から足す・外す・順を変える
 fn glass_catalogs_ui(ui: &mut Ui, s: &mut Vec<String>, cats: &[String], weak: Color32) {
-    ui.horizontal_wrapped(|ui| {
+    fields::flow(ui, |ui| {
         ui.label(RichText::new(tr("Glass catalogs")).strong());
         let n = s.len();
         let (mut up, mut del) = (None, None);

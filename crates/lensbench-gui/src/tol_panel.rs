@@ -385,7 +385,7 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut TolPanel) {
     section(ui, "tol_merit_sec", tr("Merit function"), |ui| {
         op::merit_fields(ui, &mut p.opt)
     });
-    section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
+    section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p));
 }
 
 /// 結果を描く
@@ -511,7 +511,7 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
     });
 }
 
-fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
+fn run_ui(ui: &mut Ui, p: &mut TolPanel) {
     let d = &fields::DESC;
     let mut names = vec![
         "trials",
@@ -536,10 +536,9 @@ fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
     names.extend(["percentiles", "threads", "samples"]);
     d.ui(ui, "run", &mut p.set, &names);
     p.opt.fields_ui(ui, "tol", &["configs"]);
-    ui.label(
-        RichText::new(tr("The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them."))
-            .small()
-            .color(weak),
+    lensbench_gui_kit::widgets::fields::note(
+        ui,
+        tr("The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them."),
     );
 }
 

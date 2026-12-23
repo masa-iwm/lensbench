@@ -163,8 +163,8 @@ impl SolveCond {
     pub fn label(self) -> &'static str {
         match self {
             SolveCond::Position => tr("Position at a surface"),
-            SolveCond::DirSum => tr("Sum of direction cosines at 2 surfaces"),
-            SolveCond::DirDiff => tr("Difference of direction cosines at 2 surfaces"),
+            SolveCond::DirSum => tr("Direction cosines: sum"),
+            SolveCond::DirDiff => tr("Direction cosines: difference"),
         }
     }
 }

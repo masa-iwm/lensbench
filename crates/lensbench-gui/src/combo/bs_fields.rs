@@ -12,9 +12,7 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
     };
     let mut edit = None;
     let mut branched = !spec.ports.is_empty();
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .checkbox(&mut branched, tr("Elements beyond ports (branch)"))
+    if fields::check(ui, &mut branched, tr("Elements beyond ports (branch)"))
             .on_hover_text(tr("Place elements beyond port B (transmitted), C (reflected) and D (reflection of light returning from B), e.g. interferometer arms. The BS becomes the last in its row and the elements after it move beyond the current port"))
             .changed()
         {
@@ -22,8 +20,7 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
                 bs: id.to_string(),
                 on: branched,
             });
-        }
-    });
+    }
     if spec.ports.is_empty() {
         return edit;
     }
@@ -51,10 +48,17 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
                     t: air,
                 });
             }
+            // 口の先の 1 つ（→ 名前 ✖）は途中で折らず、入らなければ組ごと次の行へ
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let s = ui.spacing();
+            let gaps = 2.0 * (s.item_spacing.x + s.button_padding.x);
             for (l, to) in &p.items {
+                let text = fields::text_width(ui, format!("→{l}✖"), egui::TextStyle::Body);
+                fields::keep(ui, text + gaps);
                 ui.label("→");
                 // 札は名前だけで、消すのは隣の ✖（札を押して消してしまわない）
-                ui.label(l);
+                // 1 行に入らない長い名前は終わりを「…」に
+                ui.add(egui::Label::new(l).truncate());
                 let x = ui.small_button("✖").accessible_name(trf("Remove {}", &[l]));
                 if x.on_hover_text(tr("Remove")).clicked() && !to.is_empty() {
                     edit = Some(PortEdit::Remove {
