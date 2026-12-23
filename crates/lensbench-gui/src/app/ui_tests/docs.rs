@@ -739,6 +739,23 @@ fn settle_rest(h: &mut Harness<'static, App>) {
     }
 }
 
+/// まだ送っていない要求のうち、パネル id の解析の点数 `n`（要求は残す）
+fn asked_points(app: &mut App, id: u64) -> Option<serde_json::Value> {
+    let fx = app.c.fx.take();
+    let n = fx.iter().find_map(|e| match e {
+        msg::Effect::Calc {
+            tag: Tag::Analyze(x),
+            calls: msg::Calls::One(Call::Analyze(r)),
+            ..
+        } if *x == id => r.args.get("n").cloned(),
+        _ => None,
+    });
+    for e in fx {
+        app.c.fx.push(e);
+    }
+    n
+}
+
 /// 操作中の重い FFT 系の解析は粗い格子の下書きを先に出し、止まってから本来の格子の結果に置き換える。下書きの間も
 /// 前の結果（変更前の本来の結果）を残す
 #[test]
@@ -769,19 +786,7 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     // 組合せを動かしている間（系の世代が進んだ）
     app.c.d.sys_gen += 1;
     app.run_light(false);
-    let fx = app.c.fx.take();
-    let n = fx.iter().find_map(|e| match e {
-        msg::Effect::Calc {
-            tag: Tag::Analyze(x),
-            calls: msg::Calls::One(Call::Analyze(r)),
-            ..
-        } if x == &mtf => Some(r.args.get("n").cloned()),
-        _ => None,
-    });
-    assert_eq!(n, Some(Some(serde_json::json!(64))));
-    for e in fx {
-        app.c.fx.push(e);
-    }
+    assert_eq!(asked_points(app, mtf), Some(serde_json::json!(64)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];
     assert!(r.coarse.shown.is_some(), "{}", h.state().test_state());
@@ -795,13 +800,16 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     assert_eq!(r.params, full_params);
     assert!(super::super::timing::result_line(r).contains("Coarse"));
     // 止まったら本来の格子で回し直し、下書きの印は消える
-    h.state_mut().run_rest(false);
+    let app = h.state_mut();
+    app.run_rest(false);
+    assert_eq!(asked_points(app, mtf), Some(serde_json::json!(128)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];
     assert!(r.coarse.shown.is_none());
     assert_eq!(r.value.as_ref(), Some(&full));
     assert_eq!(r.prev.as_ref(), Some(&full));
-    assert!(r.ms < 500.0);
+    // かかった時間は計算機しだいなので、長さは見ない
+    assert_ne!(r.ms, 500.0, "the full time replaces the one set above");
 }
 
 /// 計測の表示: 系を変えてから届いた結果は、変更から結果までの時間を持つ
