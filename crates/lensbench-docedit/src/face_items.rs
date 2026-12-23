@@ -50,7 +50,20 @@ pub(crate) fn set_items(
         }
         let one: serde_json::Map<String, Value> = [(k.clone(), v.clone())].into_iter().collect();
         for (f, x) in lensbench_project::surface_edit::set_to_fields(&one, cb, 1.0, 1.0)? {
-            out.push((i, name(&f), x));
+            // 曲率（`c`。平面の `radius: null` もこの名前で返る）は曲率半径の名前にそろえる。1 つの値に名前が 2 つあると、
+            // 両方を書いた読めない文書になる
+            let (f, x) = match (f.as_str(), x.as_f64()) {
+                ("c", Some(c)) => (
+                    "r",
+                    if c == 0.0 {
+                        json!({"$f": "inf"})
+                    } else {
+                        json!(1.0 / c)
+                    },
+                ),
+                (f, _) => (f, x.clone()),
+            };
+            out.push((i, name(f), x));
         }
     }
     Ok(out)

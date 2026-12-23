@@ -1359,3 +1359,52 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
     }
     assert_eq!(view.pending, [McEdit::RenameState("A".into(), "C".into())]);
 }
+
+/// 平らな面の曲率半径を行にしても行は 1 つで（前は曲率「c」の行も出た）、基本と状態のどちらに打っても、状態を当てた
+/// 文書を書いて読み直せる（前は状態に `radius` と `c` の両方が入り読めなかった）
+#[test]
+fn flat_radius_is_one_row() {
+    let flat = |f: &Face| (f.field == "r").then(|| json!({"$f": "inf"}));
+    for (st, x) in [
+        (None, 100.0),
+        (Some("A"), -40.0),
+        (Some("A"), f64::INFINITY),
+    ] {
+        let mut d = Doc::new(vec![plane("S"), air("Sa", 5.0)], &["A", "B"]);
+        let r = face("S", 0, "r");
+        d.edit_now(McEdit::AddRow(r.clone()), &flat).unwrap();
+        assert_eq!(items(&d.read(), false, &[]), std::slice::from_ref(&r));
+        assert_eq!(r.val(&d, Some("B"), &flat), Some(Val::Num(f64::INFINITY)));
+        let set = McEdit::Set(r.clone(), st.map(str::to_string), Val::Num(x));
+        d.edit_now(set, &flat).unwrap();
+        assert_eq!(
+            items(&d.read(), false, &[]),
+            std::slice::from_ref(&r),
+            "{st:?} {x}"
+        );
+        match st {
+            Some(_) => assert_eq!(r.val(&d, st, &flat), Some(Val::Num(x)), "{st:?} {x}"),
+            // 基本の値は要素の面に入る（表の値は組み直した系から読む）
+            None => {
+                let b = serde_json::to_value(&d.p.blocks).unwrap().to_string();
+                assert!(b.contains("\"radius\":100.0"), "{b}");
+            }
+        }
+        let q = Project::from_json(&serde_json::to_string(&d.p).unwrap()).unwrap();
+        for n in ["A", "B"] {
+            q.with_state(n)
+                .unwrap_or_else(|e| panic!("{st:?} {n}: {e:?}"));
+        }
+    }
+    // ファイルに曲率で書いてある上書きも、曲率半径の 1 行として読む
+    let mut d = Doc::new(vec![plane("S"), air("Sa", 5.0)], &["A"]);
+    let v = json!([{"surface": 0, "set": {"c": 0.02}}]);
+    d.p.states[0]
+        .set
+        .entry("S".into())
+        .or_default()
+        .insert("surface_edits".into(), v);
+    let r = face("S", 0, "r");
+    assert_eq!(items(&d.read(), false, &[]), std::slice::from_ref(&r));
+    assert_eq!(r.val(&d, Some("A"), &flat), Some(Val::Num(50.0)));
+}
