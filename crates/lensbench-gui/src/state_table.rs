@@ -7,7 +7,7 @@ use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::widgets::menu::{context_menu, menu_button};
 use lensbench_gui_kit::widgets::sheet::{SheetState, SheetUi};
 use lensbench_gui_model::state_table::{
-    about, add, CellMenu, HeadAct, Item, McRead, McSheet, Part, PartChoice, Source, View,
+    about, add, CellMenu, HeadAct, Item, McRead, McSheet, PartChoice, Source, View,
 };
 
 pub(crate) mod mark;
@@ -45,18 +45,7 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
         return false;
     }
     let devs = crate::catalog::devices::get(ui);
-    let parts = |camera: bool| -> Vec<PartChoice> {
-        (devs.of_kind(camera))
-            .map(|d| PartChoice {
-                part: Part {
-                    vendor: d.vendor.clone(),
-                    part: d.part.clone(),
-                    color: d.color(),
-                },
-                limit: d.limit().unwrap_or_default(),
-            })
-            .collect()
-    };
+    let parts = |camera: bool| PartChoice::of(&devs, camera);
     let mut sh = McUi(view.sheet(src, &parts));
     if let Some((row, col)) = sh.0.aim() {
         sheet.go_to(row, col);

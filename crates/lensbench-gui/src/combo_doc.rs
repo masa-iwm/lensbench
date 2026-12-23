@@ -184,7 +184,10 @@ impl ComboDoc {
         if let Some(r) = self.ranges_at.borrow().as_ref().filter(same) {
             return r.ranges.clone();
         }
-        let ranges = std::rc::Rc::new(stage_ranges(&self.doc.project, cat.as_deref()));
+        let ranges = std::rc::Rc::new(lensbench_gui_model::state_table::stage_ranges(
+            &self.doc.project,
+            cat.as_deref(),
+        ));
         *self.ranges_at.borrow_mut() = Some(RangesAt {
             rev: self.rev,
             cat,
@@ -442,29 +445,6 @@ struct RangesAt {
     rev: u64,
     cat: Option<std::sync::Arc<lensbench_project::Registered>>,
     ranges: std::rc::Rc<Vec<lensbench_project::ranges::Range>>,
-}
-
-/// p の範囲の、ステージの品を引く範囲にカタログ cat の品のストロークを入れたもの（[`ComboDoc::ranges`]）。品が
-/// 引けなければ書いた側だけ（ステージの誤りは解析の range-check が出す）
-pub(crate) fn stage_ranges(
-    p: &lensbench_project::Project,
-    cat: Option<&lensbench_project::Registered>,
-) -> Vec<lensbench_project::ranges::Range> {
-    if !p.has_stage_ranges() {
-        return p.ranges.clone();
-    }
-    let mut q = p.clone();
-    if cat.is_some_and(|c| q.resolve_stage_ranges(c).is_ok()) {
-        return q.ranges;
-    }
-    p.ranges
-        .iter()
-        .map(|r| lensbench_project::ranges::Range {
-            stage: None,
-            center: None,
-            ..r.clone()
-        })
-        .collect()
 }
 
 #[cfg(test)]

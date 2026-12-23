@@ -20,7 +20,7 @@ pub struct Device {
 }
 
 /// 置いた欄が読むカタログのカメラ・光源の一覧（`loaded` はカタログを読み終えたか）
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Devices {
     pub list: Vec<Device>,
     pub loaded: bool,

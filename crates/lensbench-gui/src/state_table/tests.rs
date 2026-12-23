@@ -7,7 +7,6 @@ use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::SysParts;
 use lensbench_gui_model::state_table::{add::shown_rows, Face, McEdit, Val};
-use lensbench_project::Project;
 use serde_json::{json, Value};
 
 /// 例題 f（`examples/projects`、拡張子なし）を開いた GUI の文書
@@ -180,34 +179,6 @@ fn sheet_keys_reach_state_values() {
     );
     frame(&mut doc, &mut sheet, vec![], Default::default());
     assert_eq!(doc.mc_doc().air("P", Some("A")), Some(7.6));
-}
-
-/// ステージの品を引く範囲: 表の注意はカタログの品のストロークを入れた範囲で見る（front.shift を LS-1 の 1 mm、
-/// 真ん中 0 で [−0.5, 0.5]）。カタログが無ければ書いた側だけ（ここでは限りなし）
-#[test]
-fn stage_ranges_use_the_catalog_travel() {
-    let root = crate::expect::root();
-    let mut p: Project = Project::from_json(
-        &std::fs::read_to_string(root.join("examples/projects/P6_states_focus_group.json"))
-            .unwrap(),
-    )
-    .unwrap();
-    p.ranges = vec![lensbench_project::ranges::Range {
-        value: "front.shift".into(),
-        min: None,
-        max: None,
-        stage: Some(lensbench_project::PartRef {
-            vendor: "LB".into(),
-            part: "LS-1".into(),
-        }),
-        center: Some(0.0),
-    }];
-    let cat = lensbench_project::Registered::load(&[root.join("examples/lenses/LBS")]).unwrap();
-    let r = crate::combo_doc::stage_ranges(&p, Some(&cat));
-    assert_eq!((r[0].min, r[0].max), (Some(-0.5), Some(0.5)));
-    assert!(r[0].stage.is_none());
-    let r = crate::combo_doc::stage_ranges(&p, None);
-    assert_eq!((r[0].min, r[0].max), (None, None));
 }
 
 /// センサの印は渡した検出器のもの（BS の 2 つの口にカメラがあっても取り違えない）。検出器でない要素には出さない

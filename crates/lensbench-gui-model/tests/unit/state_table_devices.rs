@@ -105,3 +105,31 @@ fn source_rows_take_parts_by_state() {
         Some("LD-633")
     );
 }
+
+/// ステージの品を引く範囲: 表の注意はカタログの品のストロークを入れた範囲で見る（front.shift を LS-1 の 1 mm、
+/// 真ん中 0 で [−0.5, 0.5]）。カタログが無ければ書いた側だけ（ここでは限りなし）
+#[test]
+fn stage_ranges_use_the_catalog_travel() {
+    let root = super::expect::root();
+    let mut p = lensbench_project::Project::from_json(
+        &std::fs::read_to_string(root.join("examples/projects/P6_states_focus_group.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    p.ranges = vec![lensbench_project::ranges::Range {
+        value: "front.shift".into(),
+        min: None,
+        max: None,
+        stage: Some(lensbench_project::PartRef {
+            vendor: "LB".into(),
+            part: "LS-1".into(),
+        }),
+        center: Some(0.0),
+    }];
+    let cat = lensbench_project::Registered::load(&[root.join("examples/lenses/LBS")]).unwrap();
+    let r = stage_ranges(&p, Some(&cat));
+    assert_eq!((r[0].min, r[0].max), (Some(-0.5), Some(0.5)));
+    assert!(r[0].stage.is_none());
+    let r = stage_ranges(&p, None);
+    assert_eq!((r[0].min, r[0].max), (None, None));
+}

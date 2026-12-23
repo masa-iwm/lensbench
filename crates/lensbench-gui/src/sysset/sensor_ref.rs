@@ -3,24 +3,16 @@
 
 use egui::{RichText, Ui};
 use lensbench_project::device_ref::{sensor_ref, SensorRef};
-use lensbench_project::light::Channel;
 use serde_json::{Map, Value};
 
 use crate::catalog::devices;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-use lensbench_gui_model::catalog::{Device, Devices};
+use lensbench_gui_model::catalog::{channel_name, not_listed_text, sensor_text, CHANNELS};
 
 /// 参照 r を検出器の `sensor` の値に
 fn ref_value(r: &SensorRef) -> Value {
     serde_json::to_value(r).unwrap_or(Value::Null)
-}
-
-/// 品 d の新しい参照（モードは品の既定、カラーは全部の色の画素）
-fn new_ref(d: &Device) -> Value {
-    let mut m = Map::new();
-    m.insert("catalog".into(), d.part_ref());
-    Value::Object(m)
 }
 
 /// 検出器 det の項目 params のセンサの欄の出どころ。書き換えたら params を直す。返すのはセンサがカタログの参照か
@@ -48,14 +40,8 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
         ) {
             let old = cur.as_ref().and_then(|r| r.as_ref().ok());
             set = match p {
-                Some(d) => Some(new_ref(&d)),
-                // 参照を外す: 品の値を写す。品が一覧に無ければ参照のまま（黙って仮の値にして型番を失わない。
-                // 下に「カタログにありません」が出ている）。参照の形が読めなければ仮の値
-                None => match copied(&devs, old) {
-                    Some(v) => Some(v),
-                    None if old.is_some() => None,
-                    None => Some(placeholder()),
-                },
+                Some(d) => Some(d.sensor_ref()),
+                None => devs.sensor_without_ref(old),
             };
         }
     });
@@ -73,10 +59,7 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
     };
     let Some(d) = devs.find(&r.catalog.vendor, &r.catalog.part).cloned() else {
         if devs.loaded {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                trf("{} {} is not in the catalogs (add its catalog folder in File > Catalog folders…)", &[&r.catalog.vendor, &r.catalog.part]),
-            );
+            ui.colored_label(ui.visuals().warn_fg_color, not_listed_text(&r.catalog));
         }
         return true;
     };
@@ -103,17 +86,11 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
         }
         if d.color() {
             ui.label(tr("Color"));
-            let name = |c: Option<Channel>| match c {
-                Some(Channel::R) => tr("Red"),
-                Some(Channel::G) => tr("Green"),
-                Some(Channel::B) => tr("Blue"),
-                None => tr("All (color pixel grid)"),
-            };
             let resp = egui::ComboBox::from_id_salt(id.with("channel"))
-                .selected_text(name(r.channel))
+                .selected_text(channel_name(r.channel))
                 .show_ui(ui, |ui| {
-                    for c in [None, Some(Channel::R), Some(Channel::G), Some(Channel::B)] {
-                        if ui.selectable_label(r.channel == c, name(c)).clicked() {
+                    for c in CHANNELS {
+                        if ui.selectable_label(r.channel == c, channel_name(c)).clicked() {
                             next.channel = c;
                         }
                     }
@@ -125,9 +102,7 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
             .on_hover_text(tr("Writes the camera's values into the sensor fields to change them (the project no longer refers to the catalog item)"))
             .clicked()
         {
-            if let Some(v) = copied(&devs, Some(&r)) {
-                set = Some(v);
-            }
+            set = devs.sensor_value(&r);
         }
     });
     if let Some(v) = set {
@@ -140,15 +115,7 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
     ui.label(RichText::new(d.summary()).small().color(weak));
     match d.sensor(r.mode.as_deref(), r.channel) {
         Ok((s, notes)) => {
-            let t = trf(
-                "Full well {} e⁻, read noise {} e⁻, {} bits",
-                &[
-                    &crate::json_view::fmt_num(s.full_well),
-                    &crate::json_view::fmt_num(s.read_noise),
-                    &s.bits,
-                ],
-            );
-            ui.label(RichText::new(t).small().color(weak));
+            ui.label(RichText::new(sensor_text(&s)).small().color(weak));
             for n in notes {
                 ui.label(
                     RichText::new(lensbench_core::i18n::tr(&n))
@@ -162,21 +129,4 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
         }
     }
     true
-}
-
-/// 参照 r の品の値（プロジェクトの `sensor` の形）。品が一覧に無いか読めなければ None
-fn copied(devs: &Devices, r: Option<&SensorRef>) -> Option<Value> {
-    let r = r?;
-    let d = devs.find(&r.catalog.vendor, &r.catalog.part)?;
-    let (s, _) = d.sensor(r.mode.as_deref(), r.channel).ok()?;
-    serde_json::to_value(s).ok()
-}
-
-/// 仮のセンサ（新しいカメラと同じ値）
-fn placeholder() -> Value {
-    crate::combo::new_detector(lensbench_project::light::CAMERA)
-        .params
-        .get("sensor")
-        .cloned()
-        .unwrap_or(Value::Null)
 }

@@ -30,7 +30,7 @@ mod values;
 
 pub use act::{batch, commit_act, fan_out, typed_act, typed_text, write_act, Act};
 pub use blocks::{block_locked, elem_spans, locked_at, locked_cell, path_to, tree, Block};
-pub use choices::{list_choices, material_ok, GlassChoice};
+pub use choices::{glass_known, list_choices, material_ok, GlassChoice};
 pub use col::{config_param, mc_field, Col, MAX_PAR};
 pub use faces::{
     cell_ro, face_map, face_of, groups, overridden, override_fields, solved_reason, BlockSpans,

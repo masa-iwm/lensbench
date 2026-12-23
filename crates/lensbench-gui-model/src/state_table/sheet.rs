@@ -60,6 +60,22 @@ pub struct PartChoice {
     pub limit: &'static str,
 }
 
+impl PartChoice {
+    /// 一覧 devs のカメラ（camera）か光源の品
+    pub fn of(devs: &crate::catalog::Devices, camera: bool) -> Vec<PartChoice> {
+        (devs.of_kind(camera))
+            .map(|d| PartChoice {
+                part: Part {
+                    vendor: d.vendor.clone(),
+                    part: d.part.clone(),
+                    color: d.color(),
+                },
+                limit: d.limit().unwrap_or_default(),
+            })
+            .collect()
+    }
+}
+
 /// 型番の行の候補（true はカメラ、false は光源）
 pub type Parts<'a> = &'a dyn Fn(bool) -> Vec<PartChoice>;
 

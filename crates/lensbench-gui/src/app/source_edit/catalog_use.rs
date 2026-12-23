@@ -10,13 +10,8 @@ impl Lights {
     /// カタログの光源の品 d を参照する光源を足す（id は空いている `S1`・`S2`…、パワーは品の最大か 1 mW の小さい方）
     pub(in crate::app) fn add_catalog(&mut self, d: &Device) -> String {
         self.add();
-        let max = d.light.as_ref().and_then(|l| l.power_max_w);
         let s = self.sources.last_mut().expect("just added");
-        s.catalog = Some(lensbench_project::PartRef {
-            vendor: d.vendor.clone(),
-            part: d.part.clone(),
-        });
-        s.power_w = Some(max.map_or(1e-3, |m| m.min(1e-3)));
+        d.refer_from(s);
         s.id.clone()
     }
 }
@@ -51,14 +46,8 @@ impl Core {
         if let Some(b) = sd.detector_blocked() {
             return Err(tr(b).to_string());
         }
-        let mut det = match sd.detector() {
-            Some(x) if crate::ext::takes_sensor(&x.kind) => x.clone(),
-            _ => crate::combo::new_detector(lensbench_project::light::CAMERA),
-        };
-        let mut r = serde_json::Map::new();
-        r.insert("catalog".into(), d.part_ref());
         // カラーのセンサは色を選ばずに全部の色の画素（系の設定で 1 色を選べる）
-        det.params.insert("sensor".into(), Value::Object(r));
+        let det = d.detector(sd.detector(), crate::ext::takes_sensor);
         sd.set_detector(Some(det));
         self.apply_sys_doc(&sd)?;
         self.msgs.push(Msg::SystemSettings);

@@ -120,7 +120,6 @@ use crate::catsave::CatSave;
 use crate::combo_doc::Snap;
 use crate::json_view::{self, fmt_num};
 use crate::layout::{self, AnaCfg, Conds, Kind, Layout, Pane, View};
-use crate::missing_glass::{missing_glass_of, model_glass_zmx};
 use crate::plots::{self, SysInfo};
 use crate::run_data::RunAct;
 use crate::tour::{Args, Step, Tour};
@@ -140,6 +139,7 @@ use lensbench_gui_base::{ana_params, analyses};
 use lensbench_gui_kit::palette::Palette;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
+use lensbench_gui_model::missing_glass::{missing_glass_of, model_glass_zmx};
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
 #[derive(Serialize, Deserialize)]

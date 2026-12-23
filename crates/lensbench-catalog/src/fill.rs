@@ -583,6 +583,14 @@ impl FillFrom {
             _ => FillFrom::Manual,
         }
     }
+    /// 要求の `from` に書く名前（[`FillFrom::parse`] の逆）
+    pub fn key(self) -> &'static str {
+        match self {
+            FillFrom::Page => "page",
+            FillFrom::Step => "step",
+            FillFrom::Manual => "manual",
+        }
+    }
     fn text(self) -> &'static str {
         match self {
             FillFrom::Page => "the spec table of the product page",

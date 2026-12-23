@@ -68,7 +68,9 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_catalog::spec::REST_KEYS", "決まり"),
     // 品ページの文字から仕様の値を読む・測った値と突き合わせる（未完の品を補う窓）
     ("lensbench_catalog::fill::PageRead", "型"),
+    ("lensbench_catalog::fill::FillFrom", "型"),
     ("lensbench_catalog::fill::SpecValues", "型"),
+    ("lensbench_catalog::fill::SpecCmp", "型"),
     ("lensbench_catalog::fill::read_page", "決まり"),
     ("lensbench_catalog::fill::page_frame", "決まり"),
     ("lensbench_catalog::fill::spec_check", "決まり"),

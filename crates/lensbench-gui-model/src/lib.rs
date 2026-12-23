@@ -13,7 +13,7 @@
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・システム（[`sys_fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
-//! - カタログの品（[`catalog`]）
+//! - カタログの品（[`catalog`]）、カタログに無いガラスで開けなかった系（[`missing_glass`]）
 
 pub mod add;
 pub mod catalog;
@@ -23,6 +23,7 @@ pub mod keys;
 pub mod lens_data;
 pub mod mech;
 pub mod menu;
+pub mod missing_glass;
 pub mod node;
 pub mod notices;
 pub mod overlay;

@@ -79,6 +79,13 @@ pub fn list_choices(
     }
 }
 
+/// ガラスの欄の名前を受けるか: 空・AIR・MIRROR、カタログのガラス、モデルガラス nd,νd、medium なら屈折率（1 以上の数）。
+/// カタログをまだ読んでいなければ受ける
+pub fn glass_known(t: &str, glasses: &[GlassChoice], medium: bool) -> bool {
+    material_ok(t, glasses, &[]).is_ok()
+        || (medium && t.trim().parse::<f64>().is_ok_and(|n| n >= 1.0))
+}
+
 /// ガラスの欄の文字を入れられるか: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、カタログのガラス、表で使っている
 /// ガラス。カタログをまだ読んでいなければ serve に任せる
 pub fn material_ok(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<(), String> {

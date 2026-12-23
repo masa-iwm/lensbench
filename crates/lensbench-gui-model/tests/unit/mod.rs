@@ -1,4 +1,6 @@
 mod catalog;
+mod catalog_fill;
+mod catalog_refs;
 mod elem_fields;
 /// 期待値（GUI の試験と同じ決まり。値はこのクレートの `tests/data/expect`）
 #[path = "../../../lensbench-gui/src/expect.rs"]
@@ -9,6 +11,7 @@ mod lens_data_faces;
 mod lens_data_paste;
 mod mech;
 mod menu;
+mod missing_glass;
 mod notices;
 mod overlay;
 mod state_table;

@@ -10,10 +10,10 @@ use std::sync::Arc;
 
 use egui::{Id, Response, Ui};
 
-use crate::lens_data::GlassChoice;
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::name_edit::name_edit;
+use lensbench_gui_model::lens_data::{glass_known, GlassChoice};
 
 fn glass_id() -> Id {
     Id::unique("lensbench-glass-names")
@@ -179,13 +179,6 @@ pub(crate) fn glass_edit(
         ui.data_mut(|d| d.insert_temp(want_id(), true));
     }
     r
-}
-
-/// ガラスの欄の名前を受けるか: 空・AIR・MIRROR、カタログのガラス、モデルガラス nd,νd、medium なら屈折率（1 以上の数）。
-/// カタログをまだ読んでいなければ受ける
-pub(crate) fn glass_known(t: &str, glasses: &[GlassChoice], medium: bool) -> bool {
-    crate::lens_data::material_ok(t, glasses, &[]).is_ok()
-        || (medium && t.trim().parse::<f64>().is_ok_and(|n| n >= 1.0))
 }
 
 #[cfg(test)]

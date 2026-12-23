@@ -24,12 +24,14 @@ mod pick_ops;
 pub mod picks;
 mod read;
 mod sheet;
+mod stages;
 mod sys_faces;
 mod view;
 pub use edits::{EditOps, McEdit};
 pub use faces::face_items;
 pub use read::{McDoc, McElem, McRead};
 pub use sheet::{check, Act, CellMenu, Done, McSheet, PartChoice, Parts, Row, Source};
+pub use stages::stage_ranges;
 pub use sys_faces::{FaceIndex, SysFaces};
 pub use view::{about, row_mark, View};
 

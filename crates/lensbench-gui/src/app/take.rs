@@ -152,13 +152,13 @@ impl Core {
             Tag::Load => {
                 self.d.sys.loading = Default::default();
                 self.d.combo_hist.land(false);
-                if missing_glass_of(e).is_none() {
+                if missing_glass_of(e, e.code.as_deref()).is_none() {
                     self.revert_open();
                 }
                 if let Some(f) = load_file(&d.replies[0].call) {
                     let f = f.display().to_string();
                     self.s.recent.retain(|x| x != &f);
-                    if let Some(name) = missing_glass_of(e) {
+                    if let Some(name) = missing_glass_of(e, e.code.as_deref()) {
                         let m = self.d.missing_glass.get_or_insert_with(Default::default);
                         let same = m
                             .model
