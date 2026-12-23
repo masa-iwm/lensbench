@@ -6,9 +6,11 @@ use super::source_edit::{beam_rows, beam_source, source_rows, Lights};
 use super::*;
 use crate::combo::beams;
 use crate::combo::FigAct;
-use lensbench_docedit::beam_doc::{beam_ops, rename_beam_ops};
+use lensbench_docedit::beam_doc::{beam_ops, remove_beam_ops, remove_source_ops, rename_beam_ops};
 use lensbench_docedit::selection::Pick;
+use lensbench_docedit::tree::What;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::node;
 use lensbench_project::doc_ops::DocOp;
 
 impl Core {
@@ -104,23 +106,26 @@ impl Core {
 
     /// 光束 name を消す
     pub(super) fn remove_beam(&mut self, name: &str) {
-        let p = self.d.doc.truth_ref();
-        let mut v = p.beams.clone();
-        v.retain(|b| b.name != name);
-        let ops = beam_ops(p, &v);
+        let ops = remove_beam_ops(self.d.doc.truth_ref(), name);
         self.apply_fig(FigAct::Doc(ops));
     }
 
-    /// 光源 id を消す
+    /// 光源 id を消す（光束が選んでいれば確かめてから）
     pub(super) fn remove_source(&mut self, id: &str) {
-        let p = self.d.doc.truth_ref();
-        let Some(i) = p.sources.iter().position(|s| s.id == id) else {
-            return;
+        let what = What::Source(id.to_string());
+        let id = id.to_string();
+        let remove = move |c: &mut Core| {
+            let ops = remove_source_ops(c.d.doc.truth_ref(), &id);
+            c.apply_fig(FigAct::Doc(ops));
         };
-        let mut l = Lights::of(p);
-        l.remove(i);
-        let ops = l.checked(p).map(|l| l.ops());
-        self.light_edit(Some(ops), None);
+        match node::ask_remove(self.d.doc.truth_ref(), &what) {
+            Some(q) => self.ask(tr("Remove the light source"), &q, move |c, yes| {
+                if yes {
+                    remove(c);
+                }
+            }),
+            None => remove(self),
+        }
     }
 
     /// 選んだ光束の欄: 計算に使うか・名前・経路・状態・役割・折り返し・光源

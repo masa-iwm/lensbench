@@ -26,6 +26,7 @@ pub fn app() -> Vec<Key> {
                         ("Ctrl+W", tr("Close this document (in a separate window: put it back in the main window)")),
                         ("Ctrl+Shift+W", tr("Close all documents")),
                         ("Ctrl+Tab", tr("Next panel (Shift for previous)")),
+                        ("← →", tr("With a menu open: the menu beside it (→ on an item with a submenu opens it, ← goes back)")),
                         ("F6 / Shift+F6", tr("Next / previous area")),
                         ("F8", tr("In a small window: layout, layout and results side by side, results")),
                         ("Alt+Enter", tr("Properties of the selected item (in a small window, again to go back)")),

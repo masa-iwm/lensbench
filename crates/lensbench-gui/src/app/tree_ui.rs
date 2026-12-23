@@ -19,7 +19,7 @@ const ARROW: f32 = 16.0;
 
 /// 行への操作
 #[derive(Clone, Copy)]
-enum Do {
+pub(super) enum Do {
     /// 選ぶ（クリック・矢印）
     Pick(usize),
     /// 開く（ダブルクリック・Enter）: 要素は面を表で、光束は計算に使う、経路の外の要素は通る光束・状態に替える
@@ -337,7 +337,7 @@ impl Core {
     }
 
     /// 行の右クリックの欄
-    fn tree_menu(&self, ui: &mut Ui, n: &Node, k: usize) -> Option<Do> {
+    pub(super) fn tree_menu(&self, ui: &mut Ui, n: &Node, k: usize) -> Option<Do> {
         let mut out = None;
         for it in self.node_acts(n) {
             if it.sep {
@@ -435,7 +435,7 @@ impl Core {
     }
 
     /// 行への操作を当てる
-    fn tree_do(&mut self, tree: &Tree, a: Do) {
+    pub(super) fn tree_do(&mut self, tree: &Tree, a: Do) {
         let (Do::Pick(k) | Do::Open(k) | Do::Toggle(k) | Do::Node(_, k)) = a;
         let n = &tree.nodes[k];
         self.d.p.tree.set_cursor(k);

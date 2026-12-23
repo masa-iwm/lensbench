@@ -8,6 +8,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use super::rows::{analysis_groups, export_rows, run_kinds, set_rows};
 use super::{item, Cmd, Host, Row};
 use crate::add::Add;
+use crate::node;
 use crate::panel::Panel;
 
 /// 場の説明（ボタンのホバーとメニュー）
@@ -79,7 +80,12 @@ pub fn space_rows(h: &dyn Host) -> Vec<Row> {
                     _ => continue,
                 };
                 let e = item(label, "", Cmd::Reveal(n.what.clone()));
-                v.push(e.tip(n.note.clone()).into());
+                let how = node::has_menu(n).then(|| tr("Right-click or press Delete to remove it"));
+                let tip: Vec<&str> = std::iter::once(n.note.as_str())
+                    .chain(how)
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                v.push(e.tip(tip.join("\n")).into());
             }
             for a in [Add::Beam, Add::Source, Add::Finish] {
                 let e = item(trf("+ {}", &[&a.label()]), "", Cmd::Add(a));

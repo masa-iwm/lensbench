@@ -297,3 +297,86 @@ fn flow_measure_cards_follow_the_sources() {
     assert!(d.cmds().is_empty(), "{:?}", d.cmds());
     assert!(saved(&d));
 }
+
+/// 測定のワークスペースの左の一覧で、足した光束と光源を消す（Delete・右クリック・プロパティの「…」）。Ctrl+Z で 1 段ずつ戻る
+#[test]
+fn flow_measure_list_removes_beams_and_sources() {
+    let mut d = Drive::quiet("measure remove", open(P5));
+    d.space_key(egui::Key::Num5);
+    let count = |d: &Drive| {
+        let p = d.app().c.d.doc.truth_ref();
+        (p.beams.len(), p.sources.len())
+    };
+    let undo = |d: &mut Drive| {
+        d.space_key(egui::Key::Z);
+        d.settle_rest();
+    };
+    d.press("+ Beam");
+    d.press("+ Light source");
+    d.settle_rest();
+    assert_eq!(count(&d), (1, 1));
+    let p = d.app().c.d.doc.truth_ref();
+    let (beam, source) = (p.beams[0].name.clone(), p.sources[0].id.clone());
+
+    d.press(&beam);
+    assert_eq!(d.app().c.settings_shown(), Shown::Beam);
+    d.hit(egui::Key::Delete);
+    d.settle_rest();
+    assert_eq!(count(&d), (0, 1), "Delete on the row");
+    undo(&mut d);
+    assert_eq!(count(&d), (1, 1));
+
+    d.right_click(&source);
+    d.press_role("Remove", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(count(&d), (1, 0), "the right-click menu");
+    undo(&mut d);
+    assert_eq!(count(&d), (1, 1));
+
+    d.press(&source);
+    d.press("More for the selected item");
+    d.press_role("Remove", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(count(&d), (1, 0), "the menu of the properties");
+    undo(&mut d);
+    assert_eq!(count(&d), (1, 1));
+
+    // Shift+F10 の欄も同じ
+    d.press(&beam);
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.press_role("Remove", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(count(&d), (0, 1), "Shift+F10");
+}
+
+/// 光束が選んでいる光源は、消す前に聞く。いいえなら残り、はいなら光束は光源を選ばない形に戻る
+#[test]
+fn flow_removing_a_used_source_asks() {
+    let mut d = Drive::quiet("source of a beam", open(P5));
+    d.space_key(egui::Key::Num5);
+    d.press("+ Beam");
+    d.press("+ Light source");
+    d.settle_rest();
+    let p = d.app().c.d.doc.truth_ref();
+    let (beam, source) = (p.beams[0].name.clone(), p.sources[0].id.clone());
+    let mut v = p.beams.clone();
+    v[0].source = Some(source.clone());
+    let ops = lensbench_docedit::beam_doc::beam_ops(p, &v);
+    d.h.state_mut().c.apply_fig(FigAct::Doc(ops));
+    d.settle_rest();
+    for (answer, left) in [("no", 1), ("yes", 0)] {
+        d.press(&source);
+        d.hit(egui::Key::Delete);
+        d.settle_rest();
+        assert_eq!(d.app().c.d.doc.truth_ref().sources.len(), 1, "not yet");
+        let q = format!("Beam {beam} uses light source {source}.");
+        let text = by().predicate(move |n| n.value().is_some_and(|t| t.starts_with(&q)));
+        assert!(d.h.query_all(text).next().is_some());
+        d.press(answer);
+        d.settle_rest();
+        let p = d.app().c.d.doc.truth_ref();
+        assert_eq!(p.sources.len(), left, "{answer}");
+        assert_eq!(p.beams[0].source.is_some(), left == 1, "{answer}");
+    }
+}

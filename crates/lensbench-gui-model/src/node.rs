@@ -149,6 +149,23 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
     }
 }
 
+/// 物 `w` を消す前に聞くこと（聞かずに消してよければ None）: 光束が選んでいる光源は、消すと光束の光源が変わる
+pub fn ask_remove(p: &Project, w: &What) -> Option<String> {
+    let What::Source(id) = w else {
+        return None;
+    };
+    let uses = |b: &&lensbench_project::Beam| b.source.as_ref() == Some(id);
+    let beams: Vec<&str> = (p.beams.iter().filter(uses))
+        .map(|b| b.name.as_str())
+        .collect();
+    (!beams.is_empty()).then(|| {
+        trf(
+            "Beam {} uses light source {}. If you remove it, the beam no longer chooses a light source. Remove it?",
+            &[&beams.join(", "), id],
+        )
+    })
+}
+
 /// 物を選んでいないときの一覧: 要素の操作を押せない形で
 pub fn no_acts() -> Vec<NodeItem> {
     element_acts(None)

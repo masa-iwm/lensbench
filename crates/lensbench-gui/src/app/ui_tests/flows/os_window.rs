@@ -129,6 +129,11 @@ impl Win {
 
     /// 窓の中の部品を押す
     pub(super) fn press(&self, d: &mut Drive, label: &str) {
+        self.click(d, label, |_| {});
+    }
+
+    /// [`Win::press`] と同じ。1 コマごとに `each` を呼ぶ
+    fn click(&self, d: &mut Drive, label: &str, mut each: impl FnMut(&mut Drive)) {
         let at = (self.0.borrow().nodes.iter())
             .find(|n| n.0 == label)
             .unwrap_or_else(|| panic!("no {label} in the window: {:?}", self.0.borrow().nodes))
@@ -144,6 +149,11 @@ impl Win {
                 modifiers: Modifiers::NONE,
             });
             d.h.step();
+            each(d);
+        }
+        for _ in 0..4 {
+            d.h.step();
+            each(d);
         }
         d.settle();
     }
@@ -320,4 +330,39 @@ fn flow_os_window_of_a_background_document() {
     assert!(lay.wins.is_empty());
     assert!(lay.areas.tabs().any(|p| p.id == pane));
     assert_eq!(d.app().c.doc_count(), 2);
+}
+
+/// 別の窓から、光束が使っている光源を消す（ツリーの Delete、プロパティの「…」）: 確かめは本体に出るので、本体を前に出す
+#[test]
+fn flow_os_window_asks_in_front() {
+    for area in ["Tree", "Properties"] {
+        let mut d = Drive::quiet("os window ask", open(P5));
+        let mut p = d.app().c.d.doc.truth_ref().clone();
+        p.sources = vec![crate::combo::beams::new_source(&[])];
+        p.beams = crate::combo::beams::added(&p).1;
+        p.beams[0].source = Some(p.sources[0].id.clone());
+        let ops = lensbench_project::doc_ops::diff(d.app().c.d.doc.truth_ref(), &p);
+        d.h.state_mut().c.apply_fig(FigAct::Doc(ops));
+        d.settle_rest();
+        let source = lensbench_docedit::selection::Pick::Source(p.sources[0].id.clone());
+        d.h.state_mut().c.msgs.push(Msg::Pick(source));
+        d.settle();
+        d.press(&format!("Open {area} in a separate window"));
+        let w = Win::host(&mut d);
+        w.0.borrow_mut().raised.clear();
+        let front = if area == "Tree" {
+            w.press(&mut d, &format!("Light source {}", p.sources[0].id));
+            w.key(&mut d, Modifiers::NONE, Key::Delete).0
+        } else {
+            w.press(&mut d, "More for the selected item");
+            let mut front = Vec::new();
+            w.click(&mut d, "Remove", |d| front.extend(raised(d.h.output())));
+            front
+        };
+        assert!(front.contains(&ViewportId::ROOT), "{area}: {front:?}");
+        assert_eq!(d.app().c.d.doc.truth_ref().sources.len(), 1);
+        d.press("yes");
+        d.settle_rest();
+        assert!(d.app().c.d.doc.truth_ref().sources.is_empty(), "{area}");
+    }
 }

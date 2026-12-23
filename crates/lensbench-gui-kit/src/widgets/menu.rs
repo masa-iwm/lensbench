@@ -4,7 +4,10 @@
 //! キーボード（Shift+F10）で開く右クリックの欄（レンズデータ・マルチコンフィグで共通）もここ。中身は右クリックと同じ関数で描き、
 //! 選んだ・Esc・外のクリックで閉じる
 
-use egui::{Id, InnerResponse, IntoAtoms, Key, Pos2, Response, Ui};
+use egui::containers::menu::{MenuState, SubMenu};
+use egui::{
+    FocusDirection, Id, InnerResponse, IntoAtoms, Key, Modifiers, Popup, Pos2, Response, Ui,
+};
 
 /// 一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）。大きさを測るだけの最初のフレームは窓いっぱい
 /// （入りきる長さなら、egui が窓に収まる位置へ動かす。下の余白で測ると、窓の下のほうで開いた欄が短いまま決まる）
@@ -62,15 +65,136 @@ pub fn menu_button<'a, R>(
     atoms: impl IntoAtoms<'a>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<Option<R>> {
-    let nested = egui::containers::menu::is_in_menu(ui);
+    if !egui::containers::menu::is_in_menu(ui) {
+        #[allow(clippy::disallowed_methods)]
+        return ui.menu_button(atoms, |ui| dropdown(ui, add));
+    }
+    let parent = ui.layer_id().id;
+    let row = egui::Rect::from_min_size(
+        ui.next_widget_position(),
+        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+    );
     #[allow(clippy::disallowed_methods)]
     ui.menu_button(atoms, |ui| {
-        if nested {
-            scroll(ui, add)
-        } else {
-            dropdown(ui, add)
+        let r = scroll(ui, add);
+        // Esc で閉じるのは一番内のメニューだけ（egui は全部閉じる）。ポインタが開いた項目の上なら、閉じてもまた開くので
+        // egui に任せる
+        let over = ui
+            .ctx()
+            .pointer_hover_pos()
+            .is_some_and(|p| row.contains(p));
+        if !over && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            MenuState::from_id(ui.ctx(), parent, |s| s.open_item = None);
         }
+        r
     })
+}
+
+/// 帯で開いているメニュー（[`bar`] が覚える）
+#[derive(Clone, Copy)]
+struct Open {
+    /// 開いた欄の id
+    popup: Id,
+    /// 名前にフォーカスを置いてキーで開いた（閉じてもフォーカスを残す）
+    keyed: bool,
+    /// 最後に見たポインタの位置。ここから動いたときだけ、載った名前へ移る（止まっているポインタは、キーで移った
+    /// メニューを戻さない）。コマごとの動き（`pointer.delta`）で見ると、帯を描かないコマの移動を落とす
+    pointer: Option<Pos2>,
+}
+
+/// 横に並ぶメニューの帯。`add(ui, k)` は k 番目のメニューの中身を描く。1 つ開いている間は、ポインタを隣の名前に載せるか
+/// ← → で隣が開く（子のメニューのある項目の → と、子のメニューの中の ← は egui の決まりのまま: 子に入る・戻る）。
+/// メニューの中（「☰」にまとめた形）に置くと、子のメニューの並びになる
+pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) {
+    if egui::containers::menu::is_in_menu(ui) {
+        for (k, n) in names.iter().enumerate() {
+            menu_button(ui, *n, |ui| add(ui, k));
+        }
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let key = ui.scope_id().with("menu-bar");
+    let was: Option<Open> = ui.data(|d| d.get_temp(key));
+    // 押したキーがどのメニューの物かは、描く前（egui がフォーカスを動かす前）の様子で見る
+    let focus = ctx.memory(|m| m.focused());
+    let layer = focus
+        .and_then(|f| ctx.read_response(f))
+        .map(|r| r.layer_id.id);
+    let sub = was.is_some_and(|o| MenuState::from_id(&ctx, o.popup, |s| s.open_item.is_some()));
+
+    let names = names.iter().enumerate();
+    let buttons: Vec<Response> = names
+        .map(|(k, n)| menu_button(ui, *n, |ui| add(ui, k)).response)
+        .collect();
+    let popup = |k: usize| Popup::default_response_id(&buttons[k]);
+    let Some(now) = (0..buttons.len()).find(|&k| Popup::is_id_open(&ctx, popup(k))) else {
+        if let Some(o) = was {
+            ui.data_mut(|d| d.remove::<Open>(key));
+            // ポインタで開いたメニューが閉じた後のキー（Space など）で、また開かない
+            for b in buttons.iter().filter(|_| !o.keyed) {
+                b.surrender_focus();
+            }
+        }
+        return;
+    };
+    let pointer = ctx.pointer_latest_pos();
+    let open = Open {
+        popup: popup(now),
+        keyed: was.map_or(buttons[now].has_focus(), |o| o.keyed),
+        pointer,
+    };
+    ui.data_mut(|d| d.insert_temp(key, open));
+    // メニューが替わったコマ。ここで来た移動とキーも見る（遅いコマでは、止める前の最後の移動がここに来る）
+    let new = was.is_none_or(|o| o.popup != popup(now));
+    if new {
+        // ↓ で最初の項目へ入れるように、名前にフォーカスを置く
+        buttons[now].request_focus();
+    }
+
+    let moved = was.is_some_and(|o| o.pointer != pointer);
+    let over = buttons.iter().position(Response::hovered);
+    let step = || {
+        let dir = arrow(ui)?;
+        if new {
+            return was.map(|_| dir);
+        }
+        let in_menu = |id: Id| layer == Some(id);
+        let mine = match dir {
+            // 子のメニューの中の ← は、開いた項目へ戻る
+            -1 => match focus {
+                Some(f) => buttons[now].id == f || in_menu(popup(now)),
+                None => !sub,
+            },
+            // 子のメニューのある項目の → は、子に入る
+            _ => !focus.zip(layer).is_some_and(|(f, l)| {
+                let child = SubMenu::id_from_widget_id(f);
+                MenuState::from_id(&ctx, l, |s| s.open_item == Some(child))
+            }),
+        };
+        mine.then_some(dir)
+    };
+    let n = buttons.len() as isize;
+    let to = over
+        .filter(|&k| moved && k != now)
+        .or_else(|| step().map(|dir| (now as isize + dir).rem_euclid(n) as usize));
+    if let Some(k) = to {
+        ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+        Popup::open_id(&ctx, popup(k));
+        ctx.request_repaint();
+    }
+}
+
+/// 押した ←（-1）・→（1）。字の欄に打っている間は None
+fn arrow(ui: &Ui) -> Option<isize> {
+    if ui.ctx().text_edit_focused() {
+        return None;
+    }
+    let hit = |k| ui.input(|i| i.modifiers.is_none() && i.key_pressed(k));
+    match (hit(Key::ArrowLeft), hit(Key::ArrowRight)) {
+        (true, false) => Some(-1),
+        (false, true) => Some(1),
+        _ => None,
+    }
 }
 
 /// `Response::context_menu` の中身を [`scroll`] で描く

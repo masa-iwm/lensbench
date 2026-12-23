@@ -21,6 +21,7 @@ mod deleting;
 mod devices;
 mod figure_bar;
 mod file_menu;
+mod menu_bar;
 mod new_fields;
 mod notices;
 mod opening;

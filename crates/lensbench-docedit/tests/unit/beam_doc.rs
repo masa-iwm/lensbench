@@ -3,7 +3,8 @@
 
 use super::expect::{digest, docs, outcome, Expect};
 use lensbench_docedit::beam_doc::{
-    beam_ops, elem_ids, finish_ops, finishes, follow_name, lens_ids, on_path, rename_beam_ops,
+    beam_ops, elem_ids, finish_ops, finishes, follow_name, lens_ids, on_path, remove_beam_ops,
+    remove_source_ops, rename_beam_ops,
 };
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::BlockFace;
@@ -194,4 +195,40 @@ fn put_finish_changes_one_finish() {
     assert!(put_finish(&p, None, Some(of(&bs))).is_err());
     let m1 = FinishAt::Face("M1".into(), 0);
     assert_eq!(free_finish(&p, Some(bs)), Some(m1));
+}
+
+/// 光束を消すと合わせた印も外れる。光源がつなぐ元の光束は消せず、光源の名前を挙げる。光源を消すと、選んでいた光束は
+/// 選ばない形に戻る
+#[test]
+fn removing_a_beam_or_a_source_leaves_nothing_pointing_at_it() {
+    let (_, p) = docs(&["examples/projects"], &[])
+        .into_iter()
+        .find(|(f, _)| f.contains("P6_"))
+        .unwrap();
+    let mut v = serde_json::to_value(&p).unwrap();
+    let fiber = serde_json::json!({"fiber": {"na": 0.1}});
+    v["sources"] = serde_json::json!([
+        {"id": "a", "power_w": 0.01, "emission": fiber},
+        {"id": "b", "from_beam": {"beam": "s"}, "emission": fiber},
+    ]);
+    v["beams"] = serde_json::json!([{"name": "s", "source": "a"}, {"name": "r", "source": "b"}]);
+    v["fitted"] = serde_json::json!([
+        {"fit": "waves", "beam": "r", "count": 3, "qe": false},
+        {"fit": "waves", "beam": "s", "count": 3, "qe": false},
+    ]);
+    let p: lensbench_project::Project = serde_json::from_value(v).unwrap();
+    p.check_sources().unwrap();
+
+    let e = remove_beam_ops(&p, "s").unwrap_err();
+    assert!(e.contains("light source b"), "{e}");
+    let q = apply(&p, &remove_beam_ops(&p, "r").unwrap()).unwrap();
+    assert_eq!(q.beams.len(), 1);
+    let marks: Vec<_> = q.fitted.iter().map(|m| m.beam()).collect();
+    assert_eq!(marks, [Some("s")]);
+
+    // つなぐ元の光束の光源は、つなぎが切れるので消せない
+    assert!(remove_source_ops(&p, "a").is_err());
+    let q = apply(&p, &remove_source_ops(&p, "b").unwrap()).unwrap();
+    assert_eq!(q.sources.len(), 1);
+    assert!(q.beams[1].source.is_none());
 }

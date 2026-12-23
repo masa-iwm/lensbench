@@ -20,8 +20,7 @@ pub(super) struct Ask {
 }
 
 impl Core {
-    /// 確かめる（今は Web 版のブラウザに残したファイルを消すときだけ）。答えは後で `then` に渡す（待たない運転では今すぐ「いいえ」）。前の確かめが残っていれば「いいえ」で閉じる
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    /// 確かめる（使っている光源・Web 版のブラウザに残したファイルを消すとき）。答えは後で `then` に渡す（待たない運転では今すぐ「いいえ」）。前の確かめが残っていれば「いいえ」で閉じる
     pub(super) fn ask(
         &mut self,
         title: &str,
@@ -42,6 +41,12 @@ impl Core {
             fresh: true,
             from: self.drawing_in,
         });
+        // 窓は本体に出る。別の窓から頼んだ確かめに気付けるように、本体を（裏の文書の窓からなら、その文書のタブで）
+        // 前に出す。Web 版は頼んだ窓に出す
+        if cfg!(not(target_arch = "wasm32")) {
+            self.doc_req = Some(super::doc::DocAct::Switch(self.d.id));
+            self.fx.push(msg::Effect::Front);
+        }
     }
 
     /// 答えを待っている確かめを出した別の窓のパネル

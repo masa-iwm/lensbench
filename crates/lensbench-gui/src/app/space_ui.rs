@@ -1,9 +1,12 @@
 //! ワークスペース（[`Space`]）の画面: 左端の縦の列（押すと場を替える。Ctrl+1〜6）と、組むのほかの場で左の区画に出す一覧。
 //! 一覧の項目はメニューと同じ行（[`lensbench_gui_model::menu::space_rows`]）から作る。場ごとのカードは [`Core::set_space`]
 
+use super::tree_ui::Do;
 use super::*;
 use lensbench_gui_base::frame::Tier;
-use lensbench_gui_model::menu::{space_tip, Row};
+use lensbench_gui_kit::widgets::menu;
+use lensbench_gui_model::menu::{space_tip, Cmd, Entry, Row};
+use lensbench_gui_model::node::{self, NodeAct};
 
 /// 縦の列の幅
 pub(super) const RAIL: f32 = 60.0;
@@ -127,6 +130,7 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
                     .default_open(true)
                     .show(ui, |ui| rows_ui(ui, rows, c));
             }
+            Row::Item(e) if matches!(e.cmd, Cmd::Reveal(_)) => thing_row(ui, e, c),
             Row::Item(e) => {
                 let on = e.mark.state() == Some(true);
                 let b = egui::Button::selectable(on, e.label.as_str())
@@ -143,5 +147,69 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
             }
             Row::Own(_) => {}
         }
+    }
+}
+
+/// 物（光束・光源・検出器・仕上げ）の行: 押すと選ぶ。操作はツリーの行と同じ（右クリック・Shift+F10 の欄、Delete で削除）
+fn thing_row(ui: &mut Ui, e: &Entry, c: &mut Core) {
+    let Cmd::Reveal(what) = &e.cmd else {
+        return;
+    };
+    let tree = c.d.doc.tree();
+    let Some(k) = tree.nodes.iter().position(|n| n.what == *what) else {
+        return;
+    };
+    let n = &tree.nodes[k];
+    let r = ui.push_id(("thing", n.key()), |ui| {
+        let b = egui::Button::selectable(n.selected(&c.d.p.sel), e.label.as_str())
+            .truncate()
+            .min_size(egui::vec2(ui.available_width(), 0.0));
+        ui.add(b)
+    });
+    let mut r = r.inner;
+    if !e.tip.is_empty() {
+        r = r.on_hover_text(e.tip.as_str());
+    }
+    if r.clicked() {
+        // 続けて Delete・Shift+F10 が効くように
+        r.request_focus();
+        c.msgs.push(Msg::Reveal(what.clone()));
+    }
+    if !node::has_menu(n) {
+        return;
+    }
+    let mut todo = None;
+    menu::context_menu(&r, |ui| {
+        todo = c.tree_menu(ui, n, k);
+        if todo.is_some() {
+            ui.close();
+        }
+    });
+    let at_id = r.id.with("key-menu");
+    if r.has_focus() {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)) {
+            todo = Some(Do::Node(NodeAct::Remove, k));
+        }
+        if menu::menu_key(ui) {
+            let at = r.rect.left_bottom() + egui::vec2(24.0, 0.0);
+            ui.data_mut(|d| d.insert_temp(at_id, (at, true)));
+        }
+    }
+    if let Some((at, fresh)) = ui.data(|d| d.get_temp::<(egui::Pos2, bool)>(at_id)) {
+        let close = menu::float_menu(ui, at_id, at, 320.0, fresh, |ui| {
+            let a = c.tree_menu(ui, n, k);
+            todo = todo.or(a);
+            a.is_some()
+        });
+        ui.data_mut(|d| {
+            if close {
+                d.remove::<(egui::Pos2, bool)>(at_id);
+            } else {
+                d.insert_temp(at_id, (at, false));
+            }
+        });
+    }
+    if let Some(a) = todo {
+        c.tree_do(&tree, a);
     }
 }

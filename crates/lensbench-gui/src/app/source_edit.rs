@@ -60,16 +60,6 @@ impl Lights {
         self.sources.push(s);
     }
 
-    /// i 番目の光源を消す（それを指す光束は光源を選ばない形に戻す）
-    pub(super) fn remove(&mut self, i: usize) {
-        let id = self.sources.remove(i).id;
-        for b in &mut self.beams {
-            if b.source.as_deref() == Some(id.as_str()) {
-                b.source = None;
-            }
-        }
-    }
-
     /// i 番目の光源の id を替える（それを指す光束も付け替える）
     pub(super) fn rename(&mut self, i: usize, to: &str) {
         let from = std::mem::replace(&mut self.sources[i].id, to.to_string());
@@ -553,14 +543,12 @@ mod tests {
     }
 
     #[test]
-    fn rename_and_remove_follow_the_beams() {
+    fn rename_follows_the_beams() {
         let mut l = lights();
         l.rename(0, "laser");
         assert_eq!(l.beams[0].source.as_deref(), Some("laser"));
         l.add();
         assert_eq!(l.sources[1].id, "S1");
-        l.remove(0);
-        assert_eq!((l.sources.len(), l.beams[0].source.clone()), (1, None));
     }
 
     #[test]

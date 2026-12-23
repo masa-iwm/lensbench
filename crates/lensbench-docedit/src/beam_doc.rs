@@ -5,6 +5,7 @@
 use lensbench_core::scatter::ScatterModel;
 use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::finish::FinishSpec;
+use lensbench_project::light::LightSource;
 use lensbench_project::{Beam, Block, Project};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -117,6 +118,40 @@ pub fn rename_beam_ops(p: &Project, i: usize, to: &str) -> Result<Vec<DocOp>, St
         }
     }
     Ok(ops)
+}
+
+/// 光束 name を消す操作（合わせた印のうちその光束のものも外す）。つなぐ元にしている光源があれば、その光源を挙げた誤り
+/// （光源のパワーが決まらなくなる）
+pub fn remove_beam_ops(p: &Project, name: &str) -> Result<Vec<DocOp>, String> {
+    let feeds = |s: &&LightSource| s.from_beam.as_ref().is_some_and(|f| f.beam == name);
+    let used: Vec<&str> = (p.sources.iter().filter(feeds))
+        .map(|s| s.id.as_str())
+        .collect();
+    if !used.is_empty() {
+        return Err(trf(
+            "Beam {} can't be removed: it gives the power of light source {}. Change that light source first",
+            &[&name, &used.join(", ")],
+        ));
+    }
+    let mut q = p.clone();
+    q.beams.retain(|b| b.name != name);
+    q.fitted.retain(|m| m.beam() != Some(name));
+    doc_ops::diff(p, &q)
+}
+
+/// 光源 id を消す操作（それを選んでいた光束は、光源を選ばない形に戻す）。残る光源のつなぎが成り立たなければ誤り
+pub fn remove_source_ops(p: &Project, id: &str) -> Result<Vec<DocOp>, String> {
+    let mut q = p.clone();
+    q.sources.retain(|s| s.id != id);
+    for b in q
+        .beams
+        .iter_mut()
+        .filter(|b| b.source.as_deref() == Some(id))
+    {
+        b.source = None;
+    }
+    q.check_sources().map_err(|e| e.to_string())?;
+    doc_ops::diff(p, &q)
 }
 
 /// 名前の並びが old から new に変わった後の、名前 name の物の名前。残っていれば同じ名前、並びの数が同じで同じ場所に

@@ -137,12 +137,10 @@ impl App {
     }
 
     fn menu_list(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        for m in Menu::ALL {
-            menu::menu_button(ui, m.name(), |ui| {
-                let rows = model::rows(self, m);
-                self.rows_ui(ctx, ui, rows, cmd);
-            });
-        }
+        menu::bar(ui, &Menu::ALL.map(Menu::name), |ui, k| {
+            let rows = model::rows(self, Menu::ALL[k]);
+            self.rows_ui(ctx, ui, rows, cmd);
+        });
     }
 
     /// メニューの行を描く。項目を押したら閉じる（印の付く項目は開いたまま）
