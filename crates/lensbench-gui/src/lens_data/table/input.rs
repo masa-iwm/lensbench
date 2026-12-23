@@ -144,6 +144,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         let p = Paste {
             rows: c.rows,
             targets: &targets,
+            ranged: v.selected.len() > 1,
             all: &all,
             cols: &v.cols,
             all_cols: &v.all_cols,
@@ -368,6 +369,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             let p = Paste {
                 rows: c.rows,
                 targets: &v.selected,
+                ranged: v.selected.len() > 1,
                 all: &all,
                 cols: &v.cols,
                 all_cols: &v.all_cols,
@@ -458,6 +460,7 @@ pub(super) fn csv(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, ask: Opti
         let p = Paste {
             rows: c.rows,
             targets: &all,
+            ranged: false,
             all: &all,
             cols: &v.all_cols,
             all_cols: &v.all_cols,

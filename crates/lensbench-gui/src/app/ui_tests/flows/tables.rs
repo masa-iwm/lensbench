@@ -505,6 +505,17 @@ fn flow_lens_data_fill_selected_rows() {
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
     assert!(d.app().c.d.doc.is_at(&c0), "{}", d.app().test_state());
+    // 1 つのセルに 1 つの値を貼ると、そのセルだけ（下の行には書かない）
+    let semis =
+        |d: &Drive| -> Vec<f64> { d.app().c.d.sys.ld_rows.iter().map(|r| r.semi).collect() };
+    let mut want = semis(&d);
+    want[2] = 4.0;
+    semi_cell(&mut d, 2);
+    d.h.event(egui::Event::Paste("4".into()));
+    d.settle();
+    assert_eq!(semis(&d), want);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
     // 貼り付け（1 つの値を選んだ 3 行へ）も 1 段
     semi_cell(&mut d, 3);
     for _ in 0..2 {

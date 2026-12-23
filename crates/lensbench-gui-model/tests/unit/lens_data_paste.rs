@@ -21,6 +21,7 @@ fn paste_acts(
     let p = Paste {
         rows,
         targets,
+        ranged: true,
         all,
         cols,
         all_cols,
@@ -100,6 +101,21 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     // 1 つの値を選んだ範囲の行の今の列に
     let acts = paste_acts(&rows, &[1, 2], &all, &cols, &cols, 3, "7", &ro);
     assert_eq!(acts.len(), 2);
+    // 範囲を選んでいなければ、今のセルだけ（下の行には書かない）
+    let one = Paste {
+        rows: &rows,
+        targets: &[1, 2],
+        ranged: false,
+        all: &all,
+        cols: &cols,
+        all_cols: &cols,
+        ci: 3,
+        clip: None,
+        ro: &ro,
+        derived: &|_, _, _| false,
+    };
+    let acts = one.acts("7");
+    assert!(matches!(&acts[..], [Act::Fields { j: 1, .. }]), "{acts:?}");
     // 種類を変えてからパラメータ（EVENASPH の r⁴）
     let acts = paste_acts(
         &rows,
@@ -176,6 +192,7 @@ fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str, clip: Option<&Cl
     let p = Paste {
         rows,
         targets: at,
+        ranged: false,
         all: &all,
         cols: &cols,
         all_cols: &cols,
@@ -300,6 +317,7 @@ fn an_empty_cell_of_a_cleared_pickup_means_flat_where_it_can() {
     let p = Paste {
         rows: &rows,
         targets: &all,
+        ranged: false,
         all: &all,
         cols: &cols,
         all_cols: &cols,

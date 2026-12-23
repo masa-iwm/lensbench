@@ -83,6 +83,8 @@ pub struct Paste<'a> {
     pub rows: &'a [Row],
     /// 見出しなしの字を上から当てる行
     pub targets: &'a [usize],
+    /// 行の範囲を選んで貼るか（1 つの値を targets の全部に書く。でなければ最初の行だけ）
+    pub ranged: bool,
     /// 見出しつきの字を上から当てる行（全部の面）
     pub all: &'a [usize],
     /// 出している列
@@ -148,9 +150,9 @@ impl Paste<'_> {
                 .map(|k| self.cols.get(self.ci + k).map(|c| Dst::Value(*c)))
                 .collect();
             let clip = self.clip.map_or(&[][..], |c| c.cells(text));
-            let single = lines.len() == 1 && lines[0].len() == 1;
+            let fill = self.ranged && lines.len() == 1 && lines[0].len() == 1;
             for (n, &j) in self.targets.iter().enumerate() {
-                let n = if single { 0 } else { n };
+                let n = if fill { 0 } else { n };
                 let Some(cells) = lines.get(n) else { break };
                 let clip: Vec<&ClipCell> = clip.iter().filter(|c| c.row == n).collect();
                 self.row(&mut p, j, &map, cells, &clip);

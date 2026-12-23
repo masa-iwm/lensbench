@@ -31,6 +31,7 @@ fn paste(h: &mut Harness<'static, App>, text: &str) -> usize {
             let p = Paste {
                 rows: ctx.rows,
                 targets: &all,
+                ranged: false,
                 all: &all,
                 cols: &cols,
                 all_cols: &cols,
