@@ -263,7 +263,7 @@ impl Detector {
 fn camera() -> Detector {
     Detector::new(
         lensbench_project::light::CAMERA,
-        ObjectArg::new("", "Camera", camera_specs)
+        ObjectArg::new("", "Camera", lensbench_gui_model::sys_fields::camera_specs)
             .note("Sensor of the power budget. It starts with placeholder values (5 µm, 1000 × 1000, QE 1): set those of your camera. The quantum efficiency is a number or a table [[wavelength µm, QE], …]. Give the exposure time or the exposure target, not both")
             .groups(CAMERA_GROUPS)
             .file_name("camera.json"),
@@ -272,62 +272,6 @@ fn camera() -> Detector {
 
 /// カメラの欄の組
 const CAMERA_GROUPS: &[(&str, &str)] = &[("sensor.", "Sensor"), ("exposure", "Exposure")];
-
-/// カメラの欄の項目（`lensbench_project::light::Camera` の項目）
-fn camera_specs() -> Vec<Value> {
-    let f = |name: &str, ty: &str, unit: &str, doc: &str, required: bool| serde_json::json!({"name": name, "type": ty, "default": null, "unit": unit, "doc": doc, "required": required});
-    let mut v = vec![
-        f(
-            "sensor.pixel_um",
-            "nums",
-            "µm",
-            "Pixel size [µm] (x, y; one value for square pixels)",
-            true,
-        ),
-        f("sensor.pixels", "nums", "", "Pixel count (x, y)", true),
-        f(
-            "sensor.qe",
-            "json",
-            "",
-            "Quantum efficiency (a number or [[wavelength µm, QE], …])",
-            true,
-        ),
-        f(
-            "sensor.full_well",
-            "num",
-            "e-",
-            "Full well [e-] (0 or empty: no saturation)",
-            false,
-        ),
-        f(
-            "sensor.read_noise",
-            "num",
-            "e-",
-            "Read noise [e- rms]",
-            false,
-        ),
-        f(
-            "sensor.bits",
-            "count",
-            "",
-            "AD bits (0 or empty: not quantized)",
-            false,
-        ),
-        f("exposure_s", "num", "s", "Exposure time [s]", false),
-        f(
-            "exposure_target_e",
-            "num",
-            "e-",
-            "Exposure target [e-]: electrons of the brightest pixel per exposure",
-            false,
-        ),
-    ];
-    v[0]["len"] = serde_json::json!(2);
-    v[1]["len"] = serde_json::json!(2);
-    v[6]["conflicts"] = serde_json::json!(["exposure_target_e"]);
-    v[7]["conflicts"] = serde_json::json!(["exposure_s"]);
-    v
-}
 
 /// 検出器の欄（組み込みのカメラと、拡張が足した順）
 pub fn detectors() -> Vec<Detector> {

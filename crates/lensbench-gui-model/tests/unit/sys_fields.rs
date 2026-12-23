@@ -1,0 +1,275 @@
+//! 右の設定のシステムの欄（開口・視野・波長・環境・検出器）の試験
+
+use lensbench_core::system::ApertureKind;
+use lensbench_docedit::sys_doc::SysDoc;
+use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sysset::{Choice, FieldKind, FieldPt, Wave};
+use lensbench_gui_base::sheet::{copy_all, paste_plan, Sheet};
+use lensbench_gui_model::fields::{Kind, Row};
+use lensbench_gui_model::sys_fields::*;
+use serde_json::{json, Map, Value};
+
+fn blank() -> SysForm {
+    SysForm::of_combo(&SysDoc::blank())
+}
+
+/// 見本の文書の系の値
+fn sample(name: &str) -> SysDoc {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let t = std::fs::read_to_string(root.join(name)).unwrap();
+    let v: Value = serde_json::from_str(&t).unwrap();
+    let p = lensbench_docedit::doc_open::open(&v, &root).unwrap();
+    SysDoc::new(&p, None, &Default::default())
+}
+
+fn names(rows: &[Row<SysForm>]) -> Vec<String> {
+    rows.iter().map(|r| r.full_name().to_string()).collect()
+}
+
+/// 欄 r に k 番目を選ぶ
+fn pick(f: &mut SysForm, r: Row<SysForm>, k: usize) {
+    let Kind::Pick { all, get, set } = r.kind else {
+        panic!("{}", r.name)
+    };
+    assert!(k < all().len());
+    set(f, r.i, k);
+    assert_eq!(get(f, r.i), Some(k), "{}", r.name);
+}
+
+/// 描く前に写して書き戻しても、文書の値は変わらない
+#[test]
+fn the_form_writes_back_what_it_read() {
+    for name in [
+        "P1_tilted.json",
+        "P6_states_focus_group.json",
+        "P16_twyman_green.json",
+        "P27_power_budget.json",
+    ] {
+        let mut d = sample(name);
+        let was = d.doc();
+        SysForm::of_combo(&d).apply_to(&mut d);
+        assert!(d.doc() == was, "{name}");
+    }
+}
+
+/// 開口の種類で出す欄が決まる。種類を変えても入射瞳径と前の絞りの径は引き継ぎ、値のある種類は初めの値から
+#[test]
+fn aperture_fields_follow_the_kind() {
+    let mut f = blank();
+    pick(&mut f, aperture_kind(), 0);
+    f.epd = 8.0;
+    assert_eq!(names(&aperture_rows(&f, true)), ["Aperture value"]);
+    pick(&mut f, aperture_kind(), 1);
+    assert_eq!(
+        (f.aperture, f.ap_value, f.epd),
+        (ApertureKind::FNum, 5.0, 8.0)
+    );
+    assert_eq!(
+        names(&aperture_rows(&f, true)),
+        ["Aperture value", "Stop diameter (drawing only)"]
+    );
+    assert_eq!(names(&aperture_rows(&f, false)), ["Aperture value"]);
+    f.ap_value = 2.8;
+    pick(&mut f, aperture_kind(), 1);
+    assert_eq!(f.ap_value, 2.8);
+    let float = ApertureKind::ALL
+        .iter()
+        .position(|k| *k == ApertureKind::Float)
+        .unwrap();
+    pick(&mut f, aperture_kind(), float);
+    assert_eq!(names(&aperture_rows(&f, true)), ["Stop diameter"]);
+    assert!(aperture_rows(&f, false).is_empty());
+    // 前の絞りの要素へ書き戻す
+    let mut d = sample("P1_tilted.json");
+    f.epd = 9.0;
+    f.apply_to(&mut d);
+    assert_eq!((d.sys().aperture.value, d.stop_semi()), (0.0, 4.5));
+}
+
+/// どの欄も、書いた値を読み返す
+#[test]
+fn every_field_reads_back_what_it_writes() {
+    let mut f = blank();
+    for r in [aiming(), afocal(), field_kind(), field_norm()] {
+        let Kind::Pick { all, .. } = &r.kind else {
+            panic!("{}", r.name)
+        };
+        for k in 0..all().len() {
+            pick(&mut f, r.clone(), k);
+        }
+    }
+    pick(&mut f, afocal(), 0);
+    assert!(f.afocal.is_none());
+    let rows = [telecentric(), vig_interp()].into_iter();
+    for r in rows.chain(clips()).chain(env_rows()) {
+        match r.kind {
+            Kind::Num(n) => {
+                (n.set)(&mut f, r.i, 0.5);
+                assert_eq!((n.get)(&f, r.i), 0.5, "{}", r.name);
+            }
+            Kind::Check { get, set } => {
+                let was = get(&f, r.i);
+                set(&mut f, r.i, !was);
+                assert_eq!(get(&f, r.i), !was, "{}", r.name);
+            }
+            _ => panic!("{}", r.name),
+        }
+    }
+}
+
+/// 条件で定める視野だけ、条件と面の欄が出る。面での位置なら面は 1 つ
+#[test]
+fn solve_fields_follow_the_condition() {
+    let mut f = blank();
+    f.field_kind = FieldKind::Angle;
+    assert!(solve_rows(&f).is_empty());
+    f.field_kind = FieldKind::Solve;
+    assert_eq!(names(&solve_rows(&f)), ["Condition", "Surface"]);
+    let cond = solve_rows(&f).remove(0);
+    pick(&mut f, cond, 1);
+    let rows = solve_rows(&f);
+    assert_eq!(names(&rows), ["Condition", "Surface 1", "Surface 2"]);
+    for (r, t) in rows.iter().skip(1).zip(["L1:1", "image"]) {
+        let Kind::Word { set, .. } = r.kind else {
+            panic!("{}", r.name)
+        };
+        set(&mut f, r.i, t.into());
+    }
+    assert_eq!((&*f.field_solve.s1, &*f.field_solve.s2), ("L1:1", "image"));
+}
+
+/// 波長の組は、3 つなら真ん中が主波長
+#[test]
+fn presets_set_the_primary_wave() {
+    let mut f = blank();
+    f.primary = 3;
+    for (name, set) in PRESETS {
+        use_preset(&mut f, set);
+        let mid = if set.len() == 3 { 2 } else { 1 };
+        assert_eq!((f.waves.len(), f.primary), (set.len(), mid), "{name}");
+    }
+}
+
+/// ガラスカタログの名前は大文字と小文字を分けない。候補がまだ無ければ、無いとは言わない
+#[test]
+fn glass_catalogs_are_compared_without_case() {
+    let of = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+    let known = of(&["SCHOTT", "OHARA"]);
+    assert!(!glass_missing("schott", &known) && glass_missing("HOYA", &known));
+    assert!(!glass_missing("HOYA", &[]));
+    assert_eq!(glass_rest(&of(&["Schott"]), &known), ["OHARA"]);
+}
+
+/// 検出器: 欄に出さないセンサの参照は、読んだ項目に残す
+#[test]
+fn a_catalog_sensor_is_kept() {
+    let map = |v: Value| -> Map<String, Value> { v.as_object().cloned().unwrap() };
+    let was = map(json!({"sensor": {"catalog": {"vendor": "V", "part": "P"}}, "exposure_s": 1}));
+    let own = map(json!({"sensor": {"bits": 8}}));
+    assert!(sensor_is_ref(&was) && !sensor_is_ref(&own));
+    let mut new = map(json!({"exposure_s": 2}));
+    keep_sensor(&was, &mut new);
+    assert_eq!(new["sensor"], was["sensor"]);
+    let mut new = Map::new();
+    keep_sensor(&own, &mut new);
+    assert!(new.is_empty());
+    let specs = camera_specs();
+    assert!(specs.iter().any(|s| s["name"] == "exposure_target_e"));
+}
+
+/// カメラに合わせる: マウントの面は空気と検出器のほかの要素。することが無ければ頼まない
+#[test]
+fn camera_fit_asks_only_for_something() {
+    let d = sample("P27_power_budget.json");
+    let ids = mount_ids(&d);
+    let own = &d.detector().unwrap().id;
+    assert!(!ids.is_empty() && !ids.contains(own) && !ids.iter().any(String::is_empty));
+    assert_eq!(fit_params(false, None), None);
+    assert_eq!(fit_params(true, None), Some(json!({"window": true})));
+    let m = fit_params(false, Some("L1"));
+    assert_eq!(m, Some(json!({"window": false, "mount": "L1"})));
+    let checks = [
+        json!({"fit": "waves", "ok": false, "note": "a"}),
+        json!({"fit": "waves", "ok": true, "note": "b"}),
+        json!({"fit": "camera", "ok": false, "note": "c"}),
+    ];
+    assert_eq!(fit_problems(&checks, "waves"), ["a"]);
+    assert_eq!(notes_of(&json!({"notes": ["x"]})), ["x"]);
+}
+
+/// 視野: 書いた値・誤り・前の行から足す・全部消しても 1 行残す
+#[test]
+fn field_sheet() {
+    let mut v = vec![FieldPt::y(0.0), FieldPt::y(5.0)];
+    let mut sh = FieldSheet {
+        fields: &mut v,
+        vig: true,
+        unit: "°",
+    };
+    assert_eq!(sh.cols(), 8);
+    assert_eq!(sh.header(0, None), "x [°]");
+    sh.set(1, 0, "2").unwrap();
+    assert!(sh.set(1, 2, "-1").is_err());
+    assert!(sh.set(1, 1, "a").is_err());
+    sh.set(1, 7, "0.5").unwrap();
+    sh.add_row("3").unwrap();
+    assert_eq!((sh.fields[2].x, sh.fields[2].y), (3.0, 6.0));
+    assert!(sh.add_row("x").is_err());
+    assert_eq!(sh.rows(), 3);
+    sh.remove(0..=2);
+    assert_eq!(sh.rows(), 1);
+    assert_eq!(v[0], FieldPt::y(0.0));
+}
+
+/// 波長: 範囲・主波長は 1 つで、挿入・入れ替え・削除に付いていく
+#[test]
+fn wave_sheet() {
+    let mut f = SysForm::of_combo(&SysDoc::blank());
+    f.waves = [0.48, 0.55, 0.65].map(Wave::um).to_vec();
+    f.primary = 2;
+    let mut sh = WaveSheet { f: &mut f };
+    assert!(sh.set(0, 0, "40").is_err());
+    assert!(sh.set(0, 0, "").is_err());
+    sh.set(2, 2, "true").unwrap();
+    assert_eq!(sh.f.primary, 3);
+    sh.set(2, 2, "false").unwrap();
+    assert_eq!(sh.f.primary, 3);
+    sh.insert(0);
+    assert_eq!(sh.f.primary, 4);
+    sh.swap(2);
+    assert_eq!(sh.f.primary, 3);
+    sh.remove(0..=0);
+    assert_eq!(sh.f.primary, 2);
+    assert_eq!(sh.f.waves[1].um, 0.65);
+    sh.remove(1..=1);
+    assert_eq!(sh.f.primary, 2);
+    sh.remove(0..=1);
+    assert_eq!((sh.rows(), sh.f.primary), (1, 1));
+}
+
+/// 視野と波長の表まるごとを見出しつきで写して貼り戻すと何も書かない（全桁）。表計算で変えた値だけ書く
+#[test]
+fn copy_paste_back_keeps_values() {
+    let mut v = vec![FieldPt::y(0.0), FieldPt::y(1.0 / 3.0)];
+    let sh = FieldSheet {
+        fields: &mut v,
+        vig: true,
+        unit: "°",
+    };
+    let t = copy_all(&sh);
+    assert!(t.contains(&format!("{}", 1.0 / 3.0)), "{t}");
+    let p = paste_plan(&sh, &t, (0, 0), None);
+    assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
+    let mut f = SysForm::of_combo(&SysDoc::blank());
+    f.waves = [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec();
+    f.primary = 2;
+    let sh = WaveSheet { f: &mut f };
+    let t = copy_all(&sh);
+    assert!(t.contains("0.4861327\t"), "{t}");
+    let p = paste_plan(&sh, &t, (0, 0), None);
+    assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
+    // 表計算は true を TRUE に変える: 同じ値と見る。変えた主波長だけ書く
+    let up = t.replace("true", "TRUE").replacen("false", "TRUE", 1);
+    let p = paste_plan(&sh, &up, (0, 0), None);
+    assert_eq!(p.writes, vec![(0, 2, "true".to_string())], "{p:?}");
+}

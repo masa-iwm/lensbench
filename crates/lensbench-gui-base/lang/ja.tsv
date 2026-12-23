@@ -237,6 +237,7 @@ Object-height fields need a finite object	物体高の視野は物体が有限�
 id:surface, object or image	id:面、object か image
 Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる
+Stop diameter (drawing only)	絞りの径（図だけ）
 Stop diameter (drawing only) [mm]	絞りの径（図だけ）[mm]
 {} stop elements on the path (keep only one)	経路の上に絞りの要素が {} 個（1 つだけにする）
 Make the stop an element	絞りを要素にする

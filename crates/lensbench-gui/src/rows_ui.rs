@@ -4,20 +4,23 @@ use lensbench_gui_kit::widgets::name_edit::name_edit;
 use lensbench_gui_kit::widgets::Num;
 use lensbench_gui_model::fields::{self as mf, Kind, List, Many, Row};
 
-use super::*;
+use egui::{RichText, Ui};
+use lensbench_gui_base::i18n::tr;
+use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields;
 
 /// 欄の周り
-pub(super) struct RowCx<'a> {
+pub(crate) struct RowCx<'a> {
     /// 経路の番号（欄の id）
-    pub(super) k: usize,
+    pub(crate) k: usize,
     /// 要素の id（誤りの控えの鍵）
-    pub(super) id: &'a str,
+    pub(crate) id: &'a str,
     /// 膜の候補
-    pub(super) coats: &'a [String],
+    pub(crate) coats: &'a [String],
 }
 
 /// 欄の並びを描く。選びを変えたら、その後ろの欄を新しい形の物にする
-pub(super) fn list<T>(ui: &mut Ui, v: &mut T, cx: &RowCx, rows: impl Fn(&T) -> Vec<Row<T>>) {
+pub(crate) fn list<T>(ui: &mut Ui, v: &mut T, cx: &RowCx, rows: impl Fn(&T) -> Vec<Row<T>>) {
     let mut all = rows(v);
     let mut i = 0;
     while let Some(r) = all.get(i) {
@@ -32,7 +35,7 @@ pub(super) fn list<T>(ui: &mut Ui, v: &mut T, cx: &RowCx, rows: impl Fn(&T) -> V
 }
 
 /// 欄 r を描き、変えたら v に書く。mark は名前の後ろの印。一覧の選びを変えたら true
-pub(super) fn draw<T>(
+pub(crate) fn draw<T>(
     ui: &mut Ui,
     v: &mut T,
     r: &Row<T>,
@@ -113,7 +116,7 @@ fn hover(r: egui::Response, hint: &str) -> egui::Response {
 }
 
 /// 単位を数の後ろの字に（度だけは空けない）
-fn suffix(unit: &str) -> String {
+pub(crate) fn suffix(unit: &str) -> String {
     match unit {
         "" | "°" => unit.to_string(),
         _ => format!(" {unit}"),
@@ -121,7 +124,13 @@ fn suffix(unit: &str) -> String {
 }
 
 /// 数の値の部品。変えたら v に書く
-fn num_edit<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, n: &mf::Num<T>, suffix: &str) -> egui::Response {
+pub(crate) fn num_edit<T>(
+    ui: &mut Ui,
+    v: &mut T,
+    r: &Row<T>,
+    n: &mf::Num<T>,
+    suffix: &str,
+) -> egui::Response {
     let was = (n.get)(v, r.i);
     let mut x = was;
     let out = if n.int {

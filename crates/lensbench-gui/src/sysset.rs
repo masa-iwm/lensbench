@@ -10,6 +10,7 @@ use lensbench_docedit::sys_parts::SysHead;
 use lensbench_gui_base::argform::{flatten, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::sys_fields::{self as sf, SysForm};
 
 pub(crate) mod form;
 pub(crate) mod glass_tpl;
@@ -20,12 +21,6 @@ pub(crate) use lensbench_docedit::sysset::*;
 
 /// 系の設定の窓が描く文書の写し
 type SysWin = lensbench_docedit::sys_doc::SysDoc;
-
-/// 浮動開口の欄の説明
-pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)";
-
-/// 機構部品の欄の説明
-pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part";
 
 pub(crate) use lensbench_gui_model::sections::Sec;
 
@@ -203,8 +198,8 @@ fn detector_ui(
             match crate::ext::detector_json(&d.kind, &draft.vals) {
                 Some(Ok(serde_json::Value::Object(mut m))) => {
                     // 参照のセンサは欄に無いので、ブロックの値を残す
-                    if let Some(r) = d.params.get("sensor").filter(|_| is_ref) {
-                        m.insert("sensor".into(), r.clone());
+                    if is_ref {
+                        sf::keep_sensor(&d.params, &mut m);
                     }
                     d.params = m.clone();
                     draft.params = m;
@@ -284,27 +279,11 @@ fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTable
 struct ComboExtra<'a>(&'a mut SysWin, &'a mut SourceWaves);
 
 impl form::Extra for ComboExtra<'_> {
-    fn aperture_rows(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
-        let c = &*self.0;
-        // 前に自動で置く絞りの径（EPD は入射瞳径の欄が兼ねる。絞りが要素なら要素の半径）
-        if f.aperture != ApertureKind::Epd && c.lead_stop() {
-            let lbl = ui.label(if f.aperture == ApertureKind::Float {
-                tr("Stop diameter [mm]")
-            } else {
-                tr("Stop diameter (drawing only) [mm]")
-            });
-            // 欄の値（f）を変える。c を直接変えると後の apply_to で戻る
-            ui.add(
-                lensbench_gui_kit::widgets::Num::new(&mut f.epd)
-                    .range(1e-3..=1e4)
-                    .max_decimals(4),
-            )
-            .labelled_by(lbl.id);
-            ui.end_row();
-        }
+    fn lead_stop(&self) -> bool {
+        self.0.lead_stop()
     }
 
-    fn after_aperture(&mut self, ui: &mut Ui, f: &form::SysForm) {
+    fn after_aperture(&mut self, ui: &mut Ui, f: &SysForm) {
         if !self.0.sys().sources.is_empty() {
             self.1.aperture_ui(ui);
         }
@@ -412,7 +391,7 @@ impl form::Extra for ComboExtra<'_> {
         crate::combo_tree::lead_air_row(ui, c);
     }
 
-    fn after_waves(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
+    fn after_waves(&mut self, ui: &mut Ui, f: &mut SysForm) {
         if !self.0.sys().sources.is_empty() {
             self.1.ui(ui, f);
         }
@@ -479,16 +458,6 @@ impl OpsReq {
     }
 }
 
-/// serve の返事の注意（訳す）
-pub(crate) fn notes_of(v: &serde_json::Value) -> Vec<String> {
-    v["notes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|n| n.as_str().map(lensbench_core::i18n::tr))
-        .collect()
-}
-
 /// 注意（ℹ）か誤り（⚠）の行
 fn notes_ui(ui: &mut Ui, notes: &Option<Result<Vec<String>, String>>) {
     let weak = theme::weak_text(ui.visuals());
@@ -514,7 +483,7 @@ impl SourceWaves {
         match (waves, v["primary"].as_u64()) {
             (Some(w), Some(p)) if !w.is_empty() => {
                 self.got = Some((w, p as usize));
-                self.notes = Some(Ok(notes_of(v)));
+                self.notes = Some(Ok(sf::notes_of(v)));
             }
             _ => self.notes = Some(Err(v.to_string())),
         }
@@ -527,15 +496,9 @@ impl SourceWaves {
 
     /// 種類 kind（`waves`・`aperture`・`camera`）の合わせた値が合っていなければ、その注意の行（⚠）
     fn check_ui(&self, ui: &mut Ui, kind: &str) {
-        for c in self.check.iter().flatten() {
-            if c["fit"] == kind && c["ok"] == false {
-                let col = lensbench_gui_kit::theme::warn(ui.visuals());
-                let n = c["note"]
-                    .as_str()
-                    .map(lensbench_core::i18n::tr)
-                    .unwrap_or_default();
-                ui.label(RichText::new(format!("⚠ {n}")).small().color(col));
-            }
+        let col = lensbench_gui_kit::theme::warn(ui.visuals());
+        for n in sf::fit_problems(self.check.as_deref().unwrap_or_default(), kind) {
+            ui.label(RichText::new(format!("⚠ {n}")).small().color(col));
         }
     }
 
@@ -545,18 +508,20 @@ impl SourceWaves {
         self.notes = Some(Err(e.to_string()));
     }
 
-    fn ui(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
+    fn ui(&mut self, ui: &mut Ui, f: &mut SysForm) {
         if let Some((w, p)) = self.got.take() {
             f.waves = w;
             f.primary = p;
         }
         let weak = theme::weak_text(ui.visuals());
         ui.horizontal_wrapped(|ui| {
-            let mut n = self.count.unwrap_or(5);
+            let (first, min, max) = sf::FIT_COUNT;
+            let was = self.count.unwrap_or(first);
+            let mut n = was;
             let lbl = ui.label(RichText::new(tr("Count")).small().color(weak));
-            ui.add(lensbench_gui_kit::widgets::Num::new(&mut n).range(1..=24))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut n).range(min..=max))
                 .labelled_by(lbl.id);
-            if n != self.count.unwrap_or(5) {
+            if n != was {
                 self.count = Some(n);
             }
             let b = ui
@@ -579,11 +544,13 @@ impl SourceWaves {
     fn aperture_ui(&mut self, ui: &mut Ui) {
         let weak = theme::weak_text(ui.visuals());
         ui.horizontal_wrapped(|ui| {
-            let mut k = self.ap_scale.unwrap_or(1.0);
+            let (first, min, max) = sf::FIT_SCALE;
+            let was = self.ap_scale.unwrap_or(first);
+            let mut k = was;
             let lbl = ui.label(RichText::new(tr("× fiber NA")).small().color(weak));
-            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(0.1..=5.0).max_decimals(3))
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(min..=max).max_decimals(3))
                 .labelled_by(lbl.id);
-            if k != self.ap_scale.unwrap_or(1.0) {
+            if k != was {
                 self.ap_scale = Some(k);
             }
             let b = ui
@@ -625,17 +592,14 @@ impl SourceWaves {
                 })
                 .response
                 .labelled_by(lbl.id);
-            let can = !self.cam.busy && (window || cur.is_some());
+            let ask = sf::fit_params(window, cur.as_deref());
+            let can = !self.cam.busy && ask.is_some();
             let b = ui
                 .add_enabled(can, egui::Button::new(tr("Fit to the camera")).small())
                 .on_hover_text(tr(
                     "From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the gap after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is",
                 ));
-            if b.clicked() {
-                let mut p = serde_json::json!({ "window": window });
-                if let Some(m) = &cur {
-                    p["mount"] = serde_json::json!(m);
-                }
+            if let Some(p) = ask.filter(|_| b.clicked()) {
                 self.cam.ask(p);
             }
             self.check_ui(ui, "camera");
@@ -647,7 +611,7 @@ impl SourceWaves {
 fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
-    let shown = form::SysForm::of_combo(c);
+    let shown = SysForm::of_combo(c);
     let mut f = shown.clone();
     form::ui(ui, &mut f, &mut ComboExtra(c, &mut tables.waves));
     // 書き戻しは径と開口の値をそろえるので、欄を変えていないのに当てると、描いただけで文書が変わる
@@ -685,19 +649,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
             .is_some_and(|r| r.is_ok())
     });
     if cam.is_some() {
-        let ids: Vec<String> = c
-            .sys()
-            .blocks
-            .iter()
-            .filter_map(|b| serde_json::to_value(b).ok())
-            .filter(|b| b.get("type").and_then(serde_json::Value::as_str) != Some("air"))
-            .filter_map(|b| {
-                b.get("id")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_string)
-            })
-            .filter(|i| Some(i.as_str()) != c.detector().map(|d| d.id.as_str()))
-            .collect();
+        let ids = sf::mount_ids(c);
         tables.waves.camera_ui(ui, &ids, id);
     }
     section(ui, Sec::Other, |ui| {
@@ -749,7 +701,7 @@ fn glass_catalogs_ui(ui: &mut Ui, s: &mut Vec<String>, cats: &[String], weak: Co
         let n = s.len();
         let (mut up, mut del) = (None, None);
         for (i, name) in s.iter().enumerate() {
-            let missing = !cats.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(name));
+            let missing = sf::glass_missing(name, cats);
             let t = RichText::new(name.as_str());
             ui.label(if missing {
                 t.color(lensbench_gui_kit::theme::error(ui.visuals()))
@@ -777,10 +729,7 @@ fn glass_catalogs_ui(ui: &mut Ui, s: &mut Vec<String>, cats: &[String], weak: Co
         if let Some(i) = del {
             s.remove(i);
         }
-        let rest: Vec<&String> = cats
-            .iter()
-            .filter(|x| !s.iter().any(|y| y.eq_ignore_ascii_case(x)))
-            .collect();
+        let rest = sf::glass_rest(s, cats);
         if !rest.is_empty() {
             lensbench_gui_kit::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
@@ -792,22 +741,8 @@ fn glass_catalogs_ui(ui: &mut Ui, s: &mut Vec<String>, cats: &[String], weak: Co
             });
         }
     });
-    ui.label(
-        RichText::new(tr(
-            "Catalogs for the glass of custom lenses, plates and beam splitters (earlier ones first; SCHOTT if empty). Choices are the AGF files in the glass folders",
-        ))
-        .small()
-        .color(weak),
-    );
+    ui.label(RichText::new(tr(sf::GLASS_NOTE)).small().color(weak));
 }
-
-/// 波長のよく使う組（F・d・C、e、He-Ne）
-const PRESETS: &[(&str, &[f64])] = &[
-    ("F d C", &[0.4861327, 0.5875618, 0.6562725]),
-    ("F' e C'", &[0.4799914, 0.5460740, 0.6438470]),
-    ("d", &[0.5875618]),
-    ("He-Ne", &[0.6328]),
-];
 
 #[cfg(test)]
 mod tests {
@@ -843,7 +778,7 @@ mod tests {
 
     /// 欄で開口の種類を k に（窓と同じ: 値のある種類は初めの値、入射瞳径は残す）
     fn set_aperture_kind(d: &mut SysDoc, k: ApertureKind) {
-        let mut f = form::SysForm::of_combo(d);
+        let mut f = SysForm::of_combo(d);
         f.aperture = k;
         if k.has_value() && k != ApertureKind::Epd {
             f.ap_value = ApertureField::initial(k);
@@ -967,7 +902,7 @@ mod tests {
         });
         assert_eq!(sd, before);
         assert_eq!(sd.doc(), doc);
-        let mut f = form::SysForm::of_combo(&sd);
+        let mut f = SysForm::of_combo(&sd);
         assert_eq!(f.epd, 8.0);
         f.epd = 6.0;
         f.apply_to(&mut sd);

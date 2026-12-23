@@ -37,15 +37,14 @@ mod layout_answer;
 pub(crate) mod mech;
 pub(crate) mod paths;
 mod raw;
-mod rows_ui;
 pub(crate) mod solved_gap;
 mod win;
+use crate::rows_ui::{self, RowCx};
 pub(crate) use bs_fields::bs_ports;
 use figure::figure;
 use lensbench_docedit::bar_edit::BarEdit;
 #[cfg(test)]
 use lensbench_draw::view2d::cube_of_prism;
-use rows_ui::RowCx;
 pub(crate) use win::Win;
 #[cfg(test)]
 pub(crate) use win::{lens_doc, test_doc, test_lens, TestWin};

@@ -287,7 +287,7 @@ impl Core {
                 } else {
                     &mut w.ap
                 };
-                q.done(r.map(|()| crate::sysset::notes_of(&v)));
+                q.done(r.map(|()| lensbench_gui_model::sys_fields::notes_of(&v)));
                 return None;
             }
             Tag::Analyze(id) => {
