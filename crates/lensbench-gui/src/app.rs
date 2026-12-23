@@ -680,7 +680,7 @@ impl Core {
     fn cutoff(&self) -> Option<f64> {
         let f = self.info_num("wfno")?;
         let um = *self.waves_um().get(self.primary().saturating_sub(1))?;
-        (f > 0.0 && um > 0.0).then(|| 1.0 / (um * 1e-3 * f))
+        ana_params::cutoff(f, um)
     }
 
     /// 解析の params（cmd・視野・波長 c と、追加の引数の JSON。図に要る引数も足す）

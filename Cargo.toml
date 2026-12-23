@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/lensbench-core", "crates/lensbench-gpu", "crates/lensbench-lang", "crates/lensbench-runs", "crates/lensbench-formats", "crates/lensbench-optim", "crates/lensbench-analysis", "crates/lensbench-project", "crates/lensbench-nsc", "crates/lensbench-step", "crates/lensbench-catalog", "crates/lensbench-design", "crates/lensbench-verify", "crates/lensbench-export", "crates/lensbench-cad", "crates/lensbench-engine", "crates/lensbench-cli", "crates/lensbench-docedit", "crates/lensbench-draw", "crates/lensbench-gui-base", "crates/lensbench-gui-model", "crates/lensbench-gui-kit", "crates/lensbench-gui", "crates/lensbench-web", "crates/lensbench-py", "crates/lensbench-sdk"]
+members = ["crates/lensbench-core", "crates/lensbench-gpu", "crates/lensbench-lang", "crates/lensbench-runs", "crates/lensbench-formats", "crates/lensbench-optim", "crates/lensbench-analysis", "crates/lensbench-project", "crates/lensbench-nsc", "crates/lensbench-step", "crates/lensbench-catalog", "crates/lensbench-design", "crates/lensbench-verify", "crates/lensbench-export", "crates/lensbench-cad", "crates/lensbench-engine", "crates/lensbench-cli", "crates/lensbench-docedit", "crates/lensbench-draw", "crates/lensbench-gui-base", "crates/lensbench-gui-model", "crates/lensbench-gui-run", "crates/lensbench-gui-kit", "crates/lensbench-gui", "crates/lensbench-web", "crates/lensbench-py", "crates/lensbench-sdk"]
 exclude = ["third_party/winit", "third_party/branches", "third_party/truck-geotrait"]
 
 [workspace.package]

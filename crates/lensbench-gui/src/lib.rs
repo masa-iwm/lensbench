@@ -18,9 +18,14 @@ mod coat_defs;
 mod combo;
 mod combo_doc;
 /// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-docedit）
-use lensbench_docedit::{doc_from, group_edit};
+use lensbench_docedit::group_edit;
+/// 計算の回し方と、Web 版の置き場（画面に依らない）
+#[cfg(target_arch = "wasm32")]
+use lensbench_gui_run::{remote_plan, web_remote, web_store};
+use lensbench_gui_run::{work_fs, worker};
 mod areas;
 mod combo_tree;
+#[cfg(not(target_arch = "wasm32"))]
 mod crash;
 mod draw_egui;
 #[cfg(test)]
@@ -50,8 +55,6 @@ mod plots;
 mod portable;
 mod print;
 mod pst_view;
-#[cfg(any(target_arch = "wasm32", test))]
-mod remote_plan;
 mod rows_ui;
 mod run_data;
 mod run_out_ui;
@@ -86,17 +89,9 @@ mod web_bg;
 #[cfg(target_arch = "wasm32")]
 mod web_cloud;
 #[cfg(target_arch = "wasm32")]
-mod web_remote;
-#[cfg(target_arch = "wasm32")]
-mod web_store;
-#[cfg(target_arch = "wasm32")]
 mod web_tabs;
 #[cfg(all(windows, feature = "webview"))]
 mod webview;
-#[cfg(any(target_arch = "wasm32", test))]
-mod wire;
-mod work_fs;
-mod worker;
 mod zoom_panel;
 
 pub use lensbench_gui_kit::fonts::WEB_FONT;
@@ -106,9 +101,6 @@ pub use tour::Args;
 pub mod menu {
     pub use lensbench_gui_kit::widgets::menu::{context_menu, menu_button, scroll};
 }
-/// Web Worker の中の入口（lensbench-web が使う）
-#[cfg(target_arch = "wasm32")]
-pub use worker::entry as web_worker;
 
 /// 拡張を入れてから GUI を起動する（外のクレートの exe の入口。見せ方は [`ext::GuiExtensions`] で同じ値に足す）
 #[cfg(not(target_arch = "wasm32"))]
@@ -286,7 +278,7 @@ pub async fn start_web(
     canvas: web_sys::HtmlCanvasElement,
     mut args: Args,
 ) -> Result<(), wasm_bindgen::JsValue> {
-    crash::install();
+    lensbench_gui_run::panics::install();
     // ここまでに入れた見本は計算の Web Worker も持っている。戻したファイルは最初の要求と一緒に渡す
     worker::set_sync_base(lensbench_core::vfs::sync::seq());
     web_store::restore().await;
@@ -323,7 +315,7 @@ pub fn set_web_cad_store(url: Option<String>) {
 
 /// Web 版: 端末をまたいで合わせる置き場の URL（例 `/store`）。別の入口（`lensbench-web` の `Extra::file_store`）が
 /// 起動の前に決める。決めてあれば、ブラウザに残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせる
-/// （約束は web_remote.rs）
+/// （約束は lensbench-gui-run の web_remote.rs）
 #[cfg(target_arch = "wasm32")]
 pub fn set_web_file_store(url: Option<String>) {
     web_remote::set_url(url.filter(|u| !u.trim().is_empty()));

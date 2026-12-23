@@ -6,7 +6,7 @@ use lensbench_docedit::runs::RunKind;
 use serde_json::Value;
 
 /// 実行 k の進み具合（[`lensbench_docedit::runs::Progress::read`] の形の JSON。走っていない・知らせが無ければ null）
-pub(crate) fn run(w: &super::Worker, k: RunKind) -> Value {
+pub fn run(w: &super::Worker, k: RunKind) -> Value {
     #[cfg(not(target_arch = "wasm32"))]
     let v = match k {
         RunKind::Optimize => serde_json::to_value(w.engine().optimize_progress()).ok(),
@@ -35,7 +35,7 @@ fn of_run(k: RunKind, all: Vec<Analysis>, id: Option<u64>) -> Option<Value> {
 
 /// 回している解析の進み具合（解析が知らせる段: 視野 × 波長など。[`lensbench_core::par::with_steps`]）
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Analysis {
+pub struct Analysis {
     /// 解析のパネルの番号（Web 版では分からないので None）
     pub id: Option<u64>,
     pub stage: String,
@@ -47,7 +47,7 @@ pub(crate) struct Analysis {
 
 impl Analysis {
     /// 「psf 5/12（残り 3 秒）」（CLI の進み具合の行と同じ文）
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let what = &self.stage;
         let eta = self.eta.map_or("?".into(), |e| format!("{e:.0}"));
         lensbench_core::i18n::tr(&format!(
@@ -63,7 +63,7 @@ impl Analysis {
 static ANALYSIS: std::sync::Mutex<Vec<(u64, Option<Analysis>)>> = std::sync::Mutex::new(Vec::new());
 
 /// 計算の側: f（解析の要求）を回す間、解析の知らせる進み具合を [`analysis`] で読めるようにする
-pub(crate) fn watch<R>(id: Option<u64>, f: impl FnOnce() -> R) -> R {
+pub fn watch<R>(id: Option<u64>, f: impl FnOnce() -> R) -> R {
     use lensbench_core::par::{self, Event};
     use lensbench_core::LockExt;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -97,7 +97,7 @@ pub(crate) fn watch<R>(id: Option<u64>, f: impl FnOnce() -> R) -> R {
 }
 
 /// 計算の側の、回している解析の進み具合（始めた順。Web 版の見張りが画面へ送る）
-pub(crate) fn analysis_here() -> Vec<Analysis> {
+pub fn analysis_here() -> Vec<Analysis> {
     use lensbench_core::LockExt;
     ANALYSIS
         .lock_ok()
@@ -108,7 +108,7 @@ pub(crate) fn analysis_here() -> Vec<Analysis> {
 
 /// 回している解析の進み具合（走っていない・まだ知らせが無ければ空）。Web 版は w の文書で回しているものだけ
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
-pub(crate) fn analysis(w: &super::Worker) -> Vec<Analysis> {
+pub fn analysis(w: &super::Worker) -> Vec<Analysis> {
     #[cfg(not(target_arch = "wasm32"))]
     return analysis_here();
     #[cfg(target_arch = "wasm32")]

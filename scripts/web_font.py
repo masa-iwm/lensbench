@@ -45,6 +45,7 @@ def chars() -> set[int]:
         list((ROOT / "crates/lensbench-gui").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-base").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-model").rglob("*.rs"))
+        + list((ROOT / "crates/lensbench-gui-run").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-kit").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-base/lang").glob("*"))
     ):

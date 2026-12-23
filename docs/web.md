@@ -6,7 +6,7 @@ GUI（lensbench-gui）を wasm にしてブラウザで動かす。コードは�
 | 所 | ネイティブ | Web |
 |---|---|---|
 | ファイル（`lensbench_core::vfs`） | `std::fs` | プロセスの中の保管場所（パス → 中身）。サンプルは起動時に入れる |
-| 計算（`worker.rs`） | 別のスレッド | Web Worker（`worker.js`、中は同じ wasm）。ファイルの保管場所は要求・結果と一緒に互いに写す（`wire.rs`） |
+| 計算（`lensbench-gui-run` の `worker.rs`） | 別のスレッド | Web Worker（`worker.js`、中は同じ wasm）。ファイルの保管場所は要求・結果と一緒に互いに写す（`wire.rs`） |
 | 並列（`lensbench_core::par`） | rayon | ページが cross-origin isolated なら、計算の Web Worker の中で rayon のスレッド（wasm-bindgen-rayon、`mt/` の版）。そうでなければ逐次 |
 | SIMD | AVX（実行時に判定） | simd128（両方の版。自動ベクトル化と、Zernike のフィッティングの AᵀA は命令を明示した経路。値は同じ） |
 | ファイルのウィンドウ（`files.rs`） | rfd（Linux は zenity） | 開く: ブラウザのファイル選択（複数選べる）で `/uploads/` に入れる。保存: `/downloads/` に書いてダウンロード。ウィンドウに落としても開ける |

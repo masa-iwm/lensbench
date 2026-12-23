@@ -41,8 +41,8 @@ thread_local! {
     static PREPARED: RefCell<Option<Prepared>> = const { RefCell::new(None) };
 }
 
-/// 起動の前に 1 回（[`crate::set_web_lens_list`]）
-pub(crate) fn set(url: String, lens_dirs: &[String], glass_dirs: &[String]) {
+/// 起動の前に 1 回（`lensbench_gui::set_web_lens_list`）
+pub fn set(url: String, lens_dirs: &[String], glass_dirs: &[String]) {
     let paths = |v: &[String]| v.iter().map(PathBuf::from).collect();
     let p = Prepared {
         url,

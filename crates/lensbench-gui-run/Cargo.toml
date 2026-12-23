@@ -1,0 +1,50 @@
+[package]
+name = "lensbench-gui-run"
+description = "How lensbench's GUI runs its computations (request queues, cancellation, when to compute while a value is dragged, the exchange with the Web Worker and the files kept in the browser), on top of the serve API of lensbench-engine; independent of the GUI toolkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[features]
+# 試験用の口（返事を受け取らずに待たせる `worker::HOLD`）。GUI の試験だけが使う
+testing = []
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+lensbench-docedit = { path = "../lensbench-docedit" }
+lensbench-engine = { path = "../lensbench-engine" }
+lensbench-gui-base = { path = "../lensbench-gui-base" }
+lensbench-project = { path = "../lensbench-project" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+web-time = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+lensbench-lang = { path = "../lensbench-lang" }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Performance",
+    "Storage",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+    "MessageEvent",
+    "MessagePort",
+    "ErrorEvent",
+    "Event",
+    "console",
+] }
+
+[dev-dependencies]
+lensbench-formats = { path = "../lensbench-formats" }

@@ -220,9 +220,16 @@ impl Doc {
 fn make_workers(ctx: &egui::Context, e: &Engine, doc: u64) -> (Worker, Worker) {
     let (ctx, ctx2) = (ctx.clone(), ctx.clone());
     (
-        Worker::new((e.clone(), doc), None, move || ctx.request_repaint()),
-        Worker::preview((e.clone(), doc), move || ctx2.request_repaint()),
+        Worker::new((e.clone(), doc), None, move || repaint(&ctx)),
+        Worker::preview((e.clone(), doc), move || repaint(&ctx2)),
     )
+}
+
+/// 計算の結果が出た。画面を描き直す（Web 版は、元のタブが裏に回っていても別の窓のパネルを描き直す）
+fn repaint(ctx: &egui::Context) {
+    ctx.request_repaint();
+    #[cfg(target_arch = "wasm32")]
+    crate::web_bg::kick();
 }
 
 /// 文書のタブの操作

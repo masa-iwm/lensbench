@@ -14,7 +14,8 @@
 //!
 //! 文書の層（`lensbench_project`・`lensbench_docedit`）、描き手（`lensbench_draw`）、言葉（`lensbench_lang`）、
 //! 部品（`lensbench_gui_base`・`lensbench_gui_kit`）、画面の中身（`lensbench_gui_model`）と口（`lensbench_engine`）は丸ごと
-//! 使ってよい。画面の中身のクレートのソースも、画面と同じ表で確かめる。
+//! 使ってよい。画面の中身と計算の回し方（`lensbench_gui_run`）のクレートの
+//! ソースも、画面と同じ表で確かめる。
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -28,6 +29,7 @@ const LAYERS: &[&str] = &[
     "lang",
     "gui_base",
     "gui_model",
+    "gui_run",
     "gui_kit",
     "gui",
 ];
@@ -244,6 +246,7 @@ fn gui_computes_only_through_the_serve_api() {
     let mut files = Vec::new();
     sources(&src, &mut files);
     sources(&src.join("../../lensbench-gui-model/src"), &mut files);
+    sources(&src.join("../../lensbench-gui-run/src"), &mut files);
     files.sort();
     let mut bad = BTreeSet::new();
     let mut used = BTreeSet::new();

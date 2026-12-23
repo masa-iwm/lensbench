@@ -72,7 +72,7 @@ thread_local! {
 }
 
 /// 合わせた結果（画面の下の行に出す）
-pub(crate) struct Report {
+pub struct Report {
     pub text: String,
     pub error: bool,
     /// 手元のファイルを置き場の分で変えた（カタログの一覧を読み直す）
@@ -80,12 +80,12 @@ pub(crate) struct Report {
 }
 
 /// 置き場の URL（例 `/store`）。別の入口が起動の前に決める。None なら合わせない
-pub(crate) fn set_url(url: Option<String>) {
+pub fn set_url(url: Option<String>) {
     URL.with(|u| *u.borrow_mut() = url.map(|s| s.trim_end_matches('/').to_string()));
 }
 
 /// 毎フレーム呼ぶ: 合わせる時なら合わせ始める（裏で回り、結果は [`take_report`]）
-pub(crate) fn tick() {
+pub fn tick() {
     let Some(url) = URL.with(|u| u.borrow().clone()) else {
         return;
     };
@@ -140,7 +140,7 @@ pub(crate) fn tick() {
 }
 
 /// 前の呼び出しから後に合わせた結果
-pub(crate) fn take_report() -> Option<Report> {
+pub fn take_report() -> Option<Report> {
     REPORT.with(|r| r.borrow_mut().take())
 }
 
@@ -524,7 +524,7 @@ async fn conflict(
 }
 
 /// 次のフレームで合わせ始める（試験用の口）
-pub(crate) fn sync_now() {
+pub fn sync_now() {
     LAST.with(|l| l.set((f64::NEG_INFINITY, l.get().1)));
 }
 
@@ -537,7 +537,7 @@ fn write_local(p: &str, b: &[u8]) -> Result<(), String> {
 }
 
 /// 衝突の写しの名前に付ける日時（手元の時刻、「2026-11-29 1030」）
-pub(crate) fn stamp() -> String {
+pub fn stamp() -> String {
     let d = js_sys::Date::new_0();
     format!(
         "{:04}-{:02}-{:02} {:02}{:02}",

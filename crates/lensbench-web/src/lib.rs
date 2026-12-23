@@ -47,7 +47,7 @@ pub struct Extra {
     /// 品の STEP の共有の置き場の URL（例 `/cad`。同じサイトの口なら Access のログインがそのまま効く）。
     /// あれば、カタログの詳細から品の STEP を取り、3D・書き出しで機構部品を詳しい形で描ける
     pub cad_store: Option<&'static str>,
-    /// 端末をまたいで合わせる置き場の URL（例 `/store`。約束は lensbench-gui の web_remote.rs）。あれば、ブラウザに
+    /// 端末をまたいで合わせる置き場の URL（例 `/store`。約束は lensbench-gui-run の web_remote.rs）。あれば、ブラウザに
     /// 残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせ、別の端末の Web 版でも同じものを開ける
     pub file_store: Option<&'static str>,
     /// Google Drive・OneDrive のクライアント ID など。None なら組み立てのときの環境変数
@@ -254,9 +254,9 @@ mod web {
     pub async fn worker_init(kind: u8) -> Result<(), JsValue> {
         let extra = super::extra();
         let boot = insert_all(&extra, true).await?;
-        lensbench_gui::web_worker::set_boot(boot);
+        lensbench_gui_run::worker::entry::set_boot(boot);
         default_dirs(&extra, true);
-        lensbench_gui::web_worker::init(kind);
+        lensbench_gui_run::worker::entry::init(kind);
         Ok(())
     }
 
@@ -269,10 +269,10 @@ mod web {
     }
 
     #[cfg(feature = "worker")]
-    /// Web Worker の中で要求を回す（受け渡しの形は lensbench-gui の wire.rs）
+    /// Web Worker の中で要求を回す（受け渡しの形は lensbench-gui-run の wire.rs）
     #[wasm_bindgen]
     pub fn worker_call(req: &[u8]) -> Vec<u8> {
-        lensbench_gui::web_worker::call(req)
+        lensbench_gui_run::worker::entry::call(lensbench_engine::global(), req)
     }
 
     #[cfg(feature = "worker")]
@@ -287,21 +287,21 @@ mod web {
     /// 見張りのスレッドから: 要求 id を回していれば、解析に途中でやめるよう頼む
     #[wasm_bindgen]
     pub fn monitor_cancel(id: u32) {
-        lensbench_gui::web_worker::cancel(id);
+        lensbench_gui_run::worker::entry::cancel(id);
     }
 
     #[cfg(feature = "worker")]
     /// 見張りのスレッドから: 要求 id を回していれば、最適化・公差・差し替え探索を止める
     #[wasm_bindgen]
     pub fn monitor_stop(id: u32, what: &str) {
-        lensbench_gui::web_worker::stop(id, what);
+        lensbench_gui_run::worker::entry::stop(lensbench_engine::global(), id, what);
     }
 
     #[cfg(feature = "worker")]
     /// 見張りのスレッドから: 最適化・公差・差し替え探索の進み具合（JSON）
     #[wasm_bindgen]
     pub fn monitor_progress() -> String {
-        lensbench_gui::web_worker::progress()
+        lensbench_gui_run::worker::entry::progress(lensbench_engine::global())
     }
 
     #[cfg(feature = "gui")]

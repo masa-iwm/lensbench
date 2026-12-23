@@ -620,10 +620,10 @@ fn inserted_elements_start_with_their_kind_air() {
     }
 }
 
-/// 玉 2 枚の組合せの 3D の図の答え（`name` は作業のファイルの名前）
-fn layout3d_answer(name: &str) -> lensbench_engine::Answer {
+/// 玉 2 枚の組合せの 3D の図の答え
+fn layout3d_answer() -> lensbench_engine::Answer {
     let p = lens_doc(2.5, 2.0, &[5.0, 5.0]);
-    let f = std::env::temp_dir().join(format!("lensbench-ct3d-{name}-{}.json", std::process::id()));
+    let f = std::env::temp_dir().join(format!("lensbench-ct3d-{}.json", std::process::id()));
     lensbench_core::vfs::write(&f, serde_json::to_string(&p).unwrap()).unwrap();
     let load = lensbench_engine::LoadReq {
         file: f.clone(),
@@ -641,32 +641,10 @@ fn layout3d_answer(name: &str) -> lensbench_engine::Answer {
     a
 }
 
-/// 3D の図の答えは、Web 版の計算の Web Worker から画面へ渡しても（バイト列にして読んでも）同じ値の型の答えになり、
-/// 画面は JSON を読まない
-#[test]
-fn layout3d_reaches_the_web_page_typed() {
-    use crate::wire::{Body, Response};
-    let a = layout3d_answer("wire");
-    let r = Response {
-        id: 1,
-        results: vec![Ok((Body::of(a.clone()).unwrap(), Vec::new()))],
-        ms: 1.0,
-        boot: [0.0; 2],
-        files: Vec::new(),
-    };
-    let b = r.encode();
-    let got = Response::decode(&b).unwrap().results.remove(0).unwrap();
-    assert_eq!(got.0.split(), (Value::Null, Some(a)));
-    // 途中で切れた返事は誤り（panic しない）
-    for n in (0..b.len()).step_by(97) {
-        assert!(Response::decode(&b[..n]).is_err(), "{n}");
-    }
-}
-
 /// 型のままの 3D の図と、serve の JSON から読んだ図は同じ（座標は JSON の丸め 0.1 µm まで）
 #[test]
 fn layout3d_typed_matches_json() {
-    let a = layout3d_answer("json");
+    let a = layout3d_answer();
     let v = a.clone().into_json().unwrap();
     let (typed, json) = (
         LayoutAnswer::new(Value::Null, Some(a)),

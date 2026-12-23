@@ -184,11 +184,7 @@ impl Remote {
             let s = Rc::new(RefCell::new(Shared {
                 kind,
                 threads,
-                // 元のタブが裏に回っていても、結果を受けて別の窓のパネルを描き直す
-                repaint: Rc::new(move || {
-                    repaint();
-                    crate::web_bg::kick();
-                }),
+                repaint: repaint.into(),
                 live: None,
                 inbox: Rc::default(),
                 inflight: None,

@@ -18,7 +18,7 @@ use lensbench_core::par::CancelToken;
 use lensbench_docedit::runs::RunKind;
 use serde_json::{Map, Value};
 
-pub(crate) use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
+pub use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
 
 mod doc_peek;
 #[cfg(test)]
@@ -27,7 +27,7 @@ use doc_peek::doc_peek;
 
 /// 要求の目的（結果をどこに入れるか）。u64 はパネルの番号
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Tag {
+pub enum Tag {
     Load,
     Info,
     Analyze(u64),
@@ -99,7 +99,7 @@ pub(crate) enum Tag {
     /// serve の外から変わった場の文書を追う（serve の doc_get。Web 版は serve が同じプロセスに無いので使わない）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Follow,
-    /// 組合せの元に戻す・やり直す（serve の undo・redo。段は serve の 1 本、[`crate::app`] の Core::undo）
+    /// 組合せの元に戻す・やり直す（serve の undo・redo。段は serve の 1 本、画面の Core::undo）
     Undo,
     /// 系の設定の「光源から」: 光源のスペクトル × QE の波長と重み（serve の waves_from_source）
     SourceWaves,
@@ -115,7 +115,7 @@ pub(crate) enum Tag {
 
 /// ユーザーカタログへの操作
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CatOp {
+pub enum CatOp {
     /// 読み込んだ組合せを項目として保存する
     Add,
     /// 一覧
@@ -126,7 +126,7 @@ pub(crate) enum CatOp {
 
 impl Tag {
     /// 実行の種類 k の計算を頼む印（serve に頼まないスクリプトは None）
-    pub(crate) fn of_run(k: RunKind) -> Option<Tag> {
+    pub fn of_run(k: RunKind) -> Option<Tag> {
         Some(match k {
             RunKind::Optimize => Tag::Optimize,
             RunKind::Swap => Tag::Swap,
@@ -139,14 +139,14 @@ impl Tag {
     }
 
     /// この印の実行の種類（実行のパネルの計算でなければ None。カードの解析 [`Tag::Analyze`] も None）
-    pub(crate) fn run_kind(&self) -> Option<RunKind> {
+    pub fn run_kind(&self) -> Option<RunKind> {
         RunKind::ALL
             .into_iter()
             .find(|k| Tag::of_run(*k).as_ref() == Some(self))
     }
 
     /// serve の method（呼び出しを束ねる [`Tag::Refresh`] だけは None）
-    pub(crate) fn method(&self) -> Option<&'static str> {
+    pub fn method(&self) -> Option<&'static str> {
         Some(match self {
             Tag::Load => "load",
             Tag::Info
@@ -197,7 +197,7 @@ impl Tag {
     }
 
     /// 解析と、合わせた値の確かめ・注意の一覧（系が変われば、待っている分は捨ててよい。値の送信を待たせない）
-    pub(crate) fn skippable(&self) -> bool {
+    pub fn skippable(&self) -> bool {
         matches!(
             self,
             Tag::Analyze(_) | Tag::Compare(..) | Tag::FitCheck | Tag::Notices
@@ -206,7 +206,7 @@ impl Tag {
 
     /// 利用者の操作でなく、画面が自分で頼む要求（解析・一覧・表の読み直し）。うまくいっても下の行の文を
     /// 上書きしない（「元に戻した」が続く解析の完了で消えない）
-    pub(crate) fn quiet(&self) -> bool {
+    pub fn quiet(&self) -> bool {
         matches!(
             self,
             Tag::Info
@@ -234,7 +234,7 @@ impl Tag {
     }
 
     /// [`Tag::Refresh`] の呼び出しの結果の行き先
-    pub(crate) fn of_refresh(method: &str) -> Tag {
+    pub fn of_refresh(method: &str) -> Tag {
         match method {
             "surface" => Tag::Surfaces,
             _ => Tag::Info,
@@ -243,7 +243,7 @@ impl Tag {
 
     /// 系を変えた後に読み直す表（[`Tag::Refresh`] の呼び出し、面の表と要約）。系を変える要求に続けて付けることも
     /// ある。途中の誤りで止まれば残りは 1 つずつ頼み直す
-    pub(crate) fn refresh_calls() -> Vec<Call> {
+    pub fn refresh_calls() -> Vec<Call> {
         vec![
             Call::Surfaces,
             Call::Analyze(Box::new(AnalyzeReq::new("info", Map::new()))),
@@ -252,7 +252,7 @@ impl Tag {
 
     /// この印の method の呼び出し: serve の JSON の params（パネルの設定など）を型の要求に読む。読めなければ
     /// JSON のまま渡し、計算の側が serve と同じ誤りを返す（画面は誤りを同じ道で受ける）
-    pub(crate) fn call(&self, params: Value) -> Call {
+    pub fn call(&self, params: Value) -> Call {
         let m = self.method().unwrap_or_default();
         Call::from_json(m, &params).unwrap_or_else(|_| Call::json(m, params))
     }
@@ -260,7 +260,7 @@ impl Tag {
     /// 長い計算（ネイティブは別のスレッドで回し、[`Worker::busy_core`]・[`Worker::busy_short`] に数えない）。
     /// 下書きの Worker の `cad_step`（配布元から大きい STEP を取る）とカタログの一覧（控えが無いと数秒かかる）も、
     /// 図の下書きとファイルを開くのを待たせない
-    pub(crate) fn long(&self) -> bool {
+    pub fn long(&self) -> bool {
         matches!(
             self,
             Tag::Optimize
@@ -275,7 +275,7 @@ impl Tag {
     }
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
-    pub(crate) fn changes_system(&self) -> bool {
+    pub fn changes_system(&self) -> bool {
         matches!(self, Tag::Load | Tag::Set | Tag::Undo)
     }
 }
@@ -305,14 +305,14 @@ impl Job {
 /// 呼び出しの誤り: 文と、計算の側の誤りの符号（`lensbench_core::error::code` の値か種類の名前、
 /// 無ければ None）。画面は符号で案内を選ぶ
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct CallErr {
+pub struct CallErr {
     pub message: String,
     pub code: Option<String>,
 }
 
 impl CallErr {
     /// 符号 c の誤り
-    pub(crate) fn coded(message: impl Into<String>, code: impl Into<String>) -> CallErr {
+    pub fn coded(message: impl Into<String>, code: impl Into<String>) -> CallErr {
         CallErr {
             message: message.into(),
             code: Some(code.into()),
@@ -320,7 +320,7 @@ impl CallErr {
     }
 
     /// 符号が c か
-    pub(crate) fn is(&self, c: &str) -> bool {
+    pub fn is(&self, c: &str) -> bool {
         self.code.as_deref() == Some(c)
     }
 }
@@ -374,7 +374,7 @@ impl From<lensbench_engine::CallError> for CallErr {
 }
 
 /// 1 つの呼び出しの結果
-pub(crate) struct Reply {
+pub struct Reply {
     pub method: String,
     /// 呼び出し（型の要求か、型を付けていない method の JSON）
     pub call: Call,
@@ -385,15 +385,15 @@ pub(crate) struct Reply {
 
 impl Reply {
     /// 型を付けていない呼び出しの JSON の params（型の呼び出しは null）
-    pub(crate) fn params(&self) -> &Value {
+    pub fn params(&self) -> &Value {
         json_params(&self.call)
     }
 }
 
 /// カタログの一覧（`lenses`）の最後の返事にかかった時間 [ms] と大きさ（Web 版。ほかは null）。
-/// 名前は [`crate::app`] の試験用の口（`lenses_ms`）の説明のとおり
+/// 名前は docs/web.md の `lenses_ms` の説明のとおり
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn list_ms() -> Value {
+pub fn list_ms() -> Value {
     #[cfg(target_arch = "wasm32")]
     return remote::LIST_MS.with(|m| m.borrow().clone());
     #[cfg(not(target_arch = "wasm32"))]
@@ -401,7 +401,7 @@ pub(crate) fn list_ms() -> Value {
 }
 
 /// 型を付けていない呼び出しの JSON の params（型の呼び出しは null）
-pub(crate) fn json_params(c: &Call) -> &Value {
+pub fn json_params(c: &Call) -> &Value {
     static NULL: Value = Value::Null;
     match c {
         Call::Json { params, .. } => params,
@@ -410,7 +410,7 @@ pub(crate) fn json_params(c: &Call) -> &Value {
 }
 
 /// 型を付けていない呼び出しの JSON の params を取り出す（型の呼び出しは null）
-pub(crate) fn into_params(c: Call) -> Value {
+pub fn into_params(c: Call) -> Value {
     match c {
         Call::Json { params, .. } => params,
         // 解析は serve の params の形（cmd と設定）に
@@ -424,7 +424,7 @@ pub(crate) fn into_params(c: Call) -> Value {
 }
 
 /// load で読むファイル
-pub(crate) fn load_file(c: &Call) -> Option<&std::path::Path> {
+pub fn load_file(c: &Call) -> Option<&std::path::Path> {
     match c {
         Call::Load(l) => Some(&l.file),
         _ => None,
@@ -432,14 +432,14 @@ pub(crate) fn load_file(c: &Call) -> Option<&std::path::Path> {
 }
 
 /// get の 1 つのパラメータの名前
-pub(crate) fn get_param(c: &Call) -> Option<&str> {
+pub fn get_param(c: &Call) -> Option<&str> {
     match c {
         Call::Get(GetReq::One(p)) => Some(p),
         _ => None,
     }
 }
 
-pub(crate) struct Done {
+pub struct Done {
     pub tag: Tag,
     pub replies: Vec<Reply>,
     pub ms: f64,
@@ -451,19 +451,19 @@ pub(crate) struct Done {
 
 impl Done {
     /// 出したときの計算の世代（[`Worker::gen`]）
-    pub(crate) fn gen(&self) -> u64 {
+    pub fn gen(&self) -> u64 {
         self.gen
     }
 
     /// 最初の呼び出しの method・params・結果（1 つだけの要求のとき）
-    pub(crate) fn first(&self) -> (&str, &Value, Result<&Value, &CallErr>) {
+    pub fn first(&self) -> (&str, &Value, Result<&Value, &CallErr>) {
         let r = &self.replies[0];
         (&r.method, r.params(), r.result.as_ref().map(|x| &x.0))
     }
 
     /// 最初の呼び出しと結果を取り出す（深い複製をしない）。エラーなら結果は null。
     /// 取り出した後の replies[0] の呼び出しは中身の無いもの、結果の値は null（method と配列は残る）。
-    pub(crate) fn take_first(&mut self) -> (Call, Value) {
+    pub fn take_first(&mut self) -> (Call, Value) {
         let empty = || Call::json("", Value::Null);
         let r = &mut self.replies[0];
         let v = match &mut r.result {
@@ -474,12 +474,12 @@ impl Done {
     }
 
     /// 最初の呼び出しの型の答えを取り出す（無ければ None。そのときは [`Done::take_first`] の JSON を読む）
-    pub(crate) fn take_typed(&mut self) -> Option<Answer> {
+    pub fn take_typed(&mut self) -> Option<Answer> {
         self.replies.first_mut().and_then(|r| r.typed.take())
     }
 
     /// 系を変える要求に付けた読み直し（GUI の call_refreshing）を分ける: 変更の返事と、残りを [`Tag::Refresh`] の返事として
-    pub(crate) fn split_change(mut self) -> (Done, Done) {
+    pub fn split_change(mut self) -> (Done, Done) {
         let rest = self.replies.split_off(1.min(self.replies.len()));
         let r = Done {
             tag: Tag::Refresh,
@@ -492,7 +492,7 @@ impl Done {
     }
 
     /// 返事ごとに同じ tag の Done に分ける（束ねた get）
-    pub(crate) fn split_same(self) -> Vec<Done> {
+    pub fn split_same(self) -> Vec<Done> {
         let (tag, ms, gen) = (self.tag, self.ms, self.gen);
         self.replies
             .into_iter()
@@ -507,7 +507,7 @@ impl Done {
     }
 
     /// 返事ごとの結果に分ける（[`Tag::Refresh`]: surface → Surfaces、analyze → Info）
-    pub(crate) fn split(self) -> Vec<Done> {
+    pub fn split(self) -> Vec<Done> {
         let (ms, gen) = (self.ms, self.gen);
         self.replies
             .into_iter()
@@ -522,7 +522,7 @@ impl Done {
     }
 
     /// 最初のエラー
-    pub(crate) fn error(&self) -> Option<(&str, &CallErr)> {
+    pub fn error(&self) -> Option<(&str, &CallErr)> {
         self.replies
             .iter()
             .find_map(|r| r.result.as_ref().err().map(|e| (r.method.as_str(), e)))
@@ -530,7 +530,7 @@ impl Done {
 }
 
 /// 計算の場（serve の場。GUI の入口で作って Worker に渡す）
-pub(crate) type Engine = Arc<lensbench_engine::Session>;
+pub type Engine = Arc<lensbench_engine::Session>;
 
 /// 1 つの呼び出し（場・呼び出し・スレッド数）
 type CallFn =
@@ -557,7 +557,7 @@ fn split_answer(
 
 /// 何を受ける Worker か（Web Worker の中でも同じ呼び出しを使う）
 #[derive(Clone, Copy)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// serve と同じ要求（系はプロセスに 1 つ）
     Main,
     /// 下書き（[`Worker::preview`]）
@@ -670,7 +670,7 @@ fn folders(p: &Value) -> Value {
 }
 
 /// フォルダの並びにある AGF の名前（拡張子なし、重なりは前のもの、名前の順）
-pub(crate) fn agf_names(dirs: &[String]) -> Vec<String> {
+pub fn agf_names(dirs: &[String]) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for d in dirs {
         let Ok(rd) = lensbench_core::vfs::read_dir(d) else {
@@ -711,20 +711,20 @@ fn folders_of_test_glass() {
 }
 
 /// 試験用: 返事を受け取らずに待たせる（読み込み中の画面を時間に頼らずに見る）
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Hold {
+pub enum Hold {
     Nothing,
     /// 本体の計算だけ（下書きは届く）
     Main,
     All,
 }
 
-#[cfg(test)]
-pub(crate) static HOLD: Mutex<Hold> = Mutex::new(Hold::Nothing);
+#[cfg(any(test, feature = "testing"))]
+pub static HOLD: Mutex<Hold> = Mutex::new(Hold::Nothing);
 
-pub(crate) struct Worker {
-    #[cfg(test)]
+pub struct Worker {
+    #[cfg(any(test, feature = "testing"))]
     draft: bool,
     tx: Sender<Job>,
     /// 長い要求のスレッド（ネイティブの本体の Worker だけ。無ければ tx）
@@ -842,7 +842,7 @@ impl Runner {
 impl Worker {
     /// `repaint` は結果が出たときに呼ぶ（GUI を描き直させる）
     /// `doc` は GUI の文書の番号（Web 版は計算の Web Worker を文書で分け合い、場を文書ごとに持つ）
-    pub(crate) fn new(
+    pub fn new(
         engine: (Engine, u64),
         threads: Option<usize>,
         repaint: impl Fn() + Send + Sync + 'static,
@@ -852,16 +852,13 @@ impl Worker {
 
     /// 計算の場（ネイティブ）
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn engine(&self) -> &Engine {
+    pub fn engine(&self) -> &Engine {
         &self.engine
     }
 
     /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_step`・`catalog_step`・`doc_peek` だけを受ける。serve の系・順番待ちとは
     /// 別に回すので、解析を回している間も図とカタログが出る）
-    pub(crate) fn preview(
-        engine: (Engine, u64),
-        repaint: impl Fn() + Send + Sync + 'static,
-    ) -> Worker {
+    pub fn preview(engine: (Engine, u64), repaint: impl Fn() + Send + Sync + 'static) -> Worker {
         Self::with_call(engine, None, repaint, false, Kind::Preview)
     }
 
@@ -876,7 +873,7 @@ impl Worker {
         // 文書の番号は Web 版の分け合う Web Worker で使う（ネイティブは場 engine が文書ごと）
         #[cfg(not(target_arch = "wasm32"))]
         let _ = doc;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         let is_draft = !matches!(kind, Kind::Main);
         let (tx, jobs) = channel::<Job>();
         let (done, rx) = channel::<Done>();
@@ -955,7 +952,7 @@ impl Worker {
             Box::new(repaint),
         );
         Worker {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             draft: is_draft,
             tx,
             tx_long,
@@ -982,20 +979,20 @@ impl Worker {
     }
 
     /// 1 つの呼び出し
-    pub(crate) fn send(&mut self, tag: Tag, call: Call) {
+    pub fn send(&mut self, tag: Tag, call: Call) {
         self.send_batch(tag, vec![call]);
     }
 
     /// 印の要求に、面の表・要約の読み直し（[`Tag::refresh_calls`]）を続けて付ける。呼び出しが無ければ
     /// （[`Tag::Refresh`]）読み直しだけ
-    pub(crate) fn send_refreshing(&mut self, tag: Tag, call: Option<Call>) {
+    pub fn send_refreshing(&mut self, tag: Tag, call: Option<Call>) {
         let mut calls: Vec<Call> = call.into_iter().collect();
         calls.extend(Tag::refresh_calls());
         self.send_batch(tag, calls);
     }
 
     /// 複数の呼び出しを 1 つの要求として順に（途中でエラーになればそこで止める）
-    pub(crate) fn send_batch(&mut self, tag: Tag, calls: Vec<Call>) {
+    pub fn send_batch(&mut self, tag: Tag, calls: Vec<Call>) {
         if calls.is_empty() {
             return;
         }
@@ -1065,9 +1062,9 @@ impl Worker {
     }
 
     /// 終わった要求（無ければ None）
-    pub(crate) fn poll(&mut self) -> Option<Done> {
+    pub fn poll(&mut self) -> Option<Done> {
         self.release_held();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         {
             let h = *HOLD.lock().unwrap_or_else(|e| e.into_inner());
             if h == Hold::All || h == Hold::Main && !self.draft {
@@ -1093,32 +1090,32 @@ impl Worker {
 
     /// 今の計算の世代（系を変える要求を出すたび・[`Worker::drop_queued`] で増える）
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    pub(crate) fn gen(&self) -> u64 {
+    pub fn gen(&self) -> u64 {
         self.gen.load(Ordering::Relaxed)
     }
 
     /// 何か待っている（長い要求も）
-    pub(crate) fn busy(&self) -> bool {
+    pub fn busy(&self) -> bool {
         self.pending > 0
     }
 
     /// 待っている要求の数（下の行の「計算中（n）」）
-    pub(crate) fn pending(&self) -> usize {
+    pub fn pending(&self) -> usize {
         self.pending
     }
 
     /// 長い要求（最適化など）のほかに待っている
-    pub(crate) fn busy_short(&self) -> bool {
+    pub fn busy_short(&self) -> bool {
         self.pending > self.pending_long
     }
 
     /// 解析でない要求（系の読み込み・レイアウトなど）を待っている
-    pub(crate) fn busy_core(&self) -> bool {
+    pub fn busy_core(&self) -> bool {
         self.pending_core > 0
     }
 
     /// 実行のパネルの計算 k を止める（ほかの種類の実行・カードの解析は止めない）。待っている実行は始めずに取り下げる
-    pub(crate) fn stop_run(&self, k: RunKind) -> run_queue::Stop {
+    pub fn stop_run(&self, k: RunKind) -> run_queue::Stop {
         let r = self.runs.stop(k);
         if r == run_queue::Stop::Asked {
             progress::stop(self, k);
@@ -1128,13 +1125,13 @@ impl Worker {
 
     /// 長い要求のスレッドの解析の進み具合の番号
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn long_id(&self) -> u64 {
+    pub fn long_id(&self) -> u64 {
         self.long_id
     }
 
     /// 待っている解析を捨て、回している解析には途中でやめるよう頼む（結果は [`Worker::poll`] で捨てる）。
     /// 系を変える要求（[`Tag::changes_system`]）を出すときは自動で呼ぶ
-    pub(crate) fn drop_queued(&self) {
+    pub fn drop_queued(&self) {
         let r = self.running.lock_ok();
         self.gen.fetch_add(1, Ordering::Relaxed);
         if let Some(t) = r.as_ref() {
@@ -1149,14 +1146,15 @@ impl Worker {
 }
 
 /// 最適化・公差・差し替え探索・解析の進み具合と停止
-pub(crate) mod progress;
-pub(crate) mod run_queue;
+pub mod progress;
+pub mod run_queue;
 
 /// Worker に渡す番号の上の位: 誤りの文を日本語で（[`lensbench_core::i18n`]）
 #[cfg(target_arch = "wasm32")]
 const LANG_JA: u8 = 0x80;
 
-/// Web Worker の中（計算の側）。lensbench-web の `worker_init`・`worker_call` から呼ぶ
+/// Web Worker の中（計算の側）。lensbench-web の `worker_init`・`worker_call` から呼ぶ。
+/// 共通の計算の場（home）は入口が持ち、呼ぶたびに渡す
 #[cfg(target_arch = "wasm32")]
 pub mod entry {
     use super::*;
@@ -1170,7 +1168,7 @@ pub mod entry {
 
     /// 何を受けるか（[`Kind::code`]、上の位 [`LANG_JA`] は誤りの文の言語）
     pub fn init(code: u8) {
-        crate::crash::install();
+        crate::panics::install();
         tell_panics();
         // 誤りの文の訳の表（この Web Worker の wasm は画面と別のメモリ）
         lensbench_lang::register();
@@ -1199,7 +1197,7 @@ pub mod entry {
             }
             let g = js_sys::global();
             let msg = js_sys::Object::new();
-            let t = format!("panic: {}", crate::crash::text(info));
+            let t = format!("panic: {}", crate::panics::text(info));
             let _ = js_sys::Reflect::set(&msg, &"error".into(), &t.into());
             if let Some(f) = js_sys::Reflect::get(&g, &"postMessage".into())
                 .ok()
@@ -1220,32 +1218,27 @@ pub mod entry {
         CUR.lock_ok()
     }
 
-    /// 文書ごとの計算の場（文書 0 は共通の場 [`lensbench_engine::global`]。ほかは初めての要求で作る）。
+    /// 文書 0 のほかの、文書ごとの計算の場（初めての要求で作る。文書 0 は入口が渡す共通の場 home）。
     /// 計算の Web Worker は GUI の文書で分け合う（wasm のメモリを文書の数だけ持たない）
     static DOCS: std::sync::Mutex<Vec<(u64, Engine)>> = std::sync::Mutex::new(Vec::new());
 
     /// 文書 doc の計算の場
-    fn engine(doc: u64) -> Engine {
-        let g = lensbench_engine::global();
-        if doc == 0 {
-            return g.clone();
-        }
-        let mut d = DOCS.lock_ok();
-        if let Some((_, e)) = d.iter().find(|x| x.0 == doc) {
-            return e.clone();
+    fn engine(home: &Engine, doc: u64) -> Engine {
+        if let Some(e) = existing(home, doc) {
+            return e;
         }
         let e = Arc::new(lensbench_engine::Session::with_scope(
-            g.files().clone(),
-            g.scope().clone(),
+            home.files().clone(),
+            home.scope().clone(),
         ));
-        d.push((doc, e.clone()));
+        DOCS.lock_ok().push((doc, e.clone()));
         e
     }
 
     /// 文書 doc の場があれば（作らない。見張りが訊く文書は閉じたばかりのことがある）
-    fn existing(doc: u64) -> Option<Engine> {
+    fn existing(home: &Engine, doc: u64) -> Option<Engine> {
         if doc == 0 {
-            return Some(lensbench_engine::global().clone());
+            return Some(home.clone());
         }
         DOCS.lock_ok()
             .iter()
@@ -1270,12 +1263,12 @@ pub mod entry {
 
     /// 見張りのスレッドから: 要求 id を回していれば、最適化（what = "optimize"）・公差（"tolerance"）・
     /// 差し替え探索（"swap"）を止める（そこまでの結果を返す）。止めるのはその要求の文書の場のものだけ
-    pub fn stop(id: u32, what: &str) {
+    pub fn stop(home: &Engine, id: u32, what: &str) {
         let c = cur();
         if c.0 != id || id == 0 {
             return;
         }
-        let Some(e) = existing(c.2) else {
+        let Some(e) = existing(home, c.2) else {
             return;
         };
         match what {
@@ -1293,12 +1286,12 @@ pub mod entry {
 
     /// 見張りのスレッドから: 回している要求の文書の、最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の
     /// JSON に、どの要求かの "id" とどの文書かの "doc"）
-    pub fn progress() -> String {
+    pub fn progress(home: &Engine) -> String {
         let (id, doc) = {
             let c = cur();
             (c.0, c.2)
         };
-        let e = existing(doc);
+        let e = existing(home, doc);
         let e = e.as_deref();
         serde_json::json!({
             "id": id,
@@ -1324,7 +1317,7 @@ pub mod entry {
     }
 
     /// 要求（[`Request`] のバイト列）を回して、結果（[`Response`]）を返す
-    pub fn call(b: &[u8]) -> Vec<u8> {
+    pub fn call(home: &Engine, b: &[u8]) -> Vec<u8> {
         let q = match Request::decode(b) {
             Ok(q) => q,
             Err(e) => {
@@ -1340,7 +1333,7 @@ pub mod entry {
         };
         let main = KIND.with(Cell::get) == Kind::Main.code();
         close(&q.close);
-        let e = engine(q.doc);
+        let e = engine(home, q.doc);
         // この要求の中断の印（見張りは番号が合うときだけ印を立てる）
         let token = main.then(CancelToken::new);
         if main {
@@ -1392,14 +1385,14 @@ pub mod entry {
 }
 
 /// 画面の側: 置き場のこの版より後の変更を、計算の Web Worker に渡す（それまでは Worker も持っている見本）。
-/// 起動の前に 1 回（[`crate::start_web`]）
+/// 起動の前に 1 回（画面の `start_web`）
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn set_sync_base(seq: u64) {
+pub fn set_sync_base(seq: u64) {
     remote::BASE.with(|b| b.set(Some(seq)));
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) mod page_list;
+pub mod page_list;
 /// 画面の側: Web Worker（`worker.js`、中は同じ wasm）に要求を 1 つずつ渡す。同じ種類（[`Kind`]）の Worker は
 /// GUI の文書で 1 つの Web Worker を分け合い、文書ごとの要求の列から順番に渡す（中は文書ごとに場を持つ、
 /// [`super::entry`]。Web Worker を文書ごとに増やすと wasm のメモリが文書の数だけ要る）

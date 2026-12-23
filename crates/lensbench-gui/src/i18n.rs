@@ -49,6 +49,7 @@ mod tests {
             root.join("src"),
             root.join("../lensbench-gui-base/src"),
             root.join("../lensbench-gui-model/src"),
+            root.join("../lensbench-gui-run/src"),
             root.join("../lensbench-gui-kit/src"),
             root.join("../lensbench-docedit/src"),
         ];

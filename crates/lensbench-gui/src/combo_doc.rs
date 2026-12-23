@@ -756,10 +756,12 @@ mod tests {
             }
             let v: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-            if lensbench_docedit::doc::Doc::open(&v, &dir, None).is_err() {
+            let Ok(opened) = lensbench_docedit::doc::Doc::open(&v, &dir, None) else {
                 continue;
-            }
+            };
             let mut d = ComboDoc::of_json(&v, &dir);
+            // 画面の文書に置いても、開いた文書（正と見え方）のまま
+            assert!(d.is_at(&opened), "{f:?}");
             let want = d.project_file();
             let mut again = ComboDoc::of_json(&want, &dir);
             assert_eq!(again.project_file(), want, "{f:?}");

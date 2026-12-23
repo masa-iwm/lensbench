@@ -24,7 +24,8 @@ lensbench-core = { path = "../lensbench-core" }
 flate2 = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-lensbench-gui = { path = "../lensbench-gui" }
+lensbench-gui = { path = "../lensbench-gui", optional = true }
+lensbench-gui-run = { path = "../lensbench-gui-run", optional = true }
 lensbench-engine = { path = "../lensbench-engine" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -34,10 +35,10 @@ wasm-bindgen-rayon = { version = "1.3", optional = true }
 
 [features]
 # wasm を画面用（gui: JS の口 start）と計算の Web Worker 用（worker: worker_*・monitor_*）に分けて作る。
-# 片方だけにすると、使わない側のコード（画面なら計算、Worker なら egui の描画）がリンクで落ちて小さくなる。
+# 片方だけにすると、使わない側のコード（画面なら計算、Worker なら egui の描画）が入らず小さくなる。
 # 既定は両方（cargo check・clippy・1 つの wasm で試すとき）。scripts/build_web.sh は分けて作る
 default = ["gui", "worker"]
-gui = []
-worker = []
+gui = ["dep:lensbench-gui"]
+worker = ["dep:lensbench-gui-run"]
 # 並列: Web Worker の中で rayon のスレッドを使う。nightly と atomics のビルドが要る（scripts/build_web.sh）
 threads = ["worker", "dep:wasm-bindgen-rayon"]

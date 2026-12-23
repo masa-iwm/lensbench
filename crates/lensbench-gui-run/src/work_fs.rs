@@ -1,4 +1,4 @@
-//! 組合せの系を serve に渡す置き場: [`crate::app`] の作業フォルダの下だけをプロセスの中のメモリに置き、
+//! 組合せの系を serve に渡す置き場: GUI の作業フォルダの下だけをプロセスの中のメモリに置き、
 //! ほかのパスはふつうのファイルの口へ回す。組合せを変えるたびにディスクへ書かない（ドラッグ中も）、Windows で読み中の
 //! ファイルを置き換えられない逃げ道も要らない。計算のスレッド（[`crate::worker`]）と、系を書く GUI のスレッドの
 //! 両方がこの口の下で動く。wasm は既定の口がもともとメモリなので、そのまま
@@ -13,7 +13,7 @@ use lensbench_core::vfs::{Fs, MemFs, Stamp};
 
 /// 作業フォルダ dir の下だけメモリ、ほかは base
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) struct Overlay {
+pub struct Overlay {
     dir: PathBuf,
     mem: MemFs,
     base: Arc<dyn Fs>,
@@ -21,7 +21,7 @@ pub(crate) struct Overlay {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Overlay {
-    pub(crate) fn new(dir: PathBuf, base: Arc<dyn Fs>) -> Overlay {
+    pub fn new(dir: PathBuf, base: Arc<dyn Fs>) -> Overlay {
         Overlay {
             dir,
             mem: MemFs::new(),
@@ -89,14 +89,14 @@ impl Fs for Overlay {
 
 /// プロセスの置き場の口（作業フォルダの下はメモリ）
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn fs() -> Arc<Overlay> {
+pub fn fs() -> Arc<Overlay> {
     static S: std::sync::OnceLock<Arc<Overlay>> = std::sync::OnceLock::new();
     S.get_or_init(|| Arc::new(Overlay::new(work_dir(), lensbench_core::vfs::default_fs())))
         .clone()
 }
 
 /// f を置き場の口の下で回す
-pub(crate) fn with<R>(f: impl FnOnce() -> R) -> R {
+pub fn with<R>(f: impl FnOnce() -> R) -> R {
     #[cfg(not(target_arch = "wasm32"))]
     return lensbench_core::vfs::with(fs(), f);
     #[cfg(target_arch = "wasm32")]
@@ -104,7 +104,7 @@ pub(crate) fn with<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// 作業フォルダ（組合せの系・カタログの玉の断面を置く。ネイティブはプロセスごと）
-pub(crate) fn work_dir() -> PathBuf {
+pub fn work_dir() -> PathBuf {
     let d = lensbench_core::vfs::temp_dir().join("lensbench-gui");
     #[cfg(not(target_arch = "wasm32"))]
     let d = d.join(std::process::id().to_string());

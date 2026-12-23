@@ -14,21 +14,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// 置き場の一覧の 1 行
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Entry {
+pub struct Entry {
     pub path: String,
     pub etag: String,
 }
 
 /// 前に合わせたときの、置き場の版と中身の指紋
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Synced {
+pub struct Synced {
     pub etag: String,
     pub hash: String,
 }
 
 /// パスごとにすること
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Step {
+pub enum Step {
     /// 置き場の分を取って手元に置く
     Pull(String),
     /// 手元の分を送る。if_match は置き場の今の版（無ければ新しく作る）
@@ -47,7 +47,7 @@ pub(crate) enum Step {
 }
 
 /// 中身の指紋（FNV-1a 64 bit、16 桁）。版をまたいで変わらない（std の Hasher は変わり得る）
-pub(crate) fn hash(b: &[u8]) -> String {
+pub fn hash(b: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &x in b {
         h ^= u64::from(x);
@@ -64,7 +64,7 @@ pub(crate) fn hash(b: &[u8]) -> String {
 ///   ログインし直すまで合わせない（[`visible`]）
 ///
 /// 次の人（cur）が持ち主の預かりは返す（その人がまた合わせる）
-pub(crate) fn switch_user(
+pub fn switch_user(
     prev: &str,
     cur: &str,
     local: &BTreeMap<String, String>,
@@ -97,7 +97,7 @@ pub(crate) fn switch_user(
 }
 
 /// 合わせる手元のファイル: ほかの人の預かり（[`switch_user`]）を除く
-pub(crate) fn visible(
+pub fn visible(
     local: BTreeMap<String, String>,
     held: &BTreeMap<String, String>,
     cur: &str,
@@ -110,7 +110,7 @@ pub(crate) fn visible(
 
 /// 置き場の一覧と覚えからも、ほかの人の預かりのパスを除く（同じパスが今の人の置き場にあっても、取って預かりを
 /// 上書きしない。手元から外したままだと次の回に「手元で消した」と読んで置き場から消すので、そのパスは合わせない）
-pub(crate) fn hide_held(
+pub fn hide_held(
     remote: Vec<Entry>,
     synced: &BTreeMap<String, Synced>,
     held: &BTreeMap<String, String>,
@@ -128,7 +128,7 @@ pub(crate) fn hide_held(
 
 /// すること。remote は置き場の一覧、synced は前に合わせた版、local は手元のファイルの指紋（どれも合わせる
 /// フォルダの下だけ）
-pub(crate) fn plan(
+pub fn plan(
     remote: &[Entry],
     synced: &BTreeMap<String, Synced>,
     local: &BTreeMap<String, String>,
@@ -188,7 +188,7 @@ pub(crate) fn plan(
 
 /// 衝突した手元の分を残す名前: `<名前>（衝突 <日時>）.<拡張子>`（stamp は「2026-11-29 1030」など）。
 /// 同じ名前が taken にあれば番号を足す
-pub(crate) fn conflict_name(path: &str, stamp: &str, taken: impl Fn(&str) -> bool) -> String {
+pub fn conflict_name(path: &str, stamp: &str, taken: impl Fn(&str) -> bool) -> String {
     let (dir, file) = match path.rfind('/') {
         Some(i) => (&path[..=i], &path[i + 1..]),
         None => ("", path),
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn conflict_names() {
-        crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
+        lensbench_gui_base::i18n::set(lensbench_gui_base::i18n::Lang::En);
         let n = conflict_name("/uploads/a.zmx", "2026-11-29 1030", |_| false);
         assert_eq!(n, "/uploads/a（conflict 2026-11-29 1030）.zmx");
         let n = conflict_name("/uploads/a.zmx", "t", |p| p.ends_with("t）.zmx"));

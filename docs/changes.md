@@ -49,6 +49,8 @@
   `AsphereTryView`・`GlassView`・`GlassChangeView`・`ZoomView`・`ZoomPoint`・`ThermalView`・`ThermalPoint` と、マルチコンフィグの表の行
   `ConfigRow` は、`lensbench_engine::session::views` から `lensbench_design::views` に移った。`use` の行を直す（欄と JSON の形は変わらない）
 - カタログの一覧の行を分ける欄の名前 `REST_KEYS` は、`lensbench_engine` から `lensbench_catalog::spec` に移った。`use` の行を直す（中身は同じ）
+- Web Worker の入口 `lensbench_gui::web_worker` は、新しいクレート `lensbench-gui-run` の `lensbench_gui_run::worker::entry` に移った。
+  `call`・`stop`・`progress` は、初めに計算の場（`lensbench_engine::global()`）を受け取る
 - `lensbench_project::SplitterSpec` の `coat` は `String` から `Option<String>` になった（`None` は「書いていない」、空の字は「コーティングに
   すると決めて、名前がまだ無い」）。読む側は、空の字もコーティングなしとして扱う（分岐比で計算する）。ファイルの書き方は変わらない
 - Web 版の入口の `Extra::lens_index`（前もって作ったカタログの一覧）は、置き場のパスでなく、ページからの相対の URL になった

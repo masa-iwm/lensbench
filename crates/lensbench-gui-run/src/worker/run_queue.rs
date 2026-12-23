@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 /// 止める頼みの結果
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Stop {
+pub enum Stop {
     /// まだ始めていなかったので、回さない（結果は来ない）
     Withdrawn,
     /// 回しているので、途中でやめるよう頼む（返事が来る）
@@ -28,7 +28,7 @@ struct State {
 
 /// 文書の実行の順番待ち（画面と計算のスレッドで分け合う）
 #[derive(Clone, Default)]
-pub(crate) struct RunQueue(Arc<Mutex<State>>);
+pub struct RunQueue(Arc<Mutex<State>>);
 
 impl RunQueue {
     /// 実行 k を列に入れる（返す番号で [`RunQueue::begin`] する）

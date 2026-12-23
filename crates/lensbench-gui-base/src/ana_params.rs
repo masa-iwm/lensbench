@@ -127,6 +127,11 @@ pub fn figure_params(
 /// 非順次の図で、レイアウト図に枝を描くために追い直す光源の光線の数
 const NSC_LAYOUT_RAYS: usize = 100;
 
+/// 回折の遮断周波数 [cycles/mm]（像側の作動 F 値と波長 [µm] から）
+pub fn cutoff(wfno: f64, um: f64) -> Option<f64> {
+    (wfno > 0.0 && um > 0.0).then(|| 1.0 / (um * 1e-3 * wfno))
+}
+
 /// 周波数を頼まれていないときの既定（有効数字 2 桁）
 pub fn default_freqs(cutoff: Option<f64>) -> Vec<f64> {
     match cutoff {

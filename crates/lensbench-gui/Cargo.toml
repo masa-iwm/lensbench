@@ -50,6 +50,7 @@ lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-gui-base = { path = "../lensbench-gui-base" }
 # 画面の中身（表の行・列・字）
 lensbench-gui-model = { path = "../lensbench-gui-model" }
+lensbench-gui-run = { path = "../lensbench-gui-run" }
 lensbench-gui-kit = { path = "../lensbench-gui-kit" }
 # 図の描き手（ツールキットに依らない所）
 lensbench-draw = { path = "../lensbench-draw" }
@@ -98,9 +99,6 @@ web-sys = { version = "0.3", features = [
     "Blob",
     "BlobPropertyBag",
     "Url",
-    "Worker",
-    "WorkerOptions",
-    "WorkerType",
     "MessageEvent",
     "MessagePort",
     "MessageChannel",
@@ -110,7 +108,6 @@ web-sys = { version = "0.3", features = [
     "CloseEvent",
     "Location",
     "UrlSearchParams",
-    "ErrorEvent",
     "Event",
     "Navigator",
     "Performance",
@@ -136,6 +133,7 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"], optio
 winresource = "0.1"
 
 [dev-dependencies]
+lensbench-gui-run = { path = "../lensbench-gui-run", features = ["testing"] }
 # .zmx を組合せで開く試験が、読み込んだ系と比べる
 lensbench-formats = { path = "../lensbench-formats" }
 # 画面の振る舞いのテスト。窓も GPU も使わず、AccessKit の木でボタンを探して押す

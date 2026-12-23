@@ -9,7 +9,7 @@
 //
 // LENSES=<数> を渡すと、カタログの別の窓の一覧の品がその数か確かめる（同梱のカタログを足した入口の Web 版を回すとき）
 //
-// STORE=/store/ のように端末をまたいで合わせる置き場の URL を渡すと、その下に約束（lensbench-gui の web_remote.rs）どおりの
+// STORE=/store/ のように端末をまたいで合わせる置き場の URL を渡すと、その下に約束（lensbench-gui-run の web_remote.rs）どおりの
 // 置き場をメモリに立てる（置き場を組み込んだ入口の Web 版を回すとき。無いと一覧の GET が 404 で誤りになる）
 import http from "node:http";
 import fs from "node:fs";

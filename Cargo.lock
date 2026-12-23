@@ -3156,6 +3156,7 @@ dependencies = [
  "lensbench-gui-base",
  "lensbench-gui-kit",
  "lensbench-gui-model",
+ "lensbench-gui-run",
  "lensbench-lang",
  "lensbench-project",
  "mimalloc",
@@ -3218,6 +3219,26 @@ dependencies = [
  "lensbench-project",
  "serde",
  "serde_json",
+ "web-time",
+]
+
+[[package]]
+name = "lensbench-gui-run"
+version = "0.28.0-dev"
+dependencies = [
+ "js-sys",
+ "lensbench-core",
+ "lensbench-docedit",
+ "lensbench-engine",
+ "lensbench-formats",
+ "lensbench-gui-base",
+ "lensbench-lang",
+ "lensbench-project",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "web-time",
 ]
 
@@ -3348,6 +3369,7 @@ dependencies = [
  "lensbench-core",
  "lensbench-engine",
  "lensbench-gui",
+ "lensbench-gui-run",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-rayon",

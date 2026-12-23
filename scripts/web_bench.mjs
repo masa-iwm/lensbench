@@ -138,7 +138,7 @@ async function web(page, mt) {
   for (const s of systems) {
     const reqs = plan(`/lensbench/tests/refs/${s}/system.zmx`, "/lensbench/tests/glass", s);
     const ms = await page.evaluate(async ({ reqs, mt }) => {
-      // 受け渡しの形は lensbench-gui の wire.rs（u32 の長さ＋中身、リトルエンディアン）。呼び出しは型の要求の JSON で、
+      // 受け渡しの形は lensbench-gui-run の wire.rs（u32 の長さ＋中身、リトルエンディアン）。呼び出しは型の要求の JSON で、
       // serve と同じ method・params は型の無い口（{"method": "json", "params": {method, params}}）で渡す
       const te = new TextEncoder(), td = new TextDecoder();
       const enc = (method, params) => {

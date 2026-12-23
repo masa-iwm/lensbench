@@ -37,7 +37,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     }
     // ブロックのプロジェクトは組合せにする（読めるものは全部。ブロックが元）
     if v.get("blocks").is_some() {
-        let abs = crate::doc_from::absolute(std::path::Path::new(f));
+        let abs = lensbench_docedit::doc_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         let gui = v.get("gui").filter(|g| !g.is_null());
         match lensbench_docedit::doc::Doc::open(&v, base, gui) {
@@ -68,7 +68,7 @@ fn peek_file(
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
-            if let crate::doc_from::OpenErr::Load {
+            if let lensbench_docedit::doc_from::OpenErr::Load {
                 config: Some(k), ..
             } = e
             {
@@ -351,16 +351,12 @@ fn zmx_with_unreadable_second_config_names_it() {
 #[cfg(test)]
 #[test]
 fn opened_doc_matches_the_expected_documents() {
-    use crate::combo_doc::ComboDoc;
     use lensbench_docedit::doc::Doc;
     // 開いた文書（正と見え方）の指紋
     let opened = |m: Result<Doc, String>| -> String {
-        let Ok(m) = m else {
+        let Ok(got) = m else {
             return "refused".into();
         };
-        let mut d = ComboDoc::default();
-        d.open(m).unwrap();
-        let got = d.mark_ref();
         crate::expect::digest(&serde_json::json!([got.file(), got.view.to_map()]))
     };
     let mut ex = crate::expect::Expect::new("opened_docs");
@@ -402,7 +398,7 @@ fn opened_doc_matches_the_expected_documents() {
             continue;
         }
         let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-        let abs = crate::doc_from::absolute(f);
+        let abs = lensbench_docedit::doc_from::absolute(f);
         let base = abs.parent().unwrap();
         if line == "refused" {
             continue;

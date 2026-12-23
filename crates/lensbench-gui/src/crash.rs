@@ -1,26 +1,11 @@
 //! panic の記録。リリースの exe はコンソールが無いので、panic の文・場所・バックトレース・版を設定の
 //! フォルダの `crash.log` に足し、画面のスレッドならメッセージの窓も出す。計算のスレッドの panic（serve が
 //! `catch_unwind` で受ける）は、文と場所を [`lensbench_engine::note_panic`] に渡して「内部エラー: …」に載せる。
-//! Web 版はブラウザのコンソール（console.error）に出す。
+//! Web 版はブラウザのコンソールに出す（[`lensbench_gui_run::panics::install`]）。
 
-use std::panic::PanicHookInfo;
-
-/// panic の文と場所（`文（file:line）`）
-pub(crate) fn text(info: &PanicHookInfo<'_>) -> String {
-    let msg = info
-        .payload()
-        .downcast_ref::<&str>()
-        .map(|s| s.to_string())
-        .or_else(|| info.payload().downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "panic".into());
-    match info.location() {
-        Some(l) => format!("{msg}（{}:{}）", l.file(), l.line()),
-        None => msg,
-    }
-}
+use lensbench_gui_run::panics::text;
 
 /// 起動時に一度呼ぶ。`dir` は crash.log を書くフォルダ（設定の隣。None なら書かない）
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn install(dir: Option<std::path::PathBuf>) {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -29,8 +14,8 @@ pub(crate) fn install(dir: Option<std::path::PathBuf>) {
         let thread = std::thread::current();
         let name = thread.name().unwrap_or("?").to_string();
         let bt = std::backtrace::Backtrace::force_capture();
-        let when = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let when = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let entry = format!(
@@ -59,15 +44,5 @@ pub(crate) fn install(dir: Option<std::path::PathBuf>) {
             );
         }
         prev(info);
-    }));
-}
-
-/// Web 版: panic をブラウザのコンソールに出す（場所つき）
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn install() {
-    std::panic::set_hook(Box::new(|info| {
-        let t = text(info);
-        lensbench_engine::note_panic(&t);
-        web_sys::console::error_1(&format!("lensbench panic: {t}").into());
     }));
 }

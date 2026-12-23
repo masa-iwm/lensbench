@@ -197,6 +197,11 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 実行の結果は `run_result::RunResult`（計算の側の型のまま）で、カードに出す字・表・図・畳める節は `run_out` が `Part` の並びにする。文書に入れる操作は `run_apply`。
 面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）、注意の型は `lensbench_project::notices`（`notices` の答え）。
 
+計算を回す所は lensbench-gui-run（ツールキットに依らない。計算の口 `lensbench-engine` に依る）。`worker::Worker` が要求（`Tag` と serve の
+呼び出し）を文書ごとの順番で別のスレッドに渡し、システムが変わったら待っている解析を捨てて回っている解析をやめさせる。最適化などの長い計算は
+別のスレッドで回す。結果が出たら渡された関数を呼ぶので、画面はそこで描き直して `poll` する。値を動かしている間にどの解析を
+すぐ回すか・粗いグリッドで回すかは `pace`。Web 版では同じ `Worker` が計算の Web Worker に要求を渡し、中の入口は `worker::entry`。
+
 操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
 通さずに `doc_ops` の操作を作って serve の `doc_edit` か `doc_ops::apply` に渡す。
 
