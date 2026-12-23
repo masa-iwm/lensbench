@@ -62,10 +62,10 @@ impl Area {
     /// 名前（tr の鍵）
     pub fn name(self) -> &'static str {
         match self {
-            Area::Structure => n_("Structure"),
+            Area::Structure => n_("Tree"),
             Area::Figure => n_("Layout"),
             Area::Table => n_("Tables"),
-            Area::Settings => n_("Settings"),
+            Area::Settings => n_("Properties"),
             Area::Results => n_("Results"),
         }
     }

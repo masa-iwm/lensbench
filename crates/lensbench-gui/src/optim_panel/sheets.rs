@@ -29,14 +29,7 @@ impl Sheet for VarSheet<'_> {
         }
     }
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        [
-            tr("Name"),
-            tr("Current"),
-            tr("Min"),
-            tr("Max"),
-            tr("Config"),
-        ][col]
-            .into()
+        [tr("Name"), tr("Current"), tr("Min"), tr("Max"), tr("State")][col].into()
     }
     fn width(&self, col: usize) -> f32 {
         [110.0, 80.0, 64.0, 64.0, 56.0][col]
@@ -56,9 +49,9 @@ impl Sheet for VarSheet<'_> {
             .ro(Some(String::new())),
             2 => Cell::num(v.lo.clone()).hint("−∞"),
             3 => Cell::num(v.hi.clone()).hint("∞"),
-            _ => Cell::text(v.configs.clone()).hint(tr("All")).tip(tr(
-                "Configurations it applies to (comma separated, empty = all)",
-            )),
+            _ => Cell::text(v.configs.clone())
+                .hint(tr("All"))
+                .tip(tr("States it applies to (comma separated, empty = all)")),
         }
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
@@ -201,7 +194,7 @@ impl Sheet for TermSheet<'_> {
         match self.col(col) {
             Col::Type => tr("Type").into(),
             Col::Weight => tr("Weight").into(),
-            Col::Config => tr("Config").into(),
+            Col::Config => tr("State").into(),
             Col::Value => tr("Value").into(),
             Col::Contrib => tr("% Contrib").into(),
             Col::Summary => tr("Parameters").into(),
@@ -263,7 +256,7 @@ impl Sheet for TermSheet<'_> {
             }
             Col::Config => Cell::int(t.config.clone())
                 .hint("—")
-                .tip(tr("Configuration number (empty = the current one)")),
+                .tip(tr("State number (empty = the current one)")),
             Col::Par(i) => {
                 let Some((k, kind)) = self.key(row, i) else {
                     return Cell::empty();
@@ -327,7 +320,7 @@ impl Sheet for TermSheet<'_> {
             }
             Col::Config => {
                 if !v.is_empty() && v.parse::<u64>().is_err() {
-                    return Err(trf("Configuration number {} is not an integer", &[&v]));
+                    return Err(trf("State number {} is not an integer", &[&v]));
                 }
                 t.config = v.into();
             }

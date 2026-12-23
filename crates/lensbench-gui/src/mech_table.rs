@@ -28,9 +28,9 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value) -> bool {
         .unwrap_or_default();
     let vis = ui.visuals().clone();
     let note = if v["mech_clip"] == true {
-        tr("The other analyses also vignette rays at the mechanical parts (system setting).")
+        tr("The other analyses also vignette rays at the mechanical parts (system properties).")
     } else {
-        tr("The other analyses do not vignette rays at the mechanical parts (system setting). The layout draws the clipped rays faint.")
+        tr("The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.")
     };
     ui.label(RichText::new(note).small().color(theme::weak_text(&vis)));
     let any_failed = rows

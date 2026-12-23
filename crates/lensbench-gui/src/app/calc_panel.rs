@@ -526,7 +526,7 @@ impl App {
                 } else if self.calc_flat {
                     ui.label(
                         RichText::new(tr(
-                            "Showing a copy without the original file, so states, configurations, beam paths and coating files are not available",
+                            "Showing a copy without the original file, so states, beam paths and coating files are not available",
                         ))
                         .small()
                         .color(theme::warn(ui.visuals())),

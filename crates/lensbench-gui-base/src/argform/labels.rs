@@ -168,7 +168,7 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("pst", "radius") => "Source radius",
         ("pst", "grid") => "Source ray grid",
         ("pst", "paths") => "Paths per angle",
-        (_, "finishes") => "Finishes file",
+        (_, "finishes") => "Surface finishes file",
         ("nsc", "layout_rays") => "Rays on the layout",
         ("nsc", "sequential") => "Sequential systems of the paths",
         ("nsc", "out") => "Ghost system folder",

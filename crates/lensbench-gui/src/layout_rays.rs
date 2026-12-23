@@ -25,7 +25,7 @@ const COLORS: &[(&str, &str)] = &[
     ("", n_("Default")),
     ("field", n_("Fields")),
     ("wave", n_("Wavelengths")),
-    ("cfg", n_("Config")),
+    ("cfg", n_("State")),
 ];
 
 /// 表の表示名（翻訳の検査用）
@@ -39,7 +39,7 @@ pub(crate) const LABELS: [&str; 9] = [
     n_("Ring"),
     n_("Fields"),
     n_("Wavelengths"),
-    n_("Config"),
+    n_("State"),
 ];
 
 /// レイアウト図の「表示の設定」

@@ -141,7 +141,7 @@ impl Core {
         let id = ui.scope_id().with("structure-tree");
         let focus = ui
             .interact(rect, id, egui::Sense::click())
-            .accessible_name(tr("Structure tree"));
+            .accessible_name(tr("System tree"));
         let mut todo = Vec::new();
         let mut show = moved;
         if focus.has_focus() {

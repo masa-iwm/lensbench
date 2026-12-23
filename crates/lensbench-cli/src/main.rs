@@ -203,7 +203,7 @@ enum Cmd {
     ///
     /// Solve the group positions (--var) for each state (the project's states or the .zmx configurations). The merit is the image RMS (all fields, all wavelengths) and the --efl and --pmag targets. --steps follows the path between states by continuation
     Zoom(Box<search_cmd::ZoomArgs>),
-    /// Catalog lens swap search
+    /// Catalog lens swap
     ///
     /// Run the combinations that replace the --spec slots (lens blocks) with candidates in parallel, optimize the variables (spacings, etc.) for each, and sort them by merit
     Swap(Box<search_cmd::SwapArgs>),

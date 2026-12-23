@@ -200,7 +200,7 @@ fn split(
 }
 
 fn outside() -> String {
-    tr("Surface outside the combination elements").into()
+    tr("Surface outside the elements").into()
 }
 
 /// 座標ブレークを除いて数えた rel 番目の行

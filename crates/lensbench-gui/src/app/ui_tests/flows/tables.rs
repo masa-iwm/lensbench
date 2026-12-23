@@ -404,7 +404,7 @@ fn flow_macro_solve() {
     d.press("Remove");
     assert_eq!(semi(&d), 0, "{}", d.app().test_state());
     // 右の設定は選んだ面の詳細なので、システムの設定に戻す
-    d.press("Back to the system settings");
+    d.press("Back to the system properties");
     d.press("ZPL macros (1)");
     d.type_into("Macro name", 0, "FOCUS");
     assert_eq!(d.app().c.d.doc.truth_ref().macros[0].name, "FOCUS");

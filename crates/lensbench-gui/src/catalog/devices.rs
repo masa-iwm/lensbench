@@ -322,7 +322,7 @@ pub(crate) fn pick(
 /// カタログの一覧で選んだカメラ・光源の品を使うボタン（押したら true）。ステージは置かないので案内だけ
 pub(crate) fn use_button(ui: &mut egui::Ui, r: &LensRow) -> bool {
     let (t, hint) = match r.kind {
-        RowKind::Camera => (tr("📷 Use as the detector's sensor"), tr("Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system settings")),
+        RowKind::Camera => (tr("📷 Use as the detector's sensor"), tr("Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system properties")),
         RowKind::Source => (tr("💡 Add as a light source"), tr("Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel")),
         _ => {
             ui.weak(tr("Stage: not placed. Give it as the stage of a range (ranges) in the project file"));

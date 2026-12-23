@@ -189,7 +189,7 @@ fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
             && ui
                 .add_enabled(done, egui::Button::new(tr("Export to .zmx…")))
                 .on_hover_text(tr(
-                    "Writes these configurations as a .zmx. The opened system is not changed",
+                    "Writes these states as a .zmx. The opened system is not changed",
                 ))
                 .clicked()
         {

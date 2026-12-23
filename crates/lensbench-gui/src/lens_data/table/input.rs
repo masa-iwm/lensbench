@@ -113,7 +113,8 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
     if let (Some(_), Some(_), true) = (&paste, st.cur, insert_paste) {
         // 面を足して貼り付ける操作は組合せの系ではまだできない
         out.acts.push(Act::Refused(
-            tr("Inserting surfaces and pasting is not available in a combination").into(),
+            tr("Inserting surfaces and pasting is not available in a system built from elements")
+                .into(),
         ));
     } else if let (Some(t), Some((j, col))) = (paste, st.cur) {
         // 貼り付け先: 範囲を選んでいれば範囲の行、なければ今の行から下へ（たたんだ行は飛ばす）

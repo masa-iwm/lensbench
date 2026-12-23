@@ -3,14 +3,14 @@
 use super::*;
 
 // `make-thermal` の引数と説明（main.rs を大きくしないようここに置く）
-/// Make thermal configurations (OpticStudio's Make Thermal)
+/// Make thermal states (OpticStudio's Make Thermal)
 ///
-/// Configuration 1 is the system as it is, and one configuration is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the multi-configuration table to --out (.json or .zmx)
+/// State 1 is the system as it is, and one state is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the state table to --out (.json or .zmx)
 #[derive(clap::Args)]
 pub(crate) struct MakeThermalArgs {
     #[command(flatten)]
     pub(crate) c: Common,
-    /// Temperatures of the added configurations [°C] (comma-separated)
+    /// Temperatures of the added states [°C] (comma-separated)
     #[arg(
         long,
         value_delimiter = ',',
@@ -18,7 +18,7 @@ pub(crate) struct MakeThermalArgs {
         allow_hyphen_values = true
     )]
     temps: Vec<f64>,
-    /// Pressures of the added configurations [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)
+    /// Pressures of the added states [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)
     #[arg(long, value_delimiter = ',')]
     pressures: Vec<f64>,
     /// File to write (.json or .zmx)

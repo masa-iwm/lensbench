@@ -371,7 +371,7 @@ impl WriteFace for Block {
                 let mut rows = self.lens_rows();
                 let n = rows.len();
                 if pos > n {
-                    return Err(tr("Surface outside the combination elements").into());
+                    return Err(tr("Surface outside the elements").into());
                 }
                 let at = if self.reversed() { n - pos } else { pos };
                 // 足した面は厚さ 0。玉の中は前の面の後のガラスの平面。両端は端の面の形を写し、端の面は同じガラスの
@@ -425,7 +425,7 @@ impl WriteFace for Block {
                     return Err(tr("A lens needs at least 2 surfaces").into());
                 }
                 if rel >= n {
-                    return Err(tr("Surface outside the combination elements").into());
+                    return Err(tr("Surface outside the elements").into());
                 }
                 let at = if self.reversed() { n - 1 - rel } else { rel };
                 rows.remove(at);
@@ -441,7 +441,7 @@ impl WriteFace for Block {
                 let i = (0..rows.len())
                     .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(rel)
-                    .ok_or_else(|| tr("Surface outside the combination elements").to_string())?;
+                    .ok_or_else(|| tr("Surface outside the elements").to_string())?;
                 if rows.len() <= 1 {
                     return Err(tr("A surface list needs at least 1 surface").into());
                 }

@@ -129,7 +129,7 @@ pub(super) fn slots_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Co
     if c.blocks.is_empty() {
         ui.label(
             RichText::new(tr(
-                "No lens can be swapped (add catalog lenses or ideal lenses to the combination, or open a project with lens blocks or ideal lenses that have ids).",
+                "No lens can be swapped (add catalog lenses or ideal lenses to the system, or open a project with lens blocks or ideal lenses that have ids).",
             ))
             .small()
             .color(weak),

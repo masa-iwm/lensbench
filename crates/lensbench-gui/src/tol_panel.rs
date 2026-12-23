@@ -568,7 +568,7 @@ fn run_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
     d.ui(ui, "run", &mut p.set, &names);
     p.opt.fields_ui(ui, "tol", &["configs"]);
     ui.label(
-        RichText::new(tr("The same seed gives the same result (regardless of thread count). With several configurations, the same deviations are applied to all of them."))
+        RichText::new(tr("The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them."))
             .small()
             .color(weak),
     );

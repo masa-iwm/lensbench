@@ -702,7 +702,7 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
             .ok_or_else(|| RpcErr::app("the loaded system is not a project"))?,
     };
     let mut spec: SwapSpec = serde_json::from_value(r.spec.clone())
-        .map_err(|e| RpcErr::params(format!("swap search settings: {e}")))?;
+        .map_err(|e| RpcErr::params(format!("lens swap settings: {e}")))?;
     // 状態を選んでいなければ読み込んだ系の状態（プロジェクトを与えたときは与えたものの既定）
     if spec.states.is_empty() && spec.state.is_none() && r.project.is_none() {
         spec.state = ls.state.clone();

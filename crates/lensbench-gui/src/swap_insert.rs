@@ -33,7 +33,7 @@ pub(crate) fn insert_row_ops(
         let b = &l.block;
         if lensbench_project::doc_ops::find_block(&t.blocks, b).is_none() {
             return Some(Err(trf(
-                "{} is not in the combination (run again after changing the combination)",
+                "{} is not in the system (run again after changing the system)",
                 &[&b],
             )));
         }
@@ -106,7 +106,7 @@ pub(crate) fn insert_row_ops(
             .filter(|_| val.is_finite())
         else {
             return Some(Err(trf(
-                "Variable {} cannot be put into the combination (only gaps dK.t)",
+                "Variable {} cannot be put into the system (only gaps dK.t)",
                 &[&name],
             )));
         };

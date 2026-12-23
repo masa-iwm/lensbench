@@ -184,7 +184,7 @@ impl Sheet for StateSheet<'_> {
         match col {
             0 => Cell::boolean(st.on),
             1 => Cell::text(if *is_cfg {
-                trf("Config {}", &[name])
+                trf("State {}", &[name])
             } else {
                 name.clone()
             })

@@ -63,7 +63,7 @@ impl Core {
         self.apply_sys_doc(&sd)?;
         self.msgs.push(Msg::SystemSettings);
         Ok(trf(
-            "The detector's sensor refers to {} (mode and color in the system settings)",
+            "The detector's sensor refers to {} (mode and color in the system properties)",
             &[&d.name()],
         ))
     }
@@ -77,7 +77,7 @@ impl Core {
         self.msgs.push(Msg::DocOps(l.ops()));
         self.msgs.push(Msg::Pick(Pick::Source(id.clone())));
         Ok(trf(
-            "Added light source {} ({}). Set its power in the settings on the right",
+            "Added light source {} ({}). Set its power in the properties",
             &[&id, &d.name()],
         ))
     }

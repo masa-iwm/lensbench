@@ -106,7 +106,7 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)",
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "full-field-aberration" => "Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y",
-        "interference" => "Two-beam fringes: overlap of two configurations or states",
+        "interference" => "Two-beam fringes: overlap of two states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
         "pop-beam" => "POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)",
         "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",

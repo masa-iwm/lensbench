@@ -463,7 +463,7 @@ pub(crate) fn ui(
     if w.rows.is_empty() {
         let r = ui
             .weak(tr(
-                "Add elements from the structure tree (＋) or the Parts panel to see the layout here (light travels left to right).",
+                "Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).",
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
         if let Some((p, air, lock)) = (r.dnd_release_payload::<DropPart>()).and_then(|p| p.block())
@@ -908,7 +908,7 @@ fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
         }
         let cur = group_shift(w, d);
         let mut x = cur;
-        let hint = tr("Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too");
+        let hint = tr("Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the tree, dragging any of its elements in the figure moves it too");
         fields::row_marked(
             ui,
             &name(tr("Shift")),
@@ -933,7 +933,7 @@ fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
 fn group_field(ui: &mut Ui, group: &mut Vec<String>, groups: &[String]) {
     // 入れ子の群は外から内へ「/」で区切る（G1/G2）
     let mut text = group.join("/");
-    let hint = tr("Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group");
+    let hint = tr("Consecutive elements with the same name form one group (role and shift below, or with the group selected in the tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group");
     let changed = fields::row_marked(
         ui,
         tr("Group name"),
@@ -1001,8 +1001,8 @@ fn state_fields(ui: &mut Ui, d: &mut ElemDoc, st: Option<&str>, k: usize) {
     }
     if kind == ElemKind::ZmxRange {
         let hint = match st {
-            Some(n) => trf("Multi-configuration number of the .zmx in state {}", &[&n]),
-            None => tr("Multi-configuration number of the .zmx").to_string(),
+            Some(n) => trf("Configuration number of the .zmx in state {}", &[&n]),
+            None => tr("Configuration number of the .zmx").to_string(),
         };
         ui.add_enabled_ui(!d.locked, |ui| {
             let mark = |ui: &mut Ui| mark::elem(ui, Item::Config);
@@ -1018,7 +1018,7 @@ fn state_fields(ui: &mut Ui, d: &mut ElemDoc, st: Option<&str>, k: usize) {
             es.clear |= ui
                 .button(tr("Use base values"))
                 .on_hover_text(tr(
-                    "Drop the ON/OFF, following air, decenter, tilt and configuration changed in this state",
+                    "Drop the ON/OFF, gap after, decenter, tilt and configuration changed in this state",
                 ))
                 .clicked();
         });
@@ -1224,7 +1224,7 @@ fn kind_fields(ui: &mut Ui, p: &mut Block, kind: ElemKind, k: usize, coats: &[St
                 p.set_zmx_lens_no(n);
             }
             let mut n = p.zmx_config();
-            let hint = tr("Which multi-configuration of the .zmx to take the lens from");
+            let hint = tr("Which configuration of the .zmx to take the lens from");
             if int(ui, tr("Config"), hint, &mut n) {
                 p.set_zmx_config(n);
             }

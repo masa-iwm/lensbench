@@ -552,7 +552,7 @@ fn value_cell(
             egui::Stroke::NONE,
         ));
     }
-    let over_why = || tr("Overridden in this combination (right-click to remove)");
+    let over_why = || tr("Overridden in this system (right-click to remove)");
     let resp = match (&ro, &solved) {
         (Some(why), _) => resp.on_hover_text(why),
         (None, Some((_, why))) if over => resp.on_hover_text(format!("{why}\n{}", over_why())),

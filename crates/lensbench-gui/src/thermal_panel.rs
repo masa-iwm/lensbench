@@ -109,7 +109,7 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalPanel) {
         let weak = theme::weak_text(ui.visuals());
         ui.label(
             RichText::new(tr(
-                "Configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed",
+                "State 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed",
             ))
             .small()
             .color(weak),
@@ -139,7 +139,7 @@ impl Sheet for Configs<'_> {
     }
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
         [
-            tr("Config"),
+            tr("State"),
             tr("Temperature [°C]"),
             tr("Pressure [atm]"),
             tr("Focal length [mm]"),
@@ -151,8 +151,8 @@ impl Sheet for Configs<'_> {
     }
     fn header_tip(&self, col: usize, _cur: Option<usize>) -> String {
         match col {
-            5 => tr("Paraxial image position from the image surface of that configuration").into(),
-            6 => tr("Change of the paraxial focus from configuration 1").into(),
+            5 => tr("Paraxial image position from the image surface of that state").into(),
+            6 => tr("Change of the paraxial focus from state 1").into(),
             _ => String::new(),
         }
     }
@@ -192,7 +192,7 @@ impl Sheet for Rows<'_> {
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
         match col {
             0 => tr("Parameter").into(),
-            k => trf("Config {}", &[&k]),
+            k => trf("State {}", &[&k]),
         }
     }
     fn width(&self, _col: usize) -> f32 {
@@ -221,7 +221,7 @@ pub(crate) fn result_ui(ui: &mut Ui, p: &mut ThermalPanel, r: &ThermalView) {
         &mut p.configs_sheet,
         &mut Configs(&r.configs),
     );
-    egui::CollapsingHeader::new(trf("Values of the configurations ({})", &[&r.rows.len()]))
+    egui::CollapsingHeader::new(trf("Values of the states ({})", &[&r.rows.len()]))
         .id_salt("thermal_rows_sec")
         .show(ui, |ui| {
             sheet::show(ui, "thermal_rows", &mut p.rows_sheet, &mut Rows(r));

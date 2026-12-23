@@ -320,7 +320,7 @@ fn int_list(s: &str) -> Result<Vec<u64>, String> {
         .filter(|x| !x.is_empty())
         .map(|x| {
             x.parse::<u64>()
-                .map_err(|_| trf("Configuration number {} is not an integer", &[&x]))
+                .map_err(|_| trf("State number {} is not an integer", &[&x]))
         })
         .collect()
 }
@@ -416,7 +416,7 @@ fn term_json(t: &TermRow) -> Result<Value, String> {
             "config".into(),
             json!(c
                 .parse::<u64>()
-                .map_err(|_| trf("Configuration number {} is not an integer", &[&c]))?),
+                .map_err(|_| trf("State number {} is not an integer", &[&c]))?),
         );
     }
     Ok(Value::Object(o))
@@ -615,7 +615,7 @@ pub(crate) fn terms_ui(
             }
         }
         let about = tr(
-            "Fields, wavelengths and configurations start at 1 (a field can also be \"hx, hy\"); surfaces are surface numbers. Empty boxes use the default.",
+            "Fields, wavelengths and states start at 1 (a field can also be \"hx, hy\"); surfaces are surface numbers. Empty boxes use the default.",
         );
         let text = format!("{about}\n\n{}", tr(SHEET_KEYS));
         help::mark(ui, tr("About the merit function terms"), &text);
@@ -735,7 +735,7 @@ pub(crate) fn result_ui(
                 ui.monospace(fmt_num(at(&r.x, i)));
                 if r.applicable.get(i) == Some(&false) {
                     ui.label(
-                        RichText::new(tr("Does not apply to the open system's configuration"))
+                        RichText::new(tr("Does not apply to the open system's state"))
                             .small()
                             .color(weak),
                     );

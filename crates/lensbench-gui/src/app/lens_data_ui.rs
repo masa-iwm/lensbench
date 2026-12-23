@@ -24,7 +24,7 @@ impl Core {
         if self.d.sys.summary.is_none() || self.d.sys.ld_rows.is_empty() {
             ui.add_space(8.0);
             ui.label(tr(
-                "Open a system or build one from the combination to see its surfaces here.",
+                "Open a system or build one from elements to see its surfaces here.",
             ));
             // 空の文書: 平面 1 枚から面を足していける（11/16 masa 決定: 表から自由に面を足す）
             if self.d.doc.view().is_empty() {
@@ -240,7 +240,7 @@ impl Core {
             derived: &derived,
             overridden: &overridden,
             note: Some(tr(
-                "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.",
+                "System built from elements: changes go into the elements (the gap after is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element properties. The object row's thickness is the object distance and its material the object-space medium.",
             )),
         };
         f(&mut self.d.p.ld, &mut self.s.lens_table, &ctx)

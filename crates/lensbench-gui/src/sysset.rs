@@ -403,7 +403,7 @@ impl form::Extra for ComboExtra<'_> {
         });
         ui.label(
             RichText::new(tr(
-                "Place a \"Stop\" from the structure tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.",
+                "Place a \"Stop\" from the tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.",
             ))
             .small()
             .color(weak),
@@ -668,7 +668,7 @@ impl SourceWaves {
             let b = ui
                 .add_enabled(can, egui::Button::new(tr("Fit to the camera")).small())
                 .on_hover_text(tr(
-                    "From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the air after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is",
+                    "From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the gap after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is",
                 ));
             if b.clicked() {
                 let mut p = serde_json::json!({ "window": window });

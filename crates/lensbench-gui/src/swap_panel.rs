@@ -178,7 +178,7 @@ impl SwapPanel {
                 k if fields::DESC.specs().iter().any(|s| s.name == k) => {}
                 // GUI では今の系の状態を使う
                 "state" => {}
-                k => return Err(trf("Unknown key in swap search settings: {}", &[&k])),
+                k => return Err(trf("Unknown key in lens swap settings: {}", &[&k])),
             }
         }
         *self = n;
@@ -448,7 +448,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
     });
     ui.label(
         RichText::new(tr(
-            "Combination gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the combination.",
+            "System gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the system.",
         ))
         .small()
         .color(weak),
@@ -599,7 +599,7 @@ pub(crate) fn result_ui(
                     ui.label(format!("{}{mark}", i + 1));
                     if ui
                         .add_enabled(x.error.is_none(), egui::Button::new(tr("Use")).small())
-                        .on_hover_text(tr("Put this set into the combination"))
+                        .on_hover_text(tr("Put this set into the system"))
                         .clicked()
                     {
                         pick = Some(i);

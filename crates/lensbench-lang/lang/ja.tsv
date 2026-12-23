@@ -1497,7 +1497,7 @@ kinds: unknown kind {k}	kinds: 不明な種類 {k} です
 {method} needs name (the item name)	{method} には name（項目の名前）が必要です
 blocks must be a list of ids	blocks は id の並びにしてください
 catalog_add needs blocks (a list of block ids) or mech (a mechanical part name)	catalog_add には blocks（ブロックの id の並び）か mech（機構部品の名前）が必要です
-catalog_add only works when a project file (combination) is loaded	catalog_add はプロジェクトファイルを読み込んだときだけ使えます
+catalog_add only works when a project file is loaded	catalog_add はプロジェクトファイルを読み込んだときだけ使えます
 item {name} already exists (replace it with replace: true)	項目 {name} はもうあります（置き換えは replace: true）
 no item {name}	項目 {name} はありません
 empty rename name	rename の名前が空です
@@ -1528,7 +1528,7 @@ no vars (the list of parameters to solve)	vars（解くパラメータの並び�
 only one of efl and pmag	efl と pmag はどちらか一方だけ指定してください
 swap project can't be used with --allow-remote or --root (the paths inside can't be checked; run on the loaded file)	swap の project は --allow-remote・--root では使えません（中のパスを確かめられません。読み込んだファイルで回してください）
 the loaded system is not a project	読み込んだシステムがプロジェクトではありません
-swap search settings: {e}	レンズの差し替えの設定: {e}
+lens swap settings: {e}	レンズの差し替えの設定: {e}
 plugin needs name	plugin には name が必要です
 config must be an object	config はオブジェクトにしてください
 config {k} must be a list of numbers	config の {k} は数の並びにしてください
@@ -2055,10 +2055,10 @@ Stop with an error when a ZPL macro solve of a .zmx can't be solved (by default 
 a macro solve can't be solved (strict macros): {e}	解けないマクロのソルブがあります（厳密な読込）: {e}
 {n} macro solves can't be solved (strict macros); the first: {e}	解けないマクロのソルブが {n} 個あります（厳密な読込）。最初のもの: {e}
 File to write (.json or .zmx)	エクスポートするファイル（.json か .zmx）
-Make thermal configurations (OpticStudio's Make Thermal)	温度の状態を作る（OpticStudio の Make Thermal）
-Configuration 1 is the system as it is, and one configuration is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the multi-configuration table to --out (.json or .zmx)	状態 1 は今のシステムで、--temps の温度ごとに状態を 1 つ足す。足した状態の温度・気圧と、ガラスと空気の間隔（面の TCE の列）の線膨張係数で伸び縮みさせた曲率・厚み・非球面係数・大きさを状態の表に書き、--out（.json か .zmx）にエクスポートする
-Temperatures of the added configurations [°C] (comma-separated)	足す状態の温度 [°C]（カンマ区切り）
-Pressures of the added configurations [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)	足す状態の気圧 [atm]（カンマ区切り、温度と同じ数。省くとシステムの気圧）
+Make thermal states (OpticStudio's Make Thermal)	温度の状態を作る（OpticStudio の Make Thermal）
+State 1 is the system as it is, and one state is added for each temperature of --temps with the temperature, pressure, curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces (the TCE column of the surface). Writes the system with the state table to --out (.json or .zmx)	状態 1 は今のシステムで、--temps の温度ごとに状態を 1 つ足す。足した状態の温度・気圧と、ガラスと空気の間隔（面の TCE の列）の線膨張係数で伸び縮みさせた曲率・厚み・非球面係数・大きさを状態の表に書き、--out（.json か .zmx）にエクスポートする
+Temperatures of the added states [°C] (comma-separated)	足す状態の温度 [°C]（カンマ区切り）
+Pressures of the added states [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)	足す状態の気圧 [atm]（カンマ区切り、温度と同じ数。省くとシステムの気圧）
 Write the system to .zmx (an expanded project, etc.)	システムを .zmx にエクスポート（プロジェクトの展開など）
 Read a multi-configuration .zmx whose configurations are the arms of a cube BS as a project with a BS and beams	腕ごとのコンフィグの .zmx を、キューブの BS と光束のプロジェクトとして読む
 Each configuration goes into the cube, out through one arm to a mirror, back along the same surfaces (written out in the .zmx) and out of the cube (the form `zmx --beam-paths` writes, or one with the arms ignored per configuration). The arms become BS branches ending in a mirror that sends the light back, and configuration k becomes beam C<k> (state "Config k")	各コンフィグは、キューブに入り、片方の腕からミラーへ出て、同じ面を戻り（.zmx に書き並べたもの）、キューブを出る（`zmx --beam-paths` で出力したもの、またはコンフィグごとに腕を無視した形）。腕は往路を戻るミラーで終わる BS の分岐に、コンフィグ k は光束 C<k>（状態 "Config k"）になる
@@ -2140,10 +2140,10 @@ Solve each step by QR instead of the normal equations (no squaring of the condit
 Stop when the largest cosine between the residuals and a variable's column is below this (0: no gradient test)	残差と変数ごとの列のなす角の余弦の最大がこれ未満で止める（0 は勾配の判定をしない）
 Bounds: fix variables that a step would take out of range at the bound and solve again for the rest (instead of clipping each component)	範囲: 一歩で範囲を出る変数を境界に固定して残りを解き直す（成分ごとに範囲へ切り詰めるのでなく）
 Write the result (json, csv or npz; csv and npz are the trajectory table)	結果をエクスポート（json・csv・npz。csv・npz は軌跡の表）
-Catalog lens swap search	カタログレンズの差し替え
+Catalog lens swap	カタログレンズの差し替え
 Run the combinations that replace the --spec slots (lens blocks) with candidates in parallel, optimize the variables (spacings, etc.) for each, and sort them by merit	--spec の所（レンズのブロック）を候補で差し替えた組を並列に回し、組ごとに変数（間隔など）を最適化してメリットファンクションの小さい順に並べる
 Project file (.json)	プロジェクトファイル（.json）
-Swap search settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project	レンズの差し替えの設定（JSON: slots・vars・merit・iters・state など）。デフォルトはプロジェクトの design.swap
+Lens swap settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project	レンズの差し替えの設定（JSON: slots・vars・merit・iters・state など）。デフォルトはプロジェクトの design.swap
 optimize: give --var, or the variables in --spec or design.optimize of the project	optimize: --var を与えるか、--spec かプロジェクトの design.optimize に変数を書いてください
 zoom: give --var, or the parameters to solve in design.zoom of the project	zoom: --var を与えるか、プロジェクトの design.zoom に解くパラメータを書いてください
 {at}: no state to solve (every state is turned off; give --states)	{at}: 解く状態がありません（すべての状態が外れています。--states で選んでください）
@@ -3333,7 +3333,7 @@ set_air can't change type	set_air では type を変えられません
 the project has no lead stop (give after)	プロジェクトに前の絞りがありません（after を指定してください）
 the project has no lead stop	プロジェクトに前の絞りがありません
 set_lead takes a stop without id	set_lead には id の無い絞りを渡してください
-air after {}: {e}	{} の後ろの間隔: {e}
+gap after {}: {e}	{} の後ろの間隔: {e}
 set_project can't change blocks (use the block operations)	set_project では blocks を変えられません（ブロックの操作を使います）
 doc_set needs project	doc_set には project が要ります
 no document (load a project or doc_set first)	文書がありません（先にプロジェクトを読むか doc_set）

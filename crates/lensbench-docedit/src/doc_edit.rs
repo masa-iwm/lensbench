@@ -594,7 +594,7 @@ pub fn face_count_ops(
     let mut ed = Edited::new();
     let pk = ed
         .pick(&q, id)
-        .ok_or_else(|| crate::i18n::tr("Surface outside the combination elements").to_string())?;
+        .ok_or_else(|| crate::i18n::tr("Surface outside the elements").to_string())?;
     if remove {
         pk.delete_face(pos)?;
     } else {
@@ -615,7 +615,7 @@ pub fn face_copy_ops(p: &Project, id: &str, pos: usize) -> Result<Vec<DocOp>, St
     let q = lensbench_project::doc_ops::apply(p, std::slice::from_ref(&renum))?;
     let mut ed = Edited::new();
     ed.pick(&q, id)
-        .ok_or_else(|| crate::i18n::tr("Surface outside the combination elements").to_string())?
+        .ok_or_else(|| crate::i18n::tr("Surface outside the elements").to_string())?
         .copy_face(pos)?;
     face_count_done(renum, ed)
 }

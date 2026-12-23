@@ -18,7 +18,7 @@ impl Core {
                 egui::Grid::new("keys").striped(true).show(ui, |ui| {
                     for (k, v) in [
                         ("Ctrl+K", tr("Command palette (find actions, analyses, panels and workspaces by name)")),
-                        ("Ctrl+N", tr("New (clear the combination)")),
+                        ("Ctrl+N", tr("New (clear the system)")),
                         ("Ctrl+O", tr("Open a system file")),
                         ("F5", tr("Recompute all open analyses")),
                         ("F9", tr("Run the calculation in the Run panel (press again to stop)")),
@@ -35,7 +35,7 @@ impl Core {
                         ("Tab / Shift+Tab", tr("Move between fields and buttons in a panel")),
                         ("Enter / Space", tr("Press a button / select")),
                         ("↑ ↓", tr("Step a number field (parameters and analysis settings recompute right away)")),
-                        ("Ctrl+A", tr("Next state of the combination (Shift: previous). In the Lens Data table, selects all rows")),
+                        ("Ctrl+A", tr("Next state of the system (Shift: previous). In the Lens Data table, selects all rows")),
                         ("Enter", tr("Analysis settings: recompute with the typed value")),
                         (tr("Letters"), tr("Analysis list: type to filter (Enter picks the first match)")),
                         ("F1", tr("This list")),
@@ -84,7 +84,7 @@ impl Core {
                         ],
                     ),
                     (
-                        tr("Layout figure (combination)"),
+                        tr("Layout figure"),
                         vec![
                             ("[ ]", tr("Select the previous / next element")),
                             ("← →", tr("Move along the axis (the selected gap if a dimension is selected): 0.1, Shift 1, Ctrl 0.01")),
@@ -98,7 +98,7 @@ impl Core {
                         ],
                     ),
                     (
-                        tr("Tree in the structure area"),
+                        tr("Tree in the left area"),
                         vec![
                             ("↑ ↓ / PageUp PageDown / Home End", tr("Move between rows (elements, groups, beams and parts are selected on the way)")),
                             ("← →", tr("Collapse / open, or go to the parent / first child")),

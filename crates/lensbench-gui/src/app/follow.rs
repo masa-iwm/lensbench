@@ -174,7 +174,7 @@ impl Core {
         // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）
         if v["notes"].as_array().is_some_and(|n| !n.is_empty()) {
             self.info(tr(
-                "Changed through serve in a way the combination can't hold; the window keeps the combination",
+                "Changed through serve in a way the elements can't hold; the window keeps the system built from elements",
             ));
             return;
         }
@@ -189,7 +189,7 @@ impl Core {
         self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.from_serve = false;
         self.d.combo_hist.serve_step = None;
-        self.info(tr("The combination was changed through serve"));
+        self.info(tr("The system was changed through serve"));
         if !self.s.auto_build {
             self.build_doc();
         }

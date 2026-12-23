@@ -128,11 +128,11 @@ fn element_settings(
 fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut d.locked, tr("Lock")).on_hover_text(tr(
-            "A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)",
+            "A locked element keeps its contents (surfaces, glass, flip); position and the gap after can still change (toggle with Ctrl+L)",
         ));
         if d.locked {
             ui.checkbox(&mut d.lock_place, tr("Position too")).on_hover_text(tr(
-                "Also lock the position (drag, keys, decenter, tilt) and the air after",
+                "Also lock the position (drag, keys, decenter, tilt) and the gap after",
             ));
         }
     });

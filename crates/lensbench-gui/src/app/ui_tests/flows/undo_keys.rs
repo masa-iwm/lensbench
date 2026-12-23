@@ -62,7 +62,7 @@ fn flow_undo_keys_work_after_any_press() {
         d.press_row("System");
     });
     // 別の窓に出した区画（試験では本体の中の窓）
-    d.press("Open Structure in a separate window");
+    d.press("Open Tree in a separate window");
     d.undo_after("the tree in a separate window", |d| d.press_row(&first));
 }
 

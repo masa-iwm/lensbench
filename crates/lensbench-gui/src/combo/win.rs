@@ -181,7 +181,7 @@ pub(crate) fn test_doc(
     blocks: Vec<serde_json::Value>,
 ) -> lensbench_project::Project {
     let v = serde_json::json!({
-        "name": "Catalog lens combination",
+        "name": "Catalog lens system",
         "glass_catalogs": ["SCHOTT"],
         "wavelengths": [{"um": 0.4861327}, {"um": 0.5875618}, {"um": 0.6562725}],
         "primary": 2,

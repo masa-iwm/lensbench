@@ -198,7 +198,7 @@ pub(crate) fn fields(ui: &mut Ui, p: &Project, b: &mut Beam) {
         )
         .accessible_name(tr("BS path"))
         .on_hover_text(tr(
-            "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination",
+            "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the system",
         ));
         let path: String = path
             .chars()

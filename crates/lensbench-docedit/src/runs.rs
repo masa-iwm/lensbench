@@ -297,7 +297,7 @@ const METRICS: &[&str] = &[
     n_("Worst image merit"),
     n_("Points"),
     n_("Largest focus shift"),
-    n_("Configurations"),
+    n_("Number of states"),
     n_("Detected power"),
     n_("Absorbed power"),
     n_("Escaped power"),
@@ -417,7 +417,7 @@ impl Summary {
                     }
                 });
                 s.put("Largest focus shift", worst, "mm");
-                s.put("Configurations", Some(configs.len() as f64), "");
+                s.put("Number of states", Some(configs.len() as f64), "");
                 for c in configs {
                     let at = format!(
                         "{} °C, {} atm",

@@ -43,7 +43,7 @@ pub fn empty() -> Project {
     let v = json!({
         "format": lensbench_project::PROJECT_FORMAT,
         "format_version": lensbench_project::PROJECT_FORMAT_VERSION,
-        "name": crate::i18n::tr("Catalog lens combination"),
+        "name": crate::i18n::tr("Catalog lens system"),
         "glass_catalogs": ["SCHOTT"],
         "wavelengths": [{ "um": 0.4861327 }, { "um": 0.5875618 }, { "um": 0.6562725 }],
         "primary": 2,

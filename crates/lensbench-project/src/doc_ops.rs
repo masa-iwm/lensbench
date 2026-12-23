@@ -630,7 +630,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 .ok_or("the air is not an object")?;
             merge(o, fields);
             serde_json::from_value::<Block>(list[i + 1].clone()).map_err(|e| {
-                format!("air after {}: {e}", after.as_deref().unwrap_or("the stop"))
+                format!("gap after {}: {e}", after.as_deref().unwrap_or("the stop"))
             })?;
         }
         DocOp::SetLead { stop } => {

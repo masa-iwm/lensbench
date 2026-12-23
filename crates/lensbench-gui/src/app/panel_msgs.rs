@@ -133,7 +133,7 @@ impl Core {
                 None => self.fail(tr("Only whole elements can be duplicated or removed here")),
             },
             Act::Lock(name, _) if !ids.contains(&name) => {
-                self.fail(tr("In a combination, lock whole elements"));
+                self.fail(tr("In a system built from elements, lock whole elements"));
             }
             // ロックは見え方（位置のロックはそのまま）
             Act::Lock(name, on) => {
@@ -327,7 +327,7 @@ impl Core {
                 let ops = lensbench_docedit::doc_edit::ungroup_ops(self.d.doc.truth_ref(), &name);
                 let r = match ops {
                     Some(ops) => self.apply_doc_ops(&ops),
-                    None => Err(trf("{} is not a group of the combination", &[&name])),
+                    None => Err(trf("{} is not a group of the system", &[&name])),
                 };
                 if let Err(e) = r {
                     self.fail(e);

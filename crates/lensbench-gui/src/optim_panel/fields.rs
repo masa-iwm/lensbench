@@ -23,10 +23,10 @@ pub(crate) const FIELDS: &[Field] = &[
     Field::new("active_set", "Hold variables at their bounds").tip("Bounds: fix variables that a step would take out of range at the bound and solve again for the rest (instead of clipping each component)"),
     Field::new("stopped_as_vignetted", "Drop stopped rays").tip("Drop stopped rays (total internal reflection, missing a surface) like vignetted rays instead of failing the evaluation"),
     Field::new("gtol", "Gradient stop").tip("Stop when the largest cosine between the residuals and a variable's column is below this (0: no gradient test)"),
-    Field::new("configs", "Config")
+    Field::new("configs", "State")
         .ty("keys")
         .hint("Open system only")
-        .tip("To optimize several configurations together, list .zmx configuration numbers or state names separated by commas (configuration numbers of terms and variables follow this order)."),
+        .tip("To optimize several states together, list .zmx configuration numbers or state names separated by commas (state numbers of terms and variables follow this order)."),
     Field::new("starts", "Start points").tip("Global search: optimize from this many start points (the current values first) in parallel and keep the best solutions. Variables with both bounds are drawn in their range, others around their value. 0 or 1: local optimization only"),
     Field::new("seed", "Random seed"),
     Field::new("keep", "Solutions to keep").tip("Number of distinct solutions to keep (best first)"),

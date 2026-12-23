@@ -46,7 +46,7 @@ impl Core {
             if let Err(e) = m.and_then(|m| self.d.doc.open(m)) {
                 self.revert_open();
                 return self.fail(trf(
-                    "{} can't be opened (it can't be written as a combination: {})",
+                    "{} can't be opened (it can't be written as elements: {})",
                     &[&name, &e],
                 ));
             }
@@ -85,7 +85,7 @@ impl Core {
         if let Some(why) = why {
             self.revert_open();
             let msg = trf(
-                "{} can't be opened (it can't be written as a combination: {})",
+                "{} can't be opened (it can't be written as elements: {})",
                 &[&name, &why],
             );
             // スクリプトの show で開いた系（serve の文書のタブ）は、スクリプトのパネルのログにも出す（スクリプトは

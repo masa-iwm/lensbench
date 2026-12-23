@@ -238,7 +238,7 @@ pub(crate) struct Tool {
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         kind: Kind::Settings,
-        title: n_("Settings"),
+        title: n_("Properties"),
         keywords: "settings system aperture field wavelength aiming inspector properties",
         name: "settings",
     },

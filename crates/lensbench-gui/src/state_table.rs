@@ -833,7 +833,7 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
                 if e.on {
                     pick(ui, Item::On(id.clone()), tr("ON / OFF").into());
                 }
-                pick(ui, Item::Air(id.clone()), tr("Air after").into());
+                pick(ui, Item::Air(id.clone()), tr("Gap after").into());
                 if e.range {
                     pick(ui, Item::Config(id.clone()), tr("Config").into());
                 }

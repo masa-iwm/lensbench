@@ -211,7 +211,7 @@ impl FaceMap {
                         let x = ((*t - other) * 1e12).round() / 1e12;
                         // もう負の空気（状態の移動を戻した後など）を伸ばすのは断らない
                         if x < 0.0 && x < air {
-                            return Err(trf("The spacing here includes {} mm besides the air after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
+                            return Err(trf("The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
                         }
                         *t = x;
                     }

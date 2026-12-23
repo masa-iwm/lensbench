@@ -81,10 +81,10 @@ impl Core {
             // 操作は右の端に、名前は残りの幅で（入りきらなければ後ろを省く）
             ui.allocate_ui_with_layout(line, right, |ui| {
                 if ui
-                    .small_button(tr("System settings"))
-                    .accessible_name(tr("Back to the system settings"))
+                    .small_button(tr("System"))
+                    .accessible_name(tr("Back to the system properties"))
                     .on_hover_text(tr(
-                        "Clear the selection and show the system settings here (Esc in the figure)",
+                        "Clear the selection and show the system properties here (Esc in the figure)",
                     ))
                     .clicked()
                 {

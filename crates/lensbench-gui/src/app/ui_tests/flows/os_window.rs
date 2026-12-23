@@ -148,7 +148,7 @@ fn flow_os_window_keys_act_on_the_document() {
     let mut args = open(P17);
     args.open = Some(file.clone());
     let mut d = Drive::new("os window keys", args);
-    d.press("Open Structure in a separate window");
+    d.press("Open Tree in a separate window");
     let w = Win::host(&mut d);
     let ids = d.app().c.d.doc.view().ids();
 
@@ -185,7 +185,7 @@ fn flow_os_window_keys_act_on_the_document() {
 #[test]
 fn flow_os_window_keys_bring_the_main_window() {
     let mut d = Drive::quiet("os window front", open(P5));
-    d.press("Open Structure in a separate window");
+    d.press("Open Tree in a separate window");
     let w = Win::host(&mut d);
     let main = [ViewportId::ROOT];
     let inside = Some(WinKey::Area(Area::Structure));

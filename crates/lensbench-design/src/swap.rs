@@ -372,7 +372,7 @@ impl SwapSpec {
             Some(v) => serde_json::from_value(v),
             None => serde_json::from_str(txt),
         };
-        r.map_err(|e| format!("swap search settings: {e}").into())
+        r.map_err(|e| format!("lens swap settings: {e}").into())
     }
 
     /// 止める手段の無い呼び手（CLI・Python）向け: Hammer の回りの上限も時間の上限も 0（中断まで回す）なら誤り。

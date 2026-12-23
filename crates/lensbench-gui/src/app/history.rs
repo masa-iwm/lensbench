@@ -391,7 +391,7 @@ pub(super) fn combo_change(
         })
         .collect();
     match diff.as_slice() {
-        [] => tr("Combination settings").into(),
+        [] => tr("System settings").into(),
         [k] => trf("Change element {} ({})", &[&(k + 1), &b.label(*k)]),
         _ => trf("Change {} elements", &[&diff.len()]),
     }
@@ -1303,7 +1303,7 @@ impl Core {
         let Some(m) = self.doc_mark(&v["project"], false) else {
             // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
             self.info(tr(
-                "Undone through serve to a system that is not this combination; the window keeps the combination",
+                "Undone through serve to a system that is not built from these elements; the window keeps the system built from elements",
             ));
             return false;
         };

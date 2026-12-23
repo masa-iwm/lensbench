@@ -130,7 +130,7 @@ impl CatSave {
         // 保存できるのは最上位の並び（BS の口の先は除く）
         let n = view.top_len();
         if n == 0 {
-            ui.weak(tr("The combination has no elements"));
+            ui.weak(tr("The system has no elements"));
             return None;
         }
         self.from = self.from.min(n - 1);

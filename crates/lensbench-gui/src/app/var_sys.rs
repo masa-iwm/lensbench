@@ -258,13 +258,13 @@ fn motion_doc(
         if let lensbench_project::Block::Group { shift, place, .. } = b {
             if let Some(x) = m[5] {
                 if in_state(id, "shift") {
-                    return Err(cant(tr("configurations change its shift")));
+                    return Err(cant(tr("states change its shift")));
                 }
                 *shift = x;
             }
             if moved {
                 if in_state(id, "decenter") || in_state(id, "tilt") {
-                    return Err(cant(tr("configurations change its decenter or tilt")));
+                    return Err(cant(tr("states change its decenter or tilt")));
                 }
                 let old = place.clone();
                 *place = old
@@ -285,7 +285,7 @@ fn motion_doc(
             continue;
         }
         if in_state(id, "decenter") || in_state(id, "tilt") {
-            return Err(cant(tr("configurations change its decenter or tilt")));
+            return Err(cant(tr("states change its decenter or tilt")));
         }
         let p = b.place_mut().ok_or_else(|| cant("no element"))?;
         let base = lensbench_project::Place {

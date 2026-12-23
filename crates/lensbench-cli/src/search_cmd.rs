@@ -442,7 +442,7 @@ pub(crate) struct SwapArgs {
     /// Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)
     #[arg(long = "lens-catalog", required = true)]
     pub lens_catalog: Vec<PathBuf>,
-    /// Swap search settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project
+    /// Lens swap settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project
     #[arg(long)]
     pub spec: Option<PathBuf>,
     /// State (takes precedence over state in the settings)

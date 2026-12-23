@@ -540,7 +540,7 @@ pub(in crate::app) fn msg_kind(msg: &Msg) -> Option<&'static str> {
         Msg::Run(_) => tr("Apply the result"),
         Msg::Catalog(_) => tr("Catalog"),
         Msg::LensData(_) => tr("Lens Data"),
-        Msg::Combo(_) => tr("Combination"),
+        Msg::Combo(_) => tr("System"),
         Msg::FocusImage => tr("Image at paraxial focus"),
         Msg::CycleConfig(_) => tr("State"),
         Msg::SetParam(..) | Msg::AddParam(_) | Msg::RemoveParam(_) => tr("Parameters"),

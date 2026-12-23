@@ -128,15 +128,15 @@ fn flow_half_window_works_one_area_at_a_time() {
     d.press("Show Results");
     assert_ne!(d.card_value(), before);
     // 構造は重ねて出る。もう一度押すと閉じ、外を押しても閉じる
-    d.press("Show Structure");
+    d.press("Show Tree");
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
     assert_eq!(d.center(), Some(Area::Results));
-    d.press("Show Structure");
+    d.press("Show Tree");
     assert_eq!(d.app().areas_ui.drawer, None);
-    d.press("Show Structure");
+    d.press("Show Tree");
     d.click_at(egui::pos2(HALF.x - 60.0, HALF.y - 200.0));
     assert_eq!(d.app().areas_ui.drawer, None);
-    d.press("Show Settings");
+    d.press("Show Properties");
     assert_eq!(d.center(), Some(Area::Settings));
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle_rest();
@@ -157,7 +157,7 @@ fn flow_half_window_works_one_area_at_a_time() {
         assert_eq!(d.center(), Some(Area::Results));
         let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
         assert_eq!(v["fields"]["points"][1][1], x, "{k}");
-        d.press("Show Settings");
+        d.press("Show Properties");
     }
     // キーで区画を回る・図と結果を行き来する
     d.hit(egui::Key::F6);
@@ -165,13 +165,13 @@ fn flow_half_window_works_one_area_at_a_time() {
     d.hit(egui::Key::F8);
     assert_eq!(d.center(), Some(Area::Figure));
     // 別の窓に出した区画のタブは、その窓を前に出すだけ
-    d.press("Show Settings");
-    d.press("Open Settings in a separate window");
+    d.press("Show Properties");
+    d.press("Open Properties in a separate window");
     assert_eq!(d.center(), Some(Area::Figure));
-    d.press("Show Settings");
+    d.press("Show Properties");
     assert_eq!(d.center(), Some(Area::Figure));
     d.press("Close window");
-    d.press("Show Settings");
+    d.press("Show Properties");
     assert_eq!(d.center(), Some(Area::Settings));
 }
 
@@ -471,7 +471,7 @@ fn flow_properties_by_key() {
     // 間にタブで区画を替えたら、前の戻り先は使わない
     alt(&mut d);
     d.press("Show Layout");
-    d.press("Show Settings");
+    d.press("Show Properties");
     alt(&mut d);
     assert_eq!(d.center(), Some(Area::Figure));
     d.press("Show Tables");
@@ -483,7 +483,7 @@ fn flow_properties_by_key() {
     assert_eq!(d.center(), Some(Area::Settings));
     assert!(d.app().c.d.doc.project_now().to_string().contains("6.25"));
     d.wide();
-    d.press("Collapse Settings");
+    d.press("Collapse Properties");
     alt(&mut d);
     let placed = d.app().areas_ui.placed.as_ref().unwrap();
     assert!(placed.settings.is_open());
@@ -494,7 +494,7 @@ fn flow_properties_by_key() {
 fn flow_half_window_tree() {
     let p20 = open("examples/projects/P20_mach_zehnder.json");
     let mut d = Drive::sized("half window tree", p20, HALF);
-    d.press("Show Structure");
+    d.press("Show Tree");
     d.press_row("Beam arm R");
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
     d.open_row("Beam arm R");

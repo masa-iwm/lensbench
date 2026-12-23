@@ -139,7 +139,7 @@ fn flow_board_card_settings() {
     // カードを替えると右の設定も替わる
     d.press("Diffraction MTF");
     assert!(!d.shown("Rings"));
-    d.press("Back to the system settings");
+    d.press("Back to the system properties");
     assert_eq!(d.app().c.d.p.sel.card(), None);
     d.press("Spot");
     d.expect("Rings", "the settings of the spot card");

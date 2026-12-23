@@ -84,7 +84,7 @@ fn flow_workspaces_have_their_own_cards() {
     assert_eq!(d.app().c.d.p.run_kind, RunKind::Tolerance);
     assert_eq!(d.app().c.settings_shown(), Shown::Run);
     assert!(d.board_cards().is_empty());
-    d.press("Back to the system settings");
+    d.press("Back to the system properties");
     assert_eq!(d.app().c.settings_shown(), Shown::System);
     // 出力の一覧から、レポートの並びの表
     d.space_key(egui::Key::Num6);

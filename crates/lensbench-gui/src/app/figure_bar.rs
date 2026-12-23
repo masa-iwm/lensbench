@@ -54,7 +54,7 @@ impl Core {
             .show(|ui| {
                 ui.label(crate::combo::element::pick_hint(low));
                 ui.label(tr("Wheel to zoom, middle-drag or Space+drag to pan, double-click an empty place to fit. In 3D, drag to rotate"));
-                ui.label(tr("With a group selected in the structure tree, drag any of its elements to move the group along the axis"));
+                ui.label(tr("With a group selected in the tree, drag any of its elements to move the group along the axis"));
             });
     }
 
@@ -70,7 +70,7 @@ impl Core {
             export = ui
                 .button(tr("Export the layout…"))
                 .on_hover_text(tr(
-                    "Export with the current view and overlaid configurations. 2D formats draw the section, 3D formats the solids",
+                    "Export with the current view and overlaid states. 2D formats draw the section, 3D formats the solids",
                 ))
                 .clicked();
             if export {

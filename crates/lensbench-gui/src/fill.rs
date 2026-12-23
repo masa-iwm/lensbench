@@ -990,7 +990,7 @@ impl FillWin {
             ));
             ui.checkbox(
                 &mut self.keep_frame,
-                tr("Also save the mount (placed as a mechanical part when the item is added to a combination)"),
+                tr("Also save the mount (placed as a mechanical part when the item is added to a system)"),
             );
             ui.checkbox(&mut self.frame_reversed, tr("Light enters from the other end of the mount"))
                 .on_hover_text(tr("The mount from the STEP keeps the STEP's coordinate direction, with light entering from the low-z end (the \"mount end\" above). Check this if the drawing's arrow shows the opposite"));

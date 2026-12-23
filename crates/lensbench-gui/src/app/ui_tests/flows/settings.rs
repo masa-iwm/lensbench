@@ -21,7 +21,7 @@ fn flow_settings_follow_the_selection() {
     assert_eq!(d.app().c.settings_shown(), Shown::Element);
     d.expect("Element no.", "the settings show the element settings");
     d.expect(
-        "Back to the system settings",
+        "Back to the system properties",
         "the element settings have a way back",
     );
     assert!(
@@ -46,7 +46,7 @@ fn flow_settings_follow_the_selection() {
     d.select_element(&other);
     assert_eq!(d.app().c.settings_shown(), Shown::Element);
     // 戻る: 選択を外してシステムの設定
-    d.press("Back to the system settings");
+    d.press("Back to the system properties");
     assert!(d.app().c.d.p.sel.is_empty());
     assert_eq!(d.app().c.settings_shown(), Shown::System);
     d.expect("ZPL macros", "the settings are back to the system settings");

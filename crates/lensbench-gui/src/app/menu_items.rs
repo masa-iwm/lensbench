@@ -253,7 +253,7 @@ impl App {
         v.extend([
             item(save, "save ctrl+s", Msg::Save(false))
                 .on(can_save)
-                .tip(tr("A combination is saved with the combination in a project .json (opening it restores the combination). An opened system is saved as a system file"))
+                .tip(tr("A system built from elements is saved with its elements in a project .json (opening it restores them). An opened system is saved as a system file"))
                 .into(),
             item(
                 tr("Save As… (Ctrl+Shift+S)"),
@@ -314,7 +314,9 @@ impl App {
                 v.push(Row::Sep);
             }
             if last != Some(g) && g == 0 {
-                v.push(Row::Head(tr("Combinations (open as a combination)")));
+                v.push(Row::Head(tr(
+                    "Systems built from elements (open with their elements)",
+                )));
             }
             last = Some(g);
             let open = Msg::OpenFile(PathBuf::from(f));
@@ -774,7 +776,7 @@ pub(super) fn export_rows(has: bool) -> Vec<Row> {
             tr("Export the layout…"),
             "export layout 2d 3d svg png dxf step glb stl",
             Msg::ExportLayout,
-            tr("Export with the current view and overlaid configurations. 2D formats draw the section, 3D formats the solids"),
+            tr("Export with the current view and overlaid states. 2D formats draw the section, 3D formats the solids"),
         ),
     ]
 }
@@ -786,7 +788,7 @@ fn add_rows() -> Vec<Row> {
             "parts catalog lens mechanics camera source",
             Msg::FocusKind(Kind::Catalog),
         )
-        .tip(tr("Shows the Parts panel in the structure area"))
+        .tip(tr("Shows the Parts panel in the tree area"))
         .into(),
         Row::Sep,
     ];

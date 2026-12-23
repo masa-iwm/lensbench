@@ -1877,7 +1877,7 @@ impl Overlay {
         ui.separator();
         ui.label(tr("Overlay"));
         let kinds = [
-            ("cfgs", tr("Config")),
+            ("cfgs", tr("State")),
             ("states", tr("State")),
             ("beams", tr("Beam")),
             ("paths", tr("BS path")),

@@ -58,7 +58,7 @@ fn flow_areas_fold_and_resize() {
     let Shown::Open(w0) = d.placed(Area::Structure) else {
         panic!("structure is open")
     };
-    let g = d.find("Resize Structure", None).center();
+    let g = d.find("Resize Tree", None).center();
     d.drag(g, g + egui::vec2(120.0, 0.0));
     let Shown::Open(w1) = d.placed(Area::Structure) else {
         panic!("structure is open")
@@ -66,7 +66,7 @@ fn flow_areas_fold_and_resize() {
     assert!((w1 - w0 - 120.0).abs() < 2.0, "{w0} → {w1}");
     assert!(d.app().c.s.frame.size.contains_key(&Area::Structure));
     // ダブルクリックで既定
-    d.double_click("Resize Structure");
+    d.double_click("Resize Tree");
     assert!(d.app().c.s.frame.size.is_empty(), "{:?}", d.app().c.s.frame);
     // 好みの設定に入る（保存して読み直しても残る）
     d.press("Collapse Tables");
@@ -92,7 +92,7 @@ fn flow_areas_fit_small_windows() {
     }
     assert_eq!(d.placed(Area::Structure), Shown::Strip { auto: true });
     assert!(!d.app().c.s.frame.is_folded(Area::Structure));
-    d.press("Open Structure");
+    d.press("Open Tree");
     assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
     d.expect(
         "Open Parts in a separate window",
@@ -178,11 +178,11 @@ fn flow_only_the_table_area_has_tabs() {
     assert_eq!(tabs, ["Lens Data", "States", "Notices"]);
     // 見出しは区画の上の縁から 1 行（図の右端の印が図の区画の上の 24 px に入る）
     let head = crate::app::frame_ui::HEAD;
-    let top = d.find("Collapse Settings", None).center().y;
+    let top = d.find("Collapse Properties", None).center().y;
     for n in [
         "Open Layout in a separate window",
-        "Open Settings in a separate window",
-        "Collapse Structure",
+        "Open Properties in a separate window",
+        "Collapse Tree",
         "Collapse Results",
     ] {
         assert!((d.find(n, None).center().y - top).abs() < head / 2.0, "{n}");

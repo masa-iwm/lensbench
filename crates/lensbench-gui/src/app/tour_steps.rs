@@ -640,7 +640,7 @@ impl App {
         // 空の文書から面を足していく: 平面 1 枚の面の並びに半径とガラスを入れて玉にし、後ろに平面を足した文書
         self.tour_sample(
             include_str!("tour_docs/free_edit.json"),
-            Some(tr("Catalog lens combination")),
+            Some(tr("Catalog lens system")),
         );
         self.c.d.overlay.items.clear();
         let p = self.c.d.doc.project();

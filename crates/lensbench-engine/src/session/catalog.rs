@@ -300,7 +300,7 @@ pub(super) fn catalog_add(sess: &Session, r: &CatalogAddReq) -> Result<Value, Rp
     let Current { spec, src, log, .. } = sess.current_full()?;
     if !is_project(&spec.file) {
         return Err(RpcErr::app(
-            "catalog_add only works when a project file (combination) is loaded",
+            "catalog_add only works when a project file is loaded",
         ));
     }
     let cat = UserCatalog::load_or_new(&file)?;
@@ -312,9 +312,7 @@ pub(super) fn catalog_add(sess: &Session, r: &CatalogAddReq) -> Result<Value, Rp
     // 読んだときのプロジェクトから（ファイルを読み直さない）
     let mut pr = src
         .project()
-        .ok_or_else(|| {
-            RpcErr::app("catalog_add only works when a project file (combination) is loaded")
-        })?
+        .ok_or_else(|| RpcErr::app("catalog_add only works when a project file is loaded"))?
         .clone();
     if let Some(st) = &spec.state {
         pr = pr.with_state(st)?;

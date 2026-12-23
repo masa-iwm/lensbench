@@ -357,7 +357,7 @@ fn sequential_cell(ui: &mut Ui, q: &Value) -> Option<NscAct> {
             let clicked = ui
                 .small_button(trf("+ {}", &[&tr("Beam")]))
                 .on_hover_text(tr(
-                    "Add this path to the beams of the combination (stray light role, turned back at the lens surface)",
+                    "Add this path to the beams of the system (stray light role, turned back at the lens surface)",
                 ))
                 .clicked();
             return act.filter(|_| clicked);

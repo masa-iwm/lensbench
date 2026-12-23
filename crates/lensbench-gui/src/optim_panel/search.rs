@@ -163,7 +163,7 @@ pub(super) fn result_ui(
                     for c in &g.changes {
                         match &c.configs {
                             Some(k) => ui.label(trf(
-                                "{} (configurations {})",
+                                "{} (states {})",
                                 &[
                                     &c.surface,
                                     &k.iter()

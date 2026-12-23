@@ -334,7 +334,7 @@ impl Core {
         let now = self.serve_base();
         let same = (run.base.as_ref()).is_some_and(|b| now.is_of(b));
         if !same || self.busy_core() {
-            self.refuse_run(id, tr("The system changed after the configurations were made, so they were not exported (run again)"));
+            self.refuse_run(id, tr("The system changed after the states were made, so they were not exported (run again)"));
             return None;
         }
         if let Some(r) = self.d.p.runs.get_mut(id) {
@@ -424,7 +424,7 @@ impl Core {
                 let first = self.d.p.runs.before_of(id, now);
                 let same = base.as_ref().is_some_and(|b| b.same_system(now));
                 if !same && first.is_none() {
-                    return self.refuse_run(id, tr("The system changed after the swap search started, so the set was not put in (search again)"));
+                    return self.refuse_run(id, tr("The system changed after the lens swap started, so the set was not put in (search again)"));
                 }
                 // 文書の操作にして当てる（置く先の空気が前のブロックで指せない形は断る）
                 let on = first.map_or_else(|| self.d.doc.truth(), |p| (*p).clone());

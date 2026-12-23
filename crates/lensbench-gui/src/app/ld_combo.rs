@@ -22,7 +22,7 @@ pub(super) fn read_only(
         if lead && rows[j].stop && col == Col::T {
             return None;
         }
-        return Some(tr("Surface outside the combination elements (only the thickness of the leading stop can be changed)").into());
+        return Some(tr("Surface outside the elements (only the thickness of the leading stop can be changed)").into());
     };
     if col == Col::T && spans[k].is_some_and(|s| s[1] == j) {
         if let Some(why) = gap_fixed(view, k) {
@@ -30,7 +30,7 @@ pub(super) fn read_only(
         }
     }
     if view.kind(k) == combo::ElemKind::Splitter {
-        return Some(tr("Set the BS in the element settings").into());
+        return Some(tr("Set the BS in the element properties").into());
     }
     let end = spans[k].map(|s| s[1]).unwrap_or(j);
     if col == Col::T && j == end {
@@ -40,7 +40,7 @@ pub(super) fn read_only(
         return Some(tr("This value cannot be changed here").into());
     }
     if rows[j].is_cb() {
-        return Some(tr("Set decenter and tilt in the element settings").into());
+        return Some(tr("Set decenter and tilt in the element properties").into());
     }
     None
 }

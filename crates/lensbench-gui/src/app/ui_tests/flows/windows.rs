@@ -157,7 +157,7 @@ fn flow_window_list_moves_everything_back() {
     assert!(!d.shown("Move all back to the main window"));
     d.h.key_press(egui::Key::Escape);
     d.settle();
-    d.press("Open Settings in a separate window");
+    d.press("Open Properties in a separate window");
     let spot = d.card_id("spot");
     d.h.state_mut().c.msgs.push(Msg::ToWindow(spot, None));
     d.settle();

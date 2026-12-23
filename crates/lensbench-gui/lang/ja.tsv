@@ -68,7 +68,6 @@ Remove {}	{} を削除
 Polychromatic	多色
 Dia.	径
 Diameter [mm]	径 [mm]
-Air after	後ろの間隔
 Search actions, analyses, panels, workspaces	操作・解析・パネル・作業の場を検索
 No Japanese font found	日本語のフォントが見つかりません
 Light	ライト
@@ -139,7 +138,6 @@ Search	検索
 Part, vendor, glass	型番・メーカー・ガラス
 Click a row to select it, double-click to add it to the system	行をクリックで選択し、ダブルクリックでシステムに追加します
 ➕ Add	➕ 追加
-Combination	システム
 Name	名前
 Clear	空にする
 Glass name	ガラス名
@@ -193,12 +191,12 @@ No paraxial focus (the system is afocal)	近軸の焦点がありません（ア
 Mirror	ミラー
 Gap	間隔
 Lock	ロック
-A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後ろの間隔は変えられます（Ctrl+L でも切り替え）
+A locked element keeps its contents (surfaces, glass, flip); position and the gap after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後ろの間隔は変えられます（Ctrl+L でも切り替え）
 Click to copy the version	クリックでバージョンをコピー
 Mirror: R = {} mm, f = {} mm, diameter {} mm	ミラー: R = {} mm、f = {} mm、径 {} mm
 New	新規
 New (Ctrl+N)	新規（Ctrl+N）
-New (clear the combination)	新規（システムを空にする）
+New (clear the system)	新規（システムを空にする）
 Swap the split face so the reflection goes to the other side (F key)	分割面の向きを入れ替え、反射を反対側へ出す（F キー）
 Flip reflection	反射を逆向きに
 All	すべて
@@ -237,7 +235,6 @@ From the object surface to the first element (or the leading stop)	物体面か�
 Object height	物体高
 Object-height fields need a finite object	物体高の視野は物体が有限のときだけ
 id:surface, object or image	id:面、object か image
-System settings	システム
 Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる
 Stop diameter (drawing only) [mm]	絞りの径（図だけ）[mm]
@@ -259,7 +256,7 @@ Object-space telecentricity needs an object space NA or object cone angle apertu
 {} · {} {} points · {} wavelengths · {}	{} · {} {} 点 · 波長 {} · {}
 Stop diameter	絞りの径
 Double-click for full view	ダブルクリックで全体表示
-Set the BS in the element settings	BS は要素のプロパティで
+Set the BS in the element properties	BS は要素のプロパティで
 Saved to {}	保存しました: {}
 {} is locked	{} はロック中
 {} is not a number	{} は数ではありません
@@ -271,7 +268,7 @@ Blocks	ブロック
 Lens Data	レンズデータ
 Enter	中へ
 Changes here apply to all {} selected surfaces	ここでの変更は選んだ {} 面すべてに入ります
-Set decenter and tilt in the element settings	偏心・チルトは要素のプロパティで
+Set decenter and tilt in the element properties	偏心・チルトは要素のプロパティで
 Radius	曲率半径
 The image surface has no thickness or medium after it	像面には厚み・後の媒質がありません
 Coatings, chip zones and mechanical radii are not used on the object and image surfaces	物体面・像面ではコーティング・チップゾーン・機械半径を使いません
@@ -279,20 +276,20 @@ The image surface has no thickness	像面には厚みがありません
 The thickness must be a number or Infinity	厚みは数か Infinity です
 Material	材料
 Type	タイプ
-Open a system or build one from the combination to see its surfaces here.	システムを開くか、要素を組んでシステムを作ると、面の表が出ます。
+Open a system or build one from elements to see its surfaces here.	システムを開くか、要素を組んでシステムを作ると、面の表が出ます。
 System file	システムファイル
-In a combination, lock whole elements	要素で組んだシステムでは要素ごとにロックする
-Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.	要素で組んだシステム: 変えた値は要素に入ります（後ろの間隔は要素の間隔）。カタログのレンズとインポートした要素では面の上書きになり、セルに印が付きます（右クリックで解除）。偏心・チルト・BS は要素のプロパティで。物体面の行の厚みは物体距離、材料は物体空間の媒質です。
+In a system built from elements, lock whole elements	要素で組んだシステムでは要素ごとにロックする
+System built from elements: changes go into the elements (the gap after is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element properties. The object row's thickness is the object distance and its material the object-space medium.	要素で組んだシステム: 変えた値は要素に入ります（後ろの間隔は要素の間隔）。カタログのレンズとインポートした要素では面の上書きになり、セルに印が付きます（右クリックで解除）。偏心・チルト・BS は要素のプロパティで。物体面の行の厚みは物体距離、材料は物体空間の媒質です。
 Remove override	上書きを解除
 Back to the value of the element	要素の値に戻す
-Overridden in this combination (right-click to remove)	このシステムで上書きした値（右クリックで解除）
-Surface outside the combination elements (only the thickness of the leading stop can be changed)	要素の外の面（前の絞りは厚みだけ）
+Overridden in this system (right-click to remove)	このシステムで上書きした値（右クリックで解除）
+Surface outside the elements (only the thickness of the leading stop can be changed)	要素の外の面（前の絞りは厚みだけ）
 Coating	コーティング
-The combination changed before the edit was finished, so the edit was not applied. Try again	変更が終わる前にシステムが変わったので、当てませんでした。もう一度変えてください
+The system changed before the edit was finished, so the edit was not applied. Try again	変更が終わる前にシステムが変わったので、当てませんでした。もう一度変えてください
 The previous edit is still being applied. Try again when it is done	前の変更を当てています。終わってからもう一度変えてください
 The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
 The spacing must be 0 or more	間隔は 0 以上
-The spacing here includes {} mm besides the air after the element (its own thickness, a group shift), so it can't be made shorter than that	この間隔には要素の後ろの間隔のほかに {} mm（要素の厚み・群の移動など）が入っているので、それより短くできません
+The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that	この間隔には要素の後ろの間隔のほかに {} mm（要素の厚み・群の移動など）が入っているので、それより短くできません
 The spacing after this surface is on the coordinate row after it	この面の後の間隔は、後ろの座標の行にあります
 The position of the next element sets this spacing, so it can't be changed here	この間隔は次の要素の位置で決まるので、ここでは変えられません
 Changed in Lens Data: {}	面の表で変えた値 {} 件
@@ -329,7 +326,7 @@ Cylinder Fresnel	円柱フレネル
 Gradient index (GRIN)	屈折率分布（GRIN）
 User-defined surface	ユーザー定義の面
 Overlay	重ねる状態
-Config	状態
+Config	コンフィグ
 State	状態
 BS path	BS の経路
 Offset by	ずらす
@@ -524,14 +521,14 @@ Replace the item with the same name	同じ名前の項目を置き換える
 Change	変更
 Choose a new or an existing catalog	新しいカタログか既存のカタログを選択
 Really delete	本当に削除
-The combination has no elements	システムに要素がありません
+The system has no elements	システムに要素がありません
 Elements	要素
 Description	説明
 {} values changed in the surface table will be baked in (lenses only)	面の表で変えた値 {} 件を焼き込みます（レンズだけ）
 Values changed in the surface table are baked into the lens surfaces	面の表で変えた値はレンズの面に焼き込みます
 Delete the item	項目を削除
 💾 Save	💾 保存
-Which multi-configuration of the .zmx to take the lens from	.zmx のコンフィグの何番目からレンズを取るか
+Which configuration of the .zmx to take the lens from	.zmx のコンフィグの何番目からレンズを取るか
 Earlier ones take precedence	前ほど優先
 Front is stop	前面を絞りに
 Make the front surface of the lens the stop (only one stop per system)	レンズの前の面を絞りにする（絞りはシステムに 1 つだけ）
@@ -540,8 +537,8 @@ Glass catalogs	ガラスカタログ
 Catalogs for the glass of custom lenses, plates and beam splitters (earlier ones first; SCHOTT if empty). Choices are the AGF files in the glass folders	カスタムレンズ・平板・BS のガラスを引くカタログ（前ほど優先）。空なら SCHOTT。候補は設定のガラスのフォルダの AGF
 + Add	＋ 追加
 The k-th lens of a .zmx	.zmx の k 番目のレンズ
-Multi-configuration number of the .zmx	.zmx のコンフィグの番号
-Multi-configuration number of the .zmx in state {}	状態 {} での .zmx のコンフィグの番号
+Configuration number of the .zmx	.zmx のコンフィグの番号
+Configuration number of the .zmx in state {}	状態 {} での .zmx のコンフィグの番号
 .zmx import	.zmx のインポート
 Use the .zmx stop	.zmx の絞りを使う
 Insert a range of .zmx surfaces as is (default: surface 1 to the one before the image), e.g. a lens under test inside a measurement setup	.zmx の面の範囲（デフォルトは面 1〜像面の手前）をまるごと入れる（測定系の中の被検レンズなど）
@@ -559,7 +556,6 @@ Add surfaces for a cemented doublet, triplet, etc. (edit them in the Lens Data t
 + Surface	＋ 面
 Tilt z	チルト z
 Shift	移動
-Config {}	状態 {}
 A block row cannot be deleted (go into it and delete surfaces)	ブロックの行は削除できません（中に入って面を削除）
 Adjust index to temperature and pressure	屈折率を温度・気圧で補正
 Normalization	正規化
@@ -576,7 +572,7 @@ Position / direction cosine of one real ray in the surface's local coordinates �
 7.t, lens2.tx, …	7.t・lens2.tx など
 MTF − target (default target 1). kind: diffraction, square (square-wave response, like MSW*), geometric (like GMT*; diff_limit scales by the diffraction limit) or huygens (like MTH*). dir avg: mean of tan and sag (like MTFA)	MTF − 目標（デフォルトの目標 1）。kind: diffraction（回折）・square（矩形波の応答、MSW* 相当）・geometric（GMT* 相当、diff_limit で回折限界をかける）・huygens（MTH* 相当）。dir avg: タンジェンシャルとサジタルの平均（MTFA 相当）
 Enclosed energy − target: with size_at the size [lens units] that holds that fraction of the light (like GENC and DENC), with fraction_at the fraction inside that size (like GENF and DENF). method: geometric rays, fft or huygens PSF; airy multiplies the geometric circle by the Airy disk	包囲エネルギー − 目標: size_at ならその割合の光が入る大きさ [レンズ単位]（GENC・DENC 相当）、fraction_at ならその大きさに入る光の割合（GENF・DENF 相当）。method: geometric（光線）・fft・huygens（PSF）。airy は幾何の円にエアリー像の割合をかける
-Value of a system parameter (written like a variable: 6.t, 3.c, wave1, aper) in the term's configuration − target (like MCOV, MCOG and MCOL)	システムのパラメータ（変数と同じ書き方: 6.t・3.c・wave1・aper）の、項の状態での値 − 目標（MCOV・MCOG・MCOL 相当）
+Value of a system parameter (written like a variable: 6.t, 3.c, wave1, aper) in the term's state − target (like MCOV, MCOG and MCOL)	システムのパラメータ（変数と同じ書き方: 6.t・3.c・wave1・aper）の、項の状態での値 − 目標（MCOV・MCOG・MCOL 相当）
 Strehl ratio from the FFT PSF − target (like STRH)	FFT の PSF によるストレール比 − 目標（STRH 相当）
 Relative illumination to the axis (relative, like RELI) or effective F-number (fno, like EFNO) from the solid angle of the light reaching the image point − target	像点に届く光の立体角による、軸上に対する相対照度（relative、RELI 相当）または実効 F ナンバー（fno、EFNO 相当） − 目標
 RMS spot radius (field, wavelength; empty wavelength = polychromatic)	RMS スポット半径（視野・波長、空の波長は多色）
@@ -594,7 +590,7 @@ Rings	リング数
 Chief ray	主光線
 Adds the polychromatic RMS of every field (field weights) as terms.	全視野（視野のウェイト）・多色の RMS を項にします。
 Before	前
-Configurations it applies to (comma separated, empty = all)	効く状態の番号（カンマ区切り、空はすべて）
+States it applies to (comma separated, empty = all)	効く状態の番号（カンマ区切り、空はすべて）
 Iteration	反復
 Iteration {}: merit {}	反復 {}: メリットファンクション {}
 Max iterations	反復の上限
@@ -609,11 +605,11 @@ Default	デフォルト
 Optimize	最適化
 Optimization done ({} ms)	最適化 完了（{} ms）
 Optimization settings	最適化の設定
-Configuration number {} is not an integer	状態の番号 {} が整数ではありません
-To optimize several configurations together, list .zmx configuration numbers or state names separated by commas (configuration numbers of terms and variables follow this order).	状態を同時に扱うときは .zmx のコンフィグ番号か状態の名前をカンマで並べます（項・変数の状態の番号はこの並びの順）。
+State number {} is not an integer	状態の番号 {} が整数ではありません
+To optimize several states together, list .zmx configuration numbers or state names separated by commas (state numbers of terms and variables follow this order).	状態を同時に扱うときは .zmx のコンフィグ番号か状態の名前をカンマで並べます（項・変数の状態の番号はこの並びの順）。
 Stopped	止めた
 Stop	止める
-Fields, wavelengths and configurations start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・状態は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
+Fields, wavelengths and states start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・状態は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
 Analytic (where possible)	解析的（できる所）
 Settings	設定
 Save settings…	設定を保存…
@@ -624,7 +620,7 @@ Merit (log10)	メリットファンクション（log10）
 System quantity such as a paraxial value − target (same values as System Data)	近軸量などシステム全体の量 − 目標（System Data と同じ値）
 Weight {} is not a number	ウェイト {} が数ではありません
 Open system only	開いているシステムだけ
-Does not apply to the open system's configuration	開いているシステムの状態には効きません
+Does not apply to the open system's state	開いているシステムの状態には効きません
 Term	項
 Term {} is not an object	項 {} がオブジェクトではありません
 Term {} has type {}	項 {} の種類 {}
@@ -634,20 +630,20 @@ Curvature	曲率
 0 = all	0 はすべて
 d1.t, G2.shift	d1.t・G2.shift
 after {}	{} の後
-Put this set into the combination	この組をシステムに入れる
+Put this set into the system	この組をシステムに入れる
 , stopped	・止めた
 Candidates are catalog lenses filtered by focal length, diameter and vendor (empty fields do not filter; focal length may be negative).	候補はカタログのレンズを焦点距離・径・メーカーで絞ったものです（空の欄は絞らない、焦点距離は負も可）。
 Image merit	像の評価
 Use	入れる
 Try both orientations (doubles the number of sets)	向きを両方試す（組の数が 2 倍）
-Variable {} cannot be put into the combination (only gaps dK.t)	変数 {} はシステムに入れられません（間隔 dK.t だけ）
-No lens can be swapped (add catalog lenses or ideal lenses to the combination, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズをシステムに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
+Variable {} cannot be put into the system (only gaps dK.t)	変数 {} はシステムに入れられません（間隔 dK.t だけ）
+No lens can be swapped (add catalog lenses or ideal lenses to the system, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズをシステムに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
 Lenses to swap	差し替えるレンズ
 Lens swap	レンズの差し替え
 Lens swap done ({} ms)	レンズの差し替え 完了（{} ms）
 Lens swap settings	レンズの差し替えの設定
 Lens swap settings are not an object	レンズの差し替えの設定がオブジェクトではありません
-Unknown key in swap search settings: {}	レンズの差し替えの設定のキー {}
+Unknown key in lens swap settings: {}	レンズの差し替えの設定のキー {}
 Target focal length	焦点距離の目標
 Lens	レンズ
 Add lens	レンズを追加
@@ -659,15 +655,15 @@ Gaps are optimized per set by damped least squares and the sets are sorted by me
 Iterations per set	組ごとの反復
 Max sets	組の上限
 Count sets	組の数を数える
-{} is not in the combination (run again after changing the combination)	システムに {} がありません（システムを変えた後は再実行して）
-Combination gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the combination.	システムの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。システムに入れられるのは間隔だけです。
+{} is not in the system (run again after changing the system)	システムに {} がありません（システムを変えた後は再実行して）
+System gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the system.	システムの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。システムに入れられるのは間隔だけです。
 Table rows	表の行
 Flip too	反転も
 Add from gaps	間隔から追加
 Rank	順位
 A locked element cannot be changed	ロックした要素は変えられません
-{} is not available in a combination	要素で組んだシステムでは {} は使えません
-Surface outside the combination elements	要素の外の面
+{} is not available in a system built from elements	要素で組んだシステムでは {} は使えません
+Surface outside the elements	要素の外の面
 Drop the values changed in the surface table (including stop, solves and pickups)	面の表で変えた値を破棄（絞り・ソルブ・ピックアップも）
 An OFF element is left out of the system (insert/remove optics)	OFF の要素はシステムに入りません（光学系の出し入れ）
 OFF leaves air	OFF は空気で残す
@@ -717,7 +713,7 @@ Focus	フォーカス
 Fixed	固定
 Exported the layout to {}	レイアウトを {} にエクスポートした
 Export…	エクスポート…
-Export with the current view and overlaid configurations. 2D formats draw the section, 3D formats the solids	今の表示面・重ねた状態でエクスポート。2D の形式は断面、3D の形式は立体を描く
+Export with the current view and overlaid states. 2D formats draw the section, 3D formats the solids	今の表示面・重ねた状態でエクスポート。2D の形式は断面、3D の形式は立体を描く
 seed is not an integer	seed が整数ではありません
 trials is not an integer	trials が整数ではありません
 {} has no ±	{} の ± がありません
@@ -738,7 +734,7 @@ Tolerance done ({} ms)	公差解析 完了（{} ms）
 Tolerance settings	公差の設定
 Nominal	公称
 Distribution	分布
-The same seed gives the same result (regardless of thread count). With several configurations, the same deviations are applied to all of them.	同じ種なら同じ結果になります（スレッド数によりません）。状態を並べると、同じずれをすべての状態に与えます。
+The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them.	同じ種なら同じ結果になります（スレッド数によりません）。状態を並べると、同じずれをすべての状態に与えます。
 Change (max)	変化（上限）
 Change (min)	変化（下限）
 Largest contributors (sensitivity, worst first)	寄与の大きい項目（感度、悪い順）
@@ -900,7 +896,7 @@ POP through the system	システムをまたぐ POP
 Coarse prescreen	粗い事前選別
 Optimize all sets with fewer rings first, then re-optimize only the best sets with the full settings (faster with many sets)	全組を少ないリング数で最適化し、メリットファンクションの小さい組だけを本来の設定で最適化し直します（組が多いとき速くなります）
 Keep	残す組
-Drop the ON/OFF, following air, decenter, tilt and configuration changed in this state	この状態で変えた ON/OFF・後ろの間隔・偏心・チルト・コンフィグを破棄
+Drop the ON/OFF, gap after, decenter, tilt and configuration changed in this state	この状態で変えた ON/OFF・後ろの間隔・偏心・チルト・コンフィグを破棄
 Use the base path	基本の経路に
 Changing it makes a path for state {} only	変えると状態 {} だけの経路になる
 Use values for state {} only	状態 {} だけの値にする
@@ -1016,7 +1012,7 @@ Measured as a mounted item, with the glass and the mount separated (the thicknes
 Length {} mm, outer diameter {} mm, smallest bore {} mm, glass front {} mm from the mount end ({})	長さ {} mm、外径 {} mm、最小の内径 {} mm、ガラスの前面はマウントの端から {} mm（{}）
 from the STEP	STEP から
 from the spec table; the glass is assumed centered	仕様表から。座の位置は中央と仮定
-Also save the mount (placed as a mechanical part when the item is added to a combination)	マウントも保存します（システムに置くと、機構部品として付きます）
+Also save the mount (placed as a mechanical part when the item is added to a system)	マウントも保存します（システムに置くと、機構部品として付きます）
 Others	そのほか
 Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（プロジェクトの最後のブロック、最後の間隔が検出器までの距離）。空の欄はデフォルト値
 The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port	最後の要素が分岐のある BS です。光は口の先へ進むので、後に検出器は置けません。検出器は口の先の最後に置いてください
@@ -1066,7 +1062,7 @@ Restore	元のサイズに戻す
 Use the OS title bar	OS のタイトルバーを使う
 When off, the top bar acts as the title bar (drag to move, double-click to maximize, drag edges to resize)	オフにすると上の帯をタイトルバーにする（ドラッグで移動、ダブルクリックで最大化、縁のドラッグで大きさを変更）
 Position too	位置も
-Also lock the position (drag, keys, decenter, tilt) and the air after	位置（図のドラッグ・キー・偏心・チルト）と後ろの間隔も変えられないようにする
+Also lock the position (drag, keys, decenter, tilt) and the gap after	位置（図のドラッグ・キー・偏心・チルト）と後ろの間隔も変えられないようにする
 The gap after an element locked with its position cannot change	位置もロックした要素の後の間隔は変えられません
 Fit	全体
 Fit all (also Home, 0 or F, or double-click an empty spot)	全体を表示（Home・0・F・何も無い所のダブルクリックでも）
@@ -1103,7 +1099,7 @@ Geometric MTF: MTF from the ray position distribution	幾何 MTF: 光線の位�
 Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)	Huygens MTF: Huygens PSF のフーリエ変換（像面の上の周波数）
 Field MTF: MTF versus normalized field 0–1 (per frequency)	フィールド MTF: 正規化視野 0〜1 に対する MTF（周波数ごと）
 Through-focus MTF: MTF as the image plane shifts	スルーフォーカス MTF: 像面をずらしたときの MTF
-Two-beam fringes: overlap of two configurations or states	干渉縞（2 光束）: 2 つの状態の光を重ねた縞
+Two-beam fringes: overlap of two states	干渉縞（2 光束）: 2 つの状態の光を重ねた縞
 Simple POP: irradiance of a field built from rays and propagated	簡易 POP: 光線から作った場を伝えた放射照度
 POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)	システムをまたぐ POP: ビーム（ガウス・top hat・光線から）を面ごとに伝える
 Ray table: intersections, directions and optical path per surface	光線の表: 面ごとの交点・方向・光路長
@@ -1115,14 +1111,14 @@ Mechanical vignetting: share of rays outside the mechanical apertures	機構の�
 Parts list: the parts placed in the project with their makers, part numbers, counts and places	部品表: プロジェクトに置いた品のメーカー・型番・個数・置いた所
 Save (Ctrl+S)	保存（Ctrl+S）
 Save As… (Ctrl+Shift+S)	名前を付けて保存…（Ctrl+Shift+S）
-A combination is saved with the combination in a project .json (opening it restores the combination). An opened system is saved as a system file	要素で組んだシステムは要素ごとプロジェクトの .json に保存（開くと要素で組んだ形に戻ります）。開いたシステムはシステムファイルに
+A system built from elements is saved with its elements in a project .json (opening it restores them). An opened system is saved as a system file	要素で組んだシステムは要素ごとプロジェクトの .json に保存（開くと要素で組んだ形に戻ります）。開いたシステムはシステムファイルに
 System (.zmx / .json)	システム（.zmx・.json）
-Combinations (open as a combination)	要素で組んだシステム（開くと要素が戻る）
+Systems built from elements (open with their elements)	要素で組んだシステム（開くと要素が戻る）
 The browser blocked opening another tab or window (allow pop-ups to move panels to another tab or window). Showing it as a window inside the page	ブラウザが別のタブ・ウィンドウを開くのを止めました（ポップアップを許すと、パネルを別のタブ・ウィンドウに出せます）。本体の中のウィンドウに出します
 Could not apply an operation from another window	別のウィンドウからの操作を当てられませんでした
 The main tab was closed, so this panel no longer follows the system	元のタブを閉じたので、このパネルはシステムの変更を受けません
 The connection to lensbench serve was closed, so this panel no longer follows the system	lensbench serve とのつなぎが切れたので、このパネルはシステムの変更を受けません
-Showing a copy without the original file, so states, configurations, beam paths and coating files are not available	元のファイルなしの写しを表示しているので、状態・ビームの経路・コーティングのファイルは使えません
+Showing a copy without the original file, so states, beam paths and coating files are not available	元のファイルなしの写しを表示しているので、状態・ビームの経路・コーティングのファイルは使えません
 Move to another window	別のウィンドウに出す
 Fetch only this item's STEP and cache it in the settings folder (the cache is used from the second time). If a shared store is set, it is checked first, and a STEP fetched from the vendor is also uploaded to it	この製品の STEP だけを取得し、設定のフォルダにキャッシュします（2 回目からはキャッシュ）。保管場所があれば先に保管場所を見て、配布元から取得したら保管場所にもアップロードします
  (from the store)	（保管場所から）
@@ -1300,7 +1296,7 @@ Nothing to redo	やり直す変更がありません
 The edits made while waiting don't fit the undone system, so they were kept as they are	待つ間の編集が戻した後のシステムに合わないため、元に戻さずに編集を残しました
 Change {} elements	{} 個の要素を変える
 Value change	値の変更
-Combination settings	システムの設定
+System settings	システムの設定
 Change element {} ({})	要素 {} を変える（{}）
 Remove element ({})	要素を削除（{}）
 Add element ({})	要素を追加（{}）
@@ -1346,7 +1342,7 @@ Click to sort	クリックで並べ替え
 Click for the full text and history	クリックで全文と履歴
 Add the folder of the maker's glass catalog (.AGF), or open with model glasses from the nd and νd written in the .zmx.	メーカーのガラスカタログ（.AGF）のフォルダを追加するか、.zmx に書かれた nd・νd のモデルガラスで代用して開けます。
 Open with model glasses (nd, νd)	モデルガラス（nd・νd）で代用して開く
-Layout figure (combination)	レイアウト図
+Layout figure	レイアウト図
 Opens a copy in a temporary folder (the original file is unchanged; use Save As)	一時フォルダにコピーを作って開きます（元のファイルは変えません。保存は名前を付けて）
 Only .zmx files can be substituted	代用は .zmx だけ
 Unsaved changes	保存していない変更
@@ -1367,7 +1363,7 @@ Figure as image	図の画像
 Figure as image (PNG)…	図の画像（PNG）…
 Copied the figure as an image	図を画像でコピーしました
 Remove (Ctrl+Z to undo)	削除（Ctrl+Z で元に戻す）
-Next state of the combination (Shift: previous). In the Lens Data table, selects all rows	システムの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
+Next state of the system (Shift: previous). In the Lens Data table, selects all rows	システムの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
 New (Ctrl+Z to undo)	新規（Ctrl+Z で戻す）
 Adds it to the Variables table of the Optimize panel and shows the panel	最適化のパネルの変数の表に追加して、パネルを出す
 Make an optimization variable ({})	最適化の変数にする（{}）
@@ -1390,13 +1386,13 @@ Vignette rays at mechanical parts	機構部品の穴の外の光線をケラレ�
 Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part	機構部品（チューブ・ケージプレート・マウント）の穴の外に出た光線を、すべての解析でケラレとし、レイアウト図でも部品で止めます。外すと、ケラレは機構のケラレの解析だけで見ます。レイアウト図では部品より後ろの光線を薄く描きます
 Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)	浮動開口（.zmx の FLAP など）。オフにするとクリア半径でケラレない（クリア半径でケラレない従来のモデルと比べるとき）
 The system changed after the optimization started, so the result was not applied (optimize again)	最適化を始めた後にシステムが変わったので当てません（もう一度最適化してください）
-The system changed after the swap search started, so the set was not put in (search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（もう一度探索してください）
+The system changed after the lens swap started, so the set was not put in (search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（もう一度探索してください）
 Add analysis	解析を追加
 Workspace	作業の場
 Cannot write the samples: {}	サンプルを書き込めません: {}
 … (truncated at {} characters; use Copy or Save for the full text)	…（長いので {} 字で切りました。全文は「コピー」「保存」で）
 The stop surface cannot be deleted (move the stop to another surface first)	絞りの面は削除できません（先に絞りを別の面へ移してください）
-Catalog lens combination	カタログレンズのシステム
+Catalog lens system	カタログレンズのシステム
 Field #	視野の番号
 Wave #	波長の番号
 GEO radius	GEO 半径
@@ -1462,9 +1458,9 @@ Show values not changed in any state	どの状態でも変えていない値も�
 changed	変更あり
 Use base value	基本の値に戻す
 shift	移動
-{} can't be opened (it can't be written as a combination: {})	{} は開けません（要素の並びとして書けません: {}）
+{} can't be opened (it can't be written as elements: {})	{} は開けません（要素の並びとして書けません: {}）
 {} can't be split into elements, so it opens as one element that reads the .zmx (a saved project needs the .zmx)	{} は要素に分割できないので、.zmx を読む要素 1 つで開きます（保存したプロジェクトはこの .zmx を使います）
-Inserting surfaces and pasting is not available in a combination	面を挿入して貼り付ける操作は要素で組んだシステムではまだできません
+Inserting surfaces and pasting is not available in a system built from elements	面を挿入して貼り付ける操作は要素で組んだシステムではまだできません
 Air	空気
 Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air	この間隔を満たす媒質（ガラスの名前か屈折率。液浸など）。空なら空気
 Curvature, conic, sag, thickness at a point, total thickness, diameter, global vertex position or direction, glass data or parameter of surface surf − target (like CVVA, COVA, SSAG, SAGX, STHI, TTVA, DMVA, GLCX, GLCA, GCOS and PMVA; min or max for CVGT, DMLT etc.). x and y are the point for sag and thick and the direction for total. With to: compare each surface with min or max and sum the excess (MNSD, MNIN etc.)	面 surf の曲率・コーニック・矢高・点の厚み・包む厚み・直径・頂点のグローバル座標・向き・ガラスの値・パラメータ − 目標（CVVA・COVA・SSAG・SAGX・STHI・TTVA・DMVA・GLCX・GLCA・GCOS・PMVA 相当。CVGT・DMLT などは min・max）。x・y は sag と thick の点、total の向き。to を書くと面ごとに min か max と比べ、はみ出しを足す（MNSD・MNIN など）
@@ -1528,7 +1524,7 @@ Insert row below	下に行を挿入
 Delete {} rows	{} 行を削除
 Delete row	行を削除
 Parameter {} of the current row's term type	今の行の項のタイプのパラメータ {}
-Configuration number (empty = the current one)	状態の番号（空は今の状態）
+State number (empty = the current one)	状態の番号（空は今の状態）
 Unknown term type {}	項のタイプ {} はありません
 {} min	{} の下限
 {} max	{} の上限
@@ -1557,7 +1553,6 @@ Move up	上へ
 Move down	下へ
 Move the selected rows up / down	選んだ行を上へ・下へ動かす
 + Row	+ 行
-Every configuration uses the base value	どの状態も基本の値にします
 Field {} x	視野 {} x
 Field {} y	視野 {} y
 No elements	要素がありません
@@ -1581,7 +1576,6 @@ radius	曲率半径
 thickness	厚み
 Object space telecentric	物体側テレセントリック
 {} surface {}	{} 面 {}
-Every row of the new configuration picks up this configuration (× 1 + 0)	新しい状態のどの行もこの状態をピックアップする（× 1 ＋ 0）
 Move left	左へ
 Move right	右へ
 Pick up from	ピックアップの元
@@ -1592,7 +1586,7 @@ Enter a value for {}	{} の値を入れてください
 Rename {}	{} の名前を変える
 The element is locked	要素はロックされています
 {} is not one of {}	{} は {} のどれでもありません
-Largest − smallest value of term (a term with a single value, e.g. {"type": "thickness", "surf": 1, "to": 5}) over all the configurations − target (with max like ZTHI)	term（1 つの値の項。例 {"type": "thickness", "surf": 1, "to": 5}）のすべての状態での値の最大 − 最小 − 目標（max で ZTHI 相当）
+Largest − smallest value of term (a term with a single value, e.g. {"type": "thickness", "surf": 1, "to": 5}) over all the states − target (with max like ZTHI)	term（1 つの値の項。例 {"type": "thickness", "surf": 1, "to": 5}）のすべての状態での値の最大 − 最小 − 目標（max で ZTHI 相当）
 Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates, Ctrl+Delete deletes; Ctrl+C/V copy and paste.	セルをクリックして打つか、Enter・F2・ダブルクリックで書き換え。矢印・Tab で移動。ドラッグ・Shift+クリック・Shift+矢印で範囲を選び、行の番号・列の見出し・# で行全体・列全体・表全体を選ぶ。数は Alt+ドラッグ、右端のつまみのドラッグ、Alt+↑↓・PageUp/PageDown で増減。Insert で行を挿入、Ctrl+D で複製、Ctrl+Delete で削除、Ctrl+C・V でコピー・貼り付け。
 Select all (Ctrl+A)	すべて選択（Ctrl+A）
 Comment row (like BLNK in OpticStudio); not part of the merit function	コメントの行（OpticStudio の BLNK）。メリットファンクションには入りません
@@ -1729,7 +1723,7 @@ Select whole elements to make a group	群にするには要素をまるごと選
 A group must be consecutive elements in one path (not across a beam splitter)	群は 1 つの光路の続いた要素だけ（BS をまたげない）
 A beam splitter with arms cannot be put in a group	口の先の並びを持つ BS は群に入れられない
 The range covers only part of a group (select the whole group, or only inside it)	範囲が群の一部だけにかかる（群をまるごとか、群の中だけを選ぶ）
-{} is not a group of the combination	{} はシステムの群でない
+{} is not a group of the system	{} はシステムの群でない
 role {}	役割 {}
 shift {} mm	移動 {} mm
 shift in {} states	{} 個の状態の移動
@@ -1788,7 +1782,7 @@ Candidates are the nearest in (Δnd / nd step)² + (Δvd / vd step)² (+ (ΔPgF 
 None	なし
 {}: not a number ({})	{}: 数ではありません（{}）
 {} start points were not run (stopped)	止めたので {} 個の始点は回していません
-{} (configurations {})	{}（状態 {}）
+{} (states {})	{}（状態 {}）
 To apply a substituted glass, its catalog must be one of the system's glass catalogs.	置換したガラスをシステムに適用するには、そのカタログがシステムのガラスカタログに入っている必要があります。
 Global search: {} start points ({} could not be traced), best from start {}	グローバルサーチ: 始点 {}（追跡できなかったもの {}）、最良は始点 {} から
 Solution	解
@@ -1863,8 +1857,8 @@ On the return pass, the medium and spacing after the first surface of an element
 Change the spacing after an element on its first pass	要素の後ろの間隔は 1 回目の往路で変えてください
 A glass change that splits an element must be made alone (change the other values separately)	要素を分け直すガラスの変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
 From serve	serve から
-The combination was changed through serve	serve からシステムが変わりました
-Changed through serve in a way the combination can't hold; the window keeps the combination	serve からシステムに書けない変更がありました。ウィンドウは要素で組んだシステムのままです
+The system was changed through serve	serve からシステムが変わりました
+Changed through serve in a way the elements can't hold; the window keeps the system built from elements	serve からシステムに書けない変更がありました。ウィンドウは要素で組んだシステムのままです
 The value also applies to the other passes through the element	値は要素を通るほかの回にも当たります
 Beam	光束
 Add a beam	光束を追加
@@ -1881,7 +1875,7 @@ Role	役割
 Sample beam	試料光
 Stray light	迷光
 Surface of the lens from 0	レンズの面（0 から）
-T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the combination	BS を通る順の T（透過）・R（反射）です。空なら状態かシステムの経路を使います
+T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the system	BS を通る順の T（透過）・R（反射）です。空なら状態かシステムの経路を使います
 The beams of this project can't be edited here ({})	このプロジェクトの光束はここでは変えられません（{}）
 The lens or BS whose surface partly reflects the beam back along its way (ghost paths, back reflections in interferometers)	面の部分反射で光束を来た道へ戻すレンズか BS（ゴーストの経路、干渉計の裏面反射など）
 Turn back at	折り返し
@@ -1893,8 +1887,8 @@ The face of the BS that partly reflects the beam (a to d of a cube, front or bac
 Turn {} at	{} 回目の折り返し
 Turn back again at another surface (the direction alternates: out, back, out…)	もう一度、別の面で折り返します（向きは往路・復路・往路…と入れ替わります）
 Pass	回
-The other analyses also vignette rays at the mechanical parts (system setting).	ほかの解析でも機構部品で光線をケラレとしています（システムのプロパティ）。
-The other analyses do not vignette rays at the mechanical parts (system setting). The layout draws the clipped rays faint.	ほかの解析では機構部品で光線をケラレとしていません（システムのプロパティ）。レイアウト図では切られる光線を薄く描きます。
+The other analyses also vignette rays at the mechanical parts (system properties).	ほかの解析でも機構部品で光線をケラレとしています（システムのプロパティ）。
+The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.	ほかの解析では機構部品で光線をケラレとしていません（システムのプロパティ）。レイアウト図では切られる光線を薄く描きます。
 Passes [%]	通る [%]
 Aperture [%]	開口 [%]
 Stopped [%]	止まる [%]
@@ -1986,7 +1980,7 @@ Vignetted by an aperture	開口で切れる
 Trace stopped	追跡が止まる
 Field {} · wave {}	視野 {}・波長 {}
 Passes {} %, aperture {} %	通る {} %、開口 {} %
-All rays of the field are vignetted: check the apertures, the mechanical parts (system setting) and the fields	視野の光線はすべてケラレます: 開口・機構部品（システムのプロパティ）・視野を確かめてください
+All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields	視野の光線はすべてケラレます: 開口・機構部品（システムのプロパティ）・視野を確かめてください
 Non-sequential trace	非順次の追跡
 Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts) with the energy budget	非順次の追跡: 検出器の放射照度と光線の経路ごとのパワー（反射・ゴースト）、エネルギーの収支
 Source field	光源の視野
@@ -2000,7 +1994,7 @@ Detector pixels	検出器の画素数
 Reflections counted	数える反射の回数
 Path table rows	経路の表の行数
 Scatter rays	散乱の光線の数
-Finishes file	表面の仕上げのファイル
+Surface finishes file	表面の仕上げのファイル
 Stray light PST	迷光の PST
 Stray light: point source transmittance (PST) by source angle, with the paths that bring the light	迷光: 光源の角度ごとの点光源透過率（PST）と、光を運ぶ経路
 Source angles	光源の角度
@@ -2029,7 +2023,7 @@ Sequential	順次
 The path of this system of the scene	場面のこのシステムの経路
 Ghost {}–{}	ゴースト {}–{}
 Open the ghost system (sequential, unfolded at the two reflecting surfaces) to see its spots and MTF	ゴーストのシステム（2 つの反射面で展開した順次のシステム）を開きます。スポットや MTF を見られます
-Add this path to the beams of the combination (stray light role, turned back at the lens surface)	この経路をシステムの光束に足します（役割は迷光、レンズの面で折り返す）
+Add this path to the beams of the system (stray light role, turned back at the lens surface)	この経路をシステムの光束に足します（役割は迷光、レンズの面で折り返す）
 Added the beam {}	光束 {} を足しました
 The beam {} already has this path	光束 {} がすでにこの経路です
 Lens edge	レンズの縁
@@ -2038,7 +2032,6 @@ Gaussian	ガウス
 Reflect and transmit	反射と透過
 Reflect only	反射だけ
 Transmit only	透過だけ
-Finishes	表面の仕上げ
 Reflectance	反射率
 Scatter	散乱
 Element	要素
@@ -2152,7 +2145,7 @@ Field width y	視野の幅 y
 Set {}	{} を設定
 Edit surfaces (serve)	面の編集（serve）
 Reload {}	{} を再読み込み
-Undone through serve to a system that is not this combination; the window keeps the combination	serve で要素で組んでいないシステムまで戻しました。ウィンドウは要素で組んだシステムのままです
+Undone through serve to a system that is not built from these elements; the window keeps the system built from elements	serve で要素で組んでいないシステムまで戻しました。ウィンドウは要素で組んだシステムのままです
 Surface MTF	Surface MTF
 Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF か Huygens PSF から）
 OTF value	OTF の値
@@ -2388,10 +2381,10 @@ Same as typing auto in the cell	セルに auto と入力するのと同じです
 Analyze	解析
 {}: the motion can't be applied ({})	{}: 動きを当てられません（{}）
 only lenses and other placed elements move	動かせるのはレンズなど置き方を持つ要素だけ
-configurations change its decenter or tilt	状態ごとに偏心・チルトを変えている
+states change its decenter or tilt	状態ごとに偏心・チルトを変えている
 a tilt of a decentered element; change it by hand	偏心した要素のチルト。手で変えてください
 no element or group with this id	この id の要素・群が無い
-configurations change its shift	状態ごとに移動を変えている
+states change its shift	状態ごとに移動を変えている
 {}: this element keeps its contents; unlock it and make it a custom lens to change this	{}: この要素は中身を変えません。ロックを外して自作のレンズにすると変えられます
 The element can't be written back	要素に書き戻せません
 Prices and notes	価格とメモ
@@ -2415,8 +2408,6 @@ Pair different parts too (otherwise two of the same part)	別の品どうしも�
 Initial air gap between the two lenses (vertex to vertex), optimized per set	2 枚の間の空気の初期値（頂点の間）。組ごとに最適化します
 Range of the gap between the two lenses as min:max	2 枚の間の空気の範囲（下限:上限）
 {}: write the range as min:max	{}: 範囲は 下限:上限 と書いてください
-{} is a pair of lenses, which can only be put into a combination of blocks (use swap --write)	{} は 2 枚組で、ブロックのシステムにだけ入れられます（swap --write を使って）
-{} is an ideal lens, which can only be put into a combination of blocks (use swap --write)	{} は理想レンズで、ブロックのシステムにだけ入れられます（swap --write を使って）
 The gap {} of the pair has no value (the set was not optimized)	2 枚組の間隔 {} に値がありません（組を最適化していません）
 Spacer in air {}	間隔環として空気 {} に
 Spacer in air {}, z {} mm	間隔環として空気 {} に、z {} mm
@@ -2502,7 +2493,7 @@ Off-axis x	軸外 x
 Off-axis y	軸外 y
 Off-axis mirror (such as an off-axis parabola): from the vertex of the parent surface to the center of the cut-out. The light leaves along the ray reflected at that center; the tilts are then mounting errors about it	軸外のミラー（軸外放物面ミラーなど）: 親の面の頂点から切り出しの中心まで。光は切り出しの中心で反射した主光線の向きに出ます。このときチルトは切り出しの中心のまわりの取り付けのずれです
 📷 Use as the detector's sensor	📷 検出器のセンサにする
-Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system settings	像面にカメラの検出器を置き、そのセンサをこのカタログのカメラの参照にします（ダブルクリックでも）。モードはシステムのプロパティで選びます
+Puts a camera detector at the image surface whose sensor refers to this catalog camera (also by double-click). The mode is chosen in the system properties	像面にカメラの検出器を置き、そのセンサをこのカタログのカメラの参照にします（ダブルクリックでも）。モードはシステムのプロパティで選びます
 💡 Add as a light source	💡 光源に足す
 Adds a light source of the project that refers to this catalog item (also by double-click). The power is set in the power budget panel	このカタログの品を参照する光源をプロジェクトに足します（ダブルクリックでも）。パワーは光量の通し計算のパネルで決めます
 Light source	光源
@@ -2536,8 +2527,8 @@ Writes the camera's values into the sensor fields to change them (the project no
 Full well {} e⁻, read noise {} e⁻, {} bits	飽和 {} e⁻、読み出し雑音 {} e⁻、{} ビット
 The camera starts with placeholder values: choose a catalog camera, or set those of your camera under Sensor	カメラは仮の値で始まります。カタログのカメラを選ぶか、センサの欄にお使いのカメラの値を入れてください
 {} {}: no such item in the catalogs	{} {}: カタログにその品がありません
-The detector's sensor refers to {} (mode and color in the system settings)	検出器のセンサを {} の参照にしました（モードと色はシステムのプロパティで選びます）
-Added light source {} ({}). Set its power in the settings on the right	光源 {}（{}）を足しました。パワーはプロパティで決めます
+The detector's sensor refers to {} (mode and color in the system properties)	検出器のセンサを {} の参照にしました（モードと色はシステムのプロパティで選びます）
+Added light source {} ({}). Set its power in the properties	光源 {}（{}）を足しました。パワーはプロパティで決めます
 Add a catalog light source	カタログの光源を足す
 Spectrum and emission from	スペクトルと出方
 Catalog light source	カタログの光源
@@ -2570,7 +2561,7 @@ The camera's plates in front of the sensor: cover glass, IR cut filter, low-pass
 Mount face after	マウントの面
 (flange back not set)	（フランジバックは合わせない）
 Fit to the camera	カメラに合わせる
-From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the air after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is	カタログのカメラの品から、センサの前の板（カバーガラス、IR カットフィルタなど）を品の間隔でセンサの前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの空気換算の長さ（板は厚み ÷ 屈折率で数えます）がカメラのフランジバック（品に無ければマウントの規格の値）になるよう、要素のすぐ後ろの間隔を変えます。マウントの面が無ければセンサの位置は変えません
+From the catalog camera: put its plates in front of the sensor (cover glass, IR cut filter…) before the sensor at their spacing, and with a mount face, set the gap after that element so that the air-equivalent length from its last surface to the sensor (each plate counted as thickness / index) is the camera's flange back (the standard value of the mount if the camera has none). Without a mount face the sensor stays where it is	カタログのカメラの品から、センサの前の板（カバーガラス、IR カットフィルタなど）を品の間隔でセンサの前に置きます。マウントの面を選ぶと、その要素の最後の面からセンサまでの空気換算の長さ（板は厚み ÷ 屈折率で数えます）がカメラのフランジバック（品に無ければマウントの規格の値）になるよう、要素のすぐ後ろの間隔を変えます。マウントの面が無ければセンサの位置は変えません
 Light source {}	光源 {}
 (values)	（値）
 Choose an item from the catalogs	カタログの品を選んでください
@@ -2679,7 +2670,7 @@ No panel	パネルがありません
 Reset area sizes	エリアの大きさをデフォルトに戻す
 Resize {}	{} の大きさを変える
 Results	結果
-Structure	ツリー
+Tree	ツリー
 Tables	表
 ＋ Add a panel	＋ パネルを追加
 In a separate window	別のウィンドウ
@@ -2707,17 +2698,17 @@ Imaging	結像
 Interferometer	干渉計
 Illumination	照明
 The settings of the analysis {} can't be read, so it is saved with the default settings	解析 {} の設定が読めないので、デフォルトの設定で保存します
-Clear the selection and show the system settings here (Esc in the figure)	選択を外して、ここにシステムのプロパティを出します（図では Esc）
+Clear the selection and show the system properties here (Esc in the figure)	選択を外して、ここにシステムのプロパティを出します（図では Esc）
 Select an element, a dimension or a surface to change its settings here	要素・寸法・面を選ぶと、ここでその設定を変えられます
 Add {}	{}に足す
-Back to the system settings	システムのプロパティに戻る
+Back to the system properties	システムのプロパティに戻る
 State or beam	状態・光束
 State of the beam	光束の状態
 Beam {}	光束 {}
 Beam name	光束の名前
 Compute with this beam	この光束で計算
 Chooses the beam in the conditions bar: the layout and the analyses use the path, state and turns of the beam	条件の帯でこの光束を選びます。レイアウトも解析も、光束の経路・状態・折り返しで計算します
-Structure tree	ツリー
+System tree	ツリー
 Show the surfaces in the lens data	レンズデータで面を見る
 No beam or state passes {}: change the BS path to select it	{} を通る光束・状態がありません。BS の経路を変えると選べます
 Not on the current path. Double-click to choose a beam or state that passes it	今の経路に無い要素です。ダブルクリックで、通る光束・状態に切り替えます
@@ -2726,7 +2717,7 @@ Click to compute this state	クリックでこの状態を計算
 Double-click to compute this beam	ダブルクリックでこの光束を計算
 Group {}	群 {}
 State {}	状態 {}
-Tree in the structure area	ツリー（左のエリア）
+Tree in the left area	ツリー（左のエリア）
 Move between rows (elements, groups, beams and parts are selected on the way)	行を移る（要素・群・光束・部品は移った先を選ぶ）
 Collapse / open, or go to the parent / first child	折りたたむ・開く、または親・最初の子へ
 Show the surfaces, compute the state or beam	面を見る・状態や光束を計算する
@@ -2825,20 +2816,20 @@ Another mechanical part is named {}	同じ名前（{}）の機構部品があり
 Thermal states	温度の状態を作る
 Thermal states settings	温度の状態の設定
 Thermal states made ({} ms)	温度の状態 完了（{} ms）
-Configuration 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	状態 1 が今のシステム、ほかが与えた温度でのシステムです（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）。開いているシステムは変えません
-Writes these configurations as a .zmx. The opened system is not changed	この状態を .zmx に書く。開いているシステムは変えない
-The system changed after the configurations were made, so they were not exported (run again)	状態を作った後にシステムが変わったので、エクスポートしませんでした（もう一度実行してください）
+State 1 is the current system and the others are the system at the given temperatures (curvatures, thicknesses, aspheric terms and sizes scaled with the thermal expansion, indices from the temperature). The opened system is not changed	状態 1 が今のシステム、ほかが与えた温度でのシステムです（曲率・厚み・非球面の項・大きさを熱膨張で伸び縮みさせ、屈折率は温度から）。開いているシステムは変えません
+Writes these states as a .zmx. The opened system is not changed	この状態を .zmx に書く。開いているシステムは変えない
+The system changed after the states were made, so they were not exported (run again)	状態を作った後にシステムが変わったので、エクスポートしませんでした（もう一度実行してください）
 {} pressures for {} temperatures	気圧が {} 個、温度が {} 個です（同じ数にしてください）
 {} temperatures	温度 {} 個
 Temperature [°C]	温度 [°C]
 Pressure [atm]	気圧 [atm]
 Paraxial focus [mm]	近軸の焦点 [mm]
 Focus shift [mm]	焦点のずれ [mm]
-Paraxial image position from the image surface of that configuration	その状態の像面から近軸の像までの距離
-Change of the paraxial focus from configuration 1	状態 1 からの近軸の焦点の変化
-Values of the configurations ({})	状態ごとの値（{}）
+Paraxial image position from the image surface of that state	その状態の像面から近軸の像までの距離
+Change of the paraxial focus from state 1	状態 1 からの近軸の焦点の変化
+Values of the states ({})	状態ごとの値（{}）
 Largest focus shift	焦点のずれの最大
-Configurations	状態の数
+Number of states	状態の数
 Focal length, {}	焦点距離、{}
 Focus shift, {}	焦点のずれ、{}
 Catalog folders… (glass {}, lens {})	カタログのフォルダ…（ガラス {}・レンズ {}）
@@ -3073,14 +3064,14 @@ Each column is a state: a set of values that differ from the base. Each row is a
 The easiest way to add a row is the mark next to a value in the properties. "+ Row" adds one from a list.	行を足すには、プロパティの値の横の印を押すのが早道です。「+ 行」では一覧から選んで足します。
 Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。
 Auto update	自動で更新
-Add elements from the structure tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
+Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
 Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます
-Place a "Stop" from the structure tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りはツリーの「＋」の「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
+Place a "Stop" from the tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りはツリーの「＋」の「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
 Update the system before saving (Auto update or the Update button in the status bar)	システムを更新してから保存できます（「自動で更新」か、下の状態の行の「更新」）
 Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn over it from the display settings of the figure	BS を通る順の透過 T・反射 R（足りない文字は各 BS のデフォルトのポート）。図・解析はこの経路。ほかの経路は図の「表示の設定」で重ねられます
-Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the structure tree, dragging any of its elements in the figure moves it too	光の進む向きが正。前の間隔に足し、後ろの間隔から引きます。ツリーで群を選んでいれば、図でその要素をドラッグしても動きます
+Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the tree, dragging any of its elements in the figure moves it too	光の進む向きが正。前の間隔に足し、後ろの間隔から引きます。ツリーで群を選んでいれば、図でその要素をドラッグしても動きます
 Notes	注記
-Consecutive elements with the same name form one group (role and shift below, or with the group selected in the structure tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group	続く要素に同じ名前を付けると 1 つの群になる（役割・移動はこの下か、ツリーで群を選んだときのプロパティで）。入れ子の群は外から内へ / で区切る（G1/G2）。レンズデータの表で Shift で面を選び、右クリックでも群にできる
+Consecutive elements with the same name form one group (role and shift below, or with the group selected in the tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group	続く要素に同じ名前を付けると 1 つの群になる（役割・移動はこの下か、ツリーで群を選んだときのプロパティで）。入れ子の群は外から内へ / で区切る（G1/G2）。レンズデータの表で Shift で面を選び、右クリックでも群にできる
 Auto update: rebuild the system on every change	自動で更新: 変えるたびにシステムを更新する
 Update	更新
 Add to the system	システムに追加
@@ -3095,7 +3086,7 @@ Path of the beam {}	光束 {} の経路
 Path: {}	経路: {}
 Surface finishes	表面の仕上げ
 Wheel to zoom, middle-drag or Space+drag to pan, double-click an empty place to fit. In 3D, drag to rotate	ホイールで拡大縮小、中ドラッグか Space＋ドラッグで移動、何もない所のダブルクリックで全体を表示。3D はドラッグで回転
-With a group selected in the structure tree, drag any of its elements to move the group along the axis	ツリーで群を選んでいると、その要素のどれかをドラッグして群を光軸に沿って動かせます
+With a group selected in the tree, drag any of its elements to move the group along the axis	ツリーで群を選んでいると、その要素のどれかをドラッグして群を光軸に沿って動かせます
 Click to show the run settings	クリックで実行の設定を出す
 About the merit function terms	メリットファンクションの項について
 About the variables	変数について
@@ -3172,7 +3163,7 @@ Makes states at other temperatures and exports them as a .zmx (OpticStudio's Mak
 Earlier runs	これまでの実行
 Rays to draw, overlaid states, names and dimensions in the layout	レイアウトに描く光線・重ねる状態・名前と寸法
 Part from the catalog…	カタログの部品…
-Shows the Parts panel in the structure area	構造のエリアに「部品」パネルを出します
+Shows the Parts panel in the tree area	ツリーのエリアに「部品」パネルを出します
 Set {} to {}	{} を {} にする
 Parameter: {}	パラメータ: {}
 Add part: {}	部品を追加: {}
@@ -3229,3 +3220,4 @@ Only the figure (again or Esc to restore)	図だけにします（もう一度�
 RMS, field {}	RMS 視野 {}
 Properties of the selected item (Alt+Enter)	選んだ物のプロパティ（Alt+Enter）
 Properties of the selected item (in a small window, again to go back)	選んだ物のプロパティ（小さいウィンドウではもう一度で戻る）
+Properties	プロパティ

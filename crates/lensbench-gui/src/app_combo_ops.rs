@@ -93,7 +93,7 @@ impl Core {
     /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）文書の操作（[`lensbench_docedit::doc_edit::stop_ops`]。
     /// 前の絞りの出入りも）
     fn stop_to(&mut self, at: Option<(usize, usize)>, ids: &[String]) -> Result<(), String> {
-        let outside = || tr("Surface outside the combination elements").to_string();
+        let outside = || tr("Surface outside the elements").to_string();
         let at = match at {
             Some((k, i)) => Some((
                 ids.get(k)
@@ -117,7 +117,7 @@ impl Core {
         ids: &[String],
         ops: &[Value],
     ) -> Result<bool, String> {
-        let outside = || tr("Surface outside the combination elements").to_string();
+        let outside = || tr("Surface outside the elements").to_string();
         let mut remote = Vec::new();
         for op in ops {
             // 絞りをやめる（GUI だけの操作）
@@ -195,7 +195,12 @@ impl Core {
                 | EditOp::RemoveMacroSolve { .. }
                 | EditOp::AddPickup(_)
                 | EditOp::RemovePickup { .. }) => remote.push(o),
-                _ => return Err(trf("{} is not available in a combination", &[&name])),
+                _ => {
+                    return Err(trf(
+                        "{} is not available in a system built from elements",
+                        &[&name],
+                    ))
+                }
             }
         }
         if remote.is_empty() {
@@ -217,7 +222,7 @@ impl Core {
         after: bool,
     ) -> Result<(), String> {
         use lensbench_docedit::doc_edit as de;
-        let outside = || tr("Surface outside the combination elements").to_string();
+        let outside = || tr("Surface outside the elements").to_string();
         let only = || {
             tr("Surfaces can be added or removed only in a custom lens or a surface list")
                 .to_string()
@@ -291,7 +296,7 @@ impl Core {
         ids: &[String],
         j: usize,
     ) -> Result<(), String> {
-        let outside = || tr("Surface outside the combination elements").to_string();
+        let outside = || tr("Surface outside the elements").to_string();
         let (k, i) = self.combo_face(spans, j).ok_or_else(outside)?;
         let id = ids.get(k).filter(|id| !id.is_empty()).ok_or_else(outside)?;
         if self.d.doc.gui_view().is_locked(id) {
@@ -307,7 +312,7 @@ impl Core {
         let t = self.d.doc.truth();
         // 返事は面の上書き・操作の全部なので、頼んだ後に変えた文書に当てると、その変更を消す
         if (self.d.sys.asked_back.take()).is_some_and(|r| r != self.d.doc.rev) {
-            return Err(tr("The combination changed before the edit was finished, so the edit was not applied. Try again").into());
+            return Err(tr("The system changed before the edit was finished, so the edit was not applied. Try again").into());
         }
         let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(&t, v)?;
         let changed = !ops.is_empty();

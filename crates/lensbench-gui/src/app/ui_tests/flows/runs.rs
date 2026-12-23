@@ -677,7 +677,7 @@ fn flow_run_controls_fit_a_narrow_window() {
                 .map(|r| r.right())
                 .fold(0.0, f32::max);
             // 1 区画ずつの幅では、設定が窓いっぱい
-            let end = (d.h.query_all_by_label("Collapse Settings"))
+            let end = (d.h.query_all_by_label("Collapse Properties"))
                 .find_map(|n| rect_of(&n))
                 .map_or(w, |r| r.right() + 8.0);
             assert!(r > 0.0 && r <= end, "{w} {name}: {r} {end}");
