@@ -850,7 +850,7 @@ impl Core {
         self.d.rev += 1;
         self.d.layout_data = None;
         self.d.layout_old = false;
-        self.d.overlay = Overlay::default();
+        self.d.overlay = Default::default();
         self.d.load_stale = false;
         self.d.p.ld.reset();
         self.d.sys.ld_rows.clear();

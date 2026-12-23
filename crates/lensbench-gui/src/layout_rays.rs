@@ -1,5 +1,5 @@
 //! レイアウト図の「表示の設定」（[`RaySet`]、CLI の `layout` の --field・--wave・--fan・--rays・--from・--to・--color）と
-//! 書き出しの窓の設定（[`ExportSet`]、--width・--segments・--rings・--tube）。値が空・0 の項目は serve の既定（見る面の
+//! 重ねる状態の欄、書き出しの窓の設定（[`ExportSet`]、--width・--segments・--rings・--tube）。値が空・0 の項目は serve の既定（見る面の
 //! 向きの扇など）。
 
 use egui::Ui;
@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::conditions::Conds;
 use lensbench_gui_base::i18n::{n_, tr};
+use lensbench_gui_model::overlay::{Kind, Overlay};
+use lensbench_gui_model::plane::ViewPlane;
 
 /// 光線の並び（serve の fan。空は既定: 2D は見る面の向きの扇、3D は ring）
 const FANS: &[(&str, &str)] = &[
@@ -140,6 +142,67 @@ impl RaySet {
         field_row(ui, tr("Mechanical parts"), |ui, _| {
             ui.checkbox(&mut self.mech_detail, tr("Detailed mech shapes"))
                 .on_hover_text(tr("If the catalog item's STEP has been fetched (\"Fetch detailed shape (STEP)\" in the catalog details), mechanical parts are drawn with that shape in the 3D view and exports. Parts without it keep the simple outline"));
+        });
+    }
+}
+
+/// serve の layout の要求: 重ねる物と見る面（光線の設定は [`RaySet::apply`]）
+pub(crate) fn overlay_req(o: &Overlay, plane: ViewPlane) -> LayoutReq {
+    use lensbench_engine::layout::View;
+    LayoutReq {
+        cfgs: o.pick(Kind::Cfg),
+        states: o.pick(Kind::State),
+        beams: o.pick(Kind::Beam),
+        beam_paths: o.pick(Kind::Path),
+        offset: o.shift(plane),
+        plane: match plane {
+            ViewPlane::Yz | ViewPlane::Unfold => View::YZ,
+            ViewPlane::Xz => View::XZ,
+            ViewPlane::D3 => View::D3,
+        },
+        unfold: plane == ViewPlane::Unfold,
+        ..Default::default()
+    }
+}
+
+/// 重ねる物を選ぶ欄（選べる物が無ければ出さない）。vert は図の縦の軸の名前
+pub(crate) fn overlay_ui(o: &mut Overlay, ui: &mut Ui, vert: &str) {
+    if o.items.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.label(tr("Overlay"));
+    for kind in Kind::ALL {
+        let items: Vec<(String, bool)> =
+            (o.of(kind)).map(|x| (x.name.clone(), o.is_on(x))).collect();
+        if items.is_empty() {
+            continue;
+        }
+        field_row(ui, tr(kind.label()), |ui, _| {
+            // 1 つしか無ければ「すべて」は要らない
+            if items.len() > 1 {
+                let mut all = o.is_all(kind);
+                let r = ui.checkbox(&mut all, tr("All"));
+                if r.on_hover_text(tr("Also overlays the ones you add later"))
+                    .changed()
+                {
+                    o.set_all(kind, all);
+                }
+            }
+            for (name, mut on) in items {
+                if ui.checkbox(&mut on, name.as_str()).changed() {
+                    o.set(kind, &name, on);
+                }
+            }
+        });
+    }
+    if o.any() {
+        field_row(ui, tr("Offset by"), |ui, _| {
+            for (i, l) in ["z", vert].into_iter().enumerate() {
+                let lbl = ui.weak(l);
+                ui.add(lensbench_gui_kit::widgets::Num::new(&mut o.offset[i]).suffix(" mm"))
+                    .labelled_by(lbl.id);
+            }
         });
     }
 }
@@ -346,6 +409,31 @@ fn choices(ui: &mut Ui, v: &mut String, items: &[(&str, &'static str)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 重ねる物と見る面（xz 面ではずらす量の縦が x）
+    #[test]
+    fn overlay_in_each_plane() {
+        use lensbench_engine::layout::View;
+        let mut o = Overlay::default();
+        let req = |o: &Overlay, p| overlay_req(o, p);
+        assert_eq!(req(&o, ViewPlane::Yz), LayoutReq::default());
+        o.update(&serde_json::json!({ "cfgs": 1, "beams": ["ref"], "paths": ["TT", "RR"] }));
+        o.offset = [10.0, 5.0];
+        assert_eq!(req(&o, ViewPlane::Yz), LayoutReq::default());
+        o.set(Kind::Path, "RR", true);
+        let r = req(&o, ViewPlane::Xz);
+        assert_eq!(
+            (r.offset.as_slice(), r.plane),
+            (&[5.0, 0.0, 10.0][..], View::XZ)
+        );
+        assert_eq!(r.beam_paths.as_deref(), Some("RR"));
+        let r = req(&o, ViewPlane::Unfold);
+        assert_eq!(
+            (r.offset.as_slice(), r.plane, r.unfold),
+            (&[0.0, 5.0, 10.0][..], View::YZ, true)
+        );
+        assert_eq!(req(&o, ViewPlane::D3).plane, View::D3);
+    }
 
     #[test]
     fn apply_default_adds_nothing() {

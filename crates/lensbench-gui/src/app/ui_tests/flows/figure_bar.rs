@@ -312,6 +312,56 @@ fn flow_figure_follows_systems_with_fewer_fields() {
     );
 }
 
+/// 重ねる状態の「すべて」: 全部の状態が重なり、状態を足す・消すと図も付いて変わる（2D と 3D）。1 つ外すと残りだけ
+#[test]
+fn flow_overlay_all_states() {
+    let mut d = Drive::new("overlay all", open(P17));
+    let drawn = |d: &Drive| -> Vec<String> {
+        let v = d.app().c.d.layout_data.as_ref().expect("a figure").json();
+        (v["configs"].as_array().into_iter().flatten())
+            .map(|x| x.as_str().unwrap_or_default().to_string())
+            .collect()
+    };
+    let names = |d: &Drive| -> Vec<String> {
+        let p = d.app().c.d.doc.truth_ref();
+        p.states.iter().map(|s| s.name.clone()).collect()
+    };
+    let (alone, was) = (drawn(&d), names(&d));
+    assert!(alone.len() <= 1 && was.len() == 3, "{alone:?} {was:?}");
+    d.press("Display settings");
+    d.press_role("All", Role::CheckBox);
+    d.press("Display settings");
+    assert_eq!(drawn(&d), was, "[overlay all]");
+    let set = |d: &mut Drive, n: usize| {
+        d.h.state_mut().c.d.doc.edit_truth(|p| {
+            let first = p.states[0].clone();
+            p.states.truncate(n);
+            while p.states.len() < n {
+                let mut s = first.clone();
+                s.name = format!("extra{}", p.states.len());
+                p.states.push(s);
+            }
+        });
+        d.settle();
+    };
+    set(&mut d, 16);
+    assert_eq!(drawn(&d).len(), 16);
+    assert_eq!(drawn(&d), names(&d), "[overlay all] added states");
+    d.press("3D");
+    assert_eq!(drawn(&d).len(), 16, "[overlay all] 3D");
+    set(&mut d, 2);
+    assert_eq!(drawn(&d), was[..2], "[overlay all] removed states");
+    d.press("YZ");
+    // 重ねられる状態が無くなれば今の系だけ。足せばまた重なる
+    set(&mut d, 1);
+    assert_eq!(drawn(&d), alone);
+    set(&mut d, 3);
+    assert_eq!(drawn(&d), names(&d));
+    d.press("Display settings");
+    d.press_role(&was[0], Role::CheckBox);
+    assert_eq!(drawn(&d), names(&d)[1..], "[overlay all] one off");
+}
+
 /// 3D の操作の説明は図に重ねず、「?」に出す
 #[test]
 fn flow_turn_hint_is_in_the_help() {

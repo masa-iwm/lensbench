@@ -7,6 +7,7 @@
 //! - 上の帯のメニューとパレット（[`menu`]）、キーの一覧（[`keys`]）
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
+//! - 図に重ねる状態（[`overlay`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
 //! - レンズデータの表（[`lens_data`]）
@@ -24,6 +25,7 @@ pub mod mech;
 pub mod menu;
 pub mod node;
 pub mod notices;
+pub mod overlay;
 pub mod panel;
 pub mod plane;
 pub mod sections;

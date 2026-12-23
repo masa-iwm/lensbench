@@ -330,6 +330,8 @@ Overlay	重ねる状態
 Config	コンフィグ
 State	状態
 BS path	BS の経路
+This system has nothing to overlay	このシステムには重ねる物がありません
+Also overlays the ones you add later	後から足した物も重ねます
 Offset by	ずらす
 Factor applied to the OPD (2 for double pass)	OPD にかける数（ダブルパスは 2）
 RMS spot	RMS スポット

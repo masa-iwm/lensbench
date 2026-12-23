@@ -9,6 +9,7 @@ mod lens_data_paste;
 mod mech;
 mod menu;
 mod notices;
+mod overlay;
 mod state_table;
 mod state_table_devices;
 mod state_table_ops;

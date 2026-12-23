@@ -3,16 +3,14 @@
 use super::run_ops::Put;
 use super::*;
 use lensbench_docedit::elem::prelude::*;
+use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl Core {
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
     pub(super) fn zoom_cands(&self) -> Vec<crate::zoom_panel::Cand> {
-        self.d
-            .overlay
-            .items
-            .iter()
-            .filter(|x| x.0 == "cfgs" || x.0 == "states")
-            .map(|x| (x.0 == "cfgs", x.1.clone()))
+        (self.d.overlay.items.iter())
+            .filter(|x| matches!(x.kind, OverlayKind::Cfg | OverlayKind::State))
+            .map(|x| (x.kind == OverlayKind::Cfg, x.name.clone()))
             .collect()
     }
 

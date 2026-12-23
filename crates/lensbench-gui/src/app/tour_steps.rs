@@ -1,6 +1,7 @@
 //! 通し確認（--tour）の各段の操作（app.rs から分けた）
 
 use super::*;
+use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl App {
     /// 通し確認を 1 フレーム進める
@@ -606,9 +607,11 @@ impl App {
         // NA 0.02、波長 0.6328 µm
         self.tour_sample(include_str!("tour_docs/twyman_green.json"), None);
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、「表示の設定」も開いて見せる
-        self.c.d.overlay.items = ["TR", "RR"]
-            .map(|x| ("paths", x.to_string(), true))
-            .to_vec();
+        let paths = json!({ "paths": ["TR", "RR"] });
+        self.c.d.overlay.update(&paths);
+        for path in ["TR", "RR"] {
+            self.c.d.overlay.set(OverlayKind::Path, path, true);
+        }
         self.c.s.rays.own_fields = Some(vec![1]);
         self.c.s.rays.fan = "cross".into();
         self.c.show_display = Some(true);

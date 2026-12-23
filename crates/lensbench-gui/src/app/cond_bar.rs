@@ -4,6 +4,7 @@
 
 use super::*;
 use lensbench_docedit::conditions::effective;
+use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl Core {
     /// 解析のパネルが計算に使う視野・波長（留めた値か帯の値。系の外の番号は全部に戻す）
@@ -124,9 +125,8 @@ impl Core {
         }
         // BS の経路（文書の値。基本・状態・光束のうち今計算している物の経路）
         let rows = self.d.doc.view();
-        let paths: Vec<String> = (self.d.overlay.items.iter())
-            .filter(|x| x.0 == "paths")
-            .map(|x| x.1.clone())
+        let paths: Vec<String> = (self.d.overlay.of(OverlayKind::Path))
+            .map(|x| x.name.clone())
             .collect();
         if let Some(a) = combo::paths::path_select(ui, self.d.doc.win(&rows), &paths) {
             self.apply_fig(a);

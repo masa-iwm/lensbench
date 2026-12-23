@@ -117,7 +117,11 @@ impl Core {
             .show(|ui| {
                 lensbench_gui_kit::widgets::menu::scroll(ui, |ui| {
                     self.s.rays.ui(ui, nf, nw);
-                    self.d.overlay.ui(ui, self.d.ses.view_plane.vert());
+                    crate::layout_rays::overlay_ui(
+                        &mut self.d.overlay,
+                        ui,
+                        self.d.ses.view_plane.vert(),
+                    );
                     if !self.s.rays.is_default() && ui.button(tr("Reset to default")).clicked() {
                         self.s.rays = Default::default();
                     }
