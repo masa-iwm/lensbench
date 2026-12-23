@@ -276,8 +276,9 @@ impl Core {
     pub(super) fn config_ui(&mut self, ui: &mut Ui) {
         let (faces, cbs) = (self.face_index(), self.face_index_of(true));
         let rows = &self.d.sys.ld_rows;
-        let now =
-            |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
+        let now = |f: &lensbench_gui_model::state_table::Face| -> Option<Value> {
+            face_now(rows, &faces, &cbs, f)
+        };
         // 絞りにできる面: 今の系の要素の面（経路の順、面の順）
         let mut stops: Vec<(String, usize)> = faces.keys().cloned().collect();
         stops.sort_by_key(|k| faces[k]);
@@ -294,7 +295,15 @@ impl Core {
         let st = &mut self.d.p.states;
         st.fresh = fresh;
         let sel = self.d.p.sel.pick();
-        crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges, sel);
+        let src = lensbench_gui_model::state_table::Source {
+            read: &*mc,
+            now: &now,
+            stops: &stops,
+            surf_no: &surf_no,
+            ranges: &ranges,
+            sel,
+        };
+        crate::state_table::ui(ui, st, &mut self.d.p.states_sheet, src);
         // 動かした行の要素を文書の選択に（レンズデータの表・図でも同じ要素が目立つ）
         if let Some(p) = self.d.p.states.picked.take() {
             self.d.p.sel.choose(p);
@@ -303,12 +312,12 @@ impl Core {
     }
 
     /// 値 it を状態ごとに変えられるようにする: 状態の表の「+ 行」と同じ編集を当て、表でその行を見せる
-    pub(super) fn vary_by_state(&mut self, it: crate::state_table::Item) {
+    pub(super) fn vary_by_state(&mut self, it: lensbench_gui_model::state_table::Item) {
         let st = &mut self.d.p.states;
         if !st.pinned.contains(&it) {
             st.pinned.push(it.clone());
         }
-        let edit = crate::state_table::McEdit::AddRow(it.clone());
+        let edit = lensbench_gui_model::state_table::McEdit::AddRow(it.clone());
         st.pending.push(edit);
         if !self.apply_mc_edits() {
             return;
@@ -321,7 +330,7 @@ impl Core {
         }
     }
 
-    /// 状態の表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
+    /// 状態の表の編集を文書の操作と見え方にして当てる（表の読み口 [`lensbench_gui_model::state_table::McDoc`] で行を引く）。
     /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;
@@ -341,7 +350,7 @@ impl Core {
                 let (faces, cbs) = (self.face_index(), self.face_index_of(true));
                 let rows = &self.d.sys.ld_rows;
                 let read = std::cell::Cell::new(false);
-                let now = |f: &crate::state_table::Face| -> Option<Value> {
+                let now = |f: &lensbench_gui_model::state_table::Face| -> Option<Value> {
                     read.set(true);
                     face_now(rows, &faces, &cbs, f)
                 };
@@ -680,7 +689,7 @@ fn face_now(
     rows: &[crate::lens_data::Row],
     faces: &HashMap<(String, usize), usize>,
     cbs: &HashMap<(String, usize), usize>,
-    f: &crate::state_table::Face,
+    f: &lensbench_gui_model::state_table::Face,
 ) -> Option<Value> {
     let (map, field) = match f.field.strip_prefix(crate::combo_tree::CB_FIELD) {
         Some(k) => (cbs, k),

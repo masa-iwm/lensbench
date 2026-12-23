@@ -1,8 +1,9 @@
 //! マルチコンフィグの表のカメラ・光源の型番の行: 状態の列で品を選ぶと状態の値（カメラは状態の `set` の `sensor`、光源は状態の
 //! システムの値 `sources`）、基本の値に戻すと外れる
 
-use super::tests::Doc;
-use super::*;
+use super::state_table::{Doc, InDoc};
+use lensbench_gui_model::state_table::*;
+use serde_json::json;
 
 /// 見本のカタログ（examples/lenses/LBD）の品
 fn part(p: &str, color: bool) -> Val {
@@ -47,11 +48,11 @@ fn camera_rows_take_parts_by_state() {
     assert!(cam.own_in(&d, "B") && !cam.own_in(&d, "A"));
     assert_eq!(items(&d.read(), false, &[]), vec![cam.clone()]);
     assert_eq!(
-        cam.val(&d, Some("B"), &tests::none),
+        cam.val(&d, Some("B"), &super::state_table::none),
         Some(part("CAM-2M-SPEC", false))
     );
     assert_eq!(
-        cam.val(&d, None, &tests::none),
+        cam.val(&d, None, &super::state_table::none),
         Some(part("CAM-5M-GE", false))
     );
     assert_eq!(
@@ -70,7 +71,7 @@ fn camera_rows_take_parts_by_state() {
     // 基本の列はブロックの参照を書き換える
     d.set(&cam, None, part("CAM-2M-SPEC", false));
     assert_eq!(
-        cam.val(&d, Some("A"), &tests::none),
+        cam.val(&d, Some("A"), &super::state_table::none),
         Some(part("CAM-2M-SPEC", false))
     );
 }
@@ -82,11 +83,11 @@ fn source_rows_take_parts_by_state() {
     d.set(&src, Some("B"), part("LED-530", false));
     assert!(src.own_in(&d, "B") && !src.own_in(&d, "A"));
     assert_eq!(
-        src.val(&d, Some("B"), &tests::none),
+        src.val(&d, Some("B"), &super::state_table::none),
         Some(part("LED-530", false))
     );
     assert_eq!(
-        src.val(&d, None, &tests::none),
+        src.val(&d, None, &super::state_table::none),
         Some(part("SLD-840", false))
     );
     // 状態は並びをまるごと持つ（パワーなどは基本の値のまま）

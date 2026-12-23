@@ -2,7 +2,7 @@
 //! 行の持ち主（要素か組合せ）に [`McPick`] を持ち、値は求めて各状態に書く
 
 use super::*;
-use crate::combo::McPick;
+use lensbench_docedit::elem::McPick;
 use lensbench_project::state_picks::{StatePick, ValueAt};
 use std::collections::BTreeSet;
 
@@ -44,7 +44,7 @@ fn sys_of(k: &str) -> Option<SysQ> {
 }
 
 /// 行の持ち主（要素の id。組合せの行は None）と、持ち主の中での行の名前
-pub(super) fn key_of(it: &Item) -> (Option<Id>, String) {
+pub fn key_of(it: &Item) -> (Option<Id>, String) {
     match it {
         Item::Sys(q) => (None, format!("sys:{}", sys_key(*q))),
         Item::Stop => (None, "stop".into()),
@@ -69,7 +69,7 @@ pub(super) fn key_of(it: &Item) -> (Option<Id>, String) {
 }
 
 /// [`key_of`] の逆
-pub(super) fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
+pub fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
     let (h, rest) = key.split_once(':').unwrap_or((key, ""));
     let num = |s: &str| s.parse::<usize>().ok();
     Some(match (loc, h) {
@@ -106,15 +106,14 @@ pub(super) fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
 
 /// ピックアップの元: 状態 from（空なら基本）と行 row（空なら同じ行。[`row_key`]）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Src {
+pub struct Src {
     pub from: String,
     pub row: String,
 }
 
 impl Src {
     /// 同じ行の、状態 from（空なら基本）の値
-    #[cfg(test)]
-    pub(crate) fn conf(from: &str) -> Src {
+    pub fn conf(from: &str) -> Src {
         Src {
             from: from.to_string(),
             row: String::new(),
@@ -124,19 +123,19 @@ impl Src {
 
 /// 行 it がピックアップを持てるか（プロジェクトの値の住所で書けない行: 絞りの面・座標ブレークの面の値・コメント行・
 /// id の無い群の移動は持てない）
-pub(super) fn pickable(c: &dyn McRead, it: &Item) -> bool {
+pub fn pickable(c: &dyn McRead, it: &Item) -> bool {
     match it {
         // 品の参照はまるごと選ぶ値（倍率・オフセットが無い）
         Item::Stop | Item::Comment(_) | Item::Sensor(_) | Item::Source(_) => false,
         Item::Shift(g) => *g < c.groups().len(),
-        Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
+        Item::Face(f) => !f.field.starts_with(lensbench_docedit::face_items::CB_FIELD),
         _ => true,
     }
 }
 
 /// 行 it のピックアップの元にできる行 r の名前（同じ行は空。持ち主の違う要素の行・ピックアップを持てない行は元に
 /// できないので None）
-pub(super) fn row_key(c: &dyn McRead, it: &Item, r: &Item) -> Option<String> {
+pub fn row_key(c: &dyn McRead, it: &Item, r: &Item) -> Option<String> {
     if !pickable(c, it) || !pickable(c, r) {
         return None;
     }
@@ -162,7 +161,7 @@ pub(super) fn row_item(owner: Option<&str>, row: &str) -> Option<Item> {
 
 /// 状態 to の行 it を、状態 from（空なら基本）の行 src から取ると輪になるか（src の値がピックアップをたどって
 /// 状態 to の it から来る。自分自身も輪）
-pub(super) fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: &str) -> bool {
+pub fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: &str) -> bool {
     let (mut cur, mut st) = (src.clone(), from.to_string());
     // 行と状態ごとにピックアップは 1 つなので、たどる道は 1 本。長すぎる道も輪とみなす
     for _ in 0..256 {
@@ -185,7 +184,7 @@ pub(super) fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: 
 }
 
 /// 行を並び order（保存の形、見え方の `mc_order`）の順に並べる（並びに無い行は元の順で後ろ）
-pub(crate) fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
+pub fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
     let rank: HashMap<(Option<&str>, &str), usize> = order
         .iter()
         .enumerate()

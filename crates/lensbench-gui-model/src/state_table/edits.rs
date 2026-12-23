@@ -4,12 +4,11 @@ use super::{picks, FaceNow, Item, McRead, Val, View};
 use lensbench_docedit::gui_view::GuiView;
 
 /// 編集の文書の操作と、変わった見え方
-pub(crate) type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<GuiView>);
+pub type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<GuiView>);
 
-/// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当てる（[`McEdit::ops`]）。組合せに
-/// 当てる前の当て方（[`McEdit::apply_combo`]）は照合に使う
+/// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当てる（[`McEdit::ops`]）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum McEdit {
+pub enum McEdit {
     /// 行の、状態（None は基本）の値
     Set(Item, Option<String>, Val),
     /// 行の、状態の値をやめる
@@ -46,7 +45,7 @@ pub(crate) enum McEdit {
 impl McEdit {
     /// 状態の列を足す・消す・名前を変える編集の後の見え方（足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
     /// ない編集は None
-    pub(crate) fn view_after(&self, v: &GuiView, c: &dyn McRead) -> Option<GuiView> {
+    pub fn view_after(&self, v: &GuiView, c: &dyn McRead) -> Option<GuiView> {
         let mut v = v.clone();
         let add = |v: &mut GuiView, name: &str, from: Option<&str>| {
             if let Some(f) = from.filter(|f| c.states().iter().any(|x| x == f)) {
@@ -93,7 +92,7 @@ impl McEdit {
 
     /// 見え方の編集（今の状態・コメント行・行の並び）: 文書の操作（コメント行を足すときに足す状態）と、編集した
     /// 見え方 v。見え方の編集でなければ None
-    pub(crate) fn view_edit(
+    pub fn view_edit(
         &self,
         v: &GuiView,
         c: &dyn McRead,
@@ -157,7 +156,7 @@ impl McEdit {
 
     /// 文書 t の操作（組合せ c は群の番号と行の持ち主を引くため、gv は今の見え方）。操作にできなければ None
     /// （文書に無い id の行など。呼ぶ側は断る）
-    pub(crate) fn ops(
+    pub fn ops(
         &self,
         t: &lensbench_project::Project,
         c: &dyn McRead,

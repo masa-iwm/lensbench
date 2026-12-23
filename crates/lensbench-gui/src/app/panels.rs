@@ -33,7 +33,9 @@ pub(super) struct DocPanels {
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
-    pub(super) states: crate::state_table::View,
+    pub(super) states: lensbench_gui_model::state_table::View,
+    /// その表の選択と書き換え中の文字
+    pub(super) states_sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     /// 最適化の設定
     pub(super) opt: crate::optim_panel::OptPanel,
     /// 差し替え探索の設定
@@ -87,6 +89,7 @@ impl Default for DocPanels {
             tree: Default::default(),
             combo_view: Default::default(),
             states: Default::default(),
+            states_sheet: Default::default(),
             opt: crate::optim_panel::OptPanel::new(),
             swap: Default::default(),
             tol: Default::default(),

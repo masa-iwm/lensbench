@@ -1,12 +1,13 @@
-//! マルチコンフィグの表の編集を文書の操作で当てた文書を期待値（[`crate::expect`]、前の当て方＝組合せに当てて書き出したのと
+//! マルチコンフィグの表の編集を文書の操作で当てた文書を期待値（[`super::expect`]、前の当て方＝組合せに当てて書き出したのと
 //! 同じだった結果から作った）と比べる
 
-use super::*;
+use lensbench_gui_model::state_table::*;
 use lensbench_project::Project;
+use serde_json::{json, Value};
 
 /// 例題の名前（拡張子なし、名前の順）
 fn example_names() -> Vec<String> {
-    let mut names: Vec<_> = std::fs::read_dir(crate::expect::root().join("examples/projects"))
+    let mut names: Vec<_> = std::fs::read_dir(super::expect::root().join("examples/projects"))
         .unwrap()
         .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
         .collect();
@@ -16,7 +17,7 @@ fn example_names() -> Vec<String> {
 
 /// 例題 f を開いた文書（開けなければ None）。states なら状態の無い文書に状態を 2 つ足す
 fn opened(f: &str, states: bool) -> Option<Project> {
-    let dir = crate::expect::root().join("examples/projects");
+    let dir = super::expect::root().join("examples/projects");
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).ok()?).ok()?;
     let mut p = lensbench_docedit::doc_open::open(&v, &dir).ok()?;
@@ -39,8 +40,8 @@ fn opened(f: &str, states: bool) -> Option<Project> {
 /// 文書 p の見え方と表の読み口
 fn read_of(p: &Project) -> (lensbench_docedit::gui_view::GuiView, McDoc) {
     let v = serde_json::to_value(p).unwrap();
-    let gv = crate::combo_doc::DocMark::of_file(&v)
-        .map(|m| m.view)
+    let gv = (v.pointer("/gui/view").and_then(Value::as_object))
+        .map(lensbench_docedit::gui_view::GuiView::from_map)
         .unwrap_or_default();
     let d = McDoc::of(p, gv.state.as_deref(), &gv.sys_own);
     (gv, d)
@@ -58,11 +59,11 @@ fn table_edits_match_the_expected_documents() {
     let none = |_: &Face| None;
     let view = View::default();
     let (mut same, mut skipped, mut faces) = (0, 0, 0);
-    let mut ex = crate::expect::Expect::new("table_edits");
+    let mut ex = super::expect::Expect::new("table_edits");
     for f in example_names() {
         let Some(p) = opened(&f, true) else { continue };
         let (gv, c) = read_of(&p);
-        ex.line(format_args!("{f} doc"), crate::expect::digest(&p));
+        ex.line(format_args!("{f} doc"), super::expect::digest(&p));
         let states = c.states();
         let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
         let mut edits = vec![
@@ -188,7 +189,7 @@ fn table_edits_match_the_expected_documents() {
             let y = ops
                 .and_then(|(ops, ..)| lensbench_project::doc_ops::apply(&p, &ops))
                 .map(|q| serde_json::to_value(q).unwrap());
-            ex.line(format_args!("{f} {e:?}"), crate::expect::outcome(&y));
+            ex.line(format_args!("{f} {e:?}"), super::expect::outcome(&y));
             if y.is_ok() {
                 same += 1;
                 faces += usize::from(matches!(
@@ -220,8 +221,8 @@ fn asphere_index_cells_match_the_expected_documents() {
         })
     };
     let n = "near".to_string();
-    let mut ex = crate::expect::Expect::new("asphere_cells");
-    ex.line("doc", crate::expect::digest(&p));
+    let mut ex = super::expect::Expect::new("asphere_cells");
+    ex.line("doc", super::expect::digest(&p));
     let edits = [
         McEdit::Set(face(1), Some(n.clone()), Val::Num(1e-5)),
         McEdit::Set(face(2), Some(n.clone()), Val::Num(-2e-7)),
@@ -234,7 +235,7 @@ fn asphere_index_cells_match_the_expected_documents() {
             panic!("no ops {e:?}");
         };
         let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
-        ex.line(format_args!("{e:?}"), crate::expect::digest(&q));
+        ex.line(format_args!("{e:?}"), super::expect::digest(&q));
         let own = q.states.iter().find(|s| s.name == n).unwrap().set.get("L1");
         let list = own.and_then(|m| m.get("surface_edits"));
         // 番号 1 をやめた後も番号 2 が残り、全部やめると状態の並びは無い
@@ -280,7 +281,7 @@ fn pick_and_row_edits(shard: usize) {
         cache: &view.base_cache,
     };
     let (mut direct, mut other) = (0, 0);
-    let mut ex = crate::expect::Expect::new(
+    let mut ex = super::expect::Expect::new(
         [
             "pick_and_row_edits_0",
             "pick_and_row_edits_1",
@@ -297,7 +298,7 @@ fn pick_and_row_edits(shard: usize) {
         let plain = plain_doc.states.is_empty();
         let Some(p0) = opened(f, true) else { continue };
         let (_, c) = read_of(&p0);
-        ex.line(format_args!("{f} doc"), crate::expect::digest(&p0));
+        ex.line(format_args!("{f} doc"), super::expect::digest(&p0));
         let states = c.states();
         let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
         let mut rows: Vec<Item> = items(&c, true, &[])
@@ -419,7 +420,7 @@ fn pick_and_row_edits(shard: usize) {
                     got.push_str(&format!(" {it:?} {st:?} {:?}", it.shown(&dy, st, &cx)));
                 }
             }
-            ex.part(&key, format_args!("{seq:?}"), crate::expect::digest(&got));
+            ex.part(&key, format_args!("{seq:?}"), super::expect::digest(&got));
         }
     }
     eprintln!("direct {direct} other {other}");

@@ -420,7 +420,10 @@ fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, Str
         .and_then(|r| devs.find(&r.vendor, &r.part).cloned());
     let mut out = None;
     let mark = |ui: &mut Ui| {
-        crate::state_table::mark::mark(ui, crate::state_table::Item::Source(s.id.clone()));
+        crate::state_table::mark::mark(
+            ui,
+            lensbench_gui_model::state_table::Item::Source(s.id.clone()),
+        );
     };
     row_marked(ui, tr("Spectrum and emission from"), "", mark, |ui, _| {
         let label = tr("Catalog light source");

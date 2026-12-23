@@ -87,7 +87,7 @@ fn flow_state_mark() {
     );
     d.type_cell("7.25");
     let gap = |d: &Drive, st: Option<&str>| {
-        use crate::state_table::McRead;
+        use lensbench_gui_model::state_table::McRead;
         d.app().c.d.doc.mc_doc().air(&id, st)
     };
     assert_eq!(gap(&d, Some("State 2")), Some(7.25));
@@ -113,8 +113,8 @@ fn flow_state_mark_system() {
     let mut d = Drive::quiet("state mark, system", open(P6));
     let has = |d: &Drive| {
         let p = &d.app().c.d.p.states.pinned;
-        p.contains(&crate::state_table::Item::Sys(
-            crate::state_table::SysQ::ApValue,
+        p.contains(&lensbench_gui_model::state_table::Item::Sys(
+            lensbench_gui_model::state_table::SysQ::ApValue,
         ))
     };
     assert!(!has(&d));
@@ -122,7 +122,7 @@ fn flow_state_mark_system() {
     let marks: Vec<String> = (d.labels().into_iter())
         .filter(|l| l.starts_with("Change per state: "))
         .collect();
-    let name = crate::state_table::SysQ::ApValue.label();
+    let name = lensbench_gui_model::state_table::SysQ::ApValue.label();
     d.press(&format!("Change per state: {name}"));
     assert!(has(&d), "{marks:?}");
     assert_eq!(d.app().c.d.doc.truth_ref().states.len(), n);

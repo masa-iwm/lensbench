@@ -85,7 +85,7 @@ fn motions_go_through_document_ops() {
         let core = &mut h.state_mut().c;
         let t0 = core.d.doc.truth();
         let mut names = lensbench_docedit::beam_doc::elem_ids(&t0);
-        names.extend(crate::expect::group_ids(&t0));
+        names.extend(crate::app::doc_reads_tests::group_ids(&t0));
         for id in names {
             let d = [0.1, -0.2, 0.5, 0.0, 1.0];
             let vals: Vec<(String, f64)> =
@@ -117,7 +117,7 @@ fn motions_go_through_document_ops() {
 /// 見え方で当たり、期待値の文書と見え方になる。元に戻すと前の文書に戻る
 #[test]
 fn table_view_edits_match_the_expected_documents() {
-    use crate::state_table::{Item, McEdit, Val};
+    use lensbench_gui_model::state_table::{Item, McEdit, Val};
     let _g = serial();
     let r = root();
     let l3 = || "L3".to_string();
@@ -225,7 +225,7 @@ fn table_view_edits_match_the_expected_documents() {
 /// 足し、元に戻せる。表の行の並びは見え方（`gui.view.mc_order`）から読む
 #[test]
 fn config_row_goes_through_the_table_edit() {
-    use crate::state_table::{Item, McEdit};
+    use lensbench_gui_model::state_table::{Item, McEdit};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -285,7 +285,10 @@ fn config_row_goes_through_the_table_edit() {
     let core = &h.state().c;
     let read = core.d.doc.mc_doc();
     let mut got = vec![Item::On("L3".into()), it.clone()];
-    crate::state_table::picks::sort_rows(&crate::state_table::McRead::order(&*read), &mut got);
+    lensbench_gui_model::state_table::picks::sort_rows(
+        &lensbench_gui_model::state_table::McRead::order(&*read),
+        &mut got,
+    );
     assert_eq!(got, order);
     for _ in 0..2 {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -298,7 +301,7 @@ fn config_row_goes_through_the_table_edit() {
 /// 文書は状態を当てるときにピックアップを当てる）。その後の構成の列の編集も文書の操作で当たる
 #[test]
 fn face_picks_follow_the_base_value() {
-    use crate::state_table::{picks::Src, Face, Item, McEdit, Val};
+    use lensbench_gui_model::state_table::{picks::Src, Face, Item, McEdit, Val};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -360,7 +363,13 @@ fn face_picks_follow_the_base_value() {
         let j = *faces.get(&(f.id.clone(), f.surf))?;
         crate::app::ld_combo::face_value(ld.get(j)?, &f.field)
     };
-    let shown = crate::state_table::shown_value(&*read, &face, Some("far"), &core.d.p.states, &now);
+    let shown = lensbench_gui_model::state_table::shown_value(
+        &*read,
+        &face,
+        Some("far"),
+        &core.d.p.states,
+        &now,
+    );
     match shown {
         Some(Val::Num(x)) => assert!((x - want).abs() < 1e-9, "{x} {want}"),
         v => panic!("{v:?}"),

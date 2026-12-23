@@ -5,5 +5,7 @@
 //! lensbench-docedit、描きと入力は lensbench-gui。
 //!
 //! - レンズデータの表（[`lens_data`]）
+//! - 状態の表（[`state_table`]）
 
 pub mod lens_data;
+pub mod state_table;

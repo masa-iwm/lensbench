@@ -15,7 +15,7 @@ use serde_json::Value;
 const MAX_DETAILS: usize = 12;
 
 /// 元に戻すの 1 段の名前と中身
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Step {
     /// 一覧の 1 行（操作の種類と、変わった所の要約）
     pub title: String,

@@ -458,7 +458,7 @@ fn element_list_edits_go_through_document_ops() {
 /// マルチコンフィグの表の編集（列の操作と、ON/OFF・後の空気・群の移動・系の値・置き方のセル）が文書の操作で当たり、元に戻せる
 #[test]
 fn table_edits_go_through_document_ops() {
-    use crate::state_table::{Item, McEdit, SysQ, Val};
+    use lensbench_gui_model::state_table::{Item, McEdit, SysQ, Val};
     let _g = serial();
     let r = root();
     let mut h = harness_quiet(Args {
@@ -501,7 +501,7 @@ fn table_edits_go_through_document_ops() {
         // 操作にできる編集（ピックアップの無い表）
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth();
-        let view = crate::state_table::View::default();
+        let view = lensbench_gui_model::state_table::View::default();
         assert!(
             e.ops(&t, &*d.mc_doc(), d.gui_view(), &view, &|_| None)
                 .is_some(),
@@ -544,7 +544,7 @@ fn table_edits_go_through_document_ops() {
 /// マルチコンフィグの表のピックアップを置く・外す編集と、ピックアップのある表の状態の列の編集が文書の操作で当たり、元に戻せる
 #[test]
 fn table_picks_go_through_document_ops() {
-    use crate::state_table::{picks::Src, Item, McEdit, Val};
+    use lensbench_gui_model::state_table::{picks::Src, Item, McEdit, Val};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -570,7 +570,7 @@ fn table_picks_go_through_document_ops() {
     for e in edits {
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth();
-        let view = crate::state_table::View::default();
+        let view = lensbench_gui_model::state_table::View::default();
         assert!(
             matches!(
                 e.ops(&t, &*d.mc_doc(), d.gui_view(), &view, &|_| None),
@@ -628,7 +628,7 @@ fn table_picks_go_through_document_ops() {
 /// 当たり、元に戻せる
 #[test]
 fn table_rows_go_through_document_ops() {
-    use crate::state_table::{Face, Item, McEdit};
+    use lensbench_gui_model::state_table::{Face, Item, McEdit};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -653,7 +653,7 @@ fn table_rows_go_through_document_ops() {
     for e in edits {
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth();
-        let view = crate::state_table::View::default();
+        let view = lensbench_gui_model::state_table::View::default();
         let now = |_: &Face| Some(json!(25.0));
         assert!(
             matches!(

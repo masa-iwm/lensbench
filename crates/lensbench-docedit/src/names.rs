@@ -5,7 +5,7 @@ use crate::face_items::CB_FIELD;
 use crate::i18n::{tr, trf};
 
 /// 状態ごとに変えられる系の値（[`crate::sysset::SysSnap`] の項目）
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum SysQ {
     Wave(usize),
     WaveW(usize),

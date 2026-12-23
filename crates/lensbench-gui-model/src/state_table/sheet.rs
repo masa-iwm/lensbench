@@ -1,16 +1,16 @@
-//! 状態の表を表の部品（[`lensbench_gui_kit::widgets::sheet`]）で描く: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
-//! 見出し・セルの右クリックの操作は貯めて、表を描いた後に当てる
+//! 状態の表の中身（[`lensbench_gui_base::sheet::Sheet`]）: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
+//! セルの書き換えと見出し・セルの右クリックの操作は貯めて、表を描いた後に当てる（[`View::apply`]）
 
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
 use super::*;
+use lensbench_docedit::elem::McPick;
 use lensbench_gui_base::sheet::{Cell, Sheet};
-use lensbench_gui_kit::widgets::sheet::SheetUi;
 
 /// 表の 1 行
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Row {
+pub enum Row {
     It(Item),
     /// 表に行の無い系の値（温度・気圧など）を状態で変えたか（見るだけ）
     More,
@@ -18,11 +18,10 @@ pub(super) enum Row {
 
 /// 表を描いた後に当てる操作
 #[derive(Debug, Clone)]
-pub(super) enum Act {
+pub enum Act {
     Head(HeadAct),
     /// 列（None は基本）を今の状態に
     Current(Option<String>),
-    Rename(String),
     /// 行・状態の値を基本の値に
     Clear(usize, String),
     Pick(usize, String, PickAct),
@@ -35,34 +34,131 @@ pub(super) enum Act {
     Set(usize, Option<String>, Val),
 }
 
-pub(super) struct McSheet<'a> {
-    /// 文書で選んでいる物（その要素・群の行を目立たせる）
-    pub sel: &'a Pick,
+/// 表が読む物
+#[derive(Clone, Copy)]
+pub struct Source<'a> {
     /// 値を読む文書
     pub read: &'a dyn McRead,
-    pub rows: Vec<Row>,
-    /// 列 1.. の状態（None は基本）
-    pub cols: Vec<Option<String>>,
+    /// 今の系の面の値（面の行の基本の値）
     pub now: FaceNow<'a>,
-    pub cache: &'a HashMap<Face, Value>,
+    /// 絞りにできる要素の面（今の系の要素の面）
     pub stops: &'a [(Id, usize)],
     pub surf_no: SurfNo<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
-    /// カタログのカメラ・光源の品（型番の行の候補）
-    pub devs: &'a crate::catalog::devices::Devices,
+    /// 文書で選んでいる物（その要素・群の行を目立たせる）
+    pub sel: &'a Pick,
+}
+
+/// 型番の行の候補 1 つ（カタログのカメラか光源の品）
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartChoice {
+    pub part: Part,
+    /// 使える解析が限られる品の印（無ければ空）
+    pub limit: &'static str,
+}
+
+/// 型番の行の候補（true はカメラ、false は光源）
+pub type Parts<'a> = &'a dyn Fn(bool) -> Vec<PartChoice>;
+
+/// 状態の表（[`View::sheet`] で作る）
+pub struct McSheet<'a> {
+    pub src: Source<'a>,
+    pub rows: Vec<Row>,
+    /// 列 1.. の状態（None は基本）
+    pub cols: Vec<Option<String>>,
+    /// 覚えてある面の基本の値
+    pub cache: &'a HashMap<Face, Value>,
+    pub parts: Parts<'a>,
     pub acts: RefCell<Vec<Act>>,
+    /// 今のセルにして見せるセル（行・列）
+    pub aim: Option<(usize, usize)>,
+}
+
+/// 表を描いた後の行と、貯めた操作（[`View::apply`] に渡す）
+pub struct Done {
+    pub rows: Vec<Item>,
+    pub acts: Vec<Act>,
+}
+
+impl Done {
+    /// 行 i の要素・群（文書の選択にする）
+    pub fn pick(&self, i: usize, c: &dyn McRead) -> Option<Pick> {
+        self.rows.get(i).and_then(|it| it.pick(c))
+    }
 }
 
 impl McSheet<'_> {
-    /// 値を読む口（文書があれば文書）
     fn r(&self) -> &dyn McRead {
-        self.read
+        self.src.read
+    }
+
+    /// 今のセルにして見せるセル（足した行を今の状態の列で見せるとき）
+    pub fn aim(&self) -> Option<(usize, usize)> {
+        self.aim
+    }
+
+    /// 描き終わり: 行と貯めた操作
+    pub fn done(self) -> Done {
+        let it = |r| match r {
+            Row::It(it) => Some(it),
+            Row::More => None,
+        };
+        Done {
+            rows: self.rows.into_iter().filter_map(it).collect(),
+            acts: self.acts.into_inner(),
+        }
+    }
+
+    /// 列 col の状態（値の名前の列は None、基本は Some(None)）
+    pub fn state(&self, col: usize) -> Option<Option<&str>> {
+        self.col(col).map(Option::as_deref)
+    }
+
+    /// 列 col（基本か状態）を今の状態に
+    pub fn make_current(&self, col: usize) {
+        if let Some(st) = self.col(col).filter(|st| self.r().active() != **st) {
+            self.act(Act::Current(st.clone()));
+        }
+    }
+
+    /// 状態の列の見出しの右クリックの操作
+    pub fn head(&self, h: HeadAct) {
+        self.act(Act::Head(h));
+    }
+
+    /// セル（状態の列）の右クリックの項目。状態の値のセルでなければ None
+    pub fn cell_menu(&self, row: usize, col: usize) -> Option<CellMenu<'_>> {
+        let (Some(Row::It(it)), Some(Some(n))) = (self.rows.get(row), self.col(col)) else {
+            return None;
+        };
+        let c = self.r();
+        let pick = c.pick(it, n);
+        let pickable = !it.locked(c) && picks::pickable(c, it);
+        // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
+        let rows = (self.rows.iter().filter(|_| pickable))
+            .filter_map(|r| match r {
+                Row::It(r) => picks::row_key(c, it, r)
+                    .filter(|k| !k.is_empty())
+                    .map(|k| (r.label(c), k)),
+                Row::More => None,
+            })
+            .collect();
+        Some(CellMenu {
+            sheet: self,
+            row,
+            it,
+            state: n,
+            can_clear: c.own(it, n) && pick.is_none(),
+            pickable,
+            pick,
+            rows,
+        })
     }
 
     fn cx(&self) -> Cx<'_> {
         Cx {
-            now: self.now,
+            now: self.src.now,
             cache: self.cache,
         }
     }
@@ -73,19 +169,12 @@ impl McSheet<'_> {
         self.acts.borrow_mut().push(a);
     }
     /// 行 it の型番の候補（カメラの行はカタログのカメラ、光源の行は光源。ほかの行は空）
-    fn parts(&self, it: &Item) -> Vec<Part> {
-        let camera = match it {
-            Item::Sensor(_) => true,
-            Item::Source(_) => false,
-            _ => return Vec::new(),
-        };
-        (self.devs.of_kind(camera))
-            .map(|d| Part {
-                vendor: d.vendor.clone(),
-                part: d.part.clone(),
-                color: d.color(),
-            })
-            .collect()
+    fn choices(&self, it: &Item) -> Vec<PartChoice> {
+        match it {
+            Item::Sensor(_) => (self.parts)(true),
+            Item::Source(_) => (self.parts)(false),
+            _ => Vec::new(),
+        }
     }
     /// 絞りの面の候補（表示の名前・値）
     fn stop_items(&self, base: bool) -> Vec<(String, Option<(Id, usize)>)> {
@@ -94,28 +183,28 @@ impl McSheet<'_> {
         if base {
             v.push((stop_label(self.r(), &None), None));
         }
-        for f in self.stops {
+        for f in self.src.stops {
             let x = Some(f.clone());
             v.push((stop_label(self.r(), &x), x));
         }
         v
     }
-    /// 最後の空の行に書いて足せる行（表示の名前, 行。None はコメントの行）。表にある行は除く。
-    /// 「+ 行」の欄と同じ（面は今の系から読めた面）
     /// [`Self::addable`] に OpticStudio の演算子（[`Item::zmx_op`]、無ければ空）を添えたもの
-    pub(super) fn addable_ops(&self) -> Vec<(String, String, Option<Item>)> {
+    pub fn addable_ops(&self) -> Vec<(String, String, Option<Item>)> {
         self.addable()
             .into_iter()
             .map(|(l, it)| {
                 let op = it
                     .as_ref()
-                    .and_then(|it| it.zmx_op(self.surf_no))
+                    .and_then(|it| it.zmx_op(self.src.surf_no))
                     .unwrap_or_default();
                 (l, op, it)
             })
             .collect()
     }
-    pub(super) fn addable(&self) -> Vec<(String, Option<Item>)> {
+    /// 最後の空の行に書いて足せる行（表示の名前, 行。None はコメントの行）。表にある行は除く。
+    /// 「+ 行」の欄（[`add`]）と同じ（面は今の系から読めた面）
+    pub fn addable(&self) -> Vec<(String, Option<Item>)> {
         let c = self.r();
         let mut v = vec![(tr("Comment row").to_string(), None)];
         let mut push = |it: Item| {
@@ -127,50 +216,18 @@ impl McSheet<'_> {
             push(Item::Sys(q));
         }
         push(Item::Stop);
-        for e in c.elems().into_iter().filter(|e| e.menu) {
-            let id = &e.id;
-            if e.on {
-                push(Item::On(id.clone()));
-            }
-            push(Item::Air(id.clone()));
-            if e.range {
-                push(Item::Config(id.clone()));
-            }
-            for &k in e.place {
-                push(Item::Place(id.clone(), k));
-            }
-            if c.locked(id) {
+        for (id, _, rows) in add::elem_rows(c) {
+            rows.into_iter().for_each(|(it, _)| push(it));
+            if c.locked(&id) {
                 continue;
             }
-            let face = |surf: usize, field: &str, idx: Option<usize>| Face {
-                id: id.clone(),
-                surf,
-                field: field.to_string(),
-                idx,
-            };
-            let now = self.now;
-            for i in (0..999).take_while(|&i| now(&face(i, "r", None)).is_some()) {
-                for (f, list) in FACE_FIELDS {
-                    push(Item::Face(face(i, f, list.then_some(0))));
-                }
-            }
-            let cb = format!("{CB_FIELD}cb");
-            for i in (0..999).take_while(|&i| now(&face(i, &cb, None)).is_some()) {
-                push(Item::Face(face(i, &format!("{CB_FIELD}ignore"), None)));
-                for k in 0..PLACE.len() {
-                    push(Item::Face(face(i, &cb, Some(k))));
-                }
-            }
+            let now = self.src.now;
+            let faces = (0..add::faces(&id, now).len()).flat_map(|i| add::face_rows_of(&id, i));
+            let cbs = (0..add::cb_count(&id, now)).flat_map(|i| add::cb_rows_of(&id, i));
+            faces.chain(cbs).for_each(|(f, _)| push(Item::Face(f)));
         }
-        for g in 0..c.groups().len() {
-            push(Item::Shift(g));
-        }
-        for (id, _) in c.detectors() {
-            push(Item::Sensor(id));
-        }
-        for (id, _) in c.sources() {
-            push(Item::Source(id));
-        }
+        let rest = add::group_rows(c).into_iter().chain(add::part_rows(c));
+        rest.for_each(|(it, _)| push(it));
         // 同じ名前の要素があると名前が重なるので、2 つ目からは (2)・(3)… を付けて見分ける
         let mut seen: HashMap<String, usize> = HashMap::new();
         for (l, _) in &mut v {
@@ -190,7 +247,7 @@ fn parse_as(
     t: &str,
     what: &str,
     stops: &[(String, Option<(Id, usize)>)],
-    parts: &[Part],
+    parts: &[PartChoice],
 ) -> Result<Val, String> {
     let num = |t: &str| -> Result<f64, String> {
         // 平面の曲率半径などは inf と出るので、打つ・貼り戻すのも受ける
@@ -226,8 +283,8 @@ fn parse_as(
             None => return Err(trf("No surface {}", &[&t])),
         },
         // 品はカタログにあるものだけ（メーカーと型番、大文字小文字は問わない）
-        Val::Part(_) => match parts.iter().find(|p| p.name().eq_ignore_ascii_case(t)) {
-            Some(p) => Val::Part(Some(p.clone())),
+        Val::Part(_) => match parts.iter().find(|p| p.part.name().eq_ignore_ascii_case(t)) {
+            Some(p) => Val::Part(Some(p.part.clone())),
             None => return Err(trf("{} is not in the catalogs", &[&t])),
         },
         // 読めない値も打ち込めば値になる（数・true/false・文字）
@@ -241,14 +298,14 @@ fn parse_as(
 }
 
 /// 行が受け付けない値の理由（受け付けない値を黙って捨てない）
-pub(super) fn check(it: &Item, v: &Val, what: &str) -> Result<(), String> {
+pub fn check(it: &Item, v: &Val, what: &str) -> Result<(), String> {
     let range = |lo: f64, hi: f64| {
         trf(
             "{} must be from {} to {}",
             &[
                 &what,
-                &crate::json_view::fmt_num(lo),
-                &crate::json_view::fmt_num(hi),
+                &lensbench_core::text::fmt_num(lo),
+                &lensbench_core::text::fmt_num(hi),
             ],
         )
     };
@@ -308,7 +365,7 @@ impl McSheet<'_> {
             t,
             &what,
             &self.stop_items(st.is_none()),
-            &self.parts(it),
+            &self.choices(it),
         )?;
         check(it, &v, &what)?;
         Ok((st.clone(), Some(v)))
@@ -359,7 +416,7 @@ impl Sheet for McSheet<'_> {
         self.col(col).is_some_and(|n| n == &self.r().active())
     }
     fn lit(&self, row: usize) -> bool {
-        matches!(&self.rows[row], Row::It(it) if it.is_of(self.r(), self.sel))
+        matches!(&self.rows[row], Row::It(it) if it.is_of(self.r(), self.src.sel))
     }
     fn width(&self, col: usize) -> f32 {
         if col == 0 {
@@ -408,8 +465,8 @@ impl Sheet for McSheet<'_> {
                 "Pickup: {} × {} + {}",
                 &[
                     &from,
-                    &crate::json_view::fmt_num(m.scale),
-                    &crate::json_view::fmt_num(m.offset),
+                    &lensbench_core::text::fmt_num(m.scale),
+                    &lensbench_core::text::fmt_num(m.offset),
                 ],
             );
             return Cell::text(format!("{} P", val_text(self.r(), &v))).ro(Some(why));
@@ -439,17 +496,21 @@ impl Sheet for McSheet<'_> {
             ),
             Val::Part(p) => {
                 // QE の無いカメラ・幅の無い光源は印を候補の説明と升の説明に
-                let limit = |p: &Part| self.devs.find(&p.vendor, &p.part).and_then(|d| d.limit());
+                let all = self.choices(it);
+                let limit = p.as_ref().and_then(|p| {
+                    all.iter()
+                        .find(|x| x.part.is(p))
+                        .filter(|x| !x.limit.is_empty())
+                });
                 let cell = Cell::list(
                     part_text(p.as_ref()),
-                    self.parts(it)
-                        .iter()
-                        .map(|p| (p.name(), limit(p).unwrap_or_default().to_string()))
+                    all.iter()
+                        .map(|x| (x.part.name(), x.limit.to_string()))
                         .collect(),
                     false,
                 );
-                match p.as_ref().and_then(limit) {
-                    Some(m) => cell.tip(m),
+                match limit {
+                    Some(x) => cell.tip(x.limit),
                     None => cell,
                 }
             }
@@ -457,7 +518,7 @@ impl Sheet for McSheet<'_> {
                 "The base value is read from the built system; select Base once to read it",
             )),
         };
-        let cell = match it.out_of_range(self.r(), self.ranges, &v) {
+        let cell = match it.out_of_range(self.r(), self.src.ranges, &v) {
             Some(why) => cell.warn(why),
             None => cell,
         };
@@ -553,90 +614,80 @@ impl Sheet for McSheet<'_> {
     }
 }
 
-/// 状態の表に egui の右クリックの欄を足した物（表の部品に渡す）
-pub(super) struct McUi<'a>(pub McSheet<'a>);
+/// 状態の値のセルの右クリックの項目
+pub struct CellMenu<'a> {
+    sheet: &'a McSheet<'a>,
+    row: usize,
+    it: &'a Item,
+    state: &'a str,
+    /// 基本の値に戻せるか
+    pub can_clear: bool,
+    /// ピックアップにできる行か
+    pub pickable: bool,
+    /// 今のピックアップ
+    pub pick: Option<McPick>,
+    /// 元にできる別の行（表示の名前・行の名前）
+    pub rows: Vec<(String, String)>,
+}
 
-impl SheetUi for McUi<'_> {
-    fn sheet(&self) -> &dyn Sheet {
-        &self.0
-    }
-    fn sheet_mut(&mut self) -> &mut dyn Sheet {
-        &mut self.0
-    }
-    fn header_ui(&self, resp: &egui::Response, col: usize) {
-        let Some(st) = self.0.col(col) else { return };
-        // 切り替えはダブルクリック（クリックは列を選ぶのに残す）
-        if resp.double_clicked() && self.0.r().active() != *st {
-            self.0.act(Act::Current(st.clone()));
-        }
-        let Some(n) = st else { return };
-        lensbench_gui_kit::widgets::menu::context_menu(resp, |ui| {
-            let item = |ui: &mut Ui, label: &str, a: Act| {
-                if ui.button(label).clicked() {
-                    self.0.act(a);
-                    ui.close();
-                }
-            };
-            item(
-                ui,
-                tr("Copy to a new state"),
-                Act::Head(HeadAct::Copy(n.clone())),
-            );
-            item(
-                ui,
-                tr("Insert a state with the base values"),
-                Act::Head(HeadAct::NewBase(n.clone())),
-            );
-            item(
-                ui,
-                tr("Insert a state with pickups"),
-                Act::Head(HeadAct::WithPicks(n.clone())),
-            );
-            ui.separator();
-            item(ui, tr("Move left"), Act::Head(HeadAct::Move(n.clone(), -1)));
-            item(ui, tr("Move right"), Act::Head(HeadAct::Move(n.clone(), 1)));
-            ui.separator();
-            item(ui, tr("Rename"), Act::Rename(n.clone()));
-            item(ui, tr("Delete"), Act::Head(HeadAct::Remove(n.clone())));
-        });
-    }
-    fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
-        let (Row::It(it), Some(Some(n))) = (&self.0.rows[row], self.0.col(col)) else {
-            return;
+impl CellMenu<'_> {
+    /// 行 row（空は同じ行）の元にできる状態（None は基本）と、今のピックアップの元か。輪になる元（自分自身・
+    /// 自分からピックアップしている値）は出さない
+    pub fn sources(&self, row: &str) -> Vec<(Option<&str>, bool)> {
+        let (owner, _) = picks::key_of(self.it);
+        let src = if row.is_empty() {
+            Some(self.it.clone())
+        } else {
+            picks::row_item(owner.as_deref(), row)
         };
-        let pk = self.0.r().pick(it, n);
-        if self.0.r().own(it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
-            self.0.act(Act::Clear(row, n.clone()));
-            ui.close();
-        }
-        if !it.locked(self.0.r()) && picks::pickable(self.0.r(), it) {
-            // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
-            let rows: Vec<(String, String)> = self
-                .0
-                .rows
-                .iter()
-                .filter_map(|r| match r {
-                    Row::It(r) => picks::row_key(self.0.r(), it, r)
-                        .filter(|k| !k.is_empty())
-                        .map(|k| (r.label(self.0.r()), k)),
-                    Row::More => None,
-                })
-                .collect();
-            // 輪になる元（自分自身・自分からピックアップしている値）は出さない
-            let (owner, _) = picks::key_of(it);
-            let ok = |row: &str, from: &str| {
-                let src = if row.is_empty() {
-                    Some(it.clone())
-                } else {
-                    picks::row_item(owner.as_deref(), row)
-                };
-                src.is_some_and(|s| !picks::would_loop(self.0.r(), it, n, &s, from))
+        let Some(src) = src else {
+            return Vec::new();
+        };
+        let c = self.sheet.r();
+        (self.sheet.cols.iter())
+            .map(Option::as_deref)
+            .filter(|col| !picks::would_loop(c, self.it, self.state, &src, col.unwrap_or("")))
+            .map(|col| {
+                let on = (self.pick.as_ref())
+                    .is_some_and(|m| m.from == col.unwrap_or("") && m.row == row);
+                (col, on)
+            })
+            .collect()
+    }
+
+    /// 基本の値に戻す
+    pub fn clear(&self) {
+        self.sheet.act(Act::Clear(self.row, self.state.to_string()));
+    }
+
+    /// 行 row（空は同じ行）の状態 from（None は基本）からのピックアップにする（倍率とオフセットは今のまま）
+    pub fn pick_from(&self, row: &str, from: Option<&str>) {
+        let (scale, offset) = (self.pick.as_ref()).map_or((1.0, 0.0), |m| (m.scale, m.offset));
+        let src = picks::Src {
+            from: from.unwrap_or_default().to_string(),
+            row: row.to_string(),
+        };
+        self.put(Some((src, scale, offset)));
+    }
+
+    /// 今のピックアップの倍率とオフセットを変える
+    pub fn scale(&self, scale: f64, offset: f64) {
+        if let Some(m) = &self.pick {
+            let src = picks::Src {
+                from: m.from.clone(),
+                row: m.row.clone(),
             };
-            pick_menu(ui, &self.0.cols, &ok, &rows, pk.as_ref(), &mut |a| {
-                self.0.act(Act::Pick(row, n.clone(), a))
-            });
+            self.put(Some((src, scale, offset)));
         }
-        ui.separator();
+    }
+
+    /// ピックアップをやめる
+    pub fn unpick(&self) {
+        self.put(None);
+    }
+
+    fn put(&self, a: PickAct) {
+        (self.sheet).act(Act::Pick(self.row, self.state.to_string(), a));
     }
 }
 
@@ -644,7 +695,7 @@ impl Item {
     /// OpticStudio のマルチコンフィグの演算子と番号（`WAVE 1`・`THIC 5`・`PRAM 7 2`）。.zmx に書き出すときの演算子
     /// （lensbench-formats の zmx_write の config_op）と同じ。面の番号は系の通しの面番号。対応の無い行・面番号の
     /// 分からない行は None
-    pub(crate) fn zmx_op(&self, surf_no: SurfNo) -> Option<String> {
+    pub fn zmx_op(&self, surf_no: SurfNo) -> Option<String> {
         let n1 = |i: usize| i + 1;
         Some(match self {
             Item::Sys(q) => match *q {

@@ -13,10 +13,11 @@ use super::{section, ApertureField, Choice, Sec};
 use super::{
     Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
-use crate::state_table::{mark, SysQ};
+use crate::state_table::mark;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::state_table::SysQ;
 
 #[path = "form_sheets.rs"]
 mod sheets;

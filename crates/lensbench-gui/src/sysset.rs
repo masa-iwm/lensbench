@@ -352,7 +352,7 @@ impl form::Extra for ComboExtra<'_> {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Aperture stop")).strong());
-            crate::state_table::mark::mark(ui, crate::state_table::Item::Stop);
+            crate::state_table::mark::mark(ui, lensbench_gui_model::state_table::Item::Stop);
             match c.stop_at() {
                 StopAt::Lead => {
                     ui.label(tr("Before the first element (automatic)"));
@@ -421,7 +421,7 @@ impl form::Extra for ComboExtra<'_> {
         let c = &mut *self.0;
         ui.horizontal(|ui| {
             ui.label(tr("Object"));
-            crate::state_table::mark::sys(ui, crate::state_table::SysQ::ObjDist);
+            crate::state_table::mark::sys(ui, lensbench_gui_model::state_table::SysQ::ObjDist);
         });
         ui.horizontal(|ui| {
             let mut finite = c.sys().object_distance.is_some();

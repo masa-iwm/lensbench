@@ -17,7 +17,7 @@ pub(crate) struct ViewCache {
     /// 組合せの版（[`ViewCache::set_rev`]）
     rev: std::cell::Cell<u64>,
     /// マルチコンフィグの表が読む文書と、作ったときの版（[`ViewCache::mc`]）
-    mc: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::state_table::McDoc>)>>,
+    mc: std::cell::RefCell<Option<(u64, std::rc::Rc<lensbench_gui_model::state_table::McDoc>)>>,
 }
 
 impl ViewCache {
@@ -43,8 +43,8 @@ impl ViewCache {
     pub(crate) fn mc(
         &self,
         rev: u64,
-        make: impl FnOnce() -> crate::state_table::McDoc,
-    ) -> std::rc::Rc<crate::state_table::McDoc> {
+        make: impl FnOnce() -> lensbench_gui_model::state_table::McDoc,
+    ) -> std::rc::Rc<lensbench_gui_model::state_table::McDoc> {
         let mut m = self.mc.borrow_mut();
         match &*m {
             Some((r, x)) if *r == rev => x.clone(),

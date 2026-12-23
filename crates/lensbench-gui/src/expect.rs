@@ -1,6 +1,7 @@
 //! 試験の期待値（`tests/data/expect/<名前>.txt`）。GUI の編集の結果を 1 行ずつ（場合の名前と、結果の文書の JSON の
 //! 指紋）書き、ファイルと比べる。期待値は、組合せに当てて書き出した文書（前の当て方）と同じだった結果から作った。
-//! 作り直すのは `LB_UPDATE_EXPECT=1`（違いを読んでから）。形は lensbench-docedit の試験の期待値と同じ
+//! 作り直すのは `LB_UPDATE_EXPECT=1`（違いを読んでから）。形は lensbench-docedit の試験の期待値と同じ。
+//! lensbench-gui-model の試験もこのファイルを読む（期待値はそのクレートの `tests/data/expect`）
 
 use std::path::PathBuf;
 
@@ -70,6 +71,7 @@ fn round10(v: &mut serde_json::Value) {
 }
 
 /// 値 v の指紋を、JSON の項目の順に依らずに（項目を名前の順に並べてから。書く順だけが違う文書を同じにする）
+#[allow(dead_code)] // lensbench-gui-model の試験だけが使う
 pub(crate) fn digest_sorted<T: serde::Serialize>(v: &T) -> String {
     fn sorted(v: serde_json::Value) -> serde_json::Value {
         match v {
@@ -157,6 +159,7 @@ impl Expect {
 
     /// 続けて同じ鍵 key の場合を 1 行にまとめる（場合が多くて期待値のファイルが大きくなるとき）。行は
     /// 「鍵 (場合の数): 場合の名前と結果の行の指紋」
+    #[allow(dead_code)] // lensbench-gui-model の試験だけが使う
     pub(crate) fn part(
         &mut self,
         key: impl std::fmt::Display,
@@ -182,10 +185,8 @@ impl Expect {
     /// ファイルと同じか（`LB_UPDATE_EXPECT=1` なら書く）。違えば違う最初の行を出して落とす
     pub(crate) fn check(mut self) {
         self.flush();
-        let f = root().join(format!(
-            "crates/lensbench-gui/tests/data/expect/{}.txt",
-            self.name
-        ));
+        let f = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("tests/data/expect/{}.txt", self.name));
         if std::env::var_os("LB_UPDATE_EXPECT").is_some() {
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(&f, &self.got).unwrap();
@@ -210,29 +211,6 @@ impl Expect {
             );
         }
     }
-}
-
-/// 群の id（入れ子・BS の口の先も、文書の並びの順）
-pub(crate) fn group_ids(p: &lensbench_project::Project) -> Vec<String> {
-    fn walk(bs: &[lensbench_project::Block], out: &mut Vec<String>) {
-        for b in bs {
-            match b {
-                lensbench_project::Block::Group { id, blocks, .. } => {
-                    out.push(id.clone());
-                    walk(blocks, out);
-                }
-                lensbench_project::Block::Splitter { spec, .. } => {
-                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                        walk(l, out);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(&p.blocks, &mut out);
-    out
 }
 
 /// Windows の形の根（`\` の区切り）も、JSON の値の中と Debug の文字の中の両方で `ROOT` と `/` になる

@@ -3,7 +3,7 @@
 //! （状態・入れ子の群・BS の口の先の群）で、状態を足し、要素の置き方・群の移動・面の材料を状態に書いてから
 
 use crate::combo_doc::{ComboDoc, DocMark};
-use crate::state_table::{Face, Item, McDoc, McEdit, McRead, Val};
+use lensbench_gui_model::state_table::{Face, Item, McDoc, McEdit, McRead, Val};
 use lensbench_project::Project;
 use serde_json::Value;
 
@@ -33,7 +33,7 @@ fn systems() -> Vec<(String, Project)> {
 
 /// 表の編集 e を文書 p に当てる（当てられなければそのまま）
 fn edit(p: &mut Project, e: McEdit) {
-    let view = crate::state_table::View::default();
+    let view = lensbench_gui_model::state_table::View::default();
     let gv = lensbench_docedit::gui_view::GuiView::default();
     let read = McDoc::of(p, None, &gv.sys_own);
     if let Some(Ok((ops, _))) = e.ops(p, &read, &gv, &view, &|_| None) {
@@ -70,7 +70,7 @@ fn with_state_values(mut p: Project) -> Project {
         };
         p = lensbench_project::doc_ops::apply(&p, &[op]).unwrap();
     }
-    if !crate::expect::group_ids(&p).is_empty() {
+    if !group_ids(&p).is_empty() {
         edit(
             &mut p,
             McEdit::Set(Item::Shift(0), last.clone(), Val::Num(1.5)),
@@ -225,4 +225,27 @@ fn census_matches_the_expected_values() {
     }
     assert!(detectors > 0);
     ex.check();
+}
+
+/// 群の id（入れ子・BS の口の先も、文書の並びの順）
+pub(crate) fn group_ids(p: &lensbench_project::Project) -> Vec<String> {
+    fn walk(bs: &[lensbench_project::Block], out: &mut Vec<String>) {
+        for b in bs {
+            match b {
+                lensbench_project::Block::Group { id, blocks, .. } => {
+                    out.push(id.clone());
+                    walk(blocks, out);
+                }
+                lensbench_project::Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(l, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&p.blocks, &mut out);
+    out
 }

@@ -261,7 +261,7 @@ fn flow_split_tables_follow_one_selection() {
     let m = Modifiers::COMMAND | Modifiers::SHIFT;
     d.h.key_press_modifiers(m, egui::Key::ArrowUp);
     d.settle();
-    assert_eq!(d.app().c.d.p.states.sheet.cur().map(|c| c.0), Some(0));
+    assert_eq!(d.app().c.d.p.states_sheet.cur().map(|c| c.0), Some(0));
     assert_eq!(
         d.app().c.d.p.sel.group(),
         Some("G3"),

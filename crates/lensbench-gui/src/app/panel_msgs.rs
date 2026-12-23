@@ -238,12 +238,14 @@ impl Core {
                 if id.is_empty() {
                     return;
                 }
-                let it = crate::state_table::Item::Face(crate::state_table::Face {
-                    id,
-                    surf: i,
-                    field: field.to_string(),
-                    idx,
-                });
+                let it = lensbench_gui_model::state_table::Item::Face(
+                    lensbench_gui_model::state_table::Face {
+                        id,
+                        surf: i,
+                        field: field.to_string(),
+                        idx,
+                    },
+                );
                 self.vary_by_state(it);
             }
             Act::DropOverride { j, col } => {

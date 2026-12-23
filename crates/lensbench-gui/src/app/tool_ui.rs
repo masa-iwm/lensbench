@@ -117,7 +117,7 @@ impl Core {
         states: &[String],
         states_only: bool,
     ) -> Option<()> {
-        use crate::state_table::McRead;
+        use lensbench_gui_model::state_table::McRead;
         let names = self.d.doc.mc_doc().states();
         // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &self.d.doc.gui_view().state) {

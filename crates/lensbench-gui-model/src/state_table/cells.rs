@@ -4,13 +4,13 @@
 //! 当てるときに当てるので、ピックアップの先へ値を書かない
 
 use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, SysVal, Val, View};
-use crate::sysset::{ApertureKind, Choice};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::state_sys::SNAP_KEYS;
 use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sysset::{ApertureKind, Choice};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::{find_block, DocOp};
 use lensbench_project::Project;
@@ -248,7 +248,7 @@ fn aperture_kind(sd: &mut SysDoc, k: ApertureKind) {
     a.value = match k {
         ApertureKind::Epd => dia,
         ApertureKind::Float => 0.0,
-        k => crate::sysset::ApertureField::initial(k),
+        k => lensbench_docedit::sysset::ApertureField::initial(k),
     };
     sd.set_stop_semi(if k == ApertureKind::Epd {
         lensbench_docedit::elem::STOP_SEMI

@@ -551,8 +551,12 @@ fn state_coordbrk_rows() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let p = lensbench_docedit::doc_open::open(&v, &root).unwrap();
     // 表の行: 座標ブレークの無視と、偏心 dx（0 でない並びの番号だけ）
-    let d = crate::state_table::McDoc::of(&p, None, &Default::default());
-    let rows: Vec<String> = crate::state_table::face_rows(&d);
+    let d = lensbench_gui_model::state_table::McDoc::of(&p, None, &Default::default());
+    let rows: Vec<String> =
+        lensbench_gui_model::state_table::add::shown_rows(&d, &Default::default())
+            .iter()
+            .map(|it| it.label(&d))
+            .collect();
     assert!(
         rows.iter().any(|r| r.contains("coordinate break 1 ignore")),
         "{rows:?}"

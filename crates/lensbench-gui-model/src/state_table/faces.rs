@@ -49,7 +49,7 @@ impl Face {
 }
 
 /// 場所 l（id）の要素の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
-pub(super) fn face_items(c: &dyn McRead, id: &str) -> Vec<Face> {
+pub fn face_items(c: &dyn McRead, id: &str) -> Vec<Face> {
     let own: Vec<Edit> = c
         .surf_edits(id)
         .into_iter()

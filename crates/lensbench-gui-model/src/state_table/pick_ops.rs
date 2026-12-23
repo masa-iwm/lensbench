@@ -430,7 +430,7 @@ fn doc_row(d: &McDoc, t: &Project, it: &Item, air: Option<&str>) -> Option<Value
             SysQ::Telecentric => "telecentric".into(),
         }),
         Item::Path => sys("path".into()),
-        Item::Face(f) if !f.field.starts_with(crate::combo_tree::CB_FIELD) => {
+        Item::Face(f) if !f.field.starts_with(lensbench_docedit::face_items::CB_FIELD) => {
             Some(ValueAt::Face(FaceAt {
                 block: id(&f.id)?,
                 surface: f.surf,

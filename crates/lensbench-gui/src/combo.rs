@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::draw_egui as de;
 use crate::json_view::fmt_num;
-use crate::state_table::{mark, Item};
+use crate::state_table::mark;
 use lensbench_docedit::doc_view::DocView;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_docedit::elem::*;
@@ -22,6 +22,7 @@ pub(crate) use lensbench_docedit::selection::FRONT_GAP as STOP_GAP;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::state_table::Item;
 
 pub(crate) mod add;
 pub(crate) mod beams;

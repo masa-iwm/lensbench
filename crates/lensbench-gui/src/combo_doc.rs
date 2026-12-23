@@ -301,10 +301,11 @@ impl ComboDoc {
     }
 
     /// マルチコンフィグの表が読む文書（文書の正と、状態を当てた写し）
-    pub(crate) fn mc_doc(&self) -> std::rc::Rc<crate::state_table::McDoc> {
+    pub(crate) fn mc_doc(&self) -> std::rc::Rc<lensbench_gui_model::state_table::McDoc> {
         let (t, v) = (&self.truth, &self.gui_view);
         self.views.mc(self.rev, || {
-            crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own).with_view(v)
+            lensbench_gui_model::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own)
+                .with_view(v)
         })
     }
 

@@ -1,1 +1,8 @@
+/// 期待値（GUI の試験と同じ決まり。値はこのクレートの `tests/data/expect`）
+#[path = "../../../lensbench-gui/src/expect.rs"]
+mod expect;
 mod lens_data;
+mod state_table;
+mod state_table_devices;
+mod state_table_ops;
+mod state_table_read;

@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use egui::{Rect, Sense, Ui};
 
-use super::{Face, Id, Item, McDoc, McRead, SysQ};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::state_table::{row_mark, Face, Id, Item, McDoc, McRead, SysQ};
 
 /// プロパティを描く間の、印の読む物と押された値
 struct Desk {
@@ -44,19 +44,11 @@ pub(crate) fn end() -> Option<Item> {
     DESK.with_borrow_mut(Option::take).and_then(|d| d.ask)
 }
 
-/// 値 it の印の読み上げの名前と、もう状態の表に行があるか。印を出さない値（机が無い・文書に無い要素・ロックした
-/// 要素の面）は None
+/// 値 it の印（[`row_mark`]）。机が無ければ None
 fn look(it: &Item) -> Option<(String, bool)> {
     DESK.with_borrow(|d| {
         let d = d.as_ref()?;
-        let c: &dyn McRead = &*d.mc;
-        if it.id().is_some_and(|id| !c.has(id)) || !super::row_addable(c, it) {
-            return None;
-        }
-        // 状態が無ければ表に行は無い（足したのを元に戻した後）
-        let states = c.states();
-        let on = states.iter().any(|n| c.own(it, n)) || !states.is_empty() && d.pinned.contains(it);
-        Some((it.label(c), on))
+        row_mark(&*d.mc, &d.pinned, it)
     })
 }
 
