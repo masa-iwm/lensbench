@@ -191,6 +191,10 @@ impl App {
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
         // 項目はパレットを開いているときだけ作る。別の窓で開いたパレットはその窓が描く
         self.palette_window_gone();
+        if self.wins.palette.is_some() && ctx.input(|i| i.pointer.any_click()) {
+            // 別の窓で開いたパレットの外（本体）を押した
+            self.palette.open = false;
+        }
         if self.palette.open && self.wins.palette.is_none() {
             let items = self.palette_items();
             if let Some(m) = self.palette.ui(ctx, &items) {

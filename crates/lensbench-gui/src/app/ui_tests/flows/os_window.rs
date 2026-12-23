@@ -133,12 +133,17 @@ impl Win {
     }
 
     /// [`Win::press`] と同じ。1 コマごとに `each` を呼ぶ
-    fn click(&self, d: &mut Drive, label: &str, mut each: impl FnMut(&mut Drive)) {
+    fn click(&self, d: &mut Drive, label: &str, each: impl FnMut(&mut Drive)) {
         let at = (self.0.borrow().nodes.iter())
             .find(|n| n.0 == label)
             .unwrap_or_else(|| panic!("no {label} in the window: {:?}", self.0.borrow().nodes))
             .1
             .center();
+        self.click_at(d, at, each);
+    }
+
+    /// 窓の中の `at` を押す。1 コマごとに `each` を呼ぶ
+    fn click_at(&self, d: &mut Drive, at: egui::Pos2, mut each: impl FnMut(&mut Drive)) {
         self.0.borrow_mut().send.push(egui::Event::PointerMoved(at));
         d.h.step();
         for pressed in [true, false] {
@@ -231,6 +236,18 @@ fn flow_os_window_keys_bring_the_main_window() {
     let (front, _) = w.key(&mut d, Modifiers::NONE, Key::Escape);
     assert!(!d.app().palette.open);
     assert_eq!(front, []);
+    // ポインタでも閉じる: ✖、窓の中の外側、本体
+    for k in 0..3 {
+        w.key(&mut d, CTRL, Key::K);
+        assert!(d.app().palette.open);
+        match k {
+            0 => w.press(&mut d, "Close"),
+            1 => w.click_at(&mut d, egui::pos2(20.0, 780.0), |_| {}),
+            _ => d.click_at(egui::pos2(700.0, 20.0)),
+        }
+        d.settle();
+        assert!(!d.app().palette.open, "click {k}");
+    }
     // 窓の文書に当たるだけの操作は窓のまま、結果が本体に出る操作は本体が前に出る
     for (typed, brings) in [("Reload", false), ("Areas: Results", true)] {
         w.key(&mut d, CTRL, Key::K);

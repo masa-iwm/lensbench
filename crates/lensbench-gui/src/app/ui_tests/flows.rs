@@ -27,6 +27,7 @@ mod new_fields;
 mod notices;
 mod opening;
 mod os_window;
+mod palette;
 mod panels;
 mod perf;
 mod properties;

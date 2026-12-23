@@ -161,6 +161,10 @@ impl Wins {
                 palette.anchor = anchor;
                 msgs.extend(pick.map(|m| from_window(key, m)));
             }
+            // ほかの窓で開いたパレットの外を押した
+            if !own && ctx.input(|i| i.pointer.any_click()) {
+                palette.open = false;
+            }
             msgs.extend(super::frame::late_input_msg(ctx));
             let (outer, inner) = ctx.input(|i| {
                 let v = i.viewport();

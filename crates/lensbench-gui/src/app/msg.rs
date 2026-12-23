@@ -586,9 +586,11 @@ impl App {
             Msg::InMain(at, m) => self.in_main(at, *m),
             Msg::ToWindow(id, win) => self.detach(id, win),
             Msg::PaletteIn(k) => {
-                let shut = self.palette.open && self.wins.palette == Some(k);
-                self.open_palette((!shut).then_some(k));
-                self.palette.open = !shut;
+                if self.palette.open && self.wins.palette == Some(k) {
+                    self.palette.toggle_off();
+                } else {
+                    self.open_palette(Some(k));
+                }
             }
             Msg::RaiseWindow(k) => self.wins.raise(k),
             Msg::CloseWindow(k) => self.close_windows(k),
@@ -630,7 +632,7 @@ impl App {
             Msg::ToggleHelp => self.c.help_open = !self.c.help_open,
             Msg::TogglePalette => {
                 if self.palette.open && self.wins.palette.is_none() {
-                    self.palette.open = false;
+                    self.palette.toggle_off();
                 } else {
                     self.open_palette(None);
                 }

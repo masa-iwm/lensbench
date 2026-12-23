@@ -39,12 +39,11 @@ impl KeyTurn {
         }
     }
 
-    /// 番を手放す
+    /// 番を手放す（番号は残す。[`Held::give_back`] で戻る）
     pub fn release(&mut self) {
         if self.held() {
             HOLDER.set(0);
         }
-        self.0 = 0;
     }
 
     /// 番を持っている
@@ -53,9 +52,40 @@ impl KeyTurn {
     }
 }
 
+/// 今の番の控え。表の上に浮かせた欄が開くときに取り、閉じるときに戻す
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Held(u64);
+
+impl Held {
+    pub fn now() -> Held {
+        Held(HOLDER.get())
+    }
+
+    /// 控えた表に番を戻す（ほかの表が持っていれば、そのまま）
+    pub fn give_back(self) {
+        if HOLDER.get() == 0 {
+            HOLDER.set(self.0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::KeyTurn;
+    use super::{Held, KeyTurn};
+
+    #[test]
+    fn the_turn_comes_back() {
+        let (mut a, mut b) = (KeyTurn::taken(), KeyTurn::default());
+        let was = Held::now();
+        a.release();
+        assert!(!a.held());
+        was.give_back();
+        assert!(a.held());
+        a.release();
+        b.take();
+        was.give_back();
+        assert!(b.held() && !a.held());
+    }
 
     #[test]
     fn only_the_last_taker_holds() {

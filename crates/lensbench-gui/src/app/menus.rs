@@ -39,7 +39,7 @@ impl App {
                     let r = ui.button("🔍");
                     self.palette.anchor = Some(r.rect);
                     if r.clicked() {
-                        self.open_palette(None);
+                        *cmd = Some(Msg::TogglePalette);
                     }
                 });
             });
@@ -110,7 +110,7 @@ impl App {
                             .on_hover_text(tr("Search analyses, panels and commands (Ctrl+K)"));
                         self.palette.anchor = Some(r.rect);
                         if r.clicked() {
-                            self.open_palette(None);
+                            cmd = Some(Msg::TogglePalette);
                         }
                     } else {
                         self.palette.anchor = None;

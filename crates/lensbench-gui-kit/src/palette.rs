@@ -1,4 +1,5 @@
 //! コマンドパレット（Ctrl+K）: 操作を名前で探して実行する。キーボードだけで、↑↓ で選び Enter で実行、Esc で閉じる。
+//! 外を押すか、✖・開いたボタンを押しても閉じる。
 //! 行の絞り込みと並びは [`lensbench_gui_base::palette`]
 
 use egui::{Key, RichText};
@@ -6,12 +7,21 @@ use egui::{Key, RichText};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_base::palette::{order, used, Item};
 
+use crate::widgets::key_turn::Held;
+
 #[derive(Default)]
 pub struct Palette {
     pub open: bool,
     pub query: String,
     pub sel: usize,
-    focus: bool,
+    /// 開いた最初のフレーム（欄にフォーカスを移す。開いたクリックを、外のクリックに数えない）
+    fresh: bool,
+    /// 次に描くときに閉じる（[`Palette::toggle_off`]）
+    leave: bool,
+    /// 開く前にフォーカスのあった部品（閉じたら戻す）
+    from: Option<egui::Id>,
+    /// 開く前にキーを受けていた表（閉じたら戻す）
+    keys: Held,
     /// 開く欄（上の帯の「探す」）の場所。あればその真下に右をそろえて出す
     pub anchor: Option<egui::Rect>,
     /// 最近実行した行の名前（新しい順）。何も打っていないときは先頭に出す
@@ -35,13 +45,37 @@ impl Palette {
         self.open = true;
         self.query.clear();
         self.sel = 0;
-        self.focus = true;
+        self.fresh = true;
+        self.leave = false;
+        self.keys = Held::now();
+    }
+
+    /// 開いたボタン・キーをもう一度押した: 次に描くときに閉じる
+    pub fn toggle_off(&mut self) {
+        self.leave = true;
+    }
+
+    /// 何も実行せずに閉じ、フォーカスと表のキーの番を開く前の所に戻す
+    fn close(&mut self, ctx: &egui::Context) {
+        self.open = false;
+        self.keys.give_back();
+        if let Some(id) = self.from.take() {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
     }
 
     /// 表示して、選ばれたコマンドを返す
     pub fn ui<C: Clone>(&mut self, ctx: &egui::Context, items: &[Item<C>]) -> Option<C> {
         if !self.open {
             return None;
+        }
+        if std::mem::take(&mut self.leave) {
+            self.close(ctx);
+            return None;
+        }
+        let fresh = std::mem::take(&mut self.fresh);
+        if fresh {
+            self.from = ctx.memory(|m| m.focused());
         }
         let hits = order(items, &self.query, &self.recent);
         let (up, down, enter, esc) = ctx.input_mut(|i| {
@@ -53,7 +87,7 @@ impl Palette {
             )
         });
         if esc {
-            self.open = false;
+            self.close(ctx);
             return None;
         }
         if down && !hits.is_empty() {
@@ -71,21 +105,28 @@ impl Palette {
         }
         let screen = ctx.content_rect();
         let width = (screen.width() - 32.0).clamp(240.0, 640.0);
-        egui::Area::new(egui::Id::unique("palette"))
+        let mut shut = false;
+        let area = egui::Area::new(egui::Id::unique("palette"))
             .order(egui::Order::Foreground)
             .fade_in(false)
             .fixed_pos(pos_under(screen, self.anchor, width))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_width(width);
-                    let r = ui.add(
-                        egui::TextEdit::singleline(&mut self.query)
-                            .hint_text(tr("Search actions, analyses, panels, workspaces"))
-                            .desired_width(f32::INFINITY),
-                    );
-                    if self.focus {
+                    let row = egui::Layout::right_to_left(egui::Align::Center);
+                    let size = egui::vec2(width, ui.spacing().interact_size.y);
+                    let r = ui.allocate_ui_with_layout(size, row, |ui| {
+                        let x = ui.small_button("✖").accessible_name(tr("Close"));
+                        shut = x.on_hover_text(tr("Close")).clicked();
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.query)
+                                .hint_text(tr("Search actions, analyses, panels, workspaces"))
+                                .desired_width(f32::INFINITY),
+                        )
+                    });
+                    let r = r.inner;
+                    if fresh {
                         r.request_focus();
-                        self.focus = false;
                     }
                     if r.changed() {
                         self.sel = 0;
@@ -112,6 +153,12 @@ impl Palette {
                     ui.weak(tr("↑↓ select · Enter run · Esc close"));
                 });
             });
+        if shut {
+            self.close(ctx);
+        } else if !fresh && area.response.clicked_elsewhere() {
+            // フォーカスは押した先に任せる（ふだんのクリックと同じ）
+            self.open = false;
+        }
         if chosen.is_some() {
             self.open = false;
             if let Some(l) = chosen_label {
