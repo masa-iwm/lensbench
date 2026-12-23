@@ -1720,6 +1720,12 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// ウィンドウを消す色 = 区画の地の色。本体の区画は地を塗らずにこの色を見せる（GPU の無い所で、同じ広い面を
+    /// 2 回塗らない）
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.window_fill().to_normalized_gamma_f32()
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.held.tell(ctx);
         self.hold_close(ctx);

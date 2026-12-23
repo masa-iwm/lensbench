@@ -190,7 +190,13 @@ impl App {
             let to = space_ui::rail(ui, viewer.c.s.space);
             viewer.c.msgs.extend(to);
         }
-        frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
+        // 地はウィンドウを消した色（`App::clear_color`）をそのまま見せる。塗らずに、地の色だけ egui に教える
+        // （送る欄の端は、この色へ薄れる）
+        let ground = egui::Frame::NONE.fill(ui.visuals().window_fill());
+        let info = egui::UiStackInfo::new(egui::UiKind::Frame).with_frame(ground);
+        ui.scope_builder(egui::UiBuilder::new().ui_stack_info(info), |ui| {
+            frame_ui(ui, &mut areas, &mut frame, &mut st, &mut viewer);
+        });
         // 別の窓の中のドックのタブは、本体の外へ引きずっても別の窓にしない（座標が本体の窓のものでない）
         let dragging = viewer.dragging.take();
         let mut pal = (&mut self.palette, &items[..]);
@@ -399,7 +405,7 @@ fn frame_ui(
     }
     let panel_frame = egui::Frame::central_panel(&ui.ctx().global_style())
         .inner_margin(egui::Margin::ZERO)
-        .fill(ui.visuals().window_fill());
+        .fill(egui::Color32::TRANSPARENT);
     // 外側から: 左・右端・右・下、残りに図。中くらいの幅で図と並べる結果は、表の上の中央の右側
     let halves = placed.tier == Tier::Mid && placed.results.is_open();
     let order = if halves {

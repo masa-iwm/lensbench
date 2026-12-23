@@ -490,6 +490,10 @@ struct Shell(std::rc::Rc<std::cell::RefCell<app::App>>);
 
 #[cfg(target_arch = "wasm32")]
 impl eframe::App for Shell {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        self.0.borrow().clear_color(visuals)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         eframe::App::ui(&mut *self.0.borrow_mut(), ui, frame);
     }

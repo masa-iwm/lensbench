@@ -297,10 +297,10 @@ fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }
 
-/// どのワークスペースでも、ライト・ダークとも、画面のどこにも地を塗り残さない（塗っていない所はウィンドウを消した黒が見え、
-/// ライトのテーマの暗い字が読めなくなる）。区画の境の 1 px の線の下は見ない
+/// どのワークスペースでも、ライト・ダークとも、何も塗っていない所にテーマの地の色が見える（ウィンドウを消す色が黒だと、
+/// ライトのテーマの暗い字が読めなくなる）。区画の地は塗らずに消した色を見せる（塗ると GPU の無い所の描画が重い）
 #[test]
-fn flow_no_bare_ground_in_either_theme() {
+fn flow_bare_ground_shows_the_theme_color() {
     fn solid(s: &egui::Shape, clip: egui::Rect, out: &mut Vec<egui::Rect>) {
         match s {
             egui::Shape::Vec(v) => v.iter().for_each(|s| solid(s, clip, out)),
@@ -308,6 +308,17 @@ fn flow_no_bare_ground_in_either_theme() {
                 out.push(r.rect.intersect(clip).expand(1.0))
             }
             _ => {}
+        }
+    }
+    /// 送る欄の端の、透明へ変わる四角
+    fn fades(s: &egui::Shape) -> bool {
+        match s {
+            egui::Shape::Vec(v) => v.iter().any(fades),
+            egui::Shape::Mesh(m) => {
+                let clear = |v: &&egui::epaint::Vertex| v.color == egui::Color32::TRANSPARENT;
+                m.vertices.len() == 4 && m.vertices.iter().filter(clear).count() == 2
+            }
+            _ => false,
         }
     }
     let mut d = Drive::quiet(
@@ -332,7 +343,18 @@ fn flow_no_bare_ground_in_either_theme() {
             let bare = (0..nx * ny)
                 .map(|n| at(n % nx, n / nx))
                 .find(|&p| !v.iter().any(|r| r.contains(p)));
-            assert_eq!(bare, None, "[ground] {mode:?} {space:?}: nothing painted");
+            assert!(bare.is_some(), "[ground] {mode:?} {space:?}: painted twice");
+            // 送る欄の端は、塗っていなくても地の色へ薄れる
+            assert!(
+                d.h.output().shapes.iter().any(|c| fades(&c.shape)),
+                "[ground] {mode:?} {space:?}: no fade"
+            );
+            let vis = &d.h.ctx.global_style().visuals;
+            assert_eq!(vis.dark_mode, mode == Mode::Dark);
+            let clear = eframe::App::clear_color(d.app(), vis);
+            let ground = vis.window_fill();
+            assert!(ground.is_opaque(), "[ground] {mode:?}");
+            assert_eq!(clear, ground.to_normalized_gamma_f32(), "[ground] {mode:?}");
         }
     }
 }
