@@ -17,6 +17,7 @@ mod cards;
 mod close_docs;
 mod combo_tools;
 mod conditions;
+mod coordinates;
 mod deleting;
 mod devices;
 mod figure_bar;

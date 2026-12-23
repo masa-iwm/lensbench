@@ -7,6 +7,7 @@
 //! - 上の帯のメニューとパレット（[`menu`]）、キーの一覧（[`keys`]）
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
+//! - グローバル座標の基準の選び（[`global_ref`]）
 //! - 図に重ねる状態（[`overlay`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
@@ -19,6 +20,7 @@ pub mod add;
 pub mod catalog;
 pub mod elem_fields;
 pub mod fields;
+pub mod global_ref;
 pub mod keys;
 pub mod lens_data;
 pub mod mech;

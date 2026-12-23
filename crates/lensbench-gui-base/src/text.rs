@@ -1,5 +1,7 @@
 //! 値の文字
 
+use crate::i18n::tr;
+
 /// 縮尺の長さの文字（1 mm 以上は mm、1 µm 以上は µm、それより短ければ nm）
 pub fn length(mm: f64) -> String {
     let (v, unit) = if mm >= 1.0 {
@@ -14,6 +16,29 @@ pub fn length(mm: f64) -> String {
     format!("{} {unit}", lensbench_core::text::fmt_sig(v, 3))
 }
 
+/// 2D のレイアウトの点 p の座標の字。横は z、縦は y（xz なら x）で、どちらもグローバル座標（基準の面から）。unfold は
+/// 展開した図（横は元の軸に沿って展開した位置で、グローバルの z ではない）。桁は 1 画素（px_per_mm は 1 mm の長さ）が
+/// 見分けられる所まで
+pub fn figure_point(p: [f64; 2], px_per_mm: f64, xz: bool, unfold: bool) -> String {
+    let d = px_per_mm.log10().ceil().clamp(0.0, 6.0) as usize;
+    let num = |x: f64| {
+        let t = format!("{x:.d$}");
+        // 丸めて 0 になる負の数
+        match t.strip_prefix('-') {
+            Some(u) if u.bytes().all(|b| matches!(b, b'0' | b'.')) => u.to_string(),
+            _ => t,
+        }
+    };
+    let head = if unfold { tr("Unfolded") } else { "" };
+    let line = format!(
+        "{head} z {}  {} {} mm",
+        num(p[0]),
+        if xz { "x" } else { "y" },
+        num(p[1])
+    );
+    line.trim_start().to_string()
+}
+
 /// 書き換え用の数の字（丸めない。無限大は `Infinity`）
 pub fn edit_num(x: f64) -> String {
     if x.is_infinite() {
@@ -26,6 +51,16 @@ pub fn edit_num(x: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn figure_points() {
+        let t = |s, xz, un| figure_point([12.3456, -0.0004], s, xz, un);
+        assert_eq!(t(1.0, false, false), "z 12  y 0 mm");
+        assert_eq!(t(8.0, true, false), "z 12.3  x 0.0 mm");
+        assert_eq!(t(2e4, false, false), "z 12.34560  y -0.00040 mm");
+        assert!(t(8.0, false, true).ends_with(" z 12.3  y 0.0 mm"));
+        assert_ne!(t(8.0, false, true), t(8.0, false, false));
+    }
 
     #[test]
     fn lengths() {

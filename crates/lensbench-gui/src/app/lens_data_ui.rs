@@ -4,6 +4,14 @@ use super::*;
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::face_edit::FaceMap;
 
+/// 組んだ系 d と文書 doc の、要素の面と系の面の番号の対応
+pub(super) fn sys_faces(
+    d: &SysCopy,
+    doc: &crate::combo_doc::ComboDoc,
+) -> lensbench_gui_model::state_table::SysFaces {
+    lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, &d.elem_blocks, &doc.view())
+}
+
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
     pub(super) fn share_glasses(&mut self, ctx: &egui::Context) {
@@ -299,8 +307,7 @@ impl Core {
 
     /// 今の系の要素の面と、系の面の番号の対応
     pub(super) fn sys_faces(&self) -> lensbench_gui_model::state_table::SysFaces {
-        let (d, view) = (&self.d.sys, self.d.doc.view());
-        lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, &d.elem_blocks, &view)
+        sys_faces(&self.d.sys, &self.d.doc)
     }
 
     /// 組合せの系の面 j の値を、組合せの要素に当てて作り直す

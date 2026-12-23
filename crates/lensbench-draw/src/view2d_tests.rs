@@ -355,3 +355,22 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
     assert_eq!(ks, [Some(1), Some(1)]);
     assert!(sc.cubes.is_empty());
 }
+
+/// 画面の点から図の座標へ戻す（傾けた系でも図の座標はそのまま、拡大・移動の後も）
+#[test]
+fn a_screen_point_goes_back_to_the_figure() {
+    let xf = Xform {
+        center: v2(320.0, 200.0),
+        cz: 12.5,
+        cy: -3.0,
+        s: 7.25,
+    };
+    for p in [[0.0, 0.0], [31.0, 8.0], [-4.5, -20.0]] {
+        let q = xf.from(xf.to(p));
+        assert!(
+            (q[0] - p[0]).abs() < 1e-4 && (q[1] - p[1]).abs() < 1e-4,
+            "{q:?}"
+        );
+    }
+    assert!(origin_mark(xf, Rgba::hex(0)).len() == 3);
+}

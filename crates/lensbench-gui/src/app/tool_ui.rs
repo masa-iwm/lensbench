@@ -328,9 +328,11 @@ impl Core {
         };
         let before = sd.clone();
         let cats = &self.folders.agf;
+        let (sys, doc) = (&self.d.sys, &self.d.doc);
+        let faces = || super::lens_data_ui::sys_faces(sys, doc);
         let tables = &mut self.d.p.sys_tables;
         // 右の設定の中（設定の欄がまとめて送る）
-        crate::sysset::ui(ui, &mut sd, cats, tables);
+        crate::sysset::ui(ui, &mut sd, cats, &faces, tables);
         if sd == before {
             self.d.p.sys_doc = Some((rev, sd));
             return;

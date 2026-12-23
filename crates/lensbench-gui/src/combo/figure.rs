@@ -186,11 +186,12 @@ pub(super) fn figure(
             rect.left_bottom() + egui::vec2(12.0, -6.0),
             Align2::LEFT_BOTTOM,
             xf.s,
-            (rect.width() / 5.0).clamp(40.0, 160.0),
+            scale_max(rect),
             weak,
         );
     }
     if view.nav {
+        point_at(ui, &painter, rect, resp, d, xf);
         lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
@@ -202,6 +203,50 @@ pub(super) fn figure(
     if h.el.is_some() || h.dim.is_some() || (h.lead && editable) || (h.mech.is_some() && editable) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+}
+
+/// 縮尺の棒の長さの上限 [px]
+fn scale_max(rect: Rect) -> f32 {
+    (rect.width() / 5.0).clamp(40.0, 160.0)
+}
+
+/// ポインタの所の座標（縮尺の隣）と、その原点の印。写し方を戻すだけで、光線の計算はしない
+fn point_at(
+    ui: &Ui,
+    painter: &Painter,
+    rect: Rect,
+    resp: &egui::Response,
+    d: &LayoutData,
+    xf: Xform,
+) {
+    let shot = lensbench_gui_kit::widgets::fig_nav::pending_shot(ui.ctx());
+    let Some(p) = resp
+        .hover_pos()
+        .filter(|_| shot.is_none_or(|s| s.fig != resp.id))
+    else {
+        return;
+    };
+    let vis = ui.visuals();
+    de::paint2(
+        painter,
+        d2::origin_mark(xf, de::rgba(theme::weak_text(vis))),
+    );
+    let text = lensbench_gui_base::text::figure_point(xf.from(de::v(p)), xf.s, d.xz, d.unfold);
+    let g = painter.layout_no_wrap(text, FontId::proportional(12.0), vis.text_color());
+    // 縮尺の右。右下の拡大縮小の道具に当たる狭い図では縮尺の上
+    let bar = lensbench_draw::scale::auto_length(xf.s, scale_max(rect)).unwrap_or(0.0) * xf.s;
+    let x = 12.0 + (bar as f32).max(40.0) + 16.0;
+    let tools = lensbench_draw::nav::tool_rects(de::rect2(rect), false);
+    let right = tools.first().map_or(rect.right(), |t| t.1.left());
+    let at = rect.left_bottom()
+        + if rect.left() + x + g.size().x + 8.0 < right {
+            egui::vec2(x, -6.0 - g.size().y)
+        } else {
+            egui::vec2(12.0, -30.0 - g.size().y)
+        };
+    let back = Rect::from_min_size(at, g.size()).expand(2.0);
+    painter.rect_filled(back, 3.0, vis.extreme_bg_color.gamma_multiply(0.8));
+    painter.galley(at, g, vis.text_color());
 }
 
 /// 図の範囲から画面への写し方と、図を収める範囲（[`d2::fit`]）。描くものが無ければ None。

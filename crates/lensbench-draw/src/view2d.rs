@@ -147,6 +147,25 @@ impl Xform {
             self.center.y - ((p[1] - self.cy) * self.s) as f32,
         )
     }
+
+    /// 画面の点の、図の座標（[`Xform::to`] の逆）
+    pub fn from(&self, p: V2) -> [f64; 2] {
+        [
+            self.cz + (p.x - self.center.x) as f64 / self.s,
+            self.cy - (p.y - self.center.y) as f64 / self.s,
+        ]
+    }
+}
+
+/// 図の座標の原点（グローバル座標の基準の面の頂点）の印: 丸と、2 つの軸の正の向きの線
+pub fn origin_mark(xf: Xform, color: Rgba) -> Vec<Prim<'static>> {
+    let o = xf.to([0.0, 0.0]);
+    let r = 3.5;
+    vec![
+        Prim::Ring(o, r, color, 1.5),
+        Prim::Seg([o + v2(r, 0.0), o + v2(18.0, 0.0)], color, 1.5),
+        Prim::Seg([o - v2(0.0, r), o - v2(0.0, 18.0)], color, 1.5),
+    ]
 }
 
 /// 図を収める範囲と、全体を収める縮尺

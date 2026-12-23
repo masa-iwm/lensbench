@@ -249,6 +249,11 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                     va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 let old = find_block(&va["blocks"], block);
                 for (k, new) in fields {
+                    if k == "glrs" {
+                        let (a, b) = (surf_at(va.get(k)), surf_at(Some(new)));
+                        out.push(format!("{}: {a} → {b}", sys_field(std::slice::from_ref(k))));
+                        continue;
+                    }
                     let was = old.and_then(|o| o.get(k));
                     if k == "surface_edits" {
                         out.extend(edit_changes(&el, "", was, Some(new)));
@@ -532,6 +537,7 @@ fn sys_field(path: &[String]) -> String {
         ["aperture", ..] => SysQ::ApType.label(),
         ["primary"] => SysQ::Primary.label(),
         ["object_distance"] => SysQ::ObjDist.label(),
+        ["glrs"] => tr("Global reference surface").into(),
         ["telecentric"] => SysQ::Telecentric.label(),
         _ => join(path),
     }
@@ -546,6 +552,12 @@ fn join(path: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// 面の参照の表示（プロジェクトファイルの 1 行の書き方。無いは —）
+fn surf_at(v: Option<&Value>) -> String {
+    let at = v.and_then(|v| serde_json::from_value::<lensbench_project::SurfAt>(v.clone()).ok());
+    at.map_or_else(|| show_val(None), |at| at.text())
 }
 
 /// 値の表示（数は有効数字 6 桁、並び・中身は要約、無いは —）

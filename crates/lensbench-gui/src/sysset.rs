@@ -25,6 +25,9 @@ type SysWin = lensbench_docedit::sys_doc::SysDoc;
 
 pub(crate) use lensbench_gui_model::sections::Sec;
 
+/// 今の系の要素の面（基準の面の一覧を開いたときだけ作る）
+pub(crate) type Faces<'a> = &'a dyn Fn() -> lensbench_gui_model::state_table::SysFaces;
+
 fn goto_id() -> egui::Id {
     egui::Id::unique("lensbench-sysset-goto")
 }
@@ -229,9 +232,15 @@ struct DetectorDraft {
     err: Option<String>,
 }
 
-pub(crate) fn ui(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
+pub(crate) fn ui(
+    ui: &mut Ui,
+    c: &mut SysWin,
+    cats: &[String],
+    faces: Faces,
+    tables: &mut SysTables,
+) {
     let Some(n) = c.active_state().map(str::to_string) else {
-        base_body(ui, c, cats, tables);
+        base_body(ui, c, cats, faces, tables);
         return;
     };
     let weak = theme::weak_text(ui.visuals());
@@ -251,14 +260,14 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysT
                 .color(weak),
         );
         ui.add_space(4.0);
-        base_body(ui, c, cats, tables);
+        base_body(ui, c, cats, faces, tables);
         return;
     };
     // 状態の値を当てた写しで編集し、状態の値と、ほかの（共通の）項目の変更を戻す
     let base = c.snap();
     let mut t = c.clone();
     t.apply_snap(&snap);
-    body(ui, &mut t, cats, tables);
+    body(ui, &mut t, cats, faces, tables);
     let edited = t.snap();
     t.apply_snap(&base);
     t.set_state_snap(&n, &edited);
@@ -268,9 +277,9 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysT
 }
 
 /// 基本の値の欄。状態の値のうち基本と同じものは付いていき、視野・波長を足す・消す・入れ替えたら状態で変えた点も同じ点に付いていく
-fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
+fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut SysTables) {
     let before = c.any_state_sys().then(|| c.snap());
-    body(ui, c, cats, tables);
+    body(ui, c, cats, faces, tables);
     if let Some(b) = before {
         c.base_sys_changed(&b);
     }
@@ -615,7 +624,7 @@ impl SourceWaves {
     }
 }
 
-fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
+fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
     let shown = SysForm::of_combo(c);
@@ -660,6 +669,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
         tables.waves.camera_ui(ui, &ids, id);
     }
     section(ui, Sec::Other, |ui| {
+        global_ref_row(ui, c, faces);
         // ZPL マクロ（マクロのソルブが呼ぶもの）
         let head = match c.sys().macros.len() {
             0 => tr("ZPL macros").to_string(),
@@ -671,6 +681,41 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], tables: &mut SysTables) {
                 macros::ui(ui, c, weak);
             });
     });
+}
+
+/// グローバル座標の基準の面（全部の状態で共通）。長い ID は欄の幅で切り、指すと全部を出す
+fn global_ref_row(ui: &mut Ui, c: &mut SysWin, faces: Faces) {
+    use lensbench_gui_kit::widgets::fields;
+    use lensbench_gui_model::global_ref as gr;
+    let was = c.sys().glrs.clone();
+    let mut now = was.clone();
+    let text = gr::text(was.as_ref());
+    // 次の行に置いたとき（左に 16 px）も見えている右端まで
+    let want = fields::combo_width(ui, &text);
+    let w = want.min(fields::room(ui) - 16.0);
+    let pad = 2.0 * ui.spacing().button_padding.x;
+    let hint = tr(
+        "Origin and axes of the global coordinates: the vertex of this surface. Used by the layout, the prescription and the exported files. Shared by all states",
+    );
+    let mark = |_: &mut Ui| {};
+    fields::row_marked(ui, tr("Global reference surface"), hint, mark, |ui, lbl| {
+        let r = egui::ComboBox::from_id_salt("global_ref")
+            .selected_text(&text)
+            .width(w - pad)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for (at, name) in gr::choices(&faces(), c.sys().object_distance.is_some()) {
+                    ui.selectable_value(&mut now, at, name);
+                }
+            });
+        let r = r.response.labelled_by(lbl);
+        if w < want {
+            r.on_hover_text(&text);
+        }
+    });
+    if now != was {
+        c.sys_mut().glrs = now;
+    }
 }
 
 /// コーティング・実測表・ガラス置換のテンプレート（タブ「定義」で直す）の数と、タブを開くボタン。押したら true
@@ -868,7 +913,13 @@ mod tests {
             let before = sd.clone();
             let _ = egui::Context::default().run_ui(Default::default(), |root| {
                 egui::CentralPanel::default().show(root, |u| {
-                    ui(u, &mut sd, &[], &mut SysTables::default());
+                    ui(
+                        u,
+                        &mut sd,
+                        &[],
+                        &Default::default,
+                        &mut SysTables::default(),
+                    );
                 });
             });
             assert!(sd.shares(&before));
@@ -883,7 +934,13 @@ mod tests {
         let before = sd.clone();
         let _ = egui::Context::default().run_ui(Default::default(), |root| {
             egui::CentralPanel::default().show(root, |u| {
-                ui(u, &mut sd, &[], &mut SysTables::default());
+                ui(
+                    u,
+                    &mut sd,
+                    &[],
+                    &Default::default,
+                    &mut SysTables::default(),
+                );
             });
         });
         assert_eq!(sd, before);
@@ -893,7 +950,9 @@ mod tests {
     /// 何も変えないフレームでは写しは変わらない
     #[test]
     fn stop_diameter_goes_through_the_form() {
-        let ui_ = |u: &mut Ui, sd: &mut SysWin| ui(u, sd, &[], &mut SysTables::default());
+        let ui_ = |u: &mut Ui, sd: &mut SysWin| {
+            ui(u, sd, &[], &Default::default, &mut SysTables::default())
+        };
         let doc = test_doc(
             json!({"type": "fnum", "value": 4.0}),
             lead_lens(4.0, 5.0, 5.0),
