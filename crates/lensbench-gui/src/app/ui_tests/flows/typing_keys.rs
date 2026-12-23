@@ -6,6 +6,8 @@ use crate::layout::Area;
 use egui::{Key, Modifiers, ViewportCommand};
 
 const A0: &str = "tests/refs/A0/system.zmx";
+const P17: &str = "examples/projects/P17_zoom_three_groups.json";
+const P5: &str = "examples/projects/P5_triplet_blocks.json";
 const NONE: Modifiers = Modifiers::NONE;
 const CTRL: Modifiers = Modifiers::COMMAND;
 
@@ -139,9 +141,8 @@ fn flow_save_while_typing_writes_the_value() {
     let dir = std::env::temp_dir().join(format!("lb-typing-keys-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("p5.json");
-    let p5 = "examples/projects/P5_triplet_blocks.json";
-    std::fs::copy(root().join(p5), &file).unwrap();
-    let mut args = open(p5);
+    std::fs::copy(root().join(P5), &file).unwrap();
+    let mut args = open(P5);
     args.open = Some(file.clone());
     let mut d = Drive::new("typing save", args);
     d.half_type(CELLS[1], "6.25");
@@ -157,10 +158,7 @@ fn flow_save_while_typing_writes_the_value() {
 #[test]
 fn flow_closing_while_typing_asks_to_save() {
     for quit in [false, true] {
-        let mut d = Drive::new(
-            "typing close",
-            open("examples/projects/P5_triplet_blocks.json"),
-        );
+        let mut d = Drive::new("typing close", open(P5));
         assert!(!d.app().c.dirty());
         d.half_type(CELLS[1], "6.25");
         if quit {
@@ -208,4 +206,108 @@ fn flow_wrong_text_does_not_stop_closing() {
         let again = d.close_asks();
         assert_eq!(again, [], "{cell}");
     }
+}
+
+/// ほかを押すと、押して離すのが何フレームに分かれて届いても（打った字と一緒でも）、書いた値で決まってから、押したタブ・
+/// 作業の場に替わる
+#[test]
+fn flow_click_elsewhere_keeps_the_typed_value() {
+    let cases = [
+        (CELLS[0], "States"),
+        (CELLS[1], "Workspace: Design"),
+        (CELLS[1], "L2 — Custom lens"),
+    ];
+    for (cell, to) in cases {
+        for (with_text, frames) in [(false, 1), (true, 1), (false, 2), (true, 2), (false, 4)] {
+            let what = format!("{to}, text {with_text}, frames {frames}");
+            let mut d = Drive::new("typing click", open(A0));
+            // 欄と押す物が同時に見える画面で（1 エリアずつだと、移るときに値が決まる）
+            d.wide();
+            let role = (to == "States").then_some(egui::accesskit::Role::Tab);
+            d.half_type(cell, if with_text { "6." } else { "6.25" });
+            let pos = d.find(to, role).center();
+            d.h.event(egui::Event::PointerMoved(pos));
+            d.h.step();
+            if with_text {
+                let text = egui::Event::Text("25".into());
+                d.h.input_mut().events.push(text);
+            }
+            for pressed in [true, false] {
+                d.h.input_mut().events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: NONE,
+                });
+                if frames > 1 {
+                    d.h.run_steps(frames / 2);
+                }
+            }
+            d.settle();
+            assert!(d.doc_text().contains("6.25"), "{what}");
+            match to {
+                "Workspace: Design" => {
+                    assert_eq!(d.app().c.s.space, crate::app::Space::ALL[2], "{what}");
+                }
+                _ => assert!(!d.shown(cell), "{what}: the click was lost"),
+            }
+        }
+    }
+}
+
+/// 別の窓に書いている途中で、本体の窓を閉じる・本体のキーを押す・本体を前に出す。値が決まり、閉じるときは聞く
+#[test]
+fn flow_typing_in_a_window_is_kept_by_the_main_window() {
+    for how in ["quit", "save", "front"] {
+        let dir = std::env::temp_dir().join(format!("lb-typing-{how}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("p17.json");
+        std::fs::copy(root().join(P17), &file).unwrap();
+        let mut args = open(P17);
+        args.open = Some(file.clone());
+        let mut d = Drive::new("typing window main", args);
+        d.press("Open Tables in a separate window");
+        d.press("All tables");
+        let w = os_window::Win::host(&mut d);
+        w.press(&mut d, "Surface 1 Thickness");
+        w.text(&mut d, "6.25");
+        assert!(
+            !d.doc_text().contains("6.25") && !d.app().c.dirty(),
+            "{how}"
+        );
+        match how {
+            "quit" => {
+                let asks = d.close_asks();
+                assert_eq!(asks, [ViewportCommand::CancelClose, ViewportCommand::Close]);
+                d.close_window();
+                assert!(d.asked(), "{:?}", d.texts());
+            }
+            "save" => {
+                d.h.key_press_modifiers(CTRL, Key::S);
+                d.settle();
+                let saved = std::fs::read_to_string(&file).unwrap();
+                assert!(saved.contains("6.25"), "{saved}");
+            }
+            _ => {
+                w.main_in_front(true);
+                d.h.run_steps(5);
+            }
+        }
+        assert!(d.doc_text().contains("6.25"), "{how}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// 別の窓に数にならない字が残っていても、本体の窓は閉じる
+#[test]
+fn flow_wrong_text_in_a_window_does_not_stop_closing() {
+    let mut d = Drive::new("typing window wrong", open(A0));
+    d.press("Open Tables in a separate window");
+    d.press("All tables");
+    let w = os_window::Win::host(&mut d);
+    w.press(&mut d, "Surface 1 Thickness");
+    w.text(&mut d, "6.2x");
+    let asks = d.close_asks();
+    assert_eq!(asks, [ViewportCommand::CancelClose, ViewportCommand::Close]);
+    assert_eq!(d.close_asks(), []);
 }

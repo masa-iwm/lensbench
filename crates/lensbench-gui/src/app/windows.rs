@@ -35,6 +35,11 @@ pub(super) struct Wins {
     drop: Option<u64>,
     /// 窓の欄に書いている途中に届いた操作
     held: HashMap<WinKey, HeldKeys>,
+    /// 窓の欄に書いている途中か（このフレームに描いた分と、前のフレーム）
+    typing: bool,
+    pub(super) was_typing: bool,
+    /// このフレームで、窓の欄に値を決めさせる
+    pub(super) settle: bool,
     /// つながっているモニタ（`[左, 上, 右, 下]`、論理座標）と、本体の窓の左上
     screens: Vec<[f32; 4]>,
     main: Option<egui::Pos2>,
@@ -52,6 +57,7 @@ impl Wins {
     /// モニタと本体の窓の場所を見る（覚えた窓がもう無いモニタにあるときの置き場に使う）
     pub(super) fn look(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         self.main = ctx.input(|i| i.viewport().outer_rect).map(|r| r.min);
+        self.was_typing = std::mem::take(&mut self.typing);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(w) = frame.winit_window() {
             let ppp = ctx.pixels_per_point();
@@ -126,6 +132,7 @@ impl Wins {
             place: None,
         };
         let held = self.held.entry(key).or_default();
+        let (settle, any_typing) = (self.settle, &mut self.typing);
         ctx.show_viewport_immediate(vid, b, |ui, _| {
             let ctx = &ui.ctx().clone();
             let typing = super::frame::typing(ctx) && !(own && palette.open);
@@ -136,6 +143,9 @@ impl Wins {
                 new.push(Msg::CloseWindow(Some(key)));
             }
             let (now, later) = held.pass(ctx, typing, new);
+            if settle && typing {
+                ctx.memory_mut(|m| m.stop_text_input());
+            }
             msgs.extend(now);
             let fill =
                 egui::Frame::central_panel(&ctx.global_style()).inner_margin(egui::Margin::ZERO);
@@ -156,6 +166,7 @@ impl Wins {
                 (v.outer_rect, v.inner_rect)
             });
             out.back |= closes && !typing;
+            *any_typing |= super::frame::typing(ctx) && !(own && palette.open);
             out.place = inner.map(|r| WinPlace {
                 pos: outer.map(|o| [o.min.x, o.min.y]),
                 size: [r.width(), r.height()],

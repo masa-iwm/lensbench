@@ -6,6 +6,7 @@
 
 mod add_ui;
 mod ask;
+mod click_away;
 mod close_docs;
 use export_menu::{save_items, ResOut};
 mod doc;
@@ -24,6 +25,7 @@ mod history;
 mod kept;
 mod key_values;
 mod ld_combo;
+
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
 mod frame_ui;
@@ -1443,6 +1445,7 @@ impl App {
         fonts::follow_lang(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, &s.look);
         widgets::a11y::install(&cc.egui_ctx);
+        click_away::install(&cc.egui_ctx);
         s.cad_store.apply();
         // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）
         let c = Core::new(

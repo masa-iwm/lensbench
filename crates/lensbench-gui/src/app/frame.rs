@@ -12,7 +12,7 @@ impl App {
             new.push(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
         }
         // パレットの欄は値を決める欄でない
-        let typing = typing(ctx) && !self.palette.open;
+        let typing = typing(ctx) && !self.palette.open || self.wins.was_typing;
         // 閉じ直したときは待たせない（決められない字が残る欄はフォーカスを持ったままで、止めるのを繰り返してしまう）
         #[cfg(not(target_arch = "wasm32"))]
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -23,6 +23,8 @@ impl App {
             }
         }
         let (now, later) = self.held_keys.pass(ctx, typing, new);
+        // 別の窓の欄も、待たせた操作を当てる前に決めさせる
+        self.wins.settle = !later.is_empty();
         for m in now {
             self.dispatch(ctx, m);
         }

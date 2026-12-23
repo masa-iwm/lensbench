@@ -6,28 +6,47 @@ use super::*;
 
 /// 待たせている操作（窓ごとに 1 つ）
 #[derive(Default)]
-pub(super) struct HeldKeys(Vec<Msg>);
+pub(super) struct HeldKeys {
+    msgs: Vec<Msg>,
+    /// 次のフレームで欄に値を決めさせる
+    due: bool,
+    /// 前のフレームで、ほかの窓が前に出ていた
+    away: bool,
+}
+
+/// アプリのほかの窓が前に出ているか（ほかのアプリの窓が前にあるだけなら false。書きかけのまま見比べられるように）
+fn other_window_in_front(ctx: &egui::Context) -> bool {
+    let me = ctx.viewport_id();
+    ctx.input(|i| {
+        let mut all = i.raw.viewports.iter();
+        all.any(|(id, v)| *id != me && v.focused == Some(true))
+    })
+}
 
 impl HeldKeys {
     /// パネルを描く前に、届いた操作 `new` を渡す。`typing` は値を決める欄に書いている途中か。描く前に当てる操作と、
     /// 描いた後に当てる操作を返す。
-    /// 書いている途中なら、このフレームの字まで欄が受け、次のフレームでフォーカスを外して欄が決めた後に当てる
+    /// 書いている途中なら、このフレームの字まで欄が受け、次のフレームでフォーカスを外して欄が決めた後に当てる。
+    /// アプリのほかの窓が前に出たときも、欄の外を押したときと同じに決めさせる
     pub(super) fn pass(
         &mut self,
         ctx: &egui::Context,
         typing: bool,
         new: Vec<Msg>,
     ) -> (Vec<Msg>, Vec<Msg>) {
-        if !self.0.is_empty() {
+        let was = std::mem::replace(&mut self.away, other_window_in_front(ctx));
+        let left = self.away && !was;
+        if std::mem::take(&mut self.due) {
             ctx.memory_mut(|m| m.stop_text_input());
             ctx.request_repaint();
-            let mut due = std::mem::take(&mut self.0);
+            let mut due = std::mem::take(&mut self.msgs);
             due.extend(new);
             return (Vec::new(), due);
         }
-        if typing && !new.is_empty() {
+        if typing && (left || !new.is_empty()) {
             ctx.request_repaint();
-            self.0 = new;
+            self.due = true;
+            self.msgs = new;
             return Default::default();
         }
         (new, Vec::new())
@@ -35,6 +54,6 @@ impl HeldKeys {
 
     /// 待たせている操作があるか
     pub(super) fn waiting(&self) -> bool {
-        !self.0.is_empty()
+        !self.msgs.is_empty()
     }
 }

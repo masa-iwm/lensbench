@@ -27,6 +27,8 @@ struct Host {
     /// 窓の題
     title: String,
     drawn: usize,
+    /// 本体の窓が前に出ている
+    main_front: bool,
 }
 
 /// 窓が 1 つだけ出ている間の入力の送り口
@@ -55,6 +57,11 @@ impl Win {
                 ..Default::default()
             };
             raw.viewports.insert(v.ids.this, Default::default());
+            let main = egui::ViewportInfo {
+                focused: Some(s.borrow().main_front),
+                ..Default::default()
+            };
+            raw.viewports.insert(ViewportId::ROOT, main);
             let out = ctx.run_ui(raw, |ui| (v.viewport_ui_cb)(ui));
             let mut s = s.borrow_mut();
             s.raised.extend(raised(&out));
@@ -106,6 +113,11 @@ impl Win {
         (front, busy)
     }
 
+    /// 本体の窓が前に出た・後ろに回った
+    pub(super) fn main_in_front(&self, on: bool) {
+        self.0.borrow_mut().main_front = on;
+    }
+
     /// 窓に字を打つ（決めない）
     pub(super) fn text(&self, d: &mut Drive, text: &str) {
         self.0
@@ -119,7 +131,7 @@ impl Win {
     pub(super) fn press(&self, d: &mut Drive, label: &str) {
         let at = (self.0.borrow().nodes.iter())
             .find(|n| n.0 == label)
-            .unwrap_or_else(|| panic!("no {label} in the window"))
+            .unwrap_or_else(|| panic!("no {label} in the window: {:?}", self.0.borrow().nodes))
             .1
             .center();
         self.0.borrow_mut().send.push(egui::Event::PointerMoved(at));
