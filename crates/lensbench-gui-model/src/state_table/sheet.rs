@@ -46,6 +46,8 @@ pub struct Source<'a> {
     pub surf_no: SurfNo<'a>,
     /// 面の値の、文書と今の系の符号の比
     pub sign: FaceSign<'a>,
+    /// 行を足せない理由
+    pub refused: Refused<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
     /// 文書で選んでいる物（その要素・群の行を目立たせる）
@@ -277,16 +279,20 @@ impl McSheet<'_> {
             push(Item::Sys(q));
         }
         push(Item::Stop);
-        for (id, _, rows) in add::elem_rows(c) {
+        for (id, _, rows) in add::elem_rows(c, self.src.refused) {
             rows.into_iter().for_each(|(it, _)| push(it));
             if c.locked(&id) {
                 continue;
             }
             let Source {
-                now, surf_no, sign, ..
+                now,
+                surf_no,
+                sign,
+                refused,
+                ..
             } = self.src;
             let faces = (0..add::faces(c, &id, now, sign).len())
-                .flat_map(|i| add::face_rows_of(&id, i, surf_no));
+                .flat_map(|i| add::face_rows_of(&id, i, surf_no, refused));
             let cbs = (0..add::cb_count(c, &id, now)).flat_map(|i| add::cb_rows_of(&id, i));
             faces.chain(cbs).for_each(|(f, _)| push(Item::Face(f)));
         }

@@ -227,7 +227,7 @@ pub fn set_to_fields(
             ("medium", _) => {
                 let m: crate::surface::MediumSpec =
                     serde_json::from_value(v.clone()).map_err(|e| format!("medium: {e}"))?;
-                out.insert("material".into(), json!(m.text()));
+                out.insert("material".into(), json!(m.material()?.name()));
             }
             ("coating" | "comment", Value::Null) => {
                 out.insert(k.clone(), json!(""));

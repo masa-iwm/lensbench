@@ -336,7 +336,7 @@ fn every_thickness_varied_by_state_builds() {
             let Ok(it) = it else { continue };
             if let Some(((id, i), _)) = faces.faces.iter().find(|x| *x.1 == j) {
                 let no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
-                let offered = add::face_rows_of(id, *i, &no);
+                let offered = add::face_rows_of(id, *i, &no, &|_| None);
                 assert_eq!(
                     offered.iter().any(|x| x.0.field == "t"),
                     matches!(it, Item::Face(_)),
@@ -448,6 +448,7 @@ fn values_after_a_fold_keep_their_sign_per_state() {
                 stops: &[],
                 surf_no: &|id, i, cb| faces.surf_no(id, i, cb),
                 sign: &|f| faces.sign(&rows, f),
+                refused: &|it| faces.refused(&rows, it),
                 ranges: &[],
                 sel: &lensbench_docedit::selection::Pick::None,
             };
@@ -483,6 +484,13 @@ fn values_after_a_fold_keep_their_sign_per_state() {
         }
         // State 1 に打つ・State 2 は State 1 から 2 倍 + 0.5 のピックアップ
         sheet(&mut h, &|sh, k| sh.set(k, 2, &typed.to_string()).unwrap());
+        // 元に戻すの説明も、打った値と同じ符号
+        let step = h.state().c.d.combo_hist.sent.last().unwrap().clone();
+        let to = match col {
+            Col::Par(_) => "→ [0, -".to_string(),
+            _ => format!("→ {typed}"),
+        };
+        assert!(step.tip().contains(&to), "{col:?}: {step:?}");
         sheet(&mut h, &|sh, k| {
             sh.cell_menu(k, 3).unwrap().pick_from("", Some("State 1"));
         });
@@ -827,4 +835,80 @@ fn image_plane_and_group_edges_go_through_document_ops() {
     }
     assert!(n >= 6, "{n}");
     ex.check();
+}
+
+/// 状態の表の「+ 行」に出る材質・厚み・後ろの間隔の行は、どれを足しても、状態を選んだ系が同じ値で組める。光束が往復する玉の
+/// 最後の面の材質（P4・P16）と、ソルブで決まる厚み（P7）は出さず、面の表の右クリックでも断る。屈折率を数で書いた材質
+/// （P17）の行も組める
+#[test]
+fn rows_offered_for_a_state_build() {
+    use lens_data::Col;
+    use lensbench_gui_model::state_table::{add, Item, McEdit};
+    let _g = serial();
+    let r = root();
+    // 見本と、出さない行（要素、面、列）
+    for (f, kept) in [
+        ("P4_double_pass", Some(("L", 1, Col::Material))),
+        ("P7_zmx_groups", Some(("A0", 6, Col::T))),
+        ("P16_twyman_green", Some(("TEST", 1, Col::Material))),
+        ("P17_zoom_three_groups", None),
+    ] {
+        let mut h = harness_quiet(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let first = |h: &mut Harness<'static, App>| {
+            let p = h.state_mut().c.d.doc.project();
+            let st = p["states"][0]["name"].as_str().map(String::from);
+            h.state_mut().c.d.p.states.pending.push(McEdit::Current(st));
+            assert!(h.state_mut().c.apply_mc_edits(), "{f}");
+            settle(h);
+        };
+        first(&mut h);
+        let c = &h.state().c;
+        let (faces, mc, rows) = (c.sys_faces(), c.d.doc.mc_doc(), &c.d.sys.ld_rows);
+        let surf_no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
+        let refused = |it: &Item| faces.refused(rows, it);
+        let mut items = Vec::new();
+        for (id, _, own) in add::elem_rows(&*mc, &refused) {
+            items.extend(own.into_iter().map(|x| x.0));
+            for i in 0..add::faces(&*mc, &id, &|f| faces.now(rows, f), &|_| 1.0).len() {
+                let of = add::face_rows_of(&id, i, &surf_no, &refused);
+                items.extend(of.into_iter().map(|x| Item::Face(x.0)));
+            }
+        }
+        items.retain(|it| match it {
+            Item::Face(f) => matches!(f.field.as_str(), "t" | "material"),
+            it => matches!(it, Item::Air(_)),
+        });
+        if let Some((id, i, col)) = kept {
+            let field = if col == Col::T { "t" } else { "material" };
+            assert!(!(items.iter()).any(
+                |it| matches!(it, Item::Face(f) if f.id == id && f.surf == i && f.field == field)
+            ));
+            let j = surf_no(id, i, false).unwrap();
+            assert!(faces.item(rows, &*mc, j, col).is_err(), "{f} {j}");
+        }
+        assert!(!items.is_empty(), "{f}");
+        let vals = |h: &Harness<'static, App>| -> Vec<(String, String)> {
+            let rows = h.state().c.d.sys.ld_rows.iter();
+            rows.map(|r| (Col::T.text(r), r.material.clone())).collect()
+        };
+        let was = vals(&h);
+        // 1 行ずつ全部足す（足した行の値は、組み直した系から読む。1 つでも組めなければ誤りが出る）
+        for it in items {
+            let add = McEdit::AddRow(it.clone());
+            h.state_mut().c.d.p.states.pending.push(add);
+            assert!(h.state_mut().c.apply_mc_edits(), "{f} {it:?}");
+            settle(&mut h);
+        }
+        first(&mut h);
+        let s = h.state().test_state();
+        assert_eq!(s["status_error"], json!(false), "{f}: {}", s["status"]);
+        assert_eq!(vals(&h), was, "{f}");
+        let p = h.state_mut().c.d.doc.project().to_string();
+        assert!(p.contains("medium"), "{f}: {p}");
+    }
 }

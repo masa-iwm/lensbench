@@ -1,6 +1,6 @@
 //! 組んだ系の面と、要素の面の番号の対応（面の行の基本の値・絞りの候補・系の通しの面番号）
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{place_fields, ElemKind};
@@ -10,7 +10,9 @@ use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
 use super::{row_addable, Face, Id, Item, McRead, SurfNo};
-use crate::lens_data::{elem_spans, face_value, mc_field, solved_reason, BlockSpans, Col, Row};
+use crate::lens_data::{
+    elem_spans, face_value, mc_field, solved_reason, BlockSpans, Built, Col, Row,
+};
 
 /// 要素の id・要素の中の番号 → 系の面
 pub type FaceIndex = HashMap<(Id, usize), usize>;
@@ -22,17 +24,30 @@ pub struct SysFaces {
     pub faces: FaceIndex,
     /// 座標ブレークだけを数えた番号で
     pub breaks: FaceIndex,
+    /// 光束が復路でもう一度通る要素
+    back: BTreeSet<Id>,
+    /// 光束が中で折り返す要素
+    turned: BTreeSet<Id>,
 }
 
 impl SysFaces {
-    /// 組んだ系の行 rows・ブロックの面の範囲 blocks（往路）と、今の状態の要素 view から
-    pub fn new(rows: &[Row], blocks: &BlockSpans, view: &DocView) -> SysFaces {
-        let mut out = SysFaces::default();
+    /// 組んだ系の行 rows・ブロックの面の範囲 built と、今の状態の要素 view から
+    pub fn new(rows: &[Row], built: Built, view: &DocView) -> SysFaces {
+        let some = |v: &BlockSpans| -> BTreeSet<Id> {
+            (v.iter().filter(|b| !b.1.is_empty()))
+                .map(|b| b.0.clone())
+                .collect()
+        };
+        let mut out = SysFaces {
+            back: some(built.back),
+            turned: some(built.turned),
+            ..SysFaces::default()
+        };
         if rows.is_empty() {
             return out;
         }
         let ids = view.span_ids();
-        for (k, span) in elem_spans(&ids, blocks, view.lead_stop, rows)
+        for (k, span) in elem_spans(&ids, built.fwd, view.lead_stop, rows)
             .into_iter()
             .enumerate()
         {
@@ -70,10 +85,6 @@ impl SysFaces {
         let (Some((id, surf)), Some((field, idx))) = (at, field) else {
             return Err(tr("Only surfaces of elements can be changed per state").into());
         };
-        // ソルブ・ピックアップで決まる値は、状態の値にしても系が組めない
-        if let Some(why) = solved_reason(&rows[j], field) {
-            return Err(why);
-        }
         let (id, surf) = (id.clone(), *surf);
         let it = if col == Col::T && ends(&|id, i, cb| self.surf_no(id, i, cb), &id, surf) {
             Item::Air(id)
@@ -85,6 +96,9 @@ impl SysFaces {
                 idx,
             })
         };
+        if let Some(why) = self.refused(rows, &it) {
+            return Err(why);
+        }
         if it.locked(c) {
             return Err(tr("A locked element cannot be changed").into());
         }
@@ -92,6 +106,37 @@ impl SysFaces {
             return Err(tr("This value cannot be changed here").into());
         }
         Ok(it)
+    }
+
+    /// 行 it を足すと、今の系 rows が組めなくなる（か、値が効かない）理由: ソルブ・ピックアップで決まる値、光束が往復する
+    /// 要素の最後の面の後ろの媒質、光束が中で折り返す要素の媒質と厚み。今の系に無い面は分からないので None
+    pub fn refused(&self, rows: &[Row], it: &Item) -> Option<String> {
+        let surf_no = |id: &str, i: usize, cb: bool| self.surf_no(id, i, cb);
+        let (j, field) = match it {
+            Item::Face(f) => self.at(f)?,
+            Item::Air(id) => {
+                let i = (0..)
+                    .take_while(|&i| surf_no(id, i, false).is_some())
+                    .last()?;
+                (
+                    surf_no(id, i, false).filter(|_| ends(&surf_no, id, i))?,
+                    "t",
+                )
+            }
+            _ => return None,
+        };
+        if let (Item::Face(f), "t" | "material") = (it, field) {
+            if self.turned.contains(&f.id) {
+                return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)").into());
+            }
+            if field == "material"
+                && self.back.contains(&f.id)
+                && surf_no(&f.id, f.surf + 1, false).is_none()
+            {
+                return Some(tr("The beam passes this element again on its way back, so the medium after its last surface is that of the gap after it").into());
+            }
+        }
+        solved_reason(rows.get(j)?, field)
     }
 
     /// 絞りにできる面（経路の順、面の順）
@@ -119,11 +164,40 @@ impl SysFaces {
 
     /// 面の行 f の、文書の値と今の系の行の値の符号の比（±1。今の系に無い面は 1）
     pub fn sign(&self, rows: &[Row], f: &Face) -> f64 {
-        let mirror = |i: usize| rows[i].material.eq_ignore_ascii_case("MIRROR");
         self.at(f)
             .filter(|(j, _)| *j < rows.len())
-            .map_or(1.0, |(j, field)| block_sign(j, field, mirror))
+            .map_or(1.0, |(j, field)| {
+                block_sign(j, field, |i| is_mirror(&rows[i]))
+            })
     }
+
+    /// 今の系 rows での面の値の符号（後で文書の差を面の表の符号で言うための写し）
+    pub fn signs(&self, rows: &[Row]) -> FaceSigns {
+        FaceSigns {
+            faces: self.faces.clone(),
+            mirrors: rows.iter().map(is_mirror).collect(),
+        }
+    }
+}
+
+/// ある系での、要素の面の値の符号（[`SysFaces::signs`]）
+#[derive(Debug, Clone, Default)]
+pub struct FaceSigns {
+    faces: FaceIndex,
+    mirrors: Vec<bool>,
+}
+
+impl FaceSigns {
+    /// 要素 id の面 i（座標ブレークを除く）の値 key の、文書の値と系の行の値の符号の比（±1。系に無い面は 1）
+    pub fn of(&self, id: &str, i: usize, key: &str) -> f64 {
+        (self.faces.get(&(id.to_string(), i)))
+            .filter(|j| **j < self.mirrors.len())
+            .map_or(1.0, |&j| block_sign(j, key, |i| self.mirrors[i]))
+    }
+}
+
+fn is_mirror(r: &Row) -> bool {
+    r.material.eq_ignore_ascii_case("MIRROR")
 }
 
 /// 要素 id の面 i が、今の系で要素の最後の面か（後ろに要素の面も、要素の面の座標ブレークも無い）。その後の間隔は面の値では

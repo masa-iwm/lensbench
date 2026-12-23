@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::doc::Doc;
 use crate::doc_view::DocView;
+use crate::face_edit::with_sign;
 use crate::i18n::{tr, trf};
 use crate::names::{field_label, SysQ, PLACE};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::json_num;
-use lensbench_project::Project;
+use lensbench_project::{Block, LensSource, Project, State, SurfSpec};
 use serde_json::Value;
 
 /// 中身の行の数の上限（多いときは「ほか N か所」）
@@ -69,12 +70,22 @@ impl Step {
     }
 }
 
+/// 要素の面の値の、文書の値（要素を光が進む向き）と面の表の値の符号の比（±1）: 要素の id・面（座標ブレークを除く、
+/// 系の並びの向き）・値の名前（[`crate::face_edit::block_sign`]）から。分からない面は 1
+pub type SignOf<'a> = &'a dyn Fn(&str, usize, &str) -> f64;
+
 /// 文書 docs[0] から docs[1] への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。
-/// rows は前後の文書の行（要素の名前と番号）。文書が無ければ（プロジェクトとして書けない）行の出し入れだけ
-pub fn describe_docs(docs: [Option<&Project>; 2], rows: [&DocView; 2], kind: Option<&str>) -> Step {
+/// rows は前後の文書の行（要素の名前と番号）。文書が無ければ（プロジェクトとして書けない）行の出し入れだけ。面の値は
+/// sign で面の表の符号にする
+pub fn describe_docs(
+    docs: [Option<&Project>; 2],
+    rows: [&DocView; 2],
+    kind: Option<&str>,
+    sign: SignOf,
+) -> Step {
     let base = rows_change(rows[0], rows[1]);
     let mut details = if rows[0].len() == rows[1].len() {
-        changes(rows[1], docs)
+        changes(rows[1], docs, sign)
     } else {
         Vec::new()
     };
@@ -96,11 +107,12 @@ pub fn describe_docs(docs: [Option<&Project>; 2], rows: [&DocView; 2], kind: Opt
 }
 
 /// 文書 a から b への変更の段（[`describe_docs`]）
-pub fn describe(a: &Doc, b: &Doc, kind: Option<&str>) -> Step {
+pub fn describe(a: &Doc, b: &Doc, kind: Option<&str>, sign: SignOf) -> Step {
     describe_docs(
         [Some(&a.project), Some(&b.project)],
         [&a.base_rows(), &b.base_rows()],
         kind,
+        sign,
     )
 }
 
@@ -208,7 +220,7 @@ fn air_t_after_typed(blocks: &[lensbench_project::Block], id: &str) -> Option<f6
 }
 
 /// 変わった所の行（「何: 前 → 後」）。前後の文書の差の操作から作る（b は後の文書の行）。面の上書きは面と値の名前ごと
-fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
+fn changes(b: &DocView, docs: [Option<&Project>; 2], sign: SignOf) -> Vec<String> {
     let [Some(pa), Some(pb)] = docs else {
         return Vec::new();
     };
@@ -223,7 +235,8 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
     for op in &ops {
         match op {
             DocOp::SetBlock { block, fields } => {
-                let el = el_label(b, block);
+                let el = El::of(b, pb, block);
+                let face_sign = |i: usize, key: &str| sign(block, i, key);
                 if fields.len() == 1 {
                     if let (Some(new), Some(old_t)) =
                         (fields.get("t"), air_t_typed(&pa.blocks, block))
@@ -234,11 +247,13 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                             Some(new),
                             &mut vec!["t".to_string()],
                             &mut |path, x, y| {
-                                out.push(format!(
-                                    "{el} {}: {} → {}",
-                                    block_field(path),
-                                    show_val(x),
-                                    show_val(y)
+                                out.push(block_leaf(
+                                    &el,
+                                    "",
+                                    (pb, block),
+                                    path,
+                                    [x, y],
+                                    &face_sign,
                                 ));
                             },
                         );
@@ -256,16 +271,11 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                     }
                     let was = old.and_then(|o| o.get(k));
                     if k == "surface_edits" {
-                        out.extend(edit_changes(&el, "", was, Some(new)));
+                        out.extend(edit_changes(&el.name, "", [was, Some(new)], &face_sign));
                         continue;
                     }
                     leaf_changes(was, Some(new), &mut vec![k.clone()], &mut |path, x, y| {
-                        out.push(format!(
-                            "{el} {}: {} → {}",
-                            block_field(path),
-                            show_val(x),
-                            show_val(y)
-                        ));
+                        out.push(block_leaf(&el, "", (pb, block), path, [x, y], &face_sign));
                     });
                 }
             }
@@ -304,57 +314,20 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
                     ));
                 }
             }
-            DocOp::SetState {
-                state,
-                block,
-                fields,
-            } => {
-                let st = format!(" [{state}]");
-                let old = pa.states.iter().find(|s| s.name == *state);
-                match block {
-                    Some(id) => {
-                        let was = old.and_then(|s| s.set.get(id));
-                        let el = el_label(b, id);
-                        for (k, new) in fields {
-                            let w = was.and_then(|o| o.get(k));
-                            if k == "surface_edits" {
-                                out.extend(edit_changes(&el, &st, w, Some(new)));
-                                continue;
-                            }
-                            leaf_changes(w, Some(new), &mut vec![k.clone()], &mut |path, x, y| {
-                                out.push(format!(
-                                    "{el} {}{st}: {} → {}",
-                                    block_field(path),
-                                    show_val(x),
-                                    show_val(y)
-                                ));
-                            });
-                        }
-                    }
-                    None => {
-                        let was = old.map(|s| &s.system);
-                        for (k, new) in fields {
-                            leaf_changes(
-                                was.and_then(|o| o.get(k)),
-                                Some(new),
-                                &mut vec![k.clone()],
-                                &mut |path, x, y| {
-                                    out.push(format!(
-                                        "{}{st}: {} → {}",
-                                        sys_field(path),
-                                        show_val(x),
-                                        show_val(y)
-                                    ));
-                                },
-                            );
-                        }
-                    }
-                }
-            }
             DocOp::SetProject { fields } => {
                 let va =
                     va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 for (k, new) in fields {
+                    // 同じ状態が並んでいれば、状態ごとに要素と系の値で言う（出し入れ・名前の変更は並びのまま）
+                    let names = |p: &Project| -> Vec<String> {
+                        p.states.iter().map(|s| s.name.clone()).collect()
+                    };
+                    if k == "states" && names(pa) == names(pb) {
+                        for (x, y) in pa.states.iter().zip(&pb.states) {
+                            state_changes(b, pb, [x, y], sign, &mut out);
+                        }
+                        continue;
+                    }
                     leaf_changes(
                         va.get(k),
                         Some(new),
@@ -375,6 +348,57 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
         }
     }
     out
+}
+
+/// 同じ名前の状態 x から y へ変わった値の行（b・p は後の文書の行と文書）
+fn state_changes(
+    b: &DocView,
+    p: &Project,
+    [x, y]: [&State; 2],
+    sign: SignOf,
+    out: &mut Vec<String>,
+) {
+    let st = format!(" [{}]", y.name);
+    let ids: BTreeSet<&String> = x.set.keys().chain(y.set.keys()).collect();
+    for id in ids {
+        let (was, new) = (x.set.get(id), y.set.get(id));
+        let el = El::of(b, p, id);
+        let face_sign = |i: usize, key: &str| sign(id, i, key);
+        let keys: BTreeSet<&String> = (was.iter().chain(&new)).flat_map(|m| m.keys()).collect();
+        for k in keys {
+            let of = [was, new].map(|m| m.and_then(|m| m.get(k)));
+            if k == "surface_edits" {
+                out.extend(edit_changes(&el.name, &st, of, &face_sign));
+                continue;
+            }
+            leaf_changes(of[0], of[1], &mut vec![k.clone()], &mut |path, x, y| {
+                out.push(block_leaf(&el, &st, (p, id), path, [x, y], &face_sign));
+            });
+        }
+    }
+    let keys: BTreeSet<&String> = x.system.keys().chain(y.system.keys()).collect();
+    for k in keys {
+        let mut path = vec![k.clone()];
+        leaf_changes(
+            x.system.get(k),
+            y.system.get(k),
+            &mut path,
+            &mut |path, x, y| {
+                let what = sys_field(path);
+                out.push(format!("{what}{st}: {} → {}", show_val(x), show_val(y)));
+            },
+        );
+    }
+    let picks = |s: &State| serde_json::to_value(&s.picks).unwrap_or(Value::Null);
+    if x.picks != y.picks {
+        let (x, y) = (picks(x), picks(y));
+        out.push(format!(
+            "{}{st}: {} → {}",
+            tr("Pickups"),
+            show_val(Some(&x)),
+            show_val(Some(&y))
+        ));
+    }
 }
 
 /// 違う葉を受け取る関数（場所、前、後）
@@ -443,9 +467,119 @@ fn el_label(rows: &DocView, id: &str) -> String {
     }
 }
 
+/// 値の変わったブロックの名前
+struct El {
+    /// 要素の名前（[`el_label`]）
+    name: String,
+    /// name の要素の後の間隔（状態の値を持つために名前「要素の id_air」を付けたもの。自分で付けた名前の間隔は、その名前で言う）
+    air: bool,
+}
+
+impl El {
+    fn of(rows: &DocView, p: &Project, id: &str) -> El {
+        let owner = id.rsplit_once("_air").filter(|(owner, n)| {
+            let auto = n.is_empty()
+                || n.strip_prefix('#')
+                    .is_some_and(|n| n.parse::<u32>().is_ok());
+            let after = crate::doc_edit::air_after(&p.blocks, owner);
+            auto && after.is_some_and(|(air, _)| air.is_some_and(|a| a.id() == id))
+        });
+        El {
+            name: el_label(rows, owner.map_or(id, |x| x.0)),
+            air: owner.is_some(),
+        }
+    }
+}
+
+/// ブロックの中の場所 path の値 x → y の行。面の並びの面は、面の表の面の番号（裏返した玉は逆の順）と符号で
+fn block_leaf(
+    el: &El,
+    st: &str,
+    (p, id): (&Project, &str),
+    path: &[String],
+    [x, y]: [Option<&Value>; 2],
+    sign: &dyn Fn(usize, &str) -> f64,
+) -> String {
+    let row = list_row(path).and_then(|(i, f, rest)| {
+        let (i, flip) = table_face(lensbench_project::doc_ops::find_block(&p.blocks, id)?, i, f)?;
+        let key = face_key(f);
+        let idx = rest.first().and_then(|k| k.parse().ok());
+        let name = match (key, rest) {
+            ("asph", [_]) => field_label("asph", idx),
+            _ => field_label(key, None),
+        };
+        let name = trf("surface {} {}", &[&(i + 1), &name]);
+        Some((name, flip * sign(i, key)))
+    });
+    let (name, s) = row.unwrap_or_else(|| (block_field(path), 1.0));
+    let name = match path {
+        [k] if el.air && k == "t" => tr("air").to_string(),
+        _ if el.air => format!("{} {name}", tr("air")),
+        _ => name,
+    };
+    let el = &el.name;
+    format!(
+        "{el} {name}{st}: {} → {}",
+        show_turned(x, s),
+        show_turned(y, s)
+    )
+}
+
+/// 面の並び（自作の玉の `source`・面の並びの要素）の中の場所なら、書いてある番号・値の名前・その中
+fn list_row(path: &[String]) -> Option<(usize, &str, &[String])> {
+    let rest = match path {
+        [a, b, rest @ ..] if a == "source" && b == "surfaces" => rest,
+        [a, rest @ ..] if a == "surfaces" => rest,
+        _ => return None,
+    };
+    let [i, f, rest @ ..] = rest else {
+        return None;
+    };
+    Some((i.parse().ok()?, f, rest))
+}
+
+/// 要素 b の面の並びの i 番目の値 f が、面の表で要素の何番目の面（座標ブレークを除く）に出るかと、裏返しの符号。
+/// 裏返した玉は面が逆の順で、面の後ろの厚みと媒質は 1 つ前の面に付き、曲率と非球面の符号が逆
+fn table_face(b: &Block, i: usize, f: &str) -> Option<(usize, f64)> {
+    match b {
+        Block::Lens {
+            source: LensSource::Surfaces { surfaces },
+            reversed: true,
+            ..
+        } => {
+            let gap = matches!(f, "t" | "medium" | "dn" | "disp");
+            let i = surfaces.len().checked_sub(1 + i + usize::from(gap))?;
+            let turned = matches!(f, "radius" | "c" | "asph");
+            Some((i, if turned { -1.0 } else { 1.0 }))
+        }
+        Block::Lens {
+            source: LensSource::Surfaces { surfaces },
+            ..
+        }
+        | Block::Surfaces { surfaces, .. } => {
+            let cb = |s: &&SurfSpec| s.coordinate_break.is_some();
+            if surfaces.get(i).is_none_or(|s| cb(&s)) {
+                return None;
+            }
+            Some((i - surfaces[..i].iter().filter(cb).count(), 1.0))
+        }
+        _ => None,
+    }
+}
+
+/// 符号 s を掛けた値の字
+fn show_turned(v: Option<&Value>, s: f64) -> String {
+    show_val(v.map(|v| with_sign(v.clone(), s)).as_ref())
+}
+
 /// 面の上書きの並び（ブロックの形 {"surface", "set"} と、状態の形 {"surface", "field", "value"}）の前後を、面と値の
-/// 名前ごとに比べた行。el は要素の名前、st は状態（「 [状態]」か空）
-fn edit_changes(el: &str, st: &str, old: Option<&Value>, new: Option<&Value>) -> Vec<String> {
+/// 名前ごとに比べた行。el は要素の名前、st は状態（「 [状態]」か空）。値は sign で面の表の符号に
+fn edit_changes(
+    el: &str,
+    st: &str,
+    [old, new]: [Option<&Value>; 2],
+    sign: &dyn Fn(usize, &str) -> f64,
+) -> Vec<String> {
     let map = |v: Option<&Value>| -> BTreeMap<(u64, String), Value> {
         v.and_then(Value::as_array)
             .into_iter()
@@ -472,17 +606,18 @@ fn edit_changes(el: &str, st: &str, old: Option<&Value>, new: Option<&Value>) ->
     keys.into_iter()
         .filter(|k| ma.get(*k) != mb.get(*k))
         .map(|(s, f)| {
+            let turn = sign(*s as usize, f);
             format!(
                 "{}{st}: {} → {}",
                 trf("{} surface {} {}", &[&el, &(s + 1), &field_label(f, None)]),
-                show_val(ma.get(&(*s, f.clone()))),
-                show_val(mb.get(&(*s, f.clone())))
+                show_turned(ma.get(&(*s, f.clone())), turn),
+                show_turned(mb.get(&(*s, f.clone())), turn)
             )
         })
         .collect()
 }
 
-/// ブロックの中の場所の名前（面の値は面の表の欄の名前）
+/// ブロックの中の場所の名前（面の並びの面の値は [`block_leaf`]）
 fn block_field(path: &[String]) -> String {
     let p: Vec<&str> = path.iter().map(String::as_str).collect();
     let idx = |s: &str| s.parse::<usize>().ok();
@@ -499,13 +634,6 @@ fn block_field(path: &[String]) -> String {
             .into(),
         ["on"] => "ON".into(),
         ["semi"] => field_label("semi", None),
-        ["source", "surfaces", i, f, rest @ ..] => {
-            let name = match (*f, rest) {
-                ("asph", [k]) => field_label("asph", idx(k)),
-                _ => field_label(face_key(f), None),
-            };
-            trf("surface {} {}", &[&(idx(i).unwrap_or(0) + 1), &name])
-        }
         _ => join(path),
     }
 }

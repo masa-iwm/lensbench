@@ -87,7 +87,7 @@ fn add_row_menu(ui: &mut Ui, src: &Source, view: &mut View) {
             ui.close();
         }
         ui.separator();
-        let elems = add::elem_rows(c);
+        let elems = add::elem_rows(c, src.refused);
         if elems.is_empty() {
             ui.weak(tr("No elements"));
         }
@@ -146,7 +146,7 @@ fn face_menu(ui: &mut Ui, id: &str, src: &Source, out: &mut Option<Item>) {
     }
     for (i, label) in faces.into_iter().enumerate() {
         menu_button(ui, label, |ui| {
-            fields(ui, add::face_rows_of(id, i, surf_no))
+            fields(ui, add::face_rows_of(id, i, surf_no, src.refused))
         });
     }
     // 座標ブレーク（座標ブレークだけを数えた番号）: 無視と偏心・傾き

@@ -9,7 +9,7 @@ pub(super) fn sys_faces(
     d: &SysCopy,
     doc: &crate::combo_doc::ComboDoc,
 ) -> lensbench_gui_model::state_table::SysFaces {
-    lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, &d.elem_blocks, &doc.view())
+    lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, d.built(), &doc.view())
 }
 
 impl Core {
@@ -211,6 +211,7 @@ impl Core {
             stops: &stops,
             surf_no: &surf_no,
             sign: &|f| faces.sign(rows, f),
+            refused: &|it| faces.refused(rows, it),
             ranges: &ranges,
             sel,
         };
@@ -224,6 +225,9 @@ impl Core {
 
     /// 値 it を状態ごとに変えられるようにする: 状態の表の「+ 行」と同じ編集を当て、表でその行を見せる
     pub(super) fn vary_by_state(&mut self, it: lensbench_gui_model::state_table::Item) {
+        if let Some(why) = self.sys_faces().refused(&self.d.sys.ld_rows, &it) {
+            return self.fail(why);
+        }
         let st = &mut self.d.p.states;
         if !st.pinned.contains(&it) {
             st.pinned.push(it.clone());
@@ -454,13 +458,14 @@ impl Core {
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
     pub(super) fn face_map(&self, spans: &[Option<[usize; 2]>]) -> FaceMap {
         let sys = &self.d.sys;
-        let built = lens_data::Built {
-            fwd: &sys.elem_blocks,
-            back: &sys.elem_back,
-            turned: &sys.elem_turned,
-        };
         let ids = self.d.doc.view().span_ids();
-        lens_data::face_map(&sys.ld_rows, spans, ids, built, self.d.doc.truth_ref())
+        lens_data::face_map(
+            &sys.ld_rows,
+            spans,
+            ids,
+            sys.built(),
+            self.d.doc.truth_ref(),
+        )
     }
 
     /// 組合せの系の面 j（系の面の番号）の要素と、要素の面の番号（座標ブレークを除く）

@@ -449,3 +449,25 @@ fn last_face_thickness_edits_of_tilted_blocks() {
         "{e}"
     );
 }
+
+/// 上書きの媒質は、屈折率の数・モデルガラスでも書ける（前は数がガラスの名前として読まれ、見つからない誤りになった）
+#[test]
+fn medium_edits_take_an_index() {
+    use lensbench_core::material::Material;
+    for (medium, want) in [
+        ("1.6", Material::Index(1.6)),
+        (r#"{"n": 1.6}"#, Material::Index(1.6)),
+        (
+            r#"{"n": 1.6, "v": 50}"#,
+            Material::Model {
+                nd: 1.6,
+                vd: 50.0,
+                dpgf: 0.0,
+            },
+        ),
+    ] {
+        let edits = format!(r#"[{{"surface": 0, "set": {{"medium": {medium}}}}}]"#);
+        let s = project("", &edits).unwrap_or_else(|e| panic!("{medium}: {e}"));
+        assert!(s.surfaces.iter().any(|d| d.mat == want), "{medium}");
+    }
+}

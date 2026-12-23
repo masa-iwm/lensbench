@@ -31,6 +31,8 @@ pub(super) struct ComboHist {
     base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
     pub(super) kind: Option<&'static str>,
+    /// 今の系での面の値の符号（段の説明の面の値を、面の表の符号で言う。面の表の行が届くたびに替える）
+    pub(super) signs: lensbench_gui_model::state_table::FaceSigns,
     /// 像面を近軸の焦点へ動かす計算を頼んだ（足した・複製した変更に続く、[`Core::refocusing`]）
     pub(super) focusing: bool,
     /// 前の画面で、像面合わせを待って段を区切らなかった
@@ -401,6 +403,7 @@ impl ComboHist {
             [Some(&last.mark.project), Some(&cur.mark.project)],
             [&last.rows, &cur.rows],
             kind,
+            &|id, i, key| self.signs.of(id, i, key),
         );
         if !std::mem::take(&mut self.from_serve) {
             self.serve_step = Some(what.title.clone());

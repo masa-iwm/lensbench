@@ -1878,6 +1878,7 @@ Compensation: {}	補償のしかた: {}
 Inverse sensitivity: increment {} (criterion limit {}), {} tolerances tightened	逆感度: 増分 {}（評価の上限 {}）、締めた公差 {} 個
 Inverse sensitivity: limit {}, {} tolerances tightened	逆感度: 上限 {}、締めた公差 {} 個
 No tolerance reaches the criterion; the limits are unchanged	評価が上限に届く公差はなく、範囲は変わりません
+The beam passes this element again on its way back, so the medium after its last surface is that of the gap after it	光束が復路でもう一度通る要素なので、最後の面の後ろの媒質は、後ろの間隔のものです
 The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)	光束が中で折り返しているため、このレンズの厚みと材料は変えられません（レンズ自体を変えてください）
 After the beam turns back inside an element, change the medium and spacing on the rows before the turn	光束が要素の中で折り返した後の媒質と間隔は、折り返す前の行で変えてください
 On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)	復路では、要素の最初の面の後ろの媒質と間隔は要素の前のものです（そちらで変えてください）

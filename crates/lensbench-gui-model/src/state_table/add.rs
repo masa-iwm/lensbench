@@ -29,8 +29,8 @@ pub fn sys_rows(c: &dyn McRead) -> Vec<(&'static str, Choices)> {
     .collect()
 }
 
-/// 要素（id・名前・要素の値の行）。面の値は [`faces`]・[`cb_faces`]（ロックした要素では変えられない）
-pub fn elem_rows(c: &dyn McRead) -> Vec<(Id, String, Choices)> {
+/// 要素（id・名前・要素の値の行）。足すと系が組めなくなる行（refused）は出さない。面の値は [`faces`]・[`cb_faces`]（ロックした要素では変えられない）
+pub fn elem_rows(c: &dyn McRead, refused: Refused) -> Vec<(Id, String, Choices)> {
     (c.elems().into_iter().filter(|e| e.menu))
         .map(|e| {
             let id = &e.id;
@@ -38,8 +38,9 @@ pub fn elem_rows(c: &dyn McRead) -> Vec<(Id, String, Choices)> {
             if e.on {
                 v.push((Item::On(id.clone()), tr("ON / OFF").to_string()));
             }
-            if c.airy(id) {
-                v.push((Item::Air(id.clone()), tr("Gap after").to_string()));
+            let air = Item::Air(id.clone());
+            if c.airy(id) && refused(&air).is_none() {
+                v.push((air, tr("Gap after").to_string()));
             }
             if e.range {
                 v.push((Item::Config(id.clone()), tr("Config").to_string()));
@@ -98,12 +99,19 @@ pub fn faces(c: &dyn McRead, id: &str, now: FaceNow, sign: FaceSign) -> Vec<Stri
         .collect()
 }
 
-/// 要素 id の面 surf の値。要素の最後の面の厚みは要素の後の空気（[`elem_rows`] の「Gap after」）なので出さない
-pub fn face_rows_of(id: &str, surf: usize, surf_no: SurfNo) -> Vec<(Face, String)> {
+/// 要素 id の面 surf の値。要素の最後の面の厚みは要素の後の空気（[`elem_rows`] の「Gap after」）なので出さない。
+/// 足すと系が組めなくなる行（refused）も出さない
+pub fn face_rows_of(
+    id: &str,
+    surf: usize,
+    surf_no: SurfNo,
+    refused: Refused,
+) -> Vec<(Face, String)> {
     let last = sys_faces::ends(surf_no, id, surf);
     (FACE_FIELDS.iter())
         .filter(|(f, _)| !(last && *f == "t"))
         .map(|(f, list)| (face(id, surf, f, list.then_some(0)), field_label(f, None)))
+        .filter(|(f, _)| refused(&Item::Face(f.clone())).is_none())
         .collect()
 }
 

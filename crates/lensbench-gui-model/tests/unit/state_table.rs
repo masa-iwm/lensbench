@@ -519,6 +519,7 @@ fn sheet_cells_and_set() {
                     stops: &[],
                     surf_no: &|_, _, _| None,
                     sign: &|_| 1.0,
+                    refused: &|_| None,
                     ranges: &[],
                     sel: &Pick::None,
                 },
@@ -619,6 +620,7 @@ fn sheet_move_cols_and_add_rows() {
             stops: &[],
             surf_no: &|_, _, _| None,
             sign: &|_| 1.0,
+            refused: &|_| None,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -738,6 +740,7 @@ fn deleting_rows_keeps_pickup_sources() {
                 stops: &[],
                 surf_no: &|_, _, _| None,
                 sign: &|_| 1.0,
+                refused: &|_| None,
                 ranges: &[],
                 sel: &Pick::None,
             },
@@ -1018,6 +1021,7 @@ fn zmx_ops_filter_and_add() {
             stops: &[],
             surf_no: &surf_no,
             sign: &|_| 1.0,
+            refused: &|_| None,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1068,6 +1072,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
             stops: &[],
             surf_no: &surf_no,
             sign: &|_| 1.0,
+            refused: &|_| None,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1206,6 +1211,7 @@ fn out_of_range_cells_warn() {
             stops: &[],
             surf_no: &|_, _, _| None,
             sign: &|_| 1.0,
+            refused: &|_| None,
             ranges: &ranges,
             sel: &Pick::None,
         },
@@ -1291,6 +1297,7 @@ fn sheet_copy_paste_back_keeps_doc() {
             stops: &[],
             surf_no: &|_, _, _| None,
             sign: &|_| 1.0,
+            refused: &|_| None,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1337,7 +1344,7 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
     let now = |f: &Face| (f.surf < 2 && f.field == "r").then(|| json!(50.0));
     let r = d.read();
     // 「+ 行」: 面は今の系から読めた分、表にある行は shown_rows に
-    let (id, _, rows) = add::elem_rows(&r).remove(0);
+    let (id, _, rows) = add::elem_rows(&r, &|_| None).remove(0);
     let air = Item::Air("P".into());
     let on = Item::On("P".into());
     assert_eq!(id, "P");
@@ -1351,7 +1358,11 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
     d.view.add_row(&r, on.clone());
     d.view.add_row(
         &r,
-        Item::Face(add::face_rows_of("Q", 0, &|_, _, _| None)[0].0.clone()),
+        Item::Face(
+            add::face_rows_of("Q", 0, &|_, _, _| None, &|_| None)[0]
+                .0
+                .clone(),
+        ),
     );
     assert_eq!(d.view.pending, [McEdit::AddRow(on.clone())]);
     assert_eq!(d.view.pinned, std::slice::from_ref(&on));
@@ -1365,6 +1376,7 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
         stops: &[],
         surf_no: &|_, _, _| None,
         sign: &|_| 1.0,
+        refused: &|_| None,
         ranges: &[],
         sel: &Pick::None,
     };
@@ -1438,6 +1450,7 @@ fn rows_that_cannot_be_added_are_not_offered() {
         stops: &[],
         surf_no: &|_, _, _| None,
         sign: &|_| 1.0,
+        refused: &|_| None,
         ranges: &[],
         sel: &Pick::None,
     };
@@ -1472,6 +1485,7 @@ fn pickup_between_rows_of_opposite_signs() {
             stops: &[],
             surf_no: &|_, _, _| None,
             sign: &sign,
+            refused: &|_| None,
             ranges: &[],
             sel: &Pick::None,
         };

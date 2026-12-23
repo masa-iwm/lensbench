@@ -32,7 +32,7 @@ pub use faces::face_items;
 pub use read::{McDoc, McElem, McRead};
 pub use sheet::{check, Act, CellMenu, Done, McSheet, PartChoice, Parts, Row, Source};
 pub use stages::stage_ranges;
-pub use sys_faces::{FaceIndex, SysFaces};
+pub use sys_faces::{FaceIndex, FaceSigns, SysFaces};
 pub use view::{about, row_mark, View};
 
 /// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
@@ -182,6 +182,9 @@ pub type SurfNo<'a> = &'a dyn Fn(&str, usize, bool) -> Option<usize>;
 /// 面の行の、文書の値（要素を光が進む向き）と今の系の行の値の符号の比（[`SysFaces::sign`]）。表は面の表と同じ系の符号で
 /// 見せて受ける
 pub type FaceSign<'a> = &'a dyn Fn(&Face) -> f64;
+
+/// 行を足せない理由（今の系で決まるもの。[`SysFaces::refused`]）
+pub type Refused<'a> = &'a dyn Fn(&Item) -> Option<String>;
 
 /// 開口の種類の名前（セルの選択肢）
 pub const AP_KEYS: [&str; 6] = ["epd", "fnum", "na", "float", "pwfn", "cone"];

@@ -35,7 +35,7 @@ fn describe(a: &Value, va: &GuiView, b: &Value, vb: &GuiView, kind: Option<&str>
         (p, rows)
     };
     let ((pa, ra), (pb, rb)) = (side(a, va), side(b, vb));
-    describe_docs([Some(&pa), Some(&pb)], [&ra, &rb], kind)
+    describe_docs([Some(&pa), Some(&pb)], [&ra, &rb], kind, &|_, _, _| 1.0)
 }
 
 /// 段の名前: 系の値・要素の値・面の上書きは「何: 前 → 後」、変わった所が多いと「ほか N か所」、操作の種類を頭に
@@ -103,4 +103,124 @@ fn steps_name_what_changed() {
         .extend([lens("L3"), json!({"type": "air", "t": 1.0})]);
     assert!(d(&a, &b, None).title.starts_with("Add element"));
     assert!(Step::new("x", Vec::new()).age().contains('s'));
+}
+
+/// 面の値は面の表の符号と面の番号で言う: 鏡の後の要素（文書は光が進む向きの符号）の上書き・状態の値・自作の玉の面と、
+/// 裏返した玉（面は逆の順）
+#[test]
+fn surface_values_have_the_sign_of_the_table() {
+    let v0 = GuiView::default();
+    // L2 は鏡の後
+    let sign = |id: &str, i: usize, key: &str| {
+        assert!(i < 2, "{id} {i} {key}");
+        let turned = id == "L2" && matches!(key, "r" | "t" | "asph");
+        if turned {
+            -1.0
+        } else {
+            1.0
+        }
+    };
+    let details = |a: &Value, b: &Value| {
+        let side = |v: &Value| -> (Project, DocView) {
+            let p: Project = serde_json::from_value(v.clone()).unwrap();
+            let rows = DocView::build(&p, None, &v0);
+            (p, rows)
+        };
+        let ((pa, ra), (pb, rb)) = (side(a), side(b));
+        describe_docs([Some(&pa), Some(&pb)], [&ra, &rb], None, &sign).details
+    };
+    let mut a = sample();
+    let old = json!({"surface": 1, "set": {"conic": 0.5}});
+    a["states"] = json!([{"name": "S", "set": {
+        "L1": {"surface_edits": [old]}, "L2": {"surface_edits": [old]}}}]);
+    let says = |a: &Value, b: &Value, want: &str| {
+        let d = details(a, b);
+        assert!(d.len() == 1 && d[0].ends_with(want), "{d:?} {want}");
+    };
+    // L1（鏡の前）は文書のまま、L2 は逆
+    for (k, sign) in [(2, ""), (4, "-")] {
+        let mut b = a.clone();
+        b["blocks"][k]["source"]["surfaces"][0]["radius"] = json!(45.0);
+        says(&a, &b, &format!("surface 1 radius: {sign}50 → {sign}45"));
+        let mut b = a.clone();
+        b["blocks"][k]["surface_edits"] = json!([{"surface": 0, "set": {"t": 6.0}}]);
+        says(&a, &b, &format!("surface 1 thickness: — → {sign}6"));
+        let mut b = a.clone();
+        let id = ["L1", "L2"][k / 2 - 1];
+        b["states"][0]["set"][id]["surface_edits"] =
+            json!([{"surface": 0, "set": {"radius": 45.0}}, old]);
+        says(&a, &b, &format!("surface 1 radius [S]: — → {sign}45"));
+        // 符号の無い値
+        let mut b = a.clone();
+        b["blocks"][k]["source"]["surfaces"][0]["conic"] = json!(-1.0);
+        says(&a, &b, "surface 1 conic: — → -1");
+    }
+    // 裏返した L1: 並びの 1 番目は表の 2 番目で、曲率の符号が逆。厚みとガラスは表の 1 番目
+    a["blocks"][2]["reversed"] = json!(true);
+    let set = |k: &str, v: Value| {
+        let mut b = a.clone();
+        b["blocks"][2]["source"]["surfaces"][0][k] = v;
+        b
+    };
+    says(
+        &a,
+        &set("radius", json!(45.0)),
+        "surface 2 radius: -50 → -45",
+    );
+    says(&a, &set("t", json!(5.0)), "surface 1 thickness: 4 → 5");
+    says(&a, &set("medium", json!("F2")), "N-BK7 → F2");
+}
+
+/// 状態の値の説明: 間隔は、状態の値のために付けた名前（要素の id_air）でなく、基本で変えたときと同じ要素の名前で言う。自分で
+/// 付けた名前の間隔はその名前で。状態を足す・名前を変えるのは状態の並びの変更として出る
+#[test]
+fn state_steps_name_gaps_and_states() {
+    let v0 = GuiView::default();
+    let title = |a: &Value, b: &Value| describe(a, &v0, b, &v0, None).title;
+    let a = sample();
+    // 基本で変えた間隔の名前
+    let mut b = a.clone();
+    b["blocks"][3]["t"] = json!(1.5);
+    let base = title(&a, &b);
+    let name = base.strip_suffix(": 1 → 1.5").unwrap();
+    assert!(
+        name.starts_with("Element 1 (") && name.ends_with(" air"),
+        "{base}"
+    );
+    for (id, name) in [
+        ("L1_air", name),
+        ("L1_air#2", name),
+        ("d1", "d1 t"),
+        ("L2_air", "L2_air t"),
+    ] {
+        let mut a = a.clone();
+        a["blocks"][3]["id"] = json!(id);
+        a["states"] = json!([{"name": "S", "set": {id: {"t": 2.0}}}, {"name": "T"}]);
+        let mut b = a.clone();
+        b["states"][0]["set"][id]["t"] = json!(3.0);
+        assert_eq!(title(&a, &b), format!("{name} [S]: 2 → 3"));
+        // 名前が付いた後に基本で変えても同じ
+        let mut b = a.clone();
+        b["blocks"][3]["t"] = json!(1.5);
+        assert_eq!(title(&a, &b), format!("{name}: 1 → 1.5"));
+        // 状態の値をやめる
+        let mut b = a.clone();
+        b["states"][0]["set"] = json!({});
+        assert_eq!(title(&a, &b), format!("{name} [S]: 2 → —"));
+        // 状態の系の値
+        let mut b = a.clone();
+        b["states"][1]["system"] = json!({"object_distance": 100.0});
+        let t = title(&a, &b);
+        assert!(t.ends_with(" [T]: — → 100") && !t.contains("states"), "{t}");
+        // 名前の変更・状態の出し入れ
+        let mut b = a.clone();
+        b["states"][1]["name"] = json!("U");
+        assert_eq!(title(&a, &b), "states 2 name: T → U");
+        let mut b = a.clone();
+        b["states"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "U"}));
+        assert_eq!(title(&a, &b), "states: 2 items → 3 items");
+    }
 }

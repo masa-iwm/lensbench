@@ -243,7 +243,7 @@ fn flow_add_row_of_a_prism() {
     d.press_role("States", egui::accesskit::Role::Tab);
     d.press("+ Row");
     let c = &d.app().c;
-    let elems = lensbench_gui_model::state_table::add::elem_rows(&*c.d.doc.mc_doc());
+    let elems = lensbench_gui_model::state_table::add::elem_rows(&*c.d.doc.mc_doc(), &|_| None);
     let name = elems.into_iter().find(|e| e.0 == "V1").unwrap().1;
     d.press(&name);
     // 後ろの間隔の行は、もう表にある（見本の状態が値を持つ）

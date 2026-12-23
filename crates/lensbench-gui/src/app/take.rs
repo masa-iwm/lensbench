@@ -525,6 +525,7 @@ impl Core {
                 self.d.p.ld.insp.stale();
                 self.d.sys.put_rows(rows);
                 self.d.doc.sync();
+                self.d.combo_hist.signs = self.sys_faces().signs(&self.d.sys.ld_rows);
                 if (self.d.sys.gaps.as_ref()).is_none_or(|g| self.d.doc.is_at(&g.mark)) {
                     self.d.sys.typed.clear();
                 }

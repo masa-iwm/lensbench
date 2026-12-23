@@ -75,6 +75,15 @@ pub(super) enum Loading {
 }
 
 impl SysCopy {
+    /// 組んだ系の要素のブロックの面の範囲
+    pub(super) fn built(&self) -> lens_data::Built<'_> {
+        lens_data::Built {
+            fwd: &self.elem_blocks,
+            back: &self.elem_back,
+            turned: &self.elem_turned,
+        }
+    }
+
     /// 面の表の行を入れ替える。読み込みの後の最初の返事なら、読んだ文書と組にして覚える（文書だけ先に入れ替えると、
     /// 間に打った厚みの差が古い行から取られる）
     pub(super) fn put_rows(&mut self, rows: Vec<lens_data::Row>) {
