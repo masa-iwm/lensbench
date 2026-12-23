@@ -65,6 +65,14 @@ impl Drive {
         Drive::start(flow, args, false)
     }
 
+    /// App の試験は 1 つずつ（serve の系・言語はプロセスで 1 つ）。前の試験（速さの測定）が残した、人の答えを待たない
+    /// 運転も戻す（確かめが窓を出さずに「いいえ」になる）
+    fn lock() -> std::sync::MutexGuard<'static, ()> {
+        let g = crate::serve_lock();
+        crate::files::set_unattended(false);
+        g
+    }
+
     /// 解析のパネルを閉じて始める（表・操作だけを見る筋書き用。解析を回さないので、遅い機械でも settle が間に合う）
     fn quiet(flow: &'static str, args: Args) -> Drive {
         Drive::start(flow, args, true)
@@ -73,7 +81,7 @@ impl Drive {
     /// 解析のパネルを最初のフレームの前に閉じて始める（画面は押さず、開いた文書の値だけを見る筋書き用。[`quiet`] は
     /// 最初のフレームの後に閉じるので、そのフレームで走り出した解析を settle が待つ。重い系では遅い機械で 30 秒を超える）
     fn idle(flow: &'static str, args: Args) -> Drive {
-        let g = crate::serve_lock();
+        let g = Drive::lock();
         let h = Harness::builder()
             .allow_missing_glyphs()
             .with_size(start_size())
@@ -94,8 +102,7 @@ impl Drive {
     }
 
     fn start(flow: &'static str, args: Args, quiet: bool) -> Drive {
-        // App の試験は 1 つずつ（serve の系・言語はプロセスで 1 つ）
-        let g = crate::serve_lock();
+        let g = Drive::lock();
         let h = Harness::builder()
             .allow_missing_glyphs()
             .with_size(start_size())
