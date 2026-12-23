@@ -221,8 +221,9 @@ impl McSheet<'_> {
             if c.locked(&id) {
                 continue;
             }
-            let now = self.src.now;
-            let faces = (0..add::faces(&id, now).len()).flat_map(|i| add::face_rows_of(&id, i));
+            let Source { now, surf_no, .. } = self.src;
+            let faces =
+                (0..add::faces(&id, now).len()).flat_map(|i| add::face_rows_of(&id, i, surf_no));
             let cbs = (0..add::cb_count(&id, now)).flat_map(|i| add::cb_rows_of(&id, i));
             faces.chain(cbs).for_each(|(f, _)| push(Item::Face(f)));
         }
@@ -587,7 +588,7 @@ impl Sheet for McSheet<'_> {
                 .filter(|(_, (_, op, _))| !op.is_empty() && op.eq_ignore_ascii_case(t));
             match (m.next(), m.next()) {
                 (Some((k, _)), None) => Some(k),
-                // 要素の後の空気と最後の面の厚さは同じ THIC j（同じ値を指す）: 空気の行にする
+                // 座標ブレークで終わる面の並びでは、後の空気と最後の面の厚さが同じ THIC j になる: 空気の行にする
                 (Some(x), Some(y)) => {
                     let mut all_hits = vec![x, y];
                     all_hits.extend(m);

@@ -217,36 +217,11 @@ impl Core {
             },
             Act::Paste { ops, then } => self.paste_links(&spans, &ids, &ops, then),
             Act::ConfigRow { j, col } => {
-                let field = self
-                    .d
-                    .sys
-                    .ld_rows
-                    .get(j)
-                    .and_then(|r| lens_data::mc_field(r, col));
-                let (Some((k, i)), Some((field, idx))) = (self.combo_face(&spans, j), field) else {
-                    self.fail(tr("Only surfaces of elements can be changed per state"));
-                    return;
-                };
-                let Some(id) = self.d.doc.view().span_ids().get(k).cloned() else {
-                    return;
-                };
-                // ロックした要素の面の値は構成で変えない（add_row も足さない）
-                if self.d.doc.gui_view().is_locked(&id) {
-                    self.fail(tr("A locked element cannot be changed"));
-                    return;
+                let mc = self.d.doc.mc_doc();
+                match self.sys_faces().item(&self.d.sys.ld_rows, &*mc, j, col) {
+                    Ok(it) => self.vary_by_state(it),
+                    Err(why) => self.fail(why),
                 }
-                if id.is_empty() {
-                    return;
-                }
-                let it = lensbench_gui_model::state_table::Item::Face(
-                    lensbench_gui_model::state_table::Face {
-                        id,
-                        surf: i,
-                        field: field.to_string(),
-                        idx,
-                    },
-                );
-                self.vary_by_state(it);
             }
             Act::DropOverride { j, col } => {
                 if let Some((k, i)) = self.combo_face(&spans, j) {

@@ -7,7 +7,7 @@ use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::widgets::menu::{context_menu, menu_button};
 use lensbench_gui_kit::widgets::sheet::{SheetState, SheetUi};
 use lensbench_gui_model::state_table::{
-    about, add, CellMenu, FaceNow, HeadAct, Item, McRead, McSheet, Part, PartChoice, Source, View,
+    about, add, CellMenu, HeadAct, Item, McRead, McSheet, Part, PartChoice, Source, View,
 };
 
 pub(crate) mod mark;
@@ -24,7 +24,7 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
         if ui.button(tr("+ State")).on_hover_text(hint).clicked() {
             view.add_state(c);
         }
-        add_row_menu(ui, c, view, src.now);
+        add_row_menu(ui, &src, view);
         menu_button(ui, "…", |ui| {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
         })
@@ -73,7 +73,8 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・
 /// 面ごとの値）、群の移動をグループの下の欄で選ぶ
-fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
+fn add_row_menu(ui: &mut Ui, src: &Source, view: &mut View) {
+    let c = src.read;
     let mut chosen: Option<Item> = None;
     let mut comment = false;
     menu_button(ui, tr("+ Row"), |ui| {
@@ -110,7 +111,7 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
                     return;
                 }
                 ui.separator();
-                face_menu(ui, &id, now, &mut view.add_surf, &mut face);
+                face_menu(ui, &id, src, &mut view.add_surf, &mut face);
             });
         }
         for rows in [add::group_rows(c), add::part_rows(c)] {
@@ -131,7 +132,8 @@ fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
 }
 
 /// 要素 id の面ごとの値の欄（面は今の系から読めた面。読めなければ番号 add_surf を打つ）。選んだ面の値を out へ
-fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, add_surf: &mut usize, out: &mut Option<Item>) {
+fn face_menu(ui: &mut Ui, id: &str, src: &Source, add_surf: &mut usize, out: &mut Option<Item>) {
+    let (now, surf_no) = (src.now, src.surf_no);
     let mut fields = |ui: &mut Ui, rows: Vec<(lensbench_gui_model::state_table::Face, String)>| {
         for (f, label) in rows {
             if ui.button(label).clicked() {
@@ -143,7 +145,9 @@ fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, add_surf: &mut usize, out: &mu
     let faces = add::faces(id, now);
     let none = faces.is_empty();
     for (i, label) in faces.into_iter().enumerate() {
-        menu_button(ui, label, |ui| fields(ui, add::face_rows_of(id, i)));
+        menu_button(ui, label, |ui| {
+            fields(ui, add::face_rows_of(id, i, surf_no))
+        });
     }
     // 座標ブレーク（座標ブレークだけを数えた番号）: 無視と偏心・傾き
     for i in 0..add::cb_count(id, now) {
@@ -162,7 +166,7 @@ fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, add_surf: &mut usize, out: &mu
                 ));
             *add_surf = k - 1;
         });
-        fields(ui, add::face_rows_of(id, *add_surf));
+        fields(ui, add::face_rows_of(id, *add_surf, surf_no));
     }
 }
 

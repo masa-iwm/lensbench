@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{place_fields, ElemKind};
 use lensbench_docedit::face_items::CB_FIELD;
+use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
-use super::{Face, Id};
-use crate::lens_data::{elem_spans, face_value, BlockSpans, Row};
+use super::{Face, Id, Item, McRead, SurfNo};
+use crate::lens_data::{elem_spans, face_value, mc_field, solved_reason, BlockSpans, Col, Row};
 
 /// 要素の id・要素の中の番号 → 系の面
 pub type FaceIndex = HashMap<(Id, usize), usize>;
@@ -59,6 +60,35 @@ impl SysFaces {
         map.get(&(id.to_string(), i)).copied()
     }
 
+    /// 面の表の行 j（今の系の行 rows）の列 col の値の、状態の表の行。要素の最後の面の厚みは要素の後の空気（[`ends`]）。
+    /// 状態で変えられない値（ソルブで決まる値・ロックした要素など）なら理由の誤り
+    pub fn item(&self, rows: &[Row], c: &dyn McRead, j: usize, col: Col) -> Result<Item, String> {
+        let at = self.faces.iter().filter(|x| *x.1 == j).map(|x| x.0).min();
+        let field = rows.get(j).and_then(|r| mc_field(r, col));
+        let (Some((id, surf)), Some((field, idx))) = (at, field) else {
+            return Err(tr("Only surfaces of elements can be changed per state").into());
+        };
+        // ソルブ・ピックアップで決まる値は、状態の値にしても系が組めない
+        if let Some(why) = solved_reason(&rows[j], field) {
+            return Err(why);
+        }
+        let (id, surf) = (id.clone(), *surf);
+        let it = if col == Col::T && ends(&|id, i, cb| self.surf_no(id, i, cb), &id, surf) {
+            Item::Air(id)
+        } else {
+            Item::Face(Face {
+                id,
+                surf,
+                field: field.into(),
+                idx,
+            })
+        };
+        if it.locked(c) {
+            return Err(tr("A locked element cannot be changed").into());
+        }
+        Ok(it)
+    }
+
     /// 絞りにできる面（経路の順、面の順）
     pub fn stops(&self) -> Vec<(Id, usize)> {
         let mut v: Vec<(Id, usize)> = self.faces.keys().cloned().collect();
@@ -74,6 +104,16 @@ impl SysFaces {
         };
         face_value(rows.get(self.surf_no(&f.id, f.surf, cb)?)?, field)
     }
+}
+
+/// 要素 id の面 i が、今の系で要素の最後の面か（後ろに要素の面も、要素の面の座標ブレークも無い）。その後の間隔は面の値では
+/// なく、要素の後の空気（[`Item::Air`]）
+pub(super) fn ends(surf_no: SurfNo, id: &str, i: usize) -> bool {
+    let Some(j) = surf_no(id, i, false) else {
+        return false;
+    };
+    surf_no(id, i + 1, false).is_none()
+        && (0..).map_while(|k| surf_no(id, k, true)).all(|cb| cb < j)
 }
 
 /// 要素 k の範囲の座標ブレークの行 js のうち、要素の面のもの。偏心・傾きを付けた要素の入口・戻りの座標ブレークは要素の

@@ -165,6 +165,39 @@ fn flow_state_from_cell_menu_then_type() {
     }
 }
 
+/// 要素の最後の面の厚みを「状態ごとに変える」と、要素の後の空気の行になり、値を打った状態に切り替えても系が組める
+#[test]
+fn flow_state_of_the_last_thickness() {
+    let p17 = "examples/projects/P17_zoom_three_groups.json";
+    let mut d = Drive::quiet("state of the last thickness", open(p17));
+    let base = d.app().c.d.sys.ld_rows[3].t;
+    d.right_click("Surface 3 Thickness");
+    d.press("Change per state");
+    assert_eq!(
+        d.app().c.d.p.states.pinned,
+        [lensbench_gui_model::state_table::Item::Air("G1".into())]
+    );
+    d.press_where("row 1 of tele", |l| l == "Row 1 tele");
+    d.type_cell("3.25");
+    assert_eq!(d.app().c.d.sys.ld_rows[3].t, base, "the base changed");
+    d.h.state_mut()
+        .c
+        .d
+        .p
+        .states
+        .pending
+        .push(lensbench_gui_model::state_table::McEdit::Current(Some(
+            "tele".into(),
+        )));
+    d.h.state_mut().c.apply_mc_edits();
+    d.settle();
+    let st = d.app().test_state();
+    assert_eq!(st["status_error"], false, "{}", st["status"]);
+    // 状態 tele は、後の群を 5 mm 動かす
+    let t = d.app().c.d.sys.ld_rows[3].t;
+    assert!((t - 8.25).abs() < 1e-9, "{t}");
+}
+
 /// 値を打ちかけたまま別の表のセルを押すと、打ちかけの値は元のセルに確定し、次に打つ値は押したセルに入る
 /// （視野・波長・並べたレンズデータと状態の表の、どの向きでも）
 #[test]

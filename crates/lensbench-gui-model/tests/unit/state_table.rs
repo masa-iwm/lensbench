@@ -1002,7 +1002,7 @@ fn zmx_ops_filter_and_add() {
     assert!(matches!(&acts[1], Act::Add(Some(Item::Stop))));
 }
 
-/// 要素を置いた表: 最後の面の厚さと要素の後の空気は同じ THIC j。打って足すと空気の行になり、途中の面の厚さはその面の行
+/// 要素を置いた表: 最後の面の厚さ THIC j は要素の後の空気の行だけ（面の行は足せない）。途中の面の厚さはその面の行
 #[test]
 fn zmx_op_thic_of_last_surface_adds_air() {
     use lensbench_gui_base::sheet::Sheet;
@@ -1031,8 +1031,11 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         aim: None,
     };
     let ops = sh.addable_ops();
-    let thic2 = ops.iter().filter(|(_, op, _)| op == "THIC 2").count();
-    assert!(thic2 >= 2, "{ops:?}");
+    let thic2: Vec<_> = ops.iter().filter(|(_, op, _)| op == "THIC 2").collect();
+    assert!(
+        matches!(&thic2[..], [(_, _, Some(Item::Air(x)))] if x == "S"),
+        "{ops:?}"
+    );
     sh.add_row("THIC 2").unwrap();
     sh.add_row("thic 1").unwrap();
     let acts = sh.acts.borrow();
@@ -1296,8 +1299,10 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
     assert_eq!(add::cb_count("P", &now), 0);
     assert_eq!(add::shown_rows(&r, &d.view), std::slice::from_ref(&air));
     d.view.add_row(&r, on.clone());
-    d.view
-        .add_row(&r, Item::Face(add::face_rows_of("Q", 0)[0].0.clone()));
+    d.view.add_row(
+        &r,
+        Item::Face(add::face_rows_of("Q", 0, &|_, _, _| None)[0].0.clone()),
+    );
     assert_eq!(d.view.pending, [McEdit::AddRow(on.clone())]);
     assert_eq!(d.view.pinned, std::slice::from_ref(&on));
     assert_eq!(row_mark(&r, &d.view.pinned, &on).map(|m| m.1), Some(true));

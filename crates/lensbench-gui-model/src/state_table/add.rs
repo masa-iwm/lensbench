@@ -91,9 +91,11 @@ pub fn faces(id: &str, now: FaceNow) -> Vec<String> {
         .collect()
 }
 
-/// 要素 id の面 surf の値
-pub fn face_rows_of(id: &str, surf: usize) -> Vec<(Face, String)> {
+/// 要素 id の面 surf の値。要素の最後の面の厚みは要素の後の空気（[`elem_rows`] の「Gap after」）なので出さない
+pub fn face_rows_of(id: &str, surf: usize, surf_no: SurfNo) -> Vec<(Face, String)> {
+    let last = sys_faces::ends(surf_no, id, surf);
     (FACE_FIELDS.iter())
+        .filter(|(f, _)| !(last && *f == "t"))
         .map(|(f, list)| (face(id, surf, f, list.then_some(0)), field_label(f, None)))
         .collect()
 }

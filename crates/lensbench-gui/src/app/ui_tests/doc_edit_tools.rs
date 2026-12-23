@@ -297,6 +297,100 @@ fn config_row_goes_through_the_table_edit() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
+/// どの要素のどの面の厚みも、状態の表の行にして値を変えた状態で系が組める（最後の面は要素の後の空気。傾けた要素・
+/// 面の並びの取り込みも）。ソルブで決まる厚みは断る。「+ 行」の面の値にも、最後の面の厚みは無い
+#[test]
+fn every_thickness_varied_by_state_builds() {
+    use lensbench_gui_model::state_table::{add, Item, McEdit, McRead, Val};
+    let _g = serial();
+    let r = root();
+    let mut solved = 0;
+    for f in [
+        "P1_tilted",
+        "P5_triplet_blocks",
+        "P6_states_focus_group",
+        "P7_zmx_groups",
+        "P17_zoom_three_groups",
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let p0 = h.state_mut().c.d.doc.project();
+        let rows = h.state().c.d.sys.ld_rows.clone();
+        let (mut airs, mut inner) = (0, 0);
+        for j in 1..rows.len() - 1 {
+            let c = &h.state().c;
+            let faces = c.sys_faces();
+            let it = faces.item(&rows, &*c.d.doc.mc_doc(), j, lens_data::Col::T);
+            // ソルブで決まる厚みは断る
+            if !rows[j].link(lens_data::Col::T).is_empty() {
+                assert!(it.is_err(), "{f} surface {j}: {it:?}");
+                solved += 1;
+                continue;
+            }
+            // 座標ブレークの行・先頭の絞り
+            let Ok(it) = it else { continue };
+            if let Some(((id, i), _)) = faces.faces.iter().find(|x| *x.1 == j) {
+                let no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
+                let offered = add::face_rows_of(id, *i, &no);
+                assert_eq!(
+                    offered.iter().any(|x| x.0.field == "t"),
+                    matches!(it, Item::Face(_)),
+                    "{f} surface {j}"
+                );
+            }
+            let was = it.id().and_then(|id| c.d.doc.mc_doc().air(id, None));
+            h.state_mut()
+                .update(Msg::LensData(lens_data::Act::ConfigRow {
+                    j,
+                    col: lens_data::Col::T,
+                }));
+            settle(&mut h);
+            let c = &mut h.state_mut().c;
+            assert_eq!(c.d.p.states.pinned.last(), Some(&it), "{f} surface {j}");
+            let n = c.d.doc.mc_doc().states()[0].clone();
+            // 空気は長く、中の厚みは少し厚く（薄い玉を潰さない）
+            let x = match &it {
+                Item::Air(_) => was.unwrap_or(0.0) + 1.5,
+                _ => rows[j].t + 0.25,
+            };
+            c.d.p.states.pending.extend([
+                McEdit::Set(it.clone(), Some(n.clone()), Val::Num(x)),
+                McEdit::Current(Some(n.clone())),
+            ]);
+            assert!(c.apply_mc_edits(), "{f} surface {j}");
+            settle(&mut h);
+            let st = h.state().test_state();
+            assert_eq!(st["status_error"], false, "{f} {j}: {}", st["status"]);
+            let c = &h.state().c;
+            match &it {
+                Item::Air(id) => {
+                    airs += 1;
+                    assert_eq!(c.d.doc.mc_doc().air(id, Some(&n)), Some(x), "{f} {j}");
+                }
+                _ => {
+                    inner += 1;
+                    let t = c.d.sys.ld_rows[j].t;
+                    assert!((t - x).abs() < 1e-9, "{f} {j}: {t} {x}");
+                }
+            }
+            for _ in 0..8 {
+                if h.state_mut().c.d.doc.project() == p0 {
+                    break;
+                }
+                h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+                settle(&mut h);
+            }
+            assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} surface {j}");
+        }
+        assert!(airs > 0 && inner > 0, "{f}: {airs} {inner}");
+    }
+    assert!(solved > 0, "no thickness with a solve");
+}
+
 /// 面の行のピックアップの先は、元の基本の値を変えると、表も系も新しい元の値から求めた値になる（組合せに当て直さない。
 /// 文書は状態を当てるときにピックアップを当てる）。その後の構成の列の編集も文書の操作で当たる
 #[test]
