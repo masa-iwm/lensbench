@@ -83,3 +83,79 @@ index 8e24a4f25..e4407549e 100644
              }
          }
  
+diff --git a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/event_loop.rs
+index ea2508b..d8d8bf2 100644
+--- a/src/platform_impl/windows/event_loop.rs
++++ b/src/platform_impl/windows/event_loop.rs
+@@ -991,6 +991,26 @@ unsafe fn release_mouse(mut window_state: MutexGuard<'_, WindowState>) {
+     }
+ }
+ 
++/// A click acts where the cursor is, so report the position if the last `CursorMoved` was elsewhere:
++/// Windows doesn't always send `WM_MOUSEMOVE` when the window moves or changes size under a cursor
++/// that stands still, and the cursor can come back to where it left from.
++unsafe fn sync_cursor_position(window: HWND, userdata: &WindowData, lparam: LPARAM) {
++    let x = super::get_x_lparam(lparam as u32) as i32;
++    let y = super::get_y_lparam(lparam as u32) as i32;
++    let position = PhysicalPosition::new(x as f64, y as f64);
++    {
++        let mut w = userdata.window_state_lock();
++        if w.mouse.last_position == Some(position) {
++            return;
++        }
++        w.mouse.last_position = Some(position);
++    }
++    userdata.send_event(Event::WindowEvent {
++        window_id: RootWindowId(WindowId(window)),
++        event: WindowEvent::CursorMoved { device_id: DEVICE_ID, position },
++    });
++}
++
+ fn normalize_pointer_pressure(pressure: u32) -> Option<Force> {
+     match pressure {
+         1..=1024 => Some(Force::Normalized(pressure as f64 / 1024.0)),
+@@ -1714,6 +1734,8 @@ unsafe fn public_window_callback_inner(
+             {
+                 let mut w = userdata.window_state_lock();
+                 w.mouse.set_cursor_flags(window, |f| f.set(CursorFlags::IN_WINDOW, false)).ok();
++                // It may come back to the same position, which has to be reported again.
++                w.mouse.last_position = None;
+             }
+ 
+             userdata.send_event(Event::WindowEvent {
+@@ -1785,6 +1807,8 @@ unsafe fn public_window_callback_inner(
+ 
+             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
+ 
++            unsafe { sync_cursor_position(window, userdata, lparam) };
++
+             update_modifiers(window, userdata);
+ 
+             userdata.send_event(Event::WindowEvent {
+@@ -1817,6 +1841,8 @@ unsafe fn public_window_callback_inner(
+ 
+             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
+ 
++            unsafe { sync_cursor_position(window, userdata, lparam) };
++
+             update_modifiers(window, userdata);
+ 
+             userdata.send_event(Event::WindowEvent {
+@@ -1849,6 +1875,8 @@ unsafe fn public_window_callback_inner(
+ 
+             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
+ 
++            unsafe { sync_cursor_position(window, userdata, lparam) };
++
+             update_modifiers(window, userdata);
+ 
+             userdata.send_event(Event::WindowEvent {
+@@ -1882,6 +1910,8 @@ unsafe fn public_window_callback_inner(
+ 
+             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
+ 
++            unsafe { sync_cursor_position(window, userdata, lparam) };
++
+             update_modifiers(window, userdata);
+ 
+             userdata.send_event(Event::WindowEvent {

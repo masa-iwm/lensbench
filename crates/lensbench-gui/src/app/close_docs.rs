@@ -25,24 +25,53 @@ enum Step {
 }
 
 impl App {
-    /// 窓を閉じる前に、閉じると失う変更がある文書がどのタブかにあれば聞く
-    pub(super) fn close_guard(&mut self, ctx: &egui::Context) {
+    /// 窓を閉じる頼みを、書きかけの値か失う変更があれば止める（[`eframe::App::logic`] で呼ぶ）。最小化している・
+    /// 描画が遅れている間、eframe は画面を描かずに logic だけを回し、ここで止めないと聞かずに閉じる
+    pub(super) fn hold_close(&mut self, ctx: &egui::Context) {
         if cfg!(target_arch = "wasm32") || self.unattended() || self.c.close_ok {
             return;
         }
-        if !ctx.input(|i| i.viewport().close_requested()) {
-            return;
-        }
-        // 欄に書いている途中なら、値を決めてから閉じ直す
-        if self.held_keys.waiting() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            return;
-        }
-        let ids = self.c.losing();
-        if ids.is_empty() {
+        let (asked, hidden) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.close_requested(), v.minimized == Some(true))
+        });
+        if !asked || !(self.typing(ctx) && !self.quit_again || !self.c.losing().is_empty()) {
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        self.close_held = true;
+        if hidden {
+            // 聞く窓が見えるように
+            frame::to_front(ctx);
+        }
+    }
+
+    /// 窓を閉じる前に、閉じると失う変更がある文書がどのタブかにあれば聞く
+    pub(super) fn close_guard(&mut self, ctx: &egui::Context) {
+        let held = std::mem::take(&mut self.close_held);
+        if cfg!(target_arch = "wasm32") || self.unattended() || self.c.close_ok {
+            return;
+        }
+        if !held && !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        // 欄に書いている途中なら、値を決めてから閉じ直す
+        let waiting = self.held_keys.waiting();
+        let ids = if waiting { Vec::new() } else { self.c.losing() };
+        // 閉じるのを止めるのは 1 回だけ頼む（同じフレームの操作で変わった分は、ここで初めて分かる）
+        if !held && (waiting || !ids.is_empty()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if waiting {
+            return;
+        }
+        if ids.is_empty() {
+            // 止めた後に失う変更が無くなった（計算が元の値に戻したなど）
+            if held {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            return;
+        }
         self.c.closing_many = Some(Closing {
             ids,
             step: Step::Ask,

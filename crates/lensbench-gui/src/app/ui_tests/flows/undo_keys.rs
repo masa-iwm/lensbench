@@ -5,8 +5,68 @@ use crate::combo::FigAct;
 use lensbench_docedit::fig_edit::FigEdit;
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
+const A0: &str = "tests/refs/A0/system.zmx";
+
+/// 前に閉じたときに残した設定と作業
+#[derive(Default)]
+struct Kept(std::collections::HashMap<String, String>);
+
+impl eframe::Storage for Kept {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.into(), value);
+    }
+
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+
+    fn flush(&mut self) {}
+}
 
 impl Drive {
+    /// 前に閉じたときの作業 kept を戻して起動する
+    fn restored(flow: &'static str, kept: Kept, args: Args) -> Drive {
+        Drive::restored_then(flow, kept, args, |_| {})
+    }
+
+    /// 同じく。then は、起動で渡したファイルを読み終わる前にする操作
+    fn restored_then(
+        flow: &'static str,
+        kept: Kept,
+        args: Args,
+        then: impl FnOnce(&mut App) + 'static,
+    ) -> Drive {
+        let g = crate::serve_lock();
+        let h = Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(start_size())
+            .with_max_steps(1000)
+            .build_eframe(move |cc| {
+                // 起動の間だけ渡す（App は持ち続けない）
+                let mut cc = eframe::CreationContext::_new_kittest(cc.egui_ctx.clone());
+                cc.storage = Some(&kept);
+                let mut app = App::new(&cc, args);
+                then(&mut app);
+                app
+            });
+        i18n::set(i18n::Lang::En);
+        let mut d = Drive { h, flow, _g: g };
+        d.settle();
+        d
+    }
+
+    fn expect_no_steps(&self, what: &str) {
+        let c = &self.app().c;
+        assert!(!c.d.doc.view().is_empty(), "{what}");
+        for back in [true, false] {
+            assert!(!c.can_undo(back), "{what}: {:?}", c.undo_list(back).len());
+        }
+    }
+
     fn command(&mut self, k: egui::Key) {
         self.h.key_press_modifiers(egui::Modifiers::COMMAND, k);
         self.settle();
@@ -943,4 +1003,113 @@ fn flow_pasted_cells_all_show_before_the_rebuild() {
     d.settle();
     assert_eq!(radii(&mut d), shown[0]);
     let _ = std::fs::remove_file(&file);
+}
+
+/// ファイルを開いた直後は、元に戻す・やり直す段が無い（.zmx も .json も。起動で開いても、画面から開いても）
+#[test]
+fn flow_opening_a_file_leaves_nothing_to_undo() {
+    for file in [A0, P5] {
+        let mut d = Drive::quiet("undo after open", open(file));
+        d.expect_no_steps(file);
+        d.h.state_mut().c.open_doc(&root().join(file));
+        d.settle();
+        assert_eq!(d.app().c.doc_count(), 2);
+        d.expect_no_steps(file);
+    }
+}
+
+/// P5 を開いて（edit なら状態を 1 つ足して）閉じたときに残す作業
+fn stored(edit: bool) -> Kept {
+    let mut d = Drive::quiet("undo at start, before", open(P5));
+    if edit {
+        d.add_state();
+    }
+    let mut kept = Kept::default();
+    eframe::App::save(d.h.state_mut(), &mut kept);
+    kept
+}
+
+/// 前に閉じたときの文書が戻る所へ、起動でファイルを渡して開く。前の文書に失う変更が無ければ替えて段を残さず、
+/// 保存していない変更があればそのタブを残す。読めないファイルなら前の文書のまま
+#[test]
+fn flow_opening_at_the_start_keeps_only_unsaved_work() {
+    for (edit, docs) in [(false, 1), (true, 2)] {
+        let mut d = Drive::restored("undo at start", stored(edit), open(A0));
+        let c = &d.app().c;
+        assert_eq!(c.doc_count(), docs, "edited: {edit}");
+        assert!(c.d.loc.shown().is_some_and(|p| p.ends_with(A0)));
+        d.expect_no_steps("A0 at the start");
+        if edit {
+            let other = d.app().c.order[0];
+            d.h.state_mut().c.switch_doc(other);
+            d.settle();
+            assert!(d.app().c.d.dirty(), "the edit of the last time is lost");
+            // 残したタブを保存した形にしてから同じタブに開く: 起動のときではないので、段に残る
+            let before = d.ids();
+            let c = &mut d.h.state_mut().c;
+            c.d.loc.saved_combo = crate::combo_doc::Snap::of(&c.d.doc);
+            c.open_here = true;
+            c.open_doc(&root().join(A0));
+            d.settle();
+            assert_ne!(d.ids(), before);
+            d.command(egui::Key::Z);
+            assert_eq!(d.ids(), before);
+        }
+    }
+    let d = Drive::restored(
+        "undo at start, missing",
+        stored(false),
+        open("no-such-file.json"),
+    );
+    assert!(d.app().c.d.loc.shown().is_some_and(|p| p.ends_with(P5)));
+}
+
+/// 起動で渡したファイルを読み終わる前に、戻った前の文書を変えたら、その文書は元に戻す段に残る
+#[test]
+fn flow_edit_while_the_first_file_is_read_can_be_undone_to() {
+    let mut d = Drive::restored_then("edit while reading", stored(false), open(A0), |app| {
+        let c = &mut app.c;
+        let mut v = c.d.doc.truth_ref().clone();
+        v.name = "edited while reading".into();
+        let ops = lensbench_project::doc_ops::diff(c.d.doc.truth_ref(), &v).unwrap();
+        c.apply_doc_ops(&ops).unwrap();
+        assert!(c.d.dirty());
+    });
+    assert!(d.app().c.d.loc.shown().is_some_and(|p| p.ends_with(A0)));
+    d.command(egui::Key::Z);
+    assert!(d.doc_text().contains("edited while reading"));
+}
+
+/// 起動で渡したファイルがガラスの無いもので読めなかった後、今のタブに別のファイルを開いても、その前の文書は段に残る
+#[test]
+fn flow_open_here_after_a_missing_glass_keeps_the_step() {
+    let dir = std::env::temp_dir().join(format!("lensbench-no-glass-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bad = dir.join("bad.zmx");
+    let text = lensbench_core::glass::decode_text(&std::fs::read(root().join(A0)).unwrap());
+    let glass = text.lines().find_map(|l| l.trim().strip_prefix("GLAS "));
+    let name = glass.unwrap().split(' ').next().unwrap();
+    let text = text.replace(&format!("GLAS {name} "), "GLAS NOSUCHGLASS ");
+    std::fs::write(&bad, text).unwrap();
+    let mut args = open(A0);
+    args.open = Some(bad);
+    let mut d = Drive::restored("open here after no glass", stored(false), args);
+    assert!(d.app().c.d.missing_glass.is_some());
+    // 読めなかったタブに作りかけてから、別のファイルを同じタブに開く
+    d.h.state_mut().c.d.missing_glass = None;
+    d.settle();
+    d.press("+ Add a surface");
+    let made = d.ids();
+    assert!(!made.is_empty());
+    let c = &mut d.h.state_mut().c;
+    c.open_here = true;
+    c.open_doc(&root().join(A0));
+    d.settle();
+    let c = &d.app().c;
+    assert_eq!(c.doc_count(), 1);
+    assert!(c.d.loc.shown().is_some_and(|p| p.ends_with(A0)));
+    assert_ne!(d.ids(), made);
+    d.command(egui::Key::Z);
+    assert_eq!(d.ids(), made, "the document before is gone");
+    let _ = std::fs::remove_dir_all(&dir);
 }

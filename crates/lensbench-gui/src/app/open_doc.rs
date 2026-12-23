@@ -40,7 +40,7 @@ impl Core {
         self.flush_set();
         // モデルガラスの写しを開き直すときは、元のファイルを開いたときの段を使う
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
-            self.d.docs.opening = self.push_doc(trf("Open {}", &[&name]));
+            self.push_opening(trf("Open {}", &[&name]));
         }
         if let Some(m) = v.and_then(made) {
             if let Err(e) = m.and_then(|m| self.d.doc.open(m)) {

@@ -789,6 +789,10 @@ pub(super) struct DocHist {
     at: Option<crate::combo_doc::Snap>,
     /// 開くの前に段を積み、まだ読めていない（読めなければ前の文書に戻す）
     pub(super) opening: bool,
+    /// 次に開くのは起動で渡されたファイル（[`Core::open_at_start`]）
+    at_start: bool,
+    /// 読めたら、開くの前に積んだ段を消す（前の文書に失うものが無い。[`Core::push_opening`]）
+    forget: bool,
 }
 
 impl DocHist {
@@ -870,7 +874,7 @@ impl Core {
 
     /// 文書を替える前に、今の文書を「元に戻す」の段に積む（空なら積まない）。label は段の名前。積んだか
     pub(super) fn push_doc(&mut self, label: String) -> bool {
-        self.d.docs.opening = false;
+        (self.d.docs.opening, self.d.docs.forget) = (false, false);
         if self.doc_empty() && self.d.p.board.keeps.is_empty() {
             return false;
         }
@@ -881,8 +885,38 @@ impl Core {
         true
     }
 
+    /// 起動で開くファイル。前に閉じたときの文書に保存していない変更があれば、それを残して新しいタブに開く。無ければ
+    /// 今のタブに開き、前の文書は元に戻す段に残さない（開いただけで「元に戻す」が押せて、別の文書に替わらない）。
+    /// serve の文書（served）はタブを替えられないので、いつも今のタブに
+    pub(super) fn open_at_start(&mut self, p: &Path, served: bool) {
+        self.d.doc.sync();
+        let loses = self.d.dirty();
+        self.open_here = served || !loses;
+        // 新しいタブに開くなら、このタブの次の「開く」は起動のものでない
+        self.d.docs.at_start = self.open_here;
+        self.open_doc(p);
+    }
+
+    /// 開く前に、今の文書を段に積む。起動で渡されたファイルなら、失う変更が無いときだけ、読めた後にその段を消す
+    /// （答えを待つ間も前の文書は変えられるので、起動のときでなくここで見る）
+    pub(super) fn push_opening(&mut self, label: String) {
+        self.d.doc.sync();
+        let forget = std::mem::take(&mut self.d.docs.at_start) && !self.d.dirty();
+        self.d.docs.opening = self.push_doc(label);
+        self.d.docs.forget = forget;
+    }
+
+    /// 開いたファイルが読めた
+    pub(super) fn opened(&mut self) {
+        let forget = std::mem::take(&mut self.d.docs.forget);
+        if std::mem::take(&mut self.d.docs.opening) && forget {
+            self.d.docs.hist.pop(true);
+        }
+    }
+
     /// 開こうとしたファイルが読めなかった: 開く前に積んだ文書に戻す（serve の系は前のまま）
     pub(super) fn revert_open(&mut self) {
+        self.d.docs.forget = false;
         if !std::mem::take(&mut self.d.docs.opening) {
             return;
         }

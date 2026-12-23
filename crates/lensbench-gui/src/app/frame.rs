@@ -11,11 +11,10 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
             new.push(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
         }
-        // パレットの欄は値を決める欄でない
-        let typing = typing(ctx) && !self.palette.open || self.wins.was_typing;
+        let typing = self.typing(ctx);
         // 閉じ直したときは待たせない（決められない字が残る欄はフォーカスを持ったままで、止めるのを繰り返してしまう）
         #[cfg(not(target_arch = "wasm32"))]
-        if ctx.input(|i| i.viewport().close_requested()) {
+        if self.close_held || ctx.input(|i| i.viewport().close_requested()) {
             let again = std::mem::take(&mut self.quit_again);
             if typing && !again && !self.unattended() {
                 new.push(Msg::Quit);
@@ -29,6 +28,11 @@ impl App {
             self.dispatch(ctx, m);
         }
         later
+    }
+
+    /// 値を決める欄に書いている途中か（パレットの欄は値を決める欄でない）
+    pub(super) fn typing(&self, ctx: &egui::Context) -> bool {
+        typing(ctx) && !self.palette.open || self.wins.was_typing
     }
 
     /// 欄が値を決めた後に、待たせていた操作を当てる（欄が頼んだ操作の後に並べる）

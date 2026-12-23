@@ -263,3 +263,35 @@ fn flow_close_window_saves_every_tab() {
     assert_eq!(d.app().c.doc_count(), 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 画面を描かない回（最小化している・描画が遅れている）に閉じる頼みが来ても、失う変更があれば止めて、描いたときに聞く
+#[test]
+fn flow_close_without_a_frame_still_asks() {
+    // 描かない回に閉じる頼みを渡し、窓へ頼んだことを返す
+    fn close(d: &mut Drive, minimized: bool) -> Vec<egui::ViewportCommand> {
+        let ctx = d.h.ctx.clone();
+        let mut raw = egui::RawInput::default();
+        let root = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+        root.minimized = Some(minimized);
+        root.events.push(egui::ViewportEvent::Close);
+        let app = d.h.state_mut();
+        let mut out = ctx.run_logic(&raw, |ctx| {
+            eframe::App::logic(app, ctx, &mut eframe::Frame::_new_kittest());
+        });
+        (out.viewport_commands.remove(&egui::ViewportId::ROOT)).unwrap_or_default()
+    }
+    for minimized in [false, true] {
+        let mut d = Drive::quiet("close without a frame", open(P5));
+        assert_eq!(close(&mut d, minimized), [], "nothing to lose");
+        d.settle();
+        assert!(!d.asked());
+        d.add_state();
+        let asks = close(&mut d, minimized);
+        assert_eq!(asks[0], egui::ViewportCommand::CancelClose);
+        // 最小化したままだと聞く窓が見えない
+        let shown = asks.contains(&egui::ViewportCommand::Minimized(false));
+        assert_eq!(shown, minimized);
+        d.settle();
+        assert!(d.asked(), "minimized: {minimized}");
+    }
+}

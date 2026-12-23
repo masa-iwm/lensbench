@@ -462,7 +462,7 @@ impl Core {
     ) -> Option<String> {
         match d.tag {
             Tag::Load => {
-                self.d.docs.opening = false;
+                self.opened();
                 self.d.combo_hist.land(true);
                 if d.replies[0].method == "reload" {
                     text = tr("Reloaded").into();

@@ -413,8 +413,9 @@ pub(crate) struct App {
     /// 欄に書いている途中に届いた操作
     held_keys: held_keys::HeldKeys,
     /// 窓を閉じるのを止めて、欄が値を決めた後に閉じ直す途中か
-    #[cfg(not(target_arch = "wasm32"))]
     quit_again: bool,
+    /// 窓を閉じるのを止めたところ（[`App::hold_close`]。次に画面を描くときに、値を決めるか保存を聞く）
+    close_held: bool,
     held: held_output::HeldOutput,
     /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
     dragging_tab: Option<(u64, egui::Pos2)>,
@@ -1472,8 +1473,8 @@ impl App {
             history_at: None,
             areas_ui: Default::default(),
             held_keys: Default::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             quit_again: false,
+            close_held: false,
             tour: None,
             perf: args.perf.clone().map(|f| perf_probe::Probe::new(f, cc)),
             decorations: None,
@@ -1557,9 +1558,7 @@ impl App {
             .or(args.open.as_ref())
             .or(tour_open.as_ref())
         {
-            // 起動で開くファイルは今のタブに（前の組合せは元に戻す段に残る。今までと同じ）
-            app.c.open_here = true;
-            app.c.open_doc(p);
+            app.c.open_at_start(p, args.serve);
         }
     }
 
@@ -1715,6 +1714,7 @@ impl App {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.held.tell(ctx);
+        self.hold_close(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
