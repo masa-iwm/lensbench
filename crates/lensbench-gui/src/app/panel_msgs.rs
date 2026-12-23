@@ -358,10 +358,15 @@ impl Core {
                         .find(|v| v.name.trim().is_empty())
                     {
                         Some(v) => v.name = name.clone(),
-                        None => self.d.p.opt.vars.push(crate::optim_panel::VarRow {
-                            name: name.clone(),
-                            ..Default::default()
-                        }),
+                        None => self
+                            .d
+                            .p
+                            .opt
+                            .vars
+                            .push(lensbench_gui_model::run_set::opt::VarRow {
+                                name: name.clone(),
+                                ..Default::default()
+                            }),
                     }
                 }
                 self.msgs.push(Msg::FocusKind(Kind::Run(RunKind::Optimize)));

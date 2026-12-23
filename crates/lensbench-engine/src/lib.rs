@@ -30,5 +30,5 @@ pub use session::{
     CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data, DrawingReq, Files,
     GetReq, GuiErr, GuiOpen, Layout3d, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, LoadStep,
     Mesh3d, PluginInput, PluginReq, PluginValue, ReportReq, Request, Scope, SearchReq, Session,
-    StepReq, ThermalReq, TraceReq,
+    StepReq, TraceReq,
 };

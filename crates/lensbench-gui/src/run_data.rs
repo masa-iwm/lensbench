@@ -11,8 +11,8 @@ use lensbench_engine::session::views::{self, OptimizeView, ThermalView, ZoomView
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::optim_panel::{merit_unit, OptPanel};
 use lensbench_gui_base::i18n::tr;
+use lensbench_gui_model::run_set::opt::{merit_unit, OptSet};
 
 /// 文書の実行の履歴
 pub(crate) type Runs = lensbench_docedit::runs::Runs<RunData>;
@@ -109,7 +109,7 @@ impl Default for RunData {
 
 /// 回した設定 params の評価関数の単位
 fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
-    let mut p = OptPanel::new();
+    let mut p = OptSet::new();
     match kind {
         RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p),
         _ => (1.0, ""),

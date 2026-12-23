@@ -1,17 +1,17 @@
 //! 差し替え探索のパネルの設定の欄: 型・既定・範囲は設定の型 [`SwapSpec`] のスキーマから取り、ここには欄の名前・説明・
-//! 並びだけを置く（[`crate::argform::schema`]）。
+//! 並びだけを置く（[`crate::run_set::desc`]）。
 
 use lensbench_design::swap::SwapSpec;
 
-use crate::argform::schema::{Desc, Field};
+use crate::run_set::desc::{Desc, Field};
 
 /// 入切の組（省けばしない設定のオブジェクト）
 const SECTIONS: [&str; 4] = ["prescreen", "beam", "hammer", "paraxial"];
 
 /// 一緒に使えない組（入れた組のほかを切る）
-pub(super) const METHODS: [&str; 3] = ["prescreen", "beam", "hammer"];
+pub const METHODS: [&str; 3] = ["prescreen", "beam", "hammer"];
 
-pub(crate) const FIELDS: &[Field] = &[
+pub const FIELDS: &[Field] = &[
     Field::new("merit", "Merit function").labels(&["RMS spot", "RMS wavefront"]),
     Field::new("reference", "Reference").labels(&["Centroid", "Chief ray"]),
     Field::new("rings", "Rings"),
@@ -44,4 +44,4 @@ fn schema() -> serde_json::Value {
 }
 
 /// 差し替え探索の設定の記述
-pub(crate) static DESC: Desc = Desc::new("swap", FIELDS, &SECTIONS, schema);
+pub static DESC: Desc = Desc::new("swap", FIELDS, &SECTIONS, schema);

@@ -512,9 +512,7 @@ impl Core {
     /// 空のパネルは入れない
     fn panels_value(&self) -> Value {
         let mut v = serde_json::Map::new();
-        if self.d.p.opt.vars.iter().any(|x| !x.name.trim().is_empty())
-            || !self.d.p.opt.terms.is_empty()
-        {
+        if self.d.p.opt.has_vars() || !self.d.p.opt.terms.is_empty() {
             if let Ok(p) = self.d.p.opt.params() {
                 v.insert("optimize".into(), p);
             }
@@ -528,14 +526,14 @@ impl Core {
             }
         }
         if let Ok(p) = self.d.p.swap.spec() {
-            if p != crate::swap_panel::SwapPanel::default()
+            if p != lensbench_gui_model::run_set::swap::SwapSet::default()
                 .spec()
                 .unwrap_or(Value::Null)
             {
                 v.insert("swap".into(), p);
             }
         }
-        if let Some(p) = self.d.p.zoom.saved() {
+        if let Some(p) = lensbench_gui_model::run_set::zoom::saved(&self.d.p.zoom) {
             v.insert("zoom".into(), p);
         }
         if !self.d.p.thermal.is_empty() {
@@ -558,20 +556,16 @@ impl Core {
 
     /// [`Core::panels_value`] をパネルに戻す（読めない項目は飛ばす）
     fn set_panels(&mut self, v: &Value) {
-        if let Some(p) = v.get("optimize") {
-            let _ = self.d.p.opt.set_params(p);
-        }
-        if let Some(p) = v.get("tolerance") {
-            let _ = self.d.p.tol.set_spec(p);
-        }
-        if let Some(p) = v.get("swap") {
-            let _ = self.d.p.swap.set_spec(p);
-        }
-        if let Some(p) = v.get("zoom") {
-            self.d.p.zoom.restore(p);
-        }
-        if let Some(p) = v.get("thermal") {
-            let _ = self.d.p.thermal.set_params(p);
+        for k in [
+            RunKind::Optimize,
+            RunKind::Tolerance,
+            RunKind::Swap,
+            RunKind::Zoom,
+            RunKind::Thermal,
+        ] {
+            if let Some(p) = v.get(k.name()) {
+                let _ = self.d.p.load_set(k, p);
+            }
         }
         if let Some(p) = v.get("analyses") {
             self.d.p.ana.restore(p);

@@ -11,8 +11,31 @@ use serde_json::{json, Value};
 use lensbench_gui_base::argform::{exclusive_groups, split, step_text, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::fields::{self, combo_width, room, text_width, Widths};
+use lensbench_gui_model::run_set::desc::Desc;
 
-pub(crate) mod schema;
+/// 設定の記述（[`Desc`]）から欄を並べる口
+pub(crate) trait DescUi {
+    /// 欄を並べる（names の順）。値を変えたら true
+    fn ui(
+        &self,
+        ui: &mut Ui,
+        salt: &str,
+        vals: &mut BTreeMap<String, String>,
+        names: &[&str],
+    ) -> bool;
+}
+
+impl DescUi for Desc {
+    fn ui(
+        &self,
+        ui: &mut Ui,
+        salt: &str,
+        vals: &mut BTreeMap<String, String>,
+        names: &[&str],
+    ) -> bool {
+        form(ui, (self.id(), salt), &self.pick(names), vals)
+    }
+}
 
 /// 同梱の解析の引数で、短い名前も短い説明の頭も無いもの（「解析 引数: 説明」の一覧。空が正しい。結合試験 tests/argform_titles.rs）
 pub(crate) fn args_without_titles() -> Vec<String> {

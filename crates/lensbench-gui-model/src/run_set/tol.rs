@@ -1,15 +1,15 @@
 //! 公差のパネルの設定の欄: 型・既定・範囲は設定の型 [`TolSpec`] のスキーマから取り、ここには欄の名前・説明・
-//! 並びだけを置く（[`crate::argform::schema`]）。玉・群・個別の公差の表、補償子・評価関数・構成は欄でなく
+//! 並びだけを置く（[`crate::run_set::desc`]）。玉・群・個別の公差の表、補償子・評価関数・構成は欄でなく
 //! 表と最適化のパネルの欄で持つ。
 
 use lensbench_design::tol_spec::TolSpec;
 
-use crate::argform::schema::{Desc, Field};
+use crate::run_set::desc::{Desc, Field};
 
 /// 入切の組（省けばしない設定のオブジェクト）
 const SECTIONS: [&str; 2] = ["radial", "inverse"];
 
-pub(crate) const FIELDS: &[Field] = &[
+pub const FIELDS: &[Field] = &[
     Field::new("preset", "Lens tolerance set")
         .ty("choice")
         .choices(
@@ -60,4 +60,4 @@ fn schema() -> serde_json::Value {
 }
 
 /// 公差の設定の記述
-pub(crate) static DESC: Desc = Desc::new("tol", FIELDS, &SECTIONS, schema);
+pub static DESC: Desc = Desc::new("tol", FIELDS, &SECTIONS, schema);

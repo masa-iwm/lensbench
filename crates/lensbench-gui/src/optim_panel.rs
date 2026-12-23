@@ -1,425 +1,65 @@
 //! 最適化のパネル: 変数・評価関数の項・設定を並べ、serve の `optimize` で減衰最小二乗を回す。
 //!
-//! 設定は serve の `optimize` の params と同じ JSON（[`OptPanel::params`]）で、そのままファイルに保存・読込できる。
+//! 設定は serve の `optimize` の params と同じ JSON（[`OptSet::params`]）で、そのままファイルに保存・読込できる。
 //! 項の種類とキーは `lensbench_design::merit`（CLI の `--term`）と同じ。走っている間は
 //! [`lensbench_engine::optimize_progress`] で評価関数の履歴を読み、止めるのは
 //! [`lensbench_engine::optimize_cancel`]。
 
 use egui::{RichText, Ui};
 use egui_plot::{Line, Plot};
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 
 use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
-use lensbench_gui_kit::widgets::help;
+use lensbench_gui_kit::widgets::{help, sheet::SheetState};
 
-mod fields;
-mod keys;
-mod kinds;
 mod search;
 mod sheets;
-#[cfg(test)]
-pub(crate) use fields::FIELDS;
-use keys::keys;
-pub(crate) use keys::TERM_TYPES;
-pub(crate) use kinds::merit_unit;
-use kinds::{defaults, type_hint};
+use crate::argform::DescUi;
 use lensbench_engine::session::views::{OptimizeView, TermValue};
+use lensbench_gui_model::run_set::opt::{
+    int_list, keys, pair, term_json, type_hint, KeyKind, OptSet, TermRow, VarRow, DESC, TERM_TYPES,
+};
 pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply};
 
-/// 項のキーの値の書き方
-#[derive(Clone, Copy, PartialEq)]
-enum KeyKind {
-    Num,
-    Int,
-    /// 視野: 番号か「hx, hy」
-    Field,
-    /// 「x, y」
-    Pair,
-    Choice(&'static [&'static str]),
-    /// true・false
-    Bool,
-    /// JSON の値の並び（`[` `]` を除いて、カンマで区切る。calc の引数）
-    JsonList,
-    /// ZPL マクロ: 番号（ZPLnn.ZPL）か名前
-    Macro,
-    /// 文字列（ファイルのパス）
-    Text,
-    /// フォルダの並び（`;` で区切る）
-    Dirs,
-    /// JSON のオブジェクト（プラグインの設定・入力）
-    Json,
+/// 設定の欄を並べる（names の順）。値を変えたら true
+pub(crate) fn fields_ui(ui: &mut Ui, p: &mut OptSet, salt: &str, names: &[&str]) -> bool {
+    DESC.ui(ui, salt, &mut p.set, names)
 }
 
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct VarRow {
-    pub name: String,
-    pub lo: String,
-    pub hi: String,
-    /// 効く構成（「1, 2」。空はすべて）
-    pub configs: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct TermRow {
-    pub ty: String,
-    /// キーの値（空は省く）
-    pub vals: Vec<(String, String)>,
-    pub weight: String,
-    pub config: String,
-}
-
-impl TermRow {
-    pub(crate) fn new(ty: &str) -> TermRow {
-        let mut t = TermRow {
-            ty: ty.into(),
-            ..Default::default()
-        };
-        for (k, v) in defaults(ty) {
-            t.set(k, v);
-        }
-        t
-    }
-    fn get(&self, k: &str) -> &str {
-        self.vals
-            .iter()
-            .find(|(a, _)| a == k)
-            .map(|(_, v)| v.as_str())
-            .unwrap_or("")
-    }
-    fn set(&mut self, k: &str, v: &str) {
-        match self.vals.iter_mut().find(|(a, _)| a == k) {
-            Some(x) => x.1 = v.into(),
-            None => self.vals.push((k.into(), v.into())),
-        }
-    }
-}
-
-/// 設定は serde で往復する（Web 版の別の窓との写し）。走りと結果は実行の履歴（[`crate::run_data::Runs`]）が持つ。表の選択は写さない
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct OptPanel {
-    pub vars: Vec<VarRow>,
-    pub terms: Vec<TermRow>,
-    /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
-    pub set: std::collections::BTreeMap<String, String>,
-    /// ガラスの置き換えを反映するとき、状態だけに書くか
-    pub glass_states_only: bool,
-    pub new_var: String,
-    pub new_term: String,
-    /// 変数・項の表の選択と書き換え中の文字
-    #[serde(skip)]
-    pub vars_sheet: lensbench_gui_kit::widgets::sheet::SheetState,
-    #[serde(skip)]
-    pub terms_sheet: TermsState,
-}
-
-impl OptPanel {
-    pub(crate) fn new() -> OptPanel {
-        OptPanel {
-            new_term: "paraxial".into(),
-            ..Default::default()
-        }
-    }
-
-    /// 設定の欄の値（空なら設定の型の既定）
-    pub(crate) fn val(&self, name: &str) -> Value {
-        fields::DESC.val(&self.set, name)
-    }
-
-    /// 入切の組（Hammer・非球面の探索・ガラスの置き換え）が入っているか
-    pub(crate) fn on(&self, name: &str) -> bool {
-        fields::DESC.on(&self.set, name)
-    }
-
-    /// 既定の評価関数の名前（spot・wavefront・none）
-    pub(crate) fn merit(&self) -> String {
-        self.val("merit").as_str().unwrap_or("spot").to_string()
-    }
-
-    /// 大域の探索の始点の数
-    pub(crate) fn starts(&self) -> u64 {
-        self.val("starts").as_u64().unwrap_or(0)
-    }
-
-    /// 設定の欄を並べる（names の順）。値を変えたら true
-    pub(crate) fn fields_ui(&mut self, ui: &mut Ui, salt: &str, names: &[&str]) -> bool {
-        fields::DESC.ui(ui, salt, &mut self.set, names)
-    }
-
-    /// 項の表の値の列: 結果 r を出した設定 params の項と同じ行なら、結果の（後の）値と寄与
-    pub(crate) fn term_vals(
-        &self,
-        run: Option<(&OptimizeView, &Value)>,
-    ) -> Vec<Option<(f64, f64)>> {
-        let Some((r, params)) = run else {
-            return vec![None; self.terms.len()];
-        };
-        let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
-        // 結果の項はコメントの行を飛ばした順
-        let mut k = 0;
-        self.terms
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                if t.ty == "comment" {
-                    return None;
-                }
-                k += 1;
-                (term_json(t).ok().as_ref() == params["terms"].get(i))
-                    .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
-                    .flatten()
-            })
-            .collect()
-    }
-
-    /// serve の optimize の params（保存するファイルと同じ）
-    pub(crate) fn params(&self) -> Result<Value, String> {
-        let num = |s: &str, what: &str| -> Result<Option<f64>, String> {
-            let t = s.trim();
-            if t.is_empty() {
-                return Ok(None);
-            }
-            t.parse::<f64>()
-                .map(Some)
-                .map_err(|_| trf("Value of {} is not a number: {}", &[&what, &t]))
-        };
-        let mut vars = Vec::new();
-        for v in &self.vars {
-            let name = v.name.trim();
-            if name.is_empty() {
-                continue;
-            }
-            let mut o = Map::new();
-            o.insert("name".into(), json!(name));
-            if let Some(x) = num(&v.lo, name)? {
-                o.insert("lo".into(), json!(x));
-            }
-            if let Some(x) = num(&v.hi, name)? {
-                o.insert("hi".into(), json!(x));
-            }
-            let cs = int_list(&v.configs).map_err(|e| format!("{name}: {e}"))?;
-            if !cs.is_empty() {
-                o.insert("configs".into(), json!(cs));
-            }
-            vars.push(Value::Object(o));
-        }
-        let mut terms = Vec::new();
-        for (i, t) in self.terms.iter().enumerate() {
-            terms.push(term_json(t).map_err(|e| trf("Term {}: {}", &[&(i + 1), &e]))?);
-        }
-        let mut p = Value::Object(fields::DESC.to_params(&self.set)?);
-        if self.on("glass") && p["glass"]["surfaces"].as_array().is_none_or(Vec::is_empty) {
-            return Err(tr("List the surfaces for glass substitution (e.g. 1, 3, 6)").to_string());
-        }
-        p["vars"] = json!(vars);
-        p["terms"] = json!(terms);
-        Ok(p)
-    }
-
-    /// 保存したファイル（params と同じ形）から
-    pub(crate) fn set_params(&mut self, p: &Value) -> Result<(), String> {
-        let mut n = OptPanel::new();
-        n.set = fields::DESC.vals_of(p);
-        // null の評価関数はなし
-        if p.get("merit").is_some_and(Value::is_null) {
-            n.set.insert("merit".into(), "none".into());
-        }
-        for v in p["vars"].as_array().into_iter().flatten() {
-            n.vars.push(match v {
-                Value::String(s) => VarRow {
-                    name: s.clone(),
-                    ..Default::default()
-                },
-                _ => VarRow {
-                    name: v["name"].as_str().unwrap_or_default().into(),
-                    lo: v.get("lo").map(text_of).unwrap_or_default(),
-                    hi: v.get("hi").map(text_of).unwrap_or_default(),
-                    configs: v["configs"]
-                        .as_array()
-                        .map(|a| a.iter().map(text_of).collect::<Vec<_>>().join(", "))
-                        .unwrap_or_default(),
-                },
-            });
-        }
-        n.terms = term_rows(&p["terms"])?;
-        n.new_var = std::mem::take(&mut self.new_var);
-        *self = n;
-        Ok(())
-    }
-}
-
-/// 項の JSON の並びから欄の行へ
-pub(crate) fn term_rows(v: &Value) -> Result<Vec<TermRow>, String> {
-    let mut out = Vec::new();
-    {
-        for (i, t) in v.as_array().into_iter().flatten().enumerate() {
-            let o = t
-                .as_object()
-                .ok_or_else(|| trf("Term {} is not an object", &[&(i + 1)]))?;
-            let ty = o.get("type").and_then(Value::as_str).unwrap_or_default();
-            if !TERM_TYPES.contains(&ty) {
-                return Err(trf("Term {} has type {}", &[&(i + 1), &ty]));
-            }
-            let mut r = TermRow {
-                ty: ty.into(),
-                ..Default::default()
-            };
-            for (k, v) in o {
-                match k.as_str() {
-                    "type" => {}
-                    "weight" => r.weight = text_of(v),
-                    "config" => r.config = text_of(v),
-                    // フォルダの並びは ; で区切る（パスに , がありうる）
-                    "macro_dirs" => r.vals.push((
-                        k.clone(),
-                        v.as_array()
-                            .map(|a| a.iter().map(text_of).collect::<Vec<_>>().join("; "))
-                            .unwrap_or_else(|| text_of(v)),
-                    )),
-                    // 欄の無い鍵は、保存で読んだ形に戻る文字に（数に見える文字列は引用符つき）
-                    _ if !keys(ty).iter().any(|(a, _)| a == k) => {
-                        r.vals.push((k.clone(), loose_text(v)))
-                    }
-                    _ => r.vals.push((k.clone(), text_of(v))),
-                }
-            }
-            out.push(r);
-        }
-    }
-    Ok(out)
-}
-
-/// 欄の行から項の JSON の並びへ
-pub(crate) fn terms_json(terms: &[TermRow]) -> Result<Vec<Value>, String> {
-    terms
+/// 項の表の値の列: 結果 r を出した設定 params の項と同じ行なら、結果の（後の）値と寄与
+pub(crate) fn term_vals(
+    p: &OptSet,
+    run: Option<(&OptimizeView, &Value)>,
+) -> Vec<Option<(f64, f64)>> {
+    let Some((r, params)) = run else {
+        return vec![None; p.terms.len()];
+    };
+    let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
+    // 結果の項はコメントの行を飛ばした順
+    let mut k = 0;
+    p.terms
         .iter()
         .enumerate()
-        .map(|(i, t)| term_json(t).map_err(|e| trf("Term {}: {}", &[&(i + 1), &e])))
-        .collect()
-}
-
-/// JSON の値を欄の文字列に
-pub(crate) fn text_of(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Number(x) => x.to_string(),
-        Value::Array(a) => a.iter().map(text_of).collect::<Vec<_>>().join(", "),
-        Value::Null => String::new(),
-        x => x.to_string(),
-    }
-}
-
-fn int_list(s: &str) -> Result<Vec<u64>, String> {
-    s.split(',')
-        .map(str::trim)
-        .filter(|x| !x.is_empty())
-        .map(|x| {
-            x.parse::<u64>()
-                .map_err(|_| trf("State number {} is not an integer", &[&x]))
+        .map(|(i, t)| {
+            if t.ty == "comment" {
+                return None;
+            }
+            k += 1;
+            (term_json(t).ok().as_ref() == params["terms"].get(i))
+                .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
+                .flatten()
         })
         .collect()
 }
 
-fn pair(t: &str) -> Option<Value> {
-    let v: Vec<f64> = t
-        .split(',')
-        .map(|x| x.trim().parse::<f64>())
-        .collect::<Result<_, _>>()
-        .ok()?;
-    (v.len() == 2).then(|| json!(v))
-}
-
-/// 欄の無い鍵の文字列を JSON の値に（[`loose_text`] の逆）。引用符で囲んだ文字は文字列
-fn loose(v: &str) -> Value {
-    if let Ok(x) = serde_json::from_str::<Value>(v) {
-        return x;
-    }
-    match serde_json::from_str::<Value>(&format!("[{v}]")) {
-        Ok(x) if x.as_array().is_some_and(|a| a.len() > 1) => x,
-        _ => json!(v),
-    }
-}
-
-/// 欄の無い鍵の JSON の値を欄の文字に（[`loose`] で同じ値に戻る）。数・true などに見える文字列は引用符で囲む
-fn loose_text(v: &Value) -> String {
-    match v {
-        Value::String(s) if loose(s) != *v => Value::String(s.clone()).to_string(),
-        _ => text_of(v),
-    }
-}
-
-/// 項の行を JSON に（`lensbench_design::merit` の形）
-fn term_json(t: &TermRow) -> Result<Value, String> {
-    let mut o = Map::new();
-    o.insert("type".into(), json!(t.ty));
-    let ks = keys(&t.ty);
-    for (k, v) in &t.vals {
-        let v = v.trim();
-        if v.is_empty() {
-            continue;
-        }
-        let bad = || trf("Value of {}: {}", &[k, &v]);
-        // 欄の無い鍵は、読んだときの JSON の形に戻す（数・true/false・並び・オブジェクト、ほかは文字列）
-        let Some(kind) = ks.iter().find(|(a, _)| a == k).map(|x| x.1) else {
-            o.insert(k.clone(), loose(v));
-            continue;
-        };
-        let x = match kind {
-            KeyKind::Num => json!(v.parse::<f64>().map_err(|_| bad())?),
-            KeyKind::Int => json!(v.parse::<u64>().map_err(|_| bad())?),
-            KeyKind::Field => match v.parse::<u64>() {
-                Ok(i) => json!(i),
-                Err(_) => pair(v).ok_or_else(bad)?,
-            },
-            KeyKind::Pair => pair(v).ok_or_else(bad)?,
-            KeyKind::Choice(_) | KeyKind::Text => json!(v),
-            KeyKind::Bool => json!(v == "true"),
-            KeyKind::JsonList => {
-                serde_json::from_str::<Value>(&format!("[{v}]")).map_err(|_| bad())?
-            }
-            KeyKind::Json => {
-                let x: Value = serde_json::from_str(v).map_err(|_| bad())?;
-                if !x.is_object() {
-                    return Err(bad());
-                }
-                x
-            }
-            KeyKind::Macro => match v.parse::<u64>() {
-                Ok(i) => json!(i),
-                Err(_) => json!(v),
-            },
-            KeyKind::Dirs => json!(v
-                .split(';')
-                .map(str::trim)
-                .filter(|x| !x.is_empty())
-                .collect::<Vec<_>>()),
-        };
-        o.insert(k.clone(), x);
-    }
-    if !t.weight.trim().is_empty() {
-        let w = t.weight.trim();
-        o.insert(
-            "weight".into(),
-            json!(w
-                .parse::<f64>()
-                .map_err(|_| trf("Weight {} is not a number", &[&w]))?),
-        );
-    }
-    if !t.config.trim().is_empty() {
-        let c = t.config.trim();
-        o.insert(
-            "config".into(),
-            json!(c
-                .parse::<u64>()
-                .map_err(|_| trf("State number {} is not an integer", &[&c]))?),
-        );
-    }
-    Ok(Value::Object(o))
+/// 変数・項の表の選択と書き換え中の文字（設定とは別に持つ。設定を写しても残る）
+#[derive(Default)]
+pub(crate) struct OptSheets {
+    pub vars: SheetState,
+    pub terms: TermsState,
 }
 
 /// 変数の候補（面の表の行・玉と群）
@@ -450,13 +90,8 @@ pub(crate) fn var_value(rows: &[crate::lens_data::Row], name: &str) -> Option<f6
     .filter(|x| x.is_finite() || f == "r")
 }
 
-/// 変数があるか（無ければ回せない）
-pub(crate) fn has_vars(p: &OptPanel) -> bool {
-    p.vars.iter().any(|v| !v.name.trim().is_empty())
-}
-
 /// 右の設定の欄（既定の評価関数、反復、大域の探索とガラスの置き換え）
-pub(crate) fn settings(ui: &mut Ui, p: &mut OptPanel) {
+pub(crate) fn settings(ui: &mut Ui, p: &mut OptSet) {
     section(ui, "opt_merit_sec", tr("Merit function"), |ui| {
         merit_fields(ui, p)
     });
@@ -488,7 +123,8 @@ fn fmt_g(x: f64) -> String {
 /// 変数の表。上の 1 行に head（表の頭）と足す欄を並べ、note は「?」に足す説明
 pub(crate) fn vars_ui(
     ui: &mut Ui,
-    p: &mut OptPanel,
+    p: &mut OptSet,
+    st: &mut SheetState,
     c: &Cands,
     note: Option<&str>,
     head: impl FnOnce(&mut Ui),
@@ -541,15 +177,15 @@ pub(crate) fn vars_ui(
             names: pp::names(&c.sys, set),
             multi,
         };
-        lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", &mut p.vars_sheet, &mut vs);
+        lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", st, &mut vs);
     }
 }
 
 /// 既定の評価関数の欄（最適化・公差）
-pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptPanel) {
-    p.fields_ui(ui, "merit", &["merit"]);
+pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptSet) {
+    fields_ui(ui, p, "merit", &["merit"]);
     if p.merit() != "none" {
-        p.fields_ui(ui, "rings", &["rings", "reference"]);
+        fields_ui(ui, p, "rings", &["rings", "reference"]);
         lensbench_gui_kit::widgets::fields::note(
             ui,
             tr("Adds the polychromatic RMS of every field (field weights) as terms."),
@@ -560,7 +196,7 @@ pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptPanel) {
 /// 評価関数の項の表の選択と、パラメータの列を畳んだか
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TermsState {
-    pub sheet: lensbench_gui_kit::widgets::sheet::SheetState,
+    pub sheet: SheetState,
     /// P1..Pn の列を畳んで要約の 1 列にする
     pub fold: bool,
 }
@@ -635,9 +271,10 @@ pub(crate) const SHEET_KEYS: &str = n_(
     "Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates; Delete deletes the selected whole rows, or empties the selected cells; Ctrl+C/V copy and paste.",
 );
 
-fn settings_ui(ui: &mut Ui, p: &mut OptPanel) {
-    p.fields_ui(
+fn settings_ui(ui: &mut Ui, p: &mut OptSet) {
+    fields_ui(
         ui,
+        p,
         "settings",
         &[
             "iters",
@@ -682,7 +319,7 @@ fn stop_label(s: &str) -> &'static str {
 /// 結果を描く。params は回した設定、(scale, unit) は評価関数の単位（項の単位が混ざると単位なし）
 pub(crate) fn result_ui(
     ui: &mut Ui,
-    p: &mut OptPanel,
+    p: &mut OptSet,
     r: &OptimizeView,
     params: &Value,
     (scale, unit): (f64, &str),
@@ -777,21 +414,6 @@ pub(crate) fn result_values(r: &OptimizeView) -> Vec<(String, f64)> {
         .filter(|(i, _)| r.applicable.get(*i) != Some(&false))
         .filter_map(|(i, n)| Some((n.clone(), *r.x.get(i).filter(|v| v.is_finite())?)))
         .collect()
-}
-
-/// 組合せに当てる面の値: "7.t" → (7, "t", 値)。曲率 c は曲率半径 r に。当てられない変数は Err（名前）
-pub(crate) fn combo_edit(name: &str, x: f64) -> Result<(usize, &'static str, Value), String> {
-    let bad = || name.to_string();
-    let (s, k) = name.rsplit_once('.').ok_or_else(bad)?;
-    let j: usize = s.trim().parse().map_err(|_| bad())?;
-    match k.trim().to_ascii_lowercase().as_str() {
-        "t" => Ok((j, "t", json!(x))),
-        "r" => Ok((j, "r", json!(x))),
-        // 曲率 0 は平面（半径 0 の約束）
-        "c" => Ok((j, "r", json!(if x == 0.0 { 0.0 } else { 1.0 / x }))),
-        "k" => Ok((j, "k", json!(x))),
-        _ => Err(bad()),
-    }
 }
 
 #[cfg(test)]

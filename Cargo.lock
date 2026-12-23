@@ -3209,6 +3209,7 @@ version = "0.28.0-dev"
 dependencies = [
  "lensbench-catalog",
  "lensbench-core",
+ "lensbench-design",
  "lensbench-docedit",
  "lensbench-draw",
  "lensbench-formats",

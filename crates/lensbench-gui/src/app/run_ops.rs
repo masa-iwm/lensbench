@@ -7,6 +7,7 @@ use crate::run_data::{finished, RunAct, RunResult};
 use crate::swap_panel as sp;
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
+use lensbench_gui_model::run_set::zoom;
 use lensbench_project::doc_ops;
 
 /// 設定のファイルを選ぶ窓の名前
@@ -162,7 +163,7 @@ impl Core {
             RunKind::Optimize => p.opt.params(),
             RunKind::Swap => p.swap.spec(),
             RunKind::Tolerance => p.tol.spec(),
-            RunKind::Zoom => p.zoom.params(&self.zoom_cands()),
+            RunKind::Zoom => zoom::params(&p.zoom, &self.zoom_cands()),
             RunKind::Thermal => p.thermal.params(),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_params(k),
             #[cfg(not(target_arch = "wasm32"))]
@@ -174,10 +175,10 @@ impl Core {
 
     /// 種類 k を回せる設定（足りない・読めないものがあれば理由）
     pub(super) fn run_ready(&self, k: RunKind) -> Result<Value, String> {
-        if k == RunKind::Optimize && !op::has_vars(&self.d.p.opt) {
+        if k == RunKind::Optimize && !self.d.p.opt.has_vars() {
             return Err(tr("Add at least one variable (a name like 4.t in the Variables tab, or pick with […])").into());
         }
-        if k == RunKind::Swap && !sp::has_slots(&self.d.p.swap) {
+        if k == RunKind::Swap && !self.d.p.swap.has_slots() {
             return Err(tr("Add at least one lens to swap").into());
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -325,7 +326,7 @@ impl Core {
 
     /// 熱の構成の実行 id を、回したときの設定で .zmx に書き出せるか。計算の側は今の場の系から作り直して書くので、
     /// 回したときと同じ系のときだけ（違えば理由を実行に出して None）
-    fn export_spec(&mut self, id: u64) -> Option<lensbench_engine::ThermalReq> {
+    fn export_spec(&mut self, id: u64) -> Option<lensbench_core::thermal::ThermalSpec> {
         let run = self.d.p.runs.get(id)?;
         if !matches!(run.result.result, Some(RunResult::Thermal(_))) {
             return None;
@@ -428,7 +429,7 @@ impl Core {
                 }
                 // 文書の操作にして当てる（置く先の空気が前のブロックで指せない形は断る）
                 let on = first.map_or_else(|| self.d.doc.truth(), |p| (*p).clone());
-                let r = match sp::insert_row_ops(&on, row) {
+                let r = match lensbench_gui_model::run_set::swap::insert_row_ops(&on, row) {
                     Some(ops) => ops
                         .and_then(|ops| doc_ops::apply(&on, &ops))
                         .and_then(|p| doc_ops::diff(self.d.doc.truth_ref(), &p))
@@ -579,7 +580,7 @@ impl Core {
     fn save_run_settings(&mut self, k: RunKind) {
         use lensbench_project::schema::pretty_with_schema;
         let v = match k {
-            RunKind::Zoom => Ok(self.d.p.zoom.saved_json()),
+            RunKind::Zoom => serde_json::to_value(&self.d.p.zoom).map_err(|e| e.to_string()),
             // 解析のパネルの設定のファイル（CLI の --params-file）と同じ形
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 let cfg = self.d.p.ana.cfg(k).cloned().unwrap_or_default();
@@ -626,18 +627,7 @@ impl Core {
             let r = lensbench_core::vfs::read_to_string(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| match k {
-                    RunKind::Optimize => p.opt.set_params(&v),
-                    RunKind::Swap => p.swap.set_spec(&v),
-                    RunKind::Tolerance => p.tol.set_spec(&v),
-                    RunKind::Zoom => p.zoom.set_saved(&v),
-                    RunKind::Thermal => p.thermal.set_params(&v),
-                    RunKind::Nsc | RunKind::Pst | RunKind::Ghost => match p.ana.cfg_mut(k) {
-                        Some(c) => super::ana_menu::load_settings_json(c, &v.to_string()),
-                        None => Ok(()),
-                    },
-                    RunKind::Script => Ok(()),
-                });
+                .and_then(|v| p.load_set(k, &v));
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));
             }

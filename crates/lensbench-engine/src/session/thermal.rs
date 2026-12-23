@@ -2,19 +2,15 @@
 //! `thermal`。どちらも今の構成を構成 1 にし、読み込んだ系は変えない
 
 use super::views::{ConfigRow, ThermalPoint, ThermalView};
-use super::{RpcErr, ThermalReq};
+use super::RpcErr;
 use lensbench_core::report::system_data;
 use lensbench_core::thermal::{make_thermal, Thermal, ThermalSpec};
 use lensbench_core::System;
 
 /// 系 s の今の構成から熱の構成を作る
-pub(super) fn make(s: &System, t: ThermalReq) -> Result<Thermal, RpcErr> {
-    let spec = ThermalSpec {
-        temps: t.temps,
-        pressures: t.pressures,
-    };
+pub(super) fn make(s: &System, t: &ThermalSpec) -> Result<Thermal, RpcErr> {
     let base = s.configs().map_or(1, |c| c.active);
-    Ok(make_thermal(s, base, &spec)?)
+    Ok(make_thermal(s, base, t)?)
 }
 
 /// 像面から近軸の像までの距離 [mm]（像面の局所 z、主波長。像が無限遠なら NaN）
@@ -35,7 +31,7 @@ fn focus_offset(s: &System) -> f64 {
 }
 
 /// `thermal` の結果: 構成ごとの近軸量・作動 F 値と、マルチコンフィグの表
-pub(super) fn view(s: &System, t: ThermalReq) -> Result<ThermalView, RpcErr> {
+pub(super) fn view(s: &System, t: &ThermalSpec) -> Result<ThermalView, RpcErr> {
     let th = make(s, t)?;
     let n = th.system.configs().map_or(1, |c| c.n);
     let configs = (1..=n)

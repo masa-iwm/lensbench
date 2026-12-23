@@ -72,7 +72,7 @@ const REFERENCE: &[&str] = &["centroid", "chief"];
 const QUADRATURE: &[&str] = &["lensbench", "opticstudio", "grid"];
 
 /// 項の種類
-pub(crate) const TERM_TYPES: &[&str] = &[
+pub const TERM_TYPES: &[&str] = &[
     "spot",
     "wavefront",
     "mtf",
@@ -108,7 +108,7 @@ pub(crate) const TERM_TYPES: &[&str] = &[
 ];
 
 /// 種類ごとのキー（weight・config は共通）
-pub(super) fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
+pub fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
     use KeyKind::*;
     match ty {
         "spot" => &[

@@ -1,8 +1,8 @@
 //! 設定の型の JSON スキーマ（schemars）から欄の一覧を作る（設計系のパネルの設定）。
 //!
-//! 型・既定・下限と上限・選択肢はスキーマ（設定の型、CLI・serve・Python と同じ）から取り、GUI は欄の名前・説明・
-//! 空の欄の薄い字だけを [`Field`] で持つ。値は [`super::form`] と同じ文字の表（空は省く＝型の既定）で持ち、
-//! [`to_params`]・[`from_params`] で設定の JSON と行き来する。入切の組（Hammer など、省けばしない
+//! 型・既定・下限と上限・選択肢はスキーマ（設定の型、CLI・serve・Python と同じ）から取り、ここは欄の名前・説明・
+//! 空の欄の薄い字だけを [`Field`] で持つ。値は [`lensbench_gui_base::argform`] の欄と同じ文字の表（空は省く＝型の既定）で持ち、
+//! [`Desc::to_params`]・[`Desc::vals_of`] で設定の JSON と行き来する。入切の組（Hammer など、省けばしない
 //! オブジェクト）は、組の名前の旗と「組.項目」の欄で持つ。
 
 use std::collections::BTreeMap;
@@ -14,7 +14,7 @@ use lensbench_gui_base::argform::{flatten, nest, to_map, value_text, ArgSpec};
 
 /// パネルに出す 1 つの欄: スキーマの項目の名前（入れ子は「.」）と、GUI だけが持つ見せ方
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Field {
+pub struct Field {
     pub name: &'static str,
     /// 欄の名前（訳の鍵）
     pub label: &'static str,
@@ -33,7 +33,7 @@ pub(crate) struct Field {
 }
 
 impl Field {
-    pub(crate) const fn new(name: &'static str, label: &'static str) -> Field {
+    pub const fn new(name: &'static str, label: &'static str) -> Field {
         Field {
             name,
             label,
@@ -46,25 +46,25 @@ impl Field {
             required: false,
         }
     }
-    pub(crate) const fn tip(mut self, t: &'static str) -> Field {
+    pub const fn tip(mut self, t: &'static str) -> Field {
         self.tip = t;
         self
     }
-    pub(crate) const fn hint(mut self, t: &'static str) -> Field {
+    pub const fn hint(mut self, t: &'static str) -> Field {
         self.hint = Some(t);
         self
     }
     /// 空の欄に書き方の例（訳さない）
-    pub(crate) const fn example(mut self, t: &'static str) -> Field {
+    pub const fn example(mut self, t: &'static str) -> Field {
         self.hint = Some(t);
         self.example = true;
         self
     }
-    pub(crate) const fn ty(mut self, t: &'static str) -> Field {
+    pub const fn ty(mut self, t: &'static str) -> Field {
         self.ty = Some(t);
         self
     }
-    pub(crate) const fn choices(
+    pub const fn choices(
         mut self,
         c: &'static [&'static str],
         labels: &'static [&'static str],
@@ -74,19 +74,18 @@ impl Field {
         self
     }
     /// 選択肢の表示だけ（値はスキーマから）
-    pub(crate) const fn labels(mut self, labels: &'static [&'static str]) -> Field {
+    pub const fn labels(mut self, labels: &'static [&'static str]) -> Field {
         self.choice_labels = labels;
         self
     }
-    pub(crate) const fn required(mut self) -> Field {
+    pub const fn required(mut self) -> Field {
         self.required = true;
         self
     }
 }
 
 /// 訳の鍵（訳の表の試験が集める）
-#[cfg(test)]
-pub(crate) fn tr_keys(fields: &[Field]) -> Vec<&'static str> {
+pub fn tr_keys(fields: &[Field]) -> Vec<&'static str> {
     let mut v = Vec::new();
     for f in fields {
         v.push(f.label);
@@ -161,8 +160,9 @@ fn bound(prop: &Value, inner: &Value, keys: &[&str]) -> Option<f64> {
         .find_map(|k| prop[*k].as_f64().or_else(|| inner[*k].as_f64()))
 }
 
-/// 欄の一覧。スキーマに無い名前は panic（パネルの試験で見つける）
-pub(crate) fn specs(schema: &Value, fields: &[Field]) -> Vec<ArgSpec> {
+/// 欄の一覧。スキーマに無い名前は panic（[`Field`] の表の書き誤り。試験 fields_from_schema で見つける）
+#[allow(clippy::panic)]
+fn specs(schema: &Value, fields: &[Field]) -> Vec<ArgSpec> {
     fields
         .iter()
         .map(|f| {
@@ -222,7 +222,7 @@ pub(crate) fn specs(schema: &Value, fields: &[Field]) -> Vec<ArgSpec> {
 }
 
 /// 名前の欄の値（空なら既定。読めなければ既定）
-pub(crate) fn get(specs: &[ArgSpec], vals: &BTreeMap<String, String>, name: &str) -> Value {
+fn get(specs: &[ArgSpec], vals: &BTreeMap<String, String>, name: &str) -> Value {
     let Some(s) = specs.iter().find(|s| s.name == name) else {
         return Value::Null;
     };
@@ -233,12 +233,12 @@ pub(crate) fn get(specs: &[ArgSpec], vals: &BTreeMap<String, String>, name: &str
 }
 
 /// 入切の組が入っているか
-pub(crate) fn on(specs: &[ArgSpec], vals: &BTreeMap<String, String>, name: &str) -> bool {
+fn on(specs: &[ArgSpec], vals: &BTreeMap<String, String>, name: &str) -> bool {
     get(specs, vals, name) == json!(true)
 }
 
-/// 名前の一覧の欄だけ（パネルの組ごとに [`super::form`] へ渡す）
-pub(crate) fn pick<'a>(specs: &'a [ArgSpec], names: &[&str]) -> Vec<&'a ArgSpec> {
+/// 名前の一覧の欄だけ（パネルの組ごとに描く側へ渡す）
+fn pick<'a>(specs: &'a [ArgSpec], names: &[&str]) -> Vec<&'a ArgSpec> {
     names
         .iter()
         .filter_map(|n| specs.iter().find(|s| s.name == *n))
@@ -246,7 +246,7 @@ pub(crate) fn pick<'a>(specs: &'a [ArgSpec], names: &[&str]) -> Vec<&'a ArgSpec>
 }
 
 /// 欄の値から設定の JSON のオブジェクト（空の欄は省く＝型の既定）。`sections` は入切の組の名前
-pub(crate) fn to_params(
+fn to_params(
     specs: &[ArgSpec],
     vals: &BTreeMap<String, String>,
     sections: &[&str],
@@ -282,11 +282,7 @@ pub(crate) fn to_params(
 }
 
 /// 設定の JSON から欄の値（一覧に無い項目と既定と同じ値は持たない。読めない値は欄に残して ⚠ を出し、走らせる前に止める）
-pub(crate) fn from_params(
-    specs: &[ArgSpec],
-    p: &Value,
-    sections: &[&str],
-) -> BTreeMap<String, String> {
+fn from_params(specs: &[ArgSpec], p: &Value, sections: &[&str]) -> BTreeMap<String, String> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     for (k, t) in flatten(p) {
         let Some(s) = specs.iter().find(|s| s.name == k) else {
@@ -312,7 +308,7 @@ pub(crate) fn from_params(
 }
 
 /// パネルの設定の記述: 欄の一覧・入切の組・スキーマ（`static` に置き、欄の一覧はプロセスの中で 1 度だけ作る）
-pub(crate) struct Desc {
+pub struct Desc {
     /// 欄の id の頭（同時に出るパネルで分ける）
     id: &'static str,
     fields: &'static [Field],
@@ -322,7 +318,7 @@ pub(crate) struct Desc {
 }
 
 impl Desc {
-    pub(crate) const fn new(
+    pub const fn new(
         id: &'static str,
         fields: &'static [Field],
         sections: &'static [&'static str],
@@ -337,46 +333,41 @@ impl Desc {
         }
     }
 
-    pub(crate) fn specs(&self) -> &[ArgSpec] {
+    pub fn specs(&self) -> &[ArgSpec] {
         self.specs
             .get_or_init(|| specs(&(self.schema)(), self.fields))
     }
 
+    /// 欄の id の頭（設定の種類ごとに違う）
+    pub fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// 欄のうち names の分（names の順）
+    pub fn pick(&self, names: &[&str]) -> Vec<&ArgSpec> {
+        pick(self.specs(), names)
+    }
+
     /// 欄の値（空なら既定）
-    pub(crate) fn val(&self, vals: &BTreeMap<String, String>, name: &str) -> Value {
+    pub fn val(&self, vals: &BTreeMap<String, String>, name: &str) -> Value {
         get(self.specs(), vals, name)
     }
 
     /// 入切の組が入っているか
-    pub(crate) fn on(&self, vals: &BTreeMap<String, String>, name: &str) -> bool {
+    pub fn on(&self, vals: &BTreeMap<String, String>, name: &str) -> bool {
         on(self.specs(), vals, name)
     }
 
-    /// 欄を並べる（names の順）。値を変えたら true
-    pub(crate) fn ui(
-        &self,
-        ui: &mut egui::Ui,
-        salt: &str,
-        vals: &mut BTreeMap<String, String>,
-        names: &[&str],
-    ) -> bool {
-        let shown = pick(self.specs(), names);
-        super::form(ui, (self.id, salt), &shown, vals)
-    }
-
-    pub(crate) fn to_params(
-        &self,
-        vals: &BTreeMap<String, String>,
-    ) -> Result<Map<String, Value>, String> {
+    pub fn to_params(&self, vals: &BTreeMap<String, String>) -> Result<Map<String, Value>, String> {
         to_params(self.specs(), vals, self.sections)
     }
 
-    pub(crate) fn vals_of(&self, p: &Value) -> BTreeMap<String, String> {
+    pub fn vals_of(&self, p: &Value) -> BTreeMap<String, String> {
         from_params(self.specs(), p, self.sections)
     }
 
     /// 一緒に使えない組: 入れた組のほかを切る（`before` は描く前の値）
-    pub(crate) fn exclusive(
+    pub fn exclusive(
         &self,
         before: &BTreeMap<String, String>,
         vals: &mut BTreeMap<String, String>,

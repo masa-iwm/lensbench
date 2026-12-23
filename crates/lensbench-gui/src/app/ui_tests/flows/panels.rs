@@ -395,7 +395,7 @@ fn flow_optimize_block_vars() {
     {
         let p = &mut d.h.state_mut().c.d.p.opt;
         for n in [format!("{j}.r"), format!("{ja}.t")] {
-            p.vars.push(crate::optim_panel::VarRow {
+            p.vars.push(lensbench_gui_model::run_set::opt::VarRow {
                 name: n,
                 ..Default::default()
             });

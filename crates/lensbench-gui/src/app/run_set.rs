@@ -170,26 +170,26 @@ impl Core {
                     (RunTable::Variables, RunKind::Swap) => {
                         ui.horizontal(&mut head);
                         if let Some(c) = &swap_cands {
-                            sp::tables(ui, &mut p.swap, c);
+                            sp::tables(ui, &mut p.swap, &mut p.run_sheets.swap, c);
                         }
                     }
                     (RunTable::Variables, RunKind::Zoom) => {
                         ui.horizontal(&mut head);
-                        zp::tables(ui, &mut p.zoom, &zoom_cands, &sys);
+                        zp::tables(ui, &mut p.zoom, &mut p.run_sheets.zoom, &zoom_cands, &sys);
                     }
                     (RunTable::Variables, RunKind::Tolerance) => {
                         let note = tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.).");
-                        op::vars_ui(ui, &mut p.tol.opt, &cands, Some(note), &mut head);
+                        op::vars_ui(ui, &mut p.tol.opt, &mut p.run_sheets.tol_opt.vars, &cands, Some(note), &mut head);
                     }
                     (RunTable::Variables, _) => {
-                        op::vars_ui(ui, &mut p.opt, &cands, None, &mut head);
+                        op::vars_ui(ui, &mut p.opt, &mut p.run_sheets.opt.vars, &cands, None, &mut head);
                     }
                     (RunTable::Merit, RunKind::Swap) => {
-                        sp::terms_table(ui, &mut p.swap, &mut head);
+                        sp::terms_table(ui, &mut p.swap, &mut p.run_sheets.swap, &mut head);
                     }
                     (RunTable::Merit, RunKind::Tolerance) => {
                         let o = &mut p.tol.opt;
-                        let st = &mut o.terms_sheet;
+                        let st = &mut p.run_sheets.tol_opt.terms;
                         op::terms_ui(ui, "tol", &mut o.terms, &mut o.new_term, st, None, &mut head);
                     }
                     (RunTable::Merit, _) => {
@@ -198,9 +198,9 @@ impl Core {
                             Some(RunResult::Optimize(x)) => Some((&**x, &r.params)),
                             _ => None,
                         });
-                        let vals = p.opt.term_vals(run);
+                        let vals = op::term_vals(&p.opt, run);
                         let o = &mut p.opt;
-                        let st = &mut o.terms_sheet;
+                        let st = &mut p.run_sheets.opt.terms;
                         let head = |ui: &mut Ui| {
                             head(ui);
                             eval = ui

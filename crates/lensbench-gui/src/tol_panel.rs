@@ -10,17 +10,17 @@ use egui::{RichText, Ui};
 use egui_plot::{Line, Plot, PlotPoints};
 use serde_json::{json, Map, Value};
 
+use crate::argform::DescUi;
 use crate::json_view::fmt_num;
-use crate::optim_panel::{self as op, section, text_of, OptPanel};
+use crate::optim_panel::{self as op, section};
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
+use lensbench_gui_model::run_set::opt::{text_of, OptSet};
+use lensbench_gui_model::run_set::tol as fields;
 
-mod fields;
-#[cfg(test)]
-pub(crate) use fields::FIELDS;
 mod inverse;
 mod listed;
 mod sheets;
@@ -97,7 +97,7 @@ pub(crate) struct TolPanel {
     pub groups: Vec<GroupRow>,
     pub tols: Vec<TolRow>,
     /// 補償子（vars）・評価関数（merit・terms）・構成（configs）
-    pub opt: OptPanel,
+    pub opt: OptSet,
     /// 結果の補償子の分布の図: 選んだ補償子（補償子、続いて傾きの大きさ）と、累積分布で出すか（false はヒストグラム）
     pub comp_sel: usize,
     pub comp_cdf: bool,
@@ -114,7 +114,7 @@ pub(crate) struct TolPanel {
 
 impl Default for TolPanel {
     fn default() -> TolPanel {
-        let mut opt = OptPanel::new();
+        let mut opt = OptSet::new();
         opt.set.insert("merit".into(), "wavefront".into());
         TolPanel {
             set: Default::default(),
@@ -526,7 +526,7 @@ fn run_ui(ui: &mut Ui, p: &mut TolPanel) {
     }
     names.extend(["percentiles", "threads", "samples"]);
     d.ui(ui, "run", &mut p.set, &names);
-    p.opt.fields_ui(ui, "tol", &["configs"]);
+    op::fields_ui(ui, &mut p.opt, "tol", &["configs"]);
     lensbench_gui_kit::widgets::fields::note(
         ui,
         tr("The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them."),
@@ -1051,7 +1051,7 @@ mod tests {
             dist: "end".into(),
             ..Default::default()
         });
-        p.opt.vars.push(op::VarRow {
+        p.opt.vars.push(lensbench_gui_model::run_set::opt::VarRow {
             name: "9.t".into(),
             lo: "-1".into(),
             ..Default::default()

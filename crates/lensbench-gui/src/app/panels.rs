@@ -15,6 +15,17 @@ pub(super) struct Panels {
     pub(super) scripts: crate::scripts::Runner,
 }
 
+/// 実行の設定と結果の表の選択・書き換え中の文字（設定とは別に持つ。写した設定を当てても残る）
+#[derive(Default)]
+pub(super) struct RunSheets {
+    pub(super) opt: crate::optim_panel::OptSheets,
+    /// 公差の補償子・評価関数の表
+    pub(super) tol_opt: crate::optim_panel::OptSheets,
+    pub(super) swap: crate::swap_panel::SwapSheets,
+    pub(super) zoom: crate::zoom_panel::ZoomSheets,
+    pub(super) thermal: crate::thermal_panel::ThermalSheets,
+}
+
 /// パネルの状態のうち文書に付く物（面の表の選択・図の見方・最適化などの設定と実行の履歴）
 pub(super) struct DocPanels {
     /// 面の表: 状態、面の値、玉・群、木
@@ -37,14 +48,17 @@ pub(super) struct DocPanels {
     /// その表の選択と書き換え中の文字
     pub(super) states_sheet: lensbench_gui_kit::widgets::sheet::SheetState,
     /// 最適化の設定
-    pub(super) opt: crate::optim_panel::OptPanel,
+    pub(super) opt: lensbench_gui_model::run_set::opt::OptSet,
     /// 差し替え探索の設定
-    pub(super) swap: crate::swap_panel::SwapPanel,
+    pub(super) swap: lensbench_gui_model::run_set::swap::SwapSet,
     /// モンテカルロ公差の設定
     pub(super) tol: crate::tol_panel::TolPanel,
     /// ズームの設定
-    pub(super) zoom: crate::zoom_panel::ZoomPanel,
-    pub(super) thermal: crate::thermal_panel::ThermalPanel,
+    pub(super) zoom: lensbench_project::ZoomSaved,
+    /// 熱の構成の設定
+    pub(super) thermal: lensbench_gui_model::run_set::thermal::ThermalSet,
+    /// 実行の設定と結果の表の選択
+    pub(super) run_sheets: RunSheets,
     /// 実行のパネルで回す解析の設定
     pub(super) ana: super::run_ana::RunAna,
     /// 今の実行の種類（上の帯の実行のボタン・F9・右の設定・表のタブが見る）
@@ -90,11 +104,12 @@ impl Default for DocPanels {
             combo_view: Default::default(),
             states: Default::default(),
             states_sheet: Default::default(),
-            opt: crate::optim_panel::OptPanel::new(),
+            opt: lensbench_gui_model::run_set::opt::OptSet::new(),
             swap: Default::default(),
             tol: Default::default(),
             zoom: Default::default(),
             thermal: Default::default(),
+            run_sheets: Default::default(),
             ana: Default::default(),
             run_kind: RunKind::Optimize,
             run_size: Default::default(),
@@ -111,5 +126,40 @@ impl Default for DocPanels {
             parked_at: Default::default(),
             board_ui: Default::default(),
         }
+    }
+}
+
+impl DocPanels {
+    /// 実行 k の設定（保存した形 v）を読む。行が入れ替わるので、設定の表の選択・書き換え中の文字は捨てる。
+    /// 読めなければ何も変えない
+    pub(super) fn load_set(&mut self, k: RunKind, v: &Value) -> Result<(), String> {
+        let st = &mut self.run_sheets;
+        match k {
+            RunKind::Optimize => {
+                self.opt.set_params(v)?;
+                st.opt = Default::default();
+            }
+            RunKind::Swap => {
+                self.swap.set_spec(v)?;
+                st.swap = Default::default();
+            }
+            RunKind::Tolerance => {
+                self.tol.set_spec(v)?;
+                st.tol_opt = Default::default();
+            }
+            RunKind::Zoom => {
+                self.zoom = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+                st.zoom = Default::default();
+            }
+            RunKind::Thermal => self.thermal.set_params(v)?,
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
+                if let Some(c) = self.ana.cfg_mut(k) {
+                    super::ana_menu::load_settings_json(c, &v.to_string())?;
+                }
+            }
+            // 設定は文書でなくアプリの設定に持つ
+            RunKind::Script => {}
+        }
+        Ok(())
     }
 }

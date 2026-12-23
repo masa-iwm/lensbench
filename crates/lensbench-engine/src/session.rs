@@ -602,7 +602,7 @@ mod read_cache;
 #[doc(hidden)]
 pub mod request;
 mod run;
-pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, LoadStep, Request, ThermalReq};
+pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, LoadStep, Request};
 #[path = "session_hist.rs"]
 mod hist;
 

@@ -280,18 +280,18 @@ impl App {
         }
         let z = &mut self.c.d.p.zoom;
         z.vars = ["G2.shift", "G3.shift"]
-            .map(|n| crate::zoom_panel::VarRow {
+            .map(|n| lensbench_project::ZoomVarRow {
                 name: n.into(),
                 ..Default::default()
             })
             .to_vec();
         z.steps = 2;
-        let cands: Vec<crate::zoom_panel::Cand> =
+        let cands: Vec<lensbench_gui_model::run_set::zoom::Cand> =
             [("wide", "140"), ("mid", "160"), ("tele", "175")]
                 .map(|(n, t)| {
                     z.states.insert(
                         n.into(),
-                        crate::zoom_panel::StateRow {
+                        lensbench_project::ZoomStateRow {
                             on: true,
                             target: t.into(),
                         },
@@ -299,7 +299,7 @@ impl App {
                     (false, n.to_string())
                 })
                 .to_vec();
-        let p = z.params(&cands);
+        let p = lensbench_gui_model::run_set::zoom::params(z, &cands);
         self.c.start_run(RunKind::Zoom, p, false);
         self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Zoom)));
         self.tour_big(RunKind::Zoom);
@@ -430,12 +430,12 @@ impl App {
         self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Optimize)));
         let img = self.c.d.sys.ld_rows.len().saturating_sub(1);
         let o = &mut self.c.d.p.opt;
-        o.vars = vec![crate::optim_panel::VarRow {
+        o.vars = vec![lensbench_gui_model::run_set::opt::VarRow {
             name: format!("{}.t", img.saturating_sub(1)),
             lo: "0".into(),
             ..Default::default()
         }];
-        let mut t = crate::optim_panel::TermRow::new("ray");
+        let mut t = lensbench_gui_model::run_set::opt::TermRow::new("ray");
         t.weight = "0.1".into();
         o.terms = vec![t];
         self.c.on_run(RunAct::Start(RunKind::Optimize));
@@ -479,7 +479,7 @@ impl App {
             .iter()
             .skip(1)
             .take(1)
-            .map(|b| crate::swap_panel::SlotRow {
+            .map(|b| lensbench_gui_model::run_set::swap::SlotRow {
                 block: b.0.clone(),
                 flip: true,
                 ..Default::default()
@@ -490,7 +490,7 @@ impl App {
         sw.vars = [(gaps.get(1), "0.5"), (gaps.last(), "1")]
             .into_iter()
             .filter_map(|(g, lo)| {
-                Some(crate::swap_panel::VarRow {
+                Some(lensbench_gui_model::run_set::swap::VarRow {
                     name: format!("{}.t", g?.0),
                     lo: lo.to_string(),
                     hi: String::new(),
@@ -552,7 +552,7 @@ impl App {
             "*": { "thickness": 0.05, "rules": [{ "dia_lt": 10, "focal_rel": 0.01 }] }
         }))
         .unwrap_or_default();
-        t.opt.vars = vec![crate::optim_panel::VarRow {
+        t.opt.vars = vec![lensbench_gui_model::run_set::opt::VarRow {
             name: format!("{}.t", img.saturating_sub(1)),
             ..Default::default()
         }];

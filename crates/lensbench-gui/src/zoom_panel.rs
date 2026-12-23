@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, Plot, Points};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::json_view::fmt_num;
@@ -17,146 +16,38 @@ use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_kit::widgets::{fields::row, Num};
+use lensbench_gui_model::run_set::zoom::Cand;
 use lensbench_project::ZoomSaved;
 
 /// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
-pub(crate) use lensbench_project::{ZoomStateRow as StateRow, ZoomVarRow as VarRow};
+use lensbench_project::{ZoomStateRow as StateRow, ZoomVarRow as VarRow};
 
-/// 選べる状態: (.zmx の構成の番号か, 名前)
-pub(crate) type Cand = (bool, String);
-
-/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・表の選択は写さない
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct ZoomPanel {
-    pub states: BTreeMap<String, StateRow>,
-    pub vars: Vec<VarRow>,
-    /// 目標を近軸倍率にする（false は焦点距離）
-    pub pmag: bool,
-    pub steps: usize,
-    pub merit: String,
-    pub reference: String,
-    pub rings: usize,
-    pub iters: usize,
-    pub tol: f64,
-    /// 状態・変数の表の選択と書き換え中の文字
-    #[serde(skip)]
-    pub states_sheet: SheetState,
-    #[serde(skip)]
-    pub vars_sheet: SheetState,
-}
-
-impl Default for ZoomPanel {
-    fn default() -> Self {
-        // 既定値はプロジェクトの design.zoom の既定（CLI・serve・Python の設定の既定と同じ）
-        let d = ZoomSaved::default();
-        ZoomPanel {
-            states: d.states,
-            vars: d.vars,
-            pmag: d.pmag,
-            steps: d.steps,
-            merit: d.merit,
-            reference: d.reference,
-            rings: d.rings,
-            iters: d.iters,
-            tol: d.tol,
-            states_sheet: SheetState::default(),
-            vars_sheet: SheetState::default(),
-        }
-    }
-}
-
-impl ZoomPanel {
-    /// 設定に残す欄（プロジェクトの `design.zoom` の形。走らせた結果・走行中は入れない）
-    fn saved_form(&self) -> ZoomSaved {
-        ZoomSaved {
-            states: self.states.clone(),
-            vars: self.vars.clone(),
-            pmag: self.pmag,
-            steps: self.steps,
-            merit: self.merit.clone(),
-            reference: self.reference.clone(),
-            rings: self.rings,
-            iters: self.iters,
-            tol: self.tol,
-        }
-    }
-
-    /// 設定・プロジェクトに残す形（既定のままなら None）
-    pub(crate) fn saved(&self) -> Option<Value> {
-        let s = self.saved_form();
-        (s != ZoomPanel::default().saved_form()).then(|| serde_json::to_value(s).ok())?
-    }
-
-    /// [`ZoomPanel::saved`] を戻す（読めなければ何もしない）
-    pub(crate) fn restore(&mut self, v: &Value) {
-        if let Ok(s) = serde_json::from_value::<ZoomSaved>(v.clone()) {
-            *self = ZoomPanel {
-                states: s.states,
-                vars: s.vars,
-                pmag: s.pmag,
-                steps: s.steps,
-                merit: s.merit,
-                reference: s.reference,
-                rings: s.rings,
-                iters: s.iters,
-                tol: s.tol,
-                ..ZoomPanel::default()
-            };
-        }
-    }
-
-    /// ファイルに保存する形（プロジェクトの `design.zoom` と同じ）
-    pub(crate) fn saved_json(&self) -> Value {
-        serde_json::to_value(self.saved_form()).unwrap_or_default()
-    }
-
-    /// 保存したファイル（[`ZoomPanel::saved_json`] の形）から
-    pub(crate) fn set_saved(&mut self, v: &Value) -> Result<(), String> {
-        serde_json::from_value::<ZoomSaved>(v.clone()).map_err(|e| e.to_string())?;
-        self.restore(v);
-        Ok(())
-    }
-
-    /// 写した設定（[`ZoomPanel`] の serde の形）を当てる。表の選択は残す。読めなければ何もしない
-    pub(crate) fn set_copy(&mut self, v: &Value) {
-        let Ok(mut n) = serde_json::from_value::<ZoomPanel>(v.clone()) else {
-            return;
-        };
-        n.states_sheet = std::mem::take(&mut self.states_sheet);
-        n.vars_sheet = std::mem::take(&mut self.vars_sheet);
-        *self = n;
-    }
-
-    /// serve の zoom の params。cands は選べる状態（並びの順に解く）
-    pub(crate) fn params(&self, cands: &[Cand]) -> Result<Value, String> {
-        let p = self
-            .saved_form()
-            .params(cands)
-            .map_err(|e| trf("Value of {} is not a number: {}", &[&e.what, &e.text]))?;
-        if p["configs"].as_array().is_none_or(Vec::is_empty) {
-            return Err(tr("Select at least one state").into());
-        }
-        if p["vars"].as_array().is_none_or(Vec::is_empty) {
-            return Err(tr("Add parameters to solve (G2.shift, 7.t, etc.)").into());
-        }
-        Ok(p)
-    }
+/// 状態・変数の表の選択と書き換え中の文字（設定とは別に持つ。設定を写しても残る）
+#[derive(Default)]
+pub(crate) struct ZoomSheets {
+    pub states: SheetState,
+    pub vars: SheetState,
 }
 
 /// 動かす物の表: 解く状態と目標、解くパラメータ。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
-pub(crate) fn tables(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], sys: &pp::Sys) {
+pub(crate) fn tables(
+    ui: &mut Ui,
+    p: &mut ZoomSaved,
+    st: &mut ZoomSheets,
+    cands: &[Cand],
+    sys: &pp::Sys,
+) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
-        states_ui(ui, p, cands, weak)
+        states_ui(ui, p, &mut st.states, cands, weak)
     });
     section(ui, "zoom_vars_sec", tr("Parameters to solve"), |ui| {
-        vars_ui(ui, p, sys, weak)
+        vars_ui(ui, p, &mut st.vars, sys, weak)
     });
 }
 
 /// 右の設定の欄
-pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomPanel) {
+pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomSaved) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
 }
@@ -286,7 +177,13 @@ impl Sheet for VarSheet<'_> {
     }
 }
 
-fn states_ui(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], weak: egui::Color32) {
+fn states_ui(
+    ui: &mut Ui,
+    p: &mut ZoomSaved,
+    st: &mut SheetState,
+    cands: &[Cand],
+    weak: egui::Color32,
+) {
     if cands.is_empty() {
         ui.label(
             RichText::new(tr(
@@ -306,7 +203,7 @@ fn states_ui(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], weak: egui::Color32
         states: &mut p.states,
         cands,
     };
-    sheet::show(ui, "zoom_states", &mut p.states_sheet, &mut ss);
+    sheet::show(ui, "zoom_states", st, &mut ss);
     ui.label(
         RichText::new(tr(
             "The selected states are solved in order. A state with an empty target is solved for the image only.",
@@ -316,14 +213,20 @@ fn states_ui(ui: &mut Ui, p: &mut ZoomPanel, cands: &[Cand], weak: egui::Color32
     );
 }
 
-fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
+fn vars_ui(
+    ui: &mut Ui,
+    p: &mut ZoomSaved,
+    st: &mut SheetState,
+    sys: &pp::Sys,
+    weak: egui::Color32,
+) {
     let units = &sys.units;
     if !p.vars.is_empty() {
         let mut vs = VarSheet {
             vars: &mut p.vars,
             names: pp::names(sys, Set::Var { combo: false }),
         };
-        sheet::show(ui, "zoom_vars", &mut p.vars_sheet, &mut vs);
+        sheet::show(ui, "zoom_vars", st, &mut vs);
     }
     ui.horizontal(|ui| {
         if ui.button(tr("Add parameter")).clicked() {
@@ -352,7 +255,7 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
     );
 }
 
-fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
+fn run_ui(ui: &mut Ui, p: &mut ZoomSaved, weak: egui::Color32) {
     row(ui, tr("Points between states"), |ui, id| {
         ui.add(Num::new(&mut p.steps).range(0..=100))
             .labelled_by(id);
@@ -459,89 +362,6 @@ pub(crate) fn result_ui(ui: &mut Ui, r: &ZoomView) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    /// ズームの設定は設定・プロジェクトに残る（既定のままなら残さない、結果は残さない）
-    #[test]
-    fn gpn14_zoom_settings_round_trip() {
-        assert!(ZoomPanel::default().saved().is_none());
-        let mut p = ZoomPanel::default();
-        p.vars.push(VarRow {
-            name: "G2.shift".into(),
-            lo: "-1".into(),
-            ..Default::default()
-        });
-        p.states.insert(
-            "tele".into(),
-            StateRow {
-                on: false,
-                target: "50".into(),
-            },
-        );
-        p.pmag = true;
-        let v = p.saved().unwrap();
-        let mut q = ZoomPanel::default();
-        q.restore(&v);
-        assert_eq!(
-            (q.vars.clone(), q.states.clone(), q.pmag),
-            (p.vars, p.states, true)
-        );
-    }
-
-    #[test]
-    fn params_follow_rows() {
-        let cands: Vec<Cand> = ["wide", "mid", "tele"]
-            .map(|x| (false, x.to_string()))
-            .to_vec();
-        let mut p = ZoomPanel::default();
-        assert!(p.params(&cands).is_err());
-        p.vars.push(VarRow {
-            name: "G2.shift".into(),
-            ..Default::default()
-        });
-        p.vars.push(VarRow {
-            name: "G3.shift".into(),
-            lo: "-10".into(),
-            hi: "30".into(),
-        });
-        // 目標がすべて空なら efl を送らない
-        let v = p.params(&cands).unwrap();
-        assert_eq!(v["configs"], json!(["wide", "mid", "tele"]));
-        assert!(v.get("efl").is_none());
-        assert_eq!(
-            v["vars"],
-            json!([{ "name": "G2.shift" }, { "name": "G3.shift", "lo": -10.0, "hi": 30.0 }])
-        );
-        p.states.insert(
-            "wide".into(),
-            StateRow {
-                on: true,
-                target: "140".into(),
-            },
-        );
-        p.states.insert(
-            "mid".into(),
-            StateRow {
-                on: false,
-                target: "160".into(),
-            },
-        );
-        p.pmag = true;
-        let v = p.params(&cands).unwrap();
-        assert_eq!(v["configs"], json!(["wide", "tele"]));
-        assert_eq!(v["pmag"], json!([140.0, null]));
-        // .zmx の構成は番号で
-        let v = p.params(&[(true, "2".into())]).unwrap();
-        assert_eq!(v["configs"], json!([2]));
-        p.states.insert(
-            "2".into(),
-            StateRow {
-                on: true,
-                target: "x".into(),
-            },
-        );
-        assert!(p.params(&[(true, "2".into())]).is_err());
-    }
 
     #[test]
     fn zoom_sheets_round_trip() {

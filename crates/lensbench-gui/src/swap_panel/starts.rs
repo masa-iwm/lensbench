@@ -2,24 +2,21 @@
 //! 同時に評価する状態、状態ごとに解く変数の表（名前は補完つき）。系に無い名前・変数でない名前は、
 //! 走らせる前に表の下に出す
 
-use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use egui::{RichText, Ui};
 use serde_json::json;
 
-use super::{num_text, Cands, SwapPanel, VarRow, VarSheet};
+use super::{num_text, Cands, SwapSet, SwapSheets, VarRow, VarSheet};
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::widgets::sheet;
-
-/// 1 つの出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）
-pub(crate) type Start = BTreeMap<String, f64>;
+use lensbench_gui_model::run_set::swap::Start;
 
 /// 出発点の表の列: 変数、状態ごとの変数（状態を選んだとき）、そのどちらでもないのに出発点に値がある名前。
 /// 最後のものは false（そのまま走らせると誤り）
-pub(super) fn columns(p: &SwapPanel) -> Vec<(String, bool)> {
+pub(super) fn columns(p: &SwapSet) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     let per_state: &[VarRow] = if p.states.is_empty() {
         &[]
@@ -150,7 +147,13 @@ pub(super) fn unknown_note(ui: &mut Ui, rows: &[VarRow], names: &[(String, Strin
     }
 }
 
-pub(super) fn ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
+pub(super) fn ui(
+    ui: &mut Ui,
+    p: &mut SwapSet,
+    st: &mut SwapSheets,
+    c: &Cands,
+    weak: egui::Color32,
+) {
     ui.label(tr("Starting points"));
     let cols = columns(p);
     if cols.is_empty() {
@@ -165,7 +168,7 @@ pub(super) fn ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32)
             cols: cols.clone(),
             base: &c.base,
         };
-        sheet::show(ui, "swap_starts", &mut p.starts_sheet, &mut sh);
+        sheet::show(ui, "swap_starts", &mut st.starts, &mut sh);
         let bad: Vec<&str> = cols.iter().filter(|c| !c.1).map(|c| c.0.as_str()).collect();
         if !bad.is_empty() {
             warn(
@@ -239,7 +242,9 @@ pub(super) fn ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32)
             }
         }
     });
-    ui.add_enabled_ui(!p.states.is_empty(), |ui| state_vars_ui(ui, p, c));
+    ui.add_enabled_ui(!p.states.is_empty(), |ui| {
+        state_vars_ui(ui, p, &mut st.state_vars, c)
+    });
     ui.label(
         RichText::new(tr(
             "With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; term configs are indices in this list). Space variables are shared; per-state variables get a value for each state.",
@@ -250,7 +255,7 @@ pub(super) fn ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32)
 }
 
 /// 状態ごとに解く変数の表と、名前の補完つきの欄
-fn state_vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
+fn state_vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut sheet::SheetState, c: &Cands) {
     ui.label(tr("Per-state variables"));
     let set = Set::Swap { gaps: &c.gaps };
     let all = pp::names(&c.sys, set);
@@ -266,7 +271,7 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
             names,
             lo0: "",
         };
-        sheet::show(ui, "swap_state_vars", &mut p.state_vars_sheet, &mut vs);
+        sheet::show(ui, "swap_state_vars", st, &mut vs);
         unknown_note(ui, &p.state_vars, &all);
         let both: Vec<&str> = p
             .state_vars

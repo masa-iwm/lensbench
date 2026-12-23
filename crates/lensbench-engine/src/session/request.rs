@@ -11,6 +11,7 @@ use super::optim::{SwapReq, TolReq};
 use super::report_req::{DrawingReq, ReportReq};
 use super::trace::{PluginReq, TraceReq};
 use super::{LoadSpec, RpcErr, Session};
+use lensbench_core::thermal::ThermalSpec;
 use lensbench_design::dls_spec::{OptimizeParams, ZoomParams};
 use lensbench_project::edit_spec::{EditOp, Ref};
 use serde::{Deserialize, Serialize};
@@ -108,15 +109,6 @@ impl AnalyzeReq {
     }
 }
 
-/// `thermal` の params と `write` の熱の構成（[`lensbench_core::thermal::ThermalSpec`]）: 足す構成の温度 [°C] と気圧 [atm]（空なら今の気圧）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ThermalReq {
-    pub temps: Vec<f64>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pressures: Vec<f64>,
-}
-
 /// 1 つの要求
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
@@ -145,7 +137,7 @@ pub enum Request {
     Write {
         path: PathBuf,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        thermal: Option<ThermalReq>,
+        thermal: Option<ThermalSpec>,
     },
     /// 系の編集の操作を順に当てる
     Edit {
@@ -206,7 +198,7 @@ pub enum Request {
     /// ズーム軌跡
     Zoom(Box<ZoomParams>),
     /// 熱の構成の表
-    Thermal(ThermalReq),
+    Thermal(ThermalSpec),
     /// 版
     Ping,
     /// 版・プロトコル・method・解析の名前

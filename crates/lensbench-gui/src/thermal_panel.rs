@@ -3,95 +3,25 @@
 
 use egui::{RichText, Ui};
 use lensbench_engine::session::views::{ThermalPoint, ThermalView};
-use lensbench_engine::ThermalReq;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields::row;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::json_view::fmt_num;
 use crate::optim_panel::section;
+use lensbench_gui_model::run_set::thermal::ThermalSet;
 
-/// 設定の欄は書いたままの文字で持つ（Web 版の別の窓との写しは serde で。表の選択は写さない）
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct ThermalPanel {
-    /// 足す構成の温度 [°C]（コンマ区切り）
-    pub temps: String,
-    /// 足す構成の気圧 [atm]（コンマ区切り、空なら今の気圧）
-    pub pressures: String,
-    /// 結果の 2 つの表の選択
-    #[serde(skip)]
-    pub configs_sheet: SheetState,
-    #[serde(skip)]
-    pub rows_sheet: SheetState,
-}
-
-/// コンマ区切りの数（空は空の並び）
-fn numbers(s: &str) -> Result<Vec<f64>, String> {
-    s.split(',')
-        .map(str::trim)
-        .filter(|x| !x.is_empty())
-        .map(|x| {
-            (x.parse::<f64>().ok())
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| trf("{} is not a number", &[&x]))
-        })
-        .collect()
-}
-
-/// 数の並びを欄の文字に
-fn joined(v: &[f64]) -> String {
-    let v: Vec<String> = v.iter().map(f64::to_string).collect();
-    v.join(", ")
-}
-
-impl ThermalPanel {
-    /// 何も書いていないか
-    pub(crate) fn is_empty(&self) -> bool {
-        self.temps.trim().is_empty() && self.pressures.trim().is_empty()
-    }
-
-    /// serve の `thermal` の params（保存するファイル・プロジェクトの `design.thermal` と同じ形）
-    pub(crate) fn params(&self) -> Result<Value, String> {
-        let r = ThermalReq {
-            temps: numbers(&self.temps)?,
-            pressures: numbers(&self.pressures)?,
-        };
-        if r.temps.is_empty() {
-            return Err(tr("Give one or more temperatures").into());
-        }
-        if !r.pressures.is_empty() && r.pressures.len() != r.temps.len() {
-            return Err(trf(
-                "{} pressures for {} temperatures",
-                &[&r.pressures.len(), &r.temps.len()],
-            ));
-        }
-        serde_json::to_value(r).map_err(|e| e.to_string())
-    }
-
-    /// [`ThermalPanel::params`] の形から
-    pub(crate) fn set_params(&mut self, v: &Value) -> Result<(), String> {
-        let r: ThermalReq = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
-        self.temps = joined(&r.temps);
-        self.pressures = joined(&r.pressures);
-        Ok(())
-    }
-
-    /// 写した設定 v を当てる（表の選択は残す）。読めなければ何もしない
-    pub(crate) fn set_copy(&mut self, v: &Value) {
-        if let Ok(n) = ThermalPanel::deserialize(v) {
-            self.temps = n.temps;
-            self.pressures = n.pressures;
-        }
-    }
+/// 結果の 2 つの表の選択
+#[derive(Default)]
+pub(crate) struct ThermalSheets {
+    pub configs: SheetState,
+    pub rows: SheetState,
 }
 
 /// 設定の欄を描く
-pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalPanel) {
+pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalSet) {
     section(ui, "thermal_sec", tr("Settings"), |ui| {
         let field = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
             row(ui, name, |ui, id| {
@@ -210,17 +140,17 @@ impl Sheet for Rows<'_> {
 }
 
 /// 結果を描く
-pub(crate) fn result_ui(ui: &mut Ui, p: &mut ThermalPanel, r: &ThermalView) {
+pub(crate) fn result_ui(ui: &mut Ui, st: &mut ThermalSheets, r: &ThermalView) {
     sheet::show(
         ui,
         "thermal_configs",
-        &mut p.configs_sheet,
+        &mut st.configs,
         &mut Configs(&r.configs),
     );
     egui::CollapsingHeader::new(trf("Values of the states ({})", &[&r.rows.len()]))
         .id_salt("thermal_rows_sec")
         .show(ui, |ui| {
-            sheet::show(ui, "thermal_rows", &mut p.rows_sheet, &mut Rows(r));
+            sheet::show(ui, "thermal_rows", &mut st.rows, &mut Rows(r));
         });
     let warn = theme::warn(ui.visuals());
     for w in &r.warnings {
@@ -229,37 +159,5 @@ pub(crate) fn result_ui(ui: &mut Ui, p: &mut ThermalPanel, r: &ThermalView) {
                 .small()
                 .color(warn),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn fields_make_the_request_and_come_back() {
-        let set = |t: &str, p: &str| ThermalPanel {
-            temps: t.into(),
-            pressures: p.into(),
-            ..Default::default()
-        };
-        let p = set(" -20, 60 ", "");
-        let v = p.params().unwrap();
-        assert_eq!(v, json!({ "temps": [-20.0, 60.0] }));
-        let mut q = ThermalPanel::default();
-        assert!(q.is_empty());
-        q.set_params(&v).unwrap();
-        assert_eq!((q.temps.as_str(), q.pressures.as_str()), ("-20, 60", ""));
-        assert_eq!(q.params().unwrap(), v);
-        for bad in [
-            set("", ""),
-            set("20, x", ""),
-            set("20, inf", ""),
-            set("20, 30", "1"),
-        ] {
-            assert!(bad.params().is_err(), "{} / {}", bad.temps, bad.pressures);
-        }
-        assert!(q.set_params(&json!({ "temp": [1] })).is_err());
     }
 }

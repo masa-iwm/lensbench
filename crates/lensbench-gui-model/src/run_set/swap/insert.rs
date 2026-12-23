@@ -1,17 +1,16 @@
-//! 差し替え探索の結果の行を組合せ（文書）に入れる（swap_panel.rs から分けた）
+//! 差し替え探索の結果の行を組合せ（文書）に入れる
 
-use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{prelude::*, ElemKind};
 use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
 
-use crate::combo::ElemKind;
 use lensbench_gui_base::i18n::trf;
 
 /// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
 /// （`replace_block`）、変数の間隔 dK.t を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い
 /// ブロックの後の id の無い空気）なら None
-pub(crate) fn insert_row_ops(
+pub fn insert_row_ops(
     t: &lensbench_project::Project,
     row: &SwapResult,
 ) -> Option<Result<Vec<lensbench_project::doc_ops::DocOp>, String>> {
@@ -145,62 +144,4 @@ pub(crate) fn insert_row_ops(
     }
     ops.extend(lens_ops);
     Some(Ok(ops))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use lensbench_core::catalog::{LensCatalog, ZmxFileSource};
-    use lensbench_design::swap::{SwapSearch, SwapSpec};
-    use lensbench_project::{Env, Project};
-    use std::path::PathBuf;
-
-    fn root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-    }
-
-    /// 理想レンズの所に 2 枚組を置く見本（P22）を回し、結果を文書の操作で入れた文書が `swap --write`
-    /// （[`SwapSearch::fitted_project`]）と同じ。理想レンズに面の厚さがあれば後ろの空気も同じ
-    #[test]
-    fn ideal_and_pair_rows_go_in_like_swap_write() {
-        let cat =
-            LensCatalog::load(&[root().join("examples/lenses/LB")], &[&ZmxFileSource]).unwrap();
-        let env = Env {
-            step_files: None,
-            base: root().join("examples/projects"),
-            glass_dirs: vec![root().join("tests/glass")],
-            catalog: None,
-        };
-        let text =
-            std::fs::read_to_string(root().join("examples/projects/P22_swap_ideal_pair.json"))
-                .unwrap();
-        let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        for (thick, pair) in [(0.0, true), (2.5, true), (2.5, false)] {
-            v["blocks"][2]["surfaces"][0]["t"] = json!(thick);
-            let mut sp = v["design"]["swap"].clone();
-            if !pair {
-                sp["slots"][0].as_object_mut().unwrap().remove("pair");
-            }
-            let p = Project::from_json(&v.to_string()).unwrap();
-            let spec = SwapSpec::from_json(&sp.to_string()).unwrap();
-            let s = SwapSearch::new(&p, &env, &cat, spec).unwrap();
-            let mut rows = s.run(Some(2));
-            lensbench_design::swap::sort_results(&mut rows);
-            assert!(!rows.is_empty());
-            for r in rows.iter().take(3) {
-                let (want, notes) = s.fitted_project(r).unwrap();
-                assert!(notes.is_empty(), "{notes:?}");
-                let ops = insert_row_ops(&p, r)
-                    .expect("the document is in the combination's shape")
-                    .unwrap();
-                let got = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
-                assert_eq!(
-                    serde_json::to_value(&got.blocks).unwrap(),
-                    serde_json::to_value(&want.blocks).unwrap(),
-                    "thickness {thick}, pair {pair}"
-                );
-                assert_eq!(r.lenses[0].second.is_some(), pair);
-            }
-        }
-    }
 }

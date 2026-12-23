@@ -10,6 +10,10 @@ use crate::i18n;
 use crate::optim_panel as op;
 use crate::param_pick::Sys;
 use lensbench_gui_base::i18n::Lang;
+use lensbench_gui_model::run_set::{
+    opt::OptSet,
+    swap::{SwapSet, VarRow},
+};
 
 /// 言語はプロセスで 1 つなので、App の画面の試験と重ねない
 fn serial() -> std::sync::MutexGuard<'static, ()> {
@@ -33,14 +37,15 @@ fn sys() -> Rc<Sys> {
 }
 
 /// 最適化の設定と変数の表
-fn optim(p: op::OptPanel) -> Harness<'static, op::OptPanel> {
+fn optim(p: OptSet) -> Harness<'static, OptSet> {
     let s = sys();
+    let mut sheet = Default::default();
     let mut h = Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
         .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 1400.0))
         .build_ui_state(
-            move |ui, p: &mut op::OptPanel| {
+            move |ui, p: &mut OptSet| {
                 let c = op::Cands {
                     combo: false,
                     sys: s.clone(),
@@ -48,7 +53,7 @@ fn optim(p: op::OptPanel) -> Harness<'static, op::OptPanel> {
                     ld_units: &[],
                 };
                 op::settings(ui, p);
-                op::vars_ui(ui, p, &c, None, |_| {});
+                op::vars_ui(ui, p, &mut sheet, &c, None, |_| {});
             },
             p,
         );
@@ -64,7 +69,7 @@ fn is_disabled<S>(h: &Harness<'_, S>, label: &str) -> bool {
 #[test]
 fn optim_add_variable() {
     let _g = serial();
-    let mut h = optim(op::OptPanel::new());
+    let mut h = optim(OptSet::new());
     let edit = h.get(
         by().role(egui::accesskit::Role::TextInput)
             .label("7.t, lens2.tx, …"),
@@ -83,19 +88,20 @@ fn optim_add_variable() {
 
 use crate::swap_panel as sp;
 
-fn swap(p: sp::SwapPanel, blocks: &[&str]) -> Harness<'static, sp::SwapPanel> {
+fn swap(p: SwapSet, blocks: &[&str]) -> Harness<'static, SwapSet> {
     swap_in(p, blocks, Vec::new(), Vec::new(), Vec::new())
 }
 
 /// 間隔 (id, 説明)・状態・変数のプロジェクトの値のある系の差し替え探索のパネル
 fn swap_in(
-    p: sp::SwapPanel,
+    p: SwapSet,
     blocks: &[&str],
     gaps: Vec<(String, String)>,
     states: Vec<String>,
     base: Vec<(String, f64)>,
-) -> Harness<'static, sp::SwapPanel> {
+) -> Harness<'static, SwapSet> {
     let s = sys();
+    let mut sheets = sp::SwapSheets::default();
     let blocks: Vec<(String, String)> = blocks
         .iter()
         .map(|b| (b.to_string(), format!("{b} lens")))
@@ -105,7 +111,7 @@ fn swap_in(
         .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 2000.0))
         .build_ui_state(
-            move |ui, p: &mut sp::SwapPanel| {
+            move |ui, p: &mut SwapSet| {
                 let c = sp::Cands {
                     blocks: blocks.clone(),
                     gaps: gaps.clone(),
@@ -114,7 +120,7 @@ fn swap_in(
                     base: base.clone(),
                 };
                 sp::settings(ui, p);
-                sp::tables(ui, p, &c);
+                sp::tables(ui, p, &mut sheets, &c);
             },
             p,
         );
@@ -126,11 +132,11 @@ fn swap_in(
 #[test]
 fn swap_add_lens() {
     let _g = serial();
-    let mut h = swap(sp::SwapPanel::default(), &["L1", "L2"]);
-    assert!(!sp::has_slots(h.state()));
+    let mut h = swap(SwapSet::default(), &["L1", "L2"]);
+    assert!(!h.state().has_slots());
     h.get_by_label("Add lens").click_accesskit();
     h.run_steps(4);
-    assert!(sp::has_slots(h.state()));
+    assert!(h.state().has_slots());
     assert_eq!(h.state().spec().unwrap()["slots"][0]["block"], "L1");
 }
 
@@ -138,7 +144,7 @@ fn swap_add_lens() {
 #[test]
 fn swap_add_lens_until_full() {
     let _g = serial();
-    let mut h = swap(sp::SwapPanel::default(), &["L1", "L2"]);
+    let mut h = swap(SwapSet::default(), &["L1", "L2"]);
     for _ in 0..2 {
         h.get_by_label("Add lens").click_accesskit();
         h.run_steps(4);
@@ -153,8 +159,8 @@ fn swap_add_lens_until_full() {
 #[test]
 fn swap_starts_table_and_state_vars() {
     let _g = serial();
-    let mut p = sp::SwapPanel::default();
-    p.vars.push(sp::VarRow {
+    let mut p = SwapSet::default();
+    p.vars.push(VarRow {
         name: "d1.t".into(),
         lo: "0".into(),
         hi: String::new(),

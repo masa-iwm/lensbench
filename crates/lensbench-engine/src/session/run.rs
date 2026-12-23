@@ -44,7 +44,10 @@ pub(super) fn run(
         // 熱の構成の表（読み込んだ系は変えない。.zmx に書くのは write の thermal）
         Request::Thermal(t) => {
             let (s, _) = sess.current()?;
-            return Ok((Answer::Thermal(Box::new(thermal::view(&s, t)?)), Vec::new()));
+            return Ok((
+                Answer::Thermal(Box::new(thermal::view(&s, &t)?)),
+                Vec::new(),
+            ));
         }
         Request::Load(r) => {
             let spec = r.spec(sess)?;
@@ -113,7 +116,7 @@ pub(super) fn run(
             let mut warnings = Vec::new();
             let s = match thermal {
                 Some(t) => {
-                    let th = thermal::make(&s, t)?;
+                    let th = thermal::make(&s, &t)?;
                     warnings = th.warnings;
                     std::sync::Arc::new(th.system)
                 }

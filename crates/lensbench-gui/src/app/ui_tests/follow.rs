@@ -340,15 +340,25 @@ fn panel_variables_follow_renamed_blocks_and_renumbered_faces() {
     {
         let app = h.state_mut();
         for n in ["0.c", "1.c"] {
-            app.c.d.p.opt.vars.push(crate::optim_panel::VarRow {
-                name: format!("{id}:{n}"),
+            app.c
+                .d
+                .p
+                .opt
+                .vars
+                .push(lensbench_gui_model::run_set::opt::VarRow {
+                    name: format!("{id}:{n}"),
+                    ..Default::default()
+                });
+        }
+        app.c
+            .d
+            .p
+            .swap
+            .slots
+            .push(lensbench_gui_model::run_set::swap::SlotRow {
+                block: id.clone(),
                 ..Default::default()
             });
-        }
-        app.c.d.p.swap.slots.push(crate::swap_panel::SlotRow {
-            block: id.clone(),
-            ..Default::default()
-        });
         let ops = [DocOp::RenameBlock {
             block: id.clone(),
             to: "M".into(),
@@ -405,10 +415,15 @@ fn panel_variables_follow_undo_of_face_removal() {
     {
         let app = h.state_mut();
         for n in ["0.c", "1.c"] {
-            app.c.d.p.opt.vars.push(crate::optim_panel::VarRow {
-                name: format!("{id}:{n}"),
-                ..Default::default()
-            });
+            app.c
+                .d
+                .p
+                .opt
+                .vars
+                .push(lensbench_gui_model::run_set::opt::VarRow {
+                    name: format!("{id}:{n}"),
+                    ..Default::default()
+                });
         }
     }
     let p0 = h.state_mut().c.d.doc.project();

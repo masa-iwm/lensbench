@@ -1,10 +1,10 @@
 //! 項の種類の説明（ツールチップ）と、足したときの値
 
-use super::OptPanel;
+use super::OptSet;
 use lensbench_gui_base::i18n::tr;
 
 /// 種類の説明（ツールチップ）
-pub(super) fn type_hint(ty: &str) -> &'static str {
+pub fn type_hint(ty: &str) -> &'static str {
     match ty {
         "spot" => tr("RMS spot radius (field, wavelength; empty wavelength = polychromatic)"),
         "wavefront" => tr("RMS wavefront error [waves]"),
@@ -79,7 +79,7 @@ pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 /// 評価関数の値の倍率と単位。項がスポット（と重心）だけなら µm、波面・OPD・Zernike だけなら波、ほかは単位なし
-pub(crate) fn merit_unit(p: &OptPanel) -> (f64, &'static str) {
+pub fn merit_unit(p: &OptSet) -> (f64, &'static str) {
     let merit = p.merit();
     let mut kinds: Vec<&str> = p.terms.iter().map(|t| t.ty.as_str()).collect();
     if merit != "none" {

@@ -1,15 +1,15 @@
 //! 最適化のパネルの設定の欄: 型・既定・範囲は設定の型 [`OptimizeParams`] のスキーマから取り、ここには欄の名前・説明・
-//! 並びだけを置く（[`crate::argform::schema`]）。
+//! 並びだけを置く（[`crate::run_set::desc`]）。
 
 use lensbench_design::dls_spec::OptimizeParams;
 use lensbench_design::glass_sub::STATUS_NAMES;
 
-use crate::argform::schema::{Desc, Field};
+use crate::run_set::desc::{Desc, Field};
 
 /// 入切の組（省けばしない設定のオブジェクト）
-pub(crate) const SECTIONS: [&str; 3] = ["hammer", "best_asphere", "glass"];
+pub const SECTIONS: [&str; 3] = ["hammer", "best_asphere", "glass"];
 
-pub(crate) const FIELDS: &[Field] = &[
+pub const FIELDS: &[Field] = &[
     Field::new("merit", "Default").labels(&["RMS spot", "RMS wavefront", "Off"]),
     Field::new("rings", "Rings"),
     Field::new("reference", "Reference").labels(&["Centroid", "Chief ray"]),
@@ -74,4 +74,4 @@ fn schema() -> serde_json::Value {
 }
 
 /// 最適化の設定の記述
-pub(crate) static DESC: Desc = Desc::new("opt", FIELDS, &SECTIONS, schema);
+pub static DESC: Desc = Desc::new("opt", FIELDS, &SECTIONS, schema);

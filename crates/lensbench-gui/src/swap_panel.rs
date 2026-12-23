@@ -1,7 +1,7 @@
 //! カタログレンズの差し替え探索のパネル: 差し替える所（玉）と候補の絞り込み、組ごとに最適化する間隔、
 //! 設定を並べ、serve の `swap` で回して、評価関数の小さい順の組を表に出す。組合せの系なら、選んだ組を組合せに入れられる。
 //!
-//! 設定は `lensbench swap --spec` と同じ JSON（[`SwapPanel::spec`]）で、そのままファイルに保存・読込できる。
+//! 設定は `lensbench swap --spec` と同じ JSON（[`SwapSet::spec`]）で、そのままファイルに保存・読込できる。
 //! 走っている間は [`lensbench_engine::swap_progress`] で進み具合を読み、止めるのは
 //! [`lensbench_engine::swap_cancel`]。
 //!
@@ -9,36 +9,33 @@
 //! 要素 k（1 始まり）の後の空気が `dk`。
 
 use egui::{RichText, Ui};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
+use crate::argform::DescUi;
 use crate::combo::ElemKind;
 use crate::json_view::fmt_num;
-use crate::optim_panel::{section, term_rows, terms_json, terms_ui, text_of, TermRow};
+use crate::optim_panel::{section, terms_ui};
 use crate::param_pick::{self as pp, Set};
-pub(crate) use crate::swap_insert::insert_row_ops;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
+use lensbench_gui_model::run_set::swap::{num_text, SlotRow, SwapSet, VarRow, DESC, METHODS};
 
-mod fields;
-#[cfg(test)]
-pub(crate) use fields::FIELDS;
-mod starts;
-pub(crate) use starts::Start;
 mod slots;
+mod starts;
 use slots::slots_ui;
-pub(crate) use slots::SlotRow;
 
-/// 組ごとに最適化する変数の行
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct VarRow {
-    pub name: String,
-    pub lo: String,
-    pub hi: String,
+/// 表の選択と書き換え中の文字（設定とは別に持つ。設定を写しても残る）
+#[derive(Default)]
+pub(crate) struct SwapSheets {
+    pub slots: SheetState,
+    pub vars: SheetState,
+    pub starts: SheetState,
+    pub state_vars: SheetState,
+    pub terms: crate::optim_panel::TermsState,
 }
 
 /// 候補（差し替えられる玉・間隔）
@@ -54,181 +51,6 @@ pub(crate) struct Cands {
     pub sys: std::rc::Rc<crate::param_pick::Sys>,
     /// 変数のプロジェクトの値（出発点の表の空のセルに薄く出す。間隔 `dk.t` の厚さ）
     pub base: Vec<(String, f64)>,
-}
-
-/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・入れた組・表の選択は写さない
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct SwapPanel {
-    pub slots: Vec<SlotRow>,
-    pub vars: Vec<VarRow>,
-    /// 設定の欄の値（[`fields::FIELDS`]。空の欄は持たない＝設定の型の既定）
-    pub set: std::collections::BTreeMap<String, String>,
-    /// 評価関数に足す項（optimize と同じ）
-    pub terms: Vec<TermRow>,
-    pub new_term: String,
-    /// 出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）
-    pub starts: Vec<Start>,
-    /// 同時に評価する状態（空は今の状態だけ）と、状態ごとに解く変数
-    pub states: Vec<String>,
-    pub state_vars: Vec<VarRow>,
-    pub new_state_var: String,
-    /// 表に出す組の数
-    pub top: usize,
-    pub new_var: String,
-    /// レンズ・変数・項の表の選択と書き換え中の文字
-    #[serde(skip)]
-    pub slots_sheet: SheetState,
-    #[serde(skip)]
-    pub vars_sheet: SheetState,
-    #[serde(skip)]
-    pub starts_sheet: SheetState,
-    #[serde(skip)]
-    pub state_vars_sheet: SheetState,
-    #[serde(skip)]
-    pub terms_sheet: crate::optim_panel::TermsState,
-}
-
-impl Default for SwapPanel {
-    fn default() -> SwapPanel {
-        SwapPanel {
-            slots: Vec::new(),
-            vars: Vec::new(),
-            set: Default::default(),
-            terms: Vec::new(),
-            new_term: "paraxial".into(),
-            starts: Vec::new(),
-            states: Vec::new(),
-            state_vars: Vec::new(),
-            new_state_var: String::new(),
-            top: 50,
-            new_var: String::new(),
-            slots_sheet: SheetState::default(),
-            vars_sheet: SheetState::default(),
-            starts_sheet: SheetState::default(),
-            state_vars_sheet: SheetState::default(),
-            terms_sheet: Default::default(),
-        }
-    }
-}
-
-/// 数の欄の文字列（整数の値は小数点なし）
-fn num_text(v: &Value) -> String {
-    match v.as_f64() {
-        Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{}", x as i64),
-        Some(x) => x.to_string(),
-        None => text_of(v),
-    }
-}
-
-impl SwapPanel {
-    /// `lensbench swap --spec` の JSON（保存するファイルと同じ）
-    pub(crate) fn spec(&self) -> Result<Value, String> {
-        let slots = slots::slots_json(&self.slots)?;
-        let mut p = Value::Object(fields::DESC.to_params(&self.set)?);
-        p["slots"] = json!(slots);
-        p["vars"] = json!(vars_json(&self.vars)?);
-        let terms = terms_json(&self.terms)?;
-        if !terms.is_empty() {
-            p["terms"] = json!(terms);
-        }
-        if !self.starts.is_empty() {
-            p["starts"] = json!(self.starts);
-        }
-        if !self.states.is_empty() {
-            p["states"] = json!(self.states);
-            let sv = vars_json(&self.state_vars)?;
-            if !sv.is_empty() {
-                p["state_vars"] = json!(sv);
-            }
-        }
-        Ok(p)
-    }
-
-    /// 保存したファイル（spec と同じ形）から
-    pub(crate) fn set_spec(&mut self, p: &Value) -> Result<(), String> {
-        let o = p
-            .as_object()
-            .ok_or_else(|| tr("Lens swap settings are not an object").to_string())?;
-        let mut n = SwapPanel {
-            top: self.top,
-            set: fields::DESC.vals_of(p),
-            ..Default::default()
-        };
-        for (k, v) in o {
-            match k.as_str() {
-                // エディタの検査用（保存するときに付け直す）
-                "$schema" => {}
-                "slots" => n.slots = slots::slot_rows(v),
-                "vars" => n.vars = var_rows(v),
-                "terms" => n.terms = term_rows(v)?,
-                "starts" => {
-                    n.starts = serde_json::from_value(v.clone())
-                        .map_err(|e| trf("Starting points: {}", &[&e]))?
-                }
-                "states" => {
-                    n.states = v
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x.as_str().map(String::from))
-                        .collect()
-                }
-                "state_vars" => n.state_vars = var_rows(v),
-                // 設定の欄（上の from_params で読んだ）
-                k if fields::DESC.specs().iter().any(|s| s.name == k) => {}
-                // GUI では今の系の状態を使う
-                "state" => {}
-                k => return Err(trf("Unknown key in lens swap settings: {}", &[&k])),
-            }
-        }
-        *self = n;
-        Ok(())
-    }
-}
-
-/// 変数の行を spec の形（「名前」か「名前=下限:上限」）に。名前の空の行は飛ばす
-fn vars_json(rows: &[VarRow]) -> Result<Vec<Value>, String> {
-    let mut out = Vec::new();
-    for v in rows {
-        let n = v.name.trim();
-        if n.is_empty() {
-            continue;
-        }
-        let lo = lensbench_gui_base::num::parse_num(&v.lo, n)?;
-        let hi = lensbench_gui_base::num::parse_num(&v.hi, n)?;
-        out.push(json!(if lo.is_none() && hi.is_none() {
-            n.to_string()
-        } else {
-            let s = |x: Option<f64>| x.map(|x| x.to_string()).unwrap_or_default();
-            format!("{n}={}:{}", s(lo), s(hi))
-        }));
-    }
-    Ok(out)
-}
-
-/// spec の変数の並び（「名前=下限:上限」の文字か、オブジェクトの形 {name, min, max}）を行に
-fn var_rows(v: &Value) -> Vec<VarRow> {
-    let mut out = Vec::new();
-    for x in v.as_array().into_iter().flatten() {
-        if x.is_object() {
-            out.push(VarRow {
-                name: x["name"].as_str().unwrap_or_default().trim().into(),
-                lo: num_text(&x["min"]),
-                hi: num_text(&x["max"]),
-            });
-            continue;
-        }
-        let s = x.as_str().unwrap_or_default();
-        let (name, r) = s.split_once('=').unwrap_or((s, ""));
-        let (lo, hi) = r.split_once(':').unwrap_or(("", ""));
-        out.push(VarRow {
-            name: name.trim().into(),
-            lo: lo.trim().into(),
-            hi: hi.trim().into(),
-        });
-    }
-    out
 }
 
 /// 最上位の並びの、id の空気の厚さ
@@ -282,40 +104,40 @@ pub(crate) fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
     (p, cands)
 }
 
-/// 差し替える所があるか（無ければ回せない）
-pub(crate) fn has_slots(p: &SwapPanel) -> bool {
-    p.slots.iter().any(|s| !s.block.trim().is_empty())
-}
-
 /// 動かす物の表: 差し替えるレンズ、組ごとに最適化する間隔、出発点と状態
-pub(crate) fn tables(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
+pub(crate) fn tables(ui: &mut Ui, p: &mut SwapSet, st: &mut SwapSheets, c: &Cands) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "swap_slots_sec", tr("Lenses to swap"), |ui| {
-        slots_ui(ui, p, c, weak)
+        slots_ui(ui, p, &mut st.slots, c, weak)
     });
     section(ui, "swap_vars_sec", tr("Gaps optimized per set"), |ui| {
-        vars_ui(ui, p, c, weak)
+        vars_ui(ui, p, &mut st.vars, c, weak)
     });
     section(ui, "swap_states_sec", tr("Starts and states"), |ui| {
-        starts::ui(ui, p, c, weak)
+        starts::ui(ui, p, st, c, weak)
     });
 }
 
 /// 既定の評価関数に足す項の表
-pub(crate) fn terms_table(ui: &mut Ui, p: &mut SwapPanel, head: impl FnOnce(&mut Ui)) {
+pub(crate) fn terms_table(
+    ui: &mut Ui,
+    p: &mut SwapSet,
+    st: &mut SwapSheets,
+    head: impl FnOnce(&mut Ui),
+) {
     terms_ui(
         ui,
         "swap",
         &mut p.terms,
         &mut p.new_term,
-        &mut p.terms_sheet,
+        &mut st.terms,
         None,
         head,
     );
 }
 
 /// 右の設定の欄
-pub(crate) fn settings(ui: &mut Ui, p: &mut SwapPanel) {
+pub(crate) fn settings(ui: &mut Ui, p: &mut SwapSet) {
     section(ui, "swap_settings_sec", tr("Settings"), |ui| {
         settings_ui(ui, p)
     });
@@ -408,7 +230,7 @@ impl Sheet for VarSheet<'_> {
     }
 }
 
-fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
+fn vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut SheetState, c: &Cands, weak: egui::Color32) {
     let set = Set::Swap { gaps: &c.gaps };
     let names = pp::names(&c.sys, set);
     if !p.vars.is_empty() {
@@ -417,7 +239,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
             names: names.clone(),
             lo0: "0",
         };
-        sheet::show(ui, "swap_vars", &mut p.vars_sheet, &mut vs);
+        sheet::show(ui, "swap_vars", st, &mut vs);
         starts::unknown_note(ui, &p.vars, &names);
     }
     ui.horizontal_wrapped(|ui| {
@@ -464,8 +286,8 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
     );
 }
 
-fn settings_ui(ui: &mut Ui, p: &mut SwapPanel) {
-    let d = &fields::DESC;
+fn settings_ui(ui: &mut Ui, p: &mut SwapSet) {
+    let d = &DESC;
     d.ui(
         ui,
         "settings",
@@ -509,7 +331,7 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapPanel) {
             });
         }
     }
-    d.exclusive(&before, &mut p.set, &fields::METHODS);
+    d.exclusive(&before, &mut p.set, &METHODS);
     ui.label(
         RichText::new(tr(
             "Gaps are optimized per set by damped least squares and the sets are sorted by merit. A target focal length is added to the merit function.",
@@ -652,16 +474,12 @@ pub(crate) fn result_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
-    /// 設定の欄に書く（GUI で打つのと同じ文字）
-    fn put(p: &mut SwapPanel, kv: &[(&str, &str)]) {
-        for (k, v) in kv {
-            p.set.insert(k.to_string(), v.to_string());
-        }
-    }
     use crate::combo::Block;
     use lensbench_design::swap::SwapResult;
     use lensbench_docedit::elem::prelude::*;
+    use lensbench_gui_model::run_set::swap::insert_row_ops;
 
     /// 差し替え探索の 1 組（足りない鍵は既定で埋める）
     fn swap_row(mut v: Value) -> SwapResult {
@@ -680,165 +498,6 @@ mod tests {
     }
 
     #[test]
-    fn spec_round_trip() {
-        let mut p = SwapPanel::default();
-        p.slots.push(SlotRow {
-            block: "A".into(),
-            vendor: "LB".into(),
-            efl: ["50.5".into(), "".into()],
-            dia: ["".into(), "25.4".into()],
-            flip: true,
-            parts: "LB:LA1131, LB : LA1433".into(),
-            ..Default::default()
-        });
-        // 2 枚組の所（別の品も）
-        p.slots.push(SlotRow {
-            block: "B".into(),
-            pair: true,
-            mixed: true,
-            gap: "2".into(),
-            gap_range: ["0".into(), "8".into()],
-            ..Default::default()
-        });
-        p.vars.push(VarRow {
-            name: "d1.t".into(),
-            lo: "0.5".into(),
-            hi: "20".into(),
-        });
-        p.vars.push(VarRow {
-            name: "G2.shift".into(),
-            ..Default::default()
-        });
-        put(&mut p, &[("efl", "100")]);
-        assert!(p.spec().unwrap().get("prescreen").is_none());
-        put(&mut p, &[("prescreen", "true"), ("prescreen.keep", "500")]);
-        let s = p.spec().unwrap();
-        assert_eq!(s["prescreen"], json!({"keep": 500}));
-        assert_eq!(s["vars"], json!(["d1.t=0.5:20", "G2.shift"]));
-        assert_eq!(s["slots"][0]["filter"]["efl"], json!([50.5, null]));
-        assert!(s["slots"][0].get("pair").is_none());
-        assert_eq!(
-            s["slots"][1]["pair"],
-            json!({"same": false, "gap": 2.0, "gap_range": [0.0, 8.0]})
-        );
-        assert_eq!(s["efl"], json!(100.0));
-        // 保存するファイル（先頭に $schema）を読み戻しても同じ。$schema は計算の設定に入れない
-        let saved = lensbench_project::schema::pretty_with_schema(&s, "swap");
-        let file: Value = serde_json::from_str(&saved).unwrap();
-        assert_eq!(
-            file["$schema"],
-            lensbench_project::schema::url("swap").as_str()
-        );
-        let mut q = SwapPanel::default();
-        q.set_spec(&file).unwrap();
-        assert_eq!(q.spec().unwrap(), s);
-        assert_eq!(
-            s["slots"][0]["parts"],
-            json!([{"vendor": "LB", "part": "LA1131"}, {"vendor": "LB", "part": "LA1433"}])
-        );
-        let mut q = SwapPanel::default();
-        q.set_spec(&s).unwrap();
-        assert_eq!(q.slots[0].parts, "LB:LA1131, LB:LA1433");
-        q.slots[0].parts = p.slots[0].parts.clone();
-        assert_eq!(q.slots, p.slots);
-        assert_eq!(q.vars, p.vars);
-        assert_eq!(q.spec().unwrap(), p.spec().unwrap());
-        assert!(q.set_spec(&json!({"bad": 1})).is_err());
-        // 型番の欄の誤り
-        let mut r = SwapPanel::default();
-        r.slots.push(SlotRow {
-            block: "A".into(),
-            parts: "LA1131".into(),
-            ..Default::default()
-        });
-        assert!(r.spec().is_err());
-    }
-
-    /// ビーム探索・近軸の前ふるいの設定も保存して読み戻せる（spec の beam・paraxial）
-    #[test]
-    fn spec_beam_and_paraxial() {
-        let mut p = SwapPanel::default();
-        let s = p.spec().unwrap();
-        assert!(s.get("beam").is_none() && s.get("paraxial").is_none());
-        put(
-            &mut p,
-            &[("beam", "true"), ("beam.width", "8"), ("paraxial", "true")],
-        );
-        let s = p.spec().unwrap();
-        assert_eq!(s["beam"], json!({"width": 8}));
-        assert_eq!(s["paraxial"], json!({}));
-        put(&mut p, &[("paraxial.efl_tol", "0.5")]);
-        let s = p.spec().unwrap();
-        assert_eq!(s["paraxial"], json!({"efl_tol": 0.5}));
-        // 設定の型（CLI の --spec と同じ）で読める
-        let d = serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
-        assert_eq!(d.beam.map(|b| (b.width, b.passes)), Some((8, 2)));
-        let mut q = SwapPanel::default();
-        q.set_spec(&s).unwrap();
-        assert_eq!(q.set, p.set);
-        assert_eq!(q.spec().unwrap(), s);
-    }
-
-    /// Hammer の設定も保存して読み戻せる（spec の hammer）。粗いふるい・ビーム探索・Hammer は入れたらほかを切る
-    #[test]
-    fn spec_hammer() {
-        let mut p = SwapPanel::default();
-        assert!(p.spec().unwrap().get("hammer").is_none());
-        put(
-            &mut p,
-            &[
-                ("hammer", "true"),
-                ("hammer.rounds", "0"),
-                ("hammer.seconds", "60"),
-                ("hammer.seed", "4"),
-            ],
-        );
-        let s = p.spec().unwrap();
-        assert_eq!(
-            s["hammer"],
-            json!({"rounds": 0, "seconds": 60.0, "seed": 4})
-        );
-        let d = serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
-        let h = d.hammer.unwrap();
-        assert_eq!((h.rounds, h.seconds, h.batch, h.seed), (0, 60.0, 16, 4));
-        let mut q = SwapPanel::default();
-        q.set_spec(&s).unwrap();
-        assert_eq!(q.spec().unwrap(), s);
-        let before = p.set.clone();
-        put(&mut p, &[("beam", "true")]);
-        fields::DESC.exclusive(&before, &mut p.set, &fields::METHODS);
-        assert!(fields::DESC.on(&p.set, "beam") && !fields::DESC.on(&p.set, "hammer"));
-    }
-
-    /// 欄の下限は設定の型のスキーマから（リング数・反復・組の上限・ビームの幅は 1 以上）。大きな乱数の種は丸めない
-    #[test]
-    fn bounds_and_big_seed() {
-        for k in [
-            "rings",
-            "iters",
-            "max_count",
-            "prescreen.rings",
-            "beam.width",
-            "hammer.batch",
-        ] {
-            let s = fields::DESC.specs().iter().find(|s| s.name == k).unwrap();
-            assert_eq!(s.min, Some(1.0), "{k}");
-        }
-        let mut p = SwapPanel::default();
-        put(&mut p, &[("rings", "0")]);
-        assert!(p.spec().is_err());
-        let mut p = SwapPanel::default();
-        put(
-            &mut p,
-            &[("hammer", "true"), ("hammer.seed", "9007199254740993")],
-        );
-        assert_eq!(
-            p.spec().unwrap()["hammer"]["seed"],
-            json!(9007199254740993u64)
-        );
-    }
-
-    #[test]
     fn spec_terms_starts_states() {
         let v = json!({
             "slots": [], "vars": ["d1.t=0:"], "merit": "spot", "reference": "centroid",
@@ -848,7 +507,7 @@ mod tests {
             "states": ["wide", "tele"], "state_vars": ["G2.shift"],
             "clear_aperture": true, "jac": "auto",
         });
-        let mut p = SwapPanel::default();
+        let mut p = SwapSet::default();
         p.set_spec(&v).unwrap();
         assert_eq!(p.starts.len(), 2);
         assert_eq!(p.starts[0]["d2.t"], 5.0);

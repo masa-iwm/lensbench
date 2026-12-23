@@ -20,6 +20,7 @@ workspace = true
 [dependencies]
 lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-core = { path = "../lensbench-core" }
+lensbench-design = { path = "../lensbench-design" }
 lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-draw = { path = "../lensbench-draw" }
 lensbench-gui-base = { path = "../lensbench-gui-base" }

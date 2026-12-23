@@ -41,37 +41,23 @@ pub(super) struct ToolRun {
     pub results: Vec<(u64, Value)>,
 }
 
-/// 写した設定 v（パネルの serde の形）を p に当てる。keep(新, 旧) で写さない欄（表の選択）を旧から移す。
-/// 読めなければ何もしない
-fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value, keep: fn(&mut T, &mut T)) {
-    if let Ok(mut n) = serde_json::from_value::<T>(v.clone()) {
-        keep(&mut n, p);
+/// 写した設定 v（設定の serde の形）を p に当てる。読めなければ何もしない
+fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value) {
+    if let Ok(n) = serde_json::from_value(v.clone()) {
         *p = n;
     }
 }
 
-/// 最適化の設定の写さない欄を旧 o から新 n へ（公差の補償子の欄も同じ）
-fn keep_opt(n: &mut crate::optim_panel::OptPanel, o: &mut crate::optim_panel::OptPanel) {
+/// 公差の設定に当てる（表の選択は残す）
+fn set_tol(p: &mut crate::tol_panel::TolPanel, v: &Value) {
     use std::mem::take;
-    n.vars_sheet = take(&mut o.vars_sheet);
-    n.terms_sheet = take(&mut o.terms_sheet);
-}
-
-fn keep_tol(n: &mut crate::tol_panel::TolPanel, o: &mut crate::tol_panel::TolPanel) {
-    use std::mem::take;
-    keep_opt(&mut n.opt, &mut o.opt);
-    n.lens_sheet = take(&mut o.lens_sheet);
-    n.group_sheet = take(&mut o.group_sheet);
-    n.tol_sheet = take(&mut o.tol_sheet);
-}
-
-fn keep_swap(n: &mut crate::swap_panel::SwapPanel, o: &mut crate::swap_panel::SwapPanel) {
-    use std::mem::take;
-    n.slots_sheet = take(&mut o.slots_sheet);
-    n.vars_sheet = take(&mut o.vars_sheet);
-    n.starts_sheet = take(&mut o.starts_sheet);
-    n.state_vars_sheet = take(&mut o.state_vars_sheet);
-    n.terms_sheet = take(&mut o.terms_sheet);
+    let (l, g, t) = (
+        take(&mut p.lens_sheet),
+        take(&mut p.group_sheet),
+        take(&mut p.tol_sheet),
+    );
+    set_copy(p, v);
+    (p.lens_sheet, p.group_sheet, p.tol_sheet) = (l, g, t);
 }
 
 impl DocPanels {
@@ -94,11 +80,11 @@ impl DocPanels {
     /// 写した設定 v を当てる（表の選択は残す）
     pub(super) fn set_tool_set(&mut self, kind: RunKind, v: &Value) {
         match kind {
-            RunKind::Optimize => set_copy(&mut self.opt, v, keep_opt),
-            RunKind::Tolerance => set_copy(&mut self.tol, v, keep_tol),
-            RunKind::Swap => set_copy(&mut self.swap, v, keep_swap),
-            RunKind::Zoom => self.zoom.set_copy(v),
-            RunKind::Thermal => self.thermal.set_copy(v),
+            RunKind::Optimize => set_copy(&mut self.opt, v),
+            RunKind::Tolerance => set_tol(&mut self.tol, v),
+            RunKind::Swap => set_copy(&mut self.swap, v),
+            RunKind::Zoom => set_copy(&mut self.zoom, v),
+            RunKind::Thermal => set_copy(&mut self.thermal, v),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.ana.set_copy(kind, v),
             RunKind::Script => {}
         }
@@ -342,6 +328,31 @@ mod tests {
         main.zoom.steps = 9;
         let v = sync.copy_for(3, &main, none()).unwrap();
         assert!(v["set"].is_object() && v.get("run").is_none());
+    }
+
+    /// 設定のファイル・プロジェクトを読むと行が入れ替わるので表の選択と畳みは始めに戻り、読めなければ何も変わらない。
+    /// 写した設定（別の窓・「この設定を使う」）を当てても残る
+    #[test]
+    fn table_state_resets_on_load_and_stays_on_copy() {
+        let mut p = DocPanels::default();
+        let fold = |p: &DocPanels| {
+            let s = &p.run_sheets;
+            [s.opt.terms.fold, s.swap.terms.fold, s.tol_opt.terms.fold]
+        };
+        let kinds = [RunKind::Optimize, RunKind::Swap, RunKind::Tolerance];
+        p.run_sheets.opt.terms.fold = true;
+        p.run_sheets.swap.terms.fold = true;
+        p.run_sheets.tol_opt.terms.fold = true;
+        for k in kinds {
+            let v = p.tool_set(k).unwrap();
+            p.set_tool_set(k, &v);
+            assert!(p.load_set(k, &json!({"terms": [1]})).is_err());
+        }
+        assert_eq!(fold(&p), [true; 3]);
+        for (i, k) in kinds.into_iter().enumerate() {
+            p.load_set(k, &json!({"rings": 7})).unwrap();
+            assert_eq!(fold(&p), [false, i < 1, i < 2], "{k:?}");
+        }
     }
 
     /// 実行は元のタブから窓へ。結果は 1 回だけ入れ、窓は前の結果を残す。進み具合だけの変化は間を空ける

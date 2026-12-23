@@ -7,7 +7,7 @@ use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl Core {
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
-    pub(super) fn zoom_cands(&self) -> Vec<crate::zoom_panel::Cand> {
+    pub(super) fn zoom_cands(&self) -> Vec<lensbench_gui_model::run_set::zoom::Cand> {
         (self.d.overlay.items.iter())
             .filter(|x| matches!(x.kind, OverlayKind::Cfg | OverlayKind::State))
             .map(|x| (x.kind == OverlayKind::Cfg, x.name.clone()))
@@ -50,7 +50,7 @@ impl Core {
         // 要素の面の上書きにする（返事で要素に入れて作り直す）
         let Some(edits) = vals
             .iter()
-            .map(|(n, x)| crate::optim_panel::combo_edit(n, *x).ok())
+            .map(|(n, x)| lensbench_gui_model::run_set::opt::combo_edit(n, *x).ok())
             .collect::<Option<Vec<_>>>()
         else {
             use lensbench_project::edit_spec::{EditOp, Num};

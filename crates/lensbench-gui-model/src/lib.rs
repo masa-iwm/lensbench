@@ -14,6 +14,7 @@
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・システム（[`sys_fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
+//! - 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の設定（[`run_set`]）
 //! - カタログの品（[`catalog`]）、カタログに無いガラスで開けなかった系（[`missing_glass`]）
 
 pub mod add;
@@ -31,6 +32,7 @@ pub mod notices;
 pub mod overlay;
 pub mod panel;
 pub mod plane;
+pub mod run_set;
 pub mod sections;
 pub mod state_table;
 pub mod surf_fields;

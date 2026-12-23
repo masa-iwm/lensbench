@@ -2,30 +2,32 @@
 
 use egui::{RichText, Ui};
 
-use super::OptPanel;
+use super::{fields_ui, OptSet};
 use lensbench_engine::session::views::OptimizeView;
 use lensbench_gui_base::i18n::{tr, trf};
 
-pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel) {
-    p.fields_ui(ui, "starts", &["starts"]);
+pub(super) fn search_ui(ui: &mut Ui, p: &mut OptSet) {
+    fields_ui(ui, p, "starts", &["starts"]);
     if p.starts() >= 2 || p.on("hammer") {
-        p.fields_ui(ui, "global", &["seed", "keep", "spread"]);
+        fields_ui(ui, p, "global", &["seed", "keep", "spread"]);
     }
-    p.fields_ui(ui, "hammer", &["hammer"]);
+    fields_ui(ui, p, "hammer", &["hammer"]);
     if p.on("hammer") {
         ui.indent("opt_hammer", |ui| {
-            p.fields_ui(
+            fields_ui(
                 ui,
+                p,
                 "hammer.",
                 &["hammer.rounds", "hammer.seconds", "hammer.batch"],
             );
         });
     }
-    p.fields_ui(ui, "asph", &["best_asphere"]);
+    fields_ui(ui, p, "asph", &["best_asphere"]);
     if p.on("best_asphere") {
         ui.indent("opt_asph", |ui| {
-            p.fields_ui(
+            fields_ui(
                 ui,
+                p,
                 "asph.",
                 &[
                     "best_asphere.surfaces",
@@ -35,11 +37,12 @@ pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel) {
             );
         });
     }
-    p.fields_ui(ui, "glass", &["glass"]);
+    fields_ui(ui, p, "glass", &["glass"]);
     if p.on("glass") {
         ui.indent("opt_glass", |ui| {
-            p.fields_ui(
+            fields_ui(
                 ui,
+                p,
                 "glass.",
                 &[
                     "glass.surfaces",
@@ -307,7 +310,7 @@ pub(crate) fn plan_glass(
 }
 
 /// 反映のしかた: ガラスを置き換えたときだけ（状態の無い組合せでは効かない）
-pub(super) fn glass_apply_ui(ui: &mut Ui, p: &mut OptPanel, r: &OptimizeView) {
+pub(super) fn glass_apply_ui(ui: &mut Ui, p: &mut OptSet, r: &OptimizeView) {
     if r.glass.as_ref().is_some_and(|g| !g.changes.is_empty()) {
         ui.checkbox(&mut p.glass_states_only, tr("Glass only in the states"))
             .on_hover_text(tr("Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration"));

@@ -253,7 +253,7 @@ impl Core {
                 }
             }
             Some(RunResult::Zoom(x)) => zp::result_ui(ui, x),
-            Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.thermal, x),
+            Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.run_sheets.thermal, x),
             Some(RunResult::Tolerance(x)) => tp::result(ui, &mut p.tol, x),
             // 解析とスクリプトは上で描いた
             Some(RunResult::Analysis(_)) | None => {}

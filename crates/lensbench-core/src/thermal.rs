@@ -23,13 +23,16 @@ use crate::material::Material;
 use crate::param::{Kind, Param};
 use crate::surface::{SurfType, Surface};
 use crate::system::System;
+use serde::{Deserialize, Serialize};
 
-/// 熱の構成の設定
-#[derive(Debug, Clone, Default)]
+/// 熱の構成の設定（serve の `thermal` の params と `write` の `thermal`、プロジェクトの `design.thermal` も同じ形）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ThermalSpec {
     /// 足す構成の温度 [°C]
     pub temps: Vec<f64>,
     /// 足す構成の気圧 [atm]（空なら元の系の気圧、それ以外は temps と同じ数）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pressures: Vec<f64>,
 }
 

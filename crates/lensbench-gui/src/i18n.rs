@@ -151,12 +151,12 @@ mod tests {
         keys.extend(crate::tol_catalog::FIELDS.iter().map(|a| a.1.to_string()));
         keys.extend(
             [
-                crate::optim_panel::FIELDS,
-                crate::swap_panel::FIELDS,
-                crate::tol_panel::FIELDS,
+                lensbench_gui_model::run_set::opt::FIELDS,
+                lensbench_gui_model::run_set::swap::FIELDS,
+                lensbench_gui_model::run_set::tol::FIELDS,
             ]
             .into_iter()
-            .flat_map(crate::argform::schema::tr_keys)
+            .flat_map(lensbench_gui_model::run_set::desc::tr_keys)
             .map(str::to_string),
         );
         keys.sort();

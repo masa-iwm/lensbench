@@ -43,6 +43,8 @@
   `lensbench_engine::session::views` から `lensbench_project::surface_view` に移った。`use` の行を直す（欄と JSON の形は変わらない）
 - 注意の一覧（serve の `notices`）の型 `Notice`・`Target`・`NoticesView` は、`lensbench_engine::session::notices` から
   `lensbench_project::notices` に移った。`use` の行を直す（欄と JSON の形は変わらない）
+- 熱の構成の設定 `lensbench_engine::ThermalReq` は消え、`lensbench_core::thermal::ThermalSpec`（serde で読み書きできるようになった）に
+  なった。型の名前を替える（欄と JSON の形は変わらない）
 - カタログの一覧の行を分ける欄の名前 `REST_KEYS` は、`lensbench_engine` から `lensbench_catalog::spec` に移った。`use` の行を直す（中身は同じ）
 - `lensbench_project::SplitterSpec` の `coat` は `String` から `Option<String>` になった（`None` は「書いていない」、空の字は「コーティングに
   すると決めて、名前がまだ無い」）。読む側は、空の字もコーティングなしとして扱う（分岐比で計算する）。ファイルの書き方は変わらない

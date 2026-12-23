@@ -43,7 +43,7 @@ impl Drive {
         self.menu(&["Run", "Optimize"]);
         let c = &mut self.h.state_mut().c;
         let img = c.d.sys.ld_rows.len().saturating_sub(1);
-        c.d.p.opt.vars = vec![crate::optim_panel::VarRow {
+        c.d.p.opt.vars = vec![lensbench_gui_model::run_set::opt::VarRow {
             name: format!("{}.t", img.saturating_sub(1)),
             ..Default::default()
         }];
@@ -637,7 +637,7 @@ fn flow_run_zoom_applies_to_the_states() {
     let targets = [("wide", 140.0), ("mid", 160.0), ("tele", 175.0)];
     let z = &mut d.h.state_mut().c.d.p.zoom;
     z.vars = ["G2.shift", "G3.shift"]
-        .map(|n| crate::zoom_panel::VarRow {
+        .map(|n| lensbench_project::ZoomVarRow {
             name: n.into(),
             ..Default::default()
         })
@@ -779,7 +779,7 @@ fn flow_run_zoom_applies_from_a_state_with_other_surfaces() {
         go(&mut d, "a");
         d.in_drawer("Zoom curves");
         let z = &mut d.h.state_mut().c.d.p.zoom;
-        z.vars = vec![crate::zoom_panel::VarRow {
+        z.vars = vec![lensbench_project::ZoomVarRow {
             name: var.into(),
             ..Default::default()
         }];
@@ -812,7 +812,7 @@ fn flow_run_zoom_applies_from_a_state_with_other_surfaces() {
     go(&mut d, "a");
     d.in_drawer("Zoom curves");
     let z = &mut d.h.state_mut().c.d.p.zoom;
-    z.vars = vec![crate::zoom_panel::VarRow {
+    z.vars = vec![lensbench_project::ZoomVarRow {
         name: "d2.t".into(),
         ..Default::default()
     }];

@@ -374,6 +374,8 @@ impl Sheet for TermSheet<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lensbench_gui_model::run_set::opt::term_rows;
+    use serde_json::json;
 
     /// コメントの行: JSON は type と text だけ、要約は文、結果の値はコメントを飛ばした順に当てる
     #[test]
@@ -413,7 +415,7 @@ mod tests {
             assert_eq!(sh.terms.len(), 2);
             assert_eq!(sh.terms[1].ty, "ray");
         }
-        let mut p = OptPanel::new();
+        let mut p = OptSet::new();
         p.terms = vec![c, q];
         let params = p.params().unwrap();
         let tv = |default: bool, value: f64| TermValue {
@@ -430,39 +432,12 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            p.term_vals(Some((&r, &params))),
+            term_vals(&p, Some((&r, &params))),
             vec![None, Some((49.0, 100.0))]
         );
         // 回した後に変えた行には出さない
         p.terms[1].weight = "3".into();
-        assert_eq!(p.term_vals(Some((&r, &params))), vec![None, None]);
-    }
-
-    #[test]
-    fn term_keys_survive_round_trip() {
-        // 欄のある鍵と、欄の無い鍵（将来の鍵）が、表を通して読み書きしても元の JSON に戻る
-        let terms = json!([
-            {"type": "thickness", "surf": 2, "edge": true, "axis": "-x", "clear": true, "min": 1.0},
-            {"type": "distortion", "wave": 2, "reference": 1, "field": 3, "abcd": [99.0, 0.0, 0.0, 99.0], "component": "y", "target": 0.0, "weight": 1.0},
-            {"type": "distortion", "wave": 2, "reference": 2, "coef": "d", "target": 98.0},
-            {"type": "coupling", "wave": 1, "na_source": 0.1, "na_receiver": 0.12, "na_max": 0.3, "clip_stop": true, "target": 1.0},
-            {"type": "zplm", "macro": 7, "data": 0, "default_dirs": false},
-            {"type": "paraxial", "q": "efl", "target": 50.0, "x_int": 3, "x_flag": true, "x_list": [1, 2], "x_obj": {"a": 1}, "x_text": "abc"}
-        ]);
-        let rows = super::super::term_rows(&terms).unwrap();
-        for r in &rows[..5] {
-            for (k, _) in &r.vals {
-                assert!(
-                    super::super::keys(&r.ty).iter().any(|(a, _)| a == k),
-                    "{} {k}",
-                    r.ty
-                );
-            }
-        }
-        assert_eq!(
-            Value::Array(super::super::terms_json(&rows).unwrap()),
-            terms
-        );
+        assert_eq!(term_vals(&p, Some((&r, &params))), vec![None, None]);
     }
 
     #[test]

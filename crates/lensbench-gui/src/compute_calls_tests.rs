@@ -108,6 +108,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::scatter::", "型"),
     ("lensbench_core::zpl_solve::Macro", "型"),
     ("lensbench_core::history::History", "型"),
+    ("lensbench_core::thermal::ThermalSpec", "型"),
     ("lensbench_core::error::code", "型"),
     ("lensbench_core::Error", "型"),
     ("lensbench_core::Result", "型"),
