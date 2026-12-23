@@ -1284,3 +1284,27 @@ fn flow_state_pickup_scale_in_the_right_click_menu() {
     d.settle();
     assert!(picks(&d).contains("2.5"), "{}", picks(&d));
 }
+
+/// 状態の表の右クリックの「下へ」「上へ」で行を動かせる（行を足せない表でも、順は変えられる）
+#[test]
+fn flow_state_row_moves_in_the_right_click_menu() {
+    use egui::accesskit::Role;
+    let mut d = Drive::quiet("move a state row", open(P6));
+    d.press_role("States", Role::Tab);
+    let doc = |d: &Drive| d.app().c.d.doc.gui_view().mc_order.clone();
+    let was = doc(&d);
+    d.right_click("Row 1 far");
+    d.press("Move down");
+    d.settle();
+    assert_ne!(doc(&d), was, "the row did not move down");
+    let down = doc(&d);
+    d.right_click("Row 2 far");
+    d.press("Move up");
+    d.settle();
+    let up = doc(&d);
+    assert_eq!(
+        (&up[0], &up[1]),
+        (&down[1], &down[0]),
+        "the row did not move back"
+    );
+}

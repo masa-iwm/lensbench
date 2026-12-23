@@ -972,3 +972,42 @@ fn numbers_typed_with_the_ime_add_a_row() {
     });
     assert_eq!(sh.0, ["2", "-12.5"]);
 }
+
+/// 範囲を選んで打ち、Ctrl+Enter で決めると範囲の全部に同じ値（範囲は残る）。ただの Enter は今のセルだけ
+#[test]
+fn ctrl_enter_fills_range() {
+    let mut b = Bench::new(4);
+    b.frame(vec![]);
+    b.click(b.cell_pos(1, "Value"));
+    b.key_mods(Key::ArrowDown, Modifiers::SHIFT);
+    b.key_mods(Key::ArrowDown, Modifiers::SHIFT);
+    b.text("0.1");
+    b.key_mods(Key::Enter, Modifiers::COMMAND);
+    b.frame(vec![]);
+    let vals = |b: &Bench| b.rows.0.iter().map(|r| r[1].clone()).collect::<Vec<_>>();
+    assert_eq!(vals(&b), ["0.5", "0.1", "0.1", "0.1"]);
+    assert_eq!(b.st.selection(), Some((1..=3, 1..=1)));
+    // 続けて別の値を（全角の数も）
+    b.text("２");
+    b.key_mods(Key::Enter, Modifiers::COMMAND);
+    b.frame(vec![]);
+    assert_eq!(vals(&b), ["0.5", "2", "2", "2"]);
+    // 読めない値はどこにも書かない
+    b.text("x");
+    b.key_mods(Key::Enter, Modifiers::COMMAND);
+    b.frame(vec![]);
+    assert!(b.st.editing());
+    b.key(Key::Escape);
+    assert_eq!(vals(&b), ["0.5", "2", "2", "2"]);
+    b.text("7");
+    b.key(Key::Enter);
+    b.frame(vec![]);
+    assert_eq!(vals(&b), ["0.5", "2", "2", "7"]);
+    // 列の見出しで列全体を選んでから
+    b.click(b.cell_pos(0, "Value") - egui::vec2(0.0, PITCH));
+    b.text("3");
+    b.key_mods(Key::Enter, Modifiers::COMMAND);
+    b.frame(vec![]);
+    assert_eq!(vals(&b), ["3"; 4]);
+    assert_eq!(b.rows.0[0][0], "v0");
+}

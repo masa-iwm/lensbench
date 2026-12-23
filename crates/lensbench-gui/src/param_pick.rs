@@ -31,8 +31,6 @@ pub(crate) enum Set<'a> {
     Var { combo: bool },
     /// 公差・系のパネル（物体の位置・波長も）
     Any,
-    /// 玉・群の名前だけ（公差の玉・群の欄）
-    Units,
     /// 入れ替えの変数: 組合せの間隔 (id, 説明) の `id.t` と玉・群
     Swap { gaps: &'a [(String, String)] },
 }
@@ -195,7 +193,7 @@ fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
 }
 
 /// 面 j で候補にする種類
-fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
+pub(crate) fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
     let typ = sys.surfs[j].0.as_str();
     let cb = typ == "COORDBRK";
     let mut v = match set {
@@ -206,7 +204,7 @@ fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
         Set::Any => strs(&[
             "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "dn", "disp",
         ]),
-        Set::Units | Set::Swap { .. } => return Vec::new(),
+        Set::Swap { .. } => return Vec::new(),
     };
     if !cb {
         v.extend(coef_kinds(typ));
@@ -219,7 +217,7 @@ fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
 fn unit_kinds(set: Set) -> &'static [&'static str] {
     match set {
         Set::Any => &["shift", "dx", "dy", "tx", "ty", "tz", "dn", "disp"],
-        Set::Var { combo: true } | Set::Units => &[],
+        Set::Var { combo: true } => &[],
         Set::Var { .. } | Set::Swap { .. } => &["shift", "dx", "dy", "tx", "ty", "tz"],
     }
 }
@@ -240,13 +238,6 @@ pub(crate) fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
             }
         }
         return out;
-    }
-    if let Set::Units = set {
-        return sys
-            .units
-            .iter()
-            .map(|u| (u.clone(), String::new()))
-            .collect();
     }
     // 組合せの変数は要素の面・空気・玉・群の住所で（面の番号のままは要素に属さない面だけ）
     let block = matches!(set, Set::Var { combo: true }) && !sys.faces.is_empty();
@@ -470,12 +461,6 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
             });
         }
     }
-    if let Set::Units = set {
-        for u in &sys.units {
-            pick(ui, u, u.clone());
-        }
-        return out;
-    }
     let any_surf = (0..sys.surfs.len()).any(|j| !surf_kinds(sys, j, set).is_empty());
     if any_surf {
         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Surface"), |ui| {
@@ -618,10 +603,6 @@ mod tests {
         }));
         assert!(has(Set::Var { combo: true }, "1.a4") && has(Set::Var { combo: true }, "1.r"));
         assert!(has(Set::Any, "wave2") && has(Set::Any, "1.dn") && !has(Set::Any, "wave3"));
-        assert_eq!(
-            names(&s, Set::Units),
-            vec![("G1".to_string(), String::new())]
-        );
         let gaps = [("d1".to_string(), "lens1 の後".to_string())];
         let sw = names(&s, Set::Swap { gaps: &gaps });
         assert_eq!(sw[0], ("d1.t".to_string(), "lens1 の後".to_string()));

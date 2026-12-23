@@ -283,6 +283,13 @@
             "null"
           ]
         },
+        "preset": {
+          "description": "元にする組の名前（省略は既定。カタログの玉ならカタログの玉の公差）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "radius_rel": {
           "description": "曲率半径の比",
           "format": "double",
@@ -799,7 +806,7 @@
           }
         ]
       },
-      "description": "玉ごとの上書き {\"名前\": 玉の公差 か 組の名前 か null（公差なし）}",
+      "description": "玉ごとの上書き {\"名前\": 玉の公差 か 組の名前 か null（公差なし）}。\"*\" は全部の玉（組への上書き）",
       "type": [
         "object",
         "null"

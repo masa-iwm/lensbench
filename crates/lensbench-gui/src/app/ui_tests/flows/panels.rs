@@ -494,6 +494,68 @@ fn flow_tolerance() {
     d.expect("▶ Tolerance (F9)", "the panel closed");
 }
 
+/// 公差をまとめて決める: 組を全体に → 1 つの項目を全部のレンズに → 範囲を選んで Ctrl+Enter → 面ごとの公差を種類で全部の面に
+#[test]
+fn flow_tolerance_in_bulk() {
+    let mut d = Drive::new("tolerance in bulk", open(P6));
+    d.menu(&["Run", "Tolerance"]);
+    let spec = |d: &Drive| d.app().c.d.p.tol.spec().expect("tolerance spec");
+    // 足さなくてもシステムのレンズが全部並び、見るだけでは設定に何も書かない
+    let units = &d.app().c.d.sys.ld_units;
+    let lenses: Vec<String> = (units.iter())
+        .filter(|u| u.lens.is_some())
+        .map(|u| u.name.clone())
+        .collect();
+    assert!(lenses.len() >= 2, "{lenses:?}");
+    d.expect(
+        &format!("Row {} Lens", lenses.len() + 1),
+        "a lens is missing",
+    );
+    assert!(spec(&d).get("lenses").is_none(), "{}", spec(&d));
+    // 全部のレンズの行
+    d.press("Row 1 Decenter [mm]");
+    d.type_cell("0.03");
+    assert_eq!(spec(&d)["lenses"], json!({"*": {"decenter": 0.03}}));
+    // 中心厚の列を、レンズの行の範囲で選んで同じ値に
+    let a = d.find("Row 2 Center thickness [mm]", None).center();
+    let last = format!("Row {} Center thickness [mm]", lenses.len() + 1);
+    let b = d.find(&last, None).center();
+    d.drag(a, b);
+    d.h.event(egui::Event::Text("0.02".into()));
+    d.h.run_steps(2);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Enter);
+    d.settle();
+    for n in &lenses {
+        assert_eq!(spec(&d)["lenses"][n], json!({"thickness": 0.02}), "{n}");
+    }
+    // 面ごとの公差: 曲率半径を全部の面に足し、± をまとめて替える
+    d.press("Add for all surfaces");
+    d.press_where("the radius item", |l| l.starts_with("Radius (ratio) ("));
+    let n = d.app().c.d.p.tol.tols.len();
+    assert!(n >= 4, "{n}");
+    d.h.event(egui::Event::Text("0.004".into()));
+    d.h.run_steps(2);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Enter);
+    d.settle();
+    let t = spec(&d)["tols"].clone();
+    for x in t.as_array().unwrap() {
+        assert_eq!(
+            (&x["pm"], &x["relative"]),
+            (&json!(0.004), &json!(true)),
+            "{x}"
+        );
+    }
+    // この設定で公差が回る
+    d.press("▶ Tolerance (F9)");
+    d.settle_rest();
+    let runs = &d.app().c.d.p.runs;
+    let run = runs.shown(crate::app::RunKind::Tolerance).expect("no run");
+    assert!(
+        run.secs.is_some() && run.result.result.is_some(),
+        "the run failed"
+    );
+}
+
 /// ズーム: パネルを開く → 目標を「倍率」に → 間の点の数を打つ
 #[test]
 fn flow_zoom() {
@@ -874,4 +936,44 @@ fn flow_pop_beam_zernike() {
         Some(0.5),
         "[pop-beam zernike] {r:?}"
     );
+}
+
+/// 面ごとの公差を 4 種類とも全部の面に足して回す。往復する系の戻りの面（ピックアップで決まる）と、置き方の座標ブレークの
+/// 継ぎ目の厚み 0 には足さない
+#[test]
+fn flow_tolerance_for_all_surfaces() {
+    for (file, gaps) in [
+        ("P4_double_pass", None),
+        ("P5_triplet_blocks", Some(["2.t", "6.t"])),
+    ] {
+        let mut d = Drive::quiet(file, open(&format!("examples/projects/{file}.json")));
+        d.menu(&["Run", "Tolerance"]);
+        for k in [
+            "Radius (",
+            "Thickness and",
+            "Surface decenter",
+            "Surface tilt",
+        ] {
+            d.press("Add for all surfaces");
+            d.press_where(k, move |l| l.starts_with(k) && l.ends_with("tolerances)"));
+        }
+        let app = d.app();
+        let rows = &app.c.d.sys.ld_rows;
+        let names: Vec<&str> = (app.c.d.p.tol.tols.iter())
+            .map(|t| t.param.as_str())
+            .collect();
+        for (j, r) in rows.iter().enumerate() {
+            let joint = r.t == 0.0 && (r.is_cb() || rows.get(j + 1).is_some_and(|n| n.is_cb()));
+            let has = names.contains(&format!("{j}.t").as_str());
+            assert!(!(joint && has), "{file}: {j}.t is a joint: {names:?}");
+        }
+        for g in gaps.iter().flatten() {
+            assert!(names.contains(g), "{file}: no {g} in {names:?}");
+        }
+        d.press("▶ Tolerance (F9)");
+        d.settle_rest();
+        let runs = &d.app().c.d.p.runs;
+        let run = runs.shown(crate::app::RunKind::Tolerance).expect("no run");
+        assert!(run.result.result.is_some(), "{file}: the run failed");
+    }
 }

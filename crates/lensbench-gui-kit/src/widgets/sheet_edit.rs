@@ -151,6 +151,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
             out.after = Some(mv);
         } else if keys.enter || resp.lost_focus() {
             out.commit = Some((r, c, e.text.clone()));
+            out.fill = keys.enter && keys.command;
         }
         if out.commit.is_some() && out.after.is_some() {
             resp.surrender_focus();
@@ -243,6 +244,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
         resp.surrender_focus();
     } else if keys.enter || (resp.lost_focus() && !res.hovered && !e.list_hover) {
         out.commit = Some((r, c, choose(e)));
+        out.fill = keys.enter && keys.command;
     }
     e.list_hover = res.hovered;
     e.listed = true;

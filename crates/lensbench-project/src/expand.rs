@@ -1444,7 +1444,7 @@ pub(crate) fn surf_at_index(
 
 /// 外した読込の玉 d の範囲のうち、ブロックの範囲 taken の外に残った所（端の座標ブレークを除き、面が 2 つ以上）を、
 /// 読込の玉に作り直す（液浸の間隔の後ろの id の無い玉が、玉のパラメータを失わないように）。名前は d の名前、
-/// 2 つ目からは `_2` … を付ける。作れなければ（名前・範囲が重なる）作らない
+/// 2 つ目からは `_2` … を付ける（ブロックの id と同じ名前なら、空いている名前）。作れなければ（範囲が重なる）作らない
 fn leftover_autos(
     s: &mut System,
     d: &lensbench_core::units::Unit,
@@ -1482,6 +1482,10 @@ fn leftover_autos(
             d.name.clone()
         } else {
             format!("{}_{k}", d.name)
+        };
+        let name = match s.find_unit(&name) {
+            Some(_) => s.free_lens_name(),
+            None => name,
         };
         if let Ok(u) = s.define_unit(&name, &[[lo, hi]], [0.0; 3]) {
             s.edit_raw(|rx| {

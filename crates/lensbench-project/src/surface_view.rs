@@ -21,6 +21,23 @@ pub struct UnitView {
     /// 範囲の中の媒質の dn・disp（媒質が無いか面ごとに違えば None）
     pub dn: Option<f64>,
     pub disp: Option<f64>,
+    /// 公差の玉（`tolerance` の `lenses` に書く名前の玉）なら、その形とメーカー
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<LensView>,
+}
+
+/// 公差の玉の形とメーカー（メーカーの公差の条件に使う）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LensView {
+    /// 外径 [mm]・焦点距離 [mm]（分からなければ null）
+    pub dia: Option<f64>,
+    pub efl: Option<f64>,
+    /// ガラスの枚数
+    pub glasses: usize,
+    /// カタログの玉のメーカー
+    pub vendor: Option<String>,
+    /// 公差の設定で、この玉を指すほかの名前（lens1 …。往復する玉は範囲ごとに 1 つ）
+    pub aliases: Vec<String>,
 }
 
 fn nan_for_null_5<'de, D: Deserializer<'de>>(d: D) -> Result<[f64; 5], D::Error> {

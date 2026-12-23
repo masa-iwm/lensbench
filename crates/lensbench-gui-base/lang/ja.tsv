@@ -747,13 +747,29 @@ Also compute sensitivities (each tolerance at its limits)	感度（公差ごと�
 Std. dev.	標準偏差
 Settings without fields (used as is): {}	欄のない設定（そのまま使う）: {}
 Ratio	比
-Set per lens	レンズごとの組
+Lens tolerances	レンズの公差
+How to use the tolerance tables	公差の表の使い方
+Gray values are the ones in effect (from the set or the catalog). Type a value to change it, delete it to go back. "All lenses" changes an item for the whole system. To give several cells the same value, select them (drag, Shift+click, or a column heading), type the value and press Ctrl+Enter.	薄い字は今当たっている値（組かカタログの公差）。打つとその値に替わり、消すと戻る。「全部のレンズ」の行は、その項目をシステム全体で替える。いくつものセルに同じ値を入れるには、範囲を選び（ドラッグ・Shift+クリック・列の見出し）、値を打って Ctrl+Enter
+Group and element tolerances (assembly)	群・要素の公差（組立）
+Add assembly tolerance of a lens	レンズの組立の公差を追加
+All lenses	全部のレンズ
+Values here apply to every lens. Catalog lenses keep their catalog radius, focal length, thickness and wedge tolerances unless "Catalog tolerances" is off	この行の値は全部のレンズに当たる。カタログのレンズの曲率半径・焦点距離・中心厚・ウェッジは、「カタログの公差」を切らないかぎりカタログの公差のまま
+Another row also sets this lens. Delete one of the rows	別の行も同じレンズを設定している。どちらかの行を消す
+The system has no lens with this name, so the row has no effect	この名前のレンズはシステムに無いので、この行は効かない
+The system has no group or element with this name, so the row has no effect	この名前の群・要素はシステムに無いので、この行は効かない
+± (0: no tolerance, empty: the value shown in gray)	±（0 は公差なし、空なら薄い字の値）
+A tolerance is 0 or more	公差は 0 以上
+Radius (ratio)	曲率半径（比）
+Thickness and air gaps	厚み・空気の間隔
+Surface decenter X and Y	面の偏心 X・Y
+Surface tilt X and Y	面のチルト X・Y
+Add for all surfaces	全部の面に追加
+{} ({} tolerances)	{}（{} 件）
+Adds one row per surface, on top of the lens tolerances above. The ± cells stay selected: type a value and press Ctrl+Enter to change them all	面ごとに 1 行ずつ足す（上のレンズの公差に加えて効く）。± の列を選んだままにするので、値を打って Ctrl+Enter で全部替えられる
 Lens tolerance set	レンズの公差の組
 Cumulative [%]	累積 [%]
 Cumulative distribution	累積分布
 A set covers radius, center thickness, wedge, index, dispersion, lens decenter and tilt, and the air gap after the lens (commercial: ±0.2%, ±0.15 mm, 3′, ±0.001, ±1%, ±0.1 mm, 3′, ±0.1 mm).	組は曲率半径・中心厚・ウェッジ・屈折率・分散・レンズの偏心とチルト・レンズの後の間隔（一般: ±0.2%・±0.15 mm・3′・±0.001・±1%・±0.1 mm・3′・±0.1 mm）。
-Add group	群を追加
-Group/block tolerances (decenter mm, tilt deg, shift mm)	群・ブロックの公差（偏心 mm・チルト deg・移動 mm）
 Compensators	コンペンセータ
 Compensator iterations	コンペンセータの反復
 Settings are not an object	設定がオブジェクトではありません

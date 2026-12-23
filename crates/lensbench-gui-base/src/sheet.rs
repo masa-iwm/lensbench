@@ -192,6 +192,11 @@ pub trait Sheet {
     fn can_insert(&self) -> bool {
         true
     }
+    /// 行 row を消せるか（既定は表で決まる。決まった行を並べ、足した行だけ消せる表では行ごとに。消せない行には ✖ と
+    /// 右クリックの「行を削除」を出さず、Delete は書いた値を空に戻す）
+    fn can_remove(&self, _row: usize) -> bool {
+        self.rows_editable()
+    }
     /// 列を見出しのドラッグで動かせるか
     fn can_move_col(&self, _col: usize) -> bool {
         false
@@ -250,13 +255,13 @@ pub enum Deleting {
 }
 
 /// 選んだ範囲（行, 列）で Delete を押したときに消すもの。whole は行の全体を選んでいるか（行の頭・Shift+Space で
-/// 選んだとき。セルの範囲がたまたま全部の列に渡っているだけなら false）: 行を消せる表なら行を、でなければ中身を消す
+/// 選んだとき。セルの範囲がたまたま全部の列に渡っているだけなら false）: 消せる行があれば行を、でなければ中身を消す
 pub fn deleting(
     sh: &dyn Sheet,
     (rows, cols): (RangeInclusive<usize>, RangeInclusive<usize>),
     whole: bool,
 ) -> Deleting {
-    if whole && sh.rows_editable() {
+    if whole && rows.clone().any(|r| sh.can_remove(r)) {
         return Deleting::Rows(rows);
     }
     let cells = rows

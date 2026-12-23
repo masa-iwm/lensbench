@@ -15,6 +15,8 @@ pub struct CellKeys {
     pub down: bool,
     pub enter: bool,
     pub esc: bool,
+    /// Ctrl（⌘）を押している
+    pub command: bool,
 }
 
 impl CellKeys {
@@ -26,6 +28,7 @@ impl CellKeys {
             down: i.key_pressed(Key::ArrowDown),
             enter: i.key_pressed(Key::Enter),
             esc: i.key_pressed(Key::Escape),
+            command: i.modifiers.command,
         })
     }
 

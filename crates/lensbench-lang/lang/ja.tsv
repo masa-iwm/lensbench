@@ -1621,6 +1621,7 @@ tolerance {i}: {e}	公差 {i}: {e}
 tolerance {i}: pm or the pair lo and hi	公差 {i}: pm か lo・hi の組にしてください
 tolerance {i}: scale must be a list of {} numbers, as many as the parameters ({} given)	公差 {i}: scale はパラメータと同じ数（{}）の数の並びにしてください（{} 個）
 tolerance settings must be an object	公差の設定はオブジェクトにしてください
+lenses.{k} and lenses.{j} are the same lens ({name})	lenses.{k} と lenses.{j} は同じレンズ（{name}）です
 no lens or group {k}	レンズ・群 {k} がありません
 the result has no per-trial values (merit_values)	結果に試行ごとの値（merit_values）がありません
 no per-trial values of compensator {h}	コンペンセータ {h} の試行ごとの値がありません

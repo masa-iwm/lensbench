@@ -397,9 +397,11 @@ fn bad_units_are_rejected() {
     assert!(s.define_unit("x", &[[2, 4]], [0.0; 3]).is_err());
     s.define_unit("x", &[[1, 4]], [0.0; 3]).unwrap();
     assert!(s.define_unit("x", &[[1, 4]], [0.0; 3]).is_err());
-    // 自動の玉は同じ名前で置き換えられる
+    // 自動の玉と同じ名前を付けられる（自動の玉は空いている名前に変わって残る）
     s.define_unit("lens1", &[[1, 2]], [0.0, 0.0, 1.0]).unwrap();
     assert_eq!(s.units.iter().filter(|u| u.name == "lens1").count(), 1);
+    let kept = s.units.iter().find(|u| u.auto && u.spans == [[1, 2]]);
+    assert_eq!(kept.map(|u| u.name.as_str()), Some("lens4"));
     // 面の名前と重なる名前は unit: / surf: で区別
     s.edit_raw(|p| {
         p.surfaces[5].comment = "x".into();

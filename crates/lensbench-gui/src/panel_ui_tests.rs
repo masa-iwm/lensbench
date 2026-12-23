@@ -42,10 +42,10 @@ fn optim(p: op::OptPanel) -> Harness<'static, op::OptPanel> {
         .build_ui_state(
             move |ui, p: &mut op::OptPanel| {
                 let c = op::Cands {
-                    units: vec!["L1".into()],
                     combo: false,
                     sys: s.clone(),
                     rows: &[],
+                    ld_units: &[],
                 };
                 op::settings(ui, p);
                 op::vars_ui(ui, p, &c, None, |_| {});

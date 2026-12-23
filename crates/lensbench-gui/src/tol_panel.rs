@@ -14,6 +14,7 @@ use crate::json_view::fmt_num;
 use crate::optim_panel::{self as op, section, text_of, OptPanel};
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 
@@ -21,10 +22,14 @@ mod fields;
 #[cfg(test)]
 pub(crate) use fields::FIELDS;
 mod inverse;
+mod listed;
 mod sheets;
+mod surfaces;
 use lensbench_design::tol_report::StatsInfo;
 use lensbench_design::tolerance::ToleranceReport;
-use sheets::{GroupSheet, LensSheet, TolSheet};
+pub(crate) use listed::LensRow;
+use listed::{GroupSheet, LensSheet};
+use sheets::TolSheet;
 
 /// 公差の組の選択肢（"" は既定 = 全体の組）
 const PRESETS: [(&str, &str); 5] = [
@@ -47,14 +52,6 @@ fn preset_label(k: &str) -> &'static str {
 
 fn dist_label(k: &str) -> &'static str {
     DISTS.iter().find(|x| x.0 == k).map_or("?", |x| tr(x.1))
-}
-
-/// 玉ごとの上書き（組を選ぶ）
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct LensRow {
-    pub name: String,
-    pub preset: String,
 }
 
 /// 群・ブロックの公差（空は作らない）
@@ -161,17 +158,9 @@ impl TolPanel {
             .unwrap_or_default();
         for l in &self.lenses {
             let n = l.name.trim();
-            if n.is_empty() || l.preset.is_empty() {
-                continue;
+            if let Some(v) = l.to_json()?.filter(|_| !n.is_empty()) {
+                lenses.insert(n.into(), v);
             }
-            lenses.insert(
-                n.into(),
-                if l.preset == "none" {
-                    Value::Null
-                } else {
-                    json!(l.preset)
-                },
-            );
         }
         if !lenses.is_empty() {
             m.insert("lenses".into(), Value::Object(lenses));
@@ -192,7 +181,9 @@ impl TolPanel {
                     o.insert(k.into(), json!(x));
                 }
             }
-            groups.insert(n.into(), Value::Object(o));
+            if !o.is_empty() {
+                groups.insert(n.into(), Value::Object(o));
+            }
         }
         if !groups.is_empty() {
             m.insert("groups".into(), Value::Object(groups));
@@ -303,17 +294,17 @@ impl TolPanel {
                 },
                 "lenses" => {
                     for (name, p) in x.as_object().into_iter().flatten() {
-                        match p {
-                            Value::String(s) => n.lenses.push(LensRow {
-                                name: name.clone(),
-                                preset: s.clone(),
-                            }),
-                            Value::Null => n.lenses.push(LensRow {
-                                name: name.clone(),
-                                preset: "none".into(),
-                            }),
-                            // 項目ごとの上書きは欄がないので、そのまま残す
-                            _ => {
+                        match LensRow::from_json(name, p) {
+                            // 全部のレンズの組は、設定の組（preset）と同じ
+                            Some(mut r) if name == lensbench_design::tolerance::ALL => {
+                                if !r.preset.is_empty() {
+                                    n.set.insert("preset".into(), std::mem::take(&mut r.preset));
+                                }
+                                n.lenses.push(r);
+                            }
+                            Some(r) => n.lenses.push(r),
+                            // 欄で書けない形はそのまま残す
+                            None => {
                                 if let Some(o) = n
                                     .extra
                                     .entry("lenses")
@@ -435,52 +426,51 @@ fn preset_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
     }
 }
 
-/// 公差の表: 玉ごとの組、群・ブロック、面ごとの公差
+/// 公差の表: レンズ、群・ブロック、面ごとの公差
 pub(crate) fn tables(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
-    // 玉ごとの組
-    ui.label(RichText::new(tr("Set per lens")).strong());
-    if !p.lenses.is_empty() {
-        let mut ls = LensSheet {
-            lenses: &mut p.lenses,
-            units: pp::names(&c.sys, Set::Units),
-        };
-        sheet::show(ui, "tol_lenses", &mut p.lens_sheet, &mut ls);
-    }
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add lens"), |ui| {
-        for u in &c.units {
-            if ui.button(u).clicked() {
-                p.lenses.push(LensRow {
-                    name: u.clone(),
-                    preset: "none".into(),
-                });
-                ui.close();
-            }
-        }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("Lens tolerances")).strong());
+        lensbench_gui_kit::widgets::help::mark(
+            ui,
+            tr("How to use the tolerance tables"),
+            tr("Gray values are the ones in effect (from the set or the catalog). Type a value to change it, delete it to go back. \"All lenses\" changes an item for the whole system. To give several cells the same value, select them (drag, Shift+click, or a column heading), type the value and press Ctrl+Enter."),
+        );
     });
-    // 群・ブロック
-    ui.label(
-        RichText::new(tr(
-            "Group/block tolerances (decenter mm, tilt deg, shift mm)",
-        ))
-        .strong(),
+    let mut st = std::mem::take(&mut p.lens_sheet);
+    sheet::show(
+        ui,
+        "tol_lenses",
+        &mut st,
+        &mut LensSheet::new(p, c.ld_units),
     );
-    if !p.groups.is_empty() {
-        let mut gs = GroupSheet {
-            groups: &mut p.groups,
-            units: pp::names(&c.sys, Set::Units),
-        };
+    p.lens_sheet = st;
+    // 群・ブロック
+    ui.label(RichText::new(tr("Group and element tolerances (assembly)")).strong());
+    let mut gs = GroupSheet::new(&mut p.groups, c.ld_units);
+    if gs.rows() > 0 {
         sheet::show(ui, "tol_groups", &mut p.group_sheet, &mut gs);
     }
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add group"), |ui| {
-        for u in &c.units {
-            if ui.button(u).clicked() {
-                p.groups.push(GroupRow {
-                    name: u.clone(),
-                    ..Default::default()
-                });
-                ui.close();
-            }
-        }
+    // レンズ 1 つの要素の組立の公差は、レンズの公差に足すときだけ
+    let more: Vec<&str> = (listed::lenses(c.ld_units))
+        .filter(|(u, _)| !u.auto && !p.groups.iter().any(|g| g.name == u.name))
+        .map(|(u, _)| u.name.as_str())
+        .collect();
+    ui.add_enabled_ui(!more.is_empty(), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(
+            ui,
+            tr("Add assembly tolerance of a lens"),
+            |ui| {
+                for u in more {
+                    if ui.button(u).clicked() {
+                        p.groups.push(GroupRow {
+                            name: u.into(),
+                            ..Default::default()
+                        });
+                        ui.close();
+                    }
+                }
+            },
+        );
     });
     // 個別の公差
     ui.label(RichText::new(tr("Individual tolerances (per surface)")).strong());
@@ -492,6 +482,7 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands) {
         sheet::show(ui, "tol_tols", &mut p.tol_sheet, &mut ts);
     }
     ui.horizontal_wrapped(|ui| {
+        surfaces::menu(ui, p, c);
         if ui.button(tr("Add a tolerance")).clicked() {
             p.tols.push(TolRow::default());
         }
@@ -1042,10 +1033,12 @@ mod tests {
         p.lenses.push(LensRow {
             name: "L1".into(),
             preset: "none".into(),
+            ..Default::default()
         });
         p.lenses.push(LensRow {
             name: "L2".into(),
             preset: "high".into(),
+            ..Default::default()
         });
         p.groups.push(GroupRow {
             name: "G1".into(),
@@ -1184,28 +1177,133 @@ mod tests {
         assert!(histogram(&[]).is_empty());
     }
 
+    /// レンズ L1（カタログの玉）・L2 と群 G の系
+    fn units() -> Vec<crate::lens_data::Unit> {
+        use lensbench_project::surface_view::LensView;
+        let u = |name: &str, lens| crate::lens_data::Unit {
+            name: name.into(),
+            lens,
+            ..Default::default()
+        };
+        let lens = |vendor: Option<&str>| LensView {
+            dia: Some(20.0),
+            efl: Some(50.0),
+            glasses: 1,
+            vendor: vendor.map(Into::into),
+            aliases: vec![if vendor.is_some() { "lens1" } else { "lens2" }.into()],
+        };
+        vec![
+            u("L1", Some(lens(Some("Acme Optics")))),
+            u("L2", Some(lens(None))),
+            u("G", None),
+        ]
+    }
+
+    /// レンズの表: システムのレンズが足さなくても並び、当たっている値が薄く出る。書いた項目だけ設定に入る
+    #[test]
+    fn lens_sheet_lists_all_lenses_with_values_in_effect() {
+        let us = units();
+        let mut p = TolPanel::default();
+        let hint = |p: &mut TolPanel, r, c| LensSheet::new(p, &us).cell(r, c).hint;
+        let sh = LensSheet::new(&mut p, &us);
+        assert_eq!((sh.rows(), sh.cols()), (3, 12));
+        assert_eq!(sh.cell(1, 0).text, "L1");
+        // 一般の組と、カタログの玉の公差（曲率半径 0・焦点距離 2 %）
+        assert_eq!(hint(&mut p, 2, 2), "0.002");
+        assert_eq!(hint(&mut p, 1, 2), "0");
+        // 小さい値も指数にしない（列の幅で切れると違う値に見える）
+        assert_eq!(hint(&mut p, 2, 6), "0.001");
+        p.set.insert("preset".into(), "precision".into());
+        assert_eq!(hint(&mut p, 2, 6), "0.0005");
+        assert_eq!(hint(&mut p, 2, 5), "0.01667");
+        p.set.clear();
+        assert_eq!(hint(&mut p, 1, 3), "0.02");
+        // 見るだけでは設定は変わらない
+        assert_eq!(p.spec().unwrap(), TolPanel::default().spec().unwrap());
+        // 全部のレンズの行: 組と、項目
+        LensSheet::new(&mut p, &us).set(0, 1, "high").unwrap();
+        LensSheet::new(&mut p, &us).set(0, 8, "0.3").unwrap();
+        LensSheet::new(&mut p, &us).set(2, 4, "0.07").unwrap();
+        LensSheet::new(&mut p, &us).set(2, 1, "precision").unwrap();
+        assert_eq!(hint(&mut p, 1, 8), "0.3");
+        assert_eq!(hint(&mut p, 2, 2), "0.001");
+        let v = p.spec().unwrap();
+        assert_eq!(v["preset"], json!("high"));
+        assert_eq!(
+            v["lenses"],
+            json!({"*": {"decenter": 0.3}, "L2": {"preset": "precision", "thickness": 0.07}})
+        );
+        lensbench_design::tolerance::read_spec(&v).unwrap();
+        let mut q = TolPanel::default();
+        q.set_spec(&v).unwrap();
+        assert_eq!(q.spec().unwrap(), v);
+        // 全部のレンズの組を "*" に書いたファイルは、設定の組として読む
+        q.set_spec(&json!({"lenses": {"*": {"preset": "high", "tilt": 0.1}}}))
+            .unwrap();
+        assert_eq!(
+            LensSheet::new(&mut q, &us).cell(0, 1).text,
+            "high",
+            "{:?}",
+            q.set
+        );
+        // 負の値は断る。行を消すと書いた値だけ消え、システムのレンズは残る
+        assert!(LensSheet::new(&mut p, &us).set(2, 4, "-1").is_err());
+        let mut sh = LensSheet::new(&mut p, &us);
+        sh.remove(0..=2).unwrap();
+        assert_eq!(sh.rows(), 3);
+        assert_eq!(p.spec().unwrap(), TolPanel::default().spec().unwrap());
+        // システムに無い名前の行は注意つきで残り、消せる
+        p.lenses.push(LensRow {
+            name: "X".into(),
+            preset: "high".into(),
+            ..Default::default()
+        });
+        let mut sh = LensSheet::new(&mut p, &us);
+        assert!(sh.cell(3, 0).warn && sh.can_remove(3) && !sh.can_remove(2));
+        // 行の全体を選んだ Delete: 決まった行は値を空に、足した行があれば行ごと
+        use lensbench_gui_base::sheet::{deleting, Deleting};
+        assert!(matches!(
+            deleting(&sh, (1..=2, 0..=11), true),
+            Deleting::Cells(_)
+        ));
+        assert_eq!(deleting(&sh, (2..=3, 0..=11), true), Deleting::Rows(2..=3));
+        sh.remove(3..=3).unwrap();
+        assert!(p.lenses.is_empty());
+    }
+
+    /// lens1 … の名前で書いた設定は、そのレンズの行に出る。同じレンズを別の名前で 2 回書いた行は注意つきで並べる
+    #[test]
+    fn lens_sheet_shows_alias_rows_on_their_lens() {
+        let us = units();
+        let mut p = TolPanel::default();
+        let v = json!({"lenses": {"lens2": {"thickness": 0.07}}});
+        p.set_spec(&v).unwrap();
+        let mut sh = LensSheet::new(&mut p, &us);
+        assert_eq!((sh.rows(), sh.cell(2, 4).text.as_str()), (3, "0.07"));
+        sh.set(2, 5, "0.2").unwrap();
+        assert_eq!(p.lenses.len(), 1);
+        p.set_spec(&json!({"lenses": {"L2": "high", "lens2": "precision"}}))
+            .unwrap();
+        let sh = LensSheet::new(&mut p, &us);
+        assert_eq!((sh.rows(), sh.cell(2, 1).text.as_str()), (4, "high"));
+        assert!(sh.cell(3, 0).warn && sh.can_remove(3));
+    }
+
     #[test]
     fn tolerance_sheets_round_trip() {
-        let mut lenses = vec![LensRow {
-            name: "L1".into(),
-            preset: String::new(),
-        }];
-        lensbench_gui_base::sheet::round_trip_check(&sheets::LensSheet {
-            lenses: &mut lenses,
-            units: Vec::new(),
-        })
-        .unwrap();
-        let mut groups = vec![GroupRow {
-            name: "G1".into(),
-            decenter: "0.01".into(),
-            tilt: "0.05".into(),
-            shift: String::new(),
-        }];
-        lensbench_gui_base::sheet::round_trip_check(&sheets::GroupSheet {
-            groups: &mut groups,
-            units: Vec::new(),
-        })
-        .unwrap();
+        let us = units();
+        let mut p = TolPanel::default();
+        LensSheet::new(&mut p, &us)
+            .set(1, 4, "0.0123456789")
+            .unwrap();
+        LensSheet::new(&mut p, &us).set(1, 11, "front").unwrap();
+        lensbench_gui_base::sheet::round_trip_check(&LensSheet::new(&mut p, &us)).unwrap();
+        let mut groups = Vec::new();
+        let mut gs = GroupSheet::new(&mut groups, &us);
+        assert_eq!(gs.rows(), 1);
+        gs.set(0, 1, "0.01").unwrap();
+        lensbench_gui_base::sheet::round_trip_check(&gs).unwrap();
+        assert_eq!(groups[0].name, "G");
         // 分布（見せる字は訳した名前、写す字は鍵）・相対・係数の入った行も
         let t = json!({"param": "3.t", "lo": -0.0123456789, "hi": 1.000000001});
         let u = json!({"param": "5.r", "pm": 0.01, "relative": true, "dist": "uniform",

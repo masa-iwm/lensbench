@@ -57,7 +57,7 @@ pub struct TolSpec {
     pub catalog: bool,
     /// メーカーごとの公差 {"メーカー": 玉の公差と rules}（"*" はほか）
     pub catalog_tols: Option<IndexMap<String, Option<CatEntry>>>,
-    /// 玉ごとの上書き {"名前": 玉の公差 か 組の名前 か null（公差なし）}
+    /// 玉ごとの上書き {"名前": 玉の公差 か 組の名前 か null（公差なし）}。"*" は全部の玉（組への上書き）
     pub lenses: Option<IndexMap<String, Option<LensEntry>>>,
     /// 群・ブロックの公差 {"名前": {"decenter", "tilt", "shift"} か null}
     pub groups: Option<IndexMap<String, Option<GroupTol>>>,
@@ -262,7 +262,10 @@ macro_rules! lens_fields {
 
 lens_fields!(
     /// 玉の公差（書いた項目だけ既定の組を上書き）
-    LensFields {}
+    LensFields {
+        /// 元にする組の名前（省略は既定。カタログの玉ならカタログの玉の公差）
+        preset: Option<String>,
+    }
 );
 
 lens_fields!(
@@ -326,6 +329,7 @@ impl Rule {
             decenter: self.decenter,
             tilt: self.tilt,
             space: self.space,
+            preset: None,
         }
     }
 }
@@ -372,7 +376,10 @@ impl LensEntry {
     pub fn apply(&self, base: LensTol) -> lensbench_core::Result<LensTol> {
         match self {
             LensEntry::Preset(p) => preset(p, base),
-            LensEntry::Fields(f) => Ok(f.apply(base)),
+            LensEntry::Fields(f) => Ok(f.apply(match &f.preset {
+                Some(p) => preset(p, base)?,
+                None => base,
+            })),
         }
     }
 }

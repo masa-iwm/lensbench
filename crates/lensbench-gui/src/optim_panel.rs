@@ -424,14 +424,14 @@ fn term_json(t: &TermRow) -> Result<Value, String> {
 
 /// 変数の候補（面の表の行・玉と群）
 pub(crate) struct Cands<'a> {
-    /// 玉・群の名前
-    pub units: Vec<String>,
     /// 組合せの系（面の値は t・r・k だけ組合せに当てられる）
     pub combo: bool,
     /// 名前の欄の補完の候補
     pub sys: std::rc::Rc<crate::param_pick::Sys>,
     /// 面の表の行（変数の今の値を出す）
     pub rows: &'a [crate::lens_data::Row],
+    /// 玉・群の面の範囲・形（公差のレンズと群の表に並べる）
+    pub ld_units: &'a [crate::lens_data::Unit],
 }
 
 /// 変数の今の値（面の値 `<面>.<t|r|c|k>` だけ。玉・群・ほかは None）

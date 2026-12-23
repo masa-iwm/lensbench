@@ -756,3 +756,122 @@ fn a_placed_double_pass_lens_errors_on_both_passes() {
     assert_eq!(t.len(), 2, "{t:?}");
     assert!((t[0].2 + t[1].2).abs() < 1e-12 && t[0].2 != 0.0, "{t:?}");
 }
+
+/// `lenses` の "*"（全部の玉）・組つきの項目・lens1 … の名前で書いた上書き
+#[test]
+fn all_lenses_override_and_set_with_items() {
+    let (_, s) = sys();
+    let mut vd = HashMap::new();
+    let hi = |v: serde_json::Value, vd: &HashMap<String, String>, l: &str| {
+        let m = spec_from_json(&v, vec![s.clone()], vd).unwrap();
+        m.tols.iter().find(|t| t.label == l).map(|t| t.hi)
+    };
+    // 書いた項目だけ全部の玉の組を替える。玉ごとの上書きはその上、組の名前を書いた玉には当たらない
+    let v =
+        json!({"lenses": {"*": {"radius_rel": 0.01, "decenter": 0.3}, "L2": {"decenter": 0.4}}});
+    assert_eq!(hi(v.clone(), &vd, "L1 R1"), Some(0.01));
+    assert_eq!(hi(v.clone(), &vd, "L2 R1"), Some(0.01));
+    assert_eq!(hi(v.clone(), &vd, "L1 decenter x"), Some(0.3));
+    assert_eq!(hi(v.clone(), &vd, "L2 decenter x"), Some(0.4));
+    assert_eq!(hi(v.clone(), &vd, "L1 thickness 1"), Some(0.15));
+    let w = json!({"lenses": {"*": {"radius_rel": 0.01}, "L2": "high"}});
+    assert_eq!(hi(w, &vd, "L2 R1"), Some(0.0005));
+    // 組を選んで一部の項目だけ替える
+    let w = json!({"lenses": {"L2": {"preset": "high", "thickness": 0.07}}});
+    assert_eq!(hi(w.clone(), &vd, "L2 thickness 1"), Some(0.07));
+    assert_eq!(hi(w, &vd, "L2 R1"), Some(0.0005));
+    // カタログの玉: 面の形はカタログの玉の公差のまま、組立の項目（偏心など）には当たる。catalog を切れば全部に当たる
+    vd.insert("L1".to_string(), "Acme Optics".to_string());
+    assert_eq!(hi(v.clone(), &vd, "L1 R1"), None);
+    assert_eq!(hi(v.clone(), &vd, "L1 focal length"), Some(0.02));
+    assert_eq!(hi(v.clone(), &vd, "L1 decenter x"), Some(0.3));
+    let mut off = v;
+    off["catalog"] = json!(false);
+    assert_eq!(hi(off, &vd, "L1 R1"), Some(0.01));
+    // null は全部の玉に公差なし
+    assert_eq!(
+        labels(
+            &json!({"lenses": {"*": null, "L2": "high"}}),
+            &s,
+            &HashMap::new()
+        )
+        .iter()
+        .filter(|l| l.starts_with("L1"))
+        .count(),
+        0
+    );
+    // ブロックのある玉を lens1 と書いても当たる（id で書いたものが先）
+    let none = HashMap::new();
+    let one = json!({"lenses": {"lens1": {"thickness": 0.5}}});
+    assert_eq!(hi(one, &none, "L1 thickness 1"), Some(0.5));
+    let two = json!({"lenses": {"L1": {"thickness": 0.6}, "lens1": {"thickness": 0.5}}});
+    assert_eq!(hi(two, &none, "L1 thickness 1"), Some(0.6));
+    // 知らない組の名前は誤り（どの玉かが分かる）
+    let e = spec_from_json(
+        &json!({"lenses": {"*": {"preset": "best"}}}),
+        vec![s.clone()],
+        &none,
+    )
+    .map(|_| ())
+    .unwrap_err();
+    assert!(e.to_string().contains("lenses.*"), "{e}");
+}
+
+/// ブロックの id が読込の玉の名前（lens1 …）と同じでも、どの玉の公差も消えず、id で書いた上書きはその id の玉に当たる
+#[test]
+fn block_ids_like_lens1_keep_their_tolerances() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let tols = |a: &str, b: &str, v: serde_json::Value| {
+        let text = P.replace("\"L1\"", &format!("{a:?}"));
+        let p = Project::from_json(&text.replace("\"L2\"", &format!("{b:?}"))).unwrap();
+        let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+        let m = spec_from_json(&v, vec![s], &HashMap::new()).unwrap();
+        (m.tols.into_iter())
+            .map(|t| (t.label, t.hi))
+            .collect::<Vec<_>>()
+    };
+    let want = tols("front", "rear", json!({}));
+    assert!(want.iter().any(|t| t.0 == "front thickness 1"));
+    assert!(want.iter().any(|t| t.0 == "rear thickness 1"));
+    for (a, b) in [("lens1", "lens2"), ("lens2", "lens1"), ("front", "lens1")] {
+        // 名前のほかは、普通の id のときと同じ公差
+        let named = |l: &str| l.replace("front", a).replace("rear", b);
+        let w: Vec<_> = want.iter().map(|(l, x)| (named(l), *x)).collect();
+        assert_eq!(tols(a, b, json!({})), w, "{a}, {b}");
+        // 上書きは id の玉だけに
+        let t = tols(a, b, json!({"lenses": {b: {"thickness": 0.5}}}));
+        let hi = |l: String| t.iter().find(|x| x.0 == l).map(|x| x.1);
+        assert_eq!(hi(format!("{b} thickness 1")), Some(0.5), "{a}, {b}");
+        assert_eq!(hi(format!("{a} thickness 1")), Some(0.15), "{a}, {b}");
+    }
+}
+
+/// 往復する玉は、戻りの範囲の名前（lens3 …）で書いた上書きも当たる。同じ玉を 2 つの名前で書けば誤り
+#[test]
+fn return_pass_names_reach_the_same_lens() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let p = Project::from_json(DP).unwrap();
+    let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+    let spec = |v| spec_from_json(&v, vec![s.clone()], &HashMap::new());
+    // 往き L1・L2、戻り L2・L1 の順
+    for k in ["lens1", "lens4"] {
+        let m = spec(json!({"lenses": {k: {"thickness": 0.5}}})).unwrap();
+        let hi = |l: &str| m.tols.iter().find(|t| t.label == l).map(|t| t.hi);
+        assert_eq!(hi("L1 thickness 1"), Some(0.5), "{k}");
+        assert_eq!(hi("L2 thickness 1"), Some(0.15), "{k}");
+    }
+    let e = spec(json!({"lenses": {"lens1": "high", "lens4": "precision"}}))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(e.to_string().contains("the same lens (L1)"), "{e}");
+}

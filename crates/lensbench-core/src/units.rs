@@ -212,7 +212,8 @@ impl System {
             .position(|u| u.name.eq_ignore_ascii_case(t))
     }
 
-    /// 玉・群を定義する（同じ名前の自動の玉は置き換える）。範囲は 1 ≤ 最初 ≤ 最後 < 像面、互いに重ならない。
+    /// 玉・群を定義する。同じ名前の自動の玉は、空いている名前（[`System::free_lens_name`]）に変えて残す（公差は自動の玉を
+    /// もとに作るので、外すとその玉の公差が無くなる。範囲が半端に重なる自動の玉は外す）。範囲は 1 ≤ 最初 ≤ 最後 < 像面、互いに重ならない。
     /// ほかの玉・群とは、範囲が互いに含むか離れているかのどちらか
     pub fn define_unit(
         &mut self,
@@ -252,24 +253,34 @@ impl System {
         if !pivot.iter().all(|v| v.is_finite()) {
             invalid!("pivot {pivot:?} of lens or group {name}");
         }
-        if let Some(i) = self.find_unit(name) {
-            if !self.units[i].auto {
-                invalid!("lens or group {name} is already defined");
-            }
-            self.rx_mut().units.remove(i);
-        }
-        for u in &self.units {
-            for a in &sp {
-                for b in &u.spans {
+        let partly = |u: &Unit| {
+            sp.iter().find_map(|a| {
+                let hit = u.spans.iter().find(|b| {
                     let apart = a[1] < b[0] || b[1] < a[0];
                     let nested = (a[0] <= b[0] && b[1] <= a[1]) || (b[0] <= a[0] && a[1] <= b[1]);
-                    if !apart && !nested {
-                        invalid!(
-                            "range {a:?} of lens or group {name} partly overlaps range {b:?} of {}",
-                            u.name
-                        );
-                    }
-                }
+                    !apart && !nested
+                });
+                hit.map(|b| (*a, *b))
+            })
+        };
+        let same = self.find_unit(name);
+        if same.is_some_and(|i| !self.units[i].auto) {
+            invalid!("lens or group {name} is already defined");
+        }
+        for (i, u) in self.units.iter().enumerate() {
+            if let Some((a, b)) = partly(u).filter(|_| same != Some(i)) {
+                invalid!(
+                    "range {a:?} of lens or group {name} partly overlaps range {b:?} of {}",
+                    u.name
+                );
+            }
+        }
+        if let Some(i) = same {
+            if partly(&self.units[i]).is_some() {
+                self.rx_mut().units.remove(i);
+            } else {
+                let free = self.free_lens_name();
+                self.rx_mut().units[i].name = free;
             }
         }
         // 範囲は定義の順（光の通る順）のまま持つ
@@ -284,6 +295,15 @@ impl System {
         });
         self.invalidate_frames();
         Ok(self.units.len() - 1)
+    }
+
+    /// 自動の玉に付けられる、使われていない名前（lens1 … のうち最初に空いているもの。自動の玉の数より後から探す）
+    pub fn free_lens_name(&self) -> String {
+        let n = self.units.iter().filter(|u| u.auto).count();
+        (n + 1..)
+            .map(|k| format!("lens{k}"))
+            .find(|x| self.find_unit(x).is_none())
+            .expect("名前は限りなくある")
     }
 
     /// 玉・群の名前を変える（読込で作った玉も、変えれば利用者の定義になる）

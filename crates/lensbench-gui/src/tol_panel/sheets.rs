@@ -1,8 +1,8 @@
-//! 公差のパネルの表（玉・群・個別の公差）と、個別の公差の行と JSON の行き来（tol_panel.rs から分けた）
+//! 公差のパネルの個別の公差の表と、個別の公差の行と JSON の行き来（tol_panel.rs から分けた）
 
 use serde_json::{json, Value};
 
-use super::{dist_label, preset_label, GroupRow, LensRow, TolRow, DISTS, PRESETS};
+use super::{dist_label, TolRow, DISTS};
 use crate::param_pick as pp;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
@@ -123,134 +123,6 @@ impl TolRow {
     }
 }
 
-/// 玉ごとの組の表
-pub(super) struct LensSheet<'a> {
-    pub lenses: &'a mut Vec<LensRow>,
-    pub units: Vec<(String, String)>,
-}
-
-impl Sheet for LensSheet<'_> {
-    fn rows(&self) -> usize {
-        self.lenses.len()
-    }
-    fn cols(&self) -> usize {
-        2
-    }
-    fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        [tr("Lens"), tr("Set")][col].into()
-    }
-    fn width(&self, col: usize) -> f32 {
-        [100.0, 100.0][col]
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell {
-        let l = &self.lenses[row];
-        if col == 0 {
-            return Cell::list(l.name.clone(), self.units.clone(), true).hint("lens1");
-        }
-        let items = PRESETS
-            .iter()
-            .filter(|x| !x.0.is_empty())
-            .map(|x| (x.0.to_string(), tr(x.1).to_string()))
-            .collect();
-        Cell::list(l.preset.clone(), items, false)
-            .shown(preset_label(&l.preset))
-            .hint(tr("Default"))
-    }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let t = text.trim();
-        let l = &mut self.lenses[row];
-        if col == 0 {
-            l.name = t.into();
-        } else if PRESETS.iter().any(|x| x.0 == t) {
-            l.preset = t.into();
-        } else {
-            return Err(trf("No set {}", &[&t]));
-        }
-        Ok(())
-    }
-    fn new_row(&self, full: bool) -> Option<Cell> {
-        Some(Cell::list(
-            "",
-            if full { self.units.clone() } else { Vec::new() },
-            true,
-        ))
-    }
-    fn insert(&mut self, at: usize) -> bool {
-        self.lenses.insert(
-            at,
-            LensRow {
-                name: String::new(),
-                preset: "none".into(),
-            },
-        );
-        true
-    }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
-        self.lenses.drain(rows);
-        Ok(())
-    }
-    fn swap(&mut self, a: usize) -> bool {
-        self.lenses.swap(a, a + 1);
-        true
-    }
-}
-
-/// 群・ブロックの公差の表
-pub(super) struct GroupSheet<'a> {
-    pub groups: &'a mut Vec<GroupRow>,
-    pub units: Vec<(String, String)>,
-}
-
-impl Sheet for GroupSheet<'_> {
-    fn rows(&self) -> usize {
-        self.groups.len()
-    }
-    fn cols(&self) -> usize {
-        4
-    }
-    fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        [tr("Name"), tr("Decenter"), tr("Tilt"), tr("Shift")][col].into()
-    }
-    fn width(&self, col: usize) -> f32 {
-        [80.0, 64.0, 64.0, 64.0][col]
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell {
-        let g = &self.groups[row];
-        match col {
-            0 => Cell::list(g.name.clone(), self.units.clone(), true).hint("G1"),
-            1 => Cell::num(g.decenter.clone()).tip(tr("Decenter [mm]")),
-            2 => Cell::num(g.tilt.clone()).tip(tr("Tilt [deg]")),
-            _ => Cell::num(g.shift.clone()).tip(tr("Shift [mm]")),
-        }
-    }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let t = text.trim();
-        if col > 0 {
-            lensbench_gui_base::num::parse_num(t, &self.header(col, None))?;
-        }
-        let g = &mut self.groups[row];
-        match col {
-            0 => g.name = t.into(),
-            1 => g.decenter = t.into(),
-            2 => g.tilt = t.into(),
-            _ => g.shift = t.into(),
-        }
-        Ok(())
-    }
-    fn insert(&mut self, at: usize) -> bool {
-        self.groups.insert(at, GroupRow::default());
-        true
-    }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
-        self.groups.drain(rows);
-        Ok(())
-    }
-    fn swap(&mut self, a: usize) -> bool {
-        self.groups.swap(a, a + 1);
-        true
-    }
-}
-
 /// 個別の公差の表
 pub(super) struct TolSheet<'a> {
     pub tols: &'a mut Vec<TolRow>,
@@ -363,7 +235,7 @@ impl Sheet for TolSheet<'_> {
 }
 
 /// 数を欄の文字に（整数は小数点なし、ほかは読み直すと同じ値になる最短の文字）
-fn exact(x: f64) -> String {
+pub(super) fn exact(x: f64) -> String {
     if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
     } else {

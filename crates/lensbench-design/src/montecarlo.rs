@@ -48,10 +48,13 @@ use lensbench_runs::{self as runs, Draws, Joint};
 use std::sync::Mutex;
 
 mod inverse;
+mod lenses;
 mod surrogate;
 pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
+use lenses::{lens_links, lens_units_in, LinkSpan};
+pub use lenses::{lens_units, LensUnit};
 
 /// 分布。設定の JSON では名前の文字列（"uniform"・"normal"・"normal:σの数"・"end"・"disc_x"・"disc_y:normal" など）
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, schemars::JsonSchema)]
@@ -1174,23 +1177,15 @@ pub fn simple(
     let auto: Vec<usize> = (0..s.units.len()).filter(|&u| s.units[u].auto).collect();
     let starts: Vec<usize> = auto.iter().map(|&u| s.units[u].spans[0][0]).collect();
     let links = lens_links(s);
+    let lenses = lens_units_in(s, &links);
     for (k, &u) in auto.iter().enumerate() {
         let unit = &s.units[u];
-        // 往復する玉の 2 つ目からの範囲は、最初の範囲の玉にまとめる
-        if links.iter().any(|l| l.others.iter().any(|o| o.auto == u)) {
+        let Some(LensUnit { name, unit: mu, .. }) = lenses.iter().find(|l| l.auto == u) else {
             continue;
-        }
-        let link = links.iter().find(|l| l.first == u);
-        // 同じ範囲のブロックの名前（往復する玉は範囲を全部持つブロック）
-        let (name, mu) = match link {
-            Some(l) => (s.units[l.unit].name.clone(), l.unit),
-            None => s
-                .units
-                .iter()
-                .position(|v| !v.auto && v.spans == unit.spans)
-                .map_or((unit.name.clone(), u), |i| (s.units[i].name.clone(), i)),
         };
-        let Some(t) = lens(&name) else { continue };
+        let mu = *mu;
+        let link = links.iter().find(|l| l.first == u);
+        let Some(t) = lens(name) else { continue };
         let [a, b] = unit.spans[0];
         let others: Vec<LinkSpan> = link.map(|l| l.others.clone()).unwrap_or_default();
         // 面 j（最初の範囲）と、往復のほかの範囲の同じ面
@@ -1356,113 +1351,6 @@ pub fn simple(
             g.shift,
             false,
         );
-    }
-    out
-}
-
-/// 往復する玉の 2 つ目からの範囲（自動の玉の番号と、最初の範囲に対する向き）
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct LinkSpan {
-    /// 自動の玉（lens1 …）の番号
-    auto: usize,
-    /// 範囲 [始め, 終わり]
-    span: [usize; 2],
-    /// 最初の範囲と逆向きにたどる（鏡で折り返した戻り）
-    reversed: bool,
-    /// 範囲の前の面（逆向きの範囲の前の間隔の面）
-    before: Option<usize>,
-}
-
-impl LinkSpan {
-    /// 最初の範囲が a から始まるときの、最初の範囲の面 j と同じ面
-    fn surf(&self, a: usize, j: usize) -> usize {
-        let k = j - a;
-        if self.reversed {
-            self.span[1] - k
-        } else {
-            self.span[0] + k
-        }
-    }
-    /// 最初の範囲の面 j の後の媒質と同じ媒質の面（その面の後の媒質）
-    fn medium(&self, a: usize, j: usize) -> usize {
-        let k = j - a;
-        if self.reversed {
-            self.span[1] - k - 1
-        } else {
-            self.span[0] + k
-        }
-    }
-    /// 最初の範囲の後の間隔と同じ間隔の面と、ずれに掛ける数
-    fn space(&self) -> Option<(usize, f64)> {
-        if self.reversed {
-            self.before.map(|j| (j, -1.0))
-        } else {
-            Some((self.span[1], 1.0))
-        }
-    }
-}
-
-/// 鏡で折り返して同じ玉を往復する（範囲が 2 つ以上あり、どの範囲も自動の玉の範囲と同じ）ブロックの玉
-#[derive(Debug, Clone)]
-struct LensLink {
-    /// 往復の範囲を持つ玉（ブロック）の番号
-    unit: usize,
-    /// 最初の範囲の自動の玉の番号
-    first: usize,
-    others: Vec<LinkSpan>,
-}
-
-fn lens_links(s: &System) -> Vec<LensLink> {
-    // 置き方（偏心・傾き）つきのブロックの範囲は前後の座標ブレークを含むので、玉の面だけの範囲にする
-    let trim = |sp: &[usize; 2]| {
-        let cb = |j: usize| s.surfaces[j].typ() == lensbench_core::surface::SurfType::CoordBrk;
-        let [mut a, mut b] = *sp;
-        while a < b && cb(a) {
-            a += 1;
-        }
-        while b > a && cb(b) {
-            b -= 1;
-        }
-        [a, b]
-    };
-    let auto_of = |sp: &[usize; 2]| {
-        s.units
-            .iter()
-            .position(|v| v.auto && v.spans.len() == 1 && v.spans[0] == *sp)
-    };
-    let mut out = Vec::new();
-    for (i, u) in s.units.iter().enumerate() {
-        if u.auto || u.spans.len() < 2 {
-            continue;
-        }
-        let spans: Vec<[usize; 2]> = u.spans.iter().map(trim).collect();
-        let Some(autos) = spans.iter().map(auto_of).collect::<Option<Vec<usize>>>() else {
-            continue;
-        };
-        let [a, b] = spans[0];
-        let n = b - a;
-        let dir = |sp: &[usize; 2]| s.surfaces[sp[0]].t.signum();
-        let mut others = Vec::new();
-        let mut fine = true;
-        for (k, sp) in spans.iter().enumerate().skip(1) {
-            if sp[1] - sp[0] != n {
-                fine = false;
-                break;
-            }
-            others.push(LinkSpan {
-                auto: autos[k],
-                span: *sp,
-                reversed: dir(sp) != dir(&spans[0]),
-                before: sp[0].checked_sub(1),
-            });
-        }
-        if fine {
-            out.push(LensLink {
-                unit: i,
-                first: autos[0],
-                others,
-            });
-        }
     }
     out
 }

@@ -15,7 +15,7 @@
 //! | `wedge_face` | くさびを入れる面（"back"）: "back" は玉の後ろの面、"front" は前の面。前・後ろは玉のもとの向き（カタログ・.zmx の向き）で、ブロックを裏返して置いても（`reversed`）、鏡で往復しても同じ面。玉ごとには `lenses` の {"wedge_face": "front"} |
 //! | `catalog` | カタログの玉（プロジェクトのレンズカタログのブロック）はカタログの玉の公差（[`catalog_lens_tol`]、`catalog_tols`）を既定にする（true） |
 //! | `catalog_tols` | メーカーごとの公差 {"メーカー": {玉の公差と外径・焦点距離の条件つきの rules}}（[`catalog_rule`]。名前は大文字小文字・空白・記号を無視して、ブロックのメーカー名に含まれれば合う。複数が合えばいちばん長い名前。"*" はほか） |
-//! | `lenses` | 玉ごとの上書き {"名前": {玉の公差} か 組の名前 か null（公差なし）}。名前はブロックの id か lens1 … |
+//! | `lenses` | 玉ごとの上書き {"名前": {玉の公差} か 組の名前 か null（公差なし）}。名前はブロックの id か lens1 …。"*" は全部の玉（組への上書き。カタログの玉の曲率半径・焦点距離・中心厚・くさびはカタログの玉の公差のまま。[`LensDefaults`]） |
 //! | `groups` | 群・ブロックの公差 {"名前": {"decenter", "tilt", "shift"}}。玉 1 つのブロックでは玉の公差（`lenses`）と別に足す（組立の公差。名前は「G1 group decenter x」など） |
 //! | `tols` | 個別の公差の並び（下） |
 //! | `compensators` | 補償子（"9.t"・"G1.shift=-1:1"、または {"param", "lo", "hi", "configs"}。configs は効く構成の番号（1 から）の並びで、省くと全構成で同じ値。構成ごとに別の値にするときは構成ごとに 1 つずつ書く） |
@@ -28,7 +28,8 @@
 //! | `samples` | 試行ごとのずれと値も返す（false） |
 //!
 //! 玉の公差 {"radius_rel", "focal_rel", "thickness", "wedge", "wedge_face", "dn", "disp", "decenter", "tilt", "space"}
-//! （[`LensTol`]。比・mm・deg。書いた項目だけ既定の組を上書きする）。
+//! （[`LensTol`]。比・mm・deg。書いた項目だけ既定の組を上書きする。`lenses` では "preset" も書け、その組の値を元にして
+//! 書いた項目だけ替える）。
 //!
 //! 個別の公差: {"param": "3.t"} か {"params": ["2.r", "3.r"]} に、`pm`（±）か `lo`・`hi`、`relative`（比、false）、
 //! `dist`、`label`、`scale`（パラメータごとにずれに掛ける数の並び。往復する面の厚さのように逆の符号で与えるとき -1）。
@@ -146,8 +147,65 @@ impl LensGeom {
     };
 }
 
+/// 玉ごとの上書き（`lenses`）の無いときの玉の公差: 組（`preset`）に `lenses` の "*" を当てたもの。カタログの玉は、曲率半径・
+/// 焦点距離・中心厚・くさびをカタログの玉の公差（[`catalog_lens_tol`]、`catalog_tols`）に替える（`catalog` のとき）
+pub struct LensDefaults<'a> {
+    /// カタログの玉でない玉の公差
+    pub base: LensTol,
+    catalog: bool,
+    /// メーカー名（[`VendorKey::matches`]: 大文字小文字・空白・記号を無視して、ブロックのメーカー名に含まれれば合う。
+    /// 複数が合えばいちばん長い（具体的な）名前。"*" はほかのすべて）→ 公差
+    vendors: Vec<(&'a str, VendorKey, Option<&'a CatEntry>)>,
+}
+
+impl<'a> LensDefaults<'a> {
+    pub fn new(m: &'a TolSpec) -> lensbench_core::Result<LensDefaults<'a>> {
+        let mut base = LensTol::preset(&m.preset)?;
+        // ここでの wedge_first は玉のもとの向きで前の面か。系の面の順へは spec_from_read が直す
+        base.wedge_first = m.wedge_face == Face::Front;
+        if let Some(x) = m.lenses.as_ref().and_then(|l| l.get(ALL)) {
+            base = match x {
+                Some(x) => x.apply(base).map_err(|e| e.at("lenses.*"))?,
+                None => LensTol {
+                    wedge_first: base.wedge_first,
+                    ..Default::default()
+                },
+            };
+        }
+        Ok(LensDefaults {
+            base,
+            catalog: m.catalog,
+            vendors: (m.catalog_tols.iter().flatten())
+                .map(|(k, x)| (k.as_str(), VendorKey::new(k), x.as_ref()))
+                .collect(),
+        })
+    }
+
+    /// 形 g の玉の公差。vendor はカタログの玉のメーカー（カタログの玉でなければ None）
+    pub fn of(&self, vendor: Option<&str>, g: LensGeom) -> lensbench_core::Result<LensTol> {
+        let Some(vd) = vendor.filter(|_| self.catalog) else {
+            return Ok(self.base);
+        };
+        let u = VendorKey::new(vd);
+        let hit = (self.vendors.iter())
+            .filter(|(k, key, _)| *k != ALL && !key.is_empty() && u.matches(key))
+            .max_by_key(|(_, key, _)| key.as_str().len())
+            .or_else(|| self.vendors.iter().find(|(k, _, _)| *k == ALL));
+        let t = catalog_lens_tol(self.base);
+        match hit {
+            Some((k, _, x)) => {
+                Ok(cat_entry(*x, t, g, &format!("catalog_tols.{k}"))?.unwrap_or_default())
+            }
+            None => Ok(t),
+        }
+    }
+}
+
+/// `lenses`・`catalog_tols` の「ほかの全部」の名前
+pub const ALL: &str = "*";
+
 /// 玉の名前（lens1 … と、同じ範囲のブロックの id）→ 玉の形
-fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
+pub fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
     let mut m = HashMap::new();
     let Ok(els) = lensbench_core::elements::split(s) else {
         return m;
@@ -171,7 +229,10 @@ fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
             glasses,
         };
         let auto = format!("lens{}", k + 1);
-        if let Some(u) = s.units.iter().find(|u| u.auto && u.name == auto) {
+        // 自動の玉は範囲で探す（同じ名前のブロックがあると、自動の玉の名前は lens{k} ではない）
+        let span = [e.from, e.from + e.surfaces.len() - 1];
+        let hit = |u: &&lensbench_core::units::Unit| u.auto && u.spans == [span];
+        if let Some(u) = s.units.iter().find(hit) {
             // 鏡で折り返して往復する玉は、最初の範囲がこの玉のブロック
             for v in s
                 .units
@@ -180,8 +241,10 @@ fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
             {
                 m.insert(v.name.clone(), g);
             }
+            m.insert(u.name.clone(), g);
+        } else if s.find_unit(&auto).is_none_or(|i| s.units[i].auto) {
+            m.insert(auto, g);
         }
-        m.insert(auto, g);
     }
     m
 }
@@ -429,49 +492,35 @@ pub fn spec_from_read(
 ) -> lensbench_core::Result<McSpec> {
     let s0 = configs.first().ok_or("no configurations")?.clone();
     let dist = m.dist;
-    let mut base = LensTol::preset(&m.preset)?;
-    // ここでの wedge_first は玉のもとの向きで前の面か。系の面の順へは lens_fn で直す
-    base.wedge_first = m.wedge_face == Face::Front;
-    let use_catalog = m.catalog;
-    // メーカー名（[`VendorKey::matches`]: 大文字小文字・空白・記号を無視して、ブロックのメーカー名に含まれれば合う。
-    // 複数が合えばいちばん長い（具体的な）名前。"*" はほかのすべて）→ 公差
-    let cat_over: Vec<(&String, VendorKey, &Option<CatEntry>)> = m
-        .catalog_tols
-        .iter()
-        .flatten()
-        .map(|(k, x)| (k, VendorKey::new(k), x))
-        .collect();
-    let find_cat = |vd: &str| -> Option<(&String, &Option<CatEntry>)> {
-        let u = VendorKey::new(vd);
-        cat_over
-            .iter()
-            .filter(|(k, key, _)| *k != "*" && !key.is_empty() && u.matches(key))
-            .max_by_key(|(_, key, _)| key.as_str().len())
-            .or_else(|| cat_over.iter().find(|(k, _, _)| *k == "*"))
-            .map(|(k, _, x)| (*k, *x))
-    };
+    let defaults = LensDefaults::new(&m)?;
     let geom = lens_geometry(&s0);
     let lens_base = |name: &str| -> lensbench_core::Result<LensTol> {
-        match vendors.get(name).filter(|_| use_catalog) {
-            Some(vd) => {
-                let g = geom.get(name).copied().unwrap_or(LensGeom::UNKNOWN);
-                let t = catalog_lens_tol(base);
-                match find_cat(vd) {
-                    Some((k, x)) => {
-                        let w = format!("catalog_tols.{k}");
-                        Ok(cat_entry(x.as_ref(), t, g, &w)?.unwrap_or_default())
-                    }
-                    None => Ok(t),
-                }
-            }
-            None => Ok(base),
-        }
+        let g = geom.get(name).copied().unwrap_or(LensGeom::UNKNOWN);
+        defaults.of(vendors.get(name).map(String::as_str), g)
     };
     let mut lens_over: HashMap<String, Option<LensTol>> = HashMap::new();
-    for (k, x) in m.lenses.iter().flatten() {
-        let b = lens_base(k)?;
-        let t = x.as_ref().map(|x| x.apply(b)).transpose();
-        lens_over.insert(k.clone(), t.map_err(|e| e.at(format!("lenses.{k}")))?);
+    // ブロックのある玉を lens1 … の名前で書いても、公差の玉の名前（ブロックの id）に当てる（id で書いたものが先）
+    let lenses = tolerance::lens_units(&s0);
+    let canon = |k: &str| {
+        let hit = lenses.iter().find(|l| l.aliases.iter().any(|a| a == k));
+        let hit = hit.map(|l| l.name.clone());
+        hit.unwrap_or_else(|| k.to_string())
+    };
+    let over: Vec<_> = (m.lenses.iter().flatten())
+        .filter(|(k, _)| *k != ALL)
+        .map(|(k, x)| (k, canon(k), x))
+        .collect();
+    for (k, name, x) in &over {
+        if *k != name && over.iter().any(|(j, _, _)| *j == name) {
+            continue;
+        }
+        // 往復する玉を範囲ごとの名前で 2 回書いたら、どちらを使うか決められない
+        let twin = |o: &&(&String, String, _)| o.1 == *name && o.0 != *k && o.0 != name;
+        if let Some((j, _, _)) = over.iter().find(twin).filter(|_| *k != name) {
+            return Err(format!("lenses.{k} and lenses.{j} are the same lens ({name})").into());
+        }
+        let t = x.as_ref().map(|x| x.apply(lens_base(name)?)).transpose();
+        lens_over.insert(name.clone(), t.map_err(|e| e.at(format!("lenses.{k}")))?);
     }
     let group_over: HashMap<String, Option<GroupTol>> = m
         .groups

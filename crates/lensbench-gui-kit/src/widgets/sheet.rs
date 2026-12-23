@@ -1,6 +1,6 @@
 //! 表の部品（最適化の変数・評価関数の項、公差、差し替え探索、ズームなどで共通）。レンズデータの表と同じ操作にする:
 //! クリックでセルを選び、矢印・Tab・Home・End で移る。打った文字・Enter・F2・ダブルクリックで書き始め、Enter で確定、
-//! Tab・↑↓ で確定して隣へ、Esc でやめる。Delete で空に（行の番号・Shift+Space で行の全体を選んでいれば行を消す）、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
+//! Tab・↑↓ で確定して隣へ、Esc でやめる。範囲を選んで打ち、Ctrl+Enter で確定すると範囲の全部に同じ値。Delete で空に（行の番号・Shift+Space で行の全体を選んでいれば行を消す）、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
 //! Insert で前に行を足し、Ctrl+Shift+↑↓ で選んだ行を上下へ動かし、Ctrl+D で選んだ行の写しを下に挿入し、Ctrl+Delete で行を消す。右クリックの欄でも同じ操作ができる。
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
@@ -136,6 +136,11 @@ impl SheetState {
         self.called = true;
         self.reveal = true;
     }
+    /// 列 col の行 rows を選び、次に描くとき見える所へ送る（最初の行が今のセル）
+    pub fn go_to_range(&mut self, rows: RangeInclusive<usize>, col: usize) {
+        self.go_to(*rows.start(), col);
+        self.anchor = Some((*rows.end(), col));
+    }
     /// 選んでいる範囲（行, 列）
     fn sel(&self) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
         let (r, c) = self.cur?;
@@ -231,6 +236,8 @@ struct Out {
     start: Option<(usize, usize, Option<String>)>,
     commit: Option<(usize, usize, String)>,
     after: Option<(i32, i32)>,
+    /// 決めた字を、選んだ範囲の全部のセルに書く（Ctrl+Enter）
+    fill: bool,
     cancel: bool,
     /// そのまま書く値（チェックボックス・ドラッグ・空にする）
     set: Vec<(usize, usize, String)>,
@@ -616,7 +623,7 @@ fn table(
                         row.col(|ui| cell_ui(ui, st, su, out, r, c, weak, accent, shift));
                     }
                     row.col(|ui| {
-                        if sh.rows_editable()
+                        if sh.can_remove(r)
                             && ui.small_button("✖").on_hover_text(tr("Delete")).clicked()
                         {
                             out.clicked = true;
@@ -935,7 +942,7 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
         out.open_csv = true;
         ui.close();
     }
-    let ins = sh.can_insert();
+    let (ins, moves) = (sh.can_insert(), sh.rows_editable());
     if ins
         && ui
             .button(tr("Insert row above"))
@@ -949,24 +956,23 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
         out.insert = Some(r + 1);
         ui.close();
     }
-    if !sh.rows_editable() {
-        return;
-    }
-    if ui
-        .add_enabled(*sel.start() > 0, egui::Button::new(tr("Move up")))
-        .on_hover_text("Ctrl+Shift+↑")
-        .clicked()
+    if moves
+        && ui
+            .add_enabled(*sel.start() > 0, egui::Button::new(tr("Move up")))
+            .on_hover_text("Ctrl+Shift+↑")
+            .clicked()
     {
         out.shift = Some((sel.clone(), -1));
         ui.close();
     }
-    if ui
-        .add_enabled(
-            *sel.end() + 1 < sh.rows(),
-            egui::Button::new(tr("Move down")),
-        )
-        .on_hover_text("Ctrl+Shift+↓")
-        .clicked()
+    if moves
+        && ui
+            .add_enabled(
+                *sel.end() + 1 < sh.rows(),
+                egui::Button::new(tr("Move down")),
+            )
+            .on_hover_text("Ctrl+Shift+↓")
+            .clicked()
     {
         out.shift = Some((sel.clone(), 1));
         ui.close();
@@ -981,6 +987,9 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
         ui.close();
     }
     let count = sel.end() - sel.start() + 1;
+    if !sel.clone().any(|r| sh.can_remove(r)) {
+        return;
+    }
     let label = if count > 1 {
         trf("Delete {} rows", &[&count])
     } else {
@@ -997,6 +1006,29 @@ fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
     let k = (r * m + c) as i64 + d as i64;
     let k = k.clamp(0, (n * m - 1) as i64) as usize;
     (k / m, k % m)
+}
+
+/// 選んだ範囲の、変えられるセル
+fn range_cells(st: &SheetState, sh: &dyn Sheet) -> impl Iterator<Item = (usize, usize)> {
+    let mut v = Vec::new();
+    if let Some((rows, cols)) = st.sel() {
+        for r in rows.filter(|&r| r < sh.rows()) {
+            v.extend(cols.clone().map(|c| (r, c)));
+        }
+    }
+    v.retain(|&(r, c)| sh.cell(r, c).ro.is_none());
+    v.into_iter()
+}
+
+/// 1 つの値を cells に書く（数のセルは全角も）。書けなかった最初の理由
+fn fill_cells(sh: &mut dyn Sheet, cells: Vec<(usize, usize, String)>) -> Option<String> {
+    let mut err = None;
+    for (r, c, t) in cells {
+        if let Err(e) = sheet::commit(sh, r, c, &t) {
+            err.get_or_insert(e);
+        }
+    }
+    err.filter(|e| !e.is_empty())
 }
 
 /// 決めたことを当てる
@@ -1020,12 +1052,21 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
         // 最後の空の行に書いたら行を足す（空ならやめる）
         let new = r >= sh.rows();
         let res = sheet::commit(sh, r, c, &t);
+        let mut fill_err = None;
         match res {
             Ok(()) => {
                 changed |= !new || !t.trim().is_empty();
                 st.edit = None;
+                if out.fill && st.multi() {
+                    // 範囲のほかのセルにも。変えられないセルは飛ばし、書けないセルは最初の理由を出す
+                    let cells = range_cells(st, sh).filter(|x| *x != (r, c));
+                    let cells = cells.map(|(r, c)| (r, c, t.clone())).collect();
+                    fill_err = fill_cells(sh, cells);
+                } else if !out.clicked {
+                    st.anchor = None;
+                }
                 st.active.take_if_free();
-                st.note = None;
+                st.note = fill_err;
                 // 行の無い表（最後の空の行に何も書かずに確定した）は動かない
                 if let Some((dr, dc)) = out.after.filter(|_| sh.rows() > 0 && sh.cols() > 0) {
                     let (n, m) = (sh.rows(), sh.cols());
@@ -1068,8 +1109,11 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
                 }
             }
             None => {
+                // 範囲の中で書き始めたら範囲は残す（Ctrl+Enter で全部に同じ値）
+                if !st.in_sel(r, c) {
+                    st.anchor = None;
+                }
                 st.cur = Some((r, c));
-                st.anchor = None;
                 let select_all = typed.is_none();
                 st.edit = Some(Edit {
                     row: r,

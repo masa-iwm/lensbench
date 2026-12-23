@@ -147,11 +147,11 @@ impl Core {
         let running = self.d.p.runs.running(k).is_some();
         let sys = self.param_sys();
         let cands = op::Cands {
-            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
             // 補償子は系の中で動かすだけ（文書に当てない）ので、公差では面の値の種類を絞らない
             combo: k == RunKind::Optimize,
             sys: sys.clone(),
             rows: &self.d.sys.ld_rows,
+            ld_units: &self.d.sys.ld_units,
         };
         let swap_cands = (k == RunKind::Swap && t == RunTable::Variables).then(|| {
             let mut c = sp::doc_project(self.d.doc.truth_ref()).1;
