@@ -13,8 +13,9 @@ use crate::optim_panel::section;
 use crate::param_pick::{self as pp, Set};
 use lensbench_engine::session::views::{ZoomPoint, ZoomView};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
-use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
+use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_project::ZoomSaved;
 
 /// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
@@ -547,7 +548,7 @@ mod tests {
             lo: "-1".into(),
             ..Default::default()
         }];
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+        lensbench_gui_base::sheet::round_trip_check(&VarSheet {
             vars: &mut vars,
             names: Vec::new(),
         })
@@ -566,7 +567,7 @@ mod tests {
             (false, "T".to_string()),
             (true, "2".to_string()),
         ];
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&StateSheet {
+        lensbench_gui_base::sheet::round_trip_check(&StateSheet {
             states: &mut states,
             cands: &cands,
         })

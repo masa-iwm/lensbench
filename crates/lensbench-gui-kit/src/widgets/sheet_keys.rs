@@ -4,7 +4,8 @@ use egui::{Key, Ui};
 
 use lensbench_gui_base::num::nudge;
 
-use super::{paste, step, Kind, Out, Sheet, SheetState};
+use super::{paste, step, Out, SheetState};
+use lensbench_gui_base::sheet::{Kind, Sheet};
 
 /// キー（表をクリックした後、書き換え中でないとき）。Tab を使ったら true
 pub(super) fn keys(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -> bool {
@@ -180,7 +181,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
         return ev.tab;
     }
     if let Some(t) = ev.paste {
-        paste(st, sh, out, &t);
+        paste(st, sh, out, t);
         return ev.tab;
     }
     let cell = sh.cell(r, c);

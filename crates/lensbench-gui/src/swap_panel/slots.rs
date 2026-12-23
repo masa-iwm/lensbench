@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 
 use super::{num_text, Cands, SwapPanel};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet;
 
 /// 差し替える所の行
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -334,7 +335,7 @@ fn gap_range_of(t: &str, what: &str) -> Result<[String; 2], String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_gui_kit::widgets::sheet::{round_trip_check, table_text};
+    use lensbench_gui_base::sheet::{copy_all, round_trip_check};
 
     /// 玉の候補の表まるごとを見出しつきで写して貼り戻すと何も書かない
     #[test]
@@ -351,7 +352,7 @@ mod tests {
             slots: &mut slots,
             blocks: &blocks,
         };
-        let t = table_text(&sh);
+        let t = copy_all(&sh);
         assert!(t.contains("50.5\t"), "{t}");
         round_trip_check(&sh).unwrap();
     }

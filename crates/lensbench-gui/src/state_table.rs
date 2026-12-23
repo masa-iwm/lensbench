@@ -15,7 +15,6 @@ use std::collections::HashMap;
 use crate::combo_tree::CB_FIELD;
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::theme;
 
 mod cells;
 mod edits;
@@ -1066,7 +1065,7 @@ pub(crate) fn ui(
     }
     let devs = crate::catalog::devices::get(ui);
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
-    let mut sh = sheet_view::McSheet {
+    let mut sh = sheet_view::McUi(sheet_view::McSheet {
         read: c,
         rows: srows,
         cols,
@@ -1076,12 +1075,11 @@ pub(crate) fn ui(
         surf_no,
         ranges,
         devs: &devs,
-        tint: theme::state(ui.visuals()),
         acts: Default::default(),
         sel,
-    };
+    });
     changed |= lensbench_gui_kit::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);
-    let acts = sh.acts.take();
+    let acts = sh.0.acts.take();
     // 行を動かしただけでは選び直さない（番号が変わるだけで、同じ物を見ている）
     if let Some(i) = view.sheet.aimed_row() {
         view.picked = rows.get(i).and_then(|it| it.pick(c));

@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
 use super::*;
-use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet::SheetUi;
 
 /// 表の 1 行
 #[derive(Debug, Clone, PartialEq)]
@@ -50,8 +51,6 @@ pub(super) struct McSheet<'a> {
     pub ranges: &'a [lensbench_project::ranges::Range],
     /// カタログのカメラ・光源の品（型番の行の候補）
     pub devs: &'a crate::catalog::devices::Devices,
-    /// 今の状態の列の色
-    pub tint: egui::Color32,
     pub acts: RefCell<Vec<Act>>,
 }
 
@@ -356,8 +355,8 @@ impl Sheet for McSheet<'_> {
         }
     }
     /// 今の状態の列を、条件の帯の状態と同じ色に
-    fn col_tint(&self, col: usize) -> Option<egui::Color32> {
-        (self.col(col)? == &self.r().active()).then_some(self.tint)
+    fn col_active(&self, col: usize) -> bool {
+        self.col(col).is_some_and(|n| n == &self.r().active())
     }
     fn lit(&self, row: usize) -> bool {
         matches!(&self.rows[row], Row::It(it) if it.is_of(self.r(), self.sel))
@@ -552,17 +551,29 @@ impl Sheet for McSheet<'_> {
             None => Err(trf("No row {}", &[&t])),
         }
     }
+}
+
+/// 状態の表に egui の右クリックの欄を足した物（表の部品に渡す）
+pub(super) struct McUi<'a>(pub McSheet<'a>);
+
+impl SheetUi for McUi<'_> {
+    fn sheet(&self) -> &dyn Sheet {
+        &self.0
+    }
+    fn sheet_mut(&mut self) -> &mut dyn Sheet {
+        &mut self.0
+    }
     fn header_ui(&self, resp: &egui::Response, col: usize) {
-        let Some(st) = self.col(col) else { return };
+        let Some(st) = self.0.col(col) else { return };
         // 切り替えはダブルクリック（クリックは列を選ぶのに残す）
-        if resp.double_clicked() && self.r().active() != *st {
-            self.act(Act::Current(st.clone()));
+        if resp.double_clicked() && self.0.r().active() != *st {
+            self.0.act(Act::Current(st.clone()));
         }
         let Some(n) = st else { return };
         lensbench_gui_kit::widgets::menu::context_menu(resp, |ui| {
             let item = |ui: &mut Ui, label: &str, a: Act| {
                 if ui.button(label).clicked() {
-                    self.act(a);
+                    self.0.act(a);
                     ui.close();
                 }
             };
@@ -590,23 +601,24 @@ impl Sheet for McSheet<'_> {
         });
     }
     fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
-        let (Row::It(it), Some(Some(n))) = (&self.rows[row], self.col(col)) else {
+        let (Row::It(it), Some(Some(n))) = (&self.0.rows[row], self.0.col(col)) else {
             return;
         };
-        let pk = self.r().pick(it, n);
-        if self.r().own(it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
-            self.act(Act::Clear(row, n.clone()));
+        let pk = self.0.r().pick(it, n);
+        if self.0.r().own(it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
+            self.0.act(Act::Clear(row, n.clone()));
             ui.close();
         }
-        if !it.locked(self.r()) && picks::pickable(self.r(), it) {
+        if !it.locked(self.0.r()) && picks::pickable(self.0.r(), it) {
             // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
             let rows: Vec<(String, String)> = self
+                .0
                 .rows
                 .iter()
                 .filter_map(|r| match r {
-                    Row::It(r) => picks::row_key(self.r(), it, r)
+                    Row::It(r) => picks::row_key(self.0.r(), it, r)
                         .filter(|k| !k.is_empty())
-                        .map(|k| (r.label(self.r()), k)),
+                        .map(|k| (r.label(self.0.r()), k)),
                     Row::More => None,
                 })
                 .collect();
@@ -618,10 +630,10 @@ impl Sheet for McSheet<'_> {
                 } else {
                     picks::row_item(owner.as_deref(), row)
                 };
-                src.is_some_and(|s| !picks::would_loop(self.r(), it, n, &s, from))
+                src.is_some_and(|s| !picks::would_loop(self.0.r(), it, n, &s, from))
             };
-            pick_menu(ui, &self.cols, &ok, &rows, pk.as_ref(), &mut |a| {
-                self.act(Act::Pick(row, n.clone(), a))
+            pick_menu(ui, &self.0.cols, &ok, &rows, pk.as_ref(), &mut |a| {
+                self.0.act(Act::Pick(row, n.clone(), a))
             });
         }
         ui.separator();

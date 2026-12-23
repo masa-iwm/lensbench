@@ -851,3 +851,51 @@ fn delivered_csv_pastes_by_name() {
     assert_eq!(b.rows.0[0][1], "0.5");
     assert!(take_file_requests().is_empty());
 }
+
+/// 左端が数の表。.0 が値
+struct Nums(Vec<String>);
+
+impl Sheet for Nums {
+    fn rows(&self) -> usize {
+        self.0.len()
+    }
+    fn cols(&self) -> usize {
+        1
+    }
+    fn header(&self, _col: usize, _cur: Option<usize>) -> String {
+        "Value".into()
+    }
+    fn cell(&self, row: usize, _col: usize) -> Cell {
+        Cell::num(&self.0[row])
+    }
+    fn set(&mut self, row: usize, _col: usize, text: &str) -> Result<(), String> {
+        self.0[row] = text.into();
+        Ok(())
+    }
+    fn insert(&mut self, at: usize) -> bool {
+        self.0.insert(at, String::new());
+        true
+    }
+    fn new_row(&self, _full: bool) -> Option<Cell> {
+        Some(Cell::num(""))
+    }
+}
+
+/// IME を ON にしたまま打った数は、最後の空の行に書いて行を足すときも半角で入る
+#[test]
+fn numbers_typed_with_the_ime_add_a_row() {
+    let mut sh = Nums(Vec::new());
+    let ctx = egui::Context::default();
+    let _ = ctx.run_ui(Default::default(), |ui| {
+        // 1 フレームに 2 度呼ばれることがある
+        sh.0 = vec!["1".into()];
+        for (r, t) in [(0, "２"), (sh.rows(), "ー１２。５")] {
+            let out = Out {
+                commit: Some((r, 0, t.into())),
+                ..Default::default()
+            };
+            assert!(apply(ui, &mut SheetState::default(), &mut sh, out));
+        }
+    });
+    assert_eq!(sh.0, ["2", "-12.5"]);
+}

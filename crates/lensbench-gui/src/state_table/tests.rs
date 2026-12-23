@@ -485,7 +485,7 @@ fn unwritable_pickup_is_not_a_change() {
 /// 表の部品で描く状態の表: セルの種類・打った文字の読み方・空にすると基本へ・ピックアップは書けない・行の入れ替え
 #[test]
 fn sheet_cells_and_set() {
-    use lensbench_gui_kit::widgets::sheet::{Kind, Sheet};
+    use lensbench_gui_base::sheet::{Kind, Sheet};
     let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
     let cache = HashMap::new();
     let air = Item::Air("P".into());
@@ -511,7 +511,6 @@ fn sheet_cells_and_set() {
                 surf_no: &|_, _, _| None,
                 ranges: &[],
                 devs: &Default::default(),
-                tint: egui::Color32::WHITE,
                 acts: Default::default(),
             }
         };
@@ -589,7 +588,7 @@ fn sheet_cells_and_set() {
 /// 構成の列だけを見出しのドラッグで動かせ、最後の空の行に書いた名前の行を足す（表にある行・知らない名前は足さない）
 #[test]
 fn sheet_move_cols_and_add_rows() {
-    use lensbench_gui_kit::widgets::sheet::Sheet;
+    use lensbench_gui_base::sheet::Sheet;
     let d = Doc::new(Vec::new(), &["A", "B"]);
     let r = d.read();
     let cache = HashMap::new();
@@ -605,7 +604,6 @@ fn sheet_move_cols_and_add_rows() {
         surf_no: &|_, _, _| None,
         ranges: &[],
         devs: &Default::default(),
-        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     assert!(!sh.can_move_col(0) && !sh.can_move_col(1));
@@ -957,7 +955,7 @@ fn remove_reordered_comment_rows() {
 /// 分からない面は無し。最後の空の行は演算子名でも絞り込め、演算子と番号を打って足せる
 #[test]
 fn zmx_ops_filter_and_add() {
-    use lensbench_gui_kit::widgets::sheet::Sheet;
+    use lensbench_gui_base::sheet::Sheet;
     let l = "L2".to_string();
     // 要素 L2 の面 0・1 は系の面 3・4、座標ブレークの 0 番は系の面 2
     let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
@@ -1014,11 +1012,10 @@ fn zmx_ops_filter_and_add() {
         surf_no: &surf_no,
         ranges: &[],
         devs: &Default::default(),
-        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
-    let Some(lensbench_gui_kit::widgets::sheet::Cell {
-        kind: lensbench_gui_kit::widgets::sheet::Kind::List { items, .. },
+    let Some(lensbench_gui_base::sheet::Cell {
+        kind: lensbench_gui_base::sheet::Kind::List { items, .. },
         ..
     }) = sh.new_row(true)
     else {
@@ -1044,7 +1041,7 @@ fn zmx_ops_filter_and_add() {
 /// 要素を置いた表: 最後の面の厚さと要素の後の空気は同じ THIC j。打って足すと空気の行になり、途中の面の厚さはその面の行
 #[test]
 fn zmx_op_thic_of_last_surface_adds_air() {
-    use lensbench_gui_kit::widgets::sheet::Sheet;
+    use lensbench_gui_base::sheet::Sheet;
     let d = Doc::new(vec![plane("S"), air("Sa", 0.0)], &["A"]);
     let r = d.read();
     // 要素の面 0・1 は系の面 1・2
@@ -1064,7 +1061,6 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         surf_no: &surf_no,
         ranges: &[],
         devs: &Default::default(),
-        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     let ops = sh.addable_ops();
@@ -1148,7 +1144,7 @@ fn group_shift_and_field_weight_picks_go_to_states() {
 /// すると、状態 near の 2 つ（−0.4・500）だけが外。範囲を書いていない行・範囲の中の値には出さない
 #[test]
 fn out_of_range_cells_warn() {
-    use lensbench_gui_kit::widgets::sheet::Sheet;
+    use lensbench_gui_base::sheet::Sheet;
     use lensbench_project::ranges::Range;
     let root = crate::expect::root().join("examples/projects");
     let v: Value = serde_json::from_str(
@@ -1196,7 +1192,6 @@ fn out_of_range_cells_warn() {
         surf_no: &|_, _, _| None,
         ranges: &ranges,
         devs: &Default::default(),
-        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
     for r in 0..2 {
@@ -1288,7 +1283,7 @@ fn stage_ranges_use_the_catalog_travel() {
 /// 読めない値は、行の名前と構成の名前で合わせて、書く前に分ける
 #[test]
 fn sheet_copy_paste_back_keeps_doc() {
-    use lensbench_gui_kit::widgets::sheet::{paste_plan, table_text};
+    use lensbench_gui_base::sheet::{copy_all, paste_plan};
     let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
     let third = 1.0 / 3.0;
     d.set(&Item::Air("P".into()), Some("A"), Val::Num(third));
@@ -1309,21 +1304,30 @@ fn sheet_copy_paste_back_keeps_doc() {
         surf_no: &|_, _, _| None,
         ranges: &[],
         devs: &Default::default(),
-        tint: egui::Color32::WHITE,
         acts: Default::default(),
     };
-    let t = table_text(&sh);
+    let t = copy_all(&sh);
     let lines: Vec<&str> = t.lines().collect();
     assert_eq!(lines[0], format!("{}\t{}\tA\tB", tr("Value"), tr("Base")));
     assert!(lines[1].contains(&format!("\t{third}\t")), "{t}");
-    let p = paste_plan(&sh, &t, (0, 0));
+    let p = paste_plan(&sh, &t, (0, 0), None);
     assert!(p.by_name);
     assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
     // 構成 B の列と空気の行だけを、並びを変えて貼る
     let label = air.label(sh.read);
-    let p = paste_plan(&sh, &format!("B\t{}\n12.5\t{label}\n", tr("Value")), (0, 0));
+    let p = paste_plan(
+        &sh,
+        &format!("B\t{}\n12.5\t{label}\n", tr("Value")),
+        (0, 0),
+        None,
+    );
     assert_eq!(p.writes, vec![(0, 3, "12.5".to_string())], "{p:?}");
-    let p = paste_plan(&sh, &format!("{}\tB\n{label}\tabc\n", tr("Value")), (0, 0));
+    let p = paste_plan(
+        &sh,
+        &format!("{}\tB\n{label}\tabc\n", tr("Value")),
+        (0, 0),
+        None,
+    );
     assert!(p.writes.is_empty());
     assert_eq!(p.problems.len(), 1, "{p:?}");
     assert_eq!(p.problems[0].col, "B");

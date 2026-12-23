@@ -11,7 +11,8 @@ use serde_json::json;
 use super::{num_text, Cands, SwapPanel, VarRow, VarSheet};
 use crate::param_pick::{self as pp, Set};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet;
 
 /// 1 つの出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）
 pub(crate) type Start = BTreeMap<String, f64>;
@@ -298,7 +299,7 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_gui_kit::widgets::sheet::{round_trip_check, table_text};
+    use lensbench_gui_base::sheet::{copy_all, round_trip_check};
 
     /// 出発点の表まるごとを見出しつきで写して貼り戻すと何も書かない（⚠ の付いた列も名前で合う、数は全桁）
     #[test]
@@ -310,7 +311,7 @@ mod tests {
             cols: vec![("a.t".into(), true), ("b.t".into(), false)],
             base: &base,
         };
-        let t = table_text(&sh);
+        let t = copy_all(&sh);
         assert!(t.starts_with("a.t\tb.t\n"), "{t}");
         assert!(t.contains(&format!("{}", 1.0 / 3.0)), "全桁: {t}");
         round_trip_check(&sh).unwrap();

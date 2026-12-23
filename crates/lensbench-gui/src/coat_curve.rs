@@ -1,9 +1,10 @@
-//! 膜の定義の曲線（波長・透過・反射）の表（[`lensbench_gui_kit::widgets::sheet`] の中身）。少なくとも 2 行は残す
+//! 膜の定義の曲線（波長・透過・反射）の表（[`lensbench_gui_base::sheet`] の中身）。少なくとも 2 行は残す
 
 use std::ops::RangeInclusive;
 
 use lensbench_gui_base::i18n::tr;
-use lensbench_gui_kit::widgets::sheet::{num_in, Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet::num_in;
 
 /// 曲線の表（r が空なら反射の列を出さない）
 pub(super) struct CurveSheet<'a> {
@@ -129,8 +130,8 @@ mod tests {
             t: &mut t,
             r: &mut r,
         };
-        let text = lensbench_gui_kit::widgets::sheet::table_text(&sh);
+        let text = lensbench_gui_base::sheet::copy_all(&sh);
         assert!(text.contains(&format!("\t{}\t", 1.0 / 3.0)), "全桁: {text}");
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&sh).unwrap();
+        lensbench_gui_base::sheet::round_trip_check(&sh).unwrap();
     }
 }

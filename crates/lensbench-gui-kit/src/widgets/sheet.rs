@@ -10,7 +10,7 @@
 //! 行の番号・列の見出しをドラッグして行・列を動かす（列は動かせる表だけ）。最後の行の下の空の行の左端に値を書くか
 //! 候補から選ぶと、その行を足す（OpticStudio のエディタと同じ。足せる表だけ）。
 //!
-//! 表の中身は [`Sheet`] で渡す（セルの文字と種類を返し、書き換えを受ける）。選択・書き換え中の文字は [`SheetState`]
+//! 表の中身は [`Sheet`]（lensbench-gui-base）で渡し、egui に触る口は [`SheetUi`] で足す。選択・書き換え中の文字は [`SheetState`]
 
 use std::hash::Hash;
 use std::ops::RangeInclusive;
@@ -23,211 +23,31 @@ use super::key_turn::KeyTurn;
 
 pub use super::num::drag_value;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::sheet::{
+    self, duplicate, move_rows, write_cells, Cell, Kind, Pending, Sheet,
+};
 
-/// セルの値の種類（書き方・描き方・ドラッグ）
-#[derive(Clone, Debug, PartialEq)]
-pub enum Kind {
-    Text,
-    /// 数（右寄せ、ドラッグで増減。int は整数で 0 以上）
-    Num {
-        int: bool,
-    },
-    /// 候補（名前, 説明）から選ぶ。free なら候補に無い文字も書ける
-    List {
-        items: Vec<(String, String)>,
-        free: bool,
-    },
-    /// true・false（チェックボックス、Space で切り替え）
-    Bool,
-}
-
-/// 1 つのセル
-#[derive(Clone, Debug, PartialEq)]
-pub struct Cell {
-    pub text: String,
-    pub kind: Kind,
-    /// 変えられない理由（Some なら書き換えない）
-    pub ro: Option<String>,
-    /// 空のときに薄く出す文字（既定の値など）
-    pub hint: String,
-    /// ポインタを当てたときの説明
-    pub tip: String,
-    /// 出す文字が値と違うとき（候補の訳した名前など）
-    pub shown: Option<String>,
-    /// 枠で目立たせる（マルチコンフィグの表のその構成で変えた値など）
-    pub mark: bool,
-    /// 文字を右のセルへはみ出して描く（コメントの行。右のセルは空にしておく）
-    pub overflow: bool,
-    /// 注意の色の枠で目立たせる（動かす量の範囲の外の値など。理由は tip に）
-    pub warn: bool,
-}
-
-impl Cell {
-    fn of(text: impl Into<String>, kind: Kind) -> Cell {
-        Cell {
-            text: text.into(),
-            kind,
-            ro: None,
-            hint: String::new(),
-            tip: String::new(),
-            shown: None,
-            mark: false,
-            overflow: false,
-            warn: false,
-        }
-    }
-    pub fn text(t: impl Into<String>) -> Cell {
-        Cell::of(t, Kind::Text)
-    }
-    pub fn num(t: impl Into<String>) -> Cell {
-        Cell::of(t, Kind::Num { int: false })
-    }
-    pub fn int(t: impl Into<String>) -> Cell {
-        Cell::of(t, Kind::Num { int: true })
-    }
-    pub fn list(t: impl Into<String>, items: Vec<(String, String)>, free: bool) -> Cell {
-        Cell::of(t, Kind::List { items, free })
-    }
-    /// 数の値: 写す・書き始める字は全桁、見せる字は短く
-    pub fn value(x: f64) -> Cell {
-        Cell::num(lensbench_gui_base::table_io::full(x)).shown(lensbench_core::text::fmt_num(x))
-    }
-    pub fn boolean(b: bool) -> Cell {
-        Cell::of(if b { "true" } else { "false" }, Kind::Bool)
-    }
-    /// 何も無いセル（その行に無い列）
-    pub fn empty() -> Cell {
-        Cell {
-            ro: Some(String::new()),
-            ..Cell::text("")
-        }
-    }
-    pub fn hint(mut self, h: impl Into<String>) -> Cell {
-        self.hint = h.into();
-        self
-    }
-    pub fn tip(mut self, t: impl Into<String>) -> Cell {
-        self.tip = t.into();
-        self
-    }
-    pub fn shown(mut self, t: impl Into<String>) -> Cell {
-        self.shown = Some(t.into());
-        self
-    }
-    pub fn overflow(mut self) -> Cell {
-        self.overflow = true;
-        self
-    }
-    /// 注意の枠と、その理由（ポインタを当てたときの説明）
-    pub fn warn(mut self, why: impl Into<String>) -> Cell {
-        self.warn = true;
-        self.tip = why.into();
-        self
-    }
-    pub fn mark(mut self, m: bool) -> Cell {
-        self.mark = m;
-        self
-    }
-    pub fn ro(mut self, why: Option<String>) -> Cell {
-        self.ro = why;
-        self
-    }
-    fn numeric(&self) -> bool {
-        matches!(self.kind, Kind::Num { .. })
-    }
-}
-
-/// 表の中身
-pub trait Sheet {
-    fn rows(&self) -> usize;
-    fn cols(&self) -> usize;
-    /// 列の見出し（`cur` は今の行。行の種類で見出しが変わる表がある）
-    fn header(&self, col: usize, cur: Option<usize>) -> String;
-    fn header_tip(&self, _col: usize, _cur: Option<usize>) -> String {
-        String::new()
-    }
-    /// 列を表の幅いっぱいに等分して広げるか（[`Sheet::width`] は最小の幅になる）
-    fn stretch(&self) -> bool {
-        false
-    }
-    /// 目立たせる列の色（見出しの字と、セルの薄い地）
-    fn col_tint(&self, _col: usize) -> Option<egui::Color32> {
-        None
-    }
-    /// 列の初めの幅
-    fn width(&self, _col: usize) -> f32 {
-        70.0
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell;
-    /// セルを書き換える（決められなければ理由）
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String>;
-    /// 貼る前の確かめ: text を書けるか（書く字か理由）。既定はセルの種類で見る（[`kind_check`]）。
-    /// 変えられないセル（`ro`）は表の部品の側で除くので、ここでは見なくてよい
-    fn check(&self, row: usize, col: usize, text: &str) -> Result<String, String> {
-        kind_check(&self.cell(row, col), text)
-    }
-    /// 列の名前（見出しつきで写す・貼るときに合わせる。今の状態の ▶ などの飾りを除いた見出し）
-    fn col_name(&self, col: usize) -> String {
-        self.header(col, None)
-    }
-    /// 目立たせる行か（ほかの表・図で選んだ物の行）
-    fn lit(&self, _row: usize) -> bool {
-        false
-    }
-    /// 行の名前の列（見出しつきで貼るとき、行をこの列の値で合わせる。名前の無い表は None で、上から順に当てる）
-    fn key_col(&self) -> Option<usize> {
-        None
-    }
-    /// 空の行を at（0..=rows）に足す。足せない表は false
-    fn insert(&mut self, _at: usize) -> bool {
-        false
-    }
-    fn remove(&mut self, _rows: RangeInclusive<usize>) {}
-    /// 行 a と a+1 を入れ替える（行の順を変えられない表は false）
-    fn swap(&mut self, _a: usize) -> bool {
-        false
-    }
-    /// 空の行を足せる表か（false なら右クリックの欄に行の挿入・複製を出さない）
-    fn can_insert(&self) -> bool {
-        true
-    }
+/// 表の部品に渡す表。中身は [`Sheet`] で、右クリックの欄など egui に触る所だけをここに足す。
+/// 足す物の無い表は [`Sheet`] のまま渡せる。足す表は、[`Sheet`] を包む型に付ける
+pub trait SheetUi {
+    fn sheet(&self) -> &dyn Sheet;
+    fn sheet_mut(&mut self) -> &mut dyn Sheet;
     /// 列の見出しの応答（クリック・右クリックの欄を表の側で受ける。表の側は操作を貯めて show の後に当てる）
     fn header_ui(&self, _resp: &egui::Response, _col: usize) {}
     /// セルの右クリックの欄の頭に表の側の項目を足す
     fn cell_menu(&self, _ui: &mut Ui, _row: usize, _col: usize) {}
-    /// 列を見出しのドラッグで動かせるか
-    fn can_move_col(&self, _col: usize) -> bool {
-        false
+}
+
+impl<S: Sheet> SheetUi for S {
+    fn sheet(&self) -> &dyn Sheet {
+        self
     }
-    /// 列 from を列 to の位置へ動かす（動かしたか）
-    fn move_col(&mut self, _from: usize, _to: usize) -> bool {
-        false
-    }
-    /// 最後の行の下の空の行の左端のセル（ここに書くと行を足す）。None なら空の行を出さない。
-    /// full が false のときは描くだけ（候補は要らない）
-    fn new_row(&self, _full: bool) -> Option<Cell> {
-        None
-    }
-    /// 空の行の左端に text を書いて行を足す（既定は最後に空の行を足して左端の列に書く。書けなければ足した行を消す）
-    fn add_row(&mut self, text: &str) -> Result<(), String> {
-        let at = self.rows();
-        if !self.insert(at) {
-            return Err(String::new());
-        }
-        // 数は IME を ON にしたまま打っても読む
-        let r = if self.cell(at, 0).numeric() {
-            self.set(at, 0, &half_width(text))
-        } else {
-            self.set(at, 0, text)
-        };
-        if r.is_err() {
-            self.remove(at..=at);
-        }
-        r
+    fn sheet_mut(&mut self) -> &mut dyn Sheet {
+        self
     }
 }
 
-/// 目立たせる列（[`Sheet::col_tint`]）の地の濃さ
+/// 今の状態の列（[`Sheet::col_active`]）の地の濃さ
 const TINT: f32 = 0.14;
 
 /// 書き換え中のセル
@@ -300,7 +120,7 @@ pub struct SheetState {
     /// 利用者がこのフレームに表を押したか、キーで今のセルを移した（行を動かして番号が変わっただけなら含まない）
     aimed: bool,
     /// 書けない値があって、残りを書くかを聞いている貼り付け
-    pending: Option<io::Pending>,
+    pending: Option<Pending>,
 }
 
 impl SheetState {
@@ -443,9 +263,10 @@ pub fn show(
     ui: &mut Ui,
     id: impl Hash + std::fmt::Debug,
     st: &mut SheetState,
-    sh: &mut dyn Sheet,
+    su: &mut dyn SheetUi,
 ) -> bool {
     let id = egui::Id::unique(id);
+    let sh = su.sheet();
     let (n, m) = (sh.rows(), sh.cols());
     // 最後の行の下の空の行（行 n。左端の列だけ）
     let ghost = sh.new_row(false);
@@ -494,7 +315,8 @@ pub fn show(
     }
     // フォーカスは描く前に見る（Tab を押すと egui が描いている間に表の中のボタンへフォーカスを移す）
     let free = ui.memory(|mm| mm.focused().is_none());
-    let inner = ui.scope(|ui| table(ui, id, st, sh, ghost.as_ref(), &mut out));
+    let inner = ui.scope(|ui| table(ui, id, st, su, ghost.as_ref(), &mut out));
+    let sh = su.sheet_mut();
     // 書き換え中の行が見える所の外へ送られた: 行は描かれずフォーカスが消えるので、外を押したときと同じに決める
     if !out.edit_drawn && out.commit.is_none() {
         if let Some(e) = st.edit.as_mut().filter(|e| e.error.is_none()) {
@@ -589,16 +411,6 @@ pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, St
     Ok(x)
 }
 
-/// n 行から消す行の範囲（全部の行なら最初の行は残す）。消す行が無ければ None
-pub fn keep_range(n: usize, rows: RangeInclusive<usize>) -> Option<(usize, usize)> {
-    let hi = (*rows.end()).min(n.checked_sub(1)?);
-    let lo = match *rows.start() {
-        0 if hi + 1 == n => 1,
-        lo => lo,
-    };
-    (lo <= hi).then_some((lo, hi))
-}
-
 impl Out {
     fn tid(&self) -> egui::Id {
         self.id.unwrap_or(egui::Id::NULL)
@@ -606,7 +418,11 @@ impl Out {
 }
 
 /// 表の状態を egui の一時の記憶に置いて描く（状態を持つ所の無いフォームの表）。(書き換えたか, 数をドラッグ中か)
-pub fn show_temp(ui: &mut Ui, id: impl Hash + std::fmt::Debug, sh: &mut dyn Sheet) -> (bool, bool) {
+pub fn show_temp(
+    ui: &mut Ui,
+    id: impl Hash + std::fmt::Debug,
+    sh: &mut dyn SheetUi,
+) -> (bool, bool) {
     let id = egui::Id::unique(id);
     let mut st: SheetState = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let changed = show(ui, id, &mut st, sh);
@@ -619,10 +435,11 @@ fn table(
     ui: &mut Ui,
     id: egui::Id,
     st: &mut SheetState,
-    sh: &dyn Sheet,
+    su: &dyn SheetUi,
     ghost: Option<&Cell>,
     out: &mut Out,
 ) {
+    let sh = su.sheet();
     let (n, m) = (sh.rows(), sh.cols());
     let nv = n + usize::from(ghost.is_some());
     let cur_row = st.cur.map(|x| x.0).filter(|&r| r < n);
@@ -633,6 +450,7 @@ fn table(
         .map(|x| x.0);
     let weak = crate::theme::weak_text(ui.visuals());
     let accent = ui.visuals().selection.stroke.color;
+    let active = crate::theme::state(ui.visuals());
     let shift = ui.input(|i| i.modifiers.shift);
     egui::ScrollArea::horizontal()
         .id_salt(id.with("h"))
@@ -690,7 +508,7 @@ fn table(
                             out.tid().with(("sheet_head", c)),
                             Sense::click_and_drag(),
                         );
-                        let tint = sh.col_tint(c);
+                        let tint = sh.col_active(c).then_some(active);
                         if let Some(k) = tint {
                             ui.painter()
                                 .rect_filled(ui.max_rect(), 0.0, k.gamma_multiply(TINT));
@@ -714,7 +532,7 @@ fn table(
                                 .flatten();
                             st.select_cols(c0, c, n);
                         }
-                        sh.header_ui(&r, c);
+                        su.header_ui(&r, c);
                         // 見出しのドラッグで列を動かす
                         if r.drag_started() && sh.can_move_col(c) {
                             out.clicked = true;
@@ -784,7 +602,7 @@ fn table(
                         });
                     });
                     for c in 0..m {
-                        row.col(|ui| cell_ui(ui, st, sh, out, r, c, weak, accent, shift));
+                        row.col(|ui| cell_ui(ui, st, su, out, r, c, weak, accent, shift));
                     }
                     row.col(|ui| {
                         if ui.small_button("✖").on_hover_text(tr("Delete")).clicked() {
@@ -817,7 +635,7 @@ fn click_to(st: &mut SheetState, r: usize, c: usize, shift: bool, keep: bool) {
 fn cell_ui(
     ui: &mut Ui,
     st: &mut SheetState,
-    sh: &dyn Sheet,
+    su: &dyn SheetUi,
     out: &mut Out,
     r: usize,
     c: usize,
@@ -825,8 +643,10 @@ fn cell_ui(
     accent: egui::Color32,
     shift: bool,
 ) {
+    let sh = su.sheet();
     let cell = sh.cell(r, c);
-    if let Some(k) = sh.col_tint(c) {
+    if sh.col_active(c) {
+        let k = crate::theme::state(ui.visuals());
         ui.painter()
             .rect_filled(ui.max_rect(), 0.0, k.gamma_multiply(TINT));
     }
@@ -1048,7 +868,7 @@ fn cell_ui(
         out.start = Some((r, c, None));
     }
     crate::widgets::menu::context_form(&resp, |ui| {
-        sh.cell_menu(ui, r, c);
+        su.cell_menu(ui, r, c);
         if cell.ro.is_none() {
             if ui.button(tr("Edit")).clicked() {
                 out.start = Some((r, c, None));
@@ -1161,47 +981,16 @@ fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
     (k / m, k % m)
 }
 
-/// rows の写しを rows の下に挿入する（空の行を足して、変えられるセルを順に書く。足せない表は false）。
-/// 写せなかったセルの最初の理由を err に
-fn duplicate(sh: &mut dyn Sheet, rows: RangeInclusive<usize>, err: &mut Option<String>) -> bool {
-    if *rows.end() >= sh.rows() {
-        return false;
-    }
-    let src: Vec<Vec<(String, bool)>> = rows
-        .clone()
-        .map(|r| {
-            (0..sh.cols())
-                .map(|c| {
-                    let cell = sh.cell(r, c);
-                    (cell.text, cell.ro.is_none())
-                })
-                .collect()
-        })
-        .collect();
-    let at = rows.end() + 1;
-    for (i, row) in src.iter().enumerate() {
-        if !sh.insert(at + i) {
-            return i > 0;
-        }
-        // 左の列から（種類の列を先に書くと、その種類の欄が後の列に出る）
-        for (c, (t, editable)) in row.iter().enumerate() {
-            if *editable && sh.cell(at + i, c).ro.is_none() {
-                if let Err(e) = sh.set(at + i, c, t) {
-                    if err.is_none() && !e.is_empty() {
-                        *err = Some(e);
-                    }
-                }
-            }
-        }
-    }
-    true
-}
-
 /// 決めたことを当てる
 fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     let mut changed = false;
     if out.copy || out.copy_all {
-        if let Some(t) = copy_text(st, sh, out.copy_all) {
+        let t = if out.copy_all {
+            Some(sheet::copy_all(sh)).filter(|t| !t.is_empty())
+        } else {
+            st.sel().and_then(|sel| sheet::copy(sh, sel))
+        };
+        if let Some(t) = t {
             ui.ctx().copy_text(t);
         }
     }
@@ -1220,7 +1009,9 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
         } else if t.trim().is_empty() {
             Ok(())
         } else {
-            sh.add_row(&t)
+            // 空の行の左端が数なら、同じく半角にする
+            let num = sh.new_row(false).is_some_and(|cell| cell.numeric());
+            sh.add_row(&if num { half_width(&t) } else { t.clone() })
         };
         match res {
             Ok(()) => {
@@ -1249,23 +1040,10 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             }
         }
     }
-    let mut errs = Vec::new();
-    for (r, c, t) in out.set {
-        while r >= sh.rows() {
-            if !sh.insert(sh.rows()) {
-                break;
-            }
-        }
-        if r < sh.rows() {
-            match sh.set(r, c, &t) {
-                Ok(()) => changed = true,
-                Err(e) if !e.is_empty() => errs.push(e),
-                Err(_) => {}
-            }
-        }
-    }
-    if let Some(e) = errs.into_iter().next() {
-        st.note = Some(e);
+    let (wrote, err) = write_cells(sh, out.set);
+    changed |= wrote;
+    if err.is_some() {
+        st.note = err;
     }
     if let Some((r, c, typed)) = out.start {
         let cell = if r < sh.rows() {
@@ -1298,24 +1076,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
         }
     }
     if let Some((rows, d)) = out.shift {
-        // 1 行ずつ入れ替えて d 行動かす（端で止める）
-        let (mut lo, mut hi) = (*rows.start(), *rows.end());
-        let mut moved = 0i64;
-        for _ in 0..d.unsigned_abs() {
-            let ok = if d < 0 {
-                lo > 0 && (lo..=hi).all(|i| sh.swap(i - 1))
-            } else {
-                hi + 1 < sh.rows() && (lo..=hi).rev().all(|i| sh.swap(i))
-            };
-            if !ok {
-                break;
-            }
-            moved += i64::from(d.signum());
-            (lo, hi) = (
-                (lo as i64 + i64::from(d.signum())) as usize,
-                (hi as i64 + i64::from(d.signum())) as usize,
-            );
-        }
+        let moved = move_rows(sh, rows, d);
         if moved != 0 {
             changed = true;
             let mv = |x: usize| (x as i64 + moved) as usize;
@@ -1380,11 +1141,8 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
 
 #[path = "sheet_io.rs"]
 mod io;
-pub use io::{
-    ask_file, deliver_csv, kind_check, paste_plan, round_trip_check, table_text, take_csv,
-    take_file_requests, FileReq,
-};
-use io::{copy_text, paste};
+use io::paste;
+pub use io::{ask_file, deliver_csv, take_csv, take_file_requests, FileReq};
 
 #[path = "sheet_keys.rs"]
 mod keys;

@@ -1,4 +1,4 @@
-//! 系の設定の視野・波長の表（[`lensbench_gui_kit::widgets::sheet`] の中身）。行の挿入・複製・移動・貼り付け・最後の空の行で足すのは
+//! 系の設定の視野・波長の表（[`lensbench_gui_base::sheet`] の中身）。行の挿入・複製・移動・貼り付け・最後の空の行で足すのは
 //! 表の部品のとおり。少なくとも 1 行は残す
 
 use egui::Ui;
@@ -7,7 +7,8 @@ use std::ops::RangeInclusive;
 use super::{FieldPt, SysForm, Wave};
 use crate::state_table::{mark, SysQ};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::widgets::sheet::{keep_range, num_in, Cell, Sheet};
+use lensbench_gui_base::sheet::{keep_range, Cell, Sheet};
+use lensbench_gui_kit::widgets::sheet::{num_in, SheetUi};
 
 /// 行の範囲を消す（全部の行なら最初の行だけ残す）
 fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) {
@@ -102,6 +103,18 @@ impl Sheet for FieldSheet<'_> {
     }
     fn new_row(&self, _full: bool) -> Option<Cell> {
         Some(Cell::num(""))
+    }
+}
+
+/// 視野の表に、セルの右クリックの欄を足した物（表の部品に渡す）
+pub(super) struct FieldUi<'a>(pub FieldSheet<'a>);
+
+impl SheetUi for FieldUi<'_> {
+    fn sheet(&self) -> &dyn Sheet {
+        &self.0
+    }
+    fn sheet_mut(&mut self) -> &mut dyn Sheet {
+        &mut self.0
     }
     fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
         let q = match col {
@@ -204,6 +217,18 @@ impl Sheet for WaveSheet<'_> {
     fn new_row(&self, _full: bool) -> Option<Cell> {
         Some(Cell::num(""))
     }
+}
+
+/// 波長の表に、セルの右クリックの欄を足した物（表の部品に渡す）
+pub(super) struct WaveUi<'a>(pub WaveSheet<'a>);
+
+impl SheetUi for WaveUi<'_> {
+    fn sheet(&self) -> &dyn Sheet {
+        &self.0
+    }
+    fn sheet_mut(&mut self) -> &mut dyn Sheet {
+        &mut self.0
+    }
     fn cell_menu(&self, ui: &mut Ui, row: usize, col: usize) {
         mark::menu(
             ui,
@@ -273,28 +298,28 @@ mod tests {
     /// 視野と波長の表まるごとを見出しつきで写して貼り戻すと何も書かない（全桁）。表計算で変えた値だけ書く
     #[test]
     fn copy_paste_back_keeps_values() {
-        use lensbench_gui_kit::widgets::sheet::{paste_plan, table_text};
+        use lensbench_gui_base::sheet::{copy_all, paste_plan};
         let mut v = vec![FieldPt::y(0.0), FieldPt::y(1.0 / 3.0)];
         let sh = FieldSheet {
             fields: &mut v,
             vig: true,
             unit: "°",
         };
-        let t = table_text(&sh);
+        let t = copy_all(&sh);
         assert!(t.contains(&format!("{}", 1.0 / 3.0)), "{t}");
-        let p = paste_plan(&sh, &t, (0, 0));
+        let p = paste_plan(&sh, &t, (0, 0), None);
         assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
         let mut f = SysForm::of_combo(&lensbench_docedit::sys_doc::SysDoc::blank());
         f.waves = [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec();
         f.primary = 2;
         let sh = WaveSheet { f: &mut f };
-        let t = table_text(&sh);
+        let t = copy_all(&sh);
         assert!(t.contains("0.4861327\t"), "{t}");
-        let p = paste_plan(&sh, &t, (0, 0));
+        let p = paste_plan(&sh, &t, (0, 0), None);
         assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
         // 表計算は true を TRUE に変える: 同じ値と見る。変えた主波長だけ書く
         let up = t.replace("true", "TRUE").replacen("false", "TRUE", 1);
-        let p = paste_plan(&sh, &up, (0, 0));
+        let p = paste_plan(&sh, &up, (0, 0), None);
         assert_eq!(p.writes, vec![(0, 2, "true".to_string())], "{p:?}");
     }
 }

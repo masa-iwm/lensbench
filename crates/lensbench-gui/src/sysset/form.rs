@@ -359,11 +359,11 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
             ));
     }
     let unit = super::field_unit(f.field_kind);
-    let mut sh = sheets::FieldSheet {
+    let mut sh = sheets::FieldUi(sheets::FieldSheet {
         fields: &mut f.fields,
         vig: show_vig,
         unit,
-    };
+    });
     let (_, b) = lensbench_gui_kit::widgets::sheet::show_temp(ui, id.with("fields"), &mut sh);
     *busy |= b;
 }
@@ -374,7 +374,7 @@ fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let (_, b) = lensbench_gui_kit::widgets::sheet::show_temp(
         ui,
         id.with("waves"),
-        &mut sheets::WaveSheet { f },
+        &mut sheets::WaveUi(sheets::WaveSheet { f }),
     );
     *busy |= b;
     ui.horizontal_wrapped(|ui| {

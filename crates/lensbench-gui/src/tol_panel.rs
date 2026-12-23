@@ -1222,7 +1222,7 @@ mod tests {
             name: "L1".into(),
             preset: String::new(),
         }];
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::LensSheet {
+        lensbench_gui_base::sheet::round_trip_check(&sheets::LensSheet {
             lenses: &mut lenses,
             units: Vec::new(),
         })
@@ -1233,7 +1233,7 @@ mod tests {
             tilt: "0.05".into(),
             shift: String::new(),
         }];
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::GroupSheet {
+        lensbench_gui_base::sheet::round_trip_check(&sheets::GroupSheet {
             groups: &mut groups,
             units: Vec::new(),
         })
@@ -1247,7 +1247,7 @@ mod tests {
             TolRow::from_json(&u).unwrap(),
         ];
         assert_eq!(tols[1].dist, "uniform");
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&sheets::TolSheet {
+        lensbench_gui_base::sheet::round_trip_check(&sheets::TolSheet {
             tols: &mut tols,
             names: Vec::new(),
         })

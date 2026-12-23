@@ -5,8 +5,9 @@ use egui::{RichText, Ui};
 use lensbench_engine::session::views::{ThermalPoint, ThermalView};
 use lensbench_engine::ThermalReq;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
-use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
+use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

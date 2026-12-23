@@ -1,7 +1,7 @@
-//! 最適化のパネルの表（変数・評価関数の項）。[`lensbench_gui_kit::widgets::sheet`] の中身
+//! 最適化のパネルの表（変数・評価関数の項）。[`lensbench_gui_base::sheet`] の中身
 
 use super::*;
-use lensbench_gui_kit::widgets::sheet::{Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Sheet};
 
 /// 変数の表（名前・今の値・下限・上限・構成）
 pub(super) struct VarSheet<'a> {
@@ -390,7 +390,7 @@ mod tests {
         // target は要約に入れず、畳んでも列で出す
         assert_eq!(summary(&q), "q efl");
         {
-            use lensbench_gui_kit::widgets::sheet::Sheet;
+            use lensbench_gui_base::sheet::Sheet;
             let mut terms = vec![q.clone()];
             let mut sh = TermSheet {
                 terms: &mut terms,
@@ -479,7 +479,7 @@ mod tests {
             },
         ];
         let sys = crate::param_pick::Sys::default();
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+        lensbench_gui_base::sheet::round_trip_check(&VarSheet {
             vars: &mut vars,
             rows: &[],
             sys: &sys,
@@ -491,7 +491,7 @@ mod tests {
         q.set("target", "50.25");
         let mut terms = vec![q, TermRow::new("ray")];
         for fold in [false, true] {
-            lensbench_gui_kit::widgets::sheet::round_trip_check(&TermSheet {
+            lensbench_gui_base::sheet::round_trip_check(&TermSheet {
                 terms: &mut terms,
                 new_ty: "",
                 npar: par_cols(),

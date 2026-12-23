@@ -19,8 +19,9 @@ use crate::optim_panel::{section, term_rows, terms_json, terms_ui, text_of, Term
 use crate::param_pick::{self as pp, Set};
 pub(crate) use crate::swap_insert::insert_row_ops;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
-use lensbench_gui_kit::widgets::sheet::{self, Cell, Sheet, SheetState};
+use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 
 mod fields;
 #[cfg(test)]
@@ -1024,7 +1025,7 @@ mod tests {
             lo: "0".into(),
             hi: "12.5".into(),
         }];
-        lensbench_gui_kit::widgets::sheet::round_trip_check(&VarSheet {
+        lensbench_gui_base::sheet::round_trip_check(&VarSheet {
             vars: &mut vars,
             names: Vec::new(),
             lo0: "0",
