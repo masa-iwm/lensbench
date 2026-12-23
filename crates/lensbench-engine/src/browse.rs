@@ -5,13 +5,13 @@ use std::path::PathBuf;
 
 use lensbench_core::catalog::{CatalogLens, LensCatalog};
 use lensbench_core::elements::{self, Kind};
-use lensbench_core::{glass, vfs};
+use lensbench_core::{glass, par, vfs};
 use lensbench_formats::zmx;
 use serde_json::{json, Value};
 
 mod cache;
-pub use cache::CACHE_FILE;
 use cache::{Cache, Made};
+pub use cache::{CACHE_FILE, READY_FILE};
 
 /// d・F・C 線 [µm]
 const WL_D: f64 = 0.5875618;
@@ -31,6 +31,7 @@ fn num(x: f64) -> Value {
 /// 同じフォルダが重ねて与えられても 1 回だけ読む。
 pub fn glasses(dirs: &[PathBuf]) -> Value {
     let mut files: Vec<PathBuf> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for d in glass::catalog_dirs(dirs) {
         let Ok(rd) = vfs::read_dir(&d) else {
             continue;
@@ -44,10 +45,7 @@ pub fn glasses(dirs: &[PathBuf]) -> Value {
         v.sort();
         for p in v {
             let real = vfs::canonicalize(&p).unwrap_or_else(|_| p.clone());
-            if !files
-                .iter()
-                .any(|q| vfs::canonicalize(q).ok().as_deref() == Some(&real))
-            {
+            if seen.insert(real) {
                 files.push(p);
             }
         }
@@ -97,8 +95,9 @@ pub fn glasses(dirs: &[PathBuf]) -> Value {
 
 /// ガラスカタログの読み込みの使い回し（GCAT の並び → ガラス）。玉ごとに AGF を読み直すと、
 /// 大きなカタログ（数 MB）では 1 本ごとに数十 ms かかる
+/// （と、AGF・フォルダを読み損なわなかったか）
 type GlassCache =
-    std::collections::HashMap<Vec<String>, std::collections::HashMap<String, glass::Glass>>;
+    std::collections::HashMap<Vec<String>, (std::collections::HashMap<String, glass::Glass>, bool)>;
 
 /// .zmx の文が使うガラスカタログの並び（GCAT。無ければ SCHOTT）
 fn glass_cats(raw: &zmx::Raw) -> Vec<String> {
@@ -230,8 +229,26 @@ pub fn set_prepared(paths: Vec<PathBuf>, glass_dirs: Vec<PathBuf>, file: PathBuf
 }
 
 /// [`lens_rows`] の結果の JSON の文。前もって作った一覧（行を分けた形）が並びもそのまま使えるときだけで、中身の木を
-/// 作らずに返す（数万品の一覧を別の wasm へ渡すとき、読んでまた文にする手間が要らない）。使えなければ None
+/// 作らずに返す（数万品の一覧を別の wasm へ渡すとき、読んでまた文にする手間が要らない）。無ければ、覚えた一覧
+/// （[`set_cache_dir`]）のうち元が何も変わっていないもの。どちらも使えなければ None
 pub fn lens_rows_text(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<String> {
+    prepared_text(paths, glass_dirs).or_else(|| {
+        let dir = CACHE_DIR.lock_ok().clone()?;
+        lens_rows_ready(paths, glass_dirs, &dir)
+    })
+}
+
+/// [`lens_rows_cached`] が dir に覚えた一覧の文（元が何も変わっていないときだけ）
+#[doc(hidden)]
+pub fn lens_rows_ready(
+    paths: &[PathBuf],
+    glass_dirs: &[PathBuf],
+    dir: &std::path::Path,
+) -> Option<String> {
+    cache::ready(dir, paths, glass_dirs)
+}
+
+fn prepared_text(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<String> {
     /// 形だけを確かめる（中身は読み飛ばす）。分けた形は `catalogs` を持つ
     #[derive(serde::Deserialize)]
     #[allow(dead_code)]
@@ -298,8 +315,60 @@ pub fn lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Resu
 pub fn lens_rows(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
     match from_prepared(paths, glass_dirs)? {
         Some(v) => Ok(v),
-        None => read_or_cached(paths, glass_dirs).map(split_rows),
+        None => {
+            let dir = CACHE_DIR.lock_ok().clone();
+            match dir {
+                Some(d) => lens_rows_cached(paths, glass_dirs, &d),
+                None => read_lenses(paths, glass_dirs).map(split_rows),
+            }
+        }
     }
+}
+
+/// [`split_rows`] の結果の文を読む（行は並列に）
+#[doc(hidden)]
+pub fn read_rows(text: &str) -> serde_json::Result<Value> {
+    use serde_json::value::RawValue;
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Split<'a> {
+        #[serde(borrow)]
+        lenses: Vec<&'a RawValue>,
+        catalogs: Vec<String>,
+    }
+    let Ok(s) = serde_json::from_str::<Split>(text) else {
+        return serde_json::from_str(text);
+    };
+    let rows = par::try_map(&s.lenses, |r| serde_json::from_str(r.get()))?;
+    Ok(list(Value::Array(rows), Some(s.catalogs)))
+}
+
+/// 一覧の JSON の文（行は並列に書く。中身は `v.to_string()` と同じ）
+fn rows_text(v: &Value) -> Option<String> {
+    let rows = v["lenses"].as_array()?;
+    let parts: Vec<&[Value]> = rows.chunks(256).collect();
+    let parts = par::map(&parts, |p| {
+        let p: Vec<String> = p.iter().map(Value::to_string).collect();
+        p.join(",")
+    });
+    let (rows, cats) = (parts.join(","), &v["catalogs"]);
+    Some(format!(r#"{{"lenses":[{rows}],"catalogs":{cats}}}"#))
+}
+
+/// [`split_rows`] した一覧を、dir の控えを使って作り、でき上がったものも覚える（次に何も変わっていなければ
+/// [`lens_rows_text`] がそのまま返す）
+#[doc(hidden)]
+pub fn lens_rows_cached(
+    paths: &[PathBuf],
+    glass_dirs: &[PathBuf],
+    dir: &std::path::Path,
+) -> lensbench_core::Result<Value> {
+    let (v, origin) = build_cached(paths, glass_dirs, dir)?;
+    let v = split_rows(v);
+    if let Some((o, t)) = origin.zip(rows_text(&v)) {
+        cache::put_ready(dir, &o, &t);
+    }
+    Ok(v)
 }
 
 fn read_or_cached(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
@@ -388,10 +457,18 @@ pub fn lenses_cached(
     glass_dirs: &[PathBuf],
     dir: &std::path::Path,
 ) -> lensbench_core::Result<Value> {
+    build_cached(paths, glass_dirs, dir).map(|(v, _)| v)
+}
+
+fn build_cached(
+    paths: &[PathBuf],
+    glass_dirs: &[PathBuf],
+    dir: &std::path::Path,
+) -> lensbench_core::Result<(Value, Option<cache::Origin>)> {
+    let listed = cache::listed(paths);
     let mut cache = Cache::open(dir, glass_dirs);
-    let v = build(paths, glass_dirs, Some(&mut cache))?;
-    cache.save();
-    Ok(v)
+    let (v, read) = vfs::recording_stamps(|| build(paths, glass_dirs, Some(&mut cache)));
+    Ok((v?, cache.save(listed, &read)))
 }
 
 #[doc(hidden)]
@@ -416,10 +493,12 @@ fn build(
         let of = by_vendor.entry(VendorKey::new(&c.vendor)).or_default();
         of.push(c);
     }
-    for row in &mut out {
-        let v = VendorKey::new(row["vendor"].as_str().unwrap_or(""));
-        dress(row, by_vendor.get(&v).map_or(&[], Vec::as_slice));
-    }
+    par::for_each_chunk_mut(&mut out, 256, |_, rows| {
+        for row in rows {
+            let v = VendorKey::new(row["vendor"].as_str().unwrap_or(""));
+            dress(row, by_vendor.get(&v).map_or(&[], Vec::as_slice));
+        }
+    });
     Ok(list(Value::Array(out), None))
 }
 
@@ -443,6 +522,8 @@ fn rows_of(
     mut cache: Option<&mut Cache>,
 ) -> (Vec<Value>, Vec<lensbench_project::UserCatalog>) {
     let mut glasses = GlassCache::new();
+    // 行を作る間は、同じカタログのファイル・ガラスのフォルダを品ごとに調べ直さない（控えの判定は今の口で行う）
+    let snap = (cache.as_ref()).map_or_else(vfs::Snapshot::of_current, |c| c.fs());
     let mut out: Vec<Value> = Vec::with_capacity(cat.lenses().len());
     // 読んだ文を全部は持たないよう、まとまりごとに回す
     for part in cat.lenses().chunks(1024) {
@@ -454,7 +535,9 @@ fn rows_of(
             .filter(|(_, r)| r.is_none())
             .map(|(l, _)| l)
             .collect();
-        let made = lens_rows_of(&todo, glass_dirs, &mut glasses);
+        let made = vfs::with(snap.clone(), || {
+            lens_rows_of(&todo, glass_dirs, &mut glasses)
+        });
         for ((l, m), row) in (todo.iter().zip(made)).zip(rows.iter_mut().filter(|r| r.is_none())) {
             if let Some(c) = &mut cache {
                 c.put_lens(l, &m);
@@ -463,19 +546,21 @@ fn rows_of(
         }
         out.extend(rows.into_iter().flatten());
     }
-    let mut cats = Vec::new();
-    for f in lensbench_project::catalog_json_files(paths) {
-        let lens = |v: &str, p: &str| refs.get(v, p).map(|l| l.zmx.clone());
-        if let Some((rows, overlay)) = cache.as_mut().and_then(|c| c.catalog(&f, lens)) {
-            out.extend(rows);
-            if overlay {
-                cats.extend(
-                    lensbench_project::UserCatalog::load_shared(&f)
-                        .ok()
-                        .map(|c| (*c).clone()),
-                );
-            }
-            continue;
+    let lens = |v: &str, p: &str| refs.get(v, p).map(|l| l.zmx.clone());
+    let files = lensbench_project::catalog_json_files(paths);
+    let mut kept: Vec<Option<(Vec<Value>, bool)>> = (files.iter())
+        .map(|f| cache.as_mut()?.catalog(f, lens))
+        .collect();
+    // 控えの無いファイルの品の行と、行に当てるもの（overlay・url_template）のあるカタログ、参照した玉。
+    // 控えの行を使ったファイルは、当てるものがあればカタログだけを読む
+    let jobs: Vec<(&PathBuf, Option<bool>)> = (files.iter())
+        .zip(kept.iter().map(|k| k.as_ref().map(|k| k.1)))
+        .collect();
+    let row = |&(f, kept): &(&PathBuf, Option<bool>)| {
+        if let Some(overlay) = kept {
+            let c =
+                (overlay.then(|| lensbench_project::UserCatalog::load_shared(f).ok())).flatten();
+            return (None, c.map(|c| (*c).clone()));
         }
         let refs = Refs {
             cat: refs,
@@ -483,19 +568,29 @@ fn rows_of(
         };
         let mut cat = None;
         let made = Made::new(|| {
-            let (rows, c) = user_items(&f, glass_dirs, &refs);
+            let (rows, c) = user_items(f, glass_dirs, &refs);
             cat = c.filter(|c| !c.overlay.is_empty() || !c.url_template.is_empty());
             rows
         });
-        if let Some(c) = &mut cache {
-            let used = std::mem::take(&mut *refs.used.lock_ok());
-            let used = used.into_iter().map(|(v, p)| {
-                let text = lens(&v, &p);
-                ((v, p), text)
-            });
-            c.put_catalog(&f, &made, cat.is_some(), used.collect());
+        let used = std::mem::take(&mut *refs.used.lock_ok());
+        (Some((made, used)), cat)
+    };
+    let read = vfs::with(snap, || par::map(&jobs, row));
+    let mut cats = Vec::new();
+    for ((f, kept), (made, cat)) in files.iter().zip(&mut kept).zip(read) {
+        if let Some((rows, _)) = kept.take() {
+            out.extend(rows);
         }
-        out.extend(made.value);
+        if let Some((made, used)) = made {
+            if let Some(c) = &mut cache {
+                let used = used.into_iter().map(|(v, p)| {
+                    let text = lens(&v, &p);
+                    ((v, p), text)
+                });
+                c.put_catalog(f, &made, cat.is_some(), used.collect());
+            }
+            out.extend(made.value);
+        }
         cats.extend(cat);
     }
     (out, cats)
@@ -508,21 +603,23 @@ fn lens_rows_of(
     glass_dirs: &[PathBuf],
     glasses: &mut GlassCache,
 ) -> Vec<Made<Value>> {
-    let raws = lensbench_core::par::map(lenses, |l| zmx::parse_text(&l.zmx));
+    let raws = par::map(lenses, |l| zmx::parse_text(&l.zmx));
     for raw in raws.iter().flatten() {
-        glasses
-            .entry(glass_cats(raw))
-            .or_insert_with_key(|c| glass::load_catalogs(c, &glass::catalog_dirs(glass_dirs)).0);
+        glasses.entry(glass_cats(raw)).or_insert_with_key(|c| {
+            let dirs = glass::catalog_dirs(glass_dirs);
+            let (g, read) = vfs::recording_stamps(|| glass::load_catalogs(c, &dirs).0);
+            (g, read.iter().all(vfs::PathStamp::is_valid))
+        });
     }
     let jobs: Vec<_> = lenses.iter().zip(raws).collect();
-    lensbench_core::par::map(&jobs, |(l, raw)| {
-        Made::new(|| {
+    par::map(&jobs, |(l, raw)| {
+        let mut made = Made::new(|| {
             let mut v = json!({ "vendor": l.vendor, "part": l.part });
             let sum = match raw {
                 Ok(raw) => {
                     let cats = glass_cats(raw);
                     glass::note_names(&cats);
-                    lens_summary(raw, l.efl, glass_dirs, &glasses[&cats])
+                    lens_summary(raw, l.efl, glass_dirs, &glasses[&cats].0)
                 }
                 Err(e) => Err(e.clone()),
             };
@@ -532,7 +629,9 @@ fn lens_rows_of(
                 Err(e) => v["error"] = json!(String::from(e)),
             }
             v
-        })
+        });
+        made.glass_read = raw.as_ref().map_or(true, |r| glasses[&glass_cats(r)].1);
+        made
     })
 }
 
@@ -742,7 +841,7 @@ fn user_items(
     // 品ごとの要約は独立（玉は 1 つ置いた系を作って見るので重い）。並列に作り、行は品の順のまま。
     // 読んだファイルの記録（一覧のキャッシュの読み直しの判定）はスレッドごとなので、品ごとに取って戻す
     let items: Vec<_> = cat.items.iter().collect();
-    let rows = lensbench_core::par::map(&items, |&(name, it)| {
+    let rows = par::map(&items, |&(name, it)| {
         vfs::recording(|| user_item_row(&abs, &vendor, name, it, &cat, glass_dirs, lens_cat))
     });
     let rows = rows

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 pub enum Answer {
     /// 形が method や解析ごとに違う結果（解析・レイアウト・一覧など）
     Json(Value),
-    /// [`Answer::Json`] を文のまま（前もって作ったカタログの一覧。大きいので、文で渡す相手には木を作らずに渡す）
+    /// [`Answer::Json`] を文のまま（前もって作った・覚えておいたカタログの一覧。大きいので、文で渡す相手には木を作らずに渡す）
     Text(String),
     /// `surface`（面を指定しないとき）
     Surfaces(Box<SurfacesView>),
@@ -42,7 +42,7 @@ impl Answer {
     pub fn into_json(self) -> lensbench_core::Result<Value> {
         Ok(match self {
             Answer::Json(v) => v,
-            Answer::Text(t) => serde_json::from_str(&t)
+            Answer::Text(t) => crate::browse::read_rows(&t)
                 .map_err(|e| lensbench_core::error::Error::Invalid(e.to_string()))?,
             Answer::Analysis(t) => t.to_json()?,
             Answer::Surfaces(v) => json!(v),

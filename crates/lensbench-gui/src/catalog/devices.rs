@@ -220,7 +220,9 @@ impl Devices {
     /// 一覧の行から（カメラ・光源の行だけ）
     pub(crate) fn of(rows: &[LensRow], loaded: bool) -> Devices {
         Devices {
-            list: rows.iter().filter_map(Device::of).collect(),
+            list: (lensbench_core::par::map(rows, Device::of).into_iter())
+                .flatten()
+                .collect(),
             loaded,
         }
     }

@@ -3,11 +3,14 @@
 //!
 //! 覚えるのは overlay を当てる前の行（[`super::rows_of`] の行）で、並べる・未完の品を除く・overlay を当てるのは毎回行う。
 //! だからフォルダを足した・外した・並べ替えたときも、カタログを保存したときも、全部を読んだときと同じ一覧になる。
+//!
+//! 何も変わっていないとき（ふつうの起動）のために、でき上がった一覧の文も覚える（[`READY_FILE`]）。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use lensbench_core::catalog::CatalogLens;
+use lensbench_core::catalog::{CatalogLens, LensCatalog};
 use lensbench_core::vfs::PathStamp;
 use lensbench_core::{glass, par, vfs};
 use serde::{Deserialize, Serialize};
@@ -17,7 +20,7 @@ use serde_json::Value;
 /// 控えのファイルの名前（[`super::set_cache_dir`] のフォルダの中）
 pub const CACHE_FILE: &str = "lens-list-cache.json";
 
-/// 控えのファイルの中身。行は JSON の文のまま持つ（使う行だけを並列に読み、書くときは写すだけで済む）
+/// 控えのファイルの中身（gzip の JSON）。行は JSON の文のまま持つ（使う行だけを並列に読み、書くときは写すだけで済む）
 #[derive(Default, Serialize, Deserialize)]
 struct Saved {
     /// 行を作ったプログラム（[`program`]）。違えば全部捨てる
@@ -61,6 +64,8 @@ struct Catalog {
 
 /// 今のガラスのカタログの引き先とファイルの更新時刻（1 回の一覧の間は同じ物を 2 度調べない）
 struct Now {
+    /// 行を作るのと同じ口。行を作っている間に変わったファイル・ガラスは変わる前の印で覚えるので、次に作り直される
+    fs: Arc<dyn vfs::Fs>,
     /// 探すガラスのフォルダ（既定のものも）
     dirs: Vec<PathBuf>,
     glass: HashMap<String, String>,
@@ -68,20 +73,19 @@ struct Now {
 }
 
 impl Now {
-    /// カタログの名前の引き先: 最初に見つかる AGF のパスと更新時刻（無ければ "-"。同梱のものか見つからない）
+    /// カタログの名前の引き先（[`glass_text`]）
     fn glass(&mut self, name: &str) -> &str {
-        let dirs = &self.dirs;
-        self.glass.entry(name.to_string()).or_insert_with(|| {
-            glass::find_agf(name, dirs).map_or("-".into(), |p| {
-                format!("{}\t{}", p.display(), stamp_text(&p))
-            })
-        })
+        let (dirs, fs) = (&self.dirs, &self.fs);
+        self.glass
+            .entry(name.to_string())
+            .or_insert_with(|| vfs::with(fs.clone(), || glass_text(name, dirs)))
     }
 
     fn file(&mut self, path: &str) -> &str {
+        let fs = &self.fs;
         self.files
             .entry(path.to_string())
-            .or_insert_with(|| stamp_text(Path::new(path)))
+            .or_insert_with(|| vfs::with(fs.clone(), || stamp_text(Path::new(path))))
     }
 
     /// 元になったものが、控え old を作ったときと同じか
@@ -94,12 +98,15 @@ impl Now {
                 .all(|f| old.files.get(f).map(String::as_str) == Some(self.file(f)))
     }
 
-    /// 行を作ったときに引いたガラスと読んだファイルから、控えに書く元を作る。覚えられないもの（読んだ後に変わった
-    /// ファイル、文字にできないパス）があれば None。ガラスのフォルダの並びは、引いた名前のほうで見る
-    fn source(&mut self, glass: BTreeSet<String>, files: &[PathStamp]) -> Option<Source> {
+    /// 行を作ったときに引いたガラスと読んだファイルから、控えに書く元を作る。覚えられないもの（読めなかった・読んだ
+    /// 後に変わったファイル、文字にできないパス）があれば None。ガラスのフォルダの並びは、引いた名前のほうで見る
+    fn source<T>(&self, made: &Made<T>) -> Option<Source> {
+        if !made.glass_read {
+            return None;
+        }
         let mut out = Vec::new();
-        for f in files {
-            if self.dirs.iter().any(|d| d == f.path()) {
+        for f in &made.files {
+            if f.is_valid() && self.dirs.iter().any(|d| d == f.path()) {
                 continue;
             }
             if !f.matches() {
@@ -107,7 +114,10 @@ impl Now {
             }
             out.push(f.path().to_str()?.to_string());
         }
-        Some(Source { glass, files: out })
+        Some(Source {
+            glass: made.glass.clone(),
+            files: out,
+        })
     }
 }
 
@@ -116,6 +126,8 @@ pub(super) struct Made<T> {
     pub(super) value: T,
     pub(super) glass: BTreeSet<String>,
     pub(super) files: Vec<PathStamp>,
+    /// 前もって読んだガラスのカタログが読めた（読み損なったものを使った行は覚えない）
+    pub(super) glass_read: bool,
 }
 
 impl<T> Made<T> {
@@ -126,6 +138,7 @@ impl<T> Made<T> {
             value,
             glass,
             files,
+            glass_read: true,
         }
     }
 }
@@ -138,6 +151,8 @@ pub(super) struct Cache {
     new: Saved,
     /// 前の控えに無い分を足した（書き直す）
     changed: bool,
+    /// 今回の一覧の行の元が全部分かっている（覚えられない行があれば false）
+    complete: bool,
 }
 
 impl Cache {
@@ -152,6 +167,7 @@ impl Cache {
         Cache {
             file,
             now: Now {
+                fs: vfs::Snapshot::of_current(),
                 dirs: glass::catalog_dirs(glass_dirs),
                 glass: HashMap::new(),
                 files: HashMap::new(),
@@ -162,7 +178,13 @@ impl Cache {
                 ..Saved::default()
             },
             changed: false,
+            complete: true,
         }
+    }
+
+    /// 行を作る間のファイルの口
+    pub(super) fn fs(&self) -> Arc<dyn vfs::Fs> {
+        self.now.fs.clone()
     }
 
     /// 玉の行のうち、控えのものが使えるもの（使えなければ None）
@@ -188,10 +210,10 @@ impl Cache {
 
     /// 作った玉の行を覚える
     pub(super) fn put_lens(&mut self, lens: &CatalogLens, made: &Made<Value>) {
-        let Some(source) = self.now.source(made.glass.clone(), &made.files) else {
-            return;
-        };
-        let Ok(row) = serde_json::value::to_raw_value(&made.value) else {
+        let source = self.now.source(made);
+        let row = serde_json::value::to_raw_value(&made.value).ok();
+        let (Some(source), Some(row)) = (source, row) else {
+            self.complete = false;
             return;
         };
         self.changed = true;
@@ -231,18 +253,24 @@ impl Cache {
         overlay: bool,
         refs: BTreeMap<(String, String), Option<String>>,
     ) {
-        let real = vfs::canonicalize(path).ok();
-        let (Some(key), Some(real)) = (path.to_str(), real.as_ref().and_then(|p| p.to_str()))
-        else {
-            return;
-        };
-        let Some(source) = self.now.source(made.glass.clone(), &made.files) else {
-            return;
-        };
+        if self.try_put_catalog(path, made, overlay, refs).is_none() {
+            self.complete = false;
+        }
+    }
+
+    /// [`Cache::put_catalog`]。覚えられなければ None
+    fn try_put_catalog(
+        &mut self,
+        path: &Path,
+        made: &Made<Vec<Value>>,
+        overlay: bool,
+        refs: BTreeMap<(String, String), Option<String>>,
+    ) -> Option<()> {
+        let real = vfs::canonicalize(path).ok()?;
+        let (key, real) = (path.to_str()?, real.to_str()?);
+        let source = self.now.source(made)?;
         let rows = par::map(&made.value, |r| serde_json::value::to_raw_value(r).ok());
-        let Some(rows) = rows.into_iter().collect() else {
-            return;
-        };
+        let rows = rows.into_iter().collect::<Option<_>>()?;
         let refs = refs
             .into_iter()
             .map(|((v, p), t)| (v, p, ref_hash(t.as_deref())))
@@ -258,13 +286,17 @@ impl Cache {
                 rows,
             },
         );
+        Some(())
     }
 
-    /// 足した分があれば書く。今回使わなかった行は残さない。書けなくてもよい（次も作り直すだけ）
-    pub(super) fn save(mut self) {
-        if !self.changed {
-            return;
-        }
+    /// 足した分があれば書く。今回使わなかった行は残さない。書けなくてもよい（次も作り直すだけ）。
+    /// 一覧 listed（[`listed`]、行を作る前に取ったもの）から作ったでき上がりの一覧を覚えるときの元を返す
+    /// （覚えられない行か、一覧を作る間に読めなかった・変わったファイル（read の無効な印）があれば None）
+    pub(super) fn save(
+        mut self,
+        listed: Option<Vec<PathStamp>>,
+        read: &[PathStamp],
+    ) -> Option<Origin> {
         let sources = (self.new.lenses.values().map(|l| &l.source))
             .chain(self.new.catalogs.values().map(|c| &c.source));
         for s in sources {
@@ -281,10 +313,93 @@ impl Cache {
                 }
             }
         }
-        if let (Some(dir), Ok(text)) = (self.file.parent(), serde_json::to_string(&self.new)) {
-            let _ = vfs::create_dir_all(dir).and_then(|_| vfs::write(&self.file, text));
+        if self.changed {
+            if let Ok(text) = serde_json::to_string(&self.new) {
+                write(&self.file, &text);
+            }
         }
+        let whole = self.complete && read.iter().all(PathStamp::is_valid);
+        let listed = listed.filter(|_| whole)?;
+        let mut files = self.new.files;
+        let mut names = Vec::with_capacity(listed.len());
+        for f in &listed {
+            let name = f.path().to_str()?.to_string();
+            files.insert(name.clone(), stamp_text(f.path()));
+            names.push(name);
+        }
+        // 作っている間に変わったファイルがあれば覚えない
+        listed.iter().all(PathStamp::matches).then_some(Origin {
+            program: self.new.program,
+            listed: names,
+            files,
+            glass: self.new.glass,
+        })
     }
+}
+
+/// 控えを書く（4 万品で約 40 MB の JSON なので gzip にする。約 1/10）
+fn write(file: &Path, text: &str) {
+    if let (Some(dir), Ok(z)) = (file.parent(), lensbench_project::gzip(text.as_bytes())) {
+        let _ = vfs::create_dir_all(dir).and_then(|_| vfs::write(file, z));
+    }
+}
+
+/// でき上がった一覧（行を分けた形）の控えのファイルの名前（gzip）。1 行目が元（[`Origin`]）、
+/// 2 行目からが一覧の JSON の文
+pub const READY_FILE: &str = "lens-list-ready.json";
+
+/// でき上がった一覧の元になったもの。どれも変わっていなければ、一覧は作り直しても同じ
+#[derive(Serialize, Deserialize)]
+pub(super) struct Origin {
+    /// [`Saved::program`]
+    program: String,
+    /// フォルダの並びから見つかるカタログのファイル（並びも。[`listed`]）
+    listed: Vec<String>,
+    /// 読んだファイル → 更新時刻・大きさ（listed も含む）
+    files: BTreeMap<String, String>,
+    /// ガラスのカタログの名前 → 引き先（[`Now::glass`]）
+    glass: BTreeMap<String, String>,
+}
+
+/// フォルダの並びから見つかるカタログのファイル（玉のカタログ、ユーザーカタログの順）の今の更新の印
+pub(super) fn listed(paths: &[PathBuf]) -> Option<Vec<PathStamp>> {
+    let mut files = LensCatalog::registered_files(paths).ok()?;
+    files.extend(lensbench_project::catalog_json_files(paths));
+    let stamps: Vec<PathStamp> = files.iter().map(PathStamp::capture).collect();
+    stamps.iter().all(PathStamp::is_valid).then_some(stamps)
+}
+
+/// でき上がった一覧の文を覚える
+pub(super) fn put_ready(dir: &Path, origin: &Origin, text: &str) {
+    if let Ok(head) = serde_json::to_string(origin) {
+        write(&dir.join(READY_FILE), &format!("{head}\n{text}"));
+    }
+}
+
+/// 覚えたでき上がりの一覧の文（元が変わっていれば None）
+pub(super) fn ready(dir: &Path, paths: &[PathBuf], glass_dirs: &[PathBuf]) -> Option<String> {
+    let mut text = lensbench_project::read_text(&dir.join(READY_FILE)).ok()?;
+    let at = text.find('\n')?;
+    let origin: Origin = serde_json::from_str(&text[..at]).ok()?;
+    if origin.program != program() {
+        return None;
+    }
+    let now = listed(paths)?;
+    let mut now = now.iter().map(|f| f.path().to_str());
+    if !(origin.listed.iter()).all(|f| now.next() == Some(Some(f))) || now.next().is_some() {
+        return None;
+    }
+    let dirs = glass::catalog_dirs(glass_dirs);
+    let same = (origin.files.iter()).all(|(f, s)| stamp_text(Path::new(f)) == *s)
+        && (origin.glass.iter()).all(|(n, s)| glass_text(n, &dirs) == *s);
+    same.then(|| text.split_off(at + 1))
+}
+
+/// カタログの名前の引き先: 最初に見つかる AGF のパスと更新時刻（無ければ "-"。同梱のものか見つからない）
+fn glass_text(name: &str, dirs: &[PathBuf]) -> String {
+    glass::find_agf(name, dirs).map_or("-".into(), |p| {
+        format!("{}\t{}", p.display(), stamp_text(&p))
+    })
 }
 
 /// 行を作るプログラムの印（版と、実行ファイルの更新時刻・大きさ）

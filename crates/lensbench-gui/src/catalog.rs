@@ -320,7 +320,14 @@ pub(crate) fn parse_lenses(mut v: Value) -> Vec<LensRow> {
     let Value::Array(rows) = v["lenses"].take() else {
         return Vec::new();
     };
-    rows.into_iter().map(|l| lens_row(l, &files)).collect()
+    // 何万行もあるので並列に（画面のスレッドで呼ばれる）
+    let mut rows: Vec<(Value, Option<LensRow>)> = rows.into_iter().map(|l| (l, None)).collect();
+    lensbench_core::par::for_each_chunk_mut(&mut rows, 256, |_, part| {
+        for (l, row) in part {
+            *row = Some(lens_row(l.take(), &files));
+        }
+    });
+    rows.into_iter().filter_map(|(_, row)| row).collect()
 }
 
 /// 分けていない `lenses` の結果から（試験用）

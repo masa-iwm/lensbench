@@ -439,6 +439,132 @@ pub fn default_fs() -> Arc<dyn Fs> {
     }
 }
 
+/// 1 度調べたこと（ファイル・フォルダか、更新の印、中のファイル、実体のパス）を覚えて答える口。中身は毎回元の口から読む。
+/// 数万品のカタログの一覧のように、同じファイル・フォルダを何万回も調べる 1 回の計算を [`with`] で包む（Windows では
+/// 調べるたびに時間がかかる）。覚えた後の変更は見えないので、変わったかの判定（[`PathStamp::matches`]）は包みの外で行う
+#[doc(hidden)]
+pub struct Snapshot {
+    inner: Arc<dyn Fs>,
+    seen: std::sync::RwLock<Seen>,
+}
+
+#[derive(Default)]
+struct Seen {
+    file: SeenMap<bool>,
+    dir: SeenMap<bool>,
+    entries: SeenMap<Vec<PathBuf>>,
+    stamp: SeenMap<Stamp>,
+    real: SeenMap<PathBuf>,
+}
+
+type SeenMap<T> = std::collections::HashMap<PathBuf, Result<T, io::ErrorKind>>;
+
+impl Snapshot {
+    /// 今の口（[`current`]）の
+    pub fn of_current() -> Arc<dyn Fs> {
+        Arc::new(Snapshot {
+            inner: current(),
+            seen: Default::default(),
+        })
+    }
+
+    fn get<T: Clone>(
+        &self,
+        p: &Path,
+        map: fn(&mut Seen) -> &mut SeenMap<T>,
+        seen: fn(&Seen) -> &SeenMap<T>,
+        ask: impl FnOnce(&dyn Fs) -> io::Result<T>,
+    ) -> io::Result<T> {
+        if let Some(r) = seen(&self.seen.read().unwrap_or_else(|e| e.into_inner())).get(p) {
+            return r.clone().map_err(io::Error::from);
+        }
+        let r = ask(&*self.inner);
+        let keep = match &r {
+            Ok(v) => Ok(v.clone()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e.kind()),
+            // ほかの誤りは文が要るので覚えない
+            Err(_) => return r,
+        };
+        // 同時に調べた分は先に覚えた方を答える（1 つのパスの答えは変わらない）
+        let mut w = self.seen.write().unwrap_or_else(|e| e.into_inner());
+        let kept = map(&mut w).entry(p.to_path_buf()).or_insert(keep);
+        kept.clone().map_err(io::Error::from)
+    }
+
+    /// フォルダは更新の印と中のファイルを一緒に調べて覚える（別々に調べると、間に足されたファイルが古い印に付く）。
+    /// フォルダでないか、調べている間に変わり続ければ何もしない
+    fn look_dir(&self, p: &Path) {
+        let known = |s: &Seen| s.stamp.contains_key(p) || s.entries.contains_key(p);
+        if known(&self.seen.read().unwrap_or_else(|e| e.into_inner())) || !self.inner.is_dir(p) {
+            return;
+        }
+        for _ in 0..3 {
+            let pre = self.inner.stamp(p);
+            let entries = self.inner.read_dir(p);
+            let (Ok(pre), Ok(entries), Ok(post)) = (pre, entries, self.inner.stamp(p)) else {
+                return;
+            };
+            if pre == post {
+                let mut w = self.seen.write().unwrap_or_else(|e| e.into_inner());
+                if !known(&w) {
+                    w.stamp.insert(p.to_path_buf(), Ok(pre));
+                    w.entries.insert(p.to_path_buf(), Ok(entries));
+                }
+                return;
+            }
+        }
+    }
+
+    /// 書き換えたら、覚えたことを捨てる
+    fn changed<T>(&self, r: T) -> T {
+        *self.seen.write().unwrap_or_else(|e| e.into_inner()) = Seen::default();
+        r
+    }
+}
+
+impl Fs for Snapshot {
+    fn read(&self, p: &Path) -> io::Result<Vec<u8>> {
+        self.inner.read(p)
+    }
+    fn write(&self, p: &Path, b: &[u8]) -> io::Result<()> {
+        self.changed(self.inner.write(p, b))
+    }
+    fn write_atomic(&self, p: &Path, b: &[u8]) -> io::Result<()> {
+        self.changed(self.inner.write_atomic(p, b))
+    }
+    fn append(&self, p: &Path, b: &[u8]) -> io::Result<()> {
+        self.changed(self.inner.append(p, b))
+    }
+    fn is_file(&self, p: &Path) -> bool {
+        self.get(p, |s| &mut s.file, |s| &s.file, |f| Ok(f.is_file(p)))
+            .unwrap_or(false)
+    }
+    fn is_dir(&self, p: &Path) -> bool {
+        self.get(p, |s| &mut s.dir, |s| &s.dir, |f| Ok(f.is_dir(p)))
+            .unwrap_or(false)
+    }
+    fn read_dir(&self, p: &Path) -> io::Result<Vec<PathBuf>> {
+        self.look_dir(p);
+        self.get(p, |s| &mut s.entries, |s| &s.entries, |f| f.read_dir(p))
+    }
+    fn create_dir_all(&self, p: &Path) -> io::Result<()> {
+        self.changed(self.inner.create_dir_all(p))
+    }
+    fn remove_file(&self, p: &Path) -> io::Result<()> {
+        self.changed(self.inner.remove_file(p))
+    }
+    fn rename(&self, a: &Path, b: &Path) -> io::Result<()> {
+        self.changed(self.inner.rename(a, b))
+    }
+    fn stamp(&self, p: &Path) -> io::Result<Stamp> {
+        self.look_dir(p);
+        self.get(p, |s| &mut s.stamp, |s| &s.stamp, |f| f.stamp(p))
+    }
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        self.get(p, |s| &mut s.real, |s| &s.real, |f| f.canonicalize(p))
+    }
+}
+
 /// 今の計算の口（[`with`] で渡したもの、無ければ [`default_fs`]）
 pub fn current() -> Arc<dyn Fs> {
     crate::par::current_fs().unwrap_or_else(default_fs)

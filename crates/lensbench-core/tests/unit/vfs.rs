@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lensbench_core::vfs::{Fs, MemFs};
+use lensbench_core::vfs::{self, Fs, MemFs};
 
 /// 保存は一時ファイルから名前を変える: 上書きでき、一時ファイルは残らない
 #[cfg(not(target_arch = "wasm32"))]
@@ -196,5 +196,40 @@ fn recording_stamps_captures_parallel_par_reads_and_poisons_conflicts() {
             .unwrap();
         assert!(!p0.is_valid());
         assert!(!p0.matches());
+    });
+}
+
+/// 1 度調べたことを覚える口: 包みの中では調べ直さず（消えたファイルも前の答えのまま）、中身は元の口から読む。
+/// 包みの外の判定は変更を見つける。包みを通して書けば、調べ直す
+#[test]
+fn snapshot_answers_from_what_it_saw() {
+    let mem = Arc::new(MemFs::default());
+    vfs::with(mem.clone(), || {
+        vfs::write("/s/a.txt", "one").unwrap();
+        let snap = vfs::Snapshot::of_current();
+        let (_, stamps) = vfs::with(snap.clone(), || {
+            vfs::recording_stamps(|| {
+                assert!(vfs::is_file("/s/a.txt") && !vfs::exists("/s/b.txt"));
+                assert_eq!(vfs::read_dir("/s").unwrap().len(), 1);
+                assert_eq!(
+                    vfs::stamp("/s/b.txt").unwrap_err().kind(),
+                    std::io::ErrorKind::NotFound
+                );
+            })
+        });
+        assert!(stamps.iter().all(|s| s.is_valid() && s.matches()));
+        vfs::write("/s/a.txt", "longer").unwrap();
+        vfs::write("/s/b.txt", "two").unwrap();
+        vfs::with(snap.clone(), || {
+            assert!(!vfs::is_file("/s/b.txt"));
+            assert_eq!(vfs::read_dir("/s").unwrap().len(), 1);
+            assert_eq!(vfs::read_to_string("/s/a.txt").unwrap(), "longer");
+        });
+        assert!(stamps.iter().any(|s| !s.matches()));
+        vfs::with(snap, || {
+            vfs::write("/s/c.txt", "three").unwrap();
+            assert!(vfs::is_file("/s/b.txt"));
+            assert_eq!(vfs::read_dir("/s").unwrap().len(), 3);
+        });
     });
 }

@@ -1106,6 +1106,15 @@ pub fn read_text(path: &Path) -> lensbench_core::Result<String> {
     read_text_limit(path, GZ_LIMIT)
 }
 
+/// gzip にする（[`read_text`] が読む）。作り直せる控え用に、小ささより速さをとる
+#[doc(hidden)]
+pub fn gzip(b: &[u8]) -> std::io::Result<Vec<u8>> {
+    use std::io::Write;
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    z.write_all(b)?;
+    z.finish()
+}
+
 /// gzip を展開した大きさの上限 [byte]（展開爆弾で落ちないように。カタログは大きくても数十 MB）
 pub const GZ_LIMIT: u64 = 256 << 20;
 
@@ -1134,7 +1143,11 @@ fn read_text_limit_stamped(
     let err = |e: std::io::Error| format!("{}: {e}", p.display());
     let (b, st) = lensbench_core::vfs::read_stamped(&p).map_err(err)?;
     let b = if b.starts_with(&[0x1f, 0x8b]) {
-        let mut out = Vec::new();
+        // 終わりの 4 byte が展開した大きさ（1 つの塊のとき）。伸ばしながら写し直さないよう先に取る（壊れていても取り過ぎない）
+        let size = b
+            .last_chunk()
+            .map_or(0, |n| u32::from_le_bytes(*n) as usize);
+        let mut out = Vec::with_capacity(size.min(limit as usize).min(b.len() * 32));
         flate2::read::MultiGzDecoder::new(&b[..])
             .take(limit + 1)
             .read_to_end(&mut out)

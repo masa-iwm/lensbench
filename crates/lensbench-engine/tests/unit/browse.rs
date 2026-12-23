@@ -1,8 +1,11 @@
 //! `lensbench_engine::browse` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_core::vfs;
+use lensbench_core::vfs::{self, Fs, MemFs};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use lensbench_engine::browse::*;
 use lensbench_engine::{Answer, BrowseReq, Request, Session};
@@ -49,7 +52,7 @@ fn lens_list_has_efl() {
 /// 型番を返す。控えの行には先に目印を付けておき、目印の無い行を作り直した行と見る
 fn cached_parts(paths: &[PathBuf], glass: &[PathBuf], cache: &std::path::Path) -> Vec<String> {
     let file = cache.join(CACHE_FILE);
-    if let Ok(t) = vfs::read_to_string(&file) {
+    if let Ok(t) = lensbench_project::read_text(&file) {
         let mut c: Value = serde_json::from_str(&t).unwrap();
         for l in c["lenses"].as_object_mut().unwrap().values_mut() {
             l["row"]["marked"] = json!(true);
@@ -70,7 +73,20 @@ fn cached_parts(paths: &[PathBuf], glass: &[PathBuf], cache: &std::path::Path) -
     }
     // JSON の書き方（数の丸め）をそろえて比べる
     let norm = |v: Value| -> Value { serde_json::from_str(&v.to_string()).unwrap() };
-    assert_eq!(norm(got), norm(read_lenses(paths, glass).unwrap()));
+    let full = norm(read_lenses(paths, glass).unwrap());
+    assert_eq!(norm(got), full);
+    // でき上がった一覧の控え（別のフォルダに）: 使えるなら、いつも全部を読んだときと同じ。作り直した後は使える
+    let dir = cache.join("ready");
+    let full = lensbench_engine::split_rows(full);
+    let ready = || lens_rows_ready(paths, glass, &dir).map(|t| (read_rows(&t).unwrap(), t));
+    if let Some((v, _)) = ready() {
+        assert_eq!(norm(v), full);
+    }
+    let v = lens_rows_cached(paths, glass, &dir).unwrap();
+    let (r, text) = ready().expect("the finished list can be reused");
+    assert_eq!(text, v.to_string());
+    assert_eq!(norm(v), full);
+    assert_eq!(norm(r), full);
     made
 }
 
@@ -181,6 +197,204 @@ fn lens_list_cache_reads_only_what_changed() {
     let v = lenses_cached(&au, &fgl, &cache).unwrap();
     assert_eq!(v["lenses"].as_array().unwrap().len(), 5);
     std::fs::remove_dir_all(&tmp).ok();
+}
+
+/// でき上がった一覧の控え: 何も変わっていないとき（使わない名前のガラスのフォルダを足したときも）だけ使い、並び・ファイルの
+/// 中身・ガラスの引き先が変わったとき、控えが途中で切れているときは使わない
+#[test]
+fn finished_lens_list_is_reused_only_when_nothing_changed() {
+    let tmp = std::env::temp_dir().join(format!("lensbench-lready-{}", std::process::id()));
+    let [a, b, u, more, cache] = ["LB", "more", "user", "glass", "cache"].map(|d| tmp.join(d));
+    for d in [&a, &b, &u, &more] {
+        vfs::create_dir_all(d).unwrap();
+    }
+    let lb = root().join("examples/lenses/LB");
+    std::fs::copy(lb.join("PCX-100.zmx"), a.join("PCX-100.zmx")).unwrap();
+    std::fs::copy(lb.join("BCX-50.zmx"), b.join("BCX-50.zmx")).unwrap();
+    let over = |tag: &str| {
+        let text = format!(
+            r#"{{"vendor": "LB", "items": {{}}, "overlay": {{"PCX*": {{"tags": ["{tag}"]}}}}}}"#
+        );
+        vfs::write(u.join("over.json"), text).unwrap();
+    };
+    over("one");
+    let glass = root().join("tests/glass");
+    let (g, gm) = ([glass.clone()], [more.clone(), glass.clone()]);
+    let abu = [a.clone(), b.clone(), u.clone()];
+    let ready = |p: &[PathBuf], g: &[PathBuf]| lens_rows_ready(p, g, &cache).is_some();
+    let make = || lens_rows_cached(&abu, &g, &cache).unwrap();
+    assert!(!ready(&abu, &g));
+    make();
+    assert!(ready(&abu, &g));
+    // 並び
+    assert!(!ready(&abu[..2], &g));
+    assert!(!ready(&[b.clone(), a.clone(), u.clone()], &g));
+    // ガラスの引き先
+    vfs::write(more.join("UNUSED.AGF"), "CC unused\n").unwrap();
+    assert!(ready(&abu, &gm));
+    std::fs::copy(glass.join("SCHOTT.AGF"), more.join("SCHOTT.AGF")).unwrap();
+    assert!(!ready(&abu, &gm));
+    // ファイルを足す・中身を替える
+    std::fs::copy(lb.join("ACH-45.zmx"), b.join("ACH-45.zmx")).unwrap();
+    assert!(!ready(&abu, &g));
+    make();
+    assert!(ready(&abu, &g));
+    over("another");
+    assert!(!ready(&abu, &g));
+    make();
+    // 途中で切れた控え
+    let file = cache.join(READY_FILE);
+    let t = vfs::read(&file).unwrap();
+    vfs::write(&file, &t[..t.len() - 1]).unwrap();
+    assert!(!ready(&abu, &g));
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
+/// k 回目のファイルの調べのところで、変更を 1 つ入れるか、読みを 1 度だけ失敗させる口
+struct Disturb {
+    mem: Arc<MemFs>,
+    n: AtomicUsize,
+    at: usize,
+    /// 入れる変更（無ければ読みの失敗）
+    act: Option<fn(&MemFs)>,
+}
+
+impl Disturb {
+    /// 調べの後に変更を入れる
+    fn after<T>(&self, r: T) -> T {
+        if let Some(act) = self.act {
+            if self.n.fetch_add(1, Ordering::SeqCst) == self.at {
+                act(&self.mem);
+            }
+        }
+        r
+    }
+}
+
+impl Fs for Disturb {
+    fn read(&self, p: &Path) -> io::Result<Vec<u8>> {
+        if self.act.is_none() && self.n.fetch_add(1, Ordering::SeqCst) == self.at {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        self.after(self.mem.read(p))
+    }
+    fn write(&self, p: &Path, b: &[u8]) -> io::Result<()> {
+        self.mem.write(p, b)
+    }
+    fn append(&self, p: &Path, b: &[u8]) -> io::Result<()> {
+        self.mem.append(p, b)
+    }
+    fn is_file(&self, p: &Path) -> bool {
+        self.after(self.mem.is_file(p))
+    }
+    fn is_dir(&self, p: &Path) -> bool {
+        self.after(self.mem.is_dir(p))
+    }
+    fn read_dir(&self, p: &Path) -> io::Result<Vec<PathBuf>> {
+        self.after(self.mem.read_dir(p))
+    }
+    fn create_dir_all(&self, p: &Path) -> io::Result<()> {
+        self.mem.create_dir_all(p)
+    }
+    fn remove_file(&self, p: &Path) -> io::Result<()> {
+        self.mem.remove_file(p)
+    }
+    fn rename(&self, a: &Path, b: &Path) -> io::Result<()> {
+        self.mem.rename(a, b)
+    }
+    fn stamp(&self, p: &Path) -> io::Result<vfs::Stamp> {
+        self.after(self.mem.stamp(p))
+    }
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        self.after(self.mem.canonicalize(p))
+    }
+}
+
+/// 一覧を作る間のどこでファイルが変わっても、1 度だけ読み損なっても、次の一覧は（玉ごとの控えからも、でき上がった
+/// 一覧の控えからも）全部を読んだときと同じ
+#[test]
+fn lens_list_caches_survive_changes_and_failed_reads_while_building() {
+    let agf = std::fs::read(root().join("tests/glass/SCHOTT.AGF")).unwrap();
+    let agf = String::from_utf8_lossy(&agf).into_owned();
+    static OTHER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    // N-BK7 の分散の係数を変えたもの
+    let other = agf.replace("CD 1.039612120E+00", "CD 1.239612120E+00");
+    assert_ne!(other, agf);
+    OTHER.set(other).unwrap();
+    let put = |m: &MemFs, p: &str, b: &[u8]| m.write(Path::new(p), b).unwrap();
+    const OVER: &str = r#"{"vendor": "LB", "items": {}, "overlay": {"PCX*": {"tags": ["a"]}}}"#;
+    let mine = r#"{"vendor": "ME", "items": {"S-1": {"glass_catalogs": ["SCHOTT"], "blocks": [
+        {"type": "lens", "source": {"surfaces": [{"radius": 50.0, "t": 5.0, "medium": "N-BK7", "semi": 10.0},
+                                                 {"radius": -50.0, "semi": 10.0}]}}]}}}"#;
+    let zmx = std::fs::read(root().join("examples/lenses/LB/PCX-100.zmx")).unwrap();
+    let base = || {
+        let m = MemFs::default();
+        put(&m, "/g/SCHOTT.AGF", agf.as_bytes());
+        put(&m, "/g0/OTHER.AGF", b"CC x\n");
+        put(&m, "/LB/PCX-100.zmx", &zmx);
+        put(&m, "/u/mine.json", mine.as_bytes());
+        put(&m, "/u/over.json", OVER.as_bytes());
+        Arc::new(m)
+    };
+    type Act = Option<fn(&MemFs)>;
+    let acts: [(&str, Act); 4] = [
+        ("a read fails", None),
+        (
+            "the glass file is replaced",
+            Some(|m| {
+                m.write(Path::new("/g/SCHOTT.AGF"), OTHER.get().unwrap().as_bytes())
+                    .unwrap()
+            }),
+        ),
+        (
+            "the glass appears in an earlier folder",
+            Some(|m| {
+                m.write(Path::new("/g0/SCHOTT.AGF"), OTHER.get().unwrap().as_bytes())
+                    .unwrap()
+            }),
+        ),
+        (
+            "the overlay is replaced",
+            Some(|m| {
+                let b = OVER.replace("\"a\"", "\"changed\"");
+                m.write(Path::new("/u/over.json"), b.as_bytes()).unwrap()
+            }),
+        ),
+    ];
+    let paths = [PathBuf::from("/LB"), PathBuf::from("/u")];
+    let glass = [PathBuf::from("/g0"), PathBuf::from("/g")];
+    let cache = Path::new("/cache");
+    let norm = |v: Value| -> Value { serde_json::from_str(&v.to_string()).unwrap() };
+    for ((what, act), warm) in (acts.iter()).flat_map(|a| [(a, false), (a, true)]) {
+        for at in 0.. {
+            let mem = base();
+            if warm {
+                vfs::with(mem.clone(), || lens_rows_cached(&paths, &glass, cache)).unwrap();
+            }
+            let fs = Arc::new(Disturb {
+                mem: mem.clone(),
+                n: AtomicUsize::new(0),
+                at,
+                act: *act,
+            });
+            // 読みの失敗で一覧ごと失敗してもよい
+            let _ = vfs::with(fs.clone(), || lens_rows_cached(&paths, &glass, cache));
+            if fs.n.load(Ordering::SeqCst) <= at {
+                assert!(at > 0);
+                break;
+            }
+            vfs::with(mem, || {
+                let full = norm(read_lenses(&paths, &glass).unwrap());
+                let split = lensbench_engine::split_rows(full.clone());
+                if let Some(t) = lens_rows_ready(&paths, &glass, cache) {
+                    let t = norm(read_rows(&t).unwrap());
+                    assert_eq!(t, split, "finished list: {what}, step {at}, warm {warm}");
+                }
+                let again = norm(lenses_cached(&paths, &glass, cache).unwrap());
+                assert_eq!(again, full, "rows: {what}, step {at}, warm {warm}");
+            });
+        }
+    }
 }
 
 /// 一覧の控え: ユーザーカタログの品が、見ているフォルダの外の .zmx を参照していても、その .zmx が変われば作り直す

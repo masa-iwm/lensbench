@@ -347,6 +347,20 @@ impl LensCatalog {
         Ok(c)
     }
 
+    /// [`load_registered`](Self::load_registered) が読むファイル（読む順。中は読まない）
+    #[doc(hidden)]
+    pub fn registered_files(paths: &[std::path::PathBuf]) -> Result<Vec<std::path::PathBuf>> {
+        let src = crate::ext::current().catalog_sources();
+        let refs: Vec<&dyn LensCatalogSource> = src
+            .iter()
+            .map(|s| s.as_ref() as &dyn LensCatalogSource)
+            .collect();
+        Ok(catalog_files(paths, &refs)?
+            .into_iter()
+            .map(|(f, _)| f)
+            .collect())
+    }
+
     fn key(vendor: &str, part: &str) -> (VendorKey, String) {
         (VendorKey::new(vendor), part.trim().to_uppercase())
     }
