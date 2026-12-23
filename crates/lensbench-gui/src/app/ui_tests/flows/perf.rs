@@ -40,6 +40,16 @@ fn flow_perf_probe_writes_the_report() {
     let frames = v["edit"]["settled_frames"].as_array().unwrap();
     assert_eq!(frames.len(), n, "{v}");
     assert!(frames.iter().all(|f| f.as_u64().unwrap() >= 3), "{v}");
+    // 1 回ごとの画面を組む時間の合計は、結果が出そろうまでの時間に収まる
+    let ui = v["edit"]["settled_ui_ms"].as_array().unwrap();
+    let all = v["edit"]["settled_ms"].as_array().unwrap();
+    assert_eq!(ui.len(), n, "{v}");
+    assert!(
+        ui.iter()
+            .zip(all)
+            .all(|(u, a)| u.as_f64() > Some(0.0) && u.as_f64() <= a.as_f64()),
+        "{v}"
+    );
     // 解析ごとの計算の時間
     let ana = v["analysis"].as_array().unwrap();
     assert_eq!(ana.len() as u64, v["analyses"].as_u64().unwrap(), "{v}");

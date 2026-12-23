@@ -84,12 +84,13 @@ pub(super) struct Probe {
     pub(super) d3: bool,
     /// ドラッグの真ん中（図の矩形の中心）
     drag_at: Option<egui::Pos2>,
-    /// 値を変える直前の時刻と、その後のフレームの数
-    edit: Option<(Instant, u32)>,
-    /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]・フレームの数
+    /// 値を変える直前の時刻と、その後のフレームの数・画面を組む時間の合計 [ms]
+    edit: Option<(Instant, u32, f64)>,
+    /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]・フレームの数・その間の画面を組む時間の合計 [ms]
     applies: Vec<f64>,
     edits: Vec<f64>,
     edit_frames: Vec<u32>,
+    edit_ui: Vec<f64>,
     /// 値を変える段のフレーム（ドラッグも測るときは、ドラッグの前に取り分ける）
     edit_tail: Option<Value>,
     /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
@@ -122,6 +123,7 @@ impl Probe {
             applies: Vec::new(),
             edits: Vec::new(),
             edit_frames: Vec::new(),
+            edit_ui: Vec::new(),
             edit_tail: None,
             gl: gl_name(cc),
         }
@@ -230,11 +232,13 @@ impl App {
             }
             Phase::Edit => match &mut p.edit {
                 // 変えた後、3 フレーム以上たって何も待っていなければ結果が出ている
-                Some((at, n)) => {
+                Some((at, n, sum)) => {
                     *n += 1;
+                    *sum += ui;
                     if !busy && *n > 2 {
                         p.edits.push(at.elapsed().as_secs_f64() * 1e3);
                         p.edit_frames.push(*n);
+                        p.edit_ui.push(*sum);
                         p.edit = None;
                         if p.edits.len() >= EDITS {
                             if p.d3 {
@@ -264,7 +268,7 @@ impl App {
                             };
                             self.dispatch(ctx, super::Msg::LensData(act));
                             p.applies.push(at.elapsed().as_secs_f64() * 1e3);
-                            p.edit = Some((at, 0));
+                            p.edit = Some((at, 0, 0.0));
                             done |= self.c.fails != fails;
                         }
                         _ => done = true,
@@ -316,6 +320,7 @@ impl App {
                 "apply_ms": p.applies.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_frames": p.edit_frames,
+                "settled_ui_ms": p.edit_ui.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "frames": p.edit_tail.take().unwrap_or_else(|| p.cur.json(0)),
             },
         });
