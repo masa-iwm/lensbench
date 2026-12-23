@@ -15,7 +15,7 @@ impl App {
         self.dispatch_queued(ctx);
         self.flush_fx(ctx);
         let Some(a) = req else {
-            self.close_docs_step();
+            self.close_docs_step(ctx);
             // 保存先の窓を待つ間は間を空けて見る
             let wait = if self.c.closing_many.is_some() {
                 100
@@ -39,8 +39,8 @@ impl App {
                 self.c.closing_many = None;
                 self.ask_close_doc(id);
             }
-            DocAct::CloseAll => self.ask_close_docs(None),
-            DocAct::CloseOthers(id) => self.ask_close_docs(Some(id)),
+            DocAct::CloseAll => self.ask_close_docs(ctx, None),
+            DocAct::CloseOthers(id) => self.ask_close_docs(ctx, Some(id)),
             // 今のタブに開くは窓を出すだけ（Msg の処理で済む）
             DocAct::OpenHere => {}
         }
@@ -230,97 +230,6 @@ impl App {
                 self.c.close_doc_now(id);
             }
             Some(2) => self.c.closing_doc = None,
-            _ => {}
-        }
-    }
-}
-
-impl App {
-    /// 窓を閉じる前に、保存していない変更があれば「保存 / 保存しない / やめる」を聞く
-    pub(super) fn close_guard(&mut self, ctx: &egui::Context) {
-        if cfg!(target_arch = "wasm32") || self.unattended() {
-            return;
-        }
-        // 未保存の変更は版で見るので、この画面で変えた分も数える
-        self.c.d.doc.sync();
-        // どれかのタブの文書が変更を失うなら、その文書に切り替えて聞く（今の文書を先に）
-        if ctx.input(|i| i.viewport().close_requested()) && !self.c.close_ok {
-            if let Some(id) = self.c.losing_doc() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.c.switch_doc(id);
-                self.c.close_ask = true;
-                self.c.closing_many = None;
-            }
-        }
-        // 保存してから閉じる: 保存が終わって変更が無くなったら閉じる（失敗したらやめる）
-        if self.c.close_pending {
-            if self.c.d.status.error {
-                self.c.close_pending = false;
-            } else if !self.c.dirty() && !self.c.busy() {
-                self.c.close_pending = false;
-                // ほかのタブにも失う変更があれば、続けて聞く（閉じるを頼み直すと上で切り替える）
-                self.c.close_ok = self.c.losing_doc().is_none();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            } else if !self.c.busy() && !self.c.saving() {
-                // 保存の窓をやめた
-                self.c.close_pending = false;
-            }
-        }
-        if !self.c.close_ask {
-            return;
-        }
-        let name = (self.c.doc_count() > 1)
-            .then(|| self.c.doc_label(self.c.d.id).map(|l| l.0))
-            .flatten();
-        let mut choice = None;
-        egui::Window::new(tr("Unsaved changes"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                // タブが 2 つ以上なら、どの文書か
-                match name.as_ref() {
-                    Some(n) => {
-                        ui.label(trf("{} has unsaved changes. Save before closing it?", &[n]))
-                    }
-                    None => ui.label(tr("There are unsaved changes. Save before closing?")),
-                };
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button(RichText::new(tr("Save and close")).strong())
-                        .clicked()
-                    {
-                        choice = Some(0);
-                    }
-                    if ui.button(tr("Close without saving")).clicked() {
-                        choice = Some(1);
-                    }
-                    if ui.button(tr("Cancel")).clicked()
-                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                    {
-                        choice = Some(2);
-                    }
-                });
-            });
-        match choice {
-            Some(0) => {
-                self.c.close_ask = false;
-                self.c.d.status.error = false;
-                self.c.save(false);
-                // 保存の窓を選び終わるのと、開いた系の保存が計算のスレッドで終わるのを待つ（窓をやめたら閉じない）
-                self.c.close_pending = true;
-            }
-            Some(1) => {
-                self.c.close_ask = false;
-                self.c.close_ok = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            Some(2) => {
-                // 保存して閉じるのを待っている間にやめた: 保存が終わっても閉じない
-                self.c.close_ask = false;
-                self.c.close_pending = false;
-            }
             _ => {}
         }
     }

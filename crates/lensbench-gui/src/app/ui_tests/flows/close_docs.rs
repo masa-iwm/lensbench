@@ -1,4 +1,4 @@
-//! タブをまとめて閉じる: すべて（メニュー・Ctrl+Shift+W・タブの右クリック）とほかを。保存していない文書は 1 回だけ聞く
+//! タブをまとめて閉じる: すべて（メニュー・Ctrl+Shift+W・タブの右クリック）とほかを。窓を閉じるときも同じ窓で聞く。保存していない文書は 1 回だけ聞く
 
 use super::*;
 use egui::{Key, Modifiers};
@@ -43,8 +43,16 @@ impl Drive {
         self.settle();
     }
 
+    /// 窓の × を押す（閉じる頼み）
+    fn close_window(&mut self) {
+        let v = &mut self.h.input_mut().viewports;
+        let root = v.get_mut(&egui::ViewportId::ROOT).unwrap();
+        root.events.push(egui::ViewportEvent::Close);
+        self.settle();
+    }
+
     fn asked(&self) -> bool {
-        self.shown("Save all and close")
+        self.shown("Save all and close") || self.shown("Save and close")
     }
 
     /// 残ったのは起動直後と同じ、名前の無い空の文書 1 枚
@@ -186,4 +194,72 @@ fn flow_close_all_stops_the_running_calculation() {
     d.close_all_key();
     d.expect_blank();
     wait(&mut d, false);
+}
+
+/// 窓を閉じる: 今のタブだけでなく、ほかのタブの保存していない変更も並べて聞く。やめると閉じず、保存せずに閉じても
+/// タブは作業の保存に残る（次に開いたときに戻る）
+#[test]
+fn flow_close_window_lists_every_unsaved_tab() {
+    let mut d = Drive::quiet("close window", open(P5));
+    d.add_state();
+    let first = d.app().c.d.id;
+    let second = d.open_tab(root().join(P6));
+    d.add_state();
+    d.close_window();
+    assert!(d.lists("P5_triplet_blocks.json"));
+    assert!(d.lists("P6_states_focus_group.json"));
+    d.press("Cancel");
+    assert!(!d.asked() && !d.app().c.close_ok);
+    d.close_window();
+    d.press("Close without saving");
+    assert!(d.app().c.close_ok && !d.asked());
+    assert_eq!(d.app().c.order, [first, second]);
+    let ses = d.h.state_mut().c.all_sessions();
+    assert_eq!(ses.others.len(), 1);
+    for s in [&ses, &ses.others[0]] {
+        let saved = s.saved.as_ref().unwrap();
+        assert!(s.combo.file() != saved.file(), "the change is not kept");
+    }
+}
+
+/// 窓を閉じるときの「すべて保存して閉じる」: 裏のタブもそれぞれの保存先へ書いてから閉じる。無題の文書は聞かない
+/// （作業の保存に残る）。保存先を選ぶのをやめると閉じない
+#[test]
+fn flow_close_window_saves_every_tab() {
+    let dir = std::env::temp_dir().join(format!("lensbench-close-win-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a.json"), dir.join("b.json"));
+    std::fs::copy(root().join(P5), &a).unwrap();
+    let mut d = Drive::quiet("close window, save", open(P6));
+    d.menu(&["File", "New tab (Ctrl+T)"]);
+    d.press("+ Add a surface");
+    d.close_window();
+    assert!(!d.asked(), "asked for an untitled document");
+
+    d.open_tab(a.clone());
+    d.add_state();
+    let kept = d.app().c.d.doc.truth_ref().states[0].name.clone();
+    // .zmx から開いた文書は保存先を聞く
+    let zmx = d.open_tab(root().join("tests/refs/A0/system.zmx"));
+    d.add_state();
+    crate::files::answer_next(None);
+    d.close_window();
+    d.save_all();
+    assert!(!d.app().c.close_ok, "closed after cancel");
+    assert_eq!(d.app().c.d.id, zmx, "the document being saved is shown");
+    let text = std::fs::read_to_string(&a).unwrap();
+    assert!(text.contains(&format!("\"{kept}\"")), "a.json not saved");
+
+    crate::files::answer_next(Some(b.clone()));
+    d.close_window();
+    assert!(!d.lists("a.json"), "already saved");
+    d.press("Save and close");
+    let t0 = Instant::now();
+    while !d.app().c.close_ok {
+        assert!(t0.elapsed() < Duration::from_secs(20), "not closed");
+        d.h.run_steps(1);
+    }
+    assert!(b.is_file(), "b.json was not written");
+    assert_eq!(d.app().c.doc_count(), 4);
+    let _ = std::fs::remove_dir_all(&dir);
 }

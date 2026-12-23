@@ -1,5 +1,5 @@
-//! 文書のタブをまとめて閉じる（すべて・ほかを）: 保存していない文書があれば 1 回だけ聞き、保存は 1 つずつ順に。
-//! やめたとき・保存できなかったときは 1 枚も閉じない
+//! 文書のタブをまとめて閉じる（すべて・ほかを）・窓を閉じる: 保存していない文書があれば名前を並べて 1 回だけ聞き、
+//! 保存は 1 つずつ順に。やめたとき・保存できなかったときは 1 枚も閉じない（窓も閉じない）
 
 use super::*;
 
@@ -8,6 +8,8 @@ pub(super) struct Closing {
     /// 閉じる文書（頼んだときに開いていたもの、タブの順）
     ids: Vec<u64>,
     step: Step,
+    /// タブではなく窓を閉じる（タブは閉じずに作業の保存へ残し、次に開いたときに戻す）
+    quit: bool,
 }
 
 /// まとめて閉じる段。聞く以外は次のフレームの始めに進める（[`App::close_docs_step`]）
@@ -23,12 +25,32 @@ enum Step {
 }
 
 impl App {
+    /// 窓を閉じる前に、閉じると失う変更がある文書がどのタブかにあれば聞く
+    pub(super) fn close_guard(&mut self, ctx: &egui::Context) {
+        if cfg!(target_arch = "wasm32") || self.unattended() || self.c.close_ok {
+            return;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        let ids = self.c.losing();
+        if ids.is_empty() {
+            return;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        self.c.closing_many = Some(Closing {
+            ids,
+            step: Step::Ask,
+            quit: true,
+        });
+        (self.c.closing_doc, self.c.closing_pending) = (None, None);
+    }
+
     /// 番号 keep のほかの文書を（None なら全部）閉じる。保存していない変更があれば聞く
-    pub(super) fn ask_close_docs(&mut self, keep: Option<u64>) {
+    pub(super) fn ask_close_docs(&mut self, ctx: &egui::Context, keep: Option<u64>) {
         let c = &mut self.c;
-        // 1 枚・窓を閉じる確かめの途中なら、こちらに替える
+        // 1 枚を閉じる確かめの途中なら、こちらに替える
         (c.closing_doc, c.closing_pending) = (None, None);
-        (c.close_ask, c.close_pending) = (false, false);
         let ids: Vec<u64> = (c.order.iter().copied())
             .filter(|&id| Some(id) != keep)
             .collect();
@@ -37,18 +59,27 @@ impl App {
         } else {
             Step::Ask
         };
-        self.c.closing_many = Some(Closing { ids, step });
-        self.close_docs_step();
+        self.c.closing_many = Some(Closing {
+            ids,
+            step,
+            quit: false,
+        });
+        self.close_docs_step(ctx);
     }
 
     /// まとめて閉じるのを 1 段進める（フレームの始め。前のフレームの操作と作用を当て終えてから呼ぶ）
-    pub(super) fn close_docs_step(&mut self) {
-        let Some(Closing { ids, mut step }) = self.c.closing_many.take() else {
+    pub(super) fn close_docs_step(&mut self, ctx: &egui::Context) {
+        let Some(Closing {
+            ids,
+            mut step,
+            quit,
+        }) = self.c.closing_many.take()
+        else {
             return;
         };
         if let Step::Saving(id) = step {
             if self.c.saving() {
-                self.c.closing_many = Some(Closing { ids, step });
+                self.c.closing_many = Some(Closing { ids, step, quit });
                 return;
             }
             // 保存先の窓をやめた・書けなかった: 1 枚も閉じない（理由は下の行に出ている）
@@ -59,7 +90,12 @@ impl App {
         }
         if let Step::Save = step {
             // 待つ間に変えた文書も数え直す
-            match self.c.unsaved(&ids).first() {
+            let left = if quit {
+                self.c.losing()
+            } else {
+                self.c.unsaved(&ids)
+            };
+            match left.first() {
                 None => step = Step::Close,
                 Some(&id) => {
                     // どの文書の保存先かが分かるように、その文書のタブに切り替える
@@ -75,12 +111,17 @@ impl App {
             }
         }
         if let Step::Close = step {
+            if quit {
+                self.c.close_ok = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
             for id in ids {
                 self.c.close_doc_now(id);
             }
             return;
         }
-        self.c.closing_many = Some(Closing { ids, step });
+        self.c.closing_many = Some(Closing { ids, step, quit });
     }
 
     /// まとめて閉じる前の確かめの窓
@@ -88,6 +129,7 @@ impl App {
         let Some(Closing {
             ids,
             step: Step::Ask,
+            ..
         }) = &self.c.closing_many
         else {
             return;
@@ -117,10 +159,12 @@ impl App {
                     });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .button(RichText::new(tr("Save all and close")).strong())
-                        .clicked()
-                    {
+                    let save = if names.len() == 1 {
+                        tr("Save and close")
+                    } else {
+                        tr("Save all and close")
+                    };
+                    if ui.button(RichText::new(save).strong()).clicked() {
                         choice = Some(Some(Step::Save));
                     }
                     if ui.button(tr("Close without saving")).clicked() {
@@ -147,6 +191,20 @@ impl App {
 }
 
 impl Core {
+    /// 窓を閉じると失う変更がある文書（タブの順。裏の文書も、この画面で変えた分を数えてから見る）
+    fn losing(&mut self) -> Vec<u64> {
+        let ids = self.order.clone();
+        (ids.into_iter())
+            .filter(|&id| {
+                self.with_doc(id, |c| {
+                    c.d.doc.sync();
+                    c.d.close_loses()
+                })
+                .unwrap_or(false)
+            })
+            .collect()
+    }
+
     /// ids のうち、閉じると戻せない変更がある文書（タブの印と同じ基準）
     fn unsaved(&mut self, ids: &[u64]) -> Vec<u64> {
         (ids.iter().copied())

@@ -351,8 +351,6 @@ struct Core {
     fx: msg::Fx,
     /// レンズデータのガラスの候補（ガラスカタログを読んだときに作る）
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
-    /// 閉じる前に「保存しますか」を聞いている
-    close_ask: bool,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
@@ -368,8 +366,6 @@ struct Core {
     status_log_open: bool,
     /// 未保存の確認の後に閉じる（もう聞かない）
     close_ok: bool,
-    /// 保存が終わったら閉じる
-    close_pending: bool,
     /// 未完のカタログ品を、行を選んだら裏で補う
     auto_fill: crate::fill::AutoFill,
     saves: save_as::Saves,
@@ -392,7 +388,7 @@ struct Core {
     /// 閉じる前に「保存しますか」を聞いている文書と、保存してから閉じるのを待っている文書
     closing_doc: Option<u64>,
     closing_pending: Option<u64>,
-    /// タブをまとめて閉じる途中
+    /// タブをまとめて閉じる・窓を閉じる途中
     closing_many: Option<close_docs::Closing>,
     /// 作業フォルダの根（プロセスごと。閉じるときに消す）
     _work: doc_loc::WorkDir,
@@ -1999,7 +1995,6 @@ impl Core {
             preview_req: None,
             p: Panels::default(),
             ld_glasses: Default::default(),
-            close_ask: false,
             status_log: Vec::new(),
             shot: None,
             print_shot: None,
@@ -2008,7 +2003,6 @@ impl Core {
             fig_rects: HashMap::new(),
             status_log_open: false,
             close_ok: false,
-            close_pending: false,
             auto_fill: Default::default(),
             saves: Default::default(),
             browser: Browser::default(),

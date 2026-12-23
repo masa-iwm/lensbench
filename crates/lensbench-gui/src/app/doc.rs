@@ -406,12 +406,4 @@ impl Core {
             .unwrap_or_else(|| tr("Untitled").into());
         Some((name, dirty))
     }
-
-    /// 閉じると失う変更がある文書（今の文書を先に）
-    pub(super) fn losing_doc(&self) -> Option<u64> {
-        std::iter::once(&self.d)
-            .chain(&self.others)
-            .find(|d| d.kept.is_none() && d.close_loses())
-            .map(|d| d.id)
-    }
 }

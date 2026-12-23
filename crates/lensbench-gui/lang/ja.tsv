@@ -1350,7 +1350,6 @@ Layout figure (combination)	レイアウト図
 Opens a copy in a temporary folder (the original file is unchanged; use Save As)	一時フォルダにコピーを作って開きます（元のファイルは変えません。保存は名前を付けて）
 Only .zmx files can be substituted	代用は .zmx だけ
 Unsaved changes	保存していない変更
-There are unsaved changes. Save before closing?	保存していない変更があります。閉じる前に保存しますか？
 Save and close	保存して閉じる
 Close without saving	保存しないで閉じる
 Decenter (Shift: tilt)	偏心（Shift でチルト）
