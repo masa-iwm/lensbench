@@ -60,9 +60,11 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
     if resp.double_clicked() {
         out.fx.detail = true;
     }
-    lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
+    lensbench_gui_kit::widgets::menu::context_form(&resp, |ui| {
         let m = v.row_menu(ui, &mut st.menu, c, j);
-        out.fx.merge(m);
+        if out.fx.merge(m) {
+            ui.close();
+        }
     });
 }
 
@@ -90,12 +92,14 @@ pub(super) fn block_cell(
         let keep = cell.secondary_clicked() && v.selected.contains(&j);
         click_to(st, j, col, v.shift_down, keep);
     }
-    lensbench_gui_kit::widgets::menu::context_menu(&cell, |ui| {
+    lensbench_gui_kit::widgets::menu::context_form(&cell, |ui| {
         let m = match fold {
             Some((i, _)) => block_menu(ui, c, i, Some(false)),
             None => v.row_menu(ui, &mut st.menu, c, j),
         };
-        out.fx.merge(m);
+        if out.fx.merge(m) {
+            ui.close();
+        }
     });
     let (depth, heads) = v
         .line(j)
@@ -572,7 +576,7 @@ fn value_cell(
             None => out.start = Some((j, col, None)),
         }
     }
-    lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
+    lensbench_gui_kit::widgets::menu::context_form(&resp, |ui| {
         if ro.is_none() {
             out.fx.acts.extend(override_item(ui, c, j, col));
             let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), c.macros);
@@ -582,7 +586,9 @@ fn value_cell(
                 .extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
         }
         let m = v.row_menu(ui, &mut st.menu, c, j);
-        out.fx.merge(m);
+        if out.fx.merge(m) {
+            ui.close();
+        }
     });
 }
 

@@ -1027,7 +1027,7 @@ fn cell_ui(
     if resp.double_clicked() || (resp.clicked() && on_arrow) {
         out.start = Some((r, c, None));
     }
-    crate::widgets::menu::context_menu(&resp, |ui| {
+    crate::widgets::menu::context_form(&resp, |ui| {
         sh.cell_menu(ui, r, c);
         if cell.ro.is_none() {
             if ui.button(tr("Edit")).clicked() {
@@ -1046,7 +1046,8 @@ fn cell_ui(
 
 /// 行の右クリックの欄（行の番号・セルで同じ）
 fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usize) {
-    out.clicked = true;
+    // 欄の中の入力欄に打っている間は、表がフォーカスとキーを取らない
+    out.clicked |= !super::menu::typing_in(ui);
     let sel = st
         .op_rows(sh.rows(), sh.cols())
         .filter(|s| s.contains(&r))

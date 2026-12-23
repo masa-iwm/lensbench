@@ -1,6 +1,6 @@
 //! メニュー・右クリックの欄・浮かせた一覧の共通の部品。どれも窓に入らなければ縦に送る（Web 版の低い窓で下の項目が
 //! 選べなかった）。GUI のメニューは `ui.menu_button`・`Response::context_menu` を直に呼ばず、ここの [`menu_button`]・
-//! [`context_menu`]・[`scroll`] を使う（`public/clippy.toml`・根の `clippy.toml` の `disallowed-methods` で止める）。
+//! [`context_menu`]（入力欄があれば [`context_form`]）・[`scroll`] を使う（`public/clippy.toml`・根の `clippy.toml` の `disallowed-methods` で止める）。
 //! キーボード（Shift+F10）で開く右クリックの欄（レンズデータ・マルチコンフィグで共通）もここ。中身は右クリックと同じ関数で描き、
 //! 選んだ・Esc・外のクリックで閉じる
 
@@ -77,6 +77,21 @@ pub fn menu_button<'a, R>(
 pub fn context_menu(r: &Response, add: impl FnOnce(&mut Ui)) -> Option<InnerResponse<()>> {
     #[allow(clippy::disallowed_methods)]
     r.context_menu(|ui| scroll(ui, add))
+}
+
+/// 中に入力欄のある右クリックの欄。[`context_menu`] は中を押すとすぐ閉じるので、欄を押して打てない。こちらは外を押すか、
+/// 中身が `ui.close()` を呼んだときだけ閉じる（操作を選んだら呼ぶ）
+pub fn context_form(r: &Response, add: impl FnOnce(&mut Ui)) -> Option<InnerResponse<()>> {
+    egui::Popup::context_menu(r)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| scroll(ui, add))
+}
+
+/// 欄 `ui` の中の部品がフォーカスを持っている
+pub(super) fn typing_in(ui: &Ui) -> bool {
+    let focused = ui.memory(|m| m.focused());
+    let at = focused.and_then(|id| ui.ctx().read_response(id));
+    at.is_some_and(|r| r.layer_id == ui.layer_id())
 }
 
 /// 右クリックの欄を開くキー（Shift+F10）が押された

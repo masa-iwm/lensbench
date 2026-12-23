@@ -1164,3 +1164,46 @@ fn flow_lens_data_copy_a_pickup() {
     assert_eq!(rows(&d)[6].material, rows(&d)[3].material);
     assert_eq!(d.app().test_state()["status_error"], false);
 }
+
+/// レンズデータの右クリックの欄: 中の字の欄を押しても閉じず、打ってピックアップを作れる。操作を選べば閉じる
+#[test]
+fn flow_lens_data_type_in_the_right_click_menu() {
+    use egui::accesskit::Role;
+    let mut d = Drive::new("type in the menu", open("tests/refs/A0/system.zmx"));
+    d.right_click("Surface 3 Radius");
+    d.press_role("Source surface", Role::TextInput);
+    d.h.event(egui::Event::Text("1".into()));
+    d.h.run_steps(2);
+    d.press_role("Scale", Role::TextInput);
+    d.h.event(egui::Event::Text("-1".into()));
+    d.h.run_steps(2);
+    d.press("+ Make pickup");
+    d.settle();
+    let rows = d.app().c.d.sys.ld_rows.clone();
+    let want = [("c".to_string(), "pickup 1 scale=-1".to_string())];
+    assert_eq!(rows[3].links, want, "{}", d.app().test_state());
+    assert!((rows[3].r + rows[1].r).abs() < 1e-9);
+    assert!(!d.shown("+ Make pickup"), "the menu stayed open");
+    // 行の操作（貼り付け）でも閉じる
+    d.right_click("Surface 3 Radius");
+    d.press("Paste (overwrite, Ctrl+V)");
+    assert!(!d.shown("+ Make pickup"), "the menu stayed open");
+}
+
+/// 状態の表の右クリックの欄: ピックアップの倍率を押して打てる
+#[test]
+fn flow_state_pickup_scale_in_the_right_click_menu() {
+    use egui::accesskit::Role;
+    let mut d = Drive::new("scale in the menu", open(P6));
+    d.press_role("States", Role::Tab);
+    d.right_click("Row 1 far");
+    d.press("Pick up from");
+    d.press("near");
+    d.settle();
+    let picks = |d: &Drive| serde_json::to_string(d.app().c.d.doc.truth_ref()).unwrap();
+    assert!(!picks(&d).contains("2.5"), "{}", picks(&d));
+    d.right_click("Row 1 far");
+    d.type_into("Scale", 0, "2.5");
+    d.settle();
+    assert!(picks(&d).contains("2.5"), "{}", picks(&d));
+}
