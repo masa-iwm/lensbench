@@ -439,9 +439,9 @@ fn opd_on_lines(
     let Some(ipr) = ip else {
         return opd_at(s, field, wi, fr, None, x, y);
     };
-    let mut out: Vec<f64> = (0..x.len())
-        .map(|k| ipr.eval(x[k], y[k]).unwrap_or(f64::NAN))
-        .collect();
+    let mut out = vec![f64::NAN; x.len()];
+    eval_into(ipr, x, y, &mut out);
+    lensbench_core::par::check_cancel()?;
     let mut miss = Vec::new();
     for k in 0..x.len() {
         if out[k].is_nan() {
@@ -531,6 +531,8 @@ pub(super) fn clipped_otf(
         let (mut li, mut ta, mut tb) = (Vec::new(), Vec::new(), Vec::new());
         let mut ov = Vec::new();
         for (i, sg) in segs[dir].iter().enumerate() {
+            // 線 1 本に n 点あり、大きい n では点を並べるだけでも時間がかかるので線ごとに確かめる
+            lensbench_core::par::check_cancel()?;
             let lo: Vec<(f64, f64)> = sg.iter().map(|&(a, b)| (a - h, b - h)).collect();
             let hi: Vec<(f64, f64)> = sg.iter().map(|&(a, b)| (a + h, b + h)).collect();
             intersect_segs(&lo, &hi, &mut ov);

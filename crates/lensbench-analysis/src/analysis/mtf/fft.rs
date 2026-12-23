@@ -25,6 +25,10 @@ pub(super) fn shifted_rows(
     let fixed_x = ey == 0.0;
     let nr = gl.gt.len() * 2;
     let row = |r: usize, buf: &mut [Vec<f64>; 5]| -> (C64, Vec<Miss>) {
+        // 中断を頼まれていれば残りの行を飛ばす（下の check_cancel が誤りにするので、足りない和は使わない）
+        if lensbench_core::par::cancelled() {
+            return (C64::new(0.0, 0.0), Vec::new());
+        }
         let (z, wz) = (gl.gt[r / 2], gl.wt[r / 2]);
         let sgn = if r.is_multiple_of(2) { 1.0 } else { -1.0 };
         let tau = 0.5 * (z + 1.0);
@@ -95,6 +99,7 @@ pub(super) fn shifted_rows(
             let mut b = new_buf();
             (0..nr).map(|r| row(r, &mut b)).collect()
         };
+    lensbench_core::par::check_cancel()?;
     let mut miss: Vec<Miss> = Vec::new();
     for (sum, m) in rows {
         acc += sum;
@@ -116,35 +121,42 @@ pub(super) fn shifted_rows(
     Ok(acc)
 }
 
+/// [`row_autocorr`] が一度に作る行（列）の数。塊ごとに足して塊の順に足すので、変えると和のビットが変わる
+const LINES: usize = 16;
+
 /// 瞳の格子の行ごとの自己相関の和 r[s] = Σ_行 Σ_i P[i + s] P*[i]（s = 0..L、負の s は L + s）。
-/// line(k, buf) が行 k の P（長さ ns）を buf に書く（全面を持たずに済む）。L ≥ 2 ns で巡回の重なりなし
+/// lines(ks, buf) が行 ks（[`LINES`] 本まで）の P（1 本の長さ ns）を続けて buf に書く（全面を持たずに済む）。
+/// L ≥ 2 ns で巡回の重なりなし
 pub(super) fn row_autocorr(
     ns: usize,
     l: usize,
-    line: impl Fn(usize, &mut [C64]) + Sync,
-) -> Vec<C64> {
+    lines: impl Fn(std::ops::Range<usize>, &mut [C64]) + Sync,
+) -> Result<Vec<C64>> {
     let fft = crate::fft::plan(l, false);
     let zero = C64::new(0.0, 0.0);
     // 行を決まった大きさの塊に分けて塊ごとに |F|² を足し、塊の順に足す（スレッド数によらず同じ値）
-    const CH: usize = 16;
-    let groups: Vec<usize> = (0..ns.div_ceil(CH)).collect();
-    let parts = lensbench_core::par::map(&groups, |&g| {
+    let groups: Vec<usize> = (0..ns.div_ceil(LINES)).collect();
+    let parts = lensbench_core::par::try_map(&groups, |&g| -> Result<Vec<f64>> {
+        lensbench_core::par::check_cancel()?;
+        let ks = g * LINES..((g + 1) * LINES).min(ns);
+        let mut p = vec![zero; ks.len() * ns];
+        lines(ks, &mut p);
         let mut buf = vec![zero; l];
         let mut scratch = vec![zero; fft.get_inplace_scratch_len()];
         let mut acc = vec![0.0; l];
-        for k in g * CH..((g + 1) * CH).min(ns) {
-            line(k, &mut buf[..ns]);
-            if buf[..ns].iter().all(|c| c.re == 0.0 && c.im == 0.0) {
+        for q in p.chunks(ns) {
+            if q.iter().all(|c| c.re == 0.0 && c.im == 0.0) {
                 continue;
             }
+            buf[..ns].copy_from_slice(q);
             buf[ns..].fill(zero);
             fft.process_with_scratch(&mut buf, &mut scratch);
             for (a, f) in acc.iter_mut().zip(&buf) {
                 *a += f.norm_sqr();
             }
         }
-        acc
-    });
+        Ok(acc)
+    })?;
     let mut sp = vec![zero; l];
     for q in parts {
         for (a, v) in sp.iter_mut().zip(q) {
@@ -154,7 +166,7 @@ pub(super) fn row_autocorr(
     let ifft = crate::fft::plan(l, true);
     ifft.process(&mut sp);
     let k = 1.0 / l as f64;
-    sp.iter().map(|c| c * k).collect()
+    Ok(sp.iter().map(|c| c * k).collect())
 }
 
 /// 自己相関 r（[`row_autocorr`]）の非整数のずれ s での値（4 点の Lagrange 補間、r[−s] = r[s]*）。
@@ -204,31 +216,42 @@ pub(super) fn wave_otf_fft(
     let ns = (2 * n).clamp(T.fft_min, T.fft_max);
     let h = 2.0 / ns as f64;
     let cx: Vec<f64> = (0..ns).map(|i| -1.0 + h * (i as f64 + 0.5)).collect();
-    let inside = |i: usize| {
-        let (x, y) = (cx[i % ns], cx[i / ns]);
-        x * x + y * y <= 1.0
+    // 行 iy の円の内側の標本（内側は続いている）
+    let span = |iy: usize| {
+        let y2 = cx[iy] * cx[iy];
+        let a = cx.partition_point(|&x| x < 0.0 && x * x + y2 > 1.0);
+        let b = cx.partition_point(|&x| x < 0.0 || x * x + y2 <= 1.0);
+        a..b.max(a)
     };
     // 標本 i の組の座標（行は球欠 s の向き、列は子午 t の向き。恒等なら行が x）。補間の格子も組の座標なので
     // 行は格子の線に乗る
     let pt = |i: usize| (cx[i % ns], cx[i / ns]);
-    // 各行の OPD（行ごとに補間、補間できない点は直接追跡）
+    // 各行の OPD（行ごとに補間、補間できない点 need は後で直接追跡）。円の外は NaN のまま
     let mut wv = vec![f64::NAN; ns * ns];
-    {
+    let need: Vec<usize> = {
         use rayon::prelude::*;
-        let f = |(iy, row): (usize, &mut [f64])| {
-            let mut tmp = vec![f64::NAN; ns];
+        let f = |(iy, row): (usize, &mut [f64])| -> Vec<usize> {
+            // 中断を頼まれていれば残りの行を飛ばす（下の check_cancel が誤りにする）
+            if lensbench_core::par::cancelled() {
+                return Vec::new();
+            }
+            let sp = span(iy);
+            let mut tmp = vec![f64::NAN; sp.len()];
             let mut col = [Vec::new(), Vec::new()];
-            ip.eval_lines(false, cx[iy], cx[iy], &cx, row, &mut tmp, &mut col);
+            let (y, xs) = (cx[iy], &cx[sp.clone()]);
+            ip.eval_lines(false, y, y, xs, &mut row[sp.clone()], &mut tmp, &mut col);
+            sp.filter(|&ix| row[ix].is_nan())
+                .map(|ix| iy * ns + ix)
+                .collect()
         };
-        if !lensbench_core::par::sequential() {
-            wv.par_chunks_mut(ns).enumerate().for_each(scoped(f));
+        let rows: Vec<Vec<usize>> = if !lensbench_core::par::sequential() {
+            wv.par_chunks_mut(ns).enumerate().map(scoped(f)).collect()
         } else {
-            wv.chunks_mut(ns).enumerate().for_each(f);
-        }
-    }
-    let need: Vec<usize> = (0..ns * ns)
-        .filter(|&i| wv[i].is_nan() && inside(i))
-        .collect();
+            wv.chunks_mut(ns).enumerate().map(f).collect()
+        };
+        rows.concat()
+    };
+    lensbench_core::par::check_cancel()?;
     if !need.is_empty() {
         let mx: Vec<f64> = need.iter().map(|&i| pt(i).0).collect();
         let my: Vec<f64> = need.iter().map(|&i| pt(i).1).collect();
@@ -238,8 +261,6 @@ pub(super) fn wave_otf_fft(
             wv[i] = v[k];
         }
     }
-    let zero = C64::new(0.0, 0.0);
-    let ok = |i: usize| inside(i) && wv[i].is_finite();
     // 振幅（一様なら 1 で、光量は標本の数）
     let am = |i: usize| {
         amp.map_or(1.0, |a| {
@@ -247,34 +268,48 @@ pub(super) fn wave_otf_fft(
             a.at(x, y)
         })
     };
-    let e0 = match amp {
-        None => (0..ns * ns).filter(|&i| ok(i)).count() as f64,
-        Some(_) => (0..ns * ns).filter(|&i| ok(i)).map(|i| am(i).powi(2)).sum(),
-    };
+    let rows: Vec<usize> = (0..ns).collect();
+    let e0: f64 = lensbench_core::par::map(&rows, |&iy| {
+        let ok = (iy * ns..(iy + 1) * ns).filter(|&i| wv[i].is_finite());
+        match amp {
+            None => ok.count() as f64,
+            Some(_) => ok.map(|i| am(i).powi(2)).sum(),
+        }
+    })
+    .into_iter()
+    .sum();
     if !(e0 > 0.0) {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "MTF: no valid rays (all vignetted)");
     }
-    // 瞳の標本の位相因子は行（列）ごとに作る（ns = 4096 で複素数の全面は 268 MB になるので持たない）
-    let at = |i: usize| match (ok(i), amp) {
-        (false, _) => zero,
-        (true, None) => phasor(wv[i]),
-        (true, Some(_)) => phasor(wv[i]) * am(i),
+    let zero = C64::new(0.0, 0.0);
+    // 瞳の標本の位相因子は行（列）の塊ごとに作る（ns = 4096 で複素数の全面は 268 MB になるので持たない）。
+    // sample(k, j) は塊の k 本目の j 番目の標本の番号。列の塊も wv を行の順に読む（列ごとに読むと 1 点ごとに
+    // 離れた所を読み、行の 2 倍かかる）
+    let fill = |m: usize, b: &mut [C64], sample: &dyn Fn(usize, usize) -> usize| {
+        let mut ph = vec![0.0; m * ns];
+        let mut a = vec![0.0; m * ns];
+        for j in 0..ns {
+            for k in 0..m {
+                let i = sample(k, j);
+                if wv[i].is_finite() {
+                    ph[k * ns + j] = 2.0 * std::f64::consts::PI * wv[i];
+                    a[k * ns + j] = am(i);
+                }
+            }
+        }
+        lensbench_core::trig::cis_scaled(&ph, &a, b);
     };
     let l = (2 * ns).next_power_of_two();
     // 球欠: 行（s の向き）の自己相関、子午: 列（t の向き）
-    let rs = row_autocorr(ns, l, |iy, b| {
-        for (ix, v) in b.iter_mut().enumerate() {
-            *v = at(iy * ns + ix);
-        }
-    });
+    let rs = row_autocorr(ns, l, |ks, b| {
+        fill(ks.len(), b, &|k, j| (ks.start + k) * ns + j)
+    })?;
     let rt = if axis_symmetric(&jm, &ip) && amp.is_none_or(|a| a.rotationally_symmetric()) {
         rs.clone()
     } else {
-        row_autocorr(ns, l, |ix, b| {
-            for (iy, v) in b.iter_mut().enumerate() {
-                *v = at(iy * ns + ix);
-            }
-        })
+        row_autocorr(ns, l, |ks, b| {
+            fill(ks.len(), b, &|k, j| j * ns + ks.start + k)
+        })?
     };
     drop(wv);
     let (mut sag, mut tan) = (Vec::new(), Vec::new());

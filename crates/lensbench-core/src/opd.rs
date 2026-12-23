@@ -20,34 +20,50 @@ pub fn pupil_grid(n: usize) -> (Vec<f64>, Vec<f64>) {
     (s.px, s.py)
 }
 
-/// Gauss-Legendre の節点と重み（[-1, 1]）
+/// Gauss-Legendre の節点と重み（[-1, 1]）。Legendre 多項式の漸化式を節点ごとに n 回まわす（全部で n² 回ほど）。漸化式は
+/// 前の値を待つ計算なので、[`GL_LANES`] 個の節点を並べて進める（節点ごとの演算の順は 1 個ずつ求めるのと同じで、値も同じ）
 pub fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {
     let mut x = vec![0.0; n];
     let mut w = vec![0.0; n];
-    for i in 0..n {
-        let mut z = (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
-        let mut dp = 0.0;
+    for i0 in (0..n).step_by(GL_LANES) {
+        // 端数の組は最後の節点を重ねて埋める
+        let ix: [usize; GL_LANES] = std::array::from_fn(|j| (i0 + j).min(n - 1));
+        let mut z = ix.map(|i| (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos());
+        let mut dp = [0.0; GL_LANES];
+        let mut done = [false; GL_LANES];
         for _ in 0..100 {
-            let (mut p0, mut p1) = (1.0, z);
+            let (mut p0, mut p1) = ([1.0; GL_LANES], z);
             for k in 2..=n {
-                let p2 = ((2 * k - 1) as f64 * z * p1 - (k - 1) as f64 * p0) / k as f64;
-                p0 = p1;
-                p1 = p2;
+                let (a, b, c) = ((2 * k - 1) as f64, (k - 1) as f64, k as f64);
+                for j in 0..GL_LANES {
+                    let p2 = (a * z[j] * p1[j] - b * p0[j]) / c;
+                    p0[j] = p1[j];
+                    p1[j] = p2;
+                }
             }
-            let pn = if n == 1 { z } else { p1 };
-            let pm = if n == 1 { 1.0 } else { p0 };
-            dp = n as f64 * (z * pn - pm) / (z * z - 1.0);
-            let dz = pn / dp;
-            z -= dz;
-            if dz.abs() < 1e-16 {
+            for j in 0..GL_LANES {
+                if done[j] {
+                    continue;
+                }
+                dp[j] = n as f64 * (z[j] * p1[j] - p0[j]) / (z[j] * z[j] - 1.0);
+                let dz = p1[j] / dp[j];
+                z[j] -= dz;
+                done[j] = dz.abs() < 1e-16;
+            }
+            if done.iter().all(|&d| d) {
                 break;
             }
         }
-        x[n - 1 - i] = z;
-        w[n - 1 - i] = 2.0 / ((1.0 - z * z) * dp * dp);
+        for (j, &i) in ix.iter().enumerate() {
+            x[n - 1 - i] = z[j];
+            w[n - 1 - i] = 2.0 / ((1.0 - z[j] * z[j]) * dp[j] * dp[j]);
+        }
     }
     (x, w)
 }
+
+/// [`gauss_legendre`] が並べて進める節点の数
+const GL_LANES: usize = 8;
 
 /// 瞳のガウス求積（[`PupilGrid::Gauss`]）→ px, py, 重み（和 1）
 pub fn pupil_gauss(rings: usize, arms: Option<usize>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {

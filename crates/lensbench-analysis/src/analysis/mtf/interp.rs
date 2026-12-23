@@ -166,8 +166,10 @@ pub(crate) fn psf_interp(
 /// 補間の値を点ごとに out へ（補間できない点は触らない）。点ごとに独立なので並列でも値は同じ。
 /// 文脈（[`scoped`]）は点ごとでなく 1024 点の塊ごとに引き継ぐ（点ごとに引き継ぐと、文脈の Arc の数え直しが
 /// スレッドの間で取り合いになり、補間の計算より重くなって並列にしても速くならなかった）
-fn eval_into(ip: &PupilInterp, x: &[f64], y: &[f64], out: &mut [f64]) {
+pub(super) fn eval_into(ip: &PupilInterp, x: &[f64], y: &[f64], out: &mut [f64]) {
     const CHUNK: usize = 1024;
+    // 中断を頼まれていれば残りの塊を飛ばす（呼び手が check_cancel で誤りにする）
+    let stop = lensbench_core::par::cancelled;
     let f = |i: usize, o: &mut f64| {
         if let Some(v) = ip.eval(x[i], y[i]) {
             *o = v;
@@ -178,12 +180,22 @@ fn eval_into(ip: &PupilInterp, x: &[f64], y: &[f64], out: &mut [f64]) {
         out.par_chunks_mut(CHUNK)
             .enumerate()
             .for_each(scoped(|(c, ch): (usize, &mut [f64])| {
+                if stop() {
+                    return;
+                }
                 for (j, o) in ch.iter_mut().enumerate() {
                     f(c * CHUNK + j, o);
                 }
             }));
     } else {
-        out.iter_mut().enumerate().for_each(|(i, o)| f(i, o));
+        for (c, ch) in out.chunks_mut(CHUNK).enumerate() {
+            if stop() {
+                return;
+            }
+            for (j, o) in ch.iter_mut().enumerate() {
+                f(c * CHUNK + j, o);
+            }
+        }
     }
 }
 
@@ -203,6 +215,7 @@ pub(crate) fn psf_opd(
     debug_assert!(ip.fr.is_identity());
     let mut out = vec![f64::NAN; x.len()];
     eval_into(ip, x, y, &mut out);
+    lensbench_core::par::check_cancel()?;
     let miss: Vec<usize> = (0..x.len()).filter(|&i| out[i].is_nan()).collect();
     if miss.is_empty() {
         return Ok(Some(out));
@@ -287,6 +300,7 @@ pub(super) fn frame_opd(
 ) -> Result<Vec<f64>> {
     let mut out = Vec::with_capacity(u.len());
     for (cu, cv) in u.chunks(OPD_CHUNK).zip(v.chunks(OPD_CHUNK)) {
+        lensbench_core::par::check_cancel()?;
         let o = if fr.is_identity() {
             opd(s, field, cu, cv, Some(w), true)?
         } else {
@@ -465,6 +479,7 @@ pub(super) fn opd_at(
     match ip {
         Some(ip) => {
             eval_into(ip, x, y, &mut out);
+            lensbench_core::par::check_cancel()?;
             miss.extend((0..x.len()).filter(|&i| out[i].is_nan()));
         }
         None => miss.extend(0..x.len()),

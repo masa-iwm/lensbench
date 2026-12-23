@@ -493,7 +493,11 @@ fn wave_otf(
         let mut uniq = nks.clone();
         uniq.sort_unstable();
         uniq.dedup();
-        let gls = lensbench_core::par::map(&uniq, |&m| (m, LensGl::new(m)));
+        // 点の多い節点は 1 組でも時間がかかるので、組ごとに中断を確かめる
+        let gls = lensbench_core::par::try_map(&uniq, |&m| -> Result<_> {
+            lensbench_core::par::check_cancel()?;
+            Ok((m, LensGl::new(m)))
+        })?;
         // 振幅つきなら光量は振幅の 2 乗の求積（点数 n で）
         let e0 = amp.map_or(std::f64::consts::PI, |a| amp_area(&LensGl::new(n), a));
         (gls, nks, e0)

@@ -5,6 +5,7 @@
 
 mod aber080;
 mod apodization;
+mod cancel;
 mod centers;
 mod coat_curve;
 mod common;

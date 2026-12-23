@@ -130,3 +130,22 @@ fn grid_sizes_are_checked() {
     .check()
     .is_err());
 }
+
+/// Gauss-Legendre の n 点の求積は 2n − 1 次までの多項式に厳密（節点は 8 個ずつ並べて求めるので、端数の出る n も見る）
+#[test]
+fn gauss_legendre_is_exact_for_polynomials() {
+    for n in 1..=20 {
+        let (x, w) = lensbench_core::opd::gauss_legendre(n);
+        assert_eq!((x.len(), w.len()), (n, n));
+        assert!(x.windows(2).all(|p| p[0] < p[1]), "{n}: {x:?}");
+        for d in 0..2 * n {
+            let got: f64 = x.iter().zip(&w).map(|(x, w)| w * x.powi(d as i32)).sum();
+            let want = if d % 2 == 0 {
+                2.0 / (d + 1) as f64
+            } else {
+                0.0
+            };
+            assert!((got - want).abs() < 1e-13, "{n} {d} {got} {want}");
+        }
+    }
+}
