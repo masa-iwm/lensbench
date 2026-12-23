@@ -19,6 +19,8 @@ impl Core {
     /// [`Self::open_doc`] で、最近のファイルに足さない（モデルガラスにした写しなど一時のファイル）
     pub(super) fn open_doc_unlisted(&mut self, p: &Path) {
         self.d.combo_census = None;
+        self.d.reading = Some(p.to_path_buf());
+        self.info(trf("Reading {}…", &[&waiting::file_name(p)]));
         // 続きは答え（{gui, blocks}。.zmx・系ファイルは組合せにできたら combo）を受けて [`Self::open_doc_peeked`]
         let q = json!({
             "file": p.display().to_string(),
@@ -34,9 +36,7 @@ impl Core {
         // ファイルから作った開く文書（doc_peek の doc。見え方を戻し、面の上書きを中身へ入れた保存の形）。
         // 読めない文書は開かずに理由を出す（空の文書にすると、保存で元のファイルを空で上書きする）
         let made = |v: &Value| v.get("doc").map(crate::combo_doc::DocMark::of_file);
-        let name = p
-            .file_name()
-            .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into());
+        let name = waiting::file_name(p);
         self.flush_set();
         // モデルガラスの写しを開き直すときは、元のファイルを開いたときの段を使う
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {

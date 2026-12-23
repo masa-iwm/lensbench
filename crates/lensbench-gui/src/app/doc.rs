@@ -61,6 +61,10 @@ pub(super) struct Doc {
     pub(super) doc: crate::combo_doc::ComboDoc,
     /// 組合せのレイアウト図（serve の layout）
     pub(super) layout_data: Option<combo::LayoutAnswer>,
+    /// `layout_data` は替える前の文書の図（開けなければ戻すので、新しい図が届くまで持つだけで描かない）
+    pub(super) layout_old: bool,
+    /// 中身を見ている開くファイル（返事が来たら [`Core::open_doc_peeked`]）
+    pub(super) reading: Option<PathBuf>,
     /// レイアウト図に重ねる構成
     pub(super) overlay: Overlay,
     /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）
@@ -163,6 +167,8 @@ impl Doc {
             rerun: None,
             doc,
             layout_data: None,
+            layout_old: false,
+            reading: None,
             overlay: Overlay::default(),
             reopen_same: false,
             combo_edit: None,

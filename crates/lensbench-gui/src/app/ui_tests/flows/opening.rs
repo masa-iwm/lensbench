@@ -1,0 +1,155 @@
+//! 開いてから系が組めるまでの「読み込み中」の表示（計算の返事を止めて見る）
+
+use super::*;
+use crate::worker::{Hold, HOLD};
+
+const P5: &str = "examples/projects/P5_triplet_blocks.json";
+const P8: &str = "examples/projects/P8_catalog_two.json";
+const BUILDING: &str = "Building the system…";
+
+/// 何も開いていないときの案内（待っている間に出ていてはいけない）
+const HINTS: [&str; 4] = [
+    "Open a system to analyze it.",
+    "Open a system or build one from elements to see its surfaces here.",
+    "Open a system file (.zmx or project .json), or drop it onto the window.",
+    "Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).",
+];
+
+fn hold(h: Hold) {
+    *HOLD.lock().unwrap_or_else(|e| e.into_inner()) = h;
+}
+
+/// 落ちても後の試験の返事を止めたままにしない
+struct Release;
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        hold(Hold::Nothing);
+    }
+}
+
+impl Drive {
+    /// 文言 t を出している所の数
+    fn count(&self, t: &str) -> usize {
+        self.texts().iter().filter(|x| *x == t).count()
+    }
+
+    /// 1 フレームずつ、f になるまで回す
+    fn step_until(&mut self, what: &str, f: impl Fn(&App) -> bool) {
+        let t0 = Instant::now();
+        while !f(self.app()) {
+            assert!(t0.elapsed() < Duration::from_secs(30), "{what}");
+            self.h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// 図・表・結果のカードの 3 か所以上が t を出し、何も開いていないときの案内は無い
+    fn waits_with(&self, t: &str) {
+        assert!(self.count(t) >= 3, "{t}: {:?}", self.texts());
+        for hint in HINTS {
+            assert!(self.count(hint) == 0, "{hint}");
+        }
+    }
+}
+
+/// 起動で開く → 読んでいる間・組んでいる間はどの区画も待ちの表示 → 届くと消える → 同じタブに次のファイルを開くと、
+/// 読めるまでは前の文書のまま、開いた後は前の図を残さない
+#[test]
+fn flow_opening_shows_what_it_waits_for() {
+    let g = crate::serve_lock();
+    let _r = Release;
+    hold(Hold::All);
+    let h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(SIZE)
+        .with_max_steps(1000)
+        .build_eframe(|cc| App::new(cc, open(P5)));
+    i18n::set(i18n::Lang::En);
+    let mut d = Drive {
+        h,
+        flow: "opening",
+        _g: g,
+    };
+    d.h.run_steps(3);
+    d.waits_with("Reading P5_triplet_blocks.json…");
+    // 中身は読めた。図も系もまだ
+    hold(Hold::Main);
+    d.step_until("the file is never read", |a| a.c.d.reading.is_none());
+    hold(Hold::All);
+    d.h.run_steps(2);
+    d.waits_with(BUILDING);
+    // 図は下書きで先に届き、ほかは待ったまま
+    hold(Hold::Main);
+    d.step_until("no layout", |a| a.c.d.layout_data.is_some());
+    d.h.run_steps(2);
+    assert!(d.app().c.opening().is_some());
+    assert!(d.count(BUILDING) >= 2, "{:?}", d.texts());
+    hold(Hold::Nothing);
+    d.settle_rest();
+    assert_eq!(d.app().c.opening(), None);
+    for t in [BUILDING, "Computing…"] {
+        assert!(d.count(t) == 0, "{t}: {:?}", d.texts());
+    }
+
+    // 同じタブに開く
+    hold(Hold::All);
+    d.h.state_mut().c.open_here = true;
+    d.h.state_mut().c.msgs.push(Msg::OpenFile(root().join(P8)));
+    d.h.run_steps(3);
+    assert_eq!(d.app().c.opening(), None, "the old document is still shown");
+    assert!(d.app().c.d.status.text.starts_with("Reading P8_"));
+    hold(Hold::Main);
+    d.step_until("the file is never read", |a| a.c.d.reading.is_none());
+    hold(Hold::All);
+    d.h.run_steps(2);
+    assert!(d.app().c.d.layout_old);
+    d.waits_with(BUILDING);
+    hold(Hold::Nothing);
+    d.settle_rest();
+    assert_eq!(d.app().c.opening(), None);
+    assert!(!d.app().c.d.layout_old);
+    assert!(d.count(BUILDING) == 0, "{:?}", d.texts());
+}
+
+/// 同じタブに開いたファイルを系として読めなければ、前の文書と前の図に戻る（待ちの表示も残らない）
+#[test]
+fn flow_opening_that_fails_brings_the_layout_back() {
+    let mut d = Drive::quiet("opening fails", open(P5));
+    let dir = std::env::temp_dir().join(format!("lb_opening_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // 読めない（JSON でない）と、文書にはなるが系を組めない（カタログに無い型番）
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, "{").unwrap();
+    // 今の文書より要素を多くする（戻ると要素の数が減るが、「消した」の文で理由を隠さない）
+    let mut blocks = vec![json!({"type": "stop", "semi": 5})];
+    for k in 0..10 {
+        blocks.push(json!({"type": "air", "t": 5}));
+        blocks.push(json!({"type": "lens", "id": format!("none{k}"),
+            "source": {"catalog": {"vendor": "LB", "part": "NO-SUCH-PART"}}}));
+    }
+    blocks.push(json!({"type": "air", "t": 50}));
+    let v = json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": blocks
+    });
+    let gone = dir.join("gone.json");
+    std::fs::write(&gone, v.to_string()).unwrap();
+    let before = d.app().c.d.doc.truth_ref().clone();
+    for (f, why) in [(bad, "bad.json"), (gone, "NO-SUCH-PART")] {
+        d.h.state_mut().c.open_here = true;
+        d.h.state_mut().c.msgs.push(Msg::OpenFile(f.clone()));
+        d.h.run_steps(2);
+        d.settle_rest();
+        let c = &d.app().c;
+        assert!(c.d.status.error, "{f:?}: {}", c.d.status.text);
+        assert!(c.d.status.text.contains(why), "{}", c.d.status.text);
+        assert!(*c.d.doc.truth_ref() == before, "{f:?}: {}", c.d.status.text);
+        assert!(c.d.layout_data.is_some() && !c.d.layout_old, "{f:?}");
+        assert!(c.d.reading.is_none() && c.opening().is_none(), "{f:?}");
+        assert!(c.d.sys.summary.is_some(), "{f:?}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

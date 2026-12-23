@@ -11,7 +11,8 @@ impl App {
             // 行の全体の幅（右の数値の置き方を前のフレームの左の幅に頼らずに決める）
             let row_w = ui.available_width();
             let pending = self.c.pending_results();
-            let busy = pending > 0;
+            let opening = self.c.d.reading.is_some() || self.c.opening().is_some();
+            let busy = pending > 0 || opening;
             self.c.auto_build_toggle(ui);
             let (dot, col) = if busy {
                 ("●", theme::warn(ui.visuals()))
@@ -23,6 +24,9 @@ impl App {
             ui.label(RichText::new(dot).color(col));
             if busy {
                 ui.spinner();
+            }
+            // 開いている間は、読んでいるファイルの文が横に出る
+            if pending > 0 && !opening {
                 ui.label(RichText::new(trf("Computing ({})", &[&pending])).color(weak));
             }
             self.c.run_status(ui);

@@ -178,6 +178,17 @@ const drop = async file => {
   return n;
 };
 const file = path.resolve("examples/projects/P8_catalog_two.json");
+// 落としてから系が組めるまで、画面が待ちの表示を出したか（毎フレーム見て集める）
+await page.evaluate(async () => {
+  const m = await import("./lensbench_web.js");
+  window.__opening = new Set();
+  const f = () => {
+    const t = JSON.parse(m.test_state()).opening;
+    if (t) window.__opening.add(t);
+    if (!window.__openingEnd) requestAnimationFrame(f);
+  };
+  requestAnimationFrame(f);
+});
 const name = await drop(file);
 // 開いたファイルの名前が題に出て、その系の解析が回り終わるまで待つ
 await page.waitForFunction(n => document.title.includes(n), name, { timeout: 60000 })
@@ -186,6 +197,10 @@ await page.waitForFunction(n => document.title.includes(n), name, { timeout: 600
 // 前の文書の世代とは比べず、開いたファイルの文書で系があり解析が回り終わったのを待つ
 const s1 = await settle("開いたプロジェクトの解析", s => s.system && (s.file === name || s.doc === name) && (s.analyses ?? []).some(a => a.ok || a.error));
 analysesOk("開いたプロジェクト", s1);
+const opening = await page.evaluate(() => { window.__openingEnd = true; return [...window.__opening]; });
+console.log(`開いている間の表示: ${opening.join(" / ")}`);
+if (!opening.length) errors.push("開いたプロジェクト: 読み込み中の表示が出ない");
+if (s1.opening) errors.push(`開いたプロジェクト: 読み込みが終わっても待ちの表示のまま（${s1.opening}）`);
 const gap = await page.evaluate(() => window.__gap);
 // 別の窓: 解析のパネルを別の窓に出すと、その窓が自分の計算の Worker で解析を回し、ブラウザに何も残さない
 if (!process.env.NO_POPUP) {

@@ -105,7 +105,7 @@ impl Core {
     /// 系を開いていなければその旨を出して true
     fn no_system_note(&self, ui: &mut Ui) -> bool {
         let none = self.d.sys.summary.is_none();
-        if none {
+        if none && !self.opening_ui(ui) {
             ui.add_space(8.0);
             ui.label(tr("Open or build a system to run a calculation."));
         }

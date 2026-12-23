@@ -84,6 +84,9 @@ impl Core {
 
     /// カードの中身: 系を開いていれば解析の結果
     pub(super) fn analysis_body(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
+        if self.opening_ui(ui) {
+            return;
+        }
         if self.d.sys.summary.is_none() {
             ui.weak(tr("Open a system to analyze it."));
             return;
@@ -141,6 +144,7 @@ impl Core {
             if !self.busy_short() {
                 self.run(id, cfg);
             }
+            waiting::show(ui, tr("Computing…"));
             return;
         };
         if let Some(e) = &r.error {
@@ -172,13 +176,9 @@ impl Core {
             if r.error.is_some() && r.inflight == 0 {
                 return;
             }
-            ui.horizontal(|ui| {
-                ui.spinner();
-                // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
-                if let Some(t) = progress_text(&self.d.worker, id) {
-                    ui.label(RichText::new(t).small().color(weak));
-                }
-            });
+            // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
+            let t = progress_text(&self.d.worker, id);
+            waiting::show(ui, t.as_deref().unwrap_or(tr("Computing…")));
             return;
         };
         // 比べる相手（ほかの文書か控えの結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON

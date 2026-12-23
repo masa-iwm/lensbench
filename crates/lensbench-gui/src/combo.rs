@@ -479,15 +479,15 @@ pub(crate) fn ui(
     if let Some(d) = data {
         view.nav = true;
         figure(ui, rect, &resp, Some(w), d, view, accent);
+    } else if building {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            crate::app::waiting::show(ui, tr("Building the system…"))
+        });
     } else {
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            if building {
-                tr("Building the system…")
-            } else {
-                tr("Press \"Update\" in the status bar to see the layout")
-            },
+            tr("Press \"Update\" in the status bar to see the layout"),
             egui::FontId::proportional(14.0),
             weak,
         );

@@ -56,6 +56,7 @@ mod tick;
 mod timing;
 mod typed_rows;
 mod view_plane;
+pub(crate) mod waiting;
 use doc::Doc;
 use doc_loc::DocLoc;
 use panels::{DocPanels, Panels};
@@ -965,14 +966,21 @@ impl Core {
 
     /// 組合せのレイアウト図（id はパネル。図を画像でコピーするときの切り出しに使う）
     fn layout_ui(&mut self, ui: &mut Ui, id: u64) {
+        // 新しい文書の図が先に届いていれば、系を組んでいる間もそれを見せる
+        if (self.d.layout_data.is_none() || self.d.layout_old) && self.opening_ui(ui) {
+            return;
+        }
         let accent = theme::accent(&self.s.look);
         if self.d.loc.file.is_some() {
             self.figure_bar(ui, id);
         }
         let cv = &mut self.d.p.combo_view;
         (cv.hide_names, cv.hide_dims) = (!self.s.rays.names, !self.s.rays.dims);
-        let data = self.d.layout_data.as_ref().map(|d| &d.data);
-        let busy = self.busy_short();
+        let data = (self.d.layout_data.as_ref())
+            .filter(|_| !self.d.layout_old)
+            .map(|d| &d.data);
+        // 系が先に組めて、図の返事だけを待っていることもある
+        let busy = self.busy_short() || self.d.sys.summary.is_some() && self.preview_busy();
         // 図は文書の正・見え方・行を読む。図・キーは編集を積む（[`Core::apply_window`]。要素の欄は右の設定）
         let rows = self.d.doc.view();
         combo::ui(

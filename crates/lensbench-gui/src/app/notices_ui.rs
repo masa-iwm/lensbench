@@ -271,6 +271,9 @@ impl Core {
     pub(super) fn notices_ui(&mut self, ui: &mut Ui) {
         // 別の窓だけの画面（Web 版）でも集める
         self.notices_tick();
+        if self.opening_ui(ui) {
+            return;
+        }
         let rows = self.notice_rows();
         let weak = theme::weak_text(ui.visuals());
         if rows.is_empty() {

@@ -21,7 +21,14 @@ impl Core {
 
     /// 面の表: 組合せ（要素の後の空気・面の上書き）を変えて作り直す
     pub(super) fn lens_data_ui(&mut self, ui: &mut Ui) {
+        if self.opening_ui(ui) {
+            return;
+        }
         if self.d.sys.summary.is_none() || self.d.sys.ld_rows.is_empty() {
+            // 系は組めて、面の表の返事を待っている
+            if self.d.sys.summary.is_some() && self.busy_core() {
+                return waiting::show(ui, tr("Building the system…"));
+            }
             ui.add_space(8.0);
             ui.label(tr(
                 "Open a system or build one from elements to see its surfaces here.",

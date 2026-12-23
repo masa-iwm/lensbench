@@ -22,6 +22,7 @@ mod figure_bar;
 mod file_menu;
 mod new_fields;
 mod notices;
+mod opening;
 mod os_window;
 mod panels;
 mod perf;

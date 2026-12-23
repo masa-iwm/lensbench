@@ -32,6 +32,8 @@ impl App {
         json!({
             "busy": c.busy() || c.preview_busy(),
             "pending": c.pending() + c.d.preview.pending(),
+            // 開いた文書を待っている間に各区画が出す文（無ければ null）
+            "opening": c.opening(),
             "file": name(&c.d.loc.file),
             "doc": name(&c.d.loc.doc_path),
             "system": c.d.sys.summary.is_some(),

@@ -32,6 +32,9 @@ impl Core {
 
     /// 系を開いていないときのシステムのパネル: 開く・最近のファイル
     pub(super) fn system_empty_ui(&mut self, ui: &mut Ui) {
+        if self.opening_ui(ui) {
+            return;
+        }
         let weak = theme::weak_text(ui.visuals());
         ui.add_space(8.0);
         ui.label(tr(
@@ -421,6 +424,9 @@ impl Core {
 
     /// 解析を 1 枚で出す（別の窓・狭い画面）: 種類と題の行の道具、設定（開いているとき）、結果。ボードのカードは [`super::board_ui`]
     pub(super) fn analysis_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
+        if self.opening_ui(ui) {
+            return;
+        }
         if self.d.sys.summary.is_none() {
             ui.weak(tr("Open a system to analyze it."));
             return;

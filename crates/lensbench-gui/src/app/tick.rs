@@ -211,6 +211,7 @@ impl App {
                     let typed = d.take_typed();
                     let (_, v) = d.take_first();
                     self.c.d.layout_data = Some(combo::LayoutAnswer::new(v, typed));
+                    self.c.d.layout_old = false;
                 }
                 continue;
             }
@@ -223,6 +224,8 @@ impl App {
                 (Tag::OpenDoc, r) => {
                     if let Some(f) = params["file"].as_str() {
                         let f = PathBuf::from(f);
+                        // 続けて別のファイルを開いたなら、その返事を待つ
+                        self.c.d.reading.take_if(|r| *r == f);
                         self.c.open_doc_peeked(&f, r.ok());
                     }
                 }

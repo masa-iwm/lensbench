@@ -817,6 +817,7 @@ impl Core {
         // 待っている読み込みはこの文書のもの
         self.d.sys.loading = Default::default();
         self.d.sys.loaded = Default::default();
+        self.d.layout_old = self.d.layout_data.is_some();
         self.drop_kept(self.d.id);
         NewSnap {
             combo: {
@@ -849,6 +850,7 @@ impl Core {
         self.d.sys.info = None;
         self.d.rev += 1;
         self.d.layout_data = None;
+        self.d.layout_old = false;
         self.d.overlay = Overlay::default();
         self.d.load_stale = false;
         self.d.p.ld.reset();
@@ -893,6 +895,9 @@ impl Core {
         if let Some((snap, _)) = self.d.docs.hist.pop(true) {
             let (sum, file) = self.apply_snap(snap);
             (self.d.sys.summary, self.d.loc.file) = (sum, file);
+            self.d.layout_old = false;
+            // 要素の数が変わっても消したのではない（「消した」の文で開けなかった理由を隠さない）
+            self.d.combo_census = None;
         }
     }
 

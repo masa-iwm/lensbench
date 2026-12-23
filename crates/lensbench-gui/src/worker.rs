@@ -710,7 +710,22 @@ fn folders_of_test_glass() {
     assert_eq!(v["missing"], serde_json::json!(["/no/such/dir"]));
 }
 
+/// 試験用: 返事を受け取らずに待たせる（読み込み中の画面を時間に頼らずに見る）
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Hold {
+    Nothing,
+    /// 本体の計算だけ（下書きは届く）
+    Main,
+    All,
+}
+
+#[cfg(test)]
+pub(crate) static HOLD: Mutex<Hold> = Mutex::new(Hold::Nothing);
+
 pub(crate) struct Worker {
+    #[cfg(test)]
+    draft: bool,
     tx: Sender<Job>,
     /// 長い要求のスレッド（ネイティブの本体の Worker だけ。無ければ tx）
     tx_long: Option<Sender<Job>>,
@@ -861,6 +876,8 @@ impl Worker {
         // 文書の番号は Web 版の分け合う Web Worker で使う（ネイティブは場 engine が文書ごと）
         #[cfg(not(target_arch = "wasm32"))]
         let _ = doc;
+        #[cfg(test)]
+        let is_draft = !matches!(kind, Kind::Main);
         let (tx, jobs) = channel::<Job>();
         let (done, rx) = channel::<Done>();
         let gen = Arc::new(AtomicU64::new(0));
@@ -938,6 +955,8 @@ impl Worker {
             Box::new(repaint),
         );
         Worker {
+            #[cfg(test)]
+            draft: is_draft,
             tx,
             tx_long,
             tx_list,
@@ -1048,6 +1067,13 @@ impl Worker {
     /// 終わった要求（無ければ None）
     pub(crate) fn poll(&mut self) -> Option<Done> {
         self.release_held();
+        #[cfg(test)]
+        {
+            let h = *HOLD.lock().unwrap_or_else(|e| e.into_inner());
+            if h == Hold::All || h == Hold::Main && !self.draft {
+                return None;
+            }
+        }
         // wasm: Web Worker の結果を受け取り、空いていれば次の要求を渡す
         #[cfg(target_arch = "wasm32")]
         self.remote.pump(self.gen.load(Ordering::Relaxed));
