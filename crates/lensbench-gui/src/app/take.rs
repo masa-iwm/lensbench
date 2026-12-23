@@ -143,6 +143,7 @@ impl Core {
             }
             Tag::WriteBack => {
                 self.d.sys.asked_back = None;
+                self.d.sys.paste = None;
                 self.give_up_run(&lensbench_core::i18n::tr(e));
             }
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
@@ -385,7 +386,7 @@ impl Core {
                 return None;
             }
             Tag::WriteBack => {
-                match self.take_write_back(&v) {
+                match self.paste_back(&v) {
                     Ok(changed) => {
                         if changed && !self.s.auto_build {
                             self.build_doc();

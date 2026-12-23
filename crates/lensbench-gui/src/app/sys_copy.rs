@@ -1,6 +1,9 @@
 //! serve の系の写し（文書モデルの 1 段目）。serve から読んだ結果で、GUI はこれを見て描く。
 //! 書き換えるのは返事を受けたとき（[`Core::take`]）と、系を開き直す・新規にするときだけ
 
+#[path = "paste_links.rs"]
+pub(super) mod paste_links;
+
 use super::*;
 
 /// serve の系の写し
@@ -36,6 +39,10 @@ pub(super) struct SysCopy {
     pub(super) row_revs: (u64, u64),
     /// ソルブ・ピックアップなどを serve の write_back に頼んだときの文書の版
     pub(super) asked_back: Option<u64>,
+    /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
+    pub(super) paste: Option<paste_links::Rest>,
+    /// 貼り付けをやめたときの文書と、その理由（その文書の系を組み終わってから出し直す）
+    pub(super) paste_refused: Option<(crate::combo_doc::DocMark, String)>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,
     /// 文書の注意（[`super::notices_ui`]）

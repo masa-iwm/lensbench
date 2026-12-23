@@ -9,6 +9,8 @@ use super::*;
 #[derive(Default)]
 pub(super) struct BarOut {
     pub(super) export: bool,
+    /// CSV で保存する（true）・CSV を開いて貼る（false）
+    pub(super) csv: Option<bool>,
     pub(super) fx: RowMenu,
 }
 
@@ -81,6 +83,26 @@ fn more_menu(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx, out: &
         .clicked()
     {
         out.export = true;
+        ui.close();
+    }
+    if ui
+        .button(tr("Save table as CSV…"))
+        .on_hover_text(tr(
+            "All surfaces with headings. Solves and pickups are written in columns of their own",
+        ))
+        .clicked()
+    {
+        out.csv = Some(true);
+        ui.close();
+    }
+    if ui
+        .button(tr("Load CSV…"))
+        .on_hover_text(tr(
+            "Columns are matched by name and rows by order from the object surface, as when pasting with headings",
+        ))
+        .clicked()
+    {
+        out.csv = Some(false);
         ui.close();
     }
     if ui

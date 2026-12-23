@@ -425,6 +425,38 @@ fn commit_only_changed_values() {
     assert_eq!(commit_act(&cb1, 2, Col::Par(4), "  "), None);
 }
 
+/// [`Paste::acts`]
+#[allow(clippy::too_many_arguments)]
+fn paste_acts(
+    rows: &[Row],
+    targets: &[usize],
+    all: &[usize],
+    cols: &[Col],
+    all_cols: &[Col],
+    ci: usize,
+    text: &str,
+    ro: &dyn Fn(usize, Col) -> Option<String>,
+) -> Vec<Act> {
+    let p = Paste {
+        rows,
+        targets,
+        all,
+        cols,
+        all_cols,
+        ci,
+        ro,
+        derived: &|_, _, _| false,
+    };
+    let mut out = Vec::new();
+    for a in p.acts(text) {
+        match a {
+            Act::Batch(v) => out.extend(v),
+            a => out.push(a),
+        }
+    }
+    out
+}
+
 #[test]
 fn copy_and_paste_rows_as_tab_separated_text() {
     let rows = vec![
@@ -658,6 +690,7 @@ fn drive_table(
             blocks,
             locked,
             read_only: &ro,
+            derived: &|_, _, _| false,
             overridden: &|_, _| false,
             note: None,
             glasses,

@@ -236,23 +236,15 @@ pub(super) fn cell_menu(
     }
     let picked_mat = r.pickups.iter().any(|p| p.0 == "dn");
     if let Some(w) = col.pick_what() {
-        let set = col.pick_set();
+        let set = lensbench_gui_base::links::pickup_set(&w);
         ui.label(RichText::new(tr("Pickups")).strong());
-        let now: Vec<&(String, String)> = r
-            .pickups
-            .iter()
-            .filter(|p| p.0 == w || (col == Col::R && p.0 == "c"))
-            .collect();
+        let now: Vec<&(String, String)> = r.pickups.iter().filter(|p| p.0 == w).collect();
         for (_, t) in &now {
             ui.horizontal(|ui| {
                 ui.label(t);
                 if ui.small_button(tr("Remove")).clicked() {
                     // ガラスは dn・disp の組を外す
-                    for p in r
-                        .pickups
-                        .iter()
-                        .filter(|p| set.contains(&p.0) || (col == Col::R && p.0 == "c"))
-                    {
+                    for p in r.pickups.iter().filter(|p| set.contains(&p.0.as_str())) {
                         ops.push(json!({ "op": "remove_pickup", "dst": j, "what": p.0 }));
                     }
                 }
@@ -264,9 +256,21 @@ pub(super) fn cell_menu(
             field(ui, tr("Source surface"), &mut m.src, "", 40.0);
             if !named {
                 field(ui, tr("Scale"), &mut m.scale, "1", 50.0);
-                field(ui, tr("Offset"), &mut m.offset, "0", 50.0);
+                // 曲率半径のピックアップは曲率 × 倍率で、オフセットは無い（OpticStudio と同じ）
+                if col != Col::R {
+                    field(ui, tr("Offset"), &mut m.offset, "0", 50.0);
+                }
             }
         });
+        if col == Col::R {
+            ui.label(
+                RichText::new(tr(
+                    "The scale multiplies the curvature (scale 2 halves the radius)",
+                ))
+                .small()
+                .color(weak),
+            );
+        }
         if col == Col::Material {
             ui.label(
                 RichText::new(tr("Follows the source surface's material (and dn, disp)"))
@@ -281,7 +285,8 @@ pub(super) fn cell_menu(
                     let (sc, off) = if named {
                         (1.0, 0.0)
                     } else {
-                        (f(&m.scale, 1.0), f(&m.offset, 0.0))
+                        let off = if col == Col::R { "" } else { &m.offset };
+                        (f(&m.scale, 1.0), f(off, 0.0))
                     };
                     for w in &set {
                         ops.push(json!({

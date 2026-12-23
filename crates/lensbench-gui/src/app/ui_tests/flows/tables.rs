@@ -1117,3 +1117,50 @@ fn flow_type_then_click_away_at_once() {
         }
     }
 }
+
+/// レンズデータ: 半径のセルの欄（Shift+F10）からピックアップを作り、行を写して別の行に貼ると、数値と一緒にピックアップも付く
+#[test]
+fn flow_lens_data_copy_a_pickup() {
+    let mut d = Drive::new("copy a pickup", open("tests/refs/A0/system.zmx"));
+    d.press("Surface 3 Radius");
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.press_role("Source surface", egui::accesskit::Role::TextInput);
+    d.h.event(egui::Event::Text("1".into()));
+    d.h.run_steps(2);
+    d.press("+ Make pickup");
+    d.settle();
+    let rows = |d: &Drive| d.app().c.d.sys.ld_rows.clone();
+    let link = |d: &Drive, j: usize| rows(d)[j].links.clone();
+    let want = [("c".to_string(), "pickup 1".to_string())];
+    assert_eq!(link(&d, 3), want, "{}", d.app().test_state());
+    assert!((rows(&d)[3].r - rows(&d)[1].r).abs() < 1e-9);
+    // 種類の列から写す（貼る所も種類の列から）
+    let type_cell = |d: &mut Drive, j: usize| {
+        d.press(&format!("Surface {j} Radius"));
+        for _ in 0..2 {
+            d.h.key_press(egui::Key::ArrowLeft);
+            d.h.run_steps(1);
+        }
+    };
+    type_cell(&mut d, 3);
+    d.h.event(egui::Event::Copy);
+    d.h.step();
+    let copied =
+        d.h.output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            });
+    let text = copied.expect("nothing copied");
+    assert!(!text.contains("pickup"), "{text}");
+    type_cell(&mut d, 6);
+    d.h.event(egui::Event::Paste(text));
+    d.settle();
+    assert_eq!(link(&d, 6), want, "{}", d.app().test_state());
+    assert_eq!(rows(&d)[6].material, rows(&d)[3].material);
+    assert_eq!(d.app().test_state()["status_error"], false);
+}

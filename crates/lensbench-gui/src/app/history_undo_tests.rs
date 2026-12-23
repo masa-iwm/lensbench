@@ -49,7 +49,7 @@ fn undo_steps_restore_each_document() {
         let mut d = ComboDoc::of_json(&v, work);
         opened += 1;
         let mut h = ComboHist::default();
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         let mut changes: Vec<Change> = Vec::new();
         let ids = d.view().ids();
         for id in ids.into_iter().filter(|x| !x.is_empty()).take(3) {
@@ -159,7 +159,7 @@ fn undo_step_speed() {
         .collect();
     let mut d = ComboDoc::of_json(&v, Path::new(""));
     let mut h = ComboHist::default();
-    h.track(&mut d, (false, None));
+    h.track(&mut d, (false, false, None));
     let n = 20;
     let (mut commit, mut back, mut fwd) = (0.0, 0.0, 0.0);
     let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;

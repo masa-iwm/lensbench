@@ -249,6 +249,20 @@ pub fn deliver_csv(id: egui::Id, text: String) {
     INBOX.with(|r| r.borrow_mut().push((id, text)));
 }
 
+/// CSV のファイルを頼む（共通の表の部品でない表から）
+pub fn ask_file(req: FileReq) {
+    REQS.with(|r| r.borrow_mut().push(req));
+}
+
+/// 表 id に届いた CSV の中身を、貼り付けの字（タブ区切り）で受ける（受けたら消える）
+pub fn take_csv(id: egui::Id) -> Option<String> {
+    INBOX.with(|r| {
+        let mut r = r.borrow_mut();
+        let k = r.iter().position(|x| x.0 == id)?;
+        Some(table_io::csv_to_tsv(&r.remove(k).1))
+    })
+}
+
 /// 右クリックの「CSV で保存」「CSV を開く」を頼む
 pub(super) fn request(sh: &dyn Sheet, out: &Out) {
     let req = if out.save_csv {
@@ -260,18 +274,13 @@ pub(super) fn request(sh: &dyn Sheet, out: &Out) {
     } else {
         return;
     };
-    REQS.with(|r| r.borrow_mut().push(req));
+    ask_file(req);
 }
 
 /// 表 id に届いた CSV を、表の左上から見出しつきの貼り付けと同じに当てる
 pub(super) fn take_delivered(st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) {
     let Some(id) = out.id else { return };
-    let got = INBOX.with(|r| {
-        let mut r = r.borrow_mut();
-        r.iter().position(|x| x.0 == id).map(|k| r.remove(k).1)
-    });
-    if let Some(text) = got {
-        let tsv = table_io::csv_to_tsv(&text);
+    if let Some(tsv) = take_csv(id) {
         let (cur, anchor) = (st.cur, st.anchor);
         st.cur = Some((0, 0));
         st.anchor = None;

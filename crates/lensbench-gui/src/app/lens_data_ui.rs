@@ -138,6 +138,29 @@ impl Core {
             }
         };
         let truth = self.d.doc.truth_ref();
+        // その場で折り返す鏡（後ろの間隔は、鏡の前の間隔を戻る）
+        let turned_back = |j: usize| -> bool {
+            let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
+            let id = spans.iter().position(end).and_then(|k| live.get(k));
+            fm.rows.get(j).is_some_and(|r| r.mirror)
+                && id.is_some_and(|id| lensbench_docedit::doc_edit::returns_in_place(truth, id))
+        };
+        // 作られたソルブ・ピックアップ（か空）: 座標ブレークの行（要素の偏心・傾き）、折り返した後の面の後ろの媒質・間隔
+        // （往路のもの）、往路の 2 回目以降・復路の行が往路の行に付くもの（往路の行がソルブで決まっていれば空）
+        let derived = |j: usize, col: Col, link: &str| -> bool {
+            let pass = passes.get(&j);
+            if rows.get(j).is_some_and(lens_data::Row::is_cb) {
+                return true;
+            }
+            if matches!(col, Col::T | Col::Material) {
+                let field = ld_combo::override_fields(col)[0];
+                return pass.is_some()
+                    || turned_back(j)
+                    || turns && fm.blocked(j, field, &|k| Some(view.kind(k))).is_some();
+            }
+            matches!(col, Col::R | Col::Conic | Col::Par(_))
+                && pass.is_some_and(|p| link.is_empty() || link == format!("pickup {}", p.own))
+        };
         let read_only = |j: usize, col: Col| -> Option<String> {
             let pass = passes.get(&j);
             if col == Col::T {
@@ -167,13 +190,8 @@ impl Core {
                 return ld_combo::gap_fixed(&view, k)
                     .or_else(|| ld_combo::solved_reason(rows.get(j)?, "t"));
             }
-            if col == Col::T && fm.rows.get(j).is_some_and(|r| r.mirror) {
-                let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
-                if let Some(id) = spans.iter().position(end).and_then(|k| live.get(k)) {
-                    if lensbench_docedit::doc_edit::returns_in_place(truth, id) {
-                        return Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into());
-                    }
-                }
+            if col == Col::T && turned_back(j) {
+                return Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into());
             }
             match pass_to(j, col) {
                 Ok(r)
@@ -219,6 +237,7 @@ impl Core {
             blocks: &self.d.sys.ld_blocks,
             locked: &locked,
             read_only: &read_only,
+            derived: &derived,
             overridden: &overridden,
             note: Some(tr(
                 "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.",

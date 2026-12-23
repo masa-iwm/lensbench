@@ -14,7 +14,7 @@ use super::lines::{lines_of, run_end, visible_key, Line};
 use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
-use input::{apply, kbd_menu, key_input, surfaces};
+use input::{apply, csv, kbd_menu, key_input, surfaces};
 
 /// このフレームの表（行・列・選択など、描く前に一度だけ求めるもの）
 struct View {
@@ -299,6 +299,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     }
     kbd_menu(ui, st, c, &v, &mut out);
     surfaces(st, c, &v, &mut out);
+    csv(st, c, &v, &mut out, bar.csv);
     apply(ui, st, c, &v, &mut out);
     // 右の設定の面の詳細が、選んだ行全部に当てるのに使う
     st.sel_rows = v.selected.clone();

@@ -63,6 +63,7 @@ impl Core {
         let writes = matches!(
             a,
             Act::Batch(_)
+                | Act::Paste { .. }
                 | Act::Edit { .. }
                 | Act::Fields { .. }
                 | Act::Data { .. }
@@ -85,7 +86,7 @@ impl Core {
     }
 
     /// [`Self::on_ld`] の本体
-    fn do_ld(&mut self, a: lens_data::Act) {
+    pub(super) fn do_ld(&mut self, a: lens_data::Act) {
         use lens_data::Act;
         let ids = self.d.doc.view().ids();
         let lead = self.d.doc.view().lead_stop;
@@ -214,6 +215,7 @@ impl Core {
                     self.fail(e);
                 }
             },
+            Act::Paste { ops, then } => self.paste_links(&spans, &ids, &ops, then),
             Act::ConfigRow { j, col } => {
                 let field = self
                     .d

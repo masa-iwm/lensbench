@@ -404,7 +404,7 @@ impl ComboHist {
     pub(super) fn track(
         &mut self,
         doc: &mut crate::combo_doc::ComboDoc,
-        (busy, focus): (bool, Option<egui::Id>),
+        (busy, wait, focus): (bool, bool, Option<egui::Id>),
     ) {
         let moved = std::mem::replace(&mut self.focus, focus) != focus;
         let rev = doc.rev;
@@ -420,7 +420,8 @@ impl ComboHist {
             self.last_at.set(Some(rev));
             return;
         }
-        if !busy || moved {
+        // 続きを待っている間（wait）は、フォーカスが移っても区切らない
+        if !wait && (!busy || moved) {
             self.commit(doc);
             self.last_at.set(Some(doc.rev));
         }
@@ -1085,6 +1086,7 @@ impl Core {
         // 戻す変更に続く像面合わせはやめる
         self.d.doc.refocus = false;
         self.d.combo_hist.focusing = false;
+        self.drop_paste();
         let n = n.max(1);
         if let Some((b, m)) = self.d.pending_undo {
             self.d.combo_hist.commit(&mut self.d.doc);
@@ -1334,22 +1336,22 @@ mod tests {
             |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, back, n).0 > 0;
         d.sync();
         let name0 = d.name().to_string();
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert!(!h.can(&d, true));
         set(&mut d, "a");
-        h.track(&mut d, (true, None));
+        h.track(&mut d, (true, false, None));
         set(&mut d, "ab");
-        h.track(&mut d, (true, None));
+        h.track(&mut d, (true, false, None));
         assert!(h.hist.is_empty(true) && h.can(&d, true));
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert_eq!(h.hist.len(true), 1);
         // 同じ版のままなら比べ直さず、元に戻す段も増えない
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert_eq!(h.hist.len(true), 1);
         // 段は文書の操作で持つ
         assert!(matches!(h.hist.top(true), Some((Undo::Ops { .. }, _))));
         set(&mut d, "x");
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert_eq!(h.list(true).len(), 2);
         assert!(
             h.list(true)[0].title.contains("name"),
@@ -1363,10 +1365,10 @@ mod tests {
         assert!(!step(&mut h, &mut d, true, 1));
         assert!(step(&mut h, &mut d, false, 1));
         assert_eq!(d.name(), "ab");
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert!(h.can(&d, true));
         set(&mut d, "y");
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert!(!h.can(&d, false));
         assert!(step(&mut h, &mut d, true, 1));
         assert_eq!(d.name(), "ab");
@@ -1389,20 +1391,20 @@ mod tests {
         };
         let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
         d.sync();
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         // 欄に入った（まだ変えていない）
-        h.track(&mut d, (true, fa));
+        h.track(&mut d, (true, false, fa));
         set(&mut d, "a");
-        h.track(&mut d, (true, fa));
+        h.track(&mut d, (true, false, fa));
         std::thread::sleep(std::time::Duration::from_millis(900));
         set(&mut d, "ab");
-        h.track(&mut d, (true, fa));
+        h.track(&mut d, (true, false, fa));
         assert!(h.hist.is_empty(true));
         // 別の欄へ移った: 前の欄の入力が 1 段
         set(&mut d, "abc");
-        h.track(&mut d, (true, fb));
+        h.track(&mut d, (true, false, fb));
         assert_eq!(h.hist.len(true), 1);
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert_eq!(h.hist.len(true), 1);
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 1);
@@ -1422,13 +1424,13 @@ mod tests {
         )
         .unwrap();
         let mut h = ComboHist::default();
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         let id = d.view().ids()[0].clone();
         let mut v = d.gui_view().clone();
         v.set_lock(&id, true, false);
         d.apply_ops(&[], Some(&v)).unwrap();
         assert!(d.gui_view().is_locked(&id));
-        h.track(&mut d, (false, None));
+        h.track(&mut d, (false, false, None));
         assert_eq!(h.hist.len(true), 1);
         assert!(h.step(&mut d, true, 1).0 > 0);
         assert!(!d.gui_view().is_locked(&id));

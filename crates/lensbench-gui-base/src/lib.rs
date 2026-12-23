@@ -7,6 +7,7 @@
 //! - カタログの部品の区画の絞り込みと高さの分け方（[`parts`]）
 //! - 区画の枠の大きさとたたみ（[`frame`]）
 //! - 表と表計算の行き来（[`table_io`]）
+//! - 表計算と行き来するソルブ・ピックアップの字（[`links`]）
 //! - 配色の設定と、文字の印・図の色（[`colors`]）
 //! - 値の文字（[`text`]）
 
@@ -16,6 +17,7 @@ pub mod argform;
 pub mod colors;
 pub mod frame;
 pub mod i18n;
+pub mod links;
 pub mod num;
 pub mod parts;
 pub mod table_io;

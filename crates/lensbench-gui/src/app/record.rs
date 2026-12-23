@@ -83,6 +83,7 @@ impl Rec {
                 | L::Ungroup(_)
                 | L::Duplicate(_)
                 | L::Remove(_)
+                | L::Paste { .. }
                 | L::Batch(_) => Rec::LensData { act: a.clone() },
                 // 選ぶ・読む・書き出す・断った理由・最適化の変数は文書を変えない
                 L::Select(_)

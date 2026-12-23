@@ -1,6 +1,7 @@
 //! 表のキー・キーボードの欄・面の挿入削除と、決めたことを当てる（table.rs から分けた）
 
 use super::*;
+use lensbench_gui_kit::widgets::sheet;
 
 /// キー（表をクリックした後。書き換え中は入力欄が使う）: 移動・範囲・書き換えの開始・コピー・貼り付け・挿入・削除
 pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
@@ -138,16 +139,17 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             .copied()
             .filter(|&k| v.folded(k).is_none())
             .collect();
-        out.acts.extend(batch(paste_acts(
-            c.rows,
-            &targets,
-            &all,
-            &v.cols,
-            &v.all_cols,
+        let p = Paste {
+            rows: c.rows,
+            targets: &targets,
+            all: &all,
+            cols: &v.cols,
+            all_cols: &v.all_cols,
             ci,
-            &t,
-            &|j, col| v.cell_ro(c, j, col),
-        )));
+            ro: &|j, col| v.cell_ro(c, j, col),
+            derived: c.derived,
+        };
+        out.acts.extend(p.acts(&t));
     }
     // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。マルチコンフィグの次の構成より先に取る）
     let all = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A));
@@ -450,16 +452,17 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
                 .copied()
                 .filter(|&k| v.folded(k).is_none())
                 .collect();
-            out.acts.extend(batch(paste_acts(
-                c.rows,
-                &v.selected,
-                &all,
-                &v.cols,
-                &v.all_cols,
+            let p = Paste {
+                rows: c.rows,
+                targets: &v.selected,
+                all: &all,
+                cols: &v.cols,
+                all_cols: &v.all_cols,
                 ci,
-                &text,
-                &|k, col| v.cell_ro(c, k, col),
-            )));
+                ro: &|k, col| v.cell_ro(c, k, col),
+                derived: c.derived,
+            };
+            out.acts.extend(p.acts(&text));
             act = None;
         }
         let refused = match &act {
@@ -521,5 +524,32 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         st.active.take();
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+    }
+}
+
+/// 「…」の CSV の保存・読み込み: 全部の面を（たたんだ行・隠した列に依らず）見出しつきで
+pub(super) fn csv(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, ask: Option<bool>) {
+    let id = egui::Id::unique("lens_data_csv");
+    match ask {
+        Some(true) => sheet::ask_file(sheet::FileReq::Save {
+            text: csv_text(c.rows, &v.all_cols),
+        }),
+        Some(false) => sheet::ask_file(sheet::FileReq::Open { id }),
+        None => {}
+    }
+    if let Some(text) = sheet::take_csv(id) {
+        let all: Vec<usize> = (0..c.rows.len()).collect();
+        let p = Paste {
+            rows: c.rows,
+            targets: &all,
+            all: &all,
+            cols: &v.all_cols,
+            all_cols: &v.all_cols,
+            ci: 0,
+            ro: &|j, col| v.cell_ro(c, j, col),
+            derived: c.derived,
+        };
+        out.acts.extend(p.acts(&text));
+        st.active.take();
     }
 }

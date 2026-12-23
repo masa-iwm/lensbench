@@ -3207,6 +3207,15 @@ Copy the list as a table (tab-separated)	一覧を表としてコピーします
 Level	レベル
 Text	文
 Click to select it	クリックで選択します
+{} solve	{}のソルブ
+{} is not a solve of this column	{} はこの列に置けるソルブではありません
+{} is not another surface	{} はほかの面の番号ではありません
+{} is not understood	{} は読めません
+{} needs other=surface number	{} には other=面の番号 が要ります
+The scale multiplies the curvature (scale 2 halves the radius)	倍率は曲率に掛かります（2 倍で半径は半分）
+All surfaces with headings. Solves and pickups are written in columns of their own	全部の面を見出しつきで保存します。ソルブ・ピックアップは別の列に書きます
+Columns are matched by name and rows by order from the object surface, as when pasting with headings	見出しつきの貼り付けと同じく、列は名前で、行は物体面からの順で合わせます
+The system changed before the paste was finished, so only the solves and pickups were pasted. Paste again	貼り付けの途中でシステムが変わったので、ソルブとピックアップだけを貼り付けました。もう一度貼り付けてください
 Menu	メニュー
 Show {}	{} を表示
 Layout only	レイアウトだけ

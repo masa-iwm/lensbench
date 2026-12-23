@@ -13,6 +13,7 @@ mod cell_menu;
 mod group_menu;
 mod lines;
 mod names;
+mod paste;
 mod prefs;
 mod table;
 pub(crate) use batch::{batch, fan_out};
@@ -20,10 +21,10 @@ use cell_menu::{cell_menu, override_item};
 use names::list_choices;
 pub(crate) use names::{GlassChoice, TYPE_NAMES};
 use names::{IRR_LABELS, ODD_LABELS, TILT_LABELS};
+use paste::csv_text;
+pub(crate) use paste::{copy_text, Paste};
 
 use std::collections::BTreeSet;
-
-use lensbench_gui_base::table_io::{self, Sep};
 
 #[cfg(test)]
 use lines::{fold_lines, lines_of, run_end, visible_key, Line};
@@ -80,9 +81,18 @@ pub(crate) struct Row {
     pub solves: Vec<(String, String)>,
     /// ピックアップ（量 c r t k pN semi …、説明）
     pub pickups: Vec<(String, String)>,
+    /// ソルブ・ピックアップの、表計算と行き来する字（量、字。[`lensbench_gui_base::links::read`]）
+    pub links: Vec<(String, String)>,
 }
 
 impl Row {
+    /// 列 col の値を決めているソルブ・ピックアップの字（無ければ空）
+    fn link(&self, col: Col) -> &str {
+        let what = col.pick_what();
+        let mut it = self.links.iter().filter(|x| Some(&x.0) == what.as_ref());
+        it.next().map_or("", |x| &x.1)
+    }
+
     pub(crate) fn is_cb(&self) -> bool {
         self.typ == "COORDBRK"
     }
@@ -128,6 +138,13 @@ pub(crate) fn parse_view(r: views::SurfacesView) -> (Vec<Row>, Vec<Unit>) {
         .surfaces
         .into_iter()
         .map(|f| Row {
+            links: if f.solves.is_empty() && f.pickups.is_empty() {
+                Vec::new()
+            } else {
+                lensbench_gui_base::links::read(
+                    &json!({ "solves": f.solves, "pickups": f.pickups }),
+                )
+            },
             solves: f.solves.iter().map(solve_text).collect(),
             pickups: f.pickups.iter().map(pickup_text).collect(),
             typ: f.typ,
@@ -474,11 +491,12 @@ impl Col {
         }
     }
 
-    /// ピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。ガラスは dn（材料と一緒に追従し、
+    /// ピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。曲率半径は c（半径 r は元の量に
+    /// だけ使える）。ガラスは dn（材料と一緒に追従し、
     /// disp も組で足す）、膜は coating（名前を写す）
     pub(crate) fn pick_what(self) -> Option<String> {
         Some(match self {
-            Col::R => "r".into(),
+            Col::R => "c".into(),
             Col::T => "t".into(),
             Col::Semi => "semi".into(),
             Col::Mech => "mech".into(),
@@ -493,14 +511,6 @@ impl Col {
     /// セルの右端の [...]（ソルブ・ピックアップ・ガラスの追加設定）があるか
     pub(crate) fn has_extra(self) -> bool {
         self.solve_what().is_some() || self.pick_what().is_some()
-    }
-
-    /// ピックアップの量のうち、この列で組にして足す・外すもの（ガラスは dn と disp）
-    fn pick_set(self) -> Vec<String> {
-        match self {
-            Col::Material => vec!["dn".into(), "disp".into()],
-            c => c.pick_what().into_iter().collect(),
-        }
     }
 
     /// ソルブの量（c・t）
@@ -533,7 +543,7 @@ impl Col {
         let pw = self.pick_what()?;
         r.pickups
             .iter()
-            .find(|p| p.0 == pw || (self == Col::R && p.0 == "c"))
+            .find(|p| p.0 == pw)
             .map(|(_, t)| ('P', trf("Pickup: {}", &[t])))
     }
 
@@ -634,6 +644,12 @@ impl Col {
     }
 }
 
+/// 写した表の列の名前（パラメータは番号の名前）
+#[cfg(test)]
+pub(crate) fn col_name(col: Col) -> String {
+    col.header(None)
+}
+
 /// 表から GUI に頼むこと（文書を変える操作は記録のファイルにこの形で残る）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -661,6 +677,9 @@ pub(crate) enum Act {
     Data { j: usize, data: Map<String, Value> },
     /// そのほかの編集の操作（絞り・ソルブ・ピックアップ。開いた系だけ）
     Ops(Vec<Value>),
+    /// 貼り付けで、ソルブ・ピックアップを替えてから（ops、外す・置く）、面の値を変える（then）。1 つの操作で、1 つでも
+    /// 当てられなければ全部やめる
+    Paste { ops: Vec<Value>, then: Vec<Act> },
     /// 面 j の全部の項目を読む（serve の surface_data）
     NeedData(usize),
     /// ガラスの候補（ガラスカタログ）を読む
@@ -859,6 +878,11 @@ pub(crate) fn material_ok(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> 
 
 /// 書き換えた文字を、面 j（今の値 r）の列 col の変更に（今と同じなら None）
 fn commit_act(r: &Row, j: usize, col: Col, text: &str) -> Option<Act> {
+    write_act(r, j, col, text, false)
+}
+
+/// [`commit_act`]。force なら今と同じ値でも書く（ソルブを外した後の値。文書に残っている値は表の値と違うことがある）
+fn write_act(r: &Row, j: usize, col: Col, text: &str, force: bool) -> Option<Act> {
     // パラメータの列を空で決めたら変えない（焦点距離・非球面係数などに 0 を入れない）
     if matches!(col, Col::Par(_)) && text.trim().is_empty() {
         return None;
@@ -892,7 +916,7 @@ fn commit_act(r: &Row, j: usize, col: Col, text: &str) -> Option<Act> {
         Col::Par(i) => par_value(r, i).is_none_or(same_num),
         _ => text.trim() == col.text(r),
     };
-    if same {
+    if same && !force {
         return None;
     }
     match col {
@@ -968,141 +992,6 @@ impl LensData {
     pub(crate) fn insert_refused(&mut self) {
         self.ins_at = None;
     }
-}
-
-/// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）。
-/// headers なら 1 行目に列の名前（パラメータは番号の名前。貼り戻すと列を名前で合わせる）
-fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool) -> String {
-    let mut lines: Vec<Vec<String>> = Vec::new();
-    if headers {
-        lines.push(cols.iter().map(|c| c.header(None)).collect());
-    }
-    lines.extend(
-        sel.iter()
-            .filter_map(|&j| rows.get(j))
-            .map(|r| cols.iter().map(|c| c.edit_text(r)).collect::<Vec<_>>()),
-    );
-    table_io::write(&lines, Sep::Tab)
-}
-
-/// 貼り付け: タブ区切りの文字を、今のセル（行 at、列 ci）から右下へ当てる。1 つの値で範囲を選んでいれば、範囲の行の今の列に。
-/// 変えられないセル（ro が理由を返す）・同じ値は飛ばす。種類は先に変える（パラメータの意味が種類で変わる）
-#[allow(clippy::too_many_arguments)]
-fn paste_acts(
-    rows: &[Row],
-    targets: &[usize],
-    all: &[usize],
-    cols: &[Col],
-    all_cols: &[Col],
-    ci: usize,
-    text: &str,
-    ro: &dyn Fn(usize, Col) -> Option<String>,
-) -> Vec<Act> {
-    let mut lines = table_io::read(text, Sep::Tab);
-    if lines.is_empty() {
-        return Vec::new();
-    }
-    // 1 行目が列の名前なら見出しつき（全部の面を写した字）: 列を名前で合わせ（隠した列も）、行は今のセルに依らず
-    // 最初の面から
-    let names: Vec<String> = all_cols.iter().map(|c| c.header(None)).collect();
-    let mut targets = targets;
-    let colmap: Vec<Option<Col>> = match table_io::header_columns(&names, &lines[0]) {
-        Some(m) => {
-            lines.remove(0);
-            targets = all;
-            m.into_iter().map(|c| c.map(|c| all_cols[c])).collect()
-        }
-        None => {
-            let w = lines.iter().map(Vec::len).max().unwrap_or(0);
-            (0..w).map(|k| cols.get(ci + k).copied()).collect()
-        }
-    };
-    if lines.is_empty() {
-        return Vec::new();
-    }
-    let single = lines.len() == 1 && lines[0].len() == 1;
-    let mut acts = Vec::new();
-    let mut skipped = 0;
-    let mut put = |j: usize, cells: &[String]| {
-        let Some(r0) = rows.get(j) else { return };
-        let mut r = r0.clone();
-        let mut fields = Map::new();
-        // 種類の列を先に
-        let order: Vec<(usize, &String)> = {
-            let mut v: Vec<(usize, &String)> = cells.iter().enumerate().collect();
-            v.sort_by_key(|(k, _)| colmap.get(*k).copied().flatten() != Some(Col::Type));
-            v
-        };
-        for (k, t) in order {
-            let Some(col) = colmap.get(k).copied().flatten() else {
-                continue;
-            };
-            if ro(j, col).is_some() {
-                skipped += 1;
-                continue;
-            }
-            match commit_act(&r, j, col, t) {
-                Some(Act::Edit {
-                    col: Col::Type,
-                    value,
-                    ..
-                }) => {
-                    r.typ = value.as_str().unwrap_or_default().to_string();
-                    acts.push(Act::Edit {
-                        j,
-                        col: Col::Type,
-                        value,
-                    });
-                }
-                Some(Act::Edit { col, value, .. }) => {
-                    fields.insert(col.field().into(), value);
-                }
-                Some(Act::Fields { fields: f, .. }) => {
-                    // 同じ並び（asph など）を続けて変えるので、今の値にも入れておく
-                    for (key, v) in f {
-                        let nums = || -> Vec<f64> {
-                            v.as_array()
-                                .map(|a| a.iter().filter_map(Value::as_f64).collect())
-                                .unwrap_or_default()
-                        };
-                        let x = v.as_f64().unwrap_or(0.0);
-                        match key.as_str() {
-                            "asph" => r.asph = nums(),
-                            "cb" => r.cb = nums(),
-                            "jones" => r.jones = nums(),
-                            "cx" => r.cx = x,
-                            "focal" => r.focal = x,
-                            "cb_order" => r.cb_order = x,
-                            _ => {}
-                        }
-                        fields.insert(key, v);
-                    }
-                }
-                Some(a @ Act::Refused(_)) => acts.push(a),
-                _ => {}
-            }
-        }
-        if !fields.is_empty() {
-            acts.push(Act::Fields { j, fields });
-        }
-    };
-    if single && targets.len() > 1 {
-        for &j in targets {
-            put(j, &lines[0]);
-        }
-    } else {
-        for (n, cells) in lines.iter().enumerate() {
-            if let Some(&j) = targets.get(n) {
-                put(j, cells);
-            }
-        }
-    }
-    if skipped > 0 && acts.is_empty() {
-        acts.push(Act::Refused(
-            tr("The paste target cells cannot be changed").into(),
-        ));
-    }
-    acts
 }
 
 /// 面・玉・群のピックアップの元の面: ブロックの名前ならその面、「a-b」なら a〜b、番号 s なら s から n 面
@@ -1373,6 +1262,9 @@ pub(crate) struct Ctx<'a> {
     pub locked: &'a BTreeSet<String>,
     /// 面 j の列 c を表で変えられない理由（ロック以外）
     pub read_only: &'a dyn Fn(usize, Col) -> Option<String>,
+    /// 面・列のソルブ・ピックアップの字（空も）が、ほかの行・要素から作られたものか（復路の行・座標ブレークの行）。
+    /// 置く・外すのは元の行・要素に
+    pub derived: &'a dyn Fn(usize, Col, &str) -> bool,
     /// 面 j の列 c に組合せの要素の面の上書きがある（カタログの玉・取り込み。セルに印、右クリックで外す）
     pub overridden: &'a dyn Fn(usize, Col) -> bool,
     /// 表についての注意（帯の「?」に出す）

@@ -20,6 +20,7 @@ mod turn_rows;
 mod replay;
 // 長い一覧の送り
 mod long_lists;
+mod paste_links;
 // serve で変えた組合せを GUI が追う
 mod follow;
 // 操作の通し確認（ポインタとキーだけで押す筋書き）

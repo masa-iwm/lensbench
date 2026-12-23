@@ -120,11 +120,12 @@ impl App {
             self.c.d.doc.refocus = false;
             self.c.request_focus();
         }
-        let wait = self.c.refocusing();
+        // 貼り付けの残りがあれば、値まで当ててから段を区切る
+        let wait = self.c.paste_tick() | self.c.refocusing();
         self.c
             .d
             .combo_hist
-            .track(&mut self.c.d.doc, (busy | wait, focus));
+            .track(&mut self.c.d.doc, (busy, wait, focus));
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
         if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
             self.c.d.combo_hist.commit(&mut self.c.d.doc);
