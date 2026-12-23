@@ -198,6 +198,58 @@ fn flow_state_of_the_last_thickness() {
     assert!((t - 8.25).abs() < 1e-9, "{t}");
 }
 
+/// 「+ 行」: OFF の要素は面の数が分からないので、面の値を出さずに案内を出す。ON の状態に切り替えると面ごとの値を足せる
+/// （前は番号を打てて、要素に無い面・最後の面の厚みの行で系が組めなくなった）
+#[test]
+fn flow_add_row_of_an_off_element() {
+    use lensbench_gui_model::state_table::{Item, McEdit, Val};
+    let p17 = "examples/projects/P17_zoom_three_groups.json";
+    let mut d = Drive::quiet("rows of an off element", open(p17));
+    let off = McEdit::Set(Item::On("G1".into()), Some("wide".into()), Val::Bool(false));
+    d.press_role("States", egui::accesskit::Role::Tab);
+    for (state, on) in [("wide", false), ("tele", true)] {
+        let c = &mut d.h.state_mut().c;
+        let cur = McEdit::Current(Some(state.into()));
+        c.d.p.states.pending.extend([off.clone(), cur]);
+        assert!(c.apply_mc_edits());
+        d.settle();
+        d.press("+ Row");
+        d.press("G1 Custom lens");
+        d.expect("Gap after", "the values of the element");
+        // ラベルの字は読み上げの値にある
+        let why = "The current system does not have this element";
+        let told =
+            (d.h.query_all(by().predicate(|n| n.value().is_some_and(|v| v.starts_with(why)))))
+                .next()
+                .is_some();
+        assert_eq!(told, !on, "{state}");
+        assert_eq!(d.shown("Surface 1  (r 62)"), on, "{state}");
+        assert_eq!(d.shown("Surface 2  (r -62)"), on, "{state}");
+        assert!(!d.shown("thickness"), "{state}");
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    }
+}
+
+/// プリズムは面の値を書けないので、「+ 行」の欄に面を出さず、「今の系に無い」の案内も出さない
+#[test]
+fn flow_add_row_of_a_prism() {
+    let p25 = "examples/projects/P25_delay_line.json";
+    let mut d = Drive::quiet("rows of a prism", open(p25));
+    d.press_role("States", egui::accesskit::Role::Tab);
+    d.press("+ Row");
+    let c = &d.app().c;
+    let elems = lensbench_gui_model::state_table::add::elem_rows(&*c.d.doc.mc_doc());
+    let name = elems.into_iter().find(|e| e.0 == "V1").unwrap().1;
+    d.press(&name);
+    // 後ろの間隔の行は、もう表にある（見本の状態が値を持つ）
+    d.expect("ON / OFF", "the values of the prism");
+    assert!(!d.shown("Surface 1") && !d.shown("Coordinate break 1"));
+    let why = "The current system does not have this element";
+    let told = by().predicate(|n| n.value().is_some_and(|v| v.starts_with(why)));
+    assert!(d.h.query_all(told).next().is_none());
+}
+
 /// 値を打ちかけたまま別の表のセルを押すと、打ちかけの値は元のセルに確定し、次に打つ値は押したセルに入る
 /// （視野・波長・並べたレンズデータと状態の表の、どの向きでも）
 #[test]

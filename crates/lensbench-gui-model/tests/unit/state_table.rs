@@ -518,6 +518,7 @@ fn sheet_cells_and_set() {
                     now: &none,
                     stops: &[],
                     surf_no: &|_, _, _| None,
+                    sign: &|_| 1.0,
                     ranges: &[],
                     sel: &Pick::None,
                 },
@@ -617,6 +618,7 @@ fn sheet_move_cols_and_add_rows() {
             now: &none,
             stops: &[],
             surf_no: &|_, _, _| None,
+            sign: &|_| 1.0,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -971,6 +973,7 @@ fn zmx_ops_filter_and_add() {
             now: &none,
             stops: &[],
             surf_no: &surf_no,
+            sign: &|_| 1.0,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1020,6 +1023,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
             now: &now,
             stops: &[],
             surf_no: &surf_no,
+            sign: &|_| 1.0,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1157,6 +1161,7 @@ fn out_of_range_cells_warn() {
             now: &none,
             stops: &[],
             surf_no: &|_, _, _| None,
+            sign: &|_| 1.0,
             ranges: &ranges,
             sel: &Pick::None,
         },
@@ -1241,6 +1246,7 @@ fn sheet_copy_paste_back_keeps_doc() {
             now: &none,
             stops: &[],
             surf_no: &|_, _, _| None,
+            sign: &|_| 1.0,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1293,10 +1299,10 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
     assert_eq!(id, "P");
     assert!([&on, &air].iter().all(|x| rows.iter().any(|y| y.0 == **x)));
     assert_eq!(
-        add::faces("P", &now),
+        add::faces(&r, "P", &now, &|_| 1.0),
         ["Surface 1  (r 50)", "Surface 2  (r 50)"]
     );
-    assert_eq!(add::cb_count("P", &now), 0);
+    assert_eq!(add::cb_count(&r, "P", &now), 0);
     assert_eq!(add::shown_rows(&r, &d.view), std::slice::from_ref(&air));
     d.view.add_row(&r, on.clone());
     d.view.add_row(
@@ -1314,6 +1320,7 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
         now: &now,
         stops: &[],
         surf_no: &|_, _, _| None,
+        sign: &|_| 1.0,
         ranges: &[],
         sel: &Pick::None,
     };
@@ -1363,6 +1370,87 @@ fn view_makes_the_sheet_and_turns_its_acts_into_edits() {
         assert_eq!(view.rename_err.is_none(), ok, "{to}");
     }
     assert_eq!(view.pending, [McEdit::RenameState("A".into(), "C".into())]);
+}
+
+/// 面の値を書けない要素（プリズム・BS）の面と座標ブレークは、今の系から読めても「+ 行」に出さない。出す行はどれも足せる
+#[test]
+fn rows_that_cannot_be_added_are_not_offered() {
+    let v = std::fs::read_to_string(
+        super::expect::root().join("examples/projects/P25_delay_line.json"),
+    )
+    .unwrap();
+    let mut v: Value = serde_json::from_str(&v).unwrap();
+    v["blocks"].as_array_mut().unwrap().push(lens("L"));
+    let mut d = Doc::open(&v, &[]);
+    let now = |f: &Face| (f.surf < 2).then(|| json!(50.0));
+    let r = d.read();
+    for (id, n) in [("V1", 0), ("R1", 0), ("L", 2)] {
+        assert_eq!(add::faces(&r, id, &now, &|_| 1.0).len(), n, "{id}");
+        assert_eq!(add::cb_count(&r, id, &now), n, "{id}");
+    }
+    let src = Source {
+        read: &r,
+        now: &now,
+        stops: &[],
+        surf_no: &|_, _, _| None,
+        sign: &|_| 1.0,
+        ranges: &[],
+        sel: &Pick::None,
+    };
+    let mut view = std::mem::take(&mut d.view);
+    let rows = view.sheet(src, &|_| Vec::new()).addable();
+    let rows: Vec<Item> = rows.into_iter().filter_map(|x| x.1).collect();
+    assert!(rows.contains(&face("L", 0, "r")));
+    assert!(rows.contains(&Item::Air("R1".into())));
+    for it in &rows {
+        assert!(row_addable(&r, it), "{it:?}");
+    }
+}
+
+/// 元の行と先の行で系の符号が違うピックアップ（間に鏡）: 表の倍率とオフセットは表の値どうしの関係、文書には要素の向きの
+/// 値どうしの関係を書く
+#[test]
+fn pickup_between_rows_of_opposite_signs() {
+    let mut d = Doc::new(vec![lens("P"), air("Pa", 10.0)], &["A", "B"]);
+    let now = |f: &Face| (f.field == "r").then(|| json!(50.0));
+    let (r0, r1) = (face("P", 0, "r"), face("P", 1, "r"));
+    d.edit_now(McEdit::AddRow(r0.clone()), &now).unwrap();
+    d.edit_now(McEdit::AddRow(r1.clone()), &now).unwrap();
+    let r = d.read();
+    let (_, key) = picks::key_of(&r0);
+    let mut view = std::mem::take(&mut d.view);
+    // 面 neg だけ符号が逆
+    for (neg, offset) in [(1, -0.5), (0, 0.5)] {
+        let sign = |f: &Face| if f.surf == neg { -1.0 } else { 1.0 };
+        let src = Source {
+            read: &r,
+            now: &now,
+            stops: &[],
+            surf_no: &|_, _, _| None,
+            sign: &sign,
+            ranges: &[],
+            sel: &Pick::None,
+        };
+        let sh = view.sheet(src, &|_| Vec::new());
+        let k = (sh.rows.iter())
+            .position(|x| *x == Row::It(r1.clone()))
+            .unwrap();
+        let mut m = sh.cell_menu(k, 2).unwrap();
+        m.pick = Some(lensbench_docedit::elem::McPick {
+            key: picks::key_of(&r1).1,
+            to: "A".into(),
+            from: String::new(),
+            row: key.clone(),
+            scale: 1.0,
+            offset: 0.0,
+        });
+        m.scale(2.0, 0.5);
+        let acts = sh.acts.borrow();
+        let Some(Act::Pick(_, _, Some((_, s, o)))) = acts.last() else {
+            panic!("no pickup")
+        };
+        assert_eq!((*s, *o), (-2.0, offset), "{neg}");
+    }
 }
 
 /// 平らな面の曲率半径を行にしても行は 1 つで（前は曲率「c」の行も出た）、基本と状態のどちらに打っても、状態を当てた

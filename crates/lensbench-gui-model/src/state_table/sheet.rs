@@ -44,6 +44,8 @@ pub struct Source<'a> {
     /// 絞りにできる要素の面（今の系の要素の面）
     pub stops: &'a [(Id, usize)],
     pub surf_no: SurfNo<'a>,
+    /// 面の値の、文書と今の系の符号の比
+    pub sign: FaceSign<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
     /// 文書で選んでいる物（その要素・群の行を目立たせる）
@@ -133,7 +135,7 @@ impl McSheet<'_> {
             return None;
         };
         let c = self.r();
-        let pick = c.pick(it, n);
+        let pick = c.pick(it, n).map(|m| self.turn_pick(it, m));
         let pickable = !it.locked(c) && picks::pickable(c, it);
         // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
         let rows = (self.rows.iter().filter(|_| pickable))
@@ -154,6 +156,32 @@ impl McSheet<'_> {
             pick,
             rows,
         })
+    }
+
+    /// 行 it の値 v を、文書の符号と表の符号（今の系の行の符号）の間で直す（どちらの向きも同じ）
+    fn turn(&self, it: &Item, v: Val) -> Val {
+        match v {
+            Val::Num(x) if x.is_finite() => Val::Num(x * self.sign(it) + 0.0),
+            v => v,
+        }
+    }
+
+    fn sign(&self, it: &Item) -> f64 {
+        match it {
+            Item::Face(f) => (self.src.sign)(f),
+            _ => 1.0,
+        }
+    }
+
+    /// 行 it のピックアップの倍率とオフセットを、文書の符号と表の符号の間で直す（どちらの向きも同じ。元の行と符号が
+    /// 違えば倍率の符号も変わる）
+    fn turn_pick(&self, it: &Item, mut m: McPick) -> McPick {
+        let (owner, _) = picks::key_of(it);
+        let to = self.sign(it);
+        let from = picks::src_item(owner.as_deref(), &m).map_or(to, |r| self.sign(&r));
+        m.scale = m.scale * to * from + 0.0;
+        m.offset = m.offset * to + 0.0;
+        m
     }
 
     fn cx(&self) -> Cx<'_> {
@@ -221,10 +249,12 @@ impl McSheet<'_> {
             if c.locked(&id) {
                 continue;
             }
-            let Source { now, surf_no, .. } = self.src;
-            let faces =
-                (0..add::faces(&id, now).len()).flat_map(|i| add::face_rows_of(&id, i, surf_no));
-            let cbs = (0..add::cb_count(&id, now)).flat_map(|i| add::cb_rows_of(&id, i));
+            let Source {
+                now, surf_no, sign, ..
+            } = self.src;
+            let faces = (0..add::faces(c, &id, now, sign).len())
+                .flat_map(|i| add::face_rows_of(&id, i, surf_no));
+            let cbs = (0..add::cb_count(c, &id, now)).flat_map(|i| add::cb_rows_of(&id, i));
             faces.chain(cbs).for_each(|(f, _)| push(Item::Face(f)));
         }
         let rest = add::group_rows(c).into_iter().chain(add::part_rows(c));
@@ -369,7 +399,7 @@ impl McSheet<'_> {
             &self.choices(it),
         )?;
         check(it, &v, &what)?;
-        Ok((st.clone(), Some(v)))
+        Ok((st.clone(), Some(self.turn(it, v))))
     }
 }
 
@@ -448,8 +478,10 @@ impl Sheet for McSheet<'_> {
         let Some(v) = it.shown(self.r(), st, &cx) else {
             return Cell::empty();
         };
+        let v = self.turn(it, v);
         let own = st.is_some_and(|n| self.r().own(it, n));
         if let Some(m) = st.and_then(|n| self.r().pick(it, n)) {
+            let m = self.turn_pick(it, m);
             let mut from = if m.from.is_empty() {
                 tr("Base").to_string()
             } else {
@@ -687,7 +719,20 @@ impl CellMenu<'_> {
         self.put(None);
     }
 
+    /// a は表の符号
     fn put(&self, a: PickAct) {
+        let a = a.map(|(src, scale, offset)| {
+            let m = McPick {
+                key: picks::key_of(self.it).1,
+                to: self.state.to_string(),
+                from: src.from.clone(),
+                row: src.row.clone(),
+                scale,
+                offset,
+            };
+            let m = self.sheet.turn_pick(self.it, m);
+            (src, m.scale, m.offset)
+        });
         (self.sheet).act(Act::Pick(self.row, self.state.to_string(), a));
     }
 }

@@ -307,6 +307,7 @@ fn every_thickness_varied_by_state_builds() {
     let mut solved = 0;
     for f in [
         "P1_tilted",
+        "P4_double_pass",
         "P5_triplet_blocks",
         "P6_states_focus_group",
         "P7_zmx_groups",
@@ -331,7 +332,7 @@ fn every_thickness_varied_by_state_builds() {
                 solved += 1;
                 continue;
             }
-            // 座標ブレークの行・先頭の絞り
+            // 座標ブレークの行・先頭の絞り・後の間隔を書けない鏡
             let Ok(it) = it else { continue };
             if let Some(((id, i), _)) = faces.faces.iter().find(|x| *x.1 == j) {
                 let no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
@@ -389,6 +390,122 @@ fn every_thickness_varied_by_state_builds() {
         assert!(airs > 0 && inner > 0, "{f}: {airs} {inner}");
     }
     assert!(solved > 0, "no thickness with a solve");
+}
+
+/// 折り返した後の要素の面の値を状態の行にしただけでは系が変わらず、状態の表の値の符号は面の表と同じ。打った値・
+/// ピックアップのオフセットも面の表と同じ符号で当たる（文書は要素を光が進む向きの符号で持つ）
+#[test]
+fn values_after_a_fold_keep_their_sign_per_state() {
+    use lens_data::Col;
+    use lensbench_gui_base::sheet::Sheet as _;
+    use lensbench_gui_model::state_table::{Item, McEdit, McSheet, Source, View};
+    let _g = serial();
+    // 鏡の後の要素の 1 面目
+    const J: usize = 5;
+    let r = root();
+    let dir = r.join("examples/projects");
+    let text = std::fs::read_to_string(dir.join("P3_fold.json")).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    let l = v["blocks"].as_array_mut().unwrap();
+    let l = l.iter_mut().find(|b| b["id"] == "L").unwrap();
+    l["source"]["surfaces"][0]["asph"] = json!([0.0, 1e-6]);
+    let tmp = std::env::temp_dir().join(format!("lb_fold_asph_{}.json", std::process::id()));
+    std::fs::write(&tmp, v.to_string()).unwrap();
+    for (col, typed) in [
+        (Col::R, -45.0),
+        (Col::T, -4.5),
+        (Col::Conic, 0.5),
+        (Col::Par(2), -2e-6),
+    ] {
+        let mut h = harness(Args {
+            open: Some(tmp.clone()),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let val = |h: &Harness<'static, App>| {
+            let r = &h.state().c.d.sys.ld_rows[J];
+            match col {
+                Col::R => r.r,
+                Col::T => r.t,
+                Col::Conic => r.k,
+                _ => r.asph[1],
+            }
+        };
+        let was = val(&h);
+        assert!(was < 0.0 || matches!(col, Col::Conic), "{col:?}: {was}");
+        // 状態の表に f を当て、貯めた操作を文書に当てる
+        let sheet = |h: &mut Harness<'static, App>, f: &dyn Fn(&mut McSheet, usize)| {
+            let c = &mut h.state_mut().c;
+            let (faces, rows) = (c.sys_faces(), c.d.sys.ld_rows.clone());
+            let mc = c.d.doc.mc_doc();
+            let it = c.d.p.states.pinned.last().unwrap().clone();
+            assert!(matches!(it, Item::Face(_)), "{it:?}");
+            let mut view: View = c.d.p.states.clone();
+            let src = Source {
+                read: &*mc,
+                now: &|f| faces.now(&rows, f),
+                stops: &[],
+                surf_no: &|id, i, cb| faces.surf_no(id, i, cb),
+                sign: &|f| faces.sign(&rows, f),
+                ranges: &[],
+                sel: &lensbench_docedit::selection::Pick::None,
+            };
+            let mut sh = view.sheet(src, &|_| Vec::new());
+            let k = (0..sh.rows()).find(|k| sh.cell(*k, 0).text == it.label(&*mc));
+            f(&mut sh, k.expect("the row"));
+            let done = sh.done();
+            view.apply(&*mc, done);
+            c.d.p.states = view;
+            assert!(c.apply_mc_edits(), "{col:?}");
+            settle(h);
+        };
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs().max(1.0);
+        h.state_mut()
+            .update(Msg::LensData(lens_data::Act::ConfigRow { j: J, col }));
+        settle(&mut h);
+        // 行を足すと状態が 2 つでき、State 2 が今の状態（基本の値は、一度基本に切り替えて系から読む）
+        for st in [None, Some("State 1"), Some("State 2")] {
+            let e = McEdit::Current(st.map(str::to_string));
+            h.state_mut().c.d.p.states.pending.push(e);
+            assert!(h.state_mut().c.apply_mc_edits());
+            settle(&mut h);
+            assert!(near(val(&h), was), "{col:?} {st:?}: {} {was}", val(&h));
+            sheet(&mut h, &|sh, k| {
+                for c in 1..=3 {
+                    let t = sh.cell(k, c).text;
+                    let t: f64 = t
+                        .parse()
+                        .unwrap_or_else(|_| panic!("{col:?} {st:?} {c}: {t:?}"));
+                    assert!((t - was).abs() < 1e-9, "{col:?} {st:?} {c}: {t}");
+                }
+            });
+        }
+        // State 1 に打つ・State 2 は State 1 から 2 倍 + 0.5 のピックアップ
+        sheet(&mut h, &|sh, k| sh.set(k, 2, &typed.to_string()).unwrap());
+        sheet(&mut h, &|sh, k| {
+            sh.cell_menu(k, 3).unwrap().pick_from("", Some("State 1"));
+        });
+        sheet(&mut h, &|sh, k| sh.cell_menu(k, 3).unwrap().scale(2.0, 0.5));
+        sheet(&mut h, &|sh, k| {
+            let p = sh.cell_menu(k, 3).unwrap().pick.clone().unwrap();
+            assert_eq!((p.scale, p.offset), (2.0, 0.5), "{col:?}");
+        });
+        for (st, want) in [("State 1", typed), ("State 2", 2.0 * typed + 0.5)] {
+            h.state_mut()
+                .c
+                .d
+                .p
+                .states
+                .pending
+                .push(McEdit::Current(Some(st.into())));
+            assert!(h.state_mut().c.apply_mc_edits());
+            settle(&mut h);
+            assert_eq!(h.state().test_state()["status_error"], false, "{col:?}");
+            assert!(near(val(&h), want), "{col:?} {st}: {} {want}", val(&h));
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
 }
 
 /// 面の行のピックアップの先は、元の基本の値を変えると、表も系も新しい元の値から求めた値になる（組合せに当て直さない。

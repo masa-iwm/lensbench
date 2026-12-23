@@ -110,8 +110,12 @@ fn add_row_menu(ui: &mut Ui, src: &Source, view: &mut View) {
                     ui.weak(tr("The element is locked"));
                     return;
                 }
+                // 面の値を書けない要素（BS・プリズムなど）には、面の欄を出さない
+                if !c.faced(&id) {
+                    return;
+                }
                 ui.separator();
-                face_menu(ui, &id, src, &mut view.add_surf, &mut face);
+                face_menu(ui, &id, src, &mut face);
             });
         }
         for rows in [add::group_rows(c), add::part_rows(c)] {
@@ -131,8 +135,9 @@ fn add_row_menu(ui: &mut Ui, src: &Source, view: &mut View) {
     }
 }
 
-/// 要素 id の面ごとの値の欄（面は今の系から読めた面。読めなければ番号 add_surf を打つ）。選んだ面の値を out へ
-fn face_menu(ui: &mut Ui, id: &str, src: &Source, add_surf: &mut usize, out: &mut Option<Item>) {
+/// 要素 id の面ごとの値の欄（面は今の系から読めた面。今の系に無い要素は面の数も今の値も分からないので、
+/// 足せる状態を案内する）。選んだ面の値を out へ
+fn face_menu(ui: &mut Ui, id: &str, src: &Source, out: &mut Option<Item>) {
     let (now, surf_no) = (src.now, src.surf_no);
     let mut fields = |ui: &mut Ui, rows: Vec<(lensbench_gui_model::state_table::Face, String)>| {
         for (f, label) in rows {
@@ -142,31 +147,24 @@ fn face_menu(ui: &mut Ui, id: &str, src: &Source, add_surf: &mut usize, out: &mu
             }
         }
     };
-    let faces = add::faces(id, now);
-    let none = faces.is_empty();
+    let faces = add::faces(src.read, id, now, src.sign);
+    let breaks = add::cb_count(src.read, id, now);
+    if faces.is_empty() && breaks == 0 {
+        ui.weak(tr(
+            "The current system does not have this element. To add its surface values, switch to a state that has it",
+        ));
+        return;
+    }
     for (i, label) in faces.into_iter().enumerate() {
         menu_button(ui, label, |ui| {
             fields(ui, add::face_rows_of(id, i, surf_no))
         });
     }
     // 座標ブレーク（座標ブレークだけを数えた番号）: 無視と偏心・傾き
-    for i in 0..add::cb_count(id, now) {
+    for i in 0..breaks {
         menu_button(ui, trf("Coordinate break {}", &[&(i + 1)]), |ui| {
             fields(ui, add::cb_rows_of(id, i));
         });
-    }
-    if none {
-        // 今の系に無い要素（OFF など）は面の番号を打つ
-        ui.horizontal(|ui| {
-            ui.label(tr("Surface"));
-            let mut k = *add_surf + 1;
-            ui.add(lensbench_gui_kit::widgets::Num::new(&mut k).range(1..=999))
-                .on_hover_text(tr(
-                    "Surfaces are counted within the element from 1, without coordinate breaks. Every state starts with its current value",
-                ));
-            *add_surf = k - 1;
-        });
-        fields(ui, add::face_rows_of(id, *add_surf, surf_no));
     }
 }
 

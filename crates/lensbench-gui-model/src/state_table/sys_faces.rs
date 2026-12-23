@@ -4,11 +4,12 @@ use std::collections::HashMap;
 
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{place_fields, ElemKind};
+use lensbench_docedit::face_edit::{block_sign, with_sign};
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
-use super::{Face, Id, Item, McRead, SurfNo};
+use super::{row_addable, Face, Id, Item, McRead, SurfNo};
 use crate::lens_data::{elem_spans, face_value, mc_field, solved_reason, BlockSpans, Col, Row};
 
 /// 要素の id・要素の中の番号 → 系の面
@@ -63,6 +64,7 @@ impl SysFaces {
     /// 面の表の行 j（今の系の行 rows）の列 col の値の、状態の表の行。要素の最後の面の厚みは要素の後の空気（[`ends`]）。
     /// 状態で変えられない値（ソルブで決まる値・ロックした要素など）なら理由の誤り
     pub fn item(&self, rows: &[Row], c: &dyn McRead, j: usize, col: Col) -> Result<Item, String> {
+        // 要素の面の範囲は重ならないので当たるのは高々 1 つ（min は HashMap の順に依らないようにするだけ）
         let at = self.faces.iter().filter(|x| *x.1 == j).map(|x| x.0).min();
         let field = rows.get(j).and_then(|r| mc_field(r, col));
         let (Some((id, surf)), Some((field, idx))) = (at, field) else {
@@ -86,6 +88,9 @@ impl SysFaces {
         if it.locked(c) {
             return Err(tr("A locked element cannot be changed").into());
         }
+        if !row_addable(c, &it) {
+            return Err(tr("This value cannot be changed here").into());
+        }
         Ok(it)
     }
 
@@ -96,13 +101,28 @@ impl SysFaces {
         v
     }
 
-    /// 面の行 f の、今の系の値（座標ブレークの項目は座標ブレークの番号で引く）
-    pub fn now(&self, rows: &[Row], f: &Face) -> Option<Value> {
+    /// 面の行 f の、今の系の面の番号と値の名前（座標ブレークの項目は座標ブレークの番号で引く）
+    fn at<'a>(&self, f: &'a Face) -> Option<(usize, &'a str)> {
         let (cb, field) = match f.field.strip_prefix(CB_FIELD) {
             Some(k) => (true, k),
             None => (false, f.field.as_str()),
         };
-        face_value(rows.get(self.surf_no(&f.id, f.surf, cb)?)?, field)
+        Some((self.surf_no(&f.id, f.surf, cb)?, field))
+    }
+
+    /// 面の行 f の、今の系の値。文書の面の値と同じ、要素を光が進む向きの符号で（折り返した後は系の行の値と逆になる）
+    pub fn now(&self, rows: &[Row], f: &Face) -> Option<Value> {
+        let (j, field) = self.at(f)?;
+        let v = face_value(rows.get(j)?, field)?;
+        Some(with_sign(v, self.sign(rows, f)))
+    }
+
+    /// 面の行 f の、文書の値と今の系の行の値の符号の比（±1。今の系に無い面は 1）
+    pub fn sign(&self, rows: &[Row], f: &Face) -> f64 {
+        let mirror = |i: usize| rows[i].material.eq_ignore_ascii_case("MIRROR");
+        self.at(f)
+            .filter(|(j, _)| *j < rows.len())
+            .map_or(1.0, |(j, field)| block_sign(j, field, mirror))
     }
 }
 

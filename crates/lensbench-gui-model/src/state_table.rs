@@ -177,6 +177,10 @@ pub type FaceNow<'a> = &'a dyn Fn(&Face) -> Option<Value>;
 /// 今の系に無い面（面の表がまだ無いときも）は None
 pub type SurfNo<'a> = &'a dyn Fn(&str, usize, bool) -> Option<usize>;
 
+/// 面の行の、文書の値（要素を光が進む向き）と今の系の行の値の符号の比（[`SysFaces::sign`]）。表は面の表と同じ系の符号で
+/// 見せて受ける
+pub type FaceSign<'a> = &'a dyn Fn(&Face) -> f64;
+
 /// 開口の種類の名前（セルの選択肢）
 pub const AP_KEYS: [&str; 6] = ["epd", "fnum", "na", "float", "pwfn", "cone"];
 const FT_KEYS: [&str; 5] = [
@@ -688,10 +692,11 @@ pub fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
     out
 }
 
-/// 行を足せるか（ロックした要素の面の値は変えない）
+/// 行を足せるか（ロックした要素・面を文書に持たない要素の面の値と、置けない後の空気は変えない）
 pub fn row_addable(c: &dyn McRead, it: &Item) -> bool {
     match it {
-        Item::Face(f) => c.has(&f.id) && !c.locked(&f.id),
+        Item::Face(f) => c.faced(&f.id) && !c.locked(&f.id),
+        Item::Air(id) => c.airy(id),
         _ => true,
     }
 }

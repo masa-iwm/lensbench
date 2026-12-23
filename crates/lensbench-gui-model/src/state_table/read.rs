@@ -65,6 +65,10 @@ pub trait McRead {
     fn air_owner(&self, air: &str) -> Option<Id>;
     /// 要素 id の後の空気の id（id の無い空気・空気が無ければ None）
     fn air_id(&self, id: &str) -> Option<Id>;
+    /// 要素 id があり、面の値を書けるか（BS・プリズムなど、種類から面を作る要素には書けない）
+    fn faced(&self, id: &str) -> bool;
+    /// 要素 id の後の空気の厚さを書けるか（往路を戻る鏡・口の先に要素を持つ BS などの後には書けない）
+    fn airy(&self, id: &str) -> bool;
     /// 要素 id の中身をロックしたか
     fn locked(&self, id: &str) -> bool;
     /// 要素 id の位置もロックしたか
@@ -559,6 +563,16 @@ impl McRead for McDoc {
 
     fn air_id(&self, id: &str) -> Option<Id> {
         self.index().1.get(id)?.0.clone().filter(|a| !a.is_empty())
+    }
+
+    fn faced(&self, id: &str) -> bool {
+        self.block(id, None)
+            .is_some_and(|(b, _)| b.faces().is_some())
+    }
+
+    fn airy(&self, id: &str) -> bool {
+        // 値は何でもよい（書く先があるかだけを見る）
+        lensbench_docedit::doc_edit::air_ops(&self.base, id, None, Some(0.0)).is_some()
     }
 
     fn locked(&self, id: &str) -> bool {

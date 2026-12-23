@@ -3059,7 +3059,7 @@ Only surfaces of elements can be changed per state	状態ごとに変えられ�
 Double-click to make {} the current state; right-click to copy, insert, move, rename or delete	ダブルクリックで {} を今の状態に、右クリックで写す・足す・動かす・名前を変える・消す
 Move the rows / the column (state columns of the States table)	行を動かす・列を動かす（「状態」の表の状態の列）
 Tables (optimization, tolerance, swap, zoom, states, fields, wavelengths, coating curves)	表（最適化・公差・レンズの差し替え・ズーム・状態・視野・波長・コーティングの曲線）
-Surfaces are counted within the element from 1, without coordinate breaks. Every state starts with its current value	面は要素の中で 1 から、座標ブレークを除いて数えます。どの状態も今の値から始まります
+The current system does not have this element. To add its surface values, switch to a state that has it	今のシステムにこの要素がありません。面の値の行を足すには、この要素がある状態に切り替えてください
 No states yet. Click the mark next to a value in the properties to change it per state, or add a state with + State.	状態はまだありません。プロパティの値の横の印を押すと、その値を状態ごとに変えられます。「＋ 状態」で状態だけを足すこともできます。
 About the states	状態の表について
 More state table actions	状態の表のその他の操作

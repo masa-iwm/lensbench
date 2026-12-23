@@ -10,8 +10,6 @@ pub struct View {
     pub all: bool,
     /// 足した行（どの状態も基本と同じ値の系の値の行も出す。保存はしない）
     pub pinned: Vec<Item>,
-    /// 「+ 行」の、今の系に無い要素の面の番号
-    pub add_surf: usize,
     /// 名前を変えている構成（元の名前・新しい名前）
     pub renaming: Option<(String, String)>,
     /// 名前を変えられなかった理由（次に名前を変えるか構成を足すまで出す）

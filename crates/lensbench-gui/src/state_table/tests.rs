@@ -149,6 +149,7 @@ fn sheet_keys_reach_state_values() {
                     now: &|_| None,
                     stops: &[],
                     surf_no: &|_, _, _| None,
+                    sign: &|_| 1.0,
                     ranges: &[],
                     sel: &Pick::None,
                 };

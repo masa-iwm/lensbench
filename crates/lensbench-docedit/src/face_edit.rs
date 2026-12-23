@@ -42,37 +42,42 @@ fn placed_ids<'p>(blocks: &'p [Block], out: &mut std::collections::HashSet<&'p s
     }
 }
 
+/// 系の面 j の値 key と、要素（ブロックを光が進む向き）の値の符号の比（±1）: j の前の鏡の数が奇数なら曲率・非球面の
+/// 係数の符号、鏡の面の後と合わせて奇数なら厚さの符号が逆（[`lensbench_project::surface_edit::signs_at`] と同じ）。
+/// mirror は系の面が鏡か
+pub fn block_sign(j: usize, key: &str, mirror: impl Fn(usize) -> bool) -> f64 {
+    let odd = match key {
+        "r" | "c" | "cx" | "asph" => (0..j).filter(|&i| mirror(i)).count() % 2 == 1,
+        "t" => (0..=j).filter(|&i| mirror(i)).count() % 2 == 1,
+        _ => false,
+    };
+    if odd {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+/// 値（並びは中の数も）に符号 s（[`block_sign`]）を掛ける。0 は 0 のまま（-0 にしない）
+pub fn with_sign(v: Value, s: f64) -> Value {
+    if s == 1.0 {
+        return v;
+    }
+    let turn = |x: Value| match x.as_f64() {
+        Some(f) => serde_json::json!(f * s + 0.0),
+        None => x,
+    };
+    match v {
+        Value::Array(a) => Value::Array(a.into_iter().map(turn).collect()),
+        v => turn(v),
+    }
+}
+
 impl FaceMap {
-    /// 系の面 j の値を、要素（ブロックを光が進む向き）の値に: j の前の鏡の数が奇数なら曲率・非球面の係数の符号、
-    /// 鏡の面の後と合わせて奇数なら厚さの符号が逆（[`lensbench_project::surface_edit::signs_at`] と同じ）
+    /// 系の面 j の値を、要素（ブロックを光が進む向き）の値に（[`block_sign`]）
     pub fn block_value(&self, j: usize, key: &str, v: Value) -> Value {
-        let n = self.rows.iter().take(j).filter(|r| r.mirror).count();
-        let sc = if n % 2 == 0 { 1.0 } else { -1.0 };
-        let st = if self.rows.get(j).is_some_and(|r| r.mirror) {
-            -sc
-        } else {
-            sc
-        };
-        let s = match key {
-            "r" | "c" | "cx" | "asph" => sc,
-            "t" => st,
-            _ => 1.0,
-        };
-        if s == 1.0 {
-            return v;
-        }
-        match v {
-            Value::Number(_) => serde_json::json!(v.as_f64().unwrap_or(0.0) * s),
-            Value::Array(a) => Value::Array(
-                a.into_iter()
-                    .map(|x| match x.as_f64() {
-                        Some(f) => serde_json::json!(f * s),
-                        None => x,
-                    })
-                    .collect(),
-            ),
-            x => x,
-        }
+        let mirror = |i: usize| self.rows.get(i).is_some_and(|r| r.mirror);
+        with_sign(v, block_sign(j, key, mirror))
     }
 }
 

@@ -38,7 +38,9 @@ pub fn elem_rows(c: &dyn McRead) -> Vec<(Id, String, Choices)> {
             if e.on {
                 v.push((Item::On(id.clone()), tr("ON / OFF").to_string()));
             }
-            v.push((Item::Air(id.clone()), tr("Gap after").to_string()));
+            if c.airy(id) {
+                v.push((Item::Air(id.clone()), tr("Gap after").to_string()));
+            }
             if e.range {
                 v.push((Item::Config(id.clone()), tr("Config").to_string()));
             }
@@ -77,14 +79,19 @@ fn face(id: &str, surf: usize, field: &str, idx: Option<usize>) -> Face {
     }
 }
 
-/// 要素 id の、今の系から読めた面の名前（番号の順。読めない要素＝OFF などは空）
-pub fn faces(id: &str, now: FaceNow) -> Vec<String> {
-    (0..999)
+/// 要素 id の、今の系から読めた面の名前（番号の順。読めない要素＝OFF などと、面の値を書けない要素（[`McRead::faced`]）は空）。
+/// 曲率半径は面の表と同じ符号
+pub fn faces(c: &dyn McRead, id: &str, now: FaceNow, sign: FaceSign) -> Vec<String> {
+    let n = if c.faced(id) { 999 } else { 0 };
+    (0..n)
         .map_while(|i| now(&face(id, i, "r", None)).map(|r| (i, r)))
         .map(|(i, r)| {
             let name = trf("Surface {}", &[&(i + 1)]);
             match r.as_f64().filter(|r| r.is_finite() && *r != 0.0) {
-                Some(r) => format!("{name}  (r {})", lensbench_core::text::fmt_num(r)),
+                Some(r) => {
+                    let r = r * sign(&face(id, i, "r", None));
+                    format!("{name}  (r {})", lensbench_core::text::fmt_num(r))
+                }
                 None => name,
             }
         })
@@ -100,9 +107,10 @@ pub fn face_rows_of(id: &str, surf: usize, surf_no: SurfNo) -> Vec<(Face, String
         .collect()
 }
 
-/// 要素 id の、今の系から読めた座標ブレークの数
-pub fn cb_count(id: &str, now: FaceNow) -> usize {
-    (0..999)
+/// 要素 id の、今の系から読めた座標ブレークの数（面の値を書けない要素は 0）
+pub fn cb_count(c: &dyn McRead, id: &str, now: FaceNow) -> usize {
+    let n = if c.faced(id) { 999 } else { 0 };
+    (0..n)
         .take_while(|&i| now(&face(id, i, &format!("{CB_FIELD}cb"), None)).is_some())
         .count()
 }

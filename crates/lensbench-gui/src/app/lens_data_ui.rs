@@ -202,6 +202,7 @@ impl Core {
             now: &now,
             stops: &stops,
             surf_no: &surf_no,
+            sign: &|f| faces.sign(rows, f),
             ranges: &ranges,
             sel,
         };
