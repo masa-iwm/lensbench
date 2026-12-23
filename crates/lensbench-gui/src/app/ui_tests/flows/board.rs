@@ -130,43 +130,92 @@ fn flow_board_in_the_document() {
     );
 }
 
-/// 「＋ カードを足す」の一覧は群の見出しの下に並ぶ。キーだけで（打って絞り、↓ で次の群へ、Enter）足せ、開き直すと
-/// 絞り込みは空に戻り、ポインタでも選べる。カードの解析の選びも同じ一覧で、今の解析が見える所から始まる
+/// 「＋ カードを足す」は、上のメニューの「解析」と同じ群が並び、横に中の解析が開く。キーだけで（↓ で群、→ で中へ）も、打って
+/// 群をまたいで絞っても足せて、開き直すと絞り込みは空に戻る。カードの解析の選びも同じ一覧
 #[test]
-fn flow_add_card_list_is_grouped() {
+fn flow_add_card_list_has_two_levels() {
     let mut d = Drive::quiet("add card", open("tests/refs/A0/system.zmx"));
+    let groups = &analyses::GROUPS[..5];
+    let seen = |d: &Drive, l: &'static str| d.h.query_all_by_label(l).count();
     d.press("＋ Add card");
-    let texts = d.texts();
-    for g in &analyses::GROUPS[..4] {
-        assert!(texts.iter().any(|t| t == g), "{g}: {texts:?}");
+    for g in groups {
+        assert!(seen(&d, g) > 0, "{g}");
     }
-    // 絞り込みの欄は最初の見出しに重ならず、一覧は欄いっぱいに広がらない
-    let field = d.find("Filter…", None);
-    let head = by().predicate(|n| n.value().is_some_and(|t| t == analyses::GROUPS[0]));
-    let head = d.h.query_all(head).filter_map(|n| rect_of(&n)).next();
-    let head = head.expect("no group head");
-    assert!(field.bottom() <= head.top(), "{field:?} {head:?}");
-    assert!(field.width() < 300.0, "{field:?}");
+    assert_eq!(seen(&d, "RMS field map"), 0, "a group is open");
+    // ↓ で最初の群、次の群（中が横に開く）、→ で中へ。← で戻って上の群へ
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowDown);
+    d.expect("Geometric MTF", "the second group did not open");
+    d.key(Key::ArrowUp);
+    d.expect("RMS field map", "the first group did not open");
+    d.key(Key::ArrowRight);
+    d.key(Key::ArrowLeft);
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowRight);
+    d.key(Key::ArrowDown);
+    let second = analyses::grouped(&layout::analysis_names(), "")[1].1[1].0;
+    d.key(Key::Enter);
+    assert_eq!(d.cards(), [second]);
+    assert_eq!(seen(&d, "Filter…"), 0, "the list is still open");
+    // 群から ↑ で欄に戻って打つ。光線収差・波面収差・瞳収差の次は、次の群の透過率
+    d.press("＋ Add card");
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowUp);
     d.h.event(egui::Event::Text("fan".into()));
     d.settle();
+    let texts = d.texts();
     for g in ["Aberrations", "Tables / system"] {
-        assert!(d.texts().iter().any(|t| t == g), "{g}: {:?}", d.texts());
+        assert!(texts.iter().any(|t| t == g), "{g}: {texts:?}");
     }
-    assert!(!d.texts().iter().any(|t| t == "MTF / PSF"));
-    // 光線収差・波面収差・瞳収差の次は、次の群の透過率
+    assert!(!texts.iter().any(|t| t == "MTF / PSF"));
     for _ in 0..3 {
         d.key(Key::ArrowDown);
     }
     d.key(Key::Enter);
-    assert_eq!(d.cards(), ["transmission-fan"]);
+    assert_eq!(d.cards(), [second, "transmission-fan"]);
+    // ポインタだけで
     d.press("＋ Add card");
-    d.expect("Spot", "the list is still filtered");
+    d.press("Image quality");
     d.press("RMS field map");
-    assert_eq!(d.cards(), ["transmission-fan", "rms-map"]);
+    assert_eq!(d.cards(), [second, "transmission-fan", "rms-map"]);
     // カードの解析の選び
     let id = d.card_id("transmission-fan");
     d.h.state_mut().c.msgs.push(Msg::Pick(Pick::Card(id)));
     d.settle();
-    d.choose("Analysis", 0, "Surface data");
+    d.choose("Analysis", 0, "Tables / system");
+    d.press("Surface data");
     assert_eq!(d.card(id).cmd, "surface-data");
+}
+
+/// 低い窓・狭い窓でも、横に開いた一覧が窓に収まり、群の一覧と一番長い群の最後の解析まで選べる
+#[test]
+fn flow_add_card_list_fits_small_windows() {
+    let mut d = Drive::quiet("add card small", open("tests/refs/A0/system.zmx"));
+    for (w, h) in [
+        (1024.0, 600.0),
+        (1024.0, 420.0),
+        (480.0, 600.0),
+        (360.0, 640.0),
+    ] {
+        d.h.set_size(egui::vec2(w, h));
+        d.settle();
+        let n = d.cards().len();
+        if d.h.query_all_by_label("＋ Add card").count() == 0 {
+            d.press("Show Results");
+        }
+        d.press("＋ Add card");
+        d.press("Tables / system");
+        let win = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+        let (all, first) = (
+            d.find("Tables / system", None),
+            d.find("Cardinal points", None),
+        );
+        assert!(
+            win.contains_rect(all) && win.contains_rect(first),
+            "{w}×{h}: {all:?} {first:?}"
+        );
+        d.press("System summary");
+        assert_eq!(d.cards().len(), n + 1, "{w}×{h}");
+        assert_eq!(d.cards()[n], "system-summary");
+    }
 }

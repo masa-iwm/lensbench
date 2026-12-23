@@ -66,7 +66,7 @@ impl Host for App {
 
     /// 拡張の解析も
     fn analyses(&self) -> Vec<(&'static str, &'static str)> {
-        layout::analyses().iter().map(|a| (a.0, a.1)).collect()
+        layout::analysis_names()
     }
 
     fn compare(&self) -> Compare {

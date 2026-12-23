@@ -329,7 +329,7 @@ impl Core {
         changed
     }
 
-    /// 解析の種類の選択: 群に分けた一覧と、打って絞り込む欄（Enter で最初の候補）
+    /// 解析の種類の選択: 横に開く群と、打って絞り込む欄（[`ana_list`]）
     pub(super) fn analysis_picker(ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         // `egui::ComboBox` は一覧の全体を送るので、絞り込みの欄を上に留められない
         let now = layout::analysis_label(&cfg.cmd);
@@ -342,7 +342,10 @@ impl Core {
         let picked = egui::Popup::menu(&r)
             .id(egui::Id::unique(("cmd", id)))
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| ana_list::show(ui, &layout::analyses(), Some(&cfg.cmd)))
+            .show(|ui| {
+                let all = |q: &str| analyses::grouped(&layout::analysis_names(), q);
+                ana_list::show(ui, all, Some(&cfg.cmd))
+            })
             .and_then(|r| r.inner);
         if let Some(cmd) = picked.filter(|c| **c != *cfg.cmd) {
             cfg.cmd = cmd.to_string();

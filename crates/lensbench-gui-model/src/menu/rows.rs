@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use lensbench_docedit::board::{builtin_names, builtin_sets, Compare};
 use lensbench_docedit::runs::{RunKind, RunTable};
-use lensbench_gui_base::analyses::{group, GROUPS};
+use lensbench_gui_base::analyses::{grouped, Group};
 use lensbench_gui_base::colors::Mode;
 use lensbench_gui_base::frame::{Area, Tier, View};
 use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
@@ -304,21 +304,21 @@ fn system_rows(h: &dyn Host) -> Vec<Row> {
         ]
 }
 
-/// 解析の分類ごとの「足す」項目（実行で回す解析は除く。カードは実行の結果から足す）
+/// ボードに足せる解析の群（実行で回す解析は除く。カードは実行の結果から足す）。q を打っていれば絞る。メニュー「解析」と
+/// 「＋ カードを足す」が同じ群・同じ順になるように、どちらもここから作る
+pub fn card_groups(mut all: Vec<(&'static str, &'static str)>, q: &str) -> Vec<Group> {
+    all.retain(|a| RunKind::of_analysis(a.0).is_none());
+    grouped(&all, q)
+}
+
+/// 解析の分類ごとの「足す」項目
 pub(super) fn analysis_groups(h: &dyn Host) -> Vec<Row> {
-    let all = h.analyses();
-    let of = |g: &str| -> Vec<Row> {
-        (all.iter())
-            .filter(|a| RunKind::of_analysis(a.0).is_none() && group(a.0) == g)
-            .map(|&(cmd, name)| {
-                let words = format!("add card panel analysis {cmd}");
-                item(trf("+ {}", &[&tr(name)]), &words, Cmd::Card(cmd.into())).into()
-            })
-            .collect()
+    let row = |(cmd, name): (&str, &'static str)| -> Row {
+        let words = format!("add card panel analysis {cmd}");
+        item(trf("+ {}", &[&tr(name)]), &words, Cmd::Card(cmd.into())).into()
     };
-    (GROUPS.iter())
-        .map(|g| Row::Sub(tr(g).into(), of(g)))
-        .filter(|r| !matches!(r, Row::Sub(_, v) if v.is_empty()))
+    (card_groups(h.analyses(), "").into_iter())
+        .map(|(g, all)| Row::Sub(tr(g).into(), all.into_iter().map(row).collect()))
         .collect()
 }
 

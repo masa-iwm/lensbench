@@ -4,7 +4,7 @@ use super::history::UNDO_W;
 use super::*;
 use lensbench_gui_base::frame::Tier;
 use lensbench_gui_kit::widgets::menu;
-use lensbench_gui_model::menu::{self as model, Entry, Mark, Menu, Own, Row};
+use lensbench_gui_model::menu::{self as model, card_groups, Entry, Mark, Menu, Own, Row};
 
 /// 探すボタンを「🔍」だけにしたときの幅と、その左に空ける幅
 const SEARCH_W: f32 = 32.0;
@@ -344,11 +344,10 @@ pub(super) fn add_list(ui: &mut Ui, area: layout::Area) -> Option<Kind> {
     picked
 }
 
-/// 解析のカードを足す一覧（実行で回す解析は並べない。カードは実行の結果から足す）。選んだ解析のカード
+/// 解析のカードを足す一覧（上のメニューの「解析」と同じ群）。選んだ解析のカード
 pub(super) fn add_card_list(ui: &mut Ui) -> Option<Kind> {
-    let mut all = layout::analyses();
-    all.retain(|a| RunKind::of_analysis(a.0).is_none());
-    ana_list::show(ui, &all, None).map(|cmd| Kind::Analysis(AnaCfg::new(cmd)))
+    ana_list::show(ui, |q| card_groups(layout::analysis_names(), q), None)
+        .map(|cmd| Kind::Analysis(AnaCfg::new(cmd)))
 }
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの

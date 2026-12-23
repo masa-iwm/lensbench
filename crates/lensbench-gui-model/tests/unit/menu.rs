@@ -12,7 +12,9 @@ use lensbench_gui_base::colors::Mode;
 use lensbench_gui_base::frame::Frame;
 use lensbench_gui_base::i18n::Lang;
 use lensbench_gui_model::menu::palette::{items, Found};
-use lensbench_gui_model::menu::{prune, recent_label, rows, Cmd, Host, Menu, Own, Row};
+use lensbench_gui_model::menu::{
+    card_groups, prune, recent_label, rows, Cmd, Host, Menu, Own, Row,
+};
 use lensbench_gui_model::node::{self, NodeAct, NodeItem};
 use lensbench_gui_model::plane::ViewPlane;
 use lensbench_project::Project;
@@ -158,6 +160,27 @@ fn the_edit_menu_acts_on_the_picked_element() {
     for off in ["-Later", "-Lock", "-Remove"] {
         assert!(v.iter().any(|l| l == off), "{off}: {v:?}");
     }
+}
+
+/// 「＋ カードを足す」の群と順は、メニュー「解析」と同じ。打って絞っても、メニューに無い解析は出ない
+#[test]
+fn card_groups_match_the_menu() {
+    let h = fake();
+    let menu: Vec<_> = (rows(&h, Menu::Analyses).into_iter())
+        .map_while(|r| match r {
+            Row::Sub(g, v) => Some((g, text(&v))),
+            _ => None,
+        })
+        .collect();
+    let list: Vec<_> = (card_groups(h.analyses(), "").into_iter())
+        .map(|(g, v)| {
+            let v = v.iter().map(|a| format!("+ {}", a.1)).collect::<Vec<_>>();
+            (g.to_string(), v)
+        })
+        .collect();
+    assert!(list.len() > 3);
+    assert_eq!(list, menu);
+    assert!(card_groups(h.analyses(), "non-sequential").is_empty());
 }
 
 /// 見本は種類の間に区切りを置き、系のファイルはフォルダの名前で出す

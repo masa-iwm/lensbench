@@ -219,7 +219,8 @@ fn flow_board_card_head() {
     assert_eq!(d.card(wave).fig.view, 1);
     // 解析の種類を替えると、見方は先頭から
     d.press("Wavefront Map");
-    d.choose("Analysis", 0, "Huygens MTF");
+    d.choose("Analysis", 0, "MTF / PSF");
+    d.press("Huygens MTF");
     assert_eq!(d.card(wave).cmd, "huygens-mtf");
     assert_eq!(d.card(wave).fig.view, 0);
     // 図の無い解析

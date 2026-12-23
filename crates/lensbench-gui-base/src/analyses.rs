@@ -152,8 +152,8 @@ pub fn help(cmd: &str) -> Option<&'static str> {
 /// 一覧の 1 群: 群の名前と、解析（cmd・表示名）
 pub type Group = (&'static str, Vec<(&'static str, &'static str)>);
 
-/// 解析 all（[`ANALYSES`] の形）を群に分けた一覧。q を打っていれば、cmd・名前（英語と今の言語）・説明に q を含むものだけ
-pub fn grouped(all: &[(&'static str, &'static str, bool)], q: &str) -> Vec<Group> {
+/// 解析 all（cmd・表示名）を群に分けた一覧。q を打っていれば、cmd・名前（英語と今の言語）・説明に q を含むものだけ
+pub fn grouped(all: &[(&'static str, &'static str)], q: &str) -> Vec<Group> {
     let q = q.trim().to_lowercase();
     let hit = |cmd: &str, label: &'static str| {
         let has = |t: &str| t.to_lowercase().contains(&q);
@@ -162,7 +162,7 @@ pub fn grouped(all: &[(&'static str, &'static str, bool)], q: &str) -> Vec<Group
     (GROUPS.iter())
         .map(|g| {
             let of = all.iter().filter(|a| group(a.0) == *g && hit(a.0, a.1));
-            (*g, of.map(|a| (a.0, a.1)).collect())
+            (*g, of.copied().collect())
         })
         .filter(|g: &Group| !g.1.is_empty())
         .collect()
@@ -228,19 +228,21 @@ mod tests {
     /// 群は決まった順に、どの解析も 1 度だけ並ぶ。打つと群をまたいで絞り、名前に合う行を初めに選ぶ
     #[test]
     fn the_list_is_grouped_and_filtered() {
-        let all = grouped(ANALYSES, "");
+        let list: Vec<_> = ANALYSES.iter().map(|a| (a.0, a.1)).collect();
+        let grouped = |q| grouped(&list, q);
+        let all = grouped("");
         let names: Vec<_> = all.iter().map(|g| g.0).collect();
         assert_eq!(names, &GROUPS[..GROUPS.len() - 1]);
         assert_eq!(all.iter().map(|g| g.1.len()).sum::<usize>(), ANALYSES.len());
-        let hit = grouped(ANALYSES, " Fan");
+        let hit = grouped(" Fan");
         assert!(hit.len() > 1, "{hit:?}");
         // 「coma」は名前には無く、説明にある
-        assert!(!grouped(ANALYSES, "coma").is_empty());
-        assert!(grouped(ANALYSES, "no such analysis").is_empty());
+        assert!(!grouped("coma").is_empty());
+        assert!(grouped("no such analysis").is_empty());
         let q = "polarization ray";
-        let hit = grouped(ANALYSES, q);
+        let hit = grouped(q);
         let rows: Vec<_> = hit.iter().flat_map(|g| &g.1).collect();
         assert_eq!(rows[first_hit(&hit, q)].0, "pol-ray-trace");
-        assert_eq!(first_hit(&grouped(ANALYSES, "coma"), "coma"), 0);
+        assert_eq!(first_hit(&grouped("coma"), "coma"), 0);
     }
 }
