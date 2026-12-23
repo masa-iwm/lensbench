@@ -33,6 +33,7 @@ mod properties;
 mod report_order;
 mod runs;
 mod selection;
+mod set_undo;
 mod settings;
 mod small_screen;
 mod spaces;

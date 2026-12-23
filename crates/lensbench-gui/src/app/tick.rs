@@ -126,6 +126,7 @@ impl App {
             .d
             .combo_hist
             .track(&mut self.c.d.doc, (busy, wait, focus));
+        self.c.track_sets(busy, focus);
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
         if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
             self.c.d.combo_hist.commit(&mut self.c.d.doc);

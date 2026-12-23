@@ -70,6 +70,8 @@ impl Core {
         if sys.faces.is_empty() {
             return;
         }
+        // 直した名前は、名前を打った変更と同じ段に。打った変更が無ければ（開いた・戻した設定）段にしない
+        let typed = self.d.set_hist.changed(&self.d.p);
         let p = &mut self.d.p;
         let names: Vec<&mut String> = match k {
             RunKind::Zoom => p.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
@@ -81,6 +83,9 @@ impl Core {
                 *n = b;
             }
             wanted.extend(n.trim().strip_suffix(".t").map(str::to_string));
+        }
+        if !typed {
+            self.d.set_hist.settle(&self.d.p);
         }
         let t = self.d.doc.truth();
         // 経路の要素の後の id の無い空気のうち、変数の名前（「要素の id_air」）のものに id を付ける
@@ -105,6 +110,9 @@ impl Core {
         if let Err(e) = self.apply_doc_ops(&ops) {
             return self.fail(e);
         }
+        // 空気の id を付けた段を先に積み、設定の段から戻す（変数が残っている間は、id を外してもまた付く）
+        self.d.combo_hist.commit(&mut self.d.doc);
+        self.commit_sets();
         if !self.s.auto_build {
             {
                 let p = self.d.doc.project();

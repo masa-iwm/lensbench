@@ -209,7 +209,8 @@ impl Core {
         let got = get_param(&call).map(str::to_string);
         let params = into_params(call);
         // serve の元に戻す段の写し（段の一覧が付いた返事はどれも）
-        self.d.serve_hist.absorb(&v, &self.d.combo_hist.sent);
+        let moved = matches!(d.tag, Tag::Undo);
+        (self.d.serve_hist).absorb(&v, &self.d.combo_hist.sent, moved);
         match d.tag {
             // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
             Tag::Compare(..) => return None,

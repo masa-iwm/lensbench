@@ -245,41 +245,53 @@ pub(super) struct ServeHist {
 }
 
 impl ServeHist {
-    /// 返事 v に段の一覧があれば写す（古い方から名前が同じ段は時刻を引き継ぐ。GUI が積んだ段は sent の名前・変わった所）
-    pub(super) fn absorb(&mut self, v: &Value, sent: &[Step]) {
+    /// 返事 v に段の一覧があれば写す。moved は元に戻す・やり直すの返事か。前からある段は時刻を引き継ぎ、新しい段は GUI が
+    /// 積んだ段（sent）の時刻・変わった所を当てる（実行の設定の段と、時刻で順を合わせるため。[`Core::undo`]）
+    pub(super) fn absorb(&mut self, v: &Value, sent: &[Step], moved: bool) {
         let (Some(u), Some(r)) = (v["undo_list"].as_array(), v["redo_list"].as_array()) else {
             return;
         };
-        let carry = |old: &[Step], new: &[Value]| -> Vec<Step> {
-            let pool: Vec<&Step> = old
-                .iter()
-                .rev()
-                .chain(self.undo.iter().chain(&self.redo))
-                .collect();
-            let mut out: Vec<Step> = new
-                .iter()
-                .rev()
-                .enumerate()
-                .map(|(i, l)| {
-                    let t = serve_step_title(l);
-                    let gui = l["gui"]
-                        .as_str()
-                        .and_then(|g| sent.iter().rev().find(|s| s.title == g));
-                    let mut s = gui
-                        .cloned()
-                        .unwrap_or_else(|| Step::new(t.clone(), Vec::new()));
-                    if let Some(o) = pool.get(i).filter(|o| o.title == t) {
-                        s.at = o.at;
-                    }
-                    s
-                })
-                .collect();
-            out.reverse();
-            out
+        // 元に戻す段とやり直す段を古い順に並べると 1 本の列で、元に戻す・やり直すは列を変えずに境だけを動かす
+        let line = |u: &[Step], r: &[Step]| -> Vec<Step> {
+            u.iter().rev().chain(r).cloned().collect::<Vec<_>>()
         };
-        let undo = carry(&self.undo, u);
-        let redo = carry(&self.redo, r);
-        (self.undo, self.redo) = (undo, redo);
+        let old = if moved || !r.is_empty() {
+            line(&self.undo, &self.redo)
+        } else {
+            // 新しい段を積むと、やり直す段は無くなる
+            line(&self.undo, &[])
+        };
+        let new: Vec<(String, &Value)> = u
+            .iter()
+            .rev()
+            .chain(r)
+            .map(|l| (serve_step_title(l), l))
+            .collect();
+        // 段の数の上限で古い段が落ちたら、その分ずらす
+        let fits = |k: usize| old[k..].iter().zip(&new).all(|(o, n)| o.title == n.0);
+        let old = &old[(0..old.len()).find(|k| fits(*k)).unwrap_or(0)..];
+        let kept = (old.iter().zip(&new))
+            .take_while(|(o, n)| o.title == n.0)
+            .count();
+        let mut out = old[..kept].to_vec();
+        // 新しい段は、同じ名前の段があっても取り違えないよう、新しい方から順に当てる
+        let mut sent = sent.iter().rev().filter(|s| !out.contains(s));
+        let mut added: Vec<Step> = (new[kept..].iter().rev())
+            .map(|(t, l)| {
+                let gui = (l["gui"].as_str()).and_then(|g| {
+                    let mut rest = sent.clone();
+                    let s = rest.find(|s| s.title == g)?;
+                    sent = rest;
+                    Some(s.clone())
+                });
+                gui.unwrap_or_else(|| Step::new(t.clone(), Vec::new()))
+            })
+            .collect();
+        added.reverse();
+        out.extend(added);
+        self.redo = out.split_off(u.len());
+        out.reverse();
+        self.undo = out;
         self.dead = self.dead.min(self.redo.len());
     }
 
@@ -354,6 +366,8 @@ pub(super) struct NewSnap {
     runs: crate::run_data::Runs,
     /// 比べる相手と控え、控えの変更をまだ保存していないか
     board: (lensbench_docedit::board::Board, bool),
+    /// 実行の設定と、その段
+    sets: (set_hist::Sets, set_hist::SetHist),
 }
 
 impl ComboHist {
@@ -515,6 +529,16 @@ impl ComboHist {
         let sent = self.flight.as_ref().filter(|_| back);
         let sent = sent.map(|f| f.steps.labels(true));
         out.chain(sent.into_iter().flatten()).cloned().collect()
+    }
+
+    /// まだ serve に積んでいない元に戻す段の数
+    pub(super) fn local_len(&self) -> usize {
+        self.hist.len(true)
+    }
+
+    /// 元に戻す・やり直すを待たせてから積んだ段の数
+    pub(super) fn later_len(&self) -> usize {
+        self.later
     }
 
     /// 段を読みに出して、返事を待っている
@@ -842,6 +866,7 @@ impl Core {
         // 戻すときは serve の段を空から読むので、返事を待っている段も手元に。待たせた元に戻すはこの文書のもの
         self.d.combo_hist.land(false);
         self.d.pending_undo = None;
+        self.commit_sets();
         // 待っている読み込みはこの文書のもの
         self.d.sys.loading = Default::default();
         self.d.sys.loaded = Default::default();
@@ -868,6 +893,10 @@ impl Core {
             board: (
                 std::mem::take(&mut self.d.p.board),
                 std::mem::take(&mut self.d.p.keeps_unsaved),
+            ),
+            sets: (
+                set_hist::Sets::of(&self.d.p),
+                std::mem::take(&mut self.d.set_hist),
             ),
         }
     }
@@ -1002,6 +1031,10 @@ impl Core {
         self.d.loc.saved_combo = n.saved_combo;
         self.d.p.runs.rejoin(n.runs);
         (self.d.p.board, self.d.p.keeps_unsaved) = n.board;
+        let (sets, hist) = n.sets;
+        sets.put(&mut self.d.p);
+        self.d.set_hist = hist;
+        self.d.set_hist.settle(&self.d.p);
         (n.summary, n.file)
     }
 
@@ -1054,19 +1087,6 @@ impl Core {
             && self.d.docs.at.as_ref().is_none_or(|c| c.same(&self.d.doc))
     }
 
-    /// 元に戻す（back）・やり直すことができるか
-    pub(super) fn can_undo(&self, back: bool) -> bool {
-        let inner = self.d.combo_hist.can(&self.d.doc, back)
-            || !self.serve_list(back).is_empty()
-            || !self.d.combo_hist.base_list(back).is_empty();
-        inner
-            || if back {
-                !self.d.docs.hist.is_empty(true)
-            } else {
-                self.doc_redo_ok()
-            }
-    }
-
     /// 文書の中の元に戻せる段の数（まだ serve に積んでいない段・serve の段・serve の段より前の段）
     pub(super) fn combo_depth(&self) -> usize {
         self.d.combo_hist.list(true).len()
@@ -1090,9 +1110,9 @@ impl Core {
         }
     }
 
-    /// 元に戻す・やり直す段の名前（元に戻す段は新しい順、やり直す段は次の順）。文書の中の段の後に、文書を替えた段。
+    /// 文書の段の名前（元に戻す段は新しい順、やり直す段は次の順）。文書の中の段の後に、文書を替えた段。
     /// 文書の中の段は、元に戻す順に、まだ serve に積んでいない段・serve の段・serve の段より前の段
-    pub(super) fn undo_list(&self, back: bool) -> Vec<Step> {
+    pub(super) fn doc_undo_list(&self, back: bool) -> Vec<Step> {
         let serve = self.serve_list(back).to_vec();
         let (local, base) = (
             self.d.combo_hist.list(back),
@@ -1112,10 +1132,32 @@ impl Core {
         out
     }
 
-    /// n 段元に戻す（back）・やり直す（Ctrl+Z・Ctrl+Y、編集メニューの一覧）。文書の中の段より先を選ぶと、文書を替えた段。
+    /// 今 1 回で動かせる文書の段の数（待たせるなら、続きは [`Core::send_undo`] が動かすので上限なし）
+    pub(super) fn doc_reach(&self, back: bool) -> usize {
+        let h = &self.d.combo_hist;
+        let local = h.hist.len(back);
+        let waits = self.d.pending_undo.is_some()
+            || if back {
+                local == 0 && (h.flying() || self.undo_sent().is_some())
+            } else {
+                self.busy_core()
+            };
+        if waits {
+            return usize::MAX;
+        }
+        let (serve, base) = (self.serve_list(back).len(), h.base_list(back).len());
+        let order = if back {
+            [local, serve, base]
+        } else {
+            [base, serve, local]
+        };
+        order.into_iter().find(|n| *n > 0).unwrap_or(1)
+    }
+
+    /// 文書の段を n 段元に戻す（back）・やり直す（[`Core::undo`] の文書の分）。文書の中の段より先を選ぶと、文書を替えた段。
     /// 1 回で動かすのは 1 つの層の中だけ（まだ serve に積んでいない段・serve の段・serve の段より前の段。層を越える分は
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
-    pub(super) fn undo(&mut self, back: bool, n: usize) {
+    pub(super) fn undo_doc(&mut self, back: bool, n: usize) {
         // 戻す変更に続く像面合わせはやめる
         self.d.doc.refocus = false;
         self.d.combo_hist.focusing = false;
@@ -1147,7 +1189,7 @@ impl Core {
         self.step_layer(back, n);
     }
 
-    /// [`Core::undo`] の 1 つの層の分。その場で動かした段の数を返す（待たせたら [`Core::send_undo`] が続ける）
+    /// [`Core::undo_doc`] の 1 つの層の分。その場で動かした段の数を返す（待たせたら [`Core::send_undo`] が続ける）
     fn step_layer(&mut self, back: bool, n: usize) -> usize {
         // 戻して要素が減っても「外しました」は出さない
         self.d.combo_census = None;
@@ -1157,10 +1199,10 @@ impl Core {
             self.serve_list(back).len(),
             self.d.combo_hist.base_list(back).len(),
         );
-        // 一番上の段が読み込みの返事待ちなら、どの層になるかが決まってから戻す。やり直すは、待っている読み込み・元に戻すで
+        // 一番上の段が読み込みか、送った元に戻す・やり直すの返事待ちなら、どの層になるかが決まってから戻す。やり直すは、待っている読み込み・元に戻すで
         // 次の段が変わるので、済んでから（[`Core::send_undo`]）
         let wait = if back {
-            local == 0 && self.d.combo_hist.flying()
+            local == 0 && (self.d.combo_hist.flying() || self.undo_sent().is_some())
         } else {
             self.busy_core()
         };
@@ -1287,12 +1329,14 @@ impl Core {
         let k = n.min(self.serve_list(back).len());
         self.d.pending_undo = (n > k).then_some((back, n - k));
         let m = if back { "undo" } else { "redo" };
+        self.d.set_hist.sent = Some((back, k));
         self.call(Tag::Undo, Call::json(m, json!({ "steps": k })));
     }
 
     /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
     /// そのまま）
     pub(super) fn undone(&mut self, v: &Value, back: bool) {
+        self.d.set_hist.sent = None;
         // 返事を待つ間の編集（頼んだときは、手元の段は待たせた後の編集だけ）は、戻した文書に当て直す
         self.d.combo_hist.commit(&mut self.d.doc);
         let n = self.d.combo_hist.hist.len(true);
@@ -1356,138 +1400,5 @@ impl Core {
 mod undo_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 組合せの段: 入力・ドラッグの途中は積まず、落ち着いたら 1 段。戻す・やり直す、戻した後に変えるとやり直す段は消える
-    #[test]
-    fn combo_history_steps() {
-        use crate::combo_doc::ComboDoc;
-        let mut h = ComboHist::default();
-        // 版は文書が画面ごとに進める（ここでは変えるたびに sync）
-        let mut d = ComboDoc::default();
-        let set = |d: &mut ComboDoc, name: &str| {
-            d.edit_truth(|p| p.name = name.into());
-        };
-        let step =
-            |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, back, n).0 > 0;
-        d.sync();
-        let name0 = d.name().to_string();
-        h.track(&mut d, (false, false, None));
-        assert!(!h.can(&d, true));
-        set(&mut d, "a");
-        h.track(&mut d, (true, false, None));
-        set(&mut d, "ab");
-        h.track(&mut d, (true, false, None));
-        assert!(h.hist.is_empty(true) && h.can(&d, true));
-        h.track(&mut d, (false, false, None));
-        assert_eq!(h.hist.len(true), 1);
-        // 同じ版のままなら比べ直さず、元に戻す段も増えない
-        h.track(&mut d, (false, false, None));
-        assert_eq!(h.hist.len(true), 1);
-        // 段は文書の操作で持つ
-        assert!(matches!(h.hist.top(true), Some((Undo::Ops { .. }, _))));
-        set(&mut d, "x");
-        h.track(&mut d, (false, false, None));
-        assert_eq!(h.list(true).len(), 2);
-        assert!(
-            h.list(true)[0].title.contains("name"),
-            "{:?}",
-            h.list(true)[0]
-        );
-        assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.name(), "ab");
-        assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.name(), name0);
-        assert!(!step(&mut h, &mut d, true, 1));
-        assert!(step(&mut h, &mut d, false, 1));
-        assert_eq!(d.name(), "ab");
-        h.track(&mut d, (false, false, None));
-        assert!(h.can(&d, true));
-        set(&mut d, "y");
-        h.track(&mut d, (false, false, None));
-        assert!(!h.can(&d, false));
-        assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.name(), "ab");
-        // まとめて 2 段戻す
-        assert!(step(&mut h, &mut d, true, 2));
-        assert_eq!(d.name(), name0);
-        assert!(step(&mut h, &mut d, false, 2));
-        assert_eq!(d.name(), "y");
-    }
-
-    /// 段は時間では区切らない: 欄に入力している間は 1 段のまま、別の欄へ移るか欄を離れたら区切る。
-    /// 操作の前後の commit も区切り（変わっていなければ段を足さない）
-    #[test]
-    fn steps_split_by_focus_not_time() {
-        use crate::combo_doc::ComboDoc;
-        let mut h = ComboHist::default();
-        let mut d = ComboDoc::default();
-        let set = |d: &mut ComboDoc, name: &str| {
-            d.edit_truth(|p| p.name = name.into());
-        };
-        let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
-        d.sync();
-        h.track(&mut d, (false, false, None));
-        // 欄に入った（まだ変えていない）
-        h.track(&mut d, (true, false, fa));
-        set(&mut d, "a");
-        h.track(&mut d, (true, false, fa));
-        std::thread::sleep(std::time::Duration::from_millis(900));
-        set(&mut d, "ab");
-        h.track(&mut d, (true, false, fa));
-        assert!(h.hist.is_empty(true));
-        // 別の欄へ移った: 前の欄の入力が 1 段
-        set(&mut d, "abc");
-        h.track(&mut d, (true, false, fb));
-        assert_eq!(h.hist.len(true), 1);
-        h.track(&mut d, (false, false, None));
-        assert_eq!(h.hist.len(true), 1);
-        h.commit(&mut d);
-        assert_eq!(h.hist.len(true), 1);
-        d.edit_truth(|p| p.name = "x".into());
-        h.commit(&mut d);
-        assert_eq!(h.hist.len(true), 2);
-    }
-
-    /// 段は文書の正と見え方で比べる: 見え方（ロック）だけ変えても 1 段、戻すと見え方も戻る
-    #[test]
-    fn view_only_change_is_a_step() {
-        use crate::combo_doc::ComboDoc;
-        let mut d = ComboDoc::default();
-        d.put_doc(
-            crate::combo::lens_doc(2.5, 2.0, &[5.0]),
-            &Default::default(),
-        )
-        .unwrap();
-        let mut h = ComboHist::default();
-        h.track(&mut d, (false, false, None));
-        let id = d.view().ids()[0].clone();
-        let mut v = d.gui_view().clone();
-        v.set_lock(&id, true, false);
-        d.apply_ops(&[], Some(&v)).unwrap();
-        assert!(d.gui_view().is_locked(&id));
-        h.track(&mut d, (false, false, None));
-        assert_eq!(h.hist.len(true), 1);
-        assert!(h.step(&mut d, true, 1).0 > 0);
-        assert!(!d.gui_view().is_locked(&id));
-        assert!(h.step(&mut d, false, 1).0 > 0);
-        assert!(d.gui_view().is_locked(&id));
-    }
-
-    /// 写しが今の組合せと同じかは、版が同じ間は比べ直さず、組合せが変わって版が進めば比べ直す
-    #[test]
-    fn gpn13_snap_follows_rev() {
-        use crate::combo_doc::{ComboDoc, Snap};
-        let mut d = ComboDoc::default();
-        d.sync();
-        let s = Snap::of(&d);
-        assert!(s.same(&d));
-        let name0 = d.name().to_string();
-        d.edit_truth(|p| p.name = "changed".into());
-        assert!(!s.same(&d));
-        d.edit_truth(|p| p.name = name0);
-        assert!(s.same(&d));
-        assert!(!Snap::default().same(&d));
-    }
-}
+#[path = "history_tests.rs"]
+mod tests;

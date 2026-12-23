@@ -12,14 +12,80 @@ type NamePanels = [Option<Value>; RunKind::ALL.len()];
 
 /// パネルの変数の名前を付け替えた 1 段: 前と後の文書の正とパネルの設定
 pub(super) struct NameStep {
-    before: (lensbench_project::Project, NamePanels),
-    after: (lensbench_project::Project, NamePanels),
+    before: NameSide,
+    after: NameSide,
+    /// 要素の id の変更（前, 後）
+    renames: Vec<(String, String)>,
+}
+
+/// 段の片側: 文書の正とパネルの設定
+type NameSide = (lensbench_project::Project, NamePanels);
+
+/// i 番目の種類の設定 now から段 (今の側, 移る側) をたどって、文書が truth の側に着いたときの設定
+fn name_side<'a>(
+    i: usize,
+    now: &Option<Value>,
+    truth: &lensbench_project::Project,
+    steps: impl Iterator<Item = (&'a NameSide, &'a NameSide)>,
+) -> Option<Value> {
+    let mut p = now;
+    for (from, to) in steps {
+        if *p == from.1[i] {
+            p = &to.1[i];
+            if *truth == to.0 {
+                return p.clone();
+            }
+        }
+    }
+    None
+}
+
+/// 要素 id から id の変更 renames (今の id, 変えた id) をたどって、初めて ids にある id
+fn present<'a>(
+    id: &'a str,
+    renames: impl Iterator<Item = (&'a String, &'a String)>,
+    ids: &std::collections::BTreeSet<String>,
+) -> Option<&'a str> {
+    let mut at = id;
+    for (from, to) in renames {
+        if at == from {
+            at = to;
+            if ids.contains(at) {
+                return Some(at);
+            }
+        }
+    }
+    None
 }
 
 impl Core {
-    /// 長い計算のパネル（最適化・公差・差し替え探索・ズーム）の設定
+    /// 長い計算のパネル（最適化・公差・差し替え探索・ズーム）の設定。足す前の名前を書く欄は比べないので空に
     fn name_panels(&self) -> NamePanels {
-        TOOL_KINDS.map(|k| self.d.p.tool_set(k))
+        TOOL_KINDS.map(|k| {
+            let mut v = self.d.p.tool_set(k)?;
+            let at = match k {
+                RunKind::Tolerance => "/opt",
+                _ => "",
+            };
+            if let Some(Value::Object(m)) = v.pointer_mut(at) {
+                for draft in ["new_var", "new_term", "new_state_var"] {
+                    m.remove(draft);
+                }
+            }
+            Some(v)
+        })
+    }
+
+    /// f で設定を書き換えても、足す前の名前を書く欄は残す
+    fn keeping_drafts<T>(&mut self, f: impl FnOnce(&mut Core) -> T) -> T {
+        let p = &self.d.p;
+        let (opt, swap, tol) = (p.opt.clone(), p.swap.clone(), p.tol.opt.clone());
+        let r = f(self);
+        let p = &mut self.d.p;
+        p.opt.keep_drafts(&opt);
+        p.swap.keep_drafts(&swap);
+        p.tol.opt.keep_drafts(&tol);
+        r
     }
 
     fn put_name_panels(&mut self, v: &NamePanels) {
@@ -46,14 +112,21 @@ impl Core {
         let rev = self.d.doc.rev;
         if self.d.name_rev != Some(rev) && !self.d.name_steps.is_empty() {
             self.d.name_rev = Some(rev);
-            if let Some(v) = self.name_step_side() {
-                self.put_name_panels(&v);
+            // 付け替えの操作があれば手で変えた: 全部の種類が段の側に合わなければ、下で操作を当てる
+            let side = self.name_step_side();
+            if let Some((v, _)) = side.filter(|(_, all)| ops.is_empty() || *all) {
+                self.quiet_sets(|c| c.keeping_drafts(|c| c.put_name_panels(&v)));
+                self.fix_stray_names();
                 return;
+            }
+            if ops.is_empty() {
+                self.fix_stray_names();
             }
         }
         let Some(from) = from.filter(|_| !ops.is_empty()) else {
             return;
         };
+        self.commit_sets();
         let before = self.name_panels();
         let mut gone = Vec::new();
         for (kind, x) in TOOL_KINDS.iter().zip(&before) {
@@ -75,9 +148,10 @@ impl Core {
                 }
             }
             if Some(&v) != x.as_ref() {
-                self.d.p.set_tool_set(*kind, &v);
+                self.keeping_drafts(|c| c.d.p.set_tool_set(*kind, &v));
             }
         }
+        self.d.set_hist.settle(&self.d.p);
         let after = self.name_panels();
         self.d.name_rev = Some(self.d.doc.rev);
         if after != before {
@@ -85,6 +159,12 @@ impl Core {
             steps.push(NameStep {
                 before: (from, before),
                 after: (self.d.doc.truth_ref().clone(), after),
+                renames: (ops.iter())
+                    .filter_map(|op| match op {
+                        DocOp::RenameBlock { block, to } => Some((block.clone(), to.clone())),
+                        _ => None,
+                    })
+                    .collect(),
             });
             let over = steps.len().saturating_sub(NAME_STEPS);
             steps.drain(..over);
@@ -99,33 +179,61 @@ impl Core {
         }
     }
 
-    /// 元に戻す・やり直すで文書が名前の段の前・後の側になったときの、パネルの設定（パネルが段の反対側のままのとき
-    /// だけ。段を続けて戻す・進めるのもたどる）。パネルを書き換えた後は合わせない
-    fn name_step_side(&self) -> Option<NamePanels> {
+    /// 設定の変数の名前が今の文書に無い要素を指し、その要素の id を変えた段をたどると今ある要素に当たるなら、その名前に
+    /// 直す。返事を待つ間に変えた設定・文書は段のどちらの側とも一致しないので、[`Self::name_step_side`] では直らない
+    pub(super) fn fix_stray_names(&mut self) {
+        use lensbench_project::var_refs::{map_names, rename_name};
+        let renames = || self.d.name_steps.iter().flat_map(|s| &s.renames);
+        if self.d.popup_doc.copies.follower || renames().next().is_none() {
+            return;
+        }
+        let ids = lensbench_project::refs::ids(&json!({ "blocks": self.d.doc.truth_ref().blocks }));
+        let mut fix: std::collections::BTreeMap<&str, &str> = Default::default();
+        for id in renames().flat_map(|(a, b)| [a, b]) {
+            if ids.contains(id) {
+                continue;
+            }
+            let back = renames().map(|(a, b)| (b, a)).collect::<Vec<_>>();
+            let back = present(id, back.into_iter().rev(), &ids);
+            if let Some(to) = back.or_else(|| present(id, renames().map(|(a, b)| (a, b)), &ids)) {
+                fix.insert(id, to);
+            }
+        }
+        if fix.is_empty() {
+            return;
+        }
+        let find = |s: &str| fix.iter().find_map(|(a, b)| rename_name(s, a, b).map(Some));
+        let before = self.name_panels();
+        let after = before.clone().map(|x| {
+            x.map(|mut v| {
+                map_names(&mut v, &find);
+                v
+            })
+        });
+        if after != before {
+            self.quiet_sets(|c| c.keeping_drafts(|c| c.put_name_panels(&after)));
+        }
+    }
+
+    /// 元に戻す・やり直すで文書が名前の段の前・後の側になったときの、パネルの設定（段を続けて戻す・進めるのもたどる）。
+    /// 種類ごとに見て、段の反対側のままでない種類（設定の段が先に戻った・書き換えた）は None（今のまま）。
+    /// (設定, 全部の種類が合ったか)。合う種類が無ければ None
+    fn name_step_side(&self) -> Option<(NamePanels, bool)> {
         let truth = self.d.doc.truth_ref();
         let steps = &self.d.name_steps;
         let now = self.name_panels();
-        // 戻す向き: 新しい段から
-        let mut p = now.clone();
-        for s in steps.iter().rev() {
-            if p == s.after.1 {
-                p = s.before.1.clone();
-                if *truth == s.before.0 {
-                    return Some(p);
-                }
-            }
+        let mut out = now.clone();
+        for (i, x) in out.iter_mut().enumerate() {
+            // 戻す向き（新しい段から）・進める向き（古い段から）
+            let back = steps.iter().rev().map(|s| (&s.after, &s.before));
+            let forth = steps.iter().map(|s| (&s.before, &s.after));
+            *x = name_side(i, x, truth, back).or_else(|| name_side(i, x, truth, forth));
         }
-        // 進める向き: 古い段から
-        let mut p = now;
-        for s in steps {
-            if p == s.before.1 {
-                p = s.after.1.clone();
-                if *truth == s.after.0 {
-                    return Some(p);
-                }
-            }
-        }
-        None
+        let all = now
+            .iter()
+            .zip(&out)
+            .all(|(n, o)| n.is_some() == o.is_some());
+        out.iter().any(Option::is_some).then_some((out, all))
     }
 
     /// serve の場の版が、この GUI の知らない変更で進んだら場の文書を頼む（同じプロセスの serve の外からの

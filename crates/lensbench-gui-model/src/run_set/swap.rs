@@ -69,6 +69,15 @@ impl Default for SwapSet {
     }
 }
 
+impl SwapSet {
+    /// 足す前の名前を書く欄（設定そのものではない）を from の値にする
+    pub fn keep_drafts(&mut self, from: &SwapSet) {
+        self.new_var.clone_from(&from.new_var);
+        self.new_term.clone_from(&from.new_term);
+        self.new_state_var.clone_from(&from.new_state_var);
+    }
+}
+
 /// 数の欄の文字列（整数の値は小数点なし）
 fn num_text(v: &Value) -> String {
     match v.as_f64() {

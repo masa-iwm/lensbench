@@ -388,16 +388,19 @@ impl App {
         let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_))
             && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_) | Msg::DocOps(_)));
         if step {
-            self.c.d.combo_hist.commit(&mut self.c.d.doc);
+            self.c.commit_steps();
             // この操作の段の名前の頭（最適化の反映・差し替えなど）
             self.c.d.combo_hist.kind = super::history::hist_names::msg_kind(&msg);
         }
         self.record_before();
-        let rec = self
-            .c
-            .rec
-            .as_ref()
-            .and_then(|_| super::record::Rec::from_msg(&msg));
+        let rec = self.c.rec.as_ref().and_then(|_| match &msg {
+            // 記録するのは文書の段だけ
+            Msg::Undo(back, n) => match self.c.doc_part(*back, *n) {
+                0 => None,
+                n => super::record::Rec::from_msg(&Msg::Undo(*back, n)),
+            },
+            m => super::record::Rec::from_msg(m),
+        });
         let undo = matches!(&msg, Msg::Undo(..))
             || matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Undo(..)));
         let waited = self.c.d.pending_undo.is_some();
@@ -406,7 +409,7 @@ impl App {
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
         let rec = rec.filter(|_| !(undo && (waited || self.c.d.pending_undo.is_some())));
         if step {
-            self.c.d.combo_hist.commit(&mut self.c.d.doc);
+            self.c.commit_steps();
         }
         self.record(rec);
         self.c.fx.take()
@@ -686,7 +689,11 @@ impl App {
                 // 文書（正）と見え方で比べる（組合せの形の違いを変わったと見ない）
                 let now = |c: &Core| (c.d.doc.truth_ref().clone(), c.d.doc.gui_view().clone());
                 let before = matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| now(&self.c));
-                self.update_state(*m);
+                match *m {
+                    // 記録した元に戻すは文書の段の数（実行の設定の変更は記録しない）
+                    Msg::Undo(back, n) => self.c.undo_doc(back, n),
+                    m => self.update_state(m),
+                }
                 if self.c.fails == fails && before.is_some_and(|b| b == now(&self.c)) {
                     self.c
                         .fail(tr("The recorded change did not change the document"));

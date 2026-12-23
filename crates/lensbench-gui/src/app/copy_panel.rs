@@ -280,7 +280,10 @@ impl Core {
                 self.d.popup_doc.copies.sync.view.insert(id, view);
             }
             Fwd::Tool { set } => {
+                self.commit_sets();
                 self.d.p.set_tool_sets(&set);
+                self.d.set_hist.remote = true;
+                self.commit_sets();
                 // 送ってきた窓には送り返さない
                 self.d.popup_doc.copies.sync.tool.got(id, set);
             }

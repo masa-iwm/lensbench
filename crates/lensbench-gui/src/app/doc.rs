@@ -73,6 +73,8 @@ pub(super) struct Doc {
     pub(super) combo_edit: Option<web_time::Instant>,
     /// 組合せの元に戻す・やり直す
     pub(super) combo_hist: ComboHist,
+    /// 実行の設定の元に戻す・やり直す
+    pub(super) set_hist: super::set_hist::SetHist,
     /// 文書を替えた段（新規・開く）の元に戻す・やり直す
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数
@@ -173,6 +175,7 @@ impl Doc {
             reopen_same: false,
             combo_edit: None,
             combo_hist: Default::default(),
+            set_hist: Default::default(),
             docs: Default::default(),
             combo_census: None,
             last_set: None,

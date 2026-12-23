@@ -48,6 +48,7 @@ mod run_set;
 mod run_ui;
 mod save_as;
 mod sel_sync;
+mod set_hist;
 pub(super) mod settings_ui;
 mod space_ui;
 mod status;
@@ -573,6 +574,7 @@ impl Core {
                 Err(e) => self.fail(format!("design.report: {e}")),
             }
         }
+        self.d.set_hist.settle(&self.d.p);
     }
 
     /// 保存していない変更がある（組合せが最後に保存・開いたものと違う）
