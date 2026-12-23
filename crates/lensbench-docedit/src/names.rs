@@ -1,0 +1,63 @@
+//! 文書の値の名前: 状態ごとに変えられる系の値（[`SysQ`]）、偏心・傾き（[`PLACE`]）、面の値（[`field_label`]）。
+//! 状態の表の行の名前と、元に戻すの段の名前（[`crate::steps`]）で同じ物を使う
+
+use crate::face_items::CB_FIELD;
+use crate::i18n::{tr, trf};
+
+/// 状態ごとに変えられる系の値（[`crate::sysset::SysSnap`] の項目）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SysQ {
+    Wave(usize),
+    WaveW(usize),
+    Primary,
+    ApType,
+    ApValue,
+    FieldType,
+    FieldX(usize),
+    FieldY(usize),
+    FieldW(usize),
+    ObjDist,
+    Telecentric,
+}
+
+impl SysQ {
+    /// 行の名前（番号は 1 始まり）
+    pub fn label(self) -> String {
+        match self {
+            SysQ::Wave(i) => trf("Wavelength {} [µm]", &[&(i + 1)]),
+            SysQ::WaveW(i) => trf("Wavelength {} weight", &[&(i + 1)]),
+            SysQ::Primary => tr("Primary wavelength").into(),
+            SysQ::ApType => tr("Aperture type").into(),
+            SysQ::ApValue => tr("Aperture value").into(),
+            SysQ::FieldType => tr("Field type").into(),
+            SysQ::FieldX(i) => trf("Field {} x", &[&(i + 1)]),
+            SysQ::FieldY(i) => trf("Field {} y", &[&(i + 1)]),
+            SysQ::FieldW(i) => trf("Field {} weight", &[&(i + 1)]),
+            SysQ::ObjDist => tr("Object distance").into(),
+            SysQ::Telecentric => tr("Object space telecentric").into(),
+        }
+    }
+}
+
+/// 偏心・傾きの名前（置き方の 0〜4 番目）
+pub const PLACE: [&str; 5] = ["dx", "dy", "tx", "ty", "tz"];
+
+/// 面の値の名前の表示（idx は並びの値の何番目か）
+pub fn field_label(field: &str, idx: Option<usize>) -> String {
+    let field = field.strip_prefix(CB_FIELD).unwrap_or(field);
+    match (field, idx) {
+        ("cb", Some(i)) => PLACE.get(i).copied().unwrap_or_default().to_string(),
+        ("cb_order", _) => tr("order").into(),
+        ("asph", Some(i)) => trf("asphere {}", &[&(i + 1)]),
+        ("asph", None) => tr("asphere").into(),
+        ("r", _) => tr("radius").into(),
+        ("t", _) => tr("thickness").into(),
+        ("k", _) => tr("conic").into(),
+        ("semi", _) => tr("semi-diameter").into(),
+        ("ignore", _) => tr("ignore").into(),
+        ("material", _) => tr("material").into(),
+        ("coating", _) => tr("coating").into(),
+        ("aperture", _) => tr("aperture max radius").into(),
+        (f, _) => f.to_string(),
+    }
+}

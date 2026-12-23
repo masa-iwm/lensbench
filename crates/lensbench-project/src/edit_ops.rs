@@ -52,7 +52,8 @@ pub use crate::edit_spec::{
     BlockFace, BlockRef, EditOp, Num, PickupOp, Ref, SolveOp, SolveWhat, StopOp, SurfaceOp,
 };
 
-fn num(v: &Value) -> Option<f64> {
+/// JSON の数（inf は `{"$f": "inf"}`）。数でなければ None
+pub fn json_num(v: &Value) -> Option<f64> {
     if let Some(x) = v.as_f64() {
         return Some(x);
     }
@@ -169,10 +170,10 @@ fn aperture(v: &Value) -> lensbench_core::Result<Aperture> {
     if v.is_null() {
         return Ok(Aperture::None);
     }
-    let g = |k: &str| v.get(k).and_then(num).unwrap_or(0.0);
+    let g = |k: &str| v.get(k).and_then(json_num).unwrap_or(0.0);
     let need = |k: &str| {
         v.get(k)
-            .and_then(num)
+            .and_then(json_num)
             .ok_or(format!("the aperture needs {k}"))
     };
     let (dx, dy) = (g("dx"), g("dy"));
@@ -233,7 +234,7 @@ pub fn surf_fields_map(m: &Map<String, Value>) -> lensbench_core::Result<Vec<(St
     for (k, x) in m {
         let val = if k == "aperture" {
             SurfValue::Aperture(aperture(x)?)
-        } else if let Some(f) = num(x) {
+        } else if let Some(f) = json_num(x) {
             SurfValue::Num(f)
         } else {
             match x {
@@ -242,7 +243,8 @@ pub fn surf_fields_map(m: &Map<String, Value>) -> lensbench_core::Result<Vec<(St
                 Value::Array(a) => SurfValue::Nums(
                     a.iter()
                         .map(|y| {
-                            num(y).ok_or(format!("surface value {k} must be a list of numbers"))
+                            json_num(y)
+                                .ok_or(format!("surface value {k} must be a list of numbers"))
                         })
                         .collect::<Result<_, _>>()?,
                 ),

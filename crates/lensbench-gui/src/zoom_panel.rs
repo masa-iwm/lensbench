@@ -199,7 +199,7 @@ impl Sheet for StateSheet<'_> {
         let name = &self.cands[row].1;
         let t = text.trim();
         if col == 2 {
-            lensbench_gui_kit::widgets::parse_num(t, tr("Target"))?;
+            lensbench_gui_base::num::parse_num(t, tr("Target"))?;
         }
         let st = self.states.entry(name.clone()).or_default();
         match col {
@@ -250,7 +250,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             _ => {
-                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_base::num::parse_num(t, &v.name)?;
                 if col == 1 {
                     v.lo = t.into();
                 } else {

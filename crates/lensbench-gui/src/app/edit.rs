@@ -195,11 +195,8 @@ mod tests {
         let (ra, rb) = (rows(&pa), rows(&pb));
         let t = web_time::Instant::now();
         for _ in 0..n {
-            let _ = super::super::history::hist_names::describe_docs(
-                [Some(&pa), Some(&pb)],
-                [&ra, &rb],
-                None,
-            );
+            let _ =
+                lensbench_docedit::steps::describe_docs([Some(&pa), Some(&pb)], [&ra, &rb], None);
         }
         println!("describe with docs {:.2} ms", ms(t.elapsed().as_secs_f64()));
         println!(

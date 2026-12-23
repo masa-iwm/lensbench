@@ -195,7 +195,7 @@ fn num_cell(
 ) -> Option<Result<Option<f64>, String>> {
     let s = cur.map(fmt_num).unwrap_or_default();
     row(ui, name, |ui, _| text_cell(ui, key, name, &s, 80.0))
-        .map(|t| lensbench_gui_kit::widgets::parse_num(&t, name))
+        .map(|t| lensbench_gui_base::num::parse_num(&t, name))
 }
 
 /// 一覧の欄 1 行（[`pick`]）

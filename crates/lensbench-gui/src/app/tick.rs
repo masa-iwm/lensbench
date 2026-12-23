@@ -12,7 +12,7 @@ impl App {
     pub(super) fn logic(&mut self, ctx: &egui::Context) {
         // ソルブ・ピックアップで厚みが決まる間隔は、図・要素の欄・システムの設定で変えない（レンズデータの表と同じ）
         let solved = self.c.solved_gaps();
-        combo::SolvedGap::store(ctx, solved.clone());
+        combo::solved_gap::store(ctx, solved.clone());
         self.c.d.p.combo_view.solved = solved;
         self.c.mech_check_tick(ctx);
         // Web 版: 選び終わったファイルを開く・書かれたファイルをダウンロードにする

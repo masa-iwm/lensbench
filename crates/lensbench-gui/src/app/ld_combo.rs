@@ -86,41 +86,8 @@ pub(super) fn override_fields(col: lens_data::Col) -> &'static [&'static str] {
     }
 }
 
-/// レイアウト図の寸法のうち、系の厚みがソルブ・ピックアップで決まるもの（要素 g の後の空気は要素の最後の面の厚み、
-/// 先頭に自動で置く絞りから最初の要素までは絞りの面の厚み。レンズデータの表で変えられないのと同じ）
-pub(super) fn solved_gaps(
-    rows: &[lens_data::Row],
-    spans: &[Option<[usize; 2]>],
-    view: &lensbench_docedit::doc_view::DocView,
-    lead: bool,
-) -> Vec<combo::SolvedGap> {
-    let at = |gap: usize, j: usize| {
-        let r = rows.get(j)?;
-        let (mark, what) = lens_data::Col::T.solved(r)?;
-        Some(combo::SolvedGap {
-            gap,
-            value: r.t,
-            mark,
-            what,
-        })
-    };
-    let mut out: Vec<combo::SolvedGap> = spans
-        .iter()
-        .enumerate()
-        .filter(|(k, _)| *k < view.len() && view.kind(*k) != combo::ElemKind::Splitter)
-        .filter_map(|(k, sp)| at(k, (*sp)?[1]))
-        .collect();
-    if lead {
-        let inside = |j: usize| spans.iter().flatten().any(|s| s[0] <= j && j <= s[1]);
-        if let Some(j) = rows.iter().position(|r| r.stop).filter(|&j| !inside(j)) {
-            out.extend(at(combo::STOP_GAP, j));
-        }
-    }
-    out
-}
-
 impl Core {
-    /// 今の組合せの系で、ソルブ・ピックアップで厚みが決まる寸法（[`solved_gaps`]）
+    /// 今の組合せの系で、ソルブ・ピックアップで厚みが決まる寸法
     pub(super) fn solved_gaps(&self) -> Vec<combo::SolvedGap> {
         let view = self.d.doc.view();
         let live = view.span_ids();
@@ -130,7 +97,13 @@ impl Core {
             view.lead_stop,
             &self.d.sys.ld_rows,
         );
-        solved_gaps(&self.d.sys.ld_rows, &spans, &view, view.lead_stop)
+        let rows = &self.d.sys.ld_rows;
+        let stop = rows.iter().position(|r| r.stop);
+        lensbench_docedit::figure::solved_gaps(&view, &spans, stop, |j| {
+            let r = rows.get(j)?;
+            let (mark, what) = lens_data::Col::T.solved(r)?;
+            Some((r.t, mark, what))
+        })
     }
 }
 

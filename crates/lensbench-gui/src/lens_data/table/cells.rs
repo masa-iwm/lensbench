@@ -392,12 +392,12 @@ fn value_cell(
     let blk = v.child_of(j);
     let is_cur = st.cur == Some((j, col));
     let ro = v.cell_ro(c, j, col);
-    // Alt+ドラッグで数を増減（共通の表と同じ量、widgets::num::drag_value）。離したときに 1 回で決める
+    // Alt+ドラッグで数を増減（共通の表と同じ量、lensbench_gui_base::num::drag_value）。離したときに 1 回で決める
     let dd = egui::Id::unique(("ld_num_drag", j, format!("{col:?}")));
     let drag = ui.data(|d| d.get_temp::<(f64, f32)>(dd));
     let text = match drag {
         Some((x0, dx)) => {
-            crate::json_view::fmt_num(lensbench_gui_kit::widgets::num::drag_value(x0, dx, false))
+            crate::json_view::fmt_num(lensbench_gui_base::num::drag_value(x0, dx, false))
         }
         None => col.text(r),
     };
@@ -431,7 +431,7 @@ fn value_cell(
     let resp = ui.interact(cell_rect, ui.scope_id().with("ld_cell"), sense);
     num_drag(ui, &resp, dd, draggable, &text, drag);
     if let (true, Some((x0, dx))) = (resp.drag_stopped(), drag) {
-        let x = lensbench_gui_kit::widgets::num::drag_value(x0, dx, false);
+        let x = lensbench_gui_base::num::drag_value(x0, dx, false);
         out.acts
             .extend(commit_act(r, j, col, &crate::json_view::fmt_num(x)));
         ui.data_mut(|d| d.remove::<(f64, f32)>(dd));

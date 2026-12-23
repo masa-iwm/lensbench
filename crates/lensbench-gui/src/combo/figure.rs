@@ -9,12 +9,9 @@
 //! 3D の図は [`crate::view3d::show`] が描き、要素の選択だけを返す。
 
 use super::*;
-use ap_seg::ap_segments;
-use lensbench_docedit::block_read::BlockRead;
-use lensbench_docedit::doc_view::DocView;
-mod ap_seg;
-use crate::draw_egui as de;
 use egui::{Align2, FontId, Galley, Painter};
+use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::figure as df;
 use lensbench_draw::view2d as d2;
 pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
 use lensbench_gui_base::colors;
@@ -241,113 +238,6 @@ fn layout2(d: &LayoutData) -> d2::Layout2<'_> {
     }
 }
 
-/// 行 k の後の寸法線を描かない: 後の空気の無い行（往路を戻る鏡・合流）と、次の行の前の空気が別のもの（戻って
-/// 口 D へ）。最後の行は空気のブロックが無くても像面までを描く（値は 0、選ぶと空気を足せる）
-pub(super) fn skips_gap(dv: &DocView, k: usize) -> bool {
-    let rows = &dv.rows;
-    let turns = matches!(
-        rows[k].block,
-        lensbench_project::Block::Mirror { back: true, .. } | lensbench_project::Block::Join { .. }
-    );
-    (rows[k].air.is_none() && (turns || k + 1 < rows.len()))
-        || rows.get(k + 1).is_some_and(|n| n.lead.is_some())
-}
-
-/// 寸法線 g の今の値（行の後ろの空気。前の絞りの後は最初の行の前の空気）。今の状態を当てた行から読む
-pub(super) fn gap_of(dv: &DocView, g: usize) -> f64 {
-    let air = if g == STOP_GAP {
-        dv.rows.first().and_then(|r| r.lead.as_ref())
-    } else {
-        dv.rows.get(g).and_then(|r| r.air.as_ref())
-    };
-    air.map_or(0.0, |a| a.t)
-}
-
-/// 文書の行（今の経路に沿った並び）を図の要素に読む。s は図の 1 mm の画面の長さ（開口の縁の外の区間に使う）
-fn elems(dv: &DocView, spans: &[Option<[usize; 2]>], xz: bool, s: f64) -> Vec<d2::Elem> {
-    dv.rows
-        .iter()
-        .enumerate()
-        .map(|(k, row)| {
-            let p = &row.block;
-            let kind = match dv.kind(k) {
-                ElemKind::Splitter => d2::Kind::Splitter,
-                ElemKind::Mirror => d2::Kind::Mirror,
-                ElemKind::Stop => d2::Kind::Stop,
-                ElemKind::Aperture => d2::Kind::Aperture,
-                _ => d2::Kind::Other,
-            };
-            let span = spans[k];
-            // 名前は図に出る要素だけ組む
-            let label = match span {
-                None => String::new(),
-                Some(_) if dv.locked(k) => format!("{} [{}]", dv.label(k), tr("Lock")),
-                Some(_) => dv.label(k),
-            };
-            let aperture = kind == d2::Kind::Aperture;
-            d2::Elem {
-                kind,
-                span,
-                label,
-                semi: p.drawn_semi(),
-                ap_extent: if aperture { p.ap_extent() } else { 0.0 },
-                bs_size: if kind == d2::Kind::Splitter {
-                    p.bs().length()
-                } else {
-                    0.0
-                },
-                ap: if aperture {
-                    ap_segments(p, if xz { 0 } else { 1 }, s)
-                } else {
-                    Vec::new()
-                },
-            }
-        })
-        .collect()
-}
-
-/// 寸法線 g に出す数（ソルブ・ピックアップで決まる寸法は系の今の値に「S」・「P」。レンズデータの表の印と同じ）
-fn gap_text(dv: &DocView, view: &View, g: usize) -> String {
-    let solved = super::SolvedGap::find(&view.solved, g);
-    let val = solved.map_or_else(|| gap_of(dv, g), |x| x.value);
-    let num = fmt_num((val * 1e3).round() / 1e3);
-    match solved {
-        Some(x) => format!("{num} {}", x.mark),
-        None => num,
-    }
-}
-
-/// 寸法線（要素の後の空気。最後は像面まで）の両端
-fn gaps(dv: &DocView, d: &LayoutData, spans: &[Option<[usize; 2]>]) -> Vec<d2::Gap> {
-    let mut out = Vec::new();
-    if dv.lead_stop {
-        if let (Some(j), Some(sp)) = (d.stop, spans.first().copied().flatten()) {
-            if let (Some(a), Some(b)) = (d.vertex(j), d.port(sp, false)) {
-                out.extend(d.gap(STOP_GAP, (j, a), (sp[0], b)));
-            }
-        }
-    }
-    let rows = &dv.rows;
-    for k in 0..rows.len() {
-        let Some(sp) = spans[k] else { continue };
-        // 後の間隔の無い要素（往路を戻る鏡）・後の要素の前の間隔が別のもの（戻って口 D へ）は描かない
-        if skips_gap(dv, k) {
-            continue;
-        }
-        // 間隔の両端は、光軸が要素を出る点と次の要素に入る点（プリズムは面の頂点でなく基準の点）
-        let a = d.port(sp, true);
-        let b = if k + 1 < rows.len() {
-            spans[k + 1].and_then(|n| Some((n[0], d.port(n, false)?)))
-        } else {
-            d.image_surface().and_then(|j| Some((j, d.vertex(j)?)))
-        };
-        if let (Some(a), Some(b)) = (a, b) {
-            out.extend(d.gap(k, (sp[1], a), b));
-        }
-    }
-    out
-}
-
 /// 画面の上の形を求める（[`d2::scene`]。painter は字の大きさを測るのにだけ使う）。図の要素（名前の字）も返す
 #[allow(clippy::too_many_arguments)]
 fn scene(
@@ -362,19 +252,19 @@ fn scene(
     weak: Color32,
 ) -> (d2::Scene, Vec<d2::Elem>) {
     let spans = d.spans_for(&dv.span_ids(), dv.lead_stop);
-    let mut elems = elems(dv, &spans, d.xz, xf.s);
+    let mut elems = df::elems(dv, &spans, d.xz, xf.s);
     if view.hide_names {
         elems.iter_mut().for_each(|e| e.label.clear());
     }
     let gaps = if view.hide_dims {
         Vec::new()
     } else {
-        gaps(dv, d, &spans)
+        df::gaps(dv, d, &spans)
     };
     let doc = d2::Doc2 {
         elems: &elems,
         gaps: &gaps,
-        gap_text: &|g| gap_text(dv, view, g),
+        gap_text: &|g| df::gap_text(dv, &view.solved, g),
         lead_semi,
         lead_stop: dv.lead_stop,
         lead_sel: view.lead(),
@@ -514,7 +404,7 @@ fn interact(
             view.gap_to(
                 c,
                 g,
-                lensbench_gui_kit::widgets::num::drag_value(v0, dx, false).max(0.0),
+                lensbench_gui_base::num::drag_value(v0, dx, false).max(0.0),
             );
         }
         return;

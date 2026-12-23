@@ -1,10 +1,10 @@
-//! GUI の言語の設定: 訳の表（`lang/` の表）を渡し、言語を選ぶ。引く口（`tr`・`trf`）は
+//! GUI の言語の設定: 訳の表（`lensbench-gui-base/lang/`）を渡し、言語を選ぶ。引く口（`tr`・`trf`）は
 //! [`lensbench_gui_base::i18n`]。日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
 
 pub(crate) use kit::Lang;
 use lensbench_gui_base::i18n as kit;
 
-const JA: &str = include_str!("../lang/ja.tsv");
+const JA: &str = include_str!("../../lensbench-gui-base/lang/ja.tsv");
 
 /// 言語を選ぶ（Auto は OS の言語。日本語でなければ英語）。組合せのクレートの文言もこの表で訳す
 pub(crate) fn set(l: Lang) {

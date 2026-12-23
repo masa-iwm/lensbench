@@ -188,7 +188,7 @@ impl TolPanel {
                 ("tilt", &g.tilt),
                 ("shift", &g.shift),
             ] {
-                if let Some(x) = lensbench_gui_kit::widgets::parse_num(v, &format!("{n} {k}"))? {
+                if let Some(x) = lensbench_gui_base::num::parse_num(v, &format!("{n} {k}"))? {
                     o.insert(k.into(), json!(x));
                 }
             }

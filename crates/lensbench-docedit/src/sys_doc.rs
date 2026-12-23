@@ -248,10 +248,7 @@ impl SysParts for SysDoc {
         )
     }
     fn lead_semi(&self) -> f64 {
-        match self.p.aperture.kind {
-            ApertureKind::Epd => self.p.aperture.value / 2.0,
-            _ => self.stop_semi(),
-        }
+        crate::figure::lead_semi(&self.p)
     }
     fn stop_at(&self) -> StopAt {
         self.stop_seen().at.clone()

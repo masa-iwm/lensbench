@@ -1,0 +1,77 @@
+//! `lensbench_docedit::figure` の試験: 図の上の動きの読み方と、ソルブで決まる寸法（図の要素・寸法線は GUI の
+//! `figure_reads_rows_like_the_elements` が見本の全部の状態で見る）
+
+use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::figure::*;
+use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::selection::FRONT_GAP;
+use lensbench_draw::geom::{v2, V2};
+use serde_json::json;
+
+const LEFT: V2 = v2(-1.0, 0.0);
+const RIGHT: V2 = v2(1.0, 0.0);
+const UP: V2 = v2(0.0, -1.0);
+const DOWN: V2 = v2(0.0, 1.0);
+
+/// 矢印キー: 光軸が斜め 45° でも ← → だけが光軸に沿い、↑ ↓ は偏心
+#[test]
+fn arrow_keys_follow_axis() {
+    let s = std::f32::consts::FRAC_1_SQRT_2;
+    let go = |u: V2, d: V2| elem_arrow(u, d, false, 1.0, 1.0);
+    let slant = v2(s, -s);
+    assert_eq!(go(slant, RIGHT), ElemArrow::Slide(1.0));
+    assert_eq!(go(slant, LEFT), ElemArrow::Slide(-1.0));
+    assert_eq!(go(slant, UP), ElemArrow::Decenter(1.0));
+    // 上向きの光軸は ↑ で進む、← → は偏心
+    assert_eq!(go(UP, UP), ElemArrow::Slide(1.0));
+    assert!(matches!(go(UP, RIGHT), ElemArrow::Decenter(_)));
+}
+
+/// Shift（傾き）は光軸に垂直な矢印だけに効き、傾きは Shift を数えない刻みの 10 倍
+#[test]
+fn arrow_steps() {
+    let go = |d: V2| elem_arrow(V2::X, d, true, 1.0, 0.1);
+    assert_eq!(go(RIGHT), ElemArrow::Slide(1.0));
+    assert_eq!(go(UP), ElemArrow::Tilt(1.0));
+    assert_eq!(go(DOWN), ElemArrow::Tilt(-1.0));
+    let gap = [RIGHT, UP, LEFT, DOWN].map(|d| gap_arrow(d, 0.1));
+    assert_eq!(gap, [0.1, 0.1, -0.1, -0.1]);
+    assert_eq!(drag_mm(10.0, 3.0), 3.33);
+}
+
+/// ソルブで決まる寸法: 要素の最後の面と、前の絞りの面の厚み。要素の中の面の厚みは寸法ではない
+#[test]
+fn solved_gaps_are_the_air_after_the_elements() {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50.0, "t": 4.0, "medium": "N-BK7"}, {"radius": -50.0}]}})
+    };
+    let v = json!({
+        "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 5.0},
+            lens("L1"), {"type": "air", "t": 1.0}, lens("L2"), {"type": "air", "t": 1.0}],
+    });
+    let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
+    assert_eq!(lead_semi(&p), 2.5);
+    let view = DocView::build(&p, None, &GuiView::default());
+    assert!(view.lead_stop);
+    // 物体・絞り・L1（2・3）・L2（4・5）・像
+    let spans = [Some([2, 3]), Some([4, 5])];
+    let of = |solved: &[usize]| {
+        let at = |j: usize| {
+            solved
+                .contains(&j)
+                .then(|| (j as f64, 'S', "marginal".into()))
+        };
+        solved_gaps(&view, &spans, Some(1), at)
+    };
+    let gaps = |s: &[usize]| of(s).iter().map(|x| (x.gap, x.value)).collect::<Vec<_>>();
+    assert_eq!(gaps(&[1, 2, 3]), [(0, 3.0), (FRONT_GAP, 1.0)]);
+    let one = of(&[3]);
+    assert_eq!(gap_text(&view, &one, 0), "3 S");
+    assert_eq!(gap_text(&view, &one, 1), "1");
+    assert!(SolvedGap::find(&one, gap_before(1)).is_some());
+    assert!(SolvedGap::find(&one, gap_before(0)).is_none());
+}

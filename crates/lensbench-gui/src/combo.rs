@@ -8,6 +8,7 @@ use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec
 use lensbench_docedit::elem::prelude::*;
 use serde_json::Value;
 
+use crate::draw_egui as de;
 use crate::json_view::fmt_num;
 use crate::state_table::{mark, Item};
 use lensbench_docedit::doc_view::DocView;
@@ -15,6 +16,9 @@ use lensbench_docedit::doc_view::DocView;
 pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::fig_edit::FigEdit;
+pub(crate) use lensbench_docedit::figure::SolvedGap;
+use lensbench_docedit::figure::{can_decenter, drag_mm, elem_arrow, gap_arrow, ElemArrow};
+pub(crate) use lensbench_docedit::selection::FRONT_GAP as STOP_GAP;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
@@ -34,7 +38,7 @@ mod mirror_fields;
 pub(crate) mod paths;
 pub(crate) mod prism_fields;
 mod raw;
-mod solved_gap;
+pub(crate) mod solved_gap;
 mod win;
 pub(crate) use bs_fields::{bs_fields, bs_ports};
 use custom_lens::semi_edit;
@@ -42,7 +46,6 @@ use figure::figure;
 use lensbench_docedit::bar_edit::BarEdit;
 #[cfg(test)]
 use lensbench_draw::view2d::cube_of_prism;
-pub(crate) use solved_gap::SolvedGap;
 pub(crate) use win::Win;
 #[cfg(test)]
 pub(crate) use win::{lens_doc, test_doc, test_lens, TestWin};
@@ -273,13 +276,10 @@ impl View {
             return;
         };
         let (a, n) = self.along(k, p - p0);
-        let dz = (a as f64 / s * 100.0).round() / 100.0;
-        let dy = (n as f64 / s * 100.0).round() / 100.0;
+        let (dz, dy) = (drag_mm(a, s), drag_mm(n, s));
         let now = if shift {
             // 鏡・絞りは偏心で動かさない
-            let ok = !self.fixed
-                && k < w.len()
-                && !matches!(w.rows.kind(k), ElemKind::Mirror | ElemKind::Stop);
+            let ok = !self.fixed && k < w.len() && can_decenter(w.rows.kind(k));
             (0.0, if ok { dy } else { 0.0 })
         } else if !self.before_solved(k) {
             (dz, 0.0)
@@ -355,30 +355,18 @@ impl View {
         self.push(FigEdit::Nudge { k, vert, xz, d, a });
     }
 
-    /// 画面の向き d（矢印キー・ドラッグ）を、要素 k の光軸に沿う量と、それに垂直な量（画面で光軸の左手、
-    /// 折り曲げなしなら上）に分ける
+    /// 要素 k の画面の上の光軸の向き
+    fn axis(&self, k: usize) -> Vec2 {
+        self.axes.get(k).copied().unwrap_or(Vec2::X)
+    }
+
+    /// 画面の動き d を、要素 k の光軸に沿う量と垂直な量に分ける（[`lensbench_docedit::figure::along`]）
     fn along(&self, k: usize, d: Vec2) -> (f32, f32) {
-        let u = self.axes.get(k).copied().unwrap_or(Vec2::X);
-        let n = Vec2::new(u.y, -u.x);
-        (d.dot(u), d.dot(n))
+        lensbench_docedit::figure::along(de::vv(self.axis(k)), de::vv(d))
     }
 }
 
 impl View {
-    /// 矢印キー dv を、光軸に沿う量か垂直な量のどちらか一方に割り当てる。光軸の画面の向きが横に近ければ
-    /// ← → が光軸に沿う（45° ちょうどでも ← →）、縦に近ければ ↑ ↓。符号は画面の向きに合わせる
-    fn along_key(&self, k: usize, dv: Vec2) -> (f32, f32) {
-        let u = self.axes.get(k).copied().unwrap_or(Vec2::X);
-        let horiz = u.x.abs() + 1e-3 >= u.y.abs();
-        let (a, n) = self.along(k, dv);
-        let on_axis = if horiz { dv.x != 0.0 } else { dv.y != 0.0 };
-        if on_axis {
-            (a.signum(), 0.0)
-        } else {
-            (0.0, if n == 0.0 { 1.0 } else { n.signum() })
-        }
-    }
-
     /// 選んだ要素
     pub(crate) fn sel(&self) -> Option<usize> {
         self.sel
@@ -447,8 +435,6 @@ pub(crate) enum Act {
     /// 要素 k（から始まる範囲）をユーザーカタログに保存する
     SaveToCatalog(usize),
 }
-
-pub(crate) const STOP_GAP: usize = usize::MAX;
 
 /// レイアウト図（選んだ要素の欄は右の設定の [`settings`]）
 pub(crate) fn ui(
@@ -555,7 +541,7 @@ pub(crate) fn ui(
 fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
     ui.label(tr("Before the first element (automatic)"));
     if let Some(sv) = SolvedGap::find(&view.solved, STOP_GAP) {
-        sv.show(ui, tr("Gap"));
+        solved_gap::show(sv, ui, tr("Gap"));
     } else {
         let t0 = w.rows.stop_gap().unwrap_or(0.0);
         let mut t = t0;
@@ -710,8 +696,8 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
             }
             // PageUp/PageDown は選んだ寸法を矢印の 10 倍で増減する（表と同じ）
             Key::PageUp | Key::PageDown if view.dim.is_some() => {
-                let d = lensbench_gui_kit::widgets::num::PAGE
-                    * if key == Key::PageUp { step } else { -step };
+                let d =
+                    lensbench_gui_base::num::PAGE * if key == Key::PageUp { step } else { -step };
                 if let Some(g) = view.dim {
                     view.gap_by(w, g, d);
                 }
@@ -727,30 +713,22 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
                 };
                 if let Some(g) = view.dim {
                     // 寸法: 右・上で広げる
-                    let d = if dv.x > 0.0 || dv.y < 0.0 {
-                        step
-                    } else {
-                        -step
-                    };
-                    view.gap_by(w, g, d);
+                    view.gap_by(w, g, gap_arrow(de::vv(dv), step));
                 } else if let Some(k) = view.sel.filter(|&k| k < n && !w.rows.fixed(k)) {
                     // 要素: 光軸に近い向きの矢印（光軸が斜めでも ← → か ↑ ↓ のどちらか一方）で光軸に沿って
                     // 動かし、もう一方で偏心（Shift で傾き）
-                    let (a, n) = view.along_key(k, dv);
-                    if a != 0.0 {
-                        if !view.before_solved(k) {
-                            view.push(FigEdit::Shift {
-                                k,
-                                d: step * a.signum() as f64,
-                            });
+                    let u = de::vv(view.axis(k));
+                    match elem_arrow(u, de::vv(dv), m.shift, step, fine) {
+                        ElemArrow::Slide(d) => {
+                            if !view.before_solved(k) {
+                                view.push(FigEdit::Shift { k, d });
+                            }
                         }
-                    } else {
-                        let d = fine * n.signum() as f64;
-                        let kind = w.rows.kind(k);
-                        if m.shift {
-                            view.nudge_key(k, 0.0, d * 10.0);
-                        } else if kind != ElemKind::Mirror && kind != ElemKind::Stop {
-                            view.nudge_key(k, d, 0.0);
+                        ElemArrow::Tilt(a) => view.nudge_key(k, 0.0, a),
+                        ElemArrow::Decenter(d) => {
+                            if can_decenter(w.rows.kind(k)) {
+                                view.nudge_key(k, d, 0.0);
+                            }
                         }
                     }
                 }

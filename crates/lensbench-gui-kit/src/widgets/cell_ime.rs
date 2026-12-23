@@ -230,31 +230,10 @@ pub(super) fn missed(ui: &Ui, typed: bool) -> Vec<Event> {
     evs
 }
 
-/// 数の欄に打った全角の数字・英字・記号を半角に（IME を ON にしたまま打った数）
-pub fn half_width(s: &str) -> String {
-    let half = |c: char| match c {
-        '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
-        '\u{3000}' => ' ',
-        // 「-」「.」「,」のキーで入る字
-        'ー' | '−' => '-',
-        '。' => '.',
-        '、' => ',',
-        _ => c,
-    };
-    s.chars().map(half).collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{half_width, unread};
+    use super::unread;
     use egui::{Event, ImeEvent};
-
-    #[test]
-    fn numbers_typed_with_the_ime() {
-        assert_eq!(half_width("ー１２。５"), "-12.5");
-        assert_eq!(half_width("１．５ｅ－３"), "1.5e-3");
-        assert_eq!(half_width("Infinity"), "Infinity");
-    }
 
     #[test]
     fn letters_the_editor_did_not_take() {

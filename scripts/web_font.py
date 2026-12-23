@@ -45,7 +45,7 @@ def chars() -> set[int]:
         list((ROOT / "crates/lensbench-gui").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-base").rglob("*.rs"))
         + list((ROOT / "crates/lensbench-gui-kit").rglob("*.rs"))
-        + list((ROOT / "crates/lensbench-gui/lang").glob("*"))
+        + list((ROOT / "crates/lensbench-gui-base/lang").glob("*"))
     ):
         if p.is_file():
             cs |= {ord(c) for c in p.read_text(encoding="utf-8", errors="ignore")}

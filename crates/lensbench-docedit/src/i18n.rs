@@ -1,5 +1,5 @@
 //! 組合せの文言の言語。英語の文字列を鍵に、GUI が渡す訳の関数（[`install`]）で今の言語の文字列にする。
-//! 訳の表は GUI の `lang/ja.tsv`（GUI の試験が、このクレートの tr・trf の文字列も表にあるかを確かめる）
+//! 訳の表は `lensbench-gui-base/lang/ja.tsv`（GUI の試験が、このクレートの tr・trf の文字列も表にあるかを確かめる）
 
 use lensbench_core::text::fill;
 use std::sync::OnceLock;

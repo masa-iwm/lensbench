@@ -1,29 +1,17 @@
-//! 数の変え方の決まり（どこでも同じ）。表のセル・レンズデータの表・レイアウトの寸法・パネルの数の欄が使う
+//! 数の変え方の egui の当て板。決まり（キーの刻み・ドラッグの量）は [`lensbench_gui_base::num`]
 //!
-//! - キー: Alt+↑↓ で [`key_step`] ずつ（素で 0.1、Shift で 1、Ctrl（⌘）で 0.01。整数は 1、Shift で 10）、
-//!   PageUp/PageDown はその 10 倍（[`PAGE`]）
-//! - ドラッグ: [`drag_value`]。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1。Shift で 1/10
 //! - パネルの数の欄は [`Num`]（egui の DragValue を包む。ドラッグの速さを上と同じにし、書き換え中の Alt+↑↓・
 //!   PageUp/PageDown を足す）
 
 use std::ops::RangeInclusive;
 
 use egui::{Key, Modifiers, Response, Ui, Widget};
-use lensbench_gui_base::num::nudge;
+use lensbench_gui_base::num::{self, drag_speed, nudge, PAGE};
 
-/// キーで数を増減する刻み（素で 0.1、Shift で 1、Ctrl（⌘）で 0.01。整数は 1、Shift で 10）
+/// キーで数を増減する刻み（[`num::key_step`]。Ctrl は ⌘ でも）
 pub fn key_step(m: Modifiers, int: bool) -> f64 {
-    match (int, m.shift, m.ctrl || m.command) {
-        (true, true, _) => 10.0,
-        (true, false, _) => 1.0,
-        (false, true, _) => 1.0,
-        (false, false, true) => 0.01,
-        (false, false, false) => 0.1,
-    }
+    num::key_step(m.shift, m.ctrl || m.command, int)
 }
-
-/// PageUp/PageDown は矢印の何倍か
-pub const PAGE: f64 = 10.0;
 
 /// 押された Alt+↑↓（1）・PageUp/PageDown（[`PAGE`]）を足した数（↑ が +）と、そのときの修飾キー。
 /// 押されていなければ None。キーは取る
@@ -56,28 +44,6 @@ pub fn take_alt_arrows(ui: &Ui) -> Option<(f64, Modifiers)> {
         });
         mods.map(|m| (n, m))
     })
-}
-
-/// ドラッグした距離 dx [点] での値。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1
-pub fn drag_value(start: f64, dx: f32, int: bool) -> f64 {
-    if int {
-        return (start + (dx as f64) * 0.1).round().max(0.0);
-    }
-    let step = drag_speed(start);
-    let v = start + dx as f64 * step;
-    // 刻みの桁で丸める（浮動小数の端数を残さない）
-    let d = (-step.log10().round()).max(0.0) as usize;
-    format!("{v:.d$}").parse().unwrap_or(v)
-}
-
-/// ドラッグの 1 点あたりの量（今の値の桁の 1/100、0 は 0.01）
-pub fn drag_speed(x: f64) -> f64 {
-    let a = x.abs();
-    if a > 0.0 && a.is_finite() {
-        10f64.powf(a.log10().floor() - 2.0)
-    } else {
-        0.01
-    }
 }
 
 type Fmt<'a> = Box<dyn 'a + Fn(f64, RangeInclusive<usize>) -> String>;

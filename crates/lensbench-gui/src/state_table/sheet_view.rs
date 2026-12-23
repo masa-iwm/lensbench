@@ -199,7 +199,7 @@ fn parse_as(
             "-inf" | "-∞" | "-infinity" => return Ok(f64::NEG_INFINITY),
             _ => {}
         }
-        lensbench_gui_kit::widgets::parse_num(t, what)?
+        lensbench_gui_base::num::parse_num(t, what)?
             .ok_or_else(|| trf("Enter a value for {}", &[&what]))
     };
     Ok(match old {

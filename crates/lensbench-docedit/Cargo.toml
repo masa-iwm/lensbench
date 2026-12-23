@@ -18,6 +18,8 @@ workspace = true
 
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
+# 文書の行を図の要素・寸法線に読む（figure）
+lensbench-draw = { path = "../lensbench-draw" }
 lensbench-project = { path = "../lensbench-project" }
 lensbench-formats = { path = "../lensbench-formats" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

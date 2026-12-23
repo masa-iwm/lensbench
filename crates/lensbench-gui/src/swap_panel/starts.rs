@@ -99,7 +99,7 @@ impl Sheet for StartSheet<'_> {
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let n = self.cols[col].0.clone();
-        match lensbench_gui_kit::widgets::parse_num(text, &n)? {
+        match lensbench_gui_base::num::parse_num(text, &n)? {
             Some(x) => {
                 self.rows[row].insert(n, x);
             }

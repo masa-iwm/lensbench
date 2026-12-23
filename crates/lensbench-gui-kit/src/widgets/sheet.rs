@@ -18,11 +18,10 @@ use std::ops::RangeInclusive;
 use egui::{RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
-use super::cell_ime::half_width;
 use super::key_turn::KeyTurn;
 
-pub use super::num::drag_value;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::num::{drag_value, half_width};
 use lensbench_gui_base::sheet::{
     self, duplicate, move_rows, write_cells, Cell, Kind, Pending, Sheet,
 };
@@ -397,7 +396,7 @@ pub fn show(
 
 /// 書いた数（空は def）。lo 未満・hi 超は誤り
 pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, String> {
-    let x = crate::widgets::parse_num(t, what)?.unwrap_or(def);
+    let x = lensbench_gui_base::num::parse_num(t, what)?.unwrap_or(def);
     if x < lo || x > hi {
         return Err(trf(
             "{} must be from {} to {}",

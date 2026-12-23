@@ -196,9 +196,9 @@ fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
             } else {
                 tr("Gap after")
             };
-            if let Some(sv) = super::SolvedGap::current(ui.ctx(), cx.k) {
+            if let Some(sv) = super::solved_gap::current(ui.ctx(), cx.k) {
                 // ソルブ・ピックアップで決まる間隔は今の値だけ（図の寸法と同じ）
-                sv.show(ui, label);
+                super::solved_gap::show(&sv, ui, label);
             } else {
                 let mark = |ui: &mut Ui| mark::elem(ui, Item::Air);
                 fields::row_marked(ui, label, "", mark, |ui, lbl| {
@@ -272,7 +272,7 @@ pub(super) fn editor(ui: &mut Ui, w: Win, view: &mut View, changed: &mut Option<
         };
         if let Some(sv) = SolvedGap::find(&view.solved, g) {
             // ソルブで決まる寸法: 系の今の値と、変え方を出す（欄・スライダーは出さない）
-            sv.show(ui, tr("Gap"));
+            super::solved_gap::show(sv, ui, tr("Gap"));
             ui.label(RichText::new(sv.reason()).small().color(weak));
             return;
         }

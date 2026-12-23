@@ -433,7 +433,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         st.active.take_if_free();
         // 数は IME を ON にしたまま打っても読む
         let text = if col.numeric() {
-            lensbench_gui_kit::widgets::cell_ime::half_width(&text)
+            lensbench_gui_base::num::half_width(&text)
         } else {
             text
         };

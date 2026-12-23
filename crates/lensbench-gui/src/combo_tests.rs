@@ -3,22 +3,6 @@
 use super::*;
 use serde_json::json;
 
-/// 矢印キー: 光軸が斜め 45° でも ← → だけが光軸に沿い、↑ ↓ は偏心
-#[test]
-fn arrow_keys_follow_axis() {
-    let s = std::f32::consts::FRAC_1_SQRT_2;
-    let v = View {
-        axes: vec![Vec2::new(s, -s), Vec2::new(0.0, -1.0)],
-        ..Default::default()
-    };
-    assert_eq!(v.along_key(0, Vec2::X), (1.0, 0.0));
-    assert_eq!(v.along_key(0, -Vec2::X), (-1.0, 0.0));
-    assert_eq!(v.along_key(0, -Vec2::Y), (0.0, 1.0));
-    // 上向きの光軸は ↑ で進む、← → は偏心
-    assert_eq!(v.along_key(1, -Vec2::Y), (1.0, 0.0));
-    assert_eq!(v.along_key(1, Vec2::X).0, 0.0);
-}
-
 #[test]
 fn focus_distance() {
     // 鏡が奇数枚の後（像の空間の屈折率が負）は局所の z が逆向き

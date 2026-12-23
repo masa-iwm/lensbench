@@ -60,7 +60,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             2 | 3 => {
-                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_base::num::parse_num(t, &v.name)?;
                 if col == 2 {
                     v.lo = t.into();
                 } else {
@@ -315,7 +315,7 @@ impl Sheet for TermSheet<'_> {
                 t.set(k, v);
             }
             Col::Weight => {
-                lensbench_gui_kit::widgets::parse_num(v, tr("Weight"))?;
+                lensbench_gui_base::num::parse_num(v, tr("Weight"))?;
                 t.weight = v.into();
             }
             Col::Config => {

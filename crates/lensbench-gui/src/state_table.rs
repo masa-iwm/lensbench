@@ -6,6 +6,7 @@
 //! 右クリックで写して足す・名前を変える・消す
 
 use egui::{RichText, Ui};
+pub(crate) use lensbench_docedit::names::{field_label, SysQ, PLACE};
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::SysParts;
 
@@ -80,22 +81,6 @@ pub(crate) const FACE_FIELDS: &[(&str, bool)] = &[
     ("aperture", false),
 ];
 
-/// 状態ごとに変えられる系の値（[`SysSnap`] の項目）
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum SysQ {
-    Wave(usize),
-    WaveW(usize),
-    Primary,
-    ApType,
-    ApValue,
-    FieldType,
-    FieldX(usize),
-    FieldY(usize),
-    FieldW(usize),
-    ObjDist,
-    Telecentric,
-}
-
 /// 行の値を持つ要素（ブロックの id）。要素を足しても消しても同じ要素を指す
 pub(crate) type Id = String;
 
@@ -162,8 +147,6 @@ impl Item {
     }
 }
 
-pub(crate) const PLACE: [&str; 5] = ["dx", "dy", "tx", "ty", "tz"];
-
 /// 状態 st（None は基本）での行の値
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Val {
@@ -225,30 +208,28 @@ fn snap_in(c: &impl SysParts, st: Option<&str>) -> SysSnap {
     st.and_then(|n| c.state_snap(n)).unwrap_or_else(|| c.snap())
 }
 
-impl SysQ {
+/// 系の値の読み書き（表の値 [`Val`] で）
+pub(crate) trait SysVal: Sized {
     /// 「+ 行」の欄のグループ（波長・開口・視野・その他）
+    fn group(self) -> usize;
+    /// 系の値 s から読む（無ければ None）
+    fn get(self, s: &SysSnap) -> Option<Val>;
+    /// s の値を v に（変えられなければ何もしない）。lead は前の絞りの径（EPD に替えたときの入射瞳径）
+    fn set(self, s: &mut SysSnap, v: &Val, lead: f64);
+    /// 系 c（組合せか文書の系の値）の、状態 st（None は基本）の値を v にする（None は状態 st の値をやめる。基本の
+    /// 値はやめられない）。基本の開口の種類は呼ぶ側（前の絞りの径も付いていく）
+    fn write<S: SysParts>(self, c: &mut S, st: Option<&str>, v: Option<&Val>);
+    /// 系の値の行の全部（波長・視野は基本と状態の最大の数まで）
+    fn all(c: &dyn McRead) -> Vec<Self>;
+}
+
+impl SysVal for SysQ {
     fn group(self) -> usize {
         match self {
             SysQ::Wave(_) | SysQ::WaveW(_) | SysQ::Primary => 0,
             SysQ::ApType | SysQ::ApValue => 1,
             SysQ::FieldType | SysQ::FieldX(_) | SysQ::FieldY(_) | SysQ::FieldW(_) => 2,
             SysQ::ObjDist | SysQ::Telecentric => 3,
-        }
-    }
-
-    pub(crate) fn label(self) -> String {
-        match self {
-            SysQ::Wave(i) => trf("Wavelength {} [µm]", &[&(i + 1)]),
-            SysQ::WaveW(i) => trf("Wavelength {} weight", &[&(i + 1)]),
-            SysQ::Primary => tr("Primary wavelength").into(),
-            SysQ::ApType => tr("Aperture type").into(),
-            SysQ::ApValue => tr("Aperture value").into(),
-            SysQ::FieldType => tr("Field type").into(),
-            SysQ::FieldX(i) => trf("Field {} x", &[&(i + 1)]),
-            SysQ::FieldY(i) => trf("Field {} y", &[&(i + 1)]),
-            SysQ::FieldW(i) => trf("Field {} weight", &[&(i + 1)]),
-            SysQ::ObjDist => tr("Object distance").into(),
-            SysQ::Telecentric => tr("Object space telecentric").into(),
         }
     }
 
@@ -280,8 +261,6 @@ impl SysQ {
         })
     }
 
-    /// s の値を v に（変えられなければ何もしない）
-    /// lead は前の絞りの径（EPD に替えたときの入射瞳径）
     fn set(self, s: &mut SysSnap, v: &Val, lead: f64) {
         match (self, v) {
             (SysQ::Wave(i), Val::Num(x)) if *x > 0.0 => {
@@ -340,9 +319,7 @@ impl SysQ {
         }
     }
 
-    /// 系 c（組合せか文書の系の値）の、状態 st（None は基本）の値を v にする（None は状態 st の値をやめる。基本の
-    /// 値はやめられない）。基本の開口の種類は呼ぶ側（前の絞りの径も付いていく）
-    pub(crate) fn write<S: SysParts>(self, c: &mut S, st: Option<&str>, v: Option<&Val>) {
+    fn write<S: SysParts>(self, c: &mut S, st: Option<&str>, v: Option<&Val>) {
         match (st, v) {
             (st, Some(v)) => {
                 let mut s = snap_in(c, st);
@@ -373,7 +350,6 @@ impl SysQ {
         }
     }
 
-    /// 系の値の行の全部（波長・視野は基本と状態の最大の数まで）
     fn all(c: &dyn McRead) -> Vec<SysQ> {
         let snaps: Vec<SysSnap> = std::iter::once(c.sys_at(None))
             .chain(c.states().iter().map(|n| c.sys_at(Some(n))))
@@ -496,26 +472,6 @@ pub(crate) fn shown_value(
             cache: &view.base_cache,
         },
     )
-}
-
-/// 面の値の名前の表示（idx は並びの値の何番目か）
-pub(crate) fn field_label(field: &str, idx: Option<usize>) -> String {
-    let field = field.strip_prefix(CB_FIELD).unwrap_or(field);
-    match (field, idx) {
-        ("cb", Some(i)) => PLACE.get(i).copied().unwrap_or_default().to_string(),
-        ("cb_order", _) => tr("order").into(),
-        ("asph", Some(i)) => trf("asphere {}", &[&(i + 1)]),
-        ("asph", None) => tr("asphere").into(),
-        ("r", _) => tr("radius").into(),
-        ("t", _) => tr("thickness").into(),
-        ("k", _) => tr("conic").into(),
-        ("semi", _) => tr("semi-diameter").into(),
-        ("ignore", _) => tr("ignore").into(),
-        ("material", _) => tr("material").into(),
-        ("coating", _) => tr("coating").into(),
-        ("aperture", _) => tr("aperture max radius").into(),
-        (f, _) => f.to_string(),
-    }
 }
 
 /// 要素の表示の名前（プロジェクトの id と種類・品名。同じ種類の要素を見分けられるように）

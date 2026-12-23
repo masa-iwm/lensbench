@@ -3,7 +3,7 @@
 //! （[`ElemDoc`]）の操作、群・取り込みの中の群の移動と基本の絞りはブロックの操作で書く。ピックアップは文書が状態を
 //! 当てるときに当てるので、ピックアップの先へ値を書かない
 
-use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
+use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, SysVal, Val, View};
 use crate::sysset::{ApertureKind, Choice};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::state_sys::SNAP_KEYS;

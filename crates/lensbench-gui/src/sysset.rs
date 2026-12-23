@@ -357,8 +357,8 @@ impl form::Extra for ComboExtra<'_> {
                 StopAt::Lead => {
                     ui.label(tr("Before the first element (automatic)"));
                     // ソルブ・ピックアップで決まる間隔は今の値だけ（レイアウトの寸法と同じ）
-                    match crate::combo::SolvedGap::current(ui.ctx(), crate::combo::STOP_GAP) {
-                        Some(sv) => sv.show(ui, tr("Gap")),
+                    match crate::combo::solved_gap::current(ui.ctx(), crate::combo::STOP_GAP) {
+                        Some(sv) => crate::combo::solved_gap::show(&sv, ui, tr("Gap")),
                         None => {
                             let lbl = ui.label(tr("Gap"));
                             let mut t = c.stop_gap();

@@ -58,7 +58,7 @@ fn num_text(v: &Value) -> String {
 
 fn put_fields(o: &mut Map<String, Value>, f: &[String; 9], what: &str) -> Result<(), String> {
     for (i, (k, _, _)) in FIELDS.iter().enumerate() {
-        if let Some(x) = lensbench_gui_kit::widgets::parse_num(&f[i], &format!("{what} {k}"))? {
+        if let Some(x) = lensbench_gui_base::num::parse_num(&f[i], &format!("{what} {k}"))? {
             o.insert(k.to_string(), num_val(x));
         }
     }
@@ -102,8 +102,7 @@ pub(crate) fn to_json(v: &[VendorTol]) -> Result<Option<Value>, String> {
                 ("efl", &r.efl_lo),
                 ("efl", &r.efl_hi),
             ] {
-                if let Some(x) = lensbench_gui_kit::widgets::parse_num(val, &format!("{what} {q}"))?
-                {
+                if let Some(x) = lensbench_gui_base::num::parse_num(val, &format!("{what} {q}"))? {
                     ro.insert(format!("{q}_{op}"), num_val(x));
                 }
             }

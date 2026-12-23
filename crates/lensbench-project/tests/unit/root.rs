@@ -359,3 +359,14 @@ mod read_text_tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+/// JSON の数は `{"$f": "inf"}` も読む
+#[test]
+fn json_num_reads_inf() {
+    use lensbench_project::edit_ops::json_num;
+    use serde_json::json;
+    assert_eq!(json_num(&json!(3)), Some(3.0));
+    assert_eq!(json_num(&json!({"$f": "inf"})), Some(f64::INFINITY));
+    assert_eq!(json_num(&json!({"$f": "-inf"})), Some(f64::NEG_INFINITY));
+    assert_eq!(json_num(&json!("x")), None);
+}

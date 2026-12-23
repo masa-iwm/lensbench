@@ -195,8 +195,8 @@ fn vars_json(rows: &[VarRow]) -> Result<Vec<Value>, String> {
         if n.is_empty() {
             continue;
         }
-        let lo = lensbench_gui_kit::widgets::parse_num(&v.lo, n)?;
-        let hi = lensbench_gui_kit::widgets::parse_num(&v.hi, n)?;
+        let lo = lensbench_gui_base::num::parse_num(&v.lo, n)?;
+        let hi = lensbench_gui_base::num::parse_num(&v.hi, n)?;
         out.push(json!(if lo.is_none() && hi.is_none() {
             n.to_string()
         } else {
@@ -370,7 +370,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => v.name = t.into(),
             _ => {
-                lensbench_gui_kit::widgets::parse_num(t, &v.name)?;
+                lensbench_gui_base::num::parse_num(t, &v.name)?;
                 if col == 1 {
                     v.lo = t.into();
                 } else {

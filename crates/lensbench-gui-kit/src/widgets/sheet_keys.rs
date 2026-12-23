@@ -141,7 +141,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
                 *int,
             );
             let d = if ev.page {
-                d * crate::widgets::num::PAGE
+                d * lensbench_gui_base::num::PAGE
             } else {
                 d
             };

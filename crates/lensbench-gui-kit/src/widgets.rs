@@ -2,9 +2,6 @@
 
 use crate::draw as cv;
 use egui::{Pos2, Response, Ui, Vec2};
-use serde_json::Value;
-
-use lensbench_gui_base::i18n::trf;
 
 pub mod a11y;
 pub mod cell;
@@ -60,19 +57,6 @@ pub fn combos_width(ui: &egui::Ui, n: usize, label_w: f32) -> f32 {
     n as f32 * (s.combo_width + s.item_spacing.x) + label_w
 }
 
-/// 文字の欄の数。空は None、数でない・有限でない（inf・nan）は誤り（`what` は欄の名前）
-pub fn parse_num(s: &str, what: &str) -> Result<Option<f64>, String> {
-    let t = s.trim();
-    if t.is_empty() {
-        return Ok(None);
-    }
-    t.parse::<f64>()
-        .ok()
-        .filter(|x| x.is_finite())
-        .map(Some)
-        .ok_or_else(|| trf("Value of {} is not a number: {}", &[&what, &t]))
-}
-
 /// 横に流す表の下の余白（横のスクロールバーが最後の行に重ならない）。ScrollArea::horizontal の中、表の後に置く
 pub fn scroll_gap(ui: &mut egui::Ui) {
     let s = ui.spacing().scroll;
@@ -88,18 +72,6 @@ pub fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
         Some(false)
     } else {
         None
-    }
-}
-
-/// JSON の数（inf は `{"$f": "inf"}`）。数でなければ None
-pub fn json_num(v: &Value) -> Option<f64> {
-    if let Some(x) = v.as_f64() {
-        return Some(x);
-    }
-    match v.get("$f").and_then(Value::as_str) {
-        Some("inf") => Some(f64::INFINITY),
-        Some("-inf") => Some(f64::NEG_INFINITY),
-        _ => None,
     }
 }
 
@@ -377,16 +349,6 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn parse_num_rejects_non_finite() {
-        assert_eq!(parse_num(" 2.5 ", "x"), Ok(Some(2.5)));
-        assert_eq!(parse_num("  ", "x"), Ok(None));
-        for s in ["inf", "-inf", "nan", "NaN", "abc"] {
-            assert!(parse_num(s, "x").is_err(), "{s}");
-        }
-    }
 
     #[test]
     fn match_rank_orders() {
@@ -394,13 +356,5 @@ mod tests {
         assert_eq!(match_rank("n-bk7", "schott", "bk"), Some(false));
         assert_eq!(match_rank("n-bk7", "schott", "sch"), Some(false));
         assert_eq!(match_rank("n-bk7", "schott", "zz"), None);
-    }
-
-    #[test]
-    fn json_num_reads_inf() {
-        assert_eq!(json_num(&json!(3)), Some(3.0));
-        assert_eq!(json_num(&json!({"$f": "inf"})), Some(f64::INFINITY));
-        assert_eq!(json_num(&json!({"$f": "-inf"})), Some(f64::NEG_INFINITY));
-        assert_eq!(json_num(&json!("x")), None);
     }
 }

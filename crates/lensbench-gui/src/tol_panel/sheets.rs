@@ -20,7 +20,7 @@ fn nums(s: &str, what: &str) -> Result<Vec<f64>, String> {
     s.split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
-        .map(|x| Ok(lensbench_gui_kit::widgets::parse_num(x, what)?.unwrap_or(0.0)))
+        .map(|x| Ok(lensbench_gui_base::num::parse_num(x, what)?.unwrap_or(0.0)))
         .collect()
 }
 
@@ -42,7 +42,7 @@ impl TolRow {
         } else {
             json!({ "param": first })
         };
-        let num = |s: &str| lensbench_gui_kit::widgets::parse_num(s, p);
+        let num = |s: &str| lensbench_gui_base::num::parse_num(s, p);
         match (num(&self.pm)?, num(&self.lo)?, num(&self.hi)?) {
             (Some(pm), None, None) => o["pm"] = json!(pm),
             (None, Some(lo), Some(hi)) => {
@@ -225,7 +225,7 @@ impl Sheet for GroupSheet<'_> {
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let t = text.trim();
         if col > 0 {
-            lensbench_gui_kit::widgets::parse_num(t, &self.header(col, None))?;
+            lensbench_gui_base::num::parse_num(t, &self.header(col, None))?;
         }
         let g = &mut self.groups[row];
         match col {
@@ -321,7 +321,7 @@ impl Sheet for TolSheet<'_> {
         match col {
             0 => t.param = v.into(),
             1..=3 => {
-                lensbench_gui_kit::widgets::parse_num(v, &t.param)?;
+                lensbench_gui_base::num::parse_num(v, &t.param)?;
                 *[&mut t.pm, &mut t.lo, &mut t.hi][col - 1] = v.into();
             }
             4 => {

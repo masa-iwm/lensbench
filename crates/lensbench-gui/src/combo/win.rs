@@ -30,15 +30,9 @@ impl Win<'_> {
         }
     }
 
-    /// 前の絞りの半径 [mm]（開口が EPD なら入射瞳径の半分）。前の絞りが無ければ、図の縦の寸法線の離れの下限に
-    /// 使うだけなので、組合せが前の絞りを隠したときと同じ [`STOP_SEMI`] にする（図の見え方を変えない）
+    /// 前の絞りの半径 [mm]
     pub(crate) fn lead_semi(&self) -> f64 {
-        use lensbench_core::system::ApertureKind;
-        match (&self.p.aperture.kind, self.p.blocks.first()) {
-            (ApertureKind::Epd, _) => self.p.aperture.value / 2.0,
-            (_, Some(lensbench_project::Block::Stop { id, semi, .. })) if id.is_empty() => *semi,
-            _ => STOP_SEMI,
-        }
+        lensbench_docedit::figure::lead_semi(self.p)
     }
 }
 

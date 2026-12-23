@@ -375,7 +375,7 @@ fn nums_text(v: &Value) -> String {
         .map(|a| {
             a.iter()
                 .map(|x| {
-                    lensbench_gui_kit::widgets::json_num(x)
+                    lensbench_project::edit_ops::json_num(x)
                         .map(full)
                         .unwrap_or_default()
                 })

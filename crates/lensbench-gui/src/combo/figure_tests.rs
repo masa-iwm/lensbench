@@ -293,7 +293,7 @@ fn drag_dim_number_changes_gap() {
         f.frame(vec![egui::Event::PointerMoved(p + egui::vec2(x, 0.0))]);
     }
     f.frame(button(p + egui::vec2(30.0, 0.0), false));
-    let want = lensbench_gui_kit::widgets::num::drag_value(v, 30.0, false);
+    let want = lensbench_gui_base::num::drag_value(v, 30.0, false);
     assert!(close(f.w.gap(0), want), "{v} → {:?} ({want})", f.w.gap(0));
     assert!(want > v);
     assert_eq!(
@@ -618,8 +618,8 @@ fn figure_reads_rows_like_the_elements() {
             let mut got = format!("{} {}", dv.len(), dv.lead_stop);
             for k in 0..dv.len() {
                 let b = &dv.rows[k].block;
-                let skip = figure::skips_gap(&dv, k);
-                let g = (!skip).then(|| figure::gap_of(&dv, k));
+                let skip = df::skips_gap(&dv, k);
+                let g = (!skip).then(|| df::gap_of(&dv, k));
                 got += &format!(
                     "|{:?} {:?} {:?} {skip} {g:?}",
                     b.drawn_semi(),
@@ -628,7 +628,7 @@ fn figure_reads_rows_like_the_elements() {
                 );
             }
             if dv.lead_stop {
-                got += &format!("|{}", figure::gap_of(&dv, STOP_GAP));
+                got += &format!("|{}", df::gap_of(&dv, STOP_GAP));
             }
             let name = f
                 .strip_prefix(&root)

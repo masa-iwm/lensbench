@@ -12,8 +12,8 @@ use lensbench_project::doc_ops::DocOp;
 pub(super) mod hist_names;
 #[path = "history_ui.rs"]
 mod history_ui;
-pub(crate) use hist_names::Step;
 pub(super) use history_ui::UNDO_W;
+pub(crate) use lensbench_docedit::steps::Step;
 
 /// 組合せの元に戻す・やり直す段（組合せの系の変更は GUI の組合せのデータなので、ここで積む）。段ごとに変更の名前
 #[derive(Default)]
@@ -359,44 +359,6 @@ pub(super) struct NewSnap {
     board: (lensbench_docedit::board::Board, bool),
 }
 
-/// 変更の名前（要素の追加・削除・どの要素か・系の設定）。a・b は前後の文書の行
-pub(super) fn combo_change(
-    a: &lensbench_docedit::doc_view::DocView,
-    b: &lensbench_docedit::doc_view::DocView,
-) -> String {
-    use std::cmp::Ordering;
-    let first_diff = |n: usize| (0..n).find(|&k| a.rows[k].id != b.rows[k].id).unwrap_or(n);
-    match b.len().cmp(&a.len()) {
-        Ordering::Greater => {
-            let k = first_diff(a.len());
-            return trf("Add element ({})", &[&b.label(k)]);
-        }
-        Ordering::Less => {
-            let k = first_diff(b.len());
-            return trf("Remove element ({})", &[&a.label(k)]);
-        }
-        Ordering::Equal => {}
-    }
-    let same = |x: &lensbench_project::rows::Row, y: &lensbench_project::rows::Row| {
-        x.id == y.id
-            && x.block == y.block
-            && x.air == y.air
-            && x.lead == y.lead
-            && x.groups == y.groups
-            && x.port == y.port
-    };
-    let diff: Vec<usize> = (0..a.len())
-        .filter(|&k| {
-            !same(&a.rows[k], &b.rows[k]) || a.locked(k) != b.locked(k) || a.fixed(k) != b.fixed(k)
-        })
-        .collect();
-    match diff.as_slice() {
-        [] => tr("System settings").into(),
-        [k] => trf("Change element {} ({})", &[&(k + 1), &b.label(*k)]),
-        _ => trf("Change {} elements", &[&diff.len()]),
-    }
-}
-
 impl ComboHist {
     /// 画面ごとに呼ぶ。組合せが変わって操作が終わったら（ポインタを離し入力欄を離れたか、別の欄へ移ったら）前を
     /// 積む。時間では区切らない。操作（[`Msg`]）の前後でも区切る（[`App::update`]）。busy はポインタを押しているか
@@ -440,7 +402,7 @@ impl ComboHist {
         let (Some(last), Some(cur)) = (last, self.last.as_ref()) else {
             return;
         };
-        let what = hist_names::describe_docs(
+        let what = lensbench_docedit::steps::describe_docs(
             [Some(&last.mark.truth), Some(&cur.mark.truth)],
             [&last.rows, &cur.rows],
             kind,
